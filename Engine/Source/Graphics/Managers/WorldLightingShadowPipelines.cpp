@@ -273,6 +273,73 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 		},
 	});
 
+	// 3-cascade GPU FFT medium-wave compute pipelines (Spectrum -> TimeStep -> Inverse H/V -> Merge).
+	static constexpr std::string_view kpWaterFftSpectrumNames[shaders::kiWaterFftCascadeCount] = {"WaterFftSpectrum0", "WaterFftSpectrum1", "WaterFftSpectrum2"};
+	static constexpr std::string_view kpWaterFftTimeStepNames[shaders::kiWaterFftCascadeCount] = {"WaterFftTimeStep0", "WaterFftTimeStep1", "WaterFftTimeStep2"};
+	static constexpr std::string_view kpWaterFftInverseNames[shaders::kiWaterFftCascadeCount] = {"WaterFftInverse0", "WaterFftInverse1", "WaterFftInverse2"};
+	static constexpr std::string_view kpWaterFftMergeNames[shaders::kiWaterFftCascadeCount] = {"WaterFftMerge0", "WaterFftMerge1", "WaterFftMerge2"};
+	RenderTargetTextures& rWaterTextures = gpTextureManager->mRenderTargetTextures;
+	for (int64_t i = 0; i < shaders::kiWaterFftCascadeCount; ++i)
+	{
+		gpPipelineManager->mpWaterFftSpectrumPipelines[i].Create(
+		{
+			.name = kpWaterFftSpectrumNames[i],
+			.flags = {PipelineFlags::kCompute, PipelineFlags::kIndirectHostVisible, PipelineFlags::kPushConstants},
+			.ppShaders = {&gpPipelineManager->mShaders.at(data::kShadersWaterWaterFftSpectrumcompCrc)},
+			.descriptorInfos =
+			{
+				{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
+				{.flags = DescriptorFlags::kMainLayoutUniformBuffers},
+				{.flags = DescriptorFlags::kStorageImages, .iExplicitBinding = shaders::kiWaterFftSpectrumBindingH0, .pTexture = &rWaterTextures.mpWaterFftH0Textures[i]},
+			},
+		});
+
+		gpPipelineManager->mpWaterFftTimeStepPipelines[i].Create(
+		{
+			.name = kpWaterFftTimeStepNames[i],
+			.flags = {PipelineFlags::kCompute, PipelineFlags::kIndirectHostVisible, PipelineFlags::kPushConstants},
+			.ppShaders = {&gpPipelineManager->mShaders.at(data::kShadersWaterWaterFftTimeStepcompCrc)},
+			.descriptorInfos =
+			{
+				{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
+				{.flags = DescriptorFlags::kMainLayoutUniformBuffers},
+				{.flags = DescriptorFlags::kStorageImages, .iExplicitBinding = shaders::kiWaterFftTimeStepBindingH0, .pTexture = &rWaterTextures.mpWaterFftH0Textures[i]},
+				{.flags = DescriptorFlags::kStorageImages, .iExplicitBinding = shaders::kiWaterFftTimeStepBindingScratchA0, .pTexture = &rWaterTextures.mpWaterFftScratchATextures[i][0]},
+				{.flags = DescriptorFlags::kStorageImages, .iExplicitBinding = shaders::kiWaterFftTimeStepBindingScratchA1, .pTexture = &rWaterTextures.mpWaterFftScratchATextures[i][1]},
+			},
+		});
+
+		gpPipelineManager->mpWaterFftInversePipelines[i].Create(
+		{
+			.name = kpWaterFftInverseNames[i],
+			.flags = {PipelineFlags::kCompute, PipelineFlags::kIndirectHostVisible, PipelineFlags::kPushConstants},
+			.ppShaders = {&gpPipelineManager->mShaders.at(data::kShadersWaterWaterFftInversecompCrc)},
+			.descriptorInfos =
+			{
+				{.flags = DescriptorFlags::kStorageImages, .iExplicitBinding = shaders::kiWaterFftInverseBindingScratchA0, .pTexture = &rWaterTextures.mpWaterFftScratchATextures[i][0]},
+				{.flags = DescriptorFlags::kStorageImages, .iExplicitBinding = shaders::kiWaterFftInverseBindingScratchA1, .pTexture = &rWaterTextures.mpWaterFftScratchATextures[i][1]},
+				{.flags = DescriptorFlags::kStorageImages, .iExplicitBinding = shaders::kiWaterFftInverseBindingScratchB0, .pTexture = &rWaterTextures.mpWaterFftScratchBTextures[i][0]},
+				{.flags = DescriptorFlags::kStorageImages, .iExplicitBinding = shaders::kiWaterFftInverseBindingScratchB1, .pTexture = &rWaterTextures.mpWaterFftScratchBTextures[i][1]},
+			},
+		});
+
+		gpPipelineManager->mpWaterFftMergePipelines[i].Create(
+		{
+			.name = kpWaterFftMergeNames[i],
+			.flags = {PipelineFlags::kCompute, PipelineFlags::kIndirectHostVisible, PipelineFlags::kPushConstants},
+			.ppShaders = {&gpPipelineManager->mShaders.at(data::kShadersWaterWaterFftMergecompCrc)},
+			.descriptorInfos =
+			{
+				{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
+				{.flags = DescriptorFlags::kMainLayoutUniformBuffers},
+				{.flags = DescriptorFlags::kStorageImages, .iExplicitBinding = shaders::kiWaterFftMergeBindingScratchA0, .pTexture = &rWaterTextures.mpWaterFftScratchATextures[i][0]},
+				{.flags = DescriptorFlags::kStorageImages, .iExplicitBinding = shaders::kiWaterFftMergeBindingScratchA1, .pTexture = &rWaterTextures.mpWaterFftScratchATextures[i][1]},
+				{.flags = DescriptorFlags::kStorageImages, .iExplicitBinding = shaders::kiWaterFftMergeBindingDisplacement, .pTexture = &rWaterTextures.mpWaterFftDisplacementTextures[i]},
+				{.flags = DescriptorFlags::kStorageImages, .iExplicitBinding = shaders::kiWaterFftMergeBindingDerivatives, .pTexture = &rWaterTextures.mpWaterFftDerivativesTextures[i]},
+			},
+		});
+	}
+
 	// Compute Gerstner displacement and Jacobian normal once per frame into two RGBA16F textures sampled by
 	// Water.vert (kPipelineWater) via texelFetch per vertex. MainUniforms writes the indirect dispatch dimensions
 	// each frame through WriteIndirectComputeBuffer to cover the active LOD region; the shader also bounds-checks
@@ -286,9 +353,10 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 		{
 			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
 			{.flags = DescriptorFlags::kMainLayoutUniformBuffers},
-			{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &gpTextureManager->mRenderTargetTextures.mTerrainElevationTexture},
-			{.flags = DescriptorFlags::kStorageImages, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterDisplacementTexture},
-			{.flags = DescriptorFlags::kStorageImages, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterDisplacementNormalTexture},
+			{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &rWaterTextures.mTerrainElevationTexture},
+			{.flags = DescriptorFlags::kStorageImages, .pTexture = &rWaterTextures.mWaterDisplacementTexture},
+			{.flags = DescriptorFlags::kStorageImages, .pTexture = &rWaterTextures.mWaterDisplacementNormalTexture},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .iCount = shaders::kiWaterFftCascadeCount, .iExplicitBinding = shaders::kiWaterBindingFftDisplacement, .ppTextures = rWaterTextures.mppWaterFftDisplacementTextures},
 		},
 	});
 
@@ -337,6 +405,8 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 			{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiWaterBindingFoam, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterFoamHistoryTexture},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iCount = TextureManager::kiWaterFoamTextureCount, .iExplicitBinding = shaders::kiWaterBindingFoamColor, .ppTextures = gpPipelineManager->mppWaterFoamTextures},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iCount = TextureManager::kiWaterFoamBreakupTextureCount, .iExplicitBinding = shaders::kiWaterBindingFoamBreakup, .ppTextures = gpPipelineManager->mppWaterFoamBreakupTextures},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .iCount = shaders::kiWaterFftCascadeCount, .iExplicitBinding = shaders::kiWaterBindingFftDisplacement, .ppTextures = rWaterTextures.mppWaterFftDisplacementTextures},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .iCount = shaders::kiWaterFftCascadeCount, .iExplicitBinding = shaders::kiWaterBindingFftDerivatives, .ppTextures = rWaterTextures.mppWaterFftDerivativesTextures},
 		},
 	});
 }

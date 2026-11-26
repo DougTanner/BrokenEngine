@@ -46,7 +46,7 @@ float MoonAmount(float fSunAngle)
 
 // Sun/Moon direction + tilt: stores the normalized sky direction in f4SunMoonNormal and returns it so
 // PopulateShadowStretch can set the object-shadow away-from-light sign without re-reading write-only memory.
-static XMVECTOR XM_CALLCONV PopulateSunMoonDirection(shaders::GlobalLayout& rGlobalLayout, float fSunAngle)
+static XMVECTOR XM_CALLCONV PopulateSunMoonDirection(shaders::GlobalLayout& rGlobalLayout, float fSunAngle, float fNoonPercent)
 {
 	// Sun/Moon direction: night reverses across the sky from sunset back to sunrise
 	float fDirectionAngle = fSunAngle < XM_PI ? fSunAngle : XM_2PI - fSunAngle;
@@ -60,7 +60,7 @@ static XMVECTOR XM_CALLCONV PopulateSunMoonDirection(shaders::GlobalLayout& rGlo
 	// Uniform-only sun-normal products folded here (both need the finished sun/moon normal): Terrain.frag's
 	// snow sun-normal tilt (fTerrainSnowBlend * normal) and Water.frag's skybox biased sun normal.
 	XMStoreFloat4(&rGlobalLayout.f4TerrainSnowSunNormal, XMVectorScale(vecSunMoonNormal, gTerrainSnowBlend.mfCurrent));
-	float fSunBias = gLightingWaterSkyboxSunBias.mfCurrent;
+	float fSunBias = (1.0f - fNoonPercent) * gLightingWaterSkyboxSunBiasSunrise.mfCurrent + fNoonPercent * gLightingWaterSkyboxSunBiasNoon.mfCurrent;
 	XMVECTOR vecBiasedSunNormal = common::LerpDirection(vecSunMoonNormal, XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f), fSunBias / (1.0f + fSunBias));
 	XMStoreFloat4(&rGlobalLayout.f4WaterBiasedSunNormal, vecBiasedSunNormal);
 
@@ -200,18 +200,23 @@ static XMVECTOR XM_CALLCONV PopulateDayCycleColors(shaders::GlobalLayout& rGloba
 	return vecAmbient;
 }
 
-static void PopulateDayCycleFeatherWindows(float fSunAngle, float& rfDayPercent, float& rfNoonPercent)
+float NoonPercent(float fSunAngle)
 {
 	static constexpr float kfNoonFeatherEnd = XM_PIDIV8;
-	rfNoonPercent = 0.0f;
 	if (fSunAngle >= kfNoonFeatherEnd && fSunAngle <= XM_PIDIV2)
 	{
-		rfNoonPercent = (fSunAngle - kfNoonFeatherEnd) / (XM_PIDIV2 - kfNoonFeatherEnd);
+		return (fSunAngle - kfNoonFeatherEnd) / (XM_PIDIV2 - kfNoonFeatherEnd);
 	}
-	else if (fSunAngle > XM_PIDIV2 && fSunAngle <= (XM_PI - kfNoonFeatherEnd))
+	if (fSunAngle > XM_PIDIV2 && fSunAngle <= (XM_PI - kfNoonFeatherEnd))
 	{
-		rfNoonPercent = 1.0f - (fSunAngle - XM_PIDIV2) / (XM_PIDIV2 - kfNoonFeatherEnd);
+		return 1.0f - (fSunAngle - XM_PIDIV2) / (XM_PIDIV2 - kfNoonFeatherEnd);
 	}
+	return 0.0f;
+}
+
+static void PopulateDayCycleFeatherWindows(float fSunAngle, float& rfDayPercent, float& rfNoonPercent)
+{
+	rfNoonPercent = NoonPercent(fSunAngle);
 
 	rfDayPercent = 0.0f;
 	if (fSunAngle >= 0.0f && fSunAngle <= XM_PIDIV2)
@@ -226,17 +231,19 @@ static void PopulateDayCycleFeatherWindows(float fSunAngle, float& rfDayPercent,
 
 static void PopulateSunAndLighting(shaders::GlobalLayout& rGlobalLayout, float fSunAngle, float& rfDayPercent, float& rfNoonPercent, XMVECTOR& rvecSunMoonNormalOut, XMVECTOR& rvecAmbientColorOut)
 {
-	rvecSunMoonNormalOut = PopulateSunMoonDirection(rGlobalLayout, fSunAngle);
 	PopulateDayCycleFeatherWindows(fSunAngle, rfDayPercent, rfNoonPercent);
+	rvecSunMoonNormalOut = PopulateSunMoonDirection(rGlobalLayout, fSunAngle, rfNoonPercent);
 	rvecAmbientColorOut = PopulateDayCycleColors(rGlobalLayout, fSunAngle, rfDayPercent);
 
 	float fLightingTimeOfDayMultiplier = rfDayPercent * gLightingDayFinalMultiplier.mfCurrent + (1.0f - rfDayPercent) * gLightingNightFinalMultiplier.mfCurrent;
 	rGlobalLayout.fLightingTimeOfDayMultiplier = fLightingTimeOfDayMultiplier;
 	// Smoke lighting multiplier folded with the time-of-day multiplier just above (AddSmoke/BlendSmokePrecomputed).
 	rGlobalLayout.fSmokeLightingCombinedMultiplier = fLightingTimeOfDayMultiplier * gSmokeLightingMultiplier.mfCurrent;
-	rGlobalLayout.fLightingWaterSkyboxOne = std::lerp(gLightingWaterSkyboxOne.mfCurrent + (1.0f - rfDayPercent) * 1.5f * gLightingWaterSkyboxOne.mfCurrent, gLightingWaterSkyboxOneNight.mfCurrent, MoonAmount(fSunAngle));
+	rGlobalLayout.fLightingWaterSkyboxOne = std::lerp(std::lerp(gLightingWaterSkyboxOneSunrise.mfCurrent, gLightingWaterSkyboxOne.mfCurrent, rfNoonPercent), gLightingWaterSkyboxOneNight.mfCurrent, MoonAmount(fSunAngle));
 	// Skybox normal soften blends a sunrise/sunset (low-sun) value toward a noon value by the noon feather (1 at solar noon, 0 toward both horizons / night).
-	rGlobalLayout.fLightingWaterSkyboxNormalSoften = (1.0f - rfNoonPercent) * gLightingWaterSkyboxNormalSoftenSunrise.mfCurrent + rfNoonPercent * gLightingWaterSkyboxNormalSoftenNoon.mfCurrent;
+	rGlobalLayout.fLightingWaterSkyboxOneNormalSoften = std::lerp(gLightingWaterSkyboxOneNormalSoftenSunrise.mfCurrent, gLightingWaterSkyboxOneNormalSoftenNoon.mfCurrent, rfNoonPercent);
+	rGlobalLayout.fLightingWaterSkyboxTwoNormalSoften = std::lerp(gLightingWaterSkyboxTwoNormalSoftenSunrise.mfCurrent, gLightingWaterSkyboxTwoNormalSoftenNoon.mfCurrent, rfNoonPercent);
+	rGlobalLayout.fLightingWaterSkyboxThreeNormalSoften = std::lerp(gLightingWaterSkyboxThreeNormalSoftenSunrise.mfCurrent, gLightingWaterSkyboxThreeNormalSoftenNoon.mfCurrent, rfNoonPercent);
 }
 
 static void XM_CALLCONV PopulateShadowStretch(shaders::GlobalLayout& rGlobalLayout, float fSunAngle, FXMVECTOR vecSunMoonNormal)

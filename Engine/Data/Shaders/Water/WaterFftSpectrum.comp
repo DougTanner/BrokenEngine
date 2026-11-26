@@ -1,0 +1,135 @@
+#version 460
+
+#include "ShaderLayouts.h"
+#include "ShaderRandom.h"
+
+layout (local_size_x = kiComputeTileSize, local_size_y = kiComputeTileSize) in;
+
+layout (push_constant) uniform pushConstants
+{
+	PushConstantsLayout pushConstantsLayout;
+};
+
+layout (set = 0, binding = kiGlobalBindingMainUniform) uniform mainUniform
+{
+	MainLayout mainLayout;
+};
+
+layout (set = 1, binding = kiWaterFftSpectrumBindingH0, rgba32f) uniform writeonly image2D h0Image; // kVkFormatWaterFftComplex
+
+// Evaluates JONSWAP/TMA + Hasselmann/Horvath-Swell H0(k) for one standard-DFT frequency bin (iP, iQ).
+// DC (0, 0) and self-conjugate Nyquist indices (m == -N/2 or n == -N/2) are zeroed explicitly so
+// odd i*k derivative multipliers preserve real-field complex packing across all live cascade size slider values.
+vec2 EvaluateH0(int iCascade, int iP, int iQ, float fDeltaK, int iBinSquaredMin, int iBinSquaredMax)
+{
+	const int kiHalfSize = kiWaterFftSize / 2;
+	int iM = iP < kiHalfSize ? iP : iP - kiWaterFftSize;
+	int iN = iQ < kiHalfSize ? iQ : iQ - kiWaterFftSize;
+	if ((iM == 0 && iN == 0) || iM == -kiHalfSize || iN == -kiHalfSize)
+	{
+		return vec2(0.0f);
+	}
+
+	int iBinSquared = iM * iM + iN * iN;
+	if (iBinSquared < iBinSquaredMin || iBinSquared >= iBinSquaredMax)
+	{
+		return vec2(0.0f);
+	}
+
+	vec2 f2K = vec2(float(iM), float(iN)) * fDeltaK;
+	float fK = length(f2K);
+
+	const float kfGravity = 9.81f;
+	float fDepth = mainLayout.fWaterFftDepth;
+	float fKd = min(fK * fDepth, 20.0f);
+	float fTanhKd = tanh(fKd);
+	float fCoshKd = cosh(fKd);
+	float fOmega = sqrt(kfGravity * fK * fTanhKd);
+	float fDOmegaDK = kfGravity * (fTanhKd + fKd / (fCoshKd * fCoshKd)) / (2.0f * fOmega);
+
+	// JONSWAP spectrum (Horvath 2015, Eqs. 11-14).
+	float fPeakOmega = mainLayout.fWaterFftPeakOmega;
+	float fSigma = fOmega <= fPeakOmega ? 0.07f : 0.09f;
+	float fOmegaDiff = fOmega - fPeakOmega;
+	float fPeakExp = exp(-(fOmegaDiff * fOmegaDiff) / (2.0f * fSigma * fSigma * fPeakOmega * fPeakOmega));
+	float fOmegaRatio = fPeakOmega / fOmega;
+	float fOmegaRatio2 = fOmegaRatio * fOmegaRatio;
+	float fOmegaRatio4 = fOmegaRatio2 * fOmegaRatio2;
+	float fOmega2 = fOmega * fOmega;
+	float fOmega5 = fOmega2 * fOmega2 * fOmega;
+	float fJonswap = (mainLayout.fWaterFftAlphaGravitySquared / fOmega5) * exp(-1.25f * fOmegaRatio4) * pow(3.3f, fPeakExp);
+
+	// TMA finite-depth Kitaigorodskii attenuation (Horvath 2015, Eq. 16).
+	float fOmegaH = fOmega * mainLayout.fWaterFftDepthOverGravitySquareRoot;
+	float fTmaFactor = 1.0f;
+	if (fOmegaH <= 1.0f)
+	{
+		fTmaFactor = 0.5f * fOmegaH * fOmegaH;
+	}
+	else if (fOmegaH < 2.0f)
+	{
+		float fDelta = 2.0f - fOmegaH;
+		fTmaFactor = 1.0f - 0.5f * fDelta * fDelta;
+	}
+	float fSpectrum = fJonswap * fTmaFactor * exp(-fK * fK * mainLayout.fWaterFftShortWaveDampingSquared);
+
+	// Hasselmann + Horvath Swell directional spreading (Horvath 2015, Eqs. 20-26).
+	vec2 f2KHat = f2K / fK;
+	vec2 f2Wind = mainLayout.f2WaterFftWindDirection;
+	float fCosTheta = dot(f2KHat, f2Wind);
+	float fSinTheta = f2Wind.x * f2KHat.y - f2Wind.y * f2KHat.x;
+	float fTheta = atan(fSinTheta, fCosTheta);
+
+	float fRelOmega = fOmega / fPeakOmega;
+	float fSBase = fOmega <= fPeakOmega ? 6.97f * pow(fRelOmega, 4.06f) : 9.77f * pow(fRelOmega, mainLayout.fWaterFftHasselmannTailSlope);
+	float fSSwell = mainLayout.fWaterFftSwellScale * tanh(fPeakOmega / fOmega);
+	float fS = clamp(fSBase + fSSwell, 0.0f, 100.0f);
+
+	// Normalization Q(s) = Gamma(s + 1) / (2 * sqrt(pi) * Gamma(s + 0.5)), shifted by +2 for Stirling accuracy down to s = 0.
+	float fU = fS + 2.0f;
+	float fGammaRatio = ((fS + 1.5f) * (fS + 0.5f)) / ((fS + 2.0f) * (fS + 1.0f)) * sqrt(fU + 0.25f + 1.0f / (32.0f * fU));
+	float fQ = fGammaRatio / (2.0f * sqrt(kfPi));
+	float fIsotropic = 1.0f / (2.0f * kfPi);
+	float fCosHalf = abs(cos(0.5f * fTheta));
+	float fDirectional = fS > 0.0f ? (fCosHalf > 0.0f ? fQ * pow(fCosHalf, 2.0f * fS) : 0.0f) : fIsotropic;
+	float fSpread = mix(fDirectional, fIsotropic, clamp(mainLayout.fWaterFftDirectionalSpread, 0.0f, 1.0f));
+
+	float fBinEnergy = max(fSpectrum * fSpread * fDOmegaDK * (1.0f / fK) * fDeltaK * fDeltaK, 0.0f);
+
+	// Deterministic Box-Muller Gaussian draw keyed by (cascade, p, q) so H0(k) and conj(H0(-k)) match bit-identically.
+	uint uiSeed = uint(iCascade) * 0x9e3779b9u ^ (uint(iP) + uint(iQ) * uint(kiWaterFftSize)) * 0x85ebca6bu;
+	RandomEngine rng = SeedRandomEngine(uiSeed);
+	float fU1 = max(Random01(rng), 1.0e-7f);
+	float fU2 = Random01(rng);
+	float fRadius = sqrt(-2.0f * log(fU1));
+	float fAngle = 2.0f * kfPi * fU2;
+	vec2 f2Gaussian = fRadius * vec2(cos(fAngle), sin(fAngle));
+
+	return 0.5f * f2Gaussian * sqrt(fBinEnergy);
+}
+
+void main()
+{
+	ivec2 i2Coord = ivec2(gl_GlobalInvocationID.xy);
+	if (i2Coord.x >= kiWaterFftSize || i2Coord.y >= kiWaterFftSize)
+	{
+		return;
+	}
+	if (mainLayout.fWaterFftAlphaGravitySquared <= 0.0f || mainLayout.fWaterFftPeakOmega <= 0.0f)
+	{
+		imageStore(h0Image, i2Coord, vec4(0.0f));
+		return;
+	}
+
+	int iCascade = int(pushConstantsLayout.f4Pipeline.x + 0.5f);
+	float fDeltaK = mainLayout.pfWaterFftCascadeDeltaK[iCascade];
+	int iBinSquaredMin = mainLayout.piWaterFftCascadeBinSquaredMin[iCascade];
+	int iBinSquaredMax = mainLayout.piWaterFftCascadeBinSquaredMax[iCascade];
+
+	vec2 f2H0 = EvaluateH0(iCascade, i2Coord.x, i2Coord.y, fDeltaK, iBinSquaredMin, iBinSquaredMax);
+	int iNegP = (kiWaterFftSize - i2Coord.x) & (kiWaterFftSize - 1);
+	int iNegQ = (kiWaterFftSize - i2Coord.y) & (kiWaterFftSize - 1);
+	vec2 f2H0Neg = EvaluateH0(iCascade, iNegP, iNegQ, fDeltaK, iBinSquaredMin, iBinSquaredMax);
+
+	imageStore(h0Image, i2Coord, vec4(f2H0, f2H0Neg.x, -f2H0Neg.y));
+}

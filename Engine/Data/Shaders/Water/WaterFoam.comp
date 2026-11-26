@@ -45,35 +45,61 @@ float NativeSource(ivec2 i2Coord, ivec2 i2Active)
 void main()
 {
 	ivec2 i2Coord = ivec2(gl_GlobalInvocationID.xy);
-	if (any(greaterThanEqual(i2Coord, ivec2(kiWaterFoamWidth, kiWaterFoamHeight))))
+	ivec2 i2FoamSize = imageSize(foamImage);
+	if (any(greaterThanEqual(i2Coord, i2FoamSize)))
 	{
 		return;
 	}
-	if (globalLayout.iWaterFoamEnabled == 0)
+	if (globalLayout.iWaterFoamEnabled == 0 || mainLayout.iWaterActiveQuadX <= 0 || mainLayout.iWaterActiveQuadY <= 0)
 	{
 		imageStore(foamImage, i2Coord, vec4(0.0f));
 		return;
 	}
 
-	vec2 f2Uv = (vec2(i2Coord) + 0.5f) / vec2(kiWaterFoamWidth, kiWaterFoamHeight);
+	vec2 f2Uv = (vec2(i2Coord) + 0.5f) / vec2(i2FoamSize);
 	vec2 f2Position = globalLayout.f4WaterFoamArea.xy + vec2(f2Uv.x, -f2Uv.y) * globalLayout.f2WaterFoamAreaSize;
 	float fPrevious = 0.0f;
 	if (globalLayout.iWaterFoamReset == 0)
 	{
 		vec2 f2PreviousUv = vec2(f2Position.x - globalLayout.f4WaterFoamPreviousArea.x, globalLayout.f4WaterFoamPreviousArea.y - f2Position.y) * globalLayout.f2WaterFoamPreviousAreaInverseSize;
-		vec2 f2HalfTexel = 0.5f / vec2(kiWaterFoamWidth, kiWaterFoamHeight);
+		vec2 f2HalfTexel = 0.5f / vec2(i2FoamSize);
 		if (all(greaterThanEqual(f2PreviousUv, f2HalfTexel)) && all(lessThanEqual(f2PreviousUv, 1.0f - f2HalfTexel)))
 		{
-			if (globalLayout.f2WaterFoamAreaSize.x * globalLayout.f2WaterFoamPreviousAreaInverseSize.x > 1.5f)
+			if (globalLayout.iWaterFoamHistoryFilterMode == 1)
 			{
-				// Preserve narrow wave-crest peaks across 2x zoom-out octave transitions.
-				vec2 f2UvMinimum = max(f2PreviousUv - f2HalfTexel, f2HalfTexel);
-				vec2 f2UvMaximum = min(f2PreviousUv + f2HalfTexel, 1.0f - f2HalfTexel);
-				float fSample00 = textureLod(historyTextureSampler, vec2(f2UvMinimum.x, f2UvMinimum.y), 0.0f).x;
-				float fSample10 = textureLod(historyTextureSampler, vec2(f2UvMaximum.x, f2UvMinimum.y), 0.0f).x;
-				float fSample01 = textureLod(historyTextureSampler, vec2(f2UvMinimum.x, f2UvMaximum.y), 0.0f).x;
-				float fSample11 = textureLod(historyTextureSampler, vec2(f2UvMaximum.x, f2UvMaximum.y), 0.0f).x;
-				fPrevious = max(max(fSample00, fSample10), max(fSample01, fSample11));
+				// Aligned zoom-out bucket transition: four-tap average at the CPU-selected history mip.
+				vec2 f2UvMinimum = max(f2PreviousUv - globalLayout.f2WaterFoamHistoryHalfExtent, globalLayout.f2WaterFoamHistoryHalfExtent);
+				vec2 f2UvMaximum = min(f2PreviousUv + globalLayout.f2WaterFoamHistoryHalfExtent, 1.0f - globalLayout.f2WaterFoamHistoryHalfExtent);
+				float fMip = float(globalLayout.iWaterFoamHistoryMip);
+				float fSample00 = textureLod(historyTextureSampler, vec2(f2UvMinimum.x, f2UvMinimum.y), fMip).x;
+				float fSample10 = textureLod(historyTextureSampler, vec2(f2UvMaximum.x, f2UvMinimum.y), fMip).x;
+				float fSample01 = textureLod(historyTextureSampler, vec2(f2UvMinimum.x, f2UvMaximum.y), fMip).x;
+				float fSample11 = textureLod(historyTextureSampler, vec2(f2UvMaximum.x, f2UvMaximum.y), fMip).x;
+				fPrevious = 0.25f * (fSample00 + fSample10 + fSample01 + fSample11);
+			}
+			else if (globalLayout.iWaterFoamHistoryFilterMode == 2)
+			{
+				// Offset zoom-out bucket transition: area-weighted average over overlapping history texels.
+				int iMip = globalLayout.iWaterFoamHistoryMip;
+				ivec2 i2MipSize = textureSize(historyTextureSampler, iMip);
+				vec2 f2Center = f2PreviousUv * vec2(i2MipSize);
+				vec2 f2Min = f2Center - globalLayout.f2WaterFoamHistoryHalfExtent;
+				vec2 f2Max = f2Center + globalLayout.f2WaterFoamHistoryHalfExtent;
+				ivec2 i2Min = max(ivec2(floor(f2Min)), ivec2(0));
+				ivec2 i2Max = min(ivec2(ceil(f2Max)) - ivec2(1), i2MipSize - ivec2(1));
+				float fSum = 0.0f;
+				float fWeightSum = 0.0f;
+				for (int iY = i2Min.y; iY <= i2Max.y; ++iY)
+				{
+					float fWeightY = max(0.0f, min(float(iY + 1), f2Max.y) - max(float(iY), f2Min.y));
+					for (int iX = i2Min.x; iX <= i2Max.x; ++iX)
+					{
+						float fWeight = fWeightY * max(0.0f, min(float(iX + 1), f2Max.x) - max(float(iX), f2Min.x));
+						fSum += fWeight * texelFetch(historyTextureSampler, ivec2(iX, iY), iMip).x;
+						fWeightSum += fWeight;
+					}
+				}
+				fPrevious = fWeightSum > 0.0f ? fSum / fWeightSum : 0.0f;
 			}
 			else
 			{

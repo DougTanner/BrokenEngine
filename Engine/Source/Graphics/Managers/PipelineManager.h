@@ -99,6 +99,12 @@ public:
 	// Publishes temporal-blended directional combine outputs into distinct persistent history images and derives the ambient combine target.
 	Pipeline mLightingHistoryCopyPipeline;
 
+	// Per-cascade GPU compute FFT ocean solver pipelines (Spectrum -> TimeStep -> Inverse H/V -> Merge).
+	Pipeline mpWaterFftSpectrumPipelines[shaders::kiWaterFftCascadeCount];
+	Pipeline mpWaterFftTimeStepPipelines[shaders::kiWaterFftCascadeCount];
+	Pipeline mpWaterFftInversePipelines[shaders::kiWaterFftCascadeCount];
+	Pipeline mpWaterFftMergePipelines[shaders::kiWaterFftCascadeCount];
+
 	DynamicPipelines mDynamicPipelines = DynamicPipelines(mShaders);
 };
 

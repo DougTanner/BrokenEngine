@@ -766,6 +766,7 @@ void GameBase::Render()
 	// tick-exact.
 	std::chrono::nanoseconds tickRemainder = gbGraphicsPinned ? 0ns : std::max(0ns, mTimeStep.mTickRemainderNanoseconds);
 	std::chrono::duration<float> elapsedTime(common::NanosecondsToFloatSeconds<float>((TickToSimulationTime(miTickCounter) + tickRemainder).time_since_epoch()));
+	AdvanceWaterFftTime(elapsedTime);
 
 	GridCoord cameraCoordinate = mClientGridCoordinate;
 	bool bHaveRenderableCamera = false;

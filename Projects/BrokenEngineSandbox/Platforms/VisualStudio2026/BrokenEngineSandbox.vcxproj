@@ -613,6 +613,10 @@
     <None Include="..\..\..\..\Engine\Data\Shaders\Water\WaterReflectionProjection.h" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Water\Water.vert" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Water\WaterDisplacement.comp" />
+    <None Include="..\..\..\..\Engine\Data\Shaders\Water\WaterFftInverse.comp" />
+    <None Include="..\..\..\..\Engine\Data\Shaders\Water\WaterFftMerge.comp" />
+    <None Include="..\..\..\..\Engine\Data\Shaders\Water\WaterFftSpectrum.comp" />
+    <None Include="..\..\..\..\Engine\Data\Shaders\Water\WaterFftTimeStep.comp" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Smoke\SmokeOccupancyDilate.comp" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Smoke\SmokeOccupancyDilateRemap.comp" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Water\WaterFoam.comp" />

@@ -201,25 +201,37 @@ void RenderLightingMain(int64_t iCommandBuffer)
 {
 	shaders::MainLayout& rMainLayout = *reinterpret_cast<shaders::MainLayout*>(&gpBufferManager->mMainLayoutUniformBuffers.at(iCommandBuffer).mpMappedMemory[0]);
 
-	float fWaterScale = gWaterScale.mfCurrent;
-	rMainLayout.fLightingSampledNormalsOneSize = WaterNormalSize(gLightingSampledNormalsOneSize.mfCurrent);
-	rMainLayout.fLightingSampledNormalsTwoSize = WaterNormalSize(gLightingSampledNormalsTwoSize.mfCurrent);
-	rMainLayout.fLightingSampledNormalsThreeSize = WaterNormalSize(gLightingSampledNormalsThreeSize.mfCurrent);
+	rMainLayout.fLightingSampledNormalsOneSize = gLightingSampledNormalsOneSize.mfCurrent;
+	rMainLayout.fLightingSampledNormalsTwoSize = gLightingSampledNormalsTwoSize.mfCurrent;
+	rMainLayout.fLightingSampledNormalsThreeSize = gLightingSampledNormalsThreeSize.mfCurrent;
 	rMainLayout.uiWaterNormalIndexOne = static_cast<uint32_t>(gWaterNormalIndexOne.Get<int64_t>());
 	rMainLayout.uiWaterNormalIndexTwo = static_cast<uint32_t>(gWaterNormalIndexTwo.Get<int64_t>());
 	rMainLayout.uiWaterNormalIndexThree = static_cast<uint32_t>(gWaterNormalIndexThree.Get<int64_t>());
 	// Normal weights use a fixed fade band from the default framing to twice that framing, with no author controls.
 	// engine::CameraBase owns the fade endpoint; LerpAtHeight resolves the weights before upload.
-	float fWaterNormalWeightOne = engine::LerpAtHeight(engine::gpCamera->RenderFraming(), engine::CameraBase::kfCameraFramingDefault, engine::CameraBase::kfWaveFadeEndFraming, gLightingSampledNormalsWeightOneMinimum.mfCurrent, gLightingSampledNormalsWeightOneMaximum.mfCurrent);
-	float fWaterNormalWeightTwo = engine::LerpAtHeight(engine::gpCamera->RenderFraming(), engine::CameraBase::kfCameraFramingDefault, engine::CameraBase::kfWaveFadeEndFraming, gLightingSampledNormalsWeightTwoMinimum.mfCurrent, gLightingSampledNormalsWeightTwoMaximum.mfCurrent);
-	float fWaterNormalWeightThree = engine::LerpAtHeight(engine::gpCamera->RenderFraming(), engine::CameraBase::kfCameraFramingDefault, engine::CameraBase::kfWaveFadeEndFraming, gLightingSampledNormalsWeightThreeMinimum.mfCurrent, gLightingSampledNormalsWeightThreeMaximum.mfCurrent);
+	float fCameraFraming = engine::gpCamera->RenderFraming();
+	float fWaterNormalWeightOne = 0.0f;
+	float fWaterNormalWeightTwo = 0.0f;
+	float fWaterNormalWeightThree = 0.0f;
+	if (!gWaterDisableNormalTextures.Get<bool>())
+	{
+		fWaterNormalWeightOne = engine::LerpAtHeight(fCameraFraming, engine::CameraBase::kfCameraFramingDefault, engine::CameraBase::kfWaveFadeEndFraming, gLightingSampledNormalsWeightOneMinimum.mfCurrent, gLightingSampledNormalsWeightOneMaximum.mfCurrent);
+		fWaterNormalWeightTwo = engine::LerpAtHeight(fCameraFraming, engine::CameraBase::kfCameraFramingDefault, engine::CameraBase::kfWaveFadeEndFraming, gLightingSampledNormalsWeightTwoMinimum.mfCurrent, gLightingSampledNormalsWeightTwoMaximum.mfCurrent);
+		fWaterNormalWeightThree = engine::LerpAtHeight(fCameraFraming, engine::CameraBase::kfCameraFramingDefault, engine::CameraBase::kfWaveFadeEndFraming, gLightingSampledNormalsWeightThreeMinimum.mfCurrent, gLightingSampledNormalsWeightThreeMaximum.mfCurrent);
+	}
+	float fMediumAmplitudeFade = WaterMediumAmplitudeFade(fCameraFraming);
+	bool bMediumWavesActive = fMediumAmplitudeFade > 0.0f;
+	bool bNoNormalTextures = fWaterNormalWeightOne <= 0.0f && fWaterNormalWeightTwo <= 0.0f && fWaterNormalWeightThree <= 0.0f;
+	float fWaterMediumNormalBlend = bMediumWavesActive ? (bNoNormalTextures ? 1.0f : gWaterMediumNormalBlend.mfCurrent * fMediumAmplitudeFade) : 0.0f;
+	bool bNoWaterNormals = bNoNormalTextures && !bMediumWavesActive;
+	rMainLayout.fWaterMediumNormalBlend = fWaterMediumNormalBlend;
 	rMainLayout.fWaterNormalWeightOne = fWaterNormalWeightOne;
 	rMainLayout.fWaterNormalWeightTwo = fWaterNormalWeightTwo;
 	rMainLayout.fWaterNormalWeightThree = fWaterNormalWeightThree;
 	// Water.frag height darkening keeps the bottom and uploads only the range reciprocal; the two tunables are independent and their ranges overlap, so
 	// floor the range magnitude at kfEpsilon to keep the reciprocal finite, keeping the sign so a top below the bottom still reads as an inverted range.
-	float fWaterHeightDarkenTop = gWaterHeightDarkenTop.mfCurrent * fWaterScale;
-	float fWaterHeightDarkenBottom = gWaterHeightDarkenBottom.mfCurrent * fWaterScale;
+	float fWaterHeightDarkenTop = gWaterHeightDarkenTop.mfCurrent;
+	float fWaterHeightDarkenBottom = gWaterHeightDarkenBottom.mfCurrent;
 	rMainLayout.fWaterHeightDarkenBottom = fWaterHeightDarkenBottom;
 	float fWaterHeightDarkenRange = fWaterHeightDarkenTop - fWaterHeightDarkenBottom;
 	float fRangeMagnitude = std::max(std::abs(fWaterHeightDarkenRange), shaders::kfEpsilon);
@@ -229,10 +241,12 @@ void RenderLightingMain(int64_t iCommandBuffer)
 	rMainLayout.fWaterHeightDarkenLighting = gWaterHeightDarkenLighting.mfCurrent;
 
 	// GlobalUniforms folds fLightingWaterSkyboxSunBias into globalLayout.f4WaterBiasedSunNormal.
-	rMainLayout.fLightingWaterSkyboxNormalBlendWave = gLightingWaterSkyboxNormalBlendWave.mfCurrent;
+	rMainLayout.fLightingWaterSkyboxNormalBlendWave = bNoWaterNormals ? 1.0f : gLightingWaterSkyboxNormalBlendWave.mfCurrent;
 	rMainLayout.fLightingWaterSkyboxIntensity = gLightingWaterSkyboxIntensity.mfCurrent;
 	rMainLayout.fLightingWaterSkyboxAdd = gLightingWaterSkyboxAdd.mfCurrent;
-	float fMoonAmount = MoonAmount(static_cast<game::Camera&>(*engine::gpCamera).SunAngle());
+	float fSunAngle = static_cast<game::Camera&>(*engine::gpCamera).SunAngle();
+	float fNoonPercent = NoonPercent(fSunAngle);
+	float fMoonAmount = MoonAmount(fSunAngle);
 	float fSkyboxPowerOne = gLightingWaterSkyboxOnePower.mfCurrent;
 	float fSkyboxPowerTwo = gLightingWaterSkyboxTwoPower.mfCurrent;
 	float fSkyboxPowerThree = gLightingWaterSkyboxThreePower.mfCurrent;
@@ -249,9 +263,9 @@ void RenderLightingMain(int64_t iCommandBuffer)
 	}
 	rMainLayout.fLightingWaterSkyboxOneSampleCountInverse = 1.0f / static_cast<float>(iSampleCount);
 	rMainLayout.fLightingWaterSkyboxOneSampleBlend = gWaterSkyboxOneSampleBlend.mfCurrent;
-	rMainLayout.fLightingWaterSkyboxTwo = std::lerp(gLightingWaterSkyboxTwo.mfCurrent, gLightingWaterSkyboxTwoNight.mfCurrent, fMoonAmount);
+	rMainLayout.fLightingWaterSkyboxTwo = std::lerp(std::lerp(gLightingWaterSkyboxTwoSunrise.mfCurrent, gLightingWaterSkyboxTwo.mfCurrent, fNoonPercent), gLightingWaterSkyboxTwoNight.mfCurrent, fMoonAmount);
 	rMainLayout.fLightingWaterSkyboxTwoPower = fSkyboxPowerTwo;
-	rMainLayout.fLightingWaterSkyboxThree = std::lerp(gLightingWaterSkyboxThree.mfCurrent, gLightingWaterSkyboxThreeNight.mfCurrent, fMoonAmount);
+	rMainLayout.fLightingWaterSkyboxThree = std::lerp(std::lerp(gLightingWaterSkyboxThreeSunrise.mfCurrent, gLightingWaterSkyboxThree.mfCurrent, fNoonPercent), gLightingWaterSkyboxThreeNight.mfCurrent, fMoonAmount);
 	rMainLayout.fLightingWaterSkyboxThreePower = fSkyboxPowerThree;
 	rMainLayout.fLightingWaterSkyboxOneBeachReduction = gLightingWaterSkyboxOneBeachReduction.mfCurrent;
 	rMainLayout.fLightingWaterSkyboxTwoBeachReduction = gLightingWaterSkyboxTwoBeachReduction.mfCurrent;
@@ -259,7 +273,7 @@ void RenderLightingMain(int64_t iCommandBuffer)
 	rMainLayout.fLightingWaterSkyboxLevelOfDetail = gLightingWaterSkyboxLevelOfDetail.mfCurrent;
 
 	rMainLayout.fLightingWaterReflectedAmount = gLightingWaterReflectedAmount.mfCurrent;
-	rMainLayout.fLightingWaterReflectedNormalBlendWave = gLightingWaterReflectedNormalBlendWave.mfCurrent;
+	rMainLayout.fLightingWaterReflectedNormalBlendWave = bNoWaterNormals ? 1.0f : gLightingWaterReflectedNormalBlendWave.mfCurrent;
 	rMainLayout.fLightingWaterReflectedDistortion = gLightingWaterReflectedDistortion.mfCurrent;
 	rMainLayout.fLightingWaterReflectedFalloffStart = gLightingWaterReflectedFalloffStart.mfCurrent;
 	rMainLayout.fLightingWaterReflectedFalloffPower = gLightingWaterReflectedFalloffPower.mfCurrent;
@@ -267,7 +281,7 @@ void RenderLightingMain(int64_t iCommandBuffer)
 	rMainLayout.fLightingWaterReflectedIntensity = gLightingWaterReflectedIntensity.mfCurrent;
 
 	rMainLayout.fLightingWaterNormalSoften = gLightingWaterNormalSoften.mfCurrent;
-	rMainLayout.fLightingWaterNormalBlendWave = gLightingWaterNormalBlendWave.mfCurrent;
+	rMainLayout.fLightingWaterNormalBlendWave = bNoWaterNormals ? 1.0f : gLightingWaterNormalBlendWave.mfCurrent;
 	rMainLayout.fLightingWaterIntensity = gLightingWaterIntensity.mfCurrent;
 	rMainLayout.fLightingWaterAdd = gLightingWaterAdd.mfCurrent;
 	rMainLayout.fLightingWaterOne = gLightingWaterOne.mfCurrent;

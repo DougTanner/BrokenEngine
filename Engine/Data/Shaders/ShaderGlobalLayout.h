@@ -231,6 +231,9 @@ struct GlobalLayout
 	vec2 f2WaterFoamAreaSize INIT; // (right-left, top-bottom), CPU-folded texel-center mapping
 	vec2 f2WaterFoamAreaInverseSize INIT; // 1 / current area size, CPU-folded fragment mapping
 	vec2 f2WaterFoamPreviousAreaInverseSize INIT; // 1 / previous area size, CPU-folded history reprojection
+	vec2 f2WaterFoamHistoryHalfExtent INIT; // UV half-texel at iWaterFoamHistoryMip (mode 1) or footprint half-span in mip texels (mode 2), CPU-folded
+	int32_t iWaterFoamHistoryFilterMode INIT; // 0 = mip-0 bilinear, 1 = aligned 4-tap mip average, 2 = misaligned texel-overlap average
+	int32_t iWaterFoamHistoryMip INIT; // CPU-selected history mip level for zoom-out filtering
 	vec2 f2WaterFoamSpawnNoiseReducedOrigin INIT; // absolute camera / spawn tile size modulo 2, CPU-folded mirrored phase
 	float fWaterFoamSpawnNoiseInverseTileSize INIT; // 1 / spawn tile size; native local position remains per-sample
 	float fWaterFoamSpawnNoiseAmount INIT;
@@ -277,10 +280,8 @@ struct GlobalLayout
 	float fWaterBreakBlendCurve INIT; // gWaterBreakBlendCurve exponent for pow(t, exponent); 1 is linear, below 1 introduces low earlier
 	float fWaterMediumShoreFadeInverseWidth INIT; // 1 / gWaterMediumShoreSoftness when positive (0 disables), CPU-folded for the WaterDisplacement.comp medium-only shore fade
 	float fWaterLowSteepness INIT;
-	float fWaterMediumSteepness INIT;
 	float fWaterWaveNormalBlend INIT;
 	float fWaterLowAmplitude INIT;
-	float fWaterMediumAmplitude INIT;
 	float fWaterReducedNormalTimeX INIT;
 	float fWaterReducedNormalTimeY INIT;
 	float fWaterReducedNormalTimeTwoX INIT;
@@ -331,7 +332,9 @@ struct GlobalLayout
 
 	float fLightingTimeOfDayMultiplier INIT;
 	float fLightingWaterSkyboxOne INIT;
-	float fLightingWaterSkyboxNormalSoften INIT;
+	float fLightingWaterSkyboxOneNormalSoften INIT;
+	float fLightingWaterSkyboxTwoNormalSoften INIT;
+	float fLightingWaterSkyboxThreeNormalSoften INIT;
 
 	float fDebugTextureIndex INIT;
 	float fDebugTextureFormat INIT;

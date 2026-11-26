@@ -23,6 +23,7 @@ public:
 	void CreateObjectShadowsTextures();
 	void CreateTerrainTextures();
 	void CreateWaterDisplacementTextures();
+	void CreateWaterFftTextures();
 	void CreateWaterFoamTextures();
 
 	Texture mLogTexture;
@@ -84,6 +85,16 @@ public:
 	// (iWaterActiveQuadX + 1) by (iWaterActiveQuadY + 1) texel rectangle each frame.
 	Texture mWaterDisplacementTexture;
 	Texture mWaterDisplacementNormalTexture;
+
+	// 3-cascade 256x256 GPU FFT medium-wave textures: compute-only RGBA32F H0/scratch stay in GENERAL;
+	// 9-mip RGBA16F Displacement/Derivatives write mip 0 via mStorageVkImageView and blit mips 1..8 in place.
+	Texture mpWaterFftH0Textures[shaders::kiWaterFftCascadeCount];
+	Texture mpWaterFftScratchATextures[shaders::kiWaterFftCascadeCount][2];
+	Texture mpWaterFftScratchBTextures[shaders::kiWaterFftCascadeCount][2];
+	Texture mpWaterFftDisplacementTextures[shaders::kiWaterFftCascadeCount];
+	Texture mpWaterFftDerivativesTextures[shaders::kiWaterFftCascadeCount];
+	Texture* mppWaterFftDisplacementTextures[shaders::kiWaterFftCascadeCount] {};
+	Texture* mppWaterFftDerivativesTextures[shaders::kiWaterFftCascadeCount] {};
 
 	Texture mWaterFoamCurrentTexture;
 	Texture mWaterFoamHistoryTexture;

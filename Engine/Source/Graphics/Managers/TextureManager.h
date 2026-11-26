@@ -111,12 +111,20 @@ public:
 	static inline constexpr int64_t kiWaterFoamTextureCount = shaders::kiWaterFoamTextureCount;
 	static inline constexpr common::crc_t kpWaterFoamCrcs[]
 	{
-		data::kTexturesWaterBC7FoamWhiteFinepngCrc,
-		data::kTexturesWaterBC7FoamWhiteBroadpngCrc,
-		data::kTexturesWaterBC7FoamAmbientCGWhitepngCrc,
 		data::kTexturesWaterBC7FoamTurbulentBandspngCrc,
+		data::kTexturesWaterBC7FoamWindStreakspngCrc,
+		data::kTexturesWaterBC7FoamUniformLaceApngCrc,
+		data::kTexturesWaterBC7FoamUniformLaceBpngCrc,
+		data::kTexturesWaterBC7FoamBrokenWispspngCrc,
+		data::kTexturesWaterBC7FoamMultiscaleFrothpngCrc,
+		data::kTexturesWaterBC7FoamFineCellularpngCrc,
+		data::kTexturesWaterBC7FoamOrganicSpumepngCrc,
 	};
-	static inline constexpr std::string_view kpWaterFoamNames[] {"White Fine", "White Broad", "ambientCG White", "Turbulent Bands"};
+	static inline constexpr std::string_view kpWaterFoamNames[]
+	{
+		"Turbulent Bands", "Wind Streaks", "Uniform Lace A", "Uniform Lace B",
+		"Broken Wisps", "Multiscale Froth", "Fine Cellular", "Organic Spume",
+	};
 	static_assert(std::size(kpWaterFoamCrcs) == kiWaterFoamTextureCount);
 	static_assert(std::size(kpWaterFoamNames) == kiWaterFoamTextureCount);
 

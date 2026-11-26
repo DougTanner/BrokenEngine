@@ -1,0 +1,85 @@
+#version 460
+
+#include "ShaderLayouts.h"
+
+layout (local_size_x = kiComputeTileSize, local_size_y = kiComputeTileSize) in;
+
+layout (push_constant) uniform pushConstants
+{
+	PushConstantsLayout pushConstantsLayout;
+};
+
+layout (set = 0, binding = kiGlobalBindingMainUniform) uniform mainUniform
+{
+	MainLayout mainLayout;
+};
+
+layout (set = 1, binding = kiWaterFftTimeStepBindingH0, rgba32f) uniform readonly image2D h0Image;          // kVkFormatWaterFftComplex
+layout (set = 1, binding = kiWaterFftTimeStepBindingScratchA0, rgba32f) uniform writeonly image2D scratchA0Image; // kVkFormatWaterFftComplex: (Dz + i*Dx, Dy + i*dDz/dx)
+layout (set = 1, binding = kiWaterFftTimeStepBindingScratchA1, rgba32f) uniform writeonly image2D scratchA1Image; // kVkFormatWaterFftComplex: (dDz/dy + i*dDx/dx, dDy/dy + i*dDx/dy)
+
+vec2 ComplexMul(vec2 f2A, vec2 f2B)
+{
+	return vec2(f2A.x * f2B.x - f2A.y * f2B.y, f2A.x * f2B.y + f2A.y * f2B.x);
+}
+
+// Pack two Hermitian-symmetric fields A(k), B(k) into C(k) = A(k) + i * B(k) so IFFT(C) = a(x) + i * b(x).
+vec2 PackComplexFields(vec2 f2A, vec2 f2B)
+{
+	return vec2(f2A.x - f2B.y, f2A.y + f2B.x);
+}
+
+void main()
+{
+	ivec2 i2Coord = ivec2(gl_GlobalInvocationID.xy);
+	if (i2Coord.x >= kiWaterFftSize || i2Coord.y >= kiWaterFftSize)
+	{
+		return;
+	}
+
+	const int kiHalfSize = kiWaterFftSize / 2;
+	int iM = i2Coord.x < kiHalfSize ? i2Coord.x : i2Coord.x - kiWaterFftSize;
+	int iN = i2Coord.y < kiHalfSize ? i2Coord.y : i2Coord.y - kiWaterFftSize;
+	if ((iM == 0 && iN == 0) || iM == -kiHalfSize || iN == -kiHalfSize)
+	{
+		imageStore(scratchA0Image, i2Coord, vec4(0.0f));
+		imageStore(scratchA1Image, i2Coord, vec4(0.0f));
+		return;
+	}
+
+	int iCascade = int(pushConstantsLayout.f4Pipeline.x + 0.5f);
+	float fDeltaK = mainLayout.pfWaterFftCascadeDeltaK[iCascade];
+	vec2 f2K = vec2(float(iM), float(iN)) * fDeltaK;
+	float fK = length(f2K);
+	float fKInverse = 1.0f / fK;
+
+	const float kfGravity = 9.81f;
+	float fOmega = sqrt(kfGravity * fK * tanh(min(fK * mainLayout.fWaterFftDepth, 20.0f)));
+	float fPhase = fOmega * mainLayout.fWaterFftTime;
+	float fCos = cos(fPhase);
+	float fSin = sin(fPhase);
+
+	// Negative time phase exp(-i * omega * t) on H0(k) paired with +i * k.x synthesis IFFT makes +k wind lobes travel along +W.
+	// Anti-Hermitian (H+ - H-) times odd k_hat is Hermitian and leans each mode's crest forward along its own propagation direction;
+	// because total horizontal displacement is k_hat * D_scalar(k), dDy/dx == dDx/dy identically.
+	vec4 f4H0 = imageLoad(h0Image, i2Coord);
+	vec2 f2HPlus = ComplexMul(f4H0.xy, vec2(fCos, -fSin));
+	vec2 f2HMinus = ComplexMul(f4H0.zw, vec2(fCos, fSin));
+	vec2 f2H = f2HPlus + f2HMinus;
+	vec2 f2HAsym = f2HPlus - f2HMinus;
+
+	// i * f2H = (-f2H.y, f2H.x).
+	vec2 f2IH = vec2(-f2H.y, f2H.x);
+	vec2 f2D = f2IH * mainLayout.fWaterFftChoppiness + f2HAsym * mainLayout.fWaterFftAsymmetrySkew;
+	vec2 f2ID = vec2(-f2D.y, f2D.x);
+	vec2 f2HDx = f2D * (f2K.x * fKInverse);
+	vec2 f2HDy = f2D * (f2K.y * fKInverse);
+	vec2 f2HDDzDx = f2IH * f2K.x;
+	vec2 f2HDDzDy = f2IH * f2K.y;
+	vec2 f2HDDxDx = f2ID * (f2K.x * f2K.x * fKInverse);
+	vec2 f2HDDyDy = f2ID * (f2K.y * f2K.y * fKInverse);
+	vec2 f2HDDxDy = f2ID * (f2K.x * f2K.y * fKInverse);
+
+	imageStore(scratchA0Image, i2Coord, vec4(PackComplexFields(f2H, f2HDx), PackComplexFields(f2HDy, f2HDDzDx)));
+	imageStore(scratchA1Image, i2Coord, vec4(PackComplexFields(f2HDDzDy, f2HDDxDx), PackComplexFields(f2HDDyDy, f2HDDxDy)));
+}

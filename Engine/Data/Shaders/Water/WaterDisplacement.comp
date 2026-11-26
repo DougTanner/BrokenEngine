@@ -18,10 +18,11 @@ layout (set = 0, binding = kiGlobalBindingMainUniform) uniform mainUniform
 layout (set = 1, binding = 2) uniform sampler2D elevationTextureSampler;
 layout (set = 1, binding = 3, rgba16f) uniform writeonly image2D displacementImage; // kVkFormatWaterDisplacement
 layout (set = 1, binding = 4, rgba16f) uniform writeonly image2D normalImage; // kVkFormatWaterDisplacement
+layout (set = 1, binding = kiWaterBindingFftDisplacement) uniform sampler2D pWaterFftDisplacementSamplers[kiWaterFftCascadeCount];
 
-// Compute camera-relative Gerstner displacement (dx,dy,dz from the undisplaced position) and the Jacobian-derived
-// flat-blended normal for Water.vert to fetch per vertex. Breaking crossfades low/medium bands; Water.vert applies
-// shore Z taper and its over-land early-out. The output grid matches the active mesh LOD 1:1: only the top-left
+// Compute camera-relative wave displacement (dx, dy, dz, fMediumWeight), unblended low-wave unit normal (xyz), and
+// low-wave Jacobian determinant (w) for Water.vert and WaterFoam.comp. Water.frag composes per-pixel FFT
+// normals and applies fWaterWaveNormalBlend once. The output grid matches the active mesh LOD 1:1: only the top-left
 // (iWaterActiveQuadX+1) by (iWaterActiveQuadY+1) rectangle is written. Water.vert clamps sampling with those same
 // dimensions, so prior-LOD texels outside it remain unused.
 void main()
@@ -50,25 +51,22 @@ void main()
 
 	float fDepth = -fTerrainElevation;
 	// Breaker collapse: low-band boundary weight rises from the configured start depth to the end depth.
-	float fLowBoundaryWeight;
+	float fLowWeight;
 	if (globalLayout.fWaterBreakBlendInverseRange > 0.0f)
 	{
 		float fBreakBlend = clamp((fDepth - globalLayout.fWaterBreakBlendStart) * globalLayout.fWaterBreakBlendInverseRange, 0.0f, 1.0f);
-		fLowBoundaryWeight = pow(fBreakBlend, globalLayout.fWaterBreakBlendCurve);
+		fLowWeight = pow(fBreakBlend, globalLayout.fWaterBreakBlendCurve);
 	}
 	else
 	{
-		fLowBoundaryWeight = step(globalLayout.fWaterBreakBlendStart, fDepth);
+		fLowWeight = step(globalLayout.fWaterBreakBlendStart, fDepth);
 	}
-	float fMediumBoundaryWeight = 1.0f - fLowBoundaryWeight;
-	float fShoreEnvelope = 1.0f;
+	// Medium waves render across the entire ocean, fading only at the shoreline over [0, Water Medium Shore Softness].
+	float fMediumWeight = 1.0f;
 	if (globalLayout.fWaterMediumShoreFadeInverseWidth > 0.0f)
 	{
-		fShoreEnvelope = smoothstep(0.0f, 1.0f, clamp(fDepth * globalLayout.fWaterMediumShoreFadeInverseWidth, 0.0f, 1.0f));
+		fMediumWeight = smoothstep(0.0f, 1.0f, clamp(fDepth * globalLayout.fWaterMediumShoreFadeInverseWidth, 0.0f, 1.0f));
 	}
-	// Shore fade attenuates only the medium band; the low band follows its breaker boundary alone.
-	float fLowWeight = fLowBoundaryWeight;
-	float fMediumWeight = fMediumBoundaryWeight * fShoreEnvelope;
 
 	vec3 f3Displacement = vec3(0.0f);
 	// Visual Jacobian accumulators (cross-product form — preserves N into high-steepness regime).
@@ -77,8 +75,8 @@ void main()
 	float fD = 0.0f;
 	float fG = 0.0f;
 	float fE = 0.0f;
-	// Foam compression uses CPU-precomputed steepness * wavenumber * raw amplitude from pf4*WavesOne.w;
-	// PopulateWaterFoam applies the independent camera-height fade to the emission rate WaterFoam.comp reads.
+	// Foam compression uses CPU-precomputed steepness * wavenumber * raw amplitude from pf4LowWavesOne.w
+	// (low waves only); PopulateWaterFoam fades emission rate with camera height.
 	bool bComputeFoam = globalLayout.iWaterFoamEnabled != 0 && globalLayout.fWaterFoamEmissionRate > 0.0f;
 	float fFoamA = 0.0f;
 	float fFoamB = 0.0f;
@@ -154,83 +152,27 @@ void main()
 		}
 	}
 
-	if (mainLayout.iWaterMediumCount > 0 && globalLayout.fWaterMediumAmplitude > 0.0f && fMediumWeight > 0.0f)
+	if (mainLayout.fWaterMediumAmplitudeScale > 0.0f && fMediumWeight > 0.0f)
 	{
-		float fMediumSteepness = globalLayout.fWaterMediumSteepness;
-		float fMediumAmplitudeScale = mainLayout.fWaterMediumAmplitudeScale;
-		vec3 f3BandDisplacement = vec3(0.0f);
-		float fBandA = 0.0f;
-		float fBandB = 0.0f;
-		float fBandD = 0.0f;
-		float fBandG = 0.0f;
-		float fBandE = 0.0f;
-		float fBandFoamA = 0.0f;
-		float fBandFoamB = 0.0f;
-		float fBandFoamD = 0.0f;
-		for (int i = 0; i < mainLayout.iWaterMediumCount; ++i)
+		float fMediumScale = fMediumWeight * mainLayout.fWaterMediumAmplitudeScale;
+		vec3 f3FftDisplacement = vec3(0.0f);
+
+		for (int iCascade = 0; iCascade < kiWaterFftCascadeCount; ++iCascade)
 		{
-			float fOmega = mainLayout.pf4MediumWavesTwo[i].x;
-			float fAmplitude = mainLayout.pf4MediumWavesTwo[i].y;
-			bool bVisualWave = fMediumAmplitudeScale > 0.0f && fAmplitude > 0.0f;
-			if (!bComputeFoam && !bVisualWave)
-			{
-				continue;
-			}
-
-			vec4 f4WaveOne = mainLayout.pf4MediumWavesOne[i];
-			vec2 f2Direction = f4WaveOne.xy;
-
-			float fReducedPhiTime = mainLayout.pf4MediumWavesTwo[i].w;
-			float fRadians = dot(f2Direction, f2LocalPosition) * fOmega + fReducedPhiTime;
-			float fSin = sin(fRadians);
-
-			if (bComputeFoam)
-			{
-				float fFoamQWASin = f4WaveOne.w * fSin;
-				fBandFoamA += fFoamQWASin * f2Direction.x * f2Direction.x;
-				fBandFoamB += fFoamQWASin * f2Direction.x * f2Direction.y;
-				fBandFoamD += fFoamQWASin * f2Direction.y * f2Direction.y;
-			}
-
-			if (bVisualWave)
-			{
-				float fCos = cos(fRadians);
-				float fWA = fOmega * fAmplitude;
-				float fQWASin = fMediumSteepness * fWA * fSin;
-				float fWACos = fWA * fCos;
-				f3BandDisplacement += vec3(fMediumSteepness * fAmplitude * f2Direction * fCos, fAmplitude * fSin);
-				fBandA += fQWASin * f2Direction.x * f2Direction.x;
-				fBandB += fQWASin * f2Direction.x * f2Direction.y;
-				fBandD += fQWASin * f2Direction.y * f2Direction.y;
-				fBandG += fWACos * f2Direction.x;
-				fBandE += fWACos * f2Direction.y;
-			}
+			vec2 f2CascadeUv = f2LocalPosition * mainLayout.pfWaterFftCascadeInverseLength[iCascade] + mainLayout.pf2WaterFftCascadeOriginUv[iCascade];
+			float fLod = mainLayout.pfWaterFftDisplacementLod[iCascade];
+			f3FftDisplacement += textureLod(pWaterFftDisplacementSamplers[iCascade], f2CascadeUv, fLod).xyz;
 		}
-		if (bComputeFoam)
-		{
-			fFoamA += fMediumWeight * fBandFoamA;
-			fFoamB += fMediumWeight * fBandFoamB;
-			fFoamD += fMediumWeight * fBandFoamD;
-		}
-		if (fMediumAmplitudeScale > 0.0f)
-		{
-			float fMediumVisualWeight = fMediumWeight * fMediumAmplitudeScale;
-			f3Displacement += fMediumVisualWeight * f3BandDisplacement;
-			fA += fMediumVisualWeight * fBandA;
-			fB += fMediumVisualWeight * fBandB;
-			fD += fMediumVisualWeight * fBandD;
-			fG += fMediumVisualWeight * fBandG;
-			fE += fMediumVisualWeight * fBandE;
-		}
+
+		f3Displacement += fMediumScale * f3FftDisplacement;
 	}
 
-	// Both bands skipped → accumulators stay at identity, normal collapses to (0,0,1) — flat ocean.
+	// Low-wave-only unblended normal; Water.frag composes per-pixel FFT slopes and applies fWaterWaveNormalBlend once.
 	vec3 f3Tangent   = vec3(1.0f - fA, -fB, fG);
 	vec3 f3Bitangent = vec3(-fB, 1.0f - fD, fE);
-	vec3 f3WaveNormal = normalize(cross(f3Tangent, f3Bitangent));
-	vec3 f3Normal = normalize(mix(vec3(0.0f, 0.0f, 1.0f), f3WaveNormal, globalLayout.fWaterWaveNormalBlend));
+	vec3 f3LowWaveNormal = normalize(cross(f3Tangent, f3Bitangent));
 	float fJacobianDet = (1.0f - fFoamA) * (1.0f - fFoamD) - fFoamB * fFoamB; // → 0 as the surface compresses toward breaking
 
-	imageStore(displacementImage, i2Coord, vec4(f3Displacement, 0.0f));
-	imageStore(normalImage,       i2Coord, vec4(f3Normal, fJacobianDet));
+	imageStore(displacementImage, i2Coord, vec4(f3Displacement, fMediumWeight));
+	imageStore(normalImage,       i2Coord, vec4(f3LowWaveNormal, fJacobianDet));
 }

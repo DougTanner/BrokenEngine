@@ -6,6 +6,7 @@
 #include "Ui/LightingWrappersBase.h"
 #include "Ui/MiscWrappersBase.h"
 #include "Ui/ShadowWrappersBase.h"
+#include "Ui/WaterWrappersBase.h"
 #include "TextureManager.h"
 
 namespace engine
@@ -20,6 +21,7 @@ void RenderTargetTextures::Create()
 	CreateObjectShadowsTextures();
 	CreateTerrainTextures();
 	CreateWaterDisplacementTextures();
+	CreateWaterFftTextures();
 	CreateWaterFoamTextures();
 }
 
@@ -48,16 +50,82 @@ void RenderTargetTextures::CreateWaterDisplacementTextures()
 	mWaterDisplacementNormalTexture.Create(waterTextureInfo);
 }
 
+void RenderTargetTextures::CreateWaterFftTextures()
+{
+	gbWaterFftSpectrumDirty = true;
+
+	static constexpr std::string_view kpH0Names[shaders::kiWaterFftCascadeCount] = {"WaterFftH0_0", "WaterFftH0_1", "WaterFftH0_2"};
+	static constexpr std::string_view kpScratchANames[shaders::kiWaterFftCascadeCount][2] = {{"WaterFftScratchA0_0", "WaterFftScratchA1_0"}, {"WaterFftScratchA0_1", "WaterFftScratchA1_1"}, {"WaterFftScratchA0_2", "WaterFftScratchA1_2"}};
+	static constexpr std::string_view kpScratchBNames[shaders::kiWaterFftCascadeCount][2] = {{"WaterFftScratchB0_0", "WaterFftScratchB1_0"}, {"WaterFftScratchB0_1", "WaterFftScratchB1_1"}, {"WaterFftScratchB0_2", "WaterFftScratchB1_2"}};
+	static constexpr std::string_view kpDisplacementNames[shaders::kiWaterFftCascadeCount] = {"WaterFftDisplacement0", "WaterFftDisplacement1", "WaterFftDisplacement2"};
+	static constexpr std::string_view kpDerivativesNames[shaders::kiWaterFftCascadeCount] = {"WaterFftDerivatives0", "WaterFftDerivatives1", "WaterFftDerivatives2"};
+
+	TextureInfo complexTextureInfo
+	{
+		.textureFlags = {},
+		.vkImageCreateFlags = 0,
+		.vkFormat = shaders::kVkFormatWaterFftComplex,
+		.vkExtent3D = {.width = shaders::kiWaterFftSize, .height = shaders::kiWaterFftSize, .depth = 1},
+		.iMipLevels = 1,
+		.iArrayLayers = 1,
+		.vkSampleCountFlagBits = VK_SAMPLE_COUNT_1_BIT,
+		.vkImageUsageFlags = VK_IMAGE_USAGE_STORAGE_BIT,
+		.vkImageViewType = VK_IMAGE_VIEW_TYPE_2D,
+		.vkImageAspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
+		.eTextureLayout = TextureLayout::kComputeReadWrite,
+	};
+
+	TextureInfo outputTextureInfo
+	{
+		.textureFlags = {},
+		.vkImageCreateFlags = 0,
+		.vkFormat = shaders::kVkFormatWaterFftOutput,
+		.vkExtent3D = {.width = shaders::kiWaterFftSize, .height = shaders::kiWaterFftSize, .depth = 1},
+		.iMipLevels = shaders::kiWaterFftMipLevels,
+		.iArrayLayers = 1,
+		.vkSampleCountFlagBits = VK_SAMPLE_COUNT_1_BIT,
+		.vkImageUsageFlags = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+		.vkImageViewType = VK_IMAGE_VIEW_TYPE_2D,
+		.vkImageAspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
+		.eTextureLayout = TextureLayout::kShaderReadOnly,
+	};
+
+	for (int64_t i = 0; i < shaders::kiWaterFftCascadeCount; ++i)
+	{
+		complexTextureInfo.name = kpH0Names[i];
+		mpWaterFftH0Textures[i].Create(complexTextureInfo);
+
+		for (int64_t j = 0; j < 2; ++j)
+		{
+			complexTextureInfo.name = kpScratchANames[i][j];
+			mpWaterFftScratchATextures[i][j].Create(complexTextureInfo);
+			complexTextureInfo.name = kpScratchBNames[i][j];
+			mpWaterFftScratchBTextures[i][j].Create(complexTextureInfo);
+		}
+
+		outputTextureInfo.name = kpDisplacementNames[i];
+		mpWaterFftDisplacementTextures[i].Create(outputTextureInfo);
+		outputTextureInfo.name = kpDerivativesNames[i];
+		mpWaterFftDerivativesTextures[i].Create(outputTextureInfo);
+
+		mppWaterFftDisplacementTextures[i] = &mpWaterFftDisplacementTextures[i];
+		mppWaterFftDerivativesTextures[i] = &mpWaterFftDerivativesTextures[i];
+	}
+}
+
 void RenderTargetTextures::CreateWaterFoamTextures()
 {
 	gbWaterFoamReset = true;
+	int64_t iWidth = gWaterFoamTextureSize.Get<int64_t>();
+	int64_t iHeight = iWidth / 2;
+	int64_t iMipLevels = static_cast<int64_t>(std::bit_width(static_cast<uint32_t>(iWidth)));
 	TextureInfo foamTextureInfo
 	{
 		.textureFlags = {},
 		.name = "WaterFoamCurrent",
 		.vkImageCreateFlags = 0,
 		.vkFormat = shaders::kVkFormatWaterFoam,
-		.vkExtent3D = {.width = shaders::kiWaterFoamWidth, .height = shaders::kiWaterFoamHeight, .depth = 1},
+		.vkExtent3D = {.width = static_cast<uint32_t>(iWidth), .height = static_cast<uint32_t>(iHeight), .depth = 1},
 		.iMipLevels = 1,
 		.iArrayLayers = 1,
 		.vkSampleCountFlagBits = VK_SAMPLE_COUNT_1_BIT,
@@ -68,7 +136,7 @@ void RenderTargetTextures::CreateWaterFoamTextures()
 	};
 	mWaterFoamCurrentTexture.Create(foamTextureInfo);
 	foamTextureInfo.name = "WaterFoamHistory";
-	foamTextureInfo.iMipLevels = shaders::kiWaterFoamMipLevels;
+	foamTextureInfo.iMipLevels = iMipLevels;
 	foamTextureInfo.vkImageUsageFlags = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
 	mWaterFoamHistoryTexture.Create(foamTextureInfo);
 }

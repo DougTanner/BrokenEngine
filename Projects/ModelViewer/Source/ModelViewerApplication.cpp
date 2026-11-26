@@ -1490,7 +1490,7 @@ void RenderFrameMain(int64_t iCommandBuffer, const std::unordered_map<GridCoord,
 	}
 	else
 	{
-		engine::gpPipelineManager->mpPipelines[kPipelineWater].WriteIndirectBuffer(iCommandBuffer, 0);
+		engine::ClearWaterMain(iCommandBuffer);
 	}
 	engine::RenderLightingSpreadIndirect(iCommandBuffer);
 	shaders::MainLayout& rMainLayout = *reinterpret_cast<shaders::MainLayout*>(engine::gpBufferManager->mMainLayoutUniformBuffers.at(iCommandBuffer).mpMappedMemory);

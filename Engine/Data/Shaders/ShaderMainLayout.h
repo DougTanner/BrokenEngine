@@ -28,19 +28,41 @@ struct MainLayout
 	vec4 pf4LowWavesOne[256] INIT;
 	vec4 pf4LowWavesTwo[256] INIT;
 
-	vec4 pf4MediumWavesOne[256] INIT;
-	vec4 pf4MediumWavesTwo[256] INIT;
 	int32_t iWaterLowCount INIT;
-	int32_t iWaterMediumCount INIT;
 	int32_t iWaterActiveQuadX INIT;
 	int32_t iWaterActiveQuadY INIT;
-	// Framing amplitude-fade scales for visual displacement/normals in WaterDisplacement.comp; zeroed when a band has
-	// no visual contribution (Low quality, full framing fade, zero slope, or full Nyquist attenuation) so Water.vert
-	// gates its displacement fetches on them. pf4*WavesTwo.y carries mesh-quad Nyquist-filtered visual amplitudes;
-	// pf4*WavesOne.z caches raw base amplitudes on the CPU; pf4*WavesOne.w carries the CPU-precomputed foam
-	// compression coefficient (steepness * wavenumber * raw amplitude) for WaterDisplacement.comp.
+	// Framing amplitude-fade scales for visual displacement/normals in WaterDisplacement.comp and Water.frag; zeroed
+	// when a band has no visual contribution (disabled, Low/Medium quality, full framing fade, zero slope, or full
+	// Nyquist attenuation) so Water.vert and Water.frag gate their fetches on them. pf4LowWavesTwo.y carries mesh-quad
+	// Nyquist-filtered visual amplitudes; pf4LowWavesOne.z caches raw base amplitudes on the CPU; pf4LowWavesOne.w
+	// carries the CPU-precomputed foam compression coefficient (steepness * wavenumber * raw amplitude).
 	float fWaterLowAmplitudeScale INIT;
 	float fWaterMediumAmplitudeScale INIT;
+	float fWaterMediumNormalBlend INIT; // 0 = normal textures, 1 = medium FFT wave normals (Water.frag, WaterSpecular.h)
+
+	// 3-cascade GPU FFT medium-wave parameters (WaterFft*.comp, WaterDisplacement.comp, Water.frag).
+	// CPU folds wind direction, JONSWAP alpha*g^2 and peak-omega, sqrt(depth/g), swell scale, Hasselmann tail slope,
+	// reciprocal patch lengths, wavenumber spacing, amplitude-scaled cascade merge weights, mesh-footprint
+	// displacement mip levels, and double-precision cell-reduced cascade UV origins.
+	vec2 pf2WaterFftCascadeOriginUv[kiWaterFftCascadeCount] INIT;
+	float pfWaterFftCascadeInverseLength[kiWaterFftCascadeCount] INIT;
+	float pfWaterFftCascadeDeltaK[kiWaterFftCascadeCount] INIT;
+	int32_t piWaterFftCascadeBinSquaredMin[kiWaterFftCascadeCount] INIT; // Inclusive iM^2 + iN^2 cutoff derived from unrounded cascade split
+	int32_t piWaterFftCascadeBinSquaredMax[kiWaterFftCascadeCount] INIT; // Exclusive iM^2 + iN^2 cutoff derived from unrounded cascade split
+	float pfWaterFftCascadeWeight[kiWaterFftCascadeCount] INIT; // gWaterMediumAmplitudeScale * cascadeWeight, CPU-folded for WaterFftMerge.comp
+	float pfWaterFftDisplacementLod[kiWaterFftCascadeCount] INIT;
+	vec2 f2WaterFftWindDirection INIT;
+	float fWaterFftDepth INIT;
+	float fWaterFftDepthOverGravitySquareRoot INIT; // sqrt(depth / g), CPU-folded for TMA Kitaigorodskii attenuation
+	float fWaterFftSwellScale INIT; // 16 * swell^2, CPU-folded for Horvath swell spreading
+	float fWaterFftDirectionalSpread INIT;
+	float fWaterFftShortWaveDampingSquared INIT; // l_damp^2, CPU-folded for exp(-k^2 * l_damp^2)
+	float fWaterFftAlphaGravitySquared INIT; // alpha * g^2, CPU-folded for JONSWAP spectrum
+	float fWaterFftPeakOmega INIT; // JONSWAP peak angular frequency = 22 * (g^2 / (U * F))^(1/3)
+	float fWaterFftHasselmannTailSlope INIT; // -2.33 - 1.45 * (U * omega_p / g - 1.17), CPU-folded
+	float fWaterFftTime INIT;
+	float fWaterFftChoppiness INIT;
+	float fWaterFftAsymmetrySkew INIT;
 
 	// Lighting — water normal map atlas (3 weighted samples)
 	float fLightingSampledNormalsOneSize INIT;
@@ -53,7 +75,7 @@ struct MainLayout
 	float fWaterNormalWeightTwo INIT;
 	float fWaterNormalWeightThree INIT;
 	float fWaterHeightDarkenBottom INIT;
-	float fWaterHeightDarkenRangeInverse INIT; // 1 / (gWaterHeightDarkenTop * gWaterScale - fWaterHeightDarkenBottom) (Water.frag height darken); magnitude floored at kfEpsilon, sign kept
+	float fWaterHeightDarkenRangeInverse INIT; // 1 / (gWaterHeightDarkenTop - fWaterHeightDarkenBottom) (Water.frag height darken); magnitude floored at kfEpsilon, sign kept
 	float fWaterHeightDarkenTarget INIT;
 	float fWaterHeightDarkenLighting INIT;
 

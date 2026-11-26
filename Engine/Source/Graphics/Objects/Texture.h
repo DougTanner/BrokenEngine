@@ -88,6 +88,7 @@ public:
 		, mVmaAllocation(std::exchange(rOther.mVmaAllocation, VK_NULL_HANDLE))
 		, mVkImage(std::exchange(rOther.mVkImage, VK_NULL_HANDLE))
 		, mVkImageView(std::exchange(rOther.mVkImageView, VK_NULL_HANDLE))
+		, mStorageVkImageView(std::exchange(rOther.mStorageVkImageView, VK_NULL_HANDLE))
 		, miGeneration(rOther.miGeneration)
 		, mVkRenderPass(std::exchange(rOther.mVkRenderPass, VK_NULL_HANDLE))
 		, mVkFramebuffer(std::exchange(rOther.mVkFramebuffer, VK_NULL_HANDLE))
@@ -123,6 +124,8 @@ public:
 	VmaAllocation mVmaAllocation = VK_NULL_HANDLE;
 	VkImage mVkImage = VK_NULL_HANDLE;
 	VkImageView mVkImageView = VK_NULL_HANDLE;
+	// Mip-0 single-level view for multi-mip STORAGE_BIT textures; bound by PipelineDescriptorWriter for kStorageImages.
+	VkImageView mStorageVkImageView = VK_NULL_HANDLE;
 
 	// Create and AdoptTransferredImage increment this generation; descriptor writes snapshot it.
 	// TextureDescriptors::VerifyAllDescriptorGenerations detects stale resources Vulkan validation misses.

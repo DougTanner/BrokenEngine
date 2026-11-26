@@ -41,7 +41,7 @@ VkImageLayout ToVkImageLayout(TextureLayout eLayout)
 	return kpLayoutMappings[static_cast<int>(eLayout)].vkImageLayout;
 }
 
-static void CreateImageView(VkImage vkImage, const TextureInfo& rInfo, VkImageView& rVkImageView)
+static void CreateImageView(VkImage vkImage, const TextureInfo& rInfo, VkImageView& rVkImageView, int64_t iLevelCount)
 {
 	VkComponentMapping vkComponentMapping {.r = VK_COMPONENT_SWIZZLE_R, .g = VK_COMPONENT_SWIZZLE_G, .b = VK_COMPONENT_SWIZZLE_B, .a = VK_COMPONENT_SWIZZLE_A};
 	if (rInfo.vkFormat == VK_FORMAT_BC4_UNORM_BLOCK)
@@ -57,7 +57,7 @@ static void CreateImageView(VkImage vkImage, const TextureInfo& rInfo, VkImageVi
 		.viewType = rInfo.vkImageViewType,
 		.format = rInfo.vkFormat,
 		.components = vkComponentMapping,
-		.subresourceRange = {.aspectMask = rInfo.vkImageAspectFlags, .baseMipLevel = 0, .levelCount = static_cast<uint32_t>(rInfo.iMipLevels), .baseArrayLayer = 0, .layerCount = static_cast<uint32_t>(rInfo.iArrayLayers)},
+		.subresourceRange = {.aspectMask = rInfo.vkImageAspectFlags, .baseMipLevel = 0, .levelCount = static_cast<uint32_t>(iLevelCount), .baseArrayLayer = 0, .layerCount = static_cast<uint32_t>(rInfo.iArrayLayers)},
 	};
 	CHECK_VK(vkCreateImageView(gpDeviceManager->mVkDevice, &vkImageViewCreateInfo, nullptr, &rVkImageView));
 	VkName(VK_OBJECT_TYPE_IMAGE_VIEW, rVkImageView, rInfo.name.data());
@@ -125,7 +125,7 @@ void Texture::AdoptTransferredImage(VkImage& rVkImage, VmaAllocation& rVmaAlloca
 	mVkImage = std::exchange(rVkImage, VK_NULL_HANDLE);
 	mVmaAllocation = std::exchange(rVmaAllocation, VK_NULL_HANDLE);
 
-	CreateImageView(mVkImage, mInfo, mVkImageView);
+	CreateImageView(mVkImage, mInfo, mVkImageView, mInfo.iMipLevels);
 	++miGeneration;
 }
 
@@ -223,7 +223,11 @@ void Texture::CreateImage(const TextureInfo& rInfo)
 	CHECK_VK(vmaCreateImage(gpDeviceManager->mpAllocator, &vkImageCreateInfo, &vmaAllocationCreateInfo, &mVkImage, &mVmaAllocation, nullptr));
 	VkName(VK_OBJECT_TYPE_IMAGE, mVkImage, mInfo.name.data());
 
-	CreateImageView(mVkImage, mInfo, mVkImageView);
+	CreateImageView(mVkImage, mInfo, mVkImageView, mInfo.iMipLevels);
+	if (mInfo.iMipLevels > 1 && (mInfo.vkImageUsageFlags & VK_IMAGE_USAGE_STORAGE_BIT) != 0)
+	{
+		CreateImageView(mVkImage, mInfo, mStorageVkImageView, 1);
+	}
 	++miGeneration;
 }
 
@@ -357,6 +361,12 @@ void Texture::Destroy() noexcept
 	if (mVkImage == VK_NULL_HANDLE)
 	{
 		return;
+	}
+
+	if (mStorageVkImageView != VK_NULL_HANDLE)
+	{
+		vkDestroyImageView(gpDeviceManager->mVkDevice, mStorageVkImageView, nullptr);
+		mStorageVkImageView = VK_NULL_HANDLE;
 	}
 
 	vkDestroyImageView(gpDeviceManager->mVkDevice, mVkImageView, nullptr);

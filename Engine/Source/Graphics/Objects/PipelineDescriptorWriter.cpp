@@ -76,6 +76,7 @@ static void WriteCombinedSamplers(const DescriptorInfo& rDescriptorInfo, VkWrite
 {
 	VkDescriptorImageInfo* pVkImageInfoStart = &rCursor.pVkImageInfos[rCursor.iImageInfoCount];
 
+	bool bStorageImage = rDescriptorInfo.flags & DescriptorFlags::kStorageImages;
 	for (int64_t k = 0; k < rDescriptorInfo.iCount; ++k)
 	{
 		VkDescriptorImageInfo& rVkDescriptorImageInfo = rCursor.pVkImageInfos[rCursor.iImageInfoCount++];
@@ -91,7 +92,7 @@ static void WriteCombinedSamplers(const DescriptorInfo& rDescriptorInfo, VkWrite
 			// Runtime-only texture (e.g. render targets, generated textures). Data-packed textures must use
 			// the textureCrc path instead so they get deferred descriptor updates when lazy-loaded.
 			ASSERT(rDescriptorInfo.pTexture->mInfo.uiCrc == 0);
-			rVkDescriptorImageInfo.imageView = rDescriptorInfo.pTexture->mVkImageView;
+			rVkDescriptorImageInfo.imageView = bStorageImage && rDescriptorInfo.pTexture->mStorageVkImageView != VK_NULL_HANDLE ? rDescriptorInfo.pTexture->mStorageVkImageView : rDescriptorInfo.pTexture->mVkImageView;
 		}
 		else
 		{

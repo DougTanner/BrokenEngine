@@ -1,0 +1,38 @@
+#version 460
+
+#include "ShaderLayouts.h"
+
+layout (local_size_x = kiComputeTileSize, local_size_y = kiComputeTileSize) in;
+
+layout (push_constant) uniform pushConstants
+{
+	PushConstantsLayout pushConstantsLayout;
+};
+
+layout (set = 0, binding = kiGlobalBindingMainUniform) uniform mainUniform
+{
+	MainLayout mainLayout;
+};
+
+layout (set = 1, binding = kiWaterFftMergeBindingScratchA0, rgba32f) uniform readonly image2D scratchA0Image;     // kVkFormatWaterFftComplex: (Dz, Dx, Dy, dDz/dx)
+layout (set = 1, binding = kiWaterFftMergeBindingScratchA1, rgba32f) uniform readonly image2D scratchA1Image;     // kVkFormatWaterFftComplex: (dDz/dy, dDx/dx, dDy/dy, dDx/dy)
+layout (set = 1, binding = kiWaterFftMergeBindingDisplacement, rgba16f) uniform writeonly image2D displacementImage; // kVkFormatWaterFftOutput: (Dx, Dy, Dz, dDx/dy)
+layout (set = 1, binding = kiWaterFftMergeBindingDerivatives, rgba16f) uniform writeonly image2D derivativesImage;  // kVkFormatWaterFftOutput: (dDz/dx, dDz/dy, dDx/dx, dDy/dy)
+
+void main()
+{
+	ivec2 i2Coord = ivec2(gl_GlobalInvocationID.xy);
+	if (i2Coord.x >= kiWaterFftSize || i2Coord.y >= kiWaterFftSize)
+	{
+		return;
+	}
+
+	int iCascade = int(pushConstantsLayout.f4Pipeline.x + 0.5f);
+	float fCascadeScale = mainLayout.pfWaterFftCascadeWeight[iCascade];
+
+	vec4 f4Field0 = imageLoad(scratchA0Image, i2Coord);
+	vec4 f4Field1 = imageLoad(scratchA1Image, i2Coord);
+
+	imageStore(displacementImage, i2Coord, vec4(f4Field0.y, f4Field0.z, f4Field0.x, f4Field1.w) * fCascadeScale);
+	imageStore(derivativesImage,  i2Coord, vec4(f4Field0.w, f4Field1.x, f4Field1.y, f4Field1.z) * fCascadeScale);
+}

@@ -10,7 +10,7 @@ float Fresnel(vec3 f3CameraPosition, vec3 f3Position, vec3 f3InNormal, float fRe
 	return clamp(fWaterFresnel + (fReduction - fWaterFresnel) * fPower, 0.0f, 1.0f);
 }
 
-vec2 ProjectWaterReflection(WaterNormalSamplingResult normalResult, vec2 f2WorldInitialPosition, vec2 f2PositionAtBaseHeight)
+vec2 ProjectWaterReflection(WaterNormalSamplingResult normalResult, vec3 f3WaveNormal, vec2 f2WorldInitialPosition, vec2 f2PositionAtBaseHeight)
 {
 	vec2 f2PositionAtBaseHeightFinal = f2PositionAtBaseHeight;
 	float fReflectedScale = mainLayout.fLightingWaterReflectedAmount * mainLayout.fLightingWaterReflectedIntensity;
@@ -21,7 +21,7 @@ vec2 ProjectWaterReflection(WaterNormalSamplingResult normalResult, vec2 f2World
 		// project the reflected ray to fBaseHeight. Distortion scales the normal's XY
 		// before renormalization so wave tilt (not the slow eye-to-point gradient) is
 		// the dominant contributor to the reflected sample position.
-		vec3 f3ReflectedNormal = mix(normalResult.f3SampledNormal, f3InNormal, mainLayout.fLightingWaterReflectedNormalBlendWave);
+		vec3 f3ReflectedNormal = mix(normalResult.f3SampledNormal, f3WaveNormal, mainLayout.fLightingWaterReflectedNormalBlendWave);
 		f3ReflectedNormal = normalize(vec3(f3ReflectedNormal.xy * mainLayout.fLightingWaterReflectedDistortion, f3ReflectedNormal.z));
 		vec3 f3WaterWorld = vec3(f2WorldInitialPosition, 0.0f);
 		vec3 f3EyeToPoint = normalize(f3WaterWorld - mainLayout.f4WaterEyePosition.xyz);

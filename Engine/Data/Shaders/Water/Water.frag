@@ -28,10 +28,13 @@ layout (set = 1, binding = 11) uniform sampler2D ambientLightingSampler;
 layout (set = 1, binding = kiWaterBindingFoam) uniform sampler2D foamTextureSampler;
 layout (set = 1, binding = kiWaterBindingFoamColor) uniform sampler2D pFoamColorTextureSamplers[kiWaterFoamTextureCount];
 layout (set = 1, binding = kiWaterBindingFoamBreakup) uniform sampler2D pFoamBreakupTextureSamplers[kiWaterFoamBreakupTextureCount];
+layout (set = 1, binding = kiWaterBindingFftDisplacement) uniform sampler2D pWaterFftDisplacementSamplers[kiWaterFftCascadeCount];
+layout (set = 1, binding = kiWaterBindingFftDerivatives) uniform sampler2D pWaterFftDerivativesSamplers[kiWaterFftCascadeCount];
 
 // Input
 layout (location = 0) in vec2 f2InInitialPosition;
 layout (location = 1) in vec3 f3InPosition;
+layout (location = 2) in float fInMediumWeight;
 layout (location = 3) in vec3 f3InNormal;
 
 // Output
@@ -45,8 +48,43 @@ void main()
 {
 	vec2 f2InitialDx = dFdx(f2InInitialPosition);
 	vec2 f2InitialDy = dFdy(f2InInitialPosition);
-	vec3 f3NormalDx = dFdx(f3InNormal);
-	vec3 f3NormalDy = dFdy(f3InNormal);
+
+	// Compute low-wave normal and flat-space per-pixel FFT normal before terrain discard so 2x2 quad
+	// derivatives stay valid for mip selection and Skybox One multi-tap specular.
+	vec3 f3LowNormal = normalize(f3InNormal);
+	vec3 f3LowWaveNormal = normalize(mix(vec3(0.0f, 0.0f, 1.0f), f3LowNormal, globalLayout.fWaterWaveNormalBlend));
+	vec3 f3FftNormal = vec3(0.0f, 0.0f, 1.0f);
+	bool bFftNormalActive = mainLayout.fWaterMediumAmplitudeScale > 0.0f && mainLayout.fWaterMediumNormalBlend > 0.0f;
+	float fMediumNormalBlend = bFftNormalActive ? mainLayout.fWaterMediumNormalBlend * fInMediumWeight : 0.0f;
+	if (bFftNormalActive)
+	{
+		float fMediumScale = fInMediumWeight * mainLayout.fWaterMediumAmplitudeScale;
+		float fFftDDzDx = 0.0f;
+		float fFftDDzDy = 0.0f;
+		float fFftDDxDx = 0.0f;
+		float fFftDDyDy = 0.0f;
+		float fFftDDxDy = 0.0f;
+		for (int iCascade = 0; iCascade < kiWaterFftCascadeCount; ++iCascade)
+		{
+			vec2 f2CascadeUv = f2InInitialPosition * mainLayout.pfWaterFftCascadeInverseLength[iCascade] + mainLayout.pf2WaterFftCascadeOriginUv[iCascade];
+			vec4 f4FftDisplacement = texture(pWaterFftDisplacementSamplers[iCascade], f2CascadeUv);
+			vec4 f4FftDerivatives = texture(pWaterFftDerivativesSamplers[iCascade], f2CascadeUv);
+			fFftDDzDx += f4FftDerivatives.x;
+			fFftDDzDy += f4FftDerivatives.y;
+			fFftDDxDx += f4FftDerivatives.z;
+			fFftDDyDy += f4FftDerivatives.w;
+			fFftDDxDy += f4FftDisplacement.w;
+		}
+		vec3 f3FftTangent = vec3(1.0f + fMediumScale * fFftDDxDx, fMediumScale * fFftDDxDy, fMediumScale * fFftDDzDx);
+		vec3 f3FftBitangent = vec3(fMediumScale * fFftDDxDy, 1.0f + fMediumScale * fFftDDyDy, fMediumScale * fFftDDzDy);
+		vec3 f3FftCross = cross(f3FftTangent, f3FftBitangent);
+		float fFftCrossLength = length(f3FftCross);
+		f3FftNormal = fFftCrossLength > kfEpsilon ? f3FftCross / fFftCrossLength : vec3(0.0f, 0.0f, 1.0f);
+	}
+	vec3 f3LowWaveNormalDx = dFdx(f3LowWaveNormal);
+	vec3 f3LowWaveNormalDy = dFdy(f3LowWaveNormal);
+	vec3 f3FftNormalDx = dFdx(f3FftNormal);
+	vec3 f3FftNormalDy = dFdy(f3FftNormal);
 	vec2 f2VisibleAreaTexcoord = WorldToVisibleArea(f3InPosition, globalLayout.visibleAreaToUv);
 
 	float fTerrainElevation = texture(elevationTextureSampler, f2VisibleAreaTexcoord).x;
@@ -58,14 +96,13 @@ void main()
 	vec2 f2NoiseLocalDx = dFdx(f2LocalDisplacedPos);
 	vec2 f2NoiseLocalDy = dFdy(f2LocalDisplacedPos);
 
-	// Bias eye normal up a bit for skybox. Compute eye-to-water in camera-relative space rather than
-	// reconstructing world position and subtracting f4WaterEyePosition: at large camera coords, the world
-	// round-trip drops low bits from f2InInitialPosition (small + large then subtract large), and the
-	// lost bits shift with camera motion — visible as a velocity-correlated specular darkening at
-	// intermediate fLightingWaterSkyboxNormalSoften. The water eye is directly above the water origin by
-	// construction (CameraBase.cpp sets it above the look-at at any tilt), so eye - waterWorld = -f2InInitial.
+	// Compute eye-to-water in camera-relative space rather than reconstructing world position and
+	// subtracting f4WaterEyePosition: at large camera coords, the world round-trip drops low bits
+	// from f2InInitialPosition (small + large then subtract large), and the lost bits shift with
+	// camera motion — visible as a velocity-correlated specular darkening at intermediate skybox
+	// normal soften. The water eye is directly above the water origin by construction
+	// (CameraBase.cpp sets it above the look-at at any tilt), so eye - waterWorld = -f2InInitial.
 	vec3 f3ToEyeNormal = normalize(vec3(-f2InInitialPosition, mainLayout.f4WaterEyePosition.z));
-	f3ToEyeNormal = normalize(mix(f3ToEyeNormal, vec3(0.0, 0.0, 1.0), globalLayout.fLightingWaterSkyboxNormalSoften));
 
 	if (fTerrainElevation > 0.0f)
 	{
@@ -74,9 +111,15 @@ void main()
 		return;
 	}
 	PatchTriangle pWaterNormalPatchTriangles[3];
-	MakeWaterNormalPatchTriangles(f2InInitialPosition, pWaterNormalPatchTriangles);
-	WaterNormalSamplingResult normalResult = SampleWaterNormals(f2InInitialPosition, f2InitialDx, f2InitialDy, pWaterNormalPatchTriangles, true);
-	WaterSpecularResult specularResult = ComposeWaterSpecular(normalResult, f3ToEyeNormal, f3InNormal, globalLayout.f4WaterSunOrMoon.xyz, fTerrainElevation, f2InInitialPosition, f2InitialDx, f2InitialDy, f3NormalDx, f3NormalDy, pWaterNormalPatchTriangles);
+	WaterNormalSamplingResult normalResult = WaterNormalSamplingResult(vec3(0.0f, 0.0f, 1.0f));
+	if (fMediumNormalBlend < 1.0f)
+	{
+		MakeWaterNormalPatchTriangles(f2InInitialPosition, pWaterNormalPatchTriangles);
+		normalResult = SampleWaterNormals(f2InInitialPosition, f2InitialDx, f2InitialDy, pWaterNormalPatchTriangles, true);
+	}
+	vec3 f3DetailNormal = BlendWaterDetailNormal(normalResult.f3SampledNormal, f3FftNormal, fMediumNormalBlend);
+	normalResult.f3SampledNormal = TiltNormal(f3LowWaveNormal, f3DetailNormal);
+	WaterSpecularResult specularResult = ComposeWaterSpecular(normalResult, f3ToEyeNormal, f3LowWaveNormal, f3FftNormal, fMediumNormalBlend, globalLayout.f4WaterSunOrMoon.xyz, fTerrainElevation, f2InInitialPosition, f2InitialDx, f2InitialDy, f3LowWaveNormalDx, f3LowWaveNormalDy, f3FftNormalDx, f3FftNormalDy, pWaterNormalPatchTriangles);
 
 	// Color (noise with precision-safe UV — same contract as SAMPLE_NORMAL_PRECISE above).
 	// CPU stores fmod(freq*camera, 10.0) so mult * 10 must be integer for fract() to absorb the wrap.
@@ -143,12 +186,12 @@ void main()
 		f3FoamColor = pow(f3FoamColor, vec3(2.2));
 	}
 
-	float fDirectionalLighting = max(1.0f - globalLayout.fWaterDirectional, dot(f3InNormal, globalLayout.f4SunMoonNormal.xyz));
+	float fDirectionalLighting = max(1.0f - globalLayout.fWaterDirectional, dot(normalResult.f3SampledNormal, globalLayout.f4SunMoonNormal.xyz));
 	vec3 f3DirectionalLighting = f3PreLightingColor * fDirectionalLighting;
 	vec3 f3LightingColor = mix(f3PreLightingColor, f3DirectionalLighting, 0.75f);
 	// GlobalUniforms.cpp folds max-combined water sun/moon color plus /3 sun and ambient scalars from uniform inputs;
 	// at noon the moon color is near zero. Separate scalars keep fShadowAffectAmbient on ambient while the combined
-	// sun/moon color modulates skybox color.
+	// sun/moon color modulates skybox color and foam.
 	float fSunScalar     = globalLayout.fWaterSunScalar;
 	float fAmbientScalar = globalLayout.fWaterAmbientScalar;
 
@@ -160,20 +203,25 @@ void main()
 	// Factor the skybox combine so Height Darken can weight the skybox specular without the base color:
 	// mix(A, B, t) + add*t*B = (1-t)*A + (1+add)*t*B → base = (1-fReflection)*f3LightingColor, specular = (1+fSkyboxAdd)*fReflection*f3SkyboxColorSun.
 	float fSkyboxAdd = mainLayout.fLightingWaterSkyboxAdd;
-	vec3 f3SkyboxSpecular;
 	// fReflection is unbounded (~2.5 at defaults at highlight peaks); clamp only this attenuation use so
 	// (1-fReflection) can't go negative and drive negative RGB into the F16 target (UNORM used to clamp this).
+	vec3 f3WaterBase = (1.0f - min(fReflection, 1.0f)) * f3LightingColor;
+	vec3 f3SunLightingColor;
+	vec3 f3AmbientLightingColor;
+	vec3 f3SkyboxSpecular;
 	if (bFoamEnabled)
 	{
 		vec3 f3FoamLightingColor = mix(f3FoamColor, f3FoamColor * fDirectionalLighting, 0.75f);
 		f3SkyboxSpecular = (1.0f - fFoamShade) * (1.0f + fSkyboxAdd) * fReflection * f3SkyboxColorSun;
-		f3LightingColor = mix((1.0f - min(fReflection, 1.0f)) * f3LightingColor, f3FoamLightingColor, fFoamShade);
+		f3SunLightingColor = mix(fSunScalar * f3WaterBase, globalLayout.f4WaterSunOrMoon.xyz * f3FoamLightingColor, fFoamShade);
+		f3AmbientLightingColor = mix(fAmbientScalar * f3WaterBase, globalLayout.f4AmbientColor.xyz * f3FoamLightingColor, fFoamShade);
 		f3PreLightingColor = mix(f3PreLightingColor, f3FoamColor, fFoamShade);
 	}
 	else
 	{
 		f3SkyboxSpecular = (1.0f + fSkyboxAdd) * fReflection * f3SkyboxColorSun;
-		f3LightingColor = (1.0f - min(fReflection, 1.0f)) * f3LightingColor;
+		f3SunLightingColor = fSunScalar * f3WaterBase;
+		f3AmbientLightingColor = fAmbientScalar * f3WaterBase;
 	}
 
 	// Wave trough darken: at z >= Top no darkening (multiplier 1.0); at z <= Bottom max darkening (multiplier 1.0 - Target).
@@ -196,8 +244,8 @@ void main()
 	// fShadowAffectAmbient relaxes shadow on the sky-ambient half only; sun + skybox specular keep full shadow.
 	// Mirrors SunLighting() at ShaderFunctions.h:103-104, reusing fEffectiveShadow as its fAmbientShadow (identical Rec.601-weighted formula).
 	float fAmbientShadowApplied = mix(1.0f, fEffectiveShadow, globalLayout.fShadowAffectAmbient);
-	vec3 f3SunContribution     = fEffectiveShadow      * (fSunScalar     * f3LightingColor + f3SkyboxSpecularDarkened);
-	vec3 f3AmbientContribution = fAmbientShadowApplied *  fAmbientScalar * f3LightingColor;
+	vec3 f3SunContribution     = fEffectiveShadow      * (f3SunLightingColor + f3SkyboxSpecularDarkened);
+	vec3 f3AmbientContribution = fAmbientShadowApplied *  f3AmbientLightingColor;
 	f4OutColor.xyz = f3SunContribution + f3AmbientContribution;
 	// Cubemap-colored 0.5 ambient floor lifts only darker shadowed water; componentwise max preserves
 	// brighter lighting/highlights, while fAmbientShadowApplied keeps Affect Ambient control.
@@ -208,7 +256,7 @@ void main()
 
 	// Directional lighting samples the base-height projection blended with the wave-reflected position.
 	vec2 f2PositionAtBaseHeight = BaseHeightPosition(globalLayout, mainLayout, vec3(f2WorldInitialPosition, 0.0f));
-	vec2 f2PositionAtBaseHeightFinal = ProjectWaterReflection(normalResult, f2WorldInitialPosition, f2PositionAtBaseHeight);
+	vec2 f2PositionAtBaseHeightFinal = ProjectWaterReflection(normalResult, f3LowWaveNormal, f2WorldInitialPosition, f2PositionAtBaseHeight);
 
 	vec2 f2LightingTexcoordBaseHeight = WorldToVisibleArea(vec3(f2PositionAtBaseHeightFinal, 0.0f), globalLayout.lightingAreaToUv);
 	vec4 pf4LightingBaseHeight[3];
@@ -239,7 +287,7 @@ void main()
 
 	// Water lighting
 	const float fWaterNormalBlendWave = mainLayout.fLightingWaterNormalBlendWave;
-	vec3 f3LightingNormal = (1.0f - fWaterNormalBlendWave) * normalResult.f3SampledNormal + fWaterNormalBlendWave * f3InNormal;
+	vec3 f3LightingNormal = (1.0f - fWaterNormalBlendWave) * normalResult.f3SampledNormal + fWaterNormalBlendWave * f3LowWaveNormal;
 	vec3 f3WaterLighting = WaterLighting(pf4LightingBaseHeight, f3LightingNormal, mainLayout.fLightingWaterNormalSoften, mainLayout.fLightingWaterOne, mainLayout.fLightingWaterOnePower, mainLayout.fLightingWaterTwo, mainLayout.fLightingWaterTwoPower, mainLayout.fLightingWaterThree, mainLayout.fLightingWaterThreePower, mainLayout.fLightingWaterPowerMode);
 	float fDepthAttenuation = clamp(-fTerrainElevation * globalLayout.fWaterDepthReflectionFeatherInverse, 0.0f, 1.0f);
 	vec3 f3WaterLightingScaled = fDepthAttenuation * globalLayout.fLightingTimeOfDayMultiplier * mainLayout.fLightingWaterIntensity * f3WaterLighting;

@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-25T18:34:50.433Z","dependsOn":["Documents/Plans/Engine/FftMediumWaves.md"]} -->
+<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-25T18:34:50.433Z","dependsOn":[]} -->
 # Rewrite Low-Directional Water Waves Using Modern Spectral Asymmetric Gerstner
 
 ## Context

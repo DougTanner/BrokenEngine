@@ -32,26 +32,21 @@ link, and identification of modifications. No author endorsement is implied.
 Photograph companions (_S.jpg) are not included.
 
 Primary foam color textures:
-  [BC7]FoamWhiteFine.png
-  [BC7]FoamWhiteBroad.png
-Original AI-generated images made with OpenAI image generation, without an
-external reference. Resized from 1254x1254 to opaque RGB 1024x1024 PNG using
-bicubic resampling. These are generated images, not licensed photographs.
-
   [BC7]FoamTurbulentBands.png
 Original AI-generated image without an external reference. Converted from
 1024x1024 RGB to 1024x1024 8-bit RGBA PNG with a monotonic luminance erosion
 heightfield in the alpha channel and edge-dilated foam/plume RGB in zero-alpha
 regions. This is a generated image, not a licensed photograph.
 
-  [BC7]FoamAmbientCGWhite.png
-AI-generated brightened derivative referencing ambientCG Foam001's Color map.
-Reference author: ambientCG / Lennart Demes
-Reference asset: https://ambientcg.com/view?id=Foam001
-Reference download: https://ambientcg.com/get?file=Foam001_1K-PNG.zip
-Reference license: CC0 1.0 (public domain dedication)
-  https://docs.ambientcg.com/license/
-  https://creativecommons.org/publicdomain/zero/1.0/
-Modifications: AI brightening/reinterpretation of the reference, then bicubic
-resizing of the 1254x1254 generated output to opaque RGB 1024x1024 PNG.
-This derivative is not an unmodified ambientCG download.
+  [BC7]FoamBrokenWisps.png
+  [BC7]FoamFineCellular.png
+  [BC7]FoamMultiscaleFroth.png
+  [BC7]FoamOrganicSpume.png
+  [BC7]FoamUniformLaceA.png
+  [BC7]FoamUniformLaceB.png
+  [BC7]FoamWindStreaks.png
+Generated in-session via Antigravity image-generator iterating from
+[BC7]FoamTurbulentBands.png. Converted to 1024x1024 8-bit RGBA PNG with a
+monotonic luminance erosion heightfield in the alpha channel and edge-dilated
+foam/plume RGB in zero-alpha regions. These are generated images, not licensed
+photographs.

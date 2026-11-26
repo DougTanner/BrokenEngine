@@ -1,0 +1,97 @@
+#version 460
+
+#include "ShaderLayouts.h"
+
+layout (local_size_x = kiWaterFftSize, local_size_y = 1, local_size_z = 1) in;
+
+layout (push_constant) uniform pushConstants
+{
+	PushConstantsLayout pushConstantsLayout;
+};
+
+layout (set = 1, binding = kiWaterFftInverseBindingScratchA0, rgba32f) uniform image2D scratchA0Image; // kVkFormatWaterFftComplex
+layout (set = 1, binding = kiWaterFftInverseBindingScratchA1, rgba32f) uniform image2D scratchA1Image; // kVkFormatWaterFftComplex
+layout (set = 1, binding = kiWaterFftInverseBindingScratchB0, rgba32f) uniform image2D scratchB0Image; // kVkFormatWaterFftComplex
+layout (set = 1, binding = kiWaterFftInverseBindingScratchB1, rgba32f) uniform image2D scratchB1Image; // kVkFormatWaterFftComplex
+
+shared vec4 pf4PingPong[2][kiWaterFftSize];
+
+vec2 ComplexMul(vec2 f2A, vec2 f2B)
+{
+	return vec2(f2A.x * f2B.x - f2A.y * f2B.y, f2A.x * f2B.y + f2A.y * f2B.x);
+}
+
+// Unnormalized Stockham radix-2 synthesis IFFT (sum_k X[k] * exp(+i * 2*pi * k * n / N)).
+// Push constant f4Pipeline.y selects pass direction: kiWaterFftInversePassHorizontal (A -> B) or kiWaterFftInversePassVertical (B -> A).
+// gl_WorkGroupID.z selects field pair 0 or 1 so both packed RGBA32F textures transform in one dispatch.
+void main()
+{
+	uint uiT = gl_LocalInvocationID.x;
+	uint uiLine = gl_WorkGroupID.y;
+	uint uiPair = gl_WorkGroupID.z;
+	bool bVertical = int(pushConstantsLayout.f4Pipeline.y + 0.5f) == kiWaterFftInversePassVertical;
+
+	ivec2 i2Coord = bVertical ? ivec2(int(uiLine), int(uiT)) : ivec2(int(uiT), int(uiLine));
+	vec4 f4Input;
+	if (!bVertical)
+	{
+		f4Input = uiPair == 0u ? imageLoad(scratchA0Image, i2Coord) : imageLoad(scratchA1Image, i2Coord);
+	}
+	else
+	{
+		f4Input = uiPair == 0u ? imageLoad(scratchB0Image, i2Coord) : imageLoad(scratchB1Image, i2Coord);
+	}
+
+	pf4PingPong[0][uiT] = f4Input;
+	barrier();
+
+	const uint kuiHalfSize = uint(kiWaterFftSize / 2);
+	uint uiRead = 0u;
+	for (int iStage = 0; iStage < kiWaterFftLog2Size; ++iStage)
+	{
+		uint uiWrite = 1u - uiRead;
+		uint uiSpan = 1u << uint(iStage);
+		uint uiJ = uiT & (uiSpan - 1u);
+		uint uiQ = uiT >> uint(iStage + 1);
+		bool bLowerHalf = ((uiT >> uint(iStage)) & 1u) != 0u;
+
+		uint uiEven = uiQ * uiSpan + uiJ;
+		uint uiOdd = uiEven + kuiHalfSize;
+
+		float fAngle = kfPi * float(uiJ) / float(uiSpan);
+		vec2 f2Twiddle = vec2(cos(fAngle), sin(fAngle));
+
+		vec4 f4Even = pf4PingPong[uiRead][uiEven];
+		vec4 f4Odd = pf4PingPong[uiRead][uiOdd];
+		vec4 f4WeightedOdd = vec4(ComplexMul(f2Twiddle, f4Odd.xy), ComplexMul(f2Twiddle, f4Odd.zw));
+
+		pf4PingPong[uiWrite][uiT] = bLowerHalf ? (f4Even - f4WeightedOdd) : (f4Even + f4WeightedOdd);
+		barrier();
+		uiRead = uiWrite;
+	}
+
+	// kiWaterFftLog2Size (8) is even, so uiRead == 0 holds the completed transform.
+	vec4 f4Output = pf4PingPong[uiRead][uiT];
+	if (!bVertical)
+	{
+		if (uiPair == 0u)
+		{
+			imageStore(scratchB0Image, i2Coord, f4Output);
+		}
+		else
+		{
+			imageStore(scratchB1Image, i2Coord, f4Output);
+		}
+	}
+	else
+	{
+		if (uiPair == 0u)
+		{
+			imageStore(scratchA0Image, i2Coord, f4Output);
+		}
+		else
+		{
+			imageStore(scratchA1Image, i2Coord, f4Output);
+		}
+	}
+}

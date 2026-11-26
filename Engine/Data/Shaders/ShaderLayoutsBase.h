@@ -37,6 +37,8 @@ inline constexpr VkFormat kVkFormatShadow = VK_FORMAT_R16_UNORM;
 inline constexpr VkFormat kVkFormatObjectShadows = VK_FORMAT_R16_SFLOAT; // Single-channel object-shadow coverage
 inline constexpr VkFormat kVkFormatCombine = VK_FORMAT_R8G8B8A8_UNORM;
 inline constexpr VkFormat kVkFormatWaterDisplacement = VK_FORMAT_R16G16B16A16_SFLOAT;
+inline constexpr VkFormat kVkFormatWaterFftComplex = VK_FORMAT_R32G32B32A32_SFLOAT;
+inline constexpr VkFormat kVkFormatWaterFftOutput = VK_FORMAT_R16G16B16A16_SFLOAT;
 inline constexpr VkFormat kVkFormatWaterFoam = VK_FORMAT_R16_SFLOAT;
 
 struct vec2 : public XMFLOAT2
@@ -131,15 +133,30 @@ CONSTEXPR int kiWaterBindingDisplacement = 13;
 CONSTEXPR int kiWaterBindingDisplacementNormal = 14;
 CONSTEXPR int kiWaterBindingFoam = 15;
 CONSTEXPR int kiWaterBindingFoamColor = 16;
-CONSTEXPR int kiWaterFoamTextureCount = 4;
+CONSTEXPR int kiWaterFoamTextureCount = 8;
 // Sizes MainLayout's water skybox one ring sample offsets; gWaterSkyboxOneSampleCount's largest value is this plus one (the center
 // sample).
 CONSTEXPR int kiMaxWaterSkyboxOneSampleOffsets = 8;
 CONSTEXPR int kiWaterBindingFoamBreakup = 17;
+CONSTEXPR int kiWaterBindingFftDisplacement = 18;
+CONSTEXPR int kiWaterBindingFftDerivatives = 19;
 CONSTEXPR int kiWaterFoamBreakupTextureCount = 3;
-CONSTEXPR int kiWaterFoamWidth = 1024;
-CONSTEXPR int kiWaterFoamHeight = 512;
-CONSTEXPR int kiWaterFoamMipLevels = 11;
+CONSTEXPR int kiWaterFftSize = 256;
+CONSTEXPR int kiWaterFftLog2Size = 8;
+CONSTEXPR int kiWaterFftMipLevels = 9;
+CONSTEXPR int kiWaterFftCascadeCount = 3;
+CONSTEXPR int kiWaterFftSpectrumBindingH0 = 2;
+CONSTEXPR int kiWaterFftTimeStepBindingH0 = 2;
+CONSTEXPR int kiWaterFftTimeStepBindingScratchA0 = 3;
+CONSTEXPR int kiWaterFftTimeStepBindingScratchA1 = 4;
+CONSTEXPR int kiWaterFftInverseBindingScratchA0 = 0;
+CONSTEXPR int kiWaterFftInverseBindingScratchA1 = 1;
+CONSTEXPR int kiWaterFftInverseBindingScratchB0 = 2;
+CONSTEXPR int kiWaterFftInverseBindingScratchB1 = 3;
+CONSTEXPR int kiWaterFftMergeBindingScratchA0 = 2;
+CONSTEXPR int kiWaterFftMergeBindingScratchA1 = 3;
+CONSTEXPR int kiWaterFftMergeBindingDisplacement = 4;
+CONSTEXPR int kiWaterFftMergeBindingDerivatives = 5;
 CONSTEXPR int kiModelBindingIrradiance = 5;
 CONSTEXPR int kiModelBindingPrefiltered = 6;
 CONSTEXPR int kiModelBindingBrdfLookupTable = 7;
@@ -161,6 +178,8 @@ CONSTEXPR int kiAreaSelectorLighting = 3;
 CONSTEXPR int kiModelRenderingModeCamera = 0;
 CONSTEXPR int kiModelRenderingModeVisibleArea = 1;
 CONSTEXPR int kiModelRenderingModeShadow = 2;
+CONSTEXPR int kiWaterFftInversePassHorizontal = 0;
+CONSTEXPR int kiWaterFftInversePassVertical = 1;
 
 // Water normal map atlas size. Shared by C++ (PipelineManager mppWaterNormalTextures array,
 // TextureManager kpWaterNormalCrcs/kpWaterNormalNames tables) and the water shader

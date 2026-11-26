@@ -17,6 +17,7 @@ private:
 	static void RecordWindDeposits(VkCommandBuffer vkCommandBuffer, int64_t iCommandBuffer);
 	static void RecordObjectShadows(VkCommandBuffer vkCommandBuffer, int64_t iCommandBuffer);
 	static void RecordObjectShadowsBlur(VkCommandBuffer vkCommandBuffer, int64_t iCommandBuffer);
+	static void RecordWaterFft(VkCommandBuffer vkCommandBuffer, int64_t iCommandBuffer);
 	static void RecordWaterDisplacement(VkCommandBuffer vkCommandBuffer, int64_t iCommandBuffer);
 	static void RecordWaterFoam(VkCommandBuffer vkCommandBuffer, int64_t iCommandBuffer);
 	static void RecordImageRenderPass(VkCommandBuffer vkCommandBuffer, int64_t iCommandBuffer);

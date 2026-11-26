@@ -31,6 +31,7 @@ layout (location = 0) in vec2 f2InTexcoord;
 // Output
 layout (location = 0) out vec2 f2OutInitialPosition;
 layout (location = 1) out vec3 f3OutPosition;
+layout (location = 2) out float fOutMediumWeight;
 layout (location = 3) out vec3 f3OutNormal;
 
 void main()
@@ -46,6 +47,7 @@ void main()
 	if (fTerrainElevation >= 0.0f)
 	{
 		f3OutPosition = vec3(f2WorldPosition, 0.0f);
+		fOutMediumWeight = 0.0f;
 		f3OutNormal = vec3(0.0f, 0.0f, 1.0f);
 		gl_Position = Transform(vec4(f3OutPosition, 1.0f), mainLayout.f4x4ViewProjection);
 		return;
@@ -55,16 +57,20 @@ void main()
 	// the affected band's scale. With both scales zero, the surface stays flat and skips displacement fetches. The
 	// active LOD's quad counts map each vertex to its matching texel.
 	vec3 f3Displacement = vec3(0.0f);
+	float fMediumWeight = 0.0f;
 	vec3 f3WaveNormal = vec3(0.0f, 0.0f, 1.0f);
 	if (mainLayout.fWaterLowAmplitudeScale > 0.0f || mainLayout.fWaterMediumAmplitudeScale > 0.0f)
 	{
 		ivec2 i2Grid = ivec2(round(f2InTexcoord * vec2(mainLayout.iWaterActiveQuadX, mainLayout.iWaterActiveQuadY)));
-		f3Displacement = texelFetch(displacementTextureSampler, i2Grid, 0).xyz;
+		vec4 f4Displacement = texelFetch(displacementTextureSampler, i2Grid, 0);
+		f3Displacement = f4Displacement.xyz;
+		fMediumWeight = f4Displacement.w;
 		f3WaveNormal = texelFetch(displacementNormalTextureSampler, i2Grid, 0).xyz;
 	}
 
 	f3OutPosition = vec3(f2OutInitialPosition + f3Displacement.xy, f3Displacement.z);
-	f3OutNormal = f3WaveNormal; // pre-blended toward (0,0,1) in compute via fWaterWaveNormalBlend
+	fOutMediumWeight = fMediumWeight;
+	f3OutNormal = f3WaveNormal; // unblended unit low-wave-only normal; Water.frag composes FFT slopes and applies fWaterWaveNormalBlend
 
 	f3OutPosition.xy += vec2(globalLayout.fWaterOriginX, globalLayout.fWaterOriginY);
 

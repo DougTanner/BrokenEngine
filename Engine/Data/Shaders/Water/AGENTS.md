@@ -22,23 +22,24 @@ sampled normals, reflections, lighting, shadows, and smoke.
   `Water Break Blend Curve` (`gWaterBreakBlendCurve`; `1` is linear, values
   below `1` introduce low earlier); the clamped endpoints remain exact. When
   `S >= E`, the boundary is a hard step at `E`.
-- The medium-frequency band starts with the complementary boundary weight
-  `1 - low`. After both boundaries are calculated, one smooth shore envelope
-  over physical depth `[0, Water Medium Shore Softness]` multiplies the medium
-  weight only, taking medium to zero at terrain while leaving the low boundary
-  unchanged; `Water Medium Shore Softness` `0` bypasses the envelope. Both
-  weights remain bounded. The shore Z taper applies to both bands; over-land
-  vertices remain flat and fragments discard where terrain elevation is above
-  zero.
+- The medium-frequency FFT band starts at weight `1` across the ocean and is
+  multiplied only by one smooth shore envelope over physical depth
+  `[0, Water Medium Shore Softness]`, taking medium to zero at terrain while
+  leaving the low boundary unchanged; `Water Medium Shore Softness` `0` bypasses
+  the envelope. Both weights remain bounded. Over-land vertices remain flat and
+  fragments discard where terrain elevation is above zero.
 - Compute accumulates tangent and bitangent derivatives and uses their cross
   product for the wave normal. Do not replace that full cross-product form with
   the simplified first-order normal: as a band's summed steepness x frequency x
   amplitude approaches 1 — the point where Gerstner waves start folding over on
   themselves — the simplified normal drifts away from the true one and
   eventually tilts the wrong way, while the cross product stays correct.
-- The flat-normal dampener is applied once, in the compute prepass, where the
-  baked wave normal is blended toward straight up. Tune it at that source; do
-  not add a second fade in the vertex or fragment stage.
+- `WaterDisplacement.comp` writes the unblended low-wave unit normal;
+  `Water.frag` applies the flat-normal dampener (`fWaterWaveNormalBlend`) once
+  to that low-wave normal, blends flat-space normal-map and per-pixel FFT detail
+  normals, and tilts the blended detail normal onto the damped low-wave normal
+  with RNM (`TiltNormal`). Do not damp the low-wave normal in the compute or
+  vertex stage.
 
 ## Retained Foam
 
@@ -65,14 +66,16 @@ sampled normals, reflections, lighting, shadows, and smoke.
   amplitude preserves the unmodified J source. Spawn amplitude and tile size
   are independent of material breakup controls.
 - Reproject history from mip 0, rejecting beyond its half-texel border before
-  sampling; when the footprint grows to a coarser bucket, preserve narrow
-  retained peaks (`WaterFoam.comp` `main` owns the local-maximum sampling rule
-  and width-ratio cutoff). Integrate emission toward saturation and half-life
-  decay with the exact exponential update when foam time advances, then write
-  the whole allocation. Reset skips history. Inactive foam skips the coverage
-  pass and all fragment foam sampling, lighting, and blending while preserving
-  ordinary water reflection attenuation; activation and history policy belongs
-  to [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
+  sampling; when the footprint grows to a coarser bucket, `PopulateWaterFoam`
+  selects the history mip and filter mode in `GlobalLayout`, using a four-tap
+  mip average for aligned footprints and an area-weighted texel-overlap average
+  for offset footprints (`WaterFoam.comp` `main`). Integrate emission toward
+  saturation and half-life decay with the exact exponential update when foam
+  time advances, then write the whole allocation. Reset skips history. Inactive
+  foam skips the coverage pass and all fragment foam sampling, lighting, and
+  blending while preserving ordinary water reflection attenuation; activation
+  and history policy belongs to
+  [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
 - Presentation samples generated history mips at the undisplaced position.
   Independently selected BC7 UNORM primary color and BC4 UNORM secondary noise
   each have their own tile size independent of color noise: the primary read

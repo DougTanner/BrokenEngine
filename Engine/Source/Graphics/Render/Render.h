@@ -233,6 +233,7 @@ inline PresentationContinuitySnapshot gPresentationContinuity {};
 LatticeReport PopulatePatchLattice(shaders::PatchLatticeLayout& rLattice, double fFrequency, uint32_t uiSeed);
 
 float MoonAmount(float fSunAngle);
+float NoonPercent(float fSunAngle);
 
 void RenderFrameGlobal(int64_t iCommandBuffer, std::chrono::duration<float> currentTime);
 void RenderFrameMain(int64_t iCommandBuffer, const std::unordered_map<GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<GridCoord>& rActiveCoordinates, GridCoord cameraCoordinate, std::chrono::duration<float> currentTime);
@@ -254,18 +255,20 @@ inline bool gbLightingRefreshFrame = false;
 void RenderLightingGlobal(int64_t iCommandBuffer);
 void RenderLightingMain(int64_t iCommandBuffer);
 void RenderWaterMain(int64_t iCommandBuffer, std::chrono::duration<float> currentTime);
+void ClearWaterMain(int64_t iCommandBuffer);
 void RenderLightingSpreadIndirect(int64_t iCommandBuffer);
 
 inline bool gbWaterFoamReset = true; // Re-armed when the retained foam textures are created.
+inline bool gbWaterFftSpectrumDirty = true; // Re-armed when the FFT textures are created so H0 regenerates before first active use.
 // Set only by the pin_graphics agent command; holds for the rest of the launch. PopulateWaterReducedUv (water scroll
 // and foam strength), RenderInterpolation::UpdateRenderInterpolation (interpolation fraction and sun), and
 // GameBase::Render (elapsed time) substitute their fixed values every frame while it is set.
 inline bool gbGraphicsPinned = false;
-// Recorded foam commands and published foam uniforms must both follow this predicate.
+// Recorded foam and FFT commands and published uniforms must follow these predicates.
 bool WaterFoamActive();
-// One water normal band's size divided by Water Scale. RenderLightingMain publishes it and PopulateWaterReducedUv
-// reduces the normal origins with it; a different value in either would make the pattern drift with camera motion.
-float WaterNormalSize(float fSize);
+bool WaterFftActive();
+float WaterMediumAmplitudeFade(float fCameraFraming);
+void AdvanceWaterFftTime(std::chrono::duration<float> elapsedTime);
 
 // GameBase publishes gameplay pause before Global so render publishers share one client-only decision.
 inline bool gbGameplayPaused = false;
