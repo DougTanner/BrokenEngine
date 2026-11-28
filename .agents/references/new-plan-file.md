@@ -18,12 +18,13 @@ From the session worktree root:
 pwsh -NoProfile -File .agents/scripts/New-PlanFile.ps1 -Area <area> -Name <PascalCase.md> -Body <body file path> -DependsOn <plan paths as one comma-separated token>
 ```
 
-- `-Area` — a directory beneath `Documents/Plans`, or beneath
-  `Projects/Coretide/Documents/Plans` when the session has a Coretide clone,
-  where the Plan is staged in the clone's index: an existing one, or an area
-  `Documents/Plans/AGENTS.md` `## Plan files` lists, whose absent directory is
-  created only after all inputs pass; any other missing directory fails with
-  `input.area-not-found`.
+- `-Area` — an area name, which resolves beneath `Documents/Plans`; a Coretide
+  Plan (`Documents/Plans/AGENTS.md` `## Plan files`) passes
+  `Projects/Coretide/Documents/Plans/<area>` instead, which needs the session's
+  Coretide clone and stages the Plan in the clone's index. The area is an
+  existing directory or one `Documents/Plans/AGENTS.md` `## Plan files` lists,
+  whose absent directory is created only after all inputs pass; any other
+  missing directory fails with `input.area-not-found`.
 - `-Name` — a bare filename matching `^[A-Z][A-Za-z0-9]*\.md$`.
 - `-Body` — a file holding the plan text below the marker (no transcript text is
   executed). An un-fenced `## Sweep` heading fails with

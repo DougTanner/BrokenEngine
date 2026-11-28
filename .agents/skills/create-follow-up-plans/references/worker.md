@@ -25,12 +25,23 @@ separate subsystems, or meaningfully different risks.
 Search all live plan files by symbols, paths, root-cause terms, outcome, and
 `## Coordination`. A plan is a duplicate when it owns the same root cause and
 implementation boundary. Map the proposal to it unless the proven unmet
-acceptance criterion requires extending that plan.
+acceptance criterion requires extending that plan. A proposal mapped without
+extension, or one `## Rules` rejects or reports for main-agent routing, ends at
+this step.
 
-Done when every surviving proposal carries the evidence step 1 records — or its
-applicable substitute under `## Rules` — and a duplicate decision.
+Done when each proposal ending here records its mapped Plan, rejection reason,
+or routing report, with a mapped or rejected tooling-friction proposal's
+incident rows deleted, and each other proposal carries the evidence step 1
+records — or its applicable substitute under `## Rules` — and a duplicate
+decision.
 
 ### 2. Draft and classify
+
+Draft only what each proposal's step 3 row permits: a new Plan takes this whole
+step; an existing-Plan edit skips the area and filename choice, drafts only the
+changes its extension requires, and re-derives the tier trigger when it changes
+any prose other than the reciprocal `## Coordination` prose its `dependsOn`
+change requires.
 
 Choose the owning area `Documents/Plans/AGENTS.md` `## Plan files` lists and a
 concise PascalCase filename; never overwrite a collision. Draft the smallest
@@ -53,13 +64,14 @@ Do not add unsupported implementation detail.
 
 Derive the future implementation's Change Workflow Tier 1/2/3 from the highest
 risk trigger in [`risk-tiers.md`](../../../references/risk-tiers.md) and record
-that trigger in the Plan. Pass dependencies via `-DependsOn` per
+that trigger in the Plan. Choose dependencies per
 [`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md)
-`## Plan files` and
-[`new-plan-file.md`](../../../references/new-plan-file.md#invocation), omitting
-`-DependsOn` for a `## Unresolved decisions` follow-up. Put other mandatory
-nondirectional constraints in reciprocal `## Coordination` sections. Never name
-a completing `/next-plan` Plan in the body or pass it via `-DependsOn`
+`## Plan files`: a new Plan passes them via `-DependsOn`
+([`new-plan-file.md`](../../../references/new-plan-file.md#invocation)), an
+existing Plan by step 3's row. Add none for a `## Unresolved decisions`
+follow-up. Put other mandatory nondirectional constraints in reciprocal
+`## Coordination` sections. Never name a completing `/next-plan` Plan in the
+body or add it as a dependency
 ([`claim-results.md`](../../next-plan/references/claim-results.md#claim-exit-result-fields)).
 Do not add score, effort ranking, queue tier, queue row, request file, or claim
 data.
@@ -67,27 +79,16 @@ data.
 For a tooling-friction proposal, draft the body from
 [`tooling-friction-plan-template.md`](tooling-friction-plan-template.md).
 
-Create the file with the repository-owned `.agents/scripts/New-PlanFile.ps1`:
-
-```powershell
-pwsh -NoProfile -File .agents/scripts/New-PlanFile.ps1 -Area <area> -Name <PascalCase.md> -Body <body file path> [-DependsOn <plan paths as one comma-separated token>]
-```
-
-Its parameters, the `-DependsOn` single-token rule, its result shape, and its
-exit handling are in `../../../references/new-plan-file.md`. A Coretide Plan
-takes `-Area 'Projects/Coretide/Documents/Plans/<area>'`, per
-`Documents/Plans/AGENTS.md` `## Plan files`.
-
-Done when the Plan body exists and its Change Workflow tier trigger is recorded
-in it.
+Done when each new Plan's body file exists with its tier trigger, and each
+existing-Plan edit is drafted for its step 3 row, with its tier trigger when
+this step's opening requires one.
 
 ### 3. Apply exactly one case
 
 | Case | Tracked Plan bytes | Completion route |
 |---|---|---|
-| New Plan | Run `New-PlanFile.ps1` (step 2) to write the final Plan under `Documents/Plans/<area>/`; it mints the marker and never overwrites an existing path. | Take the tree validation from the script's folded result; route through `/finalize-changes` only when a landing gate applies. |
-| Existing Plan, prose only | Edit the live tracked Plan directly, including reciprocal Coordination prose; preserve its marker byte-for-byte. | Validate and finalize the tracked edit. |
-| Existing Plan, dependency change | Edit only the marker's `dependsOn` array plus required reciprocal Coordination prose; never change `createdUtc`. | Validate and finalize the tracked edit. |
+| New Plan | Run `New-PlanFile.ps1` as [`new-plan-file.md`](../../../references/new-plan-file.md) `## Invocation` and `## Result` document it to write the final Plan; it mints the marker and never overwrites an existing path. | Take the tree validation from the script's folded result; route through `/finalize-changes` only when a landing gate applies. |
+| Existing Plan | Edit the live tracked Plan directly, including reciprocal Coordination prose; preserve every marker byte outside the `dependsOn` array. | Validate and finalize the tracked edit. |
 
 After editing an existing tracked Plan, run the scheduler-state check as
 [`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md) documents
@@ -107,9 +108,9 @@ those Plans. Failures in other files and other rows stay main's Step 5 work.
 Never create a request file, row, score, claim, or a commit that publishes a
 row.
 
-Done when exactly one row's route was taken for each proposal, any incident rows
-deleted, and a runner run after your last rewrap reports no `line-length`
-failure in a Plan you wrote or edited.
+Done when exactly one row's route was taken for each proposal reaching this
+step, any incident rows deleted, and a runner run after your last rewrap reports
+no `line-length` failure in a Plan you wrote or edited.
 
 ## Rules
 

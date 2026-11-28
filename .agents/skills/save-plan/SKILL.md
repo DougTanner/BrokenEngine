@@ -93,19 +93,16 @@ Resolve the explicitly supplied complete proposal as follows:
 
    - Executable Plan (`Documents/Plans/` or
      `Projects/Coretide/Documents/Plans/`): run
-     `.agents/scripts/New-PlanFile.ps1`:
-
-     ```powershell
-     pwsh -NoProfile -File .agents/scripts/New-PlanFile.ps1 -Area <area> -Name <PascalCase.md> -Body <body file path> -DependsOn <plan paths as one comma-separated token>
-     ```
+     `.agents/scripts/New-PlanFile.ps1` as
+     [`../../references/new-plan-file.md`](../../references/new-plan-file.md)
+     `## Invocation` documents it.
 
      For a prerequisite-blocked executable Plan with a step-8 companion, pass
      its normalized path with existing prerequisites in this single `-DependsOn`
      call (`completion.plan-cited` in
      [`claim-results.md`](../next-plan/references/claim-results.md)).
-     Parameters, single-token rule, result shape, and exit handling live in
-     [`../../references/new-plan-file.md`](../../references/new-plan-file.md);
-     report saved only on `created`.
+     Report saved only on the outcome `new-plan-file.md` `## Result` reports as
+     created.
    - `Investigations/` or `Features/` per step 5: write the document directly
      to its chosen path as ordinary Markdown without `New-PlanFile.ps1` or
      overwriting an existing file.

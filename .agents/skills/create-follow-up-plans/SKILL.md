@@ -61,7 +61,7 @@ Return the shared handoff from `.agents/references/subagent-handoff.md`
 `## Handoffs`, including every proposal exactly once. The shared `Findings`
 value is `none`. Each shared `Changed files` row names a created Plan with its
 path, gap, and metadata, or an updated existing Plan with its path and whether
-the update is prose-only or a dependency update, a support-folder file with its
+the update changed prose, `dependsOn`, or both, a support-folder file with its
 Plan's path, or `WorkflowIncidents.md` with the deleted key. Each shared
 `Decisive checks` row names a duplicate mapping from proposal to existing Plan
 path, a Plan's Change Workflow tier and trigger plus its dependencies and
