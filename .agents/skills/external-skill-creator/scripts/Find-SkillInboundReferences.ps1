@@ -15,7 +15,7 @@ $script:MaximumTextLength = 160
 $script:MaximumMessageLength = 256
 $script:MaximumOutputBytes = 32768
 
-# The documented root set. Each tracked file is attributed to the first root it
+# The documented root set. Each file is attributed to the first root it
 # matches, so per-root counts never double-count a file.
 $script:SweepRoots = @(
 	[ordered]@{ name = 'AGENTS.md'; prefix = $null }
@@ -79,26 +79,6 @@ function Get-SweepRootName([string] $RelativePath)
 	return $null
 }
 
-function Test-BinaryFile([string] $FullPath)
-{
-	$stream = [IO.File]::OpenRead($FullPath)
-	try
-	{
-		$buffer = [byte[]]::new(8192)
-		$read = $stream.Read($buffer, 0, $buffer.Length)
-		for ($index = 0; $index -lt $read; ++$index)
-		{
-			if ($buffer[$index] -eq 0) { return $true }
-		}
-	}
-	finally
-	{
-		$stream.Dispose()
-	}
-
-	return $false
-}
-
 try
 {
 	if ([string]::IsNullOrWhiteSpace($SkillName) -or $SkillName -cmatch '\s')
@@ -106,50 +86,35 @@ try
 		Complete-InboundSweep 1 'error' 'inbound-references.invalid-skill-name' "SkillName must be a single non-blank token: '$SkillName'."
 	}
 
-	Push-Location -LiteralPath $script:RepoRoot
-	try
+	# git grep --untracked searches tracked and untracked, non-ignored files on
+	# disk and does not descend into the .claude/skills symlink, so no hit is
+	# reported twice.
+	$pathspecs = @($script:SweepRoots | ForEach-Object { if ($null -eq $_.prefix) { ':(glob)**/AGENTS.md' } else { $_.prefix } })
+	$hits = @(& git -C $script:RepoRoot grep -z -n -I -F --untracked --no-column --no-color --no-recurse-submodules -e $SkillName -- @pathspecs)
+	if ($LASTEXITCODE -gt 1)
 	{
-		# git ls-files keeps the sweep to tracked files and does not descend into
-		# the .claude/skills symlink, so hits are never reported twice.
-		$tracked = @(& git ls-files) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
-		if ($LASTEXITCODE -ne 0)
-		{
-			Complete-InboundSweep 1 'error' 'inbound-references.git-failed' 'git ls-files failed in the repository root.'
-		}
-	}
-	finally
-	{
-		Pop-Location
+		Complete-InboundSweep 1 'error' 'inbound-references.git-failed' 'git grep failed in the repository root.'
 	}
 
 	$records = [Collections.Generic.List[object]]::new()
-	foreach ($relative in $tracked)
+	foreach ($hit in $hits)
 	{
+		$fields = $hit.Split([char]0, 3)
+		$relative = $fields[0]
 		$rootName = Get-SweepRootName $relative
 		if ($null -eq $rootName) { continue }
 
-		$fullPath = Join-Path $script:RepoRoot $relative
-		if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) { continue }
-		if (Test-BinaryFile $fullPath) { continue }
-
-		$lineNumber = 0
-		foreach ($line in [IO.File]::ReadLines($fullPath))
+		++$result.totalHits
+		$result.rootHitCounts[$rootName] = $result.rootHitCounts[$rootName] + 1
+		if ($records.Count -ge $script:MaximumRecords)
 		{
-			++$lineNumber
-			if ($line.IndexOf($SkillName, [StringComparison]::Ordinal) -lt 0) { continue }
-
-			++$result.totalHits
-			$result.rootHitCounts[$rootName] = $result.rootHitCounts[$rootName] + 1
-			if ($records.Count -ge $script:MaximumRecords)
-			{
-				$result.truncated = $true
-				continue
-			}
-
-			$text = $line.Trim()
-			if ($text.Length -gt $script:MaximumTextLength) { $text = $text.Substring(0, $script:MaximumTextLength) }
-			$records.Add([ordered]@{ path = $relative; line = $lineNumber; text = $text })
+			$result.truncated = $true
+			continue
 		}
+
+		$text = $fields[2].Trim()
+		if ($text.Length -gt $script:MaximumTextLength) { $text = $text.Substring(0, $script:MaximumTextLength) }
+		$records.Add([ordered]@{ path = $relative; line = [int] $fields[1]; text = $text })
 	}
 
 	$result.records = @($records)
