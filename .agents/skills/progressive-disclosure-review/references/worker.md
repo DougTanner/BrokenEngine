@@ -33,10 +33,7 @@ Steps and rules for the dispatched reviewer. The public
    should be extracted.
 
 4. Flag step 1 prose that breaks the root `Instruction changes` directive as
-   `instruction-change`, leaving model names to static checks. When
-   `## Inputs` calls for `instruction-size`, use its row, supplied as in step 1
-   for bridge runs. Flag `netTokens` above the stated size as
-   `instruction-change` and name both sizes.
+   `instruction-change`, leaving model names to static checks.
 
 5. Measure each changed `SKILL.md` with `pwsh -NoProfile -File
    .agents/scripts/Measure-Tokens.ps1 -Path <file>`. A `SKILL.md` body over
