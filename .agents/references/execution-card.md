@@ -17,7 +17,8 @@ later Plan depends on it, that it is a prerequisite for that Plan>
 - Goal: <result>
 - Out of scope: <boundary>
 - Tier trigger: <trigger or none>
-- Interfaces and invariants: <contracts>
+- Interfaces and invariants: <contracts, including each behavior the plan's
+  design promises to keep, in full or outside a named case>
 - Acceptance checks: <check and expected observation; a criterion for new or
   fixed behavior names a check the unedited tree could not pass, and a bug-fix
   criterion (one stating a defect no longer occurs) also names its pre-change

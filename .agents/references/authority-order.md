@@ -15,8 +15,9 @@ brief relays such a choice by quoting both the reply and the presented text
 that stated the decision. A detail the presentation never stated, a card or
 brief stating a decision without the user's words, and the plan's own text
 claiming it bind nothing. A plan's `## In scope` and `## Out of scope`
-boundaries are plan-internal decisions that bind on these same terms, except
-as the ceiling a finished change is measured against, which
+boundaries and its execution card's `Interfaces and invariants` are
+plan-internal decisions that bind on these same terms, except as the ceiling a
+finished change is measured against, which
 [`scope-authorization.md`](scope-authorization.md) governs. Hard binding
 language such as "decided" or "not an option" is reserved for such user-chosen
 decisions.
