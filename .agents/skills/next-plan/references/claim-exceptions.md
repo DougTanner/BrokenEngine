@@ -20,6 +20,21 @@ A defer reply to step 4's single-stage size entry
 `## Stage split`) is not an approval: it is that explicit current-session user
 instruction, and the run takes this deferral route instead of implementation.
 
+After the preparation handoff that records a yes to step 4's split question
+([`### Implementation approval`](../SKILL.md#implementation-approval)) — a
+stage deferral, not a `Defer-NextPlan.ps1` deferral — and before
+[the `/next-plan` steps](../SKILL.md#steps) step 8, and never earlier, because
+`/create-follow-up-plans` rejects in-scope work, main sends stages 2 to M, as
+leftovers the user chose to defer, through the Change Workflow Verify the
+acceptance table step's Leftovers rule, with a brief citing as evidence the
+claimed Plan path and the snapshot path with its `## Unresolved decisions`,
+`## Execution card`, `## Decisions`, and `## Design` selectors, citing the
+claimed Plan's matching section for either of the last two the snapshot lacks,
+and stating that each stage Plan restates in its own words the decisions and
+design its stage needs, and that the dispatch also performs the citation
+rewrites the card marks deferred to each stage, renaming each such pending
+claim in its citing Plan to that stage Plan's file name.
+
 ## Pixel-evidence deferral
 
 When preparation or a harness run shows that a runtime acceptance criterion of
@@ -37,10 +52,10 @@ reused Plan, update `dependsOn` (dependency-change case) and validate — on
 `dependency-cycle`, stop without deferring and ask the user rather than drop an
 existing prerequisite. Defer only after creation or reuse and validation
 succeed. That prerequisite and edit are already in the worktree at the
-checkpoint and feed the followup-only landing gate under the deferred row in
-[post-checkpoint outcomes](../SKILL.md#post-checkpoint-outcomes). Deferral is
-not waiver: the criterion stays unmet and the Plan stays unimplemented in the
-tree.
+checkpoint and feed the followup-only landing gate of
+[claim-results.md](claim-results.md) `## nextAction`
+`checkpoint-followup-gate`. Deferral is not waiver: the criterion stays unmet
+and the Plan stays unimplemented in the tree.
 
 ## Retained resume
 

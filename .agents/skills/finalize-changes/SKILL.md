@@ -170,8 +170,9 @@ or fixed; path set and `Attribution trailer` stay ordinary brief fields; the
 owner token never crosses the dispatch boundary (the landing worker claims the
 lock itself). A decline or non-answer leaves primary unchanged. A reply asking
 for changes also leaves primary unchanged and redirects the change: main returns
-to preparation and implementation for the difference (under `/next-plan`, its
-`### Post-checkpoint outcomes` row), then dispatches fresh preparation with the
+to preparation and implementation for the difference (under `/next-plan`,
+[claim-exceptions.md](../next-plan/references/claim-exceptions.md)
+`## Changes requested at landing`), then dispatches fresh preparation with the
 full landing set including the newly changed paths; implementation continues on
 the session-owned candidate commit, which `references/worker.md` step 2 rewrites
 without asking the user.

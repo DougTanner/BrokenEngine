@@ -21,7 +21,7 @@ For an accepted implementation, main may dispatch the checkpoint once edits,
 Review and resolve correctness, and Apply the triggered cleanup settle and only
 landing-gate `/compile` builds remain, overlapping them under
 [step 9](../SKILL.md#steps)'s once-per-run rule; for other endings in
-[post-checkpoint outcomes](../SKILL.md#post-checkpoint-outcomes), dispatch it
+[claim-results.md](claim-results.md) `## nextAction`, dispatch it
 when it applies before claim exit, landing preparation, or stopping. Before
 step 10 `Complete-NextPlan.ps1` (when it applies) and `/finalize-changes`
 preparation, wait for:
@@ -75,8 +75,8 @@ follow that Leftovers rule for `/coherence-review` and `## Dispatch` above for
 the final `Invoke-StaticChecks.ps1` order. An `active-change-blocker` finding is
 never recorded: it returns to the current change as a blocker.
 
-The [post-checkpoint outcome table](../SKILL.md#post-checkpoint-outcomes) owns
-the authoritative claim disposition and whether a landing is followup-only.
+[claim-results.md](claim-results.md) `## nextAction` owns the authoritative
+claim disposition and whether a landing is followup-only.
 
 Friction arriving after the `checkpoint-span` `end` line emitted by
 [`Get-TranscriptProjection.ps1`](../../next-plan-checkpoint-review/scripts/Get-TranscriptProjection.ps1)

@@ -89,9 +89,9 @@ The `argument-hint` value selects the Plan:
      [subagent-handoff.md](../../references/subagent-handoff.md)
      `## Continuation capsule` carries the diagnosis handoff; that handoff
      feeds the rest of this step;
-   - no proven root cause is a blocker main reports to the user under the
-     approval-refused row of `### Post-checkpoint outcomes`, with the claim
-     held.
+   - no proven root cause is a blocker main reports to the user under
+     [claim-results.md](references/claim-results.md) `## nextAction`, with the
+     claim held.
 
    After that handoff, before Plan review, run
    [plan-alternatives/SKILL.md](../plan-alternatives/SKILL.md) when its trigger
@@ -112,8 +112,9 @@ The `argument-hint` value selects the Plan:
 
    Done when every required review completes and accepted findings resolve, or
    main reports a missing mandatory reviewer as a blocker.
-6. Unless step 10 already ran (the changes-requested row in
-   `### Post-checkpoint outcomes`), after the pre-claim join in
+6. Unless step 10 already ran
+   ([claim-exceptions.md](references/claim-exceptions.md)
+   `## Changes requested at landing`), after the pre-claim join in
    [change-workflow.md](../../references/change-workflow.md)
    `#### Step 3 — Plan review`, invoke step 3's `Invoke-NextPlanClaim.ps1`
    idempotently with `-Plan '<claimed Plan path>'`, never bare, immediately
@@ -123,9 +124,9 @@ The `argument-hint` value selects the Plan:
 
    On a `claim.plan-moved` result, main asks the user whether to claim
    `moved.to`; a yes reruns step 3's claim with `-Plan '<moved.to>'`, from then
-   on the claimed Plan path, and continues this step; a no ends the run on the
-   `### Post-checkpoint outcomes` row for an authoritative result that
-   explicitly reports no claim is held.
+   on the claimed Plan path, and continues this step; a no ends the run per
+   [claim-results.md](references/claim-results.md) `## nextAction` for an
+   authoritative result that explicitly reports no claim is held.
 
    Find the sync range by reading only
    [claim-results.md](references/claim-results.md) `## Final-refresh sync brief`
@@ -193,22 +194,10 @@ The `argument-hint` value selects the Plan:
 
    Done when the success result is in hand; the claim stays held until landing
    succeeds, and `/finalize-changes` deletes it after primary advances.
-11. End the run per this file's `### IMPORTANT: Session-complete marker`. Done
-   when the final message's ending matches that rule for the run's outcome.
-
-### Post-checkpoint outcomes
-
-| Run outcome | Claim disposition | Next action |
-| --- | --- | --- |
-| implementation accepted and verified | held | run `Complete-NextPlan.ps1`, then the landing gate |
-| changes requested at the `/finalize-changes` landing confirmation | held | follow [claim-exceptions.md](references/claim-exceptions.md) `## Changes requested at landing` |
-| user explicitly authorizes rejection | held | run `Complete-NextPlan.ps1 -Reject`, then the landing gate |
-| `Complete-NextPlan.ps1` refuses with `completion.plan-cited` | held | run step 4's difference preparation per [`../prepare-change/SKILL.md`](../prepare-change/SKILL.md) `## Inputs` (`mode: claimed-plan`), step 5, and step 8, skipping the checkpoint for every later outcome of the run; step 4's citing-line rule puts each rewrite on the card and into `Slices` as scope that rule already approves, which needs no presentation, and step 7 presents per `### Implementation approval`; skip steps 6 and 9; then run step 10 again with the same arguments |
-| claim wrapper returns `claim.plan-mismatch` | held, identified only by `conflict.heldPlan` | run the checkpoint once, retain the held claim and all work, report requested and held Plans, and stop; never complete, reject, or defer implicitly |
-| approval refused, or a blocker other than `completion.plan-cited` whose authoritative result explicitly reports a held claim, with no separate defer instruction | held | run the checkpoint once, retain the claim and all work, report and stop; never complete, reject, or defer implicitly, and any checkpoint work created stays with the retained session |
-| blocker before an authoritative claim disposition is available | unknown | follow the supplied `nextAction`, run the checkpoint once, report the error and unknown claim state, and stop, retaining all work with the session; `claim: null` alone never proves claim absence, so add no recovery probe and do not query claim status or mutate a claim |
-| user separately and explicitly directs deferral, or run is already deferred | released/absent only via `Defer-NextPlan.ps1`'s result | run the checkpoint once; if deferral or checkpoint created tracked follow-up content, use a followup-only landing gate (runs no Plan completion or rejection and releases no other held claim), else report and stop |
-| authoritative result explicitly reports that no claim is held, including `none-available` | absent | run the checkpoint once; if it creates tracked follow-up content, use a followup-only landing gate as the previous row defines it, otherwise report and stop |
+11. End the run per this file's `### IMPORTANT: Session-complete marker`; any
+   step's blocker or refused approval ends it per
+   [claim-results.md](references/claim-results.md) `## nextAction`. Done when
+   the final message's ending matches that rule for the run's outcome.
 
 ## Handoff
 
@@ -256,23 +245,13 @@ updates the card's affected fields to the approved scope and refreshes
 always names `Slices` in its `Return:`, whether or not the update changes the
 snapshot's scope, so step 8 dispatches from that handoff's `Slices`. Main does
 not read or edit the card or the snapshot for this update. A yes to step 4's
-split question, including one accepted as its recommendation, is the user's
-direction to defer stages 2 to M. The preparation `planner` that records the yes
-— that approval-update worker, or the preparation `planner` of the Tier-3 grill
-round that carries the yes — also marks each card acceptance check and citation
-rewrite of stages 2 to M deferred to its stage's Plan, never deleting it, and
-names those stages in the card's `Out of scope`. After the handoff that records
-the yes and before step 8, and never earlier, because `/create-follow-up-plans`
-rejects in-scope work, main sends stages 2 to M, as leftovers the user chose to
-defer, through the Change Workflow Verify the acceptance table step's Leftovers
-rule, with a brief citing as evidence the claimed Plan path and the snapshot
-path with its `## Unresolved decisions`, `## Execution card`, `## Decisions`,
-and `## Design` selectors, citing the claimed Plan's matching section for either
-of the last two the snapshot lacks, and stating that each stage Plan restates in
-its own words the decisions and design its stage needs, and that the dispatch
-also performs the citation rewrites the card marks deferred to each stage,
-renaming each such pending claim in its citing Plan to that stage Plan's file
-name.
+split question, including one accepted as its recommendation, defers stages 2
+to M per [claim-exceptions.md](references/claim-exceptions.md) `## Deferral`;
+the preparation `planner` that records the yes — that approval-update worker,
+or the preparation `planner` of the Tier-3 grill round that carries the yes —
+also marks each card acceptance check and citation rewrite of stages 2 to M
+deferred to its stage's Plan, never deleting it, and names those stages in the
+card's `Out of scope`.
 
 ### IMPORTANT: Session-complete marker
 
@@ -297,12 +276,13 @@ work still to land — prints neither line.
 - When preparation reports an empty realized change or that the Plan's problem
   is gone, go straight to `### Implementation approval` at any tier, skipping
   Plan review. Approving either counts as implementation accepted (step 8 empty
-  checks then step 10 completion); refusing is the approval-refused
-  `### Post-checkpoint outcomes` row.
+  checks then step 10 completion); refusing ends the run per
+  [claim-results.md](references/claim-results.md) `## nextAction`.
 - A Plan, card, scope, invariant, or acceptance change after approval requires
   a new presentation of the difference, unless `### Implementation approval`
-  or the `completion.plan-cited` row of `### Post-checkpoint outcomes` sends it
-  to implementation without one.
+  or the `completion.plan-cited` route of
+  [claim-results.md](references/claim-results.md) `## nextAction` sends it to
+  implementation without one.
 - Deferral (after final preparation), pixel-evidence deferral, retained-work
   resume, takeover, and agent CLI override each need an explicit
   current-session user instruction recorded in the handoff; follow

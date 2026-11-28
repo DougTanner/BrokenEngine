@@ -197,15 +197,29 @@ one thing to do next, drawn from these six values:
   `Invoke-NextPlanClaim.ps1` results only (not `Complete-NextPlan.ps1`'s
   `completion.plan-cited`), `claim` also carries `lineCount` and `sections`
   (`heading`, `startLine`, `endLine` for unfenced `##` headings). On
-  `completion.plan-cited`, follow its row in
-  [post-checkpoint outcomes](../SKILL.md#post-checkpoint-outcomes).
-- `stop-report-to-user` — the run stops here; report the result and let the user
-  decide what happens next, after [the `/next-plan` steps](../SKILL.md#steps)
-  step 9 checkpoint.
+  `completion.plan-cited` the claim stays held: run
+  [the `/next-plan` steps](../SKILL.md#steps) step 4's difference preparation
+  per [`prepare-change/SKILL.md`](../../prepare-change/SKILL.md) `## Inputs`
+  (`mode: claimed-plan`), step 5, and step 8, skipping the checkpoint for every
+  later outcome of the run; step 4's citing-line rule puts each rewrite on the
+  card and into `Slices` as scope that rule already approves, which needs no
+  presentation, and step 7 presents per
+  [`### Implementation approval`](../SKILL.md#implementation-approval); skip
+  steps 6 and 9; then run step 10 again with the same arguments.
+- `stop-report-to-user` — a result that explicitly reports no claim is held
+  ends as `checkpoint-followup-gate` below. Otherwise the run stops here: run
+  [the `/next-plan` steps](../SKILL.md#steps) step 9 checkpoint once, then
+  report the result and let the user decide what happens next, retaining a held
+  claim per the first paragraph after this list.
 - `checkpoint-followup-gate` — the claim was released by a deferral, or no claim
   was held; run [the `/next-plan` steps](../SKILL.md#steps) step 9 checkpoint
-  once, then follow the row for a released or absent claim in
-  [post-checkpoint outcomes](../SKILL.md#post-checkpoint-outcomes).
+  once; then, if the deferral or the checkpoint created tracked follow-up
+  content, use a followup-only landing gate (one that runs no Plan completion or
+  rejection and releases no other held claim), else report and stop. This
+  ending also covers a run the user separately and explicitly directs to
+  deferral, or one already deferred, whose claim counts as released or absent
+  only on `Defer-NextPlan.ps1`'s result, and any authoritative result that
+  explicitly reports that no claim is held, including `none-available`.
 - `resume-with-flag` — a `-Plan` run holding no claim the early lookup reports
   found an unclean worktree whose dirty paths are all outside `Documents/Plans`;
   the rerun with `-ResumeRetained` is gated by
@@ -213,3 +227,18 @@ one thing to do next, drawn from these six values:
 - `retry-later` — tell the user, and the same command can be run again later.
 - `finalize-changes` — the Plan terminal state is prepared; land the change
   through `/finalize-changes`.
+
+Whatever the latest `nextAction` is, the run stops on `claim.plan-mismatch`,
+whose held claim only `conflict.heldPlan` identifies, and, with no separate
+defer instruction, on a refused approval or on a blocker other than
+`completion.plan-cited` while the latest authoritative result explicitly
+reports a held claim: run the step 9 checkpoint once, retain the held claim and
+all work, report (on `claim.plan-mismatch`, the requested and held Plans), and
+stop; never complete, reject, or defer implicitly, and any checkpoint work
+created stays with the retained session.
+
+A result that comes before an authoritative claim disposition is available
+follows its `nextAction`, then runs the step 9 checkpoint once, reports the
+error and the unknown claim state, and stops, retaining all work with the
+session; `claim: null` alone never proves claim absence, so add no recovery
+probe and do not query claim status or mutate a claim.
