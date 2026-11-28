@@ -1,7 +1,9 @@
-# Comment-block scanner for /comment-review: it lists every run of consecutive `//` lines in surviving
+# Comment-block scanner for /comment-review: it lists every run of consecutive full-line `//` comments and
+# every standalone trailing `//` comment after code (suppressing exact rule-65 `} // namespace <name>` closing
+# comments by line spelling, without matching against the opening namespace declaration) in surviving
 # session-changed C++/shader files (Session mode, with per-block `overlapsRegion`; `-Head` takes the files and
 # regions from the baseline-to-snapshot diff while file text stays read from disk) or in the files and
-# directories a caller names (WholeFile mode, `-Path`), with the regex kinds each run hits, so a review
+# directories a caller names (WholeFile mode, `-Path`), with the regex kinds each block hits, so a review
 # never has to hand-hunt comment blocks. The scan reports candidates only — it never decides whether a
 # block is a finding, never edits a file, and writes nothing to disk, so it is safe under a read-only
 # sandbox. Stdout carries only the result document.
@@ -28,11 +30,14 @@ $script:CppExtensions = @('.cpp', '.h', '.inl')
 # shader header carries the `.h` extension the C++ list above already scans, so `Shaders` needs no case.
 $script:ShaderExtensions = @('.vert', '.frag', '.comp', '.geom', '.tesc', '.tese', '.glsl', '.mesh', '.task', '.rgen', '.rmiss', '.rchit', '.rahit', '.rint', '.rcall')
 $script:ScannedExtensions = $script:CppExtensions + $script:ShaderExtensions
-# A block is a run of consecutive lines whose first non-whitespace characters are `//`; the anchor allows
-# leading whitespace because an in-function comment is indented.
-$script:CommentPattern = '^\s*//'
-# A line's comment text: the line minus its leading whitespace, the `//` marker, and the whitespace after the
-# marker; trailing whitespace stays.
+# A block is either a run of consecutive full-line `//` comments or a standalone trailing `//` comment after
+# code (spanning its token's physical lines without merging with adjacent blocks). Exact rule-65 closing
+# comments (`} // namespace <name>`) are excluded by line spelling without matching against the opening
+# namespace declaration.
+$script:NamespaceClosePattern = '^\s*\} // namespace [A-Za-z_][A-Za-z0-9_]*(::[A-Za-z_][A-Za-z0-9_]*)*\s*$'
+# A token's comment text: on its opening segment, the segment minus its leading whitespace, the `//` marker,
+# and the whitespace after the marker (trailing whitespace stays); backslash-continuation segments are counted
+# verbatim.
 $script:CommentPrefixPattern = '^\s*//\s*'
 # One entry per candidate kind. A block reports every kind any of its lines matches, in this order.
 $script:KindPatterns = @(
@@ -42,7 +47,9 @@ $script:KindPatterns = @(
 	@{ Kind = 'speculative'; Pattern = '\b(would need|if .* ever|future|hypothetical|TODO)\b' }
 	@{ Kind = 'navigation'; Pattern = 'AGENTS\.md' }
 )
+$script:CommonModule = Join-Path $PSScriptRoot '..\..\..\scripts\AgentScriptCommon.psm1'
 $script:InventoryModule = Join-Path $PSScriptRoot '..\..\..\scripts\SessionChangeInventory.psm1'
+$script:CppTokenRegex = $null
 $script:SessionClasses = @('cpp', 'dual-language-header', 'glsl')
 $script:PathComparer = if ($IsWindows) { [StringComparer]::OrdinalIgnoreCase } else { [StringComparer]::Ordinal }
 $script:Utf8 = [Text.UTF8Encoding]::new($false)
@@ -140,30 +147,15 @@ function Test-BlockOverlapsRegion([int] $StartLine, [int] $EndLine, [Collections
 
 function Get-CommentBlock([string] $FullPath, [string] $Relative, [Collections.Generic.List[object]] $Regions = $null) {
 	$blocks = [Collections.Generic.List[object]]::new()
-	$lines = @([IO.File]::ReadAllText($FullPath, $script:Utf8) -split "`r`n|`n|`r")
+	$text = [IO.File]::ReadAllText($FullPath, $script:Utf8).Replace("`r`n", "`n").Replace("`r", "`n")
+	$lines = @($text -split "`n")
+	$number = 1
 	$start = 0
+	$end = 0
 	$kinds = [Collections.Generic.List[string]]::new()
 	$first = ''
 	$charCount = 0
-	for ($number = 1; $number -le $lines.Count + 1; $number++) {
-		$line = if ($number -le $lines.Count) { $lines[$number - 1] } else { '' }
-		$isComment = $number -le $lines.Count -and $line -match $script:CommentPattern
-		if ($isComment) {
-			if ($start -eq 0) {
-				$start = $number
-				$kinds.Clear()
-				$first = $line.Trim()
-				if ($first.Length -gt $script:MaximumTextLength) { $first = $first.Substring(0, $script:MaximumTextLength) }
-				$charCount = 0
-			}
-			$charCount += ($line -replace $script:CommentPrefixPattern, '').Length
-			foreach ($kind in $script:KindPatterns) {
-				if ($line -match $kind.Pattern -and -not $kinds.Contains($kind.Kind)) { $kinds.Add($kind.Kind) }
-			}
-			continue
-		}
-		if ($start -eq 0) { continue }
-		$end = $number - 1
+	$flush = {
 		# Every block is emitted: the length threshold belongs to references/comment-classes.md, not here.
 		$blocks.Add([ordered]@{
 			path = $Relative
@@ -176,10 +168,53 @@ function Get-CommentBlock([string] $FullPath, [string] $Relative, [Collections.G
 		})
 		$start = 0
 	}
+
+	foreach ($token in $script:CppTokenRegex.Matches($text)) {
+		$tokenLine = $number
+		$value = $token.Value
+		$newlineIndex = $value.IndexOf("`n")
+		while ($newlineIndex -ge 0) {
+			$number++
+			$newlineIndex = $value.IndexOf("`n", $newlineIndex + 1)
+		}
+		$tokenEndLine = $number
+		if (-not ($token.Groups['comment'].Success -and $value.StartsWith('//', [StringComparison]::Ordinal))) { continue }
+
+		$segments = @($value -split "`n")
+		$isFullLine = $segments[0] -ceq $lines[$tokenLine - 1].TrimStart()
+		if (-not $isFullLine -and $tokenLine -eq $tokenEndLine -and $lines[$tokenLine - 1] -cmatch $script:NamespaceClosePattern) { continue }
+
+		if ($start -ne 0 -and (-not $isFullLine -or $tokenLine -ne $end + 1)) {
+			. $flush
+		}
+		if ($start -eq 0) {
+			$start = $tokenLine
+			$kinds.Clear()
+			$first = $segments[0].Trim()
+			if ($first.Length -gt $script:MaximumTextLength) { $first = $first.Substring(0, $script:MaximumTextLength) }
+			$charCount = 0
+		}
+		$end = $tokenEndLine
+		for ($i = 0; $i -lt $segments.Count; $i++) {
+			$segment = $segments[$i]
+			$charCount += if ($i -eq 0) { ($segment -replace $script:CommentPrefixPattern, '').Length } else { $segment.Length }
+			foreach ($kind in $script:KindPatterns) {
+				if ($segment -match $kind.Pattern -and -not $kinds.Contains($kind.Kind)) { $kinds.Add($kind.Kind) }
+			}
+		}
+		if (-not $isFullLine) {
+			. $flush
+		}
+	}
+	if ($start -ne 0) {
+		. $flush
+	}
 	return , $blocks
 }
 
 try {
+	Import-Module $script:CommonModule -Force
+	$script:CppTokenRegex = [regex]::new((Get-AgentCppTokenPattern), [Text.RegularExpressions.RegexOptions]::Compiled)
 	$regionsByPath = $null
 	if ($PSCmdlet.ParameterSetName -ceq 'WholeFile') {
 		$base = (Get-Location).ProviderPath
