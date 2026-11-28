@@ -79,21 +79,21 @@
 #     the done output with no ref moved. On a session branch it first refuses while the sync row would print, or while
 #     -Baseline does not resolve to the primary tip.
 #   -CloseRound -RepositoryRoot -Head <the open round's snapshot> -Results '<key>=<severity>,...': one value per
-#     printed key, the highest severity among the findings main accepted from that row after regrading, or none, from
-#     a PASS or NEEDS_ACTION handoff of its review at that Head; /adversarial-review may be added at any tier and then
-#     counts. Severity is none|Low|Medium|High|Critical. The round's highest decides for every accepted finding of the
+#     printed key, filled as the close row prints. The round's highest decides for every accepted finding of the
 #     round: Next is repeat on Critical or High, check on Medium or Low in an ordinary round, else done. It writes the
 #     close commit and advances the ref from the snapshot to it by compare-and-swap.
 #
-# Output: plain text on stdout, a heading line before each run of one step's rows, each row one line:
-#   - <role> <skill>[ <mode>]: <scope>[; after <active rows it waits for>][; Head <sha>[, Coretide head <sha>]]
-# Review rows carry the Head clause and run in parallel, except /adversarial-review, which waits for the round's other
-# review rows; the round's close row waits for every review row. A done loop prints the static-checks, /compile, and
-# /agent-harness rows and "Review rounds: done at round <n>" ("Review rounds: none owed" with no round).
-# -CloseRound prints "round <n> closed: <next> — <instruction>", plus the /external-diagnose-bug row when the round is
-# the third consecutive one whose highest result is Critical or High; a default run before the next round repeats it.
-# Headings group rows by workflow stage without adding an inter-step barrier; rows run in parallel across steps once
-# every prerequisite in their after clause is satisfied, and absent predecessors are omitted.
+# Output: plain text on stdout; rows open with the dispatch line Format-Rows emits, then a heading line before each
+# run of one step's rows, each row one line:
+#   - <role> <skill>[ <mode>]: <scope>[; after <active rows it waits for>][; Head <sha>[, Coretide head <sha>] | the
+#     close row's -Results fill rule]
+# Review rows carry the Head clause, and /adversarial-review waits for the round's other review rows; the round's close
+# row waits for every review row. A done loop prints the static-checks, /compile, and /agent-harness rows and
+# "Review rounds: done at round <n>" ("Review rounds: none owed" with no round).
+# -CloseRound prints "round <n> closed: <next> — <instruction>", plus the dispatch line, the heading, and the
+# /external-diagnose-bug row when the round is the third consecutive one whose highest result is Critical or High; a
+# default run before the next round repeats the row. Headings group rows by workflow stage, and absent predecessors
+# are omitted.
 #
 # Exit codes:
 #   0 - prints the rows
@@ -174,7 +174,8 @@ $carriedLabels = @{
 # Renders the active rows of a table in its order. Each row's dependency key is Name. After holds predecessor
 # keys or selectors: 'review' expands to active Review and resolve correctness rows (falling back to
 # Invoke-StaticChecks.ps1 and /compile when none matches); absent predecessors are omitted. A Final row (main's
-# -StartRound or -CloseRound call) is never a 'review' predecessor. Tail is appended after the after clause.
+# -StartRound or -CloseRound call) is never a 'review' predecessor. Tail is appended after the after clause. The
+# lines open with the dispatch line, the one statement of when main starts a row.
 function Format-Rows([object[]] $Table) {
 	$rows = @($Table | Where-Object { $_.When })
 	$activeKeySet = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -190,6 +191,7 @@ function Format-Rows([object[]] $Table) {
 		return @($Candidates | Where-Object { $_ -cne $RowKey -and $activeKeySet.Contains($_) -and $seen.Add($_) })
 	}
 	$lines = [Collections.Generic.List[string]]::new()
+	$lines.Add('Start each row once its after clause, if any, is satisfied. Headings add no wait.')
 	$step = ''
 	foreach ($row in $rows) {
 		if ($row.Step -cne $step) {
@@ -237,7 +239,8 @@ function Get-RoundLines([object] $Plan, [string] $Snapshot, [string] $CoretideSn
 	}
 	$template = (@($printed) | ForEach-Object { "$_=<severity>" }) -join ','
 	$table.Add(@{ Step = $review; When = $true; Role = 'main'; Name = '-CloseRound'; Mode = ''; After = [string[]] $printed; Final = $true
-		Scope = "pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-ChangeWorkflowSteps.ps1 -RepositoryRoot . -CloseRound -Head $Snapshot -Results '$template'" })
+		Scope = "pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-ChangeWorkflowSteps.ps1 -RepositoryRoot . -CloseRound -Head $Snapshot -Results '$template'"
+		Tail = '; set each <severity> to the highest of none|Low|Medium|High|Critical among the findings main accepted, after regrading, from the PASS or NEEDS_ACTION handoffs at this -Head for its key, or none when main accepted none; the handoff of a /adversarial-review main added at this -Head is one of them: wait for it, and append ,/adversarial-review=<severity> to the quoted value when it lacks that key' })
 	return Format-Rows ([object[]] $table.ToArray())
 }
 
@@ -279,8 +282,9 @@ function Get-SessionBehind([string] $Root) {
 	return [pscustomobject] @{ PrimaryTip = $context.PrimaryTip; Reasons = [string[]] $reasons.ToArray() }
 }
 
-function Get-DiagnosisScope([int] $Number) {
-	return "why rounds $($Number - 2) to $Number each had an accepted Critical or High; before the next /resolve-findings"
+function Get-DiagnosisRow([int] $Number) {
+	return @{ Step = $review; When = $true; Role = 'implementer'; Name = '/external-diagnose-bug'; Mode = ''; After = @()
+		Scope = "why rounds $($Number - 2) to $Number each had an accepted Critical or High; before the next /resolve-findings" }
 }
 
 try {
@@ -327,7 +331,7 @@ try {
 		}
 		$lines = [Collections.Generic.List[string]]::new()
 		$lines.Add("round $($round.Number) closed: $next — $instruction")
-		if ((Get-ReviewRoundState -RepositoryRoot $root -ChainOnly).ConsecutiveHigh -eq 3) { $lines.Add("- implementer /external-diagnose-bug: $(Get-DiagnosisScope $round.Number)") }
+		if ((Get-ReviewRoundState -RepositoryRoot $root -ChainOnly).ConsecutiveHigh -eq 3) { $lines.AddRange((Format-Rows @(Get-DiagnosisRow $round.Number))) }
 		Exit-Printed ([string[]] $lines.ToArray())
 	}
 
@@ -415,10 +419,7 @@ try {
 	$command = "pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-ChangeWorkflowSteps.ps1 -RepositoryRoot . -Baseline $Baseline -Tier $Tier"
 	if ($Landing) { $command += ' -Landing' }
 	if ($HarnessChecks) { $command += ' -HarnessChecks' }
-	if ($diagnosis) {
-		$table += @{ Step = $review; When = $true; Role = 'implementer'; Name = '/external-diagnose-bug'; Mode = ''; After = @()
-			Scope = Get-DiagnosisScope $state.Last.Number }
-	}
+	if ($diagnosis) { $table += Get-DiagnosisRow $state.Last.Number }
 	$table += @{ Step = $review; When = $true; Role = 'main'; Name = '-StartRound'; Mode = ''; Scope = "$command -StartRound"; After = [string[]] $waitKeys; Final = $true }
 	Exit-Printed ([string[]] (Format-Rows $table).ToArray())
 }

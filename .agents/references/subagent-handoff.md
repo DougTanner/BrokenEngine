@@ -100,8 +100,8 @@ plan review grades the consequence of the change the plan would make.
   violation.
 - `Low` — a nit: wording, size, or a naming preference.
 
-What each level triggers is the step script's round close
-(`.agents/scripts/Get-ChangeWorkflowSteps.ps1` header).
+The step script's `-CloseRound` run prints what the round's highest level
+triggers.
 
 ## Continuation capsule
 

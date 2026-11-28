@@ -314,13 +314,13 @@ for cardless Tier 1 when Step 1 assigns `runner`, run any `/compile` build
 directly instead of passing `-HarnessChecks`. Main passes the handoff's
 `Harness checks` targets, configurations, and game project to `builder`
 `/compile` when no latest build covers them, and cites `## Execution card` to
-post-edit `runner` without reading it. Main dispatches rows per the script
-header's `Output:` contract. A zero-dispatch row satisfies non-harness
-dependents immediately, never a script-emitted `runner /agent-harness`, which
-requires the emitted `/compile` row's matching-build condition. Main reruns the
-script as the Review and resolve correctness step states. The script owns
-triggered dispatches, roles, scopes, and order, and each brief carries its
-skill's `## Inputs`.
+post-edit `runner` without reading it. Main dispatches rows as the line printed
+before them states. A zero-dispatch row satisfies non-harness dependents
+immediately, never a script-emitted `runner /agent-harness`, which requires the
+emitted `/compile` row's matching-build condition. Main reruns the script as the
+Review and resolve correctness step states. The script owns triggered
+dispatches, roles, scopes, and order, and each brief carries its skill's
+`## Inputs`.
 
 Main splits the work into disjoint slices where possible. Review-fix exceptions
 belong to `/resolve-findings`.
@@ -361,13 +361,13 @@ Main runs `/verify-external-claims`, dispatching one `locator`, on the external
 claims a review or `/resolve-findings` handoff raises, before deciding the
 dependent finding or resolution.
 
-The step script drives review rounds (its header owns the snapshot layout):
-its `-StartRound` run freezes the change and prints the round's review rows,
-each naming the snapshot as the `Head` the review reads; main follows a sync
-row it prints before starting a round. No dispatch edits a file while a round
-is open. Main decides and regrades each finding the round's rows return under
-the `### Delegation roles` rule, and closes the round with the `-CloseRound`
-call its close row prints; that call's output names what follows, and a
+The step script drives review rounds: its `-StartRound` run freezes the change
+and prints the round's review rows, each naming the snapshot as the `Head` the
+review reads; main follows a sync row it prints before starting a round. No
+dispatch edits a file while a round is open. Main decides and regrades each
+finding the round's rows return under the `### Delegation roles` rule, and
+closes the round with the `-CloseRound` call its close row prints, filling
+`-Results` as that row states; that call's output names what follows, and a
 separate `implementer` runs each `/resolve-findings` it names. Before any
 further `/resolve-findings` attempt on a cause whose fix failed its retest, or
 when the step script prints a diagnosis row, an `implementer` runs
