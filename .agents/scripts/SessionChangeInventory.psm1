@@ -1431,7 +1431,10 @@ function Get-SessionChangeInventory {
 		if ($hasUntrackedFilter) { $untrackedFilter = ConvertTo-NormalizedPathFilter $UntrackedPath $false }
 
 		$workingTreeHead = [string]::IsNullOrEmpty($headSha)
-		# On a -Since run every diff, and routing's baseline-side text, starts at the since commit.
+		# On a -Since run the since diff, and routing's baseline-side text for every path, a sync's moved paths included,
+		# start at the since commit, so a whole-file guard that primary flipped under the session's kept guard raises no
+		# guard trigger that round. Accepted for a .h or .cpp path: static checks' vcxproj-affinity runs over the full
+		# session diff and must pass before landing.
 		$diffBase = if ($sinceSha) { $sinceSha } else { $baselineSha }
 		$script:BaselineSha = $diffBase
 		$unlistedUntracked = 0
