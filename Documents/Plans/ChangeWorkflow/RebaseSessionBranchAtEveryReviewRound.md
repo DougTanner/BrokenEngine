@@ -151,8 +151,8 @@ live-verification exposure.
 - The finalizer's own landing rebase and recovery routing
   (`.agents/skills/finalize-changes/references/worker.md` step 3 and
   `## Recovery`).
-- The review-round chain's lifetime across tasks, owned by
-  `Documents/Plans/ChangeWorkflow/EndReviewRoundChainWithItsTask.md`.
+- The review-round chain's lifetime, stated in the
+  `.agents/scripts/Get-ChangeWorkflowSteps.ps1` header.
 - The `/next-plan` claim's fast-forward, except where decision 2 (i) needs it
   to accept a session branch holding session commits.
 - The round message formats, other than the value the `Baseline` line holds.

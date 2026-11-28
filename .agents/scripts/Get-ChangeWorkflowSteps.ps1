@@ -13,7 +13,9 @@
 # first (when it exists), chained under the clone's own refs/worktree/review-rounds (parent: that ref's tip when it
 # resolves, else the clone's HEAD), then the engine, and advances each ref by compare-and-swap, never through a
 # symbolic ref, from the value the round was planned from (the zero OID when absent), so a concurrent advance fails
-# it. One chain per repository spans every round the worktree runs. Messages, one form each,
+# it. One chain per repository spans one task's rounds: a successful engine landing, a successful Coretide-only landing,
+# and Reset-AgentWorktree.ps1 delete both refs; a landing that cannot delete a ref still lands and names the repository
+# that kept it in a residual. Messages, one form each,
 # store no scope, path, or printed row (lines after the subject follow one blank line):
 #   snapshot: "Review round <n>"; "Round: <n>", "Baseline: <session baseline>",
 #     "Phase: code|words|combined|acceptance|sweep", "Kind: ordinary|check", "Tier: <1|2|3>" (absent on a sweep round),

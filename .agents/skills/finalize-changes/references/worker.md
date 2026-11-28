@@ -261,11 +261,9 @@ preparation dispatch recovers `primary.path-overlap` itself under
       proves.
     - Done when the exit-0 result is recorded as that proof, or the blocked
       message has been returned.
-13. Record the machine-local claim deletion.
-    - A failed claim delete is a reported residual, never a landing blocker.
-    - On a Coretide-only landing, read the deletion or its residual from the
-      `-Land` result's `planClaim` and `residuals`.
-    - Done when the deletion is recorded as performed or as that residual.
+13. Record the claim outcome and any review-round chain-deletion residual the
+    landing result reports; on a Coretide-only landing, read both from the
+    `-Land` result's `planClaim` and `residuals`. Done when both are recorded.
 14. Dispose of a landing blocked by primary advancing: landing runs its own
     bounded rebase/retry; never rebase or resolve by hand. Act on the reported
     `disposition` and `lock` projection per

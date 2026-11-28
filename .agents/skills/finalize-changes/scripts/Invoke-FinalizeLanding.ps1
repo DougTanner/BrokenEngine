@@ -48,6 +48,7 @@ $inventoryModule = Join-Path $PSScriptRoot '..\..\..\scripts\SessionChangeInvent
 if (-not (Test-Path -LiteralPath $inventoryModule)) {
 	$inventoryModule = Join-Path $PSScriptRoot '..\..\..\..\.agents\scripts\SessionChangeInventory.psm1'
 }
+Import-Module (Join-Path (Split-Path -Parent $inventoryModule) 'AgentScriptCommon.psm1') -Force
 Import-Module $inventoryModule -Force
 
 $result = [ordered]@{
@@ -997,6 +998,17 @@ if ($script:LandingClaimed) {
 		$result.message = 'Landing completed but required lock cleanup was not proven complete.'
 	}
 	if ($result.status -eq 'error') { $result.code = 'cleanup.' + $result.code }
+}
+# A landing ends its task, so it ends the review-round chain in the session worktree and its Coretide clone
+# (Get-ChangeWorkflowSteps.ps1 header); a failed deletion is a residual and never changes the status or exit code.
+if ($result.status -ceq 'landed') {
+	foreach ($chainRepository in @($script:CurrentIdentity.Worktree, (Join-Path $script:CurrentIdentity.Worktree 'Projects\Coretide'))) {
+		try {
+			if ($chainRepository -cne $script:CurrentIdentity.Worktree -and $null -eq (Get-AgentCoretideRepository $script:CurrentIdentity.Worktree)) { continue }
+			Invoke-FinalizeGit $chainRepository @('update-ref', '-d', '--no-deref', 'refs/worktree/review-rounds') | Out-Null
+		}
+		catch { $result.residuals.Add("Review-round chain not deleted in '$chainRepository'; run /reset-worktree before that worktree's next task: $($_.Exception.Message)") }
+	}
 }
 Write-Output ((New-LandingProjection) | ConvertTo-Json -Depth 10 -Compress)
 exit $(if ($result.status -eq 'landed') { 0 } elseif ($result.status -eq 'blocked') { 2 } else { 1 })

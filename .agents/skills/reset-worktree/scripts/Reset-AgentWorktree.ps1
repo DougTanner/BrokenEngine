@@ -44,6 +44,10 @@ try {
 		}
 		exit 0
 	}
+	# The next task starts with no reviewed round (Get-ChangeWorkflowSteps.ps1 header); deleting an absent ref succeeds.
+	foreach ($repository in @($worktree, $coretide) -ne $null) {
+		Invoke-AgentGit @('-C', $repository, 'update-ref', '-d', '--no-deref', 'refs/worktree/review-rounds') | Out-Null
+	}
 	$temp = Join-Path $worktree 'Temp'
 	if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force -Confirm:$false }
 	& (Join-Path $scripts 'Initialize-AgentWorktreeSession.ps1') -RepositoryRoot $context.PrimaryRoot -Worktree $worktree -TargetBranch $context.PrimaryBranch -Baseline $tip

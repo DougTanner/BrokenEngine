@@ -72,6 +72,17 @@ function Complete-PlanClaimRelease {
 	}
 }
 
+# A Coretide-only landing ends its task, so it ends the review-round chain in the session worktree and the clone
+# (Get-ChangeWorkflowSteps.ps1 header); with an engine commit, both chains stay until Invoke-FinalizeLanding.ps1 ends
+# them on its final landed result. A failed deletion is a residual, as a failed claim delete is.
+function Complete-ReviewRoundChainRelease {
+	if (-not [string]::IsNullOrWhiteSpace($ApprovedEngineCommit)) { return }
+	foreach ($repository in @($session.Worktree, $coretide)) {
+		try { Invoke-FinalizeGit $repository @('update-ref', '-d', '--no-deref', 'refs/worktree/review-rounds') | Out-Null }
+		catch { $result.residuals.Add("Review-round chain not deleted in '$repository'; run /reset-worktree before that worktree's next task: $($_.Exception.Message)") }
+	}
+}
+
 function Resolve-FinalizeCommit([string] $Repository, [string] $Revision) {
 	$run = Invoke-FinalizeNativeText 'git.exe' @('-C', $Repository, 'rev-parse', '--verify', '--quiet', "$Revision^{commit}") $Repository
 	if ($run.ExitCode -ne 0) { return $Revision }
@@ -120,6 +131,8 @@ try {
 	if (Test-FinalizeGitSuccess $coretide @('merge-base', '--is-ancestor', 'HEAD', '@{upstream}')) {
 		$result.coretideCommit = (Invoke-FinalizeGit $coretide @('rev-parse', 'HEAD')).Trim()
 		Complete-PlanClaimRelease
+		# A rerun deletes both chains only when HEAD is exactly the approved commit; any other HEAD keeps them.
+		if ($result.coretideCommit -ceq (Resolve-FinalizeCommit $coretide $ApprovedCoretideCommit)) { Complete-ReviewRoundChainRelease }
 		Complete-FinalizeCoretide 0 'none' 'coretide.already-landed' 'The clone HEAD is already in its upstream.'
 	}
 	$approved = Resolve-FinalizeCommit $coretide $ApprovedCoretideCommit
@@ -178,6 +191,7 @@ try {
 	Invoke-FinalizeGit $coretide @('fetch') | Out-Null
 	$result.coretideCommit = $landCommit
 	Complete-PlanClaimRelease
+	Complete-ReviewRoundChainRelease
 	Complete-FinalizeCoretide 0 'landed' 'ok' 'The primary Coretide checkout advanced to the clone commit.'
 }
 catch {
