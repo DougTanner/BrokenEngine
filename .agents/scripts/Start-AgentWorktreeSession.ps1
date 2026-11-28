@@ -116,7 +116,16 @@ try {
 		try { [Microsoft.PowerShell.PSConsoleReadLine]::AddToHistory($reattachCommand) }
 		catch {}
 	}
-	$exitCode = Invoke-WorktreeCliTrackedProcess -Executable $clientExecutable -ArgumentList $ClientArguments -WorkingDirectory $identity.Worktree
+	try {
+		if ($Client -ceq 'claude') {
+			$previousDisablePressureReap = $env:CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP
+			$env:CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP = '1'
+		}
+		$exitCode = Invoke-WorktreeCliTrackedProcess -Executable $clientExecutable -ArgumentList $ClientArguments -WorkingDirectory $identity.Worktree
+	}
+	finally {
+		if ($Client -ceq 'claude') { $env:CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP = $previousDisablePressureReap }
+	}
 }
 catch {
 	[Console]::Error.WriteLine($_.Exception.Message)
