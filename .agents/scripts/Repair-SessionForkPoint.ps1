@@ -2,8 +2,14 @@
 # session's own commits onto the new primary tip and updates the worktree's recorded session
 # baseline in Git worktree config. Run it from the session worktree root. `/finalize-changes` and
 # the diverged-session block message of `/next-plan`'s claim script are its documented callers.
-[CmdletBinding()]
-param()
+# -Advance -Baseline <session baseline> instead brings a session that primary or the Coretide
+# upstream moved past forward, the clone first; the step script's sync row is its caller. Contract:
+# .agents/skills/finalize-changes/references/scripts.md ### Session fork-point repair.
+[CmdletBinding(DefaultParameterSetName = 'Repair')]
+param(
+	[Parameter(Mandatory, ParameterSetName = 'Advance')][switch] $Advance,
+	[Parameter(Mandatory, ParameterSetName = 'Advance')][string] $Baseline
+)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -29,6 +35,68 @@ Import-Module (Join-Path $PSScriptRoot 'AgentWorktreeSession.psm1') -Force -Disa
 $context = $null
 try { $context = Get-AgentWorktreeSessionContext }
 catch { Complete-ForkPointRepair 1 'error' 'session.unresolved' "The session worktree could not be resolved: $($_.Exception.Message)" }
+
+if ($Advance) {
+	Import-Module (Join-Path $PSScriptRoot 'AgentScriptCommon.psm1') -Force -DisableNameChecking
+	Import-Module (Join-Path $PSScriptRoot 'SessionChangeInventory.psm1') -Force -DisableNameChecking
+	$worktree = $context.Worktree
+	$unchanged = $context.Baseline
+	if ($null -eq $context.SessionId) { Complete-ForkPointRepair 1 'error' 'session.unresolved' "'$worktree' is on branch '$($context.Branch)', not a session branch, so nothing was changed." $context -Baseline $unchanged }
+	if ((Get-ReviewRoundState -RepositoryRoot $worktree -ChainOnly).Open) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "A review round is open in '$worktree'; close it before syncing. Nothing was changed." $context -Baseline $unchanged }
+	# A commit replay starts only from a proven fork point: the session baseline main recorded, while it is still the
+	# merge base of HEAD and the primary tip. After a rewrite of primary they differ, and the plain mode applies.
+	$forkPoint = $null
+	& git -C $worktree merge-base --is-ancestor $context.PrimaryTip HEAD
+	$engineBehind = $LASTEXITCODE -ne 0
+	if ($engineBehind) {
+		$resolved = "$(& git -C $worktree rev-parse --verify --quiet "$Baseline^{commit}" 2>$null)".Trim()
+		$mergeBase = "$(& git -C $worktree merge-base HEAD $context.PrimaryTip 2>$null)".Trim()
+		if ([string]::IsNullOrEmpty($resolved) -or $resolved -cne $mergeBase) {
+			Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "-Baseline '$Baseline' is not $mergeBase, the merge base of HEAD and primary tip $($context.PrimaryTip), so the session's fork point is unproven and nothing was changed. If primary was rewritten under this session, run this script without -Advance." $context -Baseline $unchanged
+		}
+		$forkPoint = $resolved
+	}
+	# Coretide first, as the freeze orders them; the clone only fast-forwards.
+	$coretide = Get-AgentCoretideRepository $worktree
+	$cloneSynced = $false
+	if ($null -ne $coretide) {
+		try {
+			$fetchOutput = @(& git -C $coretide fetch 2>&1)
+			if ($LASTEXITCODE -ne 0) { throw "git fetch failed: $($fetchOutput -join '; ')" }
+			& git -C $coretide merge-base --is-ancestor '@{upstream}' HEAD
+			if ($LASTEXITCODE -ne 0) {
+				$held = @(Invoke-AgentGit @('-C', $coretide, 'rev-list', '@{upstream}..HEAD'))
+				if ($held.Count -ne 0) {
+					Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "The session Coretide clone '$coretide' holds $($held.Count) commit(s) its upstream does not ($($held -join ', ')), so it cannot be fast-forwarded; neither the clone nor the session branch was moved. Report this to the user, who decides how to resolve it; these are ordinary unlanded Coretide commits to land." $context -Baseline $unchanged
+				}
+				$upstreamTip = @(Invoke-AgentGit @('-C', $coretide, 'rev-parse', '@{upstream}'))[0].Trim()
+				$cloneHead = @(Invoke-AgentGit @('-C', $coretide, 'rev-parse', 'HEAD'))[0].Trim()
+				$cloneBranch = @(Invoke-AgentGit @('-C', $coretide, 'branch', '--show-current'))[0].Trim()
+				[void] (Repair-AgentWorktreeForkPoint $coretide $cloneBranch $upstreamTip $cloneBranch $cloneHead)
+				$cloneSynced = $true
+			}
+		}
+		catch { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "Syncing the session Coretide clone '$coretide' failed, so the session branch was not synced: $($_.Exception.Message) After resolving the clone, rerun this command." $context -Baseline $unchanged }
+	}
+	if (-not $engineBehind) {
+		$summary = if ($cloneSynced) { "Fast-forwarded the session Coretide clone '$coretide' onto its upstream; the session branch already holds primary tip $($context.PrimaryTip)." } else { 'Neither the session branch nor the Coretide clone is behind; nothing was changed.' }
+		Complete-ForkPointRepair 0 'pass' 'ok' $summary $context -Baseline $unchanged
+	}
+	$failure = $null
+	try { [void] (Repair-AgentWorktreeForkPoint $worktree $context.PrimaryBranch $context.PrimaryTip $context.Branch $forkPoint) }
+	catch {
+		if ($_.Exception.Data['Rebased'] -ne $true) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' $_.Exception.Message $context $forkPoint $unchanged $false }
+		$failure = $_.Exception.Message
+	}
+	# A finished replay records the tip even when only the restore failed, so a rerun skips the synced side.
+	try { Set-AgentWorktreeSessionConfig -Worktree $worktree -Baseline $context.PrimaryTip }
+	catch {
+		$quotedWorktree = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($worktree)
+		Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "Replayed branch '$($context.Branch)' from $forkPoint onto primary tip $($context.PrimaryTip), but recording the new baseline in Git worktree config failed: $($_.Exception.Message) Record it manually with: git -C '$quotedWorktree' config --worktree --replace-all brokenengine.session.baseline $($context.PrimaryTip) $failure" $context $forkPoint $context.PrimaryTip $true
+	}
+	if ($null -ne $failure) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "$failure Primary tip $($context.PrimaryTip) was recorded as the new baseline." $context $forkPoint $context.PrimaryTip $true }
+	Complete-ForkPointRepair 0 'pass' 'ok' "Replayed branch '$($context.Branch)' from $forkPoint onto primary tip $($context.PrimaryTip), and recorded that tip as the new baseline." $context $forkPoint $context.PrimaryTip $true
+}
 
 $repair = $null
 try { $repair = Repair-AgentWorktreeForkPoint $context.Worktree $context.PrimaryBranch $context.PrimaryTip $context.Branch }

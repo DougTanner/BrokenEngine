@@ -202,21 +202,30 @@ function Get-AgentWorktreeSessionContext {
 # --fork-point can succeed with no output, so the plain merge-base fallback runs before the guard and
 # --is-ancestor never receives an unset value. Local work is saved before replay and restored with
 # its index afterward; the uniquely named stash remains available even after successful recovery.
-function Repair-AgentWorktreeForkPoint([string] $Worktree, [string] $PrimaryBranch, [string] $PrimaryTip, [string] $Branch) {
-	$forkPoint = @(& git -C $Worktree merge-base --fork-point "refs/heads/$PrimaryBranch" HEAD 2>$null)
-	$baseline = if ($LASTEXITCODE -eq 0 -and $forkPoint.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace($forkPoint[0])) { $forkPoint[0].Trim() }
-		else { @(Invoke-AgentGit @('-C', $Worktree, 'merge-base', 'HEAD', $PrimaryTip))[0].Trim() }
-	& git -C $Worktree merge-base --is-ancestor $baseline $PrimaryTip
-	if ($LASTEXITCODE -eq 0) { return [pscustomobject]@{ Outcome = 'ancestor'; ForkPoint = $baseline; Baseline = $baseline } }
+# Advance mode: the caller proves ForkPoint, so the lookup and the ancestor return are skipped, and a
+# replay that stops on a conflict stays in progress with the saved work unrestored, for the caller
+# to resolve.
+function Repair-AgentWorktreeForkPoint([string] $Worktree, [string] $PrimaryBranch, [string] $PrimaryTip, [string] $Branch, [string] $ForkPoint) {
+	$advance = -not [string]::IsNullOrEmpty($ForkPoint)
+	if ($advance) { $baseline = $ForkPoint }
+	else {
+		$lookup = @(& git -C $Worktree merge-base --fork-point "refs/heads/$PrimaryBranch" HEAD 2>$null)
+		$baseline = if ($LASTEXITCODE -eq 0 -and $lookup.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace($lookup[0])) { $lookup[0].Trim() }
+			else { @(Invoke-AgentGit @('-C', $Worktree, 'merge-base', 'HEAD', $PrimaryTip))[0].Trim() }
+		& git -C $Worktree merge-base --is-ancestor $baseline $PrimaryTip
+		if ($LASTEXITCODE -eq 0) { return [pscustomobject]@{ Outcome = 'ancestor'; ForkPoint = $baseline; Baseline = $baseline } }
+	}
 	$quotedWorktree = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Worktree)
 	$repair = "git -C '$quotedWorktree' rebase --onto $PrimaryTip $baseline $Branch"
-	$refusal = "Primary branch '$PrimaryBranch' was rewritten: fork point $baseline is no longer on its history, which is now at $PrimaryTip. Replay this session onto the new tip manually: $repair"
+	$refusal = if ($advance) { "Replay '$Worktree' onto $PrimaryTip manually: $repair" }
+		else { "Primary branch '$PrimaryBranch' was rewritten: fork point $baseline is no longer on its history, which is now at $PrimaryTip. Replay this session onto the new tip manually: $repair" }
+	$procedure = 'Recover by the procedure in .agents/skills/finalize-changes/references/scripts.md ### Session fork-point repair.'
 	Test-AgentWorktreeNoGitOperation $Worktree
 	$snapshot = $null
 	$recovery = ''
 	if (@(Invoke-AgentGit @('-C', $Worktree, 'status', '--porcelain', '-z', '--untracked-files=all')).Count -ne 0) {
 		$tag = "fork-point-recovery-$([guid]::NewGuid()) worktree '$Worktree'"
-		$recovery = "Recovery stash tag: $tag. No recovery stash is automatically dropped."
+		$recovery = "Recovery stash tag: $tag. No recovery stash is automatically dropped. $procedure"
 		try {
 			$saveOutput = @(& git -C $Worktree stash push --include-untracked -m $tag 2>&1)
 			$saveExit = $LASTEXITCODE
@@ -224,7 +233,7 @@ function Repair-AgentWorktreeForkPoint([string] $Worktree, [string] $PrimaryBran
 			$entries = @(Invoke-AgentGit @('-C', $Worktree, 'stash', 'list', '--format=%H%x09%gs') | Where-Object { $_.EndsWith($tag, [StringComparison]::Ordinal) })
 			if ($entries.Count -eq 1) {
 				$snapshot = $entries[0].Split("`t")[0]
-				$recovery = "Retained recovery stash $snapshot (tag: $tag). After resolving any partial operation or restoration, recover manually with: git -C '$quotedWorktree' stash apply --index $snapshot."
+				$recovery = "Retained recovery stash $snapshot (tag: $tag). $procedure"
 			}
 			if ($saveExit -ne 0 -or $null -eq $snapshot) { throw "Stash save did not complete with an identified snapshot: $($saveOutput -join '; ')" }
 			if (@(Invoke-AgentGit @('-C', $Worktree, 'status', '--porcelain', '-z', '--untracked-files=all')).Count -ne 0) { throw 'Stash save left local changes in the worktree.' }
@@ -237,6 +246,10 @@ function Repair-AgentWorktreeForkPoint([string] $Worktree, [string] $PrimaryBran
 		foreach ($marker in @('rebase-merge', 'rebase-apply')) {
 			$markerPath = Get-AgentWorktreeGitValue $Worktree @('rev-parse', '--path-format=absolute', '--git-path', $marker) "Git operation marker '$marker'"
 			if (-not (Test-Path -LiteralPath $markerPath)) { continue }
+			if ($advance) {
+				$stopped = "$(& git -C $Worktree rev-parse --verify --quiet REBASE_HEAD 2>$null)".Trim()
+				throw "Replaying '$Worktree' onto $PrimaryTip stopped with a conflict at commit $stopped; the rebase is left in progress and saved local work was not restored. $($rebaseOutput -join '; ') $recovery"
+			}
 			$abortOutput = @(& git -C $Worktree rebase --abort 2>&1)
 			if ($LASTEXITCODE -ne 0) { throw "Replaying this session failed, and abort failed, so '$Worktree' is left mid-rebase. No saved local work was applied. Roll it back manually: git -C '$quotedWorktree' rebase --abort. $($abortOutput -join '; ') $recovery $refusal" }
 			$aborted = $true

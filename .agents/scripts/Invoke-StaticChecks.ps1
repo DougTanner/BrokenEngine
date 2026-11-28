@@ -930,6 +930,7 @@ function Test-ReviewRoundScenarioTriggerPath([string] $Path) {
 		'.agents/scripts/ReviewRounds.psm1',
 		'.agents/scripts/SessionChangeInventory.psm1',
 		'.agents/scripts/Get-SessionChangeInventory.ps1',
+		'.agents/scripts/Repair-SessionForkPoint.ps1',
 		'.agents/skills/sweep/scripts/Invoke-Sweep.ps1',
 		'.agents/skills/finalize-changes/scripts/Invoke-FinalizeCoretide.ps1'
 	)

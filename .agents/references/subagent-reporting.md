@@ -85,12 +85,15 @@ session's work. It begins as the commit reported by
 synchronization reports its authoritative new baseline. Use the recorded
 baseline for every later delegation brief and changed-file inventory. Keep it
 in the running workflow context; do not create a second session-config or
-baseline store. For `/next-plan`,
+baseline store. Two synchronizations report one: a `/next-plan` claim receipt,
+whose update
 [`claim-results.md`](../skills/next-plan/references/claim-results.md#session-baseline-and-the-sync-object)
-owns how a claim receipt updates the recorded baseline. Every other
-machine-derivable identity value in a brief remains copied from
-`Get-AgentWorktreeSessionContext` output, never retyped from memory or
-scrollback. From the session worktree root:
+owns, and the fork-point repair's `baseline`, including the step script's sync
+row before a review round
+(`.agents/skills/finalize-changes/references/scripts.md`
+`### Session fork-point repair`). Every other machine-derivable identity value
+in a brief remains copied from `Get-AgentWorktreeSessionContext` output, never
+retyped from memory or scrollback. From the session worktree root:
 
 ```powershell
 Import-Module ./.agents/scripts/AgentWorktreeSession.psm1

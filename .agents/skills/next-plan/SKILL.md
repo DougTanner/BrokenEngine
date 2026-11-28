@@ -139,8 +139,9 @@ The `argument-hint` value selects the Plan:
 
    Until step 8 starts, main repeats this final refresh for a primary advance
    it learns of after it, and the two paragraphs above apply to that refresh's
-   sync range; once step 8 starts, main leaves the advance to
-   `/finalize-changes`, which reconciles it at landing.
+   sync range; once step 8 starts, the step script's sync row takes an advance
+   before each review round, and `/finalize-changes` reconciles one after the
+   last round at landing.
 
    Done when the claim result reports the held claim and either this step has
    no sync range or no row reports a touch.

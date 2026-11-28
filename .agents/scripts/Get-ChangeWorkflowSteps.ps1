@@ -40,8 +40,9 @@
 # /coherence-review, /external-skill-creator (validate mode), /adversarial-review (Tier 3 with any other key's
 # trigger); acceptance /verify-acceptance. Each key k has a since point S_k: the snapshot of the last round whose close
 # gave k a result below High, where a sweep round counts for every key; else the session baseline. D(S_k) runs from
-# S_k to the new snapshot (to the working tree in a default run's preview) over the session paths, holding a session
-# path that was not one at S_k even with S_k's bytes, and a proven comment-text-only C++ or GLSL edit owes no code key
+# S_k to the new snapshot (to the working tree in a default run's preview) over the session paths, holding, even with
+# S_k's bytes, a session path that was not one at S_k or whose bytes at the session baseline differ from those at S_k's
+# Baseline (a sync took in a primary change to it), and a proven comment-text-only C++ or GLSL edit owes no code key
 # (SessionChangeInventory.psm1 -Since). k is owed when its Get-RoutingTrigger trigger fires on D(S_k) or its latest
 # result is High or Critical (main's added /adversarial-review included), and, for every key but /verify-acceptance,
 # its trigger (for /adversarial-review, any other key's, at any tier) also fires on the session diff, so a review with
@@ -67,12 +68,16 @@
 #     -Landing (the stage lands in this session; never the inventory's own -Landing mode), -HarnessChecks (latest
 #     card-emitting planner handoff reports Harness checks: yes: card Roles names runner and at least one non-deferred
 #     /agent-harness check remains on the card).
-#     A default run writes no object or ref. With L open it prints L's rows; with a round owed it prints the prepare
+#     A default run writes no object or ref. With L open it prints L's rows; with a round owed on a session branch that
+#     lacks the primary tip, or whose Coretide clone lacks its upstream's advertised tip (read by git ls-remote), it
+#     prints only the sync row: an implementer runs Repair-SessionForkPoint.ps1 -Advance -Baseline <this -Baseline> and
+#     reports its baseline, which main passes as -Baseline to the next run. Else with a round owed it prints the prepare
 #     rows, each When evaluated on D(B) (/update-affected-code only when L is absent or closed done, /update-claude-docs
 #     only before a words round), then the -StartRound row after every printed row except /agent-harness, which it
 #     also waits for when the round runs /verify-acceptance.
 #     -StartRound freezes the round and prints its review rows and its close row, or, when the frozen diffs owe none,
-#     the done output with no ref moved.
+#     the done output with no ref moved. On a session branch it first refuses while the sync row would print, or while
+#     -Baseline does not resolve to the primary tip.
 #   -CloseRound -RepositoryRoot -Head <the open round's snapshot> -Results '<key>=<severity>,...': one value per
 #     printed key, the highest severity among the findings main accepted from that row after regrading, or none, from
 #     a PASS or NEEDS_ACTION handoff of its review at that Head; /adversarial-review may be added at any tier and then
@@ -92,8 +97,9 @@
 #
 # Exit codes:
 #   0 - prints the rows
-#   2 - an inventory did not pass, -StartRound found an open round, a -CloseRound refusal, or a failed
-#       compare-and-swap; one stderr line names it
+#   2 - an inventory did not pass, -StartRound found an open round, a session behind primary or its Coretide upstream,
+#       or a -Baseline other than the primary tip, a -CloseRound refusal, or a failed compare-and-swap; one stderr line
+#       names it
 #   1 - unexpected error; one stderr line
 
 [CmdletBinding(DefaultParameterSetName = 'Rows')]
@@ -113,6 +119,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SessionChangeInventory.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'ReviewRounds.psm1') -Force
+Import-Module (Join-Path $PSScriptRoot 'AgentScriptCommon.psm1') -Force -DisableNameChecking
+Import-Module (Join-Path $PSScriptRoot 'AgentWorktreeSession.psm1') -Force -DisableNameChecking
 
 $script:Utf8 = [Text.UTF8Encoding]::new($false)
 
@@ -244,6 +252,33 @@ function Get-DoneLines([object] $State) {
 	return , $lines
 }
 
+# Null off a session branch; else the primary tip and why the session is behind (none when current): the session
+# branch lacks the primary tip, the Coretide clone's configured upstream advertises a tip other than its tracking ref
+# (git ls-remote, so nothing is fetched), or the clone lacks that ref.
+function Get-SessionBehind([string] $Root) {
+	$branch = "$(& git -C $Root branch --show-current 2>$null)".Trim()
+	if ($null -eq (Get-AgentWorktreeSessionId -Branch $branch)) { return $null }
+	$context = Get-AgentWorktreeSessionContext $Root
+	$reasons = [Collections.Generic.List[string]]::new()
+	& git -C $Root merge-base --is-ancestor $context.PrimaryTip HEAD
+	if ($LASTEXITCODE -ne 0) { $reasons.Add("the session branch lacks primary tip $($context.PrimaryTip)") }
+	$clone = Get-AgentCoretideRepository $Root
+	if ($null -ne $clone) {
+		$cloneBranch = @(Invoke-AgentGit @('-C', $clone, 'branch', '--show-current'))[0].Trim()
+		$remote = @(Invoke-AgentGit @('-C', $clone, 'config', '--get', "branch.$cloneBranch.remote"))[0].Trim()
+		$merge = @(Invoke-AgentGit @('-C', $clone, 'config', '--get', "branch.$cloneBranch.merge"))[0].Trim()
+		$tracking = @(Invoke-AgentGit @('-C', $clone, 'rev-parse', '@{upstream}'))[0].Trim()
+		# Strings only: the transport's helper can write stderr lines, which Invoke-AgentGit merges in as ErrorRecords.
+		$advertised = "$(@(Invoke-AgentGit @('-C', $clone, 'ls-remote', $remote, $merge)) | Where-Object { $_ -is [string] } | Select-Object -First 1)".Split("`t")[0].Trim()
+		if ($advertised -cne $tracking) { $reasons.Add("the Coretide clone's upstream is at $advertised, past its tracking ref $tracking") }
+		else {
+			& git -C $clone merge-base --is-ancestor $tracking HEAD
+			if ($LASTEXITCODE -ne 0) { $reasons.Add("the Coretide clone lacks its upstream tip $tracking") }
+		}
+	}
+	return [pscustomobject] @{ PrimaryTip = $context.PrimaryTip; Reasons = [string[]] $reasons.ToArray() }
+}
+
 function Get-DiagnosisScope([int] $Number) {
 	return "why rounds $($Number - 2) to $Number each had an accepted Critical or High; before the next /resolve-findings"
 }
@@ -312,6 +347,12 @@ try {
 		# One read of the ref: the round planned from it and the compare-and-swap from its Tip.
 		$chain = Get-ReviewRoundState -RepositoryRoot $root -ChainOnly
 		if ($chain.Open) { Exit-Refused "round $($chain.Last.Number) is open; close it with the -CloseRound row a default run prints." }
+		$behind = Get-SessionBehind $root
+		if ($null -ne $behind) {
+			if ($behind.Reasons.Count -gt 0) { Exit-Refused "the session is behind: $($behind.Reasons -join '; '); run the sync row a default run prints." }
+			$resolvedBaseline = "$(& git -C $root rev-parse --verify --quiet "$Baseline^{commit}" 2>$null)".Trim()
+			if ($resolvedBaseline -cne $behind.PrimaryTip) { Exit-Refused "-Baseline '$Baseline' is not the session baseline, primary tip $($behind.PrimaryTip); rerun the default run with -Baseline $($behind.PrimaryTip)." }
+		}
 		$engineOld = $chain.Tip
 		$parent = $null
 		if ($chain.Readable) { $parent = $chain.Last.Close.Commit }
@@ -339,6 +380,15 @@ try {
 	if ($null -ne $state.Failure) { Exit-Refused $state.Failure }
 	if ($state.Open) { Exit-Printed ([string[]] (Get-RoundLines $state.Plan $state.Last.Snapshot $state.Last.CoretideSnapshot).ToArray()) }
 	if ($state.Plan.Done) { Exit-Printed ([string[]] (Get-DoneLines $state).ToArray()) }
+	$behind = Get-SessionBehind $root
+	if ($null -ne $behind -and $behind.Reasons.Count -gt 0) {
+		Exit-Printed ([string[]] (Format-Rows @(
+			@{ Step = $review; When = $true; Role = 'implementer'; Name = 'Repair-SessionForkPoint.ps1'; Mode = ''; After = @()
+				Scope = "pwsh -NoProfile -NonInteractive -File .agents/scripts/Repair-SessionForkPoint.ps1 -Advance -Baseline $Baseline from the session worktree root, because $($behind.Reasons -join '; '); " +
+					'resolve any conflict and report baseline under .agents/skills/finalize-changes/references/scripts.md ### Session fork-point repair; ' +
+					'then main reruns this script with that baseline as -Baseline' }
+		)).ToArray())
+	}
 
 	$plan = $state.Plan
 	$t = $plan.DB.triggers

@@ -363,13 +363,14 @@ dependent finding or resolution.
 
 The step script drives review rounds (its header owns the snapshot layout):
 its `-StartRound` run freezes the change and prints the round's review rows,
-each naming the snapshot as the `Head` the review reads. No dispatch edits a
-file while a round is open. Main decides and regrades each finding the round's
-rows return under the `### Delegation roles` rule, and closes the round with the
-`-CloseRound` call its close row prints; that call's output names what follows,
-and a separate `implementer` runs each `/resolve-findings` it names. Before
-any further `/resolve-findings` attempt on a cause whose fix failed its retest,
-or when the step script prints a diagnosis row, an `implementer` runs
+each naming the snapshot as the `Head` the review reads; main follows a sync
+row it prints before starting a round. No dispatch edits a file while a round
+is open. Main decides and regrades each finding the round's rows return under
+the `### Delegation roles` rule, and closes the round with the `-CloseRound`
+call its close row prints; that call's output names what follows, and a
+separate `implementer` runs each `/resolve-findings` it names. Before any
+further `/resolve-findings` attempt on a cause whose fix failed its retest, or
+when the step script prints a diagnosis row, an `implementer` runs
 `/external-diagnose-bug`; its proven cause returns to `/resolve-findings` or a
 plan.
 

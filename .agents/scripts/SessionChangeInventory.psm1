@@ -1136,7 +1136,8 @@ function Get-InventoryRoundField([string] $Sha) {
 # One side's entries from DiffBase to the head, untracked entries included. On a -Since run (Since holds the round
 # snapshot's own Baseline, or null, and the side's session baseline), an untracked path the since commit's tree holds
 # is compared with that entry by git hash-object (equal drops both rows, different leaves one M entry), and only rows
-# whose path or old path is a session path are kept; RoundPaths receives the since commit's own session paths.
+# whose path or old path is a session path are kept; RoundPaths receives the since commit's own session paths that
+# no sync moved.
 function Get-InventorySideEntry([string] $DiffBase, [string] $HeadSha, [bool] $WorkingTreeHead, [object[]] $Untracked, [object] $Since, [Collections.Generic.HashSet[string]] $RoundPaths) {
 	$binaryPaths = Get-InventoryBinaryPath $DiffBase $HeadSha
 	$untrackedByPath = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
@@ -1180,8 +1181,11 @@ function Get-InventorySideEntry([string] $DiffBase, [string] $HeadSha, [bool] $W
 		}
 	}
 	if ($null -eq $Since.Baseline) { return , $kept }
-	# A session path that was not one at the since commit is new to review even when its bytes equal that commit's, so
-	# it keeps its session row.
+	# A path whose session-baseline bytes differ from those at the since commit's own baseline (a sync took in a primary
+	# change to it) leaves RoundPaths, as its change since that commit is not the session's alone. A session path outside
+	# RoundPaths is new to review even when its bytes equal the since commit's, so it keeps its session row, or, untracked,
+	# its untracked entry.
+	foreach ($row in (Get-InventoryRawRow $Since.Baseline $Since.SessionBaseline)) { foreach ($side in @($row.Path, $row.OldPath)) { if ($null -ne $side) { [void] $RoundPaths.Remove($side) } } }
 	$sessionBinaryPaths = $null
 	foreach ($row in $sessionRows) {
 		$new = @(@($row.Path, $row.OldPath) | Where-Object { $null -ne $_ -and -not $RoundPaths.Contains($_) -and -not $keptPaths.Contains($_) })
@@ -1190,6 +1194,7 @@ function Get-InventorySideEntry([string] $DiffBase, [string] $HeadSha, [bool] $W
 		$kept.Add((Get-InventoryEntry $row $sessionBinaryPaths $WorkingTreeHead))
 		foreach ($side in @($row.Path, $row.OldPath)) { if ($null -ne $side) { [void] $keptPaths.Add($side) } }
 	}
+	foreach ($entry in $Untracked) { if (-not $RoundPaths.Contains($entry.Path) -and -not $keptPaths.Contains($entry.Path)) { $kept.Add($entry) } }
 	return , $kept
 }
 
