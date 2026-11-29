@@ -43,6 +43,13 @@ or executing it as a scoped change.
     `.agents/skills/finalize-changes/references/scripts.md`: `-HandoffOnly`
     warm-handoff check (`Get-SmartGitReceivers`) and desktop command fallback
     when cold-started SmartGit cannot survive shell exit.
+  - `.agents/skills/agent-harness/scripts/Invoke-HarnessLaunch.ps1`,
+    `.agents/skills/agent-harness/scripts/Wait-HarnessReceipt.ps1`,
+    `.agents/skills/agent-harness/references/launch.md`, and
+    `.agents/skills/agent-harness/references/worker.md`: `-KeepAlive` and
+    `-ReceiptPath` daemon-launch workaround (`IsDaemon: true`) keeping each
+    harness role's shell open until the role exits and, when registration
+    succeeded, polling for its exit-code watcher sidecar up to a bounded wait.
   - `.agents/skills/agent-harness/references/launch.md`,
     `.agents/skills/agent-harness/references/server-monitor.md`, and
     `.agents/skills/agent-harness/references/worker.md`: desktop PowerShell
@@ -55,9 +62,9 @@ or executing it as a scoped change.
   1. Spawn a detached `pwsh` sleep process via `Start-Process -PassThru` in one
      `run_command` call and exit immediately, then confirm `Get-Process -Id
      <PID>` still finds it alive in a second `run_command` call.
-  2. Launch both `server` and `client` roles via `Invoke-HarnessLaunch.ps1` and
-     confirm each survives shell exit with a later owned ping and launched
-     process identity check.
+  2. Launch both `server` and `client` roles via `Invoke-HarnessLaunch.ps1`
+     without `-KeepAlive` and confirm each survives shell exit with a later
+     owned ping and launched process identity check.
   3. Cold-start SmartGit via `Show-FinalizeApprovalReview.ps1` without
      `-HandoffOnly` and confirm the SmartGit window stays open on the review
      candidate after shell exit.
@@ -72,9 +79,13 @@ or executing it as a scoped change.
   - Remove the Antigravity desktop fallback and `-HandoffOnly` workaround from
     `Show-FinalizeApprovalReview.ps1` and `finalize-changes` docs (keep any
     guard still required by other restricted hosts).
-  - Restore direct `Invoke-HarnessLaunch.ps1` and ServerMonitor launch paths in
+  - Remove `-KeepAlive` and `-ReceiptPath` from `Invoke-HarnessLaunch.ps1`,
+    remove `Wait-HarnessReceipt.ps1` and the Antigravity daemon-launch route
+    from `launch.md` and `worker.md`, and restore direct
+    `Invoke-HarnessLaunch.ps1` and ServerMonitor launch paths in
     `.agents/skills/agent-harness/references/launch.md`, `server-monitor.md`,
-    and `worker.md` where the desktop fallback existed only for `agy`.
+    and `worker.md` where the workaround or desktop fallback existed only for
+    `agy`.
 
 ## 2. `edit_file` silently prepends UTF-8 BOM to BOM-less `.ps1` files
 

@@ -25,7 +25,11 @@ param(
 	# Client roles only: add --renderdoc.
 	[switch] $RenderDoc,
 	# Omit --loopback-only for a cross-machine launch.
-	[switch] $CrossMachine
+	[switch] $CrossMachine,
+	# Keep the launch shell open until the started role exits (for kill-on-close Job Object hosts).
+	[switch] $KeepAlive,
+	# Optional fully qualified path where the completion JSON is written atomically before any wait.
+	[string] $ReceiptPath = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,7 +40,13 @@ $Role = $Role.ToLowerInvariant()
 
 $MaximumMessageLength = 256
 $PingTimeoutSeconds = 120
+$ExitSidecarWaitSeconds = 2
+$ExitSidecarPollMilliseconds = 100
+$ExitSchemaVersion = 'broken-engine-harness-process-exit/v1'
 $RolePorts = @{ 'server' = 27100; 'client' = 27101; 'client-b' = 27102 }
+$process = $null
+$script:ReceiptFilePath = $null
+$script:RegisterSucceeded = $false
 
 $result = [ordered]@{
 	schemaVersion = 'broken-engine-harness-launch/v1'
@@ -60,11 +70,82 @@ function Limit-Text([string] $Value, [int] $Maximum) {
 	return $normalized.Substring(0, $Maximum - 3) + '...'
 }
 
+function ConvertTo-TimestampText($Value) {
+	if ($null -eq $Value) { return $null }
+	if ($Value -is [datetime]) { return ([datetime]$Value).ToUniversalTime().ToString('o', [cultureinfo]::InvariantCulture) }
+	return [string]$Value
+}
+
+function Wait-ExitSidecar([string] $StatePath, [string] $RoleName, [int] $ProcessId, [string] $StartTimeUtc) {
+	$sidecarPath = Join-Path (Split-Path -Parent $StatePath) "$RoleName-$ProcessId-exit.json"
+	$deadline = [datetime]::UtcNow.AddSeconds($ExitSidecarWaitSeconds)
+	while ($true) {
+		try {
+			if (Test-Path -LiteralPath $sidecarPath -PathType Leaf) {
+				$sidecar = [IO.File]::ReadAllText($sidecarPath) | ConvertFrom-Json -Depth 32
+				if ($null -ne $sidecar) {
+					$hasFields = $true
+					foreach ($name in @('schemaVersion', 'processId', 'startTimeUtc', 'bound', 'exitCode')) {
+						if ($null -eq $sidecar.PSObject.Properties[$name]) { $hasFields = $false; break }
+					}
+					if ($hasFields -and
+						[string]$sidecar.schemaVersion -ceq $ExitSchemaVersion -and
+						$null -ne $sidecar.processId -and [int]$sidecar.processId -eq $ProcessId -and
+						(ConvertTo-TimestampText $sidecar.startTimeUtc) -ceq $StartTimeUtc) {
+						if ($null -ne $sidecar.exitCode -or -not [bool]$sidecar.bound) { return }
+					}
+				}
+			}
+		}
+		catch {
+			# Retry until deadline if the sidecar is absent or unreadable.
+		}
+		if ([datetime]::UtcNow -ge $deadline) { return }
+		Start-Sleep -Milliseconds $ExitSidecarPollMilliseconds
+	}
+}
+
 function Complete-HarnessLaunch([int] $ExitCode, [string] $Status, [string] $Code, [string] $Message) {
 	$result.status = $Status
 	$result.code = $Code
 	$result.message = Limit-Text $Message $MaximumMessageLength
-	[Console]::Out.Write(($result | ConvertTo-Json -Depth 32 -Compress))
+	$json = $result | ConvertTo-Json -Depth 32 -Compress
+	if (-not [string]::IsNullOrWhiteSpace($script:ReceiptFilePath)) {
+		$utf8 = [Text.UTF8Encoding]::new($false)
+		$bytes = $utf8.GetBytes($json)
+		try {
+			$receiptDirectory = Split-Path -Parent $script:ReceiptFilePath
+			if ($receiptDirectory) { [IO.Directory]::CreateDirectory($receiptDirectory) | Out-Null }
+			$temporaryPath = "$($script:ReceiptFilePath).tmp"
+			[IO.File]::WriteAllBytes($temporaryPath, $bytes)
+			[IO.File]::Move($temporaryPath, $script:ReceiptFilePath, $true)
+		}
+		catch {
+			$result.status = 'error'
+			$result.code = 'launch.receipt-write-failed'
+			$result.message = Limit-Text "Could not write launch receipt '$($script:ReceiptFilePath)': $($_.Exception.Message)" $MaximumMessageLength
+			$ExitCode = 1
+			$bytes = $utf8.GetBytes(($result | ConvertTo-Json -Depth 32 -Compress))
+		}
+		$stdout = [Console]::OpenStandardOutput()
+		$stdout.Write($bytes, 0, $bytes.Length)
+		$stdout.Flush()
+	}
+	else {
+		[Console]::Out.Write($json)
+		[Console]::Out.Flush()
+	}
+	if ($KeepAlive -and $null -ne $process) {
+		try {
+			$process.WaitForExit()
+			if ($script:RegisterSucceeded) {
+				Wait-ExitSidecar $script:StatePath $Role $process.Id $result.startTimeUtc
+			}
+		}
+		finally {
+			$process.Dispose()
+		}
+	}
 	exit $ExitCode
 }
 
@@ -101,16 +182,24 @@ function Invoke-ProcessCheckAction([string] $Action, [string] $FailureCode, [str
 }
 
 try {
-	if ([string]::IsNullOrWhiteSpace($Owner)) { throw 'Owner must not be empty.' }
-	if ([string]::IsNullOrWhiteSpace($Configuration)) { throw 'Configuration must not be empty.' }
-	if (-not [IO.Path]::IsPathRooted($GameDataDirectory)) { throw "GameDataDirectory must be absolute: '$GameDataDirectory'." }
-	if ($Role -ceq 'server' -and ($NativeResolution -or $RenderDoc)) { throw '-NativeResolution and -RenderDoc apply to client roles only.' }
-
 	$sharedScripts = Join-Path $PSScriptRoot '..\..\..\scripts'
 	if (-not (Test-Path -LiteralPath (Join-Path $sharedScripts 'AgentScriptCommon.psm1'))) {
 		$sharedScripts = Join-Path $PSScriptRoot '..\..\..\..\.agents\scripts'
 	}
 	Import-Module (Join-Path $sharedScripts 'AgentScriptCommon.psm1') -Force
+
+	if (-not [string]::IsNullOrEmpty($ReceiptPath)) {
+		if (-not [IO.Path]::IsPathFullyQualified($ReceiptPath)) {
+			Complete-HarnessLaunch 1 'error' 'launch.receipt-path-invalid' "ReceiptPath must be fully qualified: '$ReceiptPath'."
+		}
+		$script:ReceiptFilePath = Get-AgentCanonicalPath $ReceiptPath
+	}
+
+	if ([string]::IsNullOrWhiteSpace($Owner)) { throw 'Owner must not be empty.' }
+	if ([string]::IsNullOrWhiteSpace($Configuration)) { throw 'Configuration must not be empty.' }
+	if (-not [IO.Path]::IsPathFullyQualified($GameDataDirectory)) { throw "GameDataDirectory must be absolute: '$GameDataDirectory'." }
+	if ($Role -ceq 'server' -and ($NativeResolution -or $RenderDoc)) { throw '-NativeResolution and -RenderDoc apply to client roles only.' }
+
 	$root = Get-AgentCanonicalPath $RepositoryRoot
 	if (-not (Test-Path -LiteralPath $root -PathType Container)) {
 		Complete-HarnessLaunch 1 'error' 'launch.repository-missing' "RepositoryRoot is not a directory: '$root'."
@@ -141,7 +230,7 @@ try {
 		}
 	}
 
-	if (Test-AgentKillOnCloseJob) {
+	if (-not $KeepAlive -and (Test-AgentKillOnCloseJob)) {
 		Complete-HarnessLaunch 2 'blocked' 'launch.kill-on-close-job' ("This shell's immediate Windows Job Object sets JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE without " +
 			"JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK; refusing to launch role '$Role'. Use the desktop launch fallback.")
 	}
@@ -167,6 +256,7 @@ try {
 	$result.startTimeUtc = $process.StartTime.ToUniversalTime().ToString('o')
 
 	Invoke-ProcessCheckAction 'Register' 'launch.register-failed' @('-Role', $Role, '-ProcessId', "$($process.Id)", '-StartTimeUtc', $result.startTimeUtc)
+	$script:RegisterSucceeded = $true
 	# Checked before the readiness wait, so a process that died during startup is caught against its
 	# true pre-launch baseline.
 	Invoke-ProcessCheckAction 'Check' 'launch.check-failed' @()

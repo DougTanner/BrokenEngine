@@ -11,14 +11,14 @@ launch notes and launch caveats.
 
 ## Launch
 
-Run `Invoke-HarnessLaunch.ps1` directly on a working host, or via granted
-per-command approval. Before launch, it calls `Test-AgentKillOnCloseJob` and
-exits `2` (`blocked`, `launch.kill-on-close-job`) without starting or
-registering on an immediate kill-on-close Job Object without silent breakaway.
-Proceeding launches prove survival with a post-exit owned ping and identity
-check. On refusal or an unsupported host, give the user the desktop block below
-with actual values. Run from the adopted worktree root and double apostrophes
-in PowerShell single-quoted literals.
+Run `Invoke-HarnessLaunch.ps1` synchronously in the foreground with the maximum
+available execution timeout on a working host (or via granted per-command
+approval), or via the Antigravity CLI daemon route below. Synchronous and
+desktop launches prove survival after the launch shell exits with a post-exit
+owned ping and exact process identity check before proceeding. On
+`launch.kill-on-close-job` or an unsupported host without daemon support, give
+the user the desktop block below with actual values. Run from the adopted
+worktree root and double apostrophes in PowerShell single-quoted literals.
 
 The server is single-instance per machine, so a harness server started while any
 `<server process-name prefix>*` process runs exits at once. Every server launch
@@ -82,6 +82,33 @@ switches from worker step 21:
 ```powershell
 pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Invoke-HarnessLaunch.ps1 -RepositoryRoot '<absolute adopted worktree>' -Role '<role>' -GameDataDirectory '<normalized Data path>' -AgentHarness '<absolute AgentHarness path>' -Owner '<owner token>' -ProcessCheckStatePath '<absolute process-check state path>' -AppDataDirectory '<absolute app-data root>' -LogFile '<absolute role log path>' -GameName '<role game name>'
 ```
+
+On Antigravity CLI, run a separate `run_command` call with `IsDaemon: true` and
+`WaitMsBeforeAsync: 500` for each role in the order above, adding `-KeepAlive`
+and `-ReceiptPath '<absolute fresh Temp receipt path>'` (use a new path under
+`Temp/` for every launch and relaunch). Retain every launched and relaunched
+daemon `TaskId` and receipt path outside shell state alongside the claim token
+and `processCheckStatePath`. Wait for each receipt with:
+
+```powershell
+pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Wait-HarnessReceipt.ps1 -ReceiptPath '<absolute fresh Temp receipt path>'
+```
+
+Its default `$TimeoutSeconds` exceeds `Invoke-HarnessLaunch.ps1`'s
+`$PingTimeoutSeconds`. On exit `0`, classify the launch from `receipt.status`
+and `receipt.code` while the daemon remains live; on any non-zero exit or
+unusable waiter output, follow the reconciliation paragraph below. For every
+retained daemon `TaskId`, once its role is verified absent — whether the role
+never started, exited earlier (such as a crash or step-25 quit omitted from
+release), or was stopped by `Invoke-HarnessRelease.ps1` — poll `manage_task`
+`status` until the task exits naturally after `Invoke-HarnessLaunch.ps1`'s
+`$ExitSidecarWaitSeconds` wait, and confirm its exit code matches
+`Invoke-HarnessLaunch.ps1`'s exit-code contract for the launch result. Never
+kill a live launch daemon before reconciling ownership and role identity: stop
+a daemon task with `manage_task` `kill` and report it only when its role is
+verified absent and the task remains live past that window; if release reports
+a surviving role under worker step 41's `release.process-survived` procedure,
+leave its daemon task live while retrying or escalating with the claim held.
 
 For desktop launch (including after `launch.kill-on-close-job`), keep the live
 claim and heartbeat, put that launch line after the guard below in one
@@ -149,8 +176,15 @@ no role registered, such as when no role started or only Baseline ran.
 
 For a desktop release redirect the script's stdout to its own fresh receipt.
 Keep the release call even when both role arguments are omitted. If an
-operation's result is missing or ambiguous, reconcile its receipt, ownership
-and role identities before retrying.
+operation's result is missing, non-zero, or unusable, reconcile its receipt,
+ownership, and role identities before any retry, fallback, or release. For a
+daemon launch with a non-zero or unusable waiter result, check `manage_task`
+`status` (and task stdout or the receipt path) for the launch JSON; if
+recovered, continue with that launch result. If the daemon task is still running
+with no launch JSON, keep both the daemon task and the claim live and report
+`BLOCKED` with the retained `TaskId` and `manage_task` `status` output. If the
+daemon task has already exited with no launch JSON, follow the ambiguous-result
+reconciliation above.
 
 Both processes share the absolute app-data root recorded as `appDataRoot`, so
 saves, settings, caches, and replay artifacts land under this worktree instead

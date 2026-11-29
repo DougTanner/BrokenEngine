@@ -388,10 +388,8 @@ and the handoff this run returns.
       only for a build other than `Debug`, matching the claim, the
       client-only switches only as step 18 states, and `-CrossMachine` only as
       `private-lan-firewall.md` states.
-    - Run it synchronously in the foreground and remain in-turn until its exit
-      code and JSON result are captured, giving the call the maximum available
-      execution timeout; it returns after its port answers ping or the
-      readiness wait ends (step 23).
+    - Follow the host launch route in [`launch.md`](launch.md#launch)
+      `## Launch` until the role's launch JSON result is captured.
     - It prints one compact `broken-engine-harness-launch/v1` JSON object with
       `status`, `code`, `message`, `role`, `port`, `project`,
       `gameDataDirectory`, `pid`, `startTimeUtc`, `tick`, and the
@@ -418,11 +416,7 @@ and the handoff this run returns.
       `Check`) keeps its step 22 meaning, and `process.unexpected-exit` and
       `ping.timeout` (exit `2`, from the readiness wait) keep their step 23
       meanings.
-    - Exit `1` is a failure naming its step (`launch.repository-missing`,
-      `launch.project-underivable`, `launch.launch-doc-unreadable`,
-      `launch.baseline-failed`, `launch.register-failed`,
-      `launch.check-failed`, `launch.start-failed`, `launch.ping-failed`, or
-      `internal.error`); stop and report it.
+    - Exit `1` is a failure naming its step in `code`; stop and report it.
     - `Register` starts a background watcher on the registered PID so `Check`
       can report that process's exit code, and reports in its `message` and its
       `watcherBound` result field whether the watcher bound; no extra step is
