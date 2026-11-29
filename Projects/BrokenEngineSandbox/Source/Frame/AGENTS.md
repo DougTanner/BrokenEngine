@@ -58,11 +58,13 @@ order or participation changes.
   places draws one coin toss right before its `Spawn` call, and a skipped
   chevron slot draws none; a win sets its `ShipOrders::kTargetFlagship`
   (`Collections/Ships/AGENTS.md`).
-- At the same read boundaries, non-dying Fighters, Omnis, and Battleships must
-  own the Pushers rows one-to-one through nonzero `pPushers` handles; dying
-  ships must have zero handles. Reject missing, duplicate, or orphan ownership,
-  and any Pushers row with nonzero `pLifecycleFlags`, after rebuilding ID maps.
-  The [shared ship policy](Collections/Ships/AGENTS.md#ship-invariants) owns the
+- At the same read boundaries (`ValidatePushers`), non-dying Fighters, Omnis,
+  and Battleships must own the Pushers rows one-to-one through nonzero
+  `pPushers` handles; dying ships must have zero handles. Reject missing,
+  duplicate, or orphan ownership, and any Pushers row with nonzero
+  `pLifecycleFlags` or non-finite horizontal position or radius, after
+  rebuilding ID maps. The
+  [shared ship policy](Collections/Ships/AGENTS.md#ship-invariants) owns the
   death transition. Build-local reads also validate blaster and missile
   kinematics (`ValidateProjectileKinematics`): every position and velocity must
   pass `common::IsValidVector` (four finite lanes and canonical W); blasters

@@ -28,8 +28,7 @@ inline int64_t NavGridCell(float fValue, float fMinimum, float fMaximum, int64_t
 	{
 		return 0;
 	}
-	int64_t iCell = static_cast<int64_t>((fValue - fMinimum) / fExtent * static_cast<float>(iZones));
-	return std::clamp(iCell, 0i64, iZones - 1);
+	return common::ClampGridIndex((fValue - fMinimum) / fExtent * static_cast<float>(iZones), iZones);
 }
 
 // Cell-local navigation data for one baked graph; CellStaticData holds one per graph, index-parallel with the server's NavigationGraphSpec entries.

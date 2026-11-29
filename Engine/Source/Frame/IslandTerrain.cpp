@@ -362,14 +362,10 @@ static void BlendPlacementIntoGrid(const IslandPlacement& rPlacement, const Isla
 	float fAxisAlignedBoundingBoxMaximumY = rPlacement.f2WorldPosition.y + fAxisAlignedBoundingBoxHalfY;
 
 	// Clamp AABB to this cell's grid index range. Texel center at (ix + 0.5) * pitch.
-	int64_t iMinimumGridX = static_cast<int64_t>(std::floor((fAxisAlignedBoundingBoxMinimumX - kfCellOriginX) / kfGridPitchX - 0.5f));
-	int64_t iMaximumGridX = static_cast<int64_t>(std::floor((fAxisAlignedBoundingBoxMaximumX - kfCellOriginX) / kfGridPitchX - 0.5f));
-	int64_t iMinimumGridY = static_cast<int64_t>(std::floor((fAxisAlignedBoundingBoxMinimumY - kfCellOriginY) / kfGridPitchY - 0.5f));
-	int64_t iMaximumGridY = static_cast<int64_t>(std::floor((fAxisAlignedBoundingBoxMaximumY - kfCellOriginY) / kfGridPitchY - 0.5f));
-	iMinimumGridX = std::clamp(iMinimumGridX, 0i64, kiElevationGridDimension - 1);
-	iMaximumGridX = std::clamp(iMaximumGridX, 0i64, kiElevationGridDimension - 1);
-	iMinimumGridY = std::clamp(iMinimumGridY, 0i64, kiElevationGridDimension - 1);
-	iMaximumGridY = std::clamp(iMaximumGridY, 0i64, kiElevationGridDimension - 1);
+	int64_t iMinimumGridX = common::ClampGridIndex((fAxisAlignedBoundingBoxMinimumX - kfCellOriginX) / kfGridPitchX - 0.5f, kiElevationGridDimension);
+	int64_t iMaximumGridX = common::ClampGridIndex((fAxisAlignedBoundingBoxMaximumX - kfCellOriginX) / kfGridPitchX - 0.5f, kiElevationGridDimension);
+	int64_t iMinimumGridY = common::ClampGridIndex((fAxisAlignedBoundingBoxMinimumY - kfCellOriginY) / kfGridPitchY - 0.5f, kiElevationGridDimension);
+	int64_t iMaximumGridY = common::ClampGridIndex((fAxisAlignedBoundingBoxMaximumY - kfCellOriginY) / kfGridPitchY - 0.5f, kiElevationGridDimension);
 
 	float fHeightmapMaximumU = static_cast<float>(rTemplate.iHeightmapWidth - 1);
 	float fHeightmapMaximumV = static_cast<float>(rTemplate.iHeightmapHeight - 1);

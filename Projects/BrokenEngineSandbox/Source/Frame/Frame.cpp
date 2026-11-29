@@ -30,6 +30,8 @@ static void AdmitMirrorFleetUuids(const FramePostRender& rPostRender)
 
 // Omnis and Battleships stay at their controller's effective flight height; Fighters may rise above it over terrain.
 // Every ship moves horizontally; height changes step position directly, never through velocity.
+// Living ships stay inside their cell while dying ships may drift out before removal; velocity stays bounded so
+// squared-speed and terrain-bounce reflection math remain finite.
 static void ValidateShipKinematics(const Frame& rFrame)
 {
 	ForEachShipType(rFrame, [](ShipType eType, const auto& rShipInterpolate, const auto& rShipPostRender)
@@ -37,7 +39,8 @@ static void ValidateShipKinematics(const Frame& rFrame)
 		for (int64_t i = 0; i < rShipInterpolate.iCount; ++i)
 		{
 			XMVECTOR vecPosition = rShipInterpolate.pVecPositions[i];
-			if (!std::isfinite(XMVectorGetX(vecPosition)) || !std::isfinite(XMVectorGetY(vecPosition)))
+			bool bDying = rShipPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kDying;
+			if (!std::isfinite(XMVectorGetX(vecPosition)) || !std::isfinite(XMVectorGetY(vecPosition)) || (!bDying && !engine::IsInsideCell(vecPosition)))
 			{
 				throw std::ios_base::failure("Frame ship position");
 			}
@@ -55,13 +58,13 @@ static void ValidateShipKinematics(const Frame& rFrame)
 				throw std::ios_base::failure("Frame ship height");
 			}
 			XMVECTOR vecVelocity = rShipPostRender.pVecVelocities[i];
-			if (!std::isfinite(XMVectorGetX(vecVelocity)) || !std::isfinite(XMVectorGetY(vecVelocity)))
-			{
-				throw std::ios_base::failure("Frame ship velocity");
-			}
 			if (XMVectorGetZ(vecVelocity) != 0.0f)
 			{
 				throw std::ios_base::failure("Frame ship vertical velocity");
+			}
+			if (!std::isfinite(XMVectorGetX(vecVelocity)) || !std::isfinite(XMVectorGetY(vecVelocity)) || !std::isfinite(4.0f * XMVectorGetX(XMVector3LengthSq(vecVelocity))))
+			{
+				throw std::ios_base::failure("Frame ship velocity");
 			}
 		}
 	});
@@ -69,7 +72,7 @@ static void ValidateShipKinematics(const Frame& rFrame)
 
 // Requires the Pushers id map already rebuilt from the read ids; that rebuild rejects id 0, so the map lookup also
 // rejects a living ship's zero handle. Released pushers must be compacted before the frame is persisted.
-static void ValidatePusherOwners(const Frame& rFrame)
+static void ValidatePushers(const Frame& rFrame)
 {
 	const FrameInterpolate& rInterpolate = rFrame.interpolate;
 	const engine::PushersInterpolate& rPushers = rInterpolate.pushers;
@@ -94,6 +97,15 @@ static void ValidatePusherOwners(const Frame& rFrame)
 		if (std::to_underlying(rPushersPostRender.pLifecycleFlags[i].meFlags) != 0)
 		{
 			throw std::ios_base::failure("Frame pusher owners");
+		}
+		XMVECTOR vecPosition = rPushers.pVecPositions[i];
+		if (!std::isfinite(XMVectorGetX(vecPosition)) || !std::isfinite(XMVectorGetY(vecPosition)))
+		{
+			throw std::ios_base::failure("Frame pusher position");
+		}
+		if (!std::isfinite(rPushers.pfRadii[i]))
+		{
+			throw std::ios_base::failure("Frame pusher radius");
 		}
 	}
 
@@ -868,7 +880,7 @@ std::istream& operator>>(std::istream& rStream, Frame& rCurrent)
 	engine::ValidateBaseCollectionPairs(loadedFrame.interpolate, loadedFrame.postRender);
 	engine::ValidateCollectionPairs(GameInterpolateCollections(loadedFrame.interpolate), GamePostRenderCollections(loadedFrame.postRender));
 	ValidateShipKinematics(loadedFrame);
-	ValidatePusherOwners(loadedFrame);
+	ValidatePushers(loadedFrame);
 	ValidateProjectileKinematics(loadedFrame);
 	ValidateNoTransferRows(loadedFrame);
 	rCurrent = std::move(loadedFrame);

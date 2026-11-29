@@ -11,6 +11,13 @@ constexpr float ClampMagnitude(float fValue, float fMagnitudeLimit)
 	return fValue >= 0.0f ? std::min(fValue, fMagnitudeLimit) : -std::min(-fValue, fMagnitudeLimit);
 }
 
+// Clamps fCoordinate to [0, iCount - 1] before converting to int64_t; callers provide iCount in (0, 2^24] so iCount - 1 is exact in float.
+inline int64_t ClampGridIndex(float fCoordinate, int64_t iCount)
+{
+	ASSERT(!std::isnan(fCoordinate));
+	return static_cast<int64_t>(std::clamp(fCoordinate, 0.0f, static_cast<float>(iCount - 1)));
+}
+
 struct AreaVertices
 {
 	XMVECTOR vecTopLeft {};

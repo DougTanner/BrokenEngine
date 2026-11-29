@@ -94,11 +94,12 @@ heading turn in `ShipBehaviours` follows the
   `ShipController::kFleet`, and an AI direction that fails
   `IsShipHeadingValid`; Interpolate `PostRead` rejects a heading that fails
   `IsShipHeadingValid`. On build-local `Frame` reads (`ValidateShipKinematics`,
-  `Frame.cpp`), every ship row's horizontal position and velocity must be
-  finite, Omni and Battleship heights must equal their controller's
-  `EffectiveShipFlightHeight`, Fighter heights must be finite and at or above
-  it (allowing terrain-raised Fighters), and every ship row's velocity Z must
-  be zero.
+  `Frame.cpp`), every ship row's horizontal position must be finite with
+  non-dying rows inside `engine::IsInsideCell`, Omni and Battleship heights must
+  equal their controller's `EffectiveShipFlightHeight`, Fighter heights must be
+  finite and at or above it (allowing terrain-raised Fighters), and velocity
+  must have zero Z and finite horizontal components within
+  `ValidateShipKinematics`'s finite squared-speed bound.
 - Path queries and the terrain-contact start snap use the ship type's clearance
   tier graph (`ShipTypeClearanceTier`, looked up via `NavigationTierData`),
   while `ComputeAiSteering` compares raw cell-elevation samples and

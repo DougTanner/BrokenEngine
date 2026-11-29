@@ -71,20 +71,20 @@ void PushersInterpolate::SetupZones([[maybe_unused]] const game::Frame& __restri
 		XMStoreFloat4A(&f4Position, rCurrent.pVecPositions[i]);
 		float fRadius = rCurrent.pfRadii[i];
 
-		int64_t iZoneStartX = static_cast<int64_t>((f4Position.x - fRadius - kfPusherAreaMinimumX) / kfPusherZoneWidth);
-		int64_t iZoneEndX = static_cast<int64_t>(std::floor((f4Position.x + fRadius - kfPusherAreaMinimumX) / kfPusherZoneWidth));
-		int64_t iZoneStartY = static_cast<int64_t>((f4Position.y - fRadius - kfPusherAreaMinimumY) / kfPusherZoneHeight);
-		int64_t iZoneEndY = static_cast<int64_t>(std::floor((f4Position.y + fRadius - kfPusherAreaMinimumY) / kfPusherZoneHeight));
+		float fZoneStartX = (f4Position.x - fRadius - kfPusherAreaMinimumX) / kfPusherZoneWidth;
+		float fZoneEndX = (f4Position.x + fRadius - kfPusherAreaMinimumX) / kfPusherZoneWidth;
+		float fZoneStartY = (f4Position.y - fRadius - kfPusherAreaMinimumY) / kfPusherZoneHeight;
+		float fZoneEndY = (f4Position.y + fRadius - kfPusherAreaMinimumY) / kfPusherZoneHeight;
 
-		if (iZoneStartX >= kiPusherZones || iZoneEndX < 0 || iZoneStartY >= kiPusherZones || iZoneEndY < 0)
+		if (!(fZoneStartX < static_cast<float>(kiPusherZones) && fZoneEndX >= 0.0f && fZoneStartY < static_cast<float>(kiPusherZones) && fZoneEndY >= 0.0f))
 		{
 			continue;
 		}
 
-		iZoneStartX = std::clamp(iZoneStartX, 0i64, kiPusherZones - 1);
-		iZoneEndX = std::clamp(iZoneEndX, 0i64, kiPusherZones - 1);
-		iZoneStartY = std::clamp(iZoneStartY, 0i64, kiPusherZones - 1);
-		iZoneEndY = std::clamp(iZoneEndY, 0i64, kiPusherZones - 1);
+		int64_t iZoneStartX = common::ClampGridIndex(fZoneStartX, kiPusherZones);
+		int64_t iZoneEndX = common::ClampGridIndex(fZoneEndX, kiPusherZones);
+		int64_t iZoneStartY = common::ClampGridIndex(fZoneStartY, kiPusherZones);
+		int64_t iZoneEndY = common::ClampGridIndex(fZoneEndY, kiPusherZones);
 
 		for (int64_t j = iZoneStartY; j <= iZoneEndY; ++j)
 		{
@@ -119,8 +119,8 @@ XMVECTOR XM_CALLCONV PushersInterpolate::ApplyPush(const game::FrameInterpolate&
 	XMFLOAT2A f2Position {};
 	XMStoreFloat2A(&f2Position, vecPosition);
 
-	int64_t iZoneX = std::clamp(static_cast<int64_t>((f2Position.x - kfPusherAreaMinimumX) / kfPusherZoneWidth), 0i64, kiPusherZones - 1);
-	int64_t iZoneY = std::clamp(static_cast<int64_t>((f2Position.y - kfPusherAreaMinimumY) / kfPusherZoneHeight), 0i64, kiPusherZones - 1);
+	int64_t iZoneX = common::ClampGridIndex((f2Position.x - kfPusherAreaMinimumX) / kfPusherZoneWidth, kiPusherZones);
+	int64_t iZoneY = common::ClampGridIndex((f2Position.y - kfPusherAreaMinimumY) / kfPusherZoneHeight, kiPusherZones);
 	const int64_t* piZone = PusherZone(iZoneX, iZoneY);
 	int64_t iPushersInZone = sppiPushersPerZone[iZoneX][iZoneY];
 

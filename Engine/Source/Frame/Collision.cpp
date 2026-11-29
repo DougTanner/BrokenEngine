@@ -213,12 +213,13 @@ static float RowRadius(const CollisionLayer& rLayer, int64_t iIndex)
 
 ZoneRange Collision::CalculateZoneRange(float fMinimumX, float fMaximumX, float fMinimumY, float fMaximumY, float fRadius)
 {
+	ASSERT(std::isfinite(fMinimumX) && std::isfinite(fMaximumX) && std::isfinite(fMinimumY) && std::isfinite(fMaximumY) && std::isfinite(fRadius));
 	return
 	{
-		.iStartX = std::clamp(static_cast<int64_t>((fMinimumX - fRadius - kfCollisionAreaMinimumX) / kfCollisionZoneWidth), 0i64, kiCollisionZonesX - 1),
-		.iEndX = std::clamp(static_cast<int64_t>((fMaximumX + fRadius - kfCollisionAreaMinimumX) / kfCollisionZoneWidth), 0i64, kiCollisionZonesX - 1),
-		.iStartY = std::clamp(static_cast<int64_t>((fMinimumY - fRadius - kfCollisionAreaMinimumY) / kfCollisionZoneHeight), 0i64, kiCollisionZonesY - 1),
-		.iEndY = std::clamp(static_cast<int64_t>((fMaximumY + fRadius - kfCollisionAreaMinimumY) / kfCollisionZoneHeight), 0i64, kiCollisionZonesY - 1),
+		.iStartX = common::ClampGridIndex((fMinimumX - fRadius - kfCollisionAreaMinimumX) / kfCollisionZoneWidth, kiCollisionZonesX),
+		.iEndX = common::ClampGridIndex((fMaximumX + fRadius - kfCollisionAreaMinimumX) / kfCollisionZoneWidth, kiCollisionZonesX),
+		.iStartY = common::ClampGridIndex((fMinimumY - fRadius - kfCollisionAreaMinimumY) / kfCollisionZoneHeight, kiCollisionZonesY),
+		.iEndY = common::ClampGridIndex((fMaximumY + fRadius - kfCollisionAreaMinimumY) / kfCollisionZoneHeight, kiCollisionZonesY),
 	};
 }
 
