@@ -92,9 +92,9 @@ reviewed heap work and retain the root-required `// Heap:` rationale.
   Every engine-managed thread configures MXCSR through `ThreadLocal`.
 - `Determinism.h` owns exact IEEE equality for DirectXMath storage/vector types.
   Byte-identity diagnostics use byte comparison instead.
-- `ValidateVector<IS_POSITION>` checks finite lanes and the repository W
-  invariant at collection boundaries. Position W is `1.0f`; direction, velocity,
-  normal, and offset W is `0.0f`.
+- `IsValidVector<IS_POSITION>` tests finite lanes and the repository W
+  invariant; `ValidateVector<IS_POSITION>` asserts it at collection boundaries.
+  Position W is `1.0f`; direction, velocity, normal, and offset W is `0.0f`.
 
 ## Logging and Threading Usage
 

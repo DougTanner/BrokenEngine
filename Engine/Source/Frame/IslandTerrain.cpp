@@ -450,7 +450,7 @@ float XM_CALLCONV CellElevationSampler::Sample(FXMVECTOR vecLocalPosition) const
 
 	float fGridX = (f4Position.x - kfCellOriginX) / kfGridPitchX;
 	float fGridY = (f4Position.y - kfCellOriginY) / kfGridPitchY;
-	if (!(fGridX >= 0.0f && fGridX < static_cast<float>(kiElevationGridDimension) && fGridY >= 0.0f && fGridY < static_cast<float>(kiElevationGridDimension)))
+	if (!IsInsideElevationGrid(fGridX, fGridY))
 	{
 		return fSeaFloor;
 	}

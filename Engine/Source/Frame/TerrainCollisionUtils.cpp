@@ -13,7 +13,8 @@ SegmentHit XM_CALLCONV TracePointAgainstTerrain(const CellStaticData& rStaticDat
 	XMFLOAT4A f4End {};
 	XMStoreFloat4A(&f4Start, vecStartPosition);
 	XMStoreFloat4A(&f4End, vecEndPosition);
-	if (!std::isfinite(f4Start.x) || !std::isfinite(f4Start.y) || !std::isfinite(f4End.x) || !std::isfinite(f4End.y))
+	ASSERT(std::isfinite(f4Start.x) && std::isfinite(f4Start.y) && std::isfinite(f4Start.z));
+	if (!std::isfinite(f4End.x) || !std::isfinite(f4End.y) || !std::isfinite(f4End.z))
 	{
 		return {};
 	}
@@ -26,19 +27,7 @@ SegmentHit XM_CALLCONV TracePointAgainstTerrain(const CellStaticData& rStaticDat
 	CellElevationSampler sampler = gpIslandTerrain->MakeCellElevationSampler(rStaticData);
 	float fStartGridX = (f4Start.x - kfCellOriginX) / kfGridPitchX;
 	float fStartGridY = (f4Start.y - kfCellOriginY) / kfGridPitchY;
-	if (!(fStartGridX >= 0.0f && fStartGridX < static_cast<float>(kiElevationGridDimension) && fStartGridY >= 0.0f && fStartGridY < static_cast<float>(kiElevationGridDimension)))
-	{
-		if (f4Start.z <= sampler.fSeaFloor)
-		{
-			return
-			{
-				.bHit = true,
-				.fTime = 0.0f,
-				.vecPosition = XMVectorSetZ(vecStartPosition, sampler.fSeaFloor),
-			};
-		}
-		return {};
-	}
+	ASSERT(IsInsideElevationGrid(fStartGridX, fStartGridY));
 
 	float fDeltaX = f4End.x - f4Start.x;
 	float fDeltaY = f4End.y - f4Start.y;

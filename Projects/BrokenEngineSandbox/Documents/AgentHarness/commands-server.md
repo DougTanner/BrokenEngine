@@ -101,13 +101,16 @@ adding the fields below; the other entries are its own commands. For the engine
   a value that duplicates another frame's or ship's identity gives odd behavior
   but no assert. `edit_frame` parses each supplied X/Y/Z component as a finite
   `float`. The save reader checks a ship's position and velocity under that
-  admission and requires a flying (neither falling nor dying) missile's height
-  and velocity z to be finite and 0 respectively; other positions and
-  velocities are unchecked by the save reader. Positions must stay inside the
-  cell: an out-of-cell omni position transfers to one edge neighbour, so a
-  position more than one neighbour step out asserts in the source cell's
-  `FramePostRenderBase::PrepareTransferRequest` before any transfer
-  ([Frame invariants](../../../../Engine/Source/Frame/AGENTS.md)). A
+  admission, requires finite four-lane positions and velocities with canonical W
+  for blasters and missiles, requires blaster and living-missile positions
+  inside the cell (`engine::IsInsideCell`) and dying-missile positions inside
+  the padded elevation grid (`engine::IsInsideElevationGrid`), and requires a
+  flying (neither falling nor dying) missile's velocity z to be 0; other
+  positions and velocities are unchecked by the save reader. Ship positions must
+  still stay inside the cell: a non-dying out-of-cell omni transfers to one edge
+  neighbour, so a non-dying position more than one neighbour step out asserts in
+  the source cell's `FramePostRenderBase::PrepareTransferRequest` before any
+  transfer ([Frame invariants](../../../../Engine/Source/Frame/AGENTS.md)). A
   `pLifecycleFlags` write that sets `LifecycleFlags::kTransfer` (1) is refused
   on every row by the save reader (below), because the Destroy phase removes
   every such row before a tick ends.

@@ -67,6 +67,11 @@ inline constexpr float kfGridPitchY = 2.0f * kfElevationGridHalfHeight / static_
 inline constexpr float kfCellOriginX = -kfElevationGridHalfWidth;
 inline constexpr float kfCellOriginY = -kfElevationGridHalfHeight;
 
+inline constexpr bool IsInsideElevationGrid(float fGridX, float fGridY)
+{
+	return fGridX >= 0.0f && fGridX < static_cast<float>(kiElevationGridDimension) && fGridY >= 0.0f && fGridY < static_cast<float>(kiElevationGridDimension);
+}
+
 #if defined(BT_CLIENT)
 // Client-only presentation basis: the cell a value's positions are local to, plus the offset from the camera
 // cell's origin to that cell's origin. coordinate answers cross-cell queries such as GlobalElevation, which need

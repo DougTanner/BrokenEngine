@@ -14,9 +14,8 @@ operations shared by offline and runtime code.
   `../../Documents/FloatingPointDeterminism.txt` section 5. Respect each
   helper's documented input domain; clamp the result at the caller when the
   domain is wider.
-- `ValidateVector<IS_POSITION>` checks finiteness and the repository W-lane
-  invariant at collection boundaries. Build position, direction, velocity,
-  normal, and offset vectors with the correct W from the start.
+- Build position, direction, velocity, normal, and offset vectors with the
+  correct W from the start (`../AGENTS.md` `## Determinism and Math`).
 - DirectXMath arithmetic uses named functions, not overloaded operators.
   Preserve the SSE4-only and MXCSR rules owned by the Common hub.
 

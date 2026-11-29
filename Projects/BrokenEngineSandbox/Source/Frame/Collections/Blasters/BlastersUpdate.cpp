@@ -198,6 +198,12 @@ void BlastersPostRender::PostCollision([[maybe_unused]] Frame& __restrict rFrame
 
 	for (int64_t i = 0; i < rCurrentInterpolate.iCount; ++i)
 	{
+		if (!common::IsValidVector<true>(rCurrentInterpolate.pVecPositions[i])) [[unlikely]]
+		{
+			engine::MarkDestroy(rCurrentPostRender.pLifecycleFlags[i]);
+			continue;
+		}
+
 		// Entity results are pre-filtered against terrain and cell-exit cutoffs.
 		engine::CollisionOutcome outcome = engine::Collision::GetOutcome(siCollisionLayerIndex, i);
 		if (outcome.eType == engine::CollisionOutcomeType::kEntity)

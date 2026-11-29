@@ -63,11 +63,15 @@ order or participation changes.
   ships must have zero handles. Reject missing, duplicate, or orphan ownership,
   and any Pushers row with nonzero `pLifecycleFlags`, after rebuilding ID maps.
   The [shared ship policy](Collections/Ships/AGENTS.md#ship-invariants) owns the
-  death transition. Build-local reads also reject a flying missile — neither
-  falling nor dying — whose height is non-finite or whose velocity Z is nonzero;
-  any finite height is valid during its return to the base height
-  (`Collections/Missiles/AGENTS.md` `## Invariants`). They also reject any row
-  of a `GameServerPostRenderCollections` collection with `kTransfer` set.
+  death transition. Build-local reads also validate blaster and missile
+  kinematics (`ValidateProjectileKinematics`): every position and velocity must
+  pass `common::IsValidVector` (four finite lanes and canonical W); blasters
+  and living missiles must lie inside `engine::IsInsideCell`, while dying
+  missiles must lie inside `engine::IsInsideElevationGrid`; and a flying missile
+  — neither falling nor dying — must have zero velocity Z (any finite height is
+  valid during its return to the base height,
+  `Collections/Missiles/AGENTS.md` `## Invariants`). They also reject any row of
+  a `GameServerPostRenderCollections` collection with `kTransfer` set.
 - Navigation and elevation are deterministic derived data excluded from both the
   CRC and persisted frame payload. The game derives the clearance tiers and each
   tier's `engine::NavigationGraphSpec` entry (`TerrainUtils.h`) and hands them

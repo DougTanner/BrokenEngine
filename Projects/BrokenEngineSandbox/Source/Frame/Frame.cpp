@@ -123,26 +123,55 @@ static void ValidatePusherOwners(const Frame& rFrame)
 	});
 }
 
-// Flying missile height returns by position stepping; propulsion remains horizontal.
-static void ValidateFlyingMissiles(const Frame& rFrame)
+// Dying missiles stay frozen at their open-edge terrain impact point inside the padded elevation grid; flying
+// missile height returns by position stepping while propulsion remains horizontal.
+static void ValidateProjectileKinematics(const Frame& rFrame)
 {
-	const MissilesInterpolate& rInterpolate = *rFrame.interpolate.pMissiles;
-	const MissilesPostRender& rPostRender = *rFrame.postRender.pMissiles;
-	for (int64_t i = 0; i < rInterpolate.iCount; ++i)
+	const BlastersInterpolate& rBlastersInterpolate = *rFrame.interpolate.pBlasters;
+	const BlastersPostRender& rBlastersPostRender = *rFrame.postRender.pBlasters;
+	for (int64_t i = 0; i < rBlastersInterpolate.iCount; ++i)
 	{
-		if (rPostRender.pFlags[i] & MissileFlags::kFalling)
+		XMVECTOR vecPosition = rBlastersInterpolate.pVecPositions[i];
+		if (!common::IsValidVector<true>(vecPosition) || !engine::IsInsideCell(vecPosition))
 		{
-			continue;
+			throw std::ios_base::failure("Frame blaster position");
 		}
-		if (rPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kDying)
+		if (!common::IsValidVector<false>(rBlastersPostRender.pVecVelocities[i]))
 		{
-			continue;
+			throw std::ios_base::failure("Frame blaster velocity");
 		}
-		if (!std::isfinite(XMVectorGetZ(rInterpolate.pVecPositions[i])))
+	}
+
+	const MissilesInterpolate& rMissilesInterpolate = *rFrame.interpolate.pMissiles;
+	const MissilesPostRender& rMissilesPostRender = *rFrame.postRender.pMissiles;
+	for (int64_t i = 0; i < rMissilesInterpolate.iCount; ++i)
+	{
+		XMVECTOR vecPosition = rMissilesInterpolate.pVecPositions[i];
+		bool bDying = rMissilesPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kDying;
+		if (!common::IsValidVector<true>(vecPosition))
 		{
-			throw std::ios_base::failure("Frame flying missile height");
+			throw std::ios_base::failure("Frame missile position");
 		}
-		if (XMVectorGetZ(rPostRender.pVecVelocities[i]) != 0.0f)
+		if (bDying)
+		{
+			float fGridX = (XMVectorGetX(vecPosition) - engine::kfCellOriginX) / engine::kfGridPitchX;
+			float fGridY = (XMVectorGetY(vecPosition) - engine::kfCellOriginY) / engine::kfGridPitchY;
+			if (!engine::IsInsideElevationGrid(fGridX, fGridY))
+			{
+				throw std::ios_base::failure("Frame missile position");
+			}
+		}
+		else if (!engine::IsInsideCell(vecPosition))
+		{
+			throw std::ios_base::failure("Frame missile position");
+		}
+
+		XMVECTOR vecVelocity = rMissilesPostRender.pVecVelocities[i];
+		if (!common::IsValidVector<false>(vecVelocity))
+		{
+			throw std::ios_base::failure("Frame missile velocity");
+		}
+		if (!bDying && !(rMissilesPostRender.pFlags[i] & MissileFlags::kFalling) && XMVectorGetZ(vecVelocity) != 0.0f)
 		{
 			throw std::ios_base::failure("Frame flying missile vertical velocity");
 		}
@@ -840,7 +869,7 @@ std::istream& operator>>(std::istream& rStream, Frame& rCurrent)
 	engine::ValidateCollectionPairs(GameInterpolateCollections(loadedFrame.interpolate), GamePostRenderCollections(loadedFrame.postRender));
 	ValidateShipKinematics(loadedFrame);
 	ValidatePusherOwners(loadedFrame);
-	ValidateFlyingMissiles(loadedFrame);
+	ValidateProjectileKinematics(loadedFrame);
 	ValidateNoTransferRows(loadedFrame);
 	rCurrent = std::move(loadedFrame);
 	return rStream;
