@@ -81,5 +81,5 @@ No C++, shader, build, `.pack`, replay, or live-verification exposure.
 
 ## Notes
 
-- `.agents/scripts/ReviewRoundScenarios/RoundSequence.ps1` holds the
+- `.agents/scripts/ReviewRoundScenarios/RoundSequenceLanding.ps1` holds the
   two-repository scenario setup to start from.

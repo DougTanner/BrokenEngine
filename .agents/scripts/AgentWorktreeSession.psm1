@@ -86,9 +86,16 @@ function Get-AgentWorktreeRecords([string] $RepositoryRoot) {
 }
 
 function Test-AgentWorktreeNoGitOperation([string] $Worktree) {
-	foreach ($marker in @('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG', 'rebase-merge', 'rebase-apply', 'sequencer')) {
-		$path = Get-AgentWorktreeGitValue $Worktree @('rev-parse', '--path-format=absolute', '--git-path', $marker) "Git operation marker '$marker'"
-		if (Test-Path -LiteralPath $path) {
+	$markers = @('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG', 'rebase-merge', 'rebase-apply', 'sequencer')
+	$arguments = @('-C', $Worktree, 'rev-parse', '--path-format=absolute')
+	foreach ($marker in $markers) { $arguments += @('--git-path', $marker) }
+	$paths = @(Invoke-AgentGit $arguments)
+	if ($paths.Count -ne $markers.Count -or @($paths | Where-Object { [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
+		throw "Git returned no unique Git operation marker paths for '$Worktree'."
+	}
+	for ($i = 0; $i -lt $markers.Count; $i++) {
+		$marker = $markers[$i]
+		if (Test-Path -LiteralPath $paths[$i].Trim()) {
 			$refusal = [Exception]::new("Git operation marker '$marker' is active in '$Worktree'.")
 			$refusal.Data['Refused'] = $true
 			throw $refusal

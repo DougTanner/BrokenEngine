@@ -92,6 +92,13 @@ function Get-ReviewRows([string] $Text) { return @($Text -split "`n" | Where-Obj
 
 function Get-Owed([string] $Text) { return @(Get-ReviewRows $Text | ForEach-Object { [regex]::Match($_, ' (/[a-z-]+)').Groups[1].Value }) -join ',' }
 
+function Set-Result([string] $Template, [hashtable] $Values) {
+	$out = $Template
+	foreach ($key in $Values.Keys) { $out = $out -replace ([regex]::Escape("$key=<severity>")), "$key=$($Values[$key])" }
+	return $out -replace '<severity>', 'none'
+}
+function Get-Phase([string] $Repo, [string] $Sha) { if ($null -eq $Sha) { return '' } return "$((git -C $Repo log -1 --format=%B $Sha | Select-String '^Phase:') -join '')" }
+
 # The -Landing inventory of the session branch against Base.
 function Invoke-Landing([string] $Repo, [string] $Base, [string[]] $Extra = @()) {
 	$json = Join-Path $script:ScratchRoot 'landing.json'
@@ -101,4 +108,49 @@ function Invoke-Landing([string] $Repo, [string] $Base, [string[]] $Extra = @())
 	$result = Get-Content -Raw -LiteralPath $json | ConvertFrom-Json
 	"landing: status=$($result.status) code=$($result.code) message=$($result.message)" | Out-Host
 	return $result
+}
+
+# The round sequence's first repository: its baseline commit, a sparse checkout without sparse/, and the round snapshot
+# part's edits to a.cpp, doc.md, and new.md. Returns the repository and its baseline commit.
+function New-FirstRepo() {
+	$repo = New-Case 'repo' @{
+		'a.cpp' = "// Adds two values.`n#define FIRST 1`n#define SECOND 2`nint Add(int a, int b)`n{`n`treturn a + b;`n}`n"
+		'b.cpp' = "// Subtracts.`nint Sub(int a, int b)`n{`n`treturn a - b;`n}`n"
+		'doc.md' = "# Doc`n`nFirst paragraph.`n`nSecond paragraph.`n`nThird paragraph.`n"
+		'sparse/keep.txt' = "keep`n"
+	}
+	$baseline = (git -C $repo rev-parse HEAD).Trim()
+	git -C $repo sparse-checkout set --no-cone '/*' '!/sparse/'
+	Write-Text "$repo/a.cpp" "// Adds two values.`n#define FIRST 1`n#define SECOND 2`nint Add(int a, int b)`n{`n`treturn a + b + 0;`n}`n"
+	Write-Text "$repo/doc.md" "# Doc`n`nFirst paragraph, edited.`n`nSecond paragraph.`n`nThird paragraph.`n"
+	Write-Text "$repo/new.md" "# New`n"
+	return [pscustomobject] @{ Repo = $repo; Baseline = $baseline }
+}
+
+# The loop helpers read the calling file's $repo and $common.
+function Start-LoopRound([string] $Title) {
+	$r = Invoke-Steps ($common + '-StartRound')
+	Show $Title $r | Out-Host
+	return [pscustomobject] @{ Text = $r.Text; Code = $r.Code; Sha = (Get-RoundHead $r.Text) }
+}
+function Close-LoopRound([string] $Sha, [string] $Results) {
+	$r = Invoke-Steps @('-RepositoryRoot', $repo, '-CloseRound', '-Head', $Sha, '-Results', $Results)
+	Show "close $Results" $r | Out-Host
+	return $r
+}
+function Get-Owes([string] $Text) { return @([regex]::Matches($Text, "-Results '([^']*)'") | ForEach-Object { $_.Groups[1].Value })[0] -replace '<severity>', 'none' }
+# Starts and closes rounds with none until the loop is done.
+function Complete-Loop() {
+	for ($i = 0; $i -lt 6; $i++) {
+		$s = Start-LoopRound 'drain'
+		if ($null -eq $s.Sha) { return }
+		[void] (Close-LoopRound $s.Sha (Get-Owes $s.Text))
+	}
+}
+function Get-Message([string] $Sha) { return (git -C $repo log -1 --format=%B $Sha | Out-String) }
+function Edit-File([string] $Name, [string] $From, [string] $To) {
+	$path = Join-Path $repo $Name
+	$text = [IO.File]::ReadAllText($path)
+	if (-not $text.Contains($From)) { throw "$Name lacks '$From'" }
+	Write-Text $path $text.Replace($From, $To)
 }

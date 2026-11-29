@@ -54,7 +54,8 @@ $script:ZeroOid = '0000000000000000000000000000000000000000'
 $script:CoretidePrefix = 'Projects/Coretide/'
 $script:Utf8 = [Text.UTF8Encoding]::new($false)
 $script:InventoryModulePath = Join-Path $PSScriptRoot 'SessionChangeInventory.psm1'
-# The per-run state Get-SessionChangeInventory sets; the review-round gate saves and restores it around its own runs.
+# The per-run state Get-SessionChangeInventory sets, and the blob SHA-256 table kept for the process, keyed by root and
+# blob id; the review-round gate saves and restores both around its own runs.
 $script:Root = $null
 $script:BaselineSha = ''
 $script:HeadSha = ''
@@ -149,8 +150,10 @@ function Get-InventoryHex([byte[]] $Hash) {
 	return [Convert]::ToHexString($Hash).ToLowerInvariant()
 }
 
+# The table lasts for the process, so it is keyed by repository too: a repository that lacks the blob still fails on it.
 function Get-InventoryBlobSha256([string] $Oid) {
-	if ($script:BlobHashes.ContainsKey($Oid)) { return $script:BlobHashes[$Oid] }
+	$key = "$($script:Root)`n$Oid"
+	if ($script:BlobHashes.ContainsKey($key)) { return $script:BlobHashes[$key] }
 	$start = [Diagnostics.ProcessStartInfo]::new()
 	$start.FileName = 'git'
 	$start.WorkingDirectory = $script:Root
@@ -180,8 +183,8 @@ function Get-InventoryBlobSha256([string] $Oid) {
 		if ([string]::IsNullOrEmpty($diagnostic)) { throw $prefix }
 		throw "$prefix`: $diagnostic"
 	}
-	$script:BlobHashes[$Oid] = Get-InventoryHex $hash
-	return $script:BlobHashes[$Oid]
+	$script:BlobHashes[$key] = Get-InventoryHex $hash
+	return $script:BlobHashes[$key]
 }
 
 function Get-InventoryModuleSha256() {
@@ -844,45 +847,89 @@ function Read-ReviewRoundChain([string] $Root) {
 	$rounds = [Collections.Generic.List[object]]::new()
 	$close = $null
 	$sha = $tipSha
-	while ($true) {
-		$commit = Invoke-ReviewChainGit $Root @('cat-file', 'commit', $sha)
-		if ($commit.ExitCode -ne 0) { return $unreadable }
-		$split = $commit.Stdout.IndexOf("`n`n")
-		if ($split -lt 0) { return $unreadable }
-		$header = $commit.Stdout.Substring(0, $split)
-		$parent = [regex]::Match($header, '(?m)^parent ([0-9a-f]{40})$')
-		$tree = [regex]::Match($header, '(?m)^tree ([0-9a-f]{40})$').Groups[1].Value
-		$fields = ConvertFrom-ReviewRoundMessage $commit.Stdout.Substring($split + 2)
-		if ($null -eq $fields) { return $unreadable }
-		$expected = if ($null -ne $close) { $close.Number } elseif ($rounds.Count -gt 0) { $rounds[$rounds.Count - 1].Number - 1 } else { $fields.Number }
-		if ($fields.Number -ne $expected) { return $unreadable }
-		if ($fields.IsClose) {
-			if ($null -ne $close) { return $unreadable }
-			$close = [pscustomobject] @{ Commit = $sha; Tree = $tree; Number = $fields.Number; Results = $fields.Results; Next = $fields.Next; Highest = $fields.Highest }
-		}
-		else {
-			if ($null -eq $close -and $rounds.Count -gt 0) { return $unreadable }
-			if ($fields.Phase -ceq 'sweep' -and ($null -eq $close -or $fields.Kind -cne 'ordinary' -or $close.Results.Count -gt 0)) { return $unreadable }
-			if ($null -ne $close) {
-				# Only the close -CloseRound would write for this snapshot reads.
-				$resultKeys = [string[]] @($close.Results | ForEach-Object { $_.Key })
-				if ($close.Tree -cne $tree) { return $unreadable }
-				if (@($fields.Owes | Where-Object { $resultKeys -cnotcontains $_ }).Count -gt 0) { return $unreadable }
-				if (@($resultKeys | Where-Object { $fields.Owes -cnotcontains $_ -and $_ -cne '/adversarial-review' }).Count -gt 0) { return $unreadable }
-				$next = if ($close.Highest -cin @('High', 'Critical')) { 'repeat' } elseif ($fields.Kind -ceq 'ordinary' -and $close.Highest -cin @('Medium', 'Low')) { 'check' } else { 'done' }
-				if ($close.Next -cne $next) { return $unreadable }
+	# One cat-file --batch process reads every commit of the walk; a request that is not a commit replies 'missing'.
+	$start = [Diagnostics.ProcessStartInfo]::new()
+	$start.FileName = 'git'
+	$start.WorkingDirectory = $Root
+	$start.UseShellExecute = $false
+	$start.CreateNoWindow = $true
+	$start.RedirectStandardInput = $true
+	$start.RedirectStandardOutput = $true
+	$start.RedirectStandardError = $true
+	$start.StandardInputEncoding = $script:Utf8
+	$start.StandardErrorEncoding = $script:Utf8
+	$start.Environment['GIT_OPTIONAL_LOCKS'] = '0'
+	foreach ($argument in @('-C', $Root, '--no-pager', 'cat-file', '--batch')) { [void] $start.ArgumentList.Add($argument) }
+	$batch = [Diagnostics.Process]::new()
+	$batch.StartInfo = $start
+	if (-not $batch.Start()) { throw "Could not start git cat-file --batch in '$Root'." }
+	$stderrTask = $batch.StandardError.ReadToEndAsync()
+	$replies = [IO.BufferedStream]::new($batch.StandardOutput.BaseStream)
+	try {
+		while ($true) {
+			$batch.StandardInput.Write("$sha^{commit}`n")
+			$batch.StandardInput.Flush()
+			$line = [IO.MemoryStream]::new()
+			while (($byte = $replies.ReadByte()) -ne 10) {
+				if ($byte -lt 0) { return $unreadable }
+				$line.WriteByte($byte)
 			}
-			$rounds.Add([pscustomobject] @{
-				Number = $fields.Number; Snapshot = $sha; Baseline = $fields.Baseline; Phase = $fields.Phase; Kind = $fields.Kind; Tier = $fields.Tier; Owes = $fields.Owes
-				Carried = [string[]] @(if ($fields.Phase -ceq 'combined') { $fields.Owes | Where-Object { $script:CombinedCarriedKeys -ccontains $_ } })
-				CoretideSnapshot = $fields.CoretideSnapshot; CoretideBaseline = $fields.CoretideBaseline; Close = $close
-			})
-			$close = $null
-			if ($fields.Number -eq 1) { break }
+			$reply = [regex]::Match($script:Utf8.GetString($line.ToArray()), '^[0-9a-f]{40} commit ([0-9]+)$')
+			if (-not $reply.Success) { return $unreadable }
+			$content = [byte[]]::new([int] $reply.Groups[1].Value)
+			$replies.ReadExactly($content)
+			if ($replies.ReadByte() -ne 10) { return $unreadable }
+			$text = $script:Utf8.GetString($content)
+			$split = $text.IndexOf("`n`n")
+			if ($split -lt 0) { return $unreadable }
+			$header = $text.Substring(0, $split)
+			$parent = [regex]::Match($header, '(?m)^parent ([0-9a-f]{40})$')
+			$tree = [regex]::Match($header, '(?m)^tree ([0-9a-f]{40})$').Groups[1].Value
+			$fields = ConvertFrom-ReviewRoundMessage $text.Substring($split + 2)
+			if ($null -eq $fields) { return $unreadable }
+			$expected = if ($null -ne $close) { $close.Number } elseif ($rounds.Count -gt 0) { $rounds[$rounds.Count - 1].Number - 1 } else { $fields.Number }
+			if ($fields.Number -ne $expected) { return $unreadable }
+			if ($fields.IsClose) {
+				if ($null -ne $close) { return $unreadable }
+				$close = [pscustomobject] @{ Commit = $sha; Tree = $tree; Number = $fields.Number; Results = $fields.Results; Next = $fields.Next; Highest = $fields.Highest }
+			}
+			else {
+				if ($null -eq $close -and $rounds.Count -gt 0) { return $unreadable }
+				if ($fields.Phase -ceq 'sweep' -and ($null -eq $close -or $fields.Kind -cne 'ordinary' -or $close.Results.Count -gt 0)) { return $unreadable }
+				if ($null -ne $close) {
+					# Only the close -CloseRound would write for this snapshot reads.
+					$resultKeys = [string[]] @($close.Results | ForEach-Object { $_.Key })
+					if ($close.Tree -cne $tree) { return $unreadable }
+					if (@($fields.Owes | Where-Object { $resultKeys -cnotcontains $_ }).Count -gt 0) { return $unreadable }
+					if (@($resultKeys | Where-Object { $fields.Owes -cnotcontains $_ -and $_ -cne '/adversarial-review' }).Count -gt 0) { return $unreadable }
+					$next = if ($close.Highest -cin @('High', 'Critical')) { 'repeat' } elseif ($fields.Kind -ceq 'ordinary' -and $close.Highest -cin @('Medium', 'Low')) { 'check' } else { 'done' }
+					if ($close.Next -cne $next) { return $unreadable }
+				}
+				$rounds.Add([pscustomobject] @{
+					Number = $fields.Number; Snapshot = $sha; Baseline = $fields.Baseline; Phase = $fields.Phase; Kind = $fields.Kind; Tier = $fields.Tier; Owes = $fields.Owes
+					Carried = [string[]] @(if ($fields.Phase -ceq 'combined') { $fields.Owes | Where-Object { $script:CombinedCarriedKeys -ccontains $_ } })
+					CoretideSnapshot = $fields.CoretideSnapshot; CoretideBaseline = $fields.CoretideBaseline; Close = $close
+				})
+				$close = $null
+				if ($fields.Number -eq 1) { break }
+			}
+			if (-not $parent.Success) { return $unreadable }
+			$sha = $parent.Groups[1].Value
 		}
-		if (-not $parent.Success) { return $unreadable }
-		$sha = $parent.Groups[1].Value
 	}
+	# Any failure reading the replies, such as an early exit failing the next write or a size past Int32, reads as no
+	# chain.
+	catch { return $unreadable }
+	finally {
+		# After a failed write, Close throws again flushing the buffered request, yet still closes the pipe.
+		try { $batch.StandardInput.Close() } catch [IO.IOException] { }
+		$batch.WaitForExit()
+		$exitCode = $batch.ExitCode
+		[void] $stderrTask.GetAwaiter().GetResult()
+		$replies.Dispose()
+		$batch.Dispose()
+	}
+	if ($exitCode -ne 0) { return $unreadable }
 	$clone = $null
 	foreach ($round in $rounds) {
 		if ($null -eq $round.CoretideSnapshot) { continue }
@@ -1300,7 +1347,6 @@ function Get-SessionChangeInventory {
 	# The session Coretide clone's Root, BaselineSha, HeadSha, and HeadPaths, or null; Enter-CoretideSide swaps them in.
 	$script:Coretide = $null
 	$script:EngineSide = $null
-	$script:BlobHashes = @{}
 
 	$result = [pscustomobject][ordered]@{
 		schemaVersion = 'broken-engine-session-change-inventory/v2'

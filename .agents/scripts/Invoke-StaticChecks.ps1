@@ -26,7 +26,11 @@
 # `review-round-scenarios` runs every case file under `ReviewRoundScenarios/` but `ScenarioCommon.ps1` at
 # once, each in its own subdirectory of one scratch directory under the worktree's `Temp/`, when a path
 # there or a script the cases run changes; a case still running `ReviewRoundScenarioDeadlineSeconds` after
-# the run started is stopped and blocks the row, so the run reports inside the host's foreground limit.
+# the run started is stopped and blocks the row, so the run reports inside the host's foreground limit. The
+# row runs under a suite lock that the runner's runs share across the repository's worktrees under the same
+# Windows account (the mutex name carries the account SID and the Git common-directory hash): while another
+# such run holds it, the row waits inside that same deadline, and reports `blocked` with no case started only
+# when the deadline passes during the wait.
 # `validate-skill` and `vcxproj-affinity` compose existing scripts (the bundled skill validator and the
 # project-pair validator). The run reports results only — it never decides whether a failing check blocks
 # a slice and never edits a file. Every other row writes nothing to disk (GIT_OPTIONAL_LOCKS=0 keeps Git
@@ -952,63 +956,82 @@ function Invoke-ReviewRoundScenarioCheck([object] $Inventory) {
 	$cases = @(Get-ChildItem -LiteralPath (Split-Path $script:ScenarioCommonScript) -File |
 		Where-Object { $_.Extension -ieq '.ps1' -and $_.Name -ine 'ScenarioCommon.ps1' } | Sort-Object Name)
 	$failures = [Collections.Generic.List[object]]::new()
-	$scratch = Join-Path $script:Root "Temp/review-round-scenarios-$([guid]::NewGuid().ToString('N'))"
-	try { [void] [IO.Directory]::CreateDirectory($scratch) }
-	catch {
-		$failures.Add([ordered]@{ path = $scratch; message = $_.Exception.Message })
-		return New-CheckRow 'review-round-scenarios' $true 'blocked' ([ordered]@{ caseCount = $cases.Count; passCount = 0; failures = [object[]] $failures.ToArray() })
-	}
-	$runs = [Collections.Generic.List[object]]::new()
+	# One suite run at a time across the repository's runner runs under the same Windows account (the mutex name
+	# carries the account SID and the Git common-directory hash), so concurrent runs do not load the host together.
+	$commonDir = (Invoke-StaticCheckGit @('rev-parse', '--path-format=absolute', '--git-common-dir')).Trim()
+	$lockName = "$((Get-AgentWorktreeCliRepositoryIdentity $commonDir).MutexName)_ReviewRoundScenarios"
+	$lock = [Threading.Mutex]::new($false, $lockName)
+	$lockHeld = $false
 	try {
-		# Every case starts before the row waits on any, so the run takes as long as its slowest case.
-		foreach ($case in $cases) {
-			$directory = Join-Path $scratch $case.BaseName
-			[void] [IO.Directory]::CreateDirectory($directory)
-			$stdout = Join-Path $directory 'stdout.txt'
-			# Start-Process joins ArgumentList with spaces, so each path is quoted here.
-			$process = Start-Process (Get-StaticCheckShell) -PassThru -NoNewWindow -WorkingDirectory $script:Root `
-				-Environment @{ GIT_OPTIONAL_LOCKS = '0' } -RedirectStandardOutput $stdout -RedirectStandardError (Join-Path $directory 'stderr.txt') `
-				-ArgumentList @('-NoProfile', '-NonInteractive', '-File', "`"$($case.FullName)`"", '-ScratchRoot', "`"$directory`"")
-			$runs.Add([pscustomobject] @{ Name = $case.Name; Process = $process; Stdout = $stdout; TimedOut = $false })
+		# The wait shares the cases' deadline, so the runner still reports inside the host's foreground limit.
+		$remaining = [math]::Max(0, $script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds)
+		try { $lockHeld = $lock.WaitOne([int] $remaining) } catch [Threading.AbandonedMutexException] { $lockHeld = $true }
+		if (-not $lockHeld) {
+			$failures.Add([ordered]@{ lock = $lockName; message = "Another session's review-round scenario run held the lock until the deadline; rerun the static checks." })
+			return New-CheckRow 'review-round-scenarios' $true 'blocked' ([ordered]@{ caseCount = $cases.Count; passCount = 0; failures = [object[]] $failures.ToArray() })
 		}
-		foreach ($run in $runs) {
-			$remaining = [math]::Max(0, $script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds)
-			if ($run.Process.WaitForExit([int] $remaining)) { continue }
-			$run.TimedOut = $true
-			$run.Process.Kill($true)
-			$run.Process.WaitForExit()
-		}
-		# A case that exits non-zero or is stopped is blocked whatever FAIL lines it printed.
-		$status = 'pass'
-		$passCount = 0
-		foreach ($run in $runs) {
-			$lines = @(Get-Content -LiteralPath $run.Stdout)
-			$passCount += @($lines | Where-Object { $_.StartsWith('PASS:') }).Count
-			$failLines = @($lines | Where-Object { $_.StartsWith('FAIL:') })
-			foreach ($line in $failLines) { $failures.Add([ordered]@{ caseFile = $run.Name; assertion = $line.Substring('FAIL:'.Length).Trim() }) }
-			if ($run.TimedOut -or $run.Process.ExitCode -ne 0) {
-				$exitCode = if ($run.TimedOut) { 'timeout' } else { $run.Process.ExitCode }
-				$failures.Add([ordered]@{ caseFile = $run.Name; exitCode = $exitCode })
-				$status = 'blocked'
-			}
-			elseif ($failLines.Count -gt 0 -and $status -cne 'blocked') { $status = 'fail' }
-		}
-	}
-	finally {
-		# A case left running by an exception above would hold files in the scratch directory.
-		foreach ($run in $runs) {
-			if ($run.Process.HasExited) { continue }
-			$run.Process.Kill($true)
-			$run.Process.WaitForExit()
-		}
-		# A scratch directory that cannot be removed is a run that could not complete, so the row reports blocked.
-		try { Remove-Item -LiteralPath $scratch -Recurse -Force }
+		$scratch = Join-Path $script:Root "Temp/review-round-scenarios-$([guid]::NewGuid().ToString('N'))"
+		try { [void] [IO.Directory]::CreateDirectory($scratch) }
 		catch {
 			$failures.Add([ordered]@{ path = $scratch; message = $_.Exception.Message })
-			$status = 'blocked'
+			return New-CheckRow 'review-round-scenarios' $true 'blocked' ([ordered]@{ caseCount = $cases.Count; passCount = 0; failures = [object[]] $failures.ToArray() })
 		}
+		$runs = [Collections.Generic.List[object]]::new()
+		try {
+			# Every case starts before the row waits on any, so the run takes as long as its slowest case.
+			foreach ($case in $cases) {
+				$directory = Join-Path $scratch $case.BaseName
+				[void] [IO.Directory]::CreateDirectory($directory)
+				$stdout = Join-Path $directory 'stdout.txt'
+				# Start-Process joins ArgumentList with spaces, so each path is quoted here.
+				$process = Start-Process (Get-StaticCheckShell) -PassThru -NoNewWindow -WorkingDirectory $script:Root `
+					-Environment @{ GIT_OPTIONAL_LOCKS = '0' } -RedirectStandardOutput $stdout -RedirectStandardError (Join-Path $directory 'stderr.txt') `
+					-ArgumentList @('-NoProfile', '-NonInteractive', '-File', "`"$($case.FullName)`"", '-ScratchRoot', "`"$directory`"")
+				$runs.Add([pscustomobject] @{ Name = $case.Name; Process = $process; Stdout = $stdout; TimedOut = $false })
+			}
+			foreach ($run in $runs) {
+				$remaining = [math]::Max(0, $script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds)
+				if ($run.Process.WaitForExit([int] $remaining)) { continue }
+				$run.TimedOut = $true
+				$run.Process.Kill($true)
+				$run.Process.WaitForExit()
+			}
+			# A case that exits non-zero or is stopped is blocked whatever FAIL lines it printed.
+			$status = 'pass'
+			$passCount = 0
+			foreach ($run in $runs) {
+				$lines = @(Get-Content -LiteralPath $run.Stdout)
+				$passCount += @($lines | Where-Object { $_.StartsWith('PASS:') }).Count
+				$failLines = @($lines | Where-Object { $_.StartsWith('FAIL:') })
+				foreach ($line in $failLines) { $failures.Add([ordered]@{ caseFile = $run.Name; assertion = $line.Substring('FAIL:'.Length).Trim() }) }
+				if ($run.TimedOut -or $run.Process.ExitCode -ne 0) {
+					$exitCode = if ($run.TimedOut) { 'timeout' } else { $run.Process.ExitCode }
+					$failures.Add([ordered]@{ caseFile = $run.Name; exitCode = $exitCode })
+					$status = 'blocked'
+				}
+				elseif ($failLines.Count -gt 0 -and $status -cne 'blocked') { $status = 'fail' }
+			}
+		}
+		finally {
+			# A case left running by an exception above would hold files in the scratch directory.
+			foreach ($run in $runs) {
+				if ($run.Process.HasExited) { continue }
+				$run.Process.Kill($true)
+				$run.Process.WaitForExit()
+			}
+			# A scratch directory that cannot be removed is a run that could not complete, so the row reports blocked.
+			try { Remove-Item -LiteralPath $scratch -Recurse -Force }
+			catch {
+				$failures.Add([ordered]@{ path = $scratch; message = $_.Exception.Message })
+				$status = 'blocked'
+			}
+		}
+		return New-CheckRow 'review-round-scenarios' $true $status ([ordered]@{ caseCount = $cases.Count; passCount = $passCount; failures = [object[]] $failures.ToArray() })
 	}
-	return New-CheckRow 'review-round-scenarios' $true $status ([ordered]@{ caseCount = $cases.Count; passCount = $passCount; failures = [object[]] $failures.ToArray() })
+	finally {
+		if ($lockHeld) { $lock.ReleaseMutex() }
+		$lock.Dispose()
+	}
 }
 
 try {

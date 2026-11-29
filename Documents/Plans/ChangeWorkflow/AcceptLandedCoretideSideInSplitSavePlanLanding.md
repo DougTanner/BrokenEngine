@@ -75,5 +75,5 @@ live-verification exposure.
 
 ## Notes
 
-- `.agents/scripts/ReviewRoundScenarios/RoundSequence.ps1` holds the split-save
-  scenario setup to start from.
+- `.agents/scripts/ReviewRoundScenarios/RoundSequenceLanding.ps1` holds the
+  split-save scenario setup to start from.
