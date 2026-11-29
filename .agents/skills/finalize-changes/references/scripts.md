@@ -419,10 +419,10 @@ stays untouched until its normal expiry or external repair.
 
 `.agents/scripts/Repair-SessionForkPoint.ps1` repairs one session branch whose
 fork point left the primary branch's history because primary was rewritten under
-it. `finalize-changes` and the `claim.session-diverged` block message of
-`.agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1` are its documented
-callers; for the `finalize-changes` route, the `Recovery` entry in
-[`worker.md`](worker.md#recovery) owns when to run it. Its
+it. `finalize-changes`, the `next-plan` claim script's `claim.session-diverged`
+block message, and the `reset-worktree` script's diverged-session refusal are
+its documented callers; for the `finalize-changes` route, the `Recovery` entry
+in [`worker.md`](worker.md#recovery) owns when to run it. Its
 `-Advance -Baseline <session baseline>` mode is the sync row of
 `.agents/scripts/Get-ChangeWorkflowSteps.ps1`, run by an `implementer` before a
 review round. It resolves the session from the worktree root it is run in,

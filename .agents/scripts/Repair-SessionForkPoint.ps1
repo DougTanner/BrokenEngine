@@ -1,7 +1,6 @@
 # Repairs a session branch in place after the primary branch was rewritten under it: replays the
 # session's own commits onto the new primary tip and updates the worktree's recorded session
-# baseline in Git worktree config. Run it from the session worktree root. `/finalize-changes` and
-# the diverged-session block message of `/next-plan`'s claim script are its documented callers.
+# baseline in Git worktree config. Run it from the session worktree root.
 # -Advance -Baseline <session baseline> instead brings a session that primary or the Coretide
 # upstream moved past forward, the clone first; the step script's sync row is its caller. In both
 # modes a replay that stops on a conflict stays in progress, and rerunning the same command after
