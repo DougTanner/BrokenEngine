@@ -230,9 +230,12 @@ adding the fields below; the other entries are its own commands. For the engine
   JSON boolean; `int64_t` a JSON integer within `int64_t`; `uint8_t` a JSON
   integer in `[0,255]`; `float` a finite number; `std::chrono::duration<float>`
   a finite number of seconds; `engine::GridCoord` a `[q,r]` grid coordinate;
-  `XMVECTOR` an `[x,y]` pair of finite numbers in the cell's local frame, a
-  position being meters from the cell's center: `vecPosition` takes z at
-  `kfBaseHeightMeters` and w 1, and every other vector z 0 and w 0;
+  `XMVECTOR` an `[x,y]` pair of finite numbers in the cell's local frame (or
+  `[x,y,z]` for `SpawnFighter` `vecVelocity`), a position being meters from the
+  cell's center: `vecPosition` takes z at `kfBaseHeightMeters` and w 1,
+  `SpawnFighter` `vecVelocity` defaults z to 0 for `[x,y]` and takes w 0 (and
+  `FightersPostRender::Spawn` zeroes stored z unless `bTransfer` is true, when
+  it preserves the validated z), and every other vector takes z 0 and w 0;
   `engine::AlignmentIdentifier` `"fleet"` or `"random"`,
   the game's two alignments; a ship's `eController` `"Fleet"` or
   `"RandomSpawn"`; an `eType` `"Fighter"`, `"Omni"`, or `"Battleship"`; a
@@ -279,7 +282,9 @@ adding the fields below; the other entries are its own commands. For the engine
   The batch also fails during replay playback, on an inactive `coord`, on an
   unknown key, on a value outside its member type's form above, on a non-finite
   value, on a `vecPosition` outside the cell, on a `SpawnBlaster`
-  `iTypeIndex` that is not an adoptable blaster type, on a `SpawnOmni`
+  `iTypeIndex` that is not an adoptable blaster type, on a `SpawnFighter`
+  `vecVelocity` whose Z is outside `[-kfFighterClimbRate, kfFighterClimbRate]`
+  (`'vecVelocity' is out of range`), on a `SpawnOmni`
   `vecVelocity` whose XY length exceeds `kfOmniMaximumSpeed` (33.33 m/s), on a
   `navigationDelaySeconds` outside `[0,60]`, on a ship spawn whose
   `vecDirection` is not a horizontal unit vector within

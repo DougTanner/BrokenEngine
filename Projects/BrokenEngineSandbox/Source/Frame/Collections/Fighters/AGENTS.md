@@ -56,10 +56,28 @@ client skeletal rendering. Battleships mirror this collection
   PostCollision hook (`## Weapon Invariants`). Destruction applies horizontal
   knockback and a staged explosion sequence. Separation and pusher death
   ownership follow the [shared ship policy](../Ships/AGENTS.md#ship-invariants).
-- The nose climb tilt is client-only render state: Interpolate Update derives
-  it from the descent step toward the base height before terrain rise, and
-  Render pitches the model by it, while the simulated heading stays yaw-only.
-  Terrain displacement contributes no tilt.
+- Live Fighter vertical speed lives in `FightersPostRender::pVecVelocities` Z,
+  bounded by `FightersPostRender::IsVerticalSpeedInRange`, preserved on transfer
+  (`bTransfer`) and zeroed on genuine spawn (`!bTransfer`) and for dying rows in
+  PostRender Update. PostRender Update strips Z before horizontal movement,
+  pusher push, and terrain bounce so 3D length scaling never couples vertical
+  speed into horizontal speed. After pusher X correction, when a live row's
+  incoming Z is at or below the max of `EffectiveShipFlightHeight` and the
+  current-XY terrain floor (`elevation + kfBaseHeightMeters`), it sets Z to
+  that floor (preserving XY/W) and clears negative vertical speed, including
+  at equality; it then samples terrain along horizontal velocity over
+  `kfFighterTerrainLookaheadTime` (`kiFighterTerrainLookaheadSamples` probes
+  plus current XY), and ramps vertical speed at up to
+  `kfFighterVerticalAcceleration` with discrete-tick braking and target capture
+  toward `EffectiveShipFlightHeight` or the lookahead floor, writing Z back as
+  the final velocity write. Interpolate Update integrates `pVecVelocities` for
+  all rows, clamping live rows to `EffectiveShipFlightHeight` and
+  `RaiseAboveTerrain` as the last-resort hard floor while dying rows overwrite Z
+  from previous Z via `StepHeightTowards` and skip `RaiseAboveTerrain` so
+  elevated dying Fighters descend into `ApplyTerrainBounce`.
+- Render computes nose pitch directly from `FightersPostRender::pVecVelocities`
+  Z (`kfFighterClimbRate` and `kfFighterClimbTilt`) with no stored client tilt
+  column, while the simulated heading stays yaw-only.
 - Body and effect sizing derive from `kfFighterRadius`; collision dimensions
   follow the [shared ship policy](../Ships/AGENTS.md#ship-invariants).
 - The simulation keeps the Interpolate `pDestroyedTimes` at the -1 spawn
@@ -67,11 +85,11 @@ client skeletal rendering. Battleships mirror this collection
   any other row on every Frame read.
 - Arrival grace and the beam cooldown count down unconditionally before
   behavior gating. While the decremented grace remains positive, a non-exploding
-  fighter retains carried motion, pusher response, and the shared terrain
-  response while skipping navigation and AI steering, acceleration, drag,
-  terrain avoidance, and firing. Ordinary behavior resumes in the same tick that
-  grace reaches zero; exploding fighters continue through the existing death
-  path.
+  fighter retains carried motion, pusher response, and live terrain lookahead
+  and vertical steering while skipping navigation and AI steering, horizontal
+  acceleration, drag, terrain avoidance, and firing. Ordinary behavior resumes
+  in the same tick that grace reaches zero; exploding fighters continue through
+  the existing death path.
 - The PostRender Spawn phase hook never creates fighters, despite the name: it
   only emits the staggered death explosions. Creation is the separate
   `SpawnInfo` overload of `Spawn`, called from the frame's random-spawn waves

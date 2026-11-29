@@ -32,6 +32,9 @@ inline constexpr float kfFighterDrag = 0.25f;
 inline constexpr float kfFighterMaxSpeed = 45.0f;
 
 inline constexpr float kfFighterClimbRate = kfFighterMaxSpeed * kfShipClimbSpeedFraction;
+inline constexpr float kfFighterVerticalAcceleration = kfFighterClimbRate * 2.0f;
+inline constexpr float kfFighterTerrainLookaheadTime = 1.0f;
+inline constexpr int64_t kiFighterTerrainLookaheadSamples = 8;
 // Render-only nose pitch in radians at the full climb rate.
 inline constexpr float kfFighterClimbTilt = 0.35f;
 
@@ -57,7 +60,7 @@ inline constexpr float kfFighterBeamRange = 50.0f;
 
 struct FightersInterpolate : public engine::Collection<FightersInterpolate, engine::CollectionFlags::kIdToIndex>
 {
-	static constexpr int64_t kiVersion = 9;
+	static constexpr int64_t kiVersion = 10;
 
 	static void Register();
 
@@ -100,8 +103,6 @@ struct FightersInterpolate : public engine::Collection<FightersInterpolate, engi
 	float* __restrict pfDeltaRotations = nullptr;
 #if defined(BT_CLIENT)
 	std::chrono::duration<float>* __restrict pAnimationTimes = nullptr;
-	// Render-only nose pitch from this tick's climb.
-	float* __restrict pfClimbTilts = nullptr;
 	// The beam line, held from the fire tick until PostRender Update releases it once the fade ends.
 	engine::area_lights_t* __restrict pBeamAreaLights = nullptr;
 	// The target position at fire time, where the beam line ends.
@@ -114,7 +115,7 @@ struct FightersInterpolate : public engine::Collection<FightersInterpolate, engi
 #if defined(BT_CLIENT)
 	auto ClientMembers(this auto&& rSelf)
 	{
-		return std::tie(rSelf.pAnimationTimes, rSelf.pWindTrails, rSelf.pfClimbTilts, rSelf.pBeamAreaLights, rSelf.pVecBeamEnds);
+		return std::tie(rSelf.pAnimationTimes, rSelf.pWindTrails, rSelf.pBeamAreaLights, rSelf.pVecBeamEnds);
 	}
 #endif
 	auto Members(this auto&& rSelf)
@@ -165,6 +166,12 @@ struct FightersPostRender : public engine::Collection<FightersPostRender>
 	static bool IsBeamFireTimeInRange(float fTime)
 	{
 		return fTime >= -std::numeric_limits<float>::max() && fTime <= kFighterBeamCooldown.count();
+	}
+
+	// Written as one range test so NaN and both infinities fail it too.
+	static bool IsVerticalSpeedInRange(float fVerticalSpeed)
+	{
+		return fVerticalSpeed >= -kfFighterClimbRate && fVerticalSpeed <= kfFighterClimbRate;
 	}
 
 	// Reject a value the simulation never produces as a corrupt stream: NaN or +inf health never dies, a NaN or +inf

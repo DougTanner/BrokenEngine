@@ -98,18 +98,28 @@ static void ParseStatusChangeField(const nlohmann::json& rEntry, DATA& rData)
 	}
 	else if constexpr (std::is_same_v<Member, XMVECTOR>)
 	{
-		if (!rValue.is_array())
+		if constexpr (std::is_same_v<DATA, FightersPostRender::SpawnInfo> && kName == "vecVelocity")
 		{
-			throw std::runtime_error(std::format("'{}' must be an [x,y] array of finite numbers", kName));
+			if (!rValue.is_array() || (rValue.size() != 2 && rValue.size() != 3))
+			{
+				throw std::runtime_error(std::format("'{}' must be an [x,y] or [x,y,z] array of finite numbers", kName));
+			}
+			float fX = engine::AgentFloatValue(rValue.at(0), kName);
+			float fY = engine::AgentFloatValue(rValue.at(1), kName);
+			float fZ = rValue.size() == 3 ? engine::AgentFloatValue(rValue.at(2), kName) : 0.0f;
+			rMember = XMVectorSet(fX, fY, fZ, 0.0f);
 		}
-		if (rValue.size() != 2)
+		else
 		{
-			throw std::runtime_error(std::format("'{}' must be an [x,y] array of finite numbers", kName));
+			if (!rValue.is_array() || rValue.size() != 2)
+			{
+				throw std::runtime_error(std::format("'{}' must be an [x,y] array of finite numbers", kName));
+			}
+			// The caller supplies local XY only; positions sit at the base height, and the W lane follows the
+			// position/direction invariant.
+			static constexpr bool kbIsPosition = kName == "vecPosition";
+			rMember = XMVectorSet(engine::AgentFloatValue(rValue.at(0), kName), engine::AgentFloatValue(rValue.at(1), kName), kbIsPosition ? kfBaseHeightMeters : 0.0f, kbIsPosition ? 1.0f : 0.0f);
 		}
-		// The caller supplies local XY only; positions sit at the base height, and the W lane follows the
-		// position/direction invariant.
-		static constexpr bool kbIsPosition = kName == "vecPosition";
-		rMember = XMVectorSet(engine::AgentFloatValue(rValue.at(0), kName), engine::AgentFloatValue(rValue.at(1), kName), kbIsPosition ? kfBaseHeightMeters : 0.0f, kbIsPosition ? 1.0f : 0.0f);
 	}
 	else if constexpr (std::is_same_v<Member, engine::AlignmentIdentifier>)
 	{
@@ -283,13 +293,18 @@ static std::pair<engine::GridCoord, ScheduledStatusChange> BuildInjectedEntry(co
 	switch (eType)
 	{
 		case StatusChangeType::kSpawnFighter:
-			ParseSpawnEntry<FightersPostRender::SpawnInfo>(rEntry, scheduled.change, coordinate);
-			// The controller parses as a token, so only the fire time can fail here.
-			if (!IsAdoptableStatusChange(scheduled.change))
+		{
+			FightersPostRender::SpawnInfo& rData = ParseSpawnEntry<FightersPostRender::SpawnInfo>(rEntry, scheduled.change, coordinate);
+			if (!FightersPostRender::IsBeamFireTimeInRange(rData.nextBeamFireTime.count()))
 			{
 				throw std::runtime_error(std::format("'{}' is out of range", FRAME_COLUMN(FightersPostRender::SpawnInfo, nextBeamFireTime)::kName));
 			}
+			if (!FightersPostRender::IsVerticalSpeedInRange(XMVectorGetZ(rData.vecVelocity)))
+			{
+				throw std::runtime_error(std::format("'{}' is out of range", FRAME_COLUMN(FightersPostRender::SpawnInfo, vecVelocity)::kName));
+			}
 			break;
+		}
 		case StatusChangeType::kSpawnOmni:
 		{
 			OmnisPostRender::SpawnInfo& rData = ParseSpawnEntry<OmnisPostRender::SpawnInfo>(rEntry, scheduled.change, coordinate);

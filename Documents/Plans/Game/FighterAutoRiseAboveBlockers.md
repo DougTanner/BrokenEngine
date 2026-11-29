@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-24T21:09:25.469Z","dependsOn":["Documents/Plans/Game/FighterGracefulTerrainRise.md"]} -->
+<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-24T21:09:25.469Z","dependsOn":[]} -->
 # Fighter Auto-Rise Above Battleships and Navigation Blockers
 
 ## Context
@@ -29,15 +29,16 @@ ship refactor.
 
 ## Design
 
-Extend the Fighter graceful auto-rise and last-resort floor mechanism (from
-`Documents/Plans/Game/FighterGracefulTerrainRise.md`) so navigation-blocker
-ships contribute to the required vertical clearance in the same way terrain
-does:
+Extend Fighter proactive vertical acceleration (`FightersPostRender::Update`,
+`Fighters.cpp`) and the last-resort floor (`RaiseAboveTerrain`,
+`ShipBehaviours.cpp`) so navigation-blocker ships contribute to the required
+vertical clearance in the same way terrain does:
 
 - **Blocker enumeration (author's recommendation)**: query all live
   `IsNavRectangleRow` ships across every ship type via `ForEachShipType` (never
   hardcoding `ShipType::kBattleship`), reading blocker poses from
-  `rPreviousFrame` in `FightersInterpolate::Update` and from
+  `rPreviousFrame` in `FightersPostRender::Update` (proactive lookahead) and
+  `FightersInterpolate::Update` (last-resort hard floor clamp), and from
   `rFrame.interpolate` in a short post-ship Fighter clearance pass called from
   `FramePostRender::Update` after `ForEachPostRenderUpdate`, so Battleships and
   any future `bNavigationObstacle` ship models are handled uniformly without
@@ -50,7 +51,7 @@ does:
   plus the Fighter's upright hull bottom (`-fighterShapeHitbox.fMinimumZ`) and
   vertical safety margin, so neither ship's Z is applied twice. Use
   `BuildShipHitbox` (or the posed horizontal box) only for XY overlap tests:
-  - **Proactive acceleration target floor** (`FightersInterpolate::Update`):
+  - **Proactive acceleration target floor** (`FightersPostRender::Update`):
     test candidate `rPreviousFrame` blockers whose posed horizontal box
     (inflated by the Fighter's horizontal clearance) intersects the Fighter's
     current XY or lookahead segment, and take the maximum of the terrain
@@ -92,14 +93,15 @@ does:
     coincident-XY X snaps during overflight while keeping Fighter-to-Fighter,
     Fighter-to-Omni, and Omni/Battleship-to-Battleship separation unchanged.
 - **Determinism, read source, and version gating**: read blocker poses from
-  `rPreviousFrame` in `FightersInterpolate::Update` and from
-  `rFrame.interpolate` (every ship's final post-`PostRender::Update` pose,
-  paired with `rPreviousFrame.postRender` controller and liveness) in the
-  post-ship Fighter blocker-clearance pass called from `FramePostRender::Update`
-  after `ForEachPostRenderUpdate`, documenting that explicit exception alongside
-  the existing current-frame read exceptions in `Ships/AGENTS.md` and
-  `Frame/AGENTS.md`. Keep all math `/fp:strict` and deterministic across client
-  and server. Bump `PushersInterpolate::kiVersion`
+  `rPreviousFrame` in `FightersPostRender::Update` and
+  `FightersInterpolate::Update` and from `rFrame.interpolate` (every ship's
+  final post-`PostRender::Update` pose, paired with `rPreviousFrame.postRender`
+  controller and liveness) in the post-ship Fighter blocker-clearance pass
+  called from `FramePostRender::Update` after `ForEachPostRenderUpdate`,
+  documenting that explicit exception alongside the existing current-frame read
+  exceptions in `Ships/AGENTS.md` and `Frame/AGENTS.md`. Keep all math
+  `/fp:strict` and deterministic across client and server. Bump
+  `PushersInterpolate::kiVersion`
   (`Engine/Source/Frame/Collections/Pushers/Pushers.h`) for the `PusherFlags`
   and CRC-visible Fighter trajectory changes; `PushersInterpolate::kiVersion`
   already contributes to `Frame::kiVersion`, so no separate `Frame::kiVersion`
@@ -121,14 +123,16 @@ does:
 
 ## In scope
 
-- Extending Fighter auto-rise lookahead (proactive acceleration only) and the
-  current-XY last-resort floor clamp in `ShipBehaviours.h/.cpp`, `Fighters.cpp`,
-  and a post-ship pass in `FramePostRender::Update` (`Frame.cpp`, after
-  `ForEachPostRenderUpdate`) to include all live `IsNavRectangleRow` navigation
-  blockers using their posed horizontal boxes and model-space
-  `gShipHitboxShapes` Z bounds (`fMaximumZ` and Fighter `fMinimumZ`), reading
-  `rPreviousFrame` poses in `FightersInterpolate::Update` and final
-  post-`PostRender::Update` `rFrame.interpolate` poses in the post-ship clamp.
+- Extending Fighter auto-rise lookahead (proactive acceleration only in
+  `FightersPostRender::Update`) and the current-XY last-resort floor clamp
+  (`FightersInterpolate::Update` and a post-ship pass in
+  `FramePostRender::Update` in `Frame.cpp` after `ForEachPostRenderUpdate`) in
+  `ShipBehaviours.h/.cpp`, `Fighters.cpp`, and `Frame.cpp` to include all live
+  `IsNavRectangleRow` navigation blockers using their posed horizontal boxes and
+  model-space `gShipHitboxShapes` Z bounds (`fMaximumZ` and Fighter
+  `fMinimumZ`), reading `rPreviousFrame` poses in `FightersPostRender::Update`
+  and `FightersInterpolate::Update` and final post-`PostRender::Update`
+  `rFrame.interpolate` poses in the post-ship clamp.
 - Skipping `NavRectangleBoard` blocker rectangles for `ShipType::kFighter` in
   `ShipBehaviours.cpp`.
 - Adding `engine::PusherFlags::kTypeObstacle` in `Pushers.h`, tagging
@@ -142,8 +146,12 @@ does:
 
 ## Out of scope
 
-- Implementing the base graceful acceleration and ease-out vertical motion
-  model (covered by `Documents/Plans/Game/FighterGracefulTerrainRise.md`).
+- Changing the base Fighter vertical acceleration, ease-out, or terrain
+  lookahead steering in `FightersPostRender::Update` (`Fighters.cpp`) beyond
+  incorporating blocker lookahead clearance heights.
+- Changing the existing current-XY terrain floor calculation in
+  `RaiseAboveTerrain` (`ShipBehaviours.cpp`) beyond adding blocker clearance
+  heights to the last-resort floor.
 - Making Omnis or Battleships auto-rise over blockers or terrain.
 - Adding `bNavigationObstacle` to new ship models or changing DataPacker
   outline/hitbox baking.

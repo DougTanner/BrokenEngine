@@ -127,16 +127,16 @@ bool IsAdoptableStatusChange(const StatusChange& rChange)
 		else if constexpr (IsShipSpawnInfo<Data>)
 		{
 			static constexpr ShipType keShipType = std::is_same_v<Data, FightersPostRender::SpawnInfo> ? ShipType::kFighter : std::is_same_v<Data, OmnisPostRender::SpawnInfo> ? ShipType::kOmni : ShipType::kBattleship;
-			bool bFireTimeInRange = true;
+			bool bValid = true;
 			if constexpr (keShipType == ShipType::kFighter)
 			{
-				bFireTimeInRange = FightersPostRender::IsBeamFireTimeInRange(rData.nextBeamFireTime.count());
+				bValid = FightersPostRender::IsBeamFireTimeInRange(rData.nextBeamFireTime.count()) && FightersPostRender::IsVerticalSpeedInRange(XMVectorGetZ(rData.vecVelocity));
 			}
 			else if constexpr (keShipType == ShipType::kBattleship)
 			{
-				bFireTimeInRange = BattleshipsPostRender::IsMissileFireTimeInRange(rData.nextMissileFireTime.count());
+				bValid = BattleshipsPostRender::IsMissileFireTimeInRange(rData.nextMissileFireTime.count());
 			}
-			return bFireTimeInRange && rData.eController < ShipController::kCount;
+			return bValid && rData.eController < ShipController::kCount;
 		}
 		else if constexpr (requires { rData.eType; })
 		{

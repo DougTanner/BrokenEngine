@@ -96,10 +96,12 @@ heading turn in `ShipBehaviours` follows the
   `IsShipHeadingValid`. On build-local `Frame` reads (`ValidateShipKinematics`,
   `Frame.cpp`), every ship row's horizontal position must be finite with
   non-dying rows inside `engine::IsInsideCell`, Omni and Battleship heights must
-  equal their controller's `EffectiveShipFlightHeight`, Fighter heights must be
-  finite and at or above it (allowing terrain-raised Fighters), and velocity
-  must have zero Z and finite horizontal components within
-  `ValidateShipKinematics`'s finite squared-speed bound.
+  equal their controller's `EffectiveShipFlightHeight` with velocity Z equal to
+  zero, Fighter heights must be finite and at or above
+  `EffectiveShipFlightHeight` (allowing terrain-raised Fighters) with velocity Z
+  passing `FightersPostRender::IsVerticalSpeedInRange` for both live and dying
+  rows, every ship row's velocity X and Y must be finite, and its full velocity
+  vector must satisfy `ValidateShipKinematics`'s finite squared-speed bound.
 - Path queries and the terrain-contact start snap use the ship type's clearance
   tier graph (`ShipTypeClearanceTier`, looked up via `NavigationTierData`),
   while `ComputeAiSteering` compares raw cell-elevation samples and
@@ -134,16 +136,13 @@ heading turn in `ShipBehaviours` follows the
   model box of every `IsNavRectangleRow` Battleship in the frame its caller
   reads. That Battleship-only walk matches the rows `NavRectangleBoard` holds
   only while `navigationObstacle` stays on the two Battleship models.
-- A live Fighter rises automatically above terrain (`RaiseAboveTerrain`), and
-  in Interpolate Update steps Z back toward `EffectiveShipFlightHeight` at
-  `kfFighterClimbRate` via `StepHeightTowards` so client and server land on it
-  bit-exactly. Apply `RaiseAboveTerrain` after that descent step and after the
-  final PostRender pusher correction, without a rise-rate ceiling, preserving
-  XY/W, target orders, and the effective model-origin floor. Live Fighters
-  bypass horizontal terrain push and contact. Omnis and Battleships stay at
-  their spawn height with no terrain rise. PostRender Update stores velocity Z
-  as 0 as its last velocity write in every type. Height changes step position
-  directly, never through velocity.
+- Live Fighters rise above terrain and bypass horizontal terrain push and
+  contact; height clamping preserves XY/W, target orders, and the effective
+  model-origin floor. Fighter-specific vertical speed steering, integration,
+  floor enforcement, and dying-row descent follow `../Fighters/AGENTS.md`
+  `## Behavior Invariants`. Omnis and Battleships stay at their spawn height
+  with no terrain rise and store velocity Z as 0 as PostRender Update's last
+  velocity write.
 - Ships taking horizontal terrain contact in PostRender Update sweep their disc
   from the previous to the current Interpolate position against the cell's
   elevation grid, blocked at the current position's height, and write the

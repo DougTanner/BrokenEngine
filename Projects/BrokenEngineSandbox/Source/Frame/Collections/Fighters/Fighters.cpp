@@ -268,19 +268,20 @@ void FightersInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict r
 #endif
 
 		vecPosition = XMVectorMultiplyAdd(XMVectorReplicate(deltaTime.count()), rPreviousPostRender.pVecVelocities[i], vecPosition);
-#if defined(BT_CLIENT)
-		float fHeightBeforeClimb = XMVectorGetZ(vecPosition);
-#endif
-		// PostRender Update stores velocity Z as 0; descent back to the flight height steps the position directly.
-		vecPosition = XMVectorSetZ(vecPosition, StepHeightTowards(XMVectorGetZ(vecPosition), EffectiveShipFlightHeight(ShipType::kFighter, rPreviousPostRender.pController[i]), fClimbStep));
 		// Enforce W=1.0 — prevents drift via MultiplyAdd's 4-lane propagation.
 		vecPosition = XMVectorSetW(vecPosition, 1.0f);
-#if defined(BT_CLIENT)
-		// Tilt scales by the pre-rise descent step relative to fClimbStep, before terrain raises the ship; a zero-length render step keeps the last tilt.
-		float fClimbTilt = fClimbStep > 0.0f ? kfFighterClimbTilt * ((XMVectorGetZ(vecPosition) - fHeightBeforeClimb) / fClimbStep) : rPrevious.pfClimbTilts[i];
-#endif
-		if (!(rPreviousPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kDying))
+		float fEffectiveFlightHeight = EffectiveShipFlightHeight(ShipType::kFighter, rPreviousPostRender.pController[i]);
+		if (rPreviousPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kDying)
 		{
+			// Dying rows step down from previous Z so inherited vertical velocity never alters descent into ApplyTerrainBounce.
+			vecPosition = XMVectorSetZ(vecPosition, StepHeightTowards(XMVectorGetZ(rPrevious.pVecPositions[i]), fEffectiveFlightHeight, fClimbStep));
+		}
+		else
+		{
+			if (XMVectorGetZ(vecPosition) < fEffectiveFlightHeight)
+			{
+				vecPosition = XMVectorSetZ(vecPosition, fEffectiveFlightHeight);
+			}
 			vecPosition = RaiseAboveTerrain(rStaticData, vecPosition);
 		}
 
@@ -311,7 +312,6 @@ void FightersInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict r
 		rCurrent.pfDeltaRotations[i] = fDeltaRotation;
 #if defined(BT_CLIENT)
 		rCurrent.pAnimationTimes[i] = animationTime;
-		rCurrent.pfClimbTilts[i] = fClimbTilt;
 #endif
 
 		// Sync owned objects (IDs copied in AllocateAndCopy)
@@ -482,7 +482,6 @@ bool FightersPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rInfo)
 	rCurrentInterpolate.pfDeltaRotations[iIndex] = rInfo.fDeltaRotation;
 #if defined(BT_CLIENT)
 	rCurrentInterpolate.pAnimationTimes[iIndex] = std::chrono::duration<float>::zero();
-	rCurrentInterpolate.pfClimbTilts[iIndex] = 0.0f;
 #endif
 
 	rCurrentInterpolate.pPushers[iIndex] = {};
@@ -505,7 +504,7 @@ bool FightersPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rInfo)
 	ShipFlags_t spawnFlags {};
 	SetNavigationDirection(spawnFlags, (rInfo.orders & ShipOrders::kIsFlagship) ? 6i64 : -1i64);
 	rCurrentPostRender.pFlags[iIndex] = spawnFlags;
-	rCurrentPostRender.pVecVelocities[iIndex] = rInfo.vecVelocity;
+	rCurrentPostRender.pVecVelocities[iIndex] = rInfo.bTransfer ? rInfo.vecVelocity : XMVectorSetZ(rInfo.vecVelocity, 0.0f);
 	rCurrentPostRender.pVecDamageDirections[iIndex] = XMVectorZero();
 	rCurrentPostRender.pfHealths[iIndex] = rInfo.bTransfer ? rInfo.fHealth : kfFighterHealth;
 #if defined(BT_CLIENT)
@@ -547,6 +546,10 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 
 	FleetBoard fleetBoard(rPreviousFrame);
 	NavRectangleBoard navRectangleBoard(rPreviousFrame, ShipType::kFighter);
+	engine::CellElevationSampler elevationSampler = engine::gpIslandTerrain->MakeCellElevationSampler(rStaticData);
+	float fDeltaTime = deltaTime.count();
+	float fMaximumDeltaSpeed = kfFighterVerticalAcceleration * fDeltaTime;
+	float fCaptureDistance = fMaximumDeltaSpeed * fDeltaTime;
 
 	for (int64_t i = 0; i < rCurrent.iCount; ++i)
 	{
@@ -554,6 +557,9 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 		ShipFlags_t flags = rPrevious.pFlags[i];
 		engine::LifecycleFlags_t lifecycleFlags = rPrevious.pLifecycleFlags[i];
 		XMVECTOR vecVelocity = rPrevious.pVecVelocities[i];
+		float fVerticalSpeed = XMVectorGetZ(vecVelocity);
+		// Strip Z before horizontal movement, pusher push, and terrain bounce so 3D length scaling never couples vertical speed into horizontal speed.
+		vecVelocity = XMVectorSetZ(vecVelocity, 0.0f);
 		float fHealth = rPrevious.pfHealths[i];
 #if defined(BT_CLIENT)
 		std::chrono::duration<float> destroyedExplosionTime = rPrevious.pDestroyedExplosionTimes[i] - deltaTime;
@@ -663,7 +669,7 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 		}
 		else
 		{
-			vecVelocity = XMVectorScale(XMVectorNegate(rPrevious.pVecDamageDirections[i]), kfDeathKnockbackSpeed);
+			vecVelocity = XMVectorSetZ(XMVectorScale(XMVectorNegate(rPrevious.pVecDamageDirections[i]), kfDeathKnockbackSpeed), 0.0f);
 		}
 
 		if (lifecycleFlags & engine::LifecycleFlags::kDying)
@@ -673,11 +679,46 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 		rCurrentInterpolate.pVecPositions[i] = XMVectorSetX(rCurrentInterpolate.pVecPositions[i], XMVectorGetX(rCurrentInterpolate.pVecPositions[i]) + fPositionCorrectionX);
 		if (!(lifecycleFlags & engine::LifecycleFlags::kDying))
 		{
-			rCurrentInterpolate.pVecPositions[i] = RaiseAboveTerrain(rStaticData, rCurrentInterpolate.pVecPositions[i]);
+			XMVECTOR vecPostCorrectionPosition = rCurrentInterpolate.pVecPositions[i];
+			float fEffectiveFlightHeight = EffectiveShipFlightHeight(ShipType::kFighter, rPrevious.pController[i]);
+			float fCurrentElevation = elevationSampler.Sample(vecPostCorrectionPosition);
+			float fCurrentFloor = std::max(fEffectiveFlightHeight, fCurrentElevation + kfBaseHeightMeters);
+			float fHeight = XMVectorGetZ(vecPostCorrectionPosition);
+			if (fHeight <= fCurrentFloor)
+			{
+				fHeight = fCurrentFloor;
+				rCurrentInterpolate.pVecPositions[i] = XMVectorSetZ(vecPostCorrectionPosition, fCurrentFloor);
+				fVerticalSpeed = std::max(fVerticalSpeed, 0.0f);
+			}
+
+			float fMaximumSampledElevation = fCurrentElevation;
+			for (int64_t j = 1; j <= kiFighterTerrainLookaheadSamples; ++j)
+			{
+				float fSampleTime = (static_cast<float>(j) / static_cast<float>(kiFighterTerrainLookaheadSamples)) * kfFighterTerrainLookaheadTime;
+				XMVECTOR vecProbePosition = XMVectorMultiplyAdd(XMVectorReplicate(fSampleTime), vecVelocity, vecPostCorrectionPosition);
+				fMaximumSampledElevation = std::max(fMaximumSampledElevation, elevationSampler.Sample(vecProbePosition));
+			}
+
+			float fTargetHeight = std::max(fEffectiveFlightHeight, fMaximumSampledElevation + kfBaseHeightMeters);
+			float fHeightGap = fTargetHeight - fHeight;
+			float fDesiredSpeed = 0.0f;
+			if (std::abs(fHeightGap) <= fCaptureDistance)
+			{
+				fDesiredSpeed = fHeightGap / fDeltaTime;
+			}
+			else
+			{
+				// Offset desired braking speed by half a tick's speed step to match discrete-tick deceleration toward fTargetHeight.
+				float fBrakingSpeed = std::min(kfFighterClimbRate, std::sqrt(2.0f * kfFighterVerticalAcceleration * std::abs(fHeightGap)) - 0.5f * fMaximumDeltaSpeed);
+				fDesiredSpeed = fHeightGap > 0.0f ? fBrakingSpeed : -fBrakingSpeed;
+			}
+			fVerticalSpeed = common::ClampMagnitude(fVerticalSpeed + common::ClampMagnitude(fDesiredSpeed - fVerticalSpeed, fMaximumDeltaSpeed), kfFighterClimbRate);
+			vecVelocity = XMVectorSetZ(vecVelocity, fVerticalSpeed);
 		}
-		// Last velocity write, after pusher response, knockback, and bounce: a stored Z speed would reach the next
-		// tick's ApplyHeadingMovement, which rescales its blend to the full 3D speed and would turn it into horizontal speed.
-		vecVelocity = XMVectorSetZ(vecVelocity, 0.0f);
+		else
+		{
+			vecVelocity = XMVectorSetZ(vecVelocity, 0.0f);
+		}
 
 		// Navigation and terrain bounce share one acceleration-limited step per tick.
 		fDeltaRotation = RampHeadingTurnRate(rPreviousInterpolate.pfDeltaRotations[i], fDeltaRotation, deltaTime, kFighterMovement);

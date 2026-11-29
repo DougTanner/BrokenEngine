@@ -121,8 +121,9 @@ static int64_t RenderPipeline(const FightersInterpolate& __restrict rCurrent, co
 
 			XMMATRIX matScaling = XMMatrixScaling(fDeathScale, fDeathScale, fDeathScale);
 			XMMATRIX matRoll = XMMatrixRotationX(-kfRoll * rCurrent.pfDeltaRotations[i]);
-			// Negated so a positive climb tilt raises the +X nose.
-			XMMATRIX matClimbTilt = XMMatrixRotationY(-rCurrent.pfClimbTilts[i]);
+			// Negated so a positive vertical velocity raises the +X nose.
+			float fClimbTilt = (XMVectorGetZ(rPostRender.pVecVelocities[i]) / kfFighterClimbRate) * kfFighterClimbTilt;
+			XMMATRIX matClimbTilt = XMMatrixRotationY(-fClimbTilt);
 			XMMATRIX matYaw = common::RotationMatrixFromDirection(rCurrent.pVecDirections[i], XMVectorSet(1.0f, 0.0f, 0.0f, 0.0f));
 			XMMATRIX matTranslation = XMMatrixTranslationFromVector(vecPosition);
 			XMMATRIX matInstanceTransform = matScaling * matRoll * matClimbTilt * matYaw * matTranslation;

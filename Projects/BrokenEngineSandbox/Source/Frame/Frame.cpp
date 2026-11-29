@@ -28,8 +28,8 @@ static void AdmitMirrorFleetUuids(const FramePostRender& rPostRender)
 	}
 }
 
-// Omnis and Battleships stay at their controller's effective flight height; Fighters may rise above it over terrain.
-// Every ship moves horizontally; height changes step position directly, never through velocity.
+// Omnis and Battleships stay at their controller's effective flight height with zero vertical velocity; Fighters may
+// rise above it over terrain with vertical velocity bounded by kfFighterClimbRate.
 // Living ships stay inside their cell while dying ships may drift out before removal; velocity stays bounded so
 // squared-speed and terrain-bounce reflection math remain finite.
 static void ValidateShipKinematics(const Frame& rFrame)
@@ -58,7 +58,14 @@ static void ValidateShipKinematics(const Frame& rFrame)
 				throw std::ios_base::failure("Frame ship height");
 			}
 			XMVECTOR vecVelocity = rShipPostRender.pVecVelocities[i];
-			if (XMVectorGetZ(vecVelocity) != 0.0f)
+			if (eType == ShipType::kFighter)
+			{
+				if (!FightersPostRender::IsVerticalSpeedInRange(XMVectorGetZ(vecVelocity)))
+				{
+					throw std::ios_base::failure("Frame ship vertical velocity");
+				}
+			}
+			else if (XMVectorGetZ(vecVelocity) != 0.0f)
 			{
 				throw std::ios_base::failure("Frame ship vertical velocity");
 			}

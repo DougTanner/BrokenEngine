@@ -109,9 +109,11 @@ order or participation changes.
   `../../../../Engine/Source/Frame/AGENTS.md`) calls
   `AdmitFrameInputStatusChange`, which rejects a payload the game cannot adopt:
   an unregistered Blaster type index, an out-of-range ship controller or ship
-  type, a Fighter or Battleship spawn or transfer payload whose fire time fails
-  its type's `PostRead` range test (`IsAdoptableStatusChange`), or a
-  fleet-controlled ship spawn payload with global ID 0.
+  type, a Fighter spawn or transfer payload whose beam fire time or velocity Z
+  fails its range test (`IsBeamFireTimeInRange`, `IsVerticalSpeedInRange`), a
+  Battleship spawn or transfer payload whose fire time fails its `PostRead`
+  range test (`IsAdoptableStatusChange`), or a fleet-controlled ship spawn
+  payload with global ID 0.
 - Delayed behavior updates use countdowns that transfer with the entity;
   transfer and spawn status changes apply immediately. Destroy status changes
   follow the shared ship lifecycle contract (`Collections/Ships/AGENTS.md`

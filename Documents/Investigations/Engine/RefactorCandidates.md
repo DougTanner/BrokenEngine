@@ -19,6 +19,10 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-11-29 agy/008b2f34-64cc-461c-85d1-4545ab204663 — Size observation —
+  Projects/BrokenEngineSandbox/Source/Frame/Collections/Fighters/Fighters.cpp:750
+  — 10,119/10,000 bt-token-v1 — The paired LogDifferences implementations form a
+  cohesive diagnostics split.
 - 2026-11-26 agy/b4fa1a59-32a9-406a-bc97-2a13634c6bdc —
   Projects/ModelViewer/Source/ModelViewerApplication.cpp — 17,307/10,000
   bt-token-v1 — island selection and flight-body updates form a cohesive
