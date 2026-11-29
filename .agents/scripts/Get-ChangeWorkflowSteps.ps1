@@ -25,9 +25,10 @@
 #     upstream>". The Coretide snapshot's message is "Review round <n>" alone.
 #   close: "Review round <n> closed"; "Closes: <n>", one "Result: <key> <severity>" per result (a combined round's
 #     carried keys take its /coherence-review result), "Next: repeat|check|done".
-#   A sweep round (Invoke-Sweep.ps1 -ReviewRound) is a snapshot with the sweep baseline, "Phase: sweep",
-#   "Kind: ordinary", and no Tier or Owes line, closed at once with "Next: done" and no Result line, so it is never
-#   open.
+#   A sweep round (Invoke-Sweep.ps1 -ReviewRound) is a snapshot with "Phase: sweep", "Kind: ordinary", and no Tier or
+#   Owes line, closed at once with "Next: done" and no Result line, so it is never open; its Baseline is the sweep
+#   baseline on a first freeze and, on a recovered freeze (the chain's last round a sweep round), the session's merge
+#   base with the primary tip.
 # Reading rule: walking first parents from the engine ref tip, a snapshot with no close child is open. The chain does
 # not read when the ref is absent or symbolic, a walked commit is missing or its message does not parse, a round other
 # than the tip is open, a close's parent is not the snapshot of the round it names, a close's tree differs from that

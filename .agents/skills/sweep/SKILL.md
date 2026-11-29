@@ -133,12 +133,16 @@ commit before landing.
     `pwsh -NoProfile -NonInteractive -File .agents/skills/sweep/scripts/Invoke-Sweep.ps1 -Spec '<spec>' -ReviewRound`,
     and continue after it succeeds. Then report the stage per `## Handoff` and
     land the changed files (including any deferred-fixes record) through
-    `/finalize-changes`. A `/sweep` run has no further round, so when landing
-    refuses the sweep's candidate with an `inventory.review-round-*` code,
-    report it to the user as a blocker: the sweep's changes cannot land from
-    that candidate. Once it lands, remove `Temp/Sweep` and
-    `Temp/sweep-stderr.txt` if present by exact literal paths. Done when the
-    round is frozen and `/finalize-changes` and that cleanup complete.
+    `/finalize-changes`. When `/finalize-changes` returns an
+    `inventory.review-round-*` code (its recovery:
+    [`/finalize-changes`](../finalize-changes/SKILL.md)
+    `### Landing confirmation`), rerun step 10, rerun this step's
+    `-ReviewRound` (it freezes a further sweep round on the rebased branch),
+    and redispatch `/finalize-changes`; report a `-ReviewRound` refusal to the
+    user as a blocker. Once it lands, remove
+    `Temp/Sweep` and `Temp/sweep-stderr.txt` if present by exact literal paths.
+    Done when the round is frozen and `/finalize-changes` and that cleanup
+    complete.
 
 ## Handoff
 

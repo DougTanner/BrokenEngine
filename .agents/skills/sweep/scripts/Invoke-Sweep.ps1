@@ -8,9 +8,11 @@
 # -Spec <path> -Model <slug> -Batch <name> runs one batch (resumable); -Unit <stem> runs one unit only.
 # -Throttle <n> sets how many units of a -Batch run execute in parallel (default 8).
 # -Spec <path> -Model <slug> -Close runs the stage close: Cleanup, Ordering, and the deferred-fixes ledger.
-# -Spec <path> -ReviewRound, once Status.txt reads CLOSE-DONE and with HEAD the sweep baseline, writes the sweep's
-# closed review round, the form the .agents/scripts/Get-ChangeWorkflowSteps.ps1 header defines, and prints
-# "round <n> closed: done".
+# -Spec <path> -ReviewRound, once Status.txt reads CLOSE-DONE, writes the sweep's closed review round, the form the
+# .agents/scripts/Get-ChangeWorkflowSteps.ps1 header defines, and prints "round <n> closed: done". A first freeze
+# needs HEAD to be the sweep baseline and records it. A recovered freeze, when the chain's last round is a sweep round,
+# needs HEAD to descend from the sweep baseline, records the session's merge base with the primary tip once the sweep
+# baseline is its ancestor, and runs the static checks against that merge base first.
 param(
 	[string] $Spec,
 	[string] $Model,
@@ -106,26 +108,39 @@ $units = $files | Group-Object { $_ -replace '\.(h|cpp)$', '' } | ForEach-Object
 	[pscustomobject] @{ Stem = $stem; Id = ($stem -replace '[/\\]', '_'); Files = @($_.Group); Batch = ($dir -replace '/', '_') }
 }
 
-# Reads Temp/Sweep/Baseline.txt (line 1: baseline SHA, line 2: owning spec path) and verifies HEAD and ownership.
-function Read-SweepBaseline
+# Reads Temp/Sweep/Baseline.txt (line 1: baseline SHA, line 2: owning spec path) and verifies HEAD, unless -SkipHead,
+# and ownership.
+function Read-SweepBaseline([switch] $SkipHead)
 {
 	$lines = @(Get-Content -LiteralPath $baselineFile -TotalCount 2)
 	$baseline = if ($lines.Count -ge 1) { $lines[0].Trim() } else { '' }
 	$recordedSpec = if ($lines.Count -ge 2) { $lines[1].Trim() } else { '' }
 	if (-not $baseline) { throw 'Temp/Sweep/Baseline.txt is missing its baseline SHA on line 1' }
 	if (-not $recordedSpec) { throw 'Temp/Sweep/Baseline.txt is missing its sweep spec path on line 2' }
-	$headRaw = git -C $root rev-parse HEAD
-	if ($LASTEXITCODE -ne 0) { throw "Failed to resolve HEAD in '$root' (git rev-parse HEAD exited $LASTEXITCODE)" }
-	$head = $headRaw.Trim()
-	if ($baseline -cne $head)
-	{
-		throw "Temp/Sweep/Baseline.txt belongs to commit $baseline (HEAD is $head); delete Temp/Sweep before starting a new sweep"
-	}
+	if (-not $SkipHead) { Assert-SweepHead $baseline }
 	if (-not [string]::Equals($recordedSpec, $specRel, [StringComparison]::OrdinalIgnoreCase))
 	{
 		throw "Temp/Sweep/Baseline.txt belongs to '$recordedSpec', not '$specRel'"
 	}
 	return $baseline
+}
+
+# Refuses unless HEAD is the sweep baseline, or with -Descendant descends from it.
+function Assert-SweepHead([string] $Baseline, [switch] $Descendant)
+{
+	$headRaw = git -C $root rev-parse HEAD
+	if ($LASTEXITCODE -ne 0) { throw "Failed to resolve HEAD in '$root' (git rev-parse HEAD exited $LASTEXITCODE)" }
+	$head = $headRaw.Trim()
+	$accepted = $Baseline -ceq $head
+	if (-not $accepted -and $Descendant)
+	{
+		git -C $root merge-base --is-ancestor $Baseline $head
+		$accepted = $LASTEXITCODE -eq 0
+	}
+	if (-not $accepted)
+	{
+		throw "Temp/Sweep/Baseline.txt belongs to commit $Baseline (HEAD is $head); delete Temp/Sweep before starting a new sweep"
+	}
 }
 
 if ($List)
@@ -138,19 +153,39 @@ if ($List)
 if ($ReviewRound)
 {
 	if (-not (Test-Path -LiteralPath $baselineFile)) { throw 'no -Batch run has written Temp/Sweep/Baseline.txt' }
-	$baseline = Read-SweepBaseline
+	$baseline = Read-SweepBaseline -SkipHead
 	$closeLine = if (Test-Path -LiteralPath $status) { Get-Content -LiteralPath $status -TotalCount 1 } else { '' }
 	if ("$closeLine" -cnotmatch '^CLOSE-DONE ') { throw "Temp/Sweep/Status.txt does not read CLOSE-DONE; run -Close to completion first" }
 	Import-Module (Join-Path $root '.agents\scripts\SessionChangeInventory.psm1') -Force
 	Import-Module (Join-Path $root '.agents\scripts\ReviewRounds.psm1') -Force
 	$chain = Get-ReviewRoundState -RepositoryRoot $root -ChainOnly
 	if ($chain.Open) { throw "review round $($chain.Last.Number) is open; close it before the sweep's round" }
+	if ($chain.Readable -and $chain.Last.Phase -ceq 'sweep')
+	{
+		# A recovered freeze records the merge base the landing gate evaluates at, not the sweep baseline, so the edits
+		# the session inherited from primary since the sweep baseline stay out of the round's diff.
+		Assert-SweepHead $baseline -Descendant
+		Import-Module (Join-Path $root '.agents\scripts\AgentWorktreeSession.psm1') -Force
+		$primaryTip = (Get-AgentWorktreeSessionContext $root).PrimaryTip
+		$roundBaselineRaw = git -C $root merge-base HEAD $primaryTip
+		if ($LASTEXITCODE -ne 0) { throw "Failed to find the merge base of HEAD and the primary tip $primaryTip (git merge-base exited $LASTEXITCODE)" }
+		$roundBaseline = $roundBaselineRaw.Trim()
+		git -C $root merge-base --is-ancestor $baseline $roundBaseline
+		if ($LASTEXITCODE -ne 0) { throw "a recovered freeze needs the sweep baseline to be an ancestor of the session's merge base with primary; $baseline is not an ancestor of $roundBaseline" }
+		$checks = & pwsh -NoProfile -NonInteractive -File (Join-Path $root '.agents\scripts\Invoke-StaticChecks.ps1') -RepositoryRoot $root -Baseline $roundBaseline -IncludeUntracked
+		if ($LASTEXITCODE -ne 0) { throw "the static checks exited $LASTEXITCODE against $roundBaseline; fix what they report, then rerun -ReviewRound: $($checks -join "`n")" }
+	}
+	else
+	{
+		Assert-SweepHead $baseline
+		$roundBaseline = $baseline
+	}
 	# One read of the ref: the parent comes from it and the compare-and-swap from its Tip.
 	$engineOld = $chain.Tip
 	$parent = if ($chain.Readable) { $chain.Last.Close.Commit } else { (git -C $root rev-parse --verify 'HEAD^{commit}').Trim() }
 	$coretide = New-ReviewRoundCoretideSnapshot $root $chain.Number
 	$tree = New-ReviewRoundTree $root
-	$snapshot = New-ReviewRoundCommit $root $tree $parent (Format-ReviewRoundSnapshotMessage $chain.Number $baseline 'sweep' 'ordinary' 0 @() $coretide)
+	$snapshot = New-ReviewRoundCommit $root $tree $parent (Format-ReviewRoundSnapshotMessage $chain.Number $roundBaseline 'sweep' 'ordinary' 0 @() $coretide)
 	$closeCommit = New-ReviewRoundCommit $root $tree $snapshot (Format-ReviewRoundCloseMessage $chain.Number @() 'done')
 	if ($null -ne $coretide -and -not (Update-ReviewRoundRef $coretide.Root $coretide.Commit $coretide.Old)) { throw "the Coretide clone's refs/worktree/review-rounds moved; rerun -ReviewRound" }
 	if (-not (Update-ReviewRoundRef $root $closeCommit $engineOld)) { throw 'refs/worktree/review-rounds moved; rerun -ReviewRound' }
