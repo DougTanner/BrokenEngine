@@ -6,7 +6,8 @@
 # pipeline in that repository, from the merge base of its HEAD and upstream, and its rows are
 # merged under that prefix; a commit-valued head whose message carries a Coretide-Snapshot line
 # (a review-round snapshot) sets the Coretide head to that commit instead of the clone's HEAD,
-# and its Coretide-Baseline line replaces that merge base.
+# and its Coretide-Baseline line replaces that merge base. A -Landing run's -LandedCoretideCommit,
+# which must be the Coretide head, replaces that baseline with the commit's parent.
 # Get-ReviewRoundState and Test-ReviewRoundCoverage read the review-round chain the
 # Get-ChangeWorkflowSteps.ps1 header documents.
 
@@ -660,7 +661,7 @@ function Test-SavePlanOnlyReviewedRows([Collections.Generic.List[object]] $Revie
 	return $AuthorizedPaths.SetEquals($paths)
 }
 
-function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Truncation, [ref] $Refusal, [Collections.Generic.HashSet[string]] $SavePlanAuthorizedPaths = $null) {
+function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Truncation, [ref] $Refusal, [Collections.Generic.HashSet[string]] $SavePlanAuthorizedPaths = $null, [string] $CoretideBase = '') {
 	# The reviewed diff is the session's own three-dot range, resolved to its merge base once so the
 	# script's own entry pipeline answers it: `git diff A...B` is defined as the diff from
 	# merge-base(A, B) to B, so the two-dot pair below compares the same two trees.
@@ -679,8 +680,8 @@ function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Trunc
 			currentMode = $row.DestinationMode
 		})
 	}
-	# The Coretide side's baseline is already the merge base of its HEAD and upstream, so its two-dot range is its
-	# reviewed three-dot range.
+	# The Coretide side's reviewed rows are the two-dot diff between the baseline and head
+	# Get-SessionChangeInventory resolved.
 	if ($null -ne $script:Coretide) {
 		Enter-CoretideSide
 		try {
@@ -721,7 +722,7 @@ function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Trunc
 	}
 	# The clone's HEAD is the commit Invoke-FinalizeCoretide.ps1 -Prepare made before this run.
 	$coretideCandidate = if ($null -ne $script:Coretide) { $script:Coretide.HeadSha } else { '' }
-	$Refusal.Value = Get-ReviewRoundCoverageFailure $script:Root $BaselineSha $HeadSha $coretideCandidate $SavePlanAuthorizedPaths
+	$Refusal.Value = Get-ReviewRoundCoverageFailure $script:Root $BaselineSha $HeadSha $coretideCandidate $SavePlanAuthorizedPaths $CoretideBase
 	# The rows this landing owes, each left BLOCKED for the finalizer to fill with evidence. The
 	# Executable Plan row is decided from the reviewed paths rather than from planTouched, whose
 	# `plan` class deliberately excludes the Plans tree's own AGENTS.md.
@@ -1086,7 +1087,7 @@ function Get-ReviewRoundState {
 # engine diff when only a Coretide candidate is supplied, with the clone's HEAD as the Coretide side), the question the
 # step script asks of the working tree; else the refusal's code and message. A candidate the rounds cannot be evaluated
 # at is refused as inventory.round-evaluation-failed, which no further round cures. Saves and restores the per-run state.
-function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [string] $EngineCandidate, [string] $CoretideCandidate, [Collections.Generic.HashSet[string]] $SavePlanAuthorizedPaths) {
+function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [string] $EngineCandidate, [string] $CoretideCandidate, [Collections.Generic.HashSet[string]] $SavePlanAuthorizedPaths, [string] $CoretideBase = '') {
 	$saved = Save-InventoryState
 	try {
 		$engineSide = -not [string]::IsNullOrEmpty($EngineCandidate)
@@ -1105,7 +1106,7 @@ function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [s
 			if ($null -eq $clone) { throw "'$Root' holds no Coretide clone for the Coretide candidate." }
 			$coretideHead = (Invoke-ReviewChainGit $clone @('rev-parse', '--verify', "$CoretideCandidate^{commit}") $false).Stdout.Trim()
 			if ((Invoke-ReviewChainGit $clone @('rev-parse', '--verify', 'HEAD^{commit}') $false).Stdout.Trim() -cne $coretideHead) { throw "The Coretide candidate $coretideHead is not the clone's HEAD." }
-			$coretideBase = (Invoke-ReviewChainGit $clone @('merge-base', $coretideHead, '@{upstream}') $false).Stdout.Trim()
+			$coretideBase = if (-not [string]::IsNullOrEmpty($CoretideBase)) { $CoretideBase } else { (Invoke-ReviewChainGit $clone @('merge-base', $coretideHead, '@{upstream}') $false).Stdout.Trim() }
 			$script:Coretide = @{ Root = $clone; BaselineSha = $coretideBase; HeadSha = $coretideHead; HeadPaths = $null }
 		}
 		if ($null -ne $SavePlanAuthorizedPaths) {
@@ -1333,6 +1334,7 @@ function Get-SessionChangeInventory {
 		[switch] $Landing,
 		[switch] $EmitManifest,
 		[string] $SavePlanPaths,
+		[string] $LandedCoretideCommit,
 		# Module-only: entries, counts, and triggers describe the diff from this commit (a review-round snapshot) to
 		# the head, kept to session paths, with the comment-text-only rule (Get-ChangeWorkflowSteps.ps1 header).
 		[string] $Since,
@@ -1372,10 +1374,12 @@ function Get-SessionChangeInventory {
 		$prefixConflict = $PSBoundParameters.ContainsKey('PathPrefix') -and ($Landing -or $EmitManifest)
 		$coherenceConflict = $CoherenceOnly -and ($Landing -or $EmitManifest)
 		$savePlanConflict = $PSBoundParameters.ContainsKey('SavePlanPaths') -and -not $Landing
+		$landedCoretide = $PSBoundParameters.ContainsKey('LandedCoretideCommit')
+		$landedCoretideConflict = $landedCoretide -and -not $Landing
 		$sinceConflict = $PSBoundParameters.ContainsKey('Since') -and ($Regions -or $Landing -or $EmitManifest)
 		$sinceLastRoundConflict = $SinceLastRound -and ($Landing -or $EmitManifest -or $PSBoundParameters.ContainsKey('Since'))
-		if (($Regions -and $Landing) -or $manifestConflict -or $prefixConflict -or $coherenceConflict -or $savePlanConflict -or $sinceConflict -or $sinceLastRoundConflict) {
-			$message = if ($manifestConflict) { 'The -EmitManifest mode is exclusive with -Regions, -Landing, -Head, -IncludeUntracked, and -UntrackedPath.' } elseif ($prefixConflict) { 'The -PathPrefix filter is exclusive with -Landing and -EmitManifest.' } elseif ($coherenceConflict) { 'The -CoherenceOnly filter is exclusive with -Landing and -EmitManifest.' } elseif ($savePlanConflict) { 'The -SavePlanPaths option is valid only with -Landing.' } elseif ($sinceConflict) { 'The -Since option is exclusive with -Regions, -Landing, and -EmitManifest.' } elseif ($sinceLastRoundConflict) { 'The -SinceLastRound filter is exclusive with -Landing, -EmitManifest, and -Since.' } else { 'Supply at most one of -Regions and -Landing.' }
+		if (($Regions -and $Landing) -or $manifestConflict -or $prefixConflict -or $coherenceConflict -or $savePlanConflict -or $landedCoretideConflict -or $sinceConflict -or $sinceLastRoundConflict) {
+			$message = if ($manifestConflict) { 'The -EmitManifest mode is exclusive with -Regions, -Landing, -Head, -IncludeUntracked, and -UntrackedPath.' } elseif ($prefixConflict) { 'The -PathPrefix filter is exclusive with -Landing and -EmitManifest.' } elseif ($coherenceConflict) { 'The -CoherenceOnly filter is exclusive with -Landing and -EmitManifest.' } elseif ($savePlanConflict) { 'The -SavePlanPaths option is valid only with -Landing.' } elseif ($landedCoretideConflict) { 'The -LandedCoretideCommit option is valid only with -Landing.' } elseif ($sinceConflict) { 'The -Since option is exclusive with -Regions, -Landing, and -EmitManifest.' } elseif ($sinceLastRoundConflict) { 'The -SinceLastRound filter is exclusive with -Landing, -EmitManifest, and -Since.' } else { 'Supply at most one of -Regions and -Landing.' }
 			return Set-InventoryOutcome $result 'blocked' 'inventory.mode-conflict' $message
 		}
 		$script:Root = Get-AgentCanonicalPath $RepositoryRoot
@@ -1504,7 +1508,7 @@ function Get-SessionChangeInventory {
 			try {
 				# A review-round head's Coretide-Baseline is the merge base its snapshot froze, so a later rebase of the
 				# clone onto upstream never reads as a session change at that snapshot.
-				$coretideSessionBaseline = if ($null -ne $headFields -and $null -ne $headFields.CoretideBaseline) { $headFields.CoretideBaseline } else { (Invoke-InventoryGit @('merge-base', 'HEAD', '@{upstream}')).Stdout.Trim() }
+				if (-not $landedCoretide) { $coretideSessionBaseline = if ($null -ne $headFields -and $null -ne $headFields.CoretideBaseline) { $headFields.CoretideBaseline } else { (Invoke-InventoryGit @('merge-base', 'HEAD', '@{upstream}')).Stdout.Trim() } }
 				# With a commit-valued engine head the clone's HEAD, or the Coretide snapshot a review-round head names,
 				# stands for its side and its working tree is left out.
 				if (-not $workingTreeHead) {
@@ -1514,6 +1518,14 @@ function Get-SessionChangeInventory {
 						return Set-InventoryOutcome $result 'blocked' 'inventory.head-unresolved' "The Coretide head does not resolve to a commit in the clone: '$coretideHead'."
 					}
 					$script:HeadSha = $coretideHeadRun.Stdout.Trim()
+				}
+				if ($landedCoretide) {
+					# Only the head itself: a clone that moved past the landed commit holds later bytes its parent's diff
+					# would report as that commit's.
+					if ($LandedCoretideCommit -cne $script:HeadSha) {
+						return Set-InventoryOutcome $result 'blocked' 'inventory.landed-coretide-commit-invalid' "The landed Coretide commit '$LandedCoretideCommit' is not the Coretide head $($script:HeadSha)."
+					}
+					$coretideSessionBaseline = (Invoke-InventoryGit @('rev-parse', '--verify', "$($script:HeadSha)^1")).Stdout.Trim()
 				}
 				$script:BaselineSha = if ($sinceSha -and $null -ne $sinceFields.CoretideSnapshot) { $sinceFields.CoretideSnapshot } else { $coretideSessionBaseline }
 				$script:Coretide.BaselineSha = $script:BaselineSha
@@ -1613,7 +1625,8 @@ function Get-SessionChangeInventory {
 		$landingRefusal = $null
 		if ($Landing) {
 			$landingReference = $null
-			$result.landing = Get-LandingState $baselineSha $headSha ([ref] $landingReference) ([ref] $landingRefusal) $savePlanAuthorizedPaths
+			$landedCoretideBase = if ($landedCoretide -and $null -ne $script:Coretide) { $script:Coretide.BaselineSha } else { '' }
+			$result.landing = Get-LandingState $baselineSha $headSha ([ref] $landingReference) ([ref] $landingRefusal) $savePlanAuthorizedPaths $landedCoretideBase
 			$landingTruncation = $landingReference
 		}
 

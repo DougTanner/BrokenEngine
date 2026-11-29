@@ -12,7 +12,8 @@
 # of its HEAD and upstream, and its rows are merged under that prefix; a -Head whose message
 # carries a Coretide-Snapshot line (a review-round snapshot) sets the Coretide head to that commit
 # instead of the clone's HEAD, and coretide.headSha reports it; its Coretide-Baseline line
-# replaces that merge base.
+# replaces that merge base. A -Landing run's -LandedCoretideCommit, which must be the Coretide
+# head, replaces that baseline with the commit's parent.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory)][string] $RepositoryRoot,
@@ -25,7 +26,8 @@ param(
 	[switch] $Landing,
 	[switch] $EmitManifest,
 	[string] $OutputPath,
-	[string] $SavePlanPaths
+	[string] $SavePlanPaths,
+	[string] $LandedCoretideCommit
 )
 
 $ErrorActionPreference = 'Stop'
@@ -104,6 +106,7 @@ try {
 	if ($Landing) { $invokeParams.Landing = $true }
 	if ($EmitManifest) { $invokeParams.EmitManifest = $true }
 	if ($PSBoundParameters.ContainsKey('SavePlanPaths')) { $invokeParams.SavePlanPaths = $SavePlanPaths }
+	if ($PSBoundParameters.ContainsKey('LandedCoretideCommit')) { $invokeParams.LandedCoretideCommit = $LandedCoretideCommit }
 
 	$envelope = $null
 	if ($EmitManifest) { $invokeParams.Envelope = [ref] $envelope }

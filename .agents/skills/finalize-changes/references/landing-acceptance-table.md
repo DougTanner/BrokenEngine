@@ -10,9 +10,11 @@ diff, before main asks the confirmation.
    repository toplevel>' -Baseline <primary-tip full SHA> -Head <session branch
    tip, or the squashed landing commit when one exists> -Landing -OutputPath
    Temp/finalize-landing-inventory.json`, passing `-SavePlanPaths
-   '<comma-separated paths>'` when the brief carries `Save-plan paths`. Read
-   that JSON result file. Its `landing.reviewed` rows give status, path, old
-   path, and baseline/current modes for that three-dot diff, covering
+   '<comma-separated paths>'` when the brief carries `Save-plan paths` and
+   `-LandedCoretideCommit <coretideCommit>` when it carries the step-9 proven
+   Coretide landing result (`worker.md` step 9). Read that JSON result file.
+   Its `landing.reviewed` rows give status, path, old path, and
+   baseline/current modes for that three-dot diff, covering
    additions/deletions, renames, symlinks, and gitlinks. That list is
    diff-derived and contains no untracked file, so add the untracked files
    declared as authorized additions and reconcile each of them through

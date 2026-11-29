@@ -115,14 +115,10 @@ preparation dispatch recovers `primary.path-overlap` itself under
    - Reconcile the Coretide landing set against the `Projects/Coretide/` rows
      of `landing.reviewed`, and the engine landing set against the rest. When
      this worker's own `Invoke-FinalizeCoretide.ps1 -Prepare` reports `none`
-     (`coretide.no-changes`), each Coretide path of `landing.reviewed` counts
-     as a recorded no-change decision citing that result, because the clone's
-     upstream is the primary Coretide checkout; when the brief carries the
-     step-9 proven Coretide landing result, reconcile each declared Coretide
-     landing-set path missing from `landing.reviewed` against its landed
-     commit's diff from its parent — paths in that diff count as recorded
-     no-change decisions citing both results, while any other missing declared
-     path still blocks.
+     (`coretide.no-changes`) and the brief carries no step-9 proven Coretide
+     landing result, each Coretide path of `landing.reviewed` counts as a
+     recorded no-change decision citing that result, because the clone's
+     upstream is the primary Coretide checkout.
    - Done when every row of that table carries a status.
 4. Run the primary-movement check.
    - A Coretide-only landing skips this step and step 5 and goes to step 6,

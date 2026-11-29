@@ -1,7 +1,7 @@
 # The landing gate, the second repository, Coretide snapshots, and the split save. The landing gate starts on a rebuilt
 # first repository holding RoundSequence.ps1's round snapshot edits, its loop done with -Landing, and the Coretide
 # snapshot part continues in the repository the landing gate left; the second repository and split save parts start
-# their own.
+# their own, and the last part returns to the first repository and its clone.
 param([Parameter(Mandatory)][string] $ScratchRoot)
 . (Join-Path $PSScriptRoot 'ScenarioCommon.ps1')
 
@@ -140,7 +140,7 @@ for ($i = 0; $i -lt 4; $i++) {
 }
 Show 'loop state' (Invoke-Steps $common)
 git -C $clone commit -q -am 'session notes'
-$j = Invoke-Landing $repo $main
+$j = $closedLanding = Invoke-Landing $repo $main
 Assert ($j.status -eq 'pass') 'clone commit of the reviewed bytes: pass'
 git -C $clone reset -q --hard HEAD~1
 Write-Text "$clone/notes.md" "# Notes`n`nDifferent bytes.`n"
@@ -172,3 +172,41 @@ $a = & $call "-EngineBase $main3 -EngineCandidate $session3 -SavePlanPaths '$bot
 Assert ("$a".Trim() -eq 'none') "engine side alone with both paths authorized: $a"
 $a = & $call "-EngineBase $main3 -EngineCandidate $session3 -SavePlanPaths 'Projects/Coretide/Documents/Plans/ChangeWorkflow/Saved.md'"
 Assert ("$a".Trim() -eq 'inventory.review-round-missing') "engine side alone with only the Coretide path authorized: $a"
+git -C $clone3 push -q origin HEAD:main 2>$null; git -C $clone3 fetch -q 2>$null
+Assert ((git -C $clone3 rev-parse '@{upstream}').Trim() -ceq $cand3) 'Coretide upstream holds the landed commit'
+$landed = @('-SavePlanPaths', $both, '-LandedCoretideCommit', $cand3)
+$j = Invoke-Landing $repo3 $main3 $landed
+$rows = @($j.landing.reviewed | ForEach-Object { "$($_.status) $($_.path)" }) -join ', '
+Assert ($j.status -eq 'pass' -and $rows -ceq 'A Documents/Plans/ChangeWorkflow/Saved.md, A Projects/Coretide/Documents/Plans/ChangeWorkflow/Saved.md') "landed Coretide side told its commit: pass with reviewed $rows"
+$checks = @($j.landing.acceptanceSkeleton | ForEach-Object { $_.check }) -join ', '
+Assert ($checks -ceq 'Executable Plan check') "landed Coretide side told its commit: skeleton $checks"
+Write-Text "$repo3/doc.md" "# Doc edited`n"
+git -C $repo3 commit -q -am doc
+$j = Invoke-Landing $repo3 $main3 $landed
+Assert ($j.status -eq 'blocked' -and $j.code -eq 'inventory.review-round-missing') 'landed Coretide side plus an engine doc.md edit: missing'
+git -C $repo3 reset -q --hard $session3
+$m = @(pwsh -NoProfile -NonInteractive -Command "Import-Module $(ConvertTo-Literal $inventoryModule); `$d = Get-SessionChangeInventory -RepositoryRoot $(ConvertTo-Literal $repo3) -Baseline $main3 -Head session -LandedCoretideCommit $cand3; `$d.code; `$d.message")
+Assert ($m[0] -ceq 'inventory.mode-conflict' -and $m[1] -ceq 'The -LandedCoretideCommit option is valid only with -Landing.') "-LandedCoretideCommit without -Landing: $($m -join ' ')"
+Write-Text "$clone3/Documents/Plans/ChangeWorkflow/Saved.md" "# Saved edited`n"
+git -C $clone3 commit -q -am 'saved edit'
+$j = Invoke-Landing $repo3 $main3 $landed
+Assert ($j.status -eq 'blocked' -and $j.code -eq 'inventory.landed-coretide-commit-invalid') 'clone advanced past the landed commit: invalid'
+git -C $clone3 reset -q --hard "$cand3^"
+$j = Invoke-Landing $repo3 $main3 @('-SavePlanPaths', $both)
+Assert ($j.status -eq 'blocked' -and $j.code -eq 'inventory.review-round-missing') 'clone reset to the parent of the landed commit, -LandedCoretideCommit omitted: missing'
+Write-Text "$clone3/notes.md" "# Notes`n`nLanded without the Plan.`n"
+git -C $clone3 commit -q -am 'notes without the Plan'
+git -C $clone3 push -q -f origin HEAD:main 2>$null; git -C $clone3 fetch -q 2>$null
+Assert ((git -C $clone3 rev-parse '@{upstream}').Trim() -ceq (git -C $clone3 rev-parse HEAD).Trim()) 'Coretide upstream holds the landed commit without the Plan'
+$j = Invoke-Landing $repo3 $main3 @('-SavePlanPaths', $both, '-LandedCoretideCommit', (git -C $clone3 rev-parse HEAD).Trim())
+Assert ($j.status -eq 'blocked' -and $j.code -eq 'inventory.review-round-missing') 'landed Coretide commit that never adds the authorized Plan: missing'
+
+'## landed Coretide side after a closed round'
+$landedCommit = $closedLanding.coretide.headSha
+git -C $clone reset -q --hard $landedCommit
+git -C $clone push -q origin HEAD:main 2>$null; git -C $clone fetch -q 2>$null
+Assert ((git -C $clone rev-parse '@{upstream}').Trim() -ceq $landedCommit) 'Coretide upstream holds the closed-round landed commit'
+$j = Invoke-Landing $repo $main @('-LandedCoretideCommit', $landedCommit)
+$before = (@($closedLanding.landing.reviewed | ForEach-Object { "$($_.status) $($_.path)" }) -join ', ') + ' | ' + (@($closedLanding.landing.acceptanceSkeleton | ForEach-Object { $_.check }) -join ', ')
+$after = (@($j.landing.reviewed | ForEach-Object { "$($_.status) $($_.path)" }) -join ', ') + ' | ' + (@($j.landing.acceptanceSkeleton | ForEach-Object { $_.check }) -join ', ')
+Assert ($j.status -eq 'pass' -and $after -ceq $before -and $after -cmatch '(^|, )M Projects/Coretide/notes\.md(,| \|)') "recovery told the landed commit: pass with the reviewed rows and skeleton before landing: $after"

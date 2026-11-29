@@ -63,8 +63,10 @@ No C++, shader, build, `.pack`, replay, or live-verification exposure.
 
 - The review-round message format in the `Get-ChangeWorkflowSteps.ps1` header.
 - Commit message validation in the finalizer scripts.
-- The split `/save-plan` path check, owned by
-  `Documents/Plans/ChangeWorkflow/AcceptLandedCoretideSideInSplitSavePlanLanding.md`.
+- The split `/save-plan` path check and the `-LandedCoretideCommit` Coretide
+  baseline of a `-Landing` inventory (`Get-SessionChangeInventory` and
+  `Get-ReviewRoundCoverageFailure` in
+  `.agents/scripts/SessionChangeInventory.psm1`).
 
 ## Acceptance criteria
 
