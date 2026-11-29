@@ -432,9 +432,12 @@ Under `-Advance` it fast-forwards the session Coretide clone onto its upstream,
 then replays the session branch from `-Baseline` onto the primary tip,
 recording the tip as the session baseline once the replay finishes, even when
 only the restore failed; each side runs only while behind, so a rerun resumes
-at the side still behind. `rebased` and `baseline` describe the session branch:
-`baseline` is the primary tip after a finished replay, else the unchanged
-session baseline.
+at the side still behind. In either mode a rerun also finishes a replay the
+repair stopped. `rebased` true means the session branch's replay finished, and
+`baseline` is then the tip it is onto, except that a blocked result without
+`-Advance` carries none; a `pass` that replayed nothing carries the unchanged
+session baseline. A result a rerun returns while the replay is still stopped
+carries no `primaryTip`, `branch`, or `baseline`.
 
 It emits one compressed JSON line whose schema version is
 `broken-engine-fork-point-repair/v1`, carrying exactly `schemaVersion`,
@@ -443,40 +446,23 @@ It emits one compressed JSON line whose schema version is
 
 | Exit | Status | Codes | Caller action |
 | ---: | --- | --- | --- |
-| 0 | `pass` | `ok` | The session branch was replayed onto `primaryTip` and `baseline` was recorded as the session's new baseline; under `-Advance`, the session is current and `baseline` is its baseline. Continue. |
-| 2 | `blocked` | `fork-point.not-recoverable`, `fork-point.repair-refused` | `fork-point.not-recoverable` (`rebased` false) means the resolved fork point is an ancestor of primary and no changes were made. On `fork-point.repair-refused` without `-Advance`, do not rerun the whole repair when `rebased` is true (replay already completed). Under `-Advance`, resolve a restore conflict or a stopped replay by the procedure below. Otherwise return `message` as a blocker; the JSON fields and `message` report the cause, state, and any recovery command. |
+| 0 | `pass` | `ok` | Continue. |
+| 2 | `blocked` | `fork-point.not-recoverable`, `fork-point.repair-refused` | `fork-point.not-recoverable` (`rebased` false) means the resolved fork point is an ancestor of primary and no changes were made. Under `-Advance`, recover a stopped replay, a restore conflict in the session worktree or its Coretide clone, or a failed baseline write as its `message` directs, under the conflict rules below, and return every other blocked result as a blocker. Without `-Advance`, never rerun the whole repair when `rebased` is true (replay already completed). |
 | 1 | `error` | `session.unresolved` | The session worktree could not be resolved. Return the message as a blocker. |
 
 When repair is needed, the shared helper preserves staged, unstaged, and
 untracked work in a uniquely named stash, replays session commits, and restores
 local work with its index. The stash is retained on success and failure, and is
-never dropped; the helper's diagnostic identifies it by SHA and names this
-procedure. A failed restoration leaves the resulting state for manual
-resolution and, without `-Advance`, does not publish a baseline.
+never dropped; the helper's diagnostic identifies it by SHA and, where Git
+commands finish what a rerun cannot, ends with them. A failed restoration leaves
+the resulting state for manual resolution.
 
-Recovery procedure, by the stash SHA the diagnostic names, each command run
-with `git -C <worktree>` for the worktree it names (the session worktree or its
-Coretide clone):
-
-- Git refused the index (`stash apply --index` reports conflicts in index and
-  restores nothing): run `git stash apply <sha>` without `--index`; staged-only
-  bytes stay in the retained entry's index parent (`<sha>^2`).
-- Partial restore: resolve each conflicted path, then mark it resolved with
-  `git reset -q -- <path>`, leaving the work uncommitted. An untracked path
-  that primary also added keeps primary's bytes; the session's copy is in
-  `<sha>^3`.
-- Stopped replay (`-Advance`, a session commit conflicted): resolve, `git add`
-  the paths, and finish with `git rebase --continue`; when the diagnostic names
-  a stash, restore it with `git stash apply --index <sha>`, following the
-  bullet above that matches any failure; then record the result's `primaryTip`
-  with
-  `git config --worktree --replace-all brokenengine.session.baseline <tip>`,
-  and report it as `baseline` without rerunning `-Advance`.
-
-The sync's `implementer` resolves each conflict under the
-`Reconciliation conflict` bullet of [`worker.md`](worker.md#recovery), reading
-its `changes.exportOutputPaths` as the paths whose `export-output` attribute is
-set and its `tips.livePrimary` as the tip synced onto. Where that bullet aborts
-to a blocker, it aborts a stopped replay with `git rebase --abort` and restores
-any stash as above, or, after a restore conflict, returns blocked with the
-stash retained.
+The sync's `implementer` resolves each conflict under only the hunk-resolution,
+binary-conflict, and abort rules of the `Reconciliation conflict` bullet of
+[`worker.md`](worker.md#recovery), reading its `changes.exportOutputPaths` as
+the paths whose `export-output` attribute is set and its `tips.livePrimary` as
+the tip the replay is onto. Where those rules abort a stopped replay, it uses
+the abandon commands `message` ends with. After a restore conflict, an
+untracked path primary also added keeps primary's bytes. It reports as its
+baseline the `Baseline` of `Get-AgentWorktreeSessionContext`
+(`.agents/scripts/AgentWorktreeSession.psm1`) after its last repair run.

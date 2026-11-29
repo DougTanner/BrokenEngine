@@ -6,6 +6,7 @@ $script:SupportedSessionClients = @('claude', 'codex', 'agy')
 $script:SessionBranchPattern = "^($($script:SupportedSessionClients -join '|'))/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
 $script:TargetBranchConfigKey = 'brokenengine.session.targetBranch'
 $script:BaselineConfigKey = 'brokenengine.session.baseline'
+$script:ForkPointStashFile = 'broken-engine-fork-point-stash'
 
 function Get-AgentWorktreeSupportedClients {
 	return $script:SupportedSessionClients
@@ -201,14 +202,70 @@ function Get-AgentWorktreeSessionContext {
 	}
 }
 
+# The rebase-merge or rebase-apply state directory of a replay in progress in Worktree, or $null.
+function Get-AgentWorktreeRebaseState([string] $Worktree) {
+	foreach ($marker in @('rebase-merge', 'rebase-apply')) {
+		$markerPath = Get-AgentWorktreeGitValue $Worktree @('rev-parse', '--path-format=absolute', '--git-path', $marker) "Git operation marker '$marker'"
+		if (Test-Path -LiteralPath $markerPath) { return $markerPath }
+	}
+	return $null
+}
+
+# The diagnostic of a replay stopped in progress: what to resolve before rerunning, then the commands that abandon it.
+function Format-AgentWorktreeStoppedReplay([string] $Worktree, [string] $Onto, [string] $GitOutput, [string] $Snapshot, [string] $Recovery) {
+	$stopped = "$(& git -C $Worktree rev-parse --verify --quiet REBASE_HEAD 2>$null)".Trim()
+	$unmerged = @(Invoke-AgentGit @('-C', $Worktree, 'diff', '--name-only', '--diff-filter=U'))
+	$quotedWorktree = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Worktree)
+	$abandon = "``git -C '$quotedWorktree' rebase --abort``"
+	if (-not [string]::IsNullOrEmpty($Snapshot)) { $abandon += " then ``git -C '$quotedWorktree' stash apply --index $Snapshot``" }
+	# Git also refuses to continue with no unmerged path left, when a staged resolution was edited again.
+	$pending = ''
+	$resolve = 'Stage your changes'
+	if ($unmerged.Count -ne 0) {
+		$pending = " with unmerged paths: $($unmerged -join ', ')"
+		$resolve = 'Resolve and stage those paths'
+	}
+	return "The replay of '$Worktree' onto $Onto is stopped at commit $stopped$pending; the rebase is left in progress and saved local work was not restored. $resolve, then rerun this command to finish the replay. $GitOutput $Recovery To abandon the replay instead, run in order: $abandon"
+}
+
+# Restores Snapshot with its index. Returns $null, or the diagnostic of a failed restore led by Lead and ending
+# with the command that finishes it, if any: a refused index, or an untracked-only stash whose path primary now
+# tracks, changes nothing, and otherwise the restore is partial.
+function Restore-AgentWorktreeLocalWork([string] $Worktree, [string] $Snapshot, [string] $Lead, [string] $Recovery) {
+	$restoreOutput = @(& git -C $Worktree stash apply --index $Snapshot 2>&1)
+	if ($LASTEXITCODE -eq 0) {
+		[Console]::Error.WriteLine("Restored local work in '$Worktree'. $Recovery")
+		return $null
+	}
+	$quotedWorktree = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Worktree)
+	if (@(Invoke-AgentGit @('-C', $Worktree, 'status', '--porcelain', '--untracked-files=all')).Count -eq 0) {
+		# Only a staged change can make Git refuse the index; a stash without one failed at its untracked files.
+		& git -C $Worktree diff --quiet "$Snapshot^1" "$Snapshot^2"
+		if ($LASTEXITCODE -eq 0) {
+			return "$Lead Git restored nothing because primary now tracks a path the session left untracked; primary's bytes stay, and the session's untracked copies are in $Snapshot^3. $($restoreOutput -join '; ') $Recovery"
+		}
+		return "$Lead Git refused to restore the saved index, so nothing was restored; the staged-only changes are in $Snapshot^2. $($restoreOutput -join '; ') $Recovery Restore the work without its index with: ``git -C '$quotedWorktree' stash apply $Snapshot``"
+	}
+	& git -C $Worktree rev-parse --verify --quiet "$Snapshot^3" *> $null
+	$untracked = if ($LASTEXITCODE -eq 0) { " The session's untracked copies are in $Snapshot^3." } else { '' }
+	$failure = "$Lead The restore is partial.$untracked $($restoreOutput -join '; ') $Recovery"
+	# reset with no path would reset the whole index and unstage the restored work.
+	$unmerged = @(Invoke-AgentGit @('-C', $Worktree, 'diff', '--name-only', '--diff-filter=U'))
+	if ($unmerged.Count -ne 0) {
+		$paths = ($unmerged | ForEach-Object { "'$([Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($_))'" }) -join ' '
+		$failure += " After resolving the conflicted paths, mark them resolved with: ``git -C '$quotedWorktree' --literal-pathspecs reset -q -- $paths``"
+	}
+	return $failure
+}
+
 # Explicit fork-point repair: 'ancestor' means the resolved fork point is still on the primary
 # tip's history, which the repair script treats as a blocker.
 # --fork-point can succeed with no output, so the plain merge-base fallback runs before the guard and
 # --is-ancestor never receives an unset value. Local work is saved before replay and restored with
 # its index afterward; the uniquely named stash remains available even after successful recovery.
-# Advance mode: the caller proves ForkPoint, so the lookup and the ancestor return are skipped, and a
-# replay that stops on a conflict stays in progress with the saved work unrestored, for the caller
-# to resolve.
+# Advance mode: the caller proves ForkPoint, so the lookup and the ancestor return are skipped.
+# In both modes a replay that stops on a conflict stays in progress with the saved work unrestored,
+# its state directory naming that stash, and Resume-AgentWorktreeForkPoint finishes it on a rerun.
 function Repair-AgentWorktreeForkPoint([string] $Worktree, [string] $PrimaryBranch, [string] $PrimaryTip, [string] $Branch, [string] $ForkPoint) {
 	$advance = -not [string]::IsNullOrEmpty($ForkPoint)
 	if ($advance) { $baseline = $ForkPoint }
@@ -219,17 +276,14 @@ function Repair-AgentWorktreeForkPoint([string] $Worktree, [string] $PrimaryBran
 		& git -C $Worktree merge-base --is-ancestor $baseline $PrimaryTip
 		if ($LASTEXITCODE -eq 0) { return [pscustomobject]@{ Outcome = 'ancestor'; ForkPoint = $baseline; Baseline = $baseline } }
 	}
-	$quotedWorktree = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Worktree)
-	$repair = "git -C '$quotedWorktree' rebase --onto $PrimaryTip $baseline $Branch"
-	$refusal = if ($advance) { "Replay '$Worktree' onto $PrimaryTip manually: $repair" }
-		else { "Primary branch '$PrimaryBranch' was rewritten: fork point $baseline is no longer on its history, which is now at $PrimaryTip. Replay this session onto the new tip manually: $repair" }
-	$procedure = 'Recover by the procedure in .agents/skills/finalize-changes/references/scripts.md ### Session fork-point repair.'
+	$refusal = if ($advance) { 'Correct the cause Git reports, then rerun this command.' }
+		else { "Primary branch '$PrimaryBranch' was rewritten: fork point $baseline is no longer on its history, which is now at $PrimaryTip. Correct the cause Git reports, then rerun this command." }
 	Test-AgentWorktreeNoGitOperation $Worktree
 	$snapshot = $null
 	$recovery = ''
 	if (@(Invoke-AgentGit @('-C', $Worktree, 'status', '--porcelain', '-z', '--untracked-files=all')).Count -ne 0) {
 		$tag = "fork-point-recovery-$([guid]::NewGuid()) worktree '$Worktree'"
-		$recovery = "Recovery stash tag: $tag. No recovery stash is automatically dropped. $procedure"
+		$recovery = "Recovery stash tag: $tag. No recovery stash is automatically dropped."
 		try {
 			$saveOutput = @(& git -C $Worktree stash push --include-untracked -m $tag 2>&1)
 			$saveExit = $LASTEXITCODE
@@ -237,44 +291,74 @@ function Repair-AgentWorktreeForkPoint([string] $Worktree, [string] $PrimaryBran
 			$entries = @(Invoke-AgentGit @('-C', $Worktree, 'stash', 'list', '--format=%H%x09%gs') | Where-Object { $_.EndsWith($tag, [StringComparison]::Ordinal) })
 			if ($entries.Count -eq 1) {
 				$snapshot = $entries[0].Split("`t")[0]
-				$recovery = "Retained recovery stash $snapshot (tag: $tag). $procedure"
+				$recovery = "Retained recovery stash $snapshot (tag: $tag). No recovery stash is automatically dropped."
 			}
 			if ($saveExit -ne 0 -or $null -eq $snapshot) { throw "Stash save did not complete with an identified snapshot: $($saveOutput -join '; ')" }
 			if (@(Invoke-AgentGit @('-C', $Worktree, 'status', '--porcelain', '-z', '--untracked-files=all')).Count -ne 0) { throw 'Stash save left local changes in the worktree.' }
 		}
 		catch { throw "Could not preserve local work in '$Worktree'; no rebase was started. $($_.Exception.Message) $recovery" }
 	}
-	$rebaseOutput = @(& git -C $Worktree rebase --onto $PrimaryTip $baseline $Branch 2>&1)
+	# Git's merge-conflict advice would tell the operator to continue in Git, which skips the restore and the baseline.
+	$rebaseOutput = @(& git -C $Worktree -c advice.mergeConflict=false rebase --onto $PrimaryTip $baseline $Branch 2>&1)
 	if ($LASTEXITCODE -ne 0) {
-		$aborted = $false
-		foreach ($marker in @('rebase-merge', 'rebase-apply')) {
-			$markerPath = Get-AgentWorktreeGitValue $Worktree @('rev-parse', '--path-format=absolute', '--git-path', $marker) "Git operation marker '$marker'"
-			if (-not (Test-Path -LiteralPath $markerPath)) { continue }
-			if ($advance) {
-				$stopped = "$(& git -C $Worktree rev-parse --verify --quiet REBASE_HEAD 2>$null)".Trim()
-				throw "Replaying '$Worktree' onto $PrimaryTip stopped with a conflict at commit $stopped; the rebase is left in progress and saved local work was not restored. $($rebaseOutput -join '; ') $recovery"
-			}
-			$abortOutput = @(& git -C $Worktree rebase --abort 2>&1)
-			if ($LASTEXITCODE -ne 0) { throw "Replaying this session failed, and abort failed, so '$Worktree' is left mid-rebase. No saved local work was applied. Roll it back manually: git -C '$quotedWorktree' rebase --abort. $($abortOutput -join '; ') $recovery $refusal" }
-			$aborted = $true
-			break
+		$state = Get-AgentWorktreeRebaseState $Worktree
+		if ($null -ne $state) {
+			# Git removes the file with its state directory when the replay finishes or is aborted.
+			[IO.File]::WriteAllText((Join-Path $state $script:ForkPointStashFile), "$snapshot")
+			throw (Format-AgentWorktreeStoppedReplay $Worktree $PrimaryTip ($rebaseOutput -join '; ') $snapshot $recovery)
 		}
 		if ($null -ne $snapshot) {
-			$restoreOutput = @(& git -C $Worktree stash apply --index $snapshot 2>&1)
-			if ($LASTEXITCODE -ne 0) { throw "Replaying this session failed (aborted: $aborted), and restoring saved local work also failed in '$Worktree'; restoration may be partial. $($restoreOutput -join '; ') $recovery" }
+			$failure = Restore-AgentWorktreeLocalWork $Worktree $snapshot "Git refused to start replaying this session, and restoring saved local work also failed in '$Worktree'." $recovery
+			if ($null -ne $failure) { throw $failure }
 		}
-		throw "Replaying this session failed (aborted: $aborted); saved local work was restored when present. $($rebaseOutput -join '; ') $recovery $refusal"
+		throw "Git refused to start replaying this session; saved local work was restored when present. $($rebaseOutput -join '; ') $recovery $refusal"
 	}
 	if ($null -ne $snapshot) {
-		$restoreOutput = @(& git -C $Worktree stash apply --index $snapshot 2>&1)
-		if ($LASTEXITCODE -ne 0) {
-			$failure = [Exception]::new("The rebase completed onto $PrimaryTip, but restoring saved local work failed in '$Worktree'; the rebased branch and partial restoration were preserved. $($restoreOutput -join '; ') $recovery")
+		$message = Restore-AgentWorktreeLocalWork $Worktree $snapshot "The rebase completed onto $PrimaryTip, but restoring saved local work failed in '$Worktree'; the rebased branch was preserved." $recovery
+		if ($null -ne $message) {
+			$failure = [Exception]::new($message)
 			$failure.Data['Rebased'] = $true
 			throw $failure
 		}
-		[Console]::Error.WriteLine("Restored local work in '$Worktree'. $recovery")
 	}
 	return [pscustomobject]@{ Outcome = 'rebased'; ForkPoint = $baseline; Baseline = $PrimaryTip }
 }
 
-Export-ModuleMember -Function Get-AgentWorktreeSupportedClients, Get-AgentWorktreeSessionId, Format-AgentWorktreeReattachCommand, Get-AgentWorktreePrimaryCheckout, Get-AgentWorktreePrimaryIdentity, Get-AgentWorktreeRecords, Test-AgentWorktreeNoGitOperation, Test-AgentWorktreeAncestor, Set-AgentWorktreeSessionConfig, Get-AgentWorktreeSessionContext, Repair-AgentWorktreeForkPoint
+# Finishes a replay Repair-AgentWorktreeForkPoint stopped in the worktree whose top level Worktree resolves to,
+# then restores the stash its state directory names. Returns $null outside Git or when no replay carries that file,
+# such as another tool's rebase; a stop throws its diagnostic, and a failed restore throws with Data Rebased and Baseline.
+function Resume-AgentWorktreeForkPoint([string] $Worktree) {
+	$top = @(& git -C $Worktree rev-parse --show-toplevel 2>$null)
+	if ($LASTEXITCODE -ne 0 -or $top.Count -ne 1) { return $null }
+	$Worktree = Get-AgentCanonicalPath $top[0].Trim()
+	$state = Get-AgentWorktreeRebaseState $Worktree
+	if ($null -eq $state) { return $null }
+	$stashFile = Join-Path $state $script:ForkPointStashFile
+	if (-not (Test-Path -LiteralPath $stashFile -PathType Leaf)) { return $null }
+	$snapshot = [IO.File]::ReadAllText($stashFile).Trim()
+	$onto = [IO.File]::ReadAllText((Join-Path $state 'onto')).Trim()
+	$recovery = if ([string]::IsNullOrEmpty($snapshot)) { '' } else { "Retained recovery stash $snapshot. No recovery stash is automatically dropped." }
+	if (@(Invoke-AgentGit @('-C', $Worktree, 'diff', '--name-only', '--diff-filter=U')).Count -ne 0) {
+		throw (Format-AgentWorktreeStoppedReplay $Worktree $onto '' $snapshot $recovery)
+	}
+	# GIT_EDITOR outranks core.editor, so only it keeps the continue from opening an editor.
+	$editor = $env:GIT_EDITOR
+	$env:GIT_EDITOR = 'true'
+	try { $continueOutput = @(& git -C $Worktree -c advice.mergeConflict=false rebase --continue 2>&1) }
+	finally { $env:GIT_EDITOR = $editor }
+	if ($null -ne (Get-AgentWorktreeRebaseState $Worktree)) {
+		throw (Format-AgentWorktreeStoppedReplay $Worktree $onto ($continueOutput -join '; ') $snapshot $recovery)
+	}
+	if (-not [string]::IsNullOrEmpty($snapshot)) {
+		$message = Restore-AgentWorktreeLocalWork $Worktree $snapshot "The replay finished onto $onto, but restoring saved local work failed in '$Worktree'; the rebased branch was preserved." $recovery
+		if ($null -ne $message) {
+			$failure = [Exception]::new($message)
+			$failure.Data['Rebased'] = $true
+			$failure.Data['Baseline'] = $onto
+			throw $failure
+		}
+	}
+	return [pscustomobject]@{ Outcome = 'rebased'; ForkPoint = $null; Baseline = $onto }
+}
+
+Export-ModuleMember -Function Get-AgentWorktreeSupportedClients, Get-AgentWorktreeSessionId, Format-AgentWorktreeReattachCommand, Get-AgentWorktreePrimaryCheckout, Get-AgentWorktreePrimaryIdentity, Get-AgentWorktreeRecords, Test-AgentWorktreeNoGitOperation, Test-AgentWorktreeAncestor, Set-AgentWorktreeSessionConfig, Get-AgentWorktreeSessionContext, Repair-AgentWorktreeForkPoint, Resume-AgentWorktreeForkPoint

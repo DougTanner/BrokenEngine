@@ -1,7 +1,8 @@
 # The session sync before a review round: the step script's sync row and -StartRound refusals on a session branch that
 # primary or the Coretide upstream moved past, Repair-SessionForkPoint.ps1 -Advance and its refusals, the review the
-# next round owes a conflict resolution, and the plain repair mode's unchanged blocker. Each session is a linked
-# worktree on a claude/<uuid> branch of a scratch primary repository; the repair runs with it as working directory.
+# next round owes a conflict resolution, a stopped replay in either mode finished by rerunning the repair, the commands
+# a diagnostic ends with for what a rerun cannot finish, and the plain repair mode's unchanged blocker. Each session is a
+# linked worktree on a claude/<uuid> branch of a scratch primary repository; the repair runs with it as working directory.
 param([Parameter(Mandatory)][string] $ScratchRoot)
 . (Join-Path $PSScriptRoot 'ScenarioCommon.ps1')
 $repairScript = Join-Path $script:Wt '.agents/scripts/Repair-SessionForkPoint.ps1'
@@ -64,10 +65,29 @@ function Test-SyncRow([object] $Run, [string] $Baseline) {
 }
 function Test-PrepareRows([object] $Run) { return $Run.Code -eq 0 -and $Run.Text -match 'Invoke-StaticChecks\.ps1' -and $Run.Text -match '-StartRound' -and $Run.Text -notmatch 'Repair-SessionForkPoint' }
 function Get-ConfigBaseline([string] $Session) { return "$(git -C $Session config --worktree --get brokenengine.session.baseline)".Trim() }
-function Clear-Unmerged([string] $Repo) {
-	$unmerged = @(git -C $Repo diff --name-only --diff-filter=U)
-	if ($unmerged.Count -ne 0) { git -C $Repo reset -q -- @unmerged }
+# The last backtick-delimited command in Message matching Pattern, or ''.
+function Get-Emitted([string] $Message, [string] $Pattern) {
+	$commands = @([regex]::Matches($Message, '`([^`]+)`') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $_ -match $Pattern })
+	if ($commands.Count -eq 0) { return '' }
+	return $commands[-1]
 }
+function Test-EndsWithCommand([string] $Message, [string] $Command) { return $Command -ne '' -and $Message.EndsWith("``$Command``", [StringComparison]::Ordinal) }
+# Runs an emitted command verbatim in a child shell; returns its exit code.
+function Invoke-Emitted([string] $Command) {
+	pwsh -NoProfile -NonInteractive -Command $Command 2>&1 | Out-Host
+	return $LASTEXITCODE
+}
+# Runs the reset command Message ends with and asserts that it marked the restore conflicts in Repo resolved.
+function Invoke-EmittedReset([string] $Message, [string] $Repo, [string] $Name) {
+	$reset = Get-Emitted $Message 'reset -q --'
+	Assert (Test-EndsWithCommand $Message $reset) "$Name`: the message ends with the reset command it emits"
+	$resetExit = Invoke-Emitted $reset
+	$unmerged = @(git -C $Repo diff --name-only --diff-filter=U)
+	$diffExit = $LASTEXITCODE
+	Assert ($resetExit -eq 0 -and $diffExit -eq 0 -and $unmerged.Count -eq 0) "$Name`: the emitted reset exits 0 and leaves no unmerged path"
+}
+function Get-StashFile([string] $Repo) { return Join-Path (git -C $Repo rev-parse --path-format=absolute --git-path rebase-merge) 'broken-engine-fork-point-stash' }
+function Test-Rebasing([string] $Repo) { return Test-Path -LiteralPath (git -C $Repo rev-parse --path-format=absolute --git-path rebase-merge) }
 
 $doc = "# Doc`n`nFirst paragraph.`n`nSecond paragraph.`n"
 $sessionDoc = "# Doc`n`nFirst paragraph, session.`n`nSecond paragraph.`n"
@@ -109,7 +129,7 @@ foreach ($variant in @('merged', 'keep')) {
 	$r = Start-Round $s $m1 2
 	Assert ($r.Code -eq 2 -and @($r.Text -split "`n").Count -eq 1 -and $r.Text -match "doc\.md.*engine-$variant-session.*resolve each unmerged path and mark it resolved" -and (Get-RefTip $s) -eq $tip) "-StartRound ($variant) with doc.md unmerged exits 2 with one line naming the path, the worktree, and the action, ref unchanged"
 	Write-Text "$s/doc.md" $(if ($variant -eq 'merged') { $mergedDoc } else { $sessionDoc })
-	Clear-Unmerged $s
+	Invoke-EmittedReset $a.Json.message $s "-Advance ($variant) restore conflict"
 	$r = Start-Round $s $c.B0 2
 	Assert ($r.Code -eq 2 -and $r.Text -match $m1) "-StartRound ($variant) with the old -Baseline exits 2 naming the new tip"
 	$d = Get-Default $s $m1
@@ -141,9 +161,9 @@ foreach ($variant in @('edit', 'delete')) {
 	[void] (Close-Round $s $r1.Sha ($r1.Template -replace '<severity>', 'none'))
 	if ($variant -eq 'delete') { Remove-Item -LiteralPath "$($c.Primary)/a.cpp"; $m1 = Add-PrimaryCommit $c.Primary @{} }
 	else { $m1 = Add-PrimaryCommit $c.Primary @{ 'a.cpp' = "int Add(int a, int b) { return a + b + 2; }`n" } }
-	[void] (Invoke-Repair $s @('-Advance', '-Baseline', $c.B0))
+	$a = Invoke-Repair $s @('-Advance', '-Baseline', $c.B0)
 	Write-Text "$s/a.cpp" $sessionCpp
-	Clear-Unmerged $s
+	Invoke-EmittedReset $a.Json.message $s "-Advance (kept over a primary $variant) restore conflict"
 	if ($variant -eq 'delete') {
 		$d = Get-Default $s $m1
 		Show 'default run (kept over a delete)' $d
@@ -165,27 +185,66 @@ $a = Invoke-Repair $s @('-Advance', '-Baseline', $c.B0)
 $tagged = @(git -C $s stash list --format=%gs | Where-Object { $_ -match "^On claude/[^:]+: fork-point-recovery-" })
 Assert ($a.Code -eq 0 -and $a.Json.code -eq 'ok' -and $a.Json.baseline -eq $m1 -and $tagged.Count -eq 1) 'a clean sync exits 0 with ok and keeps its tagged stash entry'
 
-'## a session commit replayed onto primary stops at its conflict'
-$c = New-SessionCase 'engine-commit' @{ 'doc.md' = $doc; 'other.md' = "# Other`n" }
+'## a refused index restores nothing and ends with the plain apply; an untracked-only collision emits no command'
+$c = New-SessionCase 'engine-index' @{ 'doc.md' = $doc }
 $s = $c.Session
-Write-Text "$s/doc.md" $sessionDoc
-git -C $s commit -q -am 'session commit'
-Write-Text "$s/extra.md" "# Extra`n"
+Write-Text "$s/doc.md" "# Doc`n`nFirst paragraph.`n`nSecond paragraph, session.`n"
+git -C $s add doc.md
 $m1 = Add-PrimaryCommit $c.Primary @{ 'doc.md' = $primaryDoc }
 $a = Invoke-Repair $s @('-Advance', '-Baseline', $c.B0)
-$rebasing = Test-Path -LiteralPath (git -C $s rev-parse --path-format=absolute --git-path rebase-merge)
-Assert ($a.Code -eq 2 -and $a.Json.rebased -eq $false -and $a.Json.primaryTip -eq $m1 -and $rebasing -and -not (Test-Path -LiteralPath "$s/extra.md")) 'the replay stops at the conflict with the rebase in progress, the work unrestored, and primaryTip the new tip'
+$apply = Get-Emitted $a.Json.message 'stash apply [0-9a-f]{40}$'
+$stash = [regex]::Match($apply, '[0-9a-f]{40}$').Value
+Assert ($a.Code -eq 2 -and $a.Json.code -eq 'fork-point.repair-refused' -and $a.Json.rebased -eq $true -and $a.Json.baseline -eq $m1 -and (Get-ConfigBaseline $s) -eq $m1 -and $a.Json.message -match 'saved index' -and $a.Json.message -match "$stash\^2" -and (Test-EndsWithCommand $a.Json.message $apply)) '-Advance with a refused index exits 2, rebased, the new tip recorded, naming <sha>^2 and ending with the plain apply'
+$exit = Invoke-Emitted $apply
+$docText = [IO.File]::ReadAllText("$s/doc.md")
+Assert ($exit -eq 0 -and $docText -match 'First paragraph, primary\.' -and $docText -match 'Second paragraph, session\.' -and @(git -C $s stash list --format=%H) -contains $stash) 'the emitted plain apply exits 0 with both edits in doc.md and the tagged stash still listed'
+git -C $s reset -q --hard
+Write-Text "$s/extra.md" "# Extra, session`n"
+$m2 = Add-PrimaryCommit $c.Primary @{ 'extra.md' = "# Extra, primary`n" }
+$a = Invoke-Repair $s @('-Advance', '-Baseline', $m1)
+Assert ($a.Code -eq 2 -and $a.Json.rebased -eq $true -and $a.Json.baseline -eq $m2 -and $a.Json.message -match '[0-9a-f]{40}\^3' -and $a.Json.message -notmatch 'saved index' -and (Get-Emitted $a.Json.message '^git ') -eq '' -and [IO.File]::ReadAllText("$s/extra.md") -match 'Extra, primary') 'an untracked-only stash whose path primary now tracks exits 2, rebased, keeping primary''s bytes, naming <sha>^3, and emitting no command'
+
+'## a session commit replayed onto primary stops at its conflict, and reruns finish it'
+$c = New-SessionCase 'engine-commit' @{ 'doc.md' = $doc; 'other.md' = "# Other`n"; 'staged.md' = "# Staged`n"; 'unstaged.md' = "# Unstaged`n" }
+$s = $c.Session
+$branch = (git -C $s branch --show-current).Trim()
+Write-Text "$s/doc.md" $sessionDoc
+git -C $s commit -q -am 'session doc commit'
+Write-Text "$s/other.md" "# Other`n`nSession edit.`n"
+git -C $s commit -q -am 'session other commit'
+Write-Text "$s/staged.md" "# Staged`n`nLocal.`n"
+git -C $s add staged.md
+Write-Text "$s/unstaged.md" "# Unstaged`n`nLocal.`n"
+Write-Text "$s/extra.md" "# Extra`n"
+$m1 = Add-PrimaryCommit $c.Primary @{ 'doc.md' = $primaryDoc; 'other.md' = "# Other`n`nPrimary edit.`n" }
+$a = Invoke-Repair $s @('-Advance', '-Baseline', $c.B0)
+$stash = [regex]::Match("$($a.Json.message)", 'Retained recovery stash ([0-9a-f]{40})').Groups[1].Value
+$stashFile = Get-StashFile $s
+$recorded = if (Test-Path -LiteralPath $stashFile) { [IO.File]::ReadAllText($stashFile) } else { $null }
+$tagged = @(git -C $s stash list --format='%H %gs' | Where-Object { $_ -match "^$stash On claude/[^:]+: fork-point-recovery-" })
+Assert ($a.Code -eq 2 -and $a.Json.code -eq 'fork-point.repair-refused' -and $a.Json.rebased -eq $false -and $a.Json.primaryTip -eq $m1 -and (Test-Rebasing $s) -and -not (Test-Path -LiteralPath "$s/extra.md") -and $stash -and $recorded -ceq $stash -and $tagged.Count -eq 1) 'the replay stops at the conflict with the rebase in progress, the work unrestored, primaryTip the new tip, and the stash file naming the tagged stash the message names'
 $tip = Get-RefTip $s
 $r = Start-Round $s $c.B0 2
 Assert ($r.Code -eq 2 -and @($r.Text -split "`n").Count -eq 1 -and $r.Text -match 'rebase-merge.*engine-commit-session.*finish or abort' -and (Get-RefTip $s) -eq $tip) '-StartRound while the replay is stopped exits 2 with one line naming the marker, the worktree, and the action, ref unchanged'
 Write-Text "$s/doc.md" $mergedDoc
+$head = (git -C $s rev-parse HEAD).Trim()
+$a = Invoke-Repair $s @('-Advance', '-Baseline', $c.B0)
+Assert ($a.Code -eq 2 -and $a.Json.message -match 'doc\.md' -and (Test-Rebasing $s) -and (git -C $s rev-parse HEAD).Trim() -eq $head) 'a rerun with doc.md resolved but not staged exits 2 naming it, the rebase in progress and HEAD unchanged'
+$m2 = Add-PrimaryCommit $c.Primary @{ 'late.md' = "# Late`n" }
 git -C $s add doc.md
-git -C $s -c core.editor=true rebase --continue 2>$null | Out-Null
-$stash = @(git -C $s stash list --format='%H%x09%gs' | Where-Object { $_ -match 'fork-point-recovery-' })[0].Split("`t")[0]
-git -C $s stash apply --index $stash 2>$null | Out-Null
-git -C $s config --worktree --replace-all brokenengine.session.baseline $a.Json.primaryTip
+$env:GIT_EDITOR = 'false'
+$a = Invoke-Repair $s @('-Advance', '-Baseline', $c.B0)
+Assert ($a.Code -eq 2 -and $a.Json.message -match 'other\.md' -and $null -eq $a.Json.primaryTip -and $null -eq $a.Json.branch -and $null -eq $a.Json.baseline -and (Test-Rebasing $s)) 'a rerun with doc.md staged stops at the second conflict with null primaryTip, branch, and baseline'
+Write-Text "$s/other.md" "# Other`n`nPrimary and session edit.`n"
+git -C $s add other.md
+$a = Invoke-Repair $s @('-Advance', '-Baseline', $c.B0)
+Remove-Item Env:GIT_EDITOR
+$staged = @(git -C $s diff --cached --name-only)
+$unstaged = @(git -C $s diff --name-only)
+Assert ($a.Code -eq 0 -and $a.Json.code -eq 'ok' -and $a.Json.rebased -eq $true -and $a.Json.baseline -eq $m1 -and (Get-ConfigBaseline $s) -eq $m1 -and $a.Json.primaryTip -eq $m2 -and -not (Test-Rebasing $s) -and (git -C $s branch --show-current).Trim() -eq $branch) 'the last rerun exits 0 with baseline the first primaryTip, primaryTip the later tip, and the session branch checked out'
+Assert (($staged -join ',') -eq 'staged.md' -and ($unstaged -join ',') -eq 'unstaged.md' -and (Test-Path -LiteralPath "$s/extra.md") -and @(git -C $s stash list --format=%H) -contains $stash) 'the staged, unstaged, and untracked work is restored with its index and the tagged stash still listed'
 $d = Get-Default $s $m1
-Assert ((Get-ConfigBaseline $s) -eq $m1 -and (Test-Path -LiteralPath "$s/extra.md") -and (Test-PrepareRows $d)) 'after the finish, restore, and record, the default run with the new baseline prints the prepare rows and -StartRound'
+Assert (Test-SyncRow $d $m1) 'the default run with the recorded baseline prints the sync row while primary is past it'
 
 '# Coretide side'
 $notes = "# Notes`n`nFirst paragraph.`n`nSecond paragraph.`n"
@@ -209,7 +268,7 @@ foreach ($variant in @('merged', 'keep')) {
 	$a = Invoke-Repair $s @('-Advance', '-Baseline', $c.B0)
 	Assert ($a.Code -eq 2 -and $a.Json.message -match [regex]::Escape('Coretide clone') -and $a.Json.rebased -eq $false -and $a.Json.baseline -eq $c.B0 -and (git -C $s rev-parse HEAD).Trim() -eq $head -and (git -C $clone rev-parse HEAD).Trim() -eq $u1) "-Advance ($variant): the clone restore conflict exits 2 naming the clone, the engine unchanged"
 	Write-Text "$clone/notes.md" $(if ($variant -eq 'merged') { "# Notes`n`nFirst paragraph, upstream and session.`n`nSecond paragraph.`n" } else { "# Notes`n`nFirst paragraph, session.`n`nSecond paragraph.`n" })
-	Clear-Unmerged $clone
+	Invoke-EmittedReset $a.Json.message $clone "-Advance ($variant) clone restore conflict"
 	if ($variant -eq 'merged') {
 		$a = Invoke-Repair $s @('-Advance', '-Baseline', $c.B0)
 		Assert ($a.Code -eq 0 -and $a.Json.rebased -eq $true -and $a.Json.baseline -eq $baseline) 'after the clone resolution a rerun syncs the engine'
@@ -252,3 +311,35 @@ Write-Text "$s/doc.md" $sessionDoc
 $before = Get-RepoState $s
 $a = Invoke-Repair $s
 Assert ($a.Code -eq 2 -and $a.Json.code -eq 'fork-point.not-recoverable' -and $a.Json.schemaVersion -eq 'broken-engine-fork-point-repair/v1' -and $a.Json.rebased -eq $false -and (Get-RepoState $s) -eq $before) 'without -Advance the repair still reports fork-point.not-recoverable and changes nothing'
+
+'## a rewritten primary stops the plain replay at a conflict'
+$c = New-SessionCase 'plain-stopped' @{ 'doc.md' = $doc; 'notes.md' = "# Notes`n" }
+$s = $c.Session
+Write-Text "$s/doc.md" $sessionDoc
+git -C $s commit -q -am 'session commit'
+$sessionTip = (git -C $s rev-parse HEAD).Trim()
+Write-Text "$s/notes.md" "# Notes`n`nLocal.`n"
+git -C $s add notes.md
+Write-Text "$s/extra.md" "# Extra`n"
+Write-Text "$($c.Primary)/doc.md" $primaryDoc
+git -C $c.Primary commit -q -a --amend -m 'rewritten baseline'
+$amended = (git -C $c.Primary rev-parse main).Trim()
+$a = Invoke-Repair $s
+$abort = Get-Emitted $a.Json.message 'rebase --abort$'
+$apply = Get-Emitted $a.Json.message 'stash apply --index [0-9a-f]{40}$'
+$stash = [regex]::Match($apply, '[0-9a-f]{40}$').Value
+Assert ($a.Code -eq 2 -and $a.Json.code -eq 'fork-point.repair-refused' -and (Test-Rebasing $s) -and $abort -and (Test-EndsWithCommand $a.Json.message $apply)) 'the plain replay stops at the conflict with the rebase in progress, ending with the abandon commands'
+[void] (Invoke-Emitted $abort)
+[void] (Invoke-Emitted $apply)
+Assert (-not (Test-Rebasing $s) -and (git -C $s rev-parse HEAD).Trim() -eq $sessionTip -and (@(git -C $s diff --cached --name-only) -join ',') -eq 'notes.md' -and (Test-Path -LiteralPath "$s/extra.md") -and @(git -C $s stash list --format=%H) -contains $stash) 'the abandon commands leave no rebase, HEAD at the session tip, the local work restored with its index, and the stash listed'
+git -C $s reset -q --hard
+Remove-Item -LiteralPath "$s/extra.md"
+$a = Invoke-Repair $s
+$stashFile = Get-StashFile $s
+$recorded = if (Test-Path -LiteralPath $stashFile) { [IO.File]::ReadAllText($stashFile) } else { $null }
+Assert ($a.Code -eq 2 -and (Test-Rebasing $s) -and $recorded -ceq '' -and $a.Json.message -notmatch 'stash apply') 'a clean run stops again with an empty stash file and no apply command'
+Write-Text "$s/doc.md" $mergedDoc
+git -C $s add doc.md
+$a = Invoke-Repair $s
+$status = @(git -C $s status --porcelain)
+Assert ($a.Code -eq 0 -and $a.Json.code -eq 'ok' -and $a.Json.baseline -eq $amended -and (Get-ConfigBaseline $s) -eq $amended -and $status.Count -eq 0 -and @(git -C $s stash list --format=%H) -contains $stash) 'the rerun finishes the plain replay onto the amended tip, records it, restores nothing of the first stash, and keeps it listed'

@@ -3,7 +3,9 @@
 # baseline in Git worktree config. Run it from the session worktree root. `/finalize-changes` and
 # the diverged-session block message of `/next-plan`'s claim script are its documented callers.
 # -Advance -Baseline <session baseline> instead brings a session that primary or the Coretide
-# upstream moved past forward, the clone first; the step script's sync row is its caller. Contract:
+# upstream moved past forward, the clone first; the step script's sync row is its caller. In both
+# modes a replay that stops on a conflict stays in progress, and rerunning the same command after
+# resolving and staging the conflicted paths finishes it. Contract:
 # .agents/skills/finalize-changes/references/scripts.md ### Session fork-point repair.
 [CmdletBinding(DefaultParameterSetName = 'Repair')]
 param(
@@ -30,7 +32,31 @@ function Complete-ForkPointRepair([int] $ExitCode, [string] $Status, [string] $C
 	exit $ExitCode
 }
 
+# Records Tip, the commit a finished replay is onto, as the session baseline and completes. Failure is a restore
+# failure after the replay, which only -Advance passes, still recording Tip so a rerun skips the synced side.
+function Complete-FinishedReplay([string] $Tip, $ForkPoint, [string] $Failure) {
+	$replayed = "Replayed branch '$($context.Branch)'$(if ($null -ne $ForkPoint) { " from fork point $ForkPoint" }) onto $Tip"
+	try { Set-AgentWorktreeSessionConfig -Worktree $context.Worktree -Baseline $Tip }
+	catch {
+		$quotedWorktree = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($context.Worktree)
+		$reported = if ($Advance) { $Tip } else { $null }
+		Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "$replayed, but recording the new baseline in Git worktree config failed: $($_.Exception.Message) $Failure Record it manually with: ``git -C '$quotedWorktree' config --worktree --replace-all brokenengine.session.baseline $Tip``" $context $ForkPoint $reported $true
+	}
+	if (-not [string]::IsNullOrEmpty($Failure)) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "Replay target $Tip was recorded as the new baseline. $Failure" $context $ForkPoint $Tip $true }
+	Complete-ForkPointRepair 0 'pass' 'ok' "$replayed, and recorded that tip as the new baseline." $context $ForkPoint $Tip $true
+}
+
 Import-Module (Join-Path $PSScriptRoot 'AgentWorktreeSession.psm1') -Force -DisableNameChecking
+
+# A replay this repair stopped is finished before session resolution, which fails while Git has HEAD detached.
+$resume = $null
+$resumeFailure = ''
+try { $resume = Resume-AgentWorktreeForkPoint (Get-Location).Path }
+catch {
+	if ($_.Exception.Data['Rebased'] -ne $true) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' $_.Exception.Message }
+	$resumeFailure = $_.Exception.Message
+	$resume = [pscustomobject]@{ Outcome = 'rebased'; ForkPoint = $null; Baseline = $_.Exception.Data['Baseline'] }
+}
 
 $context = $null
 try { $context = Get-AgentWorktreeSessionContext }
@@ -42,6 +68,7 @@ if ($Advance) {
 	$worktree = $context.Worktree
 	$unchanged = $context.Baseline
 	if ($null -eq $context.SessionId) { Complete-ForkPointRepair 1 'error' 'session.unresolved' "'$worktree' is on branch '$($context.Branch)', not a session branch, so nothing was changed." $context -Baseline $unchanged }
+	if ($null -ne $resume) { Complete-FinishedReplay $resume.Baseline $null $resumeFailure }
 	if ((Get-ReviewRoundState -RepositoryRoot $worktree -ChainOnly).Open) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "A review round is open in '$worktree'; close it before syncing. Nothing was changed." $context -Baseline $unchanged }
 	# A commit replay starts only from a proven fork point: the session baseline main recorded, while it is still the
 	# merge base of HEAD and the primary tip. After a rewrite of primary they differ, and the plain mode applies.
@@ -76,31 +103,28 @@ if ($Advance) {
 				$cloneSynced = $true
 			}
 		}
-		catch { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "Syncing the session Coretide clone '$coretide' failed, so the session branch was not synced: $($_.Exception.Message) After resolving the clone, rerun this command." $context -Baseline $unchanged }
+		catch { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "Syncing the session Coretide clone '$coretide' failed, so the session branch was not synced; after resolving the clone, rerun this command. $($_.Exception.Message)" $context -Baseline $unchanged }
 	}
 	if (-not $engineBehind) {
 		$summary = if ($cloneSynced) { "Fast-forwarded the session Coretide clone '$coretide' onto its upstream; the session branch already holds primary tip $($context.PrimaryTip)." } else { 'Neither the session branch nor the Coretide clone is behind; nothing was changed.' }
 		Complete-ForkPointRepair 0 'pass' 'ok' $summary $context -Baseline $unchanged
 	}
-	$failure = $null
+	$failure = ''
 	try { [void] (Repair-AgentWorktreeForkPoint $worktree $context.PrimaryBranch $context.PrimaryTip $context.Branch $forkPoint) }
 	catch {
 		if ($_.Exception.Data['Rebased'] -ne $true) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' $_.Exception.Message $context $forkPoint $unchanged $false }
 		$failure = $_.Exception.Message
 	}
-	# A finished replay records the tip even when only the restore failed, so a rerun skips the synced side.
-	try { Set-AgentWorktreeSessionConfig -Worktree $worktree -Baseline $context.PrimaryTip }
-	catch {
-		$quotedWorktree = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($worktree)
-		Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "Replayed branch '$($context.Branch)' from $forkPoint onto primary tip $($context.PrimaryTip), but recording the new baseline in Git worktree config failed: $($_.Exception.Message) Record it manually with: git -C '$quotedWorktree' config --worktree --replace-all brokenengine.session.baseline $($context.PrimaryTip) $failure" $context $forkPoint $context.PrimaryTip $true
-	}
-	if ($null -ne $failure) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "$failure Primary tip $($context.PrimaryTip) was recorded as the new baseline." $context $forkPoint $context.PrimaryTip $true }
-	Complete-ForkPointRepair 0 'pass' 'ok' "Replayed branch '$($context.Branch)' from $forkPoint onto primary tip $($context.PrimaryTip), and recorded that tip as the new baseline." $context $forkPoint $context.PrimaryTip $true
+	Complete-FinishedReplay $context.PrimaryTip $forkPoint $failure
 }
 
-$repair = $null
-try { $repair = Repair-AgentWorktreeForkPoint $context.Worktree $context.PrimaryBranch $context.PrimaryTip $context.Branch }
-catch { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' $_.Exception.Message $context -Rebased ($_.Exception.Data['Rebased'] -eq $true) }
+# Without -Advance a restore failure after a finished replay records no baseline.
+$repair = $resume
+if (-not [string]::IsNullOrEmpty($resumeFailure)) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' $resumeFailure $context -Rebased $true }
+if ($null -eq $repair) {
+	try { $repair = Repair-AgentWorktreeForkPoint $context.Worktree $context.PrimaryBranch $context.PrimaryTip $context.Branch }
+	catch { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' $_.Exception.Message $context -Rebased ($_.Exception.Data['Rebased'] -eq $true) }
+}
 
 # This caller runs only because the primary branch was rewritten. An ancestor fork
 # point therefore means the pre-rewrite tip has expired from the reflog and the true fork point is
@@ -108,9 +132,4 @@ catch { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' $_.Exce
 if ($repair.Outcome -cne 'rebased') {
 	Complete-ForkPointRepair 2 'blocked' 'fork-point.not-recoverable' "Fork point $($repair.ForkPoint) is still an ancestor of primary tip $($context.PrimaryTip), so the pre-rewrite fork point is unrecoverable and nothing was changed." $context $repair.ForkPoint $repair.Baseline $false
 }
-try { Set-AgentWorktreeSessionConfig -Worktree $context.Worktree -Baseline $repair.Baseline }
-catch {
-	$quotedWorktree = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($context.Worktree)
-	Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "Replayed branch '$($context.Branch)' from fork point $($repair.ForkPoint) onto primary tip $($context.PrimaryTip), but recording the new baseline in Git worktree config failed: $($_.Exception.Message) Record it manually with: git -C '$quotedWorktree' config --worktree --replace-all brokenengine.session.baseline $($repair.Baseline)" $context $repair.ForkPoint $null $true
-}
-Complete-ForkPointRepair 0 'pass' 'ok' "Replayed branch '$($context.Branch)' from fork point $($repair.ForkPoint) onto primary tip $($context.PrimaryTip), and recorded that tip as the new baseline." $context $repair.ForkPoint $repair.Baseline $true
+Complete-FinishedReplay $repair.Baseline $repair.ForkPoint ''
