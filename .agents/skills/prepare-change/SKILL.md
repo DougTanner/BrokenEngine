@@ -50,12 +50,16 @@ Ordinary preparation (omitted `mode:`) adds:
 - ordinary claim: the claim result's `claim.plan` as the Plan's identity, plus
   `claim.sections` line ranges from `Invoke-NextPlanClaim.ps1`
   (`path:line-range`). Of the Plan's text, main reads only the risk-tier
-  statement, not its section, found by a line search wherever the Plan states it
-  (for role assignments), and the critical-files list (for the `Governing paths`
-  chain). Main follows `subagent-reporting.md`
-  `## Pre-dispatch inventory and bounded reading` for workflow-reference reads,
-  leaves target source and non-exempt references to the `planner`, and reads
-  source only for a decision the Plan and handoff cannot settle;
+  statement (for role assignments), found by
+  `Select-String -LiteralPath '<claim.plan>' -Pattern '^## |Tier' | Where-Object Line -match 'Tier [123]'`
+  (`Test-IsHeadingLookupPattern` exempts its `-Pattern` from `AGENTS.md`
+  loading). `Governing paths` omits the `AGENTS.md` chain of the files the
+  Plan names, which the `planner` reads as it opens them (root `AGENTS.md`
+  `## Directives` Bounded reading). Main follows
+  `subagent-reporting.md` `## Pre-dispatch inventory and bounded reading` for
+  workflow-reference reads, leaves target source and non-exempt references to
+  the `planner`, and reads source only for a decision the Plan and handoff
+  cannot settle;
 - difference re-entry (per
   [`claim-exceptions.md`](../next-plan/references/claim-exceptions.md)
   `## Changes requested at landing` or `completion.plan-cited`): the original
