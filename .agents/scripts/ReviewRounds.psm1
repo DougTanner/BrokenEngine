@@ -7,6 +7,7 @@
 
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'AgentScriptCommon.psm1')
+Import-Module (Join-Path $PSScriptRoot 'AgentWorktreeSession.psm1') -DisableNameChecking
 
 $script:ReviewRoundRef = 'refs/worktree/review-rounds'
 $script:ZeroOid = '0000000000000000000000000000000000000000'
@@ -52,8 +53,10 @@ function Get-ReviewRoundRefValue([string] $Root) {
 
 # The tree of HEAD plus every path git status reports, both sides of a rename, staged through a temporary index.
 # Status leaves out skip-worktree entries and ignored files, so a sparse-checkout path keeps the blob read-tree gave
-# it and never reads as deleted.
+# it and never reads as deleted. It refuses with an exception tagged Data['Refused'] while a Git operation is in
+# progress or a path is unmerged, either of which can stage conflict text.
 function New-ReviewRoundTree([string] $Root) {
+	Test-AgentWorktreeNoGitOperation $Root
 	$tokens = (Invoke-ReviewRoundGit $Root @('status', '--porcelain=v1', '-z', '--untracked-files=all')).Stdout -split "`0"
 	$paths = [Collections.Generic.List[string]]::new()
 	$index = 0
@@ -61,6 +64,11 @@ function New-ReviewRoundTree([string] $Root) {
 		$record = $tokens[$index++]
 		if ([string]::IsNullOrEmpty($record)) { continue }
 		if ($record.Length -lt 4) { throw "Malformed git status record '$record'." }
+		if ($record.Substring(0, 2) -cin @('DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU')) {
+			$refusal = [Exception]::new("Path '$($record.Substring(3))' is unmerged in '$Root'.")
+			$refusal.Data['Refused'] = $true
+			throw $refusal
+		}
 		$paths.Add($record.Substring(3))
 		if ($record.Substring(0, 2) -cmatch '[RC]') { $paths.Add($tokens[$index++]) }
 	}

@@ -9,7 +9,8 @@
 # commit on that snapshot's tree with the snapshot as parent, so a printed Head stays reachable. A snapshot is HEAD's
 # tree plus every path git status reports (both sides of a rename) staged in a temporary index, so the session branch,
 # the real index, and the working tree are never written and a sparse-checkout path keeps HEAD's blob; its parent is
-# the tip of refs/worktree/review-rounds when the chain reads, else HEAD. Every freeze snapshots the Coretide clone
+# the tip of refs/worktree/review-rounds when the chain reads, else HEAD. No snapshot is built while a Git operation
+# is in progress or git status reports an unmerged path in its repository. Every freeze snapshots the Coretide clone
 # first (when it exists), chained under the clone's own refs/worktree/review-rounds (parent: that ref's tip when it
 # resolves, else the clone's HEAD), then the engine, and advances each ref by compare-and-swap, never through a
 # symbolic ref, from the value the round was planned from (the zero OID when absent), so a concurrent advance fails
@@ -98,7 +99,8 @@
 # Exit codes:
 #   0 - prints the rows
 #   2 - an inventory did not pass, -StartRound found an open round, a session behind primary or its Coretide upstream,
-#       or a -Baseline other than the primary tip, a -CloseRound refusal, or a failed compare-and-swap; one stderr line
+#       or a -Baseline other than the primary tip, a freeze refused for a Git operation in progress or an unmerged path
+#       in the worktree or its Coretide clone, a -CloseRound refusal, or a failed compare-and-swap; one stderr line
 #       names it
 #   1 - unexpected error; one stderr line
 
@@ -424,6 +426,7 @@ try {
 	Exit-Printed ([string[]] (Format-Rows $table).ToArray())
 }
 catch {
+	if ($_.Exception.Data['Refused'] -eq $true) { Exit-Refused "$($_.Exception.Message) Have the sync implementer finish or abort the Git operation, or resolve each unmerged path and mark it resolved, then rerun -StartRound." }
 	Write-Stderr "$($_.Exception.Message)"
 	exit 1
 }

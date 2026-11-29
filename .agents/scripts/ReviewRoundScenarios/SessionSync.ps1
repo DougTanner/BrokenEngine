@@ -105,6 +105,9 @@ foreach ($variant in @('merged', 'keep')) {
 	$a = Invoke-Repair $s @('-Advance', '-Baseline', $c.B0)
 	$docText = [IO.File]::ReadAllText("$s/doc.md")
 	Assert ($a.Code -eq 2 -and $a.Json.rebased -eq $true -and $a.Json.baseline -eq $m1 -and (Get-ConfigBaseline $s) -eq $m1 -and $docText -match '<<<<<<<' -and (Test-Path -LiteralPath "$s/extra.md")) "-Advance ($variant): the restore conflict exits 2, rebased, the new tip recorded and reported, doc.md conflicted, extra.md restored"
+	$tip = Get-RefTip $s
+	$r = Start-Round $s $m1 2
+	Assert ($r.Code -eq 2 -and @($r.Text -split "`n").Count -eq 1 -and $r.Text -match "doc\.md.*engine-$variant-session.*resolve each unmerged path and mark it resolved" -and (Get-RefTip $s) -eq $tip) "-StartRound ($variant) with doc.md unmerged exits 2 with one line naming the path, the worktree, and the action, ref unchanged"
 	Write-Text "$s/doc.md" $(if ($variant -eq 'merged') { $mergedDoc } else { $sessionDoc })
 	Clear-Unmerged $s
 	$r = Start-Round $s $c.B0 2
@@ -172,6 +175,9 @@ $m1 = Add-PrimaryCommit $c.Primary @{ 'doc.md' = $primaryDoc }
 $a = Invoke-Repair $s @('-Advance', '-Baseline', $c.B0)
 $rebasing = Test-Path -LiteralPath (git -C $s rev-parse --path-format=absolute --git-path rebase-merge)
 Assert ($a.Code -eq 2 -and $a.Json.rebased -eq $false -and $a.Json.primaryTip -eq $m1 -and $rebasing -and -not (Test-Path -LiteralPath "$s/extra.md")) 'the replay stops at the conflict with the rebase in progress, the work unrestored, and primaryTip the new tip'
+$tip = Get-RefTip $s
+$r = Start-Round $s $c.B0 2
+Assert ($r.Code -eq 2 -and @($r.Text -split "`n").Count -eq 1 -and $r.Text -match 'rebase-merge.*engine-commit-session.*finish or abort' -and (Get-RefTip $s) -eq $tip) '-StartRound while the replay is stopped exits 2 with one line naming the marker, the worktree, and the action, ref unchanged'
 Write-Text "$s/doc.md" $mergedDoc
 git -C $s add doc.md
 git -C $s -c core.editor=true rebase --continue 2>$null | Out-Null

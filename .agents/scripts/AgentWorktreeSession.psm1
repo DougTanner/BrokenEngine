@@ -87,7 +87,11 @@ function Get-AgentWorktreeRecords([string] $RepositoryRoot) {
 function Test-AgentWorktreeNoGitOperation([string] $Worktree) {
 	foreach ($marker in @('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG', 'rebase-merge', 'rebase-apply', 'sequencer')) {
 		$path = Get-AgentWorktreeGitValue $Worktree @('rev-parse', '--path-format=absolute', '--git-path', $marker) "Git operation marker '$marker'"
-		if (Test-Path -LiteralPath $path) { throw "Git operation marker '$marker' is active in '$Worktree'." }
+		if (Test-Path -LiteralPath $path) {
+			$refusal = [Exception]::new("Git operation marker '$marker' is active in '$Worktree'.")
+			$refusal.Data['Refused'] = $true
+			throw $refusal
+		}
 	}
 }
 
