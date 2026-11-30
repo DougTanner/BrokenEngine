@@ -55,28 +55,32 @@ Global: `gpInput` — constructed in `Main.cpp`, polled only from
 - Remappable player-facing actions split across engine (`KeyAction` in
   `Keybinds.h`, persisted in `EngineKeybinds.bin`) and game (`GameKeyAction` in
   game `Input/GameKeybinds.h`, persisted in `GameKeybinds.bin`) versioned binary
-  files; fixed inputs (Esc, Alt+F4) and debug/profile/debug-render shortcuts
-  stay outside those tables. `IsBindableKey` is the single allowlist shared by
-  live capture and file validation; loaders reject invalid or duplicate keys to
-  defaults, and `Input::LoadAllKeybinds` resolves cross-domain startup conflicts
-  (loaded overrides default; engine wins when both load). `Input::RebindSlot`
-  unbinds any prior owner across both domains before assigning. During keybind
-  capture, normal keyboard bindings and menu-back are suppressed for the entire
-  capture frame (including completion/cancel) while raw Alt+F4 quit stays live;
-  Esc cancels and Backspace/Delete unbinds.
+  files; fixed inputs (Esc, Alt+F4, arrow keys for Observer pan) and
+  debug/profile/debug-render shortcuts stay outside those tables.
+  `IsBindableKey` is the single allowlist shared by live capture and file
+  validation; loaders reject invalid or duplicate keys to defaults, and
+  `Input::LoadAllKeybinds` resolves cross-domain startup conflicts (loaded
+  overrides default; engine wins when both load). `Input::RebindSlot` unbinds
+  any prior owner across both domains before assigning. During keybind capture,
+  normal keyboard bindings and menu-back are suppressed for the entire capture
+  frame (including completion/cancel) while raw Alt+F4 quit stays live; Esc
+  cancels and Backspace/Delete unbinds.
 - Debug/profile/screenshot/debug-render keys compile in via `if constexpr` on
   `kbDebugInput` / `kbProfiling` / `kbScreenshots` / `kbDebugRender`, and
   free-camera movement on `kbFreeCamera`. New debug-only keys belong inside
   those blocks.
-- Gameplay Observer mode (`CameraBase::ObserverState::kObserving`) reads arrow
-  keys and mouse edge-scroll into `mCameraInput.f2Move` and suppresses
-  `kDebugTextureNext`/`kDebugTexturePrevious`. Both require no open menu or
-  map; arrow keys also require UI-free keyboard ownership and window focus
-  (unless an agent script is active), while edge-scroll requires a positive
-  `gObserverEdgeScrollMargin` (its disable setting), retains proportional
-  strength, and is separately blocked by focus loss, physical-input suppression,
-  gamepad mode, or a hovered ImGui window. The combined vector scales down only
-  when its length exceeds 1.
+- Gameplay Observer mode (`CameraBase::ObserverState::kObserving`) is toggled
+  by `KeyAction::kToggleObserver` in `GameBase::ProcessInput` (right after
+  `Game::ProcessGameMenuInput`) only in gameplay with `UiState::kNone`, a closed
+  map, and UI-free keyboard ownership. While observing, `kDebugTextureNext` and
+  `kDebugTexturePrevious` are suppressed (even with a menu or map open). Arrow
+  keys and mouse edge-scroll feed `mCameraInput.f2Move` while observing; both
+  require no open menu or map, arrow keys also require UI-free keyboard
+  ownership and window focus (unless an agent script is active), and edge-scroll
+  requires a positive `gObserverEdgeScrollMargin` (its disable setting), retains
+  proportional strength, and is separately blocked by focus loss, physical-input
+  suppression, gamepad mode, or a hovered ImGui window. The combined vector
+  scales down only when its length exceeds 1.
 - Gamepad mode engages when either thumbstick's `|x| + |y|` exceeds the
   threshold; mouse movement or a KBM whitelist key (configured camera-move
   bindings, arrows, numpad 1/2/3/5, LMB/RMB) flips back. New movement keys must

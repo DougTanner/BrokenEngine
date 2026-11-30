@@ -55,9 +55,9 @@ GameBase::~GameBase()
 
 #if defined(BT_CLIENT)
 // Fixed policy order: InputPoll (BeginPoll) -> quit -> modal gate -> chat gate -> cursor -> pause/back-out -> engine toggles ->
-// game::gpGame->ProcessGameMenuInput -> ~InputPoll (EndPoll). The modal and chat gates skip everything after them except
-// ~InputPoll, so every return path still resolves quit and still advances the previous snapshot that the next frame's
-// edge detection needs.
+// game::gpGame->ProcessGameMenuInput -> Observer toggle -> ~InputPoll (EndPoll). The modal and chat gates skip everything after
+// them except ~InputPoll, so every return path still resolves quit and still advances the previous snapshot that the next
+// frame's edge detection needs.
 void GameBase::ProcessInput(bool bLostFocus)
 {
 	MenuInput menuInput {};
@@ -228,6 +228,12 @@ void GameBase::ProcessInput(bool bLostFocus)
 	}
 
 	game::gpGame->ProcessGameMenuInput(inputPoll);
+
+	// Held also rejects VK_TAB while the UI owns the keyboard (Pressed admits VK_TAB for the map).
+	if (inputPoll.Pressed(KeyAction::kToggleObserver) && inputPoll.Held(KeyAction::kToggleObserver) && !(mGameFlags & GameFlags::kMainMenu) && meUiState == UiState::kNone && !game::gpGame->MapOpen())
+	{
+		gpCamera->SetObserverMode(gpCamera->meObserverState != CameraBase::ObserverState::kObserving);
+	}
 }
 
 // The one writer of the PAUSED note; returning on no change keeps the server's echo of a SPACE pause from rewriting

@@ -52,6 +52,7 @@ enum class StandardString : uint8_t
 	kStringFullscreen,
 	kStringOpenChat,
 	kStringScreenshot,
+	kStringToggleObserver,
 	kStringCameraForward,
 	kStringCameraBack,
 	kStringCameraLeft,

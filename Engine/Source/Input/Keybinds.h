@@ -37,13 +37,14 @@ struct VirtualKey
 static_assert(sizeof(VirtualKey) == 1 && std::is_trivially_copyable_v<VirtualKey> && std::is_standard_layout_v<VirtualKey>, "VirtualKey must remain a 1-byte trivially copyable standard-layout wrapper");
 
 // Engine-owned player-facing remappable actions only.
-// Fixed inputs (Esc menu-back/cancel, Alt+F4 quit) and debug/profiling/debug-render
-// shortcuts stay outside this enum.
+// Fixed inputs (Esc menu-back/cancel, Alt+F4 quit, arrow keys for Observer pan) and
+// debug/profiling/debug-render shortcuts stay outside this enum.
 enum class KeyAction : uint8_t
 {
 	kToggleFullscreen,
 	kOpenChat,
 	kToggleScreenshots,
+	kToggleObserver,
 	kCameraMoveForward,
 	kCameraMoveBack,
 	kCameraMoveLeft,
@@ -85,8 +86,8 @@ struct KeybindRowInfo
 
 // Single source of truth for bindable keyboard keys (shared by live capture and
 // binary file validation). Rejects unbound (0), mouse VKs, VK_ESCAPE, VK_BACK,
-// VK_DELETE, VK_MENU, system keys, and out-of-range codes; VK_F4 remains
-// allowed in all builds.
+// VK_DELETE, VK_MENU, arrow keys (fixed Observer pan), system keys, and
+// out-of-range codes; VK_F4 remains allowed in all builds.
 bool IsBindableKey(VirtualKey key);
 
 // Formats a key's player-facing uppercase name ("UNBOUND", "TAB", "F1", "W", ...)

@@ -9,7 +9,7 @@ namespace engine
 
 struct EngineKeybindsFile
 {
-	static constexpr int64_t kiVersion = 1;
+	static constexpr int64_t kiVersion = 2;
 
 	VirtualKey pKeys[static_cast<size_t>(KeyAction::kCount)] {};
 };
@@ -25,22 +25,14 @@ constexpr VirtualKey kpDefaultEngineKeybinds[static_cast<size_t>(KeyAction::kCou
 	VirtualKey::FromWin32(VK_F1),     // kToggleFullscreen
 	VirtualKey::FromWin32(VK_RETURN), // kOpenChat
 	VirtualKey::FromWin32(VK_F9),     // kToggleScreenshots
+	VirtualKey::FromWin32(VK_OEM_3),  // kToggleObserver
 	VirtualKey::FromWin32('W'),       // kCameraMoveForward
 	VirtualKey::FromWin32('S'),       // kCameraMoveBack
 	VirtualKey::FromWin32('A'),       // kCameraMoveLeft
 	VirtualKey::FromWin32('D'),       // kCameraMoveRight
 };
 
-static VirtualKey spEngineKeybinds[static_cast<size_t>(KeyAction::kCount)]
-{
-	kpDefaultEngineKeybinds[0],
-	kpDefaultEngineKeybinds[1],
-	kpDefaultEngineKeybinds[2],
-	kpDefaultEngineKeybinds[3],
-	kpDefaultEngineKeybinds[4],
-	kpDefaultEngineKeybinds[5],
-	kpDefaultEngineKeybinds[6],
-};
+static std::array<VirtualKey, static_cast<size_t>(KeyAction::kCount)> sEngineKeybinds = std::to_array(kpDefaultEngineKeybinds);
 
 struct EngineKeyActionDescriptor
 {
@@ -50,13 +42,14 @@ struct EngineKeyActionDescriptor
 
 constexpr EngineKeyActionDescriptor kpEngineKeyActionDescriptors[static_cast<size_t>(KeyAction::kCount)]
 {
-	{.pcId = "KeybindFullscreen",    .eLabel = StandardString::kStringFullscreen},
-	{.pcId = "KeybindOpenChat",      .eLabel = StandardString::kStringOpenChat},
-	{.pcId = "KeybindScreenshot",    .eLabel = StandardString::kStringScreenshot},
-	{.pcId = "KeybindCameraForward", .eLabel = StandardString::kStringCameraForward},
-	{.pcId = "KeybindCameraBack",    .eLabel = StandardString::kStringCameraBack},
-	{.pcId = "KeybindCameraLeft",    .eLabel = StandardString::kStringCameraLeft},
-	{.pcId = "KeybindCameraRight",   .eLabel = StandardString::kStringCameraRight},
+	{.pcId = "KeybindFullscreen",     .eLabel = StandardString::kStringFullscreen},
+	{.pcId = "KeybindOpenChat",       .eLabel = StandardString::kStringOpenChat},
+	{.pcId = "KeybindScreenshot",     .eLabel = StandardString::kStringScreenshot},
+	{.pcId = "KeybindToggleObserver", .eLabel = StandardString::kStringToggleObserver},
+	{.pcId = "KeybindCameraForward",  .eLabel = StandardString::kStringCameraForward},
+	{.pcId = "KeybindCameraBack",     .eLabel = StandardString::kStringCameraBack},
+	{.pcId = "KeybindCameraLeft",     .eLabel = StandardString::kStringCameraLeft},
+	{.pcId = "KeybindCameraRight",    .eLabel = StandardString::kStringCameraRight},
 };
 
 static std::string_view CopyKeyNameToBuffer(std::string_view text, std::span<char> buffer)
@@ -114,10 +107,6 @@ bool IsBindableKey(VirtualKey key)
 		case VK_NEXT:
 		case VK_END:
 		case VK_HOME:
-		case VK_LEFT:
-		case VK_UP:
-		case VK_RIGHT:
-		case VK_DOWN:
 		case VK_INSERT:
 		case VK_MULTIPLY:
 		case VK_ADD:
@@ -181,10 +170,6 @@ std::string_view FormatVirtualKeyName(VirtualKey key, std::span<char> buffer)
 		case VK_NEXT:     return CopyKeyNameToBuffer("PAGE DOWN", buffer);
 		case VK_END:      return CopyKeyNameToBuffer("END", buffer);
 		case VK_HOME:     return CopyKeyNameToBuffer("HOME", buffer);
-		case VK_LEFT:     return CopyKeyNameToBuffer("LEFT", buffer);
-		case VK_UP:       return CopyKeyNameToBuffer("UP", buffer);
-		case VK_RIGHT:    return CopyKeyNameToBuffer("RIGHT", buffer);
-		case VK_DOWN:     return CopyKeyNameToBuffer("DOWN", buffer);
 		case VK_INSERT:   return CopyKeyNameToBuffer("INSERT", buffer);
 		case VK_MULTIPLY: return CopyKeyNameToBuffer("NUM *", buffer);
 		case VK_ADD:      return CopyKeyNameToBuffer("NUM +", buffer);
@@ -230,17 +215,17 @@ std::string_view FormatVirtualKeyName(VirtualKey key, std::span<char> buffer)
 
 VirtualKey KeybindFor(KeyAction eAction)
 {
-	return spEngineKeybinds[static_cast<size_t>(eAction)];
+	return sEngineKeybinds[static_cast<size_t>(eAction)];
 }
 
 void SetKeybind(KeyAction eAction, VirtualKey key)
 {
-	spEngineKeybinds[static_cast<size_t>(eAction)] = key;
+	sEngineKeybinds[static_cast<size_t>(eAction)] = key;
 }
 
 void UnbindKey(VirtualKey key)
 {
-	for (VirtualKey& rKey : spEngineKeybinds)
+	for (VirtualKey& rKey : sEngineKeybinds)
 	{
 		if (rKey == key)
 		{
@@ -251,29 +236,26 @@ void UnbindKey(VirtualKey key)
 
 std::span<const KeyAction> VisibleEngineKeyActions()
 {
+	static constexpr KeyAction kpActions[]
+	{
+		KeyAction::kToggleFullscreen,
+		KeyAction::kOpenChat,
+		KeyAction::kToggleScreenshots,
+		KeyAction::kToggleObserver,
+		KeyAction::kCameraMoveForward,
+		KeyAction::kCameraMoveBack,
+		KeyAction::kCameraMoveLeft,
+		KeyAction::kCameraMoveRight,
+	};
+	static_assert(std::size(kpActions) == static_cast<size_t>(KeyAction::kCount));
+
 	if constexpr (kbFreeCamera)
 	{
-		static constexpr KeyAction kpActions[]
-		{
-			KeyAction::kToggleFullscreen,
-			KeyAction::kOpenChat,
-			KeyAction::kToggleScreenshots,
-			KeyAction::kCameraMoveForward,
-			KeyAction::kCameraMoveBack,
-			KeyAction::kCameraMoveLeft,
-			KeyAction::kCameraMoveRight,
-		};
 		return kpActions;
 	}
 	else
 	{
-		static constexpr KeyAction kpActions[]
-		{
-			KeyAction::kToggleFullscreen,
-			KeyAction::kOpenChat,
-			KeyAction::kToggleScreenshots,
-		};
-		return kpActions;
+		return std::span<const KeyAction>(kpActions, static_cast<size_t>(KeyAction::kCameraMoveForward));
 	}
 }
 
@@ -332,7 +314,7 @@ bool LoadEngineKeybinds()
 		pbSeen[key.uiCode] = true;
 	}
 
-	std::copy(std::begin(fileData.pKeys), std::end(fileData.pKeys), std::begin(spEngineKeybinds));
+	std::copy(std::begin(fileData.pKeys), std::end(fileData.pKeys), std::begin(sEngineKeybinds));
 	return true;
 }
 
@@ -342,13 +324,13 @@ void SaveEngineKeybinds()
 	ScopedSuppressAllocationTracking suppress;
 
 	EngineKeybindsFile fileData {};
-	std::copy(std::begin(spEngineKeybinds), std::end(spEngineKeybinds), std::begin(fileData.pKeys));
+	std::copy(std::begin(sEngineKeybinds), std::end(sEngineKeybinds), std::begin(fileData.pKeys));
 	WriteVersionedFile(kpcEngineKeybindsPath, fileData);
 }
 
 void ResetEngineKeybinds()
 {
-	std::copy(std::begin(kpDefaultEngineKeybinds), std::end(kpDefaultEngineKeybinds), std::begin(spEngineKeybinds));
+	std::copy(std::begin(kpDefaultEngineKeybinds), std::end(kpDefaultEngineKeybinds), std::begin(sEngineKeybinds));
 }
 
 } // namespace engine

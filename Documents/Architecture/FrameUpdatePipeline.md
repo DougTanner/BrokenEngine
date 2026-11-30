@@ -42,10 +42,12 @@ is engine-owned in
 `GameBase::ProcessInput` has a fixed internal order.
 [`Input::BeginPoll`](../../Engine/Source/Input/Input.cpp) publishes the
 display-frame raw snapshot and produces menu and camera input; engine menu
-policy runs next (quit, then the modal gate, cursor, pause/back-out, engine
-toggles); `Game::ProcessGameMenuInput` runs last; and
+policy runs next (quit, then the modal gate, chat gate, cursor, pause/back-out,
+engine toggles); `Game::ProcessGameMenuInput` runs next;
+`GameBase::ProcessInput` then polls `KeyAction::kToggleObserver`; and
 `Input::previous-snapshot assignment` advances the previous snapshot on every
-path, including the modal path that skips `Game::ProcessGameMenuInput`.
+path, including the modal and chat paths that skip `Game::ProcessGameMenuInput`
+and the Observer poll.
 
 ```mermaid
 %%{init: {'theme': 'default'}}%%
@@ -56,7 +58,7 @@ flowchart LR
 ```mermaid
 %%{init: {'theme': 'default'}}%%
 flowchart LR
-    beginPoll["Input::BeginPoll"] --> policy["Engine menu policy"] --> gameInput["Game::ProcessGameMenuInput"] --> completePoll["Input::previous-snapshot assignment"] --> clientUpdate["GameBase::ClientUpdate"]
+    beginPoll["Input::BeginPoll"] --> policy["Engine menu policy"] --> gameInput["Game::ProcessGameMenuInput"] --> observerToggle["Observer toggle"] --> completePoll["Input::previous-snapshot assignment"] --> clientUpdate["GameBase::ClientUpdate"]
 ```
 
 ## Server Main Loop

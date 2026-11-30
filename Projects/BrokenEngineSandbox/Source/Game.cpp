@@ -235,11 +235,6 @@ void Game::ProcessGameMenuInput(const engine::InputPoll& rInputPoll)
 		}
 	}
 
-	if (rInputPoll.KeyboardPressed(VK_OEM_3) && !(mGameFlags & engine::GameFlags::kMainMenu) && meUiState == engine::UiState::kNone && !MapOpen())
-	{
-		engine::gpCamera->SetObserverMode(engine::gpCamera->meObserverState != engine::CameraBase::ObserverState::kObserving);
-	}
-
 	if constexpr (kbFreeCamera)
 	{
 		if (rInputPoll.KeyboardPressed(VK_BACK) && (mGameFlags & engine::GameFlags::kMainMenu))
