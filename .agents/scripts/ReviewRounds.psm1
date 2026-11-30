@@ -18,7 +18,6 @@ function Invoke-ReviewRoundGit([string] $Root, [string[]] $Arguments, [hashtable
 	$start.FileName = 'git'
 	$start.WorkingDirectory = $Root
 	$start.UseShellExecute = $false
-	$start.CreateNoWindow = $true
 	$start.RedirectStandardOutput = $true
 	$start.RedirectStandardError = $true
 	$start.StandardOutputEncoding = $script:Utf8

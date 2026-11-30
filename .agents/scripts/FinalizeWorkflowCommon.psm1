@@ -65,7 +65,6 @@ function Invoke-FinalizeNativeText([string] $Executable, [string[]] $Arguments, 
 	$start.FileName = $Executable
 	$start.WorkingDirectory = $WorkingDirectory
 	$start.UseShellExecute = $false
-	$start.CreateNoWindow = $true
 	$start.RedirectStandardOutput = $true
 	$start.RedirectStandardError = $true
 	$start.StandardOutputEncoding = $script:FinalizeUtf8
@@ -455,7 +454,6 @@ function Start-FinalizeGitProcess([string] $WorkingDirectory, [string[]] $Argume
 	$start.FileName = 'git.exe'
 	$start.WorkingDirectory = $WorkingDirectory
 	$start.UseShellExecute = $false
-	$start.CreateNoWindow = $true
 	$start.RedirectStandardOutput = $true
 	$start.RedirectStandardError = $true
 	$start.RedirectStandardInput = $RedirectInput
@@ -477,7 +475,6 @@ function Get-FinalizeAttributePaths([string] $Root, [string[]] $Paths, [string] 
 	$start.FileName = 'git.exe'
 	$start.WorkingDirectory = $Root
 	$start.UseShellExecute = $false
-	$start.CreateNoWindow = $true
 	$start.RedirectStandardInput = $true
 	$start.RedirectStandardOutput = $true
 	$start.RedirectStandardError = $true

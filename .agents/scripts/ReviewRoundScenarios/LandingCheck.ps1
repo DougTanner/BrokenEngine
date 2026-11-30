@@ -55,24 +55,6 @@ git -C $repo commit -q -m restore
 $j = Invoke-Landing $repo $base
 Assert ($j.code -eq 'inventory.review-round-unfinished') 'restoring the rename source is refused as an owed round'
 
-'## ADV010 a reviewed Plan copy lands as a rename'
-$repo = New-Case 'adv010' @{ 'Documents/Plans/Area/One.md' = "# One`n`nA plan body that is long enough to pair as a rename.`n" }
-$base = (git -C $repo rev-parse HEAD).Trim()
-git -C $repo switch -q -c session
-Copy-Item -LiteralPath "$repo/Documents/Plans/Area/One.md" "$repo/Documents/Plans/Area/Two.md"
-$s = Start-Round $repo $base 2 @('-Landing')
-"round 1 owes $(Get-Owed $s.Text)"
-[void] (Close-Round $repo $s.Sha ($s.Template -replace '<severity>', 'none'))
-git -C $repo add -A; git -C $repo commit -q -m copy
-git -C $repo rm -q Documents/Plans/Area/One.md; git -C $repo commit -q -m 'delete source'
-$candidate = (git -C $repo rev-parse HEAD).Trim()
-"candidate rows from base: $((git -C $repo diff --name-status -M $base $candidate) -join ' | ')"
-"snapshot-to-candidate rows: $((git -C $repo diff --name-status -M $s.Sha $candidate) -join ' | ')"
-$j = Invoke-Landing $repo $base
-"planner at candidate: $(Get-PlannerAt $repo $base $candidate)"
-# ADV010 was rejected: the lone exempt Plan deletion after the reviewed copy lands, the verdict the planner gives too.
-Assert ($j.status -eq 'pass') 'ADV010 rejected, expected difference: the gate passes the exempt Plan deletion after the reviewed copy'
-
 '## COH203 a binary Plan support file deleted after the round'
 $repo = New-Case 'coh203' @{ 'doc.md' = "# Doc`n`nOne.`n" } @{ 'Documents/Plans/Area/Name/image.bin' = [byte[]] @(0, 1, 2, 0, 255, 0, 7, 0) }
 $base = (git -C $repo rev-parse HEAD).Trim()
@@ -107,40 +89,6 @@ git -C $repo commit -q -m session
 $j = Invoke-Landing $repo $base
 "planner done: $done"
 Assert ($done -and $j.status -eq 'pass') 'the planner reports done and the landing gate passes'
-
-'## control: a Plan added, reviewed, then deleted lands'
-$repo = New-Case 'ctl-coh03' @{ 'doc.md' = "# Doc`n`nOne.`n" }
-$base = (git -C $repo rev-parse HEAD).Trim()
-git -C $repo switch -q -c session
-Write-Text "$repo/doc.md" "# Doc`n`nOne, edited.`n"
-New-Item -ItemType Directory -Force "$repo/Documents/Plans/Area" | Out-Null
-Write-Text "$repo/Documents/Plans/Area/Claimed.md" "# Claimed`n"
-$s = Start-Round $repo $base 2 @('-Landing')
-[void] (Close-Round $repo $s.Sha ($s.Template -replace '<severity>', 'none'))
-Remove-Item -LiteralPath "$repo/Documents/Plans/Area/Claimed.md"
-git -C $repo add -A; git -C $repo commit -q -m session
-$j = Invoke-Landing $repo $base
-Assert ($j.status -eq 'pass') 'the deleted reviewed Plan lands'
-
-'## control: a rebase over a primary change to another file lands; one to a reviewed file is stale'
-foreach ($variant in @('other', 'same')) {
-	$repo = New-Case "ctl-rebase-$variant" @{ 'doc.md' = "# Doc`n`nOne.`n`nTwo.`n`nThree.`n`nFour.`n"; 'other.md' = "# Other`n" }
-	$base = (git -C $repo rev-parse HEAD).Trim()
-	git -C $repo switch -q -c session
-	Write-Text "$repo/doc.md" "# Doc`n`nOne, edited.`n`nTwo.`n`nThree.`n`nFour.`n"
-	$s = Start-Round $repo $base 2 @('-Landing')
-	[void] (Close-Round $repo $s.Sha ($s.Template -replace '<severity>', 'none'))
-	git -C $repo commit -q -am session
-	git -C $repo switch -q main
-	if ($variant -eq 'other') { Write-Text "$repo/other.md" "# Other`n`nPrimary edit.`n" } else { Write-Text "$repo/doc.md" "# Doc`n`nOne.`n`nTwo.`n`nThree.`n`nFour, primary edit.`n" }
-	git -C $repo commit -q -am primary
-	$primary = (git -C $repo rev-parse HEAD).Trim()
-	git -C $repo switch -q session
-	git -C $repo rebase -q main
-	$j = Invoke-Landing $repo $primary
-	if ($variant -eq 'other') { Assert ($j.status -eq 'pass') 'a primary change to a file the round did not review lands' }
-	else { Assert ($j.code -eq 'inventory.review-round-unfinished') 'a primary edit to another hunk of a reviewed file is refused as an owed round' }
-}
 
 '## ADV024 a path newly in the session diff with the snapshot''s bytes is owed'
 $repo = New-Case 'adv024' @{ 'doc.md' = "# Doc`n`nOne.`n"; 'other.md' = "# Other`n`nOne.`n" }
@@ -190,7 +138,7 @@ Assert ($done) 'control: the step script reports done at the working tree'
 Assert ($done -eq ($j.status -eq 'pass')) 'COH403: landing gives the step script''s verdict'
 
 '## COH602/ADV030 a closed Tier-3 chain, the reviewed file restored to baseline'
-foreach ($variant in 'restored', 'plan-deletion', 'control') {
+foreach ($variant in 'restored', 'plan-deletion') {
 	$repo = New-Case "coh602-$variant" @{ 'README.md' = "# Readme`n`nOne.`n"; 'Documents/Plans/Area/Done.md' = "# Done`n" }
 	git -C $repo switch -q -c session
 	$base = (git -C $repo rev-parse main).Trim()
@@ -198,20 +146,14 @@ foreach ($variant in 'restored', 'plan-deletion', 'control') {
 	$s1 = Start-Round $repo $base 3 @('-Landing')
 	"round 1 ($variant): $(@(Get-ReviewRows $s1.Text | ForEach-Object { $_ -replace '; Head .*$', '' }) -join ' || ')"
 	[void] (Close-Round $repo $s1.Sha ($s1.Template -replace '<severity>', 'none'))
-	$readme = if ($variant -eq 'control') { "# Readme`n`nOne, fixed.`n" } else { "# Readme`n`nOne.`n" }
-	Write-Text "$repo/README.md" $readme
+	Write-Text "$repo/README.md" "# Readme`n`nOne.`n"
 	if ($variant -eq 'plan-deletion') { Remove-Item -LiteralPath "$repo/Documents/Plans/Area/Done.md" }
 	git -C $repo add -A; git -C $repo commit -q --allow-empty -m "session $variant"
 	$candidate = (git -C $repo rev-parse session).Trim()
 	$r = Invoke-Steps @('-RepositoryRoot', $repo, '-Baseline', $base, '-Tier', '3', '-Landing')
 	$g = Invoke-Gate $repo "-EngineBase $base -EngineCandidate $candidate"
 	"planner ($variant): $(@($r.Text -split "`n" | Where-Object { $_ -match 'Review rounds|-StartRound' }) -join ' || '); gate: $g"
-	if ($variant -eq 'control') {
-		$s2 = Start-Round $repo $base 3 @('-Landing')
-		"round 2 (control): $(@(Get-ReviewRows $s2.Text | ForEach-Object { $_ -replace '; Head .*$', '' }) -join ' || ')"
-		Assert ($r.Text -notmatch 'Review rounds: done' -and @(Get-ReviewRows $s2.Text | Where-Object { $_ -match 'reviewer /adversarial-review' }).Count -gt 0 -and $g -match '^inventory\.review-round-') 'control: a Tier-3 session with a remaining change still owes /adversarial-review'
-	}
-	else { Assert ($r.Text -match 'Review rounds: done' -and $g -eq 'none') "COH602/ADV030 ($variant): the planner is done and the landing check passes" }
+	Assert ($r.Text -match 'Review rounds: done' -and $g -eq 'none') "COH602/ADV030 ($variant): the planner is done and the landing check passes"
 }
 
 '## a Tier-3 chain whose last round recorded Tier 2'

@@ -96,7 +96,6 @@ function Invoke-InventoryGit([string[]] $Arguments, [bool] $AllowFailure = $fals
 	$start.FileName = 'git'
 	$start.WorkingDirectory = $script:Root
 	$start.UseShellExecute = $false
-	$start.CreateNoWindow = $true
 	$start.RedirectStandardOutput = $true
 	$start.RedirectStandardError = $true
 	$start.StandardOutputEncoding = $script:Utf8
@@ -159,7 +158,6 @@ function Get-InventoryBlobSha256([string] $Oid) {
 	$start.FileName = 'git'
 	$start.WorkingDirectory = $script:Root
 	$start.UseShellExecute = $false
-	$start.CreateNoWindow = $true
 	$start.RedirectStandardOutput = $true
 	$start.RedirectStandardError = $true
 	$start.Environment['GIT_OPTIONAL_LOCKS'] = '0'
@@ -853,7 +851,6 @@ function Read-ReviewRoundChain([string] $Root) {
 	$start.FileName = 'git'
 	$start.WorkingDirectory = $Root
 	$start.UseShellExecute = $false
-	$start.CreateNoWindow = $true
 	$start.RedirectStandardInput = $true
 	$start.RedirectStandardOutput = $true
 	$start.RedirectStandardError = $true

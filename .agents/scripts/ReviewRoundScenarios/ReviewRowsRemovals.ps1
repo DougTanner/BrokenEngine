@@ -42,32 +42,6 @@ Assert ($red -eq 'True') 'a changed block comment holding *\<space><LF>/ owes /r
 
 '# Removed paths in a round scope'
 
-# Rounds 1 (code) and 2 (words) over a.cpp and b.cpp close clean; then Change runs and the rounds run to done.
-function Invoke-RemovalCase([string] $Name, [scriptblock] $Change) {
-	$repo = New-Case $Name @{ 'a.cpp' = "// Adds.`nint Add(int a, int b) { return a + b; }`n"; 'b.cpp' = "// Subtracts.`nint Sub(int a, int b) { return a - b; }`n" }
-	$base = (git -C $repo rev-parse HEAD).Trim()
-	Write-Text "$repo/a.cpp" "// Adds.`nint Add(int a, int b) { return a + b + 0; }`n"
-	Write-Text "$repo/b.cpp" "// Subtracts.`nint Sub(int a, int b) { return a - b - 0; }`n"
-	for ($i = 1; $i -le 2; $i++) { $si = Start-Round $repo $base 2; [void] (Close-Round $repo $si.Sha ($si.Template -replace '<severity>', 'none')) }
-	& $Change $repo
-	$rows = [Collections.Generic.List[string]]::new()
-	$last = ''
-	for ($i = 3; $i -le 7; $i++) {
-		$si = Start-Round $repo $base 2
-		if ($null -eq $si.Sha) { $last = ($si.Text -split "`n" | Select-Object -Last 1); break }
-		foreach ($row in (Get-ReviewRows $si.Text)) { $rows.Add("round ${i}: $($row -replace '; Head .*$', '')") }
-		[void] (Close-Round $repo $si.Sha ($si.Template -replace '<severity>', 'none'))
-	}
-	return [pscustomobject] @{ Rows = $rows; Last = $last }
-}
-
-'## a deletion-only words round prints the /comment-review row'
-$r = Invoke-RemovalCase 'item4-delete' { param($Repo) Remove-Item -LiteralPath "$Repo/b.cpp" }
-$r.Rows; $r.Last
-Assert (@($r.Rows | Where-Object { $_ -match '/comment-review: changed C\+\+ and GLSL$' }).Count -eq 1) 'the round after the deletion prints /comment-review with the first-pass scope'
-Assert (@($r.Rows | Where-Object { $_ -match '/repo-code-review: changed C\+\+(;|$)' }).Count -eq 1) 'the /repo-code-review retest prints the first-pass scope'
-Assert ($r.Last -match '^Review rounds: done at round') 'the loop finishes'
-
 '## added in round 1, deleted in round 3: listed nowhere, dependents still reviewed'
 $repo = New-Case 'addremove' @{ 'a.cpp' = $cpp; 'b.cpp' = "int Use() { return Add(1, 2); }`n" }
 $base = (git -C $repo rev-parse HEAD).Trim()

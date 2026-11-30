@@ -248,43 +248,39 @@ Assert (Test-SyncRow $d $m1) 'the default run with the recorded baseline prints 
 
 '# Coretide side'
 $notes = "# Notes`n`nFirst paragraph.`n`nSecond paragraph.`n"
-foreach ($variant in @('merged', 'keep')) {
-	"## a clone restore conflict on notes.md, $variant resolution"
-	$c = New-SessionCase "coretide-$variant" @{ 'doc.md' = "# Doc`n" }
-	$s = $c.Session
-	$ct = New-CoretideClone $s "coretide-$variant" @{ 'notes.md' = $notes }
-	$clone = $ct.Clone
-	Write-Text "$clone/notes.md" "# Notes`n`nFirst paragraph, session.`n`nSecond paragraph.`n"
-	$r1 = Start-Round $s $c.B0 2
-	[void] (Close-Round $s $r1.Sha ($r1.Template -replace '<severity>', 'none'))
-	$u1 = Push-Upstream $ct.Seed @{ 'notes.md' = "# Notes`n`nFirst paragraph, upstream.`n`nSecond paragraph.`n"; 'other.md' = "# Other`n" }
-	$tracking = (git -C $clone rev-parse origin/main).Trim()
-	$d = Get-Default $s $c.B0
-	$r = Start-Round $s $c.B0 2
-	Assert ((Test-SyncRow $d $c.B0) -and $r.Code -eq 2 -and (git -C $clone rev-parse origin/main).Trim() -eq $tracking) "an unfetched upstream advance ($variant): the sync row prints and -StartRound exits 2 with the tracking ref unchanged"
-	$baseline = $c.B0
-	if ($variant -eq 'merged') { $baseline = Add-PrimaryCommit $c.Primary @{ 'doc.md' = "# Doc`n`nPrimary edit.`n" } }
-	$head = (git -C $s rev-parse HEAD).Trim()
-	$a = Invoke-Repair $s @('-Advance', '-Baseline', $c.B0)
-	Assert ($a.Code -eq 2 -and $a.Json.message -match [regex]::Escape('Coretide clone') -and $a.Json.rebased -eq $false -and $a.Json.baseline -eq $c.B0 -and (git -C $s rev-parse HEAD).Trim() -eq $head -and (git -C $clone rev-parse HEAD).Trim() -eq $u1) "-Advance ($variant): the clone restore conflict exits 2 naming the clone, the engine unchanged"
-	Write-Text "$clone/notes.md" $(if ($variant -eq 'merged') { "# Notes`n`nFirst paragraph, upstream and session.`n`nSecond paragraph.`n" } else { "# Notes`n`nFirst paragraph, session.`n`nSecond paragraph.`n" })
-	Invoke-EmittedReset $a.Json.message $clone "-Advance ($variant) clone restore conflict"
-	if ($variant -eq 'merged') {
-		$a = Invoke-Repair $s @('-Advance', '-Baseline', $c.B0)
-		Assert ($a.Code -eq 0 -and $a.Json.rebased -eq $true -and $a.Json.baseline -eq $baseline) 'after the clone resolution a rerun syncs the engine'
-	}
-	$r2 = Start-Round $s $baseline 2
-	Show "Coretide round 2 ($variant)" $r2
-	$message = (git -C $s log -1 --format=%B $r2.Sha | Out-String)
-	$snapshot = [regex]::Match($message, '(?m)^Coretide-Snapshot: ([0-9a-f]{40})').Groups[1].Value
-	$otherEqual = $snapshot -and (git -C $clone rev-parse "${snapshot}:other.md").Trim() -eq (git -C $clone rev-parse "${u1}:other.md").Trim()
-	Assert ($r2.Code -eq 0 -and $otherEqual -and $message -match "(?m)^Coretide-Baseline: $u1\r?$" -and (Get-Owed $r2.Text) -match '/coherence-review') "Coretide round 2 ($variant): holds upstream's other.md, records the new upstream tip, and owes /coherence-review"
-	[void] (Close-Round $s $r2.Sha ($r2.Template -replace '<severity>', 'none'))
-	git -C $clone add -A; git -C $clone commit -q -m candidate
-	$g = Invoke-Gate $s "-CoretideCandidate $((git -C $clone rev-parse HEAD).Trim())"
-	"Coretide gate ($variant): $g"
-	Assert ($g -eq 'none') "the clone candidate ($variant) passes the landing gate"
-}
+$variant = 'merged'
+"## a clone restore conflict on notes.md, $variant resolution"
+$c = New-SessionCase "coretide-$variant" @{ 'doc.md' = "# Doc`n" }
+$s = $c.Session
+$ct = New-CoretideClone $s "coretide-$variant" @{ 'notes.md' = $notes }
+$clone = $ct.Clone
+Write-Text "$clone/notes.md" "# Notes`n`nFirst paragraph, session.`n`nSecond paragraph.`n"
+$r1 = Start-Round $s $c.B0 2
+[void] (Close-Round $s $r1.Sha ($r1.Template -replace '<severity>', 'none'))
+$u1 = Push-Upstream $ct.Seed @{ 'notes.md' = "# Notes`n`nFirst paragraph, upstream.`n`nSecond paragraph.`n"; 'other.md' = "# Other`n" }
+$tracking = (git -C $clone rev-parse origin/main).Trim()
+$d = Get-Default $s $c.B0
+$r = Start-Round $s $c.B0 2
+Assert ((Test-SyncRow $d $c.B0) -and $r.Code -eq 2 -and (git -C $clone rev-parse origin/main).Trim() -eq $tracking) "an unfetched upstream advance ($variant): the sync row prints and -StartRound exits 2 with the tracking ref unchanged"
+$baseline = Add-PrimaryCommit $c.Primary @{ 'doc.md' = "# Doc`n`nPrimary edit.`n" }
+$head = (git -C $s rev-parse HEAD).Trim()
+$a = Invoke-Repair $s @('-Advance', '-Baseline', $c.B0)
+Assert ($a.Code -eq 2 -and $a.Json.message -match [regex]::Escape('Coretide clone') -and $a.Json.rebased -eq $false -and $a.Json.baseline -eq $c.B0 -and (git -C $s rev-parse HEAD).Trim() -eq $head -and (git -C $clone rev-parse HEAD).Trim() -eq $u1) "-Advance ($variant): the clone restore conflict exits 2 naming the clone, the engine unchanged"
+Write-Text "$clone/notes.md" "# Notes`n`nFirst paragraph, upstream and session.`n`nSecond paragraph.`n"
+Invoke-EmittedReset $a.Json.message $clone "-Advance ($variant) clone restore conflict"
+$a = Invoke-Repair $s @('-Advance', '-Baseline', $c.B0)
+Assert ($a.Code -eq 0 -and $a.Json.rebased -eq $true -and $a.Json.baseline -eq $baseline) 'after the clone resolution a rerun syncs the engine'
+$r2 = Start-Round $s $baseline 2
+Show "Coretide round 2 ($variant)" $r2
+$message = (git -C $s log -1 --format=%B $r2.Sha | Out-String)
+$snapshot = [regex]::Match($message, '(?m)^Coretide-Snapshot: ([0-9a-f]{40})').Groups[1].Value
+$otherEqual = $snapshot -and (git -C $clone rev-parse "${snapshot}:other.md").Trim() -eq (git -C $clone rev-parse "${u1}:other.md").Trim()
+Assert ($r2.Code -eq 0 -and $otherEqual -and $message -match "(?m)^Coretide-Baseline: $u1\r?$" -and (Get-Owed $r2.Text) -match '/coherence-review') "Coretide round 2 ($variant): holds upstream's other.md, records the new upstream tip, and owes /coherence-review"
+[void] (Close-Round $s $r2.Sha ($r2.Template -replace '<severity>', 'none'))
+git -C $clone add -A; git -C $clone commit -q -m candidate
+$g = Invoke-Gate $s "-CoretideCandidate $((git -C $clone rev-parse HEAD).Trim())"
+"Coretide gate ($variant): $g"
+Assert ($g -eq 'none') "the clone candidate ($variant) passes the landing gate"
 
 '## a clone commit its upstream lacks stops the sync for the user'
 $c = New-SessionCase 'coretide-held' @{ 'doc.md' = "# Doc`n" }

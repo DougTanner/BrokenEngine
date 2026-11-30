@@ -33,7 +33,6 @@ function Invoke-AgentProcess([string] $FileName, [string[]] $Arguments, [string]
 	$start.FileName = $FileName
 	$start.WorkingDirectory = $WorkingDirectory
 	$start.UseShellExecute = $false
-	$start.CreateNoWindow = $true
 	$start.RedirectStandardOutput = $true
 	$start.RedirectStandardError = $true
 	$start.StandardOutputEncoding = $utf8

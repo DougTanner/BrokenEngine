@@ -14,6 +14,11 @@ $script:ScratchRoot = [IO.Path]::GetFullPath($ScratchRoot)
 # The scripts under test write their temporary files under [IO.Path]::GetTempPath(), which reads TMP first on Windows.
 $env:TMP = $script:ScratchRoot
 $env:TEMP = $script:ScratchRoot
+# The Git for Windows launcher on the path costs a second process start per Git call; the real program comes first,
+# from the bin folder beside its exec-path folder, whose own copy of the same program is slower per call.
+# The real program puts its bundled sh, which shell hooks need, on the path only when MSYSTEM is unset.
+$env:PATH = [IO.Path]::GetFullPath((Join-Path (git --exec-path).Trim() '../../bin')) + [IO.Path]::PathSeparator + $env:PATH
+$env:MSYSTEM = $null
 
 function New-ScratchRepo([string] $Path) {
 	if (Test-Path -LiteralPath $Path) { throw "scratch path exists: $Path" }
