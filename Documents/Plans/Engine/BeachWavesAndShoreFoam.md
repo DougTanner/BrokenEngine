@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-25T20:59:38.853Z","dependsOn":["Documents/Plans/Engine/AllocateOnlyActiveLightingSpreadPasses.md","Documents/Plans/Engine/MergeRenderTargetTexturesLighting.md","Documents/Plans/Engine/ModernGerstnerLowDirectionalWaves.md","Documents/Plans/Engine/PrepareLightingSpreadTaps.md","Documents/Plans/Engine/RemoveCompassHaloFromLighting.md","Documents/Plans/Engine/SingleLayerSmoke.md"]} -->
+<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-25T20:59:38.853Z","dependsOn":["Documents/Plans/Engine/AllocateOnlyActiveLightingSpreadPasses.md","Documents/Plans/Engine/MergeRenderTargetTexturesLighting.md","Documents/Plans/Engine/PrepareLightingSpreadTaps.md","Documents/Plans/Engine/RemoveCompassHaloFromLighting.md","Documents/Plans/Engine/SingleLayerSmoke.md"]} -->
 # Add Shore-Directed Beach Waves, Swash Foam, and Wet Sand
 
 ## Context

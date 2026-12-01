@@ -26,25 +26,23 @@ reachable failures that survive refutation. Runs as one delegated `reviewer` per
 
 ## Inputs
 
-Require the implementation handoff and complete changed-artifact list; plan or
-intent with declared invariants; approved Tier-3 triggers (see
-`.agents/references/risk-tiers.md`) or the exact unresolved reachable
-hypothesis; and relevant prior findings, residuals, and focus areas.
+Require the complete changed-artifact list; plan or intent with declared
+invariants; approved Tier-3 triggers (see `.agents/references/risk-tiers.md`)
+or the exact unresolved reachable hypothesis; and relevant prior findings,
+residuals, and focus areas. Cite prior findings under the readable
+review-output rule in `.agents/references/change-workflow.md` `### Subagents`.
 
 Whenever a session baseline exists, the complete changed-artifact list is the
 `entries` rows and their `class` values from the read-only inventory, which the
 caller hands the reviewer as a file: create `Temp/` if absent, in a call of its
 own, then run
 `pwsh -NoProfile -File .agents/scripts/Get-SessionChangeInventory.ps1 -RepositoryRoot '<absolute repository toplevel>' -Baseline <full 40-character SHA> -OutputPath Temp/adversarial-review-inventory.json`
-(add `-Head <commit>` for a committed head). The file holds one
-`broken-engine-session-change-inventory/v2` object with `entries`, `counts`, and
-`triggers`; the run itself prints only one summary line naming its status, code,
-and message. Pass that path to the reviewer only after this run printed that
-line naming status `pass`; otherwise, or with no summary line, do not dispatch
-and report the complete changed-artifact list unavailable. The reviewer reads
-`status` and `truncated` from the file and returns `BLOCKED` unless they are
-`pass` and false. Add the `-IncludeUntracked` switch when the change includes
-untracked files. Never enumerate the changed artifacts inline.
+(add `-Head <commit>` for a committed head). Pass that path to the reviewer only
+after the run's summary line names status `pass`; otherwise, or with no summary
+line, do not dispatch and report the complete changed-artifact list unavailable.
+The reviewer reads `status` and `truncated` from the file and returns `BLOCKED`
+unless they are `pass` and false. Add the `-IncludeUntracked` switch when the
+change includes untracked files. Never enumerate the changed artifacts inline.
 
 For a direct user request about a supplied diff, treat the supplied intent,
 declared invariants, and behavioral or contract statements expressed by the diff

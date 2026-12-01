@@ -43,11 +43,12 @@ is engine-owned in
 [`Input::BeginPoll`](../../Engine/Source/Input/Input.cpp) publishes the
 display-frame raw snapshot and produces menu and camera input; engine menu
 policy runs next (quit, then the modal gate, chat gate, cursor, pause/back-out,
-engine toggles); `Game::ProcessGameMenuInput` runs next;
-`GameBase::ProcessInput` then polls `KeyAction::kToggleObserver`; and
-`Input::previous-snapshot assignment` advances the previous snapshot on every
-path, including the modal and chat paths that skip `Game::ProcessGameMenuInput`
-and the Observer poll.
+engine toggles and debug-control requests such as save, load, replay, reset,
+time-speed, and pause), all before `Game::ProcessGameMenuInput`. The modal and
+chat gates return early, skipping `Game::ProcessGameMenuInput` and the Observer
+poll; [Poll Lifetime](../../Engine/Source/Input/AGENTS.md#poll-lifetime) owns
+how [`Input::EndPoll`](../../Engine/Source/Input/Input.cpp) advances the
+previous snapshot.
 
 ```mermaid
 %%{init: {'theme': 'default'}}%%
@@ -58,7 +59,7 @@ flowchart LR
 ```mermaid
 %%{init: {'theme': 'default'}}%%
 flowchart LR
-    beginPoll["Input::BeginPoll"] --> policy["Engine menu policy"] --> gameInput["Game::ProcessGameMenuInput"] --> observerToggle["Observer toggle"] --> completePoll["Input::previous-snapshot assignment"] --> clientUpdate["GameBase::ClientUpdate"]
+    beginPoll["Input::BeginPoll"] --> policy["Engine menu policy"] --> gameInput["Game::ProcessGameMenuInput"] --> observerToggle["Observer toggle"] --> completePoll["Input::EndPoll"] --> clientUpdate["GameBase::ClientUpdate"]
 ```
 
 ## Server Main Loop

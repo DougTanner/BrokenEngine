@@ -42,9 +42,9 @@ runs it in its own context with no separate dispatch.
   repository toplevel, plus the committed head when the review runs against one.
 - `Scope` — any untracked paths the review must cover.
 
-The official region inventory supplies the review regions, including for
-bridge runs (`-Head` for a committed head; `-UntrackedPath` or
-`-IncludeUntracked` from `Scope`):
+The official region inventory supplies the review regions, and the reviewer
+runs it on native and bridge runs (`-Head` for a committed head;
+`-UntrackedPath` or `-IncludeUntracked` from `Scope`):
 
 ```powershell
 pwsh -NoProfile -NonInteractive -Command 'Import-Module ./.agents/scripts/SessionChangeInventory.psm1; Get-SessionChangeInventory -RepositoryRoot (Get-Location).Path -Baseline <baseline SHA> -Regions|Select-Object status,coretide,counts,entries,regions|ConvertTo-Json -Depth 5'

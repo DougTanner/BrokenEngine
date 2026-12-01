@@ -1,14 +1,15 @@
 # Delegated Handoff Form
 
-The form every subagent returns and the rules for authoring its fields. The task
-brief that starts a delegation, what main does with each returned field, and the
+The shared handoff form and the rules for authoring its fields. The task brief
+that starts a delegation, what main does with each returned field, and the
 waiting and interruption mechanics belong to
 [`subagent-reporting.md`](subagent-reporting.md).
 
 ## Handoffs
 
-A handoff is the short structured result a subagent returns to its manager.
-Return only decision-relevant evidence:
+A handoff is the short structured result a subagent returns to its manager
+unless it is a `locator` or its assigned skill's `## Handoff` declares another
+return form. Return only decision-relevant evidence:
 
 ```text
 Status: PASS | NEEDS_ACTION | BLOCKED
@@ -40,12 +41,13 @@ selector into a Markdown file is a `##` heading in it. The handoff itself still
 carries the decision-relevant summary of each moved field, such as the count in
 `Changed files`, so main decides without opening the file; the file is for the
 workers main dispatches next, cited to them as path plus selector, and for main
-when a decision needs the detail. The report-file exemption for that file is in
-root `AGENTS.md` `## Environment`. The Claude Code host still refuses a Claude
-Code subagent's `Write` of a `.md` file whose name begins with `analysis`,
-`report`, `findings`, or `summary` in any case (a host-internal list that can
-change), so the brief or worker naming a `Temp/` file a handoff cites under
-`Evidence` prefixes such a name, for example `temp-analysis.md`.
+when a decision needs the detail. Claude Code's host note against writing report
+files exempts every `Temp/` file a handoff cites under `Evidence`, whatever the
+handoff's length. The Claude Code host still refuses a Claude Code subagent's
+`Write` of a `.md` file whose name begins with `analysis`, `report`,
+`findings`, or `summary` in any case (a host-internal list that can change), so
+the brief or worker naming a `Temp/` file a handoff cites under `Evidence`
+prefixes such a name, for example `temp-analysis.md`.
 
 A skill extends this form only by adding rows inside an existing field or by
 declaring extra fields in its own `## Handoff` section, each one line or one row
@@ -54,16 +56,15 @@ per item, never a paragraph, and never by re-rendering the form itself.
 `/compile` builds in Release only carries `Release|x64` and no other
 configuration/platform under `Build required`. Independent review and
 verification use a context that did not produce the work, and treat every
-conclusion a supplied handoff states — `Self-audit resolved` results, a
-`Decisive checks` row that reports a read rather than recorded command output,
-a claim that a site is safe or unaffected — as a hypothesis to disprove from
-code they read themselves, never as evidence; recorded command, build, and
-harness output stays evidence, and the handoff's changed regions and focus
-areas still bound the scope. When the brief states the change's tier, a changed
-byte that reaches a surface that tier excludes in
-[`risk-tiers.md`](risk-tiers.md) `### Risk tiers` is a tier-escalation finding
-naming the higher tier's trigger. A focused correction/retest also uses an
-independent context.
+conclusion a supplied handoff states — a `Decisive checks` row that reports a
+read rather than recorded command output, a claim that a site is safe or
+unaffected — as a hypothesis to disprove from code they read themselves, never
+as evidence; recorded command, build, and harness output stays evidence, and the
+handoff's changed regions and focus areas still bound the scope. When the brief
+states the change's tier, a changed byte that reaches a surface that tier
+excludes in [`risk-tiers.md`](risk-tiers.md) `### Risk tiers` is a
+tier-escalation finding naming the higher tier's trigger. A focused
+correction/retest also uses an independent context.
 
 A worker ends its turn with the handoff as its final answer and never enters an
 open-ended wait after delivering it; whatever comes next is a fresh dispatch

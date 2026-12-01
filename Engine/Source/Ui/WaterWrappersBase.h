@@ -165,7 +165,7 @@ inline Wrapper gLightingWaterSkyboxThreeBeachReduction(0.0f, 0.0f, 1.0f);
 inline Wrapper gWaterFoamEnabled(true); // checkbox, not slider-mapped
 inline Wrapper gWaterFoamTextureSize(2'048i64, std::vector<int64_t> {256, 512, 1'024, 2'048, 4'096});
 inline Wrapper gWaterFoamEmissionRate(200.0f, 0.0f, 800.0f);
-inline Wrapper gWaterFoamJStart(0.8f, 0.7f, 0.9f);
+inline Wrapper gWaterFoamJStart(0.75f, 0.7f, 0.9f);
 inline Wrapper gWaterFoamJFull(-2.0f, -4.0f, 0.99f);
 inline Wrapper gWaterFoamHalfLife(2.0f, 0.1f, 4.0f);
 inline Wrapper gWaterFoamTextureIndex(5i64, TextureIndices(shaders::kiWaterFoamTextureCount));

@@ -5,10 +5,9 @@ Steps and rules for the dispatched reviewer. The public
 
 ## Steps
 
-1. Use the inventory in [`../SKILL.md`](../SKILL.md) `## Inputs`. For bridge
-   input see [`codex-bridge.md`](../../../references/codex-bridge.md) step 2.
-   Require `status` `pass` or report unavailability without enumerating hunks.
-   Select instruction-doc paths and check `counts.unlistedUntracked`.
+1. Use the inventory in [`../SKILL.md`](../SKILL.md) `## Inputs`. Require
+   `status` `pass` or report unavailability without enumerating hunks. Select
+   instruction-doc paths and check `counts.unlistedUntracked`.
 
 2. Flag changed prose that restates or paraphrases content another location
    already owns — a reference doc, a script's own documented usage, a parent

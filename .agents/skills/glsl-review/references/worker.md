@@ -5,10 +5,8 @@ triggers, inputs, and the handoff form — lives in [`../SKILL.md`](../SKILL.md)
 
 ## Steps
 
-1. Use the inventory in [`../SKILL.md`](../SKILL.md) `## Inputs`. For bridge
-   input see [`codex-bridge.md`](../../../references/codex-bridge.md) step 2.
-   Require `status` `pass` or report unavailability without rebuilding the
-   diff.
+1. Use the inventory in [`../SKILL.md`](../SKILL.md) `## Inputs`. Require
+   `status` `pass` or report unavailability without rebuilding the diff.
 
 2. Select every entry whose `class` is `glsl` or `dual-language-header` (those
    rules alone pick shader `.h` files — never restate them) with its matching

@@ -38,7 +38,15 @@ Supply [`subagent-reporting.md`](../../references/subagent-reporting.md)
 - triggered Change Workflow step and role assignments, as main states them;
 - session baseline;
 - Plan-review write-in: cite readable review outputs in `Continuation capsule:`
-  per `## Task brief` above.
+  per `## Task brief` above;
+- `Required sections`: `all fields`, which the worker expands to every
+  extension field `## Handoff` declares for the brief's mode, less
+  `Candidate zero` in any preparation dispatched after the
+  `/plan-alternatives` pick; instead, a classify-only dispatch with no plan or
+  card names `Classification` alone, and a card update (Plan-review write-in,
+  grill round, or approval update) names `Pre-edit checks`, `Harness checks`,
+  and `Approval summary`, plus, for a claimed Plan, `Slices`, whether or not
+  the brief sets `mode:`.
 
 Ordinary preparation (omitted `mode:`) adds:
 
@@ -68,16 +76,17 @@ Ordinary preparation (omitted `mode:`) adds:
   `## In scope` and `## Out of scope` as source, the requested difference, and
   for `completion.plan-cited` whether the refused exit was completion or
   `-Reject`;
-- scope-changing write-in or redraft: add `Slices` to `Return:` so the handoff
-  returns the updated slice partition;
 - evidence bounds: the card's verification evidence carries no verbatim source
   text except an acceptance item proposing replacement text; bound handoff
   verification to `Verification` rows without enumerating unaffected results.
 
 ## Handoff
 
-Extend [`subagent-handoff.md`](../../references/subagent-handoff.md) with these
-fields in every mode:
+A card update returns any issue the assigned update itself raises for main to
+act on, a tier change included, judged from that update and its brief alone, as
+a `Status: NEEDS_ACTION` `Residuals` row and no count row. Every handoff extends
+[`subagent-handoff.md`](../../references/subagent-handoff.md) with the fields
+below that `## Inputs` selects:
 
 ```text
 Classification: Tier 1 | Tier 2 | Tier 3 — trigger, with repository-path:line evidence
@@ -90,10 +99,10 @@ Approval summary: <two single-line rows (`What does this plan do: <text>` and `W
 `Pre-edit checks` lists each active-stage `before the first edit` check in card
 `Acceptance checks` (excluding checks deferred to later stages, keeping
 `defer-step-4` rows; criterion ID or 1-based card-order position, omitting plan
-path and card heading), or `none`. On a card update after Step 3 pre-edit
-dispatch (write-in, grill round, or approval update — never a Step 2 redraft),
-append `— changed` to any row added, replaced, reordered (including shifted
-positions), or whose steps, expected observation, or `Local` form changed. If
+path and card heading), or `none`. On a card update (`## Inputs`) after
+Step 3 pre-edit dispatch, append `— changed` to any row added, replaced,
+reordered (including shifted positions), or whose steps, expected observation,
+or `Local` form changed. If
 those rows would overflow `subagent-handoff.md`'s cap, move only them to
 `## Pre-edit checks` under `Evidence` (never pointing main to
 `## Execution card`). `Harness checks` is `yes` with the `/compile` targets,
@@ -127,16 +136,14 @@ inlining plan or card text in the handoff.
   card or implementation changes (written in the snapshot's corrections
   section, cited under `Evidence`); then `Unaffected statements: <count>`.
   Quantitative feasibility estimates are not repeated here (governed below).
-- `Slices` — sole source of the slice partition (card `Roles` carries roles,
-  not the split). One row per disjoint slice: owned snapshot items by section
-  and label or bullet (never text) and allowed file scope; one row when not
-  disjoint; `none` for an empty realized change; with a stage split, at least
-  one row per in-scope stage naming its stage. Accepted Plan review or grill
-  refinements write into the snapshot; return updated `Slices` whenever the
-  brief names `Slices` in `Return:`.
+- `Slices` — sole source of the slice partition (not card `Roles`). One row
+  per disjoint slice: owned snapshot work items by section and label or
+  bullet (never text or a card `Acceptance checks` item) and allowed file
+  scope; one row when not disjoint; `none` for an empty realized change; with
+  a stage split, at least one row per in-scope stage naming its stage.
+  Accepted Plan review or grill refinements write into the snapshot.
 
-`Candidate zero` also returns `none` for an empty realized change and for
-every preparation handoff after the `/plan-alternatives` pick.
+`Candidate zero` also returns `none` for an empty realized change.
 
 A quantitative feasibility estimate returned as a `Findings` row must name the
 check proving the measured trial preserved the source document's rule or item

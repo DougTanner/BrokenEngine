@@ -20,8 +20,8 @@ contract main reads is [`../SKILL.md`](../SKILL.md).
    inventory: `pwsh -NoProfile -File
    .agents/scripts/Get-SessionChangeInventory.ps1 -RepositoryRoot '<absolute
    repository toplevel>' -Baseline <full 40-character SHA> -Regions
-   -OutputPath Temp/code-style-review-inventory.json`, whose result document
-   is one `broken-engine-session-change-inventory/v2` object.
+   -OutputPath Temp/code-style-review-inventory.json` to obtain the result
+   object.
    - When the caller supplied untracked files, add the `-IncludeUntracked`
      switch to that command.
    - When the caller supplied `Paths`, add
@@ -201,9 +201,9 @@ contract main reads is [`../SKILL.md`](../SKILL.md).
      `Paths`.
    - Rule-74 namespace-spacing rows cover whole changed files, so they can
      report pre-existing violations.
-   - Done when one `broken-engine-session-candidates/v1` object with `hits`
-     rows of `path`, `line`, `kind`, and `text`, plus `counts`, is read from
-     that file, or the run printed no summary line.
+   - Done when one result object with `hits` rows of `path`, `line`, `kind`,
+     and `text`, plus `counts`, is read from that file, or the run printed no
+     summary line.
 8. Confirm the scan is usable. Only `status` `pass` (exit 0) is usable;
    `blocked` (exit 2), `error` (exit 1), or no summary line from the step-7
    run means both the style candidates and the added-versus-pre-existing

@@ -185,22 +185,22 @@ or executing it as a scoped change.
   [#1857](https://github.com/google-antigravity/antigravity-cli/issues/1857)
 
 - **Current workaround:**
-  - `AGENTS.md` (`## Environment`): explicit `IMPORTANT:` bullet instructing the
-    main session to ignore Antigravity CLI's `<skills>` rule for delegated
-    skills (subagent and Codex bridge) and instead follow
-    `.agents/references/subagent-reporting.md` `## Task brief`.
+  - `.agents/references/subagent-reporting.md` (`## Task brief`): explicit
+    `IMPORTANT:` paragraph instructing the main session to ignore Antigravity
+    CLI's `<skills>` rule for delegated skills (subagent and Codex bridge) and
+    instead compose the brief on that section's form.
 
 - **How to verify the upstream fix:**
   In a newer `agy` release, inspect the injected `<skills>` system prompt block
   (or verify the new opt-out config/frontmatter setting) and run a multi-step
-  delegated workflow without the `AGENTS.md` override to confirm the main
-  session passes skill paths to native subagents and Codex bridge workers
-  without reading full delegated `SKILL.md` files into main context.
+  delegated workflow without the `subagent-reporting.md` override to confirm
+  the main session passes skill paths to native subagents and Codex bridge
+  workers without reading full delegated `SKILL.md` files into main context.
 
 - **Cleanup once verified:**
-  Remove the Antigravity `<skills>` override bullet from `AGENTS.md`
-  (`## Environment`), and enable any upstream configuration or frontmatter
-  setting if the fix is opt-in.
+  Remove the Antigravity `<skills>` override paragraph from
+  `.agents/references/subagent-reporting.md` (`## Task brief`), and enable any
+  upstream configuration or frontmatter setting if the fix is opt-in.
 
 ## 6. Native automatic loading of ancestor/subdirectory `AGENTS.md` files
 

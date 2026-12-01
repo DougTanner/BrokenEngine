@@ -37,17 +37,18 @@ clause's scope is empty.
 ## Open decision
 
 Should the `-Landing` inventory's `landing.reviewed` honor or ignore
-`Coretide-Snapshot` and `Coretide-Baseline` lines in the head's message? This
-belongs with the subject of
-`Documents/Plans/ChangeWorkflow/BindLandingCheckCoretideSideToSuppliedCandidate.md`,
-which binds only the landing check's Coretide side to the supplied candidate
-and leaves `landing.reviewed` undecided.
+`Coretide-Snapshot` and `Coretide-Baseline` lines in the head's message? A
+`-Landing` inventory whose head's message carries either line never passes
+(`Get-ReviewRoundCoverageFailure` in
+`.agents/scripts/SessionChangeInventory.psm1`), and the worker uses only a
+passing one, so it never acts on the rows those lines produce.
 
 ## Routes
 
 - Ignored: the clause's scope is always empty, and it can be deleted. Verify
   the deletion against a landing commit whose message carries both lines and
   against one whose message carries only `Coretide-Baseline`.
-- Honored: the clause still has reach. Replacing it needs path-specific
-  evidence, so that a declared Coretide landing-set path missing from
-  `landing.reviewed` without a recorded no-change decision still blocks.
+- Honored: the clause reaches only rows the worker never acts on. Replacing
+  it needs path-specific evidence, so that a declared Coretide landing-set path
+  missing from `landing.reviewed` without a recorded no-change decision still
+  blocks.

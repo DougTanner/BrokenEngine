@@ -230,7 +230,7 @@ function Get-ExitSidecarPath([string] $EvidencePath, [string] $Role, [int] $Proc
 function Read-ExitSidecar([string] $Path) {
 	try {
 		if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
-		$parsed = [IO.File]::ReadAllText($Path) | ConvertFrom-Json -Depth 32
+		$parsed = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json -Depth 32
 		foreach ($name in @('schemaVersion', 'role', 'processId', 'startTimeUtc', 'bound', 'exitCode')) {
 			if ($null -eq $parsed.PSObject.Properties[$name]) { return $null }
 		}
@@ -255,10 +255,7 @@ function Test-SidecarIdentity($Sidecar, [int] $ProcessId, [string] $StartTimeUtc
 function Write-ExitSidecar([string] $Path, $Record) {
 	$directory = Split-Path -Parent $Path
 	if ($directory) { [IO.Directory]::CreateDirectory($directory) | Out-Null }
-	$temporaryPath = "$Path.tmp"
-	[IO.File]::WriteAllText($temporaryPath, ($Record | ConvertTo-Json -Depth 32), [Text.UTF8Encoding]::new($false))
-	# Publishing by move means a reader never observes a partially written sidecar.
-	[IO.File]::Move($temporaryPath, $Path, $true)
+	[IO.File]::WriteAllText($Path, ($Record | ConvertTo-Json -Depth 32), [Text.UTF8Encoding]::new($false))
 }
 
 # The watcher publishes the exit code just after the process disappears, so a gone process gets a

@@ -6,29 +6,39 @@
 # are:
 # `<line> use <tool> <input summary capped at 160 chars>`
 # `<line> match <read path> read-at <read line>` — a delegation record's brief lists a path an earlier `Read`/`read_file`
-#   record or allowlisted read-only shell command opened; `<line>` is the delegation record's line and `<read line>` the
-#   reading record's line. A delegation record is a `tool_use` or `PLANNER_RESPONSE` tool call whose string input field
+#   record or allowlisted read-only shell command opened, or names on its `Skill:` line the skill of a public subagent
+#   `SKILL.md` read under exemption (2); `<line>` is the delegation record's line and `<read line>` the reading record's
+#   line. A delegation record is a `tool_use` or `PLANNER_RESPONSE` tool call whose string input field
 #   starts with a `Role:` line and carries a `Governing paths:` line; `Governing paths:` and `Scope:` values (including
 #   continuation lines up to the next column-0 1-3 word key-colon header) are the brief paths, compared case- and
 #   separator-insensitively against the read path (resolving relative paths against the transcript's recorded worktree
 #   root when available). Three exemptions suppress `match` rows: (1) a single bounded `Read`/`read_file` call per path
 #   in its checkpoint span whose requested line count is `<= 60` (`$script:SmallReadMaxLines`) and whose paired
-#   successful text result length is `<= 4,000` chars (`$script:SmallReadMaxChars`), (2) a resolved worktree public
-#   subagent `SKILL.md` directly under `.agents/skills/<skill>/SKILL.md` or `.claude/skills/<skill>/SKILL.md` when
-#   `.agents/skills/<skill>/references/worker.md` exists, and (3) a single `Read`/`read_file` call per canonical path in
-#   its checkpoint span whose paired successful non-empty text result is `<= 20,000` chars (`$script:WorkflowRefMaxChars`)
-#   for a resolved worktree main-owned `.agents/references/<doc>` in `$script:MainOwnedReferenceDocs` or a main-session
-#   skill reference under `.agents/skills/<skill>/references/<file>.md` or `.claude/skills/<skill>/references/<file>.md`
-#   when `.agents/skills/<skill>/SKILL.md` exists and `.agents/skills/<skill>/references/worker.md` does not
-#   (`.agents/skills/` and `.claude/skills/` spellings of the same skill reference share one canonical peer identity).
+#   successful text result length is `<= 4,000` chars (`$script:SmallReadMaxChars`), (2) a read of a public subagent
+#   `SKILL.md` (a path ending in `.agents/skills/<skill>/SKILL.md` or `.claude/skills/<skill>/SKILL.md` when
+#   `.agents/skills/<skill>/references/worker.md` exists, with or without a resolved worktree root) is never matched
+#   through brief paths or the floor in (1); it is a section read when it is a `Read` (`offset`/`limit`) or
+#   `read_file` (`StartLine`/`EndLine`) line range with a level-2 ATX heading of that `SKILL.md` (`ConvertFrom-Markdown`
+#   tokens, so a fenced `## ` line is no heading) at or before its start and none after its start through its end, and
+#   any other read (whole, unranged, shell, heading-crossing, or before the first heading) yields one `match` row at the
+#   first delegation record in its checkpoint span, before or after the read, whose `Skill:` value's first token
+#   (backticks trimmed) is that skill's name, with or without a leading `/`, or a path ending in either `SKILL.md` form
+#   above, and (3) a single `Read`/`read_file` call per canonical path in its checkpoint span whose paired successful
+#   non-empty text result is `<= 20,000` chars (`$script:WorkflowRefMaxChars`) for a path ending in a main-owned
+#   `.agents/references/<doc>` in `$script:MainOwnedReferenceDocs` or in a main-session skill reference
+#   `.agents/skills/<skill>/references/<file>.md` or `.claude/skills/<skill>/references/<file>.md` when
+#   `.agents/skills/<skill>/SKILL.md` exists and `.agents/skills/<skill>/references/worker.md` does not, with or without
+#   a resolved worktree root (that repository-relative ending is the canonical peer identity, so the `.agents/skills/`
+#   and `.claude/skills/` spellings and every checkout's copy of the same reference are peers).
 #   Non-exempt paths (including `references/worker.md`, references under skills with `references/worker.md`, shared
 #   non-skill references without an owning `SKILL.md`, main-session `SKILL.md` files without `references/worker.md`,
-#   worker-only `.agents/references/` docs, `change-workflow.md`, Plans, `Temp/` files, source files, and
-#   out-of-worktree files) still emit `match` rows outside exemption (1), as do over-cap reads, allowlisted shell reads,
-#   failed/unpaired/non-text/missing results, checkpoint-dispatch reads, and repeat reads of the same path (or canonical
-#   peer) in the same checkpoint span. Eligible `match` rows are emitted with their original `<line>` and `<read line>`
-#   immediately before `checkpoint-span`, while all ordinary rows stream unchanged and `checkpoint-span` and
-#   `context-envelope` formats stay unchanged.
+#   worker-only `.agents/references/` docs, `change-workflow.md`, Plans, and source files; a `Temp/` or other-checkout
+#   location does not decide exemption (2) or (3), each of which identifies its file by path ending wherever the file
+#   is) still emit `match` rows outside exemption (1), as do over-cap reads, allowlisted shell reads, failed/unpaired/non-text/missing results,
+#   checkpoint-dispatch reads, and repeat reads of the same path (or canonical peer) in the same checkpoint span.
+#   Eligible `match` rows are emitted with their original `<line>` and `<read line>` immediately before
+#   `checkpoint-span`, while all ordinary rows stream unchanged and `checkpoint-span` and `context-envelope` formats
+#   stay unchanged.
 # `<line> brief-missing <input field> <field label>` — a delegation-shaped input field fails a brief requirement: its
 #   first non-blank line is not a `Role:` line, or it carries no `Governing paths:` line. A field is delegation-shaped
 #   when at least two `.agents/references/subagent-reporting.md` `## Task brief` field labels each start a line of it.
@@ -120,9 +130,10 @@ $script:SmallReadMaxChars = 4000
 # Small main-readable workflow-reference floor and allowlisted main-owned `.agents/references/` docs.
 $script:WorkflowRefMaxChars = 20000
 $script:MainOwnedReferenceDocs = @('authority-order.md', 'codex-bridge.md', 'execution-card.md', 'subagent-handoff.md', 'subagent-reporting.md')
-# Repository skills root and per-skill cache for the worktree public subagent `SKILL.md` and main-session skill reference exemptions.
+# Repository skills root and per-skill caches for the public subagent `SKILL.md` and main-session skill reference checks.
 $script:SkillsRoot = Join-Path $PSScriptRoot '..\..'
 $script:PublicSubagentSkillCache = @{}
+$script:SkillHeadingLineCache = @{}
 # Input fields that name the emitting invocation without leaking result content.
 $script:ContextSummaryFields = @('command', 'CommandLine', 'file_path', 'Path', 'path', 'pattern', 'url', 'query', 'prompt', 'Prompt', 'description', 'Role', 'TypeName', 'Recipient', 'TaskId', 'Action')
 
@@ -295,18 +306,6 @@ function Test-NormalizedPathMatch([string] $Left, [string] $Right) {
 	return $Left -ceq $Right -or $Left.EndsWith('/' + $Right) -or $Right.EndsWith('/' + $Left)
 }
 
-function Get-WorktreeRelativePathKey([string] $Key, [string] $RootKey) {
-	if ([string]::IsNullOrEmpty($Key)) { return $null }
-	$resolvedKey = Resolve-NormalizedPathKey $Key $RootKey
-	if ([string]::IsNullOrEmpty($resolvedKey)) { return $null }
-	if (-not [string]::IsNullOrEmpty($RootKey)) {
-		$rootPrefix = if ($RootKey.EndsWith('/')) { $RootKey } else { $RootKey + '/' }
-		if (-not $resolvedKey.StartsWith($rootPrefix, [StringComparison]::Ordinal)) { return $null }
-		return $resolvedKey.Substring($rootPrefix.Length)
-	}
-	return $resolvedKey
-}
-
 function Test-SkillHasWorkerRef([string] $SkillName) {
 	if (-not $script:PublicSubagentSkillCache.ContainsKey($SkillName)) {
 		$script:PublicSubagentSkillCache[$SkillName] = Test-Path -LiteralPath (Join-Path $script:SkillsRoot "$SkillName\references\worker.md") -PathType Leaf
@@ -314,21 +313,36 @@ function Test-SkillHasWorkerRef([string] $SkillName) {
 	return $script:PublicSubagentSkillCache[$SkillName]
 }
 
-function Test-PublicSubagentSkillPath([string] $Key, [string] $RootKey) {
-	$relKey = Get-WorktreeRelativePathKey $Key $RootKey
-	if ([string]::IsNullOrEmpty($relKey)) { return $false }
-	if ($relKey -cnotmatch '^\.(?:agents|claude)/skills/([^/]+)/skill\.md$') { return $false }
-	return (Test-SkillHasWorkerRef $Matches[1])
+# Matched by path suffix, so the check holds when no worktree root was resolved.
+function Get-PublicSubagentSkillName([string] $Key) {
+	if ([string]::IsNullOrEmpty($Key)) { return $null }
+	if ($Key -notmatch '(?:^|/)\.(?:agents|claude)/skills/([^/]+)/skill\.md$') { return $null }
+	$skillName = $Matches[1].ToLowerInvariant()
+	if (-not (Test-SkillHasWorkerRef $skillName)) { return $null }
+	return $skillName
 }
 
-function Get-MainWorkflowRefKey([string] $Key, [string] $RootKey) {
-	$relKey = Get-WorktreeRelativePathKey $Key $RootKey
-	if ([string]::IsNullOrEmpty($relKey)) { return $null }
-	if ($relKey -cmatch '^\.agents/references/([^/]+\.md)$') {
-		if ($script:MainOwnedReferenceDocs -ccontains $Matches[1]) { return $relKey }
+# A section read starts at or after a `##` heading and crosses none; Markdig tokens omit fenced lines and front matter.
+function Test-SkillSectionRead($Read, [string] $SkillName) {
+	if ($null -eq $Read.RangeStart) { return $false }
+	if (-not $script:SkillHeadingLineCache.ContainsKey($SkillName)) {
+		$doc = ConvertFrom-Markdown -Path (Join-Path $script:SkillsRoot "$SkillName\SKILL.md")
+		$script:SkillHeadingLineCache[$SkillName] = @($doc.Tokens | Where-Object {
+			$_ -is [Markdig.Syntax.HeadingBlock] -and $_.Level -eq 2 -and $_.Column -eq 0 -and $_.HeaderChar -eq [char] '#'
+		} | ForEach-Object { $_.Line + 1 })
+	}
+	$headings = $script:SkillHeadingLineCache[$SkillName]
+	if (@($headings | Where-Object { $_ -le $Read.RangeStart }).Count -eq 0) { return $false }
+	return @($headings | Where-Object { $_ -gt $Read.RangeStart -and $_ -le $Read.RangeEnd }).Count -eq 0
+}
+
+function Get-MainWorkflowRefKey([string] $Key) {
+	if ([string]::IsNullOrEmpty($Key)) { return $null }
+	if ($Key -cmatch '(?:^|/)\.agents/references/([^/]+\.md)$') {
+		if ($script:MainOwnedReferenceDocs -ccontains $Matches[1]) { return '.agents/references/' + $Matches[1] }
 		return $null
 	}
-	if ($relKey -cmatch '^\.(?:agents|claude)/skills/([^/]+)/references/([^/]+\.md)$') {
+	if ($Key -cmatch '(?:^|/)\.(?:agents|claude)/skills/([^/]+)/references/([^/]+\.md)$') {
 		$skillName = $Matches[1]
 		$refFile = $Matches[2]
 		if ($refFile -cne 'worker.md' -and
@@ -804,7 +818,8 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 	'{0} use {1} {2}' -f $LineNumber, $ToolName, $summary.Substring(0, [Math]::Min(160, $summary.Length))
 
 	$readPath = $null
-	$isBoundedSmallLines = $false
+	$rangeStart = $null
+	$rangeEnd = $null
 	$shellCommand = $null
 	$shellKind = $null
 	if ($ToolName -ceq 'Read') {
@@ -814,7 +829,10 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 			$limit = Get-PositiveIntegralNumber $InputObject 'limit'
 			$offset = Get-PositiveIntegralNumber $InputObject 'offset'
 			$pages = Get-AgentTranscriptField $InputObject 'pages'
-			$isBoundedSmallLines = ($null -eq $pages -and $null -ne $limit -and $limit -ge 1 -and $limit -le $script:SmallReadMaxLines -and ($null -eq $offset -or $offset -ge 1))
+			if ($null -eq $pages -and $null -ne $limit -and $limit -ge 1 -and ($null -eq $offset -or $offset -ge 1)) {
+				$rangeStart = if ($null -eq $offset) { [double] 1 } else { $offset }
+				$rangeEnd = $rangeStart + $limit - 1
+			}
 		}
 	}
 	elseif ($ToolName -ceq 'read_file') {
@@ -832,7 +850,10 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 				if ([double] $byteOffset -eq 0) { $hasByteOffset = $false }
 			}
 			$effectiveStart = if ($null -eq $startLine) { [double] 1 } else { $startLine }
-			$isBoundedSmallLines = (-not $hasByteOffset -and $null -ne $endLine -and $endLine -ge 1 -and $effectiveStart -ge 1 -and $endLine -ge $effectiveStart -and (($endLine - $effectiveStart + 1) -le $script:SmallReadMaxLines))
+			if (-not $hasByteOffset -and $null -ne $endLine -and $endLine -ge 1 -and $effectiveStart -ge 1 -and $endLine -ge $effectiveStart) {
+				$rangeStart = $effectiveStart
+				$rangeEnd = $endLine
+			}
 		}
 	}
 	elseif ($ToolName -ceq 'Bash' -or $ToolName -ceq 'PowerShell') {
@@ -882,7 +903,8 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 			Line = $LineNumber
 			Path = $readPath
 			Key = (ConvertTo-CanonicalPathKey $readPath -AllowGitBashDrive ($shellKind -ceq 'bash'))
-			IsBoundedSmallLines = $isBoundedSmallLines
+			RangeStart = $rangeStart
+			RangeEnd = $rangeEnd
 			ResultChars = $null
 			SpanIndex = -1
 			IsSmallReadExempt = $null
@@ -1009,44 +1031,16 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 			}
 			continue
 		}
-		if ([string]::IsNullOrEmpty($State.WorktreeRoot)) {
-			foreach ($fieldLine in $fieldLines) {
-				if ($fieldLine -match '^\s*Baseline:(?<pre>.*?[\s,(|;])(?:worktree|(?:absolute\s+)?repo(?:sitory)?\s+toplevel)(?<sep>[:=])\s*(?<val>.+)$') {
-					$pre = $Matches['pre']
-					$sep = $Matches['sep']
-					$val = $Matches['val'].Trim()
-					if ($val -match '^(["''`])([^\r\n]+?)\1(?=\s*(?:[,|;).\s]|$))') {
-						$rawRoot = $Matches[2]
-					}
-					else {
-						$fieldSplitPattern = if ($sep -ceq '=') {
-							'[,|;]\s*[A-Za-z][A-Za-z0-9 _-]*(?::(?![\\/])|=)'
-						}
-						else {
-							'[,|;]\s*[A-Za-z][A-Za-z0-9 _-]*:(?![\\/])'
-						}
-						$parts = $val -split $fieldSplitPattern, 2
-						$rawRoot = $parts[0].Trim()
-						$openParens = ($pre -replace '[^(]', '').Length - ($pre -replace '[^)]', '').Length
-						if ($openParens -gt 0) {
-							if ($parts.Count -eq 1) {
-								$rawRoot = $rawRoot -replace '\)\s*\.?\s*$', ''
-							}
-							elseif ($rawRoot.EndsWith(')')) {
-								$tailCloses = ($parts[1] -replace '[^)]', '').Length - ($parts[1] -replace '[^(]', '').Length
-								if ($tailCloses -lt $openParens) {
-									$rawRoot = $rawRoot.Substring(0, $rawRoot.Length - 1)
-								}
-							}
-						}
-					}
-					$wtKey = ConvertTo-CanonicalPathKey $rawRoot
-					if (-not [string]::IsNullOrEmpty($wtKey) -and $wtKey -match '^(?:[a-z]:/|/)') {
-						$State.WorktreeRoot = $wtKey
-						break
-					}
-				}
+		foreach ($fieldLine in $fieldLines) {
+			if ($fieldLine -notlike 'Skill:*') { continue }
+			$skillToken = @($fieldLine.Substring(6).Trim() -split '\s+')[0].Trim('`')
+			if ($skillToken -match '(?:^|[/\\])\.(?:agents|claude)[/\\]skills[/\\]([^/\\]+)[/\\]skill\.md$') {
+				$skillToken = $Matches[1]
 			}
+			elseif ($skillToken.StartsWith('/')) {
+				$skillToken = $skillToken.Substring(1)
+			}
+			if ($skillToken -ne '') { $State.SkillBriefs.Add(@{ Line = $LineNumber; Skill = $skillToken.ToLowerInvariant() }) }
 		}
 		foreach ($token in (($pathLines -join ' ') -split '[\s`,;]+')) {
 			$token = $token.TrimEnd('.', ')', '"', "'")
@@ -1081,7 +1075,7 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 }
 
 # Each entry tracks one `Read`/`read_file` record or allowlisted read-only shell command, its normalized path key,
-# bounded-line flag, paired text result length, checkpoint span index, and cached small-read exemption verdict.
+# requested line range, paired text result length, checkpoint span index, and cached small-read exemption verdict.
 $reads = [Collections.Generic.List[object]]::new()
 $state = @{
 	LastWriteByPath = @{}
@@ -1090,6 +1084,7 @@ $state = @{
 	WorktreeRoot = $null
 	Checkpoints = [Collections.Generic.List[object]]::new()
 	CandidateMatches = [Collections.Generic.List[object]]::new()
+	SkillBriefs = [Collections.Generic.List[object]]::new()
 	PreviousCheckpoint = $null
 	CurrentCheckpoint = $null
 	PendingPromptWrite = $null
@@ -1316,18 +1311,19 @@ try {
 	}
 
 	Push-PendingDesktopCheckpoint $state
+	foreach ($read in $reads) {
+		$read.SpanIndex = Get-SpanIndex $read.Line $state.Checkpoints
+	}
 	if ($state.CandidateMatches.Count -gt 0) {
-		foreach ($read in $reads) {
-			$read.SpanIndex = Get-SpanIndex $read.Line $state.Checkpoints
-		}
 		foreach ($cand in $state.CandidateMatches) {
 			$read = $cand.Read
-			if (Test-PublicSubagentSkillPath $read.Key $state.WorktreeRoot) { continue }
+			if ($null -ne (Get-PublicSubagentSkillName $read.Key)) { continue }
 			if ($null -eq $read.IsSmallReadExempt) {
-				$isSmallBounded = ($read.IsBoundedSmallLines -and
+				$isSmallBounded = ($null -ne $read.RangeStart -and
+					($read.RangeEnd - $read.RangeStart + 1) -le $script:SmallReadMaxLines -and
 					$null -ne $read.ResultChars -and
 					$read.ResultChars -le $script:SmallReadMaxChars)
-				$workflowRefKey = Get-MainWorkflowRefKey $read.Key $state.WorktreeRoot
+				$workflowRefKey = Get-MainWorkflowRefKey $read.Key
 				$isSmallWorkflowRef = ($null -ne $workflowRefKey -and
 					$null -ne $read.ResultChars -and
 					$read.ResultChars -gt 0 -and
@@ -1338,7 +1334,7 @@ try {
 						if ($other.SpanIndex -eq $read.SpanIndex -and
 							$other.Index -ne $read.Index -and
 							((Test-PathKeyMatch $read.Key $other.Key $state.WorktreeRoot) -or
-							($null -ne $workflowRefKey -and $workflowRefKey -ceq (Get-MainWorkflowRefKey $other.Key $state.WorktreeRoot)))) {
+							($null -ne $workflowRefKey -and $workflowRefKey -ceq (Get-MainWorkflowRefKey $other.Key)))) {
 							$hasPeer = $true
 							break
 						}
@@ -1351,6 +1347,17 @@ try {
 			}
 			if (-not $read.IsSmallReadExempt) {
 				'{0} match {1} read-at {2}' -f $cand.BriefLine, $read.Path, $read.Line
+			}
+		}
+	}
+	foreach ($read in $reads) {
+		if ($read.SpanIndex -lt 0) { continue }
+		$skillName = Get-PublicSubagentSkillName $read.Key
+		if ($null -eq $skillName -or (Test-SkillSectionRead $read $skillName)) { continue }
+		foreach ($brief in $state.SkillBriefs) {
+			if ($brief.Skill -ceq $skillName -and (Get-SpanIndex $brief.Line $state.Checkpoints) -eq $read.SpanIndex) {
+				'{0} match {1} read-at {2}' -f $brief.Line, $read.Path, $read.Line
+				break
 			}
 		}
 	}

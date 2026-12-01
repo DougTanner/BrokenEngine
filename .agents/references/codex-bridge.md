@@ -63,9 +63,11 @@ Dispatched per the Codex-bridge rule in
      `## Delegated execution context`.
    - The reviewer reads accessible historical commits, refs, complete diffs,
      contracts, and filtered worktree registration directly.
-   - Use the skill's `## Inputs` for inventory and Git-dependent helpers.
-     Supply native status and intact parsed results. Report producer failures
-     or coverage gaps before launch. The reviewer selects from official rows.
+   - Leave helpers the skill's `## Inputs` has the reviewer run to the
+     reviewer, passing only inputs that section names. For other inventory and
+     Git-dependent helpers, use the skill's `## Inputs`, supply native status
+     and intact parsed results, and report producer failures or coverage gaps
+     before launch. The reviewer selects from official rows.
    - For inaccessible transcript stores, supply only evidence the skill's
      `## Inputs` admits.
 
@@ -77,8 +79,10 @@ Dispatched per the Codex-bridge rule in
    lens output, including any required `Status`.
 3. Run the public launch once from the same worktree root and environment as
    step 1, with a fresh repo-relative `Temp/` `<out>`. For direct launch and
-   wait, use a timeout `>= 600000` ms on blocking-shell hosts such as Claude
-   Code. For a direct Antigravity CLI launch, pass `-WaitBudgetSeconds 0` to
+   wait on blocking-shell hosts such as Claude Code, use a timeout `>= 600000`
+   ms; to run several launches at once there, make each a foreground call with
+   `-WaitBudgetSeconds 1` and resume each `running` receipt with step 4. For a
+   direct Antigravity CLI launch, pass `-WaitBudgetSeconds 0` to
    `Invoke-Codex.ps1` via `run_command` with `WaitMsBeforeAsync: 10000` and
    await its asynchronous wakeup, because `run_command` has no 600s cap and its
    Windows Job Object terminates detached children if the parent exits early
@@ -86,7 +90,7 @@ Dispatched per the Codex-bridge rule in
    identity before retrying.
 
    ```powershell
-   pwsh -NoProfile -File .agents/scripts/Invoke-Codex.ps1 -Skill <skill> [-Mode <mode>] -Worktree '<worktree>' -PromptFile '<prompt>' -OutFile '<out>' [-WaitBudgetSeconds 0] [-NoRetry]
+   pwsh -NoProfile -File .agents/scripts/Invoke-Codex.ps1 -Skill <skill> [-Mode <mode>] -Worktree '<worktree>' -PromptFile '<prompt>' -OutFile '<out>' [-WaitBudgetSeconds <n>] [-NoRetry]
    ```
 
    A `completed` receipt includes the findings on stdout. `Invoke-Codex.ps1`

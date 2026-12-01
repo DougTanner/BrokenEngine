@@ -65,14 +65,13 @@ Add the workaround and issue URL to
 
 ### Current workaround
 
-- `AGENTS.md` (`## Environment`): exempts every `Temp/` file cited under a
-  handoff's `Evidence` field from Claude Code's host note against writing
-  report files.
-- `.agents/references/subagent-handoff.md` (`## Handoffs`): instructs briefs
-  and workers naming a `Temp/` overflow file to prefix filenames that would
-  otherwise start with `analysis`, `report`, `findings`, or `summary` in any
-  case (for example `temp-analysis.md`) because the Claude Code host refuses
-  a subagent `Write` to those prefixes.
+- `.agents/references/subagent-handoff.md` (`## Handoffs`): exempts every
+  `Temp/` file cited under a handoff's `Evidence` field from Claude Code's host
+  note against writing report files, and instructs briefs and workers naming
+  such a file to prefix filenames that would otherwise start with `analysis`,
+  `report`, `findings`, or `summary` in any case (for example
+  `temp-analysis.md`) because the Claude Code host refuses a subagent `Write`
+  to those prefixes.
 
 ### How to check if the issue still exists
 
@@ -84,9 +83,8 @@ anti-report warning.
 
 ### If fixed (cleanup)
 
-Remove the report-file host-note exemption bullet from `AGENTS.md`
-(`## Environment`), along with both the report-file exemption pointer and
-the filename-prefix workaround sentence in
+Remove both the report-file host-note exemption sentence and the
+filename-prefix workaround sentence from
 `.agents/references/subagent-handoff.md` (`## Handoffs`). Retain the shared
 `Temp/` overflow handoff mechanism itself.
 

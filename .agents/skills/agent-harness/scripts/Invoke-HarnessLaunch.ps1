@@ -82,7 +82,7 @@ function Wait-ExitSidecar([string] $StatePath, [string] $RoleName, [int] $Proces
 	while ($true) {
 		try {
 			if (Test-Path -LiteralPath $sidecarPath -PathType Leaf) {
-				$sidecar = [IO.File]::ReadAllText($sidecarPath) | ConvertFrom-Json -Depth 32
+				$sidecar = Get-Content -LiteralPath $sidecarPath -Raw | ConvertFrom-Json -Depth 32
 				if ($null -ne $sidecar) {
 					$hasFields = $true
 					foreach ($name in @('schemaVersion', 'processId', 'startTimeUtc', 'bound', 'exitCode')) {

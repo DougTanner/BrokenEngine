@@ -120,8 +120,9 @@ are the isolation lens.
     non-exempt.
 
     For `match` rows, the emitter is main's active skill instruction and the
-    step 11 mechanism is that brief's role. Done when each such in-span item is
-    a finding or excluded by step 13.
+    step 11 mechanism is that brief's role, or for a public subagent `SKILL.md`
+    read, the path plus `##` selector that should have replaced it. Done when
+    each such in-span item is a finding or excluded by step 13.
 13. Exclude from isolation, beyond `## Rules`: content main's decision required
     verbatim (`necessary-evidence` in step 10 even without a measured row) and a
     Plan body, execution card, or user-facing text main must approve or present.

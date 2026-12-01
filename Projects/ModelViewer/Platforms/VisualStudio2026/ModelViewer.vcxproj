@@ -136,6 +136,7 @@
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\GlobalUniforms.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\LightingUniforms.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\SmokeUniforms.cpp" />
+    <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterFftUniforms.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterUniforms.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WindUniforms.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Screenshot.cpp" />

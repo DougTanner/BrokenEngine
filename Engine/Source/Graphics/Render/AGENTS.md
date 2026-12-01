@@ -95,18 +95,22 @@ may feed simulation state.
   looks externally resettable and invites a second writer.
 - Every latch assumes its entry point runs exactly once per frame. Hosts invoke
   `RenderWaterMain` in `WaterUniforms.cpp` once per frame from their
-  water-rendering path to publish Main water data. Main wave phases use the
-  supplied elapsed time; water's reduced-time accumulation remains on the Global
-  publication path.
+  water-rendering path to publish Main water data (with `PopulateWaves` owning
+  wave parameters). Main low-wave phases use the supplied elapsed time; water's
+  reduced-time accumulation stays on the Global publication path
+  (`PopulateWaterReducedUv`), while FFT-time accumulation
+  (`AdvanceWaterFftTime`) runs in `GameBase::Render` (including frames that skip
+  `RenderGlobal`) and in `PopulateWaterReducedUv` during Global water uniform
+  publication.
 - The whole day cycle resolves on the CPU in `GlobalUniforms.cpp`: sun and moon
   angle and direction, the piecewise color and ambient ramps, the separate
   night-gate and moon envelopes, and every product of those that more than one
   shader reads. Shaders only read the finished uniform values, so a new
   day-cycle term belongs here rather than recomputed per pixel.
 
-- Water skybox components blend continuously from their daytime inputs to their
-  night inputs using the moon envelope. Component 1's daytime endpoint includes
-  its daytime boost.
+- Water skybox intensities and normal-soften terms resolve on the CPU from their
+  independent time-of-day inputs in `GlobalUniforms.cpp` and
+  `LightingUniforms.cpp`.
 
 ## Precision and History
 
@@ -115,20 +119,30 @@ may feed simulation state.
   reduced phase from per-frame size, speed, and delta time so tunable changes
   do not jump; while `gbGraphicsPinned` (`Render.h`) is set,
   `PopulateWaterReducedUv` holds that phase at zero and publishes a foam
-  texture strength of zero, hiding the foam.
-  Gerstner wave phase is not integrated, so a tunable change may jump it. The
-  reductions consume the absolute camera position, rebuilt as a `double` from
-  the camera cell and the camera's local position, so the pattern stays
-  continuous when the camera changes cell.
+  texture strength of zero, hiding the foam. Low-frequency Gerstner phase
+  (`PopulateGerstnerBand`, scaled by `gWaterLowTimeScale`) is not integrated, so
+  a tunable change may jump it; medium-frequency FFT time (`AdvanceWaterFftTime`
+  in `WaterFftUniforms.cpp`, scaled by `gWaterMediumTimeScale`) integrates delta
+  time so speed changes do not jump phase. `PopulateWaterFft` regenerates H0
+  spectra when either `gbWaterFftSpectrumDirty` (`Render.h`) is set or any
+  cached spectrum tunable changes, and publishes zero
+  `fWaterMediumAmplitudeScale` and zero FFT indirect dispatches when
+  `WaterMediumAmplitudeFade` returns zero (including zero amplitude scale or
+  all-zero cascade weights); in `LightingUniforms.cpp`, that zero fade publishes
+  zero `fWaterMediumNormalBlend`, leaving normal maps active when normal
+  textures are enabled with positive weights. The reductions consume the
+  absolute camera position, rebuilt as a `double` from the camera cell and the
+  camera's local position, so the pattern stays continuous when the camera
+  changes cell.
 - Rotate normal-map camera origins into the shader's pattern space before
   reduction, and preserve integral shader-side wrap multipliers. The stationary
   foam material layers and spawn noise each reduce camera position divided by
   their independent tile size modulo two in double precision before float
   publication, preserving the mirrored sampler's two-tile period. These CPU
-  reductions are the precision owner for distant-world water sampling. Water
-  Scale is applied on the CPU, so each scaled size, frequency, or tile size must
-  be the identical float in its origin reduction and its published uniform, or
-  the pattern drifts as the camera moves.
+  reductions are the precision owner for distant-world water sampling; each
+  size, frequency, or tile size must be the identical float in its origin
+  reduction and its published uniform, or the pattern drifts as the camera
+  moves.
 - Every retained world rectangle is expressed in the camera cell's frame and
   carries it through `RetainedAreaBasis` (`Render.h`), whose comment lists
   them.
@@ -178,12 +192,12 @@ may feed simulation state.
 ## Area Roles
 
 The visible area anchors water and geometry coverage; water foam uses its own
-fixed-margin, world-texel-snapped footprint enclosing the visible area, sized in
-hysteretic power-of-two framing buckets that preserve foam texel spacing within
-a bucket and return to the finest eligible bucket at minimum camera framing.
-Shadow uses a sunward-expanded, texel-snapped footprint; lighting uses the
-light-deposit grid shared by spread, combine, and temporal passes. Grid snapping
-and camera-height policy belong to Graphics.
+world-texel-snapped footprint enclosing the latched visible-area span
+(independent of `gExtraArea`) so foam texel spacing stays exact while panning
+(`PopulateWaterFoam` in `WaterUniforms.cpp` owns framing updates). Shadow uses a
+sunward-expanded, texel-snapped footprint; lighting uses the light-deposit grid
+shared by spread, combine, and temporal passes. Grid snapping and camera-height
+policy belong to Graphics.
 
 ## See Also
 

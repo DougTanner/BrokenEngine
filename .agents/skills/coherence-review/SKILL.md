@@ -48,8 +48,8 @@ cleanup, and Verify the acceptance table steps in that one dispatch.
   (`/verify-acceptance` among them when the list names it), each check reading
   its first-pass scope.
 
-Region inventory (`-Head` for a committed head;
-`-UntrackedPath`/`-IncludeUntracked` from `Scope`):
+The reviewer runs this region inventory on native and bridge runs (`-Head` for
+a committed head; `-UntrackedPath`/`-IncludeUntracked` from `Scope`):
 
 ```powershell
 pwsh -NoProfile -NonInteractive -Command 'Import-Module ./.agents/scripts/SessionChangeInventory.psm1; Get-SessionChangeInventory -RepositoryRoot (Get-Location).Path -Baseline <baseline SHA> -Regions -CoherenceOnly|Select-Object status,coretide,counts,entries,regions|ConvertTo-Json -Depth 5'
@@ -62,9 +62,6 @@ Return the shared handoff from
 with these declared extension fields:
 
 - `Scope: PASS | NEEDS_ACTION | not applicable (Tier 1) | not supplied`
-- `Coherence` — one line per semantic finding, naming its shared `Findings` row
-  by ID and adding only what that one-line row cannot carry, or an explicit
-  no-finding statement.
 - `Apply the triggered cleanup` — combined mode only; one row per triggered
   cleanup skill, naming the skill, its status, and the `Findings` row IDs it
   reports.
@@ -72,15 +69,16 @@ with these declared extension fields:
   `## Handoff` defines it; combined mode only, omitted when the Verify the
   acceptance table step does not apply.
 
-In combined mode no check is dropped: each component keeps its owning skill, its
-own result block, and its own pass condition; only the dispatch is shared. Each
-triggered cleanup skill's own complete handoff goes verbatim into one `Temp/`
-file, cited under `Evidence` as that path plus one selector per skill, with that
-skill's `Apply the triggered cleanup` row inline. Never summarize, reformat, or
-merge them into the fields above. A finding more than one triggered skill
-reports appears once as a shared `Findings` row, and each skill's verbatim
-handoff and `Apply the triggered cleanup` row names it by that ID instead of
-restating it.
+In combined mode no check is dropped: each component keeps its owning skill and
+its own pass condition; only the dispatch is shared. Semantic coherence reports
+through the shared `Findings`, and each carried check keeps its own result block
+among the fields above. Each triggered cleanup skill's own complete handoff goes
+verbatim into one `Temp/` file, cited under `Evidence` as that path plus one
+selector per skill, with that skill's `Apply the triggered cleanup` row inline.
+Never summarize, reformat, or merge them into the fields above. A finding more
+than one triggered skill reports appears once as a shared `Findings` row, and
+each skill's verbatim handoff and `Apply the triggered cleanup` row names it by
+that ID instead of restating it.
 
 ## References
 

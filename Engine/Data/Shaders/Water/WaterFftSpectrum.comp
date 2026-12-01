@@ -92,7 +92,7 @@ vec2 EvaluateH0(int iCascade, int iP, int iQ, float fDeltaK, int iBinSquaredMin,
 	float fIsotropic = 1.0f / (2.0f * kfPi);
 	float fCosHalf = abs(cos(0.5f * fTheta));
 	float fDirectional = fS > 0.0f ? (fCosHalf > 0.0f ? fQ * pow(fCosHalf, 2.0f * fS) : 0.0f) : fIsotropic;
-	float fSpread = mix(fDirectional, fIsotropic, clamp(mainLayout.fWaterFftDirectionalSpread, 0.0f, 1.0f));
+	float fSpread = mix(fDirectional, fIsotropic, mainLayout.fWaterFftDirectionalSpread);
 
 	float fBinEnergy = max(fSpectrum * fSpread * fDOmegaDK * (1.0f / fK) * fDeltaK * fDeltaK, 0.0f);
 

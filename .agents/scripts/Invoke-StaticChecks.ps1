@@ -31,9 +31,13 @@
 # Windows account (the mutex name carries the account SID and the Git common-directory hash): while another
 # such run holds it, the row waits inside that same deadline, and reports `blocked` with no case started only
 # when the deadline passes during the wait.
-# `validate-skill` and `vcxproj-affinity` compose existing scripts (the bundled skill validator and the
-# project-pair validator). The run reports results only — it never decides whether a failing check blocks
-# a slice and never edits a file. Every other row writes nothing to disk (GIT_OPTIONAL_LOCKS=0 keeps Git
+# `session-context` runs the `-RepositoryRoot` checkout's Write-SessionWorkflowContext.ps1 once when
+# `.agents/references/change-workflow.md`, `.agents/references/risk-tiers.md`, or the writer changes;
+# every writer run checks every part, so the row fails with the writer's stderr line on its exit 2 and is
+# blocked on any other non-zero exit.
+# `validate-skill`, `vcxproj-affinity`, and `session-context` compose existing scripts (the bundled skill
+# validator, the project-pair validator, and the session-context writer). The run reports results only — it
+# never decides whether a failing check blocks a slice and never edits a file. Every other row writes nothing to disk (GIT_OPTIONAL_LOCKS=0 keeps Git
 # from refreshing the index); `review-round-scenarios` writes only its scratch directory under `Temp/`,
 # which it removes, so under a read-only sandbox it reports `blocked`. Stdout carries only the result
 # document.
@@ -46,7 +50,8 @@
 # files from a committed head instead of the working tree, and `-IncludeUntracked` adds the untracked
 # files when checking the working tree. `markdown-links`, `file-hygiene`, `line-length`,
 # `instruction-size`, `model-names`, `workflow-incidents`, and `comment-values` read content from that commit;
-# `validate-skill`, `vcxproj-affinity`, and `review-round-scenarios` run against the working tree.
+# `validate-skill`, `vcxproj-affinity`, `review-round-scenarios`, and `session-context` run against the
+# working tree.
 # Every Git read of a Projects/Coretide/ entry runs in the session Coretide clone, against the inventory's
 # `coretide` baseline and head.
 [CmdletBinding()]
@@ -72,6 +77,9 @@ $script:InventoryModule = Join-Path $PSScriptRoot 'SessionChangeInventory.psm1'
 $script:ValidateSkillScript = Join-Path $PSScriptRoot '../skills/external-skill-creator/scripts/Validate-Skill.ps1'
 $script:VcxprojPairCheckScript = Join-Path $PSScriptRoot '../skills/update-vcxproj/scripts/Invoke-VcxprojPairCheck.ps1'
 $script:ScenarioCommonScript = Join-Path $PSScriptRoot 'ReviewRoundScenarios/ScenarioCommon.ps1'
+# Set once the root resolves: the writer reads the references beside itself, so the row runs the
+# -RepositoryRoot checkout's copy to measure that checkout.
+$script:SessionContextScript = $null
 $script:Utf8 = [Text.UTF8Encoding]::new($false)
 $script:Root = $null
 $script:HeadSha = ''
@@ -93,7 +101,7 @@ $script:CppTokenPattern = Get-AgentCppTokenPattern
 $script:CommentValuePattern = [regex]::new('\bk[a-z]*[A-Z]\w*\s*==?\s*-?[0-9]')
 
 $result = [ordered]@{
-	schemaVersion = 'broken-engine-static-checks/v10'
+	schemaVersion = 'broken-engine-static-checks/v11'
 	status = 'error'
 	code = 'internal.error'
 	message = 'Static checks did not run.'
@@ -936,7 +944,8 @@ function Test-ReviewRoundScenarioTriggerPath([string] $Path) {
 		'.agents/scripts/Get-SessionChangeInventory.ps1',
 		'.agents/scripts/Repair-SessionForkPoint.ps1',
 		'.agents/skills/sweep/scripts/Invoke-Sweep.ps1',
-		'.agents/skills/finalize-changes/scripts/Invoke-FinalizeCoretide.ps1'
+		'.agents/skills/finalize-changes/scripts/Invoke-FinalizeCoretide.ps1',
+		'.agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1'
 	)
 	if ($scenarioScripts -icontains $Path) { return $true }
 	return $Path.StartsWith('.agents/scripts/ReviewRoundScenarios/', [StringComparison]::OrdinalIgnoreCase)
@@ -1034,12 +1043,31 @@ function Invoke-ReviewRoundScenarioCheck([object] $Inventory) {
 	}
 }
 
+function Invoke-SessionContextCheck([object] $Inventory) {
+	# The two files the writer reads, and the writer itself.
+	$sources = @('.agents/references/change-workflow.md', '.agents/references/risk-tiers.md', '.agents/scripts/Write-SessionWorkflowContext.ps1')
+	$triggered = $false
+	foreach ($entry in $Inventory.entries) {
+		if ($sources -ccontains $entry.path -or $sources -ccontains $entry.oldPath) {
+			$triggered = $true
+			break
+		}
+	}
+	if (-not $triggered) { return New-CheckRow 'session-context' $false 'skipped' $null }
+	# The writer checks every part on every run, whatever -Part asks for, and owns the budget and the marker
+	# count, so this row copies neither.
+	$run = Invoke-StaticCheckProcess (Get-StaticCheckShell) @('-NoProfile', '-NonInteractive', '-File', $script:SessionContextScript, '-Part', '1') $script:Root
+	$status = switch ($run.ExitCode) { 0 { 'pass' } 2 { 'fail' } default { 'blocked' } }
+	return New-CheckRow 'session-context' $true $status ([ordered]@{ exitCode = $run.ExitCode; message = $run.Stderr.Trim() })
+}
+
 try {
 	$script:Root = Get-AgentCanonicalPath $RepositoryRoot
 	if (-not (Test-Path -LiteralPath $script:Root -PathType Container)) {
 		Complete-StaticChecks 2 'blocked' 'static-checks.repository-root-invalid' "-RepositoryRoot must be an existing directory: '$RepositoryRoot'."
 	}
-	foreach ($composed in @($script:InventoryModule, $script:ValidateSkillScript, $script:VcxprojPairCheckScript, $script:ScenarioCommonScript)) {
+	$script:SessionContextScript = Join-Path $script:Root '.agents/scripts/Write-SessionWorkflowContext.ps1'
+	foreach ($composed in @($script:InventoryModule, $script:ValidateSkillScript, $script:VcxprojPairCheckScript, $script:ScenarioCommonScript, $script:SessionContextScript)) {
 		if (-not (Test-Path -LiteralPath $composed -PathType Leaf)) {
 			Complete-StaticChecks 2 'blocked' 'static-checks.script-missing' "A composed script is missing: '$composed'."
 		}
@@ -1056,7 +1084,7 @@ try {
 		}
 	}
 
-	# All ten rows are always present, triggered or not.
+	# Every row is always present, triggered or not.
 	$checks = @(
 		(Invoke-ValidateSkillCheck $inventory)
 		(Invoke-MarkdownLinkCheck $inventory)
@@ -1068,6 +1096,7 @@ try {
 		(Invoke-CommentValueCheck $inventory)
 		(Invoke-VcxprojAffinityCheck $inventory)
 		(Invoke-ReviewRoundScenarioCheck $inventory)
+		(Invoke-SessionContextCheck $inventory)
 	)
 	$result.checks = [object[]] $checks
 	$triggeredStatuses = @($checks | Where-Object { $_.triggered } | ForEach-Object { $_.status })

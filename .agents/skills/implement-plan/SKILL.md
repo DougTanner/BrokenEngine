@@ -52,15 +52,15 @@ audit-only modes:
 
 Return the shared handoff form in
 [`../../references/subagent-handoff.md`](../../references/subagent-handoff.md)
-(`## Handoffs`, including its selector-citation rule), extended with:
+(`## Handoffs`), extended with the fields below; a field naming a plan or card
+check also gives its ID or 1-based position:
 
-- `Self-audit resolved` — one row each: Claim -> Check -> Result, with its fix
-  and recheck; or none.
 - `Affected-site triggers` — one row each: kind, symbol/pattern, and search
   scope; or `none found`.
 - `Propagation required` — `/update-affected-code` with the code scope, or
   `N/A — no code changed`.
-- `Reviewer focus areas` — verify X holds when Y, or none.
+- `Reviewer focus areas` — verify X holds when Y, or for a check the plan or
+  card holds, its citation plus only the new focus; or none.
 - `Runtime acceptance requests` — cite the plan/card path plus needed `##`
   selector per `subagent-handoff.md` `## Handoffs`, then add one row per
   criterion missing setup, action, observation, or required evidence there

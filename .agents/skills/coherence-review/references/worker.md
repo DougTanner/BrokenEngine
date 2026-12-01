@@ -7,9 +7,7 @@ inputs, modes, and the handoff form live in [`../SKILL.md`](../SKILL.md).
 
 1. Fix mode and components from the brief. Done when scope is settled.
 2. Use the region inventory in [`../SKILL.md`](../SKILL.md) `## Inputs`.
-   For bridge input see [`codex-bridge.md`](../../../references/codex-bridge.md)
-   step 2. Require `status` `pass` or return `BLOCKED` without rebuilding the
-   diff.
+   Require `status` `pass` or return `BLOCKED` without rebuilding the diff.
 
 3. Read each region's old lines from baseline (`oldPath` on renames) and new
    lines from committed head or worktree; read `Projects/Coretide/` entries

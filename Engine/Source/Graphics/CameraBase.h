@@ -78,7 +78,7 @@ public:
 	// (WaterUniforms) and lighting (LightingUniforms) LerpAtHeight calls -- both reference this constant.
 	static constexpr float kfWaveFadeEndFraming = 2.0f * kfCameraFramingDefault;
 	// Zoom-in floor.
-	static constexpr float kfFramingMinimum = 100.0f;
+	static constexpr float kfFramingMinimum = 80.0f;
 	// Pivot of the visible-area LOD buckets, independent of the zoom-in floor: each LOD doubles the water quad size,
 	// and PopulateGerstnerBand fades out waves shorter than a few quads, so the first boundary (4x this) must not fall
 	// below the default Water Low and Medium Amplitude Fade End or those bands vanish at the switch instead of following the fade.

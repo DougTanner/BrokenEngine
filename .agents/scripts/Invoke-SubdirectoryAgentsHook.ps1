@@ -3,6 +3,10 @@
 # ancestor subdirectory AGENTS.md files (excluding root AGENTS.md, Temp/, and
 # symlinks/reparse points) on file access, deduplicated via hook markers in the
 # active session transcript with zero OS-temp state.
+# Three lookups are not file access: a heading-only search, a search for a
+# heading-or-tier alternation over Plan files only that reads no piped input,
+# and an Antigravity line-range read of a Plan file that lies inside its
+# `## Risk tier` section.
 # Also strips newly added UTF-8 BOMs from safe in-worktree .ps1/.psm1 files
 # outside Temp/ after paired non-error Antigravity edit_file/write_file calls.
 # Exit codes:
@@ -20,6 +24,9 @@ $script:DirectReadCommands = @('get-content', 'gc', 'cat', 'type')
 $script:SkipOutputCommands = @('echo', 'write-output', 'write-host', 'printf')
 $script:MetadataPathCommands = @('get-childitem', 'gci', 'ls', 'dir', 'test-path', 'get-item', 'gi', 'resolve-path')
 $script:MetadataSearchCommands = @('select-string', 'sls', 'rg', 'grep')
+$script:GitStandaloneSwitches = @('-p', '--paginate', '-P', '--no-pager', '--bare', '--no-replace-objects', '--no-lazy-fetch',
+	'--no-optional-locks', '--no-advice', '--literal-pathspecs', '--glob-pathspecs', '--noglob-pathspecs', '--icase-pathspecs')
+$script:StdoutRedirects = @('>', '>>', '1>', '1>>', '*>', '*>>')
 $script:HeadingPatternRegex = [regex]::new('^\^(?:#+(?:\+|\{0*[1-9]\d*(?:,\d*)?\})?|##+\{\d+(?:,\d*)?\})(?: |\\s\+?)$')
 $script:PlanFileRelPathRegex = [regex]::new('^(?:Projects/Coretide/)?Documents/Plans/[^/]+/[^/]+\.md$', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
 $script:ApplyPatchHeaderRegex = [regex]::new('(?m)^\*\*\* (?:(?:Update|Add|Delete) File|Move to):\s*(.+?)\s*\r?$')
@@ -447,7 +454,7 @@ function Get-PreservedMetadataIndices($Tokens, $Elements, [bool] $PreserveAll, [
 			}
 			continue
 		}
-		if ($token.IsRedirectTarget) { continue }
+		if ($token.RedirectOperator) { continue }
 		if (-not $inWordRun) {
 			$inWordRun = $true
 			if ($elIdx -lt $Elements.Count) {
@@ -850,6 +857,72 @@ function Test-IsMetadataLookupElement($El, [string] $CwdComparable) {
 	return Test-IsHeadingLookupPattern $activePattern $pathOperands $hasDynamicPath $CwdComparable ($El.PrecededBy -ceq '|')
 }
 
+# True for a git diff element whose patch goes only to literal Temp/ paths that
+# no other word of the shell call names, so no source text reaches the session.
+# Its redirect targets are absent from $El.Words and are read from $Tokens.
+function Test-IsTempOnlyGitDiffElement($El, $Tokens, $TokenLists, [string] $CwdComparable) {
+	if ($El.Name -cne 'git' -or $El.FollowedBy -ceq '|') { return $false }
+	$w = $El.CommandIndex + 1
+	while ($w -lt $El.Words.Count -and $script:GitStandaloneSwitches -ccontains $El.Words[$w].Value) { $w++ }
+	if ($w -ge $El.Words.Count -or $El.Words[$w].Value -cne 'diff') { return $false }
+
+	$sourceWords = [Collections.Generic.List[object]]::new()
+	$outputTexts = [Collections.Generic.List[string]]::new()
+	for ($w++; $w -lt $El.Words.Count; $w++) {
+		$val = $El.Words[$w].Value
+		if ($val.StartsWith('--output=', [StringComparison]::Ordinal)) {
+			$sourceWords.Add($El.Words[$w])
+			$outputTexts.Add($val.Substring(9))
+		}
+		elseif ($val -ceq '--output') {
+			if ($w + 1 -ge $El.Words.Count) { return $false }
+			$w++
+			$sourceWords.Add($El.Words[$w])
+			$outputTexts.Add($El.Words[$w].Value)
+		}
+	}
+	$start = $Tokens.IndexOf($El.Words[0])
+	if ($start -lt 0) { return $false }
+	for ($t = $start; $t -lt $Tokens.Count -and $Tokens[$t] -isnot [string]; $t++) {
+		if ($script:StdoutRedirects -ccontains $Tokens[$t].RedirectOperator) {
+			if ($Tokens[$t].RedirectGlued) { return $false }
+			$sourceWords.Add($Tokens[$t])
+			$outputTexts.Add($Tokens[$t].Value)
+		}
+	}
+	if ($outputTexts.Count -eq 0) { return $false }
+	foreach ($word in $sourceWords) {
+		if ($word.HasVariable -or $word.HasSubstitution -or $word.IsSplat) { return $false }
+	}
+
+	$tempComparable = "$CwdComparable/Temp"
+	$outputPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+	try {
+		foreach ($text in $outputTexts) {
+			$resolved = ConvertTo-ComparablePath $text $CwdComparable
+			if (-not (Test-UnderDirectory $resolved $tempComparable)) { return $false }
+			[void] $outputPaths.Add($resolved)
+		}
+	}
+	catch {
+		return $false
+	}
+	foreach ($list in $TokenLists) {
+		foreach ($token in $list) {
+			if ($token -is [string] -or $sourceWords.Contains($token)) { continue }
+			foreach ($piece in (Get-WordPathCandidates $token)) {
+				try {
+					if ($outputPaths.Contains((ConvertTo-ComparablePath $piece $CwdComparable))) { return $false }
+				}
+				catch {
+					continue
+				}
+			}
+		}
+	}
+	return $true
+}
+
 function Get-ShellAccessedTargets([string] $Command, [string] $CwdComparable) {
 	$targets = [Collections.Generic.List[object]]::new()
 	try {
@@ -891,6 +964,7 @@ function Get-ShellAccessedTargets([string] $Command, [string] $CwdComparable) {
 			if ($el.CommandIndex -lt 0) { continue }
 			if ($script:SkipOutputCommands -contains $el.Name) { continue }
 			if ((Test-IsMetadataLookupElement $el $CwdComparable) -and -not $preserved.Contains($i)) { continue }
+			if (Test-IsTempOnlyGitDiffElement $el $entry.Tokens $tokenLists $CwdComparable) { continue }
 			$isDirectRead = $script:DirectReadCommands -contains $el.Name
 			$cmdWord = $el.Words[$el.CommandIndex]
 			$wordsToScan = [Collections.Generic.List[object]]::new()

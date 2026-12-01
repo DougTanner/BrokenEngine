@@ -65,46 +65,7 @@ void main()
 		vec2 f2HalfTexel = 0.5f / vec2(i2FoamSize);
 		if (all(greaterThanEqual(f2PreviousUv, f2HalfTexel)) && all(lessThanEqual(f2PreviousUv, 1.0f - f2HalfTexel)))
 		{
-			if (globalLayout.iWaterFoamHistoryFilterMode == 1)
-			{
-				// Aligned zoom-out bucket transition: four-tap average at the CPU-selected history mip.
-				vec2 f2UvMinimum = max(f2PreviousUv - globalLayout.f2WaterFoamHistoryHalfExtent, globalLayout.f2WaterFoamHistoryHalfExtent);
-				vec2 f2UvMaximum = min(f2PreviousUv + globalLayout.f2WaterFoamHistoryHalfExtent, 1.0f - globalLayout.f2WaterFoamHistoryHalfExtent);
-				float fMip = float(globalLayout.iWaterFoamHistoryMip);
-				float fSample00 = textureLod(historyTextureSampler, vec2(f2UvMinimum.x, f2UvMinimum.y), fMip).x;
-				float fSample10 = textureLod(historyTextureSampler, vec2(f2UvMaximum.x, f2UvMinimum.y), fMip).x;
-				float fSample01 = textureLod(historyTextureSampler, vec2(f2UvMinimum.x, f2UvMaximum.y), fMip).x;
-				float fSample11 = textureLod(historyTextureSampler, vec2(f2UvMaximum.x, f2UvMaximum.y), fMip).x;
-				fPrevious = 0.25f * (fSample00 + fSample10 + fSample01 + fSample11);
-			}
-			else if (globalLayout.iWaterFoamHistoryFilterMode == 2)
-			{
-				// Offset zoom-out bucket transition: area-weighted average over overlapping history texels.
-				int iMip = globalLayout.iWaterFoamHistoryMip;
-				ivec2 i2MipSize = textureSize(historyTextureSampler, iMip);
-				vec2 f2Center = f2PreviousUv * vec2(i2MipSize);
-				vec2 f2Min = f2Center - globalLayout.f2WaterFoamHistoryHalfExtent;
-				vec2 f2Max = f2Center + globalLayout.f2WaterFoamHistoryHalfExtent;
-				ivec2 i2Min = max(ivec2(floor(f2Min)), ivec2(0));
-				ivec2 i2Max = min(ivec2(ceil(f2Max)) - ivec2(1), i2MipSize - ivec2(1));
-				float fSum = 0.0f;
-				float fWeightSum = 0.0f;
-				for (int iY = i2Min.y; iY <= i2Max.y; ++iY)
-				{
-					float fWeightY = max(0.0f, min(float(iY + 1), f2Max.y) - max(float(iY), f2Min.y));
-					for (int iX = i2Min.x; iX <= i2Max.x; ++iX)
-					{
-						float fWeight = fWeightY * max(0.0f, min(float(iX + 1), f2Max.x) - max(float(iX), f2Min.x));
-						fSum += fWeight * texelFetch(historyTextureSampler, ivec2(iX, iY), iMip).x;
-						fWeightSum += fWeight;
-					}
-				}
-				fPrevious = fWeightSum > 0.0f ? fSum / fWeightSum : 0.0f;
-			}
-			else
-			{
-				fPrevious = textureLod(historyTextureSampler, f2PreviousUv, 0.0f).x;
-			}
+			fPrevious = textureLod(historyTextureSampler, f2PreviousUv, globalLayout.fWaterFoamHistoryMip).x;
 		}
 	}
 

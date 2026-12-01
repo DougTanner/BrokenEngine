@@ -70,7 +70,7 @@ void main()
 		uiRead = uiWrite;
 	}
 
-	// kiWaterFftLog2Size (8) is even, so uiRead == 0 holds the completed transform.
+	// kiWaterFftLog2Size is even, so uiRead == 0 holds the completed transform.
 	vec4 f4Output = pf4PingPong[uiRead][uiT];
 	if (!bVertical)
 	{

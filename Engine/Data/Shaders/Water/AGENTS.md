@@ -1,18 +1,23 @@
 # Water Shaders - Precision-Stable Ocean Rendering
 
-Water renders a visible-area ocean grid. Medium and High quality run a compute
-prepass that bakes Gerstner displacement and full-Jacobian normals into two
-RGBA16F textures; Low issues no compute work and the vertex stage stays flat
-without sampling those textures. The fragment stage combines depth color,
-sampled normals, reflections, lighting, shadows, and smoke.
+Water renders a visible-area ocean grid whose fragment stage combines depth
+color, sampled normals, reflections, lighting, shadows, and smoke. Quality-tier
+compute and vertex behavior belongs to
+[Geometry and Shore Contracts](#geometry-and-shore-contracts), and
+command-buffer recording belongs to
+[CommandBufferManager](../../../Source/Graphics/Managers/AGENTS.md#commandbuffermanager).
 
 ## Geometry and Shore Contracts
 
 - Active LOD grid dimensions must match both displacement textures. Water-mesh
   recreation recreates the grid and textures together.
-- Water quality selects wave bands without changing their tuned counts: Low runs
-  no displacement, Medium runs the low-frequency band, and High runs both low-
-  and medium-frequency bands.
+- Water quality selects wave bands without changing their tuned counts: Low
+  issues no compute work and keeps the vertex stage flat without sampling
+  displacement textures; Medium runs `WaterDisplacement.comp` for the
+  low-frequency Gerstner band, writing displacement and normals into
+  `displacementImage` and `normalImage` (`shaders::kVkFormatWaterDisplacement`
+  in `ShaderLayoutsBase.h`); High adds the medium-frequency FFT band when medium
+  waves are enabled.
 - Low-frequency Gerstner amplitudes come directly from the base values in
   `MainLayout.pf4LowWavesTwo[i].y`; displacement applies no depth-based
   Green's-law shoaling multiplier.
@@ -40,6 +45,20 @@ sampled normals, reflections, lighting, shadows, and smoke.
   normals, and tilts the blended detail normal onto the damped low-wave normal
   with RNM (`TiltNormal`). Do not damp the low-wave normal in the compute or
   vertex stage.
+- The `shaders::kiWaterFftCascadeCount`-cascade FFT pipeline
+  (`WaterFftSpectrum.comp`, `WaterFftTimeStep.comp`, `WaterFftInverse.comp`,
+  `WaterFftMerge.comp`) evaluates H0 spectra only when dirty, time-evolves the
+  Hermitian spectrum, runs horizontal and vertical Stockham radix-2 IFFTs, and
+  merges displacement and derivatives into mipmapped per-cascade outputs.
+  `WaterFftSpectrum.comp` relies on CPU-clamped
+  `MainLayout.fWaterFftDirectionalSpread` (`PopulateWaterFft` in
+  `WaterFftUniforms.cpp`). The two shader-side FFT sampling gates are distinct:
+  `WaterDisplacement.comp` displacement sampling requires positive
+  `MainLayout.fWaterMediumAmplitudeScale` and shore medium weight, and
+  `Water.frag` per-pixel normal reconstruction requires positive
+  `fWaterMediumAmplitudeScale` and `fWaterMediumNormalBlend`; CPU indirect
+  compute dispatch and zero-fade publication belong to
+  [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
 
 ## Retained Foam
 
@@ -52,29 +71,30 @@ sampled normals, reflections, lighting, shadows, and smoke.
   the visible area (`WaterFoam.comp`), so margin texels outside it emit zero
   and their retained coverage decays when foam time advances. Visual
   displacement and normals keep mesh-quad Nyquist filtering and camera-framing
-  fades (`MainLayout` and `PopulateGerstnerWaves` own the filtered fields,
-  amplitude-scale publication, and vertex fetch gate). Foam generation fades
-  independently with camera height, and retained coverage continues decaying
-  once generation reaches zero (`ComputeWaterFoamEmissionRate` and
-  `WaterFoam.comp` own the fade-endpoint and source-sampling conditions).
-  Terrain masking and the compression threshold apply at each native sample
-  before bilinear source interpolation. Coverage resolution does not increase
-  native source detail.
+  fades (`MainLayout`, `PopulateWaves`, and `PopulateGerstnerBand` own the
+  filtered fields, amplitude-scale publication, and vertex fetch gate). Foam
+  generation fades independently with camera height, and retained coverage
+  continues decaying once generation reaches zero
+  (`ComputeWaterFoamEmissionRate` and `WaterFoam.comp` own the fade-endpoint and
+  source-sampling conditions). Terrain masking and the compression threshold
+  apply at each native sample before bilinear source interpolation. Coverage
+  resolution does not increase native source detail.
 - After terrain rejection, fixed Glass noise sampled at mip 0 at the undisplaced
   native position adds a signed offset to J before the compression threshold.
   Negative offsets promote emission and positive offsets suppress it; zero
   amplitude preserves the unmodified J source. Spawn amplitude and tile size
   are independent of material breakup controls.
-- Reproject history from mip 0, rejecting beyond its half-texel border before
-  sampling; when the footprint grows to a coarser bucket, `PopulateWaterFoam`
-  selects the history mip and filter mode in `GlobalLayout`, using a four-tap
-  mip average for aligned footprints and an area-weighted texel-overlap average
-  for offset footprints (`WaterFoam.comp` `main`). Integrate emission toward
-  saturation and half-life decay with the exact exponential update when foam
-  time advances, then write the whole allocation. Reset skips history. Inactive
-  foam skips the coverage pass and all fragment foam sampling, lighting, and
-  blending while preserving ordinary water reflection attenuation; activation
-  and history policy belongs to
+- Reproject history with a single hardware trilinear `textureLod` read at
+  `GlobalLayout.fWaterFoamHistoryMip` (published by `PopulateWaterFoam` in
+  `WaterUniforms.cpp`, clamped to the history mip chain by the sampled
+  `VkImageView` and sampler `maxLod`), rejecting beyond the previous
+  footprint's base-mip (mip 0) half-texel border before sampling at any LOD
+  (`WaterFoam.comp` `main`). Integrate emission toward saturation and half-life
+  decay with the exact exponential update when foam time advances, then write
+  the whole allocation. Reset skips history. Inactive foam skips the coverage
+  pass and all fragment foam sampling, lighting, and blending while preserving
+  ordinary water reflection attenuation; activation and history policy belongs
+  to
   [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
 - Presentation samples generated history mips at the undisplaced position.
   Independently selected BC7 UNORM primary color and BC4 UNORM secondary noise

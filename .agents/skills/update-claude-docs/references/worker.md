@@ -8,11 +8,11 @@ the modes, the inputs, and the handoff.
 1. Fix the mode from the request and confirm both required inputs are present;
    request only a missing input. Done when the mode, the changed-file list, and
    the session baseline are all fixed.
-2. Run the discovery script once with the caller's changed-file list, from the
+2. Run the discovery script with the caller's changed-file list from the
    repository root:
 
    ```powershell
-   pwsh -NoProfile -File .agents/skills/update-claude-docs/scripts/Get-AffectedAgentsDocs.ps1 <changed path> [<changed path> ...]
+   pwsh -NoProfile -File .agents/skills/update-claude-docs/scripts/Get-AffectedAgentsDocs.ps1 -IncludeBudgets <changed path> [<changed path> ...]
    ```
 
    - Pass the paths as separate arguments; a relative one resolves against the
@@ -20,11 +20,11 @@ the modes, the inputs, and the handoff.
    - Exit `0` with `status` `pass` returns the payload below; exit `1` with
      `status` `error` carries the failing `code` and `message` and nothing
      usable.
-   - A list that exceeds the output cap reports a nonzero `omittedCount`; rerun
-     with fewer changed paths when something you need is omitted.
    - Never reconstruct these operations inline — walking the hierarchy or
      measuring sizes by hand.
-   - Done when a `pass` payload is in hand or the `error` code is reported.
+   - Done when complete `chains` and `sizes` are in hand (following the script's
+     recovery message if either reports a nonzero `omittedCount`) or the `error`
+     code is reported.
    - `chains` — per changed path, the root-to-nearest governing `AGENTS.md`
      documents in `documents`, the nearest one in `governing`, and
      `hubCandidates`, the immediate descendant documents whose duplicated

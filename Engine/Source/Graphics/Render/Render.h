@@ -264,11 +264,15 @@ inline bool gbWaterFftSpectrumDirty = true; // Re-armed when the FFT textures ar
 // and foam strength), RenderInterpolation::UpdateRenderInterpolation (interpolation fraction and sun), and
 // GameBase::Render (elapsed time) substitute their fixed values every frame while it is set.
 inline bool gbGraphicsPinned = false;
+inline constexpr double kfWaveTwoPi = 2.0 * 3.14159265358979323846;
+
 // Recorded foam and FFT commands and published uniforms must follow these predicates.
 bool WaterFoamActive();
 bool WaterFftActive();
 float WaterMediumAmplitudeFade(float fCameraFraming);
 void AdvanceWaterFftTime(std::chrono::duration<float> elapsedTime);
+void WriteZeroWaterFftDispatches(int64_t iCommandBuffer);
+void PopulateWaterFft(int64_t iCommandBuffer, shaders::MainLayout& rMainLayout, double fWaveCameraX, double fWaveCameraY, float fMediumAmplitudeScale, float fQuadSize);
 
 // GameBase publishes gameplay pause before Global so render publishers share one client-only decision.
 inline bool gbGameplayPaused = false;

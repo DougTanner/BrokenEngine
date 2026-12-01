@@ -148,6 +148,34 @@ git -C $clone commit -q -am 'different notes'
 $j = Invoke-Landing $repo $main
 Assert ($j.status -eq 'blocked' -and $j.code -eq 'inventory.review-round-unfinished') 'clone commit of different bytes: an owed round'
 
+'## a landing candidate whose message carries the last round snapshot''s Coretide lines'
+$pre = (git -C $repo rev-parse session).Trim()
+$lines = @((Get-Message "$(Get-RefTip $repo)^1") -split "`r?`n" | Where-Object { $_ -match '^Coretide-(Snapshot|Baseline): [0-9a-f]{40}$' })
+# The session commit's tree and parent under its message plus Lines.
+function New-MarkedCommit([string[]] $Lines) { return (git -C $repo commit-tree "$pre^{tree}" -p "$pre^" -m (Get-Message $pre).TrimEnd() -m ($Lines -join "`n")).Trim() }
+$marked = New-MarkedCommit $lines
+$snapshotOnly = New-MarkedCommit @($lines -match '^Coretide-Snapshot')
+$baselineOnly = New-MarkedCommit @($lines -match '^Coretide-Baseline')
+$cloneHead = (git -C $clone rev-parse HEAD).Trim()
+# One child process per checked-out session commit: each Arguments entry's refusal code, or none.
+$codes = {
+	param([string[]] $Arguments)
+	$body = @($Arguments | ForEach-Object { "`$r = Test-ReviewRoundCoverage -RepositoryRoot $(ConvertTo-Literal $repo) $_; if (`$null -eq `$r) { 'none' } else { `$r.Code }" }) -join '; '
+	pwsh -NoProfile -NonInteractive -Command "Import-Module $(ConvertTo-Literal $inventoryModule); $body"
+}
+git -C $repo reset -q --hard $marked
+$a = @(& $codes @("-EngineBase $main -EngineCandidate $marked -CoretideCandidate $cloneHead", "-EngineBase $main -EngineCandidate $pre -CoretideCandidate $cloneHead", "-EngineBase $main -EngineCandidate $snapshotOnly", "-EngineBase $main -EngineCandidate $baselineOnly -CoretideCandidate $cloneHead"))
+Assert ($a.Count -eq 4 -and $a[0] -ceq 'inventory.round-evaluation-failed') "both lines, Coretide candidate supplied: $($a[0])"
+Assert ($a[1] -ceq 'inventory.review-round-unfinished') "control: the unmarked candidate while the marked commit is checked out: $($a[1])"
+Assert ($a[2] -ceq 'inventory.round-evaluation-failed') "Coretide-Snapshot only, engine side alone: $($a[2])"
+Assert ($a[3] -ceq 'inventory.round-evaluation-failed') "Coretide-Baseline only, Coretide candidate supplied: $($a[3])"
+git -C $repo reset -q --hard $snapshotOnly
+$a = @(& $codes @("-CoretideCandidate $cloneHead"))
+Assert ($a.Count -eq 1 -and $a[0] -ceq 'inventory.round-evaluation-failed') "Coretide-Snapshot only, Coretide side alone: $($a[0])"
+$j = Invoke-Landing $repo $main
+Assert ($j.status -eq 'blocked' -and $j.code -eq 'inventory.round-evaluation-failed') 'Coretide-Snapshot only, -Landing inventory: round evaluation failed'
+git -C $repo reset -q --hard $pre
+
 '## split save'
 $repo3 = Join-Path $ScratchRoot 'repo3'
 New-ScratchRepo $repo3

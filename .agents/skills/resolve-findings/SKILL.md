@@ -63,8 +63,6 @@ follows the over-cap file rule in `../../references/subagent-handoff.md`,
 
 - `PLAN DELTA REQUIRED` — `no`, or `yes` with the reason and the manager
   action.
-- `Self-audit resolved` — one row each: Claim -> Check -> Result, with its fix
-  and recheck; or none.
 - `Affected-site triggers` — one row each: kind, symbol/pattern, and search
   scope; or `none found`.
 - `Propagation required` — `/update-affected-code` with the code scope, or

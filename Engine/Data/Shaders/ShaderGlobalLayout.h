@@ -231,9 +231,7 @@ struct GlobalLayout
 	vec2 f2WaterFoamAreaSize INIT; // (right-left, top-bottom), CPU-folded texel-center mapping
 	vec2 f2WaterFoamAreaInverseSize INIT; // 1 / current area size, CPU-folded fragment mapping
 	vec2 f2WaterFoamPreviousAreaInverseSize INIT; // 1 / previous area size, CPU-folded history reprojection
-	vec2 f2WaterFoamHistoryHalfExtent INIT; // UV half-texel at iWaterFoamHistoryMip (mode 1) or footprint half-span in mip texels (mode 2), CPU-folded
-	int32_t iWaterFoamHistoryFilterMode INIT; // 0 = mip-0 bilinear, 1 = aligned 4-tap mip average, 2 = misaligned texel-overlap average
-	int32_t iWaterFoamHistoryMip INIT; // CPU-selected history mip level for zoom-out filtering
+	float fWaterFoamHistoryMip INIT; // log2(current / previous nominal footprint width) when nominal footprint width grows, 0 on reset or otherwise; CPU-folded for hardware trilinear mip sampling
 	vec2 f2WaterFoamSpawnNoiseReducedOrigin INIT; // absolute camera / spawn tile size modulo 2, CPU-folded mirrored phase
 	float fWaterFoamSpawnNoiseInverseTileSize INIT; // 1 / spawn tile size; native local position remains per-sample
 	float fWaterFoamSpawnNoiseAmount INIT;

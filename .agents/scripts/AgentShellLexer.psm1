@@ -12,7 +12,11 @@ class ShellWord {
 	[bool] $HasVariable
 	[bool] $HasSubstitution
 	[bool] $IsSplat
-	[bool] $IsRedirectTarget
+	# Redirect operator before a redirect-target word; empty on every other word.
+	[string] $RedirectOperator = ''
+	# PowerShell only: the redirect operator touches the preceding text, where
+	# PowerShell can read the operator and target as part of a bare argument.
+	[bool] $RedirectGlued
 }
 
 # Produces words and operator strings (';', '&&', '||', '|', '&', newline,
@@ -57,7 +61,8 @@ class ShellLexer {
 	[System.Collections.Generic.List[object]] ReadTokens([bool] $UntilParen) {
 		$tokens = [System.Collections.Generic.List[object]]::new()
 		$depth = 0
-		$expectTarget = $false
+		$pendingRedirect = ''
+		$pendingGlued = $false
 		while ($this.I -lt $this.S.Length) {
 			$c = $this.S[$this.I]
 			$lineEnd = $this.LineEndLength($this.I + 1)
@@ -66,7 +71,7 @@ class ShellLexer {
 			if ($c -eq "`n") {
 				$this.I++
 				$tokens.Add("`n")
-				$expectTarget = $false
+				$pendingRedirect = ''
 				$this.ReadHeredocBodies()
 				continue
 			}
@@ -84,7 +89,7 @@ class ShellLexer {
 			if ($pair -eq '&&' -or $pair -eq '||') {
 				$tokens.Add($pair)
 				$this.I += 2
-				$expectTarget = $false
+				$pendingRedirect = ''
 				continue
 			}
 			if ($this.Bash -and $pair -eq '<<' -and $this.Peek(2) -ne '<') {
@@ -96,27 +101,28 @@ class ShellLexer {
 			$redirect = $redirectPattern.Match($this.S, $this.I)
 			if ($redirect.Success) {
 				$this.HasRedirection = $true
+				$pendingGlued = -not $this.Bash -and $this.I -gt 0 -and " `t`r`n".IndexOf($this.S[$this.I - 1]) -lt 0
 				$this.I += $redirect.Length
-				$expectTarget = $redirect.Value -notmatch '&(\d+|-)$'
+				$pendingRedirect = if ($redirect.Value -notmatch '&(\d+|-)$') { $redirect.Value } else { '' }
 				continue
 			}
 			if ($c -eq '|') {
 				$tokens.Add('|')
 				$this.I += $(if ($this.Bash -and $this.Peek(1) -eq '&') { 2 } else { 1 })
-				$expectTarget = $false
+				$pendingRedirect = ''
 				continue
 			}
 			if ($c -eq ';' -or ($c -eq '&' -and $this.Bash)) {
 				$tokens.Add([string]$c)
 				$this.I++
-				$expectTarget = $false
+				$pendingRedirect = ''
 				continue
 			}
 			if ($c -eq '(') {
 				$tokens.Add('(')
 				$depth++
 				$this.I++
-				$expectTarget = $false
+				$pendingRedirect = ''
 				continue
 			}
 			if ($c -eq ')') {
@@ -124,7 +130,7 @@ class ShellLexer {
 				if ($UntilParen -and $depth -eq 0) { return $tokens }
 				$tokens.Add(')')
 				$depth--
-				$expectTarget = $false
+				$pendingRedirect = ''
 				continue
 			}
 			if (-not $this.Bash) {
@@ -143,13 +149,13 @@ class ShellLexer {
 					$tokens.Add($open)
 					if ($open -eq '(') { $depth++ }
 					$this.I += 2
-					$expectTarget = $false
+					$pendingRedirect = ''
 					continue
 				}
 				if ($c -eq '{' -or $c -eq '}') {
 					$tokens.Add([string]$c)
 					$this.I++
-					$expectTarget = $false
+					$pendingRedirect = ''
 					continue
 				}
 			}
@@ -157,12 +163,13 @@ class ShellLexer {
 				# Bash braces group commands only as separate words; {a,b} stays a word.
 				$tokens.Add([string]$c)
 				$this.I++
-				$expectTarget = $false
+				$pendingRedirect = ''
 				continue
 			}
 			$word = $this.ReadWord()
-			$word.IsRedirectTarget = $expectTarget
-			$expectTarget = $false
+			$word.RedirectOperator = $pendingRedirect
+			$word.RedirectGlued = $pendingRedirect -and $pendingGlued
+			$pendingRedirect = ''
 			$tokens.Add($word)
 		}
 		if ($UntilParen) { throw 'unterminated substitution' }
@@ -436,7 +443,7 @@ function Get-ShellElements([System.Collections.Generic.List[object]] $Tokens, [b
 			elseif ($token -ne "`n") { $precededBy = $token }
 			continue
 		}
-		if ($token.IsRedirectTarget) { continue }
+		if ($token.RedirectOperator) { continue }
 		if ($null -eq $words) { $words = [System.Collections.Generic.List[object]]::new() }
 		$words.Add($token)
 	}

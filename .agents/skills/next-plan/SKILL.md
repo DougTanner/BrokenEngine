@@ -151,29 +151,28 @@ The `argument-hint` value selects the Plan:
    when the user's decision arrives or that earlier choice stands.
 8. Implement the approved change. After the Implement and propagate step's
    pre-slice gate in [change-workflow.md](../../references/change-workflow.md)
-   runs any remaining or stale pre-edit checks (using step 6's recorded
-   baseline in [claim-results.md](references/claim-results.md)
-   `## Session baseline and the sync object`, under `/verify-acceptance`'s
-   changed-inputs rule), main dispatches one `/implement-plan` `implementer`
-   per `Slices` row of the latest handoff that returned that field, each brief
-   citing as the approved plan the step-4 preparation snapshot (the `Temp/`
-   path whose `## In scope` and `## Out of scope` the preparation handoff
-   cites, or the difference preparation's snapshot on the changes-requested or
-   `completion.plan-cited` route) and copying that row as the assigned items
-   and allowed file scope; main never reads the snapshot's `## In scope`
-   itself. Main assigns each change the user approved after the plan to exactly
-   one row, adding one slice when none fits, and passes `none` for those
-   changes to every other row. `Slices: none` dispatches no implementer. When
-   step 4's split question is answered no, including one accepted as its
-   recommendation, no stage of the claimed Plan lands mid-run while the claim
-   stays held: main runs the stages in the order the stage-split entry lists
-   them, dispatching a stage's `Slices` rows only after the previous stage's
-   acceptance checks pass; each stage but the last completes without landing,
-   through its own acceptance checks and the Change Workflow Verify the
-   acceptance table step in change-workflow.md, and step 10's one claim exit
-   and one `/finalize-changes` landing carry every stage. Done when the last
-   stage's acceptance checks pass; a change kept as one stage is its own last
-   stage.
+   runs any remaining or stale pre-edit checks (using step 6's recorded baseline
+   in [claim-results.md](references/claim-results.md)
+   `## Session baseline and the sync object`), main dispatches one
+   `/implement-plan` `implementer` per `Slices` row of the latest handoff that
+   returned that field, each brief citing as the approved plan the step-4
+   preparation snapshot (the `Temp/` path whose `## In scope` and
+   `## Out of scope` the preparation handoff cites, or
+   the difference preparation's snapshot on the changes-requested or
+   `completion.plan-cited` route) and copying that row as the assigned items and
+   allowed file scope; main never reads the snapshot's `## In scope` itself.
+   Main assigns each change the user approved after the plan to exactly one row,
+   adding one slice when none fits, and passes `none` for those changes to every
+   other row. `Slices: none` dispatches no implementer. When step 4's split
+   question is answered no, including one accepted as its recommendation, no
+   stage of the claimed Plan lands mid-run while the claim stays held: main runs
+   the stages in the order the stage-split entry lists them, dispatching a
+   stage's `Slices` rows only after the previous stage's acceptance checks pass;
+   each stage but the last completes without landing, through its own acceptance
+   checks and the Change Workflow Verify the acceptance table step in
+   change-workflow.md, and step 10's one claim exit and one `/finalize-changes`
+   landing carry every stage. Done when the last stage's acceptance checks pass;
+   a change kept as one stage is its own last stage.
 9. Run the checkpoint exactly once, however the run ends, per
    [run-checkpoint.md](references/run-checkpoint.md) `## Dispatch` (overlap
    gate and pre-step-10 / pre-preparation join). Main never performs the review
@@ -240,18 +239,18 @@ one fresh preparation `planner` whose continuation capsule
 ([`../../references/subagent-handoff.md`](../../references/subagent-handoff.md)
 `## Continuation capsule`) carries the snapshot step 8 cites as the approved
 plan with its `##` selectors, and the user's approval answers; that worker
-updates the card's affected fields to the approved scope and refreshes
-`Pre-edit checks`, `Harness checks`, and `Approval summary`; the dispatch
-always names `Slices` in its `Return:`, whether or not the update changes the
-snapshot's scope, so step 8 dispatches from that handoff's `Slices`. Main does
-not read or edit the card or the snapshot for this update. A yes to step 4's
-split question, including one accepted as its recommendation, defers stages 2
-to M per [claim-exceptions.md](references/claim-exceptions.md) `## Deferral`;
-the preparation `planner` that records the yes — that approval-update worker,
-or the preparation `planner` of the Tier-3 grill round that carries the yes —
-also marks each card acceptance check and citation rewrite of stages 2 to M
-deferred to its stage's Plan, never deleting it, and names those stages in the
-card's `Out of scope`.
+updates the card's affected fields to the approved scope, and the dispatch
+names the card-update `Required sections` in
+[`/prepare-change`](../prepare-change/SKILL.md) `## Inputs`, so step 8
+dispatches from that handoff's `Slices`. Main does not read or edit the card or
+the snapshot for this update. A yes to step 4's split question, including one
+accepted as its recommendation, defers stages 2 to M per
+[claim-exceptions.md](references/claim-exceptions.md) `## Deferral`; the
+preparation `planner` that records the yes — that approval-update worker, or
+the preparation `planner` of the Tier-3 grill round that carries the yes — also
+marks each card acceptance check and citation rewrite of stages 2 to M deferred
+to its stage's Plan, never deleting it, and names those stages in the card's
+`Out of scope`.
 
 ### IMPORTANT: Session-complete marker
 

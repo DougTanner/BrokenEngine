@@ -29,8 +29,8 @@ current code and the supplied evidence, including any diagnosis handoff the
 continuation capsule carries, before writing the snapshot, and record that root
 cause with its evidence in the snapshot. Then bound the card's scope by the fix
 that root cause requires inside the Plan's named region: a fix outside it
-returns as a scope-widened `Verification` row, and a choice between fixes that
-only the user can make becomes an `## Unresolved decisions` entry with its
+returns as a scope-widened row, and a choice between fixes that only the user
+can make becomes an `## Unresolved decisions` entry with its
 `unresolved decision` row. When current code and the supplied evidence cannot
 confirm the root cause, stop before writing the snapshot and return the form
 [`## Handoff`](../SKILL.md#handoff) declares for that stop.
@@ -39,7 +39,7 @@ confirm the root cause, stop before writing the snapshot and return the form
 
 When the card's `Acceptance checks` field turns an `/agent-harness` criterion
 taken from the claimed Plan into a code reading, also return that criterion as a
-weakened-criterion `Verification` row.
+weakened-criterion row.
 
 ## Citation rule
 
@@ -64,8 +64,8 @@ which that tree settles returns to main as a user decision.
 
 When the stage rule in `Documents/Plans/AGENTS.md` `## Plan files` cuts the
 resolved work into two or more stages, write one `## Unresolved decisions` entry
-and return the `unresolved decision` `Verification` row. The entry lists the
-stages in landing order, each with:
+and return its `unresolved decision` row. The entry lists the stages in landing
+order, each with:
 
 - the snapshot items it owns, named by section and label or bullet, never by
   their text;

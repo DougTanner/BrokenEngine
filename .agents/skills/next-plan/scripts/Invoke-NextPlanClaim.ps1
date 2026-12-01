@@ -5,9 +5,24 @@ $result=[ordered]@{schemaVersion='broken-engine-next-plan-claim-result/v11';stat
 function Complete-Claim([int]$ExitCode,[string]$Status,[string]$Code,[string]$Message,[string]$NextAction){$result.status=$Status;$result.code=$Code;$result.message=$Message;if($null -ne $result.claim -and $Status -cne 'pass'){$result.message+=" This session's claim on '$($result.claim.plan)' remains held."};$result.nextAction=$NextAction;[Console]::Out.Write(($result|ConvertTo-Json -Depth 100 -Compress));exit $ExitCode}
 # NUL-delimited porcelain v1 emits raw paths, so a path containing a space or a quotable character is never C-quoted;
 # a rename or copy record is followed by one extra field holding the original path, and both sides matter because both
-# are worktree paths a fast-forward could touch.
-function Get-DirtyPath([string]$Porcelain){$paths=[Collections.Generic.List[string]]::new();$fields=@($Porcelain -split "`0");$index=0;while($index -lt $fields.Count){$record=$fields[$index];$index++;if($record.Length -lt 4){continue};$paths.Add($record.Substring(3));$state=$record.Substring(0,2);if($state.Contains('R') -or $state.Contains('C')){if($index -lt $fields.Count){$paths.Add($fields[$index]);$index++}}};return $paths}
+# are worktree paths a fast-forward could touch. -IndexOnly keeps only records whose index column is not blank: staged,
+# untracked (??), or unmerged.
+function Get-DirtyPath([string]$Porcelain,[switch]$IndexOnly){$paths=[Collections.Generic.List[string]]::new();$fields=@($Porcelain -split "`0");$index=0;while($index -lt $fields.Count){$record=$fields[$index];$index++;if($record.Length -lt 4){continue};$state=$record.Substring(0,2);$keep=-not $IndexOnly -or $state[0] -cne [char]' ';if($keep){$paths.Add($record.Substring(3))};if($state.Contains('R') -or $state.Contains('C')){if($index -lt $fields.Count){if($keep){$paths.Add($fields[$index])};$index++}}};return $paths}
 function Format-DirtyPath([string[]]$Paths){$text=@($Paths|Select-Object -First 10) -join ', ';if($Paths.Count -gt 10){$text+=" (+$($Paths.Count-10) more)"};return $text}
+# Decides whether the uncommitted edits to Overlap, the retained paths the fast-forward of Repository from Head to Target
+# also changes, can be carried across it. They cannot under -ResumeRetained, when an overlapping path is untracked or
+# staged (IndexPaths), or when a three-way merge of the uncommitted tracked state into Target, with Head as base, conflicts.
+# The test moves no ref and changes no staged content or working-tree file, and merge-tree applies the same merge
+# attributes the carry's restore does, so a merge=union log keeps both rows in both. A test error stops the run.
+function Test-CarryableOverlap([string]$Repository,[string]$Name,[string]$Head,[string]$Target,[string[]]$Overlap,[string[]]$IndexPaths){
+	if($ResumeRetained -or @($Overlap|Where-Object{$IndexPaths -ccontains $_}).Count -ne 0){return $false}
+	$snapshot=Invoke-NextPlanProcess 'git.exe' @('-C',$Repository,'stash','create') $Repository
+	$commit=$snapshot.Stdout.Trim()
+	if($snapshot.ExitCode -ne 0 -or $commit.Length -eq 0){Complete-Claim 1 'error' 'claim.session-sync-failed' "Testing whether the uncommitted edits in the $Name merge with its fast-forward failed before anything moved: git stash create exited $($snapshot.ExitCode) and printed $(if($commit.Length -eq 0){'no commit'}else{$commit}); no new Plan was claimed and the worktree was not touched. git reported: $($snapshot.Stderr.Trim())" 'stop-report-to-user'}
+	$merge=Invoke-NextPlanProcess 'git.exe' @('-C',$Repository,'merge-tree','--write-tree',"--merge-base=$Head",$Target,$commit) $Repository
+	if($merge.ExitCode -ne 0 -and $merge.ExitCode -ne 1){Complete-Claim 1 'error' 'claim.session-sync-failed' "Testing whether the uncommitted edits in the $Name merge with its fast-forward failed before anything moved: git merge-tree exited $($merge.ExitCode); no new Plan was claimed and the worktree was not touched. git reported: $($merge.Stderr.Trim())" 'stop-report-to-user'}
+	return $merge.ExitCode -eq 0
+}
 function Test-CanonicalPlanPath([string]$Path){if([string]::IsNullOrEmpty($Path) -or $Path.IndexOf("`0",[StringComparison]::Ordinal) -ge 0 -or $Path.IndexOf("`r",[StringComparison]::Ordinal) -ge 0 -or $Path.IndexOf("`n",[StringComparison]::Ordinal) -ge 0){return $false};$relative=$null;foreach($plansRoot in @('Documents/Plans/','Projects/Coretide/Documents/Plans/')){if($Path.StartsWith($plansRoot,[StringComparison]::Ordinal)){$relative=$Path.Substring($plansRoot.Length);break}};if($null -eq $relative){return $false};$segments=@($relative.Split('/'));if($segments.Count -ne 2){return $false};$area=$segments[0];$name=$segments[1];if([string]::IsNullOrWhiteSpace($area) -or $area -ceq '.' -or $area -ceq '..'){return $false};if(-not $name.EndsWith('.md',[StringComparison]::Ordinal) -or $name.Length -le 3 -or $name -ceq 'AGENTS.md' -or [string]::IsNullOrWhiteSpace($name.Substring(0,$name.Length-3))){return $false};return $true}
 function Get-PlanSectionMetadata([string]$WorktreeRoot,[string]$PlanPath){
 	$fullPath=Join-Path $WorktreeRoot $PlanPath
@@ -89,6 +104,8 @@ try {
  $sharedScripts=Join-Path $PSScriptRoot '..\..\..\scripts';if(-not (Test-Path -LiteralPath (Join-Path $sharedScripts 'AgentScriptCommon.psm1'))){$sharedScripts=Join-Path $PSScriptRoot '..\..\..\..\.agents\scripts'}
  Import-Module (Join-Path $sharedScripts 'AgentScriptCommon.psm1') -Force -DisableNameChecking
  Import-Module (Join-Path $PSScriptRoot 'NextPlanWorkflowCommon.psm1') -Force -DisableNameChecking
+ # NextPlanWorkflowCommon.psm1 imports this module privately, so the carry helper is imported here.
+ Import-Module (Join-Path $sharedScripts 'AgentWorktreeSession.psm1') -Force -DisableNameChecking
  $targeted=-not [string]::IsNullOrWhiteSpace($Plan)
  if($ResumeRetained -and -not $targeted){Complete-Claim 2 'blocked' 'claim.usage-error' '-ResumeRetained is valid only with -Plan, because only a named Plan can carry work retained by an earlier deferral; no Plan was claimed and the worktree was not touched.' 'stop-report-to-user'}
  if($UserAuthorizedTakeover -and -not $targeted){Complete-Claim 2 'blocked' 'claim.usage-error' '-UserAuthorizedTakeover is valid only with -Plan, because only a named Plan has a holder to release; no claim was released or made and the worktree was not touched.' 'stop-report-to-user'}
@@ -131,6 +148,7 @@ try {
   $coretideDirty=@(Get-DirtyPath $coretideStatus.Stdout|ForEach-Object{"Projects/Coretide/$_"})
   $dirty+=$coretideDirty
  }
+ $carrySession=$false;$carryCoretide=$false
  if($dirty.Count -ne 0){
   # Uncommitted scheduler input must never reach selection or healing. plan claim-next reads only committed trees
   # (session HEAD and the primary tip) and with --plan claims only that Plan, and healing reads the primary tip, so two
@@ -142,21 +160,24 @@ try {
   if($schedulerPaths.Count -ne 0 -and -not $exempt){Complete-Claim 2 'blocked' 'claim.worktree-dirty' "A plan claim cannot run while scheduler input is uncommitted; $($schedulerPaths.Count) path(s) under Documents/Plans/ or Projects/Coretide/Documents/Plans/ are modified or untracked: $(Format-DirtyPath $schedulerPaths). No Plan was claimed and the worktree was not touched. Report this to the user, who decides whether to set those paths aside (git stash push -u -m '<tag>' -- <those paths>, rerun this command, then git stash apply --index <that stash entry>, which keeps a staged version) or to land that work first." 'stop-report-to-user'}
   if(-not $ResumeRetained -and -not $exempt){$route=if($targeted){' To resume uncommitted work retained by an earlier deferral of this Plan, rerun this command with -ResumeRetained.'}else{''};Complete-Claim 2 'blocked' 'claim.worktree-dirty' "Session worktree must be clean before a plan claim; $($dirty.Count) path(s) are modified or untracked: $(Format-DirtyPath $dirty). No Plan was claimed and the worktree was not touched.$route" $(if($targeted){'resume-with-flag'}else{'stop-report-to-user'})}
   if($context.SessionHead -cne $context.PrimaryTip){
-   # The claim below fast-forwards the session, which would overwrite a retained path the primary movement also changed.
-   # NUL-delimited output keeps both sides of the comparison in the same raw path form.
-   $incoming=Invoke-NextPlanProcess 'git.exe' @('-C',$context.Worktree,'diff','--name-only','-z',$context.SessionHead,$context.PrimaryTip) $context.Worktree
+   # The claim below fast-forwards the session, which carries a retained path the primary movement also changed only
+   # when Test-CarryableOverlap allows it. NUL-delimited output keeps both sides of the comparison in the same raw path
+   # form, and --no-renames lists an incoming rename's source path as well as its destination.
+   $incoming=Invoke-NextPlanProcess 'git.exe' @('-C',$context.Worktree,'diff','--name-only','--no-renames','-z',$context.SessionHead,$context.PrimaryTip) $context.Worktree
    if($incoming.ExitCode -ne 0){throw (New-NextPlanStateBlocker "git diff --name-only could not compare the session head with the primary tip. $($incoming.Stderr.Trim())")}
    $incomingPaths=@(($incoming.Stdout -split "`0")|Where-Object{-not [string]::IsNullOrEmpty($_)})
    $overlap=@($dirty|Where-Object{$incomingPaths -ccontains $_})
-   if($overlap.Count -ne 0){Complete-Claim 2 'blocked' 'claim.worktree-dirty' "The claim cannot proceed because fast-forwarding the session from $($context.SessionHead) to the primary tip $($context.PrimaryTip) would touch $($overlap.Count) retained path(s): $(Format-DirtyPath $overlap). No new Plan was claimed and the worktree was not touched. Report this to the user, who decides how to resolve it, for example by landing that work first." 'stop-report-to-user'}
+   $carrySession=$overlap.Count -ne 0 -and (Test-CarryableOverlap $context.Worktree 'session worktree' $context.SessionHead $context.PrimaryTip $overlap @(Get-DirtyPath $status.Stdout -IndexOnly))
+   if($overlap.Count -ne 0 -and -not $carrySession){Complete-Claim 2 'blocked' 'claim.worktree-dirty' "The claim cannot proceed because fast-forwarding the session from $($context.SessionHead) to the primary tip $($context.PrimaryTip) would touch $($overlap.Count) retained path(s): $(Format-DirtyPath $overlap). No new Plan was claimed and the worktree was not touched. Report this to the user, who decides how to resolve it, for example by landing that work first." 'stop-report-to-user'}
   }
   if($coretideDirty.Count -ne 0){
-   # The claim below also fast-forwards the session Coretide clone to its upstream.
-   $coretideIncoming=Invoke-NextPlanProcess 'git.exe' @('-C',$coretide,'diff','--name-only','-z','HEAD','@{upstream}') $coretide
+   # The claim below also fast-forwards the session Coretide clone to its upstream, under the same carry test.
+   $coretideIncoming=Invoke-NextPlanProcess 'git.exe' @('-C',$coretide,'diff','--name-only','--no-renames','-z','HEAD','@{upstream}') $coretide
    if($coretideIncoming.ExitCode -ne 0){throw (New-NextPlanStateBlocker "git diff --name-only could not compare the session Coretide clone with its upstream. $($coretideIncoming.Stderr.Trim())")}
    $coretideIncomingPaths=@(($coretideIncoming.Stdout -split "`0")|Where-Object{-not [string]::IsNullOrEmpty($_)}|ForEach-Object{"Projects/Coretide/$_"})
    $coretideOverlap=@($coretideDirty|Where-Object{$coretideIncomingPaths -ccontains $_})
-   if($coretideOverlap.Count -ne 0){Complete-Claim 2 'blocked' 'claim.worktree-dirty' "The claim cannot proceed because fast-forwarding the session Coretide clone to its upstream would touch $($coretideOverlap.Count) retained path(s): $(Format-DirtyPath $coretideOverlap). No new Plan was claimed and the worktree was not touched. Report this to the user, who decides how to resolve it, for example by landing that work first." 'stop-report-to-user'}
+   $carryCoretide=$coretideOverlap.Count -ne 0 -and (Test-CarryableOverlap $coretide 'session Coretide clone' 'HEAD' '@{upstream}' $coretideOverlap @(Get-DirtyPath $coretideStatus.Stdout -IndexOnly|ForEach-Object{"Projects/Coretide/$_"}))
+   if($coretideOverlap.Count -ne 0 -and -not $carryCoretide){Complete-Claim 2 'blocked' 'claim.worktree-dirty' "The claim cannot proceed because fast-forwarding the session Coretide clone to its upstream would touch $($coretideOverlap.Count) retained path(s): $(Format-DirtyPath $coretideOverlap). No new Plan was claimed and the worktree was not touched. Report this to the user, who decides how to resolve it, for example by landing that work first." 'stop-report-to-user'}
   }
   $result.retained=[ordered]@{count=$dirty.Count;truncated=($dirty.Count -gt 10);paths=@($dirty|Select-Object -First 10)}
  }
@@ -181,8 +202,13 @@ try {
    $held=@(($revList.Stdout -split "`n")|ForEach-Object{$_.Trim()}|Where-Object{$_.Length -gt 0})
    Complete-Claim 2 'blocked' 'claim.session-diverged' "Session HEAD $($context.SessionHead) holds $($held.Count) commit(s) the primary tip $($context.PrimaryTip) does not ($($held -join ', ')), so the session cannot be fast-forwarded; no new Plan was claimed and the session branch was not moved. Report this to the user, who decides how to resolve it. If the primary branch was rewritten under this session, for example by a history squash, those commits are the session's own work stranded off the rewritten history, and the user-authorized recovery is pwsh -NoProfile -File .agents/scripts/Repair-SessionForkPoint.ps1 run from the session worktree root, which replays this session onto the primary tip, after which any replayed commits still ahead of the primary tip are ordinary unlanded commits to land before rerunning this command; that repair changes nothing and reports fork-point.not-recoverable when the pre-rewrite fork point is gone, and on every other refusal reports fork-point.repair-refused with the cause in its own message. Otherwise these are ordinary unlanded commits to land." 'stop-report-to-user'
   }
-  $merge=Invoke-NextPlanProcess 'git.exe' @('-C',$context.Worktree,'merge','--ff-only',$context.PrimaryTip) $context.Worktree
-  if($merge.ExitCode -ne 0){$mergeDetail=(($merge.Stdout,$merge.Stderr) -join "`n").Trim();Complete-Claim 1 'error' 'claim.session-sync-failed' "Fast-forwarding the session branch from $($context.SessionHead) to the primary tip $($context.PrimaryTip) failed; no new Plan was claimed, and the worktree may be partially updated, so inspect it before retrying. git reported: $mergeDetail" 'stop-report-to-user'}
+  # A carry saves local work under a uniquely tagged stash, fast-forwards, and restores it with its index; a failure
+  # is reported, never rolled back, and the helper's message names that stash whenever it saved one.
+  if($carrySession){try{[void](Repair-AgentWorktreeForkPoint $context.Worktree $context.TargetBranch $context.PrimaryTip $context.SessionBranch $context.SessionHead)}catch{Complete-Claim 1 'error' 'claim.session-sync-failed' "Carrying uncommitted edits in the session worktree across its fast-forward from $($context.SessionHead) to the primary tip $($context.PrimaryTip) failed; no new Plan was claimed and nothing was rolled back, so inspect the session worktree before retrying. $($_.Exception.Message)" 'stop-report-to-user'}}
+  else{
+   $merge=Invoke-NextPlanProcess 'git.exe' @('-C',$context.Worktree,'merge','--ff-only',$context.PrimaryTip) $context.Worktree
+   if($merge.ExitCode -ne 0){$mergeDetail=(($merge.Stdout,$merge.Stderr) -join "`n").Trim();Complete-Claim 1 'error' 'claim.session-sync-failed' "Fast-forwarding the session branch from $($context.SessionHead) to the primary tip $($context.PrimaryTip) failed; no new Plan was claimed, and the worktree may be partially updated, so inspect it before retrying. git reported: $mergeDetail" 'stop-report-to-user'}
+  }
   $result.sync=[ordered]@{fastForwarded=$true;from=$context.SessionHead;to=$context.PrimaryTip}
  }
  $coretideSync=$null
@@ -191,8 +217,11 @@ try {
   if($coretideRange.ExitCode -ne 0){throw "git rev-parse HEAD @{upstream} failed in the session Coretide clone. $($coretideRange.Stderr.Trim())"}
   $coretideFrom,$coretideTo=@(($coretideRange.Stdout -split "`n")|ForEach-Object{$_.Trim()}|Where-Object{$_.Length -gt 0})
   if($coretideFrom -cne $coretideTo){$coretideSync=[ordered]@{from=$coretideFrom;to=$coretideTo}}
-  $coretideMerge=Invoke-NextPlanProcess 'git.exe' @('-C',$coretide,'merge','--ff-only','@{upstream}') $coretide
-  if($coretideMerge.ExitCode -ne 0){$coretideMergeDetail=(($coretideMerge.Stdout,$coretideMerge.Stderr) -join "`n").Trim();Complete-Claim 1 'error' 'claim.session-sync-failed' "Fast-forwarding the session Coretide clone to its upstream failed; no new Plan was claimed, and the clone may be partially updated, so inspect it before retrying. git reported: $coretideMergeDetail" 'stop-report-to-user'}
+  if($carryCoretide){try{$cloneBranch=@(Invoke-AgentGit @('-C',$coretide,'branch','--show-current'))[0].Trim();[void](Repair-AgentWorktreeForkPoint $coretide $cloneBranch $coretideTo $cloneBranch $coretideFrom)}catch{Complete-Claim 1 'error' 'claim.session-sync-failed' "Carrying uncommitted edits in the session Coretide clone across its fast-forward from $coretideFrom to its upstream $coretideTo failed; no new Plan was claimed and nothing was rolled back, so inspect the clone before retrying. $($_.Exception.Message)" 'stop-report-to-user'}}
+  else{
+   $coretideMerge=Invoke-NextPlanProcess 'git.exe' @('-C',$coretide,'merge','--ff-only','@{upstream}') $coretide
+   if($coretideMerge.ExitCode -ne 0){$coretideMergeDetail=(($coretideMerge.Stdout,$coretideMerge.Stderr) -join "`n").Trim();Complete-Claim 1 'error' 'claim.session-sync-failed' "Fast-forwarding the session Coretide clone to its upstream failed; no new Plan was claimed, and the clone may be partially updated, so inspect it before retrying. git reported: $coretideMergeDetail" 'stop-report-to-user'}
+  }
  }
  # plan validate can heal this session's claim and still fail, so from here on only plan claim-next reports it.
  $result.claim=$null

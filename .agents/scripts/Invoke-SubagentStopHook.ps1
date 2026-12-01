@@ -1,15 +1,14 @@
-# Claude Code SubagentStop hook, registered in .claude/settings.json. Sends an
-# implementer, planner, reviewer, researcher, or runner subagent back when its
-# final message lacks the shared handoff form of
+# Claude Code SubagentStop hook, registered in .claude/settings.json. Sends a
+# subagent back when its final message lacks the shared handoff form of
 # .agents/references/subagent-handoff.md ## Handoffs or is at least that
-# section's character cap long. The form needs
-# a line that is exactly Status: PASS, Status: NEEDS_ACTION, or
+# section's character cap long, unless that section exempts its agent type.
+# The form needs a line that is exactly Status: PASS, Status: NEEDS_ACTION, or
 # Status: BLOCKED; a line starting with each of Findings:, Changed files:,
 # Decisive checks:, Build required:, Evidence:, and Residuals:; and none of
 # those field lines after the Residuals: line. The length check runs only on a
-# message that has the form and counts the whole message. Every other agent
-# type is allowed, and so is a stop the input marks as a repeat
-# (stop_hook_active), so a subagent is sent back at most once.
+# message that has the form and counts the whole message. A stop the input
+# marks as a repeat (stop_hook_active) is allowed, so a subagent is sent back
+# at most once.
 # Exit codes:
 #   0 - allowed, including input that cannot be parsed and any unexpected
 #       script error
@@ -20,7 +19,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $script:Utf8 = [Text.UTF8Encoding]::new($false)
-$script:CheckedAgentTypes = @('implementer', 'planner', 'reviewer', 'researcher', 'runner')
+# Agent types whose stops are never checked; the hook exempts by agent type only.
+$script:ExemptAgentTypes = @('locator')
 $script:FieldNames = @('Findings', 'Changed files', 'Decisive checks', 'Build required', 'Evidence', 'Residuals')
 # Mirrors the cap owned by .agents/references/subagent-handoff.md ## Handoffs.
 $script:HandoffCharacterCap = 4000
@@ -58,7 +58,7 @@ function Get-HandoffProblem([string] $Message) {
 try {
 	$reader = [IO.StreamReader]::new([Console]::OpenStandardInput(), $script:Utf8)
 	$hook = $reader.ReadToEnd() | ConvertFrom-Json
-	if ($hook.stop_hook_active -or $script:CheckedAgentTypes -cnotcontains $hook.agent_type) { exit 0 }
+	if ($hook.stop_hook_active -or $script:ExemptAgentTypes -ccontains $hook.agent_type) { exit 0 }
 	$problem = Get-HandoffProblem ([string]$hook.last_assistant_message)
 	if ($problem) {
 		Write-Stderr "Invoke-SubagentStopHook: your final message $problem; end with the shared handoff form in .agents/references/subagent-handoff.md ## Handoffs as your final answer.`n"

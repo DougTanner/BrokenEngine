@@ -21,11 +21,14 @@
 # pwsh -Command "...") or inside a script the command runs is not inspected:
 # the hook backs up the prose rules rather than replacing them.
 # Exit codes:
-#   0 - allowed, including every non-shell tool, input that cannot be parsed,
-#       and any unexpected script error
+#   0 - allowed, including every non-shell tool
+#   1 - an unexpected script error on Claude Code input; one stderr line
+#       carries the error, and Claude Code still runs the call
 #   2 - blocked; one stderr line names the rule and the correct form
 # Antigravity CLI input (a toolCall property) always exits 0; a block is
 # {"decision":"deny","reason":...} on stdout, the reason naming the rule.
+# Input that is not JSON, and an unexpected error on Antigravity CLI input,
+# exit 0 with the same stderr line.
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -231,13 +234,19 @@ function Get-ShellRuleViolation([string] $Command, [bool] $IsBash, [string] $Cwd
 	return $null
 }
 
+# Claude Code shows a hook's stderr only after a non-zero exit, and exit 1
+# still runs the call; nothing documents what Antigravity CLI does on exit 1,
+# so its input and anything that fails before the input form is known exit 0.
+$errorExitCode = 0
 try {
-	Import-Module (Join-Path $PSScriptRoot 'AgentShellLexer.psm1')
 	$reader = [IO.StreamReader]::new([Console]::OpenStandardInput(), $script:Utf8)
 	$hook = $reader.ReadToEnd() | ConvertFrom-Json
 	# A property test, not a read: strict mode throws on a missing property, and
 	# the fail-open catch would then allow every Claude Code command.
-	if ($hook.PSObject.Properties['toolCall']) {
+	$isAntigravity = [bool] $hook.PSObject.Properties['toolCall']
+	if (-not $isAntigravity) { $errorExitCode = 1 }
+	Import-Module (Join-Path $PSScriptRoot 'AgentShellLexer.psm1')
+	if ($isAntigravity) {
 		if ($hook.toolCall.name -cne 'run_command') { exit 0 }
 		$command = $hook.toolCall.args.CommandLine
 		if ($command -isnot [string]) { exit 0 }
@@ -262,5 +271,7 @@ try {
 }
 catch {
 	# Fail open: a hook bug must never block shell use; the prose rules still apply.
+	Write-Stderr "Invoke-PreToolUseHook: $(($_.Exception.Message -replace '\s+', ' ').Trim())`n"
+	exit $errorExitCode
 }
 exit 0

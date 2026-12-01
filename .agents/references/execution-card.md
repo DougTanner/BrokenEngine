@@ -19,34 +19,36 @@ later Plan depends on it, that it is a prerequisite for that Plan>
 - Tier trigger: <trigger or none>
 - Interfaces and invariants: <contracts, including each behavior the plan's
   design promises to keep, in full or outside a named case>
-- Acceptance checks: <check and expected observation; a criterion for new or
+- Acceptance checks: <check and expected observation; a check comparing
+  against the session baseline, by a read at it (a baseline read), a diff from
+  it, or a script `-Baseline` argument, names it as the `Baseline` field of the
+  brief that runs the check (`.agents/references/subagent-reporting.md`
+  `## Task brief`), never as a literal commit; a criterion for new or
   fixed behavior names a check the unedited tree could not pass, and a bug-fix
   criterion (one stating a defect no longer occurs) also names its pre-change
   red run: an /external-diagnose-bug Reproducing signal, a run on a build of
   the unedited tree (a run needing a Local build takes the route in
   `.agents/skills/compile/references/runtime-data-mode.md` `## Mode selection`),
   or, for a defect in the instruction prose
-  /progressive-disclosure-review reviews, a read at the session baseline commit
-  that shows the defect unambiguously, citing the defective rule by path and
-  line and the case it mishandles; a criterion compared against the unedited
-  tree, such as a result that must stay unchanged, names that pre-change
-  baseline run, which for that instruction prose may be a read at the session
-  baseline commit; the card marks each red run on a build of the unedited tree
-  and each pre-change baseline run other than a read at the session baseline
-  commit `before the first edit`, the literal text the Change Workflow Plan
-  review and Implement and propagate steps key on to record that run before
-  the first slice, kept whole on one line and placed on the first line
-  of the check it marks so a line-based search finds every marked run; within
-  a card the literal appears only as that mark, so a card with no marked check
-  says so without it; when any file a slice may edit is a data input as
+  /progressive-disclosure-review reviews, a baseline read that shows the
+  defect unambiguously, citing the defective rule by path and line and the
+  case it mishandles; a criterion compared against the unedited tree, such as
+  a result that must stay unchanged, names that pre-change baseline run,
+  which for that instruction prose may be a baseline read; the card marks each
+  red run on a build of the unedited tree and each pre-change baseline run other
+  than a baseline read `before the first edit`, the literal text the Change
+  Workflow Plan review and Implement and propagate steps key on to record that
+  run before the first slice, kept whole on one line and placed on the first
+  line of the check it marks so a line-based search finds every marked run;
+  within a card the literal appears only as that mark, so a card with no marked
+  check says so without it; when any file a slice may edit is a data input as
   `Test-AgentDataInputPath` in `.agents/scripts/AgentScriptCommon.psm1`
   reports it for the game project the check targets, counting as a data input
   a scope entry broader than a data-input root that can match one, such as
   `Engine/**` or `**/*.frag`, the marked line also carries the word Local and
   the form, no-effect or export, it takes under
   `.agents/skills/compile/references/runtime-data-mode.md` `## Mode selection`;
-  the card cites a Reproducing signal or a read at the session baseline commit
-  as-is, unmarked; when
+  the card cites a Reproducing signal or a baseline read as-is, unmarked; when
   the proven cause is a general rule, the bug-fix check also covers one input
   beyond the reported case that a patch for only that case would still fail,
   settled by a code read of the general fix when the agent settling it is

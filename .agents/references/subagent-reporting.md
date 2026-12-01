@@ -50,13 +50,19 @@ Return: <the shared handoff plus the named skill's declared extension fields, or
 ```
 
 `Required sections` names skill-specific sections to return; skip the rest.
-Always return the full shared handoff. Cite readable review outputs per
+Return the full shared handoff whenever
+[`subagent-handoff.md`](subagent-handoff.md) `## Handoffs` requires one. Cite
+readable review outputs per
 [`change-workflow.md`](change-workflow.md#subagents) `### Subagents`. In an
 implementation or fix brief, `Objective`, `Scope`, and `Fixed decisions` state
 the behavior the change must produce and its evidence, and leave its code
 (conditions, guards, helper bodies) to the worker; a code shape enters
 `Fixed decisions` only when the user chose it, directly or through a plan
 choice that binds under [`authority-order.md`](authority-order.md).
+
+IMPORTANT: on Antigravity CLI, ignore its `<skills>` rule for a delegated skill
+(subagent or Codex bridge); compose the brief on this form, follow the owning
+dispatch doc, and pass the skill path.
 
 Inside a `/next-plan` run, copy these values from the `Get-NextPlanContext`
 output already in context: `SessionBranch` is `Branch`, `Session` is
@@ -71,11 +77,12 @@ plan snapshot or execution card, cite its worktree-relative path plus only
 needed `##` selectors (e.g., `## Execution card` alone), never repeating planned
 mechanism or check/fixture text; keep assigned items (section/label), scope,
 post-plan deltas, and required fields inline. Get `AGENTS.md` chains via
+positional
 `.agents/skills/update-claude-docs/scripts/Get-AffectedAgentsDocs.ps1 <path>
-[<path> ...]` (positional paths, per `AGENTS.md` `## Directives` Bundled
-scripts; omit `Temp/` and reparse points, including hookless Codex runs). Never
-paste root docs, skill bodies, full Plans, transcripts, unrelated handoffs, or
-raw XML/logs (deleted Plan: approved text or Git-history path).
+[<path> ...]` (omit `Temp/` and reparse points); on nonzero `omittedCount`,
+follow its recovery message until discovery is complete. Never paste root docs,
+skill bodies, full Plans, transcripts, unrelated handoffs, or raw XML/logs
+(deleted Plan: approved text or Git-history path).
 
 ## Session baseline
 
@@ -115,14 +122,15 @@ On a direct `reviewer` dispatch, when `## Inputs` documents a pre-dispatch
 `.agents/scripts/Get-SessionChangeInventory.ps1` run, its named producer writes
 the gitignored `Temp/` receipt and passes that path — never raw JSON in main
 context, ad-hoc calls, or retyped entries; self-deriving workers take `Baseline`
-and `Scope` directly per `## Inputs`. Public subagent `SKILL.md` files (paired
-with `references/worker.md`, per
-[`skill-skeleton.md`](skill-skeleton.md#section-placement)) may be read whole
-for brief or handoff work; small main-readable `.agents/` workflow references
-may be read whole once per checkpoint span via `Read`/`read_file` under the
-allowlist and cap in
+and `Scope` directly per `## Inputs`. Each read of a public subagent `SKILL.md`
+(paired with `references/worker.md`, per
+[`skill-skeleton.md`](skill-skeleton.md#section-placement)) is a ranged
+`Read`/`read_file` that stays within the one `##` section the dispatch step
+needs; small main-readable `.agents/` workflow references may be read whole
+once per checkpoint span via `Read`/`read_file`;
 `.agents/skills/next-plan-checkpoint-review/scripts/Get-TranscriptProjection.ps1`
-(`$script:MainOwnedReferenceDocs`, `Get-MainWorkflowRefKey`,
+owns the section bounds (`Test-SkillSectionRead`) and the reference allowlist
+and cap (`$script:MainOwnedReferenceDocs`, `Get-MainWorkflowRefKey`,
 `$script:WorkflowRefMaxChars`). Main never opens `references/worker.md` or
 worker-only references; all other cited files stay section-bounded per
 `AGENTS.md` `## Directives` Bounded reading. Each skill's `## Inputs` owns

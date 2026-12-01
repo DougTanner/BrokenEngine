@@ -33,10 +33,17 @@ is engine-owned here; keybind persistence lives in `../Input/AGENTS.md`.
   makes the wrapper searchable from its on-screen label. Player-facing menu
   labels are worded for the player and are harness names owned by
   `Screens/AGENTS.md` `## Shared Authoring Rules`.
-- Wrapper bounds annotated with shader invariants are correctness constraints,
-  not UI tuning.
-- Settings that alter baked render-target dimensions must participate in
-  `Graphics::Refresh`; prefer per-frame uniforms when recreation is unnecessary.
+- Wrapper bounds annotated with shader invariants (such as
+  `gWaterMediumDirectionalSpread` in `WaterWrappersBase.h`) are correctness
+  constraints, not UI tuning.
+- Settings that alter baked render-target dimensions (such as
+  `gWaterFoamTextureSize`) or recorded pass structure (such as `gWaterLevel`
+  and `gWaterDisableMediumWaves`) must participate in `Graphics::Refresh`;
+  prefer per-frame uniforms when recreation is unnecessary.
+- `WaterWrappersBase.h` keeps Low and Medium FFT wave controls independent with
+  no shared wave-scale wrapper, and keeps foam texture picker ranges aligned
+  with the catalogs in
+  [TextureManager](../Graphics/Managers/AGENTS.md#texturemanager).
 
 ## Localization
 

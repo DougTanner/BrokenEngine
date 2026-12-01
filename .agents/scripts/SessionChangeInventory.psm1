@@ -1083,7 +1083,9 @@ function Get-ReviewRoundState {
 # The landing gate: null when no review is owed for the landing candidate (the engine candidate, or HEAD with an empty
 # engine diff when only a Coretide candidate is supplied, with the clone's HEAD as the Coretide side), the question the
 # step script asks of the working tree; else the refusal's code and message. A candidate the rounds cannot be evaluated
-# at is refused as inventory.round-evaluation-failed, which no further round cures. Saves and restores the per-run state.
+# at is refused as inventory.round-evaluation-failed, which no further round cures, and so is a candidate whose message
+# carries a Coretide-Snapshot or Coretide-Baseline line, because that line would set the evaluation's Coretide side.
+# Saves and restores the per-run state.
 function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [string] $EngineCandidate, [string] $CoretideCandidate, [Collections.Generic.HashSet[string]] $SavePlanAuthorizedPaths, [string] $CoretideBase = '') {
 	$saved = Save-InventoryState
 	try {
@@ -1097,6 +1099,10 @@ function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [s
 		$script:BaselineSha = ''
 		$script:HeadSha = ''
 		$engineHead = (Invoke-InventoryGit @('rev-parse', '--verify', "$(if ($engineSide) { $EngineCandidate } else { 'HEAD' })^{commit}")).Stdout.Trim()
+		$fields = Get-InventoryRoundField $engineHead
+		if ($null -ne $fields.CoretideSnapshot -or $null -ne $fields.CoretideBaseline) {
+			return [pscustomobject] @{ Code = 'inventory.round-evaluation-failed'; Message = "The message of the landing candidate $engineHead carries a Coretide-Snapshot or Coretide-Baseline line, a field reserved for review-round snapshots; remove it from the landing candidate's message." }
+		}
 		$engineMergeBase = if ($engineSide) { (Invoke-InventoryGit @('merge-base', $EngineBase, $engineHead)).Stdout.Trim() } else { '' }
 		if ($coretideSide) {
 			$clone = Get-AgentCoretideRepository $Root

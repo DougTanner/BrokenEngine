@@ -150,10 +150,20 @@ re-record mechanism.
   retained water foam, or rendering order.
 - Foam activation follows
   [Render's history policy](../Render/AGENTS.md#precision-and-history). Changes
-  to Graphics Water Foam or water quality request command-buffer recreation.
-  Inactive recordings omit every foam transition, dispatch, copy, and mip
-  blit. Compute includes the current image's transitions around dispatch;
-  History includes the history copy, mip chain, and final transitions.
+  to Graphics Water Foam or water quality request command-buffer recreation;
+  `gWaterFoamTextureSize` changes request pipeline-tier recreation with
+  `DestroyFlags::kWaterFoamTextures` (`Graphics::Refresh`). Inactive recordings
+  omit every foam transition, dispatch, copy, and mip blit. Compute includes
+  the current image's transitions around dispatch; History includes the history
+  copy, mip chain, and final transitions.
+- Medium water FFT recording (`RecordWaterFft` in `CommandBufferRecordMain.cpp`)
+  is gated only by `WaterFftActive()` (`WaterFftUniforms.cpp`); alongside the
+  water-quality trigger above, `gWaterDisableMediumWaves` changes also request
+  command-buffer recreation. In active Main recordings, `RecordWaterFft`
+  completes per-mip blit generation and returns every output mip to shader-read
+  before water displacement runs, and those recorded per-mip blits still execute
+  on the zero-fade path
+  ([Render Precision and History](../Render/AGENTS.md#precision-and-history)).
 - The image pass records a timed UI depth prepass before the debug-texture
   branch. With `GraphicsFlags::kDrawModelsOverWorld` clear, opaque models
   precede terrain, water and shields. With it set, those world draws precede a
@@ -242,10 +252,13 @@ the placeholder.
 
 - Swapchain recreation selectively rebuilds screen-dependent targets and
   descriptor sets while preserving loaded textures.
-- Water foam has independent primary and breakup catalogs. Each keeps picker
-  names and texture CRCs in the same order and supplies boot priority requests;
-  shared textures appear only once in boot priority. Their fixed sampler arrays
-  use PipelineManager-owned stable pointer storage and the texture-descriptor
+- Water foam has independent primary and breakup catalogs sized by
+  `shaders::kiWaterFoamTextureCount` and
+  `shaders::kiWaterFoamBreakupTextureCount`
+  (`Engine/Data/Shaders/ShaderLayoutsBase.h`). Each keeps picker names and
+  texture CRCs in the same order and supplies boot priority requests; shared
+  textures appear only once in boot priority. Their fixed sampler arrays use
+  PipelineManager-owned stable pointer storage and the texture-descriptor
   registry for adoption and sampler recreation; picker changes publish indices
   without rebuilding descriptors.
 - Explicit repeat/clamp samplers cover authored/generated deposit lookup and
@@ -282,14 +295,21 @@ the placeholder.
   that request, not read from the file. Any newly generated texture reuses this
   cache rather than regenerating every boot or adding a second caching path.
 
-Water foam owns a fixed current image and a mipmapped history/presentation
-image, recreated with water targets under the drained Graphics lifecycle;
-replacement re-arms history reset before descriptors rebuild. Images and
-pipelines remain resident while foam is inactive. Active Main recordings run
-full coverage compute after displacement, copy mip 0, and generate every history
-mip. Local per-mip barriers return all levels to shader-read for compute and
-fragment consumers; do not substitute whole-image transitions during the mip
-chain. Coverage history and presentation share that completed image.
+Water foam owns a current image and a mipmapped history/presentation image
+sized by `gWaterFoamTextureSize`, recreated with water targets or on foam-size
+changes under the drained Graphics lifecycle; replacement re-arms history reset
+before descriptors rebuild. Images and pipelines remain resident while foam is
+inactive. Active Main recordings run full coverage compute after displacement,
+copy mip 0, and generate every history mip. Local per-mip barriers return all
+levels to shader-read for compute and fragment consumers; do not substitute
+whole-image transitions during the mip chain. Coverage history and presentation
+share that completed image.
+
+Water FFT (`RenderTargetTextures::CreateWaterFftTextures`) owns per-cascade
+(`shaders::kiWaterFftCascadeCount`) complex H0/scratch images and mipmapped
+displacement and derivatives output images; creation re-arms
+`gbWaterFftSpectrumDirty` so H0 regenerates before first active use, and images
+and pipelines remain resident while FFT is inactive.
 
 ### TextureUploadManager
 

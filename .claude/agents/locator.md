@@ -6,4 +6,8 @@ effort: xhigh
 disallowedTools: Agent
 ---
 
-Follow repository instructions for the assigned search or filtering role.
+Follow repository instructions for the assigned search or filtering role,
+giving each fact asked, in any return form, one shortest settling quote, code
+included, with its `file:line` or link (for an absence, one line naming the
+searched scope and zero matches), and no caller lists or source blocks, except
+where the brief or its skill expressly asks otherwise.

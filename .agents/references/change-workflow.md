@@ -1,4 +1,4 @@
-<!-- session-context-part: Context management, delegation, and main-session conduct -->
+<!-- session-context-part: Context management, delegation, and main-session conduct (continues in the next part) -->
 This file, `.agents/references/change-workflow.md`, carries the Change Workflow,
 the delegation rules, and the main-session conduct rules for the main session,
 delivered at session start.
@@ -13,8 +13,9 @@ delivered at session start.
   caller.
 - Give subagents only the instructions and context their task needs; they return
   a short handoff that main routes. Handoff format:
-  `.agents/references/subagent-handoff.md`. Task brief, waiting, and worker
-  interruption/recovery: `.agents/references/subagent-reporting.md`.
+  `.agents/references/subagent-handoff.md`. Task brief, reading a delegated
+  skill's `SKILL.md`, waiting, and worker interruption/recovery:
+  `.agents/references/subagent-reporting.md`.
 - While workers run, continue useful independent work when available; avoid
   unnecessary status checks, duplicating their investigation or implementation,
   and context-heavy work unless it advances a useful independent task.
@@ -119,6 +120,7 @@ model and effort settings. Skills name a role and describe the work.
   `Documents/Plans/<area>/<Plan>.md — unlanded in worktree — do now: no (needs files not read this session)`.
   The verdict answers; the user decides.
 
+<!-- session-context-part: Main-session conduct, Resolving Ambiguity (continued from the previous part); Change Workflow, Steps 1-2 (continues in the next part) -->
 ### Resolving Ambiguity
 
 - Non-trivial ties (two viable approaches, neither architectural): fan out
@@ -146,7 +148,6 @@ model and effort settings. Skills name a role and describe the work.
   repository lookups to `locator` and judgment to `researcher` instead of
   reading source directly.
 
-<!-- session-context-part: Change Workflow, Steps 1-3 (continues in the next part) -->
 ## IMPORTANT: Change Workflow (YOU MUST follow this when changing anything tracked in this repository)
 
 This workflow governs every tracked artifact. An artifact type a step does not
@@ -239,6 +240,7 @@ and Tier-1 routes.
   under the same exclusions. Main compares the handoffs per that skill's
   `## Handoff` and presents per that skill's `### User presentation`.
 
+<!-- session-context-part: Change Workflow, Steps 3-5 (continued from the previous part; continues in the next part) -->
 #### Step 3 — Plan review
 
 Order: `/plan-audit` and `/plan-simplicity-review` in parallel alongside any
@@ -292,7 +294,6 @@ handoffs, then presents the resolved plan for approval per `/next-plan`
 `### Implementation approval`; the brief and iteration contract is in
 `.agents/skills/next-plan/references/tier3-workflow.md`.
 
-<!-- session-context-part: Change Workflow, Steps 4-6 (continued from the previous part; continues in the next part) -->
 #### Step 4 — Implement and propagate
 
 Order: after Step 3's pre-edit join, read `Pre-edit checks` (Step 3) and run
@@ -352,6 +353,7 @@ a block that opens with a `// TEMP START` line and closes with a `// TEMP END`
 line. Removing a block also restores any pre-existing line its edit changed to
 its baseline text, which Git holds.
 
+<!-- session-context-part: Change Workflow, Steps 6-9, Convergence, and Risk tiers (continued from the previous part) -->
 #### Step 6 — Review and resolve correctness
 
 At any tier main may add a `reviewer` running `/adversarial-review` on the
@@ -416,7 +418,6 @@ outside-repository reviewer questions (`### Delegation roles`) likewise route
 to `/create-follow-up-plans` while that section's continuation,
 fix-and-retest, and stop policy governs.
 
-<!-- session-context-part: Change Workflow, Steps 7-9, Convergence, and Risk tiers (continued from the previous part) -->
 #### Step 7 — Apply the triggered cleanup
 
 Dispatches: the step script's rows (Step 4).

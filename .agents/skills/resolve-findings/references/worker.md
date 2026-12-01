@@ -28,8 +28,8 @@ and the handoff form.
    as done here. Done when each required build or runtime check is named in the
    handoff.
 5. Audit the completed edit against the assignment, session baseline, and
-   smallest plausible regression. Done when the result is reported under
-   `Self-audit resolved`.
+   smallest plausible regression. Done when every audit fix has been rechecked
+   and each recheck is a shared `Decisive checks` row.
 
 ## Rules
 

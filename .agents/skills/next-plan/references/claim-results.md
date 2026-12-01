@@ -40,13 +40,17 @@ an uncommitted path under either Plans root, `Documents/Plans/` or
 user's options. There are two exceptions: that off-tip run when the early
 lookup reports the held claim, whatever its uncommitted paths, and an exact
 `-Plan` request whose every uncommitted path is under either Plans root and
-none is the requested Plan. Either run proceeds, reports those paths as
-`retained`, and is refused at the dirty-worktree gate only when the session or
-Coretide clone fast-forward would touch one of them. The held-claim run targets
-the held Plan, so a claim no longer live at the primary tip ends in
-`none-available`, in `claim.plan-moved` when the fast-forward renamed the held
-Plan, or in a fresh claim on that same Plan while it is still eligible, never
-in a claim on a different Plan. A refusal of the held-claim run before Plan
+none is the requested Plan. Either run proceeds and reports those paths as
+`retained`; when the session or Coretide clone fast-forward touches one of
+them, the run carries the uncommitted edits across through
+`Repair-AgentWorktreeForkPoint`, which owns the recovery stash, unless the
+claim script's `Test-CarryableOverlap` refuses the carry, which stops the run
+at the dirty-worktree gate with a `claim.worktree-dirty` result whose `message`
+names the touched paths. The held-claim run targets the held Plan, so a claim
+no longer live at the primary tip ends in `none-available`, in
+`claim.plan-moved` when the fast-forward renamed the held Plan, or in a fresh
+claim on that same Plan while it is still eligible, never in a claim on a
+different Plan. A refusal of the held-claim run before Plan
 validation runs carries the held claim the early lookup found, with
 `state: existing`, and its `message` ends by saying that claim remains held.
 
@@ -56,7 +60,7 @@ reporting a `sync` object that names the old and new commits, and
 fast-forwards the session Coretide clone, when one exists, to its upstream, the
 primary Coretide `HEAD`. A session or clone holding any commit its target lacks
 cannot be fast-forwarded, so the run stops with `claim.session-diverged` and
-moves neither; a fast-forward that git refuses stops with
+moves neither; a fast-forward or carry that fails stops with
 `claim.session-sync-failed`. Because selection therefore reads a tree at the
 primary tip as of that invocation, `none-available` means the Plan is genuinely
 ineligible rather than merely absent from a stale worktree; a Plan that lands
@@ -73,7 +77,7 @@ A claim run that passes validation also carries an `integrity` object:
 `totalCount` violations of the
 [`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md)
 `## Plan files` layout rules in the session tree and its Coretide clone, the
-first 16 as `rule`/`path` items, and `truncated`. Any violation, or any
+first few as `rule`/`path` items, and `truncated`. Any violation, or any
 `validation` diagnostic with code `invalid-metadata`, stops the run as
 `claim.plans-integrity`, exit 2, with `status: blocked` and
 `nextAction: stop-report-to-user`, before any Plan is claimed. Main reports

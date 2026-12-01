@@ -546,6 +546,7 @@
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\KeybindsScreen.cpp" />
     <ClCompile Include="..\..\Source\Input\GameKeybinds.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\BaseHeightProjection.cpp" />
+    <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterFftUniforms.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\..\..\Engine\Data\Shaders\Lighting\AreaLight.frag" />
