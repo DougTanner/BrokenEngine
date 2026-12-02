@@ -38,28 +38,23 @@ writes, and fix rounds finish mutating the worktree, obtain the landing
 
 ## Measurement states
 
-The table below maps each measurement state to the reviewer's summary line and
-main's recorded handoff line.
+The table below maps each measurement state to the reviewer's summary line.
 
-| Measurement state | Reviewer summary line | Handoff line recorded |
-| --- | --- | --- |
-| `pass` envelope | `pass` | `Context-efficiency follow-ups: <routing result>` |
-| `needs-review` envelope, untruncated | `needs-review` | `Context-efficiency follow-ups: <routing result>`, from the reviewer's findings |
-| post-projection envelope error (`<code>`), or missing/malformed `context-envelope` after `checkpoint-span` (`measure.failed`) | `skipped (<code>)` | `Context-efficiency follow-ups: blocked (<code>), then <routing result>` |
-| `breachRowsTruncated: true` envelope | `skipped (breach-rows-truncated)` | `Context-efficiency follow-ups: blocked (breach-rows-truncated), then <routing result>` |
-| unresolvable/unreadable transcript, or `Get-TranscriptProjection.ps1` failure (non-zero exit or absent `checkpoint-span`) | `none (BLOCKED handoff)` — whole-review `BLOCKED`, no summary block | `blocked (transcript-unavailable)` on both `Friction follow-ups:` and `Context-efficiency follow-ups:`, routed through the post-checkpoint rule below |
-| Codex main session | none — no reviewer is dispatched and no lens runs | `none (codex)` on both lines |
+| Measurement state | Reviewer summary line |
+| --- | --- |
+| `pass` envelope | `pass` |
+| `needs-review` envelope, untruncated | `needs-review` |
+| post-projection envelope error (`<code>`), or missing/malformed `context-envelope` after `checkpoint-span` (`measure.failed`) | `skipped (<code>)` |
+| `breachRowsTruncated: true` envelope | `skipped (breach-rows-truncated)` |
+| unresolvable/unreadable transcript, or `Get-TranscriptProjection.ps1` failure (non-zero exit or absent `checkpoint-span`) | `none (BLOCKED handoff)` — whole-review `BLOCKED`, no summary block |
+| Codex main session | none — no reviewer is dispatched and no lens runs |
 
 Untruncated `needs-review` runs context-efficiency. The two `skipped` rows skip
 only context-efficiency while friction and isolation run. The `BLOCKED` row runs
-no lens. [`## Handoff`](../../next-plan-checkpoint-review/SKILL.md#handoff) owns
-the exact summary output for non-`BLOCKED` states.
-
-The `Handoff line recorded` column is main's own record, written from what
-`## Follow-up routing` produced, not reviewer output: `<routing result>` is
-`logged <n>` for rows recorded, the Plan path(s) the routing produced, both, or
-`none`. The `Friction follow-ups:` line records `<routing result>` in every row
-that does not name it.
+no lens and routes as a `transcript-unavailable` friction incident through
+`## Follow-up routing`.
+[`## Handoff`](../../next-plan-checkpoint-review/SKILL.md#handoff) owns the
+exact summary output for non-`BLOCKED` states.
 
 ## Follow-up routing
 
@@ -67,7 +62,12 @@ Main records each accepted finding in
 `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` as its header
 directs; a finding that header exempts keeps the Leftovers rule of the Verify
 the acceptance table step in
-[change-workflow.md](../../../references/change-workflow.md). The header's
+[change-workflow.md](../../../references/change-workflow.md). When the
+checkpoint returns `BLOCKED` (no findings and no `checkpoint-span`), main
+records a `transcript-unavailable` friction incident in
+`Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` from the
+handoff's `Residuals` before step 9 completes, under the same third-row
+`/create-follow-up-plans` and final-check rules. The header's
 `/create-follow-up-plans` dispatch routes the key as a tooling-friction proposal
 with the provenance block sourced per
 [follow-up-provenance.md](follow-up-provenance.md); checkpoint-authored Plans

@@ -2,18 +2,18 @@
 # one read-only answer to "what changed between the session baseline and the head side, and
 # what artifact type is each change". The CLI requires either -OutputPath <path> or
 # -EmitManifest (omitting both or combining them exits 2 with empty stdout and one stderr
-# line). -OutputPath writes the full untruncated v2 inventory JSON (with exact
+# line). -OutputPath writes the full untruncated v4 inventory JSON (with exact
 # truncation.outputBytes) to that file and emits one summary line naming its status, code,
 # and message on stdout; the script writes no other file and no repository metadata
 # (GIT_OPTIONAL_LOCKS=0 keeps Git from refreshing the index).
 # In-process callers import .agents/scripts/SessionChangeInventory.psm1 and call
-# Get-SessionChangeInventory directly with zero disk writes. A session Coretide clone at
-# Projects/Coretide is inventoried by the same pipeline in that repository, from the merge base
-# of its HEAD and upstream, and its rows are merged under that prefix; a -Head whose message
-# carries a Coretide-Snapshot line (a review-round snapshot) sets the Coretide head to that commit
-# instead of the clone's HEAD, and coretide.headSha reports it; its Coretide-Baseline line
-# replaces that merge base. A -Landing run's -LandedCoretideCommit, which must be the Coretide
-# head, replaces that baseline with the commit's parent.
+# Get-SessionChangeInventory directly with zero disk writes. Each session private project clone
+# at Projects/<Name> is inventoried by the same pipeline in that repository, from the merge base
+# of its HEAD and upstream, and its rows are merged under that prefix; a review-round snapshot
+# -Head carrying Private-Project: <Name> <snapshotSha> <baselineSha> lines freezes both the
+# private-project membership and each listed clone's head and baseline. A -Landing run's
+# -LandedPrivateProjectCommit <Name>=<sha> entries, each matching that clone's head, replace
+# that clone's baseline with the commit's parent.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory)][string] $RepositoryRoot,
@@ -26,8 +26,8 @@ param(
 	[switch] $Landing,
 	[switch] $EmitManifest,
 	[string] $OutputPath,
-	[string] $SavePlanPaths,
-	[string] $LandedCoretideCommit
+	[string[]] $SavePlanPaths,
+	[string[]] $LandedPrivateProjectCommit
 )
 
 $ErrorActionPreference = 'Stop'
@@ -58,13 +58,13 @@ function Set-CliEnvelopeOutcome([pscustomobject] $Envelope, [string] $Status, [s
 
 function New-CliInventoryEnvelope([string] $Status, [string] $Code, [string] $Message) {
 	$envelope = [pscustomobject][ordered]@{
-		schemaVersion = 'broken-engine-session-change-inventory/v2'
+		schemaVersion = 'broken-engine-session-change-inventory/v4'
 		status = 'error'
 		code = 'internal.error'
 		message = ''
 		baselineSha = $null
 		headSha = $null
-		coretide = $null
+		privateProjects = [ordered]@{}
 		entries = @()
 		counts = $null
 		triggers = $null
@@ -106,7 +106,7 @@ try {
 	if ($Landing) { $invokeParams.Landing = $true }
 	if ($EmitManifest) { $invokeParams.EmitManifest = $true }
 	if ($PSBoundParameters.ContainsKey('SavePlanPaths')) { $invokeParams.SavePlanPaths = $SavePlanPaths }
-	if ($PSBoundParameters.ContainsKey('LandedCoretideCommit')) { $invokeParams.LandedCoretideCommit = $LandedCoretideCommit }
+	if ($PSBoundParameters.ContainsKey('LandedPrivateProjectCommit')) { $invokeParams.LandedPrivateProjectCommit = $LandedPrivateProjectCommit }
 
 	$envelope = $null
 	if ($EmitManifest) { $invokeParams.Envelope = [ref] $envelope }

@@ -9,18 +9,18 @@ diff, before main asks the confirmation.
    .agents/scripts/Get-SessionChangeInventory.ps1 -RepositoryRoot '<absolute
    repository toplevel>' -Baseline <primary-tip full SHA> -Head <session branch
    tip, or the squashed landing commit when one exists> -Landing -OutputPath
-   Temp/finalize-landing-inventory.json`, passing `-SavePlanPaths
-   '<comma-separated paths>'` when the brief carries `Save-plan paths` and
-   `-LandedCoretideCommit <coretideCommit>` when it carries the step-9 proven
-   Coretide landing result (`worker.md` step 9). Read that JSON result file.
-   Its `landing.reviewed` rows give status, path, old path, and
-   baseline/current modes for that three-dot diff, covering
-   additions/deletions, renames, symlinks, and gitlinks. That list is
+   Temp/finalize-landing-inventory.json`, adding `-SavePlanPaths '<path>','...'`
+   for `Save-plan paths` and `-LandedPrivateProjectCommit '<Name>=<sha>','...'`
+   for step-9 proven private project commits (`worker.md` step 9), using the
+   root AGENTS.md `-Command "& '...'"` array form whenever either passes
+   multiple values. Read that JSON result file. Its `landing.reviewed` rows give
+   status, path, old path, and baseline/current modes for that three-dot diff,
+   covering additions/deletions, renames, symlinks, and gitlinks. That list is
    diff-derived and contains no untracked file, so add the untracked files
    declared as authorized additions and reconcile each of them through
    `landing.porcelain`, never through `landing.reviewed`.
-2. Reconcile the diff paths against the declared owned paths, the
-   `Projects/Coretide/` diff paths against the Coretide landing set. Each
+2. Reconcile the diff paths against the declared owned paths, each
+   `Projects/<Project>/` group against its private project landing set. Each
    changed region must name its authorizing Plan clause or user instruction,
    and beside it every accepted review finding ID (Plan review,
    `/external-grill-plan`, or `/resolve-findings`) and every user decision (the
@@ -38,10 +38,9 @@ diff, before main asks the confirmation.
    contract, evidence, and `unchanged`, `intentionally persisted`, `restored`,
    or non-passing `residual` outcome. A reviewed path reported dirty whose
    working-tree bytes match the reviewed `-Head` tree is the expected state of
-   an uncommitted candidate and classifies as `intentionally persisted`. The
-   ignored `Projects/Coretide/` entry is the session Coretide clone, whose
-   changes the reviewed rows carry, and classifies as `intentionally
-   persisted`.
+   an uncommitted candidate and classifies as `intentionally persisted`. Each
+   ignored `Projects/<Project>/` private project entry is a session clone whose
+   changes the reviewed rows carry, and classifies as `intentionally persisted`.
 
 The run writes only the named result file and emits one summary line on stdout.
 `-Landing` requires a commit-valued `-Head` and excludes the other modes. Only
@@ -63,7 +62,8 @@ adds; no part of the run ever runs or replaces the WorktreeCli `plan validate`
 run required by `## Executable Plan check` below. The `landing` object also
 carries `acceptanceSkeleton`: the rows this landing owes, each emitted
 `BLOCKED` and named by skill, plus the `Executable Plan check` row when the
-reviewed diff touches `Documents/Plans/` or `Projects/Coretide/Documents/Plans/`.
+reviewed diff touches `Documents/Plans/` or
+`Projects/<Project>/Documents/Plans/`.
 
 ## Acceptance table
 

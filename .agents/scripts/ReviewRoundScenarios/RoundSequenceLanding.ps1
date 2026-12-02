@@ -123,10 +123,10 @@ Show 'start round with a Coretide clone' $r
 $sha = Get-RoundHead $r.Text
 $cTip = Get-RefTip $clone
 $msg = (git -C $repo log -1 --format=%B $sha | Out-String)
-Assert ($null -ne $cTip -and $msg -match "(?m)^Coretide-Snapshot: $cTip" -and $r.Text -match "Coretide head $cTip") 'engine message and rows name the clone ref tip as Coretide-Snapshot'
+Assert ($null -ne $cTip -and $msg -match "(?m)^Private-Project: Coretide $cTip [0-9a-f]{40}\r?$" -and $r.Text -match "Coretide head $cTip") 'engine message and rows name the clone ref tip in Private-Project'
 Assert ((git -C $clone rev-parse HEAD).Trim() -eq $cHead -and (git -C $clone ls-files -s | Out-String) -eq $cIndex -and (git -C $clone status --porcelain | Out-String) -eq $cStatus) 'clone HEAD, index, and status unchanged'
-$inv = pwsh -NoProfile -NonInteractive -Command "Import-Module $(ConvertTo-Literal $inventoryModule); (Get-SessionChangeInventory -RepositoryRoot $(ConvertTo-Literal $repo) -Baseline $main -Head $sha).coretide.headSha"
-Assert ("$inv".Trim() -eq $cTip) "inventory -Head <engine snapshot> reports coretide.headSha $inv"
+$inv = pwsh -NoProfile -NonInteractive -Command "Import-Module $(ConvertTo-Literal $inventoryModule); (Get-SessionChangeInventory -RepositoryRoot $(ConvertTo-Literal $repo) -Baseline $main -Head $sha).privateProjects.Coretide.headSha"
+Assert ("$inv".Trim() -eq $cTip) "inventory -Head <engine snapshot> reports privateProjects.Coretide.headSha $inv"
 Assert ((git -C $repo log --format=%B refs/worktree/review-rounds | Out-String) -notmatch 'Projects/Coretide|notes\.md') 'engine chain messages name no Coretide path'
 $owes = ([regex]::Match($r.Text, "-Results '([^']*)'").Groups[1].Value) -replace '<severity>', 'none'
 $c = Invoke-Steps @('-RepositoryRoot', $repo, '-CloseRound', '-Head', $sha, '-Results', $owes)
@@ -148,14 +148,13 @@ git -C $clone commit -q -am 'different notes'
 $j = Invoke-Landing $repo $main
 Assert ($j.status -eq 'blocked' -and $j.code -eq 'inventory.review-round-unfinished') 'clone commit of different bytes: an owed round'
 
-'## a landing candidate whose message carries the last round snapshot''s Coretide lines'
+'## a landing candidate whose message carries the last round snapshot''s Private-Project line'
 $pre = (git -C $repo rev-parse session).Trim()
-$lines = @((Get-Message "$(Get-RefTip $repo)^1") -split "`r?`n" | Where-Object { $_ -match '^Coretide-(Snapshot|Baseline): [0-9a-f]{40}$' })
+$lines = @((Get-Message "$(Get-RefTip $repo)^1") -split "`r?`n" | Where-Object { $_ -match '^Private-Project: Coretide [0-9a-f]{40} [0-9a-f]{40}$' })
 # The session commit's tree and parent under its message plus Lines.
 function New-MarkedCommit([string[]] $Lines) { return (git -C $repo commit-tree "$pre^{tree}" -p "$pre^" -m (Get-Message $pre).TrimEnd() -m ($Lines -join "`n")).Trim() }
 $marked = New-MarkedCommit $lines
-$snapshotOnly = New-MarkedCommit @($lines -match '^Coretide-Snapshot')
-$baselineOnly = New-MarkedCommit @($lines -match '^Coretide-Baseline')
+$malformed = New-MarkedCommit @('Private-Project: Coretide malformed')
 $cloneHead = (git -C $clone rev-parse HEAD).Trim()
 # One child process per checked-out session commit: each Arguments entry's refusal code, or none.
 $codes = {
@@ -164,16 +163,15 @@ $codes = {
 	pwsh -NoProfile -NonInteractive -Command "Import-Module $(ConvertTo-Literal $inventoryModule); $body"
 }
 git -C $repo reset -q --hard $marked
-$a = @(& $codes @("-EngineBase $main -EngineCandidate $marked -CoretideCandidate $cloneHead", "-EngineBase $main -EngineCandidate $pre -CoretideCandidate $cloneHead", "-EngineBase $main -EngineCandidate $snapshotOnly", "-EngineBase $main -EngineCandidate $baselineOnly -CoretideCandidate $cloneHead"))
-Assert ($a.Count -eq 4 -and $a[0] -ceq 'inventory.round-evaluation-failed') "both lines, Coretide candidate supplied: $($a[0])"
+$a = @(& $codes @("-EngineBase $main -EngineCandidate $marked -PrivateProjectCandidate 'Coretide=$cloneHead'", "-EngineBase $main -EngineCandidate $pre -PrivateProjectCandidate 'Coretide=$cloneHead'", "-EngineBase $main -EngineCandidate $marked", "-EngineBase $main -EngineCandidate $malformed -PrivateProjectCandidate 'Coretide=$cloneHead'"))
+Assert ($a.Count -eq 4 -and $a[0] -ceq 'inventory.round-evaluation-failed') "Private-Project line, private candidate supplied: $($a[0])"
 Assert ($a[1] -ceq 'inventory.review-round-unfinished') "control: the unmarked candidate while the marked commit is checked out: $($a[1])"
-Assert ($a[2] -ceq 'inventory.round-evaluation-failed') "Coretide-Snapshot only, engine side alone: $($a[2])"
-Assert ($a[3] -ceq 'inventory.round-evaluation-failed') "Coretide-Baseline only, Coretide candidate supplied: $($a[3])"
-git -C $repo reset -q --hard $snapshotOnly
-$a = @(& $codes @("-CoretideCandidate $cloneHead"))
-Assert ($a.Count -eq 1 -and $a[0] -ceq 'inventory.round-evaluation-failed') "Coretide-Snapshot only, Coretide side alone: $($a[0])"
+Assert ($a[2] -ceq 'inventory.round-evaluation-failed') "Private-Project line, engine side alone: $($a[2])"
+Assert ($a[3] -ceq 'inventory.round-evaluation-failed') "malformed Private-Project line, private candidate supplied: $($a[3])"
+$a = @(& $codes @("-PrivateProjectCandidate 'Coretide=$cloneHead'"))
+Assert ($a.Count -eq 1 -and $a[0] -ceq 'inventory.round-evaluation-failed') "Private-Project line, private side alone: $($a[0])"
 $j = Invoke-Landing $repo $main
-Assert ($j.status -eq 'blocked' -and $j.code -eq 'inventory.round-evaluation-failed') 'Coretide-Snapshot only, -Landing inventory: round evaluation failed'
+Assert ($j.status -eq 'blocked' -and $j.code -eq 'inventory.round-evaluation-failed') 'Private-Project line, -Landing inventory: round evaluation failed'
 git -C $repo reset -q --hard $pre
 
 '## split save'
@@ -192,49 +190,64 @@ foreach ($root in @($repo3, $clone3)) {
 }
 $session3 = (git -C $repo3 rev-parse session).Trim()
 $cand3 = (git -C $clone3 rev-parse HEAD).Trim()
-$both = 'Documents/Plans/ChangeWorkflow/Saved.md,Projects/Coretide/Documents/Plans/ChangeWorkflow/Saved.md'
+$bothExpr = "'Documents/Plans/ChangeWorkflow/Saved.md','Projects/Coretide/Documents/Plans/ChangeWorkflow/Saved.md'"
+function Invoke-LandingCmd([string] $RepoPath, [string] $BaseSha, [string] $ExtraExpr) {
+	$json = Join-Path $script:ScratchRoot 'landing.json'
+	if (Test-Path -LiteralPath $json) { Remove-Item -LiteralPath $json }
+	& pwsh -NoProfile -NonInteractive -Command "& $(ConvertTo-Literal $script:InventoryCli) -RepositoryRoot $(ConvertTo-Literal $RepoPath) -Baseline $BaseSha -Head session -Landing -OutputPath $(ConvertTo-Literal $json) $ExtraExpr" 2>&1 | Out-Null
+	return (Get-Content -Raw -LiteralPath $json | ConvertFrom-Json)
+}
 $call = { param([string] $Arguments) pwsh -NoProfile -NonInteractive -Command "Import-Module $(ConvertTo-Literal $inventoryModule); `$r = Test-ReviewRoundCoverage -RepositoryRoot $(ConvertTo-Literal $repo3) $Arguments; if (`$null -eq `$r) { 'none' } else { `$r.Code }" }
-$a = & $call "-EngineBase $main3 -EngineCandidate $session3 -CoretideCandidate $cand3 -SavePlanPaths '$both'"
+$a = & $call "-EngineBase $main3 -EngineCandidate $session3 -PrivateProjectCandidate 'Coretide=$cand3' -SavePlanPaths $bothExpr"
 Assert ("$a".Trim() -eq 'none') "both sides with both paths authorized: $a"
-$a = & $call "-EngineBase $main3 -EngineCandidate $session3 -SavePlanPaths '$both'"
+$a = & $call "-EngineBase $main3 -EngineCandidate $session3 -SavePlanPaths $bothExpr"
 Assert ("$a".Trim() -eq 'none') "engine side alone with both paths authorized: $a"
 $a = & $call "-EngineBase $main3 -EngineCandidate $session3 -SavePlanPaths 'Projects/Coretide/Documents/Plans/ChangeWorkflow/Saved.md'"
 Assert ("$a".Trim() -eq 'inventory.review-round-missing') "engine side alone with only the Coretide path authorized: $a"
 git -C $clone3 push -q origin HEAD:main 2>$null; git -C $clone3 fetch -q 2>$null
 Assert ((git -C $clone3 rev-parse '@{upstream}').Trim() -ceq $cand3) 'Coretide upstream holds the landed commit'
-$landed = @('-SavePlanPaths', $both, '-LandedCoretideCommit', $cand3)
-$j = Invoke-Landing $repo3 $main3 $landed
+$landedExpr = "-SavePlanPaths $bothExpr -LandedPrivateProjectCommit 'Coretide=$cand3'"
+$j = Invoke-LandingCmd $repo3 $main3 $landedExpr
 $rows = @($j.landing.reviewed | ForEach-Object { "$($_.status) $($_.path)" }) -join ', '
 Assert ($j.status -eq 'pass' -and $rows -ceq 'A Documents/Plans/ChangeWorkflow/Saved.md, A Projects/Coretide/Documents/Plans/ChangeWorkflow/Saved.md') "landed Coretide side told its commit: pass with reviewed $rows"
 $checks = @($j.landing.acceptanceSkeleton | ForEach-Object { $_.check }) -join ', '
 Assert ($checks -ceq 'Executable Plan check') "landed Coretide side told its commit: skeleton $checks"
 Write-Text "$repo3/doc.md" "# Doc edited`n"
 git -C $repo3 commit -q -am doc
-$j = Invoke-Landing $repo3 $main3 $landed
+$j = Invoke-LandingCmd $repo3 $main3 $landedExpr
 Assert ($j.status -eq 'blocked' -and $j.code -eq 'inventory.review-round-missing') 'landed Coretide side plus an engine doc.md edit: missing'
 git -C $repo3 reset -q --hard $session3
-$m = @(pwsh -NoProfile -NonInteractive -Command "Import-Module $(ConvertTo-Literal $inventoryModule); `$d = Get-SessionChangeInventory -RepositoryRoot $(ConvertTo-Literal $repo3) -Baseline $main3 -Head session -LandedCoretideCommit $cand3; `$d.code; `$d.message")
-Assert ($m[0] -ceq 'inventory.mode-conflict' -and $m[1] -ceq 'The -LandedCoretideCommit option is valid only with -Landing.') "-LandedCoretideCommit without -Landing: $($m -join ' ')"
+$m = @(pwsh -NoProfile -NonInteractive -Command "Import-Module $(ConvertTo-Literal $inventoryModule); `$d = Get-SessionChangeInventory -RepositoryRoot $(ConvertTo-Literal $repo3) -Baseline $main3 -Head session -LandedPrivateProjectCommit 'Coretide=$cand3'; `$d.code; `$d.message")
+Assert ($m[0] -ceq 'inventory.mode-conflict' -and $m[1] -ceq 'The -LandedPrivateProjectCommit option is valid only with -Landing.') "-LandedPrivateProjectCommit without -Landing: $($m -join ' ')"
 Write-Text "$clone3/Documents/Plans/ChangeWorkflow/Saved.md" "# Saved edited`n"
 git -C $clone3 commit -q -am 'saved edit'
-$j = Invoke-Landing $repo3 $main3 $landed
-Assert ($j.status -eq 'blocked' -and $j.code -eq 'inventory.landed-coretide-commit-invalid') 'clone advanced past the landed commit: invalid'
+$j = Invoke-LandingCmd $repo3 $main3 $landedExpr
+Assert ($j.status -eq 'blocked' -and $j.code -eq 'inventory.landed-private-project-commit-invalid') 'clone advanced past the landed commit: invalid'
 git -C $clone3 reset -q --hard "$cand3^"
-$j = Invoke-Landing $repo3 $main3 @('-SavePlanPaths', $both)
-Assert ($j.status -eq 'blocked' -and $j.code -eq 'inventory.review-round-missing') 'clone reset to the parent of the landed commit, -LandedCoretideCommit omitted: missing'
+$j = Invoke-LandingCmd $repo3 $main3 "-SavePlanPaths $bothExpr"
+Assert ($j.status -eq 'blocked' -and $j.code -eq 'inventory.review-round-missing') 'clone reset to the parent of the landed commit, -LandedPrivateProjectCommit omitted: missing'
 Write-Text "$clone3/notes.md" "# Notes`n`nLanded without the Plan.`n"
 git -C $clone3 commit -q -am 'notes without the Plan'
 git -C $clone3 push -q -f origin HEAD:main 2>$null; git -C $clone3 fetch -q 2>$null
 Assert ((git -C $clone3 rev-parse '@{upstream}').Trim() -ceq (git -C $clone3 rev-parse HEAD).Trim()) 'Coretide upstream holds the landed commit without the Plan'
-$j = Invoke-Landing $repo3 $main3 @('-SavePlanPaths', $both, '-LandedCoretideCommit', (git -C $clone3 rev-parse HEAD).Trim())
+$j = Invoke-LandingCmd $repo3 $main3 "-SavePlanPaths $bothExpr -LandedPrivateProjectCommit 'Coretide=$((git -C $clone3 rev-parse HEAD).Trim())'"
 Assert ($j.status -eq 'blocked' -and $j.code -eq 'inventory.review-round-missing') 'landed Coretide commit that never adds the authorized Plan: missing'
 
+# Comma-in-filename single-element -SavePlanPaths must not split on commas (CR-20).
+git -C $repo3 reset -q --hard $main3
+New-Item -ItemType Directory -Force "$clone3/Documents/Features" | Out-Null
+Write-Text "$clone3/Documents/Features/One,Two.md" "# Comma feature`n"
+git -C $clone3 add -A; git -C $clone3 commit -q -m 'comma feature'
+$commaPath = 'Projects/Coretide/Documents/Features/One,Two.md'
+$j = Invoke-Landing $repo3 $main3 @('-SavePlanPaths', $commaPath)
+Assert ($j.status -ceq 'pass') "single-element -SavePlanPaths with comma in filename passes without splitting ($($j.status) $($j.code))"
+
 '## landed Coretide side after a closed round'
-$landedCommit = $closedLanding.coretide.headSha
+$landedCommit = $closedLanding.privateProjects.Coretide.headSha
 git -C $clone reset -q --hard $landedCommit
 git -C $clone push -q origin HEAD:main 2>$null; git -C $clone fetch -q 2>$null
 Assert ((git -C $clone rev-parse '@{upstream}').Trim() -ceq $landedCommit) 'Coretide upstream holds the closed-round landed commit'
-$j = Invoke-Landing $repo $main @('-LandedCoretideCommit', $landedCommit)
+$j = Invoke-Landing $repo $main @('-LandedPrivateProjectCommit', "Coretide=$landedCommit")
 $before = (@($closedLanding.landing.reviewed | ForEach-Object { "$($_.status) $($_.path)" }) -join ', ') + ' | ' + (@($closedLanding.landing.acceptanceSkeleton | ForEach-Object { $_.check }) -join ', ')
 $after = (@($j.landing.reviewed | ForEach-Object { "$($_.status) $($_.path)" }) -join ', ') + ' | ' + (@($j.landing.acceptanceSkeleton | ForEach-Object { $_.check }) -join ', ')
 Assert ($j.status -eq 'pass' -and $after -ceq $before -and $after -cmatch '(^|, )M Projects/Coretide/notes\.md(,| \|)') "recovery told the landed commit: pass with the reviewed rows and skeleton before landing: $after"

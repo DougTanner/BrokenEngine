@@ -10,19 +10,19 @@
 # tree plus every path git status reports (both sides of a rename) staged in a temporary index, so the session branch,
 # the real index, and the working tree are never written and a sparse-checkout path keeps HEAD's blob; its parent is
 # the tip of refs/worktree/review-rounds when the chain reads, else HEAD. No snapshot is built while a Git operation
-# is in progress or git status reports an unmerged path in its repository. Every freeze snapshots the Coretide clone
-# first (when it exists), chained under the clone's own refs/worktree/review-rounds (parent: that ref's tip when it
-# resolves, else the clone's HEAD), then the engine, and advances each ref by compare-and-swap, never through a
-# symbolic ref, from the value the round was planned from (the zero OID when absent), so a concurrent advance fails
-# it. One chain per repository spans one task's rounds: a successful engine landing, a successful Coretide-only landing,
-# and Reset-AgentWorktree.ps1 delete both refs; a landing that cannot delete a ref still lands and names the repository
-# that kept it in a residual. Messages, one form each,
+# is in progress or git status reports an unmerged path in its repository. Every freeze snapshots each session private
+# project clone first (in ordinal order by project name), chained under the clone's own refs/worktree/review-rounds
+# (parent: that ref's tip when it resolves, else the clone's HEAD), then the engine, and advances each ref by
+# compare-and-swap, never through a symbolic ref, from the value the round was planned from (the zero OID when absent),
+# so a concurrent advance fails it. One chain per repository spans one task's rounds: a successful engine landing, a
+# successful private-project-only landing, and Reset-AgentWorktree.ps1 delete every ref; a landing that cannot delete
+# a ref still lands and names the repository that kept it in a residual. Messages, one form each,
 # store no scope, path, or printed row (lines after the subject follow one blank line):
 #   snapshot: "Review round <n>"; "Round: <n>", "Baseline: <session baseline>",
 #     "Phase: code|words|combined|acceptance|sweep", "Kind: ordinary|check", "Tier: <1|2|3>" (absent on a sweep round),
 #     one "Owes: <key>" per key the round covers (each printed review key and, in a combined round, each check its row
-#     carries), and, when the clone exists, "Coretide-Snapshot: <sha>" and "Coretide-Baseline: <its merge base with
-#     upstream>". The Coretide snapshot's message is "Review round <n>" alone.
+#     carries), and one "Private-Project: <Name> <snapshotSha> <baselineSha>" per included private project clone (in
+#     ordinal order by project name). Each private project snapshot's message is "Review round <n>" alone.
 #   close: "Review round <n> closed"; "Closes: <n>", one "Result: <key> <severity>" per result (a combined round's
 #     carried keys take its /coherence-review result), "Next: repeat|check|done".
 #   A sweep round (Invoke-Sweep.ps1 -ReviewRound) is a snapshot with "Phase: sweep", "Kind: ordinary", and no Tier or
@@ -34,7 +34,7 @@
 # than the tip is open, a close's parent is not the snapshot of the round it names, a close's tree differs from that
 # snapshot's, its results miss an Owes key or hold another key than /adversarial-review, or its Next is not the one
 # -CloseRound gives, a sweep round is not in its one form above, round numbers do not descend by one to 1, or a
-# Coretide-Snapshot does not resolve in the clone.
+# Private-Project trailer's snapshot or baseline does not resolve in its clone.
 # Every reader treats a chain that does not read as no reviewed
 # round (a default run prints a first round; landing is refused until one closes), and it is never repaired.
 #
@@ -49,14 +49,15 @@
 # result is High or Critical (main's added /adversarial-review included), and, for every key but /verify-acceptance,
 # its trigger (for /adversarial-review, any other key's, at any tier) also fires on the session diff, so a review with
 # nothing of its file types left in the session change is never owed. With L the last round, in order:
-#   1. L open: a default run reprints L's rows and its close row; -StartRound exits 2.
+#   1. L open: a default run reprints L's rows and its close row under the open-round dispatch line; -StartRound exits 2.
 #   2. A code key owed: phase code, printing the owed code and neutral keys. No words key prints while a code key is
 #      owed (words follow code); a withheld key keeps its S_k.
 #   3. Else a words key owed: phase words, printing the owed words and neutral keys.
 #   4. Else a neutral key owed: phase code.
 #   5. Else acceptance, without -Landing, when /verify-acceptance is owed or its S_k is not L's snapshot.
 #   6. Else the loop is done.
-# Kind is check when L closed check, else ordinary. At Tier 1 a rule 2-4 round whose keys hold /coherence-review and
+# Kind is check when L closed check and every key the round prints, carried ones included, has its S_k at L's snapshot,
+# else ordinary. At Tier 1 a rule 2-4 round whose keys hold /coherence-review and
 # none of /repo-code-review, /glsl-review, /comment-review is phase combined: one /coherence-review combined mode row,
 # key /coherence-review, carrying the owed /external-skill-creator and /progressive-disclosure-review and, without
 # -Landing, /verify-acceptance, all covered by its one result, beside an owed /adversarial-review. Every review row
@@ -69,9 +70,9 @@
 #   Default and -StartRound: -RepositoryRoot, -Baseline (passed to the inventory), -Tier (the change's risk tier),
 #     -Landing (the stage lands in this session; never the inventory's own -Landing mode), -HarnessChecks (latest
 #     card-emitting planner handoff reports Harness checks: yes: card Roles names runner and at least one non-deferred
-#     /agent-harness check remains on the card).
+#     /agent-harness check remains on the card; or a -CloseRound rerun row added it for a harness-check remedy).
 #     A default run writes no object or ref. With L open it prints L's rows; with a round owed on a session branch that
-#     lacks the primary tip, or whose Coretide clone lacks its upstream's advertised tip (read by git ls-remote), it
+#     lacks the primary tip, or whose private project clone lacks its upstream's advertised tip (read by git ls-remote), it
 #     prints only the sync row: an implementer runs Repair-SessionForkPoint.ps1 -Advance -Baseline <this -Baseline> and
 #     reports its baseline, which main passes as -Baseline to the next run. Else with a round owed it prints the prepare
 #     rows, each When evaluated on D(B) (/update-affected-code only when L is absent or closed done, /update-claude-docs
@@ -85,23 +86,30 @@
 #     round: Next is repeat on Critical or High, check on Medium or Low in an ordinary round, else done. It writes the
 #     close commit and advances the ref from the snapshot to it by compare-and-swap.
 #
-# Output: plain text on stdout; rows open with the dispatch line Format-Rows emits, then a heading line before each
-# run of one step's rows, each row one line:
-#   - <role> <skill>[ <mode>]: <scope>[; after <active rows it waits for>][; Head <sha>[, Coretide head <sha>] | the
+# Output: plain text on stdout; rows open with the dispatch line Format-Rows emits (the open-round reprint has its own
+# and the prepare rows and done output share $prepareDispatch, always running a printed -StartRound and skipping other
+# rows already running or answered by a passing worker handoff or main-run Invoke-StaticChecks.ps1 result), then a
+# heading line before each run of one step's rows, each row one line:
+#   - <role> <skill>[ <mode>]: <scope>[; after <active rows it waits for>][; Head <sha>[, <Project> head <sha>...] | the
 #     close row's -Results fill rule]
 # Review rows carry the Head clause, and /adversarial-review waits for the round's other review rows; the round's close
 # row waits for every review row. A done loop prints the static-checks, /compile, and /agent-harness rows and
 # "Review rounds: done at round <n>" ("Review rounds: none owed" with no round).
-# -CloseRound prints "round <n> closed: <next> — <instruction>", plus the dispatch line, the heading, and the
-# /external-diagnose-bug row when the round is the third consecutive one whose highest result is Critical or High; a
-# default run before the next round repeats the row. Headings group rows by workflow stage, and absent predecessors
-# are omitted.
+# -CloseRound prints "round <n> closed: <next>", then rows giving each accepted finding one remedy and filing
+# round-proven follow-up Plans: the /external-diagnose-bug row naming every key not carried in the round whose result
+# there is Critical or High and its third or later in a row (a round with no result for the key neither adds nor breaks
+# the run, and a carried key's copy of a Critical or High /coherence-review result does not add; a default run before
+# the next round repeats the row), /resolve-findings on repeat or check, /create-follow-up-plans for what the round's
+# review handoffs report under Step 8 Leftovers (plus accepted Medium findings that need a change when a check round's
+# highest is Medium, regardless of Step 8 Leftovers; when a check round's highest is Medium or Low, accepted Low
+# findings are neither fixed nor filed), and main's rerun of the default run.
+# Headings group rows by workflow stage, and absent predecessors are omitted.
 #
 # Exit codes:
 #   0 - prints the rows
-#   2 - an inventory did not pass, -StartRound found an open round, a session behind primary or its Coretide upstream,
+#   2 - an inventory did not pass, -StartRound found an open round, a session behind primary or a private project upstream,
 #       or a -Baseline other than the primary tip, a freeze refused for a Git operation in progress or an unmerged path
-#       in the worktree or its Coretide clone, a -CloseRound refusal, or a failed compare-and-swap; one stderr line
+#       in the worktree or a private project clone, a -CloseRound refusal, or a failed compare-and-swap; one stderr line
 #       names it
 #   1 - unexpected error; one stderr line
 
@@ -164,7 +172,7 @@ $reviewRows = [ordered]@{
 	'/glsl-review' = @{ Step = $review; Role = 'fresh reviewer'; Mode = ''; First = 'changed shaders' }
 	'/coherence-review' = @{ Step = $review; Role = 'fresh reviewer'; Mode = 'coherence mode'; First = 'changed non-C++ artifacts' }
 	'/adversarial-review' = @{ Step = $review; Role = 'reviewer'; Mode = ''; First = 'every changed artifact type' }
-	'/external-skill-creator' = @{ Step = $cleanup; Role = 'fresh reviewer'; Mode = 'validate mode'; First = 'changed .agents/skills/*/ packages' }
+	'/external-skill-creator' = @{ Step = $cleanup; Role = 'fresh reviewer'; Mode = 'validate mode'; First = 'the changed package at Path' }
 	'/progressive-disclosure-review' = @{ Step = $cleanup; Role = 'fresh reviewer'; Mode = ''; First = 'changed instruction docs' }
 	'/verify-acceptance' = @{ Step = $acceptance; Role = 'fresh read-only reviewer'; Mode = ''; First = "this stage's acceptance table" }
 }
@@ -173,13 +181,22 @@ $carriedLabels = @{
 	'/progressive-disclosure-review' = '/progressive-disclosure-review'
 	'/verify-acceptance' = '/verify-acceptance (read-only apart from the /coherence-review ## Handoff Temp/ file)'
 }
+# The dispatch lines, each the one statement of when main starts a row of its output.
+$startDispatch = 'Start each row once its after clause, if any, is satisfied. Headings add no wait.'
+$openDispatch = 'Start only a printed row that has no running worker and no handoff at the printed Head, once its after clause, if any, ' +
+	"is satisfied; the close row's fill rule governs a returned handoff. Headings add no wait."
+$prepareDispatch = 'Start a printed row that has no running worker once its after clause, if any, is satisfied, unless a passing ' +
+	'worker handoff or main-run Invoke-StaticChecks.ps1 result returned since the session baseline still applies to the current ' +
+	'edited inputs, covers every target its scope now names, and satisfies the row''s scope conditions; a row whose worker is ' +
+	'still running waits for its handoff, which that test then decides. Always run a printed -StartRound once its after clause, ' +
+	'if any, is satisfied. Headings add no wait.'
 
 # Renders the active rows of a table in its order. Each row's dependency key is Name. After holds predecessor
 # keys or selectors: 'review' expands to active Review and resolve correctness rows (falling back to
 # Invoke-StaticChecks.ps1 and /compile when none matches); absent predecessors are omitted. A Final row (main's
 # -StartRound or -CloseRound call) is never a 'review' predecessor. Tail is appended after the after clause. The
-# lines open with the dispatch line, the one statement of when main starts a row.
-function Format-Rows([object[]] $Table) {
+# lines open with Dispatch.
+function Format-Rows([object[]] $Table, [string] $Dispatch = $startDispatch) {
 	$rows = @($Table | Where-Object { $_.When })
 	$activeKeySet = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 	$activeReviewKeys = [Collections.Generic.List[string]]::new()
@@ -194,7 +211,7 @@ function Format-Rows([object[]] $Table) {
 		return @($Candidates | Where-Object { $_ -cne $RowKey -and $activeKeySet.Contains($_) -and $seen.Add($_) })
 	}
 	$lines = [Collections.Generic.List[string]]::new()
-	$lines.Add('Start each row once its after clause, if any, is satisfied. Headings add no wait.')
+	$lines.Add($Dispatch)
 	$step = ''
 	foreach ($row in $rows) {
 		if ($row.Step -cne $step) {
@@ -222,11 +239,16 @@ function Format-Rows([object[]] $Table) {
 	return , $lines
 }
 
-# The review rows of a round and its close row, each review row naming the snapshot it reads.
-function Get-RoundLines([object] $Plan, [string] $Snapshot, [string] $CoretideSnapshot) {
+# The review rows of a round and its close row, each review row naming the snapshot it reads; /external-skill-creator
+# prints one row per changed package.
+function Get-RoundLines([object] $Plan, [string] $Snapshot, [object[]] $PrivateProjects = @(), [string] $Dispatch = $startDispatch) {
 	$tail = "; Head $Snapshot"
-	if (-not [string]::IsNullOrEmpty($CoretideSnapshot)) { $tail += ", Coretide head $CoretideSnapshot" }
+	foreach ($project in @($PrivateProjects)) {
+		$pSha = if ($project.PSObject.Properties['Commit']) { $project.Commit } else { $project.Snapshot }
+		$tail += ", $($project.Name) head $pSha"
+	}
 	$printed = @($reviewRows.Keys | Where-Object { $Plan.Keys -ccontains $_ })
+	$packages = @($Plan.SkillPackages | ForEach-Object { "Path $_" }) -join ', '
 	$table = [Collections.Generic.List[object]]::new()
 	foreach ($key in $printed) {
 		$row = $reviewRows[$key]
@@ -235,32 +257,40 @@ function Get-RoundLines([object] $Plan, [string] $Snapshot, [string] $CoretideSn
 		if ($key -ceq '/repo-code-review' -and $Plan.OverEngineering) { $scope += "; its implementation handoff is the validator's, or the finder's when the validator is skipped" }
 		if ($key -ceq '/coherence-review' -and $Plan.Phase -ceq 'combined') {
 			$mode = 'combined mode'
-			if ($Plan.Carried.Count -gt 0) { $scope += "; also carries: $((@($Plan.Carried) | ForEach-Object { $carriedLabels[$_] }) -join ', ')" }
+			$carried = @($Plan.Carried) | ForEach-Object { if ($_ -ceq '/external-skill-creator') { "$($carriedLabels[$_]) ($packages)" } else { $carriedLabels[$_] } }
+			if ($Plan.Carried.Count -gt 0) { $scope += "; also carries: $($carried -join ', ')" }
 		}
 		$after = if ($key -ceq '/adversarial-review') { [string[]] @($printed | Where-Object { $_ -cne $key }) } else { [string[]] @() }
-		$table.Add(@{ Step = $row.Step; When = $true; Role = $row.Role; Name = $key; Mode = $mode; Scope = $scope; After = $after; Tail = $tail })
+		$scopes = if ($key -ceq '/external-skill-creator') { @($Plan.SkillPackages | ForEach-Object { "$scope $_" }) } else { @($scope) }
+		foreach ($rowScope in $scopes) { $table.Add(@{ Step = $row.Step; When = $true; Role = $row.Role; Name = $key; Mode = $mode; Scope = $rowScope; After = $after; Tail = $tail }) }
 	}
 	$template = (@($printed) | ForEach-Object { "$_=<severity>" }) -join ','
 	$table.Add(@{ Step = $review; When = $true; Role = 'main'; Name = '-CloseRound'; Mode = ''; After = [string[]] $printed; Final = $true
 		Scope = "pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-ChangeWorkflowSteps.ps1 -RepositoryRoot . -CloseRound -Head $Snapshot -Results '$template'"
-		Tail = '; set each <severity> to the highest of none|Low|Medium|High|Critical among the findings main accepted, after regrading, from the PASS or NEEDS_ACTION handoffs at this -Head for its key, or none when main accepted none; the handoff of a /adversarial-review main added at this -Head is one of them: wait for it, and append ,/adversarial-review=<severity> to the quoted value when it lacks that key' })
-	return Format-Rows ([object[]] $table.ToArray())
+		Tail = "; first wait for every printed review row's handoff (a running worker has none yet), replacing a worker only by " +
+			'.agents/references/subagent-reporting.md ## Whether a worker is still running, and interruption, and decide every finding of ' +
+			'this -Head, user questions and /verify-external-claims verdicts included; a BLOCKED review, or one whose Residuals name an ' +
+			"incomplete trace, has no result yet: get a BLOCKED review's missing evidence by the subagent-reporting.md ## Handoffs Status " +
+			'route, then dispatch that review again at this -Head, dispatch an incomplete-trace review again at this -Head, and fill ' +
+			'-Results only once every printed review has a finished handoff; ' +
+			'set each <severity> to the highest of none|Low|Medium|High|Critical among the findings main accepted, after regrading, from the PASS or NEEDS_ACTION handoffs at this -Head for its key, or none when main accepted none; the handoff of a /adversarial-review main added at this -Head is one of them: wait for it, and append ,/adversarial-review=<severity> to the quoted value when it lacks that key' })
+	return Format-Rows ([object[]] $table.ToArray()) $Dispatch
 }
 
 # The rows of a finished loop: the final static checks, builds, and harness checks, and the done line.
 function Get-DoneLines([object] $State) {
 	$lines = Format-Rows @(
-		@{ Step = $preReview; When = $true; Role = 'main'; Name = 'Invoke-StaticChecks.ps1'; Mode = ''; Scope = '-IncludeUntracked'; After = @('/compile') }
+		@{ Step = $preReview; When = $true; Role = 'main'; Name = 'Invoke-StaticChecks.ps1'; Mode = ''; Scope = '-IncludeUntracked; skipped when a passing Invoke-StaticChecks.ps1 -IncludeUntracked run at the current -Baseline and each private project baseline already covers the current working tree (no tracked or untracked file changed since, including in any private project clone)'; After = @('/compile') }
 		@{ Step = $preReview; When = $true; Role = 'builder'; Name = '/compile'; Mode = ''; Scope = $compileScope; After = @() }
 		@{ Step = $acceptance; When = [bool] $HarnessChecks; Role = 'runner'; Name = '/agent-harness'; Mode = ''; Scope = $runnerScope; After = @('/compile') }
-	)
+	) $prepareDispatch
 	$lines.Add($(if ($null -ne $State.Last) { "Review rounds: done at round $($State.Last.Number)" } else { 'Review rounds: none owed' }))
 	return , $lines
 }
 
 # Null off a session branch; else the primary tip and why the session is behind (none when current): the session
-# branch lacks the primary tip, the Coretide clone's configured upstream advertises a tip other than its tracking ref
-# (git ls-remote, so nothing is fetched), or the clone lacks that ref.
+# branch lacks the primary tip, a private project clone's configured upstream advertises a tip other than its tracking
+# ref (git ls-remote, so nothing is fetched), or a clone lacks that ref.
 function Get-SessionBehind([string] $Root) {
 	$branch = "$(& git -C $Root branch --show-current 2>$null)".Trim()
 	if ($null -eq (Get-AgentWorktreeSessionId -Branch $branch)) { return $null }
@@ -268,26 +298,38 @@ function Get-SessionBehind([string] $Root) {
 	$reasons = [Collections.Generic.List[string]]::new()
 	& git -C $Root merge-base --is-ancestor $context.PrimaryTip HEAD
 	if ($LASTEXITCODE -ne 0) { $reasons.Add("the session branch lacks primary tip $($context.PrimaryTip)") }
-	$clone = Get-AgentCoretideRepository $Root
-	if ($null -ne $clone) {
+	foreach ($repo in @(Get-AgentPrivateProjectRepositories $Root)) {
+		$clone = $repo.Root
+		& git -C $clone rev-parse --verify --quiet 'HEAD^{commit}' *> $null
+		if ($LASTEXITCODE -ne 0) { throw "The private project repository '$($repo.Name)' at '$clone' has no initial commit (unborn HEAD)." }
 		$cloneBranch = @(Invoke-AgentGit @('-C', $clone, 'branch', '--show-current'))[0].Trim()
 		$remote = @(Invoke-AgentGit @('-C', $clone, 'config', '--get', "branch.$cloneBranch.remote"))[0].Trim()
 		$merge = @(Invoke-AgentGit @('-C', $clone, 'config', '--get', "branch.$cloneBranch.merge"))[0].Trim()
 		$tracking = @(Invoke-AgentGit @('-C', $clone, 'rev-parse', '@{upstream}'))[0].Trim()
 		# Strings only: the transport's helper can write stderr lines, which Invoke-AgentGit merges in as ErrorRecords.
 		$advertised = "$(@(Invoke-AgentGit @('-C', $clone, 'ls-remote', $remote, $merge)) | Where-Object { $_ -is [string] } | Select-Object -First 1)".Split("`t")[0].Trim()
-		if ($advertised -cne $tracking) { $reasons.Add("the Coretide clone's upstream is at $advertised, past its tracking ref $tracking") }
+		if ($advertised -cne $tracking) { $reasons.Add("the $($repo.Name) clone's upstream is at $advertised, past its tracking ref $tracking") }
 		else {
 			& git -C $clone merge-base --is-ancestor $tracking HEAD
-			if ($LASTEXITCODE -ne 0) { $reasons.Add("the Coretide clone lacks its upstream tip $tracking") }
+			if ($LASTEXITCODE -ne 0) { $reasons.Add("the $($repo.Name) clone lacks its upstream tip $tracking") }
 		}
 	}
 	return [pscustomobject] @{ PrimaryTip = $context.PrimaryTip; Reasons = [string[]] $reasons.ToArray() }
 }
 
-function Get-DiagnosisRow([int] $Number) {
-	return @{ Step = $review; When = $true; Role = 'implementer'; Name = '/external-diagnose-bug'; Mode = ''; After = @()
-		Scope = "why rounds $($Number - 2) to $Number each had an accepted Critical or High; before the next /resolve-findings" }
+# Each key the last closed round did not carry whose result there is Critical or High and its third or later in a row,
+# with that count.
+function Get-DiagnosisKey([object] $State) {
+	if ($null -eq $State.Last -or $null -eq $State.Last.Close) { return , [string[]] @() }
+	return , [string[]] @($State.Last.Close.Results | Where-Object { $State.Last.Carried -cnotcontains $_.Key -and $_.Severity -cin @('High', 'Critical') -and $State.HighCount[$_.Key] -ge 3 } |
+		ForEach-Object { "$($_.Key) ($($State.HighCount[$_.Key]) in a row)" })
+}
+
+function Get-DiagnosisRow([string[]] $Keys) {
+	return @{ Step = $review; When = $Keys.Count -gt 0; Role = 'implementer'; Name = '/external-diagnose-bug'; Mode = ''; After = @()
+		Scope = 'why each key named here keeps getting an accepted Critical or High result after the fixes of its earlier rounds in the run: ' +
+			"the symptom is the key's accepted Critical or High findings in those rounds, the failed retest its latest round's result, and " +
+			"each earlier /resolve-findings handoff's stated root cause an unproven hypothesis: $($Keys -join ', ')" }
 }
 
 try {
@@ -323,22 +365,33 @@ try {
 		if ($LASTEXITCODE -ne 0) { throw "could not read the tree of $($round.Snapshot)." }
 		$close = New-ReviewRoundCommit $root $tree $round.Snapshot (Format-ReviewRoundCloseMessage $round.Number ([object[]] $ordered) $next)
 		if (-not (Update-ReviewRoundRef $root $close $round.Snapshot)) { Exit-Refused 'refs/worktree/review-rounds moved during the close; rerun the step script.' }
-		$instruction = switch ($next) {
-			'repeat' { 'send every accepted finding of this round, all four levels, to /resolve-findings, then rerun the step script' }
-			'check' { 'send every accepted finding to /resolve-findings once, then rerun the step script for the check pass' }
-			default {
-				if ($round.Kind -ceq 'check' -and $highest -ceq 'Medium') { 'file the accepted Medium findings through /create-follow-up-plans, not the Leftovers rule; accepted Low findings are neither fixed nor filed; then rerun the step script' }
-				elseif ($round.Kind -ceq 'check' -and $highest -ceq 'Low') { 'accepted Low findings are neither fixed nor filed; then rerun the step script' }
-				else { 'rerun the step script' }
-			}
+		$n = $round.Number
+		$except = 'except those the /create-follow-up-plans row files; no dispatch when none is left'
+		$fixScope = switch ($next) {
+			'repeat' { "every accepted finding of round $n, all four levels, that needs a change, $except" }
+			'check' { "every accepted finding of round $n that needs a change, once, for the check pass, $except" }
+			default { $null }
 		}
+		$fileScope = "whatever round $n's review handoffs report that .agents/references/change-workflow.md Step 8 Leftovers sends to /create-follow-up-plans"
+		if ($round.Kind -ceq 'check' -and $highest -ceq 'Medium') { $fileScope = "round $n's accepted Medium findings that need a change (filed regardless of Step 8 Leftovers), plus $fileScope" }
+		$fileScope += '; skipped when none'
+		if ($round.Kind -ceq 'check' -and $highest -cin @('Medium', 'Low')) { $fileScope += '; accepted Low findings are neither fixed nor filed' }
 		$lines = [Collections.Generic.List[string]]::new()
-		$lines.Add("round $($round.Number) closed: $next — $instruction")
-		if ((Get-ReviewRoundState -RepositoryRoot $root -ChainOnly).ConsecutiveHigh -eq 3) { $lines.AddRange((Format-Rows @(Get-DiagnosisRow $round.Number))) }
+		$lines.Add("round $n closed: $next")
+		$lines.AddRange((Format-Rows @(
+			Get-DiagnosisRow (Get-DiagnosisKey (Get-ReviewRoundState -RepositoryRoot $root -ChainOnly))
+			@{ Step = $review; When = $null -ne $fixScope; Role = 'implementer'; Name = '/resolve-findings'; Mode = ''; Scope = $fixScope; After = @('/external-diagnose-bug') }
+			@{ Step = $review; When = $true; Role = 'implementer'; Name = '/create-follow-up-plans'; Mode = ''; Scope = $fileScope; After = @() }
+			@{ Step = $review; When = $true; Role = 'main'; Name = 'Get-ChangeWorkflowSteps.ps1'; Mode = ''; After = @('/external-diagnose-bug', '/resolve-findings', '/create-follow-up-plans')
+				Scope = "rerun this script's default run with the current -Baseline, -Tier, and switches, adding -HarnessChecks when an accepted finding's " +
+					"remedy is a harness check; a finding whose remedy is a build, the static checks, or a harness check goes to that run's /compile, " +
+					'Invoke-StaticChecks.ps1, or /agent-harness row' }
+		)))
 		Exit-Printed ([string[]] $lines.ToArray())
 	}
 
-	$compileScope = 'one dispatch per Build required handoff that names a target, none when no handoff names one'
+	$compileScope = 'one dispatch per Build required handoff that names a target, plus one per target an accepted finding names as its build ' +
+		'remedy that no later build has covered, even when no handoff names it; none when neither names one'
 	if ($HarnessChecks) {
 		$compileScope += '; brief states the /agent-harness trigger of /compile ## Inputs — reuse only a latest successful build handoff ' +
 			"already covering the scenario's project, executables, and configuration per /agent-harness ## Inputs that still applies to " +
@@ -346,8 +399,10 @@ try {
 			'(.agents/skills/compile/references/runtime-data-mode.md ## Mode selection, never a stale pre-edit build), ' +
 			'dispatching a build when none exists even when no handoff names one'
 	}
-	$runnerScope = 'every non-deferred /agent-harness check on the execution card, including those marked before the first edit, on the edited tree, ' +
-		"cited in the form /agent-harness ## Inputs defines with no step sequence of the brief's own; main reads no check"
+	$runnerScope = 'every non-deferred /agent-harness check on the execution card, including those marked before the first edit, on the edited ' +
+		"tree, cited in the card form /agent-harness ## Inputs defines with no step sequence of the brief's own, main reading no card check; " +
+		'plus each harness check an accepted review finding names as its remedy that the card lacks, on the ' +
+		'edited tree, briefed as the numbered step sequence /agent-harness ## Inputs defines, written from that finding'
 	if ($Landing) { $runnerScope += '; before /finalize-changes' }
 
 	if ($StartRound) {
@@ -367,32 +422,33 @@ try {
 			$parent = "$(& git -C $root rev-parse --verify 'HEAD^{commit}')".Trim()
 			if ($LASTEXITCODE -ne 0) { throw 'could not resolve HEAD.' }
 		}
-		$coretide = New-ReviewRoundCoretideSnapshot $root $chain.Number
+		$privateSnapshots = @(New-ReviewRoundPrivateProjectSnapshots $root $chain.Number)
 		$tree = New-ReviewRoundTree $root
 		# The diffs are taken against the frozen tree before its message, which names the owed keys, is final.
-		$provisional = New-ReviewRoundCommit $root $tree $parent (Format-ReviewRoundSnapshotMessage $chain.Number $Baseline 'code' 'ordinary' $Tier @() $coretide)
-		$state = Get-ReviewRoundState -RepositoryRoot $root -Chain $chain -Baseline $Baseline -Head $provisional -Tier $Tier -Landing:$Landing
+		$provisional = New-ReviewRoundCommit $root $tree $parent (Format-ReviewRoundSnapshotMessage $chain.Number $Baseline 'code' 'ordinary' $Tier @() $privateSnapshots)
+		$state = Get-ReviewRoundState -RepositoryRoot $root -Chain $chain -Baseline $Baseline -Head $provisional -Tier $Tier -Landing:$Landing -FrozenPrivateProjects $privateSnapshots
 		if ($null -ne $state.Failure) { Exit-Refused $state.Failure }
 		if ($state.Plan.Done) { Exit-Printed ([string[]] (Get-DoneLines $state).ToArray()) }
 		$plan = $state.Plan
 		# The inventory's resolved baseline, the lowercase form the chain reader accepts.
-		$snapshot = New-ReviewRoundCommit $root $tree $parent (Format-ReviewRoundSnapshotMessage $chain.Number $plan.DB.baselineSha $plan.Phase $plan.Kind $Tier ([string[]] (@($plan.Keys) + @($plan.Carried))) $coretide)
-		if ($null -ne $coretide -and -not (Update-ReviewRoundRef $coretide.Root $coretide.Commit $coretide.Old)) { Exit-Refused "the Coretide clone's refs/worktree/review-rounds moved during the freeze; rerun -StartRound." }
+		$snapshot = New-ReviewRoundCommit $root $tree $parent (Format-ReviewRoundSnapshotMessage $chain.Number $plan.DB.baselineSha $plan.Phase $plan.Kind $Tier ([string[]] (@($plan.Keys) + @($plan.Carried))) $privateSnapshots)
+		foreach ($p in $privateSnapshots) {
+			if (-not (Update-ReviewRoundRef $p.Root $p.Commit $p.Old)) { Exit-Refused "the $($p.Name) clone's refs/worktree/review-rounds moved during the freeze; rerun -StartRound." }
+		}
 		if (-not (Update-ReviewRoundRef $root $snapshot $engineOld)) { Exit-Refused 'refs/worktree/review-rounds moved during the freeze; rerun -StartRound.' }
-		$coretideSnapshot = if ($null -ne $coretide) { $coretide.Commit } else { '' }
-		Exit-Printed ([string[]] (Get-RoundLines $plan $snapshot $coretideSnapshot).ToArray())
+		Exit-Printed ([string[]] (Get-RoundLines $plan $snapshot $privateSnapshots).ToArray())
 	}
 
 	$state = Get-ReviewRoundState -RepositoryRoot $root -Baseline $Baseline -Tier $Tier -Landing:$Landing
 	if ($null -ne $state.Failure) { Exit-Refused $state.Failure }
-	if ($state.Open) { Exit-Printed ([string[]] (Get-RoundLines $state.Plan $state.Last.Snapshot $state.Last.CoretideSnapshot).ToArray()) }
+	if ($state.Open) { Exit-Printed ([string[]] (Get-RoundLines $state.Plan $state.Last.Snapshot @($state.Last.PrivateProjects.get_Values()) $openDispatch).ToArray()) }
 	if ($state.Plan.Done) { Exit-Printed ([string[]] (Get-DoneLines $state).ToArray()) }
 	$behind = Get-SessionBehind $root
 	if ($null -ne $behind -and $behind.Reasons.Count -gt 0) {
 		Exit-Printed ([string[]] (Format-Rows @(
 			@{ Step = $review; When = $true; Role = 'implementer'; Name = 'Repair-SessionForkPoint.ps1'; Mode = ''; After = @()
 				Scope = "pwsh -NoProfile -NonInteractive -File .agents/scripts/Repair-SessionForkPoint.ps1 -Advance -Baseline $Baseline from the session worktree root, because $($behind.Reasons -join '; '); " +
-					'resolve any conflict and report baseline under .agents/skills/finalize-changes/references/scripts.md ### Session fork-point repair; ' +
+					'resolve any conflict and report baseline under .agents/references/session-fork-point-repair.md; ' +
 					'then main reruns this script with that baseline as -Baseline' }
 		)).ToArray())
 	}
@@ -401,7 +457,7 @@ try {
 	$t = $plan.DB.triggers
 	$afterDone = $null -eq $state.Last -or $state.Last.Close.Next -ceq 'done'
 	$vcxprojScope = (@($t.vcxprojCandidates) | ForEach-Object { "$($_.path) ($($_.reason))" }) -join ', '
-	$diagnosis = $state.ConsecutiveHigh -eq 3
+	$diagnosis = Get-DiagnosisKey $state
 
 	# The prepare rows in strict topological order (every declared edge points from an earlier row to a later row).
 	$table = @(
@@ -418,13 +474,13 @@ try {
 	)
 	$runsAcceptance = $plan.Phase -ceq 'acceptance' -or $plan.Carried -ccontains '/verify-acceptance'
 	$waitKeys = @($table | Where-Object { $_.When -and ($_.Name -cne '/agent-harness' -or $runsAcceptance) } | ForEach-Object { $_.Name })
-	if ($diagnosis) { $waitKeys += '/external-diagnose-bug' }
+	if ($diagnosis.Count -gt 0) { $waitKeys += '/external-diagnose-bug' }
 	$command = "pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-ChangeWorkflowSteps.ps1 -RepositoryRoot . -Baseline $Baseline -Tier $Tier"
 	if ($Landing) { $command += ' -Landing' }
 	if ($HarnessChecks) { $command += ' -HarnessChecks' }
-	if ($diagnosis) { $table += Get-DiagnosisRow $state.Last.Number }
+	$table += Get-DiagnosisRow $diagnosis
 	$table += @{ Step = $review; When = $true; Role = 'main'; Name = '-StartRound'; Mode = ''; Scope = "$command -StartRound"; After = [string[]] $waitKeys; Final = $true }
-	Exit-Printed ([string[]] (Format-Rows $table).ToArray())
+	Exit-Printed ([string[]] (Format-Rows $table $prepareDispatch).ToArray())
 }
 catch {
 	if ($_.Exception.Data['Refused'] -eq $true) { Exit-Refused "$($_.Exception.Message) Have the sync implementer finish or abort the Git operation, or resolve each unmerged path and mark it resolved, then rerun -StartRound." }

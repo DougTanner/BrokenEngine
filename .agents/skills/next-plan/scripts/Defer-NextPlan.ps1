@@ -20,9 +20,12 @@ try {
 	$tree=Invoke-NextPlanProcess 'git.exe' @('-C',$context.Worktree,'status','--porcelain=v1','-z','--untracked-files=all') $context.Worktree
 	if($tree.ExitCode -ne 0){throw (New-NextPlanStateBlocker "git status could not read the session worktree, so retained work could not be reported; the Plan claim is unchanged. $($tree.Stderr.Trim())")}
 	$retained=@(Get-DirtyPath $tree.Stdout)
-	# The session Coretide clone's retained work is reported under its session prefix.
-	$coretide=Get-AgentCoretideRepository $context.Worktree
-	if($coretide){$coretideTree=Invoke-NextPlanProcess 'git.exe' @('-C',$coretide,'status','--porcelain=v1','-z','--untracked-files=all') $coretide;if($coretideTree.ExitCode -ne 0){throw (New-NextPlanStateBlocker "git status could not read the session Coretide clone, so retained work could not be reported; the Plan claim is unchanged. $($coretideTree.Stderr.Trim())")};$retained+=@(Get-DirtyPath $coretideTree.Stdout|ForEach-Object{"Projects/Coretide/$_"})}
+	# Each session private project clone's retained work is reported under its session prefix.
+	foreach($repo in @(Get-AgentPrivateProjectRepositories $context.Worktree)){
+		$repoTree=Invoke-NextPlanProcess 'git.exe' @('-C',$repo.Root,'status','--porcelain=v1','-z','--untracked-files=all') $repo.Root
+		if($repoTree.ExitCode -ne 0){throw (New-NextPlanStateBlocker "git status could not read the session private project clone '$($repo.Name)', so retained work could not be reported; the Plan claim is unchanged. $($repoTree.Stderr.Trim())")}
+		$retained+=@(Get-DirtyPath $repoTree.Stdout|ForEach-Object{"$($repo.Prefix)$_"})
+	}
 	$response=Invoke-NextPlanProcess $context.WorktreeCli (@('plan','unclaim')+$claimArguments) $context.Worktree
 	$release=ConvertFrom-NextPlanProcessJson $response 'plan unclaim'
 	if($response.ExitCode -ne 0 -or [string]$release.code -notin @('released','already-absent')){Complete-Deferral $(if($response.ExitCode -eq 2){2}else{1}) $(if($response.ExitCode -eq 2){'blocked'}else{'error'}) 'defer.unclaim-failed' 'WorktreeCli did not release the Plan claim.' 'stop-report-to-user'}

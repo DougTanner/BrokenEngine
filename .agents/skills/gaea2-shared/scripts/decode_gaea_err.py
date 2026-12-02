@@ -67,7 +67,7 @@ def find_latest_log(log_dir: str, swarm: bool) -> str:
 
 def iter_err_blobs(log_path: str):
     """Yield (timestamp, blob_b64) for each ERR line in the log."""
-    with open(log_path, 'r', encoding='utf-8', errors='replace') as f:
+    with open(log_path, 'r', encoding='utf-8-sig', errors='replace') as f:
         for raw_line in f:
             # Three log formats appear in the wild:
             #   [HH:MM:SS] ERR <blob>                                  (bracketed; .txt session log)
@@ -139,7 +139,6 @@ def main():
 
     if n == 0:
         print('# No ERR lines found in this log.', file=sys.stderr)
-        sys.exit(1)
 
 
 if __name__ == '__main__':

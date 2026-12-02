@@ -19,9 +19,9 @@ An executable plan starts at byte zero with exactly one metadata line:
 `<!-- broken-engine-plan/v2 {"createdUtc":"2026-07-22T18:24:31.042Z","dependsOn":["Documents/Plans/Area/Prerequisite.md"]} -->`
 
 `createdUtc` (immutable) and `dependsOn` (unique ordinal-sorted
-`Documents/Plans/**/*.md` or `Projects/Coretide/Documents/Plans/**/*.md` paths)
-are mandatory; optional `agentCli` (`claude`, `codex`, or `agy`) locks new
-claims to that CLI. Every plan in this tree carries the marker (a BOM breaks
+`Documents/Plans/**/*.md` or `Projects/<Project>/Documents/Plans/**/*.md`
+paths) are mandatory; optional `agentCli` (`claude`, `codex`, or `agy`) locks
+new claims to that CLI. Every plan in this tree carries the marker (a BOM breaks
 byte zero and fails validation); `AGENTS.md` is exempt at every level and never
 carries metadata.
 
@@ -60,9 +60,9 @@ self-healing releases an expired or orphaned claim automatically. Deferral is
 `plan unclaim`, which makes the plan immediately eligible again.
 
 Completion uses `plan complete`; explicit rejection uses
-`plan reject --user-authorized-rejection`. Preparation removes direct child
-metadata edges and deletes the target in the Git worktree. After landing
-succeeds, the claim is deleted.
+`plan reject --user-authorized-rejection`. Preparation deletes only the target
+in the Git worktree, leaving child Plans' `dependsOn` entries as satisfied stale
+edges. After landing succeeds, the claim is deleted.
 
 ## Plan files
 
@@ -84,21 +84,24 @@ not by what motivated it:
 A plan spanning areas goes to the area owning most of its named files; a tie
 stays in `Engine/`.
 
-A Plan whose critical files or `## In scope` name any `Projects/Coretide/` file
-lives at `Projects/Coretide/Documents/Plans/<Area>/<Name>.md` in the session
-Coretide clone, follows every rule of this file, is selected, claimed, and
-completed with the engine Plans, and lands with the Coretide commit. A Coretide
-Plan may depend on an engine Plan; an engine Plan never names a Coretide Plan.
+A Plan whose critical files or `## In scope` name any `Projects/<Project>/`
+private repo file lives at
+`Projects/<Project>/Documents/Plans/<Area>/<Name>.md` in that session clone —
+for multiple private projects, in the one owning most named private files (ties
+alphabetical). It follows every rule here, runs in one session with engine
+Plans, and lands with its private commit(s). A private Plan may depend on an
+engine or any private Plan; an engine Plan never names a private Plan.
 
-Every Plan sits exactly at `Documents/Plans/<Area>/<Name>.md`, or the Coretide
-path above, and may own a support folder named after its file without `.md`
-(`Documents/Plans/<Area>/<Name>/`), holding the files the Plan needs, every one
-committed with the Plan. A ledger support file holds only rows the Plan acts on,
-never excluded false positives. Each file keeps its real format and extension,
-except that a Markdown file is saved as `.txt`: the scheduler reads every `.md`
-under this tree as a plan document, so no `.md` file lives in a support folder.
-Every support folder has its Plan beside it, and an area holds only Plans, their
-support folders, and `AGENTS.md`. Delete a support folder only with
+Every Plan sits exactly at `Documents/Plans/<Area>/<Name>.md`, or the private
+project path above, and may own a support folder named after its file without
+`.md` (`Documents/Plans/<Area>/<Name>/`), holding the files the Plan needs,
+every one committed with the Plan. A ledger support file holds only rows the
+Plan acts on, never excluded false positives. Each file keeps its real format
+and extension, except that a Markdown file is saved as `.txt`: the scheduler
+reads every `.md` under this tree as a plan document, so no `.md` file lives in
+a support folder. Every support folder has its Plan beside it, and an area holds
+only Plans, their support folders, and `AGENTS.md`. Delete a support folder only
+with
 `pwsh -NoProfile -File .agents/scripts/Remove-PlanSupportFolder.ps1 -Plan '<Plan path>'`,
 never with a deletion command of your own; `/next-plan`'s claim exit runs it for
 every Plan it completes or rejects, and a Plan removed by hand takes its folder
@@ -143,8 +146,7 @@ A Plan permits at most two bounded open parts:
   `.agents/skills/next-plan/SKILL.md` `## Rules`'s empty-realized-change path),
   or — for a `/save-plan` companion Plan — recording the resolved answer into
   the target saved file and updating or clearing any open sections there before
-  completion so the decision survives companion deletion and `dependsOn`
-  edge-stripping (`plan complete`).
+  completion so the decision survives companion deletion (`plan complete`).
 
 Work that splits into stages (the term as
 `.agents/references/change-workflow.md` `## IMPORTANT: Change Workflow` defines

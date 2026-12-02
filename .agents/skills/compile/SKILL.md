@@ -124,21 +124,13 @@ files are ignored `Temp/` output.
 
 When an execution-card acceptance check has its assigned dispatch run this
 skill inside that dispatch's own task, as `## Purpose` routes, the decisive
-field is the build's entry in the success row above, or its failing-build row.
-That dispatch adds one row per build under its own shared `Decisive checks` —
-whether the expected observation was met, that run's `Status`, and the build's
-decisive field — plus one row summarizing the resulting working-tree state,
-never pasting `git status --porcelain` output inline. It writes every build's
-complete handoff, not only past the character cap, to one gitignored `Temp/`
-file with one `## Run <n>` heading per build, by the overflow rule in
+field is the build's entry in the success row above, or its failing-build row,
+and each build is one run under the run-as-evidence rule in
 [`subagent-handoff.md`](../../references/subagent-handoff.md) `## Handoffs`;
-that handoff counts as that build's complete `/compile` handoff for landing. A
-running skill whose own `## Handoff` declares a field for the run's result puts
-that run's row there instead of under `Decisive checks`; one that also places
-each run's complete handoff follows its own placement instead of those
-per-build `Decisive checks` rows and this `Temp/` file. The dispatch reports
-its own `Changed files` and `Build required` instead of the `builder` values
-above; an `/implement-plan` slice keeps returning `Build required`.
+each build's complete handoff, wherever that rule places it, counts as that
+build's complete `/compile` handoff for landing. The dispatch reports its own
+`Changed files` and `Build required` instead of the `builder` values above; an
+`/implement-plan` slice keeps returning `Build required`.
 
 ## References
 

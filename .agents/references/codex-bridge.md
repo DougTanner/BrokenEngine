@@ -6,8 +6,8 @@ Runs one routed review brief on Codex headless in a worktree from a non-Codex
 host and returns its result and out-file path without its work entering this
 session. A bridge run is the assigned role's delegated execution context
 ([`subagent-reporting.md`](subagent-reporting.md)
-`## Delegated execution context`), not an inline run; since `codex exec` loads
-no role definition, the brief's `Role` line carries it.
+`## Delegated execution context`), not an inline run; `Invoke-Codex.ps1`
+(`.NOTES`) passes reviewer instructions to `codex exec`.
 
 ## When to use
 
@@ -48,9 +48,10 @@ Dispatched per the Codex-bridge rule in
    Append `> '<fresh Temp/receipt>'` to capture stdout and have the user return
    the receipt path and `$LASTEXITCODE`.
 
-   Proceed after a passing receipt. On a non-zero exit, halt and report the
-   receipt's diagnostics (see `Invoke-Codex.ps1` `.NOTES` for exit codes and
-   receipt fields). Done when passed or reported.
+   Branch on receipt `status` (`Invoke-Codex.ps1` `.NOTES` owns exit codes and
+   fields): `pass` proceeds; `blocked` reports blocked slugs once and proceeds;
+   `error`, no receipt, or any other non-zero exit reports diagnostics once and
+   takes the `## Rules` native `reviewer` fallback. Done when handled.
 2. On the launch host, reuse complete evidence or produce only what the
    read-only review requires. Skip Git for file-only briefs.
    - For a required worktree comparison, use the skill's baseline, optional
@@ -105,7 +106,8 @@ Dispatched per the Codex-bridge rule in
    pwsh -NoProfile -File .agents/scripts/Invoke-Codex.ps1 -Wait '<runId>'
    ```
 
-   Duration alone is not a failure. Done on `completed`, `malformed`, or
+   Active runs can take several minutes; `Invoke-Codex.ps1` `.NOTES` owns the
+   stderr-inactivity stall timeout. Done on `completed`, `malformed`, or
    `failed`.
 5. Proceed on `completed` (`retried: true` needs no action); route every run
    failure `## Rules` names to `## Rules`. Done when handled.
@@ -118,18 +120,18 @@ Dispatched per the Codex-bridge rule in
   task). Read the receipt's `reason`, the launcher's stderr on a non-zero exit,
   and the run and stderr records from the original launch environment
   (`$recordDirectory`, `Get-RunRecordPath`, and `Get-StderrRecordPath` in
-  `Invoke-Codex.ps1`) when available. If they show the Codex usage limit is
-  used up (0% weekly remaining), fall back at once. Otherwise relaunch the
-  identical prompt up to 2 more times with a fresh `<out>`, waiting 10 seconds
-  before the first retry and 60 seconds before the second using a timer, and
-  fall back if the last retry fails.
-- Fall back by dispatching a native `implementer` with the same brief, its
-  `Role` line changed to `implementer` and step 2's verdict-line ending
-  removed, then send every later routed brief this session to a native
-  `implementer` without launching Codex; that `implementer` runs the routed
-  skill in place of the `reviewer` it names. Tell the user once, with the
-  failure cause and any script, auth, or config error to fix. Step 1 owns a
-  step 1 block or error; it is not a run failure.
+  `Invoke-Codex.ps1`) when available. Fall back at once on a non-retryable
+  launcher exit (`Invoke-Codex.ps1` `.NOTES`), or when the records show the
+  Codex usage limit is used up (0% weekly remaining). Otherwise relaunch the
+  identical prompt with `-NoRetry` and a fresh `<out>` up to 2 more times (at
+  most four Codex attempts total), waiting 10 seconds before the first retry
+  and 60 seconds before the second using a timer, and fall back if the last
+  retry fails.
+- Fall back by dispatching a native `reviewer` with the same brief, keeping its
+  `Role` line unchanged and removing step 2's verdict-line ending, then send
+  every later routed brief this session to a native `reviewer` without
+  launching Codex. Tell the user once, with the failure cause and any script,
+  auth, or config error to fix.
 - Runs are `read-only` and cannot write `<worktree>/Temp/` or `$env:TEMP`; keep
   handoffs within the `subagent-handoff.md` `## Handoffs` shared character cap
   without `Temp/` overflow writes (`Invoke-Codex.ps1` captures full output to

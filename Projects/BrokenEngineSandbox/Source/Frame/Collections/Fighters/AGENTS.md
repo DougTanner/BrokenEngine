@@ -57,24 +57,24 @@ client skeletal rendering. Battleships mirror this collection
   knockback and a staged explosion sequence. Separation and pusher death
   ownership follow the [shared ship policy](../Ships/AGENTS.md#ship-invariants).
 - Live Fighter vertical speed lives in `FightersPostRender::pVecVelocities` Z,
-  bounded by `FightersPostRender::IsVerticalSpeedInRange`, preserved on transfer
-  (`bTransfer`) and zeroed on genuine spawn (`!bTransfer`) and for dying rows in
-  PostRender Update. PostRender Update strips Z before horizontal movement,
-  pusher push, and terrain bounce so 3D length scaling never couples vertical
-  speed into horizontal speed. After pusher X correction, when a live row's
-  incoming Z is at or below the max of `EffectiveShipFlightHeight` and the
-  current-XY terrain floor (`elevation + kfBaseHeightMeters`), it sets Z to
-  that floor (preserving XY/W) and clears negative vertical speed, including
-  at equality; it then samples terrain along horizontal velocity over
-  `kfFighterTerrainLookaheadTime` (`kiFighterTerrainLookaheadSamples` probes
-  plus current XY), and ramps vertical speed at up to
-  `kfFighterVerticalAcceleration` with discrete-tick braking and target capture
-  toward `EffectiveShipFlightHeight` or the lookahead floor, writing Z back as
-  the final velocity write. Interpolate Update integrates `pVecVelocities` for
-  all rows, clamping live rows to `EffectiveShipFlightHeight` and
-  `RaiseAboveTerrain` as the last-resort hard floor while dying rows overwrite Z
-  from previous Z via `StepHeightTowards` and skip `RaiseAboveTerrain` so
-  elevated dying Fighters descend into `ApplyTerrainBounce`.
+  bounded by `FightersPostRender::IsVerticalSpeedInRange`: it carries across
+  transfer and is zeroed on genuine spawn (transfer-marker selection follows
+  `../AGENTS.md` `## Game-Specific Rules`) and for rows already dying when
+  PostRender Update runs. Velocity Z is excluded from horizontal velocity
+  calculations (horizontal movement, pusher push, and terrain bounce). For live
+  rows, when incoming Z after pusher correction is at or below the higher of
+  `EffectiveShipFlightHeight` and the current-XY terrain floor, PostRender
+  Update sets Z to that floor and clears negative vertical speed including at
+  equality; for every live row, it steers vertical speed smoothly toward
+  `EffectiveShipFlightHeight` or the lookahead terrain floor. Interpolate Update
+  integrates `pVecVelocities`, clamping live rows to `EffectiveShipFlightHeight`
+  and `RaiseAboveTerrain` as the last-resort hard floor, while dying rows
+  overwrite Z from previous Z toward `EffectiveShipFlightHeight` at
+  `kfFighterClimbRate` via `StepHeightTowards` and skip `RaiseAboveTerrain` so
+  elevated dying Fighters descend into `ApplyTerrainBounce`. See
+  `FightersPostRender::Update` and `FightersInterpolate::Update`
+  (`Fighters.cpp`) for the exact sampling, braking, clamping, and write
+  sequence.
 - Render computes nose pitch directly from `FightersPostRender::pVecVelocities`
   Z (`kfFighterClimbRate` and `kfFighterClimbTilt`) with no stored client tilt
   column, while the simulated heading stays yaw-only.

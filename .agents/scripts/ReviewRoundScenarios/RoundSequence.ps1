@@ -32,10 +32,13 @@ $msg = (git -C $repo log -1 --format=%B $sha | Out-String)
 "snapshot message:"; $msg
 Assert ($msg -match '(?m)^Owes: ' -and $msg -notmatch 'a\.cpp|doc\.md|new\.md|changed') 'message holds Owes lines and no scope text or file path'
 Assert ((git -C $repo rev-parse HEAD).Trim() -eq $head0 -and (git -C $repo ls-files -s --sparse | Out-String) -eq $index0 -and (git -C $repo status --porcelain | Out-String) -eq $status0) 'HEAD, index, and status unchanged'
-$first = $r.Text
+$first = @($r.Text -split "`n")
 $r = Invoke-Steps $common
 Show 'default rerun (open round)' $r
-Assert ($r.Text -eq $first) 'a default rerun prints the same rows'
+$rerun = @($r.Text -split "`n")
+Assert ($first[0] -match '^Start each row once its after clause') '-StartRound output opens with the dispatch line'
+Assert ($rerun[0] -match '^Start only a printed row that has no running worker and no handoff at the printed Head') 'an open-round default rerun opens with the open-round dispatch line'
+Assert ((($first | Select-Object -Skip 1) -join "`n") -ceq (($rerun | Select-Object -Skip 1) -join "`n"))'every later line of the open-round rerun equals the -StartRound output'
 
 $r = Invoke-Steps @('-RepositoryRoot', $repo, '-CloseRound', '-Head', $sha, '-Results', '/repo-code-review=none')
 Show 'close missing coherence' $r
@@ -57,15 +60,23 @@ Assert ($LASTEXITCODE -eq 0) 'snapshot object exists'
 $r = Invoke-Steps $common
 Show 'default run after round 1' $r
 Assert ($r.Text -match '/update-claude-docs' -and $r.Text -match '-StartRound' -and $r.Text -notmatch 'new\.md') 'next default run prints /update-claude-docs and -StartRound and no row for new.md'
+$prepareLine = @($r.Text -split "`n")[0]
+Assert ($prepareLine -match '^Start a printed row that has no running worker once its after clause' -and
+	$prepareLine -match 'passing worker handoff or main-run Invoke-StaticChecks\.ps1 result returned since the session baseline' -and
+	$prepareLine -notmatch 'since the last round closed' -and
+	$prepareLine -match "satisfies the row's scope conditions" -and
+	$prepareLine -match 'Always run a printed -StartRound once its after clause, if any, is satisfied\.') 'the default run after round 1 opens with the session-baseline passing-result prepare dispatch line requiring -StartRound'
 $r = Invoke-Steps ($common + '-StartRound')
 Show 'start round 2' $r
 $sha2 = Get-RoundHead $r.Text
 Assert ($r.Text -match 'mechanic /comment-review' -and (git -C $repo log -1 --format=%B $sha2 | Out-String) -match 'Phase: words') 'round 2 is a words round with /comment-review'
 $r = Invoke-Steps @('-RepositoryRoot', $repo, '-CloseRound', '-Head', $sha2, '-Results', '/comment-review=none')
 Show 'close round 2' $r
+$doneStaticChecksRow = '- main Invoke-StaticChecks.ps1: -IncludeUntracked; skipped when a passing Invoke-StaticChecks.ps1 -IncludeUntracked run at the current -Baseline and each private project baseline already covers the current working tree (no tracked or untracked file changed since, including in any private project clone); after /compile'
 $r = Invoke-Steps ($common + '-Landing')
 Show 'default run -Landing after round 2' $r
-Assert ($r.Text -match 'Review rounds: done at round 2') 'with -Landing: done at round 2'
+Assert ($r.Text -match 'Review rounds: done at round 2' -and (@($r.Text -split "`n") -ccontains $doneStaticChecksRow)) 'with -Landing: done at round 2 with skip-when-covered Invoke-StaticChecks.ps1 row'
+Assert (@($r.Text -split "`n")[0] -ceq $prepareLine) 'done output with -Landing opens with the prepare dispatch line'
 $r = Invoke-Steps $common
 Show 'default run without -Landing after round 2' $r
 Assert ($r.Text -match '-StartRound' -and $r.Text -notmatch 'Review rounds: done') 'without -Landing: an acceptance round is owed'
@@ -77,7 +88,12 @@ $r = Invoke-Steps @('-RepositoryRoot', $repo, '-CloseRound', '-Head', $sha3, '-R
 Show 'close round 3' $r
 $r = Invoke-Steps $common
 Show 'default run after round 3' $r
-Assert ($r.Text -match 'Review rounds: done at round 3') 'done at round 3'
+Assert ($r.Text -match 'Review rounds: done at round 3' -and (@($r.Text -split "`n") -ccontains $doneStaticChecksRow)) 'done at round 3 with skip-when-covered Invoke-StaticChecks.ps1 row'
+Assert (@($r.Text -split "`n")[0] -ceq $prepareLine) 'default done output opens with the prepare dispatch line'
+$r = Invoke-Steps ($common + '-HarnessChecks')
+Show 'default run -HarnessChecks after round 3' $r
+Assert ($r.Text -match 'Review rounds: done at round 3' -and $r.Text -match 'runner /agent-harness' -and $r.Text -match 'no later build has covered') 'done with -HarnessChecks prints /agent-harness and preserves compile scope timing'
+Assert (@($r.Text -split "`n")[0] -ceq $prepareLine) 'done output with -HarnessChecks opens with the prepare dispatch line'
 "baseline=$baseline"
 
 '# Loop rules with -Landing (the acceptance rounds are above)'

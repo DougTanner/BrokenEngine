@@ -1,6 +1,7 @@
 #include "PlanScheduler.h"
 
 #include "CoordinationStore.h"
+#include "LandingLockLifecycle.h"
 #include "PlanMetadata.h"
 #include "ToolCliCommon.h"
 
@@ -114,6 +115,12 @@ static void PrintResult(nlohmann::json value, int64_t iSchemaVersion)
 static int64_t Failure(std::string_view code, int64_t iExitCode = kiExitFailure)
 {
 	PrintResult({{"status", "error"}, {"code", code}}, 2);
+	return iExitCode;
+}
+
+static int64_t Failure(std::string_view code, std::string_view message, int64_t iExitCode = kiExitFailure)
+{
+	PrintResult({{"status", "error"}, {"code", code}, {"message", message}}, 2);
 	return iExitCode;
 }
 
@@ -270,7 +277,55 @@ static bool ClaimIsLive(const Claim& rClaim)
 	return coordination::ParseUtcTimestamp(rClaim.json["expiresAt"].get<std::string>(), iExpiry) && iExpiry > static_cast<int64_t>(coordination::CurrentUtcTicks());
 }
 
-static bool HealClaims(const std::filesystem::path& rRoot, std::wstring_view repository, const std::unordered_map<std::wstring, Plan>& rPrimaryPlans, nlohmann::json& rHealed)
+// Checks both the incomplete-batch marker (persisted across lease release if a multi-repo landing stops mid-batch)
+// and the landing lease's validated liveness.  An expired landing lease with no batch marker is not active; an
+// unreadable or unverifiable lease record fails closed while it remains on disk.
+static bool IsLandingOrBatchActive(std::wstring_view repository, bool& rbActive)
+{
+	rbActive = false;
+	std::filesystem::path batchMarker = std::filesystem::path(repository) / L"worktree-landing-batch.lock";
+	std::error_code batchError;
+	if (std::filesystem::exists(ExtendedLengthPath(batchMarker), batchError))
+	{
+		rbActive = true;
+		return true;
+	}
+	if (batchError)
+	{
+		return false;
+	}
+	std::optional<coordination::Locator> optionalLocator = coordination::MakeLocator(L"landing", repository);
+	if (!optionalLocator)
+	{
+		return false;
+	}
+	std::error_code lockError;
+	if (!std::filesystem::exists(ExtendedLengthPath(optionalLocator->path), lockError))
+	{
+		return !lockError;
+	}
+	nlohmann::json metadata;
+	if (!coordination::ReadMetadata(optionalLocator->path, metadata))
+	{
+		std::error_code recheckError;
+		bool bStillExists = std::filesystem::exists(ExtendedLengthPath(optionalLocator->path), recheckError);
+		if (recheckError)
+		{
+			return false;
+		}
+		rbActive = bStillExists;
+		return true;
+	}
+	int64_t iCurrentTicks = static_cast<int64_t>(coordination::CurrentUtcTicks());
+	std::optional<landing::LandingLease> optionalLease = landing::ValidateLandingLease(metadata, *optionalLocator, iCurrentTicks);
+	if (!optionalLease || iCurrentTicks < optionalLease->iExpiresTicks)
+	{
+		rbActive = true;
+	}
+	return true;
+}
+
+static bool HealClaims(const std::filesystem::path& rRoot, std::wstring_view repository, const std::unordered_map<std::wstring, Plan>& rPrimaryPlans, bool bLandingInProgress, nlohmann::json& rHealed)
 {
 	std::filesystem::path claims = rRoot / L"claims";
 	std::error_code error;
@@ -298,7 +353,9 @@ static bool HealClaims(const std::filesystem::path& rRoot, std::wstring_view rep
 		}
 		// Absent or demoted at the primary tip means a peer landing already completed or rejected the plan.  This
 		// rule is what lets the landing script delete its own claim best-effort: a missed delete heals here.
-		if (!bRemove)
+		// While a landing lease or incomplete-batch marker is active, or primary moved during the snapshot, a
+		// multi-repository batch may have advanced only some repositories, so defer primary-tip absence healing.
+		if (!bRemove && !bLandingInProgress)
 		{
 			auto primary = rPrimaryPlans.find(path);
 			if (primary == rPrimaryPlans.end() || !primary->second.bValid)
@@ -398,92 +455,286 @@ static std::optional<std::string> ResolveRepositoryCommit(std::wstring_view repo
 	return IsLowerHex(*optionalCommit, 40) ? optionalCommit : std::nullopt;
 }
 
-// A Coretide repository and its HEAD commit; an empty commit means the checkout holds no Coretide repository.
-struct CoretideHead
+struct PrivateProjectRepository
 {
+	std::wstring name;
+	std::wstring prefix;
 	std::filesystem::path repository;
+};
+
+struct PrivateProjectHead
+{
+	PrivateProjectRepository project;
 	std::string commit;
 };
 
-// Coretide is a nested independent repository, so Projects/Coretide counts only when it is its own Git toplevel.
-static std::optional<std::filesystem::path> FindCoretideRepository(const std::filesystem::path& rWorktree)
+struct PrivateProjectHeadFailure
 {
-	std::optional<std::wstring> optionalDirectory = coordination::CanonicalizeDirectoryPath((rWorktree / L"Projects" / L"Coretide").wstring());
-	if (!optionalDirectory)
-	{
-		return std::nullopt;
-	}
-	std::optional<std::string> optionalToplevel = RunGit({L"-C", *optionalDirectory, L"rev-parse", L"--show-toplevel"});
-	if (!optionalToplevel)
-	{
-		return std::nullopt;
-	}
-	TrimLineEnding(*optionalToplevel);
-	if (coordination::CanonicalizeDirectoryPath(Utf8ToWide(*optionalToplevel)) != optionalDirectory)
-	{
-		return std::nullopt;
-	}
-	return std::filesystem::path(*optionalDirectory);
+	std::string code;
+	std::string project;
+	std::string message;
+};
+
+struct PrimaryTipState
+{
+	std::string engineCommit;
+	std::vector<PrivateProjectHead> privateProjects;
+};
+
+static int64_t Failure(const PrivateProjectHeadFailure& rFailure, int64_t iExitCode = kiExitFailure)
+{
+	PrintResult({{"status", "error"}, {"code", rFailure.code}, {"project", rFailure.project}, {"message", rFailure.message}}, 2);
+	return iExitCode;
 }
 
-// Fails only when a present Coretide repository's HEAD cannot be read.
-static bool ResolveCoretideHead(const std::filesystem::path& rWorktree, CoretideHead& rHead)
+// Nested private project repositories live directly under Projects/<Name> and are their own Git toplevels;
+// tracked project directories share BrokenEngine's toplevel and are skipped. Returns false on a Git or path discovery failure.
+static bool FindPrivateProjectRepositories(const std::filesystem::path& rWorktree, std::vector<PrivateProjectRepository>& rRepositories, PrivateProjectHeadFailure& rFailure)
 {
-	std::optional<std::filesystem::path> optionalRepository = FindCoretideRepository(rWorktree);
-	if (!optionalRepository)
-	{
-		return true;
-	}
-	std::optional<std::string> optionalCommit = ResolveCommit(*optionalRepository, L"HEAD");
-	if (!optionalCommit)
+	rRepositories.clear();
+	rFailure = {};
+	std::filesystem::path projectsDirectory = rWorktree / L"Projects";
+	std::error_code error;
+	bool bExists = std::filesystem::exists(ExtendedLengthPath(projectsDirectory), error);
+	if (error)
 	{
 		return false;
 	}
-	rHead = {.repository = std::move(*optionalRepository), .commit = std::move(*optionalCommit)};
+	if (!bExists)
+	{
+		return true;
+	}
+	bool bIsDirectory = std::filesystem::is_directory(ExtendedLengthPath(projectsDirectory), error);
+	if (error)
+	{
+		return false;
+	}
+	if (!bIsDirectory)
+	{
+		return true;
+	}
+	std::optional<std::wstring> optionalProjectsDirectory = coordination::CanonicalizeDirectoryPath(projectsDirectory.wstring());
+	if (!optionalProjectsDirectory)
+	{
+		return false;
+	}
+	for (std::filesystem::directory_iterator it(ExtendedLengthPath(projectsDirectory), error), end; !error && it != end; it.increment(error))
+	{
+		std::error_code entryError;
+		bool bEntrySymlink = it->is_symlink(entryError);
+		if (entryError)
+		{
+			return false;
+		}
+		if (bEntrySymlink)
+		{
+			continue;
+		}
+		bool bEntryDirectory = it->is_directory(entryError);
+		if (entryError)
+		{
+			return false;
+		}
+		if (!bEntryDirectory)
+		{
+			continue;
+		}
+		std::wstring name = it->path().filename().wstring();
+		std::optional<std::wstring> optionalDirectory = coordination::CanonicalizeDirectoryPath((projectsDirectory / name).wstring());
+		if (!optionalDirectory)
+		{
+			return false;
+		}
+		std::wstring expectedDirectory = *optionalProjectsDirectory + L"\\" + ToLowerInvariant(name);
+		if (*optionalDirectory != expectedDirectory)
+		{
+			continue;
+		}
+		std::optional<std::string> optionalToplevel = RunGit({L"-C", *optionalDirectory, L"rev-parse", L"--show-toplevel"});
+		if (!optionalToplevel)
+		{
+			return false;
+		}
+		TrimLineEnding(*optionalToplevel);
+		std::optional<std::wstring> optionalToplevelDirectory = coordination::CanonicalizeDirectoryPath(Utf8ToWide(*optionalToplevel));
+		if (!optionalToplevelDirectory)
+		{
+			return false;
+		}
+		if (*optionalToplevelDirectory != *optionalDirectory)
+		{
+			continue;
+		}
+		if (!IsValidPrivateProjectName(name))
+		{
+			std::string projectName = WideToUtf8(name);
+			rFailure = PrivateProjectHeadFailure
+			{
+				.code = "invalid-private-project-name",
+				.project = projectName,
+				.message = "private project repository '" + projectName + "' has an invalid name; private project names must match '^[A-Za-z0-9._-]+$'",
+			};
+			return false;
+		}
+		std::filesystem::path canonicalDirectory(std::move(*optionalDirectory));
+		std::wstring prefix = std::wstring(kProjectsPrefix) + name + L"/";
+		rRepositories.push_back({.name = std::move(name), .prefix = std::move(prefix), .repository = std::move(canonicalDirectory)});
+	}
+	if (error)
+	{
+		return false;
+	}
+	std::sort(rRepositories.begin(), rRepositories.end(), [](const PrivateProjectRepository& rLeft, const PrivateProjectRepository& rRight)
+	{
+		return Utf8PathLess(rLeft.name, rRight.name);
+	});
 	return true;
 }
 
-// The primary Coretide repository sits in the main engine worktree, the first worktree list entry.  A session
+// Fails when Projects/ cannot be scanned or any present private project repository's HEAD cannot be read.
+static bool ResolvePrivateProjectHeads(const std::filesystem::path& rWorktree, std::vector<PrivateProjectHead>& rHeads, PrivateProjectHeadFailure& rFailure)
+{
+	rFailure = {};
+	std::vector<PrivateProjectRepository> repositories;
+	if (!FindPrivateProjectRepositories(rWorktree, repositories, rFailure))
+	{
+		return false;
+	}
+	rHeads.reserve(static_cast<size_t>(std::ssize(rHeads) + std::ssize(repositories)));
+	for (PrivateProjectRepository& rProject : repositories)
+	{
+		std::optional<std::string> optionalCommit = ResolveCommit(rProject.repository, L"HEAD");
+		if (!optionalCommit)
+		{
+			if (ResolveGitBranch(rProject.repository))
+			{
+				std::string projectName = WideToUtf8(rProject.name);
+				rFailure = PrivateProjectHeadFailure
+				{
+					.code = "private-project-unborn-head",
+					.project = projectName,
+					.message = "private project repository '" + projectName + "' has no initial commit (unborn HEAD)",
+				};
+			}
+			return false;
+		}
+		rHeads.push_back({.project = std::move(rProject), .commit = std::move(*optionalCommit)});
+	}
+	return true;
+}
+
+// Primary private project repositories sit in the main engine worktree, the first worktree list entry.  A session
 // clone's origin is that same path, so this one rule holds in every session, with or without a clone.
-static bool ResolvePrimaryCoretideHead(std::wstring_view repository, CoretideHead& rHead)
+static std::optional<std::filesystem::path> ResolvePrimaryWorktreePath(std::wstring_view repository)
 {
 	std::optional<std::string> optionalListing = RunGit({L"--git-dir", std::wstring(repository), L"worktree", L"list", L"--porcelain", L"-z"});
 	if (!optionalListing || !optionalListing->starts_with("worktree "))
 	{
-		return false;
+		return std::nullopt;
 	}
 	int64_t iEnd = static_cast<int64_t>(optionalListing->find('\0'));
 	if (iEnd == -1)
 	{
-		return false;
+		return std::nullopt;
 	}
 	int64_t iBegin = std::ssize(std::string_view("worktree "));
-	return ResolveCoretideHead(Utf8ToWide(std::string_view(optionalListing->data() + iBegin, static_cast<size_t>(iEnd - iBegin))), rHead);
+	return std::filesystem::path(Utf8ToWide(std::string_view(optionalListing->data() + iBegin, static_cast<size_t>(iEnd - iBegin))));
 }
 
-static bool AddCoretidePlans(const CoretideHead& rHead, std::unordered_map<std::wstring, Plan>& rPlans, nlohmann::json& rDiagnostics)
+static bool ResolvePrimaryPrivateProjectHeads(std::wstring_view repository, std::vector<PrivateProjectHead>& rHeads, PrivateProjectHeadFailure& rFailure)
 {
-	return rHead.commit.empty() || BuildPlansAtCommit(rHead.repository, Utf8ToWide(rHead.commit), kCoretidePrefix, rPlans, rDiagnostics);
+	rFailure = {};
+	std::optional<std::filesystem::path> optionalPrimaryWorktree = ResolvePrimaryWorktreePath(repository);
+	if (!optionalPrimaryWorktree)
+	{
+		return false;
+	}
+	return ResolvePrivateProjectHeads(*optionalPrimaryWorktree, rHeads, rFailure);
+}
+
+static bool CollectPrimaryProjectNames(std::wstring_view repository, std::vector<std::wstring>& rProjectNames, PrivateProjectHeadFailure& rFailure)
+{
+	rProjectNames.clear();
+	rFailure = {};
+	std::optional<std::filesystem::path> optionalPrimaryWorktree = ResolvePrimaryWorktreePath(repository);
+	if (!optionalPrimaryWorktree)
+	{
+		return false;
+	}
+	std::vector<PrivateProjectRepository> repositories;
+	if (!FindPrivateProjectRepositories(*optionalPrimaryWorktree, repositories, rFailure))
+	{
+		return false;
+	}
+	rProjectNames.reserve(static_cast<size_t>(std::ssize(repositories)));
+	for (PrivateProjectRepository& rProject : repositories)
+	{
+		rProjectNames.push_back(std::move(rProject.name));
+	}
+	return true;
+}
+
+static void AppendMissingProjectName(std::vector<std::wstring>& rProjectNames, std::wstring_view name)
+{
+	std::wstring lowerName = ToLowerInvariant(std::wstring(name));
+	bool bPresent = std::ranges::any_of(rProjectNames, [&lowerName](const std::wstring& rExisting)
+	{
+		return ToLowerInvariant(rExisting) == lowerName;
+	});
+	if (!bPresent)
+	{
+		rProjectNames.emplace_back(name);
+	}
+}
+
+static const PrivateProjectHead* FindPrivateProjectHead(const std::vector<PrivateProjectHead>& rHeads, std::wstring_view name)
+{
+	auto it = std::ranges::find_if(rHeads, [name](const PrivateProjectHead& rHead)
+	{
+		return rHead.project.name == name;
+	});
+	return it != rHeads.end() ? &*it : nullptr;
+}
+
+static bool AddPrivateProjectPlans(const std::vector<PrivateProjectHead>& rHeads, std::unordered_map<std::wstring, Plan>& rPlans, nlohmann::json& rDiagnostics)
+{
+	for (const PrivateProjectHead& rHead : rHeads)
+	{
+		if (!BuildPlansAtCommit(rHead.project.repository, Utf8ToWide(rHead.commit), rHead.project.prefix, rPlans, rDiagnostics))
+		{
+			return false;
+		}
+	}
+	return true;
 }
 
 // Run in the session clone, which holds its own commits and the fetched primary history; a commit the clone lacks
 // fails the check, so it counts as unrelated.
-static bool IsCoretideAncestor(const CoretideHead& rSession, std::string_view ancestor, std::string_view descendant)
+static bool IsPrivateProjectAncestor(const PrivateProjectHead& rSession, std::string_view ancestor, std::string_view descendant)
 {
-	return RunGit({L"-C", rSession.repository.wstring(), L"merge-base", L"--is-ancestor", Utf8ToWide(ancestor), Utf8ToWide(descendant)}).has_value();
+	return RunGit({L"-C", rSession.project.repository.wstring(), L"merge-base", L"--is-ancestor", Utf8ToWide(ancestor), Utf8ToWide(descendant)}).has_value();
 }
 
-// The working-tree Plans of a checkout: its own tree plus, when it holds one, its Coretide clone's.
-static bool BuildWorktreePlans(const std::filesystem::path& rWorktree, std::unordered_map<std::wstring, Plan>& rPlans, nlohmann::json& rDiagnostics)
+static std::vector<std::wstring> CollectProjectNames(const std::vector<PrivateProjectHead>& rHeads)
 {
-	std::optional<std::filesystem::path> optionalCoretide = FindCoretideRepository(rWorktree);
-	return BuildPlans(rWorktree, L"", rPlans, rDiagnostics) && (!optionalCoretide || BuildPlans(*optionalCoretide, kCoretidePrefix, rPlans, rDiagnostics));
+	std::vector<std::wstring> names;
+	names.reserve(static_cast<size_t>(std::ssize(rHeads)));
+	for (const PrivateProjectHead& rHead : rHeads)
+	{
+		names.push_back(rHead.project.name);
+	}
+	return names;
 }
 
-// Healing classifies against the primary tip rather than the caller's tree, so a session that has already
-// deleted its own terminal target never heals its own live claim.  The primary Coretide Plans join whatever the
-// caller's clone state, so a session without a clone never heals a live Coretide claim.
-static bool BuildPrimaryTipPlans(std::wstring_view repository, const std::filesystem::path& rWorktree, std::unordered_map<std::wstring, Plan>& rPlans)
+static bool PrimaryProjectHeadsMatch(const std::vector<PrivateProjectHead>& rLeft, const std::vector<PrivateProjectHead>& rRight)
+{
+	return std::ranges::equal(rLeft, rRight, [](const PrivateProjectHead& rLeftHead, const PrivateProjectHead& rRightHead)
+	{
+		return rLeftHead.project.name == rRightHead.project.name && rLeftHead.commit == rRightHead.commit;
+	});
+}
+
+static bool IsPrimaryTipUnchanged(std::wstring_view repository, std::string_view expectedEngineCommit, const std::vector<PrivateProjectHead>& rExpectedProjects)
 {
 	std::optional<std::string> optionalReference = ResolvePrimaryReference(repository);
 	std::optional<std::string> optionalTip = optionalReference ? ResolveRepositoryCommit(repository, Utf8ToWide(*optionalReference)) : std::nullopt;
@@ -491,9 +742,69 @@ static bool BuildPrimaryTipPlans(std::wstring_view repository, const std::filesy
 	{
 		return false;
 	}
+	std::vector<PrivateProjectHead> currentProjects;
+	PrivateProjectHeadFailure ignoredFailure {};
+	if (!ResolvePrimaryPrivateProjectHeads(repository, currentProjects, ignoredFailure))
+	{
+		return false;
+	}
+	return *optionalTip == expectedEngineCommit && PrimaryProjectHeadsMatch(rExpectedProjects, currentProjects);
+}
+
+// The working-tree Plans of a checkout: its own tree plus every nested private project clone's.
+static bool BuildWorktreePlans(const std::filesystem::path& rWorktree, std::unordered_map<std::wstring, Plan>& rPlans, nlohmann::json& rDiagnostics, std::vector<std::wstring>& rProjectNames, PrivateProjectHeadFailure& rFailure)
+{
+	rFailure = {};
+	std::vector<PrivateProjectRepository> privateProjects;
+	if (!FindPrivateProjectRepositories(rWorktree, privateProjects, rFailure))
+	{
+		return false;
+	}
+	if (!BuildPlans(rWorktree, L"", rPlans, rDiagnostics))
+	{
+		return false;
+	}
+	rProjectNames.reserve(static_cast<size_t>(std::ssize(rProjectNames) + std::ssize(privateProjects)));
+	for (const PrivateProjectRepository& rProject : privateProjects)
+	{
+		if (!BuildPlans(rProject.repository, rProject.prefix, rPlans, rDiagnostics))
+		{
+			return false;
+		}
+		rProjectNames.push_back(rProject.name);
+	}
+	return true;
+}
+
+// Healing classifies against the primary tip rather than the caller's tree, so a session that has already
+// deleted its own terminal target never heals its own live claim.  Primary private project Plans join whatever the
+// caller's clone state, so a session without a clone never heals a live peer claim.
+static bool BuildPrimaryTipPlans(std::wstring_view repository, const std::filesystem::path& rWorktree, std::unordered_map<std::wstring, Plan>& rPlans, PrivateProjectHeadFailure& rHeadFailure, PrimaryTipState& rState)
+{
+	rHeadFailure = {};
+	std::optional<std::string> optionalReference = ResolvePrimaryReference(repository);
+	std::optional<std::string> optionalTip = optionalReference ? ResolveRepositoryCommit(repository, Utf8ToWide(*optionalReference)) : std::nullopt;
+	if (!optionalTip)
+	{
+		return false;
+	}
 	nlohmann::json ignored = nlohmann::json::array();
-	CoretideHead primaryCoretide;
-	return BuildPlansAtCommit(rWorktree, Utf8ToWide(*optionalTip), L"", rPlans, ignored) && ResolvePrimaryCoretideHead(repository, primaryCoretide) && AddCoretidePlans(primaryCoretide, rPlans, ignored);
+	std::vector<PrivateProjectHead> primaryProjects;
+	if (!BuildPlansAtCommit(rWorktree, Utf8ToWide(*optionalTip), L"", rPlans, ignored))
+	{
+		return false;
+	}
+	if (!ResolvePrimaryPrivateProjectHeads(repository, primaryProjects, rHeadFailure))
+	{
+		return false;
+	}
+	if (!AddPrivateProjectPlans(primaryProjects, rPlans, ignored))
+	{
+		return false;
+	}
+	rState.engineCommit = std::move(*optionalTip);
+	rState.privateProjects = std::move(primaryProjects);
+	return true;
 }
 
 static bool ResolveContext(const Arguments& rArguments, std::wstring& rRepository, std::filesystem::path& rWorktree)
@@ -587,14 +898,31 @@ static int64_t RunValidate(const Arguments& rArguments)
 		return Failure("invalid-plan");
 	}
 	std::unordered_map<std::wstring, Plan> plans; nlohmann::json diagnostics = nlohmann::json::array();
-	if (!BuildWorktreePlans(worktree, plans, diagnostics))
+	std::vector<std::wstring> worktreeProjectNames;
+	PrivateProjectHeadFailure worktreeHeadFailure {};
+	if (!BuildWorktreePlans(worktree, plans, diagnostics, worktreeProjectNames, worktreeHeadFailure))
 	{
-		return Failure("scan-failed");
+		return !worktreeHeadFailure.code.empty() ? Failure(worktreeHeadFailure) : Failure("scan-failed");
 	}
-	if (!requestedPlan.empty() && plans.find(requestedPlan) == plans.end())
+	std::vector<std::wstring> knownProjectNames;
+	PrivateProjectHeadFailure primaryProjectFailure {};
+	if (!CollectPrimaryProjectNames(repository, knownProjectNames, primaryProjectFailure))
+	{
+		return !primaryProjectFailure.code.empty() ? Failure(primaryProjectFailure) : Failure("scan-failed");
+	}
+	for (const std::wstring& rProjectName : worktreeProjectNames)
+	{
+		AppendMissingProjectName(knownProjectNames, rProjectName);
+	}
+	if (!requestedPlan.empty() && FindNonCanonicalProjectName(requestedPlan, knownProjectNames))
+	{
+		return Failure("invalid-plan");
+	}
+	if (!requestedPlan.empty() && !plans.contains(requestedPlan))
 	{
 		return Failure("plan-not-found", kiExitStateConflict);
 	}
+	RejectNonCanonicalProjectDependencies(plans, knownProjectNames, diagnostics);
 	MarkCycles(plans, diagnostics);
 	// The lint result is complete above; only the heal below needs scheduler storage and the guard, so
 	// --lint-only skips that block entirely and reports an empty healedClaims to keep one output shape.
@@ -619,18 +947,38 @@ static int64_t RunValidate(const Arguments& rArguments)
 			// Only contention is a state conflict; anything else means the lock file itself is unusable.
 			return bContentionObserved ? Failure("busy", kiExitStateConflict) : Failure("guard-unavailable");
 		}
-		std::unordered_map<std::wstring, Plan> primaryPlans;
-		if (BuildPrimaryTipPlans(repository, worktree, primaryPlans))
+		bool bLandingBefore = false;
+		if (!IsLandingOrBatchActive(repository, bLandingBefore))
 		{
-			// Healing must classify the primary tip exactly as claim-next does, so a cycle there invalidates the
-			// same plans.  Its diagnostics go to a separate sink because the reported ones describe only the
-			// working tree.
-			nlohmann::json primaryDiagnostics = nlohmann::json::array();
-			MarkCycles(primaryPlans, primaryDiagnostics);
-			if (!HealClaims(*optionalSchedulerRoot, repository, primaryPlans, healed))
+			return Failure("local-app-data-unavailable");
+		}
+		std::unordered_map<std::wstring, Plan> primaryPlans;
+		PrivateProjectHeadFailure headFailure {};
+		PrimaryTipState primaryState {};
+		if (BuildPrimaryTipPlans(repository, worktree, primaryPlans, headFailure, primaryState))
+		{
+			bool bLandingAfter = false;
+			if (!IsLandingOrBatchActive(repository, bLandingAfter))
 			{
 				return Failure("local-app-data-unavailable");
 			}
+			bool bPrimaryUnchanged = IsPrimaryTipUnchanged(repository, primaryState.engineCommit, primaryState.privateProjects);
+			bool bLandingInProgress = bLandingBefore || bLandingAfter || !bPrimaryUnchanged;
+			// Healing must classify the primary tip exactly as claim-next does, so a cycle or non-canonical
+			// project dependency there invalidates the same plans.  Its diagnostics go to a separate sink because
+			// the reported ones describe only the working tree.
+			nlohmann::json primaryDiagnostics = nlohmann::json::array();
+			std::vector<std::wstring> primaryProjectNames = CollectProjectNames(primaryState.privateProjects);
+			RejectNonCanonicalProjectDependencies(primaryPlans, primaryProjectNames, primaryDiagnostics);
+			MarkCycles(primaryPlans, primaryDiagnostics);
+			if (!HealClaims(*optionalSchedulerRoot, repository, primaryPlans, bLandingInProgress, healed))
+			{
+				return Failure("local-app-data-unavailable");
+			}
+		}
+		else if (!headFailure.code.empty())
+		{
+			return Failure(headFailure);
 		}
 	}
 	nlohmann::json output = {{"operation", "validate"}, {"status", diagnostics.empty() ? "valid" : "invalid"}, {"code", diagnostics.empty() ? "ok" : "invalid-plans"}, {"message", diagnostics.empty() ? "plan metadata is valid" : "some plans are excluded from selection"}, {"diagnostics", std::move(diagnostics)}, {"notices", nlohmann::json::array()}, {"healedClaims", std::move(healed)}, {"plans", nlohmann::json::array()}};
@@ -687,6 +1035,11 @@ static int64_t RunList(const Arguments& rArguments)
 	{
 		return Failure("invalid-context");
 	}
+	bool bLandingBefore = false;
+	if (!IsLandingOrBatchActive(repository, bLandingBefore))
+	{
+		return Failure("local-app-data-unavailable");
+	}
 	std::optional<std::string> optionalPrimaryReference = ResolvePrimaryReference(repository);
 	std::optional<std::string> optionalPrimaryCommit = optionalPrimaryReference ? ResolveRepositoryCommit(repository, Utf8ToWide(*optionalPrimaryReference)) : std::nullopt;
 	if (!optionalPrimaryCommit)
@@ -700,24 +1053,52 @@ static int64_t RunList(const Arguments& rArguments)
 	{
 		return Failure("git-identity-mismatch");
 	}
-	CoretideHead primaryCoretide;
-	if (!ResolvePrimaryCoretideHead(repository, primaryCoretide))
+	std::vector<PrivateProjectHead> primaryProjects;
+	PrivateProjectHeadFailure headFailure {};
+	if (!ResolvePrimaryPrivateProjectHeads(repository, primaryProjects, headFailure))
 	{
-		return Failure("primary-revision-failed");
+		return !headFailure.code.empty() ? Failure(headFailure) : Failure("primary-revision-failed");
 	}
-	CoretideHead sessionCoretide;
-	if (!ResolveCoretideHead(worktree, sessionCoretide) || (!sessionCoretide.commit.empty() && (primaryCoretide.commit.empty() || (!IsCoretideAncestor(sessionCoretide, sessionCoretide.commit, primaryCoretide.commit) && !IsCoretideAncestor(sessionCoretide, primaryCoretide.commit, sessionCoretide.commit)))))
+	std::vector<PrivateProjectHead> sessionProjects;
+	if (!ResolvePrivateProjectHeads(worktree, sessionProjects, headFailure))
 	{
-		return Failure("git-identity-mismatch");
+		return !headFailure.code.empty() ? Failure(headFailure) : Failure("git-identity-mismatch");
+	}
+	for (const PrivateProjectHead& rSessionProject : sessionProjects)
+	{
+		const PrivateProjectHead* pPrimaryProject = FindPrivateProjectHead(primaryProjects, rSessionProject.project.name);
+		if (pPrimaryProject == nullptr)
+		{
+			return Failure("git-identity-mismatch");
+		}
+		if (!IsPrivateProjectAncestor(rSessionProject, rSessionProject.commit, pPrimaryProject->commit) && !IsPrivateProjectAncestor(rSessionProject, pPrimaryProject->commit, rSessionProject.commit))
+		{
+			return Failure("git-identity-mismatch");
+		}
 	}
 	// Same two Plan maps claim-next evaluates: the primary tip decides eligibility, the session tree supplies the
 	// rows and their marker bytes.  Metadata that never parsed cannot fill a row, so it stays in the diagnostics.
 	std::unordered_map<std::wstring, Plan> primaryPlans; nlohmann::json primaryDiagnostics = nlohmann::json::array();
 	std::unordered_map<std::wstring, Plan> sessionPlans; nlohmann::json diagnostics = nlohmann::json::array();
-	if (!BuildPlansAtCommit(worktree, Utf8ToWide(*optionalPrimaryCommit), L"", primaryPlans, primaryDiagnostics) || !AddCoretidePlans(primaryCoretide, primaryPlans, primaryDiagnostics) || !BuildPlansAtCommit(worktree, Utf8ToWide(*optionalSessionCommit), L"", sessionPlans, diagnostics) || !AddCoretidePlans(sessionCoretide, sessionPlans, diagnostics))
+	if (!BuildPlansAtCommit(worktree, Utf8ToWide(*optionalPrimaryCommit), L"", primaryPlans, primaryDiagnostics))
 	{
 		return Failure("scan-failed");
 	}
+	if (!AddPrivateProjectPlans(primaryProjects, primaryPlans, primaryDiagnostics))
+	{
+		return Failure("scan-failed");
+	}
+	if (!BuildPlansAtCommit(worktree, Utf8ToWide(*optionalSessionCommit), L"", sessionPlans, diagnostics))
+	{
+		return Failure("scan-failed");
+	}
+	if (!AddPrivateProjectPlans(sessionProjects, sessionPlans, diagnostics))
+	{
+		return Failure("scan-failed");
+	}
+	std::vector<std::wstring> primaryProjectNames = CollectProjectNames(primaryProjects);
+	RejectNonCanonicalProjectDependencies(primaryPlans, primaryProjectNames, primaryDiagnostics);
+	RejectNonCanonicalProjectDependencies(sessionPlans, primaryProjectNames, diagnostics);
 	MarkCycles(primaryPlans, diagnostics);
 	std::vector<const Plan*> rows;
 	for (const auto& [rPath, rPlan] : sessionPlans)
@@ -736,6 +1117,13 @@ static int64_t RunList(const Arguments& rArguments)
 	{
 		return Failure("local-app-data-unavailable");
 	}
+	bool bLandingAfter = false;
+	if (!IsLandingOrBatchActive(repository, bLandingAfter))
+	{
+		return Failure("local-app-data-unavailable");
+	}
+	bool bPrimaryUnchanged = IsPrimaryTipUnchanged(repository, *optionalPrimaryCommit, primaryProjects);
+	bool bLandingInProgress = bLandingBefore || bLandingAfter || !bPrimaryUnchanged;
 	const std::filesystem::path& root = *optionalSchedulerRoot;
 	std::optional<std::string> optionalWorktreeBranch = ResolveGitBranch(worktree);
 	std::string_view sessionAgentCli = optionalWorktreeBranch ? ParseSessionAgentCli(*optionalWorktreeBranch) : std::string_view();
@@ -812,9 +1200,18 @@ static int64_t RunList(const Arguments& rArguments)
 			{
 				row["state"] = "blocked";
 			}
+			else if (bClaimed)
+			{
+				row["state"] = "claimed";
+			}
+			else if (bLandingInProgress)
+			{
+				row["state"] = "excluded";
+				row["diagnostic"] = "landing in progress";
+			}
 			else
 			{
-				row["state"] = bClaimed ? "claimed" : "eligible";
+				row["state"] = "eligible";
 			}
 		}
 		output["plans"].push_back(std::move(row));
@@ -873,6 +1270,11 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 	{
 		return Failure("invalid-plan");
 	}
+	bool bLandingBefore = false;
+	if (!IsLandingOrBatchActive(repository, bLandingBefore))
+	{
+		return Failure("local-app-data-unavailable");
+	}
 	std::optional<std::string> optionalPrimaryCommit = ResolveCommit(*optionalPrimaryWorktree, L"HEAD");
 	if (!optionalPrimaryCommit)
 	{
@@ -883,35 +1285,70 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 	{
 		return Failure("git-identity-mismatch");
 	}
-	CoretideHead primaryCoretide;
-	if (!ResolvePrimaryCoretideHead(repository, primaryCoretide))
+	std::vector<PrivateProjectHead> primaryProjects;
+	PrivateProjectHeadFailure headFailure {};
+	if (!ResolvePrimaryPrivateProjectHeads(repository, primaryProjects, headFailure))
 	{
-		return Failure("primary-revision-failed");
+		return !headFailure.code.empty() ? Failure(headFailure) : Failure("primary-revision-failed");
 	}
-	CoretideHead sessionCoretide;
-	if (!ResolveCoretideHead(worktree, sessionCoretide) || (!sessionCoretide.commit.empty() && (primaryCoretide.commit.empty() || !IsCoretideAncestor(sessionCoretide, sessionCoretide.commit, primaryCoretide.commit))))
+	std::vector<std::wstring> primaryProjectNames = CollectProjectNames(primaryProjects);
+	if (!requestedPlan.empty() && FindNonCanonicalProjectName(requestedPlan, primaryProjectNames))
 	{
-		return Failure("git-identity-mismatch");
+		return Failure("invalid-plan");
+	}
+	std::vector<PrivateProjectHead> sessionProjects;
+	if (!ResolvePrivateProjectHeads(worktree, sessionProjects, headFailure))
+	{
+		return !headFailure.code.empty() ? Failure(headFailure) : Failure("git-identity-mismatch");
+	}
+	for (const PrivateProjectHead& rSessionProject : sessionProjects)
+	{
+		const PrivateProjectHead* pPrimaryProject = FindPrivateProjectHead(primaryProjects, rSessionProject.project.name);
+		if (pPrimaryProject == nullptr)
+		{
+			return Failure("git-identity-mismatch");
+		}
+		if (!IsPrivateProjectAncestor(rSessionProject, rSessionProject.commit, pPrimaryProject->commit))
+		{
+			return Failure("git-identity-mismatch");
+		}
 	}
 	// Two Plan maps: the primary tip drives healing and eligibility - including dependency blocking, so a behind
 	// session neither heals a peer's claim on a plan present only at primary nor claims past a dependency edge
 	// landed after its baseline; the session tree drives selection bytes and its own dependency evaluation.
 	std::unordered_map<std::wstring, Plan> plans; nlohmann::json diagnostics = nlohmann::json::array();
-	if (!BuildPlansAtCommit(*optionalPrimaryWorktree, Utf8ToWide(*optionalPrimaryCommit), L"", plans, diagnostics) || !AddCoretidePlans(primaryCoretide, plans, diagnostics))
+	if (!BuildPlansAtCommit(*optionalPrimaryWorktree, Utf8ToWide(*optionalPrimaryCommit), L"", plans, diagnostics))
 	{
 		return Failure("scan-failed");
 	}
+	if (!AddPrivateProjectPlans(primaryProjects, plans, diagnostics))
+	{
+		return Failure("scan-failed");
+	}
+	RejectNonCanonicalProjectDependencies(plans, primaryProjectNames, diagnostics);
 	MarkCycles(plans, diagnostics);
+	bool bLandingAfter = false;
+	if (!IsLandingOrBatchActive(repository, bLandingAfter))
+	{
+		return Failure("local-app-data-unavailable");
+	}
+	bool bPrimaryUnchanged = IsPrimaryTipUnchanged(repository, *optionalPrimaryCommit, primaryProjects);
+	bool bLandingInProgress = bLandingBefore || bLandingAfter || !bPrimaryUnchanged;
 	nlohmann::json healed = nlohmann::json::array();
-	if (!HealClaims(root, repository, plans, healed))
+	if (!HealClaims(root, repository, plans, bLandingInProgress, healed))
 	{
 		return Failure("local-app-data-unavailable");
 	}
 	std::unordered_map<std::wstring, Plan> sessionPlans; nlohmann::json sessionDiagnostics = nlohmann::json::array();
-	if (!BuildPlansAtCommit(worktree, Utf8ToWide(*optionalSessionCommit), L"", sessionPlans, sessionDiagnostics) || !AddCoretidePlans(sessionCoretide, sessionPlans, sessionDiagnostics))
+	if (!BuildPlansAtCommit(worktree, Utf8ToWide(*optionalSessionCommit), L"", sessionPlans, sessionDiagnostics))
 	{
 		return Failure("scan-failed");
 	}
+	if (!AddPrivateProjectPlans(sessionProjects, sessionPlans, sessionDiagnostics))
+	{
+		return Failure("scan-failed");
+	}
+	RejectNonCanonicalProjectDependencies(sessionPlans, primaryProjectNames, sessionDiagnostics);
 	std::wstring existingPlanPath; Claim existing; bool bFound = false;
 	if (!FindSessionClaim(root, repository, rArguments, existingPlanPath, existing, bFound))
 	{
@@ -926,6 +1363,10 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 		}
 		PrintClaim("existing", existingPlanPath, existing.json);
 		return kiExitOk;
+	}
+	if (bLandingInProgress)
+	{
+		return Failure("landing-in-progress", "a landing or incomplete landing batch is active for this repository; retry after landing completes", kiExitStateConflict);
 	}
 	std::string_view sessionAgentCli = ParseSessionAgentCli(*optionalWorktreeBranch);
 	std::string_view targetedAgentCliLock;
@@ -992,6 +1433,33 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 		{
 			continue; // claimed by another session, or an unhealable record
 		}
+		std::optional<coordination::Locator> optionalLandingLocator = coordination::MakeLocator(L"landing", repository);
+		if (!optionalLandingLocator)
+		{
+			return Failure("local-app-data-unavailable");
+		}
+		if (!coordination::EnsureParentDirectory(optionalLandingLocator->path))
+		{
+			return Failure("storage-failed");
+		}
+		bool bLandingGuardContention = false;
+		std::string landingGuardFailureReason;
+		// Lock order is always scheduler.guard -> landing .guard; LandingLockCommands never takes scheduler.guard.
+		coordination::Guard landingGuard(optionalLandingLocator->path.wstring() + L".guard", bLandingGuardContention, landingGuardFailureReason);
+		if (!landingGuard.mbValid)
+		{
+			return bLandingGuardContention ? Failure("landing-in-progress", "a landing or incomplete landing batch is active for this repository; retry after landing completes", kiExitStateConflict) : Failure("guard-unavailable");
+		}
+		bool bLandingBeforeWrite = false;
+		if (!IsLandingOrBatchActive(repository, bLandingBeforeWrite))
+		{
+			return Failure("local-app-data-unavailable");
+		}
+		bool bPrimaryStillUnchanged = IsPrimaryTipUnchanged(repository, *optionalPrimaryCommit, primaryProjects);
+		if (bLandingBeforeWrite || !bPrimaryStillUnchanged)
+		{
+			return Failure("landing-in-progress", "a landing or incomplete landing batch is active for this repository; retry after landing completes", kiExitStateConflict);
+		}
 		int64_t iClaimedAt = static_cast<int64_t>(coordination::CurrentUtcTicks());
 		nlohmann::json claim = {{"schemaVersion", 2}, {"repository", WideToUtf8(repository)}, {"plan", WideToUtf8(pPlan->path)}, {"owner", WideToUtf8(rArguments.owner)}, {"session", WideToUtf8(rArguments.session)}, {"worktree", WideToUtf8(worktree.wstring())}, {"branch", WideToUtf8(rArguments.branch)}, {"claimedAt", coordination::FormatUtcTimestamp(static_cast<uint64_t>(iClaimedAt))}, {"expiresAt", coordination::FormatUtcTimestamp(static_cast<uint64_t>(iClaimedAt + kiClaimLifetimeTicks))}};
 		if (!coordination::EnsureParentDirectory(*optionalClaimPath))
@@ -1048,6 +1516,28 @@ static int64_t RunClaimStatus(const Arguments& rArguments)
 	if (!rArguments.plan.empty() && !NormalizePlanPath(rArguments.plan, requestedPlan))
 	{
 		return Failure("invalid-plan");
+	}
+	if (requestedPlan.starts_with(kProjectsPrefix))
+	{
+		std::vector<std::wstring> knownProjectNames;
+		PrivateProjectHeadFailure projectFailure {};
+		if (!CollectPrimaryProjectNames(repository, knownProjectNames, projectFailure))
+		{
+			return !projectFailure.code.empty() ? Failure(projectFailure) : Failure("scan-failed");
+		}
+		std::vector<PrivateProjectRepository> worktreeProjects;
+		if (!FindPrivateProjectRepositories(worktree, worktreeProjects, projectFailure))
+		{
+			return !projectFailure.code.empty() ? Failure(projectFailure) : Failure("scan-failed");
+		}
+		for (const PrivateProjectRepository& rProject : worktreeProjects)
+		{
+			AppendMissingProjectName(knownProjectNames, rProject.name);
+		}
+		if (FindNonCanonicalProjectName(requestedPlan, knownProjectNames))
+		{
+			return Failure("invalid-plan");
+		}
 	}
 	std::wstring plan; Claim claim; bool bFound = false;
 	if (!FindSessionClaim(root, repository, rArguments, plan, claim, bFound))
@@ -1117,38 +1607,7 @@ static int64_t RunUnclaim(const Arguments& rArguments)
 	return kiExitOk;
 }
 
-static void RenderDependencies(const Plan& rPlan, std::wstring_view removed, std::string& rBytes)
-{
-	std::vector<std::wstring> dependencies = rPlan.dependencies;
-	dependencies.erase(std::find(dependencies.begin(), dependencies.end(), removed));
-	int64_t iLineEnd = static_cast<int64_t>(rPlan.bytes.find('\n'));
-	int64_t iSuffixStart = iLineEnd == -1 ? std::ssize(rPlan.bytes) : (iLineEnd > 0 && rPlan.bytes[static_cast<size_t>(iLineEnd - 1)] == '\r' ? iLineEnd - 1 : iLineEnd);
-	nlohmann::json metadata = {{"createdUtc", rPlan.createdUtc}, {"dependsOn", nlohmann::json::array()}};
-	for (const std::wstring& rDependency : dependencies)
-	{
-		metadata["dependsOn"].push_back(WideToUtf8(rDependency));
-	}
-	if (!rPlan.agentCli.empty())
-	{
-		metadata["agentCli"] = rPlan.agentCli;
-	}
-	rBytes = std::string(kMarkerPrefix) + metadata.dump() + std::string(kMarkerSuffix) + rPlan.bytes.substr(static_cast<size_t>(iSuffixStart));
-}
-
-static bool WritePlanBytes(const std::filesystem::path& rPath, std::string_view contents)
-{
-	Handle handleFile(::CreateFileW(ExtendedLengthPath(rPath).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
-	if (!handleFile.IsValid())
-	{
-		return false;
-	}
-	DWORD uiWritten = 0;
-	bool bSucceeded = ::WriteFile(handleFile.Get(), contents.data(), static_cast<DWORD>(contents.size()), &uiWritten, nullptr) != FALSE;
-	int64_t iWritten = uiWritten;
-	return bSucceeded && std::cmp_equal(iWritten, contents.size());
-}
-
-// Terminal preparation removes the target from every direct dependency child's byte-zero marker and deletes the target Plan file. Both edits are idempotent: a child whose marker no longer lists the target is not selected, and an absent target is skipped.
+// Terminal preparation deletes the target Plan file; an absent target is skipped so the operation is idempotent.
 static int64_t RunTerminal(std::wstring_view operation, const Arguments& rArguments)
 {
 	bool bReject = operation == L"reject";
@@ -1194,50 +1653,10 @@ static int64_t RunTerminal(std::wstring_view operation, const Arguments& rArgume
 		return Failure("claim-missing", kiExitStateConflict);
 	}
 	// The claim is found by owner/session identity, so a session invoked from the wrong checkout would otherwise
-	// rewrite child markers and delete the Plan in that unrelated tree.  Both sides are canonical final paths.
+	// delete the Plan in that unrelated tree.  Both sides are canonical final paths.
 	if (WideToUtf8(worktree.wstring()) != claim.json["worktree"].get<std::string>())
 	{
 		return Failure("claim-worktree-mismatch", kiExitStateConflict);
-	}
-	std::unordered_map<std::wstring, Plan> plans; nlohmann::json diagnostics = nlohmann::json::array();
-	if (!BuildWorktreePlans(worktree, plans, diagnostics))
-	{
-		return Failure("scan-failed");
-	}
-	// Every check that can reject the operation runs before the first path changes, so a later invalid child or
-	// untracked target cannot leave an earlier child marker already rewritten.
-	struct ChildRewrite
-	{
-		std::wstring path;
-		std::string after;
-	};
-	std::vector<ChildRewrite> rewrites;
-	for (const std::wstring& rPath : GetSortedPlanPaths(plans))
-	{
-		const Plan& rPlan = plans.at(rPath);
-		if (rPath == target)
-		{
-			continue;
-		}
-		if (rPlan.diagnostic == "missing")
-		{
-			continue;
-		}
-		if (!rPlan.bDependenciesKnown)
-		{
-			return Failure("child-invalid", kiExitStateConflict);
-		}
-		if (!std::ranges::contains(rPlan.dependencies, target))
-		{
-			continue;
-		}
-		if (!rPlan.bValid)
-		{
-			return Failure("child-invalid", kiExitStateConflict);
-		}
-		ChildRewrite rewrite {.path = rPath, .after = {}};
-		RenderDependencies(rPlan, target, rewrite.after);
-		rewrites.push_back(std::move(rewrite));
 	}
 	std::filesystem::path targetDiskPath = worktree / target;
 	std::error_code targetError;
@@ -1246,31 +1665,50 @@ static int64_t RunTerminal(std::wstring_view operation, const Arguments& rArgume
 	{
 		return Failure("target-read-failed");
 	}
-	if (bTargetPresent && plans.find(target) == plans.end())
-	{
-		return Failure("plan-untracked", kiExitStateConflict);
-	}
-	for (const ChildRewrite& rRewrite : rewrites)
-	{
-		if (!WritePlanBytes(worktree / rRewrite.path, rRewrite.after))
-		{
-			return Failure("rewrite-failed");
-		}
-	}
 	nlohmann::json changed = nlohmann::json::array();
 	if (bTargetPresent)
 	{
-		// The target is deleted last, so a failed child rewrite leaves the target Plan file in place.
+		std::filesystem::path owningRepository = worktree;
+		std::wstring_view repositoryRelativeTarget = target;
+		if (target.starts_with(kProjectsPrefix))
+		{
+			std::vector<PrivateProjectRepository> privateProjects;
+			PrivateProjectHeadFailure headFailure {};
+			if (!FindPrivateProjectRepositories(worktree, privateProjects, headFailure))
+			{
+				return !headFailure.code.empty() ? Failure(headFailure) : Failure("scan-failed");
+			}
+			const PrivateProjectRepository* pMatchedProject = nullptr;
+			for (const PrivateProjectRepository& rProject : privateProjects)
+			{
+				if (target.starts_with(rProject.prefix))
+				{
+					pMatchedProject = &rProject;
+					break;
+				}
+			}
+			if (pMatchedProject == nullptr)
+			{
+				return Failure("plan-untracked", kiExitStateConflict);
+			}
+			owningRepository = pMatchedProject->repository;
+			repositoryRelativeTarget.remove_prefix(pMatchedProject->prefix.size());
+		}
+		std::optional<std::string> optionalListing = RunGit({L"-C", owningRepository.wstring(), L"--literal-pathspecs", L"ls-files", L"--deduplicate", L"-z", L"--", std::wstring(repositoryRelativeTarget)});
+		if (!optionalListing)
+		{
+			return Failure("scan-failed");
+		}
+		if (*optionalListing != WideToUtf8(repositoryRelativeTarget) + '\0')
+		{
+			return Failure("plan-untracked", kiExitStateConflict);
+		}
 		std::error_code removeError;
 		if (!std::filesystem::remove(ExtendedLengthPath(targetDiskPath), removeError))
 		{
 			return Failure("delete-failed");
 		}
 		changed.push_back(WideToUtf8(target));
-	}
-	for (const ChildRewrite& rRewrite : rewrites)
-	{
-		changed.push_back(WideToUtf8(rRewrite.path));
 	}
 	PrintResult({{"status", "ok"}, {"code", bReject ? "rejected" : "completed"}, {"plan", WideToUtf8(target)}, {"changedPaths", std::move(changed)}}, 2);
 	return kiExitOk;

@@ -48,19 +48,18 @@ Public contract, inputs, and handoff form: [`../SKILL.md`](../SKILL.md).
    [`validation.md`](validation.md) `## Focused Host Checks` requires them.
 6. Collect inbound references by running
    `pwsh -NoProfile -File .agents/skills/external-skill-creator/scripts/Find-SkillInboundReferences.ps1 -SkillName <name>`,
-   which sweeps the documented root set and returns capped `{path, line, text}`
-   records with per-root hit counts; never reconstruct that sweep inline.
-   Complete a `truncated` result with targeted searches of the roots whose
-   reported counts exceed the returned records. Report the blocker on error
-   (exit `1`). When an inbound workflow requirement has a worker run the target
-   inside that worker's own task, rather than as a separate dispatch, as
-   evidence for that task, a missing or incomplete run-as-evidence paragraph in
-   the target's `## Handoff` is a High finding citing
+   which sweeps the documented root set (excluding the skill's own directory,
+   non-`AGENTS.md` planning trees, and non-reference lines) and returns all
+   matching `{path, line, text}` records with per-root hit counts; never
+   reconstruct that sweep inline. Report the blocker on error (exit `1`). When
+   an inbound workflow requirement has a worker run the target inside that
+   worker's own task, rather than as a separate dispatch, as evidence for that
+   task, a target `## Handoff` that lacks the run-as-evidence sentence of
    [`skill-skeleton.md`](../../../references/skill-skeleton.md)
-   `## Section order` item 5. Done when the run-as-evidence check has a verdict
-   for the target and every collected reference is classified: model invocation
-   or chaining is a workflow requirement, and a command only the user types is
-   an example.
+   `## Section order` item 5 is a High finding citing that item. Done when the
+   run-as-evidence check has a verdict for the target and every collected
+   reference is classified: model invocation or chaining is a workflow
+   requirement, and a command only the user types is an example.
 7. Return the handoff form in [`../SKILL.md`](../SKILL.md). Done when every
    declared field is filled and returned.
 

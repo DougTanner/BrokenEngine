@@ -11,10 +11,7 @@ phases:
      `Documents/Plans/ChangeWorkflow/`).
    - If the issue is **still present**, search `openai/codex` for an existing
      issue (upvote or add reproduction details) or file a new report, then
-     track the remaining workaround and its upstream issue URL in
-     `Documents/Investigations/ChangeWorkflow/CodexCliWorkaroundCleanup.md`
-     (mirroring
-     `Documents/Investigations/ChangeWorkflow/AntigravityWorkaroundCleanup.md`).
+     record the upstream issue URL in the item's section of this file.
 
 ## Summary
 
@@ -81,8 +78,7 @@ ancestor `AGENTS.md` files natively.
 
 Search `openai/codex` for an existing issue requesting native automatic loading
 of ancestor subdirectory `AGENTS.md` files on file access (upvote/comment or
-file a new issue), then record this workaround and its issue URL in
-`Documents/Investigations/ChangeWorkflow/CodexCliWorkaroundCleanup.md`.
+file a new issue), then record the issue URL in this section.
 
 ## 2. `SessionStart` / `PostToolUse` spill threshold
 
@@ -117,9 +113,8 @@ entry in `.codex/config.toml`.
 
 Search `openai/codex` for an existing issue on the default
 `additionalContextLimit` spill threshold for `SessionStart` / `PostToolUse`
-hooks (upvote/comment or file a new issue), then record this workaround and its
-issue URL in
-`Documents/Investigations/ChangeWorkflow/CodexCliWorkaroundCleanup.md`.
+hooks (upvote/comment or file a new issue), then record the issue URL in this
+section.
 
 ## 3. Project `.codex/config.toml` ignores `[[skills.config]]` enablement
 
@@ -166,8 +161,7 @@ disabling implicit invocation while keeping explicit invocation working.
 
 Search `openai/codex` for an existing issue where project `.codex/config.toml`
 parses `[[skills.config]]` without enforcing it (upvote/comment or file a new
-issue), then record this workaround and its issue URL in
-`Documents/Investigations/ChangeWorkflow/CodexCliWorkaroundCleanup.md`.
+issue), then record the issue URL in this section.
 
 ## 4. Headless `codex exec` hook, role, and API-key limitations
 
@@ -178,9 +172,11 @@ issue), then record this workaround and its issue URL in
   propagation launch) pass `--disable hooks` to `codex exec` so
   `.codex/config.toml` `SessionStart` hooks do not inject main-session workflow
   instructions into headless subagent runs when hook trust is persisted.
-- Role-prompt carriage: `.agents/references/codex-bridge.md` (`## Purpose`)
-  notes that `codex exec` loads no role definitions from `.codex/agents/*.toml`,
-  so the prompt's `Role` line carries the role assignment manually.
+- Role-instruction injection: `codex exec` loads no role definitions from
+  `.codex/agents/*.toml`, so `.agents/scripts/Invoke-Codex.ps1` reads
+  `developer_instructions` from `.codex/agents/reviewer.toml` and passes it via
+  `-c developer_instructions=...` (`.agents/references/codex-bridge.md`
+  `## Purpose`).
 - `OPENAI_API_KEY` guard: `.agents/scripts/Invoke-Codex.ps1` refuses to launch
   when `OPENAI_API_KEY` is present in the process environment, and
   `.agents/skills/sweep/scripts/Invoke-Sweep.ps1` clears `Env:OPENAI_API_KEY`
@@ -223,8 +219,7 @@ Test each behavior independently with the installed `codex exec`:
 Search `openai/codex` for each still-reproducing limitation (headless
 `SessionStart` hook isolation, native `.codex/agents/*.toml` role loading in
 `codex exec`, and subscription-auth selection when `OPENAI_API_KEY` is set),
-upvote/comment or file new issues, and record each URL in
-`Documents/Investigations/ChangeWorkflow/CodexCliWorkaroundCleanup.md`.
+upvote/comment or file new issues, and record each URL in this section.
 
 ## 5. Windows sandbox and ACL restrictions
 
@@ -294,8 +289,8 @@ Test each Windows sandbox limitation independently on the installed Codex CLI:
 Search `openai/codex` for each still-reproducing Windows sandbox issue (MSIX
 `WindowsApps` ACL denial, `read-only` `<worktree>/Temp/` and `$env:TEMP`
 writes, Git worktree primary-checkout ownership, and `workspace-write`
-blocking `.agents/`), upvote/comment or file new issues, and record each URL
-in `Documents/Investigations/ChangeWorkflow/CodexCliWorkaroundCleanup.md`.
+blocking `.agents/`), upvote/comment or file new issues, and record each URL in
+this section.
 
 ## 6. Missing session ID, fresh-conversation reattach, and skipped checkpoint
 
@@ -362,8 +357,7 @@ Search `openai/codex` for issues requesting an exposed conversation/thread
 session ID environment variable, worktree-scoped conversation resume on
 startup, and reliable live mid-session rollout transcript access (upvote,
 comment, or file new issues for each gap that still reproduces), then record
-each URL in
-`Documents/Investigations/ChangeWorkflow/CodexCliWorkaroundCleanup.md`.
+each URL in this section.
 
 ## 7. Per-role `service_tier` override in `.codex/agents/*.toml`
 
@@ -399,6 +393,5 @@ user explicitly opts into fast-tier credit burn.
 
 Search `openai/codex` for an existing issue where per-agent `service_tier` in
 `.codex/agents/*.toml` fails to override top-level `~/.codex/config.toml`
-`service_tier` (upvote/comment or file a new issue), then record this
-workaround and its issue URL in
-`Documents/Investigations/ChangeWorkflow/CodexCliWorkaroundCleanup.md`.
+`service_tier` (upvote/comment or file a new issue), then record the issue URL
+in this section.

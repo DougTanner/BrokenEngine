@@ -12,10 +12,7 @@ bugs or limitations. Work through this document in two phases:
      mechanism is shared).
    - If the issue still reproduces, search `anthropics/claude-code` for an
      existing issue (comment or upvote if found) or file a new report, then
-     record the remaining workaround and its issue URL in
-     `Documents/Investigations/ChangeWorkflow/ClaudeCodeWorkaroundCleanup.md`
-     (mirroring
-     `Documents/Investigations/ChangeWorkflow/AntigravityWorkaroundCleanup.md`).
+     record the issue URL in the item's section of this file.
 
 ## Summary
 
@@ -58,8 +55,7 @@ line-ending checks in `.agents/scripts/Invoke-StaticChecks.ps1`.
 Search `anthropics/claude-code` for an existing issue on bypass-permissions
 mode injecting shell file-edit instructions; upvote or comment on an existing
 issue, or file a new report explaining the BOM/CRLF/newline corruption risk.
-Add the workaround and issue URL to
-`Documents/Investigations/ChangeWorkflow/ClaudeCodeWorkaroundCleanup.md`.
+Record the issue URL in this section.
 
 ## 2. Subagent `Write` refusal on report-like `.md` filenames
 
@@ -92,9 +88,8 @@ filename-prefix workaround sentence from
 
 Search `anthropics/claude-code` for an existing issue on subagent `Write`
 refusing `.md` filenames starting with `analysis`, `report`, `findings`, or
-`summary`; upvote or comment if found, or file a new report. Record the
-workaround and issue URL in
-`Documents/Investigations/ChangeWorkflow/ClaudeCodeWorkaroundCleanup.md`.
+`summary`; upvote or comment if found, or file a new report. Record the issue
+URL in this section.
 
 ## 3. Single `SessionStart` hook output cap forcing four-part split
 
@@ -137,8 +132,7 @@ and collapse the four `SessionStart` entries to one in `.claude/settings.json`,
 
 Search `anthropics/claude-code` for an existing issue on the `SessionStart`
 hook output character cap and saved-file preview replacement; upvote or
-comment if found, or file a new report. Record the workaround and issue URL
-in `Documents/Investigations/ChangeWorkflow/ClaudeCodeWorkaroundCleanup.md`.
+comment if found, or file a new report. Record the issue URL in this section.
 
 ## 4. `disallowed-tools` stripping tools from the invoking turn
 
@@ -178,9 +172,8 @@ to drop the Claude Code turn-leak claim.
 
 Search `anthropics/claude-code` for an existing issue on `SKILL.md`
 `disallowed-tools` stripping tools from the invoking turn after skill
-execution; upvote or comment if found, or file a new report. Record the
-workaround and issue URL in
-`Documents/Investigations/ChangeWorkflow/ClaudeCodeWorkaroundCleanup.md`.
+execution; upvote or comment if found, or file a new report. Record the issue
+URL in this section.
 
 ## 5. `Glob`/`Grep` symlink skipping, `/` glob prefix, and `.claude/skills` link
 
@@ -227,9 +220,7 @@ remove `Assert-AgentWorktreeSkillsLink` and its call from
 Search `anthropics/claude-code` for existing issues covering `Glob`/`Grep`
 symlink traversal, `Grep` `glob` matching with `/` without a leading `**/`,
 and native `.agents/skills` discovery; upvote or comment on existing issues
-or file new reports for any gaps. Record the remaining workarounds and issue
-URLs in
-`Documents/Investigations/ChangeWorkflow/ClaudeCodeWorkaroundCleanup.md`.
+or file new reports for any gaps. Record the issue URLs in this section.
 
 ## 6. Blocking shell command timeout ceiling
 
@@ -276,9 +267,7 @@ liveness checks.
 
 Search `anthropics/claude-code` for an existing issue on raising or
 configuring the shell command timeout ceiling for long-running tasks; upvote
-or comment if found, or file a new report. Record the workaround and issue
-URL in
-`Documents/Investigations/ChangeWorkflow/ClaudeCodeWorkaroundCleanup.md`.
+or comment if found, or file a new report. Record the issue URL in this section.
 
 ## 7. Duplicate handoff delivery via `TaskOutput`
 
@@ -310,5 +299,4 @@ rule in `.agents/references/subagent-handoff.md` (`## Handoffs`).
 
 Search `anthropics/claude-code` for an existing issue on `TaskOutput`
 duplicating background subagent completion notifications; upvote or comment if
-found, or file a new report. Record the workaround and issue URL in
-`Documents/Investigations/ChangeWorkflow/ClaudeCodeWorkaroundCleanup.md`.
+found, or file a new report. Record the issue URL in this section.

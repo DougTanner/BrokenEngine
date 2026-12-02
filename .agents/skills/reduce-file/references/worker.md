@@ -6,32 +6,18 @@ live in [`../SKILL.md`](../SKILL.md).
 
 ## Steps
 
-1. Measure the target:
+1. Measure each target with one manifest run per file:
 
    ```powershell
-   pwsh -NoProfile -File .agents/scripts/Measure-Tokens.ps1 -Path <path>
+   pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-AnalysisManifest.ps1 -Path <path>
    ```
 
-   Measure several files in one batched run instead of one call per file. Use
-   `-Command`, not `-File`: under `-File` the comma-separated list binds as one
-   filename and the run fails.
-
-   ```powershell
-   pwsh -NoProfile -Command "& '.agents/scripts/Measure-Tokens.ps1' -Path 'a','b','c' -Json"
-   ```
-
-   `bt-token-v1` is normalized UTF-8 bytes divided by four, rounded up. Done
-   when every target has a measurement.
-2. Qualify each measured target against its threshold:
-
-   - `.h`: reduction threshold is over 5,000.
-   - `.cpp`: reduction threshold is over 10,000.
-
-   At or below the applicable threshold, report the measurement and return no
-   reduction plan. Reject other extensions. Done when each target is above its
-   threshold, reported at or below it, or rejected.
-3. Record the original size of every measured target. Done when each target's
-   original size is recorded.
+   Done when every target has that run's `tokens` and `reduceFileCandidate`.
+2. Qualify each target solely by its step 1 run's `reduceFileCandidate`: when
+   `false`, report the measurement and return no reduction plan; when `true`,
+   flag the target. Done when each target is flagged or reported unflagged.
+3. Record each target's run's `tokens` as its original size. Done when each
+   target's original size is recorded.
 4. Read applicable `AGENTS.md` files, the full target, its declaration or
    implementation counterpart, direct callers and dependencies, nearby helpers,
    and project membership. Done when each of those has been read.
@@ -78,11 +64,11 @@ live in [`../SKILL.md`](../SKILL.md).
     action, observation, and required evidence. Main schedules `/compile` and
     runtime verification at their owning stages. Done when those requests are
     complete, or none apply.
-11. Remeasure every changed and new C++ file and record each resulting size.
-    Done when each has a recorded fresh measurement.
+11. Remeasure every changed and new C++ file with one step 1 manifest run each
+    and record its `tokens`. Done when each has a recorded fresh measurement.
 12. Run focused static checks. Done when they have run.
-13. Report any file still above its applicable threshold. Done when every such
-    file is reported.
+13. Report each file whose step 11 manifest run returns `reduceFileCandidate`
+    true. Done when every such file is reported.
 
 ## Rules
 

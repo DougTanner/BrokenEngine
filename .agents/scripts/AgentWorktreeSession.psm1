@@ -175,7 +175,10 @@ function Get-AgentWorktreeSessionContext {
 	$baseline = $null
 	# The wrapper records the baseline hint in Git's per-worktree config (config.worktree); a missing,
 	# empty, or non-unique entry is simply no hint. Fork-point repair updates it in place.
+	# OrphanedBaseline reports a recorded baseline dropped for being off the primary tip's history,
+	# which the fallbacks below hide once the pre-rewrite tip has expired from the reflog.
 	$configured = $null
+	$orphaned = $null
 	if ($null -ne $sessionId) {
 		$configuredValues = @(& git -C $top config --worktree --get-all $script:BaselineConfigKey 2>$null)
 		if ($LASTEXITCODE -eq 0 -and $configuredValues.Count -eq 1) { $configured = $configuredValues[0].Trim() }
@@ -196,6 +199,7 @@ function Get-AgentWorktreeSessionContext {
 					}
 				}
 			}
+			elseif ($LASTEXITCODE -eq 1) { $orphaned = $candidate }
 		}
 	}
 	if ([string]::IsNullOrWhiteSpace($baseline)) {
@@ -206,6 +210,7 @@ function Get-AgentWorktreeSessionContext {
 	return [pscustomobject]@{
 		Worktree = $top; Branch = $branch; SessionId = $sessionId
 		PrimaryRoot = $primaryRoot; PrimaryBranch = $primaryBranch; PrimaryTip = $primaryTip; Baseline = $baseline
+		OrphanedBaseline = $orphaned
 	}
 }
 

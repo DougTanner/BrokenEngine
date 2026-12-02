@@ -21,10 +21,10 @@ and relationships.
 
 ## Behavior Map
 
-| Concern | Claude Code owner below | Codex owner below |
-| --- | --- | --- |
-| Invocation and activation | Frontmatter controls in `## Claude Code` | Companion policy in `## Codex` |
-| Tool and prompt behavior | Claude-only controls and syntax in `## Claude Code` | Native host mechanisms in `## Codex` |
+| Concern | Claude Code owner below | Codex owner below | Antigravity CLI owner below |
+| --- | --- | --- | --- |
+| Invocation and activation | Frontmatter controls in `## Claude Code` | Companion policy in `## Codex` | Frontmatter subset in `## Antigravity CLI` |
+| Tool and prompt behavior | Claude-only controls and syntax in `## Claude Code` | Native host mechanisms in `## Codex` | Undocumented |
 
 Repository schema acceptance, client loader acceptance, documented behavior, and
 observed runtime behavior are separate evidence. A loader accepting a field does
@@ -50,9 +50,9 @@ Users invoke a listed Claude skill explicitly as `/skill-name`; `.claude/skills`
 exposes the repository package.
 
 The `external-architecture-review` and `external-refactor-clean` skills are
-native-chain exceptions: they may be invoked by an explicitly documented parent
-workflow even though ordinary implicit matching stays disabled. Model the
-exception with client policy, not the `external-` prefix.
+native-chain exceptions: they omit `disable-model-invocation: true` and restrict
+triggers in `description` to explicit requests or a documented parent workflow.
+Model the exception with client policy, not the `external-` prefix.
 
 Claude-only prompt features belong in a compatibility reference:
 

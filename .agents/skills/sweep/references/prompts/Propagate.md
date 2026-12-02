@@ -27,5 +27,7 @@ Your final message is written verbatim to a file the coordinator reads. Format:
 
 ## Declined
 - F-id | `path:line` | Rule <N> | reason   (or `none`)
+For a public file, never cite private project names, paths, or private source
+details in the decline reason.
 
 End with one line: `PROPAGATE-DONE applied=<n> declined=<n>`.

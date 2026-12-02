@@ -75,20 +75,11 @@ Require a review scope path. If absent, ask for it.
    - the findings-only boundary.
 
    Done when each prompt carries every one of those.
-9. Require every reviewer to report each finding in this exact shape. Lenses A,
-   B, C, and E omit the Lens D evidence field entirely; Lens D alone includes it
-   after `Evidence`.
-
-   ```markdown
-   - [severity/category] `path:line` — `symbol or contract`
-     - Evidence: repository-observed fact; controlling authority citation when applicable
-     - Lens D evidence: Interface surface: <caller/verification knowledge>; Deletion: <where complexity goes>; Seam: <actual variants or controlling invariant>; Locality/leverage: <concrete payoff>
-     - Impact: concrete architectural or invariant consequence
-     - Correction: smallest structural correction or investigation needed
-     - Confidence: HIGH | MEDIUM | LOW
-   ```
-
-   Done when every returned finding matches that shape.
+9. Require every reviewer to return the shared handoff form of
+   [`../../references/subagent-handoff.md`](../../references/subagent-handoff.md)
+   `## Handoffs` with the rows and overflow of
+   [`references/reviewer-handoff.md`](references/reviewer-handoff.md). Done
+   when every returned finding is such a row.
 10. Require that reviewers not establish non-obvious external API,
     specification, license, maintenance, or ThirdParty behavior from memory.
     They return an External Claim Verification Request containing the exact
@@ -97,8 +88,9 @@ Require a review scope path. If absent, ask for it.
     such proposition arrives as a request instead of an asserted fact.
 11. Dispatch one `reviewer` role per lens below, in rounds no larger than the
     currently free slots. Done when every lens has been dispatched.
-12. Wait for the dispatched reviewers. Done when every lens reviewer has
-    returned.
+12. Wait for the dispatched reviewers; when a lens returns a `Residuals` row
+    naming its first unfinished `path:line`, dispatch that lens again under
+    step 11 to resume there. Done when every lens has covered its manifest.
 13. After reviewer rounds complete, route every such request through
     `verify-external-claims` before consolidation. Done when every request has a
     verdict.
@@ -109,12 +101,14 @@ Require a review scope path. If absent, ask for it.
 15. Deduplicate by root cause, preserve the strongest evidence, and
     cross-reference systemic findings without inflating their count. Done when
     no root cause appears twice.
-16. Preserve every prioritized Lens-D recommendation's interface, deletion,
-    seam, and locality/leverage evidence and payoff. Done when each of those
-    recommendations carries them.
-17. Choose one most impactful architectural improvement and name its modules,
-    correction, and reason. Do not invent findings to populate a section. Done
-    when the consolidated findings fill the handoff form.
+16. From the reviewer rows, and any overflow section a row's handoff cites,
+    keep every consolidated finding's `Confidence` and every Lens D finding's
+    four evidence parts. Done when each consolidated finding carries its
+    `Confidence` and each Lens D finding its four evidence parts.
+17. From those rows, choose one most impactful architectural improvement and
+    name its modules, correction, and reason. Do not invent findings to
+    populate a section. Done when the consolidated findings fill the handoff
+    form.
 
 ### Lens A — Dependencies and Layering
 

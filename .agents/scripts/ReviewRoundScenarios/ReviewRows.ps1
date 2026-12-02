@@ -15,20 +15,48 @@ function Get-Chain([string] $Repo) {
 
 '# Close routing and chain reads'
 
-'## ADV009/COH09 diagnosis at exactly the third consecutive Critical or High close'
+'## ADV009/COH09 diagnosis at the third and every later consecutive Critical or High close of one key'
 $repo = New-Case 'adv009' @{ 'doc.md' = "# Doc`n`nOne.`n" }
 $base = (git -C $repo rev-parse HEAD).Trim()
 Write-Text "$repo/doc.md" "# Doc`n`nOne, edited.`n"
 $diag = @()
+$ordered = @()
 for ($i = 1; $i -le 4; $i++) {
 	$s = Start-Round $repo $base 2
 	$c = Close-Round $repo $s.Sha '/coherence-review=High'
-	$diag += ($c.Text -match '/external-diagnose-bug')
+	$diag += ($c.Text -match '/external-diagnose-bug: .*/coherence-review')
+	$lines = @($c.Text -split "`n")
+	$diagAt = [array]::FindIndex([string[]] $lines, [Predicate[string]] { param($l) $l -match '^- implementer /external-diagnose-bug:' })
+	$fixAt = [array]::FindIndex([string[]] $lines, [Predicate[string]] { param($l) $l -match '^- implementer /resolve-findings:.*; after /external-diagnose-bug$' })
+	$ordered += ($diagAt -ge 0 -and $fixAt -gt $diagAt)
 }
-"diagnosis per close: $($diag -join ' ')"
-Assert ($null -ne $s.Sha -and $c.Code -eq 0 -and -not $diag[0] -and -not $diag[1] -and $diag[2] -and -not $diag[3]) 'diagnosis row at the third close only, not the fourth'
+"diagnosis per close: $($diag -join ' '); diagnosis before /resolve-findings: $($ordered -join ' ')"
+Assert ($null -ne $s.Sha -and $c.Code -eq 0 -and -not $diag[0] -and -not $diag[1] -and $diag[2] -and $diag[3]) 'diagnosis row at the third and fourth closes, not the first two'
+Assert ($ordered[2] -and $ordered[3]) 'the diagnosis row prints before the /resolve-findings row, which waits for it'
 $r = Invoke-Steps @('-RepositoryRoot', $repo, '-Baseline', $base, '-Tier', '2')
-Assert ($r.Code -eq 0 -and $r.Text -match '-StartRound' -and $r.Text -notmatch '/external-diagnose-bug') 'a default run after the fourth close prints no diagnosis row'
+Assert ($r.Code -eq 0 -and $r.Text -match '-StartRound' -and $r.Text -match '/external-diagnose-bug: .*/coherence-review \(4 in a row\)') 'a default run after the fourth close repeats the diagnosis row'
+Assert ($c.Text -match 'the failed retest its latest round''s result' -and $c.Text -notmatch 're-raised') 'the diagnosis row asks for the failed retest, not a re-raised finding'
+Assert ($c.Text -match '(?m)^- main Get-ChangeWorkflowSteps\.ps1: .*adding -HarnessChecks when an accepted finding''s remedy is a harness check') 'the rerun row adds -HarnessChecks for a harness-check remedy'
+$r = Invoke-Steps @('-RepositoryRoot', $repo, '-Baseline', $base, '-Tier', '2', '-HarnessChecks')
+Assert ($r.Code -eq 0 -and $r.Text -match '(?m)^- runner /agent-harness: .*each harness check an accepted review finding names as its remedy') 'that run''s /agent-harness row takes the harness checks accepted findings name'
+
+'## three consecutive Critical or High closes from three different keys'
+$repo = New-Case 'diagkeys' @{ 'a.cpp' = "// Adds.`nint Add(int a, int b) { return a + b; }`n"; 'doc.md' = "# Doc`n`nOne.`n" }
+$base = (git -C $repo rev-parse HEAD).Trim()
+Write-Text "$repo/a.cpp" "// Adds.`nint Add(int a, int b) { return a + b + 0; }`n"
+Write-Text "$repo/doc.md" "# Doc`n`nOne, edited.`n"
+$closes = @()
+$s = Start-Round $repo $base 2
+$closes += Close-Round $repo $s.Sha (Set-Result $s.Template @{ '/repo-code-review' = 'High' })
+Write-Text "$repo/doc.md" "# Doc`n`nOne, edited again.`n"
+$s = Start-Round $repo $base 2
+$closes += Close-Round $repo $s.Sha (Set-Result $s.Template @{ '/coherence-review' = 'High' })
+$s = Start-Round $repo $base 2
+$closes += Close-Round $repo $s.Sha ((Set-Result $s.Template @{}) + ',/adversarial-review=High')
+"closes: $(@($closes | ForEach-Object { "$($_.Code) $(($_.Text -split "`n")[0])" }) -join ' | ')"
+$r = Invoke-Steps @('-RepositoryRoot', $repo, '-Baseline', $base, '-Tier', '2')
+Assert (@($closes | Where-Object { $_.Code -eq 0 -and $_.Text -match 'closed: repeat' }).Count -eq 3) 'control: each of the three rounds closes repeat'
+Assert (@($closes | Where-Object { $_.Text -match '/external-diagnose-bug' }).Count -eq 0 -and $r.Code -eq 0 -and $r.Text -notmatch '/external-diagnose-bug') 'no close and no default run after them prints a diagnosis row'
 
 '## ADV008 uppercase baseline'
 $repo = New-Case 'adv008' @{ 'doc.md' = "# Doc`n`nOne.`n" }

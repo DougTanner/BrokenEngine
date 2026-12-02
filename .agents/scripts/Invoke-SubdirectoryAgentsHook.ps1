@@ -28,7 +28,7 @@ $script:GitStandaloneSwitches = @('-p', '--paginate', '-P', '--no-pager', '--bar
 	'--no-optional-locks', '--no-advice', '--literal-pathspecs', '--glob-pathspecs', '--noglob-pathspecs', '--icase-pathspecs')
 $script:StdoutRedirects = @('>', '>>', '1>', '1>>', '*>', '*>>')
 $script:HeadingPatternRegex = [regex]::new('^\^(?:#+(?:\+|\{0*[1-9]\d*(?:,\d*)?\})?|##+\{\d+(?:,\d*)?\})(?: |\\s\+?)$')
-$script:PlanFileRelPathRegex = [regex]::new('^(?:Projects/Coretide/)?Documents/Plans/[^/]+/[^/]+\.md$', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
+$script:PlanFileRelPathRegex = [regex]::new('^(?:Projects/([^/]+)/)?Documents/Plans/[^/]+/[^/]+\.md$', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
 $script:ApplyPatchHeaderRegex = [regex]::new('(?m)^\*\*\* (?:(?:Update|Add|Delete) File|Move to):\s*(.+?)\s*\r?$')
 $script:AgyFullReadRegex = [regex]::new('(?m)^Showing lines 1-(\d+) of \1\r?$')
 $script:AgyZeroExitRegex = [regex]::new('(?m)^Command exited with code 0\.\r?$')
@@ -61,7 +61,14 @@ function Test-IsAgentsFilePath([string] $ComparablePath) {
 function Test-IsPlanFilePath([string] $ResolvedComparable, [string] $CwdComparable) {
 	if (-not (Test-UnderDirectory $ResolvedComparable $CwdComparable)) { return $false }
 	if (Test-IsAgentsFilePath $ResolvedComparable) { return $false }
-	return $script:PlanFileRelPathRegex.IsMatch($ResolvedComparable.Substring($CwdComparable.Length + 1))
+	$m = $script:PlanFileRelPathRegex.Match($ResolvedComparable.Substring($CwdComparable.Length + 1))
+	if (-not $m.Success) { return $false }
+	if ($m.Groups[1].Success) {
+		$projNative = (Join-Path ($CwdComparable.Replace('/', [IO.Path]::DirectorySeparatorChar)) (Join-Path 'Projects' $m.Groups[1].Value))
+		$gitPath = Join-Path $projNative '.git'
+		if (-not ([IO.Directory]::Exists($gitPath) -or [IO.File]::Exists($gitPath))) { return $false }
+	}
+	return $true
 }
 
 function Test-AreAllPlanFileTargets([Collections.Generic.List[string]] $RawPaths, [bool] $HasDynamicPath, [string] $CwdComparable) {

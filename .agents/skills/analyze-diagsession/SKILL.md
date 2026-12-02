@@ -60,7 +60,10 @@ under `Evidence`.
 edits no tracked file.
 
 Main presents the profiling report, decides every proposal, routes accepted
-residuals through `/create-follow-up-plans`, and owns any landing action.
+residuals through `/create-follow-up-plans`, and carries any resulting change
+as the side-workflow paragraph of
+[`change-workflow.md`](../../references/change-workflow.md)
+`## IMPORTANT: Change Workflow` states.
 
 ## References
 

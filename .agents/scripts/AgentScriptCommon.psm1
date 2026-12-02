@@ -225,14 +225,30 @@ function Get-AgentGameProjects([string] $Root) {
 	return $names
 }
 
-# The full path of Root's Projects/Coretide when it is the toplevel of a Git repository (the private nested Coretide
-# repository, or a session's local clone of it), else null.
-function Get-AgentCoretideRepository([string] $Root) {
-	$coretide = Get-AgentCanonicalPath (Join-Path $Root 'Projects/Coretide')
-	if (-not [IO.Directory]::Exists($coretide)) { return $null }
-	$run = Invoke-AgentProcess 'git' @('-C', $coretide, 'rev-parse', '--show-toplevel') $coretide
-	if ($run.ExitCode -ne 0 -or -not (Get-AgentCanonicalPath $run.Stdout.Trim()).Equals($coretide, [StringComparison]::OrdinalIgnoreCase)) { return $null }
-	return $coretide
+# The private nested Git repositories under Root's Projects/ directory: each Projects/<Name> whose git toplevel is that
+# directory itself (tracked projects such as BrokenEngineSandbox have Root as their toplevel and are excluded), as
+# { Name, Prefix, Root } records in ordinal order by Name. Prefix carries a trailing '/'.
+function Get-AgentPrivateProjectRepositories([string] $Root) {
+	$projectsDir = Join-Path $Root 'Projects'
+	if (-not [IO.Directory]::Exists($projectsDir)) { return [object[]]@() }
+	[string[]] $names = @([IO.Directory]::GetDirectories($projectsDir) | ForEach-Object { [IO.Path]::GetFileName($_) })
+	[Array]::Sort($names, [StringComparer]::Ordinal)
+	$repos = [Collections.Generic.List[object]]::new()
+	foreach ($name in $names) {
+		$candidate = Get-AgentCanonicalPath (Join-Path $projectsDir $name)
+		$run = Invoke-AgentProcess 'git' @('-C', $candidate, 'rev-parse', '--show-toplevel') $candidate
+		if ($run.ExitCode -eq 0 -and (Get-AgentCanonicalPath $run.Stdout.Trim()).Equals($candidate, [StringComparison]::OrdinalIgnoreCase)) {
+			if ($name -cnotmatch '^[A-Za-z0-9._-]+$') {
+				throw "Private project repository directory '$name' under '$projectsDir' has an invalid name; private project names must match '^[A-Za-z0-9._-]+$'."
+			}
+			$repos.Add([pscustomobject]@{
+				Name = $name
+				Prefix = "Projects/$name/"
+				Root = $candidate
+			})
+		}
+	}
+	return [object[]]@($repos)
 }
 
 # True when the '/'-separated repository-relative Path is a data input of game Project: a path under DataPacker,
@@ -440,19 +456,29 @@ function Get-AgentHarnessLaunchConfiguration([string] $Root, [string] $DataDirec
 # sorted ordinally. The index stands for presence, so a staged Plan and its staged support files count as present.
 # Every path deeper than <Area>/<Name>.md lies in the support folder <Area>/<Name>/, a nested Plan included. With
 # -Folder (a support-folder path), only the support-markdown and support-uncommitted rules apply, over that folder.
-# The session Coretide clone's Documents/Plans is checked under the same rules, its rows and a -Folder under it
-# carrying the Projects/Coretide/ prefix.
+# Each session private project clone's Documents/Plans is checked under the same rules, its rows and a -Folder under it
+# carrying the Projects/<Name>/ prefix.
 function Get-AgentPlansLayoutViolation([string] $RepositoryRoot, [string] $Folder) {
 	$root = [IO.Path]::GetFullPath($RepositoryRoot, (Get-Location).ProviderPath)
-	$coretidePrefix = 'Projects/Coretide/'
-	$coretide = Get-AgentCoretideRepository $root
+	$privateRepos = @(Get-AgentPrivateProjectRepositories $root)
 	# Each tree is (repository, prefix, folder below that repository's root or empty).
 	$trees = [Collections.Generic.List[object[]]]::new()
-	if ($Folder -and $Folder.StartsWith($coretidePrefix, [StringComparison]::Ordinal)) {
-		if ($coretide) { $trees.Add(@($coretide, $coretidePrefix, $Folder.Substring($coretidePrefix.Length))) }
-	} else {
+	$matchedPrivate = $null
+	if ($Folder) {
+		foreach ($repo in $privateRepos) {
+			if ($Folder.StartsWith($repo.Prefix, [StringComparison]::Ordinal)) {
+				$matchedPrivate = $repo
+				break
+			}
+		}
+	}
+	if ($null -ne $matchedPrivate) {
+		$trees.Add(@($matchedPrivate.Root, $matchedPrivate.Prefix, $Folder.Substring($matchedPrivate.Prefix.Length)))
+	} elseif (-not $Folder -or -not $Folder.StartsWith('Projects/', [StringComparison]::Ordinal)) {
 		$trees.Add(@($root, '', $Folder))
-		if (-not $Folder -and $coretide) { $trees.Add(@($coretide, $coretidePrefix, '')) }
+		if (-not $Folder) {
+			foreach ($repo in $privateRepos) { $trees.Add(@($repo.Root, $repo.Prefix, '')) }
+		}
 	}
 
 	$keys = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -502,9 +528,10 @@ function Get-AgentPlansLayoutViolation([string] $RepositoryRoot, [string] $Folde
 	return @($sorted | ForEach-Object { $parts = $_.Split("`0"); [pscustomobject] @{ rule = $parts[1]; path = $parts[0] } })
 }
 
-# Tracked live Plans under Documents/Plans and, when present, Projects/Coretide/Documents/Plans that name Plan's file
-# name after line 1 (skipping non-.md, AGENTS.md, Plan itself, and worktree-deleted files), in engine-then-Coretide
-# git ls-files order and ascending 1-based line order. Does not require Plan to exist on disk.
+# Tracked live Plans under Documents/Plans and each private project's Documents/Plans that name Plan's file
+# name after line 1 (skipping non-.md, AGENTS.md, Plan itself, and worktree-deleted files), in engine-then-private-
+# projects (ordinal by project name) git ls-files order and ascending 1-based line order. Does not require Plan to
+# exist on disk.
 function Find-AgentLivePlanCitations([string] $RepositoryRoot, [string] $Plan) {
 	$root = [IO.Path]::GetFullPath($RepositoryRoot, (Get-Location).ProviderPath)
 	$normalizedPlan = $Plan.Trim().Replace('\', '/')
@@ -515,11 +542,10 @@ function Find-AgentLivePlanCitations([string] $RepositoryRoot, [string] $Plan) {
 	$listing = Invoke-AgentProcess 'git' @('-C', $root, 'ls-files', '-z', '--', 'Documents/Plans') $root
 	if ($listing.ExitCode -ne 0) { throw "git ls-files failed for 'Documents/Plans': $($listing.Stderr.Trim())" }
 	$listedPaths = @($listing.Stdout -split "`0")
-	$coretide = Get-AgentCoretideRepository $root
-	if ($coretide) {
-		$coretideListing = Invoke-AgentProcess 'git' @('-C', $coretide, 'ls-files', '-z', '--', 'Documents/Plans') $coretide
-		if ($coretideListing.ExitCode -ne 0) { throw "git ls-files failed for 'Projects/Coretide/Documents/Plans': $($coretideListing.Stderr.Trim())" }
-		$listedPaths += @(($coretideListing.Stdout -split "`0") | Where-Object { $_.Length -ne 0 } | ForEach-Object { "Projects/Coretide/$_" })
+	foreach ($repo in @(Get-AgentPrivateProjectRepositories $root)) {
+		$repoListing = Invoke-AgentProcess 'git' @('-C', $repo.Root, 'ls-files', '-z', '--', 'Documents/Plans') $repo.Root
+		if ($repoListing.ExitCode -ne 0) { throw "git ls-files failed for '$($repo.Prefix)Documents/Plans': $($repoListing.Stderr.Trim())" }
+		$listedPaths += @(($repoListing.Stdout -split "`0") | Where-Object { $_.Length -ne 0 } | ForEach-Object { "$($repo.Prefix)$_" })
 	}
 
 	$items = [Collections.Generic.List[object]]::new()
@@ -632,4 +658,115 @@ namespace BrokenEngineAgent {
 	return [BrokenEngineAgent.JobObjectProbe]::IsKillOnCloseWithoutSilentBreakaway()
 }
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentCoretideRepository, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, Test-AgentKillOnCloseJob
+# Parses a strict subset of TOML v1.0.0: blank/comment lines and top-level single-line bare-key
+# basic-string assignments, returning an ordinal dictionary of { Raw, Value } objects. Fails closed
+# (returns an empty dictionary) on any lone CR, duplicate key, disallowed control character, invalid
+# escape or Unicode scalar, or line outside that subset.
+function ConvertFrom-AgentTomlBasicStrings([string] $Text) {
+	$fields = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+	if ($null -eq $Text -or $Text -cmatch "`r(?!`n)") { return ,$fields }
+	$blankOrCommentPattern = '^[ \t]*(?:#[^\x00-\x08\x0A-\x1F\x7F]*)?\z'
+	$stringPattern = '^[ \t]*(?<key>[A-Za-z0-9_-]+)[ \t]*=[ \t]*(?<raw>"(?<inner>(?:\\(?:["\\bfnrt]|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8})|[^"\\\x00-\x08\x0A-\x1F\x7F])*)")[ \t]*(?:#[^\x00-\x08\x0A-\x1F\x7F]*)?\z'
+	foreach ($line in ($Text -split "`r?`n")) {
+		if ([regex]::IsMatch($line, $blankOrCommentPattern)) { continue }
+		$match = [regex]::Match($line, $stringPattern)
+		if (-not $match.Success) {
+			$fields.Clear()
+			return ,$fields
+		}
+		$key = $match.Groups['key'].Value
+		if ($fields.ContainsKey($key)) {
+			$fields.Clear()
+			return ,$fields
+		}
+		$inner = $match.Groups['inner'].Value
+		$builder = [Text.StringBuilder]::new($inner.Length)
+		for ($i = 0; $i -lt $inner.Length; $i++) {
+			$ch = $inner[$i]
+			if ($ch -ne '\') {
+				[void] $builder.Append($ch)
+				continue
+			}
+			$i++
+			switch -CaseSensitive ([string] $inner[$i]) {
+				'"' { [void] $builder.Append('"') }
+				'\' { [void] $builder.Append('\') }
+				'b' { [void] $builder.Append("`b") }
+				'f' { [void] $builder.Append("`f") }
+				'n' { [void] $builder.Append("`n") }
+				'r' { [void] $builder.Append("`r") }
+				't' { [void] $builder.Append("`t") }
+				'u' {
+					$codePoint = [Convert]::ToUInt32($inner.Substring($i + 1, 4), 16)
+					if ($codePoint -ge 0xD800u -and $codePoint -le 0xDFFFu) {
+						$fields.Clear()
+						return ,$fields
+					}
+					[void] $builder.Append([char]::ConvertFromUtf32([int] $codePoint))
+					$i += 4
+				}
+				'U' {
+					$codePoint = [Convert]::ToUInt32($inner.Substring($i + 1, 8), 16)
+					if ($codePoint -gt 0x10FFFFu -or ($codePoint -ge 0xD800u -and $codePoint -le 0xDFFFu)) {
+						$fields.Clear()
+						return ,$fields
+					}
+					[void] $builder.Append([char]::ConvertFromUtf32([int] $codePoint))
+					$i += 8
+				}
+			}
+		}
+		$fields[$key] = [pscustomobject] @{
+			Raw = $match.Groups['raw'].Value
+			Value = $builder.ToString()
+		}
+	}
+	return ,$fields
+}
+
+# Builds the shared headless codex exec argument list for ProcessStartInfo.ArgumentList and
+# native PowerShell splatting.
+# --disable hooks prevents .codex/config.toml SessionStart hooks from injecting main-session
+# workflow context into headless runs if hook trust is persisted.
+# -c 'windows.sandbox="unelevated"' prevents headless runs from inheriting a user's elevated
+# Windows sandbox, which leaks lsass.exe handles and stalls parallel reads. Unelevated mode
+# (RestrictedToken) omits Windows Firewall/WFP outbound rules; it relies on default proxy
+# environment variables when unset and ssh/scp stubs only when effective network access is
+# restricted, and skips those controls when workspace-write inherits
+# sandbox_workspace_write.network_access=true.
+function Get-AgentCodexExecArguments(
+	[ValidateSet('read-only', 'workspace-write')][string] $Sandbox,
+	[string] $Worktree,
+	[string] $Model,
+	[string] $Effort,
+	[string] $OutFile,
+	[string] $ServiceTier = '',
+	[string[]] $ConfigOverrides = @()
+) {
+	$arguments = @(
+		'-a', 'never',
+		'exec',
+		'--sandbox', $Sandbox,
+		'-C', $Worktree,
+		'-m', $Model,
+		'-c', "model_reasoning_effort=`"$Effort`""
+	)
+	if ($ServiceTier) {
+		$arguments += @('-c', "service_tier=`"$ServiceTier`"")
+	}
+	$arguments += @(
+		'-c', 'windows.sandbox="unelevated"'
+	)
+	foreach ($override in $ConfigOverrides) {
+		$arguments += @('-c', $override)
+	}
+	$arguments += @(
+		'--disable', 'hooks',
+		'--ephemeral',
+		'-o', $OutFile,
+		'-'
+	)
+	return [string[]] $arguments
+}
+
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, Test-AgentKillOnCloseJob, ConvertFrom-AgentTomlBasicStrings

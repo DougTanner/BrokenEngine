@@ -1,15 +1,16 @@
 # Promotes a freshly built AgentTools candidate pair (WorktreeCli.exe +
 # AgentHarness.exe) to canonical primary Output after a landing. The candidate
 # executables are supplied by the caller that built them, and the landed commit
-# must already be contained in the primary branch. Promotion runs
-# inside the WorktreeCli exclusion ledger's
-# exclusive-operation window (any other in-flight transient operation claim
-# blocks; the invoking landing passes its own session owner as
-# -CooperatingSessionOwner so a same-session in-flight operation claim does not
-# self-block).
+# must already be contained in the primary branch. Promotion runs inside the
+# WorktreeCli exclusion ledger's exclusive-operation window (in-flight transient
+# operation claims block, excluding CooperatingSessionOwner if supplied).
 #
-# Transaction: snapshot the complete previous canonical pair (both-present or
-# both-absent; a partial pair blocks), rename each previous executable aside
+# Transaction: under the exclusive lock, verify the landed commit is on primary
+# HEAD and check for newer non-Markdown AgentTools trigger-path inputs on primary
+# HEAD (if superseded, close on a covering verified receipt matching the
+# installed pair or block with promotion.superseded without touching canonical
+# outputs). Otherwise snapshot the complete previous canonical pair (both-present
+# or both-absent; a partial pair blocks), rename each previous executable aside
 # within its Output directory as the backup and move its staged candidate into
 # the freed name, re-run the capability contract from the canonical paths, verify
 # the promoted hashes, and write AgentToolsSourceStamp.txt from the landed commit.
@@ -92,6 +93,70 @@ function Get-ExecutableIdentity([string] $Path) {
 	}
 }
 
+$agentToolsTriggerPathspecs = @(
+	'Tools/WorktreeCli',
+	'Tools/AgentHarness',
+	'Tools/ToolCommon',
+	'Common/Sha256Hasher.h',
+	'Common/DebugDefines.h',
+	':(exclude,icase)*.md'
+)
+
+function Test-AgentToolsNewerInputs([string] $Root, [string] $Commit) {
+	& git -C $Root diff --quiet $Commit HEAD -- @agentToolsTriggerPathspecs 2>$null
+	if ($LASTEXITCODE -eq 0) { return $false }
+	if ($LASTEXITCODE -eq 1) { return $true }
+	throw "Failed to compare AgentTools trigger paths between '$Commit' and primary HEAD (git exit $LASTEXITCODE)."
+}
+
+function Find-CoveringPromotionReceipt([string] $Root, [string] $ReceiptDirectory, [System.Collections.IDictionary] $Installed) {
+	if (-not ($Installed.WorktreeCli.present -and $Installed.AgentHarness.present)) { return $null }
+	if (-not (Test-Path -LiteralPath $ReceiptDirectory -PathType Container)) { return $null }
+	$receiptFiles = @(Get-ChildItem -LiteralPath $ReceiptDirectory -Filter '*.json' -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending)
+	foreach ($receiptFile in $receiptFiles) {
+		try {
+			$parsed = Get-Content -Raw -LiteralPath $receiptFile.FullName | ConvertFrom-Json
+		}
+		catch { continue }
+		if ($parsed -isnot [pscustomobject]) { continue }
+		$schemaProp = $parsed.PSObject.Properties['schemaVersion']
+		$capProp = $parsed.PSObject.Properties['capabilityCheck']
+		$rootProp = $parsed.PSObject.Properties['primaryRoot']
+		$commitProp = $parsed.PSObject.Properties['landedCommit']
+		$promotedProp = $parsed.PSObject.Properties['promoted']
+		if ($null -eq $schemaProp -or $schemaProp.Value -isnot [string] -or $schemaProp.Value -cne 'broken-engine-agenttools-promotion/v2') { continue }
+		if ($null -eq $capProp -or $capProp.Value -isnot [string] -or $capProp.Value -cne 'pass') { continue }
+		if ($null -eq $rootProp -or $rootProp.Value -isnot [string] -or [string]::IsNullOrWhiteSpace($rootProp.Value)) { continue }
+		try {
+			if (-not (Get-AgentCanonicalPath $rootProp.Value).Equals($Root, [StringComparison]::OrdinalIgnoreCase)) { continue }
+		}
+		catch { continue }
+		if ($null -eq $commitProp -or $commitProp.Value -isnot [string] -or $commitProp.Value -cnotmatch '^[0-9a-f]{40}\z') { continue }
+		if ($null -eq $promotedProp -or $promotedProp.Value -isnot [pscustomobject]) { continue }
+		$wtProp = $promotedProp.Value.PSObject.Properties['WorktreeCli']
+		$ahProp = $promotedProp.Value.PSObject.Properties['AgentHarness']
+		if ($null -eq $wtProp -or $wtProp.Value -isnot [pscustomobject] -or $null -eq $ahProp -or $ahProp.Value -isnot [pscustomobject]) { continue }
+		$wtShaProp = $wtProp.Value.PSObject.Properties['sha256']
+		$ahShaProp = $ahProp.Value.PSObject.Properties['sha256']
+		if ($null -eq $wtShaProp -or $wtShaProp.Value -isnot [string] -or $wtShaProp.Value -cne $Installed.WorktreeCli.sha256) { continue }
+		if ($null -eq $ahShaProp -or $ahShaProp.Value -isnot [string] -or $ahShaProp.Value -cne $Installed.AgentHarness.sha256) { continue }
+
+		& git -C $Root merge-base --is-ancestor $commitProp.Value HEAD 2>$null
+		if ($LASTEXITCODE -ne 0) { continue }
+		if (Test-AgentToolsNewerInputs $Root $commitProp.Value) { continue }
+
+		return [ordered]@{
+			landedCommit = $commitProp.Value
+			receipt = [ordered]@{
+				path = $receiptFile.FullName
+				sha256 = (Get-FileHash -LiteralPath $receiptFile.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+				bytes = $receiptFile.Length
+			}
+		}
+	}
+	return $null
+}
+
 try {
 	if (-not [IO.Path]::IsPathRooted($PrimaryRoot)) { throw 'PrimaryRoot must be absolute.' }
 	$primaryRoot = Get-AgentCanonicalPath $PrimaryRoot
@@ -114,10 +179,6 @@ try {
 			throw "LandedCommit '$LandedCommit' does not resolve to exactly one commit."
 		}
 		$LandedCommit = $expanded[0]
-	}
-	& git -C $primaryRoot merge-base --is-ancestor $LandedCommit HEAD
-	if ($LASTEXITCODE -ne 0) {
-		Complete-Promotion 2 'blocked' 'promotion.not-landed' "Landed commit '$LandedCommit' is not contained in the primary branch; promotion is impossible from an unlanded tree."
 	}
 	$candidates = [ordered]@{}
 	foreach ($entry in @(@('WorktreeCli', $WorktreeCliCandidate), @('AgentHarness', $AgentHarnessCandidate))) {
@@ -144,10 +205,25 @@ try {
 	$capabilityScript = Join-Path $primaryRoot '.agents\scripts\Invoke-AgentToolsCapabilitiesCheck.ps1'
 	if (-not (Test-Path -LiteralPath $capabilityScript -PathType Leaf)) { throw "AgentTools capability checker is missing: '$capabilityScript'." }
 
+	$receiptDirectory = Join-Path $env:LOCALAPPDATA 'BrokenEngine\AgentToolsPromotions'
+
 	$promotionAction = {
+		& git -C $primaryRoot merge-base --is-ancestor $LandedCommit HEAD 2>$null
+		if ($LASTEXITCODE -ne 0) {
+			Complete-Promotion 2 'blocked' 'promotion.not-landed' "Landed commit '$LandedCommit' is not contained in the primary branch; promotion is impossible from an unlanded tree."
+		}
 		$previous = [ordered]@{
 			WorktreeCli = Get-ExecutableIdentity $canonical.WorktreeCli
 			AgentHarness = Get-ExecutableIdentity $canonical.AgentHarness
+		}
+		if (Test-AgentToolsNewerInputs $primaryRoot $LandedCommit) {
+			$covering = Find-CoveringPromotionReceipt $primaryRoot $receiptDirectory $previous
+			if ($null -ne $covering) {
+				$result.promoted = $true
+				$result.receipt = $covering.receipt
+				Complete-Promotion 0 'pass' 'ok' "Landed commit '$LandedCommit' was superseded by newer AgentTools inputs already promoted by commit '$($covering.landedCommit)' (verified receipt '$($covering.receipt.path)'); canonical pair left untouched."
+			}
+			Complete-Promotion 2 'blocked' 'promotion.superseded' "Primary HEAD contains newer non-Markdown AgentTools inputs than landed commit '$LandedCommit', and no verified promotion receipt covers primary HEAD; leaving canonical pair untouched until a covering promotion completes."
 		}
 		if ($previous.WorktreeCli.present -ne $previous.AgentHarness.present) {
 			Complete-Promotion 2 'blocked' 'promotion.partial-previous' 'Canonical AgentTools output is a partial pair; repair it before promotion.' 'authority-required' $true
@@ -257,7 +333,6 @@ try {
 		}
 		$result.promoted = $true
 		try {
-			$receiptDirectory = Join-Path $env:LOCALAPPDATA 'BrokenEngine\AgentToolsPromotions'
 			New-Item -ItemType Directory -Force $receiptDirectory | Out-Null
 			$receiptPath = Join-Path $receiptDirectory "promotion-$([DateTime]::UtcNow.ToString('yyyyMMddTHHmmssfffZ'))-$($LandedCommit.Substring(0, 8)).json"
 			[IO.File]::WriteAllText($receiptPath, ($receiptValue | ConvertTo-Json -Depth 100), [Text.UTF8Encoding]::new($false))

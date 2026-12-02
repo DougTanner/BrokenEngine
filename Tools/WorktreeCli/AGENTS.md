@@ -29,9 +29,9 @@ never build or modify that output; source changes use the `/compile`
 - `plan validate|list|claim-next|claim-status|unclaim|complete|reject` is the
   only scheduler surface. It reads tracked `Documents/Plans` metadata under the
   [scheduler rules that document owns](../../Documents/Plans/AGENTS.md#git-backed-scheduler),
-  also reading, as `Projects/Coretide/Documents/Plans` paths, the Plans of the
-  primary Coretide repository in the main worktree and of the session Coretide
-  clone, and stores only short-lived machine-local claim records. `validate`
+  also reading, as `Projects/<Project>/Documents/Plans` paths, the Plans of
+  every nested private project repo in the primary checkout and session
+  worktree, and stores only short-lived machine-local claim records. `validate`
   lints metadata and reports excluded plans, stale dependency edges, and healed
   claims; it evaluates no baseline and compares no metadata across commits.
   `validate --lint-only` runs that lint alone: no scheduler guard, no storage,
@@ -52,8 +52,8 @@ never build or modify that output; source changes use the `/compile`
   primary tip, and evaluates eligibility, dependency blocking, and healing
   against the primary tip so a behind session never heals a peer's claim or
   claims past a prerequisite landed after its baseline, while reading the exact
-  bytes the selector uses from the session tree. A session Coretide clone's
-  `HEAD` must stand in the same relation to the primary Coretide `HEAD`, whose
+  bytes the selector uses from the session tree. Each session private project
+  clone's `HEAD` must stand in the same relation to its primary `HEAD`, whose
   Plans join the primary tip whether or not the session holds a clone.
   WorktreeCli alone compares a targeted request with an existing session claim:
   `claim-status --plan` and `claim-next --plan` return `claim-plan-mismatch`
@@ -61,10 +61,10 @@ never build or modify that output; source changes use the `/compile`
   claim unchanged. Targeted `claim-next --plan` accepts
   `--allow-agent-cli-mismatch` to override an `agentCli` lock under those
   scheduler rules (otherwise reporting `agentCliLock` on `none` only when the
-  CLI lock caused the refusal). `complete` and `reject` rewrite the markers of
-  direct dependency children (preserving `agentCli`), delete the target Plan
-  file, and report every changed path; `reject` additionally requires
-  `--user-authorized-rejection`.
+  CLI lock caused the refusal). `complete` and `reject` delete only the target
+  Plan file (leaving any child Plan's `dependsOn` list intact as a satisfied
+  stale edge) and report the deleted path in `changedPaths`; `reject`
+  additionally requires `--user-authorized-rejection`.
 - `build` prints one `broken-engine-build-result/v1` JSON object to stdout;
   human progress goes to stderr. It retains the combined MSBuild stream in the
   invoking worktree's ignored `Temp\AgentBuildLogs\` path and parses structured
@@ -107,16 +107,11 @@ Every scheduler change runs under the scheduler guard — a lock only one
 scheduler change holds at a time — and waits up to `kiSchedulerGuardWaitSeconds`
 for it: contention alone reports `busy` as a state conflict, while an unusable
 lock file or its storage reports `guard-unavailable` as an OS failure. Before
-rewriting Plan files or deleting the target Plan, scheduler changes stop with a
-state conflict when an existing non-guidance child's dependency relation is
-unknown, when a known direct child carries invalid metadata, or when the target
-file exists untracked; known unrelated invalid Plans, guidance, and tracked
-missing files do not block. `complete` and `reject` write each child marker
-directly and delete the target last, and a later write or delete failure is an
-OS-failure error (`rewrite-failed`, `delete-failed`) that can leave earlier
-child rewrites in place and the failed child empty or partly written in the
-session worktree; restore the session's changed Plan files with Git, then rerun.
-Never broadly delete coordination state.
+deleting the target Plan, `complete` and `reject` check the target's exact
+literal path in its owning repository's Git index and stop with a state conflict
+(`plan-untracked`) when the target file exists untracked; an already absent
+target is skipped idempotently, and a failed delete returns an OS-failure error
+(`delete-failed`). Never broadly delete coordination state.
 
 ## Project Ownership
 

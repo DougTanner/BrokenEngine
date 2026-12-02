@@ -1,8 +1,8 @@
 
 # Single pre-approval mutation boundary for a session landing.
-# Invoked once per landing after reconciliation has produced the final clean
-# session tree, with the same identities, branches, and expected tips required by
-# the shared structural sanity check.
+# Invoked after reconciliation has produced the final clean session tree (and
+# re-invoked after an overlap-recovery rebase), with the same identities,
+# branches, and expected tips required by the shared structural sanity check.
 #
 # The command validates the original candidate, collapses a linear multi-commit
 # session range to one deterministic tree-identical commit with the session's
@@ -22,11 +22,12 @@
 # `candidate.commit` naming the exact same validated approval and landing
 # candidate. The tree identity checks preserve
 # content across a squash; the returned tip replaces the pre-squash session tip in
-# every approval-bound field. A primary advance does not move the candidate's
-# merge-base parent and does not rerun this script; landing replays the approved
-# candidate onto the live primary tip. A preparation blocker leaves primary
-# unchanged; if a replacement occurred, rollback: restored-original is required
-# before retrying from current state.
+# every approval-bound field. A non-overlapping primary advance does not move
+# the candidate's merge-base parent and does not rerun this script; landing
+# replays the approved candidate onto the live primary tip, whereas overlap
+# recovery re-invokes this script after its rebase. A preparation blocker leaves
+# primary unchanged; if a replacement occurred, rollback: restored-original is
+# required before retrying from current state.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory)][string] $CurrentWorktree,
@@ -328,6 +329,36 @@ try
 	$script:OriginalTip = $actualTip
 	$result.tips.originalSession = $actualTip
 	$result.tips.primary = $ExpectedPrimaryTip
+
+	# A primary rewrite that drops the session baseline from primary's history lowers the merge-base
+	# below it, so the squash would absorb the rewritten-away primary commits and leave a parent the
+	# later primary movement check accepts. The ancestry operand is the context's own PrimaryTip, the
+	# tip the context tested a recorded baseline against. Once the pre-rewrite tip has expired from
+	# primary's reflog the context falls back to a baseline that passes this test, so a recorded
+	# baseline the context dropped as orphaned also refuses.
+	Import-Module (Join-Path (Split-Path -Parent $workflowModule) 'AgentWorktreeSession.psm1') -Force -DisableNameChecking
+	$context = Get-AgentWorktreeSessionContext -Worktree $script:CurrentIdentity
+	$ancestry = Invoke-FinalizeNativeText 'git.exe' @('-C', $script:CurrentIdentity, 'merge-base', '--is-ancestor', $context.Baseline, $context.PrimaryTip) $script:CurrentIdentity
+	if ($ancestry.ExitCode -ne 0 -and $ancestry.ExitCode -ne 1)
+	{
+		throw "Session baseline ancestry test failed with exit $($ancestry.ExitCode): $($ancestry.Stderr.Trim())"
+	}
+	if ($null -ne $context.OrphanedBaseline -or $ancestry.ExitCode -eq 1)
+	{
+		# A baseline that passed the ancestry test was the fallback the repair's own fork-point lookup
+		# also reaches, so the repair cannot recover the orphaned one.
+		$offPrimary = if ($null -ne $context.OrphanedBaseline) { $context.OrphanedBaseline } else { $context.Baseline }
+		$message = "Session baseline '$offPrimary' is not an ancestor of primary tip '$($context.PrimaryTip)'; primary history was rewritten"
+		if ($ancestry.ExitCode -eq 0)
+		{
+			$message += " and its reflog no longer holds the pre-rewrite tip, so .agents/scripts/Repair-SessionForkPoint.ps1 returns fork-point.not-recoverable. Return that as a user blocker naming '$offPrimary' as the recorded baseline, which may predate the fork point, and '$actualTip' as the session tip."
+		}
+		else
+		{
+			$message += ". Repair with .agents/scripts/Repair-SessionForkPoint.ps1, then compare the replayed session against the pre-repair range '$($context.Baseline)'..'$actualTip' before rerunning."
+		}
+		Throw-Preparation 2 'git.baseline-not-in-primary' $message
+	}
 
 	# The squash grafts the session tree onto this base, so a base the session already contains
 	# can never drop intervening primary commits, and an advanced primary needs no rebase here:

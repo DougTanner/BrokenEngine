@@ -68,7 +68,7 @@ function Get-RefTip([string] $Repo) {
 function New-Case([string] $Name, [hashtable] $Files, [hashtable] $Binary = @{}) {
 	$repo = Join-Path $script:ScratchRoot $Name
 	New-ScratchRepo $repo
-	Write-Text "$repo/.gitignore" "Temp/`nProjects/Coretide/`n"
+	Write-Text "$repo/.gitignore" "Temp/`nProjects/Coretide/`nProjects/CoretideSurvivors/`n"
 	foreach ($path in $Files.Keys) {
 		$full = Join-Path $repo $path
 		New-Item -ItemType Directory -Force (Split-Path $full) | Out-Null
@@ -82,6 +82,18 @@ function New-Case([string] $Name, [hashtable] $Files, [hashtable] $Binary = @{})
 	git -C $repo add -A
 	git -C $repo commit -q -m baseline
 	return $repo
+}
+
+# A primary repository Name holding Files at B0 and a session worktree on a session branch with its worktree config.
+function New-SessionCase([string] $Name, [hashtable] $Files) {
+	$primary = New-Case $Name $Files
+	$b0 = (git -C $primary rev-parse HEAD).Trim()
+	git -C $primary config --local extensions.worktreeConfig true
+	$session = Join-Path $script:ScratchRoot "$Name-session"
+	git -C $primary worktree add -q -b "claude/$([guid]::NewGuid())" $session $b0 2>$null
+	git -C $session config --worktree brokenengine.session.targetBranch main
+	git -C $session config --worktree brokenengine.session.baseline $b0
+	return [pscustomobject] @{ Primary = $primary; Session = $session; B0 = $b0 }
 }
 
 function Start-Round([string] $Repo, [string] $Baseline, [int] $Tier, [string[]] $Extra = @()) {

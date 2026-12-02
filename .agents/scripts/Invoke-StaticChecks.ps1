@@ -23,18 +23,26 @@
 # `vcxproj-affinity` runs the project-pair validator (`-AllGameProjects`) when a discovered game project's
 # `.vcxproj`/`.vcxproj.filters`, a `.h`/`.cpp` under a discovered game project, `Engine/Source/`,
 # `Engine/Data/Shaders/`, or `Common/`, or the validator/affinity/discovery scripts change.
-# `review-round-scenarios` runs every case file under `ReviewRoundScenarios/` but `ScenarioCommon.ps1` at
-# once, each in its own subdirectory of one scratch directory under the worktree's `Temp/`, when a path
-# there or a script the cases run changes; a case still running `ReviewRoundScenarioDeadlineSeconds` after
-# the run started is stopped and blocks the row, so the run reports inside the host's foreground limit. The
+# `review-round-scenarios` runs every case file under `ReviewRoundScenarios/` but `ScenarioCommon.ps1`
+# with up to `ReviewRoundScenarioMaxConcurrency` cases at once, each in its own subdirectory of one scratch
+# directory under the worktree's `Temp/`, when a path there or a script the cases run changes; a case still
+# running `ReviewRoundScenarioDeadlineSeconds` after the run started is stopped and blocks the row, so the
+# run reports inside the host's foreground limit. The
 # row runs under a suite lock that the runner's runs share across the repository's worktrees under the same
 # Windows account (the mutex name carries the account SID and the Git common-directory hash): while another
 # such run holds it, the row waits inside that same deadline, and reports `blocked` with no case started only
-# when the deadline passes during the wait.
+# when the deadline passes during the wait. A case that exits non-zero or is stopped adds one failure entry
+# carrying `caseFile`, `exitCode` (`timeout` when stopped), `lastStep`, the last `## ` or `### ` heading line
+# the case printed, and `lastStderr`, the last non-empty line of its stderr, each `$null` when there is none.
 # `session-context` runs the `-RepositoryRoot` checkout's Write-SessionWorkflowContext.ps1 once when
 # `.agents/references/change-workflow.md`, `.agents/references/risk-tiers.md`, or the writer changes;
 # every writer run checks every part, so the row fails with the writer's stderr line on its exit 2 and is
 # blocked on any other non-zero exit.
+# `role-parity` triggers on any changed path (deletions and rename endpoints included) under
+# `.agents/agents/`, `.claude/agents/`, or `.codex/agents/`, and fails when any role present in one
+# directory is missing from another or differs on `name`, `description`, or whitespace-collapsed body
+# (comparing Markdown body after frontmatter against TOML `developer_instructions` minus the Codex
+# no-dispatch sentence).
 # `validate-skill`, `vcxproj-affinity`, and `session-context` compose existing scripts (the bundled skill
 # validator, the project-pair validator, and the session-context writer). The run reports results only — it
 # never decides whether a failing check blocks a slice and never edits a file. Every other row writes nothing to disk (GIT_OPTIONAL_LOCKS=0 keeps Git
@@ -49,11 +57,11 @@
 # an unexpected error exits 1 with status `error`. `-Head <commit>` selects the changed
 # files from a committed head instead of the working tree, and `-IncludeUntracked` adds the untracked
 # files when checking the working tree. `markdown-links`, `file-hygiene`, `line-length`,
-# `instruction-size`, `model-names`, `workflow-incidents`, and `comment-values` read content from that commit;
-# `validate-skill`, `vcxproj-affinity`, `review-round-scenarios`, and `session-context` run against the
-# working tree.
-# Every Git read of a Projects/Coretide/ entry runs in the session Coretide clone, against the inventory's
-# `coretide` baseline and head.
+# `instruction-size`, `model-names`, `workflow-incidents`, `comment-values`, and `role-parity` read content
+# from that commit; `validate-skill`, `vcxproj-affinity`, `review-round-scenarios`, and `session-context`
+# run against the working tree.
+# Every Git read of a Projects/<Name>/ private-project entry runs in that session clone, against the inventory's
+# `privateProjects.<Name>` baseline and head.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory)][string] $RepositoryRoot,
@@ -72,6 +80,7 @@ $script:MaximumLineLength = 500
 # Leaves the rest of the host's 600-second foreground command limit for stopping overdue cases, removing the
 # scratch directory, and writing the result.
 $script:ReviewRoundScenarioDeadlineSeconds = 540
+$script:ReviewRoundScenarioMaxConcurrency = 4
 
 $script:InventoryModule = Join-Path $PSScriptRoot 'SessionChangeInventory.psm1'
 $script:ValidateSkillScript = Join-Path $PSScriptRoot '../skills/external-skill-creator/scripts/Validate-Skill.ps1'
@@ -85,9 +94,8 @@ $script:Root = $null
 $script:HeadSha = ''
 $script:HeadPaths = $null
 $script:UntrackedPaths = @()
-# The session Coretide clone's Root, BaselineSha, HeadSha, and HeadPaths, or null.
-$script:Coretide = $null
-$script:CoretidePrefix = 'Projects/Coretide/'
+# Ordered map of Name -> { Name, Prefix, Root, BaselineSha, HeadSha, HeadPaths } for each session private project clone.
+$script:PrivateProjects = [ordered]@{}
 $script:WorkflowIncidentsPath = 'Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md'
 $script:HeadingSlugs = @{}
 # Inline markdown link: the target is everything up to the closing parenthesis or the optional title.
@@ -101,7 +109,7 @@ $script:CppTokenPattern = Get-AgentCppTokenPattern
 $script:CommentValuePattern = [regex]::new('\bk[a-z]*[A-Z]\w*\s*==?\s*-?[0-9]')
 
 $result = [ordered]@{
-	schemaVersion = 'broken-engine-static-checks/v11'
+	schemaVersion = 'broken-engine-static-checks/v13'
 	status = 'error'
 	code = 'internal.error'
 	message = 'Static checks did not run.'
@@ -165,8 +173,11 @@ function Invoke-StaticCheckGit([string[]] $Arguments, [switch] $RawStdout, [stri
 	return , $run.Stdout
 }
 
-function Test-CoretidePath([string] $Path) {
-	return $null -ne $script:Coretide -and $Path.StartsWith($script:CoretidePrefix, [StringComparison]::Ordinal)
+function Find-PrivateProjectForPath([string] $Path) {
+	foreach ($proj in $script:PrivateProjects.get_Values()) {
+		if ($Path.StartsWith($proj.Prefix, [StringComparison]::Ordinal)) { return $proj }
+	}
+	return $null
 }
 
 function Get-InventoryDocument() {
@@ -175,10 +186,9 @@ function Get-InventoryDocument() {
 	if ($IncludeUntracked) {
 		# The hygiene check enumerates the same untracked set for itself.
 		$script:UntrackedPaths = @((Invoke-StaticCheckGit @('ls-files', '--others', '--exclude-standard', '-z')) -split "`0" | Where-Object { -not [string]::IsNullOrEmpty($_) })
-		$coretideRoot = Get-AgentCoretideRepository $script:Root
-		if ($null -ne $coretideRoot) {
-			$script:UntrackedPaths += @((Invoke-StaticCheckGit @('ls-files', '--others', '--exclude-standard', '-z') -Root $coretideRoot) -split "`0" |
-				Where-Object { -not [string]::IsNullOrEmpty($_) } | ForEach-Object { $script:CoretidePrefix + $_ })
+		foreach ($repo in @(Get-AgentPrivateProjectRepositories $script:Root)) {
+			$script:UntrackedPaths += @((Invoke-StaticCheckGit @('ls-files', '--others', '--exclude-standard', '-z') -Root $repo.Root) -split "`0" |
+				Where-Object { -not [string]::IsNullOrEmpty($_) } | ForEach-Object { $repo.Prefix + $_ })
 		}
 		$inventoryParams.IncludeUntracked = $true
 	}
@@ -194,14 +204,15 @@ function Test-HeadPath([string] $Path) {
 	# A commit-valued head is answered from its tree, so a file the working tree happens to hold but
 	# that commit does not is never treated as present.
 	if ([string]::IsNullOrEmpty($script:HeadSha)) { return Test-Path -LiteralPath (Join-Path $script:Root ($Path -replace '/', [IO.Path]::DirectorySeparatorChar)) -PathType Leaf }
-	if (Test-CoretidePath $Path) {
-		if ($null -eq $script:Coretide.HeadPaths) {
-			$script:Coretide.HeadPaths = [Collections.Generic.HashSet[string]]::new([string[]] @())
-			foreach ($line in ((Invoke-StaticCheckGit @('ls-tree', '-r', '--name-only', '-z', $script:Coretide.HeadSha) -Root $script:Coretide.Root) -split "`0")) {
-				if (-not [string]::IsNullOrEmpty($line)) { [void] $script:Coretide.HeadPaths.Add($script:CoretidePrefix + $line) }
+	$proj = Find-PrivateProjectForPath $Path
+	if ($null -ne $proj) {
+		if ($null -eq $proj.HeadPaths) {
+			$proj.HeadPaths = [Collections.Generic.HashSet[string]]::new([string[]] @())
+			foreach ($line in ((Invoke-StaticCheckGit @('ls-tree', '-r', '--name-only', '-z', $proj.HeadSha) -Root $proj.Root) -split "`0")) {
+				if (-not [string]::IsNullOrEmpty($line)) { [void] $proj.HeadPaths.Add($proj.Prefix + $line) }
 			}
 		}
-		return $script:Coretide.HeadPaths.Contains($Path)
+		return $proj.HeadPaths.Contains($Path)
 	}
 	if ($null -eq $script:HeadPaths) {
 		$script:HeadPaths = [Collections.Generic.HashSet[string]]::new([string[]] @())
@@ -214,7 +225,8 @@ function Test-HeadPath([string] $Path) {
 
 function Get-HeadText([string] $Path) {
 	if ([string]::IsNullOrEmpty($script:HeadSha)) { return [IO.File]::ReadAllText((Join-Path $script:Root ($Path -replace '/', [IO.Path]::DirectorySeparatorChar)), $script:Utf8) }
-	if (Test-CoretidePath $Path) { return Invoke-StaticCheckGit @('show', "$($script:Coretide.HeadSha):$($Path.Substring($script:CoretidePrefix.Length))") -Root $script:Coretide.Root }
+	$proj = Find-PrivateProjectForPath $Path
+	if ($null -ne $proj) { return Invoke-StaticCheckGit @('show', "$($proj.HeadSha):$($Path.Substring($proj.Prefix.Length))") -Root $proj.Root }
 	return Invoke-StaticCheckGit @('show', "$($script:HeadSha):$Path")
 }
 
@@ -336,35 +348,23 @@ function Get-HeadSkillPackageName() {
 }
 
 function Invoke-ValidateSkillCheck([object] $Inventory) {
-	# Any changed file inside a skill package can invalidate that package, so the targets are derived from
-	# the package name on both sides of every changed path — a rename out of a package can break the
-	# package it left — instead of from the `skill` class, which covers SKILL.md alone. Get-ChangedPath is
-	# not reusable here: it drops deletions, and a deleted bundled file is exactly a case to catch.
+	# The changed packages are the inventory's triggers.validateSkill SKILL.md paths.
 	$sweepPaths = @('.agents/skills/external-skill-creator/scripts/Validate-Skill.ps1', '.agents/scripts/AgentScriptCommon.psm1')
-	$names = [Collections.Generic.List[string]]::new()
+	$paths = [Collections.Generic.List[string]]::new([string[]] @($Inventory.triggers.validateSkill))
 	$sweep = $false
 	foreach ($entry in $Inventory.entries) {
-		if ($sweepPaths -ccontains $entry.path -or $sweepPaths -ccontains $entry.oldPath) { $sweep = $true }
-		foreach ($side in @($entry.path, $entry.oldPath)) {
-			$name = Get-SkillPackageName $side
-			if ($null -ne $name -and -not $names.Contains($name)) { $names.Add($name) }
-		}
+		if ($sweepPaths -ccontains $entry.path -or $sweepPaths -ccontains $entry.oldPath) { $sweep = $true; break }
 	}
 	# A change to the validator or to the shared module it imports can change every package's verdict, so
-	# it sweeps the whole tree.
+	# it sweeps the whole tree. Only a package with a head-side SKILL.md is validatable; pointing the
+	# validator at a package directory without one is a setup error.
 	if ($sweep) {
-		foreach ($name in (Get-HeadSkillPackageName)) { if (-not $names.Contains($name)) { $names.Add($name) } }
+		foreach ($name in (Get-HeadSkillPackageName)) {
+			$path = ".agents/skills/$name/SKILL.md"
+			if ((Test-HeadPath $path) -and -not $paths.Contains($path)) { $paths.Add($path) }
+		}
 	}
-	# Only a package with a head-side SKILL.md is validatable; pointing the validator at a package
-	# directory without one is a setup error. Pinning the trigger after this test therefore keeps a diff
-	# that touches only such a directory from triggering the check at all.
-	$paths = [Collections.Generic.List[string]]::new()
-	foreach ($name in $names) {
-		$path = ".agents/skills/$name/SKILL.md"
-		if ((Test-HeadPath $path) -and -not $paths.Contains($path)) { $paths.Add($path) }
-	}
-	$triggered = $paths.Count -gt 0 -or [bool] $Inventory.triggers.validateSkill
-	if (-not $triggered) { return New-CheckRow 'validate-skill' $false 'skipped' $null }
+	if ($paths.Count -eq 0) { return New-CheckRow 'validate-skill' $false 'skipped' $null }
 	$failures = [Collections.Generic.List[object]]::new()
 	$status = 'pass'
 	foreach ($path in $paths) {
@@ -472,7 +472,7 @@ function Get-AddedLine([string[]] $DiffArguments, [string[]] $Paths, [string] $R
 }
 
 function Get-AddedLineRoute([object] $Inventory, [Collections.Generic.List[string]] $Paths) {
-	# Splits Paths into the untracked ones and the engine and Projects/Coretide/ diff pathspecs, a rename's
+	# Splits Paths into the untracked ones and the engine and per-private-project diff pathspecs, a rename's
 	# old side included. -M pairs a rename only when the pathspec holds both of its paths.
 	$entries = @{}
 	foreach ($entry in $Inventory.entries) { if ($entry.status -cne 'D') { $entries[$entry.path] = $entry } }
@@ -481,14 +481,18 @@ function Get-AddedLineRoute([object] $Inventory, [Collections.Generic.List[strin
 	$route = [pscustomobject] @{
 		Untracked = [Collections.Generic.List[string]]::new()
 		Pathspec = [Collections.Generic.List[string]]::new()
-		CoretidePathspec = [Collections.Generic.List[string]]::new()
+		PrivatePathspecs = [ordered]@{}
 	}
 	foreach ($path in $Paths) {
 		if ($untracked -ccontains $path) { $route.Untracked.Add($path); continue }
 		$sidePaths = @($path)
 		if ($null -ne $entries[$path].oldPath) { $sidePaths += $entries[$path].oldPath }
 		foreach ($sidePath in $sidePaths) {
-			if (Test-CoretidePath $sidePath) { $route.CoretidePathspec.Add($sidePath.Substring($script:CoretidePrefix.Length)) }
+			$proj = Find-PrivateProjectForPath $sidePath
+			if ($null -ne $proj) {
+				if (-not $route.PrivatePathspecs.Contains($proj.Name)) { $route.PrivatePathspecs[$proj.Name] = [Collections.Generic.List[string]]::new() }
+				$route.PrivatePathspecs[$proj.Name].Add($sidePath.Substring($proj.Prefix.Length))
+			}
 			else { $route.Pathspec.Add($sidePath) }
 		}
 	}
@@ -510,15 +514,17 @@ function Invoke-FileHygieneCheck([object] $Inventory) {
 
 	# Whitespace errors on added lines; -M keeps a renamed file's unchanged lines from counting as added.
 	Add-WhitespaceFailure (@('diff', '--check', '-M', '--no-color') + $diffArguments) 0 2 $failures
-	$coretideDiffArguments = @()
-	if ($null -ne $script:Coretide) {
-		$coretideDiffArguments = @($script:Coretide.BaselineSha)
-		if (-not [string]::IsNullOrEmpty($script:Coretide.HeadSha)) { $coretideDiffArguments += $script:Coretide.HeadSha }
-		Add-WhitespaceFailure (@('diff', '--check', '-M', '--no-color') + $coretideDiffArguments) 0 2 $failures $script:Coretide.Root $script:CoretidePrefix
+	$privateDiffArguments = @{}
+	foreach ($proj in $script:PrivateProjects.get_Values()) {
+		$pArgs = @($proj.BaselineSha)
+		if (-not [string]::IsNullOrEmpty($proj.HeadSha)) { $pArgs += $proj.HeadSha }
+		$privateDiffArguments[$proj.Name] = $pArgs
+		Add-WhitespaceFailure (@('diff', '--check', '-M', '--no-color') + $pArgs) 0 2 $failures $proj.Root $proj.Prefix
 	}
 	$nullDevice = if ($IsWindows) { 'NUL' } else { '/dev/null' }
 	foreach ($path in $untracked) {
-		if (Test-CoretidePath $path) { Add-WhitespaceFailure @('diff', '--no-index', '--check', '--no-color', '--', $nullDevice, $path.Substring($script:CoretidePrefix.Length)) 1 3 $failures $script:Coretide.Root $script:CoretidePrefix }
+		$proj = Find-PrivateProjectForPath $path
+		if ($null -ne $proj) { Add-WhitespaceFailure @('diff', '--no-index', '--check', '--no-color', '--', $nullDevice, $path.Substring($proj.Prefix.Length)) 1 3 $failures $proj.Root $proj.Prefix }
 		else { Add-WhitespaceFailure @('diff', '--no-index', '--check', '--no-color', '--', $nullDevice, $path) 1 3 $failures }
 	}
 
@@ -529,7 +535,10 @@ function Invoke-FileHygieneCheck([object] $Inventory) {
 	$glslRoute = Get-AddedLineRoute $Inventory (Get-ChangedPath $Inventory { param($entry) $entry.class -cin @('glsl', 'dual-language-header') })
 	# An empty pathspec would diff every path.
 	if ($glslRoute.Pathspec.Count -gt 0) { Add-AddedGlslIndentFailure $diffArguments ([string[]] $glslRoute.Pathspec) $failures }
-	if ($glslRoute.CoretidePathspec.Count -gt 0) { Add-AddedGlslIndentFailure $coretideDiffArguments ([string[]] $glslRoute.CoretidePathspec) $failures $script:Coretide.Root $script:CoretidePrefix }
+	foreach ($pName in $glslRoute.PrivatePathspecs.get_Keys()) {
+		$proj = $script:PrivateProjects[$pName]
+		Add-AddedGlslIndentFailure $privateDiffArguments[$pName] ([string[]] $glslRoute.PrivatePathspecs[$pName]) $failures $proj.Root $proj.Prefix
+	}
 
 	# File-level byte checks: gitlinks and symlinks carry no file bytes, and binary is Git's own decision.
 	$bytePaths = Get-ChangedPath $Inventory { param($entry) $entry.class -cne 'binary' -and $entry.current.mode -cin @('100644', '100755') }
@@ -537,13 +546,15 @@ function Invoke-FileHygieneCheck([object] $Inventory) {
 		$entry = $entries[$path]
 		# Plain assignments: an `if` expression would unroll the byte[] into the pipeline.
 		$head = $null
+		$headProj = Find-PrivateProjectForPath $path
 		if ([string]::IsNullOrEmpty($script:HeadSha)) { $head = [IO.File]::ReadAllBytes((Join-Path $script:Root ($path -replace '/', [IO.Path]::DirectorySeparatorChar))) }
-		elseif (Test-CoretidePath $path) { $head = Invoke-StaticCheckGit @('cat-file', 'blob', "$($script:Coretide.HeadSha):$($path.Substring($script:CoretidePrefix.Length))") -RawStdout -Root $script:Coretide.Root }
+		elseif ($null -ne $headProj) { $head = Invoke-StaticCheckGit @('cat-file', 'blob', "$($headProj.HeadSha):$($path.Substring($headProj.Prefix.Length))") -RawStdout -Root $headProj.Root }
 		else { $head = Invoke-StaticCheckGit @('cat-file', 'blob', "$($script:HeadSha):$path") -RawStdout }
 		$baseline = $null
 		if ($null -ne $entry.baseline) {
 			$baselinePath = if ($null -ne $entry.oldPath) { $entry.oldPath } else { $path }
-			if (Test-CoretidePath $baselinePath) { $baseline = Invoke-StaticCheckGit @('cat-file', 'blob', "$($script:Coretide.BaselineSha):$($baselinePath.Substring($script:CoretidePrefix.Length))") -RawStdout -Root $script:Coretide.Root }
+			$baseProj = Find-PrivateProjectForPath $baselinePath
+			if ($null -ne $baseProj) { $baseline = Invoke-StaticCheckGit @('cat-file', 'blob', "$($baseProj.BaselineSha):$($baselinePath.Substring($baseProj.Prefix.Length))") -RawStdout -Root $baseProj.Root }
 			else { $baseline = Invoke-StaticCheckGit @('cat-file', 'blob', "$($Inventory.baselineSha):$baselinePath") -RawStdout }
 		}
 		$text = $null
@@ -570,7 +581,7 @@ function Invoke-FileHygieneCheck([object] $Inventory) {
 }
 
 function Test-InstructionProsePath([string] $Path) {
-	# Ordinal, case-sensitive matches, so no Projects/Coretide/ path is in the set.
+	# Ordinal, case-sensitive matches, so no private project path is in the set.
 	return $Path -ceq 'AGENTS.md' -or $Path -cmatch '^\.(?:agents|claude)/.+\.md$' -or $Path -cmatch '^\.codex/agents/.+\.toml$'
 }
 
@@ -613,7 +624,7 @@ function Invoke-InstructionSizeCheck([object] $Inventory) {
 function Invoke-ModelNameCheck([object] $Inventory) {
 	$paths = Get-ChangedPath $Inventory { param($entry) Test-InstructionProsePath $entry.path }
 	if ($paths.Count -eq 0) { return New-CheckRow 'model-names' $false 'skipped' $null }
-	# Test-InstructionProsePath holds no Projects/Coretide/ path, so the Coretide pathspec stays empty.
+	# Test-InstructionProsePath holds no private project path, so private project pathspecs stay empty.
 	$route = Get-AddedLineRoute $Inventory $paths
 	$added = [Collections.Generic.List[object]]::new()
 	# Every line of an untracked path is added.
@@ -655,11 +666,12 @@ function Invoke-CommentValueCheck([object] $Inventory) {
 	if (-not [string]::IsNullOrEmpty($script:HeadSha)) { $diffArguments += $script:HeadSha }
 	# An empty pathspec would diff every path.
 	if ($route.Pathspec.Count -gt 0) { $added.AddRange((Get-AddedLine $diffArguments ([string[]] $route.Pathspec))) }
-	if ($route.CoretidePathspec.Count -gt 0) {
-		$coretideDiffArguments = @($script:Coretide.BaselineSha)
-		if (-not [string]::IsNullOrEmpty($script:Coretide.HeadSha)) { $coretideDiffArguments += $script:Coretide.HeadSha }
-		foreach ($line in (Get-AddedLine $coretideDiffArguments ([string[]] $route.CoretidePathspec) $script:Coretide.Root)) {
-			$added.Add([pscustomobject] @{ Path = $script:CoretidePrefix + $line.Path; Line = $line.Line; Text = $line.Text })
+	foreach ($pName in $route.PrivatePathspecs.get_Keys()) {
+		$proj = $script:PrivateProjects[$pName]
+		$pArgs = @($proj.BaselineSha)
+		if (-not [string]::IsNullOrEmpty($proj.HeadSha)) { $pArgs += $proj.HeadSha }
+		foreach ($line in (Get-AddedLine $pArgs ([string[]] $route.PrivatePathspecs[$pName]) $proj.Root)) {
+			$added.Add([pscustomobject] @{ Path = $proj.Prefix + $line.Path; Line = $line.Line; Text = $line.Text })
 		}
 	}
 	$failures = [Collections.Generic.List[object]]::new()
@@ -829,14 +841,16 @@ function Get-BaselineGameProjects() {
 			}
 		}
 	}
-	if ($null -ne $script:Coretide -and -not [string]::IsNullOrWhiteSpace($script:Coretide.BaselineSha)) {
-		$coretidePresent = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-		foreach ($line in ((Invoke-StaticCheckGit @('ls-tree', '-r', '--name-only', '-z', $script:Coretide.BaselineSha, '--', 'Platforms/VisualStudio2026/Coretide.vcxproj', 'Platforms/VisualStudio2026/CoretideServer.vcxproj') -Root $script:Coretide.Root) -split "`0")) {
-			if (-not [string]::IsNullOrEmpty($line)) { [void] $coretidePresent.Add($line) }
+	foreach ($proj in $script:PrivateProjects.get_Values()) {
+		if ([string]::IsNullOrWhiteSpace($proj.BaselineSha)) { continue }
+		$projPresent = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+		$clientRel = "Platforms/VisualStudio2026/$($proj.Name).vcxproj"
+		$serverRel = "Platforms/VisualStudio2026/$($proj.Name)Server.vcxproj"
+		foreach ($line in ((Invoke-StaticCheckGit @('ls-tree', '-r', '--name-only', '-z', $proj.BaselineSha, '--', $clientRel, $serverRel) -Root $proj.Root) -split "`0")) {
+			if (-not [string]::IsNullOrEmpty($line)) { [void] $projPresent.Add($line) }
 		}
-		if ($coretidePresent.Contains('Platforms/VisualStudio2026/Coretide.vcxproj') -and
-			$coretidePresent.Contains('Platforms/VisualStudio2026/CoretideServer.vcxproj')) {
-			[void] $names.Add('Coretide')
+		if ($projPresent.Contains($clientRel) -and $projPresent.Contains($serverRel)) {
+			[void] $names.Add($proj.Name)
 		}
 	}
 	return @($names)
@@ -944,7 +958,10 @@ function Test-ReviewRoundScenarioTriggerPath([string] $Path) {
 		'.agents/scripts/Get-SessionChangeInventory.ps1',
 		'.agents/scripts/Repair-SessionForkPoint.ps1',
 		'.agents/skills/sweep/scripts/Invoke-Sweep.ps1',
-		'.agents/skills/finalize-changes/scripts/Invoke-FinalizeCoretide.ps1',
+		'.agents/skills/finalize-changes/scripts/Invoke-FinalizePrivateProject.ps1',
+		'.agents/skills/finalize-changes/scripts/Invoke-FinalizeApprovalPreparation.ps1',
+		'.agents/skills/finalize-changes/scripts/Invoke-AgentToolsPromotion.ps1',
+		'.agents/skills/reset-worktree/scripts/Reset-AgentWorktree.ps1',
 		'.agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1'
 	)
 	if ($scenarioScripts -icontains $Path) { return $true }
@@ -987,35 +1004,70 @@ function Invoke-ReviewRoundScenarioCheck([object] $Inventory) {
 		}
 		$runs = [Collections.Generic.List[object]]::new()
 		try {
-			# Every case starts before the row waits on any, so the run takes as long as its slowest case.
-			foreach ($case in $cases) {
-				$directory = Join-Path $scratch $case.BaseName
-				[void] [IO.Directory]::CreateDirectory($directory)
-				$stdout = Join-Path $directory 'stdout.txt'
-				# Start-Process joins ArgumentList with spaces, so each path is quoted here.
-				$process = Start-Process (Get-StaticCheckShell) -PassThru -NoNewWindow -WorkingDirectory $script:Root `
-					-Environment @{ GIT_OPTIONAL_LOCKS = '0' } -RedirectStandardOutput $stdout -RedirectStandardError (Join-Path $directory 'stderr.txt') `
-					-ArgumentList @('-NoProfile', '-NonInteractive', '-File', "`"$($case.FullName)`"", '-ScratchRoot', "`"$directory`"")
-				$runs.Add([pscustomobject] @{ Name = $case.Name; Process = $process; Stdout = $stdout; TimedOut = $false })
-			}
-			foreach ($run in $runs) {
-				$remaining = [math]::Max(0, $script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds)
-				if ($run.Process.WaitForExit([int] $remaining)) { continue }
-				$run.TimedOut = $true
-				$run.Process.Kill($true)
-				$run.Process.WaitForExit()
+			# Cap concurrent scenario processes so Windows Git/process I/O stays inside the shared deadline.
+			$active = [Collections.Generic.List[object]]::new()
+			$nextIndex = 0
+			while ($nextIndex -lt $cases.Count -or $active.Count -gt 0) {
+				$remainingMs = $script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds
+				if ($remainingMs -le 0) {
+					foreach ($run in $active) {
+						if ($run.Process.HasExited) {
+							$run.Process.WaitForExit()
+							continue
+						}
+						$run.TimedOut = $true
+						$run.Process.Kill($true)
+						$run.Process.WaitForExit()
+					}
+					$active.Clear()
+					while ($nextIndex -lt $cases.Count) {
+						$runs.Add([pscustomobject] @{ Name = $cases[$nextIndex].Name; Process = $null; Stdout = $null; Stderr = $null; TimedOut = $true })
+						$nextIndex++
+					}
+					break
+				}
+				while ($active.Count -lt $script:ReviewRoundScenarioMaxConcurrency -and $nextIndex -lt $cases.Count) {
+					$case = $cases[$nextIndex++]
+					$directory = Join-Path $scratch $case.BaseName
+					[void] [IO.Directory]::CreateDirectory($directory)
+					$stdout = Join-Path $directory 'stdout.txt'
+					$stderr = Join-Path $directory 'stderr.txt'
+					# Start-Process joins ArgumentList with spaces, so each path is quoted here.
+					$process = Start-Process (Get-StaticCheckShell) -PassThru -NoNewWindow -WorkingDirectory $script:Root `
+						-Environment @{ GIT_OPTIONAL_LOCKS = '0' } -RedirectStandardOutput $stdout -RedirectStandardError $stderr `
+						-ArgumentList @('-NoProfile', '-NonInteractive', '-File', "`"$($case.FullName)`"", '-ScratchRoot', "`"$directory`"")
+					$run = [pscustomobject] @{ Name = $case.Name; Process = $process; Stdout = $stdout; Stderr = $stderr; TimedOut = $false }
+					$runs.Add($run)
+					$active.Add($run)
+				}
+				for ($i = $active.Count - 1; $i -ge 0; $i--) {
+					if ($active[$i].Process.HasExited) {
+						$active[$i].Process.WaitForExit()
+						$active.RemoveAt($i)
+					}
+				}
+				if ($active.Count -gt 0 -and ($active.Count -ge $script:ReviewRoundScenarioMaxConcurrency -or $nextIndex -ge $cases.Count)) {
+					Start-Sleep -Milliseconds ([int] [math]::Min(100, $remainingMs))
+				}
 			}
 			# A case that exits non-zero or is stopped is blocked whatever FAIL lines it printed.
 			$status = 'pass'
 			$passCount = 0
 			foreach ($run in $runs) {
-				$lines = @(Get-Content -LiteralPath $run.Stdout)
+				$lines = @(if ($null -ne $run.Stdout -and (Test-Path -LiteralPath $run.Stdout)) { Get-Content -LiteralPath $run.Stdout })
 				$passCount += @($lines | Where-Object { $_.StartsWith('PASS:') }).Count
 				$failLines = @($lines | Where-Object { $_.StartsWith('FAIL:') })
 				foreach ($line in $failLines) { $failures.Add([ordered]@{ caseFile = $run.Name; assertion = $line.Substring('FAIL:'.Length).Trim() }) }
-				if ($run.TimedOut -or $run.Process.ExitCode -ne 0) {
+				if ($run.TimedOut -or ($null -ne $run.Process -and $run.Process.ExitCode -ne 0)) {
 					$exitCode = if ($run.TimedOut) { 'timeout' } else { $run.Process.ExitCode }
-					$failures.Add([ordered]@{ caseFile = $run.Name; exitCode = $exitCode })
+					$headings = @($lines | Where-Object { $_.StartsWith('## ') -or $_.StartsWith('### ') })
+					$stderrLines = @(if ($null -ne $run.Stderr -and (Test-Path -LiteralPath $run.Stderr)) { Get-Content -LiteralPath $run.Stderr | Where-Object { $_.Trim().Length -gt 0 } })
+					$failures.Add([ordered]@{
+						caseFile = $run.Name
+						exitCode = $exitCode
+						lastStep = if ($headings.Count -gt 0) { $headings[-1].Trim() } else { $null }
+						lastStderr = if ($stderrLines.Count -gt 0) { $stderrLines[-1].Trim() } else { $null }
+					})
 					$status = 'blocked'
 				}
 				elseif ($failLines.Count -gt 0 -and $status -cne 'blocked') { $status = 'fail' }
@@ -1024,7 +1076,7 @@ function Invoke-ReviewRoundScenarioCheck([object] $Inventory) {
 		finally {
 			# A case left running by an exception above would hold files in the scratch directory.
 			foreach ($run in $runs) {
-				if ($run.Process.HasExited) { continue }
+				if ($null -eq $run.Process -or $run.Process.HasExited) { continue }
 				$run.Process.Kill($true)
 				$run.Process.WaitForExit()
 			}
@@ -1061,6 +1113,206 @@ function Invoke-SessionContextCheck([object] $Inventory) {
 	return New-CheckRow 'session-context' $true $status ([ordered]@{ exitCode = $run.ExitCode; message = $run.Stderr.Trim() })
 }
 
+function Test-RoleParityPath([string] $Path) {
+	if ([string]::IsNullOrEmpty($Path)) { return $false }
+	return $Path.StartsWith('.agents/agents/', [StringComparison]::Ordinal) -or
+		$Path.StartsWith('.claude/agents/', [StringComparison]::Ordinal) -or
+		$Path.StartsWith('.codex/agents/', [StringComparison]::Ordinal)
+}
+
+function ConvertFrom-RoleYamlScalar([string] $Value) {
+	if ($Value.StartsWith("'", [StringComparison]::Ordinal)) {
+		if ($Value.Length -lt 2 -or -not $Value.EndsWith("'", [StringComparison]::Ordinal)) { return $null }
+		$inner = $Value.Substring(1, $Value.Length - 2)
+		if (($inner.Replace("''", '')).Contains("'")) { return $null }
+		return $inner.Replace("''", "'")
+	}
+	if (-not $Value.StartsWith('"', [StringComparison]::Ordinal)) { return $Value }
+	if ($Value.Length -lt 2 -or -not $Value.EndsWith('"', [StringComparison]::Ordinal)) { return $null }
+	$inner = $Value.Substring(1, $Value.Length - 2)
+	$builder = [Text.StringBuilder]::new($inner.Length)
+	for ($i = 0; $i -lt $inner.Length; $i++) {
+		$ch = $inner[$i]
+		if ($ch -eq '"') { return $null }
+		if ($ch -ne '\') {
+			[void] $builder.Append($ch)
+			continue
+		}
+		if ($i + 1 -ge $inner.Length) { return $null }
+		$i++
+		switch -CaseSensitive ([string] $inner[$i]) {
+			'0' { [void] $builder.Append([char] 0) }
+			'a' { [void] $builder.Append("`a") }
+			'b' { [void] $builder.Append("`b") }
+			't' { [void] $builder.Append("`t") }
+			"`t" { [void] $builder.Append("`t") }
+			'n' { [void] $builder.Append("`n") }
+			'v' { [void] $builder.Append("`v") }
+			'f' { [void] $builder.Append("`f") }
+			'r' { [void] $builder.Append("`r") }
+			'e' { [void] $builder.Append("`e") }
+			' ' { [void] $builder.Append(' ') }
+			'"' { [void] $builder.Append('"') }
+			'/' { [void] $builder.Append('/') }
+			'\' { [void] $builder.Append('\') }
+			'N' { [void] $builder.Append([char] 0x0085) }
+			'_' { [void] $builder.Append([char] 0x00A0) }
+			'L' { [void] $builder.Append([char] 0x2028) }
+			'P' { [void] $builder.Append([char] 0x2029) }
+			'x' {
+				if ($i + 2 -ge $inner.Length) { return $null }
+				$hex = $inner.Substring($i + 1, 2)
+				if ($hex -cnotmatch '^[0-9A-Fa-f]{2}\z') { return $null }
+				[void] $builder.Append([char] [Convert]::ToUInt32($hex, 16))
+				$i += 2
+			}
+			'u' {
+				if ($i + 4 -ge $inner.Length) { return $null }
+				$hex = $inner.Substring($i + 1, 4)
+				if ($hex -cnotmatch '^[0-9A-Fa-f]{4}\z') { return $null }
+				$codePoint = [Convert]::ToUInt32($hex, 16)
+				if ($codePoint -ge 0xD800u -and $codePoint -le 0xDFFFu) { return $null }
+				[void] $builder.Append([char]::ConvertFromUtf32([int] $codePoint))
+				$i += 4
+			}
+			'U' {
+				if ($i + 8 -ge $inner.Length) { return $null }
+				$hex = $inner.Substring($i + 1, 8)
+				if ($hex -cnotmatch '^[0-9A-Fa-f]{8}\z') { return $null }
+				$codePoint = [Convert]::ToUInt32($hex, 16)
+				if ($codePoint -gt 0x10FFFFu -or ($codePoint -ge 0xD800u -and $codePoint -le 0xDFFFu)) { return $null }
+				[void] $builder.Append([char]::ConvertFromUtf32([int] $codePoint))
+				$i += 8
+			}
+			default { return $null }
+		}
+	}
+	return $builder.ToString()
+}
+
+function ConvertFrom-RoleMarkdown([string] $Text) {
+	$lines = ($Text -replace "`r`n?", "`n") -split "`n"
+	if ($lines.Count -lt 3 -or $lines[0].Trim() -cne '---') { return $null }
+	$closing = -1
+	for ($index = 1; $index -lt $lines.Count; $index++) {
+		if ($lines[$index].Trim() -ceq '---') { $closing = $index; break }
+	}
+	if ($closing -lt 0) { return $null }
+	$fields = @{}
+	for ($index = 1; $index -lt $closing; $index++) {
+		if ($lines[$index] -cmatch '^([A-Za-z0-9_-]+):\s*(.*)$') {
+			$decoded = ConvertFrom-RoleYamlScalar ($Matches[2].Trim())
+			if ($null -eq $decoded) { return $null }
+			$fields[$Matches[1]] = $decoded
+		}
+	}
+	if (-not $fields.ContainsKey('name') -or -not $fields.ContainsKey('description')) { return $null }
+	$bodyLines = if ($closing + 1 -lt $lines.Count) { $lines[($closing + 1)..($lines.Count - 1)] } else { @() }
+	$body = (($bodyLines -join ' ').Trim() -replace '\s+', ' ')
+	return [ordered]@{ name = $fields['name']; description = $fields['description']; body = $body }
+}
+
+function ConvertFrom-RoleToml([string] $Text) {
+	$fields = ConvertFrom-AgentTomlBasicStrings $Text
+	if (-not $fields.ContainsKey('name') -or -not $fields.ContainsKey('description') -or -not $fields.ContainsKey('developer_instructions')) { return $null }
+	$body = $fields['developer_instructions'].Value -replace 'Never dispatch another agent; return delegated work to the caller\.', ''
+	$body = ($body.Trim() -replace '\s+', ' ')
+	return [ordered]@{ name = $fields['name'].Value; description = $fields['description'].Value; body = $body }
+}
+
+function Invoke-RoleParityCheck([object] $Inventory) {
+	# Inspect entries directly (including D deletions and R rename endpoints) because Get-ChangedPath skips D.
+	$triggered = $false
+	foreach ($entry in $Inventory.entries) {
+		if ((Test-RoleParityPath $entry.path) -or (Test-RoleParityPath $entry.oldPath)) {
+			$triggered = $true
+			break
+		}
+	}
+	if (-not $triggered) { return New-CheckRow 'role-parity' $false 'skipped' $null }
+
+	$hosts = @(
+		[ordered]@{ name = 'agents'; dir = '.agents/agents'; ext = '.md'; kind = 'markdown' }
+		[ordered]@{ name = 'claude'; dir = '.claude/agents'; ext = '.md'; kind = 'markdown' }
+		[ordered]@{ name = 'codex'; dir = '.codex/agents'; ext = '.toml'; kind = 'toml' }
+	)
+	$presentByHost = @{}
+	foreach ($hostSpec in $hosts) {
+		$presentByHost[$hostSpec.name] = [Collections.Generic.HashSet[string]]::new([string[]] @())
+	}
+	$roleSet = [Collections.Generic.HashSet[string]]::new([string[]] @())
+
+	if ([string]::IsNullOrEmpty($script:HeadSha)) {
+		foreach ($hostSpec in $hosts) {
+			$directory = Join-Path $script:Root ($hostSpec.dir -replace '/', [IO.Path]::DirectorySeparatorChar)
+			if (-not (Test-Path -LiteralPath $directory -PathType Container)) { continue }
+			foreach ($file in (Get-ChildItem -LiteralPath $directory -File)) {
+				if ($file.Extension -ine $hostSpec.ext) { continue }
+				[void] $presentByHost[$hostSpec.name].Add($file.BaseName)
+				[void] $roleSet.Add($file.BaseName)
+			}
+		}
+	}
+	else {
+		# Asking for any path fills the cached head path set this enumeration then reads.
+		[void] (Test-HeadPath '.agents/agents')
+		foreach ($path in $script:HeadPaths) {
+			foreach ($hostSpec in $hosts) {
+				$prefix = "$($hostSpec.dir)/"
+				if (-not $path.StartsWith($prefix, [StringComparison]::Ordinal)) { continue }
+				$leaf = $path.Substring($prefix.Length)
+				if ($leaf.Contains('/') -or -not $leaf.EndsWith($hostSpec.ext, [StringComparison]::OrdinalIgnoreCase)) { continue }
+				$roleName = $leaf.Substring(0, $leaf.Length - $hostSpec.ext.Length)
+				if ([string]::IsNullOrEmpty($roleName)) { continue }
+				[void] $presentByHost[$hostSpec.name].Add($roleName)
+				[void] $roleSet.Add($roleName)
+			}
+		}
+	}
+
+	$roleNames = @($roleSet | Sort-Object)
+	$failures = [Collections.Generic.List[object]]::new()
+	foreach ($roleName in $roleNames) {
+		$parsed = [Collections.Generic.List[object]]::new()
+		foreach ($hostSpec in $hosts) {
+			$path = "$($hostSpec.dir)/$roleName$($hostSpec.ext)"
+			if (-not $presentByHost[$hostSpec.name].Contains($roleName)) {
+				$failures.Add([ordered]@{ role = $roleName; host = $hostSpec.name; path = $path; field = 'file'; message = "Role '$roleName' is missing '$path'." })
+				continue
+			}
+			$text = Get-HeadText $path
+			$info = if ($hostSpec.kind -ceq 'markdown') { ConvertFrom-RoleMarkdown $text } else { ConvertFrom-RoleToml $text }
+			if ($null -eq $info) {
+				$failures.Add([ordered]@{ role = $roleName; host = $hostSpec.name; path = $path; field = 'parse'; message = "Could not parse role '$roleName' from '$path'." })
+				continue
+			}
+			$parsed.Add([ordered]@{ host = $hostSpec.name; path = $path; info = $info })
+		}
+		if ($parsed.Count -lt 2) { continue }
+		foreach ($field in @('name', 'description', 'body')) {
+			$expected = $parsed[0].info[$field]
+			$mismatched = [Collections.Generic.List[string]]::new()
+			for ($index = 1; $index -lt $parsed.Count; $index++) {
+				if ($parsed[$index].info[$field] -cne $expected) {
+					$mismatched.Add($parsed[$index].path)
+				}
+			}
+			if ($mismatched.Count -gt 0) {
+				$failures.Add([ordered]@{
+					role = $roleName
+					field = $field
+					reference = $parsed[0].path
+					mismatched = [string[]] $mismatched.ToArray()
+					message = "Role '$roleName' differs on '$field' between '$($parsed[0].path)' and $($mismatched -join ', ')."
+				})
+			}
+		}
+	}
+
+	$status = if ($failures.Count -eq 0) { 'pass' } else { 'fail' }
+	return New-CheckRow 'role-parity' $true $status ([ordered]@{ roleCount = $roleNames.Count; failureCount = $failures.Count; failures = [object[]] $failures.ToArray() })
+}
+
 try {
 	$script:Root = Get-AgentCanonicalPath $RepositoryRoot
 	if (-not (Test-Path -LiteralPath $script:Root -PathType Container)) {
@@ -1075,12 +1327,20 @@ try {
 	Import-Module $script:InventoryModule -Force
 	$inventory = Get-InventoryDocument
 	$script:HeadSha = if ([string]::IsNullOrWhiteSpace($inventory.headSha)) { '' } else { $inventory.headSha }
-	if ($null -ne $inventory.coretide) {
-		$script:Coretide = @{
-			Root = Get-AgentCoretideRepository $script:Root
-			BaselineSha = $inventory.coretide.baselineSha
-			HeadSha = if ([string]::IsNullOrWhiteSpace($inventory.coretide.headSha)) { '' } else { $inventory.coretide.headSha }
-			HeadPaths = $null
+	$script:PrivateProjects = [ordered]@{}
+	if ($null -ne $inventory.privateProjects) {
+		foreach ($repo in @(Get-AgentPrivateProjectRepositories $script:Root)) {
+			if ($inventory.privateProjects.Contains($repo.Name)) {
+				$entry = $inventory.privateProjects[$repo.Name]
+				$script:PrivateProjects[$repo.Name] = @{
+					Name = $repo.Name
+					Prefix = $repo.Prefix
+					Root = $repo.Root
+					BaselineSha = $entry.baselineSha
+					HeadSha = if ([string]::IsNullOrWhiteSpace($entry.headSha)) { '' } else { $entry.headSha }
+					HeadPaths = $null
+				}
+			}
 		}
 	}
 
@@ -1097,6 +1357,7 @@ try {
 		(Invoke-VcxprojAffinityCheck $inventory)
 		(Invoke-ReviewRoundScenarioCheck $inventory)
 		(Invoke-SessionContextCheck $inventory)
+		(Invoke-RoleParityCheck $inventory)
 	)
 	$result.checks = [object[]] $checks
 	$triggeredStatuses = @($checks | Where-Object { $_.triggered } | ForEach-Object { $_.status })

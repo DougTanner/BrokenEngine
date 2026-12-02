@@ -799,7 +799,7 @@ function Restore-FinalizeBranch([string] $Repository, [string] $Branch, [string]
 }
 
 # Only a clean rebase whose patch is provably identical to the confirmed one becomes the new
-# candidate, so neither engine nor Coretide landing can advance primary with unconfirmed bytes.
+# candidate, so neither engine nor private-project landing can advance primary with unconfirmed bytes.
 function Invoke-FinalizeVerifiedRebase {
 	[CmdletBinding()] param(
 		[Parameter(Mandatory)][string] $Repository,

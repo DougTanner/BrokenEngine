@@ -35,9 +35,12 @@ settled rows leave the log, and uncertain rows go to the user.
    - Return the `Row verdicts` field
      `.agents/skills/refactor-candidates/SKILL.md` `## Handoff` declares.
 
-3. Read the code each `rejected` verdict cites, because deletion loses the row
-   from the log. Done when each citation supports its reason, or its row has
-   become an open decision asking the user what the citation failed to show.
+3. When the step 2 handoff holds a `rejected` verdict, dispatch one `locator`
+   that quotes each line every `rejected` verdict cites, and judge each reason
+   from the quotes, because deletion loses the row from the log. Done when each
+   citation supports its reason, or its row has become an open decision asking
+   the user what the citation failed to show; with no `rejected` verdict, done
+   with no dispatch.
 4. Edit the log to remove every row with a `planned`, `duplicate of`, or
    supported `rejected` verdict, leaving each open decision's row. Done when
    only those rows remain under `## Entries`.
@@ -57,9 +60,11 @@ settled rows leave the log, and uncertain rows go to the user.
      the user.
    - Main removes a declined row; an unanswered row stays.
 
-7. Carry the change through the Change Workflow from its
-   `Run targeted pre-review checks` step. Done when `/finalize-changes` has
-   landed it with the user's confirmation, or the user declined landing.
+7. Carry the change as the side-workflow paragraph of
+   [`change-workflow.md`](../../references/change-workflow.md)
+   `## IMPORTANT: Change Workflow` states. Done when `/finalize-changes` has
+   landed it with the user's confirmation, the user declined landing, or that
+   paragraph ended the run without landing.
 
 ## Handoff
 
@@ -77,4 +82,4 @@ the first line of its log row:
 ## Rules
 
 - Leave the row investigation to the worker: main reads only the log and the
-  citations step 3 checks.
+  step 3 `locator` quotes.

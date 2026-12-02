@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-30T21:12:58.861Z","dependsOn":["Documents/Plans/ChangeWorkflow/FixReviewRoundRuleDefects.md"]} -->
+<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-30T21:12:58.861Z","dependsOn":[]} -->
 # Align review, fix, and follow-up skill text with the review-round loop
 
 ## Context
@@ -9,7 +9,8 @@ the review-round loop the step script
 (`.agents/scripts/Get-ChangeWorkflowSteps.ps1`) drives, or that a delegated
 worker or main cannot follow. Each defect below was confirmed from source at
 e1c6ef90f; line numbers are at that commit. The step-script and round-planner
-side of the loop is `FixReviewRoundRuleDefects.md`, which this Plan depends on.
+side of the loop is `.agents/scripts/Get-ChangeWorkflowSteps.ps1` and
+`.agents/scripts/SessionChangeInventory.psm1`.
 
 1. Propagation fields nothing acts on. `resolve-findings/SKILL.md:70-71` and
    `implement-plan/SKILL.md:63-64` (with `implement-plan/references/worker.md`
@@ -224,8 +225,9 @@ build or live verification.
 ## Out of scope
 
 - Step script, round planner, scenario, close-instruction, diagnosis-row,
-  skill-validation-row, rerun, and follow-up-timing changes:
-  `FixReviewRoundRuleDefects.md`.
+  skill-validation-row, rerun, and follow-up-timing changes, which the step
+  script, the round planner, and `change-workflow.md` Steps 4, 6, and 8
+  already carry.
 - Round cost changes: `CutReviewRoundCost.md`.
 - Whether check-round Medium findings are filed at all; no Plan in this series
   plans that question.

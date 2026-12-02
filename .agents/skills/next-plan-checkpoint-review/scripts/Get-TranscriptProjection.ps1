@@ -129,7 +129,7 @@ $script:SmallReadMaxLines = 60
 $script:SmallReadMaxChars = 4000
 # Small main-readable workflow-reference floor and allowlisted main-owned `.agents/references/` docs.
 $script:WorkflowRefMaxChars = 20000
-$script:MainOwnedReferenceDocs = @('authority-order.md', 'codex-bridge.md', 'execution-card.md', 'subagent-handoff.md', 'subagent-reporting.md')
+$script:MainOwnedReferenceDocs = @('authority-order.md', 'codex-bridge.md', 'execution-card.md', 'plan-alternatives.md', 'subagent-handoff.md', 'subagent-reporting.md')
 # Repository skills root and per-skill caches for the public subagent `SKILL.md` and main-session skill reference checks.
 $script:SkillsRoot = Join-Path $PSScriptRoot '..\..'
 $script:PublicSubagentSkillCache = @{}

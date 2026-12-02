@@ -52,7 +52,7 @@ The reviewer runs this region inventory on native and bridge runs (`-Head` for
 a committed head; `-UntrackedPath`/`-IncludeUntracked` from `Scope`):
 
 ```powershell
-pwsh -NoProfile -NonInteractive -Command 'Import-Module ./.agents/scripts/SessionChangeInventory.psm1; Get-SessionChangeInventory -RepositoryRoot (Get-Location).Path -Baseline <baseline SHA> -Regions -CoherenceOnly|Select-Object status,coretide,counts,entries,regions|ConvertTo-Json -Depth 5'
+pwsh -NoProfile -NonInteractive -Command 'Import-Module ./.agents/scripts/SessionChangeInventory.psm1; Get-SessionChangeInventory -RepositoryRoot (Get-Location).Path -Baseline <baseline SHA> -Regions -CoherenceOnly|Select-Object status,privateProjects,counts,entries,regions|ConvertTo-Json -Depth 5'
 ```
 
 ## Handoff

@@ -101,11 +101,9 @@ adding the fields below; the other entries are its own commands. For the engine
   a value that duplicates another frame's or ship's identity gives odd behavior
   but no assert. `edit_frame` parses each supplied X/Y/Z component as a finite
   `float`. The save reader checks a ship's position and velocity under that
-  admission, requires finite four-lane positions and velocities with canonical W
-  for blasters and missiles, requires blaster and living-missile positions
-  inside the cell (`engine::IsInsideCell`) and dying-missile positions inside
-  the padded elevation grid (`engine::IsInsideElevationGrid`), and requires a
-  flying (neither falling nor dying) missile's velocity z to be 0; other
+  admission and validates blaster and missile kinematics — including missile
+  `pVecVelocities` and `pfAccelerations` bounds — under the
+  [game frame invariants](../../Source/Frame/AGENTS.md#invariants); other
   positions and velocities are unchecked by the save reader. Ship positions must
   still stay inside the cell: a non-dying out-of-cell omni transfers to one edge
   neighbour, so a non-dying position more than one neighbour step out asserts in
@@ -282,12 +280,14 @@ adding the fields below; the other entries are its own commands. For the engine
   The batch also fails during replay playback, on an inactive `coord`, on an
   unknown key, on a value outside its member type's form above, on a non-finite
   value, on a `vecPosition` outside the cell, on a `SpawnBlaster`
-  `iTypeIndex` that is not an adoptable blaster type, on a `SpawnFighter`
-  `vecVelocity` whose Z is outside `[-kfFighterClimbRate, kfFighterClimbRate]`
-  (`'vecVelocity' is out of range`), on a `SpawnOmni`
-  `vecVelocity` whose XY length exceeds `kfOmniMaximumSpeed` (33.33 m/s), on a
-  `navigationDelaySeconds` outside `[0,60]`, on a ship spawn whose
-  `vecDirection` is not a horizontal unit vector within
+  `iTypeIndex` that is not an adoptable blaster type, on a `SpawnFighter` or
+  `SpawnBattleship` `vecVelocity` whose XY length exceeds
+  `kfMaximumLiveShipHorizontalSpeed` (`'vecVelocity' is out of range`), on a
+  `SpawnFighter` `vecVelocity` whose Z is outside
+  `[-kfFighterClimbRate, kfFighterClimbRate]` (`'vecVelocity' is out of range`),
+  on a `SpawnOmni` `vecVelocity` whose XY length exceeds `kfOmniMaximumSpeed`
+  (33.33 m/s), on a `navigationDelaySeconds` outside `[0,60]`, on a ship spawn
+  whose `vecDirection` is not a horizontal unit vector within
   `kfShipHeadingUnitTolerance` (`IsShipHeadingUnit`, `ShipBehaviours.h`), on a
   `nextBlasterFireTime` outside `[0,kBlasterFireInterval]`, on a
   `nextBeamFireTime` above `kFighterBeamCooldown` or a `nextMissileFireTime`

@@ -9,6 +9,7 @@
 #include "Frame/Collections/WindTrails/WindTrails.h"
 #endif
 
+#include "Frame/Collections/Ships/ShipBehaviours.h"
 #include "Frame/Collections/Ships/ShipTypes.h"
 
 namespace engine
@@ -63,19 +64,15 @@ struct BattleshipsInterpolate : public engine::Collection<BattleshipsInterpolate
 
 	// Simulation keeps the destroyed time at the -1 sentinel or in [0, kBattleshipDestroyTime]; reject anything else as a corrupt stream. Written
 	// as one range test so NaN and both infinities fail it too.
-	// Every simulation write and ship spawn stores a horizontal unit heading.
 	static void PostRead(const BattleshipsInterpolate& rCurrent)
 	{
 		for (int64_t i = 0; i < rCurrent.iCount; ++i)
 		{
+			ValidateShipInterpolatePostRead(rCurrent, i);
 			std::chrono::duration<float> destroyedTime = rCurrent.pDestroyedTimes[i];
 			if (!(destroyedTime == std::chrono::duration<float>(-1.0f) || (destroyedTime.count() >= 0.0f && destroyedTime.count() <= kBattleshipDestroyTime.count())))
 			{
 				throw std::ios_base::failure("BattleshipsInterpolate pDestroyedTimes");
-			}
-			if (!IsShipHeadingValid(rCurrent.pVecDirections[i]))
-			{
-				throw std::ios_base::failure("BattleshipsInterpolate pVecDirections");
 			}
 		}
 	}
@@ -161,13 +158,13 @@ struct BattleshipsPostRender : public engine::Collection<BattleshipsPostRender>
 	}
 
 	// Reject a value the simulation never produces as a corrupt stream: NaN or +inf health never dies, a +inf missile
-	// countdown never launches, one above the cooldown delays the launch past it, and NaN launches without the cooldown,
-	// an unknown controller selects no script, every simulation write and ship spawn stores a horizontal unit AI
-	// direction, and only a fleet spawn writes a client GUID or a global ID.
+	// countdown never launches, one above the cooldown delays the launch past it, NaN launches without the cooldown,
+	// and vertical velocity must be zero since Battleships stay at their spawn height.
 	static void PostRead(const BattleshipsPostRender& rCurrent)
 	{
 		for (int64_t i = 0; i < rCurrent.iCount; ++i)
 		{
+			ValidateShipPostRenderPostRead(rCurrent, i);
 			if (!IsMissileFireTimeInRange(rCurrent.pNextMissileFireTimes[i].count()))
 			{
 				throw std::ios_base::failure("BattleshipsPostRender pNextMissileFireTimes");
@@ -176,21 +173,9 @@ struct BattleshipsPostRender : public engine::Collection<BattleshipsPostRender>
 			{
 				throw std::ios_base::failure("BattleshipsPostRender pfHealths");
 			}
-			if (rCurrent.pController[i] >= ShipController::kCount)
+			if (XMVectorGetZ(rCurrent.pVecVelocities[i]) != 0.0f)
 			{
-				throw std::ios_base::failure("BattleshipsPostRender pController");
-			}
-			if (rCurrent.pClientGuids[i] != engine::ClientGuid {} && rCurrent.pController[i] != ShipController::kFleet)
-			{
-				throw std::ios_base::failure("BattleshipsPostRender pClientGuids");
-			}
-			if (rCurrent.pGlobalIds[i] != engine::GlobalId {} && rCurrent.pController[i] != ShipController::kFleet)
-			{
-				throw std::ios_base::failure("BattleshipsPostRender pGlobalIds");
-			}
-			if (!IsShipHeadingValid(rCurrent.pVecAiDirections[i]))
-			{
-				throw std::ios_base::failure("BattleshipsPostRender pVecAiDirections");
+				throw std::ios_base::failure("BattleshipsPostRender pVecVelocities");
 			}
 		}
 	}

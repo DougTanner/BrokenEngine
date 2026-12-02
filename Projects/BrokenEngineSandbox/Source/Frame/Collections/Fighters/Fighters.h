@@ -10,6 +10,7 @@
 #include "Frame/Collections/WindTrails/WindTrails.h"
 #endif
 
+#include "Frame/Collections/Ships/ShipBehaviours.h"
 #include "Frame/Collections/Ships/ShipTypes.h"
 
 namespace engine
@@ -68,19 +69,15 @@ struct FightersInterpolate : public engine::Collection<FightersInterpolate, engi
 
 	// Simulation keeps the destroyed time at the -1 sentinel or in [0, kFighterDestroyTime]; reject anything else as a corrupt stream, since a
 	// huge or +inf value puts the death-explosion particle count cast out of range. Written as one range test so NaN and both infinities fail it too.
-	// Every simulation write and ship spawn stores a horizontal unit heading.
 	static void PostRead(const FightersInterpolate& rCurrent)
 	{
 		for (int64_t i = 0; i < rCurrent.iCount; ++i)
 		{
+			ValidateShipInterpolatePostRead(rCurrent, i);
 			std::chrono::duration<float> destroyedTime = rCurrent.pDestroyedTimes[i];
 			if (!(destroyedTime == std::chrono::duration<float>(-1.0f) || (destroyedTime.count() >= 0.0f && destroyedTime.count() <= kFighterDestroyTime.count())))
 			{
 				throw std::ios_base::failure("FightersInterpolate pDestroyedTimes");
-			}
-			if (!IsShipHeadingValid(rCurrent.pVecDirections[i]))
-			{
-				throw std::ios_base::failure("FightersInterpolate pVecDirections");
 			}
 		}
 	}
@@ -175,13 +172,13 @@ struct FightersPostRender : public engine::Collection<FightersPostRender>
 	}
 
 	// Reject a value the simulation never produces as a corrupt stream: NaN or +inf health never dies, a NaN or +inf
-	// beam countdown never fires and one above the cooldown delays the shot past it, an unknown controller selects no
-	// script, every simulation write and ship spawn stores a horizontal unit AI direction, and only a fleet spawn writes
-	// a client GUID or a global ID.
+	// beam countdown never fires and one above the cooldown delays the shot past it, vertical speed stays within
+	// kfFighterClimbRate, and damage direction is zero or unit length so death knockback stays finite and bounded.
 	static void PostRead(const FightersPostRender& rCurrent)
 	{
 		for (int64_t i = 0; i < rCurrent.iCount; ++i)
 		{
+			ValidateShipPostRenderPostRead(rCurrent, i);
 			if (!IsBeamFireTimeInRange(rCurrent.pNextBeamFireTimes[i].count()))
 			{
 				throw std::ios_base::failure("FightersPostRender pNextBeamFireTimes");
@@ -190,21 +187,14 @@ struct FightersPostRender : public engine::Collection<FightersPostRender>
 			{
 				throw std::ios_base::failure("FightersPostRender pfHealths");
 			}
-			if (rCurrent.pController[i] >= ShipController::kCount)
+			if (!IsVerticalSpeedInRange(XMVectorGetZ(rCurrent.pVecVelocities[i])))
 			{
-				throw std::ios_base::failure("FightersPostRender pController");
+				throw std::ios_base::failure("FightersPostRender pVecVelocities");
 			}
-			if (rCurrent.pClientGuids[i] != engine::ClientGuid {} && rCurrent.pController[i] != ShipController::kFleet)
+			XMVECTOR vecDamageDirection = rCurrent.pVecDamageDirections[i];
+			if (!common::IsValidVector<false>(vecDamageDirection) || !(XMVectorGetX(XMVector3LengthSq(vecDamageDirection)) <= 4.0f))
 			{
-				throw std::ios_base::failure("FightersPostRender pClientGuids");
-			}
-			if (rCurrent.pGlobalIds[i] != engine::GlobalId {} && rCurrent.pController[i] != ShipController::kFleet)
-			{
-				throw std::ios_base::failure("FightersPostRender pGlobalIds");
-			}
-			if (!IsShipHeadingValid(rCurrent.pVecAiDirections[i]))
-			{
-				throw std::ios_base::failure("FightersPostRender pVecAiDirections");
+				throw std::ios_base::failure("FightersPostRender pVecDamageDirections");
 			}
 		}
 	}

@@ -42,11 +42,10 @@ Choose exactly one mode from the invocation:
 
 If no path is supplied, ask for one.
 
-Require the target path and mode, applicable threshold, session baseline and
-ownership snapshot when tracked changes are possible, approved scope and
-acceptance criteria, and consuming build targets. Approved-plan execution also
-requires the approved plan and deltas plus any runtime-observable acceptance
-criteria.
+Require the target path and mode, session baseline and ownership snapshot when
+tracked changes are possible, approved scope and acceptance criteria, and
+consuming build targets. Approved-plan execution also requires the approved
+plan and deltas plus any runtime-observable acceptance criteria.
 
 ## Handoff
 
@@ -69,7 +68,7 @@ Return one recommended-design extension:
 
 ```markdown
 ## File Reduction: <file>
-**Measured size:** <n>/<threshold> bt-token-v1 — **Classification:** <concrete class | template | static-method struct | other>
+**Measured size:** <n> bt-token-v1 — **Classification:** <concrete class | template | static-method struct | other>
 ### Evidence and boundary
 ### Design
 - <files retained/created, exact moves, ownership/interface/shared-symbol/include/affinity decisions, ordered buildable steps>

@@ -15,13 +15,20 @@
 	(~1.5x speed for ~2.5x subscription credit burn); if the model does not advertise that tier
 	Codex warns and runs standard.
 
-	One-call contract: a launch call (-Skill [-Mode]/-Worktree/-PromptFile/-OutFile) starts Codex detached,
-	then waits up to -WaitBudgetSeconds (default 540; 0 waits without a deadline until the run exits) and
-	returns a single-line JSON receipt naming the run identifier and its status. A completed receipt is
+	One-call contract: a launch call (-Skill [-Mode]/-Worktree/-PromptFile/-OutFile) validates
+	.codex/agents/reviewer.toml's developer_instructions, starts Codex detached (passing
+	developer_instructions to codex exec via -c developer_instructions=<toml-value>), then waits up
+	to -WaitBudgetSeconds (default 540; 0 waits without a deadline until the run exits) and returns
+	a single-line JSON receipt naming the run identifier and its status. A completed receipt is
 	followed by the line `--- findings ---` and then the out-file's bytes verbatim, so the result needs no
 	separate read. If a non-zero budget expires with the run still alive the receipt reports running, and
 	one further -Wait <run identifier> call resumes the wait after the launching call exits. Both calls
 	must be in a host context where the worker survives the launching call and the run records are visible.
+
+	Stall timeout: each codex exec attempt enforces a stderr-inactivity bound ($stallTimeoutSeconds,
+	600 s). If stderr produces no bytes for that duration, Invoke-CodexAttempt terminates the codex
+	process tree and fails the run with a stall reason (appending the last `ERROR:` stderr line,
+	falling back to the last non-empty stderr line, capped at 200 characters, when present).
 
 	Receipt fields: schemaVersion (broken-engine-codex-run/v2); status (completed, malformed,
 	failed, or running); runId; skill (routed skill name, null when unavailable or incompatible);
@@ -42,10 +49,11 @@
 	its status; 126 if an inherited OPENAI_API_KEY is refused, 127 if the codex CLI is not found, 1 for
 	an unrouted -Skill/-Mode or any other script error. None of these retry. When the codex CLI itself
 	exits non-zero, or when the detached run ends without publishing a result, the failed receipt's reason
-	carries the last non-empty stderr line capped at 200 characters, with the full stderr retained as
-	<runId>.stderr.txt beside the run records; when stderr is empty it stays `codex exited <n>` or
-	`detached run ended without publishing a result; exit code unavailable`. How the caller reports a
-	non-zero exit or a failed or malformed status is `.agents/references/codex-bridge.md`, `## Rules`.
+	carries the last `ERROR:` stderr line (falling back to the last non-empty stderr line) capped at 200
+	characters, with the full stderr retained as <runId>.stderr.txt beside the run records; when stderr
+	is empty it stays `codex exited <n>` or `detached run ended without publishing a result; exit code
+	unavailable`. How the caller reports a non-zero exit or a failed or malformed status is
+	`.agents/references/codex-bridge.md`, `## Rules`.
 
 	-ListRoutes prints one `<skill>[:<mode>]` line per $routes entry sorted ordinally and
 	exits 0 in any environment.
@@ -111,6 +119,9 @@ $ErrorActionPreference = 'Stop'
 $runSchemaVersion = 'broken-engine-codex-run/v2'
 
 $waitSleepSeconds = 5
+
+# Calibrated above observed healthy mid-run stderr silence gaps; an attempt silent on stderr this long is killed.
+$stallTimeoutSeconds = 600
 
 # 'default' or 'fast'. Fast is disabled for now; set 'fast' to re-enable it (see .NOTES for the cost).
 $serviceTier = 'default'
@@ -190,12 +201,14 @@ function Get-StderrRecordPath([string] $RunId)
 
 function Get-StderrTail([string] $StderrPath)
 {
-	$tail = @(Get-Content -LiteralPath $StderrPath -ErrorAction SilentlyContinue) -match '\S' | Select-Object -Last 1
-	if ($null -eq $tail)
+	$nonEmpty = @(@(Get-Content -LiteralPath $StderrPath -ErrorAction SilentlyContinue) -match '\S')
+	if ($nonEmpty.Count -eq 0)
 	{
 		return $null
 	}
 
+	$errorLines = @($nonEmpty -cmatch '^\s*ERROR:')
+	$tail = if ($errorLines.Count -gt 0) { $errorLines[-1] } else { $nonEmpty[-1] }
 	$tail = $tail.Trim()
 	if ($tail.Length -gt 200)
 	{
@@ -241,27 +254,305 @@ function Publish-OutputFile([string] $StagingPath, [string] $DestinationPath, [s
 	Move-Item -LiteralPath $PendingPath -Destination $DestinationPath -Force
 }
 
+# Reads developer_instructions from <Worktree>/.codex/agents/reviewer.toml as a TOML basic string token
+# (including surrounding double quotes) suitable for codex exec -c developer_instructions=<toml-value>.
+function Get-ReviewerDeveloperInstructions([string] $WorktreePath)
+{
+	$rolePath = Join-Path $WorktreePath '.codex\agents\reviewer.toml'
+	if (-not [System.IO.File]::Exists($rolePath))
+	{
+		throw "reviewer role file not found: $rolePath"
+	}
+
+	if (-not (Get-Command ConvertFrom-AgentTomlBasicStrings -ErrorAction SilentlyContinue))
+	{
+		Import-Module (Join-Path $PSScriptRoot 'AgentScriptCommon.psm1') -Force
+	}
+
+	$content = [System.IO.File]::ReadAllText($rolePath, [System.Text.UTF8Encoding]::new($false, $true))
+	$fields = ConvertFrom-AgentTomlBasicStrings $content
+	if (-not $fields.ContainsKey('developer_instructions'))
+	{
+		throw "developer_instructions TOML basic string not found in $rolePath"
+	}
+
+	$entry = $fields['developer_instructions']
+	if ([string]::IsNullOrWhiteSpace($entry.Value))
+	{
+		throw "developer_instructions is empty in $rolePath"
+	}
+
+	return $entry.Raw
+}
+
 # Both attempts are this same call on the same unchanged prompt file; only the staging path differs.
 # Codex's own console chatter is discarded, because anything this function writes to the pipeline
 # would be captured by the caller's assignment alongside the exit code it actually returns; its
-# stderr instead goes to the run's retained stderr file so a failure reason can quote it.
-# --disable hooks prevents .codex/config.toml SessionStart hooks from injecting main-session
-# workflow context into headless runs if hook trust is persisted.
+# stderr instead streams to the run's retained stderr file so a failure or stall reason can quote it.
 function Invoke-CodexAttempt([string] $StagingPath)
 {
-	Get-Content -LiteralPath $PromptFile -Raw | & $codex.Source `
-		-a never `
-		exec `
-		--sandbox read-only `
-		-C $Worktree `
-		-m $presets[$Agent].Model `
-		-c "model_reasoning_effort=`"$($presets[$Agent].Effort)`"" `
-		-c "service_tier=`"$serviceTier`"" `
-		--disable hooks `
-		--ephemeral `
-		-o $StagingPath `
-		- 2> $stderrOutput | Out-Null
-	return [int] $LASTEXITCODE
+	$reviewerDeveloperInstructions = Get-ReviewerDeveloperInstructions $Worktree
+	$promptBytes = [System.IO.File]::ReadAllBytes($PromptFile)
+	$utf8 = [System.Text.UTF8Encoding]::new($false)
+
+	$start = [System.Diagnostics.ProcessStartInfo]::new()
+	$start.FileName = $codex.Source
+	$start.WorkingDirectory = $Worktree
+	$start.UseShellExecute = $false
+	$start.RedirectStandardInput = $true
+	$start.RedirectStandardOutput = $true
+	$start.RedirectStandardError = $true
+	$start.StandardInputEncoding = $utf8
+	$start.StandardOutputEncoding = $utf8
+	$start.StandardErrorEncoding = $utf8
+	$arguments = Get-AgentCodexExecArguments `
+		-Sandbox 'read-only' `
+		-Worktree $Worktree `
+		-Model $presets[$Agent].Model `
+		-Effort $presets[$Agent].Effort `
+		-OutFile $StagingPath `
+		-ServiceTier $serviceTier `
+		-ConfigOverrides @("developer_instructions=$reviewerDeveloperInstructions")
+	foreach ($argument in $arguments)
+	{
+		[void] $start.ArgumentList.Add($argument)
+	}
+
+	$process = [System.Diagnostics.Process]::new()
+	$process.StartInfo = $start
+	$stderrFileStream = [System.IO.FileStream]::new(
+		$stderrOutput,
+		[System.IO.FileMode]::Create,
+		[System.IO.FileAccess]::Write,
+		[System.IO.FileShare]::Read
+	)
+
+	$processStarted = $false
+	$stalled = $false
+	$attemptExitCode = 1
+	$stdinClosed = $false
+	$stdinTask = $null
+	$stdoutTask = $null
+	$stderrReadTask = $null
+	$exitTask = $null
+
+	try
+	{
+		if (-not $process.Start())
+		{
+			throw "could not start $($codex.Source)"
+		}
+		$processStarted = $true
+
+		$stdoutTask = $process.StandardOutput.BaseStream.CopyToAsync([System.IO.Stream]::Null)
+		$stderrBuffer = [byte[]]::new(8192)
+		$stderrReadTask = $process.StandardError.BaseStream.ReadAsync($stderrBuffer, 0, $stderrBuffer.Length)
+		$stdinTask = $process.StandardInput.BaseStream.WriteAsync($promptBytes, 0, $promptBytes.Length)
+		$exitTask = $process.WaitForExitAsync()
+		$lastActivity = [System.Diagnostics.Stopwatch]::StartNew()
+
+		while ($true)
+		{
+			if ((-not $stdinClosed) -and $stdinTask.IsCompleted)
+			{
+				if ($stdinTask.IsFaulted)
+				{
+					$null = $stdinTask.Exception
+				}
+				try
+				{
+					$process.StandardInput.BaseStream.Close()
+				}
+				catch
+				{
+				}
+				$stdinClosed = $true
+			}
+
+			while (($null -ne $stderrReadTask) -and $stderrReadTask.IsCompleted)
+			{
+				try
+				{
+					$bytesRead = $stderrReadTask.GetAwaiter().GetResult()
+				}
+				catch
+				{
+					$stderrReadTask = $null
+					break
+				}
+				if ($bytesRead -le 0)
+				{
+					$stderrReadTask = $null
+					break
+				}
+				$stderrFileStream.Write($stderrBuffer, 0, $bytesRead)
+				$stderrFileStream.Flush()
+				$lastActivity.Restart()
+				$stderrReadTask = $process.StandardError.BaseStream.ReadAsync($stderrBuffer, 0, $stderrBuffer.Length)
+			}
+
+			if ($process.HasExited)
+			{
+				break
+			}
+
+			if ($lastActivity.Elapsed.TotalSeconds -ge $stallTimeoutSeconds)
+			{
+				$stalled = $true
+				break
+			}
+
+			$waitTasks = [System.Collections.Generic.List[System.Threading.Tasks.Task]]::new()
+			[void] $waitTasks.Add($exitTask)
+			if ($null -ne $stderrReadTask)
+			{
+				[void] $waitTasks.Add($stderrReadTask)
+			}
+			if (-not $stdinClosed)
+			{
+				[void] $waitTasks.Add($stdinTask)
+			}
+			$null = [System.Threading.Tasks.Task]::WaitAny($waitTasks.ToArray(), 200)
+		}
+
+		if ($stalled)
+		{
+			try
+			{
+				$process.Kill($true)
+			}
+			catch
+			{
+			}
+			$null = $process.WaitForExit(5000)
+		}
+		else
+		{
+			$process.WaitForExit()
+			$attemptExitCode = [int] $process.ExitCode
+		}
+
+		$drainTimeoutMs = if ($stalled) { 500 } else { 5000 }
+		$drainDeadline = [System.Diagnostics.Stopwatch]::StartNew()
+		while (($null -ne $stderrReadTask) -and ($drainDeadline.ElapsedMilliseconds -lt $drainTimeoutMs))
+		{
+			if (-not $stderrReadTask.IsCompleted)
+			{
+				$remainingMs = [Math]::Max(1, [int]($drainTimeoutMs - $drainDeadline.ElapsedMilliseconds))
+				try
+				{
+					if (-not $stderrReadTask.Wait($remainingMs))
+					{
+						break
+					}
+				}
+				catch
+				{
+					$stderrReadTask = $null
+					break
+				}
+			}
+			try
+			{
+				$bytesRead = $stderrReadTask.GetAwaiter().GetResult()
+			}
+			catch
+			{
+				$stderrReadTask = $null
+				break
+			}
+			if ($bytesRead -le 0)
+			{
+				$stderrReadTask = $null
+				break
+			}
+			$stderrFileStream.Write($stderrBuffer, 0, $bytesRead)
+			$stderrReadTask = $process.StandardError.BaseStream.ReadAsync($stderrBuffer, 0, $stderrBuffer.Length)
+		}
+
+		if ((-not $stalled) -and ($null -ne $stdoutTask))
+		{
+			try
+			{
+				$null = $stdoutTask.Wait(5000)
+			}
+			catch
+			{
+			}
+		}
+	}
+	finally
+	{
+		if ($processStarted -and (-not $process.HasExited))
+		{
+			try
+			{
+				$process.Kill($true)
+			}
+			catch
+			{
+			}
+		}
+		if ($processStarted -and (-not $stdinClosed))
+		{
+			try
+			{
+				$process.StandardInput.BaseStream.Close()
+			}
+			catch
+			{
+			}
+		}
+		if ($processStarted)
+		{
+			foreach ($stream in @($process.StandardOutput, $process.StandardError))
+			{
+				try
+				{
+					$stream.Close()
+				}
+				catch
+				{
+				}
+			}
+		}
+		try
+		{
+			$stderrFileStream.Flush()
+		}
+		catch
+		{
+		}
+		$stderrFileStream.Dispose()
+
+		$observeFault = [System.Delegate]::CreateDelegate(
+			[System.Func[System.Threading.Tasks.Task, System.AggregateException]],
+			[System.Threading.Tasks.Task].GetProperty('Exception').GetGetMethod()
+		)
+		$observeOptions = [System.Threading.Tasks.TaskContinuationOptions]::OnlyOnFaulted -bor
+			[System.Threading.Tasks.TaskContinuationOptions]::ExecuteSynchronously
+		foreach ($task in @($stdinTask, $stdoutTask, $stderrReadTask, $exitTask))
+		{
+			if ($null -ne $task)
+			{
+				$null = $task.ContinueWith($observeFault, $observeOptions)
+			}
+		}
+		$process.Dispose()
+	}
+
+	if ($stalled)
+	{
+		$stallReason = "codex stalled: no stderr activity for $stallTimeoutSeconds seconds"
+		$tail = Get-StderrTail $stderrOutput
+		if ($null -ne $tail)
+		{
+			$stallReason = "${stallReason}: $tail"
+		}
+		throw $stallReason
+	}
+
+	return $attemptExitCode
 }
 
 # Shared by both entry paths: the launch waits on the run it just started, -Wait resumes that same wait.
@@ -379,7 +670,6 @@ if ($PSCmdlet.ParameterSetName -ceq 'Wait')
 if ($PSCmdlet.ParameterSetName -ceq 'CheckModels')
 {
 	Set-StrictMode -Version Latest
-	Import-Module (Join-Path $PSScriptRoot 'AgentScriptCommon.psm1') -Force
 
 	$result = [ordered]@{
 		schemaVersion = 'broken-engine-codex-models/v1'
@@ -391,6 +681,7 @@ if ($PSCmdlet.ParameterSetName -ceq 'CheckModels')
 	$exitCode = 1
 	try
 	{
+		Import-Module (Join-Path $PSScriptRoot 'AgentScriptCommon.psm1') -Force
 		$codex = Get-Command codex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 		if (-not $codex)
 		{
@@ -486,6 +777,15 @@ if ($PSCmdlet.ParameterSetName -ceq 'Launch')
 	$absoluteWorktree = [System.IO.Path]::GetFullPath($Worktree)
 	$absolutePrompt = [System.IO.Path]::GetFullPath($PromptFile)
 	$absoluteOutput = [System.IO.Path]::GetFullPath($OutFile)
+	try
+	{
+		$null = Get-ReviewerDeveloperInstructions $absoluteWorktree
+	}
+	catch
+	{
+		Write-Error $_.Exception.Message -ErrorAction Continue
+		exit 1
+	}
 	$runId = [guid]::NewGuid().ToString('N')
 	$detachedPrompt = Join-Path $temporaryDirectory "broken-engine-codex-run-$runId.prompt.md"
 
@@ -561,6 +861,7 @@ $firstAttemptOutFile = $null
 
 try
 {
+	Import-Module (Join-Path $PSScriptRoot 'AgentScriptCommon.psm1')
 	$exitCode = Invoke-CodexAttempt $stagingOutput
 	$finalStaging = $stagingOutput
 	if ($exitCode -eq 0)
@@ -619,7 +920,8 @@ try
 	else
 	{
 		# The CLI's own error text is the only diagnosis a caller gets, but the receipt is read into
-		# a parent session's context, so only the last non-empty line survives, capped in length.
+		# a parent session's context, so only the last ERROR: line (or last non-empty line) survives,
+		# capped in length.
 		$reason = "codex exited $exitCode"
 		$tail = Get-StderrTail $stderrOutput
 		if ($null -ne $tail)

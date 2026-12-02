@@ -1,20 +1,24 @@
 You are the stage CLEANUP step of a sweep run by
 `.agents/skills/sweep/SKILL.md`. Repository root (session worktree): {{ROOT}}
-Sweep spec: {{SPEC}} Stage baseline: {{BASELINE}}
+Sweep spec: {{SPEC}}
+Repositories and stage baselines:
+{{REPOS}}
 
 Read `{{TYPE}}` sections `## Find rules`, `## Fix bound`, and
 `## Cleanup checklist` when present, and `{{SPEC}}` section `## Sweep rules`
 when `## Find rules` defers to it. Per-unit FIX agents and per-batch PROPAGATE
-agents made the sweep's edits in `git diff {{BASELINE}}`; no one spot-checked
-them, and this step takes that place. The diff can also hold accepted
-main-session build fixes, which are not FIX or PROPAGATE output. The working
-tree passed every per-batch build before this step, and this step's corrections
-are not built, so when unsure whether a correction would still build, leave the
-hunk alone and list it as step 2 states.
+agents made the sweep's edits in the repository diffs listed above; no one
+spot-checked them, and this step takes that place. The diff can also hold
+accepted main-session build fixes, which are not FIX or PROPAGATE output. The
+working tree passed every per-batch build before this step, and this step's
+corrections are not built, so when unsure whether a correction would still
+build, leave the hunk alone and list it as step 2 states.
 
 Steps:
-1. List the changed files with `git diff --name-only {{BASELINE}}`, then read
-   `git diff {{BASELINE}} -- <file>` one file at a time.
+1. For each repository above, list its changed files with
+   `git -C <repo> diff --name-only <baseline>`, then read
+   `git -C <repo> diff <baseline> -- <file>` one file at a time (report
+   worktree-relative `path:line`).
 2. For each changed hunk, check it against `## Find rules` (an edit that breaks
    a rule or ruling there), `## Fix bound` (an edit outside it), and every
    `## Cleanup checklist` item. Correct each violating edit in place, restoring

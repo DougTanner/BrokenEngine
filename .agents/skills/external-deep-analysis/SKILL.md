@@ -48,21 +48,21 @@ remains exact-file scope.
 
 ### Phase 0: Scoped Metric Evidence
 
-4. Before architecture analysis, invoke `code-quality-metrics` Snapshot once
-   with the resolved relative-POSIX target, the same `Exact`, `Directory`, or
-   `Recursive` scope mode, and the absolute checkout root:
-
-   ```powershell
-   pwsh -NoProfile -File .agents/skills/code-quality-metrics/scripts/Invoke-CodeQualityMetrics.ps1 -Mode Snapshot -Target <resolved-relative-POSIX-path> -Scope <resolved-mode> -RepositoryRoot '<absolute-checkout-root>' -Phase0Hints -OutputPath '<absolute-ignored-Temp-path>'
-   ```
-
-   Done when exactly one Snapshot run has covered both.
-5. Consume the digest's `profile`, `targetSelection`, `coverage`, and `hints`
-   fields. Done when those four fields are in hand.
-6. Read the retained full report's `current.targetMetrics` and
-   `current.corpusMetrics` `verbosity` and `excessDecisions` values, because
-   the digest carries no metric values, and keep all four for the final
-   summary. Done when all four values are in hand.
+4. Before architecture analysis, dispatch one `researcher` running
+   `/code-quality-metrics` `Snapshot` once with the resolved relative-POSIX
+   target, the same `Exact`, `Directory`, or `Recursive` scope mode, the
+   absolute checkout root, and the Phase-0 hints digest requested. Its brief's
+   `Required sections` name the `Phase-0 summary` of
+   [`/code-quality-metrics`](../code-quality-metrics/SKILL.md) `## Handoff`,
+   which carries each `hints` category's `total` and `emitted` counts and the
+   digest file under `Evidence`. Done when exactly one Snapshot run has covered
+   both the target and the corpus.
+5. Consume the handoff's `profile`, `targetSelection` values, and `coverage`.
+   Done when those values are in hand.
+6. Keep the four `verbosity` and `excessDecisions` values, the `hints`
+   counts, and the parse omissions, inline or cited, from that handoff for the
+   final summary, because the digest carries no metric values. Done when all
+   four values, the counts, and the omissions are in hand.
 7. Judge every `excessDecisions` reading by the interpretation bar in
    `.agents/skills/code-quality-metrics/references/MetricContract.md`
    `## Output`. Done when every `excessDecisions` reading is judged that way.
@@ -72,9 +72,9 @@ remains exact-file scope.
 9. Treat every reported parse omission as an explicit metric residual, not a
    pipeline failure. Done when every reported omission is recorded as a
    residual.
-10. Forward exactly the digest's `hints` to both native analysis phases as
-    received; never reconstruct their selection, ordering, or truncation inline.
-    Done when the hints are forwarded unchanged.
+10. Forward the digest file to both native analysis phases unchanged; never
+    reconstruct the `hints` selection, ordering, or truncation inline. Done
+    when the file is forwarded unchanged.
 11. Retain corpus coverage and all parse-omission residuals for the final
     summary even when only target omissions are forwarded. Done when both are
     retained.
@@ -168,9 +168,10 @@ remains exact-file scope.
 27. Route every accepted candidate through `create-follow-up-plans`, passing
     oversized files with their required `/reduce-file <path>` instruction
     intact. Done when every accepted candidate is routed.
-28. Follow the `.agents/references/change-workflow.md` Verify the acceptance
-    table and Verify and land steps through `finalize-changes` for acceptance
-    and landing. Done when the applicable finalization outcome is known.
+28. Carry the change as the side-workflow paragraph of
+    [`change-workflow.md`](../../references/change-workflow.md)
+    `## IMPORTANT: Change Workflow` states. Done when the applicable
+    finalization outcome is known.
 
 ## Handoff
 
@@ -206,7 +207,6 @@ tracked bytes landed.
 - The forwarded hints are scoped evidence to inspect, never findings: they do
   not expand the original target, create Plans, alter the Debt Score, or replace
   source inspection.
-- `CC > 30` remains navigation only.
 - An accepted finding preserves its originating phase, symbols, evidence,
   invariant exposure, and unmet acceptance criterion.
 - Analysis findings are pre-existing or out-of-scope debt, never permission to

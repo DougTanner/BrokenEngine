@@ -14,9 +14,9 @@ that changes primary. `Show-FinalizeApprovalReview.ps1` is the one script this
 worker fills in and returns for main to run verbatim; this worker never invokes
 it.
 
-Under its landing lease, finalization follows the Verify and land step's rule
-that exactly one explicit user confirmation authorizes changing primary, and the
-exact mechanics in [`scripts.md`](scripts.md).
+Under its landing lease, finalization follows the confirmation contract in
+`SKILL.md` `### Landing confirmation` and the exact mechanics in
+[`scripts.md`](scripts.md).
 
 Immediately after confirmation the caller claims the landing lock once through
 `../scripts/Invoke-FinalizeLockClaim.ps1`, with the landing lease duration
@@ -46,7 +46,7 @@ unresolved issue and, for an overlap-recovery blocker (original
 preparation dispatch recovers `primary.path-overlap` itself under
 `## Recovery`.
 
-1. Take the final preparation result first when a claimed Plan finished.
+1. Take the claim-exit result first when a claimed Plan finished.
    - Take the `/next-plan` step-10 `Complete-NextPlan.ps1` result the brief
      supplies. When a Plan completion or rejection belongs to the landing and
      the brief carries no such result, stop and report the missing input.
@@ -54,10 +54,11 @@ preparation dispatch recovers `primary.path-overlap` itself under
      names to the landing set; its fields are in
      [`claim-results.md`](../../next-plan/references/claim-results.md)
      `## Claim-exit result fields`.
-   - The claim stays held. Final preparation is not completion.
+   - The claim stays held. Claim exit is not completion.
    - Split the landing set by repository: the engine landing set is every path
-     outside `Projects/Coretide/`, and only it goes into the `-OwnedPathsFile`;
-     the `Projects/Coretide/` paths are the Coretide landing set.
+     outside discovered private projects (`Projects/<Project>/`), and only it
+     goes into the `-OwnedPathsFile`; each private project's paths form its own
+     landing set.
    - Done when a completion result and the changed-path file its
      `changes.path` names are in hand, or when no claimed Plan finished, and
      the landing set is split.
@@ -65,6 +66,8 @@ preparation dispatch recovers `primary.path-overlap` itself under
    session's merge-base with primary.
    - Reconciliation never advances primary.
    - Inspect dependency overlap.
+   - A `git.baseline-not-in-primary` approval-preparation block follows
+     `## Recovery`'s rewritten-history bullet.
    - When the landing content changed after the commit was first created, pass
      approval preparation the `-CommitMessageFile` override `scripts.md`
      documents so the prepared commit's message describes what it now contains.
@@ -77,17 +80,16 @@ preparation dispatch recovers `primary.path-overlap` itself under
      invocation. Return a `candidate.export-output-not-regenerated` block as a
      `BLOCKED` handoff carrying the script's message verbatim for main to route
      per `SKILL.md` `### Landing confirmation`.
-   - When the Coretide landing set is non-empty, write
-     `Temp/finalize-coretide-commit-message.txt` describing only the Coretide
-     changes and run `Invoke-FinalizeCoretide.ps1 -Prepare` with it
-     ([`scripts.md#invocation`](scripts.md#invocation)), so the step-3
-     `-Landing` inventory covers the Coretide commit. The engine message never
-     names or describes a Coretide file or its content.
-   - A Coretide-only landing (an empty engine landing set) creates no engine
-     commit.
-   - Done when one prepared commit whose parent is the session's merge-base with
-     primary exists, or the landing is Coretide-only, and `-Prepare` returned
-     `pass` or `none` for a non-empty Coretide landing set.
+   - For each non-empty private project set, write
+     `Temp/finalize-<Project>-commit-message.txt` describing only its changes
+     and run `Invoke-FinalizePrivateProject.ps1 -Prepare -Project <Project>`
+     ([`scripts.md#invocation`](scripts.md#invocation)) so step 3's `-Landing`
+     inventory covers it. The engine message never names or describes a private
+     project file or content.
+   - A private-project-only landing (empty engine set) creates no engine commit.
+   - Done when one prepared commit atop the session's merge-base with primary
+     exists (or private-project-only) and `-Prepare` returned `pass` or `none`
+     for each non-empty private project set.
 3. Fill the acceptance table on the resulting diff.
    - Load and follow
      [`landing-acceptance-table.md`](landing-acceptance-table.md) first, which
@@ -112,17 +114,16 @@ preparation dispatch recovers `primary.path-overlap` itself under
    - After a meaningful change to that diff, return its changed paths for main
      to route under
      [change-workflow.md `#### Step 6 — Review and resolve correctness`](../../../references/change-workflow.md#step-6--review-and-resolve-correctness).
-   - Reconcile the Coretide landing set against the `Projects/Coretide/` rows
-     of `landing.reviewed`, and the engine landing set against the rest. When
-     this worker's own `Invoke-FinalizeCoretide.ps1 -Prepare` reports `none`
-     (`coretide.no-changes`) and the brief carries no step-9 proven Coretide
-     landing result, each Coretide path of `landing.reviewed` counts as a
-     recorded no-change decision citing that result, because the clone's
-     upstream is the primary Coretide checkout.
+   - Reconcile each private project set against its `Projects/<Project>/` rows
+     in `landing.reviewed`, and the engine set against the rest. When this
+     worker's `Invoke-FinalizePrivateProject.ps1 -Prepare` reports `none`
+     (`private-project.no-changes`) with no step-9 proven result for that
+     project, its `landing.reviewed` paths count as a recorded no-change
+     decision citing that result, since its upstream is primary.
    - Done when every row of that table carries a status.
 4. Run the primary-movement check.
-   - A Coretide-only landing skips this step and step 5 and goes to step 6,
-     which fills only its Coretide line.
+   - A private-project-only landing skips steps 4-5 and goes to step 6 for its
+     private project line(s).
    - Invoke `Invoke-FinalizePrimaryMovementCheck.ps1` per
      [`scripts.md#invocation`](scripts.md#invocation) and
      [`scripts.md#bundled-scripts`](scripts.md#bundled-scripts): after step 3 on
@@ -152,26 +153,27 @@ preparation dispatch recovers `primary.path-overlap` itself under
      steps 6 and 8.
    - Skipped-Steps-1-3 completion sequence (for direct step-4 recovery entry,
      only while the initial full acceptance table is still owed, so at most
-     once per dispatch): run step 1, step 2's Coretide `-Prepare` substep, and
-     full step 3 on the candidate diff (already-landed Coretide paths reconcile
-     under step 3). Block if step 1 or Coretide `-Prepare` blocks; never block
-     on non-PASS rows of that full step-3 table, which continue through steps 6
-     and 8 for `SKILL.md` `### Landing confirmation`. On direct `pass` while
-     that table is still owed, run this sequence before step 6.
+     once per dispatch): run step 1, step 2's private-project `-Prepare`
+     substep, and full step 3 on the candidate diff (already-landed private
+     project paths reconcile under step 3). Block if step 1 or `-Prepare`
+     blocks; never block on non-PASS rows of that full step-3 table, which
+     continue through steps 6 and 8 for `SKILL.md` `### Landing confirmation`.
+     On direct `pass` while that table is still owed, run this sequence before
+     step 6.
    - A candidate/session change still returns its changed bytes through normal
      review. Any later primary movement is handled by landing's existing bounded
      internal rebase and terminal result.
    - Done when the result is a usable terminal, a blocker was returned, or the
      overlap recovery returned a blocker or the meaning-change handoff.
 6. Fill in the SmartGit launch line.
-   - After a usable terminal result, fill the engine (when non-empty) and
-     Coretide (when `-Prepare` returned `pass`)
+   - After a usable terminal result, fill the engine (when non-empty) and each
+     private project (when `-Prepare` returned `pass`)
      `Show-FinalizeApprovalReview.ps1` commands from
      [`scripts.md#invocation`](scripts.md#invocation) (redirects included).
    - Emit `none` for a row only on standing-confirmation recovery outside
      standalone Plan rejection — for engine when no code-meaning change occurred
-     (empty `rebuildProjects`), and for Coretide when no code-meaning change
-     occurred or paired `coretideCommit` is unchanged — and only after
+     (empty `rebuildProjects`), and for a private project when no code-meaning
+     change occurred or its paired commit is unchanged — and only after
      `Test-FinalizeApprovalReviewReceipt`
      (`.agents/scripts/FinalizeWorkflowCommon.psm1`) returns `$null` for that
      invocation's receipt path, commit, and primary repository; any non-`$null`
@@ -184,8 +186,8 @@ preparation dispatch recovers `primary.path-overlap` itself under
    and return it with the summary. Done when the line names that commit or
    `none`.
 8. Assemble and return one handoff carrying the complete step-3 acceptance
-   table, the `SmartGit launch:` and `Coretide SmartGit launch:` rows holding
-   the step-6 lines, and a landing summary.
+   table, the `SmartGit launch:` and any `<Project> SmartGit launch:` rows
+   holding the step-6 lines, and a landing summary.
    - The summary carries `## Context`, outcome-focused `## What landed`, and
      `## Landing`.
    - `## What landed` names once each distinct landed change whose
@@ -196,8 +198,8 @@ preparation dispatch recovers `primary.path-overlap` itself under
      after harmless primary movement, that any internal rebase can land only a
      byte-identical patch).
    - It also states both branches, objective decisions, changed-file count/kind,
-     the Coretide commit and its changed-file count or none, and the exact
-     remaining operation.
+     each private project commit and its changed-file count or none, and the
+     exact remaining operation.
    - Retain all existing summary fields and do not state
      `Primary has not advanced.` when the live tip is newer.
    - When [`agenttools.md`](agenttools.md) requires a pause warning (including a
@@ -214,22 +216,23 @@ preparation dispatch recovers `primary.path-overlap` itself under
      confirmation or standalone user-authorized Plan rejection) permits claiming
      the landing lock and invoking landing with that owner token, in
      `## Bundled scripts` order.
-   - When a Coretide commit lands, land it next, before the engine landing:
-     run `Invoke-FinalizeCoretide.ps1 -Land`
+   - When private projects land, land them in one batch before engine landing:
+     run `Invoke-FinalizePrivateProject.ps1 -Land`
      ([`scripts.md#invocation`](scripts.md#invocation)) with that owner token
-     and the Coretide receipt main's run of the `Coretide SmartGit launch:`
-     line wrote, adding the approved engine commit and its receipt when the
-     engine landing set is non-empty. Continue on `landed` or `none`; if step
-     10 blocks, include the proven Coretide landing result (`status`, `code`,
-     `coretideCommit`) in the blocked handoff only for `landed`/`ok`, or for
-     `none`/`coretide.already-landed` when `coretideCommit` equals the approved
-     Coretide commit.
-   - A Coretide-only landing passes `-ReleasePlanClaim` to `-Land` for a claimed
-     Plan instead of step 10's, skips steps 10-12, releases the lease with
+     and the ordered project specs (binding `Project`, `ApprovedCommit`, and
+     each `<Project> SmartGit launch:` receipt), plus the engine commit and
+     receipt when non-empty. Continue on `landed` or `none`; on any blocked
+     step-9 or step-10 return, preserve the full ordered batch specs (`Project`,
+     `ApprovedCommit`, and `<Project> SmartGit launch:` receipt path for every
+     project in the batch, plus engine commit and receipt when mixed) alongside
+     each `projects.<Name>` entry with `status` `landed` or `already-landed` as
+     `<Name>=<commit>` (its verified landed SHA) for the next acceptance
+     inventory and retry.
+   - A private-project-only landing passes `-ReleasePlanClaim` to `-Land` for a
+     claimed Plan, skips steps 10-12, releases the lease with
      `Invoke-FinalizeLockClaim.ps1 -Release` only on `landed` or `none`, and
      routes `blocked` through `## Recovery`.
-   - Done when that claim returns landing's owner token and any Coretide
-     `-Land` returns its result.
+   - Done when the claim returns landing's owner token and any `-Land` returns.
 10. Invoke landing with that owner token.
     - That invocation passes `-ApprovalReviewResultFile` naming the receipt that
       main's run of the step-6 line wrote; the receipt gate in
@@ -258,8 +261,9 @@ preparation dispatch recovers `primary.path-overlap` itself under
     - Done when the exit-0 result is recorded as that proof, or the blocked
       message has been returned.
 13. Record the claim outcome and any review-round chain-deletion residual the
-    landing result reports; on a Coretide-only landing, read both from the
-    `-Land` result's `planClaim` and `residuals`. Done when both are recorded.
+    landing result reports; on a private-project-only landing, read both from
+    the `-Land` result's `planClaim` and `residuals`. Done when both are
+    recorded.
 14. Dispose of a landing blocked by primary advancing: landing runs its own
     bounded rebase/retry; never rebase or resolve by hand. Act on the reported
     `disposition` and `lock` projection per
@@ -282,18 +286,29 @@ preparation dispatch recovers `primary.path-overlap` itself under
 
 ## Recovery
 
-- A `blocked` `Invoke-FinalizeCoretide.ps1 -Land` stops before engine landing
-  and reports a `disposition` with the engine landing result's values
-  ([`scripts.md`](scripts.md#landing-and-recovery)). On `recovery` or
-  `review-round`, release the lease (`Invoke-FinalizeLockClaim.ps1 -Release`)
-  and return for recovery to rebase Coretide onto `@{upstream}` and re-run
-  `-Prepare`, then continue through steps 3-6 (fresh step-3 acceptance table,
-  applicable movement checks, and step-6 receipt reuse or refreshed review, or
-  return the meaning-change handoff if code meaning changed). If `-Prepare`
-  returns `coretide.no-changes` after a recovery rebase, stop, release any held
-  landing lease, and report to main without auto-releasing the Plan claim or
-  auto-completing. Any other disposition returns a user blocker, retaining the
-  lease only on `rebase.abort-failed`.
+- A `blocked` `Invoke-FinalizePrivateProject.ps1 -Land` stops before engine
+  landing with an engine-landing `disposition`
+  ([`scripts.md`](scripts.md#landing-and-recovery)). Preserve the full ordered
+  batch specs (`Project`, `ApprovedCommit`, and `<Project> SmartGit launch:`
+  receipt path for every project, plus engine commit and receipt when mixed)
+  and step-9 proven `<Name>=<commit>` entries on every blocked return. On
+  `recovery` or `review-round`, release the lease
+  (`Invoke-FinalizeLockClaim.ps1 -Release`) and return to rebase each blocked
+  project onto `@{upstream}`, re-run `-Prepare`, rerun the step script when
+  `review-round` owed a round, and continue steps 3-6 to regenerate the
+  acceptance table and receipts (or return the meaning-change handoff if code
+  meaning changed); carry each already-landed project's
+  `<Project>|<LandedCommit>|<Receipt>` spec forward alongside the re-prepared
+  pending project's new spec so the resumed `-Land` still passes the complete
+  ordered batch. If `-Prepare` returns `private-project.no-changes` after a
+  recovery rebase, stop, release any lease, and report without auto-releasing
+  the Plan claim or auto-completing. Other dispositions (such as
+  `primary.dirty` or `primary.advance-failed`) return a user blocker, retaining
+  the lease only on `rebase.abort-failed`; once the obstruction clears,
+  re-verify or acquire the landing lease and re-invoke
+  `Invoke-FinalizePrivateProject.ps1 -Land` with the full original ordered
+  `-ProjectSpec` list and receipts (never a subset; already-landed projects
+  skip and pending projects finish).
 - Postconfirmation engine `Invoke-FinalizeLanding.ps1` `recovery` or
   `review-round` result: prior landing arguments, baseline, expected tips, and
   acceptance table are invalid; confirmation authority, drift routing, and
@@ -306,28 +321,24 @@ preparation dispatch recovers `primary.path-overlap` itself under
   stop. Never change primary before a fresh landing acceptance table and
   `SKILL.md` `### Landing confirmation` complete, or reuse prior landing
   arguments.
-- Reconciliation conflict: resolve under the approved invariants, return the
-  changed paths as step 3 states for a meaningful change, and follow `SKILL.md`
-  `### Landing confirmation`. Resolve hunk by hunk, tracing
-  each side's intent to its originating commit or Plan before choosing, and
-  preserve both intents where they are compatible. Keep the resolution to
-  behavior one side already had; never invent new behavior in a resolution. A
-  conflict on a path that the primary-movement result triggering this
-  reconciliation lists in `changes.exportOutputPaths`
-  ([`scripts.md#primary-movement-check`](scripts.md#primary-movement-check))
-  resolves to the bytes at that result's `tips.livePrimary`, except that a
-  modify/delete conflict where the session deleted the path keeps the session's
-  deletion; that resolution counts as a meaning change. Any other binary
-  conflict, island textures included, aborts the rebase to return a blocker.
-  Abort the rebase only to return a blocker when the approved decisions do not
-  determine a valid resolution; otherwise resolve rather than abort.
-- Process died after primary advanced: re-invoke
-  `../scripts/Invoke-FinalizeLanding.ps1` with the original approved arguments.
-  [`scripts.md`](scripts.md) owns the rules by which recovery matches the landed
-  commit. If the primary ref advanced before its checkout reset, recovery
-  recognizes the ref/tree mismatch, acquires or adopts the landing lease, resets
-  and verifies the primary checkout, then continues ordinary recovery; initial
-  non-recovery sanity remains strict. Then delete the claim.
+- Reconciliation conflict: resolve under the approved invariants and the
+  hunk-resolution, export-output, binary-conflict, and abort rules in
+  [`session-fork-point-repair.md`](../../../references/session-fork-point-repair.md#conflict-resolution),
+  return the changed paths as step 3 states for a meaningful change, and follow
+  `SKILL.md` `### Landing confirmation`.
+- Process died after primary advanced: for private projects, re-verify or
+  acquire the landing lease and rerun
+  `../scripts/Invoke-FinalizePrivateProject.ps1 -Land` with the full original
+  ordered `-ProjectSpec` list, receipts, and arguments (never a subset;
+  already-landed projects skip while pending advances, claim release, and
+  review-chain cleanup finish, then release the lease if private-project-only).
+  For engine landing, re-invoke `../scripts/Invoke-FinalizeLanding.ps1` with
+  the original approved arguments. [`scripts.md`](scripts.md) owns the rules by
+  which recovery matches the landed commit. If the primary ref advanced before
+  its checkout reset, recovery recognizes the ref/tree mismatch, acquires or
+  adopts the landing lease, resets and verifies the primary checkout, then
+  continues ordinary recovery; initial non-recovery sanity remains strict. Then
+  delete the claim.
 - Overlap recovery for a triggering step-5 movement-check result: this
   preparation worker recovers it in the same dispatch, without manager or user
   authorization, running the rebase in
@@ -388,15 +399,23 @@ preparation dispatch recovers `primary.path-overlap` itself under
 
   This is not the rewritten-history case below, which the fork-point repair
   script handles
-  ([`scripts.md#session-fork-point-repair`](scripts.md#session-fork-point-repair)).
+  ([`session-fork-point-repair.md`](../../../references/session-fork-point-repair.md)).
 - Primary history rewritten under the session: reattaching through the wrapper
-  repairs this, rebasing the session branch onto the new primary tip; the step-4
-  re-check detects it mid-session. To repair it in place, run the canonical
-  invocation of `.agents/scripts/Repair-SessionForkPoint.ps1` in
+  repairs this, rebasing the session branch onto the new primary tip; step 2's
+  approval preparation and the step-4 re-check detect it mid-session. To repair
+  it in place, run the canonical invocation of
+  `.agents/scripts/Repair-SessionForkPoint.ps1` in
   [`scripts.md#invocation`](scripts.md#invocation) and act on its result per
-  [`scripts.md#session-fork-point-repair`](scripts.md#session-fork-point-repair),
+  [`session-fork-point-repair.md`](../../../references/session-fork-point-repair.md),
   returning a `blocked` result as a blocker with the script's message. Never
-  perform the rebase by hand.
+  perform the rebase by hand. After a repair that replayed the session, apply
+  overlap recovery's Exit 0 (clean) inspection above to the replayed session in
+  place of the pre-rebase candidate. Compare it against the pre-repair range
+  the refusal message names, or after a step-4 detection the prior preparation
+  result's `candidate.parent`..`candidate.commit`, since a resumed repair
+  returns no `forkPoint`. This route always returns the meaning-change handoff,
+  its `Build required` naming the client and server builds of every game
+  project, before approval preparation reruns with its re-resolved inputs.
 
 ## Exceptional references
 

@@ -23,8 +23,8 @@ Rules:
   output unchanged (with any reclassification noted).
 - Preserve each file's encoding, BOM, line endings, tabs, and trailing newline
   exactly; change only the bytes the fix needs.
-- After editing, read `git diff HEAD -- <unit files>` and confirm every hunk
-  belongs to an applied finding and stays within `## Fix bound`.
+- After editing, read `{{DIFF_CMD}}` and confirm every hunk belongs to an
+  applied finding and stays within `## Fix bound`.
 
 Your final message is written verbatim to a file the coordinator parses. Format:
 
@@ -35,6 +35,8 @@ Your final message is written verbatim to a file the coordinator parses. Format:
 
 ## Declined
 - F<n> | `path:line` | Rule <N> | reason   (or `none`)
+For a public file, never cite private project names, paths, or private source
+details in the reason.
 
 ## Cross-file
 - F<n> | `path:line` | Rule <N> | violating text | exact fix, with old -> new
@@ -42,5 +44,7 @@ Your final message is written verbatim to a file the coordinator parses. Format:
 
 ## Out-of-bound
 - F<n> | `path:line` | Rule <N> | why it is out of bound   (or `none`)
+For a public file, never cite private project names, paths, or private source
+details in the reason.
 
 End with one line: `FIX-DONE applied=<n> declined=<n> crossfile=<n> oob=<n>`.

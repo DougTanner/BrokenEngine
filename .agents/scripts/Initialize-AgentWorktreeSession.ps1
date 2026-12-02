@@ -4,7 +4,8 @@ param(
 	[Parameter(Mandatory)][string] $Worktree,
 	[Parameter(Mandatory)][string] $TargetBranch,
 	[Parameter(Mandatory)][string] $Baseline,
-	[int] $WaitSeconds = 500
+	[int] $WaitSeconds = 500,
+	[hashtable] $CheckedPrivateUpstreams = @{}
 )
 
 $ErrorActionPreference = 'Stop'
@@ -88,19 +89,36 @@ try {
 	}
 }
 catch { Write-Warning "Seeding the worktree shader caches failed, so the first launch rebuilds them: $($_.Exception.Message)" }
-# A real local clone, not a link or a linked worktree: ripgrep skips links, and a clone records no branch or worktree
-# in the primary Coretide repository.
-$sessionCoretide = Join-Path $Worktree 'Projects\Coretide'
-if (Test-Path -LiteralPath $sessionCoretide) {
-	$sessionCoretideRepository = Get-AgentCoretideRepository $Worktree
-	if ($null -eq $sessionCoretideRepository) { throw "'$sessionCoretide' exists but is not the toplevel of a Git repository." }
-	Invoke-AgentGit @('-C', $sessionCoretideRepository, 'fetch') | Out-Null
-	Invoke-AgentGit @('-C', $sessionCoretideRepository, 'merge', '--ff-only', '@{upstream}') | Out-Null
+# Real local clones, not links or linked worktrees: ripgrep skips links, and a clone records no branch or worktree
+# in the primary private project repositories.
+$primaryPrivateRepos = @(Get-AgentPrivateProjectRepositories $root)
+if ($primaryPrivateRepos.Count -eq 0) {
+	Write-Host "The primary checkout has no private project repositories, so this session has no private project clones."
 }
-elseif ($null -ne ($primaryCoretide = Get-AgentCoretideRepository $root)) {
-	Invoke-AgentGit @('clone', $primaryCoretide, $sessionCoretide) | Out-Null
+foreach ($primaryRepo in $primaryPrivateRepos) {
+	$sessionRepo = Join-Path $Worktree "Projects\$($primaryRepo.Name)"
+	if (Test-Path -LiteralPath $sessionRepo) {
+		$canonicalRepo = Get-AgentCanonicalPath $sessionRepo
+		$topRun = Invoke-AgentProcess 'git' @('-C', $canonicalRepo, 'rev-parse', '--show-toplevel') $canonicalRepo
+		if ($topRun.ExitCode -ne 0 -or -not (Get-AgentCanonicalPath $topRun.Stdout.Trim()).Equals($canonicalRepo, [StringComparison]::OrdinalIgnoreCase)) {
+			throw "'$sessionRepo' exists but is not the toplevel of a Git repository."
+		}
+		if ($null -ne $CheckedPrivateUpstreams -and $CheckedPrivateUpstreams.ContainsKey($primaryRepo.Name)) {
+			$currentHead = @(Invoke-AgentGit @('-C', $canonicalRepo, 'rev-parse', 'HEAD'))[0].Trim()
+			$targetHead = ([string]$CheckedPrivateUpstreams[$primaryRepo.Name]).Trim()
+			if ($currentHead -cne $targetHead) {
+				Invoke-AgentGit @('-C', $canonicalRepo, 'merge', '--ff-only', $targetHead) | Out-Null
+			}
+		}
+		else {
+			Invoke-AgentGit @('-C', $canonicalRepo, 'fetch') | Out-Null
+			Invoke-AgentGit @('-C', $canonicalRepo, 'merge', '--ff-only', '@{upstream}') | Out-Null
+		}
+	}
+	else {
+		Invoke-AgentGit @('clone', $primaryRepo.Root, $sessionRepo) | Out-Null
+	}
 }
-else { Write-Host "The primary checkout has no Coretide repository, so this session has no Coretide clone." }
 Write-Host ''
 # Each step below is separated by a blank line so its output reads as its own block in the transcript.
 & (Join-Path $root '.agents\scripts\Bootstrap-AgentTools.ps1') -RepositoryRoot $root -WaitSeconds $WaitSeconds

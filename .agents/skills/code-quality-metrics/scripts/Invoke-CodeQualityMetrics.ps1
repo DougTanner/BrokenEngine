@@ -448,8 +448,13 @@ try {
         $pendingText = ($identity | ConvertTo-Json -Compress -Depth 16) + "`n"
     }
     else {
-        $request = [ordered]@{ mode = $Mode; repositoryRoot = $repository; captureRoot = $environment; analyzerSource = Get-CanonicalPath $sourceStage.Source; tool = [ordered]@{ adapterVersion = '7'; lockSha256 = $lockSha; python = [ordered]@{ implementation = $probe.implementation; version = $probe.version; architecture = $probe.arch; executableSha256 = $pythonSha }; disableSg = $true } }
-        if ($Mode -eq 'Snapshot') { $request.target = $Target; $request.scope = $Scope; if ($Commit) { $request.commit = $Commit } } else { $request.targets = [IO.Path]::GetFullPath($Targets); $request.baseline = $Baseline }
+        $request = [ordered]@{ mode = $Mode; repositoryRoot = $repository; captureRoot = $environment; analyzerSource = Get-CanonicalPath $sourceStage.Source; tool = [ordered]@{ adapterVersion = '8'; lockSha256 = $lockSha; python = [ordered]@{ implementation = $probe.implementation; version = $probe.version; architecture = $probe.arch; executableSha256 = $pythonSha }; disableSg = $true } }
+        if ($Mode -eq 'Snapshot') { $request.target = $Target; $request.scope = $Scope; if ($Commit) { $request.commit = $Commit } } else {
+            Import-Module (Join-Path $PSScriptRoot '..\..\..\scripts\AgentScriptCommon.psm1') -Force
+            $request.targets = [IO.Path]::GetFullPath($Targets)
+            $request.baseline = $Baseline
+            $request.privateProjects = [string[]]@(@(Get-AgentPrivateProjectRepositories $repository) | ForEach-Object { "Projects/$($_.Name)" })
+        }
         $requestPath = Join-Path $environment ("request-" + [guid]::NewGuid().ToString('N') + '.json')
         $requestFailure = $null
         $requestDiagnostics = $null

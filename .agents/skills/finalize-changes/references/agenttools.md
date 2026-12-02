@@ -22,23 +22,22 @@ local Plans (`plan list`, `plan claim-next`, `plan validate`, `plan complete`,
 `plan reject`). When a change cannot affect another live worktree, continue
 without a pause.
 
-Before the landing summary, run `../scripts/Wait-AgentToolsQuiescence.ps1`
-with the durable session owner, using the canonical invocation in
-[`scripts.md` Invocation](scripts.md#invocation) for the root argument.
+Before the landing summary, run `../scripts/Wait-AgentToolsQuiescence.ps1` using
+the canonical invocation in [`scripts.md` Invocation](scripts.md#invocation).
 `shared-quiescence` is a typed retry with no user authority: wait only
 for its retry interval, then reconcile because primary may have advanced.
 Invalid exclusion-ledger state requires authority and is never bypassed.
 
 The summary states that landing replaces the authoritative AgentTools binaries
-consumed by every linked worktree and names changed CLI contracts. After
-landing, rebuild both tools from the landed commit with the Release candidate
-commands in [`/compile` worker Steps](../../compile/references/worker.md#steps)
-and promote only with `../scripts/Invoke-AgentToolsPromotion.ps1`, passing the
-freshly built pair via `-WorktreeCliCandidate` and `-AgentHarnessCandidate`; it
-backs up the previous pair and rolls back on failure. Promotion failure never
-rewinds the landed Git change: report whether the previous pair was restored, a
-verified pair remains, a retryable idle wait applies, or rollback failed with
-its named backup.
+consumed by every linked worktree and names changed CLI contracts. For
+[`SKILL.md`](../SKILL.md#post-landing-agenttools-promotion), build candidates
+with the Release candidate commands in
+[`/compile` worker Steps](../../compile/references/worker.md#steps) and pass
+the pair via `-WorktreeCliCandidate` and `-AgentHarnessCandidate` to
+`../scripts/Invoke-AgentToolsPromotion.ps1`, which backs up the previous pair
+and rolls back on failure. Promotion failure never rewinds the landed Git
+change: report whether the previous pair was restored, a verified pair remains,
+a retryable idle wait applies, or rollback failed with its named backup.
 
 Wrapper bootstrap is the only in-place shared-Output build path. It runs in
 session setup at each worktree creation or `/reset-worktree` under its global

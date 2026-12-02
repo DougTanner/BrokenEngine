@@ -40,20 +40,22 @@ try {
 	}
 	$root = [IO.Path]::GetFullPath($RepositoryRoot)
 
-	# A Coretide Plan's support folder lives at the same layout in the session Coretide clone.
+	# A private project Plan's support folder lives at the same layout in its session clone.
 	$prefix = ''
 	$repository = $root
-	if ($Plan.StartsWith('Projects/Coretide/', [StringComparison]::Ordinal)) {
-		$prefix = 'Projects/Coretide/'
-		$repository = Get-AgentCoretideRepository $root
-		if ($null -eq $repository) { Complete-SupportFolder 2 'blocked' 'input.plan-invalid' "-Plan names a Coretide Plan, but '$root' holds no Coretide clone: '$Plan'." }
+	if ($Plan -cmatch '^Projects/([^/]+)/') {
+		$projName = $Matches[1]
+		$matchedRepo = @(Get-AgentPrivateProjectRepositories $root | Where-Object { $_.Name -ceq $projName }) | Select-Object -First 1
+		if ($null -eq $matchedRepo) { Complete-SupportFolder 2 'blocked' 'input.plan-invalid' "-Plan names a private project Plan, but '$root' holds no private project clone '$projName': '$Plan'." }
+		$prefix = $matchedRepo.Prefix
+		$repository = $matchedRepo.Root
 	}
 
 	# The New-PlanFile.ps1 name and area grammar, which admits no empty, '.', '..', ':', or wildcard segment.
 	$segments = $Plan.Substring($prefix.Length).Split('/')
 	if ($segments.Count -ne 4 -or $segments[0] -cne 'Documents' -or $segments[1] -cne 'Plans' -or $segments[2] -cnotmatch '^[A-Za-z0-9]+\z' -or
 		$segments[3] -cnotmatch '^[A-Z][A-Za-z0-9]*\.md\z' -or $segments[3] -ceq 'AGENTS.md') {
-		Complete-SupportFolder 2 'blocked' 'input.plan-invalid' "-Plan must be exactly Documents/Plans/<Area>/<Name>.md or Projects/Coretide/Documents/Plans/<Area>/<Name>.md in the New-PlanFile.ps1 grammar: '$Plan'."
+		Complete-SupportFolder 2 'blocked' 'input.plan-invalid' "-Plan must be exactly Documents/Plans/<Area>/<Name>.md or Projects/<Name>/Documents/Plans/<Area>/<Name>.md in the New-PlanFile.ps1 grammar: '$Plan'."
 	}
 	$area = $segments[2]
 	$name = $segments[3].Substring(0, $segments[3].Length - '.md'.Length)

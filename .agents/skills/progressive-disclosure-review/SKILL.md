@@ -47,7 +47,7 @@ runs it on native and bridge runs (`-Head` for a committed head;
 `-UntrackedPath` or `-IncludeUntracked` from `Scope`):
 
 ```powershell
-pwsh -NoProfile -NonInteractive -Command 'Import-Module ./.agents/scripts/SessionChangeInventory.psm1; Get-SessionChangeInventory -RepositoryRoot (Get-Location).Path -Baseline <baseline SHA> -Regions|Select-Object status,coretide,counts,entries,regions|ConvertTo-Json -Depth 5'
+pwsh -NoProfile -NonInteractive -Command 'Import-Module ./.agents/scripts/SessionChangeInventory.psm1; Get-SessionChangeInventory -RepositoryRoot (Get-Location).Path -Baseline <baseline SHA> -Regions|Select-Object status,privateProjects,counts,entries,regions|ConvertTo-Json -Depth 5'
 ```
 
 If the baseline is unavailable or the change inventory cannot produce the
@@ -96,17 +96,8 @@ meaningful under the standard defaults.
 
 When an inbound workflow requirement has a worker run this skill inside that
 worker's own task, rather than as a separate dispatch, as evidence for that
-task, the decisive field is `Status`. That worker adds one row per run under its
-own shared `Decisive checks` — whether the expected observation was met and
-that run's `Status` — plus one row summarizing the resulting working-tree state,
-never pasting `git status --porcelain` output inline. It writes every such
-run's complete handoff, not only past the character cap, to one gitignored
-`Temp/` file with one `## Run <n>` heading per run, by the overflow rule in
-[`subagent-handoff.md`](../../references/subagent-handoff.md) `## Handoffs`. A
-running skill whose own `## Handoff` declares a field for the run's result puts
-that run's row there instead of under `Decisive checks`; one that also places
-each run's complete handoff follows its own placement instead of these rows and
-this `Temp/` file.
+task, the decisive field is `Status`, under the run-as-evidence rule in
+[`subagent-handoff.md`](../../references/subagent-handoff.md) `## Handoffs`.
 
 ## References
 

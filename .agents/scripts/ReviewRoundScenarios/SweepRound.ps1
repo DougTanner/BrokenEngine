@@ -55,7 +55,7 @@ Write-Text "$repo/Temp/Sweep/Baseline.txt" "$main`n$spec`n"
 Write-Text "$repo/Temp/Sweep/Status.txt" "RUNNING close $(Get-Date -Format s)`n"
 $code = Invoke-SweepRound
 Assert ($code -ne 0 -and (Get-Content -Raw -LiteralPath "$log.err") -match 'does not read CLOSE-DONE' -and $null -eq (Get-RefTip $repo)) 'Status RUNNING close: exits non-zero and writes no ref'
-Write-Text "$repo/Temp/Sweep/Status.txt" "CLOSE-DONE units=1 applied=1 deferred=0 ordering=0 cpp=no builds=none profile=no`n"
+Write-Text "$repo/Temp/Sweep/Status.txt" "CLOSE-DONE units=1 applied=1 deferred=0 ordering=0 cpp=no builds=none profile=no ledger=Documents/Investigations/ChangeWorkflow/SweepDeferredFixes.md`n"
 git -C $repo commit -q -am swept
 $code = Invoke-SweepRound
 Assert ($code -ne 0 -and (Get-Content -Raw -LiteralPath "$log.err") -match 'belongs to commit' -and $null -eq (Get-RefTip $repo)) 'control: with no sweep round, -ReviewRound refuses a HEAD that descends from the sweep baseline and writes no ref'
@@ -131,7 +131,7 @@ $status = Get-Content -Raw -LiteralPath "$repo/Temp/Sweep/Status.txt"
 "Status.txt after -Close: $status"
 Assert ($status -match '^CLOSE-FAILED Baseline .*belongs to commit') 'control: -Close still refuses a HEAD other than the sweep baseline'
 git -C $repo switch -q --detach $main
-Write-Text "$repo/Temp/Sweep/Status.txt" "CLOSE-DONE units=1 applied=1 deferred=0 ordering=0 cpp=no builds=none profile=no`n"
+Write-Text "$repo/Temp/Sweep/Status.txt" "CLOSE-DONE units=1 applied=1 deferred=0 ordering=0 cpp=no builds=none profile=no ledger=Documents/Investigations/ChangeWorkflow/SweepDeferredFixes.md`n"
 Write-Text "$repo/Temp/Sweep/Baseline.txt" "$newMain`n$spec`n"
 $code = Invoke-SweepRound
 Assert ($code -ne 0 -and (Get-Content -Raw -LiteralPath "$log.err") -match 'belongs to commit') 'control: -ReviewRound refuses a HEAD that does not descend from the sweep baseline'

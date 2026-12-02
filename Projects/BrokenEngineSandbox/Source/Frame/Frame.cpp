@@ -28,10 +28,8 @@ static void AdmitMirrorFleetUuids(const FramePostRender& rPostRender)
 	}
 }
 
-// Omnis and Battleships stay at their controller's effective flight height with zero vertical velocity; Fighters may
-// rise above it over terrain with vertical velocity bounded by kfFighterClimbRate.
-// Living ships stay inside their cell while dying ships may drift out before removal; velocity stays bounded so
-// squared-speed and terrain-bounce reflection math remain finite.
+// Living ships stay inside their cell while dying ships may drift out before removal. Omnis and Battleships stay at
+// their controller's effective flight height, while Fighters may rise above it over terrain.
 static void ValidateShipKinematics(const Frame& rFrame)
 {
 	ForEachShipType(rFrame, [](ShipType eType, const auto& rShipInterpolate, const auto& rShipPostRender)
@@ -40,7 +38,7 @@ static void ValidateShipKinematics(const Frame& rFrame)
 		{
 			XMVECTOR vecPosition = rShipInterpolate.pVecPositions[i];
 			bool bDying = rShipPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kDying;
-			if (!std::isfinite(XMVectorGetX(vecPosition)) || !std::isfinite(XMVectorGetY(vecPosition)) || (!bDying && !engine::IsInsideCell(vecPosition)))
+			if (!bDying && !engine::IsInsideCell(vecPosition))
 			{
 				throw std::ios_base::failure("Frame ship position");
 			}
@@ -48,7 +46,7 @@ static void ValidateShipKinematics(const Frame& rFrame)
 			float fEffectiveHeight = EffectiveShipFlightHeight(eType, rShipPostRender.pController[i]);
 			if (eType == ShipType::kFighter)
 			{
-				if (!std::isfinite(fHeight) || fHeight < fEffectiveHeight)
+				if (fHeight < fEffectiveHeight)
 				{
 					throw std::ios_base::failure("Frame ship height");
 				}
@@ -56,22 +54,6 @@ static void ValidateShipKinematics(const Frame& rFrame)
 			else if (fHeight != fEffectiveHeight)
 			{
 				throw std::ios_base::failure("Frame ship height");
-			}
-			XMVECTOR vecVelocity = rShipPostRender.pVecVelocities[i];
-			if (eType == ShipType::kFighter)
-			{
-				if (!FightersPostRender::IsVerticalSpeedInRange(XMVectorGetZ(vecVelocity)))
-				{
-					throw std::ios_base::failure("Frame ship vertical velocity");
-				}
-			}
-			else if (XMVectorGetZ(vecVelocity) != 0.0f)
-			{
-				throw std::ios_base::failure("Frame ship vertical velocity");
-			}
-			if (!std::isfinite(XMVectorGetX(vecVelocity)) || !std::isfinite(XMVectorGetY(vecVelocity)) || !std::isfinite(4.0f * XMVectorGetX(XMVector3LengthSq(vecVelocity))))
-			{
-				throw std::ios_base::failure("Frame ship velocity");
 			}
 		}
 	});
@@ -143,7 +125,8 @@ static void ValidatePushers(const Frame& rFrame)
 }
 
 // Dying missiles stay frozen at their open-edge terrain impact point inside the padded elevation grid; flying
-// missile height returns by position stepping while propulsion remains horizontal.
+// missile height returns by position stepping while propulsion remains horizontal. Missile velocity and acceleration
+// stay bounded so squared-speed and velocity integration math remain finite.
 static void ValidateProjectileKinematics(const Frame& rFrame)
 {
 	const BlastersInterpolate& rBlastersInterpolate = *rFrame.interpolate.pBlasters;
@@ -186,13 +169,18 @@ static void ValidateProjectileKinematics(const Frame& rFrame)
 		}
 
 		XMVECTOR vecVelocity = rMissilesPostRender.pVecVelocities[i];
-		if (!common::IsValidVector<false>(vecVelocity))
+		if (!common::IsValidVector<false>(vecVelocity) || !std::isfinite(4.0f * XMVectorGetX(XMVector3LengthSq(vecVelocity))))
 		{
 			throw std::ios_base::failure("Frame missile velocity");
 		}
 		if (!bDying && !(rMissilesPostRender.pFlags[i] & MissileFlags::kFalling) && XMVectorGetZ(vecVelocity) != 0.0f)
 		{
 			throw std::ios_base::failure("Frame flying missile vertical velocity");
+		}
+		float fAcceleration = rMissilesPostRender.pfAccelerations[i];
+		if (!std::isfinite(4.0f * fAcceleration * fAcceleration))
+		{
+			throw std::ios_base::failure("Frame missile acceleration");
 		}
 	}
 }

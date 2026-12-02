@@ -11,6 +11,7 @@
 #include "Frame/Collections/WindTrails/WindTrails.h"
 #endif
 
+#include "Frame/Collections/Ships/ShipBehaviours.h"
 #include "Frame/Collections/Ships/ShipTypes.h"
 
 namespace engine
@@ -97,19 +98,15 @@ struct OmnisInterpolate : public engine::Collection<OmnisInterpolate, engine::Co
 
 	// Simulation keeps the destroyed time in [0, kDestroyTime]; reject anything else as a corrupt stream, since a huge or +inf value
 	// puts the death-explosion particle count cast out of range. Written as one range test so NaN and both infinities fail it too.
-	// Every simulation write and ship spawn stores a horizontal unit heading.
 	static void PostRead(const OmnisInterpolate& rCurrent)
 	{
 		for (int64_t i = 0; i < rCurrent.iCount; ++i)
 		{
+			ValidateShipInterpolatePostRead(rCurrent, i);
 			std::chrono::duration<float> destroyedTime = rCurrent.pDestroyedTimes[i];
 			if (!(destroyedTime.count() >= 0.0f && destroyedTime.count() <= kDestroyTime.count()))
 			{
 				throw std::ios_base::failure("OmnisInterpolate pDestroyedTimes");
-			}
-			if (!IsShipHeadingValid(rCurrent.pVecDirections[i]))
-			{
-				throw std::ios_base::failure("OmnisInterpolate pVecDirections");
 			}
 		}
 	}
@@ -212,21 +209,16 @@ struct OmnisPostRender : public engine::Collection<OmnisPostRender>
 	}
 
 	// Reject an out-of-range countdown as a corrupt stream: NaN or +inf never fires, and a large negative value never finishes the burst loop.
-	// Reject an unknown controller too, which selects no script, an AI direction failing IsShipHeadingValid, since every
-	// simulation write and ship spawn stores a horizontal unit vector, and a client GUID or global ID on a row that is not
-	// fleet-controlled, which only a fleet spawn writes. Reject a non-finite armor or shield, which no simulation write
-	// produces: NaN armor passes no death test and NaN in either never completes healing.
+	// Reject a non-finite armor or shield, which no simulation write produces (NaN armor passes no death test and NaN in either never completes
+	// healing), and any nonzero vertical velocity, since Omnis stay at their spawn height.
 	static void PostRead(const OmnisPostRender& rCurrent)
 	{
 		for (int64_t i = 0; i < rCurrent.iCount; ++i)
 		{
+			ValidateShipPostRenderPostRead(rCurrent, i);
 			if (!IsBlasterFireTimeInRange(rCurrent.pNextBlasterFireTimes[i].count()))
 			{
 				throw std::ios_base::failure("OmnisPostRender pNextBlasterFireTimes");
-			}
-			if (!IsShipHeadingValid(rCurrent.pVecAiDirections[i]))
-			{
-				throw std::ios_base::failure("OmnisPostRender pVecAiDirections");
 			}
 			if (!std::isfinite(rCurrent.pfArmors[i]))
 			{
@@ -236,17 +228,9 @@ struct OmnisPostRender : public engine::Collection<OmnisPostRender>
 			{
 				throw std::ios_base::failure("OmnisPostRender pfShields");
 			}
-			if (rCurrent.pController[i] >= ShipController::kCount)
+			if (XMVectorGetZ(rCurrent.pVecVelocities[i]) != 0.0f)
 			{
-				throw std::ios_base::failure("OmnisPostRender pController");
-			}
-			if (rCurrent.pClientGuids[i] != engine::ClientGuid {} && rCurrent.pController[i] != ShipController::kFleet)
-			{
-				throw std::ios_base::failure("OmnisPostRender pClientGuids");
-			}
-			if (rCurrent.pGlobalIds[i] != engine::GlobalId {} && rCurrent.pController[i] != ShipController::kFleet)
-			{
-				throw std::ios_base::failure("OmnisPostRender pGlobalIds");
+				throw std::ios_base::failure("OmnisPostRender pVecVelocities");
 			}
 		}
 	}

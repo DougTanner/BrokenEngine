@@ -3,32 +3,33 @@
 ## Delegated execution context
 
 Delegation uses a fresh, isolated context by default: Codex uses
-`fork_turns: "none"`; Claude receives a fresh prompt. A positive Codex turn
-fork is allowed only when exact authoritative conversation text cannot be
-safely summarized, and the prompt states why.
+`fork_turns: "none"`; Claude receives a fresh prompt; Antigravity CLI
+dispatches via `invoke_subagent`. A positive Codex turn fork is allowed only
+when exact authoritative conversation text cannot be safely summarized, and
+the prompt states why.
 
 The Change Workflow delegation role table authoritatively assigns delegated
 work; a role exception it does not list is stated in the skill it governs. This
 reference owns only reporting-local conduct: independent findings-only work uses
 a fresh context, any authorized narrow edit path includes its required
 self-check, tool restrictions a skill body states are prose boundaries rather
-than host enforcement, and a worker reads a Coretide inventory entry's diff in
-the form below.
+than host enforcement, and a worker reads a private project inventory entry's
+diff in the form below.
 
 Workers verify supplied hints against the tree, stay within ownership, and
 expand only for a concrete dependency, decision, or failure. They never route
 work to another worker.
 
-A worker reads the diff of a changed-file inventory entry under
-`Projects/Coretide/` (origin: `.agents/scripts/Get-SessionChangeInventory.ps1`
-header) with
-`git -C Projects/Coretide diff <coretide.baselineSha> [<coretide.headSha>]`,
-taking both values from the same inventory result. A review row's `Head` is the
-snapshot that review reads: pass it as the inventory `-Head`, use it as the
-committed head of every diff, and read file text with `git show <Head>:<path>`
-(a Coretide path at that inventory's `coretide.headSha`); a script that reads
-files from disk reads the working tree, which matches the snapshot while the
-round is open.
+A worker reads the diff of a changed-file inventory entry under a private
+project `Projects/<Project>/` (origin:
+`.agents/scripts/Get-SessionChangeInventory.ps1` header) with
+`git -C Projects/<Project> diff <entry.baselineSha> [<entry.headSha>]`, taking
+both values from `privateProjects.<Project>` in the same inventory result. A
+review row's `Head` is the snapshot that review reads: pass it as the inventory
+`-Head`, use it as the committed head of every diff, and read file text with
+`git show <Head>:<path>` (a private project path at its
+`privateProjects.<Project>.headSha`); a script that reads files from disk reads
+the working tree, which matches the snapshot while the round is open.
 
 ## Task brief
 
@@ -97,10 +98,10 @@ whose update
 [`claim-results.md`](../skills/next-plan/references/claim-results.md#session-baseline-and-the-sync-object)
 owns, and the fork-point repair's `baseline`, including the step script's sync
 row before a review round
-(`.agents/skills/finalize-changes/references/scripts.md`
-`### Session fork-point repair`). Every other machine-derivable identity value
-in a brief remains copied from `Get-AgentWorktreeSessionContext` output, never
-retyped from memory or scrollback. From the session worktree root:
+([`session-fork-point-repair.md`](session-fork-point-repair.md)). Every other
+machine-derivable identity value in a brief remains copied from
+`Get-AgentWorktreeSessionContext` output, never retyped from memory or
+scrollback. From the session worktree root:
 
 ```powershell
 Import-Module ./.agents/scripts/AgentWorktreeSession.psm1
@@ -151,27 +152,22 @@ What main does with each field:
 | `Changed files` | Marks a file-changing dispatch, which [change-workflow.md `#### Step 6 — Review and resolve correctness`](change-workflow.md#step-6--review-and-resolve-correctness) routes. |
 | `Decisive checks` | Feed the acceptance table. |
 | `Build required` | Goes to a `builder`. |
-| `Evidence` | Passed on to later workers as path plus selector; main reads it only when a decision needs it or when it must act on moved material, such as dispatching or presenting its rows, and then only at the cited selector, not the file whole. |
+| `Evidence` | Passed on to later workers as path plus selector; main reads it only when it must act on moved material, such as dispatching or presenting its rows, and then only at the cited selector, not the file whole. |
 | `Residuals` | Go into the message that reports the task, or to `/create-follow-up-plans`. A contradiction main must decide before work continues, and that a code read settles, goes to a `researcher` brief naming the cited files and rules, per [change-workflow.md `### Resolving Ambiguity`](change-workflow.md#resolving-ambiguity), instead of main reading the cited source, including at an `Evidence` selector. |
 
 ## Whether a worker is still running, and interruption
 
-On Claude, main waits for a background worker by ending the turn or doing
-independent work and letting the host's task notification deliver the handoff;
-it never fetches that worker's result with a blocking host call such as
-`TaskOutput`, because the notification carries the same handoff text and the
-fetch would take it twice, against
-[`subagent-handoff.md`](subagent-handoff.md), `## Handoffs`. For a Codex main
-session waiting for its own background worker, do useful independent work
-first. Then use a native mailbox or worker wait only when the current host
-advertises it and its live contract, including any minimum duration, complies
-with all higher-priority blocking-wait limits. A wait whose minimum duration
-exceeds such a limit is unavailable for that session. When no compliant native
-wait is advertised, rely on the host's available completion delivery and do
-not invent a wait operation. The timeout, no-progress, and interruption rules
-below are the exception route; a wait in them is a bounded host wait call where
-the client provides one. A Codex bridge run instead follows the launch and
-`-Wait` contract in [`codex-bridge.md`](codex-bridge.md).
+While a background worker runs, main does useful independent work first and
+relies on the host's completion delivery (ending the turn when none remains)
+instead of polling. On Claude, never fetch a background worker's result with a
+blocking host call such as `TaskOutput`, because the notification delivers the
+same handoff text and the fetch would consume it twice, against
+[`subagent-handoff.md`](subagent-handoff.md) `## Handoffs`. On Codex, main
+uses the host's native wait as `.codex/config.toml` configures it. The
+timeout, no-progress, and interruption rules below are the exception route; a
+wait in them is a bounded host wait call where the client provides one. A
+Codex bridge run instead follows the launch and `-Wait` contract in
+[`codex-bridge.md`](codex-bridge.md).
 
 Completion can return a wait early. If a healthy worker's wait times out
 without failure or no-progress evidence, wait again; the timeout alone does not
@@ -198,3 +194,7 @@ documented no-progress/loop evidence exists:
    ([`subagent-handoff.md`](subagent-handoff.md) `## Continuation capsule`) is
    built from the partial evidence available, so completed exploration is not
    repeated.
+
+On Antigravity CLI, if a role-pinned subagent fails with HTTP 429
+(`RESOURCE_EXHAUSTED`), dispatch the replacement with `TypeName="self"` and
+carry the role's body from `.agents/agents/<role>.md` in the brief.

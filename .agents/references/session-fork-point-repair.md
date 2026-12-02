@@ -1,0 +1,65 @@
+# Session Fork-Point Repair
+
+`.agents/scripts/Repair-SessionForkPoint.ps1` repairs one session branch whose
+fork point left the primary branch's history because primary was rewritten under
+it. `finalize-changes`, the `next-plan` claim script's `claim.session-diverged`
+block message, and the `reset-worktree` script's diverged-session refusal are
+its documented callers; for the `finalize-changes` route, the `Recovery` entry
+in [`worker.md`](../skills/finalize-changes/references/worker.md#recovery) owns
+when to run it. Its `-Advance -Baseline <session baseline>` mode is the sync row
+of `.agents/scripts/Get-ChangeWorkflowSteps.ps1`, run by an `implementer` before
+a review round. It resolves the session from the worktree root it is run in,
+touches no lock, lease, or primary ref, and never rebases primary.
+
+## Behavior and result
+
+Under `-Advance`, before moving any repo, a behind session's fresh replay
+verifies `-Baseline` matches the `HEAD`/primary-tip merge base (unless an
+orphaned recorded baseline is on `HEAD`) or a reflog `--fork-point` off primary
+at or after any such baseline on `HEAD` (skipped on private-project-only sync or
+resume). It fast-forwards each session private project clone onto its upstream,
+replays onto primary tip, and records it as baseline even on restore failure;
+only behind sides run. Either mode's rerun resumes a stopped replay
+(`primaryTip`, `branch`, and `baseline` null if still stopped). `rebased` true
+means replay finished and `baseline` is the target tip (blocked non-`-Advance`
+carries none); `pass` with `rebased` false returns the pre-sync baseline.
+
+It emits one compressed JSON line whose schema version is
+`broken-engine-fork-point-repair/v1`, carrying exactly `schemaVersion`,
+`status`, `code`, `message`, `exitCode`, `forkPoint`, `primaryTip`, `branch`,
+`baseline`, and `rebased`:
+
+| Exit | Status | Codes | Caller action |
+| ---: | --- | --- | --- |
+| 0 | `pass` | `ok` | Continue. |
+| 2 | `blocked` | `fork-point.not-recoverable`, `fork-point.repair-refused` | `fork-point.not-recoverable` (`rebased` false) means the resolved fork point is an ancestor of primary and no changes were made. Under `-Advance`, recover a stopped replay, a restore conflict in the session worktree or a private project clone, or a failed baseline write as its `message` directs, under `## Conflict resolution` below, and return every other blocked result as a blocker. Without `-Advance`, never rerun the whole repair when `rebased` is true (replay already completed). |
+| 1 | `error` | `session.unresolved` | The session worktree could not be resolved. Return the message as a blocker. |
+
+When repair is needed, the shared helper preserves staged, unstaged, and
+untracked work in a uniquely named stash, replays session commits, and restores
+local work with its index. The stash is retained on success and failure, and is
+never dropped; the helper's diagnostic identifies it by SHA and, where Git
+commands finish what a rerun cannot, ends with them. A failed restoration leaves
+the resulting state for manual resolution.
+
+## Conflict resolution
+
+Resolve hunk by hunk, tracing each side's intent to its originating commit or
+Plan before choosing, and preserve both intents where they are compatible. Keep
+the resolution to behavior one side already had; never invent new behavior in a
+resolution. A conflict on an export-output path (a path in
+`changes.exportOutputPaths` from
+[`scripts.md#primary-movement-check`](../skills/finalize-changes/references/scripts.md#primary-movement-check),
+or, under `-Advance`, a path whose `export-output` attribute is set) resolves to
+the bytes at the replay target tip (`tips.livePrimary` or the tip the replay is
+onto), except that a modify/delete conflict where the session deleted the path
+keeps the session's deletion; that resolution counts as a meaning change. Any
+other binary conflict, island textures included, aborts the rebase to return a
+blocker. Abort the rebase only to return a blocker when the approved decisions
+do not determine a valid resolution; otherwise resolve rather than abort.
+
+Under `-Advance`, where those rules abort a stopped replay, use the abandon
+commands `message` ends with. After a restore conflict, an untracked path
+primary also added keeps primary's bytes. Report as `baseline` the `Baseline`
+of `Get-AgentWorktreeSessionContext`
+(`.agents/scripts/AgentWorktreeSession.psm1`) after the last repair run.

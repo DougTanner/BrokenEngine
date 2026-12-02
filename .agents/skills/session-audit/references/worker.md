@@ -27,8 +27,8 @@ pwsh -NoProfile -File .agents/scripts/Get-SessionChangeInventory.ps1 -Repository
 3. For each triggered mode, run its `../SKILL.md` `## Inputs` procedure on only
    named regions and minimum callers, consumers, mirrors, contracts, and context
    to prove or refute hypotheses; in committed mode, read Engine at `headSha`
-   and `Projects/Coretide` at `coretide.headSha`. Stop once resolved. Done when
-   traced.
+   and each private project `Projects/<Project>` at
+   `privateProjects.<Project>.headSha`. Stop once resolved. Done when traced.
 4. Report only changed, reachable failures. Done when every reported finding
    names a changed, reachable failure.
 5. Refute proposed findings against guards, preconditions, handoffs, and current

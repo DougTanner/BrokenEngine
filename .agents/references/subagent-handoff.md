@@ -27,27 +27,37 @@ declares, and the final verdict line a Codex bridge run places after the
 complete handoff ([`codex-bridge.md`](codex-bridge.md) step 2) —
 and `Status` carries exactly one of the three tokens alone on its line. Every
 row is one line. Do not quote code, repeat a field, or restate a plan
-snapshot/execution card's mechanism or check/fixture text: cite its
-worktree-relative path + only needed `##` selectors (e.g., `## Execution card`);
-keep results, verdicts, new focus, post-plan deltas, and required fields
-inline. The whole returned handoff stays under 4,000 characters; no skill sets
-its own cap. Before returning, the worker estimates the drafted handoff's
-character count; when it may reach the cap, the full material of the fields
-that push it over moves to an existing file or log, or to a `Temp/` file when
-no existing file holds it, with one `##` heading per section of that material,
-and `Evidence` carries one table-of-contents row per section:
+snapshot/execution card's mechanism or check/fixture text, or a created/updated
+Plan file's written body prose: cite its worktree-relative path + only needed
+`##` selectors (e.g., `## Execution card`) under `Evidence`; keep dispositions,
+results, verdicts (including validation), confirmations, newly found facts, new
+focus, post-plan deltas, and required fields inline. A reported failure,
+timeout, or comparison of two runs carries inline the observed value or verdict
+that settles it, such as the first failing assertion or diagnostic, the last
+step observed before a timeout, or the first differing value or an explicit
+match, with where it was observed: a `path:line` or file, or, for a result
+printed only to stdout or stderr, the command and enough detail to locate the
+value, adding a case or result field only when it helps identify that value. It
+goes in one `Decisive checks` row, or in the field the assigned skill's
+`## Handoff` declares for that result. The whole returned handoff stays under
+4,000 characters; no skill sets its own cap. Before returning, the worker
+estimates the drafted handoff's character count; when it may reach the cap, the
+full material of the fields that push it over moves to an existing file or log,
+or to a `Temp/` file when no existing file holds it, with one `##` heading per
+section of that material, and `Evidence` carries one table-of-contents row per
+section:
 `<path> ## <heading> — <one-line description of what the section holds>`. A
 selector into a Markdown file is a `##` heading in it. The handoff itself still
 carries the decision-relevant summary of each moved field, such as the count in
 `Changed files`, so main decides without opening the file; the file is for the
-workers main dispatches next, cited to them as path plus selector, and for main
-when a decision needs the detail. Claude Code's host note against writing report
-files exempts every `Temp/` file a handoff cites under `Evidence`, whatever the
-handoff's length. The Claude Code host still refuses a Claude Code subagent's
-`Write` of a `.md` file whose name begins with `analysis`, `report`,
-`findings`, or `summary` in any case (a host-internal list that can change), so
-the brief or worker naming a `Temp/` file a handoff cites under `Evidence`
-prefixes such a name, for example `temp-analysis.md`.
+workers main dispatches next, cited to them as path plus selector. Claude Code's
+host note against writing report files exempts every `Temp/` file a handoff
+cites under `Evidence`, whatever the handoff's length. The Claude Code host
+still refuses a Claude Code subagent's `Write` of a `.md` file whose name
+begins with `analysis`, `report`, `findings`, or `summary` in any case (a
+host-internal list that can change), so the brief or worker naming a `Temp/`
+file a handoff cites under `Evidence` prefixes such a name, for example
+`temp-analysis.md`.
 
 A skill extends this form only by adding rows inside an existing field or by
 declaring extra fields in its own `## Handoff` section, each one line or one row
@@ -64,7 +74,23 @@ handoff's changed regions and focus areas still bound the scope. When the brief
 states the change's tier, a changed byte that reaches a surface that tier
 excludes in [`risk-tiers.md`](risk-tiers.md) `### Risk tiers` is a
 tier-escalation finding naming the higher tier's trigger. A focused
-correction/retest also uses an independent context.
+correction/retest also uses an independent context. A reviewer that finds an
+input its assigned skill's `## Inputs` requires for the dispatched case missing
+from the brief returns `BLOCKED` naming it, and never substitutes one it
+selected itself.
+
+A worker that runs a skill as evidence inside its own task, rather than as a
+separate dispatch, follows this run-as-evidence rule: it adds one row per run
+under its own `Decisive checks` — whether the expected observation was met,
+that run's `Status`, and, when the decisive field the run skill's `## Handoff`
+names is not `Status`, that field's row — plus one row summarizing the
+resulting working-tree state, never pasting `git status --porcelain` output
+inline. It writes every such run's complete handoff, not only past the
+character cap, to one gitignored `Temp/` file with one `## Run <n>` heading per
+run, by the overflow rule above. When the worker's own skill declares a
+`## Handoff` field for the run's result, that run's row goes there instead of
+under `Decisive checks`; when that skill also places each run's complete
+handoff, its placement replaces these rows and this `Temp/` file.
 
 A worker ends its turn with the handoff as its final answer and never enters an
 open-ended wait after delivering it; whatever comes next is a fresh dispatch

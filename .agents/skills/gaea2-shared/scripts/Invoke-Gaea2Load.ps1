@@ -10,9 +10,6 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-# The dispatched wrapper reports failures as JSON with a nonzero exit code; a
-# nonzero native exit code must not throw here.
-$PSNativeCommandUseErrorActionPreference = $false
 
 $script:MaximumOutputCharacters = 8192
 $script:RepositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..\..'))
@@ -23,13 +20,14 @@ $script:ExamplesDirectory = 'C:/Program Files/QuadSpinner/Gaea 2/Examples'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
 $result = [ordered]@{
-	schemaVersion = 'broken-engine-gaea2-load/v1'
+	schemaVersion = 'broken-engine-gaea2-load/v2'
 	status = 'error'
 	code = 'internal.error'
 	message = 'Terrain load did not run.'
 	inputPath = $null
 	interpreter = $null
 	pythonVersion = $null
+	probeLine = $null
 	installCommand = $null
 	markdownPath = $null
 	passthroughPath = $null
@@ -54,20 +52,52 @@ function Get-Gaea2CappedText([string] $Text) {
 	return $Text.Substring(0, $script:MaximumOutputCharacters)
 }
 
-function Get-Gaea2QuotedLiteral([string] $Value) {
-	return "'" + $Value.Replace("'", "''") + "'"
-}
-
 function Invoke-Gaea2PythonScript([string] $PythonScript, [string[]] $ScriptArguments) {
-	# The wrapper runs through -Command, not -File: an argument such as
-	# '--output' would otherwise be parsed as a parameter name of the wrapper.
-	$command = "& $(Get-Gaea2QuotedLiteral $script:PythonWrapper) -Script $(Get-Gaea2QuotedLiteral $PythonScript)"
-	if ($ScriptArguments.Count -gt 0) {
-		$command += " -Arguments $((($ScriptArguments | ForEach-Object { Get-Gaea2QuotedLiteral $_ }) -join ','))"
+	# Pass wrapper, script, and arguments through indexed environment variables
+	# so long or quote-heavy paths stay off CreateProcessW's command line and
+	# bypass PowerShell literal quoting and option-name parsing.
+	$utf8 = [Text.UTF8Encoding]::new($false)
+	$start = [Diagnostics.ProcessStartInfo]::new()
+	$start.FileName = 'pwsh'
+	$start.WorkingDirectory = $script:RepositoryRoot
+	$start.UseShellExecute = $false
+	$start.CreateNoWindow = $true
+	$start.RedirectStandardOutput = $true
+	$start.RedirectStandardError = $true
+	$start.StandardOutputEncoding = $utf8
+	$start.StandardErrorEncoding = $utf8
+	foreach ($key in @($start.Environment.Keys)) {
+		if ($key.StartsWith('GAEA2_PY_', [StringComparison]::OrdinalIgnoreCase)) {
+			[void] $start.Environment.Remove($key)
+		}
 	}
-	$json = & pwsh -NoProfile -ExecutionPolicy Bypass -Command $command
+	$argCount = if ($null -eq $ScriptArguments) { 0 } else { $ScriptArguments.Count }
+	$start.Environment['GAEA2_PY_WRAPPER'] = $script:PythonWrapper
+	$start.Environment['GAEA2_PY_SCRIPT'] = $PythonScript
+	$start.Environment['GAEA2_PY_ARGC'] = [string] $argCount
+	for ($i = 0; $i -lt $argCount; $i++) {
+		$start.Environment["GAEA2_PY_ARG_$i"] = [string] $ScriptArguments[$i]
+	}
+	$dispatch = '$c = [int] $env:GAEA2_PY_ARGC; $a = [string[]]::new($c); for ($i = 0; $i -lt $c; $i++) { $a[$i] = [string] [Environment]::GetEnvironmentVariable(''GAEA2_PY_ARG_'' + $i) }; & $env:GAEA2_PY_WRAPPER -Script $env:GAEA2_PY_SCRIPT -Arguments $a'
+	[void] $start.ArgumentList.Add('-NoProfile')
+	[void] $start.ArgumentList.Add('-NonInteractive')
+	[void] $start.ArgumentList.Add('-Command')
+	[void] $start.ArgumentList.Add($dispatch)
+	$process = [Diagnostics.Process]::new()
+	try {
+		$process.StartInfo = $start
+		if (-not $process.Start()) { throw "Could not start 'pwsh'." }
+		$stdoutTask = $process.StandardOutput.ReadToEndAsync()
+		$stderrTask = $process.StandardError.ReadToEndAsync()
+		$process.WaitForExit()
+		$json = $stdoutTask.GetAwaiter().GetResult()
+		[void] $stderrTask.GetAwaiter().GetResult()
+	}
+	finally {
+		$process.Dispose()
+	}
 	if ([string]::IsNullOrWhiteSpace($json)) { throw "Invoke-Gaea2Python.ps1 returned no envelope for '$PythonScript'." }
-	return ($json -join '') | ConvertFrom-Json -Depth 32
+	return $json | ConvertFrom-Json -Depth 32
 }
 
 try {
@@ -92,6 +122,7 @@ try {
 	$probe = Invoke-Gaea2PythonScript 'check_gaea_version.py' @()
 	$result.interpreter = $probe.interpreter
 	$result.pythonVersion = $probe.pythonVersion
+	$result.probeLine = $probe.probeLine
 	$result.installCommand = $probe.installCommand
 	if ($probe.code -ceq 'python.missing' -or $probe.code -ceq 'python.stale') {
 		Complete-Gaea2Load 2 'blocked' $probe.code $probe.message
@@ -121,6 +152,7 @@ try {
 	$result.stderr = Get-Gaea2CappedText $load.stderr
 	if ($load.truncated) { $result.truncated = $true }
 	if ($load.code -ceq 'python.missing' -or $load.code -ceq 'python.stale') {
+		$result.probeLine = $load.probeLine
 		$result.installCommand = $load.installCommand
 		Complete-Gaea2Load 2 'blocked' $load.code $load.message
 	}
@@ -128,7 +160,13 @@ try {
 		Complete-Gaea2Load 1 'error' 'load.failed' $load.message
 	}
 
-	$baseName = [IO.Path]::GetFileNameWithoutExtension($resolved)
+	# Match Python's os.path.splitext(basename)[0]: leading dots are part of the
+	# stem, so '.terrain' yields '.terrain' rather than .NET's empty string.
+	$fileName = [IO.Path]::GetFileName($resolved)
+	$dotIndex = $fileName.LastIndexOf('.')
+	$firstNonDot = 0
+	while ($firstNonDot -lt $fileName.Length -and $fileName[$firstNonDot] -eq '.') { $firstNonDot++ }
+	$baseName = if ($dotIndex -gt $firstNonDot) { $fileName.Substring(0, $dotIndex) } else { $fileName }
 	$outputDirectory = Join-Path $script:RepositoryRoot 'Temp'
 	$result.markdownPath = Join-Path $outputDirectory "$baseName.md"
 	$result.passthroughPath = Join-Path $outputDirectory "$baseName.passthrough.json"

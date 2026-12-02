@@ -49,15 +49,9 @@ Choose a shape by who consumes the workflow. The presence of
    plus selector or as the handoff row that holds it, never restating it.
    The `Handoff` of a skill an inbound workflow requirement has a worker run
    inside that worker's own task, rather than as a separate dispatch, as
-   evidence for that task also carries a run-as-evidence paragraph addressed to
-   that worker: the skill's decisive field; one row per run under the worker's
-   shared `Decisive checks` (expected observation met or not, the run's
-   `Status`, the decisive field's row) plus one working-tree row, never inline
-   `git status --porcelain` output; every such run's complete handoff in one
-   gitignored `Temp/` file under one `## Run <n>` heading per run, by the
-   `subagent-handoff.md` `## Handoffs` overflow rule; and precedence for a
-   running skill's own `## Handoff` field for the run's result and its own
-   complete-handoff placement.
+   evidence for that task also carries a run-as-evidence sentence addressed to
+   that worker: the skill's decisive field plus a citation of the
+   run-as-evidence rule in `subagent-handoff.md` `## Handoffs`.
 6. `Rules` — judgment no step owns, as bullets.
 7. `References` (`SKILL.md`) — each linked file owning one topic.
 
@@ -69,9 +63,11 @@ Every section of a main-session skill belongs in `SKILL.md`.
 
 For a subagent skill, `Purpose`, `When to use`, `Inputs`, `Handoff`, and
 `References` belong in `SKILL.md`; `Steps` and `Rules` belong in
-`references/worker.md`. `SKILL.md` is read by the dispatcher and executor;
-`references/worker.md` is read only by the executor. Text the dispatcher must
-present or ask verbatim is a subsection of `Handoff`.
+`references/worker.md`. Text the dispatcher must present or ask verbatim belongs
+in a `Handoff` subsection — or, when `change-workflow.md` holds the dispatch
+recipe, in a linked main-owned `.agents/references/` reference (in
+`Get-TranscriptProjection.ps1`'s `$script:MainOwnedReferenceDocs`) holding
+post-return comparison and presentation.
 
 `SKILL.md` links `references/worker.md` from `References` as its worker-entry
 line, which opens with the private marker so a session that only dispatches
@@ -81,14 +77,15 @@ never loads the private steps into its context:
 - [`references/worker.md`](references/worker.md) — private: read it only if you are the session executing this skill. <what it holds>.
 ```
 
-`SKILL.md` on its own must suffice for main to dispatch the worker and to
-present or ask anything verbatim; a `SKILL.md` missing text main must deliver
-verbatim is the failure this rule prevents. Text main reads to decide whether or
-how to dispatch — triggers, inputs, verbatim presentations and questions — is
-public even when it would otherwise fall under `Steps` or `Rules`. The role a
-dispatch of the worker uses is named in `SKILL.md`, in backticks, one per mode
-when modes use different roles; [`change-workflow.md`](change-workflow.md)
-`### Delegation roles` owns the rule.
+`SKILL.md` on its own — or `change-workflow.md` plus that linked reference —
+must suffice for main to dispatch the worker and to present or ask anything
+verbatim; missing text main must deliver verbatim is the failure this rule
+prevents. Text main reads to decide whether or how to dispatch — triggers,
+inputs, verbatim presentations and questions — is public even when it would
+otherwise fall under `Steps` or `Rules`. The role a dispatch of the worker uses
+is named in `SKILL.md`, in backticks, one per mode when modes use different
+roles; [`change-workflow.md`](change-workflow.md) `### Delegation roles` owns
+the rule.
 
 Each other reference is linked from `references/worker.md` when only the
 executor reads it, or from `SKILL.md` when the dispatcher reads it. A
@@ -108,9 +105,6 @@ Status and severity words are the ones the shared handoff form in
   `## Consumption shapes` and `## Section placement`.
 - A subagent `SKILL.md` links `references/worker.md` with the private marker
   line from `## Section placement`; a main-session package has no worker file.
-- `## Handoff` follows `## Section order` item 5: it renders no return fence
-  holding a shared handoff field, and it mandates inline only what item 5
-  allows.
-- When item 5's run-as-evidence trigger applies, `## Handoff` carries the
-  item 5 run-as-evidence paragraph in full.
+- `## Handoff` follows `## Section order` item 5, its run-as-evidence sentence
+  included.
 - Size and layering pass `/progressive-disclosure-review`.

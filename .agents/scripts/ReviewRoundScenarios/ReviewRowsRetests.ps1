@@ -94,23 +94,45 @@ Assert ($combined -match 'also carries: .*?/progressive-disclosure-review') 'con
 Assert (@($rows | Where-Object { $_ -match 'whole files' }).Count -eq 0) 'COH402/ADV021: no row narrows its scope to the files since a since point'
 Assert ($combined -match 'combined mode: changed non-C\+\+ artifacts') 'COH402/ADV021: the combined row prints the first-pass scope'
 
-'## COH502 a High combined close that carried skill validation, the package restored to baseline'
+'## COH502 three High combined closes that carried skill validation, the package restored to baseline'
 $repo = New-Case 'coh502' @{ 'README.md' = "# Readme`n`nOne.`n"; '.agents/skills/demo/SKILL.md' = "---`nname: demo`n---`n`n# Demo`n" }
 $base = (git -C $repo rev-parse HEAD).Trim()
 Write-Text "$repo/README.md" "# Readme`n`nOne, edited.`n"
 Write-Text "$repo/.agents/skills/demo/SKILL.md" "---`nname: demo`n---`n`n# Demo, edited`n"
 $s1 = Start-Round $repo $base 1 @('-Landing')
 "round 1: $(@(Get-ReviewRows $s1.Text) -join ' || ')"
-Assert ($s1.Text -match '/external-skill-creator') 'control: round 1 is combined and carries /external-skill-creator'
+Assert ($s1.Text -match 'carries: /external-skill-creator validate mode \(Path \.agents/skills/demo/SKILL\.md\)') 'control: round 1 is combined and carries /external-skill-creator for the demo package'
 [void] (Close-Round $repo $s1.Sha (Set-Result $s1.Template @{ '/coherence-review' = 'High' }))
+$s = Start-Round $repo $base 1 @('-Landing')
+[void] (Close-Round $repo $s.Sha (Set-Result $s.Template @{ '/coherence-review' = 'High' }))
+$s = Start-Round $repo $base 1 @('-Landing')
+$c = Close-Round $repo $s.Sha (Set-Result $s.Template @{ '/coherence-review' = 'High' })
+Show 'close round 3' $c
+Assert ($s.Text -match 'carries: /external-skill-creator' -and $c.Text -match '/external-diagnose-bug: .*/coherence-review \(3 in a row\)') 'control: the third High close names /coherence-review in the diagnosis row'
+Assert ($c.Text -notmatch '/external-diagnose-bug: .*/external-skill-creator') 'COH502: the carried /external-skill-creator takes no High count from the copied /coherence-review result'
 Write-Text "$repo/.agents/skills/demo/SKILL.md" "---`nname: demo`n---`n`n# Demo`n"
 Write-Text "$repo/README.md" "# Readme`n`nOne, fixed.`n"
 $s2 = Start-Round $repo $base 1 @('-Landing')
-"round 2: $(@(Get-ReviewRows $s2.Text) -join ' || ')"
+"round 4: $(@(Get-ReviewRows $s2.Text) -join ' || ')"
 Assert ($null -ne $s2.Sha -and $s2.Text -notmatch '/external-skill-creator') 'COH502: with the package restored no row carries skill validation'
 $c2 = Close-Round $repo $s2.Sha ($s2.Template -replace '<severity>', 'none')
-Show 'close round 2' $c2
-Assert ($c2.Code -eq 0) 'COH502: round 2 closes'
+Show 'close round 4' $c2
+Assert ($c2.Code -eq 0 -and $c2.Text -match 'closed: done' -and $c2.Text -notmatch '/external-diagnose-bug') 'COH502: round 4 closes clean and its close output prints no diagnosis row'
+Write-Text "$repo/README.md" "# Readme`n`nOne, fixed again.`n"
+$r = Invoke-Steps @('-RepositoryRoot', $repo, '-Baseline', $base, '-Tier', '1', '-Landing')
+Assert ($r.Code -eq 0 -and $r.Text -match '-StartRound' -and $r.Text -notmatch '/external-diagnose-bug') 'COH502: a later default run prints the prepare rows and no diagnosis row for the restored package'
+
+'## two changed skill packages print one /external-skill-creator row each'
+$repo = New-Case 'twopackages' @{ '.agents/skills/one/SKILL.md' = "---`nname: one`n---`n`n# One`n"; '.agents/skills/two/SKILL.md' = "---`nname: two`n---`n`n# Two`n" }
+$base = (git -C $repo rev-parse HEAD).Trim()
+Write-Text "$repo/.agents/skills/one/SKILL.md" "---`nname: one`n---`n`n# One, edited`n"
+New-Item -ItemType Directory -Force "$repo/.agents/skills/two/scripts" | Out-Null
+Write-Text "$repo/.agents/skills/two/scripts/run.ps1" "'two'`n"
+$s = Start-Round $repo $base 2 @('-Landing')
+$skillRows = @(Get-ReviewRows $s.Text | Where-Object { $_ -match '/external-skill-creator' } | ForEach-Object { $_ -replace '; Head .*$', '' })
+"skill rows: $($skillRows -join ' || ')"
+Assert ($skillRows.Count -eq 2 -and $skillRows[0] -match 'Path \.agents/skills/one/SKILL\.md$' -and $skillRows[1] -match 'Path \.agents/skills/two/SKILL\.md$') 'each changed package prints its own row naming its SKILL.md'
+Assert (@([regex]::Matches($s.Template, '/external-skill-creator=')).Count -eq 1) 'the close row holds one /external-skill-creator result'
 
 '## COH502 sibling a Tier-2 skill package validated clean, then restored to baseline'
 foreach ($restore in $true, $false) {

@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param([string] $Plan,[switch] $ResumeRetained,[switch] $UserAuthorizedTakeover,[switch] $AllowAgentCliMismatch)
 $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
-$result=[ordered]@{schemaVersion='broken-engine-next-plan-claim-result/v11';status='error';code='internal.error';message='Claim did not run.';nextAction='stop-report-to-user';claim=$null}
+$result=[ordered]@{schemaVersion='broken-engine-next-plan-claim-result/v12';status='error';code='internal.error';message='Claim did not run.';nextAction='stop-report-to-user';claim=$null}
 function Complete-Claim([int]$ExitCode,[string]$Status,[string]$Code,[string]$Message,[string]$NextAction){$result.status=$Status;$result.code=$Code;$result.message=$Message;if($null -ne $result.claim -and $Status -cne 'pass'){$result.message+=" This session's claim on '$($result.claim.plan)' remains held."};$result.nextAction=$NextAction;[Console]::Out.Write(($result|ConvertTo-Json -Depth 100 -Compress));exit $ExitCode}
 # NUL-delimited porcelain v1 emits raw paths, so a path containing a space or a quotable character is never C-quoted;
 # a rename or copy record is followed by one extra field holding the original path, and both sides matter because both
@@ -9,6 +9,8 @@ function Complete-Claim([int]$ExitCode,[string]$Status,[string]$Code,[string]$Me
 # untracked (??), or unmerged.
 function Get-DirtyPath([string]$Porcelain,[switch]$IndexOnly){$paths=[Collections.Generic.List[string]]::new();$fields=@($Porcelain -split "`0");$index=0;while($index -lt $fields.Count){$record=$fields[$index];$index++;if($record.Length -lt 4){continue};$state=$record.Substring(0,2);$keep=-not $IndexOnly -or $state[0] -cne [char]' ';if($keep){$paths.Add($record.Substring(3))};if($state.Contains('R') -or $state.Contains('C')){if($index -lt $fields.Count){if($keep){$paths.Add($fields[$index])};$index++}}};return $paths}
 function Format-DirtyPath([string[]]$Paths){$text=@($Paths|Select-Object -First 10) -join ', ';if($Paths.Count -gt 10){$text+=" (+$($Paths.Count-10) more)"};return $text}
+function Format-PowerShellLiteral([string]$Value){return "'$($Value.Replace("'", "''"))'"}
+function Format-LiteralPathspecList([string[]]$Paths){return (@($Paths|ForEach-Object{Format-PowerShellLiteral $_}) -join ' ')}
 # Decides whether the uncommitted edits to Overlap, the retained paths the fast-forward of Repository from Head to Target
 # also changes, can be carried across it. They cannot under -ResumeRetained, when an overlapping path is untracked or
 # staged (IndexPaths), or when a three-way merge of the uncommitted tracked state into Target, with Head as base, conflicts.
@@ -23,7 +25,7 @@ function Test-CarryableOverlap([string]$Repository,[string]$Name,[string]$Head,[
 	if($merge.ExitCode -ne 0 -and $merge.ExitCode -ne 1){Complete-Claim 1 'error' 'claim.session-sync-failed' "Testing whether the uncommitted edits in the $Name merge with its fast-forward failed before anything moved: git merge-tree exited $($merge.ExitCode); no new Plan was claimed and the worktree was not touched. git reported: $($merge.Stderr.Trim())" 'stop-report-to-user'}
 	return $merge.ExitCode -eq 0
 }
-function Test-CanonicalPlanPath([string]$Path){if([string]::IsNullOrEmpty($Path) -or $Path.IndexOf("`0",[StringComparison]::Ordinal) -ge 0 -or $Path.IndexOf("`r",[StringComparison]::Ordinal) -ge 0 -or $Path.IndexOf("`n",[StringComparison]::Ordinal) -ge 0){return $false};$relative=$null;foreach($plansRoot in @('Documents/Plans/','Projects/Coretide/Documents/Plans/')){if($Path.StartsWith($plansRoot,[StringComparison]::Ordinal)){$relative=$Path.Substring($plansRoot.Length);break}};if($null -eq $relative){return $false};$segments=@($relative.Split('/'));if($segments.Count -ne 2){return $false};$area=$segments[0];$name=$segments[1];if([string]::IsNullOrWhiteSpace($area) -or $area -ceq '.' -or $area -ceq '..'){return $false};if(-not $name.EndsWith('.md',[StringComparison]::Ordinal) -or $name.Length -le 3 -or $name -ceq 'AGENTS.md' -or [string]::IsNullOrWhiteSpace($name.Substring(0,$name.Length-3))){return $false};return $true}
+function Test-CanonicalPlanPath([string]$Path){if([string]::IsNullOrEmpty($Path) -or $Path.IndexOf("`0",[StringComparison]::Ordinal) -ge 0 -or $Path.IndexOf("`r",[StringComparison]::Ordinal) -ge 0 -or $Path.IndexOf("`n",[StringComparison]::Ordinal) -ge 0){return $false};$relative=$null;if($Path.StartsWith('Documents/Plans/',[StringComparison]::Ordinal)){$relative=$Path.Substring('Documents/Plans/'.Length)}elseif($Path -cmatch '^Projects/[^/]+/Documents/Plans/(.+)$'){$relative=$Matches[1]};if($null -eq $relative){return $false};$segments=@($relative.Split('/'));if($segments.Count -ne 2){return $false};$area=$segments[0];$name=$segments[1];if([string]::IsNullOrWhiteSpace($area) -or $area -ceq '.' -or $area -ceq '..'){return $false};if(-not $name.EndsWith('.md',[StringComparison]::Ordinal) -or $name.Length -le 3 -or $name -ceq 'AGENTS.md' -or [string]::IsNullOrWhiteSpace($name.Substring(0,$name.Length-3))){return $false};return $true}
 function Get-PlanSectionMetadata([string]$WorktreeRoot,[string]$PlanPath){
 	$fullPath=Join-Path $WorktreeRoot $PlanPath
 	if(-not [IO.File]::Exists($fullPath)){return [ordered]@{lineCount=0;sections=[object[]]@()}}
@@ -82,9 +84,9 @@ function Get-TargetedNoneMessage($Context,[string]$RequestedPlan){
 		$matchingDiagnostics=@($diagnostics|Where-Object{$_.PSObject.Properties.Name -ccontains 'plan' -and [string]$_.plan -ceq $RequestedPlan})
 		if($matchingDiagnostics.Count -eq 1 -and $matchingDiagnostics[0].PSObject.Properties.Name -ccontains 'message' -and -not [string]::IsNullOrWhiteSpace([string]$matchingDiagnostics[0].message)){return "The requested Plan '$RequestedPlan' is excluded from selection: $([string]$matchingDiagnostics[0].message)."}
 		if($matchingDiagnostics.Count -gt 0){return $fallback}
-		# A Coretide Plan moves only with the session Coretide clone's fast-forward, whose paths lack the Projects/Coretide/ prefix.
+		# A private project Plan moves only with its session clone's fast-forward, whose paths lack the Projects/<Name>/ prefix.
 		$repository=$Context.Worktree;$prefix='';$sync=if($result.Contains('sync')){$result.sync}else{$null}
-		if($RequestedPlan.StartsWith('Projects/Coretide/',[StringComparison]::Ordinal)){$repository=$coretide;$prefix='Projects/Coretide/';$sync=$coretideSync}
+		foreach($ps in @($privateStates)){if($RequestedPlan.StartsWith($ps.Prefix,[StringComparison]::Ordinal)){$repository=$ps.Root;$prefix=$ps.Prefix;$sync=$ps.Sync;break}}
 		if($null -ne $sync){
 			# Each NUL-delimited rename record is three fields: status with similarity score, source path, destination path.
 			$renames=Invoke-NextPlanProcess 'git.exe' @('-C',$repository,'diff','--name-status','-z','-M','--diff-filter=R',$sync.from,$sync.to,'--','Documents/Plans') $repository
@@ -110,12 +112,12 @@ try {
  if($ResumeRetained -and -not $targeted){Complete-Claim 2 'blocked' 'claim.usage-error' '-ResumeRetained is valid only with -Plan, because only a named Plan can carry work retained by an earlier deferral; no Plan was claimed and the worktree was not touched.' 'stop-report-to-user'}
  if($UserAuthorizedTakeover -and -not $targeted){Complete-Claim 2 'blocked' 'claim.usage-error' '-UserAuthorizedTakeover is valid only with -Plan, because only a named Plan has a holder to release; no claim was released or made and the worktree was not touched.' 'stop-report-to-user'}
  $normalizedPlan=if($targeted){$Plan.Replace('\','/')}else{''}
- if($AllowAgentCliMismatch -and (-not $targeted -or -not (Test-CanonicalPlanPath $normalizedPlan))){Complete-Claim 2 'blocked' 'claim.usage-error' '-AllowAgentCliMismatch is valid only with a canonical -Plan path (Documents/Plans/<Area>/<Name>.md or Projects/Coretide/Documents/Plans/<Area>/<Name>.md), because overriding a CLI lock requires an exact confirmed Plan; no Plan was claimed and the worktree was not touched.' 'stop-report-to-user'}
+ if($AllowAgentCliMismatch -and (-not $targeted -or -not (Test-CanonicalPlanPath $normalizedPlan))){Complete-Claim 2 'blocked' 'claim.usage-error' '-AllowAgentCliMismatch is valid only with a canonical -Plan path (Documents/Plans/<Area>/<Name>.md or Projects/<Name>/Documents/Plans/<Area>/<Name>.md), because overriding a CLI lock requires an exact confirmed Plan; no Plan was claimed and the worktree was not touched.' 'stop-report-to-user'}
  $pattern=$null
  if ($Plan) {
   $Plan=$Plan.Replace('\','/')
   Assert-NextPlanGitPath $Plan
-  if ($Plan.StartsWith('Documents/Plans/',[StringComparison]::Ordinal) -or $Plan.StartsWith('Projects/Coretide/Documents/Plans/',[StringComparison]::Ordinal)) {
+  if ($Plan.StartsWith('Documents/Plans/',[StringComparison]::Ordinal) -or $Plan -cmatch '^Projects/[^/]+/Documents/Plans/') {
    # WorktreeCli owns canonical path validation; preserve its exact-path contract.
   } else {
    $pattern=$Plan
@@ -132,32 +134,58 @@ try {
  $heldClaim=$null
  if($null -eq $pattern){try{$claimStatus=Get-NextPlanClaimStatus $context $Plan;if($claimStatus.ExitCode -eq 2 -and [string]$claimStatus.Status.code -ceq 'claim-plan-mismatch'){$result.conflict=[ordered]@{requestedPlan=[string]$claimStatus.Status.requestedPlan;heldPlan=[string]$claimStatus.Status.heldPlan};Complete-Claim 2 'blocked' 'claim.plan-mismatch' 'This session already holds a different Plan claim.' 'stop-report-to-user'};if($claimStatus.ExitCode -eq 0 -and [string]$claimStatus.Status.code -ceq 'claimed'){$heldClaim=$claimStatus.Status}}catch{$heldClaim=$null}}
  if($null -ne $heldClaim){$result.claim=[ordered]@{claimed=$true;plan=[string]$heldClaim.plan;state='existing'}}
- if($null -ne $heldClaim -and $context.SessionHead -ceq $context.PrimaryTip){$planMeta=Get-PlanSectionMetadata $context.Worktree $result.claim.plan;$result.claim.lineCount=$planMeta.lineCount;$result.claim.sections=$planMeta.sections;Complete-Claim 0 'pass' 'reused' 'Existing Plan claim remains live for this session.' 'prepare'}
+ # Each session private project clone is fetched and checked for HEAD/upstream currency before the early reused fast-path
+ # so a held private Plan updated or renamed on its primary branch always synchronizes and reports its sync range.
+ $partialSyncPath=Join-Path $context.Worktree 'Temp\next-plan-partial-sync.json'
+ $carriedSync=$null;$hasCarriedSync=$false
+ if(Test-Path -LiteralPath $partialSyncPath -PathType Leaf){try{$carriedSync=[IO.File]::ReadAllText($partialSyncPath,[Text.Encoding]::UTF8)|ConvertFrom-Json -Depth 16 -ErrorAction Stop;$hasCarriedSync=$null -ne $carriedSync}catch{$carriedSync=$null;$hasCarriedSync=$false}}
+ $privateStates=[Collections.Generic.List[object]]::new()
+ $allPrivateCurrent=$true
+ foreach($repo in @(Get-AgentPrivateProjectRepositories $context.Worktree)){
+  $fetch=Invoke-NextPlanProcess 'git.exe' @('-C',$repo.Root,'fetch') $repo.Root
+  if($fetch.ExitCode -ne 0){throw "git fetch failed in the session private project clone '$($repo.Name)'. $($fetch.Stderr.Trim())"}
+  $headCheck=Invoke-NextPlanProcess 'git.exe' @('-C',$repo.Root,'rev-parse','--verify','--quiet','HEAD^{commit}') $repo.Root
+  if($headCheck.ExitCode -ne 0){Complete-Claim 2 'blocked' 'claim.session-diverged' "The session private project clone '$($repo.Name)' at '$($repo.Root)' has no initial commit (unborn HEAD); no new Plan was claimed and nothing was moved." 'stop-report-to-user'}
+  $pRangeCheck=Invoke-NextPlanProcess 'git.exe' @('-C',$repo.Root,'rev-parse','HEAD','@{upstream}') $repo.Root
+  if($pRangeCheck.ExitCode -ne 0){throw "git rev-parse HEAD @{upstream} failed in the session private project clone '$($repo.Name)'. $($pRangeCheck.Stderr.Trim())"}
+  $pHead,$pUpstream=@(($pRangeCheck.Stdout -split "`n")|ForEach-Object{$_.Trim()}|Where-Object{$_.Length -gt 0})
+  if($pHead -cne $pUpstream){$allPrivateCurrent=$false}
+  $privateStates.Add([pscustomobject]@{Name=$repo.Name;Prefix=$repo.Prefix;Root=$repo.Root;Head=$pHead;Upstream=$pUpstream;StatusStdout='';Dirty=@();SchedulerDirtyRaw=@();Carry=$false;Sync=$null})
+ }
+ if($null -ne $heldClaim -and $context.SessionHead -ceq $context.PrimaryTip -and $allPrivateCurrent -and -not $hasCarriedSync){$planMeta=Get-PlanSectionMetadata $context.Worktree $result.claim.plan;$result.claim.lineCount=$planMeta.lineCount;$result.claim.sections=$planMeta.sections;Complete-Claim 0 'pass' 'reused' 'Existing Plan claim remains live for this session.' 'prepare'}
  $status=Invoke-NextPlanProcess 'git.exe' @('-C',$context.Worktree,'status','--porcelain=v1','-z','--untracked-files=all') $context.Worktree
  if($status.ExitCode -ne 0){throw (New-NextPlanStateBlocker "git status could not read the session worktree. $($status.Stderr.Trim())")}
- $dirty=@(Get-DirtyPath $status.Stdout)
- # The session Coretide clone is fetched first, so its upstream is the primary Coretide HEAD the checks below compare
- # against; its dirty paths join the engine's under their session prefix.
- $coretide=Get-AgentCoretideRepository $context.Worktree
- $coretideDirty=@()
- if($coretide){
-  $fetch=Invoke-NextPlanProcess 'git.exe' @('-C',$coretide,'fetch') $coretide
-  if($fetch.ExitCode -ne 0){throw "git fetch failed in the session Coretide clone. $($fetch.Stderr.Trim())"}
-  $coretideStatus=Invoke-NextPlanProcess 'git.exe' @('-C',$coretide,'status','--porcelain=v1','-z','--untracked-files=all') $coretide
-  if($coretideStatus.ExitCode -ne 0){throw (New-NextPlanStateBlocker "git status could not read the session Coretide clone. $($coretideStatus.Stderr.Trim())")}
-  $coretideDirty=@(Get-DirtyPath $coretideStatus.Stdout|ForEach-Object{"Projects/Coretide/$_"})
-  $dirty+=$coretideDirty
+ $engineDirty=@(Get-DirtyPath $status.Stdout)
+ $dirty=@($engineDirty)
+ $schedulerPaths=[Collections.Generic.List[string]]::new()
+ $engineSchedulerPaths=[Collections.Generic.List[string]]::new()
+ foreach($path in $engineDirty){if($path.StartsWith('Documents/Plans/',[StringComparison]::Ordinal)){$schedulerPaths.Add($path);$engineSchedulerPaths.Add($path)}}
+ foreach($ps in $privateStates){
+  $pStatus=Invoke-NextPlanProcess 'git.exe' @('-C',$ps.Root,'status','--porcelain=v1','-z','--untracked-files=all') $ps.Root
+  if($pStatus.ExitCode -ne 0){throw (New-NextPlanStateBlocker "git status could not read the session private project clone '$($ps.Name)'. $($pStatus.Stderr.Trim())")}
+  $pDirtyRaw=@(Get-DirtyPath $pStatus.Stdout)
+  $pDirty=@($pDirtyRaw|ForEach-Object{"$($ps.Prefix)$_"})
+  $pSchedulerDirtyRaw=@($pDirtyRaw|Where-Object{$_.StartsWith('Documents/Plans/',[StringComparison]::Ordinal)})
+  foreach($path in $pSchedulerDirtyRaw){$schedulerPaths.Add("$($ps.Prefix)$path")}
+  $ps.StatusStdout=$pStatus.Stdout
+  $ps.Dirty=$pDirty
+  $ps.SchedulerDirtyRaw=$pSchedulerDirtyRaw
+  $dirty+=$pDirty
  }
- $carrySession=$false;$carryCoretide=$false
+ $carrySession=$false
  if($dirty.Count -ne 0){
   # Uncommitted scheduler input must never reach selection or healing. plan claim-next reads only committed trees
   # (session HEAD and the primary tip) and with --plan claims only that Plan, and healing reads the primary tip, so two
   # runs that pass --plan are exempt: a run whose early lookup reported the held claim, whatever is dirty, and an exact
-  # -Plan request whose every dirty path is under either Plans root and none is the requested Plan. The overlap
+  # -Plan request whose every dirty path is under a Plans root and none is the requested Plan. The overlap
   # check below protects retained work.
-  $schedulerPaths=@($dirty|Where-Object{$_.StartsWith('Documents/Plans/',[StringComparison]::Ordinal) -or $_.StartsWith('Projects/Coretide/Documents/Plans/',[StringComparison]::Ordinal)})
   $exempt=($null -ne $heldClaim) -or ($targeted -and $null -eq $pattern -and $schedulerPaths.Count -eq $dirty.Count -and $dirty -cnotcontains $Plan)
-  if($schedulerPaths.Count -ne 0 -and -not $exempt){Complete-Claim 2 'blocked' 'claim.worktree-dirty' "A plan claim cannot run while scheduler input is uncommitted; $($schedulerPaths.Count) path(s) under Documents/Plans/ or Projects/Coretide/Documents/Plans/ are modified or untracked: $(Format-DirtyPath $schedulerPaths). No Plan was claimed and the worktree was not touched. Report this to the user, who decides whether to set those paths aside (git stash push -u -m '<tag>' -- <those paths>, rerun this command, then git stash apply --index <that stash entry>, which keeps a staged version) or to land that work first." 'stop-report-to-user'}
+  if($schedulerPaths.Count -ne 0 -and -not $exempt){
+   $stashSteps=[Collections.Generic.List[string]]::new()
+   if($engineSchedulerPaths.Count -gt 0){$stashSteps.Add("in the engine worktree: git --literal-pathspecs stash push -u -m '<tag>' -- $(Format-LiteralPathspecList $engineSchedulerPaths.ToArray()), then after rerunning: git stash apply --index <that stash entry>")}
+   foreach($ps in $privateStates){if($ps.SchedulerDirtyRaw.Count -gt 0){$repoDir=$ps.Prefix.TrimEnd('/');$quotedRepoDir=Format-PowerShellLiteral $repoDir;$stashSteps.Add("in '$repoDir': git --literal-pathspecs -C $quotedRepoDir stash push -u -m '<tag>' -- $(Format-LiteralPathspecList $ps.SchedulerDirtyRaw), then after rerunning: git -C $quotedRepoDir stash apply --index <that stash entry>")}}
+   Complete-Claim 2 'blocked' 'claim.worktree-dirty' "A plan claim cannot run while scheduler input is uncommitted; $($schedulerPaths.Count) path(s) under a Plans root are modified or untracked: $(Format-DirtyPath $schedulerPaths.ToArray()). No Plan was claimed and the worktree was not touched. Report this to the user, who decides whether to set those paths aside per owning repository ($($stashSteps -join '; '), which keeps a staged version) or to land that work first." 'stop-report-to-user'
+  }
   if(-not $ResumeRetained -and -not $exempt){$route=if($targeted){' To resume uncommitted work retained by an earlier deferral of this Plan, rerun this command with -ResumeRetained.'}else{''};Complete-Claim 2 'blocked' 'claim.worktree-dirty' "Session worktree must be clean before a plan claim; $($dirty.Count) path(s) are modified or untracked: $(Format-DirtyPath $dirty). No Plan was claimed and the worktree was not touched.$route" $(if($targeted){'resume-with-flag'}else{'stop-report-to-user'})}
   if($context.SessionHead -cne $context.PrimaryTip){
    # The claim below fast-forwards the session, which carries a retained path the primary movement also changed only
@@ -170,24 +198,57 @@ try {
    $carrySession=$overlap.Count -ne 0 -and (Test-CarryableOverlap $context.Worktree 'session worktree' $context.SessionHead $context.PrimaryTip $overlap @(Get-DirtyPath $status.Stdout -IndexOnly))
    if($overlap.Count -ne 0 -and -not $carrySession){Complete-Claim 2 'blocked' 'claim.worktree-dirty' "The claim cannot proceed because fast-forwarding the session from $($context.SessionHead) to the primary tip $($context.PrimaryTip) would touch $($overlap.Count) retained path(s): $(Format-DirtyPath $overlap). No new Plan was claimed and the worktree was not touched. Report this to the user, who decides how to resolve it, for example by landing that work first." 'stop-report-to-user'}
   }
-  if($coretideDirty.Count -ne 0){
-   # The claim below also fast-forwards the session Coretide clone to its upstream, under the same carry test.
-   $coretideIncoming=Invoke-NextPlanProcess 'git.exe' @('-C',$coretide,'diff','--name-only','--no-renames','-z','HEAD','@{upstream}') $coretide
-   if($coretideIncoming.ExitCode -ne 0){throw (New-NextPlanStateBlocker "git diff --name-only could not compare the session Coretide clone with its upstream. $($coretideIncoming.Stderr.Trim())")}
-   $coretideIncomingPaths=@(($coretideIncoming.Stdout -split "`0")|Where-Object{-not [string]::IsNullOrEmpty($_)}|ForEach-Object{"Projects/Coretide/$_"})
-   $coretideOverlap=@($coretideDirty|Where-Object{$coretideIncomingPaths -ccontains $_})
-   $carryCoretide=$coretideOverlap.Count -ne 0 -and (Test-CarryableOverlap $coretide 'session Coretide clone' 'HEAD' '@{upstream}' $coretideOverlap @(Get-DirtyPath $coretideStatus.Stdout -IndexOnly|ForEach-Object{"Projects/Coretide/$_"}))
-   if($coretideOverlap.Count -ne 0 -and -not $carryCoretide){Complete-Claim 2 'blocked' 'claim.worktree-dirty' "The claim cannot proceed because fast-forwarding the session Coretide clone to its upstream would touch $($coretideOverlap.Count) retained path(s): $(Format-DirtyPath $coretideOverlap). No new Plan was claimed and the worktree was not touched. Report this to the user, who decides how to resolve it, for example by landing that work first." 'stop-report-to-user'}
+  foreach($ps in $privateStates){
+   if($ps.Dirty.Count -eq 0){continue}
+   # The claim below also fast-forwards each session private project clone to its upstream, under the same carry test.
+   $pIncoming=Invoke-NextPlanProcess 'git.exe' @('-C',$ps.Root,'diff','--name-only','--no-renames','-z','HEAD','@{upstream}') $ps.Root
+   if($pIncoming.ExitCode -ne 0){throw (New-NextPlanStateBlocker "git diff --name-only could not compare the session private project clone '$($ps.Name)' with its upstream. $($pIncoming.Stderr.Trim())")}
+   $pIncomingPaths=@(($pIncoming.Stdout -split "`0")|Where-Object{-not [string]::IsNullOrEmpty($_)}|ForEach-Object{"$($ps.Prefix)$_"})
+   $pOverlap=@($ps.Dirty|Where-Object{$pIncomingPaths -ccontains $_})
+   $ps.Carry=$pOverlap.Count -ne 0 -and (Test-CarryableOverlap $ps.Root "session private project clone '$($ps.Name)'" 'HEAD' '@{upstream}' $pOverlap @(Get-DirtyPath $ps.StatusStdout -IndexOnly|ForEach-Object{"$($ps.Prefix)$_"}))
+   if($pOverlap.Count -ne 0 -and -not $ps.Carry){Complete-Claim 2 'blocked' 'claim.worktree-dirty' "The claim cannot proceed because fast-forwarding the session private project clone '$($ps.Name)' to its upstream would touch $($pOverlap.Count) retained path(s): $(Format-DirtyPath $pOverlap). No new Plan was claimed and the worktree was not touched. Report this to the user, who decides how to resolve it, for example by landing that work first." 'stop-report-to-user'}
   }
   $result.retained=[ordered]@{count=$dirty.Count;truncated=($dirty.Count -gt 10);paths=@($dirty|Select-Object -First 10)}
  }
- if($coretide){
-  # WorktreeCli's claim path also requires the clone HEAD to be an ancestor of the primary Coretide HEAD, so a clone
-  # holding any commit its upstream lacks stops here, before either fast-forward moves anything.
-  $coretideRevList=Invoke-NextPlanProcess 'git.exe' @('-C',$coretide,'rev-list','@{upstream}..HEAD') $coretide
-  if($coretideRevList.ExitCode -ne 0){throw "git rev-list @{upstream}..HEAD failed in the session Coretide clone. $($coretideRevList.Stderr.Trim())"}
-  $coretideHeld=@(($coretideRevList.Stdout -split "`n")|ForEach-Object{$_.Trim()}|Where-Object{$_.Length -gt 0})
-  if($coretideHeld.Count -ne 0){Complete-Claim 2 'blocked' 'claim.session-diverged' "The session Coretide clone holds $($coretideHeld.Count) commit(s) its upstream does not ($($coretideHeld -join ', ')), so it cannot be fast-forwarded; no new Plan was claimed and neither the session branch nor the clone was moved. Report this to the user, who decides how to resolve it; these are ordinary unlanded Coretide commits to land." 'stop-report-to-user'}
+ foreach($ps in $privateStates){
+  # WorktreeCli's claim path also requires each clone HEAD to be an ancestor of its primary HEAD, so a clone
+  # holding any commit its upstream lacks stops here, before any fast-forward moves anything.
+  $pRevList=Invoke-NextPlanProcess 'git.exe' @('-C',$ps.Root,'rev-list','@{upstream}..HEAD') $ps.Root
+  if($pRevList.ExitCode -ne 0){throw "git rev-list @{upstream}..HEAD failed in the session private project clone '$($ps.Name)'. $($pRevList.Stderr.Trim())"}
+  $pHeld=@(($pRevList.Stdout -split "`n")|ForEach-Object{$_.Trim()}|Where-Object{$_.Length -gt 0})
+  if($pHeld.Count -ne 0){Complete-Claim 2 'blocked' 'claim.session-diverged' "The session private project clone '$($ps.Name)' holds $($pHeld.Count) commit(s) its upstream does not ($($pHeld -join ', ')), so it cannot be fast-forwarded; no new Plan was claimed and neither the session branch nor any clone was moved. Report this to the user, who decides how to resolve it; these are ordinary unlanded private-project commits to land." 'stop-report-to-user'}
+ }
+ $privateSync=[ordered]@{}
+ if($hasCarriedSync){
+  $carriedFrom=if($carriedSync.PSObject.Properties.Name -ccontains 'from' -and -not [string]::IsNullOrWhiteSpace([string]$carriedSync.from)){[string]$carriedSync.from}else{$context.SessionHead}
+  $carriedTo=if($carriedSync.PSObject.Properties.Name -ccontains 'to' -and -not [string]::IsNullOrWhiteSpace([string]$carriedSync.to)){[string]$carriedSync.to}else{$context.PrimaryTip}
+  $result.sync=[ordered]@{fastForwarded=$true;from=$carriedFrom;to=$carriedTo}
+  if($carriedSync.PSObject.Properties.Name -ccontains 'privateProjects' -and $null -ne $carriedSync.privateProjects){
+   foreach($prop in $carriedSync.privateProjects.PSObject.Properties){
+    $range=[ordered]@{from=[string]$prop.Value.from;to=[string]$prop.Value.to}
+    $privateSync[$prop.Name]=$range
+    foreach($ps in $privateStates){if($ps.Name -ceq $prop.Name){$ps.Sync=$range;break}}
+   }
+   if($privateSync.Count -gt 0){$result.sync.privateProjects=$privateSync}
+  }
+ }
+ function Save-PartialSync {
+  if(-not $result.Contains('sync')){return}
+  [void][IO.Directory]::CreateDirectory((Split-Path -Parent $partialSyncPath))
+  [IO.File]::WriteAllText($partialSyncPath,($result.sync|ConvertTo-Json -Depth 16 -Compress),[Text.UTF8Encoding]::new($false))
+ }
+ function Clear-PartialSync {
+  if(Test-Path -LiteralPath $partialSyncPath -PathType Leaf){Remove-Item -LiteralPath $partialSyncPath -Force}
+ }
+ function Record-EngineSync {
+  if($result.Contains('sync')){$result.sync.to=$context.PrimaryTip}else{$result.sync=[ordered]@{fastForwarded=$true;from=$context.SessionHead;to=$context.PrimaryTip}}
+ }
+ function Record-PrivateSync($State,[string]$From,[string]$To){
+  $rangeFrom=if($privateSync.Contains($State.Name)){[string]$privateSync[$State.Name].from}else{$From}
+  $State.Sync=[ordered]@{from=$rangeFrom;to=$To}
+  $privateSync[$State.Name]=$State.Sync
+  if(-not $result.Contains('sync')){$result.sync=[ordered]@{fastForwarded=$true;from=$context.SessionHead;to=$context.PrimaryTip}}
+  $result.sync.privateProjects=$privateSync
  }
  # The executable-Plan inventory below is read from the session tree, so a session behind primary hides
  # Plans that already exist at the primary tip; fast-forward first so the inventory matches primary.
@@ -204,25 +265,26 @@ try {
   }
   # A carry saves local work under a uniquely tagged stash, fast-forwards, and restores it with its index; a failure
   # is reported, never rolled back, and the helper's message names that stash whenever it saved one.
-  if($carrySession){try{[void](Repair-AgentWorktreeForkPoint $context.Worktree $context.TargetBranch $context.PrimaryTip $context.SessionBranch $context.SessionHead)}catch{Complete-Claim 1 'error' 'claim.session-sync-failed' "Carrying uncommitted edits in the session worktree across its fast-forward from $($context.SessionHead) to the primary tip $($context.PrimaryTip) failed; no new Plan was claimed and nothing was rolled back, so inspect the session worktree before retrying. $($_.Exception.Message)" 'stop-report-to-user'}}
+  if($carrySession){try{[void](Repair-AgentWorktreeForkPoint $context.Worktree $context.TargetBranch $context.PrimaryTip $context.SessionBranch $context.SessionHead)}catch{if($null -ne $_.Exception.Data -and $_.Exception.Data.Contains('Rebased') -and [bool]$_.Exception.Data['Rebased']){Record-EngineSync};Save-PartialSync;Complete-Claim 1 'error' 'claim.session-sync-failed' "Carrying uncommitted edits in the session worktree across its fast-forward from $($context.SessionHead) to the primary tip $($context.PrimaryTip) failed; no new Plan was claimed and nothing was rolled back, so inspect the session worktree before retrying. $($_.Exception.Message)" 'stop-report-to-user'}}
   else{
    $merge=Invoke-NextPlanProcess 'git.exe' @('-C',$context.Worktree,'merge','--ff-only',$context.PrimaryTip) $context.Worktree
-   if($merge.ExitCode -ne 0){$mergeDetail=(($merge.Stdout,$merge.Stderr) -join "`n").Trim();Complete-Claim 1 'error' 'claim.session-sync-failed' "Fast-forwarding the session branch from $($context.SessionHead) to the primary tip $($context.PrimaryTip) failed; no new Plan was claimed, and the worktree may be partially updated, so inspect it before retrying. git reported: $mergeDetail" 'stop-report-to-user'}
+   if($merge.ExitCode -ne 0){Save-PartialSync;$mergeDetail=(($merge.Stdout,$merge.Stderr) -join "`n").Trim();Complete-Claim 1 'error' 'claim.session-sync-failed' "Fast-forwarding the session branch from $($context.SessionHead) to the primary tip $($context.PrimaryTip) failed; no new Plan was claimed, and the worktree may be partially updated, so inspect it before retrying. git reported: $mergeDetail" 'stop-report-to-user'}
   }
-  $result.sync=[ordered]@{fastForwarded=$true;from=$context.SessionHead;to=$context.PrimaryTip}
+  Record-EngineSync
+  Save-PartialSync
  }
- $coretideSync=$null
- if($coretide){
-  $coretideRange=Invoke-NextPlanProcess 'git.exe' @('-C',$coretide,'rev-parse','HEAD','@{upstream}') $coretide
-  if($coretideRange.ExitCode -ne 0){throw "git rev-parse HEAD @{upstream} failed in the session Coretide clone. $($coretideRange.Stderr.Trim())"}
-  $coretideFrom,$coretideTo=@(($coretideRange.Stdout -split "`n")|ForEach-Object{$_.Trim()}|Where-Object{$_.Length -gt 0})
-  if($coretideFrom -cne $coretideTo){$coretideSync=[ordered]@{from=$coretideFrom;to=$coretideTo}}
-  if($carryCoretide){try{$cloneBranch=@(Invoke-AgentGit @('-C',$coretide,'branch','--show-current'))[0].Trim();[void](Repair-AgentWorktreeForkPoint $coretide $cloneBranch $coretideTo $cloneBranch $coretideFrom)}catch{Complete-Claim 1 'error' 'claim.session-sync-failed' "Carrying uncommitted edits in the session Coretide clone across its fast-forward from $coretideFrom to its upstream $coretideTo failed; no new Plan was claimed and nothing was rolled back, so inspect the clone before retrying. $($_.Exception.Message)" 'stop-report-to-user'}}
+ foreach($ps in $privateStates){
+  $pFrom=$ps.Head;$pTo=$ps.Upstream
+  if($pFrom -ceq $pTo){continue}
+  if($ps.Carry){try{$cloneBranch=@(Invoke-AgentGit @('-C',$ps.Root,'branch','--show-current'))[0].Trim();[void](Repair-AgentWorktreeForkPoint $ps.Root $cloneBranch $pTo $cloneBranch $pFrom)}catch{if($null -ne $_.Exception.Data -and $_.Exception.Data.Contains('Rebased') -and [bool]$_.Exception.Data['Rebased']){Record-PrivateSync $ps $pFrom $pTo};Save-PartialSync;Complete-Claim 1 'error' 'claim.session-sync-failed' "Carrying uncommitted edits in the session private project clone '$($ps.Name)' across its fast-forward from $pFrom to its upstream $pTo failed; no new Plan was claimed and nothing was rolled back, so inspect the clone before retrying. $($_.Exception.Message)" 'stop-report-to-user'}}
   else{
-   $coretideMerge=Invoke-NextPlanProcess 'git.exe' @('-C',$coretide,'merge','--ff-only','@{upstream}') $coretide
-   if($coretideMerge.ExitCode -ne 0){$coretideMergeDetail=(($coretideMerge.Stdout,$coretideMerge.Stderr) -join "`n").Trim();Complete-Claim 1 'error' 'claim.session-sync-failed' "Fast-forwarding the session Coretide clone to its upstream failed; no new Plan was claimed, and the clone may be partially updated, so inspect it before retrying. git reported: $coretideMergeDetail" 'stop-report-to-user'}
+   $pMerge=Invoke-NextPlanProcess 'git.exe' @('-C',$ps.Root,'merge','--ff-only','@{upstream}') $ps.Root
+   if($pMerge.ExitCode -ne 0){Save-PartialSync;$pMergeDetail=(($pMerge.Stdout,$pMerge.Stderr) -join "`n").Trim();Complete-Claim 1 'error' 'claim.session-sync-failed' "Fast-forwarding the session private project clone '$($ps.Name)' to its upstream failed; no new Plan was claimed, and the clone may be partially updated, so inspect it before retrying. git reported: $pMergeDetail" 'stop-report-to-user'}
   }
+  Record-PrivateSync $ps $pFrom $pTo
+  Save-PartialSync
  }
+ Save-PartialSync
  # plan validate can heal this session's claim and still fail, so from here on only plan claim-next reports it.
  $result.claim=$null
  $validate=Invoke-NextPlanProcess $context.WorktreeCli @('plan','validate','--repo',$context.CommonDirectory,'--worktree',$context.Worktree) $context.Worktree
@@ -253,13 +315,15 @@ try {
     $candidate=[string]$executablePlan.path
     if($hiddenPlans.Contains($candidate)){continue}
     # Match below whichever Plans root prefixes the candidate, so a pattern naming a root cannot match every Plan.
-    $relative=$candidate;foreach($plansRoot in @('Documents/Plans/','Projects/Coretide/Documents/Plans/')){if($candidate.StartsWith($plansRoot,[StringComparison]::Ordinal)){$relative=$candidate.Substring($plansRoot.Length)}}
+    $relative=$candidate
+    if($candidate.StartsWith('Documents/Plans/',[StringComparison]::Ordinal)){$relative=$candidate.Substring('Documents/Plans/'.Length)}
+    elseif($candidate -cmatch '^Projects/[^/]+/Documents/Plans/(.+)$'){$relative=$Matches[1]}
     if($relative.Contains($pattern,[StringComparison]::Ordinal)){$candidates.Add($candidate)}
    }
   }
   $candidates.Sort([StringComparer]::Ordinal)
-  if($candidates.Count -eq 0){Complete-Claim 2 'blocked' 'plan-name-not-found' "Pattern '$pattern' matched no validated executable Plan." 'stop-report-to-user'}
-  if($candidates.Count -gt 1){$result.candidates=@($candidates);Complete-Claim 2 'blocked' 'plan-name-ambiguous' "Pattern '$pattern' matched multiple validated executable Plans; use a canonical Documents/Plans path." 'stop-report-to-user'}
+  if($candidates.Count -eq 0){Clear-PartialSync;Complete-Claim 2 'blocked' 'plan-name-not-found' "Pattern '$pattern' matched no validated executable Plan." 'stop-report-to-user'}
+  if($candidates.Count -gt 1){$result.candidates=@($candidates);Clear-PartialSync;Complete-Claim 2 'blocked' 'plan-name-ambiguous' "Pattern '$pattern' matched multiple validated executable Plans; use a canonical Documents/Plans path." 'stop-report-to-user'}
   $Plan=$candidates[0]
  }
  # A bare run holding a claim targets that Plan, so a claim healed away since the lookup ends in none or a fresh claim on
@@ -271,15 +335,15 @@ try {
  while($true){
   $script:targetedAgentCliMismatch=$null
   $response=Invoke-NextPlanProcess $context.WorktreeCli $claimArguments $context.Worktree;$claim=ConvertFrom-NextPlanProcessJson $response 'plan claim-next'
-  if($response.ExitCode -eq 2 -and [string]$claim.code -ceq 'claim-plan-mismatch'){$result.conflict=[ordered]@{requestedPlan=[string]$claim.requestedPlan;heldPlan=[string]$claim.heldPlan};Complete-Claim 2 'blocked' 'claim.plan-mismatch' 'This session already holds a different Plan claim.' 'stop-report-to-user'}
+  if($response.ExitCode -eq 2 -and [string]$claim.code -ceq 'claim-plan-mismatch'){$result.conflict=[ordered]@{requestedPlan=[string]$claim.requestedPlan;heldPlan=[string]$claim.heldPlan};Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-mismatch' 'This session already holds a different Plan claim.' 'stop-report-to-user'}
   if($response.ExitCode -ne 0){$detail=(($response.Stdout,$response.Stderr) -join "`n").Trim();$exit=if($response.ExitCode -eq 2){2}else{1};Complete-Claim $exit $(if($exit -eq 2){'blocked'}else{'error'}) 'claim.rejected' "WorktreeCli rejected the plan claim (exit $($response.ExitCode)). WorktreeCli reported: $detail" 'stop-report-to-user'}
   $code=[string]$claim.code
   if($code -cne 'none'){break}
-  if($claim.PSObject.Properties.Name -ccontains 'agentCliLock' -and -not [string]::IsNullOrWhiteSpace([string]$claim.agentCliLock)){$result.agentCliLock=[string]$claim.agentCliLock;$lockedPlan=if($Plan){$Plan}elseif($null -ne $heldClaim){[string]$heldClaim.plan}else{''};Complete-Claim 0 'pass' 'none-available' "The requested Plan '$lockedPlan' is locked to agent CLI '$($result.agentCliLock)'." 'checkpoint-followup-gate'}
+  if($claim.PSObject.Properties.Name -ccontains 'agentCliLock' -and -not [string]::IsNullOrWhiteSpace([string]$claim.agentCliLock)){$result.agentCliLock=[string]$claim.agentCliLock;$lockedPlan=if($Plan){$Plan}elseif($null -ne $heldClaim){[string]$heldClaim.plan}else{''};Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' "The requested Plan '$lockedPlan' is locked to agent CLI '$($result.agentCliLock)'." 'checkpoint-followup-gate'}
   $message=if($targeted){Get-TargetedNoneMessage $context $Plan}elseif($null -ne $heldClaim){Get-TargetedNoneMessage $context ([string]$heldClaim.plan)}else{'No eligible Plan is available.'}
-  if($result.Contains('moved')){Complete-Claim 2 'blocked' 'claim.plan-moved' $message 'stop-report-to-user'}
-  if(-not $takeover -or -not $result.Contains('holder') -or [string]$result.holder.session -ceq $context.Session){Complete-Claim 0 'pass' 'none-available' $message 'checkpoint-followup-gate'}
-  if(-not $AllowAgentCliMismatch -and -not [string]::IsNullOrWhiteSpace($script:targetedAgentCliMismatch)){$result.agentCliLock=$script:targetedAgentCliMismatch;Complete-Claim 0 'pass' 'none-available' "The requested Plan '$Plan' is claimed by session $($result.holder.session) in worktree '$($result.holder.worktree)' and is also locked to agent CLI '$($result.agentCliLock)'; the existing claim was left intact until both takeover and CLI override are authorized." 'checkpoint-followup-gate'}
+  if($result.Contains('moved')){Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-moved' $message 'stop-report-to-user'}
+  if(-not $takeover -or -not $result.Contains('holder') -or [string]$result.holder.session -ceq $context.Session){Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' $message 'checkpoint-followup-gate'}
+  if(-not $AllowAgentCliMismatch -and -not [string]::IsNullOrWhiteSpace($script:targetedAgentCliMismatch)){$result.agentCliLock=$script:targetedAgentCliMismatch;Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' "The requested Plan '$Plan' is claimed by session $($result.holder.session) in worktree '$($result.holder.worktree)' and is also locked to agent CLI '$($result.agentCliLock)'; the existing claim was left intact until both takeover and CLI override are authorized." 'checkpoint-followup-gate'}
   $takeover=$false
   # Every scheduler claim is created by this script with owner and session both set to the session ID, and plan unclaim
   # finds a claim by owner and session alone, using --worktree only to resolve the repository.
@@ -291,6 +355,7 @@ try {
  $result.claim=[ordered]@{claimed=$true;plan=[string]$claim.plan;state=$code}
  $planMeta=Get-PlanSectionMetadata $context.Worktree $result.claim.plan
  $result.claim.lineCount=$planMeta.lineCount;$result.claim.sections=$planMeta.sections
+ Clear-PartialSync
  if($code -ceq 'existing'){Complete-Claim 0 'pass' 'reused' 'Existing Plan claim remains live for this session.' 'prepare'}
  Complete-Claim 0 'pass' 'ok' 'Plan claimed for this session.' 'prepare'
 } catch {if(Get-Command Test-NextPlanStateBlocker -ErrorAction SilentlyContinue){if(Test-NextPlanStateBlocker $_){Complete-Claim 2 'blocked' 'claim.context-conflict' $_.Exception.Message 'stop-report-to-user'}};Complete-Claim 1 'error' 'claim.failed' $_.Exception.Message 'stop-report-to-user'}

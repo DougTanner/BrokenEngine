@@ -109,29 +109,33 @@ function Update-ReviewRoundRef([string] $Root, [string] $New, [string] $Old) {
 	return (Invoke-ReviewRoundGit $Root @('update-ref', '--no-deref', $script:ReviewRoundRef, $New, $Old) @{} $true).ExitCode -eq 0
 }
 
-# The Coretide clone's snapshot for round Number, chained on the clone's own ref tip when that resolves, else on the
-# clone's HEAD, with the clone's session baseline (merge base of HEAD and upstream) and the ref's old value; null
-# when RepositoryRoot holds no clone. Its ref is advanced by the caller. One read of the ref serves as both the parent
-# and the old value, so a concurrent advance fails the compare-and-swap.
-function New-ReviewRoundCoretideSnapshot([string] $RepositoryRoot, [int] $Number) {
-	$clone = Get-AgentCoretideRepository $RepositoryRoot
-	if ($null -eq $clone) { return $null }
-	$old = Get-ReviewRoundRefValue $clone
-	$tipResolves = $old -cne $script:ZeroOid -and (Invoke-ReviewRoundGit $clone @('cat-file', '-e', "$old^{commit}") @{} $true).ExitCode -eq 0
-	$parent = if ($tipResolves) { $old } else { (Invoke-ReviewRoundGit $clone @('rev-parse', '--verify', 'HEAD^{commit}')).Stdout.Trim() }
-	$baseline = (Invoke-ReviewRoundGit $clone @('merge-base', 'HEAD', '@{upstream}')).Stdout.Trim()
-	$commit = New-ReviewRoundCommit $clone (New-ReviewRoundTree $clone) $parent "Review round $Number`n"
-	return [pscustomobject] @{ Root = $clone; Commit = $commit; Baseline = $baseline; Old = $old }
+# Each session private project clone's snapshot for round Number, in ordinal order by project Name, chained on the
+# clone's own ref tip when that resolves, else on the clone's HEAD, with the clone's session baseline (merge base of
+# HEAD and upstream) and the ref's old value. Their refs are advanced by the caller. One read of each ref serves as
+# both the parent and the old value, so a concurrent advance fails the compare-and-swap.
+function New-ReviewRoundPrivateProjectSnapshots([string] $RepositoryRoot, [int] $Number) {
+	$snapshots = [Collections.Generic.List[object]]::new()
+	foreach ($repo in @(Get-AgentPrivateProjectRepositories $RepositoryRoot)) {
+		if ((Invoke-ReviewRoundGit $repo.Root @('rev-parse', '--verify', '--quiet', 'HEAD^{commit}') @{} $true).ExitCode -ne 0) {
+			throw "The private project repository '$($repo.Name)' at '$($repo.Root)' has no initial commit (unborn HEAD)."
+		}
+		$old = Get-ReviewRoundRefValue $repo.Root
+		$tipResolves = $old -cne $script:ZeroOid -and (Invoke-ReviewRoundGit $repo.Root @('cat-file', '-e', "$old^{commit}") @{} $true).ExitCode -eq 0
+		$parent = if ($tipResolves) { $old } else { (Invoke-ReviewRoundGit $repo.Root @('rev-parse', '--verify', 'HEAD^{commit}')).Stdout.Trim() }
+		$baseline = (Invoke-ReviewRoundGit $repo.Root @('merge-base', 'HEAD', '@{upstream}')).Stdout.Trim()
+		$commit = New-ReviewRoundCommit $repo.Root (New-ReviewRoundTree $repo.Root) $parent "Review round $Number`n"
+		$snapshots.Add([pscustomobject] @{ Name = $repo.Name; Prefix = $repo.Prefix; Root = $repo.Root; Commit = $commit; Baseline = $baseline; Old = $old })
+	}
+	return [object[]]@($snapshots)
 }
 
-function Format-ReviewRoundSnapshotMessage([int] $Number, [string] $Baseline, [string] $Phase, [string] $Kind, [int] $Tier, [string[]] $Owes, [object] $Coretide) {
+function Format-ReviewRoundSnapshotMessage([int] $Number, [string] $Baseline, [string] $Phase, [string] $Kind, [int] $Tier, [string[]] $Owes, [object[]] $PrivateProjects = @()) {
 	$lines = [Collections.Generic.List[string]]::new()
 	foreach ($line in @("Review round $Number", '', "Round: $Number", "Baseline: $Baseline", "Phase: $Phase", "Kind: $Kind")) { $lines.Add($line) }
 	if ($Tier -gt 0) { $lines.Add("Tier: $Tier") }
 	foreach ($key in $Owes) { $lines.Add("Owes: $key") }
-	if ($null -ne $Coretide) {
-		$lines.Add("Coretide-Snapshot: $($Coretide.Commit)")
-		$lines.Add("Coretide-Baseline: $($Coretide.Baseline)")
+	foreach ($project in $PrivateProjects) {
+		$lines.Add("Private-Project: $($project.Name) $($project.Commit) $($project.Baseline)")
 	}
 	return ($lines -join "`n") + "`n"
 }
@@ -145,4 +149,4 @@ function Format-ReviewRoundCloseMessage([int] $Number, [object[]] $Results, [str
 	return ($lines -join "`n") + "`n"
 }
 
-Export-ModuleMember -Function New-ReviewRoundTree, New-ReviewRoundCommit, Update-ReviewRoundRef, New-ReviewRoundCoretideSnapshot, Format-ReviewRoundSnapshotMessage, Format-ReviewRoundCloseMessage
+Export-ModuleMember -Function New-ReviewRoundTree, New-ReviewRoundCommit, Update-ReviewRoundRef, New-ReviewRoundPrivateProjectSnapshots, Format-ReviewRoundSnapshotMessage, Format-ReviewRoundCloseMessage

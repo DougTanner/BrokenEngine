@@ -17,8 +17,53 @@ try {
 	$worktree = $context.Worktree
 	$tip = $context.PrimaryTip
 	Test-AgentWorktreeNoGitOperation $worktree
-	Get-AgentWorktreePrimaryIdentity $context.PrimaryRoot | Out-Null
-	$dirty = @(Invoke-AgentGit @('-C', $worktree, 'status', '--porcelain', '--untracked-files=all'))
+	$primaryIdentity = Get-AgentWorktreePrimaryIdentity $context.PrimaryRoot
+	$batchMarkerPath = Join-Path $primaryIdentity.CommonDirectory 'worktree-landing-batch.lock'
+	if (Test-Path -LiteralPath $batchMarkerPath) {
+		$recordedSession = $null
+		$recordedWorktree = $null
+		$markerUnreadable = $false
+		try {
+			foreach ($line in [IO.File]::ReadAllLines($batchMarkerPath)) {
+				$eq = $line.IndexOf('=')
+				if ($eq -le 0) { continue }
+				$key = $line.Substring(0, $eq)
+				$val = $line.Substring($eq + 1)
+				if ($key -ceq 'session') { $recordedSession = $val }
+				elseif ($key -ceq 'worktree') { $recordedWorktree = $val }
+			}
+		}
+		catch {
+			$markerUnreadable = $true
+		}
+		if ($markerUnreadable -or [string]::IsNullOrWhiteSpace($recordedSession) -or [string]::IsNullOrWhiteSpace($recordedWorktree)) {
+			throw "Unreadable or malformed landing batch marker '$batchMarkerPath' is present, so nothing was changed. Finish or recover the incomplete landing batch before resetting this worktree."
+		}
+		$canonicalWorktree = Get-AgentCanonicalPath $worktree
+		if ($recordedSession -ceq $context.SessionId -and $recordedWorktree.Equals($canonicalWorktree, [StringComparison]::OrdinalIgnoreCase)) {
+			throw "This session still owns an unresolved landing batch marker at '$batchMarkerPath', so nothing was changed. Finish or recover the incomplete landing batch before resetting this worktree."
+		}
+	}
+	$privateRepos = @(Get-AgentPrivateProjectRepositories $worktree)
+	$privatePrefixes = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+	foreach ($repo in $privateRepos) { [void]$privatePrefixes.Add($repo.Prefix) }
+	$statusRun = Invoke-AgentProcess 'git' @('-C', $worktree, 'status', '--porcelain=v1', '-z', '--untracked-files=all') $worktree
+	if ($statusRun.ExitCode -ne 0) { throw "git status failed in '$worktree': $($statusRun.Stderr.Trim())" }
+	$dirty = [Collections.Generic.List[string]]::new()
+	$fields = @($statusRun.Stdout -split "`0")
+	$index = 0
+	while ($index -lt $fields.Count) {
+		$record = $fields[$index]
+		$index++
+		if ($record.Length -lt 4) { continue }
+		$state = $record.Substring(0, 2)
+		$path = $record.Substring(3)
+		if ($state.Contains('R') -or $state.Contains('C')) {
+			if ($index -lt $fields.Count) { $index++ }
+		}
+		if ($state -ceq '??' -and $privatePrefixes.Contains($path)) { continue }
+		$dirty.Add("$state $path")
+	}
 	if ($dirty.Count -ne 0) { throw "The worktree has uncommitted or untracked changes, so nothing was changed: $($dirty -join '; ')" }
 	& git -C $worktree merge-base --is-ancestor HEAD $tip
 	if ($LASTEXITCODE -gt 1) { throw "git merge-base --is-ancestor HEAD $tip failed." }
@@ -26,12 +71,19 @@ try {
 		$held = @(Invoke-AgentGit @('-C', $worktree, 'rev-list', "$tip..HEAD"))
 		throw "Branch '$($context.Branch)' holds $($held.Count) commit(s) primary tip $tip does not ($($held -join ', ')), so nothing was changed. Land them first; if the primary branch was rewritten under this session, run pwsh -NoProfile -File .agents/scripts/Repair-SessionForkPoint.ps1 from the session worktree root instead."
 	}
-	$coretide = Get-AgentCoretideRepository $worktree
-	if ($null -ne $coretide) {
-		$coretideDirty = @(Invoke-AgentGit @('-C', $coretide, 'status', '--porcelain', '--untracked-files=all'))
-		if ($coretideDirty.Count -ne 0) { throw "The Coretide clone has uncommitted or untracked changes, so nothing was changed: $($coretideDirty -join '; ')" }
-		$coretideHeld = @(Invoke-AgentGit @('-C', $coretide, 'rev-list', '@{upstream}..HEAD'))
-		if ($coretideHeld.Count -ne 0) { throw "The Coretide clone holds $($coretideHeld.Count) commit(s) its upstream does not ($($coretideHeld -join ', ')), so nothing was changed. Land them first." }
+	foreach ($repo in $privateRepos) {
+		Test-AgentWorktreeNoGitOperation $repo.Root
+		$repoDirty = @(Invoke-AgentGit @('-C', $repo.Root, 'status', '--porcelain', '--untracked-files=all'))
+		if ($repoDirty.Count -ne 0) { throw "The private project clone '$($repo.Name)' has uncommitted or untracked changes, so nothing was changed: $($repoDirty -join '; ')" }
+		& git -C $repo.Root rev-parse --verify --quiet 'HEAD^{commit}' *> $null
+		if ($LASTEXITCODE -ne 0) { throw "The private project clone '$($repo.Name)' at '$($repo.Root)' has no initial commit (unborn HEAD), so nothing was changed." }
+	}
+	$checkedPrivateUpstreams = @{}
+	foreach ($repo in $privateRepos) {
+		Invoke-AgentGit @('-C', $repo.Root, 'fetch') | Out-Null
+		$repoHeld = @(Invoke-AgentGit @('-C', $repo.Root, 'rev-list', '@{upstream}..HEAD'))
+		if ($repoHeld.Count -ne 0) { throw "The private project clone '$($repo.Name)' holds $($repoHeld.Count) commit(s) its upstream does not ($($repoHeld -join ', ')); HEADs, review refs, and Temp were left intact (fetch may have refreshed Git metadata). Land them first." }
+		$checkedPrivateUpstreams[$repo.Name] = @(Invoke-AgentGit @('-C', $repo.Root, 'rev-parse', '@{upstream}'))[0].Trim()
 	}
 
 	$head = @(Invoke-AgentGit @('-C', $worktree, 'rev-parse', 'HEAD'))[0].Trim()
@@ -45,12 +97,15 @@ try {
 		exit 0
 	}
 	# The next task starts with no reviewed round (Get-ChangeWorkflowSteps.ps1 header); deleting an absent ref succeeds.
-	foreach ($repository in @($worktree, $coretide) -ne $null) {
+	foreach ($repository in (@($worktree) + @($privateRepos | ForEach-Object Root))) {
 		Invoke-AgentGit @('-C', $repository, 'update-ref', '-d', '--no-deref', 'refs/worktree/review-rounds') | Out-Null
 	}
 	$temp = Join-Path $worktree 'Temp'
 	if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Recurse -Force -Confirm:$false }
-	& (Join-Path $scripts 'Initialize-AgentWorktreeSession.ps1') -RepositoryRoot $context.PrimaryRoot -Worktree $worktree -TargetBranch $context.PrimaryBranch -Baseline $tip
+	foreach ($repo in $privateRepos) {
+		Invoke-AgentGit @('-C', $repo.Root, 'merge', '--ff-only', [string]$checkedPrivateUpstreams[$repo.Name]) | Out-Null
+	}
+	& (Join-Path $scripts 'Initialize-AgentWorktreeSession.ps1') -RepositoryRoot $context.PrimaryRoot -Worktree $worktree -TargetBranch $context.PrimaryBranch -Baseline $tip -CheckedPrivateUpstreams $checkedPrivateUpstreams
 	Write-Host ''
 	Write-Host "Reset worktree $worktree on branch $($context.Branch) to baseline $tip."
 	exit 0

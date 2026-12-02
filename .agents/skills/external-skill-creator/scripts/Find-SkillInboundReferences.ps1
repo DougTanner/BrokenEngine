@@ -1,6 +1,7 @@
-# Raw inbound-reference sweep for one skill name over the fixed root set. The
-# script classifies nothing: it reports literal hits, and the validating agent
-# decides which are invocation requirements and which are user-typed examples.
+# Origin-filtered inbound-reference sweep for one skill name over the fixed root
+# set (excluding the skill's own directory, non-AGENTS.md planning trees, and
+# non-reference lines). The validating agent decides which hits are invocation
+# requirements and which are user-typed examples.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory)][string] $SkillName
@@ -10,10 +11,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $script:RepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..\..'))
-$script:MaximumRecords = 150
 $script:MaximumTextLength = 160
 $script:MaximumMessageLength = 256
-$script:MaximumOutputBytes = 32768
 
 # The documented root set. Each file is attributed to the first root it
 # matches, so per-root counts never double-count a file.
@@ -33,7 +32,7 @@ $script:InitialRootHitCounts = [ordered]@{}
 foreach ($sweepRoot in $script:SweepRoots) { $script:InitialRootHitCounts[$sweepRoot.name] = 0 }
 
 $result = [ordered]@{
-	schemaVersion = 'broken-engine-skill-inbound-references/v1'
+	schemaVersion = 'broken-engine-skill-inbound-references/v2'
 	status = 'error'
 	code = 'internal.error'
 	message = 'Inbound reference sweep did not run.'
@@ -41,8 +40,6 @@ $result = [ordered]@{
 	roots = @($script:SweepRoots | ForEach-Object { $_.name })
 	rootHitCounts = $script:InitialRootHitCounts
 	totalHits = 0
-	recordLimit = $script:MaximumRecords
-	truncated = $false
 	records = @()
 }
 
@@ -52,13 +49,6 @@ function Complete-InboundSweep([int] $ExitCode, [string] $Status, [string] $Code
 	$result.code = $Code
 	$result.message = if ($Message.Length -gt $script:MaximumMessageLength) { $Message.Substring(0, $script:MaximumMessageLength) } else { $Message }
 	$json = $result | ConvertTo-Json -Depth 32 -Compress
-	while ([Text.Encoding]::UTF8.GetByteCount($json) -gt $script:MaximumOutputBytes -and $result.records.Count -gt 0)
-	{
-		$result.records = @($result.records | Select-Object -First ($result.records.Count - 1))
-		$result.truncated = $true
-		$json = $result | ConvertTo-Json -Depth 32 -Compress
-	}
-
 	[Console]::Out.Write($json)
 	exit $ExitCode
 }
@@ -96,28 +86,49 @@ try
 		Complete-InboundSweep 1 'error' 'inbound-references.git-failed' 'git grep failed in the repository root.'
 	}
 
+	$selfPrefix = ".agents/skills/$SkillName/"
+	$escapedSkillName = [regex]::Escape($SkillName)
+	$skillRefSuffix = '(?![A-Za-z0-9_-]|\.[A-Za-z0-9])'
+	$skillRefPattern = if ($SkillName.Contains('-'))
+	{
+		'(?:^|[^A-Za-z0-9_.-])' + $escapedSkillName + $skillRefSuffix
+	}
+	else
+	{
+		'(?:(?:[/$]|Skill:\s*|nextAction:\s*)' + $escapedSkillName + $skillRefSuffix + '|([`''"])' + $escapedSkillName + '\1)'
+	}
+
 	$records = [Collections.Generic.List[object]]::new()
 	foreach ($hit in $hits)
 	{
 		$fields = $hit.Split([char]0, 3)
 		$relative = $fields[0]
+		if ($relative.StartsWith($selfPrefix, [StringComparison]::Ordinal)) { continue }
+
 		$rootName = Get-SweepRootName $relative
 		if ($null -eq $rootName) { continue }
 
-		++$result.totalHits
-		$result.rootHitCounts[$rootName] = $result.rootHitCounts[$rootName] + 1
-		if ($records.Count -ge $script:MaximumRecords)
+		if (
+			$rootName -ceq 'Documents/' -and (
+				$relative.StartsWith('Documents/Plans/', [StringComparison]::Ordinal) -or
+				$relative.StartsWith('Documents/Features/', [StringComparison]::Ordinal) -or
+				$relative.StartsWith('Documents/Investigations/', [StringComparison]::Ordinal)
+			)
+		)
 		{
-			$result.truncated = $true
 			continue
 		}
 
+		if ($fields[2] -cnotmatch $skillRefPattern) { continue }
+
+		$result.rootHitCounts[$rootName] = $result.rootHitCounts[$rootName] + 1
 		$text = $fields[2].Trim()
 		if ($text.Length -gt $script:MaximumTextLength) { $text = $text.Substring(0, $script:MaximumTextLength) }
 		$records.Add([ordered]@{ path = $relative; line = [int] $fields[1]; text = $text })
 	}
 
 	$result.records = @($records)
+	$result.totalHits = $records.Count
 	Complete-InboundSweep 0 'pass' 'ok' "Swept $($result.roots.Count) roots for '$SkillName': $($result.totalHits) hits."
 }
 catch

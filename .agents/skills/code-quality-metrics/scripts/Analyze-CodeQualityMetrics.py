@@ -117,16 +117,11 @@ def baseline(root:Path,sha:str)->dict[str,tuple[dict[str,str],bytes]]:
   if kind=="blob" and mode in {"100644","100755"} and supported(p):
    b=run(root,"show",f"{sha}:{p}");out[p]=(ident(p,mode,b),b)
  return out
-# Compare only: the session Coretide clone at Projects/Coretide when it is a repository toplevel, else None; its corpora
-# join Compare's under the Projects/Coretide/ prefix, its baseline at the merge base of its HEAD and upstream.
-def coretide_repository(root:Path)->Path|None:
- c=root/"Projects"/"Coretide"
- if not c.is_dir():return None
- r=subprocess.run(["git","-C",str(c),"rev-parse","--show-toplevel"],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
- if r.returncode or Path(r.stdout.decode("utf-8","replace").strip()).resolve()!=c.resolve():return None
- return c
-def coretide_prefixed(corpus:dict[str,tuple[dict[str,str],bytes]])->dict[str,tuple[dict[str,str],bytes]]:
- return {"Projects/Coretide/"+p:(ident("Projects/Coretide/"+p,i["mode"],b),b) for p,(i,b) in corpus.items()}
+# Compare only: private project roots are discovered by Invoke-CodeQualityMetrics.ps1 and passed in
+# request["privateProjects"]; each project's corpora join Compare's under its Projects/<Name>/ prefix,
+# with its baseline at the merge base of its HEAD and upstream.
+def project_prefixed(prefix:str,corpus:dict[str,tuple[dict[str,str],bytes]])->dict[str,tuple[dict[str,str],bytes]]:
+ return {prefix+p:(ident(prefix+p,i["mode"],b),b) for p,(i,b) in corpus.items() if not pure_glsl_header(prefix+p)}
 def metric(n:float,d:float,app:bool=True)->dict[str,Any]:return {"applicable":bool(app and d!=0),"value":n/d if app and d else None,"numerator":n,"denominator":d}
 def metrics(fs:Iterable[dict[str,Any]], lines:Iterable[tuple[str,int]], sloc:dict[str,set[int]], walks:Iterable[dict[str,Any]])->dict[str,Any]:
  fs=list(fs); total=sum(len(x) for x in sloc.values()); union=defaultdict(set)
@@ -435,11 +430,11 @@ def common_metrics(v:dict[str,Any],paths:set[str])->dict[str,Any]:
  fs=[x for x in v["files"] if x["path"] in paths];return aggregate(fs)
 def build(q:dict[str,Any])->dict[str,Any]:
  commit=q.get("commit") if q.get("mode")=="Snapshot" else None
- if set(q)!={"mode","repositoryRoot","captureRoot","analyzerSource","tool"}|({"target","scope"}|({"commit"} if "commit" in q else set()) if q.get("mode")=="Snapshot" else {"targets","baseline"}):fail("unknown or missing request field")
+ if set(q)!={"mode","repositoryRoot","captureRoot","analyzerSource","tool"}|({"target","scope"}|({"commit"} if "commit" in q else set()) if q.get("mode")=="Snapshot" else {"targets","baseline","privateProjects"}):fail("unknown or missing request field")
  root=Path(q["repositoryRoot"]);cap=Path(q["captureRoot"])
  if not root.is_absolute() or not cap.is_absolute() or not cap.is_dir():fail("invalid capture root")
  check_components(root,cap,False)
- if not isinstance(q["tool"],dict) or set(q["tool"])!={"adapterVersion","lockSha256","python","disableSg"} or q["tool"]["adapterVersion"]!="7":fail("invalid tool identity")
+ if not isinstance(q["tool"],dict) or set(q["tool"])!={"adapterVersion","lockSha256","python","disableSg"} or q["tool"]["adapterVersion"]!="8":fail("invalid tool identity")
  if not isinstance(q["tool"]["python"],dict) or set(q["tool"]["python"])!={"implementation","version","architecture","executableSha256"}:fail("invalid python identity")
  analyzer_source=validate_analyzer_source(root,q["analyzerSource"])
  # A commit Snapshot reads that commit's blobs, so the working tree is never consulted.
@@ -457,8 +452,14 @@ def build(q:dict[str,Any])->dict[str,Any]:
    prefix=target+"/";paths={x for x in before if x.startswith(prefix) and (q["scope"]=="Recursive" or "/" not in x[len(prefix):])}
   cv=capture(before,cap,analyzer_source);cur=capture_view(cv,restrict(cv,paths));base=None;comparison=None;select={"kind":"snapshot","scope":q["scope"],"target":target,"paths":sorted(paths)}
  elif q["mode"]=="Compare":
-  br=baseline(root,q["baseline"]);coretide=coretide_repository(root)
-  if coretide is not None:br|=coretide_prefixed(baseline(coretide,run(coretide,"merge-base","HEAD","@{upstream}").decode().strip()));before|=coretide_prefixed(current(coretide))
+  br=baseline(root,q["baseline"])
+  if not isinstance(q["privateProjects"],list) or any(not isinstance(p,str) for p in q["privateProjects"]):fail("invalid privateProjects")
+  private_projects=[(p.strip("/")+"/",root.joinpath(*p.strip("/").split("/"))) for p in q["privateProjects"]]
+  for prefix,proj_root in private_projects:
+   if subprocess.run(["git","-C",str(proj_root),"rev-parse","--verify","--quiet","HEAD^{commit}"],stdout=subprocess.PIPE,stderr=subprocess.PIPE).returncode!=0:
+    fail(f"Private project repository '{prefix.rstrip('/')}' has no initial commit (unborn HEAD)")
+   br|=project_prefixed(prefix,baseline(proj_root,run(proj_root,"merge-base","HEAD","@{upstream}").decode().strip()))
+   before|=project_prefixed(prefix,current(proj_root))
   pairs=derive_pairs(targets(Path(q["targets"])),br,before,cap)
   bt={pair["baseline"]["path"] for pair in pairs if pair["baseline"] is not None};ct={pair["current"]["path"] for pair in pairs if pair["current"] is not None}
   bv=capture(br,cap,analyzer_source);cv_c=capture(before,cap,analyzer_source);base=capture_view(bv,restrict(bv,bt));cur=capture_view(cv_c,restrict(cv_c,ct))
@@ -482,7 +483,8 @@ def build(q:dict[str,Any])->dict[str,Any]:
  else:fail("invalid mode")
  if commit is None:
   after=current(root)
-  if q["mode"]=="Compare" and coretide is not None:after|=coretide_prefixed(current(coretide))
+  if q["mode"]=="Compare":
+   for prefix,proj_root in private_projects:after|=project_prefixed(prefix,current(proj_root))
   if {p:x[0] for p,x in before.items()}!={p:x[0] for p,x in after.items()}:fail("capture drift")
  def pub(v:Any)->Any:return None if v is None else {k:x for k,x in v.items() if not k.startswith("_")}
  return {"schemaVersion":SCHEMA,"mode":q["mode"],"profile":PROFILE,"tool":canonical_tool(q["tool"]),"targetSelection":select,"baseline":pub(base),"current":pub(cur),"comparison":comparison}

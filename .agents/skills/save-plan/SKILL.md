@@ -92,7 +92,7 @@ Resolve the explicitly supplied complete proposal as follows:
 9. Save the document:
 
    - Executable Plan (`Documents/Plans/` or
-     `Projects/Coretide/Documents/Plans/`): run
+     `Projects/<Project>/Documents/Plans/`): run
      `.agents/scripts/New-PlanFile.ps1` as
      [`../../references/new-plan-file.md`](../../references/new-plan-file.md)
      `## Invocation` documents it.
@@ -112,6 +112,12 @@ Resolve the explicitly supplied complete proposal as follows:
     invalid-plan diagnostics and stale-edge notices: existing dependency paths
     must remain executable to block a child, and missing paths are intentionally
     stale satisfied edges. Done when recorded, or N/A for direct Markdown.
+11. Run `.agents/scripts/Invoke-StaticChecks.ps1` (`-IncludeUntracked`, per
+    [`../../references/change-workflow.md`](../../references/change-workflow.md)
+    the Run targeted pre-review checks step). Done when it passes.
+12. Dispatch `/finalize-changes` with `Save-plan paths` set to the saved file
+    and any companion Plan (`### Landing pre-approval` below). Done when landing
+    completes or blocks.
 
 ## Handoff
 

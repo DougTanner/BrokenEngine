@@ -10,10 +10,10 @@ disable-model-invocation: true
 
 ## Purpose
 
-Edit the Markdown view of a loaded Gaea terrain. Only the invoking session edits
-`Temp/<name>.md`; the only script this skill runs is the read-only validator in
-step 3 below. The companion `.passthrough.json` is read-only here; if a change
-requires altering ports or modifiers, document the limitation and ask the user.
+Edit `Temp/<name>.md` for a loaded Gaea terrain (only the invoking session edits
+it; the only script run is the read-only validator in steps 2–3). The companion
+`.passthrough.json` is read-only — if ports or modifiers must change, document
+the limitation and ask the user.
 
 ## When to use
 
@@ -28,53 +28,61 @@ moving, or rewiring nodes, or changing node properties.
 
 ## Inputs
 
-`$ARGUMENTS` holds either a bare name (`Stylized Mountain`), a `.md` filename,
-or a full path.
+The skill invocation's arguments hold a target name or path: either a bare name
+(`Stylized Mountain`), a `.md` filename, or a full path.
 
 ## Steps
 
-1. Resolve the target in this order. Done when one existing `.md` path is in
-   hand.
-   1. If `$ARGUMENTS` is a path that exists, use it.
-   2. Otherwise look for `Temp/<arg>.md` or `Temp/<arg>`.
-   3. If still ambiguous, list `Temp/*.md` and ask the user which.
+1. Resolve the target from the invocation's arguments in this order. Done when
+   one existing `.md` path is in hand.
+   1. If the argument is an existing `.md` file path, use it.
+   2. Otherwise look for an existing `.md` file at `Temp/<arg>.md` or
+      `Temp/<arg>`.
+   3. If still missing or ambiguous, list `Temp/*.md` and ask the user which.
 
-2. Apply the change via `### Edit operations` below. Before adding a node, read
-   `../gaea2-shared/references/node-conventions.md`. For node type changes,
-   route to the user and stop — `.passthrough.json` pins `$type`
-   (`validate_markdown.py` flags mismatches). Done when applied (new nodes per
-   that reference) or routed.
-
-3. Run the validator on the edited file before reporting done, dispatching
-   `validate_markdown.py` and handling `python.missing` / `python.stale` per
-   [wrapper-contract.md](../gaea2-shared/references/wrapper-contract.md#markdown-validator-gating).
-   It is required, not optional. Done when the wrapper has printed one
-   `broken-engine-gaea2-python/v1` envelope.
-
-4. Gate on the validator's inner `broken-engine-gaea2-markdown/v1` envelope per
+2. Run a baseline `validate_markdown.py` pass per
    [wrapper-contract.md](../gaea2-shared/references/wrapper-contract.md#markdown-validator-gating)
-   (including inner `code` parsing, `internal.error`, and
-   `payload.entriesTruncated`). Done when the inner `code` is `ok`.
+   (recording `payload.entries` and `payload.entriesTruncated`), then edit via
+   `### Edit operations` below. Read
+   `../gaea2-shared/references/node-conventions.md` before adding a node. Route
+   node type changes to the user and stop (`.passthrough.json` pins `$type`).
+   Done when the baseline pass ran and the edit is applied or routed.
 
-   - `markdown.entries-reported` — fix every `{nodeId, rule, message}` finding
-     in `payload.entries` before reporting done (`CHECKS` and `MINIMUM_NODE_ID`
-     in `../gaea2-shared/scripts/validate_markdown.py` own the rules).
-   - Blocked input/parse codes — resolve the unreadable/missing file or parse
-     failure before reporting done.
+3. Re-run `validate_markdown.py` on the edited file using step 2's contract
+   (required). Done when the post-edit envelope is printed.
 
-5. Then do the judgment the validator can't. Done when each of these has been
-   checked.
+4. Gate on the post-edit inner `broken-engine-gaea2-markdown/v1` envelope. Done
+   when `code` is `ok`, only reported pre-existing entries remain, or the user
+   has directed how to handle uncertain entries.
 
-   - Check that property values still parse as their original type — don't put a
-     string where a float was, and see the type rules under "Edit a property".
-   - For any new node, warn the user that saving emits an empty `Ports` list and
-     drops incoming edges without a `.passthrough.json` port catalogue entry
-     (`../gaea2-save/SKILL.md` `### Failure modes`), so they can copy one from a
-     sibling file.
-   - For any newly-added node, check the enum values against
+   - `markdown.entries-reported` — compare post-edit `payload.entries` against
+     step 2's baseline (`CHECKS` and `MINIMUM_NODE_ID` in
+     `../gaea2-shared/scripts/validate_markdown.py`), matching by underlying
+     violation (e.g. same `nodeId`, `rule`, and target port); for
+     `input-port-multiple-producers`, compare the Markdown's incoming edges for
+     that input by `(source node, source port)` preserving duplicate counts and
+     treat any added or changed edge as a new violation:
+     - Baseline not truncated: fix displayed new violations and re-run step 3;
+       also resolve `duplicate-node-id` on any edited node before finishing so
+       a duplicate heading cannot shadow the edit. Report remaining pre-existing
+       entries (e.g. unwired required inputs in shipping examples) for user
+       direction before editing unrelated nodes. Treat any entry whose origin is
+       uncertain, matching entries with `messageTruncated: true`, and omitted
+       entries when post-edit `entriesTruncated` is true as uncertain and ask
+       the user.
+     - Baseline truncated: report entries as uncertain and ask the user rather
+       than assuming pre-existing.
+   - Blocked codes — resolve before reporting done.
+
+5. Check what the validator cannot. Done when each check passes or the user has
+   resolved any invalid value.
+
+   - Property values still parse as their original type ("Edit a property").
+   - For new nodes, surface `### New node port-catalogue message` below.
+   - For newly-added or edited existing nodes, verify enum values against
      `## Per-type enum constraints` in
-     `../gaea2-shared/references/node-conventions.md`; an invalid one silently
-     deactivates the node and the validator won't see it.
+     `../gaea2-shared/references/node-conventions.md`; if a requested value is
+     invalid, do not leave it — ask the user before finishing.
 
 ### Edit operations
 
@@ -98,10 +106,10 @@ Edit the `name: ...` line under the node's heading. If no `name:` line exists
 (the loader omits it when name == type), add one.
 
 #### Add a node
-1. Pick a free integer ID in the range 100-998: scan all `### n<ID>:` headings
-   and pick `max(IDs) + 1`. Never use an ID below 100 — Gaea 2 silently
-   deactivates it (details under `## Id must be ≥ 100` in
-   `../gaea2-shared/references/node-conventions.md`).
+1. Pick a free integer ID within the valid range in
+   `../gaea2-shared/references/node-conventions.md` (`## Id must be ≥ 100`),
+   absent from both Markdown `### n<ID>:` headings and `.passthrough.json`
+   `nodes` keys (avoids reusing a removed node's sidecar entry).
 2. Append a new node section at the bottom of `## Nodes`:
    ```
    ### n<NEW_ID>: <Type>
@@ -111,17 +119,12 @@ Edit the `name: ...` line under the node's heading. If no `name:` line exists
    ```
 3. Add `n<NEW_ID>["<Type>"]` to the Mermaid block (between `flowchart TD` and
    the edges).
-4. The save step needs port info for new nodes, which lives only in
-   `.passthrough.json`. Present the `### New node port-catalogue message` below
-   to the user. Offer to find a node of the same type in the shipping examples
-   (`C:/Program Files/QuadSpinner/Gaea 2/Examples/`) and quote its port block.
-5. Check the per-type requirements in
+4. Check required per-type fields in
    `../gaea2-shared/references/node-conventions.md`
-   `` ## Types that require `Version: 2` `` and `## Per-type enum constraints`.
-   Several node types need specific fields (e.g. `Version: 2`) or valid enum
-   values, otherwise Gaea silently loads them as deactivated. The validator in
-   step 3 catches the field-level ones; whether an enum value is legal it cannot
-   judge — you must.
+   (`` ## Types that require `Version: 2` ``), which step 3's validator also
+   checks; handle the new-node port-catalogue message (offering to quote a
+   same-type port block from `SAMPLES_DIR_DEFAULT` in
+   `../gaea2-shared/scripts/inspect_samples.py`) and enum checks in step 5.
 
 #### Remove a node
 1. Delete the entire `### n<ID>: ...` section (heading + its property lines).
@@ -139,6 +142,12 @@ Edit edge lines inside the Mermaid block.
   you add an edge into an input port that's already wired, remove the old edge
   first; otherwise the saver keeps only one Record per port and Gaea may reject
   the file.
+- Verify every added or changed destination port name against the target node's
+  `.passthrough.json` port catalogue (`Type` containing `In`, not `Out`; see
+  `../gaea2-save/SKILL.md` `### Failure modes`). If the target node has no
+  `.passthrough.json` port catalogue entry, do not mark the edge ready to save
+  — surface `### New node port-catalogue message` and ask the user to supply the
+  missing port catalogue before saving.
 
 #### Edit Notes
 The `## Notes` section uses `### note<ID>` blocks with key/value lines. The
@@ -163,8 +172,8 @@ add one with matching target port names (e.g., from a same-type sibling file)."
 - The Markdown is the source of truth for topology, properties, positions,
   names, notes, and variables. The Mermaid block and per-node sections must stay
   in sync.
-- Wrapper path resolution, stderr pass-through, and no-inline-reconstruction
-  rules live in
+- Wrapper path resolution, stderr handling, and no-inline-reconstruction rules
+  live in
   [wrapper-contract.md](../gaea2-shared/references/wrapper-contract.md#no-inline-reconstruction).
 - One validator limit is worth knowing: the reaches-output rule is skipped
   entirely when the graph has no output anchor at all — no `Export` node and no

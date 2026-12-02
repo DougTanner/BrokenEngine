@@ -55,6 +55,10 @@ or executing it as a scoped change.
     `.agents/skills/agent-harness/references/worker.md`: desktop PowerShell
     fallback instructions when the host cannot keep harness, game, or
     ServerMonitor processes alive across `run_command` calls.
+  - `.agents/skills/sweep/SKILL.md` (`### Per batch`, step 3): Antigravity CLI
+    async-task launch branch running `Invoke-Sweep.ps1` directly instead of
+    detaching via `Start-Process` because detached children are killed on
+    `run_command` exit.
 
 - **How to verify the upstream fix:**
   In a newer `agy` release on Windows, verify each detached launch path with its
@@ -86,6 +90,10 @@ or executing it as a scoped change.
     `.agents/skills/agent-harness/references/launch.md`, `server-monitor.md`,
     and `worker.md` where the workaround or desktop fallback existed only for
     `agy`.
+  - Collapse or simplify the Antigravity-only async-task launch branch in
+    `.agents/skills/sweep/SKILL.md` (`### Per batch`, steps 3-4) once detached
+    `Start-Process` survives `run_command` exit (unless async tasks remain
+    preferred for `agy`).
 
 ## 2. `edit_file` silently prepends UTF-8 BOM to BOM-less `.ps1` files
 

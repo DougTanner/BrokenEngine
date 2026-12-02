@@ -10,8 +10,8 @@ inputs, modes, and the handoff form live in [`../SKILL.md`](../SKILL.md).
    Require `status` `pass` or return `BLOCKED` without rebuilding the diff.
 
 3. Read each region's old lines from baseline (`oldPath` on renames) and new
-   lines from committed head or worktree; read `Projects/Coretide/` entries
-   using `coretide` from step 2 per
+   lines from committed head or worktree; read private project entries
+   (`Projects/<Project>/`) using `privateProjects` from step 2 per
    [`subagent-reporting.md`](../../../references/subagent-reporting.md). Done
    when every region is read.
 4. Review those changed bytes against the rules they touch: a statement that

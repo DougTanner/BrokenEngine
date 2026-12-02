@@ -23,21 +23,21 @@ parsing. Exit/result/schema mismatches block. For
 `Invoke-FinalizeApprovalPreparation.ps1`, preserve the complete command stdout
 losslessly in the ignored repository-relative
 `Temp/finalize-approval-preparation-result.json` artifact during the invocation
-below. The two `Show-FinalizeApprovalReview.ps1` invocations likewise redirect
-their single-line stdout to the respective receipt paths below. Pass those
-receipts intact to the corresponding landing invocations.
+below. The `Show-FinalizeApprovalReview.ps1` invocations likewise redirect their
+single-line stdout to the respective receipt paths below. Pass those receipts
+intact to the corresponding landing invocations.
 
 ## Invocation
 
 Use the canonical invocation form in root AGENTS.md `## Directives`.
-In both SmartGit lines, use `-HandoffOnly` for `<review-mode>` when main will run
-the line in ordinary agy. Omit that placeholder for direct Claude Code, Codex,
-or desktop execution. Quote the remaining angle-bracket values as PowerShell
-literals, doubling apostrophes. `<owner-token>` is a canonical lowercase GUID
-in `8-4-4-4-12` form. For the lock claim, either omit
-`-LandingOwner` so `Invoke-FinalizeLockClaim.ps1` creates and returns one, or
-create one explicitly with `WorktreeCli lock token`; later commands that supply
-the already-held token carry it and do not create one. `<baseline>` is the
+In every SmartGit line, use `-HandoffOnly` for `<review-mode>` when main runs
+it in ordinary agy; omit it for direct Claude Code, Codex, or desktop use.
+Quote the remaining angle-bracket values as PowerShell literals, doubling
+apostrophes. `<owner-token>` is a canonical lowercase GUID in `8-4-4-4-12` form.
+For the lock claim, either omit `-LandingOwner` so
+`Invoke-FinalizeLockClaim.ps1` creates and returns one, or create one
+explicitly with `WorktreeCli lock token`; later commands that supply the
+already-held token carry it and do not create one. `<baseline>` is the
 `Baseline` that `Get-AgentWorktreeSessionContext` reports when run from the
 command's `<current-worktree>` after that branch's most recent rebase; a rebase
 invalidates an earlier-resolved value, so re-resolve it from a fresh run, never
@@ -54,32 +54,31 @@ pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLoc
 pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLockClaim.ps1 -WorktreeCliExecutable '<worktreecli-exe>' -GitCommonDirectory '<git-common-dir>' -SessionLabel '<session-label>' -Worktree '<current-worktree>' -LandingOwner '<owner-token>' -LeaseSeconds '3600'
 pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLanding.ps1 -CurrentWorktree '<current-worktree>' -PrimaryWorktree '<primary-worktree>' -CurrentBranch '<session-branch>' -PrimaryBranch '<primary-branch>' -ExpectedCurrentTip '<current-tip>' -ExpectedPrimaryTip '<primary-tip>' -SessionLabel '<session-label>' -ApprovedSessionCommit '<approved-commit>' -ApprovedCandidateTree '<approved-tree>' -ApprovalReviewResultFile 'Temp/finalize-approval-review-result.json' -OwnerToken '<owner-token>'
 pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Show-FinalizeApprovalReview.ps1 -PrimaryWorktree '<primary-worktree>' -ApprovedTip '<landing-commit>' <review-mode> > 'Temp/finalize-approval-review-result.json'
-pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeCoretide.ps1 -Prepare -CurrentWorktree '<current-worktree>' -CommitMessageFile 'Temp/finalize-coretide-commit-message.txt'
-pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeCoretide.ps1 -Land -CurrentWorktree '<current-worktree>' -PrimaryWorktree '<primary-worktree>' -OwnerToken '<owner-token>' -ApprovedCoretideCommit '<coretide-commit>' -ApprovalReviewResultFile 'Temp/finalize-coretide-approval-review-result.json'
-pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Show-FinalizeApprovalReview.ps1 -PrimaryWorktree '<primary-worktree>/Projects/Coretide' -ApprovedTip '<coretide-commit>' <review-mode> > 'Temp/finalize-coretide-approval-review-result.json'
+pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-FinalizePrivateProject.ps1 -Prepare -Project '<project>' -CurrentWorktree '<current-worktree>' -CommitMessageFile 'Temp/finalize-<project>-commit-message.txt'
+pwsh -NoProfile -NonInteractive -Command "& '.agents/skills/finalize-changes/scripts/Invoke-FinalizePrivateProject.ps1' -Land -CurrentWorktree '<current-worktree>' -PrimaryWorktree '<primary-worktree>' -OwnerToken '<owner-token>' -ProjectSpec '<project>|<project-commit>|Temp/finalize-<project>-approval-review-result.json','...'"
+pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Show-FinalizeApprovalReview.ps1 -PrimaryWorktree '<primary-worktree>/Projects/<project>' -ApprovedTip '<project-commit>' <review-mode> > 'Temp/finalize-<project>-approval-review-result.json'
 pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Wait-AgentToolsQuiescence.ps1 -RepositoryRoot '<current-worktree>'
 pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-AgentToolsPromotion.ps1 -PrimaryRoot '<primary-worktree>' -WorktreeCliCandidate '<worktreecli-candidate>' -AgentHarnessCandidate '<agentharness-candidate>' -LandedCommit '<landed-commit>'
 pwsh -NoProfile -File .agents/scripts/Repair-SessionForkPoint.ps1
 ```
 
-Add `-ReleasePlanClaim` to the landing command when a claimed Plan reached final
-preparation, `-ApprovedEngineCommit '<approved-commit>'
+Add `-ReleasePlanClaim` to the landing command when a claimed Plan reached claim
+exit, `-ApprovedEngineCommit '<approved-commit>'
 -EngineApprovalReviewResultFile 'Temp/finalize-approval-review-result.json'` to
-the Coretide `-Land` command when an engine commit lands too,
-`-RequireExportOutputsRewritten` to the candidate-commit command
-when the rules below call for the regeneration check,
-`-CommitMessageFile '<message-file>'` to the approval-preparation
-command when the rules below call for the message override,
-`-VerifiedCandidateCommit '<reviewed-commit>' -VerifiedCandidateTree
+the private-project `-Land` command when an engine commit lands too,
+`-RequireExportOutputsRewritten` to the candidate-commit command when the rules
+below call for the regeneration check, `-CommitMessageFile '<message-file>'` to
+the approval-preparation command when the rules below call for the message
+override, `-VerifiedCandidateCommit '<reviewed-commit>' -VerifiedCandidateTree
 '<reviewed-tree>'` to that same approval-preparation command to prove the
 reconciled session tree still equals a tree that was already reviewed,
-`-SavePlanPaths '<comma-separated paths>'` to the landing and Coretide `-Land`
-commands when the brief carries `Save-plan paths`, and `-LeaseSeconds`,
-`-CooperatingSessionOwner`, or `-WaitSeconds` only where the rules below call
-for a non-default value.
-A landing claim's `-Worktree` is `'<current-worktree>'`, because landing accepts
-the lease only when its recorded worktree matches the landing identity.
-A recovery invocation after a crash repeats that same landing command with its
+`-SavePlanPaths '<path>','...'` (using the root AGENTS.md `-Command "& '...'"`
+array form for multiple paths) to the landing and private-project `-Land`
+commands when the brief carries `Save-plan paths`, and `-LeaseSeconds` or
+`-WaitSeconds` only where the rules below call for a non-default value. A
+landing claim's `-Worktree` is `'<current-worktree>'`, because landing accepts
+the lease only when its recorded worktree matches the landing identity. A
+recovery invocation after a crash repeats that same landing command with its
 original approved arguments.
 
 ## Contracts
@@ -126,7 +125,7 @@ The fixed terminal mapping is:
 | Exit | Status | Codes | Finalizer action |
 | ---: | --- | --- | --- |
 | 0 | `pass` | `ok`, `primary.tree-identical` | Follow the [finalizer worker workflow](worker.md#steps) for terminal handling and the SmartGit/summary sequence. |
-| 0 | `needs-review` | `primary.disjoint-needs-review` | Non-blocking movement classified by `Invoke-FinalizePrimaryMovementCheck.ps1`. Follow the [finalizer worker workflow](worker.md#steps) for terminal handling and the SmartGit/summary sequence; the Verify and land step's rule that exactly one explicit user confirmation authorizes changing primary owns primary-movement policy. The normal postconfirmation claim uses the existing 3,600-second lease and owner-token continuation. |
+| 0 | `needs-review` | `primary.disjoint-needs-review` | Non-blocking movement classified by `Invoke-FinalizePrimaryMovementCheck.ps1`. Follow the [finalizer worker workflow](worker.md#steps) for terminal handling and the SmartGit/summary sequence, under `SKILL.md` `### Landing confirmation`. The normal postconfirmation claim uses the existing 3,600-second lease and owner-token continuation. |
 | 2 | `blocked` | `primary.path-overlap` | Blocking overlap classified by `Invoke-FinalizePrimaryMovementCheck.ps1`; run overlap recovery in [finalizer worker workflow](worker.md#recovery). |
 | 2 | `blocked` | `candidate.session-tip-changed`, `candidate.tree-mismatch`, `candidate.parent-mismatch`, `primary.not-descendant` | Stop before SmartGit or the landing summary and return a blocker. |
 | 1 | `error` | `input.invalid`, `assessment.failed` | Stop before SmartGit or the landing summary and return a blocker. |
@@ -165,7 +164,10 @@ reconstructs the assessment from Git output.
   bytes from the supplied immutable BaseCommit; it never uses a working-tree
   JSONL suffix. The producer alone decides which rows it appends and what they
   contain.
-- `Invoke-FinalizeApprovalPreparation.ps1` squashes the session work to
+- `Invoke-FinalizeApprovalPreparation.ps1` blocks with
+  `git.baseline-not-in-primary` before any ref change when primary history was
+  rewritten under the session baseline (recovery:
+  [`worker.md`](worker.md#recovery)); otherwise it squashes the session work to
   one commit whose parent is the session's merge-base with primary, and never
   requires the session to already contain the live primary tip. Overlap
   recovery from the primary-movement check ([`worker.md`](worker.md#recovery))
@@ -272,9 +274,9 @@ repository/commit/patch-identity checks, blocking with `approval-review.missing`
 attempted launch). All three are exit 2, `blocked`, `terminal`, and happen
 before the landing changes anything on primary. The landing lease claimed after
 confirmation is already live, and the worker releases it with `-Release` exactly
-as for any other blocked landing. `Invoke-FinalizeCoretide.ps1 -Land` applies
-the same gate to the Coretide receipt and, when the engine pair is passed, to
-the engine receipt.
+as for any other blocked landing. `Invoke-FinalizePrivateProject.ps1 -Land`
+applies the same gate to every private project receipt and, when the engine pair
+is passed, to the engine receipt.
 
 During recovery ([`SKILL.md`](../SKILL.md#landing-confirmation)), a
 non-meaning-change rebase reuses the `v2` receipt only when
@@ -345,8 +347,9 @@ review and overwrites the artifact.
   included, it refuses, exit 2 `blocked` before any primary change and with the
   session branch on the confirmed commit, a commit `Test-ReviewRoundCoverage`
   (`.agents/scripts/SessionChangeInventory.psm1`) reports uncovered, with that
-  function's code; `Invoke-FinalizeCoretide.ps1 -Land` applies the same check
-  to the commit it fast-forwards.
+  function's code; `Invoke-FinalizePrivateProject.ps1 -Land` applies the same
+  check across every private project commit in the batch (and the engine commit
+  when present).
   Report the commit from the result's `landed` block rather than `candidate`. A
   blocked result reports its `disposition` and a `lock` projection; act on
   those, never a memorized code list. A `retryable-wait`
@@ -388,19 +391,20 @@ review and overwrites the artifact.
   checkouts before resetting them. Before resetting the session checkout, its
   branch ref must be exactly the approved source/recovered commit or a proven
   single-parent patch-equivalent; an arbitrary ancestor is never a valid reset
-  target. Pass `-ReleasePlanClaim` when a claimed Plan reached final
-  preparation; the script then deletes the claim best-effort. Without the switch
+  target. Pass `-ReleasePlanClaim` when a claimed Plan reached claim exit; the
+  script then deletes the claim best-effort. Without the switch
   it invokes no `plan` command at all.
-- `Invoke-FinalizeCoretide.ps1` prints one result (`schemaVersion`, `status`,
-  `code`, `message`, `disposition`, `coretideCommit`, `planClaim`,
-  `residuals`; header owns status/exit, rebase, `none` idempotency,
-  and which refusals are `recovery` or `review-round`). `-Prepare` `pass`
-  fetches `coretideCommit` into primary Coretide moving no ref for SmartGit
-  (`error` `primary.coretide-absent` if missing). `-Land` requires a live
-  session/worktree `-OwnerToken` lease (`landing-lock.not-held`) and advances
-  primary to and reports the verified commit; a `blocked` result's
-  `disposition` takes the landing values, acted on as the bullet above states.
-  Pass `-ReleasePlanClaim` only for Coretide-only Plan landings.
+- `Invoke-FinalizePrivateProject.ps1` prints one
+  `broken-engine-finalize-private-project/v1` result (`schemaVersion`, `status`,
+  `code`, `message`, `disposition`, per-project commit/status fields,
+  `planClaim`, `residuals`; header owns parameter syntax, status/exit, rebase,
+  `none` idempotency, and `recovery`/`review-round` refusals). `-Prepare` `pass`
+  fetches the commit into primary moving no ref for SmartGit. `-Land` takes
+  ordered project specs under a live `-OwnerToken` lease
+  (`landing-lock.not-held`), validates all receipts and combined coverage before
+  advancing unlanded primaries, and holds the review chain and claim until the
+  batch finishes; a `blocked` `disposition` acts as above. Pass
+  `-ReleasePlanClaim` only for private-project-only Plan landings.
 
 Release every caller-owned lease with `Invoke-FinalizeLockClaim.ps1 -Release`
 before an open-ended user wait, except on `rebase.abort-failed`
@@ -417,52 +421,5 @@ stays untouched until its normal expiry or external repair.
 
 ### Session fork-point repair
 
-`.agents/scripts/Repair-SessionForkPoint.ps1` repairs one session branch whose
-fork point left the primary branch's history because primary was rewritten under
-it. `finalize-changes`, the `next-plan` claim script's `claim.session-diverged`
-block message, and the `reset-worktree` script's diverged-session refusal are
-its documented callers; for the `finalize-changes` route, the `Recovery` entry
-in [`worker.md`](worker.md#recovery) owns when to run it. Its
-`-Advance -Baseline <session baseline>` mode is the sync row of
-`.agents/scripts/Get-ChangeWorkflowSteps.ps1`, run by an `implementer` before a
-review round. It resolves the session from the worktree root it is run in,
-touches no lock, lease, or primary ref, and never rebases primary.
-
-Under `-Advance` it fast-forwards the session Coretide clone onto its upstream,
-then replays the session branch from `-Baseline` onto the primary tip,
-recording the tip as the session baseline once the replay finishes, even when
-only the restore failed; each side runs only while behind, so a rerun resumes
-at the side still behind. In either mode a rerun also finishes a replay the
-repair stopped. `rebased` true means the session branch's replay finished, and
-`baseline` is then the tip it is onto, except that a blocked result without
-`-Advance` carries none; a `pass` that replayed nothing carries the unchanged
-session baseline. A result a rerun returns while the replay is still stopped
-carries no `primaryTip`, `branch`, or `baseline`.
-
-It emits one compressed JSON line whose schema version is
-`broken-engine-fork-point-repair/v1`, carrying exactly `schemaVersion`,
-`status`, `code`, `message`, `exitCode`, `forkPoint`, `primaryTip`, `branch`,
-`baseline`, and `rebased`:
-
-| Exit | Status | Codes | Caller action |
-| ---: | --- | --- | --- |
-| 0 | `pass` | `ok` | Continue. |
-| 2 | `blocked` | `fork-point.not-recoverable`, `fork-point.repair-refused` | `fork-point.not-recoverable` (`rebased` false) means the resolved fork point is an ancestor of primary and no changes were made. Under `-Advance`, recover a stopped replay, a restore conflict in the session worktree or its Coretide clone, or a failed baseline write as its `message` directs, under the conflict rules below, and return every other blocked result as a blocker. Without `-Advance`, never rerun the whole repair when `rebased` is true (replay already completed). |
-| 1 | `error` | `session.unresolved` | The session worktree could not be resolved. Return the message as a blocker. |
-
-When repair is needed, the shared helper preserves staged, unstaged, and
-untracked work in a uniquely named stash, replays session commits, and restores
-local work with its index. The stash is retained on success and failure, and is
-never dropped; the helper's diagnostic identifies it by SHA and, where Git
-commands finish what a rerun cannot, ends with them. A failed restoration leaves
-the resulting state for manual resolution.
-
-The sync's `implementer` resolves each conflict under only the hunk-resolution,
-binary-conflict, and abort rules of the `Reconciliation conflict` bullet of
-[`worker.md`](worker.md#recovery), reading its `changes.exportOutputPaths` as
-the paths whose `export-output` attribute is set and its `tips.livePrimary` as
-the tip the replay is onto. Where those rules abort a stopped replay, it uses
-the abandon commands `message` ends with. After a restore conflict, an
-untracked path primary also added keeps primary's bytes. It reports as its
-baseline the `Baseline` of `Get-AgentWorktreeSessionContext`
-(`.agents/scripts/AgentWorktreeSession.psm1`) after its last repair run.
+Contract, result schema, and conflict-resolution rules live in
+[`session-fork-point-repair.md`](../../../references/session-fork-point-repair.md).

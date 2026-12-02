@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-30T21:12:14.539Z","dependsOn":["Documents/Plans/ChangeWorkflow/FixReviewRoundRuleDefects.md"]} -->
+<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-30T21:12:14.539Z","dependsOn":[]} -->
 # Cut review-round cost in the step script's round rules
 
 ## Context
@@ -50,27 +50,27 @@ defers to the step script's printed output (`:365-376`).
 ## Design
 
 Each item is the author's recommendation with its rationale and cost; the
-claiming session's approval step decides them. They build on the fixed rules
-of `FixReviewRoundRuleDefects.md` (this Plan's dependency), whose item 1 sets
-`Kind` to `check` only when every key a round prints was in the last round's
-`Owes`.
+claiming session's approval step decides them. `Get-ReviewRoundPlan` sets
+`Kind` to `check` only when the last round closed `check` and every key a
+round prints has its since point at that round's snapshot.
 
 1. Run `/comment-review` with the code check pass. The author recommends: when
    the last round closed `check`, print the owed words keys beside the owed
    code keys, and print `/update-claude-docs` before any round that prints a
    words key instead of only before a words-phase round. Test the last close,
-   not `Kind`, because the dependency's `Kind` rule reads the printed keys.
-   Under that rule the merged round is `ordinary` (the words keys make their
-   first pass there), so they keep the fix-once pass; the code key loses
+   not `Kind`, because `Get-ReviewRoundPlan`'s `Kind` rule reads the printed
+   keys. Under that rule the merged round is `ordinary` (the words keys make
+   their first pass there), so they keep the fix-once pass; the code key loses
    check-pass filing in that one round, so a Medium there buys one more check
    round. In the measured case round 3 merges into round 2: 2 rounds, 7 review
    dispatches. Rationale: it gets the measured saving with the fewest
-   dispatches. Rejected: always printing owed words keys beside owed code
-   keys, because `/update-claude-docs` and `/comment-review` would then rerun
-   after every C++ fix (about 8-10 review dispatches in the measured case).
-   Cost: `/comment-review` (a `mechanic`) may run twice when a code fix
-   rewrites comments. This removes the usual route by which the dependency's
-   item 1 defect arises; that fix stays needed for comment-only and doc fixes.
+   dispatches. Rejected: always printing owed words keys beside owed code keys,
+   because `/update-claude-docs` and `/comment-review` would then rerun after
+   every C++ fix (about 8-10 review dispatches in the measured case). Cost:
+   `/comment-review` (a `mechanic`) may run twice when a code fix rewrites
+   comments. This removes the usual route to a words round after a code round
+   closed `check`, the case that rule keeps `ordinary`; the rule stays needed
+   for comment-only and doc fixes.
 2. Close an ordinary round whose highest result is Low as `done`, its accepted
    Low findings neither fixed nor filed, the check round's existing Low
    treatment; `check` stays for Medium. Fixing the Lows and closing `done`
@@ -111,8 +111,8 @@ C++ exposure; no build or live verification.
 
 ## Out of scope
 
-- The round rule defects `FixReviewRoundRuleDefects.md` owns, including the
-  `Kind` rule itself.
+- The round rules already fixed in `Get-ReviewRoundPlan` and the step script,
+  including the `Kind` rule itself.
 - Filing check-pass Medium findings, the adversarial reviewer's inventory,
   and the `-CloseRound` owed-next summary.
 - `.agents/references/change-workflow.md`, which states none of these rules.

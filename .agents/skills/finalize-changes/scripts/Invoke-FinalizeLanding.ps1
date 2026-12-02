@@ -23,8 +23,8 @@ param(
 	# lease instead of minting one; omitted, a matching retained landing claim may be adopted.
 	[string] $OwnerToken,
 	[switch] $ReleasePlanClaim,
-	# The brief's Save-plan paths, comma-separated: a /save-plan landing of exactly those new files owes no review round.
-	[string] $SavePlanPaths,
+	# The brief's Save-plan paths: a /save-plan landing of exactly those new files owes no review round.
+	[string[]] $SavePlanPaths,
 	# Total seconds this landing may spend waiting out foreign primary index.lock contention.
 	[ValidateRange(1, 3600)][int] $IndexLockWaitSeconds = 500
 )
@@ -712,7 +712,15 @@ function Find-LandedCommit([string] $PrimaryHead) {
 # Refuses, before any primary change, the commit this attempt advances when the session's review rounds do not
 # cover it (Test-ReviewRoundCoverage); a refused rebased commit first puts the branch back on the confirmed one.
 function Assert-LandingReviewRoundCoverage {
-	$coverage = Test-ReviewRoundCoverage -RepositoryRoot $script:CurrentIdentity.Worktree -EngineBase $script:LandingPrimaryTip -EngineCandidate $script:LandingCommit -SavePlanPaths $SavePlanPaths
+	$coverageParameters = @{
+		RepositoryRoot = $script:CurrentIdentity.Worktree
+		EngineBase = $script:LandingPrimaryTip
+		EngineCandidate = $script:LandingCommit
+	}
+	if ($null -ne $SavePlanPaths -and @($SavePlanPaths).Count -gt 0) {
+		$coverageParameters.SavePlanPaths = $SavePlanPaths
+	}
+	$coverage = Test-ReviewRoundCoverage @coverageParameters
 	if ($null -eq $coverage) { return }
 	if ($script:LandingCommit -cne $ApprovedSessionCommit) {
 		$restore = Restore-FinalizeBranch $script:CurrentIdentity.Worktree $CurrentBranch $ApprovedSessionCommit
@@ -999,12 +1007,38 @@ if ($script:LandingClaimed) {
 	}
 	if ($result.status -eq 'error') { $result.code = 'cleanup.' + $result.code }
 }
-# A landing ends its task, so it ends the review-round chain in the session worktree and its Coretide clone
-# (Get-ChangeWorkflowSteps.ps1 header); a failed deletion is a residual and never changes the status or exit code.
+# A landing ends its task, so it ends the review-round chain in the session worktree and every session private project
+# clone (Get-ChangeWorkflowSteps.ps1 header) and clears any incomplete-batch marker owned by this session/worktree;
+# a failed deletion is a residual and never changes the status or exit code.
 if ($result.status -ceq 'landed') {
-	foreach ($chainRepository in @($script:CurrentIdentity.Worktree, (Join-Path $script:CurrentIdentity.Worktree 'Projects\Coretide'))) {
+	$batchMarkerPath = Join-Path $result.identities.gitCommonDirectory 'worktree-landing-batch.lock'
+	if (Test-Path -LiteralPath $batchMarkerPath -PathType Leaf) {
 		try {
-			if ($chainRepository -cne $script:CurrentIdentity.Worktree -and $null -eq (Get-AgentCoretideRepository $script:CurrentIdentity.Worktree)) { continue }
+			$sessionModule = Join-Path $script:CurrentIdentity.Worktree '.agents\scripts\AgentWorktreeSession.psm1'
+			if (-not (Test-Path -LiteralPath $sessionModule -PathType Leaf)) { $sessionModule = Join-Path $PSScriptRoot '..\..\..\scripts\AgentWorktreeSession.psm1' }
+			Import-Module $sessionModule -Force -DisableNameChecking
+			$markerSessionId = (Get-AgentWorktreeSessionContext -Worktree $script:CurrentIdentity.Worktree).SessionId
+			if ([string]::IsNullOrWhiteSpace($markerSessionId)) { $markerSessionId = $SessionLabel }
+			$canonicalWorktree = Get-AgentCanonicalPath $script:CurrentIdentity.Worktree
+			$recordedSession = $null
+			$recordedWorktree = $null
+			foreach ($line in [IO.File]::ReadAllLines($batchMarkerPath)) {
+				$eq = $line.IndexOf('=')
+				if ($eq -le 0) { continue }
+				$key = $line.Substring(0, $eq)
+				$val = $line.Substring($eq + 1)
+				if ($key -ceq 'session') { $recordedSession = $val }
+				elseif ($key -ceq 'worktree') { $recordedWorktree = $val }
+			}
+			if ($recordedSession -ceq $markerSessionId -and $null -ne $recordedWorktree -and $recordedWorktree.Equals($canonicalWorktree, [StringComparison]::OrdinalIgnoreCase)) {
+				Remove-Item -LiteralPath $batchMarkerPath -Force
+			}
+		}
+		catch { $result.residuals.Add("Incomplete-batch marker '$batchMarkerPath' could not be removed after landing: $($_.Exception.Message)") }
+	}
+	$chainRepositories = @($script:CurrentIdentity.Worktree) + @(@(Get-AgentPrivateProjectRepositories $script:CurrentIdentity.Worktree) | ForEach-Object Root)
+	foreach ($chainRepository in $chainRepositories) {
+		try {
 			Invoke-FinalizeGit $chainRepository @('update-ref', '-d', '--no-deref', 'refs/worktree/review-rounds') | Out-Null
 		}
 		catch { $result.residuals.Add("Review-round chain not deleted in '$chainRepository'; run /reset-worktree before that worktree's next task: $($_.Exception.Message)") }

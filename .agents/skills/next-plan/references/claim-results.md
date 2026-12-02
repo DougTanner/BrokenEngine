@@ -19,48 +19,47 @@ owns its later use and storage.
 
 ### Reuse, dirty-worktree, fast-forward, and integrity
 
-A bare or exact request for the Plan this session already holds, at the primary
-tip, returns `reused` (`nextAction: prepare`) skipping dirty-worktree and
-fast-forward gates, so held-claim reuse is unaffected by a dirty worktree while
-`claim.lineCount` and `claim.sections` read the working-copy Plan
-(`Get-PlanSectionMetadata` fallback if absent). Off the primary tip, it runs the
-ordinary flow below (stopping at its dirty-worktree or divergence gate, or
-returning `reused` with `sync`). An exact request for another Plan follows the
-mismatch result below; a partial pattern needs tree-backed validation and
-unique-match resolution first. Early `reused` carries no `sync` or `retained`
-and leaves the baseline unchanged. If the early lookup is busy or unreadable,
-the run falls through to the ordinary flow, so a later `reused` can carry
-`sync`.
+A bare or exact request for the Plan this session already holds, when the engine
+and every private project clone are current at their primary tips, returns
+`reused` (`nextAction: prepare`) skipping dirty-worktree and fast-forward gates,
+so held-claim reuse is unaffected by a dirty worktree while `claim.lineCount`
+and `claim.sections` read the working-copy Plan (`Get-PlanSectionMetadata`
+fallback if absent). If either is off its primary tip, it runs the ordinary flow
+below (stopping at its dirty-worktree or divergence gate, or returning `reused`
+with `sync`). An exact request for another Plan follows the mismatch result
+below; a partial pattern needs tree-backed validation and unique-match
+resolution first. Early `reused` carries no `sync` or `retained` and leaves the
+baseline unchanged. If the early lookup is busy or unreadable, the run falls
+through to the ordinary flow, so a later `reused` can carry `sync`.
 
 Any other claim run, bare or targeted, is refused with `stop-report-to-user`,
-never `resume-with-flag`, when the session worktree or its Coretide clone holds
-an uncommitted path under either Plans root, `Documents/Plans/` or
-`Projects/Coretide/Documents/Plans/` (a clone path counts under its
-`Projects/Coretide/` prefix); that result's `message` names those paths and the
+never `resume-with-flag`, when the session worktree or any private project clone
+holds an uncommitted path under any Plans root, `Documents/Plans/` or
+`Projects/<Project>/Documents/Plans/` (a clone path counts under its
+`Projects/<Project>/` prefix); that result's `message` names those paths and the
 user's options. There are two exceptions: that off-tip run when the early
 lookup reports the held claim, whatever its uncommitted paths, and an exact
-`-Plan` request whose every uncommitted path is under either Plans root and
-none is the requested Plan. Either run proceeds and reports those paths as
-`retained`; when the session or Coretide clone fast-forward touches one of
-them, the run carries the uncommitted edits across through
-`Repair-AgentWorktreeForkPoint`, which owns the recovery stash, unless the
-claim script's `Test-CarryableOverlap` refuses the carry, which stops the run
-at the dirty-worktree gate with a `claim.worktree-dirty` result whose `message`
-names the touched paths. The held-claim run targets the held Plan, so a claim
-no longer live at the primary tip ends in `none-available`, in
-`claim.plan-moved` when the fast-forward renamed the held Plan, or in a fresh
-claim on that same Plan while it is still eligible, never in a claim on a
-different Plan. A refusal of the held-claim run before Plan
-validation runs carries the held claim the early lookup found, with
+`-Plan` request whose every uncommitted path is under a Plans root and none is
+the requested Plan. Either run proceeds and reports those paths as `retained`;
+when a session or private project clone fast-forward touches one of them, the
+run carries the uncommitted edits through `Repair-AgentWorktreeForkPoint`,
+which owns the recovery stash, unless the claim script's `Test-CarryableOverlap`
+refuses the carry, which stops the run at the dirty-worktree gate with a
+`claim.worktree-dirty` result whose `message` names the touched paths. The
+held-claim run targets the held Plan, so a claim no longer live at the primary
+tip ends in `none-available`, in `claim.plan-moved` when the fast-forward
+renamed the held Plan, or in a fresh claim on that same Plan while it is still
+eligible, never in a claim on a different Plan. A refusal of the held-claim run
+before Plan validation runs carries the held claim the early lookup found, with
 `state: existing`, and its `message` ends by saying that claim remains held.
 
 Otherwise, before it validates and claims, the claim script brings the session
 branch up to the primary tip by fast-forward only when the session is behind,
 reporting a `sync` object that names the old and new commits, and
-fast-forwards the session Coretide clone, when one exists, to its upstream, the
-primary Coretide `HEAD`. A session or clone holding any commit its target lacks
-cannot be fast-forwarded, so the run stops with `claim.session-diverged` and
-moves neither; a fast-forward or carry that fails stops with
+fast-forwards each session private project clone to its upstream, its primary
+`HEAD`. A session or clone holding any commit its target lacks cannot be
+fast-forwarded, so the run stops with `claim.session-diverged` and moves
+neither; a fast-forward or carry that fails stops with
 `claim.session-sync-failed`. Because selection therefore reads a tree at the
 primary tip as of that invocation, `none-available` means the Plan is genuinely
 ineligible rather than merely absent from a stale worktree; a Plan that lands
@@ -71,13 +70,13 @@ also carry the `retained` projection under `-ResumeRetained` or for either
 exempt run above. The session message names the repair-script recovery route for
 a session whose primary branch was rewritten under it; that script replays only
 the session branch, so the clone message calls its commits ordinary unlanded
-Coretide commits to land.
+private project commits to land.
 
 A claim run that passes validation also carries an `integrity` object:
 `totalCount` violations of the
 [`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md)
-`## Plan files` layout rules in the session tree and its Coretide clone, the
-first few as `rule`/`path` items, and `truncated`. Any violation, or any
+`## Plan files` layout rules in the session tree and its private project clones,
+the first few as `rule`/`path` items, and `truncated`. Any violation, or any
 `validation` diagnostic with code `invalid-metadata`, stops the run as
 `claim.plans-integrity`, exit 2, with `status: blocked` and
 `nextAction: stop-report-to-user`, before any Plan is claimed. Main reports
@@ -85,36 +84,43 @@ each listed item and diagnostic to the user in its next message.
 
 ## Final-refresh sync brief
 
-The sync range of the final claim refresh at
-[the `/next-plan` steps](../SKILL.md#steps) step 6 is its claim result's `sync`
-object. Only in the refresh pass whose claim run returned
-`claim.plan-moved`, after the user-confirmed `-Plan '<moved.to>'` rerun, it
-instead runs from the `claim.plan-moved` result's `sync.from` to the rerun's
-`sync.to` when the rerun carries its own `sync`, and is the
-`claim.plan-moved` result's `sync` otherwise; a repeated refresh uses only its
-own claim result's `sync`. When that
-range exists, main's one `researcher` brief carries it as
-`sync.from..sync.to`, the preparation snapshot's path and `##` selectors, and
-the preparation handoff's one-line rows that cite repository paths outside that
-snapshot. The brief cites the worker's steps by path plus selector, as
+The sync ranges of the final claim refresh at
+[the `/next-plan` steps](../SKILL.md#steps) step 6 come from its claim result's
+`sync` object: the engine range `sync.from..sync.to` (when they differ) plus
+each `sync.privateProjects.<Name>` range `<from>..<to>`. Only in the refresh
+pass whose claim run returned `claim.plan-moved`, after the user-confirmed
+`-Plan '<moved.to>'` rerun, merge `claim.plan-moved`'s `sync` with any `sync` on
+the rerun — engine from `claim.plan-moved`'s `sync.from` to the rerun's
+`sync.to`, and each `<Name>` present in either `sync.privateProjects` from its
+earliest `from` to its latest `to`; a repeated refresh uses only its own `sync`.
+When any range exists, main's one `researcher` brief carries the engine range
+(if non-empty) and every `<Name>: <from>..<to>` range, the preparation
+snapshot's path and `##` selectors, and the preparation handoff's one-line rows
+that cite repository paths outside that snapshot. Set `Return` to
 `.agents/skills/next-plan/references/claim-results.md`
-`## Sync researcher steps`.
+`## Sync researcher steps` as the sole return contract.
 
 ## Sync researcher steps
 
-The sync `researcher` lists the changed names with
-`git diff --name-only --no-renames <sync.from> <sync.to>`, keeps those the
-brief's preparation snapshot or the brief's preparation handoff rows cite,
-including skill-relative (resolving against the
-directory of the skill whose `SKILL.md` or name the surrounding text cites),
-directory, and skill-name (`/<skill>`, resolving to that skill's
-`.agents/skills/<name>/` files) citations, and returns under `Decisive checks`,
-without quoting the diff or the uncited names, one row with the count of changed
-cited paths and one row per changed cited path whose change touches a statement
-the preparation handoff or execution card relies on. A changed cited path whose
-change leaves the relied-on statements' wording intact and moves them only
-within their `##` section (or within the file, for a file without `##`
-headings) counts in the count row but is not a touch and gets no per-path row.
+List changed paths with `git diff --name-only --no-renames <from> <to>` in the
+engine worktree for the engine range (if given) and in each `Projects/<Name>`
+clone for its `sync.privateProjects.<Name>` range (prefixing each result with
+`Projects/<Name>/`), keeping those cited in the brief's snapshot or handoff
+rows — including skill-relative (against the skill directory whose `SKILL.md`
+or name surrounding text cites), directory, and `/<skill>`
+(`.agents/skills/<name>/`). A touch is a kept path whose diff touches a
+statement the preparation handoff or execution card relies on;
+unrelated-section diffs and wording-intact moves within the same `##` section
+(or file without `##` headings) count but are not touches.
+
+Return the shared handoff
+([`subagent-handoff.md`](../../../references/subagent-handoff.md)
+`## Handoffs`): `BLOCKED` on diff failure or unreadable snapshot; otherwise,
+keep only required values elsewhere, limit `Decisive checks` to one
+changed-cited-path count row plus one per touch (path and affected statement; no
+diffs or uncited paths) with `Evidence: none` within the cap, or on overflow
+keep the count and touch-occurred summary inline with per-touch rows in the
+overflow file in `Evidence`.
 
 ## Reading the queue listing
 
@@ -135,29 +141,30 @@ a selection defect, and the claim result does not name the passed-over Plans.
 For a tier-constrained request, read the `Risk tier` prose of the top eligible
 candidates in that order until one matches, then claim that path.
 
-An exact `Documents/Plans/...` path that is absent, blocked, excluded, or
-claimed by another session yields `none-available`. Its message names that
-current cause: blocked results list at most 10 sorted prerequisite paths and an
-omitted count, excluded results carry the matching row or Plan diagnostic (plus
-`agentCliLock` when CLI-locked), claimed results name the holder's session,
-worktree, and claim expiry and carry them as the `holder` object (`session`,
-`worktree`, `expiresAt`), and absent results say the path is absent from the
-session tree. An exact or held Plan that the run's own fast-forward renamed
-instead yields `claim.plan-moved`, exit 2, with `status: blocked` and
-`nextAction: stop-report-to-user`, carrying the `moved` object (`from`, `to`)
-and a `message` naming the new path; no Plan is claimed. Reaching that result
-proves no claim is held. A `-UserAuthorizedTakeover` rerun of a claimed result
-releases that holder's claim and claims the Plan (unless also CLI-locked — see
+An exact `Documents/Plans/...` or `Projects/<Project>/Documents/Plans/...` path
+that is absent, blocked, excluded, or claimed by another session yields
+`none-available`. Its message names that current cause: blocked results list at
+most 10 sorted prerequisite paths and an omitted count, excluded results carry
+the matching row or Plan diagnostic (plus `agentCliLock` when CLI-locked),
+claimed results name the holder's session, worktree, and claim expiry and carry
+them as the `holder` object (`session`, `worktree`, `expiresAt`), and absent
+results say the path is absent from the session tree. An exact or held Plan
+that the run's own fast-forward renamed instead yields `claim.plan-moved`, exit
+2, with `status: blocked` and `nextAction: stop-report-to-user`, carrying the
+`moved` object (`from`, `to`) and a `message` naming the new path; no Plan is
+claimed. Reaching that result proves no claim is held. A
+`-UserAuthorizedTakeover` rerun of a claimed result releases that holder's
+claim and claims the Plan (unless also CLI-locked — see
 [claim-exceptions.md](claim-exceptions.md) `## Agent CLI override`), returning
 the ordinary claim result with `holder` naming the released session; a release
 WorktreeCli refuses stops with `claim.takeover-failed` and
 `stop-report-to-user`, still carrying `holder`. Because the listing is an
-unguarded later snapshot, an eligible or otherwise unclassifiable result instead
-directs a retry. A bare `none-available` result skips this diagnosis unless the
-run targeted its held Plan, which it diagnoses the same way. A partial pattern
-matching several validated executable Plans yields `plan-name-ambiguous`, whose
-`message` names no match; the matching Plan paths are in the result's
-`candidates` array.
+unguarded later snapshot, an eligible or otherwise unclassifiable result
+instead directs a retry. A bare `none-available` result skips this diagnosis
+unless the run targeted its held Plan, which it diagnoses the same way. A
+partial pattern matching several validated executable Plans yields
+`plan-name-ambiguous`, whose `message` names no match; the matching Plan paths
+are in the result's `candidates` array.
 
 If an exact or resolved request differs from the Plan the session already holds,
 the claim result is `claim.plan-mismatch` (exit 2, `status: blocked`,
@@ -167,12 +174,14 @@ remains unchanged.
 
 ## Claim-exit result fields
 
-`Complete-NextPlan.ps1` success removes only direct-child dependency edges and
-deletes the selected Plan and its support folder in the worktree; that deletion
-is not reviewed before the landing gate, per the
+`Complete-NextPlan.ps1` success deletes only the selected Plan and its support
+folder in the worktree, leaving child Plans' `dependsOn` entries as satisfied
+stale edges; which deleted entries are exempt from review before the landing
+gate is governed by the
 [landing acceptance table](../../finalize-changes/references/landing-acceptance-table.md)
-`## Acceptance table`. While another live Plan still names the held Plan's file
-name after its metadata line, the script changes nothing and refuses with
+`## Acceptance table` (deleted binary support files still owe a review round).
+While another live Plan still names the held Plan's file name after its
+metadata line, the script changes nothing and refuses with
 `completion.plan-cited`.
 
 `Complete-NextPlan.ps1` writes every changed path the landing commit must

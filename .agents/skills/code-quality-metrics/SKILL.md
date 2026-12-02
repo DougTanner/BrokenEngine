@@ -45,6 +45,8 @@ owns them for the history modes. Do not restate a command line in the brief.
 - Target path and scope kind — `Exact`, `Directory`, or `Recursive` — for
   `Snapshot`, plus an optional full-SHA commit to measure instead of the
   working tree (worker `### Snapshot`).
+- For `Snapshot`, whether to also write the Phase-0 hints digest to a `Temp/`
+  file beside the retained full report (worker step 3).
 - Targets file and full-SHA baseline for `Compare` (worker `### Compare`).
 - Full-SHA base commit for `Contract` and `Generate`, plus for `Generate` a new
   output directory beneath `Temp/`.
@@ -56,6 +58,18 @@ Report the result as advisory evidence. Name the scope, coverage omissions,
 suppression reasons, and comparison cohort before interpreting a delta. Do not
 turn a metric into a landing gate, person score, or automatic refactor
 instruction.
+
+A `Snapshot` that wrote the Phase-0 hints digest also returns, when the brief's
+`Required sections` name it, one `Phase-0 summary` section inline: the digest's
+`profile`; its `targetSelection` `kind`, `scope`, and `target` with the path
+count, never `paths`; its `coverage`; the target's and corpus's `verbosity` and
+`excessDecisions` values; each `hints` category's `total` and `emitted` counts;
+and the count of the full report's `current.skips` rows, with the rows under
+the overflow rule of
+[`subagent-handoff.md`](../../references/subagent-handoff.md) `## Handoffs`,
+citing the retained full report's `current.skips` under `Evidence` when they
+would reach the cap. The digest file, which holds `hints` and the path list,
+goes under `Evidence`.
 
 ## References
 

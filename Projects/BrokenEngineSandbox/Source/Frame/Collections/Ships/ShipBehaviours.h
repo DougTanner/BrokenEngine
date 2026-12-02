@@ -3,7 +3,9 @@
 #include "Frame/Collections/Pushers/Pushers.h"
 #include "Frame/Collections/CollectionId.h"
 #include "Frame/Alignments.h"
+#include "Frame/FrameUtils.h"
 #include "Frame/GridCoord.h"
+#include "Frame/TimeStep.h"
 
 #include "Frame/Collections/Ships/ShipTypes.h"
 
@@ -129,6 +131,64 @@ inline constexpr float kfShipHeadingUnitTolerance = 4.0f * kfEpsilon;
 {
 	float fLengthSquared = XMVectorGetX(XMVector2LengthSq(vecDirection));
 	return XMVectorGetZ(vecDirection) == 0.0f && XMVectorGetW(vecDirection) == 0.0f && std::abs(fLengthSquared - 1.0f) <= kfShipHeadingUnitTolerance;
+}
+
+// Bounds single-tick live horizontal velocity displacement to half a cell apothem so a transfer stays within the
+// 7-cell cluster (self plus six edge neighbors).
+inline constexpr float kfMaximumLiveShipHorizontalSpeed = 0.5f * engine::kfCellApothem * static_cast<float>(engine::kiTickRate);
+inline constexpr float kfMaximumLiveShipHorizontalSpeedSquared = kfMaximumLiveShipHorizontalSpeed * kfMaximumLiveShipHorizontalSpeed;
+
+// Reject a heading or position that no simulation write or ship spawn produces as a corrupt stream.
+template <typename INTERPOLATE>
+inline void ValidateShipInterpolatePostRead(const INTERPOLATE& rCurrent, int64_t i)
+{
+	if (!IsShipHeadingValid(rCurrent.pVecDirections[i]))
+	{
+		throw std::ios_base::failure("ShipInterpolate pVecDirections");
+	}
+	if (!common::IsValidVector<true>(rCurrent.pVecPositions[i]))
+	{
+		throw std::ios_base::failure("ShipInterpolate pVecPositions");
+	}
+}
+
+// Reject shared ship PostRender state that no simulation write produces as a corrupt stream: an unknown controller, a
+// client GUID or global ID on a non-fleet row, an invalid AI direction, a non-canonical or unbounded velocity
+// (keeping squared-speed, terrain-bounce reflection, and single-tick live transfer math valid), or an island
+// destination that is neither the zero sentinel nor an in-cell position.
+template <typename POST_RENDER>
+inline void ValidateShipPostRenderPostRead(const POST_RENDER& rCurrent, int64_t i)
+{
+	if (rCurrent.pController[i] >= ShipController::kCount)
+	{
+		throw std::ios_base::failure("ShipPostRender pController");
+	}
+	if (rCurrent.pClientGuids[i] != engine::ClientGuid {} && rCurrent.pController[i] != ShipController::kFleet)
+	{
+		throw std::ios_base::failure("ShipPostRender pClientGuids");
+	}
+	if (rCurrent.pGlobalIds[i] != engine::GlobalId {} && rCurrent.pController[i] != ShipController::kFleet)
+	{
+		throw std::ios_base::failure("ShipPostRender pGlobalIds");
+	}
+	if (!IsShipHeadingValid(rCurrent.pVecAiDirections[i]))
+	{
+		throw std::ios_base::failure("ShipPostRender pVecAiDirections");
+	}
+	XMVECTOR vecVelocity = rCurrent.pVecVelocities[i];
+	if (!common::IsValidVector<false>(vecVelocity) || !std::isfinite(4.0f * XMVectorGetX(XMVector3LengthSq(vecVelocity))))
+	{
+		throw std::ios_base::failure("ShipPostRender pVecVelocities");
+	}
+	if (!(rCurrent.pLifecycleFlags[i] & engine::LifecycleFlags::kDying) && !(XMVectorGetX(XMVector2LengthSq(vecVelocity)) <= kfMaximumLiveShipHorizontalSpeedSquared))
+	{
+		throw std::ios_base::failure("ShipPostRender pVecVelocities");
+	}
+	XMVECTOR vecIslandDestination = rCurrent.pVecIslandDestinations[i];
+	if (!XMVector4Equal(vecIslandDestination, XMVectorZero()) && (!common::IsValidVector<true>(vecIslandDestination) || !engine::IsInsideCell(vecIslandDestination)))
+	{
+		throw std::ios_base::failure("ShipPostRender pVecIslandDestinations");
+	}
 }
 
 #if defined(BT_CLIENT)

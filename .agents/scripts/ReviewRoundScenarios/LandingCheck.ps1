@@ -1,8 +1,8 @@
-# The landing check: the -Landing inventory, Test-ReviewRoundCoverage, and Invoke-FinalizeCoretide.ps1 against closed
+# The landing check: the -Landing inventory, Test-ReviewRoundCoverage, and Invoke-FinalizePrivateProject.ps1 against closed
 # review rounds, and their agreement with the step script. Each headed case creates its own scratch repositories.
 param([Parameter(Mandatory)][string] $ScratchRoot)
 . (Join-Path $PSScriptRoot 'ScenarioCommon.ps1')
-$coretideScript = Join-Path $script:Wt '.agents/skills/finalize-changes/scripts/Invoke-FinalizeCoretide.ps1'
+$privateProjectScript = Join-Path $script:Wt '.agents/skills/finalize-changes/scripts/Invoke-FinalizePrivateProject.ps1'
 
 # The round planner's verdict at a commit, as landing would need it: Get-ReviewRoundState with -Head and -Landing.
 function Get-PlannerAt([string] $Repo, [string] $Base, [string] $Head) {
@@ -217,7 +217,7 @@ git -C $seed commit -q -am upstream; git -C $seed push -q origin main 2>$null
 git -C $clone fetch -q origin
 git -C $clone rebase -q origin/main
 $candidate = (git -C $clone rev-parse HEAD).Trim()
-$a = pwsh -NoProfile -NonInteractive -Command "Import-Module $(ConvertTo-Literal $inventoryModule); `$r = Test-ReviewRoundCoverage -RepositoryRoot $(ConvertTo-Literal $repo) -CoretideCandidate $candidate; if (`$null -eq `$r) { 'none' } else { `"`$(`$r.Code) `$(`$r.Message)`" }"
+$a = pwsh -NoProfile -NonInteractive -Command "Import-Module $(ConvertTo-Literal $inventoryModule); `$r = Test-ReviewRoundCoverage -RepositoryRoot $(ConvertTo-Literal $repo) -PrivateProjectCandidate 'Coretide=$candidate'; if (`$null -eq `$r) { 'none' } else { `"`$(`$r.Code) `$(`$r.Message)`" }"
 "gate: $a"
 Assert ("$a".Trim() -eq 'none') 'the rebased clone commit of the reviewed bytes passes'
 
@@ -241,7 +241,7 @@ git -C $clone add -A; git -C $clone commit -q -m 'session notes and Plan deletio
 $r = Invoke-Steps @('-RepositoryRoot', $repo, '-Baseline', $newBase, '-Tier', '2', '-Landing')
 $done = $r.Text -match 'Review rounds: done'
 $candidate = (git -C $clone rev-parse HEAD).Trim()
-$g = Invoke-Gate $repo "-CoretideCandidate $candidate"
+$g = Invoke-Gate $repo "-PrivateProjectCandidate 'Coretide=$candidate'"
 "step script done: $done; Coretide-only gate: $g"
 Assert ($done) 'control: the step script at the current engine baseline owes no review'
 Assert ($g -eq 'none') 'ADV025: the Coretide-only landing gate agrees with the step script'
@@ -254,14 +254,17 @@ Write-Text "$repo/doc.md" "# Doc`n`nOne, edited.`n"
 $s1 = Start-Round $repo $base 2 @('-Landing')
 [void] (Close-Round $repo $s1.Sha ($s1.Template -replace '<severity>', 'none'))
 git -C $repo commit -q -am session
-# A Coretide clone without an upstream makes every inventory at the candidate fail.
+# A Coretide clone passed as an in-scope candidate with an unresolvable baseline makes every inventory at the candidate
+# fail while keeping engine-only coverage isolated from unrelated live clones (ADV016).
 $clone = "$repo/Projects/Coretide"
 git init -q -b main $clone
 git -C $clone config user.name scratch; git -C $clone config user.email scratch@example.invalid
 Write-Text "$clone/notes.md" "# Notes`n"
 git -C $clone add -A; git -C $clone commit -q -m seed
 $candidate = (git -C $repo rev-parse session).Trim()
-$g = Invoke-Gate $repo "-EngineBase $base -EngineCandidate $candidate"
+$cloneCandidate = (git -C $clone rev-parse HEAD).Trim()
+$missingBase = '0' * 40
+$g = Invoke-Gate $repo "-EngineBase $base -EngineCandidate $candidate -PrivateProjectCandidate 'Coretide=$cloneCandidate' -LandedPrivateProjectBase 'Coretide=$missingBase'"
 "engine gate: $g"
 $code = ($g -split ' ')[0]
 # Invoke-FinalizeLanding.ps1 Assert-LandingReviewRoundCoverage gives review-round exactly to an inventory.review-round-*
@@ -274,7 +277,7 @@ $repo = New-Case 'pd012' @{ 'doc.md' = "# Doc`n" }
 $clone = New-CoretideClone $repo 'pd012' @{ 'notes.md' = "# Notes`n" }
 $message = Join-Path $ScratchRoot 'pd012-message.txt'
 Write-Text $message "Coretide change`n"
-$out = pwsh -NoProfile -NonInteractive -File $coretideScript -Prepare -CurrentWorktree $repo -CommitMessageFile $message 2>&1
+$out = pwsh -NoProfile -NonInteractive -File $privateProjectScript -Prepare -CurrentWorktree $repo -Project Coretide -CommitMessageFile $message 2>&1
 "prepare result: $out"
 $json = "$out" | ConvertFrom-Json
-Assert ($json.schemaVersion -eq 'broken-engine-finalize-coretide/v3' -and $json.PSObject.Properties.Name -contains 'disposition' -and $json.disposition -eq 'terminal') 'PD012: the v3 result carries the landing disposition field'
+Assert ($json.schemaVersion -eq 'broken-engine-finalize-private-project/v1' -and $json.PSObject.Properties.Name -contains 'disposition' -and $json.disposition -eq 'terminal') 'PD012: the v1 result carries the landing disposition field'

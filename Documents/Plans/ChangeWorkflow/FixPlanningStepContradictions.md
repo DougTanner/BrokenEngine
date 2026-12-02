@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-30T21:09:37.805Z","dependsOn":["Documents/Plans/ChangeWorkflow/FixReviewRoundRuleDefects.md"]} -->
+<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-30T21:09:37.805Z","dependsOn":[]} -->
 # Fix Planning-Step Contradictions in the Change Workflow
 
 ## Context
@@ -194,12 +194,9 @@ card in the same run when it classifies Tier 2+. Delete the Step 2 bullet
 after the alternatives pick stays in Step 2. In the Step 1 lock sentence
 (CW:206-208), main locks the objective, the approved stage decisions, and the
 tier and its triggers; the card supplies the acceptance checks, and at cardless
-Tier 1 main also locks the acceptance checks. The lock depends on the state
-dependency `FixReviewRoundRuleDefects.md` leaves in Step 4: when the cardless
-Tier-1 direct-runner clause ("for cardless Tier 1 when Step 1 assigns
-`runner`", CW:313-315) still exists at execution, the cardless Tier-1 lock also
-keeps whether a `runner` is needed; when that clause has been deleted, the lock
-omits it. Keep the following authorization sentence as is.
+Tier 1 main also locks the acceptance checks. Step 4 no longer holds a cardless
+Tier-1 direct-runner clause, so the cardless Tier-1 lock omits whether a
+`runner` is needed. Keep the following authorization sentence as is.
 
 ### E. Unresolved decisions on ordinary Tier 2/3 (item 6)
 
@@ -324,8 +321,6 @@ keeps its result schema and reads only.
 
 ## Notes
 
-- `dependsOn` names `FixReviewRoundRuleDefects.md`, whose Design 7 decides
-  whether the Step 4 cardless Tier-1 runner clause that Design D's lock
-  sentence follows survives. Other minor file overlap with Change Workflow
-  Plans editing the same references is accepted.
+- Other minor file overlap with Change Workflow Plans editing the same
+  references is accepted.
 - `/plan-simplicity-review` triggers on this Plan (instruction behavior).

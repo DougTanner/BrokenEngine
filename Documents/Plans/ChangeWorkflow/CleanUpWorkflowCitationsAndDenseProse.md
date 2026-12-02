@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-30T21:21:01.692Z","dependsOn":["Documents/Plans/ChangeWorkflow/AlignReviewLoopSkillsWithRounds.md","Documents/Plans/ChangeWorkflow/CutReviewRoundCost.md","Documents/Plans/ChangeWorkflow/FixCodexBridgeAndHostParity.md","Documents/Plans/ChangeWorkflow/FixLandingAndPlanLifecycleContracts.md","Documents/Plans/ChangeWorkflow/FixPlanningStepContradictions.md","Documents/Plans/ChangeWorkflow/FixReviewRoundRuleDefects.md","Documents/Plans/ChangeWorkflow/FixSessionAndSideWorkflowSkills.md"]} -->
+<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-30T21:21:01.692Z","dependsOn":["Documents/Plans/ChangeWorkflow/AlignReviewLoopSkillsWithRounds.md","Documents/Plans/ChangeWorkflow/CutReviewRoundCost.md","Documents/Plans/ChangeWorkflow/FixPlanningStepContradictions.md"]} -->
 # Clean up Change Workflow step citations, command form, and dense prose
 
 ## Context
@@ -6,12 +6,12 @@
 A user-requested audit of the unchanged Change Workflow at `e1c6ef90f` found
 three mechanical problems that cut across many files. Each was re-confirmed
 from source at that commit; line numbers below are at that commit. This Plan
-depends on the eight Change Workflow Plans named in its metadata, which rewrite
-content in many of the same files, so by the time it runs every line number
-here will have moved: find each site again by its quoted text or by the search
-given, never by line number. The three groups share this Plan because the user
-directed that the audit's issues be combined into shared Plan files; the
-author orders it after the eight dependency Plans so its edits run once over
+depends on the Change Workflow Plans named in its `dependsOn` metadata, which
+rewrite content in many of the same files, so by the time it runs every line
+number here will have moved: find each site again by its quoted text or by the
+search given, never by line number. The three groups share this Plan because
+the user directed that the audit's issues be combined into shared Plan files;
+the author orders it after those dependency Plans so its edits run once over
 settled text.
 
 1. **A false citation rule.** The `Step and stage` definition in
@@ -105,11 +105,10 @@ settled text.
    - Root `AGENTS.md` `Bundled scripts` bullet (lines 116-132).
 
    The Step 4 paragraph "When the slices return, main runs" (`change-workflow.md`
-   lines 309-324) was also named by the audit; dependency
-   `FixReviewRoundRuleDefects.md` (Design items 7 and 10) deletes the cardless
-   Tier-1 clause and the span from "Main passes the handoff's" through
-   "matching-build condition.", leaving short sentences, so it needs no split
-   here (only its command form, item 2).
+   lines 309-324) was also named by the audit; Step 4 no longer holds the
+   cardless Tier-1 clause or the span from "Main passes the handoff's" through
+   "without reading it.", leaving short sentences, so it needs no split here
+   (only its command form, item 2).
 
 All three groups are pre-existing at `e1c6ef90f`; none was caused by a session
 change.
@@ -248,4 +247,5 @@ of the others and the tree has nothing to build between them.
 Source: a user-requested Change Workflow audit at `e1c6ef90f`, whose step
 citation, command-form, and dense-paragraph findings this Plan records. The
 user directed that the audit's issues be combined into shared Plan files;
-running this Plan after the eight dependency Plans is the author's ordering.
+running this Plan after the Plans in its `dependsOn` metadata is the author's
+ordering.

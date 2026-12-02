@@ -30,28 +30,24 @@ resumes the work.
    as [`subagent-reporting.md`](../../references/subagent-reporting.md)
    `## Whether a worker is still running, and interruption` describes. Done
    when every stopped worker has one.
-4. From the worktree root, run `Get-AgentWorktreeSessionContext` as
+4. Inside a `/next-plan` run, take `Worktree`, `Branch`, `PrimaryRoot`, and the
+   recorded `Baseline` from context as
    [`subagent-reporting.md`](../../references/subagent-reporting.md)
-   `## Session baseline` shows, and `git status --porcelain`. Done when
-   `Worktree`, `Branch`, `PrimaryRoot`, `Baseline`, and the uncommitted files
-   are in context.
+   `## Task brief` directs; otherwise, from the worktree root, run
+   `Get-AgentWorktreeSessionContext` as that file's `## Session baseline`
+   shows. Run `git status --porcelain` either way. Done when `Worktree`,
+   `Branch`, `PrimaryRoot`, `Baseline`, and the uncommitted files are in
+   context.
 5. Write `Temp/eod-resume.md` in the worktree, replacing any earlier copy. Open
-   it with: "Resume from this file: first resolve any conflicts in the worktree
-   hunk by hunk, tracing each side's intent, preserving both where compatible,
-   and keeping to behavior one side already had. Confirm `git status` still
-   shows the uncommitted files recorded here, taking any missing one from the
-   retained `fork-point-recovery-*` stash (`git stash list`; untracked files
-   from `<stash>^3`) and merging it with the current file where that path now
-   exists, without reapplying what it already restored. If
-   `Get-AgentWorktreeSessionContext` reports a `Baseline` other than the one
-   recorded here, record the new one, fix every place that merged cleanly but
-   changed the code's meaning (such as a version constant both sides bumped to
-   the same value) - find them by comparing
-   `git diff <recorded Baseline> <stash>` against
-   `git diff <recorded Baseline> <new Baseline>` - and rerun every build and
-   check recorded at the old one. Then redispatch each stopped worker as a fresh
-   worker of the same role carrying its capsule, then take the next action."
-   Done when the file holds every item listed next, or `none` for it.
+   it with: "Resume from this file: take the current `Baseline` from the
+   `/next-plan` run's recorded context when this conversation holds it,
+   otherwise run `Get-AgentWorktreeSessionContext` as
+   `.agents/references/subagent-reporting.md` `## Session baseline` shows. If
+   that `Baseline` differs from the one recorded here, record the new one and
+   rerun every build and check recorded at the old one. Then redispatch each
+   stopped worker as a fresh worker of the same role carrying its capsule, then
+   take the next action." Done when the file holds every item listed next, or
+   `none` for it.
    - Objective and current Change Workflow step.
    - Each stopped worker's role and continuation capsule.
    - The finished `/finalize-changes` worker's landing outcome.

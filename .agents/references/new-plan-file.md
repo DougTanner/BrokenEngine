@@ -15,26 +15,27 @@ staging, or validation operations inline.
 From the session worktree root:
 
 ```powershell
-pwsh -NoProfile -File .agents/scripts/New-PlanFile.ps1 -Area <area> -Name <PascalCase.md> -Body <body file path> -DependsOn <plan paths as one comma-separated token>
+pwsh -NoProfile -NonInteractive -Command "& '.agents/scripts/New-PlanFile.ps1' -Area '<area>' -Name '<PascalCase.md>' -Body '<body file path>' -DependsOn '<plan path>','...'"
 ```
 
-- `-Area` — an area name, which resolves beneath `Documents/Plans`; a Coretide
-  Plan (`Documents/Plans/AGENTS.md` `## Plan files`) passes
-  `Projects/Coretide/Documents/Plans/<area>` instead, which needs the session's
-  Coretide clone and stages the Plan in the clone's index. The area is an
-  existing directory or one `Documents/Plans/AGENTS.md` `## Plan files` lists,
-  whose absent directory is created only after all inputs pass; any other
-  missing directory fails with `input.area-not-found`.
+- `-Area` — an area name, which resolves beneath `Documents/Plans`; a private
+  project Plan (`Documents/Plans/AGENTS.md` `## Plan files`) passes
+  `Projects/<Project>/Documents/Plans/<area>` instead, which needs that session
+  clone and stages the Plan in its index. The area is an existing directory or
+  one `Documents/Plans/AGENTS.md` `## Plan files` lists, whose absent directory
+  is created only after all inputs pass; any other missing directory fails with
+  `input.area-not-found`.
 - `-Name` — a bare filename matching `^[A-Z][A-Za-z0-9]*\.md$`.
 - `-Body` — a file holding the plan text below the marker (no transcript text is
   executed). An un-fenced `## Sweep` heading fails with
   `input.sweep-not-allowed` without writing a file or creating a missing area
   directory; see [`Documents/AGENTS.md`](../../Documents/AGENTS.md)
   `## Planning Trees`.
-- `-DependsOn` — `Documents/Plans/**/*.md` paths (and Coretide Plans for a
-  Coretide area; engine areas reject them with `input.depends-on-invalid`), as
-  one comma-separated token for `pwsh -File`; omit for an empty `dependsOn`
-  (blanks fail). When to add one:
+- `-DependsOn` — discrete `Documents/Plans/**/*.md` paths (and private project
+  Plans for a private project area; engine areas reject them with
+  `input.depends-on-invalid`), passed as an array (`-Command "& '...'"` for
+  multiple paths, or `-File` for one); omit for an empty `dependsOn` (blanks
+  fail). When to add one:
   [`Documents/Plans/AGENTS.md`](../../Documents/Plans/AGENTS.md)
   `## Plan files`.
 - `-AgentCli` — optional CLI lock written to metadata (values in
@@ -64,6 +65,7 @@ tell the user and retry validation later; `scheduler.guard-unavailable` (exit
 `1`, `error`) means the scheduler's lock storage is unusable, so re-running will
 not help. Editing the Plan body changes neither outcome.
 
-`truncated` `true` means a cap applied — 64 `dependsOn` entries, 16 diagnostics
-or notices, a 256-character message, or a `MaximumOutputBytes` envelope trim
-(which may drop `validation` to `null`) — so the reported detail is incomplete.
+`truncated` `true` means a cap in `.agents/scripts/New-PlanFile.ps1` applied —
+`$script:MaximumDependsOn`, `$script:MaximumDiagnostics`,
+`$script:MaximumMessageLength`, or `$script:MaximumOutputBytes` (which may drop
+`validation` to `null`) — so the reported detail is incomplete.

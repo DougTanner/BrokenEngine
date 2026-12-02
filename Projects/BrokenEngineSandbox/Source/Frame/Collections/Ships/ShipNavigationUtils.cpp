@@ -105,7 +105,7 @@ static bool FindPatrolTogetherLeaderDestination(const Frame& rPreviousFrame, eng
 }
 
 // A non-flagship in its fleet's wanted cell follows its own flagship, resolved by global ID on the previous frame. A
-// flagship in another cell, or none, leaves the follow state unchanged.
+// missing or out-of-cell flagship leaves the follow state unchanged.
 static void XM_CALLCONV FollowFlagship(const Frame& rPreviousFrame, FXMVECTOR vecPosition, engine::GlobalId flagshipGlobalId, int64_t& riNavigationDirection, XMVECTOR& rVecIslandDestination)
 {
 	std::optional<ShipLocator> optionalFlagship = FindShipByGlobalId(rPreviousFrame, flagshipGlobalId);
@@ -115,6 +115,10 @@ static void XM_CALLCONV FollowFlagship(const Frame& rPreviousFrame, FXMVECTOR ve
 	}
 
 	XMVECTOR vecFlagshipPosition = ShipPosition(rPreviousFrame.interpolate, *optionalFlagship);
+	if (!engine::IsInsideCell(vecFlagshipPosition))
+	{
+		return;
+	}
 	// Horizontal, so a raised wingman can still close in on its flagship.
 	float fDistanceSquared = XMVectorGetX(XMVector2LengthSq(XMVectorSubtract(vecPosition, vecFlagshipPosition)));
 

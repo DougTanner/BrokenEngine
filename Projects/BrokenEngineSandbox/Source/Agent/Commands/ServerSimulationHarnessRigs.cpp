@@ -257,6 +257,10 @@ static SPAWN_INFO& ParseSpawnEntry(const nlohmann::json& rEntry, StatusChange& r
 		{
 			throw std::runtime_error(std::format("'{}' must be a horizontal unit vector", FRAME_COLUMN(SPAWN_INFO, vecDirection)::kName));
 		}
+		if (!(XMVectorGetX(XMVector2LengthSq(rData.vecVelocity)) <= kfMaximumLiveShipHorizontalSpeedSquared))
+		{
+			throw std::runtime_error(std::format("'{}' is out of range", FRAME_COLUMN(SPAWN_INFO, vecVelocity)::kName));
+		}
 	}
 	return rData;
 }

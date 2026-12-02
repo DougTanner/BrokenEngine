@@ -30,8 +30,7 @@ schema live in [`../SKILL.md`](../SKILL.md).
    ```
 
    Done when any function size the report cites was measured with that command.
-6. Route every file the manifest flags as a `reduceFileCandidate` — headers over
-   5,000 bt-token-v1 and implementations over 10,000 — directly to
+6. Route every file the manifest flags as a `reduceFileCandidate` directly to
    `run /reduce-file <path>`; do not inspect their functions here. Done when
    every flagged file is routed and none of its functions were inspected.
 7. Trace functions, their local control flow, and reachable call sites needed to

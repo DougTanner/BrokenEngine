@@ -45,7 +45,7 @@ pass `Baseline` and `Scope`; add `-Head <commit>` for a committed head and
 `-UntrackedPath`/`-IncludeUntracked` and `-PathPrefix` from `Scope`):
 
 ```powershell
-pwsh -NoProfile -NonInteractive -Command 'Import-Module ./.agents/scripts/SessionChangeInventory.psm1; Get-SessionChangeInventory -RepositoryRoot (Get-Location).Path -Baseline <baseline SHA> -Regions|Select-Object status,coretide,entries,regions|ConvertTo-Json -Depth 5'
+pwsh -NoProfile -NonInteractive -Command 'Import-Module ./.agents/scripts/SessionChangeInventory.psm1; Get-SessionChangeInventory -RepositoryRoot (Get-Location).Path -Baseline <baseline SHA> -Regions|Select-Object status,privateProjects,entries,regions|ConvertTo-Json -Depth 5'
 ```
 
 Require inventory `status` `pass`; otherwise return `BLOCKED` without rebuilding

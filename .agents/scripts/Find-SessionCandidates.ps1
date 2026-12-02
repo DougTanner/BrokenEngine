@@ -102,10 +102,8 @@ $script:ScannedPatterns = $script:CandidatePatterns
 $script:Utf8 = [Text.UTF8Encoding]::new($false)
 $script:Root = $null
 $script:HeadSha = ''
-# The session Coretide clone, whose Projects/Coretide/ paths Git reads unprefixed there at the inventory's Coretide head.
-$script:CoretidePrefix = 'Projects/Coretide/'
-$script:CoretideRoot = $null
-$script:CoretideHeadSha = ''
+# Each session private project clone, whose Projects/<Name>/ paths Git reads unprefixed there at the inventory's head.
+$script:PrivateProjects = @()
 $script:NewSideLines = @{}
 $script:Rule22SingleLineHits = @{}
 
@@ -148,14 +146,20 @@ function Get-NewSideLine([string] $Path) {
 	if ($script:NewSideLines.ContainsKey($Path)) { return , $script:NewSideLines[$Path] }
 	# The added lines belong to the head side of the compared diff: a commit-valued head reads its blob,
 	# and a working-tree head (including an untracked addition) reads the file itself.
-	$text = if ([string]::IsNullOrEmpty($script:HeadSha)) {
-		[IO.File]::ReadAllText((Join-Path $script:Root ($Path -replace '/', [IO.Path]::DirectorySeparatorChar)), $script:Utf8)
-	}
-	elseif ($null -ne $script:CoretideRoot -and $Path.StartsWith($script:CoretidePrefix, [StringComparison]::Ordinal)) {
-		Invoke-CandidateGit @('show', "$($script:CoretideHeadSha):$($Path.Substring($script:CoretidePrefix.Length))") $script:CoretideRoot
+	$text = $null
+	if ([string]::IsNullOrEmpty($script:HeadSha)) {
+		$text = [IO.File]::ReadAllText((Join-Path $script:Root ($Path -replace '/', [IO.Path]::DirectorySeparatorChar)), $script:Utf8)
 	}
 	else {
-		Invoke-CandidateGit @('show', "$($script:HeadSha):$Path")
+		foreach ($proj in $script:PrivateProjects) {
+			if ($Path.StartsWith($proj.Prefix, [StringComparison]::Ordinal)) {
+				$text = Invoke-CandidateGit @('show', "$($proj.HeadSha):$($Path.Substring($proj.Prefix.Length))") $proj.Root
+				break
+			}
+		}
+		if ($null -eq $text) {
+			$text = Invoke-CandidateGit @('show', "$($script:HeadSha):$Path")
+		}
 	}
 	$script:NewSideLines[$Path] = @($text -split "`r`n|`n|`r")
 	return , $script:NewSideLines[$Path]
@@ -197,16 +201,28 @@ function Get-AddedLine([object] $Inventory) {
 function Get-FileLine([string[]] $Paths) {
 	# Whole-file mode scans every working-tree line of each named file, which must be a tracked C++ file.
 	$relative = @($Paths | ForEach-Object { $_ -replace '\\', '/' })
-	$coretideRoot = Get-AgentCoretideRepository $script:Root
-	$coretidePaths = @($relative | Where-Object { $null -ne $coretideRoot -and $_.StartsWith($script:CoretidePrefix, [StringComparison]::Ordinal) })
-	$enginePaths = @($relative | Where-Object { $coretidePaths -cnotcontains $_ })
+	$privateRepos = @(Get-AgentPrivateProjectRepositories $script:Root)
+	$privateBuckets = @{}
+	$enginePaths = [Collections.Generic.List[string]]::new()
+	foreach ($rel in $relative) {
+		$matched = $null
+		foreach ($repo in $privateRepos) {
+			if ($rel.StartsWith($repo.Prefix, [StringComparison]::Ordinal)) { $matched = $repo; break }
+		}
+		if ($null -ne $matched) {
+			if (-not $privateBuckets.ContainsKey($matched.Name)) { $privateBuckets[$matched.Name] = [Collections.Generic.List[string]]::new() }
+			$privateBuckets[$matched.Name].Add($rel.Substring($matched.Prefix.Length))
+		}
+		else { $enginePaths.Add($rel) }
+	}
 	$tracked = [Collections.Generic.HashSet[string]]::new([string[]] @())
 	if ($enginePaths.Count -gt 0) {
-		foreach ($file in ((Invoke-CandidateGit (@('--literal-pathspecs', 'ls-files', '-z', '--') + $enginePaths)) -split "`0")) { if (-not [string]::IsNullOrEmpty($file)) { [void] $tracked.Add($file) } }
+		foreach ($file in ((Invoke-CandidateGit (@('--literal-pathspecs', 'ls-files', '-z', '--') + [string[]]$enginePaths.ToArray())) -split "`0")) { if (-not [string]::IsNullOrEmpty($file)) { [void] $tracked.Add($file) } }
 	}
-	if ($coretidePaths.Count -gt 0) {
-		$unprefixed = @($coretidePaths | ForEach-Object { $_.Substring($script:CoretidePrefix.Length) })
-		foreach ($file in ((Invoke-CandidateGit (@('--literal-pathspecs', 'ls-files', '-z', '--') + $unprefixed) $coretideRoot) -split "`0")) { if (-not [string]::IsNullOrEmpty($file)) { [void] $tracked.Add($script:CoretidePrefix + $file) } }
+	foreach ($repo in $privateRepos) {
+		if (-not $privateBuckets.ContainsKey($repo.Name)) { continue }
+		$unprefixed = [string[]]$privateBuckets[$repo.Name].ToArray()
+		foreach ($file in ((Invoke-CandidateGit (@('--literal-pathspecs', 'ls-files', '-z', '--') + $unprefixed) $repo.Root) -split "`0")) { if (-not [string]::IsNullOrEmpty($file)) { [void] $tracked.Add($repo.Prefix + $file) } }
 	}
 	$scanned = [Collections.Generic.List[object]]::new()
 	foreach ($file in $relative) {
@@ -457,10 +473,21 @@ try {
 		Import-Module $script:InventoryModule -Force
 		$inventory = Get-InventoryDocument
 		$script:HeadSha = if ([string]::IsNullOrWhiteSpace($inventory.headSha)) { '' } else { $inventory.headSha }
-		if ($null -ne $inventory.coretide) {
-			$script:CoretideRoot = Get-AgentCoretideRepository $script:Root
-			$script:CoretideHeadSha = if ([string]::IsNullOrWhiteSpace($inventory.coretide.headSha)) { '' } else { $inventory.coretide.headSha }
+		$privateList = [Collections.Generic.List[object]]::new()
+		if ($null -ne $inventory.privateProjects) {
+			foreach ($repo in @(Get-AgentPrivateProjectRepositories $script:Root)) {
+				if ($inventory.privateProjects.Contains($repo.Name)) {
+					$entry = $inventory.privateProjects[$repo.Name]
+					$privateList.Add([pscustomobject]@{
+						Name = $repo.Name
+						Prefix = $repo.Prefix
+						Root = $repo.Root
+						HeadSha = if ([string]::IsNullOrWhiteSpace($entry.headSha)) { '' } else { $entry.headSha }
+					})
+				}
+			}
 		}
+		$script:PrivateProjects = [object[]]@($privateList)
 		$scannedLines = Get-AddedLine $inventory
 		$scope = 'session-added C++ lines and namespace spacing throughout changed C++ files'
 	}

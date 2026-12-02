@@ -8,10 +8,14 @@ try {
 	Import-Module (Join-Path $sharedScripts 'AgentScriptCommon.psm1') -Force -DisableNameChecking
 	Import-Module (Join-Path $PSScriptRoot 'NextPlanWorkflowCommon.psm1') -Force -DisableNameChecking
 	$context=Get-NextPlanContext
-	# plan list compares the session Coretide clone's HEAD with the primary Coretide HEAD inside the clone, so the clone
+	# plan list compares each session private project clone's HEAD with its primary HEAD inside the clone, so each clone
 	# is fetched first; a primary commit it has not fetched would otherwise read as unrelated rather than behind.
-	$coretide=Get-AgentCoretideRepository $context.Worktree
-	if($coretide){$fetch=Invoke-NextPlanProcess 'git.exe' @('-C',$coretide,'fetch') $coretide;if($fetch.ExitCode -ne 0){throw "git fetch failed in the session Coretide clone. $($fetch.Stderr.Trim())"}}
+	foreach($repo in @(Get-AgentPrivateProjectRepositories $context.Worktree)){
+		$fetch=Invoke-NextPlanProcess 'git.exe' @('-C',$repo.Root,'fetch') $repo.Root
+		if($fetch.ExitCode -ne 0){throw "git fetch failed in the session private project clone '$($repo.Name)'. $($fetch.Stderr.Trim())"}
+		$headCheck=Invoke-NextPlanProcess 'git.exe' @('-C',$repo.Root,'rev-parse','--verify','--quiet','HEAD^{commit}') $repo.Root
+		if($headCheck.ExitCode -ne 0){Complete-Listing 2 'blocked' 'list.unborn-head' "The session private project clone '$($repo.Name)' at '$($repo.Root)' has no initial commit (unborn HEAD)."}
+	}
 	$response=Invoke-NextPlanProcess $context.WorktreeCli @('plan','list','--repo',$context.CommonDirectory,'--worktree',$context.Worktree) $context.Worktree
 	# WorktreeCli owns the listing contract; preserve its failure code. A successful listing is folded
 	# into a bounded projection — state counts plus the first -Top rows in selection order, each row

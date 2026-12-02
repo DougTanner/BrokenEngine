@@ -18,21 +18,27 @@ disable-model-invocation: true
 
 ## Purpose
 
-The Gaea 2 UI reports failures with a vague modal ("File is corrupt or missing
-additional data"); the real Newtonsoft exception is in a log. Find the right
-log, decode the exception, cross-reference the shipping samples for the valid
-value, and tell the user what to change.
+Find the right Gaea 2 log, decode the real Newtonsoft exception behind vague UI
+or Swarm errors, cross-reference shipping samples for the valid value, and apply
+or report the fix.
 
 ## When to use
 
 - The user reports an error like "File is corrupt or missing additional data" or
   "Swarm failed to load".
 - A node loads as deactivated (dashed border).
-- Behavior is unexpected after a `/gaea2-save` round-trip.
+- Behavior is unexpected after a `gaea2-save` round-trip.
 - This skill diagnoses without editing `.terrain`: property fixes follow step 6
-  below; for structural graph changes, direct the user to run `/gaea2-modify`.
+  below; for structural graph changes, direct the user to invoke `gaea2-modify`
+  using their client's explicit skill syntax.
 - Runtime crashes in the Gaea binary itself go to QuadSpinner support, not this
   skill.
+
+## Inputs
+
+Honor explicit invocation arguments (`--latest-swarm`, `--blob <base64>`, or
+`--log <path>`) first. When omitted, infer the stream from the user's report
+per step 2, defaulting to `--latest` when the source is unknown.
 
 ## Steps
 
@@ -47,103 +53,96 @@ value, and tell the user what to change.
 
    | Source of error | Log | How to read |
    |---|---|---|
-   | File-open / file-save failure (UI) | `%APPDATA%\QuadSpinner\Gaea\2.0\Logs\YYYY-MM-DD_HH-MM-SS.txt` | `decode_gaea_err.py --latest` |
-   | Build / "Swarm" failure inside the UI | same dir: `*-SWARM.txt`, `CRASH_SWARM_*.txt` | `decode_gaea_err.py --latest-swarm` |
-   | DataPacker invoking headless Swarm | same dir: `*-SWARM.txt` — headless `Gaea.Swarm.exe` logs to the same QuadSpinner location as UI builds. DataPacker launches it in a new console and discards its output, so there is no DataPacker-side log | `decode_gaea_err.py --latest-swarm` |
+   | File-open / file-save failure (UI) | Non-Swarm log via `find_latest_log` in `../gaea2-shared/scripts/decode_gaea_err.py` | `decode_gaea_err.py --latest` |
+   | Build / "Swarm" failure (UI or DataPacker headless Swarm) | Swarm log via `find_latest_log` in `../gaea2-shared/scripts/decode_gaea_err.py` | `decode_gaea_err.py --latest-swarm` |
    | Caller pasted a specific log path | that path | `decode_gaea_err.py --log <path>` |
    | Caller pasted a base64 `ERR` payload | inline | `decode_gaea_err.py --blob <text>` |
 
-3. Decode the log. For the QuadSpinner log streams, dispatch the decoder through
-   the step 1 wrapper. If a node loads dashed/deactivated with no `ERR` line in
-   the log, skip to `../gaea2-shared/references/node-conventions.md` (see
-   `### Common error patterns` below). Done when one decoded `ERR` is in hand,
-   or the no-`ERR` dashed-node case has been routed to `node-conventions.md`.
+3. Collect the diagnostic input via
+   [`decode_gaea_err.py`](../gaea2-shared/scripts/decode_gaea_err.py) (owns
+   `ERR` decoding and truncation handling) through step 1's wrapper for the
+   chosen stream. Done when one decoded `ERR`, a plain-text Swarm log, or a
+   captured no-`ERR` UI symptom is in hand, or an unusable `--blob` stops the
+   run.
 
    ```powershell
-   pwsh -NoProfile -NonInteractive -Command "& '.agents/skills/gaea2-shared/scripts/Invoke-Gaea2Python.ps1' -Script decode_gaea_err.py -Arguments '--latest'"
+   pwsh -NoProfile -NonInteractive -Command '& ''.agents/skills/gaea2-shared/scripts/Invoke-Gaea2Python.ps1'' -Script decode_gaea_err.py -Arguments ''--latest''; exit $LASTEXITCODE'
    ```
 
-   - The decoder's output arrives in the envelope's `stdout` field: each ERR
-     with its timestamp, trimmed to the exception line by default.
-   - Add `'--full'` to `-Arguments` only when the stack trace would actually
-     help — Newtonsoft stack traces are noisy and the first two lines almost
-     always name the problem.
-   - If `--latest` reports no ERR lines, the error may have come from an earlier
-     session — list `*.txt` in the log dir by mtime and try the previous one.
-   - A DataPacker-invoked failure is a Swarm failure like any other: decode it
-     with `--latest-swarm`.
+   - Decoded `ERR` lines arrive in `stdout`; pass `'--full'` only when the full
+     stack trace helps.
+   - Standalone `--blob`: if `code: 'ok'` yields blank/unusable `stdout`, or
+     `code: 'python.script-failed'`, report an unusable standalone payload, ask
+     for the full payload or source log, and stop (`--blob` emits no `# Log:`
+     marker).
+   - Log modes (`--latest`, `--latest-swarm`, `--log`):
+     - On `python.script-failed` (missing/unreadable log), report `stderr`, then
+       carry a known UI symptom to step 4 or ask for the source log.
+     - On `ok`, if `truncated` is true with no matching `ERR`, resolve the tail
+       (e.g. decode the relevant `ERR` via `--blob`) or report incomplete
+       evidence rather than taking the no-match branch.
+     - Confirm any decoded exception matches the reported failure before
+       diagnosing or editing; for `--latest`, if an untruncated log has no
+       relevant entry, try the previous non-Swarm log matching `find_latest_log`
+       in `../gaea2-shared/scripts/decode_gaea_err.py`. When untruncated `ok`
+       leaves no relevant decoded exception (empty `stdout`, undecodable `ERR`,
+       or unrelated exceptions — including after retry), read `<log_path>` from
+       `stderr` (`# Log: <log_path>`): read a Swarm log as plain text for step
+       4; for a non-Swarm UI log, carry the UI symptom to step 4.
 
-4. Parse the exception. The decoded first line follows a predictable pattern.
-   Done when all three of the extracted items below are in hand.
+4. Classify step 3's input once against `### Common error patterns` below. Done
+   when the matched row and next action are known, or the workflow stops on a
+   matched stop row or unmatched input.
 
-   ```
-   Newtonsoft.Json.JsonSerializationException:
-     Error converting value "<VALUE>" to type 'QuadSpinner.Gaea.Nodes.<EnumType>'.
-     Path 'Assets.$values[0].Terrain.Nodes.<ID>.<Property>', line N, position M.
-    ---> System.ArgumentException: Requested value '<VALUE>' was not found.
-   ```
+   - Decoded `ERR`: extract what the matched row needs (enum: JSON path,
+     property, and rejected value; `missing required member` / `Required
+     property`: member name and JSON path); for a node path, resolve the owning
+     node type from the failing terrain (or report missing context if a
+     standalone `--blob` omits it); for a non-node path, inspect the
+     corresponding object in a known-good `.terrain`.
+   - No usable decoded `ERR` (UI symptom): follow the matching UI row.
+   - Plain-text Swarm log: follow the matching headless Swarm row.
+   - No pattern matches (decoded/plain-text exception or UI symptom): report
+     the observed exception or symptom, path/message, available context, and
+     what evidence is missing, then stop.
 
-   Extract three things — together they tell you which sample query to run:
-
-   - JSON path — names the node Id and the offending property
-   - Type — the .NET enum/class that rejected the value
-   - Value — what was written that Gaea didn't accept
-
-5. Find the valid value via shipping samples. Use `inspect_samples.py`,
-   dispatched through the same wrapper, to ask three kinds of questions (its
-   answer is in the envelope's `stdout`). Done when the valid value or shape is
-   known.
+5. Find the valid value via `inspect_samples.py` (same wrapper, answer in
+   `stdout`) when step 4's matched pattern calls for a sample lookup; skip and
+   report the diagnosis whenever step 4 identifies no sample query. Done when
+   the valid value/shape is known or no lookup applies.
 
    ```powershell
-   # What values does this enum actually accept?
-   pwsh -NoProfile -NonInteractive -Command "& '.agents/skills/gaea2-shared/scripts/Invoke-Gaea2Python.ps1' -Script inspect_samples.py -Arguments '--enum','SatMap.Library'"
-
-   # What does a working node of this type look like?
-   pwsh -NoProfile -NonInteractive -Command "& '.agents/skills/gaea2-shared/scripts/Invoke-Gaea2Python.ps1' -Script inspect_samples.py -Arguments '--type','Erosion2'"
-
-   # What ports does this node have? (for wiring questions)
-   pwsh -NoProfile -NonInteractive -Command "& '.agents/skills/gaea2-shared/scripts/Invoke-Gaea2Python.ps1' -Script inspect_samples.py -Arguments '--ports','Combine'"
+   pwsh -NoProfile -NonInteractive -Command '& ''.agents/skills/gaea2-shared/scripts/Invoke-Gaea2Python.ps1'' -Script inspect_samples.py -Arguments ''--enum'',''SatMap.Library''; exit $LASTEXITCODE'
    ```
 
-   Other useful queries when the error is less specific — same command,
-   different `-Arguments`:
+   Other `-Arguments`: `'--type','Erosion2'`, `'--ports','Combine'`,
+   `'--field-grep','Library'`, `'--list-types'` (query scope and exit behavior
+   live in `../gaea2-shared/scripts/inspect_samples.py`). When a query omits a
+   nested value or fails to match, inspect a full node in a shipping or
+   known-good `.terrain` directly.
 
-   ```
-   # Where does this property name appear and with what values?
-   -Arguments '--field-grep','Library'
+6. Apply or report the fix. Because `original_file` records only the load-time
+   path, verify from user context or file state (not path equality alone) that
+   the current `Temp/<basename>.md` and `.passthrough.json` pair corresponds to
+   the failing `.terrain` version (or produced a failing saved
+   `Temp/<basename>.terrain`). If verified and editable in Markdown, edit
+   `Temp/<basename>.md`, ask the user to invoke `gaea2-save` (client's explicit
+   skill syntax), and retry in Gaea 2 (repeating from step 3 on a second error).
+   Otherwise — unverified provenance, no matching `Temp/` export, or fix outside
+   editable Markdown (e.g. missing root key in `.passthrough.json`) — report the
+   fix. Done when load succeeds, a second error returns to step 3, or the fix is
+   reported.
 
-   # What node types exist at all?
-   -Arguments '--list-types'
-   ```
-
-6. Apply the fix and hand off to save. Once you know the valid value, edit
-   `Temp/<basename>.md`, then ask the user to run `/gaea2-save` and retry the
-   load in Gaea 2. If a second error appears, repeat from step 3 — Gaea fails
-   fast on the first error, so subsequent issues only surface after the first is
-   fixed. Done when the load succeeds in Gaea 2, or a second error has sent you
-   back to step 3.
-
-7. Promote the finding. If the discovered constraint is durable (a stable enum
-   value, a required field, a node-deactivation rule), add a one-liner to
-   `../gaea2-shared/references/node-conventions.md` under the matching section —
-   that's where future invocations look first, so a fix that escapes into docs
-   avoids the next round-trip. Done when a durable constraint has been recorded
-   there, or the constraint is not durable.
+7. Promote durable constraints (stable enum, required field, deactivation rule)
+   as a one-liner in `../gaea2-shared/references/node-conventions.md` under the
+   matching section. Done when recorded or not durable.
 
 ## Rules
 
-- Suspected Gaea-version drift: dispatch the bundled `check_gaea_version.py`
-  through the step 1 wrapper (`-Script check_gaea_version.py`, no arguments);
-  `/gaea2-load` also runs it on every load.
-- Use the bundled
-  [`decode_gaea_err.py`](../gaea2-shared/scripts/decode_gaea_err.py) for `ERR`
-  payloads; its module documentation owns the payload format and truncation
-  handling. Never hand-roll a decoder inline.
-- The shipping examples under `C:\Program Files\QuadSpinner\Gaea 2\Examples\`
-  are the reliable reference. Trust them over UI labels and over documentation —
-  the Gaea UI library browser shows "Sandy", "Rocky", "Colorful", but the JSON
-  enum the serializer expects is `Sand` / (absent for Rocky) / `Color`.
-  Discrepancies like this recur.
+- Shipping examples (`SAMPLES_DIR_DEFAULT` in
+  `../gaea2-shared/scripts/inspect_samples.py`) are authoritative over UI
+  labels and docs (see `## Per-type enum constraints` in
+  `../gaea2-shared/references/node-conventions.md`).
 
 ### Confusable locations
 
@@ -159,18 +158,18 @@ UI / compressed-log errors (decoded form):
 
 | Decoded message starts with… | Likely cause | Fix |
 |---|---|---|
-| `JsonSerializationException: Error converting value "X" to type 'Enum...'` | Invalid enum value (often UI-label vs JSON-name mismatch) | `--enum Type.Property` then write the JSON name |
-| `JsonSerializationException: ... missing required member 'X'` | Required field absent | `--type <NodeType>` and copy the field from a sample |
-| `JsonReaderException: Unexpected end of content` or "File is corrupt or missing additional data" (no decoded error) | Root-level field missing (e.g., `Macros`) | Compare root keys with a known-good sample |
-| No ERR line at all, but a node loads dashed/deactivated | Id < 100, missing `Version: 2`, required input port not wired, or graph-rejected enum | See `../gaea2-shared/references/node-conventions.md` |
-| ERR mentions `CompositeFailure` / a Swarm log | Build-time evaluation error, not a load error | Re-run with `--latest-swarm` |
+| `[Newtonsoft.Json.]JsonSerializationException: Error converting value "X" to type '<Type>'` (when `<Type>` is an enum) | Invalid enum value (UI-label vs JSON-name mismatch) | Confirm `<Type>` is an enum, then `--enum NodeType.Property` and write JSON name |
+| `JsonSerializationException: ... missing required member 'X'` or `Required property 'X' not found in JSON` | Required field absent | `--type <NodeType>` for node paths (step 5 fallback if omitted), or compare the corresponding object in a known-good `.terrain` for non-node paths |
+| `JsonReaderException: Unexpected end of content` or "File is corrupt or missing additional data" (no decoded error) | Truncated/malformed JSON, or missing root key (e.g. `Macros`) as one hypothesis for the generic alert | Verify JSON completeness first (using a reader tolerant of bare `NaN`/`Infinity`); if parseable, compare root keys with a known-good sample |
+| No usable decoded ERR, but a node loads dashed/deactivated | Silent node deactivation | Check `../gaea2-shared/references/node-conventions.md` |
+| ERR mentions `CompositeFailure` / a Swarm log | Build-time evaluation error | From UI log, re-run `--latest-swarm`; in Swarm log, inspect or report insufficient detail; without source context, ask for the originating log or build context |
 
-Headless / DataPacker-invoked Swarm errors (from the same `*-SWARM.txt` logs;
-the exit code comes from DataPacker's own bake failure):
+Headless / DataPacker-invoked Swarm errors (`*-SWARM.txt`; exit code from
+DataPacker bake failure):
 
 | Message | Likely cause | What this means |
 |---|---|---|
-| `IOException: The handle is invalid` immediately after `Opening <name>.terrain...` | `Gaea.Swarm.exe` console-handle setup fails when its stdio is a pipe or file. Not a .terrain content issue. DataPacker already launches it with `CREATE_NEW_CONSOLE` for exactly this reason. | Test the .terrain by opening it in the Gaea UI to confirm the file itself is intact. If the UI loads it but Swarm via DataPacker still fails, the issue is in the Swarm process environment (caller/version/console setup), not the data. |
-| `FileNotFoundException: Could not find file ...` | Wrong path, or DataPacker passing a stale path | Check the DataPacker invocation arguments. |
-| `Unhandled exception. <Type>: <message>` followed by obfuscated stack frames like `at .(...)` | Generic .NET unhandled exception. The obfuscated names (rendered as `.` or as Unicode glyphs in some terminals) are intentional QuadSpinner code obfuscation — they convey no diagnostic value. | Look only at the exception type + message on the first line. The frames after it are noise. |
-| Exit code `3762504530` (`0xE0434352`), surfaced in DataPacker's `Gaea.Swarm.exe exited with code ...` error | Standard CLR unhandled-exception SEH code — set by Windows whenever .NET propagates an unhandled exception, regardless of which exception. | Carries no diagnostic value beyond "the .NET process crashed." Use the Swarm log text, not the exit code. |
+| `IOException: The handle is invalid` after `Opening <name>.terrain...` | Swarm process console-handle setup (see `RunExecutableInNewConsole` in `Common/WindowsUtils.h`); not `.terrain` content | Stop and report: open `.terrain` in Gaea UI to confirm file health; if UI loads it, the fault is Swarm process environment |
+| `FileNotFoundException: Could not find file ...` | Wrong or stale path from DataPacker | Stop and report: check DataPacker invocation arguments |
+| `Unhandled exception. <Type>: <message>` with obfuscated frames (`at .(...)`) | Generic .NET unhandled exception (obfuscated frames are noise) | Use only the first-line exception type and message |
+| Exit code `3762504530` (`0xE0434352`) | Standard Windows CLR unhandled-exception SEH code | No detail beyond ".NET crashed"; read Swarm log text |

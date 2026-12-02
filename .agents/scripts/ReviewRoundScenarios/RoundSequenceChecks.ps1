@@ -24,7 +24,10 @@ Edit-File 'doc.md' 'edited twice.' 'edited thrice.'
 $s = Start-LoopRound 'check round'
 Assert ((Get-Message $s.Sha) -match 'Kind: check') 'round after the fix records Kind: check'
 $c = Close-LoopRound $s.Sha '/coherence-review=Medium'
-Assert ($c.Text -match 'closed: done' -and $c.Text -match '/create-follow-up-plans') 'check Medium closes done with the /create-follow-up-plans clause'
+$checkFileRow = @($c.Text -split "`n" | Where-Object { $_ -match '/create-follow-up-plans:' })[0]
+Assert ($c.Text -match 'closed: done' -and
+	$checkFileRow -match "accepted Medium findings that need a change \(filed regardless of Step 8 Leftovers\), plus whatever round \d+'s review handoffs report that \.agents/references/change-workflow\.md Step 8 Leftovers sends to /create-follow-up-plans" -and
+	$checkFileRow -notmatch 'proven out of scope and not small') 'check Medium closes done filing accepted Medium findings independently of Step 8 Leftovers plus round review handoffs delegated to Step 8 Leftovers'
 Complete-Loop
 Edit-File 'doc.md' 'edited thrice.' 'edited four times.'
 $s = Start-LoopRound 'ordinary round 2'
@@ -42,8 +45,13 @@ $c = Close-LoopRound $s.Sha (Get-Owes $s.Text).Replace('/repo-code-review=none',
 Assert ($c.Text -match 'closed: check') 'code round Medium closes check'
 Edit-File 'a.cpp' '// Adds two integer values.' '// Adds two int values.'
 $s = Start-LoopRound 'comment-only fix after check'
-Assert ((Get-Message $s.Sha) -match 'Phase: words' -and (Get-Message $s.Sha) -match 'Kind: check' -and $s.Text -match 'mechanic /comment-review') 'comment-only fix: words round, Kind: check, /comment-review'
-[void] (Close-LoopRound $s.Sha (Get-Owes $s.Text)); Complete-Loop
+Assert ((Get-Message $s.Sha) -match 'Phase: words' -and (Get-Message $s.Sha) -match 'Kind: ordinary' -and $s.Text -match 'mechanic /comment-review') 'comment-only fix: words round, Kind: ordinary (its keys'' first pass), /comment-review'
+$c = Close-LoopRound $s.Sha (Get-Owes $s.Text)
+$noneFileRow = @($c.Text -split "`n" | Where-Object { $_ -match '/create-follow-up-plans:' })[0]
+Assert ($noneFileRow -match 'review handoffs report that \.agents/references/change-workflow\.md Step 8 Leftovers sends to /create-follow-up-plans' -and
+	$noneFileRow -notmatch 'accepted findings' -and
+	$noneFileRow -notmatch 'proven out of scope and not small') 'none-results close delegates round review handoffs to Step 8 Leftovers without accepted-findings filter or inline Leftovers criteria'
+Complete-Loop
 
 '## (e)'
 Edit-File 'doc.md' 'Second paragraph, edited.' 'Second paragraph, edited again.'

@@ -36,7 +36,7 @@ envelope are the evidence; this judges them.
 The reviewer resolves, projects, and measures its own run evidence from those
 inputs per [`references/worker.md`](references/worker.md) (Step 1: resolution,
 projection/measurement, and `## Measurement states` in
-`../next-plan/references/run-checkpoint.md`; Step 12: record opening). Return
+`../next-plan/references/run-checkpoint.md`; Step 11: record opening). Return
 `BLOCKED` naming the invalid input when neither a claimed Plan path nor
 `no claim` is supplied, or when the source client or session ID is missing.
 

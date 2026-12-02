@@ -222,5 +222,25 @@ $agyRecords.Add(([ordered]@{ type = 'PLANNER_RESPONSE'; step_index = 2; tool_cal
 $rows = Invoke-Projection 'agy-baseline-label' $agyRecords
 Assert-ArrayEqual (Get-MatchRows $rows) @(('3 match {0} read-at 1' -f $otherRead)) 'agy-baseline-label: match rows'
 
+# (i) Native `agy` `/plan-alternatives` split regression: a whole `read_file` of `.agents/references/plan-alternatives.md`
+# listed in a brief yields no `match` row (exemption (3)), while a whole `read_file` of `plan-alternatives/SKILL.md`
+# before a `/plan-alternatives` brief still produces one `match` row at that brief (exemption (2)).
+$agyRecords = [Collections.Generic.List[string]]::new()
+$agyRecords.Add(([ordered]@{ type = 'PLANNER_RESPONSE'; step_index = 0; tool_calls = @([ordered]@{ name = 'read_file'; args = [ordered]@{ Path = "$script:RepoRoot/.agents/references/plan-alternatives.md" } }) } | ConvertTo-Json -Compress -Depth 100))
+$agyRecords.Add(([ordered]@{ type = 'GENERIC'; step_index = 1; content = 'fixture text' } | ConvertTo-Json -Compress -Depth 100))
+$prompt = "Role: planner`nSkill: prepare-change`nGoverning paths: .agents/references/plan-alternatives.md`nBaseline: 0123456789abcdef0123456789abcdef01234567"
+$agyRecords.Add(([ordered]@{ type = 'PLANNER_RESPONSE'; step_index = 2; tool_calls = @([ordered]@{ name = 'invoke_subagent'; args = [ordered]@{ Role = 'planner'; Prompt = $prompt } }) } | ConvertTo-Json -Compress -Depth 100))
+$rows = Invoke-Projection 'agy-plan-alternatives-ref' $agyRecords
+Assert-ArrayEqual (Get-MatchRows $rows) @() 'agy-plan-alternatives-ref: match rows'
+
+$planAlternatives = Get-SkillPath 'plan-alternatives'
+$agyRecords = [Collections.Generic.List[string]]::new()
+$agyRecords.Add(([ordered]@{ type = 'PLANNER_RESPONSE'; step_index = 0; tool_calls = @([ordered]@{ name = 'read_file'; args = [ordered]@{ Path = $planAlternatives } }) } | ConvertTo-Json -Compress -Depth 100))
+$agyRecords.Add(([ordered]@{ type = 'GENERIC'; step_index = 1; content = 'fixture text' } | ConvertTo-Json -Compress -Depth 100))
+$prompt = "Role: researcher`nSkill: /plan-alternatives`nGoverning paths: AGENTS.md`nBaseline: 0123456789abcdef0123456789abcdef01234567"
+$agyRecords.Add(([ordered]@{ type = 'PLANNER_RESPONSE'; step_index = 2; tool_calls = @([ordered]@{ name = 'invoke_subagent'; args = [ordered]@{ Role = 'researcher'; Prompt = $prompt } }) } | ConvertTo-Json -Compress -Depth 100))
+$rows = Invoke-Projection 'agy-plan-alternatives-skill' $agyRecords
+Assert-ArrayEqual (Get-MatchRows $rows) @(('3 match {0} read-at 1' -f $planAlternatives)) 'agy-plan-alternatives-skill: match rows'
+
 Write-Output "PASS: Test-GetTranscriptProjection.ps1 ($script:CaseCount/$script:CaseCount cases)"
 exit 0

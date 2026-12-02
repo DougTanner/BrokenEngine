@@ -2,7 +2,7 @@
 name: next-plan
 description: Validates and deterministically claims one Git-backed executable Plan through WorktreeCli, resolves it against current code, presents the `/plan-alternatives` candidates before the Plan reviews, and presents the execution card's summary, the Plan review changes, and unresolved decisions for implementation approval. Use only when the latest user request explicitly asks to execute `/next-plan` or `$next-plan` and claim a Plan.
 disable-model-invocation: true
-argument-hint: "[Documents/Plans/... | Projects/Coretide/Documents/Plans/... | partial pattern]"
+argument-hint: "[Documents/Plans/... | Projects/<Project>/Documents/Plans/... | partial pattern]"
 allowed-tools: [Read, Write, Grep, Glob, Agent, Edit, PowerShell, Skill, AskUserQuestion]
 ---
 
@@ -27,11 +27,11 @@ The `argument-hint` value selects the Plan:
 
 - Bare invocation selects the newest eligible Plan by immutable `createdUtc`,
   then normalized UTF-8 path.
-- A normalized `Documents/Plans/...` or `Projects/Coretide/Documents/Plans/...`
+- A normalized `Documents/Plans/...` or `Projects/<Project>/Documents/Plans/...`
   argument selects that Plan.
 - Any other argument is a case-sensitive partial match against executable Plan
-  paths visible to the current CLI (relative to either Plans root); one match
-  selects it, and zero or multiple matches block.
+  paths visible to the current CLI (relative to each discovered Plans root);
+  one match selects it, and zero or multiple matches block.
 
 ## Steps
 
@@ -44,7 +44,7 @@ The `argument-hint` value selects the Plan:
 2. Only when a decision needs the queue — a tier-constrained request, or the
    user asks to see the queue — see it before selecting:
    `pwsh -NoProfile -File .agents/skills/next-plan/scripts/Get-NextPlanList.ps1`
-   Its only write is fetching the session Coretide clone, and it reports a
+   Its only write is fetching session private project clones, and it reports a
    bounded point-in-time projection — widen with `-Top <n>` only when a
    decision needs more. For a tier-constrained request, read its result
    through [claim-results.md](references/claim-results.md)
@@ -93,10 +93,11 @@ The `argument-hint` value selects the Plan:
      [claim-results.md](references/claim-results.md) `## nextAction`, with the
      claim held.
 
-   After that handoff, before Plan review, run
-   [plan-alternatives/SKILL.md](../plan-alternatives/SKILL.md) when its trigger
-   fires and present per `### User presentation`; step 5 runs on the user's
-   pick, after redrafting any non-drafted pick.
+   After that handoff, before Plan review, run `/plan-alternatives` per
+   [change-workflow.md](../../references/change-workflow.md)
+   `#### Step 2 — Prepare and explore alternatives` when its trigger fires, and
+   handle comparison, presentation, and the user's pick per
+   [plan-alternatives.md](../../references/plan-alternatives.md) before step 5.
 
    `/plan-alternatives` runs and is presented once per run: a re-entry of this
    step keeps the earlier pick and does not present alternatives again.
@@ -176,8 +177,8 @@ The `argument-hint` value selects the Plan:
 9. Run the checkpoint exactly once, however the run ends, per
    [run-checkpoint.md](references/run-checkpoint.md) `## Dispatch` (overlap
    gate and pre-step-10 / pre-preparation join). Main never performs the review
-   itself. Done when both follow-up lines are recorded per that file's
-   `## Measurement states` and `## Follow-up routing`.
+   itself. Done when all applicable `## Follow-up routing` outputs in that file
+   exist (or none apply).
 10. Only after implementation is accepted and verified, or after the user
    explicitly authorizes rejection, exit the held claim before landing-commit
    creation: main runs, as its own shell call from the PowerShell tool,
@@ -256,9 +257,11 @@ to its stage's Plan, never deleting it, and names those stages in the card's
 
 The user decides on this line alone that the run is over, so it must be
 unambiguous. When, and only when, the `/finalize-changes` handoff carries its
-`SESSION COMPLETE` line, whose conditions that skill's `## Handoff` owns,
+`SESSION COMPLETE` line and satisfies
+[`/finalize-changes`](../finalize-changes/SKILL.md#handoff) `## Handoff`
+(including its `### Post-landing AgentTools promotion` gate when triggered),
 main's final message of that turn ends with the bare line `SESSION COMPLETE`
-followed by the bare last line `/reset-worktree?` (order: that skill's
+followed by the bare last line `/reset-worktree?` (order: `/reset-worktree`
 `## When to use`), and asks the user nothing else. Every other ending —
 retained claim, blocker, refused approval, deferral, unknown claim state, or
 work still to land — prints neither line.
@@ -282,8 +285,8 @@ work still to land — prints neither line.
   or the `completion.plan-cited` route of
   [claim-results.md](references/claim-results.md) `## nextAction` sends it to
   implementation without one.
-- Deferral (after final preparation), pixel-evidence deferral, retained-work
-  resume, takeover, and agent CLI override each need an explicit
+- Deferral (after the final preparation handoff), pixel-evidence deferral,
+  retained-work resume, takeover, and agent CLI override each need an explicit
   current-session user instruction recorded in the handoff; follow
   [claim-exceptions.md](references/claim-exceptions.md) for them and targeted
   `none-available` `holder`/`agentCliLock` results.

@@ -2,12 +2,13 @@
 # read-only review workers: one read-only in-process answer to "what changed between the session
 # baseline and the head side, and what artifact type is each change". Writes nothing to stdout,
 # stderr, or disk, and performs no JSON serialization (GIT_OPTIONAL_LOCKS=0 keeps Git from
-# refreshing the index). A session Coretide clone at Projects/Coretide is inventoried by the same
-# pipeline in that repository, from the merge base of its HEAD and upstream, and its rows are
-# merged under that prefix; a commit-valued head whose message carries a Coretide-Snapshot line
-# (a review-round snapshot) sets the Coretide head to that commit instead of the clone's HEAD,
-# and its Coretide-Baseline line replaces that merge base. A -Landing run's -LandedCoretideCommit,
-# which must be the Coretide head, replaces that baseline with the commit's parent.
+# refreshing the index). Each session private project clone at Projects/<Name> is inventoried by
+# the same pipeline in that repository, from the merge base of its HEAD and upstream, and its rows
+# are merged under that prefix; a review-round snapshot head carrying
+# Private-Project: <Name> <snapshotSha> <baselineSha> lines freezes both the private-project
+# membership and each listed clone's head and baseline. A -Landing run's
+# -LandedPrivateProjectCommit <Name>=<sha> entries, each matching that clone's head, replace that
+# clone's baseline with the commit's parent.
 # Get-ReviewRoundState and Test-ReviewRoundCoverage read the review-round chain the
 # Get-ChangeWorkflowSteps.ps1 header documents.
 
@@ -41,18 +42,15 @@ $script:AcceptanceSkeletonChecks = [ordered]@{
 $script:ClassNames = @('dual-language-header', 'glsl', 'cpp', 'skill', 'plan', 'script', 'vcxproj', 'doc', 'binary', 'other')
 $script:ManifestModes = @('100644', '100755')
 $script:ManifestRoots = @('Common', 'DataPacker', 'Engine', 'Projects', 'Tools')
-# Ordinal planning-root prefixes accepted by -SavePlanPaths; a rooted, UNC, or drive-qualified path
-# cannot match any of these after separator normalization and removing at most one leading './'.
+# Engine planning-root prefixes accepted by -SavePlanPaths; private project planning roots match
+# Projects/<Name>/Documents/(Plans|Features|Investigations)/. A rooted, UNC, or drive-qualified
+# path cannot match after separator normalization and removing at most one leading './'.
 $script:SavePlanRoots = @(
 	'Documents/Plans/',
 	'Documents/Features/',
-	'Documents/Investigations/',
-	'Projects/Coretide/Documents/Plans/',
-	'Projects/Coretide/Documents/Features/',
-	'Projects/Coretide/Documents/Investigations/'
+	'Documents/Investigations/'
 )
 $script:ZeroOid = '0000000000000000000000000000000000000000'
-$script:CoretidePrefix = 'Projects/Coretide/'
 $script:Utf8 = [Text.UTF8Encoding]::new($false)
 $script:InventoryModulePath = Join-Path $PSScriptRoot 'SessionChangeInventory.psm1'
 # The per-run state Get-SessionChangeInventory sets, and the blob SHA-256 table kept for the process, keyed by root and
@@ -61,7 +59,8 @@ $script:Root = $null
 $script:BaselineSha = ''
 $script:HeadSha = ''
 $script:HeadPaths = $null
-$script:Coretide = $null
+$script:PrivateProjects = [ordered]@{}
+$script:ActivePrivateProject = $null
 $script:EngineSide = $null
 $script:BlobHashes = @{}
 $script:ReviewRoundRef = 'refs/worktree/review-rounds'
@@ -118,31 +117,36 @@ function Invoke-InventoryGit([string[]] $Arguments, [bool] $AllowFailure = $fals
 	return $run
 }
 
-# Points every Git read and side variable at the Coretide clone, so the engine pipeline functions answer for it with
-# unprefixed paths, until Exit-CoretideSide puts the engine values back. Calls never nest.
-function Enter-CoretideSide() {
+# Points every Git read and side variable at one private project clone, so the engine pipeline functions answer for it
+# with unprefixed paths, until Exit-PrivateProjectSide puts the engine values back. Calls never nest.
+function Enter-PrivateProjectSide([hashtable] $Project) {
 	$script:EngineSide = @{ Root = $script:Root; BaselineSha = $script:BaselineSha; HeadSha = $script:HeadSha; HeadPaths = $script:HeadPaths }
-	$script:Root = $script:Coretide.Root
-	$script:BaselineSha = $script:Coretide.BaselineSha
-	$script:HeadSha = $script:Coretide.HeadSha
-	$script:HeadPaths = $script:Coretide.HeadPaths
+	$script:ActivePrivateProject = $Project
+	$script:Root = $Project.Root
+	$script:BaselineSha = $Project.BaselineSha
+	$script:HeadSha = $Project.HeadSha
+	$script:HeadPaths = $Project.HeadPaths
 }
 
-function Exit-CoretideSide() {
-	$script:Coretide.HeadPaths = $script:HeadPaths
+function Exit-PrivateProjectSide() {
+	$script:ActivePrivateProject.HeadPaths = $script:HeadPaths
+	$script:ActivePrivateProject = $null
 	$script:Root = $script:EngineSide.Root
 	$script:BaselineSha = $script:EngineSide.BaselineSha
 	$script:HeadSha = $script:EngineSide.HeadSha
 	$script:HeadPaths = $script:EngineSide.HeadPaths
 }
 
-function Test-CoretidePath([string] $Path) {
-	return $null -ne $script:Coretide -and $Path.StartsWith($script:CoretidePrefix, [StringComparison]::Ordinal)
+function Find-PrivateProjectForPath([string] $Path) {
+	foreach ($project in $script:PrivateProjects.get_Values()) {
+		if ($Path.StartsWith($project.Prefix, [StringComparison]::Ordinal)) { return $project }
+	}
+	return $null
 }
 
-function Add-CoretidePrefix([object] $Entry) {
-	$Entry.Path = $script:CoretidePrefix + $Entry.Path
-	if ($null -ne $Entry.OldPath) { $Entry.OldPath = $script:CoretidePrefix + $Entry.OldPath }
+function Add-PrivateProjectPrefix([object] $Entry, [string] $Prefix) {
+	$Entry.Path = $Prefix + $Entry.Path
+	if ($null -ne $Entry.OldPath) { $Entry.OldPath = $Prefix + $Entry.OldPath }
 	return $Entry
 }
 
@@ -235,9 +239,11 @@ function Get-PathClass([string] $Path, [string] $Mode, [bool] $IsBinary) {
 	$leaf = $Path.Substring($Path.LastIndexOf('/') + 1)
 	$extension = if ($leaf.Contains('.')) { $leaf.Substring($leaf.LastIndexOf('.')).ToLowerInvariant() } else { '' }
 	$components = $Path -split '/'
-	# The Coretide Plans tree follows the engine Plans rules below its Projects/Coretide/ prefix.
+	# A private project's Plans tree follows the engine Plans rules below its Projects/<Name>/ prefix.
 	$planComponents = $components
-	if ($Path.StartsWith('Projects/Coretide/', [StringComparison]::Ordinal)) { $planComponents = @($components | Select-Object -Skip 2) }
+	if ($components.Count -gt 3 -and $components[0] -ceq 'Projects' -and $components[2] -ceq 'Documents' -and $components[3] -ceq 'Plans' -and $script:PrivateProjects.Contains($components[1])) {
+		$planComponents = @($components | Select-Object -Skip 2)
+	}
 	# A text file in a Plan's support folder (Documents/Plans/<Area>/<Name>/) is Plan content whatever its extension.
 	if (-not $IsBinary -and $planComponents.Count -gt 4 -and $planComponents[0] -ceq 'Documents' -and $planComponents[1] -ceq 'Plans') { return 'plan' }
 	if ($script:DualLanguageHeaders -ccontains $leaf.ToLowerInvariant()) { return 'dual-language-header' }
@@ -326,11 +332,11 @@ function Get-SkillPackageManifestPath([string] $Path) {
 function Get-InventorySideText([bool] $HeadSide, [string] $Path) {
 	# A commit-valued side is read from the object database; the working-tree side is the file itself.
 	# An unreadable side returns $null, which suppresses the guard candidate rather than guessing.
-	# A Coretide path is read unprefixed in the Coretide clone at its own baseline or head.
-	$coretide = Test-CoretidePath $Path
-	if ($coretide) {
-		Enter-CoretideSide
-		$Path = $Path.Substring($script:CoretidePrefix.Length)
+	# A private project path is read unprefixed in its clone at its own baseline or head.
+	$privateProject = Find-PrivateProjectForPath $Path
+	if ($null -ne $privateProject) {
+		Enter-PrivateProjectSide $privateProject
+		$Path = $Path.Substring($privateProject.Prefix.Length)
 	}
 	try {
 		$revision = if ($HeadSide) { $script:HeadSha } else { $script:BaselineSha }
@@ -343,7 +349,7 @@ function Get-InventorySideText([bool] $HeadSide, [string] $Path) {
 		if ($run.ExitCode -ne 0) { return $null }
 		return $run.Stdout
 	}
-	finally { if ($coretide) { Exit-CoretideSide } }
+	finally { if ($null -ne $privateProject) { Exit-PrivateProjectSide } }
 }
 
 function Get-InventoryGuardSide([string] $Text) {
@@ -363,8 +369,9 @@ function Get-RoutingTrigger([object[]] $Entries) {
 	$instructionDoc = $false
 	# Any changed file inside a skill package that has a head-side SKILL.md can invalidate that package,
 	# which the `skill` class (SKILL.md alone) does not cover, so this trigger is decided from the paths
-	# too — both sides, because a rename out of a package can break the package it left.
-	$validateSkill = $false
+	# too — both sides, because a rename out of a package can break the package it left. The trigger is the list of
+	# those packages' SKILL.md paths, in order of first sight; an empty list does not fire.
+	$validateSkill = [Collections.Generic.List[string]]::new()
 	# The paths /update-vcxproj must re-resolve, with why: a membership move the class set already
 	# counts, or a modification that flipped the file's whole-file client/server guard.
 	$candidates = [Collections.Generic.List[object]]::new()
@@ -393,11 +400,9 @@ function Get-RoutingTrigger([object[]] $Entries) {
 		}
 		if (Test-InstructionDocPath $entry.Path) { $instructionDoc = $true }
 		if ($null -ne $entry.OldPath -and (Test-InstructionDocPath $entry.OldPath)) { $instructionDoc = $true }
-		if (-not $validateSkill) {
-			foreach ($side in @($entry.Path, $entry.OldPath)) {
-				$manifest = Get-SkillPackageManifestPath $side
-				if ($null -ne $manifest -and (Test-InventoryHeadPath $manifest)) { $validateSkill = $true; break }
-			}
+		foreach ($side in @($entry.Path, $entry.OldPath)) {
+			$manifest = Get-SkillPackageManifestPath $side
+			if ($null -ne $manifest -and -not $validateSkill.Contains($manifest) -and (Test-InventoryHeadPath $manifest)) { $validateSkill.Add($manifest) }
 		}
 	}
 	$cpp = $classes.Contains('cpp') -or $classes.Contains('dual-language-header')
@@ -413,7 +418,7 @@ function Get-RoutingTrigger([object[]] $Entries) {
 		updateAffectedCode = $cpp -or $glsl
 		updateVcxproj = $sourceMembership -or $guardCandidate
 		updateClaudeDocs = $cpp -or $glsl
-		validateSkill = $validateSkill
+		validateSkill = [string[]] $validateSkill.ToArray()
 		progressiveDisclosureReview = $instructionDoc
 		planTouched = $classes.Contains('plan')
 		vcxprojCandidates = [object[]] $candidates.ToArray()
@@ -608,16 +613,17 @@ function Get-RegionTable([string] $BaselineSha, [string] $HeadSha, [object[]] $U
 	return , $regions
 }
 
-function Get-SavePlanAuthorizedPaths([string] $RawPaths, [ref] $ErrorMessage) {
-	if ([string]::IsNullOrWhiteSpace($RawPaths)) {
+function Get-SavePlanAuthorizedPaths([string[]] $RawPaths, [Collections.Generic.HashSet[string]] $PrivateProjectNames, [ref] $ErrorMessage) {
+	if ($null -eq $RawPaths -or $RawPaths.Count -eq 0 -or ($RawPaths.Count -eq 1 -and [string]::IsNullOrWhiteSpace($RawPaths[0]))) {
 		$ErrorMessage.Value = '-SavePlanPaths must contain at least one path under a planning root.'
 		return $null
 	}
+	$segments = @($RawPaths)
 	$authorized = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-	foreach ($segment in ($RawPaths -split ',')) {
+	foreach ($segment in $segments) {
 		$trimmed = $segment.Trim()
 		if ($trimmed.Length -eq 0) {
-			$ErrorMessage.Value = '-SavePlanPaths must not contain an empty comma segment.'
+			$ErrorMessage.Value = '-SavePlanPaths must not contain an empty entry.'
 			return $null
 		}
 		$normalized = $trimmed.Replace('\', '/')
@@ -630,10 +636,15 @@ function Get-SavePlanAuthorizedPaths([string] $RawPaths, [ref] $ErrorMessage) {
 			}
 		}
 		$inPlanningRoot = $false
-		foreach ($root in $script:SavePlanRoots) {
-			if ($normalized.StartsWith($root, [StringComparison]::Ordinal)) {
-				$inPlanningRoot = $true
-				break
+		if ($normalized -cmatch '^Projects/([^/]+)/Documents/(Plans|Features|Investigations)/') {
+			$inPlanningRoot = ($null -ne $PrivateProjectNames -and $PrivateProjectNames.Contains($Matches[1]))
+		}
+		if (-not $inPlanningRoot) {
+			foreach ($root in $script:SavePlanRoots) {
+				if ($normalized.StartsWith($root, [StringComparison]::Ordinal)) {
+					$inPlanningRoot = $true
+					break
+				}
 			}
 		}
 		if (-not $inPlanningRoot) {
@@ -659,7 +670,7 @@ function Test-SavePlanOnlyReviewedRows([Collections.Generic.List[object]] $Revie
 	return $AuthorizedPaths.SetEquals($paths)
 }
 
-function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Truncation, [ref] $Refusal, [Collections.Generic.HashSet[string]] $SavePlanAuthorizedPaths = $null, [string] $CoretideBase = '') {
+function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Truncation, [ref] $Refusal, [Collections.Generic.HashSet[string]] $SavePlanAuthorizedPaths = $null, [hashtable] $LandedPrivateBases = @{}) {
 	# The reviewed diff is the session's own three-dot range, resolved to its merge base once so the
 	# script's own entry pipeline answers it: `git diff A...B` is defined as the diff from
 	# merge-base(A, B) to B, so the two-dot pair below compares the same two trees.
@@ -678,24 +689,26 @@ function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Trunc
 			currentMode = $row.DestinationMode
 		})
 	}
-	# The Coretide side's reviewed rows are the two-dot diff between the baseline and head
+	# Each private project's reviewed rows are the two-dot diff between the baseline and head
 	# Get-SessionChangeInventory resolved.
-	if ($null -ne $script:Coretide) {
-		Enter-CoretideSide
+	$privateCandidates = [ordered]@{}
+	foreach ($project in $script:PrivateProjects.get_Values()) {
+		$privateCandidates[$project.Name] = $project.HeadSha
+		Enter-PrivateProjectSide $project
 		try {
-			$coretideBinaryPaths = Get-InventoryBinaryPath $script:BaselineSha $script:HeadSha
+			$projectBinaryPaths = Get-InventoryBinaryPath $script:BaselineSha $script:HeadSha
 			foreach ($row in (Get-InventoryRawRow $script:BaselineSha $script:HeadSha)) {
-				$reviewedEntries.Add((Add-CoretidePrefix (Get-InventoryEntry $row $coretideBinaryPaths $false)))
+				$reviewedEntries.Add((Add-PrivateProjectPrefix (Get-InventoryEntry $row $projectBinaryPaths $false) $project.Prefix))
 				$reviewed.Add([pscustomobject][ordered]@{
 					status = $row.Status
-					path = $script:CoretidePrefix + $row.Path
-					oldPath = if ($null -ne $row.OldPath) { $script:CoretidePrefix + $row.OldPath } else { $null }
+					path = $project.Prefix + $row.Path
+					oldPath = if ($null -ne $row.OldPath) { $project.Prefix + $row.OldPath } else { $null }
 					baselineMode = $row.SourceMode
 					currentMode = $row.DestinationMode
 				})
 			}
 		}
-		finally { Exit-CoretideSide }
+		finally { Exit-PrivateProjectSide }
 	}
 	# Routing reads a modified file's baseline side from $script:BaselineSha, whose reviewed-diff
 	# value is the merge base; restore the module-scoped value afterwards so later helpers still see
@@ -718,9 +731,7 @@ function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Trunc
 	if ($null -ne $SavePlanAuthorizedPaths -and (Test-SavePlanOnlyReviewedRows $reviewed $SavePlanAuthorizedPaths)) {
 		$reviewedTriggers.coherenceReview = $false
 	}
-	# The clone's HEAD is the commit Invoke-FinalizeCoretide.ps1 -Prepare made before this run.
-	$coretideCandidate = if ($null -ne $script:Coretide) { $script:Coretide.HeadSha } else { '' }
-	$Refusal.Value = Get-ReviewRoundCoverageFailure $script:Root $BaselineSha $HeadSha $coretideCandidate $SavePlanAuthorizedPaths $CoretideBase
+	$Refusal.Value = Get-ReviewRoundCoverageFailure $script:Root $BaselineSha $HeadSha $privateCandidates $SavePlanAuthorizedPaths $LandedPrivateBases
 	# The rows this landing owes, each left BLOCKED for the finalizer to fill with evidence. The
 	# Executable Plan row is decided from the reviewed paths rather than from planTouched, whose
 	# `plan` class deliberately excludes the Plans tree's own AGENTS.md.
@@ -731,7 +742,7 @@ function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Trunc
 	foreach ($row in $reviewed) {
 		$planPath = $false
 		foreach ($side in @($row.path, $row.oldPath)) {
-			if ($null -ne $side -and ($side.StartsWith('Documents/Plans/') -or $side.StartsWith('Projects/Coretide/Documents/Plans/'))) { $planPath = $true }
+			if ($null -ne $side -and ($side.StartsWith('Documents/Plans/') -or ($side -cmatch '^Projects/([^/]+)/Documents/Plans/' -and $script:PrivateProjects.Contains($Matches[1])))) { $planPath = $true }
 		}
 		if ($planPath) {
 			$skeleton.Add([pscustomobject][ordered]@{ check = 'Executable Plan check'; status = 'BLOCKED' })
@@ -757,7 +768,7 @@ function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Trunc
 }
 
 function Save-InventoryState() {
-	return @{ Root = $script:Root; BaselineSha = $script:BaselineSha; HeadSha = $script:HeadSha; HeadPaths = $script:HeadPaths; Coretide = $script:Coretide; EngineSide = $script:EngineSide; BlobHashes = $script:BlobHashes }
+	return @{ Root = $script:Root; BaselineSha = $script:BaselineSha; HeadSha = $script:HeadSha; HeadPaths = $script:HeadPaths; PrivateProjects = $script:PrivateProjects; ActivePrivateProject = $script:ActivePrivateProject; EngineSide = $script:EngineSide; BlobHashes = $script:BlobHashes }
 }
 
 function Restore-InventoryState([hashtable] $State) {
@@ -765,7 +776,8 @@ function Restore-InventoryState([hashtable] $State) {
 	$script:BaselineSha = $State.BaselineSha
 	$script:HeadSha = $State.HeadSha
 	$script:HeadPaths = $State.HeadPaths
-	$script:Coretide = $State.Coretide
+	$script:PrivateProjects = $State.PrivateProjects
+	$script:ActivePrivateProject = $State.ActivePrivateProject
 	$script:EngineSide = $State.EngineSide
 	$script:BlobHashes = $State.BlobHashes
 }
@@ -812,7 +824,7 @@ function ConvertFrom-ReviewRoundMessage([string] $Message) {
 		}
 		return [pscustomobject] @{ IsClose = $true; Number = $number; Results = [object[]] $results.ToArray(); Next = $next; Highest = $highest }
 	}
-	foreach ($name in $values.Keys) { if ($name -cnotin @('Round', 'Baseline', 'Phase', 'Kind', 'Tier', 'Owes', 'Coretide-Snapshot', 'Coretide-Baseline')) { return $null } }
+	foreach ($name in $values.Keys) { if ($name -cnotin @('Round', 'Baseline', 'Phase', 'Kind', 'Tier', 'Owes', 'Private-Project')) { return $null } }
 	$baseline = & $single 'Baseline'
 	$phase = & $single 'Phase'
 	$kind = & $single 'Kind'
@@ -823,18 +835,24 @@ function ConvertFrom-ReviewRoundMessage([string] $Message) {
 	if ($values.ContainsKey('Owes')) { $owes = [string[]] $values['Owes'].ToArray() }
 	foreach ($key in $owes) { if (-not $script:ReviewRoundKeys.Contains($key)) { return $null } }
 	if (@($owes | Sort-Object -Unique -CaseSensitive).Count -ne $owes.Count -or (($phase -ceq 'sweep') -ne ($owes.Count -eq 0))) { return $null }
-	$coretideSnapshot = & $single 'Coretide-Snapshot'
-	$coretideBaseline = & $single 'Coretide-Baseline'
-	if ($values.ContainsKey('Coretide-Snapshot') -ne $values.ContainsKey('Coretide-Baseline')) { return $null }
-	if ($values.ContainsKey('Coretide-Snapshot') -and ($coretideSnapshot -cnotmatch '^[0-9a-f]{40}$' -or $coretideBaseline -cnotmatch '^[0-9a-f]{40}$')) { return $null }
-	return [pscustomobject] @{ IsClose = $false; Number = $number; Baseline = $baseline; Phase = $phase; Kind = $kind; Tier = $(if ($null -ne $tier) { [int] $tier } else { 0 }); Owes = $owes; CoretideSnapshot = $coretideSnapshot; CoretideBaseline = $coretideBaseline }
+	$privateProjects = [ordered]@{}
+	if ($values.ContainsKey('Private-Project')) {
+		foreach ($value in $values['Private-Project']) {
+			$match = [regex]::Match($value, '^(.+) ([0-9a-f]{40}) ([0-9a-f]{40})$')
+			if (-not $match.Success) { return $null }
+			$projName = $match.Groups[1].Value
+			if ($projName -match '[/\\]' -or $projName -cne $projName.Trim() -or $privateProjects.Contains($projName)) { return $null }
+			$privateProjects[$projName] = [pscustomobject] @{ Name = $projName; Snapshot = $match.Groups[2].Value; Baseline = $match.Groups[3].Value }
+		}
+	}
+	return [pscustomobject] @{ IsClose = $false; Number = $number; Baseline = $baseline; Phase = $phase; Kind = $kind; Tier = $(if ($null -ne $tier) { [int] $tier } else { 0 }); Owes = $owes; PrivateProjects = $privateProjects }
 }
 
 # The engine chain by the reading rule, rounds oldest first: walking first parents from the ref tip, only the tip
 # round may be open, every close sits on the snapshot of the round it names with that snapshot's tree, a result for
 # each owed key and otherwise only /adversarial-review, and the Next its results and the snapshot's Kind give, a Tier
 # line except on a sweep round, a sweep round is ordinary and closed with no result, numbers descend by one to round
-# 1, and every Coretide-Snapshot resolves in the clone. Anything else, a symbolic ref included, reads as no chain,
+# 1, and every Private-Project trailer's snapshot and baseline resolve in its clone. Anything else, a symbolic ref included, reads as no chain,
 # never repaired. Tip is the ref's value as read here (the zero OID when absent), the old value of the compare-and-swap
 # of a writer that planned from this read.
 function Read-ReviewRoundChain([string] $Root) {
@@ -906,7 +924,7 @@ function Read-ReviewRoundChain([string] $Root) {
 				$rounds.Add([pscustomobject] @{
 					Number = $fields.Number; Snapshot = $sha; Baseline = $fields.Baseline; Phase = $fields.Phase; Kind = $fields.Kind; Tier = $fields.Tier; Owes = $fields.Owes
 					Carried = [string[]] @(if ($fields.Phase -ceq 'combined') { $fields.Owes | Where-Object { $script:CombinedCarriedKeys -ccontains $_ } })
-					CoretideSnapshot = $fields.CoretideSnapshot; CoretideBaseline = $fields.CoretideBaseline; Close = $close
+					PrivateProjects = $fields.PrivateProjects; Close = $close
 				})
 				$close = $null
 				if ($fields.Number -eq 1) { break }
@@ -928,33 +946,54 @@ function Read-ReviewRoundChain([string] $Root) {
 		$batch.Dispose()
 	}
 	if ($exitCode -ne 0) { return $unreadable }
-	$clone = $null
+	$cloneMap = $null
 	foreach ($round in $rounds) {
-		if ($null -eq $round.CoretideSnapshot) { continue }
-		if ($null -eq $clone) { $clone = Get-AgentCoretideRepository $Root }
-		if ($null -eq $clone) { return $unreadable }
-		foreach ($revision in @($round.CoretideSnapshot, $round.CoretideBaseline)) {
-			if ((Invoke-ReviewChainGit $clone @('cat-file', '-e', "$revision^{commit}")).ExitCode -ne 0) { return $unreadable }
+		if ($round.PrivateProjects.Count -eq 0) { continue }
+		if ($null -eq $cloneMap) {
+			$cloneMap = @{}
+			foreach ($repo in @(Get-AgentPrivateProjectRepositories $Root)) { $cloneMap[$repo.Name] = $repo.Root }
+		}
+		foreach ($proj in $round.PrivateProjects.get_Values()) {
+			if (-not $cloneMap.ContainsKey($proj.Name)) { return $unreadable }
+			$cloneRoot = $cloneMap[$proj.Name]
+			foreach ($revision in @($proj.Snapshot, $proj.Baseline)) {
+				if ((Invoke-ReviewChainGit $cloneRoot @('cat-file', '-e', "$revision^{commit}")).ExitCode -ne 0) { return $unreadable }
+			}
 		}
 	}
 	$rounds.Reverse()
 	return [pscustomobject] @{ Readable = $true; Rounds = [object[]] $rounds.ToArray(); Tip = $tipSha }
 }
 
-# The closed rounds, counted back from the last, whose highest result is Critical or High; 0 when the last is open.
-function Get-ReviewRoundConsecutiveHigh([object[]] $Rounds) {
-	$count = 0
-	for ($i = $Rounds.Count - 1; $i -ge 0; $i--) {
-		if ($null -eq $Rounds[$i].Close -or $Rounds[$i].Close.Highest -cnotin @('High', 'Critical')) { break }
-		$count++
+# Per review key over the closed rounds (oldest first; an open round has no close and is skipped): Since, its S_k ('' for
+# the session baseline); High, whether its latest result is Critical or High; and HighCount, its trailing run of Critical
+# or High results, which a round with no result for the key, or a carried key's Critical or High copy of the
+# /coherence-review result, neither adds to nor ends, and a result below High, carried copies included, or a sweep
+# round resets.
+function Get-ReviewRoundKeyFold([object[]] $Rounds) {
+	$since = @{}
+	$high = @{}
+	$count = @{}
+	foreach ($key in $script:ReviewRoundKeys.Keys) { $since[$key] = ''; $high[$key] = $false; $count[$key] = 0 }
+	foreach ($round in $Rounds) {
+		if ($null -eq $round.Close) { continue }
+		if ($round.Phase -ceq 'sweep') { foreach ($key in $script:ReviewRoundKeys.Keys) { $since[$key] = $round.Snapshot; $high[$key] = $false; $count[$key] = 0 }; continue }
+		foreach ($result in $round.Close.Results) {
+			if ($result.Severity -cin @('High', 'Critical')) {
+				$high[$result.Key] = $true
+				if ($round.Carried -cnotcontains $result.Key) { $count[$result.Key]++ }
+			}
+			else { $high[$result.Key] = $false; $count[$result.Key] = 0; $since[$result.Key] = $round.Snapshot }
+		}
 	}
-	return $count
+	return [pscustomobject] @{ Since = $since; High = $high; HighCount = $count }
 }
 
-function Get-ReviewRoundInventory([string] $Root, [string] $Baseline, [string] $Since, [string] $Head) {
+function Get-ReviewRoundInventory([string] $Root, [string] $Baseline, [string] $Since, [string] $Head, [bool] $UseFrozenPrivateProjects = $false, [object[]] $FrozenPrivateProjects = @()) {
 	$parameters = @{ RepositoryRoot = $Root; Baseline = $Baseline }
 	if (-not [string]::IsNullOrEmpty($Since)) { $parameters.Since = $Since }
 	if (-not [string]::IsNullOrEmpty($Head)) { $parameters.Head = $Head } else { $parameters.IncludeUntracked = $true }
+	if ($UseFrozenPrivateProjects) { $parameters.FrozenPrivateProjects = $FrozenPrivateProjects }
 	$document = Get-SessionChangeInventory @parameters
 	if ($null -eq $document -or $document.status -cne 'pass') {
 		$reason = if ($null -ne $document) { "$($document.code): $($document.message)" } else { 'no result returned' }
@@ -967,21 +1006,14 @@ function Get-ReviewRoundInventory([string] $Root, [string] $Baseline, [string] $
 
 # The next round after Rounds (oldest first, every one closed) by the Get-ChangeWorkflowSteps.ps1 header rules, from
 # each key's diff D(S_k) to Head (the working tree when empty).
-function Get-ReviewRoundPlan([string] $Root, [object[]] $Rounds, [string] $Head, [string] $Baseline, [int] $Tier, [bool] $Landing) {
+function Get-ReviewRoundPlan([string] $Root, [object[]] $Rounds, [string] $Head, [string] $Baseline, [int] $Tier, [bool] $Landing, [bool] $UseFrozenPrivateProjects = $false, [object[]] $FrozenPrivateProjects = @()) {
 	$last = if ($Rounds.Count -gt 0) { $Rounds[$Rounds.Count - 1] } else { $null }
-	$since = @{}
-	$high = @{}
-	foreach ($key in $script:ReviewRoundKeys.Keys) { $since[$key] = ''; $high[$key] = $false }
-	foreach ($round in $Rounds) {
-		if ($round.Phase -ceq 'sweep') { foreach ($key in $script:ReviewRoundKeys.Keys) { $since[$key] = $round.Snapshot; $high[$key] = $false }; continue }
-		foreach ($result in $round.Close.Results) {
-			$high[$result.Key] = $result.Severity -cin @('High', 'Critical')
-			if (-not $high[$result.Key]) { $since[$result.Key] = $round.Snapshot }
-		}
-	}
+	$fold = Get-ReviewRoundKeyFold $Rounds
+	$since = $fold.Since
+	$high = $fold.High
 	$bSince = if ($null -ne $last) { $last.Snapshot } else { '' }
 	$docs = @{}
-	foreach ($point in @(@($since.Values) + @($bSince) | Sort-Object -Unique -CaseSensitive)) { $docs[$point] = Get-ReviewRoundInventory $Root $Baseline $point $Head }
+	foreach ($point in @(@($since.Values) + @($bSince) | Sort-Object -Unique -CaseSensitive)) { $docs[$point] = Get-ReviewRoundInventory $Root $Baseline $point $Head $UseFrozenPrivateProjects $FrozenPrivateProjects }
 	$owed = [ordered]@{}
 	$reviewTriggers = @($script:ReviewRoundKeys.Values | Where-Object { $null -ne $_.Trigger } | ForEach-Object { $_.Trigger })
 	$anyFires = { param($Triggers) @($reviewTriggers | Where-Object { $Triggers.$_ }).Count -gt 0 }
@@ -990,7 +1022,7 @@ function Get-ReviewRoundPlan([string] $Root, [object[]] $Rounds, [string] $Head,
 		$trigger = $script:ReviewRoundKeys[$key].Trigger
 		$adversarial = $key -ceq '/adversarial-review'
 		$fires = if ($adversarial) { $Tier -eq 3 -and (& $anyFires $t) } elseif ($null -ne $trigger) { [bool] $t.$trigger } else { $false }
-		if (($fires -or $high[$key]) -and ($adversarial -or $null -ne $trigger) -and -not $docs.ContainsKey('')) { $docs[''] = Get-ReviewRoundInventory $Root $Baseline '' $Head }
+		if (($fires -or $high[$key]) -and ($adversarial -or $null -ne $trigger) -and -not $docs.ContainsKey('')) { $docs[''] = Get-ReviewRoundInventory $Root $Baseline '' $Head $UseFrozenPrivateProjects $FrozenPrivateProjects }
 		$owed[$key] = ($fires -or $high[$key]) -and $(if ($adversarial) { & $anyFires $docs[''].triggers } else { $null -eq $trigger -or [bool] $docs[''].triggers.$trigger })
 	}
 	$db = $docs[$bSince]
@@ -998,9 +1030,11 @@ function Get-ReviewRoundPlan([string] $Root, [object[]] $Rounds, [string] $Head,
 	$code = @(& $keysIn 'code')
 	$words = @(& $keysIn 'words')
 	$neutral = @(& $keysIn 'neutral')
+	# SkillPackages: the whole-session SKILL.md paths the /external-skill-creator rows print, one row each.
 	$plan = [pscustomobject] @{
-		Done = $false; Phase = ''; Kind = $(if ($null -ne $last -and $last.Close.Next -ceq 'check') { 'check' } else { 'ordinary' })
+		Done = $false; Phase = ''; Kind = 'ordinary'
 		Keys = [string[]] @(); Carried = [string[]] @(); OverEngineering = [bool] $db.triggers.overEngineeringReview; DB = $db; DW = $docs[$since['/comment-review']]
+		SkillPackages = [string[]] @(if ($owed['/external-skill-creator']) { $docs[''].triggers.validateSkill })
 	}
 	# T1: no words key prints while a code key is owed; a withheld key keeps its S_k.
 	if ($code.Count -gt 0) { $plan.Phase = 'code'; $plan.Keys = $code + $neutral }
@@ -1009,7 +1043,6 @@ function Get-ReviewRoundPlan([string] $Root, [object[]] $Rounds, [string] $Head,
 	elseif (-not $Landing -and ($owed['/verify-acceptance'] -or $null -eq $last -or $since['/verify-acceptance'] -cne $last.Snapshot)) {
 		$plan.Phase = 'acceptance'
 		$plan.Keys = [string[]] @('/verify-acceptance')
-		return $plan
 	}
 	else {
 		$plan.Done = $true
@@ -1020,6 +1053,8 @@ function Get-ReviewRoundPlan([string] $Root, [object[]] $Rounds, [string] $Head,
 		$plan.Carried = [string[]] @(@('/external-skill-creator', '/progressive-disclosure-review') | Where-Object { $plan.Keys -ccontains $_ }) + @(if (-not $Landing) { '/verify-acceptance' })
 		$plan.Keys = [string[]] @(@('/coherence-review') + @($plan.Keys | Where-Object { $_ -ceq '/adversarial-review' }))
 	}
+	# A check pass only re-reads what the last round, closed check, reviewed: every key printed has its S_k there.
+	if ($null -ne $last -and $last.Close.Next -ceq 'check' -and @(@($plan.Keys) + @($plan.Carried) | Where-Object { $since[$_] -cne $last.Snapshot }).Count -eq 0) { $plan.Kind = 'check' }
 	return $plan
 }
 
@@ -1037,7 +1072,8 @@ function Get-ReviewRoundState {
 		[ValidateRange(0, 3)][int] $Tier = 0,
 		[switch] $Landing,
 		[switch] $ChainOnly,
-		[object] $Chain
+		[object] $Chain,
+		[object[]] $FrozenPrivateProjects
 	)
 
 	$ErrorActionPreference = 'Stop'
@@ -1052,7 +1088,7 @@ function Get-ReviewRoundState {
 		Last = $last
 		Open = $null -ne $last -and $null -eq $last.Close
 		Number = $(if ($null -ne $last) { $last.Number + 1 } else { 1 })
-		ConsecutiveHigh = Get-ReviewRoundConsecutiveHigh $rounds
+		HighCount = (Get-ReviewRoundKeyFold $rounds).HighCount
 		Plan = $null
 		Failure = $null
 	}
@@ -1071,7 +1107,7 @@ function Get-ReviewRoundState {
 			$plan.Keys = [string[]] @($last.Owes | Where-Object { $last.Carried -cnotcontains $_ })
 			$state.Plan = $plan
 		}
-		else { $state.Plan = Get-ReviewRoundPlan $root $rounds $Head $Baseline $Tier $Landing.IsPresent }
+		else { $state.Plan = Get-ReviewRoundPlan $root $rounds $Head $Baseline $Tier $Landing.IsPresent $PSBoundParameters.ContainsKey('FrozenPrivateProjects') $(if ($PSBoundParameters.ContainsKey('FrozenPrivateProjects') -and $null -ne $FrozenPrivateProjects) { $FrozenPrivateProjects } else { [object[]]@() }) }
 	}
 	catch {
 		if (-not $_.Exception.Data.Contains('ReviewRoundInventory')) { throw }
@@ -1081,36 +1117,42 @@ function Get-ReviewRoundState {
 }
 
 # The landing gate: null when no review is owed for the landing candidate (the engine candidate, or HEAD with an empty
-# engine diff when only a Coretide candidate is supplied, with the clone's HEAD as the Coretide side), the question the
+# engine diff when only private project candidates are supplied, with each clone's HEAD as its side), the question the
 # step script asks of the working tree; else the refusal's code and message. A candidate the rounds cannot be evaluated
 # at is refused as inventory.round-evaluation-failed, which no further round cures, and so is a candidate whose message
-# carries a Coretide-Snapshot or Coretide-Baseline line, because that line would set the evaluation's Coretide side.
+# carries a Private-Project line, because that line is reserved for review-round snapshots.
 # Saves and restores the per-run state.
-function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [string] $EngineCandidate, [string] $CoretideCandidate, [Collections.Generic.HashSet[string]] $SavePlanAuthorizedPaths, [string] $CoretideBase = '') {
+function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [string] $EngineCandidate, [System.Collections.IDictionary] $PrivateCandidates, [Collections.Generic.HashSet[string]] $SavePlanAuthorizedPaths, [hashtable] $LandedPrivateBases = @{}) {
 	$saved = Save-InventoryState
 	try {
 		$engineSide = -not [string]::IsNullOrEmpty($EngineCandidate)
-		$coretideSide = -not [string]::IsNullOrEmpty($CoretideCandidate)
+		$hasPrivateCandidates = $null -ne $PrivateCandidates -and $PrivateCandidates.Count -gt 0
 		$script:Root = $Root
 		$script:BlobHashes = @{}
 		$script:HeadPaths = $null
 		$script:EngineSide = $null
-		$script:Coretide = $null
+		$script:PrivateProjects = [ordered]@{}
+		$script:ActivePrivateProject = $null
 		$script:BaselineSha = ''
 		$script:HeadSha = ''
 		$engineHead = (Invoke-InventoryGit @('rev-parse', '--verify', "$(if ($engineSide) { $EngineCandidate } else { 'HEAD' })^{commit}")).Stdout.Trim()
 		$fields = Get-InventoryRoundField $engineHead
-		if ($null -ne $fields.CoretideSnapshot -or $null -ne $fields.CoretideBaseline) {
-			return [pscustomobject] @{ Code = 'inventory.round-evaluation-failed'; Message = "The message of the landing candidate $engineHead carries a Coretide-Snapshot or Coretide-Baseline line, a field reserved for review-round snapshots; remove it from the landing candidate's message." }
+		if ($fields.HasPrivateProjectLine) {
+			return [pscustomobject] @{ Code = 'inventory.round-evaluation-failed'; Message = "The message of the landing candidate $engineHead carries a Private-Project line, a field reserved for review-round snapshots; remove it from the landing candidate's message." }
 		}
 		$engineMergeBase = if ($engineSide) { (Invoke-InventoryGit @('merge-base', $EngineBase, $engineHead)).Stdout.Trim() } else { '' }
-		if ($coretideSide) {
-			$clone = Get-AgentCoretideRepository $Root
-			if ($null -eq $clone) { throw "'$Root' holds no Coretide clone for the Coretide candidate." }
-			$coretideHead = (Invoke-ReviewChainGit $clone @('rev-parse', '--verify', "$CoretideCandidate^{commit}") $false).Stdout.Trim()
-			if ((Invoke-ReviewChainGit $clone @('rev-parse', '--verify', 'HEAD^{commit}') $false).Stdout.Trim() -cne $coretideHead) { throw "The Coretide candidate $coretideHead is not the clone's HEAD." }
-			$coretideBase = if (-not [string]::IsNullOrEmpty($CoretideBase)) { $CoretideBase } else { (Invoke-ReviewChainGit $clone @('merge-base', $coretideHead, '@{upstream}') $false).Stdout.Trim() }
-			$script:Coretide = @{ Root = $clone; BaselineSha = $coretideBase; HeadSha = $coretideHead; HeadPaths = $null }
+		if ($hasPrivateCandidates) {
+			$liveByName = @{}
+			foreach ($repo in @(Get-AgentPrivateProjectRepositories $Root)) { $liveByName[$repo.Name] = $repo }
+			foreach ($projName in @($PrivateCandidates.get_Keys() | Sort-Object -CaseSensitive)) {
+				if (-not $liveByName.ContainsKey($projName)) { throw "'$Root' holds no private project clone '$projName' for the candidate." }
+				$repo = $liveByName[$projName]
+				$candSha = $PrivateCandidates[$projName]
+				$projHead = (Invoke-ReviewChainGit $repo.Root @('rev-parse', '--verify', "$candSha^{commit}") $false).Stdout.Trim()
+				if ((Invoke-ReviewChainGit $repo.Root @('rev-parse', '--verify', 'HEAD^{commit}') $false).Stdout.Trim() -cne $projHead) { throw "The private project candidate $projHead for '$projName' is not the clone's HEAD." }
+				$projBase = if ($null -ne $LandedPrivateBases -and $LandedPrivateBases.ContainsKey($projName) -and -not [string]::IsNullOrEmpty($LandedPrivateBases[$projName])) { $LandedPrivateBases[$projName] } else { (Invoke-ReviewChainGit $repo.Root @('merge-base', $projHead, '@{upstream}') $false).Stdout.Trim() }
+				$script:PrivateProjects[$projName] = @{ Name = $projName; Prefix = $repo.Prefix; Root = $repo.Root; BaselineSha = $projBase; HeadSha = $projHead; HeadPaths = $null }
+			}
 		}
 		if ($null -ne $SavePlanAuthorizedPaths) {
 			$reviewed = [Collections.Generic.List[object]]::new()
@@ -1119,16 +1161,18 @@ function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [s
 				$script:BaselineSha = $engineMergeBase
 				foreach ($row in (Get-InventoryRawRow $script:BaselineSha $script:HeadSha)) { $reviewed.Add([pscustomobject] @{ status = $row.Status; path = $row.Path; currentMode = $row.DestinationMode }) }
 			}
-			if ($coretideSide) {
-				Enter-CoretideSide
-				try { foreach ($row in (Get-InventoryRawRow $script:BaselineSha $script:HeadSha)) { $reviewed.Add([pscustomobject] @{ status = $row.Status; path = $script:CoretidePrefix + $row.Path; currentMode = $row.DestinationMode }) } }
-				finally { Exit-CoretideSide }
+			foreach ($project in $script:PrivateProjects.get_Values()) {
+				Enter-PrivateProjectSide $project
+				try { foreach ($row in (Get-InventoryRawRow $script:BaselineSha $script:HeadSha)) { $reviewed.Add([pscustomobject] @{ status = $row.Status; path = $project.Prefix + $row.Path; currentMode = $row.DestinationMode }) } }
+				finally { Exit-PrivateProjectSide }
 			}
-			# Only the supplied sides' authorized paths, so a save spanning both repositories passes each landing script.
+			# Only the supplied sides' authorized paths, so a save spanning multiple repositories passes each landing script.
 			$sidePaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 			foreach ($path in $SavePlanAuthorizedPaths) {
-				$coretidePath = $path.StartsWith($script:CoretidePrefix, [StringComparison]::Ordinal)
-				if (($coretidePath -and $coretideSide) -or (-not $coretidePath -and $engineSide)) { [void] $sidePaths.Add($path) }
+				if ($path -cmatch '^Projects/([^/]+)/') {
+					if ($hasPrivateCandidates -and $PrivateCandidates.Contains($Matches[1])) { [void] $sidePaths.Add($path) }
+				}
+				elseif ($engineSide) { [void] $sidePaths.Add($path) }
 			}
 			if (Test-SavePlanOnlyReviewedRows $reviewed $sidePaths) { return $null }
 		}
@@ -1140,7 +1184,22 @@ function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [s
 		# The tier the last non-sweep round recorded, so /adversarial-review is owed as the step script owes it.
 		$tier = 0
 		foreach ($round in $chain.Rounds) { if ($round.Tier -gt 0) { $tier = $round.Tier } }
-		$at = Get-ReviewRoundState -RepositoryRoot $Root -Chain $chain -Baseline $baseline -Head $engineHead -Tier $tier -Landing
+		$stateParams = @{
+			RepositoryRoot = $Root
+			Chain = $chain
+			Baseline = $baseline
+			Head = $engineHead
+			Tier = $tier
+			Landing = $true
+			FrozenPrivateProjects = if ($hasPrivateCandidates) {
+				[object[]]@($script:PrivateProjects.get_Values() | ForEach-Object {
+					[pscustomobject]@{ Name = $_.Name; Snapshot = $_.HeadSha; Baseline = $_.BaselineSha }
+				})
+			} else {
+				[object[]]@()
+			}
+		}
+		$at = Get-ReviewRoundState @stateParams
 		if ($null -ne $at.Failure) {
 			return [pscustomobject] @{ Code = 'inventory.round-evaluation-failed'; Message = "The review rounds could not be evaluated at the landing candidate: $($at.Failure)" }
 		}
@@ -1155,33 +1214,71 @@ function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [s
 }
 
 # Test-ReviewRoundCoverage -RepositoryRoot <engine worktree> [-EngineBase <commit> -EngineCandidate <commit>]
-# [-CoretideCandidate <commit>] [-SavePlanPaths '<comma-separated paths>']: nothing when no review is owed for the
-# landing candidate, else an object with the refusal's Code and its Message.
+# [-PrivateProjectCandidate @('<Name>=<commit>', ...)] [-SavePlanPaths @('<path>', ...)]: nothing when no
+# review is owed for the landing candidate, else an object with the refusal's Code and its Message.
 function Test-ReviewRoundCoverage {
 	[CmdletBinding()]
 	param(
 		[Parameter(Mandatory)][string] $RepositoryRoot,
 		[string] $EngineBase,
 		[string] $EngineCandidate,
-		[string] $CoretideCandidate,
-		[string] $SavePlanPaths
+		[string[]] $PrivateProjectCandidate,
+		[string[]] $SavePlanPaths,
+		[string[]] $LandedPrivateProjectBase
 	)
 
 	$ErrorActionPreference = 'Stop'
+	$canonicalRoot = Get-AgentCanonicalPath $RepositoryRoot
 	$authorized = $null
-	if (-not [string]::IsNullOrWhiteSpace($SavePlanPaths)) {
+	if ($null -ne $SavePlanPaths -and @($SavePlanPaths).Count -gt 0 -and -not (@($SavePlanPaths).Count -eq 1 -and [string]::IsNullOrWhiteSpace($SavePlanPaths[0]))) {
+		$privateNames = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+		foreach ($repo in @(Get-AgentPrivateProjectRepositories $canonicalRoot)) { [void] $privateNames.Add($repo.Name) }
 		$saveError = $null
-		$authorized = Get-SavePlanAuthorizedPaths $SavePlanPaths ([ref] $saveError)
+		$authorized = Get-SavePlanAuthorizedPaths $SavePlanPaths $privateNames ([ref] $saveError)
 		if ($null -eq $authorized) { return [pscustomobject] @{ Code = 'inventory.save-plan-paths-invalid'; Message = $saveError } }
 	}
-	return Get-ReviewRoundCoverageFailure (Get-AgentCanonicalPath $RepositoryRoot) $EngineBase $EngineCandidate $CoretideCandidate $authorized
+	$privateMap = [ordered]@{}
+	foreach ($entry in @($PrivateProjectCandidate)) {
+		if ([string]::IsNullOrWhiteSpace($entry)) { continue }
+		$match = [regex]::Match($entry, '^([A-Za-z0-9._-]+)=(.+)$')
+		if (-not $match.Success) {
+			return [pscustomobject] @{ Code = 'inventory.private-project-candidate-invalid'; Message = "Invalid -PrivateProjectCandidate entry '$entry'; expected '<Name>=<commit>'." }
+		}
+		$projName = $match.Groups[1].Value
+		if ($privateMap.Contains($projName)) {
+			return [pscustomobject] @{ Code = 'inventory.private-project-candidate-invalid'; Message = "Duplicate -PrivateProjectCandidate entry for project '$projName'." }
+		}
+		$privateMap[$projName] = $match.Groups[2].Value
+	}
+	$landedBaseMap = @{}
+	foreach ($entry in @($LandedPrivateProjectBase)) {
+		if ([string]::IsNullOrWhiteSpace($entry)) { continue }
+		$match = [regex]::Match($entry, '^([A-Za-z0-9._-]+)=([0-9a-fA-F]{40})$')
+		if (-not $match.Success) {
+			return [pscustomobject] @{ Code = 'inventory.landed-private-project-commit-invalid'; Message = "Invalid -LandedPrivateProjectBase entry '$entry'; expected '<Name>=<40-hex-sha>'." }
+		}
+		$projName = $match.Groups[1].Value
+		if ($landedBaseMap.ContainsKey($projName)) {
+			return [pscustomobject] @{ Code = 'inventory.landed-private-project-commit-invalid'; Message = "Duplicate -LandedPrivateProjectBase entry for project '$projName'." }
+		}
+		$landedBaseMap[$projName] = $match.Groups[2].Value.ToLowerInvariant()
+	}
+	return Get-ReviewRoundCoverageFailure $canonicalRoot $EngineBase $EngineCandidate $privateMap $authorized $landedBaseMap
 }
 
-# The Baseline, Coretide-Snapshot, and Coretide-Baseline lines of a commit's message, each null when absent.
+# The Baseline and Private-Project lines of a review-round snapshot commit, plus whether any commit message carries a
+# Private-Project line. Non-snapshot commits never supply trailer snapshots or baselines.
 function Get-InventoryRoundField([string] $Sha) {
 	$message = (Invoke-InventoryGit @('show', '-s', '--format=%B', $Sha)).Stdout
-	$field = { param([string] $Name) $m = [regex]::Match($message, "(?m)^$([regex]::Escape($Name)): ([0-9a-f]{40})\r?$"); if ($m.Success) { $m.Groups[1].Value } else { $null } }
-	return [pscustomobject] @{ Baseline = & $field 'Baseline'; CoretideSnapshot = & $field 'Coretide-Snapshot'; CoretideBaseline = & $field 'Coretide-Baseline' }
+	$hasPrivateProjectLine = [regex]::IsMatch($message, '(?m)^Private-Project:')
+	$parsed = ConvertFrom-ReviewRoundMessage $message
+	$isReviewRoundSnapshot = ($null -ne $parsed -and -not $parsed.IsClose)
+	return [pscustomobject] @{
+		Baseline = $(if ($isReviewRoundSnapshot) { $parsed.Baseline } else { $null })
+		PrivateProjects = $(if ($isReviewRoundSnapshot) { $parsed.PrivateProjects } else { [ordered]@{} })
+		HasPrivateProjectLine = $hasPrivateProjectLine
+		IsReviewRoundSnapshot = $isReviewRoundSnapshot
+	}
 }
 
 # One side's entries from DiffBase to the head, untracked entries included. On a -Since run (Since holds the round
@@ -1336,11 +1433,12 @@ function Get-SessionChangeInventory {
 		[switch] $SinceLastRound,
 		[switch] $Landing,
 		[switch] $EmitManifest,
-		[string] $SavePlanPaths,
-		[string] $LandedCoretideCommit,
+		[string[]] $SavePlanPaths,
+		[string[]] $LandedPrivateProjectCommit,
 		# Module-only: entries, counts, and triggers describe the diff from this commit (a review-round snapshot) to
 		# the head, kept to session paths, with the comment-text-only rule (Get-ChangeWorkflowSteps.ps1 header).
 		[string] $Since,
+		[object[]] $FrozenPrivateProjects,
 		[ref] $Envelope
 	)
 
@@ -1349,18 +1447,19 @@ function Get-SessionChangeInventory {
 	$script:BaselineSha = ''
 	$script:HeadSha = ''
 	$script:HeadPaths = $null
-	# The session Coretide clone's Root, BaselineSha, HeadSha, and HeadPaths, or null; Enter-CoretideSide swaps them in.
-	$script:Coretide = $null
+	# Ordered map of Name -> { Name, Prefix, Root, BaselineSha, HeadSha, HeadPaths }; Enter-PrivateProjectSide swaps one in.
+	$script:PrivateProjects = [ordered]@{}
+	$script:ActivePrivateProject = $null
 	$script:EngineSide = $null
 
 	$result = [pscustomobject][ordered]@{
-		schemaVersion = 'broken-engine-session-change-inventory/v2'
+		schemaVersion = 'broken-engine-session-change-inventory/v4'
 		status = 'error'
 		code = 'internal.error'
 		message = 'Session change inventory did not run.'
 		baselineSha = $null
 		headSha = $null
-		coretide = $null
+		privateProjects = [ordered]@{}
 		entries = @()
 		counts = $null
 		triggers = $null
@@ -1377,12 +1476,12 @@ function Get-SessionChangeInventory {
 		$prefixConflict = $PSBoundParameters.ContainsKey('PathPrefix') -and ($Landing -or $EmitManifest)
 		$coherenceConflict = $CoherenceOnly -and ($Landing -or $EmitManifest)
 		$savePlanConflict = $PSBoundParameters.ContainsKey('SavePlanPaths') -and -not $Landing
-		$landedCoretide = $PSBoundParameters.ContainsKey('LandedCoretideCommit')
-		$landedCoretideConflict = $landedCoretide -and -not $Landing
+		$landedPrivate = $PSBoundParameters.ContainsKey('LandedPrivateProjectCommit') -and @($LandedPrivateProjectCommit | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }).Count -gt 0
+		$landedPrivateConflict = $landedPrivate -and -not $Landing
 		$sinceConflict = $PSBoundParameters.ContainsKey('Since') -and ($Regions -or $Landing -or $EmitManifest)
 		$sinceLastRoundConflict = $SinceLastRound -and ($Landing -or $EmitManifest -or $PSBoundParameters.ContainsKey('Since'))
-		if (($Regions -and $Landing) -or $manifestConflict -or $prefixConflict -or $coherenceConflict -or $savePlanConflict -or $landedCoretideConflict -or $sinceConflict -or $sinceLastRoundConflict) {
-			$message = if ($manifestConflict) { 'The -EmitManifest mode is exclusive with -Regions, -Landing, -Head, -IncludeUntracked, and -UntrackedPath.' } elseif ($prefixConflict) { 'The -PathPrefix filter is exclusive with -Landing and -EmitManifest.' } elseif ($coherenceConflict) { 'The -CoherenceOnly filter is exclusive with -Landing and -EmitManifest.' } elseif ($savePlanConflict) { 'The -SavePlanPaths option is valid only with -Landing.' } elseif ($landedCoretideConflict) { 'The -LandedCoretideCommit option is valid only with -Landing.' } elseif ($sinceConflict) { 'The -Since option is exclusive with -Regions, -Landing, and -EmitManifest.' } elseif ($sinceLastRoundConflict) { 'The -SinceLastRound filter is exclusive with -Landing, -EmitManifest, and -Since.' } else { 'Supply at most one of -Regions and -Landing.' }
+		if (($Regions -and $Landing) -or $manifestConflict -or $prefixConflict -or $coherenceConflict -or $savePlanConflict -or $landedPrivateConflict -or $sinceConflict -or $sinceLastRoundConflict) {
+			$message = if ($manifestConflict) { 'The -EmitManifest mode is exclusive with -Regions, -Landing, -Head, -IncludeUntracked, and -UntrackedPath.' } elseif ($prefixConflict) { 'The -PathPrefix filter is exclusive with -Landing and -EmitManifest.' } elseif ($coherenceConflict) { 'The -CoherenceOnly filter is exclusive with -Landing and -EmitManifest.' } elseif ($savePlanConflict) { 'The -SavePlanPaths option is valid only with -Landing.' } elseif ($landedPrivateConflict) { 'The -LandedPrivateProjectCommit option is valid only with -Landing.' } elseif ($sinceConflict) { 'The -Since option is exclusive with -Regions, -Landing, and -EmitManifest.' } elseif ($sinceLastRoundConflict) { 'The -SinceLastRound filter is exclusive with -Landing, -EmitManifest, and -Since.' } else { 'Supply at most one of -Regions and -Landing.' }
 			return Set-InventoryOutcome $result 'blocked' 'inventory.mode-conflict' $message
 		}
 		$script:Root = Get-AgentCanonicalPath $RepositoryRoot
@@ -1404,8 +1503,10 @@ function Get-SessionChangeInventory {
 		}
 		$savePlanAuthorizedPaths = $null
 		if ($PSBoundParameters.ContainsKey('SavePlanPaths')) {
+			$privateNames = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+			foreach ($repo in @(Get-AgentPrivateProjectRepositories $script:Root)) { [void] $privateNames.Add($repo.Name) }
 			$savePlanError = $null
-			$savePlanAuthorizedPaths = Get-SavePlanAuthorizedPaths $SavePlanPaths ([ref] $savePlanError)
+			$savePlanAuthorizedPaths = Get-SavePlanAuthorizedPaths $SavePlanPaths $privateNames ([ref] $savePlanError)
 			if ($null -eq $savePlanAuthorizedPaths) {
 				return Set-InventoryOutcome $result 'blocked' 'inventory.save-plan-paths-invalid' $savePlanError
 			}
@@ -1503,59 +1604,127 @@ function Get-SessionChangeInventory {
 		$roundPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 		$entries = Get-InventorySideEntry $diffBase $headSha $workingTreeHead ([object[]] $untrackedEntries) $sinceSide $roundPaths
 		$headFields = if ($workingTreeHead) { $null } else { Get-InventoryRoundField $headSha }
-		$coretideRegions = [Collections.Generic.List[object]]::new()
-		$coretideRoot = Get-AgentCoretideRepository $script:Root
-		if ($null -ne $coretideRoot) {
-			$script:Coretide = @{ Root = $coretideRoot; BaselineSha = ''; HeadSha = ''; HeadPaths = $null }
-			Enter-CoretideSide
+		$landedPrivateMap = @{}
+		if ($landedPrivate) {
+			foreach ($spec in @($LandedPrivateProjectCommit)) {
+				if ([string]::IsNullOrWhiteSpace($spec)) { continue }
+				$m = [regex]::Match($spec, '^([A-Za-z0-9._-]+)=([0-9a-fA-F]{40})$')
+				if (-not $m.Success) {
+					return Set-InventoryOutcome $result 'blocked' 'inventory.landed-private-project-commit-invalid' "Invalid -LandedPrivateProjectCommit entry '$spec'; expected '<Name>=<40-hex-sha>'."
+				}
+				$pName = $m.Groups[1].Value
+				if ($landedPrivateMap.ContainsKey($pName)) {
+					return Set-InventoryOutcome $result 'blocked' 'inventory.landed-private-project-commit-invalid' "Duplicate -LandedPrivateProjectCommit entry for project '$pName'."
+				}
+				$landedPrivateMap[$pName] = $m.Groups[2].Value.ToLowerInvariant()
+			}
+		}
+		$privateRegions = [Collections.Generic.List[object]]::new()
+		$livePrivateRepos = @(Get-AgentPrivateProjectRepositories $script:Root)
+		$livePrivateByName = @{}
+		foreach ($repo in $livePrivateRepos) { $livePrivateByName[$repo.Name] = $repo }
+		foreach ($pName in $landedPrivateMap.get_Keys()) {
+			if (-not $livePrivateByName.ContainsKey($pName)) {
+				return Set-InventoryOutcome $result 'blocked' 'inventory.landed-private-project-commit-invalid' "No private project clone '$pName' exists in '$($script:Root)' for -LandedPrivateProjectCommit."
+			}
+		}
+		# Freeze private-project membership on review-round snapshot heads or when explicit captured membership is
+		# supplied (provisional round planning): read ONLY the listed private projects (never falling back to live
+		# HEAD for a clone added after the freeze). Ordinary heads and working-tree inventories read all live clones.
+		$useFrozenPrivate = $PSBoundParameters.ContainsKey('FrozenPrivateProjects')
+		$frozenPrivateMap = [ordered]@{}
+		if ($useFrozenPrivate) {
+			foreach ($fp in @($FrozenPrivateProjects)) {
+				if ($null -eq $fp) { continue }
+				$snapSha = if ($fp.PSObject.Properties.Name -ccontains 'Snapshot' -and $fp.Snapshot) { [string]$fp.Snapshot } else { [string]$fp.Commit }
+				$frozenPrivateMap[[string]$fp.Name] = [pscustomobject] @{ Name = [string]$fp.Name; Snapshot = $snapSha; Baseline = [string]$fp.Baseline }
+			}
+		}
+		$projectsToInventory = [Collections.Generic.List[object]]::new()
+		if ($useFrozenPrivate) {
+			$frozenNames = [string[]]@($frozenPrivateMap.get_Keys())
+			[Array]::Sort($frozenNames, [StringComparer]::Ordinal)
+			foreach ($pName in $frozenNames) {
+				if (-not $livePrivateByName.ContainsKey($pName)) {
+					return Set-InventoryOutcome $result 'blocked' 'inventory.head-unresolved' "The private project '$pName' listed in captured snapshot membership is not present in '$($script:Root)'."
+				}
+				$projectsToInventory.Add($livePrivateByName[$pName])
+			}
+		}
+		elseif (-not $workingTreeHead -and $headFields.IsReviewRoundSnapshot) {
+			$frozenNames = [string[]]@($headFields.PrivateProjects.get_Keys())
+			[Array]::Sort($frozenNames, [StringComparer]::Ordinal)
+			foreach ($pName in $frozenNames) {
+				if (-not $livePrivateByName.ContainsKey($pName)) {
+					return Set-InventoryOutcome $result 'blocked' 'inventory.head-unresolved' "The private project '$pName' listed in review-round snapshot $headSha is not present in '$($script:Root)'."
+				}
+				$projectsToInventory.Add($livePrivateByName[$pName])
+			}
+		}
+		else {
+			foreach ($repo in $livePrivateRepos) { $projectsToInventory.Add($repo) }
+		}
+		$landedPrivateBases = @{}
+		foreach ($repo in $projectsToInventory) {
+			$pName = $repo.Name
+			$headTrailer = if ($useFrozenPrivate) { $frozenPrivateMap[$pName] } elseif ($null -ne $headFields -and $headFields.IsReviewRoundSnapshot -and $headFields.PrivateProjects.Contains($pName)) { $headFields.PrivateProjects[$pName] } else { $null }
+			$sinceTrailer = if ($sinceSha -and $sinceFields.IsReviewRoundSnapshot -and $sinceFields.PrivateProjects.Contains($pName)) { $sinceFields.PrivateProjects[$pName] } else { $null }
+			$isLandedProject = $landedPrivateMap.ContainsKey($pName)
+			$projectState = @{ Name = $pName; Prefix = $repo.Prefix; Root = $repo.Root; BaselineSha = ''; HeadSha = ''; HeadPaths = $null }
+			$script:PrivateProjects[$pName] = $projectState
+			Enter-PrivateProjectSide $projectState
 			try {
-				# A review-round head's Coretide-Baseline is the merge base its snapshot froze, so a later rebase of the
-				# clone onto upstream never reads as a session change at that snapshot.
-				if (-not $landedCoretide) { $coretideSessionBaseline = if ($null -ne $headFields -and $null -ne $headFields.CoretideBaseline) { $headFields.CoretideBaseline } else { (Invoke-InventoryGit @('merge-base', 'HEAD', '@{upstream}')).Stdout.Trim() } }
-				# With a commit-valued engine head the clone's HEAD, or the Coretide snapshot a review-round head names,
-				# stands for its side and its working tree is left out.
+				if ($workingTreeHead -or $null -eq $headTrailer) {
+					$unbornCheck = Invoke-InventoryGit @('rev-parse', '--verify', '--quiet', 'HEAD^{commit}') $true
+					if ($unbornCheck.ExitCode -ne 0) {
+						return Set-InventoryOutcome $result 'blocked' 'inventory.unborn-head' "The private project repository '$pName' has no initial commit (unborn HEAD): '$($repo.Root)'."
+					}
+				}
+				if (-not $isLandedProject) {
+					$projectSessionBaseline = if ($null -ne $headTrailer) { $headTrailer.Baseline } else { (Invoke-InventoryGit @('merge-base', 'HEAD', '@{upstream}')).Stdout.Trim() }
+				}
 				if (-not $workingTreeHead) {
-					$coretideHead = if ($null -ne $headFields.CoretideSnapshot) { "$($headFields.CoretideSnapshot)^{commit}" } else { 'HEAD^{commit}' }
-					$coretideHeadRun = Invoke-InventoryGit @('rev-parse', '--verify', '--quiet', $coretideHead) $true
-					if ($coretideHeadRun.ExitCode -ne 0) {
-						return Set-InventoryOutcome $result 'blocked' 'inventory.head-unresolved' "The Coretide head does not resolve to a commit in the clone: '$coretideHead'."
+					$projectHead = if ($null -ne $headTrailer) { "$($headTrailer.Snapshot)^{commit}" } else { 'HEAD^{commit}' }
+					$projectHeadRun = Invoke-InventoryGit @('rev-parse', '--verify', '--quiet', $projectHead) $true
+					if ($projectHeadRun.ExitCode -ne 0) {
+						return Set-InventoryOutcome $result 'blocked' 'inventory.head-unresolved' "The private project '$pName' head does not resolve to a commit in its clone: '$projectHead'."
 					}
-					$script:HeadSha = $coretideHeadRun.Stdout.Trim()
+					$script:HeadSha = $projectHeadRun.Stdout.Trim()
 				}
-				if ($landedCoretide) {
-					# Only the head itself: a clone that moved past the landed commit holds later bytes its parent's diff
-					# would report as that commit's.
-					if ($LandedCoretideCommit -cne $script:HeadSha) {
-						return Set-InventoryOutcome $result 'blocked' 'inventory.landed-coretide-commit-invalid' "The landed Coretide commit '$LandedCoretideCommit' is not the Coretide head $($script:HeadSha)."
+				if ($isLandedProject) {
+					$expectedLanded = $landedPrivateMap[$pName]
+					if ($expectedLanded -cne $script:HeadSha) {
+						return Set-InventoryOutcome $result 'blocked' 'inventory.landed-private-project-commit-invalid' "The landed private project commit '$expectedLanded' for '$pName' is not its clone head $($script:HeadSha)."
 					}
-					$coretideSessionBaseline = (Invoke-InventoryGit @('rev-parse', '--verify', "$($script:HeadSha)^1")).Stdout.Trim()
+					$projectSessionBaseline = (Invoke-InventoryGit @('rev-parse', '--verify', "$($script:HeadSha)^1")).Stdout.Trim()
 				}
-				$script:BaselineSha = if ($sinceSha -and $null -ne $sinceFields.CoretideSnapshot) { $sinceFields.CoretideSnapshot } else { $coretideSessionBaseline }
-				$script:Coretide.BaselineSha = $script:BaselineSha
-				$script:Coretide.HeadSha = $script:HeadSha
-				$coretideUntracked = @()
+				$script:BaselineSha = if ($sinceSha -and $null -ne $sinceTrailer) { $sinceTrailer.Snapshot } else { $projectSessionBaseline }
+				$projectState.BaselineSha = $script:BaselineSha
+				$projectState.HeadSha = $script:HeadSha
+				if ($isLandedProject) { $landedPrivateBases[$pName] = $script:BaselineSha }
+				$projectUntracked = @()
 				if ($workingTreeHead) {
 					$unlistedReference = 0
-					$coretideUntracked = @(Get-InventoryUntrackedEntry $IncludeUntracked.IsPresent $hasUntrackedFilter $untrackedFilter $script:CoretidePrefix ([ref] $unlistedReference))
+					$projectUntracked = @(Get-InventoryUntrackedEntry $IncludeUntracked.IsPresent $hasUntrackedFilter $untrackedFilter $repo.Prefix ([ref] $unlistedReference))
 					$unlistedUntracked += $unlistedReference
 				}
 				if ($Regions) {
-					foreach ($region in (Get-RegionTable $script:BaselineSha $script:HeadSha ([object[]] $coretideUntracked))) {
-						$region.path = $script:CoretidePrefix + $region.path
-						$coretideRegions.Add($region)
+					foreach ($region in (Get-RegionTable $script:BaselineSha $script:HeadSha ([object[]] $projectUntracked))) {
+						$region.path = $repo.Prefix + $region.path
+						$privateRegions.Add($region)
 					}
 				}
-				$coretideSince = if ($sinceSha) { [pscustomobject] @{ Baseline = $sinceFields.CoretideBaseline; SessionBaseline = $coretideSessionBaseline } } else { $null }
-				$coretideRoundPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-				foreach ($entry in (Get-InventorySideEntry $script:BaselineSha $script:HeadSha $workingTreeHead ([object[]] $coretideUntracked) $coretideSince $coretideRoundPaths)) {
-					$entries.Add((Add-CoretidePrefix $entry))
+				$projectSince = if ($sinceSha) { [pscustomobject] @{ Baseline = $(if ($null -ne $sinceTrailer) { $sinceTrailer.Baseline } else { $null }); SessionBaseline = $projectSessionBaseline } } else { $null }
+				$projectRoundPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+				foreach ($entry in (Get-InventorySideEntry $script:BaselineSha $script:HeadSha $workingTreeHead ([object[]] $projectUntracked) $projectSince $projectRoundPaths)) {
+					$entries.Add((Add-PrivateProjectPrefix $entry $repo.Prefix))
 				}
-				foreach ($path in $coretideRoundPaths) { [void] $roundPaths.Add($script:CoretidePrefix + $path) }
+				foreach ($path in $projectRoundPaths) { [void] $roundPaths.Add($repo.Prefix + $path) }
 			}
-			finally { Exit-CoretideSide }
-			$result.coretide = [pscustomobject][ordered]@{
-				baselineSha = $coretideSessionBaseline
-				headSha = if ($workingTreeHead) { $null } else { $script:Coretide.HeadSha }
+			finally { Exit-PrivateProjectSide }
+			$result.privateProjects[$pName] = [pscustomobject][ordered]@{
+				baselineSha = $projectSessionBaseline
+				headSha = if ($workingTreeHead) { $null } else { $projectState.HeadSha }
 			}
 		}
 		$sorted = [Collections.Generic.List[object]]::new($entries)
@@ -1610,7 +1779,7 @@ function Get-SessionChangeInventory {
 		$regionList = [Collections.Generic.List[object]]::new()
 		if ($Regions) {
 			$regionList = Get-RegionTable $baselineSha $headSha ([object[]] $untrackedEntries)
-			$regionList.AddRange($coretideRegions)
+			$regionList.AddRange($privateRegions)
 		}
 		if ($prefixes.Count -gt 0) {
 			$allRegions = $regionList
@@ -1628,8 +1797,7 @@ function Get-SessionChangeInventory {
 		$landingRefusal = $null
 		if ($Landing) {
 			$landingReference = $null
-			$landedCoretideBase = if ($landedCoretide -and $null -ne $script:Coretide) { $script:Coretide.BaselineSha } else { '' }
-			$result.landing = Get-LandingState $baselineSha $headSha ([ref] $landingReference) ([ref] $landingRefusal) $savePlanAuthorizedPaths $landedCoretideBase
+			$result.landing = Get-LandingState $baselineSha $headSha ([ref] $landingReference) ([ref] $landingRefusal) $savePlanAuthorizedPaths $landedPrivateBases
 			$landingTruncation = $landingReference
 		}
 

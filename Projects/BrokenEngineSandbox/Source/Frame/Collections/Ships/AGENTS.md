@@ -89,19 +89,25 @@ heading turn in `ShipBehaviours` follows the
   targeting and the Fighter beam in PostCollision read the current frame, after
   every ship's Update. Changing a read's source frame shifts CRC-visible
   behavior by one tick.
-- Each ship type's PostRender `PostRead` rejects an unknown controller, a
-  nonzero `pClientGuids` or `pGlobalIds` on a row that is not
-  `ShipController::kFleet`, and an AI direction that fails
-  `IsShipHeadingValid`; Interpolate `PostRead` rejects a heading that fails
-  `IsShipHeadingValid`. On build-local `Frame` reads (`ValidateShipKinematics`,
-  `Frame.cpp`), every ship row's horizontal position must be finite with
-  non-dying rows inside `engine::IsInsideCell`, Omni and Battleship heights must
-  equal their controller's `EffectiveShipFlightHeight` with velocity Z equal to
-  zero, Fighter heights must be finite and at or above
-  `EffectiveShipFlightHeight` (allowing terrain-raised Fighters) with velocity Z
-  passing `FightersPostRender::IsVerticalSpeedInRange` for both live and dying
-  rows, every ship row's velocity X and Y must be finite, and its full velocity
-  vector must satisfy `ValidateShipKinematics`'s finite squared-speed bound.
+- Each ship type's `PostRead` delegates shared single-collection checks to
+  `ValidateShipInterpolatePostRead` and `ValidateShipPostRenderPostRead`
+  (`ShipBehaviours.h`): Interpolate rejects headings failing
+  `IsShipHeadingValid` and positions failing `common::IsValidVector<true>`;
+  PostRender rejects unknown controllers, nonzero `pClientGuids` or `pGlobalIds`
+  on rows that are not `ShipController::kFleet`, AI directions failing
+  `IsShipHeadingValid`, velocities failing `common::IsValidVector<false>` or the
+  finite squared-speed bound, live rows whose horizontal speed exceeds
+  `kfMaximumLiveShipHorizontalSpeed`, and `pVecIslandDestinations` entries that
+  are neither `XMVectorZero()` nor a `common::IsValidVector<true>` position
+  inside the cell (`engine::IsInsideCell`). Each PostRender `PostRead` also
+  enforces its own velocity-Z rule (Fighter `IsVerticalSpeedInRange`, Omni and
+  Battleship zero), and `FightersPostRender::PostRead` rejects
+  `pVecDamageDirections` failing `common::IsValidVector<false>` or its
+  squared-length bound. On build-local `Frame` reads (`ValidateShipKinematics`,
+  `Frame.cpp`), non-dying ship rows must lie inside the cell
+  (`engine::IsInsideCell`), Omni and Battleship heights must equal their
+  controller's `EffectiveShipFlightHeight`, and Fighter heights must be at or
+  above `EffectiveShipFlightHeight` (allowing terrain-raised Fighters).
 - Path queries and the terrain-contact start snap use the ship type's clearance
   tier graph (`ShipTypeClearanceTier`, looked up via `NavigationTierData`),
   while `ComputeAiSteering` compares raw cell-elevation samples and
@@ -141,8 +147,9 @@ heading turn in `ShipBehaviours` follows the
   model-origin floor. Fighter-specific vertical speed steering, integration,
   floor enforcement, and dying-row descent follow `../Fighters/AGENTS.md`
   `## Behavior Invariants`. Omnis and Battleships stay at their spawn height
-  with no terrain rise and store velocity Z as 0 as PostRender Update's last
-  velocity write.
+  with no terrain rise and keep velocity Z at 0 (see
+  `BattleshipsPostRender::Update` and `OmnisPostRender::Update` for the
+  velocity-Z write order).
 - Ships taking horizontal terrain contact in PostRender Update sweep their disc
   from the previous to the current Interpolate position against the cell's
   elevation grid, blocked at the current position's height, and write the

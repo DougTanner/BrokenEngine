@@ -140,22 +140,77 @@ try {
 		Complete-PlanFile 1 'error' 'input.agent-cli-invalid' "Plan -AgentCli must be one of 'claude', 'codex', or 'agy': '$AgentCli'."
 	}
 
-	# A session Coretide clone carries a second Plans root, Projects/Coretide/Documents/Plans (Documents/Plans/AGENTS.md).
-	$coretideRepository = Get-AgentCoretideRepository $repositoryRoot
-	$coretidePlansRoot = if ($coretideRepository) { Get-AgentCanonicalPath (Join-Path $coretideRepository 'Documents\Plans') } else { $null }
+	# Each session private project clone carries a Plans root, Projects/<Name>/Documents/Plans (Documents/Plans/AGENTS.md).
+	$privateRepos = @(@(Get-AgentPrivateProjectRepositories $repositoryRoot) | ForEach-Object {
+		[pscustomobject]@{
+			Name = $_.Name
+			Prefix = $_.Prefix
+			Root = $_.Root
+			PlansRoot = Get-AgentCanonicalPath (Join-Path $_.Root 'Documents\Plans')
+		}
+	})
+	$primaryWorktreeRoot = $repositoryRoot
+	$worktreeList = @(Invoke-AgentGit @('-C', $repositoryRoot, 'worktree', 'list', '--porcelain'))
+	foreach ($wtLine in $worktreeList) {
+		if ($wtLine.StartsWith('worktree ', [StringComparison]::Ordinal)) {
+			$primaryWorktreeRoot = Get-AgentCanonicalPath $wtLine.Substring('worktree '.Length).Trim()
+			break
+		}
+	}
+	$primaryPrivateRepos = if ($primaryWorktreeRoot.Equals($repositoryRoot, [StringComparison]::OrdinalIgnoreCase)) {
+		@()
+	} else {
+		@(Get-AgentPrivateProjectRepositories $primaryWorktreeRoot)
+	}
+	$depPrivateRepos = [Collections.Generic.List[object]]::new()
+	$depPrivateByName = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::OrdinalIgnoreCase)
+	foreach ($repo in $privateRepos) {
+		$entry = [pscustomobject]@{
+			Name = $repo.Name
+			Prefix = $repo.Prefix
+			PlansRoots = [Collections.Generic.List[string]]::new([string[]]@($repo.PlansRoot))
+		}
+		$depPrivateRepos.Add($entry)
+		$depPrivateByName[$repo.Name] = $entry
+	}
+	foreach ($repo in $primaryPrivateRepos) {
+		$primaryPlansRoot = Get-AgentCanonicalPath (Join-Path $repo.Root 'Documents\Plans')
+		if ($depPrivateByName.ContainsKey($repo.Name)) {
+			$existing = $depPrivateByName[$repo.Name]
+			if (-not ($existing.PlansRoots | Where-Object { $_.Equals($primaryPlansRoot, [StringComparison]::OrdinalIgnoreCase) })) {
+				$existing.PlansRoots.Add($primaryPlansRoot)
+			}
+		} else {
+			$expectedPlansRoot = Get-AgentCanonicalPath (Join-Path $repositoryRoot "Projects\$($repo.Name)\Documents\Plans")
+			$roots = [Collections.Generic.List[string]]::new([string[]]@($expectedPlansRoot))
+			if (-not $primaryPlansRoot.Equals($expectedPlansRoot, [StringComparison]::OrdinalIgnoreCase)) {
+				$roots.Add($primaryPlansRoot)
+			}
+			$entry = [pscustomobject]@{
+				Name = $repo.Name
+				Prefix = $repo.Prefix
+				PlansRoots = $roots
+			}
+			$depPrivateRepos.Add($entry)
+			$depPrivateByName[$repo.Name] = $entry
+		}
+	}
 
 	$areaInput = $Area.Replace('\', '/').Trim()
 	$areaFull = if ([IO.Path]::IsPathFullyQualified($areaInput)) {
 		Get-AgentCanonicalPath $areaInput
-	} elseif ($areaInput -ceq 'Documents/Plans' -or $areaInput.StartsWith('Documents/Plans/', [StringComparison]::Ordinal) -or $areaInput.StartsWith('Projects/Coretide/Documents/Plans/', [StringComparison]::Ordinal)) {
+	} elseif ($areaInput -ceq 'Documents/Plans' -or $areaInput.StartsWith('Documents/Plans/', [StringComparison]::Ordinal) -or $areaInput -cmatch '^Projects/[^/]+/Documents/Plans(?:/|$)') {
 		Get-AgentCanonicalPath (Join-Path $repositoryRoot $areaInput)
 	} else {
 		Get-AgentCanonicalPath (Join-Path $plansRoot $areaInput)
 	}
-	$coretideArea = $null -ne $coretidePlansRoot -and (Test-PlanFileContained $areaFull $coretidePlansRoot)
-	$areaPlansRoot = if ($coretideArea) { $coretidePlansRoot } else { $plansRoot }
+	$targetPrivateRepo = $null
+	foreach ($repo in $privateRepos) {
+		if (Test-PlanFileContained $areaFull $repo.PlansRoot) { $targetPrivateRepo = $repo; break }
+	}
+	$areaPlansRoot = if ($null -ne $targetPrivateRepo) { $targetPrivateRepo.PlansRoot } else { $plansRoot }
 	if (-not (Test-PlanFileContained $areaFull $areaPlansRoot)) {
-		Complete-PlanFile 1 'error' 'input.area-outside-plans' "Plan -Area must resolve beneath Documents/Plans, or beneath Projects/Coretide/Documents/Plans when the session has a Coretide clone: '$Area'."
+		Complete-PlanFile 1 'error' 'input.area-outside-plans' "Plan -Area must resolve beneath Documents/Plans, or beneath a private project's Projects/<Name>/Documents/Plans: '$Area'."
 	}
 	if (-not (Test-Path -LiteralPath $areaFull -PathType Container)) {
 		# Git keeps no empty directory, so a documented area loses its directory with its last Plan.
@@ -186,27 +241,39 @@ try {
 	$bodyText = [IO.File]::ReadAllText($bodyFull)
 	foreach ($line in ((Get-AgentMarkdownSearchText $bodyText -KeepInlineCode) -split "\r\n|\n|\r")) {
 		if ($line -imatch '^##[ \t]+Sweep[ \t]*$') {
-			Complete-PlanFile 1 'error' 'input.sweep-not-allowed' 'Sweep specifications are not executable Plans; save them under Documents/Investigations/ or Projects/Coretide/Documents/Investigations/ instead of Documents/Plans/.'
+			Complete-PlanFile 1 'error' 'input.sweep-not-allowed' "Sweep specifications are not executable Plans; save them under Documents/Investigations/ or a private project's Documents/Investigations/ instead of Documents/Plans/."
 		}
 	}
 
 	$normalized = [Collections.Generic.List[string]]::new()
-	# `pwsh -File` hands every argument over as one literal string, so the required invocation form can
-	# only deliver several dependencies as one comma-separated token.
-	foreach ($dependency in (@($DependsOn) | ForEach-Object { $_ -split ',' })) {
+	$rawDependencies = @($DependsOn)
+	foreach ($dependency in $rawDependencies) {
 		if ([string]::IsNullOrWhiteSpace($dependency)) {
 			Complete-PlanFile 1 'error' 'input.depends-on-invalid' 'Every -DependsOn entry must be a Documents/Plans/**/*.md path; a blank entry is not one.'
 		}
 		$dependencyInput = $dependency.Replace('\', '/').Trim()
 		$dependencyFull = if ([IO.Path]::IsPathFullyQualified($dependencyInput)) { Get-AgentCanonicalPath $dependencyInput } else { Get-AgentCanonicalPath (Join-Path $repositoryRoot $dependencyInput) }
-		# A Coretide Plan may depend on an engine Plan, but an engine Plan's marker never names a Coretide Plan.
-		$coretideDependency = $coretideArea -and (Test-PlanFileContained $dependencyFull $coretidePlansRoot)
-		if ((-not $coretideDependency -and -not (Test-PlanFileContained $dependencyFull $plansRoot)) -or [IO.Path]::GetExtension($dependencyFull) -cne '.md') {
-			Complete-PlanFile 1 'error' 'input.depends-on-invalid' "Every -DependsOn entry must be a Documents/Plans/**/*.md path, or for a Coretide area also a Projects/Coretide/Documents/Plans/**/*.md path: '$dependency'."
+		# A private project Plan may depend on an engine Plan or any private project's Plan, but an engine Plan's marker never names a private project Plan.
+		$depPrivateRepo = $null
+		$depMatchedPlansRoot = $null
+		if ($null -ne $targetPrivateRepo) {
+			foreach ($repo in $depPrivateRepos) {
+				foreach ($candidateRoot in $repo.PlansRoots) {
+					if (Test-PlanFileContained $dependencyFull $candidateRoot) {
+						$depPrivateRepo = $repo
+						$depMatchedPlansRoot = $candidateRoot
+						break
+					}
+				}
+				if ($null -ne $depPrivateRepo) { break }
+			}
+		}
+		if (($null -eq $depPrivateRepo -and -not (Test-PlanFileContained $dependencyFull $plansRoot)) -or [IO.Path]::GetExtension($dependencyFull) -cne '.md') {
+			Complete-PlanFile 1 'error' 'input.depends-on-invalid' "Every -DependsOn entry must be a Documents/Plans/**/*.md path, or for a private project area also a Projects/<Name>/Documents/Plans/**/*.md path: '$dependency'."
 		}
 		# Resolving a path preserves the caller's casing, so the canonical prefix is prepended rather than carried
 		# over from the input; the remainder names a real file whose casing the caller owns.
-		$relative = if ($coretideDependency) { 'Projects/Coretide/Documents/Plans/' + (Get-PlanFileRelativePath $dependencyFull $coretidePlansRoot) } else { 'Documents/Plans/' + (Get-PlanFileRelativePath $dependencyFull $plansRoot) }
+		$relative = if ($null -ne $depPrivateRepo) { "$($depPrivateRepo.Prefix)Documents/Plans/" + (Get-PlanFileRelativePath $dependencyFull $depMatchedPlansRoot) } else { 'Documents/Plans/' + (Get-PlanFileRelativePath $dependencyFull $plansRoot) }
 		if (-not $normalized.Contains($relative)) { [void] $normalized.Add($relative) }
 	}
 
@@ -236,8 +303,8 @@ try {
 	[IO.File]::WriteAllText($targetFull, $marker + "`n" + $bodyText, [Text.UTF8Encoding]::new($false))
 	$result.written = $true
 	# WorktreeCli's Plan inventory is Git-backed, so stage only this new Plan while preserving every other index and worktree path.
-	if ($coretideArea) {
-		Invoke-AgentGit @('-C', $coretideRepository, 'add', '--', (':(literal)' + (Get-PlanFileRelativePath $targetFull $coretideRepository))) | Out-Null
+	if ($null -ne $targetPrivateRepo) {
+		Invoke-AgentGit @('-C', $targetPrivateRepo.Root, 'add', '--', (':(literal)' + (Get-PlanFileRelativePath $targetFull $targetPrivateRepo.Root))) | Out-Null
 	} else {
 		Invoke-AgentGit @('-C', $repositoryRoot, 'add', '--', (':(literal)' + $result.plan)) | Out-Null
 	}

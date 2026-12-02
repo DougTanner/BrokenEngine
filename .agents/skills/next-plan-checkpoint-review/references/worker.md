@@ -1,8 +1,8 @@
 # Next Plan Checkpoint Review Worker
 
 The run order and judgment rules for the dispatched reviewer. Step 1 is the
-shared evidence step all three lenses read from; steps 2-7 are the
-tooling-friction lens; steps 8-11 are the context-efficiency lens; steps 12-13
+shared evidence step all three lenses read from; steps 2-6 are the
+tooling-friction lens; steps 7-10 are the context-efficiency lens; steps 11-12
 are the isolation lens.
 
 ## Steps
@@ -23,17 +23,29 @@ are the isolation lens.
    read, synthesized span, findings, or summary block (safe reason in
    `Residuals`). Otherwise print only exit code, `checkpoint-span`,
    `context-envelope`, total in-span row count, and a bounded first page of
-   in-span rows (`[start, end]` minus `exclude`). Fetch remaining `[start, end]`
-   pages for steps 2-7 and 12-13 by rerunning `Get-TranscriptProjection.ps1`
-   without `-IncludeContextEnvelope` or temp files, applying the same in-memory
-   capture, `## Measurement states` `BLOCKED` gate, and bounded `[start, end]`
-   minus `exclude` slice. Done when path, span, initial in-span rows, and state
-   are in hand, or `BLOCKED`.
+   in-span rows (`[start, end]` minus `exclude`). Before applying any lens, take
+   this checkpoint's span `[start, end]`, excluded completed-handoff line
+   (`exclude`), and excluded `toolUseId` (`exclude-id`) from that
+   `checkpoint-span` row, retaining every other record in `[start, end]` and
+   applying the span and exclusions to friction and isolation records and, by
+   `toolUseId`, to context-efficiency `topResults`. Running the claim-exit
+   script and `/finalize-changes` happens after this dispatch and is outside
+   this review; `## Follow-up routing` in
+   `../../next-plan/references/run-checkpoint.md` and `/next-plan-review` own
+   those. Fetch remaining `[start, end]` pages for steps 2-6 and 11-12 by
+   rerunning `Get-TranscriptProjection.ps1` without `-IncludeContextEnvelope` or
+   temp files, applying the same in-memory capture, `## Measurement states`
+   `BLOCKED` gate, and bounded `[start, end]` minus `exclude` slice. Done when
+   path, span, initial in-span rows, and state are in hand (or `BLOCKED`) and no
+   finding or checked telemetry row comes from outside the span or from the
+   excluded handoff — except step 3's friction finding on step 1's own
+   measurement state, which the span does not exclude — including a run that
+   stopped before or without a claim.
 2. Report as friction: a bundled script errored, returned a malformed or
    contradictory result, or could not be run as documented; a workaround or
    deviation was needed; work was repeated because a skill's instructions were
    unclear, wrong, or contradicted repository state. Step 1's own measurement
-   state is in scope here even though it postdates step 6's span. Done when
+   state is in scope here even though it postdates step 1's span. Done when
    every such observation in the transcript span, plus that measurement state,
    is either a finding or excluded by step 4.
 3. For a `skipped` state (`## Measurement states` in
@@ -53,27 +65,14 @@ are the isolation lens.
 5. Classify a failure in a skill or script the claimed Plan itself changes as
    `active-change-blocker`, not a follow-up. Done when every friction finding
    carries a class.
-6. Before applying any lens, take this checkpoint's span `[start, end]`,
-   excluded completed-handoff line (`exclude`), and excluded `toolUseId`
-   (`exclude-id`) from step 1's `Get-TranscriptProjection.ps1`
-   `checkpoint-span` row. Retain every other record in `[start, end]`. Apply
-   the span and exclusions to friction and isolation records and, by
-   `toolUseId`, to context-efficiency `topResults`. Running the claim-exit
-   script and `/finalize-changes` happens after this dispatch and is outside
-   this review; `## Follow-up routing` in
-   `../../next-plan/references/run-checkpoint.md` and `/next-plan-review` own
-   those. Done when no finding or checked telemetry row comes from outside the
-   span or from the excluded handoff — except step 3's friction finding on
-   step 1's own measurement state, which the span does not exclude — including
-   a run that stopped before or without a claim.
-7. Precision guard: name in each friction finding the exact command or script
+6. Precision guard: name in each friction finding the exact command or script
    path, the observed output or malformed result, and the rework, workaround, or
    skipped step it forced. No citation, no finding. Done when every friction
    finding names all three, and the rest are dropped.
-8. Unless step 1 skipped context-efficiency, review every `topResults` row
+7. Unless step 1 skipped context-efficiency, review every `topResults` row
    marked `overThreshold: true` in step 1's `context-envelope` row. Other rows
    are context only. Done when every such row has been read or skipped.
-9. Identify each row's emitter from `toolName` and `inputSummary` (script,
+8. Identify each row's emitter from `toolName` and `inputSummary` (script,
    skill, or command) and read it in the tree. An `Agent`/`SendMessage`
    (Claude), `invoke_subagent` (`agy`), or bridged `Invoke-Codex.ps1` row is a
    subagent handoff emitted by that skill's return format; for bridged
@@ -81,18 +80,18 @@ are the isolation lens.
    from `Get-TranscriptProjection.ps1`'s `bridge-launch` and `bridge-delivery`
    (`findings=yes`) rows matching `toolUseId`, ignoring `bridge-stub` rows.
    Done when each row names an emitter or is unidentifiable.
-10. Classify each row, done when every row carries one class:
-    - `fixable-defect` — a bounded projection, a count plus the
-      decision-relevant rows, an explicit cap with a truncation flag, or a file
-      drop plus a receipt and selector would have carried the same decision. For
-      an isolation finding, the step 11 mechanism is that bounding. The landed
-      shape is `.agents/skills/next-plan/scripts/Get-NextPlanList.ps1`, which
-      folds a full Plan listing into counts plus the first rows.
-    - `necessary-evidence` — the manager's decision genuinely required the
-      content verbatim, so no bounding mechanism preserves it.
-    - `active-change-blocker` — the emitter is a script or skill the claimed
-      Plan itself changes.
-11. Precision guard: name in each context or isolation finding the emitting
+9. Classify each row, done when every row carries one class:
+   - `fixable-defect` — a bounded projection, a count plus the decision-relevant
+     rows, an explicit cap with a truncation flag, or a file drop plus a receipt
+     and selector would have carried the same decision. For an isolation
+     finding, the step 10 mechanism is that bounding. The landed shape is
+     `.agents/skills/next-plan/scripts/Get-NextPlanList.ps1`, which folds a full
+     Plan listing into counts plus the first rows.
+   - `necessary-evidence` — the manager's decision genuinely required the
+     content verbatim, so no bounding mechanism preserves it.
+   - `active-change-blocker` — the emitter is a script or skill the claimed Plan
+     itself changes.
+10. Precision guard: name in each context or isolation finding the emitting
     invocation and one concrete bounding mechanism — for an isolation finding,
     the role from the Change Workflow delegation role table that could have
     consumed the content instead, or the path plus selector that should have
@@ -100,7 +99,7 @@ are the isolation lens.
     `../../../references/subagent-handoff.md`. No named emitter and mechanism,
     no finding. Done when every such finding names both, and the rest are
     dropped.
-12. Select records from step 1's in-span projection rows (script header owns row
+11. Select records from step 1's in-span projection rows (script header owns row
     shapes; use step 1's paging rule for remaining pages), never reading the
     transcript whole-file. Consume `checkpoint-span` and `bridge-*` directly,
     ignore `bridge-stub`, and never assume the tool is named `Task`.
@@ -120,13 +119,13 @@ are the isolation lens.
     non-exempt.
 
     For `match` rows, the emitter is main's active skill instruction and the
-    step 11 mechanism is that brief's role, or for a public subagent `SKILL.md`
+    step 10 mechanism is that brief's role, or for a public subagent `SKILL.md`
     read, the path plus `##` selector that should have replaced it. Done when
-    each such in-span item is a finding or excluded by step 13.
-13. Exclude from isolation, beyond `## Rules`: content main's decision required
-    verbatim (`necessary-evidence` in step 10 even without a measured row) and a
+    each such in-span item is a finding or excluded by step 12.
+12. Exclude from isolation, beyond `## Rules`: content main's decision required
+    verbatim (`necessary-evidence` in step 9 even without a measured row) and a
     Plan body, execution card, or user-facing text main must approve or present.
-    Done when each remaining finding has a step 10 class and passes step 11.
+    Done when each remaining finding has a step 9 class and passes step 10.
 
 ## Rules
 

@@ -159,7 +159,7 @@ try {
 				Write-Text $files[0] $rowsSessionConflict
 				Add-Commit $c.Seed @{ 'Notes/rows.md' = $rowsPrimaryConflict }
 				Add-Commit $c.Primary @{ 'Other.txt' = "other advanced`n" }
-				$prefix = 'the session Coretide clone'; $path = 'Projects/Coretide/Notes/rows.md'; $what = 'a conflicting clone edit'
+				$prefix = "the session private project clone 'Coretide'"; $path = 'Projects/Coretide/Notes/rows.md'; $what = 'a conflicting clone edit'
 			}
 			{ $_ -in @('e', 'f') } {
 				$files = @((Join-Path $c.Session $incidentLog), (Join-Path $c.Session 'Staged.txt'))

@@ -41,7 +41,8 @@ that did not produce the work.
   card where one exists, otherwise from the approved request.
 - The approved tier, which fixes the evidence ceiling. At Tier 1 that ceiling
   admits no `/agent-harness` acceptance check.
-- The changed files and regions the stage covers.
+- The changed files and regions the stage covers, plus the review row's `Head`
+  when one applies.
 - The evidence locations: handoffs, command output, logs, `Temp/` files, or the
   repository paths a check reads.
 

@@ -4,9 +4,9 @@ description: >-
   Run a large scoped cleanup sweep on Codex from a non-Codex host (Claude Code
   or Antigravity CLI): per-unit find/fix, per-batch propagation, stage
   cleanup/ordering, builds, static checks, and /finalize-changes landing.
-  Explicit /sweep <spec-path> under Documents/Investigations/ or
-  Projects/Coretide/Documents/Investigations/ only; not for findings-only
-  reviews or Codex callers.
+  Explicit /sweep <spec-path> under Documents/Investigations/ or a private
+  project repository's Projects/<Project>/Documents/Investigations/ only; not
+  for findings-only reviews or Codex callers.
 disable-model-invocation: true
 argument-hint: "<Documents/Investigations/...>"
 allowed-tools: [Read, Agent, PowerShell, Skill, Monitor, AskUserQuestion]
@@ -23,9 +23,10 @@ host picks the model, builds, checks, and lands through `/finalize-changes`.
 ## When to use
 
 Only on explicit `/sweep <spec path>` for a specification under
-`Documents/Investigations/` or `Projects/Coretide/Documents/Investigations/`.
-Non-Codex hosts (Claude Code, Antigravity CLI) run `/sweep`; `Invoke-Sweep.ps1`
-enforces the non-Codex branch check.
+`Documents/Investigations/` or a private project repository's
+`Projects/<Project>/Documents/Investigations/`. Non-Codex hosts (Claude Code,
+Antigravity CLI) run `/sweep`; `Invoke-Sweep.ps1` enforces the non-Codex branch
+check.
 
 ## Inputs
 
@@ -124,11 +125,18 @@ commit before landing.
    pwsh -NoProfile -File .agents/scripts/Invoke-StaticChecks.ps1 -RepositoryRoot '<worktree root>' -Baseline <baseline> -IncludeUntracked
    ```
 
-   Done when they pass.
+   On a nonzero exit whose overall `status` is `fail`, route each `fail` row
+   whose failing paths the sweep produced — a `line-length` row as the
+   [`change-workflow.md`](../../references/change-workflow.md)
+   `Run targeted pre-review checks` step routes it, any other to `implementer`
+   `/resolve-findings` — then rerun this step; surface any other `fail` row,
+   or any other overall `status`, to the user as the blocker and stop the
+   sweep. Done when the runner exits 0.
 10. When the `CLOSE-DONE` line reads `cpp=yes`, dispatch one `builder` running
     `/compile` for its `builds=` targets: Client and Server in Debug and
     Release, plus Profile when the line reads `profile=yes`; the others in
-    Release. Done when every build passes or the line reads `cpp=no`.
+    Release. Route failures by step 6's route and, after a repair, return to
+    step 9. Done when every build passes or the line reads `cpp=no`.
 11. Freeze the sweep's review round: run
     `pwsh -NoProfile -NonInteractive -File .agents/skills/sweep/scripts/Invoke-Sweep.ps1 -Spec '<spec>' -ReviewRound`,
     and continue after it succeeds. Then report the stage per `## Handoff` and
@@ -147,8 +155,8 @@ commit before landing.
 ## Handoff
 
 The stage report main gives the user, from the `CLOSE-DONE` line: units swept,
-fixes applied, deferred entries, and the deferred-fixes record path the type's
-`## Deferred fixes` names.
+fixes applied, deferred entries, and the `ledger=` deferred-fixes record
+path(s).
 
 ## Rules
 

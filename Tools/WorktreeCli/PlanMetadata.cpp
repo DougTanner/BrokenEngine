@@ -16,6 +16,22 @@ bool IsValidAgentCli(std::string_view value)
 	return value == "claude" || value == "codex" || value == "agy";
 }
 
+bool IsValidPrivateProjectName(std::wstring_view name)
+{
+	if (name.empty())
+	{
+		return false;
+	}
+	if (name == L"." || name == L"..")
+	{
+		return false;
+	}
+	return std::ranges::all_of(name, [](wchar_t cValue)
+	{
+		return (cValue >= L'A' && cValue <= L'Z') || (cValue >= L'a' && cValue <= L'z') || (cValue >= L'0' && cValue <= L'9') || cValue == L'.' || cValue == L'_' || cValue == L'-';
+	});
+}
+
 bool Utf8PathLess(std::wstring_view left, std::wstring_view right)
 {
 	return WideToUtf8(left) < WideToUtf8(right);
@@ -45,10 +61,42 @@ bool ReadBytes(const std::filesystem::path& rPath, std::string& rBytes)
 	return input.good() || input.eof();
 }
 
+static bool IsPrivateProjectPlanPath(std::wstring_view path)
+{
+	return path.starts_with(kProjectsPrefix);
+}
+
 bool NormalizePlanPath(std::wstring_view value, std::wstring& rPath)
 {
+	if (value.contains(L'\\'))
+	{
+		return false;
+	}
+	if (value.contains(L"//"))
+	{
+		return false;
+	}
 	std::filesystem::path path(value);
-	std::wstring_view rootRelative = value.starts_with(kCoretidePrefix) ? value.substr(kCoretidePrefix.size()) : value;
+	std::wstring_view rootRelative = value;
+	if (value.starts_with(kProjectsPrefix))
+	{
+		std::wstring_view remainder = value.substr(kProjectsPrefix.size());
+		int64_t iSlash = static_cast<int64_t>(remainder.find(L'/'));
+		if (iSlash <= 0)
+		{
+			return false;
+		}
+		std::wstring_view projectName = remainder.substr(0, static_cast<size_t>(iSlash));
+		if (!IsValidPrivateProjectName(projectName))
+		{
+			return false;
+		}
+		if (projectName.back() == L'.')
+		{
+			return false;
+		}
+		rootRelative = remainder.substr(static_cast<size_t>(iSlash + 1));
+	}
 	if (!rootRelative.starts_with(L"Documents/Plans/"))
 	{
 		return false;
@@ -72,27 +120,27 @@ bool NormalizePlanPath(std::wstring_view value, std::wstring& rPath)
 	return true;
 }
 
-static bool ParsePlanBytes(Plan& rPlan)
+static bool ParsePlanBytes(Plan& rPlan, std::string_view bytes)
 {
-	if (rPlan.bytes.starts_with("\xEF\xBB\xBF"))
+	if (bytes.starts_with("\xEF\xBB\xBF"))
 	{
 		rPlan.diagnostic = "manual";
 		return true;
 	}
-	if (!rPlan.bytes.starts_with(kMarkerPrefix))
+	if (!bytes.starts_with(kMarkerPrefix))
 	{
 		// Classifying rather than failing keeps the stale-baseline erase and dependency blocking working; the
 		// reporting sites, not this classification, make a marker-less plan document loud.
 		rPlan.diagnostic = "manual";
 		return true;
 	}
-	int64_t iLineEnd = static_cast<int64_t>(rPlan.bytes.find('\n'));
-	int64_t iMarkerEnd = iLineEnd == -1 ? std::ssize(rPlan.bytes) : iLineEnd;
-	if (iMarkerEnd > 0 && rPlan.bytes[static_cast<size_t>(iMarkerEnd - 1)] == '\r')
+	int64_t iLineEnd = static_cast<int64_t>(bytes.find('\n'));
+	int64_t iMarkerEnd = iLineEnd == -1 ? std::ssize(bytes) : iLineEnd;
+	if (bytes[static_cast<size_t>(iMarkerEnd - 1)] == '\r')
 	{
 		--iMarkerEnd;
 	}
-	std::string_view marker(rPlan.bytes.data(), static_cast<size_t>(iMarkerEnd));
+	std::string_view marker(bytes.data(), static_cast<size_t>(iMarkerEnd));
 	if (!marker.ends_with(kMarkerSuffix))
 	{
 		rPlan.diagnostic = "malformed plan metadata marker";
@@ -103,26 +151,6 @@ static bool ParsePlanBytes(Plan& rPlan)
 		int64_t iJsonBegin = std::ssize(kMarkerPrefix);
 		int64_t iJsonLength = std::ssize(marker) - iJsonBegin - std::ssize(kMarkerSuffix);
 		nlohmann::json metadata = nlohmann::json::parse(std::string(marker.substr(static_cast<size_t>(iJsonBegin), static_cast<size_t>(iJsonLength))));
-		if (metadata.contains("dependsOn") && metadata["dependsOn"].is_array())
-		{
-			std::vector<std::wstring> dependencies;
-			bool bComplete = true;
-			for (const nlohmann::json& rDependency : metadata["dependsOn"])
-			{
-				std::wstring path;
-				if (!rDependency.is_string() || !NormalizePlanPath(Utf8ToWide(rDependency.get<std::string>()), path))
-				{
-					bComplete = false;
-					break;
-				}
-				dependencies.push_back(std::move(path));
-			}
-			if (bComplete)
-			{
-				rPlan.dependencies = std::move(dependencies);
-				rPlan.bDependenciesKnown = true;
-			}
-		}
 		bool bHasAgentCli = metadata.is_object() && metadata.contains("agentCli");
 		if (bHasAgentCli && metadata["agentCli"].is_string())
 		{
@@ -144,9 +172,21 @@ static bool ParsePlanBytes(Plan& rPlan)
 			return false;
 		}
 		rPlan.createdUtc = metadata["createdUtc"].get<std::string>();
-		if (!rPlan.bDependenciesKnown)
+		std::vector<std::wstring> dependencies;
+		for (const nlohmann::json& rDependency : metadata["dependsOn"])
 		{
-			rPlan.diagnostic = "dependency is not a canonical Documents/Plans or Projects/Coretide/Documents/Plans Markdown path";
+			std::wstring path;
+			if (!rDependency.is_string() || !NormalizePlanPath(Utf8ToWide(rDependency.get<std::string>()), path))
+			{
+				rPlan.diagnostic = "dependency is not a canonical Documents/Plans or Projects/<Name>/Documents/Plans Markdown path";
+				return false;
+			}
+			dependencies.push_back(std::move(path));
+		}
+		rPlan.dependencies = std::move(dependencies);
+		if (!IsPrivateProjectPlanPath(rPlan.path) && std::ranges::any_of(rPlan.dependencies, IsPrivateProjectPlanPath))
+		{
+			rPlan.diagnostic = "engine plan cannot depend on a private project plan";
 			return false;
 		}
 		if (!std::is_sorted(rPlan.dependencies.begin(), rPlan.dependencies.end(), Utf8PathLess) || std::adjacent_find(rPlan.dependencies.begin(), rPlan.dependencies.end()) != rPlan.dependencies.end())
@@ -171,13 +211,14 @@ static bool ParsePlanBytes(Plan& rPlan)
 
 static bool ParsePlan(Plan& rPlan)
 {
-	if (!ReadBytes(rPlan.diskPath, rPlan.bytes))
+	std::string bytes;
+	if (!ReadBytes(rPlan.diskPath, bytes))
 	{
 		std::error_code error;
 		rPlan.diagnostic = !std::filesystem::exists(ExtendedLengthPath(rPlan.diskPath), error) && !error ? "missing" : "could not read plan bytes";
 		return false;
 	}
-	return ParsePlanBytes(rPlan);
+	return ParsePlanBytes(rPlan, bytes);
 }
 
 static bool IsDirectoryGuidance(std::wstring_view path)
@@ -186,13 +227,11 @@ static bool IsDirectoryGuidance(std::wstring_view path)
 	return filename == L"AGENTS.md";
 }
 
-// Guidance is never executable; keeping its empty dependency list marked known lets RunTerminal skip it without
-// failing on unknown dependencies, and keeping it in the Plan map lets MarkCycles exclude any Plan that depends on it.
+// Guidance is never executable; keeping it in the Plan map lets MarkCycles exclude any Plan that depends on it.
 static void ClassifyDirectoryGuidance(Plan& rPlan)
 {
 	rPlan.bValid = false;
 	rPlan.diagnostic = "manual";
-	rPlan.bDependenciesKnown = true;
 }
 
 // Every plan document carries byte-zero metadata, so a marker-less one is a defect rather than a reference file.
@@ -301,8 +340,7 @@ bool BuildPlansAtCommit(const std::filesystem::path& rRepository, std::wstring_v
 			{
 				return false;
 			}
-			plan.bytes = std::move(*optionalBytes);
-			ParsePlanBytes(plan);
+			ParsePlanBytes(plan, *optionalBytes);
 			if (!plan.bValid)
 			{
 				ReportInvalidMetadata(plan, rDiagnostics);
@@ -311,6 +349,58 @@ bool BuildPlansAtCommit(const std::filesystem::path& rRepository, std::wstring_v
 		rPlans.emplace(std::move(path), std::move(plan));
 	}
 	return true;
+}
+
+std::optional<std::wstring_view> FindNonCanonicalProjectName(std::wstring_view path, std::span<const std::wstring> knownProjects)
+{
+	if (!path.starts_with(kProjectsPrefix))
+	{
+		return std::nullopt;
+	}
+	std::wstring_view remainder = path.substr(kProjectsPrefix.size());
+	int64_t iSlash = static_cast<int64_t>(remainder.find(L'/'));
+	std::wstring_view projectName = remainder.substr(0, static_cast<size_t>(iSlash));
+	std::wstring lowerName = ToLowerInvariant(std::wstring(projectName));
+	if (lowerName.empty())
+	{
+		return std::nullopt;
+	}
+	for (const std::wstring& rKnown : knownProjects)
+	{
+		if (rKnown != projectName && ToLowerInvariant(rKnown) == lowerName)
+		{
+			return std::wstring_view(rKnown);
+		}
+	}
+	return std::nullopt;
+}
+
+void RejectNonCanonicalProjectDependencies(std::unordered_map<std::wstring, Plan>& rPlans, std::span<const std::wstring> knownProjects, nlohmann::json& rDiagnostics)
+{
+	if (knownProjects.empty())
+	{
+		return;
+	}
+	for (const std::wstring& rPath : GetSortedPlanPaths(rPlans))
+	{
+		Plan& rPlan = rPlans.at(rPath);
+		if (!rPlan.bValid)
+		{
+			continue;
+		}
+		for (const std::wstring& rDependency : rPlan.dependencies)
+		{
+			std::optional<std::wstring_view> optionalCanonical = FindNonCanonicalProjectName(rDependency, knownProjects);
+			if (!optionalCanonical)
+			{
+				continue;
+			}
+			rPlan.bValid = false;
+			rPlan.diagnostic = "dependency project name must match canonical casing '" + WideToUtf8(*optionalCanonical) + "'";
+			rDiagnostics.push_back({{"plan", WideToUtf8(rPath)}, {"code", "invalid-metadata"}, {"message", rPlan.diagnostic}});
+			break;
+		}
+	}
 }
 
 bool IsBlockedByDependencies(const Plan& rPlan, const std::unordered_map<std::wstring, Plan>& rPlans)

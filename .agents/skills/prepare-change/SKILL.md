@@ -66,8 +66,8 @@ Ordinary preparation (omitted `mode:`) adds:
   `## Directives` Bounded reading). Main follows
   `subagent-reporting.md` `## Pre-dispatch inventory and bounded reading` for
   workflow-reference reads, leaves target source and non-exempt references to
-  the `planner`, and reads source only for a decision the Plan and handoff
-  cannot settle;
+  the `planner`, and delegates a decision the Plan and handoff cannot settle
+  per `change-workflow.md` `### Resolving Ambiguity`;
 - difference re-entry (per
   [`claim-exceptions.md`](../next-plan/references/claim-exceptions.md)
   `## Changes requested at landing` or `completion.plan-cited`): the original
