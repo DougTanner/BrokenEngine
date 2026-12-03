@@ -18,10 +18,9 @@ Global: `gpInput` — constructed in `Main.cpp`, polled only from
   advances private `Input::mPreviousRawInput` last — after every edge consumer
   including `game::gpGame->ProcessGameMenuInput` and on the modal and open-chat
   early-return paths.
-- `InputPoll::Pressed` and `InputPoll::Held` resolve `KeybindFor` through ADL so
-  engine `KeyAction` and game action enums share one poll API. Both return false
-  when unbound, during capture, or while the UI owns the keyboard (except
-  `VK_TAB` in `Pressed`).
+- Engine `KeyAction` and game action enums share one poll API through
+  `InputPoll::Pressed` and `InputPoll::Held` (`Input.h`), which own slot query
+  and suppression rules.
 - `MenuInputFlags` is the generic menu vocabulary; game-specific actions poll
   their own bindings through `InputPoll`. `kSingleStep` (from Tab),
   `kMouseIsDown`, `kMouseClick`, `kGamepadButton`, `MenuInput::f2Mouse`, and
@@ -34,11 +33,12 @@ Global: `gpInput` — constructed in `Main.cpp`, polled only from
   frame. The keyboard registers without `RIDEV_NOLEGACY`, so legacy keyboard and
   IME messages also reach ImGui for text entry; no binding reads them. Tab key
   and character messages are withheld from ImGui (reserving Tab for the map),
-  and `mSuppressedChatOpenKey` withholds the chat-open key's key-down messages
-  and `TranslateMessage` calls until release or focus loss so opening chat does
-  not type into it. ImGui keyboard navigation stays off, so arrows, Space,
-  Enter, and Esc never move, activate, or cancel menu focus. Gamepad navigation
-  and agent-injected ImGui events use separate explicit paths.
+  and `ProcessMessages` and `WindowProcedure` (`../Main.cpp`) withhold the
+  chat-opening keystroke via `mpSuppressedChatOpenKeys` so opening chat never
+  types into it while menus and settings screens still receive the key. ImGui
+  keyboard navigation stays off, so arrows, Space, Enter, and Esc never move,
+  activate, or cancel menu focus. Gamepad navigation and agent-injected ImGui
+  events use separate explicit paths.
 - Mouse state comes from DirectXTK's Win32 message path and gamepad state from
   XInput. The DirectXTK mouse object must exist before window creation, because
   synchronous window messages call its static processing path.
@@ -52,18 +52,21 @@ Global: `gpInput` — constructed in `Main.cpp`, polled only from
 
 ## Bindings and Mode
 
-- Remappable player-facing actions split across engine (`KeyAction` in
-  `Keybinds.h`, persisted in `EngineKeybinds.bin`) and game (`GameKeyAction` in
-  game `Input/GameKeybinds.h`, persisted in `GameKeybinds.bin`) versioned binary
-  files; fixed inputs (Esc, Alt+F4) and debug/profile/debug-render shortcuts
-  stay outside those tables. `IsBindableKey` is the single allowlist shared by
-  live capture and file validation; loaders reject invalid or duplicate keys to
-  defaults, and `Input::LoadAllKeybinds` resolves cross-domain startup conflicts
-  (loaded overrides default; engine wins when both load). `Input::RebindSlot`
-  unbinds any prior owner across both domains before assigning. During keybind
-  capture, normal keyboard bindings and menu-back are suppressed for the entire
-  capture frame (including completion/cancel) while raw Alt+F4 quit stays live;
-  Esc cancels and Backspace/Delete unbinds.
+- Remappable player-facing actions — engine `KeyAction` (`Keybinds.h`) and game
+  `GameKeyAction` (game `Input/GameKeybinds.h`) — share one unified
+  `ActionBindings` table and one versioned binary file `Keybinds.bin` owned by
+  `Input.cpp`; `Keybinds.h` owns the binding layout, fixed-input exclusions,
+  `IsGamepadBindableAction`, and the shared `IsBindableKey` and
+  `IsBindableGamepadButton` allowlists. `Input::LoadAllKeybinds` atomically
+  rejects invalid, duplicate, or forbidden bindings to defaults, and
+  `Input::RebindSlot` steals any prior owner of the same device type across the
+  unified table before assigning. During capture, normal bindings and menu-back
+  are suppressed for the entire capture frame (including completion/cancel)
+  while raw Alt+F4 quit stays live; an already-held gamepad A is skipped until
+  released, Esc or B cancels, and Backspace/Delete unbinds. Remappable gamepad
+  actions and ImGui gamepad navigation never share a press: `Input::BeginPoll`
+  owns the `ImGuiConfigFlags_NavEnableGamepad` gating and post-capture/cancel
+  release drain.
 - Debug/profile/screenshot/debug-render keys compile in via `if constexpr` on
   `kbDebugInput` / `kbProfiling` / `kbScreenshots` / `kbDebugRender`, and
   free-camera movement on `kbFreeCamera`. New debug-only keys belong inside
@@ -71,8 +74,10 @@ Global: `gpInput` — constructed in `Main.cpp`, polled only from
 - Gameplay Observer mode (`CameraBase::ObserverState::kObserving`) is toggled
   by `KeyAction::kToggleObserver` in `GameBase::ProcessInput` (order in
   `../../../Documents/Architecture/FrameUpdatePipeline.md`
-  `## Client Main Loop`) only in gameplay with `UiState::kNone`, a closed map,
-  and UI-free keyboard ownership. While observing, `kDebugTextureNext` and
+  `## Client Main Loop`) only in gameplay with `UiState::kNone` and a closed
+  map, requiring UI-free keyboard ownership on the triggering keyboard slot
+  (including `VK_TAB`) while accepting gamepad bindings normally. While
+  observing, `kDebugTextureNext` and
   `kDebugTexturePrevious` are suppressed (even with a menu or map open). Arrow
   keys (fixed inputs) and mouse edge-scroll feed `mCameraInput.f2Move` while
   observing; both require no open menu or map, arrow keys also require UI-free
@@ -86,9 +91,9 @@ Global: `gpInput` — constructed in `Main.cpp`, polled only from
   bindings, arrows, numpad 1/2/3/5, LMB/RMB) flips back. New movement keys must
   extend the whitelist or mode detection misses them.
 - While a menu is up, gamepad buttons / d-pad / left stick are pushed into
-  ImGui's IO so menus are pad-navigable. `GameBase` supplies menu visibility as
-  an `InputPoll` constructor argument, so the engine never reads a game global
-  to decide it.
+  ImGui's IO so menus are pad-navigable (gated by the `NavEnableGamepad` rule
+  above). `GameBase` supplies menu visibility as an `InputPoll` constructor
+  argument, so the engine never reads a game global to decide it.
 - While an ImGui text field is being edited
   (`ImGuiContext::PlatformImeData.WantTextInput` from the last rendered frame),
   the keyboard belongs to the UI: `KeyboardPressed` reports no press except for
@@ -102,20 +107,21 @@ Global: `gpInput` — constructed in `Main.cpp`, polled only from
 
 - The wheel belongs to the UI when an ImGui key owner claims
   `ImGuiKey_MouseWheelY`, while the cursor hovers an ImGui window that can
-  actually consume it (not collapsed, nonzero `ScrollMax.y`, wheel not disabled
-  by window flags), or while `ImGuiContext::WheelingWindow` still holds an
-  earlier target. Everything else, including an open but non-scrolling menu or
-  modal, gives the delta to the camera. The test mirrors ImGui's own
-  `UpdateMouseWheel` routing and reads `ImGuiContext` from the client-only
-  `imgui_internal.h` view.
+  consume it on the effective wheel axis, or while
+  `ImGuiContext::WheelingWindow` still holds an earlier target
+  (`Input::BeginPoll` owns the predicate). Everything else, including an open
+  but non-scrolling menu or modal, gives the delta to the camera. The test
+  mirrors ImGui's own `UpdateMouseWheel` routing and reads `ImGuiContext` from
+  the client-only `imgui_internal.h` view.
 - Two accepted timing tolerances: hover is one frame stale (ImGui resolves it in
   `NewFrame`, after input polling), so a notch on the frame the cursor crosses a
   panel edge may be double-handled or lost; and ImPlot's `MouseWheelY` ownership
   stays visible for two input polls after leaving a plot, which may suppress an
   immediate background notch.
-- The hovered-window test assumes no child windows. If a `BeginChild`, popup,
-  combo, list box, or scrolling table is ever added, the gate must grow ImGui's
-  `ParentWindow` bubble logic from `FindBestWheelingWindow`.
+- The hovered-window test assumes no child-window wheel bubbling
+  (`ImGuiWindowFlags_ChildWindow`); if a `BeginChild`, or a widget backed by a
+  `ChildWindow` (combo, list box, or scrolling table), is ever added, the gate
+  must grow ImGui's `ParentWindow` bubble logic from `FindBestWheelingWindow`.
 - The previous-snapshot assignment always advances the wheel baseline, including
   when input is swallowed, so a suppressed notch cannot surface later as zoom
   applied after the fact.

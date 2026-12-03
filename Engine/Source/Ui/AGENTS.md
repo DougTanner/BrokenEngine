@@ -75,10 +75,10 @@ is engine-owned here; keybind persistence lives in `../Input/AGENTS.md`.
 
 ## Graphics Quality Levels
 
-- The renderer quality levels are engine-owned client-only wrappers. Each
-  discrete level is the persisted source of truth. Water is consumed during
-  per-frame rendering; the other levels drive derived renderer wrappers that
-  are never persisted. Water recreation rules live in
+- The renderer quality levels are engine-owned client-only wrappers that drive
+  derived renderer wrappers (see `## Settings Persistence` for storage;
+  `GraphicsQualityWrappersBase.h` owns `gWaterLevel`'s extra per-frame role).
+  Water recreation rules live in
   [CommandBufferManager](../Graphics/Managers/AGENTS.md#commandbuffermanager).
 - Apply functions write derived renderer wrappers through `Set` when a level
   changes and once after both successful and failed graphics-settings loads.
@@ -144,10 +144,11 @@ is engine-owned here; keybind persistence lives in `../Input/AGENTS.md`.
   screen reaches the client session runtime and frame transitions; their usage
   rules live in Screens (`Screens/AGENTS.md`). No server declaration depends on
   them.
-- The client-only `GameBase::mChatLog` (`ChatLog.h`) is the chat state: a
-  `ChatLog::kiCapacity`-entry history ring that `Client::ServerChat` appends to,
-  plus the input box's open flag and text. `GameBase::ProcessInput` opens the
-  box; `ChatScreen` draws the history and closes the box (`Screens/AGENTS.md`).
+- The client-only `GameBase::mChatLog` (`ChatLog.h`) is the shared chat and
+  editor state that `Client::ServerChat` appends to. `GameBase::ProcessInput`
+  opens the chat box and suppresses gameplay input while `IsAnyEditorOpen()`
+  holds; `ChatScreen` owns rendering and dismissing the UI
+  (`Screens/AGENTS.md` `## Screen-Specific Contracts`).
 - Height-dependent wrapper groups resolve camera-height-conditioned render
   values; Render (`../Graphics/Render/AGENTS.md`) owns how those resolved values
   reach the per-frame GPU buffers.

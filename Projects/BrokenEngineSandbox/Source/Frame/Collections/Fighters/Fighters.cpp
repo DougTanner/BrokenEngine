@@ -126,7 +126,7 @@ static void XM_CALLCONV SyncFighter(FrameInterpolate& rFrameInterpolate, engine:
 		.fRadius = gShipHitboxShapes[std::to_underlying(ShipType::kFighter)][std::to_underlying(eController)].fPusherRadius,
 		.fIntensity = kfFighterPusherIntensity,
 		.uiPower = kuiFighterPusherPower,
-		.flags = {engine::PusherFlags::kTypeDefault},
+		.flags = ShipPusherFlags(ShipType::kFighter, eController),
 	});
 }
 
@@ -548,8 +548,11 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 	NavRectangleBoard navRectangleBoard(rPreviousFrame, ShipType::kFighter);
 	engine::CellElevationSampler elevationSampler = engine::gpIslandTerrain->MakeCellElevationSampler(rStaticData);
 	float fDeltaTime = deltaTime.count();
+	NavigationBlockerBoard blockerBoard(rPreviousFrame, rStaticData, fDeltaTime);
+	std::span<const NavigationBlockerBoard::Blocker> blockers(blockerBoard.mBlockers.mpData, static_cast<size_t>(blockerBoard.miBlockerCount));
 	float fMaximumDeltaSpeed = kfFighterVerticalAcceleration * fDeltaTime;
 	float fCaptureDistance = fMaximumDeltaSpeed * fDeltaTime;
+	float fTickLookaheadFraction = fDeltaTime / kfFighterTerrainLookaheadTime;
 
 	for (int64_t i = 0; i < rCurrent.iCount; ++i)
 	{
@@ -665,7 +668,7 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 					ApplyHeadingMovement(vecDirection, flags, true, deltaTime, kFighterMovement, vecVelocity);
 				}
 			}
-			ApplyPusherPush(rFrame, rCurrentInterpolate.pPushers[i], kfFighterMaxPusherPushVelocity, vecVelocity, fPositionCorrectionX);
+			ApplyPusherPush(rFrame, rCurrentInterpolate.pPushers[i], XMVectorGetZ(vecPosition), kfFighterMaxPusherPushVelocity, vecVelocity, fPositionCorrectionX, {engine::PusherFlags::kTypeMines, engine::PusherFlags::kTypeObstacle});
 		}
 		else
 		{
@@ -682,7 +685,43 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 			XMVECTOR vecPostCorrectionPosition = rCurrentInterpolate.pVecPositions[i];
 			float fEffectiveFlightHeight = EffectiveShipFlightHeight(ShipType::kFighter, rPrevious.pController[i]);
 			float fCurrentElevation = elevationSampler.Sample(vecPostCorrectionPosition);
-			float fCurrentFloor = std::max(fEffectiveFlightHeight, fCurrentElevation + kfBaseHeightMeters);
+
+			float fBlockerFloor = -std::numeric_limits<float>::max();
+			float fBlockerLookaheadHeight = -std::numeric_limits<float>::max();
+			if (!blockers.empty())
+			{
+				const engine::CollisionHitbox& rFighterShapeHitbox = gShipHitboxShapes[std::to_underlying(ShipType::kFighter)][std::to_underlying(rPrevious.pController[i])].hitbox;
+				XMFLOAT3A f3Start {XMVectorGetX(vecPostCorrectionPosition), XMVectorGetY(vecPostCorrectionPosition), 0.0f};
+				float fFighterVelocityX = XMVectorGetX(vecVelocity);
+				float fFighterVelocityY = XMVectorGetY(vecVelocity);
+				for (const NavigationBlockerBoard::Blocker& rBlocker : blockers)
+				{
+					if (rBlocker.locator.eType == ShipType::kFighter && rBlocker.locator.iRow == i)
+					{
+						continue;
+					}
+
+					XMFLOAT3A f3Delta
+					{
+						kfFighterTerrainLookaheadTime * (fFighterVelocityX - rBlocker.f2Velocity.x),
+						kfFighterTerrainLookaheadTime * (fFighterVelocityY - rBlocker.f2Velocity.y),
+						0.0f,
+					};
+					float fEnter = 0.0f;
+					float fExit = 1.0f;
+					if (common::ClipSegmentToPrism(f3Start, f3Delta, rBlocker.pf2Box, 0.0f, 0.0f, fEnter, fExit))
+					{
+						float fClearanceHeight = rBlocker.fTopZ - rFighterShapeHitbox.fMinimumZ + kfFighterBlockerVerticalMargin;
+						fBlockerLookaheadHeight = std::max(fBlockerLookaheadHeight, fClearanceHeight);
+						if (fEnter <= fTickLookaheadFraction)
+						{
+							fBlockerFloor = std::max(fBlockerFloor, fClearanceHeight);
+						}
+					}
+				}
+			}
+
+			float fCurrentFloor = std::max({fEffectiveFlightHeight, fCurrentElevation + kfBaseHeightMeters, fBlockerFloor});
 			float fHeight = XMVectorGetZ(vecPostCorrectionPosition);
 			if (fHeight <= fCurrentFloor)
 			{
@@ -699,7 +738,7 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 				fMaximumSampledElevation = std::max(fMaximumSampledElevation, elevationSampler.Sample(vecProbePosition));
 			}
 
-			float fTargetHeight = std::max(fEffectiveFlightHeight, fMaximumSampledElevation + kfBaseHeightMeters);
+			float fTargetHeight = std::max({fEffectiveFlightHeight, fMaximumSampledElevation + kfBaseHeightMeters, fBlockerLookaheadHeight});
 			float fHeightGap = fTargetHeight - fHeight;
 			float fDesiredSpeed = 0.0f;
 			if (std::abs(fHeightGap) <= fCaptureDistance)
@@ -713,6 +752,11 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 				fDesiredSpeed = fHeightGap > 0.0f ? fBrakingSpeed : -fBrakingSpeed;
 			}
 			fVerticalSpeed = common::ClampMagnitude(fVerticalSpeed + common::ClampMagnitude(fDesiredSpeed - fVerticalSpeed, fMaximumDeltaSpeed), kfFighterClimbRate);
+			// Prevent next-tick linear render interpolation from descending below the blocker floor.
+			if (fHeight + fVerticalSpeed * fDeltaTime < fBlockerFloor)
+			{
+				fVerticalSpeed = std::max(fVerticalSpeed, 0.0f);
+			}
 			vecVelocity = XMVectorSetZ(vecVelocity, fVerticalSpeed);
 		}
 		else

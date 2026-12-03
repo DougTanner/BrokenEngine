@@ -65,13 +65,6 @@ physics binary.
   export). Primary Local preserves missing-executable-only DataPacker bootstrap;
   Shared builds skip it. See
   `../../../../ThirdParty/Prebuilts/Platforms/VisualStudio2026/AGENTS.md`.
-	- Provisioning steps invoke `powershell.exe` (Windows PowerShell 5.1), never
-	  `pwsh.exe`. 5.1 ships with every Windows install, so an unassisted vcxproj or
-	  IDE build succeeds on a machine that has no PowerShell 7. This is the
-	  deliberate exception to the repository's PowerShell 7 standard, which governs
-	  agent-invoked helpers rather than the build itself; it binds all four
-	  consuming projects — client, server, ModelViewer, and DataPacker. Keep the
-	  invoked `.ps1` scripts 5.1-compatible.
 - CustomBuildStep: DataPacker export runs only for Local with
   `RunDataPacker=true`. Primary Local Visual Studio builds preserve automatic
   export; linked worktrees default off and require explicit opt-in. The build

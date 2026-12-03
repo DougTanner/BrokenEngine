@@ -75,4 +75,46 @@ bool IsValidChatText(std::string_view text)
 	return true;
 }
 
+std::string_view TrimPlayerName(std::string_view name)
+{
+	while (!name.empty() && name.front() == ' ')
+	{
+		name.remove_prefix(1);
+	}
+	while (!name.empty() && name.back() == ' ')
+	{
+		name.remove_suffix(1);
+	}
+	return name;
+}
+
+bool IsValidPlayerName(std::string_view name)
+{
+	if (name.empty() || std::ssize(name) > NetworkMessages::ClientSetPlayerNameMessage::kiMaxNameBytes)
+	{
+		return false;
+	}
+	if (name.front() == ' ' || name.back() == ' ')
+	{
+		return false;
+	}
+
+	bool bPreviousWasSpace = false;
+	for (char cByte : name)
+	{
+		uint8_t uiByte = static_cast<uint8_t>(cByte);
+		if (uiByte < 0x20 || uiByte > 0x7E)
+		{
+			return false;
+		}
+		bool bIsSpace = uiByte == ' ';
+		if (bIsSpace && bPreviousWasSpace)
+		{
+			return false;
+		}
+		bPreviousWasSpace = bIsSpace;
+	}
+	return true;
+}
+
 } // namespace engine

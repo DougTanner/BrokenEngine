@@ -156,6 +156,7 @@ public:
 	VkDrawIndexedIndirectCommand* mpIndirectVkDrawIndexedIndirectCommand = nullptr;
 	VkDispatchIndirectCommand* mpIndirectComputeVkDispatchIndirectCommand = nullptr; // Host-visible dispatch map (kIndirectHostVisible | kCompute); mutually exclusive with the draw map above
 	int64_t miIndirectSlotCount = 0; // Indirect buffer slot capacity bounding the Record*Indirect command-buffer index. Set only for indirect pipelines: the host-visible / graphics-device-local branches stamp max(framebufferCount, 3), the kIndirectDeviceLocal compute branch stamps 1. Stays 0 on non-indirect pipelines, which never read it (every Record*Indirect ASSERT is gated behind an indirect-flag ASSERT)
+	int64_t miLastInstanceCount = 0; // Cached by WriteIndirectBuffer so CPU queries avoid reading mapped write-only indirect memory
 
 	// Texture CRCs collected during descriptor set creation for demand-driven loading
 	std::vector<common::crc_t> mTextureCrcs;

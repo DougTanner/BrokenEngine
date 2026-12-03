@@ -265,8 +265,7 @@ int64_t AgentUiRegistry::ResolveLabel(std::string_view label, const char* pcWind
 
 // Global Dear ImGui test-engine hooks match imgui_internal.h and run from ItemAdd()/ItemInfo() with
 // IMGUI_ENABLE_TEST_ENGINE and g.TestEngineHookItems active. The vendored ImGui wrapper enables the hooks; ImGuiManager
-// enables item hooks for the agent layer. Client hooks forward to AgentUiRegistry, while the server links the same
-// ImGui code and supplies no-op hooks in AgentUiRegistryServerStubs.cpp.
+// enables item hooks for the agent layer, and these hooks forward to AgentUiRegistry on the client.
 
 void ImGuiTestEngineHook_ItemAdd(ImGuiContext* pContext, ImGuiID uiIdentifier, const ImRect& rBoundingBox, [[maybe_unused]] const ImGuiLastItemData* pItemData)
 {

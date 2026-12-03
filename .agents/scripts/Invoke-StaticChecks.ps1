@@ -24,16 +24,25 @@
 # `.vcxproj`/`.vcxproj.filters`, a `.h`/`.cpp` under a discovered game project, `Engine/Source/`,
 # `Engine/Data/Shaders/`, or `Common/`, or the validator/affinity/discovery scripts change.
 # `review-round-scenarios` runs every case file under `ReviewRoundScenarios/` but `ScenarioCommon.ps1`
-# with up to `ReviewRoundScenarioMaxConcurrency` cases at once, each in its own subdirectory of one scratch
-# directory under the worktree's `Temp/`, when a path there or a script the cases run changes; a case still
+# with up to `ReviewRoundScenarioMaxConcurrency` cases at once, plus `WorktreeCli.exe self-test` (resolved
+# candidate-first from `Temp\AgentToolsCandidate\WorktreeCli.exe`, then canonical
+# `Tools\WorktreeCli\Platforms\VisualStudio2026\Output\WorktreeCli.exe` under a transient WorktreeCli
+# operation claim and the repository's AgentTools bootstrap mutex both held from canonical lookup
+# through process exit), each in its own subdirectory of one
+# scratch directory under the worktree's `Temp/`, when a path there, a script the cases run,
+# `Tools/WorktreeCli/`, `Tools/ToolCommon/`, or `Common/ProcessPriority.h` changes; a case still
 # running `ReviewRoundScenarioDeadlineSeconds` after the run started is stopped and blocks the row, so the
 # run reports inside the host's foreground limit. The
 # row runs under a suite lock that the runner's runs share across the repository's worktrees under the same
 # Windows account (the mutex name carries the account SID and the Git common-directory hash): while another
 # such run holds it, the row waits inside that same deadline, and reports `blocked` with no case started only
-# when the deadline passes during the wait. A case that exits non-zero or is stopped adds one failure entry
-# carrying `caseFile`, `exitCode` (`timeout` when stopped), `lastStep`, the last `## ` or `### ` heading line
-# the case printed, and `lastStderr`, the last non-empty line of its stderr, each `$null` when there is none.
+# when the deadline passes during the wait. A PowerShell case that exits non-zero or is stopped adds one
+# failure entry carrying `caseFile`, `exitCode` (`timeout` when stopped), `lastStep`, the last `## ` or
+# `### ` heading line the case printed, and `lastStderr`, the last non-empty line of its stderr, each `$null`
+# when there is none. `WorktreeCli.exe self-test` exit 2 with valid `broken-engine-self-test/v1` JSON reports
+# `fail` (unless already `blocked`) and adds `runner` (`worktreecli-self-test`), `name`, and `message`
+# entries; timeout, missing binary, malformed or inconsistent JSON, or any other non-zero exit reports
+# `blocked` with a `runner` entry carrying `message` and, when available, `exitCode` and `lastStderr`.
 # `session-context` runs the `-RepositoryRoot` checkout's Write-SessionWorkflowContext.ps1 once when
 # `.agents/references/change-workflow.md`, `.agents/references/risk-tiers.md`, or the writer changes;
 # every writer run checks every part, so the row fails with the writer's stderr line on its exit 2 and is
@@ -46,9 +55,10 @@
 # `validate-skill`, `vcxproj-affinity`, and `session-context` compose existing scripts (the bundled skill
 # validator, the project-pair validator, and the session-context writer). The run reports results only — it
 # never decides whether a failing check blocks a slice and never edits a file. Every other row writes nothing to disk (GIT_OPTIONAL_LOCKS=0 keeps Git
-# from refreshing the index); `review-round-scenarios` writes only its scratch directory under `Temp/`,
-# which it removes, so under a read-only sandbox it reports `blocked`. Stdout carries only the result
-# document.
+# from refreshing the index); `review-round-scenarios` writes its scratch directory under `Temp/` (which it
+# removes) and, on canonical `WorktreeCli.exe` fallback, updates its transient claim in the
+# `LOCALAPPDATA\BrokenEngineLocks` ledger, so under a read-only sandbox it reports `blocked`. Stdout carries
+# only the result document.
 # The result document holds one `checks` row per check, each carrying a boolean `triggered` and a
 # `status` (pass, fail, blocked, or skipped); a passing or failing `line-length` row's detail also
 # carries the enforced `limit`. The run passes (exit 0) when no triggered row fails or is
@@ -948,31 +958,30 @@ function Invoke-VcxprojAffinityCheck([object] $Inventory) {
 	return New-CheckRow 'vcxproj-affinity' $true 'blocked' $blockedDetail
 }
 
-function Test-ReviewRoundScenarioTriggerPath([string] $Path) {
-	if ([string]::IsNullOrEmpty($Path)) { return $false }
-	# The scripts the cases run; the modules those scripts import are not triggers.
-	$scenarioScripts = @(
-		'.agents/scripts/Get-ChangeWorkflowSteps.ps1',
-		'.agents/scripts/ReviewRounds.psm1',
-		'.agents/scripts/SessionChangeInventory.psm1',
-		'.agents/scripts/Get-SessionChangeInventory.ps1',
-		'.agents/scripts/Repair-SessionForkPoint.ps1',
-		'.agents/skills/sweep/scripts/Invoke-Sweep.ps1',
-		'.agents/skills/finalize-changes/scripts/Invoke-FinalizePrivateProject.ps1',
-		'.agents/skills/finalize-changes/scripts/Invoke-FinalizeApprovalPreparation.ps1',
-		'.agents/skills/finalize-changes/scripts/Invoke-AgentToolsPromotion.ps1',
-		'.agents/skills/reset-worktree/scripts/Reset-AgentWorktree.ps1',
-		'.agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1'
-	)
-	if ($scenarioScripts -icontains $Path) { return $true }
-	return $Path.StartsWith('.agents/scripts/ReviewRoundScenarios/', [StringComparison]::OrdinalIgnoreCase)
+function Read-StrictJsonObject([Text.Json.JsonElement] $Element, [string[]] $ExpectedKeys) {
+	if ($Element.ValueKind -ne [Text.Json.JsonValueKind]::Object) { return $null }
+	$allowed = [Collections.Generic.HashSet[string]]::new($ExpectedKeys, [StringComparer]::Ordinal)
+	$props = [Collections.Generic.Dictionary[string, Text.Json.JsonElement]]::new([StringComparer]::Ordinal)
+	foreach ($prop in $Element.EnumerateObject()) {
+		if (-not $allowed.Contains($prop.Name) -or $props.ContainsKey($prop.Name)) { return $null }
+		$props.Add($prop.Name, $prop.Value)
+	}
+	if ($props.Count -ne $allowed.Count) { return $null }
+	return , $props
+}
+
+function Read-NonNegativeJsonInt64([Text.Json.JsonElement] $Element) {
+	if ($Element.ValueKind -ne [Text.Json.JsonValueKind]::Number) { return $null }
+	[int64] $value = 0
+	if (-not $Element.TryGetInt64([ref] $value) -or $value -lt 0) { return $null }
+	return $value
 }
 
 function Invoke-ReviewRoundScenarioCheck([object] $Inventory) {
 	$triggered = $false
 	foreach ($entry in $Inventory.entries) {
-		if ((Test-ReviewRoundScenarioTriggerPath $entry.path) -or
-			(Test-ReviewRoundScenarioTriggerPath $entry.oldPath)) {
+		if ((Test-AgentReviewRoundScenarioTriggerPath $entry.path) -or
+			(Test-AgentReviewRoundScenarioTriggerPath $entry.oldPath)) {
 			$triggered = $true
 			break
 		}
@@ -985,7 +994,8 @@ function Invoke-ReviewRoundScenarioCheck([object] $Inventory) {
 	# One suite run at a time across the repository's runner runs under the same Windows account (the mutex name
 	# carries the account SID and the Git common-directory hash), so concurrent runs do not load the host together.
 	$commonDir = (Invoke-StaticCheckGit @('rev-parse', '--path-format=absolute', '--git-common-dir')).Trim()
-	$lockName = "$((Get-AgentWorktreeCliRepositoryIdentity $commonDir).MutexName)_ReviewRoundScenarios"
+	$repoIdentity = Get-AgentWorktreeCliRepositoryIdentity $commonDir
+	$lockName = "$($repoIdentity.MutexName)_ReviewRoundScenarios"
 	$lock = [Threading.Mutex]::new($false, $lockName)
 	$lockHeld = $false
 	try {
@@ -1003,6 +1013,14 @@ function Invoke-ReviewRoundScenarioCheck([object] $Inventory) {
 			return New-CheckRow 'review-round-scenarios' $true 'blocked' ([ordered]@{ caseCount = $cases.Count; passCount = 0; failures = [object[]] $failures.ToArray() })
 		}
 		$runs = [Collections.Generic.List[object]]::new()
+		$selfTestProcess = $null
+		$selfTestStdoutStream = $null
+		$canonicalClaimOwner = $null
+		$bootstrapLock = $null
+		$bootstrapLockHeld = $false
+		$status = 'pass'
+		$caseCount = $cases.Count
+		$passCount = 0
 		try {
 			# Cap concurrent scenario processes so Windows Git/process I/O stays inside the shared deadline.
 			$active = [Collections.Generic.List[object]]::new()
@@ -1051,8 +1069,6 @@ function Invoke-ReviewRoundScenarioCheck([object] $Inventory) {
 				}
 			}
 			# A case that exits non-zero or is stopped is blocked whatever FAIL lines it printed.
-			$status = 'pass'
-			$passCount = 0
 			foreach ($run in $runs) {
 				$lines = @(if ($null -ne $run.Stdout -and (Test-Path -LiteralPath $run.Stdout)) { Get-Content -LiteralPath $run.Stdout })
 				$passCount += @($lines | Where-Object { $_.StartsWith('PASS:') }).Count
@@ -1072,6 +1088,207 @@ function Invoke-ReviewRoundScenarioCheck([object] $Inventory) {
 				}
 				elseif ($failLines.Count -gt 0 -and $status -cne 'blocked') { $status = 'fail' }
 			}
+
+			try {
+				$selfTestScratch = Join-Path $scratch 'worktreecli-self-test'
+				$startSelfTest = {
+					param([string] $Executable)
+					$start = [Diagnostics.ProcessStartInfo]::new()
+					$start.FileName = $Executable
+					$start.WorkingDirectory = $script:Root
+					$start.UseShellExecute = $false
+					$start.CreateNoWindow = $true
+					$start.RedirectStandardOutput = $true
+					$start.RedirectStandardError = $true
+					$start.StandardErrorEncoding = $script:Utf8
+					$start.Environment['GIT_OPTIONAL_LOCKS'] = '0'
+					[void] $start.ArgumentList.Add('self-test')
+					[void] $start.ArgumentList.Add('--scratch-root')
+					[void] $start.ArgumentList.Add($selfTestScratch)
+					$proc = [Diagnostics.Process]::new()
+					$proc.StartInfo = $start
+					try {
+						if (-not $proc.Start()) { throw "Could not start $Executable self-test." }
+					}
+					catch {
+						$proc.Dispose()
+						throw
+					}
+					return $proc
+				}
+
+				$candidate = Join-Path $script:Root 'Temp\AgentToolsCandidate\WorktreeCli.exe'
+				if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+					$remainingMs = [int] ($script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds)
+					if ($remainingMs -le 0) {
+						$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; exitCode = 'timeout'; message = 'Review-round scenario deadline expired before WorktreeCli self-test could start.' })
+						$status = 'blocked'
+					}
+					else {
+						$selfTestProcess = & $startSelfTest $candidate
+					}
+				}
+				else {
+					$remainingMs = [int] ($script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds)
+					if ($remainingMs -le 0) {
+						$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; exitCode = 'timeout'; message = 'Review-round scenario deadline expired before WorktreeCli self-test could start.' })
+						$status = 'blocked'
+					}
+					else {
+						if (-not (Get-Command Register-WorktreeCliSession -ErrorAction SilentlyContinue)) {
+							Import-Module (Join-Path $PSScriptRoot 'WorktreeCliSessionExclusion.psm1') -Force -DisableNameChecking
+						}
+						$claimWaitSeconds = [math]::Max(1, [int] [math]::Ceiling($remainingMs / 1000.0))
+						$claimOwner = [guid]::NewGuid().ToString()
+						Register-WorktreeCliSession -RepositoryRoot $script:Root -Owner $claimOwner -Label 'static-checks self-test' -Worktree $script:Root -WaitSeconds $claimWaitSeconds | Out-Null
+						$canonicalClaimOwner = $claimOwner
+
+						# Hold the bootstrap mutex across canonical lookup, launch, and process exit so
+						# Bootstrap-AgentTools.ps1 cannot move WorktreeCli.exe aside before Start() maps it
+						# or while the self-test reopens its own executable path for nested launches.
+						$bootstrapLockName = "$($repoIdentity.MutexName)_AgentToolsBootstrap"
+						$bootstrapLock = [Threading.Mutex]::new($false, $bootstrapLockName)
+						$remainingMs = [int] [math]::Max(0, $script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds)
+						try { $bootstrapLockHeld = $bootstrapLock.WaitOne($remainingMs) } catch [Threading.AbandonedMutexException] { $bootstrapLockHeld = $true }
+						if (-not $bootstrapLockHeld) {
+							$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; exitCode = 'timeout'; message = 'Review-round scenario deadline expired waiting for the AgentTools bootstrap mutex.' })
+							$status = 'blocked'
+						}
+						else {
+							$canonical = Join-Path $script:Root 'Tools\WorktreeCli\Platforms\VisualStudio2026\Output\WorktreeCli.exe'
+							if (-not (Test-Path -LiteralPath $canonical -PathType Leaf)) {
+								$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; message = 'WorktreeCli.exe not found in Temp\AgentToolsCandidate or Tools\WorktreeCli\Platforms\VisualStudio2026\Output.' })
+								$status = 'blocked'
+							}
+							else {
+								$remainingMs = [int] ($script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds)
+								if ($remainingMs -le 0) {
+									$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; exitCode = 'timeout'; message = 'Review-round scenario deadline expired before WorktreeCli self-test could start.' })
+									$status = 'blocked'
+								}
+								else {
+									$selfTestProcess = & $startSelfTest $canonical
+								}
+							}
+						}
+					}
+				}
+
+				if ($null -ne $selfTestProcess) {
+					$selfTestStdoutStream = [IO.MemoryStream]::new()
+					$stdoutTask = $selfTestProcess.StandardOutput.BaseStream.CopyToAsync($selfTestStdoutStream)
+					$stderrTask = $selfTestProcess.StandardError.ReadToEndAsync()
+					$remainingMs = [int] [math]::Max(0, $script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds)
+					if (-not $selfTestProcess.WaitForExit($remainingMs)) {
+						$selfTestProcess.Kill($true)
+						$selfTestProcess.WaitForExit()
+						try { [void] $stdoutTask.GetAwaiter().GetResult() } catch { }
+						try { [void] $stderrTask.GetAwaiter().GetResult() } catch { }
+						$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; exitCode = 'timeout'; message = 'WorktreeCli self-test exceeded the review-round scenario deadline.' })
+						$status = 'blocked'
+					}
+					else {
+						$selfTestProcess.WaitForExit()
+						[void] $stdoutTask.GetAwaiter().GetResult()
+						$selfStdoutBytes = $selfTestStdoutStream.ToArray()
+						$selfStderr = $stderrTask.GetAwaiter().GetResult()
+						$selfExitCode = $selfTestProcess.ExitCode
+						$selfStderrLines = @($selfStderr -split "`r?`n" | Where-Object { $_.Trim().Length -gt 0 })
+						$selfLastStderr = if ($selfStderrLines.Count -gt 0) { $selfStderrLines[-1].Trim() } else { $null }
+						if ($selfExitCode -notin @(0, 2)) {
+							$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; exitCode = $selfExitCode; lastStderr = $selfLastStderr; message = "WorktreeCli self-test exited with code $selfExitCode." })
+							$status = 'blocked'
+						}
+						else {
+							$valid = $false
+							$expectedStatus = if ($selfExitCode -eq 0) { 'pass' } else { 'fail' }
+							$selfCaseCount = 0
+							$selfPassCount = 0
+							$parsedFailures = [Collections.Generic.List[object]]::new()
+							$doc = $null
+							$strictUtf8 = [Text.UTF8Encoding]::new($false, $true)
+							try {
+								$selfStdout = $strictUtf8.GetString($selfStdoutBytes)
+								$doc = [Text.Json.JsonDocument]::Parse($selfStdout)
+								$rootProps = Read-StrictJsonObject $doc.RootElement @('schemaVersion', 'status', 'caseCount', 'passCount', 'failCount', 'durationMs', 'workers', 'failures')
+								if ($null -ne $rootProps) {
+									$schemaElem = $rootProps['schemaVersion']
+									$statusElem = $rootProps['status']
+									$caseVal = Read-NonNegativeJsonInt64 $rootProps['caseCount']
+									$passVal = Read-NonNegativeJsonInt64 $rootProps['passCount']
+									$failVal = Read-NonNegativeJsonInt64 $rootProps['failCount']
+									$durationVal = Read-NonNegativeJsonInt64 $rootProps['durationMs']
+									$workersVal = Read-NonNegativeJsonInt64 $rootProps['workers']
+									$failuresElem = $rootProps['failures']
+									if ($schemaElem.ValueKind -eq [Text.Json.JsonValueKind]::String -and $schemaElem.GetString() -ceq 'broken-engine-self-test/v1' -and
+										$statusElem.ValueKind -eq [Text.Json.JsonValueKind]::String -and $statusElem.GetString() -ceq $expectedStatus -and
+										$null -ne $caseVal -and $caseVal -ge 1 -and $caseVal -le [int]::MaxValue -and
+										$null -ne $passVal -and $passVal -le $caseVal -and
+										$null -ne $failVal -and $failVal -le $caseVal -and
+										$null -ne $durationVal -and
+										$null -ne $workersVal -and $workersVal -ge 1 -and $workersVal -le $caseVal -and
+										$failuresElem.ValueKind -eq [Text.Json.JsonValueKind]::Array -and
+										($passVal + $failVal) -eq $caseVal -and
+										$failuresElem.GetArrayLength() -eq $failVal -and
+										(($selfExitCode -eq 0 -and $failVal -eq 0) -or
+											($selfExitCode -eq 2 -and $failVal -gt 0))) {
+										$valid = $true
+										foreach ($item in $failuresElem.EnumerateArray()) {
+											$itemProps = Read-StrictJsonObject $item @('name', 'message')
+											if ($null -eq $itemProps) {
+												$valid = $false
+												break
+											}
+											$nameElem = $itemProps['name']
+											$msgElem = $itemProps['message']
+											if ($nameElem.ValueKind -ne [Text.Json.JsonValueKind]::String -or
+												$msgElem.ValueKind -ne [Text.Json.JsonValueKind]::String) {
+												$valid = $false
+												break
+											}
+											$nameText = $nameElem.GetString()
+											$msgText = $msgElem.GetString()
+											if ([string]::IsNullOrWhiteSpace($nameText) -or [string]::IsNullOrWhiteSpace($msgText)) {
+												$valid = $false
+												break
+											}
+											$parsedFailures.Add([ordered]@{
+												runner = 'worktreecli-self-test'
+												name = $nameText
+												message = $msgText
+											})
+										}
+										if ($valid) {
+											$selfCaseCount = [int] $caseVal
+											$selfPassCount = [int] $passVal
+										}
+									}
+								}
+							}
+							catch {
+								$valid = $false
+							}
+							finally {
+								if ($null -ne $doc) { $doc.Dispose() }
+							}
+							if (-not $valid) {
+								$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; exitCode = $selfExitCode; lastStderr = $selfLastStderr; message = 'WorktreeCli self-test returned malformed or unexpected JSON output.' })
+								$status = 'blocked'
+							}
+							else {
+								$caseCount += $selfCaseCount
+								$passCount += $selfPassCount
+								foreach ($item in $parsedFailures) { $failures.Add($item) }
+								if ($selfExitCode -eq 2 -and $status -cne 'blocked') { $status = 'fail' }
+							}
+						}
+					}
+				}
+			}
+			catch {
+				$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; message = $_.Exception.Message })
+				$status = 'blocked'
+			}
 		}
 		finally {
 			# A case left running by an exception above would hold files in the scratch directory.
@@ -1080,6 +1297,33 @@ function Invoke-ReviewRoundScenarioCheck([object] $Inventory) {
 				$run.Process.Kill($true)
 				$run.Process.WaitForExit()
 			}
+			if ($null -ne $selfTestProcess) {
+				try {
+					if (-not $selfTestProcess.HasExited) {
+						$selfTestProcess.Kill($true)
+						$selfTestProcess.WaitForExit()
+					}
+				}
+				catch { }
+				$selfTestProcess.Dispose()
+			}
+			if ($null -ne $selfTestStdoutStream) { $selfTestStdoutStream.Dispose() }
+			if ($null -ne $bootstrapLock) {
+				try {
+					if ($bootstrapLockHeld) { $bootstrapLock.ReleaseMutex() }
+				}
+				finally {
+					$bootstrapLock.Dispose()
+				}
+			}
+			if ($null -ne $canonicalClaimOwner) {
+				$unregisterWaitSeconds = [int] [math]::Max(0, [math]::Floor(($script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds) / 1000.0))
+				try { Unregister-WorktreeCliSession -RepositoryRoot $script:Root -Owner $canonicalClaimOwner -WaitSeconds $unregisterWaitSeconds }
+				catch {
+					$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; message = $_.Exception.Message })
+					$status = 'blocked'
+				}
+			}
 			# A scratch directory that cannot be removed is a run that could not complete, so the row reports blocked.
 			try { Remove-Item -LiteralPath $scratch -Recurse -Force }
 			catch {
@@ -1087,7 +1331,7 @@ function Invoke-ReviewRoundScenarioCheck([object] $Inventory) {
 				$status = 'blocked'
 			}
 		}
-		return New-CheckRow 'review-round-scenarios' $true $status ([ordered]@{ caseCount = $cases.Count; passCount = $passCount; failures = [object[]] $failures.ToArray() })
+		return New-CheckRow 'review-round-scenarios' $true $status ([ordered]@{ caseCount = $caseCount; passCount = $passCount; failures = [object[]] $failures.ToArray() })
 	}
 	finally {
 		if ($lockHeld) { $lock.ReleaseMutex() }

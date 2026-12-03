@@ -32,8 +32,9 @@ Dispatch one `implementer`. Require the reported symptom and expected behavior,
 the reproduction scope, the session baseline when one exists, and every
 supplied log, capture, command result, or other evidence. A Review and resolve
 correctness step dispatch also names that origin, carries the failed retest as
-evidence, and gives the fix's stated root cause as an unproven hypothesis. Name
-any missing input needed to build a reproducing signal.
+evidence, gives the fix's stated root cause as an unproven hypothesis, and
+passes the chain's diagnosis trigger count when printed. Name any missing input
+needed to build a reproducing signal.
 
 ## Handoff
 
@@ -52,6 +53,17 @@ extended with these fields:
 - `Proposed acceptance check` — a check matching the signal: harness scenario,
   replay check, compile result, or profiling baseline.
 - `Instrumentation removed` — `yes` with the marker searched, or `none added`.
+- `Wrap-up options` — required on every Review and resolve correctness
+  diagnosis-row return (including `BLOCKED`): per key or sub-part, the wrap-up
+  options defined in
+  [`change-workflow.md`](../../references/change-workflow.md) Review and resolve
+  correctness (naming missing evidence if an option cannot be assessed), or
+  `none`.
+
+When a Review and resolve correctness diagnosis row names multiple keys, emit
+one keyed row per key in `Root cause`, `Reproducing signal`, and
+`Proposed acceptance check`, retaining confirmed proof for each proven key and
+the missing evidence for each blocked key.
 
 The shared `Build required` field names the exact targets the manager must
 rebuild, or `none`. Each shared `Residuals` row names an unproven branch or
@@ -59,10 +71,12 @@ missing environment/input; use `none` when absent.
 
 `Changed files` is `none` because a diagnosis never edits a file.
 
-Use `PASS` only with a proven root cause. Use `BLOCKED` when the diagnosis
-cannot be proven, naming what evidence, input, or environment is still needed.
-On a Review and resolve correctness step dispatch, return that `BLOCKED`
-wherever the steps would otherwise ask the user.
+Use `PASS` only when the root cause is proven — or, on a keyed Review and
+resolve correctness diagnosis row, when every assigned key has a proven root
+cause. Use `BLOCKED` when the root cause (or any assigned key) cannot be
+proven, naming what evidence, input, or environment is still needed. On a
+Review and resolve correctness step dispatch, return that `BLOCKED` wherever
+the steps would otherwise ask the user.
 
 ## References
 

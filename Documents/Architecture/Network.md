@@ -80,12 +80,14 @@ generating/consuming StatusChange events.
   ring buffer of compressed frame deltas; an unacked tick keeps getting retried
   until it either arrives or is evicted from that ring buffer (logged as
   `Evicted frame`), at which point the client can only recover via full state
-- **Chat relay**: `Server::ClientChat` re-encodes each accepted `kClientChat`
-  text as one `kServerChat` (sender `iClientId` plus text) and sends it on the
-  reliable channel to every handshaken client, sender included. Validation and
-  the rate limit are in the `kClientChat` contract row below. Chat runs inside
-  network poll and touches no Frame, `FrameInput`, CRC, save, or replay state; a
-  client that connects later receives no earlier message
+- **Chat relay**: `Server::ClientChat` formats the sender's committed player
+  name and text into one `kServerChat` message and sends it on the reliable
+  channel to every handshaken client, sender included. Validation and the rate
+  limit are in the `kClientChat` contract row below. Chat runs inside network
+  poll, while player-name persistence and replies follow
+  `Engine/Source/Network/Server/AGENTS.md` `## Session Invariants`; neither
+  touches Frame, `FrameInput`, CRC, grid-save, or replay state, and a client
+  that connects later receives no earlier message
 
 ## Debug Load Generation
 
@@ -369,9 +371,10 @@ sizes are the full packet including the type byte.
   a later one is a safe no-op. Legitimate clients produce zero corrupt-data
   strikes, and their automatic traffic zero too-fast strikes at every allowed
   timescale. The honest sources of too-fast strikes: a person sending more chat
-  messages than the `kClientChat` per-type cap, or on a Debug server pressing
-  one debug key more times than its per-type cap, with the sends reaching the
-  server within one update window
+  messages than the `kClientChat` per-type cap, submitting more player-name
+  edits than the `kClientSetPlayerName` per-type cap, or on a Debug server
+  pressing one debug key more times than its per-type cap, with the sends
+  reaching the server within one update window
   (`TimeStep::SimulationToWall(kTickNanoseconds)`, longest in slow motion, or
   bunched by a server stall). Each dispatch `try/catch` records a corrupt-data
   violation (engine `Server::Receive` as `"corrupt payload"`, the deferred drain
@@ -396,8 +399,9 @@ sizes are the full packet including the type byte.
   appends every admitted debug-control request, type byte removed, to the same
   deferred list as game packets, so both run in arrival order at the deferred
   drain. The accepted `kServerConnectionResponse` carries the server's
-  `kbDebugInput` as one byte (0 or 1) ahead of the GUID; a Debug client
-  sends no debug-control request to a server that does not accept them.
+  `kbDebugInput` flag (layout owned by
+  `ServerConnectionResponseMessage::Visit`); a Debug client sends no
+  debug-control request to a server that does not accept them.
 - **Replay playback byte**: the accepted `kServerConnectionResponse`, after its
   `kbDebugInput` byte, and every `kServerLoadNotification`, after its load
   generation, carry one byte (0 or 1) saying whether the server plays a replay.
@@ -420,7 +424,8 @@ sizes are the full packet including the type byte.
 | `kClientDesynchronizationReport` | 33 | 33 | 8 | yes | violation | negative tick → corrupt, rejected before the cooldown; independent per-client two-second wall-clock cooldown after contract validation; immediate repeats silently drop |
 | `kClientDebugFrameRequest` | 17 | 17 | 8 | yes | violation | negative tick → corrupt, rejected before the cooldown in every build; independent per-client two-second wall-clock cooldown; otherwise a no-op when `kbDesynchronizationDebugFrames == false` |
 | `kClientCrashReport` | 6 | 1048581 | 1 | yes | violation | declared `int32` report size other than the remaining packet bytes → corrupt; a report whose header is not the one `HandleException` writes, including its crash-report version line, → corrupt; one report per connection, a repeat counts a rate violation and is not stored; at most 32 stored per UTC calendar day, counted in memory so a restart resets the count, further reports log `kWarning` and are not stored; payload written verbatim to `CrashReport-*.txt` in the app-data root; GitHub posting: `Engine/Source/AGENTS.md` `## Crash Reporting`; the server sends no reply |
-| `kClientChat` | 2 | 257 | 8 | yes | violation | `IsValidChatText` on the whole text after the type byte (1–256 bytes of well-formed UTF-8 per Unicode Table 3-7, no C0, DEL, or C1 control) → corrupt, rejected before the token bucket; per-client token bucket (burst 5, refill 1 per `steady_clock` second) drops excess silently with no violation; only the validated text is re-encoded and relayed |
+| `kClientChat` | 2 | 257 | 8 | yes | violation | `IsValidChatText` on the whole text after the type byte (1–256 bytes of well-formed UTF-8 per Unicode Table 3-7, no C0, DEL, or C1 control) → corrupt, rejected before the token bucket; per-client token bucket (burst 5, refill 1 per `steady_clock` second) drops excess silently with no violation |
+| `kClientSetPlayerName` | `NetworkMessages::ClientSetPlayerNameMessage::kiMinSize` | `NetworkMessages::ClientSetPlayerNameMessage::kiMaxSize` | `GetClientPacketContract` | yes | violation | `IsValidPlayerName` on the whole name after the type byte → corrupt, rejected before mutation; silent no-op when it already matches the committed name with no edit pending; otherwise handled per `Engine/Source/Network/Server/AGENTS.md` `## Session Invariants` |
 | `kClientFleetNavigation` | `GameMessages::FleetNavigationRequestMessage::kiSize` + 1 | `GameMessages::FleetNavigationRequestMessage::kiSize` + 1 | 8 | yes | violation | nav delay non-finite or outside `[0,60]` → corrupt, never clamped; behaviour byte at or above `FleetBehaviour::kCount` → corrupt; hold coordinate (0,0) → corrupt; fleet-guid lookup |
 | `kClientCreateFleetRequest` | `GameMessages::CreateFleetRequestMessage::kiSize` + 1 | `GameMessages::CreateFleetRequestMessage::kiSize` + 1 | 4 | yes | violation | per-client fleet cap 4 (over-cap `kWarning`) |
 | `kClientSpawnIntoFleetRequest` | `GameMessages::SpawnIntoFleetRequestMessage::kiSize` + 1 | `GameMessages::SpawnIntoFleetRequestMessage::kiSize` + 1 | 8 | yes | violation | ship-type byte at or above `ShipType::kCount` or equal to `ShipType::kBattleship` → corrupt; fleet-guid lookup; no open squadron of that type (`FindOpenFleetSquadron`) → refused with a warning |
@@ -431,8 +436,9 @@ sizes are the full packet including the type byte.
 | `kClientPauseRequest` | 2 | 2 | 4 | yes | violation | **`kbDebugInput`-gated**; pause byte other than 0 or 1 → corrupt (`"corrupt payload"`, at `Server::Receive` before queuing) |
 | `kClientTimespeedRequest` | 2 | 2 | 8 | yes | violation | **`kbDebugInput`-gated**; direction byte other than 0 or 1 → corrupt (`"corrupt payload"`, at `Server::Receive` before queuing) |
 
-Server→client types and unknown type bytes resolve to the sentinel (not
-client-sendable). The current wire-protocol version is `kiProtocolVersion`.
+Server→client types (including `kServerPlayerName`) and unknown type bytes
+resolve to the sentinel (not client-sendable). The current wire-protocol
+version is `kiProtocolVersion`.
 Version 58 removed `uiFlightPlane` from the Fighters, Omnis, and Battleships
 `SpawnInfo` `Fields()` lists, removed `uiTargetFlightPlane` from the
 `UpdateShipData` `Fields()` list, and made `kServerCoordinateStaticData`

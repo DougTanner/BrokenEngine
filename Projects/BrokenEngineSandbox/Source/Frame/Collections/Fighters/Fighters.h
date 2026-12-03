@@ -36,6 +36,7 @@ inline constexpr float kfFighterClimbRate = kfFighterMaxSpeed * kfShipClimbSpeed
 inline constexpr float kfFighterVerticalAcceleration = kfFighterClimbRate * 2.0f;
 inline constexpr float kfFighterTerrainLookaheadTime = 1.0f;
 inline constexpr int64_t kiFighterTerrainLookaheadSamples = 8;
+inline constexpr float kfFighterBlockerVerticalMargin = 2.0f;
 // Render-only nose pitch in radians at the full climb rate.
 inline constexpr float kfFighterClimbTilt = 0.35f;
 

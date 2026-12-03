@@ -150,7 +150,7 @@ with no conversion shader, pipeline, target or pass:
 - `TextureCache::CopyImageToHostMemory` selects the DEPTH aspect for D32_SFLOAT
   and COLOR otherwise, in both its barriers' subresource range and its copy's
   subresource;
-- `common::SizeInBytes` (`Common/TextureFormat.cpp`) gains a four-byte
+- `common::SizeInBytes` (`Common/DataFile.h`) gains a four-byte
   D32_SFLOAT case;
 - `Screenshot.cpp` `FormatName` names D32_SFLOAT and
   `IsSingleChannelNormalizable` accepts it, so the existing float path of
@@ -220,7 +220,7 @@ row around the pass: `CommandBufferRecordMain`, `RenderTargetTextures*`,
 `TextureDescriptors`, `BufferManager`, `TextureCache` and `InstanceManager`
 under `Engine/Source/Graphics/Managers/`; `ModelPipeline.{h,cpp}` and
 `Texture.cpp` under `Engine/Source/Graphics/Objects/`;
-`Common/TextureFormat.cpp`; `Engine/Source/Graphics/Screenshot.cpp`;
+`Common/DataFile.h`; `Engine/Source/Graphics/Screenshot.cpp`;
 `ShaderLayoutsBase.h`, `DebugTexture.frag` and the new input fragment shaders
 under `Engine/Data/Shaders/Model/` and `Terrain/`; BrokenEngineSandbox and
 ModelViewer project/filter membership (ModelViewer compiles

@@ -124,7 +124,7 @@ full bootstrap (Developer Mode → clone → primary ThirdParty builds → data 
 	pwsh --version
 	```
 	PowerShell 7 (`pwsh`), not Windows PowerShell 5.1 (`powershell`), is required
-	by the shared repository helpers.
+	by both the build provisioning steps and the shared repository helpers.
 
 ### Optional Current Maintainer Shell Tweaks
 

@@ -965,28 +965,42 @@ function Read-ReviewRoundChain([string] $Root) {
 	return [pscustomobject] @{ Readable = $true; Rounds = [object[]] $rounds.ToArray(); Tip = $tipSha }
 }
 
-# Per review key over the closed rounds (oldest first; an open round has no close and is skipped): Since, its S_k ('' for
-# the session baseline); High, whether its latest result is Critical or High; and HighCount, its trailing run of Critical
-# or High results, which a round with no result for the key, or a carried key's Critical or High copy of the
-# /coherence-review result, neither adds to nor ends, and a result below High, carried copies included, or a sweep
-# round resets.
+# Per review key over the closed rounds (oldest first; an open round has no close and clears DiagnosisKeys): Since, its
+# S_k ('' for the session baseline); High, whether its latest result is Critical or High; and HighCount, its trailing
+# run of Critical or High results, which a round with no result for the key, or a carried key's Critical or High copy
+# of the /coherence-review result, neither adds to nor ends, and a result below High, carried copies included, or a
+# sweep round resets. Also computes DiagnosisTriggers (count of closed non-sweep rounds in the chain where at least one
+# non-carried key hit a Critical/High streak >= 3; preserved across clean closes and sweep rounds) and DiagnosisKeys
+# (formatted "<key> (<count> in a row)" entries for the latest closed round, or empty when open, sweep, or none).
 function Get-ReviewRoundKeyFold([object[]] $Rounds) {
 	$since = @{}
 	$high = @{}
 	$count = @{}
+	$diagnosisTriggers = 0
+	$lastDiagnosisKeys = [string[]] @()
 	foreach ($key in $script:ReviewRoundKeys.Keys) { $since[$key] = ''; $high[$key] = $false; $count[$key] = 0 }
 	foreach ($round in $Rounds) {
-		if ($null -eq $round.Close) { continue }
-		if ($round.Phase -ceq 'sweep') { foreach ($key in $script:ReviewRoundKeys.Keys) { $since[$key] = $round.Snapshot; $high[$key] = $false; $count[$key] = 0 }; continue }
+		if ($null -eq $round.Close) { $lastDiagnosisKeys = [string[]] @(); continue }
+		if ($round.Phase -ceq 'sweep') {
+			foreach ($key in $script:ReviewRoundKeys.Keys) { $since[$key] = $round.Snapshot; $high[$key] = $false; $count[$key] = 0 }
+			$lastDiagnosisKeys = [string[]] @()
+			continue
+		}
+		$roundKeys = [Collections.Generic.List[string]]::new()
 		foreach ($result in $round.Close.Results) {
 			if ($result.Severity -cin @('High', 'Critical')) {
 				$high[$result.Key] = $true
-				if ($round.Carried -cnotcontains $result.Key) { $count[$result.Key]++ }
+				if ($round.Carried -cnotcontains $result.Key) {
+					$count[$result.Key]++
+					if ($count[$result.Key] -ge 3) { $roundKeys.Add("$($result.Key) ($($count[$result.Key]) in a row)") }
+				}
 			}
 			else { $high[$result.Key] = $false; $count[$result.Key] = 0; $since[$result.Key] = $round.Snapshot }
 		}
+		if ($roundKeys.Count -gt 0) { $diagnosisTriggers++ }
+		$lastDiagnosisKeys = [string[]] $roundKeys.ToArray()
 	}
-	return [pscustomobject] @{ Since = $since; High = $high; HighCount = $count }
+	return [pscustomobject] @{ Since = $since; High = $high; HighCount = $count; DiagnosisTriggers = $diagnosisTriggers; DiagnosisKeys = $lastDiagnosisKeys }
 }
 
 function Get-ReviewRoundInventory([string] $Root, [string] $Baseline, [string] $Since, [string] $Head, [bool] $UseFrozenPrivateProjects = $false, [object[]] $FrozenPrivateProjects = @()) {
@@ -1081,6 +1095,7 @@ function Get-ReviewRoundState {
 	if ($null -eq $Chain) { $Chain = Read-ReviewRoundChain $root }
 	$rounds = [object[]] $Chain.Rounds
 	$last = if ($rounds.Count -gt 0) { $rounds[$rounds.Count - 1] } else { $null }
+	$fold = Get-ReviewRoundKeyFold $rounds
 	$state = [pscustomobject] @{
 		Readable = $Chain.Readable
 		Tip = $Chain.Tip
@@ -1088,7 +1103,9 @@ function Get-ReviewRoundState {
 		Last = $last
 		Open = $null -ne $last -and $null -eq $last.Close
 		Number = $(if ($null -ne $last) { $last.Number + 1 } else { 1 })
-		HighCount = (Get-ReviewRoundKeyFold $rounds).HighCount
+		HighCount = $fold.HighCount
+		DiagnosisTriggers = $fold.DiagnosisTriggers
+		DiagnosisKeys = $fold.DiagnosisKeys
 		Plan = $null
 		Failure = $null
 	}

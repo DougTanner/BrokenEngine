@@ -123,8 +123,6 @@ consumers).
 
 ## Notes
 
-Independent of
-`Documents/Plans/ChangeWorkflow/RecoverForkPointFromOrphanedBaseline.md`: if
-this Plan lands first, that Plan's plain-mode `HEAD`-ancestry check on
-`$context.OrphanedBaseline` becomes redundant; if that Plan lands first, both
-still compose cleanly.
+The plain-mode `HEAD`-ancestry check on `$context.OrphanedBaseline` at
+`.agents/scripts/Repair-SessionForkPoint.ps1:176-179` composes cleanly with this
+Plan's change, which makes it redundant.

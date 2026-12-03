@@ -69,6 +69,17 @@ never build or modify that output; source changes use the `/compile`
   human progress goes to stderr. It retains the combined MSBuild stream in the
   invoking worktree's ignored `Temp\AgentBuildLogs\` path and parses structured
   diagnostics from that same stream.
+- `self-test [--filter <substring>] [--workers <n>] [--scratch-root <dir>]`
+  runs the native test suite and prints one `broken-engine-self-test/v1` JSON
+  object to stdout (`0` on pass, `2` on test failure, `1` on usage or OS
+  error). Cases requiring a normal-priority parent run serially without a
+  fixture before lowering process priority; the remaining selected cases run
+  across a low-priority worker pool (defaulting to physical cores, capped by
+  selected cases). `kPure` cases touch no scratch directory and spawn no child
+  processes; `kGitIntegration` cases in the pool share one lazily created,
+  reset-in-place `GitTestFixture` per worker that isolates fixture Git commands
+  from inherited Git routing and config variables, verifies fixture identity,
+  and removes its scratch directory on exit.
 - Exit code `0` is success, `2` is a state conflict or negative result, and `1`
   is usage, transport, or OS failure. A build whose MSBuild step succeeded but
   whose retained log came out incomplete still exits `1`, with

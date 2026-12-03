@@ -62,9 +62,9 @@ bool WrapperPlusMinus(std::string_view label, engine::Wrapper* pWrapper);
 
 // RadioRow draws an optional header and wraps option buttons to the available width. Present mode, sample count, quality, and
 // theme share this enum/index mapping; exact discrete float equality with the wrapper's current value selects the
-// checked option, and a click writes its value. Wrapper-address ID scopes keep repeated labels distinct. With a header,
-// each option's label is "<option>##<header>", its harness name; ImGui draws only the option text. Header/button labels
-// are the harness API and must stay stable; return true on the click frame.
+// checked option, and clicking a different option writes its value and returns true. Wrapper-address ID scopes keep
+// repeated labels distinct. With a header, each option's label is "<option>##<header>", its harness name; ImGui draws
+// only the option text. Header/button labels are the harness API and must stay stable.
 bool RadioRow(const char* pcHeader, engine::Wrapper* pWrapper, std::initializer_list<std::pair<const char*, float>> options);
 
 struct SlidePanelState
@@ -102,6 +102,12 @@ void DrawFullScreenDim();
 
 // Border + top accent strip only (no fill) — for panels whose own WindowBg must stay intact as the fill.
 void DrawPanelAccents(ImDrawList* pDrawList, const ImVec2& rvMinimum, const ImVec2& rvMaximum);
+
+// Component-wise linear interpolation between two ImGui RGBA colors.
+ImVec4 InterpolateColor(const ImVec4& rf4FirstColor, const ImVec4& rf4SecondColor, float fInterpolationFactor);
+
+// Advances caller-owned hover animation state toward 1 while the last item is hovered or focused, else 0.
+void UpdateItemHoverAnimation(float& rfHoverAnimation);
 
 // Custom-drawn menu button: InvisibleButton semantics (ID/click/keyboard/gamepad nav) with animated rounded
 // fill, border, and left accent bar. rfHoverAnimation is per-button state owned by the caller (screen member — no

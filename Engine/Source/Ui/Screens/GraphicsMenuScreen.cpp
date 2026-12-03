@@ -162,7 +162,10 @@ void GraphicsMenuScreen::Render()
 
 		ImGui::TableNextColumn();
 
-		RadioRow("Water", &gWaterLevel, {{"Low", 0.0f}, {"Medium", 1.0f}, {"High", 2.0f}});
+		if (RadioRow("Water", &gWaterLevel, {{"Low", 0.0f}, {"Medium", 1.0f}, {"High", 2.0f}}))
+		{
+			ApplyWaterLevel();
+		}
 		WrapperToggle("Water Foam", &gWaterFoamSystemEnabled);
 		WrapperToggle("Break Repetition", &gBreakRepetition);
 

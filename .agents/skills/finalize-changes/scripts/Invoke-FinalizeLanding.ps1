@@ -49,6 +49,7 @@ if (-not (Test-Path -LiteralPath $inventoryModule)) {
 	$inventoryModule = Join-Path $PSScriptRoot '..\..\..\..\.agents\scripts\SessionChangeInventory.psm1'
 }
 Import-Module (Join-Path (Split-Path -Parent $inventoryModule) 'AgentScriptCommon.psm1') -Force
+Import-Module (Join-Path (Split-Path -Parent $inventoryModule) 'AgentWorktreeSession.psm1') -Force -DisableNameChecking
 Import-Module $inventoryModule -Force
 
 $result = [ordered]@{
@@ -287,6 +288,30 @@ function Release-LandingLockIfSafe {
 	}
 	try {
 		Refresh-LandingOwner
+		if ($result.status -ceq 'landed') {
+			$batchMarkerPath = Join-Path $result.identities.gitCommonDirectory 'worktree-landing-batch.lock'
+			if (Test-Path -LiteralPath $batchMarkerPath -PathType Leaf) {
+				try {
+					$markerSessionId = Get-AgentWorktreeSessionId -Branch $CurrentBranch
+					if ([string]::IsNullOrWhiteSpace($markerSessionId)) { $markerSessionId = $SessionLabel }
+					$canonicalWorktree = Get-AgentCanonicalPath $script:CurrentIdentity.Worktree
+					$recordedSession = $null
+					$recordedWorktree = $null
+					foreach ($line in [IO.File]::ReadAllLines($batchMarkerPath)) {
+						$eq = $line.IndexOf('=')
+						if ($eq -le 0) { continue }
+						$key = $line.Substring(0, $eq)
+						$val = $line.Substring($eq + 1)
+						if ($key -ceq 'session') { $recordedSession = $val }
+						elseif ($key -ceq 'worktree') { $recordedWorktree = $val }
+					}
+					if ($recordedSession -ceq $markerSessionId -and $null -ne $recordedWorktree -and $recordedWorktree.Equals($canonicalWorktree, [StringComparison]::OrdinalIgnoreCase)) {
+						Remove-Item -LiteralPath $batchMarkerPath -Force
+					}
+				}
+				catch { $result.residuals.Add("Incomplete-batch marker '$batchMarkerPath' could not be removed after landing: $($_.Exception.Message)") }
+			}
+		}
 		$response = Invoke-WorktreeCli @('lock', 'release', '--repo', $result.identities.gitCommonDirectory, '--owner', $script:LandingOwner)
 		if ($response.ExitCode -ne 0) {
 			$result.residuals.Add("Landing lock release failed: $($response.Stdout.Trim())$($response.Stderr.Trim())")
@@ -742,11 +767,20 @@ function Invoke-LandingAdvanceAttempt {
 # The claim is machine-local bookkeeping, not landed state: a failed delete leaves a stale
 # lease that expires on its own, so it is reported as a residual and never blocks a landing.
 function Complete-LandedState {
+	$landedCommit = if ($null -ne $script:FinalCommit) { $script:FinalCommit } else { $script:LandingCommit }
+	$sessionModule = Join-Path $script:CurrentIdentity.Worktree '.agents\scripts\AgentWorktreeSession.psm1'
+	if (-not (Test-Path -LiteralPath $sessionModule -PathType Leaf)) { $sessionModule = Join-Path $PSScriptRoot '..\..\..\scripts\AgentWorktreeSession.psm1' }
+	# The landed commit is the session's new fork point; a failed write leaves the landing intact.
+	try {
+		Import-Module $sessionModule -Force -DisableNameChecking
+		Set-AgentWorktreeSessionConfig -Worktree $script:CurrentIdentity.Worktree -Baseline $landedCommit
+	}
+	catch {
+		$quotedWorktree = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($script:CurrentIdentity.Worktree)
+		$result.residuals.Add("Recording landed commit $landedCommit as the session baseline failed: $($_.Exception.Message) Record it manually with: ``git -C '$quotedWorktree' config --worktree --replace-all brokenengine.session.baseline $landedCommit``")
+	}
 	if ($ReleasePlanClaim) {
 		try {
-			$sessionModule = Join-Path $script:CurrentIdentity.Worktree '.agents\scripts\AgentWorktreeSession.psm1'
-			if (-not (Test-Path -LiteralPath $sessionModule -PathType Leaf)) { $sessionModule = Join-Path $PSScriptRoot '..\..\..\scripts\AgentWorktreeSession.psm1' }
-			Import-Module $sessionModule -Force -DisableNameChecking
 			$context = Get-AgentWorktreeSessionContext -Worktree $script:CurrentIdentity.Worktree
 			if ([string]::IsNullOrWhiteSpace($context.SessionId)) { throw "Branch '$($context.Branch)' carries no session identity to release a claim for." }
 			$unclaim = Invoke-WorktreeCli @('plan', 'unclaim', '--repo', $result.identities.gitCommonDirectory, '--worktree', $script:CurrentIdentity.Worktree, '--owner', $context.SessionId, '--session', $context.SessionId)
@@ -760,7 +794,7 @@ function Complete-LandedState {
 			$result.residuals.Add("Plan claim delete failed after landing; the machine-local claim expires on its own: $($_.Exception.Message)")
 		}
 	}
-	$registration = Test-FinalizeWorktreeRegistration $script:PrimaryIdentity.Worktree $script:CurrentIdentity.Worktree $CurrentBranch $(if ($null -ne $script:FinalCommit) { $script:FinalCommit } else { $script:LandingCommit })
+	$registration = Test-FinalizeWorktreeRegistration $script:PrimaryIdentity.Worktree $script:CurrentIdentity.Worktree $CurrentBranch $landedCommit
 	if (-not $registration.Registered) { Throw-Landing 2 'session.registration-invalid' $registration.Message }
 	if ((Invoke-FinalizeGit $script:CurrentIdentity.Worktree @('status', '--porcelain', '-z', '--untracked-files=all')).Length -ne 0) { Throw-Landing 2 'session.dirty' 'Session worktree is dirty after landing.' }
 	$result.status = 'landed'; $result.code = 'ok'; $result.message = 'Primary advanced and post-landing finalization completed.'
@@ -1008,34 +1042,8 @@ if ($script:LandingClaimed) {
 	if ($result.status -eq 'error') { $result.code = 'cleanup.' + $result.code }
 }
 # A landing ends its task, so it ends the review-round chain in the session worktree and every session private project
-# clone (Get-ChangeWorkflowSteps.ps1 header) and clears any incomplete-batch marker owned by this session/worktree;
-# a failed deletion is a residual and never changes the status or exit code.
+# clone (Get-ChangeWorkflowSteps.ps1 header); a failed deletion is a residual and never changes the status or exit code.
 if ($result.status -ceq 'landed') {
-	$batchMarkerPath = Join-Path $result.identities.gitCommonDirectory 'worktree-landing-batch.lock'
-	if (Test-Path -LiteralPath $batchMarkerPath -PathType Leaf) {
-		try {
-			$sessionModule = Join-Path $script:CurrentIdentity.Worktree '.agents\scripts\AgentWorktreeSession.psm1'
-			if (-not (Test-Path -LiteralPath $sessionModule -PathType Leaf)) { $sessionModule = Join-Path $PSScriptRoot '..\..\..\scripts\AgentWorktreeSession.psm1' }
-			Import-Module $sessionModule -Force -DisableNameChecking
-			$markerSessionId = (Get-AgentWorktreeSessionContext -Worktree $script:CurrentIdentity.Worktree).SessionId
-			if ([string]::IsNullOrWhiteSpace($markerSessionId)) { $markerSessionId = $SessionLabel }
-			$canonicalWorktree = Get-AgentCanonicalPath $script:CurrentIdentity.Worktree
-			$recordedSession = $null
-			$recordedWorktree = $null
-			foreach ($line in [IO.File]::ReadAllLines($batchMarkerPath)) {
-				$eq = $line.IndexOf('=')
-				if ($eq -le 0) { continue }
-				$key = $line.Substring(0, $eq)
-				$val = $line.Substring($eq + 1)
-				if ($key -ceq 'session') { $recordedSession = $val }
-				elseif ($key -ceq 'worktree') { $recordedWorktree = $val }
-			}
-			if ($recordedSession -ceq $markerSessionId -and $null -ne $recordedWorktree -and $recordedWorktree.Equals($canonicalWorktree, [StringComparison]::OrdinalIgnoreCase)) {
-				Remove-Item -LiteralPath $batchMarkerPath -Force
-			}
-		}
-		catch { $result.residuals.Add("Incomplete-batch marker '$batchMarkerPath' could not be removed after landing: $($_.Exception.Message)") }
-	}
 	$chainRepositories = @($script:CurrentIdentity.Worktree) + @(@(Get-AgentPrivateProjectRepositories $script:CurrentIdentity.Worktree) | ForEach-Object Root)
 	foreach ($chainRepository in $chainRepositories) {
 		try {

@@ -96,7 +96,7 @@ static void XM_CALLCONV SyncBattleship(FrameInterpolate& rFrameInterpolate, engi
 		.fRadius = gShipHitboxShapes[std::to_underlying(ShipType::kBattleship)][std::to_underlying(eController)].fPusherRadius,
 		.fIntensity = kfBattleshipPusherIntensity,
 		.uiPower = kuiBattleshipPusherPower,
-		.flags = {engine::PusherFlags::kTypeDefault},
+		.flags = ShipPusherFlags(ShipType::kBattleship, eController),
 	});
 }
 
@@ -492,7 +492,7 @@ void BattleshipsPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[
 					ApplyHeadingMovement(vecDirection, flags, true, deltaTime, kBattleshipMovement, vecVelocity);
 				}
 			}
-			ApplyPusherPush(rFrame, rCurrentInterpolate.pPushers[i], kfBattleshipMaxPusherPushVelocity, vecVelocity, fPositionCorrectionX);
+			ApplyPusherPush(rFrame, rCurrentInterpolate.pPushers[i], XMVectorGetZ(vecPosition), kfBattleshipMaxPusherPushVelocity, vecVelocity, fPositionCorrectionX);
 		}
 
 		// A dying Battleship holds still, so it skips terrain contact.

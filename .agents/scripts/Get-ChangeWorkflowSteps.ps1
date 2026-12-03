@@ -99,10 +99,13 @@
 # round-proven follow-up Plans: the /external-diagnose-bug row naming every key not carried in the round whose result
 # there is Critical or High and its third or later in a row (a round with no result for the key neither adds nor breaks
 # the run, and a carried key's copy of a Critical or High /coherence-review result does not add; a default run before
-# the next round repeats the row), /resolve-findings on repeat or check, /create-follow-up-plans for what the round's
-# review handoffs report under Step 8 Leftovers (plus accepted Medium findings that need a change when a check round's
-# highest is Medium, regardless of Step 8 Leftovers; when a check round's highest is Medium or Low, accepted Low
-# findings are neither fixed nor filed), and main's rerun of the default run.
+# the next round repeats the row) with the chain's diagnosis trigger count (preserved across clean closes and sweep
+# rounds; trigger #1 signals assess deferrals, #2+ signals favor wrap-up), /resolve-findings on repeat or check,
+# /create-follow-up-plans for what the round's review handoffs report under Step 8 Leftovers (marking auto-pull-in
+# halted once trigger #1 fires, adding diagnosis deferrals and waiting for /external-diagnose-bug on a triggering
+# close, plus accepted Medium findings that need a change when a check round's highest is Medium, regardless of Step 8
+# Leftovers; when a check round's highest is Medium or Low, accepted Low findings are neither fixed nor filed), and
+# main's rerun of the default run.
 # Headings group rows by workflow stage, and absent predecessors are omitted.
 #
 # Exit codes:
@@ -317,19 +320,37 @@ function Get-SessionBehind([string] $Root) {
 	return [pscustomobject] @{ PrimaryTip = $context.PrimaryTip; Reasons = [string[]] $reasons.ToArray() }
 }
 
-# Each key the last closed round did not carry whose result there is Critical or High and its third or later in a row,
-# with that count.
-function Get-DiagnosisKey([object] $State) {
-	if ($null -eq $State.Last -or $null -eq $State.Last.Close) { return , [string[]] @() }
-	return , [string[]] @($State.Last.Close.Results | Where-Object { $State.Last.Carried -cnotcontains $_.Key -and $_.Severity -cin @('High', 'Critical') -and $State.HighCount[$_.Key] -ge 3 } |
-		ForEach-Object { "$($_.Key) ($($State.HighCount[$_.Key]) in a row)" })
-}
-
-function Get-DiagnosisRow([string[]] $Keys) {
+function Get-DiagnosisRow([string[]] $Keys, [int] $TriggerCount) {
+	$signal = if ($TriggerCount -ge 2) { "; diagnosis trigger #$TriggerCount (favor wrap-up)" } else { "; diagnosis trigger #$TriggerCount (assess deferrals)" }
 	return @{ Step = $review; When = $Keys.Count -gt 0; Role = 'implementer'; Name = '/external-diagnose-bug'; Mode = ''; After = @()
 		Scope = 'why each key named here keeps getting an accepted Critical or High result after the fixes of its earlier rounds in the run: ' +
 			"the symptom is the key's accepted Critical or High findings in those rounds, the failed retest its latest round's result, and " +
-			"each earlier /resolve-findings handoff's stated root cause an unproven hypothesis: $($Keys -join ', ')" }
+			"each earlier /resolve-findings handoff's stated root cause an unproven hypothesis: $($Keys -join ', ')$signal" }
+}
+
+# True when the change both triggers review-round-scenarios and modifies a non-Markdown WorktreeCli build input, so
+# Invoke-StaticChecks.ps1 will consume the WorktreeCli candidate build.
+function Test-WorktreeCliStaticCheckWait([object[]] $Entries) {
+	$triggersScenarios = $false
+	$buildsWorktreeCli = $false
+	foreach ($entry in $Entries) {
+		foreach ($path in @($entry.path, $entry.oldPath)) {
+			if ([string]::IsNullOrEmpty($path)) { continue }
+			if (Test-AgentReviewRoundScenarioTriggerPath $path) {
+				$triggersScenarios = $true
+			}
+			if ((($path.StartsWith('Tools/WorktreeCli/', [StringComparison]::OrdinalIgnoreCase) -or
+					$path.StartsWith('Tools/ToolCommon/', [StringComparison]::OrdinalIgnoreCase)) -and
+					-not $path.EndsWith('.md', [StringComparison]::OrdinalIgnoreCase)) -or
+				$path.Equals('Common/ProcessPriority.h', [StringComparison]::OrdinalIgnoreCase) -or
+				$path.Equals('Common/Sha256Hasher.h', [StringComparison]::OrdinalIgnoreCase) -or
+				$path.Equals('Common/DebugDefines.h', [StringComparison]::OrdinalIgnoreCase)) {
+				$buildsWorktreeCli = $true
+			}
+			if ($triggersScenarios -and $buildsWorktreeCli) { return $true }
+		}
+	}
+	return $false
 }
 
 try {
@@ -372,16 +393,19 @@ try {
 			'check' { "every accepted finding of round $n that needs a change, once, for the check pass, $except" }
 			default { $null }
 		}
-		$fileScope = "whatever round $n's review handoffs report that .agents/references/change-workflow.md Step 8 Leftovers sends to /create-follow-up-plans"
+		$postCloseState = Get-ReviewRoundState -RepositoryRoot $root -ChainOnly
+		$leftoversRef = if ($postCloseState.DiagnosisTriggers -ge 1) { 'Step 8 Leftovers (auto-pull-in halted)' } else { 'Step 8 Leftovers' }
+		$fileScope = "whatever round $n's review handoffs report that .agents/references/change-workflow.md $leftoversRef sends to /create-follow-up-plans"
 		if ($round.Kind -ceq 'check' -and $highest -ceq 'Medium') { $fileScope = "round $n's accepted Medium findings that need a change (filed regardless of Step 8 Leftovers), plus $fileScope" }
+		if ($postCloseState.DiagnosisKeys.Count -gt 0) { $fileScope += ', plus diagnosis deferrals' }
 		$fileScope += '; skipped when none'
 		if ($round.Kind -ceq 'check' -and $highest -cin @('Medium', 'Low')) { $fileScope += '; accepted Low findings are neither fixed nor filed' }
 		$lines = [Collections.Generic.List[string]]::new()
 		$lines.Add("round $n closed: $next")
 		$lines.AddRange((Format-Rows @(
-			Get-DiagnosisRow (Get-DiagnosisKey (Get-ReviewRoundState -RepositoryRoot $root -ChainOnly))
+			Get-DiagnosisRow $postCloseState.DiagnosisKeys $postCloseState.DiagnosisTriggers
 			@{ Step = $review; When = $null -ne $fixScope; Role = 'implementer'; Name = '/resolve-findings'; Mode = ''; Scope = $fixScope; After = @('/external-diagnose-bug') }
-			@{ Step = $review; When = $true; Role = 'implementer'; Name = '/create-follow-up-plans'; Mode = ''; Scope = $fileScope; After = @() }
+			@{ Step = $review; When = $true; Role = 'implementer'; Name = '/create-follow-up-plans'; Mode = ''; Scope = $fileScope; After = @('/external-diagnose-bug') }
 			@{ Step = $review; When = $true; Role = 'main'; Name = 'Get-ChangeWorkflowSteps.ps1'; Mode = ''; After = @('/external-diagnose-bug', '/resolve-findings', '/create-follow-up-plans')
 				Scope = "rerun this script's default run with the current -Baseline, -Tier, and switches, adding -HarnessChecks when an accepted finding's " +
 					"remedy is a harness check; a finding whose remedy is a build, the static checks, or a harness check goes to that run's /compile, " +
@@ -457,15 +481,33 @@ try {
 	$t = $plan.DB.triggers
 	$afterDone = $null -eq $state.Last -or $state.Last.Close.Next -ceq 'done'
 	$vcxprojScope = (@($t.vcxprojCandidates) | ForEach-Object { "$($_.path) ($($_.reason))" }) -join ', '
-	$diagnosis = Get-DiagnosisKey $state
+	$diagnosis = $state.DiagnosisKeys
+
+	# Invoke-StaticChecks.ps1 inspects the full session baseline diff, so the WorktreeCli build wait
+	# must evaluate full-session entries even during a review retest where $plan.DB holds only changes
+	# since the last snapshot.
+	$sessionEntries = if ($null -eq $state.Last) {
+		@($plan.DB.entries)
+	}
+	else {
+		$fullSessionDoc = Get-SessionChangeInventory -RepositoryRoot $root -Baseline $Baseline -IncludeUntracked
+		if ($null -eq $fullSessionDoc -or $fullSessionDoc.status -cne 'pass') {
+			$reason = if ($null -ne $fullSessionDoc) { "$($fullSessionDoc.code): $($fullSessionDoc.message)" } else { 'no result returned' }
+			Exit-Refused "the session change inventory did not pass: $reason"
+		}
+		@($fullSessionDoc.entries)
+	}
+	$waitsForWorktreeCliBuild = Test-WorktreeCliStaticCheckWait $sessionEntries
+	$staticChecksScope = if ($waitsForWorktreeCliBuild) { '-IncludeUntracked; wait only for the WorktreeCli candidate /compile (other target builds run in parallel)' } else { '-IncludeUntracked' }
+	$staticChecksAfter = if ($waitsForWorktreeCliBuild) { @('/update-affected-code', '/code-style-review', '/update-vcxproj', '/compile') } else { @('/update-affected-code', '/code-style-review', '/update-vcxproj') }
 
 	# The prepare rows in strict topological order (every declared edge points from an earlier row to a later row).
 	$table = @(
 		@{ Step = $implement; When = $t.updateAffectedCode -and $afterDone; Role = 'implementer'; Name = '/update-affected-code'; Mode = ''; Scope = "the slices' changed C++ and GLSL"; After = @() }
 		@{ Step = $preReview; When = $t.updateVcxproj; Role = 'mechanic'; Name = '/update-vcxproj'; Mode = ''; Scope = $vcxprojScope; After = @('/update-affected-code') }
 		@{ Step = $preReview; When = $t.codeStyleReview; Role = 'mechanic'; Name = '/code-style-review'; Mode = ''; Scope = 'changed C++'; After = @('/update-affected-code', '/update-vcxproj') }
-		@{ Step = $preReview; When = $true; Role = 'main'; Name = 'Invoke-StaticChecks.ps1'; Mode = ''; Scope = '-IncludeUntracked'; After = @('/update-affected-code', '/code-style-review', '/update-vcxproj') }
 		@{ Step = $preReview; When = $true; Role = 'builder'; Name = '/compile'; Mode = ''; Scope = $compileScope; After = @('/update-affected-code', '/code-style-review', '/update-vcxproj') }
+		@{ Step = $preReview; When = $true; Role = 'main'; Name = 'Invoke-StaticChecks.ps1'; Mode = ''; Scope = $staticChecksScope; After = $staticChecksAfter }
 		@{ Step = $review; When = $t.overEngineeringReview; Role = 'fresh reviewer'; Name = '/over-engineering-review finder'; Mode = ''; Scope = 'changed cpp-class files'; After = @('/compile') }
 		@{ Step = $review; When = $t.overEngineeringReview; Role = 'fresh implementer'; Name = '/over-engineering-review validator'; Mode = ''
 			Scope = "the finder's removal candidates; skipped when it returns none"; After = @('Invoke-StaticChecks.ps1', '/over-engineering-review finder') }
@@ -478,7 +520,7 @@ try {
 	$command = "pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-ChangeWorkflowSteps.ps1 -RepositoryRoot . -Baseline $Baseline -Tier $Tier"
 	if ($Landing) { $command += ' -Landing' }
 	if ($HarnessChecks) { $command += ' -HarnessChecks' }
-	$table += Get-DiagnosisRow $diagnosis
+	$table += Get-DiagnosisRow $diagnosis $state.DiagnosisTriggers
 	$table += @{ Step = $review; When = $true; Role = 'main'; Name = '-StartRound'; Mode = ''; Scope = "$command -StartRound"; After = [string[]] $waitKeys; Final = $true }
 	Exit-Printed ([string[]] (Format-Rows $table $prepareDispatch).ToArray())
 }

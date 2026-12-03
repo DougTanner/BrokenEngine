@@ -19,8 +19,6 @@
 namespace game
 {
 
-constexpr float kfRotateTowardsSpeed = 10.0f;
-
 constexpr float kfOmniCirclingDistance = 30.0f;
 // Cosine and sine of the 27-degree lead of the circling point ahead of the Omni.
 constexpr float kfOmniCirclingLeadCos = 0.8910065f;
@@ -63,7 +61,7 @@ void OmnisInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict rFra
 		XMVECTOR vecWantedHorizontal = XMVectorSetZ(rPreviousPostRender.pVecWantedDirections[i], 0.0f);
 		if (XMVectorGetX(XMVector3LengthSq(vecWantedHorizontal)) > 0.0f)
 		{
-			vecDirection = common::RotateTowardsPercent(vecDirection, XMVector3Normalize(vecWantedHorizontal), common::ExponentialInterpolant(kfRotateTowardsSpeed, deltaTime.count()));
+			vecDirection = common::RotateTowardsPercent(vecDirection, XMVector3Normalize(vecWantedHorizontal), common::ExponentialInterpolant(kfOmniRotateTowardsSpeed, deltaTime.count()));
 		}
 
 		if (rPreviousPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kDying) [[unlikely]]
@@ -81,7 +79,7 @@ void OmnisInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict rFra
 			.fRadius = gShipHitboxShapes[std::to_underlying(ShipType::kOmni)][std::to_underlying(rPreviousPostRender.pController[i])].fPusherRadius,
 			.fIntensity = kfOmniPusherIntensity,
 			.uiPower = kuiOmniPusherPower,
-			.flags = {engine::PusherFlags::kTypeDefault},
+			.flags = ShipPusherFlags(ShipType::kOmni, rPreviousPostRender.pController[i]),
 		});
 
 #if defined(BT_CLIENT)
@@ -343,7 +341,7 @@ void OmnisPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[maybe_
 
 			if (bLookTargetFound)
 			{
-				// The reticle uses this unsmoothed lead-intercept direction; OmnisInterpolate::Update smooths hull rotation with kfRotateTowardsSpeed.
+				// RenderCombatAim's debug line uses this unsmoothed aim direction; OmnisInterpolate::Update smooths hull rotation with kfOmniRotateTowardsSpeed.
 				vecWantedDirection = XMVector3Normalize(XMVectorSubtract(vecLookPosition, vecPosition));
 			}
 		}
@@ -379,7 +377,7 @@ void OmnisPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[maybe_
 		RegenerateShield(deltaTime, shieldCooldown, kfOmniShield, kfOmniShieldRegeneration, fShield);
 		ApplyTerrainPush(rStaticData, vecPosition, kfOmniRadius, fHeight, kfPushMargin, vecVelocity);
 		float fPositionCorrectionX = 0.0f;
-		ApplyPusherPush(rFrame, rFrame.interpolate.pOmnis->pPushers[i], kfOmniMaximumPusherPushVelocity, vecVelocity, fPositionCorrectionX);
+		ApplyPusherPush(rFrame, rFrame.interpolate.pOmnis->pPushers[i], fHeight, kfOmniMaximumPusherPushVelocity, vecVelocity, fPositionCorrectionX);
 		if (rPrevious.pLifecycleFlags[i] & engine::LifecycleFlags::kDying)
 		{
 			ResolveTerrainContact(rStaticData, {.eType = ShipType::kOmni, .iRow = i}, vecPosition, rFrame.interpolate.pOmnis->pVecPositions[i], kfOmniRadius, vecVelocity);

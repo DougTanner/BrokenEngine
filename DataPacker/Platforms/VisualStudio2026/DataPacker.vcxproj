@@ -17,7 +17,6 @@
     <ClCompile Include="..\..\..\Common\Threading\ThreadLocal.cpp" />
     <ClCompile Include="..\..\..\Common\Determinism.cpp" />
     <ClCompile Include="..\..\..\Common\StringUtils.cpp" />
-    <ClCompile Include="..\..\..\Common\TextureFormat.cpp" />
     <ClCompile Include="..\..\..\Common\WindowsUtils.cpp" />
     <ClCompile Include="..\..\..\Common\Threading\Multithreading.cpp" />
     <ClCompile Include="..\..\..\Common\Threading\PersistentWorker.cpp" />
@@ -74,6 +73,7 @@
     <ClInclude Include="..\..\..\Common\Math\ConvexHull.h" />
     <ClInclude Include="..\..\..\Common\Math\Random.h" />
     <ClInclude Include="..\..\..\Common\ModelMetadata.h" />
+    <ClInclude Include="..\..\..\Common\ProcessPriority.h" />
     <ClInclude Include="..\..\..\Common\ScopedLambda.h" />
     <ClInclude Include="..\..\..\Common\ServerMonitorProtocol.h" />
     <ClInclude Include="..\..\..\Common\Sha256Hasher.h" />
@@ -91,7 +91,6 @@
     <ClInclude Include="..\..\Source\InputFingerprint.h" />
     <ClInclude Include="..\..\..\Common\Serialization.h" />
     <ClInclude Include="..\..\..\Common\StringUtils.h" />
-    <ClInclude Include="..\..\..\Common\TextureFormat.h" />
     <ClInclude Include="..\..\..\Common\WindowsUtils.h" />
     <ClInclude Include="..\..\Source\ExportJobs\AudioRepair.h" />
     <ClInclude Include="..\..\Source\ExportJobs\ExportAudio.h" />
@@ -190,7 +189,7 @@
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp23</LanguageStandard>
-      <AdditionalIncludeDirectories>$(VK_SDK_PATH)\Include\Volk;$(VK_SDK_PATH)\Include;$(VK_SDK_PATH)\Include\vulkan;$(ProjectDir)\..\..\Source;$(ProjectDir)\..\..\..\Common;$(ProjectDir)\..\..\..\Common\ClangTidyShims;$(ProjectDir)\..\..\..\ThirdParty;$(ProjectDir)\..\..\..\ThirdParty\DirectXTK\Src;$(ProjectDir)\..\..\..\ThirdParty\glm;$(ProjectDir)\..\..\..\ThirdParty\zlib;$(ProjectDir)\..\..\..\ThirdParty\Clipper2\CPP\Clipper2Lib\include;$(ProjectDir)\..\..\..\ThirdParty\Prebuilts\Source\DataPacker\openexr;$(ProjectDir)\..\..\..\ThirdParty\cmft\include;$(ProjectDir)\..\..\..\ThirdParty\cmft\dependency;$(ProjectDir)\..\..\..\ThirdParty\meshoptimizer\src;$(ProjectDir)..\..\..\ThirdParty\assimp\include;$(ProjectDir)..\..\..\ThirdParty\Prebuilts\Source\DataPacker\assimp;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(VK_SDK_PATH)\Include;$(VK_SDK_PATH)\Include\vulkan;$(ProjectDir)\..\..\Source;$(ProjectDir)\..\..\..\Common;$(ProjectDir)\..\..\..\Common\ClangTidyShims;$(ProjectDir)\..\..\..\ThirdParty;$(ProjectDir)\..\..\..\ThirdParty\DirectXTK\Src;$(ProjectDir)\..\..\..\ThirdParty\glm;$(ProjectDir)\..\..\..\ThirdParty\zlib;$(ProjectDir)\..\..\..\ThirdParty\Clipper2\CPP\Clipper2Lib\include;$(ProjectDir)\..\..\..\ThirdParty\Prebuilts\Source\DataPacker\openexr;$(ProjectDir)\..\..\..\ThirdParty\cmft\include;$(ProjectDir)\..\..\..\ThirdParty\cmft\dependency;$(ProjectDir)\..\..\..\ThirdParty\meshoptimizer\src;$(ProjectDir)..\..\..\ThirdParty\assimp\include;$(ProjectDir)..\..\..\ThirdParty\Prebuilts\Source\DataPacker\assimp;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <TreatWarningAsError>false</TreatWarningAsError>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <ProcessorNumber>8</ProcessorNumber>
@@ -212,7 +211,7 @@
       <AdditionalLibraryDirectories>$(ThirdPartyLibraryDirectory);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PreBuildEvent>
-      <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(DataRepositoryRoot)\.agents\scripts\Provision-WorktreeThirdParty.ps1" -RepositoryRoot "$(DataRepositoryRoot)"
+      <Command>pwsh.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(DataRepositoryRoot)\.agents\scripts\Provision-WorktreeThirdParty.ps1" -RepositoryRoot "$(DataRepositoryRoot)"
 if errorlevel 1 exit /b %errorlevel%
 if not EXIST "$(ThirdPartyLibraryDirectory)\ThirdParty.$(Configuration).lib" (
     echo Required ThirdParty.$(Configuration).lib is missing after provisioning. 1&gt;&amp;2
@@ -227,7 +226,7 @@ if not EXIST "$(ThirdPartyLibraryDirectory)\ThirdParty.$(Configuration).lib" (
       <SDLCheck>true</SDLCheck>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp23</LanguageStandard>
-      <AdditionalIncludeDirectories>$(VK_SDK_PATH)\Include\Volk;$(VK_SDK_PATH)\Include;$(VK_SDK_PATH)\Include\vulkan;$(ProjectDir)\..\..\Source;$(ProjectDir)\..\..\..\Common;$(ProjectDir)\..\..\..\Common\ClangTidyShims;$(ProjectDir)\..\..\..\ThirdParty;$(ProjectDir)\..\..\..\ThirdParty\DirectXTK\Src;$(ProjectDir)\..\..\..\ThirdParty\glm;$(ProjectDir)\..\..\..\ThirdParty\zlib;$(ProjectDir)\..\..\..\ThirdParty\Clipper2\CPP\Clipper2Lib\include;$(ProjectDir)\..\..\..\ThirdParty\Prebuilts\Source\DataPacker\openexr;$(ProjectDir)\..\..\..\ThirdParty\cmft\include;$(ProjectDir)\..\..\..\ThirdParty\cmft\dependency;$(ProjectDir)\..\..\..\ThirdParty\meshoptimizer\src;$(ProjectDir)..\..\..\ThirdParty\assimp\include;$(ProjectDir)..\..\..\ThirdParty\Prebuilts\Source\DataPacker\assimp;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(VK_SDK_PATH)\Include;$(VK_SDK_PATH)\Include\vulkan;$(ProjectDir)\..\..\Source;$(ProjectDir)\..\..\..\Common;$(ProjectDir)\..\..\..\Common\ClangTidyShims;$(ProjectDir)\..\..\..\ThirdParty;$(ProjectDir)\..\..\..\ThirdParty\DirectXTK\Src;$(ProjectDir)\..\..\..\ThirdParty\glm;$(ProjectDir)\..\..\..\ThirdParty\zlib;$(ProjectDir)\..\..\..\ThirdParty\Clipper2\CPP\Clipper2Lib\include;$(ProjectDir)\..\..\..\ThirdParty\Prebuilts\Source\DataPacker\openexr;$(ProjectDir)\..\..\..\ThirdParty\cmft\include;$(ProjectDir)\..\..\..\ThirdParty\cmft\dependency;$(ProjectDir)\..\..\..\ThirdParty\meshoptimizer\src;$(ProjectDir)..\..\..\ThirdParty\assimp\include;$(ProjectDir)..\..\..\ThirdParty\Prebuilts\Source\DataPacker\assimp;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <TreatWarningAsError>true</TreatWarningAsError>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <ProcessorNumber>8</ProcessorNumber>
@@ -261,7 +260,7 @@ if not EXIST "$(ThirdPartyLibraryDirectory)\ThirdParty.$(Configuration).lib" (
       <AdditionalLibraryDirectories>$(ThirdPartyLibraryDirectory);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PreBuildEvent>
-      <Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(DataRepositoryRoot)\.agents\scripts\Provision-WorktreeThirdParty.ps1" -RepositoryRoot "$(DataRepositoryRoot)"
+      <Command>pwsh.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(DataRepositoryRoot)\.agents\scripts\Provision-WorktreeThirdParty.ps1" -RepositoryRoot "$(DataRepositoryRoot)"
 if errorlevel 1 exit /b %errorlevel%
 if not EXIST "$(ThirdPartyLibraryDirectory)\ThirdParty.$(Configuration).lib" (
     echo Required ThirdParty.$(Configuration).lib is missing after provisioning. 1&gt;&amp;2

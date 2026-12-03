@@ -659,19 +659,30 @@ static bool ProcessMessages()
 	{
 #if defined(BT_CLIENT)
 		bool bIsKeyDown = std::cmp_equal(message.message, WM_KEYDOWN) || std::cmp_equal(message.message, WM_SYSKEYDOWN);
-		if (gpInput != nullptr && bIsKeyDown && !gpInput->mSuppressedChatOpenKey.IsBound() && game::gpGame != nullptr
-		 && !game::gpGame->mChatLog.bInputOpen && !(game::gpGame->mGameFlags & GameFlags::kMainMenu)
-		 && game::gpGame->meUiState == UiState::kNone && !gbShowImGui && !gpInput->IsCapturingKeybind())
+		if (bIsKeyDown && !game::gpGame->mChatLog.IsAnyEditorOpen()
+		 && !(game::gpGame->mGameFlags & GameFlags::kMainMenu) && game::gpGame->meUiState == UiState::kNone && !gbShowImGui
+		 && !gpInput->IsCapturingKeybind())
 		{
-			VirtualKey chatOpenKey = KeybindFor(KeyAction::kOpenChat);
-			if (chatOpenKey.IsBound() && message.wParam == chatOpenKey.uiCode)
+			ActionBindings chatOpenBindings = KeybindsFor(KeyAction::kOpenChat);
+			for (int64_t i = 0; i < kiKeyboardSlotsPerAction; ++i)
 			{
-				gpInput->mSuppressedChatOpenKey = chatOpenKey;
+				VirtualKey chatOpenKey = chatOpenBindings.pKeys[i];
+				if (chatOpenKey.IsBound() && message.wParam == chatOpenKey.uiCode)
+				{
+					gpInput->mpSuppressedChatOpenKeys[i] = chatOpenKey;
+					break;
+				}
 			}
 		}
 
-		bool bSuppressChatOpenKey = gpInput != nullptr && gpInput->mSuppressedChatOpenKey.IsBound()
-		                         && bIsKeyDown && message.wParam == gpInput->mSuppressedChatOpenKey.uiCode;
+		bool bSuppressChatOpenKey = false;
+		if (bIsKeyDown)
+		{
+			bSuppressChatOpenKey = std::ranges::any_of(gpInput->mpSuppressedChatOpenKeys, [&](VirtualKey suppressedKey)
+			{
+				return suppressedKey.IsBound() && message.wParam == suppressedKey.uiCode;
+			});
+		}
 		if (!bSuppressChatOpenKey)
 		{
 			TranslateMessage(&message);
@@ -699,15 +710,31 @@ static LRESULT CALLBACK WindowProcedure(HWND hwnd, UINT uiMessage, WPARAM uiWord
 	}
 
 	bool bSuppressChatOpenKey = false;
-	if (gpInput != nullptr && gpInput->mSuppressedChatOpenKey.IsBound())
+	if (gpInput != nullptr)
 	{
-		if (std::cmp_equal(uiMessage, WM_KILLFOCUS) || ((std::cmp_equal(uiMessage, WM_KEYUP) || std::cmp_equal(uiMessage, WM_SYSKEYUP)) && uiWordParameter == gpInput->mSuppressedChatOpenKey.uiCode))
+		if (std::cmp_equal(uiMessage, WM_KILLFOCUS))
 		{
-			gpInput->mSuppressedChatOpenKey = VirtualKey::Unbound();
+			for (VirtualKey& rSuppressedKey : gpInput->mpSuppressedChatOpenKeys)
+			{
+				rSuppressedKey = VirtualKey::Unbound();
+			}
 		}
-		else if ((std::cmp_equal(uiMessage, WM_KEYDOWN) || std::cmp_equal(uiMessage, WM_SYSKEYDOWN)) && uiWordParameter == gpInput->mSuppressedChatOpenKey.uiCode)
+		else if (std::cmp_equal(uiMessage, WM_KEYUP) || std::cmp_equal(uiMessage, WM_SYSKEYUP))
 		{
-			bSuppressChatOpenKey = true;
+			for (VirtualKey& rSuppressedKey : gpInput->mpSuppressedChatOpenKeys)
+			{
+				if (rSuppressedKey.IsBound() && uiWordParameter == rSuppressedKey.uiCode)
+				{
+					rSuppressedKey = VirtualKey::Unbound();
+				}
+			}
+		}
+		else if (std::cmp_equal(uiMessage, WM_KEYDOWN) || std::cmp_equal(uiMessage, WM_SYSKEYDOWN))
+		{
+			bSuppressChatOpenKey = std::ranges::any_of(gpInput->mpSuppressedChatOpenKeys, [uiWordParameter](VirtualKey suppressedKey)
+			{
+				return suppressedKey.IsBound() && uiWordParameter == suppressedKey.uiCode;
+			});
 		}
 	}
 

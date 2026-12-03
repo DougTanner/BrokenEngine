@@ -9,8 +9,7 @@ struct ChatLog
 {
 	struct Entry
 	{
-		int64_t iSenderId = 0;
-		char pcText[NetworkMessages::ClientChatMessage::kiMaxTextBytes + 1] = {};
+		char pcText[NetworkMessages::ServerChatMessage::kiMaxLineBytes + 1] = {};
 		std::chrono::steady_clock::time_point receivedTime {};
 	};
 
@@ -21,14 +20,25 @@ struct ChatLog
 	int64_t iHead = 0;
 	int64_t iCount = 0;
 
-	bool bInputOpen = false;
+	enum class EditorState : uint8_t
+	{
+		kClosed,
+		kChatInput,
+		kNameDialog,
+	};
+
+	EditorState eEditorState = EditorState::kClosed;
 	char pcInput[NetworkMessages::ClientChatMessage::kiMaxTextBytes + 1] = {};
 
+	bool IsAnyEditorOpen() const
+	{
+		return eEditorState != EditorState::kClosed;
+	}
+
 	// Overwrites the oldest entry once the ring is full.
-	void Append(int64_t iSenderId, std::string_view text)
+	void Append(std::string_view text)
 	{
 		Entry& rEntry = pEntries[(iHead + iCount) % kiCapacity];
-		rEntry.iSenderId = iSenderId;
 		ASSERT(std::ssize(text) < std::ssize(rEntry.pcText));
 		std::memcpy(rEntry.pcText, text.data(), text.size());
 		rEntry.pcText[text.size()] = '\0';

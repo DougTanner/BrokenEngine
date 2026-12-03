@@ -139,8 +139,7 @@ whose purpose is to execute a scripted pass/fail scenario itself.
 ## Constraints
 
 - Keep steady-state input and registry paths allocation-free.
-- Client implementations remain whole-file `BT_CLIENT`; server hook stubs keep
-  shared ImGui integration linkable.
+- Client implementations remain whole-file `BT_CLIENT`.
 - Do not execute game mutations or Vulkan/UI work on the socket thread.
 
 ## Game contract

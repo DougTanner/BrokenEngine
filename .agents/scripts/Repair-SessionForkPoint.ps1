@@ -34,7 +34,7 @@ function Complete-ForkPointRepair([int] $ExitCode, [string] $Status, [string] $C
 }
 
 # Records Tip, the commit a finished replay is onto, as the session baseline and completes. Failure is a restore
-# failure after the replay, which only -Advance passes, still recording Tip so a rerun skips the synced side.
+# failure after the replay, still recording Tip so the recorded baseline stays the session's fork point.
 function Complete-FinishedReplay([string] $Tip, $ForkPoint, [string] $Failure) {
 	$replayed = "Replayed branch '$($context.Branch)'$(if ($null -ne $ForkPoint) { " from fork point $ForkPoint" }) onto $Tip"
 	try { Set-AgentWorktreeSessionConfig -Worktree $context.Worktree -Baseline $Tip }
@@ -60,7 +60,7 @@ try { $resume = Resume-AgentWorktreeForkPoint (Get-Location).Path }
 catch {
 	if ($_.Exception.Data['Rebased'] -ne $true) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' $_.Exception.Message }
 	$resumeFailure = $_.Exception.Message
-	$resume = [pscustomobject]@{ Outcome = 'rebased'; ForkPoint = $null; Baseline = $_.Exception.Data['Baseline'] }
+	$resume = [pscustomobject]@{ Baseline = $_.Exception.Data['Baseline'] }
 }
 
 $context = $null
@@ -183,7 +183,7 @@ if ($Advance) {
 	$syncedNames = [Collections.Generic.List[string]]::new()
 	foreach ($entry in $clonesToSync) {
 		try {
-			[void] (Repair-AgentWorktreeForkPoint $entry.Root $entry.Branch $entry.UpstreamTip $entry.Branch $entry.Head)
+			[void] (Repair-AgentWorktreeForkPoint $entry.Root $entry.UpstreamTip $entry.Branch $entry.Head)
 			$syncedNames.Add($entry.Name)
 		}
 		catch { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "Syncing the session private project clone '$($entry.Name)' ('$($entry.Root)') failed, so the session branch was not synced; after resolving the clone, rerun this command. $($_.Exception.Message)" $context -Baseline $unchanged }
@@ -192,25 +192,24 @@ if ($Advance) {
 		$summary = if ($syncedNames.Count -gt 0) { "Fast-forwarded session private project clone(s) ($($syncedNames -join ', ')) onto upstream; the session branch already holds primary tip $($context.PrimaryTip)." } else { 'Neither the session branch nor any private project clone is behind; nothing was changed.' }
 		Complete-ForkPointRepair 0 'pass' 'ok' $summary $context -Baseline $unchanged
 	}
-	$failure = ''
-	try { [void] (Repair-AgentWorktreeForkPoint $worktree $context.PrimaryBranch $context.PrimaryTip $context.Branch $forkPoint) }
-	catch {
-		if ($_.Exception.Data['Rebased'] -ne $true) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' $_.Exception.Message $context $forkPoint $unchanged $false }
-		$failure = $_.Exception.Message
+}
+else {
+	if ($null -ne $resume) { Complete-FinishedReplay $resume.Baseline $null $resumeFailure }
+	# The replay starts only from the recorded baseline, the fork point this repair trusts.
+	$forkPoint = $context.OrphanedBaseline
+	$unchanged = $null
+	if ($null -ne $forkPoint) {
+		& git -C $context.Worktree merge-base --is-ancestor $forkPoint HEAD
+		if ($LASTEXITCODE -ne 0) { $forkPoint = $null }
 	}
-	Complete-FinishedReplay $context.PrimaryTip $forkPoint $failure
+	if ($null -eq $forkPoint) {
+		Complete-ForkPointRepair 2 'blocked' 'fork-point.not-recoverable' "No recorded session baseline is both off the history of primary tip $($context.PrimaryTip) and on the history of HEAD, so the session's fork point is unrecoverable and nothing was changed." $context
+	}
 }
-
-# Without -Advance a restore failure after a finished replay records no baseline.
-$repair = $resume
-if (-not [string]::IsNullOrEmpty($resumeFailure)) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' $resumeFailure $context -Rebased $true }
-if ($null -eq $repair) {
-	try { $repair = Repair-AgentWorktreeForkPoint $context.Worktree $context.PrimaryBranch $context.PrimaryTip $context.Branch }
-	catch { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' $_.Exception.Message $context -Rebased ($_.Exception.Data['Rebased'] -eq $true) }
+$failure = ''
+try { [void] (Repair-AgentWorktreeForkPoint $context.Worktree $context.PrimaryTip $context.Branch $forkPoint) }
+catch {
+	if ($_.Exception.Data['Rebased'] -ne $true) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' $_.Exception.Message $context $forkPoint $unchanged $false }
+	$failure = $_.Exception.Message
 }
-
-# This caller runs only because the primary branch was rewritten. An ancestor fork
-# point therefore means the pre-rewrite tip has expired from the reflog and the true fork point is
-# unrecoverable, which is a blocker to report rather than a baseline to guess from.
-if ($repair.Outcome -cne 'rebased') { Complete-UnrecoverableForkPoint $repair.ForkPoint $repair.Baseline }
-Complete-FinishedReplay $repair.Baseline $repair.ForkPoint ''
+Complete-FinishedReplay $context.PrimaryTip $forkPoint $failure

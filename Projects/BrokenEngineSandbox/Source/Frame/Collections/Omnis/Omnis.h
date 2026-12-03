@@ -50,6 +50,7 @@ inline constexpr float kfOmniDrag = 1.0f;
 inline constexpr float kfOmniMaximumSpeed = 33.33f;
 inline constexpr float kfOmniCatchUpMaximumSpeed = 33.33f;
 inline constexpr float kfOmniJitterRange = 0.60f;
+inline constexpr float kfOmniRotateTowardsSpeed = 10.0f;
 
 inline constexpr AcceleratedMovementConstants kOmniMovement
 {

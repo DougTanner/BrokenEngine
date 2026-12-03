@@ -69,7 +69,7 @@ static void FailBuildWindows(std::string_view operation)
 static std::optional<ProcessResult> RunBuildProcess(const std::filesystem::path& rExecutable, const std::vector<std::wstring>& rArguments)
 {
 	RunProcessOptions options;
-	options.bKillOnJobClose = true;
+	options.uiFlags = kuiRunProcessKillOnJobClose;
 	options.FailureSink = FailBuild;
 	return RunProcess(&rExecutable, rArguments, options);
 }
@@ -273,8 +273,7 @@ private:
 static std::optional<int64_t> RunMsBuildToLog(const std::filesystem::path& rExecutable, const std::vector<std::wstring>& rArguments, RetainedLog& rLog, DiagnosticParser& rParser)
 {
 	RunProcessOptions options;
-	options.bMergeStdError = true;
-	options.bKillOnJobClose = true;
+	options.uiFlags = kuiRunProcessMergeStandardError | kuiRunProcessKillOnJobClose;
 	options.FailureSink = FailBuild;
 	options.OutputSink = [&rLog, &rParser](std::span<const char> data)
 	{

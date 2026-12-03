@@ -115,7 +115,7 @@ bool RadioRow(const char* pcHeader, engine::Wrapper* pWrapper, std::initializer_
 		}
 		bFirst = false;
 
-		if (ImGui::RadioButton(OptionLabel(rOption.first), fCurrent == rOption.second))
+		if (ImGui::RadioButton(OptionLabel(rOption.first), fCurrent == rOption.second) && fCurrent != rOption.second)
 		{
 			pWrapper->Set(rOption.second);
 			bChanged = true;
@@ -217,9 +217,16 @@ constexpr MenuChrome kpMenuChromes[]
 };
 static_assert(std::size(kpMenuChromes) == static_cast<size_t>(engine::UiTheme::kCount));
 
-static ImVec4 InterpolateColor(const ImVec4& rf4FirstColor, const ImVec4& rf4SecondColor, float fInterpolationFactor)
+ImVec4 InterpolateColor(const ImVec4& rf4FirstColor, const ImVec4& rf4SecondColor, float fInterpolationFactor)
 {
 	return ImVec4(std::lerp(rf4FirstColor.x, rf4SecondColor.x, fInterpolationFactor), std::lerp(rf4FirstColor.y, rf4SecondColor.y, fInterpolationFactor), std::lerp(rf4FirstColor.z, rf4SecondColor.z, fInterpolationFactor), std::lerp(rf4FirstColor.w, rf4SecondColor.w, fInterpolationFactor));
+}
+
+void UpdateItemHoverAnimation(float& rfHoverAnimation)
+{
+	bool bHovered = ImGui::IsItemHovered() || ImGui::IsItemFocused(); // Focus term keeps keyboard/gamepad nav visible
+	// io.DeltaTime is uncapped wall-clock time; a long UI hitch pushes the interpolant past 1 and overshoots.
+	rfHoverAnimation += ((bHovered ? 1.0f : 0.0f) - rfHoverAnimation) * std::min(common::ExponentialInterpolant(kfHoverAnimationRate, ImGui::GetIO().DeltaTime), 1.0f);
 }
 
 // GetColorU32 additionally multiplies by style.Alpha, so BeginDisabled dims custom chrome like stock widgets
@@ -323,9 +330,7 @@ bool MenuButton(const char* pcLabel, const ImVec2& rvSize, float& rfHoverAnimati
 
 	// EnableNav: InvisibleButton defaults to ImGuiItemFlags_NoNav, which would skip keyboard/gamepad navigation
 	bool bPressed = ImGui::InvisibleButton(pcLabel, vButtonSize, ImGuiButtonFlags_EnableNav);
-	bool bHovered = ImGui::IsItemHovered() || ImGui::IsItemFocused(); // Focus term keeps keyboard/gamepad nav visible
-	// io.DeltaTime is uncapped wall-clock time; a long UI hitch pushes the interpolant past 1 and overshoots.
-	rfHoverAnimation += ((bHovered ? 1.0f : 0.0f) - rfHoverAnimation) * std::min(common::ExponentialInterpolant(kfHoverAnimationRate, ImGui::GetIO().DeltaTime), 1.0f);
+	UpdateItemHoverAnimation(rfHoverAnimation);
 
 	const MenuChrome& rChrome = kpMenuChromes[static_cast<size_t>(engine::GetUiTheme())];
 	ImVec2 vMinimum = ImGui::GetItemRectMin();

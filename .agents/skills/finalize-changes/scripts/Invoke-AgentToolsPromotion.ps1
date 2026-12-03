@@ -98,6 +98,7 @@ $agentToolsTriggerPathspecs = @(
 	'Tools/AgentHarness',
 	'Tools/ToolCommon',
 	'Common/Sha256Hasher.h',
+	'Common/ProcessPriority.h',
 	'Common/DebugDefines.h',
 	':(exclude,icase)*.md'
 )
@@ -292,7 +293,6 @@ try {
 							throw "Restored '$name' does not match the previous hash."
 						}
 					}
-					& $capabilityScript -WorktreeCliExecutable $canonical.WorktreeCli -AgentHarnessExecutable $canonical.AgentHarness | Out-Null
 				}
 				if ($null -ne $previousStamp) {
 					[IO.File]::WriteAllBytes($stampPath, $previousStamp)

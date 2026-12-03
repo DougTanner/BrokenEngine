@@ -77,13 +77,8 @@ static void PopulateLightingParameters(shaders::GlobalLayout& rGlobalLayout, boo
 		gPresentationContinuity.lighting.f4PreviousArea = area.f4Area;
 	}
 
-	// Edge-fade denominator reciprocal (LightingDepositEdgeFade), deliberately floored unlike smoke/wind's ceil-based
-	// full-coverage dispatch grids. The minimum of one keeps the tile count nonzero if a device clamp produces a
-	// sub-tile texture extent.
-	int64_t iLightTilesX = std::max(1i64, static_cast<int64_t>(fLightingTextureWidth) / shaders::kiComputeTileSize);
-	int64_t iLightTilesY = std::max(1i64, static_cast<int64_t>(fLightingTextureHeight) / shaders::kiComputeTileSize);
-	rGlobalLayout.f2LightingDepositSizeInverse.x = 1.0f / static_cast<float>(iLightTilesX * shaders::kiComputeTileSize);
-	rGlobalLayout.f2LightingDepositSizeInverse.y = 1.0f / static_cast<float>(iLightTilesY * shaders::kiComputeTileSize);
+	rGlobalLayout.f2LightingDepositSizeInverse.x = 1.0f / fLightingTextureWidth;
+	rGlobalLayout.f2LightingDepositSizeInverse.y = 1.0f / fLightingTextureHeight;
 }
 
 void RenderLightingGlobal(int64_t iCommandBuffer)
@@ -144,29 +139,22 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 		uint32_t uiDirectionCountBase = static_cast<uint32_t>(std::lerp(fSpreadDirectionCountStart, fSpreadDirectionCountEnd, fPassFraction));
 		float fRingCount = static_cast<float>(uiRingCount);
 
-		float fWeightSumEastWest = 0.0f;
-		float fWeightSumNorthSouth = 0.0f;
+		float fWeightSum = 0.0f;
 		for (uint32_t j = 0; j < uiRingCount; ++j)
 		{
 			uint32_t uiDirectionCount = uiDirectionCountBase + j;
 			float fDirectionCount = static_cast<float>(uiDirectionCount);
 			float fRingFalloff = 1.0f - fDistanceFalloff * (static_cast<float>(j + 1) / fRingCount);
 
-			// Closed-form sums over ideal evenly spaced directions: max(+/-cos(2*pi*k/N), 0) (EW) and
-			// max(+/-sin(2*pi*k/N), 0) (NS) for k in [0, N-1].
-			float fParityScale = (uiDirectionCount % 2ui32 == 0ui32) ? 1.0f : 0.5f;
-			float fHalfAngle = fParityScale * XM_PI / fDirectionCount;
-			float fPeakSum = fParityScale / std::sin(fHalfAngle);
-			float fDirectionSumNorthSouth = fPeakSum * std::cos(fHalfAngle);
-			float fDirectionSumEastWest = (uiDirectionCount % 4ui32 == 0ui32) ? fDirectionSumNorthSouth : fPeakSum;
-
-			fWeightSumEastWest += std::lerp(fDirectionCount, fDirectionSumEastWest, fDirectionality) * fRingFalloff;
-			fWeightSumNorthSouth += std::lerp(fDirectionCount, fDirectionSumNorthSouth, fDirectionality) * fRingFalloff;
+			// Expected per-ring sum of DirectionalSpreadWeight: exact discrete ring normalization sums to N / pi for every N >= 4.
+			float fDirectionSum = fDirectionCount / XM_PI;
+			fWeightSum += std::lerp(fDirectionCount, fDirectionSum, fDirectionality) * fRingFalloff;
 		}
 
 		shaders::SpreadPassNormalizationLayout& rPassNormalization = rGlobalLayout.pSpreadPassNormalizations[i];
-		rPassNormalization.f2WeightSumInverse.x = 1.0f / fWeightSumEastWest;
-		rPassNormalization.f2WeightSumInverse.y = 1.0f / fWeightSumNorthSouth;
+		float fWeightSumInverse = 1.0f / fWeightSum;
+		rPassNormalization.f2WeightSumInverse.x = fWeightSumInverse;
+		rPassNormalization.f2WeightSumInverse.y = fWeightSumInverse;
 		rPassNormalization.uiRingCount = uiRingCount;
 		rPassNormalization.uiDirectionCountBase = uiDirectionCountBase;
 	}
@@ -340,7 +328,7 @@ void RenderLightingMain(int64_t iCommandBuffer)
 
 void RenderLightingSpreadIndirect(int64_t iCommandBuffer)
 {
-	int64_t iInstanceCount = gbLightingRefreshFrame ? 1 : 0;
+	int64_t iInstanceCount = (gbLightingRefreshFrame && gpPipelineManager->mDynamicPipelines.HasLightingDeposits()) ? 1 : 0;
 
 	// Update all kiMaxSpreadPasses pipelines because the recorded Main command buffer selects the active passes.
 	// CreateHostVisibleIndirectBuffer zeroes slots during pipeline recreation, so recorded passes need their instance counts restored.

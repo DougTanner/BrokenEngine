@@ -126,8 +126,9 @@ The fixed terminal mapping is:
 | ---: | --- | --- | --- |
 | 0 | `pass` | `ok`, `primary.tree-identical` | Follow the [finalizer worker workflow](worker.md#steps) for terminal handling and the SmartGit/summary sequence. |
 | 0 | `needs-review` | `primary.disjoint-needs-review` | Non-blocking movement classified by `Invoke-FinalizePrimaryMovementCheck.ps1`. Follow the [finalizer worker workflow](worker.md#steps) for terminal handling and the SmartGit/summary sequence, under `SKILL.md` `### Landing confirmation`. The normal postconfirmation claim uses the existing 3,600-second lease and owner-token continuation. |
-| 2 | `blocked` | `primary.path-overlap` | Blocking overlap classified by `Invoke-FinalizePrimaryMovementCheck.ps1`; run overlap recovery in [finalizer worker workflow](worker.md#recovery). |
-| 2 | `blocked` | `candidate.session-tip-changed`, `candidate.tree-mismatch`, `candidate.parent-mismatch`, `primary.not-descendant` | Stop before SmartGit or the landing summary and return a blocker. |
+| 2 | `blocked` | `primary.path-overlap` | Run overlap recovery in [finalizer worker workflow](worker.md#recovery). |
+| 2 | `blocked` | `primary.not-descendant` | Run the rewritten-history repair in [finalizer worker workflow](worker.md#recovery). |
+| 2 | `blocked` | `candidate.session-tip-changed`, `candidate.tree-mismatch`, `candidate.parent-mismatch` | Stop before SmartGit or the landing summary and return a blocker. |
 | 1 | `error` | `input.invalid`, `assessment.failed` | Stop before SmartGit or the landing summary and return a blocker. |
 
 Malformed JSON, a schema mismatch, or an exit/status mismatch is itself a
@@ -172,8 +173,11 @@ reconstructs the assessment from Git output.
   requires the session to already contain the live primary tip. Overlap
   recovery from the primary-movement check ([`worker.md`](worker.md#recovery))
   runs exactly `git rebase <tips.livePrimary>` from the session worktree root
-  with the triggering result's immutable `tips.livePrimary` SHA, verifies the
-  freshly resolved live primary tip still descends from `tips.livePrimary`
+  with the triggering result's immutable `tips.livePrimary` SHA; after the
+  rebase completes, the worker calls `Set-AgentWorktreeSessionConfig`
+  (`.agents/scripts/AgentWorktreeSession.psm1`) with `tips.livePrimary` as the
+  baseline, reporting a failed write, verifies the freshly resolved live
+  primary tip still descends from `tips.livePrimary`
   (`git merge-base --is-ancestor <tips.livePrimary> <resolved-primary-tip>`,
   blocking instead of re-invoking if not), then re-invokes this script with
   `-ExpectedCurrentTip` re-resolved to the rebased tip, `-ExpectedPrimaryTip`

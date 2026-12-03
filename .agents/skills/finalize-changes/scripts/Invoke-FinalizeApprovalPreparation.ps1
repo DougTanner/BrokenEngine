@@ -345,19 +345,9 @@ try
 	}
 	if ($null -ne $context.OrphanedBaseline -or $ancestry.ExitCode -eq 1)
 	{
-		# A baseline that passed the ancestry test was the fallback the repair's own fork-point lookup
-		# also reaches, so the repair cannot recover the orphaned one.
+		# The repair replays from the orphaned recorded baseline, and refuses when there is none.
 		$offPrimary = if ($null -ne $context.OrphanedBaseline) { $context.OrphanedBaseline } else { $context.Baseline }
-		$message = "Session baseline '$offPrimary' is not an ancestor of primary tip '$($context.PrimaryTip)'; primary history was rewritten"
-		if ($ancestry.ExitCode -eq 0)
-		{
-			$message += " and its reflog no longer holds the pre-rewrite tip, so .agents/scripts/Repair-SessionForkPoint.ps1 returns fork-point.not-recoverable. Return that as a user blocker naming '$offPrimary' as the recorded baseline, which may predate the fork point, and '$actualTip' as the session tip."
-		}
-		else
-		{
-			$message += ". Repair with .agents/scripts/Repair-SessionForkPoint.ps1, then compare the replayed session against the pre-repair range '$($context.Baseline)'..'$actualTip' before rerunning."
-		}
-		Throw-Preparation 2 'git.baseline-not-in-primary' $message
+		Throw-Preparation 2 'git.baseline-not-in-primary' "Session baseline '$offPrimary' is not an ancestor of primary tip '$($context.PrimaryTip)'; primary history was rewritten. Repair with .agents/scripts/Repair-SessionForkPoint.ps1, then compare the replayed session against the pre-repair range '$offPrimary'..'$actualTip' before rerunning."
 	}
 
 	# The squash grafts the session tree onto this base, so a base the session already contains

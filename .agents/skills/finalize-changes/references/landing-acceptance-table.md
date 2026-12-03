@@ -87,15 +87,26 @@ independent signal. The change's tier sets the exploration ceiling, per
 [`../../verify-acceptance/references/worker.md`](../../verify-acceptance/references/worker.md)
 `## Tier evidence ceiling`; at the landing gate Tier-1 compile evidence covers
 every affected target and the Tier-2 scenario is the approved one. Only an
-approved user delta may revise/defer a criterion, and a
-deferral names its tracked Plan.
+approved user delta may revise a retained criterion. A criterion deferred by an
+approved user delta or eligible under
+[`change-workflow.md`](../../../references/change-workflow.md) Review and
+resolve correctness is recorded as `UNVERIFIED` with `deferred` and its tracked
+Plan path verified as a regular file via `git ls-tree <rev> -- <path>` (mode
+`100644` or `100755`) in the owning repo — whether changed in the diff or
+mapped to an existing unchanged Plan, using its candidate revision (`<Head>`
+or `HEAD` for engine; `privateProjects.<Project>.headSha` or `HEAD` with its
+repo-relative path for private) when that repo is in the landing set or at the
+non-landing gate, and that repo's primary tip when it is outside the landing
+set — as `evidence` (a missing or unverified Plan is `BLOCKED`), while every
+retained criterion and check must still `PASS`.
 
 Reconcile each review as:
 `review | delegated/inline | findings | accepted-fixed | filed | dropped | refuted | unresolved | evidence`.
 `filed` and `dropped` are the accepted findings a `-CloseRound` result of
 `.agents/scripts/Get-ChangeWorkflowSteps.ps1` says to file or to leave unfixed,
-a `filed` one naming its `/create-follow-up-plans` Plan path in the reviewed
-diff. Require zero unresolved accepted findings and fix/recheck evidence.
+a `filed` one naming its `/create-follow-up-plans` Plan path verified by the
+tracked-Plan regular-file check above. Require zero unresolved accepted
+findings and fix/recheck evidence.
 External claims name a single checkable proposition, version/configuration,
 official primary source, verdict, dependent finding, and evidence; unresolved
 or undecided refutations are non-passing.

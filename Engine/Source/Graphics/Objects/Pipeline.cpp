@@ -303,6 +303,7 @@ void Pipeline::WriteIndirectBuffer(int64_t iCommandBuffer, int64_t iInstanceCoun
 	rVkCommand.firstIndex = static_cast<uint32_t>(iFirstIndex);
 	rVkCommand.vertexOffset = static_cast<int32_t>(iVertexOffset);
 	rVkCommand.firstInstance = 0;
+	miLastInstanceCount = iInstanceCount;
 }
 
 void Pipeline::WriteIndirectComputeBuffer(int64_t iCommandBuffer, int64_t iGroupCountX, int64_t iGroupCountY, int64_t iGroupCountZ)

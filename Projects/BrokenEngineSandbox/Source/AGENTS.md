@@ -40,10 +40,10 @@ itself and on-demand cell creation are engine-owned
   `GameBase::ProcessInput` is in
   `../../../Documents/Architecture/FrameUpdatePipeline.md`
   `## Client Main Loop`. Everything it does is `kbDebugInput`-only except
-  `GameKeyAction::kToggleMap` (defaults in `kpDefaultGameKeybinds`, remappable
-  via `Input/GameKeybinds.h`), which follows the map input contract in
-  `Ui/Screens/AGENTS.md`, and the `kbFreeCamera`-only main-menu Backspace
-  (`Graphics/AGENTS.md`).
+  `GameKeyAction::kToggleMap` (defaults in `kpDefaultGameKeybinds` and metadata
+  in `DescribeKeybind` in `Input/GameKeybinds.h`), which follows the map input
+  contract in `Ui/Screens/AGENTS.md`, and the `kbFreeCamera`-only main-menu
+  Backspace (`Graphics/AGENTS.md`).
 - Agent commands are game-dispatched, but transport, synthetic input, UI
   snapshots, the build-agnostic shared handlers, and the client-generic and
   server-generic handlers are engine-owned; the dispatcher tries the engine
@@ -84,11 +84,11 @@ itself and on-demand cell creation are engine-owned
   (`Graphics/AGENTS.md`); orderly client shutdown writes that mirror plus both
   camera poses once, while abnormal exits do not guarantee current-session
   changes are saved and may leave the previous orderly-exit snapshot on disk.
-  Bump the owning version on layout change. `GameKeybinds.bin` (versioned POD in
-  `Input/GameKeybinds.cpp`) persists game keybinds, loaded with engine keybinds
-  at startup (`Input::LoadAllKeybinds`) and saved when leaving
-  `UiState::kKeybinds`. Tweaks, game, sound, and graphics settings persistence
-  is engine-owned (`../../../Engine/Source/Ui/AGENTS.md`).
+  Bump the owning version on layout change. Keybind persistence is engine-owned
+  (`../../../Engine/Source/Input/AGENTS.md` `## Bindings and Mode`,
+  `../../../Engine/Source/Ui/Screens/AGENTS.md` `## Screen-Specific Contracts`).
+  Tweaks, game, sound, and graphics settings persistence is engine-owned
+  (`../../../Engine/Source/Ui/AGENTS.md`).
 - Save/replay compatibility is gated by `Frame::kiVersion`, and the replay
   metadata file also by its own `ReplayMeta::kiVersion`;
   `Version.h::kiGameVersion` is informational.

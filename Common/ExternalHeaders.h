@@ -207,12 +207,22 @@ inline constexpr bool XmIsInf(float fValue)
 	#include "DirectXTK/Inc/Mouse.h"
 #endif
 
-// Dear ImGui
-#if defined(BT_ENGINE)
+// Vulkan
+#if !defined(BT_SERVER)
 	#define VK_NO_PROTOTYPES
-	#define VK_USE_PLATFORM_WIN32_KHR
 	#define VK_USE_64_BIT_PTR_DEFINES 1 // Non-dispatchable handles as pointers so Vulkan defines VK_NULL_HANDLE = nullptr natively (no SDK-macro override)
+	#if defined(BT_CLIENT)
+		#define VK_USE_PLATFORM_WIN32_KHR
+		#include <Volk/volk.h>
+		#include <vma/vk_mem_alloc.h>
+	#elif defined(BT_DATA_PACKER)
+		#include <vulkan/vulkan_core.h>
+	#endif
+	#include <vulkan/vk_enum_string_helper.h> // Generated enum-to-string helpers, ships with the LunarG SDK
+#endif
 
+// Dear ImGui
+#if defined(BT_CLIENT)
 	#define IMGUI_DEFINE_MATH_OPERATORS
 	#define IMGUI_IMPL_VULKAN_USE_VOLK
 	#define IMGUI_IMPL_VULKAN_VOLK_FILENAME <Volk/volk.h>
@@ -230,16 +240,13 @@ inline constexpr bool XmIsInf(float fValue)
 	#include "backends/imgui_impl_win32.h"
 	#include "backends/imgui_impl_vulkan.h"
 	#include "implot.h"
-	// Client-only: imgui internals for the agent UI registry (engine::AgentUiRegistry reads ImRect / ImGuiContext /
-	// ImGuiWindow and implements the test-engine hook externs), for engine display input (engine::Input reads
-	// ImGuiContext / ImGuiWindow to arbitrate wheel ownership), and for the chat screen (engine::ChatScreen locks
-	// Enter ownership with SetKeyOwner). IMGUI_ENABLE_TEST_ENGINE only exposes those extern declarations + the
-	// ItemAdd/ItemInfo macros; the gating ImGuiContext member exists unconditionally, so the client view matches
-	// the vendored library (compiled with the same define). Kept out of the server PCH.
-	#if defined(BT_CLIENT)
-		#define IMGUI_ENABLE_TEST_ENGINE
-		#include "imgui_internal.h"
-	#endif
+	// ImGui internals for engine::AgentUiRegistry (ImRect, ImGuiContext, ImGuiWindow, test-engine hook externs,
+	// and test-engine ImGuiItemStatusFlags), engine::Input (wheel ownership), and engine::ChatScreen
+	// (SetKeyOwner). IMGUI_ENABLE_TEST_ENGINE exposes only declarations, enumerators, and hook macros without
+	// changing ImGuiContext layout (TestEngineHookItems exists unconditionally), matching
+	// ThirdParty/Prebuilts/Source/Engine/ImGui.cpp.
+	#define IMGUI_ENABLE_TEST_ENGINE
+	#include "imgui_internal.h"
 	#if defined(__clang__)
 		#pragma clang diagnostic pop
 	#endif
@@ -280,14 +287,6 @@ inline constexpr bool XmIsInf(float fValue)
 
 // StackWalker
 #include "StackWalker/Main/StackWalker/StackWalker.h"
-
-// Vulkan - Using Volk meta-loader for direct driver access
-#define VK_NO_PROTOTYPES
-#define VK_USE_PLATFORM_WIN32_KHR
-#define VK_USE_64_BIT_PTR_DEFINES 1 // Non-dispatchable handles as pointers so Vulkan defines VK_NULL_HANDLE = nullptr natively (no SDK-macro override)
-#include <Volk/volk.h>
-#include <vma/vk_mem_alloc.h>
-#include <vulkan/vk_enum_string_helper.h> // Generated enum-to-string helpers, ships with the LunarG SDK
 
 // LZ4
 #if defined(BT_ENGINE)

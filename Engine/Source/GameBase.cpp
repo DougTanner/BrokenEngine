@@ -3,7 +3,6 @@
 #include "Game.h"
 #if defined(BT_CLIENT)
 #include "Graphics/Camera.h"
-#include "Input/GameKeybinds.h"
 #include "Network/Client/ClientSession.h"
 #endif
 #if defined(BT_SERVER)
@@ -61,7 +60,7 @@ GameBase::~GameBase()
 void GameBase::ProcessInput(bool bLostFocus)
 {
 	MenuInput menuInput {};
-	InputPoll inputPoll(bLostFocus, meUiState != UiState::kNone, menuInput);
+	InputPoll inputPoll(bLostFocus, meUiState != UiState::kNone || mChatLog.eEditorState == ChatLog::EditorState::kNameDialog, menuInput);
 
 	// Escape quits only from the basic main menu; with a settings sub-menu open it backs out to the menu below instead
 	if (menuInput.flags & MenuInputFlags::kQuit || (menuInput.flags & MenuInputFlags::kPauseMenu && (mGameFlags & GameFlags::kMainMenu) && meUiState == UiState::kPause))
@@ -76,12 +75,26 @@ void GameBase::ProcessInput(bool bLostFocus)
 
 	// The opening frame takes the gate too, so its key never reaches the engine toggles or ProcessGameMenuInput. The
 	// box opens only while the Tweaks overlay is hidden, because ChatScreen renders only then.
-	if (!mChatLog.bInputOpen && inputPoll.Pressed(KeyAction::kOpenChat) && !(mGameFlags & GameFlags::kMainMenu) && meUiState == UiState::kNone && !gbShowImGui)
+	if (!mChatLog.IsAnyEditorOpen() && inputPoll.Pressed(KeyAction::kOpenChat) && !(mGameFlags & GameFlags::kMainMenu) && meUiState == UiState::kNone && !gbShowImGui)
 	{
-		mChatLog.bInputOpen = true;
-		gpInput->mSuppressedChatOpenKey = KeybindFor(KeyAction::kOpenChat);
+		mChatLog.eEditorState = ChatLog::EditorState::kChatInput;
+		ActionBindings chatOpenBindings = KeybindsFor(KeyAction::kOpenChat);
+		for (int64_t i = 0; i < kiKeyboardSlotsPerAction; ++i)
+		{
+			if (!gpInput->mpSuppressedChatOpenKeys[i].IsBound() && inputPoll.PressedKey(chatOpenBindings.pKeys[i]))
+			{
+				gpInput->mpSuppressedChatOpenKeys[i] = chatOpenBindings.pKeys[i];
+			}
+		}
 	}
-	if (mChatLog.bInputOpen)
+	else if (mChatLog.eEditorState == ChatLog::EditorState::kChatInput && inputPoll.GamepadPressed(GamepadButtons::kGamepadButtonB))
+	{
+		// NavEnableGamepad is off during gameplay chat, so dismiss on B here before kPauseMenu consumes it.
+		mChatLog.eEditorState = ChatLog::EditorState::kClosed;
+		mChatLog.pcInput[0] = '\0';
+		return;
+	}
+	if (mChatLog.IsAnyEditorOpen())
 	{
 		return;
 	}
@@ -229,8 +242,14 @@ void GameBase::ProcessInput(bool bLostFocus)
 
 	game::gpGame->ProcessGameMenuInput(inputPoll);
 
-	// Held also rejects VK_TAB while the UI owns the keyboard (Pressed admits VK_TAB for the map).
-	if (inputPoll.Pressed(KeyAction::kToggleObserver) && inputPoll.Held(KeyAction::kToggleObserver) && !(mGameFlags & GameFlags::kMainMenu) && meUiState == UiState::kNone && !game::gpGame->MapOpen())
+	// Require the same keyboard slot to satisfy both PressedKey and HeldKey so VK_TAB stays blocked while UI owns
+	// the keyboard even if the gamepad slot is held simultaneously.
+	ActionBindings observerBindings = KeybindsFor(KeyAction::kToggleObserver);
+	bool bObserverPressed = inputPoll.PressedGamepad(observerBindings.eGamepadButton) || std::ranges::any_of(observerBindings.pKeys, [&](VirtualKey key)
+	{
+		return inputPoll.PressedKey(key) && inputPoll.HeldKey(key);
+	});
+	if (bObserverPressed && !(mGameFlags & GameFlags::kMainMenu) && meUiState == UiState::kNone && !game::gpGame->MapOpen())
 	{
 		gpCamera->SetObserverMode(gpCamera->meObserverState != CameraBase::ObserverState::kObserving);
 	}
@@ -1027,8 +1046,7 @@ void GameBase::LeaveSettingsScreen()
 	else if (meUiState == UiState::kKeybinds)
 	{
 		gpInput->CancelKeybindCapture();
-		SaveEngineKeybinds();
-		game::SaveGameKeybinds();
+		gpInput->SaveAllKeybinds();
 	}
 	else if (meUiState == UiState::kSound)
 	{

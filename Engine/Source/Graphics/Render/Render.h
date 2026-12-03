@@ -268,7 +268,7 @@ inline constexpr double kfWaveTwoPi = 2.0 * 3.14159265358979323846;
 
 // Recorded foam and FFT commands and published uniforms must follow these predicates.
 bool WaterFoamActive();
-bool WaterFftActive();
+int64_t WaterFftActiveCascadeCount();
 float WaterMediumAmplitudeFade(float fCameraFraming);
 void AdvanceWaterFftTime(std::chrono::duration<float> elapsedTime);
 void WriteZeroWaterFftDispatches(int64_t iCommandBuffer);

@@ -19,6 +19,24 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-02 agy/8a23eaef-ff2f-45ba-aa9d-3946593145a0 — Size observation —
+  Engine/Source/Network/Server/Server.cpp — 11,258/10,000 bt-token-v1 —
+  Player-name file encoding and I/O form a cohesive split from connection state
+  and packet dispatch.
+- 2026-12-02 agy/4282b7e6-f6cf-45c3-abfd-367909c6d682 — Size observation:
+  Engine/Data/Shaders/Water/Water.frag measures 5,505 bt-token-v1 tokens, above
+  the review's size threshold.
+- 2026-12-02 agy/4fc235ce-62a7-44a6-bca4-0459ef459bf5 —
+  Engine/Source/Graphics/Render/LightingUniforms.cpp:162 — Replace vec2
+  f2WeightSumInverse with float fWeightSumInverse in
+  SpreadPassNormalizationLayout (GlobalLayout uses layout(scalar), so no
+  16-byte padding is required) and read the scalar directly in
+  LightingSpread.frag — makes unnecessary:
+  Engine/Source/Graphics/Render/LightingUniforms.cpp:162
+- 2026-12-02 agy/c1e302b8-50a3-4b06-b90e-197532698f9e — size observation:
+  Projects/BrokenEngineSandbox/Source/Frame/Collections/Fighters/Fighters.cpp:537
+  — 10,652/10,000 bt-token-v1 — FightersPostRender::Update is a cohesive split
+  candidate.
 - 2026-11-29 agy/008b2f34-64cc-461c-85d1-4545ab204663 — Size observation —
   Projects/BrokenEngineSandbox/Source/Frame/Collections/Fighters/Fighters.cpp:750
   — 10,119/10,000 bt-token-v1 — The paired LogDifferences implementations form a

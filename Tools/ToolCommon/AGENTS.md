@@ -27,3 +27,13 @@ policy.
   is persisted, hashed, and handed to Git has no network-share (UNC) spelling,
   so canonicalizing a directory whose OS final path is a UNC form fails with a
   diagnostic instead of producing a key.
+- `RunProcess` isolates child handle inheritance via
+  `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` (whitelisting only the child's stdio
+  handles) so concurrent worker launches never inherit peer pipe handles.
+  `RunProcessOptions` supports `uiFlags` (`kuiRunProcessMergeStandardError`,
+  `kuiRunProcessKillOnJobClose`, `kuiRunProcessNoWindow`, and
+  `kuiRunProcessLowPriority` for `BELOW_NORMAL_PRIORITY_CLASS` on
+  `CreateProcessW`, keeping the Job Object kill-on-close only) and
+  `environmentOverrides` (present values set/replace case-insensitively;
+  `std::nullopt` removes inherited variables). `RunGitWithOptions` forwards
+  those options to `git.exe`.

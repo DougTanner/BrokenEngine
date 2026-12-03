@@ -21,10 +21,10 @@ struct AreaToUvLayout
 	vec4 f4ScaleOffset INIT; // (1 / width, -1 / height, -left / width, top / height)
 };
 
-// LightingUniforms.cpp precomputes per-pass loop counts and ideal EWNS tap-weight sum reciprocals for LightingSpread.frag.
+// LightingUniforms.cpp precomputes per-pass loop counts and the DirectionalSpreadWeight ring weight-sum reciprocal for LightingSpread.frag.
 struct SpreadPassNormalizationLayout
 {
-	vec2 f2WeightSumInverse INIT; // (1 / eastWestWeightSum, 1 / northSouthWeightSum)
+	vec2 f2WeightSumInverse INIT; // (1 / weightSum, 1 / weightSum); common DirectionalSpreadWeight ring sum reciprocal duplicated across both lanes to preserve the 16-byte layout
 	uint32_t uiRingCount INIT;
 	uint32_t uiDirectionCountBase INIT;
 };
@@ -156,7 +156,7 @@ struct GlobalLayout
 	float fCombinePassNormalizationScale INIT;
 	float fCombinePassTotalScale INIT;
 	float pfCombineCurvePoints[kiMaxSpreadPasses] INIT; // Per-pass combine curve weights: LightingSpread.frag indexes by pass index; entries at or past fSpreadPassCount are unused
-	SpreadPassNormalizationLayout pSpreadPassNormalizations[kiMaxSpreadPasses] INIT; // Per-pass spread loop counts and EW/NS weight-sum reciprocals: LightingSpread.frag indexes by pass index; entries at or past fSpreadPassCount are unused
+	SpreadPassNormalizationLayout pSpreadPassNormalizations[kiMaxSpreadPasses] INIT; // Per-pass spread loop counts and weight-sum reciprocal: LightingSpread.frag indexes by pass index; entries at or past fSpreadPassCount are unused
 	float fLightingTerrain INIT;
 	float fLightingObjects INIT;
 
@@ -166,7 +166,7 @@ struct GlobalLayout
 	AreaToUvLayout lightingAreaToUv INIT; // f4LightingArea's world-to-UV mapping
 	AreaToUvLayout lightingAreaPreviousToUv INIT; // World-to-UV mapping of the lighting area before this refresh, for LightingTemporal.comp reprojection
 	float fLightingTemporalBlend INIT; // EMA weight toward current; 1.0 on the first refresh so seeded history is never shown
-	vec2 f2LightingDepositSizeInverse INIT; // 1 / (lightTiles * kiComputeTileSize) (LightingDepositEdgeFade)
+	vec2 f2LightingDepositSizeInverse INIT; // 1 / lighting deposit texture size (LightingDepositEdgeFade)
 
 	// Spread Start (radial directional spread)
 	float fSpreadDistanceStart INIT;

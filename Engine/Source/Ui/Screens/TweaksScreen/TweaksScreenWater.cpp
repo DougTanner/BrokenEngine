@@ -149,6 +149,10 @@ void RenderWaterSection(TweaksScreen& rScreen)
 			rScreen.WrapperSlider("Water Medium Amplitude Scale", gWaterMediumAmplitudeScale, iSection);
 
 			rScreen.WrapperSeparatorText("Cascades");
+			WrapperToggle("Water Medium Cascade Two Enabled", &gWaterMediumCascadeTwoEnabled);
+			rScreen.WrapperSlider("Water Medium Cascade Zero Resolution", gWaterMediumCascadeZeroResolution, iSection);
+			rScreen.WrapperSlider("Water Medium Cascade One Resolution", gWaterMediumCascadeOneResolution, iSection);
+			rScreen.WrapperSlider("Water Medium Cascade Two Resolution", gWaterMediumCascadeTwoResolution, iSection);
 			rScreen.WrapperSlider("Water Medium Cascade Zero Size", gWaterMediumCascadeZeroSize, iSection);
 			rScreen.WrapperSlider("Water Medium Cascade One Size", gWaterMediumCascadeOneSize, iSection);
 			rScreen.WrapperSlider("Water Medium Cascade Two Size", gWaterMediumCascadeTwoSize, iSection);

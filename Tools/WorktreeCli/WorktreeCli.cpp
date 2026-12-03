@@ -1,6 +1,7 @@
 #include "BuildCommand.h"
 #include "LandingLockCommands.h"
 #include "PlanScheduler.h"
+#include "SelfTestRunner.h"
 #include "ToolCliCommon.h"
 
 #include <iostream>
@@ -20,6 +21,7 @@ static void PrintUsage(std::ostream& rOutput)
 	rOutput << "       WorktreeCli.exe plan complete --repo COMMON-DIR --worktree SESSION --owner TOKEN --session TOKEN\n";
 	rOutput << "       WorktreeCli.exe plan reject --repo COMMON-DIR --worktree SESSION --owner TOKEN --session TOKEN --user-authorized-rejection\n";
 	rOutput << "       WorktreeCli.exe build [--files <cpp...> --] <project-or-solution> <MSBuild args...>\n";
+	rOutput << "       WorktreeCli.exe self-test [--filter SUBSTRING] [--workers COUNT] [--scratch-root DIR]\n";
 	rOutput << "       WorktreeCli.exe --help\n";
 }
 
@@ -60,6 +62,10 @@ int wmain(int iArgumentCount, wchar_t* pArgumentValues[])
 	if (mode == L"build")
 	{
 		return static_cast<int>(toolcli::RunBuildCommand(iArgumentCount, pArgumentValues));
+	}
+	if (mode == L"self-test")
+	{
+		return static_cast<int>(toolcli::RunSelfTestCommand(std::span<const wchar_t* const>(pArgumentValues, static_cast<size_t>(iArgumentCount))));
 	}
 	toolcli::Fail("unknown command");
 	return toolcli::kiExitFailure;

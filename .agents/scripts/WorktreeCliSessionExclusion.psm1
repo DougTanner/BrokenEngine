@@ -7,8 +7,12 @@ $script:DefaultWaitSeconds = 500
 
 function Get-WorktreeCliRepositoryIdentity([string] $RepositoryRoot) {
 	$root = Get-AgentCanonicalPath $RepositoryRoot
-	$common = @(& git -C $root rev-parse --path-format=absolute --git-common-dir 2>&1)
-	if ($LASTEXITCODE -ne 0 -or $common.Count -ne 1) { throw "Unable to resolve Git common directory for '$root': $($common -join '; ')." }
+	$run = Invoke-AgentProcess 'git' @('-C', $root, 'rev-parse', '--path-format=absolute', '--git-common-dir') $root
+	$common = @($run.Stdout -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+	if ($run.ExitCode -ne 0 -or $common.Count -ne 1) {
+		$detail = (@($common) + @($run.Stderr -split "`r?`n" | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })) -join '; '
+		throw "Unable to resolve Git common directory for '$root': $detail."
+	}
 	return Get-AgentWorktreeCliRepositoryIdentity $common[0].Trim()
 }
 
@@ -185,8 +189,10 @@ function Wait-WorktreeCliSharedQuiescence {
 	} while ($true)
 }
 
-function Unregister-WorktreeCliSession([string] $RepositoryRoot, [string] $Owner) {
+function Unregister-WorktreeCliSession {
+	[CmdletBinding()] param([string] $RepositoryRoot, [string] $Owner, [int] $WaitSeconds = $script:DefaultWaitSeconds)
 	$identity = Get-WorktreeCliRepositoryIdentity $RepositoryRoot
+	$deadline = [DateTime]::UtcNow.AddSeconds($WaitSeconds)
 	Invoke-LedgerTransition $identity {
 		param($ledger)
 		if ($null -eq $ledger) { throw 'WorktreeCli exclusion ledger is not initialized.' }
@@ -194,7 +200,7 @@ function Unregister-WorktreeCliSession([string] $RepositoryRoot, [string] $Owner
 		if ($claim.Count -ne 1 -or $claim[0].pid -ne $PID -or -not (Test-ClaimProcessLive $claim[0])) { throw "WorktreeCli session release owner mismatch for '$Owner'." }
 		$ledger.sessions = @($ledger.sessions | Where-Object { $_.owner -ne $Owner })
 		Write-WorktreeCliLedger $identity $ledger
-	}
+	} $deadline
 }
 
 # Runs a short action while holding the ledger mutex with no in-flight operation claim other

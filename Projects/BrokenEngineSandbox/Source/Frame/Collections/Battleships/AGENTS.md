@@ -3,9 +3,11 @@
 Battleships are a copy of Fighters with larger, slower constants
 (`Battleships.h`): every Fighters invariant (`../Fighters/AGENTS.md`) holds with
 the Battleship names. Keep the two collections parallel; only the tube missiles,
-fleet health, and death below and the Fighters' beam, vertical motion (terrain
-rise, vertical steering, and non-zero velocity Z), client-only climb tilt and
-turn roll, fleet tactics, `pVecVeerOffPoints`, and flagship chase differ: a
+fleet health, and death below and the Fighters' beam, vertical motion and
+obstacle-pusher exclusion (`../Fighters/AGENTS.md` `## Behavior Invariants`;
+Battleships follow the shared obstacle routing and separation rules in
+`../Ships/AGENTS.md` `## Ship Invariants`), client-only climb tilt and turn
+roll, fleet tactics, `pVecVeerOffPoints`, and flagship chase differ: a
 random-spawn Battleship chases an enemy flagship under the flagship rule
 (`../Ships/AGENTS.md` `## Ship Invariants`), else the kept attack target
 `FindAttackTarget` picks from itself in 3D, clearing the return-to-island state

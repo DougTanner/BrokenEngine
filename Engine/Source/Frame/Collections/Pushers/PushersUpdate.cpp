@@ -4,7 +4,6 @@ namespace engine
 {
 
 constexpr int64_t kiPusherZones = 50;
-constexpr int64_t kiMaxPushersPerZone = 512;
 constexpr int64_t kiPusherZoneSlots = kiPusherZones * kiPusherZones * kiMaxPushersPerZone;
 
 // Zone acceleration structure: thread_local so each Dispatch worker and reconcile thread gets its own copy. The
@@ -19,10 +18,9 @@ constexpr float kfPusherAreaMinimumY = -kfCellHalfHeight;
 constexpr float kfPusherZoneWidth = 2.0f * kfCellHalfWidth / static_cast<float>(kiPusherZones);
 constexpr float kfPusherZoneHeight = 2.0f * kfCellHalfHeight / static_cast<float>(kiPusherZones);
 
-// A peer within this XY distance gets no force, only the X correction. The correction must exceed the distance so a
-// coincident pair, corrected in opposite directions, leaves it on the next tick.
+// A peer within this XY distance gets no force, only kfPusherCoincidentCorrection. The correction must exceed the
+// distance so a coincident pair, corrected in opposite directions, leaves it on the next tick.
 constexpr float kfPusherCoincidentDistance = 0.0001f;
-constexpr float kfPusherCoincidentCorrection = 0.001f;
 
 static int64_t* PusherZone(int64_t iZoneX, int64_t iZoneY)
 {

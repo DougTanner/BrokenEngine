@@ -278,6 +278,7 @@ void ServerSessionRuntime::CompleteUpdate(int64_t iFullTicks, int64_t iTick)
 {
 	// Heap: resend or zero-tick subscription serialization and ENet sends
 	ScopedSuppressAllocationTracking suppress;
+	mpServer->ServicePendingPlayerNames();
 	if (iFullTicks > 0)
 	{
 		for (ClientConnection& rClient : mpServer->mClients)

@@ -62,6 +62,26 @@ public:
 	common::ScopedWorkbufferAllocation<engine::NavRectangle*> mPicked;
 };
 
+// One inflated horizontal blocker box per previous-frame live navigation-obstacle ship, in ForEachShipType order,
+// sized for Fighter vertical clearance and held in the thread's workbuffer for one Update.
+class NavigationBlockerBoard
+{
+public:
+
+	struct Blocker
+	{
+		ShipLocator locator {};
+		XMFLOAT2 pf2Box[4] {};
+		XMFLOAT2 f2Velocity {};
+		float fTopZ = 0.0f;
+	};
+
+	NavigationBlockerBoard(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, float fDeltaTime);
+
+	int64_t miBlockerCount = 0;
+	common::ScopedWorkbufferAllocation<Blocker*> mBlockers;
+};
+
 // The next waypoint toward vecDestination uses tier iClearanceTier's navigation graph and applies crossing penalties for
 // the rectangles rNavRectangleBoard selects.
 [[nodiscard]] XMVECTOR XM_CALLCONV NextRouteWaypoint(const engine::CellStaticData& rStaticData, int64_t iClearanceTier, FXMVECTOR vecPosition, FXMVECTOR vecDestination, NavRectangleBoard& rNavRectangleBoard);
@@ -108,8 +128,10 @@ void XM_CALLCONV ResolveTerrainContact(const engine::CellStaticData& rStaticData
 // Hard contact at the height of rVecPosition: rVecPosition stops at the terrain and the heading bounces off it. An
 // overlapped start snaps on the ship type's clearance-tier graph.
 void XM_CALLCONV ApplyTerrainBounce(const engine::CellStaticData& rStaticData, ShipLocator self, FXMVECTOR vecPreviousPosition, XMVECTOR& rVecPosition, FXMVECTOR vecDirection, float fRadius, std::chrono::duration<float> deltaTime, float& rfDeltaRotation, XMVECTOR& rVecVelocity);
-// Pass the row's own pusher; adds to the caller-initialized rfPositionCorrectionX, applied after terrain resolution.
-void XM_CALLCONV ApplyPusherPush(const Frame& rFrame, engine::pusher_t pusher, float fMaximumPushVelocity, XMVECTOR& rVecVelocity, float& rfPositionCorrectionX);
+// Pusher flags for a ship row: always kTypeDefault, plus kTypeObstacle when its controller model is a navigation obstacle.
+[[nodiscard]] engine::PusherFlags_t ShipPusherFlags(ShipType eType, ShipController eController);
+// Pass the row's own pusher and current Interpolate height; adds to the caller-initialized rfPositionCorrectionX, applied after terrain resolution.
+void XM_CALLCONV ApplyPusherPush(const Frame& rFrame, engine::pusher_t pusher, float fHeight, float fMaximumPushVelocity, XMVECTOR& rVecVelocity, float& rfPositionCorrectionX, engine::PusherFlags_t excludeFlags = engine::PusherFlags::kTypeMines, float fAboveBaseHeightScale = engine::kfPusherAboveBaseHeightScale, float fAboveBaseHeightRampMeters = engine::kfPusherAboveBaseHeightRampMeters);
 
 // No terrain on clearance tier iClearanceTier's graph crosses the segment between the two positions, each first snapped
 // clear of terrain as a route destination is.

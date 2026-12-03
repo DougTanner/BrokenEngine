@@ -5,6 +5,15 @@ boundary, and the handoff form live in [`../SKILL.md`](../SKILL.md).
 
 ## Steps
 
+On a Review and resolve correctness diagnosis row, run steps 1–20 for each
+assigned key before completing step 21 and returning the handoff per
+[`../SKILL.md`](../SKILL.md) `## Handoff`: before advancing to the next key (or
+to step 21 after the last key), remove any temporary instrumentation and verify
+the cleanup bullets of step 18 (plus its rerun outcome when a signal exists).
+When a key blocks at step 2 (build/profiling request) or step 5 (no signal),
+record that blocker for the key, verify its cleanup, and continue any remaining
+keys before step 21 and handoff.
+
 ### Establish a reproducing signal
 
 1. Build a reproducing signal before forming any theory: the tightest practical
@@ -46,8 +55,10 @@ boundary, and the handoff form live in [`../SKILL.md`](../SKILL.md).
    when the reproduction rate is high enough to diagnose.
 5. When no signal can be built, even with a temporary log (step 13), say so,
    list what you tried, and ask the user for the environment or a captured
-   artifact. Stop there; do not hypothesize without a signal. Done when that
-   request is made and no hypothesis has been formed.
+   artifact. Stop there without hypothesizing (on a Review and resolve
+   correctness diagnosis row, follow the opening procedure above for a step 5
+   blocker). Done when that request or per-key blocker is recorded and no
+   hypothesis has been formed.
 6. Name the signal and show it going red before continuing. Done when the
    signal is named and its red result is shown.
 
@@ -109,10 +120,15 @@ boundary, and the handoff form live in [`../SKILL.md`](../SKILL.md).
     - every `// TEMP START` / `// TEMP END` block removed (search the
       markers);
     - every throwaway script and scratch file deleted;
-    - the reproducing signal still goes red — rerun it when it is runnable,
-      recheck the inspection or capture when it is not.
+    - whenever a reproducing signal exists (for either a standalone diagnosis or
+      a keyed diagnosis row), it still goes red — rerun it when it is runnable,
+      recheck the inspection or capture when it is not. If that rerun no longer
+      reproduces the failure, do not mark the cause or key proven; report the
+      failed rerun, return `BLOCKED` on a standalone diagnosis, or mark the key
+      `BLOCKED` on a diagnosis row and continue any remaining keys.
 
-    Done when all three verifications pass.
+    Done when cleanup is verified and any reproducer check either stayed red or
+    reported its failed rerun.
 19. Propose the acceptance check that matches the reproducing signal: a harness
     scenario or replay determinism check where one applies, otherwise the check
     that settles that signal, such as a `/compile` result or a profiling
@@ -120,7 +136,13 @@ boundary, and the handoff form live in [`../SKILL.md`](../SKILL.md).
 20. When no check can exercise the real failure pattern at its call site, report
     that missing verification seam as a residual instead of proposing
     architecture work to create one. Done when that residual is reported.
-21. Return the handoff form in [`../SKILL.md`](../SKILL.md). Done when that
+21. For a Review and resolve correctness diagnosis-row dispatch only (skip on
+    all other dispatches), assess the wrap-up options under
+    [`change-workflow.md`](../../../references/change-workflow.md) Review and
+    resolve correctness and fill `Wrap-up options` per
+    [`../SKILL.md`](../SKILL.md) `## Handoff`. Done when that assessment is
+    recorded or skipped as not applicable.
+22. Return the handoff form in [`../SKILL.md`](../SKILL.md). Done when that
     handoff form is returned.
 
 ## Rules

@@ -33,7 +33,7 @@ $capabilityScript = Join-Path $PSScriptRoot 'Invoke-AgentToolsCapabilitiesCheck.
 function Get-AgentToolsSourceStamp {
 	# The stamp records built-source provenance only; a rev-parse failure must never block the
 	# build, so on failure the stamp is simply left unwritten.
-	try { return (@(Invoke-AgentGit @('-C', $root, 'rev-parse', 'HEAD:Tools/WorktreeCli', 'HEAD:Tools/AgentHarness', 'HEAD:Tools/ToolCommon', 'HEAD:Common/Sha256Hasher.h', 'HEAD:Common/DebugDefines.h')) -join "`n") }
+	try { return (@(Invoke-AgentGit @('-C', $root, 'rev-parse', 'HEAD:Tools/WorktreeCli', 'HEAD:Tools/AgentHarness', 'HEAD:Tools/ToolCommon', 'HEAD:Common/Sha256Hasher.h', 'HEAD:Common/ProcessPriority.h', 'HEAD:Common/DebugDefines.h')) -join "`n") }
 	catch { return $null }
 }
 
@@ -45,14 +45,15 @@ $claimOwner = [guid]::NewGuid().ToString()
 Register-WorktreeCliSession -RepositoryRoot $root -Owner $claimOwner -Label 'agenttools bootstrap' -Worktree $root -WaitSeconds $WaitSeconds | Out-Null
 try {
 	# Never compile uncertified working-tree bytes into the shared binaries: if the primary has
-	# uncommitted changes under Tools/ or ThirdParty/, to Common/Sha256Hasher.h (AgentTools include it by path),
-	# to Common/DebugDefines.h (AgentTools and ThirdParty force-include it), or to Common/ErrorUtils.h (the ThirdParty
-	# wrapper sources include it), skip all builds and start on the existing binaries.
-	$dirty = @(Invoke-AgentGit @('-C', $root, 'status', '--porcelain', '--untracked-files=all', '--', 'Tools', 'ThirdParty', 'Common/Sha256Hasher.h', 'Common/DebugDefines.h', 'Common/ErrorUtils.h'))
+	# uncommitted changes under Tools/ or ThirdParty/, to Common/Sha256Hasher.h or Common/ProcessPriority.h
+	# (AgentTools include them by path), to Common/DebugDefines.h (AgentTools and ThirdParty force-include it),
+	# or to Common/ErrorUtils.h (the ThirdParty wrapper sources include it), skip all builds and start on the
+	# existing binaries.
+	$dirty = @(Invoke-AgentGit @('-C', $root, 'status', '--porcelain', '--untracked-files=all', '--', 'Tools', 'ThirdParty', 'Common/Sha256Hasher.h', 'Common/ProcessPriority.h', 'Common/DebugDefines.h', 'Common/ErrorUtils.h'))
 	if ($dirty.Count -ne 0) {
-		Write-Warning "Primary has uncommitted changes under Tools/ or ThirdParty/, or to Common/Sha256Hasher.h, Common/DebugDefines.h, or Common/ErrorUtils.h, so shared AgentTools and ThirdParty binaries were NOT rebuilt: $($dirty -join '; ')."
+		Write-Warning "Primary has uncommitted changes under Tools/ or ThirdParty/, or to Common/Sha256Hasher.h, Common/ProcessPriority.h, Common/DebugDefines.h, or Common/ErrorUtils.h, so shared AgentTools and ThirdParty binaries were NOT rebuilt: $($dirty -join '; ')."
 		if (-not (Test-Path -LiteralPath $worktreeCli -PathType Leaf) -or -not (Test-Path -LiteralPath $agentHarness -PathType Leaf)) {
-			throw "Primary AgentTools executables are missing and uncommitted changes under Tools/ or ThirdParty/, or to Common/Sha256Hasher.h, Common/DebugDefines.h, or Common/ErrorUtils.h, block a rebuild. Commit or stash those changes, then retry."
+			throw "Primary AgentTools executables are missing and uncommitted changes under Tools/ or ThirdParty/, or to Common/Sha256Hasher.h, Common/ProcessPriority.h, Common/DebugDefines.h, or Common/ErrorUtils.h, block a rebuild. Commit or stash those changes, then retry."
 		}
 		& $capabilityScript -WorktreeCliExecutable $worktreeCli -AgentHarnessExecutable $agentHarness | Out-Null
 		Write-Host ''
@@ -207,7 +208,7 @@ try {
 		}
 		# The DataPacker prebuild links the primary ThirdParty Release lib, built just above, or under
 		# -SharedDataOnly matched to the existing stamp's ThirdParty tree. The pre-mutex Tools/, ThirdParty/,
-		# Common/Sha256Hasher.h, Common/DebugDefines.h, and Common/ErrorUtils.h dirty early-return (lines 51-60)
+		# Common/Sha256Hasher.h, Common/ProcessPriority.h, Common/DebugDefines.h, and Common/ErrorUtils.h dirty early-return (lines 52-61)
 		# plus the routine's scoped gate keep the normal path clean.
 		$dataPackerPrebuiltClean = Invoke-StampedPrebuild 'DataPacker' $dataPackerPreSnapshot $dataPackerSolution $dataPackerExe $dataPackerStampPath $dataPackerTrees
 		# Refresh the primary's generated data that Shared-mode worktrees consume. Gated on the prebuild's

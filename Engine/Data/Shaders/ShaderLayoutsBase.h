@@ -27,6 +27,7 @@ inline constexpr bool kbShaderRealtimeClock = false;
 namespace shaders
 {
 
+#if defined(BT_CLIENT)
 inline constexpr VkFormat kVkFormatElevation = VK_FORMAT_R16_SFLOAT;
 
 inline constexpr VkFormat kVkFormatLighting = VK_FORMAT_R16G16B16A16_SFLOAT;
@@ -40,6 +41,7 @@ inline constexpr VkFormat kVkFormatWaterDisplacement = VK_FORMAT_R16G16B16A16_SF
 inline constexpr VkFormat kVkFormatWaterFftComplex = VK_FORMAT_R32G32B32A32_SFLOAT;
 inline constexpr VkFormat kVkFormatWaterFftOutput = VK_FORMAT_R16G16B16A16_SFLOAT;
 inline constexpr VkFormat kVkFormatWaterFoam = VK_FORMAT_R16_SFLOAT;
+#endif
 
 struct vec2 : public XMFLOAT2
 {
@@ -141,9 +143,7 @@ CONSTEXPR int kiWaterBindingFoamBreakup = 17;
 CONSTEXPR int kiWaterBindingFftDisplacement = 18;
 CONSTEXPR int kiWaterBindingFftDerivatives = 19;
 CONSTEXPR int kiWaterFoamBreakupTextureCount = 3;
-CONSTEXPR int kiWaterFftSize = 256;
-CONSTEXPR int kiWaterFftLog2Size = 8;
-CONSTEXPR int kiWaterFftMipLevels = 9;
+CONSTEXPR int kiWaterFftMaxSize = 256;
 CONSTEXPR int kiWaterFftCascadeCount = 3;
 CONSTEXPR int kiWaterFftSpectrumBindingH0 = 2;
 CONSTEXPR int kiWaterFftTimeStepBindingH0 = 2;

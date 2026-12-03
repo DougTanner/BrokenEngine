@@ -21,24 +21,90 @@ $base = (git -C $repo rev-parse HEAD).Trim()
 Write-Text "$repo/doc.md" "# Doc`n`nOne, edited.`n"
 $diag = @()
 $ordered = @()
+$closeTexts = @()
+$followUpLines = @()
 for ($i = 1; $i -le 4; $i++) {
 	$s = Start-Round $repo $base 2
 	$c = Close-Round $repo $s.Sha '/coherence-review=High'
+	$closeTexts += $c.Text
 	$diag += ($c.Text -match '/external-diagnose-bug: .*/coherence-review')
 	$lines = @($c.Text -split "`n")
 	$diagAt = [array]::FindIndex([string[]] $lines, [Predicate[string]] { param($l) $l -match '^- implementer /external-diagnose-bug:' })
 	$fixAt = [array]::FindIndex([string[]] $lines, [Predicate[string]] { param($l) $l -match '^- implementer /resolve-findings:.*; after /external-diagnose-bug$' })
 	$ordered += ($diagAt -ge 0 -and $fixAt -gt $diagAt)
+	$followUpLines += (@($lines | Where-Object { $_ -match '^- implementer /create-follow-up-plans:' }) -join '')
 }
 "diagnosis per close: $($diag -join ' '); diagnosis before /resolve-findings: $($ordered -join ' ')"
 Assert ($null -ne $s.Sha -and $c.Code -eq 0 -and -not $diag[0] -and -not $diag[1] -and $diag[2] -and $diag[3]) 'diagnosis row at the third and fourth closes, not the first two'
 Assert ($ordered[2] -and $ordered[3]) 'the diagnosis row prints before the /resolve-findings row, which waits for it'
+Assert ($followUpLines[0] -ceq "- implementer /create-follow-up-plans: whatever round 1's review handoffs report that .agents/references/change-workflow.md Step 8 Leftovers sends to /create-follow-up-plans; skipped when none") 'round 1 pre-trigger /create-follow-up-plans matches exact baseline'
+Assert ($followUpLines[1] -ceq "- implementer /create-follow-up-plans: whatever round 2's review handoffs report that .agents/references/change-workflow.md Step 8 Leftovers sends to /create-follow-up-plans; skipped when none") 'round 2 pre-trigger /create-follow-up-plans matches exact baseline'
+Assert ($closeTexts[2] -match '; diagnosis trigger #1 \(assess deferrals\)' -and $closeTexts[2] -notmatch 'favor wrap-up') 'round 3 close emits diagnosis trigger #1 (assess deferrals) without favor wrap-up'
+Assert ($followUpLines[2] -match 'Step 8 Leftovers \(auto-pull-in halted\)' -and $followUpLines[2] -match ', plus diagnosis deferrals; skipped when none; after /external-diagnose-bug$') 'round 3 /create-follow-up-plans halts auto-pull-in, adds diagnosis deferrals, and waits for /external-diagnose-bug'
+Assert ($closeTexts[3] -match '; diagnosis trigger #2 \(favor wrap-up\)') 'round 4 close emits diagnosis trigger #2 (favor wrap-up)'
+Assert ($followUpLines[3] -match 'Step 8 Leftovers \(auto-pull-in halted\)' -and $followUpLines[3] -match ', plus diagnosis deferrals; skipped when none; after /external-diagnose-bug$') 'round 4 /create-follow-up-plans halts auto-pull-in, adds diagnosis deferrals, and waits for /external-diagnose-bug'
 $r = Invoke-Steps @('-RepositoryRoot', $repo, '-Baseline', $base, '-Tier', '2')
-Assert ($r.Code -eq 0 -and $r.Text -match '-StartRound' -and $r.Text -match '/external-diagnose-bug: .*/coherence-review \(4 in a row\)') 'a default run after the fourth close repeats the diagnosis row'
+Assert ($r.Code -eq 0 -and $r.Text -match '-StartRound' -and $r.Text -match '/external-diagnose-bug: .*/coherence-review \(4 in a row\); diagnosis trigger #2 \(favor wrap-up\)') 'a default run after the fourth close repeats the diagnosis row with trigger #2 (favor wrap-up)'
 Assert ($c.Text -match 'the failed retest its latest round''s result' -and $c.Text -notmatch 're-raised') 'the diagnosis row asks for the failed retest, not a re-raised finding'
 Assert ($c.Text -match '(?m)^- main Get-ChangeWorkflowSteps\.ps1: .*adding -HarnessChecks when an accepted finding''s remedy is a harness check') 'the rerun row adds -HarnessChecks for a harness-check remedy'
 $r = Invoke-Steps @('-RepositoryRoot', $repo, '-Baseline', $base, '-Tier', '2', '-HarnessChecks')
 Assert ($r.Code -eq 0 -and $r.Text -match '(?m)^- runner /agent-harness: .*each harness check an accepted review finding names as its remedy') 'that run''s /agent-harness row takes the harness checks accepted findings name'
+
+'## diagnosis trigger persistence across clean closes, sweep rounds, distinct keys, and same-round multi-key increment'
+$repo = New-Case 'diagchain' @{ 'a.cpp' = "// Adds.`nint Add(int a, int b) { return a + b; }`n"; 'doc.md' = "# Doc`n`nOne.`n" }
+$base = (git -C $repo rev-parse HEAD).Trim()
+Write-Text "$repo/doc.md" "# Doc`n`nOne, edited.`n"
+for ($i = 1; $i -le 3; $i++) {
+	$s = Start-Round $repo $base 2
+	$cTrig1 = Close-Round $repo $s.Sha '/coherence-review=High'
+}
+Assert ($cTrig1.Code -eq 0 -and $cTrig1.Text -match '; diagnosis trigger #1 \(assess deferrals\)') 'key A 3-round High streak produces trigger #1'
+$s = Start-Round $repo $base 2
+$cClean1 = Close-Round $repo $s.Sha '/coherence-review=none'
+$fuClean1 = @($cClean1.Text -split "`n" | Where-Object { $_ -match '^- implementer /create-follow-up-plans:' }) -join ''
+Assert ($cClean1.Code -eq 0 -and $cClean1.Text -notmatch '/external-diagnose-bug' -and $fuClean1 -match 'Step 8 Leftovers \(auto-pull-in halted\)' -and $fuClean1 -notmatch 'plus diagnosis deferrals' -and $fuClean1 -notmatch 'after /external-diagnose-bug') 'clean close after trigger #1 keeps auto-pull-in halted without diagnosis row or deferrals'
+# Give key B (/repo-code-review) a live 2-round High streak before the sweep round (rounds 5-6).
+Write-Text "$repo/a.cpp" "// Adds.`nint Add(int a, int b) { return a + b + 0; }`n"
+for ($i = 1; $i -le 2; $i++) {
+	$s = Start-Round $repo $base 2
+	$cPreSweep = Close-Round $repo $s.Sha (Set-Result $s.Template @{ '/repo-code-review' = 'High' })
+	Assert ($cPreSweep.Code -eq 0 -and $cPreSweep.Text -notmatch '/external-diagnose-bug') "pre-sweep key B High close $i does not trigger diagnosis"
+}
+# Append a closed sweep round (round 7) preserving DiagnosisTriggers == 1 while resetting key B's live streak.
+$tip = Get-RefTip $repo
+$tree = (git -C $repo rev-parse "$tip^{tree}").Trim()
+$msgFile = Join-Path $ScratchRoot 'sweep-msg.txt'
+Write-Text $msgFile "Review round 7`n`nRound: 7`nBaseline: $base`nPhase: sweep`nKind: ordinary`n"
+$sweepSnap = (git -C $repo commit-tree $tree -p $tip -F $msgFile).Trim()
+Write-Text $msgFile "Review round 7 closed`n`nCloses: 7`nNext: done`n"
+$sweepClose = (git -C $repo commit-tree $tree -p $sweepSnap -F $msgFile).Trim()
+git -C $repo update-ref refs/worktree/review-rounds $sweepClose
+Assert ((Get-Chain $repo) -eq $true) 'appended sweep round reads as a valid chain'
+# Key B needs three fresh High closes after the sweep round to trigger again (rounds 8-10).
+Write-Text "$repo/a.cpp" "// Adds.`nint Add(int a, int b) { return a + b + 1; }`n"
+$s = Start-Round $repo $base 2
+$cPostSweep1 = Close-Round $repo $s.Sha (Set-Result $s.Template @{ '/repo-code-review' = 'High' })
+$fuPostSweep1 = @($cPostSweep1.Text -split "`n" | Where-Object { $_ -match '^- implementer /create-follow-up-plans:' }) -join ''
+Assert ($cPostSweep1.Code -eq 0 -and $cPostSweep1.Text -notmatch '/external-diagnose-bug' -and $fuPostSweep1 -match 'Step 8 Leftovers \(auto-pull-in halted\)' -and $fuPostSweep1 -notmatch 'plus diagnosis deferrals') 'first post-sweep High close on key B proves sweep reset its live streak while preserving auto-pull-in halted'
+$s = Start-Round $repo $base 2
+$cPostSweep2 = Close-Round $repo $s.Sha (Set-Result $s.Template @{ '/repo-code-review' = 'High' })
+Assert ($cPostSweep2.Code -eq 0 -and $cPostSweep2.Text -notmatch '/external-diagnose-bug') 'second post-sweep High close on key B still does not trigger diagnosis'
+$s = Start-Round $repo $base 2
+$cTrig2 = Close-Round $repo $s.Sha (Set-Result $s.Template @{ '/repo-code-review' = 'High' })
+Assert ($cTrig2.Code -eq 0 -and $cTrig2.Text -match '/external-diagnose-bug: .*/repo-code-review \(3 in a row\); diagnosis trigger #2 \(favor wrap-up\)') 'third fresh post-sweep High close on key B produces diagnosis trigger #2 (favor wrap-up)'
+$s = Start-Round $repo $base 2
+$cPostSweepClean = Close-Round $repo $s.Sha (Set-Result $s.Template @{})
+$fuPostSweep = @($cPostSweepClean.Text -split "`n" | Where-Object { $_ -match '^- implementer /create-follow-up-plans:' }) -join ''
+Assert ($cPostSweepClean.Code -eq 0 -and $cPostSweepClean.Text -notmatch '/external-diagnose-bug' -and $fuPostSweep -match 'Step 8 Leftovers \(auto-pull-in halted\)' -and $fuPostSweep -notmatch 'plus diagnosis deferrals') 'clean close after sweep round preserves auto-pull-in halted'
+# Two keys hitting 3 in a row in the same closed round count as one trigger (#1, not #2).
+$repo2 = New-Case 'diagmulti' @{ 'AGENTS.md' = "# Rules`n`nOne.`n" }
+$base2 = (git -C $repo2 rev-parse HEAD).Trim()
+Write-Text "$repo2/AGENTS.md" "# Rules`n`nOne, edited.`n"
+for ($i = 1; $i -le 3; $i++) {
+	$s2 = Start-Round $repo2 $base2 2
+	$cMulti = Close-Round $repo2 $s2.Sha (Set-Result $s2.Template @{ '/coherence-review' = 'High'; '/progressive-disclosure-review' = 'High' })
+}
+Assert ($cMulti.Code -eq 0 -and $cMulti.Text -match '/coherence-review \(3 in a row\)' -and $cMulti.Text -match '/progressive-disclosure-review \(3 in a row\)' -and $cMulti.Text -match '; diagnosis trigger #1 \(assess deferrals\)' -and $cMulti.Text -notmatch 'diagnosis trigger #2') 'two keys hitting 3 in a row in the same round count as one trigger (#1)'
 
 '## three consecutive Critical or High closes from three different keys'
 $repo = New-Case 'diagkeys' @{ 'a.cpp' = "// Adds.`nint Add(int a, int b) { return a + b; }`n"; 'doc.md' = "# Doc`n`nOne.`n" }

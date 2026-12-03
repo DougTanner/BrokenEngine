@@ -53,11 +53,16 @@ struct ProcessResult
 	std::string output;
 };
 
+inline constexpr uint32_t kuiRunProcessMergeStandardError = 1ui32 << 0;
+inline constexpr uint32_t kuiRunProcessKillOnJobClose = 1ui32 << 1;
+inline constexpr uint32_t kuiRunProcessNoWindow = 1ui32 << 2;
+inline constexpr uint32_t kuiRunProcessLowPriority = 1ui32 << 3;
+
 struct RunProcessOptions
 {
-	bool bMergeStdError = false;
-	bool bKillOnJobClose = false;
-	bool bNoWindow = false;
+	uint32_t uiFlags = 0;
+	// Present values set or replace the variable (case-insensitive key match); std::nullopt removes an inherited variable.
+	std::vector<std::pair<std::wstring, std::optional<std::wstring>>> environmentOverrides;
 	// When set, each read chunk goes to the sink instead of ProcessResult::output.
 	std::function<void(std::span<const char>)> OutputSink;
 	// When set, receives the composed failure text; null stays silent.
@@ -66,6 +71,7 @@ struct RunProcessOptions
 
 // pExecutable may be null to search PATH using the first argument.
 std::optional<ProcessResult> RunProcess(const std::filesystem::path* pExecutable, const std::vector<std::wstring>& rArguments, const RunProcessOptions& rOptions);
+std::optional<ProcessResult> RunGitWithOptions(const std::vector<std::wstring>& rArguments, const RunProcessOptions& rOptions);
 std::optional<std::string> RunGit(const std::vector<std::wstring>& rArguments);
 
 void SetToolName(std::string_view name);
@@ -82,5 +88,6 @@ std::filesystem::path GetLocalApplicationDataPath();
 std::filesystem::path ExtendedLengthPath(std::filesystem::path path);
 std::wstring ToLowerInvariant(std::wstring value);
 bool EndsWithCaseInsensitive(std::wstring_view value, std::wstring_view suffix);
+std::string TrimLineEndings(std::string value);
 
 } // namespace toolcli

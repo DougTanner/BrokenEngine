@@ -26,6 +26,7 @@ Assert-Contains $worktreeHelp @(
 	'Usage: WorktreeCli.exe lock ',
 	'WorktreeCli.exe plan ',
 	'WorktreeCli.exe build ',
+	'WorktreeCli.exe self-test ',
 	'WorktreeCli.exe --help',
 	'WorktreeCli.exe plan validate ',
 	'WorktreeCli.exe plan claim-next ',

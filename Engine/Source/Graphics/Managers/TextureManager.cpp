@@ -19,44 +19,35 @@ static uint32_t AllFramebuffersMask()
 	return (1ui32 << static_cast<uint32_t>(std::ssize(gpSwapchainManager->mFramebuffers))) - 1ui32;
 }
 
-static std::tuple<int64_t, int64_t> ScaledDetailTextureSize(std::tuple<int64_t, int64_t> baseDetail, float fMultiplier)
-{
-	auto [iBaseDetailX, iBaseDetailY] = baseDetail;
-
-	int64_t iX = static_cast<int64_t>(fMultiplier * static_cast<float>(iBaseDetailX));
-	int64_t iY = static_cast<int64_t>(fMultiplier * static_cast<float>(iBaseDetailY));
-
-	iX = std::max(iX, 128i64);
-	iY = std::max(iY, 64i64);
-
-	iX = std::min(iX, static_cast<int64_t>(gpInstanceManager->mVkPhysicalDeviceProperties.limits.maxImageDimension2D));
-	iY = std::min(iY, static_cast<int64_t>(gpInstanceManager->mVkPhysicalDeviceProperties.limits.maxImageDimension2D));
-
-	return std::make_tuple(iX, iY);
-}
-
 std::tuple<int64_t, int64_t> TextureManager::DetailTextureSize(float fMultiplier)
 {
-	return ScaledDetailTextureSize(FullDetail(), fMultiplier);
+	[[maybe_unused]] auto [iBaseDetailX, iBaseDetailY] = FullDetail();
+	int64_t iLimit = static_cast<int64_t>(gpInstanceManager->mVkPhysicalDeviceProperties.limits.maxImageDimension2D);
+	int64_t iX = std::clamp(static_cast<int64_t>(fMultiplier * static_cast<float>(iBaseDetailX)), 128i64, iLimit);
+	int64_t iY = std::clamp(static_cast<int64_t>(std::lround(static_cast<float>(iX) / gpSwapchainManager->mfAspectRatio)), 1i64, iLimit);
+	return std::make_tuple(iX, iY);
 }
 
 std::tuple<int64_t, int64_t> TextureManager::ExtraAreaDetailTextureSize(float fMultiplier)
 {
-	// Size every lighting deposit/spread/combine texture and both object-shadow textures by gExtraArea, so a larger or
-	// smaller area keeps its texel density. Centralized so all lighting consumers stay byte-consistent (deposit quads
-	// must land on the same texels the area math snaps to). Clamp AFTER the multiply (DetailTextureSize clamps
-	// pre-multiply); force width even so downstream half-width math stays integer.
-	auto [iBaseX, iBaseY] = DetailTextureSize(fMultiplier);
+	// Scale width by gExtraArea so lighting and object-shadow targets keep constant texel density as the extra-area
+	// margin changes. Derive height from the final clamped width so targets keep the swapchain aspect ratio even when
+	// gExtraArea pushes width to maxImageDimension2D.
+	[[maybe_unused]] auto [iBaseX, iBaseY] = DetailTextureSize(fMultiplier);
 	int64_t iLimit = static_cast<int64_t>(gpInstanceManager->mVkPhysicalDeviceProperties.limits.maxImageDimension2D);
 	int64_t iX = std::min(static_cast<int64_t>(std::lround(static_cast<float>(iBaseX) * gExtraArea.mfCurrent)), iLimit);
 	iX &= ~1i64;
-	int64_t iY = std::min(static_cast<int64_t>(std::lround(static_cast<float>(iBaseY) * gExtraArea.mfCurrent)), iLimit);
+	int64_t iY = std::clamp(static_cast<int64_t>(std::lround(static_cast<float>(iX) / gpSwapchainManager->mfAspectRatio)), 1i64, iLimit);
 	return std::make_tuple(iX, iY);
 }
 
 std::tuple<int64_t, int64_t> TextureManager::WaterDetailTextureSize(float fMultiplier)
 {
-	return ScaledDetailTextureSize(WaterFullDetail(), fMultiplier);
+	auto [iBaseDetailX, iBaseDetailY] = WaterFullDetail();
+	int64_t iLimit = static_cast<int64_t>(gpInstanceManager->mVkPhysicalDeviceProperties.limits.maxImageDimension2D);
+	int64_t iX = std::clamp(static_cast<int64_t>(fMultiplier * static_cast<float>(iBaseDetailX)), 128i64, iLimit);
+	int64_t iY = std::clamp(static_cast<int64_t>(fMultiplier * static_cast<float>(iBaseDetailY)), 64i64, iLimit);
+	return std::make_tuple(iX, iY);
 }
 
 void TextureManager::CreatePlaceholderTexture(Texture& rTexture, std::string_view name, VkImageCreateFlags vkImageCreateFlags, VkFormat vkFormat, int64_t iArrayLayers, VkImageViewType vkImageViewType, const std::function<void(std::span<std::byte>, int64_t)>& rPixelWriter)

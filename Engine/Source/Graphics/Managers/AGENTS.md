@@ -157,12 +157,16 @@ re-record mechanism.
   the current image's transitions around dispatch; History includes the history
   copy, mip chain, and final transitions.
 - Medium water FFT recording (`RecordWaterFft` in `CommandBufferRecordMain.cpp`)
-  is gated only by `WaterFftActive()` (`WaterFftUniforms.cpp`); alongside the
-  water-quality trigger above, `gWaterDisableMediumWaves` changes also request
-  command-buffer recreation. In active Main recordings, `RecordWaterFft`
-  completes per-mip blit generation and returns every output mip to shader-read
-  before water displacement runs, and those recorded per-mip blits still execute
-  on the zero-fade path
+  is gated by `WaterFftActiveCascadeCount()` (`WaterFftUniforms.cpp`), recording
+  passes and per-mip blits only for active cascades (omitting all FFT work when
+  zero) using the allocated FFT sizing in `### TextureManager`. Alongside the
+  water-quality trigger above, `gWaterDisableMediumWaves` and
+  `gWaterMediumCascadeTwoEnabled` changes request command-buffer recreation, and
+  per-cascade FFT resolution wrapper changes request pipeline-tier recreation
+  with `DestroyFlags::kWaterFftTextures` (`Graphics::Refresh`). In active Main
+  recordings, `RecordWaterFft` completes per-mip blit generation and returns
+  every active output mip to shader-read before water displacement runs, and
+  those recorded per-mip blits still execute on the zero-fade path
   ([Render Precision and History](../Render/AGENTS.md#precision-and-history)).
 - The image pass records a timed UI depth prepass before the debug-texture
   branch. With `GraphicsFlags::kDrawModelsOverWorld` clear, opaque models
@@ -307,9 +311,12 @@ share that completed image.
 
 Water FFT (`RenderTargetTextures::CreateWaterFftTextures`) owns per-cascade
 (`shaders::kiWaterFftCascadeCount`) complex H0/scratch images and mipmapped
-displacement and derivatives output images; creation re-arms
-`gbWaterFftSpectrumDirty` so H0 regenerates before first active use, and images
-and pipelines remain resident while FFT is inactive.
+displacement and derivatives output images sized independently from each
+cascade's resolution wrapper; those allocated images supply each cascade's
+extent and mip count to recording and uniform publication. Creation re-arms
+`gbWaterFftSpectrumDirty` so H0 regenerates before first active use, and all
+cascades' images and pipelines remain resident while FFT or cascade 2 is
+inactive.
 
 ### TextureUploadManager
 

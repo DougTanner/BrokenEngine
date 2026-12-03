@@ -163,8 +163,8 @@ preparation dispatch recovers `primary.path-overlap` itself under
    - A candidate/session change still returns its changed bytes through normal
      review. Any later primary movement is handled by landing's existing bounded
      internal rebase and terminal result.
-   - Done when the result is a usable terminal, a blocker was returned, or the
-     overlap recovery returned a blocker or the meaning-change handoff.
+   - Done when the result is a usable terminal, a blocker was returned, or
+     `## Recovery` returned a blocker or the meaning-change handoff.
 6. Fill in the SmartGit launch line.
    - After a usable terminal result, fill the engine (when non-empty) and each
      private project (when `-Prepare` returned `pass`)
@@ -373,7 +373,9 @@ preparation dispatch recovers `primary.path-overlap` itself under
     re-resolved pair now names, keeping a supplied gate supplied. Return a
     blocked or failed approval-preparation re-invocation as a blocker, and any
     changed-region step-3 non-PASS row as `BLOCKED` for main except `/sweep`
-    `UNVERIFIED` owed rows; those rows (continuing through steps 6 and 8 for
+    `UNVERIFIED` owed rows and verified landing-table deferral rows
+    ([`landing-acceptance-table.md`](landing-acceptance-table.md)
+    `## Acceptance table`); those rows (continuing through steps 6 and 8 for
     `SKILL.md` `### Landing confirmation` `(d)`) and full step-3 tables follow
     step 5 after the step-4 recheck.
   - Any other exit leaving a rebase in progress (conflict): resolve under
@@ -400,10 +402,7 @@ preparation dispatch recovers `primary.path-overlap` itself under
   This is not the rewritten-history case below, which the fork-point repair
   script handles
   ([`session-fork-point-repair.md`](../../../references/session-fork-point-repair.md)).
-- Primary history rewritten under the session: reattaching through the wrapper
-  repairs this, rebasing the session branch onto the new primary tip; step 2's
-  approval preparation and the step-4 re-check detect it mid-session. To repair
-  it in place, run the canonical invocation of
+- Primary history rewritten under the session: run the canonical invocation of
   `.agents/scripts/Repair-SessionForkPoint.ps1` in
   [`scripts.md#invocation`](scripts.md#invocation) and act on its result per
   [`session-fork-point-repair.md`](../../../references/session-fork-point-repair.md),
@@ -421,7 +420,7 @@ preparation dispatch recovers `primary.path-overlap` itself under
 
 When the landing-commit/landed diff contains a non-Markdown path under
 `Tools/WorktreeCli/`, `Tools/AgentHarness/`, or `Tools/ToolCommon/`, or
-`Common/Sha256Hasher.h` or `Common/DebugDefines.h`, load `agenttools.md` for
-shared-artifact idle waiting, disclosure, promotion, and bootstrap
-coordination. This is the sole AgentTools trigger; non-triggering routes do not
-load it.
+`Common/Sha256Hasher.h`, `Common/ProcessPriority.h`, or
+`Common/DebugDefines.h`, load `agenttools.md` for shared-artifact idle waiting,
+disclosure, promotion, and bootstrap coordination. This is the sole AgentTools
+trigger; non-triggering routes do not load it.

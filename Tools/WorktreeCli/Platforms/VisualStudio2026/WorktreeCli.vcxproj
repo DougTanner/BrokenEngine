@@ -7,19 +7,23 @@
   <ItemGroup>
     <ClCompile Include="..\..\WorktreeCli.cpp" />
     <ClCompile Include="..\..\BuildCommand.cpp" />
+    <ClCompile Include="..\..\GitTestFixture.cpp" />
     <ClCompile Include="..\..\LandingLockCommands.cpp" />
     <ClCompile Include="..\..\LandingLockLifecycle.cpp" />
     <ClCompile Include="..\..\PlanMetadata.cpp" />
     <ClCompile Include="..\..\PlanScheduler.cpp" />
+    <ClCompile Include="..\..\SelfTestRunner.cpp" />
     <ClCompile Include="..\..\..\ToolCommon\CoordinationStore.cpp" />
     <ClCompile Include="..\..\..\ToolCommon\ToolCliCommon.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\BuildCommand.h" />
+    <ClInclude Include="..\..\GitTestFixture.h" />
     <ClInclude Include="..\..\LandingLockCommands.h" />
     <ClInclude Include="..\..\LandingLockLifecycle.h" />
     <ClInclude Include="..\..\PlanMetadata.h" />
     <ClInclude Include="..\..\PlanScheduler.h" />
+    <ClInclude Include="..\..\SelfTestRunner.h" />
     <ClInclude Include="..\..\..\ToolCommon\CoordinationStore.h" />
     <ClInclude Include="..\..\..\ToolCommon\ToolCliCommon.h" />
   </ItemGroup>

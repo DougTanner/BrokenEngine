@@ -120,6 +120,10 @@ inline Wrapper gWaterMediumChoppiness(16.0f, 0.0f, 32.0f);
 inline Wrapper gWaterMediumAsymmetrySkew(8.0f, 0.0f, 16.0f);
 inline Wrapper gWaterMediumAmplitudeScale(0.5f, 0.0f, 1.0f);
 
+inline Wrapper gWaterMediumCascadeTwoEnabled(true);
+inline Wrapper gWaterMediumCascadeZeroResolution(256i64, std::vector<int64_t> {32, 64, 128, 256});
+inline Wrapper gWaterMediumCascadeOneResolution(256i64, std::vector<int64_t> {32, 64, 128, 256});
+inline Wrapper gWaterMediumCascadeTwoResolution(256i64, std::vector<int64_t> {32, 64, 128, 256});
 inline Wrapper gWaterMediumCascadeZeroSize(4.0f, 1.0f, 10.0f);
 inline Wrapper gWaterMediumCascadeOneSize(11.0f, 7.0f, 20.0f);
 inline Wrapper gWaterMediumCascadeTwoSize(14.0f, 10.0f, 30.0f);

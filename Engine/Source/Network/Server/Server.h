@@ -53,6 +53,9 @@ struct ClientConnection
 	bool bHandshakeComplete = false;
 	std::vector<OwnedEntity> ownedEntities;
 	ClientGuid clientGuid {};
+	char pcPlayerName[NetworkMessages::ClientSetPlayerNameMessage::kiMaxNameBytes + 1] {};
+	char pcPendingPlayerName[NetworkMessages::ClientSetPlayerNameMessage::kiMaxNameBytes + 1] {};
+	std::chrono::steady_clock::time_point playerNameSaveDeadline {};
 
 	// Slot-based coord subscriptions with independent ACK and resend tracking
 	std::vector<SlotState> slots;
@@ -171,6 +174,7 @@ private:
 	friend class ServerBufferedFrames;
 	friend class ServerSessionRuntime;
 	void Poll(const NetworkTimeState& rTimeState, ServerPollMode ePollMode);
+	void ServicePendingPlayerNames();
 	void Flush();
 
 	void Connect(const ENetEvent& rEvent);
@@ -183,13 +187,15 @@ private:
 	void ClientDesynchronizationReport(std::span<const uint8_t> packetData, ClientConnection& rClient);
 	void ClientDebugFrameRequest(std::span<const uint8_t> packetData, ClientConnection& rClient);
 	void ClientChat(std::span<const uint8_t> packetData, ClientConnection& rClient);
+	void ClientSetPlayerName(std::span<const uint8_t> packetData, ClientConnection& rClient);
 	void ClientHello(std::span<const uint8_t> packetData, ClientConnection& rClient);
 	void RejectHello(const ClientConnection& rClient, const char* pcMessage);
 	void ClientSubscribe(std::span<const uint8_t> packetData, ClientConnection& rClient);
 	void ClientUnsubscribe(std::span<const uint8_t> packetData, ClientConnection& rClient);
 	void ClientResynchronizationRequest(std::span<const uint8_t> packetData, const ClientConnection& rClient);
 	void ClientCrashReport(std::span<const uint8_t> packetData, ClientConnection& rClient);
-	void SendConnectionResponse(ENetPeer* pPeer, bool bAccepted, const char* pcMessage, const ClientGuid* pGuid);
+	void SendConnectionResponse(ENetPeer* pPeer, bool bAccepted, const char* pcMessage, const ClientGuid* pGuid, std::string_view playerName = {});
+	void SendPlayerName(ENetPeer* pPeer, std::string_view name);
 	void SendSubscribeAccept(const ClientConnection& rClient, int64_t iSlot, GridCoord coordinate);
 	void SendTimespeedUpdate(ENetPeer* pPeer, int64_t iMultiply, int64_t iDivide, bool bPaused);
 

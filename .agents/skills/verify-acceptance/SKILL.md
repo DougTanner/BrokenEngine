@@ -13,9 +13,9 @@ allowed-tools: [Read, Grep, Glob, PowerShell]
 
 ## Purpose
 
-The acceptance verdict for a completing stage: how many approved criteria and
-invariants passed, a row for each that did not citing its evidence or the
-missing check, and a status saying whether the approved checks have all closed.
+Verifies a completing stage's approved acceptance criteria and invariants
+against settling evidence and returns the stage's acceptance verdict (see
+`## Handoff`).
 
 ## When to use
 
@@ -38,7 +38,11 @@ that did not produce the work.
 ## Inputs
 
 - The approved acceptance criteria and invariants, verbatim — from the execution
-  card where one exists, otherwise from the approved request.
+  card where one exists, otherwise from the approved request — plus every
+  deferral claim and its Plan mapping recorded on the execution card (or in the
+  acceptance brief when there is no card) under
+  [`change-workflow.md`](../../references/change-workflow.md) Review and resolve
+  correctness (the reviewer determines eligibility).
 - The approved tier, which fixes the evidence ceiling. At Tier 1 that ceiling
   admits no `/agent-harness` acceptance check.
 - The changed files and regions the stage covers, plus the review row's `Head`
@@ -56,16 +60,22 @@ Return the shared handoff form in
 with one declared extension section above `Findings`:
 
 ```text
-Criteria: <passed>/<total> passed
+Criteria: <passed>/<retained> passed[, <deferred> deferred]
 <criterion or invariant> — <evidence citation> — FAIL
 ```
 
-Only the approved criteria and invariants that did not pass follow the count
-line, in the approved order; an unsettled item counts as not passed and its row
-cites the check it lacks. The evidence cell cites where the settling observation
-lives — a path plus selector, or the `Decisive checks` row that settles it — and
-never restates it. `Status` is `PASS` only when the count line reports every
-item passed; any listed row is `NEEDS_ACTION` with a matching `Findings` row.
+Only the retained criteria and invariants that did not pass (including any
+ineligible or missing-Plan deferral) follow the count line, in the approved
+order; an unsettled item counts as not passed and its row cites the check it
+lacks. Verified deferrals move out of `<retained>` into the optional `deferred`
+suffix, citing their tracked Plan paths in `Decisive checks`. The evidence cell
+cites where the settling observation lives — a path plus selector, or the
+`Decisive checks` row that settles it — and never restates it. `Status` is
+`PASS` only when the count line reports every retained item passed; any listed
+row is `NEEDS_ACTION` with a matching `Findings` row. A worker running this
+skill inside its own task reports its decisive `Criteria` count line under the
+run-as-evidence rule in
+[`subagent-handoff.md`](../../references/subagent-handoff.md) `## Handoffs`.
 `Changed files` and `Build required` are `none`, because this read-only review
 changes no file.
 

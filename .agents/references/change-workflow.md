@@ -376,11 +376,20 @@ dispatch edits a file while a round is open. Main decides and regrades each
 finding the round's rows return under the `### Delegation roles` rule, and
 closes the round with the `-CloseRound` call its close row prints, filling
 `-Results` as that row states; that call's output names what follows, and a
-separate `implementer` runs each `/resolve-findings` it names. Before any
-further `/resolve-findings` attempt on a cause whose fix failed its retest, or
-when the step script prints a diagnosis row, an `implementer` runs
-`/external-diagnose-bug`; its proven cause returns to `/resolve-findings` or a
-plan.
+separate `implementer` runs each `/resolve-findings` it names. Before another
+`/resolve-findings` attempt on a cause whose fix failed its retest, or on a
+step-script diagnosis row, an `implementer` runs `/external-diagnose-bug`; its
+proven cause returns to `/resolve-findings` or a plan. On a diagnosis row it
+also assesses deferring separable/non-blocking findings or cleanly backing out a
+churning sub-part (never broken code/regressions). Main sets dispositions:
+deferred or backed-out findings skip `/resolve-findings`; a back-out runs via
+`/implement-plan` (explicit back-out scope), is verified removed, and is filed
+via `/create-follow-up-plans`. Record any backed-out criterion for only that
+sub-part (needing a user delta if user-required) and its Plan on the card (or
+acceptance/finalizer brief); later rounds and acceptance verify the retained
+core unchanged. On `favor wrap-up`, favor wrapping up the working core and
+deferring the rest, or ask the user if the core cannot land cleanly (even under
+standing confirmation).
 
 While a post-edit `runner /agent-harness` is live, hold any `/compile`
 targeting the same executables or writing its Shared/Local data packs
@@ -393,19 +402,19 @@ targeting the same executables or writing its Shared/Local data packs
 rebuilds, rebuild as needed, rerun `/agent-harness` (or affected checks per
 `/agent-harness` `## Handoff`), and route `NEEDS_ACTION` to `/resolve-findings`.
 
-Main reruns the step script at a round close output's rerun row and after every
-file-changing dispatch that output did not print, `/update-affected-code`,
-`/update-claude-docs`, the validator, and `/create-follow-up-plans` included,
-and dispatches what it prints; landing refuses a candidate the rounds do not
-cover. The final `Invoke-StaticChecks.ps1` and builds it prints once the rounds
-are done finish before `/finalize-changes` preparation.
+Main reruns the step script at a round close's rerun row and after every other
+file-changing dispatch that output omitted — `/update-affected-code`,
+`/update-claude-docs`, the validator, and `/create-follow-up-plans` included
+(a back-out plus its filing takes one rerun after filing) — and dispatches
+what it prints; landing refuses a candidate the rounds do not cover. The final
+`Invoke-StaticChecks.ps1` and builds it prints once the rounds are done finish
+before `/finalize-changes` preparation.
 
 Main decides each finding once:
 
-- A finding a later round's reviewer raises again at the same site for the
-  same issue: when main rejected it, it stays rejected and is not decided
-  again; when it was fixed, the fix failed its retest, and main decides the
-  re-raise as a new finding.
+- Re-raised finding at the same site for the same issue: a rejected finding
+  stays rejected; one filed to a tracked follow-up Plan stays filed and is not
+  counted again; a fixed one failed retest and is decided as a new finding.
 - Churn, a new finding at the site of an applied fix that undoing that fix
   would resolve: first consider undoing or reworking that fix rather than
   patching on top of it.
@@ -435,15 +444,16 @@ Dispatches: the step script's rows (Step 4).
 
 Leftovers:
 
-- A proven leftover that is itself small (Tier 1 or 2, bounded, decidable from
-  evidence already in hand), such as the same defect at a sibling site, is
-  fixed inside the current change without asking: record it as approved scope
-  (on the execution card when one exists), reclassify the whole change at the
-  highest applicable tier, run every step that tier triggers for the touched
-  regions (plan review included), and report the expansion in the message
-  already being sent. This governs over a plan's `## Out of scope` entry that
-  would route it to residuals or a follow-up Plan, except an entry the user's
-  own words chose (`.agents/references/authority-order.md`).
+- Until `-CloseRound` emits `(auto-pull-in halted)`, a proven leftover that is
+  itself small (Tier 1 or 2, bounded, decidable from evidence already in hand),
+  such as the same defect at a sibling site, is fixed inside the current change
+  without asking: record it as approved scope (on the execution card when one
+  exists), reclassify the whole change at the highest applicable tier, run every
+  step that tier triggers for the touched regions (plan review included), and
+  report the expansion in the message already being sent. This governs over a
+  plan's `## Out of scope` entry that would route it to residuals or a follow-up
+  Plan, except an entry the user's own words chose
+  (`.agents/references/authority-order.md`).
 - A follow-up Plan the footer marks `unlanded in worktree` as `do now: yes`,
   when the user directs it before landing is dispatched, is executed as
   approved scope of the current change regardless of the current change's

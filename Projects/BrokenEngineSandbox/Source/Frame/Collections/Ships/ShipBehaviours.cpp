@@ -133,10 +133,15 @@ static void PoseInflatedBox(const engine::CollisionHitbox& rShapeHitbox, float f
 }
 
 NavRectangleBoard::NavRectangleBoard(const Frame& rPreviousFrame, ShipType eSelfType)
-: miRectangleCount(CountNavRectangles(rPreviousFrame))
+: miRectangleCount(eSelfType == ShipType::kFighter ? 0 : CountNavRectangles(rPreviousFrame))
 , mRectangles(common::gpThreadLocal->mWorkbuffer.PushBuffer<BoardRectangle*>(miRectangleCount * static_cast<int64_t>(sizeof(BoardRectangle))))
 , mPicked(common::gpThreadLocal->mWorkbuffer.PushBuffer<engine::NavRectangle*>(miRectangleCount * static_cast<int64_t>(sizeof(engine::NavRectangle))))
 {
+	if (miRectangleCount == 0)
+	{
+		return;
+	}
+
 	engine::ScopedCpuProfile scopedCpuProfile(kCpuTimerPostRenderUpdateNavigationRectangles);
 
 	float fClearance = NavigationClearanceMeters(ShipTypeClearanceTier(eSelfType));
@@ -207,6 +212,97 @@ std::span<const engine::NavRectangle> XM_CALLCONV NavRectangleBoard::Select(FXMV
 		mPicked.mpData[iPickedCount++] = rRectangle.rectangle;
 	}
 	return {mPicked.mpData, static_cast<size_t>(iPickedCount)};
+}
+
+// Conservative one-tick yaw angle bound derived from each ship type's turning rule.
+static float MaximumOneTickYawAngle(ShipType eType, float fDeltaTime)
+{
+	switch (eType)
+	{
+		case ShipType::kFighter:
+			return std::max(kFighterMovement.fMaxTurnRate, kFighterMovement.fCaptureAngle * kFighterMovement.fCaptureRate) * fDeltaTime;
+		case ShipType::kOmni:
+			return XM_PI * common::ExponentialInterpolant(kfOmniRotateTowardsSpeed, fDeltaTime);
+		case ShipType::kBattleship:
+			return std::max(kBattleshipMovement.fMaxTurnRate, kBattleshipMovement.fCaptureAngle * kBattleshipMovement.fCaptureRate) * fDeltaTime;
+		case ShipType::kCount:
+			break;
+	}
+	ASSERT(false);
+	std::unreachable();
+}
+
+// Upper bound on one tick's horizontal speed gain from thrust, pushers, and terrain response.
+static float MaximumOneTickSpeedGain(ShipType eType, float fDeltaTime)
+{
+	switch (eType)
+	{
+		case ShipType::kFighter:
+			return (std::max(kFighterMovement.fChaseAcceleration, kFighterMovement.fReturnAcceleration) + kfTerrainBounceVelocity) * fDeltaTime + kfFighterMaxPusherPushVelocity;
+		case ShipType::kOmni:
+			return (std::max(kOmniMovement.fAcceleration, kOmniMovement.fCatchUpAcceleration) + kfTerrainBounceVelocity) * fDeltaTime + kfMaximumPushVelocity + kfOmniMaximumPusherPushVelocity;
+		case ShipType::kBattleship:
+			return (std::max(kBattleshipMovement.fChaseAcceleration, kBattleshipMovement.fReturnAcceleration) + kfTerrainBounceVelocity) * fDeltaTime + kfBattleshipMaxPusherPushVelocity;
+		case ShipType::kCount:
+			break;
+	}
+	ASSERT(false);
+	std::unreachable();
+}
+
+NavigationBlockerBoard::NavigationBlockerBoard(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, float fDeltaTime)
+: miBlockerCount(CountNavRectangles(rPreviousFrame))
+, mBlockers(common::gpThreadLocal->mWorkbuffer.PushBuffer<Blocker*>(miBlockerCount * static_cast<int64_t>(sizeof(Blocker))))
+{
+	if (miBlockerCount == 0)
+	{
+		return;
+	}
+
+	float fFighterClearance = NavigationClearanceMeters(ShipTypeClearanceTier(ShipType::kFighter));
+	float fPusherCoincidentMargin = static_cast<float>(std::min(rPreviousFrame.interpolate.pushers.iCount, engine::kiMaxPushersPerZone)) * engine::kfPusherCoincidentCorrection;
+
+	int64_t iBlocker = 0;
+	ForEachShipType(rPreviousFrame, [&](ShipType eType, const auto& rInterpolate, const auto& rPostRender)
+	{
+		float fMaximumOneTickYawAngle = MaximumOneTickYawAngle(eType, fDeltaTime);
+		float fMaximumOneTickSpeedGain = MaximumOneTickSpeedGain(eType, fDeltaTime);
+		const engine::NavData& rBlockerNavData = NavigationTierData(rStaticData, ShipTypeClearanceTier(eType));
+		for (int64_t i = 0; i < rPostRender.iCount; ++i)
+		{
+			if (!IsNavRectangleRow(eType, rInterpolate, rPostRender, i))
+			{
+				continue;
+			}
+
+			const ShipHitboxShape& rShape = gShipHitboxShapes[std::to_underlying(eType)][std::to_underlying(rPostRender.pController[i])];
+			XMVECTOR vecPosition = rInterpolate.pVecPositions[i];
+			XMVECTOR vecDirection = XMVector2Normalize(rInterpolate.pVecDirections[i]);
+			XMVECTOR vecVelocity = rPostRender.pVecVelocities[i];
+
+			// Bound the full render interval from the previous frame, including a start-of-tick terrain bounce that reverses velocity.
+			float fTranslationMargin = (2.0f * XMVectorGetX(XMVector2Length(vecVelocity)) + fMaximumOneTickSpeedGain) * fDeltaTime;
+			float fFirstTickYawAngle = fMaximumOneTickYawAngle;
+			if constexpr (requires { rInterpolate.pfDeltaRotations; })
+			{
+				fFirstTickYawAngle = std::max(fFirstTickYawAngle, std::abs(rInterpolate.pfDeltaRotations[i]) * fDeltaTime);
+			}
+			float fYawMargin = std::min(XM_PI, fFirstTickYawAngle + fMaximumOneTickYawAngle) * rShape.fRadius;
+			XMVECTOR vecSnappedPosition = engine::NavQuerySnapToNavigable(vecPosition, rBlockerNavData);
+			float fNavigationSnapMargin = XMVectorGetX(XMVector2Length(XMVectorSubtract(vecSnappedPosition, vecPosition)));
+			float fInflation = fFighterClearance + fTranslationMargin + fYawMargin + fNavigationSnapMargin + fPusherCoincidentMargin;
+
+			XMFLOAT2 f2Position {XMVectorGetX(vecPosition), XMVectorGetY(vecPosition)};
+			float fCos = XMVectorGetX(vecDirection);
+			float fSin = XMVectorGetY(vecDirection);
+
+			Blocker& rBlocker = mBlockers.mpData[iBlocker++];
+			rBlocker.locator = {.eType = eType, .iRow = i};
+			PoseInflatedBox(rShape.hitbox, fInflation, f2Position, fCos, fSin, rBlocker.pf2Box);
+			rBlocker.f2Velocity = {XMVectorGetX(vecVelocity), XMVectorGetY(vecVelocity)};
+			rBlocker.fTopZ = XMVectorGetZ(vecPosition) + rShape.hitbox.fMaximumZ;
+		}
+	});
 }
 
 XMVECTOR XM_CALLCONV NextRouteWaypoint(const engine::CellStaticData& rStaticData, int64_t iClearanceTier, FXMVECTOR vecPosition, FXMVECTOR vecDestination, NavRectangleBoard& rNavRectangleBoard)
@@ -452,19 +548,29 @@ void XM_CALLCONV ApplyTerrainBounce(const engine::CellStaticData& rStaticData, S
 	}
 }
 
-void XM_CALLCONV ApplyPusherPush(const Frame& rFrame, engine::pusher_t pusher, float fMaximumPushVelocity, XMVECTOR& rVecVelocity, float& rfPositionCorrectionX)
+engine::PusherFlags_t ShipPusherFlags(ShipType eType, ShipController eController)
+{
+	if (gShipHitboxShapes[std::to_underlying(eType)][std::to_underlying(eController)].bNavigationObstacle)
+	{
+		return {engine::PusherFlags::kTypeDefault, engine::PusherFlags::kTypeObstacle};
+	}
+	return {engine::PusherFlags::kTypeDefault};
+}
+
+void XM_CALLCONV ApplyPusherPush(const Frame& rFrame, engine::pusher_t pusher, float fHeight, float fMaximumPushVelocity, XMVECTOR& rVecVelocity, float& rfPositionCorrectionX, engine::PusherFlags_t excludeFlags, float fAboveBaseHeightScale, float fAboveBaseHeightRampMeters)
 {
 	if (!(pusher.uuid.iValue != 0))
 	{
 		return;
 	}
 
-	XMVECTOR vecPush = engine::PushersInterpolate::ApplyPush(rFrame.interpolate, pusher, rfPositionCorrectionX);
+	XMVECTOR vecPush = engine::PushersInterpolate::ApplyPush(rFrame.interpolate, pusher, rfPositionCorrectionX, engine::PusherFlags::kTypeDefault, excludeFlags);
 	float fPushLength = XMVectorGetX(XMVector3Length(vecPush));
 	if (fPushLength > 0.0f)
 	{
 		XMVECTOR vecPushDirection = XMVectorDivide(vecPush, XMVectorReplicate(fPushLength));
-		rVecVelocity = engine::ApplyClampedPush(rVecVelocity, vecPushDirection, fPushLength, fMaximumPushVelocity);
+		float fImpulseScale = engine::PusherHeightAttenuation(fHeight, kfBaseHeightMeters, fAboveBaseHeightScale, fAboveBaseHeightRampMeters);
+		rVecVelocity = engine::ApplyClampedPush(rVecVelocity, vecPushDirection, fPushLength, fMaximumPushVelocity, fImpulseScale);
 	}
 }
 

@@ -249,11 +249,13 @@ contracts, while Objects (`Objects/AGENTS.md`) own individual RAII handles.
   fixed reference size `WaterFullDetail` owns: Gerstner wave frequencies are
   fixed, so letting the water grid follow the live extent (the obvious cleanup,
   since the general detail size does) would change wave appearance per monitor.
-  Shadow sizes snap to the shared detail block and hold their width at two
-  thirds of the device's `maxImageDimension2D` (the largest 2D image the device
-  allows) so the 1.5x-wide derived elevation texture still fits; raising shadow
-  quality or adding a wider derived variant without that cap fails image
-  creation only on lower-limit devices.
+  `DetailTextureSize` and `ExtraAreaDetailTextureSize` derive height from the
+  swapchain aspect ratio based on `FullDetail`'s base width, subject to
+  rounding and device limits (those three functions own the snapping, scaling,
+  and height calculation). Terrain-shadow targets and any wider derived
+  variants must remain within the device's `maxImageDimension2D`
+  (`RenderTargetTextures::CreateShadowTextures` owns the sizing details and
+  rationale).
 - Terrain collision belongs to shared Frame island terrain
   (`../Frame/AGENTS.md`), not this client renderer.
 

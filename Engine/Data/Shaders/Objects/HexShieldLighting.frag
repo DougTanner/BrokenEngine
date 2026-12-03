@@ -51,11 +51,14 @@ void main()
 		fDirection += mainLayout.fHexShieldDirectionMultiplier * pHexShields[i].pfFragmentIntensities[j] * fFalloff;
 	}
 
-	// Lighting direction
+	// Lighting direction: cos^2 EWNS encoding matching PointLight.frag and AreaLight.frag
 	vec2 f2CenterXY = f3InCenterNormal.xy;
 	float fCenterLen = length(f2CenterXY);
 	vec2 f2Direction = fCenterLen > kfEpsilon ? f2CenterXY / fCenterLen : vec2(0.0f);
-	vec4 f4Direction = vec4(f2Direction.x < 0.0f ? -f2Direction.x : 0.0f, f2Direction.x > 0.0f ? f2Direction.x : 0.0f, f2Direction.y < 0.0f ? -f2Direction.y : 0.0f, f2Direction.y > 0.0f ? f2Direction.y : 0.0f);
+	vec4 f4Direction = vec4(f2Direction.x * f2Direction.x * step(0.0f, -f2Direction.x),
+	                        f2Direction.x * f2Direction.x * step(0.0f, f2Direction.x),
+	                        f2Direction.y * f2Direction.y * step(0.0f, -f2Direction.y),
+	                        f2Direction.y * f2Direction.y * step(0.0f, f2Direction.y));
 
 	// Compute all color channels simultaneously
 	float fEdgeFade = LightingDepositEdgeFade(gl_FragCoord.xy, globalLayout.f2LightingDepositSizeInverse);

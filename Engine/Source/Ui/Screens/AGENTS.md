@@ -59,8 +59,11 @@ owns the runtime contracts that code changes must preserve.
   no effect at one sample per pixel. The ModelViewer's Render quality panel does
   the same.
 - Water quality keeps the mesh-detail scale fixed at the `gWaterShapeDetail`
-  default: Low disables vertex displacement, Medium uses the fixed low-wave
-  band, High the low- and medium-wave bands.
+  default and applies its cascade preset via `ApplyWaterLevel()` under the
+  apply-on-change contract (`../AGENTS.md` `## Graphics Quality Levels`):
+  reselecting the current level in `GraphicsMenuScreen` preserves a live Tweaks
+  override of `gWaterMediumCascadeTwoEnabled`, whereas Defaults
+  (`ResetGraphicsSettings()`) always reapplies the preset.
 - Anisotropy applies to visible image passes such as models, terrain, and water;
   TextureManager (`../../Graphics/Managers/AGENTS.md` `### TextureManager`)
   lists which samplers omit anisotropy.
@@ -71,24 +74,32 @@ owns the runtime contracts that code changes must preserve.
   immediately and stays on the screen.
 - The Game Settings language buttons stay in their own language and are never
   routed through the translation table.
-- `KeybindsScreen` renders engine and game keybinds in one flat list, caps
-  root-window height with `SetNextWindowSizeConstraints` instead of `BeginChild`
-  so Input's root-window scroll gate (`../../Input/AGENTS.md`
-  `## Scroll Ownership`) stays intact, and uses a fixed bind-button width so
-  clicking or rebinding never reflows the column. Leaving `UiState::kKeybinds`
-  (Back, Esc, frame transition, connection modal, or shutdown) goes through
-  `GameBase::LeaveSettingsScreen`, which cancels active capture and saves both
-  keybind files.
+- `KeybindsScreen` renders engine and game keybinds in one flat table (action,
+  primary keyboard, secondary keyboard, gamepad; omitting the gamepad button on
+  `!IsGamepadBindableAction` rows), caps root-window height with
+  `SetNextWindowSizeConstraints` instead of `BeginChild` so Input's root-window
+  scroll gate (`../../Input/AGENTS.md` `## Scroll Ownership`) stays intact, and
+  uses fixed keyboard and gamepad button column widths so clicking or rebinding
+  never reflows the table. Leaving `UiState::kKeybinds` (Back, Esc, frame
+  transition, connection modal, or shutdown) goes through
+  `GameBase::LeaveSettingsScreen`, which cancels active capture and calls
+  `gpInput->SaveAllKeybinds()`.
 - `ChatScreen` draws the chat state in `GameBase::mChatLog` only in game with
-  `UiState::kNone`; anywhere else it closes the input box and clears its text.
+  `UiState::kNone`; anywhere else it closes both editors and clears `pcInput`.
   `RenderUiScreens` calls it only while Tweaks is hidden, and
-  `GameBase::ProcessInput` opens the box only then, so an open box is always
-  drawn. Every Enter in the box passes the text to `Client::SendChat`, which
-  owns every send check, then clears and closes the box; deactivating the field
-  without Enter (Esc or a click elsewhere) also clears and closes it. History
-  lines fade out over `kChatFadeDuration` from arrival and are drawn unfaded
-  while the box is open. The `Player N` label is fixed mixed-case text, never
-  routed through the translation table.
+  `GameBase::ProcessInput` opens the chat box only then, so an open editor is
+  always drawn. Every Enter in the chat box passes the text to
+  `Client::SendChat`, which owns every send check, then clears and closes the
+  box; deactivating the field without Enter (Esc or a click elsewhere) also
+  clears and closes it, and `GameBase::ProcessInput` clears and closes an open
+  chat box on gamepad B and skips `kPauseMenu` handling for that poll
+  (`../../Input/AGENTS.md` `## Bindings and Mode`). When the client has an
+  accepted connection, `ChatInput` shows `##EditPlayerName`, which closes chat
+  input, seeds `pcInput` from `Client::mpcPlayerName`, and opens the root-scope
+  `EditPlayerName` `BeginPopupModal` with `ImGuiWindowFlags_NoScrollWithMouse`
+  (matching `../../Input/AGENTS.md` `## Scroll Ownership`; `ChatScreen::Render`
+  owns the modal widgets). History lines fade out over `kChatFadeDuration` from
+  arrival and stay unfaded while the chat box is open.
 
 ## Shared Authoring Rules
 

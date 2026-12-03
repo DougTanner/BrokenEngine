@@ -195,6 +195,69 @@ static char32_t sppTranslatedStrings[][kiLanguageCount][256]
 		U"", // French
 		U"", // German
 	},
+	// kStringPressButton
+	{
+		U"PRESS BUTTON", // English
+		U"", // Chinese
+		U"", // Spanish
+		U"", // Portuguese
+		U"", // French
+		U"", // German
+	},
+	// kStringPrimary
+	{
+		U"PRIMARY", // English
+		U"", // Chinese
+		U"", // Spanish
+		U"", // Portuguese
+		U"", // French
+		U"", // German
+	},
+	// kStringSecondary
+	{
+		U"SECONDARY", // English
+		U"", // Chinese
+		U"", // Spanish
+		U"", // Portuguese
+		U"", // French
+		U"", // German
+	},
+	// kStringGamepad
+	{
+		U"GAMEPAD", // English
+		U"", // Chinese
+		U"", // Spanish
+		U"", // Portuguese
+		U"", // French
+		U"", // German
+	},
+	// kStringPlayerName
+	{
+		U"PLAYER NAME", // English
+		U"", // Chinese
+		U"", // Spanish
+		U"", // Portuguese
+		U"", // French
+		U"", // German
+	},
+	// kStringSave
+	{
+		U"SAVE", // English
+		U"", // Chinese
+		U"", // Spanish
+		U"", // Portuguese
+		U"", // French
+		U"", // German
+	},
+	// kStringCancel
+	{
+		U"CANCEL", // English
+		U"", // Chinese
+		U"", // Spanish
+		U"", // Portuguese
+		U"", // French
+		U"", // German
+	},
 
 	// kCount
 	{

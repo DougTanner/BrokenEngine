@@ -32,6 +32,8 @@ enum class PacketType : uint8_t
 	kClientCrashReport,         // Client sends the leading bytes of its crash report while crashing, or on its next accepted connection while that report is unsent
 	kClientChat,                // Client sends one chat message to the server
 	kServerChat,                // Server relays a validated chat message to every handshaken client
+	kClientSetPlayerName,       // Client sets its persistent display name on the server
+	kServerPlayerName,          // Server confirms the client's authoritative display name after commit
 	kServerOwnedEntityState,    // Server reports one owned entity spawned, changed cell, or died
 	kClientSaveRequest,         // Client requests server quicksave (debug only)
 	kClientLoadRequest,         // Client requests server quickload (debug only)
@@ -43,7 +45,7 @@ enum class PacketType : uint8_t
 	kGamePacketStart,           // All values >= this are game-layer packets forwarded as raw bytes
 };
 
-inline constexpr int64_t kiProtocolVersion = 58;
+inline constexpr int64_t kiProtocolVersion = 59;
 inline constexpr int64_t kiSubscribeRejectSlot = 0xFF; // Sentinel slot in kServerSubscribeAccept: server rejected the subscribe (not adjacent / no free slot)
 inline constexpr int64_t kiDefaultPort = 27'015;
 inline constexpr int64_t kiCoordinateSlots = 16; // 7 visible subscriptions + 6 sticky + 3 spare
@@ -169,6 +171,7 @@ inline constexpr ClientPacketContract GetClientPacketContract(PacketType eType)
 		case PacketType::kClientResynchronizationRequest:     return {.iMinimumSize = NetworkMessages::ClientResyncRequestMessage::kiFixedSize, .iMaximumSize = NetworkMessages::ClientResyncRequestMessage::kiFixedSize, .iMaximumPerTick = 4};
 		case PacketType::kClientCrashReport:       return {.iMinimumSize = NetworkMessages::ClientCrashReportMessage::kiMinSize, .iMaximumSize = NetworkMessages::ClientCrashReportMessage::kiMaxSize, .iMaximumPerTick = 1};
 		case PacketType::kClientChat:              return {.iMinimumSize = NetworkMessages::ClientChatMessage::kiMinSize, .iMaximumSize = NetworkMessages::ClientChatMessage::kiMaxSize, .iMaximumPerTick = 8};
+		case PacketType::kClientSetPlayerName:     return {.iMinimumSize = NetworkMessages::ClientSetPlayerNameMessage::kiMinSize, .iMaximumSize = NetworkMessages::ClientSetPlayerNameMessage::kiMaxSize, .iMaximumPerTick = 1};
 
 		// With kbDebugInput false, debug-control requests return the non-sendable sentinel, preventing handshaken clients from resetting, pausing, or changing server speed.
 		case PacketType::kClientSaveRequest:

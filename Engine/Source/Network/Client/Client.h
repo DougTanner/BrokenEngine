@@ -88,6 +88,8 @@ public:
 	void SendResynchronizationRequest();
 	// Sends only valid chat text on an accepted connection; anything else is discarded unsent.
 	void SendChat(std::string_view text);
+	// Requires an accepted connection; trims and sends a valid player name; empty or invalid input is discarded unsent.
+	void SendPlayerName(std::string_view name);
 	void Disconnect();
 	// The caller ensures a connected and accepted client; this send does not check the connection.
 	void SendCrashReport(std::span<const uint8_t> report, ENetPacketFreeCallback pFreeCallback);
@@ -131,6 +133,7 @@ public:
 	common::InTheLastSecond mFramesReceived;
 	common::Smoothed<int64_t> mSmoothedJitterMicroseconds;
 	ClientGuid mClientGuid {};
+	char mpcPlayerName[NetworkMessages::ClientSetPlayerNameMessage::kiMaxNameBytes + 1] = {};
 	NetworkTimeState mTimeState {};
 
 private:
@@ -155,6 +158,7 @@ private:
 	void ServerLoadNotification(std::span<const uint8_t> packetData);
 	void ServerTimespeedUpdate(std::span<const uint8_t> packetData);
 	void ServerChat(std::span<const uint8_t> packetData);
+	void ServerPlayerName(std::span<const uint8_t> packetData);
 	void ServerOwnedEntityState(std::span<const uint8_t> packetData);
 	void SendHello();
 	void TrackReceivedTick(int64_t iSlot, int64_t iTick);

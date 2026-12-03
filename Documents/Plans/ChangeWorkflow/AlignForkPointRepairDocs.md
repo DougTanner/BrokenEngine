@@ -93,6 +93,5 @@ mechanical edit with no behavior, signature, or invariant change.
 ## Notes
 
 Independent of
-`Documents/Plans/ChangeWorkflow/RecoverForkPointFromOrphanedBaseline.md` and
 `Documents/Plans/ChangeWorkflow/GateOrphanedBaselineOnHeadAncestry.md`; any
 header overlap is minor.

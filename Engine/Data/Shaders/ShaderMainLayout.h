@@ -32,7 +32,7 @@ struct MainLayout
 	int32_t iWaterActiveQuadX INIT;
 	int32_t iWaterActiveQuadY INIT;
 	// Framing amplitude-fade scales for visual displacement/normals in WaterDisplacement.comp and Water.frag; zeroed
-	// when a band has no visual contribution (disabled, Low/Medium quality, full framing fade, zero slope, or full
+	// when a band has no visual contribution (disabled, Low quality, full framing fade, zero slope, or full
 	// Nyquist attenuation) so Water.vert and Water.frag gate their fetches on them. pf4LowWavesTwo.y carries mesh-quad
 	// Nyquist-filtered visual amplitudes; pf4LowWavesOne.z caches raw base amplitudes on the CPU; pf4LowWavesOne.w
 	// carries the CPU-precomputed foam compression coefficient (steepness * wavenumber * raw amplitude).
@@ -49,7 +49,7 @@ struct MainLayout
 	float pfWaterFftCascadeDeltaK[kiWaterFftCascadeCount] INIT;
 	int32_t piWaterFftCascadeBinSquaredMin[kiWaterFftCascadeCount] INIT; // Inclusive iM^2 + iN^2 cutoff derived from unrounded cascade split
 	int32_t piWaterFftCascadeBinSquaredMax[kiWaterFftCascadeCount] INIT; // Exclusive iM^2 + iN^2 cutoff derived from unrounded cascade split
-	float pfWaterFftCascadeWeight[kiWaterFftCascadeCount] INIT; // gWaterMediumAmplitudeScale * cascadeWeight, CPU-folded for WaterFftMerge.comp
+	float pfWaterFftCascadeWeight[kiWaterFftCascadeCount] INIT; // gWaterMediumAmplitudeScale * cascadeWeight (0 for inactive cascades); gates WaterDisplacement.comp/Water.frag sampling and scales WaterFftMerge.comp
 	float pfWaterFftDisplacementLod[kiWaterFftCascadeCount] INIT;
 	vec2 f2WaterFftWindDirection INIT;
 	float fWaterFftDepth INIT;

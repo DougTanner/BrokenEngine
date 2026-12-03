@@ -138,9 +138,6 @@
     <ClCompile Include="..\..\..\Common\StringUtils.cpp">
       <Filter>Common</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\Common\TextureFormat.cpp">
-      <Filter>Common</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\..\Common\WindowsUtils.cpp">
       <Filter>Common</Filter>
     </ClCompile>
@@ -227,6 +224,9 @@
     <ClInclude Include="..\..\..\Common\ServerMonitorProtocol.h">
       <Filter>Common</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\..\Common\ProcessPriority.h">
+      <Filter>Common</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\..\Common\Sha256Hasher.h">
       <Filter>Common</Filter>
     </ClInclude>
@@ -267,9 +267,6 @@
       <Filter>Common</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\Common\StringUtils.h">
-      <Filter>Common</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\..\Common\TextureFormat.h">
       <Filter>Common</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\Common\WindowsUtils.h">

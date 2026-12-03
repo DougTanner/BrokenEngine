@@ -348,6 +348,17 @@ void DynamicPipelines::UpdateAllModelPipelineDescriptors(int64_t iCommandBuffer,
 	}
 }
 
+bool DynamicPipelines::HasLightingDeposits() const
+{
+	return std::ranges::any_of(kpeLightingDepositPipelineTypes, [this](DynamicPipelineType eType)
+	{
+		return std::ranges::any_of(std::views::values(mpPipelineMaps[eType]), [](const Pipeline* pPipeline)
+		{
+			return pPipeline->miLastInstanceCount > 0;
+		});
+	});
+}
+
 } // namespace engine
 
 #endif // defined(BT_CLIENT)

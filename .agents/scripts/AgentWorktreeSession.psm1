@@ -168,10 +168,10 @@ function Get-AgentWorktreeSessionContext {
 	# Rebasing the session onto an advanced primary is the second way the recorded baseline goes
 	# stale: it stays on the primary tip's history, so it is still accepted, but it now sits
 	# before commits the rebase already put under the session, and the diff would claim them.
-	# The same holds once the primary tip reaches or passes the session HEAD, as after this
-	# session's own landing, which then resolves the baseline to the landed commit and leaves
-	# only the open stage in the diff. Substituting the merge base directly instead of falling
-	# back to --fork-point keeps the answer deterministic and reflog-independent.
+	# The same holds once the primary tip reaches or passes the session HEAD, which then resolves
+	# the baseline to the merge base and leaves only the open stage in the diff. Substituting the
+	# merge base directly instead of falling back to --fork-point keeps the answer deterministic
+	# and reflog-independent.
 	$baseline = $null
 	# The wrapper records the baseline hint in Git's per-worktree config (config.worktree); a missing,
 	# empty, or non-unique entry is simply no hint. Fork-point repair updates it in place.
@@ -270,26 +270,11 @@ function Restore-AgentWorktreeLocalWork([string] $Worktree, [string] $Snapshot, 
 	return $failure
 }
 
-# Explicit fork-point repair: 'ancestor' means the resolved fork point is still on the primary
-# tip's history, which the repair script treats as a blocker.
-# --fork-point can succeed with no output, so the plain merge-base fallback runs before the guard and
-# --is-ancestor never receives an unset value. Local work is saved before replay and restored with
-# its index afterward; the uniquely named stash remains available even after successful recovery.
-# Advance mode: the caller proves ForkPoint, so the lookup and the ancestor return are skipped.
-# In both modes a replay that stops on a conflict stays in progress with the saved work unrestored,
+# Explicit fork-point repair: replays Branch from the caller-proven ForkPoint onto PrimaryTip. Local work is
+# saved before replay and restored with its index afterward; the uniquely named stash remains available even
+# after successful recovery. A replay that stops on a conflict stays in progress with the saved work unrestored,
 # its state directory naming that stash, and Resume-AgentWorktreeForkPoint finishes it on a rerun.
-function Repair-AgentWorktreeForkPoint([string] $Worktree, [string] $PrimaryBranch, [string] $PrimaryTip, [string] $Branch, [string] $ForkPoint) {
-	$advance = -not [string]::IsNullOrEmpty($ForkPoint)
-	if ($advance) { $baseline = $ForkPoint }
-	else {
-		$lookup = @(& git -C $Worktree merge-base --fork-point "refs/heads/$PrimaryBranch" HEAD 2>$null)
-		$baseline = if ($LASTEXITCODE -eq 0 -and $lookup.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace($lookup[0])) { $lookup[0].Trim() }
-			else { @(Invoke-AgentGit @('-C', $Worktree, 'merge-base', 'HEAD', $PrimaryTip))[0].Trim() }
-		& git -C $Worktree merge-base --is-ancestor $baseline $PrimaryTip
-		if ($LASTEXITCODE -eq 0) { return [pscustomobject]@{ Outcome = 'ancestor'; ForkPoint = $baseline; Baseline = $baseline } }
-	}
-	$refusal = if ($advance) { 'Correct the cause Git reports, then rerun this command.' }
-		else { "Primary branch '$PrimaryBranch' was rewritten: fork point $baseline is no longer on its history, which is now at $PrimaryTip. Correct the cause Git reports, then rerun this command." }
+function Repair-AgentWorktreeForkPoint([string] $Worktree, [string] $PrimaryTip, [string] $Branch, [string] $ForkPoint) {
 	Test-AgentWorktreeNoGitOperation $Worktree
 	$snapshot = $null
 	$recovery = ''
@@ -311,7 +296,7 @@ function Repair-AgentWorktreeForkPoint([string] $Worktree, [string] $PrimaryBran
 		catch { throw "Could not preserve local work in '$Worktree'; no rebase was started. $($_.Exception.Message) $recovery" }
 	}
 	# Git's merge-conflict advice would tell the operator to continue in Git, which skips the restore and the baseline.
-	$rebaseOutput = @(& git -C $Worktree -c advice.mergeConflict=false rebase --onto $PrimaryTip $baseline $Branch 2>&1)
+	$rebaseOutput = @(& git -C $Worktree -c advice.mergeConflict=false rebase --onto $PrimaryTip $ForkPoint $Branch 2>&1)
 	if ($LASTEXITCODE -ne 0) {
 		$state = Get-AgentWorktreeRebaseState $Worktree
 		if ($null -ne $state) {
@@ -323,7 +308,7 @@ function Repair-AgentWorktreeForkPoint([string] $Worktree, [string] $PrimaryBran
 			$failure = Restore-AgentWorktreeLocalWork $Worktree $snapshot "Git refused to start replaying this session, and restoring saved local work also failed in '$Worktree'." $recovery
 			if ($null -ne $failure) { throw $failure }
 		}
-		throw "Git refused to start replaying this session; saved local work was restored when present. $($rebaseOutput -join '; ') $recovery $refusal"
+		throw "Git refused to start replaying this session; saved local work was restored when present. $($rebaseOutput -join '; ') $recovery Correct the cause Git reports, then rerun this command."
 	}
 	if ($null -ne $snapshot) {
 		$message = Restore-AgentWorktreeLocalWork $Worktree $snapshot "The rebase completed onto $PrimaryTip, but restoring saved local work failed in '$Worktree'; the rebased branch was preserved." $recovery
@@ -333,7 +318,6 @@ function Repair-AgentWorktreeForkPoint([string] $Worktree, [string] $PrimaryBran
 			throw $failure
 		}
 	}
-	return [pscustomobject]@{ Outcome = 'rebased'; ForkPoint = $baseline; Baseline = $PrimaryTip }
 }
 
 # Finishes a replay Repair-AgentWorktreeForkPoint stopped in the worktree whose top level Worktree resolves to,
@@ -370,7 +354,7 @@ function Resume-AgentWorktreeForkPoint([string] $Worktree) {
 			throw $failure
 		}
 	}
-	return [pscustomobject]@{ Outcome = 'rebased'; ForkPoint = $null; Baseline = $onto }
+	return [pscustomobject]@{ Baseline = $onto }
 }
 
 Export-ModuleMember -Function Get-AgentWorktreeSupportedClients, Get-AgentWorktreeSessionId, Format-AgentWorktreeReattachCommand, Get-AgentWorktreePrimaryCheckout, Get-AgentWorktreePrimaryIdentity, Get-AgentWorktreeRecords, Test-AgentWorktreeNoGitOperation, Test-AgentWorktreeAncestor, Set-AgentWorktreeSessionConfig, Get-AgentWorktreeSessionContext, Repair-AgentWorktreeForkPoint, Resume-AgentWorktreeForkPoint

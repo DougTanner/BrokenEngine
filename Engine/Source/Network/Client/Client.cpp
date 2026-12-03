@@ -232,6 +232,9 @@ void Client::Receive(std::span<const uint8_t> packetData)
 			case PacketType::kServerChat:
 				ServerChat(packetData);
 				break;
+			case PacketType::kServerPlayerName:
+				ServerPlayerName(packetData);
+				break;
 			case PacketType::kServerOwnedEntityState:
 				ServerOwnedEntityState(packetData);
 				break;
@@ -666,6 +669,12 @@ void Client::ServerConnectionResponse(std::span<const uint8_t> packetData)
 		mStateFlags.Set(ClientStateFlags::kServerReplaying, message.uiReplaying != 0);
 
 		mClientGuid = message.guid;
+		ASSERT(std::ssize(message.playerName) < std::ssize(mpcPlayerName));
+		if (!message.playerName.empty())
+		{
+			std::memcpy(mpcPlayerName, message.playerName.data(), message.playerName.size());
+		}
+		mpcPlayerName[message.playerName.size()] = '\0';
 		LOG(kNetwork, kInfo, "Client GUID assigned: {} {}", mClientGuid.uiHigh, mClientGuid.uiLow);
 
 		// Persist via the session-provided callback (keeps GUID disk I/O out of the transport layer)
@@ -840,8 +849,27 @@ void Client::ServerChat(std::span<const uint8_t> packetData)
 	NetworkMessages::ServerChatMessage message {};
 	NetworkMessages::Read(packetData, message);
 
-	game::gpGame->mChatLog.Append(message.iSenderId, message.text);
-	LOG(kNetwork, kInfo, "Client::ServerChat Player {}: {}", message.iSenderId, message.text);
+	game::gpGame->mChatLog.Append(message.text);
+	LOG(kNetwork, kInfo, "Client::ServerChat {}", message.text);
+}
+
+void Client::ServerPlayerName(std::span<const uint8_t> packetData)
+{
+	if (!(mStateFlags & ClientStateFlags::kConnectionAccepted))
+	{
+		return;
+	}
+
+	NetworkMessages::ServerPlayerNameMessage message {};
+	NetworkMessages::Read(packetData, message);
+
+	ASSERT(std::ssize(message.name) < std::ssize(mpcPlayerName));
+	if (!message.name.empty())
+	{
+		std::memcpy(mpcPlayerName, message.name.data(), message.name.size());
+	}
+	mpcPlayerName[message.name.size()] = '\0';
+	LOG(kNetwork, kInfo, "Client::ServerPlayerName {}", mpcPlayerName);
 }
 
 void Client::ServerOwnedEntityState(std::span<const uint8_t> packetData)
@@ -1034,6 +1062,22 @@ void Client::SendChat(std::string_view text)
 	NetworkMessages::Write(rWorkbuffer, message);
 	NetworkManager::SendPacket(mpServerPeer, NetworkManager::kiChannelReliable, rWorkbuffer, ENET_PACKET_FLAG_RELIABLE);
 	// Send the chat message now instead of waiting for the tick-cadence ack flush.
+	Flush();
+}
+
+void Client::SendPlayerName(std::string_view name)
+{
+	std::string_view trimmed = TrimPlayerName(name);
+	if (!IsValidPlayerName(trimmed))
+	{
+		return;
+	}
+
+	common::Workbuffer& rWorkbuffer = common::gpThreadLocal->mWorkbuffer;
+	common::ScopedWorkbufferArena scopedWorkbufferArena = rWorkbuffer.Push();
+	NetworkMessages::ClientSetPlayerNameMessage message {.name = trimmed};
+	NetworkMessages::Write(rWorkbuffer, message);
+	NetworkManager::SendPacket(mpServerPeer, NetworkManager::kiChannelReliable, rWorkbuffer, ENET_PACKET_FLAG_RELIABLE);
 	Flush();
 }
 

@@ -9,24 +9,33 @@ Steps and rules for the dispatched reviewer. The public
    splitting a criterion that carries two separable claims. Done when every
    approved item has its own row and nothing is merged, reworded, or dropped.
 
-2. Map each row to evidence that settles it on its own: a read of the changed
-   bytes, a command's output, a script or validator result, or a harness
+2. For each recorded deferral claim, verify eligibility per
+   [`change-workflow.md`](../../../references/change-workflow.md) Review and
+   resolve correctness and verify its tracked Plan via the tracked-Plan
+   regular-file check in
+   [`landing-acceptance-table.md`](../../finalize-changes/references/landing-acceptance-table.md)
+   `## Acceptance table`, recording each deferral's disposition per
+   [`../SKILL.md`](../SKILL.md) `## Handoff`. Done when each deferral check is
+   recorded.
+
+3. Map each retained row to evidence that settles it on its own: a read of the
+   changed bytes, a command's output, a script or validator result, or a harness
    observation. A check that settles the row only together with an assumption,
    or only alongside another row's check, is not decisive — replace it. Done
    when every row names a check, its expected result, and the result observed.
 
-3. Where two or more checks cover the same criterion, each needs its own
+4. Where two or more checks cover the same criterion, each needs its own
    independent signal — a different command, file, or observation, so one
    failing silently cannot be hidden by the other. Done when every duplicated
    check cites a distinct source.
 
-4. Keep every check inside the evidence ceiling the change's tier allows, and
+5. Keep every check inside the evidence ceiling the change's tier allows, and
    run only checks that change no tracked file. Done when no row's evidence
    exceeds that tier's ceiling and every row meets the minimums
    `## Tier evidence ceiling` sets for its criterion.
 
-5. Fill the `Criteria` section and set `Status` per the public `SKILL.md`
-   handoff. Done when the count line reports every approved item and each
+6. Fill the `Criteria` section and set `Status` per the public `SKILL.md`
+   handoff. Done when the count line accounts for every approved item and each
    non-passing item has a row.
 
 ## Tier evidence ceiling
@@ -50,8 +59,8 @@ as the `query_profile` caveat in
 - An assertion that the work was done — an implementer's claim, a handoff
   summary, a plan saying the change would do it — is not evidence. Name the
   observation instead.
-- A criterion whose check has not been run yet fails with the missing check
-  named; it is never a pass with a caveat.
+- A retained criterion whose check has not been run yet fails with the missing
+  check named; it is never a pass with a caveat.
 - Evidence must come from the stage's current bytes. Re-read or re-run a check
   whose inputs changed after it first ran.
 - Never produce, reuse, or update a landing acceptance table, per

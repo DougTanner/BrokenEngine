@@ -605,10 +605,14 @@ void Graphics::Refresh()
 	PollSetting<bool>(gWaterFoamSystemEnabled, "Water foam", DestroyType::kCommandBuffers);
 	PollSetting<int64_t>(gWaterLevel, "Water quality", DestroyType::kCommandBuffers);
 	PollSetting<bool>(gWaterDisableMediumWaves, "Water disable medium waves", DestroyType::kCommandBuffers);
+	PollSetting<bool>(gWaterMediumCascadeTwoEnabled, "Water medium cascade two enabled", DestroyType::kCommandBuffers);
 	PollSetting<bool>(gLightingEnabled, "Lighting", DestroyType::kCommandBuffers, DestroyFlags::kLightingClear, gpTextureManager != nullptr);
 
 	PollSetting<float>(gWaterShapeDetail, "Water shape detail", DestroyType::kPipelines, DestroyFlags::kWaterMesh, gpBufferManager != nullptr);
 	PollSetting<int64_t>(gWaterFoamTextureSize, "Water foam texture size", DestroyType::kPipelines, DestroyFlags::kWaterFoamTextures, gpTextureManager != nullptr);
+	PollSetting<int64_t>(gWaterMediumCascadeZeroResolution, "Water medium cascade zero resolution", DestroyType::kPipelines, DestroyFlags::kWaterFftTextures, gpTextureManager != nullptr);
+	PollSetting<int64_t>(gWaterMediumCascadeOneResolution, "Water medium cascade one resolution", DestroyType::kPipelines, DestroyFlags::kWaterFftTextures, gpTextureManager != nullptr);
+	PollSetting<int64_t>(gWaterMediumCascadeTwoResolution, "Water medium cascade two resolution", DestroyType::kPipelines, DestroyFlags::kWaterFftTextures, gpTextureManager != nullptr);
 
 	PollSetting<float>(gShadowRenderMultiplier, "Shadow render multiplier", DestroyType::kPipelines, DestroyFlags::kShadowTextures, gpTextureManager != nullptr);
 
@@ -679,6 +683,11 @@ void Graphics::RecreateResources()
 	if ((mDestroyFlags & DestroyFlags::kWaterMesh) || (mDestroyFlags & DestroyFlags::kWaterFoamTextures))
 	{
 		gpTextureManager->mRenderTargetTextures.CreateWaterFoamTextures();
+	}
+
+	if (mDestroyFlags & DestroyFlags::kWaterFftTextures)
+	{
+		gpTextureManager->mRenderTargetTextures.CreateWaterFftTextures();
 	}
 
 	if (mDestroyFlags & DestroyFlags::kTerrainElevation)

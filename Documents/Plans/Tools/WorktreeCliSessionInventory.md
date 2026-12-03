@@ -3,10 +3,9 @@
 
 ## Context
 
-Stage 1 (`Documents/Plans/Tools/WorktreeCliWorkflowTestFoundation.md`) added
-`WorktreeCli self-test`, low-priority process/thread primitives, and a reused
-per-worker Git test fixture. The heaviest per-invocation overhead in the Change
-Workflow today comes from `SessionChangeInventory.psm1`,
+Stage 1 added `WorktreeCli self-test`, low-priority process/thread primitives,
+and a reused per-worker Git test fixture. The heaviest per-invocation overhead
+in the Change Workflow today comes from `SessionChangeInventory.psm1`,
 `Get-SessionChangeInventory.ps1`, and `ReviewRounds.psm1`, which spawn many
 `git.exe` calls per file and tokenize C++ and GLSL files in PowerShell.
 

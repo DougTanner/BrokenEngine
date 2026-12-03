@@ -16,18 +16,18 @@ enum class MouseButtons : uint32_t
 	kMouseButtonExtraTwo = 1ui32 << 4,
 };
 
-enum class GamepadButtons : uint32_t
+enum class GamepadButtons : uint8_t
 {
-	kGamepadButtonA       = 1ui32 << 0,
-	kGamepadButtonB       = 1ui32 << 1,
-	kGamepadButtonX       = 1ui32 << 2,
-	kGamepadButtonY       = 1ui32 << 3,
+	kGamepadButtonA       = 1ui8 << 0,
+	kGamepadButtonB       = 1ui8 << 1,
+	kGamepadButtonX       = 1ui8 << 2,
+	kGamepadButtonY       = 1ui8 << 3,
 
-	kGamepadLeftShoulder  = 1ui32 << 4,
-	kGamepadRightShoulder = 1ui32 << 5,
+	kGamepadLeftShoulder  = 1ui8 << 4,
+	kGamepadRightShoulder = 1ui8 << 5,
 
-	kGamepadStart         = 1ui32 << 6,
-	kGamepadMenu          = 1ui32 << 7,
+	kGamepadStart         = 1ui8 << 6,
+	kGamepadMenu          = 1ui8 << 7,
 };
 
 struct RawInput

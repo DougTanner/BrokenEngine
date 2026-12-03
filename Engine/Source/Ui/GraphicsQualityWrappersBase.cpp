@@ -5,6 +5,7 @@
 #include "Ui/GraphicsSettingsWrappersBase.h"
 #include "Ui/LightingWrappersBase.h"
 #include "Ui/ShadowWrappersBase.h"
+#include "Ui/WaterWrappersBase.h"
 
 namespace engine
 {
@@ -42,6 +43,11 @@ static int64_t LevelIndex(const engine::Wrapper& rWrapper)
 	return iLevel;
 }
 
+void ApplyWaterLevel()
+{
+	engine::gWaterMediumCascadeTwoEnabled.Set(gWaterLevel.Get<int64_t>() == static_cast<int64_t>(GraphicsQualityLevel::kHigh));
+}
+
 void ApplyTerrainShadowsLevel()
 {
 	engine::gShadowRenderMultiplier.Set(kpfTerrainShadowsRenderMultipliers[LevelIndex(gTerrainShadowsLevel)]);
@@ -74,6 +80,7 @@ void ApplyObjectShadowsBlurLevel()
 
 void ApplyAllGraphicsQualityLevels()
 {
+	ApplyWaterLevel();
 	ApplyTerrainShadowsLevel();
 	ApplyObjectShadowsLevel();
 	ApplyLightingLevel();

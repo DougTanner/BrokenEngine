@@ -31,16 +31,17 @@ vec2 PackComplexFields(vec2 f2A, vec2 f2B)
 
 void main()
 {
+	int iFftSize = imageSize(h0Image).x;
 	ivec2 i2Coord = ivec2(gl_GlobalInvocationID.xy);
-	if (i2Coord.x >= kiWaterFftSize || i2Coord.y >= kiWaterFftSize)
+	if (i2Coord.x >= iFftSize || i2Coord.y >= iFftSize)
 	{
 		return;
 	}
 
-	const int kiHalfSize = kiWaterFftSize / 2;
-	int iM = i2Coord.x < kiHalfSize ? i2Coord.x : i2Coord.x - kiWaterFftSize;
-	int iN = i2Coord.y < kiHalfSize ? i2Coord.y : i2Coord.y - kiWaterFftSize;
-	if ((iM == 0 && iN == 0) || iM == -kiHalfSize || iN == -kiHalfSize)
+	int iHalfSize = iFftSize / 2;
+	int iM = i2Coord.x < iHalfSize ? i2Coord.x : i2Coord.x - iFftSize;
+	int iN = i2Coord.y < iHalfSize ? i2Coord.y : i2Coord.y - iFftSize;
+	if ((iM == 0 && iN == 0) || iM == -iHalfSize || iN == -iHalfSize)
 	{
 		imageStore(scratchA0Image, i2Coord, vec4(0.0f));
 		imageStore(scratchA1Image, i2Coord, vec4(0.0f));

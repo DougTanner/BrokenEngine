@@ -769,4 +769,30 @@ function Get-AgentCodexExecArguments(
 	return [string[]] $arguments
 }
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, Test-AgentKillOnCloseJob, ConvertFrom-AgentTomlBasicStrings
+# True when the '/'-separated repository-relative Path triggers Invoke-StaticChecks.ps1's
+# review-round-scenarios row: a scenario case file, one of the scripts the cases run (the modules
+# those scripts import are not triggers), Tools/WorktreeCli/, Tools/ToolCommon/, or
+# Common/ProcessPriority.h.
+function Test-AgentReviewRoundScenarioTriggerPath([string] $Path) {
+	if ([string]::IsNullOrEmpty($Path)) { return $false }
+	$scenarioScripts = @(
+		'.agents/scripts/Get-ChangeWorkflowSteps.ps1',
+		'.agents/scripts/ReviewRounds.psm1',
+		'.agents/scripts/SessionChangeInventory.psm1',
+		'.agents/scripts/Get-SessionChangeInventory.ps1',
+		'.agents/scripts/Repair-SessionForkPoint.ps1',
+		'.agents/skills/sweep/scripts/Invoke-Sweep.ps1',
+		'.agents/skills/finalize-changes/scripts/Invoke-FinalizePrivateProject.ps1',
+		'.agents/skills/finalize-changes/scripts/Invoke-FinalizeApprovalPreparation.ps1',
+		'.agents/skills/finalize-changes/scripts/Invoke-AgentToolsPromotion.ps1',
+		'.agents/skills/reset-worktree/scripts/Reset-AgentWorktree.ps1',
+		'.agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1'
+	)
+	if ($scenarioScripts -icontains $Path) { return $true }
+	return $Path.StartsWith('.agents/scripts/ReviewRoundScenarios/', [StringComparison]::OrdinalIgnoreCase) -or
+		$Path.StartsWith('Tools/WorktreeCli/', [StringComparison]::OrdinalIgnoreCase) -or
+		$Path.StartsWith('Tools/ToolCommon/', [StringComparison]::OrdinalIgnoreCase) -or
+		$Path.Equals('Common/ProcessPriority.h', [StringComparison]::OrdinalIgnoreCase)
+}
+
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, Test-AgentKillOnCloseJob, ConvertFrom-AgentTomlBasicStrings, Test-AgentReviewRoundScenarioTriggerPath

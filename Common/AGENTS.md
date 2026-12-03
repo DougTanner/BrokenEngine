@@ -8,8 +8,9 @@ It may use standard, platform, and third-party headers centralized by
 code. If a Common change requires one of those dependencies, stop before
 editing: move the behavior to its higher owner or obtain an architectural
 decision. Add public headers to `Common.h`, the single Common aggregation header
-included by `Pch.h`. The PCH-less AgentTools also compile `Sha256Hasher.h` by
-path. ServerMonitor compiles `ServerMonitorProtocol.h` by path.
+included by `Pch.h`. The PCH-less AgentTools also compile `Sha256Hasher.h` and
+`ProcessPriority.h` by path. ServerMonitor compiles `ServerMonitorProtocol.h` by
+path.
 `DebugDefines.h` decides every project's `DEBUG`, `_DEBUG`, `NDEBUG`,
 and `_NDEBUG`: PCH units reach it through `ExternalHeaders.h`,
 `Engine/Source/Memory/Mimalloc.cpp` includes it by path, and the PCH-less
@@ -144,7 +145,11 @@ reviewed heap work and retain the root-required `// Heap:` rationale.
   handling of Windows structured exceptions — crashes such as access violations.
 - `WindowsUtils.h` is the shared Win32 wrapper surface. Prefer its error,
   file-time, processor-topology, and child-process helpers and its
-  `ScopedHandle` `HANDLE` owner over parallel wrappers.
+  `ScopedHandle` `HANDLE` owner over parallel wrappers. `ProcessPriority.h`
+  provides header-only physical-core count (`TryPhysicalCoreCount`) and
+  low-resource process/thread priority helpers
+  (`ApplyLowResourcePriorityToCurrentProcess`, `ScopedBackgroundThreadPriority`)
+  shared with the PCH-less AgentTools.
 
 ## See Also
 

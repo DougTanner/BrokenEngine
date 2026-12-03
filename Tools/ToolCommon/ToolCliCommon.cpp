@@ -1,7 +1,12 @@
 #include "ToolCliCommon.h"
 
+#include "../../Common/ProcessPriority.h"
+
+#include <algorithm>
 #include <cstdio>
 #include <iostream>
+#include <memory>
+#include <unordered_map>
 #include <utility>
 
 namespace toolcli
@@ -68,10 +73,108 @@ void Handle::Reset(HANDLE handle)
 	mHandle = handle;
 }
 
+static bool CanInheritHandle(HANDLE handle)
+{
+	if (handle == nullptr || handle == INVALID_HANDLE_VALUE)
+	{
+		return false;
+	}
+	DWORD uiFlags = 0;
+	return ::GetHandleInformation(handle, &uiFlags) != FALSE && (uiFlags & HANDLE_FLAG_INHERIT) != 0;
+}
+
+static std::optional<std::vector<wchar_t>> BuildMergedEnvironmentBlock(const std::vector<std::pair<std::wstring, std::optional<std::wstring>>>& rOverrides)
+{
+	LPWCH pRawBlock = ::GetEnvironmentStringsW();
+	if (pRawBlock == nullptr)
+	{
+		return std::nullopt;
+	}
+	using ScopedEnvironmentStrings = std::unique_ptr<wchar_t, decltype([](wchar_t* pBlock) noexcept
+	{
+		::FreeEnvironmentStringsW(pBlock);
+	})>;
+	ScopedEnvironmentStrings pEnvironmentGuard(pRawBlock);
+
+	struct EnvironmentEntry
+	{
+		std::wstring key;
+		std::wstring lowerKey;
+		std::wstring value;
+	};
+
+	std::unordered_map<std::wstring, EnvironmentEntry> entries;
+	for (const wchar_t* pCursor = pRawBlock; *pCursor != L'\0'; )
+	{
+		std::wstring_view entry(pCursor);
+		pCursor += entry.size() + 1;
+		// Per-drive working-directory entries begin with '=' (e.g. "=C:=..."), so search from index 1.
+		size_t uiEquals = entry.size() > 1 ? entry.find(L'=', 1) : std::wstring_view::npos;
+		if (uiEquals == std::wstring_view::npos)
+		{
+			continue;
+		}
+		std::wstring key(entry.substr(0, uiEquals));
+		std::wstring lowerKey = ToLowerInvariant(key);
+		std::wstring value(entry.substr(uiEquals + 1));
+		entries.insert_or_assign(lowerKey, EnvironmentEntry {.key = std::move(key), .lowerKey = lowerKey, .value = std::move(value)});
+	}
+
+	for (const std::pair<std::wstring, std::optional<std::wstring>>& rOverride : rOverrides)
+	{
+		std::wstring lowerKey = ToLowerInvariant(rOverride.first);
+		if (rOverride.second.has_value())
+		{
+			entries.insert_or_assign(lowerKey, EnvironmentEntry {.key = rOverride.first, .lowerKey = lowerKey, .value = *rOverride.second});
+		}
+		else
+		{
+			entries.erase(lowerKey);
+		}
+	}
+
+	std::vector<EnvironmentEntry> sortedEntries;
+	sortedEntries.reserve(entries.size());
+	for ([[maybe_unused]] auto& [rLowerKey, rEntry] : entries)
+	{
+		sortedEntries.push_back(std::move(rEntry));
+	}
+	std::ranges::sort(sortedEntries, [](const EnvironmentEntry& rLeft, const EnvironmentEntry& rRight)
+	{
+		return rLeft.lowerKey < rRight.lowerKey;
+	});
+
+	if (sortedEntries.empty())
+	{
+		return std::vector<wchar_t>(2, L'\0');
+	}
+	int64_t iBlockLength = 1;
+	for (const EnvironmentEntry& rEntry : sortedEntries)
+	{
+		iBlockLength += std::ssize(rEntry.key) + 1 + std::ssize(rEntry.value) + 1;
+	}
+	std::vector<wchar_t> block;
+	block.reserve(static_cast<size_t>(iBlockLength));
+	for (const EnvironmentEntry& rEntry : sortedEntries)
+	{
+		block.append_range(rEntry.key);
+		block.push_back(L'=');
+		block.append_range(rEntry.value);
+		block.push_back(L'\0');
+	}
+	block.push_back(L'\0');
+	return block;
+}
+
 std::optional<ProcessResult> RunProcess(const std::filesystem::path* pExecutable, const std::vector<std::wstring>& rArguments, const RunProcessOptions& rOptions)
 {
+	bool bKillOnJobClose = (rOptions.uiFlags & kuiRunProcessKillOnJobClose) != 0;
+	bool bMergeStandardError = (rOptions.uiFlags & kuiRunProcessMergeStandardError) != 0;
+	bool bNoWindow = (rOptions.uiFlags & kuiRunProcessNoWindow) != 0;
+	bool bLowPriority = (rOptions.uiFlags & kuiRunProcessLowPriority) != 0;
+
 	Handle handleJob;
-	if (rOptions.bKillOnJobClose)
+	if (bKillOnJobClose)
 	{
 		handleJob.Reset(::CreateJobObjectW(nullptr, nullptr));
 		if (!handleJob.IsValid())
@@ -109,23 +212,100 @@ std::optional<ProcessResult> RunProcess(const std::filesystem::path* pExecutable
 		return std::nullopt;
 	}
 
-	STARTUPINFOW startupInfo {};
-	startupInfo.cb = sizeof(startupInfo);
-	startupInfo.dwFlags = STARTF_USESTDHANDLES;
-	startupInfo.hStdInput = ::GetStdHandle(STD_INPUT_HANDLE);
-	startupInfo.hStdOutput = handlePipeWrite.Get();
-	startupInfo.hStdError = rOptions.bMergeStdError ? handlePipeWrite.Get() : ::GetStdHandle(STD_ERROR_HANDLE);
+	// Whitelist only the child's stdio handles via PROC_THREAD_ATTRIBUTE_HANDLE_LIST so concurrent RunProcess
+	// calls across worker threads cannot inherit a peer's pipe write end and stall ReadFile EOF.
+	HANDLE pHandlesToInherit[3] {};
+	int64_t iHandleCount = 0;
+	auto AddUniqueHandle = [&pHandlesToInherit, &iHandleCount](HANDLE handle)
+	{
+		for (int64_t i = 0; i < iHandleCount; ++i)
+		{
+			if (pHandlesToInherit[i] == handle)
+			{
+				return;
+			}
+		}
+		pHandlesToInherit[iHandleCount++] = handle;
+	};
+
+	AddUniqueHandle(handlePipeWrite.Get());
+	HANDLE handleStandardInput = ::GetStdHandle(STD_INPUT_HANDLE);
+	if (CanInheritHandle(handleStandardInput))
+	{
+		AddUniqueHandle(handleStandardInput);
+	}
+	else
+	{
+		handleStandardInput = INVALID_HANDLE_VALUE;
+	}
+	HANDLE handleStandardError = bMergeStandardError ? handlePipeWrite.Get() : ::GetStdHandle(STD_ERROR_HANDLE);
+	if (!bMergeStandardError)
+	{
+		if (CanInheritHandle(handleStandardError))
+		{
+			AddUniqueHandle(handleStandardError);
+		}
+		else
+		{
+			handleStandardError = INVALID_HANDLE_VALUE;
+		}
+	}
+
+	SIZE_T uiAttributeListSize = 0;
+	::InitializeProcThreadAttributeList(nullptr, 1, 0, &uiAttributeListSize);
+	if (uiAttributeListSize == 0)
+	{
+		ReportProcessFailure(rOptions, "size process attribute list");
+		return std::nullopt;
+	}
+	std::vector<uint8_t> attributeListBuffer(uiAttributeListSize);
+	LPPROC_THREAD_ATTRIBUTE_LIST pAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributeListBuffer.data());
+	if (::InitializeProcThreadAttributeList(pAttributeList, 1, 0, &uiAttributeListSize) == FALSE)
+	{
+		ReportProcessFailure(rOptions, "initialize process attribute list");
+		return std::nullopt;
+	}
+	// Tears down before attributeListBuffer frees (reverse declaration order) so the list outlives its backing.
+	using ScopedAttributeList = std::unique_ptr<_PROC_THREAD_ATTRIBUTE_LIST, decltype([](LPPROC_THREAD_ATTRIBUTE_LIST pList) noexcept
+	{
+		::DeleteProcThreadAttributeList(pList);
+	})>;
+	ScopedAttributeList pAttributeListGuard(pAttributeList);
+	if (::UpdateProcThreadAttribute(pAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, pHandlesToInherit, static_cast<SIZE_T>(iHandleCount) * sizeof(HANDLE), nullptr, nullptr) == FALSE)
+	{
+		ReportProcessFailure(rOptions, "configure process handle list");
+		return std::nullopt;
+	}
+
+	std::optional<std::vector<wchar_t>> optionalEnvironmentBlock;
+	if (!rOptions.environmentOverrides.empty())
+	{
+		optionalEnvironmentBlock = BuildMergedEnvironmentBlock(rOptions.environmentOverrides);
+		if (!optionalEnvironmentBlock)
+		{
+			ReportProcessFailure(rOptions, "build process environment");
+			return std::nullopt;
+		}
+	}
+
+	STARTUPINFOEXW extendedStartupInfo {};
+	extendedStartupInfo.StartupInfo.cb = sizeof(STARTUPINFOEXW);
+	extendedStartupInfo.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+	extendedStartupInfo.StartupInfo.hStdInput = handleStandardInput;
+	extendedStartupInfo.StartupInfo.hStdOutput = handlePipeWrite.Get();
+	extendedStartupInfo.StartupInfo.hStdError = handleStandardError;
+	extendedStartupInfo.lpAttributeList = pAttributeList;
 	PROCESS_INFORMATION processInformation {};
 	std::wstring commandLine = BuildCommandLine(rArguments);
-	DWORD uiCreationFlags = (rOptions.bNoWindow ? CREATE_NO_WINDOW : 0) | (rOptions.bKillOnJobClose ? CREATE_SUSPENDED : 0);
-	if (::CreateProcessW(pExecutable != nullptr ? pExecutable->c_str() : nullptr, commandLine.data(), nullptr, nullptr, TRUE, uiCreationFlags, nullptr, nullptr, &startupInfo, &processInformation) == FALSE)
+	DWORD uiCreationFlags = EXTENDED_STARTUPINFO_PRESENT | (bNoWindow ? CREATE_NO_WINDOW : 0) | (bKillOnJobClose ? CREATE_SUSPENDED : 0) | (bLowPriority ? BELOW_NORMAL_PRIORITY_CLASS : 0) | (optionalEnvironmentBlock ? CREATE_UNICODE_ENVIRONMENT : 0);
+	if (::CreateProcessW(pExecutable != nullptr ? pExecutable->c_str() : nullptr, commandLine.data(), nullptr, nullptr, TRUE, uiCreationFlags, optionalEnvironmentBlock ? optionalEnvironmentBlock->data() : nullptr, nullptr, &extendedStartupInfo.StartupInfo, &processInformation) == FALSE)
 	{
 		ReportProcessFailure(rOptions, "launch process");
 		return std::nullopt;
 	}
 	Handle handleProcess(processInformation.hProcess);
 	Handle handleThread(processInformation.hThread);
-	if (rOptions.bKillOnJobClose)
+	if (bKillOnJobClose)
 	{
 		if (::AssignProcessToJobObject(handleJob.Get(), handleProcess.Get()) == FALSE)
 		{
@@ -184,14 +364,20 @@ std::optional<ProcessResult> RunProcess(const std::filesystem::path* pExecutable
 	return result;
 }
 
+std::optional<ProcessResult> RunGitWithOptions(const std::vector<std::wstring>& rArguments, const RunProcessOptions& rOptions)
+{
+	std::vector<std::wstring> arguments;
+	arguments.reserve(rArguments.size() + 1);
+	arguments.emplace_back(L"git.exe");
+	arguments.append_range(rArguments);
+	return RunProcess(nullptr, arguments, rOptions);
+}
+
 std::optional<std::string> RunGit(const std::vector<std::wstring>& rArguments)
 {
-	std::vector<std::wstring> arguments {L"git.exe"};
-	arguments.append_range(rArguments);
 	RunProcessOptions options;
-	options.bMergeStdError = true;
-	options.bNoWindow = true;
-	std::optional<ProcessResult> optionalResult = RunProcess(nullptr, arguments, options);
+	options.uiFlags = kuiRunProcessMergeStandardError | kuiRunProcessNoWindow;
+	std::optional<ProcessResult> optionalResult = RunGitWithOptions(rArguments, options);
 	if (!optionalResult)
 	{
 		return std::nullopt;
@@ -384,6 +570,15 @@ bool EndsWithCaseInsensitive(std::wstring_view value, std::wstring_view suffix)
 	}
 	std::wstring valueEnd(value.substr(value.size() - suffix.size()));
 	return ToLowerInvariant(std::move(valueEnd)) == ToLowerInvariant(std::wstring(suffix));
+}
+
+std::string TrimLineEndings(std::string value)
+{
+	while (!value.empty() && (value.back() == '\r' || value.back() == '\n'))
+	{
+		value.pop_back();
+	}
+	return value;
 }
 
 } // namespace toolcli

@@ -59,7 +59,13 @@ its row a status under the acceptance-table step in
 brief also carries, as path plus selector, the saved Plan review outputs with
 the finding IDs main accepted, the `/external-grill-plan` decision-detail file's
 decision rows, and each `/resolve-findings` handoff's item table, omitting a
-round whose table names no fixed region.
+round whose table names no fixed region. For every filed finding (including
+finding-only deferrals), preparation and recovery briefs carry its
+`/create-follow-up-plans` finding-to-Plan mapping. When any criterion claims a
+Review and resolve correctness back-out deferral, those briefs also carry the
+execution-card selector (or the approved request's recorded criterion and
+deferral decision when no execution card exists), back-out removal verification,
+and any required user delta approval.
 
 This skill owns landing-commit creation, reconciliation, acceptance-table
 production, the landing summary, the landing confirmation, locked primary
@@ -243,9 +249,12 @@ an unfixable compile error; (c) an irreconcilable logic or non-export binary
 conflict; (d) a required non-PASS row or unmet criterion — except `/sweep`'s
 `UNVERIFIED` owed rows authorized by affirmative user confirmation after the
 landing summary discloses them ([`../sweep/SKILL.md`](../sweep/SKILL.md)
-`## Rules`) — after Step 6 fix-and-retest leaves no authorized fix
-([`change-workflow.md`](../../references/change-workflow.md)), or requiring
-explicit pixel-only deferral
+`## Rules`) and verified landing-table deferral rows
+([`landing-acceptance-table.md`](references/landing-acceptance-table.md)
+`## Acceptance table`) — after Review and resolve correctness fix-and-retest
+leaves no authorized fix or when
+[`change-workflow.md`](../../references/change-workflow.md) Review and resolve
+correctness stops landing, or requiring explicit pixel-only deferral
 ([`claim-exceptions.md`](../next-plan/references/claim-exceptions.md)
 `## Pixel-evidence deferral`); or (e) a breaking shared-tool change affecting
 another live worktree ([`agenttools.md`](references/agenttools.md)).

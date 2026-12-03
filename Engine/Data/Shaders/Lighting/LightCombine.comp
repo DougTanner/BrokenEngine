@@ -42,46 +42,67 @@ void main()
 	f4G *= globalLayout.fCombinePassTotalScale;
 	f4B *= globalLayout.fCombinePassTotalScale;
 
+	f4R = max(f4R, vec4(0.0f));
+	f4G = max(f4G, vec4(0.0f));
+	f4B = max(f4B, vec4(0.0f));
+	vec3 f3Total = vec3(dot(f4R, vec4(1.0f)), dot(f4G, vec4(1.0f)), dot(f4B, vec4(1.0f)));
+	vec3 f3MaxLobe = vec3(max(max(f4R.x, f4R.y), max(f4R.z, f4R.w)),
+	                      max(max(f4G.x, f4G.y), max(f4G.z, f4G.w)),
+	                      max(max(f4B.x, f4B.y), max(f4B.z, f4B.w)));
+	vec2 f2DirR = sqrt(f4R.xz) - sqrt(f4R.yw);
+	vec2 f2DirG = sqrt(f4G.xz) - sqrt(f4G.yw);
+	vec2 f2DirB = sqrt(f4B.xz) - sqrt(f4B.yw);
+	// For a single-ray cos^2 deposit, dot(f2Dir, f2Dir) equals total ray energy at all angles so saturation stays rotationally invariant while multi-lobe overlaps retain 4-lobe headroom.
+	vec3 f3MaxCap = max(f3MaxLobe, vec3(dot(f2DirR, f2DirR), dot(f2DirG, f2DirG), dot(f2DirB, f2DirB)));
+	// Positive fCombineLinearStart and fCombineToe keep Uchimura(0) equal to fCombineBlackTightness.
+	float fBase = clamp(globalLayout.fCombineBlackTightness, 0.0f, 1.0f);
+	float fBaseHeadroom = 1.0f - fBase;
+
 	vec4 f4FinalR;
 	vec4 f4FinalG;
 	vec4 f4FinalB;
 	float fHuePreserve = globalLayout.fCombineHuePreserve;
 	if (fHuePreserve < 0.001f)
 	{
-		f4FinalR = Uchimura(globalLayout, f4R);
-		f4FinalG = Uchimura(globalLayout, f4G);
-		f4FinalB = Uchimura(globalLayout, f4B);
+		// Tone-map each color at its per-lobe mean so isolated and overlapping lights stay rotationally invariant while keeping 4-lobe headroom.
+		vec3 f3Mapped = Uchimura(globalLayout, vec4(f3Total * 0.25f, 0.0f)).rgb;
+		vec3 f3MaxHeadroom = fBaseHeadroom * vec3((f3MaxCap.r > 0.0f) ? (f3Total.r / f3MaxCap.r) : 0.0f,
+		                                          (f3MaxCap.g > 0.0f) ? (f3Total.g / f3MaxCap.g) : 0.0f,
+		                                          (f3MaxCap.b > 0.0f) ? (f3Total.b / f3MaxCap.b) : 0.0f);
+		vec3 f3Light = clamp(4.0f * (f3Mapped - vec3(fBase)), vec3(0.0f), f3MaxHeadroom);
+		f4FinalR = vec4(fBase) + ((f3Total.r > 0.0f) ? f4R * (f3Light.r / f3Total.r) : vec4(0.0f));
+		f4FinalG = vec4(fBase) + ((f3Total.g > 0.0f) ? f4G * (f3Light.g / f3Total.g) : vec4(0.0f));
+		f4FinalB = vec4(fBase) + ((f3Total.b > 0.0f) ? f4B * (f3Light.b / f3Total.b) : vec4(0.0f));
+	}
+	else if (fHuePreserve >= 0.999f)
+	{
+		float fLum = dot(f3Total, kRec709);
+		float fMaxCap = max(f3MaxCap.r, max(f3MaxCap.g, f3MaxCap.b));
+		float fMappedLum = 4.0f * Uchimura(globalLayout, vec4(fLum * 0.25f)).x;
+		// Cap gain by RGBA8_UNORM headroom and single-ray directional energy without clipping hues or lobes.
+		float fGain = (fMaxCap > 0.0f) ? min(fMappedLum / max(fLum, 0.001f), 1.0f / fMaxCap) : 0.0f;
+		f4FinalR = f4R * fGain;
+		f4FinalG = f4G * fGain;
+		f4FinalB = f4B * fGain;
 	}
 	else
 	{
-		// Hue-preserving: per-EWNS-direction, tone-map luminance scalar, scale all channels by ratio
-		vec4 f4HueR = f4R;
-		vec4 f4HueG = f4G;
-		vec4 f4HueB = f4B;
-		for (int i = 0; i < 4; i++)
-		{
-			float fLum = dot(vec3(f4R[i], f4G[i], f4B[i]), kRec709);
-			float fMappedLum = Uchimura(globalLayout, vec4(fLum)).x;
-			float fRatio = fMappedLum / max(fLum, 0.001f);
-			f4HueR[i] = f4R[i] * fRatio;
-			f4HueG[i] = f4G[i] * fRatio;
-			f4HueB[i] = f4B[i] * fRatio;
-		}
-
-		if (fHuePreserve < 0.999f)
-		{
-			// Blend the per-channel Uchimura result toward the hue-preserving result (mirror of the < 0.001f fast path)
-			f4FinalR = mix(Uchimura(globalLayout, f4R), f4HueR, fHuePreserve);
-			f4FinalG = mix(Uchimura(globalLayout, f4G), f4HueG, fHuePreserve);
-			f4FinalB = mix(Uchimura(globalLayout, f4B), f4HueB, fHuePreserve);
-		}
-		else
-		{
-			// fHuePreserve ~= 1: the mix would return the hue-preserving result, so skip the three Uchimura calls
-			f4FinalR = f4HueR;
-			f4FinalG = f4HueG;
-			f4FinalB = f4HueB;
-		}
+		float fLum = dot(f3Total, kRec709);
+		float fMaxCap = max(f3MaxCap.r, max(f3MaxCap.g, f3MaxCap.b));
+		// Pack per-lobe mean RGB totals and Rec.709 luminance into one Uchimura evaluation for the blended mode.
+		vec4 f4Mapped = Uchimura(globalLayout, vec4(f3Total, fLum) * 0.25f);
+		vec3 f3MaxHeadroom = fBaseHeadroom * vec3((f3MaxCap.r > 0.0f) ? (f3Total.r / f3MaxCap.r) : 0.0f,
+		                                          (f3MaxCap.g > 0.0f) ? (f3Total.g / f3MaxCap.g) : 0.0f,
+		                                          (f3MaxCap.b > 0.0f) ? (f3Total.b / f3MaxCap.b) : 0.0f);
+		vec3 f3Light = clamp(4.0f * (f4Mapped.rgb - vec3(fBase)), vec3(0.0f), f3MaxHeadroom);
+		vec4 f4PerColorR = vec4(fBase) + ((f3Total.r > 0.0f) ? f4R * (f3Light.r / f3Total.r) : vec4(0.0f));
+		vec4 f4PerColorG = vec4(fBase) + ((f3Total.g > 0.0f) ? f4G * (f3Light.g / f3Total.g) : vec4(0.0f));
+		vec4 f4PerColorB = vec4(fBase) + ((f3Total.b > 0.0f) ? f4B * (f3Light.b / f3Total.b) : vec4(0.0f));
+		float fMappedLum = 4.0f * f4Mapped.w;
+		float fGain = (fMaxCap > 0.0f) ? min(fMappedLum / max(fLum, 0.001f), 1.0f / fMaxCap) : 0.0f;
+		f4FinalR = mix(f4PerColorR, f4R * fGain, fHuePreserve);
+		f4FinalG = mix(f4PerColorG, f4G * fGain, fHuePreserve);
+		f4FinalB = mix(f4PerColorB, f4B * fGain, fHuePreserve);
 	}
 
 	imageStore(combineImageR, i2Coord, f4FinalR);

@@ -92,9 +92,10 @@ runtime contracts of the screens that remain here.
   (`kMapOwnFleetMarkerColor`, `kMapOtherFleetMarkerColor`). The client session
   requests that list while the map is open (`../../Network/Client/AGENTS.md`).
 - The hold button opens the map in hold pick mode for its fleet. A left click on
-  a hovered cell, while no menu or Tweaks is open and no window is under the
-  mouse, closes the map and sends that cell as the hold; the origin cannot be
-  hovered during a pick (`../../Network/Server/AGENTS.md`
+  a hovered cell, while no menu, Tweaks, or chat editor
+  (`ChatLog::IsAnyEditorOpen`) is open and ImGui is not capturing the mouse
+  (`WantCaptureMouse`), closes the map and sends that cell as the hold; the
+  origin cannot be hovered during a pick (`../../Network/Server/AGENTS.md`
   `## Deterministic Tick Contracts`). Closing the map by any path cancels the
   pick.
 - Game Tweaks content is a developer tool, not a player-facing screen: the

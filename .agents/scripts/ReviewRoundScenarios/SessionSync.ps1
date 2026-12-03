@@ -1,8 +1,10 @@
 # The session sync before a review round: the step script's sync row and -StartRound refusals on a session branch that
 # primary or the Coretide upstream moved past, Repair-SessionForkPoint.ps1 -Advance and its refusals, the review the
 # next round owes a conflict resolution, a stopped replay in either mode finished by rerunning the repair, the commands
-# a diagnostic ends with for what a rerun cannot finish, and the plain repair mode's unchanged blocker. Each session is a
-# linked worktree on a claude/<uuid> branch of a scratch primary repository; the repair runs with it as working directory.
+# a diagnostic ends with for what a rerun cannot finish, the plain repair mode's unchanged blocker, its replay from the
+# recorded baseline after an expired primary reflog or a rewritten landing, its refusal without a recorded baseline, and
+# the tip it records after a failed restore. Each session is a linked worktree on a claude/<uuid> branch of a scratch
+# primary repository; the repair runs with it as working directory.
 param([Parameter(Mandatory)][string] $ScratchRoot)
 . (Join-Path $PSScriptRoot 'ScenarioCommon.ps1')
 $repairScript = Join-Path $script:Wt '.agents/scripts/Repair-SessionForkPoint.ps1'
@@ -472,4 +474,70 @@ Write-Text "$s/doc.md" $mergedDoc
 git -C $s add doc.md
 $a = Invoke-Repair $s
 $status = @(git -C $s status --porcelain)
-Assert ($a.Code -eq 0 -and $a.Json.code -eq 'ok' -and $a.Json.baseline -eq $amended -and (Get-ConfigBaseline $s) -eq $amended -and $status.Count -eq 0 -and @(git -C $s stash list --format=%H) -contains $stash) 'the rerun finishes the plain replay onto the amended tip, records it, restores nothing of the first stash, and keeps it listed'
+$parent = (git -C $s rev-parse 'HEAD^').Trim()
+Assert ($a.Code -eq 0 -and $a.Json.code -eq 'ok' -and $a.Json.baseline -eq $amended -and $parent -eq $amended -and (Get-ConfigBaseline $s) -eq $amended -and $status.Count -eq 0 -and @(git -C $s stash list --format=%H) -contains $stash) 'the rerun finishes the plain replay onto the amended tip, records it, restores nothing of the first stash, and keeps it listed'
+
+'## a rewritten primary whose reflog expired replays from the recorded baseline'
+$c = New-SessionCase 'plain-expired' @{ 'doc.md' = $doc }
+$s = $c.Session
+[void] (Add-PrimaryCommit $c.Primary @{ 'p1.md' = "# P1`n" })
+$preRewrite = Add-PrimaryCommit $c.Primary @{ 'p2.md' = "# P2`n" }
+git -C $s merge -q --ff-only $preRewrite
+git -C $s config --worktree brokenengine.session.baseline $preRewrite
+Write-Text "$s/s1.md" "# S1`n"
+git -C $s add -A; git -C $s commit -q -m 'session commit'
+git -C $c.Primary reset -q --soft $c.B0
+git -C $c.Primary commit -q -m rewritten
+git -C $c.Primary reflog expire --expire=all refs/heads/main
+$rewritten = (git -C $c.Primary rev-parse main).Trim()
+$a = Invoke-Repair $s
+$ahead = @(git -C $s log --format=%s main..HEAD)
+Import-Module (Join-Path $script:Wt '.agents/scripts/AgentWorktreeSession.psm1') -Force -DisableNameChecking
+$context = Get-AgentWorktreeSessionContext -Worktree $s
+$parent = (git -C $s rev-parse 'HEAD^').Trim()
+Assert ($a.Code -eq 0 -and $a.Json.rebased -eq $true -and $a.Json.baseline -eq $rewritten -and $parent -eq $rewritten -and (Get-ConfigBaseline $s) -eq $rewritten -and ($ahead -join ',') -eq 'session commit' -and $null -eq $context.OrphanedBaseline) 'with the reflog expired the plain repair replays the session commit onto the rewritten tip, records and reports it, and leaves no orphaned baseline'
+
+'## a rewrite after a recorded landing replays only the post-landing commit'
+$c = New-SessionCase 'plain-landed' @{ 'doc.md' = $doc }
+$s = $c.Session
+Write-Text "$s/doc.md" $sessionDoc
+git -C $s commit -q -am 'landed commit'
+$landed = (git -C $s rev-parse HEAD).Trim()
+git -C $c.Primary merge -q --ff-only $landed
+git -C $s config --worktree brokenengine.session.baseline $landed
+Write-Text "$s/notes.md" "# Notes`n"
+git -C $s add -A; git -C $s commit -q -m 'post-landing commit'
+git -C $c.Primary reset -q --soft $c.B0
+git -C $c.Primary commit -q -m rewritten
+[void] (Add-PrimaryCommit $c.Primary @{ 'doc.md' = $primaryDoc })
+git -C $c.Primary reflog expire --expire=all refs/heads/main
+$a = Invoke-Repair $s
+$ahead = @(git -C $s log --format=%s main..HEAD)
+Assert ($a.Code -eq 0 -and $a.Json.rebased -eq $true -and -not (Test-Rebasing $s) -and ($ahead -join ',') -eq 'post-landing commit') 'after a recorded landing the plain repair replays only the post-landing commit, with no conflict in the landed one'
+
+'## no recorded baseline refuses and changes nothing'
+$c = New-SessionCase 'plain-unrecorded' @{ 'doc.md' = $doc }
+$s = $c.Session
+Write-Text "$s/notes.md" "# Notes`n"
+git -C $s add -A; git -C $s commit -q -m 'session commit'
+git -C $s config --worktree --unset brokenengine.session.baseline
+Write-Text "$($c.Primary)/doc.md" $primaryDoc
+git -C $c.Primary commit -q -a --amend -m 'rewritten baseline'
+$before = Get-RepoState $s
+$a = Invoke-Repair $s
+Assert ($a.Code -eq 2 -and $a.Json.code -eq 'fork-point.not-recoverable' -and $a.Json.rebased -eq $false -and $null -eq $a.Json.forkPoint -and $null -eq $a.Json.baseline -and (Get-RepoState $s) -eq $before -and (Get-ConfigBaseline $s) -eq '') 'without a recorded baseline the plain repair exits 2 with fork-point.not-recoverable and changes nothing, even with the old tip in the reflog'
+
+'## a failed restore after a plain replay records the replay tip'
+$c = New-SessionCase 'plain-restore' @{ 'doc.md' = $doc; 'notes.md' = "# Notes`n" }
+$s = $c.Session
+Write-Text "$s/notes.md" "# Notes`n`nSession.`n"
+git -C $s commit -q -am 'session commit'
+Write-Text "$s/doc.md" $sessionDoc
+Write-Text "$($c.Primary)/doc.md" $primaryDoc
+git -C $c.Primary commit -q -a --amend -m 'rewritten baseline'
+$amended = (git -C $c.Primary rev-parse main).Trim()
+$a = Invoke-Repair $s
+$docText = [IO.File]::ReadAllText("$s/doc.md")
+Assert ($a.Code -eq 2 -and $a.Json.code -eq 'fork-point.repair-refused' -and $a.Json.rebased -eq $true -and $a.Json.baseline -eq $amended -and (Get-ConfigBaseline $s) -eq $amended -and $docText -match '<<<<<<<') 'a plain restore conflict exits 2, rebased, the amended tip recorded and reported, doc.md conflicted'
+Write-Text "$s/doc.md" $mergedDoc
+Invoke-EmittedReset $a.Json.message $s 'plain restore conflict'

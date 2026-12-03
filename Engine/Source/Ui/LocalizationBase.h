@@ -59,6 +59,13 @@ enum class StandardString : uint8_t
 	kStringCameraRight,
 	kStringUnbound,
 	kStringPressKey,
+	kStringPressButton,
+	kStringPrimary,
+	kStringSecondary,
+	kStringGamepad,
+	kStringPlayerName,
+	kStringSave,
+	kStringCancel,
 
 	kCount,
 };

@@ -129,6 +129,7 @@ struct std::formatter<XMVECTOR> : std::formatter<std::string_view>
 	}
 };
 
+#if !defined(BT_SERVER)
 template<>
 struct std::formatter<VkResult> : std::formatter<std::string_view>
 {
@@ -158,6 +159,7 @@ struct std::formatter<VkSamplerAddressMode> : std::formatter<std::string_view>
 		return std::formatter<std::string_view>::format(string_VkSamplerAddressMode(vkSamplerAddressMode), rContext);
 	}
 };
+#endif
 
 template<>
 struct std::formatter<std::chrono::nanoseconds> : std::formatter<std::string_view>

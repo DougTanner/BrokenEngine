@@ -515,8 +515,9 @@ function Get-SweepReceiptLine([string] $Path, [string] $Pattern)
 
 # The build fields main branches on, from the C++ files changed since the given commit: Client and Server for any
 # change, DataPacker when one is under DataPacker/ or Common/ (DataPacker's Pch.h includes Common.h), WorktreeCli and
-# AgentHarness when one is under Tools/ or is Common/Sha256Hasher.h (ToolCommon includes it by path) or
-# Common/DebugDefines.h (the tools force-include it), and the Profile build when one now mentions BT_PROFILE.
+# AgentHarness when one is under Tools/ or is Common/Sha256Hasher.h or Common/ProcessPriority.h (ToolCommon includes
+# them by path) or Common/DebugDefines.h (the tools force-include it), and the Profile build when one now mentions
+# BT_PROFILE.
 function Get-BuildFields([string] $EngineSince, [hashtable] $PrivateSince = @{})
 {
 	$cpp = [Collections.Generic.List[string]]::new()
@@ -546,7 +547,7 @@ function Get-BuildFields([string] $EngineSince, [hashtable] $PrivateSince = @{})
 	if ($cpp.Count -eq 0) { return 'cpp=no builds=none profile=no' }
 	$builds = @('Client', 'Server')
 	if ($cpp | Where-Object { $_ -match '^(DataPacker|Common)/' }) { $builds += 'DataPacker' }
-	if ($cpp | Where-Object { $_.StartsWith('Tools/') -or $_ -eq 'Common/Sha256Hasher.h' -or $_ -eq 'Common/DebugDefines.h' }) { $builds += 'WorktreeCli', 'AgentHarness' }
+	if ($cpp | Where-Object { $_.StartsWith('Tools/') -or $_ -eq 'Common/Sha256Hasher.h' -or $_ -eq 'Common/ProcessPriority.h' -or $_ -eq 'Common/DebugDefines.h' }) { $builds += 'WorktreeCli', 'AgentHarness' }
 	$profileBuild = if ($cpp | Where-Object { $profiledSet.Contains($_) }) { 'yes' } else { 'no' }
 	return "cpp=yes builds=$($builds -join ',') profile=$profileBuild"
 }

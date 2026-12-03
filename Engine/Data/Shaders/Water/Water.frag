@@ -66,6 +66,10 @@ void main()
 		float fFftDDxDy = 0.0f;
 		for (int iCascade = 0; iCascade < kiWaterFftCascadeCount; ++iCascade)
 		{
+			if (mainLayout.pfWaterFftCascadeWeight[iCascade] <= 0.0f)
+			{
+				continue;
+			}
 			vec2 f2CascadeUv = f2InInitialPosition * mainLayout.pfWaterFftCascadeInverseLength[iCascade] + mainLayout.pf2WaterFftCascadeOriginUv[iCascade];
 			vec4 f4FftDisplacement = texture(pWaterFftDisplacementSamplers[iCascade], f2CascadeUv);
 			vec4 f4FftDerivatives = texture(pWaterFftDerivativesSamplers[iCascade], f2CascadeUv);

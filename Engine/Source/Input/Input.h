@@ -57,18 +57,35 @@ public:
 	InputPoll(const InputPoll&) = delete;
 	InputPoll& operator=(const InputPoll&) = delete;
 
-	// Game action enums supply KeybindFor via ADL. Both queries return false for unbound actions and during
-	// capture. When UI owns the keyboard, only Pressed can report VK_TAB.
+	// Game action enums supply KeybindsFor via ADL. Queries return false for unbound slots and during
+	// capture; keyboard queries respect UI keyboard ownership (except VK_TAB in Pressed), and gamepad
+	// action queries return false while menus are visible.
 	template <typename ACTION_ENUM>
 	bool Pressed(ACTION_ENUM eAction) const
 	{
-		return PressedKey(KeybindFor(eAction));
+		ActionBindings bindings = KeybindsFor(eAction);
+		for (VirtualKey key : bindings.pKeys)
+		{
+			if (PressedKey(key))
+			{
+				return true;
+			}
+		}
+		return PressedGamepad(bindings.eGamepadButton);
 	}
 
 	template <typename ACTION_ENUM>
 	bool Held(ACTION_ENUM eAction) const
 	{
-		return HeldKey(KeybindFor(eAction));
+		ActionBindings bindings = KeybindsFor(eAction);
+		for (VirtualKey key : bindings.pKeys)
+		{
+			if (HeldKey(key))
+			{
+				return true;
+			}
+		}
+		return HeldGamepad(bindings.eGamepadButton);
 	}
 
 	// Combines the four configured free-camera KeyAction directions using
@@ -79,6 +96,8 @@ public:
 	// queries are automatically suppressed while keybind capture is active.
 	bool PressedKey(VirtualKey key) const;
 	bool HeldKey(VirtualKey key) const;
+	bool PressedGamepad(GamepadButtons eButton) const;
+	bool HeldGamepad(GamepadButtons eButton) const;
 	bool KeyboardPressed(int64_t iKey) const;
 	bool MousePressed(MouseButtons eButton) const;
 	bool GamepadPressed(GamepadButtons eButton) const;
@@ -89,10 +108,11 @@ private:
 
 	static constexpr uint8_t kuiFlagUserInterfaceOwnsKeyboard = 1ui32 << 0;
 	static constexpr uint8_t kuiFlagCaptureSuppressed         = 1ui32 << 1;
+	static constexpr uint8_t kuiFlagMenuVisible               = 1ui32 << 2;
 
 	const RawInput& mrCurrent;
 	const RawInput& mrPrevious;
-	uint8_t muiPollFlags = 0; // UI keyboard ownership + capture suppression bits
+	uint8_t muiPollFlags = 0;
 };
 
 class Input : public common::Singleton<Input>
@@ -101,25 +121,24 @@ public:
 
 	Input();
 
-	// Loads EngineKeybinds.bin and GameKeybinds.bin at startup and resolves any
-	// cross-domain duplicate keys (loaded file overrides default; engine wins
-	// tie between two loaded files with one kWarning).
+	// Loads Keybinds.bin at startup into the unified engine/game table; a missing or invalid file leaves defaults.
 	void LoadAllKeybinds();
+	void SaveAllKeybinds();
 
 	void BeginKeybindCapture(KeybindSlot slot);
 	void CancelKeybindCapture();
 	bool IsCapturingKeybind() const;
 	bool IsCapturingKeybind(KeybindSlot slot) const;
 
-	// Unbinds any previous owner across both engine and game tables, then
-	// assigns key (or VirtualKey::Unbound()) to slot.
+	// Unbinds any previous owner of the same device type across the unified table, then assigns the new binding.
 	void RebindSlot(KeybindSlot slot, VirtualKey key);
+	void RebindSlot(KeybindSlot slot, GamepadButtons eButton);
 
-	// Cancels active capture and resets both engine and game keybinds to defaults.
+	// Cancels active capture and resets all engine and game keybinds to defaults.
 	void ResetAllKeybinds();
 
-	// Keeps the opening key's WM_KEYDOWN and WM_SYSKEYDOWN repeats out of chat until release or focus loss.
-	VirtualKey mSuppressedChatOpenKey {};
+	// Keeps opening keys' WM_KEYDOWN and WM_SYSKEYDOWN repeats out of chat until individual release or focus loss.
+	VirtualKey mpSuppressedChatOpenKeys[kiKeyboardSlotsPerAction] {};
 
 private:
 
@@ -127,9 +146,10 @@ private:
 
 	enum class InputStateFlags : uint8_t
 	{
-		kScrollWheelInitialized = 1 << 0,
-		kGamepadMode            = 1 << 1,
-		kCapturingKeybind       = 1 << 2,
+		kScrollWheelInitialized         = 1 << 0,
+		kGamepadMode                    = 1 << 1,
+		kCapturingKeybind               = 1 << 2,
+		kWaitForCaptureGamepadARelease  = 1 << 3,
 	};
 
 	void BeginPoll(bool bLostFocus, bool bMenuVisible, MenuInput& rMenuInput, InputPoll& rInputPoll);
@@ -137,6 +157,7 @@ private:
 
 	RawInput mPreviousRawInput {};
 	KeybindSlot mCaptureSlot {};
+	GamepadButtons meSuppressedNavGamepadButton {};
 	common::Flags<InputStateFlags> mStateFlags {};
 };
 

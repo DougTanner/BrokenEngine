@@ -14,19 +14,39 @@ enum class GameKeyAction : uint8_t
 	kCount,
 };
 
+inline constexpr int64_t kiGameKeyActionBase = static_cast<int64_t>(engine::KeyAction::kCount);
+
+inline constexpr engine::ActionBindings kpDefaultGameKeybinds[static_cast<size_t>(GameKeyAction::kCount)]
+{
+	{.pKeys = {engine::VirtualKey::FromWin32(VK_TAB), engine::VirtualKey::Unbound()}, .eGamepadButton = {}}, // kToggleMap
+};
+
 // ADL customization point for engine::InputPoll::Pressed / Held.
-engine::VirtualKey KeybindFor(GameKeyAction eAction);
-void SetKeybind(GameKeyAction eAction, engine::VirtualKey key);
-void UnbindKey(engine::VirtualKey key);
+inline engine::ActionBindings KeybindsFor(GameKeyAction eAction)
+{
+	return engine::KeybindsAt(kiGameKeyActionBase + static_cast<int64_t>(eAction));
+}
 
 // UI enumeration for KeybindsScreen's flat list.
-std::span<const GameKeyAction> VisibleGameKeyActions();
-engine::KeybindRowInfo DescribeKeybind(GameKeyAction eAction);
+inline std::span<const GameKeyAction> VisibleGameKeyActions()
+{
+	static constexpr GameKeyAction kpActions[]
+	{
+		GameKeyAction::kToggleMap,
+	};
+	static_assert(std::size(kpActions) == static_cast<size_t>(GameKeyAction::kCount));
+	return kpActions;
+}
 
-// Binary persistence uses kpcGameKeybindsPath and GameKeybindsFile::kiVersion.
-bool LoadGameKeybinds();
-void SaveGameKeybinds();
-void ResetGameKeybinds();
+inline engine::KeybindRowInfo DescribeKeybind(GameKeyAction eAction)
+{
+	return engine::KeybindRowInfo
+	{
+		.iActionIndex = kiGameKeyActionBase + static_cast<int64_t>(eAction),
+		.pcId = "KeybindToggleMap",
+		.label = U"TOGGLE MAP",
+	};
+}
 
 } // namespace game
 

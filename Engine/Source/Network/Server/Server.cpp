@@ -28,10 +28,80 @@ static_assert(kiCoordinateSlots <= NetworkManager::kiMaximumEnetCoordinateSlots,
 constexpr std::chrono::seconds kBudgetStallGrace = 1s;
 
 constexpr std::chrono::seconds kDesynchronizationDiagnosticCooldown = 2s;
+constexpr std::chrono::seconds kPlayerNameSaveCooldown = 1s;
 
 // Per-client chat token bucket: a burst of five messages, then one per second of steady_clock time.
 constexpr float kfChatTokenBurst = 5.0f;
 constexpr float kfChatTokensPerSecond = 1.0f;
+
+struct PlayerNameFile
+{
+	static constexpr int64_t kiVersion = 1;
+	char pcName[NetworkMessages::ClientSetPlayerNameMessage::kiMaxNameBytes + 1] {};
+};
+static_assert(std::is_trivially_copyable_v<PlayerNameFile>, "PlayerNameFile must stay trivially copyable for WriteVersionedFile");
+
+static void FormatPlayerNameFilename(std::span<char> buffer, const ClientGuid& rGuid)
+{
+	std::format_to_n(buffer.data(), std::ssize(buffer) - 1, "PlayerName-{:016X}{:016X}.bin", rGuid.uiHigh, rGuid.uiLow);
+}
+
+static void LoadPlayerName(const ClientGuid& rGuid, char (&rpcOutName)[NetworkMessages::ClientSetPlayerNameMessage::kiMaxNameBytes + 1])
+{
+	rpcOutName[0] = '\0';
+
+	// Heap: std::filesystem::path and std::fstream allocate
+	ScopedSuppressAllocationTracking suppress;
+	char pcFilename[64] {};
+	FormatPlayerNameFilename(pcFilename, rGuid);
+	std::fstream fileStream(gpFileManager->GetFilePath(std::filesystem::path(pcFilename)), std::ios::in | std::ios::binary);
+	if (!fileStream.is_open())
+	{
+		return;
+	}
+
+	int64_t iVersion = 0;
+	int64_t iSize = 0;
+	bool bHeaderValid = ReadAndValidateVersionHeader<PlayerNameFile>(fileStream, iVersion, iSize);
+	if (!bHeaderValid || !fileStream.good())
+	{
+		LOG(kNetwork, kWarning, "LoadPlayerName Invalid player name file (header version {} size {}): {}", iVersion, iSize, pcFilename);
+		return;
+	}
+
+	PlayerNameFile loaded {};
+	common::Read(fileStream, loaded);
+	if (fileStream.gcount() != static_cast<std::streamsize>(sizeof(PlayerNameFile)) || fileStream.fail() || fileStream.peek() != std::char_traits<char>::eof())
+	{
+		LOG(kNetwork, kWarning, "LoadPlayerName Invalid player name file (payload size): {}", pcFilename);
+		return;
+	}
+
+	const char* pcEnd = static_cast<const char*>(std::memchr(loaded.pcName, '\0', sizeof(loaded.pcName)));
+	if (pcEnd == nullptr)
+	{
+		LOG(kNetwork, kWarning, "LoadPlayerName Invalid player name file (missing terminator): {}", pcFilename);
+		return;
+	}
+	bool bHasNonzeroPadding = std::ranges::any_of(std::span<const char>(pcEnd + 1, std::end(loaded.pcName)), [](char cByte)
+	{
+		return cByte != '\0';
+	});
+	if (bHasNonzeroPadding)
+	{
+		LOG(kNetwork, kWarning, "LoadPlayerName Invalid player name file (nonzero padding): {}", pcFilename);
+		return;
+	}
+	std::string_view name(loaded.pcName, static_cast<size_t>(pcEnd - loaded.pcName));
+	if (!IsValidPlayerName(name))
+	{
+		LOG(kNetwork, kWarning, "LoadPlayerName Invalid player name file (invalid name): {}", pcFilename);
+		return;
+	}
+
+	std::memcpy(rpcOutName, name.data(), name.size());
+	rpcOutName[name.size()] = '\0';
+}
 
 Server::Server(int64_t iPort)
 : common::Singleton<Server>(gpServer, this)
@@ -319,6 +389,9 @@ void Server::Receive(std::span<const uint8_t> packetData, ENetPeer* pPeer)
 			case PacketType::kClientChat:
 				ClientChat(packetData, *pClient);
 				break;
+			case PacketType::kClientSetPlayerName:
+				ClientSetPlayerName(packetData, *pClient);
+				break;
 			case PacketType::kClientPauseRequest:
 			{
 				NetworkMessages::ClientPauseRequestMessage message {};
@@ -594,7 +667,19 @@ void Server::ClientChat(std::span<const uint8_t> packetData, ClientConnection& r
 	}
 	rClient.fChatTokens -= 1.0f;
 
-	// The text view points into packetData, which stays valid for the whole Receive call.
+	char pcLine[NetworkMessages::ServerChatMessage::kiMaxLineBytes + 1] {};
+	int64_t iLineLength = 0;
+	if (rClient.pcPlayerName[0] != '\0')
+	{
+		iLineLength = std::snprintf(pcLine, sizeof(pcLine), "%s: %.*s", rClient.pcPlayerName, static_cast<int>(message.text.size()), message.text.data());
+	}
+	else
+	{
+		iLineLength = std::snprintf(pcLine, sizeof(pcLine), "Player %lld: %.*s", rClient.iClientId, static_cast<int>(message.text.size()), message.text.data());
+	}
+	ASSERT(iLineLength > 0 && iLineLength < std::ssize(pcLine));
+	std::string_view line(pcLine, static_cast<size_t>(iLineLength));
+
 	for (const ClientConnection& rRecipient : mClients)
 	{
 		if (!rRecipient.bHandshakeComplete)
@@ -604,9 +689,79 @@ void Server::ClientChat(std::span<const uint8_t> packetData, ClientConnection& r
 
 		common::Workbuffer& rWorkbuffer = common::gpThreadLocal->mWorkbuffer;
 		common::ScopedWorkbufferArena scopedWorkbufferArena = rWorkbuffer.Push();
-		NetworkMessages::ServerChatMessage relay {.iSenderId = rClient.iClientId, .text = message.text};
+		NetworkMessages::ServerChatMessage relay {.text = line};
 		NetworkMessages::Write(rWorkbuffer, relay);
 		NetworkManager::SendPacket(rRecipient.pPeer, NetworkManager::kiChannelReliable, rWorkbuffer, ENET_PACKET_FLAG_RELIABLE);
+	}
+}
+
+void Server::ClientSetPlayerName(std::span<const uint8_t> packetData, ClientConnection& rClient)
+{
+	NetworkMessages::ClientSetPlayerNameMessage message {};
+	NetworkMessages::Read(packetData, message);
+	if (!IsValidPlayerName(message.name))
+	{
+		NetworkMessages::ThrowCorruptStream("Server::ClientSetPlayerName");
+	}
+
+	if (rClient.pcPendingPlayerName[0] == '\0' && std::string_view(rClient.pcPlayerName) == message.name)
+	{
+		return;
+	}
+
+	std::memcpy(rClient.pcPendingPlayerName, message.name.data(), message.name.size());
+	rClient.pcPendingPlayerName[message.name.size()] = '\0';
+}
+
+void Server::ServicePendingPlayerNames()
+{
+	bool bSentAny = false;
+	for (ClientConnection& rClient : mClients)
+	{
+		if (rClient.pcPendingPlayerName[0] == '\0')
+		{
+			continue;
+		}
+		std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+		if (now < rClient.playerNameSaveDeadline)
+		{
+			continue;
+		}
+
+		rClient.playerNameSaveDeadline = now + kPlayerNameSaveCooldown;
+
+		PlayerNameFile file {};
+		std::string_view pendingName(rClient.pcPendingPlayerName);
+		std::memcpy(file.pcName, pendingName.data(), pendingName.size());
+
+		char pcFilename[64] {};
+		FormatPlayerNameFilename(pcFilename, rClient.clientGuid);
+
+		bool bWritten = false;
+		{
+			// Heap: std::filesystem::path and std::fstream allocate
+			ScopedSuppressAllocationTracking suppress;
+			bWritten = WriteVersionedFile(std::filesystem::path(pcFilename), file);
+		}
+		if (bWritten)
+		{
+			std::memcpy(rClient.pcPlayerName, pendingName.data(), pendingName.size());
+			rClient.pcPlayerName[pendingName.size()] = '\0';
+			LOG(kNetwork, kInfo, "Server::ServicePendingPlayerNames Client: {} Name: {}", rClient.iClientId, rClient.pcPlayerName);
+		}
+		else
+		{
+			LOG(kNetwork, kWarning, "Server::ServicePendingPlayerNames Write failed Client: {} File: {}", rClient.iClientId, pcFilename);
+		}
+
+		rClient.pcPendingPlayerName[0] = '\0';
+		SendPlayerName(rClient.pPeer, rClient.pcPlayerName);
+		bSentAny = true;
+	}
+
+	if (bSentAny)
+	{
+		Flush();
 	}
 }
 
@@ -656,7 +811,7 @@ void Server::ClientHello(std::span<const uint8_t> packetData, ClientConnection& 
 	if (rClient.bHandshakeComplete)
 	{
 		LOG(kNetwork, kInfo, "Server::ClientHello Replay Client: {} GUID: {} {}", rClient.iClientId, rClient.clientGuid.uiHigh, rClient.clientGuid.uiLow);
-		SendConnectionResponse(rClient.pPeer, true, nullptr, &rClient.clientGuid);
+		SendConnectionResponse(rClient.pPeer, true, nullptr, &rClient.clientGuid, rClient.pcPlayerName);
 		SendTimespeedUpdate(rClient.pPeer, game::gpGame->mTimeStep.miTimeMultiply, game::gpGame->mTimeStep.miTimeDivide, game::gpGame->mGameFlags & GameFlags::kPaused);
 		return;
 	}
@@ -679,7 +834,8 @@ void Server::ClientHello(std::span<const uint8_t> packetData, ClientConnection& 
 		}
 	}
 
-	if ((clientGuid.uiHigh == 0 && clientGuid.uiLow == 0))
+	bool bMintedGuid = (clientGuid.uiHigh == 0 && clientGuid.uiLow == 0);
+	if (bMintedGuid)
 	{
 		::UUID uuid;
 		[[maybe_unused]] int64_t iRpcStatus = UuidCreate(&uuid); // RPC_S_UUID_LOCAL_ONLY still yields a usable UUID
@@ -689,9 +845,13 @@ void Server::ClientHello(std::span<const uint8_t> packetData, ClientConnection& 
 
 	rClient.bHandshakeComplete = true;
 	rClient.clientGuid = clientGuid;
+	if (!bMintedGuid)
+	{
+		LoadPlayerName(clientGuid, rClient.pcPlayerName);
+	}
 
 	LOG(kNetwork, kInfo, "Server::ClientHello Accepted Client: {} GUID: {} {}", rClient.iClientId, clientGuid.uiHigh, clientGuid.uiLow);
-	SendConnectionResponse(rClient.pPeer, true, nullptr, &clientGuid);
+	SendConnectionResponse(rClient.pPeer, true, nullptr, &clientGuid, rClient.pcPlayerName);
 
 	SendTimespeedUpdate(rClient.pPeer, game::gpGame->mTimeStep.miTimeMultiply, game::gpGame->mTimeStep.miTimeDivide, game::gpGame->mGameFlags & GameFlags::kPaused);
 }
@@ -872,7 +1032,7 @@ void Server::ClientCrashReport(std::span<const uint8_t> packetData, ClientConnec
 	gpCrashReportPoster->PostAsync(gpFileManager->GetFilePath(pcFilename));
 }
 
-void Server::SendConnectionResponse(ENetPeer* pPeer, bool bAccepted, const char* pcMessage, const ClientGuid* pGloballyUniqueIdentifier)
+void Server::SendConnectionResponse(ENetPeer* pPeer, bool bAccepted, const char* pcMessage, const ClientGuid* pGloballyUniqueIdentifier, std::string_view playerName)
 {
 	common::Workbuffer& rWorkbuffer = common::gpThreadLocal->mWorkbuffer;
 	common::ScopedWorkbufferArena scopedWorkbufferArena = rWorkbuffer.Push();
@@ -884,8 +1044,20 @@ void Server::SendConnectionResponse(ENetPeer* pPeer, bool bAccepted, const char*
 		.uiDebugInput = static_cast<uint8_t>(kbDebugInput ? 1 : 0),
 		.uiReplaying = static_cast<uint8_t>(game::gpGame->mbReplaying ? 1 : 0),
 		.guid = (pGloballyUniqueIdentifier != nullptr) ? *pGloballyUniqueIdentifier : ClientGuid {},
+		.playerName = playerName,
 		.rejectionMessage = (!bAccepted && pcMessage != nullptr) ? pcMessage : "",
 	};
+	NetworkMessages::Write(rWorkbuffer, message);
+
+	NetworkManager::SendPacket(pPeer, NetworkManager::kiChannelReliable, rWorkbuffer, ENET_PACKET_FLAG_RELIABLE);
+}
+
+void Server::SendPlayerName(ENetPeer* pPeer, std::string_view name)
+{
+	common::Workbuffer& rWorkbuffer = common::gpThreadLocal->mWorkbuffer;
+	common::ScopedWorkbufferArena scopedWorkbufferArena = rWorkbuffer.Push();
+
+	NetworkMessages::ServerPlayerNameMessage message {.name = name};
 	NetworkMessages::Write(rWorkbuffer, message);
 
 	NetworkManager::SendPacket(pPeer, NetworkManager::kiChannelReliable, rWorkbuffer, ENET_PACKET_FLAG_RELIABLE);

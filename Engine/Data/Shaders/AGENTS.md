@@ -51,12 +51,15 @@ terminology.
   west, north, south. The consuming helpers in `ShaderFunctions.h` read them
   that way: slot 0 is weighted by a surface normal pointing +x (east), slot 1 by
   -x (west), slot 2 by +y (north), and slot 3 by -y (south).
-- Every depositor packs the direction the light arrives from, so slot 0 fills
-  when the light source lies east of the receiving texel. Offset-based
-  depositors (`Lighting/AreaLight.frag`, `Lighting/PointLight.frag`) pack the
-  light-center-to-fragment offset as `(-x, +x, -y, +y)`; the surface-normal
-  depositor (`Objects/HexShieldLighting.frag`) packs its projected blended
-  normal the same way.
+- Every depositor packs the direction the light arrives from with `cos^2` lobe
+  weights, so slot 0 fills when the light source lies east of the receiving
+  texel (each deposit shader owns its degenerate-direction fallback).
+  Offset-based depositors (`Lighting/AreaLight.frag`,
+  `Lighting/PointLight.frag`) pack the light-center-to-fragment offset as
+  `(-x, +x, -y, +y)`; the surface-normal depositor
+  (`Objects/HexShieldLighting.frag`) packs its projected blended normal the same
+  way. `Lighting/LightingSpread.frag` and `Lighting/LightCombine.comp` rely on
+  this `cos^2` encoding for arrival-direction reconstruction.
 - Directional lighting uses four EWNS channels. Light-source deposits derive
   directional weights from world-space source offsets; surface-normal deposits
   use the projected blended normal. Keep the documented epsilon fallbacks at

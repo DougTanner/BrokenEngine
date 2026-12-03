@@ -40,12 +40,6 @@ struct Claim
 	nlohmann::json json;
 };
 
-static void TrimLineEnding(std::string& rValue)
-{
-	while (!rValue.empty() && (rValue.back() == '\r' || rValue.back() == '\n')) rValue.pop_back();
-}
-
-
 static bool IsLowerHex(std::string_view text, int64_t iLength)
 {
 	return std::cmp_equal(text.size(), iLength) && std::all_of(text.begin(), text.end(), [](char cValue)
@@ -384,7 +378,7 @@ static std::optional<std::wstring> ResolveGitCommonDirectory(const std::filesyst
 	{
 		return std::nullopt;
 	}
-	TrimLineEnding(*optionalCommonDirectory);
+	*optionalCommonDirectory = TrimLineEndings(std::move(*optionalCommonDirectory));
 	return coordination::CanonicalizeDirectoryPath(Utf8ToWide(*optionalCommonDirectory));
 }
 
@@ -395,7 +389,7 @@ static std::optional<std::string> ResolveGitBranch(const std::filesystem::path& 
 	{
 		return std::nullopt;
 	}
-	TrimLineEnding(*optionalBranch);
+	*optionalBranch = TrimLineEndings(std::move(*optionalBranch));
 	if (optionalBranch->empty())
 	{
 		return std::nullopt;
@@ -410,7 +404,7 @@ static std::optional<std::string> ResolvePrimaryBranch(std::wstring_view reposit
 	{
 		return std::nullopt;
 	}
-	TrimLineEnding(*optionalBranch);
+	*optionalBranch = TrimLineEndings(std::move(*optionalBranch));
 	if (optionalBranch->empty())
 	{
 		return std::nullopt;
@@ -425,7 +419,7 @@ static std::optional<std::string> ResolvePrimaryReference(std::wstring_view repo
 	{
 		return std::nullopt;
 	}
-	TrimLineEnding(*optionalReference);
+	*optionalReference = TrimLineEndings(std::move(*optionalReference));
 	if (!optionalReference->starts_with("refs/heads/") || optionalReference->size() == std::string_view("refs/heads/").size())
 	{
 		return std::nullopt;
@@ -440,7 +434,7 @@ static std::optional<std::string> ResolveCommit(const std::filesystem::path& rWo
 	{
 		return std::nullopt;
 	}
-	TrimLineEnding(*optionalCommit);
+	*optionalCommit = TrimLineEndings(std::move(*optionalCommit));
 	return IsLowerHex(*optionalCommit, 40) ? optionalCommit : std::nullopt;
 }
 
@@ -451,7 +445,7 @@ static std::optional<std::string> ResolveRepositoryCommit(std::wstring_view repo
 	{
 		return std::nullopt;
 	}
-	TrimLineEnding(*optionalCommit);
+	*optionalCommit = TrimLineEndings(std::move(*optionalCommit));
 	return IsLowerHex(*optionalCommit, 40) ? optionalCommit : std::nullopt;
 }
 
@@ -555,7 +549,7 @@ static bool FindPrivateProjectRepositories(const std::filesystem::path& rWorktre
 		{
 			return false;
 		}
-		TrimLineEnding(*optionalToplevel);
+		*optionalToplevel = TrimLineEndings(std::move(*optionalToplevel));
 		std::optional<std::wstring> optionalToplevelDirectory = coordination::CanonicalizeDirectoryPath(Utf8ToWide(*optionalToplevel));
 		if (!optionalToplevelDirectory)
 		{

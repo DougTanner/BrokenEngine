@@ -13,11 +13,11 @@ command-buffer recording belongs to
   recreation recreates the grid and textures together.
 - Water quality selects wave bands without changing their tuned counts: Low
   issues no compute work and keeps the vertex stage flat without sampling
-  displacement textures; Medium runs `WaterDisplacement.comp` for the
-  low-frequency Gerstner band, writing displacement and normals into
-  `displacementImage` and `normalImage` (`shaders::kVkFormatWaterDisplacement`
-  in `ShaderLayoutsBase.h`); High adds the medium-frequency FFT band when medium
-  waves are enabled.
+  displacement textures; above Low, `WaterDisplacement.comp` runs the
+  low-frequency Gerstner band (writing `displacementImage` and `normalImage`,
+  `shaders::kVkFormatWaterDisplacement` in `ShaderLayoutsBase.h`), and
+  `WaterFftActiveCascadeCount` selects which cascades of the medium-frequency
+  FFT band are recorded, with presets applied by `ApplyWaterLevel`.
 - Low-frequency Gerstner amplitudes come directly from the base values in
   `MainLayout.pf4LowWavesTwo[i].y`; displacement applies no depth-based
   Green's-law shoaling multiplier.
@@ -49,14 +49,20 @@ command-buffer recording belongs to
   (`WaterFftSpectrum.comp`, `WaterFftTimeStep.comp`, `WaterFftInverse.comp`,
   `WaterFftMerge.comp`) evaluates H0 spectra only when dirty, time-evolves the
   Hermitian spectrum, runs horizontal and vertical Stockham radix-2 IFFTs, and
-  merges displacement and derivatives into mipmapped per-cascade outputs.
+  merges displacement and derivatives into mipmapped per-cascade outputs. All
+  four compute shaders query each cascade's power-of-two resolution (up to
+  `shaders::kiWaterFftMaxSize`) from their bound storage image via `imageSize`;
+  `WaterFftInverse.comp` keeps a `kiWaterFftMaxSize`-thread workgroup so every
+  invocation reaches every `barrier()` while `bActive` gates lane work.
   `WaterFftSpectrum.comp` relies on CPU-clamped
   `MainLayout.fWaterFftDirectionalSpread` (`PopulateWaterFft` in
   `WaterFftUniforms.cpp`). The two shader-side FFT sampling gates are distinct:
   `WaterDisplacement.comp` displacement sampling requires positive
   `MainLayout.fWaterMediumAmplitudeScale` and shore medium weight, and
   `Water.frag` per-pixel normal reconstruction requires positive
-  `fWaterMediumAmplitudeScale` and `fWaterMediumNormalBlend`; CPU indirect
+  `fWaterMediumAmplitudeScale` and `fWaterMediumNormalBlend`; both loops skip
+  inactive cascades dynamically uniformly via
+  `MainLayout.pfWaterFftCascadeWeight` (`ShaderMainLayout.h`). CPU indirect
   compute dispatch and zero-fade publication belong to
   [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
 

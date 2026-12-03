@@ -86,8 +86,8 @@ public:
 	Texture mWaterDisplacementTexture;
 	Texture mWaterDisplacementNormalTexture;
 
-	// 3-cascade 256x256 GPU FFT medium-wave textures: compute-only RGBA32F H0/scratch stay in GENERAL;
-	// 9-mip RGBA16F Displacement/Derivatives write mip 0 via mStorageVkImageView and blit mips 1..8 in place.
+	// GPU FFT medium-wave textures (per-cascade power-of-two resolution): compute-only RGBA32F H0/scratch
+	// stay in GENERAL (1 mip); RGBA16F Displacement/Derivatives write mip 0 via mStorageVkImageView and blit remaining mips in place.
 	Texture mpWaterFftH0Textures[shaders::kiWaterFftCascadeCount];
 	Texture mpWaterFftScratchATextures[shaders::kiWaterFftCascadeCount][2];
 	Texture mpWaterFftScratchBTextures[shaders::kiWaterFftCascadeCount][2];

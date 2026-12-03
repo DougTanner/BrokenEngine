@@ -13,7 +13,7 @@ public:
 
 	static constexpr int64_t kiMaxRowCount = 32;
 
-	float mpfBindButtonHoverAnimations[kiMaxRowCount] {};
+	float mpfBindButtonHoverAnimations[kiMaxRowCount][kiSlotsPerAction] {};
 	float mfDefaultsHoverAnimation = 0.0f;
 	float mfBackHoverAnimation = 0.0f;
 };

@@ -75,6 +75,14 @@ public:
 	void CreatePipelineHexShields(common::crc_t crc, std::string_view name);
 	void CreatePipelineHexShieldsLighting(common::crc_t crc, std::string_view name);
 	void UpdateAllModelPipelineDescriptors(int64_t iCommandBuffer, int64_t iBinding, Buffer* pBuffer);
+	bool HasLightingDeposits() const;
+
+	static constexpr DynamicPipelineType kpeLightingDepositPipelineTypes[] =
+	{
+		kDynamicPipelineLighting,
+		kDynamicPipelineAxisAlignedLighting,
+		kDynamicPipelineHexShieldsLighting,
+	};
 
 	std::vector<std::unique_ptr<Pipeline>> mPipelines;
 	std::vector<std::unique_ptr<ModelPipeline>> mModelPipelines;

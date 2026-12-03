@@ -14,36 +14,54 @@ namespace engine
 
 constexpr float kfKeybindsMaximumHeightFraction = 0.9f;
 constexpr float kfKeybindColumnGutterPixels = 80.0f;
-constexpr float kfKeybindButtonMinimumWidthPixels = 480.0f;
+constexpr float kfKeybindKeyboardButtonMinimumWidthPixels = 360.0f;
+constexpr float kfKeybindGamepadButtonMinimumWidthPixels = 320.0f;
 
 static_assert(static_cast<int64_t>(KeyAction::kCount) + static_cast<int64_t>(game::GameKeyAction::kCount) <= KeybindsScreen::kiMaxRowCount, "KeybindsScreen::kiMaxRowCount too small");
 
-static void RenderKeybindRow(const KeybindRowInfo& rRow, float fBindButtonWidth, float& rfHoverAnimation, common::Workbuffer& rWorkbuffer)
+static void RenderKeybindCell(const KeybindRowInfo& rRow, KeybindSlotKind eKind, const char* pcSlotSuffix, StandardString ePromptString, std::string_view bindingName, float fButtonWidth, float& rfHoverAnimation, common::Workbuffer& rWorkbuffer)
 {
+	KeybindSlot slot {.iActionIndex = rRow.iActionIndex, .eKind = eKind};
+	bool bCapturing = gpInput->IsCapturingKeybind(slot);
+	char pcButtonLabel[128] {};
+	// Use ### so the ImGui ID depends only on the slot suffix and stays stable across rebinds and capture prompts.
+	if (bCapturing)
+	{
+		common::ScopedWorkbufferAllocation<char*> promptUtf8 = AppendUtf8(rWorkbuffer, TranslatedString(ePromptString));
+		std::snprintf(pcButtonLabel, sizeof(pcButtonLabel), "%s###%s_%s", promptUtf8.mpData, rRow.pcId, pcSlotSuffix);
+	}
+	else
+	{
+		std::snprintf(pcButtonLabel, sizeof(pcButtonLabel), "%.*s###%s_%s", static_cast<int>(bindingName.size()), bindingName.data(), rRow.pcId, pcSlotSuffix);
+	}
+
+	if (MenuButton(pcButtonLabel, ImVec2(fButtonWidth, 0.0f), rfHoverAnimation, bCapturing))
+	{
+		gpInput->BeginKeybindCapture(slot);
+	}
+}
+
+static void RenderKeybindRow(const KeybindRowInfo& rRow, float fKeyboardButtonWidth, float fGamepadButtonWidth, float (&rpHoverAnimations)[kiSlotsPerAction], common::Workbuffer& rWorkbuffer)
+{
+	ActionBindings bindings = KeybindsAt(rRow.iActionIndex);
+
 	ImGui::TableNextRow();
 	ImGui::TableNextColumn();
 	ImGui::AlignTextToFramePadding();
 	ImGui::TextUnformatted(AppendUtf8(rWorkbuffer, rRow.label).mpData);
 
+	char pcName[64] {};
+
 	ImGui::TableNextColumn();
+	RenderKeybindCell(rRow, KeybindSlotKind::kPrimaryKeyboard, "Primary", StandardString::kStringPressKey, FormatVirtualKeyName(bindings.pKeys[0], pcName), fKeyboardButtonWidth, rpHoverAnimations[0], rWorkbuffer);
 
-	bool bCapturing = gpInput->IsCapturingKeybind(rRow.slot);
-	char pcButtonLabel[128] {};
-	if (bCapturing)
-	{
-		common::ScopedWorkbufferAllocation<char*> pressKeyUtf8 = AppendUtf8(rWorkbuffer, TranslatedString(StandardString::kStringPressKey));
-		std::snprintf(pcButtonLabel, sizeof(pcButtonLabel), "%s##%s", pressKeyUtf8.mpData, rRow.pcId);
-	}
-	else
-	{
-		char pcKeyName[64] {};
-		std::string_view keyName = FormatVirtualKeyName(rRow.key, pcKeyName);
-		std::snprintf(pcButtonLabel, sizeof(pcButtonLabel), "%.*s##%s", static_cast<int>(keyName.size()), keyName.data(), rRow.pcId);
-	}
+	ImGui::TableNextColumn();
+	RenderKeybindCell(rRow, KeybindSlotKind::kSecondaryKeyboard, "Secondary", StandardString::kStringPressKey, FormatVirtualKeyName(bindings.pKeys[1], pcName), fKeyboardButtonWidth, rpHoverAnimations[1], rWorkbuffer);
 
-	if (MenuButton(pcButtonLabel, ImVec2(fBindButtonWidth, 0.0f), rfHoverAnimation, bCapturing))
+	ImGui::TableNextColumn();
+	if (IsGamepadBindableAction(rRow.iActionIndex))
 	{
-		gpInput->BeginKeybindCapture(rRow.slot);
+		RenderKeybindCell(rRow, KeybindSlotKind::kGamepad, "Gamepad", StandardString::kStringPressButton, FormatGamepadButtonName(bindings.eGamepadButton, pcName), fGamepadButtonWidth, rpHoverAnimations[2], rWorkbuffer);
 	}
 }
 
@@ -62,7 +80,7 @@ void KeybindsScreen::Render()
 	ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f), ImVec2(rInputOutput.DisplaySize.x, rInputOutput.DisplaySize.y * kfKeybindsMaximumHeightFraction));
 
 	ScopedMenuFont menuFont;
-	ImGui::Begin("KeybindsMenu", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize);
+	ImGui::Begin("KeybindsMenu", nullptr, ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_HorizontalScrollbar);
 
 	gpImGuiManager->RegisterOpaqueRectangle(ImGui::GetWindowPos(), ImGui::GetWindowSize());
 
@@ -88,22 +106,34 @@ void KeybindsScreen::Render()
 	}
 	fActionColumnWidth += kfKeybindColumnGutterPixels * UiScale();
 
-	// Fixed bind-button width independent of the current key text so clicking or rebinding never reflows the column.
-	float fBindButtonWidth = std::max(MenuButtonsWidth({TranslatedString(StandardString::kStringPressKey), TranslatedString(StandardString::kStringUnbound)}), kfKeybindButtonMinimumWidthPixels * UiScale());
+	// Fixed bind-button widths independent of current binding text so clicking or rebinding never reflows columns.
+	float fKeyboardButtonWidth = std::max(MenuButtonsWidth({TranslatedString(StandardString::kStringPressKey), TranslatedString(StandardString::kStringUnbound), TranslatedString(StandardString::kStringPrimary), TranslatedString(StandardString::kStringSecondary)}), kfKeybindKeyboardButtonMinimumWidthPixels * UiScale());
+	float fGamepadButtonWidth = std::max(MenuButtonsWidth({TranslatedString(StandardString::kStringPressButton), TranslatedString(StandardString::kStringUnbound), TranslatedString(StandardString::kStringGamepad)}), kfKeybindGamepadButtonMinimumWidthPixels * UiScale());
 
-	if (ImGui::BeginTable("KeybindsTable", 2, ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoSavedSettings))
+	if (ImGui::BeginTable("KeybindsTable", 4, ImGuiTableFlags_NoPadOuterX | ImGuiTableFlags_NoSavedSettings | ImGuiTableFlags_NoKeepColumnsVisible | ImGuiTableFlags_NoHostExtendX))
 	{
 		ImGui::TableSetupColumn("KeybindAction", ImGuiTableColumnFlags_WidthFixed, fActionColumnWidth);
-		ImGui::TableSetupColumn("KeybindKey", ImGuiTableColumnFlags_WidthFixed, fBindButtonWidth);
+		ImGui::TableSetupColumn("KeybindPrimary", ImGuiTableColumnFlags_WidthFixed, fKeyboardButtonWidth);
+		ImGui::TableSetupColumn("KeybindSecondary", ImGuiTableColumnFlags_WidthFixed, fKeyboardButtonWidth);
+		ImGui::TableSetupColumn("KeybindGamepad", ImGuiTableColumnFlags_WidthFixed, fGamepadButtonWidth);
+
+		ImGui::TableNextRow();
+		ImGui::TableNextColumn();
+		ImGui::TableNextColumn();
+		ImGui::TextUnformatted(AppendUtf8(rWorkbuffer, TranslatedString(StandardString::kStringPrimary)).mpData);
+		ImGui::TableNextColumn();
+		ImGui::TextUnformatted(AppendUtf8(rWorkbuffer, TranslatedString(StandardString::kStringSecondary)).mpData);
+		ImGui::TableNextColumn();
+		ImGui::TextUnformatted(AppendUtf8(rWorkbuffer, TranslatedString(StandardString::kStringGamepad)).mpData);
 
 		int64_t iRowIndex = 0;
 		for (KeyAction eAction : engineActions)
 		{
-			RenderKeybindRow(DescribeKeybind(eAction), fBindButtonWidth, mpfBindButtonHoverAnimations[iRowIndex++], rWorkbuffer);
+			RenderKeybindRow(DescribeKeybind(eAction), fKeyboardButtonWidth, fGamepadButtonWidth, mpfBindButtonHoverAnimations[iRowIndex++], rWorkbuffer);
 		}
 		for (game::GameKeyAction eAction : gameActions)
 		{
-			RenderKeybindRow(game::DescribeKeybind(eAction), fBindButtonWidth, mpfBindButtonHoverAnimations[iRowIndex++], rWorkbuffer);
+			RenderKeybindRow(game::DescribeKeybind(eAction), fKeyboardButtonWidth, fGamepadButtonWidth, mpfBindButtonHoverAnimations[iRowIndex++], rWorkbuffer);
 		}
 
 		ImGui::EndTable();

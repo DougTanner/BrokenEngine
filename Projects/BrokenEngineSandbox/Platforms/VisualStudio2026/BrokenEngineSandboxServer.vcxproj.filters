@@ -282,10 +282,10 @@
     <ClInclude Include="..\..\..\..\Common\StringUtils.h">
       <Filter>Common</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\..\Common\TextureFormat.h">
+    <ClInclude Include="..\..\..\..\Common\ScopedLambda.h">
       <Filter>Common</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\..\Common\ScopedLambda.h">
+    <ClInclude Include="..\..\..\..\Common\ProcessPriority.h">
       <Filter>Common</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\Common\Sha256Hasher.h">
@@ -650,9 +650,6 @@
     <ClCompile Include="..\..\..\..\Common\StringUtils.cpp">
       <Filter>Common</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\Common\TextureFormat.cpp">
-      <Filter>Common</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\..\..\Common\WindowsUtils.cpp">
       <Filter>Common</Filter>
     </ClCompile>
@@ -759,9 +756,6 @@
       <Filter>Engine\Agent</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\Agent\AgentCommandsShared.cpp">
-      <Filter>Engine\Agent</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\..\..\Engine\Source\Agent\AgentUiRegistryServerStubs.cpp">
       <Filter>Engine\Agent</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\Agent\Commands\ReplayHarnessRigs.cpp">

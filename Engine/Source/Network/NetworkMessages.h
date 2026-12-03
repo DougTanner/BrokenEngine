@@ -125,7 +125,7 @@ public:
 		mrWorkbuffer.Append(rValue);
 	}
 
-	void ConnectionResponseTail(const uint8_t& ruiAccepted, const uint8_t& ruiDebugInput, const uint8_t& ruiReplaying, const ClientGuid& rGuid, const std::string_view& rRejectionMessage) const
+	void ConnectionResponseTail(const uint8_t& ruiAccepted, const uint8_t& ruiDebugInput, const uint8_t& ruiReplaying, const ClientGuid& rGuid, const std::string_view& rPlayerName, const std::string_view& rRejectionMessage) const
 	{
 		if (ruiAccepted != 0)
 		{
@@ -133,6 +133,7 @@ public:
 			Field(ruiReplaying);
 			Field(rGuid.uiHigh);
 			Field(rGuid.uiLow);
+			TrailingString(rPlayerName);
 		}
 		else
 		{
@@ -235,8 +236,9 @@ public:
 		mCursor.pCursor = mCursor.pEnd;
 	}
 
-	void ConnectionResponseTail(const uint8_t& ruiAccepted, uint8_t& ruiDebugInput, uint8_t& ruiReplaying, ClientGuid& rGuid, std::string_view& rRejectionMessage)
+	void ConnectionResponseTail(const uint8_t& ruiAccepted, uint8_t& ruiDebugInput, uint8_t& ruiReplaying, ClientGuid& rGuid, std::string_view& rPlayerName, std::string_view& rRejectionMessage)
 	{
+		rPlayerName = {};
 		rRejectionMessage = {};
 		if (!mbValid)
 		{
@@ -249,6 +251,7 @@ public:
 			Field(ruiReplaying);
 			Field(rGuid.uiHigh);
 			Field(rGuid.uiLow);
+			TrailingString(rPlayerName);
 			return;
 		}
 
@@ -436,6 +439,7 @@ struct ServerConnectionResponseMessage
 	uint8_t uiDebugInput = 0;
 	uint8_t uiReplaying = 0; // server mbReplaying (0 or 1) when it accepted the client
 	ClientGuid guid {};
+	std::string_view playerName;
 	std::string_view rejectionMessage;
 
 	template <typename TVISITOR>
@@ -444,7 +448,7 @@ struct ServerConnectionResponseMessage
 		rVisitor.Type(keType);
 		rVisitor.Field(rMessage.uiLoadGeneration);
 		rVisitor.Field(rMessage.uiAccepted);
-		rVisitor.ConnectionResponseTail(rMessage.uiAccepted, rMessage.uiDebugInput, rMessage.uiReplaying, rMessage.guid, rMessage.rejectionMessage);
+		rVisitor.ConnectionResponseTail(rMessage.uiAccepted, rMessage.uiDebugInput, rMessage.uiReplaying, rMessage.guid, rMessage.playerName, rMessage.rejectionMessage);
 	}
 };
 
@@ -600,16 +604,48 @@ struct ClientChatMessage
 struct ServerChatMessage
 {
 	static constexpr PacketType keType = PacketType::kServerChat;
+	// Fits both a custom name and the fallback "Player <int64_t>" prefix.
+	static constexpr int64_t kiMaxSenderNameBytes = 32;
+	static constexpr int64_t kiMaxLineBytes = kiMaxSenderNameBytes + 2 + ClientChatMessage::kiMaxTextBytes;
 
-	int64_t iSenderId = 0;
 	std::string_view text;
 
 	template <typename TVISITOR>
 	static void Visit(TVISITOR& rVisitor, ServerChatMessage& rMessage)
 	{
 		rVisitor.Type(keType);
-		rVisitor.Field(rMessage.iSenderId);
 		rVisitor.TrailingString(rMessage.text);
+	}
+};
+
+struct ClientSetPlayerNameMessage
+{
+	static constexpr PacketType keType = PacketType::kClientSetPlayerName;
+	static constexpr int64_t kiMaxNameBytes = 16;
+	static constexpr int64_t kiMinSize = kiPacketTypeSize + 1; // empty names are disallowed
+	static constexpr int64_t kiMaxSize = kiPacketTypeSize + kiMaxNameBytes;
+
+	std::string_view name;
+
+	template <typename TVISITOR>
+	static void Visit(TVISITOR& rVisitor, ClientSetPlayerNameMessage& rMessage)
+	{
+		rVisitor.Type(keType);
+		rVisitor.TrailingString(rMessage.name);
+	}
+};
+
+struct ServerPlayerNameMessage
+{
+	static constexpr PacketType keType = PacketType::kServerPlayerName;
+
+	std::string_view name;
+
+	template <typename TVISITOR>
+	static void Visit(TVISITOR& rVisitor, ServerPlayerNameMessage& rMessage)
+	{
+		rVisitor.Type(keType);
+		rVisitor.TrailingString(rMessage.name);
 	}
 };
 

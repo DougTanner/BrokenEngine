@@ -80,17 +80,12 @@ void CommandBufferRecordMain::RecordLightingDeposit(VkCommandBuffer vkCommandBuf
 		.pClearValues = pVkClearValues,
 	};
 	vkCmdBeginRenderPass(vkCommandBuffer, &vkRenderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
-	for (const auto& [rCrc, pPipeline] : gpPipelineManager->mDynamicPipelines.mpPipelineMaps[kDynamicPipelineLighting])
+	for (DynamicPipelineType eType : DynamicPipelines::kpeLightingDepositPipelineTypes)
 	{
-		pPipeline->RecordDrawIndirect(iCommandBuffer, vkCommandBuffer, {static_cast<float>(shaders::kiAreaSelectorLighting), 0.0f, 0.0f, 0.0f});
-	}
-	for (const auto& [rCrc, pPipeline] : gpPipelineManager->mDynamicPipelines.mpPipelineMaps[kDynamicPipelineAxisAlignedLighting])
-	{
-		pPipeline->RecordDrawIndirect(iCommandBuffer, vkCommandBuffer, {static_cast<float>(shaders::kiAreaSelectorLighting), 0.0f, 0.0f, 0.0f});
-	}
-	for (const auto& [rCrc, pPipeline] : gpPipelineManager->mDynamicPipelines.mpPipelineMaps[kDynamicPipelineHexShieldsLighting])
-	{
-		pPipeline->RecordDrawIndirect(iCommandBuffer, vkCommandBuffer, {static_cast<float>(shaders::kiAreaSelectorLighting), 0.0f, 0.0f, 0.0f});
+		for (const auto& [rCrc, pPipeline] : gpPipelineManager->mDynamicPipelines.mpPipelineMaps[eType])
+		{
+			pPipeline->RecordDrawIndirect(iCommandBuffer, vkCommandBuffer, {static_cast<float>(shaders::kiAreaSelectorLighting), 0.0f, 0.0f, 0.0f});
+		}
 	}
 	vkCmdEndRenderPass(vkCommandBuffer);
 	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerLightingDeposit);
@@ -145,9 +140,10 @@ void CommandBufferRecordMain::RecordLightingSpreadPipeline(VkCommandBuffer vkCom
 				.clearValueCount = static_cast<uint32_t>(std::size(pVkSpreadClearValues)),
 				.pClearValues = pVkSpreadClearValues,
 			};
-			// The refresh predicate owns this indirect instance count. Begin/end and the clear stay unconditional:
-			// on a cadence skip the LOAD_OP_CLEAR zeroes all 6 attachments, which is what a gather over an
-			// all-zero deposit would have written. LightingSpread.frag reads only the pass index (.z).
+			// RenderLightingSpreadIndirect gates this indirect instance count on both gbLightingRefreshFrame and
+			// lighting deposit presence. Begin/end and the clear stay unconditional: on a cadence skip or empty
+			// refresh, LOAD_OP_CLEAR zeroes all 6 attachments, matching a gather over an all-zero deposit.
+			// LightingSpread.frag reads only the pass index (.z).
 			vkCmdBeginRenderPass(vkCommandBuffer, &vkSpreadRenderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
 			gpPipelineManager->mpSpreadPipelines[i].RecordDrawIndirect(iCommandBuffer, vkCommandBuffer, {0.0f, 0.0f, static_cast<float>(i), 0.0f});
 			vkCmdEndRenderPass(vkCommandBuffer);
@@ -293,7 +289,8 @@ void CommandBufferRecordMain::RecordObjectShadowsBlur(VkCommandBuffer vkCommandB
 
 void CommandBufferRecordMain::RecordWaterFft(VkCommandBuffer vkCommandBuffer, int64_t iCommandBuffer)
 {
-	if (!WaterFftActive())
+	int64_t iActiveCascadeCount = WaterFftActiveCascadeCount();
+	if (iActiveCascadeCount == 0)
 	{
 		return;
 	}
@@ -309,107 +306,142 @@ void CommandBufferRecordMain::RecordWaterFft(VkCommandBuffer vkCommandBuffer, in
 	};
 
 	// Pass 1: H0 spectrum evaluation (indirectly dispatched as (0, 0, 0) unless spectrum sliders or textures changed).
-	for (int64_t i = 0; i < shaders::kiWaterFftCascadeCount; ++i)
+	for (int64_t i = 0; i < iActiveCascadeCount; ++i)
 	{
 		gpPipelineManager->mpWaterFftSpectrumPipelines[i].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer, {static_cast<float>(i), 0.0f, 0.0f, 0.0f});
 	}
 	vkCmdPipelineBarrier(vkCommandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &vkComputeWriteReadBarrier, 0, nullptr, 0, nullptr);
 
 	// Pass 2: Hermitian time evolution and complex-channel packing into ScratchA.
-	for (int64_t i = 0; i < shaders::kiWaterFftCascadeCount; ++i)
+	for (int64_t i = 0; i < iActiveCascadeCount; ++i)
 	{
 		gpPipelineManager->mpWaterFftTimeStepPipelines[i].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer, {static_cast<float>(i), 0.0f, 0.0f, 0.0f});
 	}
 	vkCmdPipelineBarrier(vkCommandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &vkComputeWriteReadBarrier, 0, nullptr, 0, nullptr);
 
 	// Pass 3a: Horizontal Stockham radix-2 synthesis IFFT (ScratchA -> ScratchB).
-	for (int64_t i = 0; i < shaders::kiWaterFftCascadeCount; ++i)
+	for (int64_t i = 0; i < iActiveCascadeCount; ++i)
 	{
 		gpPipelineManager->mpWaterFftInversePipelines[i].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer, {static_cast<float>(i), static_cast<float>(shaders::kiWaterFftInversePassHorizontal), 0.0f, 0.0f});
 	}
 	vkCmdPipelineBarrier(vkCommandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &vkComputeWriteReadBarrier, 0, nullptr, 0, nullptr);
 
 	// Pass 3b: Vertical Stockham radix-2 synthesis IFFT (ScratchB -> ScratchA).
-	for (int64_t i = 0; i < shaders::kiWaterFftCascadeCount; ++i)
+	for (int64_t i = 0; i < iActiveCascadeCount; ++i)
 	{
 		gpPipelineManager->mpWaterFftInversePipelines[i].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer, {static_cast<float>(i), static_cast<float>(shaders::kiWaterFftInversePassVertical), 0.0f, 0.0f});
 	}
 
 	RenderTargetTextures& rTextures = gpTextureManager->mRenderTargetTextures;
-	static constexpr int64_t kiOutputTextureCount = shaders::kiWaterFftCascadeCount * 2;
-	VkImage pVkOutputImages[kiOutputTextureCount] {};
-	for (int64_t i = 0; i < shaders::kiWaterFftCascadeCount; ++i)
+	static constexpr int64_t kiMaxOutputTextureCount = shaders::kiWaterFftCascadeCount * 2;
+	int64_t piBaseWidths[shaders::kiWaterFftCascadeCount] {};
+	int64_t piMipLevels[shaders::kiWaterFftCascadeCount] {};
+	int64_t iMaxMipLevels = 0;
+	for (int64_t i = 0; i < iActiveCascadeCount; ++i)
 	{
-		pVkOutputImages[i] = rTextures.mpWaterFftDisplacementTextures[i].mVkImage;
-		pVkOutputImages[shaders::kiWaterFftCascadeCount + i] = rTextures.mpWaterFftDerivativesTextures[i].mVkImage;
+		piBaseWidths[i] = static_cast<int64_t>(rTextures.mpWaterFftDisplacementTextures[i].mInfo.vkExtent3D.width);
+		piMipLevels[i] = rTextures.mpWaterFftDisplacementTextures[i].mInfo.iMipLevels;
+		iMaxMipLevels = std::max(iMaxMipLevels, piMipLevels[i]);
 	}
 	static constexpr VkPipelineStageFlags kVkFftReadStages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
 
-	auto TransitionOutputMips = [&](int64_t iBaseMip, int64_t iLevelCount, VkImageLayout vkOldLayout, VkImageLayout vkNewLayout, VkAccessFlags vkSourceAccess, VkAccessFlags vkDestinationAccess, VkPipelineStageFlags vkSourceStage, VkPipelineStageFlags vkDestinationStage)
+	auto TransitionOutputMips = [&](auto&& rRangeForCascade, VkImageLayout vkOldLayout, VkImageLayout vkNewLayout, VkAccessFlags vkSourceAccess, VkAccessFlags vkDestinationAccess, VkPipelineStageFlags vkSourceStage, VkPipelineStageFlags vkDestinationStage)
 	{
-		VkImageMemoryBarrier pVkBarriers[kiOutputTextureCount] {};
-		for (int64_t i = 0; i < kiOutputTextureCount; ++i)
+		VkImageMemoryBarrier pVkBarriers[kiMaxOutputTextureCount] {};
+		int64_t iBarrierCount = 0;
+		for (int64_t i = 0; i < iActiveCascadeCount; ++i)
 		{
-			pVkBarriers[i] =
+			auto [iBaseMip, iLevelCount] = rRangeForCascade(i);
+			if (iLevelCount <= 0)
 			{
-				.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-				.pNext = nullptr,
-				.srcAccessMask = vkSourceAccess,
-				.dstAccessMask = vkDestinationAccess,
-				.oldLayout = vkOldLayout,
-				.newLayout = vkNewLayout,
-				.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-				.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-				.image = pVkOutputImages[i],
-				.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = static_cast<uint32_t>(iBaseMip), .levelCount = static_cast<uint32_t>(iLevelCount), .baseArrayLayer = 0, .layerCount = 1},
-			};
+				continue;
+			}
+			VkImage pVkPair[2] = {rTextures.mpWaterFftDisplacementTextures[i].mVkImage, rTextures.mpWaterFftDerivativesTextures[i].mVkImage};
+			for (VkImage vkImage : pVkPair)
+			{
+				pVkBarriers[iBarrierCount++] =
+				{
+					.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+					.pNext = nullptr,
+					.srcAccessMask = vkSourceAccess,
+					.dstAccessMask = vkDestinationAccess,
+					.oldLayout = vkOldLayout,
+					.newLayout = vkNewLayout,
+					.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+					.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+					.image = vkImage,
+					.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = static_cast<uint32_t>(iBaseMip), .levelCount = static_cast<uint32_t>(iLevelCount), .baseArrayLayer = 0, .layerCount = 1},
+				};
+			}
 		}
-		vkCmdPipelineBarrier(vkCommandBuffer, vkSourceStage, vkDestinationStage, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(kiOutputTextureCount), pVkBarriers);
+		vkCmdPipelineBarrier(vkCommandBuffer, vkSourceStage, vkDestinationStage, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(iBarrierCount), pVkBarriers);
+	};
+
+	auto MipZero = []([[maybe_unused]] int64_t iCascade)
+	{
+		return std::pair<int64_t, int64_t> {0, 1};
 	};
 
 	// Pass 4: Transition mip 0 of output textures to GENERAL (simultaneously ordering vertical IFFT writes to ScratchA) and merge.
 	vkCmdPipelineBarrier(vkCommandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &vkComputeWriteReadBarrier, 0, nullptr, 0, nullptr);
-	TransitionOutputMips(0, 1, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_SHADER_WRITE_BIT, kVkFftReadStages, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-	for (int64_t i = 0; i < shaders::kiWaterFftCascadeCount; ++i)
+	TransitionOutputMips(MipZero, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_SHADER_WRITE_BIT, kVkFftReadStages, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
+	for (int64_t i = 0; i < iActiveCascadeCount; ++i)
 	{
 		gpPipelineManager->mpWaterFftMergePipelines[i].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer, {static_cast<float>(i), 0.0f, 0.0f, 0.0f});
 	}
 
-	// In-place mipmap generation (0 -> 1 -> ... -> 8) with per-mip barriers returning all levels to SHADER_READ_ONLY_OPTIMAL.
-	TransitionOutputMips(0, 1, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-	TransitionOutputMips(1, shaders::kiWaterFftMipLevels - 1, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, kVkFftReadStages, VK_PIPELINE_STAGE_TRANSFER_BIT);
-
-	int64_t iWidth = shaders::kiWaterFftSize;
-	for (int64_t i = 1; i < shaders::kiWaterFftMipLevels; ++i)
+	// In-place mipmap generation per active cascade with per-mip barriers returning all levels to SHADER_READ_ONLY_OPTIMAL.
+	TransitionOutputMips(MipZero, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+	TransitionOutputMips([&](int64_t i)
 	{
-		if (i > 1)
+		return std::pair<int64_t, int64_t> {1, piMipLevels[i] - 1};
+	}, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, kVkFftReadStages, VK_PIPELINE_STAGE_TRANSFER_BIT);
+
+	for (int64_t iMip = 1; iMip < iMaxMipLevels; ++iMip)
+	{
+		auto PreviousMipIfActive = [&](int64_t i)
 		{
-			TransitionOutputMips(i - 1, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-		}
-		int64_t iNextWidth = std::max(1i64, iWidth / 2);
-		VkImageBlit vkBlit
-		{
-			.srcSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = static_cast<uint32_t>(i - 1), .baseArrayLayer = 0, .layerCount = 1},
-			.srcOffsets =
-			{
-				{.x = 0, .y = 0, .z = 0},
-				{.x = static_cast<int32_t>(iWidth), .y = static_cast<int32_t>(iWidth), .z = 1},
-			},
-			.dstSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = static_cast<uint32_t>(i), .baseArrayLayer = 0, .layerCount = 1},
-			.dstOffsets =
-			{
-				{.x = 0, .y = 0, .z = 0},
-				{.x = static_cast<int32_t>(iNextWidth), .y = static_cast<int32_t>(iNextWidth), .z = 1},
-			},
+			return std::pair<int64_t, int64_t> {iMip - 1, iMip < piMipLevels[i] ? 1 : 0};
 		};
-		for (VkImage vkImage : pVkOutputImages)
+		if (iMip > 1)
 		{
-			vkCmdBlitImage(vkCommandBuffer, vkImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vkImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &vkBlit, VK_FILTER_LINEAR);
+			TransitionOutputMips(PreviousMipIfActive, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
 		}
-		TransitionOutputMips(i - 1, 1, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, kVkFftReadStages);
-		iWidth = iNextWidth;
+		for (int64_t i = 0; i < iActiveCascadeCount; ++i)
+		{
+			if (iMip >= piMipLevels[i])
+			{
+				continue;
+			}
+			int64_t iSourceWidth = piBaseWidths[i] >> (iMip - 1);
+			int64_t iDestinationWidth = piBaseWidths[i] >> iMip;
+			VkImageBlit vkBlit
+			{
+				.srcSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = static_cast<uint32_t>(iMip - 1), .baseArrayLayer = 0, .layerCount = 1},
+				.srcOffsets =
+				{
+					{.x = 0, .y = 0, .z = 0},
+					{.x = static_cast<int32_t>(iSourceWidth), .y = static_cast<int32_t>(iSourceWidth), .z = 1},
+				},
+				.dstSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = static_cast<uint32_t>(iMip), .baseArrayLayer = 0, .layerCount = 1},
+				.dstOffsets =
+				{
+					{.x = 0, .y = 0, .z = 0},
+					{.x = static_cast<int32_t>(iDestinationWidth), .y = static_cast<int32_t>(iDestinationWidth), .z = 1},
+				},
+			};
+			VkImage pVkPair[2] = {rTextures.mpWaterFftDisplacementTextures[i].mVkImage, rTextures.mpWaterFftDerivativesTextures[i].mVkImage};
+			for (VkImage vkImage : pVkPair)
+			{
+				vkCmdBlitImage(vkCommandBuffer, vkImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vkImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &vkBlit, VK_FILTER_LINEAR);
+			}
+		}
+		TransitionOutputMips(PreviousMipIfActive, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, kVkFftReadStages);
 	}
-	TransitionOutputMips(shaders::kiWaterFftMipLevels - 1, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, kVkFftReadStages);
+	TransitionOutputMips([&](int64_t i)
+	{
+		return std::pair<int64_t, int64_t> {piMipLevels[i] - 1, 1};
+	}, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, kVkFftReadStages);
 
 	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerWaterFft);
 }

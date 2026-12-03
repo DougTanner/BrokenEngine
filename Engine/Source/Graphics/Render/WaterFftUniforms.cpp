@@ -7,14 +7,24 @@
 namespace engine
 {
 
-bool WaterFftActive()
+int64_t WaterFftActiveCascadeCount()
 {
-	return gWaterLevel.Get<int64_t>() == static_cast<int64_t>(GraphicsQualityLevel::kHigh) && !gWaterDisableMediumWaves.Get<bool>();
+	if (gWaterLevel.Get<int64_t>() == static_cast<int64_t>(GraphicsQualityLevel::kLow))
+	{
+		return 0;
+	}
+
+	if (gWaterDisableMediumWaves.Get<bool>())
+	{
+		return 0;
+	}
+	return gWaterMediumCascadeTwoEnabled.Get<bool>() ? shaders::kiWaterFftCascadeCount : shaders::kiWaterFftCascadeCount - 1;
 }
 
 float WaterMediumAmplitudeFade(float fCameraFraming)
 {
-	if (!WaterFftActive())
+	int64_t iActiveCascadeCount = WaterFftActiveCascadeCount();
+	if (iActiveCascadeCount == 0)
 	{
 		return 0.0f;
 	}
@@ -28,7 +38,11 @@ float WaterMediumAmplitudeFade(float fCameraFraming)
 	{
 		return 0.0f;
 	}
-	if (gWaterMediumCascadeZeroWeight.mfCurrent <= 0.0f && gWaterMediumCascadeOneWeight.mfCurrent <= 0.0f && gWaterMediumCascadeTwoWeight.mfCurrent <= 0.0f)
+	float pfCascadeWeights[shaders::kiWaterFftCascadeCount] = {gWaterMediumCascadeZeroWeight.mfCurrent, gWaterMediumCascadeOneWeight.mfCurrent, gWaterMediumCascadeTwoWeight.mfCurrent};
+	if (!std::ranges::any_of(std::span<const float>(pfCascadeWeights, static_cast<size_t>(iActiveCascadeCount)), [](float fWeight)
+	{
+		return fWeight > 0.0f;
+	}))
 	{
 		return 0.0f;
 	}
@@ -67,6 +81,7 @@ struct WaterFftSpectrumTunables
 	float fCascadeZeroSize = 0.0f;
 	float fCascadeOneSize = 0.0f;
 	float fCascadeTwoSize = 0.0f;
+	int64_t iActiveCascadeCount = 0;
 
 	bool operator==(const WaterFftSpectrumTunables&) const = default;
 };
@@ -74,12 +89,18 @@ static WaterFftSpectrumTunables sWaterFftSpectrumTunables {};
 
 void WriteZeroWaterFftDispatches(int64_t iCommandBuffer)
 {
-	for (int64_t i = 0; i < shaders::kiWaterFftCascadeCount; ++i)
+	int64_t iActiveCascadeCount = WaterFftActiveCascadeCount();
+	for (int64_t i = 0; i < iActiveCascadeCount; ++i)
 	{
 		gpPipelineManager->mpWaterFftSpectrumPipelines[i].WriteIndirectComputeBuffer(iCommandBuffer, 0, 0, 0);
 		gpPipelineManager->mpWaterFftTimeStepPipelines[i].WriteIndirectComputeBuffer(iCommandBuffer, 0, 0, 0);
 		gpPipelineManager->mpWaterFftInversePipelines[i].WriteIndirectComputeBuffer(iCommandBuffer, 0, 0, 0);
 		gpPipelineManager->mpWaterFftMergePipelines[i].WriteIndirectComputeBuffer(iCommandBuffer, 0, 0, 0);
+	}
+	shaders::MainLayout& rMainLayout = *reinterpret_cast<shaders::MainLayout*>(&gpBufferManager->mMainLayoutUniformBuffers.at(iCommandBuffer).mpMappedMemory[0]);
+	for (int64_t i = 0; i < shaders::kiWaterFftCascadeCount; ++i)
+	{
+		rMainLayout.pfWaterFftCascadeWeight[i] = 0.0f;
 	}
 }
 
@@ -91,6 +112,7 @@ void PopulateWaterFft(int64_t iCommandBuffer, shaders::MainLayout& rMainLayout, 
 		rMainLayout.fWaterMediumAmplitudeScale = 0.0f;
 		return;
 	}
+	int64_t iActiveCascadeCount = WaterFftActiveCascadeCount();
 	float fWindSpeed = gWaterMediumWindSpeed.mfCurrent;
 
 	static constexpr float kfGravity = 9.81f;
@@ -112,12 +134,20 @@ void PopulateWaterFft(int64_t iCommandBuffer, shaders::MainLayout& rMainLayout, 
 		pfCascadeDeltaK[i] = static_cast<float>(kfWaveTwoPi * pfCascadeInverseLength[i]);
 	}
 
+	const RenderTargetTextures& rTextures = gpTextureManager->mRenderTargetTextures;
+	int64_t piCascadeResolution[shaders::kiWaterFftCascadeCount] {};
+	int64_t piCascadeMipLevels[shaders::kiWaterFftCascadeCount] {};
+	for (int64_t i = 0; i < shaders::kiWaterFftCascadeCount; ++i)
+	{
+		piCascadeResolution[i] = static_cast<int64_t>(rTextures.mpWaterFftDisplacementTextures[i].mInfo.vkExtent3D.width);
+		piCascadeMipLevels[i] = rTextures.mpWaterFftDisplacementTextures[i].mInfo.iMipLevels;
+	}
+
 	// Derive integer squared-bin cutoffs from unrounded cycles-per-meter splits so adjacent cascades partition physical
 	// modes without binary32 boundary overlap.
-	double fHalfSize = 0.5 * static_cast<double>(shaders::kiWaterFftSize);
-	double fNyquistCycles0 = fHalfSize * pfCascadeInverseLength[0];
-	double fNyquistCycles1 = fHalfSize * pfCascadeInverseLength[1];
-	double fNyquistCycles2 = fHalfSize * pfCascadeInverseLength[2];
+	double fNyquistCycles0 = 0.5 * static_cast<double>(piCascadeResolution[0]) * pfCascadeInverseLength[0];
+	double fNyquistCycles1 = 0.5 * static_cast<double>(piCascadeResolution[1]) * pfCascadeInverseLength[1];
+	double fNyquistCycles2 = 0.5 * static_cast<double>(piCascadeResolution[2]) * pfCascadeInverseLength[2];
 	// The explicit DC guard in WaterFftSpectrum.comp owns the lower cutoff of the coarsest cascade.
 	double fCyclesMin2 = 0.0;
 	double fSplit12Cycles = std::clamp(kfSplitCyclesPerPatch * pfCascadeInverseLength[1], pfCascadeInverseLength[2], fNyquistCycles2);
@@ -146,9 +176,9 @@ void PopulateWaterFft(int64_t iCommandBuffer, shaders::MainLayout& rMainLayout, 
 		rMainLayout.pfWaterFftCascadeDeltaK[i] = pfCascadeDeltaK[i];
 		rMainLayout.piWaterFftCascadeBinSquaredMin[i] = CyclesToBinSquaredCutoff(pfCascadeCyclesMin[i], pfCascadeLength[i]);
 		rMainLayout.piWaterFftCascadeBinSquaredMax[i] = CyclesToBinSquaredCutoff(pfCascadeCyclesMax[i], pfCascadeLength[i]);
-		rMainLayout.pfWaterFftCascadeWeight[i] = fAmplitudeScale * pfCascadeWeights[i];
-		float fTexelSize = pfCascadeSizes[i] / static_cast<float>(shaders::kiWaterFftSize);
-		rMainLayout.pfWaterFftDisplacementLod[i] = std::clamp(std::log2(std::max(fQuadSize / fTexelSize, 1.0f)), 0.0f, static_cast<float>(shaders::kiWaterFftMipLevels - 1));
+		rMainLayout.pfWaterFftCascadeWeight[i] = i < iActiveCascadeCount ? fAmplitudeScale * pfCascadeWeights[i] : 0.0f;
+		float fTexelSize = pfCascadeSizes[i] / static_cast<float>(piCascadeResolution[i]);
+		rMainLayout.pfWaterFftDisplacementLod[i] = std::clamp(std::log2(std::max(fQuadSize / fTexelSize, 1.0f)), 0.0f, static_cast<float>(piCascadeMipLevels[i] - 1));
 	}
 
 	float fWindDirectionDegrees = gWaterMediumWindDirectionDegrees.mfCurrent;
@@ -191,6 +221,7 @@ void PopulateWaterFft(int64_t iCommandBuffer, shaders::MainLayout& rMainLayout, 
 		.fCascadeZeroSize = fCascadeZeroSize,
 		.fCascadeOneSize = fCascadeOneSize,
 		.fCascadeTwoSize = fCascadeTwoSize,
+		.iActiveCascadeCount = iActiveCascadeCount,
 	};
 	bool bSpectrumDirty = gbWaterFftSpectrumDirty || spectrumTunables != sWaterFftSpectrumTunables;
 	if (bSpectrumDirty)
@@ -199,20 +230,20 @@ void PopulateWaterFft(int64_t iCommandBuffer, shaders::MainLayout& rMainLayout, 
 		gbWaterFftSpectrumDirty = false;
 	}
 
-	static constexpr int64_t kiFftTileGroups = shaders::kiWaterFftSize / shaders::kiComputeTileSize;
-	for (int64_t i = 0; i < shaders::kiWaterFftCascadeCount; ++i)
+	for (int64_t i = 0; i < iActiveCascadeCount; ++i)
 	{
+		int64_t iTileGroups = piCascadeResolution[i] / shaders::kiComputeTileSize;
 		if (bSpectrumDirty)
 		{
-			gpPipelineManager->mpWaterFftSpectrumPipelines[i].WriteIndirectComputeBuffer(iCommandBuffer, kiFftTileGroups, kiFftTileGroups, 1);
+			gpPipelineManager->mpWaterFftSpectrumPipelines[i].WriteIndirectComputeBuffer(iCommandBuffer, iTileGroups, iTileGroups, 1);
 		}
 		else
 		{
 			gpPipelineManager->mpWaterFftSpectrumPipelines[i].WriteIndirectComputeBuffer(iCommandBuffer, 0, 0, 0);
 		}
-		gpPipelineManager->mpWaterFftTimeStepPipelines[i].WriteIndirectComputeBuffer(iCommandBuffer, kiFftTileGroups, kiFftTileGroups, 1);
-		gpPipelineManager->mpWaterFftInversePipelines[i].WriteIndirectComputeBuffer(iCommandBuffer, 1, shaders::kiWaterFftSize, 2);
-		gpPipelineManager->mpWaterFftMergePipelines[i].WriteIndirectComputeBuffer(iCommandBuffer, kiFftTileGroups, kiFftTileGroups, 1);
+		gpPipelineManager->mpWaterFftTimeStepPipelines[i].WriteIndirectComputeBuffer(iCommandBuffer, iTileGroups, iTileGroups, 1);
+		gpPipelineManager->mpWaterFftInversePipelines[i].WriteIndirectComputeBuffer(iCommandBuffer, 1, piCascadeResolution[i], 2);
+		gpPipelineManager->mpWaterFftMergePipelines[i].WriteIndirectComputeBuffer(iCommandBuffer, iTileGroups, iTileGroups, 1);
 	}
 }
 

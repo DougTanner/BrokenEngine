@@ -9,11 +9,12 @@ the workflow that runs those scripts stays in [`/next-plan`](../SKILL.md).
 
 `Get-NextPlanContext`, exported by the bundled `NextPlanWorkflowCommon.psm1`
 module, resolves the authoritative primary, owner, and provisioned WorktreeCli
-path. Its baseline is provisional until a claim runs: every claim result
-carrying the `sync` object records that result's `sync.to` as the session
-baseline, and a result without one leaves the recorded baseline unchanged, so
-the `Get-NextPlanContext` baseline holds only until the first claim reports a
-`sync` object. The shared
+path. Its baseline is provisional until a claim runs: the session baseline
+becomes the `sync.to` of every claim result carrying the `sync` object and stays
+unchanged on a result without one, even a `claim.session-sync-failed` whose
+finished session fast-forward already wrote the primary tip into the baseline
+in Git worktree config. So the `Get-NextPlanContext` baseline holds only until
+the first claim reports a `sync` object. The shared
 [baseline rule](../../../references/subagent-reporting.md#session-baseline)
 owns its later use and storage.
 
@@ -50,27 +51,30 @@ held-claim run targets the held Plan, so a claim no longer live at the primary
 tip ends in `none-available`, in `claim.plan-moved` when the fast-forward
 renamed the held Plan, or in a fresh claim on that same Plan while it is still
 eligible, never in a claim on a different Plan. A refusal of the held-claim run
-before Plan validation runs carries the held claim the early lookup found, with
-`state: existing`, and its `message` ends by saying that claim remains held.
+before Plan validation runs carries the held claim the early lookup found (with
+`state: existing` and `message` ending by saying that claim remains held) only
+while that claim remains live when the result is emitted.
 
-Otherwise, before it validates and claims, the claim script brings the session
-branch up to the primary tip by fast-forward only when the session is behind,
-reporting a `sync` object that names the old and new commits, and
-fast-forwards each session private project clone to its upstream, its primary
-`HEAD`. A session or clone holding any commit its target lacks cannot be
-fast-forwarded, so the run stops with `claim.session-diverged` and moves
-neither; a fast-forward or carry that fails stops with
-`claim.session-sync-failed`. Because selection therefore reads a tree at the
-primary tip as of that invocation, `none-available` means the Plan is genuinely
-ineligible rather than merely absent from a stale worktree; a Plan that lands
-on primary afterwards is picked up by the next invocation. A
-`claim.session-diverged` result carries no `divergence` object: its `message`
-lists every commit the session or clone holds and its target lacks, and it may
-also carry the `retained` projection under `-ResumeRetained` or for either
-exempt run above. The session message names the repair-script recovery route for
-a session whose primary branch was rewritten under it; that script replays only
-the session branch, so the clone message calls its commits ordinary unlanded
-private project commits to land.
+Otherwise, before syncing, validating, and claiming, the claim script passively
+waits for any live landing lease to clear within `$landingWaitBudgetMs` in
+`Invoke-NextPlanClaim.ps1`, stopping with `claim.landing-in-progress` or
+`claim.landing-lock-unverifiable` (follow the emitted `message` and
+[`## nextAction`](#nextaction)). It then fast-forwards a behind session branch
+to the primary tip (reporting `sync`) and each session private project clone to
+its upstream, its primary `HEAD`. A session or clone holding any commit its
+target lacks cannot be fast-forwarded, so the run stops with
+`claim.session-diverged` (follow its emitted `message` for what moved); a
+fast-forward or carry that fails stops with `claim.session-sync-failed`. Because
+selection therefore reads a tree at the primary tip as of that invocation,
+`none-available` means the Plan is genuinely ineligible rather than merely
+absent from a stale worktree; a Plan that lands on primary afterwards is picked
+up by the next invocation. A `claim.session-diverged` result carries no
+`divergence` object: its `message` lists every commit the session or clone holds
+and its target lacks, and it may also carry the `retained` projection under
+`-ResumeRetained` or for either exempt run above. The session message names the
+repair-script recovery route for a session whose primary branch was rewritten
+under it; that script replays only the session branch, so the clone message
+calls its commits ordinary unlanded private project commits to land.
 
 A claim run that passes validation also carries an `integrity` object:
 `totalCount` violations of the

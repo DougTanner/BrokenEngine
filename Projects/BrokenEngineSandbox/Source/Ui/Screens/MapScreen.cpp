@@ -223,9 +223,9 @@ void MapScreen::Render()
 	}
 
 	// Ahead of the label block, whose early return would skip it. The map draws under every other screen in every UI
-	// state, so a click while a menu or Tweaks is open, or with any window under the mouse, picks nothing.
-	if (bHoldPick && bHovered && gpGame->meUiState == engine::UiState::kNone && !engine::gbShowImGui
-	 && !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+	// state, so a click while a menu, Tweaks, or a chat editor is open, or while ImGui captures the mouse, picks nothing.
+	if (bHoldPick && bHovered && gpGame->meUiState == engine::UiState::kNone && !engine::gbShowImGui && !gpGame->mChatLog.IsAnyEditorOpen()
+	 && !ImGui::GetIO().WantCaptureMouse && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
 	{
 		FleetGuid pickFleetGuid = rSelection.mHoldPickFleetGuid;
 		rSelection.mHoldPickFleetGuid = {};

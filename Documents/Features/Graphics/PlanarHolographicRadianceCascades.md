@@ -162,7 +162,7 @@ at P, so HRC's shifted-base error is charged to HRC.
   `DestroyLightingTextures` destroys them. A transport change joins the
   lighting-texture recreation block in `Graphics.cpp`, so
   `CreateLightingTextures` zero-clears the combine outputs and re-arms
-  `gbLightingTemporalReset` (`RenderTargetTexturesLighting.cpp`): no mode shows
+  `gbLightingTemporalReset` (`RenderTargetTextures.cpp`): no mode shows
   another mode's held output, with no extra edge detector.
 - Transport compute pipelines are created in `WorldLightingShadowPipelines.cpp`
   `CreateLightingPipelines`, outside Baseline only.
@@ -263,7 +263,7 @@ Builds and passes its own checks without ship blockers.
   count and total scale outside Baseline) and `RenderLightingSpreadIndirect` (transport group
   counts).
 - Resources: `Engine/Source/Graphics/Managers/RenderTargetTextures.h` members;
-  `RenderTargetTexturesLighting.cpp` `CreateLightingTextures`/`DestroyLightingTextures`.
+  `RenderTargetTextures.cpp` `CreateLightingTextures`/`DestroyLightingTextures`.
 - Pipelines: `PipelineManager.h` enum entries; `WorldLightingShadowPipelines.cpp`
   `CreateLightingPipelines` transport compute pipelines.
 - Recording: `CommandBufferRecordMain.cpp` `RecordLightingSpreadPipeline` transport branch.

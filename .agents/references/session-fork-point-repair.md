@@ -18,11 +18,13 @@ verifies `-Baseline` matches the `HEAD`/primary-tip merge base (unless an
 orphaned recorded baseline is on `HEAD`) or a reflog `--fork-point` off primary
 at or after any such baseline on `HEAD` (skipped on private-project-only sync or
 resume). It fast-forwards each session private project clone onto its upstream,
-replays onto primary tip, and records it as baseline even on restore failure;
-only behind sides run. Either mode's rerun resumes a stopped replay
-(`primaryTip`, `branch`, and `baseline` null if still stopped). `rebased` true
-means replay finished and `baseline` is the target tip (blocked non-`-Advance`
-carries none); `pass` with `rebased` false returns the pre-sync baseline.
+then replays onto primary tip; only behind sides run. Either mode's rerun
+resumes a stopped replay (`primaryTip`, `branch`, and `baseline` null if still
+stopped). `rebased` true means replay finished and `baseline` is the target
+tip, which the script's `Complete-FinishedReplay` records even on restore
+failure; a failed write blocks, leaving the recorded baseline unchanged and,
+without `-Advance`, `baseline` null. `pass` with `rebased` false returns the
+pre-sync baseline.
 
 It emits one compressed JSON line whose schema version is
 `broken-engine-fork-point-repair/v1`, carrying exactly `schemaVersion`,
@@ -32,7 +34,7 @@ It emits one compressed JSON line whose schema version is
 | Exit | Status | Codes | Caller action |
 | ---: | --- | --- | --- |
 | 0 | `pass` | `ok` | Continue. |
-| 2 | `blocked` | `fork-point.not-recoverable`, `fork-point.repair-refused` | `fork-point.not-recoverable` (`rebased` false) means the resolved fork point is an ancestor of primary and no changes were made. Under `-Advance`, recover a stopped replay, a restore conflict in the session worktree or a private project clone, or a failed baseline write as its `message` directs, under `## Conflict resolution` below, and return every other blocked result as a blocker. Without `-Advance`, never rerun the whole repair when `rebased` is true (replay already completed). |
+| 2 | `blocked` | `fork-point.not-recoverable`, `fork-point.repair-refused` | `fork-point.not-recoverable` (`rebased` false) changed nothing. Under `-Advance`, recover a stopped replay, a restore conflict in the session worktree or a private project clone, or a failed baseline write as its `message` directs, under `## Conflict resolution` below, and return every other blocked result as a blocker with its `message` as the reason. |
 | 1 | `error` | `session.unresolved` | The session worktree could not be resolved. Return the message as a blocker. |
 
 When repair is needed, the shared helper preserves staged, unstaged, and

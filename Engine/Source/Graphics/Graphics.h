@@ -47,6 +47,7 @@ enum class DestroyFlags : uint16_t
 	kLightingClear      = 0x0100,
 	kWaterFoamTextures  = 0x0200,
 	kSmokeTextures      = 0x0400,
+	kWaterFftTextures   = 0x0800,
 };
 using DestroyFlags_t = common::Flags<DestroyFlags>;
 

@@ -21,8 +21,9 @@ layout (set = 1, binding = kiWaterFftMergeBindingDerivatives, rgba16f) uniform w
 
 void main()
 {
+	int iFftSize = imageSize(displacementImage).x;
 	ivec2 i2Coord = ivec2(gl_GlobalInvocationID.xy);
-	if (i2Coord.x >= kiWaterFftSize || i2Coord.y >= kiWaterFftSize)
+	if (i2Coord.x >= iFftSize || i2Coord.y >= iFftSize)
 	{
 		return;
 	}

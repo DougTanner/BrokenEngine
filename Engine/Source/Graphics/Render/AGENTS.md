@@ -36,13 +36,17 @@ may feed simulation state.
 - World lighting has one layer at the base height, keeping its combine outputs,
   history, area latch, and reset flag; one deposit-to-history-copy chain
   refreshes it on scheduled or forced frames (`gbLightingRefreshFrame`,
-  `Render.h`). A refresh advances its areas and publishes full-texture work; a
-  skipped enabled frame keeps its held areas and publishes zero work (load
-  clears above still run). Published UVs stay finite across reset-pending and
-  disabled frames (`PopulateLightingParameters` in `LightingUniforms.cpp` owns
-  snapped-area fallback and pending-reset handling). Lighting
+  `Render.h`). A refresh advances its areas; `RenderLightingSpreadIndirect`
+  (`LightingUniforms.cpp`) publishes the post-spread compute chain and gates
+  spread indirect draws on `DynamicPipelines::HasLightingDeposits()`, so empty
+  refreshes rely on the spread load-op clears while still updating history,
+  preserving temporal fading and pending resets; a skipped enabled frame keeps
+  its held areas and publishes zero work (load clears above still run).
+  Published UVs stay finite across reset-pending and disabled frames
+  (`PopulateLightingParameters` in `LightingUniforms.cpp` owns snapped-area
+  fallback and pending-reset handling). Lighting
   (`../../../Data/Shaders/Lighting/AGENTS.md` `## Pipeline Contracts`) owns the
-  reset and history-copy sequence.
+  post-spread pass sequence, whole-texture dispatch extent, and reset behavior.
 - The terrain shadow elevation, source, blur, temporal, and history-copy chain
   shares one update interval, using the same current/previous area latch as
   lighting (`TemporalAreaLatch`, `Render.h`). A refresh runs on the cadence, on
@@ -123,17 +127,20 @@ may feed simulation state.
   (`PopulateGerstnerBand`, scaled by `gWaterLowTimeScale`) is not integrated, so
   a tunable change may jump it; medium-frequency FFT time (`AdvanceWaterFftTime`
   in `WaterFftUniforms.cpp`, scaled by `gWaterMediumTimeScale`) integrates delta
-  time so speed changes do not jump phase. `PopulateWaterFft` regenerates H0
-  spectra when either `gbWaterFftSpectrumDirty` (`Render.h`) is set or any
-  cached spectrum tunable changes, and publishes zero
-  `fWaterMediumAmplitudeScale` and zero FFT indirect dispatches when
-  `WaterMediumAmplitudeFade` returns zero (including zero amplitude scale or
-  all-zero cascade weights); in `LightingUniforms.cpp`, that zero fade publishes
-  zero `fWaterMediumNormalBlend`, leaving normal maps active when normal
-  textures are enabled with positive weights. The reductions consume the
-  absolute camera position, rebuilt as a `double` from the camera cell and the
-  camera's local position, so the pattern stays continuous when the camera
-  changes cell.
+  time so speed changes do not jump phase. `PopulateWaterFft` owns H0 dirty
+  tracking, uses the allocated FFT sizing in
+  [TextureManager](../Managers/AGENTS.md#texturemanager), publishes inactive
+  cascades under the `MainLayout.pfWaterFftCascadeWeight` contract
+  (`ShaderMainLayout.h`) without ordinary per-frame indirect dispatches, and
+  when `WaterMediumAmplitudeFade` returns zero (including zero amplitude scale
+  or all-zero active cascade weights) publishes zero
+  `fWaterMediumAmplitudeScale`, clears indirect dispatches only for active
+  cascades, and preserves pending H0 regeneration; in `LightingUniforms.cpp`,
+  that zero fade publishes zero `fWaterMediumNormalBlend`, leaving normal maps
+  active when normal textures are enabled with positive weights. The reductions
+  consume the absolute camera position, rebuilt as a `double` from the camera
+  cell and the camera's local position, so the pattern stays continuous when the
+  camera changes cell.
 - Rotate normal-map camera origins into the shader's pattern space before
   reduction, and preserve integral shader-side wrap multipliers. The stationary
   foam material layers and spawn noise each reduce camera position divided by

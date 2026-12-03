@@ -10,8 +10,7 @@ For every proposal:
    finding, or residual.
 2. Confirm root cause and unresolved state from current source or direct logs.
    Record durable `path:line`, symbol, and observed behavior evidence (or use
-   the applicable `## Rules` substitution for unconfirmed root causes,
-   standing-landing, or `/save-plan` proposals).
+   the applicable `## Rules` substitution).
 3. Prove it is pre-existing or outside the approved implementation boundary
    (unless exempt under `## Rules`).
 4. Preserve user decisions and the authority order in root `AGENTS.md`
@@ -22,12 +21,16 @@ verification strategy all match. Split stages by the stage rule in
 `Documents/Plans/AGENTS.md` `## Plan files`, and split architectural decisions,
 separate subsystems, or meaningfully different risks.
 
-Search all live plan files by symbols, paths, root-cause terms, outcome, and
-`## Coordination`. A plan is a duplicate when it owns the same root cause and
-implementation boundary. Map the proposal to it unless the proven unmet
-acceptance criterion requires extending that plan. A proposal mapped without
-extension, or one `## Rules` rejects or reports for main-agent routing, ends at
-this step.
+Search all live plan files, excluding any completing `/next-plan` Plan
+([`claim-results.md`](../../next-plan/references/claim-results.md#claim-exit-result-fields)),
+by symbols, paths, root-cause terms, outcome, and `## Coordination`. A surviving
+plan is a duplicate when it owns the same root cause and implementation
+boundary, or — for a verified back-out without a known root cause — the same
+affected paths and deferred capability (`## Rules`). Map the proposal to it
+unless the proven unmet acceptance criterion or applicable wrap-up evidence
+(`## Rules`) is missing from that plan and requires extending it. A proposal
+mapped without extension, or one `## Rules` rejects or reports for main-agent
+routing, ends at this step.
 
 Done when each proposal ending here records its mapped Plan, rejection reason,
 or routing report, with a mapped or rejected tooling-friction proposal's
@@ -48,10 +51,10 @@ concise PascalCase filename; never overwrite a collision. Draft the smallest
 decision-complete plan with `# Title`, `## Context`, `## Design`,
 `## Critical files`, `## In scope`, `## Out of scope`, `## Acceptance criteria`
 when the diff is insufficient, and `## Notes`. Include verified root cause (or
-the applicable symptom, standing-landing, or `/save-plan` substitute under
-`## Rules`), originating gap, implementation boundary, and applicable
-determinism/CRC, serialization/`.pack`/`kiVersion`, replay, wire, affinity,
-threading, allocation, shader, build, or live-verification exposure.
+the applicable substitute under `## Rules`), originating gap, implementation
+boundary, and applicable determinism/CRC, serialization/`.pack`/`kiVersion`,
+replay, wire, affinity, threading, allocation, shader, build, or
+live-verification exposure.
 When an acceptance criterion is settled by a live `/agent-harness` run, name
 the setup that reproduced the observed state (the harness commands or UI
 actions, in order, as the observing run recorded them), or state that the
@@ -138,10 +141,11 @@ no `line-length` failure in a Plan you wrote or edited.
   tracked facts instead.
 - Read `Documents/AGENTS.md` and `Documents/Plans/AGENTS.md` completely. Their
   current Plan shape, metadata, dependency, and Coordination rules override this
-  skill. This skill creates debt Plans and the standing-landing or `/save-plan`
-  follow-up Plans below. Report a capability addition for main-agent routing by
-  the deciding test in `Documents/AGENTS.md` `## Planning Trees`; do not
-  disguise it as debt.
+  skill. This skill creates only the follow-up Plans
+  [`../SKILL.md`](../SKILL.md) `## When to use` admits (for a backed-out
+  capability, describe the deferred capability accurately rather than disguising
+  it as debt). Report any other capability addition for main-agent routing by
+  the deciding test in `Documents/AGENTS.md` `## Planning Trees`.
 - Reject each proposal class [`../SKILL.md`](../SKILL.md) `## When to use`
   excludes, stating why.
 - A proposal that arrives with the rows of one key of
@@ -159,17 +163,29 @@ no `line-length` failure in a Plan you wrote or edited.
   residual, the grouping key is the incident key, and pre-existing/out-of-scope
   proof verifies the owner is outside any claimed Plan's `## In scope` (inside
   is an in-scope blocker, rejected as a friction follow-up).
-- For a standing-landing or `/save-plan` follow-up (`../SKILL.md`
-  `## When to use`), durable event evidence — affected paths, reviewed source
-  revision if any, and observed change, pending check, or open question (no
+- For a standing-landing, `/save-plan`, or Review and resolve correctness
+  wrap-up follow-up (`../SKILL.md` `## When to use`), durable event evidence —
+  affected paths (tracked paths for a Review and resolve correctness wrap-up),
+  reviewed source revision if any, and observed change, pending check, open
+  question, or (for a wrap-up) originating finding (plus original criterion
+  when one exists), observed failure, and verified removal on a back-out (no
   unborn landing hash; `/save-plan` companions require the selected
   repository-relative target path in brief and Plan before the file exists) —
-  substitutes for step 1's proofs, keyed on paths and item. Draft a debt Plan
-  if a fix is known; otherwise (user checks/judgment or `/save-plan`
-  companions) draft `## Unresolved decisions` per `Documents/Plans/AGENTS.md`
-  `## Plan files`: a standalone user check carries its procedure and expected
-  result there and requires the user's observed result as completion evidence
-  (never defaulted by generic `/next-plan` approval).
+  substitutes for the pre-existing/out-of-scope proof and unresolved-in-source
+  requirement (and for confirmed-root-cause proof on standing-landing,
+  `/save-plan`, and verified back-out items with known follow-up scope, even
+  when diagnosis established neither root cause nor reproducer), keyed on paths
+  and item, keeping the Plan self-contained from a fresh worktree. Review and
+  resolve correctness wrap-ups for defect fixes still follow the preceding
+  bullet for root-cause proof vs. the investigation route; every wrap-up records
+  that durable evidence in the Plan, and a back-out Plan also names the deferred
+  capability. Draft a decision-complete Plan when
+  the fix or deferred scope is known; for standing-landing user checks/judgment
+  or `/save-plan` companions, draft `## Unresolved decisions` per
+  `Documents/Plans/AGENTS.md` `## Plan files`: a standalone user check carries
+  its procedure and expected result there and requires the user's observed
+  result as completion evidence (never defaulted by generic `/next-plan`
+  approval).
 - Plan files and the metadata line that must be their very first bytes are
   ordinary tracked Git content; write them directly, with or without a live Plan
   claim. `Documents/Features` remains manual and is not an alternate

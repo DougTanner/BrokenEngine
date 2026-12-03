@@ -20,12 +20,12 @@ layout (set = 1, binding = kiWaterFftSpectrumBindingH0, rgba32f) uniform writeon
 // Evaluates JONSWAP/TMA + Hasselmann/Horvath-Swell H0(k) for one standard-DFT frequency bin (iP, iQ).
 // DC (0, 0) and self-conjugate Nyquist indices (m == -N/2 or n == -N/2) are zeroed explicitly so
 // odd i*k derivative multipliers preserve real-field complex packing across all live cascade size slider values.
-vec2 EvaluateH0(int iCascade, int iP, int iQ, float fDeltaK, int iBinSquaredMin, int iBinSquaredMax)
+vec2 EvaluateH0(int iCascade, int iP, int iQ, int iFftSize, float fDeltaK, int iBinSquaredMin, int iBinSquaredMax)
 {
-	const int kiHalfSize = kiWaterFftSize / 2;
-	int iM = iP < kiHalfSize ? iP : iP - kiWaterFftSize;
-	int iN = iQ < kiHalfSize ? iQ : iQ - kiWaterFftSize;
-	if ((iM == 0 && iN == 0) || iM == -kiHalfSize || iN == -kiHalfSize)
+	int iHalfSize = iFftSize / 2;
+	int iM = iP < iHalfSize ? iP : iP - iFftSize;
+	int iN = iQ < iHalfSize ? iQ : iQ - iFftSize;
+	if ((iM == 0 && iN == 0) || iM == -iHalfSize || iN == -iHalfSize)
 	{
 		return vec2(0.0f);
 	}
@@ -97,7 +97,7 @@ vec2 EvaluateH0(int iCascade, int iP, int iQ, float fDeltaK, int iBinSquaredMin,
 	float fBinEnergy = max(fSpectrum * fSpread * fDOmegaDK * (1.0f / fK) * fDeltaK * fDeltaK, 0.0f);
 
 	// Deterministic Box-Muller Gaussian draw keyed by (cascade, p, q) so H0(k) and conj(H0(-k)) match bit-identically.
-	uint uiSeed = uint(iCascade) * 0x9e3779b9u ^ (uint(iP) + uint(iQ) * uint(kiWaterFftSize)) * 0x85ebca6bu;
+	uint uiSeed = uint(iCascade) * 0x9e3779b9u ^ (uint(iP) + uint(iQ) * uint(iFftSize)) * 0x85ebca6bu;
 	RandomEngine rng = SeedRandomEngine(uiSeed);
 	float fU1 = max(Random01(rng), 1.0e-7f);
 	float fU2 = Random01(rng);
@@ -110,8 +110,9 @@ vec2 EvaluateH0(int iCascade, int iP, int iQ, float fDeltaK, int iBinSquaredMin,
 
 void main()
 {
+	int iFftSize = imageSize(h0Image).x;
 	ivec2 i2Coord = ivec2(gl_GlobalInvocationID.xy);
-	if (i2Coord.x >= kiWaterFftSize || i2Coord.y >= kiWaterFftSize)
+	if (i2Coord.x >= iFftSize || i2Coord.y >= iFftSize)
 	{
 		return;
 	}
@@ -126,10 +127,10 @@ void main()
 	int iBinSquaredMin = mainLayout.piWaterFftCascadeBinSquaredMin[iCascade];
 	int iBinSquaredMax = mainLayout.piWaterFftCascadeBinSquaredMax[iCascade];
 
-	vec2 f2H0 = EvaluateH0(iCascade, i2Coord.x, i2Coord.y, fDeltaK, iBinSquaredMin, iBinSquaredMax);
-	int iNegP = (kiWaterFftSize - i2Coord.x) & (kiWaterFftSize - 1);
-	int iNegQ = (kiWaterFftSize - i2Coord.y) & (kiWaterFftSize - 1);
-	vec2 f2H0Neg = EvaluateH0(iCascade, iNegP, iNegQ, fDeltaK, iBinSquaredMin, iBinSquaredMax);
+	vec2 f2H0 = EvaluateH0(iCascade, i2Coord.x, i2Coord.y, iFftSize, fDeltaK, iBinSquaredMin, iBinSquaredMax);
+	int iNegP = (iFftSize - i2Coord.x) & (iFftSize - 1);
+	int iNegQ = (iFftSize - i2Coord.y) & (iFftSize - 1);
+	vec2 f2H0Neg = EvaluateH0(iCascade, iNegP, iNegQ, iFftSize, fDeltaK, iBinSquaredMin, iBinSquaredMax);
 
 	imageStore(h0Image, i2Coord, vec4(f2H0, f2H0Neg.x, -f2H0Neg.y));
 }

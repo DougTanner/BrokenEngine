@@ -7,33 +7,6 @@
 namespace engine
 {
 
-struct EngineKeybindsFile
-{
-	static constexpr int64_t kiVersion = 2;
-
-	VirtualKey pKeys[static_cast<size_t>(KeyAction::kCount)] {};
-};
-static_assert(std::is_trivially_copyable_v<EngineKeybindsFile>, "EngineKeybindsFile must stay trivially copyable — WriteVersionedFile stamps sizeof");
-static_assert(std::is_standard_layout_v<EngineKeybindsFile>, "EngineKeybindsFile must stay standard-layout — BT_OFFSETOF below is only well-defined for standard-layout types");
-static_assert(BT_OFFSETOF(EngineKeybindsFile, pKeys) == 0, "EngineKeybindsFile::pKeys offset changed");
-static_assert(sizeof(EngineKeybindsFile) == static_cast<size_t>(KeyAction::kCount), "EngineKeybindsFile::kiVersion must be bumped with this layout");
-
-constexpr char kpcEngineKeybindsPath[] = "EngineKeybinds.bin";
-
-constexpr VirtualKey kpDefaultEngineKeybinds[static_cast<size_t>(KeyAction::kCount)]
-{
-	VirtualKey::FromWin32(VK_F1),     // kToggleFullscreen
-	VirtualKey::FromWin32(VK_RETURN), // kOpenChat
-	VirtualKey::FromWin32(VK_F9),     // kToggleScreenshots
-	VirtualKey::FromWin32(VK_OEM_3),  // kToggleObserver
-	VirtualKey::FromWin32('W'),       // kCameraMoveForward
-	VirtualKey::FromWin32('S'),       // kCameraMoveBack
-	VirtualKey::FromWin32('A'),       // kCameraMoveLeft
-	VirtualKey::FromWin32('D'),       // kCameraMoveRight
-};
-
-static std::array<VirtualKey, static_cast<size_t>(KeyAction::kCount)> sEngineKeybinds = std::to_array(kpDefaultEngineKeybinds);
-
 struct EngineKeyActionDescriptor
 {
 	const char* pcId = nullptr;
@@ -213,25 +186,52 @@ std::string_view FormatVirtualKeyName(VirtualKey key, std::span<char> buffer)
 	return std::string_view(buffer.data(), static_cast<size_t>(iClamped));
 }
 
-VirtualKey KeybindFor(KeyAction eAction)
+struct BindableGamepadButtonDescriptor
 {
-	return sEngineKeybinds[static_cast<size_t>(eAction)];
-}
+	GamepadButtons eButton {};
+	std::string_view label {};
+};
 
-void SetKeybind(KeyAction eAction, VirtualKey key)
+// DirectXTK aliases IsStartPressed() and IsMenuPressed() onto XINPUT_GAMEPAD_START, so both stay reserved
+// alongside kGamepadButtonB (menu back/cancel).
+constexpr BindableGamepadButtonDescriptor kpBindableGamepadButtons[]
 {
-	sEngineKeybinds[static_cast<size_t>(eAction)] = key;
-}
+	{.eButton = GamepadButtons::kGamepadButtonA,       .label = "A"},
+	{.eButton = GamepadButtons::kGamepadButtonX,       .label = "X"},
+	{.eButton = GamepadButtons::kGamepadButtonY,       .label = "Y"},
+	{.eButton = GamepadButtons::kGamepadLeftShoulder,  .label = "LB"},
+	{.eButton = GamepadButtons::kGamepadRightShoulder, .label = "RB"},
+};
 
-void UnbindKey(VirtualKey key)
+bool IsBindableGamepadButton(GamepadButtons eButton)
 {
-	for (VirtualKey& rKey : sEngineKeybinds)
+	for (const BindableGamepadButtonDescriptor& rDescriptor : kpBindableGamepadButtons)
 	{
-		if (rKey == key)
+		if (rDescriptor.eButton == eButton)
 		{
-			rKey = VirtualKey::Unbound();
+			return true;
 		}
 	}
+	return false;
+}
+
+std::string_view FormatGamepadButtonName(GamepadButtons eButton, std::span<char> buffer)
+{
+	if (eButton == GamepadButtons {})
+	{
+		return EncodeKeyNameToBuffer(TranslatedString(StandardString::kStringUnbound), buffer);
+	}
+
+	for (const BindableGamepadButtonDescriptor& rDescriptor : kpBindableGamepadButtons)
+	{
+		if (rDescriptor.eButton == eButton)
+		{
+			return CopyKeyNameToBuffer(rDescriptor.label, buffer);
+		}
+	}
+
+	ASSERT(false);
+	std::unreachable();
 }
 
 std::span<const KeyAction> VisibleEngineKeyActions()
@@ -264,73 +264,10 @@ KeybindRowInfo DescribeKeybind(KeyAction eAction)
 	const EngineKeyActionDescriptor& rDescriptor = kpEngineKeyActionDescriptors[static_cast<size_t>(eAction)];
 	return KeybindRowInfo
 	{
-		.slot = KeybindSlot::Engine(eAction),
+		.iActionIndex = static_cast<int64_t>(eAction),
 		.pcId = rDescriptor.pcId,
 		.label = TranslatedString(rDescriptor.eLabel),
-		.key = KeybindFor(eAction),
 	};
-}
-
-bool LoadEngineKeybinds()
-{
-	// Heap: file I/O allocates
-	ScopedSuppressAllocationTracking suppress;
-
-	std::fstream fileStream = gpFileManager->OpenFile({FileFlags::kRead}, kpcEngineKeybindsPath);
-	if (!fileStream.is_open())
-	{
-		return false;
-	}
-
-	int64_t iVersion = 0;
-	int64_t iSize = 0;
-	bool bHeaderValid = ReadAndValidateVersionHeader<EngineKeybindsFile>(fileStream, iVersion, iSize);
-	if (!bHeaderValid || !fileStream.good())
-	{
-		LOG(kLoading, kWarning, "{} rejected: invalid header (version {} size {})", kpcEngineKeybindsPath, iVersion, iSize);
-		return false;
-	}
-
-	EngineKeybindsFile fileData {};
-	common::Read(fileStream, fileData);
-	if (fileStream.gcount() != static_cast<std::streamsize>(sizeof(EngineKeybindsFile)) || fileStream.fail() || fileStream.peek() != std::char_traits<char>::eof())
-	{
-		LOG(kLoading, kWarning, "{} rejected: invalid payload size", kpcEngineKeybindsPath);
-		return false;
-	}
-
-	bool pbSeen[kiKeyboardKeyCount] {};
-	for (VirtualKey key : fileData.pKeys)
-	{
-		if (!key.IsBound())
-		{
-			continue;
-		}
-		if (!IsBindableKey(key) || pbSeen[key.uiCode])
-		{
-			LOG(kLoading, kWarning, "{} rejected: invalid or duplicate virtual key {}", kpcEngineKeybindsPath, static_cast<int64_t>(key.uiCode));
-			return false;
-		}
-		pbSeen[key.uiCode] = true;
-	}
-
-	std::copy(std::begin(fileData.pKeys), std::end(fileData.pKeys), std::begin(sEngineKeybinds));
-	return true;
-}
-
-void SaveEngineKeybinds()
-{
-	// Heap: file I/O allocates
-	ScopedSuppressAllocationTracking suppress;
-
-	EngineKeybindsFile fileData {};
-	std::copy(std::begin(sEngineKeybinds), std::end(sEngineKeybinds), std::begin(fileData.pKeys));
-	WriteVersionedFile(kpcEngineKeybindsPath, fileData);
-}
-
-void ResetEngineKeybinds()
-{
-	std::copy(std::begin(kpDefaultEngineKeybinds), std::end(kpDefaultEngineKeybinds), std::begin(sEngineKeybinds));
 }
 
 } // namespace engine

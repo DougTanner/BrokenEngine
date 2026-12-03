@@ -19,17 +19,26 @@ shields provide an additional surface-normal depositor from Objects
 - Each spread pass carries an accumulation chain for the next pass and emits a
   separate pre-accumulation snapshot weighted by the combine curve. Combine sums
   the snapshots; substituting accumulated outputs changes the intended
-  multi-pass weighting.
-- Combine normalizes the snapshots and tone maps them into the directional
-  combine targets (`RenderTargetTextures::mpCombineTextures`).
-  `LightingTemporal.comp` owns the directional temporal blend, rejecting history
-  whose reprojected coordinate leaves `[0, 1]`; reset uses current data only.
-  History copy then reads the resolved directional outputs to publish history
-  and derive the precomputed ambient target, so ambient matches those clamped
-  outputs with no separate ambient history. That ambient target holds the
-  average of the stored EWNS values (formula at `combineImageAmbient` in
-  `LightingHistoryCopy.comp`), so a consumer reads ambient in one texture sample
-  instead of sampling the directional targets. Consumers that need the
+  multi-pass weighting. `LightingSpread.frag` (`DirectionalSpreadWeight` and
+  `kRingConstants`) and `LightingUniforms.cpp`
+  (`SpreadPassNormalizationLayout::f2WeightSumInverse`) must stay paired on
+  per-ring normalization. The shader ring loop's derived per-ring tap count at
+  both interpolation endpoints (`gSpreadDirectionCount`/`gSpreadRingCount` and
+  `gSpreadDirectionCountEnd`/`gSpreadRingCountEnd` in `LightingWrappersBase.h`)
+  must not exceed `kuiMaxRingDirectionCount` without updating
+  `kuiMaxRingDirectionCount` and `kRingConstants` together in
+  `LightingSpread.frag`.
+- Combine (`LightCombine.comp`) normalizes the snapshots and tone maps them into
+  the directional combine targets (`RenderTargetTextures::mpCombineTextures`);
+  `f3MaxCap` in `LightCombine.comp` owns the directional gain-cap and headroom
+  contract. `LightingTemporal.comp` owns the directional temporal blend,
+  rejecting history whose reprojected coordinate leaves `[0, 1]`; reset uses
+  current data only. History copy then reads the resolved directional outputs to
+  publish history and derive the precomputed ambient target, so ambient matches
+  those clamped outputs with no separate ambient history. That ambient target
+  holds the average of the stored EWNS values (formula at `combineImageAmbient`
+  in `LightingHistoryCopy.comp`), so a consumer reads ambient in one texture
+  sample instead of sampling the directional targets. Consumers that need the
   un-averaged sum multiply by 4 — `../Water/Water.frag` and
   `../Terrain/Terrain.frag`, both feeding the smoke blend. Storing a differently
   scaled value here without changing those two puts smoke on water and terrain

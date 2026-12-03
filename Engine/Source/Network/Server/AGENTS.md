@@ -69,6 +69,16 @@ gameplay functions the engine calls by name.
   per-day limits, header validation, storage, and the absence of a reply: the
   `kClientCrashReport` row of
   [Client to Server Contract](../../../../Documents/Architecture/Network.md#client--server-contract).
+- Each client's display name is stored per `ClientGuid` in a versioned file
+  under the server's app-data directory (`FormatPlayerNameFilename`), loaded on
+  first accepted Hello for a returning GUID (missing or invalid files fall back
+  to empty). `Server::ClientSetPlayerName` queues the latest validated name
+  without disk I/O inside `Server::Poll`; `Server::ServicePendingPlayerNames`
+  runs at the top of every `ServerSessionRuntime::CompleteUpdate`, applies
+  `kPlayerNameSaveCooldown` per client to write attempts, commits atomically
+  before updating `ClientConnection::pcPlayerName`, and replies with
+  `kServerPlayerName` carrying the authoritative committed name (retaining the
+  prior name on write failure).
 - After each complete `AfterNetworkPoll()`, `ServerSessionRuntime` samples the
   engine client set and updates its presence tracker unconditionally; it clears
   network-driven pause and writes 1:1 timescale only on the sampled

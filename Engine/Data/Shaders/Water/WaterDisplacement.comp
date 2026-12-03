@@ -159,6 +159,10 @@ void main()
 
 		for (int iCascade = 0; iCascade < kiWaterFftCascadeCount; ++iCascade)
 		{
+			if (mainLayout.pfWaterFftCascadeWeight[iCascade] <= 0.0f)
+			{
+				continue;
+			}
 			vec2 f2CascadeUv = f2LocalPosition * mainLayout.pfWaterFftCascadeInverseLength[iCascade] + mainLayout.pf2WaterFftCascadeOriginUv[iCascade];
 			float fLod = mainLayout.pfWaterFftDisplacementLod[iCascade];
 			f3FftDisplacement += textureLod(pWaterFftDisplacementSamplers[iCascade], f2CascadeUv, fLod).xyz;

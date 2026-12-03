@@ -61,20 +61,34 @@ client skeletal rendering. Battleships mirror this collection
   transfer and is zeroed on genuine spawn (transfer-marker selection follows
   `../AGENTS.md` `## Game-Specific Rules`) and for rows already dying when
   PostRender Update runs. Velocity Z is excluded from horizontal velocity
-  calculations (horizontal movement, pusher push, and terrain bounce). For live
-  rows, when incoming Z after pusher correction is at or below the higher of
-  `EffectiveShipFlightHeight` and the current-XY terrain floor, PostRender
-  Update sets Z to that floor and clears negative vertical speed including at
-  equality; for every live row, it steers vertical speed smoothly toward
-  `EffectiveShipFlightHeight` or the lookahead terrain floor. Interpolate Update
-  integrates `pVecVelocities`, clamping live rows to `EffectiveShipFlightHeight`
-  and `RaiseAboveTerrain` as the last-resort hard floor, while dying rows
-  overwrite Z from previous Z toward `EffectiveShipFlightHeight` at
-  `kfFighterClimbRate` via `StepHeightTowards` and skip `RaiseAboveTerrain` so
-  elevated dying Fighters descend into `ApplyTerrainBounce`. See
-  `FightersPostRender::Update` and `FightersInterpolate::Update`
-  (`Fighters.cpp`) for the exact sampling, braking, clamping, and write
-  sequence.
+  calculations (horizontal movement, pusher push, and terrain bounce). Live
+  Fighters exclude `engine::PusherFlags::kTypeObstacle` in `ApplyPusherPush` and
+  climb over blockers (under the shared `NavRectangleBoard` rule in
+  `../Ships/AGENTS.md` `## Ship Invariants`) using the previous-frame
+  `NavigationBlockerBoard` snapshot (`../Ships/ShipBehaviours.h` and
+  `../Ships/ShipBehaviours.cpp` own blocker selection and inflated box
+  construction). Live rows climb proactively over upcoming blockers and stay
+  clear through linear render interpolation without a blocker pass in
+  `FightersInterpolate::Update` or `FramePostRender::Update`;
+  `FightersPostRender::Update` (`Fighters.cpp`) owns the lookahead clip,
+  clearance calculation, floor enforcement, and vertical-speed clamping. Its
+  blocker lookahead clip uses Fighter velocity relative to each blocker for both
+  proactive climb and next-tick clearance, and it clears downward vertical speed
+  when a live Fighter is at or below the combined flight, terrain, and blocker
+  floor before vertical steering runs. Matching terrain in
+  `FightersPostRender::Spawn`, a Fighter spawned directly overlapping a blocker
+  starts at `EffectiveShipFlightHeight` and rises on its first
+  `FightersPostRender::Update`; similarly, a blocker spawned or transferred onto
+  an existing Fighter is seen by `NavigationBlockerBoard` on the next tick's
+  `FightersPostRender::Update`, so overlap can persist for that single rendered
+  interval. Interpolate Update integrates `pVecVelocities`, clamping live rows
+  to `EffectiveShipFlightHeight` and `RaiseAboveTerrain` as the last-resort hard
+  floor, while dying rows overwrite Z from previous Z toward
+  `EffectiveShipFlightHeight` at `kfFighterClimbRate` via `StepHeightTowards`
+  and skip `RaiseAboveTerrain` so elevated dying Fighters descend into
+  `ApplyTerrainBounce`. See `FightersPostRender::Update` and
+  `FightersInterpolate::Update` (`Fighters.cpp`) for the exact sampling,
+  braking, clamping, and write sequence.
 - Render computes nose pitch directly from `FightersPostRender::pVecVelocities`
   Z (`kfFighterClimbRate` and `kfFighterClimbTilt`) with no stored client tilt
   column, while the simulated heading stays yaw-only.

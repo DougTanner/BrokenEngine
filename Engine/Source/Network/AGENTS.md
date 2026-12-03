@@ -127,10 +127,12 @@ are linked under `## See Also`.
   mirroring fields in client/server leaves. Numeric `OwnedEntityState` values
   are serialized, so each `kpOwnedEntityStateDescriptors` row index equals its
   value; append a state and its row before `kCount`.
-- `ChatText` owns `IsValidChatText`, the one chat-text rule both sides apply:
-  `Client::SendChat` sends only text that passes it, and the server rejects text
-  that fails it as corrupt before relaying
-  ([Client to Server Contract](../../../Documents/Architecture/Network.md#client--server-contract)).
+- `ChatText` owns `IsValidChatText`, `TrimPlayerName`, and `IsValidPlayerName`:
+  `Client::SendChat` validates with `IsValidChatText`, `Client::SendPlayerName`
+  trims with `TrimPlayerName` and validates with `IsValidPlayerName` before
+  sending, and the server validates received wire text as-is (rejection
+  outcomes live in the `kClientChat` and `kClientSetPlayerName` rows of
+  [Client to Server Contract](../../../Documents/Architecture/Network.md#client--server-contract)).
 - Client and server leaves own the side-specific transport peers, receive
   buffers, contracts, slots, and packet handling.
 - `ClientSessionRuntime` and `ServerSessionRuntime` own transport, pacing, and

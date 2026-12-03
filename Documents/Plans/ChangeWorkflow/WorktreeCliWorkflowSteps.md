@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-02T00:07:31.159Z","dependsOn":["Documents/Plans/Tools/WorktreeCliSessionInventory.md"]} -->
+<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-02T00:07:31.159Z","dependsOn":["Documents/Plans/ChangeWorkflow/FixStep8HarnessRowBaselineRedCheck.md","Documents/Plans/Tools/WorktreeCliSessionInventory.md"]} -->
 # WorktreeCli Change Workflow Steps and Review Round Migration
 
 ## Context

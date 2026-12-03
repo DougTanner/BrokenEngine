@@ -170,6 +170,10 @@ policy; see
 - Outside `Client::Poll`, `kConnectionAccepted` holds only while the peer is
   both connected and accepted: every path that clears `kConnected` clears it
   too, so a caller that needs an accepted connection tests it alone.
+- `Client::mpcPlayerName` holds the server-authoritative display name received
+  on accepted `kServerConnectionResponse` and updated by `kServerPlayerName`;
+  `Client::SendPlayerName` (`Engine/Source/Network/AGENTS.md` `## Ownership`)
+  never overwrites `mpcPlayerName` optimistically.
 - `GameBase::SetClientGridCoordinate()` is the single write path for the
   client's cell: on the client it invalidates the runtime's visible-neighbor
   cache and ignores every write while the harness viewer pin is set.
