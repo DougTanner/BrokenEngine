@@ -30,20 +30,14 @@ void BattleshipsInterpolate::GraphicsResources()
 	}
 }
 
-void BattleshipsInterpolate::RequestTextures(const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates)
+void BattleshipsInterpolate::RequestTextures(std::span<const game::FrameInterpolate> renderInterpolates)
 {
 	std::array<bool, kiPipelineCount> bPresent {};
-	for (const engine::GridCoord& rCoordinate : rActiveCoordinates)
+	for (const game::FrameInterpolate& rFrameInterpolate : renderInterpolates)
 	{
-		auto it = rRenderInterpolates.find(rCoordinate);
-		if (it == rRenderInterpolates.end())
-		{
-			continue;
-		}
-
 		// The interpolated rows align with the snapshot they were interpolated from, which holds each row's controller.
-		const BattleshipsPostRender& rPostRender = *gpGame->RenderFrame(rCoordinate).postRender.pBattleships;
-		for (int64_t i = 0; i < it->second.pBattleships->iCount; ++i)
+		const BattleshipsPostRender& rPostRender = *gpGame->RenderFrame(rFrameInterpolate.renderBasis.coordinate).postRender.pBattleships;
+		for (int64_t i = 0; i < rFrameInterpolate.pBattleships->iCount; ++i)
 		{
 			bPresent[std::to_underlying(rPostRender.pController[i])] = true;
 		}
@@ -158,14 +152,14 @@ static int64_t RenderPipeline(const BattleshipsInterpolate& __restrict rCurrent,
 	return iVisibleCount + iWreckCount;
 }
 
-void BattleshipsInterpolate::BeginRender(int64_t iCommandBuffer, const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates)
+void BattleshipsInterpolate::BeginRender(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates)
 {
 	engine::ScopedCpuProfile scopedCpuProfile(game::kCpuTimerRenderBattleships);
 
-	int64_t iTotalCapacity = engine::AccumulateRenderCapacity(rRenderInterpolates, rActiveCoordinates, [](const game::FrameInterpolate& rInterpolate) -> const BattleshipsInterpolate&
+	int64_t iTotalCapacity = engine::AccumulateRenderCapacity(renderInterpolates, [](const game::FrameInterpolate& rInterpolate) -> const BattleshipsInterpolate&
 	{
 		return *rInterpolate.pBattleships;
-	}) + engine::AccumulateRenderCapacity(rRenderInterpolates, rActiveCoordinates, [](const game::FrameInterpolate& rInterpolate) -> const WrecksInterpolate&
+	}) + engine::AccumulateRenderCapacity(renderInterpolates, [](const game::FrameInterpolate& rInterpolate) -> const WrecksInterpolate&
 	{
 		return *rInterpolate.pWrecks;
 	});
@@ -178,20 +172,19 @@ void BattleshipsInterpolate::BeginRender(int64_t iCommandBuffer, const std::unor
 		iRendered += engine::gpPipelineManager->mDynamicPipelines.RenderModelPipelines(kuiPipelineCrcs[i], kpcPipelineNames[i], iCommandBuffer, iTotalCapacity, [&](shaders::ModelLayout* pLayouts)
 		{
 			int64_t iCount = 0;
-			for (const engine::GridCoord& rCoordinate : rActiveCoordinates)
+			for (const game::FrameInterpolate& rFrameInterpolate : renderInterpolates)
 			{
-				auto it = rRenderInterpolates.find(rCoordinate);
-				if (it == rRenderInterpolates.end() || (it->second.pBattleships->iCount == 0 && it->second.pWrecks->iCount == 0))
+				if (rFrameInterpolate.pBattleships->iCount == 0 && rFrameInterpolate.pWrecks->iCount == 0)
 				{
 					continue;
 				}
 
-				const BattleshipsInterpolate& rCurrent = *it->second.pBattleships;
-				const WrecksInterpolate& rWrecks = *it->second.pWrecks;
+				const BattleshipsInterpolate& rCurrent = *rFrameInterpolate.pBattleships;
+				const WrecksInterpolate& rWrecks = *rFrameInterpolate.pWrecks;
 				// The interpolated rows align with the snapshot they were interpolated from, which holds each row's controller.
-				const Frame& rRenderFrame = gpGame->RenderFrame(rCoordinate);
+				const Frame& rRenderFrame = gpGame->RenderFrame(rFrameInterpolate.renderBasis.coordinate);
 				auto visibleIndicesAllocation = common::gpThreadLocal->mWorkbuffer.PushBuffer<int64_t*>((rCurrent.iCount + rWrecks.iCount) * static_cast<int64_t>(sizeof(int64_t)));
-				iCount += RenderPipeline(rCurrent, *rRenderFrame.postRender.pBattleships, rWrecks, *rRenderFrame.postRender.pWrecks, it->second.renderBasis, i, visibleIndicesAllocation.mpData, pLayouts + iCount, iWrecks, iCommandBuffer);
+				iCount += RenderPipeline(rCurrent, *rRenderFrame.postRender.pBattleships, rWrecks, *rRenderFrame.postRender.pWrecks, rFrameInterpolate.renderBasis, i, visibleIndicesAllocation.mpData, pLayouts + iCount, iWrecks, iCommandBuffer);
 			}
 			return iCount;
 		});

@@ -20,14 +20,18 @@ may feed simulation state.
   counts and active quad dimensions, is published in MainLayout. Within Global,
   Smoke precedes Wind because wind consumes smoke's current and previous world
   areas.
-- Gameplay main rendering runs collection `BeginRender`, per-coord `Render`,
-  collection `EndRender`, lighting-spread gate publication, then debug
-  publication, with the camera coord first, on one path every frame. With no
-  renderable coord, including an empty active set, no per-coord `Render` runs,
-  but begin/end publication still zeroes every indirect count and per-render
-  profile counter instead of ghost-drawing or reporting prior-frame instances,
-  and the `MainLayout` camera block and hex-shield fields are written from the
-  camera's held state.
+- Gameplay main rendering runs collection `BeginRender` and per-coord `Render`
+  over the `renderInterpolates` span (`RenderInterpolation::mRenderInterpolates`
+  in `../../RenderInterpolation.h` owns its order), then collection `EndRender`
+  once, on one path every frame, followed once by lighting-spread gate
+  publication and then debug publication (`DebugRender*` consumes
+  `rActiveCoordinates` and `cameraCoordinate`). When `renderInterpolates` is
+  empty (including an empty active set), `RenderFrameMain` zeroes the water
+  indirect draw, skips per-coord `Render`, and still runs collection begin/end
+  publication to zero every collection indirect count and per-render profile
+  counter instead of ghost-drawing or reporting prior-frame instances; the
+  `MainLayout` camera block is written from the camera's held state and the
+  hex-shield fields from the current hex-shield settings (`PopulateHexShield`).
 - `CommandBufferRecordMain::Record` includes the lighting deposit and spread
   passes only when `gLightingEnabled` is on; those recorded passes clear their
   respective attachments by load op on each world frame with `gLightingEnabled`
@@ -37,10 +41,10 @@ may feed simulation state.
   history, area latch, and reset flag; one deposit-to-history-copy chain
   refreshes it on scheduled or forced frames (`gbLightingRefreshFrame`,
   `Render.h`). A refresh advances its areas; `RenderLightingSpreadIndirect`
-  (`LightingUniforms.cpp`) publishes the post-spread compute chain and gates
-  spread indirect draws on `DynamicPipelines::HasLightingDeposits()`, so empty
-  refreshes rely on the spread load-op clears while still updating history,
-  preserving temporal fading and pending resets; a skipped enabled frame keeps
+  (`LightingUniforms.cpp`) gates spread indirect draws on
+  `DynamicPipelines::HasLightingDeposits()` while still publishing the
+  post-spread compute chain on empty refreshes so history updates, preserving
+  temporal fading and honoring any pending reset; a skipped enabled frame keeps
   its held areas and publishes zero work (load clears above still run).
   Published UVs stay finite across reset-pending and disabled frames
   (`PopulateLightingParameters` in `LightingUniforms.cpp` owns snapped-area

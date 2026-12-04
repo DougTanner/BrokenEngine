@@ -318,6 +318,12 @@ extent and mip count to recording and uniform publication. Creation re-arms
 cascades' images and pipelines remain resident while FFT or cascade 2 is
 inactive.
 
+Lighting deposits size the deposit mip chain so its final mip matches spread
+pass 0's extent, and every deposit mip must be shader-readable before spread
+runs (`RenderTargetTextures::CreateLightingTextures` owns the attachment
+setup and `CommandBufferRecordMain::RecordLightingDeposit` owns the mip-blit
+mechanics).
+
 ### TextureUploadManager
 
 A dedicated upload thread with a fixed staging budget, persisting large-texture
@@ -325,9 +331,11 @@ progress across frames. The budget caps size, not rate: the render loop signals
 the thread once per iteration, including iterations `GameBase::Render` skips for
 a deferred swapchain, and the thread waits for a signal before each chunk, so
 uploads spread across frames instead of bursting. Block-compressed partial
-copies support BC4, BC5, and BC7. Queue selection prefers transfer-only work but
-resolves to foreground adoption when transfer aliases graphics or the distinct
-present family, so concurrent submissions do not share that queue.
+copies support BC4, BC5, and BC7. Queue selection prefers transfer-only families
+with `(1, 1, 1)` image transfer granularity
+(`InstanceManager::SelectQueueFamilies` owns the capability test) and resolves
+to foreground adoption when transfer aliases graphics or the distinct present
+family, so concurrent submissions do not share that queue.
 
 - Distinct transfer queues release image ownership for the matching graphics
   acquire; maintenance9-capable devices may use the simplified path. Device loss
@@ -424,17 +432,17 @@ per-framebuffer fence as the frame's final graphics submission.
   context exists.
 - Theme geometry resets to ImGui defaults before scaling so it can be reapplied
   safely. Font scale composes `UiScale()` and user scaling. `UiScale()` is
-  framebuffer height divided by the program's `game::kfUiReferenceHeight` (2160
-  in the game); authored pixel constants multiply `UiScale()` under the engine
-  screens' authoring rules (`../../Ui/Screens/AGENTS.md`).
+  framebuffer height divided by the program's `game::kfUiReferenceHeight`;
+  authored pixel constants multiply `UiScale()` under the engine screens'
+  authoring rules (`../../Ui/Screens/AGENTS.md`).
 - Opaque-region registration is rectangular, so rounded opaque windows must
   remain visually compatible with rectangular scene occlusion.
-- The Win32 backend publishes physical cursor state during frame preparation.
-  Physical-input suppression disables backend cursor-shape changes and, when
-  agent input exists, parks the cursor at ImGui's no-mouse position, as the
-  last mouse-position event before `ImGui::NewFrame`; a host without agent
-  input keeps its own queued pointer events. Suppression always clears backend
-  gamepad navigation state.
+- The Win32 backend publishes physical cursor state during frame preparation;
+  gamepad handling belongs to Input (`../../Input/AGENTS.md`). Physical-input
+  suppression disables backend cursor-shape changes and, when agent input
+  exists, parks the cursor at ImGui's no-mouse position, as the last
+  mouse-position event before `ImGui::NewFrame`; a host without agent input
+  keeps its own queued pointer events.
 - Engine-owned ImGui textures upload changed rectangles outside the UI render
   pass, ordering earlier graphics-queue fragment reads before transfer writes
   and subsequent reads. Staging and detached GPU resources retire only on the

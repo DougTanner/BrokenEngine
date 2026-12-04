@@ -47,8 +47,10 @@ $r = Invoke-Steps @('-RepositoryRoot', $repo, '-Baseline', $base, '-Tier', '2')
 Assert ($r.Code -eq 0 -and $r.Text -match '-StartRound' -and $r.Text -match '/external-diagnose-bug: .*/coherence-review \(4 in a row\); diagnosis trigger #2 \(favor wrap-up\)') 'a default run after the fourth close repeats the diagnosis row with trigger #2 (favor wrap-up)'
 Assert ($c.Text -match 'the failed retest its latest round''s result' -and $c.Text -notmatch 're-raised') 'the diagnosis row asks for the failed retest, not a re-raised finding'
 Assert ($c.Text -match '(?m)^- main Get-ChangeWorkflowSteps\.ps1: .*adding -HarnessChecks when an accepted finding''s remedy is a harness check') 'the rerun row adds -HarnessChecks for a harness-check remedy'
-$r = Invoke-Steps @('-RepositoryRoot', $repo, '-Baseline', $base, '-Tier', '2', '-HarnessChecks')
+$r = Invoke-Steps @('-RepositoryRoot', $repo, '-Baseline', $base, '-Tier', '2', '-HarnessChecks', '-Landing')
 Assert ($r.Code -eq 0 -and $r.Text -match '(?m)^- runner /agent-harness: .*each harness check an accepted review finding names as its remedy') 'that run''s /agent-harness row takes the harness checks accepted findings name'
+$runnerRow = @($r.Text -split "`n" | Where-Object { $_ -match '^- runner /agent-harness: ' }) -join ''
+Assert ($r.Text -match '-StartRound' -and $r.Text -notmatch 'Review rounds: done' -and $runnerRow -match 'a check marked before the first edit runs only its edited-tree part, taking its unedited-tree result from the brief' -and $runnerRow -match 'one observing only the unedited tree \(a pre-change red run or baseline run\) does not run again' -and $runnerRow -notmatch 'including those marked before the first edit' -and $runnerRow -match '; before /finalize-changes(; after [^;]*)?$') 'the prepare-row /agent-harness row with -Landing runs only a marked check''s edited-tree part and does not rerun an unedited-tree-only check'
 
 '## diagnosis trigger persistence across clean closes, sweep rounds, distinct keys, and same-round multi-key increment'
 $repo = New-Case 'diagchain' @{ 'a.cpp' = "// Adds.`nint Add(int a, int b) { return a + b; }`n"; 'doc.md' = "# Doc`n`nOne.`n" }

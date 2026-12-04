@@ -139,14 +139,18 @@ a review.
 ## Executable Plan check
 
 For the `Executable Plan check` row the landing receipt's `acceptanceSkeleton`
-emits, run `Tools/WorktreeCli/Platforms/VisualStudio2026/Output/WorktreeCli.exe`
-with `plan validate --lint-only --repo '<absolute Git common directory>'
---worktree '<adopted checkout>'`, requiring JSON `status: valid` and recording
-notices. When the landing updates `WorktreeCli`'s Plan metadata schema before
-promotion, you must run the verified `Temp/AgentToolsCandidate/WorktreeCli.exe`
-candidate instead, and record the row `BLOCKED` if that candidate is
-unavailable. `--lint-only` takes no scheduler guard, creates no storage, and
-heals nothing, so it reports `healedClaims` as an empty array and changes no
-scheduler state. A run that fails to execute the tool at all is a blocker:
+emits, run `pwsh -NoProfile -NonInteractive -File
+.agents/scripts/Invoke-PlanSchedulerStateCheck.ps1 -RepositoryRoot '<adopted
+checkout>' -LandingInventoryPath Temp/finalize-landing-inventory.json`,
+requiring JSON `status: valid` and recording `notices`. When the landing updates
+`WorktreeCli`'s Plan metadata schema before promotion, pass
+`-WorktreeCliExecutable Temp/AgentToolsCandidate/WorktreeCli.exe` to run the
+verified candidate instead, and record the row `BLOCKED` if that candidate is
+unavailable. A run that fails to execute the script or tool at all is a blocker:
 record the row `BLOCKED` with the exact failure, and never substitute other
 evidence for the missing run.
+
+That check also produces the `Plan files unblocked now:` handoff field: one row
+per path from the passing run's `unblockedPlans` (or `none` when empty), `none`
+when `landing.acceptanceSkeleton` omits `Executable Plan check`, or
+`unavailable (<row reason>)` when the emitted check fails or is `BLOCKED`.

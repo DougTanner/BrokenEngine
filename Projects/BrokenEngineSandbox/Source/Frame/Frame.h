@@ -47,12 +47,12 @@ struct FrameInterpolate : public engine::FrameInterpolateBase
 	static void Update(FrameInterpolate& __restrict rCurrent, const Frame& __restrict rPreviousFrame, float fDeltaTime, const engine::CellStaticData& rStaticData);
 
 #if defined(BT_CLIENT)
-	static void BeginRender(int64_t iCommandBuffer, const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates);
+	static void BeginRender(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates);
 	static void Render(const FrameInterpolate& __restrict rFrameInterpolate, int64_t iCommandBuffer);
 	static void EndRender(int64_t iCommandBuffer);
 	// Runs on a world-hidden frame instead of the render walk: requests the textures of the model pipelines present,
 	// writing no GPU buffer.
-	static void UpdateWorldHidden(const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates);
+	static void UpdateWorldHidden(std::span<const game::FrameInterpolate> renderInterpolates);
 #endif
 
 	FrameInterpolate();

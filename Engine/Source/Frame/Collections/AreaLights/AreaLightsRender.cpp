@@ -35,12 +35,12 @@ static float ExpandSingleAxis(float fExtent, float fLightingSize, float fAreaMul
 	return (fExtent + static_cast<float>(iSides) * std::max(0.0f, fLightingSize - 0.5f * fExtent)) * fAreaMultiplier;
 }
 
-void AreaLightsInterpolate::BeginRender([[maybe_unused]] int64_t iCommandBuffer, const std::unordered_map<GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<GridCoord>& rActiveCoordinates)
+void AreaLightsInterpolate::BeginRender([[maybe_unused]] int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates)
 {
 	siRendered = 0;
 	siDepositsRendered = 0;
 
-	int64_t iTotalCapacity = AccumulateRenderCapacity(rRenderInterpolates, rActiveCoordinates, [](const game::FrameInterpolate& rInterpolate) -> const AreaLightsInterpolate&
+	int64_t iTotalCapacity = AccumulateRenderCapacity(renderInterpolates, [](const game::FrameInterpolate& rInterpolate) -> const AreaLightsInterpolate&
 	{
 		return rInterpolate.areaLights;
 	});

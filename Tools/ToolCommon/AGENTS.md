@@ -22,7 +22,8 @@ policy.
   coordination path passes its path through `ExtendedLengthPath`
   (std::filesystem forwards paths to Win32 unchanged), which normalizes an
   absolute drive path before applying the extended-length prefix; the prefixed
-  form is an argument to the OS only, never logged, persisted, or hashed.
+  form is an argument to the OS only, never logged, persisted, or hashed. Use
+  `ReadBinaryFile` and `WriteBinaryFile` for binary coordination files.
 - Coordination supports only local drive-letter checkouts. The logical key that
   is persisted, hashed, and handed to Git has no network-share (UNC) spelling,
   so canonicalizing a directory whose OS final path is a UNC form fails with a
@@ -33,7 +34,7 @@ policy.
   `RunProcessOptions` supports `uiFlags` (`kuiRunProcessMergeStandardError`,
   `kuiRunProcessKillOnJobClose`, `kuiRunProcessNoWindow`, and
   `kuiRunProcessLowPriority` for `BELOW_NORMAL_PRIORITY_CLASS` on
-  `CreateProcessW`, keeping the Job Object kill-on-close only) and
-  `environmentOverrides` (present values set/replace case-insensitively;
-  `std::nullopt` removes inherited variables). `RunGitWithOptions` forwards
-  those options to `git.exe`.
+  `CreateProcessW`, keeping the Job Object kill-on-close only),
+  `removedEnvironmentPrefix`, and `environmentOverrides` (present values
+  set/replace case-insensitively; `std::nullopt` removes inherited variables).
+  `RunGitWithOptions` forwards those options to `git.exe`.

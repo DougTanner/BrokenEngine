@@ -7,18 +7,32 @@ ambient-occlusion, and material-mask textures.
 ## Elevation Contract
 
 - Overlapping island footprints use MAX blending because the bounds of the
-  packed mip chain can overlap underwater. That rule depends on the elevation
-  targets being cleared to the shared sea-floor elevation, the lowest value any
-  heightmap reaches, so a pixel covered by one island alone comes through
-  unchanged. A higher clear value would raise terrain everywhere. The composite
-  elevation target is the authoritative upstream height source for water,
-  shadow, lighting, smoke, and particle consumers.
+  packed mip chain can overlap underwater. Island heightmaps and the visible
+  composite elevation target share the elevation and shore-distance channel
+  contract (`common::IslandHeader` in `Common/DataFile.h` and
+  `shaders::kVkFormatTerrainElevationSdf` in `../ShaderLayoutsBase.h` own the
+  packed layout and target format). MAX blending selects the highest terrain in
+  R and the greatest sampled G per rasterized texel across overlapping islands.
+  Because each island's source texture is linearly sampled before MAX and
+  consumers bilinearly filter the composite target, G estimates nearest-shore
+  distance approximately at both filtering stages for unsaturated offshore
+  samples outside crop-edge taper bands; inside a crop-edge taper band, an
+  untapered neighbor can override a nearer tapered border. R clears to
+  sea-floor elevation and G clears to the negated offshore limit
+  (`RenderTargetTextures::CreateTerrainTextures` owns the clear assignments),
+  setting the lower bound for each channel under MAX blending so single-island
+  samples pass through unchanged; raising a clear value clamps only
+  contributions below it. Water, lighting, smoke, and particle consumers
+  currently read R as their authoritative upstream height source, while G holds
+  composited negated shore distance for deferred shore effects. The shadow
+  elevation pass consumes elevation (`TerrainElevation.frag` owns shader reuse
+  and attachment-write details).
 - Mesh vertices sample the composite elevation for surface alignment, then check
   their own island heightmap. Vertices below the underwater cutoff sink to sea
   floor so an overlapping taller island cannot raise and expose baked-black
   submerged terrain.
-- Terrain heightmaps store beach-relative engine meters. Undersea compression is
-  applied once in the elevation prepass; downstream users inherit that shaping.
+- Undersea compression is applied once to R in the elevation prepass; G passes
+  through unchanged, and downstream users inherit that shaping.
 
 ## Island and Material Invariants
 

@@ -669,9 +669,9 @@ int64_t Frame::OwnedEntityCount(const Frame& rFrame)
 }
 
 #if defined(BT_CLIENT)
-void FrameInterpolate::BeginRender(int64_t iCommandBuffer, const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates)
+void FrameInterpolate::BeginRender(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates)
 {
-	engine::ForEachBeginRender(GameInterpolateTypes {}, iCommandBuffer, rRenderInterpolates, rActiveCoordinates);
+	engine::ForEachBeginRender(GameInterpolateTypes {}, iCommandBuffer, renderInterpolates);
 
 	if constexpr (!kbProfiling)
 	{
@@ -685,17 +685,13 @@ void FrameInterpolate::BeginRender(int64_t iCommandBuffer, const std::unordered_
 	int64_t iTotalMissiles = 0;
 	int64_t iTotalFighters = 0;
 	int64_t iTotalBattleships = 0;
-	for (const engine::GridCoord& rCoordinate : rActiveCoordinates)
+	for (const FrameInterpolate& rFrameInterpolate : renderInterpolates)
 	{
-		auto it = rRenderInterpolates.find(rCoordinate);
-		if (it != rRenderInterpolates.end())
-		{
-			iTotalOmnis += it->second.pOmnis->iCount;
-			iTotalBlasters += it->second.pBlasters->iCount;
-			iTotalMissiles += it->second.pMissiles->iCount;
-			iTotalFighters += it->second.pFighters->iCount;
-			iTotalBattleships += it->second.pBattleships->iCount;
-		}
+		iTotalOmnis += rFrameInterpolate.pOmnis->iCount;
+		iTotalBlasters += rFrameInterpolate.pBlasters->iCount;
+		iTotalMissiles += rFrameInterpolate.pMissiles->iCount;
+		iTotalFighters += rFrameInterpolate.pFighters->iCount;
+		iTotalBattleships += rFrameInterpolate.pBattleships->iCount;
 	}
 	gpProfileManager->GetCpuCounter(kCpuCounterOmnis).iCount = iTotalOmnis;
 	gpProfileManager->GetCpuCounter(kCpuCounterBlasters).iCount = iTotalBlasters;
@@ -716,9 +712,9 @@ void FrameInterpolate::EndRender(int64_t iCommandBuffer)
 	engine::ForEachEndRender(GameInterpolateTypes {}, iCommandBuffer);
 }
 
-void FrameInterpolate::UpdateWorldHidden(const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates)
+void FrameInterpolate::UpdateWorldHidden(std::span<const game::FrameInterpolate> renderInterpolates)
 {
-	engine::ForEachRequestTextures(GameInterpolateTypes {}, rRenderInterpolates, rActiveCoordinates);
+	engine::ForEachRequestTextures(GameInterpolateTypes {}, renderInterpolates);
 }
 
 #endif // BT_CLIENT

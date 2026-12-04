@@ -62,11 +62,11 @@ Global: `gpInput` — constructed in `Main.cpp`, polled only from
   `Input::RebindSlot` steals any prior owner of the same device type across the
   unified table before assigning. During capture, normal bindings and menu-back
   are suppressed for the entire capture frame (including completion/cancel)
-  while raw Alt+F4 quit stays live; an already-held gamepad A is skipped until
-  released, Esc or B cancels, and Backspace/Delete unbinds. Remappable gamepad
-  actions and ImGui gamepad navigation never share a press: `Input::BeginPoll`
-  owns the `ImGuiConfigFlags_NavEnableGamepad` gating and post-capture/cancel
-  release drain.
+  while raw Alt+F4 quit stays live; an already-held gamepad A requires a fresh
+  press before binding, Esc or B cancels, and Backspace/Delete unbinds.
+  Remappable gamepad actions and ImGui gamepad navigation never share a press:
+  `Input::BeginPoll` withholds any button already held when ImGui gamepad
+  forwarding resumes until that button is released.
 - Debug/profile/screenshot/debug-render keys compile in via `if constexpr` on
   `kbDebugInput` / `kbProfiling` / `kbScreenshots` / `kbDebugRender`, and
   free-camera movement on `kbFreeCamera`. New debug-only keys belong inside
@@ -90,10 +90,17 @@ Global: `gpInput` — constructed in `Main.cpp`, polled only from
   threshold; mouse movement or a KBM whitelist key (configured camera-move
   bindings, arrows, numpad 1/2/3/5, LMB/RMB) flips back. New movement keys must
   extend the whitelist or mode detection misses them.
-- While a menu is up, gamepad buttons / d-pad / left stick are pushed into
-  ImGui's IO so menus are pad-navigable (gated by the `NavEnableGamepad` rule
-  above). `GameBase` supplies menu visibility as an `InputPoll` constructor
-  argument, so the engine never reads a game global to decide it.
+- `Input::BeginPoll` is Dear ImGui's sole gamepad producer (wrapper
+  configuration: `../../../ThirdParty/AGENTS.md`) and owns
+  `ImGuiBackendFlags_HasGamepad` and forwarded `ImGuiKey_Gamepad*` events,
+  leaving `ImGuiConfigFlags_NavEnableGamepad` set from initialization. While a
+  menu is up, the window is focused, `RawInputManager::IsGamePadConnected()` is
+  true, and the poll is outside the keybind-capture suppression interval defined
+  above, it sets `HasGamepad` and forwards gamepad navigation into ImGui's IO;
+  otherwise it clears `HasGamepad` and discards queued and processed gamepad
+  state when forwarding stops. `GameBase` supplies menu visibility as an
+  `InputPoll` constructor argument, so the engine never reads a game global to
+  decide it.
 - While an ImGui text field is being edited
   (`ImGuiContext::PlatformImeData.WantTextInput` from the last rendered frame),
   the keyboard belongs to the UI: `KeyboardPressed` reports no press except for

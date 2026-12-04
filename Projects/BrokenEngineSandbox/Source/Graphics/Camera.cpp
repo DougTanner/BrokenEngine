@@ -57,7 +57,7 @@ void Camera::ResetMenuPose()
 	mfMenuFraming = kfMenuCameraFraming;
 }
 
-engine::CameraTarget Camera::PullTarget(const engine::FrameInterpolateBase& rFrameInterpolate, const std::unordered_map<engine::GridCoord, FrameInterpolate>& rRenderInterpolates)
+engine::CameraTarget Camera::PullTarget(const engine::FrameInterpolateBase& rFrameInterpolate, std::span<const FrameInterpolate> renderInterpolates)
 {
 	const FrameInterpolate& rGameInterpolate = static_cast<const FrameInterpolate&>(rFrameInterpolate);
 
@@ -82,8 +82,7 @@ engine::CameraTarget Camera::PullTarget(const engine::FrameInterpolateBase& rFra
 		coordinate = ownedIt->coord;
 	}
 
-	auto interpolateIt = rRenderInterpolates.find(coordinate);
-	const FrameInterpolate* pShipInterpolate = interpolateIt != rRenderInterpolates.end() ? &interpolateIt->second : nullptr;
+	const FrameInterpolate* pShipInterpolate = engine::FindRenderInterpolate(renderInterpolates, coordinate);
 	if (pShipInterpolate != nullptr)
 	{
 		std::optional<ShipLocator> optionalOwnedEntity = FindShipByGlobalId(gpGame->RenderFrame(coordinate), focusedOwnedEntityIdentifier);
@@ -136,7 +135,7 @@ void Camera::ClearSubscriptionAnchor()
 	ClearCellLoadedArea();
 }
 
-std::optional<XMVECTOR> Camera::PullSubscriptionCenter(const std::unordered_map<engine::GridCoord, FrameInterpolate>& rRenderInterpolates, engine::GridCoord basisCoordinate)
+std::optional<XMVECTOR> Camera::PullSubscriptionCenter(std::span<const FrameInterpolate> renderInterpolates, engine::GridCoord basisCoordinate)
 {
 	const engine::OwnedEntity* pFlagship = gpGame->FindLiveFlagshipOwnedEntity();
 	if (pFlagship == nullptr)
@@ -150,17 +149,17 @@ std::optional<XMVECTOR> Camera::PullSubscriptionCenter(const std::unordered_map<
 		ClearSubscriptionAnchor();
 	}
 
-	auto interpolateIt = rRenderInterpolates.find(pFlagship->coord);
-	if (interpolateIt != rRenderInterpolates.end())
+	const FrameInterpolate* pFlagshipInterpolate = engine::FindRenderInterpolate(renderInterpolates, pFlagship->coord);
+	if (pFlagshipInterpolate != nullptr)
 	{
 		std::optional<ShipLocator> optionalFlagship = FindShipByGlobalId(gpGame->RenderFrame(pFlagship->coord), pFlagship->globalId);
 		if (optionalFlagship)
 		{
-			XMVECTOR vecLocalPosition = ShipPosition(interpolateIt->second, *optionalFlagship);
+			XMVECTOR vecLocalPosition = ShipPosition(*pFlagshipInterpolate, *optionalFlagship);
 			mRetainedSubscriptionAnchorGlobalId = pFlagship->globalId;
 			mRetainedSubscriptionAnchorCoordinate = pFlagship->coord;
 			mVecRetainedSubscriptionAnchorLocal = vecLocalPosition;
-			return engine::Rebase(interpolateIt->second.renderBasis, vecLocalPosition);
+			return engine::Rebase(pFlagshipInterpolate->renderBasis, vecLocalPosition);
 		}
 	}
 

@@ -330,11 +330,13 @@ static int64_t MainThread(HINSTANCE hinstance)
 	gpProfileManager->BootStop(kBootTimerWaitForPriorityTextures);
 
 	{
-		// Heap: try_emplace may allocate the origin entry.
+		// Heap: emplace_back allocates the boot origin entry.
 		ScopedSuppressAllocationTracking suppress;
-		game::FrameInterpolate::AllocateAndCopy(pGame->mRenderInterpolation.mRenderInterpolates.try_emplace(kOriginCoordinate).first->second, pGame->RenderFrame(pGame->mClientGridCoordinate).interpolate);
+		game::FrameInterpolate& rOrigin = pGame->mRenderInterpolation.mRenderInterpolates.emplace_back();
+		game::FrameInterpolate::AllocateAndCopy(rOrigin, pGame->RenderFrame(pGame->mClientGridCoordinate).interpolate);
+		rOrigin.renderBasis = MakeRenderBasis(kOriginCoordinate, kOriginCoordinate);
 	}
-	pGame->mRenderInterpolation.UpdateCamera(*pGame, kOriginCoordinate, 0.0f);
+	pGame->mRenderInterpolation.UpdateCamera(*pGame, pGame->mRenderInterpolation.mRenderInterpolates.front(), 0.0f);
 
 	// Render and present once per framebuffer, then show window. An iteration whose head check recreates or defers the
 	// swapchain is skipped, not retried; the count is captured first because a swapchain-tier Destroy() resets the

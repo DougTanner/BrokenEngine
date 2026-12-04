@@ -125,20 +125,27 @@ generating/consuming StatusChange events.
 - Client sim runs strictly **behind** `estimatedLatestServerTick`
   (`ClientSessionRuntime::EstimatedLatestServerTick`) by `miCurrentTargetBehind`
   ticks. The estimate is `-1` when there is no `latestServerTick`, and otherwise
-  `latestServerTick + min(floor(wallSinceStamp / scaledTickWallTime), kiMaximumEstimatedServerTickLead)`
-  (= 16, `NetworkProtocol.h`), with `scaledTickWallTime` as defined under
-  `miCurrentTargetBehind` below, so it keeps advancing one tick per tick of wall
-  time through an arrival gap, up to the cap. The stamp is the arrival time of
+  `latestServerTick + min(floor(runningSinceStamp / scaledTickWallTime), kiMaximumEstimatedServerTickLead)`
+  (`NetworkProtocol.h`), with `scaledTickWallTime` as defined under
+  `miCurrentTargetBehind` below. Both the `mLatestServerTickArrival` stamp and
+  `EstimatedLatestServerTick()` use the client's pause-frozen server-running
+  clock (`Client::ServerRunningNow`), which excludes the client-observed
+  interval between handling pause and unpause while `kServerPaused` is set, so
+  the estimate advances one tick per tick of active server-running time through
+  an arrival gap up to the cap and client-observed pause time contributes no
+  lead (a delayed poll that handles both pause and unpause together can still
+  count the preceding stall toward the cap; a late authoritative tick can still
+  raise the estimate). The stamp is the server-running arrival time of
   `latestServerTick`, backdated by the estimate's lead over that tick when it
   arrived: a newer tick that arrives below the estimate (an out-of-order
   arrival, or the first arrival after a gap) leaves the estimate unchanged, so
   at a constant time scale it never steps down. Each later newer arrival
   restarts the tick phase, which eases the lead back, and a newer tick at or
   above the estimate clears it. A time-scale change re-divides the backdated
-  lead, so slowing time can step the estimate down. In zero-loss steady state,
-  the server's packet carrying a StatusChange for tick N always arrives before
-  the client has simulated tick N, so StatusChanges fold in on the first
-  simulation of that tick and reconcile never has to replay
+  lead, even while paused, so slowing time can step the estimate down. In
+  zero-loss steady state, the server's packet carrying a StatusChange for tick N
+  always arrives before the client has simulated tick N, so StatusChanges fold
+  in on the first simulation of that tick and reconcile never has to replay
 	- Network simulation states with simulated packet loss will sometimes cause
 	  genuine re-simulations of Ticks
 - **`miCurrentTargetBehind`**: pure jitter buffer, computed as
@@ -180,15 +187,15 @@ generating/consuming StatusChange events.
   keeps the ceiling advancing through ordinary loss bursts, so the sim does not
   stall in them — the clamp freezes the sim until the next arrival only once an
   arrival gap outlasts `kiMaximumEstimatedServerTickLead`, such as a server
-  stop. While a lead left by a gap, a debug pause, or a server hitch longer than
-  the server's `kiMaximumAccumulatorTicks` cap is above the slack, the estimate
-  eases back by holding still at some arrivals, and each such hold stalls a sim
-  that sits at the ceiling. Ticks simulated inside the slack (past the bare
-  target) may run before their server update arrives; they resolve through the
-  normal mismatch/replay path. Excess wall-clock time is absorbed back into the
-  tick accumulator (bounded by the existing `kiMaximumAccumulatorTicks` cap).
-  During a clamp, rendering only interpolates within the current render window
-  and never extrapolates past committed ticks
+  stop. While a lead left by a gap or a server hitch longer than the server's
+  `kiMaximumAccumulatorTicks` cap is above the slack, the estimate eases back by
+  holding still at some arrivals, and each such hold stalls a sim that sits at
+  the ceiling. Ticks simulated inside the slack (past the bare target) may run
+  before their server update arrives; they resolve through the normal
+  mismatch/replay path. Excess wall-clock time is absorbed back into the tick
+  accumulator (bounded by the existing `kiMaximumAccumulatorTicks` cap). During
+  a clamp, rendering only interpolates within the current render window and
+  never extrapolates past committed ticks
   (`RenderInterpolation::AdvanceRenderClock`)
 - **Clock error** =
   `preReconcileTick - (estimatedLatestServerTick - miCurrentTargetBehind)`.

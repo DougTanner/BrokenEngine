@@ -308,11 +308,11 @@ static Texture* ResolveRenderTarget(std::string_view name, int64_t iIndex, int64
 
 	if (name == "Spread")
 	{
-		return &rRenderTargetTextures.mpSpreadTextures[CheckDumpIndex(iIndex, shaders::kiMaxSpreadPasses, name)][CheckDumpIndex(iChannel, 3, name)];
+		return &rRenderTargetTextures.mSpreadTextures.at(CheckDumpIndex(iIndex, std::ssize(rRenderTargetTextures.mSpreadTextures), name))[CheckDumpIndex(iChannel, 3, name)];
 	}
 	if (name == "SpreadOnly")
 	{
-		return &rRenderTargetTextures.mpSpreadOnlyTextures[CheckDumpIndex(iIndex, shaders::kiMaxSpreadPasses, name)][CheckDumpIndex(iChannel, 3, name)];
+		return &rRenderTargetTextures.mSpreadOnlyTextures.at(CheckDumpIndex(iIndex, std::ssize(rRenderTargetTextures.mSpreadOnlyTextures), name))[CheckDumpIndex(iChannel, 3, name)];
 	}
 
 	throw std::runtime_error("unknown render target '" + std::string(name) + "'; valid names: " + kpcValidDumpNames);
@@ -351,8 +351,13 @@ static constexpr bool IsSingleChannelNormalizable(VkFormat vkFormat)
 	return vkFormat == VK_FORMAT_R16_UNORM || vkFormat == VK_FORMAT_R16_SFLOAT || vkFormat == VK_FORMAT_R32_SFLOAT;
 }
 
-// Convert one single-channel texel (per format) to float, for min/max normalization.
-static float SingleChannelToFloat(const std::byte* pData, int64_t iTexel, VkFormat vkFormat)
+static constexpr bool IsGrayscaleNormalizable(std::string_view name, VkFormat vkFormat)
+{
+	return IsSingleChannelNormalizable(vkFormat) || (name == "TerrainElevation" && vkFormat == VK_FORMAT_R16G16_SFLOAT);
+}
+
+// Convert one grayscale-normalizable texel (R channel for RG16F TerrainElevation) to float, for min/max normalization.
+static float GrayscaleChannelToFloat(const std::byte* pData, int64_t iTexel, VkFormat vkFormat)
 {
 	if (vkFormat == VK_FORMAT_R16_UNORM)
 	{
@@ -362,6 +367,11 @@ static float SingleChannelToFloat(const std::byte* pData, int64_t iTexel, VkForm
 	if (vkFormat == VK_FORMAT_R16_SFLOAT)
 	{
 		int64_t iValue = static_cast<int64_t>(reinterpret_cast<const uint16_t*>(pData)[iTexel]);
+		return DirectX::PackedVector::XMConvertHalfToFloat(static_cast<DirectX::PackedVector::HALF>(iValue));
+	}
+	if (vkFormat == VK_FORMAT_R16G16_SFLOAT)
+	{
+		int64_t iValue = static_cast<int64_t>(reinterpret_cast<const uint16_t*>(pData)[iTexel * 2]);
 		return DirectX::PackedVector::XMConvertHalfToFloat(static_cast<DirectX::PackedVector::HALF>(iValue));
 	}
 	// VK_FORMAT_R32_SFLOAT
@@ -444,13 +454,13 @@ static void EncodeAndWriteDump(const std::vector<std::byte>& rData, VkExtent3D v
 			}
 			result["path"] = common::ToString(pngPath.native());
 		}
-		else if (IsSingleChannelNormalizable(vkFormat))
+		else if (IsGrayscaleNormalizable(rRequest.name, vkFormat))
 		{
 			float fMin = std::numeric_limits<float>::max();
 			float fMax = std::numeric_limits<float>::lowest();
 			for (int64_t i = 0; i < iPixels; ++i)
 			{
-				float fValue = SingleChannelToFloat(rData.data(), i, vkFormat);
+				float fValue = GrayscaleChannelToFloat(rData.data(), i, vkFormat);
 				fMin = std::min(fMin, fValue);
 				fMax = std::max(fMax, fValue);
 			}
@@ -463,7 +473,7 @@ static void EncodeAndWriteDump(const std::vector<std::byte>& rData, VkExtent3D v
 			std::vector<uint8_t> gray(static_cast<size_t>(iPixels));
 			for (int64_t i = 0; i < iPixels; ++i)
 			{
-				float fValue = SingleChannelToFloat(rData.data(), i, vkFormat);
+				float fValue = GrayscaleChannelToFloat(rData.data(), i, vkFormat);
 				float fNormalized = std::clamp((fValue - fMin) / fRange, 0.0f, 1.0f);
 				gray.at(i) = static_cast<uint8_t>(std::lround(fNormalized * 255.0f));
 			}
@@ -487,7 +497,7 @@ static void EncodeAndWriteDump(const std::vector<std::byte>& rData, VkExtent3D v
 	}
 }
 
-void ValidateDumpRenderTargetRequest(const DumpRenderTargetRequest& rRequest)
+static Texture* ResolveAndValidateDumpTarget(const DumpRenderTargetRequest& rRequest)
 {
 	Texture* pTexture = ResolveRenderTarget(rRequest.name, rRequest.iIndex, rRequest.iChannel);
 
@@ -497,11 +507,30 @@ void ValidateDumpRenderTargetRequest(const DumpRenderTargetRequest& rRequest)
 		throw std::runtime_error("render target '" + rRequest.name + "' is not readback-capable (image lacks TRANSFER_SRC usage)");
 	}
 
-	// PNG encoding supports 4x8-bit color and single-channel (normalized) formats; other formats need raw:true.
-	if (!IsFourByteColor(pTexture->mInfo.vkFormat) && !IsSingleChannelNormalizable(pTexture->mInfo.vkFormat) && !rRequest.bRaw)
+	// PNG encoding supports 4x8-bit color, single-channel (normalized) formats, and TerrainElevation's R channel; other formats need raw:true.
+	if (!IsFourByteColor(pTexture->mInfo.vkFormat) && !IsGrayscaleNormalizable(rRequest.name, pTexture->mInfo.vkFormat) && !rRequest.bRaw)
 	{
 		throw std::runtime_error(std::string("render target format ") + FormatName(pTexture->mInfo.vkFormat) + " is not PNG-encodable; pass raw:true to dump the raw texels");
 	}
+
+	return pTexture;
+}
+
+void ValidateDumpRenderTargetRequest(const DumpRenderTargetRequest& rRequest)
+{
+	// Skip prevalidation for spread targets during deferred swapchain recreate while minimized; DumpRenderTarget validates after restore.
+	const RenderTargetTextures& rRenderTargetTextures = gpTextureManager->mRenderTargetTextures;
+	if (rRequest.name == "Spread" && rRenderTargetTextures.mSpreadTextures.empty())
+	{
+		return;
+	}
+
+	if (rRequest.name == "SpreadOnly" && rRenderTargetTextures.mSpreadOnlyTextures.empty())
+	{
+		return;
+	}
+
+	ResolveAndValidateDumpTarget(rRequest);
 }
 
 void DumpRenderTarget(int64_t iFramebufferIndex, const DumpRenderTargetRequest& rRequest)
@@ -517,9 +546,24 @@ void DumpRenderTarget(int64_t iFramebufferIndex, const DumpRenderTargetRequest& 
 	CommandBuffers& rCommandBuffers = gpCommandBufferManager->mPerFramebufferCommandBuffers.at(iFramebufferIndex);
 	CHECK_VK(vkWaitForFences(gpDeviceManager->mVkDevice, 1, &rCommandBuffers.mVkFence, VK_TRUE, kFenceTimeoutNanoseconds.count()));
 
-	// Re-resolve (request was validated when queued). The fence wait above guarantees all passes writing this
-	// target have completed.
-	Texture* pTexture = ResolveRenderTarget(rRequest.name, rRequest.iIndex, rRequest.iChannel);
+	// Re-resolve and validate (targets may have shrunk before readback or been recreated after minimized deferral).
+	// The fence wait above guarantees all passes writing this target have completed.
+	Texture* pTexture = nullptr;
+	{
+		// Heap: ResolveAndValidateDumpTarget formats a std::runtime_error message on validation failure,
+		// and ReportCaptureFailure constructs the JSON error payload for the agent capture poll.
+		ScopedSuppressAllocationTracking suppress;
+		try
+		{
+			common::ScopedExpectedThrows scopedExpectedThrows;
+			pTexture = ResolveAndValidateDumpTarget(rRequest);
+		}
+		catch (const std::exception& rException)
+		{
+			ReportCaptureFailure(rException.what(), rRequest.iCaptureToken);
+			return;
+		}
+	}
 
 	VkExtent3D vkExtent3D = pTexture->mInfo.vkExtent3D;
 	VkFormat vkFormat = pTexture->mInfo.vkFormat;

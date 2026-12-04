@@ -9,6 +9,18 @@ namespace engine
 
 class GameBase;
 
+inline const game::FrameInterpolate* FindRenderInterpolate(std::span<const game::FrameInterpolate> renderInterpolates, GridCoord coordinate)
+{
+	for (const game::FrameInterpolate& rInterpolate : renderInterpolates)
+	{
+		if (rInterpolate.renderBasis.coordinate == coordinate)
+		{
+			return &rInterpolate;
+		}
+	}
+	return nullptr;
+}
+
 class RenderInterpolation
 {
 public:
@@ -20,15 +32,19 @@ public:
 	// controller vibration from the decayed shake; shared by GameBase::Render() and the Main.cpp boot render.
 	// fSunDeltaTime is the render clock's advance this frame limited to [0, this frame's sim delta], or 0 while
 	// gbGraphicsPinned, so the sun stops whenever on-screen game time stops.
-	void UpdateCamera(const GameBase& rGame, GridCoord cameraCoordinate, float fSunDeltaTime);
+	void UpdateCamera(const GameBase& rGame, const game::FrameInterpolate& rFrameInterpolate, float fSunDeltaTime);
 
-	// Per-coord render interpolation. GameBase::Render() and the Main.cpp boot path own its lifecycle and forward it by
-	// const ref into Graphics::RenderMainPresentAcquire (Graphics never touches it).
-	std::unordered_map<GridCoord, game::FrameInterpolate> mRenderInterpolates;
+	// Per-coord render interpolation in deduplicated, basis-coordinate-first order. GameBase::Render() and the Main.cpp
+	// boot path own its lifecycle and forward it as a span into Graphics::RenderMainPresentAcquire.
+	std::vector<game::FrameInterpolate> mRenderInterpolates;
 
 private:
 
 	float AdvanceRenderClock(double fWindowStartTime, bool bPaused, bool bHaveInterpolationWindow, double fSimulationDeltaSeconds);
+
+	// Reused scratch slot for rotating mRenderInterpolates entries by move assignment, avoiding std::swap's
+	// move-constructed temporary whose embedded ID maps allocate in MSVC STL.
+	game::FrameInterpolate mSwapInterpolate;
 
 	// Sim-scaled seconds elapsed since the previous render frame: wall delta multiplied by the active time
 	// ratio (equal to wall time at ratio 1.0). UpdateCamera passes it to CameraBase::Update.

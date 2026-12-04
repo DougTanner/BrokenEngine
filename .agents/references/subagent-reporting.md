@@ -123,15 +123,21 @@ On a direct `reviewer` dispatch, when `## Inputs` documents a pre-dispatch
 `.agents/scripts/Get-SessionChangeInventory.ps1` run, its named producer writes
 the gitignored `Temp/` receipt and passes that path — never raw JSON in main
 context, ad-hoc calls, or retyped entries; self-deriving workers take `Baseline`
-and `Scope` directly per `## Inputs`. Each read of a public subagent `SKILL.md`
-(paired with `references/worker.md`, per
-[`skill-skeleton.md`](skill-skeleton.md#section-placement)) is a ranged
-`Read`/`read_file` that stays within the one `##` section the dispatch step
-needs; small main-readable `.agents/` workflow references may be read whole
-once per checkpoint span via `Read`/`read_file`;
+and `Scope` directly per `## Inputs`. For a public subagent `SKILL.md` (paired
+with `references/worker.md`, per
+[`skill-skeleton.md`](skill-skeleton.md#section-placement)), locate non-fenced
+`## ` headings with `Grep` `^## ` or
+`Select-String -LiteralPath '<path>' -Pattern '^## '` (shell/Antigravity), or
+`^###? ` for a `###` subsection, with no context lines, then ranged
+`Read`/`read_file` inside one `##` section (or `###` subsection), ending one
+line before the next heading of the same or higher level that search found. At
+dispatch, default to `## Inputs` (honoring recipe section/no-read rules), cite
+`## Handoff` in `Return:`, and skip reading it unless routing needs a
+subsection. Small main-readable `.agents/` references may be read whole once per
+checkpoint span via `Read`/`read_file`;
 `.agents/skills/next-plan-checkpoint-review/scripts/Get-TranscriptProjection.ps1`
-owns the section bounds (`Test-SkillSectionRead`) and the reference allowlist
-and cap (`$script:MainOwnedReferenceDocs`, `Get-MainWorkflowRefKey`,
+owns recognized-tool section bounds (`Test-SkillSectionRead`) and the reference
+allowlist and cap (`$script:MainOwnedReferenceDocs`, `Get-MainWorkflowRefKey`,
 `$script:WorkflowRefMaxChars`). Main never opens `references/worker.md` or
 worker-only references; all other cited files stay section-bounded per
 `AGENTS.md` `## Directives` Bounded reading. Each skill's `## Inputs` owns

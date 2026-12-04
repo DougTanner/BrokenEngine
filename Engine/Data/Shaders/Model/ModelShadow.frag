@@ -28,11 +28,12 @@ layout (location = 8) in float fInHeightAboveBase;
 layout (location = 10) in vec4 f4InTangent;
 
 // Output
-layout (location = 0) out float fOutColor;
+layout (location = 0) out vec2 f2OutColor;
 
 void main()
 {
-	// Single-channel object-shadow coverage merged by MAX blending, faded linearly below sea level.
+	// Dual-channel object-shadow coverage merged by MAX blending, faded linearly below sea level:
+	// R = all models, G = above-base models only.
 	float fUnderwaterFade = clamp(1.0f + f3InWorldPosition.z * globalLayout.fObjectShadowsUnderwaterFadeInverse, 0.0f, 1.0f);
-	fOutColor = fUnderwaterFade;
+	f2OutColor = vec2(fUnderwaterFade, fInHeightAboveBase > 0.0f ? fUnderwaterFade : 0.0f);
 }

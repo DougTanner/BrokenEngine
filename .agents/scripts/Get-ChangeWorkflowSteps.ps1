@@ -423,8 +423,11 @@ try {
 			'(.agents/skills/compile/references/runtime-data-mode.md ## Mode selection, never a stale pre-edit build), ' +
 			'dispatching a build when none exists even when no handoff names one'
 	}
-	$runnerScope = 'every non-deferred /agent-harness check on the execution card, including those marked before the first edit, on the edited ' +
-		"tree, cited in the card form /agent-harness ## Inputs defines with no step sequence of the brief's own, main reading no card check; " +
+	$runnerScope = 'every non-deferred /agent-harness check on the execution card on the edited tree, cited in the card form ' +
+		"/agent-harness ## Inputs defines with no step sequence of the brief's own, main reading no card check: a check marked before " +
+		'the first edit runs only its edited-tree part, taking its unedited-tree result from the brief, where main supplies the ' +
+		'pre-edit observed value or a readable evidence path and selector, keyed by its Pre-edit checks row ID or position, and one ' +
+		'observing only the unedited tree (a pre-change red run or baseline run) does not run again; ' +
 		'plus each harness check an accepted review finding names as its remedy that the card lacks, on the ' +
 		'edited tree, briefed as the numbered step sequence /agent-harness ## Inputs defines, written from that finding'
 	if ($Landing) { $runnerScope += '; before /finalize-changes' }

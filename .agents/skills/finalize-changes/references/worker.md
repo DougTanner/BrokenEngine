@@ -4,8 +4,8 @@ Worker-only mechanics for `/finalize-changes`.
 
 ## Bundled scripts
 
-Every script this skill runs lives under `../scripts/`; its command line, result
-contract, and lease rules are in [`scripts.md`](scripts.md).
+Every script bundled with this skill lives under `../scripts/`; its command
+line, result contract, and lease rules are in [`scripts.md`](scripts.md).
 
 Run them as the root AGENTS.md `## Directives` bundled-scripts bullet requires,
 in its canonical invocation form, and stop on a script that cannot be run as
@@ -100,10 +100,11 @@ preparation dispatch recovers `primary.path-overlap` itself under
      `## Recovery` included.
    - Fill the landing receipt's `acceptanceSkeleton` rows with evidence from the
      handoffs they name, and the `Executable Plan check` row from the
-     `plan validate` run
+     `Invoke-PlanSchedulerStateCheck.ps1` run
      [`landing-acceptance-table.md`](landing-acceptance-table.md)
-     `## Executable Plan check` requires, then add the remaining rows per
-     [`landing-acceptance-table.md`](landing-acceptance-table.md)
+     `## Executable Plan check` requires (keeping its
+     `Plan files unblocked now:` field for step 8), then add the remaining rows
+     per [`landing-acceptance-table.md`](landing-acceptance-table.md)
      `## Acceptance table`.
    - Never withhold the table waiting for a missing one: give each triggered
      handoff that does not exist its own row with the status that reference
@@ -187,7 +188,9 @@ preparation dispatch recovers `primary.path-overlap` itself under
    `none`.
 8. Assemble and return one handoff carrying the complete step-3 acceptance
    table, the `SmartGit launch:` and any `<Project> SmartGit launch:` rows
-   holding the step-6 lines, and a landing summary.
+   holding the step-6 lines, `Plan files unblocked now:` carrying the field from
+   [`landing-acceptance-table.md`](landing-acceptance-table.md)
+   `## Executable Plan check` verbatim, and a landing summary.
    - The summary carries `## Context`, outcome-focused `## What landed`, and
      `## Landing`.
    - `## What landed` names once each distinct landed change whose

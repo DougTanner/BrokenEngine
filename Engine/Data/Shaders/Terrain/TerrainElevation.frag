@@ -20,7 +20,7 @@ layout (location = 2) in vec2 f2InTexcoord;
 layout (location = 7) in flat uint uiInTextureSlot;
 
 // Output
-layout (location = 0) out float fOutElevation;
+layout (location = 0) out vec2 f2OutElevation;
 
 void main()
 {
@@ -29,15 +29,15 @@ void main()
     // a sea-floor-anchored power curve with beach/floor fixed points; gWaterUnderseaCompression=1 is identity, and
     // smaller values upload a larger reciprocal exponent to raise shallow water. All mTerrainElevationTexture
     // consumers inherit this one compression step; land passes through unchanged.
-    float fRaw = texture(textureSampler[nonuniformEXT(uiInTextureSlot)], f2InTexcoord).r - f4InMisc.x;
+	// Shared with kPipelineShadowElevation (R16F); Vulkan writes only R there and RG into mTerrainElevationTexture (RG16F).
+	vec2 f2Sample = texture(textureSampler[nonuniformEXT(uiInTextureSlot)], f2InTexcoord).rg;
+	float fRaw = f2Sample.x - f4InMisc.x;
+	float fElevation = fRaw;
     // Undersea depth compression only applies below sea level; land pixels (fRaw >= 0) pass through and skip the pow
     if (fRaw < 0.0)
     {
         float fT = clamp(fRaw * globalLayout.fSeaFloorElevationInverse, 0.0, 1.0);
-        fOutElevation = pow(fT, globalLayout.fWaterUnderseaCompressionInverse) * globalLayout.fSeaFloorElevation;
+		fElevation = pow(fT, globalLayout.fWaterUnderseaCompressionInverse) * globalLayout.fSeaFloorElevation;
     }
-    else
-    {
-        fOutElevation = fRaw;
-    }
+	f2OutElevation = vec2(fElevation, f2Sample.y);
 }

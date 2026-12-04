@@ -69,6 +69,9 @@ own individual handles, allocation state, and construction helpers.
   is upgraded to three attachments, with its blend state copied to each. Expect
   that upgrade rather than an attachment-count mismatch, and do not add a second
   mechanism alongside it.
+- See `Texture::mStorageVkImageView` for multi-mip storage and framebuffer
+  attachment view bindings, and `Texture::RecordClearColor` for texture clear
+  coverage and layout requirements.
 
 ## See Also
 

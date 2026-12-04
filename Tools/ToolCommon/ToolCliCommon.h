@@ -61,6 +61,8 @@ inline constexpr uint32_t kuiRunProcessLowPriority = 1ui32 << 3;
 struct RunProcessOptions
 {
 	uint32_t uiFlags = 0;
+	// Non-empty removes inherited variables whose name starts with this prefix (case-insensitive) before environmentOverrides.
+	std::wstring removedEnvironmentPrefix;
 	// Present values set or replace the variable (case-insensitive key match); std::nullopt removes an inherited variable.
 	std::vector<std::pair<std::wstring, std::optional<std::wstring>>> environmentOverrides;
 	// When set, each read chunk goes to the sink instead of ProcessResult::output.
@@ -68,6 +70,28 @@ struct RunProcessOptions
 	// When set, receives the composed failure text; null stays silent.
 	std::function<void(std::string_view)> FailureSink;
 };
+
+enum class FileIoErrorPhase
+{
+	kNone,
+	kCreateParentDirectory,
+	kOpen,
+	kIo,
+};
+
+struct FileIoResult
+{
+	FileIoErrorPhase eErrorPhase = FileIoErrorPhase::kNone;
+	DWORD uiWindowsError = ERROR_SUCCESS;
+
+	[[nodiscard]] bool Succeeded() const
+	{
+		return eErrorPhase == FileIoErrorPhase::kNone;
+	}
+};
+
+FileIoResult ReadBinaryFile(const std::filesystem::path& rPath, std::string& rBytes);
+FileIoResult WriteBinaryFile(const std::filesystem::path& rPath, std::string_view bytes);
 
 // pExecutable may be null to search PATH using the first argument.
 std::optional<ProcessResult> RunProcess(const std::filesystem::path* pExecutable, const std::vector<std::wstring>& rArguments, const RunProcessOptions& rOptions);

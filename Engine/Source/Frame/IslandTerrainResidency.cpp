@@ -91,14 +91,14 @@ int64_t IslandTerrainResidency::FirstMintTextureSlot(common::crc_t uiIslandCrc, 
 	ASSERT(iSlot >= 1 && iSlot < shaders::kiMaxIslands);
 	rTemplate.iTextureSlot = iSlot;
 
-	// Elevation: an R16_SFLOAT raw copy of the resident heightmap into the template-owned elevationTexture, which
+	// Elevation: an R16G16_SFLOAT raw copy of the resident heightmap into the template-owned elevationTexture, which
 	// borrows the placeholder view until its image is adopted or recorded at restoration. Boot ordering invariant:
 	// WaitForElevationMaps makes the heightmap resident before any AcquireTextureSlot.
 	ASSERT(rTemplate.puiHeightmapHalf != nullptr);
 	rTemplate.elevationTexture.InitDeferred(TextureInfo
 	{
 		.name = name,
-		.vkFormat = shaders::kVkFormatElevation,
+		.vkFormat = shaders::kVkFormatTerrainElevationSdf,
 		.vkExtent3D = {static_cast<uint32_t>(rTemplate.iHeightmapWidth), static_cast<uint32_t>(rTemplate.iHeightmapHeight), 1ui32},
 		.iMipLevels = 1,
 		.iArrayLayers = 1,

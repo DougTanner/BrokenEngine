@@ -107,7 +107,7 @@ public:
 
 	void TransitionImageLayout(VkCommandBuffer vkCommandBuffer, TextureLayout eOldLayout, TextureLayout eNewLayout);
 	void RecordCopyImageFrom(VkCommandBuffer vkCommandBuffer, const Texture& rSource); // Caller transitions source->kTransferSource, this->kTransferDestination first
-	void RecordClearColor(VkCommandBuffer vkCommandBuffer, VkClearColorValue vkClearColorValue = {{0.0f, 0.0f, 0.0f, 0.0f}}); // Mip 0, layer 0; starts and ends in kShaderReadOnly
+	void RecordClearColor(VkCommandBuffer vkCommandBuffer, VkClearColorValue vkClearColorValue = {{0.0f, 0.0f, 0.0f, 0.0f}}); // All mips, layer 0; starts and ends in kShaderReadOnly
 	void RecordBeginRenderPass(VkCommandBuffer vkCommandBuffer);
 
 	TextureInfo mInfo {};
@@ -124,7 +124,7 @@ public:
 	VmaAllocation mVmaAllocation = VK_NULL_HANDLE;
 	VkImage mVkImage = VK_NULL_HANDLE;
 	VkImageView mVkImageView = VK_NULL_HANDLE;
-	// Mip-0 single-level view for multi-mip STORAGE_BIT textures; bound by PipelineDescriptorWriter for kStorageImages.
+	// Mip-0 single-level view for multi-mip storage or color-attachment textures; bound for kStorageImages and framebuffers.
 	VkImageView mStorageVkImageView = VK_NULL_HANDLE;
 
 	// Create and AdoptTransferredImage increment this generation; descriptor writes snapshot it.

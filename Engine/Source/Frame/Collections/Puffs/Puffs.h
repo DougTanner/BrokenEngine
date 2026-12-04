@@ -75,7 +75,7 @@ struct PuffsInterpolate : public Collection<PuffsInterpolate>,
 
 	static void GraphicsResources();
 
-	static void BeginRender(int64_t iCommandBuffer, const std::unordered_map<GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<GridCoord>& rActiveCoords);
+	static void BeginRender(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates);
 	static void Render(const game::FrameInterpolate& __restrict rFrameInterpolate, int64_t iCommandBuffer);
 	static void EndRender(int64_t iCommandBuffer);
 };

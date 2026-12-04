@@ -236,7 +236,7 @@ float MoonAmount(float fSunAngle);
 float NoonPercent(float fSunAngle);
 
 void RenderFrameGlobal(int64_t iCommandBuffer, std::chrono::duration<float> currentTime);
-void RenderFrameMain(int64_t iCommandBuffer, const std::unordered_map<GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<GridCoord>& rActiveCoordinates, GridCoord cameraCoordinate, std::chrono::duration<float> currentTime);
+void RenderFrameMain(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates, const std::vector<GridCoord>& rActiveCoordinates, GridCoord cameraCoordinate, std::chrono::duration<float> currentTime);
 
 inline bool gbShadowTemporalReset = false; // Set by CreateShadowTextures; re-arms the PopulateShadowArea first-frame guard so a recreate doesn't blend stale history for one frame
 

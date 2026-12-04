@@ -99,14 +99,16 @@ TextureManager::TextureManager()
 	// Slot-0 island placeholders. Format-matched to the bindless arrays; values chosen so
 	// sampling slot 0 has no visible effect (ocean-bottom elevation submerged below the water,
 	// mid-gray color, up-vector normals, full-bright AO).
-	CreatePlaceholderTexture(mIslandPlaceholderElevation, "IslandPlaceholderElevation", 0, shaders::kVkFormatElevation, 1, VK_IMAGE_VIEW_TYPE_2D, [](std::span<std::byte> data, [[maybe_unused]] int64_t iPosition)
+	CreatePlaceholderTexture(mIslandPlaceholderElevation, "IslandPlaceholderElevation", 0, shaders::kVkFormatTerrainElevationSdf, 1, VK_IMAGE_VIEW_TYPE_2D, [](std::span<std::byte> data, [[maybe_unused]] int64_t iPosition)
 	{
-		// Ocean-bottom, matching the elevation RTT clear (RenderTargetTextures.cpp) and the
-		// open-ocean CPU floor (IslandTerrain::mfSeaFloorElevation). Island slots that are not yet
-		// GPU-resident (startup, mid-load before RestorationSweep, evicted-slot grace window) alias
-		// this placeholder; ocean-bottom keeps their footprint submerged under the water instead of
+		// Ocean-bottom elevation and open-ocean -shoreSdf, matching the elevation RTT clear
+		// (RenderTargetTextures.cpp) and the open-ocean CPU floor (IslandTerrain::mfSeaFloorElevation). Island
+		// slots that are not yet GPU-resident (startup, mid-load before RestorationSweep, evicted-slot grace
+		// window) alias this placeholder; ocean-bottom keeps their footprint submerged under the water instead of
 		// rendering a sea-level plane that pokes through the surface.
-		*reinterpret_cast<uint16_t*>(data.data()) = DirectX::PackedVector::XMConvertFloatToHalf(gpIslandTerrain->mfSeaFloorElevation);
+		uint16_t* pPixels = reinterpret_cast<uint16_t*>(data.data());
+		pPixels[0] = DirectX::PackedVector::XMConvertFloatToHalf(gpIslandTerrain->mfSeaFloorElevation);
+		pPixels[1] = DirectX::PackedVector::XMConvertFloatToHalf(-common::kfShoreSdfMaxMeters);
 	});
 
 	CreatePlaceholderTexture(mIslandPlaceholderColor, "IslandPlaceholderColor", 0, VK_FORMAT_R8G8B8A8_UNORM, 1, VK_IMAGE_VIEW_TYPE_2D, [](std::span<std::byte> data, [[maybe_unused]] int64_t iPosition)
@@ -352,8 +354,8 @@ void TextureManager::CreateSamplers()
 	CHECK_VK(vkCreateSampler(gpDeviceManager->mVkDevice, &vkSamplerCreateInfo, nullptr, &mpSamplersVkSampler[kSamplerSlotClamp]));
 	VkName(VK_OBJECT_TYPE_SAMPLER, mpSamplersVkSampler[kSamplerSlotClamp], "Clamp");
 
-	// Dedicated sampler for the per-island R16_SFLOAT heightmap (IslandTerrain bindless elevation array).
-	// Mirrors mpSamplersVkSampler[kSamplerSlotClamp]; R16_SFLOAT linear filtering is spec-mandated (16-bit-float family),
+	// Dedicated sampler for the per-island R16G16_SFLOAT heightmap (IslandTerrain bindless elevation array).
+	// Mirrors mpSamplersVkSampler[kSamplerSlotClamp]; R16G16_SFLOAT linear filtering is spec-mandated (16-bit-float family),
 	// so this stays LINEAR unconditionally.
 	CHECK_VK(vkCreateSampler(gpDeviceManager->mVkDevice, &vkSamplerCreateInfo, nullptr, &mpSamplersVkSampler[kSamplerSlotElevation]));
 	VkName(VK_OBJECT_TYPE_SAMPLER, mpSamplersVkSampler[kSamplerSlotElevation], "Elevation");

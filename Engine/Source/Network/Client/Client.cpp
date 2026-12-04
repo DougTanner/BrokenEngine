@@ -331,6 +331,12 @@ void Client::Flush()
 	enet_host_flush(mpHost);
 }
 
+std::chrono::steady_clock::time_point Client::ServerRunningNow() const
+{
+	std::chrono::steady_clock::time_point referenceTime = (mStateFlags & ClientStateFlags::kServerPaused) ? mServerPauseStartTime : std::chrono::steady_clock::now();
+	return referenceTime - mTotalServerPausedDuration;
+}
+
 void Client::Disconnect()
 {
 	if (mStateFlags & ClientStateFlags::kConnected)
@@ -562,7 +568,7 @@ void Client::ServerCoordinateUpdateOrResend(std::span<const uint8_t> packetData,
 			mSmoothedPipelineRoundTripTimeMicroseconds = iRttUs;
 			mSmoothedPipelineRoundTripTimeMicroseconds.Update();
 
-			std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+			std::chrono::steady_clock::time_point now = ServerRunningNow();
 			if (mStateFlags & ClientStateFlags::kHasLastUpdateArrival)
 			{
 				if (mStateFlags & ClientStateFlags::kSkipNextJitterInterval)
@@ -828,15 +834,26 @@ void Client::ServerTimespeedUpdate(std::span<const uint8_t> packetData)
 	game::gpGame->mTimeStep.SetTimeScale(message.iMultiply, message.iDivide);
 
 	bool bPaused = message.uiPaused != 0;
+	bool bWasPaused = mStateFlags & ClientStateFlags::kServerPaused;
+	if (bPaused != bWasPaused)
+	{
+		std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+		if (bPaused)
+		{
+			mServerPauseStartTime = now;
+			// A paused server sends no deltas, and a stalled poll can drain pause and unpause together before
+			// ServerRunningNow() sees the pause duration. Both flags are needed: a pre-pause delta can still
+			// arrive after this message and restart the arrival clock.
+			mStateFlags.Set(ClientStateFlags::kHasLastUpdateArrival, false);
+			mStateFlags.Set(ClientStateFlags::kSkipNextJitterInterval);
+		}
+		else
+		{
+			mTotalServerPausedDuration += now - mServerPauseStartTime;
+		}
+	}
 	mStateFlags.Set(ClientStateFlags::kServerPaused, bPaused);
 	game::gpGame->SetPaused(bPaused);
-	if (bPaused)
-	{
-		// A paused server sends no deltas, so the first interval after the unpause would span the whole pause. Both
-		// flags are needed: a delta sent before the pause can arrive after this message and restart the arrival clock.
-		mStateFlags.Set(ClientStateFlags::kHasLastUpdateArrival, false);
-		mStateFlags.Set(ClientStateFlags::kSkipNextJitterInterval);
-	}
 }
 
 void Client::ServerChat(std::span<const uint8_t> packetData)

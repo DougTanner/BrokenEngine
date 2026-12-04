@@ -379,38 +379,29 @@ inline std::istream& CollectionRead(std::istream& rStream, STRUCT& rCurrent, TUP
 }
 
 #if defined(BT_CLIENT)
-// BeginRender capacity spans all active coordinates; Accessor returns a const collection reference from FrameInterpolate.
-template <typename ACCESSOR, typename INTERPOLATE_MAP>
-int64_t AccumulateRenderCapacity(const INTERPOLATE_MAP& rRenderInterpolates, const std::vector<GridCoord>& rActiveCoords, ACCESSOR Accessor)
+// BeginRender capacity spans all renderable coordinates; Accessor returns a const collection reference from FrameInterpolate.
+template <typename INTERPOLATE, typename ACCESSOR>
+int64_t AccumulateRenderCapacity(std::span<const INTERPOLATE> renderInterpolates, ACCESSOR Accessor)
 {
 	int64_t iTotalCapacity = 0;
-	for (const GridCoord& rCoord : rActiveCoords)
+	for (const INTERPOLATE& rInterpolate : renderInterpolates)
 	{
-		auto it = rRenderInterpolates.find(rCoord);
-		if (it != rRenderInterpolates.end())
-		{
-			iTotalCapacity += Accessor(it->second).iCapacity;
-		}
+		iTotalCapacity += Accessor(rInterpolate).iCapacity;
 	}
 	return iTotalCapacity;
 }
 
-// Erases entries from a render state map whose IDs are no longer present in any active collection.
+// Erases entries from a render state map whose IDs are no longer present in any renderable collection.
 // Accessor returns the collection's idToIndexMap from a FrameInterpolate reference.
-template <typename MAP_TYPE, typename ACCESSOR, typename INTERPOLATE_MAP>
-void EraseStaleRenderState(MAP_TYPE& rRenderStateMap, const INTERPOLATE_MAP& rRenderInterpolates, const std::vector<GridCoord>& rActiveCoords, ACCESSOR Accessor)
+template <typename MAP_TYPE, typename INTERPOLATE, typename ACCESSOR>
+void EraseStaleRenderState(MAP_TYPE& rRenderStateMap, std::span<const INTERPOLATE> renderInterpolates, ACCESSOR Accessor)
 {
-	std::erase_if(rRenderStateMap, [&rRenderInterpolates, &rActiveCoords, &Accessor](const typename MAP_TYPE::value_type& rPair)
+	std::erase_if(rRenderStateMap, [renderInterpolates, &Accessor](const typename MAP_TYPE::value_type& rPair)
 	{
-		for (const GridCoord& rCoord : rActiveCoords)
+		return std::ranges::none_of(renderInterpolates, [&Accessor, &rPair](const INTERPOLATE& rInterpolate)
 		{
-			auto it = rRenderInterpolates.find(rCoord);
-			if (it != rRenderInterpolates.end() && Accessor(it->second).contains(rPair.first))
-			{
-				return false;
-			}
-		}
-		return true;
+			return Accessor(rInterpolate).contains(rPair.first);
+		});
 	});
 }
 #endif

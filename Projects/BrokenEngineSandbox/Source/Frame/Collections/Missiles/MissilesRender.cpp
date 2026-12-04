@@ -19,9 +19,9 @@ void MissilesInterpolate::GraphicsResources()
 	engine::gpPipelineManager->mDynamicPipelines.CreateModelPipelines(kuiCrc, kpcName, kMissileModelCrc, kiDynamicBufferInitialCapacity);
 }
 
-void MissilesInterpolate::BeginRender(int64_t iCommandBuffer, const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates)
+void MissilesInterpolate::BeginRender(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates)
 {
-	int64_t iTotalCapacity = engine::AccumulateRenderCapacity(rRenderInterpolates, rActiveCoordinates, [](const game::FrameInterpolate& rInterpolate) -> const MissilesInterpolate&
+	int64_t iTotalCapacity = engine::AccumulateRenderCapacity(renderInterpolates, [](const game::FrameInterpolate& rInterpolate) -> const MissilesInterpolate&
 	{
 		return *rInterpolate.pMissiles;
 	});
@@ -30,16 +30,15 @@ void MissilesInterpolate::BeginRender(int64_t iCommandBuffer, const std::unorder
 	int64_t iRendered = engine::gpPipelineManager->mDynamicPipelines.RenderModelPipelines(kuiCrc, kpcName, iCommandBuffer, iTotalCapacity, [&](shaders::ModelLayout* pLayouts)
 	{
 		int64_t iCount = 0;
-		for (const engine::GridCoord& rCoordinate : rActiveCoordinates)
+		for (const game::FrameInterpolate& rFrameInterpolate : renderInterpolates)
 		{
-			auto it = rRenderInterpolates.find(rCoordinate);
-			if (it == rRenderInterpolates.end() || it->second.pMissiles->iCount == 0)
+			if (rFrameInterpolate.pMissiles->iCount == 0)
 			{
 				continue;
 			}
 
-			const MissilesInterpolate& rCurrent = *it->second.pMissiles;
-			const engine::RenderBasis& rBasis = it->second.renderBasis;
+			const MissilesInterpolate& rCurrent = *rFrameInterpolate.pMissiles;
+			const engine::RenderBasis& rBasis = rFrameInterpolate.renderBasis;
 
 			const std::unordered_map<common::crc_t, engine::EagerChunk>& rChunkMap = engine::gpFileManager->mpPackChunks->GetEagerChunkMap();
 			const common::SceneHeader& rSceneHeader = rChunkMap.at(kMissileModelCrc).pHeader->sceneHeader;
@@ -87,12 +86,11 @@ void MissilesInterpolate::BeginRender(int64_t iCommandBuffer, const std::unorder
 	}
 }
 
-void MissilesInterpolate::RequestTextures(const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates)
+void MissilesInterpolate::RequestTextures(std::span<const game::FrameInterpolate> renderInterpolates)
 {
-	bool bPresent = std::ranges::any_of(rActiveCoordinates, [&](const engine::GridCoord& rCoordinate)
+	bool bPresent = std::ranges::any_of(renderInterpolates, [](const game::FrameInterpolate& rFrameInterpolate)
 	{
-		auto it = rRenderInterpolates.find(rCoordinate);
-		return it != rRenderInterpolates.end() && it->second.pMissiles->iCount > 0;
+		return rFrameInterpolate.pMissiles->iCount > 0;
 	});
 	if (bPresent)
 	{

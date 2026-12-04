@@ -90,10 +90,12 @@ $r = Invoke-Steps $common
 Show 'default run after round 3' $r
 Assert ($r.Text -match 'Review rounds: done at round 3' -and (@($r.Text -split "`n") -ccontains $doneStaticChecksRow)) 'done at round 3 with skip-when-covered Invoke-StaticChecks.ps1 row'
 Assert (@($r.Text -split "`n")[0] -ceq $prepareLine) 'default done output opens with the prepare dispatch line'
-$r = Invoke-Steps ($common + '-HarnessChecks')
-Show 'default run -HarnessChecks after round 3' $r
+$r = Invoke-Steps ($common + '-HarnessChecks' + '-Landing')
+Show 'default run -HarnessChecks -Landing after round 3' $r
 Assert ($r.Text -match 'Review rounds: done at round 3' -and $r.Text -match 'runner /agent-harness' -and $r.Text -match 'no later build has covered') 'done with -HarnessChecks prints /agent-harness and preserves compile scope timing'
 Assert (@($r.Text -split "`n")[0] -ceq $prepareLine) 'done output with -HarnessChecks opens with the prepare dispatch line'
+$runnerRow = @($r.Text -split "`n" | Where-Object { $_ -match '^- runner /agent-harness: ' }) -join ''
+Assert ($r.Text -match 'Review rounds: done at round 3' -and $runnerRow -match 'a check marked before the first edit runs only its edited-tree part, taking its unedited-tree result from the brief' -and $runnerRow -match 'one observing only the unedited tree \(a pre-change red run or baseline run\) does not run again' -and $runnerRow -notmatch 'including those marked before the first edit' -and $runnerRow -match '; before /finalize-changes(; after [^;]*)?$') 'the done-output /agent-harness row with -Landing runs only a marked check''s edited-tree part and does not rerun an unedited-tree-only check'
 "baseline=$baseline"
 
 '# Loop rules with -Landing (the acceptance rounds are above)'

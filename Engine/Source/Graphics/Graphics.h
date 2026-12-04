@@ -106,7 +106,7 @@ public:
 	Graphics() = delete;
 
 	void RenderGlobal(std::span<const CellStaticData* const> activeIslandCells, std::chrono::duration<float> currentTime);
-	void RenderMainPresentAcquire(int64_t iCommandBuffer, const std::unordered_map<GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<GridCoord>& rActiveCoords, GridCoord cameraCoord, std::chrono::duration<float> currentTime);
+	void RenderMainPresentAcquire(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates, const std::vector<GridCoord>& rActiveCoords, GridCoord cameraCoord, std::chrono::duration<float> currentTime);
 	// A world-hidden frame: waits only this framebuffer's fence, writes the active islands and runs the residency step as
 	// RenderGlobal does, and submits only the acquire command buffer, when recorded, and the UI, recording no Global or Main work.
 	void RenderUiPresentAcquire(std::span<const CellStaticData* const> activeIslandCells, int64_t iCommandBuffer);

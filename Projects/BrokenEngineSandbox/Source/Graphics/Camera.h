@@ -21,8 +21,8 @@ public:
 
 	float SunAngle() const;
 
-	engine::CameraTarget PullTarget(const engine::FrameInterpolateBase& rFrameInterpolate, const std::unordered_map<engine::GridCoord, FrameInterpolate>& rRenderInterpolates);
-	std::optional<XMVECTOR> PullSubscriptionCenter(const std::unordered_map<engine::GridCoord, FrameInterpolate>& rRenderInterpolates, engine::GridCoord basisCoordinate);
+	engine::CameraTarget PullTarget(const engine::FrameInterpolateBase& rFrameInterpolate, std::span<const FrameInterpolate> renderInterpolates);
+	std::optional<XMVECTOR> PullSubscriptionCenter(std::span<const FrameInterpolate> renderInterpolates, engine::GridCoord basisCoordinate);
 	void ClearSubscriptionAnchor();
 
 	// The main menu and gameplay each keep their own pose. Free-camera builds remember the menu pose, saved in

@@ -99,9 +99,9 @@ struct MissilesInterpolate : public engine::Collection<MissilesInterpolate>
 #if defined(BT_CLIENT)
 	static void GraphicsResources();
 
-	static void BeginRender(int64_t iCommandBuffer, const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates);
+	static void BeginRender(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates);
 	// Requests the model pipeline's textures when an active cell holds a row.
-	static void RequestTextures(const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates);
+	static void RequestTextures(std::span<const game::FrameInterpolate> renderInterpolates);
 #endif // BT_CLIENT
 };
 

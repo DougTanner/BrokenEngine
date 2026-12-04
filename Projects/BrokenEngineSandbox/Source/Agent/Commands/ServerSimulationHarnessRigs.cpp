@@ -323,6 +323,11 @@ static std::pair<engine::GridCoord, ScheduledStatusChange> BuildInjectedEntry(co
 			{
 				throw std::runtime_error(std::format("'{}' is out of range", FRAME_COLUMN(OmnisPostRender::SpawnInfo, nextBlasterFireTime)::kName));
 			}
+			// The controller parses as a token, so only flags can fail here.
+			if (!IsAdoptableStatusChange(scheduled.change))
+			{
+				throw std::runtime_error(std::format("'{}' is out of range", FRAME_COLUMN(OmnisPostRender::SpawnInfo, flags)::kName));
+			}
 			break;
 		}
 		case StatusChangeType::kSpawnBattleship:

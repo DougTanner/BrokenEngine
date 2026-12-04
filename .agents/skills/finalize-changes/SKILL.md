@@ -99,8 +99,11 @@ lock/reconcile/sign-off/landing status, files changed during reconciliation, and
 `SmartGit launch:` — the `Show-FinalizeApprovalReview.ps1` command line from
 `references/scripts.md` `## Invocation` filled for the prepared landing commit,
 or `none` (and likewise `<Project> SmartGit launch: none`) when
-standing-confirmation recovery kept the prior `v2` receipt valid, present
-whenever the handoff carries a landing summary. Emit one final line beginning
+standing-confirmation recovery kept the prior `v2` receipt valid — plus the
+`Plan files unblocked now:` field (format in
+[`landing-acceptance-table.md`](references/landing-acceptance-table.md#executable-plan-check)),
+with both launch and unblocked-plan fields present whenever the handoff carries
+a landing summary. Emit one final line beginning
 `SESSION COMPLETE` only when landing succeeded, the worktree is clean, every
 objective stage is complete or explicitly deferred to a named unclaimed Plan,
 and no claim is intentionally retained; a best-effort post-landing claim-delete
@@ -156,10 +159,11 @@ When private projects land, the question ends
 `Get-AgentWorktreeSessionContext` — never a host-reported default or an assumed
 `main`.
 
-Main delivers that whole summary per the main-session conduct User Interaction
-rule: rendered message text, with the question immediately before the mandatory
-`Follow-up Plans created:` footer, and no tool call — question tools included —
-after it. The user's next message is the decision.
+Main delivers that whole summary per
+[`change-workflow.md`](../../references/change-workflow.md)
+`### User Interaction`: rendered message text, with the question immediately
+before that section's mandatory footer, and no tool call — question tools
+included — after it. The user's next message is the decision.
 
 Only standing confirmation below, or standalone user-authorized Plan rejection,
 authorizes primary change. Plan or implementation approval or reconciliation

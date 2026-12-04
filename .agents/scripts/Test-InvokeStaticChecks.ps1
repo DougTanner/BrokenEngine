@@ -543,7 +543,7 @@ finally {
 		try {
 			Unregister-WorktreeCliSession -RepositoryRoot $script:ScratchRoot -Owner $waitOwner -WaitSeconds 0
 		}
-		catch {
+		catch [TimeoutException] {
 			if ($_.Exception.Message -like '*Timed out waiting for WorktreeCli session ledger mutex*') { $timedOut = $true }
 			else { throw }
 		}
@@ -553,9 +553,136 @@ finally {
 			throw "Assertion failed: Unregister-WorktreeCliSession -WaitSeconds 0 took $($timer.Elapsed.TotalSeconds)s (expected < 5s)"
 		}
 
+		# Subsecond -DeadlineUtc under contention exercises the bounded wait (< 1.0s) and writes no claim.
+		$subsecondOwner = [guid]::NewGuid().ToString()
+		$subTimer = [Diagnostics.Stopwatch]::StartNew()
+		$subsecondDeadlineUtc = [DateTime]::UtcNow.AddMilliseconds(250)
+		$subTimedOut = $false
+		try {
+			Register-WorktreeCliSession -RepositoryRoot $script:ScratchRoot -Identity $reg.Identity -Owner $subsecondOwner -Label 'subsecond-deadline-test' -Worktree $script:ScratchRoot -DeadlineUtc $subsecondDeadlineUtc | Out-Null
+		}
+		catch [TimeoutException] {
+			$subTimedOut = $true
+		}
+		$subTimer.Stop()
+		Assert-Equal $subTimedOut $true 'Register-WorktreeCliSession subsecond -DeadlineUtc threw TimeoutException under contention'
+		if ($subTimer.ElapsedMilliseconds -lt 150) {
+			throw "Assertion failed: Register-WorktreeCliSession subsecond -DeadlineUtc returned too early ($($subTimer.ElapsedMilliseconds)ms, expected >= 150ms)"
+		}
+		if ($subTimer.Elapsed.TotalSeconds -ge 1.0) {
+			throw "Assertion failed: Register-WorktreeCliSession subsecond -DeadlineUtc took $($subTimer.Elapsed.TotalSeconds)s (expected < 1.0s)"
+		}
+
 		[IO.File]::WriteAllText($holderRelease, 'release', $script:Utf8)
 		Assert-Equal ($holderProc.WaitForExit(10000)) $true 'ledger mutex holder exited after release'
-		Unregister-WorktreeCliSession -RepositoryRoot $script:ScratchRoot -Owner $waitOwner -WaitSeconds 5
+
+		$ledgerAfterContention = ([IO.File]::ReadAllText($reg.Identity.LedgerPath, $script:Utf8)) | ConvertFrom-Json -Depth 16
+		Assert-Equal (@($ledgerAfterContention.sessions | Where-Object { $_.owner -eq $subsecondOwner }).Count) 0 'subsecond -DeadlineUtc left no claim in ledger'
+
+		# Already-elapsed -DeadlineUtc on an uncontended mutex throws TimeoutException without writing a claim.
+		$elapsedOwner = [guid]::NewGuid().ToString()
+		$elapsedTimedOut = $false
+		try {
+			Register-WorktreeCliSession -RepositoryRoot $script:ScratchRoot -Identity $reg.Identity -Owner $elapsedOwner -Label 'elapsed-deadline-test' -Worktree $script:ScratchRoot -DeadlineUtc ([DateTime]::UtcNow.AddMilliseconds(-50)) | Out-Null
+		}
+		catch [TimeoutException] {
+			$elapsedTimedOut = $true
+		}
+		Assert-Equal $elapsedTimedOut $true 'Register-WorktreeCliSession already-elapsed -DeadlineUtc threw TimeoutException on uncontended mutex'
+		$ledgerAfterElapsed = ([IO.File]::ReadAllText($reg.Identity.LedgerPath, $script:Utf8)) | ConvertFrom-Json -Depth 16
+		Assert-Equal (@($ledgerAfterElapsed.sessions | Where-Object { $_.owner -eq $elapsedOwner }).Count) 0 'already-elapsed -DeadlineUtc wrote no claim to ledger'
+
+		# Write-WorktreeCliLedger discards its staged temp file without publishing when the deadline expires before publication.
+		$stagedOwner = [guid]::NewGuid().ToString()
+		$stagedDeadlineUtc = [DateTime]::UtcNow.AddMilliseconds(150)
+		$stagedClaim = [pscustomobject]@{
+			owner = $stagedOwner; pid = $PID; processStartUtc = [Diagnostics.Process]::GetProcessById($PID).StartTime.ToUniversalTime().ToString('O')
+			repository = $reg.Identity.Repository; worktree = $script:ScratchRoot
+		}
+		$stagedClaim | Add-Member -MemberType ScriptProperty -Name 'label' -Value ({
+			while ([DateTime]::UtcNow -lt $stagedDeadlineUtc) { Start-Sleep -Milliseconds 15 }
+			return 'staged-expired-test'
+		}.GetNewClosure())
+		$stagedLedger = [pscustomobject]@{
+			version = $ledgerAfterElapsed.version
+			repository = $ledgerAfterElapsed.repository
+			sessions = @($ledgerAfterElapsed.sessions) + $stagedClaim
+		}
+		$ledgerDir = Split-Path -Parent $reg.Identity.LedgerPath
+		$tmpWatcher = [IO.FileSystemWatcher]::new($ledgerDir, '*.tmp')
+		$tmpWatcher.NotifyFilter = [IO.NotifyFilters]::FileName
+		$createdSourceId = "WorktreeCliTmpCreated_$([guid]::NewGuid().ToString('N'))"
+		$deletedSourceId = "WorktreeCliTmpDeleted_$([guid]::NewGuid().ToString('N'))"
+		$writeExpired = $false
+		$createdEvents = @()
+		$deletedEvents = @()
+		try {
+			Register-ObjectEvent -InputObject $tmpWatcher -EventName Created -SourceIdentifier $createdSourceId | Out-Null
+			Register-ObjectEvent -InputObject $tmpWatcher -EventName Deleted -SourceIdentifier $deletedSourceId | Out-Null
+			$tmpWatcher.EnableRaisingEvents = $true
+			try {
+				& (Get-Module WorktreeCliSessionExclusion) {
+					param($id, $led, $dl)
+					Write-WorktreeCliLedger $id $led $dl
+				} $reg.Identity $stagedLedger $stagedDeadlineUtc
+			}
+			catch [TimeoutException] {
+				$writeExpired = $true
+			}
+			$eventDeadline = [DateTime]::UtcNow.AddMilliseconds(500)
+			while ($true) {
+				$createdEvents = @(Get-Event -SourceIdentifier $createdSourceId -ErrorAction SilentlyContinue)
+				$deletedEvents = @(Get-Event -SourceIdentifier $deletedSourceId -ErrorAction SilentlyContinue)
+				if (($createdEvents.Count -gt 0 -and $deletedEvents.Count -gt 0) -or [DateTime]::UtcNow -ge $eventDeadline) { break }
+				Start-Sleep -Milliseconds 15
+			}
+		}
+		finally {
+			$tmpWatcher.EnableRaisingEvents = $false
+			Unregister-Event -SourceIdentifier $createdSourceId -ErrorAction SilentlyContinue
+			Unregister-Event -SourceIdentifier $deletedSourceId -ErrorAction SilentlyContinue
+			$createdEvents = @(Get-Event -SourceIdentifier $createdSourceId -ErrorAction SilentlyContinue)
+			$deletedEvents = @(Get-Event -SourceIdentifier $deletedSourceId -ErrorAction SilentlyContinue)
+			Remove-Event -SourceIdentifier $createdSourceId -ErrorAction SilentlyContinue
+			Remove-Event -SourceIdentifier $deletedSourceId -ErrorAction SilentlyContinue
+			$tmpWatcher.Dispose()
+		}
+		Assert-Equal $writeExpired $true 'Write-WorktreeCliLedger threw TimeoutException when deadline expired during staging'
+		Assert-Equal ($createdEvents.Count -ge 1) $true 'Write-WorktreeCliLedger staged a .tmp file before expiry check'
+		Assert-Equal ($deletedEvents.Count -ge 1) $true 'Write-WorktreeCliLedger deleted its staged .tmp file on expiry'
+		Assert-Equal (@(Get-ChildItem -LiteralPath $ledgerDir -Filter '*.tmp' -File).Count) 0 'Write-WorktreeCliLedger left no staged temp file on expiry'
+		$ledgerAfterStaged = ([IO.File]::ReadAllText($reg.Identity.LedgerPath, $script:Utf8)) | ConvertFrom-Json -Depth 16
+		Assert-Equal (@($ledgerAfterStaged.sessions | Where-Object { $_.owner -eq $stagedOwner }).Count) 0 'Write-WorktreeCliLedger did not publish expired staged write'
+
+		# -DeadlineUtc without -Identity is rejected by both Register-WorktreeCliSession and Unregister-WorktreeCliSession.
+		$regMissingIdentity = $false
+		try {
+			Register-WorktreeCliSession -RepositoryRoot $script:ScratchRoot -Owner ([guid]::NewGuid().ToString()) -Label 'missing-identity' -Worktree $script:ScratchRoot -DeadlineUtc ([DateTime]::UtcNow.AddSeconds(5)) | Out-Null
+		}
+		catch [ArgumentException] {
+			$regMissingIdentity = $true
+		}
+		Assert-Equal $regMissingIdentity $true 'Register-WorktreeCliSession rejected -DeadlineUtc without -Identity'
+
+		$unregMissingIdentity = $false
+		try {
+			Unregister-WorktreeCliSession -RepositoryRoot $script:ScratchRoot -Owner $waitOwner -DeadlineUtc ([DateTime]::UtcNow.AddSeconds(5))
+		}
+		catch [ArgumentException] {
+			$unregMissingIdentity = $true
+		}
+		Assert-Equal $unregMissingIdentity $true 'Unregister-WorktreeCliSession rejected -DeadlineUtc without -Identity'
+
+		# Wait-WorktreeCliSharedQuiescence -WaitSeconds 0 and uncontended elapsed-deadline Unregister-WorktreeCliSession succeed.
+		$quiescenceWithSelf = Wait-WorktreeCliSharedQuiescence -RepositoryRoot $script:ScratchRoot -CooperatingSessionOwner $waitOwner -WaitSeconds 0
+		Assert-Equal $quiescenceWithSelf.disposition 'quiescent' 'Wait-WorktreeCliSharedQuiescence -WaitSeconds 0 succeeded with cooperating owner'
+
+		Unregister-WorktreeCliSession -RepositoryRoot $script:ScratchRoot -Identity $reg.Identity -Owner $waitOwner -DeadlineUtc ([DateTime]::UtcNow.AddMilliseconds(-50))
+		$ledgerAfterUnregister = ([IO.File]::ReadAllText($reg.Identity.LedgerPath, $script:Utf8)) | ConvertFrom-Json -Depth 16
+		Assert-Equal (@($ledgerAfterUnregister.sessions).Count) 0 'Unregister-WorktreeCliSession with elapsed -DeadlineUtc succeeded on uncontended mutex'
+
+		$quiescenceEmpty = Wait-WorktreeCliSharedQuiescence -RepositoryRoot $script:ScratchRoot -WaitSeconds 0
+		Assert-Equal $quiescenceEmpty.disposition 'quiescent' 'Wait-WorktreeCliSharedQuiescence -WaitSeconds 0 succeeded on empty ledger'
 	}
 	finally {
 		foreach ($path in @($holderScriptPath, $holderReady, $holderRelease)) {

@@ -102,22 +102,15 @@ float RenderInterpolation::AdvanceRenderClock(double fWindowStartTime, bool bPau
 bool RenderInterpolation::UpdateRenderInterpolation(GameBase& rGame, const std::vector<GridCoord>& rActiveCoordinates, GridCoord cameraCoordinate, bool bHaveRenderableCamera)
 {
 	// Per-frame render interpolates and camera update before RenderGlobal so that
-	// mf4RenderVisibleArea and lighting area are computed from the current camera position
-	{
-		ScopedSuppressAllocationTracking suppress;
-
-		// Remove render interpolates for deactivated coords AND coords whose snapshot ring is empty, so
-		// mRenderInterpolates holds entries for exactly the renderable (iSnapshotCount > 0) active coords.
-		// This must run even when the active set is empty or bHaveRenderableCamera is false so no stale
-		// entry survives to be rendered by RenderFrameMain.
-		std::erase_if(mRenderInterpolates, [&](const std::pair<const GridCoord, game::FrameInterpolate>& rPair)
-		{
-			return !std::ranges::contains(rActiveCoordinates, rPair.first) || !rGame.IsCoordinateRenderable(rPair.first);
-		});
-	}
+	// mf4RenderVisibleArea and lighting area are computed from the current camera position.
 	bool bObserverActive = gpCamera->meObserverState == CameraBase::ObserverState::kObserving && !(rGame.mGameFlags & GameFlags::kMainMenu);
 	if (rActiveCoordinates.empty())
 	{
+		{
+			// Heap: clearing FrameInterpolate entries frees owned collection buffers.
+			ScopedSuppressAllocationTracking suppress;
+			mRenderInterpolates.clear();
+		}
 		std::ignore = mRenderTimer.GetDeltaNs(true);
 		mfLastRenderFrameSeconds = 0.0;
 		return !bObserverActive;
@@ -153,6 +146,14 @@ bool RenderInterpolation::UpdateRenderInterpolation(GameBase& rGame, const std::
 		std::span<const GridCoord> allowedCoordinates = allowedCoordinatesArena.mBuffer.Span<const GridCoord>();
 		if (allowedCoordinates.empty())
 		{
+			{
+				// Heap: erasing stale FrameInterpolate entries frees owned collection buffers and may shift remaining slots.
+				ScopedSuppressAllocationTracking suppress;
+				std::erase_if(mRenderInterpolates, [&](const game::FrameInterpolate& rInterpolate)
+				{
+					return !std::ranges::contains(rActiveCoordinates, rInterpolate.renderBasis.coordinate) || !rGame.IsCoordinateRenderable(rInterpolate.renderBasis.coordinate);
+				});
+			}
 			gpProfileManager->CpuStop(game::kCpuTimerFrameInterpolate);
 			gpProfileManager->CpuStop(game::kCpuTimerFrameUpdate);
 			return false;
@@ -187,14 +188,53 @@ bool RenderInterpolation::UpdateRenderInterpolation(GameBase& rGame, const std::
 			gpCamera->mfSunAngle = CameraBase::kfDefaultSunAngle;
 		}
 	}
+	int64_t iCameraInterpolateIndex = 0;
 	{
+		// Heap: adding or trimming FrameInterpolate slots and AllocateAndCopy can allocate or free collection storage.
 		ScopedSuppressAllocationTracking suppress;
 
-		// Heap: try_emplace can allocate frame-interpolation entries, so allocation tracking stays suppressed in this scope.
-		// AllocateAndCopy + Update each active frame's render interpolate (camera frame first).
-		// fCoordinateDeltaTime is 0 for a coord left transiently under-populated by a post-fast-path shrink.
-		auto InterpolateFrame = [&](const GridCoord& rCoordinate)
+		// Maintain mRenderInterpolates in-place in deduplicated, basis-coordinate-first order so equal-capacity SOA
+		// buffers are reused across frames. fCoordinateDeltaTime is 0 for a coord left transiently under-populated
+		// by a post-fast-path shrink.
+		auto SwapSlots = [&](game::FrameInterpolate& rFirst, game::FrameInterpolate& rSecond)
 		{
+			mSwapInterpolate = std::move(rFirst);
+			rFirst = std::move(rSecond);
+			rSecond = std::move(mSwapInterpolate);
+		};
+		int64_t iWriteIndex = 0;
+		auto InterpolateFrame = [&](const GridCoord& rCoordinate, int64_t iRemainingCandidates)
+		{
+			int64_t iMatchIndex = std::ssize(mRenderInterpolates);
+			for (int64_t i = iWriteIndex; i < std::ssize(mRenderInterpolates); ++i)
+			{
+				if (mRenderInterpolates.at(i).renderBasis.coordinate == rCoordinate)
+				{
+					iMatchIndex = i;
+					break;
+				}
+			}
+			if (iMatchIndex < std::ssize(mRenderInterpolates))
+			{
+				if (iMatchIndex != iWriteIndex)
+				{
+					SwapSlots(mRenderInterpolates.at(iWriteIndex), mRenderInterpolates.at(iMatchIndex));
+				}
+			}
+			else
+			{
+				if (std::cmp_equal(std::ssize(mRenderInterpolates), mRenderInterpolates.capacity()))
+				{
+					mRenderInterpolates.reserve(static_cast<size_t>(std::ssize(mRenderInterpolates) + iRemainingCandidates));
+				}
+				game::FrameInterpolate& rNewInterpolate = mRenderInterpolates.emplace_back();
+				if (std::ssize(mRenderInterpolates) - 1 != iWriteIndex)
+				{
+					SwapSlots(mRenderInterpolates.at(iWriteIndex), rNewInterpolate);
+				}
+			}
+
+			game::FrameInterpolate& rTarget = mRenderInterpolates.at(iWriteIndex++);
 			const game::Frame& rFrame = rGame.RenderFrame(rCoordinate);
 			Cell& rCell = rGame.mCells.at(rCoordinate);
 			if (rCell.iConfirmedTick >= 0)
@@ -207,20 +247,27 @@ bool RenderInterpolation::UpdateRenderInterpolation(GameBase& rGame, const std::
 				rCell.iLastRenderedTick = rFrame.interpolate.iTick;
 			}
 			float fCoordinateDeltaTime = (rCell.iSnapshotCount >= kiRenderBehindTicks + 1) ? fDeltaTime : 0.0f;
-			game::FrameInterpolate::AllocateAndCopy(mRenderInterpolates.try_emplace(rCoordinate).first->second, rFrame.interpolate);
-			game::FrameInterpolate::Update(mRenderInterpolates.at(rCoordinate), rFrame, fCoordinateDeltaTime, rCell.staticData);
-			// Label the copy with the cell its positions are local to and that cell's offset from the camera cell
+			game::FrameInterpolate::AllocateAndCopy(rTarget, rFrame.interpolate);
+			game::FrameInterpolate::Update(rTarget, rFrame, fCoordinateDeltaTime, rCell.staticData);
+			// Label the copy with the cell its positions are local to and that cell's offset from the render basis
 			// this same render entry point just resolved. Every renderer converts with this value at its one
 			// position-to-GPU point; the position columns are never rewritten.
-			mRenderInterpolates.at(rCoordinate).renderBasis = MakeRenderBasis(rCoordinate, basisCoordinate);
+			rTarget.renderBasis = MakeRenderBasis(rCoordinate, basisCoordinate);
 		};
-		if (bHaveRenderableCamera)
+		int64_t iActiveCount = std::ssize(rActiveCoordinates);
+		bool bEmitCamera = bHaveRenderableCamera && cameraCoordinate != basisCoordinate;
+		if (bObserverActive || bHaveRenderableCamera)
 		{
-			InterpolateFrame(cameraCoordinate);
+			InterpolateFrame(basisCoordinate, 1 + (bEmitCamera ? 1 : 0) + iActiveCount);
 		}
-		for (const GridCoord& rCoordinate : rActiveCoordinates)
+		if (bEmitCamera)
 		{
-			if (rCoordinate == cameraCoordinate)
+			iCameraInterpolateIndex = iWriteIndex;
+			InterpolateFrame(cameraCoordinate, 1 + iActiveCount);
+		}
+		for (const auto& [i, rCoordinate] : std::views::enumerate(rActiveCoordinates))
+		{
+			if (rCoordinate == basisCoordinate || (bHaveRenderableCamera && rCoordinate == cameraCoordinate))
 			{
 				continue;
 			}
@@ -230,8 +277,9 @@ bool RenderInterpolation::UpdateRenderInterpolation(GameBase& rGame, const std::
 			{
 				continue;
 			}
-			InterpolateFrame(rCoordinate);
+			InterpolateFrame(rCoordinate, iActiveCount - i);
 		}
+		mRenderInterpolates.resize(static_cast<size_t>(iWriteIndex));
 	}
 	gpProfileManager->CpuStop(game::kCpuTimerFrameInterpolate);
 	gpProfileManager->CpuStop(game::kCpuTimerFrameUpdate);
@@ -242,21 +290,20 @@ bool RenderInterpolation::UpdateRenderInterpolation(GameBase& rGame, const std::
 	}
 
 	// Without a renderable camera the camera holds its last state, and
-	// mRenderInterpolates.at(cameraCoordinate) would throw on the absent entry.
+	// cameraCoordinate is absent from mRenderInterpolates.
 	if (bHaveRenderableCamera)
 	{
-		UpdateCamera(rGame, cameraCoordinate, fSunDeltaTime);
+		UpdateCamera(rGame, mRenderInterpolates.at(iCameraInterpolateIndex), fSunDeltaTime);
 	}
 	return true;
 }
 
-void RenderInterpolation::UpdateCamera(const GameBase& rGame, GridCoord cameraCoordinate, float fSunDeltaTime)
+void RenderInterpolation::UpdateCamera(const GameBase& rGame, const game::FrameInterpolate& rFrameInterpolate, float fSunDeltaTime)
 {
-	const game::FrameInterpolate& rFrameInterpolate = mRenderInterpolates.at(cameraCoordinate);
 	bool bMainMenuFrame = rGame.mGameFlags & GameFlags::kMainMenu;
 	game::Camera& rCamera = static_cast<game::Camera&>(*gpCamera);
 	CameraTarget pulledTarget = rCamera.PullTarget(rFrameInterpolate, mRenderInterpolates);
-	GridCoord basisCoordinate = (rCamera.meObserverState == CameraBase::ObserverState::kObserving && !bMainMenuFrame) ? rCamera.mBasisCoordinate : cameraCoordinate;
+	GridCoord basisCoordinate = (rCamera.meObserverState == CameraBase::ObserverState::kObserving && !bMainMenuFrame) ? rCamera.mBasisCoordinate : rFrameInterpolate.renderBasis.coordinate;
 	std::optional<XMVECTOR> optionalSubscriptionCenter = bMainMenuFrame ? std::nullopt : rCamera.PullSubscriptionCenter(mRenderInterpolates, basisCoordinate);
 	gpCamera->Update(rFrameInterpolate, static_cast<float>(mfLastRenderFrameSeconds), fSunDeltaTime, bMainMenuFrame, pulledTarget, optionalSubscriptionCenter);
 

@@ -21,11 +21,11 @@ void WindTrailsInterpolate::GraphicsResources()
 	gpPipelineManager->mDynamicPipelines.CreateDepositPipeline(kDynamicPipelineWindDepositB, kuiCrc, kpcName, data::kShadersQuadsQuadsVisibleAreavertCrc, data::kShadersWindWindDepositfragCrc, gpTextureManager->mRenderTargetTextures.mWindTextureTwo, {.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerClamp}, .textureCrc = data::kTexturesBC4Radial2pngCrc}, &gpBufferManager->mpWindOccupancyVkBuffers[1]);
 }
 
-void WindTrailsInterpolate::BeginRender([[maybe_unused]] int64_t iCommandBuffer, const std::unordered_map<GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<GridCoord>& rActiveCoordinates)
+void WindTrailsInterpolate::BeginRender([[maybe_unused]] int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates)
 {
 	siRendered = 0;
 
-	EraseStaleRenderState(sPreviousPositions, rRenderInterpolates, rActiveCoordinates, [](const game::FrameInterpolate& rInterpolate) -> const std::unordered_map<WindTrailsInterpolate::id_t, int64_t>&
+	EraseStaleRenderState(sPreviousPositions, renderInterpolates, [](const game::FrameInterpolate& rInterpolate) -> const std::unordered_map<WindTrailsInterpolate::id_t, int64_t>&
 	{
 		return rInterpolate.windTrails.idToIndexMap;
 	});
@@ -35,7 +35,7 @@ void WindTrailsInterpolate::BeginRender([[maybe_unused]] int64_t iCommandBuffer,
 		return;
 	}
 
-	int64_t iTotalCapacity = AccumulateRenderCapacity(rRenderInterpolates, rActiveCoordinates, [](const game::FrameInterpolate& rInterpolate) -> const WindTrailsInterpolate&
+	int64_t iTotalCapacity = AccumulateRenderCapacity(renderInterpolates, [](const game::FrameInterpolate& rInterpolate) -> const WindTrailsInterpolate&
 	{
 		return rInterpolate.windTrails;
 	});

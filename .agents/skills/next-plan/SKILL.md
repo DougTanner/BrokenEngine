@@ -68,8 +68,9 @@ The `argument-hint` value selects the Plan:
    Pass `Skill: /prepare-change`, `mode: claimed-plan`, `Return:` by citation,
    and [prepare-change/SKILL.md](../prepare-change/SKILL.md) `## Inputs` in the
    [subagent-reporting.md](../../references/subagent-reporting.md)
-   `## Task brief` form, reading for workflow references only those two
-   sections and, when any claim result of this run carried `sync`,
+   `## Task brief` form, bounded per `subagent-reporting.md`
+   `## Pre-dispatch inventory and bounded reading`, reading only those sections
+   and, when any claim result of this run carried `sync`,
    [claim-results.md](references/claim-results.md)
    `## Session baseline and the sync object` (to its first `###`).
 

@@ -29,13 +29,14 @@ namespace shaders
 
 #if defined(BT_CLIENT)
 inline constexpr VkFormat kVkFormatElevation = VK_FORMAT_R16_SFLOAT;
+inline constexpr VkFormat kVkFormatTerrainElevationSdf = VK_FORMAT_R16G16_SFLOAT;
 
 inline constexpr VkFormat kVkFormatLighting = VK_FORMAT_R16G16B16A16_SFLOAT;
 
 inline constexpr VkFormat kVkFormatSmoke = VK_FORMAT_R16_SFLOAT;
 inline constexpr VkFormat kVkFormatWind = VK_FORMAT_R16G16_SFLOAT;
 inline constexpr VkFormat kVkFormatShadow = VK_FORMAT_R16_UNORM;
-inline constexpr VkFormat kVkFormatObjectShadows = VK_FORMAT_R16_SFLOAT; // Single-channel object-shadow coverage
+inline constexpr VkFormat kVkFormatObjectShadows = VK_FORMAT_R16G16_SFLOAT; // R = all models, G = above-base models
 inline constexpr VkFormat kVkFormatCombine = VK_FORMAT_R8G8B8A8_UNORM;
 inline constexpr VkFormat kVkFormatWaterDisplacement = VK_FORMAT_R16G16B16A16_SFLOAT;
 inline constexpr VkFormat kVkFormatWaterFftComplex = VK_FORMAT_R32G32B32A32_SFLOAT;
@@ -223,8 +224,8 @@ CONSTEXPR int kiShadowBlurRadius = 5;
 CONSTEXPR int kiMaxObjectShadowsBlurRadius = 128; // gObjectShadowsBlurRadiusNoon/Sunset slider maximum; sizes the GlobalLayout object-shadow blur half-kernel
 CONSTEXPR int kiObjectShadowsBlurStripLength = 64; // ObjectShadowsBlurH/V workgroup size: output texels per strip along the blur axis
 #if defined(BT_ENGINE)
-// The strip's float tap cache must fit the Vulkan minimum maxComputeSharedMemorySize.
-static_assert((kiObjectShadowsBlurStripLength + 2 * kiMaxObjectShadowsBlurRadius) * 4 <= 16'384);
+// The strip's vec2 tap cache must fit the Vulkan minimum maxComputeSharedMemorySize.
+static_assert((kiObjectShadowsBlurStripLength + 2 * kiMaxObjectShadowsBlurRadius) * 8 <= 16'384);
 #endif
 
 CONSTEXPR int kiComputeTileSize = 8;

@@ -19,6 +19,25 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-03 agy/ce54549d-0cc9-4ec0-92f6-b6883393dad7 — Size observation —
+  Engine/Source/Graphics/Managers/CommandBufferRecordMain.cpp:489 —
+  10,432/10,000 bt-token-v1 — water FFT, displacement, and foam recording form
+  a cohesive split.
+- 2026-12-03 agy/ce54549d-0cc9-4ec0-92f6-b6883393dad7 — Size observation —
+  Engine/Source/Graphics/Managers/RenderTargetTextures.cpp:500 — 10,202/10,000
+  bt-token-v1 — lighting texture, framebuffer, and history lifecycle forms a
+  cohesive split.
+- 2026-12-03 agy/ce54549d-0cc9-4ec0-92f6-b6883393dad7 — Measure-Tokens reported
+  2,740 for LightingSpread.frag and 5,316 for ShaderGlobalLayout.h. The shared
+  header exceeds the review size threshold.
+- 2026-12-03 agy/3e9cb568-be3f-4f23-af51-112426474c77 — Size observation —
+  DataPacker/Source/ExportJobs/ExportIsland.cpp:413 — 11,116/10,000 bt-token-v1
+  — BC texture encoding and its helpers form a cohesive unit that could move
+  out of the island payload exporter.
+- 2026-12-03 agy/539f7e94-45d4-452e-92cc-e68dbfa0095f — Size observation —
+  Engine/Source/GameBase.cpp:780 — 10,416/10,000 bt-token-v1 — Camera
+  selection, render dispatch, and retained-effect reset form a cohesive client
+  rendering responsibility.
 - 2026-12-02 agy/8a23eaef-ff2f-45ba-aa9d-3946593145a0 — Size observation —
   Engine/Source/Network/Server/Server.cpp — 11,258/10,000 bt-token-v1 —
   Player-name file encoding and I/O form a cohesive split from connection state

@@ -105,7 +105,7 @@ public:
 	common::Flags<ClientSessionStateFlags> mStateFlags;
 	char mpcDiscoveredAddress[16] {};
 	int64_t miLatestServerTick = -1;
-	// Arrival time of miLatestServerTick, backdated by the estimate's lead over that tick when it arrived.
+	// Arrival time of miLatestServerTick on Client::ServerRunningNow() time, backdated by the estimate's lead over that tick when it arrived.
 	std::chrono::steady_clock::time_point mLatestServerTickArrival {};
 	int64_t miClockError = 0;
 	int64_t miClockOffset = 0;

@@ -541,15 +541,20 @@ void InstanceManager::SelectQueueFamilies()
 
 		if ((mVkQueueFamilyProperties.at(i).queueFlags & VK_QUEUE_TRANSFER_BIT) != 0)
 		{
-			// Look for a queue that supports only transfer, this will be the fastest for concurrent uploads (won't stall the other queues)
-			if ((mVkQueueFamilyProperties.at(i).queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) == 0)
+			const VkExtent3D& rVkGranularity = mVkQueueFamilyProperties.at(i).minImageTransferGranularity;
+			// TextureUploadManager's partial-mip row-chunk copies require (1,1,1) granularity so every row/block-row fits the staging budget; coarse or whole-mip-only transfer queues fall back to graphics, which Vulkan 1.2 guarantees has (1,1,1).
+			if (rVkGranularity.width == 1 && rVkGranularity.height == 1 && rVkGranularity.depth == 1)
 			{
-				miTransferQueueFamilyIndex = i;
-			}
+				// Look for a queue that supports only transfer, this will be the fastest for concurrent uploads (won't stall the other queues)
+				if ((mVkQueueFamilyProperties.at(i).queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) == 0)
+				{
+					miTransferQueueFamilyIndex = i;
+				}
 
-			if (miTransferQueueFamilyIndex == UINT32_MAX)
-			{
-				miTransferQueueFamilyIndex = i;
+				if (miTransferQueueFamilyIndex == UINT32_MAX)
+				{
+					miTransferQueueFamilyIndex = i;
+				}
 			}
 		}
 	}
@@ -585,6 +590,7 @@ void InstanceManager::SelectQueueFamilies()
 	LOG(kGraphics, kInfo, "Selected queue families: graphics {}, present {}, transfer {}", miGraphicsQueueFamilyIndex, miPresentQueueFamilyIndex, miTransferQueueFamilyIndex);
 
 	mTransferImageGranularityVkExtent3D = mVkQueueFamilyProperties.at(miTransferQueueFamilyIndex).minImageTransferGranularity;
+	ASSERT(mTransferImageGranularityVkExtent3D.width == 1 && mTransferImageGranularityVkExtent3D.height == 1 && mTransferImageGranularityVkExtent3D.depth == 1);
 	LOG(kGraphics, kDebug, "Transfer queue minImageTransferGranularity: ({}, {}, {})", mTransferImageGranularityVkExtent3D.width, mTransferImageGranularityVkExtent3D.height, mTransferImageGranularityVkExtent3D.depth);
 }
 

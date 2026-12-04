@@ -53,6 +53,10 @@ public:
 	void HandleRawInput(LPARAM iMessageParameter);
 	void UpdateFocus(bool bHasFocus, HWND hwnd);
 	bool SetVibration(float fLeftMotor, float fRightMotor);
+	bool IsGamePadConnected() const
+	{
+		return mStateFlags & RawInputStateFlags::kGamePadConnected;
+	}
 
 	void Update(bool bLostFocus);
 

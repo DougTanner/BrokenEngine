@@ -14,6 +14,9 @@
 #define IMGUI_IMPL_VULKAN_USE_VOLK
 #define IMGUI_IMPL_VULKAN_VOLK_FILENAME <volk/volk.h>
 
+// Engine input forwards gamepad navigation to ImGui; disable the Win32 backend's independent XInput poll.
+#define IMGUI_IMPL_WIN32_DISABLE_GAMEPAD
+
 #pragma warning(push, 0)
 #pragma warning(disable: ALL_CODE_ANALYSIS_WARNINGS)
 

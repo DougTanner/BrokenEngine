@@ -3,7 +3,6 @@
 #if defined(BT_CLIENT)
 
 #include "CurveData.h"
-#include "HeightLerpWrapperQuartet.h"
 #include "WrapperBase.h"
 
 namespace engine
@@ -21,7 +20,7 @@ inline Wrapper gAreaLightAreaMultiplier(3.0f, 1.0f, 16.0f);
 inline Wrapper gAreaLightForcedSquare(0.2f, 0.0f, 1.0f);
 
 // Write - Spread
-inline Wrapper gSpreadPassCount(64.0f, 1.0f, static_cast<float>(shaders::kiMaxSpreadPasses), 1.0f); // min >= 1.0f load-bearing: keeps std::pow(fPassCount, -gCombineExposurePassScale.mfCurrent) base positive and the 1/fPassCount pass scaling finite (LightingUniforms.cpp). Step 1.0f load-bearing: RenderTargetTextures.cpp / CommandBufferRecordMain.cpp and uint() in LightCombine.comp truncate this value while LightingUniforms.cpp normalization and LightingSpread.frag interpolation use it raw, so only an integral value makes every phase describe the same pass count.
+inline Wrapper gSpreadPassCount(64.0f, 1.0f, static_cast<float>(shaders::kiMaxSpreadPasses), 1.0f); // min >= 1.0f load-bearing: keeps std::pow(fPassCount, -gCombineExposurePassScale.mfCurrent) base positive and the 1/fPassCount pass scaling finite (LightingUniforms.cpp). Step 1.0f load-bearing: RenderTargetTextures::CreateLightingTextures() reads the integral count at allocation, and CommandBufferRecordMain.cpp, LightingUniforms.cpp, and LightCombine.comp consume the created container size.
 inline Wrapper gSpreadDecay(1.0f, 0.0f, 1.0f);
 inline Wrapper gSpreadDecayEnd(1.0f, 0.0f, 1.0f);
 inline Wrapper gSpreadAccumulationDecay(1.0f, 0.0f, 1.0f);
@@ -37,16 +36,10 @@ inline Wrapper gLightingUpdateCadence(2.0f, 1.0f, 4.0f, 1.0f);
 // Write - Spread Sampling
 inline Wrapper gSpreadDirectionality(0.9f, 0.0f, 1.0f);
 inline Wrapper gSpreadDirectionalityEnd(1.0f, 0.0f, 1.0f);
-inline Wrapper gSpreadDirectionCount(8.0f, 4.0f, 32.0f, 1.0f); // min >= 4.0f load-bearing: keeps LightingSpread.frag's discrete N-tap ring normalization (DirectionalSpreadWeight) finite and matching LightingUniforms.cpp's fDirectionCount / XM_PI ring sum.
+inline Wrapper gSpreadDirectionCount(8.0f, 4.0f, 32.0f, 1.0f); // min load-bearing: must stay at or above LightingSpread.frag's kuiMinRingDirectionCount floor for kRingConstants and keep every EWNS lobe populated to match LightingUniforms.cpp's fDirectionCount / XM_PI ring sum.
 inline Wrapper gSpreadDirectionCountEnd(4.0f, 4.0f, 16.0f, 1.0f); // min >= 4.0f load-bearing: see gSpreadDirectionCount — interpolated direction count must also stay >= 4.
 inline Wrapper gSpreadDistance(0.0f, 0.0f, 10.0f);
-inline HeightLerpWrapperQuartet gSpreadDistanceEnd  // camera-height-lerped fSpreadDistanceEnd
-{
-	.startHeight = Wrapper(150.0f, 0.0f, 1'000.0f),
-	.endHeight = Wrapper(600.0f, 0.0f, 1'000.0f),
-	.low = Wrapper(20.0f, 1.0f, 40.0f),
-	.high = Wrapper(20.0f, 1.0f, 40.0f),
-};
+inline Wrapper gSpreadDistanceEnd(20.0f, 1.0f, 40.0f);
 inline Wrapper gSpreadRingCount(8.0f, 2.0f, 24.0f, 1.0f); // min >= 2.0f load-bearing: keeps inner-ring falloff positive at fDistanceFalloff=1.0 so LightingUniforms.cpp's weight-sum reciprocal stays finite.
 inline Wrapper gSpreadRingCountEnd(2.0f, 2.0f, 16.0f, 1.0f); // min >= 2.0f load-bearing: see gSpreadRingCount — interpolated ring count must also stay >= 2.
 inline Wrapper gSpreadDistanceFalloff(0.0f, 0.0f, 1.0f);

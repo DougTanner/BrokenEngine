@@ -341,15 +341,14 @@ void RenderTargetTextures::ClearLightingTextures()
 	gbLightingTemporalReset = true;
 
 	static constexpr VkClearColorValue kVkAmbientClearColor {{0.0f, 0.0f, 0.0f, 1.0f}};
-	int64_t iPassCount = static_cast<int64_t>(gSpreadPassCount.mfCurrent);
 	OneShotCommandBuffer oneShotCommandBuffer;
 	for (Texture& rLightingTexture : mpLightingTextures)
 	{
 		rLightingTexture.RecordClearColor(oneShotCommandBuffer.mVkCommandBuffer);
 	}
-	for (int64_t i = 0; i < iPassCount; ++i)
+	for (std::array<Texture, 3>& rSpreadTextures : mSpreadTextures)
 	{
-		for (Texture& rSpreadTexture : mpSpreadTextures[i])
+		for (Texture& rSpreadTexture : rSpreadTextures)
 		{
 			rSpreadTexture.RecordClearColor(oneShotCommandBuffer.mVkCommandBuffer);
 		}
@@ -439,7 +438,7 @@ void RenderTargetTextures::CreateTerrainTextures()
 		.textureFlags = {TextureFlags::kRenderPass},
 		.name = "Elevation",
 		.vkImageCreateFlags = 0,
-		.vkFormat = shaders::kVkFormatElevation,
+		.vkFormat = shaders::kVkFormatTerrainElevationSdf,
 		.vkExtent3D = VkExtent3D {.width = static_cast<uint32_t>(iTerrainElevationTextureX), .height = static_cast<uint32_t>(iTerrainElevationTextureY), .depth = 1},
 		.iMipLevels = 1,
 		.iArrayLayers = 1,
@@ -449,7 +448,7 @@ void RenderTargetTextures::CreateTerrainTextures()
 		.vkImageAspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
 		.vkRenderPassAttachmentLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
 		.vkRenderPassFinalImageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-		.vkRenderPassClearColorValue = {gpIslandTerrain->mfSeaFloorElevation, 0.0f, 0.0f, 1.0f},
+		.vkRenderPassClearColorValue = {gpIslandTerrain->mfSeaFloorElevation, -common::kfShoreSdfMaxMeters, 0.0f, 1.0f},
 		.eTextureLayout = TextureLayout::kShaderReadOnly,
 	});
 }
@@ -472,20 +471,16 @@ void RenderTargetTextures::DestroyLightingTextures()
 	}
 	mAmbientCombineTexture.Destroy();
 
-	for (int64_t i = 0; i < shaders::kiMaxSpreadPasses; ++i)
+	for (VkFramebuffer vkFramebuffer : mSpreadVkFramebuffers)
 	{
-		for (int64_t j = 0; j < 3; ++j)
+		if (vkFramebuffer != VK_NULL_HANDLE)
 		{
-			mpSpreadTextures[i][j].Destroy();
-			mpSpreadOnlyTextures[i][j].Destroy();
-		}
-
-		if (mpSpreadVkFramebuffers[i] != VK_NULL_HANDLE)
-		{
-			vkDestroyFramebuffer(gpDeviceManager->mVkDevice, mpSpreadVkFramebuffers[i], nullptr);
-			mpSpreadVkFramebuffers[i] = VK_NULL_HANDLE;
+			vkDestroyFramebuffer(gpDeviceManager->mVkDevice, vkFramebuffer, nullptr);
 		}
 	}
+	mSpreadVkFramebuffers.clear();
+	mSpreadTextures.clear();
+	mSpreadOnlyTextures.clear();
 
 	if (mSpreadVkRenderPass != VK_NULL_HANDLE)
 	{
@@ -506,7 +501,23 @@ void RenderTargetTextures::CreateLightingTextures()
 {
 	DestroyLightingTextures();
 
-	auto [iLightingTextureX, iLightingTextureY] = TextureManager::ExtraAreaDetailTextureSize(gLightingDepositTextureMultiplier.mfCurrent);
+	float fSpreadMultiplierStart = gSpreadTextureMultiplierStart.mfCurrent;
+	float fSpreadMultiplierEnd = gSpreadTextureMultiplierEnd.mfCurrent;
+	int64_t iPassCount = gSpreadPassCount.Get<int64_t>();
+	ASSERT(iPassCount >= 1 && iPassCount <= shaders::kiMaxSpreadPasses);
+	auto [iSpreadPassZeroX, iSpreadPassZeroY] = TextureManager::ExtraAreaDetailTextureSize(fSpreadMultiplierStart);
+	[[maybe_unused]] auto [iDesiredDepositX, iDesiredDepositY] = TextureManager::ExtraAreaDetailTextureSize(gLightingDepositTextureMultiplier.mfCurrent);
+	int64_t iLimit = static_cast<int64_t>(gpInstanceManager->mVkPhysicalDeviceProperties.limits.maxImageDimension2D);
+	int64_t iMaxScale = std::min(iLimit / iSpreadPassZeroX, iLimit / iSpreadPassZeroY);
+	int64_t iMaxMipExponent = static_cast<int64_t>(std::bit_width(static_cast<uint64_t>(iMaxScale))) - 1;
+	float fDesiredRatio = static_cast<float>(iDesiredDepositX) / static_cast<float>(iSpreadPassZeroX);
+	int64_t iDesiredMipExponent = fDesiredRatio > 1.0f ? static_cast<int64_t>(std::lround(std::log2(fDesiredRatio))) : 0i64;
+	int64_t iMipExponent = std::clamp(iDesiredMipExponent, 0i64, iMaxMipExponent);
+	// Size deposit to an exact 2^k multiple of spread pass 0 with k+1 mips so every mip blit is an exact 2:1 box average landing 1:1 on pass 0.
+	int64_t iLightingTextureX = iSpreadPassZeroX << iMipExponent;
+	int64_t iLightingTextureY = iSpreadPassZeroY << iMipExponent;
+	int64_t iLightingMipLevels = iMipExponent + 1;
+	bool bGenerateDepositMips = iLightingMipLevels > 1;
 	// Create 3 lighting textures without individual render passes
 	TextureInfo lightingTextureInfo
 	{
@@ -515,10 +526,10 @@ void RenderTargetTextures::CreateLightingTextures()
 		.vkImageCreateFlags = 0,
 		.vkFormat = shaders::kVkFormatLighting,
 		.vkExtent3D = VkExtent3D {.width = static_cast<uint32_t>(iLightingTextureX), .height = static_cast<uint32_t>(iLightingTextureY), .depth = 1},
-		.iMipLevels = 1,
+		.iMipLevels = iLightingMipLevels,
 		.iArrayLayers = 1,
 		.vkSampleCountFlagBits = VK_SAMPLE_COUNT_1_BIT,
-		.vkImageUsageFlags = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, // TRANSFER_SRC: agent dump_render_target readback; TRANSFER_DST: ClearLightingTextures
+		.vkImageUsageFlags = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, // TRANSFER_SRC: mip blits + agent dump_render_target; TRANSFER_DST: mip blits + ClearLightingTextures
 		.vkImageViewType = VK_IMAGE_VIEW_TYPE_2D,
 		.vkImageAspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
 		.eTextureLayout = TextureLayout::kShaderReadOnly,
@@ -542,7 +553,7 @@ void RenderTargetTextures::CreateLightingTextures()
 			.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
 			.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
 			.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-			.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+			.finalLayout = bGenerateDepositMips ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
 		};
 	}
 	VkAttachmentReference pVkAttachmentReferences[3]
@@ -581,9 +592,9 @@ void RenderTargetTextures::CreateLightingTextures()
 			.srcSubpass = 0,
 			.dstSubpass = VK_SUBPASS_EXTERNAL,
 			.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-			.dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+			.dstStageMask = static_cast<VkPipelineStageFlags>(bGenerateDepositMips ? VK_PIPELINE_STAGE_TRANSFER_BIT : VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT),
 			.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-			.dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
+			.dstAccessMask = static_cast<VkAccessFlags>(bGenerateDepositMips ? VK_ACCESS_TRANSFER_READ_BIT : VK_ACCESS_SHADER_READ_BIT),
 			.dependencyFlags = 0,
 		},
 	};
@@ -602,7 +613,11 @@ void RenderTargetTextures::CreateLightingTextures()
 	CHECK_VK(vkCreateRenderPass(gpDeviceManager->mVkDevice, &vkRenderPassCreateInfo, nullptr, &mLightingVkRenderPass));
 	VkName(VK_OBJECT_TYPE_RENDER_PASS, mLightingVkRenderPass, "LightingMRT");
 
-	VkImageView pVkImageViews[3] {mpLightingTextures[0].mVkImageView, mpLightingTextures[1].mVkImageView, mpLightingTextures[2].mVkImageView};
+	VkImageView pVkImageViews[3] {};
+	for (int64_t i = 0; i < 3; ++i)
+	{
+		pVkImageViews[i] = mpLightingTextures[i].mStorageVkImageView != VK_NULL_HANDLE ? mpLightingTextures[i].mStorageVkImageView : mpLightingTextures[i].mVkImageView;
+	}
 	VkFramebufferCreateInfo vkFramebufferCreateInfo
 	{
 		.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
@@ -618,19 +633,20 @@ void RenderTargetTextures::CreateLightingTextures()
 	CHECK_VK(vkCreateFramebuffer(gpDeviceManager->mVkDevice, &vkFramebufferCreateInfo, nullptr, &mLightingVkFramebuffer));
 	VkName(VK_OBJECT_TYPE_FRAMEBUFFER, mLightingVkFramebuffer, "LightingMRT");
 
-	float fSpreadMultiplierStart = gSpreadTextureMultiplierStart.mfCurrent;
-	float fSpreadMultiplierEnd = gSpreadTextureMultiplierEnd.mfCurrent;
-	int64_t iPassCount = static_cast<int64_t>(gSpreadPassCount.mfCurrent);
+	// Size all spread containers up front before creating textures or taking element addresses.
+	mSpreadTextures = std::vector<std::array<Texture, 3>>(iPassCount);
+	mSpreadOnlyTextures = std::vector<std::array<Texture, 3>>(iPassCount);
+	mSpreadVkFramebuffers.assign(iPassCount, VK_NULL_HANDLE);
 	static constexpr std::string_view kpColorNames[3] {"Red", "Green", "Blue"};
-	for (int64_t i = 0; i < shaders::kiMaxSpreadPasses; ++i)
+	for (int64_t i = 0; i < iPassCount; ++i)
 	{
 		float fInterpolationFraction = (iPassCount > 1) ? static_cast<float>(i) / static_cast<float>(iPassCount - 1) : 0.0f;
 		float fMultiplier = fSpreadMultiplierStart + fInterpolationFraction * (fSpreadMultiplierEnd - fSpreadMultiplierStart);
-		auto [iPassX, iPassY] = TextureManager::ExtraAreaDetailTextureSize(fMultiplier);
+		auto [iPassX, iPassY] = i == 0 ? std::make_tuple(iSpreadPassZeroX, iSpreadPassZeroY) : TextureManager::ExtraAreaDetailTextureSize(fMultiplier);
 		for (int64_t j = 0; j < 3; ++j)
 		{
 			sppSpreadNames[i][j] = std::format("Spread{}_{}", kpColorNames[j], i);
-			mpSpreadTextures[i][j].Create(TextureInfo
+			mSpreadTextures.at(i)[j].Create(TextureInfo
 			{
 				.textureFlags = {},
 				.name = sppSpreadNames[i][j],
@@ -646,7 +662,7 @@ void RenderTargetTextures::CreateLightingTextures()
 				.eTextureLayout = TextureLayout::kShaderReadOnly,
 			});
 			sppSpreadOnlyNames[i][j] = std::format("SpreadOnly{}_{}", kpColorNames[j], i);
-			mpSpreadOnlyTextures[i][j].Create(TextureInfo
+			mSpreadOnlyTextures.at(i)[j].Create(TextureInfo
 			{
 				.textureFlags = {},
 				.name = sppSpreadOnlyNames[i][j],
@@ -734,16 +750,16 @@ void RenderTargetTextures::CreateLightingTextures()
 	CHECK_VK(vkCreateRenderPass(gpDeviceManager->mVkDevice, &vkSpreadRenderPassCreateInfo, nullptr, &mSpreadVkRenderPass));
 	VkName(VK_OBJECT_TYPE_RENDER_PASS, mSpreadVkRenderPass, "SpreadMRT");
 
-	for (int64_t i = 0; i < shaders::kiMaxSpreadPasses; ++i)
+	for (int64_t i = 0; i < iPassCount; ++i)
 	{
 		VkImageView pVkSpreadImageViews[6]
 		{
-			mpSpreadTextures[i][0].mVkImageView,
-			mpSpreadTextures[i][1].mVkImageView,
-			mpSpreadTextures[i][2].mVkImageView,
-			mpSpreadOnlyTextures[i][0].mVkImageView,
-			mpSpreadOnlyTextures[i][1].mVkImageView,
-			mpSpreadOnlyTextures[i][2].mVkImageView,
+			mSpreadTextures.at(i)[0].mVkImageView,
+			mSpreadTextures.at(i)[1].mVkImageView,
+			mSpreadTextures.at(i)[2].mVkImageView,
+			mSpreadOnlyTextures.at(i)[0].mVkImageView,
+			mSpreadOnlyTextures.at(i)[1].mVkImageView,
+			mSpreadOnlyTextures.at(i)[2].mVkImageView,
 		};
 		VkFramebufferCreateInfo vkSpreadFramebufferCreateInfo
 		{
@@ -753,12 +769,12 @@ void RenderTargetTextures::CreateLightingTextures()
 			.renderPass = mSpreadVkRenderPass,
 			.attachmentCount = static_cast<uint32_t>(std::size(pVkSpreadImageViews)),
 			.pAttachments = pVkSpreadImageViews,
-			.width = mpSpreadTextures[i][0].mInfo.vkExtent3D.width,
-			.height = mpSpreadTextures[i][0].mInfo.vkExtent3D.height,
+			.width = mSpreadTextures.at(i)[0].mInfo.vkExtent3D.width,
+			.height = mSpreadTextures.at(i)[0].mInfo.vkExtent3D.height,
 			.layers = 1,
 		};
-		CHECK_VK(vkCreateFramebuffer(gpDeviceManager->mVkDevice, &vkSpreadFramebufferCreateInfo, nullptr, &mpSpreadVkFramebuffers[i]));
-		VkName(VK_OBJECT_TYPE_FRAMEBUFFER, mpSpreadVkFramebuffers[i], std::format("SpreadMRT_{}", i).c_str());
+		CHECK_VK(vkCreateFramebuffer(gpDeviceManager->mVkDevice, &vkSpreadFramebufferCreateInfo, nullptr, &mSpreadVkFramebuffers.at(i)));
+		VkName(VK_OBJECT_TYPE_FRAMEBUFFER, mSpreadVkFramebuffers.at(i), std::format("SpreadMRT_{}", i).c_str());
 	}
 
 	// LightingTemporal.comp blends last-refresh history into the tone-mapped UNORM directional outputs in place.
@@ -800,46 +816,53 @@ void RenderTargetTextures::CreateLightingTextures()
 		mppLightingDepositTextures[i] = &mpLightingTextures[i];
 	}
 
-	RegisterDebugTextures(iPassCount);
+	RegisterDebugTextures();
 }
 
-void RenderTargetTextures::RegisterDebugTextures(int64_t iPassCount)
+void RenderTargetTextures::RegisterDebugTextures()
 {
+	int64_t iPassCount = std::ssize(mSpreadTextures);
+
 	// Terrain.frag samples color/normal/AO directly from bindless per-island textures.
 	static constexpr int64_t kiTerrainDebugSlotCount = 1;
 	mppDebugTextures[0] = &mTerrainElevationTexture;
+	mppDebugTexturesB[0] = &mTerrainElevationTexture;
+	mppDebugTexturesC[0] = &mTerrainElevationTexture;
 	mpiDebugTextureFormats[0] = shaders::kiDebugTextureFormatTerrainElevation;
 
 	mppDebugTextures[kiTerrainDebugSlotCount + 0] = &mpLightingTextures[0];
+	mppDebugTexturesB[kiTerrainDebugSlotCount + 0] = &mpLightingTextures[0];
+	mppDebugTexturesC[kiTerrainDebugSlotCount + 0] = &mpLightingTextures[0];
 	mpiDebugTextureFormats[kiTerrainDebugSlotCount + 0] = shaders::kiDebugTextureFormatFloat16LinearVisibleArea;
+
 	mppDebugTextures[kiTerrainDebugSlotCount + 1] = &mpLightingTextures[0];
+	mppDebugTexturesB[kiTerrainDebugSlotCount + 1] = &mpLightingTextures[0];
+	mppDebugTexturesC[kiTerrainDebugSlotCount + 1] = &mpLightingTextures[0];
 	mpiDebugTextureFormats[kiTerrainDebugSlotCount + 1] = shaders::kiDebugTextureFormatFloat16DepositDirectionCombined;
+
 	for (int64_t i = 0; i < iPassCount; ++i)
 	{
-		mppDebugTextures[kiTerrainDebugSlotCount + 2 + i] = &mpSpreadTextures[i][0];
-		mppDebugTexturesB[kiTerrainDebugSlotCount + 2 + i] = &mpSpreadTextures[i][1];
-		mppDebugTexturesC[kiTerrainDebugSlotCount + 2 + i] = &mpSpreadTextures[i][2];
-		mpiDebugTextureFormats[kiTerrainDebugSlotCount + 2 + i] = shaders::kiDebugTextureFormatFloat16SpreadDirectionCombined;
+		int64_t iSlot = kiTerrainDebugSlotCount + 2 + i;
+		mppDebugTextures[iSlot] = &mSpreadTextures.at(i)[0];
+		mppDebugTexturesB[iSlot] = &mSpreadTextures.at(i)[1];
+		mppDebugTexturesC[iSlot] = &mSpreadTextures.at(i)[2];
+		mpiDebugTextureFormats[iSlot] = shaders::kiDebugTextureFormatFloat16SpreadDirectionCombined;
 	}
-	mppDebugTextures[kiTerrainDebugSlotCount + 2 + iPassCount] = &mpCombineTextures[0];
-	mpiDebugTextureFormats[kiTerrainDebugSlotCount + 2 + iPassCount] = shaders::kiDebugTextureFormatUnormLightingDirectional;
+
+	int64_t iCombineSlot = kiTerrainDebugSlotCount + 2 + iPassCount;
+	mppDebugTextures[iCombineSlot] = &mpCombineTextures[0];
+	mppDebugTexturesB[iCombineSlot] = &mpCombineTextures[0];
+	mppDebugTexturesC[iCombineSlot] = &mpCombineTextures[0];
+	mpiDebugTextureFormats[iCombineSlot] = shaders::kiDebugTextureFormatUnormLightingDirectional;
+
 	miDebugTextureCount = kiTerrainDebugSlotCount + 3 + iPassCount;
 
-	// Fill unused B/C slots with primary texture so descriptor writes remain valid
-	for (int64_t i = 0; i < shaders::kiMaxDebugTextures; ++i)
+	// Overwrite unused tail slots unconditionally so shrinking pass count leaves no pointers to destroyed spread textures.
+	for (int64_t i = miDebugTextureCount; i < shaders::kiMaxDebugTextures; ++i)
 	{
-		if (mppDebugTexturesB[i] == nullptr)
-		{
-			mppDebugTexturesB[i] = mppDebugTextures[i] != nullptr ? mppDebugTextures[i] : &mpLightingTextures[0];
-		}
-		if (mppDebugTexturesC[i] == nullptr)
-		{
-			mppDebugTexturesC[i] = mppDebugTextures[i] != nullptr ? mppDebugTextures[i] : &mpLightingTextures[0];
-		}
-		if (mppDebugTextures[i] == nullptr)
-		{
-			mppDebugTextures[i] = &mpLightingTextures[0];
-		}
+		mppDebugTextures[i] = &mpLightingTextures[0];
+		mppDebugTexturesB[i] = &mpLightingTextures[0];
+		mppDebugTexturesC[i] = &mpLightingTextures[0];
 	}
 
 	if (gDebugTextureIndex.mfCurrent >= static_cast<float>(miDebugTextureCount))

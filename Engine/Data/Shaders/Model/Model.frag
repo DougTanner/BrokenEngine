@@ -248,7 +248,7 @@ void main()
 		fEffectiveAo = 1.0 + material.fOcclusionStrength * (fAo - 1.0);
 	}
 
-	// Engine-specific lighting. Sun and moon split: the sun receives terrain shadow; the moon is unshadowed.
+	// Engine-specific lighting. Sun and moon split: the sun receives terrain and object shadow; the moon receives object shadow.
 	// The sun/moon color terms are precomputed CPU-side (GlobalUniforms.cpp PopulateDayCycleColors):
 	// the per-target Objects intensity and gPbrSun fold into f4PhysicallyBasedRenderingSun/MoonColorObjects, and the
 	// IBL specular path multiplies in the Rec.709 luminance / fPbrDayBrightness via the separate
@@ -261,6 +261,10 @@ void main()
 	float fShadow = max(mainLayout.fPbrShadowFloor, SampleTerrainShadow(shadowTextureSampler, f2ShadowPosition));
 	// The terrain shadow lies on the ground, so a ship climbing above base height fades out of it.
 	fShadow = mix(fShadow, 1.0f, clamp(fInHeightAboveBase * globalLayout.fObjectShadowsTerrainShadowFadeInverse, 0.0f, 1.0f));
+	vec2 f2ObjectShadows = texture(objectShadowsTextureSampler, WorldToVisibleArea(f3InWorldPosition, globalLayout.objectShadowsAreaToUv)).rg;
+	float fObjectShadow = fInHeightAboveBase == 0.0f ? f2ObjectShadows.y : 1.0f;
+	fShadow *= fObjectShadow;
+	float fShadowMoon = fObjectShadow;
 
 	// Accumulate lighting
 	vec3 color = vec3(0.0);
@@ -279,8 +283,8 @@ void main()
 	vec3 diffuseResult = pow(mainLayout.fPbrBrdfDiffuse * diffuseContrib, vec3(mainLayout.fPbrBrdfDiffusePower));
 	vec3 specularResult = pow(mainLayout.fPbrBrdfSpecular * specularContrib, vec3(mainLayout.fPbrBrdfSpecularPower));
 	vec3 brdf = NdotL * (diffuseResult + specularResult);
-	color += max(globalLayout.f4PhysicallyBasedRenderingSunColorObjects.rgb  * fShadow * fShadow,
-	             globalLayout.f4PhysicallyBasedRenderingMoonColorObjects.rgb) * brdf;
+	color += max(globalLayout.f4PhysicallyBasedRenderingSunColorObjects.rgb  * fShadow     * fShadow,
+	             globalLayout.f4PhysicallyBasedRenderingMoonColorObjects.rgb * fShadowMoon * fShadowMoon) * brdf;
 #endif
 
 	// Image based lighting
@@ -290,7 +294,7 @@ void main()
 	GetIBLContribution(NdotV, perceptualRoughness, diffuseColor, specularColor, n, reflection, f3IblDiffuse, f3IblSpecular);
 	f3IblDiffuse *= mainLayout.fPbrAmbient * f3AmbientColor * mix(1.0, fShadow, mainLayout.fPbrIblShadowBlend);
 	f3IblSpecular *= max(globalLayout.f4PhysicallyBasedRenderingSunColorObjectsImageBasedLighting.rgb  * fShadow,
-	                     globalLayout.f4PhysicallyBasedRenderingMoonColorObjectsImageBasedLighting.rgb);
+	                     globalLayout.f4PhysicallyBasedRenderingMoonColorObjectsImageBasedLighting.rgb * fShadowMoon);
 	vec3 f3IblDiffuseResult = pow(mainLayout.fPbrIblDiffuse * f3IblDiffuse, vec3(mainLayout.fPbrIblDiffusePower));
 	vec3 f3IblSpecularResult = pow(mainLayout.fPbrIblSpecular * f3IblSpecular, vec3(mainLayout.fPbrIblSpecularPower));
 	color += fEffectiveAo * (f3IblDiffuseResult + f3IblSpecularResult);
@@ -347,16 +351,15 @@ void main()
 #endif
 
 	// Blend base-height smoke along the eye ray (keeping the fragment's XY above fBaseHeight), faded by fragment height
-	// above fBaseHeight, reusing the base-height lighting and sampling object-shadow R.
+	// above fBaseHeight, reusing the base-height lighting and object-shadow R.
 #if ENABLE_SMOKE
 	vec2 f2PositionAtBaseHeight = BaseHeightPosition(globalLayout, mainLayout, f3InWorldPosition);
 	float fSmokeFade = SmokeObjectHeightFade(globalLayout, f3InWorldPosition.z);
 	float fSmoke = ReadSmoke(globalLayout, f2PositionAtBaseHeight, smokeSampler);
 	float fSmokeMax = fSmokeFade * mainLayout.fPbrSmoke;
-	float fSmokeObjectShadow = texture(objectShadowsTextureSampler, WorldToVisibleArea(f3InWorldPosition, globalLayout.objectShadowsAreaToUv)).x;
 	if (fSmoke * fSmokeMax > 0.0f)
 	{
-		color = AddSmoke(globalLayout, color, fSmoke, fSmokeMax, pf4Lighting, fSmokeObjectShadow);
+		color = AddSmoke(globalLayout, color, fSmoke, fSmokeMax, pf4Lighting, f2ObjectShadows.x);
 	}
 #endif
 

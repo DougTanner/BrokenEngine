@@ -254,14 +254,11 @@ void Input::BeginKeybindCapture(KeybindSlot slot)
 {
 	mCaptureSlot = slot;
 	mStateFlags.Set(InputStateFlags::kCapturingKeybind);
-	bool bGamepadADown = ImGui::IsKeyDown(ImGuiKey_GamepadFaceDown) || (gpRawInputManager->mRawInput.gamepadButtons & GamepadButtons::kGamepadButtonA);
-	mStateFlags.Set(InputStateFlags::kWaitForCaptureGamepadARelease, bGamepadADown);
 }
 
 void Input::CancelKeybindCapture()
 {
 	mStateFlags.Set(InputStateFlags::kCapturingKeybind, false);
-	mStateFlags.Set(InputStateFlags::kWaitForCaptureGamepadARelease, false);
 }
 
 bool Input::IsCapturingKeybind() const
@@ -316,22 +313,6 @@ void Input::ResetAllKeybinds()
 	sKeybinds = BuildDefaultKeybinds();
 }
 
-static ImGuiKey ImGuiKeyForGamepadButton(GamepadButtons eButton)
-{
-	switch (eButton)
-	{
-		case GamepadButtons::kGamepadButtonA:       return ImGuiKey_GamepadFaceDown;
-		case GamepadButtons::kGamepadButtonB:       return ImGuiKey_GamepadFaceRight;
-		case GamepadButtons::kGamepadButtonX:       return ImGuiKey_GamepadFaceLeft;
-		case GamepadButtons::kGamepadButtonY:       return ImGuiKey_GamepadFaceUp;
-		case GamepadButtons::kGamepadLeftShoulder:  return ImGuiKey_GamepadL1;
-		case GamepadButtons::kGamepadRightShoulder: return ImGuiKey_GamepadR1;
-		default:
-			ASSERT(false);
-			std::unreachable();
-	}
-}
-
 void Input::BeginPoll(bool bLostFocus, bool bMenuVisible, MenuInput& rMenuInput, InputPoll& rInputPoll)
 {
 	gpRawInputManager->Update(bLostFocus);
@@ -345,30 +326,8 @@ void Input::BeginPoll(bool bLostFocus, bool bMenuVisible, MenuInput& rMenuInput,
 		}
 	}
 
-	const ImGuiContext* pImGuiContext = ImGui::GetCurrentContext();
+	ImGuiContext* pImGuiContext = ImGui::GetCurrentContext();
 	ImGuiIO& rInputOutput = ImGui::GetIO();
-
-	// Keep NavEnableGamepad suppressed until the captured or cancelling button is released in RawInput and drained
-	// from ImGui's event queue and key state, so a trickled key-down cannot activate a menu item when nav resumes.
-	if (meSuppressedNavGamepadButton != GamepadButtons {})
-	{
-		ImGuiKey eSuppressedKey = ImGuiKeyForGamepadButton(meSuppressedNavGamepadButton);
-		bool bRawDown = (rRawInput.gamepadButtons & meSuppressedNavGamepadButton) != 0;
-		bool bPreviousRawDown = (mPreviousRawInput.gamepadButtons & meSuppressedNavGamepadButton) != 0;
-		bool bQueuedEvent = std::ranges::any_of(pImGuiContext->InputEventsQueue, [eSuppressedKey](const ImGuiInputEvent& rEvent)
-		{
-			return rEvent.Type == ImGuiInputEventType_Key && rEvent.Key.Key == eSuppressedKey;
-		});
-
-		if (bLostFocus || ((!bRawDown || !bPreviousRawDown) && !bQueuedEvent && !ImGui::IsKeyDown(eSuppressedKey)))
-		{
-			meSuppressedNavGamepadButton = {};
-		}
-		else if (!bRawDown && !bQueuedEvent && ImGui::IsKeyDown(eSuppressedKey))
-		{
-			rInputOutput.AddKeyEvent(eSuppressedKey, false);
-		}
-	}
 
 	// Seed only the wheel baseline; the other previous-snapshot fields remain zero so keys already held at startup
 	// report fresh presses.
@@ -391,11 +350,6 @@ void Input::BeginPoll(bool bLostFocus, bool bMenuVisible, MenuInput& rMenuInput,
 		// while preserving raw Alt+F4 quit.
 		rInputPoll.muiPollFlags |= InputPoll::kuiFlagCaptureSuppressed;
 
-		if ((mStateFlags & InputStateFlags::kWaitForCaptureGamepadARelease) && (bLostFocus || !(rRawInput.gamepadButtons & GamepadButtons::kGamepadButtonA)))
-		{
-			mStateFlags.Set(InputStateFlags::kWaitForCaptureGamepadARelease, false);
-		}
-
 		if (!bAltF4Quit)
 		{
 			bool bEscapePressed = rRawInput.pbKeyboardKeys[VK_ESCAPE] && !mPreviousRawInput.pbKeyboardKeys[VK_ESCAPE];
@@ -404,10 +358,6 @@ void Input::BeginPoll(bool bLostFocus, bool bMenuVisible, MenuInput& rMenuInput,
 			                   || (rRawInput.pbKeyboardKeys[VK_DELETE] && !mPreviousRawInput.pbKeyboardKeys[VK_DELETE]);
 			if (bEscapePressed || bCancelButtonPressed)
 			{
-				if (bCancelButtonPressed)
-				{
-					meSuppressedNavGamepadButton = GamepadButtons::kGamepadButtonB;
-				}
 				CancelKeybindCapture();
 			}
 			else if (mCaptureSlot.eKind == KeybindSlotKind::kGamepad)
@@ -423,14 +373,9 @@ void Input::BeginPoll(bool bLostFocus, bool bMenuVisible, MenuInput& rMenuInput,
 					for (int64_t i = 0; i < 8; ++i)
 					{
 						GamepadButtons eCandidate = static_cast<GamepadButtons>(1ui8 << i);
-						if (eCandidate == GamepadButtons::kGamepadButtonA && (mStateFlags & InputStateFlags::kWaitForCaptureGamepadARelease))
-						{
-							continue;
-						}
 						if (rInputPoll.GamepadPressed(eCandidate) && IsBindableGamepadButton(eCandidate))
 						{
 							KeybindSlot slot = mCaptureSlot;
-							meSuppressedNavGamepadButton = eCandidate;
 							CancelKeybindCapture();
 							RebindSlot(slot, eCandidate);
 							break;
@@ -469,17 +414,6 @@ void Input::BeginPoll(bool bLostFocus, bool bMenuVisible, MenuInput& rMenuInput,
 	}
 
 	bool bCaptureSuppressed = (rInputPoll.muiPollFlags & InputPoll::kuiFlagCaptureSuppressed) != 0;
-
-	// Enable NavEnableGamepad only while a menu is visible and not suppressed by capture or button drain, because
-	// ImGui_ImplWin32_NewFrame independently polls XInput slot 0 and gameplay owns gamepad presses otherwise.
-	if (bMenuVisible && !bCaptureSuppressed && meSuppressedNavGamepadButton == GamepadButtons {})
-	{
-		rInputOutput.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
-	}
-	else
-	{
-		rInputOutput.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
-	}
 
 	auto IsActionRawDown = [&rRawInput](KeyAction eAction) -> bool
 	{
@@ -643,24 +577,66 @@ void Input::BeginPoll(bool bLostFocus, bool bMenuVisible, MenuInput& rMenuInput,
 	// notches cannot surface later as zoom.
 	gpCamera->mCameraInput.iScrollDelta = bUserInterfaceOwnsScroll ? 0 : rRawInput.iScrollWheelValue - mPreviousRawInput.iScrollWheelValue;
 
-	// Populate ImGui gamepad inputs when menus are visible.
-	if (bMenuVisible)
+	// Input::BeginPoll is ImGui's sole gamepad producer. Withhold buttons held across any inactive-to-active
+	// boundary until individual release, and clear queued and processed gamepad state on active-to-inactive so
+	// deferred rendering cannot replay trickled events or swallow a fresh press when navigation resumes.
+	bool bWasForwardingGamepad = (rInputOutput.BackendFlags & ImGuiBackendFlags_HasGamepad) != 0;
+	bool bForwardGamepad = bMenuVisible && !bCaptureSuppressed && !bLostFocus && gpRawInputManager->IsGamePadConnected();
+	if (bForwardGamepad)
 	{
 		rInputOutput.BackendFlags |= ImGuiBackendFlags_HasGamepad;
 
-		rInputOutput.AddKeyEvent(ImGuiKey_GamepadFaceDown, rRawInput.gamepadButtons & GamepadButtons::kGamepadButtonA);
-		rInputOutput.AddKeyEvent(ImGuiKey_GamepadFaceRight, rRawInput.gamepadButtons & GamepadButtons::kGamepadButtonB);
-		rInputOutput.AddKeyEvent(ImGuiKey_GamepadStart, rRawInput.gamepadButtons & GamepadButtons::kGamepadMenu);
+		if (!bWasForwardingGamepad)
+		{
+			mSuppressedNavigationGamepadButtons = rRawInput.gamepadButtons;
+		}
+		else
+		{
+			mSuppressedNavigationGamepadButtons = static_cast<GamepadButtons>(mSuppressedNavigationGamepadButtons.Mask(rRawInput.gamepadButtons));
+		}
+
+		common::Flags<GamepadButtons> forwardedButtons(static_cast<GamepadButtons>(std::to_underlying(rRawInput.gamepadButtons.meFlags) & ~std::to_underlying(mSuppressedNavigationGamepadButtons.meFlags)));
+
+		rInputOutput.AddKeyEvent(ImGuiKey_GamepadFaceDown, forwardedButtons & GamepadButtons::kGamepadButtonA);
+		rInputOutput.AddKeyEvent(ImGuiKey_GamepadFaceRight, forwardedButtons & GamepadButtons::kGamepadButtonB);
+		rInputOutput.AddKeyEvent(ImGuiKey_GamepadFaceLeft, forwardedButtons & GamepadButtons::kGamepadButtonX);
+		rInputOutput.AddKeyEvent(ImGuiKey_GamepadFaceUp, forwardedButtons & GamepadButtons::kGamepadButtonY);
+		rInputOutput.AddKeyEvent(ImGuiKey_GamepadL1, forwardedButtons & GamepadButtons::kGamepadLeftShoulder);
+		rInputOutput.AddKeyEvent(ImGuiKey_GamepadR1, forwardedButtons & GamepadButtons::kGamepadRightShoulder);
+		rInputOutput.AddKeyEvent(ImGuiKey_GamepadStart, forwardedButtons & GamepadButtons::kGamepadMenu);
 
 		rInputOutput.AddKeyEvent(ImGuiKey_GamepadDpadUp, rRawInput.f2DirectionalPad.y > 0.5f);
 		rInputOutput.AddKeyEvent(ImGuiKey_GamepadDpadDown, rRawInput.f2DirectionalPad.y < -0.5f);
 		rInputOutput.AddKeyEvent(ImGuiKey_GamepadDpadLeft, rRawInput.f2DirectionalPad.x < -0.5f);
 		rInputOutput.AddKeyEvent(ImGuiKey_GamepadDpadRight, rRawInput.f2DirectionalPad.x > 0.5f);
 
-		rInputOutput.AddKeyAnalogEvent(ImGuiKey_GamepadLStickUp, rRawInput.f2LeftThumbstick.y > 0.1f, rRawInput.f2LeftThumbstick.y);
-		rInputOutput.AddKeyAnalogEvent(ImGuiKey_GamepadLStickDown, rRawInput.f2LeftThumbstick.y < -0.1f, -rRawInput.f2LeftThumbstick.y);
-		rInputOutput.AddKeyAnalogEvent(ImGuiKey_GamepadLStickLeft, rRawInput.f2LeftThumbstick.x < -0.1f, -rRawInput.f2LeftThumbstick.x);
-		rInputOutput.AddKeyAnalogEvent(ImGuiKey_GamepadLStickRight, rRawInput.f2LeftThumbstick.x > 0.1f, rRawInput.f2LeftThumbstick.x);
+		rInputOutput.AddKeyAnalogEvent(ImGuiKey_GamepadLStickUp, rRawInput.f2LeftThumbstick.y > kfGamepadThreshold, std::max(0.0f, rRawInput.f2LeftThumbstick.y));
+		rInputOutput.AddKeyAnalogEvent(ImGuiKey_GamepadLStickDown, rRawInput.f2LeftThumbstick.y < -kfGamepadThreshold, std::max(0.0f, -rRawInput.f2LeftThumbstick.y));
+		rInputOutput.AddKeyAnalogEvent(ImGuiKey_GamepadLStickLeft, rRawInput.f2LeftThumbstick.x < -kfGamepadThreshold, std::max(0.0f, -rRawInput.f2LeftThumbstick.x));
+		rInputOutput.AddKeyAnalogEvent(ImGuiKey_GamepadLStickRight, rRawInput.f2LeftThumbstick.x > kfGamepadThreshold, std::max(0.0f, rRawInput.f2LeftThumbstick.x));
+	}
+	else
+	{
+		rInputOutput.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
+
+		if (bWasForwardingGamepad)
+		{
+			ImVector<ImGuiInputEvent>& rInputEventsQueue = pImGuiContext->InputEventsQueue;
+			ImGuiInputEvent* pNewEnd = std::remove_if(rInputEventsQueue.begin(), rInputEventsQueue.end(), [](const ImGuiInputEvent& rEvent)
+			{
+				return rEvent.Source == ImGuiInputSource_Gamepad;
+			});
+			rInputEventsQueue.shrink(static_cast<int>(pNewEnd - rInputEventsQueue.begin()));
+
+			for (int64_t i = ImGuiKey_Gamepad_BEGIN; i < ImGuiKey_Gamepad_END; ++i)
+			{
+				ImGuiKeyData& rKeyData = rInputOutput.KeysData[i - ImGuiKey_NamedKey_BEGIN];
+				rKeyData.Down = false;
+				rKeyData.DownDuration = -1.0f;
+				rKeyData.DownDurationPrev = -1.0f;
+				rKeyData.AnalogValue = 0.0f;
+			}
+		}
 	}
 }
 

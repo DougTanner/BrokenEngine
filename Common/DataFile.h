@@ -32,6 +32,11 @@ inline constexpr float kfIslandScale = static_cast<float>(kiIslandScalePermille)
 // negative. Shared by DataPacker (texture masking + valid-area hull + map thumbnail alpha) and the engine debug render.
 inline constexpr float kfUnderwaterMaskThresholdMeters = -2.5f;
 
+// Signed distance-to-shore range (meters) baked into the island heightmap G channel (stored negated
+// as -shoreSdf for VK_BLEND_OP_MAX compositing): positive offshore, negative inland.
+inline constexpr float kfShoreSdfMaxMeters = 60.0f;
+inline constexpr float kfShoreSdfMinInlandMeters = -12.0f;
+
 // Edge length in texels of a whole route's top-down map picture; each leaf's thumbnail takes its crop's
 // fraction of the full bake on each axis.
 inline constexpr int64_t kiIslandThumbnailRouteSize = 256;
@@ -296,7 +301,7 @@ struct IslandHeader
 	float fWorldFootprintXMeters = 0.0f;
 	float fWorldFootprintYMeters = 0.0f;
 	float fWorldElevationMeters = 0.0f;
-	// Chunk data payload follows the heightmap R16 halfs:
+	// Chunk data payload follows the heightmap RG16 halfs (R = elevation, G = -shoreSdf):
 	// [float2 positions[iMeshVertexCount]][uint32 indices[iMeshIndexCount]][int32 thumbnail width, height]
 	// [RGBA8 thumbnail[width * height]][float2 valid-area hull verts[iValidAreaVertexCount]].
 	// The thumbnail is the map picture: straight-alpha Color times AO, row 0 north, alpha the fraction of covered
@@ -576,7 +581,7 @@ struct DataHeader
 	// identify guarded layouts. A version mismatch forces full re-export, and the engine rejects stale
 	// manifests. Per-job caches are separate: payload-size changes invalidate them through each job's
 	// sizeof folds, while same-size layout or semantic changes also require the owning job's raw-version bump.
-	static constexpr int64_t kiVersion = 68 + sizeof(ChunkHeader);
+	static constexpr int64_t kiVersion = 69 + sizeof(ChunkHeader);
 	int64_t iVersion = kiVersion;
 
 	int64_t iChunkCount = 0;

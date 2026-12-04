@@ -8,7 +8,6 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <fstream>
 #include <iostream>
 #include <limits>
 #include <mutex>
@@ -31,28 +30,6 @@ enum class SelfTestKind
 	kGitIntegration,
 };
 
-enum class SelfTestCaseOutcome
-{
-	kPassed,
-	kFailed,
-	kInfrastructureError,
-};
-
-struct SelfTestDirectoryIdentity
-{
-	DWORD uiVolumeSerial = 0;
-	DWORD uiFileIndexHigh = 0;
-	DWORD uiFileIndexLow = 0;
-};
-
-struct SelfTestResetProbeState
-{
-	std::mutex mutex;
-	bool bRecorded = false;
-	int64_t iWorkerIndex = -1;
-	SelfTestDirectoryIdentity gitDirectoryIdentity {};
-};
-
 struct SelfTestCase
 {
 	std::string_view name;
@@ -68,7 +45,7 @@ struct SelfTestFailure
 	std::string message;
 };
 
-static std::string TrimWhitespace(std::string value)
+std::string TrimWhitespace(std::string value)
 {
 	while (!value.empty() && (value.back() == '\r' || value.back() == '\n' || value.back() == ' ' || value.back() == '\t'))
 	{
@@ -84,217 +61,6 @@ static std::string TrimWhitespace(std::string value)
 		value.erase(0, static_cast<size_t>(iStart));
 	}
 	return value;
-}
-
-static bool QueryDirectoryIdentity(const std::filesystem::path& rDirectory, SelfTestDirectoryIdentity& rIdentity, std::string& rError)
-{
-	std::filesystem::path extendedPath = ExtendedLengthPath(rDirectory);
-	Handle handleDirectory(::CreateFileW(extendedPath.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
-	if (!handleDirectory.IsValid())
-	{
-		rError = "CreateFileW failed for directory identity check (Windows error " + std::to_string(::GetLastError()) + ")";
-		return false;
-	}
-	BY_HANDLE_FILE_INFORMATION fileInfo {};
-	if (::GetFileInformationByHandle(handleDirectory.Get(), &fileInfo) == FALSE)
-	{
-		rError = "GetFileInformationByHandle failed (Windows error " + std::to_string(::GetLastError()) + ")";
-		return false;
-	}
-	rIdentity.uiVolumeSerial = fileInfo.dwVolumeSerialNumber;
-	rIdentity.uiFileIndexHigh = fileInfo.nFileIndexHigh;
-	rIdentity.uiFileIndexLow = fileInfo.nFileIndexLow;
-	return true;
-}
-
-static bool SameDirectoryIdentity(const SelfTestDirectoryIdentity& rLeft, const SelfTestDirectoryIdentity& rRight)
-{
-	return rLeft.uiVolumeSerial == rRight.uiVolumeSerial && rLeft.uiFileIndexHigh == rRight.uiFileIndexHigh && rLeft.uiFileIndexLow == rRight.uiFileIndexLow;
-}
-
-static bool WriteTextFile(const std::filesystem::path& rPath, std::string_view content, std::string& rError)
-{
-	std::error_code errorCode;
-	std::filesystem::create_directories(ExtendedLengthPath(rPath.parent_path()), errorCode);
-	if (errorCode)
-	{
-		rError = "failed to create parent directories: " + errorCode.message();
-		return false;
-	}
-	std::ofstream stream(ExtendedLengthPath(rPath), std::ios::binary | std::ios::trunc);
-	if (!stream.is_open())
-	{
-		rError = "failed to open file for write";
-		return false;
-	}
-	stream.write(content.data(), static_cast<std::streamsize>(content.size()));
-	stream.close();
-	if (!stream)
-	{
-		rError = "failed to write file content";
-		return false;
-	}
-	return true;
-}
-
-static SelfTestCaseOutcome VerifyFixtureCleanState(const GitTestFixture& rFixture, std::string& rFailureMessage)
-{
-	std::optional<ProcessResult> optionalHooksPath = rFixture.RunGit({L"config", L"--get", L"core.hooksPath"});
-	if (!optionalHooksPath)
-	{
-		rFailureMessage = "failed to launch git config --get core.hooksPath";
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (optionalHooksPath->uiExitCode == 0)
-	{
-		rFailureMessage = "core.hooksPath leaked across reset";
-		return SelfTestCaseOutcome::kFailed;
-	}
-
-	std::optional<ProcessResult> optionalLeakedConfig = rFixture.RunGit({L"config", L"--get", L"selftest.leaked"});
-	if (!optionalLeakedConfig)
-	{
-		rFailureMessage = "failed to launch git config --get selftest.leaked";
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (optionalLeakedConfig->uiExitCode == 0)
-	{
-		rFailureMessage = "selftest.leaked config leaked across reset";
-		return SelfTestCaseOutcome::kFailed;
-	}
-
-	std::error_code errorCode;
-	if (std::filesystem::exists(ExtendedLengthPath(rFixture.mRepositoryPath / L"Temp" / L"hooks"), errorCode))
-	{
-		rFailureMessage = "Temp/hooks leaked across reset";
-		return SelfTestCaseOutcome::kFailed;
-	}
-	if (errorCode)
-	{
-		rFailureMessage = "failed to inspect Temp/hooks: " + errorCode.message();
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (std::filesystem::exists(ExtendedLengthPath(rFixture.mRepositoryPath / L"untracked.txt"), errorCode))
-	{
-		rFailureMessage = "untracked.txt leaked across reset";
-		return SelfTestCaseOutcome::kFailed;
-	}
-	if (errorCode)
-	{
-		rFailureMessage = "failed to inspect untracked.txt: " + errorCode.message();
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-
-	std::optional<ProcessResult> optionalBranch = rFixture.RunGit({L"branch", L"--show-current"});
-	if (!optionalBranch)
-	{
-		rFailureMessage = "failed to launch git branch --show-current";
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (optionalBranch->uiExitCode != 0 || TrimWhitespace(optionalBranch->output) != "main")
-	{
-		rFailureMessage = "expected branch main after reset";
-		return SelfTestCaseOutcome::kFailed;
-	}
-
-	std::optional<ProcessResult> optionalHead = rFixture.RunGit({L"rev-parse", L"HEAD"});
-	if (!optionalHead)
-	{
-		rFailureMessage = "failed to launch git rev-parse HEAD";
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (optionalHead->uiExitCode != 0 || TrimWhitespace(optionalHead->output) != rFixture.mSeedCommit)
-	{
-		rFailureMessage = "HEAD did not match seed commit after reset";
-		return SelfTestCaseOutcome::kFailed;
-	}
-
-	std::optional<ProcessResult> optionalRefs = rFixture.RunGit({L"for-each-ref", L"--include-root-refs", L"--format=%(refname)"});
-	if (!optionalRefs)
-	{
-		rFailureMessage = "failed to launch git for-each-ref";
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (optionalRefs->uiExitCode != 0)
-	{
-		rFailureMessage = "git for-each-ref failed after reset";
-		return SelfTestCaseOutcome::kFailed;
-	}
-	std::vector<std::string> refs;
-	std::istringstream refStream(optionalRefs->output);
-	std::string line;
-	while (std::getline(refStream, line))
-	{
-		line = TrimWhitespace(std::move(line));
-		if (!line.empty())
-		{
-			refs.push_back(std::move(line));
-		}
-	}
-	std::ranges::sort(refs);
-	if (std::ssize(refs) != 2 || refs.at(0) != "HEAD" || refs.at(1) != "refs/heads/main")
-	{
-		rFailureMessage = "non-seed refs remained after reset";
-		return SelfTestCaseOutcome::kFailed;
-	}
-
-	std::optional<ProcessResult> optionalWorktrees = rFixture.RunGit({L"worktree", L"list", L"--porcelain"});
-	if (!optionalWorktrees)
-	{
-		rFailureMessage = "failed to launch git worktree list --porcelain";
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (optionalWorktrees->uiExitCode != 0)
-	{
-		rFailureMessage = "git worktree list --porcelain failed after reset";
-		return SelfTestCaseOutcome::kFailed;
-	}
-	int64_t iWorktreeCount = 0;
-	std::istringstream worktreeStream(optionalWorktrees->output);
-	while (std::getline(worktreeStream, line))
-	{
-		if (line.starts_with("worktree "))
-		{
-			++iWorktreeCount;
-		}
-	}
-	if (iWorktreeCount != 1)
-	{
-		rFailureMessage = "linked worktree remained after reset";
-		return SelfTestCaseOutcome::kFailed;
-	}
-
-	static constexpr std::wstring_view kpReflogTargets[] = {L"HEAD", L"refs/heads/main"};
-	for (std::wstring_view target : kpReflogTargets)
-	{
-		std::optional<ProcessResult> optionalReflog = rFixture.RunGit({L"log", L"-g", L"--format=%gs", std::wstring(target)});
-		if (!optionalReflog)
-		{
-			rFailureMessage = "failed to launch git log -g for " + WideToUtf8(target);
-			return SelfTestCaseOutcome::kInfrastructureError;
-		}
-		if (optionalReflog->uiExitCode != 0)
-		{
-			rFailureMessage = "git log -g failed after reset for " + WideToUtf8(target);
-			return SelfTestCaseOutcome::kFailed;
-		}
-		std::vector<std::string> reflogEntries;
-		std::istringstream reflogStream(optionalReflog->output);
-		while (std::getline(reflogStream, line))
-		{
-			line = TrimWhitespace(std::move(line));
-			if (!line.empty())
-			{
-				reflogEntries.push_back(std::move(line));
-			}
-		}
-		if (std::ssize(reflogEntries) != 1 || reflogEntries.at(0) != "commit (initial): seed")
-		{
-			rFailureMessage = "reflog leaked across reset for " + WideToUtf8(target);
-			return SelfTestCaseOutcome::kFailed;
-		}
-	}
-	return SelfTestCaseOutcome::kPassed;
 }
 
 static SelfTestCaseOutcome TestPurePhysicalCoreCountAndLowPriority([[maybe_unused]] GitTestFixture* pFixture, bool bWorkerBackgroundActive, [[maybe_unused]] SelfTestResetProbeState& rResetProbe, std::string& rFailureMessage)
@@ -581,40 +347,83 @@ static SelfTestCaseOutcome TestConcurrentRunProcessPipeIsolation(GitTestFixture*
 			}
 			else
 			{
+				static constexpr int64_t kiExpectedPayloadSize = static_cast<int64_t>(sizeof(kpcPayload) - 1);
 				std::string peerOutput;
 				char pBuffer[64] {};
-				DWORD uiRead = 0;
-				while (::ReadFile(handlePeerRead.Get(), pBuffer, sizeof(pBuffer), &uiRead, nullptr) != FALSE)
+				while (std::ssize(peerOutput) < kiExpectedPayloadSize)
 				{
+					DWORD uiRead = 0;
+					DWORD uiToRead = static_cast<DWORD>(kiExpectedPayloadSize - std::ssize(peerOutput));
+					if (::ReadFile(handlePeerRead.Get(), pBuffer, uiToRead, &uiRead, nullptr) == FALSE)
+					{
+						DWORD uiReadError = ::GetLastError();
+						if (uiReadError == ERROR_BROKEN_PIPE)
+						{
+							break;
+						}
+						bFastInfrastructureError = true;
+						fastError = "peer pipe ReadFile ended with Windows error " + std::to_string(uiReadError);
+						break;
+					}
 					if (uiRead > 0)
 					{
 						peerOutput.append(pBuffer, uiRead);
 					}
 				}
-				int64_t iReadError = ::GetLastError();
-				bool bSlowDoneNow = bSlowFinished.load(std::memory_order_acquire);
-				if (iReadError != ERROR_BROKEN_PIPE)
+
+				if (fastError.empty())
 				{
-					bFastInfrastructureError = true;
-					fastError = "peer pipe ReadFile ended with Windows error " + std::to_string(iReadError);
-				}
-				else if (peerOutput != "fast")
-				{
-					fastError = "peer pipe returned unexpected payload: " + peerOutput;
-				}
-				else if (bSlowDoneNow)
-				{
-					fastError = "peer pipe ReadFile stalled until slow child exited";
+					// Peek the empty pipe directly so an open leaked writer fails immediately without waiting for child timeout.
+					DWORD uiBytesAvailable = 0;
+					if (::PeekNamedPipe(handlePeerRead.Get(), nullptr, 0, nullptr, &uiBytesAvailable, nullptr) == FALSE)
+					{
+						DWORD uiPeekError = ::GetLastError();
+						if (uiPeekError != ERROR_BROKEN_PIPE)
+						{
+							bFastInfrastructureError = true;
+							fastError = "peer pipe PeekNamedPipe failed with Windows error " + std::to_string(uiPeekError);
+						}
+						else if (peerOutput != kpcPayload)
+						{
+							fastError = "peer pipe returned unexpected payload: " + peerOutput;
+						}
+					}
+					else if (uiBytesAvailable == 0)
+					{
+						fastError = "peer pipe writer handle remained open after parent close";
+					}
+					else
+					{
+						DWORD uiExtraToRead = (std::min)(uiBytesAvailable, static_cast<DWORD>(sizeof(pBuffer)));
+						DWORD uiExtraRead = 0;
+						if (::ReadFile(handlePeerRead.Get(), pBuffer, uiExtraToRead, &uiExtraRead, nullptr) == FALSE)
+						{
+							DWORD uiExtraError = ::GetLastError();
+							if (uiExtraError != ERROR_BROKEN_PIPE)
+							{
+								bFastInfrastructureError = true;
+								fastError = "peer pipe ReadFile ended with Windows error " + std::to_string(uiExtraError);
+							}
+						}
+						else if (uiExtraRead > 0)
+						{
+							peerOutput.append(pBuffer, uiExtraRead);
+						}
+						if (fastError.empty())
+						{
+							fastError = "peer pipe returned unexpected payload: " + peerOutput;
+						}
+					}
 				}
 			}
 		}
 	}
 
-	std::string releaseError;
-	if (!WriteTextFile(releasePath, "release", releaseError) && fastError.empty())
+	FileIoResult releaseWriteResult = WriteBinaryFile(releasePath, "release");
+	if (!releaseWriteResult.Succeeded() && fastError.empty())
 	{
 		bFastInfrastructureError = true;
-		fastError = "failed to write pipe release signal: " + releaseError;
+		fastError = "failed to write pipe release signal (Windows error " + std::to_string(releaseWriteResult.uiWindowsError) + ")";
 	}
 	slowThread.join();
 	std::filesystem::remove(ExtendedLengthPath(releasePath), errorCode);
@@ -634,164 +443,6 @@ static SelfTestCaseOutcome TestConcurrentRunProcessPipeIsolation(GitTestFixture*
 		// Peer EOF already completed while the slow child was open, so a later release-wait timeout is scheduling jitter.
 		rFailureMessage = slowError;
 		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	return SelfTestCaseOutcome::kPassed;
-}
-
-static std::filesystem::path GetCurrentExecutablePath(std::string& rError)
-{
-	std::wstring buffer(32'768, L'\0');
-	int64_t iLength = ::GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
-	if (iLength == 0 || iLength >= std::ssize(buffer))
-	{
-		rError = "GetModuleFileNameW failed (Windows error " + std::to_string(::GetLastError()) + ")";
-		return {};
-	}
-	buffer.resize(static_cast<size_t>(iLength));
-	return std::filesystem::path(std::move(buffer));
-}
-
-static SelfTestCaseOutcome TestGitRoutingEnvironmentStrippingAndIdentity(GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, [[maybe_unused]] SelfTestResetProbeState& rResetProbe, std::string& rFailureMessage)
-{
-	RunProcessOptions gitOptions = GitTestFixture::BuildGitRunOptions();
-	static constexpr std::wstring_view kpStrippedVariables[] =
-	{
-		L"GIT_DIR",
-		L"GIT_WORK_TREE",
-		L"GIT_COMMON_DIR",
-		L"GIT_INDEX_FILE",
-		L"GIT_OBJECT_DIRECTORY",
-		L"GIT_ALTERNATE_OBJECT_DIRECTORIES",
-		L"GIT_NAMESPACE",
-		L"GIT_CONFIG",
-		L"GIT_CONFIG_PARAMETERS",
-		L"GIT_CONFIG_COUNT",
-		L"GIT_TEMPLATE_DIR",
-		L"GIT_QUARANTINE_PATH",
-		L"GIT_SHALLOW_FILE",
-		L"GIT_GRAFT_FILE",
-		L"GIT_DEFAULT_REF_FORMAT",
-	};
-	for (std::wstring_view variableName : kpStrippedVariables)
-	{
-		bool bStripped = std::ranges::any_of(gitOptions.environmentOverrides, [variableName](const std::pair<std::wstring, std::optional<std::wstring>>& rEntry)
-		{
-			return rEntry.first == variableName && !rEntry.second.has_value();
-		});
-		if (!bStripped)
-		{
-			rFailureMessage = "BuildGitRunOptions missing strip entry for " + WideToUtf8(variableName);
-			return SelfTestCaseOutcome::kFailed;
-		}
-	}
-
-	std::string environmentLaunchError;
-	RunProcessOptions environmentOptions;
-	environmentOptions.uiFlags = kuiRunProcessKillOnJobClose | kuiRunProcessNoWindow | kuiRunProcessLowPriority;
-	environmentOptions.environmentOverrides =
-	{
-		{L"TEMP", std::nullopt},
-		{L"BROKEN_ENGINE_SELFTEST_ENV", std::wstring(L"override_ok")},
-	};
-	environmentOptions.FailureSink = [&environmentLaunchError](std::string_view message)
-	{
-		environmentLaunchError = std::string(message);
-	};
-	std::optional<ProcessResult> optionalEnvironment = RunProcess(nullptr, {L"cmd.exe", L"/d", L"/c", L"if defined TEMP (echo TEMP_LEAKED) else (echo TEMP_STRIPPED)& echo %BROKEN_ENGINE_SELFTEST_ENV%"}, environmentOptions);
-	if (!optionalEnvironment)
-	{
-		rFailureMessage = environmentLaunchError.empty() ? "failed to launch environment override probe process" : "failed to launch environment override probe process: " + environmentLaunchError;
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (optionalEnvironment->uiExitCode != 0)
-	{
-		rFailureMessage = "environment override probe process failed";
-		return SelfTestCaseOutcome::kFailed;
-	}
-	if (!optionalEnvironment->output.contains("TEMP_STRIPPED") || !optionalEnvironment->output.contains("override_ok"))
-	{
-		rFailureMessage = "environment override/removal did not take effect: " + TrimWhitespace(optionalEnvironment->output);
-		return SelfTestCaseOutcome::kFailed;
-	}
-
-	std::string executableError;
-	std::filesystem::path executablePath = GetCurrentExecutablePath(executableError);
-	if (executablePath.empty())
-	{
-		rFailureMessage = executableError;
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	std::filesystem::path poisonConfigPath = pFixture->mWorkerRoot / L"poison-gitconfig";
-	std::string writeError;
-	if (!WriteTextFile(poisonConfigPath, "[core]\n\thooksPath = poisoned-hooks\n", writeError))
-	{
-		rFailureMessage = "failed to write poison gitconfig: " + writeError;
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	std::filesystem::path nestedScratchPath = pFixture->mWorkerRoot / L"ns";
-
-	std::string childLaunchError;
-	RunProcessOptions poisonedOptions;
-	poisonedOptions.uiFlags = kuiRunProcessKillOnJobClose | kuiRunProcessNoWindow | kuiRunProcessLowPriority;
-	poisonedOptions.environmentOverrides =
-	{
-		{L"GIT_DIR", (pFixture->mWorkerRoot / L"bogus-git-dir").wstring()},
-		{L"GIT_WORK_TREE", (pFixture->mWorkerRoot / L"bogus-work-tree").wstring()},
-		{L"GIT_CONFIG", poisonConfigPath.wstring()},
-		{L"GIT_CONFIG_GLOBAL", poisonConfigPath.wstring()},
-		{L"GIT_QUARANTINE_PATH", (pFixture->mWorkerRoot / L"bogus-quarantine").wstring()},
-	};
-	poisonedOptions.FailureSink = [&childLaunchError](std::string_view message)
-	{
-		childLaunchError = std::string(message);
-	};
-	std::vector<std::wstring> childArguments
-	{
-		executablePath.wstring(),
-		L"self-test",
-		L"--filter",
-		L"Git_FixtureVerifyResetState",
-		L"--workers",
-		L"1",
-		L"--scratch-root",
-		nestedScratchPath.wstring(),
-	};
-	std::optional<ProcessResult> optionalChild = RunProcess(&executablePath, childArguments, poisonedOptions);
-
-	std::string cleanupError;
-	GitTestFixture::RemoveDirectoryTree(nestedScratchPath, cleanupError);
-	std::error_code removeCode;
-	std::filesystem::remove(ExtendedLengthPath(poisonConfigPath), removeCode);
-
-	if (!optionalChild)
-	{
-		rFailureMessage = childLaunchError.empty() ? "failed to launch nested fixture self-test" : "failed to launch nested fixture self-test: " + childLaunchError;
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (optionalChild->uiExitCode == static_cast<DWORD>(kiExitFailure))
-	{
-		std::string trimmedChildOutput = TrimWhitespace(optionalChild->output);
-		rFailureMessage = "nested fixture self-test exited with infrastructure error" + (trimmedChildOutput.empty() ? std::string() : ": " + trimmedChildOutput);
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (optionalChild->uiExitCode != 0)
-	{
-		rFailureMessage = "fixture self-test failed under inherited GIT_DIR/GIT_WORK_TREE/GIT_CONFIG: " + TrimWhitespace(optionalChild->output);
-		return SelfTestCaseOutcome::kFailed;
-	}
-	nlohmann::json childJson = nlohmann::json::parse(optionalChild->output, nullptr, false);
-	if (childJson.is_discarded() || childJson.value("status", std::string()) != "pass" || childJson.value("caseCount", 0) != 1)
-	{
-		rFailureMessage = "unexpected JSON from poisoned-env fixture self-test: " + TrimWhitespace(optionalChild->output);
-		return SelfTestCaseOutcome::kFailed;
-	}
-
-	std::string identityError;
-	FixtureOperationResult eIdentityResult = pFixture->VerifyIdentity(identityError);
-	if (eIdentityResult != FixtureOperationResult::kOk)
-	{
-		rFailureMessage = "fixture identity verification failed: " + identityError;
-		return eIdentityResult == FixtureOperationResult::kInfrastructureError ? SelfTestCaseOutcome::kInfrastructureError : SelfTestCaseOutcome::kFailed;
 	}
 	return SelfTestCaseOutcome::kPassed;
 }
@@ -824,32 +475,31 @@ static SelfTestCaseOutcome TestExtendedLengthPathDeepDirectory(GitTestFixture* p
 		return IsPathLengthWindowsError(errorCode.value()) ? SelfTestCaseOutcome::kFailed : SelfTestCaseOutcome::kInfrastructureError;
 	}
 
-	std::ofstream writeStream(ExtendedLengthPath(deepFile), std::ios::binary | std::ios::trunc);
-	if (!writeStream.is_open())
-	{
-		int64_t iError = ::GetLastError();
-		rFailureMessage = "failed to create >MAX_PATH file (Windows error " + std::to_string(iError) + ")";
-		return IsPathLengthWindowsError(iError) ? SelfTestCaseOutcome::kFailed : SelfTestCaseOutcome::kInfrastructureError;
-	}
 	static constexpr std::string_view kPayload = "deep-path-payload";
-	writeStream.write(kPayload.data(), static_cast<std::streamsize>(kPayload.size()));
-	writeStream.close();
-	if (!writeStream)
+	FileIoResult writeResult = WriteBinaryFile(deepFile, kPayload);
+	if (!writeResult.Succeeded())
 	{
-		rFailureMessage = "failed to write >MAX_PATH file content";
+		if (writeResult.eErrorPhase == FileIoErrorPhase::kOpen)
+		{
+			rFailureMessage = "failed to create >MAX_PATH file (Windows error " + std::to_string(writeResult.uiWindowsError) + ")";
+			return IsPathLengthWindowsError(writeResult.uiWindowsError) ? SelfTestCaseOutcome::kFailed : SelfTestCaseOutcome::kInfrastructureError;
+		}
+		rFailureMessage = "failed to write >MAX_PATH file content (Windows error " + std::to_string(writeResult.uiWindowsError) + ")";
 		return SelfTestCaseOutcome::kInfrastructureError;
 	}
 
-	std::ifstream readStream(ExtendedLengthPath(deepFile), std::ios::binary);
-	if (!readStream.is_open())
-	{
-		int64_t iError = ::GetLastError();
-		rFailureMessage = "failed to open >MAX_PATH file for read (Windows error " + std::to_string(iError) + ")";
-		return IsPathLengthWindowsError(iError) ? SelfTestCaseOutcome::kFailed : SelfTestCaseOutcome::kInfrastructureError;
-	}
 	std::string content;
-	std::getline(readStream, content);
-	readStream.close();
+	FileIoResult readResult = ReadBinaryFile(deepFile, content);
+	if (!readResult.Succeeded())
+	{
+		if (readResult.eErrorPhase == FileIoErrorPhase::kOpen)
+		{
+			rFailureMessage = "failed to open >MAX_PATH file for read (Windows error " + std::to_string(readResult.uiWindowsError) + ")";
+			return IsPathLengthWindowsError(readResult.uiWindowsError) ? SelfTestCaseOutcome::kFailed : SelfTestCaseOutcome::kInfrastructureError;
+		}
+		rFailureMessage = "failed to read >MAX_PATH file content (Windows error " + std::to_string(readResult.uiWindowsError) + ")";
+		return SelfTestCaseOutcome::kInfrastructureError;
+	}
 	if (content != kPayload)
 	{
 		rFailureMessage = "read back unexpected content from >MAX_PATH file";
@@ -872,166 +522,6 @@ static SelfTestCaseOutcome TestExtendedLengthPathDeepDirectory(GitTestFixture* p
 	{
 		rFailureMessage = ">MAX_PATH tree still existed after removal";
 		return SelfTestCaseOutcome::kFailed;
-	}
-	return SelfTestCaseOutcome::kPassed;
-}
-
-static SelfTestCaseOutcome MutateFixture(GitTestFixture& rFixture, std::string& rFailureMessage)
-{
-	std::string writeError;
-	if (!WriteTextFile(rFixture.mRepositoryPath / L"Temp" / L"hooks" / L"pre-commit", "#!/bin/sh\nexit 1\n", writeError))
-	{
-		rFailureMessage = "failed to create Temp/hooks/pre-commit: " + writeError;
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (!WriteTextFile(rFixture.mRepositoryPath / L"untracked.txt", "leaked", writeError))
-	{
-		rFailureMessage = "failed to create untracked.txt: " + writeError;
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-
-	std::optional<ProcessResult> optionalHooksConfig = rFixture.RunGit({L"config", L"core.hooksPath", L"Temp/hooks"});
-	if (!optionalHooksConfig)
-	{
-		rFailureMessage = "failed to launch git config core.hooksPath";
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (optionalHooksConfig->uiExitCode != 0)
-	{
-		rFailureMessage = "git config core.hooksPath failed";
-		return SelfTestCaseOutcome::kFailed;
-	}
-	std::optional<ProcessResult> optionalCustomConfig = rFixture.RunGit({L"config", L"selftest.leaked", L"true"});
-	if (!optionalCustomConfig)
-	{
-		rFailureMessage = "failed to launch git config selftest.leaked";
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (optionalCustomConfig->uiExitCode != 0)
-	{
-		rFailureMessage = "git config selftest.leaked failed";
-		return SelfTestCaseOutcome::kFailed;
-	}
-	std::optional<ProcessResult> optionalBranch = rFixture.RunGit({L"checkout", L"-b", L"leaked-branch"});
-	if (!optionalBranch)
-	{
-		rFailureMessage = "failed to launch git checkout -b leaked-branch";
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (optionalBranch->uiExitCode != 0)
-	{
-		rFailureMessage = "git checkout -b leaked-branch failed";
-		return SelfTestCaseOutcome::kFailed;
-	}
-	std::optional<ProcessResult> optionalTag = rFixture.RunGit({L"tag", L"leaked-tag"});
-	if (!optionalTag)
-	{
-		rFailureMessage = "failed to launch git tag leaked-tag";
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (optionalTag->uiExitCode != 0)
-	{
-		rFailureMessage = "git tag leaked-tag failed";
-		return SelfTestCaseOutcome::kFailed;
-	}
-	std::optional<ProcessResult> optionalWorktreeRef = rFixture.RunGit({L"update-ref", L"refs/worktree/leaked", L"HEAD"});
-	if (!optionalWorktreeRef)
-	{
-		rFailureMessage = "failed to launch git update-ref refs/worktree/leaked";
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (optionalWorktreeRef->uiExitCode != 0)
-	{
-		rFailureMessage = "git update-ref refs/worktree/leaked failed";
-		return SelfTestCaseOutcome::kFailed;
-	}
-	std::filesystem::path linkedWorktreePath = rFixture.mWorkerRoot / L"leaked-wt";
-	std::optional<ProcessResult> optionalAddWorktree = rFixture.RunGit({L"worktree", L"add", linkedWorktreePath.wstring(), L"-b", L"leaked-wt-branch"});
-	if (!optionalAddWorktree)
-	{
-		rFailureMessage = "failed to launch git worktree add";
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	if (optionalAddWorktree->uiExitCode != 0)
-	{
-		rFailureMessage = "git worktree add failed";
-		return SelfTestCaseOutcome::kFailed;
-	}
-	return SelfTestCaseOutcome::kPassed;
-}
-
-static SelfTestCaseOutcome TestGitFixtureMutateState(GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, SelfTestResetProbeState& rResetProbe, std::string& rFailureMessage)
-{
-	SelfTestDirectoryIdentity identity {};
-	if (!QueryDirectoryIdentity(pFixture->mRepositoryPath / L".git", identity, rFailureMessage))
-	{
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	{
-		std::scoped_lock lock(rResetProbe.mutex);
-		rResetProbe.bRecorded = true;
-		rResetProbe.iWorkerIndex = pFixture->miWorkerIndex;
-		rResetProbe.gitDirectoryIdentity = identity;
-	}
-	return MutateFixture(*pFixture, rFailureMessage);
-}
-
-static SelfTestCaseOutcome TestGitFixtureVerifyResetState(GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, SelfTestResetProbeState& rResetProbe, std::string& rFailureMessage)
-{
-	SelfTestDirectoryIdentity currentIdentity {};
-	if (!QueryDirectoryIdentity(pFixture->mRepositoryPath / L".git", currentIdentity, rFailureMessage))
-	{
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-
-	bool bSharedWorkerWithMutate = false;
-	SelfTestDirectoryIdentity recordedIdentity {};
-	{
-		std::scoped_lock lock(rResetProbe.mutex);
-		if (rResetProbe.bRecorded && rResetProbe.iWorkerIndex == pFixture->miWorkerIndex)
-		{
-			bSharedWorkerWithMutate = true;
-			recordedIdentity = rResetProbe.gitDirectoryIdentity;
-		}
-	}
-
-	if (bSharedWorkerWithMutate && !SameDirectoryIdentity(currentIdentity, recordedIdentity))
-	{
-		rFailureMessage = ".git directory identity changed across sequential cases on the same worker";
-		return SelfTestCaseOutcome::kFailed;
-	}
-
-	SelfTestCaseOutcome eCleanOutcome = VerifyFixtureCleanState(*pFixture, rFailureMessage);
-	if (eCleanOutcome != SelfTestCaseOutcome::kPassed)
-	{
-		return eCleanOutcome;
-	}
-
-	if (!bSharedWorkerWithMutate)
-	{
-		SelfTestCaseOutcome eMutateOutcome = MutateFixture(*pFixture, rFailureMessage);
-		if (eMutateOutcome != SelfTestCaseOutcome::kPassed)
-		{
-			return eMutateOutcome;
-		}
-		std::string resetError;
-		FixtureOperationResult eResetResult = pFixture->Reset(resetError);
-		if (eResetResult != FixtureOperationResult::kOk)
-		{
-			rFailureMessage = "GitTestFixture::Reset failed: " + resetError;
-			return eResetResult == FixtureOperationResult::kInfrastructureError ? SelfTestCaseOutcome::kInfrastructureError : SelfTestCaseOutcome::kFailed;
-		}
-		SelfTestDirectoryIdentity afterResetIdentity {};
-		if (!QueryDirectoryIdentity(pFixture->mRepositoryPath / L".git", afterResetIdentity, rFailureMessage))
-		{
-			return SelfTestCaseOutcome::kInfrastructureError;
-		}
-		if (!SameDirectoryIdentity(currentIdentity, afterResetIdentity))
-		{
-			rFailureMessage = ".git directory identity changed across explicit Reset()";
-			return SelfTestCaseOutcome::kFailed;
-		}
-		return VerifyFixtureCleanState(*pFixture, rFailureMessage);
 	}
 	return SelfTestCaseOutcome::kPassed;
 }

@@ -14,7 +14,7 @@ public:
 	void CreateLightingTextures();
 	// Clears lighting deposit, active spread, combine, and history targets to black (ambient alpha 1.0) and arms gbLightingTemporalReset. Callers have drained the graphics queue.
 	void ClearLightingTextures();
-	void RegisterDebugTextures(int64_t iPassCount);
+	void RegisterDebugTextures();
 	void CreateShadowTextures();
 	void CreateSmokeTextures();
 	void CreateWindTextures();
@@ -42,13 +42,13 @@ public:
 	VkRenderPass mLightingVkRenderPass = VK_NULL_HANDLE;
 	VkFramebuffer mLightingVkFramebuffer = VK_NULL_HANDLE;
 
-	// Spread output textures [pass][color R/G/B]
-	// mpSpreadTextures: accumulated output fed into next pass
-	// mpSpreadOnlyTextures: pre-accumulation snapshot read by LightCombine
-	Texture mpSpreadTextures[shaders::kiMaxSpreadPasses][3];
-	Texture mpSpreadOnlyTextures[shaders::kiMaxSpreadPasses][3];
+	// Spread output textures [pass][color R/G/B], sized to active pass count (container size is the single source of truth)
+	// mSpreadTextures: accumulated output fed into next pass
+	// mSpreadOnlyTextures: pre-accumulation snapshot read by LightCombine
+	std::vector<std::array<Texture, 3>> mSpreadTextures;
+	std::vector<std::array<Texture, 3>> mSpreadOnlyTextures;
 	VkRenderPass mSpreadVkRenderPass = VK_NULL_HANDLE;
-	VkFramebuffer mpSpreadVkFramebuffers[shaders::kiMaxSpreadPasses] {};
+	std::vector<VkFramebuffer> mSpreadVkFramebuffers;
 
 	// Combine outputs and history persist across skipped lighting refreshes.
 	Texture mpCombineTextures[3];

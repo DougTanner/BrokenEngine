@@ -80,6 +80,7 @@ param(
 	[switch] $IncludeUntracked
 )
 
+$script:RunStartUtc = [DateTime]::UtcNow
 $script:RunClock = [Diagnostics.Stopwatch]::StartNew()
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -1016,6 +1017,7 @@ function Invoke-ReviewRoundScenarioCheck([object] $Inventory) {
 		$selfTestProcess = $null
 		$selfTestStdoutStream = $null
 		$canonicalClaimOwner = $null
+		$canonicalClaimDeadlineUtc = $null
 		$bootstrapLock = $null
 		$bootstrapLockHeld = $false
 		$status = 'pass'
@@ -1135,39 +1137,47 @@ function Invoke-ReviewRoundScenarioCheck([object] $Inventory) {
 						$status = 'blocked'
 					}
 					else {
+						$canonicalClaimDeadlineUtc = $script:RunStartUtc.AddSeconds($script:ReviewRoundScenarioDeadlineSeconds)
 						if (-not (Get-Command Register-WorktreeCliSession -ErrorAction SilentlyContinue)) {
 							Import-Module (Join-Path $PSScriptRoot 'WorktreeCliSessionExclusion.psm1') -Force -DisableNameChecking
 						}
-						$claimWaitSeconds = [math]::Max(1, [int] [math]::Ceiling($remainingMs / 1000.0))
 						$claimOwner = [guid]::NewGuid().ToString()
-						Register-WorktreeCliSession -RepositoryRoot $script:Root -Owner $claimOwner -Label 'static-checks self-test' -Worktree $script:Root -WaitSeconds $claimWaitSeconds | Out-Null
-						$canonicalClaimOwner = $claimOwner
-
-						# Hold the bootstrap mutex across canonical lookup, launch, and process exit so
-						# Bootstrap-AgentTools.ps1 cannot move WorktreeCli.exe aside before Start() maps it
-						# or while the self-test reopens its own executable path for nested launches.
-						$bootstrapLockName = "$($repoIdentity.MutexName)_AgentToolsBootstrap"
-						$bootstrapLock = [Threading.Mutex]::new($false, $bootstrapLockName)
-						$remainingMs = [int] [math]::Max(0, $script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds)
-						try { $bootstrapLockHeld = $bootstrapLock.WaitOne($remainingMs) } catch [Threading.AbandonedMutexException] { $bootstrapLockHeld = $true }
-						if (-not $bootstrapLockHeld) {
-							$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; exitCode = 'timeout'; message = 'Review-round scenario deadline expired waiting for the AgentTools bootstrap mutex.' })
+						try {
+							Register-WorktreeCliSession -RepositoryRoot $script:Root -Identity $repoIdentity -Owner $claimOwner -Label 'static-checks self-test' -Worktree $script:Root -DeadlineUtc $canonicalClaimDeadlineUtc | Out-Null
+							$canonicalClaimOwner = $claimOwner
+						}
+						catch [TimeoutException] {
+							$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; exitCode = 'timeout'; message = $_.Exception.Message })
 							$status = 'blocked'
 						}
-						else {
-							$canonical = Join-Path $script:Root 'Tools\WorktreeCli\Platforms\VisualStudio2026\Output\WorktreeCli.exe'
-							if (-not (Test-Path -LiteralPath $canonical -PathType Leaf)) {
-								$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; message = 'WorktreeCli.exe not found in Temp\AgentToolsCandidate or Tools\WorktreeCli\Platforms\VisualStudio2026\Output.' })
+
+						if ($null -ne $canonicalClaimOwner) {
+							# Hold the bootstrap mutex across canonical lookup, launch, and process exit so
+							# Bootstrap-AgentTools.ps1 cannot move WorktreeCli.exe aside before Start() maps it
+							# or while the self-test reopens its own executable path for nested launches.
+							$bootstrapLockName = "$($repoIdentity.MutexName)_AgentToolsBootstrap"
+							$bootstrapLock = [Threading.Mutex]::new($false, $bootstrapLockName)
+							$remainingMs = [int] [math]::Max(0, $script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds)
+							try { $bootstrapLockHeld = $bootstrapLock.WaitOne($remainingMs) } catch [Threading.AbandonedMutexException] { $bootstrapLockHeld = $true }
+							if (-not $bootstrapLockHeld) {
+								$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; exitCode = 'timeout'; message = 'Review-round scenario deadline expired waiting for the AgentTools bootstrap mutex.' })
 								$status = 'blocked'
 							}
 							else {
-								$remainingMs = [int] ($script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds)
-								if ($remainingMs -le 0) {
-									$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; exitCode = 'timeout'; message = 'Review-round scenario deadline expired before WorktreeCli self-test could start.' })
+								$canonical = Join-Path $script:Root 'Tools\WorktreeCli\Platforms\VisualStudio2026\Output\WorktreeCli.exe'
+								if (-not (Test-Path -LiteralPath $canonical -PathType Leaf)) {
+									$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; message = 'WorktreeCli.exe not found in Temp\AgentToolsCandidate or Tools\WorktreeCli\Platforms\VisualStudio2026\Output.' })
 									$status = 'blocked'
 								}
 								else {
-									$selfTestProcess = & $startSelfTest $canonical
+									$remainingMs = [int] ($script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds)
+									if ($remainingMs -le 0) {
+										$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; exitCode = 'timeout'; message = 'Review-round scenario deadline expired before WorktreeCli self-test could start.' })
+										$status = 'blocked'
+									}
+									else {
+										$selfTestProcess = & $startSelfTest $canonical
+									}
 								}
 							}
 						}
@@ -1317,8 +1327,7 @@ function Invoke-ReviewRoundScenarioCheck([object] $Inventory) {
 				}
 			}
 			if ($null -ne $canonicalClaimOwner) {
-				$unregisterWaitSeconds = [int] [math]::Max(0, [math]::Floor(($script:ReviewRoundScenarioDeadlineSeconds * 1000 - $script:RunClock.ElapsedMilliseconds) / 1000.0))
-				try { Unregister-WorktreeCliSession -RepositoryRoot $script:Root -Owner $canonicalClaimOwner -WaitSeconds $unregisterWaitSeconds }
+				try { Unregister-WorktreeCliSession -RepositoryRoot $script:Root -Identity $repoIdentity -Owner $canonicalClaimOwner -DeadlineUtc $canonicalClaimDeadlineUtc }
 				catch {
 					$failures.Add([ordered]@{ runner = 'worktreecli-self-test'; message = $_.Exception.Message })
 					$status = 'blocked'

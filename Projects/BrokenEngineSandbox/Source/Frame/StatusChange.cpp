@@ -132,6 +132,10 @@ bool IsAdoptableStatusChange(const StatusChange& rChange)
 			{
 				bValid = FightersPostRender::IsBeamFireTimeInRange(rData.nextBeamFireTime.count()) && FightersPostRender::IsVerticalSpeedInRange(XMVectorGetZ(rData.vecVelocity));
 			}
+			else if constexpr (keShipType == ShipType::kOmni)
+			{
+				bValid = !(rData.flags & ShipFlags::kLaunching);
+			}
 			else if constexpr (keShipType == ShipType::kBattleship)
 			{
 				bValid = BattleshipsPostRender::IsMissileFireTimeInRange(rData.nextMissileFireTime.count());

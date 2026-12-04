@@ -183,26 +183,26 @@ void ForEachInterpolateRender(TypeList<TS...>, const game::FrameInterpolate& __r
 	}(), ...);
 }
 
-template<typename... TS>
-void ForEachBeginRender(TypeList<TS...>, int64_t iCommandBuffer, const std::unordered_map<GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<GridCoord>& rActiveCoords)
+template<typename... TS, typename INTERPOLATE>
+void ForEachBeginRender(TypeList<TS...>, int64_t iCommandBuffer, std::span<const INTERPOLATE> renderInterpolates)
 {
 	([&]
 	{
-		if constexpr (requires { TS::BeginRender(iCommandBuffer, rRenderInterpolates, rActiveCoords); })
+		if constexpr (requires { TS::BeginRender(iCommandBuffer, renderInterpolates); })
 		{
-			TS::BeginRender(iCommandBuffer, rRenderInterpolates, rActiveCoords);
+			TS::BeginRender(iCommandBuffer, renderInterpolates);
 		}
 	}(), ...);
 }
 
-template<typename... TS>
-void ForEachRequestTextures(TypeList<TS...>, const std::unordered_map<GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<GridCoord>& rActiveCoordinates)
+template<typename... TS, typename INTERPOLATE>
+void ForEachRequestTextures(TypeList<TS...>, std::span<const INTERPOLATE> renderInterpolates)
 {
 	([&]
 	{
-		if constexpr (requires { TS::RequestTextures(rRenderInterpolates, rActiveCoordinates); })
+		if constexpr (requires { TS::RequestTextures(renderInterpolates); })
 		{
-			TS::RequestTextures(rRenderInterpolates, rActiveCoordinates);
+			TS::RequestTextures(renderInterpolates);
 		}
 	}(), ...);
 }

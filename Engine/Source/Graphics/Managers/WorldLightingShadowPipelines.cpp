@@ -12,6 +12,12 @@ namespace engine
 void WorldLightingShadowPipelines::CreateLightingPipelines()
 {
 	RenderTargetTextures& rTextures = gpTextureManager->mRenderTargetTextures;
+	int64_t iPassCount = std::ssize(rTextures.mSpreadTextures);
+
+	// Right-size to active passes up front so Pipeline element addresses stay stable for TextureDescriptors registrations
+	// (Pipeline is non-movable, so assign a fresh vector rather than resize).
+	gpPipelineManager->mSpreadPipelines = std::vector<Pipeline>(iPassCount);
+	gpPipelineManager->mSpreadPipelineNames.resize(iPassCount);
 
 	// Spread pipelines (radial directional spread, fragment shader with MRT)
 	// Pass 0 reads deposit textures, passes 1+ read previous pass spread textures
@@ -19,50 +25,51 @@ void WorldLightingShadowPipelines::CreateLightingPipelines()
 	// predicate can suppress the chain without re-recording the Main CB. The flag also defers the Pipeline::Create
 	// texture request to the first WriteIndirectBuffer with instances, which is a no-op here: these pipelines bind
 	// only render-target textures, never disk-loaded chunks.
-	for (int64_t i = 0; i < shaders::kiMaxSpreadPasses; ++i)
+	for (int64_t i = 0; i < iPassCount; ++i)
 	{
-		gpPipelineManager->mpSpreadPipelineNames[i] = std::format("LightingSpread{}", i);
-		gpPipelineManager->mpSpreadPipelines[i].Create(
+		gpPipelineManager->mSpreadPipelineNames.at(i) = std::format("LightingSpread{}", i);
+		gpPipelineManager->mSpreadPipelines.at(i).Create(
 		{
-			.name = gpPipelineManager->mpSpreadPipelineNames[i],
+			.name = gpPipelineManager->mSpreadPipelineNames.at(i),
 			.flags = {PipelineFlags::kRenderTarget, PipelineFlags::kPushConstants, PipelineFlags::kIndirectHostVisible},
 			.ppShaders = {&gpPipelineManager->mShaders.at(data::kShadersQuadsQuadsFullscreenvertCrc), &gpPipelineManager->mShaders.at(data::kShadersLightingLightingSpreadfragCrc)},
 			.pVertexBuffer = &gpBufferManager->mQuadsVertexBuffer,
 			.vkTargetRenderPass = rTextures.mSpreadVkRenderPass,
-			.vkExtent3D = rTextures.mpSpreadTextures[i][0].mInfo.vkExtent3D,
+			.vkExtent3D = rTextures.mSpreadTextures.at(i)[0].mInfo.vkExtent3D,
 			.iColorAttachmentCount = 6,
 			.descriptorInfos =
 			{
 				{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
-				{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = i == 0 ? &rTextures.mpLightingTextures[0] : &rTextures.mpSpreadTextures[i - 1][0]},
-				{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = i == 0 ? &rTextures.mpLightingTextures[1] : &rTextures.mpSpreadTextures[i - 1][1]},
-				{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = i == 0 ? &rTextures.mpLightingTextures[2] : &rTextures.mpSpreadTextures[i - 1][2]},
+				{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = i == 0 ? &rTextures.mpLightingTextures[0] : &rTextures.mSpreadTextures.at(i - 1)[0]},
+				{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = i == 0 ? &rTextures.mpLightingTextures[1] : &rTextures.mSpreadTextures.at(i - 1)[1]},
+				{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = i == 0 ? &rTextures.mpLightingTextures[2] : &rTextures.mSpreadTextures.at(i - 1)[2]},
 				{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &rTextures.mTerrainElevationTexture},
 			},
 		});
 	}
 
-	// Combine pipeline (tone map spread float16 → UNORM, all 3 colors)
+	// Combine pipeline (tone map spread float16 → UNORM, all 3 colors).
+	// kUpdateAfterBind enables VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT on sourcesR/G/B so only active pass slots [0, iPassCount) are written.
 	Texture* ppSpreadRed[shaders::kiMaxSpreadPasses] {};
 	Texture* ppSpreadGreen[shaders::kiMaxSpreadPasses] {};
 	Texture* ppSpreadBlue[shaders::kiMaxSpreadPasses] {};
-	for (int64_t i = 0; i < shaders::kiMaxSpreadPasses; ++i)
+	for (int64_t i = 0; i < iPassCount; ++i)
 	{
-		ppSpreadRed[i] = &rTextures.mpSpreadOnlyTextures[i][0];
-		ppSpreadGreen[i] = &rTextures.mpSpreadOnlyTextures[i][1];
-		ppSpreadBlue[i] = &rTextures.mpSpreadOnlyTextures[i][2];
+		ppSpreadRed[i] = &rTextures.mSpreadOnlyTextures.at(i)[0];
+		ppSpreadGreen[i] = &rTextures.mSpreadOnlyTextures.at(i)[1];
+		ppSpreadBlue[i] = &rTextures.mSpreadOnlyTextures.at(i)[2];
 	}
 	gpPipelineManager->mCombinePipeline.Create(
 	{
 		.name = "LightCombine",
-		.flags = {PipelineFlags::kCompute, PipelineFlags::kIndirectHostVisible},
+		.flags = {PipelineFlags::kCompute, PipelineFlags::kIndirectHostVisible, PipelineFlags::kUpdateAfterBind},
 		.ppShaders = {&gpPipelineManager->mShaders.at(data::kShadersLightingLightCombinecompCrc)},
 		.descriptorInfos =
 		{
 			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
-			{.flags = DescriptorFlags::kCombinedSamplers, .iCount = shaders::kiMaxSpreadPasses, .ppTextures = ppSpreadRed},
-			{.flags = DescriptorFlags::kCombinedSamplers, .iCount = shaders::kiMaxSpreadPasses, .ppTextures = ppSpreadGreen},
-			{.flags = DescriptorFlags::kCombinedSamplers, .iCount = shaders::kiMaxSpreadPasses, .ppTextures = ppSpreadBlue},
+			{.flags = DescriptorFlags::kCombinedSamplers, .iCount = iPassCount, .ppTextures = ppSpreadRed},
+			{.flags = DescriptorFlags::kCombinedSamplers, .iCount = iPassCount, .ppTextures = ppSpreadGreen},
+			{.flags = DescriptorFlags::kCombinedSamplers, .iCount = iPassCount, .ppTextures = ppSpreadBlue},
 			{.flags = DescriptorFlags::kStorageImages, .pTexture = &rTextures.mpCombineTextures[0]},
 			{.flags = DescriptorFlags::kStorageImages, .pTexture = &rTextures.mpCombineTextures[1]},
 			{.flags = DescriptorFlags::kStorageImages, .pTexture = &rTextures.mpCombineTextures[2]},

@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <cstdio>
 #include <iostream>
+#include <limits>
 #include <memory>
+#include <system_error>
 #include <unordered_map>
 #include <utility>
 
@@ -83,8 +85,18 @@ static bool CanInheritHandle(HANDLE handle)
 	return ::GetHandleInformation(handle, &uiFlags) != FALSE && (uiFlags & HANDLE_FLAG_INHERIT) != 0;
 }
 
-static std::optional<std::vector<wchar_t>> BuildMergedEnvironmentBlock(const std::vector<std::pair<std::wstring, std::optional<std::wstring>>>& rOverrides)
+static std::optional<std::vector<wchar_t>> BuildMergedEnvironmentBlock(std::wstring_view removedEnvironmentPrefix, const std::vector<std::pair<std::wstring, std::optional<std::wstring>>>& rOverrides)
 {
+	std::wstring lowerRemovedPrefix;
+	if (!removedEnvironmentPrefix.empty())
+	{
+		lowerRemovedPrefix = ToLowerInvariant(std::wstring(removedEnvironmentPrefix));
+		if (lowerRemovedPrefix.empty())
+		{
+			return std::nullopt;
+		}
+	}
+
 	LPWCH pRawBlock = ::GetEnvironmentStringsW();
 	if (pRawBlock == nullptr)
 	{
@@ -116,6 +128,10 @@ static std::optional<std::vector<wchar_t>> BuildMergedEnvironmentBlock(const std
 		}
 		std::wstring key(entry.substr(0, uiEquals));
 		std::wstring lowerKey = ToLowerInvariant(key);
+		if (!lowerRemovedPrefix.empty() && lowerKey.starts_with(lowerRemovedPrefix))
+		{
+			continue;
+		}
 		std::wstring value(entry.substr(uiEquals + 1));
 		entries.insert_or_assign(lowerKey, EnvironmentEntry {.key = std::move(key), .lowerKey = lowerKey, .value = std::move(value)});
 	}
@@ -278,9 +294,9 @@ std::optional<ProcessResult> RunProcess(const std::filesystem::path* pExecutable
 	}
 
 	std::optional<std::vector<wchar_t>> optionalEnvironmentBlock;
-	if (!rOptions.environmentOverrides.empty())
+	if (!rOptions.removedEnvironmentPrefix.empty() || !rOptions.environmentOverrides.empty())
 	{
-		optionalEnvironmentBlock = BuildMergedEnvironmentBlock(rOptions.environmentOverrides);
+		optionalEnvironmentBlock = BuildMergedEnvironmentBlock(rOptions.removedEnvironmentPrefix, rOptions.environmentOverrides);
 		if (!optionalEnvironmentBlock)
 		{
 			ReportProcessFailure(rOptions, "build process environment");
@@ -570,6 +586,69 @@ bool EndsWithCaseInsensitive(std::wstring_view value, std::wstring_view suffix)
 	}
 	std::wstring valueEnd(value.substr(value.size() - suffix.size()));
 	return ToLowerInvariant(std::move(valueEnd)) == ToLowerInvariant(std::wstring(suffix));
+}
+
+FileIoResult ReadBinaryFile(const std::filesystem::path& rPath, std::string& rBytes)
+{
+	std::filesystem::path extendedPath = ExtendedLengthPath(rPath);
+	Handle handleFile(::CreateFileW(extendedPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+	if (!handleFile.IsValid())
+	{
+		return FileIoResult {.eErrorPhase = FileIoErrorPhase::kOpen, .uiWindowsError = ::GetLastError()};
+	}
+
+	rBytes.clear();
+	char pBuffer[65'536] {};
+	while (true)
+	{
+		DWORD uiRead = 0;
+		if (::ReadFile(handleFile.Get(), pBuffer, static_cast<DWORD>(sizeof(pBuffer)), &uiRead, nullptr) == FALSE)
+		{
+			return FileIoResult {.eErrorPhase = FileIoErrorPhase::kIo, .uiWindowsError = ::GetLastError()};
+		}
+		if (uiRead == 0)
+		{
+			break;
+		}
+		rBytes.append(pBuffer, uiRead);
+	}
+	return FileIoResult {};
+}
+
+FileIoResult WriteBinaryFile(const std::filesystem::path& rPath, std::string_view bytes)
+{
+	std::filesystem::path parentPath = rPath.parent_path();
+	if (!parentPath.empty())
+	{
+		std::error_code errorCode;
+		std::filesystem::create_directories(ExtendedLengthPath(parentPath), errorCode);
+		if (errorCode)
+		{
+			return FileIoResult {.eErrorPhase = FileIoErrorPhase::kCreateParentDirectory, .uiWindowsError = static_cast<DWORD>(errorCode.value())};
+		}
+	}
+
+	std::filesystem::path extendedPath = ExtendedLengthPath(rPath);
+	Handle handleFile(::CreateFileW(extendedPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
+	if (!handleFile.IsValid())
+	{
+		return FileIoResult {.eErrorPhase = FileIoErrorPhase::kOpen, .uiWindowsError = ::GetLastError()};
+	}
+
+	int64_t iTotalWritten = 0;
+	int64_t iByteCount = std::ssize(bytes);
+	while (iTotalWritten < iByteCount)
+	{
+		int64_t iRemaining = iByteCount - iTotalWritten;
+		DWORD uiChunkSize = static_cast<DWORD>((std::min)(iRemaining, static_cast<int64_t>((std::numeric_limits<DWORD>::max)())));
+		DWORD uiWritten = 0;
+		if (::WriteFile(handleFile.Get(), bytes.data() + iTotalWritten, uiChunkSize, &uiWritten, nullptr) == FALSE || uiWritten == 0)
+		{
+			return FileIoResult {.eErrorPhase = FileIoErrorPhase::kIo, .uiWindowsError = ::GetLastError()};
+		}
+		iTotalWritten += uiWritten;
+	}
+	return FileIoResult {};
 }
 
 std::string TrimLineEndings(std::string value)

@@ -146,10 +146,9 @@ private:
 
 	enum class InputStateFlags : uint8_t
 	{
-		kScrollWheelInitialized         = 1 << 0,
-		kGamepadMode                    = 1 << 1,
-		kCapturingKeybind               = 1 << 2,
-		kWaitForCaptureGamepadARelease  = 1 << 3,
+		kScrollWheelInitialized = 1 << 0,
+		kGamepadMode            = 1 << 1,
+		kCapturingKeybind       = 1 << 2,
 	};
 
 	void BeginPoll(bool bLostFocus, bool bMenuVisible, MenuInput& rMenuInput, InputPoll& rInputPoll);
@@ -157,7 +156,7 @@ private:
 
 	RawInput mPreviousRawInput {};
 	KeybindSlot mCaptureSlot {};
-	GamepadButtons meSuppressedNavGamepadButton {};
+	common::Flags<GamepadButtons> mSuppressedNavigationGamepadButtons {};
 	common::Flags<InputStateFlags> mStateFlags {};
 };
 

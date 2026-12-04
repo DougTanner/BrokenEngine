@@ -143,6 +143,7 @@ private:
 	bool SendSubscribe(GridCoord coordinate);
 	void SendUnsubscribe(int64_t iSlot);
 	void Flush();
+	std::chrono::steady_clock::time_point ServerRunningNow() const;
 	std::optional<int64_t> DrainLoadNotification();
 	void ResetAllSlots();
 	void DispatchIncoming(ENetEvent& rEvent, bool bFastForward);
@@ -180,6 +181,10 @@ private:
 
 	// Interarrival jitter tracking
 	std::chrono::steady_clock::time_point mLastUpdateArrival {};
+
+	// Pause-frozen server-running clock (excludes intervals while kServerPaused is set)
+	std::chrono::steady_clock::time_point mServerPauseStartTime {};
+	std::chrono::steady_clock::duration mTotalServerPausedDuration = 0ns;
 
 	// Tick-rate-locked ack cadence: last wall-clock ack send time; SendAcknowledgement throttles to one sim-tick
 	// interval so packet rate is decoupled from render framerate (interval derived from kiTickRate).

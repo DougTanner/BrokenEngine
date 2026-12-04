@@ -53,8 +53,7 @@ $script:SavePlanRoots = @(
 $script:ZeroOid = '0000000000000000000000000000000000000000'
 $script:Utf8 = [Text.UTF8Encoding]::new($false)
 $script:InventoryModulePath = Join-Path $PSScriptRoot 'SessionChangeInventory.psm1'
-# The per-run state Get-SessionChangeInventory sets, and the blob SHA-256 table kept for the process, keyed by root and
-# blob id; the review-round gate saves and restores both around its own runs.
+# The per-run state Get-SessionChangeInventory sets; the review-round gate saves and restores it around its own runs.
 $script:Root = $null
 $script:BaselineSha = ''
 $script:HeadSha = ''
@@ -62,7 +61,8 @@ $script:HeadPaths = $null
 $script:PrivateProjects = [ordered]@{}
 $script:ActivePrivateProject = $null
 $script:EngineSide = $null
-$script:BlobHashes = @{}
+# The batched object readers keyed by repository root, which the outermost exported call creates and closes.
+$script:BatchReaders = $null
 $script:ReviewRoundRef = 'refs/worktree/review-rounds'
 # The review keys in the Get-ChangeWorkflowSteps.ps1 header: the group that decides the phase, and the inventory
 # trigger that owes each key. /adversarial-review is owed at Tier 3 with any trigger, /verify-acceptance by the rules.
@@ -90,13 +90,15 @@ function Set-InventoryOutcome([pscustomobject] $Result, [string] $Status, [strin
 	return $Result
 }
 
-function Invoke-InventoryGit([string[]] $Arguments, [bool] $AllowFailure = $false) {
+function Invoke-InventoryGit([string[]] $Arguments, [bool] $AllowFailure = $false, [string] $StandardInput = '') {
 	$start = [Diagnostics.ProcessStartInfo]::new()
 	$start.FileName = 'git'
 	$start.WorkingDirectory = $script:Root
 	$start.UseShellExecute = $false
+	$start.RedirectStandardInput = $StandardInput.Length -gt 0
 	$start.RedirectStandardOutput = $true
 	$start.RedirectStandardError = $true
+	if ($start.RedirectStandardInput) { $start.StandardInputEncoding = $script:Utf8 }
 	$start.StandardOutputEncoding = $script:Utf8
 	$start.StandardErrorEncoding = $script:Utf8
 	$start.Environment['GIT_OPTIONAL_LOCKS'] = '0'
@@ -106,6 +108,11 @@ function Invoke-InventoryGit([string[]] $Arguments, [bool] $AllowFailure = $fals
 	if (-not $process.Start()) { throw "Could not start git for: $($Arguments -join ' ')" }
 	$stdoutTask = $process.StandardOutput.ReadToEndAsync()
 	$stderrTask = $process.StandardError.ReadToEndAsync()
+	# Written only once both reads run, so a long input cannot stall against two full output pipes.
+	if ($start.RedirectStandardInput) {
+		$process.StandardInput.Write($StandardInput)
+		$process.StandardInput.Close()
+	}
 	$process.WaitForExit()
 	$run = [pscustomobject] @{
 		ExitCode = $process.ExitCode
@@ -154,51 +161,91 @@ function Get-InventoryHex([byte[]] $Hash) {
 	return [Convert]::ToHexString($Hash).ToLowerInvariant()
 }
 
-# The table lasts for the process, so it is keyed by repository too: a repository that lacks the blob still fails on it.
-function Get-InventoryBlobSha256([string] $Oid) {
-	$key = "$($script:Root)`n$Oid"
-	if ($script:BlobHashes.ContainsKey($key)) { return $script:BlobHashes[$key] }
-	$start = [Diagnostics.ProcessStartInfo]::new()
-	$start.FileName = 'git'
-	$start.WorkingDirectory = $script:Root
-	$start.UseShellExecute = $false
-	$start.RedirectStandardOutput = $true
-	$start.RedirectStandardError = $true
-	$start.Environment['GIT_OPTIONAL_LOCKS'] = '0'
-	$start.Environment['GIT_NO_LAZY_FETCH'] = '1'
-	$start.StandardErrorEncoding = $script:Utf8
-	foreach ($argument in @('-C', $script:Root, '--no-pager', 'cat-file', 'blob', $Oid)) { [void] $start.ArgumentList.Add($argument) }
-	$process = [Diagnostics.Process]::new()
-	$process.StartInfo = $start
-	if (-not $process.Start()) { throw "Could not start git cat-file for blob $Oid." }
-	$stderrTask = $process.StandardError.ReadToEndAsync()
-	$hash = [Security.Cryptography.SHA256]::HashData($process.StandardOutput.BaseStream)
-	$process.WaitForExit()
-	$stderr = $stderrTask.GetAwaiter().GetResult()
-	$exitCode = $process.ExitCode
-	$process.Dispose()
-	if ($exitCode -ne 0) {
-		$prefix = "git cat-file blob $Oid failed with exit $exitCode"
-		$diagnostic = $stderr.Trim()
-		$remaining = $script:MaximumMessageLength - $prefix.Length - 2
-		if ($remaining -le 0) { throw $prefix.Substring(0, $script:MaximumMessageLength) }
-		if ($diagnostic.Length -gt $remaining) { $diagnostic = $diagnostic.Substring(0, $remaining) }
-		if ([string]::IsNullOrEmpty($diagnostic)) { throw $prefix }
-		throw "$prefix`: $diagnostic"
+# Creates the reader table unless an enclosing exported call already did; returns whether this call owns it.
+function Enter-InventoryBatchScope() {
+	if ($null -ne $script:BatchReaders) { return $false }
+	$script:BatchReaders = @{}
+	return $true
+}
+
+function Exit-InventoryBatchScope([bool] $Owner) {
+	if (-not $Owner) { return }
+	foreach ($root in @($script:BatchReaders.Keys)) { Close-InventoryBatchReader $root }
+	$script:BatchReaders = $null
+}
+
+# Abandon stops a reader left mid-reply, which could otherwise block writing the unread rest of it. It kills the whole
+# tree: the Git for Windows cmd\git.exe launcher runs the real Git as a child holding the inherited output pipes.
+function Close-InventoryBatchReader([string] $Root, [bool] $Abandon = $false) {
+	$reader = $script:BatchReaders[$Root]
+	$script:BatchReaders.Remove($Root)
+	# After a failed write, Close throws again flushing the buffered request, yet still closes the pipe.
+	try { $reader.Process.StandardInput.Close() } catch [IO.IOException] { }
+	if ($Abandon) { try { $reader.Process.Kill($true) } catch [InvalidOperationException] { } }
+	$reader.Process.WaitForExit()
+	[void] $reader.Stderr.GetAwaiter().GetResult()
+	$reader.Replies.Dispose()
+	$reader.Process.Dispose()
+}
+
+# One git cat-file --batch -Z process per repository root answers every object read of the outermost exported call.
+# Under -Z, requests, reply headers ('<request> missing' included), and content terminators all end in NUL, so a path
+# holding a line feed cannot split a reply. Returns the object's Type and Content bytes, or $null when it is missing.
+# A failed read or malformed reply closes that root's reader, so the next request starts a new one, and throws.
+function Read-InventoryBatchObject([string] $Root, [string] $Request) {
+	$reader = $script:BatchReaders[$Root]
+	if ($null -eq $reader) {
+		$start = [Diagnostics.ProcessStartInfo]::new()
+		$start.FileName = 'git'
+		$start.WorkingDirectory = $Root
+		$start.UseShellExecute = $false
+		$start.RedirectStandardInput = $true
+		$start.RedirectStandardOutput = $true
+		$start.RedirectStandardError = $true
+		$start.StandardInputEncoding = $script:Utf8
+		$start.StandardErrorEncoding = $script:Utf8
+		$start.Environment['GIT_OPTIONAL_LOCKS'] = '0'
+		$start.Environment['GIT_NO_LAZY_FETCH'] = '1'
+		foreach ($argument in @('-C', $Root, '--no-pager', 'cat-file', '--batch', '-Z')) { [void] $start.ArgumentList.Add($argument) }
+		$process = [Diagnostics.Process]::new()
+		$process.StartInfo = $start
+		if (-not $process.Start()) { throw "Could not start git cat-file --batch in '$Root'." }
+		$reader = [pscustomobject] @{ Process = $process; Stderr = $process.StandardError.ReadToEndAsync(); Replies = [IO.BufferedStream]::new($process.StandardOutput.BaseStream) }
+		$script:BatchReaders[$Root] = $reader
 	}
-	$script:BlobHashes[$key] = Get-InventoryHex $hash
-	return $script:BlobHashes[$key]
+	try {
+		$reader.Process.StandardInput.Write("$Request`0")
+		$reader.Process.StandardInput.Flush()
+		$line = [IO.MemoryStream]::new()
+		while (($byte = $reader.Replies.ReadByte()) -ne 0) {
+			if ($byte -lt 0) { throw "git cat-file --batch in '$Root' ended before replying to '$Request'." }
+			$line.WriteByte($byte)
+		}
+		$header = $script:Utf8.GetString($line.ToArray())
+		if ($header -ceq "$Request missing") { return $null }
+		# A <rev>:<path> request naming a gitlink replies with its commit id alone, no size or content.
+		if ($header -cmatch '^[0-9a-f]{40} submodule$') { return [pscustomobject] @{ Type = 'submodule'; Content = [byte[]] @() } }
+		$reply = [regex]::Match($header, '^[0-9a-f]{40} ([a-z]+) ([0-9]+)$')
+		if (-not $reply.Success) { throw "git cat-file --batch in '$Root' replied '$header' to '$Request'." }
+		$content = [byte[]]::new([int] $reply.Groups[2].Value)
+		$reader.Replies.ReadExactly($content)
+		if ($reader.Replies.ReadByte() -ne 0) { throw "git cat-file --batch in '$Root' did not terminate its reply to '$Request'." }
+		return [pscustomobject] @{ Type = $reply.Groups[1].Value; Content = $content }
+	}
+	catch {
+		Close-InventoryBatchReader $Root $true
+		throw
+	}
+}
+
+function Get-InventoryBlobSha256([string] $Oid) {
+	$object = Read-InventoryBatchObject $script:Root $Oid
+	if ($null -eq $object -or $object.Type -cne 'blob') { throw "git cat-file --batch in '$($script:Root)' could not read blob $Oid." }
+	return Get-InventoryHex ([Security.Cryptography.SHA256]::HashData($object.Content))
 }
 
 function Get-InventoryModuleSha256() {
 	$stream = [IO.File]::Open($script:InventoryModulePath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
-	try { return Get-InventoryHex ([Security.Cryptography.SHA256]::HashData($stream)) }
-	finally { $stream.Dispose() }
-}
-
-function Get-InventoryFileSha256([string] $RelativePath) {
-	$full = Join-Path $script:Root ($RelativePath -replace '/', [IO.Path]::DirectorySeparatorChar)
-	$stream = [IO.File]::Open($full, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
 	try { return Get-InventoryHex ([Security.Cryptography.SHA256]::HashData($stream)) }
 	finally { $stream.Dispose() }
 }
@@ -210,27 +257,9 @@ function Get-InventoryWorkingMode([string] $RelativePath) {
 	return '100644'
 }
 
-function Get-InventoryIdentity([string] $Mode, [string] $Oid, [string] $RelativePath, [bool] $WorkingTreeSide = $false) {
+function Get-InventoryIdentity([string] $Mode) {
 	if ($Mode -ceq '000000') { return $null }
-	if ($Mode -ceq '160000') {
-		# A gitlink's identity is the SHA-256 over the ASCII bytes of its 40-character commit hex.
-		$commit = $Oid
-		if ($commit -ceq $script:ZeroOid) {
-			$submodule = Invoke-InventoryGit @('-C', $RelativePath, 'rev-parse', 'HEAD') $true
-			$commit = if ($submodule.ExitCode -eq 0) { $submodule.Stdout.Trim() } else { $null }
-		}
-		$sha256 = if ($null -eq $commit) { $null } else { Get-InventoryHex ([Security.Cryptography.SHA256]::HashData([Text.Encoding]::ASCII.GetBytes($commit))) }
-		return [pscustomobject][ordered]@{ mode = $Mode; sha256 = $sha256 }
-	}
-	# On the working-tree side rename detection can print a destination OID that diffcore computed for the
-	# working-tree content but never wrote to the object database, so only the file bytes are a readable
-	# identity there. $script:ManifestModes is exactly the ordinary-file modes; any other mode (a symlink,
-	# for one) is not the file's own bytes and keeps blob hashing. A working-tree row with a nonzero mode and
-	# no file is an index entry Git does not compare with the disk, such as a path sparse checkout omits: a
-	# removed file Git does compare reports mode 000000 and returned above, so this OID names the index's blob.
-	$fromFile = ($WorkingTreeSide -and $script:ManifestModes -ccontains $Mode -and (Test-InventoryHeadPath $RelativePath)) -or ($Oid -ceq $script:ZeroOid)
-	$sha256 = if ($fromFile) { Get-InventoryFileSha256 $RelativePath } else { Get-InventoryBlobSha256 $Oid }
-	return [pscustomobject][ordered]@{ mode = $Mode; sha256 = $sha256 }
+	return [pscustomobject][ordered]@{ mode = $Mode }
 }
 
 function Get-PathClass([string] $Path, [string] $Mode, [bool] $IsBinary) {
@@ -265,7 +294,7 @@ function Get-PathClass([string] $Path, [string] $Mode, [bool] $IsBinary) {
 	return 'other'
 }
 
-function Get-InventoryEntry([hashtable] $Row, [hashtable] $BinaryPaths, [bool] $WorkingTreeHead) {
+function Get-InventoryEntry([hashtable] $Row, [hashtable] $BinaryPaths) {
 	# One raw-diff row becomes one entry: both sides' identities, and both sides' classes whenever the
 	# row has a baseline side, so a rename crossing a class boundary and a type change between an
 	# ordinary file and a gitlink both stay visible to routing and to target eligibility.
@@ -274,8 +303,8 @@ function Get-InventoryEntry([hashtable] $Row, [hashtable] $BinaryPaths, [bool] $
 	$isBinary = $BinaryPaths.ContainsKey($path) -or ($null -ne $oldPath -and $BinaryPaths.ContainsKey($oldPath))
 	$baselinePath = if ($null -ne $oldPath) { $oldPath } else { $path }
 	$currentMode = if ($Row.DestinationMode -cne '000000') { $Row.DestinationMode } else { $Row.SourceMode }
-	$baseline = Get-InventoryIdentity $Row.SourceMode $Row.SourceOid $baselinePath
-	$current = Get-InventoryIdentity $Row.DestinationMode $Row.DestinationOid $path $WorkingTreeHead
+	$baseline = Get-InventoryIdentity $Row.SourceMode
+	$current = Get-InventoryIdentity $Row.DestinationMode
 	$class = Get-PathClass $path $currentMode $isBinary
 	$oldClass = if ($Row.SourceMode -ceq '000000') { $null } else { Get-PathClass $baselinePath $Row.SourceMode $isBinary }
 	return [pscustomobject] @{
@@ -345,9 +374,12 @@ function Get-InventorySideText([bool] $HeadSide, [string] $Path) {
 			if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { return $null }
 			return [IO.File]::ReadAllText($full)
 		}
-		$run = Invoke-InventoryGit @('show', "$($revision):$Path") $true
-		if ($run.ExitCode -ne 0) { return $null }
-		return $run.Stdout
+		$object = Read-InventoryBatchObject $script:Root "$($revision):$Path"
+		if ($null -eq $object -or $object.Type -cne 'blob') { return $null }
+		# Decoded as Invoke-InventoryGit's redirected stdout is: UTF-8 unless a byte-order mark names another encoding.
+		$text = [IO.StreamReader]::new([IO.MemoryStream]::new($object.Content), $script:Utf8, $true)
+		try { return $text.ReadToEnd() }
+		finally { $text.Dispose() }
 	}
 	finally { if ($null -ne $privateProject) { Exit-PrivateProjectSide } }
 }
@@ -451,7 +483,6 @@ function Get-InventoryRawRow([string] $BaselineSha, [string] $HeadSha) {
 			SourceMode = $fields[0]
 			DestinationMode = $fields[1]
 			SourceOid = $fields[2]
-			DestinationOid = $fields[3]
 			Status = $status
 			OldPath = $null
 			Untracked = $false
@@ -546,7 +577,7 @@ function Get-InventoryUntrackedEntry([bool] $ListAll, [bool] $HasUntrackedFilter
 			Path = $path
 			OldPath = $null
 			Baseline = $null
-			Current = [pscustomobject][ordered]@{ mode = $mode; sha256 = Get-InventoryFileSha256 $path }
+			Current = [pscustomobject][ordered]@{ mode = $mode }
 			Class = $class
 			OldClass = $null
 			Untracked = $true
@@ -679,8 +710,7 @@ function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Trunc
 	$reviewed = [Collections.Generic.List[object]]::new()
 	$reviewedEntries = [Collections.Generic.List[object]]::new()
 	foreach ($row in (Get-InventoryRawRow $mergeBase $HeadSha)) {
-		# -Landing requires a commit-valued head, so the head side is never the working tree.
-		$reviewedEntries.Add((Get-InventoryEntry $row $reviewedBinaryPaths $false))
+		$reviewedEntries.Add((Get-InventoryEntry $row $reviewedBinaryPaths))
 		$reviewed.Add([pscustomobject][ordered]@{
 			status = $row.Status
 			path = $row.Path
@@ -698,7 +728,7 @@ function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Trunc
 		try {
 			$projectBinaryPaths = Get-InventoryBinaryPath $script:BaselineSha $script:HeadSha
 			foreach ($row in (Get-InventoryRawRow $script:BaselineSha $script:HeadSha)) {
-				$reviewedEntries.Add((Add-PrivateProjectPrefix (Get-InventoryEntry $row $projectBinaryPaths $false) $project.Prefix))
+				$reviewedEntries.Add((Add-PrivateProjectPrefix (Get-InventoryEntry $row $projectBinaryPaths) $project.Prefix))
 				$reviewed.Add([pscustomobject][ordered]@{
 					status = $row.Status
 					path = $project.Prefix + $row.Path
@@ -768,7 +798,7 @@ function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Trunc
 }
 
 function Save-InventoryState() {
-	return @{ Root = $script:Root; BaselineSha = $script:BaselineSha; HeadSha = $script:HeadSha; HeadPaths = $script:HeadPaths; PrivateProjects = $script:PrivateProjects; ActivePrivateProject = $script:ActivePrivateProject; EngineSide = $script:EngineSide; BlobHashes = $script:BlobHashes }
+	return @{ Root = $script:Root; BaselineSha = $script:BaselineSha; HeadSha = $script:HeadSha; HeadPaths = $script:HeadPaths; PrivateProjects = $script:PrivateProjects; ActivePrivateProject = $script:ActivePrivateProject; EngineSide = $script:EngineSide }
 }
 
 function Restore-InventoryState([hashtable] $State) {
@@ -779,7 +809,6 @@ function Restore-InventoryState([hashtable] $State) {
 	$script:PrivateProjects = $State.PrivateProjects
 	$script:ActivePrivateProject = $State.ActivePrivateProject
 	$script:EngineSide = $State.EngineSide
-	$script:BlobHashes = $State.BlobHashes
 }
 
 # A Git run in an explicit repository, so the review-round readers never depend on the per-run state.
@@ -864,38 +893,12 @@ function Read-ReviewRoundChain([string] $Root) {
 	$rounds = [Collections.Generic.List[object]]::new()
 	$close = $null
 	$sha = $tipSha
-	# One cat-file --batch process reads every commit of the walk; a request that is not a commit replies 'missing'.
-	$start = [Diagnostics.ProcessStartInfo]::new()
-	$start.FileName = 'git'
-	$start.WorkingDirectory = $Root
-	$start.UseShellExecute = $false
-	$start.RedirectStandardInput = $true
-	$start.RedirectStandardOutput = $true
-	$start.RedirectStandardError = $true
-	$start.StandardInputEncoding = $script:Utf8
-	$start.StandardErrorEncoding = $script:Utf8
-	$start.Environment['GIT_OPTIONAL_LOCKS'] = '0'
-	foreach ($argument in @('-C', $Root, '--no-pager', 'cat-file', '--batch')) { [void] $start.ArgumentList.Add($argument) }
-	$batch = [Diagnostics.Process]::new()
-	$batch.StartInfo = $start
-	if (-not $batch.Start()) { throw "Could not start git cat-file --batch in '$Root'." }
-	$stderrTask = $batch.StandardError.ReadToEndAsync()
-	$replies = [IO.BufferedStream]::new($batch.StandardOutput.BaseStream)
+	# The root's batched reader reads every commit of the walk; a request that is not a commit replies 'missing'.
 	try {
 		while ($true) {
-			$batch.StandardInput.Write("$sha^{commit}`n")
-			$batch.StandardInput.Flush()
-			$line = [IO.MemoryStream]::new()
-			while (($byte = $replies.ReadByte()) -ne 10) {
-				if ($byte -lt 0) { return $unreadable }
-				$line.WriteByte($byte)
-			}
-			$reply = [regex]::Match($script:Utf8.GetString($line.ToArray()), '^[0-9a-f]{40} commit ([0-9]+)$')
-			if (-not $reply.Success) { return $unreadable }
-			$content = [byte[]]::new([int] $reply.Groups[1].Value)
-			$replies.ReadExactly($content)
-			if ($replies.ReadByte() -ne 10) { return $unreadable }
-			$text = $script:Utf8.GetString($content)
+			$object = Read-InventoryBatchObject $Root "$sha^{commit}"
+			if ($null -eq $object -or $object.Type -cne 'commit') { return $unreadable }
+			$text = $script:Utf8.GetString($object.Content)
 			$split = $text.IndexOf("`n`n")
 			if ($split -lt 0) { return $unreadable }
 			$header = $text.Substring(0, $split)
@@ -936,16 +939,6 @@ function Read-ReviewRoundChain([string] $Root) {
 	# Any failure reading the replies, such as an early exit failing the next write or a size past Int32, reads as no
 	# chain.
 	catch { return $unreadable }
-	finally {
-		# After a failed write, Close throws again flushing the buffered request, yet still closes the pipe.
-		try { $batch.StandardInput.Close() } catch [IO.IOException] { }
-		$batch.WaitForExit()
-		$exitCode = $batch.ExitCode
-		[void] $stderrTask.GetAwaiter().GetResult()
-		$replies.Dispose()
-		$batch.Dispose()
-	}
-	if ($exitCode -ne 0) { return $unreadable }
 	$cloneMap = $null
 	foreach ($round in $rounds) {
 		if ($round.PrivateProjects.Count -eq 0) { continue }
@@ -1091,46 +1084,50 @@ function Get-ReviewRoundState {
 	)
 
 	$ErrorActionPreference = 'Stop'
-	$root = Get-AgentCanonicalPath $RepositoryRoot
-	if ($null -eq $Chain) { $Chain = Read-ReviewRoundChain $root }
-	$rounds = [object[]] $Chain.Rounds
-	$last = if ($rounds.Count -gt 0) { $rounds[$rounds.Count - 1] } else { $null }
-	$fold = Get-ReviewRoundKeyFold $rounds
-	$state = [pscustomobject] @{
-		Readable = $Chain.Readable
-		Tip = $Chain.Tip
-		Rounds = $rounds
-		Last = $last
-		Open = $null -ne $last -and $null -eq $last.Close
-		Number = $(if ($null -ne $last) { $last.Number + 1 } else { 1 })
-		HighCount = $fold.HighCount
-		DiagnosisTriggers = $fold.DiagnosisTriggers
-		DiagnosisKeys = $fold.DiagnosisKeys
-		Plan = $null
-		Failure = $null
-	}
-	if ($ChainOnly) { return $state }
-	if ([string]::IsNullOrEmpty($Baseline)) {
-		if ($null -eq $last) { throw '-Baseline is required when no review round exists.' }
-		$Baseline = $last.Baseline
-	}
+	$ownsReaders = Enter-InventoryBatchScope
 	try {
-		if ($state.Open) {
-			$plan = Get-ReviewRoundPlan $root ([object[]] @($rounds | Select-Object -First ($rounds.Count - 1))) $last.Snapshot $Baseline $Tier $Landing.IsPresent
-			$plan.Done = $false
-			$plan.Phase = $last.Phase
-			$plan.Kind = $last.Kind
-			$plan.Carried = $last.Carried
-			$plan.Keys = [string[]] @($last.Owes | Where-Object { $last.Carried -cnotcontains $_ })
-			$state.Plan = $plan
+		$root = Get-AgentCanonicalPath $RepositoryRoot
+		if ($null -eq $Chain) { $Chain = Read-ReviewRoundChain $root }
+		$rounds = [object[]] $Chain.Rounds
+		$last = if ($rounds.Count -gt 0) { $rounds[$rounds.Count - 1] } else { $null }
+		$fold = Get-ReviewRoundKeyFold $rounds
+		$state = [pscustomobject] @{
+			Readable = $Chain.Readable
+			Tip = $Chain.Tip
+			Rounds = $rounds
+			Last = $last
+			Open = $null -ne $last -and $null -eq $last.Close
+			Number = $(if ($null -ne $last) { $last.Number + 1 } else { 1 })
+			HighCount = $fold.HighCount
+			DiagnosisTriggers = $fold.DiagnosisTriggers
+			DiagnosisKeys = $fold.DiagnosisKeys
+			Plan = $null
+			Failure = $null
 		}
-		else { $state.Plan = Get-ReviewRoundPlan $root $rounds $Head $Baseline $Tier $Landing.IsPresent $PSBoundParameters.ContainsKey('FrozenPrivateProjects') $(if ($PSBoundParameters.ContainsKey('FrozenPrivateProjects') -and $null -ne $FrozenPrivateProjects) { $FrozenPrivateProjects } else { [object[]]@() }) }
+		if ($ChainOnly) { return $state }
+		if ([string]::IsNullOrEmpty($Baseline)) {
+			if ($null -eq $last) { throw '-Baseline is required when no review round exists.' }
+			$Baseline = $last.Baseline
+		}
+		try {
+			if ($state.Open) {
+				$plan = Get-ReviewRoundPlan $root ([object[]] @($rounds | Select-Object -First ($rounds.Count - 1))) $last.Snapshot $Baseline $Tier $Landing.IsPresent
+				$plan.Done = $false
+				$plan.Phase = $last.Phase
+				$plan.Kind = $last.Kind
+				$plan.Carried = $last.Carried
+				$plan.Keys = [string[]] @($last.Owes | Where-Object { $last.Carried -cnotcontains $_ })
+				$state.Plan = $plan
+			}
+			else { $state.Plan = Get-ReviewRoundPlan $root $rounds $Head $Baseline $Tier $Landing.IsPresent $PSBoundParameters.ContainsKey('FrozenPrivateProjects') $(if ($PSBoundParameters.ContainsKey('FrozenPrivateProjects') -and $null -ne $FrozenPrivateProjects) { $FrozenPrivateProjects } else { [object[]]@() }) }
+		}
+		catch {
+			if (-not $_.Exception.Data.Contains('ReviewRoundInventory')) { throw }
+			$state.Failure = $_.Exception.Message
+		}
+		return $state
 	}
-	catch {
-		if (-not $_.Exception.Data.Contains('ReviewRoundInventory')) { throw }
-		$state.Failure = $_.Exception.Message
-	}
-	return $state
+	finally { Exit-InventoryBatchScope $ownsReaders }
 }
 
 # The landing gate: null when no review is owed for the landing candidate (the engine candidate, or HEAD with an empty
@@ -1145,7 +1142,6 @@ function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [s
 		$engineSide = -not [string]::IsNullOrEmpty($EngineCandidate)
 		$hasPrivateCandidates = $null -ne $PrivateCandidates -and $PrivateCandidates.Count -gt 0
 		$script:Root = $Root
-		$script:BlobHashes = @{}
 		$script:HeadPaths = $null
 		$script:EngineSide = $null
 		$script:PrivateProjects = [ordered]@{}
@@ -1280,7 +1276,9 @@ function Test-ReviewRoundCoverage {
 		}
 		$landedBaseMap[$projName] = $match.Groups[2].Value.ToLowerInvariant()
 	}
-	return Get-ReviewRoundCoverageFailure $canonicalRoot $EngineBase $EngineCandidate $privateMap $authorized $landedBaseMap
+	$ownsReaders = Enter-InventoryBatchScope
+	try { return Get-ReviewRoundCoverageFailure $canonicalRoot $EngineBase $EngineCandidate $privateMap $authorized $landedBaseMap }
+	finally { Exit-InventoryBatchScope $ownsReaders }
 }
 
 # The Baseline and Private-Project lines of a review-round snapshot commit, plus whether any commit message carries a
@@ -1303,30 +1301,41 @@ function Get-InventoryRoundField([string] $Sha) {
 # is compared with that entry by git hash-object (equal drops both rows, different leaves one M entry), and only rows
 # whose path or old path is a session path are kept; RoundPaths receives the since commit's own session paths that
 # no sync moved.
-function Get-InventorySideEntry([string] $DiffBase, [string] $HeadSha, [bool] $WorkingTreeHead, [object[]] $Untracked, [object] $Since, [Collections.Generic.HashSet[string]] $RoundPaths) {
+function Get-InventorySideEntry([string] $DiffBase, [string] $HeadSha, [object[]] $Untracked, [object] $Since, [Collections.Generic.HashSet[string]] $RoundPaths) {
 	$binaryPaths = Get-InventoryBinaryPath $DiffBase $HeadSha
 	$untrackedByPath = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
 	if ($null -ne $Since) { foreach ($entry in $Untracked) { $untrackedByPath[$entry.Path] = $entry } }
 	$reconciled = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+	$reconcileRows = [Collections.Generic.List[hashtable]]::new()
 	$entries = [Collections.Generic.List[object]]::new()
 	foreach ($row in (Get-InventoryRawRow $DiffBase $HeadSha)) {
 		if ($row.Status -ceq 'D' -and $untrackedByPath.ContainsKey($row.Path)) {
 			[void] $reconciled.Add($row.Path)
-			if ((Invoke-InventoryGit @('hash-object', '--', $row.Path)).Stdout.Trim() -ceq $row.SourceOid) { continue }
+			$reconcileRows.Add($row)
+			continue
+		}
+		$entries.Add((Get-InventoryEntry $row $binaryPaths))
+	}
+	if ($reconcileRows.Count -gt 0) {
+		# One start hashes every reconciled path through its own clean filters, one path per line: a Windows file name
+		# holds no line feed.
+		$pathList = (@($reconcileRows | ForEach-Object { $_.Path }) -join "`n") + "`n"
+		$hashes = @((Invoke-InventoryGit @('hash-object', '--stdin-paths') $false $pathList).Stdout -split "`n")
+		for ($i = 0; $i -lt $reconcileRows.Count; $i++) {
+			$row = $reconcileRows[$i]
+			if ($hashes[$i].Trim() -ceq $row.SourceOid) { continue }
 			$current = $untrackedByPath[$row.Path]
 			$entries.Add([pscustomobject] @{
 				Status = 'M'
 				Path = $row.Path
 				OldPath = $null
-				Baseline = Get-InventoryIdentity $row.SourceMode $row.SourceOid $row.Path
+				Baseline = Get-InventoryIdentity $row.SourceMode
 				Current = $current.Current
 				Class = $current.Class
 				OldClass = Get-PathClass $row.Path $row.SourceMode $false
 				Untracked = $true
 			})
-			continue
 		}
-		$entries.Add((Get-InventoryEntry $row $binaryPaths $WorkingTreeHead))
 	}
 	foreach ($entry in $Untracked) { if (-not $reconciled.Contains($entry.Path)) { $entries.Add($entry) } }
 	if ($null -eq $Since) { return , $entries }
@@ -1356,7 +1365,7 @@ function Get-InventorySideEntry([string] $DiffBase, [string] $HeadSha, [bool] $W
 		$new = @(@($row.Path, $row.OldPath) | Where-Object { $null -ne $_ -and -not $RoundPaths.Contains($_) -and -not $keptPaths.Contains($_) })
 		if ($new.Count -eq 0) { continue }
 		if ($null -eq $sessionBinaryPaths) { $sessionBinaryPaths = Get-InventoryBinaryPath $Since.SessionBaseline $HeadSha }
-		$kept.Add((Get-InventoryEntry $row $sessionBinaryPaths $WorkingTreeHead))
+		$kept.Add((Get-InventoryEntry $row $sessionBinaryPaths))
 		foreach ($side in @($row.Path, $row.OldPath)) { if ($null -ne $side) { [void] $keptPaths.Add($side) } }
 	}
 	foreach ($entry in $Untracked) { if (-not $RoundPaths.Contains($entry.Path) -and -not $keptPaths.Contains($entry.Path)) { $kept.Add($entry) } }
@@ -1470,7 +1479,7 @@ function Get-SessionChangeInventory {
 	$script:EngineSide = $null
 
 	$result = [pscustomobject][ordered]@{
-		schemaVersion = 'broken-engine-session-change-inventory/v4'
+		schemaVersion = 'broken-engine-session-change-inventory/v5'
 		status = 'error'
 		code = 'internal.error'
 		message = 'Session change inventory did not run.'
@@ -1487,6 +1496,7 @@ function Get-SessionChangeInventory {
 	}
 	if ($null -ne $Envelope) { $Envelope.Value = $result }
 
+	$ownsReaders = Enter-InventoryBatchScope
 	try {
 		$manifestConflict = $EmitManifest -and ($Regions -or $Landing -or $PSBoundParameters.ContainsKey('Head') -or $IncludeUntracked -or $PSBoundParameters.ContainsKey('UntrackedPath'))
 		# Those two modes never read the filtered entries or regions, so they would silently ignore the filter.
@@ -1619,7 +1629,7 @@ function Get-SessionChangeInventory {
 		$sinceSide = if ($sinceSha) { [pscustomobject] @{ Baseline = $sinceFields.Baseline; SessionBaseline = $baselineSha } } else { $null }
 		# The since commit's own session paths, both repositories, where the comment-text-only rule may apply.
 		$roundPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-		$entries = Get-InventorySideEntry $diffBase $headSha $workingTreeHead ([object[]] $untrackedEntries) $sinceSide $roundPaths
+		$entries = Get-InventorySideEntry $diffBase $headSha ([object[]] $untrackedEntries) $sinceSide $roundPaths
 		$headFields = if ($workingTreeHead) { $null } else { Get-InventoryRoundField $headSha }
 		$landedPrivateMap = @{}
 		if ($landedPrivate) {
@@ -1733,7 +1743,7 @@ function Get-SessionChangeInventory {
 				}
 				$projectSince = if ($sinceSha) { [pscustomobject] @{ Baseline = $(if ($null -ne $sinceTrailer) { $sinceTrailer.Baseline } else { $null }); SessionBaseline = $projectSessionBaseline } } else { $null }
 				$projectRoundPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-				foreach ($entry in (Get-InventorySideEntry $script:BaselineSha $script:HeadSha $workingTreeHead ([object[]] $projectUntracked) $projectSince $projectRoundPaths)) {
+				foreach ($entry in (Get-InventorySideEntry $script:BaselineSha $script:HeadSha ([object[]] $projectUntracked) $projectSince $projectRoundPaths)) {
 					$entries.Add((Add-PrivateProjectPrefix $entry $repo.Prefix))
 				}
 				foreach ($path in $projectRoundPaths) { [void] $roundPaths.Add($repo.Prefix + $path) }
@@ -1833,6 +1843,7 @@ function Get-SessionChangeInventory {
 	catch {
 		return Set-InventoryOutcome $result 'error' 'internal.error' $_.Exception.Message
 	}
+	finally { Exit-InventoryBatchScope $ownsReaders }
 }
 
 Export-ModuleMember -Function Get-SessionChangeInventory, Get-ReviewRoundState, Test-ReviewRoundCoverage

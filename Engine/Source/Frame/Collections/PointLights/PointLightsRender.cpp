@@ -24,12 +24,12 @@ void PointLightsInterpolate::GraphicsResources()
 static int64_t siRendered = 0; // Visible-sprite cursor
 static int64_t siDepositsRendered = 0; // Deposit cursor
 
-void PointLightsInterpolate::BeginRender([[maybe_unused]] int64_t iCommandBuffer, const std::unordered_map<GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<GridCoord>& rActiveCoords)
+void PointLightsInterpolate::BeginRender([[maybe_unused]] int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates)
 {
 	siRendered = 0;
 	siDepositsRendered = 0;
 
-	int64_t iTotalCapacity = AccumulateRenderCapacity(rRenderInterpolates, rActiveCoords, [](const game::FrameInterpolate& rInterpolate) -> const PointLightsInterpolate&
+	int64_t iTotalCapacity = AccumulateRenderCapacity(renderInterpolates, [](const game::FrameInterpolate& rInterpolate) -> const PointLightsInterpolate&
 	{
 		return rInterpolate.pointLights;
 	});

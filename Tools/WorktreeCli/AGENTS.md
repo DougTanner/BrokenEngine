@@ -78,8 +78,10 @@ never build or modify that output; source changes use the `/compile`
   selected cases). `kPure` cases touch no scratch directory and spawn no child
   processes; `kGitIntegration` cases in the pool share one lazily created,
   reset-in-place `GitTestFixture` per worker that isolates fixture Git commands
-  from inherited Git routing and config variables, verifies fixture identity,
-  and removes its scratch directory on exit.
+  from inherited Git environment state (`GitTestFixture::BuildGitRunOptions`),
+  verifies fixture identity, resets the fixture cleanly within its worker
+  scratch root (`GitTestFixture::Reset`), and removes its scratch directory on
+  exit.
 - Exit code `0` is success, `2` is a state conflict or negative result, and `1`
   is usage, transport, or OS failure. A build whose MSBuild step succeeded but
   whose retained log came out incomplete still exits `1`, with

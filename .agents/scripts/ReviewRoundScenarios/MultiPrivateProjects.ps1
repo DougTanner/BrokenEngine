@@ -1,6 +1,6 @@
 # Multi-private-project scenarios:
 # (a) two nested private repos (Coretide and CoretideSurvivors) with same-named relative paths and different bytes
-#     inventory under v4 keyed privateProjects, snapshot with Private-Project trailers, read frozen historical bytes
+#     inventory under v5 keyed privateProjects, snapshot with Private-Project trailers, read frozen historical heads
 #     after HEAD moves, and freeze private-project membership so a clone added post-freeze is never read at the old head;
 # (b) tracked-directory exclusion, unborn-HEAD error handling, and Reset-AgentWorktree.ps1 refusal on a dirty or ahead
 #     second private clone before any HEAD or review ref moves;
@@ -80,7 +80,7 @@ $inv1Path = Join-Path $ScratchRoot 'inv-r1.json'
 & pwsh -NoProfile -NonInteractive -File $script:InventoryCli -RepositoryRoot $sessionA -Baseline $bA -Head $r1Sha -OutputPath $inv1Path 2>&1 | Out-Null
 $inv1 = Get-Content -Raw -LiteralPath $inv1Path | ConvertFrom-Json
 $r1Keys = @($inv1.privateProjects.PSObject.Properties.Name)
-Assert ($inv1.schemaVersion -ceq 'broken-engine-session-change-inventory/v4') 'v4 schemaVersion emitted'
+Assert ($inv1.schemaVersion -ceq 'broken-engine-session-change-inventory/v5') 'v5 schemaVersion emitted'
 Assert (($r1Keys -join ',') -ceq 'Coretide') "round 1 snapshot freezes private-project membership to Coretide only (got: $($r1Keys -join ','))"
 Assert (@($inv1.entries | Where-Object { $_.path -ceq 'Projects/CoretideSurvivors/notes.md' }).Count -eq 0) 'post-freeze CoretideSurvivors clone is absent from round 1 historical inventory'
 
@@ -93,11 +93,12 @@ $csTip2 = Get-RefTip $cloneCsA
 Assert ($s2.Code -eq 0 -and $r2Msg -match "(?m)^Private-Project: Coretide $ctTip2 [0-9a-f]{40}\r?$" -and $r2Msg -match "(?m)^Private-Project: CoretideSurvivors $csTip2 [0-9a-f]{40}\r?$") 'round 2 emits combined Private-Project trailers for both clones'
 [void] (Close-Round $sessionA $r2Sha ($s2.Template -replace '<severity>', 'none'))
 
-# Move both clones' HEADs after round 2 freeze, then read round 2 historical inventory.
-Write-Text "$cloneCtA/notes.md" "# Coretide moved`n"
-git -C $cloneCtA commit -q -am 'ct moved'
-Write-Text "$cloneCsA/notes.md" "# Survivors moved`n"
-git -C $cloneCsA commit -q -am 'cs moved'
+# Move both clones' HEADs after round 2 freeze with notes.md restored to the clone baseline, so a diff against a live
+# head yields no notes.md row, then read round 2 historical inventory.
+Write-Text "$cloneCtA/notes.md" "# Coretide base`n"
+git -C $cloneCtA commit -q --allow-empty -am 'ct moved'
+Write-Text "$cloneCsA/notes.md" "# Survivors base`n"
+git -C $cloneCsA commit -q --allow-empty -am 'cs moved'
 $inv2Path = Join-Path $ScratchRoot 'inv-r2.json'
 & pwsh -NoProfile -NonInteractive -File $script:InventoryCli -RepositoryRoot $sessionA -Baseline $bA -Head $r2Sha -OutputPath $inv2Path 2>&1 | Out-Null
 $inv2 = Get-Content -Raw -LiteralPath $inv2Path | ConvertFrom-Json
@@ -105,9 +106,7 @@ $r2Keys = @($inv2.privateProjects.PSObject.Properties.Name)
 $ctEntry = @($inv2.entries | Where-Object { $_.path -ceq 'Projects/Coretide/notes.md' }) | Select-Object -First 1
 $csEntry = @($inv2.entries | Where-Object { $_.path -ceq 'Projects/CoretideSurvivors/notes.md' }) | Select-Object -First 1
 Assert (($r2Keys -join ',') -ceq 'Coretide,CoretideSurvivors') "round 2 privateProjects keys ordered ordinally ($($r2Keys -join ','))"
-$expectedCtSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("# Coretide round 1`n"))).ToLowerInvariant()
-$expectedCsSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes("# Survivors round 2`n"))).ToLowerInvariant()
-Assert ($null -ne $ctEntry -and $null -ne $csEntry -and $ctEntry.current.sha256 -ceq $expectedCtSha256 -and $csEntry.current.sha256 -ceq $expectedCsSha256) 'same-named notes.md in both private repos carry exact frozen round-2 SHA-256 hashes (not live moved HEADs)'
+Assert ($null -ne $ctEntry -and $null -ne $csEntry -and $ctEntry.status -ceq 'M' -and $csEntry.status -ceq 'M' -and $inv2.privateProjects.Coretide.headSha -ceq $ctTip2 -and $inv2.privateProjects.CoretideSurvivors.headSha -ceq $csTip2) 'same-named notes.md in both private repos are modified at the frozen round-2 heads (not live moved HEADs)'
 $ctFrozenBytes = (git -C $cloneCtA show "${ctTip2}:notes.md").Trim()
 $csFrozenBytes = (git -C $cloneCsA show "${csTip2}:notes.md").Trim()
 Assert ($ctFrozenBytes -ceq '# Coretide round 1' -and $csFrozenBytes -ceq '# Survivors round 2') 'frozen snapshot bytes remain intact after both clones move HEAD'

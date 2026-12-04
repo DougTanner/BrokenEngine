@@ -121,7 +121,7 @@ private:
 	engine::GridCoord mIslandSeed = engine::kOriginCoordinate;
 	engine::CellStaticData mIslandCell {.coordinate = engine::kOriginCoordinate};
 	common::RandomEngine mSeedRandomEngine;
-	std::unordered_map<engine::GridCoord, FrameInterpolate> mRenderInterpolates;
+	std::vector<FrameInterpolate> mRenderInterpolates;
 	std::vector<engine::GridCoord> mActiveCoordinates;
 	int64_t miFrame = 0;
 };

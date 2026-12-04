@@ -125,19 +125,22 @@ render or reconciliation state. Empty terrain has explicit readiness.
 ## Transport Timing Inputs
 
 `Client.cpp` seeds pipeline RTT from the handshake, refines it once per
-monotonic echoed client timestamp, and excludes resends because off-cadence
-arrivals would corrupt interarrival jitter. At load, `ClientSessionRuntime.cpp`
-resets timing history and skips the first restored interval so pre-load wall
-time cannot affect the new clock. A paused server sends no deltas, so every
-paused `kServerTimespeedUpdate` (`Client.cpp`) both restarts the arrival clock
-and skips the next interval, keeping the jitter history. When no active slot
-remains, the runtime clears `miLatestServerTick` because that baseline sets the
-simulation ceiling; the clock reference the servo and ceiling read is its
-wall-clock estimate, `EstimatedLatestServerTick`. Signed clock correction
-floors the time-step remainder at zero so it cannot produce a negative target
-tick. Keep these behaviors at their existing boundaries; formulas and
-simulation-ceiling behavior are in
-[Network](../../../../Documents/Architecture/Network.md).
+monotonic echoed client timestamp on raw `steady_clock`, and excludes resends
+because off-cadence arrivals would corrupt interarrival jitter. At load,
+`ClientSessionRuntime.cpp` resets timing history and skips the first restored
+interval so pre-load wall time cannot affect the new clock. Server-cadence
+timing — both interarrival jitter and `EstimatedLatestServerTick` — reads
+`Client::ServerRunningNow()`
+([Client Global](../../../../Documents/Architecture/Network.md#client-global));
+pause entry in `Client::ServerTimespeedUpdate` also restarts the arrival clock
+and skips the next jitter interval (keeping the jitter history) so jitter
+samples after pause entry cannot feed paused wall time into jitter. When no
+active slot remains, the runtime clears `miLatestServerTick` because that
+baseline sets the simulation ceiling; the clock reference the servo and ceiling
+read is `EstimatedLatestServerTick`. Signed clock correction floors the
+time-step remainder at zero so it cannot produce a negative target tick. Keep
+these behaviors at their existing boundaries; formulas and simulation-ceiling
+behavior are in [Network](../../../../Documents/Architecture/Network.md).
 
 ## Reconciliation Replay Chain
 

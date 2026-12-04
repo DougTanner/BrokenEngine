@@ -431,25 +431,12 @@ void ImGuiManager::Prepare(int64_t iFramebuffer)
 	ImGui_ImplVulkan_NewFrame();
 	ImGui_ImplWin32_NewFrame();
 
-	// Suppressed harness client: neutralize the physical polls the Win32 backend's NewFrame just ran (the cursor poll
-	// only when agent input exists).
-	if (PhysicalInputSuppressed())
+	// Suppressed harness client: neutralize the physical cursor poll ImGui_ImplWin32_NewFrame just ran when agent
+	// input exists, parking io.MousePos at ImGui's no-mouse sentinel because the harness drives the UI by item
+	// activation and never sets a mouse position. A host without agent input keeps its own queued pointer events.
+	if (PhysicalInputSuppressed() && gpAgentInput != nullptr)
 	{
-		ImGuiIO& rInputOutput = ImGui::GetIO();
-
-		// Physical cursor poll: when agent input exists, park io.MousePos at ImGui's no-mouse sentinel; the harness drives
-		// the UI by item activation and never sets a mouse position. A host without agent input keeps its own queued
-		// pointer events.
-		if (gpAgentInput != nullptr)
-		{
-			rInputOutput.AddMousePosEvent(-std::numeric_limits<float>::max(), -std::numeric_limits<float>::max());
-		}
-
-		// XInputGetState polls ImGui gamepad navigation; clear the ImGuiKey_Gamepad* range because the harness injects no gamepad events.
-		for (int64_t i = ImGuiKey_GamepadStart; i <= ImGuiKey_GamepadRStickDown; ++i)
-		{
-			rInputOutput.AddKeyEvent(static_cast<ImGuiKey>(i), false);
-		}
+		ImGui::GetIO().AddMousePosEvent(-std::numeric_limits<float>::max(), -std::numeric_limits<float>::max());
 	}
 
 	ImGui::NewFrame();

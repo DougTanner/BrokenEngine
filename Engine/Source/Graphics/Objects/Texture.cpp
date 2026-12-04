@@ -224,7 +224,7 @@ void Texture::CreateImage(const TextureInfo& rInfo)
 	VkName(VK_OBJECT_TYPE_IMAGE, mVkImage, mInfo.name.data());
 
 	CreateImageView(mVkImage, mInfo, mVkImageView, mInfo.iMipLevels);
-	if (mInfo.iMipLevels > 1 && (mInfo.vkImageUsageFlags & VK_IMAGE_USAGE_STORAGE_BIT) != 0)
+	if (mInfo.iMipLevels > 1 && (mInfo.vkImageUsageFlags & (VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) != 0)
 	{
 		CreateImageView(mVkImage, mInfo, mStorageVkImageView, 1);
 	}
@@ -429,7 +429,7 @@ void Texture::RecordCopyImageFrom(VkCommandBuffer vkCommandBuffer, const Texture
 
 void Texture::RecordClearColor(VkCommandBuffer vkCommandBuffer, VkClearColorValue vkClearColorValue)
 {
-	VkImageSubresourceRange vkImageSubresourceRange {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1};
+	VkImageSubresourceRange vkImageSubresourceRange {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = static_cast<uint32_t>(mInfo.iMipLevels), .baseArrayLayer = 0, .layerCount = 1};
 	TransitionImageLayout(vkCommandBuffer, TextureLayout::kShaderReadOnly, TextureLayout::kTransferDestination);
 	vkCmdClearColorImage(vkCommandBuffer, mVkImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &vkClearColorValue, 1, &vkImageSubresourceRange);
 	TransitionImageLayout(vkCommandBuffer, TextureLayout::kTransferDestination, TextureLayout::kShaderReadOnly);

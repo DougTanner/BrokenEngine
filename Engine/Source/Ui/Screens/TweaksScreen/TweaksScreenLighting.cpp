@@ -53,10 +53,7 @@ void RenderLightingSection(TweaksScreen& rScreen)
 				rScreen.WrapperSlider("Spread Direction Count", gSpreadDirectionCount, iSection, 1.0f);
 				rScreen.WrapperSlider("Spread Direction Count End", gSpreadDirectionCountEnd, iSection, 1.0f);
 				rScreen.WrapperSlider("Spread Distance", gSpreadDistance, iSection, 1.0f);
-				rScreen.WrapperSlider("Spread Distance End Start Height", gSpreadDistanceEnd.startHeight, iSection, 1.0f);
-				rScreen.WrapperSlider("Spread Distance End End Height", gSpreadDistanceEnd.endHeight, iSection, 1.0f);
-				rScreen.WrapperSlider("Spread Distance End Low", gSpreadDistanceEnd.low, iSection, 1.0f);
-				rScreen.WrapperSlider("Spread Distance End High", gSpreadDistanceEnd.high, iSection, 1.0f);
+				rScreen.WrapperSlider("Spread Distance End", gSpreadDistanceEnd, iSection, 1.0f);
 				rScreen.WrapperSlider("Spread Ring Count", gSpreadRingCount, iSection, 1.0f);
 				rScreen.WrapperSlider("Spread Ring Count End", gSpreadRingCountEnd, iSection, 1.0f);
 				rScreen.WrapperSlider("Spread Distance Falloff", gSpreadDistanceFalloff, iSection, 1.0f);

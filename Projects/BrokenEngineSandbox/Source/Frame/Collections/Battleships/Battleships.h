@@ -136,9 +136,9 @@ struct BattleshipsInterpolate : public engine::Collection<BattleshipsInterpolate
 #if defined(BT_CLIENT)
 	static void GraphicsResources();
 
-	static void BeginRender(int64_t iCommandBuffer, const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates);
+	static void BeginRender(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates);
 	// Requests the textures of each controller's model pipeline that has a row in an active cell.
-	static void RequestTextures(const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates);
+	static void RequestTextures(std::span<const game::FrameInterpolate> renderInterpolates);
 	static void Render(const FrameInterpolate& __restrict rFrameInterpolate, int64_t iCommandBuffer);
 #endif // BT_CLIENT
 };
@@ -159,12 +159,17 @@ struct BattleshipsPostRender : public engine::Collection<BattleshipsPostRender>
 
 	// Reject a value the simulation never produces as a corrupt stream: NaN or +inf health never dies, a +inf missile
 	// countdown never launches, one above the cooldown delays the launch past it, NaN launches without the cooldown,
-	// and vertical velocity must be zero since Battleships stay at their spawn height.
+	// vertical velocity must be zero since Battleships stay at their spawn height, and ShipFlags::kLaunching is
+	// Fighter-only.
 	static void PostRead(const BattleshipsPostRender& rCurrent)
 	{
 		for (int64_t i = 0; i < rCurrent.iCount; ++i)
 		{
 			ValidateShipPostRenderPostRead(rCurrent, i);
+			if (rCurrent.pFlags[i] & ShipFlags::kLaunching)
+			{
+				throw std::ios_base::failure("BattleshipsPostRender pFlags");
+			}
 			if (!IsMissileFireTimeInRange(rCurrent.pNextMissileFireTimes[i].count()))
 			{
 				throw std::ios_base::failure("BattleshipsPostRender pNextMissileFireTimes");

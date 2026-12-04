@@ -89,7 +89,7 @@ function Remove-StaleClaims($Ledger) {
 	$Ledger.sessions = @($live)
 }
 
-function Write-WorktreeCliLedger($Identity, $Ledger) {
+function Write-WorktreeCliLedger($Identity, $Ledger, [Nullable[DateTime]] $DeadlineUtc = $null) {
 	$directory = Split-Path -Parent $Identity.LedgerPath
 	New-Item -ItemType Directory -Path $directory -Force | Out-Null
 	$temp = Join-Path $directory ('.' + [guid]::NewGuid().ToString() + '.tmp')
@@ -97,20 +97,45 @@ function Write-WorktreeCliLedger($Identity, $Ledger) {
 	$stream = [IO.File]::Open($temp, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
 	try { $stream.Write($bytes, 0, $bytes.Length); $stream.Flush($true) } finally { $stream.Dispose() }
 	try {
-		if (Test-Path -LiteralPath $Identity.LedgerPath -PathType Leaf) { [IO.File]::Replace($temp, $Identity.LedgerPath, [System.Management.Automation.Language.NullString]::Value) }
+		$ledgerExists = Test-Path -LiteralPath $Identity.LedgerPath -PathType Leaf
+		if ($null -ne $DeadlineUtc -and [DateTime]::UtcNow -ge $DeadlineUtc) {
+			throw [TimeoutException]::new('Timed out waiting for WorktreeCli session ledger mutex.')
+		}
+		if ($ledgerExists) { [IO.File]::Replace($temp, $Identity.LedgerPath, [System.Management.Automation.Language.NullString]::Value) }
 		else { [IO.File]::Move($temp, $Identity.LedgerPath) }
 	}
 	finally { if (Test-Path -LiteralPath $temp) { Remove-Item -LiteralPath $temp -Force } }
 }
 
-function Invoke-LedgerTransition($Identity, [scriptblock] $Action, [DateTime] $Deadline = [DateTime]::UtcNow.AddSeconds($script:DefaultWaitSeconds)) {
+function Invoke-LedgerTransition($Identity, [scriptblock] $Action, [DateTime] $Deadline = [DateTime]::UtcNow.AddSeconds($script:DefaultWaitSeconds), [Nullable[DateTime]] $DeadlineUtc = $null) {
 	$mutex = [Threading.Mutex]::new($false, $Identity.MutexName)
 	$held = $false
 	try {
-		$remaining = $Deadline - [DateTime]::UtcNow
-		$milliseconds = [Math]::Max(0, [Math]::Min([int]::MaxValue, [Math]::Ceiling($remaining.TotalMilliseconds)))
-		try { $held = $mutex.WaitOne([int]$milliseconds) } catch [Threading.AbandonedMutexException] { $held = $true }
-		if (-not $held) { throw 'Timed out waiting for WorktreeCli session ledger mutex.' }
+		$waitSliceMs = 25
+		if ($null -ne $DeadlineUtc) {
+			while (-not $held) {
+				if ([DateTime]::UtcNow -ge $DeadlineUtc) {
+					throw [TimeoutException]::new('Timed out waiting for WorktreeCli session ledger mutex.')
+				}
+				$remainingMs = [Math]::Floor(($DeadlineUtc - [DateTime]::UtcNow).TotalMilliseconds)
+				$sliceMs = [int][Math]::Max(0, [Math]::Min($waitSliceMs, $remainingMs))
+				try { $held = $mutex.WaitOne($sliceMs) } catch [Threading.AbandonedMutexException] { $held = $true }
+				if (-not $held -and $sliceMs -eq 0) {
+					throw [TimeoutException]::new('Timed out waiting for WorktreeCli session ledger mutex.')
+				}
+			}
+			if ([DateTime]::UtcNow -ge $DeadlineUtc) {
+				throw [TimeoutException]::new('Timed out waiting for WorktreeCli session ledger mutex.')
+			}
+		}
+		else {
+			do {
+				$remainingMs = [Math]::Floor(($Deadline - [DateTime]::UtcNow).TotalMilliseconds)
+				$sliceMs = [int][Math]::Max(0, [Math]::Min($waitSliceMs, $remainingMs))
+				try { $held = $mutex.WaitOne($sliceMs) } catch [Threading.AbandonedMutexException] { $held = $true }
+			} while (-not $held -and $sliceMs -gt 0 -and [DateTime]::UtcNow -lt $Deadline)
+			if (-not $held) { throw [TimeoutException]::new('Timed out waiting for WorktreeCli session ledger mutex.') }
+		}
 		$ledger = Read-WorktreeCliLedger $Identity
 		if ($null -ne $ledger) { Remove-StaleClaims $ledger }
 		return & $Action $ledger
@@ -131,20 +156,29 @@ function Initialize-WorktreeCliLedger($Identity) {
 
 function Register-WorktreeCliSession {
 	[CmdletBinding()] param([string] $RepositoryRoot, [string] $Owner = [guid]::NewGuid().ToString(), [string] $Label, [string] $Worktree,
-		[int] $WaitSeconds = $script:DefaultWaitSeconds)
-	$identity = Get-WorktreeCliRepositoryIdentity $RepositoryRoot
-	$deadline = [DateTime]::UtcNow.AddSeconds($WaitSeconds)
+		[int] $WaitSeconds = $script:DefaultWaitSeconds, [object] $Identity = $null, [Nullable[DateTime]] $DeadlineUtc = $null)
+	if ($null -ne $DeadlineUtc -and $null -eq $Identity) {
+		throw [ArgumentException]::new('Register-WorktreeCliSession requires -Identity when -DeadlineUtc is supplied.', 'Identity')
+	}
+	if ($null -eq $Identity) { $Identity = Get-WorktreeCliRepositoryIdentity $RepositoryRoot }
+	if ($null -ne $DeadlineUtc -and [DateTime]::UtcNow -ge $DeadlineUtc) {
+		throw [TimeoutException]::new('Timed out waiting for WorktreeCli session ledger mutex.')
+	}
+	$deadline = if ($null -ne $DeadlineUtc) { $DeadlineUtc } else { [DateTime]::UtcNow.AddSeconds($WaitSeconds) }
 	# One mutex-guarded transition: the ledger is created on demand, a duplicate owner is
 	# refused, and the claim is appended. Duplicate worktrees are legal because two transient
 	# operations may run in one worktree at once.
-	Invoke-LedgerTransition $identity {
+	Invoke-LedgerTransition $Identity {
 		param($ledger)
-		if ($null -eq $ledger) { $ledger = Initialize-WorktreeCliLedger $identity }
+		if ($null -ne $DeadlineUtc -and [DateTime]::UtcNow -ge $DeadlineUtc) {
+			throw [TimeoutException]::new('Timed out waiting for WorktreeCli session ledger mutex.')
+		}
+		if ($null -eq $ledger) { $ledger = Initialize-WorktreeCliLedger $Identity }
 		if (@($ledger.sessions | Where-Object { $_.owner -eq $Owner }).Count -ne 0) { throw "WorktreeCli session owner '$Owner' already exists." }
-		$ledger.sessions = @($ledger.sessions) + (New-Claim $Owner $Label $identity.Repository $Worktree)
-		Write-WorktreeCliLedger $identity $ledger
-	} $deadline | Out-Null
-	return [pscustomobject]@{ Owner = $Owner; Identity = $identity; Mode = 'session' }
+		$ledger.sessions = @($ledger.sessions) + (New-Claim $Owner $Label $Identity.Repository $Worktree)
+		Write-WorktreeCliLedger $Identity $ledger $DeadlineUtc
+	} $deadline $DeadlineUtc | Out-Null
+	return [pscustomobject]@{ Owner = $Owner; Identity = $Identity; Mode = 'session' }
 }
 
 function Get-WorktreeCliExclusionStatus {
@@ -190,16 +224,20 @@ function Wait-WorktreeCliSharedQuiescence {
 }
 
 function Unregister-WorktreeCliSession {
-	[CmdletBinding()] param([string] $RepositoryRoot, [string] $Owner, [int] $WaitSeconds = $script:DefaultWaitSeconds)
-	$identity = Get-WorktreeCliRepositoryIdentity $RepositoryRoot
-	$deadline = [DateTime]::UtcNow.AddSeconds($WaitSeconds)
-	Invoke-LedgerTransition $identity {
+	[CmdletBinding()] param([string] $RepositoryRoot, [string] $Owner, [int] $WaitSeconds = $script:DefaultWaitSeconds,
+		[object] $Identity = $null, [Nullable[DateTime]] $DeadlineUtc = $null)
+	if ($null -ne $DeadlineUtc -and $null -eq $Identity) {
+		throw [ArgumentException]::new('Unregister-WorktreeCliSession requires -Identity when -DeadlineUtc is supplied.', 'Identity')
+	}
+	if ($null -eq $Identity) { $Identity = Get-WorktreeCliRepositoryIdentity $RepositoryRoot }
+	$deadline = if ($null -ne $DeadlineUtc) { $DeadlineUtc } else { [DateTime]::UtcNow.AddSeconds($WaitSeconds) }
+	Invoke-LedgerTransition $Identity {
 		param($ledger)
 		if ($null -eq $ledger) { throw 'WorktreeCli exclusion ledger is not initialized.' }
 		$claim = @($ledger.sessions | Where-Object { $_.owner -eq $Owner })
 		if ($claim.Count -ne 1 -or $claim[0].pid -ne $PID -or -not (Test-ClaimProcessLive $claim[0])) { throw "WorktreeCli session release owner mismatch for '$Owner'." }
 		$ledger.sessions = @($ledger.sessions | Where-Object { $_.owner -ne $Owner })
-		Write-WorktreeCliLedger $identity $ledger
+		Write-WorktreeCliLedger $Identity $ledger
 	} $deadline
 }
 

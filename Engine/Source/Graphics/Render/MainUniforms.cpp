@@ -211,7 +211,7 @@ static void PopulateHexShield(shaders::MainLayout& rMainLayout)
 
 // Population counters: one sum over the cells this transaction renders, published once so a render with no renderable
 // cell reads zero.
-static void PublishPopulationCounters(const std::unordered_map<GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<GridCoord>& rActiveCoordinates)
+static void PublishPopulationCounters(std::span<const game::FrameInterpolate> renderInterpolates)
 {
 	if constexpr (!kbProfiling)
 	{
@@ -226,20 +226,16 @@ static void PublishPopulationCounters(const std::unordered_map<GridCoord, game::
 	int64_t iTotalPointLights = 0;
 	int64_t iTotalAreaLights = 0;
 	int64_t iTotalHexShields = 0;
-	for (const GridCoord& rCoordinate : rActiveCoordinates)
+	for (const game::FrameInterpolate& rFrameInterpolate : renderInterpolates)
 	{
-		auto it = rRenderInterpolates.find(rCoordinate);
-		if (it != rRenderInterpolates.end())
-		{
-			iTotalExplosions += it->second.explosions.iCount;
-			iTotalPushers += it->second.pushers.iCount;
-			iTotalBillboards += it->second.billboards.iCount;
-			iTotalPuffs += it->second.puffs.iCount;
-			iTotalSmokeTrails += it->second.smokeTrails.iCount;
-			iTotalPointLights += it->second.pointLights.iCount;
-			iTotalAreaLights += it->second.areaLights.iCount;
-			iTotalHexShields += it->second.hexShields.iCount;
-		}
+		iTotalExplosions += rFrameInterpolate.explosions.iCount;
+		iTotalPushers += rFrameInterpolate.pushers.iCount;
+		iTotalBillboards += rFrameInterpolate.billboards.iCount;
+		iTotalPuffs += rFrameInterpolate.puffs.iCount;
+		iTotalSmokeTrails += rFrameInterpolate.smokeTrails.iCount;
+		iTotalPointLights += rFrameInterpolate.pointLights.iCount;
+		iTotalAreaLights += rFrameInterpolate.areaLights.iCount;
+		iTotalHexShields += rFrameInterpolate.hexShields.iCount;
 	}
 	gpProfileManager->GetCpuCounter(kCpuCounterExplosions).iCount = iTotalExplosions;
 	gpProfileManager->GetCpuCounter(kCpuCounterPushers).iCount = iTotalPushers;
@@ -252,11 +248,11 @@ static void PublishPopulationCounters(const std::unordered_map<GridCoord, game::
 }
 
 // The engine collections begin and end each render transaction ahead of the game's.
-static void BeginFrameInterpolateRender(int64_t iCommandBuffer, const std::unordered_map<GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<GridCoord>& rActiveCoordinates)
+static void BeginFrameInterpolateRender(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates)
 {
-	PublishPopulationCounters(rRenderInterpolates, rActiveCoordinates);
-	ForEachBeginRender(InterpolateTypes {}, iCommandBuffer, rRenderInterpolates, rActiveCoordinates);
-	game::FrameInterpolate::BeginRender(iCommandBuffer, rRenderInterpolates, rActiveCoordinates);
+	PublishPopulationCounters(renderInterpolates);
+	ForEachBeginRender(InterpolateTypes {}, iCommandBuffer, renderInterpolates);
+	game::FrameInterpolate::BeginRender(iCommandBuffer, renderInterpolates);
 }
 
 static void EndFrameInterpolateRender(int64_t iCommandBuffer)
@@ -265,45 +261,29 @@ static void EndFrameInterpolateRender(int64_t iCommandBuffer)
 	game::FrameInterpolate::EndRender(iCommandBuffer);
 }
 
-void RenderFrameMain(int64_t iCommandBuffer, const std::unordered_map<GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<GridCoord>& rActiveCoordinates, GridCoord cameraCoordinate, std::chrono::duration<float> currentTime)
+void RenderFrameMain(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates, const std::vector<GridCoord>& rActiveCoordinates, GridCoord cameraCoordinate, std::chrono::duration<float> currentTime)
 {
 	shaders::MainLayout& rMainLayout = *reinterpret_cast<shaders::MainLayout*>(&gpBufferManager->mMainLayoutUniformBuffers.at(iCommandBuffer).mpMappedMemory[0]);
 	RenderWaterMain(iCommandBuffer, currentTime);
 	RenderLightingMain(iCommandBuffer);
 
-	if (!rRenderInterpolates.contains(cameraCoordinate))
+	if (renderInterpolates.empty())
 	{
 		gpPipelineManager->mpPipelines[kPipelineWater].WriteIndirectBuffer(iCommandBuffer, 0);
 	}
 
 	gpBufferManager->ResetSkinningAllocations(iCommandBuffer);
 
-	BeginFrameInterpolateRender(iCommandBuffer, rRenderInterpolates, rActiveCoordinates);
+	BeginFrameInterpolateRender(iCommandBuffer, renderInterpolates);
 
-	// Render the camera cell first to keep its index at zero.
-	auto RenderFrame = [&](const GridCoord& rCoordinate)
+	for (const game::FrameInterpolate& rFrameInterpolate : renderInterpolates)
 	{
-		auto it = rRenderInterpolates.find(rCoordinate);
-		if (it == rRenderInterpolates.end())
-		{
-			return;
-		}
-		const game::FrameInterpolate& rFrameInterpolate = it->second;
 		// Automatically dispatched main collections
 		ForEachInterpolateRender(InterpolateTypes {}, rFrameInterpolate, iCommandBuffer);
 		game::FrameInterpolate::Render(rFrameInterpolate, iCommandBuffer);
 		// Manually rendered trail collections
 		SmokeTrailsInterpolate::Render(rFrameInterpolate, iCommandBuffer);
 		WindTrailsInterpolate::Render(rFrameInterpolate, iCommandBuffer);
-	};
-	RenderFrame(cameraCoordinate);
-	for (const GridCoord& rCoordinate : rActiveCoordinates)
-	{
-		if (rCoordinate == cameraCoordinate)
-		{
-			continue;
-		}
-		RenderFrame(rCoordinate);
 	}
 
 	EndFrameInterpolateRender(iCommandBuffer);

@@ -39,8 +39,11 @@ At 1/1 timescale the client runs `targetBehindTicks` behind the latest server
 tick, so a server injection reaches the client before the client simulates that
 tick and nothing is re-simulated. To force a rollback and re-simulation, the
 injection must apply on a tick the client has already simulated: slowing the
-timescale shrinks the lag, and pausing until the client's `tailTick` passes the
-server tick guarantees it. Command contracts: the engine
+timescale shrinks the lag, and the client's `tailTick` must already be above the
+server `status.tick` (waiting in pause cannot force `tailTick > status.tick`
+because `Client::ServerRunningNow()` freezes while paused).
+
+Command contracts: the engine
 [server](../../../../.agents/skills/agent-harness/references/command-reference.md#server-commands),
 [client](../../../../.agents/skills/agent-harness/references/command-reference.md#client-commands),
 and shared
@@ -51,10 +54,14 @@ commands, and this project's [server](commands-server.md#server-commands) and
 1. Client `set_log_level {"category":"Network","level":"Debug"}`.
 2. Server `timescale {"faster":false}` once, then poll client `query_profile`
    until `clock.targetBehindTicks` is at most 2 (about 11 s at 1/2).
-3. Server `pause {"paused":true}`; after about 2 s, require the client
+3. Server `pause {"paused":true}`; verify the precondition that the client
    `describe_scene {"includeUnits":false}` `cellStates` row whose `coord` is
-   `[0,0]`, the cell step 4 injects into, to report `tailTick` above the server
-   `status.tick`. [0,0] must also be in the server's `status.activeCoords`.
+   `[0,0]`, the cell step 4 injects into, reports `tailTick` above the server
+   `status.tick` (waiting in pause will not advance `tailTick` past
+   `status.tick`) and that `[0,0]` is in the server's `status.activeCoords`. If
+   the precondition is not met, unpause with `pause {"paused":false}`, restore
+   1/1 with `timescale {"faster":true}`, record that the check was not
+   exercised, and stop (do not continue to step 4).
 4. Server `inject_payload {"entries":[{"coord":[0,0],"type":"SpawnOmni"}]}`;
    require `deferred:true`.
 5. Server `pause {"paused":false}`.

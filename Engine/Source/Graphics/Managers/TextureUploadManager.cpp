@@ -229,7 +229,7 @@ void TextureUploadManager::UploadThread()
 				dimensions = ChunkDimensions
 				{
 					.bCubemap = false,
-					.vkFormat = shaders::kVkFormatElevation,
+					.vkFormat = shaders::kVkFormatTerrainElevationSdf,
 					.iBlockHeight = 1,
 					.iArrayLayers = 1,
 					.iMipLevels = 1,
@@ -439,13 +439,10 @@ void TextureUploadManager::RecordStagingCopies(const LazyChunk& rLazyChunk, cons
 		if (iRemainingMipBytes > iRemainingStaging)
 		{
 			// Partial mip: chunk height must satisfy VUID-vkCmdCopyBufferToImage-imageOffset-07738.
-			// The Vulkan validator interprets minImageTransferGranularity as BLOCK-relative for
-			// compressed formats, so the chunk's BLOCK extent (chunk_pixels / blockHeight) must
-			// be a multiple of granularity.height. For uncompressed (blockHeight == 1) this
-			// degenerates to `granularity.height` pixels per chunk; for BCn (blockHeight == 4)
-			// it scales up to `granularity.height * 4 = 64` pixels per chunk on hardware that
-			// reports granularity.height == 16.
-			int64_t iChunkHeight = std::max(1i64, static_cast<int64_t>(gpInstanceManager->mTransferImageGranularityVkExtent3D.height)) * rDimensions.iBlockHeight;
+			// minImageTransferGranularity is block-relative for compressed formats, and
+			// InstanceManager::SelectQueueFamilies requires (1,1,1) granularity, so each chunk is
+			// one texel row (uncompressed) or one block row (BCn).
+			int64_t iChunkHeight = static_cast<int64_t>(gpInstanceManager->mTransferImageGranularityVkExtent3D.height) * rDimensions.iBlockHeight;
 			int64_t iBytesPerChunk = common::SizeInBytes(rDimensions.vkFormat, iMipWidth, iChunkHeight);
 			int64_t iChunksThatFit = iRemainingStaging / iBytesPerChunk;
 			if (iChunksThatFit == 0)

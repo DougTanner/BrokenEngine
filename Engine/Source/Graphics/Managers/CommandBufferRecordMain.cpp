@@ -11,6 +11,25 @@
 namespace engine
 {
 
+static VkImageBlit MakeAdjacentMipBlit(int64_t iDestinationMip, int64_t iSourceWidth, int64_t iSourceHeight, int64_t iDestinationWidth, int64_t iDestinationHeight)
+{
+	return
+	{
+		.srcSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = static_cast<uint32_t>(iDestinationMip - 1), .baseArrayLayer = 0, .layerCount = 1},
+		.srcOffsets =
+		{
+			{.x = 0, .y = 0, .z = 0},
+			{.x = static_cast<int32_t>(iSourceWidth), .y = static_cast<int32_t>(iSourceHeight), .z = 1},
+		},
+		.dstSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = static_cast<uint32_t>(iDestinationMip), .baseArrayLayer = 0, .layerCount = 1},
+		.dstOffsets =
+		{
+			{.x = 0, .y = 0, .z = 0},
+			{.x = static_cast<int32_t>(iDestinationWidth), .y = static_cast<int32_t>(iDestinationHeight), .z = 1},
+		},
+	};
+}
+
 void CommandBufferRecordMain::Record(int64_t iFramebuffer)
 {
 	CommandBuffers& rCommandBuffers = gpCommandBufferManager->mPerFramebufferCommandBuffers.at(iFramebuffer);
@@ -88,17 +107,69 @@ void CommandBufferRecordMain::RecordLightingDeposit(VkCommandBuffer vkCommandBuf
 		}
 	}
 	vkCmdEndRenderPass(vkCommandBuffer);
-	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerLightingDeposit);
 
-	// Barrier: deposit MRT color attachment writes → spread fragment shader reads
-	VkMemoryBarrier vkDepositToFragmentBarrier
+	// When deposit has multiple mips, generate linear mips 1..L-1 in place from mip 0 (which exited the render pass in
+	// TRANSFER_SRC_OPTIMAL) and return every mip to SHADER_READ_ONLY_OPTIMAL; a 1-mip deposit exits directly in SHADER_READ_ONLY_OPTIMAL.
+	int64_t iMipLevels = rRenderTargetTextures.mpLightingTextures[0].mInfo.iMipLevels;
+	if (iMipLevels > 1)
 	{
-		.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
-		.pNext = nullptr,
-		.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-		.dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
-	};
-	vkCmdPipelineBarrier(vkCommandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 1, &vkDepositToFragmentBarrier, 0, nullptr, 0, nullptr);
+		int64_t iWidth = static_cast<int64_t>(rRenderTargetTextures.mpLightingTextures[0].mInfo.vkExtent3D.width);
+		int64_t iHeight = static_cast<int64_t>(rRenderTargetTextures.mpLightingTextures[0].mInfo.vkExtent3D.height);
+		auto MakeBarrier = [](VkImage vkImage, int64_t iBaseMip, int64_t iLevelCount, VkImageLayout vkOldLayout, VkImageLayout vkNewLayout, VkAccessFlags vkSourceAccess, VkAccessFlags vkDestinationAccess) -> VkImageMemoryBarrier
+		{
+			return
+			{
+				.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+				.pNext = nullptr,
+				.srcAccessMask = vkSourceAccess,
+				.dstAccessMask = vkDestinationAccess,
+				.oldLayout = vkOldLayout,
+				.newLayout = vkNewLayout,
+				.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+				.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+				.image = vkImage,
+				.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = static_cast<uint32_t>(iBaseMip), .levelCount = static_cast<uint32_t>(iLevelCount), .baseArrayLayer = 0, .layerCount = 1},
+			};
+		};
+		auto TransitionDepositMips = [&](int64_t iBaseMip, int64_t iLevelCount, VkImageLayout vkOldLayout, VkImageLayout vkNewLayout, VkAccessFlags vkSourceAccess, VkAccessFlags vkDestinationAccess, VkPipelineStageFlags vkSourceStage, VkPipelineStageFlags vkDestinationStage)
+		{
+			VkImageMemoryBarrier pVkBarriers[3] {};
+			for (int64_t j = 0; j < 3; ++j)
+			{
+				pVkBarriers[j] = MakeBarrier(rRenderTargetTextures.mpLightingTextures[j].mVkImage, iBaseMip, iLevelCount, vkOldLayout, vkNewLayout, vkSourceAccess, vkDestinationAccess);
+			}
+			vkCmdPipelineBarrier(vkCommandBuffer, vkSourceStage, vkDestinationStage, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(std::size(pVkBarriers)), pVkBarriers);
+		};
+
+		TransitionDepositMips(1, iMipLevels - 1, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+		for (int64_t i = 1; i < iMipLevels; ++i)
+		{
+			if (i > 1)
+			{
+				TransitionDepositMips(i - 1, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
+			}
+			int64_t iNextWidth = iWidth / 2;
+			int64_t iNextHeight = iHeight / 2;
+			VkImageBlit vkBlit = MakeAdjacentMipBlit(i, iWidth, iHeight, iNextWidth, iNextHeight);
+			for (const Texture& rTexture : rRenderTargetTextures.mpLightingTextures)
+			{
+				vkCmdBlitImage(vkCommandBuffer, rTexture.mVkImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, rTexture.mVkImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &vkBlit, VK_FILTER_LINEAR);
+			}
+			iWidth = iNextWidth;
+			iHeight = iNextHeight;
+		}
+
+		VkImageMemoryBarrier pVkFinalBarriers[6] {};
+		for (int64_t j = 0; j < 3; ++j)
+		{
+			VkImage vkImage = rRenderTargetTextures.mpLightingTextures[j].mVkImage;
+			pVkFinalBarriers[j * 2] = MakeBarrier(vkImage, 0, iMipLevels - 1, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT);
+			pVkFinalBarriers[j * 2 + 1] = MakeBarrier(vkImage, iMipLevels - 1, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
+		}
+		vkCmdPipelineBarrier(vkCommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, static_cast<uint32_t>(std::size(pVkFinalBarriers)), pVkFinalBarriers);
+	}
+
+	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerLightingDeposit);
 }
 
 void CommandBufferRecordMain::RecordLightingSpreadPipeline(VkCommandBuffer vkCommandBuffer, int64_t iCommandBuffer)
@@ -116,7 +187,7 @@ void CommandBufferRecordMain::RecordLightingSpreadPipeline(VkCommandBuffer vkCom
 	// Phase 1: Radial spread passes (fragment shader with MRT, chained: deposit → spread[0] → spread[1] → ...)
 	gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerLightingSpread);
 	{
-		int64_t iSpreadPassCount = static_cast<int64_t>(gSpreadPassCount.mfCurrent);
+		int64_t iSpreadPassCount = std::ssize(rRenderTargetTextures.mSpreadTextures);
 		VkMemoryBarrier vkSpreadBarrier
 		{
 			.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
@@ -127,15 +198,15 @@ void CommandBufferRecordMain::RecordLightingSpreadPipeline(VkCommandBuffer vkCom
 
 		for (int64_t i = 0; i < iSpreadPassCount; ++i)
 		{
-			int64_t iPassWidth = rRenderTargetTextures.mpSpreadTextures[i][0].mInfo.vkExtent3D.width;
-			int64_t iPassHeight = rRenderTargetTextures.mpSpreadTextures[i][0].mInfo.vkExtent3D.height;
+			int64_t iPassWidth = rRenderTargetTextures.mSpreadTextures.at(i)[0].mInfo.vkExtent3D.width;
+			int64_t iPassHeight = rRenderTargetTextures.mSpreadTextures.at(i)[0].mInfo.vkExtent3D.height;
 			VkClearValue pVkSpreadClearValues[6] {};
 			VkRenderPassBeginInfo vkSpreadRenderPassBeginInfo
 			{
 				.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
 				.pNext = nullptr,
 				.renderPass = rRenderTargetTextures.mSpreadVkRenderPass,
-				.framebuffer = rRenderTargetTextures.mpSpreadVkFramebuffers[i],
+				.framebuffer = rRenderTargetTextures.mSpreadVkFramebuffers.at(i),
 				.renderArea = {.offset = {.x = 0, .y = 0}, .extent = {.width = static_cast<uint32_t>(iPassWidth), .height = static_cast<uint32_t>(iPassHeight)}},
 				.clearValueCount = static_cast<uint32_t>(std::size(pVkSpreadClearValues)),
 				.pClearValues = pVkSpreadClearValues,
@@ -145,7 +216,7 @@ void CommandBufferRecordMain::RecordLightingSpreadPipeline(VkCommandBuffer vkCom
 			// refresh, LOAD_OP_CLEAR zeroes all 6 attachments, matching a gather over an all-zero deposit.
 			// LightingSpread.frag reads only the pass index (.z).
 			vkCmdBeginRenderPass(vkCommandBuffer, &vkSpreadRenderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
-			gpPipelineManager->mpSpreadPipelines[i].RecordDrawIndirect(iCommandBuffer, vkCommandBuffer, {0.0f, 0.0f, static_cast<float>(i), 0.0f});
+			gpPipelineManager->mSpreadPipelines.at(i).RecordDrawIndirect(iCommandBuffer, vkCommandBuffer, {0.0f, 0.0f, static_cast<float>(i), 0.0f});
 			vkCmdEndRenderPass(vkCommandBuffer);
 
 			// Barrier between spread passes (color attachment write → fragment shader read for next pass)
@@ -415,21 +486,7 @@ void CommandBufferRecordMain::RecordWaterFft(VkCommandBuffer vkCommandBuffer, in
 			}
 			int64_t iSourceWidth = piBaseWidths[i] >> (iMip - 1);
 			int64_t iDestinationWidth = piBaseWidths[i] >> iMip;
-			VkImageBlit vkBlit
-			{
-				.srcSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = static_cast<uint32_t>(iMip - 1), .baseArrayLayer = 0, .layerCount = 1},
-				.srcOffsets =
-				{
-					{.x = 0, .y = 0, .z = 0},
-					{.x = static_cast<int32_t>(iSourceWidth), .y = static_cast<int32_t>(iSourceWidth), .z = 1},
-				},
-				.dstSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = static_cast<uint32_t>(iMip), .baseArrayLayer = 0, .layerCount = 1},
-				.dstOffsets =
-				{
-					{.x = 0, .y = 0, .z = 0},
-					{.x = static_cast<int32_t>(iDestinationWidth), .y = static_cast<int32_t>(iDestinationWidth), .z = 1},
-				},
-			};
+			VkImageBlit vkBlit = MakeAdjacentMipBlit(iMip, iSourceWidth, iSourceWidth, iDestinationWidth, iDestinationWidth);
 			VkImage pVkPair[2] = {rTextures.mpWaterFftDisplacementTextures[i].mVkImage, rTextures.mpWaterFftDerivativesTextures[i].mVkImage};
 			for (VkImage vkImage : pVkPair)
 			{
@@ -505,37 +562,7 @@ void CommandBufferRecordMain::RecordWaterFoam(VkCommandBuffer vkCommandBuffer, i
 		TransitionHistory(i - 1, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
 		int64_t iNextWidth = std::max(1i64, iWidth / 2);
 		int64_t iNextHeight = std::max(1i64, iHeight / 2);
-		VkImageBlit vkBlit
-		{
-			.srcSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = static_cast<uint32_t>(i - 1), .baseArrayLayer = 0, .layerCount = 1},
-			.srcOffsets =
-			{
-				{
-					.x = 0,
-					.y = 0,
-					.z = 0,
-				},
-				{
-					.x = static_cast<int32_t>(iWidth),
-					.y = static_cast<int32_t>(iHeight),
-					.z = 1,
-				},
-			},
-			.dstSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = static_cast<uint32_t>(i), .baseArrayLayer = 0, .layerCount = 1},
-			.dstOffsets =
-			{
-				{
-					.x = 0,
-					.y = 0,
-					.z = 0,
-				},
-				{
-					.x = static_cast<int32_t>(iNextWidth),
-					.y = static_cast<int32_t>(iNextHeight),
-					.z = 1,
-				},
-			},
-		};
+		VkImageBlit vkBlit = MakeAdjacentMipBlit(i, iWidth, iHeight, iNextWidth, iNextHeight);
 		vkCmdBlitImage(vkCommandBuffer, rHistory.mVkImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, rHistory.mVkImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &vkBlit, VK_FILTER_LINEAR);
 		TransitionHistory(i - 1, 1, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, kVkHistoryReadStages);
 		iWidth = iNextWidth;

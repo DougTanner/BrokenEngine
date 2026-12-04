@@ -110,7 +110,8 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 	rGlobalLayout.fCombineShoulderOutputStart = fCombineShoulderStart;
 	rGlobalLayout.fCombineShoulderExponentCoefficient = -fCombineContrast / (fCombineMaxBrightness - fCombineShoulderStart);
 
-	float fPassCount = gSpreadPassCount.mfCurrent;
+	int64_t iActivePassCount = std::ssize(gpTextureManager->mRenderTargetTextures.mSpreadTextures);
+	float fPassCount = static_cast<float>(iActivePassCount);
 	float fPassNormalization = std::lerp(1.0f, 1.0f / fPassCount, gCombinePassNormalize.mfCurrent);
 	float fPassScale = std::pow(fPassCount, -gCombineExposurePassScale.mfCurrent);
 	float fCombinePassNormalizationScale = fPassNormalization * fPassScale;
@@ -125,7 +126,6 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 	float fSpreadDistanceFalloffStart = gSpreadDistanceFalloff.mfCurrent;
 	float fSpreadDistanceFalloffEnd = gSpreadDistanceFalloffEnd.mfCurrent;
 
-	int64_t iActivePassCount = gSpreadPassCount.Get<int64_t>();
 	float fPassFractionDenominator = static_cast<float>(std::max(iActivePassCount - 1, 1i64));
 	const CurveData& rCombineCurve = gbUseCombineCurveNew ? gCombineCurveNew : gCombineCurveOld;
 	for (int64_t i = 0; i < iActivePassCount; ++i)
@@ -146,7 +146,7 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 			float fDirectionCount = static_cast<float>(uiDirectionCount);
 			float fRingFalloff = 1.0f - fDistanceFalloff * (static_cast<float>(j + 1) / fRingCount);
 
-			// Expected per-ring sum of DirectionalSpreadWeight: exact discrete ring normalization sums to N / pi for every N >= 4.
+			// Expected per-ring sum of per-lobe directional weights: kRingConstants.zw normalizes each cardinal lobe to N / pi for kuiMinRingDirectionCount through kuiMaxRingDirectionCount.
 			float fDirectionSum = fDirectionCount / XM_PI;
 			fWeightSum += std::lerp(fDirectionCount, fDirectionSum, fDirectionality) * fRingFalloff;
 		}
@@ -168,11 +168,11 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 	rGlobalLayout.fSpreadAccumulationDecayStart = gSpreadAccumulationDecay.mfCurrent;
 	rGlobalLayout.fSpreadDistanceFalloffStart = fSpreadDistanceFalloffStart;
 	rGlobalLayout.fSpreadOutputCompressStart = gSpreadOutputCompress.mfCurrent;
-	rGlobalLayout.fSpreadPassCount = gSpreadPassCount.mfCurrent;
+	rGlobalLayout.fSpreadPassCount = fPassCount;
 
 	// Spread End (interpolation targets for last spread pass)
 	rGlobalLayout.fSpreadDirectionalityEnd = fSpreadDirectionalityEnd;
-	rGlobalLayout.fSpreadDistanceEnd = engine::LerpAtHeight(engine::gpCamera->RenderFraming(), gSpreadDistanceEnd);
+	rGlobalLayout.fSpreadDistanceEnd = gSpreadDistanceEnd.mfCurrent;
 	rGlobalLayout.fSpreadDecayEnd = gSpreadDecayEnd.mfCurrent;
 	rGlobalLayout.fSpreadAccumulationDecayEnd = gSpreadAccumulationDecayEnd.mfCurrent;
 	rGlobalLayout.fSpreadDistanceFalloffEnd = fSpreadDistanceFalloffEnd;
@@ -330,10 +330,10 @@ void RenderLightingSpreadIndirect(int64_t iCommandBuffer)
 {
 	int64_t iInstanceCount = (gbLightingRefreshFrame && gpPipelineManager->mDynamicPipelines.HasLightingDeposits()) ? 1 : 0;
 
-	// Update all kiMaxSpreadPasses pipelines because the recorded Main command buffer selects the active passes.
-	// CreateHostVisibleIndirectBuffer zeroes slots during pipeline recreation, so recorded passes need their instance counts restored.
+	// Update all active spread pipelines because CreateHostVisibleIndirectBuffer zeroes slots during pipeline recreation,
+	// so recorded passes need their instance counts restored.
 	// Write only iCommandBuffer's framebuffer slot; the other slots may still be in use by the GPU.
-	for (Pipeline& rPipeline : gpPipelineManager->mpSpreadPipelines)
+	for (Pipeline& rPipeline : gpPipelineManager->mSpreadPipelines)
 	{
 		rPipeline.WriteIndirectBuffer(iCommandBuffer, iInstanceCount);
 	}

@@ -34,8 +34,9 @@ inline constexpr float kfFighterMaxSpeed = 45.0f;
 
 inline constexpr float kfFighterClimbRate = kfFighterMaxSpeed * kfShipClimbSpeedFraction;
 inline constexpr float kfFighterVerticalAcceleration = kfFighterClimbRate * 2.0f;
-inline constexpr float kfFighterTerrainLookaheadTime = 1.0f;
-inline constexpr int64_t kiFighterTerrainLookaheadSamples = 8;
+inline constexpr float kfFighterTerrainLookaheadTime = 4.0f;
+inline constexpr int64_t kiFighterTerrainLookaheadSamples = 32;
+inline constexpr float kfFighterBlockerLookaheadTime = 1.0f;
 inline constexpr float kfFighterBlockerVerticalMargin = 2.0f;
 // Render-only nose pitch in radians at the full climb rate.
 inline constexpr float kfFighterClimbTilt = 0.35f;
@@ -146,9 +147,9 @@ struct FightersInterpolate : public engine::Collection<FightersInterpolate, engi
 #if defined(BT_CLIENT)
 	static void GraphicsResources();
 
-	static void BeginRender(int64_t iCommandBuffer, const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates);
+	static void BeginRender(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates);
 	// Requests the textures of each controller's model pipeline that has a row in an active cell.
-	static void RequestTextures(const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates);
+	static void RequestTextures(std::span<const game::FrameInterpolate> renderInterpolates);
 	static void Render(const FrameInterpolate& __restrict rFrameInterpolate, int64_t iCommandBuffer);
 #endif // BT_CLIENT
 };
@@ -157,7 +158,7 @@ using fighter_t = engine::Id<FightersInterpolate>;
 
 struct FightersPostRender : public engine::Collection<FightersPostRender>
 {
-	static constexpr int64_t kiVersion = 13;
+	static constexpr int64_t kiVersion = 14;
 
 	// Simulation keeps the beam countdown finite and at most kFighterBeamCooldown; the floor is only finite because a
 	// fighter with no target counts down without a clamp. Written as one range test so NaN and both infinities fail it too.
@@ -174,12 +175,17 @@ struct FightersPostRender : public engine::Collection<FightersPostRender>
 
 	// Reject a value the simulation never produces as a corrupt stream: NaN or +inf health never dies, a NaN or +inf
 	// beam countdown never fires and one above the cooldown delays the shot past it, vertical speed stays within
-	// kfFighterClimbRate, and damage direction is zero or unit length so death knockback stays finite and bounded.
+	// kfFighterClimbRate, damage direction is zero or unit length so death knockback stays finite and bounded, and only
+	// fleet Fighters carry ShipFlags::kLaunching.
 	static void PostRead(const FightersPostRender& rCurrent)
 	{
 		for (int64_t i = 0; i < rCurrent.iCount; ++i)
 		{
 			ValidateShipPostRenderPostRead(rCurrent, i);
+			if ((rCurrent.pFlags[i] & ShipFlags::kLaunching) && rCurrent.pController[i] != ShipController::kFleet)
+			{
+				throw std::ios_base::failure("FightersPostRender pFlags");
+			}
 			if (!IsBeamFireTimeInRange(rCurrent.pNextBeamFireTimes[i].count()))
 			{
 				throw std::ios_base::failure("FightersPostRender pNextBeamFireTimes");

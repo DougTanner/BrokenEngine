@@ -74,20 +74,14 @@ static void XM_CALLCONV RenderCombatAim(const FrameInterpolate& rFrameInterpolat
 	}
 }
 
-void OmnisInterpolate::RequestTextures(const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates)
+void OmnisInterpolate::RequestTextures(std::span<const game::FrameInterpolate> renderInterpolates)
 {
 	std::array<bool, kiPipelineCount> bPresent {};
-	for (const engine::GridCoord& rCoordinate : rActiveCoordinates)
+	for (const game::FrameInterpolate& rFrameInterpolate : renderInterpolates)
 	{
-		auto it = rRenderInterpolates.find(rCoordinate);
-		if (it == rRenderInterpolates.end())
-		{
-			continue;
-		}
-
 		// The interpolated rows align with the snapshot they were interpolated from, which holds each row's controller.
-		const OmnisPostRender& rPostRender = *gpGame->RenderFrame(rCoordinate).postRender.pOmnis;
-		for (int64_t i = 0; i < it->second.pOmnis->iCount; ++i)
+		const OmnisPostRender& rPostRender = *gpGame->RenderFrame(rFrameInterpolate.renderBasis.coordinate).postRender.pOmnis;
+		for (int64_t i = 0; i < rFrameInterpolate.pOmnis->iCount; ++i)
 		{
 			bPresent[std::to_underlying(rPostRender.pController[i])] = true;
 		}
@@ -163,11 +157,11 @@ static int64_t RenderPipeline(const OmnisInterpolate& __restrict rCurrent, const
 	return iInstance;
 }
 
-void OmnisInterpolate::BeginRender(int64_t iCommandBuffer, const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates)
+void OmnisInterpolate::BeginRender(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates)
 {
 	engine::ScopedCpuProfile scopedCpuProfile(game::kCpuTimerRenderOmnis);
 
-	int64_t iTotalCapacity = engine::AccumulateRenderCapacity(rRenderInterpolates, rActiveCoordinates, [](const game::FrameInterpolate& rInterpolate) -> const OmnisInterpolate&
+	int64_t iTotalCapacity = engine::AccumulateRenderCapacity(renderInterpolates, [](const game::FrameInterpolate& rInterpolate) -> const OmnisInterpolate&
 	{
 		return *rInterpolate.pOmnis;
 	});
@@ -178,17 +172,16 @@ void OmnisInterpolate::BeginRender(int64_t iCommandBuffer, const std::unordered_
 		engine::gpPipelineManager->mDynamicPipelines.RenderModelPipelines(kuiPipelineCrcs[i], kpcPipelineNames[i], iCommandBuffer, iTotalCapacity, [&](shaders::ModelLayout* pLayouts)
 		{
 			int64_t iCount = 0;
-			for (const engine::GridCoord& rCoordinate : rActiveCoordinates)
+			for (const game::FrameInterpolate& rFrameInterpolate : renderInterpolates)
 			{
-				auto it = rRenderInterpolates.find(rCoordinate);
-				if (it == rRenderInterpolates.end() || it->second.pOmnis->iCount == 0)
+				if (rFrameInterpolate.pOmnis->iCount == 0)
 				{
 					continue;
 				}
 
 				// The interpolated rows align with the snapshot they were interpolated from, which holds each row's controller.
-				const Frame& rRenderFrame = gpGame->RenderFrame(rCoordinate);
-				iCount += RenderPipeline(*it->second.pOmnis, *rRenderFrame.postRender.pOmnis, it->second.renderBasis, i, pLayouts + iCount, iCommandBuffer);
+				const Frame& rRenderFrame = gpGame->RenderFrame(rFrameInterpolate.renderBasis.coordinate);
+				iCount += RenderPipeline(*rFrameInterpolate.pOmnis, *rRenderFrame.postRender.pOmnis, rFrameInterpolate.renderBasis, i, pLayouts + iCount, iCommandBuffer);
 			}
 			return iCount;
 		});

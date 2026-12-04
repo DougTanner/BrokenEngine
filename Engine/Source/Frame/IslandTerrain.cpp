@@ -146,13 +146,16 @@ void IslandTerrain::WaitForElevationMaps()
 {
 	gpFileManager->mpPackChunks->WaitForChunks(mIslandCrcsSorted);
 
+	float fMinimumNegatedShoreDistance = DirectX::PackedVector::XMConvertHalfToFloat(DirectX::PackedVector::XMConvertFloatToHalf(-common::kfShoreSdfMaxMeters));
+	float fMaximumNegatedShoreDistance = DirectX::PackedVector::XMConvertHalfToFloat(DirectX::PackedVector::XMConvertFloatToHalf(-common::kfShoreSdfMinInlandMeters));
+
 	const std::unordered_map<common::crc_t, LazyChunk>& rChunkMap = gpFileManager->mpPackChunks->mLazyChunkMap;
 	for (auto& [rCrc, rTemplate] : mIslands)
 	{
 		const LazyChunk& rLazyChunk = rChunkMap.at(rCrc);
 		const common::IslandHeader& rIslandHeader = rLazyChunk.header.islandHeader;
 
-		// Chunk payload layout (set by ExportIsland::Export): [heightmap R16 halfs][float2 mesh positions][uint32 mesh indices]
+		// Chunk payload layout (set by ExportIsland::Export): [heightmap RG16 halfs (R=elevation, G=-shoreSdf)][float2 mesh positions][uint32 mesh indices]
 		// [int32 thumbnail width, height][RGBA8 thumbnail][float2 valid-area hull verts].
 		// Validate every count from the pack header before forming payload pointers.
 		// Island chunks are compressed, so iDataSize is the decompressed payload extent, which must describe the
@@ -163,12 +166,13 @@ void IslandTerrain::WaitForElevationMaps()
 			throw std::ios_base::failure("IslandTerrain::WaitForElevationMaps");
 		}
 
+		static constexpr int64_t kiHeightmapTexelBytes = 2 * static_cast<int64_t>(sizeof(uint16_t));
 		int64_t iBytesRemaining = rLazyChunk.iDataSize;
-		if (rIslandHeader.iHeightmapWidth > iBytesRemaining / static_cast<int64_t>(sizeof(uint16_t)) / rIslandHeader.iHeightmapHeight)
+		if (rIslandHeader.iHeightmapWidth > iBytesRemaining / kiHeightmapTexelBytes / rIslandHeader.iHeightmapHeight)
 		{
 			throw std::ios_base::failure("IslandTerrain::WaitForElevationMaps");
 		}
-		int64_t iHeightmapBytes = static_cast<int64_t>(rIslandHeader.iHeightmapWidth) * rIslandHeader.iHeightmapHeight * static_cast<int64_t>(sizeof(uint16_t));
+		int64_t iHeightmapBytes = static_cast<int64_t>(rIslandHeader.iHeightmapWidth) * rIslandHeader.iHeightmapHeight * kiHeightmapTexelBytes;
 		iBytesRemaining -= iHeightmapBytes;
 
 		auto ConsumeSection = [&iBytesRemaining](int64_t iElementCount, int64_t iElementBytes)
@@ -202,7 +206,18 @@ void IslandTerrain::WaitForElevationMaps()
 			throw std::ios_base::failure("IslandTerrain::WaitForElevationMaps");
 		}
 
-		rTemplate.puiHeightmapHalf = reinterpret_cast<const uint16_t*>(rLazyChunk.pData.get());
+		const uint16_t* puiHeightmapHalf = reinterpret_cast<const uint16_t*>(rLazyChunk.pData.get());
+		int64_t iHeightmapTexels = static_cast<int64_t>(rIslandHeader.iHeightmapWidth) * rIslandHeader.iHeightmapHeight;
+		for (int64_t iTexel = 0; iTexel < iHeightmapTexels; ++iTexel)
+		{
+			float fNegatedShoreDistance = DirectX::PackedVector::XMConvertHalfToFloat(puiHeightmapHalf[iTexel * 2 + 1]);
+			if (!std::isfinite(fNegatedShoreDistance) || fNegatedShoreDistance < fMinimumNegatedShoreDistance || fNegatedShoreDistance > fMaximumNegatedShoreDistance)
+			{
+				throw std::ios_base::failure("IslandTerrain::WaitForElevationMaps");
+			}
+		}
+
+		rTemplate.puiHeightmapHalf = puiHeightmapHalf;
 		rTemplate.iHeightmapWidth = rIslandHeader.iHeightmapWidth;
 		rTemplate.iHeightmapHeight = rIslandHeader.iHeightmapHeight;
 		rTemplate.iMeshVertexCount = rIslandHeader.iMeshVertexCount;
@@ -229,11 +244,11 @@ void IslandTerrain::WaitForElevationMaps()
 	ScopedBootTimer scopedTimer(kBootTimerIslands);
 	for (auto& [rCrc, rTemplate] : mIslands)
 	{
-		// BuildNavContour consumes full-precision floats; dequantize the R16 heightmap into a transient
-		// boot buffer (one template at a time, freed each iteration).
+		// BuildNavContour consumes full-precision floats; dequantize the R channel of the RG16 heightmap into a
+		// transient boot buffer (one template at a time, freed each iteration).
 		int64_t iHeightmapTexels = static_cast<int64_t>(rTemplate.iHeightmapWidth) * static_cast<int64_t>(rTemplate.iHeightmapHeight);
 		std::vector<float> heightmapFloats(static_cast<size_t>(iHeightmapTexels));
-		DirectX::PackedVector::XMConvertHalfToFloatStream(heightmapFloats.data(), sizeof(float), rTemplate.puiHeightmapHalf, sizeof(uint16_t), static_cast<size_t>(iHeightmapTexels));
+		DirectX::PackedVector::XMConvertHalfToFloatStream(heightmapFloats.data(), sizeof(float), rTemplate.puiHeightmapHalf, 2 * sizeof(uint16_t), static_cast<size_t>(iHeightmapTexels));
 		rTemplate.navContours.resize(static_cast<size_t>(miNavigationGraphCount));
 		for (const auto& [i, rGraph] : std::views::enumerate(navigationGraphs))
 		{
@@ -273,7 +288,7 @@ static bool SamplePlacementHeightmap(float fDeltaX, float fDeltaY, float fCosine
 	iX = std::clamp(iX, 0i64, static_cast<int64_t>(iHeightmapWidth - 1));
 	iY = std::clamp(iY, 0i64, static_cast<int64_t>(iHeightmapHeight - 1));
 
-	rfSample = DirectX::PackedVector::XMConvertHalfToFloat(puiHeightmapHalf[iY * iHeightmapWidth + iX]);
+	rfSample = DirectX::PackedVector::XMConvertHalfToFloat(puiHeightmapHalf[(iY * iHeightmapWidth + iX) * 2]);
 	return true;
 }
 

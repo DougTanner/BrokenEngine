@@ -500,9 +500,10 @@ bool FightersPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rInfo)
 	rCurrentPostRender.pOrders[iIndex] = rInfo.orders;
 	// Flags describe reactions to the previous frame, so each spawned row starts from defaults. Entering a cell is a
 	// fresh spawn for navigation, cross-cell transfers included: a flagship navigates to an island destination and every
-	// other row starts roaming.
+	// other row starts roaming. Genuine fleet launches ignore capital-ship blockers until clear in the spawn cell.
 	ShipFlags_t spawnFlags {};
 	SetNavigationDirection(spawnFlags, (rInfo.orders & ShipOrders::kIsFlagship) ? 6i64 : -1i64);
+	spawnFlags.Set(ShipFlags::kLaunching, !rInfo.bTransfer && rInfo.eController == ShipController::kFleet);
 	rCurrentPostRender.pFlags[iIndex] = spawnFlags;
 	rCurrentPostRender.pVecVelocities[iIndex] = rInfo.bTransfer ? rInfo.vecVelocity : XMVectorSetZ(rInfo.vecVelocity, 0.0f);
 	rCurrentPostRender.pVecDamageDirections[iIndex] = XMVectorZero();
@@ -552,7 +553,7 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 	std::span<const NavigationBlockerBoard::Blocker> blockers(blockerBoard.mBlockers.mpData, static_cast<size_t>(blockerBoard.miBlockerCount));
 	float fMaximumDeltaSpeed = kfFighterVerticalAcceleration * fDeltaTime;
 	float fCaptureDistance = fMaximumDeltaSpeed * fDeltaTime;
-	float fTickLookaheadFraction = fDeltaTime / kfFighterTerrainLookaheadTime;
+	float fTickLookaheadFraction = fDeltaTime / kfFighterBlockerLookaheadTime;
 
 	for (int64_t i = 0; i < rCurrent.iCount; ++i)
 	{
@@ -688,6 +689,7 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 
 			float fBlockerFloor = -std::numeric_limits<float>::max();
 			float fBlockerLookaheadHeight = -std::numeric_limits<float>::max();
+			bool bInsideBlocker = false;
 			if (!blockers.empty())
 			{
 				const engine::CollisionHitbox& rFighterShapeHitbox = gShipHitboxShapes[std::to_underlying(ShipType::kFighter)][std::to_underlying(rPrevious.pController[i])].hitbox;
@@ -703,14 +705,18 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 
 					XMFLOAT3A f3Delta
 					{
-						kfFighterTerrainLookaheadTime * (fFighterVelocityX - rBlocker.f2Velocity.x),
-						kfFighterTerrainLookaheadTime * (fFighterVelocityY - rBlocker.f2Velocity.y),
+						kfFighterBlockerLookaheadTime * (fFighterVelocityX - rBlocker.f2Velocity.x),
+						kfFighterBlockerLookaheadTime * (fFighterVelocityY - rBlocker.f2Velocity.y),
 						0.0f,
 					};
 					float fEnter = 0.0f;
 					float fExit = 1.0f;
 					if (common::ClipSegmentToPrism(f3Start, f3Delta, rBlocker.pf2Box, 0.0f, 0.0f, fEnter, fExit))
 					{
+						if (fEnter == 0.0f)
+						{
+							bInsideBlocker = true;
+						}
 						float fClearanceHeight = rBlocker.fTopZ - rFighterShapeHitbox.fMinimumZ + kfFighterBlockerVerticalMargin;
 						fBlockerLookaheadHeight = std::max(fBlockerLookaheadHeight, fClearanceHeight);
 						if (fEnter <= fTickLookaheadFraction)
@@ -718,6 +724,18 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 							fBlockerFloor = std::max(fBlockerFloor, fClearanceHeight);
 						}
 					}
+				}
+			}
+			if (flags & ShipFlags::kLaunching)
+			{
+				if (bInsideBlocker)
+				{
+					fBlockerFloor = -std::numeric_limits<float>::max();
+					fBlockerLookaheadHeight = -std::numeric_limits<float>::max();
+				}
+				else
+				{
+					flags.Set(ShipFlags::kLaunching, false);
 				}
 			}
 

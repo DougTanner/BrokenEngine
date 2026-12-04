@@ -139,20 +139,19 @@ SOA layout change.
   state needed per tick or owning frame rows is a client-only collection
   (`../AGENTS.md` `## Simulation and Visual State`).
 - Renderable collections use three phases. `BeginRender` sizes the GPU buffer
-  once, from `AccumulateRenderCapacity()` summed over every active grid cell;
-  `Render` fills it per cell; `EndRender` publishes Rendered counters and writes
-  the indirect draw count. Sizing from a single cell's count overflows the
-  buffer as soon as a second cell activates. `kbManualRender` collections opt
-  out and own their own path. A model-pipeline collection instead fills and
-  publishes in `BeginRender`, with one `DynamicPipelines::RenderModelPipelines`
-  call per pipeline over every active cell, and has no `EndRender`. A
+  once using `AccumulateRenderCapacity` with `renderInterpolates`; `Render`
+  fills it per cell; `EndRender` publishes Rendered counters and writes the
+  indirect draw count. Sizing from a single cell's count can overflow the buffer
+  once a second cell is rendered. `kbManualRender` collections opt out and own
+  their own path. A model-pipeline collection instead fills and publishes in
+  `BeginRender`, with one `DynamicPipelines::RenderModelPipelines` call per
+  pipeline over every cell in `renderInterpolates`, and has no `EndRender`. A
   collection that draws a model pipeline also declares a static
-  `RequestTextures(rRenderInterpolates, rActiveCoordinates)` beside
-  `BeginRender` that calls `DynamicPipelines::RequestModelPipelineTextures` for
-  each pipeline a row in an active cell would draw, writing nothing to the GPU,
-  so a type that first appears behind the map starts loading its textures while
-  the world is hidden;
-  `../../../../Documents/Architecture/FrameUpdatePipeline.md` owns the
+  `RequestTextures(renderInterpolates)` beside `BeginRender` that calls
+  `DynamicPipelines::RequestModelPipelineTextures` for each pipeline a row in
+  `renderInterpolates` would draw, writing nothing to the GPU, so a type that
+  first appears behind the map starts loading its textures while the world is
+  hidden; `../../../../Documents/Architecture/FrameUpdatePipeline.md` owns the
   world-hidden step that runs it. A missed hook only defers that request to the
   first world frame.
 

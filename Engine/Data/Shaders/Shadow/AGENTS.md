@@ -6,10 +6,12 @@ Two independent compute chains post-process top-down (orthographic,
 world-XY-mapped) shadow data for the RTS camera. The terrain chain ray-marches
 sun occlusion, runs horizontal and vertical Gaussian blur, temporally resolves
 the final result, then refreshes distinct history storage. The object chain
-separately blurs its `kVkFormatObjectShadows` top-down object-coverage raster,
-whose coverage is combined by MAX blending during rasterization. Terrain and
-water read object-shadow R for their own shading, and smoke blending uses it as
-`../Smoke/AGENTS.md` describes.
+separately blurs its dual-channel `kVkFormatObjectShadows` top-down
+object-coverage raster (`../ShaderLayoutsBase.h` owns the channel assignments),
+whose channels combine independently by MAX blending during rasterization.
+Terrain and water read object-shadow R for their own shading; smoke blending
+(`../Smoke/AGENTS.md`) and model shading (`../Model/AGENTS.md`) own their
+channel usage.
 
 When the object chain refreshes is owned by Render
 (`../../../Source/Graphics/Render/AGENTS.md` `## Ordering and Publication`).

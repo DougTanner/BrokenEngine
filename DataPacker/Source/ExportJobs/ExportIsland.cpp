@@ -18,6 +18,7 @@ static_assert(std::string_view(kpcIslandNormals).ends_with(TextureIntermediateSu
 struct ExportedIsland
 {
 	std::vector<float> cpuHeightmapData;
+	std::vector<float> cpuNegatedShoreDistanceData; // Negated signed distance to shore (-shoreSdf) for VK_BLEND_OP_MAX compositing.
 	std::vector<float> cpuMeshPositions;   // float2 XY pairs in island-local meters (origin at center). Z is discarded — Terrain.vert re-derives it from the elevation sampler.
 	std::vector<uint32_t> cpuMeshIndices;
 	std::vector<float> cpuValidAreaVertices;   // float2 XY pairs in island-local meters (origin at center) — CCW convex hull of pixels at or above the underwater mask threshold.
@@ -38,6 +39,34 @@ struct ExportedIsland
 };
 
 constexpr int64_t kiJpegSidecarQuality = 90;
+
+// Negates shoreSdf for VK_BLEND_OP_MAX compositing and tapers offshore texels (shoreSdf > 0) toward
+// -common::kfShoreSdfMaxMeters over an outer border margin so crop edges match the render-target clear.
+// Inland texels (shoreSdf <= 0) stay untapered.
+static void NegateAndTaperShoreDistanceEdges(std::span<float> shoreDistance, int64_t iWidth, int64_t iHeight, float fMetersPerTexel)
+{
+	static constexpr float kfShoreDistanceEdgeTaperMeters = 2.0f;
+
+	for (int64_t iY = 0; iY < iHeight; ++iY)
+	{
+		for (int64_t iX = 0; iX < iWidth; ++iX)
+		{
+			float& rfValue = shoreDistance[iY * iWidth + iX];
+			float fShoreDistance = rfValue;
+			float fNegatedShoreDistance = 0.0f - fShoreDistance;
+			if (fShoreDistance > 0.0f)
+			{
+				float fEdgeDistanceMeters = static_cast<float>(std::min({iX, iY, iWidth - 1 - iX, iHeight - 1 - iY})) * fMetersPerTexel;
+				if (fEdgeDistanceMeters < kfShoreDistanceEdgeTaperMeters)
+				{
+					float fT = Smoothstep(0.0f, kfShoreDistanceEdgeTaperMeters, fEdgeDistanceMeters);
+					fNegatedShoreDistance = std::lerp(-common::kfShoreSdfMaxMeters, fNegatedShoreDistance, fT);
+				}
+			}
+			rfValue = fNegatedShoreDistance;
+		}
+	}
+}
 
 
 // Convex hull (Andrew's monotone chain) of the island's valid area — the pixels at or above
@@ -385,8 +414,8 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 {
 	// Source geometry is canonical; raw cache textures are read only for an authorized encode.
 	BakedDimensions baked = ReadBakedDimensions(rInputPath);
-	if (baked.iFullTexturePixels <= 0 || !std::in_range<int32_t>(baked.iFullTexturePixels) || baked.iCropX < 0
-	 || baked.iCropY < 0 || baked.iCropWidth <= 0 || baked.iCropHeight <= 0 || !std::in_range<int32_t>(baked.iCropWidth)
+	if (baked.iFullTexturePixels <= 0 || !std::in_range<int32_t>(baked.iFullTexturePixels) || baked.iCropX < 0 || baked.iCropY < 0
+	 || baked.iCropWidth < 2 * kiElevationDivisor || baked.iCropHeight < 2 * kiElevationDivisor || !std::in_range<int32_t>(baked.iCropWidth)
 	 || !std::in_range<int32_t>(baked.iCropHeight) || baked.iCropWidth % kiElevationDivisor != 0
 	 || baked.iCropHeight % kiElevationDivisor != 0 || baked.iCropX > std::numeric_limits<int64_t>::max() - baked.iCropWidth
 	 || baked.iCropY > std::numeric_limits<int64_t>::max() - baked.iCropHeight || baked.iCropX + baked.iCropWidth > baked.iFullTexturePixels
@@ -413,6 +442,16 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 	rOut.fWorldElevationMeters = baked.fElevationMeters;
 	int64_t iElevationWidth = baked.iCropWidth / kiElevationDivisor;
 	int64_t iElevationHeight = baked.iCropHeight / kiElevationDivisor;
+	float fMetersPerTexelX = baked.fWidthMeters / static_cast<float>(iElevationWidth);
+	float fMetersPerTexelY = baked.fHeightMeters / static_cast<float>(iElevationHeight);
+	float fScaledMetersPerTexel = rOut.fWorldFootprintXMeters / static_cast<float>(iElevationWidth);
+	float fPitchTolerance = 1.0e-5f * std::max(fMetersPerTexelX, fMetersPerTexelY);
+	if (!std::isfinite(fMetersPerTexelX) || fMetersPerTexelX <= 0.0f || !std::isfinite(fMetersPerTexelY) || fMetersPerTexelY <= 0.0f
+	 || std::abs(fMetersPerTexelX - fMetersPerTexelY) > fPitchTolerance || !std::isfinite(rOut.fWorldFootprintXMeters)
+	 || !std::isfinite(rOut.fWorldFootprintYMeters) || !std::isfinite(fScaledMetersPerTexel) || fScaledMetersPerTexel <= 0.0f)
+	{
+		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid or unequal texel pitch: {}x{} m/texel (scaled {} m/texel).", rInputPath.string(), fMetersPerTexelX, fMetersPerTexelY, fScaledMetersPerTexel));
+	}
 	int64_t iElevationPixelCount = iElevationWidth * iElevationHeight;
 	int64_t iElevationBytes = iElevationPixelCount * static_cast<int64_t>(sizeof(float));
 
@@ -445,7 +484,7 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 		}
 	}
 
-	ApplyBeachPass(rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, baked.fWidthMeters / static_cast<float>(iElevationWidth));
+	ApplyBeachPass(rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, fMetersPerTexelX);
 
 	// Only land scales: the sea floor and underwater mask threshold are constants at or below 0, so
 	// the masks, and with them the tracked BC textures, stay byte-identical.
@@ -471,6 +510,9 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 	{
 		throw std::runtime_error(std::format("Island leaf \"{}\" elevation peak texel ({}, {}) does not fit 16 bits.", rInputPath.string(), rOut.iPeakTexelX, rOut.iPeakTexelY));
 	}
+
+	rOut.cpuNegatedShoreDistanceData = ComputeSignedShoreDistance(rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, fScaledMetersPerTexel);
+	NegateAndTaperShoreDistanceEdges(rOut.cpuNegatedShoreDistanceData, iElevationWidth, iElevationHeight, fScaledMetersPerTexel);
 
 	// Convex hull of the valid (above-threshold) region — same heightmap + threshold as the texture
 	// masking. Packed into the chunk payload after the mesh (see Export()); debug render draws it.
@@ -723,12 +765,14 @@ void ExportIsland::Export()
 	std::filesystem::path relativeFile = mRelativeDirectory;
 	relativeFile /= mInputPath.filename();
 
-	// Quantize the heightmap to IEEE half-float (R16) for the resident payload: sample 0 is beach/sea level,
-	// so precision is sub-mm near the waterline (nav/gameplay) and ~0.25 m worst-case at the highest peaks —
-	// negligible for a km-scale camera. Halves the dominant resident CPU bucket (the runtime dequantizes via
-	// XMConvertHalfToFloat at each read site). The hull/masks above stay full-precision (computed pre-quant).
-	std::vector<uint16_t> heightmapHalf(static_cast<size_t>(std::ssize(exported.cpuHeightmapData)));
-	DirectX::PackedVector::XMConvertFloatToHalfStream(heightmapHalf.data(), sizeof(uint16_t), exported.cpuHeightmapData.data(), sizeof(float), static_cast<size_t>(std::ssize(exported.cpuHeightmapData)));
+	// Quantize elevation and -shoreSdf to interleaved IEEE half-floats (RG16: R = elevation, G = -shoreSdf)
+	// for the resident payload. Sample 0 is beach/sea level, so elevation precision is sub-mm near the
+	// waterline (nav/gameplay) and ~0.25 m worst-case at the highest peaks. The runtime dequantizes R via
+	// XMConvertHalfToFloat with a 2-half stride; hull/masks above stay full-precision (computed pre-quant).
+	int64_t iSampleCount = std::ssize(exported.cpuHeightmapData);
+	std::vector<uint16_t> heightmapHalf(static_cast<size_t>(iSampleCount * 2));
+	DirectX::PackedVector::XMConvertFloatToHalfStream(heightmapHalf.data(), 2 * sizeof(uint16_t), exported.cpuHeightmapData.data(), sizeof(float), static_cast<size_t>(iSampleCount));
+	DirectX::PackedVector::XMConvertFloatToHalfStream(heightmapHalf.data() + 1, 2 * sizeof(uint16_t), exported.cpuNegatedShoreDistanceData.data(), sizeof(float), static_cast<size_t>(iSampleCount));
 	int64_t iHeightmapDataSize = std::ssize(heightmapHalf) * static_cast<int64_t>(sizeof(uint16_t));
 	int64_t iMeshPositionBytes = std::ssize(exported.cpuMeshPositions) * static_cast<int64_t>(sizeof(float));
 	int64_t iMeshIndexBytes = std::ssize(exported.cpuMeshIndices) * static_cast<int64_t>(sizeof(uint32_t));
@@ -737,7 +781,7 @@ void ExportIsland::Export()
 	int64_t iValidAreaBytes = std::ssize(exported.cpuValidAreaVertices) * static_cast<int64_t>(sizeof(float));
 	int64_t iUncompressedSize = iHeightmapDataSize + iMeshPositionBytes + iMeshIndexBytes + iThumbnailDimensionBytes + iThumbnailPixelBytes + iValidAreaBytes;
 
-	// Chunk payload: [heightmap R16 halfs][mesh positions][mesh indices][int32 thumbnail width, height]
+	// Chunk payload: [heightmap RG16 halfs][mesh positions][mesh indices][int32 thumbnail width, height]
 	// [RGBA8 thumbnail][valid-area hull verts]. Runtime IslandTerrain slices these contiguously using
 	// IslandHeader's count fields and the thumbnail's own dimensions.
 	std::vector<std::byte> payload(static_cast<size_t>(iUncompressedSize));

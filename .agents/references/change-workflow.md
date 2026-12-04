@@ -13,9 +13,13 @@ delivered at session start.
   caller.
 - Give subagents only the instructions and context their task needs; they return
   a short handoff that main routes. Handoff format:
-  `.agents/references/subagent-handoff.md`. Task brief, reading a delegated
-  skill's `SKILL.md`, waiting, and worker interruption/recovery:
-  `.agents/references/subagent-reporting.md`.
+  `.agents/references/subagent-handoff.md`. Before any skill dispatch, read
+  that skill's `## Inputs` by default, honoring its dispatch recipe's section
+  and no-read rules, each read ending one line before the next heading of the
+  same or higher level that a heading search with no context lines found, per
+  `.agents/references/subagent-reporting.md`
+  `## Pre-dispatch inventory and bounded reading`. Task brief, waiting, and
+  worker interruption/recovery: `.agents/references/subagent-reporting.md`.
 - While workers run, continue useful independent work when available; avoid
   unnecessary status checks, duplicating their investigation or implementation,
   and context-heavy work unless it advances a useful independent task.
@@ -109,18 +113,24 @@ model and effort settings. Skills name a role and describe the work.
   and **Cons** in separate bullet lists, with a blank line before and after
   every heading, label, and list.
 - Footer: when main presents a `/finalize-changes` landing summary before
-  landing, that message ends with `Follow-up Plans created:` and one line per
-  follow-up Plan created since the session's last landing that still exists in
-  the worktree (excluding any Plan executed and removed under the Leftovers
+  landing, that message ends with `Follow-up Plans created:` followed by
+  `Plan files unblocked now:`. Under `Follow-up Plans created:`, list one line
+  per follow-up Plan created since the session's last landing that still exists
+  in the worktree (excluding any Plan executed and removed under the Leftovers
   do-now rule), or `none`. Each line carries its repo-relative path,
   `unlanded in worktree`, and `do now: yes` (Tier 1 or 2, bounded, using only
   files and facts already read or changed this session) or `do now: no` with
   the failed condition in a few words — e.g.
   `Documents/Plans/<area>/<Plan>.md — unlanded in worktree — do now: no (needs files not read this session)`.
   The verdict answers; the user decides. When standing confirmation skips the
-  landing summary, main instead reports those Plans in the post-landing message
+  landing summary, main instead emits both sections in the post-landing message
   before the closing `SESSION COMPLETE` / `/reset-worktree?` lines, using
-  `landed on primary` and omitting `do now:`.
+  `landed on primary` and omitting `do now:` under `Follow-up Plans created:`.
+  In both messages, display `Plan files unblocked now:` verbatim from the
+  `/finalize-changes` preparation handoff as its sole source
+  (`.agents/skills/finalize-changes/references/landing-acceptance-table.md`
+  `## Executable Plan check` and `Documents/Plans/AGENTS.md`
+  `## Git-backed scheduler` own its snapshot and lock semantics).
 
 <!-- session-context-part: Main-session conduct, Resolving Ambiguity (continued from the previous part); Change Workflow, Steps 1-2 (continues in the next part) -->
 ### Resolving Ambiguity
@@ -259,15 +269,16 @@ Tier 3, `/external-grill-plan` rounds until the plan is decision-complete, with
 `/plan-simplicity-review` after the accepted findings are last written into the
 plan snapshot.
 
+Read each dispatched Step 3 skill's `## Inputs` per `subagent-reporting.md`
+`## Pre-dispatch inventory and bounded reading`.
+
 - `reviewer` runs `/plan-audit` — Tier 2+; Tier 1 skips it.
 - fresh `reviewer` runs `/plan-simplicity-review` on the same plan snapshot —
   every tier, when the plan adds new code or changes non-documentation behavior
   (when in context from Step 2, reuse its trigger definition — always
   reassessing eligibility against the snapshot entering Step 3; otherwise read
-  its `## When to use` per `subagent-reporting.md`
-  `## Pre-dispatch inventory and bounded reading`); dispatch when unsure. For
-  initial or difference rerun, read its `## Inputs` per that rule and supply
-  the common fields plus the applicable mode bullet.
+  `## When to use` per that rule); dispatch when unsure. For initial or
+  difference rerun, supply the common fields plus the applicable mode bullet.
 - for eligible `before the first edit` checks on the unedited tree: read
   `Pre-edit checks` from the latest card-emitting `planner` handoff (or its
   `## Pre-edit checks` overflow under `Evidence`), never opening

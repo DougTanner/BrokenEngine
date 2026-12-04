@@ -85,10 +85,10 @@ public:
 	Texture* mppWaterFoamBreakupTextures[shaders::kiWaterFoamBreakupTextureCount] {};
 
 	// Spread pipelines [pass]: radial directional spread, fragment shader with MRT
-	Pipeline mpSpreadPipelines[shaders::kiMaxSpreadPasses];
+	std::vector<Pipeline> mSpreadPipelines;
 	// Owns the spread pipeline name strings (PipelineInfo::name is a string_view that must outlive the Create call;
 	// mirrors mShadowPipelineNames in DynamicPipelines)
-	std::string mpSpreadPipelineNames[shaders::kiMaxSpreadPasses];
+	std::vector<std::string> mSpreadPipelineNames;
 
 	// Combine pipeline (tone map accumulate → UNORM, all 3 colors in one dispatch)
 	Pipeline mCombinePipeline;

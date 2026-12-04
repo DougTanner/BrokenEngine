@@ -286,8 +286,9 @@ adding the fields below; the other entries are its own commands. For the engine
   `SpawnFighter` `vecVelocity` whose Z is outside
   `[-kfFighterClimbRate, kfFighterClimbRate]` (`'vecVelocity' is out of range`),
   on a `SpawnOmni` `vecVelocity` whose XY length exceeds `kfOmniMaximumSpeed`
-  (33.33 m/s), on a `navigationDelaySeconds` outside `[0,60]`, on a ship spawn
-  whose `vecDirection` is not a horizontal unit vector within
+  (33.33 m/s), on a `SpawnOmni` `flags` mask carrying `ShipFlags::kLaunching`
+  (`'flags' is out of range`), on a `navigationDelaySeconds` outside `[0,60]`,
+  on a ship spawn whose `vecDirection` is not a horizontal unit vector within
   `kfShipHeadingUnitTolerance` (`IsShipHeadingUnit`, `ShipBehaviours.h`), on a
   `nextBlasterFireTime` outside `[0,kBlasterFireInterval]`, on a
   `nextBeamFireTime` above `kFighterBeamCooldown` or a `nextMissileFireTime`

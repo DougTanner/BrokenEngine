@@ -39,6 +39,15 @@ public:
 	static std::wstring StripExtendedPrefix(std::wstring value);
 	static bool RemoveDirectoryTree(const std::filesystem::path& rDirectory, std::string& rError);
 
+	struct SeedGitFile
+	{
+		std::filesystem::path relativePath;
+		std::string bytes;
+		bool bReadOnly = false;
+	};
+
+	[[nodiscard]] const std::vector<SeedGitFile>& GetSeedGitFiles() const;
+
 	std::filesystem::path mWorkerRoot;
 	std::filesystem::path mRepositoryPath;
 	std::string mSeedCommit;
@@ -48,9 +57,8 @@ private:
 	static constexpr uint32_t kuiStateOwnsWorkerRoot = 1ui32 << 0;
 
 	std::filesystem::path mScratchRoot;
-	std::string mSeedConfigBytes;
-	std::string mSeedHeadReflogBytes;
-	std::string mSeedMainReflogBytes;
+	std::vector<std::filesystem::path> mSeedGitDirectories;
+	std::vector<SeedGitFile> mSeedGitFiles;
 	uint32_t muiStateFlags = 0;
 };
 

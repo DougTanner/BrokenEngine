@@ -107,13 +107,15 @@ heading turn in `ShipBehaviours` follows the
   are neither `XMVectorZero()` nor a `common::IsValidVector<true>` position
   inside the cell (`engine::IsInsideCell`). Each PostRender `PostRead` also
   enforces its own velocity-Z rule (Fighter `IsVerticalSpeedInRange`, Omni and
-  Battleship zero), and `FightersPostRender::PostRead` rejects
-  `pVecDamageDirections` failing `common::IsValidVector<false>` or its
-  squared-length bound. On build-local `Frame` reads (`ValidateShipKinematics`,
-  `Frame.cpp`), non-dying ship rows must lie inside the cell
-  (`engine::IsInsideCell`), Omni and Battleship heights must equal their
-  controller's `EffectiveShipFlightHeight`, and Fighter heights must be at or
-  above `EffectiveShipFlightHeight` (allowing terrain-raised Fighters).
+  Battleship zero) and `ShipFlags::kLaunching` rule (fleet Fighters only;
+  rejected on non-fleet Fighters, Omnis, and Battleships), and
+  `FightersPostRender::PostRead` rejects `pVecDamageDirections` failing
+  `common::IsValidVector<false>` or its squared-length bound. On build-local
+  `Frame` reads (`ValidateShipKinematics`, `Frame.cpp`), non-dying ship rows
+  must lie inside the cell (`engine::IsInsideCell`), Omni and Battleship heights
+  must equal their controller's `EffectiveShipFlightHeight`, and Fighter heights
+  must be at or above `EffectiveShipFlightHeight` (allowing terrain-raised
+  Fighters).
 - Path queries and the terrain-contact start snap use the ship type's clearance
   tier graph (`ShipTypeClearanceTier`, looked up via `NavigationTierData`),
   while `ComputeAiSteering` compares raw cell-elevation samples and

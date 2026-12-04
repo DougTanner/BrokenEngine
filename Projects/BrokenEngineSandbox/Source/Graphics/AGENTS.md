@@ -23,11 +23,13 @@ LOD latching, texel-grid references, zoom, jump/chase, shake, sun angle, and the
   per-cell lookup and fallback sequence). Brief lookup failures extrapolate the
   last focus within the engine's bounded window; an absent owned-entity
   identity uses the main-menu pose.
-- `PullSubscriptionCenter` resolves the focused fleet's live flagship
-  (`Game::FindLiveFlagshipOwnedEntity`) across `rRenderInterpolates`, retains
-  its last known cell-local position across transient lookup gaps (rebased into
-  `basisCoordinate`), and clears the anchor when the flagship changes, dies, or
-  on session/load reset (`ClearSubscriptionAnchor`).
+- `PullSubscriptionCenter` gets the focused fleet's live flagship identity from
+  `Game::FindLiveFlagshipOwnedEntity`, looks up its interpolated position in
+  `renderInterpolates`, falls back to its retained cell-local position across
+  transient lookup misses (rebased into `basisCoordinate`), and clears the
+  anchor (`ClearSubscriptionAnchor`) when the flagship is missing or changes;
+  session reset (`Game::ResetGameState`) and server load
+  (`ClientSession::OnServerLoad`) call `ClearSubscriptionAnchor` directly.
 - Network reconciliation contributes a decaying camera-target offset only;
   authoritative simulation state is unchanged. Keep this integration consistent
   with `../../../../Documents/Architecture/GameReconciliation.md`.

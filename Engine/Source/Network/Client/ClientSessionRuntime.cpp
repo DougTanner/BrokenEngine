@@ -557,7 +557,7 @@ void ClientSessionRuntime::AdoptFullState(ReceivedCoordFullState& rFullState)
 		if (miLatestServerTick < 0)
 		{
 			miLatestServerTick = iTick;
-			mLatestServerTickArrival = std::chrono::steady_clock::now();
+			mLatestServerTickArrival = mpClient->ServerRunningNow();
 		}
 
 		// Only the first full state sets the game clock. Start behind the server by the jitter-safety floor,
@@ -633,7 +633,7 @@ bool ClientSessionRuntime::ApplyReceivedUpdates()
 				// value. Each later newer arrival restarts the tick phase, dropping the fraction of a tick elapsed, so
 				// the lead eases back; a newer tick at or above the estimate clears it. Sampling now before the
 				// estimate keeps a tick boundary between the two clock reads from lowering it.
-				std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+				std::chrono::steady_clock::time_point now = mpClient->ServerRunningNow();
 				int64_t iLeadTicks = std::max<int64_t>(0, EstimatedLatestServerTick() - rUpdate.iTick);
 				miLatestServerTick = rUpdate.iTick;
 				mLatestServerTickArrival = now - iLeadTicks * game::gpGame->mTimeStep.SimulationToWall(engine::kTickNanoseconds);
@@ -731,7 +731,7 @@ int64_t ClientSessionRuntime::EstimatedLatestServerTick() const
 	}
 	// Elapsed time is non-negative, so integer division floors to whole scaled ticks.
 	int64_t iTickWallNanoseconds = game::gpGame->mTimeStep.SimulationToWall(engine::kTickNanoseconds).count();
-	int64_t iElapsedTicks = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - mLatestServerTickArrival).count() / iTickWallNanoseconds;
+	int64_t iElapsedTicks = std::chrono::duration_cast<std::chrono::nanoseconds>(mpClient->ServerRunningNow() - mLatestServerTickArrival).count() / iTickWallNanoseconds;
 	return miLatestServerTick + std::min(iElapsedTicks, kiMaximumEstimatedServerTickLead);
 }
 

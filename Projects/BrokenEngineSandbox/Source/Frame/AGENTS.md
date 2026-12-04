@@ -110,13 +110,10 @@ order or participation changes.
   `std::visit` assumes the active alternative already matches the type tag.
   After each payload read the engine replay reader (`engine::ReadFrameInput`,
   `../../../../Engine/Source/Frame/AGENTS.md`) calls
-  `AdmitFrameInputStatusChange`, which rejects a payload the game cannot adopt:
-  an unregistered Blaster type index, an out-of-range ship controller or ship
-  type, a Fighter spawn or transfer payload whose beam fire time or velocity Z
-  fails its range test (`IsBeamFireTimeInRange`, `IsVerticalSpeedInRange`), a
-  Battleship spawn or transfer payload whose fire time fails its `PostRead`
-  range test (`IsAdoptableStatusChange`), or a fleet-controlled ship spawn
-  payload with global ID 0.
+  `AdmitFrameInputStatusChange`, which rejects any payload failing
+  `IsAdoptableStatusChange` (`StatusChange.cpp` owns the per-payload
+  adoptability checks, including Omni `ShipFlags::kLaunching`) or any
+  fleet-controlled ship spawn payload with global ID 0.
 - Delayed behavior updates use countdowns that transfer with the entity;
   transfer and spawn status changes apply immediately. Destroy status changes
   follow the shared ship lifecycle contract (`Collections/Ships/AGENTS.md`

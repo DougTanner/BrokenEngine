@@ -90,6 +90,10 @@ static nlohmann::json ShipFlagNames(engine::LifecycleFlags_t lifecycleFlags, Shi
 	{
 		names.push_back("kNoAiDirection");
 	}
+	if (flags & ShipFlags::kLaunching)
+	{
+		names.push_back("kLaunching");
+	}
 	if (flags & ShipFlags::kReturnToIslandCenter)
 	{
 		names.push_back("kReturnToIslandCenter");

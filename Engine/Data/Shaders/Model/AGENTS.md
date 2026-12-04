@@ -42,12 +42,17 @@ texture with this shader family.
   owns alignment.
 - Object shadow coverage uses each surface point's original interpolated world
   Z: full at and above sea level, fading linearly to zero at the configured
-  depth below Z=0, written in `kVkFormatObjectShadows` before MAX blending;
-  model-centre height and displaced water waves do not determine this fade.
+  depth below Z=0 (`../Shadow/AGENTS.md` `## Overview` owns the object-shadow
+  chain and channel contract); model-centre height and displaced water waves do
+  not determine this fade.
 - A model's height above base height fades the terrain shadow it receives and
   moves its single lighting-layer sample along the eye line by the model
-  centre's height above base height (shared smoke reuse:
-  `../Smoke/AGENTS.md`).
+  centre's height above base height (shared smoke reuse: `../Smoke/AGENTS.md`).
+  Only models at base height apply object-shadow G so above-base models do not
+  self-shadow: to both sun and moon direct lighting and specular image-based
+  lighting, and to diffuse image-based lighting through the sun shadow factor;
+  the same texture sample is reused for smoke lighting (`../Smoke/AGENTS.md`
+  owns which channel smoke uses).
 - A model samples the single base-height smoke field faded by the fragment's
   height above base height (`SmokeObjectHeightFade`) so it pokes through;
   `../Smoke/AGENTS.md` owns how object shadow affects that smoke's lighting.

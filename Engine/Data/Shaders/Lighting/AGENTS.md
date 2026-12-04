@@ -19,11 +19,11 @@ shields provide an additional surface-normal depositor from Objects
 - Each spread pass carries an accumulation chain for the next pass and emits a
   separate pre-accumulation snapshot weighted by the combine curve. Combine sums
   the snapshots; substituting accumulated outputs changes the intended
-  multi-pass weighting. `LightingSpread.frag` (`DirectionalSpreadWeight` and
-  `kRingConstants`) and `LightingUniforms.cpp`
-  (`SpreadPassNormalizationLayout::f2WeightSumInverse`) must stay paired on
-  per-ring normalization. The shader ring loop's derived per-ring tap count at
-  both interpolation endpoints (`gSpreadDirectionCount`/`gSpreadRingCount` and
+  multi-pass weighting. `kRingConstants` in `LightingSpread.frag` and
+  `SpreadPassNormalizationLayout::f2WeightSumInverse` in `LightingUniforms.cpp`
+  must stay paired on per-ring normalization of the directional lobes. The
+  shader ring loop's derived per-ring tap count at both interpolation endpoints
+  (`gSpreadDirectionCount`/`gSpreadRingCount` and
   `gSpreadDirectionCountEnd`/`gSpreadRingCountEnd` in `LightingWrappersBase.h`)
   must not exceed `kuiMaxRingDirectionCount` without updating
   `kuiMaxRingDirectionCount` and `kRingConstants` together in

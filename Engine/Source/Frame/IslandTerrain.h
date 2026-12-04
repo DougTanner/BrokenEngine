@@ -32,11 +32,12 @@ struct IslandTemplate
 
 	// Heightmap samples use engine meters relative to beach: zero is sea level, negative is submerged,
 	// positive is above. At export DataPacker shifts Gaea's normalized output by Sea.Level *
-	// elevationMeters (Level fallback 0.1), giving sea-floor depth -(Level * elevationMeters) without
-	// runtime conversion. The anisotropic land bounds above 1 m expand to multiples of 4 *
-	// kiElevationDivisor on both axes for BC/downsample alignment. puiHeightmapHalf aliases quantized IEEE
-	// R16 half-floats at kIsland payload offset zero; readers use
-	// DirectX::PackedVector::XMConvertHalfToFloat.
+	// elevationMeters (fallback kfGaeaSeaLevelDefault), giving sea-floor depth -(Level *
+	// elevationMeters) without runtime conversion. Auto-crop retains samples above
+	// seaFloor + kfCropEpsilonAboveSeaFloorMeters and expands each axis to a multiple of
+	// kiCropAlignment for BC/downsample/transfer alignment. puiHeightmapHalf aliases interleaved IEEE
+	// RG16 half-floats (R = elevation, G = -shoreSdf, stride 2 uint16_t per texel) at kIsland payload
+	// offset zero; CPU readers step by 2 and use DirectX::PackedVector::XMConvertHalfToFloat.
 	const uint16_t* puiHeightmapHalf = nullptr;
 	int64_t iHeightmapWidth = 0;
 	int64_t iHeightmapHeight = 0;
@@ -107,7 +108,7 @@ struct IslandTemplate
 	int64_t iThumbnailWidth = 0;
 	int64_t iThumbnailHeight = 0;
 
-	// Elevation R16_SFLOAT is raw-copied from the resident heightmap after first mint (by the upload thread on a
+	// Elevation R16G16_SFLOAT (R = elevation, G = -shoreSdf) is raw-copied from the resident heightmap after first mint (by the upload thread on a
 	// distinct transfer queue, otherwise recorded at restoration), retired by EvictionSweep with
 	// color/normals/AO/masks, and re-uploaded after the next AcquireTextureSlot first mint. The template owns it
 	// outside TextureManager::mTextureMap because elevation lives in the kIsland heightmap payload,

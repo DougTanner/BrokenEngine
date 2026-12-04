@@ -89,7 +89,7 @@ void GameBase::ProcessInput(bool bLostFocus)
 	}
 	else if (mChatLog.eEditorState == ChatLog::EditorState::kChatInput && inputPoll.GamepadPressed(GamepadButtons::kGamepadButtonB))
 	{
-		// NavEnableGamepad is off during gameplay chat, so dismiss on B here before kPauseMenu consumes it.
+		// Input::BeginPoll withholds gamepad forwarding when no menu is visible, so dismiss gameplay chat on B here before kPauseMenu consumes it.
 		mChatLog.eEditorState = ChatLog::EditorState::kClosed;
 		mChatLog.pcInput[0] = '\0';
 		return;
@@ -346,7 +346,7 @@ void GameBase::ClientUpdate()
 	// sim toward the bare target, and the target and this ceiling both read the estimated latest server
 	// tick, which keeps advancing through an arrival gap for up to kiMaximumEstimatedServerTickLead ticks,
 	// so this clamp freezes the sim until the next arrival only once a gap outlasts that cap, not on per-packet
-	// jitter or ordinary loss bursts. While a lead left by a gap, a debug pause, or a server hitch longer than the
+	// jitter or ordinary loss bursts. While a lead left by a gap or a server hitch longer than the
 	// server's kiMaximumAccumulatorTicks cap is above the slack, the estimate eases back by holding still at some
 	// arrivals, and each such hold stalls a sim at the ceiling.
 	// Extreme "sim way behind target" is handled by the snap path in Reconcile.
@@ -368,7 +368,7 @@ void GameBase::ClientUpdate()
 
 	// When the estimated latest server tick stops at its cap (an arrival gap longer than
 	// kiMaximumEstimatedServerTickLead, such as a server stop), the ceiling freezes the sim entirely, then
-	// releases the backlog as a burst — log at the transition. Frequent stalls without such a gap, a debug pause,
+	// releases the backlog as a burst — log at the transition. Frequent stalls without such a gap
 	// or a server hitch indicate a clock-servo / kiSimulationCeilingSlackTicks tuning problem (the servo should
 	// keep steady-state jitter away from the ceiling).
 	{
@@ -850,7 +850,7 @@ void GameBase::Render()
 	{
 		// The skipped collection render walk also issues each model's once-only texture request; the game's world-hidden step
 		// does it with no GPU write, so the textures start loading while the world is hidden.
-		game::FrameInterpolate::UpdateWorldHidden(mRenderInterpolation.mRenderInterpolates, rActiveCoordinates);
+		game::FrameInterpolate::UpdateWorldHidden(mRenderInterpolation.mRenderInterpolates);
 		// RenderGlobal is skipped, so drop this frame's staged spawns as the deferred-swapchain skip does.
 		gpParticleManager->DiscardStagedSpawns();
 		gpGraphics->RenderUiPresentAcquire(activeIslandCells, gpSwapchainManager->miFramebufferIndex);

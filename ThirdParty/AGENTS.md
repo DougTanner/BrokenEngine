@@ -43,6 +43,10 @@ them — because DirectXTK reports only the left/right-specific keys. Do not uni
 the keyboard onto DirectXTK to match the mouse and gamepad paths; see
 `Engine/Source/Input/AGENTS.md`.
 
+Keep `IMGUI_IMPL_WIN32_DISABLE_GAMEPAD` in `Prebuilts/Source/Engine/ImGui.cpp`
+(see `Engine/Source/Input/AGENTS.md` for ImGui gamepad ownership); `ModelViewer`
+has no gamepad navigation.
+
 ArcBall's complete implementation is compiled only through
 `Prebuilts/Source/Engine/ArcBall.cpp`.
 Its shared `ArcBall.h` adapter owns `GLM_FORCE_SWIZZLE`, `GLM_FORCE_CTOR_INIT`,

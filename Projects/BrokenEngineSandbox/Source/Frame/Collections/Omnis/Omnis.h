@@ -176,9 +176,9 @@ struct OmnisInterpolate : public engine::Collection<OmnisInterpolate, engine::Co
 	}
 
 #if defined(BT_CLIENT)
-	static void BeginRender(int64_t iCommandBuffer, const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates);
+	static void BeginRender(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates);
 	// Requests the textures of each controller's model pipeline that has a row in an active cell.
-	static void RequestTextures(const std::unordered_map<engine::GridCoord, game::FrameInterpolate>& rRenderInterpolates, const std::vector<engine::GridCoord>& rActiveCoordinates);
+	static void RequestTextures(std::span<const game::FrameInterpolate> renderInterpolates);
 	static void Render(const FrameInterpolate& __restrict rFrameInterpolate, int64_t iCommandBuffer);
 #endif // BT_CLIENT
 
@@ -211,12 +211,16 @@ struct OmnisPostRender : public engine::Collection<OmnisPostRender>
 
 	// Reject an out-of-range countdown as a corrupt stream: NaN or +inf never fires, and a large negative value never finishes the burst loop.
 	// Reject a non-finite armor or shield, which no simulation write produces (NaN armor passes no death test and NaN in either never completes
-	// healing), and any nonzero vertical velocity, since Omnis stay at their spawn height.
+	// healing), any nonzero vertical velocity since Omnis stay at their spawn height, and ShipFlags::kLaunching, which is Fighter-only.
 	static void PostRead(const OmnisPostRender& rCurrent)
 	{
 		for (int64_t i = 0; i < rCurrent.iCount; ++i)
 		{
 			ValidateShipPostRenderPostRead(rCurrent, i);
+			if (rCurrent.pFlags[i] & ShipFlags::kLaunching)
+			{
+				throw std::ios_base::failure("OmnisPostRender pFlags");
+			}
 			if (!IsBlasterFireTimeInRange(rCurrent.pNextBlasterFireTimes[i].count()))
 			{
 				throw std::ios_base::failure("OmnisPostRender pNextBlasterFireTimes");

@@ -21,10 +21,10 @@ struct AreaToUvLayout
 	vec4 f4ScaleOffset INIT; // (1 / width, -1 / height, -left / width, top / height)
 };
 
-// LightingUniforms.cpp precomputes per-pass loop counts and the DirectionalSpreadWeight ring weight-sum reciprocal for LightingSpread.frag.
+// LightingUniforms.cpp precomputes per-pass loop counts and the per-lobe directional ring weight-sum reciprocal for LightingSpread.frag.
 struct SpreadPassNormalizationLayout
 {
-	vec2 f2WeightSumInverse INIT; // (1 / weightSum, 1 / weightSum); common DirectionalSpreadWeight ring sum reciprocal duplicated across both lanes to preserve the 16-byte layout
+	vec2 f2WeightSumInverse INIT; // (1 / weightSum, 1 / weightSum); common per-lobe directional ring sum reciprocal duplicated across both lanes to preserve the 16-byte layout
 	uint32_t uiRingCount INIT;
 	uint32_t uiDirectionCountBase INIT;
 };

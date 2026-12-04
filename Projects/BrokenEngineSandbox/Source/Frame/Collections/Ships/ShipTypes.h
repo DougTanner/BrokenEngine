@@ -79,6 +79,8 @@ enum class ShipFlags : uint16_t
 	kBlasterSpawnLeft     = 0x0008,
 	// The AI direction is a kept value, not one the ship wants, so the Fighter and Battleship heading capture and the Omni thrust ignore it.
 	kNoAiDirection        = 0x0010,
+	// A newly spawned fleet Fighter ignores capital-ship blocker rise-above until clear of all blocker prisms.
+	kLaunching            = 0x0020,
 	kReturnToIslandCenter = 0x0080,
 
 	// Nav direction in bits 8-11 (4 bits, stored as value+1: 0-8 representing -1 to 7): -1 roaming, 0-5 the
