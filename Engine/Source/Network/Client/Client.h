@@ -162,6 +162,7 @@ private:
 	void ServerPlayerName(std::span<const uint8_t> packetData);
 	void ServerOwnedEntityState(std::span<const uint8_t> packetData);
 	void SendHello();
+	bool IsDuplicateReceivedTick(int64_t iSlot, int64_t iTick) const;
 	void TrackReceivedTick(int64_t iSlot, int64_t iTick);
 
 	ENetHost* mpHost = nullptr;

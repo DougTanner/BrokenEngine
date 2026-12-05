@@ -19,6 +19,10 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-05 agy/8dbf6d4f-684d-478a-9344-4fab3e30b220 — Size observation:
+  Engine/Source/Network/Client/Client.cpp — 10,801/10,000 bt-token-v1 —
+  coordinate packet receipt and per-slot ACK tracking form a cohesive
+  extraction boundary.
 - 2026-12-05 agy/b4104aa2-fc3f-41d9-9931-f781b2e50706 — Size observation —
   Engine/Source/Graphics/Render/WaterUniforms.cpp:390 — 13,862/10,000
   bt-token-v1 — Retained foam history publication is a cohesive split.

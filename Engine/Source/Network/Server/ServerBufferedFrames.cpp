@@ -163,6 +163,7 @@ void ServerBufferedFrames::SendCoordinateFullState(ClientConnection& rClient, in
 	ClientConnection::SlotState& rSlot = rClient.slots.at(iSlot);
 	LOG(kNetwork, kDebug, "Server::SendCoordFullState Client: {} Frame: {} Slot: {} Coord: ({},{}) AckFloor: {}", rClient.iClientId, iTick, iSlot, coordinate.iQ, coordinate.iR, rSlot.ack.iAcknowledgmentFloor);
 	rSlot.iPendingFullStateTick = iTick;
+	rSlot.ResetResendCooldown();
 
 	// Serialize frame into the reusable scratch (server main thread only - single-writer contract)
 	ScopedSuppressAllocationTracking suppress;
@@ -313,8 +314,20 @@ void ServerBufferedFrames::SendUpdate(ClientConnection& rClient, int64_t iTick)
 
 void ServerBufferedFrames::SendResends(ClientConnection& rClient, int64_t iTick)
 {
+	static constexpr int64_t kiMinimumResendCooldownTicks = 4;
+	static constexpr int64_t kiMaximumResendCooldownTicks = 32;
+
 	// Heap: workbuffer Push and ENet packet creation per resend frame
 	ScopedSuppressAllocationTracking suppress;
+
+	int64_t iRoundTripTimeMilliseconds = static_cast<int64_t>(rClient.pPeer->roundTripTime);
+	if constexpr (keNetworkSimulation != NetworkSimulationLevel::kDisabled)
+	{
+		// NetworkSimulation delays packets above ENet, so ENet's loopback roundTripTime excludes simulated latency.
+		static constexpr NetworkSimulationConfig kSimulationConfiguration = GetNetworkSimulationConfiguration(keNetworkSimulation);
+		iRoundTripTimeMilliseconds += (kSimulationConfiguration.iPingMinimumMilliseconds + kSimulationConfiguration.iPingMaximumMilliseconds) / 2;
+	}
+	int64_t iCooldownTicks = std::clamp((iRoundTripTimeMilliseconds * kiTickRate + 999) / 1'000, kiMinimumResendCooldownTicks, kiMaximumResendCooldownTicks);
 
 	// Iterate per-slot: each active subscription has its own ACK state and coord ring buffer
 	for (int64_t i = 0; i < std::ssize(rClient.slots); ++i)
@@ -369,6 +382,14 @@ void ServerBufferedFrames::SendResends(ClientConnection& rClient, int64_t iTick)
 				break;
 			}
 
+			int64_t iRingIndex = iMissingFrame % kiNetworkBufferSize;
+			// Bypass cooldown once remaining receive-window ticks no longer cover a cooldown plus a max catch-up update.
+			int64_t iRemainingWindowTicks = (iMissingFrame - 1 + kiNetworkBufferSize) - iTick;
+			if (iRemainingWindowTicks > iCooldownTicks + TimeStep::kiMaximumAccumulatorTicks && rSlot.piLastResentFrame[iRingIndex] == iMissingFrame && (iTick - rSlot.piLastResentTick[iRingIndex]) < iCooldownTicks)
+			{
+				continue;
+			}
+
 			const PerCoordBufferedFrame* pBuffered = FindBufferedFrame(coordinate, iMissingFrame);
 			if (pBuffered == nullptr)
 			{
@@ -377,7 +398,8 @@ void ServerBufferedFrames::SendResends(ClientConnection& rClient, int64_t iTick)
 			}
 
 			SendBufferedFramePacket(rClient, PacketType::kServerCoordinateResend, i, *pBuffered);
-
+			rSlot.piLastResentFrame[iRingIndex] = iMissingFrame;
+			rSlot.piLastResentTick[iRingIndex] = iTick;
 			++iSlotResendCount;
 		}
 
@@ -458,6 +480,7 @@ void ServerBufferedFrames::ApplyAckStream(ClientConnection& rClient, const Netwo
 				bool bReleasedHold = rSlot.bHoldUpdatesUntilFullStateAck;
 				rSlot.iPendingFullStateTick = -1;
 				rSlot.bHoldUpdatesUntilFullStateAck = false;
+				rSlot.ResetResendCooldown();
 
 				// SendUpdate skipped every tick buffered while held, and SendResends returns at most kiMaximumResendFrames
 				// per call, too slowly for a stalled client to stay within its kiNetworkBufferSize gap limit. Resend them

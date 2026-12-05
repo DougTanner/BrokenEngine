@@ -37,6 +37,17 @@ struct ClientConnection
 {
 	struct SlotState
 	{
+		SlotState()
+		{
+			ResetResendCooldown();
+		}
+
+		void ResetResendCooldown()
+		{
+			std::fill(std::begin(piLastResentFrame), std::end(piLastResentFrame), -1);
+			std::fill(std::begin(piLastResentTick), std::end(piLastResentTick), -1);
+		}
+
 		ClientCoordSubscription subscription {};
 		AckState ack {};
 		int64_t iPreviousResendCount = 0;
@@ -46,6 +57,9 @@ struct ClientConnection
 		// Server-local: the client derives the same tick from the full state itself, so this stays off the wire.
 		int64_t iPendingFullStateTick = -1;
 		bool bHoldUpdatesUntilFullStateAck = false;
+		// Indexed by missingTick % kiNetworkBufferSize: last resent frame tick and the server tick it was sent on.
+		int64_t piLastResentFrame[kiNetworkBufferSize] {};
+		int64_t piLastResentTick[kiNetworkBufferSize] {};
 	};
 
 	ENetPeer* pPeer = nullptr;

@@ -263,13 +263,25 @@ void Client::Receive(std::span<const uint8_t> packetData)
 	}
 }
 
-void Client::TrackReceivedTick(int64_t iSlot, int64_t iTick)
+bool Client::IsDuplicateReceivedTick(int64_t iSlot, int64_t iTick) const
 {
-	if (mStateFlags & ClientStateFlags::kDesynchronizationDebugMode)
+	const AckState& rAcknowledgementState = mSubscriptions.mCoordinateSlots.at(iSlot).acknowledgementState;
+	if (iTick <= rAcknowledgementState.iAcknowledgmentFloor)
 	{
-		return;
+		return true;
 	}
 
+	int64_t iBitIndex = iTick - rAcknowledgementState.iAcknowledgmentFloor - 1;
+	if (iBitIndex >= kiNetworkBufferSize)
+	{
+		return false;
+	}
+
+	return (iBitIndex < 64) ? ((rAcknowledgementState.uiReceivedBitfieldLow & (1ui64 << iBitIndex)) != 0) : ((rAcknowledgementState.uiReceivedBitfieldHigh & (1ui64 << (iBitIndex - 64))) != 0);
+}
+
+void Client::TrackReceivedTick(int64_t iSlot, int64_t iTick)
+{
 	AckState& rAcknowledgementState = mSubscriptions.mCoordinateSlots.at(iSlot).acknowledgementState;
 
 	// First frame received, initialize the ACK floor
@@ -277,12 +289,6 @@ void Client::TrackReceivedTick(int64_t iSlot, int64_t iTick)
 	{
 		rAcknowledgementState.iAcknowledgmentFloor = iTick;
 		mFramesReceived.Set(1);
-		return;
-	}
-
-	// Already acknowledged
-	if (iTick <= rAcknowledgementState.iAcknowledgmentFloor)
-	{
 		return;
 	}
 
@@ -595,6 +601,12 @@ void Client::ServerCoordinateUpdateOrResend(std::span<const uint8_t> packetData,
 			return;
 		}
 
+		bool bTrackTick = (actions & ClientSubscriptions::CoordUpdateFlags::kTrackTick) && !(mStateFlags & ClientStateFlags::kDesynchronizationDebugMode);
+		if (bTrackTick && IsDuplicateReceivedTick(rMessage.uiSlotIndex, rMessage.iTick))
+		{
+			return;
+		}
+
 		ScopedSuppressAllocationTracking suppress;
 
 		ReceivedCoordUpdate update {};
@@ -612,7 +624,7 @@ void Client::ServerCoordinateUpdateOrResend(std::span<const uint8_t> packetData,
 
 		// Heap: received updates vector grows each tick
 		mReceivedCoordinateUpdates.at(rMessage.uiSlotIndex).push_back(std::move(update));
-		if (actions & ClientSubscriptions::CoordUpdateFlags::kTrackTick)
+		if (bTrackTick)
 		{
 			TrackReceivedTick(rMessage.uiSlotIndex, rMessage.iTick);
 		}
