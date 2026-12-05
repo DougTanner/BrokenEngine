@@ -528,17 +528,11 @@ function Get-AgentPlansLayoutViolation([string] $RepositoryRoot, [string] $Folde
 	return @($sorted | ForEach-Object { $parts = $_.Split("`0"); [pscustomobject] @{ rule = $parts[1]; path = $parts[0] } })
 }
 
-# Tracked live Plans under Documents/Plans and each private project's Documents/Plans that name Plan's file
-# name after line 1 (skipping non-.md, AGENTS.md, Plan itself, and worktree-deleted files), in engine-then-private-
-# projects (ordinal by project name) git ls-files order and ascending 1-based line order. Does not require Plan to
-# exist on disk.
-function Find-AgentLivePlanCitations([string] $RepositoryRoot, [string] $Plan) {
+# The tracked live Plans under RepositoryRoot's Documents/Plans and each private project's Documents/Plans, as
+# repository-relative '/'-separated paths (private ones carrying the Projects/<Name>/ prefix), skipping non-.md,
+# AGENTS.md, and worktree-deleted files, in engine-then-private-projects (ordinal by project name) git ls-files order.
+function Get-AgentLivePlanPaths([string] $RepositoryRoot) {
 	$root = [IO.Path]::GetFullPath($RepositoryRoot, (Get-Location).ProviderPath)
-	$normalizedPlan = $Plan.Trim().Replace('\', '/')
-	$fileName = [IO.Path]::GetFileName($normalizedPlan)
-	if ([string]::IsNullOrWhiteSpace($fileName)) { throw "Plan path '$Plan' must include a non-empty file name." }
-
-	$citation = [regex]::new('(?<![A-Za-z0-9])' + [regex]::Escape($fileName))
 	$listing = Invoke-AgentProcess 'git' @('-C', $root, 'ls-files', '-z', '--', 'Documents/Plans') $root
 	if ($listing.ExitCode -ne 0) { throw "git ls-files failed for 'Documents/Plans': $($listing.Stderr.Trim())" }
 	$listedPaths = @($listing.Stdout -split "`0")
@@ -548,13 +542,26 @@ function Find-AgentLivePlanCitations([string] $RepositoryRoot, [string] $Plan) {
 		$listedPaths += @(($repoListing.Stdout -split "`0") | Where-Object { $_.Length -ne 0 } | ForEach-Object { "$($repo.Prefix)$_" })
 	}
 
+	# A Plan deleted in the worktree is still listed until the deletion is staged.
+	return [string[]]@($listedPaths | Where-Object {
+		$_.EndsWith('.md', [StringComparison]::Ordinal) -and [IO.Path]::GetFileName($_) -cne 'AGENTS.md' -and
+			(Test-Path -LiteralPath (Join-Path $root $_) -PathType Leaf)
+	})
+}
+
+# Get-AgentLivePlanPaths Plans other than Plan itself that name Plan's file name after line 1, in that listing's order
+# and ascending 1-based line order. Does not require Plan to exist on disk.
+function Find-AgentLivePlanCitations([string] $RepositoryRoot, [string] $Plan) {
+	$root = [IO.Path]::GetFullPath($RepositoryRoot, (Get-Location).ProviderPath)
+	$normalizedPlan = $Plan.Trim().Replace('\', '/')
+	$fileName = [IO.Path]::GetFileName($normalizedPlan)
+	if ([string]::IsNullOrWhiteSpace($fileName)) { throw "Plan path '$Plan' must include a non-empty file name." }
+
+	$citation = [regex]::new('(?<![A-Za-z0-9])' + [regex]::Escape($fileName))
 	$items = [Collections.Generic.List[object]]::new()
-	foreach ($path in $listedPaths) {
-		if (-not $path.EndsWith('.md', [StringComparison]::Ordinal) -or [IO.Path]::GetFileName($path) -ceq 'AGENTS.md' -or $path -ceq $normalizedPlan) { continue }
-		# A Plan deleted in the worktree is still listed until the deletion is staged.
-		$file = Join-Path $root $path
-		if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
-		$lines = [IO.File]::ReadAllLines($file)
+	foreach ($path in @(Get-AgentLivePlanPaths $root)) {
+		if ($path -ceq $normalizedPlan) { continue }
+		$lines = [IO.File]::ReadAllLines((Join-Path $root $path))
 		for ($index = 1; $index -lt $lines.Count; $index++) {
 			if ($citation.IsMatch($lines[$index])) {
 				$items.Add([pscustomobject] @{ path = $path; line = $index + 1 })
@@ -778,4 +785,4 @@ function Test-AgentWorktreeCliSelfTestTriggerPath([string] $Path) {
 		$Path.Equals('Common/ProcessPriority.h', [StringComparison]::OrdinalIgnoreCase)
 }
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, Test-AgentKillOnCloseJob, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, Test-AgentKillOnCloseJob, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath

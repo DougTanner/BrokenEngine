@@ -260,8 +260,10 @@ leaves no authorized fix or when
 [`change-workflow.md`](../../references/change-workflow.md) Review and resolve
 correctness stops landing, or requiring explicit pixel-only deferral
 ([`claim-exceptions.md`](../next-plan/references/claim-exceptions.md)
-`## Pixel-evidence deferral`); or (e) a breaking shared-tool change affecting
-another live worktree ([`agenttools.md`](references/agenttools.md)).
+`## Pixel-evidence deferral`); (e) a breaking shared-tool change affecting
+another live worktree ([`agenttools.md`](references/agenttools.md)); or (f) a
+judged duplicate Plan ([`references/worker.md`](references/worker.md#steps) step
+5), which main reconciles before retrying.
 
 ### Post-landing AgentTools promotion
 

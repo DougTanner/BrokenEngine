@@ -70,9 +70,19 @@ Resolve the explicitly supplied complete proposal as follows:
    the tree is chosen.
 6. Select the owning area and a concise PascalCase filename matching
    `^[A-Z][A-Za-z0-9]*\.md$`. Done when both are chosen.
-7. Search live Plans for duplicate root cause and implementation boundary before
-   writing (or proven symptom for an investigation portion per
-   `Documents/Plans/AGENTS.md` `## Plan files`). Done when the search has run.
+7. For an executable Plan, run the check in
+   [`../../references/duplicate-plan-check.md`](../../references/duplicate-plan-check.md)
+   with the paths the proposal names, and judge each candidate by its
+   `## Duplicate judgment`.
+
+   - An executable Plan with a judged duplicate is not saved: write nothing,
+     skip steps 8-12, and report each judged duplicate. A duplicate only a
+     `primary` item's version supports takes the reference's sync and recheck
+     first.
+   - A `Documents/Features/` or `Documents/Investigations/` save skips the
+     check, and it and its step-8 companion proceed unchanged.
+
+   Done when an executable Plan's check has run and each candidate is judged.
 8. Route gaps queued in steps 2-4 without halting to ask or inventing answers
    (`Documents/Plans/AGENTS.md` `## Plan files`), and write the body file for an
    executable Plan:

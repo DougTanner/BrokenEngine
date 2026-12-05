@@ -137,6 +137,16 @@ preparation dispatch recovers `primary.path-overlap` itself under
      [`scripts.md#primary-movement-check`](scripts.md#primary-movement-check)
      have been consumed.
 5. Branch on that terminal result.
+   - On a `pass`, `needs-review`, or `primary.path-overlap` result, before
+     acting on it, run
+     `pwsh -NoProfile -NonInteractive -File .agents/scripts/Find-DuplicatePlanCandidates.ps1 -CandidateCommit <candidate.commit> -PrimaryCommit <tips.livePrimary>`
+     and judge every item of every `addedPlans` row by
+     [`duplicate-plan-check.md`](../../../references/duplicate-plan-check.md)
+     `## Duplicate judgment`. Return a run that does not pass as a blocker with
+     its `message`, and a judged duplicate as a blocker naming both Plans, for
+     main to map, extend, or delete its own Plan before landing. A Plan landing
+     on primary after the last such check before landing is not seen
+     ([`scripts.md`](scripts.md) `### Landing and recovery`).
    - Act on the terminal mapping in
      [`scripts.md#primary-movement-check`](scripts.md#primary-movement-check),
      which owns every status and code.

@@ -21,16 +21,16 @@ verification strategy all match. Split stages by the stage rule in
 `Documents/Plans/AGENTS.md` `## Plan files`, and split architectural decisions,
 separate subsystems, or meaningfully different risks.
 
-Search all live plan files, excluding any completing `/next-plan` Plan
-([`claim-results.md`](../../next-plan/references/claim-results.md#claim-exit-result-fields)),
-by symbols, paths, root-cause terms, outcome, and `## Coordination`. A surviving
-plan is a duplicate when it owns the same root cause and implementation
-boundary, or — for a verified back-out without a known root cause — the same
-affected paths and deferred capability (`## Rules`). Map the proposal to it
-unless the proven unmet acceptance criterion or applicable wrap-up evidence
-(`## Rules`) is missing from that plan and requires extending it. A proposal
-mapped without extension, or one `## Rules` rejects or reports for main-agent
-routing, ends at this step.
+Run the check in
+[`duplicate-plan-check.md`](../../../references/duplicate-plan-check.md) with
+the paths the proposal's evidence names, and judge each candidate by its
+`## Duplicate judgment`. Map the proposal to a judged duplicate unless the
+proven unmet acceptance criterion or applicable wrap-up evidence (`## Rules`) is
+missing from that plan and requires extending it. When that judgment sends the
+extension or mapping of a `primary` duplicate through a session sync, report it
+for main-agent routing instead, recording no mapping and deleting no incident
+rows for it. A proposal mapped without extension, or one `## Rules` rejects or
+reports for main-agent routing, ends at this step.
 
 Done when each proposal ending here records its mapped Plan, rejection reason,
 or routing report, with a mapped or rejected tooling-friction proposal's
@@ -157,12 +157,13 @@ no `line-length` failure in a Plan you wrote or edited.
   observed symptom and evidence substitute for confirmed root cause across
   `## Steps` and these rules, using the investigation portion in
   `Documents/Plans/AGENTS.md` `## Plan files` and deferring root-cause proof to
-  the fix session via `## Design`. Grouping and duplicate detection key on the
-  symptom (rejecting re-observed duplicates). For tooling-friction, the incident
-  rows (owner, symptom, evidence) also substitute for the unmet criterion or
-  residual, the grouping key is the incident key, and pre-existing/out-of-scope
-  proof verifies the owner is outside any claimed Plan's `## In scope` (inside
-  is an in-scope blocker, rejected as a friction follow-up).
+  the fix session via `## Design`. Grouping keys on the symptom; duplicate
+  detection follows `duplicate-plan-check.md` `## Duplicate judgment`. For
+  tooling-friction, the incident rows (owner, symptom, evidence) also substitute
+  for the unmet criterion or residual, the grouping key is the incident key,
+  and pre-existing/out-of-scope proof verifies the owner is outside any claimed
+  Plan's `## In scope` (inside is an in-scope blocker, rejected as a friction
+  follow-up).
 - For a standing-landing, `/save-plan`, or Review and resolve correctness
   wrap-up follow-up (`../SKILL.md` `## When to use`), durable event evidence —
   affected paths (tracked paths for a Review and resolve correctness wrap-up),
