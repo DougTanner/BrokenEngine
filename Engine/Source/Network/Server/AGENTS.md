@@ -103,9 +103,9 @@ gameplay functions the engine calls by name.
   current frame is pinned (nonzero `FramePostRenderBase::uiPinned`)
   (`ServerSessionBase::AddOwnedEntityCoordinates`), and origin — whereas replay
   playback uses `GameBase::RefreshReplayActiveSet` and bypasses
-  `CellStaticDataPreparer`. In live play, newly subscribed absent cells stay out
-  of the active set while `ServerSessionRuntime` prepares them off-thread
-  through `CellStaticDataPreparer`
+  `CellStaticDataPreparer`. In live play, newly subscribed absent cells other
+  than origin stay out of the active set while `ServerSessionRuntime` prepares
+  them off-thread through `CellStaticDataPreparer`
   ([Terrain and Navigation](../../Frame/AGENTS.md#terrain-and-navigation)),
   unless a cell exists for that coordinate in `mCells` (for example,
   materialized by `ServerTransferManager`), in which case the next active-set

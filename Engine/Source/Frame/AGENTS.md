@@ -277,15 +277,15 @@ collision, terrain sampling, navigation, and generic collections.
 - The obstacle visibility graph is cell-wide, built in that cell's local meters
   over the obstacle polygons of every island the cell lists; island templates
   contribute contour geometry only, because per-template building would yield
-  disjoint per-island graphs with inter-island routes unreachable. A cell
-  installs built navigation data once, keeping already-built live data if an
-  in-flight preparation finishes after synchronous fallback ran. The graph has
-  no cell boundary, so a path may leave through any edge. Because the graph
-  spans the cell, an A* miss is unexpected: disconnection is the usual cause,
-  and a found path whose first waypoint coincides with the start also reports as
-  a miss. `NavQueryEdgeReachable` excepts this: it asks whether a position
-  reaches an open stretch of a shared cell edge, so a miss there is an expected
-  answer and logs nothing.
+  disjoint per-island graphs with inter-island routes unreachable. On the
+  server, a cell installs built navigation data once, keeping already-built
+  live data if an in-flight preparation finishes after synchronous fallback
+  ran. The graph has no cell boundary, so a path may leave through any edge.
+  Because the graph spans the cell, an A* miss is unexpected: disconnection is
+  the usual cause, and a found path whose first waypoint coincides with the
+  start also reports as a miss. `NavQueryEdgeReachable` excepts this: it asks
+  whether a position reaches an open stretch of a shared cell edge, so a miss
+  there is an expected answer and logs nothing.
 - The build path and the runtime query share one segment-blocked and one
   point-in-polygon predicate through `NavBuildInternal.h`, the latter over
   `common::PointInPolygon`. Keep them shared: a divergent epsilon or boundary
