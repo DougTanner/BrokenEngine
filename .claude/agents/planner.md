@@ -2,7 +2,7 @@
 name: planner
 description: Preparing changes and producing plans and designs — change preparation, implementation plans, and interface/API design proposals.
 model: opus
-effort: high
+effort: xhigh
 disallowedTools: Agent
 ---
 
