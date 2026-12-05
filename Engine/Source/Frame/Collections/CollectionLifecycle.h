@@ -60,7 +60,7 @@ void GrowPairedCollections(INTERPOLATE& rInterpolate, POST_RENDER& rPostRender, 
 template <typename INTERPOLATE, typename POST_RENDER, typename GENERATE_ID>
 std::tuple<int64_t, typename INTERPOLATE::id_t> AddGeneratedIndexableElement(INTERPOLATE& rInterpolate, POST_RENDER& rPostRender, GENERATE_ID&& rGenerateId)
 {
-	// Heap: unordered_map::insert_or_assign may allocate a new bucket or node for the ID-to-index entry.
+	// Heap: flat_map::insert_or_assign may grow its backing key/value vectors for the ID-to-index entry.
 	// The map must persist across frames for stable ID lookups, so workbuffer and static arrays are not viable.
 	ScopedSuppressAllocationTracking suppress;
 	int64_t iSpawnIndex = AddElement(rInterpolate, rPostRender);

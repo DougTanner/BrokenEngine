@@ -25,7 +25,7 @@ void WindTrailsInterpolate::BeginRender([[maybe_unused]] int64_t iCommandBuffer,
 {
 	siRendered = 0;
 
-	EraseStaleRenderState(sPreviousPositions, renderInterpolates, [](const game::FrameInterpolate& rInterpolate) -> const std::unordered_map<WindTrailsInterpolate::id_t, int64_t>&
+	EraseStaleRenderState(sPreviousPositions, renderInterpolates, [](const game::FrameInterpolate& rInterpolate) -> const std::flat_map<WindTrailsInterpolate::id_t, int64_t>&
 	{
 		return rInterpolate.windTrails.idToIndexMap;
 	});

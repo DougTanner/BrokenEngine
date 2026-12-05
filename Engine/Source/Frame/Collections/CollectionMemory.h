@@ -179,11 +179,11 @@ inline bool IsMemberTupleSubset(const SUBSET_TUPLE& rSubsetMembers, const FULL_T
 	}, rSubsetMembers);
 }
 
-// Called during AllocateAndCopy before Update; a previous frame without backing storage resets current pointers and capacities.
+// Called during AllocateAndCopy before Update; reuses rCurrent's backing storage when its physical capacity covers rPrevious.iCapacity.
 template <typename STRUCT, typename TUPLE>
 void Allocate(STRUCT& rCurrent, const STRUCT& rPrevious, TUPLE&& rMembers)
 {
-	// Heap: MakeAligned for the SOA buffer and unordered_map copy for idToIndexMap. Both persist across frames
+	// Heap: MakeAligned for the SOA buffer and flat_map copy for idToIndexMap. Both persist across frames
 	// with sizes that vary at runtime based on entity count, so neither workbuffer nor static arrays work.
 	ScopedSuppressAllocationTracking suppress;
 	rCurrent.iCount = rPrevious.iCount;
@@ -193,18 +193,11 @@ void Allocate(STRUCT& rCurrent, const STRUCT& rPrevious, TUPLE&& rMembers)
 		rCurrent.idToIndexMap = rPrevious.idToIndexMap;
 	}
 
-	if (rPrevious.pData == nullptr)
-	{
-		ResetDataToNull(rCurrent, std::forward<TUPLE>(rMembers));
-		return;
-	}
-
 	int64_t iCapacity = rPrevious.iCapacity;
 
-	// Capacity-only guard: a null pData always implies zero capacity (ResetDataToNull zeroes both together,
-	// and every allocating path sets both together), so a matching nonzero capacity guarantees pData is non-null.
-	// The equal-capacity else path reuses rCurrent's existing buffer as-is, preserving its iPhysicalLayoutCapacity.
-	if (rCurrent.iCapacity != iCapacity)
+	// Reuse rCurrent's buffer whenever its installed physical stride covers iCapacity (including iCapacity == 0),
+	// updating only the logical iCapacity so iPhysicalLayoutCapacity and member pointers stay intact.
+	if (rCurrent.iPhysicalLayoutCapacity < iCapacity)
 	{
 		int64_t iBufferSize = std::max<int64_t>(MemberTupleBufferSize(iCapacity, rMembers), 1);
 
@@ -215,9 +208,13 @@ void Allocate(STRUCT& rCurrent, const STRUCT& rPrevious, TUPLE&& rMembers)
 		}
 
 		PublishAndAssign(rCurrent, iCapacity, std::move(pNewData), std::forward<TUPLE>(rMembers));
-
-		ASSERT(rCurrent.iCount <= rCurrent.iCapacity);
 	}
+	else
+	{
+		rCurrent.iCapacity = iCapacity;
+	}
+
+	ASSERT(rCurrent.iCount <= rCurrent.iCapacity);
 }
 
 template <typename CURRENT_POINTER, typename PREVIOUS_POINTER>
@@ -284,7 +281,7 @@ void CopyMemberRows(int64_t iCount, CURRENT_TUPLE&& rCurrentMembers, PREVIOUS_TU
 	}
 }
 
-// Allocates the exact previous-frame capacity, then copies either PersistentMembers() or all Members().
+// Ensures rCurrent covers the previous-frame capacity (reusing its physical buffer when sufficient), then copies either PersistentMembers() or all Members().
 template <typename STRUCT>
 void AllocateAndCopyMembers(STRUCT& rCurrent, const STRUCT& rPrevious)
 {
@@ -304,6 +301,12 @@ void AllocateAndCopyMembers(STRUCT& rCurrent, const STRUCT& rPrevious)
 template <typename STRUCT, typename TUPLE>
 void GrowCapacityWithCopy(STRUCT& rStruct, int64_t iNewCapacity, int64_t iCurrentCount, TUPLE&& rMembers)
 {
+	if (rStruct.iPhysicalLayoutCapacity >= iNewCapacity)
+	{
+		rStruct.iCapacity = iNewCapacity;
+		return;
+	}
+
 	// Heap: MakeAligned for a larger SOA buffer that replaces the old one. The buffer persists across frames
 	// and grows with entity count, so workbuffer (lost on Pop) and static arrays (fixed size) don't work.
 	ScopedSuppressAllocationTracking suppress;

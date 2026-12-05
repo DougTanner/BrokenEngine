@@ -170,27 +170,24 @@ struct OptionalIdToIndex<T, FLAGS>
 {
 	using id_t = engine::Id<T>;
 
-	std::unordered_map<id_t, int64_t> idToIndexMap;
+	std::flat_map<id_t, int64_t> idToIndexMap;
 
 	// Rejecting zero and duplicate IDs makes the rebuilt map a bijection onto [0, ids.size()), so no live row is
 	// left unindexed and no two rows alias one ID.
 	inline void RebuildFromIds(std::span<const id_t> ids)
 	{
-		// Rebuilding the map allocates buckets and nodes that persist across frames for stable ID lookups.
+		// Heap: flat_map::insert_range may grow its backing key/value vectors, which persist across frames for stable ID lookups.
 		ScopedSuppressAllocationTracking suppress;
 		idToIndexMap.clear();
-		idToIndexMap.reserve(ids.size());
-		for (const auto& [i, rId] : std::views::enumerate(ids))
+		idToIndexMap.insert_range(std::views::enumerate(ids) | std::views::transform([](const auto& rEntry)
 		{
-			if (rId.uuid.iValue == 0)
-			{
-				throw std::ios_base::failure("OptionalIdToIndex::RebuildFromIds");
-			}
+			const auto& [i, rId] = rEntry;
+			return std::pair<id_t, int64_t>(rId, static_cast<int64_t>(i));
+		}));
 
-			if (!idToIndexMap.try_emplace(rId, i).second)
-			{
-				throw std::ios_base::failure("OptionalIdToIndex::RebuildFromIds");
-			}
+		if (idToIndexMap.contains(id_t {}) || static_cast<int64_t>(idToIndexMap.size()) != std::ssize(ids))
+		{
+			throw std::ios_base::failure("OptionalIdToIndex::RebuildFromIds");
 		}
 	}
 
@@ -199,20 +196,10 @@ struct OptionalIdToIndex<T, FLAGS>
 		common::crc_t uiChecksum = 0;
 		uiChecksum = (uiChecksum ^ common::Crc(static_cast<int64_t>(idToIndexMap.size()))) * common::kCrcMultiplier;
 
-		// id_t/Uuid ordering compares only iValue, so sorting raw int64_t keys preserves CRC byte order.
-		int64_t iKeyCount = static_cast<int64_t>(idToIndexMap.size());
-		auto keysAllocation = common::gpThreadLocal->mWorkbuffer.PushBuffer<int64_t*>(iKeyCount * sizeof(int64_t));
-		int64_t* pKeys = keysAllocation.mpData;
-		for (int64_t i = 0; const auto& [rKey, riValue] : idToIndexMap)
+		for (const auto& [rKey, riValue] : idToIndexMap)
 		{
-			pKeys[i++] = rKey.uuid.iValue;
-		}
-		std::sort(pKeys, pKeys + iKeyCount);
-
-		for (int64_t j = 0; j < iKeyCount; ++j)
-		{
-			uiChecksum = (uiChecksum ^ common::Crc(pKeys[j])) * common::kCrcMultiplier;
-			uiChecksum = (uiChecksum ^ common::Crc(idToIndexMap.at(id_t {Uuid {pKeys[j]}}))) * common::kCrcMultiplier;
+			uiChecksum = (uiChecksum ^ common::Crc(rKey.uuid.iValue)) * common::kCrcMultiplier;
+			uiChecksum = (uiChecksum ^ common::Crc(riValue)) * common::kCrcMultiplier;
 		}
 
 		return uiChecksum;
@@ -264,8 +251,9 @@ struct Collection : public OptionalIdToIndex<T, FLAGS>
 
 	int64_t iCount = 0;
 	int64_t iCapacity = 0;
-	// Transient physical stride capacity of the installed pData buffer; may exceed iCapacity after a shrink-reuse
-	// deserialize. Derived storage state — excluded from Write/Read/Crc/LogDifferences and the member tuples.
+	// Transient physical stride capacity of the installed pData buffer; may exceed iCapacity after shrink reuse
+	// in Allocate(), GrowCapacityWithCopy(), or deserialization. Derived storage state — excluded from
+	// Write/Read/Crc/LogDifferences and the member tuples.
 	int64_t iPhysicalLayoutCapacity = 0;
 	common::AlignedUniquePtr<std::byte> pData;
 };

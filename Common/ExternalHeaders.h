@@ -69,6 +69,7 @@ using namespace std::chrono_literals;
 #include <exception>
 #include <expected>
 #include <filesystem>
+#include <flat_map>
 #include <format>
 #include <fstream>
 #include <functional>

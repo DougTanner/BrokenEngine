@@ -16,12 +16,13 @@ SOA layout change.
   struct declares a narrower `SharedCrcMembers()`, which the CRC uses instead;
   `ClientMembers()` holds client-only state. Server builds require member parity
   because they write the shared format directly.
-- `AllocateAndCopyMembers()` allocates at the previous frame's exact capacity,
-  then copies `PersistentMembers()` when declared or the full `Members()` tuple
-  otherwise. Tuple entries and nested pointer arrays pair by position, so
-  corresponding shapes and element types must match. `PersistentMembers()` must
-  remain a subset of `Members()`; an omitted member's owning phase must
-  initialize it before use.
+- `AllocateAndCopyMembers()` sets logical capacity to the previous frame's
+  capacity (see `Allocate()` for buffer reuse), then copies
+  `PersistentMembers()` when declared or the full `Members()` tuple otherwise.
+  Tuple entries and nested pointer arrays pair by position, so corresponding
+  shapes and element types must match. `PersistentMembers()` must remain a
+  subset of `Members()`; an omitted member's owning phase must initialize it
+  before use.
 - Interpolate and PostRender rows have identical counts. Grow/copy/remove them
   through paired helpers so indices remain aligned.
 - A positive capacity always has backing storage, even when `Members()` is
@@ -71,8 +72,9 @@ SOA layout change.
 
 ## Identity, Serialization, and CRC
 
-- Optional ID maps are part of collection identity. Add/remove/swap operations
-  must keep map entries and row indices synchronized.
+- Optional ID maps are part of collection identity and must iterate in a
+  deterministic order for CRCs. Add/remove/swap operations must keep map entries
+  and row indices synchronized.
 - Collection code calls `DestroyElement()` on a mapped row only from the
   `CompactCollections` fold. Generated insertion callables are invoked exactly
   once so each helper preserves its assigned ID stream.
@@ -93,11 +95,10 @@ SOA layout change.
   exists for the server's grid-save read; it also runs on client network
   full-state reads, where it is redundant but harmless.
 - The serialized row capacity participates in collection CRCs, so paired growth
-  must remain deterministic for shared collections. The physical buffer capacity
-  actually installed can exceed it after a deserialize reuses a larger existing
-  buffer for fewer rows; that transient capacity drives buffer reuse and
-  post-read zero-fill and stays out of serialization, CRC, and difference
-  logging.
+  must remain deterministic for shared collections. The installed physical
+  buffer capacity (`iPhysicalLayoutCapacity` in `Collection.h`; see also
+  `Allocate()` for reuse details) can exceed that serialized capacity and stays
+  out of serialization, CRC, and difference logging.
 - `SharedMembers()` must be a subset of `Members()`. A narrower
   `SharedCrcMembers()` must also remain a subset of `SharedMembers()`.
 - Never add a `#if defined(BT_CLIENT)` member to a collection that declares only
