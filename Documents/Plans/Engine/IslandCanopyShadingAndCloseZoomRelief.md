@@ -170,10 +170,8 @@ worktree before deciding defaults and merging to `main`.
    re-export) build cleanly via `/compile` with zero warnings/errors.
 2. **Human visual verification in worktree before merge
    (`.agents/references/visual-verification.md`):**
-   - Open the executing worktree's `BrokenEngineSandbox.sln` and
-     `BrokenEngineSandboxServer.sln` via PowerShell `Start-Process` per
-     `.agents/references/visual-verification.md` and pause for user feedback
-     before landing on `main`.
+   - Follow `.agents/references/visual-verification.md`
+     `## Verification loop` before landing on `main`.
    - Inspect islands across `kfFramingMinimum`, `kfCameraFramingDefault`, and
      `kfFramingMaximum` and across `gCameraTilt` angles:
      - From mid/far framing, vegetated slopes exhibit realistic directional

@@ -229,9 +229,8 @@ groups (Rock, Beach, Grass, Soil, and Macro Breakup).
    `Data/Texture.h` includes all new Grass and Soil texture CRCs.
 2. **Human visual verification in worktree before merge
    (`.agents/references/visual-verification.md`):**
-   - Open the executing worktree's `BrokenEngineSandbox.sln` and
-     `BrokenEngineSandboxServer.sln` via PowerShell `Start-Process` and pause
-     for user inspection before landing.
+   - Follow `.agents/references/visual-verification.md`
+     `## Verification loop` before landing on `main`.
    - In `Tweaks -> Terrain -> Biome Detail`, cycle `Terrain Grass Texture` and
      `Terrain Soil Texture` chevrons and confirm each style switches live with
      no placeholder flash, neutral color balance (no sudden darkening/tint

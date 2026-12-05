@@ -96,8 +96,7 @@ Use the main-session consumption shape (`.agents/references/skill-skeleton.md`
           overwriting the same file on follow-ups for the same topic.
        5. For an HTML artifact, launch the file in the default browser via
           `pwsh -NoProfile -NonInteractive -Command "Start-Process 'Temp/show-me-<slug>.html'"`
-          from the worktree root without changing directory (matching
-          `.agents/references/visual-verification.md`).
+          from the worktree root without changing directory.
        6. Deliver the chat response so it stands completely on its own per
           `.agents/references/change-workflow.md` `### User Interaction`,
           placing inline visuals next to the prose they support or citing the
@@ -112,7 +111,7 @@ Use the main-session consumption shape (`.agents/references/skill-skeleton.md`
          step, or local server.
        - Boundary with `.agents/references/visual-verification.md`:
          `/external-show-me` covers conceptual diagrams only; engine rendering
-         sign-off opens Visual Studio `.sln` files per `visual-verification.md`.
+         sign-off follows `visual-verification.md`.
      - **`## References`**:
        - Link `../../references/change-workflow.md` and
          `../../references/visual-verification.md` as relative Markdown links.

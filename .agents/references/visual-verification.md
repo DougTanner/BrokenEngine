@@ -13,9 +13,13 @@ decides acceptance.
 
 1. Implement the approved change and run `/compile` for the affected targets,
    including DataPacker export when shaders or assets changed.
-2. Stop before running automated visual `/agent-harness` checks.
-3. Open the active project's Visual Studio solution files via PowerShell
-   `Start-Process` so the user can build and run in Visual Studio:
+2. Leave visual acceptance to the user (steps 3-6); use `/agent-harness` only
+   as `## Boundary with /agent-harness` allows.
+3. Pause before `/finalize-changes` preparation, once the review rounds and
+   their final static checks and builds are done.
+4. In that message, write the absolute paths of the active project's client
+   and server Visual Studio solution files in the session worktree, and leave
+   them unopened:
    - Game project:
      `Projects/<Project>/Platforms/VisualStudio2026/<Project>.sln` and
      `Projects/<Project>/Platforms/VisualStudio2026/<Project>Server.sln`
@@ -23,10 +27,11 @@ decides acceptance.
      `BrokenEngineSandboxServer.sln`).
    - ModelViewer:
      `Projects/ModelViewer/Platforms/VisualStudio2026/ModelViewer.sln`.
-4. Tell the user what visual behavior to inspect and which Tweaks controls or
-   camera views apply.
-5. Wait for user visual feedback. Iterate on requested adjustments through this
-   same loop, and proceed to finalization only after the user signs off.
+5. Concisely explain which system changed and how to examine it: what to look
+   at and which camera view shows it, and each relevant Tweaks slider with the
+   Tweaks section that holds it.
+6. Wait for user feedback. Iterate on requested adjustments through this same
+   loop, and prepare landing only after the user signs off.
 
 ## Boundary with `/agent-harness`
 
