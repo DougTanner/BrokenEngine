@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-05T14:41:13.940Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-05T14:41:13.940Z","dependsOn":[],"tier":2} -->
 # Reject Non-Finite ImGui SliderFloat Input Before Wrapper::Set
 
 ## Context

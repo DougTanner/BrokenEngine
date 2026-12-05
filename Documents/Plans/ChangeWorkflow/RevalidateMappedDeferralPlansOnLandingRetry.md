@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-02T21:56:42.403Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-02T21:56:42.403Z","dependsOn":[],"tier":2} -->
 # Revalidate unchanged mapped deferral Plans on landing retry and recovery
 
 ## Context

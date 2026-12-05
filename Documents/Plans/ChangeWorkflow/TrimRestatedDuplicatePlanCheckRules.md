@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-05T22:29:20.994Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-05T22:29:20.994Z","dependsOn":[],"tier":2} -->
 # Trim restated duplicate-Plan check rules and fix the script's match wording
 
 ## Context

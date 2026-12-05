@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-02T21:11:29.801Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-02T21:11:29.801Z","dependsOn":[],"tier":2} -->
 # Harden Change Workflow Guardrails, Health Audit, and Trust Map
 
 ## Context

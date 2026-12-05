@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-30T21:12:58.861Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-11-30T21:12:58.861Z","dependsOn":[],"tier":2} -->
 # Align review, fix, and follow-up skill text with the review-round loop
 
 ## Context

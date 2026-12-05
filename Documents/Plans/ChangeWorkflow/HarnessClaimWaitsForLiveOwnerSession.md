@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-06T00:17:24.475Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-06T00:17:24.475Z","dependsOn":[],"tier":3} -->
 # Fix: agent-harness lock takeover — a live owner session between harness runs is judged stale and taken over
 
 ## Context

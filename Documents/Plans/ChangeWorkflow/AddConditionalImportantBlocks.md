@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-04T13:13:43.635Z","dependsOn":["Documents/Plans/ChangeWorkflow/CleanUpWorkflowCitationsAndDenseProse.md"]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-04T13:13:43.635Z","dependsOn":["Documents/Plans/ChangeWorkflow/CleanUpWorkflowCitationsAndDenseProse.md"],"tier":1} -->
 # Add Conditional `<important if="...">` Blocks in Instruction Prose
 
 ## Context

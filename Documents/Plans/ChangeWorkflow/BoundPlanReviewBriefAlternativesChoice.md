@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-05T20:53:40.870Z","dependsOn":["Documents/Plans/ChangeWorkflow/BoundResolveFindingsBriefInputs.md"]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-05T20:53:40.870Z","dependsOn":["Documents/Plans/ChangeWorkflow/BoundResolveFindingsBriefInputs.md"],"tier":2} -->
 # Fix: `.agents/skills/next-plan` — Plan-review briefs inline the chosen alternative's mechanism instead of citing snapshot `## Mechanism`
 
 ## Context

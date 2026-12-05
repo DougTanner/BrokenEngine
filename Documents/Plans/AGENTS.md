@@ -16,29 +16,32 @@ decision. When a Plan decision binds is in
 
 An executable plan starts at byte zero with exactly one metadata line:
 
-`<!-- broken-engine-plan/v2 {"createdUtc":"2026-07-22T18:24:31.042Z","dependsOn":["Documents/Plans/Area/Prerequisite.md"]} -->`
+`<!-- broken-engine-plan/v3 {"createdUtc":"2026-07-22T18:24:31.042Z","dependsOn":["Documents/Plans/Area/Prerequisite.md"],"tier":2} -->`
 
-`createdUtc` (immutable) and `dependsOn` (unique ordinal-sorted
+`createdUtc` (immutable), `dependsOn` (unique ordinal-sorted
 `Documents/Plans/**/*.md` or `Projects/<Project>/Documents/Plans/**/*.md`
-paths) are mandatory; optional `agentCli` (`claude`, `codex`, or `agy`) locks
-new claims to that CLI. Every plan in this tree carries the marker (a BOM breaks
-byte zero and fails validation); `AGENTS.md` is exempt at every level and never
-carries metadata.
+paths), and `tier` (JSON integer `1`, `2`, or `3`: the Change Workflow risk
+tier of the Plan's change, `.agents/references/risk-tiers.md`, rewritten when
+an extension re-derives it) are mandatory; optional `agentCli` (`claude`,
+`codex`, or `agy`) locks new claims to that CLI. Every plan in this tree carries
+the marker (a BOM breaks byte zero and fails validation); `AGENTS.md` is exempt
+at every level and never carries metadata.
 
 WorktreeCli is the only component that parses the scheduler and changes claims,
 selecting the newest eligible plan by
-`(createdUtc descending, normalized path)`. Existing valid dependencies block a
-child; a missing dependency is a satisfied stale edge notice. A plan is excluded
-without blocking other plans when its metadata is invalid, its dependencies form
-a cycle, or it is absent or invalid at the primary tip. WorktreeCli derives the
-active CLI from the worktree's `<cli>/<uuid>` session branch: a plan whose
-session or primary `agentCli` differs is marked `excluded` by `plan list` on
-session branches and refused for new claims (on non-session branches,
-`plan list` stays unfiltered while `plan claim-next` refuses tagged plans unless
-explicitly overridden on a targeted claim — syntax in
-`Tools/WorktreeCli/AGENTS.md`). `agentCli` filtering of valid metadata never
-invalidates a plan, never alters dependency blocking, cycle detection, or claim
-healing, and never blocks refreshing an already-held claim.
+`(createdUtc descending, normalized path)`, restricted to one `tier` when a bare
+claim names one. Existing valid dependencies block a child; a missing dependency
+is a satisfied stale edge notice. A plan is excluded without blocking other
+plans when its metadata is invalid, its dependencies form a cycle, or it is
+absent or invalid at the primary tip. WorktreeCli derives the active CLI from
+the worktree's `<cli>/<uuid>` session branch: a plan whose session or primary
+`agentCli` differs is marked `excluded` by `plan list` on session branches and
+refused for new claims (on non-session branches, `plan list` stays unfiltered
+while `plan claim-next` refuses tagged plans unless explicitly overridden on a
+targeted claim — syntax in `Tools/WorktreeCli/AGENTS.md`). `agentCli` filtering
+of valid metadata never invalidates a plan, never alters dependency blocking,
+cycle detection, or claim healing, and never blocks refreshing an already-held
+claim.
 
 For any whole-tree scheduler check, run `pwsh -NoProfile -NonInteractive -File
 .agents/scripts/Invoke-PlanSchedulerStateCheck.ps1` (landing arguments live in

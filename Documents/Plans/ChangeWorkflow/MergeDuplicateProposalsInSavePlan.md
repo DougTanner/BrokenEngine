@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-05T22:13:29.093Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-05T22:13:29.093Z","dependsOn":[],"tier":2} -->
 # Merge a judged-duplicate executable proposal into the existing Plan in /save-plan
 
 ## Context

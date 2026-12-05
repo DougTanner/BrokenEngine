@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-03T17:47:09.575Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-03T17:47:09.575Z","dependsOn":[],"tier":2} -->
 # Fix: `.agents/skills/external-diagnose-bug` — handoff repeats probe results across diagnosis fields
 
 ## Context

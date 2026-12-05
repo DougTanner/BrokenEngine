@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-05T20:34:01.301Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-05T20:34:01.301Z","dependsOn":[],"tier":3} -->
 # Unify Terrain Detail Layer Schema and Move Terrain Noise to Set-0 Bindless
 
 ## Context

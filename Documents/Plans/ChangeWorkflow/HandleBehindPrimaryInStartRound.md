@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-04T00:56:28.804Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-04T00:56:28.804Z","dependsOn":[],"tier":2} -->
 # Fix: .agents/scripts/Get-ChangeWorkflowSteps.ps1 — `-StartRound` exits 2 after primary advances past the default run that printed the start row, so main reruns the default run for the sync row
 
 ## Context

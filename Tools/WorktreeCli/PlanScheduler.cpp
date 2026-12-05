@@ -31,6 +31,7 @@ struct Arguments
 	std::wstring owner;
 	std::wstring session;
 	std::wstring plan;
+	int64_t iTier = 0;
 	uint32_t uiFlags = 0;
 };
 
@@ -137,6 +138,20 @@ static bool ParseArguments(std::span<wchar_t* const> argumentValues, int64_t iSt
 		if (option == L"--allow-agent-cli-mismatch")
 		{
 			rArguments.uiFlags |= kuiArgumentAllowAgentCliMismatch;
+			continue;
+		}
+		if (option == L"--tier")
+		{
+			if (++i >= std::ssize(argumentValues))
+			{
+				return false;
+			}
+			std::wstring_view tier = argumentValues[i];
+			if (tier != L"1" && tier != L"2" && tier != L"3")
+			{
+				return false;
+			}
+			rArguments.iTier = tier[0] - L'0';
 			continue;
 		}
 		std::wstring* pDestination = nullptr;
@@ -1014,7 +1029,7 @@ static int64_t RunValidate(const Arguments& rArguments)
 		{
 			dependencies.push_back(WideToUtf8(rDependency));
 		}
-		output["plans"].push_back({{"path", WideToUtf8(pPlan->path)}, {"createdUtc", pPlan->createdUtc}, {"dependsOn", std::move(dependencies)}});
+		output["plans"].push_back({{"path", WideToUtf8(pPlan->path)}, {"createdUtc", pPlan->createdUtc}, {"dependsOn", std::move(dependencies)}, {"tier", pPlan->iTier}});
 	}
 	PrintResult(std::move(output), 1);
 	return kiExitOk;
@@ -1368,6 +1383,10 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 	for (auto& [rPath, rPlan] : sessionPlans)
 	{
 		if (!rPlan.bValid)
+		{
+			continue;
+		}
+		if (rArguments.iTier != 0 && rPlan.iTier != rArguments.iTier)
 		{
 			continue;
 		}
@@ -1725,6 +1744,10 @@ int64_t RunPlanSchedulerCommand(std::span<wchar_t* const> argumentValues)
 		return Failure("usage");
 	}
 	if ((arguments.uiFlags & kuiArgumentAllowAgentCliMismatch) != 0 && (operation != L"claim-next" || arguments.plan.empty()))
+	{
+		return Failure("usage");
+	}
+	if (arguments.iTier != 0 && (operation != L"claim-next" || !arguments.plan.empty()))
 	{
 		return Failure("usage");
 	}

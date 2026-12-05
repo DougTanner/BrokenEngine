@@ -14,7 +14,7 @@ Set-StrictMode -Version Latest
 
 function Complete-SchedulerState([int] $ExitCode, [string] $Status, [string] $Code, [string] $Message, $Validation = $null, [string[]] $UnblockedPlans = @()) {
 	$result = [ordered]@{
-		schemaVersion = 'broken-engine-plan-scheduler-state/v2'
+		schemaVersion = 'broken-engine-plan-scheduler-state/v3'
 		status = $Status
 		code = $Code
 		message = $Message
@@ -207,7 +207,7 @@ if ($hasLandingInventory -and $deletedPlans.Count -gt 0) {
 				if (-not $staleDependencies.Contains($depPath)) { $allStale = $false; break }
 			}
 			if ($hasDeletedDep -and $allStale) {
-				$unblockedPlans.Add($planPath)
+				$unblockedPlans.Add("$planPath — Tier $($plan.tier)")
 			}
 		}
 	}

@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-01T00:28:08.095Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-01T00:28:08.095Z","dependsOn":[],"tier":2} -->
 # Emit the Phase-0 metric summary in the code-quality digest receipt
 
 ## Context

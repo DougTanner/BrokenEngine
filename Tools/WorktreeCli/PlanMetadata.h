@@ -7,7 +7,7 @@
 namespace toolcli
 {
 
-inline constexpr std::string_view kMarkerPrefix = "<!-- broken-engine-plan/v2 ";
+inline constexpr std::string_view kMarkerPrefix = "<!-- broken-engine-plan/v3 ";
 inline constexpr std::string_view kMarkerSuffix = " -->";
 // Private project repositories' Plans are keyed by their session path under Projects/<Name>/.
 inline constexpr std::wstring_view kProjectsPrefix = L"Projects/";
@@ -19,6 +19,7 @@ struct Plan
 	std::string createdUtc;
 	std::string agentCli;
 	std::vector<std::wstring> dependencies;
+	int64_t iTier = 0;
 	bool bValid = false;
 	std::string diagnostic;
 };

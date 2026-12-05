@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-06T04:03:14.005Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-06T04:03:14.005Z","dependsOn":[],"tier":3} -->
 # Close the Water Border Gap Opened by Vertical Wave Displacement
 
 ## User reproduction check

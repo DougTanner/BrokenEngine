@@ -149,6 +149,7 @@ record the row `BLOCKED` with the exact failure, and never substitute other
 evidence for the missing run.
 
 That check also produces the `Plan files unblocked now:` handoff field: one row
-per path from the passing run's `unblockedPlans` (or `none` when empty), `none`
-when `landing.acceptanceSkeleton` omits `Executable Plan check`, or
+per entry of the passing run's `unblockedPlans`, copied verbatim, or `none`
+when empty, `none` when `landing.acceptanceSkeleton` omits
+`Executable Plan check`, or
 `unavailable (<row reason>)` when the emitted check fails or is `BLOCKED`.

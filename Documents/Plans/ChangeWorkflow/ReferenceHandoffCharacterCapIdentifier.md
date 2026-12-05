@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-05T14:35:46.844Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-05T14:35:46.844Z","dependsOn":[],"tier":1} -->
 # Reference `$script:HandoffCharacterCap` instead of copying `4,000` in `subagent-handoff.md`
 
 ## Context

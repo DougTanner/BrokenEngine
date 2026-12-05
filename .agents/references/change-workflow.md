@@ -125,14 +125,15 @@ model and effort settings. Skills name a role and describe the work.
   `do now: yes` (Tier 1 or 2, bounded, using only files and facts already read
   or changed this session) or `do now: no` with the failed condition in a few
   words — e.g.
-  `Documents/Plans/<area>/<Plan>.md — unlanded in worktree — do now: no (needs files not read this session)`.
+  `Documents/Plans/<area>/<Plan>.md — Tier 2 — unlanded in worktree — do now: no (needs files not read this session)`.
   The verdict answers; the user decides. When standing confirmation skips the
   landing summary, main instead emits those sections in the post-landing
   message before the closing `SESSION COMPLETE` / `/reset-worktree?` lines,
   using `landed on primary` and omitting `do now:` under
-  `Follow-up Plans created:`. In both messages, display
-  `Plan files unblocked now:` verbatim from that handoff field as its sole
-  source
+  `Follow-up Plans created:`. In both messages, each `Follow-up Plans created:`
+  line carries `Tier <n>` from the latest `/create-follow-up-plans` handoff
+  naming that Plan, and `Plan files unblocked now:` is copied verbatim from the
+  `/finalize-changes` preparation handoff field as its sole source
   (`.agents/skills/finalize-changes/references/landing-acceptance-table.md`
   `## Executable Plan check` and `Documents/Plans/AGENTS.md`
   `## Git-backed scheduler` own its snapshot and lock semantics).

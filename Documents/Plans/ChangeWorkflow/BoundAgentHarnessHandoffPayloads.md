@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-03T02:51:08.621Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-03T02:51:08.621Z","dependsOn":[],"tier":2} -->
 # Fix: `.agents/skills/agent-harness` — harness handoffs repeat setup payloads and telemetry inline instead of citing receipt
 
 ## Context

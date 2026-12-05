@@ -15,10 +15,12 @@ and only an ordinary live claim, on the user instruction
 Deferral never touches the worktree, so uncommitted implementation work stays
 exactly as it is.
 
-A defer reply to step 4's single-stage size entry
-([claimed-plan.md](../../prepare-change/references/claimed-plan.md)
-`## Stage split`) is not an approval: it is that explicit current-session user
-instruction, and the run takes this deferral route instead of implementation.
+Before [the `/next-plan` steps](../SKILL.md#steps) step 10 prepares
+completion, a reply choosing to defer the whole Plan at
+[`### Implementation approval`](../SKILL.md#implementation-approval) is not an
+approval: it is that explicit current-session user instruction, and the run
+takes this deferral route instead of implementation. After that, such a reply
+is a refused approval, which retains the claim.
 
 After the preparation handoff that records a yes to step 4's split question
 ([`### Implementation approval`](../SKILL.md#implementation-approval)) — a

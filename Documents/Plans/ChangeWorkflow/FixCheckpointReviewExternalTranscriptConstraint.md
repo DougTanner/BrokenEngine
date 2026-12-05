@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-02T21:40:16.328Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-02T21:40:16.328Z","dependsOn":[],"tier":2} -->
 # Fix: .agents/skills/next-plan-checkpoint-review — repository-only read constraint blocks external Antigravity transcript store
 
 ## Context

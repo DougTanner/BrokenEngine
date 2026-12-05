@@ -1,7 +1,7 @@
 # New Plan File
 
 `.agents/scripts/New-PlanFile.ps1` is the repository-owned writer for one
-executable Plan. It writes the immutable byte-zero metadata marker
+executable Plan. It writes the byte-zero metadata marker
 (`Documents/Plans/AGENTS.md`) with a canonical `createdUtc` and a unique
 ordinal-sorted `dependsOn`, copies the supplied body verbatim below it in
 BOM-less UTF-8, refuses to overwrite an existing path, stages that exact new
@@ -15,7 +15,7 @@ staging, or validation operations inline.
 From the session worktree root:
 
 ```powershell
-pwsh -NoProfile -NonInteractive -Command "& '.agents/scripts/New-PlanFile.ps1' -Area '<area>' -Name '<PascalCase.md>' -Body '<body file path>' -DependsOn '<plan path>','...'"
+pwsh -NoProfile -NonInteractive -Command "& '.agents/scripts/New-PlanFile.ps1' -Area '<area>' -Name '<PascalCase.md>' -Body '<body file path>' -Tier <tier> -DependsOn '<plan path>','...'"
 ```
 
 - `-Area` — an area name, which resolves beneath `Documents/Plans`; a private
@@ -31,6 +31,9 @@ pwsh -NoProfile -NonInteractive -Command "& '.agents/scripts/New-PlanFile.ps1' -
   `input.sweep-not-allowed` without writing a file or creating a missing area
   directory; see [`Documents/AGENTS.md`](../../Documents/AGENTS.md)
   `## Planning Trees`.
+- `-Tier` — the integer metadata `tier` (`Documents/Plans/AGENTS.md`),
+  classified by [`risk-tiers.md`](risk-tiers.md); an out-of-range value fails
+  with `input.tier-invalid` before any file or directory is touched.
 - `-DependsOn` — discrete `Documents/Plans/**/*.md` paths (and private project
   Plans for a private project area; engine areas reject them with
   `input.depends-on-invalid`), passed as an array (`-Command "& '...'"` for
@@ -41,13 +44,19 @@ pwsh -NoProfile -NonInteractive -Command "& '.agents/scripts/New-PlanFile.ps1' -
 - `-AgentCli` — optional CLI lock written to metadata (values in
   `Documents/Plans/AGENTS.md`); invalid or blank fails with
   `input.agent-cli-invalid`.
+- `-WorktreeCliExecutable` — optional WorktreeCli binary for the folded
+  validation, a repo-relative or absolute path resolved against the repository
+  root; default the provisioned binary. A supplied binary validates with
+  `--lint-only`; a missing one fails with `worktree-cli.missing` before any
+  write.
 
 ## Result
 
-Parse the single `broken-engine-new-plan-file/v1` JSON object on stdout. It
+Parse the single `broken-engine-new-plan-file/v2` JSON object on stdout. It
 carries `schemaVersion`, `status`, `code`, `message`, `plan`, `createdUtc`,
-`dependsOn`, `written`, `validation` (the folded `plan validate` `exitCode`,
-`status`, `code`, `message`, `diagnostics`, and `notices`), and `truncated`.
+`tier` (the value written), `dependsOn`, `written`, `validation` (the folded
+`plan validate` `exitCode`, `status`, `code`, `message`, `diagnostics`, and
+`notices`), and `truncated`.
 
 Exit `0` with nested validation `exitCode: 0`, `status: valid`, and `code: ok`
 is the only outcome reportable as created. Exit `1` (`error`) and exit `2`

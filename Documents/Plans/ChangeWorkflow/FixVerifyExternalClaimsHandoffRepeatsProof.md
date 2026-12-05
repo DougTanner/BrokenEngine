@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-03T23:19:59.015Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-03T23:19:59.015Z","dependsOn":[],"tier":2} -->
 # Fix: `.agents/skills/verify-external-claims` — locator handoff repeats proof in verdict rows instead of keeping it once in `Sources`
 
 ## Context

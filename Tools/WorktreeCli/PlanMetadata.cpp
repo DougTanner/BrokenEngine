@@ -160,11 +160,18 @@ static bool ParsePlanBytes(Plan& rPlan, std::string_view bytes)
 				rPlan.agentCli = std::move(agentCli);
 			}
 		}
-		if (!metadata.is_object() || std::cmp_not_equal(metadata.size(), bHasAgentCli ? 3 : 2) || !metadata.contains("createdUtc") || !metadata["createdUtc"].is_string() || !metadata.contains("dependsOn") || !metadata["dependsOn"].is_array())
+		if (!metadata.is_object() || std::cmp_not_equal(metadata.size(), bHasAgentCli ? 4 : 3) || !metadata.contains("createdUtc") || !metadata["createdUtc"].is_string() || !metadata.contains("dependsOn") || !metadata["dependsOn"].is_array() || !metadata.contains("tier"))
 		{
-			rPlan.diagnostic = "metadata requires createdUtc, dependsOn, and optional agentCli";
+			rPlan.diagnostic = "metadata requires createdUtc, dependsOn, tier, and optional agentCli";
 			return false;
 		}
+		std::optional<int64_t> optionalTier = coordination::JsonInt64(metadata["tier"]);
+		if (!optionalTier || *optionalTier < 1 || *optionalTier > 3)
+		{
+			rPlan.diagnostic = "tier must be the integer 1, 2, or 3";
+			return false;
+		}
+		rPlan.iTier = *optionalTier;
 		int64_t iTicks = 0;
 		if (!ParseCanonicalUtcTimestamp(metadata["createdUtc"].get<std::string>(), iTicks))
 		{
@@ -237,7 +244,7 @@ static void ClassifyDirectoryGuidance(Plan& rPlan)
 // Every plan document carries byte-zero metadata, so a marker-less one is a defect rather than a reference file.
 static void ReportInvalidMetadata(const Plan& rPlan, nlohmann::json& rDiagnostics)
 {
-	std::string message = rPlan.diagnostic == "manual" ? "plan document requires byte-zero broken-engine-plan/v2 metadata" : rPlan.diagnostic;
+	std::string message = rPlan.diagnostic == "manual" ? "plan document requires byte-zero broken-engine-plan/v3 metadata" : rPlan.diagnostic;
 	rDiagnostics.push_back({{"plan", WideToUtf8(rPlan.path)}, {"code", "invalid-metadata"}, {"message", std::move(message)}});
 }
 

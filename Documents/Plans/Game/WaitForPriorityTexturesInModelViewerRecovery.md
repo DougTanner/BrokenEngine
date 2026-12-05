@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-05T14:41:05.522Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-05T14:41:05.522Z","dependsOn":[],"tier":2} -->
 # Wait for Priority Textures in ModelViewer Graphics Recovery
 
 ## Context

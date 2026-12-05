@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-06T13:15:25.715Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-06T13:15:25.715Z","dependsOn":[],"tier":2} -->
 # Fix: `.agents/scripts/Get-ChangeWorkflowSteps.ps1` — a review brief can bring session Plans into Review and resolve correctness rounds
 
 ## Context

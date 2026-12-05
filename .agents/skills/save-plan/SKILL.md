@@ -105,7 +105,8 @@ Resolve the explicitly supplied complete proposal as follows:
      `Projects/<Project>/Documents/Plans/`): run
      `.agents/scripts/New-PlanFile.ps1` as
      [`../../references/new-plan-file.md`](../../references/new-plan-file.md)
-     `## Invocation` documents it.
+     `## Invocation` documents it, `-Tier` included also when a risk-trigger
+     gap stays queued for step 8.
 
      For a prerequisite-blocked executable Plan with a step-8 companion, pass
      its normalized path with existing prerequisites in this single `-DependsOn`

@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-04T01:08:22.699Z","dependsOn":["Documents/Plans/ChangeWorkflow/BoundExternalGrillPlanDeltaHandoff.md"]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-04T01:08:22.699Z","dependsOn":["Documents/Plans/ChangeWorkflow/BoundExternalGrillPlanDeltaHandoff.md"],"tier":2} -->
 # Fix: `.agents/references/change-workflow.md` — main copies content inline into worker briefs instead of citing the output path, finding ID, handoff, or snapshot selector
 
 ## Context

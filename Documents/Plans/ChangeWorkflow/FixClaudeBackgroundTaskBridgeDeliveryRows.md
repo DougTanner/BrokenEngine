@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-02T00:43:22.470Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-02T00:43:22.470Z","dependsOn":[],"tier":2} -->
 # Fix: .agents/skills/next-plan-checkpoint-review/scripts/Get-TranscriptProjection.ps1 — Claude background-task reads of completed Codex receipts produce no bridge-delivery rows
 
 ## Context

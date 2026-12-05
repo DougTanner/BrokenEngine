@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-03T19:55:39.298Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-03T19:55:39.298Z","dependsOn":[],"tier":2} -->
 # Fix: `.agents/references/change-workflow.md` — main runs `git diff` of instruction files to triage review findings
 
 ## Context

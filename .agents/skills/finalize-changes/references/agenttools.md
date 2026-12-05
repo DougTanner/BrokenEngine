@@ -13,14 +13,21 @@ another live worktree — a changed CLI contract, a changed lock, claim, or
 tracked Plan marker format, or a behavior other sessions depend on mid-run —
 main relays a pause warning to the user before primary advances. For a tracked
 format-version bump (such as a Plan marker bump), warn that peer sessions must
-stop starting scheduler operations (`plan claim-next`, `plan validate`) and let
-in-flight ones finish before confirming the advance, stay paused through
-verified promotion (including any failure and retry) so the unpromoted binary
-cannot heal live claims against migrated primary files, and reconcile their
-checkouts with the migrated primary before resuming any command that parses
-local Plans (`plan list`, `plan claim-next`, `plan validate`, `plan complete`,
-`plan reject`). When a change cannot affect another live worktree, continue
-without a pause.
+stop starting scheduler operations (`plan claim-next`, `plan validate`) and
+landings ([`worker.md`](worker.md) steps 9-10) and let in-flight ones finish
+before acknowledging the pause, stay paused through verified promotion
+(including any failure and retry) so the unpromoted binary cannot heal live
+claims against migrated primary files, and reconcile their checkouts with the
+migrated primary before resuming any command that parses local Plans
+(`plan list`, `plan claim-next`, `plan validate`, `plan complete`,
+`plan reject`). Once the pause is acknowledged, compare the live primary Plan
+trees with `candidate.parent` (per private project, its prepared commit's
+parent, or its session clone's `HEAD` when it has none); on any difference,
+prepare this landing again (sync, migrate, and rerun the Executable Plan check)
+before advancing. Peer sessions
+prepare again any landing they prepared before the migration landed (sync,
+migrate, and rerun its acceptance table) before it runs. When a change cannot
+affect another live worktree, continue without a pause.
 
 Before the landing summary, run `../scripts/Wait-AgentToolsQuiescence.ps1` using
 the canonical invocation in [`scripts.md` Invocation](scripts.md#invocation).

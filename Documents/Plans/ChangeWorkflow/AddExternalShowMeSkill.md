@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-04T13:13:34.313Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-04T13:13:34.313Z","dependsOn":[],"tier":1} -->
 # Add `/external-show-me` Visual Explanation Skill
 
 ## Context

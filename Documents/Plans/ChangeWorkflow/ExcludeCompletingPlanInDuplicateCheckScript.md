@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-05T22:13:31.822Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-05T22:13:31.822Z","dependsOn":[],"tier":2} -->
 # Let the duplicate-Plan script exclude the completing Plan
 
 ## Context

@@ -2,7 +2,7 @@
 name: next-plan
 description: Validates and deterministically claims one Git-backed executable Plan through WorktreeCli, resolves it against current code, presents the `/plan-alternatives` candidates before the Plan reviews, and presents the execution card's summary, the Plan review changes, and unresolved decisions for implementation approval. Use only when the latest user request explicitly asks to execute `/next-plan` or `$next-plan` and claim a Plan.
 disable-model-invocation: true
-argument-hint: "[Documents/Plans/... | Projects/<Project>/Documents/Plans/... | partial pattern]"
+argument-hint: "[tier1 | tier2 | tier3 | Documents/Plans/... | Projects/<Project>/Documents/Plans/... | partial pattern]"
 allowed-tools: [Read, Write, Grep, Glob, Agent, Edit, PowerShell, Skill, AskUserQuestion]
 ---
 
@@ -27,6 +27,11 @@ The `argument-hint` value selects the Plan:
 
 - Bare invocation selects the newest eligible Plan by immutable `createdUtc`,
   then normalized UTF-8 path.
+- Exactly `tier1`, `tier2`, or `tier3` (case-sensitive) is a bare invocation
+  whose fresh selection claims a Plan of that tier or nothing, never falling
+  back to another tier; step 3 reports its claim, and
+  [`### Implementation approval`](#implementation-approval) lists a tier
+  mismatch.
 - A normalized `Documents/Plans/...` or `Projects/<Project>/Documents/Plans/...`
   argument selects that Plan.
 - Any other argument is a case-sensitive partial match against executable Plan
@@ -41,21 +46,16 @@ The `argument-hint` value selects the Plan:
    Done when it reports the authoritative primary, owner, and provisioned
    WorktreeCli; missing tooling first needs explicitly authorized primary
    maintenance through `/compile`.
-2. Only when a decision needs the queue — a tier-constrained request, or the
-   user asks to see the queue — see it before selecting:
+2. Only when the user asks to see the queue, see it before selecting:
    `pwsh -NoProfile -File .agents/skills/next-plan/scripts/Get-NextPlanList.ps1`
    Its only write is fetching session private project clones, and it reports a
    bounded point-in-time projection — widen with `-Top <n>` only when a
-   decision needs more. For a tier-constrained request, read its result
-   through [claim-results.md](references/claim-results.md)
-   `## Reading the queue listing`. A bare or plain named-Plan invocation skips
-   this step, because step 3 selects and reports every stop itself. Done when
-   this file's `## Inputs` resolves exactly one Plan or blocks.
+   decision needs more. Done when the requested listing is shown.
 3. Claim that selection as its own shell call, in the root AGENTS.md canonical
    invocation form — bare:
 `pwsh -NoProfile -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1`
-   or with the requested normalized path or partial pattern quoted after
-   `-Plan`, for example:
+   or, for `tierN`, with `-Tier N` appended, or with the requested normalized
+   path or partial pattern quoted after `-Plan`, for example:
 `pwsh -NoProfile -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1 -Plan 'Documents/Plans/example.md'`
    Route targeted `agentCliLock` to
    [claim-exceptions.md](references/claim-exceptions.md#agent-cli-override)
@@ -205,7 +205,14 @@ step made to the approach being approved, or `none`, plus a
 each one with its options, trade-offs, and a recommendation; the alternatives
 the `/plan-alternatives` presentation already showed are not presented again,
 and the full Plan and card stay in the snapshot for the reviews and are not
-presented. Deliver that presentation per the `### User Interaction` rules in
+presented. On a `tierN` run whose preparation `Classification`, or a later
+card-update tier-change `Residuals` row, gives tier M other than N, the run
+continues at tier M, and before implementation `### User decisions needed`
+lists each new `You asked for Tier N; this Plan is Tier M.` with the options
+proceed at Tier M (recommended) or defer the Plan
+([claim-exceptions.md](references/claim-exceptions.md) `## Deferral`); the
+metadata `tier` is not rewritten.
+Deliver that presentation per the `### User Interaction` rules in
 [`.agents/references/change-workflow.md`](../../references/change-workflow.md) —
 on Codex as exactly one complete `<proposed_plan>` block, then ending the turn
 without an approval question; on Claude Code and every other host as rendered
@@ -217,16 +224,18 @@ the user chooses at approval returns the run to preparation and Plan review.
 Every user choice — the `/plan-alternatives` pick, an `/external-grill-plan`
 answer, a choice at approval, or a change request at the `/finalize-changes`
 landing confirmation — approves implementation unless it rejects the Plan,
-refuses approval, or defers it from step 4's size entry. A choice approves only
-if every non-`none` entry on the current `### Plan review changes` list was
-shown to the user before the choice was given, so a choice given before an
-entry existed, such as the step 4 `/plan-alternatives` pick, does not approve
-that entry. Otherwise main presents the entries the user has not seen, and the
-user's next choice decides. Separately, even when every entry was shown, main
-presents every question for the user that is still unanswered before
-implementation. Main presents entries in the `### Plan review changes` form and
-questions in the `### User decisions needed` form, together and delivered as
-above. Whether a reply answered a decision follows
+refuses approval, or defers the whole Plan
+([claim-exceptions.md](references/claim-exceptions.md) `## Deferral`). A
+choice approves only if every non-`none` entry on the current
+`### Plan review changes` list was shown to the user before the choice was
+given, so a choice given before an entry existed, such as the step 4
+`/plan-alternatives` pick, does not approve that entry. Otherwise main presents
+the entries the user has not seen, and the user's next choice decides.
+Separately, even when every entry was shown, main presents every question for
+the user that is still unanswered before implementation. Main presents entries
+in the `### Plan review changes` form and questions in the
+`### User decisions needed` form, together and delivered as above. Whether a
+reply answered a decision follows
 [`authority-order.md`](../../references/authority-order.md). When the approved
 presentation differs from the execution card, main dispatches, before step 8,
 one fresh preparation `planner` whose continuation capsule

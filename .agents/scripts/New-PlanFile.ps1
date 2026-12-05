@@ -6,8 +6,10 @@ param(
 	[Parameter(Mandatory)][string] $Area,
 	[Parameter(Mandatory)][string] $Name,
 	[Parameter(Mandatory)][string] $Body,
+	[Parameter(Mandatory)][string] $Tier,
 	[string[]] $DependsOn = @(),
-	[string] $AgentCli
+	[string] $AgentCli,
+	[string] $WorktreeCliExecutable
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,12 +22,13 @@ $script:MaximumMessageLength = 256
 $script:MaximumOutputBytes = 8192
 
 $result = [ordered]@{
-	schemaVersion = 'broken-engine-new-plan-file/v1'
+	schemaVersion = 'broken-engine-new-plan-file/v2'
 	status = 'error'
 	code = 'internal.error'
 	message = 'Plan file creation did not run.'
 	plan = $null
 	createdUtc = $null
+	tier = $null
 	dependsOn = @()
 	written = $false
 	validation = $null
@@ -138,6 +141,9 @@ try {
 	}
 	if ($PSBoundParameters.ContainsKey('AgentCli') -and -not ([string]::Equals($AgentCli, 'claude', [StringComparison]::Ordinal) -or [string]::Equals($AgentCli, 'codex', [StringComparison]::Ordinal) -or [string]::Equals($AgentCli, 'agy', [StringComparison]::Ordinal))) {
 		Complete-PlanFile 1 'error' 'input.agent-cli-invalid' "Plan -AgentCli must be one of 'claude', 'codex', or 'agy': '$AgentCli'."
+	}
+	if ($Tier -cnotin '1', '2', '3') {
+		Complete-PlanFile 1 'error' 'input.tier-invalid' "Plan -Tier must be 1, 2, or 3: '$Tier'."
 	}
 
 	# Each session private project clone carries a Plans root, Projects/<Name>/Documents/Plans (Documents/Plans/AGENTS.md).
@@ -277,9 +283,16 @@ try {
 		if (-not $normalized.Contains($relative)) { [void] $normalized.Add($relative) }
 	}
 
-	$worktreeCli = Join-Path $repositoryRoot 'Tools\WorktreeCli\Platforms\VisualStudio2026\Output\WorktreeCli.exe'
+	$suppliedWorktreeCli = $PSBoundParameters.ContainsKey('WorktreeCliExecutable')
+	$worktreeCli = if (-not $suppliedWorktreeCli) {
+		Join-Path $repositoryRoot 'Tools\WorktreeCli\Platforms\VisualStudio2026\Output\WorktreeCli.exe'
+	} elseif ([IO.Path]::IsPathFullyQualified($WorktreeCliExecutable)) {
+		Get-AgentCanonicalPath $WorktreeCliExecutable
+	} else {
+		Get-AgentCanonicalPath (Join-Path $repositoryRoot $WorktreeCliExecutable)
+	}
 	if (-not (Test-Path -LiteralPath $worktreeCli -PathType Leaf)) {
-		Complete-PlanFile 2 'blocked' 'worktree-cli.missing' "The provisioned WorktreeCli is missing, so plan validation could not run: '$worktreeCli'."
+		Complete-PlanFile 2 'blocked' 'worktree-cli.missing' "The WorktreeCli is missing, so plan validation could not run: '$worktreeCli'."
 	}
 	$commonDirectory = (Invoke-AgentGit @('-C', $repositoryRoot, 'rev-parse', '--path-format=absolute', '--git-common-dir') | Select-Object -First 1).ToString().Trim()
 
@@ -295,9 +308,10 @@ try {
 
 	$createdUtc = [DateTime]::UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", [Globalization.CultureInfo]::InvariantCulture)
 	$result.createdUtc = $createdUtc
+	$result.tier = [int] $Tier
 	$dependsOnJson = (@($normalized) | ForEach-Object { ConvertTo-Json $_ -Compress }) -join ','
 	$agentCliJson = if ($PSBoundParameters.ContainsKey('AgentCli')) { ',"agentCli":"' + $AgentCli + '"' } else { '' }
-	$marker = '<!-- broken-engine-plan/v2 {"createdUtc":"' + $createdUtc + '","dependsOn":[' + $dependsOnJson + ']' + $agentCliJson + '} -->'
+	$marker = '<!-- broken-engine-plan/v3 {"createdUtc":"' + $createdUtc + '","dependsOn":[' + $dependsOnJson + '],"tier":' + $Tier + $agentCliJson + '} -->'
 	[void] [IO.Directory]::CreateDirectory($areaFull)
 	# The marker must occupy byte zero, so the file is written with an explicit BOM-less UTF-8 encoding.
 	[IO.File]::WriteAllText($targetFull, $marker + "`n" + $bodyText, [Text.UTF8Encoding]::new($false))
@@ -309,7 +323,9 @@ try {
 		Invoke-AgentGit @('-C', $repositoryRoot, 'add', '--', (':(literal)' + $result.plan)) | Out-Null
 	}
 
-	$validate = Invoke-PlanFileProcess $worktreeCli @('plan', 'validate', '--repo', $commonDirectory, '--worktree', $repositoryRoot, '--plan', $result.plan) $repositoryRoot
+	# A supplied binary runs with --lint-only, so it never takes the scheduler guard or heals claims.
+	$validateArguments = if ($suppliedWorktreeCli) { @('plan', 'validate', '--lint-only') } else { @('plan', 'validate') }
+	$validate = Invoke-PlanFileProcess $worktreeCli ($validateArguments + @('--repo', $commonDirectory, '--worktree', $repositoryRoot, '--plan', $result.plan)) $repositoryRoot
 	$validation = $null
 	if (-not [string]::IsNullOrWhiteSpace($validate.Stdout)) {
 		try { $validation = $validate.Stdout.Trim() | ConvertFrom-Json -Depth 32 -ErrorAction Stop } catch { Write-PlanFileDiagnostic "plan validate did not return one JSON value: $($_.Exception.Message)" }

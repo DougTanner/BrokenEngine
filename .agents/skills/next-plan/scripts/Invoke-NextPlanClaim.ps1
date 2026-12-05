@@ -1,7 +1,7 @@
 [CmdletBinding()]
-param([string] $Plan,[switch] $ResumeRetained,[switch] $UserAuthorizedTakeover,[switch] $AllowAgentCliMismatch)
+param([string] $Plan,[string] $Tier,[switch] $ResumeRetained,[switch] $UserAuthorizedTakeover,[switch] $AllowAgentCliMismatch)
 $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
-$result=[ordered]@{schemaVersion='broken-engine-next-plan-claim-result/v12';status='error';code='internal.error';message='Claim did not run.';nextAction='stop-report-to-user';claim=$null}
+$result=[ordered]@{schemaVersion='broken-engine-next-plan-claim-result/v13';status='error';code='internal.error';message='Claim did not run.';nextAction='stop-report-to-user';claim=$null}
 $liveClaim=$null
 $liveClaimExpiresAt=$null
 $releasedHolder=$null
@@ -37,7 +37,9 @@ function Test-CarryableOverlap([string]$Repository,[string]$Name,[string]$Head,[
 function Test-CanonicalPlanPath([string]$Path){if([string]::IsNullOrEmpty($Path) -or $Path.IndexOf("`0",[StringComparison]::Ordinal) -ge 0 -or $Path.IndexOf("`r",[StringComparison]::Ordinal) -ge 0 -or $Path.IndexOf("`n",[StringComparison]::Ordinal) -ge 0){return $false};$relative=$null;if($Path.StartsWith('Documents/Plans/',[StringComparison]::Ordinal)){$relative=$Path.Substring('Documents/Plans/'.Length)}elseif($Path -cmatch '^Projects/[^/]+/Documents/Plans/(.+)$'){$relative=$Matches[1]};if($null -eq $relative){return $false};$segments=@($relative.Split('/'));if($segments.Count -ne 2){return $false};$area=$segments[0];$name=$segments[1];if([string]::IsNullOrWhiteSpace($area) -or $area -ceq '.' -or $area -ceq '..'){return $false};if(-not $name.EndsWith('.md',[StringComparison]::Ordinal) -or $name.Length -le 3 -or $name -ceq 'AGENTS.md' -or [string]::IsNullOrWhiteSpace($name.Substring(0,$name.Length-3))){return $false};return $true}
 function Get-PlanSectionMetadata([string]$WorktreeRoot,[string]$PlanPath){
 	$fullPath=Join-Path $WorktreeRoot $PlanPath
-	if(-not [IO.File]::Exists($fullPath)){return [ordered]@{lineCount=0;sections=[object[]]@()}}
+	if(-not [IO.File]::Exists($fullPath)){return [ordered]@{lineCount=0;sections=[object[]]@();tier=$null}}
+	$header=Split-FinalizePlanBytes ([IO.File]::ReadAllBytes($fullPath))
+	$tier=if($null -ne $header){$header.Tier}else{$null}
 	$lines=[IO.File]::ReadAllLines($fullPath,[Text.Encoding]::UTF8)
 	$sections=[Collections.Generic.List[object]]::new()
 	if($lines.Length -gt 0){
@@ -49,7 +51,7 @@ function Get-PlanSectionMetadata([string]$WorktreeRoot,[string]$PlanPath){
 			}
 		}
 	}
-	return [ordered]@{lineCount=$lines.Length;sections=[object[]]@($sections)}
+	return [ordered]@{lineCount=$lines.Length;sections=[object[]]@($sections);tier=$tier}
 }
 function Get-TargetedNoneMessage($Context,[string]$RequestedPlan){
 	$fallback="The requested Plan '$RequestedPlan' could not be classified after the claim attempt; retry the targeted claim."
@@ -221,6 +223,9 @@ try {
  $targeted=-not [string]::IsNullOrWhiteSpace($Plan)
  if($ResumeRetained -and -not $targeted){Complete-Claim 2 'blocked' 'claim.usage-error' '-ResumeRetained is valid only with -Plan, because only a named Plan can carry work retained by an earlier deferral; no Plan was claimed and the worktree was not touched.' 'stop-report-to-user'}
  if($UserAuthorizedTakeover -and -not $targeted){Complete-Claim 2 'blocked' 'claim.usage-error' '-UserAuthorizedTakeover is valid only with -Plan, because only a named Plan has a holder to release; no claim was released or made and the worktree was not touched.' 'stop-report-to-user'}
+ $hasTier=$PSBoundParameters.ContainsKey('Tier')
+ if($hasTier -and $targeted){Complete-Claim 2 'blocked' 'claim.usage-error' '-Tier is valid only on a bare claim, because an exact path or pattern already names its Plan; no Plan was claimed and the worktree was not touched.' 'stop-report-to-user'}
+ if($hasTier -and $Tier -cnotin '1','2','3'){Complete-Claim 2 'blocked' 'claim.usage-error' "-Tier must be 1, 2, or 3, not '$Tier'; no Plan was claimed and the worktree was not touched." 'stop-report-to-user'}
  $normalizedPlan=if($targeted){$Plan.Replace('\','/')}else{''}
  if($AllowAgentCliMismatch -and (-not $targeted -or -not (Test-CanonicalPlanPath $normalizedPlan))){Complete-Claim 2 'blocked' 'claim.usage-error' '-AllowAgentCliMismatch is valid only with a canonical -Plan path (Documents/Plans/<Area>/<Name>.md or Projects/<Name>/Documents/Plans/<Area>/<Name>.md), because overriding a CLI lock requires an exact confirmed Plan; no Plan was claimed and the worktree was not touched.' 'stop-report-to-user'}
  $pattern=$null
@@ -237,7 +242,7 @@ try {
  $context=Get-NextPlanContext
  # A bare or exact request reports an authoritative different-Plan mismatch before the gates below. A held claim is
  # reused without git/tree gates or scheduler mutation only when the session is at the primary tip (still reading
- # claim.lineCount and claim.sections from the working-copy Plan file, or 0/[] when locally absent); off it, the request
+ # claim.lineCount, claim.sections, and claim.tier from the working-copy Plan file, or 0/[]/null when locally absent); off it, the request
  # falls through so the fast-forward below reports the sync object the /next-plan final claim refresh reads. A partial
  # pattern needs tree-backed resolution below. Remaining claim-status outcomes, unreadable output included, fall through
  # to the ordinary flow, which can synchronize before plan claim-next re-reports the held claim or returns the scheduler's stop.
@@ -252,7 +257,7 @@ try {
  $privateStates=$initialPrivate.States
  $allPrivateCurrent=$initialPrivate.AllCurrent
  Sync-LiveClaimLiveness
- if($null -ne $liveClaim -and $context.SessionHead -ceq $context.PrimaryTip -and $allPrivateCurrent -and -not $hasCarriedSync){$planMeta=Get-PlanSectionMetadata $context.Worktree $result.claim.plan;$result.claim.lineCount=$planMeta.lineCount;$result.claim.sections=$planMeta.sections;Complete-Claim 0 'pass' 'reused' 'Existing Plan claim remains live for this session.' 'prepare'}
+ if($null -ne $liveClaim -and $context.SessionHead -ceq $context.PrimaryTip -and $allPrivateCurrent -and -not $hasCarriedSync){$planMeta=Get-PlanSectionMetadata $context.Worktree $result.claim.plan;$result.claim.lineCount=$planMeta.lineCount;$result.claim.sections=$planMeta.sections;$result.claim.tier=$planMeta.tier;Complete-Claim 0 'pass' 'reused' 'Existing Plan claim remains live for this session.' 'prepare'}
  $landingWaitClock=[Diagnostics.Stopwatch]::StartNew()
  $landingWaitBudgetMs=300000
  $landingPollMs=500
@@ -482,7 +487,7 @@ try {
   }
   # A bare run holding a claim targets that Plan, so a claim healed away since the lookup ends in none or a fresh claim on
   # that same Plan, never in a claim on another Plan over this Plan's retained work.
-  $claimArguments=@('plan','claim-next','--repo',$context.CommonDirectory,'--primary-worktree',$context.Primary,'--worktree',$context.Worktree,'--branch',$context.SessionBranch,'--owner',$context.Owner,'--session',$context.Session);if($Plan){$claimArguments+=@('--plan',$Plan)}elseif($null -ne $pinnedPlan){$claimArguments+=@('--plan',$pinnedPlan)};if($AllowAgentCliMismatch){$claimArguments+='--allow-agent-cli-mismatch'}
+  $claimArguments=@('plan','claim-next','--repo',$context.CommonDirectory,'--primary-worktree',$context.Primary,'--worktree',$context.Worktree,'--branch',$context.SessionBranch,'--owner',$context.Owner,'--session',$context.Session);if($Plan){$claimArguments+=@('--plan',$Plan)}elseif($null -ne $pinnedPlan){$claimArguments+=@('--plan',$pinnedPlan)}elseif($hasTier){$claimArguments+=@('--tier',[string]$Tier)};if($AllowAgentCliMismatch){$claimArguments+='--allow-agent-cli-mismatch'}
   while($true){
    $script:targetedAgentCliMismatch=$null
    $response=Invoke-NextPlanProcess $context.WorktreeCli $claimArguments $context.Worktree;$claim=ConvertFrom-NextPlanProcessJson $response 'plan claim-next'
@@ -506,7 +511,7 @@ try {
    if(Test-TipsAdvancedSinceSync $context $privateStates){continue retryLoop}
    $diagnosticPlan=if($Plan){$Plan}elseif($null -ne $pinnedPlan){$pinnedPlan}else{''}
    if($claim.PSObject.Properties.Name -ccontains 'agentCliLock' -and -not [string]::IsNullOrWhiteSpace([string]$claim.agentCliLock)){$result.agentCliLock=[string]$claim.agentCliLock;Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' "The requested Plan '$diagnosticPlan' is locked to agent CLI '$($result.agentCliLock)'." 'checkpoint-followup-gate'}
-   $message=if($diagnosticPlan){Get-TargetedNoneMessage $context $diagnosticPlan}else{'No eligible Plan is available.'}
+   $message=if($diagnosticPlan){Get-TargetedNoneMessage $context $diagnosticPlan}elseif($hasTier){"No eligible Tier $Tier Plan is available."}else{'No eligible Plan is available.'}
    if($result.Contains('moved')){Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-moved' $message 'stop-report-to-user'}
    if(-not $takeover -or -not $result.Contains('holder') -or [string]$result.holder.session -ceq $context.Session){Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' $message 'checkpoint-followup-gate'}
    if(-not $AllowAgentCliMismatch -and -not [string]::IsNullOrWhiteSpace($script:targetedAgentCliMismatch)){$result.agentCliLock=$script:targetedAgentCliMismatch;Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' "The requested Plan '$diagnosticPlan' is claimed by session $($result.holder.session) in worktree '$($result.holder.worktree)' and is also locked to agent CLI '$($result.agentCliLock)'; the existing claim was left intact until both takeover and CLI override are authorized." 'checkpoint-followup-gate'}
@@ -556,7 +561,7 @@ try {
  $finalClaimExpiry=if($claim.PSObject.Properties.Name -ccontains 'expiresAt'){$claim.expiresAt}else{$null}
  Set-LiveClaim ([string]$claim.plan) $finalClaimState $finalClaimExpiry
  $planMeta=Get-PlanSectionMetadata $context.Worktree $result.claim.plan
- $result.claim.lineCount=$planMeta.lineCount;$result.claim.sections=$planMeta.sections
+ $result.claim.lineCount=$planMeta.lineCount;$result.claim.sections=$planMeta.sections;$result.claim.tier=$planMeta.tier
  Clear-PartialSync
  if($finalClaimState -ceq 'existing'){Complete-Claim 0 'pass' 'reused' 'Existing Plan claim remains live for this session.' 'prepare'}
  Complete-Claim 0 'pass' 'ok' 'Plan claimed for this session.' 'prepare'

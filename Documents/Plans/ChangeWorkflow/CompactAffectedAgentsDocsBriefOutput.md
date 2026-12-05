@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-03T03:12:30.452Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-03T03:12:30.452Z","dependsOn":[],"tier":2} -->
 # Fix: .agents/skills/update-claude-docs/scripts/Get-AffectedAgentsDocs.ps1 — returns full per-file chain arrays when main only needs distinct governing paths for briefs
 
 ## Context

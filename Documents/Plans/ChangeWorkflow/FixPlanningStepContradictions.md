@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-30T21:09:37.805Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-11-30T21:09:37.805Z","dependsOn":[],"tier":2} -->
 # Fix Planning-Step Contradictions in the Change Workflow
 
 ## Context

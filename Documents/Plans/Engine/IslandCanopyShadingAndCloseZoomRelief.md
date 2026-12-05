@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-04T13:01:25.698Z","dependsOn":["Documents/Plans/Engine/IslandTerrainDetailAndBiomeModulation.md"]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-04T13:01:25.698Z","dependsOn":["Documents/Plans/Engine/IslandTerrainDetailAndBiomeModulation.md"],"tier":2} -->
 # Add High-Altitude Forest Canopy Shading and Close-Zoom Micro-Relief
 
 ## Context

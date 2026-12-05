@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-05T01:12:23.316Z","dependsOn":["Documents/Plans/ChangeWorkflow/BoundResolveFindingsBriefInputs.md"]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-05T01:12:23.316Z","dependsOn":["Documents/Plans/ChangeWorkflow/BoundResolveFindingsBriefInputs.md"],"tier":2} -->
 # Fix: `.agents/skills/next-plan` — main restates approved Plan review changes in `/implement-plan` slice brief `Fixed decisions` instead of citing the snapshot `## Mechanism`
 
 ## Context

@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-03T22:11:40.345Z","dependsOn":["Documents/Plans/ChangeWorkflow/FixPlanningStepContradictions.md"]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-03T22:11:40.345Z","dependsOn":["Documents/Plans/ChangeWorkflow/FixPlanningStepContradictions.md"],"tier":2} -->
 # Fix: `.agents/skills/external-grill-plan` — Tier-3 grill planner returns Snapshot difference summary inline instead of citing decision rows
 
 ## Context

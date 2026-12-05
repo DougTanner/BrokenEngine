@@ -620,10 +620,10 @@ function Get-FinalizeGitBlobBytes([string] $Repository, [string] $RevisionPath) 
 	}
 }
 
-# Splits a raw Plan blob into its parsed byte-zero broken-engine-plan/v2 header (required keys
-# createdUtc string and dependsOn string array, plus optional agentCli string) and raw suffix bytes
-# starting at the line-1 terminator so CRLF vs LF and raw body bytes remain exact. Returns $null for
-# any other shape.
+# Splits a raw Plan blob into its parsed byte-zero broken-engine-plan/v3 header (required keys
+# createdUtc string, dependsOn string array, and tier integer 1-3, plus optional agentCli string) and
+# raw suffix bytes starting at the line-1 terminator so CRLF vs LF and raw body bytes remain exact.
+# Returns $null for any other shape.
 function Split-FinalizePlanBytes([byte[]] $Bytes) {
 	$lf = [Array]::IndexOf($Bytes, [byte] 0x0A)
 	if ($lf -lt 0) { $suffixStart = $Bytes.Length }
@@ -631,7 +631,7 @@ function Split-FinalizePlanBytes([byte[]] $Bytes) {
 	else { $suffixStart = $lf }
 	try { $line1 = $script:FinalizeUtf8.GetString($Bytes, 0, $suffixStart) }
 	catch { return $null }
-	$match = [regex]::Match($line1, '^<!-- broken-engine-plan/v2 (\{.*\}) -->\z')
+	$match = [regex]::Match($line1, '^<!-- broken-engine-plan/v3 (\{.*\}) -->\z')
 	if (-not $match.Success) { return $null }
 	$doc = $null
 	try {
@@ -640,8 +640,10 @@ function Split-FinalizePlanBytes([byte[]] $Bytes) {
 		if ($root.ValueKind -ne [Text.Json.JsonValueKind]::Object) { return $null }
 		$hasCreatedUtc = $false
 		$hasDependsOn = $false
+		$hasTier = $false
 		$hasAgentCli = $false
 		$createdUtc = $null
+		$tier = 0
 		$agentCli = $null
 		$dependsOn = [Collections.Generic.List[string]]::new()
 		foreach ($property in $root.EnumerateObject()) {
@@ -658,6 +660,10 @@ function Split-FinalizePlanBytes([byte[]] $Bytes) {
 					$dependsOn.Add($item.GetString())
 				}
 			}
+			elseif ($property.Name -ceq 'tier') {
+				if ($hasTier -or $property.Value.ValueKind -ne [Text.Json.JsonValueKind]::Number -or -not $property.Value.TryGetInt32([ref] $tier) -or $tier -lt 1 -or $tier -gt 3) { return $null }
+				$hasTier = $true
+			}
 			elseif ($property.Name -ceq 'agentCli') {
 				if ($hasAgentCli -or $property.Value.ValueKind -ne [Text.Json.JsonValueKind]::String) { return $null }
 				$hasAgentCli = $true
@@ -665,7 +671,7 @@ function Split-FinalizePlanBytes([byte[]] $Bytes) {
 			}
 			else { return $null }
 		}
-		if (-not $hasCreatedUtc -or -not $hasDependsOn) { return $null }
+		if (-not $hasCreatedUtc -or -not $hasDependsOn -or -not $hasTier) { return $null }
 		$line1Bytes = [byte[]]::new($suffixStart)
 		if ($suffixStart -gt 0) { [Buffer]::BlockCopy($Bytes, 0, $line1Bytes, 0, $suffixStart) }
 		$suffixLength = $Bytes.Length - $suffixStart
@@ -674,6 +680,7 @@ function Split-FinalizePlanBytes([byte[]] $Bytes) {
 		return [pscustomobject]@{
 			CreatedUtc = $createdUtc
 			DependsOn = $dependsOn.ToArray()
+			Tier = $tier
 			AgentCli = $agentCli
 			Line1Bytes = $line1Bytes
 			SuffixBytes = $suffixBytes
@@ -684,9 +691,9 @@ function Split-FinalizePlanBytes([byte[]] $Bytes) {
 }
 
 # Rebase-stable review identity for a single-parent commit: inherits -U3 non-union / -U0 merge=union
-# patch-id semantics and separates broken-engine-plan/v2 line-1 dependsOn edge deltas from raw body
+# patch-id semantics and separates broken-engine-plan/v3 line-1 dependsOn edge deltas from raw body
 # diffs so concurrent dependsOn-only header merges preserve standing confirmation without relaxing
-# header-key, terminator, or raw-byte checks.
+# header-key, terminator, or raw-byte checks; a createdUtc, tier, or agentCli change stays a raw diff.
 function Get-FinalizeReviewIdentity([string] $Repository, [string] $Commit) {
 	$parents = @((Invoke-FinalizeGit $Repository @('show', '-s', '--format=%P', $Commit)).Trim() -split ' ' | Where-Object { $_ })
 	if ($parents.Count -ne 1) { throw "Commit '$Commit' must have exactly one parent." }
@@ -704,7 +711,7 @@ function Get-FinalizeReviewIdentity([string] $Repository, [string] $Commit) {
 		$commitBytes = Get-FinalizeGitBlobBytes $Repository "${Commit}:$path"
 		$parentPlan = Split-FinalizePlanBytes $parentBytes
 		$commitPlan = Split-FinalizePlanBytes $commitBytes
-		if ($null -eq $parentPlan -or $null -eq $commitPlan -or $parentPlan.CreatedUtc -cne $commitPlan.CreatedUtc -or -not ($parentPlan.AgentCli -ceq $commitPlan.AgentCli)) { continue }
+		if ($null -eq $parentPlan -or $null -eq $commitPlan -or $parentPlan.CreatedUtc -cne $commitPlan.CreatedUtc -or $parentPlan.Tier -ne $commitPlan.Tier -or -not ($parentPlan.AgentCli -ceq $commitPlan.AgentCli)) { continue }
 		$parentDeps = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 		foreach ($dep in $parentPlan.DependsOn) { [void] $parentDeps.Add($dep) }
 		$commitDeps = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -851,4 +858,4 @@ function Invoke-FinalizeVerifiedRebase {
 	}
 }
 
-Export-ModuleMember -Function Get-FinalizeRootPreservingFullPath, Get-FinalizeExistingWindowsIdentity, Test-FinalizeExistingIdentityEqual, Invoke-FinalizeNativeText, Invoke-FinalizeGit, Test-FinalizeGitSuccess, Get-FinalizeGitIdentity, Assert-FinalizeGitPath, Get-FinalizeWorktreeRecords, Test-FinalizeWorktreeRegistration, Test-FinalizeAllWorktreesClear, Test-FinalizeLandingSanity, Test-FinalizeLandingLockClaimIdentity, Get-FinalizeLandingLockState, Invoke-FinalizeLandingLockClaim, Test-FinalizeApprovalReviewReceipt, Get-FinalizeAttributePaths, Get-FinalizePatchId, Get-FinalizeReviewIdentity, Get-FinalizeChangeGuard, Restore-FinalizeBranch, Invoke-FinalizeVerifiedRebase
+Export-ModuleMember -Function Get-FinalizeRootPreservingFullPath, Get-FinalizeExistingWindowsIdentity, Test-FinalizeExistingIdentityEqual, Invoke-FinalizeNativeText, Invoke-FinalizeGit, Test-FinalizeGitSuccess, Get-FinalizeGitIdentity, Assert-FinalizeGitPath, Get-FinalizeWorktreeRecords, Test-FinalizeWorktreeRegistration, Test-FinalizeAllWorktreesClear, Test-FinalizeLandingSanity, Test-FinalizeLandingLockClaimIdentity, Get-FinalizeLandingLockState, Invoke-FinalizeLandingLockClaim, Test-FinalizeApprovalReviewReceipt, Get-FinalizeAttributePaths, Get-FinalizePatchId, Get-FinalizeReviewIdentity, Split-FinalizePlanBytes, Get-FinalizeChangeGuard, Restore-FinalizeBranch, Invoke-FinalizeVerifiedRebase

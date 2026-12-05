@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-30T21:12:14.539Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-11-30T21:12:14.539Z","dependsOn":[],"tier":2} -->
 # Cut review-round cost in the step script's round rules
 
 ## Context

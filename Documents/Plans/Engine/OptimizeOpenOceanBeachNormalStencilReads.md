@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-05T16:50:16.407Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-05T16:50:16.407Z","dependsOn":[],"tier":2} -->
 # Optimize Open-Ocean Beach Normal-Stencil Tap Reads
 
 ## Context

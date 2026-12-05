@@ -140,9 +140,6 @@ moments later can skip Plans the listing showed as eligible because concurrent
 sessions claimed them in between. That is normal scheduler behavior rather than
 a selection defect, and the claim result does not name the passed-over Plans.
 
-For a tier-constrained request, read the `Risk tier` prose of the top eligible
-candidates in that order until one matches, then claim that path.
-
 An exact `Documents/Plans/...` or `Projects/<Project>/Documents/Plans/...` path
 that is absent, blocked, excluded, or claimed by another session yields
 `none-available`. Its message names that current cause: blocked results list at
@@ -210,8 +207,10 @@ one thing to do next, drawn from these six values:
 
 - `prepare` — this session holds the claim; continue preparation. On
   `Invoke-NextPlanClaim.ps1` results only (not `Complete-NextPlan.ps1`'s
-  `completion.plan-cited`), `claim` also carries `lineCount` and `sections`
-  (`heading`, `startLine`, `endLine` for unfenced `##` headings). On
+  `completion.plan-cited`), `claim` also carries `lineCount`, `sections`
+  (`heading`, `startLine`, `endLine` for unfenced `##` headings), and `tier`
+  (the working-copy Plan's metadata `tier`, `null` when that file is absent or
+  its marker unparsable). On
   `completion.plan-cited` the claim stays held: run
   [the `/next-plan` steps](../SKILL.md#steps) step 4's difference preparation
   per [`prepare-change/SKILL.md`](../../prepare-change/SKILL.md) `## Inputs`

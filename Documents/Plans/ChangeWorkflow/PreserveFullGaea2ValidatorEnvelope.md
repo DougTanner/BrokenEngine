@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-01T23:20:37.297Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-01T23:20:37.297Z","dependsOn":[],"tier":3} -->
 # Fix Gaea2 wrapper validator truncation and ConstrainedLanguage dispatch
 
 ## Context

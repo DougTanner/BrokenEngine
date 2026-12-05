@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-05T20:40:18.138Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-05T20:40:18.138Z","dependsOn":[],"tier":2} -->
 # Fix: `/plan-audit` `## Inputs` scope wording can read as keeping a claimed Plan's scope verbatim after an alternatives redraft
 
 ## Context

@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-01T01:18:38.914Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-01T01:18:38.914Z","dependsOn":[],"tier":2} -->
 # Classify the sweep's static-check failures in Invoke-Sweep.ps1
 
 ## Context

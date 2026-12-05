@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-06T03:27:18.901Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-06T03:27:18.901Z","dependsOn":[],"tier":2} -->
 # Align Beach Breaker Foam With the Nyquist-Filtered Beach Crests
 
 ## Context

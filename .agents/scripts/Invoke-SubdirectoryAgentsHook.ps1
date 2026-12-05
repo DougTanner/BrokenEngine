@@ -3,10 +3,8 @@
 # ancestor subdirectory AGENTS.md files (excluding root AGENTS.md, Temp/, and
 # symlinks/reparse points) on file access, deduplicated via hook markers in the
 # active session transcript with zero OS-temp state.
-# Three lookups are not file access: a heading-only search, a search for a
-# heading-or-tier alternation over Plan files only that reads no piped input,
-# and an Antigravity line-range read of a Plan file that lies inside its
-# `## Risk tier` section.
+# Two lookups are not file access: a heading-only search, and a search for a
+# heading-or-tier alternation over Plan files only that reads no piped input.
 # Also strips newly added UTF-8 BOMs from safe in-worktree .ps1/.psm1 files
 # outside Temp/ after paired non-error Antigravity edit_file/write_file calls.
 # Exit codes:
@@ -86,32 +84,6 @@ function Test-AreAllPlanFileTargets([Collections.Generic.List[string]] $RawPaths
 		}
 	}
 	return $true
-}
-
-function Test-IsExemptPlanTierRead([string] $ResolvedComparable, [string] $NativePath, [string] $CwdComparable, $CallArgs) {
-	if (-not (Test-IsPlanFilePath $ResolvedComparable $CwdComparable)) { return $false }
-	if ($null -ne (Get-AgentTranscriptField $CallArgs 'ByteOffset')) { return $false }
-	$startLine = 0L
-	$endLine = 0L
-	if (-not (Test-JsonInteger (Get-AgentTranscriptField $CallArgs 'StartLine') ([ref]$startLine))) { return $false }
-	if (-not (Test-JsonInteger (Get-AgentTranscriptField $CallArgs 'EndLine') ([ref]$endLine))) { return $false }
-	if ($startLine -lt 1 -or $endLine -lt $startLine) { return $false }
-
-	try {
-		$safety = Get-AgentPathSafety $NativePath
-		if ($safety.Status -cne 'safe' -or $safety.Item.PSIsContainer) { return $false }
-		$lines = [IO.File]::ReadAllLines($safety.Path)
-		if ($endLine -gt $lines.Length) { return $false }
-		for ($idx = [int]($endLine - 1); $idx -ge 0; $idx--) {
-			if ($lines[$idx] -match '^##\s+') {
-				return (($idx + 1) -le $startLine) -and ($lines[$idx] -match '^##\s+Risk\s+tier\b')
-			}
-		}
-		return $false
-	}
-	catch {
-		return $false
-	}
 }
 
 function Add-MarkersFromText([string] $Text, [Collections.Generic.HashSet[string]] $Seen) {
@@ -1313,9 +1285,7 @@ function Invoke-AgyPostInvocation($Hook) {
 						Add-AccessedTarget $resolved $true $cwdComparable $tempComparable $state
 					}
 					elseif ([IO.File]::Exists($native)) {
-						if (-not (Test-IsExemptPlanTierRead $resolved $native $cwdComparable $call.Args)) {
-							Add-AccessedTarget $resolved $false $cwdComparable $tempComparable $state
-						}
+						Add-AccessedTarget $resolved $false $cwdComparable $tempComparable $state
 					}
 				}
 			}

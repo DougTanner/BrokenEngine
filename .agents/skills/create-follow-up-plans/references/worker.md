@@ -67,7 +67,9 @@ Do not add unsupported implementation detail.
 
 Derive the future implementation's Change Workflow Tier 1/2/3 from the highest
 risk trigger in [`risk-tiers.md`](../../../references/risk-tiers.md) and record
-that trigger in the Plan. Choose dependencies per
+that trigger in the Plan; a new Plan passes that tier via `-Tier`, and an
+existing Plan whose re-derived tier differs rewrites its metadata `tier`.
+Choose dependencies per
 [`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md)
 `## Plan files`: a new Plan passes them via `-DependsOn`
 ([`new-plan-file.md`](../../../references/new-plan-file.md#invocation)), an
@@ -76,8 +78,7 @@ follow-up. Put other mandatory nondirectional constraints in reciprocal
 `## Coordination` sections. Never name a completing `/next-plan` Plan in the
 body or add it as a dependency
 ([`claim-results.md`](../../next-plan/references/claim-results.md#claim-exit-result-fields)).
-Do not add score, effort ranking, queue tier, queue row, request file, or claim
-data.
+Do not add score, effort ranking, queue row, request file, or claim data.
 
 For a tooling-friction proposal, draft the body from
 [`tooling-friction-plan-template.md`](tooling-friction-plan-template.md).
@@ -91,7 +92,7 @@ this step's opening requires one.
 | Case | Tracked Plan bytes | Completion route |
 |---|---|---|
 | New Plan | Run `New-PlanFile.ps1` as [`new-plan-file.md`](../../../references/new-plan-file.md) `## Invocation` and `## Result` document it to write the final Plan; it mints the marker and never overwrites an existing path. | Take the tree validation from the script's folded result; route through `/finalize-changes` only when a landing gate applies. |
-| Existing Plan | Edit the live tracked Plan directly, including reciprocal Coordination prose; preserve every marker byte outside the `dependsOn` array. | Validate and finalize the tracked edit. |
+| Existing Plan | Edit the live tracked Plan directly, including reciprocal Coordination prose; preserve every marker byte outside the `dependsOn` array and `tier`. | Validate and finalize the tracked edit. |
 
 After editing an existing tracked Plan, run the scheduler-state check as
 [`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md) documents

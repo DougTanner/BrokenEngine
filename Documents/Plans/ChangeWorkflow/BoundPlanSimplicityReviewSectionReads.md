@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-05T20:13:21.102Z","dependsOn":["Documents/Plans/ChangeWorkflow/FixPlanningStepContradictions.md"]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-05T20:13:21.102Z","dependsOn":["Documents/Plans/ChangeWorkflow/FixPlanningStepContradictions.md"],"tier":2} -->
 # Fix: `.agents/skills/next-plan` — main reads `plan-simplicity-review` `## When to use` and `## Inputs` in one call instead of separate section-bounded calls
 
 ## Context

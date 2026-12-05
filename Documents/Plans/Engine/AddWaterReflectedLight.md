@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-06T00:19:49.202Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-06T00:19:49.202Z","dependsOn":[],"tier":3} -->
 # Add an Additive Water Reflected Light
 
 ## Context

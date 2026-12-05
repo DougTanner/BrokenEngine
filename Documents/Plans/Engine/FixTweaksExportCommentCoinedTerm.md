@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-05T23:24:43.411Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-05T23:24:43.411Z","dependsOn":[],"tier":1} -->
 # Use "toggle buttons" in the Tweaks Export layout comment
 
 ## Context

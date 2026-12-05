@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-04T13:13:52.492Z","dependsOn":["Documents/Plans/ChangeWorkflow/FixPlanningStepContradictions.md"]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-04T13:13:52.492Z","dependsOn":["Documents/Plans/ChangeWorkflow/FixPlanningStepContradictions.md"],"tier":1} -->
 # Add Neutral Documentarian Research Separation for Complex Investigations
 
 ## Context

@@ -41,6 +41,10 @@ top of the file. A session reviewing the log removes each row it handles.
   bt-token-v1 — the beach clock and reduced-UV publication form a cohesive
   split with their camera-cell and continuity state.
 
+- 2026-12-05 claude/b7b04f2a-1867-4010-b1b6-6e22790dec7f — Size observation -
+  Tools/WorktreeCli/PlanScheduler.cpp:337 - 16,090 bt-token-v1. Claim-record
+  validation, storage, and healing form a cohesive split from command dispatch
+  and selection.
 - 2026-12-05 agy/8dbf6d4f-684d-478a-9344-4fab3e30b220 — Size observation:
   Engine/Source/Network/Client/Client.cpp — 10,801/10,000 bt-token-v1 —
   coordinate packet receipt and per-slot ACK tracking form a cohesive

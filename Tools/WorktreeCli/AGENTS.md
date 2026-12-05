@@ -32,8 +32,9 @@ never build or modify that output; source changes use the `/compile`
   also reading, as `Projects/<Project>/Documents/Plans` paths, the Plans of
   every nested private project repo in the primary checkout and session
   worktree, and stores only short-lived machine-local claim records. `validate`
-  lints metadata and reports excluded plans, stale dependency edges, and healed
-  claims; it evaluates no baseline and compares no metadata across commits.
+  lints metadata and reports each valid Plan with its `tier`, plus excluded
+  plans, stale dependency edges, and healed claims; it evaluates no baseline and
+  compares no metadata across commits.
   `validate --lint-only` runs that lint alone: no scheduler guard, no storage,
   no healing, so `healedClaims` is an empty array; every other plan operation
   rejects the switch as a usage error. `list` previews the scheduler row states
@@ -61,10 +62,13 @@ never build or modify that output; source changes use the `/compile`
   claim unchanged. Targeted `claim-next --plan` accepts
   `--allow-agent-cli-mismatch` to override an `agentCli` lock under those
   scheduler rules (otherwise reporting `agentCliLock` on `none` only when the
-  CLI lock caused the refusal). `complete` and `reject` delete only the target
-  Plan file (leaving any child Plan's `dependsOn` list intact as a satisfied
-  stale edge) and report the deleted path in `changedPaths`; `reject`
-  additionally requires `--user-authorized-rejection`.
+  CLI lock caused the refusal). Bare `claim-next --tier N` (N is 1, 2, or 3)
+  selects only Plans whose session-tree `tier` is N, returning `none` when none
+  is eligible, and still returns a held claim whatever its tier; `--tier` with
+  `--plan` or on another operation is a usage error. `complete` and `reject`
+  delete only the target Plan file (leaving any child Plan's `dependsOn` list
+  intact as a satisfied stale edge) and report the deleted path in
+  `changedPaths`; `reject` additionally requires `--user-authorized-rejection`.
 - `build` prints one `broken-engine-build-result/v1` JSON object to stdout;
   human progress goes to stderr. It retains the combined MSBuild stream in the
   invoking worktree's ignored `Temp\AgentBuildLogs\` path and parses structured

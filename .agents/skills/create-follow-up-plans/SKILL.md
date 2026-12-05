@@ -70,15 +70,18 @@ script, so a brief must not name a writer.
 Return the shared handoff (`.agents/references/subagent-handoff.md`
 `## Handoffs`), including every proposal once. `Findings` and `Build required`
 are `none`. `Changed files` carries only path and disposition: created Plan
-path, updated Plan path (`prose`, `dependsOn`, or both), support-folder file
-with its Plan path, or `WorkflowIncidents.md` with the deleted key.
+path, updated Plan path with each changed region (`prose`, `dependsOn`,
+`tier`), support-folder file with its Plan path, or `WorkflowIncidents.md` with
+the deleted key.
 `Decisive checks` carries one proposal-to-Plan mapping row per filed or
 duplicate proposal (Plan path, disposition — created, extended, or mapped
-unchanged — and the original criterion when applicable), each Plan's Change
-Workflow tier, trigger, and dependency paths, validation verdicts (`plan
-validate` and content-check confirmations, e.g., retained fixed decisions, plus
-newly found supporting facts), and verification/finalization route. `Residuals`
-names unrecorded items, conflicts, or blockers with reason, or `none`.
+unchanged — and the original criterion when applicable), each Plan's metadata
+`tier` (a created Plan's from the writer result, an extended Plan's as its
+validated marker carries it), trigger, and dependency paths, validation
+verdicts (`plan validate` and content-check confirmations, e.g., retained fixed
+decisions, plus newly found supporting facts), and verification/finalization
+route. `Residuals` names unrecorded items, conflicts, or blockers with reason,
+or `none`.
 
 ## References
 

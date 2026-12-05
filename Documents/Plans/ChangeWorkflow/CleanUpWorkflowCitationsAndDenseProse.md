@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-30T21:21:01.692Z","dependsOn":["Documents/Plans/ChangeWorkflow/AlignReviewLoopSkillsWithRounds.md","Documents/Plans/ChangeWorkflow/BoundResolveFindingsBriefInputs.md","Documents/Plans/ChangeWorkflow/CutReviewRoundCost.md","Documents/Plans/ChangeWorkflow/DelegateFindingTriageDiffs.md","Documents/Plans/ChangeWorkflow/FixPlanningStepContradictions.md","Documents/Plans/ChangeWorkflow/HandleBehindPrimaryInStartRound.md"]} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-11-30T21:21:01.692Z","dependsOn":["Documents/Plans/ChangeWorkflow/AlignReviewLoopSkillsWithRounds.md","Documents/Plans/ChangeWorkflow/BoundResolveFindingsBriefInputs.md","Documents/Plans/ChangeWorkflow/CutReviewRoundCost.md","Documents/Plans/ChangeWorkflow/DelegateFindingTriageDiffs.md","Documents/Plans/ChangeWorkflow/FixPlanningStepContradictions.md","Documents/Plans/ChangeWorkflow/HandleBehindPrimaryInStartRound.md"],"tier":1} -->
 # Clean up Change Workflow step citations, command form, and dense prose
 
 ## Context
