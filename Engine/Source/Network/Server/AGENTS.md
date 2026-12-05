@@ -97,13 +97,26 @@ gameplay functions the engine calls by name.
   request queue drains it, so a second poll in the same update cannot reprocess
   it. Deduplicate the new-subscription and resync requests that persist while
   pending.
-- `ServerSessionRuntime` owns the active coordinate set — subscribed coordinates
-  plus every cell holding an owned entity (`game::Frame::OwnedEntityCount`) or
-  whose current frame is pinned (nonzero `FramePostRenderBase::uiPinned`)
-  (`ServerSessionBase::AddOwnedEntityCoordinates`), always including origin. It
-  creates a Frame for each entering coordinate and hands ownership of each
-  departing current Frame directly to the engine replay owner before erasing the
-  coordinate storage (`../../File/AGENTS.md#replay-streams`).
+- During live play, `ServerSessionRuntime` owns the active coordinate set —
+  eligible subscribed coordinates (`ServerSessionRuntime::AddSubscribedCoords`),
+  every cell holding an owned entity (`game::Frame::OwnedEntityCount`) or whose
+  current frame is pinned (nonzero `FramePostRenderBase::uiPinned`)
+  (`ServerSessionBase::AddOwnedEntityCoordinates`), and origin — whereas replay
+  playback uses `GameBase::RefreshReplayActiveSet` and bypasses
+  `CellStaticDataPreparer`. In live play, newly subscribed absent cells stay out
+  of the active set while `ServerSessionRuntime` prepares them off-thread
+  through `CellStaticDataPreparer`
+  ([Terrain and Navigation](../../Frame/AGENTS.md#terrain-and-navigation)),
+  unless a cell exists for that coordinate in `mCells` (for example,
+  materialized by `ServerTransferManager`), in which case the next active-set
+  computation admits it; `ResetTransportForLoad` marks any in-flight result for
+  discard without blocking. Live `ComputeActiveSet` runs before advancing
+  `miTickCounter` (`GameBase::ServerUpdate` owns the tick-stamping rationale),
+  creates a Frame and calls `Replay::ActivateCoordinate` for each entering cell
+  the runtime creates (preserving existing transfer frames, whose replay
+  activation goes through transfer capture), and hands each departing current
+  Frame directly to `Replay::RetireCoordinate` before erasing the coordinate
+  storage (`../../File/AGENTS.md#replay-streams`).
 - `ServerSessionBase::RebuildOwnedEntities` is the only writer of each client
   record's owned-entity list apart from the load clear; the list is destroyed
   with the record. For each handshaken client it collects every row carrying

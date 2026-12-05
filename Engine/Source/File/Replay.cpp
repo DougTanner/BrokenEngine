@@ -306,6 +306,33 @@ void Replay::InvalidateReplayRecording()
 	ReplayHarnessRigs::Reset(*this);
 }
 
+Replay::ReplayWriterState* Replay::EnsureActiveWriter(GridCoord coordinate, const game::Frame& rStartFrame)
+{
+	std::vector<ReplayWriterState>& rWriterGenerations = mReplayWriters.try_emplace(coordinate).first->second;
+	if (rWriterGenerations.empty() || rWriterGenerations.back().bTerminal)
+	{
+		int64_t iActivationTick = rStartFrame.interpolate.iTick;
+		if (!rWriterGenerations.empty())
+		{
+			const ReplayWriterState& rPreviousWriter = rWriterGenerations.back();
+			if (rPreviousWriter.iActivationTick >= iActivationTick
+			 || (rPreviousWriter.pRetainedEndFrame != nullptr && rPreviousWriter.pRetainedEndFrame->interpolate.iTick >= iActivationTick))
+			{
+				LOG(kDefault, kError, "Replay coordinate ({},{}) re-activated at tick {} without advancing past prior generation", coordinate.iQ, coordinate.iR, iActivationTick);
+				InvalidateReplayRecording();
+				return nullptr;
+			}
+		}
+		game::FrameInput emptyInput {};
+		rWriterGenerations.push_back(
+		{
+			.pWriter = std::make_unique<engine::DifferenceStreamWriter>(rStartFrame, emptyInput, /*bRecordInitialChecksum=*/false),
+			.iActivationTick = iActivationTick,
+		});
+	}
+	return &rWriterGenerations.back();
+}
+
 void Replay::UpdateTerminalReplayWriter(GridCoord coordinate, const ReplayWriterState& rWriterState, const game::Frame& rEndFrame)
 {
 	game::FrameInput emptyInput {};
@@ -330,19 +357,14 @@ bool Replay::CaptureAcceptedTransfers(GridCoord destination, std::span<const gam
 		return true;
 	}
 
-	std::vector<ReplayWriterState>& rWriterGenerations = mReplayWriters.try_emplace(destination).first->second;
-	if (rWriterGenerations.empty() || rWriterGenerations.back().bTerminal)
+	ReplayWriterState* pWriterState = EnsureActiveWriter(destination, rPreTransferFrame);
+	if (pWriterState == nullptr)
 	{
-		game::FrameInput emptyInput {};
-		rWriterGenerations.push_back({
-			.pWriter = std::make_unique<engine::DifferenceStreamWriter>(rPreTransferFrame, emptyInput, /*bRecordInitialChecksum=*/false),
-			.iActivationTick = rPreTransferFrame.interpolate.iTick,
-		});
+		return false;
 	}
-	ReplayWriterState& rWriterState = rWriterGenerations.back();
 	game::FrameInput postDispatchInput {};
 	postDispatchInput.statusChanges.assign(sortedTransfers.begin(), sortedTransfers.end());
-	rWriterState.pWriter->mPostDispatchRecords.emplace_back(rPreTransferFrame.interpolate.iTick, std::move(postDispatchInput));
+	pWriterState->pWriter->mPostDispatchRecords.emplace_back(rPreTransferFrame.interpolate.iTick, std::move(postDispatchInput));
 	ReplayHarnessRigs::ObserveAcceptedTransfers(*this, rPreTransferFrame.interpolate.iTick, sortedTransfers);
 	return true;
 }
@@ -359,6 +381,15 @@ void Replay::ActivateReplayReader(PendingReplayReader&& rPendingReader)
 	game::gpGame->mFrameInputs.insert_or_assign(rPendingReader.coordinate, std::move(rPendingReader.initialInput));
 	mReplayReaders.emplace(rPendingReader.coordinate, std::move(rPendingReader.pReader));
 	game::gpGame->mbReplaying = !mReplayReaders.empty() || !mPendingReplayReaders.empty();
+}
+
+void Replay::ActivateCoordinate(GridCoord coordinate, const game::Frame& rStartFrame)
+{
+	if (mReplayWriters.empty())
+	{
+		return;
+	}
+	EnsureActiveWriter(coordinate, rStartFrame);
 }
 
 void Replay::RetireCoordinate(GridCoord coordinate, std::unique_ptr<game::Frame> pLastCompleteFrame)

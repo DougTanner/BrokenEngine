@@ -38,6 +38,7 @@ public:
 	void ResetStreams();
 	// Returns false when capture failed and the recording was invalidated.
 	[[nodiscard]] bool CaptureAcceptedTransfers(GridCoord destination, std::span<const game::StatusChange> sortedTransfers, const game::Frame& rPreTransferFrame);
+	void ActivateCoordinate(GridCoord coordinate, const game::Frame& rStartFrame);
 	void RetireCoordinate(GridCoord coordinate, std::unique_ptr<game::Frame> pLastCompleteFrame);
 
 private:
@@ -60,6 +61,7 @@ private:
 	std::vector<PendingReplayReader> mPendingReplayReaders;
 
 	void InvalidateReplayRecording();
+	ReplayWriterState* EnsureActiveWriter(GridCoord coordinate, const game::Frame& rStartFrame);
 	void UpdateTerminalReplayWriter(GridCoord coordinate, const ReplayWriterState& rWriterState, const game::Frame& rEndFrame);
 	void ActivateReplayReader(PendingReplayReader&& rPendingReader);
 };

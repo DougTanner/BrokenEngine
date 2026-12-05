@@ -82,14 +82,7 @@ static bool ContainsCoordinate(std::span<const GridCoord> coordinates, GridCoord
 
 ClientSessionRuntime::ClientSessionRuntime() = default;
 
-ClientSessionRuntime::~ClientSessionRuntime()
-{
-	if (mTerrainPreparation.valid())
-	{
-		mTerrainPreparation.wait();
-		std::ignore = mTerrainPreparation.get();
-	}
-}
+ClientSessionRuntime::~ClientSessionRuntime() = default;
 
 bool ClientSessionRuntime::IsCurrentIdentity(const ReceivedCellIdentity& rIdentity) const
 {
@@ -173,12 +166,12 @@ void ClientSessionRuntime::StageStaticData(ReceivedStaticData received)
 
 void ClientSessionRuntime::PollTerrainPreparation()
 {
-	if (!mTerrainPreparation.valid() || mTerrainPreparation.wait_for(0s) != std::future_status::ready)
+	std::optional<CellStaticData> optionalPrepared = mCellStaticDataPreparer.Poll();
+	if (!optionalPrepared.has_value())
 	{
 		return;
 	}
-	CellStaticData prepared = mTerrainPreparation.get();
-	auto it = mPendingCells.find(mPreparingCoordinate);
+	auto it = mPendingCells.find(optionalPrepared->coordinate);
 	if (it == mPendingCells.end())
 	{
 		return;
@@ -187,13 +180,13 @@ void ClientSessionRuntime::PollTerrainPreparation()
 	{
 		return;
 	}
-	it->second.optionalStaticData = std::move(prepared);
+	it->second.optionalStaticData = std::move(*optionalPrepared);
 	it->second.bTerrainReady = true;
 }
 
 void ClientSessionRuntime::StartTerrainPreparation()
 {
-	if (mTerrainPreparation.valid())
+	if (mCellStaticDataPreparer.mFuture.valid())
 	{
 		return;
 	}
@@ -218,25 +211,7 @@ void ClientSessionRuntime::StartTerrainPreparation()
 	{
 		gpIslandTerrainResidency->AcquireTextureSlot(rPlacement.islandCrc);
 	}
-	mPreparingCoordinate = it->first;
-	// Heap: async state and the complete owned terrain record outlive this main-thread call.
-	ScopedSuppressAllocationTracking suppress;
-	mTerrainPreparation = std::async(std::launch::async, common::ThreadLocal::Entry([staticData = std::move(*rPending.optionalStaticData)]() mutable
-	{
-		if (!SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL))
-		{
-			throw std::runtime_error("Terrain preparation thread priority failed");
-		}
-		// Heap: derived terrain vectors belong exclusively to the returned record.
-		ScopedSuppressAllocationTracking suppressBuild;
-		if (!staticData.islands.empty())
-		{
-			gpIslandTerrain->BuildElevationGrid(staticData.islands, staticData.elevationGrid);
-		}
-		staticData.BuildRenderPlacementCache(*gpIslandTerrain);
-		staticData.flags.Set(CellStaticDataFlags::kTerrainPrepared);
-		return std::move(staticData);
-	}, common::kiMinWorkbufferSize));
+	mCellStaticDataPreparer.Start(std::move(*rPending.optionalStaticData));
 	rPending.optionalStaticData.reset();
 }
 

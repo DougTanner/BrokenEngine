@@ -74,4 +74,26 @@ struct CellStaticData
 void WriteNavigationData(std::ostream& rStream, const std::vector<NavData>& rNavigationData);
 void ReadNavigationData(std::istream& rStream, std::vector<NavData>& rNavigationData);
 
+// Single-flight background worker for per-cell static data (server navigation/elevation; client elevation/render queries).
+class CellStaticDataPreparer
+{
+public:
+
+	CellStaticDataPreparer() = default;
+	~CellStaticDataPreparer();
+
+	CellStaticDataPreparer(const CellStaticDataPreparer&) = delete;
+	CellStaticDataPreparer& operator=(const CellStaticDataPreparer&) = delete;
+	CellStaticDataPreparer(CellStaticDataPreparer&&) = delete;
+	CellStaticDataPreparer& operator=(CellStaticDataPreparer&&) = delete;
+
+	void Start(CellStaticData staticData);
+	std::optional<CellStaticData> Poll();
+
+	std::future<CellStaticData> mFuture;
+#if defined(BT_SERVER)
+	bool mbDiscardResult = false;
+#endif
+};
+
 } // namespace engine

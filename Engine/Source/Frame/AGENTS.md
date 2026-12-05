@@ -184,13 +184,19 @@ collision, terrain sampling, navigation, and generic collections.
 
 ## Terrain and Navigation
 
-- Live clients prepare elevation and render queries before publishing a cell,
-  using the ownership and lifetime rules in
-  [Live Terrain Preparation](../Network/Client/AGENTS.md#live-terrain-preparation).
-  Menu ticks retain synchronous lazy terrain construction; the server builds a
-  cell's elevation grid with its navigation data through
-  `CellStaticData::BuildNavigationDataIfUnbuilt`. Live tick entry asserts
-  readiness; it never repairs missing preparation.
+- Live clients prepare elevation and render queries before publishing a cell
+  ([Live Terrain
+  Preparation](../Network/Client/AGENTS.md#live-terrain-preparation)); live
+  client tick entry asserts readiness and never repairs missing preparation,
+  while menu ticks retain synchronous lazy terrain construction. On the server,
+  `RunFrameTick` keeps the synchronous tick fallback alongside subscription
+  preparation
+  ([Network Server](../Network/Server/AGENTS.md#session-invariants)).
+- `CellStaticDataPreparer` tasks each exclusively own a complete
+  `CellStaticData` record and read only immutable resident terrain inputs under
+  a `ThreadLocal` floating-point environment. Callers poll without waiting and
+  start no second task while a future is valid; destruction must join any
+  in-flight task before `gpIslandTerrain` dies.
 - An island-free cell is a supported state whose elevation samples all return
   the sea floor (no grid is built) and whose navigation data is built empty. A
   cell whose list holds only islands centred elsewhere is island-free to
@@ -268,16 +274,18 @@ collision, terrain sampling, navigation, and generic collections.
   entries (`IslandTemplate::navContours`, `CellStaticData::navigationData`). A
   caller picks a graph by passing it, and queries take waypoint Z from the query
   position.
-- The obstacle visibility graph is built once per cell, in that cell's local
-  meters, over the obstacle polygons of every island the cell lists; island
-  templates contribute contour geometry only, because per-template building
-  would yield disjoint per-island graphs with inter-island routes unreachable.
-  The graph has no cell boundary, so a path may leave through any edge. Because
-  the graph spans the cell, an A* miss is unexpected: disconnection is the usual
-  cause, and a found path whose first waypoint coincides with the start also
-  reports as a miss. `NavQueryEdgeReachable` excepts this: it asks whether a
-  position reaches an open stretch of a shared cell edge, so a miss there is an
-  expected answer and logs nothing.
+- The obstacle visibility graph is cell-wide, built in that cell's local meters
+  over the obstacle polygons of every island the cell lists; island templates
+  contribute contour geometry only, because per-template building would yield
+  disjoint per-island graphs with inter-island routes unreachable. A cell
+  installs built navigation data once, keeping already-built live data if an
+  in-flight preparation finishes after synchronous fallback ran. The graph has
+  no cell boundary, so a path may leave through any edge. Because the graph
+  spans the cell, an A* miss is unexpected: disconnection is the usual cause,
+  and a found path whose first waypoint coincides with the start also reports as
+  a miss. `NavQueryEdgeReachable` excepts this: it asks whether a position
+  reaches an open stretch of a shared cell edge, so a miss there is an expected
+  answer and logs nothing.
 - The build path and the runtime query share one segment-blocked and one
   point-in-polygon predicate through `NavBuildInternal.h`, the latter over
   `common::PointInPolygon`. Keep them shared: a divergent epsilon or boundary

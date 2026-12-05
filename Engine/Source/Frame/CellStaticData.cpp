@@ -170,4 +170,62 @@ void CellStaticData::BuildRenderPlacementCache(const IslandTerrain& rIslandTerra
 }
 #endif
 
+CellStaticDataPreparer::~CellStaticDataPreparer()
+{
+	if (mFuture.valid())
+	{
+		mFuture.wait();
+	}
+}
+
+void CellStaticDataPreparer::Start(CellStaticData staticData)
+{
+	ASSERT(!mFuture.valid());
+#if defined(BT_SERVER)
+	mbDiscardResult = false;
+#endif
+	// Heap: async state and the complete owned static-data record outlive this main-thread call.
+	ScopedSuppressAllocationTracking suppress;
+	mFuture = std::async(std::launch::async, common::ThreadLocal::Entry([staticData = std::move(staticData)]() mutable
+	{
+		if (!SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL))
+		{
+			throw std::runtime_error("Cell static data preparation thread priority failed");
+		}
+		// Heap: derived static-data vectors belong exclusively to the returned record.
+		ScopedSuppressAllocationTracking suppressBuild;
+#if defined(BT_SERVER)
+		staticData.BuildNavigationDataIfUnbuilt();
+#elif defined(BT_CLIENT)
+		if (!staticData.islands.empty())
+		{
+			gpIslandTerrain->BuildElevationGrid(staticData.islands, staticData.elevationGrid);
+		}
+		staticData.BuildRenderPlacementCache(*gpIslandTerrain);
+		staticData.flags.Set(CellStaticDataFlags::kTerrainPrepared);
+#endif
+		return std::move(staticData);
+	}, common::kiMinWorkbufferSize));
+}
+
+std::optional<CellStaticData> CellStaticDataPreparer::Poll()
+{
+	if (!mFuture.valid())
+	{
+		return std::nullopt;
+	}
+	if (mFuture.wait_for(0s) != std::future_status::ready)
+	{
+		return std::nullopt;
+	}
+#if defined(BT_SERVER)
+	if (mbDiscardResult)
+	{
+		mFuture = {};
+		return std::nullopt;
+	}
+#endif
+	return mFuture.get();
+}
+
 } // namespace engine

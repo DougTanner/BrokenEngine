@@ -33,12 +33,8 @@ void ServerSessionBase::PrepareTick()
 		return;
 	}
 
-	// Recompute active set each tick so new client subscriptions
-	// (requested by the client after the previous frame's assignment) are picked up immediately
 	// Heap: mFrameInputs.try_emplace grows the map for coordinates entering the active set
 	ScopedSuppressAllocationTracking suppress;
-
-	mpRuntime->ComputeActiveSet();
 
 	for (const GridCoord& rCoordinate : game::gpGame->mActiveCoordinates)
 	{

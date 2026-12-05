@@ -2,6 +2,7 @@
 
 #if defined(BT_SERVER)
 
+#include "Frame/CellStaticData.h"
 #include "Network/Server/Server.h"
 
 namespace game
@@ -43,9 +44,13 @@ private:
 	void HandleResyncRequests();
 	void ResetOnLastClientLeave();
 
-	void AddSubscribedCoords();
+	bool IsSlotPendingNewSubscription(int64_t iClientId, int64_t iSlot, GridCoord coordinate) const;
+	ClientConnection* FindActiveSubscriptionClient(const PendingNewSubscription& rSubscription) const;
+	void AddSubscribedCoords(const GridCoord* pPreparedCoordinate);
 	void SyncActiveCells();
+	void StartCellPreparation();
 
+	CellStaticDataPreparer mCellStaticDataPreparer;
 	// Tracks whether the engine client set was non-empty as of the previous post-poll sample so the
 	// network-driven pause/timescale reset fires on the non-empty -> empty transition.
 	bool mbHadClients = false;

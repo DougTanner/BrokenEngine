@@ -161,11 +161,7 @@ void ServerSessionRuntime::HandleResyncRequests()
 
 			// A slot whose new subscription is still queued gets its full state from that entry, after its static
 			// data; a resync full state sent first would activate the client slot, which then drops the static data
-			bool bNewSubscriptionQueued = std::ranges::any_of(mpServer->mPendingNewSubscriptions, [iClientId, i, coord](const engine::PendingNewSubscription& rPending)
-			{
-				return rPending.iClientId == iClientId && rPending.iSlot == i && rPending.coordinate == coord;
-			});
-			if (bNewSubscriptionQueued)
+			if (IsSlotPendingNewSubscription(iClientId, i, coord))
 			{
 				continue;
 			}
@@ -216,11 +212,8 @@ void ServerSessionRuntime::SendNewSubscriptionFullStates()
 	for (int64_t i = 0; i < std::ssize(rPendingSubscriptions);)
 	{
 		engine::PendingNewSubscription& rSubscription = rPendingSubscriptions.at(i);
-		engine::ClientConnection* pClient = engine::gpServer->FindClient(rSubscription.iClientId);
-		bool bSlotStillValid = (pClient != nullptr
-		                     && (pClient->slots.at(rSubscription.iSlot).subscription.flags & engine::SubscriptionFlags::kActive)
-		                     && pClient->slots.at(rSubscription.iSlot).subscription.coordinate == rSubscription.coordinate);
-		if (!bSlotStillValid)
+		ClientConnection* pClient = FindActiveSubscriptionClient(rSubscription);
+		if (pClient == nullptr)
 		{
 			rPendingSubscriptions.erase(rPendingSubscriptions.begin() + i);
 			continue;
@@ -295,6 +288,7 @@ void ServerSessionRuntime::CompleteUpdate(int64_t iFullTicks, int64_t iTick)
 
 void ServerSessionRuntime::ResetTransportForLoad()
 {
+	mCellStaticDataPreparer.mbDiscardResult = true;
 	mpServer->mBufferedFrames.ClearBufferedFrames();
 	mpServer->mPendingNewSubscriptions.clear();
 	mpServer->mPendingResynchronizationClientIds.clear();
@@ -314,20 +308,50 @@ void ServerSessionRuntime::PublishTick(int64_t iTick, std::span<const std::pair<
 	}
 }
 
-void ServerSessionRuntime::AddSubscribedCoords()
+bool ServerSessionRuntime::IsSlotPendingNewSubscription(int64_t iClientId, int64_t iSlot, GridCoord coordinate) const
 {
-	const std::vector<engine::ClientConnection>& rClients = mpServer->mClients;
-	for (const engine::ClientConnection& rClient : rClients)
+	return std::ranges::any_of(mpServer->mPendingNewSubscriptions, [iClientId, iSlot, coordinate](const PendingNewSubscription& rPending)
 	{
-		for (const engine::ClientConnection::SlotState& rSlot : rClient.slots)
+		return rPending.iClientId == iClientId && rPending.iSlot == iSlot && rPending.coordinate == coordinate;
+	});
+}
+
+ClientConnection* ServerSessionRuntime::FindActiveSubscriptionClient(const PendingNewSubscription& rSubscription) const
+{
+	ClientConnection* pClient = mpServer->FindClient(rSubscription.iClientId);
+	if (pClient == nullptr)
+	{
+		return nullptr;
+	}
+	if (!(pClient->slots.at(rSubscription.iSlot).subscription.flags & SubscriptionFlags::kActive))
+	{
+		return nullptr;
+	}
+	if (pClient->slots.at(rSubscription.iSlot).subscription.coordinate != rSubscription.coordinate)
+	{
+		return nullptr;
+	}
+	return pClient;
+}
+
+void ServerSessionRuntime::AddSubscribedCoords(const GridCoord* pPreparedCoordinate)
+{
+	const std::vector<ClientConnection>& rClients = mpServer->mClients;
+	for (const ClientConnection& rClient : rClients)
+	{
+		for (const auto& [i, rSlot] : std::views::enumerate(rClient.slots))
 		{
-			if (rSlot.subscription.flags & engine::SubscriptionFlags::kActive)
+			if (!(rSlot.subscription.flags & SubscriptionFlags::kActive))
 			{
-				engine::GridCoord coord = rSlot.subscription.coordinate;
-				if (!std::ranges::contains(game::gpGame->mActiveCoordinates, coord))
-				{
-					game::gpGame->mActiveCoordinates.push_back(coord);
-				}
+				continue;
+			}
+			GridCoord coordinate = rSlot.subscription.coordinate;
+			bool bReadyOrServed = game::gpGame->mCells.contains(coordinate)
+			                   || (pPreparedCoordinate != nullptr && coordinate == *pPreparedCoordinate)
+			                   || !IsSlotPendingNewSubscription(rClient.iClientId, i, coordinate);
+			if (bReadyOrServed && !std::ranges::contains(game::gpGame->mActiveCoordinates, coordinate))
+			{
+				game::gpGame->mActiveCoordinates.push_back(coordinate);
 			}
 		}
 	}
@@ -340,6 +364,7 @@ void ServerSessionRuntime::SyncActiveCells()
 		if (!game::gpGame->mCells.contains(rCoord))
 		{
 			game::gpGame->CreateCellAtCoordinate(rCoord);
+			engine::gpReplay->ActivateCoordinate(rCoord, *game::gpGame->mCells.at(rCoord).pCurrent);
 		}
 	}
 
@@ -357,21 +382,63 @@ void ServerSessionRuntime::SyncActiveCells()
 	}
 }
 
+void ServerSessionRuntime::StartCellPreparation()
+{
+	if (mCellStaticDataPreparer.mFuture.valid())
+	{
+		return;
+	}
+	for (const PendingNewSubscription& rSubscription : mpServer->mPendingNewSubscriptions)
+	{
+		if (FindActiveSubscriptionClient(rSubscription) == nullptr)
+		{
+			continue;
+		}
+		if (game::gpGame->mCells.contains(rSubscription.coordinate))
+		{
+			continue;
+		}
+		CellStaticData staticData;
+		staticData.coordinate = rSubscription.coordinate;
+		GenerateIslandChain(rSubscription.coordinate, staticData.islands);
+		mCellStaticDataPreparer.Start(std::move(staticData));
+		return;
+	}
+}
+
 void ServerSessionRuntime::ComputeActiveSet()
 {
-	// Heap: mActiveCoordinates vector clear/push_back may allocate. Persists as Game member across frame updates
+	// Heap: mActiveCoordinates, cell creation, and async cell preparation may allocate
 	ScopedSuppressAllocationTracking suppress;
 
+	std::optional<CellStaticData> optionalPrepared = mCellStaticDataPreparer.Poll();
+
 	game::gpGame->mActiveCoordinates.clear();
-	AddSubscribedCoords();
+	AddSubscribedCoords(optionalPrepared ? &optionalPrepared->coordinate : nullptr);
 	game::gpServerSession->AddOwnedEntityCoordinates();
 
-	if (!std::ranges::contains(game::gpGame->mActiveCoordinates, engine::kOriginCoordinate))
+	if (!std::ranges::contains(game::gpGame->mActiveCoordinates, kOriginCoordinate))
 	{
-		game::gpGame->mActiveCoordinates.push_back(engine::kOriginCoordinate);
+		game::gpGame->mActiveCoordinates.push_back(kOriginCoordinate);
+	}
+
+	if (optionalPrepared.has_value() && std::ranges::contains(game::gpGame->mActiveCoordinates, optionalPrepared->coordinate))
+	{
+		auto [it, bInserted] = game::gpGame->mCells.try_emplace(optionalPrepared->coordinate);
+		if (bInserted)
+		{
+			game::Frame& rFrame = game::gpGame->CreateCellFrame(it->second, optionalPrepared->coordinate);
+			rFrame.interpolate.iTick = game::gpGame->miTickCounter;
+			engine::gpReplay->ActivateCoordinate(optionalPrepared->coordinate, rFrame);
+		}
+		if (!(it->second.staticData.flags & CellStaticDataFlags::kNavigationDataBuilt))
+		{
+			it->second.staticData = std::move(*optionalPrepared);
+		}
 	}
 
 	SyncActiveCells();
+	StartCellPreparation();
 }
 
 } // namespace engine

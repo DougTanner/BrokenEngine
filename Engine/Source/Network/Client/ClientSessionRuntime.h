@@ -2,6 +2,7 @@
 
 #if defined(BT_CLIENT)
 
+#include "Frame/CellStaticData.h"
 #include "Frame/GridCoord.h"
 #include "Network/Client/Client.h"
 
@@ -138,8 +139,7 @@ private:
 	void PublishPreparedCells();
 	void AdoptFullState(ReceivedCoordFullState& rFullState);
 	std::unordered_map<GridCoord, PendingCell> mPendingCells;
-	std::future<CellStaticData> mTerrainPreparation;
-	GridCoord mPreparingCoordinate {};
+	CellStaticDataPreparer mCellStaticDataPreparer;
 
 	void ResetConnectionState();
 	void ResetForServerLoad();

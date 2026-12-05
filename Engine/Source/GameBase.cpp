@@ -476,6 +476,12 @@ void GameBase::ServerUpdate()
 	bool bRawCpuTimersNoDispatchLatched = false;
 	for (int64_t i = 0; i < iFullTicks; ++i)
 	{
+		if (!mbReplaying) [[likely]]
+		{
+			// Run before ++miTickCounter so newly created cells stamp the last committed tick, matching existing cells.
+			game::gpServerSession->mpRuntime->ComputeActiveSet();
+		}
+
 		int64_t iPreviousTickCounter = miTickCounter;
 		++miTickCounter;
 

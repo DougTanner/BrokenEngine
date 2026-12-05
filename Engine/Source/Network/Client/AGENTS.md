@@ -102,25 +102,22 @@ the same checks inline.
 
 ## Live Terrain Preparation
 
-Main owns generation, residency requests, pending frames and published cells.
-One async task exclusively owns a complete static-data record and builds its
-elevation and render queries using immutable resident terrain inputs and a
-`ThreadLocal` floating-point environment. Main polls readiness without waiting
-and publishes only current terrain paired with its initial frame. Publish ready
-results before computing active membership so simulation and render selection
-see the same published cells. Authoritative publication also requires received
-navigation. A pending cell created where a prepared cell already exists reuses
-that cell's terrain; any other takes its placements from `GenerateIslandChain`
-when it is created. Received static data contributes only its navigation, a new
-subscription identity at the same coordinate keeps the cell's terrain, and a
-finished result goes to its coordinate's pending cell unless that cell is
-already ready.
+Main owns generation, residency requests, pending frames and published cells,
+delegating elevation and render-query builds to `CellStaticDataPreparer`
+([Terrain and Navigation](../../Frame/AGENTS.md#terrain-and-navigation)). Main
+publishes only current terrain paired with its initial frame, before computing
+active membership so simulation and render selection see the same published
+cells. Authoritative publication also requires received navigation. A pending
+cell created where a prepared cell already exists reuses that cell's terrain;
+any other takes its placements from `GenerateIslandChain` when it is created.
+Received static data contributes only its navigation, a new subscription identity
+at the same coordinate keeps the cell's terrain, and a finished result goes to
+its coordinate's pending cell unless that cell is already ready.
 
-Invalidation clears staging, never an unfinished future. Retain obsolete work
-until ready, including across resets and offline/menu polling; start no second
-task while it remains outstanding. Runtime destruction finishes the task before
-terrain templates and packed heightmaps die. Pending cells never enter active,
-render or reconciliation state. Empty terrain has explicit readiness.
+Invalidation clears staging, never an unfinished future; obsolete work stays
+outstanding until ready, including across resets and offline/menu polling.
+Pending cells never enter active, render or reconciliation state. Empty terrain
+has explicit readiness.
 
 ## Transport Timing Inputs
 
