@@ -115,21 +115,24 @@ model and effort settings. Skills name a role and describe the work.
   and **Cons** in separate bullet lists, with a blank line before and after
   every heading, label, and list.
 - Footer: when main presents a `/finalize-changes` landing summary before
-  landing, that message ends with `Follow-up Plans created:` followed by
-  `Plan files unblocked now:`. Under `Follow-up Plans created:`, list one line
-  per follow-up Plan created since the session's last landing that still exists
-  in the worktree (excluding any Plan executed and removed under the Leftovers
-  do-now rule), or `none`. Each line carries its repo-relative path,
-  `unlanded in worktree`, and `do now: yes` (Tier 1 or 2, bounded, using only
-  files and facts already read or changed this session) or `do now: no` with
-  the failed condition in a few words — e.g.
+  landing, that message ends with `Follow-up Plans created:`, followed by
+  `Plan files unblocked now:` only when the `/finalize-changes` preparation
+  handoff's field of that name is not `none`. Under
+  `Follow-up Plans created:`, list one line per follow-up Plan created since
+  the session's last landing that still exists in the worktree (excluding any
+  Plan executed and removed under the Leftovers do-now rule), or `none`. Each
+  line carries its repo-relative path, `unlanded in worktree`, and
+  `do now: yes` (Tier 1 or 2, bounded, using only files and facts already read
+  or changed this session) or `do now: no` with the failed condition in a few
+  words — e.g.
   `Documents/Plans/<area>/<Plan>.md — unlanded in worktree — do now: no (needs files not read this session)`.
   The verdict answers; the user decides. When standing confirmation skips the
-  landing summary, main instead emits both sections in the post-landing message
-  before the closing `SESSION COMPLETE` / `/reset-worktree?` lines, using
-  `landed on primary` and omitting `do now:` under `Follow-up Plans created:`.
-  In both messages, display `Plan files unblocked now:` verbatim from the
-  `/finalize-changes` preparation handoff as its sole source
+  landing summary, main instead emits those sections in the post-landing
+  message before the closing `SESSION COMPLETE` / `/reset-worktree?` lines,
+  using `landed on primary` and omitting `do now:` under
+  `Follow-up Plans created:`. In both messages, display
+  `Plan files unblocked now:` verbatim from that handoff field as its sole
+  source
   (`.agents/skills/finalize-changes/references/landing-acceptance-table.md`
   `## Executable Plan check` and `Documents/Plans/AGENTS.md`
   `## Git-backed scheduler` own its snapshot and lock semantics).
