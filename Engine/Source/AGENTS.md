@@ -180,11 +180,12 @@ pending file, so no writer and reader share a file.
 Only `HandleExceptionAndSend` calls `TryUploadCrashReport` (client) or
 `TryPostCrashReport` (server), on the main thread and only after its own
 `HandleException` call returned `true`, so it never reads a report another
-thread's SIGABRT handler is still writing; its only callers are the main-loop
-catch, when no debugger is attached, and the agent crash-report harness rig.
-The upload and the post may allocate and log and never propagate an exception.
-The upload sends the first `kiMaximumCrashReportSize` bytes only when the
-client is connected and accepted and the connection has carried no report, a
+thread's SIGABRT handler is still writing; on normal return from the send helper
+it calls `common::FlushLogSink()` before returning to its only callers — the
+main-loop catch, when no debugger is attached, and the agent crash-report
+harness rig. The upload and the post may allocate and log and never propagate an
+exception. The upload sends the first `kiMaximumCrashReportSize` bytes only when
+the client is connected and accepted and the connection has carried no report, a
 limit owned by the `kClientCrashReport` row of
 [Client to Server Contract](../../Documents/Architecture/Network.md#client--server-contract).
 `ProcessMain`'s catches and the SIGABRT handler write and prompt but never

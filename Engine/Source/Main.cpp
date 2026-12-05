@@ -108,6 +108,7 @@ void HandleExceptionAndSend(std::optional<const std::exception*> optionalExcepti
 #else
 		TryPostCrashReport();
 #endif
+		common::FlushLogSink();
 	}
 }
 

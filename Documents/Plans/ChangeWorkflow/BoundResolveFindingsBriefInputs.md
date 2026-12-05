@@ -3,10 +3,10 @@
 
 ## Context
 
-Four `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` keys record
+Five `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` keys record
 one friction: main copies content into a brief it authors when a readable
 output, handoff, or plan snapshot already holds it. The rows were removed from
-`WorkflowIncidents.md` when the Plans recording them were created.
+`WorkflowIncidents.md` when the Plans recording them were created or extended.
 
 Key "`.agents/references/change-workflow.md` — main repeats fix instructions in
 `/resolve-findings` brief instead of citing review output path and finding ID"
@@ -59,6 +59,24 @@ outcome" (three sessions):
   outcomes inline; the recorded bounding was to supply the scoped diff and
   review focus areas.
 
+Key "`.agents/skills/repo-code-review` — main repeats validator proof inline in
+review brief instead of citing committed Head and candidates selector" (three
+sessions):
+
+- 2026-12-04, `agy/a84cc1ce-bc90-40ea-a6ea-8d38b774639f`: the round-1
+  `/repo-code-review` brief's implementation handoff restated caller/writer
+  proof inline; the recorded bounding was to cite the committed `Head` and the
+  `/over-engineering-review` candidates file's `## Removal candidates` section.
+- 2026-12-04, `agy/ae61c632-8e8a-4c46-a109-e3c7e2415f0b`: the round-2
+  `/repo-code-review` prompt summarized two validator removals inline; the
+  recorded bounding was to cite the committed `Head` and the
+  `/over-engineering-review` candidates file's `## Removal candidates` section.
+- 2026-12-05, `agy/c9df3e6c-d08d-4a43-8d12-e71925c6b9f9`: the round-1
+  `/repo-code-review` brief restated finder and propagation summaries inline;
+  the recorded bounding was to cite the `/over-engineering-review` inventory
+  output file and finder counts and let the reviewer trace callers at the
+  committed `Head`.
+
 Key "`.agents/skills/next-plan` — main copies write-in summaries into
 difference `/plan-simplicity-review` brief instead of citing snapshot
 selectors and finding IDs" (three sessions):
@@ -99,15 +117,18 @@ Current-tree observations (root cause unconfirmed):
   criterion, and residuals" without directing main to cite review outputs and
   retained measurement or summary files by path and selector.
 - `.agents/skills/repo-code-review/SKILL.md:39-40` (`## Inputs`) asks for the
-  "implementation handoff" without directing main to cite it rather than recap
-  prior build, style, and propagation outcomes. The finder-outcome half of the
-  first `/repo-code-review` bounding is already settled:
+  "implementation handoff" without directing main to cite it, the committed
+  `Head`, and readable `/over-engineering-review` outputs rather than recap
+  prior build, style, and propagation outcomes or restate validator proofs and
+  removal summaries inline. The finder-outcome half of the first
+  `/repo-code-review` bounding is already settled:
   `.agents/scripts/Get-ChangeWorkflowSteps.ps1:261` (since `045180aba`,
   2026-11-20, before these incidents) prints that the `/repo-code-review`
   implementation handoff is the `/over-engineering-review` validator's, or the
   finder's when the validator is skipped
   (`.agents/skills/over-engineering-review/SKILL.md` `### Validator` and
-  `### Finder` define those handoffs).
+  `### Finder` define those handoffs, including the inventory and candidate
+  files cited under `Evidence`).
 - `.agents/skills/plan-simplicity-review/SKILL.md:59-61` (`## Inputs`
   difference rerun bullet) has the manager supply "the plan snapshot after the
   accepted findings were written in and the difference those findings added"
@@ -239,11 +260,13 @@ or live-verification surfaces are affected.
     section selector alongside the disposition or proven root cause, without
     copying finding evidence or raw measurement series;
   - in `/repo-code-review` briefs for a C++ change with prior build, style,
-    propagation, and `/over-engineering-review` runs, cite the implementation
-    handoff (the validator's, or the finder's when the validator is skipped,
-    per `Get-ChangeWorkflowSteps.ps1`) or the scoped diff and review focus
-    areas, without recapping prior build, style, propagation, or copied
-    predicate details;
+    propagation, and `/over-engineering-review` runs, cite the committed `Head`,
+    the implementation handoff (the validator's, or the finder's when the
+    validator is skipped, per `Get-ChangeWorkflowSteps.ps1`), the readable
+    `/over-engineering-review` inventory and candidates (`## Removal
+    candidates`) outputs, or the scoped diff and review focus areas, without
+    recapping prior build, style, propagation, copied predicate details,
+    validator caller/writer proofs, or inline removal summaries;
   - in the difference `/plan-simplicity-review` brief, pass the difference by
     snapshot section selectors and accepted finding IDs, with only the review
     trigger and new focus inline, never copying or paraphrasing write-in
