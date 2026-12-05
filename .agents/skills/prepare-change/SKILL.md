@@ -76,6 +76,12 @@ Ordinary preparation (omitted `mode:`) adds:
   `## In scope` and `## Out of scope` as source, the requested difference, and
   for `completion.plan-cited` whether the refused exit was completion or
   `-Reject`;
+- alternatives redraft (the `/next-plan` claim route of
+  [`plan-alternatives.md`](../../references/plan-alternatives.md)
+  `## User presentation`): the ordinary claim inputs plus the pick under
+  `Fixed decisions`; the pick replaces the parts of the claimed Plan's
+  `## In scope` and `## Out of scope` it supersedes, and the `Decisive checks`
+  `headings` values need only both headings present;
 - evidence bounds: the card's verification evidence carries no verbatim source
   text except an acceptance item proposing replacement text; bound handoff
   verification to `Verification` rows without enumerating unaffected results.

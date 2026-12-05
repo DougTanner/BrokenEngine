@@ -9,9 +9,11 @@ Write the resolved Plan — mechanism, corrections, the claimed Plan's
 `## In scope` and `## Out of scope` first copied verbatim as top-level headings
 (or from the existing snapshot on difference re-entry),
 `## Unresolved decisions` (`none` when all resolved), and the execution card —
-into one gitignored `Temp/` file, each under its own `##` heading. Write later
-accepted Plan review refinements and user-approved scope changes into the
-snapshot's copies of those two scope sections.
+into one gitignored `Temp/` file, each under its own `##` heading. Write the
+`/plan-alternatives` pick a redraft brief carries under `Fixed decisions`,
+later accepted Plan review refinements, and user-approved scope changes into
+the snapshot's copies of those two scope sections; the pick replaces the parts
+of the claimed Plan's scope it supersedes.
 
 Fill card `Roles` for the classified tier from the brief's Change Workflow step
 and role assignments, citing the brief without reading the workflow when the
