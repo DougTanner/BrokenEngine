@@ -95,10 +95,14 @@ command-buffer recording belongs to
   apply at each native sample before bilinear source interpolation. Coverage
   resolution does not increase native source detail.
 - After terrain rejection, fixed Glass noise sampled at mip 0 at the undisplaced
-  native position adds a signed offset to J before the compression threshold.
+  native position adds per-altitude signed offsets to J before the compression
+  threshold, consuming the spawn-noise UV and preweighted layer fields in
+  `ShaderGlobalLayout.h` (`fWaterFoamLowSpawnNoiseWeight`,
+  `fWaterFoamHighSpawnNoiseWeight`, and their paired origin/scale or basis
+  fields) directly and skipping the texture read for any zero-weight layer.
   Negative offsets promote emission and positive offsets suppress it; zero
-  amplitude preserves the unmodified J source. Spawn amplitude and tile size
-  are independent of material breakup controls.
+  weights preserve the unmodified J source. Spawn amplitude and tile size are
+  independent of material breakup controls.
 - Reproject history with a single hardware trilinear `textureLod` read at
   `GlobalLayout.fWaterFoamHistoryMip` (published by `PopulateWaterFoam` in
   `WaterUniforms.cpp`, clamped to the history mip chain by the sampled
@@ -115,19 +119,25 @@ command-buffer recording belongs to
   ordinary water reflection attenuation. Activation and history policy
   belongs to
   [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
-- Presentation samples generated history mips at the undisplaced position.
+- Presentation samples generated history mips at the undisplaced position and
+  cross-fades independent low-level and high-level material sets by
+  `fWaterFoamAltitudeBlend`, skipping the inactive set at its endpoints and
+  recovering straight (non-premultiplied) linear `f3FoamColor` at positive
+  blended opacity before swash blending and lighting. High-level material
+  evaluation transforms both UVs and pre-discard `f2InitialDx`/`f2InitialDy`
+  derivatives by the identical CPU-folded wind-aligned 2D basis rows.
   Independently selected BC7 UNORM primary color and BC4 UNORM secondary noise
   each have their own tile size independent of color noise: the primary read
-  supplies RGB albedo and a linear alpha erosion heightfield (with `.a == 1`
-  for opaque textures), and the secondary read supplies linear red breakup.
-  Decode primary RGB with `pow(rgb, 2.2)`, matching Model materials; primary
-  alpha and secondary red remain undecoded. Primary RGB does not affect
-  opacity. Erosion and opacity (`Water.frag`) must derive their UV gradients
-  before terrain discard for RTS-altitude mip safety (no post-discard
-  derivatives). Blend separately lit water and foam after attenuating only the
-  water base by reflection; foam opacity also suppresses skybox specular. Keep
-  mixed water/foam albedo for downstream EWNS lighting. Breakup amount selects
-  the noise blend. Sample both in undisplaced material coordinates with no time
+  supplies RGB albedo and a linear alpha erosion heightfield (with `.a == 1` for
+  opaque textures), and the secondary read supplies linear red breakup. Decode
+  primary RGB with `pow(rgb, 2.2)`, matching Model materials; primary alpha and
+  secondary red remain undecoded. Primary RGB does not affect opacity. Erosion
+  and opacity (`Water.frag`) must derive their UV gradients before terrain
+  discard for RTS-altitude mip safety (no post-discard derivatives). Blend
+  separately lit water and foam after attenuating only the water base by
+  reflection; foam opacity also suppresses skybox specular. Keep mixed
+  water/foam albedo for downstream EWNS lighting. Breakup amount selects the
+  noise blend. Sample both in undisplaced material coordinates with no time
   scroll, so Gerstner geometry stretches and squeezes the pattern. Material
   controls do not change coverage.
 

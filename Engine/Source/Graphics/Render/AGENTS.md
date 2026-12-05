@@ -153,14 +153,13 @@ may feed simulation state.
   basis terms in `PopulateWaterReducedUv` (with integer/fraction split) while
   `WaterBeach.h` adds each shader sample's cell-local position.
 - Rotate normal-map camera origins into the shader's pattern space before
-  reduction, and preserve integral shader-side wrap multipliers. The stationary
-  foam material layers and spawn noise each reduce camera position divided by
-  their independent tile size modulo two in double precision before float
-  publication, preserving the mirrored sampler's two-tile period. These CPU
-  reductions are the precision owner for distant-world water sampling; each
-  size, frequency, or tile size must be the identical float in its origin
-  reduction and its published uniform, or the pattern drifts as the camera
-  moves.
+  reduction, and preserve integral shader-side wrap multipliers.
+  `ReduceFoamOrigin` and `PopulateRotatedFoamBasis` (`WaterUniforms.cpp`) own
+  the low- and high-level foam material and spawn-noise UV basis and origin
+  reductions. These CPU reductions are the precision owner for distant-world
+  water sampling; each origin reduction must use the exact published float
+  components (size, frequency, inverse tile size, or basis-row entries), or the
+  pattern drifts as the camera moves.
 - Every retained world rectangle is expressed in the camera cell's frame and
   carries it through `RetainedAreaBasis` (`Render.h`), whose comment lists
   them.
@@ -187,8 +186,15 @@ may feed simulation state.
   last reset, and toggling `gWaterDisableBeachWaves` on after an advancing frame
   could have emitted beach surf foam clear the shared history (including
   retained open-ocean coverage) with zero delta; ordinary zoom and LOD changes
-  reproject it. Spawn tuning affects new emission without resetting retained
-  coverage. Threshold resolution preserves a positive J range.
+  reproject it. Both `PopulateWaterReducedUv` and `PopulateWaterFoam` resolve
+  the altitude blend from `RenderFraming()` via `ComputeWaterFoamAltitudeBlend`:
+  `PopulateWaterReducedUv` still publishes `fWaterFoamAltitudeBlend`,
+  `fWaterFoamTextureStrength`, and `fWaterBeachSwashStrength`
+  (`ShaderGlobalLayout.h`) while retained foam is inactive, and
+  `PopulateWaterFoam` folds the active simulation parameters and spawn-noise
+  weights (`fWaterFoamLowSpawnNoiseWeight`, `fWaterFoamHighSpawnNoiseWeight` in
+  `ShaderGlobalLayout.h`). Spawn tuning affects new emission without resetting
+  retained coverage. Threshold resolution preserves a positive J range.
 - Each frame that publishes also copies the values
   `PresentationContinuitySnapshot` (`Render.h`) lists into the
   `gPresentationContinuity` snapshot, which only the agent probe reads

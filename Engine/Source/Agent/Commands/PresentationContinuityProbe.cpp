@@ -70,6 +70,9 @@ void CommandPresentationContinuityProbe(const nlohmann::json& rParameters, nlohm
 		{"foamColor", LatticeJson(rSnapshot.waterFoamTextureLattice)},
 		{"foamBreakup", LatticeJson(rSnapshot.waterFoamBreakupLattice)},
 		{"foamSpawn", LatticeJson(rSnapshot.waterFoamSpawnNoiseLattice)},
+		{"foamColorHigh", LatticeJson(rSnapshot.waterFoamHighTextureLattice)},
+		{"foamBreakupHigh", LatticeJson(rSnapshot.waterFoamHighBreakupLattice)},
+		{"foamSpawnHigh", LatticeJson(rSnapshot.waterFoamHighSpawnNoiseLattice)},
 		{"terrainRock", LatticeJson(rSnapshot.terrainRockLattice)},
 		{"terrainBeach", LatticeJson(rSnapshot.terrainBeachLattice)},
 	};

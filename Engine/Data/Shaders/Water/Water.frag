@@ -45,6 +45,60 @@ layout (location = 0) out vec4 f4OutColor;
 #include "WaterReflectionProjection.h"
 #include "Water/WaterBeach.h"
 
+struct FoamMaterialResult
+{
+	float fShade;
+	vec3 f3Color;
+};
+
+FoamMaterialResult EvaluateFoamMaterial(vec2 f2FoamTextureUv, vec2 f2FoamDx, vec2 f2FoamDy, uint uiTextureIndex, PatchLatticeLayout textureLattice, float fTexturePatchBlend, float fTextureStrength, vec2 f2FoamBreakupUv, vec2 f2BreakupDx, vec2 f2BreakupDy, uint uiBreakupTextureIndex, PatchLatticeLayout breakupLattice, float fBreakupPatchBlend, float fBreakupAmount, float fEdgeSoftness, float fErosionCurve, float fDistanceSoften, vec2 f2WorldInitialPosition, float fCoverage)
+{
+	if (fTextureStrength <= 0.0f)
+	{
+		return FoamMaterialResult(0.0f, vec3(0.0f));
+	}
+	vec4 f4FoamSample = TextureGradPatched(globalLayout, pFoamColorTextureSamplers[uiTextureIndex], f2FoamTextureUv, f2FoamDx, f2FoamDy, false, textureLattice, f2WorldInitialPosition, fTexturePatchBlend);
+	// mix(1, opacity, 0) is exactly 1, so a zero breakup amount skips the breakup read.
+	float fFoamMask = 1.0f;
+	if (fBreakupAmount != 0.0f)
+	{
+		float fFoamBreakupOpacity = TextureGradPatched(globalLayout, pFoamBreakupTextureSamplers[uiBreakupTextureIndex], f2FoamBreakupUv, f2BreakupDx, f2BreakupDy, false, breakupLattice, f2WorldInitialPosition, fBreakupPatchBlend).x;
+		fFoamMask = mix(1.0f, fFoamBreakupOpacity, fBreakupAmount);
+	}
+	float fFoamPattern = min(f4FoamSample.a * fFoamMask, 1.0f);
+	float fShapedCoverage = pow(fCoverage, fErosionCurve);
+	float fUvFootprint = max(length(f2FoamDx), length(f2FoamDy));
+	float fEdgeWidth = min(fEdgeSoftness + fUvFootprint * fDistanceSoften, 0.5f);
+	float fLowerEdge = 1.0f - fShapedCoverage;
+	float fUpperEdge = fLowerEdge + 2.0f * min(fEdgeWidth, max(0.5f * fShapedCoverage, fEdgeSoftness));
+	float fErodedMask = smoothstep(fLowerEdge, fUpperEdge, fFoamPattern);
+	float fShade = clamp(fErodedMask * fTextureStrength, 0.0f, 1.0f);
+	vec3 f3Color = fShade > 0.0f ? pow(f4FoamSample.rgb, vec3(2.2)) : vec3(0.0f);
+	return FoamMaterialResult(fShade, f3Color);
+}
+
+FoamMaterialResult EvaluateLowFoamMaterial(vec2 f2LocalPosition, vec2 f2InitialDx, vec2 f2InitialDy, vec2 f2WorldInitialPosition, float fCoverage)
+{
+	vec2 f2FoamTextureUv = globalLayout.fWaterFoamLowTextureInverseTileSize * f2LocalPosition + globalLayout.f2WaterFoamLowReducedTextureOrigin;
+	vec2 f2FoamDx = globalLayout.fWaterFoamLowTextureInverseTileSize * f2InitialDx;
+	vec2 f2FoamDy = globalLayout.fWaterFoamLowTextureInverseTileSize * f2InitialDy;
+	vec2 f2FoamBreakupUv = globalLayout.fWaterFoamLowBreakupInverseTileSize * f2LocalPosition + globalLayout.f2WaterFoamLowBreakupReducedTextureOrigin;
+	vec2 f2BreakupDx = globalLayout.fWaterFoamLowBreakupInverseTileSize * f2InitialDx;
+	vec2 f2BreakupDy = globalLayout.fWaterFoamLowBreakupInverseTileSize * f2InitialDy;
+	return EvaluateFoamMaterial(f2FoamTextureUv, f2FoamDx, f2FoamDy, globalLayout.uiWaterFoamLowTextureIndex, globalLayout.waterFoamLowTexturePatchLattice, globalLayout.fWaterFoamLowTexturePatchBlend, globalLayout.fWaterFoamLowTextureStrength, f2FoamBreakupUv, f2BreakupDx, f2BreakupDy, globalLayout.uiWaterFoamLowBreakupTextureIndex, globalLayout.waterFoamLowBreakupPatchLattice, globalLayout.fWaterFoamLowBreakupPatchBlend, globalLayout.fWaterFoamLowBreakupAmount, globalLayout.fWaterFoamLowEdgeSoftness, globalLayout.fWaterFoamLowErosionCurve, globalLayout.fWaterFoamLowDistanceSoften, f2WorldInitialPosition, fCoverage);
+}
+
+FoamMaterialResult EvaluateHighFoamMaterial(vec2 f2LocalPosition, vec2 f2InitialDx, vec2 f2InitialDy, vec2 f2WorldInitialPosition, float fCoverage)
+{
+	vec2 f2FoamTextureUv = vec2(dot(globalLayout.f2WaterFoamHighTextureUvRowU, f2LocalPosition), dot(globalLayout.f2WaterFoamHighTextureUvRowV, f2LocalPosition)) + globalLayout.f2WaterFoamHighReducedTextureOrigin;
+	vec2 f2FoamDx = vec2(dot(globalLayout.f2WaterFoamHighTextureUvRowU, f2InitialDx), dot(globalLayout.f2WaterFoamHighTextureUvRowV, f2InitialDx));
+	vec2 f2FoamDy = vec2(dot(globalLayout.f2WaterFoamHighTextureUvRowU, f2InitialDy), dot(globalLayout.f2WaterFoamHighTextureUvRowV, f2InitialDy));
+	vec2 f2FoamBreakupUv = vec2(dot(globalLayout.f2WaterFoamHighBreakupUvRowU, f2LocalPosition), dot(globalLayout.f2WaterFoamHighBreakupUvRowV, f2LocalPosition)) + globalLayout.f2WaterFoamHighBreakupReducedTextureOrigin;
+	vec2 f2BreakupDx = vec2(dot(globalLayout.f2WaterFoamHighBreakupUvRowU, f2InitialDx), dot(globalLayout.f2WaterFoamHighBreakupUvRowV, f2InitialDx));
+	vec2 f2BreakupDy = vec2(dot(globalLayout.f2WaterFoamHighBreakupUvRowU, f2InitialDy), dot(globalLayout.f2WaterFoamHighBreakupUvRowV, f2InitialDy));
+	return EvaluateFoamMaterial(f2FoamTextureUv, f2FoamDx, f2FoamDy, globalLayout.uiWaterFoamHighTextureIndex, globalLayout.waterFoamHighTexturePatchLattice, globalLayout.fWaterFoamHighTexturePatchBlend, globalLayout.fWaterFoamHighTextureStrength, f2FoamBreakupUv, f2BreakupDx, f2BreakupDy, globalLayout.uiWaterFoamHighBreakupTextureIndex, globalLayout.waterFoamHighBreakupPatchLattice, globalLayout.fWaterFoamHighBreakupPatchBlend, globalLayout.fWaterFoamHighBreakupAmount, globalLayout.fWaterFoamHighEdgeSoftness, globalLayout.fWaterFoamHighErosionCurve, globalLayout.fWaterFoamHighDistanceSoften, f2WorldInitialPosition, fCoverage);
+}
+
 void main()
 {
 	vec2 f2InitialDx = dFdx(f2InInitialPosition);
@@ -184,29 +238,36 @@ void main()
 		float fTextureFoamShade = 0.0f;
 		if (fCoverage > 0.0f)
 		{
-			vec2 f2FoamTextureUv = globalLayout.fWaterFoamTextureInverseTileSize * f2InInitialPosition + globalLayout.f2WaterFoamReducedTextureOrigin;
-			vec2 f2FoamDx = globalLayout.fWaterFoamTextureInverseTileSize * f2InitialDx;
-			vec2 f2FoamDy = globalLayout.fWaterFoamTextureInverseTileSize * f2InitialDy;
-			vec4 f4FoamSample = TextureGradPatched(globalLayout, pFoamColorTextureSamplers[globalLayout.uiWaterFoamTextureIndex], f2FoamTextureUv, f2FoamDx, f2FoamDy, false, globalLayout.waterFoamTexturePatchLattice, f2WorldInitialPosition, globalLayout.fWaterFoamTexturePatchBlend);
-			// mix(1, opacity, 0) is exactly 1, so a zero breakup amount skips the breakup read.
-			float fFoamMask = 1.0f;
-			if (globalLayout.fWaterFoamBreakupAmount != 0.0f)
+			float fAltitudeBlend = globalLayout.fWaterFoamAltitudeBlend;
+			if (fAltitudeBlend <= 0.0f)
 			{
-				vec2 f2FoamBreakupUv = globalLayout.fWaterFoamBreakupInverseTileSize * f2InInitialPosition + globalLayout.f2WaterFoamBreakupReducedTextureOrigin;
-				float fFoamBreakupOpacity = TextureGradPatched(globalLayout, pFoamBreakupTextureSamplers[globalLayout.uiWaterFoamBreakupTextureIndex], f2FoamBreakupUv, globalLayout.fWaterFoamBreakupInverseTileSize * f2InitialDx, globalLayout.fWaterFoamBreakupInverseTileSize * f2InitialDy, false, globalLayout.waterFoamBreakupPatchLattice, f2WorldInitialPosition, globalLayout.fWaterFoamBreakupPatchBlend).x;
-				fFoamMask = mix(1.0f, fFoamBreakupOpacity, globalLayout.fWaterFoamBreakupAmount);
+				FoamMaterialResult lowFoam = EvaluateLowFoamMaterial(f2InInitialPosition, f2InitialDx, f2InitialDy, f2WorldInitialPosition, fCoverage);
+				fTextureFoamShade = lowFoam.fShade;
+				if (fTextureFoamShade > 0.0f)
+				{
+					f3FoamColor = lowFoam.f3Color;
+				}
 			}
-			float fFoamPattern = min(f4FoamSample.a * fFoamMask, 1.0f);
-			float fShapedCoverage = pow(fCoverage, globalLayout.fWaterFoamErosionCurve);
-			float fUvFootprint = max(length(f2FoamDx), length(f2FoamDy));
-			float fEdgeWidth = min(globalLayout.fWaterFoamEdgeSoftness + fUvFootprint * globalLayout.fWaterFoamDistanceSoften, 0.5f);
-			float fLowerEdge = 1.0f - fShapedCoverage;
-			float fUpperEdge = fLowerEdge + 2.0f * min(fEdgeWidth, max(0.5f * fShapedCoverage, globalLayout.fWaterFoamEdgeSoftness));
-			float fErodedMask = smoothstep(fLowerEdge, fUpperEdge, fFoamPattern);
-			fTextureFoamShade = clamp(fErodedMask * globalLayout.fWaterFoamTextureStrength, 0.0f, 1.0f);
-			if (fTextureFoamShade > 0.0f)
+			else if (fAltitudeBlend >= 1.0f)
 			{
-				f3FoamColor = pow(f4FoamSample.rgb, vec3(2.2));
+				FoamMaterialResult highFoam = EvaluateHighFoamMaterial(f2InInitialPosition, f2InitialDx, f2InitialDy, f2WorldInitialPosition, fCoverage);
+				fTextureFoamShade = highFoam.fShade;
+				if (fTextureFoamShade > 0.0f)
+				{
+					f3FoamColor = highFoam.f3Color;
+				}
+			}
+			else
+			{
+				FoamMaterialResult lowFoam = EvaluateLowFoamMaterial(f2InInitialPosition, f2InitialDx, f2InitialDy, f2WorldInitialPosition, fCoverage);
+				FoamMaterialResult highFoam = EvaluateHighFoamMaterial(f2InInitialPosition, f2InitialDx, f2InitialDy, f2WorldInitialPosition, fCoverage);
+				float fLowWeight = (1.0f - fAltitudeBlend) * lowFoam.fShade;
+				float fHighWeight = fAltitudeBlend * highFoam.fShade;
+				fTextureFoamShade = fLowWeight + fHighWeight;
+				if (fTextureFoamShade > 0.0f)
+				{
+					f3FoamColor = (lowFoam.f3Color * fLowWeight + highFoam.f3Color * fHighWeight) / fTextureFoamShade;
+				}
 			}
 		}
 		fFoamShade = fTextureFoamShade;

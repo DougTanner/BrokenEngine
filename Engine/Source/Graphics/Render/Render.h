@@ -241,6 +241,9 @@ struct PresentationContinuitySnapshot
 	LatticeReport waterFoamTextureLattice {}; // Color/breakup refresh while retained foam is active or beach waves are enabled; hold otherwise
 	LatticeReport waterFoamBreakupLattice {};
 	LatticeReport waterFoamSpawnNoiseLattice {}; // Refreshes only while retained foam is active; holds otherwise
+	LatticeReport waterFoamHighTextureLattice {};
+	LatticeReport waterFoamHighBreakupLattice {};
+	LatticeReport waterFoamHighSpawnNoiseLattice {};
 	LatticeReport terrainRockLattice {};
 	LatticeReport terrainBeachLattice {};
 	BeachContinuityReport beach {};

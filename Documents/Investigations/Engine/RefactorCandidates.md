@@ -19,6 +19,12 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-05 agy/b4104aa2-fc3f-41d9-9931-f781b2e50706 — Size observation —
+  Engine/Source/Graphics/Render/WaterUniforms.cpp:390 — 13,862/10,000
+  bt-token-v1 — Retained foam history publication is a cohesive split.
+- 2026-12-05 agy/b4104aa2-fc3f-41d9-9931-f781b2e50706 — Size observations in
+  bt-token-v1 are Engine/Data/Shaders/ShaderGlobalLayout.h at 6,850 and
+  Engine/Data/Shaders/Water/Water.frag at 6,823.
 - 2026-12-04 agy/db9a5ede-f3e5-4ef7-8ec0-b07b4c8a2148 — Size observation —
   Engine/Source/Graphics/Render/WaterUniforms.cpp:325 — 12,362 bt-token-v1.
   Retained foam history publication is a cohesive split candidate.

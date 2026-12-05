@@ -31,13 +31,24 @@ float NativeSource(ivec2 i2Coord, ivec2 i2Active)
 		return 0.0f;
 	}
 	float fJEffective = texelFetch(normalTextureSampler, i2Coord, 0).w;
-	if (globalLayout.fWaterFoamSpawnNoiseAmount != 0.0f)
+	bool bSampleLowNoise = globalLayout.fWaterFoamLowSpawnNoiseWeight != 0.0f;
+	bool bSampleHighNoise = globalLayout.fWaterFoamHighSpawnNoiseWeight != 0.0f;
+	if (bSampleLowNoise || bSampleHighNoise)
 	{
 		vec2 f2WorldPosition = VisibleAreaToWorld(f2NativeUv, globalLayout.f4VisibleArea);
 		vec2 f2LocalPosition = f2WorldPosition - vec2(globalLayout.fWaterOriginX, globalLayout.fWaterOriginY);
-		vec2 f2NoiseUv = globalLayout.fWaterFoamSpawnNoiseInverseTileSize * f2LocalPosition + globalLayout.f2WaterFoamSpawnNoiseReducedOrigin;
-		float fSignedNoise = 2.0f * TextureLodPatched(globalLayout, spawnNoiseTextureSampler, f2NoiseUv, 0.0f, globalLayout.waterFoamSpawnNoisePatchLattice, f2WorldPosition, globalLayout.fWaterFoamSpawnNoisePatchBlend).r - 1.0f;
-		fJEffective += globalLayout.fWaterFoamSpawnNoiseAmount * fSignedNoise;
+		if (bSampleLowNoise)
+		{
+			vec2 f2LowNoiseUv = globalLayout.fWaterFoamLowSpawnNoiseInverseTileSize * f2LocalPosition + globalLayout.f2WaterFoamLowSpawnNoiseReducedOrigin;
+			float fSignedLowNoise = 2.0f * TextureLodPatched(globalLayout, spawnNoiseTextureSampler, f2LowNoiseUv, 0.0f, globalLayout.waterFoamLowSpawnNoisePatchLattice, f2WorldPosition, globalLayout.fWaterFoamLowSpawnNoisePatchBlend).r - 1.0f;
+			fJEffective += globalLayout.fWaterFoamLowSpawnNoiseWeight * fSignedLowNoise;
+		}
+		if (bSampleHighNoise)
+		{
+			vec2 f2HighNoiseUv = vec2(dot(globalLayout.f2WaterFoamHighSpawnNoiseUvRowU, f2LocalPosition), dot(globalLayout.f2WaterFoamHighSpawnNoiseUvRowV, f2LocalPosition)) + globalLayout.f2WaterFoamHighSpawnNoiseReducedOrigin;
+			float fSignedHighNoise = 2.0f * TextureLodPatched(globalLayout, spawnNoiseTextureSampler, f2HighNoiseUv, 0.0f, globalLayout.waterFoamHighSpawnNoisePatchLattice, f2WorldPosition, globalLayout.fWaterFoamHighSpawnNoisePatchBlend).r - 1.0f;
+			fJEffective += globalLayout.fWaterFoamHighSpawnNoiseWeight * fSignedHighNoise;
+		}
 	}
 	return clamp((globalLayout.fWaterFoamJStart - fJEffective) * globalLayout.fWaterFoamJInverseRange, 0.0f, 1.0f);
 }

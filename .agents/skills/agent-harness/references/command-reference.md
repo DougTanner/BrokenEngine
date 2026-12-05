@@ -389,16 +389,23 @@ when that window must be observed or clicked.
   `z`=right, `w`=bottom. A `lattices` object holds the reported randomized patch
   blending lattices, keyed `waterNormalOneOctaveOne`, `waterNormalTwoOctaveOne`,
   `waterNormalThreeOctaveOne`, `waterColorNoiseOne`, `waterColorNoiseTwo`,
-  `foamColor`, `foamBreakup`, `foamSpawn`, `terrainRock`, and `terrainBeach`
-  (each terrain material reuses its own lattice across its albedo and normal
-  reads; see `Engine/Data/Shaders/Terrain/AGENTS.md`
+  `foamColor`, `foamBreakup`, `foamSpawn`, `foamColorHigh`, `foamBreakupHigh`,
+  `foamSpawnHigh`, `terrainRock`, and `terrainBeach` (each terrain material
+  reuses its own lattice across its albedo and normal reads; see
+  `Engine/Data/Shaders/Terrain/AGENTS.md`
   `## Island and Material Invariants`), each shaped
   `{"exponent":int,"anchor":[q,r],"remainder":[x,y]}`, mirroring the
   `PatchLatticeLayout` field comments in
-  `Engine/Data/Shaders/ShaderGlobalLayout.h`. A top-level `beach` object reports
-  beach-wave phase, clock, and lattice state captured into the same published
-  snapshot (`Engine/Source/Graphics/Render/AGENTS.md` owns beach clock and
-  snapshot timing; `AdvanceWaterBeachTime`, `PopulateWaterReducedUv`, and
+  `Engine/Data/Shaders/ShaderGlobalLayout.h`. Foam lattices refresh only while
+  their producer is active (`foamColor`, `foamBreakup`, `foamColorHigh`, and
+  `foamBreakupHigh` while retained foam is active or beach waves are enabled;
+  `foamSpawn` and `foamSpawnHigh` while retained foam is active) and retain
+  their prior published value or startup default while inactive even as
+  `publishedFrames` advances, so sample them with those producers enabled. A
+  top-level `beach` object reports beach-wave phase, clock, and lattice state
+  captured into the same published snapshot
+  (`Engine/Source/Graphics/Render/AGENTS.md` owns beach clock and snapshot
+  timing; `AdvanceWaterBeachTime`, `PopulateWaterReducedUv`, and
   `kiWaterBeachNoiseWrapPeriod` own phase/origin wrapping and bounds):
   `wavePhase`, `setPhase`, and `swashPhase` (radians, CPU `double` accumulator
   samples taken at publication rather than the shader's `float` casts),

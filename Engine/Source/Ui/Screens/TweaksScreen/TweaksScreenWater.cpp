@@ -235,28 +235,64 @@ void RenderWaterSection(TweaksScreen& rScreen)
 		{
 			WrapperToggle("Water Foam Enabled", &gWaterFoamEnabled);
 			rScreen.WrapperSlider("Water Foam Texture Size", gWaterFoamTextureSize, iSection);
-			rScreen.WrapperSlider("Water Foam Emission Rate", gWaterFoamEmissionRate, iSection);
-			rScreen.WrapperSlider("Water Foam J Start", gWaterFoamJStart, iSection);
-			rScreen.WrapperSlider("Water Foam J Full", gWaterFoamJFull, iSection);
-			rScreen.WrapperSlider("Water Foam Half Life", gWaterFoamHalfLife, iSection);
-			rScreen.ChevronIndexSelector("Water Foam Texture Index", gWaterFoamTextureIndex, TextureManager::kpWaterFoamNames);
-			rScreen.WrapperSlider("Water Foam Texture Tile Size", gWaterFoamTextureTileSize, iSection);
-			rScreen.WrapperSlider("Water Foam Texture Strength", gWaterFoamTextureStrength, iSection);
-			rScreen.WrapperSlider("Water Foam Texture Patch Blend", gWaterFoamTexturePatchBlend, iSection);
-			rScreen.WrapperSlider("Water Foam Edge Softness", gWaterFoamEdgeSoftness, iSection);
-			rScreen.WrapperSlider("Water Foam Erosion Curve", gWaterFoamErosionCurve, iSection);
-			rScreen.WrapperSlider("Water Foam Distance Soften", gWaterFoamDistanceSoften, iSection);
-			rScreen.ChevronIndexSelector("Water Foam Breakup Texture Index", gWaterFoamBreakupTextureIndex, TextureManager::kpWaterFoamBreakupNames);
-			rScreen.WrapperSlider("Water Foam Breakup Tile Size", gWaterFoamBreakupTileSize, iSection);
-			rScreen.WrapperSlider("Water Foam Breakup Amount", gWaterFoamBreakupAmount, iSection);
-			rScreen.WrapperSlider("Water Foam Breakup Patch Blend", gWaterFoamBreakupPatchBlend, iSection);
-			rScreen.WrapperSlider("Water Foam Spawn Noise Amount", gWaterFoamSpawnNoiseAmount, iSection);
-			rScreen.WrapperSlider("Water Foam Spawn Noise Tile Size", gWaterFoamSpawnNoiseTileSize, iSection);
-			rScreen.WrapperSlider("Water Foam Spawn Noise Patch Blend", gWaterFoamSpawnNoisePatchBlend, iSection);
+			rScreen.WrapperSlider("Water Foam Altitude Blend Start", gWaterFoamAltitudeBlendStart, iSection);
+			rScreen.WrapperSlider("Water Foam Altitude Blend End", gWaterFoamAltitudeBlendEnd, iSection);
 
 			rScreen.WrapperSeparatorText("Camera Fade");
 			rScreen.WrapperSlider("Water Foam Generation Fade Start", gWaterFoamGenerationFadeStart, iSection);
 			rScreen.WrapperSlider("Water Foam Generation Fade End", gWaterFoamGenerationFadeEnd, iSection);
+
+			if (ImGui::BeginTable("WaterFoamColumns", 2))
+			{
+				ImGui::TableNextColumn();
+
+				rScreen.WrapperSeparatorText("Low-Level");
+				rScreen.WrapperSlider("Water Foam Low Emission Rate", gWaterFoamLowEmissionRate, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam Low J Start", gWaterFoamLowJStart, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam Low J Full", gWaterFoamLowJFull, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam Low Half Life", gWaterFoamLowHalfLife, iSection, 1.0f);
+				rScreen.ChevronIndexSelector("Water Foam Low Texture Index", gWaterFoamLowTextureIndex, TextureManager::kpWaterFoamNames);
+				rScreen.WrapperSlider("Water Foam Low Texture Tile Size", gWaterFoamLowTextureTileSize, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam Low Texture Strength", gWaterFoamLowTextureStrength, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam Low Texture Patch Blend", gWaterFoamLowTexturePatchBlend, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam Low Edge Softness", gWaterFoamLowEdgeSoftness, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam Low Erosion Curve", gWaterFoamLowErosionCurve, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam Low Distance Soften", gWaterFoamLowDistanceSoften, iSection, 1.0f);
+				rScreen.ChevronIndexSelector("Water Foam Low Breakup Texture Index", gWaterFoamLowBreakupTextureIndex, TextureManager::kpWaterFoamBreakupNames);
+				rScreen.WrapperSlider("Water Foam Low Breakup Tile Size", gWaterFoamLowBreakupTileSize, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam Low Breakup Amount", gWaterFoamLowBreakupAmount, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam Low Breakup Patch Blend", gWaterFoamLowBreakupPatchBlend, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam Low Spawn Noise Amount", gWaterFoamLowSpawnNoiseAmount, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam Low Spawn Noise Tile Size", gWaterFoamLowSpawnNoiseTileSize, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam Low Spawn Noise Patch Blend", gWaterFoamLowSpawnNoisePatchBlend, iSection, 1.0f);
+
+				ImGui::TableNextColumn();
+
+				rScreen.WrapperSeparatorText("High-Level");
+				rScreen.WrapperSlider("Water Foam High Emission Rate", gWaterFoamHighEmissionRate, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High J Start", gWaterFoamHighJStart, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High J Full", gWaterFoamHighJFull, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High Half Life", gWaterFoamHighHalfLife, iSection, 1.0f);
+				rScreen.ChevronIndexSelector("Water Foam High Texture Index", gWaterFoamHighTextureIndex, TextureManager::kpWaterFoamNames);
+				rScreen.WrapperSlider("Water Foam High Texture Tile Size", gWaterFoamHighTextureTileSize, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High Texture Strength", gWaterFoamHighTextureStrength, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High Texture Patch Blend", gWaterFoamHighTexturePatchBlend, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High Edge Softness", gWaterFoamHighEdgeSoftness, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High Erosion Curve", gWaterFoamHighErosionCurve, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High Distance Soften", gWaterFoamHighDistanceSoften, iSection, 1.0f);
+				rScreen.ChevronIndexSelector("Water Foam High Breakup Texture Index", gWaterFoamHighBreakupTextureIndex, TextureManager::kpWaterFoamBreakupNames);
+				rScreen.WrapperSlider("Water Foam High Breakup Tile Size", gWaterFoamHighBreakupTileSize, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High Breakup Amount", gWaterFoamHighBreakupAmount, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High Breakup Patch Blend", gWaterFoamHighBreakupPatchBlend, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High Spawn Noise Amount", gWaterFoamHighSpawnNoiseAmount, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High Spawn Noise Tile Size", gWaterFoamHighSpawnNoiseTileSize, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High Spawn Noise Patch Blend", gWaterFoamHighSpawnNoisePatchBlend, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High Streak Strength", gWaterFoamHighStreakStrength, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High Streak Stretch", gWaterFoamHighStreakStretch, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Foam High Streak Breakup", gWaterFoamHighStreakBreakup, iSection, 1.0f);
+
+				ImGui::EndTable();
+			}
 			ImGui::EndTabItem();
 		}
 		if (rScreen.BeginSubtab("Break Repetition", iSection, 6))
