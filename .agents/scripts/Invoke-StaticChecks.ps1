@@ -54,13 +54,14 @@
 # from refreshing the index); `worktreecli-self-test` writes its scratch directory under `Temp/` (which it
 # removes) and, on canonical `WorktreeCli.exe` fallback, updates its transient claim in the
 # `LOCALAPPDATA\BrokenEngineLocks` ledger, so under a read-only sandbox it reports `blocked`. Stdout carries
-# only the result document.
-# The result document holds one `checks` row per check, each carrying a boolean `triggered` and a
-# `status` (pass, fail, blocked, or skipped); a passing or failing `line-length` row's detail also
-# carries the enforced `limit`. The run passes (exit 0) when no triggered row fails or is
-# blocked, including when none triggers; otherwise it exits 2 if any triggered row is blocked, else 1. A
-# setup failure (invalid root, missing composed script, unavailable inventory) exits 2 with no rows, and
-# an unexpected error exits 1 with status `error`. `-Head <commit>` selects the changed
+# compact UTF-8 plain text: one single-line verdict (`<STATUS> <code>: <message> [triggered (<count>): <names or none>]`,
+# or `<STATUS> <code>: <message>` on setup failure or internal error, with `\r`/`\n` escaped in `<message>`),
+# report-only `instruction-size` `netTokens` summary and per-file token deltas when triggered, and, for
+# failing or blocked checks only, a uniform `<name> (<status>):` header followed by every populated scalar
+# detail field (including `line-length`'s enforced `limit`) and failure detail lines. The run passes (exit 0)
+# when no triggered check fails or is blocked, including when none triggers; otherwise it exits 2 if any
+# triggered check is blocked, else 1. A setup failure (invalid root, missing composed script, unavailable
+# inventory) exits 2 with status `BLOCKED`, and an unexpected error exits 1 with status `ERROR`. `-Head <commit>` selects the changed
 # files from a committed head instead of the working tree, and `-IncludeUntracked` adds the untracked
 # files when checking the working tree. `markdown-links`, `file-hygiene`, `line-length`,
 # `instruction-size`, `model-names`, `workflow-incidents`, `comment-values`, and `role-parity` read content
@@ -113,21 +114,129 @@ $script:CppTokenPattern = Get-AgentCppTokenPattern
 # A `k`-prefixed constant name followed by `=` or `==` and a number: a comment copying the constant's value.
 $script:CommentValuePattern = [regex]::new('\bk[a-z]*[A-Z]\w*\s*==?\s*-?[0-9]')
 
-$result = [ordered]@{
-	schemaVersion = 'broken-engine-static-checks/v14'
-	status = 'error'
-	code = 'internal.error'
-	message = 'Static checks did not run.'
-	truncated = $false
-	checks = @()
+function Format-SignedTokenDelta([int64] $Delta) {
+	if ($Delta -gt 0) { return "+$Delta" }
+	return "$Delta"
 }
 
-function Complete-StaticChecks([int] $ExitCode, [string] $Status, [string] $Code, [string] $Message) {
-	$result.status = $Status
-	$result.code = $Code
-	$result.message = if ($Message.Length -gt $script:MaximumMessageLength) { $Message.Substring(0, $script:MaximumMessageLength) } else { $Message }
+function Get-StaticCheckFieldMap([object] $Item) {
+	$fields = [ordered]@{}
+	if ($null -eq $Item) { return $fields }
+	if ($Item -is [Collections.IDictionary]) {
+		foreach ($key in $Item.Keys) { $fields[[string] $key] = $Item[$key] }
+		return $fields
+	}
+	foreach ($prop in $Item.PSObject.Properties) {
+		$fields[$prop.Name] = $prop.Value
+	}
+	return $fields
+}
+
+function Format-StaticCheckSingleLine([object] $Value) {
+	if ($null -eq $Value) { return '' }
+	return ([string] $Value).Replace("`r", '\r').Replace("`n", '\n')
+}
+
+function Format-StaticCheckFieldValue([object] $Value) {
+	if ($Value -is [bool]) {
+		if ($Value) { return 'true' }
+		return 'false'
+	}
+	if ($Value -is [Array]) {
+		return (@($Value | ForEach-Object { Format-StaticCheckSingleLine $_ }) -join ', ')
+	}
+	return Format-StaticCheckSingleLine $Value
+}
+
+function Add-StaticCheckFailureLine([Collections.Generic.List[string]] $Lines, [object] $Failure) {
+	$fields = Get-StaticCheckFieldMap $Failure
+	if ($fields.Contains('lines') -and $null -ne $fields['lines']) {
+		$path = if ($fields.Contains('path') -and $null -ne $fields['path']) { Format-StaticCheckSingleLine $fields['path'] } else { '<unknown>' }
+		$header = "  $path"
+		if ($fields.Contains('exitCode') -and $null -ne $fields['exitCode']) {
+			$header += " (exit $(Format-StaticCheckSingleLine $fields['exitCode']))"
+		}
+		$Lines.Add("${header}:")
+		foreach ($line in @($fields['lines'])) {
+			$Lines.Add("    $(Format-StaticCheckSingleLine $line)")
+		}
+		foreach ($key in $fields.Keys) {
+			if ($key -cin @('path', 'exitCode', 'lines') -or $null -eq $fields[$key]) { continue }
+			$Lines.Add("    $key=$(Format-StaticCheckFieldValue $fields[$key])")
+		}
+		return
+	}
+
+	$parts = [Collections.Generic.List[string]]::new()
+	$consumed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+	if ($fields.Contains('path') -and $null -ne $fields['path']) {
+		$prefix = Format-StaticCheckSingleLine $fields['path']
+		[void] $consumed.Add('path')
+		if ($fields.Contains('line') -and $null -ne $fields['line']) {
+			$prefix += ":$(Format-StaticCheckSingleLine $fields['line'])"
+			[void] $consumed.Add('line')
+		}
+		$parts.Add($prefix)
+	}
+	foreach ($textKey in @('problem', 'message')) {
+		if ($fields.Contains($textKey) -and $null -ne $fields[$textKey]) {
+			$parts.Add((Format-StaticCheckSingleLine $fields[$textKey]))
+			[void] $consumed.Add($textKey)
+		}
+	}
+	foreach ($key in $fields.Keys) {
+		if ($consumed.Contains($key) -or $null -eq $fields[$key]) { continue }
+		$parts.Add("$key=$(Format-StaticCheckFieldValue $fields[$key])")
+	}
+	if ($parts.Count -gt 0) {
+		$Lines.Add("  $($parts -join ' ')")
+	}
+}
+
+function Complete-StaticChecks([int] $ExitCode, [string] $Status, [string] $Code, [string] $Message, [object[]] $TriggeredChecks = $null) {
+	$safeMessage = Format-StaticCheckSingleLine $Message
+	if ($safeMessage.Length -gt $script:MaximumMessageLength) { $safeMessage = $safeMessage.Substring(0, $script:MaximumMessageLength) }
+
+	$lines = [Collections.Generic.List[string]]::new()
+	$upperStatus = $Status.ToUpperInvariant()
+	if ($null -eq $TriggeredChecks) {
+		$lines.Add("$upperStatus ${Code}: $safeMessage")
+	}
+	else {
+		$triggeredNames = if ($TriggeredChecks.Count -eq 0) { 'none' } else { (@($TriggeredChecks | ForEach-Object { $_.name }) -join ', ') }
+		$lines.Add("$upperStatus ${Code}: $safeMessage [triggered ($($TriggeredChecks.Count)): $triggeredNames]")
+
+		foreach ($row in $TriggeredChecks) {
+			if ($row.name -ceq 'instruction-size' -and $null -ne $row.detail) {
+				$lines.Add("instruction-size: netTokens=$(Format-SignedTokenDelta ([int64] $row.detail.netTokens))")
+				foreach ($file in @($row.detail.files)) {
+					$delta = ([int64] $file.headTokens) - ([int64] $file.baselineTokens)
+					$lines.Add("  $($file.path): $($file.baselineTokens) -> $($file.headTokens) ($(Format-SignedTokenDelta $delta))")
+				}
+			}
+		}
+
+		foreach ($row in $TriggeredChecks) {
+			if ($row.status -cne 'fail' -and $row.status -cne 'blocked') { continue }
+			$lines.Add("$($row.name) ($($row.status)):")
+			if ($null -eq $row.detail) { continue }
+			$detailFields = Get-StaticCheckFieldMap $row.detail
+			foreach ($key in $detailFields.Keys) {
+				if ($key -ceq 'failures') { continue }
+				$value = $detailFields[$key]
+				if ($null -eq $value) { continue }
+				$lines.Add("  $key=$(Format-StaticCheckFieldValue $value)")
+			}
+			if ($detailFields.Contains('failures') -and $null -ne $detailFields['failures']) {
+				foreach ($failure in @($detailFields['failures'])) {
+					Add-StaticCheckFailureLine $lines $failure
+				}
+			}
+		}
+	}
+
 	$stream = [Console]::OpenStandardOutput()
-	$bytes = $script:Utf8.GetBytes(($result | ConvertTo-Json -Depth 32 -Compress))
+	$bytes = $script:Utf8.GetBytes(($lines -join "`n") + "`n")
 	$stream.Write($bytes, 0, $bytes.Length)
 	$stream.Flush()
 	exit $ExitCode
@@ -1512,7 +1621,6 @@ try {
 		}
 	}
 
-	# Every row is always present, triggered or not.
 	$checks = @(
 		(Invoke-ValidateSkillCheck $inventory)
 		(Invoke-MarkdownLinkCheck $inventory)
@@ -1527,15 +1635,15 @@ try {
 		(Invoke-SessionContextCheck $inventory)
 		(Invoke-RoleParityCheck $inventory)
 	)
-	$result.checks = [object[]] $checks
-	$triggeredStatuses = @($checks | Where-Object { $_.triggered } | ForEach-Object { $_.status })
+	$triggered = @($checks | Where-Object { $_.triggered })
+	$triggeredStatuses = @($triggered | ForEach-Object { $_.status })
 	if ($triggeredStatuses -ccontains 'blocked') {
-		Complete-StaticChecks 2 'blocked' 'static-checks.blocked' 'A triggered static check could not run to a result.'
+		Complete-StaticChecks 2 'blocked' 'static-checks.blocked' 'A triggered static check could not run to a result.' $triggered
 	}
 	if ($triggeredStatuses -ccontains 'fail') {
-		Complete-StaticChecks 1 'fail' 'static-checks.failed' 'A triggered static check reported findings.'
+		Complete-StaticChecks 1 'fail' 'static-checks.failed' 'A triggered static check reported findings.' $triggered
 	}
-	Complete-StaticChecks 0 'pass' 'ok' "Ran $($triggeredStatuses.Count) triggered static check(s); all passed."
+	Complete-StaticChecks 0 'pass' 'ok' 'All triggered static checks passed.' $triggered
 }
 catch {
 	Complete-StaticChecks 1 'error' 'internal.error' $_.Exception.Message
