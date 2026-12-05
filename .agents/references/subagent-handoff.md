@@ -27,25 +27,26 @@ declares, and the final verdict line a Codex bridge run places after the
 complete handoff ([`codex-bridge.md`](codex-bridge.md) step 2) —
 and `Status` carries exactly one of the three tokens alone on its line. Every
 row is one line. Do not quote code, repeat a field, or restate a plan
-snapshot/execution card's mechanism or check/fixture text, or a created/updated
-Plan file's written body prose: cite its worktree-relative path + only needed
-`##` selectors (e.g., `## Execution card`) under `Evidence`; keep dispositions,
-results, verdicts (including validation), confirmations, newly found facts, new
-focus, post-plan deltas, and required fields inline. A reported failure,
-timeout, or comparison of two runs carries inline the observed value or verdict
-that settles it, such as the first failing assertion or diagnostic, the last
-step observed before a timeout, or the first differing value or an explicit
-match, with where it was observed: a `path:line` or file, or, for a result
-printed only to stdout or stderr, the command and enough detail to locate the
-value, adding a case or result field only when it helps identify that value. It
-goes in one `Decisive checks` row, or in the field the assigned skill's
-`## Handoff` declares for that result. The whole returned handoff stays under
-4,000 characters; no skill sets its own cap. Before returning, the worker
-estimates the drafted handoff's character count; when it may reach the cap, the
-full material of the fields that push it over moves to an existing file or log,
-or to a `Temp/` file when no existing file holds it, with one `##` heading per
-section of that material, and `Evidence` carries one table-of-contents row per
-section:
+snapshot/execution card's mechanism or check/fixture text, a Plan's body prose,
+or saved review outputs: under `Evidence`, cite snapshots/cards per
+`subagent-reporting.md` `## Task brief`, Plans by worktree-relative path +
+needed `##` selectors, and review outputs per `change-workflow.md`
+`### Subagents`; keep dispositions, results, verdicts (including validation),
+confirmations, newly found facts, new focus, post-plan deltas, and required
+fields inline. A reported failure, timeout, or comparison of two runs carries
+inline the observed value or verdict that settles it, such as the first failing
+assertion or diagnostic, the last step observed before a timeout, or the first
+differing value or an explicit match, with where it was observed: a `path:line`
+or file, or, for a result printed only to stdout or stderr, the command and
+enough detail to locate the value, adding a case or result field only when it
+helps identify that value. It goes in one `Decisive checks` row, or in the field
+the assigned skill's `## Handoff` declares for that result. The whole returned
+handoff stays under 4,000 characters; no skill sets its own cap. Before
+returning, the worker estimates the drafted handoff's character count; when it
+may reach the cap, the full material of the fields that push it over moves to an
+existing file or log, or to a `Temp/` file when no existing file holds it, with
+one `##` heading per section of that material, and `Evidence` carries one
+table-of-contents row per section:
 `<path> ## <heading> — <one-line description of what the section holds>`. A
 selector into a Markdown file is a `##` heading in it. The handoff itself still
 carries the decision-relevant summary of each moved field, such as the count in

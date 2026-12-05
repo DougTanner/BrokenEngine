@@ -5,8 +5,8 @@ boundary, and the handoff form live in [`../SKILL.md`](../SKILL.md).
 
 ## Steps
 
-On a Review and resolve correctness diagnosis row, run steps 1–20 for each
-assigned key before completing step 21 and returning the handoff per
+On a Review and resolve correctness diagnosis row, run steps 1–18 and 20 for
+each assigned key before completing step 21 and returning the handoff per
 [`../SKILL.md`](../SKILL.md) `## Handoff`: before advancing to the next key (or
 to step 21 after the last key), remove any temporary instrumentation and verify
 the cleanup bullets of step 18 (plus its rerun outcome when a signal exists).
@@ -130,10 +130,8 @@ keys before step 21 and handoff.
 
     Done when cleanup is verified and any reproducer check either stayed red or
     reported its failed rerun.
-19. Propose the acceptance check that matches the reproducing signal: a harness
-    scenario or replay determinism check where one applies, otherwise the check
-    that settles that signal, such as a `/compile` result or a profiling
-    baseline. Done when one acceptance check is proposed.
+19. Fill `Proposed acceptance check` in [`../SKILL.md`](../SKILL.md)
+    `## Handoff` when it applies. Done when filled or skipped.
 20. When no check can exercise the real failure pattern at its call site, report
     that missing verification seam as a residual instead of proposing
     architecture work to create one. Done when that residual is reported.

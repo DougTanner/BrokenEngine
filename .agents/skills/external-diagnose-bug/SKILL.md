@@ -45,32 +45,32 @@ extended with the diagnosis fields below. Confine both the handoff and any
 prescriptions and caller audits to each caller's downstream step:
 
 - `Root cause` — one sentence, with file:line.
-- `Diagnosis evidence` — one row each in the shared `Evidence` row form
-  (`subagent-handoff.md` `## Handoffs`), stating what it proves. Keep all
-  causal proof beyond `Reproducing signal` file-backed, using that section's
-  placement and `Evidence`-citation rules for handoffs of any length (so any
-  newly written `Temp/` file also appears under shared `Evidence`).
-- `Reproducing signal` — the exact command or inspection, and its red result.
-- `Hypotheses ruled out` — one row each: the hypothesis, and the check that
-  killed it.
-- `Proposed acceptance check` — a check matching the signal: harness scenario,
-  replay check, compile result, or profiling baseline.
+- `Diagnosis evidence` — shared `Evidence` rows (`subagent-handoff.md`
+  `## Handoffs`), stating what each proves; keep causal proof beyond
+  `Reproducing signal` file-backed under those rules (citing new `Temp/` files
+  under `Evidence`).
+- `Reproducing signal` (omit on diagnosis rows) — exact command or inspection
+  and red result.
+- `Hypotheses ruled out` (omit on diagnosis rows) — one row each: hypothesis
+  and the check that ruled it out.
+- `Proposed acceptance check` (omit on diagnosis rows) — harness scenario or
+  replay determinism check where applicable, else any check settling the signal
+  (e.g. `/compile`, profiling baseline, or inspection).
 - `Instrumentation removed` — `yes` with the marker searched, or `none added`.
-- `Wrap-up options` — required on every Review and resolve correctness
-  diagnosis-row return (including `BLOCKED`): per key or sub-part, the wrap-up
-  options defined in
+- `Wrap-up options` (diagnosis row, including `BLOCKED`) — per key or sub-part,
   [`change-workflow.md`](../../references/change-workflow.md) Review and resolve
-  correctness (naming missing evidence if an option cannot be assessed), or
-  `none`.
+  correctness options (naming missing evidence when unassessable), or `none`.
 
-When a Review and resolve correctness diagnosis row names multiple keys, emit
-one keyed row per key in `Root cause`, `Reproducing signal`, and
-`Proposed acceptance check`, retaining confirmed proof for each proven key and
-the missing evidence for each blocked key.
+On a Review and resolve correctness diagnosis row, pair any needed non-round
+focused rerun instruction with its observed red result in `Decisive checks` and
+put missing evidence/blocker in `Diagnosis evidence` when blocked before
+reproduction. For multiple keys, emit one keyed row per key in `Root cause` and
+`Diagnosis evidence` (confirmed proof or missing evidence/blocker).
 
-The shared `Build required` field names the exact targets the manager must
-rebuild, or `none`. Each shared `Residuals` row names an unproven branch or
-missing environment/input; use `none` when absent.
+Use `Residuals` only for `references/worker.md` step 20; on diagnosis rows, a
+missing input, environment, or verification step blocking reproduction, a
+focused rerun, or call-site verification; or outside them, an unproven branch or
+missing environment/input.
 
 `Changed files` is `none` (no tracked edits remain at handoff).
 

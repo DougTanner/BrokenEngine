@@ -23,11 +23,12 @@ delivered at session start.
 - While workers run, continue useful independent work when available; avoid
   unnecessary status checks, duplicating their investigation or implementation,
   and context-heavy work unless it advances a useful independent task.
-- Cite readable review outputs (`Temp/`, Codex `<out>`) in write-in and
-  `/resolve-findings` briefs once in the skill's named field (or `Scope` if
-  none is named) by path/selector, finding IDs/locators, and dispositions only —
-  never pasting or paraphrasing finding claims, evidence, or proposed fixes;
-  pass the compact finding line only when no readable output holds a finding.
+- Cite readable review outputs (`Temp/`, Codex `<out>`) in write-in,
+  `/resolve-findings`, and `/external-diagnose-bug` briefs once in the skill's
+  named field (else `Scope`) by path/selector, finding IDs/locators, and
+  dispositions only — never pasting or paraphrasing claims, evidence, or
+  proposed fixes; pass the compact line only when no readable output holds the
+  finding.
 
 ### Delegation roles
 
