@@ -48,27 +48,39 @@ ambient-occlusion, and material-mask textures.
   position and do not rotate with world placement. Rotate mesh placement and
   decoded normal XY together; reconstructed normal Z is rotation-invariant.
   `Terrain.vert` forwards rotated island-local XY in meters
-  (`f2OutIslandLocalPosition`) before adding the island center so material and
-  noise UVs stay invariant across camera-cell crossings, while
-  `MakePatchTriangle` consumes camera-cell `f3InPosition.xy` with
-  `kfTerrainPatchWeightThreshold` (`Terrain.frag`). Both `Terrain.vert` and
-  `Terrain.frag` read the composite elevation target (`elevationTextureSampler`)
-  for surface height and also sample the island's own heightmap
-  (`ownHeightmapSamplers` in both shaders, bound at
-  `kiTerrainBindingOwnHeightmap` in `../ShaderLayoutsBase.h`) for per-island
-  elevation (`fOwnElevation`): `Terrain.vert` applies the underwater vertex
-  sink in `## Elevation Contract`, while `kPipelineTerrain`'s descriptor
-  comment in `WorldLightingShadowPipelines.cpp` lists `Terrain.frag`'s uses.
+  (`f2OutIslandLocalPosition`) before adding the island center so material UVs,
+  noise UVs, and island-local patch lattices (`MakeLocalPatchTriangle`, with
+  weight selection tuned via `gTerrainPatchWeightThreshold`) stay invariant
+  across camera-cell crossings. Both `Terrain.vert` and `Terrain.frag` read the
+  composite elevation target (`elevationTextureSampler`) for surface height and
+  also sample the island's own heightmap (`ownHeightmapSamplers` in both
+  shaders, bound at `kiTerrainBindingOwnHeightmap` in `../ShaderLayoutsBase.h`)
+  for per-island elevation (`fOwnElevation`): `Terrain.vert` applies the
+  underwater vertex sink in `## Elevation Contract`, while `kPipelineTerrain`'s
+  descriptor comment in `WorldLightingShadowPipelines.cpp` lists
+  `Terrain.frag`'s uses.
 - The packed material mask is R=Rock, G=Sand, B=Snow, A=Flow. Flow contains
   authored data that Terrain does not read today, reserved for future use
   (`Documents/Features/Graphics/IslandFlowMaskUsage.md`).
 - Snow has priority over rock and sand, contributes its sun-oriented normal, and
-  suppresses ambient-occlusion darkening. Rock and beach detail albedo and BC5
-  normals share one `PatchTriangle` per active material, gated by
-  `fTerrainPatchBlendStrength`, and each active material samples patched albedo
-  once for both height-lerp mask sharpening and albedo modulation
-  (`TextureGradPatched` in `../ShaderPatchBlending.h` and `Terrain.frag` own
-  patch gating, fallback reads, and modulation formulas).
+  suppresses ambient-occlusion darkening. The CPU supplies rock and beach detail
+  albedo and BC5 normal texture indices (`uiTerrainRockTextureIndex`,
+  `puiTerrainRockNormalTextureIndices`, `uiTerrainBeachTextureIndex`,
+  `puiTerrainBeachNormalTextureIndices` in `../ShaderGlobalLayout.h`) plus
+  per-style mean color and luminance (`PopulateTerrainParameters` in
+  `GlobalUniforms.cpp`, backed by `TextureManager` terrain catalogs), while
+  grass and soil detail normals use pipeline samplers (`Terrain.frag` owns the
+  bindings and sampling syntax). When an eligible read runs with positive patch
+  blend strength, rock, beach, and vegetation/noise each build one island-local
+  `PatchTriangle` via `MakeLocalPatchTriangle` and reuse it across their patched
+  reads (`PopulateTerrainParameters` publishes effective
+  `fTerrainRockPatchBlendStrength`, `fTerrainBeachPatchBlendStrength`, and
+  `fTerrainVegetationPatchBlendStrength` in `../ShaderGlobalLayout.h`,
+  `Terrain.frag` gates triangle construction, and `TextureGradPatched` in
+  `../ShaderPatchBlending.h` selects the plain read at zero strength); each
+  active rock or beach material samples patched albedo once for both height-lerp
+  mask sharpening and albedo modulation (`Terrain.frag` owns the modulation
+  formulas).
 - Grass-versus-soil classification (`fGrassFraction`) runs before rock/beach
   modulation alters baked color or normals. Separately, `fLandWeight`
   (`Terrain.frag`, which owns the submerged-skirt and mask-sharpening rationale)

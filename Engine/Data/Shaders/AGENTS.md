@@ -42,13 +42,17 @@ terminology.
   wind magnitude factor, and lighting helpers. `ShaderRandom.h` mirrors the
   engine's 32-bit RNG family.
 - Randomized patch blending (`ShaderPatchBlending.h`, included after
-  `ShaderFunctions.h` by the water and terrain shaders that use it): each
-  lattice comes from `PopulatePatchLattice` (`Render.h`), and callers pass a
-  camera-cell XY position before UV rotation or time scroll — water passes the
-  camera-cell position the read's UV derives from (`Water/AGENTS.md`), while
-  terrain's coordinate split belongs to `Terrain/AGENTS.md`.
-  `MakePatchTriangle` and `TextureGradPatched` in `ShaderPatchBlending.h` own
-  triangle construction, threshold selection, and overloads.
+  `ShaderFunctions.h` by the water and terrain shaders that use it): water
+  patch lattices come from `PopulatePatchLattice` (`Render.h`), and callers
+  pass the camera-cell XY position the read's UV derives from before UV
+  rotation or time scroll (`MakeWaterNormalPatchTriangles` in
+  `Water/WaterNormalSampling.h` owns the normal patch lattice position, while
+  `Water/Water.frag` and `Water/WaterFoam.comp` supply color-noise and foam
+  positions; see `Water/AGENTS.md`); terrain patch blending and its coordinate
+  contract live in `Terrain/AGENTS.md` (`## Island and Material Invariants`).
+  `MakePatchTriangle`, `MakeLocalPatchTriangle`, and `TextureGradPatched` in
+  `ShaderPatchBlending.h` own triangle construction, threshold selection, and
+  overloads.
 
 ## Lighting and Vector Invariants
 

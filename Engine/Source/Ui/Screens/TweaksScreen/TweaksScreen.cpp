@@ -150,7 +150,7 @@ void TweaksScreen::WrapperSlider(std::string_view label, Wrapper& rWrapper, int6
 			rWrapper.SetIndex(iSliderIndex);
 		}
 	}
-	else if (ImGui::SliderFloat(pcImGuiLabel, &fValue, rWrapper.mfMin, rWrapper.mfMax, "%.6f"))
+	else if (ImGui::SliderFloat(pcImGuiLabel, &fValue, rWrapper.mfMin, rWrapper.mfMax, "%.6f") && std::isfinite(fValue))
 	{
 		rWrapper.Set(fValue);
 	}

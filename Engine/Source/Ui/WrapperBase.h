@@ -208,6 +208,12 @@ private:
 	float mfPrevious = 0.0f;
 };
 
+// Allowed values 0..iCount-1 for a wrapper that indexes a texture table, so the wrapper and its table cannot differ in size.
+inline std::vector<int64_t> TextureIndices(int64_t iCount)
+{
+	return std::ranges::to<std::vector<int64_t>>(std::views::iota(0i64, iCount));
+}
+
 // Internal-only wrappers (not bound to any UI: not Tweaks, not GraphicsMenuScreen, not SoundMenuScreen).
 inline Wrapper gWireframe(true);
 

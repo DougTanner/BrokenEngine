@@ -397,9 +397,19 @@ struct GlobalLayout
 	float fUnderwaterMaskThreshold INIT;
 	float fDebugTerrainElevationHigh INIT;
 
-	PatchLatticeLayout terrainRockPatchLattice INIT;
-	PatchLatticeLayout terrainBeachPatchLattice INIT;
-	float fTerrainPatchBlendStrength INIT; // Gated by gBreakRepetition CPU-side (GlobalUniforms.cpp)
+	float fTerrainPatchWeightThreshold INIT;
+	float fTerrainRockPatchBlendStrength INIT; // Gated by gBreakRepetition CPU-side (GlobalUniforms.cpp)
+	float fTerrainRockPatchScale INIT;
+	float fTerrainBeachPatchBlendStrength INIT; // Gated by gBreakRepetition CPU-side (GlobalUniforms.cpp)
+	float fTerrainBeachPatchScale INIT;
+	float fTerrainVegetationPatchBlendStrength INIT; // Gated by gBreakRepetition CPU-side (GlobalUniforms.cpp)
+	float fTerrainVegetationPatchScale INIT;
+	vec3 f3TerrainRockMeanColor INIT;
+	float fTerrainBeachMeanLuminance INIT;
+	uint32_t uiTerrainRockTextureIndex INIT;
+	uint32_t puiTerrainRockNormalTextureIndices[3] INIT;
+	uint32_t uiTerrainBeachTextureIndex INIT;
+	uint32_t puiTerrainBeachNormalTextureIndices[3] INIT;
 	float fTerrainMaskHeightSharpness INIT;
 	float fTerrainMaskHeightDepth INIT; // 1 / (1 + 4 * fTerrainMaskHeightSharpness) (Terrain.frag)
 	float fTerrainVegetationGreennessThreshold INIT;

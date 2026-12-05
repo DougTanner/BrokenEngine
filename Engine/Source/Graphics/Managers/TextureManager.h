@@ -139,24 +139,85 @@ public:
 	static_assert(std::size(kpWaterFoamBreakupCrcs) == kiWaterFoamBreakupTextureCount);
 	static_assert(std::size(kpWaterFoamBreakupNames) == kiWaterFoamBreakupTextureCount);
 
+	static inline constexpr common::crc_t kpTerrainRockCrcs[]
+	{
+		data::kTexturesTerrainBC7Rock0jpgCrc,
+		data::kTexturesTerrainBC7BasaltpngCrc,
+		data::kTexturesTerrainBC7GranitepngCrc,
+		data::kTexturesTerrainBC7SlatepngCrc,
+		data::kTexturesTerrainBC7SedimentarypngCrc,
+	};
+	static inline constexpr int64_t kiTerrainRockTextureCount = std::ssize(kpTerrainRockCrcs);
+	static inline constexpr common::crc_t kpTerrainRockNormalCrcs[]
+	{
+		data::kTexturesTerrainBC5RockNormal1jpgCrc,
+		data::kTexturesTerrainBC5BasaltNormalpngCrc,
+		data::kTexturesTerrainBC5GraniteNormalpngCrc,
+		data::kTexturesTerrainBC5SlateNormalpngCrc,
+		data::kTexturesTerrainBC5SedimentaryNormalpngCrc,
+	};
+	static inline constexpr std::string_view kpTerrainRockNames[]
+	{
+		"Rock", "Basalt", "Granite", "Slate", "Sedimentary",
+	};
+	// UNORM mean RGB per rock albedo so centered modulation in Terrain.frag stays neutral at 1.0 per channel.
+	static inline constexpr XMFLOAT3A kpf3TerrainRockMeanColors[]
+	{
+		{0.41469f, 0.40835f, 0.39890f},
+		{0.27684f, 0.28173f, 0.29063f},
+		{0.51002f, 0.48608f, 0.45466f},
+		{0.29470f, 0.32688f, 0.36167f},
+		{0.48500f, 0.41100f, 0.31876f},
+	};
+	static_assert(std::ssize(kpTerrainRockNormalCrcs) == kiTerrainRockTextureCount);
+	static_assert(std::ssize(kpTerrainRockNames) == kiTerrainRockTextureCount);
+	static_assert(std::ssize(kpf3TerrainRockMeanColors) == kiTerrainRockTextureCount);
+
+	static inline constexpr common::crc_t kpTerrainBeachCrcs[]
+	{
+		data::kTexturesTerrainBC7SandpngCrc,
+		data::kTexturesTerrainBC7FineSandpngCrc,
+		data::kTexturesTerrainBC7CoarsePebblepngCrc,
+		data::kTexturesTerrainBC7VolcanicSandpngCrc,
+	};
+	static inline constexpr int64_t kiTerrainBeachTextureCount = std::ssize(kpTerrainBeachCrcs);
+	static inline constexpr common::crc_t kpTerrainBeachNormalCrcs[]
+	{
+		data::kTexturesTerrainBC5SandNormal0jpgCrc,
+		data::kTexturesTerrainBC5FineSandNormalpngCrc,
+		data::kTexturesTerrainBC5CoarsePebbleNormalpngCrc,
+		data::kTexturesTerrainBC5VolcanicSandNormalpngCrc,
+	};
+	static inline constexpr std::string_view kpTerrainBeachNames[]
+	{
+		"Sand", "Fine Sand", "Coarse Pebble", "Volcanic Sand",
+	};
+	// UNORM Rec.709 mean luminance per beach albedo so centered modulation in Terrain.frag stays neutral.
+	static inline constexpr float kpfTerrainBeachMeanLuminances[]
+	{
+		0.66475f,
+		0.63151f,
+		0.38267f,
+		0.20517f,
+	};
+	static_assert(std::ssize(kpTerrainBeachNormalCrcs) == kiTerrainBeachTextureCount);
+	static_assert(std::ssize(kpTerrainBeachNames) == kiTerrainBeachTextureCount);
+	static_assert(std::ssize(kpfTerrainBeachMeanLuminances) == kiTerrainBeachTextureCount);
+
 	// IBL cubemap CRCs (loaded by InitializeBootTextures; referenced by Model and Water pipelines).
 	static inline constexpr common::crc_t kIrradianceCrc       = data::kTexturesCKloofendalPuresky_IrradianceR16G16B16A16_SFLOATCrc;
 	static inline constexpr common::crc_t kPrefilteredCrc      = data::kTexturesCKloofendalPuresky_PrefilteredR16G16B16A16_SFLOATCrc;
 	static inline constexpr common::crc_t kPrefilteredWaterCrc = data::kTexturesCRyfjallet_PrefilteredR16G16B16A16_SFLOATCrc;
 
-	// Non-water priority textures preloaded at boot, surrounding the water texture catalogs below.
+	// Non-catalog priority textures preloaded at boot, surrounding the water and terrain texture catalogs below.
 	static inline constexpr common::crc_t kpPriorityHead[]
 	{
 		data::kTexturesWaterDepthLutpngCrc,
 	};
 	static inline constexpr common::crc_t kpPriorityTail[]
 	{
-		data::kTexturesTerrainBC7Rock0jpgCrc,
-		data::kTexturesTerrainBC5RockNormal1jpgCrc,
 		data::kTexturesTerrainBC5RockNormal2jpgCrc,
 		data::kTexturesTerrainBC5RockNormal4jpgCrc,
-		data::kTexturesTerrainBC7SandpngCrc,
-		data::kTexturesTerrainBC5SandNormal0jpgCrc,
 		data::kTexturesTerrainBC5SandNormal1pngCrc,
 		data::kTexturesTerrainBC5SandNormal2pngCrc,
 		data::kTexturesBC4Radial2pngCrc,             // WindTrails
@@ -166,13 +227,21 @@ public:
 	};
 
 	// Priority textures preloaded at boot so chevron switches, the first terrain frame, and the first draw of an
-	// effect type, including one that first appears behind the map, never show a placeholder. The water catalogs
-	// are single-sourced from their CRC tables.
-	static inline constexpr int64_t kiPriorityTextureCount = std::size(kpPriorityHead) + kiWaterFoamTextureCount + kiWaterFoamBreakupTextureCount + kiWaterNormalCount + std::size(kpPriorityTail);
+	// effect type, including one that first appears behind the map, never show a placeholder. The water and terrain
+	// catalogs are single-sourced from their CRC tables.
+	static inline constexpr int64_t kiPriorityTextureCount = std::ssize(kpPriorityHead) + kiWaterFoamTextureCount + kiWaterFoamBreakupTextureCount + kiWaterNormalCount + kiTerrainRockTextureCount + kiTerrainRockTextureCount + kiTerrainBeachTextureCount + kiTerrainBeachTextureCount + std::ssize(kpPriorityTail);
 	static inline constexpr std::array<common::crc_t, kiPriorityTextureCount> kPriorityTextures = []() consteval
 	{
 		std::array<common::crc_t, kiPriorityTextureCount> priorityTextures {};
-		std::ranges::copy(kpPriorityTail, std::ranges::copy(kpWaterNormalCrcs, std::ranges::copy(kpWaterFoamBreakupCrcs, std::ranges::copy(kpWaterFoamCrcs, std::ranges::copy(kpPriorityHead, priorityTextures.begin()).out).out).out).out);
+		auto it = std::ranges::copy(kpPriorityHead, priorityTextures.begin()).out;
+		it = std::ranges::copy(kpWaterFoamCrcs, it).out;
+		it = std::ranges::copy(kpWaterFoamBreakupCrcs, it).out;
+		it = std::ranges::copy(kpWaterNormalCrcs, it).out;
+		it = std::ranges::copy(kpTerrainRockCrcs, it).out;
+		it = std::ranges::copy(kpTerrainRockNormalCrcs, it).out;
+		it = std::ranges::copy(kpTerrainBeachCrcs, it).out;
+		it = std::ranges::copy(kpTerrainBeachNormalCrcs, it).out;
+		std::ranges::copy(kpPriorityTail, it);
 		return priorityTextures;
 	}();
 

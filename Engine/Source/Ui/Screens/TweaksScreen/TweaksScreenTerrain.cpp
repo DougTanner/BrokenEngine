@@ -2,6 +2,7 @@
 
 #if defined(BT_CLIENT)
 
+#include "Graphics/Managers/TextureManager.h"
 #include "Ui/TerrainWrappersBase.h"
 
 namespace engine
@@ -19,26 +20,32 @@ void RenderTerrainSection(TweaksScreen& rScreen)
 	rScreen.WrapperSlider("Terrain Detail Normals Multiplier End Height", gTerrainDetailNormalsMultiplier.endHeight, iSection);
 	rScreen.WrapperSlider("Terrain Detail Normals Multiplier Low", gTerrainDetailNormalsMultiplier.low, iSection);
 	rScreen.WrapperSlider("Terrain Detail Normals Multiplier High", gTerrainDetailNormalsMultiplier.high, iSection);
-	rScreen.WrapperSlider("Terrain Patch Blend Strength", gTerrainPatchBlendStrength, iSection);
+	rScreen.WrapperSlider("Terrain Patch Weight Threshold", gTerrainPatchWeightThreshold, iSection);
 	rScreen.WrapperSlider("Terrain Mask Height Sharpness", gTerrainMaskHeightSharpness, iSection);
 
 	rScreen.WrapperSeparatorText("Beach");
 	rScreen.WrapperSlider("Terrain Snow Blend", gTerrainSnowBlend, iSection);
 	rScreen.WrapperSlider("Terrain Snow Ambient Occlusion Exclusion", gTerrainSnowAmbientOcclusionExclusion, iSection);
+	rScreen.ChevronIndexSelector("Terrain Beach Texture", gTerrainBeachTexture, TextureManager::kpTerrainBeachNames);
 	rScreen.WrapperSlider("Terrain Beach Sand Size", gTerrainBeachSandSize, iSection);
 	rScreen.WrapperSlider("Terrain Beach Sand Blend", gTerrainBeachSandBlend, iSection);
 	rScreen.WrapperSlider("Terrain Beach Normals Size One", gTerrainBeachNormalsSizeOne, iSection);
 	rScreen.WrapperSlider("Terrain Beach Normals Size Two", gTerrainBeachNormalsSizeTwo, iSection);
 	rScreen.WrapperSlider("Terrain Beach Normals Size Three", gTerrainBeachNormalsSizeThree, iSection);
 	rScreen.WrapperSlider("Terrain Beach Normals Blend", gTerrainBeachNormalsBlend, iSection);
+	rScreen.WrapperSlider("Terrain Beach Patch Blend Strength", gTerrainBeachPatchBlendStrength, iSection);
+	rScreen.WrapperSlider("Terrain Beach Patch Scale", gTerrainBeachPatchScale, iSection);
 
 	rScreen.WrapperSeparatorText("Rock");
+	rScreen.ChevronIndexSelector("Terrain Rock Texture", gTerrainRockTexture, TextureManager::kpTerrainRockNames);
 	rScreen.WrapperSlider("Terrain Rock Size", gTerrainRockSize, iSection);
 	rScreen.WrapperSlider("Terrain Rock Blend", gTerrainRockBlend, iSection);
 	rScreen.WrapperSlider("Terrain Rock Normals Size One", gTerrainRockNormalsSizeOne, iSection);
 	rScreen.WrapperSlider("Terrain Rock Normals Size Two", gTerrainRockNormalsSizeTwo, iSection);
 	rScreen.WrapperSlider("Terrain Rock Normals Size Three", gTerrainRockNormalsSizeThree, iSection);
 	rScreen.WrapperSlider("Terrain Rock Normals Blend", gTerrainRockNormalsBlend, iSection);
+	rScreen.WrapperSlider("Terrain Rock Patch Blend Strength", gTerrainRockPatchBlendStrength, iSection);
+	rScreen.WrapperSlider("Terrain Rock Patch Scale", gTerrainRockPatchScale, iSection);
 
 	rScreen.WrapperSeparatorText("Biome Detail");
 	rScreen.WrapperSlider("Terrain Vegetation Greenness Threshold", gTerrainVegetationGreennessThreshold, iSection);
@@ -55,6 +62,8 @@ void RenderTerrainSection(TweaksScreen& rScreen)
 	rScreen.WrapperSlider("Terrain Macro Breakup Multiplier High", gTerrainMacroBreakupMultiplier.high, iSection);
 	rScreen.WrapperSlider("Terrain Macro Breakup Blend", gTerrainMacroBreakupBlend, iSection);
 	rScreen.WrapperSlider("Terrain Macro Breakup Scale", gTerrainMacroBreakupScale, iSection);
+	rScreen.WrapperSlider("Terrain Vegetation Patch Blend Strength", gTerrainVegetationPatchBlendStrength, iSection);
+	rScreen.WrapperSlider("Terrain Vegetation Patch Scale", gTerrainVegetationPatchScale, iSection);
 }
 
 } // namespace engine

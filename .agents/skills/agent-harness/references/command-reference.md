@@ -390,10 +390,7 @@ when that window must be observed or clicked.
   blending lattices, keyed `waterNormalOneOctaveOne`, `waterNormalTwoOctaveOne`,
   `waterNormalThreeOctaveOne`, `waterColorNoiseOne`, `waterColorNoiseTwo`,
   `foamColor`, `foamBreakup`, `foamSpawn`, `foamColorHigh`, `foamBreakupHigh`,
-  `foamSpawnHigh`, `terrainRock`, and `terrainBeach` (each terrain material
-  reuses its own lattice across its albedo and normal reads; see
-  `Engine/Data/Shaders/Terrain/AGENTS.md`
-  `## Island and Material Invariants`), each shaped
+  and `foamSpawnHigh`, each shaped
   `{"exponent":int,"anchor":[q,r],"remainder":[x,y]}`, mirroring the
   `PatchLatticeLayout` field comments in
   `Engine/Data/Shaders/ShaderGlobalLayout.h`. Foam lattices refresh only while

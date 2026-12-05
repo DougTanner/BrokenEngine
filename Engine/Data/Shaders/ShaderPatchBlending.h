@@ -30,10 +30,10 @@ vec2 PatchVertexOffset(PatchLatticeLayout lattice, ivec2 i2Vertex)
 	return vec2(ui3Hash.xy >> 8u) * (1.0f / 16777216.0f);
 }
 
-// f2LatticePosition is a camera-cell position. Each lattice square splits on its f.x + f.y = 1 diagonal.
-PatchTriangle MakePatchTriangle(GlobalLayout globalLayout, PatchLatticeLayout lattice, vec2 f2LatticePosition, float fWeightThreshold)
+// Splits a precomputed lattice coordinate into its triangle vertices (on the f.x + f.y = 1 diagonal) and normalized
+// cubed barycentric weights less fWeightThreshold.
+PatchTriangle MakePatchTriangleFromLattice(PatchLatticeLayout lattice, vec2 f2Lattice, float fWeightThreshold)
 {
-	vec2 f2Lattice = ldexp(mat2(globalLayout.f4PatchInverseBasis) * f2LatticePosition, ivec2(lattice.iExponent)) + lattice.f2Remainder;
 	vec2 f2Floor = floor(f2Lattice);
 	vec2 f2Fraction = f2Lattice - f2Floor;
 	ivec2 i2Floor = ivec2(f2Floor);
@@ -68,9 +68,23 @@ PatchTriangle MakePatchTriangle(GlobalLayout globalLayout, PatchLatticeLayout la
 	return patchTriangle;
 }
 
+// f2LatticePosition is a camera-cell position. Each lattice square splits on its f.x + f.y = 1 diagonal.
+PatchTriangle MakePatchTriangle(GlobalLayout globalLayout, PatchLatticeLayout lattice, vec2 f2LatticePosition, float fWeightThreshold)
+{
+	vec2 f2Lattice = ldexp(mat2(globalLayout.f4PatchInverseBasis) * f2LatticePosition, ivec2(lattice.iExponent)) + lattice.f2Remainder;
+	return MakePatchTriangleFromLattice(lattice, f2Lattice, fWeightThreshold);
+}
+
 PatchTriangle MakePatchTriangle(GlobalLayout globalLayout, PatchLatticeLayout lattice, vec2 f2LatticePosition)
 {
 	return MakePatchTriangle(globalLayout, lattice, f2LatticePosition, globalLayout.fPatchWeightThreshold);
+}
+
+// Island-local patch lattice over rotated local meters; camera-cell-invariant without CPU lattice anchoring.
+PatchTriangle MakeLocalPatchTriangle(vec2 f2LocalPosition, float fScale, uint uiSeed, float fWeightThreshold)
+{
+	PatchLatticeLayout lattice = PatchLatticeLayout(0, uiSeed, uint[2](0u, 0u), vec2(0.0f));
+	return MakePatchTriangleFromLattice(lattice, f2LocalPosition * fScale, fWeightThreshold);
 }
 
 // TextureGradPatched reusing a caller-built PatchTriangle. At fStrength <= 0, patchTriangle is not read.
@@ -96,6 +110,30 @@ vec4 TextureGradPatched(sampler2D textureSampler, vec2 f2Uv, vec2 f2Dx, vec2 f2D
 	}
 
 	return mix(textureGrad(textureSampler, bFract ? fract(f2Uv) : f2Uv, f2Dx, f2Dy), f4Blend, fStrength);
+}
+
+// Separate texture2D + sampler overload for Set-0 bindless reads (glslang rejects passing sampler2D(tex, samp) to a user function).
+vec4 TextureGradPatched(texture2D textureSource, sampler textureSampler, vec2 f2Uv, vec2 f2Dx, vec2 f2Dy, PatchTriangle patchTriangle, float fStrength)
+{
+	if (fStrength <= 0.0f)
+	{
+		return textureGrad(sampler2D(textureSource, textureSampler), f2Uv, f2Dx, f2Dy);
+	}
+
+	vec4 f4Blend = vec4(0.0f);
+	for (int i = 0; i < 3; ++i)
+	{
+		if (patchTriangle.f3Weights[i] > 0.0f)
+		{
+			f4Blend += patchTriangle.f3Weights[i] * textureGrad(sampler2D(textureSource, textureSampler), f2Uv + patchTriangle.pf2Offsets[i], f2Dx, f2Dy);
+		}
+	}
+	if (fStrength >= 1.0f)
+	{
+		return f4Blend;
+	}
+
+	return mix(textureGrad(sampler2D(textureSource, textureSampler), f2Uv, f2Dx, f2Dy), f4Blend, fStrength);
 }
 
 // A tiled read at patch blend strength fStrength (a uniform): 0 is the plain read with no patch construction, 1 the patch

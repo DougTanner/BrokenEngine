@@ -554,11 +554,35 @@ static void PopulateTerrainParameters(shaders::GlobalLayout& rGlobalLayout, floa
 	rGlobalLayout.fTerrainBeachNormalsSizeThree = gTerrainBeachNormalsSizeThree.mfCurrent;
 	rGlobalLayout.fTerrainBeachNormalsBlend = std::max(fDayPercent * fDayPercent, 0.25f) * gTerrainBeachNormalsBlend.mfCurrent * fTerrainDetailNormalsMultiplier;
 
-	// Distinct terrain seeds disjoint from water's PopulatePatchLattice seeds. Fixed default frequencies keep
-	// live albedo size tuning from jumping the shared patch lattice exponent or normal sampling phase.
-	gPresentationContinuity.terrainRockLattice = PopulatePatchLattice(rGlobalLayout.terrainRockPatchLattice, static_cast<double>(gTerrainRockSize.mfDefault), 100ui32);
-	gPresentationContinuity.terrainBeachLattice = PopulatePatchLattice(rGlobalLayout.terrainBeachPatchLattice, static_cast<double>(gTerrainBeachSandSize.mfDefault), 101ui32);
-	rGlobalLayout.fTerrainPatchBlendStrength = gBreakRepetition.Get<bool>() ? gTerrainPatchBlendStrength.mfCurrent : 0.0f;
+	bool bBreakRepetition = gBreakRepetition.Get<bool>();
+	rGlobalLayout.fTerrainPatchWeightThreshold = gTerrainPatchWeightThreshold.mfCurrent;
+	rGlobalLayout.fTerrainRockPatchBlendStrength = bBreakRepetition ? gTerrainRockPatchBlendStrength.mfCurrent : 0.0f;
+	rGlobalLayout.fTerrainRockPatchScale = gTerrainRockPatchScale.mfCurrent;
+	rGlobalLayout.fTerrainBeachPatchBlendStrength = bBreakRepetition ? gTerrainBeachPatchBlendStrength.mfCurrent : 0.0f;
+	rGlobalLayout.fTerrainBeachPatchScale = gTerrainBeachPatchScale.mfCurrent;
+	rGlobalLayout.fTerrainVegetationPatchBlendStrength = bBreakRepetition ? gTerrainVegetationPatchBlendStrength.mfCurrent : 0.0f;
+	rGlobalLayout.fTerrainVegetationPatchScale = gTerrainVegetationPatchScale.mfCurrent;
+
+	auto PopulateNormalIndices = [](std::span<uint32_t, 3> indices, int64_t iStyleIndex, common::crc_t selectedNormalCrc, common::crc_t defaultNormalOneCrc, common::crc_t defaultNormalTwoCrc)
+	{
+		uint32_t uiNormal0 = static_cast<uint32_t>(gpTextureManager->mTextureDescriptors.CrcToIndex(selectedNormalCrc));
+		indices[0] = uiNormal0;
+		indices[1] = iStyleIndex == 0 ? static_cast<uint32_t>(gpTextureManager->mTextureDescriptors.CrcToIndex(defaultNormalOneCrc)) : uiNormal0;
+		indices[2] = iStyleIndex == 0 ? static_cast<uint32_t>(gpTextureManager->mTextureDescriptors.CrcToIndex(defaultNormalTwoCrc)) : uiNormal0;
+	};
+
+	int64_t iRockIndex = gTerrainRockTexture.GetIndex();
+	const XMFLOAT3A& rf3RockMeanColor = TextureManager::kpf3TerrainRockMeanColors[iRockIndex];
+	rGlobalLayout.f3TerrainRockMeanColor.x = rf3RockMeanColor.x;
+	rGlobalLayout.f3TerrainRockMeanColor.y = rf3RockMeanColor.y;
+	rGlobalLayout.f3TerrainRockMeanColor.z = rf3RockMeanColor.z;
+	rGlobalLayout.uiTerrainRockTextureIndex = static_cast<uint32_t>(gpTextureManager->mTextureDescriptors.CrcToIndex(TextureManager::kpTerrainRockCrcs[iRockIndex]));
+	PopulateNormalIndices(rGlobalLayout.puiTerrainRockNormalTextureIndices, iRockIndex, TextureManager::kpTerrainRockNormalCrcs[iRockIndex], data::kTexturesTerrainBC5RockNormal2jpgCrc, data::kTexturesTerrainBC5RockNormal4jpgCrc);
+
+	int64_t iBeachIndex = gTerrainBeachTexture.GetIndex();
+	rGlobalLayout.fTerrainBeachMeanLuminance = TextureManager::kpfTerrainBeachMeanLuminances[iBeachIndex];
+	rGlobalLayout.uiTerrainBeachTextureIndex = static_cast<uint32_t>(gpTextureManager->mTextureDescriptors.CrcToIndex(TextureManager::kpTerrainBeachCrcs[iBeachIndex]));
+	PopulateNormalIndices(rGlobalLayout.puiTerrainBeachNormalTextureIndices, iBeachIndex, TextureManager::kpTerrainBeachNormalCrcs[iBeachIndex], data::kTexturesTerrainBC5SandNormal1pngCrc, data::kTexturesTerrainBC5SandNormal2pngCrc);
 	float fTerrainMaskHeightSharpness = gTerrainMaskHeightSharpness.mfCurrent;
 	rGlobalLayout.fTerrainMaskHeightSharpness = fTerrainMaskHeightSharpness;
 	rGlobalLayout.fTerrainMaskHeightDepth = 1.0f / (1.0f + 4.0f * fTerrainMaskHeightSharpness);

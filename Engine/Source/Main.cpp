@@ -479,6 +479,7 @@ static int64_t MainThread(HINSTANCE hinstance)
 					ScopedSuppressAllocationTracking suppress;
 					pGraphics.reset();
 					pGraphics = std::make_unique<Graphics>(hinstance, sHwnd);
+					gpTextureManager->WaitForTextures(TextureManager::kPriorityTextures);
 				}
 			}
 
