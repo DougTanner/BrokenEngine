@@ -27,9 +27,14 @@ subtabs; engine Ui `TweaksSettings.cpp` owns disk I/O.
   index, or inline. The game function opens and closes each sub-tab it adds,
   numbering on from that index, so a saved active sub-tab keeps selecting the
   same content only while that order holds.
-- Each `WrapperSlider` call passes its wrapper, and its label is its only name
-  and its ImGui ID, unique inside its window under `../AGENTS.md`
-  `## Shared Authoring Rules`.
+- Section content, including game content a section calls, draws only inside
+  that section's `pRender`. Every `WrapperSlider`, `ChevronIndexSelector`, and
+  `WrapperToggle` label there is a string literal, as `RecordTweakChange`
+  requires. A slider's label is its only name and its ImGui ID, unique inside
+  its window under `../AGENTS.md` `## Shared Authoring Rules`.
+- The toggle bar's Export copies every wrapper those three controls changed
+  while a section was drawing this run and that differs from its default, so a
+  Tweaks control that changes a wrapper goes through one of them.
 - Wrapper declaration order and each section's slider order stay aligned.
 - Tabbed sections persist their active tab. Loading force-selects the saved tab
   for one frame, after which normal rendering updates the stored selection.

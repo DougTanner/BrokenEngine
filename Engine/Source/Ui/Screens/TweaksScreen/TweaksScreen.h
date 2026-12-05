@@ -120,6 +120,10 @@ void RenderHexShieldSection(TweaksScreen& rScreen);
 // TweaksScreen ctor: device loss recreates Graphics in place and would double-register.
 void RegisterEngineTweakSections();
 
+// Lists rWrapper for the toggle bar's Export the first time a Tweaks control changes it while a section draws. label
+// must outlive the run (a string literal).
+void RecordTweakChange(std::string_view label, const Wrapper& rWrapper);
+
 TweaksScreen& GetTweaksScreen();
 
 } // namespace engine

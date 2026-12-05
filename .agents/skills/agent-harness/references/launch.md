@@ -15,10 +15,13 @@ Run `Invoke-HarnessLaunch.ps1` synchronously in the foreground with the maximum
 available execution timeout on a working host (or via granted per-command
 approval), or via the Antigravity CLI daemon route below. Synchronous and
 desktop launches prove survival after the launch shell exits with a post-exit
-owned ping and exact process identity check before proceeding. On
-`launch.kill-on-close-job` or an unsupported host without daemon support, give
-the user the desktop block below with actual values. Run from the adopted
-worktree root and double apostrophes in PowerShell single-quoted literals.
+owned ping and exact process identity check before proceeding. When that ping
+or identity check fails, run worker step 33's one `Check`, classify and retry
+on its result as step 33 directs before any release, and release under worker
+step 39. Only on a host without daemon support whose shell calls are known to
+end the processes they start, give the user the desktop block below with actual
+values, as a fresh attempt. Run from the adopted worktree root and double
+apostrophes in PowerShell single-quoted literals.
 
 The server is single-instance per machine, so a harness server started while any
 `<server process-name prefix>*` process runs exits at once. Every server launch
@@ -110,11 +113,11 @@ verified absent and the task remains live past that window; if release reports
 a surviving role under worker step 41's `release.process-survived` procedure,
 leave its daemon task live while retrying or escalating with the claim held.
 
-For desktop launch (including after `launch.kill-on-close-job`), keep the live
-claim and heartbeat, put that launch line after the guard below in one
-`& { ... }` block with the live token and run paths, redirect stdout to a
-fresh `Temp` receipt, and print `$LASTEXITCODE`. On guard failure, keep its
-output and follow ownership rules before any next command:
+For desktop launch, keep the live claim and heartbeat, put that launch line
+after the guard below in one `& { ... }` block with the live token and run
+paths, redirect stdout to a fresh `Temp` receipt, and print `$LASTEXITCODE`. On
+guard failure, keep its output and follow ownership rules before any next
+command:
 
 ```powershell
 $PSNativeCommandUseErrorActionPreference = $false
@@ -294,10 +297,11 @@ the server and client with ordinary visible windows, loopback and per-user
 settings. The client's fullscreen state follows
 [`Engine/Source/AGENTS.md`](../../../../Engine/Source/AGENTS.md)
 `## Startup and Main Loop`. Run directly on a working host, or via granted
-desktop execution if needed for window lifetime. When neither is available or
-after kill-on-close refusal, give the user the blocks below from the adopted
-worktree and collect fresh `Temp` receipts and exit codes before any next
-command.
+desktop execution if needed for window lifetime. On Antigravity CLI
+([why](../../../../Documents/Investigations/ChangeWorkflow/AntigravityWorkaroundCleanup.md)),
+or when neither is available, give the user the blocks below to run from the
+adopted worktree and collect fresh `Temp` receipts and exit codes before any
+next command.
 
 The claim waits out harness servers. Check first for a Normal server, including
 one whose command line is unreadable. Report any listed processes and end the
@@ -368,8 +372,6 @@ absolute log path for Profile and to `''` for Debug:
 		$conflicts = @(Get-CimInstance Win32_Process -Filter "Name LIKE '<server process-name prefix>%'" -ErrorAction Stop |
 			Where-Object { [string]$_.CommandLine -notmatch '--agent-port' })
 		if ($conflicts.Count -gt 0) { throw "A Normal server is running (PID $($conflicts.ProcessId -join ', '))." }
-		Import-Module './.agents/scripts/AgentScriptCommon.psm1'
-		if (Test-AgentKillOnCloseJob) { throw 'Immediate kill-on-close Job Object; re-claim and use desktop launch.' }
 		$server = Start-Process -FilePath '<absolute mapped server executable>' -ArgumentList $gameArguments -PassThru -ErrorAction Stop
 		$receipt.serverPid = $server.Id
 		$receipt.serverStartTimeUtc = $server.StartTime.ToUniversalTime().ToString('o')
@@ -392,9 +394,7 @@ absolute log path for Profile and to `''` for Debug:
 
 Read `releaseExitCode` (`ToolCliCommon.h`: `kiExitOk` released;
 `kiExitStateConflict` absent or foreign). Report other exits or exceptions with
-release output; discard the token once settled. On kill-on-close refusal,
-reconcile ambiguous release, re-run the conflict check and claim for a fresh
-token, and give the user the desktop pair-start block with it. Report other
-launch failures and started processes, reconciling PIDs, start times, claim,
-and release first. Leave Normal windows for the user to close; the client
-connects as `## Launch` describes.
+release output; discard the token once settled. Report launch failures and
+started processes, reconciling PIDs, start times, claim, and release first.
+Leave Normal windows for the user to close; the client connects as `## Launch`
+describes.

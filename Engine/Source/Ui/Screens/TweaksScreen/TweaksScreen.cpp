@@ -22,6 +22,65 @@ static common::crc_t ComputeLayoutCrc()
 
 constexpr float kfUiScale = 1.5f;
 
+struct TweakChange
+{
+	const Wrapper* pWrapper = nullptr;
+	std::string_view label;
+	int64_t iSection = kiInvalidTweakSection;
+};
+
+// File scope rather than TweaksScreen members: the screen is rebuilt with ImGuiManager, while the wrappers are globals
+// whose changes must stay listed for the whole run.
+static int64_t siDrawingSection = kiInvalidTweakSection;
+static std::vector<TweakChange> sTweakChanges;
+
+void RecordTweakChange(std::string_view label, const Wrapper& rWrapper)
+{
+	if (siDrawingSection == kiInvalidTweakSection)
+	{
+		return;
+	}
+
+	if (std::ranges::any_of(sTweakChanges, [&rWrapper](const TweakChange& rChange) { return rChange.pWrapper == &rWrapper; }))
+	{
+		return;
+	}
+	// Heap: the list lives for the run, so the workbuffer cannot hold it; it grows at most once per distinct wrapper.
+	ScopedSuppressAllocationTracking suppress;
+	sTweakChanges.push_back({.pWrapper = &rWrapper, .label = label, .iSection = siDrawingSection});
+}
+
+static void CopyTweakChangesToClipboard()
+{
+	common::Workbuffer& rWorkbuffer = common::gpThreadLocal->mWorkbuffer;
+	common::ScopedWorkbufferArena scopedWorkbufferArena = rWorkbuffer.Push();
+	// Shortest text that reads back as the same float, so a value near its default never prints as the default.
+	auto AppendValue = [&rWorkbuffer](float fValue)
+	{
+		char pcValue[32] {};
+		char* pcEnd = std::to_chars(std::begin(pcValue), std::end(pcValue), fValue).ptr;
+		rWorkbuffer.Append(std::string_view(pcValue, pcEnd));
+	};
+	for (const TweakChange& rChange : sTweakChanges)
+	{
+		const Wrapper& rWrapper = *rChange.pWrapper;
+		if (rWrapper.mfCurrent == rWrapper.mfDefault)
+		{
+			continue;
+		}
+		rWorkbuffer.Append(TweaksScreen::mspSectionDescriptions[rChange.iSection].displayName);
+		rWorkbuffer.Append(" / ");
+		rWorkbuffer.Append(rChange.label);
+		rWorkbuffer.Append(": ");
+		AppendValue(rWrapper.mfCurrent);
+		rWorkbuffer.Append(" (default ");
+		AppendValue(rWrapper.mfDefault);
+		rWorkbuffer.Append(")\n");
+	}
+	rWorkbuffer.PushBack('\0');
+	ImGui::SetClipboardText(rWorkbuffer.View().data());
+}
+
 void TweaksScreen::RegisterSection(int64_t& riSection, const TweakSectionDescription& rDescription)
 {
 	ASSERT(riSection == kiInvalidTweakSection);
@@ -86,12 +145,14 @@ void TweaksScreen::ChevronIndexSelector(std::string_view label, Wrapper& rWrappe
 	if (ImGui::Button(pcIdentifier) && !bAnotherSliderActive)
 	{
 		rWrapper.SetIndex((iIndex + iCount - 1) % iCount);
+		RecordTweakChange(label, rWrapper);
 	}
 	ImGui::SameLine();
 	std::snprintf(pcIdentifier, sizeof(pcIdentifier), ">>##%.*s_next", static_cast<int>(label.size()), label.data());
 	if (ImGui::Button(pcIdentifier) && !bAnotherSliderActive)
 	{
 		rWrapper.SetIndex((iIndex + 1) % iCount);
+		RecordTweakChange(label, rWrapper);
 	}
 	ImGui::SameLine();
 	std::string_view name = names[iIndex];
@@ -148,11 +209,13 @@ void TweaksScreen::WrapperSlider(std::string_view label, Wrapper& rWrapper, int6
 		if (ImGui::SliderInt(pcImGuiLabel, &iSliderIndex, 0, static_cast<int>(iMaxIndex), pcValue, ImGuiSliderFlags_NoInput))
 		{
 			rWrapper.SetIndex(iSliderIndex);
+			RecordTweakChange(label, rWrapper);
 		}
 	}
 	else if (ImGui::SliderFloat(pcImGuiLabel, &fValue, rWrapper.mfMin, rWrapper.mfMax, "%.6f") && std::isfinite(fValue))
 	{
 		rWrapper.Set(fValue);
+		RecordTweakChange(label, rWrapper);
 	}
 	if (ImGui::IsItemActive() && ImGui::GetIO().MouseDown[0])
 	{
@@ -279,12 +342,27 @@ void TweaksScreen::RenderToggleBar()
 		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.0f);
 	}
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, ImGui::GetStyle().FramePadding.y * 2.0f));
-	ImGui::SetNextItemWidth(fContentWidth);
+	ImGui::SetNextItemWidth(fContentWidth - fButtonWidth - ImGui::GetStyle().ItemSpacing.x);
 	ImGui::SliderFloat(kpcSunAngleLabel, &gpCamera->mfSunAngle, 0.0f, XM_2PI, "%.6f", ImGuiSliderFlags_AlwaysClamp);
 	if (ImGui::IsItemActive() && rInputOutput.MouseDown[0])
 	{
 		mActiveSlider = kpcSunAngleLabel;
 		miActiveSliderSection = -1;
+	}
+	// Export shares the Sun Angle row so the section buttons keep their full width, and hides during any drag, the Sun
+	// Angle slider's included.
+	ImGui::SameLine();
+	if (bSliderActive)
+	{
+		ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.0f);
+	}
+	if (ImGui::Button("Export", ImVec2(fButtonWidth, 0.0f)))
+	{
+		CopyTweakChangesToClipboard();
+	}
+	if (bSliderActive)
+	{
+		ImGui::PopStyleVar();
 	}
 	ImGui::PopStyleVar();
 	if (bHideSunAngle)
@@ -378,7 +456,9 @@ void TweaksScreen::RenderSectionWindow(int64_t iSection)
 		mSectionVisible.Set(SectionFlag(iSection), bSectionVisible);
 	}
 
+	siDrawingSection = iSection;
 	mspSectionDescriptions[iSection].pRender(*this);
+	siDrawingSection = kiInvalidTweakSection;
 
 	ImGui::PopFont();
 	ImGui::End();

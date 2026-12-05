@@ -3,6 +3,7 @@
 #include "Ui/MenuUtils.h"
 
 #include "Agent/AgentUiRegistry.h"
+#include "Ui/Screens/TweaksScreen/TweaksScreen.h"
 #include "Ui/GraphicsSettingsWrappersBase.h"
 
 namespace engine
@@ -52,6 +53,7 @@ bool WrapperToggle(std::string_view label, engine::Wrapper* pWrapper)
 	if (ImGui::Checkbox(label.data(), &bValue))
 	{
 		pWrapper->Set(bValue);
+		RecordTweakChange(label, *pWrapper);
 		return true;
 	}
 	return false;
