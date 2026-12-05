@@ -6,7 +6,7 @@ description: >-
   "debug this", or reports something misbehaving, desyncing, mismatched CRC, or
   slow, or when a fix fails its Change Workflow retest. Diagnosis only — never
   fixes, commits, or lands.
-allowed-tools: [Read, Grep, Glob, Edit, PowerShell]
+allowed-tools: [Read, Grep, Glob, Edit, Write, PowerShell]
 ---
 
 # Diagnose Bug
@@ -40,13 +40,16 @@ needed to build a reproducing signal.
 
 Return the shared handoff form in
 [`../../references/subagent-handoff.md`](../../references/subagent-handoff.md),
-extended with these fields:
+extended with the diagnosis fields below. Confine both the handoff and any
+`Temp/` note to the shared handoff form and these diagnosis fields, leaving edit
+prescriptions and caller audits to each caller's downstream step:
 
 - `Root cause` — one sentence, with file:line.
-- `Diagnosis evidence` — one row each: the existing or `Temp/` path plus
-  selector that holds the proof, in the shared `Evidence` row form, whose
-  one-line description states what it proves; a single command result or log
-  line that fits on one line may stand inline instead.
+- `Diagnosis evidence` — one row each in the shared `Evidence` row form
+  (`subagent-handoff.md` `## Handoffs`), stating what it proves. Keep all
+  causal proof beyond `Reproducing signal` file-backed, using that section's
+  placement and `Evidence`-citation rules for handoffs of any length (so any
+  newly written `Temp/` file also appears under shared `Evidence`).
 - `Reproducing signal` — the exact command or inspection, and its red result.
 - `Hypotheses ruled out` — one row each: the hypothesis, and the check that
   killed it.
@@ -69,7 +72,7 @@ The shared `Build required` field names the exact targets the manager must
 rebuild, or `none`. Each shared `Residuals` row names an unproven branch or
 missing environment/input; use `none` when absent.
 
-`Changed files` is `none` because a diagnosis never edits a file.
+`Changed files` is `none` (no tracked edits remain at handoff).
 
 Use `PASS` only when the root cause is proven — or, on a keyed Review and
 resolve correctness diagnosis row, when every assigned key has a proven root

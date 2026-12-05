@@ -81,11 +81,7 @@ The `argument-hint` value selects the Plan:
 
    - dispatch one `implementer` for `/external-diagnose-bug` citing baseline and
      unread `claim.sections` investigation ranges (`Documents/Plans/AGENTS.md`
-     `## Plan files`), asking it to return file-backed `Diagnosis evidence`
-     (`## Handoff`) and create a `Temp/` note
-     ([subagent-handoff.md](../../references/subagent-handoff.md) `## Handoffs`)
-     only for unsaved detail or unsaved causal proof beyond
-     `Reproducing signal`;
+     `## Plan files`);
    - route a proven root cause to a fresh `/prepare-change`
      (`mode: claimed-plan`) `planner` whose `subagent-handoff.md`
      `## Continuation capsule` carries inline only `Root cause` and

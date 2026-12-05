@@ -119,7 +119,8 @@ keys before step 21 and handoff.
 
     - every `// TEMP START` / `// TEMP END` block removed (search the
       markers);
-    - every throwaway script and scratch file deleted;
+    - every throwaway script and uncited scratch file deleted (preserving any
+      `Temp/` file cited under `Evidence` or `Diagnosis evidence`);
     - whenever a reproducing signal exists (for either a standalone diagnosis or
       a keyed diagnosis row), it still goes red — rerun it when it is runnable,
       recheck the inspection or capture when it is not. If that rerun no longer
