@@ -3,8 +3,6 @@
 
 #include "ShaderRandom.h"
 
-const vec3 kf3BeachSwashFoamAlbedo = vec3(0.88f, 0.91f, 0.93f);
-
 // Periodic-lattice hash wrapped modulo kiWaterBeachNoiseWrapPeriod (power of two) so distant camera-cell crossings
 // produce identical values at any fixed world point.
 float BeachLatticeHash(ivec2 i2Cell, uint uiSeedOffset)
@@ -48,14 +46,14 @@ float BeachWaveSetEnvelope(GlobalLayout globalLayout, vec2 f2WorldPosition)
 struct BeachShoalingState
 {
 	float fEnvelope;
+	float fWaterlineFade;
 	float fWavenumber;
 	float fPhase;
 	float fSetEnvelope;
 };
 
-// Analytic shoaling profile over offshore shoreSdf in [0, fWaterBeachShoreSdfMax]: wavenumber rises or stays constant
-// toward shore as kOff + (kNear - kOff) * exp(-s / Lshoal), and fPhase sums its exact integral Phi(s),
-// fWaterBeachWavePhase, and fAlongshoreJitter (capped by ComputeBeachShoalingBounds to keep shoreward crest propagation).
+// Analytic shoaling profile over offshore fShoreSdf in [0, fWaterBeachShoreSdfMax]: wavenumber rises or stays constant
+// toward shore as kOff + (kNear - kOff) * exp(-s / Lshoal), and fPhaseIntegral is its exact integral.
 BeachShoalingState EvaluateBeachShoaling(GlobalLayout globalLayout, float fShoreSdf, vec2 f2WorldPosition)
 {
 	BeachShoalingState state;
@@ -65,6 +63,7 @@ BeachShoalingState EvaluateBeachShoaling(GlobalLayout globalLayout, float fShore
 	float fWaterlineT = clamp(fShoreSdf * 0.4f, 0.0f, 1.0f);
 	float fWaterlineFade = fWaterlineT * fWaterlineT * (3.0f - 2.0f * fWaterlineT);
 	state.fEnvelope = fOffshoreFade * fWaterlineFade;
+	state.fWaterlineFade = fWaterlineFade;
 
 	float fClampedShoreSdf = max(fShoreSdf, 0.0f);
 	float fExpTerm = exp(-fClampedShoreSdf * globalLayout.fWaterBeachShoalDecayInverse);
@@ -93,45 +92,6 @@ float BeachBreakerFoamCoverage(GlobalLayout globalLayout, float fShoreSdf, vec2 
 	float fCrest = smoothstep(0.30f, 0.92f, sin(shoal.fPhase));
 	float fBreakup = 0.55f + 0.45f * BeachWrappedNoise(globalLayout, f2WorldPosition, 2, 0x51a7e31du);
 	return clamp(fZoneWeight * fCrest * shoal.fSetEnvelope * fBreakup * globalLayout.fWaterBeachBreakerFoamStrength, 0.0f, 1.0f);
-}
-
-// Continuous procedural swash foam opacity in [0, 1], evaluated identically by Water.frag and Terrain.frag on both
-// sides of elevation == 0 from unwarped shoreSdf (-elevationTextureSampler.z). Callers gate on fWaterFoamTextureStrength > 0.
-float BeachSwashFoamAlpha(GlobalLayout globalLayout, float fShoreSdf, vec2 f2WorldPosition)
-{
-	float fInlandReach = globalLayout.fWaterBeachSwashInlandReach;
-	if (fInlandReach <= 0.0f || globalLayout.fWaterBeachSwashStrength <= 0.0f)
-	{
-		return 0.0f;
-	}
-	float fOffshoreReach = globalLayout.fWaterBeachSwashOffshoreReach;
-	if (fShoreSdf < -fInlandReach || fShoreSdf > fOffshoreReach)
-	{
-		return 0.0f;
-	}
-
-	float fSetEnv = BeachWaveSetEnvelope(globalLayout, f2WorldPosition);
-	float fAlongshorePhase = 2.0f * kfPi * BeachWrappedNoise(globalLayout, f2WorldPosition, 1, 0x7f4a7c15u);
-	float fLaceNoise = BeachWrappedNoise(globalLayout, f2WorldPosition, 2, 0x3c6ef372u);
-	float fSwashStart = 0.35f * fOffshoreReach;
-
-	float fSwash = 0.0f;
-	for (int iPulse = 0; iPulse < 2; ++iPulse)
-	{
-		float fPulsePhase = globalLayout.fWaterBeachSwashPhase + fAlongshorePhase + float(iPulse) * kfPi;
-		float fCycle = 0.5f + 0.5f * sin(fPulsePhase);
-		float fLeadingEdge = mix(fSwashStart, -fInlandReach * fSetEnv, fCycle);
-		float fEdgeDist = fShoreSdf - fLeadingEdge;
-		float fLeadingLace = smoothstep(-0.35f, 0.15f, fEdgeDist) * (1.0f - smoothstep(0.15f, 1.35f, fEdgeDist));
-		float fSheet = 0.35f * smoothstep(-0.20f, 0.40f, fEdgeDist) * (1.0f - smoothstep(0.40f, fOffshoreReach, fEdgeDist));
-		float fPulseFade = 0.35f + 0.65f * fCycle;
-		fSwash = max(fSwash, (fLeadingLace + fSheet) * fPulseFade);
-	}
-
-	float fInlandBoundFade = smoothstep(-fInlandReach, -0.82f * fInlandReach, fShoreSdf);
-	float fOffshoreBoundFade = 1.0f - smoothstep(0.70f * fOffshoreReach, fOffshoreReach, fShoreSdf);
-	float fEdgeDetail = mix(0.60f, 1.0f, fLaceNoise);
-	return clamp(fSwash * fInlandBoundFade * fOffshoreBoundFade * fEdgeDetail * globalLayout.fWaterBeachSwashStrength, 0.0f, 1.0f);
 }
 
 #endif // WATER_BEACH_H

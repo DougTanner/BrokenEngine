@@ -34,14 +34,18 @@ command-buffer recording belongs to
   `Water Break Blend Curve` (`gWaterBreakBlendCurve`; `1` is linear, values
   below `1` introduce low earlier); the clamped endpoints remain exact. When
   `S >= E`, the boundary is a hard step at `E`.
-- The medium-frequency FFT band starts at weight `1` across the ocean, is
+- The medium-frequency FFT band starts at weight `1` across the ocean and is
   multiplied by one smooth shore envelope that reaches zero as depth approaches
   zero over physical depth `[0, Water Medium Shore Softness]` (`0` bypasses the
-  envelope), and is further scaled by the beach-wave open-ocean handoff when
-  beach waves are active; `WaterDisplacement.comp` publishes the combined medium
-  weight for `Water.frag` while leaving the low boundary unchanged. Both weights
-  remain bounded. Over-land vertices remain flat and fragments discard where
-  terrain elevation is above zero.
+  envelope). When beach waves are active, `WaterDisplacement.comp` suppresses
+  low-wave visual displacement (deriving the combined normal from the suppressed
+  displacement; the beach normal stencil owns the derivative term) and the
+  published medium weight independently via `fWaterBeachLowSuppression` and
+  `fWaterBeachMediumSuppression`, while leaving low-wave foam compression on the
+  raw break boundary; shallow-reef boost shares the breaking-depth curve using
+  `fWaterBeachReefBlendInverseRange` for the blend width. Both weights remain
+  bounded. Over-land vertices remain flat and fragments discard where terrain
+  elevation is above zero.
 - Compute accumulates tangent and bitangent derivatives and uses their cross
   product for the wave normal. Do not replace that full cross-product form with
   the simplified first-order normal: as a band's summed steepness x frequency x
@@ -113,33 +117,29 @@ command-buffer recording belongs to
   the whole allocation. Reset skips history. Inactive retained foam skips the
   coverage pass and its fragment history read; `Water.frag` owns fragment foam
   presentation, combining retained coverage with `BeachBreakerFoamCoverage`
-  before texture erosion and blending the resulting opacity with
-  `BeachSwashFoamAlpha` (`WaterBeach.h`) without terrain's beach material mask,
-  handing off across elevation zero through water alpha while preserving
-  ordinary water reflection attenuation. Activation and history policy
-  belongs to
+  (`WaterBeach.h`) before texture erosion while preserving ordinary water
+  reflection attenuation. Activation and history policy belongs to
   [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
 - Presentation samples generated history mips at the undisplaced position and
   cross-fades independent low-level and high-level material sets by
   `fWaterFoamAltitudeBlend`, skipping the inactive set at its endpoints and
   recovering straight (non-premultiplied) linear `f3FoamColor` at positive
-  blended opacity before swash blending and lighting. High-level material
-  evaluation transforms both UVs and pre-discard `f2InitialDx`/`f2InitialDy`
-  derivatives by the identical CPU-folded wind-aligned 2D basis rows.
-  Independently selected BC7 UNORM primary color and BC4 UNORM secondary noise
-  each have their own tile size independent of color noise: the primary read
-  supplies RGB albedo and a linear alpha erosion heightfield (with `.a == 1` for
-  opaque textures), and the secondary read supplies linear red breakup. Decode
-  primary RGB with `pow(rgb, 2.2)`, matching Model materials; primary alpha and
-  secondary red remain undecoded. Primary RGB does not affect opacity. Erosion
-  and opacity (`Water.frag`) must derive their UV gradients before terrain
-  discard for RTS-altitude mip safety (no post-discard derivatives). Blend
-  separately lit water and foam after attenuating only the water base by
-  reflection; foam opacity also suppresses skybox specular. Keep mixed
-  water/foam albedo for downstream EWNS lighting. Breakup amount selects the
-  noise blend. Sample both in undisplaced material coordinates with no time
-  scroll, so Gerstner geometry stretches and squeezes the pattern. Material
-  controls do not change coverage.
+  blended opacity before lighting. High-level material evaluation transforms
+  both UVs and pre-discard `f2InitialDx`/`f2InitialDy` derivatives by the
+  identical CPU-folded wind-aligned 2D basis rows. Independently selected BC7
+  UNORM primary color and BC4 UNORM secondary noise each have their own tile
+  size independent of color noise: the primary read supplies RGB albedo and a
+  linear alpha erosion heightfield (with `.a == 1` for opaque textures), and the
+  secondary read supplies linear red breakup. Decode primary RGB with
+  `pow(rgb, 2.2)`, matching Model materials; primary alpha and secondary red
+  remain undecoded. Primary RGB does not affect opacity. Erosion and opacity
+  (`Water.frag`) must derive their UV gradients before terrain discard for
+  RTS-altitude mip safety (no post-discard derivatives). Blend separately lit
+  water and foam after attenuating only the water base by reflection; foam
+  opacity also suppresses skybox specular. Keep mixed water/foam albedo for
+  downstream EWNS lighting. Breakup amount selects the noise blend. Sample both
+  in undisplaced material coordinates with no time scroll, so Gerstner geometry
+  stretches and squeezes the pattern. Material controls do not change coverage.
 
 ## Precision Contracts
 

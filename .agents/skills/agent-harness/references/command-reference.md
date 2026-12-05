@@ -404,16 +404,16 @@ when that window must be observed or clicked.
   (`Engine/Source/Graphics/Render/AGENTS.md` owns beach clock and snapshot
   timing; `AdvanceWaterBeachTime`, `PopulateWaterReducedUv`, and
   `kiWaterBeachNoiseWrapPeriod` own phase/origin wrapping and bounds):
-  `wavePhase`, `setPhase`, and `swashPhase` (radians, CPU `double` accumulator
-  samples taken at publication rather than the shader's `float` casts),
-  `highWaterSeconds` and `lastDeltaSeconds` (seconds), `rewound` (boolean),
-  `waveRate`, `setRate`, and `swashRate` (radians/second), `noiseOriginBase`
-  (`[int,int]` cell-anchored lattice base), `noiseOriginFraction` (`[x,y]`
-  unitless fractional lattice offset), `reducedNoiseOrigin` (`[x,y]` unitless
-  `float`-rounded wrapped lattice origin, which can round up to
-  `noiseWrapPeriod`; use `noiseOriginBase` and `noiseOriginFraction` for exact
-  shader lattice-coordinate checks), `noiseFrequency` (lattice cycles/meter),
-  and `noiseWrapPeriod` (integer wrap period in lattice cells).
+  `wavePhase` and `setPhase` (radians, CPU `double` accumulator samples taken at
+  publication rather than the shader's `float` casts), `highWaterSeconds` and
+  `lastDeltaSeconds` (seconds), `rewound` (boolean), `waveRate` and `setRate`
+  (radians/second), `noiseOriginBase` (`[int,int]` cell-anchored lattice base),
+  `noiseOriginFraction` (`[x,y]` unitless fractional lattice offset),
+  `reducedNoiseOrigin` (`[x,y]` unitless `float`-rounded wrapped lattice origin,
+  which can round up to `noiseWrapPeriod`; use `noiseOriginBase` and
+  `noiseOriginFraction` for exact shader lattice-coordinate checks),
+  `noiseFrequency` (lattice cycles/meter), and `noiseWrapPeriod` (integer wrap
+  period in lattice cells).
 
 ### Client command behavior
 

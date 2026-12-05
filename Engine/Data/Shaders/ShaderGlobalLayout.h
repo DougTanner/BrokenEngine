@@ -216,7 +216,7 @@ struct GlobalLayout
 	// Heightmap pixels carry heights in meters directly.
 	float fIslandAmbientOcclusion INIT;
 	float fWaterFoamAltitudeBlend INIT; // [0, 1] camera-framing blend from low-level (0) to high-level (1) foam
-	float fWaterFoamTextureStrength INIT; // Effective altitude-blended foam strength (gated by gWaterFoamEnabled && !gbGraphicsPinned); gates Water.frag and Terrain.frag swash
+	float fWaterFoamTextureStrength INIT; // Effective altitude-blended foam strength (gated by gWaterFoamEnabled && !gbGraphicsPinned); gates Water.frag foam
 	vec2 f2WaterFoamLowReducedTextureOrigin INIT;
 	float fWaterFoamLowTextureInverseTileSize INIT; // 1 / low tile size; material position and derivatives remain per-fragment
 	float fWaterFoamLowTextureStrength INIT;
@@ -327,7 +327,7 @@ struct GlobalLayout
 	PatchLatticeLayout waterFoamHighBreakupPatchLattice INIT;
 	PatchLatticeLayout waterFoamHighSpawnNoisePatchLattice INIT;
 
-	// Shore-directed beach waves, swash, and breaker foam parameters (WaterUniforms.cpp -> TerrainElevation.frag, WaterDisplacement.comp, Water.frag, Terrain.frag).
+	// Shore-directed beach waves and breaker foam parameters (WaterUniforms.cpp -> TerrainElevation.frag, WaterDisplacement.comp, Water.frag).
 	int32_t iWaterBeachEnabled INIT;
 	float fWaterBeachShoreSdfMax INIT;
 	float fWaterBeachShoreSdfMaxInverse INIT; // 1 / kfShoreSdfMaxMeters
@@ -336,22 +336,23 @@ struct GlobalLayout
 	vec2 f2TerrainElevationInverseTexelMetersSquared INIT; // 1 / texelMeters^2, CPU-folded for WaterDisplacement.comp Laplacian curvature
 	float fWaterBeachWavePhase INIT;
 	float fWaterBeachSetPhase INIT;
-	float fWaterBeachSwashPhase INIT;
 	int32_t piWaterBeachNoiseOriginBase[2] INIT; // Cell-anchored integer lattice base in [0, kiWaterBeachNoiseWrapPeriod)
 	vec2 f2WaterBeachNoiseOriginFraction INIT; // Cell-anchored fractional lattice offset in [0, 1)
 	float fWaterBeachNoiseFrequency INIT;
-	float fWaterBeachJitterAmplitude INIT; // Capped by ComputeBeachShoalingBounds (kfBeachJitterMaxAmplitude) so d(phase)/ds >= 0.5 * k(s) > 0.
+	float fWaterBeachJitterAmplitude INIT; // Live alongshore phase jitter amplitude (gWaterBeachPhaseJitter).
 	float fWaterBeachJitterMaxWavenumber INIT; // fWaterBeachJitterAmplitude * kfBeachNoiseMaxGradientFactor * noiseFrequency: conservative gradient bound of alongshore phase jitter for Nyquist filtering.
 	float fWaterBeachWaveAmplitude INIT;
-	float fWaterBeachHandoffWeight INIT; // clamp(amplitude / kfBeachHandoffReferenceAmplitude, 0, 1) so open-ocean handoff stays continuous through zero beach amplitude
+	float fWaterBeachOffshoreFadeEnd INIT;
+	float fWaterBeachOffshoreFadeInverseRange INIT; // 1 / max(end - start, kfBeachOffshoreFadeMinimumWidthMeters), CPU-folded for WaterDisplacement.comp.
+	float fWaterBeachLowSuppression INIT; // gWaterBeachLowSuppression * clamp(amplitude / kfBeachHandoffReferenceAmplitude, 0, 1), CPU-folded for continuous zero-amplitude handoff.
+	float fWaterBeachMediumSuppression INIT; // gWaterBeachMediumSuppression * clamp(amplitude / kfBeachHandoffReferenceAmplitude, 0, 1), CPU-folded for continuous zero-amplitude handoff.
+	float fWaterBeachReefBoost INIT;
+	float fWaterBeachReefBlendInverseRange INIT; // Bounded inverse break-blend width for reef waves, CPU-folded for WaterDisplacement.comp.
 	float fWaterBeachWavenumberOffshore INIT; // 2*pi / gWaterBeachWavelengthOffshore, CPU-folded for EvaluateBeachShoaling.
 	float fWaterBeachWavenumberDelta INIT; // kNear - kOff, CPU-folded for EvaluateBeachShoaling
-	float fWaterBeachShoalDecayInverse INIT; // 1 / (0.35 * kfShoreSdfMaxMeters), CPU-folded for EvaluateBeachShoaling.
+	float fWaterBeachShoalDecayInverse INIT; // 1 / gWaterBeachShoalDecay, CPU-folded for EvaluateBeachShoaling.
 	float fWaterBeachPhaseIntegralDecayScale INIT; // (kNear - kOff) * shoalDecay, CPU-folded for EvaluateBeachShoaling
 	float fWaterBeachSteepness INIT; // CPU-capped by gWaterBeachSteepness.
-	float fWaterBeachSwashInlandReach INIT;
-	float fWaterBeachSwashOffshoreReach INIT; // max(1.5, 0.75 * swashInlandReach), CPU-folded for BeachSwashFoamAlpha
-	float fWaterBeachSwashStrength INIT; // swashFoamStrength * min(fWaterFoamTextureStrength, 1), CPU-folded for BeachSwashFoamAlpha
 	float fWaterBeachBreakerFoamStrength INIT;
 	float fWaterBeachBreakerOffshoreEnd INIT;
 	float fWaterBeachBreakerOffshoreEndInverse INIT; // 1 / fWaterBeachBreakerOffshoreEnd

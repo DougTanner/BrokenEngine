@@ -125,8 +125,8 @@ may feed simulation state.
 ## Precision and History
 
 - Water phase and camera-relative UV origins are computed in `double`, reduced
-  with `std::fmod`, then cast to float. Normal-map scrolling, beach
-  wave/set/swash phases (`AdvanceWaterBeachTime`), and medium-frequency FFT time
+  with `std::fmod`, then cast to float. Normal-map scrolling, beach wave and set
+  phases (`AdvanceWaterBeachTime`), and medium-frequency FFT time
   (`AdvanceWaterFftTime`, scaled by `gWaterMediumTimeScale`) share
   `AdvanceHighWaterClock` (`Render.h`, bounded by `kWaterFoamRewindThreshold`,
   owning step, backstep-hold, and rewind semantics) over
@@ -188,13 +188,13 @@ may feed simulation state.
   retained open-ocean coverage) with zero delta; ordinary zoom and LOD changes
   reproject it. Both `PopulateWaterReducedUv` and `PopulateWaterFoam` resolve
   the altitude blend from `RenderFraming()` via `ComputeWaterFoamAltitudeBlend`:
-  `PopulateWaterReducedUv` still publishes `fWaterFoamAltitudeBlend`,
-  `fWaterFoamTextureStrength`, and `fWaterBeachSwashStrength`
-  (`ShaderGlobalLayout.h`) while retained foam is inactive, and
-  `PopulateWaterFoam` folds the active simulation parameters and spawn-noise
-  weights (`fWaterFoamLowSpawnNoiseWeight`, `fWaterFoamHighSpawnNoiseWeight` in
-  `ShaderGlobalLayout.h`). Spawn tuning affects new emission without resetting
-  retained coverage. Threshold resolution preserves a positive J range.
+  `PopulateWaterReducedUv` still publishes `fWaterFoamAltitudeBlend` and
+  `fWaterFoamTextureStrength` (`ShaderGlobalLayout.h`) while retained foam is
+  inactive, and `PopulateWaterFoam` folds the active simulation parameters and
+  spawn-noise weights (`fWaterFoamLowSpawnNoiseWeight`,
+  `fWaterFoamHighSpawnNoiseWeight` in `ShaderGlobalLayout.h`). Spawn tuning
+  affects new emission without resetting retained coverage. Threshold resolution
+  preserves a positive J range.
 - Each frame that publishes also copies the values
   `PresentationContinuitySnapshot` (`Render.h`) lists into the
   `gPresentationContinuity` snapshot, which only the agent probe reads

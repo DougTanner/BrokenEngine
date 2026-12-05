@@ -211,13 +211,11 @@ struct BeachContinuityReport
 {
 	double fWavePhase = 0.0;
 	double fSetPhase = 0.0;
-	double fSwashPhase = 0.0;
 	double fHighWaterSeconds = 0.0;
 	double fLastDeltaSeconds = 0.0;
 	bool bRewound = false;
 	double fWaveRate = 0.0;
 	double fSetRate = 0.0;
-	double fSwashRate = 0.0;
 	int32_t piNoiseOriginBase[2] {};
 	XMFLOAT2 f2NoiseOriginFraction {};
 	XMFLOAT2 f2ReducedNoiseOrigin {};

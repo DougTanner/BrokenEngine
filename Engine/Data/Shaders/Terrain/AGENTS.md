@@ -27,10 +27,11 @@ ambient-occlusion, and material-mask textures.
   each channel's lower bound under MAX blending so single-island samples pass
   through unchanged; raising a clear value clamps only contributions below it.
   Water, lighting, smoke, and particle consumers read R as their authoritative
-  upstream height source, while shore-directed beach waves, swash, and breaker
-  foam (`../Water/WaterBeach.h`) read B and A. The shadow elevation pass
-  consumes elevation (`TerrainElevation.frag` owns shader reuse and
-  attachment-write details).
+  upstream height source (including the shallow-reef depth read in
+  `../Water/WaterDisplacement.comp`), while shore-directed beach waves and
+  breaker foam (`../Water/WaterBeach.h`) read B and A for shore distance and
+  crop weight. The shadow elevation pass consumes elevation
+  (`TerrainElevation.frag` owns shader reuse and attachment-write details).
 - Mesh vertices sample the composite elevation for surface alignment, then check
   their own island heightmap. Vertices below `fUnderwaterMaskThreshold` sink to
   sea floor so an overlapping taller island cannot raise and expose baked-black
@@ -98,9 +99,6 @@ ambient-occlusion, and material-mask textures.
   owns per-material normal aggregation and weighted Z scaling.
 - Island normals, ambient occlusion, and masks use the clamp sampler, while
   detail textures use the repeat sampler.
-- Beach-masked terrain gates procedural swash foam by the beach material mask
-  (`BeachSwashFoamAlpha` in `../Water/WaterBeach.h` owns shared swash
-  continuity; `../Water/Water.frag` owns water-side composition).
 - Lighting samples the single lighting layer at the fragment XY (directional)
   and at the base-height projection (ambient); smoke lighting follows Smoke
   (`../Smoke/AGENTS.md`).

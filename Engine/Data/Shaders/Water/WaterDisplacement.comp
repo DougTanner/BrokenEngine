@@ -21,21 +21,52 @@ layout (set = 1, binding = 3, rgba16f) uniform writeonly image2D displacementIma
 layout (set = 1, binding = 4, rgba16f) uniform writeonly image2D normalImage; // kVkFormatWaterDisplacement
 layout (set = 1, binding = kiWaterBindingFftDisplacement) uniform sampler2D pWaterFftDisplacementSamplers[kiWaterFftCascadeCount];
 
+float ComputeBreakWeight(float fDepth, float fInverseRange)
+{
+	if (fInverseRange > 0.0f)
+	{
+		float fBreakBlend = clamp((fDepth - globalLayout.fWaterBreakBlendStart) * fInverseRange, 0.0f, 1.0f);
+		return pow(fBreakBlend, globalLayout.fWaterBreakBlendCurve);
+	}
+	return step(globalLayout.fWaterBreakBlendStart, fDepth);
+}
+
+bool HasBeachTapSupport(vec4 f4ElevationSdf)
+{
+	float fCropShoreSdf = -f4ElevationSdf.z;
+	if (f4ElevationSdf.w <= 0.0f || fCropShoreSdf <= 0.0f || fCropShoreSdf >= globalLayout.fWaterBeachShoreSdfMax - 1.0e-3f)
+	{
+		return false;
+	}
+	return fCropShoreSdf < globalLayout.fWaterBeachOffshoreFadeEnd || globalLayout.fWaterBeachReefBoost > 0.0f;
+}
+
 // Evaluate complete weighted beach displacement at one visible-area point so central finite differences in main()
-// capture every spatial derivative (Nyquist/gradient/crop weights, curvature cap, and shore direction) identically.
-vec3 EvaluateBeachDisplacement(vec2 f2Texcoord, vec2 f2WorldPosition, out float fOutBeachWeight)
+// capture every spatial derivative (Nyquist/gradient/crop weights, curvature cap, reef emergence, and shore direction)
+// identically.
+vec3 EvaluateBeachDisplacement(vec2 f2Texcoord, vec2 f2WorldPosition, vec4 f4ElevationSdf, out float fOutBeachWeight)
 {
 	fOutBeachWeight = 0.0f;
-	vec4 f4ElevationSdf = textureLod(elevationTextureSampler, f2Texcoord, 0.0f);
-	float fCropShoreSdf = -f4ElevationSdf.z;
-	float fCropWeight = f4ElevationSdf.w;
-	if (fCropWeight <= 0.0f || fCropShoreSdf >= globalLayout.fWaterBeachShoreSdfMax - 1.0e-3f)
+	if (!HasBeachTapSupport(f4ElevationSdf))
 	{
 		return vec3(0.0f);
 	}
+	float fCropShoreSdf = -f4ElevationSdf.z;
+	float fCropWeight = f4ElevationSdf.w;
 
 	BeachShoalingState shoal = EvaluateBeachShoaling(globalLayout, fCropShoreSdf, f2WorldPosition);
-	if (shoal.fEnvelope <= 0.0f)
+	float fWaveOffshoreT = clamp((globalLayout.fWaterBeachOffshoreFadeEnd - fCropShoreSdf) * globalLayout.fWaterBeachOffshoreFadeInverseRange, 0.0f, 1.0f);
+	float fWaveOffshoreFade = fWaveOffshoreT * fWaveOffshoreT * (3.0f - 2.0f * fWaveOffshoreT);
+	float fWaveEnvelope = fWaveOffshoreFade * shoal.fWaterlineFade;
+	float fReefEnvelope = 0.0f;
+	if (globalLayout.fWaterBeachReefBoost > 0.0f)
+	{
+		float fTapDepth = max(-f4ElevationSdf.x, 0.0f);
+		float fShallowSignal = 1.0f - ComputeBreakWeight(fTapDepth, globalLayout.fWaterBeachReefBlendInverseRange);
+		fReefEnvelope = fShallowSignal * globalLayout.fWaterBeachReefBoost * shoal.fEnvelope;
+	}
+	float fEnvelope = min(fWaveEnvelope + fReefEnvelope, shoal.fWaterlineFade);
+	if (fEnvelope <= 0.0f)
 	{
 		return vec3(0.0f);
 	}
@@ -64,7 +95,7 @@ vec3 EvaluateBeachDisplacement(vec2 f2Texcoord, vec2 f2WorldPosition, out float 
 	float fEffectiveWavelength = (2.0f * kfPi) / fEffectiveWavenumber;
 	float fNyquistWeight = smoothstep(2.0f, 4.0f, fEffectiveWavelength * mainLayout.fWaterActiveQuadSizeInverse);
 	float fScaleWeight = fNyquistWeight * fGradWeight * fCropWeight * mainLayout.fWaterBeachAmplitudeScale;
-	float fBeachWeight = shoal.fEnvelope * fScaleWeight;
+	float fBeachWeight = fEnvelope * fScaleWeight;
 	if (fBeachWeight <= 0.0f)
 	{
 		return vec3(0.0f);
@@ -110,17 +141,7 @@ void main()
 	}
 
 	float fDepth = -fTerrainElevation;
-	// Breaker collapse: low-band boundary weight rises from the configured start depth to the end depth.
-	float fLowWeight;
-	if (globalLayout.fWaterBreakBlendInverseRange > 0.0f)
-	{
-		float fBreakBlend = clamp((fDepth - globalLayout.fWaterBreakBlendStart) * globalLayout.fWaterBreakBlendInverseRange, 0.0f, 1.0f);
-		fLowWeight = pow(fBreakBlend, globalLayout.fWaterBreakBlendCurve);
-	}
-	else
-	{
-		fLowWeight = step(globalLayout.fWaterBreakBlendStart, fDepth);
-	}
+	float fLowWeight = ComputeBreakWeight(fDepth, globalLayout.fWaterBreakBlendInverseRange);
 	// Medium waves render across the entire ocean, fading only at the shoreline over [0, Water Medium Shore Softness].
 	float fMediumWeight = 1.0f;
 	if (globalLayout.fWaterMediumShoreFadeInverseWidth > 0.0f)
@@ -143,72 +164,55 @@ void main()
 	float fFoamB = 0.0f;
 	float fFoamD = 0.0f;
 
-	float fOpenOceanVisualWeight = 1.0f;
-	float fBeachFoamCompress = 0.0f;
 	// Shore-directed shoaling beach waves and surf-zone foam emission. When disabled, open-ocean weights stay unchanged.
-	if (globalLayout.iWaterBeachEnabled != 0)
+	bool bBeachCellActive = globalLayout.iWaterBeachEnabled != 0 && f4ElevationSdf.w > 0.0f && -f4ElevationSdf.z < globalLayout.fWaterBeachShoreSdfMax - 1.0e-3f;
+	bool bBeachActive = globalLayout.iWaterBeachEnabled != 0 && mainLayout.fWaterBeachAmplitudeScale > 0.0f;
+	bool bBeachCenterSupport = bBeachActive && HasBeachTapSupport(f4ElevationSdf);
+	vec2 f2UvPosX = vec2(0.0f);
+	vec2 f2UvNegX = vec2(0.0f);
+	vec2 f2UvPosY = vec2(0.0f);
+	vec2 f2UvNegY = vec2(0.0f);
+	vec4 f4ElevPosX = vec4(0.0f);
+	vec4 f4ElevNegX = vec4(0.0f);
+	vec4 f4ElevPosY = vec4(0.0f);
+	vec4 f4ElevNegY = vec4(0.0f);
+	bool bTapPosX = false;
+	bool bTapNegX = false;
+	bool bTapPosY = false;
+	bool bTapNegY = false;
+	bool bBeachStencilActive = false;
+	if (bBeachActive)
 	{
-		float fCropShoreSdf = -f4ElevationSdf.z;
-		float fCropWeight = f4ElevationSdf.w;
-		if (fCropWeight > 0.0f && fCropShoreSdf < globalLayout.fWaterBeachShoreSdfMax - 1.0e-3f)
-		{
-			if (mainLayout.fWaterBeachAmplitudeScale > 0.0f)
-			{
-				float fBeachWeight = 0.0f;
-				vec3 f3BeachDisp = EvaluateBeachDisplacement(f2Texcoord, f2WorldPosition, fBeachWeight);
-				if (fBeachWeight > 0.0f)
-				{
-					// Convex visual handoff scales open-ocean displacement smoothly down as beach waves take over,
-					// staying continuous through zero beach amplitude while keeping depth-weighted low-wave foam intact.
-					fOpenOceanVisualWeight = 1.0f - clamp(fBeachWeight * globalLayout.fWaterBeachHandoffWeight, 0.0f, 1.0f);
-					fMediumWeight *= fOpenOceanVisualWeight;
-					f3Displacement += f3BeachDisp;
-
-					// Central finite differences across one water quad (dx, dy) keep ||M||_F^2 <= 0.81 under
-					// fWaterBeachMaximumHorizontalDisplacement, so det(I + M) >= 0.095 > 0 everywhere. Clamping the
-					// stencil center preserves the full 1-quad span at borders; VisibleArea UV +Y maps to world -Y.
-					vec2 f2HalfStepUv = mainLayout.f2WaterBeachNormalHalfStepUv;
-					vec2 f2StencilCenterUv = clamp(f2Texcoord, f2HalfStepUv, vec2(1.0f) - f2HalfStepUv);
-					vec2 f2UvPosX = f2StencilCenterUv + vec2(f2HalfStepUv.x, 0.0f);
-					vec2 f2UvNegX = f2StencilCenterUv - vec2(f2HalfStepUv.x, 0.0f);
-					vec2 f2UvPosY = f2StencilCenterUv - vec2(0.0f, f2HalfStepUv.y);
-					vec2 f2UvNegY = f2StencilCenterUv + vec2(0.0f, f2HalfStepUv.y);
-					vec2 f2WorldPosX = VisibleAreaToWorld(f2UvPosX, globalLayout.f4VisibleArea);
-					vec2 f2WorldNegX = VisibleAreaToWorld(f2UvNegX, globalLayout.f4VisibleArea);
-					vec2 f2WorldPosY = VisibleAreaToWorld(f2UvPosY, globalLayout.f4VisibleArea);
-					vec2 f2WorldNegY = VisibleAreaToWorld(f2UvNegY, globalLayout.f4VisibleArea);
-					float fUnusedWeight = 0.0f;
-					vec3 f3DispDx = (EvaluateBeachDisplacement(f2UvPosX, f2WorldPosX, fUnusedWeight) - EvaluateBeachDisplacement(f2UvNegX, f2WorldNegX, fUnusedWeight)) * mainLayout.f2WaterBeachNormalSpanInverse.x;
-					vec3 f3DispDy = (EvaluateBeachDisplacement(f2UvPosY, f2WorldPosY, fUnusedWeight) - EvaluateBeachDisplacement(f2UvNegY, f2WorldNegY, fUnusedWeight)) * mainLayout.f2WaterBeachNormalSpanInverse.y;
-					fA -= f3DispDx.x;
-					fBx -= f3DispDx.y;
-					fBy -= f3DispDy.x;
-					fD -= f3DispDy.y;
-					fG += f3DispDx.z;
-					fE += f3DispDy.z;
-				}
-			}
-
-			if (bComputeFoam && globalLayout.fWaterBeachSurfFoamEmission > 0.0f && fCropShoreSdf < globalLayout.fWaterBeachBreakerOffshoreEnd)
-			{
-				BeachShoalingState shoal = EvaluateBeachShoaling(globalLayout, fCropShoreSdf, f2WorldPosition);
-				float fSurfZone = shoal.fEnvelope * fCropWeight * (1.0f - smoothstep(0.0f, globalLayout.fWaterBeachBreakerOffshoreEnd, fCropShoreSdf));
-				fBeachFoamCompress = globalLayout.fWaterBeachSurfFoamEmission * fSurfZone * shoal.fSetEnvelope * max(sin(shoal.fPhase), 0.0f);
-			}
-		}
+		// Clamping the stencil center preserves the full 1-quad span at borders; VisibleArea UV +Y maps to world -Y.
+		vec2 f2HalfStepUv = mainLayout.f2WaterBeachNormalHalfStepUv;
+		vec2 f2StencilCenterUv = clamp(f2Texcoord, f2HalfStepUv, vec2(1.0f) - f2HalfStepUv);
+		f2UvPosX = f2StencilCenterUv + vec2(f2HalfStepUv.x, 0.0f);
+		f2UvNegX = f2StencilCenterUv - vec2(f2HalfStepUv.x, 0.0f);
+		f2UvPosY = f2StencilCenterUv - vec2(0.0f, f2HalfStepUv.y);
+		f2UvNegY = f2StencilCenterUv + vec2(0.0f, f2HalfStepUv.y);
+		f4ElevPosX = textureLod(elevationTextureSampler, f2UvPosX, 0.0f);
+		f4ElevNegX = textureLod(elevationTextureSampler, f2UvNegX, 0.0f);
+		f4ElevPosY = textureLod(elevationTextureSampler, f2UvPosY, 0.0f);
+		f4ElevNegY = textureLod(elevationTextureSampler, f2UvNegY, 0.0f);
+		bTapPosX = HasBeachTapSupport(f4ElevPosX);
+		bTapNegX = HasBeachTapSupport(f4ElevNegX);
+		bTapPosY = HasBeachTapSupport(f4ElevPosY);
+		bTapNegY = HasBeachTapSupport(f4ElevNegY);
+		bBeachStencilActive = bTapPosX || bTapNegX || bTapPosY || bTapNegY;
 	}
 
-	float fLowVisualWeight = fLowWeight * fOpenOceanVisualWeight * mainLayout.fWaterLowAmplitudeScale;
-	if (mainLayout.iWaterLowCount > 0 && globalLayout.fWaterLowAmplitude > 0.0f && fLowWeight > 0.0f && (bComputeFoam || fLowVisualWeight > 0.0f))
+	float fLowVisualWeight = fLowWeight * mainLayout.fWaterLowAmplitudeScale;
+	bool bLowFoam = bComputeFoam && fLowWeight > 0.0f;
+	bool bLowVisual = fLowVisualWeight > 0.0f;
+	vec3 f3LowBandDisplacement = vec3(0.0f);
+	float fLowBandA = 0.0f;
+	float fLowBandB = 0.0f;
+	float fLowBandD = 0.0f;
+	float fLowBandG = 0.0f;
+	float fLowBandE = 0.0f;
+	if (mainLayout.iWaterLowCount > 0 && globalLayout.fWaterLowAmplitude > 0.0f && (bLowFoam || bLowVisual))
 	{
 		float fLowSteepness = globalLayout.fWaterLowSteepness;
-		bool bLowVisual = fLowVisualWeight > 0.0f;
-		vec3 f3BandDisplacement = vec3(0.0f);
-		float fBandA = 0.0f;
-		float fBandB = 0.0f;
-		float fBandD = 0.0f;
-		float fBandG = 0.0f;
-		float fBandE = 0.0f;
 		float fBandFoamA = 0.0f;
 		float fBandFoamB = 0.0f;
 		float fBandFoamD = 0.0f;
@@ -217,7 +221,7 @@ void main()
 			float fOmega = mainLayout.pf4LowWavesTwo[i].x;
 			float fAmplitude = mainLayout.pf4LowWavesTwo[i].y;
 			bool bVisualWave = bLowVisual && fAmplitude > 0.0f;
-			if (!bComputeFoam && !bVisualWave)
+			if (!bLowFoam && !bVisualWave)
 			{
 				continue;
 			}
@@ -229,7 +233,7 @@ void main()
 			float fRadians = dot(f2Direction, f2LocalPosition) * fOmega + fReducedPhiTime;
 			float fSin = sin(fRadians);
 
-			if (bComputeFoam)
+			if (bLowFoam)
 			{
 				float fFoamQWASin = f4WaveOne.w * fSin;
 				fBandFoamA += fFoamQWASin * f2Direction.x * f2Direction.x;
@@ -241,31 +245,101 @@ void main()
 			{
 				float fCos = cos(fRadians);
 				float fWA = fOmega * fAmplitude;
-				float fQWASin = fLowSteepness * fWA * fSin;
 				float fWACos = fWA * fCos;
-				f3BandDisplacement += vec3(fLowSteepness * fAmplitude * f2Direction * fCos, fAmplitude * fSin);
-				fBandA += fQWASin * f2Direction.x * f2Direction.x;
-				fBandB += fQWASin * f2Direction.x * f2Direction.y;
-				fBandD += fQWASin * f2Direction.y * f2Direction.y;
-				fBandG += fWACos * f2Direction.x;
-				fBandE += fWACos * f2Direction.y;
+				float fQWASin = fLowSteepness * fWA * fSin;
+				f3LowBandDisplacement += vec3(fLowSteepness * fAmplitude * f2Direction * fCos, fAmplitude * fSin);
+				fLowBandA += fQWASin * f2Direction.x * f2Direction.x;
+				fLowBandB += fQWASin * f2Direction.x * f2Direction.y;
+				fLowBandD += fQWASin * f2Direction.y * f2Direction.y;
+				fLowBandG += fWACos * f2Direction.x;
+				fLowBandE += fWACos * f2Direction.y;
 			}
 		}
-		if (bComputeFoam)
+		if (bLowFoam)
 		{
 			fFoamA += fLowWeight * fBandFoamA;
 			fFoamB += fLowWeight * fBandFoamB;
 			fFoamD += fLowWeight * fBandFoamD;
 		}
-		if (bLowVisual)
+	}
+
+	float fLowSuppressionWeight = 1.0f;
+	float fBeachFoamCompress = 0.0f;
+	float fBeachWeight = 0.0f;
+	vec3 f3BeachDisp = vec3(0.0f);
+	if (bBeachCenterSupport)
+	{
+		f3BeachDisp = EvaluateBeachDisplacement(f2Texcoord, f2WorldPosition, f4ElevationSdf, fBeachWeight);
+		if (fBeachWeight > 0.0f)
 		{
-			f3Displacement += fLowVisualWeight * f3BandDisplacement;
-			fA += fLowVisualWeight * fBandA;
-			fBx += fLowVisualWeight * fBandB;
-			fBy += fLowVisualWeight * fBandB;
-			fD += fLowVisualWeight * fBandD;
-			fG += fLowVisualWeight * fBandG;
-			fE += fLowVisualWeight * fBandE;
+			fLowSuppressionWeight = 1.0f - clamp(fBeachWeight * globalLayout.fWaterBeachLowSuppression, 0.0f, 1.0f);
+			fMediumWeight *= 1.0f - clamp(fBeachWeight * globalLayout.fWaterBeachMediumSuppression, 0.0f, 1.0f);
+		}
+	}
+
+	if (bLowVisual)
+	{
+		float fCombinedLowWeight = fLowVisualWeight * fLowSuppressionWeight;
+		f3Displacement += fCombinedLowWeight * f3LowBandDisplacement;
+		fA += fCombinedLowWeight * fLowBandA;
+		fBx += fCombinedLowWeight * fLowBandB;
+		fBy += fCombinedLowWeight * fLowBandB;
+		fD += fCombinedLowWeight * fLowBandD;
+		fG += fCombinedLowWeight * fLowBandG;
+		fE += fCombinedLowWeight * fLowBandE;
+	}
+
+	if (fBeachWeight > 0.0f)
+	{
+		f3Displacement += f3BeachDisp;
+	}
+
+	if (bBeachStencilActive)
+	{
+		// Central finite differences across one water quad (dx, dy) keep det(I + M) > 0 under fWaterBeachMaximumHorizontalDisplacement.
+		vec2 f2WorldPosX = VisibleAreaToWorld(f2UvPosX, globalLayout.f4VisibleArea);
+		vec2 f2WorldNegX = VisibleAreaToWorld(f2UvNegX, globalLayout.f4VisibleArea);
+		vec2 f2WorldPosY = VisibleAreaToWorld(f2UvPosY, globalLayout.f4VisibleArea);
+		vec2 f2WorldNegY = VisibleAreaToWorld(f2UvNegY, globalLayout.f4VisibleArea);
+		float fBeachWeightPosX = 0.0f;
+		float fBeachWeightNegX = 0.0f;
+		float fBeachWeightPosY = 0.0f;
+		float fBeachWeightNegY = 0.0f;
+		vec3 f3DispPosX = bTapPosX ? EvaluateBeachDisplacement(f2UvPosX, f2WorldPosX, f4ElevPosX, fBeachWeightPosX) : vec3(0.0f);
+		vec3 f3DispNegX = bTapNegX ? EvaluateBeachDisplacement(f2UvNegX, f2WorldNegX, f4ElevNegX, fBeachWeightNegX) : vec3(0.0f);
+		vec3 f3DispPosY = bTapPosY ? EvaluateBeachDisplacement(f2UvPosY, f2WorldPosY, f4ElevPosY, fBeachWeightPosY) : vec3(0.0f);
+		vec3 f3DispNegY = bTapNegY ? EvaluateBeachDisplacement(f2UvNegY, f2WorldNegY, f4ElevNegY, fBeachWeightNegY) : vec3(0.0f);
+		vec3 f3DispDx = (f3DispPosX - f3DispNegX) * mainLayout.f2WaterBeachNormalSpanInverse.x;
+		vec3 f3DispDy = (f3DispPosY - f3DispNegY) * mainLayout.f2WaterBeachNormalSpanInverse.y;
+		if (bLowVisual && globalLayout.fWaterBeachLowSuppression > 0.0f)
+		{
+			// Product-rule slope of fLowSuppressionWeight * (fLowVisualWeight * f3LowBandDisplacement).
+			float fLowSuppPosX = 1.0f - clamp(fBeachWeightPosX * globalLayout.fWaterBeachLowSuppression, 0.0f, 1.0f);
+			float fLowSuppNegX = 1.0f - clamp(fBeachWeightNegX * globalLayout.fWaterBeachLowSuppression, 0.0f, 1.0f);
+			float fLowSuppPosY = 1.0f - clamp(fBeachWeightPosY * globalLayout.fWaterBeachLowSuppression, 0.0f, 1.0f);
+			float fLowSuppNegY = 1.0f - clamp(fBeachWeightNegY * globalLayout.fWaterBeachLowSuppression, 0.0f, 1.0f);
+			float fLowSuppDx = (fLowSuppPosX - fLowSuppNegX) * mainLayout.f2WaterBeachNormalSpanInverse.x;
+			float fLowSuppDy = (fLowSuppPosY - fLowSuppNegY) * mainLayout.f2WaterBeachNormalSpanInverse.y;
+			vec3 f3LowVisDisp = fLowVisualWeight * f3LowBandDisplacement;
+			f3DispDx += fLowSuppDx * f3LowVisDisp;
+			f3DispDy += fLowSuppDy * f3LowVisDisp;
+		}
+		fA -= f3DispDx.x;
+		fBx -= f3DispDx.y;
+		fBy -= f3DispDy.x;
+		fD -= f3DispDy.y;
+		fG += f3DispDx.z;
+		fE += f3DispDy.z;
+	}
+
+	if (bBeachCellActive && bComputeFoam && globalLayout.fWaterBeachSurfFoamEmission > 0.0f)
+	{
+		float fCropShoreSdf = -f4ElevationSdf.z;
+		if (fCropShoreSdf < globalLayout.fWaterBeachBreakerOffshoreEnd)
+		{
+			BeachShoalingState shoal = EvaluateBeachShoaling(globalLayout, fCropShoreSdf, f2WorldPosition);
+			float fSurfZone = shoal.fEnvelope * f4ElevationSdf.w * (1.0f - smoothstep(0.0f, globalLayout.fWaterBeachBreakerOffshoreEnd, fCropShoreSdf));
+			fBeachFoamCompress = globalLayout.fWaterBeachSurfFoamEmission * fSurfZone * shoal.fSetEnvelope * max(sin(shoal.fPhase), 0.0f);
 		}
 	}
 

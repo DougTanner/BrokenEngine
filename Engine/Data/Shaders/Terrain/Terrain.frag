@@ -5,7 +5,6 @@
 #include "ShaderLayouts.h"
 #include "ShaderFunctions.h"
 #include "ShaderPatchBlending.h"
-#include "Water/WaterBeach.h"
 
 // Uniform buffers
 layout (set = 0, binding = kiGlobalBindingGlobalUniform) uniform globalUniform
@@ -53,14 +52,11 @@ layout (location = 0) out vec4 f4OutColor;
 
 void main()
 {
-	vec4 f4ElevationSample = texture(elevationTextureSampler, f2InVisibleAreaTexcoord);
 	vec3 f3InPosition = vec3
 	(
 		VisibleAreaToWorld(f2InVisibleAreaTexcoord, globalLayout.f4VisibleArea),
-		f4ElevationSample.x
+		texture(elevationTextureSampler, f2InVisibleAreaTexcoord).x
 	);
-	float fShoreSdf = -f4ElevationSample.z;
-	float fCropWeight = f4ElevationSample.w;
 
 	// No terrain early-out discard here: the per-island Gaea Mesher mesh only draws where geometry
 	// exists (including the underwater skirt), so a discard would black-out valid underwater content.
@@ -311,19 +307,6 @@ void main()
 	float fAmbientOcclusionFactor = 1.0f - (1.0f - fSnowPercent * globalLayout.fTerrainSnowAmbientOcclusionExclusion) * globalLayout.fIslandAmbientOcclusion * (1.0f - fAmbientOcclusionRaw);
 	f4OutColor = vec4(SunLighting(f3Color, globalLayout, vec4(f3InPosition, 1.0f), f3SunNormal, fShadowSun, fShadowMoon, fAmbientOcclusionFactor), 1.0f);
 	f4OutColor.xyz += f3Lighting * mix(f3Color, vec3(1.0f), globalLayout.fLightingAddTerrain);
-	if (fBeachPercent > 0.001f && globalLayout.iWaterBeachEnabled != 0 && globalLayout.fWaterFoamTextureStrength > 0.0f)
-	{
-		float fSwashAlpha = BeachSwashFoamAlpha(globalLayout, fShoreSdf, f3InPosition.xy) * fCropWeight * fBeachPercent;
-		if (fSwashAlpha > 0.0f)
-		{
-			float fDirectionalLighting = max(1.0f - globalLayout.fWaterDirectional, dot(f3Normal, globalLayout.f4SunMoonNormal.xyz));
-			vec3 f3FoamLightingColor = mix(kf3BeachSwashFoamAlbedo, kf3BeachSwashFoamAlbedo * fDirectionalLighting, 0.75f);
-			float fEffectiveShadow = (fShadowSun * globalLayout.fWaterSunWeight + fShadowMoon * globalLayout.fWaterMoonWeight) * globalLayout.fWaterShadowWeightSumInverse;
-			float fAmbientShadowApplied = mix(1.0f, fEffectiveShadow, globalLayout.fShadowAffectAmbient);
-			vec3 f3SwashColor = fEffectiveShadow * globalLayout.f4WaterSunOrMoon.xyz * f3FoamLightingColor + fAmbientShadowApplied * globalLayout.f4AmbientColor.xyz * f3FoamLightingColor;
-			f4OutColor.xyz = mix(f4OutColor.xyz, f3SwashColor, fSwashAlpha);
-		}
-	}
 
 	// Blend smoke at the base-height projection using directional lighting (matching Model.frag).
 	float fSmokePow = ReadSmoke(globalLayout, f2PositionAtBaseHeight, smokeSampler);

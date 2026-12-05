@@ -216,7 +216,7 @@ void main()
 
 	// Single bounded foam path: check texture strength once, gather only enabled sources, and skip foam texture
 	// sampling/erosion whenever combined coverage is zero (e.g., open ocean on Low quality or history foam off).
-	vec3 f3FoamColor = kf3BeachSwashFoamAlbedo;
+	vec3 f3FoamColor = vec3(0.0f);
 	float fFoamShade = 0.0f;
 	if (globalLayout.fWaterFoamTextureStrength > 0.0f)
 	{
@@ -235,15 +235,14 @@ void main()
 				fCoverage = max(fCoverage, BeachBreakerFoamCoverage(globalLayout, fCropShoreSdf, f3InPosition.xy) * fCropWeight);
 			}
 		}
-		float fTextureFoamShade = 0.0f;
 		if (fCoverage > 0.0f)
 		{
 			float fAltitudeBlend = globalLayout.fWaterFoamAltitudeBlend;
 			if (fAltitudeBlend <= 0.0f)
 			{
 				FoamMaterialResult lowFoam = EvaluateLowFoamMaterial(f2InInitialPosition, f2InitialDx, f2InitialDy, f2WorldInitialPosition, fCoverage);
-				fTextureFoamShade = lowFoam.fShade;
-				if (fTextureFoamShade > 0.0f)
+				fFoamShade = lowFoam.fShade;
+				if (fFoamShade > 0.0f)
 				{
 					f3FoamColor = lowFoam.f3Color;
 				}
@@ -251,8 +250,8 @@ void main()
 			else if (fAltitudeBlend >= 1.0f)
 			{
 				FoamMaterialResult highFoam = EvaluateHighFoamMaterial(f2InInitialPosition, f2InitialDx, f2InitialDy, f2WorldInitialPosition, fCoverage);
-				fTextureFoamShade = highFoam.fShade;
-				if (fTextureFoamShade > 0.0f)
+				fFoamShade = highFoam.fShade;
+				if (fFoamShade > 0.0f)
 				{
 					f3FoamColor = highFoam.f3Color;
 				}
@@ -263,23 +262,10 @@ void main()
 				FoamMaterialResult highFoam = EvaluateHighFoamMaterial(f2InInitialPosition, f2InitialDx, f2InitialDy, f2WorldInitialPosition, fCoverage);
 				float fLowWeight = (1.0f - fAltitudeBlend) * lowFoam.fShade;
 				float fHighWeight = fAltitudeBlend * highFoam.fShade;
-				fTextureFoamShade = fLowWeight + fHighWeight;
-				if (fTextureFoamShade > 0.0f)
+				fFoamShade = fLowWeight + fHighWeight;
+				if (fFoamShade > 0.0f)
 				{
-					f3FoamColor = (lowFoam.f3Color * fLowWeight + highFoam.f3Color * fHighWeight) / fTextureFoamShade;
-				}
-			}
-		}
-		fFoamShade = fTextureFoamShade;
-		if (globalLayout.iWaterBeachEnabled != 0)
-		{
-			float fSwashAlpha = BeachSwashFoamAlpha(globalLayout, -f4ElevationSample.z, f3InPosition.xy) * f4ElevationSample.w;
-			if (fSwashAlpha > 0.0f)
-			{
-				fFoamShade = max(fTextureFoamShade, fSwashAlpha);
-				if (fTextureFoamShade > 0.0f)
-				{
-					f3FoamColor = (f3FoamColor * fTextureFoamShade + kf3BeachSwashFoamAlbedo * fSwashAlpha) / (fTextureFoamShade + fSwashAlpha);
+					f3FoamColor = (lowFoam.f3Color * fLowWeight + highFoam.f3Color * fHighWeight) / fFoamShade;
 				}
 			}
 		}

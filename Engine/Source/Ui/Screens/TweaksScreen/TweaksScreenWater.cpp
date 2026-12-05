@@ -214,17 +214,21 @@ void RenderWaterSection(TweaksScreen& rScreen)
 			rScreen.WrapperSlider("Water Beach Wave Amplitude", gWaterBeachWaveAmplitude, iSection);
 			rScreen.WrapperSlider("Water Beach Wavelength Offshore", gWaterBeachWavelengthOffshore, iSection);
 			rScreen.WrapperSlider("Water Beach Wavelength Nearshore", gWaterBeachWavelengthNearshore, iSection);
+			rScreen.WrapperSlider("Water Beach Shoal Decay", gWaterBeachShoalDecay, iSection);
+			rScreen.WrapperSlider("Water Beach Offshore Fade Start", gWaterBeachOffshoreFadeStart, iSection);
+			rScreen.WrapperSlider("Water Beach Offshore Fade End", gWaterBeachOffshoreFadeEnd, iSection);
 			rScreen.WrapperSlider("Water Beach Steepness", gWaterBeachSteepness, iSection);
 			rScreen.WrapperSlider("Water Beach Wave Speed", gWaterBeachWaveSpeed, iSection);
 			rScreen.WrapperSlider("Water Beach Set Speed", gWaterBeachSetSpeed, iSection);
 			rScreen.WrapperSlider("Water Beach Noise Frequency", gWaterBeachNoiseFrequency, iSection);
+			rScreen.WrapperSlider("Water Beach Phase Jitter", gWaterBeachPhaseJitter, iSection);
+			rScreen.WrapperSlider("Water Beach Low Suppression", gWaterBeachLowSuppression, iSection);
+			rScreen.WrapperSlider("Water Beach Medium Suppression", gWaterBeachMediumSuppression, iSection);
+			rScreen.WrapperSlider("Water Beach Reef Boost", gWaterBeachReefBoost, iSection);
 			rScreen.WrapperSlider("Water Beach Amplitude Fade Start", gWaterBeachAmplitudeFadeStart, iSection);
 			rScreen.WrapperSlider("Water Beach Amplitude Fade End", gWaterBeachAmplitudeFadeEnd, iSection);
 
-			rScreen.WrapperSeparatorText("Swash and Surf Foam");
-			rScreen.WrapperSlider("Water Beach Swash Speed", gWaterBeachSwashSpeed, iSection);
-			rScreen.WrapperSlider("Water Beach Swash Inland Reach", gWaterBeachSwashInlandReach, iSection);
-			rScreen.WrapperSlider("Water Beach Swash Foam Strength", gWaterBeachSwashFoamStrength, iSection);
+			rScreen.WrapperSeparatorText("Surf Foam");
 			rScreen.WrapperSlider("Water Beach Breaker Foam Strength", gWaterBeachBreakerFoamStrength, iSection);
 			rScreen.WrapperSlider("Water Beach Breaker Offshore End", gWaterBeachBreakerOffshoreEnd, iSection);
 			rScreen.WrapperSlider("Water Beach Surf Foam Emission", gWaterBeachSurfFoamEmission, iSection);
