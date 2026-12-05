@@ -53,13 +53,13 @@ extended with one compact item table and these fields:
 ```markdown
 | Item | Result | Confirmed root cause and evidence | Fixed region |
 |---|---|---|---|
-| <item> | <change made, or none with reason> | <path:line or log evidence> | <path:line or none> |
+| <item> | <change made, or none with reason> | <review finding ID or locator; else cause and path:line or log evidence; plus any new or narrowed cause and evidence> | <path:line or none> |
 ```
 
-Each shared `Decisive checks` row names the item, focused check, and result.
-Each cell holds its value and at most one clause; the reasoning behind it
-follows the over-cap file rule in `../../references/subagent-handoff.md`,
-`## Handoffs`.
+State each focused check run once, as a shared `Decisive checks` row naming
+the items it settles and its result. Each cell holds its value and at most one
+clause; the reasoning behind it follows the over-cap file rule in
+`../../references/subagent-handoff.md`, `## Handoffs`.
 
 - `PLAN DELTA REQUIRED` — `no`, or `yes` with the reason and the manager
   action.

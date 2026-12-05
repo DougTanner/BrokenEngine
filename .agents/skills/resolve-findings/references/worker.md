@@ -29,7 +29,7 @@ and the handoff form.
    handoff.
 5. Audit the completed edit against the assignment, session baseline, and
    smallest plausible regression. Done when every audit fix has been rechecked
-   and each recheck is a shared `Decisive checks` row.
+   and each recheck follows the `../SKILL.md` `Decisive checks` rule.
 
 ## Rules
 

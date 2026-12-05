@@ -58,14 +58,14 @@ its row a status under the acceptance-table step in
 [`landing-acceptance-table.md`](references/landing-acceptance-table.md), the
 brief also carries, as path plus selector, the saved Plan review outputs with
 the finding IDs main accepted, the `/external-grill-plan` decision-detail file's
-decision rows, and each `/resolve-findings` handoff's item table, omitting a
-round whose table names no fixed region. For every filed finding (including
-finding-only deferrals), preparation and recovery briefs carry its
-`/create-follow-up-plans` finding-to-Plan mapping. When any criterion claims a
-Review and resolve correctness back-out deferral, those briefs also carry the
-execution-card selector (or the approved request's recorded criterion and
-deferral decision when no execution card exists), back-out removal verification,
-and any required user delta approval.
+decision rows, and each `/resolve-findings` round's item table and
+`Decisive checks` rows, omitting a round whose table names no fixed region. For
+every filed finding (including finding-only deferrals), preparation and
+recovery briefs carry its `/create-follow-up-plans` finding-to-Plan mapping.
+When any criterion claims a Review and resolve correctness back-out deferral,
+those briefs also carry the execution-card selector (or the approved request's
+recorded criterion and deferral decision when no execution card exists),
+back-out removal verification, and any required user delta approval.
 
 This skill owns landing-commit creation, reconciliation, acceptance-table
 production, the landing summary, the landing confirmation, locked primary
