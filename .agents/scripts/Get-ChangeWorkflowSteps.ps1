@@ -100,12 +100,13 @@
 # there is Critical or High and its third or later in a row (a round with no result for the key neither adds nor breaks
 # the run, and a carried key's copy of a Critical or High /coherence-review result does not add; a default run before
 # the next round repeats the row) with the chain's diagnosis trigger count (preserved across clean closes and sweep
-# rounds; trigger #1 signals assess deferrals, #2+ signals favor wrap-up), /resolve-findings on repeat or check,
+# rounds; trigger #1 signals assess deferrals, #2 favor wrap-up; from $escalationTrigger a main user escalation row,
+# skipped once the user answered for that trigger, prints in its place), /resolve-findings on repeat or check,
 # /create-follow-up-plans for what the round's review handoffs report under Step 8 Leftovers (marking auto-pull-in
-# halted once trigger #1 fires, adding diagnosis deferrals and waiting for /external-diagnose-bug on a triggering
-# close, plus accepted Medium findings that need a change when a check round's highest is Medium, regardless of Step 8
-# Leftovers; when a check round's highest is Medium or Low, accepted Low findings are neither fixed nor filed), and
-# main's rerun of the default run.
+# halted once trigger #1 fires, adding diagnosis or user-chosen deferrals and waiting for the diagnosis or escalation
+# row on a triggering close, plus accepted Medium findings that need a change when a check round's highest is Medium,
+# regardless of Step 8 Leftovers; when a check round's highest is Medium or Low, accepted Low findings are neither fixed
+# nor filed), and main's rerun of the default run.
 # Headings group rows by workflow stage, and absent predecessors are omitted.
 #
 # Exit codes:
@@ -174,7 +175,7 @@ $reviewRows = [ordered]@{
 	'/comment-review' = @{ Step = $review; Role = 'mechanic'; Mode = ''; First = 'changed C++ and GLSL' }
 	'/glsl-review' = @{ Step = $review; Role = 'fresh reviewer'; Mode = ''; First = 'changed shaders' }
 	'/coherence-review' = @{ Step = $review; Role = 'fresh reviewer'; Mode = 'coherence mode'; First = 'changed non-C++ artifacts' }
-	'/adversarial-review' = @{ Step = $review; Role = 'reviewer'; Mode = ''; First = 'every changed artifact type' }
+	'/adversarial-review' = @{ Step = $review; Role = 'reviewer'; Mode = ''; First = "every inventory entry's roundReviewPaths" }
 	'/external-skill-creator' = @{ Step = $cleanup; Role = 'fresh reviewer'; Mode = 'validate mode'; First = 'the changed package at Path' }
 	'/progressive-disclosure-review' = @{ Step = $cleanup; Role = 'fresh reviewer'; Mode = ''; First = 'changed instruction docs' }
 	'/verify-acceptance' = @{ Step = $acceptance; Role = 'fresh read-only reviewer'; Mode = ''; First = "this stage's acceptance table" }
@@ -320,7 +321,16 @@ function Get-SessionBehind([string] $Root) {
 	return [pscustomobject] @{ PrimaryTip = $context.PrimaryTip; Reasons = [string[]] $reasons.ToArray() }
 }
 
+# The first diagnosis trigger after a favor wrap-up signal failed to stop the churn; from it main asks the user instead.
+$escalationTrigger = 3
+
 function Get-DiagnosisRow([string[]] $Keys, [int] $TriggerCount) {
+	if ($TriggerCount -ge $escalationTrigger) {
+		return @{ Step = $review; When = $Keys.Count -gt 0; Role = 'main'; Name = 'user escalation'; Mode = ''; After = @()
+			Scope = "each key named here keeps getting an accepted Critical or High result after the fixes of its earlier rounds in the run: $($Keys -join ', '); " +
+				"diagnosis trigger #${TriggerCount}: ask the user, even under standing confirmation, how to proceed per .agents/references/change-workflow.md " +
+				"Step 6 before any further /resolve-findings; skipped once the user has answered for diagnosis trigger #$TriggerCount" }
+	}
 	$signal = if ($TriggerCount -ge 2) { "; diagnosis trigger #$TriggerCount (favor wrap-up)" } else { "; diagnosis trigger #$TriggerCount (assess deferrals)" }
 	return @{ Step = $review; When = $Keys.Count -gt 0; Role = 'implementer'; Name = '/external-diagnose-bug'; Mode = ''; After = @()
 		Scope = 'why each key named here keeps getting an accepted Critical or High result after the fixes of its earlier rounds in the run: ' +
@@ -328,16 +338,16 @@ function Get-DiagnosisRow([string[]] $Keys, [int] $TriggerCount) {
 			"each earlier /resolve-findings handoff's stated root cause an unproven hypothesis: $($Keys -join ', ')$signal" }
 }
 
-# True when the change both triggers review-round-scenarios and modifies a non-Markdown WorktreeCli build input, so
+# True when the change both triggers worktreecli-self-test and modifies a non-Markdown WorktreeCli build input, so
 # Invoke-StaticChecks.ps1 will consume the WorktreeCli candidate build.
 function Test-WorktreeCliStaticCheckWait([object[]] $Entries) {
-	$triggersScenarios = $false
+	$triggersSelfTest = $false
 	$buildsWorktreeCli = $false
 	foreach ($entry in $Entries) {
 		foreach ($path in @($entry.path, $entry.oldPath)) {
 			if ([string]::IsNullOrEmpty($path)) { continue }
-			if (Test-AgentReviewRoundScenarioTriggerPath $path) {
-				$triggersScenarios = $true
+			if (Test-AgentWorktreeCliSelfTestTriggerPath $path) {
+				$triggersSelfTest = $true
 			}
 			if ((($path.StartsWith('Tools/WorktreeCli/', [StringComparison]::OrdinalIgnoreCase) -or
 					$path.StartsWith('Tools/ToolCommon/', [StringComparison]::OrdinalIgnoreCase)) -and
@@ -347,7 +357,7 @@ function Test-WorktreeCliStaticCheckWait([object[]] $Entries) {
 				$path.Equals('Common/DebugDefines.h', [StringComparison]::OrdinalIgnoreCase)) {
 				$buildsWorktreeCli = $true
 			}
-			if ($triggersScenarios -and $buildsWorktreeCli) { return $true }
+			if ($triggersSelfTest -and $buildsWorktreeCli) { return $true }
 		}
 	}
 	return $false
@@ -397,16 +407,17 @@ try {
 		$leftoversRef = if ($postCloseState.DiagnosisTriggers -ge 1) { 'Step 8 Leftovers (auto-pull-in halted)' } else { 'Step 8 Leftovers' }
 		$fileScope = "whatever round $n's review handoffs report that .agents/references/change-workflow.md $leftoversRef sends to /create-follow-up-plans"
 		if ($round.Kind -ceq 'check' -and $highest -ceq 'Medium') { $fileScope = "round $n's accepted Medium findings that need a change (filed regardless of Step 8 Leftovers), plus $fileScope" }
-		if ($postCloseState.DiagnosisKeys.Count -gt 0) { $fileScope += ', plus diagnosis deferrals' }
+		$diagnosisRow = Get-DiagnosisRow $postCloseState.DiagnosisKeys $postCloseState.DiagnosisTriggers
+		if ($diagnosisRow.When) { $fileScope += $(if ($diagnosisRow.Role -ceq 'main') { ', plus the deferrals the user chooses' } else { ', plus diagnosis deferrals' }) }
 		$fileScope += '; skipped when none'
 		if ($round.Kind -ceq 'check' -and $highest -cin @('Medium', 'Low')) { $fileScope += '; accepted Low findings are neither fixed nor filed' }
 		$lines = [Collections.Generic.List[string]]::new()
 		$lines.Add("round $n closed: $next")
 		$lines.AddRange((Format-Rows @(
-			Get-DiagnosisRow $postCloseState.DiagnosisKeys $postCloseState.DiagnosisTriggers
-			@{ Step = $review; When = $null -ne $fixScope; Role = 'implementer'; Name = '/resolve-findings'; Mode = ''; Scope = $fixScope; After = @('/external-diagnose-bug') }
-			@{ Step = $review; When = $true; Role = 'implementer'; Name = '/create-follow-up-plans'; Mode = ''; Scope = $fileScope; After = @('/external-diagnose-bug') }
-			@{ Step = $review; When = $true; Role = 'main'; Name = 'Get-ChangeWorkflowSteps.ps1'; Mode = ''; After = @('/external-diagnose-bug', '/resolve-findings', '/create-follow-up-plans')
+			$diagnosisRow
+			@{ Step = $review; When = $null -ne $fixScope; Role = 'implementer'; Name = '/resolve-findings'; Mode = ''; Scope = $fixScope; After = @($diagnosisRow.Name) }
+			@{ Step = $review; When = $true; Role = 'implementer'; Name = '/create-follow-up-plans'; Mode = ''; Scope = $fileScope; After = @($diagnosisRow.Name) }
+			@{ Step = $review; When = $true; Role = 'main'; Name = 'Get-ChangeWorkflowSteps.ps1'; Mode = ''; After = @($diagnosisRow.Name, '/resolve-findings', '/create-follow-up-plans')
 				Scope = "rerun this script's default run with the current -Baseline, -Tier, and switches, adding -HarnessChecks when an accepted finding's " +
 					"remedy is a harness check; a finding whose remedy is a build, the static checks, or a harness check goes to that run's /compile, " +
 					'Invoke-StaticChecks.ps1, or /agent-harness row' }
@@ -519,11 +530,12 @@ try {
 	)
 	$runsAcceptance = $plan.Phase -ceq 'acceptance' -or $plan.Carried -ccontains '/verify-acceptance'
 	$waitKeys = @($table | Where-Object { $_.When -and ($_.Name -cne '/agent-harness' -or $runsAcceptance) } | ForEach-Object { $_.Name })
-	if ($diagnosis.Count -gt 0) { $waitKeys += '/external-diagnose-bug' }
+	$diagnosisRow = Get-DiagnosisRow $diagnosis $state.DiagnosisTriggers
+	if ($diagnosisRow.When) { $waitKeys += $diagnosisRow.Name }
 	$command = "pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-ChangeWorkflowSteps.ps1 -RepositoryRoot . -Baseline $Baseline -Tier $Tier"
 	if ($Landing) { $command += ' -Landing' }
 	if ($HarnessChecks) { $command += ' -HarnessChecks' }
-	$table += Get-DiagnosisRow $diagnosis $state.DiagnosisTriggers
+	$table += $diagnosisRow
 	$table += @{ Step = $review; When = $true; Role = 'main'; Name = '-StartRound'; Mode = ''; Scope = "$command -StartRound"; After = [string[]] $waitKeys; Final = $true }
 	Exit-Printed ([string[]] (Format-Rows $table $prepareDispatch).ToArray())
 }

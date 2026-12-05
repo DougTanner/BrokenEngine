@@ -19,6 +19,8 @@ void RenderTerrainSection(TweaksScreen& rScreen)
 	rScreen.WrapperSlider("Terrain Detail Normals Multiplier End Height", gTerrainDetailNormalsMultiplier.endHeight, iSection);
 	rScreen.WrapperSlider("Terrain Detail Normals Multiplier Low", gTerrainDetailNormalsMultiplier.low, iSection);
 	rScreen.WrapperSlider("Terrain Detail Normals Multiplier High", gTerrainDetailNormalsMultiplier.high, iSection);
+	rScreen.WrapperSlider("Terrain Patch Blend Strength", gTerrainPatchBlendStrength, iSection);
+	rScreen.WrapperSlider("Terrain Mask Height Sharpness", gTerrainMaskHeightSharpness, iSection);
 
 	rScreen.WrapperSeparatorText("Beach");
 	rScreen.WrapperSlider("Terrain Snow Blend", gTerrainSnowBlend, iSection);
@@ -37,6 +39,22 @@ void RenderTerrainSection(TweaksScreen& rScreen)
 	rScreen.WrapperSlider("Terrain Rock Normals Size Two", gTerrainRockNormalsSizeTwo, iSection);
 	rScreen.WrapperSlider("Terrain Rock Normals Size Three", gTerrainRockNormalsSizeThree, iSection);
 	rScreen.WrapperSlider("Terrain Rock Normals Blend", gTerrainRockNormalsBlend, iSection);
+
+	rScreen.WrapperSeparatorText("Biome Detail");
+	rScreen.WrapperSlider("Terrain Vegetation Greenness Threshold", gTerrainVegetationGreennessThreshold, iSection);
+	rScreen.WrapperSlider("Terrain Vegetation Slope Cutoff", gTerrainVegetationSlopeCutoff, iSection);
+	rScreen.WrapperSlider("Terrain Grass Detail Blend", gTerrainGrassDetailBlend, iSection);
+	rScreen.WrapperSlider("Terrain Grass Normal Blend", gTerrainGrassNormalBlend, iSection);
+	rScreen.WrapperSlider("Terrain Grass Detail Scale", gTerrainGrassDetailScale, iSection);
+	rScreen.WrapperSlider("Terrain Soil Detail Blend", gTerrainSoilDetailBlend, iSection);
+	rScreen.WrapperSlider("Terrain Soil Normal Blend", gTerrainSoilNormalBlend, iSection);
+	rScreen.WrapperSlider("Terrain Soil Detail Scale", gTerrainSoilDetailScale, iSection);
+	rScreen.WrapperSlider("Terrain Macro Breakup Multiplier Start Height", gTerrainMacroBreakupMultiplier.startHeight, iSection);
+	rScreen.WrapperSlider("Terrain Macro Breakup Multiplier End Height", gTerrainMacroBreakupMultiplier.endHeight, iSection);
+	rScreen.WrapperSlider("Terrain Macro Breakup Multiplier Low", gTerrainMacroBreakupMultiplier.low, iSection);
+	rScreen.WrapperSlider("Terrain Macro Breakup Multiplier High", gTerrainMacroBreakupMultiplier.high, iSection);
+	rScreen.WrapperSlider("Terrain Macro Breakup Blend", gTerrainMacroBreakupBlend, iSection);
+	rScreen.WrapperSlider("Terrain Macro Breakup Scale", gTerrainMacroBreakupScale, iSection);
 }
 
 } // namespace engine

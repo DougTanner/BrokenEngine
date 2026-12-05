@@ -38,12 +38,8 @@ shields provide an additional surface-normal depositor from Objects
   those clamped outputs with no separate ambient history. That ambient target
   holds the average of the stored EWNS values (formula at `combineImageAmbient`
   in `LightingHistoryCopy.comp`), so a consumer reads ambient in one texture
-  sample instead of sampling the directional targets. Consumers that need the
-  un-averaged sum multiply by 4 — `../Water/Water.frag` and
-  `../Terrain/Terrain.frag`, both feeding the smoke blend. Storing a differently
-  scaled value here without changing those two puts smoke on water and terrain
-  off by 4x, with nothing to catch it but the artwork looking wrong. Combine,
-  temporal, and history copy dispatch over the whole combine texture.
+  sample instead of sampling the directional targets. Combine, temporal, and
+  history copy dispatch over the whole combine texture.
 - Light-type textures are pre-blurred for deposits. Visible sprites continue
   sampling the original textures.
 

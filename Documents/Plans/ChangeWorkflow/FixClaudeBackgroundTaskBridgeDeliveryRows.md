@@ -68,18 +68,14 @@ boundary, surface it for re-planning instead of expanding scope.
 ## Critical files
 
 - `.agents/skills/next-plan-checkpoint-review/scripts/Get-TranscriptProjection.ps1`
-- `.agents/skills/next-plan-checkpoint-review/scripts/Test-GetTranscriptProjection.ps1`
 
 ## In scope
 
 - Root-cause investigation as `## Design` states
-- The smallest resulting fix, confined to the files named above: the
+- The smallest resulting fix, confined to the file named above: the
   `bridge-delivery` header comment, `Find-BridgeOuterReceipt`,
-  `Write-BridgeDeliveryProjection`, the Claude record handling that matches a
-  delivery to its tracked bridge call, and test cases covering a Claude
-  background-task output read of several completed receipts and a checkpoint
-  retry whose prior receipt arrives through such a read, including that
-  handoff's exclusion from `topResults`
+  `Write-BridgeDeliveryProjection`, and the Claude record handling that matches
+  a delivery to its tracked bridge call
 
 ## Out of scope
 
@@ -94,7 +90,7 @@ build/bootstrap coordination. Never embed transcript paths or home paths.
 ## Acceptance criteria
 
 - The recorded symptoms no longer reproduce under the documented invocation:
-  in a fixture where one Claude background-task read delivers several completed
+  when one Claude background-task read delivers several completed
   `broken-engine-codex-run/v2` receipts for tracked bridge calls, each receipt
   produces one `bridge-delivery` row attributed to its own bridge call; and on a
   checkpoint retry whose prior checkpoint's completed receipt arrives through a
@@ -103,9 +99,8 @@ build/bootstrap coordination. Never embed transcript paths or home paths.
   exclude filter
   (`.agents/skills/next-plan-checkpoint-review/references/worker.md`
   `## Steps`) also removes that handoff from context-efficiency `topResults`;
-  the retry fixture checks both, because the background read's result is
-  measured under the read's own tool-use ID while `exclude-id` names the
-  original bridge call's ID
+  both must hold, because the background read's result is measured under the
+  read's own tool-use ID while `exclude-id` names the original bridge call's ID
 - The static-checks runner, invoked as `.agents/references/change-workflow.md`
   `#### Step 5 — Run targeted pre-review checks` documents it, reports every
   row the change triggers passing

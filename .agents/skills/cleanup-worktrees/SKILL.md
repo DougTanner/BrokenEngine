@@ -18,30 +18,27 @@ disable-model-invocation: true
 
 ## Purpose
 
-Clean every worktree registered to the repository, except the primary checkout,
-whose folder is 48+ hours old, repository-root `Temp/` files 48+ hours old, and
-Codex session logs 30+ days old.
+Clean eligible worktrees registered to the repository (except the primary
+checkout), repository-root `Temp/` items, and Codex session logs using
+`scripts/cleanup-worktrees.ps1`, which owns the eligibility cutoffs
+(`$cutoff`, `Remove-AgedFiles`) and target path boundaries (`$tempRoot`,
+`$codexRoot`).
 
 ## When to use
 
-Run this skill manually each morning before creating new sessions. Any
-registered worktree older than 48 hours is removed with its uncommitted work,
-whether a wrapper session is still running in it or you created it by hand —
-close or land long-lived sessions before running cleanup. Each primary checkout
-(for example `BrokenEngine` and `BrokenEnginePublic`) only sees its own
-worktrees, so run it once from each.
+Run this skill manually each morning before creating new sessions. Close or
+land long-lived sessions first, whether a wrapper session is still running in
+the worktree or you created it by hand. Each primary checkout (for example
+`BrokenEngine` and `BrokenEnginePublic`) only sees its own worktrees, so run it
+once from each.
 
 ## Steps
 
 1. Accept either no argument or `preview`, and stop on any other argument. Done
    when the argument is one of those two.
 2. Run the repository-owned script from the current checkout root with no
-   switch for cleanup, or `-Preview` for preview. When the report is `BLOCKED`
-   with the residual `cleanup-worktrees must run from the primary checkout`,
-   stop and tell the user to run `/cleanup-worktrees`, or
-   `/cleanup-worktrees preview` when this run was a preview, in a session
-   opened on the primary checkout. Done when that invocation has returned its
-   report.
+   switch for cleanup, or `-Preview` for preview. Done when that invocation has
+   returned its report.
 
    ```powershell
    pwsh -NoProfile -File .agents/skills/cleanup-worktrees/scripts/cleanup-worktrees.ps1
@@ -53,40 +50,24 @@ worktrees, so run it once from each.
 
 ## Handoff
 
-Return the script's complete report, including:
+Return the complete report emitted by `Write-Report` in
+`scripts/cleanup-worktrees.ps1`, including:
 
-- cleanup status and primary checkout identity
+- cleanup status and checkout identity
 - removed worktrees and branches
 - retained worktrees with exact reasons
-- removed `Temp/` files and emptied subfolders (eligible-only under preview)
-- removed Codex session logs summarized per day folder with count and bytes,
-  and emptied folders (eligible-only under preview)
 - reported saved `refs/codex/snapshots/*` refs
 - residuals as the final line, with distinct errors and one retained-worktree
   count instead of duplicated retained entries
 
 ## Rules
 
-- Manual invocation authorizes removal of every registered worktree of the
-  repository except the primary checkout, wherever its folder lives, past 48
-  hours old by folder creation time — including dirty or unlanded ones — with no
-  second confirmation.
-- The same run deletes files under the repository-root `Temp/` directory whose
-  last-write time is 48+ hours old, then removes emptied subfolders created 48+
-  hours ago; `Temp/` and younger files stay, and reparse-point skips follow
-  `scripts/cleanup-worktrees.ps1`. `-Preview` lists eligible Temp files instead
-  of deleting them.
-- The same run deletes Codex CLI session log files (`rollout-*.jsonl` and
-  `rollout-*.jsonl.zst` in `YYYY\MM\DD` folders) under the per-user
-  `~/.codex/sessions` whose last-write time is 30+ days old, matching Claude
-  Code's 30-day transcript retention. Each is deleted by its exact literal path;
-  reparse points and any other name are skipped, and the pass is skipped with a
-  residual when `.codex` or `sessions` is a reparse point. Emptied folders
-  created 30+ days ago are removed one at a time; `~/.codex/archived_sessions`
-  is untouched. `-Preview` lists the eligible logs per day folder instead of
-  deleting them.
-- The script blocks if the checkout's Git directory differs from its common Git
-  directory; do not work around it.
+- Manual invocation authorizes removal of every eligible worktree — including
+  dirty or unlanded ones, with their uncommitted work — with no second
+  confirmation.
+- Run the script from the invoking checkout; it blocks linked worktrees. On a
+  `BLOCKED` report, return the complete report and stop instead of working
+  around the block so the user can act on any recovery command it contains.
 - Do not recreate failed commands with broader Git or filesystem operations.
 - The script deliberately refuses saved-ref deletion and global pruning, and
   never removes a worktree folder Git has not registered. It deliberately

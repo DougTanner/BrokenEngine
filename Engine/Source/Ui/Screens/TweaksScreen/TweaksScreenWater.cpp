@@ -16,6 +16,7 @@ void RenderWaterSection(TweaksScreen& rScreen)
 	rScreen.WrapperSeparatorText("Isolation");
 	WrapperToggle("Water Disable Low Waves", &gWaterDisableLowWaves);
 	WrapperToggle("Water Disable Medium Waves", &gWaterDisableMediumWaves);
+	WrapperToggle("Water Disable Beach Waves", &gWaterDisableBeachWaves);
 	WrapperToggle("Water Disable Normal Textures", &gWaterDisableNormalTextures);
 	rScreen.WrapperSlider("Water Medium Normal Blend", gWaterMediumNormalBlend, iSection);
 
@@ -208,6 +209,25 @@ void RenderWaterSection(TweaksScreen& rScreen)
 			rScreen.WrapperSlider("Lighting Water Skybox One Beach Reduction", gLightingWaterSkyboxOneBeachReduction, iSection);
 			rScreen.WrapperSlider("Lighting Water Skybox Two Beach Reduction", gLightingWaterSkyboxTwoBeachReduction, iSection);
 			rScreen.WrapperSlider("Lighting Water Skybox Three Beach Reduction", gLightingWaterSkyboxThreeBeachReduction, iSection);
+
+			rScreen.WrapperSeparatorText("Shore Waves");
+			rScreen.WrapperSlider("Water Beach Wave Amplitude", gWaterBeachWaveAmplitude, iSection);
+			rScreen.WrapperSlider("Water Beach Wavelength Offshore", gWaterBeachWavelengthOffshore, iSection);
+			rScreen.WrapperSlider("Water Beach Wavelength Nearshore", gWaterBeachWavelengthNearshore, iSection);
+			rScreen.WrapperSlider("Water Beach Steepness", gWaterBeachSteepness, iSection);
+			rScreen.WrapperSlider("Water Beach Wave Speed", gWaterBeachWaveSpeed, iSection);
+			rScreen.WrapperSlider("Water Beach Set Speed", gWaterBeachSetSpeed, iSection);
+			rScreen.WrapperSlider("Water Beach Noise Frequency", gWaterBeachNoiseFrequency, iSection);
+			rScreen.WrapperSlider("Water Beach Amplitude Fade Start", gWaterBeachAmplitudeFadeStart, iSection);
+			rScreen.WrapperSlider("Water Beach Amplitude Fade End", gWaterBeachAmplitudeFadeEnd, iSection);
+
+			rScreen.WrapperSeparatorText("Swash and Surf Foam");
+			rScreen.WrapperSlider("Water Beach Swash Speed", gWaterBeachSwashSpeed, iSection);
+			rScreen.WrapperSlider("Water Beach Swash Inland Reach", gWaterBeachSwashInlandReach, iSection);
+			rScreen.WrapperSlider("Water Beach Swash Foam Strength", gWaterBeachSwashFoamStrength, iSection);
+			rScreen.WrapperSlider("Water Beach Breaker Foam Strength", gWaterBeachBreakerFoamStrength, iSection);
+			rScreen.WrapperSlider("Water Beach Breaker Offshore End", gWaterBeachBreakerOffshoreEnd, iSection);
+			rScreen.WrapperSlider("Water Beach Surf Foam Emission", gWaterBeachSurfFoamEmission, iSection);
 
 			ImGui::EndTabItem();
 		}

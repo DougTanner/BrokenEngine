@@ -127,11 +127,12 @@ function Write-Report {
 		[Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[object]] $CodexLogsRemoved,
 		[Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]] $SnapshotRefs,
 		[Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]] $Residuals,
+		[bool] $IsPrimaryCheckout = $true,
 		[switch] $Preview
 	)
 
 	Write-Output "Cleanup: $Status"
-	Write-Output 'Primary:'
+	Write-Output $(if ($IsPrimaryCheckout) { 'Primary:' } else { 'Invoking checkout:' })
 	Write-Output "- Checkout: $RepositoryRoot"
 	Write-Output "- Branch: $PrimaryBranch"
 	Write-Output "- HEAD: $PrimaryHead"
@@ -178,6 +179,7 @@ $codexLogsRemoved = [Collections.Generic.List[object]]::new()
 $residuals = [Collections.Generic.List[string]]::new()
 $snapshotRefs = @()
 $repositoryRoot = ''
+$isPrimaryCheckout = $false
 $primaryBranch = '<unproven>'
 $primaryHead = '<unproven>'
 
@@ -193,7 +195,8 @@ try {
 	if ($gitDirResult.ExitCode -ne 0 -or $commonDirResult.ExitCode -ne 0) { throw 'unable to resolve Git directories' }
 	$gitDir = Get-CanonicalPath -Path $gitDirResult.Output[0].Trim()
 	$commonDir = Get-CanonicalPath -Path $commonDirResult.Output[0].Trim()
-	if (-not $gitDir.Equals($commonDir, [StringComparison]::OrdinalIgnoreCase)) { throw 'cleanup-worktrees must run from the primary checkout' }
+	if (-not $gitDir.Equals($commonDir, [StringComparison]::OrdinalIgnoreCase)) { throw "cleanup-worktrees must run from the primary checkout: run $(if ($Preview) { '/cleanup-worktrees preview' } else { '/cleanup-worktrees' }) in a session opened on the primary checkout" }
+	$isPrimaryCheckout = $true
 
 	$initialPrimary = Get-PrimaryState -RepositoryRoot $repositoryRoot
 	$primaryBranch = $initialPrimary.Branch
@@ -290,6 +293,6 @@ try {
 }
 catch {
 	$residuals.Add($_.Exception.Message)
-	Write-Report -Status 'BLOCKED' -RepositoryRoot $(if ($repositoryRoot) { $repositoryRoot } else { '<unproven>' }) -PrimaryBranch $primaryBranch -PrimaryHead $primaryHead -Removed $removed -Retained $retained -TempRemoved $tempRemoved -CodexLogsRemoved $codexLogsRemoved -SnapshotRefs $snapshotRefs -Residuals $residuals.ToArray() -Preview:$Preview
+	Write-Report -Status 'BLOCKED' -RepositoryRoot $(if ($repositoryRoot) { $repositoryRoot } else { '<unproven>' }) -PrimaryBranch $(if ($primaryBranch) { $primaryBranch } else { '<unproven>' }) -PrimaryHead $(if ($primaryHead) { $primaryHead } else { '<unproven>' }) -Removed $removed -Retained $retained -TempRemoved $tempRemoved -CodexLogsRemoved $codexLogsRemoved -SnapshotRefs $snapshotRefs -Residuals $residuals.ToArray() -IsPrimaryCheckout $isPrimaryCheckout -Preview:$Preview
 	exit 1
 }

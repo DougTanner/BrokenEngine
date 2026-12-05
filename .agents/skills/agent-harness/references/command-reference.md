@@ -386,14 +386,30 @@ when that window must be observed or clicked.
   absolute camera position before reducing modulo 10. Each `currentArea`,
   `previousArea`, and `objectShadowArea` is a cell-local rectangle in the
   top-level `basisCoord`, in the shared component order `x`=left, `y`=top,
-  `z`=right, `w`=bottom. A `lattices` object holds
-  one randomized patch blending lattice per blended texture read, keyed
-  `waterNormalOneOctaveOne`, `waterNormalTwoOctaveOne`,
+  `z`=right, `w`=bottom. A `lattices` object holds the reported randomized patch
+  blending lattices, keyed `waterNormalOneOctaveOne`, `waterNormalTwoOctaveOne`,
   `waterNormalThreeOctaveOne`, `waterColorNoiseOne`, `waterColorNoiseTwo`,
-  `foamColor`, `foamBreakup`, and `foamSpawn`, each shaped
+  `foamColor`, `foamBreakup`, `foamSpawn`, `terrainRock`, and `terrainBeach`
+  (each terrain material reuses its own lattice across its albedo and normal
+  reads; see `Engine/Data/Shaders/Terrain/AGENTS.md`
+  `## Island and Material Invariants`), each shaped
   `{"exponent":int,"anchor":[q,r],"remainder":[x,y]}`, mirroring the
   `PatchLatticeLayout` field comments in
-  `Engine/Data/Shaders/ShaderGlobalLayout.h`.
+  `Engine/Data/Shaders/ShaderGlobalLayout.h`. A top-level `beach` object reports
+  beach-wave phase, clock, and lattice state captured into the same published
+  snapshot (`Engine/Source/Graphics/Render/AGENTS.md` owns beach clock and
+  snapshot timing; `AdvanceWaterBeachTime`, `PopulateWaterReducedUv`, and
+  `kiWaterBeachNoiseWrapPeriod` own phase/origin wrapping and bounds):
+  `wavePhase`, `setPhase`, and `swashPhase` (radians, CPU `double` accumulator
+  samples taken at publication rather than the shader's `float` casts),
+  `highWaterSeconds` and `lastDeltaSeconds` (seconds), `rewound` (boolean),
+  `waveRate`, `setRate`, and `swashRate` (radians/second), `noiseOriginBase`
+  (`[int,int]` cell-anchored lattice base), `noiseOriginFraction` (`[x,y]`
+  unitless fractional lattice offset), `reducedNoiseOrigin` (`[x,y]` unitless
+  `float`-rounded wrapped lattice origin, which can round up to
+  `noiseWrapPeriod`; use `noiseOriginBase` and `noiseOriginFraction` for exact
+  shader lattice-coordinate checks), `noiseFrequency` (lattice cycles/meter),
+  and `noiseWrapPeriod` (integer wrap period in lattice cells).
 
 ### Client command behavior
 

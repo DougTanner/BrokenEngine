@@ -14,10 +14,17 @@ command-buffer recording belongs to
 - Water quality selects wave bands without changing their tuned counts: Low
   issues no compute work and keeps the vertex stage flat without sampling
   displacement textures; above Low, `WaterDisplacement.comp` runs the
-  low-frequency Gerstner band (writing `displacementImage` and `normalImage`,
-  `shaders::kVkFormatWaterDisplacement` in `ShaderLayoutsBase.h`), and
+  low-frequency Gerstner band and shore-directed beach waves (`WaterBeach.h`,
+  consuming composite elevation B/A per
+  [Terrain Elevation Contract](../Terrain/AGENTS.md#elevation-contract)) to
+  write `displacementImage` and `normalImage`
+  (`shaders::kVkFormatWaterDisplacement` in `ShaderLayoutsBase.h`), and
   `WaterFftActiveCascadeCount` selects which cascades of the medium-frequency
   FFT band are recorded, with presets applied by `ApplyWaterLevel`.
+  `WaterDisplacement.comp` owns the beach-to-open-ocean handoff, beach normal
+  stencil, surf-zone foam compression, and horizontal beach-displacement cap
+  (`MainLayout.fWaterBeachMaximumHorizontalDisplacement`). `Water.vert` owns the
+  multi-band displacement fetch gate and displaced-vertex terrain clamp.
 - Low-frequency Gerstner amplitudes come directly from the base values in
   `MainLayout.pf4LowWavesTwo[i].y`; displacement applies no depth-based
   Green's-law shoaling multiplier.
@@ -27,24 +34,26 @@ command-buffer recording belongs to
   `Water Break Blend Curve` (`gWaterBreakBlendCurve`; `1` is linear, values
   below `1` introduce low earlier); the clamped endpoints remain exact. When
   `S >= E`, the boundary is a hard step at `E`.
-- The medium-frequency FFT band starts at weight `1` across the ocean and is
-  multiplied only by one smooth shore envelope over physical depth
-  `[0, Water Medium Shore Softness]`, taking medium to zero at terrain while
-  leaving the low boundary unchanged; `Water Medium Shore Softness` `0` bypasses
-  the envelope. Both weights remain bounded. Over-land vertices remain flat and
-  fragments discard where terrain elevation is above zero.
+- The medium-frequency FFT band starts at weight `1` across the ocean, is
+  multiplied by one smooth shore envelope that reaches zero as depth approaches
+  zero over physical depth `[0, Water Medium Shore Softness]` (`0` bypasses the
+  envelope), and is further scaled by the beach-wave open-ocean handoff when
+  beach waves are active; `WaterDisplacement.comp` publishes the combined medium
+  weight for `Water.frag` while leaving the low boundary unchanged. Both weights
+  remain bounded. Over-land vertices remain flat and fragments discard where
+  terrain elevation is above zero.
 - Compute accumulates tangent and bitangent derivatives and uses their cross
   product for the wave normal. Do not replace that full cross-product form with
   the simplified first-order normal: as a band's summed steepness x frequency x
   amplitude approaches 1 — the point where Gerstner waves start folding over on
   themselves — the simplified normal drifts away from the true one and
   eventually tilts the wrong way, while the cross product stays correct.
-- `WaterDisplacement.comp` writes the unblended low-wave unit normal;
-  `Water.frag` applies the flat-normal dampener (`fWaterWaveNormalBlend`) once
-  to that low-wave normal, blends flat-space normal-map and per-pixel FFT detail
-  normals, and tilts the blended detail normal onto the damped low-wave normal
-  with RNM (`TiltNormal`). Do not damp the low-wave normal in the compute or
-  vertex stage.
+- `WaterDisplacement.comp` writes the unblended combined beach and low-wave
+  Gerstner unit normal; `Water.frag` applies the flat-normal dampener
+  (`fWaterWaveNormalBlend`) once to that base normal, blends flat-space
+  normal-map and per-pixel FFT detail normals, and tilts the blended detail
+  normal onto the damped base normal with RNM (`TiltNormal`). Do not damp that
+  normal in the compute or vertex stage.
 - The `shaders::kiWaterFftCascadeCount`-cascade FFT pipeline
   (`WaterFftSpectrum.comp`, `WaterFftTimeStep.comp`, `WaterFftInverse.comp`,
   `WaterFftMerge.comp`) evaluates H0 spectra only when dirty, time-evolves the
@@ -97,10 +106,14 @@ command-buffer recording belongs to
   footprint's base-mip (mip 0) half-texel border before sampling at any LOD
   (`WaterFoam.comp` `main`). Integrate emission toward saturation and half-life
   decay with the exact exponential update when foam time advances, then write
-  the whole allocation. Reset skips history. Inactive foam skips the coverage
-  pass and all fragment foam sampling, lighting, and blending while preserving
-  ordinary water reflection attenuation; activation and history policy belongs
-  to
+  the whole allocation. Reset skips history. Inactive retained foam skips the
+  coverage pass and its fragment history read; `Water.frag` owns fragment foam
+  presentation, combining retained coverage with `BeachBreakerFoamCoverage`
+  before texture erosion and blending the resulting opacity with
+  `BeachSwashFoamAlpha` (`WaterBeach.h`) without terrain's beach material mask,
+  handing off across elevation zero through water alpha while preserving
+  ordinary water reflection attenuation. Activation and history policy
+  belongs to
   [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
 - Presentation samples generated history mips at the undisplaced position.
   Independently selected BC7 UNORM primary color and BC4 UNORM secondary noise
@@ -128,7 +141,10 @@ command-buffer recording belongs to
 - CPU code supplies reduced time offsets and pre-rotates normal origins before
   reduction; do not rotate those origins again in the shader. Sampling
   multipliers must preserve the integer-product modulus contract documented by
-  Render (`../../../Source/Graphics/Render/AGENTS.md`).
+  Render (`../../../Source/Graphics/Render/AGENTS.md`). Beach noise consumes the
+  CPU-reduced cell-anchored lattice origin (`BeachLatticeHash` and
+  `BeachWrappedNoise` in `WaterBeach.h` own the wrap and split-origin
+  continuity).
 - Independently rotated normal samples are transformed back into world
   orientation before weighted composition. Guard a zero weighted sum before
   normalization so fully faded samples cannot produce NaN.
@@ -152,10 +168,9 @@ command-buffer recording belongs to
   lighting and smoke projections keep the true eye line (`ToEyeLine`).
 - Lighting samples the single lighting layer at the directional position from
   `ProjectWaterReflection` and at `BaseHeightPosition` for ambient lighting
-  (`ReadAmbientLighting`, whose ambient sample smoke reuses per
-  `../Smoke/AGENTS.md`). `BaseHeightPosition` derives from the undisplaced world
-  position so ambient lighting and smoke coordinates stay stable under wave
-  animation.
+  (`ReadAmbientLighting`); smoke lighting follows Smoke (`../Smoke/AGENTS.md`).
+  `BaseHeightPosition` derives from the undisplaced world position so ambient
+  lighting and smoke coordinates stay stable under wave animation.
 - Sun-driven energy and skybox sun/moon specular use full effective shadow. Sky
   ambient uses the separately controlled ambient-shadow mix; EWNS (defined in
   the shader hub) and ambient emitter deposits remain unshadowed.

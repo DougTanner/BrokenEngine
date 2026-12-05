@@ -400,7 +400,10 @@ sub-part (needing a user delta if user-required) and its Plan on the card (or
 acceptance/finalizer brief); later rounds and acceptance verify the retained
 core unchanged. On `favor wrap-up`, favor wrapping up the working core and
 deferring the rest, or ask the user if the core cannot land cleanly (even under
-standing confirmation).
+standing confirmation) before any further `/resolve-findings`. There and at the
+step script's user-escalation row, the user chooses whether to land the verified
+core and file the rest as follow-up Plans, back out the churning sub-part, or
+keep fixing.
 
 While a post-edit `runner /agent-harness` is live, hold any `/compile`
 targeting the same executables or writing its Shared/Local data packs
@@ -477,10 +480,9 @@ Leftovers:
   yet confirmed need not be diagnosed first; its Plan's investigation portion
   (`Documents/Plans/AGENTS.md` `## Plan files`) leaves diagnosis to the
   executing session. Record every follow-up Plan and its support-folder files
-  as approved scope regardless of when proven; author one proven before Step 6
-  first so that round's reviews cover it, and route any added or edited after
-  Step 6 (Step 8, `/next-plan` checkpoint, or `/finalize-changes` recovery)
-  through the step script's next round and the final static-checks rule.
+  as approved scope regardless of when proven; the step script's rows route any
+  review it owes, and the final static-checks rule and landing
+  `## Executable Plan check` check it.
 
 #### Step 9 — Verify and land
 

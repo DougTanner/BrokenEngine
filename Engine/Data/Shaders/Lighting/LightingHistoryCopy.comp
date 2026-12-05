@@ -31,6 +31,5 @@ void main()
 	imageStore(historyImageG, i2Texel, f4G);
 	imageStore(historyImageB, i2Texel, f4B);
 	// The ambient target averages EWNS per color from stored RGBA8 combine texels for single-sample reads.
-	// Water.frag and Terrain.frag multiply by 4 for BlendSmokePrecomputed's directional sum.
 	imageStore(combineImageAmbient, i2Texel, vec4(dot(f4R, vec4(0.25f)), dot(f4G, vec4(0.25f)), dot(f4B, vec4(0.25f)), 1.0f));
 }

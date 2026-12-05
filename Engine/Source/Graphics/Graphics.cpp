@@ -216,7 +216,7 @@ void Graphics::UpdateFrameResidency(int64_t iCommandBuffer)
 	++miFrameCounter;
 }
 
-void Graphics::RenderGlobal(std::span<const CellStaticData* const> activeIslandCells, std::chrono::duration<float> currentTime)
+void Graphics::RenderGlobal(std::span<const CellStaticData* const> activeIslandCells, std::chrono::duration<double> currentTime)
 {
 	int64_t iCommandBuffer = gpSwapchainManager->miFramebufferIndex;
 
@@ -236,7 +236,7 @@ void Graphics::RenderGlobal(std::span<const CellStaticData* const> activeIslandC
 	gpCommandBufferManager->SubmitGlobalCommandBuffer(iCommandBuffer);
 }
 
-void Graphics::RenderMainPresentAcquire(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates, const std::vector<GridCoord>& rActiveCoords, GridCoord cameraCoord, std::chrono::duration<float> currentTime)
+void Graphics::RenderMainPresentAcquire(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates, const std::vector<GridCoord>& rActiveCoords, GridCoord cameraCoord, std::chrono::duration<double> currentTime)
 {
 	gpProfileManager->CpuStart(kCpuTimerRenderMain);
 	RenderFrameMain(iCommandBuffer, renderInterpolates, rActiveCoords, cameraCoord, currentTime);

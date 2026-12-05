@@ -34,11 +34,10 @@ layout (scalar, set = 1, binding = 19) buffer readonly quadsBuffer
 	AxisAlignedQuadLayout pQuads[];
 };
 
-// Per-island heightmap bindless array (R16_SFLOAT), set=1 binding=21 (after the SSBO at 19 and Terrain.frag's
-// masks at 20). Sampled at the island-local UV to read THIS island's own elevation, so a vertex whose own
-// terrain is below the underwater zero-out drops to the flat sea floor instead of rising to an overlapping
-// neighbor's composite (MAX) height. nonuniformEXT: the slot index is per-instance, dynamically uniform.
-layout (set = 1, binding = 21) uniform sampler2D ownHeightmapSamplers[kiMaxIslands];
+// Per-island heightmap bindless array (kVkFormatTerrainElevationSdf), shared with Terrain.frag at kiTerrainBindingOwnHeightmap.
+// Sampled at the island-local UV to read THIS island's own elevation, so a vertex whose own terrain is below the
+// underwater zero-out drops to the flat sea floor instead of rising to an overlapping neighbor's composite (MAX) height.
+layout (set = 1, binding = kiTerrainBindingOwnHeightmap) uniform sampler2D ownHeightmapSamplers[kiMaxIslands];
 
 // Input: per-vertex island-local meters XY (origin at island center). DataPacker re-centered
 // XY during BakeIslandIntermediates and stripped Z at the ExportIsland write boundary — Z is
@@ -65,6 +64,10 @@ layout (location = 2) out flat uint uiOutTextureSlot;
 //           tangent to match the per-island rotation.
 layout (location = 3) out flat vec2 f2OutRotationCosSin;
 
+// Output 4: rotated island-local XY in meters (pre-translation), keeping terrain detail
+//           and noise UVs invariant across camera-cell crossings.
+layout (location = 4) out vec2 f2OutIslandLocalPosition;
+
 void main()
 {
 	// Direct SSBO field reads mirror QuadsAxisAlignedVisibleArea.vert.
@@ -82,8 +85,10 @@ void main()
 	float fCos = cos(fRotation);
 	float fSin = sin(fRotation);
 	f2OutRotationCosSin = vec2(fCos, fSin);
-	float fWorldX = fCenterX + f2InPosition.x * fCos - f2InPosition.y * fSin;
-	float fWorldY = fCenterY + f2InPosition.x * fSin + f2InPosition.y * fCos;
+	vec2 f2RotatedLocal = vec2(f2InPosition.x * fCos - f2InPosition.y * fSin,
+	                           f2InPosition.x * fSin + f2InPosition.y * fCos);
+	float fWorldX = fCenterX + f2RotatedLocal.x;
+	float fWorldY = fCenterY + f2RotatedLocal.y;
 
 	// Per-island texture UV from raw (pre-rotation) island-local mesh XY. Matches the prepass
 	// convention exactly: at f2InPosition == (-w/2, -|h|/2 with h<0 → +|h|/2) we hit (u, v) = (0, 0),
@@ -114,6 +119,7 @@ void main()
 	// land height and draw its baked-black ocean terrain there. The own heightmap stores raw meters relative
 	// to beach (no undersea curve), so compare the raw sample to the raw zero-out threshold.
 	float fOwnElevation = textureLod(ownHeightmapSamplers[nonuniformEXT(uiOutTextureSlot)], f2OutIslandTexcoord, 0.0f).x;
+	f2OutIslandLocalPosition = f2RotatedLocal;
 	if (fOwnElevation < globalLayout.fUnderwaterMaskThreshold)
 	{
 		fVertexZ = globalLayout.fSeaFloorElevation;

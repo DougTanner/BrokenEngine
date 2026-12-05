@@ -10,7 +10,8 @@
 param(
 	[string] $InputPath = '',
 	[string] $Output = '',
-	[switch] $AllowValidationEntries
+	[switch] $AllowValidationEntries,
+	[switch] $AllowOverwrite
 )
 
 $ErrorActionPreference = 'Stop'
@@ -264,6 +265,10 @@ try {
 	else {
 		$result.stderr = Get-Gaea2CappedText $valStderr
 		Complete-Gaea2Save 1 'error' 'validation.failed' "Unexpected validator result ($($validationEnvelope.status)/$($validationEnvelope.code)): $($validationEnvelope.message)"
+	}
+
+	if (-not $AllowOverwrite -and (Test-Path -LiteralPath $outputPath)) {
+		Complete-Gaea2Save 2 'blocked' 'output.exists' "Output file already exists: '$outputPath'. Pass -AllowOverwrite to replace it or choose another -Output path."
 	}
 
 	$save = Invoke-Gaea2PythonScript 'save_terrain.py' @($resolved, '--output', $outputPath)

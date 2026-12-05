@@ -4,6 +4,8 @@
 
 #include "ShaderLayouts.h"
 #include "ShaderFunctions.h"
+#include "ShaderPatchBlending.h"
+#include "Water/WaterBeach.h"
 
 // Uniform buffers
 layout (set = 0, binding = kiGlobalBindingGlobalUniform) uniform globalUniform
@@ -39,23 +41,29 @@ layout (set = 1, binding = 18) uniform sampler2D ambientLightingSampler;
 // detail blending. Bound at binding 20 — the SSBO at
 // binding 19 is owned by Terrain.vert (AxisAlignedQuadLayout instance buffer).
 layout (set = 1, binding = 20) uniform sampler2D masksTextureSamplers[kiMaxIslands];
+layout (set = 1, binding = kiTerrainBindingOwnHeightmap) uniform sampler2D ownHeightmapSamplers[kiMaxIslands];
+layout (set = 1, binding = kiTerrainBindingNoise) uniform sampler2D noiseTextureSampler;
 
 // Input
 layout (location = 0) in vec2 f2InVisibleAreaTexcoord;
 layout (location = 1) in vec2 f2InIslandTexcoord;
 layout (location = 2) in flat uint uiInTextureSlot;
 layout (location = 3) in flat vec2 f2InRotationCosSin;
+layout (location = 4) in vec2 f2InIslandLocalPosition;
 
 // Output
 layout (location = 0) out vec4 f4OutColor;
 
 void main()
 {
+	vec4 f4ElevationSample = texture(elevationTextureSampler, f2InVisibleAreaTexcoord);
 	vec3 f3InPosition = vec3
 	(
 		VisibleAreaToWorld(f2InVisibleAreaTexcoord, globalLayout.f4VisibleArea),
-		texture(elevationTextureSampler, f2InVisibleAreaTexcoord).x
+		f4ElevationSample.x
 	);
+	float fShoreSdf = -f4ElevationSample.z;
+	float fCropWeight = f4ElevationSample.w;
 
 	// No terrain early-out discard here: the per-island Gaea Mesher mesh only draws where geometry
 	// exists (including the underwater skirt), so a discard would black-out valid underwater content.
@@ -75,43 +83,192 @@ void main()
 	float fNormalZ = sqrt(clamp(1.0f - dot(f2NormalRot, f2NormalRot), 0.0f, 1.0f));
 	vec3 f3Normal = normalize(vec3(f2NormalRot, fNormalZ));
 
+	// Hoist per-island AO and own elevation so grass/soil classification reads unmodified
+	// island-local inputs once, before rock/beach modulation alters f3Color or f3Normal.
+	float fAmbientOcclusionRaw = texture(ambientOcclusionTextureSamplers[nonuniformEXT(uiInTextureSlot)], f2InIslandTexcoord).x;
+	float fOwnElevation = textureLod(ownHeightmapSamplers[nonuniformEXT(uiInTextureSlot)], f2InIslandTexcoord, 0.0f).x;
+	float fGreenness = f3Color.g - max(f3Color.r, f3Color.b);
+	float fGrassFromGreenness = smoothstep(-0.03f, 0.03f, fGreenness - globalLayout.fTerrainVegetationGreennessThreshold);
+	float fGrassFromSlope = smoothstep(-0.1f, 0.1f, f3Normal.z - globalLayout.fTerrainVegetationSlopeCutoff);
+	float fGrassFromElevation = smoothstep(0.5f, 3.0f, fOwnElevation);
+	float fGrassFromAo = smoothstep(0.25f, 0.75f, fAmbientOcclusionRaw);
+	float fGrassFraction = fGrassFromGreenness * fGrassFromSlope * fGrassFromElevation * mix(0.5f, 1.0f, fGrassFromAo);
+
 	// Material masks: R=Rock, G=Sand, B=Snow, A=Flow (reserved). DataPacker packs four Gaea-authored
 	// grayscale masks into a single BC7 RGBA texture per island, driving material detail blending.
 	// Snow takes priority over rock/sand — snow-painted pixels suppress those blends proportionally.
 	vec4 f4Masks = texture(masksTextureSamplers[nonuniformEXT(uiInTextureSlot)], f2InIslandTexcoord);
-	float fSnowPercent  = f4Masks.b;
-	float fRockPercent  = f4Masks.r * (1.0f - fSnowPercent);
-	float fBeachPercent = f4Masks.g * (1.0f - fSnowPercent);
-	vec2 f2PositionGradX = dFdx(f3InPosition.xy);
-	vec2 f2PositionGradY = dFdy(f3InPosition.xy);
-	vec2 f2RockPositionGradX = dFdx(f3InPosition.xy + f3InPosition.z);
-	vec2 f2RockPositionGradY = dFdy(f3InPosition.xy + f3InPosition.z);
+	float fSnowPercent = f4Masks.b;
+	float fNonSnow = 1.0f - fSnowPercent;
+	float fRockMaskRaw = f4Masks.r * fNonSnow;
+	float fBeachMaskRaw = f4Masks.g * fNonSnow;
+	float fVegetationMaskRaw = max(0.0f, fNonSnow - fRockMaskRaw - fBeachMaskRaw);
+	vec2 f2LocalGradX = dFdx(f2InIslandLocalPosition);
+	vec2 f2LocalGradY = dFdy(f2InIslandLocalPosition);
+	vec2 f2RockUvBase = f2InIslandLocalPosition + fOwnElevation;
+	vec2 f2RockGradX = dFdx(f2RockUvBase);
+	vec2 f2RockGradY = dFdy(f2RockUvBase);
 
-	if (fRockPercent > 0.001f)
+	bool bHasRock = fRockMaskRaw > 0.001f;
+	bool bHasBeach = fBeachMaskRaw > 0.001f;
+	bool bHasVegetation = fVegetationMaskRaw > 0.001f;
+	float fSharpness = globalLayout.fTerrainMaskHeightSharpness;
+
+	// Gate land coverage by per-fragment own-island elevation so submerged skirts (z <= 0) receive zero grass,
+	// soil, and macro-breakup weight and shoreline coverage stays invariant across camera-cell crossings.
+	// Sharpening stays decoupled so submerged rock/beach masks do not jump at sea level.
+	float fLandWeight = smoothstep(0.0f, 1.0f, fOwnElevation);
+	bool bNeedsMacroBreakup = fLandWeight > 0.0f && globalLayout.fTerrainMacroBreakupBlend > 0.0f;
+	bool bNeedsSharpVegetation = fSharpness > 0.0f && (bHasRock || bHasBeach);
+	float fVegetationHeight = 0.5f;
+	if (bHasVegetation && (bNeedsMacroBreakup || bNeedsSharpVegetation))
+	{
+		float fNoiseMacroLow = textureGrad(noiseTextureSampler, globalLayout.fTerrainMacroBreakupScale * f2InIslandLocalPosition, globalLayout.fTerrainMacroBreakupScale * f2LocalGradX, globalLayout.fTerrainMacroBreakupScale * f2LocalGradY).x;
+		float fNoiseMacroHigh = textureGrad(noiseTextureSampler, globalLayout.fTerrainMacroBreakupScaleHigh * f2InIslandLocalPosition.yx, globalLayout.fTerrainMacroBreakupScaleHigh * f2LocalGradX.yx, globalLayout.fTerrainMacroBreakupScaleHigh * f2LocalGradY.yx).x;
+		fVegetationHeight = 0.65f * fNoiseMacroLow + 0.35f * fNoiseMacroHigh;
+	}
+
+	// Below 1/3 so MakePatchTriangle never hits its single-tap cap, keeping rock and beach patch transitions smooth.
+	const float kfTerrainPatchWeightThreshold = 0.2f;
+	float fPatchStrength = globalLayout.fTerrainPatchBlendStrength;
+	PatchTriangle rockPatchTriangle;
+	vec3 f3RockAlbedo;
+	float fRockHeight = 0.5f;
+	if (bHasRock)
+	{
+		if (fPatchStrength > 0.0f)
+		{
+			rockPatchTriangle = MakePatchTriangle(globalLayout, globalLayout.terrainRockPatchLattice, f3InPosition.xy, kfTerrainPatchWeightThreshold);
+		}
+		f3RockAlbedo = TextureGradPatched(rockSampler, globalLayout.fTerrainRockSize * f2InIslandLocalPosition, globalLayout.fTerrainRockSize * f2LocalGradX, globalLayout.fTerrainRockSize * f2LocalGradY, false, rockPatchTriangle, fPatchStrength).xyz;
+		fRockHeight = dot(f3RockAlbedo, kRec709);
+	}
+
+	PatchTriangle beachPatchTriangle;
+	float fBeachHeight = 0.5f;
+	if (bHasBeach)
+	{
+		if (fPatchStrength > 0.0f)
+		{
+			beachPatchTriangle = MakePatchTriangle(globalLayout, globalLayout.terrainBeachPatchLattice, f3InPosition.xy, kfTerrainPatchWeightThreshold);
+		}
+		vec3 f3BeachAlbedo = TextureGradPatched(sandSampler, globalLayout.fTerrainBeachSandSize * f2InIslandLocalPosition, globalLayout.fTerrainBeachSandSize * f2LocalGradX, globalLayout.fTerrainBeachSandSize * f2LocalGradY, false, beachPatchTriangle, fPatchStrength).xyz;
+		fBeachHeight = dot(f3BeachAlbedo, kRec709);
+	}
+
+	// Height-lerp mask sharpening across rock/beach/vegetation borders while preserving snow priority.
+	// Mask excess above 0.001 makes each candidate enter continuously at its sampling cutoff and guarantees
+	// a strictly positive denominator whenever bHasRock || bHasBeach.
+	float fRockPercent = fRockMaskRaw;
+	float fBeachPercent = fBeachMaskRaw;
+	if (fSharpness > 0.0f && (bHasRock || bHasBeach))
+	{
+		float fDepth = globalLayout.fTerrainMaskHeightDepth;
+		float fRockActive = max(fRockMaskRaw - 0.001f, 0.0f);
+		float fBeachActive = max(fBeachMaskRaw - 0.001f, 0.0f);
+		float fVegetationActive = max(fVegetationMaskRaw - 0.001f, 0.0f);
+		float fRockCandidateHeight = fRockActive * (1.0f + fRockHeight);
+		float fBeachCandidateHeight = fBeachActive * (1.0f + fBeachHeight);
+		float fVegetationCandidateHeight = fVegetationActive * (1.0f + fVegetationHeight);
+		float fMaximumHeight = max(max(fRockCandidateHeight, fBeachCandidateHeight), fVegetationCandidateHeight);
+		float fRockSharp = fRockActive * max(fRockCandidateHeight - (fMaximumHeight - fDepth), 0.0f);
+		float fBeachSharp = fBeachActive * max(fBeachCandidateHeight - (fMaximumHeight - fDepth), 0.0f);
+		float fVegetationSharp = fVegetationActive * max(fVegetationCandidateHeight - (fMaximumHeight - fDepth), 0.0f);
+		float fInverseSum = fNonSnow / (fRockSharp + fBeachSharp + fVegetationSharp);
+		float fSharpenBlend = fSharpness * smoothstep(0.0f, 0.01f, max(fRockActive, fBeachActive));
+		fRockPercent = mix(fRockMaskRaw, fRockSharp * fInverseSum, fSharpenBlend);
+		fBeachPercent = mix(fBeachMaskRaw, fBeachSharp * fInverseSum, fSharpenBlend);
+	}
+
+	if (bHasRock && fRockPercent > 0.001f)
 	{
 		if (globalLayout.fTerrainRockNormalsBlend > 0.0f)
 		{
-			vec3 f3RockNormalSum = SampleNormal(globalLayout, rockNormalsSampler0, f3InPosition.xy + f3InPosition.z, globalLayout.fTerrainRockNormalsSizeOne, 0.0f, vec2(0.0f, 0.0f), f2RockPositionGradX, f2RockPositionGradY) + SampleNormal(globalLayout, rockNormalsSampler1, f3InPosition.xy + f3InPosition.z, globalLayout.fTerrainRockNormalsSizeTwo, 0.0f, vec2(0.0f, 0.0f), f2RockPositionGradX, f2RockPositionGradY) + SampleNormal(globalLayout, rockNormalsSampler2, f3InPosition.xy + f3InPosition.z, globalLayout.fTerrainRockNormalsSizeThree, 0.0f, vec2(0.0f, 0.0f), f2RockPositionGradX, f2RockPositionGradY);
+			vec3 f3RockNormalSum =
+				DecodeTerrainNormal(TextureGradPatched(rockNormalsSampler0, globalLayout.fTerrainRockNormalsSizeOne * f2RockUvBase, globalLayout.fTerrainRockNormalsSizeOne * f2RockGradX, globalLayout.fTerrainRockNormalsSizeOne * f2RockGradY, false, rockPatchTriangle, fPatchStrength).rg) +
+				DecodeTerrainNormal(TextureGradPatched(rockNormalsSampler1, globalLayout.fTerrainRockNormalsSizeTwo * f2RockUvBase, globalLayout.fTerrainRockNormalsSizeTwo * f2RockGradX, globalLayout.fTerrainRockNormalsSizeTwo * f2RockGradY, false, rockPatchTriangle, fPatchStrength).rg) +
+				DecodeTerrainNormal(TextureGradPatched(rockNormalsSampler2, globalLayout.fTerrainRockNormalsSizeThree * f2RockUvBase, globalLayout.fTerrainRockNormalsSizeThree * f2RockGradX, globalLayout.fTerrainRockNormalsSizeThree * f2RockGradY, false, rockPatchTriangle, fPatchStrength).rg);
 			vec3 f3RockNormal = normalize(f3RockNormalSum);
-			f3Normal = normalize(f3Normal + globalLayout.fTerrainRockNormalsBlend * fRockPercent * f3RockNormal);
+			float fRockNormalWeight = globalLayout.fTerrainRockNormalsBlend * fRockPercent;
+			f3Normal = TiltNormal(f3Normal, vec3(f3RockNormal.xy * fRockNormalWeight, max(mix(1.0f, f3RockNormal.z, min(fRockNormalWeight, 1.0f)), kfEpsilon)));
 		}
 
-		f3Color = mix(f3Color, textureGrad(rockSampler, globalLayout.fTerrainRockSize * f3InPosition.xy, globalLayout.fTerrainRockSize * f2PositionGradX, globalLayout.fTerrainRockSize * f2PositionGradY).xyz, globalLayout.fTerrainRockBlend * fRockPercent);
+		if (globalLayout.fTerrainRockBlend > 0.0f)
+		{
+			// Mean RGB of [BC7]Rock0.jpg so rock modulation stays centered at 1.0 per channel without darkening baked color.
+			const vec3 kf3RockMeanColor = vec3(0.41469f, 0.40835f, 0.39890f);
+			vec3 f3RockModulation = vec3(1.0f) + 2.0f * (f3RockAlbedo - kf3RockMeanColor) * clamp(globalLayout.fTerrainRockBlend * fRockPercent, 0.0f, 1.0f);
+			f3Color *= f3RockModulation;
+		}
 	}
 
-	if (fBeachPercent > 0.001f)
+	if (bHasBeach && fBeachPercent > 0.001f)
 	{
 		if (globalLayout.fTerrainBeachNormalsBlend > 0.0f)
 		{
-			vec3 f3BeachNormalSum = 2.0f * SampleNormal(globalLayout, sandNormalsSampler0, f3InPosition.xy, globalLayout.fTerrainBeachNormalsSizeOne, 0.0f, vec2(0.0f, 0.0f), f2PositionGradX, f2PositionGradY) +
-			                            0.5f * SampleNormal(globalLayout, sandNormalsSampler1, f3InPosition.yx, globalLayout.fTerrainBeachNormalsSizeTwo, 0.0f, vec2(0.0f, 0.0f), f2PositionGradX.yx, f2PositionGradY.yx) +
-			                            1.0f * SampleNormal(globalLayout, sandNormalsSampler2, f3InPosition.yx, globalLayout.fTerrainBeachNormalsSizeThree, 0.0f, vec2(0.0f, 0.0f), f2PositionGradX.yx, f2PositionGradY.yx);
-			vec3 f3BeachNormal = f3BeachNormalSum;
-			f3BeachNormal.z = 0.0f;
-			f3Normal = normalize(f3Normal + globalLayout.fTerrainBeachNormalsBlend * fBeachPercent * f3BeachNormal);
+			vec3 f3BeachNormalSum =
+				2.0f * DecodeTerrainNormal(TextureGradPatched(sandNormalsSampler0, globalLayout.fTerrainBeachNormalsSizeOne * f2InIslandLocalPosition, globalLayout.fTerrainBeachNormalsSizeOne * f2LocalGradX, globalLayout.fTerrainBeachNormalsSizeOne * f2LocalGradY, false, beachPatchTriangle, fPatchStrength).rg) +
+				0.5f * DecodeTerrainNormal(TextureGradPatched(sandNormalsSampler1, globalLayout.fTerrainBeachNormalsSizeTwo * f2InIslandLocalPosition.yx, globalLayout.fTerrainBeachNormalsSizeTwo * f2LocalGradX.yx, globalLayout.fTerrainBeachNormalsSizeTwo * f2LocalGradY.yx, false, beachPatchTriangle, fPatchStrength).rg) +
+				1.0f * DecodeTerrainNormal(TextureGradPatched(sandNormalsSampler2, globalLayout.fTerrainBeachNormalsSizeThree * f2InIslandLocalPosition.yx, globalLayout.fTerrainBeachNormalsSizeThree * f2LocalGradX.yx, globalLayout.fTerrainBeachNormalsSizeThree * f2LocalGradY.yx, false, beachPatchTriangle, fPatchStrength).rg);
+			vec3 f3BeachNormal = normalize(f3BeachNormalSum);
+			float fBeachNormalWeight = globalLayout.fTerrainBeachNormalsBlend * fBeachPercent;
+			f3Normal = TiltNormal(f3Normal, vec3(f3BeachNormal.xy * fBeachNormalWeight, max(mix(1.0f, f3BeachNormal.z, min(fBeachNormalWeight, 1.0f)), kfEpsilon)));
 		}
 
-		f3Color = mix(f3Color, textureGrad(sandSampler, globalLayout.fTerrainBeachSandSize * f3InPosition.xy, globalLayout.fTerrainBeachSandSize * f2PositionGradX, globalLayout.fTerrainBeachSandSize * f2PositionGradY).xyz, globalLayout.fTerrainBeachSandBlend * fBeachPercent);
+		if (globalLayout.fTerrainBeachSandBlend > 0.0f)
+		{
+			// Mean Rec.709 luminance of [BC7]Sand.png (its BC7 mip chain stops at 4x4, so a coarse textureLod read samples one corner).
+			const float kfBeachMeanLuminance = 0.66475f;
+			float fBeachModulation = 1.0f + 2.0f * (fBeachHeight - kfBeachMeanLuminance) * clamp(globalLayout.fTerrainBeachSandBlend * fBeachPercent, 0.0f, 1.0f);
+			f3Color *= max(fBeachModulation, 0.0f);
+		}
+	}
+
+	float fVegetationArea = fLandWeight * max(0.0f, 1.0f - fSnowPercent - fRockPercent - fBeachPercent);
+	if (fVegetationArea > 0.001f)
+	{
+		// Mean of [BC4]Noise.png so macro breakup and grass/soil micro-detail modulate around 1.0 without darkening baked color.
+		const float kfNoiseMean = 0.29446f;
+		if (globalLayout.fTerrainMacroBreakupBlend > 0.0f)
+		{
+			float fMacroModulation = 1.0f + 2.0f * (fVegetationHeight - kfNoiseMean) * globalLayout.fTerrainMacroBreakupBlend * fVegetationArea;
+			f3Color *= fMacroModulation;
+		}
+
+		float fGrassWeight = fVegetationArea * fGrassFraction;
+		float fSoilWeight = fVegetationArea * (1.0f - fGrassFraction);
+
+		if (fGrassWeight > 0.001f)
+		{
+			if (globalLayout.fTerrainGrassDetailBlend > 0.0f)
+			{
+				float fGrassNoise = textureGrad(noiseTextureSampler, globalLayout.fTerrainGrassDetailScale * f2InIslandLocalPosition, globalLayout.fTerrainGrassDetailScale * f2LocalGradX, globalLayout.fTerrainGrassDetailScale * f2LocalGradY).x;
+				float fGrassModulation = 1.0f + 2.0f * (fGrassNoise - kfNoiseMean) * globalLayout.fTerrainGrassDetailBlend * fGrassWeight;
+				f3Color *= fGrassModulation;
+			}
+			if (globalLayout.fTerrainGrassNormalBlend > 0.0f)
+			{
+				vec3 f3GrassDetailNormal = DecodeTerrainNormal(textureGrad(sandNormalsSampler0, globalLayout.fTerrainGrassDetailScale * f2InIslandLocalPosition, globalLayout.fTerrainGrassDetailScale * f2LocalGradX, globalLayout.fTerrainGrassDetailScale * f2LocalGradY).rg);
+				float fGrassNormalWeight = globalLayout.fTerrainGrassNormalBlend * fGrassWeight;
+				f3Normal = TiltNormal(f3Normal, vec3(f3GrassDetailNormal.xy * fGrassNormalWeight, max(mix(1.0f, f3GrassDetailNormal.z, min(fGrassNormalWeight, 1.0f)), kfEpsilon)));
+			}
+		}
+
+		if (fSoilWeight > 0.001f)
+		{
+			if (globalLayout.fTerrainSoilDetailBlend > 0.0f)
+			{
+				float fSoilNoise = textureGrad(noiseTextureSampler, globalLayout.fTerrainSoilDetailScale * f2InIslandLocalPosition.yx, globalLayout.fTerrainSoilDetailScale * f2LocalGradX.yx, globalLayout.fTerrainSoilDetailScale * f2LocalGradY.yx).x;
+				float fSoilModulation = 1.0f + 2.0f * (fSoilNoise - kfNoiseMean) * globalLayout.fTerrainSoilDetailBlend * fSoilWeight;
+				f3Color *= fSoilModulation;
+			}
+			if (globalLayout.fTerrainSoilNormalBlend > 0.0f)
+			{
+				vec3 f3SoilDetailNormal = DecodeTerrainNormal(textureGrad(rockNormalsSampler2, globalLayout.fTerrainSoilDetailScale * f2InIslandLocalPosition.yx, globalLayout.fTerrainSoilDetailScale * f2LocalGradX.yx, globalLayout.fTerrainSoilDetailScale * f2LocalGradY.yx).rg).yxz;
+				float fSoilNormalWeight = globalLayout.fTerrainSoilNormalBlend * fSoilWeight;
+				f3Normal = TiltNormal(f3Normal, vec3(f3SoilDetailNormal.xy * fSoilNormalWeight, max(mix(1.0f, f3SoilDetailNormal.z, min(fSoilNormalWeight, 1.0f)), kfEpsilon)));
+			}
+		}
 	}
 
 	// f4TerrainSnowSunNormal = fTerrainSnowBlend * f4SunMoonNormal (uniform product folded CPU-side).
@@ -119,9 +276,10 @@ void main()
 
 	// Sample world lighting at world x/y (directional) and projected base-height x/y (ambient).
 	vec2 f2PositionAtBaseHeight = BaseHeightPosition(globalLayout, mainLayout, f3InPosition);
+	vec2 f2LightingTexcoordBaseHeight = WorldToVisibleArea(vec3(f2PositionAtBaseHeight, 0.0f), globalLayout.lightingAreaToUv);
 	vec4 pf4Lighting[3];
 	ReadLighting(pf4Lighting, pLightingSamplers, WorldToVisibleArea(f3InPosition, globalLayout.lightingAreaToUv));
-	vec3 f3AmbientSum = ReadAmbientLighting(ambientLightingSampler, WorldToVisibleArea(vec3(f2PositionAtBaseHeight, 0.0f), globalLayout.lightingAreaToUv));
+	vec3 f3AmbientSum = ReadAmbientLighting(ambientLightingSampler, f2LightingTexcoordBaseHeight);
 
 	// Apply directional and ambient lighting
 	vec3 f3Directional = DirectionalLighting(pf4Lighting, f3Normal, mainLayout.fLightingDirectionalIntensity, mainLayout.fLightingDirectionalPower, mainLayout.fLightingDirectionalPowerMode);
@@ -140,18 +298,31 @@ void main()
 	// object shadows and smoke volumetric attenuation still apply to both lights.
 	float fShadowMoon = SmokeShadow(globalLayout, f3InPosition, smokeSampler, mainLayout.fSmokeShadowIntensity) * texture(objectShadowsTextureSampler, WorldToVisibleArea(f3InPosition, globalLayout.objectShadowsAreaToUv)).x;
 	float fShadowSun  = fShadowMoon * SampleTerrainShadow(shadowTextureSampler, WorldToVisibleArea(f3InPosition, globalLayout.shadowAreaToUv));
-	// AO: sample the per-island occlusion and fold `fIslandAmbientOcclusion` into the SunLighting
-	// occlusion factor below.
-	float fAmbientOcclusionRaw = texture(ambientOcclusionTextureSamplers[nonuniformEXT(uiInTextureSlot)], f2InIslandTexcoord).x;
 	// Snow pixels skip AO darkening so accumulated snow looks fresh / bright rather than crevice-shaded.
 	float fAmbientOcclusionFactor = 1.0f - (1.0f - fSnowPercent * globalLayout.fTerrainSnowAmbientOcclusionExclusion) * globalLayout.fIslandAmbientOcclusion * (1.0f - fAmbientOcclusionRaw);
 	f4OutColor = vec4(SunLighting(f3Color, globalLayout, vec4(f3InPosition, 1.0f), f3SunNormal, fShadowSun, fShadowMoon, fAmbientOcclusionFactor), 1.0f);
 	f4OutColor.xyz += f3Lighting * mix(f3Color, vec3(1.0f), globalLayout.fLightingAddTerrain);
+	if (fBeachPercent > 0.001f && globalLayout.iWaterBeachEnabled != 0 && globalLayout.fWaterFoamTextureStrength > 0.0f)
+	{
+		float fSwashAlpha = BeachSwashFoamAlpha(globalLayout, fShoreSdf, f3InPosition.xy) * fCropWeight * fBeachPercent;
+		if (fSwashAlpha > 0.0f)
+		{
+			float fDirectionalLighting = max(1.0f - globalLayout.fWaterDirectional, dot(f3Normal, globalLayout.f4SunMoonNormal.xyz));
+			vec3 f3FoamLightingColor = mix(kf3BeachSwashFoamAlbedo, kf3BeachSwashFoamAlbedo * fDirectionalLighting, 0.75f);
+			float fEffectiveShadow = (fShadowSun * globalLayout.fWaterSunWeight + fShadowMoon * globalLayout.fWaterMoonWeight) * globalLayout.fWaterShadowWeightSumInverse;
+			float fAmbientShadowApplied = mix(1.0f, fEffectiveShadow, globalLayout.fShadowAffectAmbient);
+			vec3 f3SwashColor = fEffectiveShadow * globalLayout.f4WaterSunOrMoon.xyz * f3FoamLightingColor + fAmbientShadowApplied * globalLayout.f4AmbientColor.xyz * f3FoamLightingColor;
+			f4OutColor.xyz = mix(f4OutColor.xyz, f3SwashColor, fSwashAlpha);
+		}
+	}
 
-	// Blend smoke at the base-height projection, reusing the base-height ambient sample and combined object shadow.
-	float fSmokeObjectShadow = texture(objectShadowsTextureSampler, WorldToVisibleArea(vec3(f2PositionAtBaseHeight, 0.0f), globalLayout.objectShadowsAreaToUv)).x;
+	// Blend smoke at the base-height projection using directional lighting (matching Model.frag).
 	float fSmokePow = ReadSmoke(globalLayout, f2PositionAtBaseHeight, smokeSampler);
-	// The 4.0f un-averages the ambient target: Lighting/LightingHistoryCopy.comp stores 0.25 * (E+W+N+S) and
-	// BlendSmokePrecomputed expects the un-averaged sum. Water/Water.frag carries the identical scale.
-	f4OutColor.xyz = BlendSmokePrecomputed(f4OutColor.xyz, fSmokePow, 4.0f * f3AmbientSum, globalLayout, fSmokeObjectShadow);
+	if (fSmokePow > 0.0f)
+	{
+		float fSmokeObjectShadow = textureLod(objectShadowsTextureSampler, WorldToVisibleArea(vec3(f2PositionAtBaseHeight, 0.0f), globalLayout.objectShadowsAreaToUv), 0.0f).x;
+		vec4 pf4SmokeLighting[3];
+		ReadLighting(pf4SmokeLighting, pLightingSamplers, f2LightingTexcoordBaseHeight);
+		f4OutColor.xyz = AddSmoke(globalLayout, f4OutColor.xyz, fSmokePow, 1.0f, pf4SmokeLighting, fSmokeObjectShadow);
+	}
 }

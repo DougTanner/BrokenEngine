@@ -9,12 +9,10 @@ the workflow that runs those scripts stays in [`/next-plan`](../SKILL.md).
 
 `Get-NextPlanContext`, exported by the bundled `NextPlanWorkflowCommon.psm1`
 module, resolves the authoritative primary, owner, and provisioned WorktreeCli
-path. Its baseline is provisional until a claim runs: the session baseline
-becomes the `sync.to` of every claim result carrying the `sync` object and stays
-unchanged on a result without one, even a `claim.session-sync-failed` whose
-finished session fast-forward already wrote the primary tip into the baseline
-in Git worktree config. So the `Get-NextPlanContext` baseline holds only until
-the first claim reports a `sync` object. The shared
+path, and its baseline is provisional until a claim runs. After a claim result
+carrying the `sync` object, set the session baseline to that result's
+`sync.to`; after a claim result without `sync`, keep the current session
+baseline. The shared
 [baseline rule](../../../references/subagent-reporting.md#session-baseline)
 owns its later use and storage.
 

@@ -6,8 +6,9 @@
 A user-requested audit of the unchanged Change Workflow at e1c6ef90f measured
 the review loop's cost and proposed three rule changes that each remove a
 whole review round or the most expensive review dispatch. They are
-improvements, not defects: the current rules work as written. Line numbers
-are at e1c6ef90f; `Get-ChangeWorkflowSteps.ps1` is the step script and
+improvements, not defects: the current rules work as written. The rules were
+re-confirmed at 13a33f2b7, and line numbers are at that commit;
+`Get-ChangeWorkflowSteps.ps1` is the step script and
 `SessionChangeInventory.psm1` holds the round planner `Get-ReviewRoundPlan`.
 
 Measured baseline: a typical Tier-2 C++-only change whose first
@@ -20,32 +21,31 @@ Measured baseline: a typical Tier-2 C++-only change whose first
 over-engineering finder rows.
 
 1. Words follow code. `Get-ReviewRoundPlan`
-   (`SessionChangeInventory.psm1:1005-1008`) prints no words key
+   (`SessionChangeInventory.psm1:1045-1048`) prints no words key
    (`/comment-review`, `/progressive-disclosure-review`) while any code key is
    owed, and the step script header rule 2
    (`Get-ChangeWorkflowSteps.ps1:53-54`) states it. So every C++ change owes a
    separate words round after code clears (round 3 above), with its own
    prepare rows, static-checks run, and round calls. `/update-claude-docs`
-   prints only before a words-phase round (`:77-78`, `:416`).
+   prints only before a words-phase round (`:78-79`, `:528`).
 2. An accepted Low buys a check round. The close sets `Next` to `check` on
-   Medium or Low in an ordinary round (`Get-ChangeWorkflowSteps.ps1:321`;
-   header `:85`), and the check round re-reads the whole session change for
-   each owed key's file types (`:62-63`), though Low is "a nit: wording, size,
+   Medium or Low in an ordinary round (`Get-ChangeWorkflowSteps.ps1:394`;
+   header `:86`), and the check round re-reads the whole session change for
+   each owed key's file types (`:63-64`), though Low is "a nit: wording, size,
    or a naming preference" (`.agents/references/subagent-handoff.md`). A check
    round already leaves accepted Low findings neither fixed nor filed
-   (`:330-331`).
+   (`:413`).
 3. Tier 3 re-owes `/adversarial-review` on any edit. The key fires at Tier 3
    when any review key's trigger fires on its diff
-   (`SessionChangeInventory.psm1:986-994`, `$anyFires`), and those triggers
+   (`SessionChangeInventory.psm1:1024-1032`, `$anyFires`), and those triggers
    include `commentReview`, `progressiveDisclosureReview`, and
    `coherenceReview`. So an `/update-claude-docs` edit or a comment-only fix
    after the adversarial pass re-owes a whole-session `reviewer` whose scope is
-   every changed artifact type (`Get-ChangeWorkflowSteps.ps1:166`).
-   `ReviewRoundScenarios/LandingCheck.ps1:187-192` asserts a doc-only edit
-   re-owes it.
+   every inventory entry's `roundReviewPaths`, every changed path except
+   session Plans (`Get-ChangeWorkflowSteps.ps1:178`).
 
 `.agents/references/change-workflow.md` Step 6 states none of these rules; it
-defers to the step script's printed output (`:365-376`).
+defers to the step script's printed output (`:383-406`).
 
 ## Design
 
@@ -75,7 +75,7 @@ round prints has its since point at that round's snapshot.
    Low findings neither fixed nor filed, the check round's existing Low
    treatment; `check` stays for Medium. Fixing the Lows and closing `done`
    would save nothing: the fix edits a file, so the owing rule
-   (`SessionChangeInventory.psm1:979`, `:992-994`) owes a new round anyway.
+   (`SessionChangeInventory.psm1:1030-1032`) owes a new round anyway.
    Cost: first-pass wording nits are dropped.
 3. At Tier 3, while `/adversarial-review` has no result yet, keep the
    any-trigger rule; once it has a result below High, re-owe it only when its
@@ -86,15 +86,13 @@ round prints has its since point at that round's snapshot.
    on `/coherence-review`, `/progressive-disclosure-review`, and
    `/comment-review`.
 
-Update the header text stating each changed rule and the scenarios whose
-assertions change. No determinism, CRC, wire, save, `.pack`, threading, or
-C++ exposure; no build or live verification.
+Update the header text stating each changed rule. No determinism, CRC, wire,
+save, `.pack`, threading, or C++ exposure; no build or live verification.
 
 ## Critical files
 
 - `.agents/scripts/SessionChangeInventory.psm1`
 - `.agents/scripts/Get-ChangeWorkflowSteps.ps1`
-- `.agents/scripts/ReviewRoundScenarios/`
 
 ## In scope
 
@@ -104,10 +102,6 @@ C++ exposure; no build or live verification.
   description, the `/update-claude-docs` prepare-row When and its header text
   (item 1); the `-CloseRound` `Next` computation, its done instruction, and the
   header `Next` sentence (item 2); header text for item 3.
-- `ReviewRoundScenarios/`: update the assertions these rules change (for
-  example `RoundSequenceChecks.ps1` cases (c) and (d), the check-kind case at
-  `ReviewRowsRetests.ps1:168-187`, `LandingCheck.ps1:187-192`) and add the
-  cases below.
 
 ## Out of scope
 
@@ -120,13 +114,12 @@ C++ exposure; no build or live verification.
 
 ## Acceptance criteria
 
-- The static-checks runner reports no failure, including
-  `review-round-scenarios`.
-- A scenario: a C++ code round closes `check` after a code fix, and the next
-  round prints `/repo-code-review` and `/comment-review` together, with
+- The static-checks runner reports no failure.
+- After a C++ code round closes `check` following a code fix, the next round
+  prints `/repo-code-review` and `/comment-review` together, with
   `/update-claude-docs` before it.
-- A scenario: an ordinary round whose highest result is Low closes `done`.
-- A Tier-3 scenario: after `/adversarial-review` returns none, a doc-only or
+- An ordinary round whose highest result is Low closes `done`.
+- At Tier 3, after `/adversarial-review` returns none, a doc-only or
   comment-only edit owes no `/adversarial-review`, while a script edit or its
   own High does.
 

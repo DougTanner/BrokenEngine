@@ -9,6 +9,13 @@ void LogDebugBreak(std::source_location sourceLocation)
 	// tripwire (Engine/Source/Memory/GlobalAllocator.cpp) — without this the tripwire would re-enter itself forever.
 	ScopedSuppressAllocationTracking suppress;
 	LOG(kDefault, kWarning, "DEBUG_BREAK at {}:{} in {}", sourceLocation.file_name(), sourceLocation.line(), sourceLocation.function_name());
+	if constexpr (kbDebugBreak)
+	{
+		if (IsDebuggerPresent() == TRUE)
+		{
+			FlushLogSink();
+		}
+	}
 }
 
 void Assert(bool bCondition, std::string_view expression, std::source_location sourceLocation)

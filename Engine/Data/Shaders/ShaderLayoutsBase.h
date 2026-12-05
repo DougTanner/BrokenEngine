@@ -30,6 +30,7 @@ namespace shaders
 #if defined(BT_CLIENT)
 inline constexpr VkFormat kVkFormatElevation = VK_FORMAT_R16_SFLOAT;
 inline constexpr VkFormat kVkFormatTerrainElevationSdf = VK_FORMAT_R16G16_SFLOAT;
+inline constexpr VkFormat kVkFormatTerrainElevationComposite = VK_FORMAT_R16G16B16A16_SFLOAT;
 
 inline constexpr VkFormat kVkFormatLighting = VK_FORMAT_R16G16B16A16_SFLOAT;
 
@@ -144,6 +145,10 @@ CONSTEXPR int kiWaterBindingFoamBreakup = 17;
 CONSTEXPR int kiWaterBindingFftDisplacement = 18;
 CONSTEXPR int kiWaterBindingFftDerivatives = 19;
 CONSTEXPR int kiWaterFoamBreakupTextureCount = 3;
+CONSTEXPR int kiWaterBeachNoiseWrapPeriod = 256;
+#if defined(BT_ENGINE)
+static_assert((kiWaterBeachNoiseWrapPeriod & (kiWaterBeachNoiseWrapPeriod - 1)) == 0);
+#endif
 CONSTEXPR int kiWaterFftMaxSize = 256;
 CONSTEXPR int kiWaterFftCascadeCount = 3;
 CONSTEXPR int kiWaterFftSpectrumBindingH0 = 2;
@@ -168,6 +173,8 @@ CONSTEXPR int kiModelBindingSmoke = 11;
 CONSTEXPR int kiModelBindingObjectShadows = 12;
 CONSTEXPR int kiModelBindingMeshData = 15;
 CONSTEXPR int kiModelBindingJointMatrix = 16;
+CONSTEXPR int kiTerrainBindingOwnHeightmap = 21;
+CONSTEXPR int kiTerrainBindingNoise = 22;
 
 // Push-constant selectors for record-once command buffers. The area selector (f4Pipeline.x) picks the projection area of
 // the quad and hex-shield shaders, which reach the lighting area through their fallthrough branch rather than a

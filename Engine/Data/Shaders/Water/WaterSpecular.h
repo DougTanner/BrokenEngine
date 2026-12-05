@@ -1,11 +1,3 @@
-// Reoriented normal mapping tilts a Z-up detail normal into the base normal's tangent frame.
-vec3 TiltNormal(vec3 f3BaseNormal, vec3 f3DetailNormal)
-{
-	vec3 f3T = f3BaseNormal + vec3(0.0f, 0.0f, 1.0f);
-	vec3 f3U = vec3(-f3DetailNormal.xy, f3DetailNormal.z);
-	return normalize(f3T * dot(f3T, f3U) - f3U * f3T.z);
-}
-
 // Blend flat-space texture and medium FFT detail normals before tilting onto the low-wave normal.
 vec3 BlendWaterDetailNormal(vec3 f3TextureNormal, vec3 f3FftNormal, float fMediumNormalBlend)
 {

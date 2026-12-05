@@ -28,7 +28,7 @@ void ClientSessionBase::Reconcile()
 		// Heap: reconciliation deserialization and map operations
 		ScopedSuppressAllocationTracking suppress;
 		int64_t iCurrentTick = game::gpGame->miTickCounter;
-		if (gpClient != nullptr)
+		if (gpClient != nullptr && (gpClient->mStateFlags & Client::ClientStateFlags::kConnectionAccepted))
 		{
 			ReconcileDesyncInfo desynchronizationInformation = game::gpClientSession->mpReconciler->Run();
 			if (desynchronizationInformation.bDesync)

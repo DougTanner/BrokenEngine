@@ -53,18 +53,18 @@ float WaterMediumAmplitudeFade(float fCameraFraming)
 
 static double sfWaterFftTime = 0.0;
 
-void AdvanceWaterFftTime(std::chrono::duration<float> elapsedTime)
+void AdvanceWaterFftTime(std::chrono::duration<double> elapsedTime)
 {
-	static std::chrono::duration<float> sPreviousElapsedTime(0.0f);
-	std::chrono::duration<float> deltaTime = std::max(std::chrono::duration<float>(0.0f), elapsedTime - sPreviousElapsedTime);
-	sPreviousElapsedTime = elapsedTime;
+	static bool sbInitialized = false;
+	static std::chrono::duration<double> sHighWaterElapsedTime(0.0);
+	HighWaterClockStep clockStep = AdvanceHighWaterClock(sbInitialized, sHighWaterElapsedTime, elapsedTime);
 	if (gbGraphicsPinned)
 	{
 		sfWaterFftTime = 0.0;
 	}
 	else
 	{
-		sfWaterFftTime += static_cast<double>(deltaTime.count()) * static_cast<double>(gWaterMediumTimeScale.mfCurrent);
+		sfWaterFftTime += clockStep.fDeltaSeconds * static_cast<double>(gWaterMediumTimeScale.mfCurrent);
 	}
 }
 

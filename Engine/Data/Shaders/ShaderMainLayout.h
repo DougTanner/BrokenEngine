@@ -38,6 +38,11 @@ struct MainLayout
 	// carries the CPU-precomputed foam compression coefficient (steepness * wavenumber * raw amplitude).
 	float fWaterLowAmplitudeScale INIT;
 	float fWaterMediumAmplitudeScale INIT;
+	float fWaterBeachAmplitudeScale INIT; // Framing/quality/Nyquist amplitude scale for beach displacement (WaterDisplacement.comp, Water.vert)
+	float fWaterActiveQuadSizeInverse INIT; // 1 / max(dx, dy) for WaterDisplacement.comp beach Nyquist filtering (0 when inactive)
+	float fWaterBeachMaximumHorizontalDisplacement INIT; // 0.45 * (dx * dy) / hypot(dx, dy): strictly below half the minimum right-triangle altitude so beach displacement cannot fold quads
+	vec2 f2WaterBeachNormalHalfStepUv INIT; // (0.5 / iWaterActiveQuadX, 0.5 / iWaterActiveQuadY): half of a 1-quad UV span for WaterDisplacement.comp beach finite differences
+	vec2 f2WaterBeachNormalSpanInverse INIT; // (1 / dx, 1 / dy): reciprocal 1-quad world span for WaterDisplacement.comp beach normal derivatives
 	float fWaterMediumNormalBlend INIT; // 0 = normal textures, 1 = medium FFT wave normals (Water.frag, WaterSpecular.h)
 
 	// 3-cascade GPU FFT medium-wave parameters (WaterFft*.comp, WaterDisplacement.comp, Water.frag).

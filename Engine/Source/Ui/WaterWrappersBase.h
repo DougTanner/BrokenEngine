@@ -16,8 +16,9 @@ inline std::vector<int64_t> TextureIndices(int64_t iCount)
 // Isolation
 inline Wrapper gWaterDisableLowWaves(false);
 inline Wrapper gWaterDisableMediumWaves(false);
+inline Wrapper gWaterDisableBeachWaves(false);
 inline Wrapper gWaterDisableNormalTextures(false);
-inline Wrapper gWaterMediumNormalBlend(0.7f, 0.0f, 1.0f);
+inline Wrapper gWaterMediumNormalBlend(0.8f, 0.0f, 1.0f);
 
 // Specular - Normals (per-sample row layout: chevron | size | weight-min | weight-max | rotation | speed-min | speed-max | speed-direction | patch-blend)
 // Water normal map atlas: 3 weighted samples each indexed into TextureManager::kpWaterNormalCrcs.
@@ -52,33 +53,33 @@ inline Wrapper gWaterDepthReflectionFeather(0.05f, 0.001f, 0.1f);
 inline Wrapper gWaterWaveNormalBlend(0.8f, 0.0f, 1.0f);
 
 // Specular - Skybox
-inline Wrapper gLightingWaterSkyboxSunBiasSunrise(1.2f, 0.0f, 4.0f);
-inline Wrapper gLightingWaterSkyboxSunBiasNoon(0.3f, 0.0f, 4.0f);
-inline Wrapper gLightingWaterSkyboxNormalBlendWave(0.5f, 0.0f, 1.0f);
-inline Wrapper gLightingWaterSkyboxIntensity(0.000240f, 0.0001f, 0.0005f);
-inline Wrapper gLightingWaterSkyboxAdd(1.5f, 0.0f, 4.0f);
+inline Wrapper gLightingWaterSkyboxSunBiasSunrise(1.5f, 0.0f, 4.0f);
+inline Wrapper gLightingWaterSkyboxSunBiasNoon(2.0f, 0.0f, 4.0f);
+inline Wrapper gLightingWaterSkyboxNormalBlendWave(0.1f, 0.0f, 1.0f);
+inline Wrapper gLightingWaterSkyboxIntensity(0.000220f, 0.0001f, 0.0005f);
+inline Wrapper gLightingWaterSkyboxAdd(1.0f, 0.0f, 4.0f);
 
-inline Wrapper gLightingWaterSkyboxOne(2'800.0f, 0.0f, 10'000.0f);
-inline Wrapper gLightingWaterSkyboxOneSunrise(4'200.0f, 0.0f, 10'000.0f);
+inline Wrapper gLightingWaterSkyboxOne(4'000.0f, 0.0f, 10'000.0f);
+inline Wrapper gLightingWaterSkyboxOneSunrise(5'000.0f, 0.0f, 10'000.0f);
 inline Wrapper gLightingWaterSkyboxOneNight(550.0f, 0.0f, 10'000.0f);
-inline Wrapper gLightingWaterSkyboxOnePower(100.0f, 50.0f, 400.0f);
+inline Wrapper gLightingWaterSkyboxOnePower(200.0f, 50.0f, 400.0f);
 inline Wrapper gLightingWaterSkyboxOneNormalSoftenSunrise(0.55f, 0.0f, 1.0f);
-inline Wrapper gLightingWaterSkyboxOneNormalSoftenNoon(0.5f, 0.0f, 1.0f);
+inline Wrapper gLightingWaterSkyboxOneNormalSoftenNoon(0.55f, 0.0f, 1.0f);
 
-inline Wrapper gLightingWaterSkyboxTwo(1'000.0f, 0.0f, 5'000.0f);
-inline Wrapper gLightingWaterSkyboxTwoSunrise(400.0f, 0.0f, 5'000.0f);
+inline Wrapper gLightingWaterSkyboxTwo(900.0f, 0.0f, 5'000.0f);
+inline Wrapper gLightingWaterSkyboxTwoSunrise(2'000.0f, 0.0f, 5'000.0f);
 inline Wrapper gLightingWaterSkyboxTwoNight(500.0f, 0.0f, 5'000.0f);
-inline Wrapper gLightingWaterSkyboxTwoPower(25.035f, 1.0f, 100.0f);
+inline Wrapper gLightingWaterSkyboxTwoPower(40.0f, 1.0f, 100.0f);
 inline Wrapper gLightingWaterSkyboxTwoNormalSoftenSunrise(0.5f, 0.0f, 1.0f);
 inline Wrapper gLightingWaterSkyboxTwoNormalSoftenNoon(1.0f, 0.0f, 1.0f);
 
-inline Wrapper gLightingWaterSkyboxThree(450.0f, 1.0f, 800.0f);
-inline Wrapper gLightingWaterSkyboxThreeSunrise(850.0f, 1.0f, 1'600.0f);
+inline Wrapper gLightingWaterSkyboxThree(400.0f, 1.0f, 800.0f);
+inline Wrapper gLightingWaterSkyboxThreeSunrise(1'000.0f, 1.0f, 1'600.0f);
 inline Wrapper gLightingWaterSkyboxThreeNight(1'600.0f, 1.0f, 1'600.0f);
-inline Wrapper gLightingWaterSkyboxThreePower(0.6f, 0.6f, 2.0f);
-inline Wrapper gLightingWaterSkyboxThreeNormalSoftenSunrise(0.45f, 0.0f, 1.0f);
-inline Wrapper gLightingWaterSkyboxThreeNormalSoftenNoon(0.0f, 0.0f, 1.0f);
-inline Wrapper gLightingWaterSkyboxLevelOfDetail(5.5f, 0.0f, 10.0f);
+inline Wrapper gLightingWaterSkyboxThreePower(2.0f, 0.6f, 2.0f);
+inline Wrapper gLightingWaterSkyboxThreeNormalSoftenSunrise(0.4f, 0.0f, 1.0f);
+inline Wrapper gLightingWaterSkyboxThreeNormalSoftenNoon(0.5f, 0.0f, 1.0f);
+inline Wrapper gLightingWaterSkyboxLevelOfDetail(3.0f, 0.0f, 10.0f);
 
 // Specular - Skybox One Sampling
 inline Wrapper gWaterSkyboxOneSampleCount(2, std::ranges::to<std::vector<int32_t>>(std::views::iota(1, shaders::kiMaxWaterSkyboxOneSampleOffsets + 2)));
@@ -89,7 +90,7 @@ inline Wrapper gWaterSkyboxOneSampleBlend(1.0f, 0.0f, 1.0f);
 inline Wrapper gWaterHeightDarkenTop(0.05f, -0.1f, 0.05f);
 inline Wrapper gWaterHeightDarkenBottom(-0.1f, -0.5f, 0.0f);
 inline Wrapper gWaterHeightDarkenTarget(1.0f, 0.0f, 2.0f);
-inline Wrapper gWaterHeightDarkenLighting(0.1f, 0.0f, 1.0f);
+inline Wrapper gWaterHeightDarkenLighting(0.0f, 0.0f, 1.0f);
 
 // Low frequency waves
 inline Wrapper gWaterLowCount(31i64, std::vector<int64_t> {15, 31, 63, 127, 255});
@@ -107,33 +108,33 @@ inline Wrapper gWaterLowAmplitudeFadeStart(100.0f, 0.0f, 1'200.0f);
 inline Wrapper gWaterLowAmplitudeFadeEnd(800.0f, 0.0f, 1'200.0f);
 
 // Medium frequency waves (3-cascade GPU FFT)
-inline Wrapper gWaterMediumWindSpeed(16.0f, 0.0f, 16.0f);
+inline Wrapper gWaterMediumWindSpeed(10.0f, 0.0f, 16.0f);
 inline Wrapper gWaterMediumWindDirectionDegrees(0.0f, 0.0f, 360.0f);
 inline Wrapper gWaterMediumFetch(128'000.0f, 1.0f, 128'000.0f);
 inline Wrapper gWaterMediumWaterDepth(500.0f, 1.0f, 2'000.0f);
 inline Wrapper gWaterMediumSwell(1.0f, 0.0f, 2.0f);
-inline Wrapper gWaterMediumDirectionalSpread(1.0f, 0.0f, 1.0f); // Normalized blend to isotropic in WaterFftSpectrum.comp; >1 produces negative energy.
+inline Wrapper gWaterMediumDirectionalSpread(0.7f, 0.0f, 1.0f); // Normalized blend to isotropic in WaterFftSpectrum.comp; >1 produces negative energy.
 inline Wrapper gWaterMediumShortWaveDamping(0.0f, 0.0f, 0.25f);
 
-inline Wrapper gWaterMediumTimeScale(0.1f, 0.0f, 0.25f);
+inline Wrapper gWaterMediumTimeScale(0.11f, 0.0f, 0.25f);
 inline Wrapper gWaterMediumChoppiness(16.0f, 0.0f, 32.0f);
-inline Wrapper gWaterMediumAsymmetrySkew(8.0f, 0.0f, 16.0f);
-inline Wrapper gWaterMediumAmplitudeScale(0.5f, 0.0f, 1.0f);
+inline Wrapper gWaterMediumAsymmetrySkew(16.0f, 0.0f, 32.0f);
+inline Wrapper gWaterMediumAmplitudeScale(0.3f, 0.0f, 1.0f);
 
 inline Wrapper gWaterMediumCascadeTwoEnabled(true);
-inline Wrapper gWaterMediumCascadeZeroResolution(256i64, std::vector<int64_t> {32, 64, 128, 256});
-inline Wrapper gWaterMediumCascadeOneResolution(256i64, std::vector<int64_t> {32, 64, 128, 256});
-inline Wrapper gWaterMediumCascadeTwoResolution(256i64, std::vector<int64_t> {32, 64, 128, 256});
+inline Wrapper gWaterMediumCascadeZeroResolution(256i64, std::vector<int64_t> {32, 64, 128, 256,});
+inline Wrapper gWaterMediumCascadeOneResolution(128i64, std::vector<int64_t> {32, 64, 128, 256});
+inline Wrapper gWaterMediumCascadeTwoResolution(64i64, std::vector<int64_t> {32, 64, 128, 256});
 inline Wrapper gWaterMediumCascadeZeroSize(4.0f, 1.0f, 10.0f);
-inline Wrapper gWaterMediumCascadeOneSize(11.0f, 7.0f, 20.0f);
-inline Wrapper gWaterMediumCascadeTwoSize(14.0f, 10.0f, 30.0f);
-inline Wrapper gWaterMediumCascadeZeroWeight(0.3f, 0.0f, 0.5f);
+inline Wrapper gWaterMediumCascadeOneSize(20.0f, 7.0f, 20.0f);
+inline Wrapper gWaterMediumCascadeTwoSize(15.0f, 10.0f, 30.0f);
+inline Wrapper gWaterMediumCascadeZeroWeight(0.35f, 0.0f, 0.5f);
 inline Wrapper gWaterMediumCascadeOneWeight(0.25f, 0.0f, 0.5f);
-inline Wrapper gWaterMediumCascadeTwoWeight(0.1f, 0.0f, 0.5f);
+inline Wrapper gWaterMediumCascadeTwoWeight(0.2f, 0.0f, 0.5f);
 
 // Camera-height fade for medium-frequency wave amplitudes (independent of low). Same start/end convention as low.
 inline Wrapper gWaterMediumAmplitudeFadeStart(100.0f, 0.0f, 600.0f);
-inline Wrapper gWaterMediumAmplitudeFadeEnd(500.0f, 0.0f, 1'500.0f);
+inline Wrapper gWaterMediumAmplitudeFadeEnd(1000.0f, 0.0f, 1'500.0f);
 
 // Depth
 inline Wrapper gWaterTerrainHeight(3.5f, 1.0f, 8.0f);
@@ -158,12 +159,27 @@ inline Wrapper gWaterColorNoisePatchBlend(1.0f, 0.0f, 1.0f);
 
 // Beach
 inline Wrapper gWaterBreakStartDepth(0.0f, 0.0f, 5.0f);
-inline Wrapper gWaterBreakEndDepth(3.0f, 0.1f, 50.0f);
-inline Wrapper gWaterBreakBlendCurve(0.4f, 0.05f, 1.0f);
-inline Wrapper gWaterMediumShoreSoftness(0.5f, 0.0f, 1.0f);
-inline Wrapper gLightingWaterSkyboxOneBeachReduction(0.4f, 0.0f, 1.0f);
+inline Wrapper gWaterBreakEndDepth(0.1f, 0.1f, 50.0f);
+inline Wrapper gWaterBreakBlendCurve(0.564241f, 0.05f, 1.0f);
+inline Wrapper gWaterMediumShoreSoftness(0.390547f, 0.0f, 1.0f);
+inline Wrapper gLightingWaterSkyboxOneBeachReduction(0.0f, 0.0f, 1.0f);
 inline Wrapper gLightingWaterSkyboxTwoBeachReduction(0.0f, 0.0f, 1.0f);
 inline Wrapper gLightingWaterSkyboxThreeBeachReduction(0.0f, 0.0f, 1.0f);
+inline Wrapper gWaterBeachWaveAmplitude(0.011344f, 0.0f, 0.6f);
+inline Wrapper gWaterBeachWavelengthOffshore(40.0f, 4.0f, 40.0f);
+inline Wrapper gWaterBeachWavelengthNearshore(2.0f, 2.0f, 20.0f);
+inline Wrapper gWaterBeachSteepness(0.341543f, 0.0f, 0.65f); // Capped <= 0.65 so shoaling crests cannot self-fold.
+inline Wrapper gWaterBeachWaveSpeed(2.096517f, 0.0f, 4.0f);
+inline Wrapper gWaterBeachSetSpeed(1.021144f, 0.0f, 2.0f);
+inline Wrapper gWaterBeachNoiseFrequency(0.136835f, 0.005f, 0.15f);
+inline Wrapper gWaterBeachAmplitudeFadeStart(0.0f, 0.0f, 1'200.0f);
+inline Wrapper gWaterBeachAmplitudeFadeEnd(1'200.0f, 0.0f, 1'200.0f);
+inline Wrapper gWaterBeachSwashSpeed(3.0f, 0.0f, 3.0f);
+inline Wrapper gWaterBeachSwashInlandReach(1.529851f, 0.0f, -common::kfShoreSdfMinInlandMeters);
+inline Wrapper gWaterBeachSwashFoamStrength(0.367537f, 0.0f, 1.5f);
+inline Wrapper gWaterBeachBreakerFoamStrength(0.807836f, 0.0f, 1.5f);
+inline Wrapper gWaterBeachBreakerOffshoreEnd(7.987562f, 2.0f, common::kfShoreSdfMaxMeters);
+inline Wrapper gWaterBeachSurfFoamEmission(0.705224f, 0.0f, 3.0f);
 
 // Foam
 inline Wrapper gWaterFoamEnabled(true); // checkbox, not slider-mapped
@@ -175,10 +191,10 @@ inline Wrapper gWaterFoamHalfLife(2.0f, 0.1f, 4.0f);
 inline Wrapper gWaterFoamTextureIndex(5i64, TextureIndices(shaders::kiWaterFoamTextureCount));
 
 inline Wrapper gWaterFoamTextureTileSize(16.0f, 1.0f, 32.0f);
-inline Wrapper gWaterFoamTextureStrength(1.2f, 0.0f, 2.0f);
+inline Wrapper gWaterFoamTextureStrength(1.8f, 0.0f, 2.0f);
 inline Wrapper gWaterFoamTexturePatchBlend(0.75f, 0.0f, 1.0f);
 inline Wrapper gWaterFoamEdgeSoftness(0.6f, 0.1f, 1.0f); // Positive lower bound keeps Water.frag smoothstep edges strictly ordered.
-inline Wrapper gWaterFoamErosionCurve(0.4f, 0.3f, 1.0f); // Positive lower bound keeps Water.frag pow(fCoverage, ...) defined at zero.
+inline Wrapper gWaterFoamErosionCurve(0.3f, 0.3f, 1.0f); // Positive lower bound keeps Water.frag pow(fCoverage, ...) defined at zero.
 inline Wrapper gWaterFoamDistanceSoften(1.009950f, 0.0f, 4.0f);
 inline Wrapper gWaterFoamBreakupTextureIndex(0i64, TextureIndices(shaders::kiWaterFoamBreakupTextureCount));
 
@@ -193,15 +209,15 @@ inline Wrapper gWaterFoamGenerationFadeStart(100.0f, 0.0f, 1'200.0f);
 inline Wrapper gWaterFoamGenerationFadeEnd(1'200.0f, 0.0f, 1'200.0f);
 
 // Break Repetition
-inline Wrapper gPatchWeightThreshold(0.4f, 0.0f, 1.0f); // MakePatchTriangle caps the subtracted threshold below the largest normalized cube, so the excess sum stays positive.
+inline Wrapper gPatchWeightThreshold(0.5f, 0.0f, 1.0f); // MakePatchTriangle caps the subtracted threshold below the largest normalized cube, so the excess sum stays positive.
 inline Wrapper gWaterNormalPatchBlendOneEnabled(true);
 inline Wrapper gWaterNormalPatchBlendTwoEnabled(false);
 inline Wrapper gWaterNormalPatchBlendThreeEnabled(false);
 inline Wrapper gWaterColorNoisePatchBlendEnabled(false);
 inline Wrapper gWaterFoamTexturePatchBlendEnabled(true);
 inline Wrapper gWaterFoamBreakupPatchBlendEnabled(true);
-inline Wrapper gWaterFoamSpawnNoisePatchBlendEnabled(true);
-inline Wrapper gWaterNormalExtraSamplePatchBlendEnabled(true);
+inline Wrapper gWaterFoamSpawnNoisePatchBlendEnabled(false);
+inline Wrapper gWaterNormalExtraSamplePatchBlendEnabled(false);
 
 } // namespace engine
 

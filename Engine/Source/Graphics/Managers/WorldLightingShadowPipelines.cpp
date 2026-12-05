@@ -272,11 +272,12 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 			// Bindless per-island material masks use set=1 binding=20; packed RGBA stores Rock/Sand/Snow/Flow. The masks follow the SSBO so fragment
 			// bindings 9..18 and the Terrain.vert SSBO at 19 stay fixed.
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerClamp, DescriptorFlags::kBindlessArrayConsumer}, .iCount = shaders::kiMaxIslands, .ppTextures = gpTextureManager->mRenderTargetTextures.mMasksTextures.data()}, // set=1 binding 20 (masks)
-			// The R16_SFLOAT per-island heightmaps occupy set=1 binding=21 after masks at 20, preserving bindings 0..20.
-			// Terrain.vert samples island-local UVs and sinks vertices below the island's own zero-out threshold to the sea floor,
-			// preventing an overlapping island's MAX-composite height from lifting submerged mesh. Sharing the prepasses' array
-			// lets per-slot RegisterTextureBinding and eviction update this binding.
-			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerElevation, DescriptorFlags::kBindlessArrayConsumer}, .iCount = shaders::kiMaxIslands, .ppTextures = gpTextureManager->mRenderTargetTextures.mElevationTextures.data()}, // set=1 binding 21 (Terrain.vert own-heightmap sink)
+			// The kVkFormatTerrainElevationSdf per-island heightmaps occupy kiTerrainBindingOwnHeightmap (set=1) after masks at 20.
+			// Terrain.vert sinks vertices below the island's own zero-out threshold to the sea floor, and Terrain.frag reads
+			// per-fragment own elevation for grass/soil classification, the land gate, and rock normal UV offset. Sharing the
+			// prepasses' array lets per-slot RegisterTextureBinding and eviction update this binding.
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerElevation, DescriptorFlags::kBindlessArrayConsumer}, .iCount = shaders::kiMaxIslands, .iExplicitBinding = shaders::kiTerrainBindingOwnHeightmap, .ppTextures = gpTextureManager->mRenderTargetTextures.mElevationTextures.data()}, // ownHeightmapSamplers
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .iExplicitBinding = shaders::kiTerrainBindingNoise, .textureCrc = data::kTexturesWaterBC4NoisepngCrc}, // noiseTextureSampler
 		},
 	});
 

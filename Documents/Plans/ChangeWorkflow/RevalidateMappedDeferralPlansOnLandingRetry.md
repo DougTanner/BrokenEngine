@@ -6,7 +6,7 @@
 `/finalize-changes` permits a deferred acceptance criterion or a filed review
 finding to map to an existing unchanged tracked Plan verified as a regular file
 (`100644`/`100755`) in the owning repository during preparation
-(`.agents/skills/finalize-changes/references/landing-acceptance-table.md:90-107`,
+(`.agents/skills/finalize-changes/references/landing-acceptance-table.md:88-99,103-106`,
 `.agents/skills/create-follow-up-plans/references/worker.md:24-30`). Three
 post-preparation paths can rebase onto an upstream (or advance while an
 out-of-set owning repository's primary tip moves) that deleted or replaced an
@@ -14,18 +14,18 @@ unchanged mapped Plan without re-verifying that the mapped path is still a
 regular-file tree entry (`100644` or `100755`) in the owning repository:
 
 1. **Engine post-confirmation rebase retry**:
-   `.agents/skills/finalize-changes/scripts/Invoke-FinalizeLanding.ps1:952-980`
+   `.agents/skills/finalize-changes/scripts/Invoke-FinalizeLanding.ps1:974-1005`
    performs at most one internal `Invoke-FinalizeVerifiedRebase` onto a newly
    advanced primary tip and retries `Invoke-LandingAdvanceAttempt`. That retry
    rechecks patch identity (`Invoke-FinalizeVerifiedRebase`), generated-history
    isolation (`Assert-NoHistorySourceChanges`), and review-round coverage
-   (`Assert-LandingReviewRoundCoverage`, lines 714-730), without checking
+   (`Assert-LandingReviewRoundCoverage`, lines 739-755), without checking
    whether unchanged mapped engine Plans remain regular files in
    `$script:LandingCommit` (or, on engine-only landings where
    `Invoke-FinalizePrivateProject.ps1` does not run, whether unchanged mapped
    private Plans remain regular files at their owning primary tip).
 2. **Private-project rebase before batch advance**:
-   `.agents/skills/finalize-changes/scripts/Invoke-FinalizePrivateProject.ps1:456-470,489-496,551-586`
+   `.agents/skills/finalize-changes/scripts/Invoke-FinalizePrivateProject.ps1:440-470,489-496,551-586`
    rebases pending private-project clones onto moved upstreams via
    `Invoke-FinalizeVerifiedRebase`, checks combined review-round coverage
    (`Test-ReviewRoundCoverage`), and advances each primary checkout, without
@@ -35,7 +35,7 @@ regular-file tree entry (`100644` or `100755`) in the owning repository:
    `Invoke-FinalizeLanding.ps1` does not run, whether unchanged mapped engine
    Plans remain regular files at engine primary tip.
 3. **Clean overlap recovery**:
-   `.agents/skills/finalize-changes/references/worker.md:367-373` re-runs only
+   `.agents/skills/finalize-changes/references/worker.md:366-376` re-runs only
    changed-region acceptance rows after a clean overlap rebase once the full
    table exists, leaving unchanged mapped deferral Plan rows with stale
    pre-rebase evidence if primary deleted or replaced the mapped Plan before
@@ -70,7 +70,7 @@ review-round coverage semantics):
    - If any supplied path is absent or not mode `100644`/`100755`, restore the
      session branch to `$ApprovedSessionCommit` when
      `$script:LandingCommit -cne $ApprovedSessionCommit` (matching
-     `Assert-LandingReviewRoundCoverage` at lines 725-729) and throw a
+     `Assert-LandingReviewRoundCoverage` at lines 750-753) and throw a
      structured landing refusal (`recovery` disposition) naming the missing
      Plan path.
 2. In `.agents/skills/finalize-changes/scripts/Invoke-FinalizePrivateProject.ps1`:
@@ -79,7 +79,7 @@ review-round coverage semantics):
      `Projects/<Project>/Documents/Plans/...` paths and, on private-only
      landings where `Invoke-FinalizeLanding.ps1` does not run, engine
      `Documents/Plans/...` paths.
-   - After the private-project rebase loop (lines 456-470) and alongside
+   - After the private-project rebase loop (lines 440-470) and alongside
      `Test-ReviewRoundCoverage` (line 489), before creating the batch marker or
      advancing any primary checkout (lines 510-586), verify each supplied path
      via `git ls-tree <rev> -- <repo-relative-path>` reporting mode `100644` or
@@ -108,7 +108,7 @@ review-round coverage semantics):
      `Invoke-FinalizePrivateProject.ps1 -Land` on private-only landings),
      treating a missing-Plan refusal from either script as a blocked deferral
      requiring recovery before landing.
-   - In `worker.md` (`## Recovery`, clean overlap recovery at lines 367-373),
+   - In `worker.md` (`## Recovery`, clean overlap recovery at lines 366-376),
      require rechecking every mapped deferral Plan (changed or unchanged) via
      `git ls-tree <rev> -- <path>` (mode `100644` or `100755`) in its owning
      repository against the refreshed candidate (or primary tip when that repo

@@ -1,13 +1,7 @@
 # Repairs a session branch in place after the primary branch was rewritten under it: replays the
 # session's own commits onto the new primary tip and updates the worktree's recorded session
 # baseline in Git worktree config. Run it from the session worktree root.
-# -Advance -Baseline <session baseline> advances a session when primary moved past or was rewritten
-# under it, or when a private project upstream moved past it: when the session branch is behind, it
-# validates -Baseline against the merge base or primary's reflog --fork-point before moving any
-# repository, then fast-forwards the clones first; the step script's sync row is its caller. In both
-# modes a replay that stops on a conflict stays in progress, and rerunning the same command after
-# resolving and staging the conflicted paths finishes it. Contract:
-# .agents/references/session-fork-point-repair.md.
+# Contract: .agents/references/session-fork-point-repair.md.
 [CmdletBinding(DefaultParameterSetName = 'Repair')]
 param(
 	[Parameter(Mandatory, ParameterSetName = 'Advance')][switch] $Advance,
@@ -89,11 +83,7 @@ if ($Advance) {
 			Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "-Baseline '$Baseline' could not be resolved as a commit, so the session's fork point is unproven and nothing was changed." $context -Baseline $unchanged
 		}
 		$orphaned = $context.OrphanedBaseline
-		$configuredOrphaned = $false
-		if (-not [string]::IsNullOrEmpty($orphaned)) {
-			& git -C $worktree merge-base --is-ancestor $orphaned HEAD
-			$configuredOrphaned = $LASTEXITCODE -eq 0
-		}
+		$configuredOrphaned = -not [string]::IsNullOrEmpty($orphaned)
 		if ($hasMergeBase -and $resolved -ceq $mergeBase -and -not $configuredOrphaned) { $forkPoint = $resolved }
 		else {
 			if ($resolved -cne $mergeBase) {
@@ -198,10 +188,6 @@ else {
 	# The replay starts only from the recorded baseline, the fork point this repair trusts.
 	$forkPoint = $context.OrphanedBaseline
 	$unchanged = $null
-	if ($null -ne $forkPoint) {
-		& git -C $context.Worktree merge-base --is-ancestor $forkPoint HEAD
-		if ($LASTEXITCODE -ne 0) { $forkPoint = $null }
-	}
 	if ($null -eq $forkPoint) {
 		Complete-ForkPointRepair 2 'blocked' 'fork-point.not-recoverable' "No recorded session baseline is both off the history of primary tip $($context.PrimaryTip) and on the history of HEAD, so the session's fork point is unrecoverable and nothing was changed." $context
 	}

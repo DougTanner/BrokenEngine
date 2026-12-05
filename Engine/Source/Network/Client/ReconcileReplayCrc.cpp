@@ -12,15 +12,18 @@ namespace engine
 
 int64_t FindSnapshotIndex(const engine::Cell& rCell, int64_t iTick)
 {
-	for (int64_t i = 0; i < rCell.iSnapshotCount; ++i)
+	int64_t iHeadTick = rCell.ppSnapshots[rCell.iSnapshotHead]->interpolate.iTick;
+	ASSERT(iTick >= iHeadTick);
+
+	int64_t iOffset = iTick - iHeadTick;
+	if (iOffset >= rCell.iSnapshotCount)
 	{
-		int64_t iPhysical = SnapshotIndex(rCell.iSnapshotHead, i);
-		if (rCell.ppSnapshots[iPhysical] != nullptr && rCell.ppSnapshots[iPhysical]->interpolate.iTick == iTick)
-		{
-			return i;
-		}
+		return -1;
 	}
-	return -1;
+
+	int64_t iPhysical = SnapshotIndex(rCell.iSnapshotHead, iOffset);
+	ASSERT(rCell.ppSnapshots[iPhysical]->interpolate.iTick == iTick);
+	return iOffset;
 }
 
 struct CrcValidateResult

@@ -384,6 +384,7 @@ static int ProcessMain(HINSTANCE hinstance)
 		engine::ShowStartupError("Another instance is already running");
 		return 1;
 	}
+	common::ScopedAsyncLogSink asyncLogSink;
 	auto pUploads = std::make_unique<engine::TextureUploadManager>();
 	std::unique_ptr<engine::FileManager> pFiles;
 	try

@@ -5,7 +5,8 @@
 # never this wrapper's exit code.
 [CmdletBinding()]
 param(
-	[string] $InputPath = ''
+	[string] $InputPath = '',
+	[switch] $AllowOverwrite
 )
 
 $ErrorActionPreference = 'Stop'
@@ -117,6 +118,26 @@ try {
 		Complete-Gaea2Load 1 'error' 'input.not-found' "Terrain file not found: '$resolved'."
 	}
 
+	# Match Python's os.path.splitext(basename)[0]: leading dots are part of the
+	# stem, so '.terrain' yields '.terrain' rather than .NET's empty string.
+	$fileName = [IO.Path]::GetFileName($resolved)
+	$dotIndex = $fileName.LastIndexOf('.')
+	$firstNonDot = 0
+	while ($firstNonDot -lt $fileName.Length -and $fileName[$firstNonDot] -eq '.') { $firstNonDot++ }
+	$baseName = if ($dotIndex -gt $firstNonDot) { $fileName.Substring(0, $dotIndex) } else { $fileName }
+	$outputDirectory = Join-Path $script:RepositoryRoot 'Temp'
+	$result.markdownPath = Join-Path $outputDirectory "$baseName.md"
+	$result.passthroughPath = Join-Path $outputDirectory "$baseName.passthrough.json"
+	if (-not $AllowOverwrite) {
+		$existing = @()
+		if (Test-Path -LiteralPath $result.markdownPath) { $existing += $result.markdownPath }
+		if (Test-Path -LiteralPath $result.passthroughPath) { $existing += $result.passthroughPath }
+		if ($existing.Count -gt 0) {
+			$listed = ($existing | ForEach-Object { "'$_'" }) -join ' and '
+			Complete-Gaea2Load 2 'blocked' 'output.exists' "Output already exists: $listed. Pass -AllowOverwrite to replace the Temp/ pair."
+		}
+	}
+
 	# Version drift is a notice, not a gate: only a failed dispatch (missing
 	# interpreter, wrapper error) stops the load.
 	$probe = Invoke-Gaea2PythonScript 'check_gaea_version.py' @()
@@ -160,16 +181,6 @@ try {
 		Complete-Gaea2Load 1 'error' 'load.failed' $load.message
 	}
 
-	# Match Python's os.path.splitext(basename)[0]: leading dots are part of the
-	# stem, so '.terrain' yields '.terrain' rather than .NET's empty string.
-	$fileName = [IO.Path]::GetFileName($resolved)
-	$dotIndex = $fileName.LastIndexOf('.')
-	$firstNonDot = 0
-	while ($firstNonDot -lt $fileName.Length -and $fileName[$firstNonDot] -eq '.') { $firstNonDot++ }
-	$baseName = if ($dotIndex -gt $firstNonDot) { $fileName.Substring(0, $dotIndex) } else { $fileName }
-	$outputDirectory = Join-Path $script:RepositoryRoot 'Temp'
-	$result.markdownPath = Join-Path $outputDirectory "$baseName.md"
-	$result.passthroughPath = Join-Path $outputDirectory "$baseName.passthrough.json"
 	if (-not (Test-Path -LiteralPath $result.markdownPath -PathType Leaf) -or -not (Test-Path -LiteralPath $result.passthroughPath -PathType Leaf)) {
 		Complete-Gaea2Load 1 'error' 'load.output-missing' "The loader reported success but did not write '$($result.markdownPath)' and its sidecar."
 	}

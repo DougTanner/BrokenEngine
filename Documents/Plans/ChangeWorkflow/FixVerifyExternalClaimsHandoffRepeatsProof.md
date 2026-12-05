@@ -22,12 +22,13 @@ handoff:
   repeating the propositions.
 
 Observed shape in the current tree (a hypothesis for the fix session to
-confirm, not a proven root cause): `.agents/skills/verify-external-claims/SKILL.md`
-`## Handoff` requires each `Per-proposition verdicts` row to carry the
-`<exact proposition>`, which the brief already supplied under its claim ID
-(`## Inputs`), and each `Sources` row to carry the decisive quotation, so a
-claim's text and proof can appear in both rows. The shared cap and overflow
-rule are in `.agents/references/subagent-handoff.md` `## Handoffs`.
+confirm, not a proven root cause):
+`.agents/skills/verify-external-claims/SKILL.md` `## Handoff` (`:50`) requires
+each `Per-proposition verdicts` row to carry the `<exact proposition>`, which
+the brief already supplied under its claim ID (`## Inputs`). The decisive quotations are already kept once, in `Sources`
+(`SKILL.md:57-59`, unchanged since `8a0143c72`), so the duplicate the row form
+enforces is the proposition alone. The shared cap and overflow rule are in
+`.agents/references/subagent-handoff.md` `## Handoffs`.
 
 Session provenance (machine-local; not reproducible after cleanup). The Client
 through Worktree fields name the session that observed the friction — the
@@ -72,7 +73,9 @@ The author recommends, pending that root-cause check, keying each
 `Per-proposition verdicts` row to the brief's claim ID with its verdict and
 direct implication, without restating the proposition, and keeping each
 decisive quotation once in its `Sources` row, because all three incidents
-bounded the handoff that way.
+bounded the handoff that way. A claim ID the brief never supplied keeps its
+proposition: `references/worker.md:12-14` (step 2) splits a compound
+proposition into suffixed IDs, and main cannot resolve those from the brief.
 
 ## Critical files
 - `.agents/skills/verify-external-claims/SKILL.md`

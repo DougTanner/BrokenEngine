@@ -104,12 +104,14 @@ may feed simulation state.
 - Every latch assumes its entry point runs exactly once per frame. Hosts invoke
   `RenderWaterMain` in `WaterUniforms.cpp` once per frame from their
   water-rendering path to publish Main water data (with `PopulateWaves` owning
-  wave parameters). Main low-wave phases use the supplied elapsed time; water's
-  reduced-time accumulation stays on the Global publication path
-  (`PopulateWaterReducedUv`), while FFT-time accumulation
-  (`AdvanceWaterFftTime`) runs in `GameBase::Render` (including frames that skip
-  `RenderGlobal`) and in `PopulateWaterReducedUv` during Global water uniform
-  publication.
+  wave parameters). Main low-wave phases use the supplied double-precision
+  elapsed time; normal-map reduced-time scrolling stays on the Global
+  publication path (`PopulateWaterReducedUv`). `GameBase::Render` advances both
+  `AdvanceWaterFftTime` and `AdvanceWaterBeachTime` before world-render skips
+  (`AdvanceWaterBeachTime` in `WaterUniforms.cpp` owns the rewind-on-skip
+  rationale), and `PopulateWaterReducedUv` also calls `AdvanceWaterBeachTime`
+  (when not yet advanced this frame) and `AdvanceWaterFftTime` during Global
+  publication for hosts such as ModelViewer.
 - The whole day cycle resolves on the CPU in `GlobalUniforms.cpp`: sun and moon
   angle and direction, the piecewise color and ambient ramps, the separate
   night-gate and moon envelopes, and every product of those that more than one
@@ -123,28 +125,33 @@ may feed simulation state.
 ## Precision and History
 
 - Water phase and camera-relative UV origins are computed in `double`, reduced
-  with `std::fmod`, then cast to float. The normal-map scroll integrates its
-  reduced phase from per-frame size, speed, and delta time so tunable changes
-  do not jump; while `gbGraphicsPinned` (`Render.h`) is set,
-  `PopulateWaterReducedUv` holds that phase at zero and publishes a foam
-  texture strength of zero, hiding the foam. Low-frequency Gerstner phase
-  (`PopulateGerstnerBand`, scaled by `gWaterLowTimeScale`) is not integrated, so
-  a tunable change may jump it; medium-frequency FFT time (`AdvanceWaterFftTime`
-  in `WaterFftUniforms.cpp`, scaled by `gWaterMediumTimeScale`) integrates delta
-  time so speed changes do not jump phase. `PopulateWaterFft` owns H0 dirty
-  tracking, uses the allocated FFT sizing in
-  [TextureManager](../Managers/AGENTS.md#texturemanager), publishes inactive
-  cascades under the `MainLayout.pfWaterFftCascadeWeight` contract
+  with `std::fmod`, then cast to float. Normal-map scrolling, beach
+  wave/set/swash phases (`AdvanceWaterBeachTime`), and medium-frequency FFT time
+  (`AdvanceWaterFftTime`, scaled by `gWaterMediumTimeScale`) share
+  `AdvanceHighWaterClock` (`Render.h`, bounded by `kWaterFoamRewindThreshold`,
+  owning step, backstep-hold, and rewind semantics) over
+  `std::chrono::duration<double>` elapsed time, with rewinds also resetting
+  beach phases. All three integrate delta time so tunable changes do not jump;
+  while `gbGraphicsPinned` (`Render.h`) is set, normal-scroll, beach, and FFT
+  phases are pinned (`PopulateWaterReducedUv`, `AdvanceWaterBeachTime`, and
+  `AdvanceWaterFftTime` own the pinned values) and `PopulateWaterReducedUv`
+  hides foam presentation. Low-frequency Gerstner phase (`PopulateGerstnerBand`,
+  scaled by `gWaterLowTimeScale`) is not integrated, so a tunable change may
+  jump it. `PopulateWaterFft` owns H0 dirty tracking, uses the allocated FFT
+  sizing in [TextureManager](../Managers/AGENTS.md#texturemanager), publishes
+  inactive cascades under the `MainLayout.pfWaterFftCascadeWeight` contract
   (`ShaderMainLayout.h`) without ordinary per-frame indirect dispatches, and
   when `WaterMediumAmplitudeFade` returns zero (including zero amplitude scale
   or all-zero active cascade weights) publishes zero
   `fWaterMediumAmplitudeScale`, clears indirect dispatches only for active
   cascades, and preserves pending H0 regeneration; in `LightingUniforms.cpp`,
   that zero fade publishes zero `fWaterMediumNormalBlend`, leaving normal maps
-  active when normal textures are enabled with positive weights. The reductions
-  consume the absolute camera position, rebuilt as a `double` from the camera
-  cell and the camera's local position, so the pattern stays continuous when the
-  camera changes cell.
+  active when normal textures are enabled with positive weights. The camera
+  reductions consume the absolute camera position, rebuilt as a `double` from
+  the camera cell and the camera's local position, so patterns stay continuous
+  when the camera changes cell. Beach noise instead reduces only the axial cell
+  basis terms in `PopulateWaterReducedUv` (with integer/fraction split) while
+  `WaterBeach.h` adds each shader sample's cell-local position.
 - Rotate normal-map camera origins into the shader's pattern space before
   reduction, and preserve integral shader-side wrap multipliers. The stationary
   foam material layers and spawn noise each reduce camera position divided by
@@ -162,22 +169,26 @@ may feed simulation state.
   temporal sampling, and recreation reseeds history from the current area for
   one frame.
 - Water owns foam footprint, time, controls, and reset publication. Graphics
-  Water Foam activates the system only above Low water quality. Inactive foam
-  skips CPU history and foam UV preparation; reactivation resets history with
-  zero delta instead of advancing across the disabled interval. The Tweaks foam
-  checkbox controls presentation only, so retained coverage continues updating
-  while that checkbox hides it. `PopulateWaterFoam` (`WaterUniforms.cpp`) owns
-  foam footprint sizing and snapping (`## Area Roles`). Active foam delta uses
-  `steady_clock` between published updates, including render gaps; it is zero on
-  the reset publication (writing empty coverage before subsequent advancing
-  updates accumulate) and, as with wind, while gameplay is paused (keeping reset
-  history and texels without valid reprojected history empty until resume). First
-  use, recreation,
-  explicit reset (`gbWaterFoamReset`), and simulation-time rewinds more than
+  Water Foam activates retained history only above Low water quality. Inactive
+  retained foam skips CPU history and spawn-noise UV preparation, while foam
+  presentation UVs still prepare whenever beach waves are enabled
+  (`PopulateWaterReducedUv` in `WaterUniforms.cpp`); reactivation resets history
+  with zero delta instead of advancing across the disabled interval. The Tweaks
+  foam checkbox controls presentation only, so retained coverage continues
+  updating while that checkbox hides it. `PopulateWaterFoam`
+  (`WaterUniforms.cpp`) owns foam footprint sizing and snapping
+  (`## Area Roles`). Active foam delta uses `steady_clock` between published
+  updates, including render gaps; it is zero on the reset publication (writing
+  empty coverage before subsequent advancing updates accumulate) and, as with
+  wind, while gameplay is paused (keeping reset history and texels without valid
+  reprojected history empty until resume). First use, recreation, explicit reset
+  (`gbWaterFoamReset`), simulation-time rewinds more than
   `kWaterFoamRewindThreshold` below the highest elapsed time observed since the
-  last reset clear history; ordinary zoom and LOD changes reproject it. Spawn
-  tuning affects new emission without resetting retained coverage. Threshold
-  resolution preserves a positive J range.
+  last reset, and toggling `gWaterDisableBeachWaves` on after an advancing frame
+  could have emitted beach surf foam clear the shared history (including
+  retained open-ocean coverage) with zero delta; ordinary zoom and LOD changes
+  reproject it. Spawn tuning affects new emission without resetting retained
+  coverage. Threshold resolution preserves a positive J range.
 - Each frame that publishes also copies the values
   `PresentationContinuitySnapshot` (`Render.h`) lists into the
   `gPresentationContinuity` snapshot, which only the agent probe reads

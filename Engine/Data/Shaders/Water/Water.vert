@@ -53,13 +53,14 @@ void main()
 		return;
 	}
 
-	// Low quality zeros both visual amplitude scales. Full framing fade, zero slope, or full Nyquist attenuation zeros
-	// the affected band's scale. With both scales zero, the surface stays flat and skips displacement fetches. The
+	// Low quality zeros all visual amplitude scales. Full framing fade, zero slope, or full Nyquist attenuation zeros
+	// the affected band's scale. With all scales zero, the surface stays flat and skips displacement fetches. The
 	// active LOD's quad counts map each vertex to its matching texel.
 	vec3 f3Displacement = vec3(0.0f);
 	float fMediumWeight = 0.0f;
 	vec3 f3WaveNormal = vec3(0.0f, 0.0f, 1.0f);
-	if (mainLayout.fWaterLowAmplitudeScale > 0.0f || mainLayout.fWaterMediumAmplitudeScale > 0.0f)
+	bool bDisplace = mainLayout.fWaterLowAmplitudeScale > 0.0f || mainLayout.fWaterMediumAmplitudeScale > 0.0f || mainLayout.fWaterBeachAmplitudeScale > 0.0f;
+	if (bDisplace)
 	{
 		ivec2 i2Grid = ivec2(round(f2InTexcoord * vec2(mainLayout.iWaterActiveQuadX, mainLayout.iWaterActiveQuadY)));
 		vec4 f4Displacement = texelFetch(displacementTextureSampler, i2Grid, 0);
@@ -70,11 +71,20 @@ void main()
 
 	f3OutPosition = vec3(f2OutInitialPosition + f3Displacement.xy, f3Displacement.z);
 	fOutMediumWeight = fMediumWeight;
-	f3OutNormal = f3WaveNormal; // unblended unit low-wave-only normal; Water.frag composes FFT slopes and applies fWaterWaveNormalBlend
+	f3OutNormal = f3WaveNormal; // unblended combined beach + low-wave unit normal; Water.frag composes FFT slopes and applies fWaterWaveNormalBlend
 
 	f3OutPosition.xy += vec2(globalLayout.fWaterOriginX, globalLayout.fWaterOriginY);
 
-	if (fTerrainElevation >= -globalLayout.fWaterTerrainHeight)
+	if (globalLayout.iWaterBeachEnabled != 0 && bDisplace)
+	{
+		float fDisplacedTerrainElevation = textureLod(elevationTextureSampler, WorldToVisibleArea(vec3(f3OutPosition.xy, 0.0f), globalLayout.visibleAreaToUv), 0.0f).x;
+		if (fDisplacedTerrainElevation >= -globalLayout.fWaterTerrainHeight)
+		{
+			f3OutPosition.z *= clamp(-fDisplacedTerrainElevation / globalLayout.fWaterTerrainHeight, 0.0f, 1.0f);
+		}
+		f3OutPosition.z = max(f3OutPosition.z, min(0.0f, 0.85f * fDisplacedTerrainElevation));
+	}
+	else if (fTerrainElevation >= -globalLayout.fWaterTerrainHeight)
 	{
 		f3OutPosition.z *= -fTerrainElevation / globalLayout.fWaterTerrainHeight;
 	}

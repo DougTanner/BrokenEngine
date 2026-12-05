@@ -261,7 +261,7 @@ static void EndFrameInterpolateRender(int64_t iCommandBuffer)
 	game::FrameInterpolate::EndRender(iCommandBuffer);
 }
 
-void RenderFrameMain(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates, const std::vector<GridCoord>& rActiveCoordinates, GridCoord cameraCoordinate, std::chrono::duration<float> currentTime)
+void RenderFrameMain(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates, const std::vector<GridCoord>& rActiveCoordinates, GridCoord cameraCoordinate, std::chrono::duration<double> currentTime)
 {
 	shaders::MainLayout& rMainLayout = *reinterpret_cast<shaders::MainLayout*>(&gpBufferManager->mMainLayoutUniformBuffers.at(iCommandBuffer).mpMappedMemory[0]);
 	RenderWaterMain(iCommandBuffer, currentTime);

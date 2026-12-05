@@ -11,7 +11,7 @@ namespace common
 inline constexpr const char* kpcLogCategoryNames[] = {"Default", "Temp", "Audio", "Graphics", "Loading", "NavData", "Network", "Input", "Replay"};
 static_assert(std::size(kpcLogCategoryNames) == kiLogCategoryCount, "kpcLogCategoryNames out of sync with LogCategory");
 
-// Nonzero while LogWrite emits its OutputDebugString, so the vectored exception handler does not re-log the engine's own debug string
+// Nonzero while the log sink emits OutputDebugString, so the vectored exception handler does not re-log the engine's own debug string
 inline constinit std::atomic<int64_t> giMyOutputDebugString = 0;
 static_assert(decltype(giMyOutputDebugString)::is_always_lock_free);
 
@@ -114,13 +114,33 @@ inline constinit std::atomic<LogLevel> gpeLogRuntimeLevels[kiLogCategoryCount]
 static_assert(std::size(gpeLogRuntimeLevels) == kiLogCategoryCount, "gpeLogRuntimeLevels out of sync with LogCategory");
 void SetLogRuntimeLevel(LogCategory eCategory, LogLevel eLevel);
 
-// Whole-stream log-file sink — opened once from startup (--log-file). LogWrite tees each emitted line here under
-// the log mutex. Distinct from the selective per-file DiagnosticLog (FILE_LOG); the two coexist.
+// Whole-stream log-file sink — opened once from startup (--log-file) before ScopedAsyncLogSink starts. Distinct from
+// the selective per-file DiagnosticLog (FILE_LOG); the two coexist.
 void EnableLogFile(const std::filesystem::path& rPath);
+
+class [[nodiscard]] ScopedAsyncLogSink
+{
+public:
+
+	ScopedAsyncLogSink();
+	~ScopedAsyncLogSink();
+
+	ScopedAsyncLogSink(const ScopedAsyncLogSink&) = delete;
+	ScopedAsyncLogSink& operator=(const ScopedAsyncLogSink&) = delete;
+	ScopedAsyncLogSink(ScopedAsyncLogSink&&) = delete;
+	ScopedAsyncLogSink& operator=(ScopedAsyncLogSink&&) = delete;
+
+private:
+
+	std::thread mWorkerThread;
+};
+
+// Waits until every log record enqueued before this call has been flushed to the file and debugger sinks (if active).
+void FlushLogSink();
 
 void LogIndent(int64_t iIndent);
 char* LogPrefix(char* pLogBuffer, char* pEnd);
-void LogWrite(char* pLogBuffer);
+void LogWrite(std::string_view logBuffer);
 void LogWriteRingBuffers(std::string_view logBuffer, LogCategory eCategory);
 void LogDumpBuffers(CrashFileWriter& rWriter);
 
@@ -156,8 +176,9 @@ void Log(LogCategory eCategory, std::format_string<const TUV&...> format, const 
 	*(pWrite++) = '\n';
 	*(pWrite++) = 0;
 
-	LogWriteRingBuffers(std::string_view(pLogBuffer, static_cast<size_t>(pWrite - pLogBuffer)), eCategory);
-	LogWrite(pLogBuffer);
+	int64_t iLength = static_cast<int64_t>(pWrite - pLogBuffer) - 1;
+	LogWriteRingBuffers(std::string_view(pLogBuffer, static_cast<size_t>(iLength + 1)), eCategory);
+	LogWrite(std::string_view(pLogBuffer, static_cast<size_t>(iLength)));
 }
 
 class [[nodiscard]] ScopedLogIndent

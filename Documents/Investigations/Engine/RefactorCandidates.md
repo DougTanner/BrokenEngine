@@ -19,6 +19,17 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-04 agy/db9a5ede-f3e5-4ef7-8ec0-b07b4c8a2148 — Size observation —
+  Engine/Source/Graphics/Render/WaterUniforms.cpp:325 — 12,362 bt-token-v1.
+  Retained foam history publication is a cohesive split candidate.
+- 2026-12-04 agy/db9a5ede-f3e5-4ef7-8ec0-b07b4c8a2148 — Size observations in
+  bt-token-v1 are ShaderGlobalLayout.h at 6,256, Water.frag at 5,755, and
+  Terrain.frag at 5,255.
+- 2026-12-04 agy/ba4ef7a2-2e33-445b-99bb-cd6b24aa0773 — Size observation —
+  Engine/Source/Graphics/Render/GlobalUniforms.cpp:531 — 10,795 bt-token-v1.
+  PopulateTerrainParameters is a cohesive split candidate.
+- 2026-12-04 agy/ba4ef7a2-2e33-445b-99bb-cd6b24aa0773 — Size observation —
+  Engine/Data/Shaders/ShaderGlobalLayout.h measures 5,607 bt-token-v1.
 - 2026-12-03 agy/ce54549d-0cc9-4ec0-92f6-b6883393dad7 — Size observation —
   Engine/Source/Graphics/Managers/CommandBufferRecordMain.cpp:489 —
   10,432/10,000 bt-token-v1 — water FFT, displacement, and foam recording form

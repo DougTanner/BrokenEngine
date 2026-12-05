@@ -4,6 +4,7 @@
 
 #include "Ui/CurveWidget.h"
 #include "Ui/LightingWrappersBase.h"
+#include "Ui/MenuUtils.h"
 
 namespace engine
 {
@@ -88,6 +89,8 @@ void RenderLightingSection(TweaksScreen& rScreen)
 				rScreen.WrapperSlider("Combine Pass Normalize", gCombinePassNormalize, iSection, 1.0f);
 				rScreen.WrapperSlider("Combine Exposure Pass Scale", gCombineExposurePassScale, iSection, 1.0f);
 				rScreen.WrapperSlider("Combine Hue Preserve", gCombineHuePreserve, iSection, 1.0f);
+				WrapperToggle("Combine Directional Enabled", &gCombineDirectionalEnabled);
+				WrapperToggle("Combine Ambient Enabled", &gCombineAmbientEnabled);
 
 				ImGui::TableNextColumn();
 

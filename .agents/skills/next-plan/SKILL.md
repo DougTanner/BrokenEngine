@@ -74,34 +74,30 @@ The `argument-hint` value selects the Plan:
    [claim-results.md](references/claim-results.md)
    `## Session baseline and the sync object` (to its first `###`).
 
-   The Plan is immutable, current code wins, and every delegation states that
-   Plan and card statements are hypotheses, so every contradiction returns to
-   main as a card correction rather than an edit.
+   The Plan is immutable; current code wins. Delegations treat Plan/card claims
+   as hypotheses and report contradictions per `/prepare-change` `Verification`.
 
-   When that handoff returns `Status: BLOCKED` reporting an unconfirmed root
-   cause in `Residuals`:
+   On `Status: BLOCKED` with unconfirmed root cause in `Residuals`:
 
-   - main dispatches one `implementer` for `/external-diagnose-bug`, on a
-     brief citing the recorded baseline and `claim.sections` line ranges from
-     `Invoke-NextPlanClaim.ps1` for the claimed Plan's investigation portion
-     (`Documents/Plans/AGENTS.md` `## Plan files`), none of which main reads;
-   - a proven root cause goes to a fresh `/prepare-change`
-     (`mode: claimed-plan`) `planner` whose
-     [subagent-handoff.md](../../references/subagent-handoff.md)
-     `## Continuation capsule` carries the diagnosis handoff; that handoff
-     feeds the rest of this step;
-   - no proven root cause is a blocker main reports to the user under
-     [claim-results.md](references/claim-results.md) `## nextAction`, with the
-     claim held.
+   - dispatch one `implementer` for `/external-diagnose-bug` citing baseline and
+     unread `claim.sections` investigation ranges (`Documents/Plans/AGENTS.md`
+     `## Plan files`), asking it to return file-backed `Diagnosis evidence`
+     (`## Handoff`) and create a `Temp/` note
+     ([subagent-handoff.md](../../references/subagent-handoff.md) `## Handoffs`)
+     only for unsaved detail or unsaved causal proof beyond
+     `Reproducing signal`;
+   - route a proven root cause to a fresh `/prepare-change`
+     (`mode: claimed-plan`) `planner` whose `subagent-handoff.md`
+     `## Continuation capsule` carries inline only `Root cause` and
+     `Reproducing signal` (`/external-diagnose-bug` `## Handoff`) plus
+     `Diagnosis evidence`/`Evidence` references; its handoff feeds this step;
+   - else follow the retained-claim blocker route in `claim-results.md`
+     `## nextAction`.
 
-   After that handoff, before Plan review, run `/plan-alternatives` per
-   [change-workflow.md](../../references/change-workflow.md)
-   `#### Step 2 — Prepare and explore alternatives` when its trigger fires, and
-   handle comparison, presentation, and the user's pick per
-   [plan-alternatives.md](../../references/plan-alternatives.md) before step 5.
-
-   `/plan-alternatives` runs and is presented once per run: a re-entry of this
-   step keeps the earlier pick and does not present alternatives again.
+   Before step 5, run `/plan-alternatives` once per run when triggered per
+   `change-workflow.md` `#### Step 2 — Prepare and explore alternatives` and
+   [plan-alternatives.md](../../references/plan-alternatives.md); re-entry keeps
+   the earlier pick without re-presenting.
 
    Done when the handoff cites the snapshot by `##` section selectors under
    `Evidence`, its `Decisive checks` row reports both `headings` values `true`

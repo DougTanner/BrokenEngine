@@ -22,12 +22,14 @@ printed the `-StartRound` row) and the subsequent `-StartRound` call:
   advanced and referred main to a default run for the repair row; main
   reconstructed both repair briefs before restarting the rounds.
 
-In `.agents/scripts/Get-ChangeWorkflowSteps.ps1:439-441`, `-StartRound` calls
+In `.agents/scripts/Get-ChangeWorkflowSteps.ps1:450-452`, `-StartRound` calls
 `Get-SessionBehind` and refuses via `Exit-Refused` with a message telling main
 to "run the sync row a default run prints", whereas the default run at lines
-473-481 formats and prints the `Repair-SessionForkPoint.ps1 -Advance` sync row
-directly. Existing tests in `.agents/scripts/ReviewRoundScenarios/SessionSync.ps1`
-(lines 108, 398, 436) currently assert that `-StartRound` exits 2 while behind.
+484-492 formats and prints the `Repair-SessionForkPoint.ps1 -Advance` sync row
+directly. The `exit 1` that `agy` reported was a host reporting artifact, not
+the script's exit code: `Exit-Refused` (`:149-152`) always exits 2, as the
+header's exit codes (`:112-118`) document, so the exit code is not part of
+the defect.
 
 Session provenance (machine-local; not reproducible after cleanup). The Client
 through Worktree fields name the session that observed the friction — the
@@ -71,7 +73,6 @@ expanding scope.
 ## Critical files
 
 - `.agents/scripts/Get-ChangeWorkflowSteps.ps1`
-- `.agents/scripts/ReviewRoundScenarios/SessionSync.ps1`
 - `.agents/references/change-workflow.md`
 
 ## In scope
@@ -79,11 +80,9 @@ expanding scope.
 - Root-cause investigation as `## Design` states
 - The smallest resulting fix, confined to
   `.agents/scripts/Get-ChangeWorkflowSteps.ps1` (the `-StartRound`
-  behind-primary handling at lines 439-444, its header contract at lines 81-83
-  and 111-117, and shared sync-row formatting with lines 473-481),
-  `.agents/scripts/ReviewRoundScenarios/SessionSync.ps1` (behind-primary
-  `-StartRound` assertions), and `.agents/references/change-workflow.md` (Step 6
-  sync-row wording if needed)
+  behind-primary handling at lines 449-455, its header contract at lines 81-83
+  and 112-118, and shared sync-row formatting with lines 484-492) and
+  `.agents/references/change-workflow.md` (Step 6 sync-row wording if needed)
 
 ## Out of scope
 

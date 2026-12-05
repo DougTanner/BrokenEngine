@@ -821,7 +821,6 @@ SelfTestCaseOutcome TestGitRoutingEnvironmentStrippingAndIdentity(GitTestFixture
 	{
 		return ePoisonWrite;
 	}
-	std::filesystem::path nestedScratchPath = pFixture->mWorkerRoot / L"ns";
 
 	std::string childLaunchError;
 	RunProcessOptions poisonedOptions;
@@ -848,12 +847,10 @@ SelfTestCaseOutcome TestGitRoutingEnvironmentStrippingAndIdentity(GitTestFixture
 		L"--workers",
 		L"1",
 		L"--scratch-root",
-		nestedScratchPath.wstring(),
+		pFixture->mWorkerRoot.parent_path().wstring(),
 	};
 	std::optional<ProcessResult> optionalChild = RunProcess(&executablePath, childArguments, poisonedOptions);
 
-	std::string cleanupError;
-	GitTestFixture::RemoveDirectoryTree(nestedScratchPath, cleanupError);
 	std::error_code removeCode;
 	std::filesystem::remove(ExtendedLengthPath(poisonConfigPath), removeCode);
 

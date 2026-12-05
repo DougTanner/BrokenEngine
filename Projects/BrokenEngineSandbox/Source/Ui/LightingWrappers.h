@@ -73,8 +73,8 @@ inline engine::Wrapper gHexShieldIntensityDecay(1.25f, 0.1f, 6.0f);
 inline engine::Wrapper gHexShieldLightingIntensity(4.0f, 0.0f, 8.0f);
 
 inline engine::Wrapper gMissileExhaustVisibleIntensity(1.0f, 0.1f, 5.0f);
-inline engine::Wrapper gMissileExhaustLightingArea(3.0f, 1.0f, 16.0f);
-inline engine::Wrapper gMissileExhaustLightingIntensity(3.5f, 0.0f, 5.0f);
+inline engine::Wrapper gMissileExhaustLightingArea(3.57622f, 1.0f, 16.0f);
+inline engine::Wrapper gMissileExhaustLightingIntensity(3.00813f, 0.0f, 5.0f);
 
 // Fighters - Hit flash
 inline engine::Wrapper gHitFlashVisibleAreaOne(0.375f, 0.04f, 1.9f);
@@ -94,12 +94,12 @@ inline engine::Wrapper gFighterBeamImpactVisibleIntensityTwo(0.0f, 0.0f, 5.0f);
 inline engine::Wrapper gFighterBeamWidth(0.3f, 0.02f, 3.0f);
 
 // Fighters - Beam lighting
-inline engine::Wrapper gFighterBeamImpactLightingAreaOne(2.0f, 1.0f, 4.0f);
+inline engine::Wrapper gFighterBeamImpactLightingAreaOne(4.0f, 1.0f, 8.0f);
 inline engine::Wrapper gFighterBeamImpactLightingAreaTwo(0.0f, 0.0f, 4.0f);
-inline engine::Wrapper gFighterBeamImpactLightingIntensityOne(2.0f, 0.0f, 16.0f);
+inline engine::Wrapper gFighterBeamImpactLightingIntensityOne(16.0f, 0.0f, 32.0f);
 inline engine::Wrapper gFighterBeamImpactLightingIntensityTwo(0.0f, 0.0f, 4.0f);
-inline engine::Wrapper gFighterBeamLightingArea(8.0f, 1.0f, 10.0f);
-inline engine::Wrapper gFighterBeamLightingIntensity(20.0f, 0.0f, 100.0f);
+inline engine::Wrapper gFighterBeamLightingArea(1.0f, 0.5f, 4.0f);
+inline engine::Wrapper gFighterBeamLightingIntensity(1.52439f, 0.0f, 8.0f);
 
 } // namespace game
 

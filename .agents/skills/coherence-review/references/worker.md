@@ -20,26 +20,22 @@ inputs, modes, and the handoff form live in [`../SKILL.md`](../SKILL.md).
    or anchor that does not resolve, and a rewritten sentence that drops a
    number, unit, condition, exception, or "only when" scope the old text
    carried, or turns a hedge into a stronger claim, unless the text still
-   states it elsewhere or the brief records the drop as intended. This
-   component passes when no accepted semantic finding remains unresolved. Done
-   when every changed region has been judged that way.
+   states it elsewhere, the brief records the drop as intended, or, for a
+   dropped number or unit only, the changed text names its owning identifier
+   as root `AGENTS.md` `## Directives` Progressive disclosure requires, not a
+   file or section name alone. This component passes when no accepted semantic
+   finding remains unresolved. Done when every changed region has been judged
+   that way.
 5. At Tier 2+, run the authorization, minimality, and KISS passes of
    [`scope-authorization.md`](../../../references/scope-authorization.md) over
    the same regions. Done when each pass has run against the supplied
    authorization source, or its absence is reported as that reference directs.
 6. Report wording and formatting problems in the changed regions as findings
    alongside the semantic findings. Done when every such problem is reported.
-7. In combined mode, run in this same context, in full, every Apply the
-   triggered cleanup check the brief lists as carried; never route one to
-   another worker. Each passes on its own skill's pass condition. Done when each
-   triggered skill has run in full and its handoff is placed as `../SKILL.md`
-   `## Handoff` states.
-8. In combined mode, when the Verify the acceptance table step applies — a stage
-   completing without landing — verify the acceptance table as
-   [`../../verify-acceptance/SKILL.md`](../../verify-acceptance/SKILL.md)
-   requires, under the Tier-1 evidence ceiling it applies. This component passes
-   when every approved criterion and invariant maps to such evidence. Done when
-   the `Criteria` field is filled per that handoff.
+7. In combined mode, run in this same context, in full, every carried check the
+   brief's `also carries:` list names; never route one to another worker. Each
+   passes on its own skill's pass condition. Done when each carried check has
+   run in full and its result is placed as `../SKILL.md` `## Handoff` states.
 
 ## Rules
 

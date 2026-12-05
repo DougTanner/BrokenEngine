@@ -37,13 +37,13 @@ For `python.missing` / `python.stale` from any `Invoke-Gaea2*.ps1` wrapper:
 
 ## Load wrapper contract
 
-`Invoke-Gaea2Load.ps1` emits `broken-engine-gaea2-load/v2` JSON: the common
-fields plus `inputPath`, `markdownPath`, `passthroughPath`, and `versionDrift`
-(capped by `$script:MaximumOutputCharacters` in
-`../scripts/Invoke-Gaea2Load.ps1`).
+`Invoke-Gaea2Load.ps1` emits `broken-engine-gaea2-load/v2` JSON: common fields
+plus `inputPath`, `markdownPath`, `passthroughPath`, and `versionDrift` (capped
+by `$script:MaximumOutputCharacters` in `../scripts/Invoke-Gaea2Load.ps1`).
 
 `code`: `ok` (read `markdownPath`, `passthroughPath`, `versionDrift`, `stderr`);
 `input.needs-user` ([gaea2-load](../../gaea2-load/SKILL.md#steps) step 3);
+`output.exists` (blocked when either output exists without `-AllowOverwrite`);
 `python.missing`/`python.stale`
 ([Missing or stale Python](#missing-or-stale-python)); `input.not-found`,
 `load.failed`, `load.output-missing`, `internal.error`, dispatch errors (stop;
@@ -58,38 +58,40 @@ continue silently; `changed` surfaces `notice` and continues; `undetected`
 ## Save wrapper contract
 
 `Invoke-Gaea2Save.ps1` chains `validate_markdown.py` before `save_terrain.py`
-and emits `broken-engine-gaea2-save/v2` JSON: the common fields plus
-`inputPath`, `outputPath`, `validation` (null before a valid validator
-response, otherwise the full pass-through `broken-engine-gaea2-markdown/v1`
-envelope), and `warnings` (capped by `$script:MaximumOutputCharacters` and
-`$script:MaximumWarnings` in `../scripts/Invoke-Gaea2Save.ps1`).
-`-AllowValidationEntries` waives `markdown.entries-reported` only, never blocked
-codes.
+and emits `broken-engine-gaea2-save/v2` JSON: common fields plus `inputPath`,
+`outputPath`, `validation` (null or pass-through
+`broken-engine-gaea2-markdown/v1`), and `warnings` (capped by
+`$script:MaximumOutputCharacters` and `$script:MaximumWarnings` in
+`../scripts/Invoke-Gaea2Save.ps1`). `-AllowValidationEntries` waives
+`markdown.entries-reported` only, never blocked codes.
 
-`code`: `ok` (read `outputPath`, `warnings`, and waived `validation`);
+`code`: `ok` (read `outputPath`, `warnings`, waived `validation`);
 `input.needs-user` ([gaea2-save](../../gaea2-save/SKILL.md#steps) step 3);
+`output.exists` (blocked when `outputPath` exists without `-AllowOverwrite`);
 `python.missing`/`python.stale`
 ([Missing or stale Python](#missing-or-stale-python));
-`markdown.entries-reported` (blocked; inspect `validation.payload.entries` and
-truncation per [Markdown validator gating](#markdown-validator-gating));
-blocked codes (resolve first); `validation.failed`, `save.failed`,
-`save.output-missing`, `internal.error`, dispatch errors (stop; report
-`message` and `stderr`).
+`markdown.entries-reported` and validator blocked codes (handle `validation` per
+[Markdown validator gating](#markdown-validator-gating)); `validation.failed`,
+`save.failed`, `save.output-missing`, `internal.error`, dispatch errors (stop;
+report `message` and `stderr`).
 
 ## No inline reconstruction
 
 For all `gaea2-*` wrappers:
 
 - Paths: directory-qualified relative paths resolve from repo root. Bare names:
-  `Invoke-Gaea2Load.ps1` resolves `-InputPath` under `$script:ExamplesDirectory`
-  (`../scripts/Invoke-Gaea2Load.ps1`) with outputs in `Temp/`;
-  `Invoke-Gaea2Save.ps1` resolves `-InputPath` under `Temp/` (`+.md`) and
-  relative `-Output` from repo root; `Invoke-Gaea2Python.ps1` resolves `-Script`
-  in `.agents/skills/gaea2-shared/scripts/` from repo root.
+  `Invoke-Gaea2Load.ps1` under `$script:ExamplesDirectory`
+  (`../scripts/Invoke-Gaea2Load.ps1`), outputs in `Temp/`;
+  `Invoke-Gaea2Save.ps1` via `$resolved` (`../scripts/Invoke-Gaea2Save.ps1`),
+  relative `-Output` from repo root; `Invoke-Gaea2Python.ps1` `-Script` in
+  `.agents/skills/gaea2-shared/scripts/`.
+- Single-layer `-File` arguments (`Invoke-Gaea2Load.ps1`,
+  `Invoke-Gaea2Save.ps1`): single-quote so `$` stays literal; double ASCII `'`
+  (`''`) or Unicode quotes ([Python wrapper dispatch](#python-wrapper-dispatch)),
+  or pass via `$env:`.
 - Exit codes: `0` (`pass`), `1` (`error`), `2` (`blocked`).
-- Stderr: captured in `stderr` (and `warnings` for save);
-  `Invoke-Gaea2Python.ps1` also mirrors child stderr to caller stderr
-  (`2>$null` suppresses it).
+- Stderr: in `stderr` (and `warnings` for save); `Invoke-Gaea2Python.ps1` also
+  mirrors child stderr (`2>$null` suppresses).
 - Delegate interpreter discovery, Python execution, and chaining to the wrapper.
 
 ## Markdown validator gating

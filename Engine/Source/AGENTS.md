@@ -64,16 +64,19 @@ order, frame-phase order, or phase participation changes.
 ## Startup and Main Loop
 
 - The server uses the console subsystem and disables QuickEdit. Its hidden
-  window receives WM_ENDSESSION only; Ctrl+C, Ctrl+Break and console close
-  request quit and wait for the main thread's final autosave and monitor worker
-  shutdown.
+  window handles `WM_ENDSESSION` when the session is ending by running the final
+  autosave and flushing the log sink before returning; Ctrl+C, Ctrl+Break and
+  console close request quit and wait for the main thread's final autosave,
+  monitor worker shutdown, and log-sink flush.
 - `LaunchOptions` owns command-line parsing: `--loopback-only` is independent
   of `--agent-port`; `--data-directory` and `--app-data-directory` must each
   resolve to an existing absolute directory; ports are validated before
   conversion. `ProcessMain` opens the `--log-file` sink right after a
   successful parse, so `FileManager`-constructor diagnostics reach the file but
-  parse rejections do not. `LaunchOptions` also owns `ShowStartupError`, the
-  client and ModelViewer startup-error dialog, never shown in an agent launch.
+  parse rejections do not, and starts `ScopedAsyncLogSink` under the thread
+  startup ordering in `## Crash Reporting`. `LaunchOptions` also owns
+  `ShowStartupError`, the client and ModelViewer startup-error dialog, never
+  shown in an agent launch.
 - Agent launches stay minimized and suppress physical client input, except IME
   result characters on a focused agent window (`Input/AGENTS.md`
   `## Focus and Agent Input`), while preserving the close/Alt+F4 escape path.

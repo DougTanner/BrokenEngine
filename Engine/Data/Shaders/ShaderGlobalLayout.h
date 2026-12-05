@@ -59,7 +59,7 @@ struct GlobalLayout
 	vec4 f4MoonColorTerrain INIT;     // fMoonIntensityTerrain * vecMoon (SunLighting)
 	vec4 f4TerrainSnowSunNormal INIT; // fTerrainSnowBlend * f4SunMoonNormal (Terrain.frag snow sun-normal tilt); w unused
 	vec4 f4WaterBiasedSunNormal INIT; // normalize((0,0,fLightingWaterSkyboxSunBias) + f4SunMoonNormal) (Water.frag skybox specular); w unused
-	vec4 f4SmokeBaseLighting INIT;    // max(fSunIntensitySmoke*vecSunMoon, fMoonIntensitySmoke*vecMoon) + f4AmbientColor (AddSmoke/BlendSmokePrecomputed); w unused
+	vec4 f4SmokeBaseLighting INIT;    // max(fSunIntensitySmoke*vecSunMoon, fMoonIntensitySmoke*vecMoon) + f4AmbientColor (AddSmoke); w unused
 	vec4 f4WaterSunOrMoon INIT;       // max(fSunIntensityWater*vecSunMoon, fMoonIntensityWater*vecMoon) (Water.frag skybox sun tint); w unused
 	vec4 f4AmbientUnshadowed INIT;    // (1 - fShadowAffectAmbient) * f4AmbientColor (SunLighting ambient, unshadowed half); w unused
 	vec4 f4AmbientShadowed INIT;      // fShadowAffectAmbient * f4AmbientColor (SunLighting ambient, shadowed half); w unused
@@ -71,7 +71,7 @@ struct GlobalLayout
 	float fWaterSunWeight INIT;       // Rec.601 luma of fSunIntensityWater*vecSunMoon (Water.frag effective-shadow blend)
 	float fWaterMoonWeight INIT;      // Rec.601 luma of fMoonIntensityWater*vecMoon (Water.frag effective-shadow blend)
 	float fWaterShadowWeightSumInverse INIT; // 1 / max(fWaterSunWeight + fWaterMoonWeight, 0.001)
-	float fSmokeLightingCombinedMultiplier INIT; // gSmokeLightingMultiplier * fLightingTimeOfDayMultiplier (AddSmoke/BlendSmokePrecomputed)
+	float fSmokeLightingCombinedMultiplier INIT; // gCombineDirectionalEnabled ? gSmokeLightingMultiplier * fLightingTimeOfDayMultiplier : 0 (AddSmoke)
 
 	// Model.frag uses separate direct BRDF and IBL specular products. IBL stays linear in gPbrSun
 	// because its Rec.709 luminance uses the unscaled sun/moon color. w unused.
@@ -302,6 +302,36 @@ struct GlobalLayout
 	PatchLatticeLayout waterFoamBreakupPatchLattice INIT;
 	PatchLatticeLayout waterFoamSpawnNoisePatchLattice INIT;
 
+	// Shore-directed beach waves, swash, and breaker foam parameters (WaterUniforms.cpp -> TerrainElevation.frag, WaterDisplacement.comp, Water.frag, Terrain.frag).
+	int32_t iWaterBeachEnabled INIT;
+	float fWaterBeachShoreSdfMax INIT;
+	float fWaterBeachShoreSdfMaxInverse INIT; // 1 / kfShoreSdfMaxMeters
+	float fWaterBeachCropFadeStart INIT; // common::kfShoreDistanceEdgeTaperMeters
+	vec2 f2TerrainElevationHalfInverseTexelMeters INIT; // 0.5 / texelMeters, CPU-folded for WaterDisplacement.comp central-difference gradient
+	vec2 f2TerrainElevationInverseTexelMetersSquared INIT; // 1 / texelMeters^2, CPU-folded for WaterDisplacement.comp Laplacian curvature
+	float fWaterBeachWavePhase INIT;
+	float fWaterBeachSetPhase INIT;
+	float fWaterBeachSwashPhase INIT;
+	int32_t piWaterBeachNoiseOriginBase[2] INIT; // Cell-anchored integer lattice base in [0, kiWaterBeachNoiseWrapPeriod)
+	vec2 f2WaterBeachNoiseOriginFraction INIT; // Cell-anchored fractional lattice offset in [0, 1)
+	float fWaterBeachNoiseFrequency INIT;
+	float fWaterBeachJitterAmplitude INIT; // Capped by ComputeBeachShoalingBounds (kfBeachJitterMaxAmplitude) so d(phase)/ds >= 0.5 * k(s) > 0.
+	float fWaterBeachJitterMaxWavenumber INIT; // fWaterBeachJitterAmplitude * kfBeachNoiseMaxGradientFactor * noiseFrequency: conservative gradient bound of alongshore phase jitter for Nyquist filtering.
+	float fWaterBeachWaveAmplitude INIT;
+	float fWaterBeachHandoffWeight INIT; // clamp(amplitude / kfBeachHandoffReferenceAmplitude, 0, 1) so open-ocean handoff stays continuous through zero beach amplitude
+	float fWaterBeachWavenumberOffshore INIT; // 2*pi / gWaterBeachWavelengthOffshore, CPU-folded for EvaluateBeachShoaling.
+	float fWaterBeachWavenumberDelta INIT; // kNear - kOff, CPU-folded for EvaluateBeachShoaling
+	float fWaterBeachShoalDecayInverse INIT; // 1 / (0.35 * kfShoreSdfMaxMeters), CPU-folded for EvaluateBeachShoaling.
+	float fWaterBeachPhaseIntegralDecayScale INIT; // (kNear - kOff) * shoalDecay, CPU-folded for EvaluateBeachShoaling
+	float fWaterBeachSteepness INIT; // CPU-capped by gWaterBeachSteepness.
+	float fWaterBeachSwashInlandReach INIT;
+	float fWaterBeachSwashOffshoreReach INIT; // max(1.5, 0.75 * swashInlandReach), CPU-folded for BeachSwashFoamAlpha
+	float fWaterBeachSwashStrength INIT; // swashFoamStrength * min(fWaterFoamTextureStrength, 1), CPU-folded for BeachSwashFoamAlpha
+	float fWaterBeachBreakerFoamStrength INIT;
+	float fWaterBeachBreakerOffshoreEnd INIT;
+	float fWaterBeachBreakerOffshoreEndInverse INIT; // 1 / fWaterBeachBreakerOffshoreEnd
+	float fWaterBeachSurfFoamEmission INIT;
+
 	float fParticlesStretchVelocityStart INIT;
 	float fParticlesStretchVelocityMultiplier INIT;
 	float fParticlesStretchRangeInverse INIT; // 1 / max(stretchVelocityEnd - stretchVelocityStart, kfEpsilon) (LongParticlesRender.vert length ramp)
@@ -341,6 +371,23 @@ struct GlobalLayout
 	float fSeaFloorElevationInverse INIT; // 1 / fSeaFloorElevation (TerrainElevation.frag undersea depth normalization)
 	float fUnderwaterMaskThreshold INIT;
 	float fDebugTerrainElevationHigh INIT;
+
+	PatchLatticeLayout terrainRockPatchLattice INIT;
+	PatchLatticeLayout terrainBeachPatchLattice INIT;
+	float fTerrainPatchBlendStrength INIT; // Gated by gBreakRepetition CPU-side (GlobalUniforms.cpp)
+	float fTerrainMaskHeightSharpness INIT;
+	float fTerrainMaskHeightDepth INIT; // 1 / (1 + 4 * fTerrainMaskHeightSharpness) (Terrain.frag)
+	float fTerrainVegetationGreennessThreshold INIT;
+	float fTerrainVegetationSlopeCutoff INIT;
+	float fTerrainGrassDetailBlend INIT; // Framing-fade multiplier folded CPU-side (GlobalUniforms.cpp)
+	float fTerrainGrassNormalBlend INIT; // Framing-fade multiplier folded CPU-side (GlobalUniforms.cpp)
+	float fTerrainGrassDetailScale INIT;
+	float fTerrainSoilDetailBlend INIT; // Framing-fade multiplier folded CPU-side (GlobalUniforms.cpp)
+	float fTerrainSoilNormalBlend INIT; // Framing-fade multiplier folded CPU-side (GlobalUniforms.cpp)
+	float fTerrainSoilDetailScale INIT;
+	float fTerrainMacroBreakupBlend INIT; // Framing-fade multiplier folded CPU-side (GlobalUniforms.cpp)
+	float fTerrainMacroBreakupScale INIT;
+	float fTerrainMacroBreakupScaleHigh INIT; // 2.17 * fTerrainMacroBreakupScale (Terrain.frag high-octave macro breakup)
 };
 
 #endif // SHADER_GLOBAL_LAYOUT_H

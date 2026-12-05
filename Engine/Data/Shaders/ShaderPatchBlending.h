@@ -1,8 +1,8 @@
 // Randomized patch blending: up to three reads of one tiled texture, each shifted by the UV offset hashed from one vertex
 // of the stationary lattice triangle around the fragment, weighted by that vertex's normalized cubed barycentric less
-// GlobalLayout::fPatchWeightThreshold capped just below the largest normalized cube, floored at 0 and renormalized. A
-// vertex's weight falls continuously to 0 at or before the triangle edge opposite it, so no seam forms, and a vertex at
-// weight 0 skips its hash and read; its offset stays unset.
+// the weight threshold (GlobalLayout::fPatchWeightThreshold by default) capped just below the largest normalized cube,
+// floored at 0 and renormalized. A vertex's weight falls continuously to 0 at or before the triangle edge opposite it,
+// so no seam forms, and a vertex at weight 0 skips its hash and read; its offset stays unset.
 struct PatchTriangle
 {
 	vec3 f3Weights;
@@ -31,7 +31,7 @@ vec2 PatchVertexOffset(PatchLatticeLayout lattice, ivec2 i2Vertex)
 }
 
 // f2LatticePosition is a camera-cell position. Each lattice square splits on its f.x + f.y = 1 diagonal.
-PatchTriangle MakePatchTriangle(GlobalLayout globalLayout, PatchLatticeLayout lattice, vec2 f2LatticePosition)
+PatchTriangle MakePatchTriangle(GlobalLayout globalLayout, PatchLatticeLayout lattice, vec2 f2LatticePosition, float fWeightThreshold)
 {
 	vec2 f2Lattice = ldexp(mat2(globalLayout.f4PatchInverseBasis) * f2LatticePosition, ivec2(lattice.iExponent)) + lattice.f2Remainder;
 	vec2 f2Floor = floor(f2Lattice);
@@ -55,7 +55,7 @@ PatchTriangle MakePatchTriangle(GlobalLayout globalLayout, PatchLatticeLayout la
 	// threshold stays at or below 0.333.
 	vec3 f3Cubes = f3Barycentrics * f3Barycentrics * f3Barycentrics;
 	float fLargestCube = max(max(f3Cubes.x, f3Cubes.y), f3Cubes.z);
-	vec3 f3Excess = max(f3Cubes - min(globalLayout.fPatchWeightThreshold * (f3Cubes.x + f3Cubes.y + f3Cubes.z), 0.999f * fLargestCube), 0.0f);
+	vec3 f3Excess = max(f3Cubes - min(fWeightThreshold * (f3Cubes.x + f3Cubes.y + f3Cubes.z), 0.999f * fLargestCube), 0.0f);
 	PatchTriangle patchTriangle;
 	patchTriangle.f3Weights = f3Excess / (f3Excess.x + f3Excess.y + f3Excess.z);
 	for (int i = 0; i < 3; ++i)
@@ -68,17 +68,19 @@ PatchTriangle MakePatchTriangle(GlobalLayout globalLayout, PatchLatticeLayout la
 	return patchTriangle;
 }
 
-// A tiled read at patch blend strength fStrength (a uniform): 0 is the plain read with no patch construction, 1 the patch
-// blend alone, and between them their mix. bFract wraps each UV with fract() after its offset, as the repeat-sampled
-// water reads require; mirrored reads pass false.
-vec4 TextureGradPatched(GlobalLayout globalLayout, sampler2D textureSampler, vec2 f2Uv, vec2 f2Dx, vec2 f2Dy, bool bFract, PatchLatticeLayout lattice, vec2 f2LatticePosition, float fStrength)
+PatchTriangle MakePatchTriangle(GlobalLayout globalLayout, PatchLatticeLayout lattice, vec2 f2LatticePosition)
+{
+	return MakePatchTriangle(globalLayout, lattice, f2LatticePosition, globalLayout.fPatchWeightThreshold);
+}
+
+// TextureGradPatched reusing a caller-built PatchTriangle. At fStrength <= 0, patchTriangle is not read.
+vec4 TextureGradPatched(sampler2D textureSampler, vec2 f2Uv, vec2 f2Dx, vec2 f2Dy, bool bFract, PatchTriangle patchTriangle, float fStrength)
 {
 	if (fStrength <= 0.0f)
 	{
 		return textureGrad(textureSampler, bFract ? fract(f2Uv) : f2Uv, f2Dx, f2Dy);
 	}
 
-	PatchTriangle patchTriangle = MakePatchTriangle(globalLayout, lattice, f2LatticePosition);
 	vec4 f4Blend = vec4(0.0f);
 	for (int i = 0; i < 3; ++i)
 	{
@@ -94,6 +96,20 @@ vec4 TextureGradPatched(GlobalLayout globalLayout, sampler2D textureSampler, vec
 	}
 
 	return mix(textureGrad(textureSampler, bFract ? fract(f2Uv) : f2Uv, f2Dx, f2Dy), f4Blend, fStrength);
+}
+
+// A tiled read at patch blend strength fStrength (a uniform): 0 is the plain read with no patch construction, 1 the patch
+// blend alone, and between them their mix. bFract wraps each UV with fract() after its offset, as the repeat-sampled
+// water reads require; mirrored reads pass false.
+vec4 TextureGradPatched(GlobalLayout globalLayout, sampler2D textureSampler, vec2 f2Uv, vec2 f2Dx, vec2 f2Dy, bool bFract, PatchLatticeLayout lattice, vec2 f2LatticePosition, float fStrength)
+{
+	if (fStrength <= 0.0f)
+	{
+		return textureGrad(textureSampler, bFract ? fract(f2Uv) : f2Uv, f2Dx, f2Dy);
+	}
+
+	PatchTriangle patchTriangle = MakePatchTriangle(globalLayout, lattice, f2LatticePosition);
+	return TextureGradPatched(textureSampler, f2Uv, f2Dx, f2Dy, bFract, patchTriangle, fStrength);
 }
 
 // TextureGradPatched for a fract()-wrapped water normal read, blending decoded normals rather than encoded XY. The caller

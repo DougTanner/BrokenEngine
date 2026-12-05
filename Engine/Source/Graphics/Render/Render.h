@@ -188,7 +188,7 @@ struct TemporalAreaLatch
 
 // What the last published frame actually sent, for the read-only presentation_continuity_probe agent command; nothing
 // in rendering reads it back. Every field is written on the client main loop thread inside RenderFrameGlobal, each by
-// its own owner: GlobalUniforms.cpp writes shadow and f4ObjectShadowArea, LightingUniforms.cpp writes lighting,
+// its own owner: GlobalUniforms.cpp writes shadow, f4ObjectShadowArea, and the terrain lattices, LightingUniforms.cpp writes lighting,
 // SmokeUniforms.cpp writes smoke, and WaterUniforms.cpp writes the camera basis, the water origins, fNoiseFrequency, the
 // water lattices, and — because it is populated last — iPublishedFrames, so the counter advances only for a frame whose
 // whole snapshot is complete.
@@ -207,6 +207,24 @@ struct LatticeReport
 	XMFLOAT2 f2Remainder {};
 };
 
+struct BeachContinuityReport
+{
+	double fWavePhase = 0.0;
+	double fSetPhase = 0.0;
+	double fSwashPhase = 0.0;
+	double fHighWaterSeconds = 0.0;
+	double fLastDeltaSeconds = 0.0;
+	bool bRewound = false;
+	double fWaveRate = 0.0;
+	double fSetRate = 0.0;
+	double fSwashRate = 0.0;
+	int32_t piNoiseOriginBase[2] {};
+	XMFLOAT2 f2NoiseOriginFraction {};
+	XMFLOAT2 f2ReducedNoiseOrigin {};
+	float fNoiseFrequency = 0.0f;
+	int32_t iNoiseWrapPeriod = shaders::kiWaterBeachNoiseWrapPeriod;
+};
+
 struct PresentationContinuitySnapshot
 {
 	int64_t iPublishedFrames = 0;
@@ -220,9 +238,12 @@ struct PresentationContinuitySnapshot
 	RetainedAreaReport smoke {};
 	LatticeReport pWaterNormalLattices[std::extent_v<decltype(shaders::GlobalLayout::pWaterNormalPatchLattices)>] {}; // In GlobalLayout order
 	LatticeReport pWaterColorNoiseLattices[std::extent_v<decltype(shaders::GlobalLayout::pWaterColorNoisePatchLattices)>] {};
-	LatticeReport waterFoamTextureLattice {}; // Foam lattices hold their last values while foam is inactive
+	LatticeReport waterFoamTextureLattice {}; // Color/breakup refresh while retained foam is active or beach waves are enabled; hold otherwise
 	LatticeReport waterFoamBreakupLattice {};
-	LatticeReport waterFoamSpawnNoiseLattice {};
+	LatticeReport waterFoamSpawnNoiseLattice {}; // Refreshes only while retained foam is active; holds otherwise
+	LatticeReport terrainRockLattice {};
+	LatticeReport terrainBeachLattice {};
+	BeachContinuityReport beach {};
 };
 
 inline PresentationContinuitySnapshot gPresentationContinuity {};
@@ -235,8 +256,8 @@ LatticeReport PopulatePatchLattice(shaders::PatchLatticeLayout& rLattice, double
 float MoonAmount(float fSunAngle);
 float NoonPercent(float fSunAngle);
 
-void RenderFrameGlobal(int64_t iCommandBuffer, std::chrono::duration<float> currentTime);
-void RenderFrameMain(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates, const std::vector<GridCoord>& rActiveCoordinates, GridCoord cameraCoordinate, std::chrono::duration<float> currentTime);
+void RenderFrameGlobal(int64_t iCommandBuffer, std::chrono::duration<double> currentTime);
+void RenderFrameMain(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates, const std::vector<GridCoord>& rActiveCoordinates, GridCoord cameraCoordinate, std::chrono::duration<double> currentTime);
 
 inline bool gbShadowTemporalReset = false; // Set by CreateShadowTextures; re-arms the PopulateShadowArea first-frame guard so a recreate doesn't blend stale history for one frame
 
@@ -254,7 +275,7 @@ inline bool gbLightingTemporalReset = false;
 inline bool gbLightingRefreshFrame = false;
 void RenderLightingGlobal(int64_t iCommandBuffer);
 void RenderLightingMain(int64_t iCommandBuffer);
-void RenderWaterMain(int64_t iCommandBuffer, std::chrono::duration<float> currentTime);
+void RenderWaterMain(int64_t iCommandBuffer, std::chrono::duration<double> currentTime);
 void ClearWaterMain(int64_t iCommandBuffer);
 void RenderLightingSpreadIndirect(int64_t iCommandBuffer);
 
@@ -265,12 +286,50 @@ inline bool gbWaterFftSpectrumDirty = true; // Re-armed when the FFT textures ar
 // GameBase::Render (elapsed time) substitute their fixed values every frame while it is set.
 inline bool gbGraphicsPinned = false;
 inline constexpr double kfWaveTwoPi = 2.0 * 3.14159265358979323846;
+// Pausing, negative clock correction, or pinning graphics can drop mTickRemainderNanoseconds
+// (up to kiMaximumAccumulatorTicks) without rewinding the simulation clock.
+inline constexpr std::chrono::duration<double> kWaterFoamRewindThreshold(static_cast<double>(TimeStep::kiMaximumAccumulatorTicks + 1) * static_cast<double>(kfDeltaTime));
+
+struct HighWaterClockStep
+{
+	double fDeltaSeconds = 0.0;
+	bool bRewound = false;
+};
+
+// Monotonic high-water-mark delta helper shared by normal scrolling + beach phases and FFT medium waves.
+// Bounded sub-tick backsteps (<= kWaterFoamRewindThreshold) hold without snaps or recovery double-counting;
+// true rewinds (> kWaterFoamRewindThreshold) rebase the high-water mark with zero delta on the rewind frame.
+inline HighWaterClockStep AdvanceHighWaterClock(bool& rbInitialized, std::chrono::duration<double>& rHighWaterElapsedTime, std::chrono::duration<double> elapsedTime)
+{
+	if (!rbInitialized)
+	{
+		rbInitialized = true;
+		rHighWaterElapsedTime = elapsedTime;
+		return {.fDeltaSeconds = elapsedTime.count(), .bRewound = false};
+	}
+
+	if ((rHighWaterElapsedTime - elapsedTime) > kWaterFoamRewindThreshold)
+	{
+		rHighWaterElapsedTime = elapsedTime;
+		return {.fDeltaSeconds = 0.0, .bRewound = true};
+	}
+
+	if (elapsedTime > rHighWaterElapsedTime)
+	{
+		double fDeltaSeconds = (elapsedTime - rHighWaterElapsedTime).count();
+		rHighWaterElapsedTime = elapsedTime;
+		return {.fDeltaSeconds = fDeltaSeconds, .bRewound = false};
+	}
+
+	return {.fDeltaSeconds = 0.0, .bRewound = false};
+}
 
 // Recorded foam and FFT commands and published uniforms must follow these predicates.
 bool WaterFoamActive();
 int64_t WaterFftActiveCascadeCount();
 float WaterMediumAmplitudeFade(float fCameraFraming);
-void AdvanceWaterFftTime(std::chrono::duration<float> elapsedTime);
+void AdvanceWaterFftTime(std::chrono::duration<double> elapsedTime);
+void AdvanceWaterBeachTime(std::chrono::duration<double> elapsedTime);
 void WriteZeroWaterFftDispatches(int64_t iCommandBuffer);
 void PopulateWaterFft(int64_t iCommandBuffer, shaders::MainLayout& rMainLayout, double fWaveCameraX, double fWaveCameraY, float fMediumAmplitudeScale, float fQuadSize);
 
@@ -285,7 +344,7 @@ inline int64_t giWindTextureIndex = 0; // 0 = write TextureOne, 1 = write Textur
 
 void RenderWindGlobal(int64_t iCommandBuffer);
 
-void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAngle, float fDayPercent, std::chrono::duration<float> elapsedTime);
+void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAngle, float fDayPercent, std::chrono::duration<double> elapsedTime);
 
 } // namespace engine
 

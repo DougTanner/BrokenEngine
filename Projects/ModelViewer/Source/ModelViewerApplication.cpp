@@ -932,7 +932,7 @@ bool ModelViewerApplication::Render()
 	{
 		mElapsedTime += frameTime;
 	}
-	std::chrono::duration<float> elapsedTime(mElapsedTime);
+	std::chrono::duration<double> elapsedTime(mElapsedTime);
 	const engine::CellStaticData* pIslandCell = &mIslandCell;
 	engine::gpGraphics->RenderGlobal(std::span<const engine::CellStaticData* const>(&pIslandCell, WorldVisible() ? 1 : 0), elapsedTime);
 	if ((mFlags & ViewerFlags::kPlaying) && !(mFlags & ViewerFlags::kPaused))
@@ -1480,7 +1480,7 @@ void RenderSoundTweakExtensions([[maybe_unused]] engine::TweaksScreen& rScreen)
 namespace engine
 {
 
-void RenderFrameMain(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates, [[maybe_unused]] const std::vector<GridCoord>& rActiveCoordinates, [[maybe_unused]] GridCoord cameraCoordinate, std::chrono::duration<float> currentTime)
+void RenderFrameMain(int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates, [[maybe_unused]] const std::vector<GridCoord>& rActiveCoordinates, [[maybe_unused]] GridCoord cameraCoordinate, std::chrono::duration<double> currentTime)
 {
 	engine::gpBufferManager->ResetSkinningAllocations(iCommandBuffer);
 	engine::RenderLightingMain(iCommandBuffer);

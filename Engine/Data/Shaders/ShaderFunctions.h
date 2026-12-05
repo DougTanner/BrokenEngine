@@ -60,13 +60,11 @@ vec2 BaseHeightPosition(GlobalLayout globalLayout, MainLayout mainLayout, vec3 f
 	return (f3InPosition + max(fMult, 0.0f) * f3ToEyeNormal).xy;
 }
 
-vec3 SampleNormal(GlobalLayout globalLayout, sampler2D normalSampler, vec2 f2Position, float fSize, float fSpeed, vec2 f2Offset, vec2 f2PositionGradX, vec2 f2PositionGradY)
+// BC5 normal map: only RG stored, standard convention (encoded=0.5 -> 0, encoded=1 -> +1).
+vec3 DecodeTerrainNormal(vec2 f2Encoded)
 {
-	// BC5 normal map: only RG stored, standard convention (encoded=0.5 -> 0, encoded=1 -> +1).
-	vec2 f2RG = textureGrad(normalSampler, f2Offset + fSize * f2Position + fSpeed * vec2(globalLayout.fElapsedTime, globalLayout.fElapsedTime), fSize * f2PositionGradX, fSize * f2PositionGradY).rg;
-	vec2 f2XY = 2.0f * f2RG - 1.0f;
-	float fZ = sqrt(clamp(1.0f - dot(f2XY, f2XY), 0.0f, 1.0f));
-	return vec3(f2XY, fZ);
+	vec2 f2XY = 2.0f * f2Encoded - 1.0f;
+	return vec3(f2XY, sqrt(clamp(1.0f - dot(f2XY, f2XY), 0.0f, 1.0f)));
 }
 
 // BC5 normal map: only XY stored, reconstruct Z = sqrt(1 - X^2 - Y^2). Sign-inverted XY decode is intentional (matches per-island flip convention upstream).
@@ -74,6 +72,14 @@ vec3 DecodeWaterNormal(vec2 f2Encoded)
 {
 	vec2 f2XY = vec2(1.0f - 2.0f * f2Encoded.x, 1.0f - 2.0f * f2Encoded.y);
 	return vec3(f2XY, sqrt(clamp(1.0f - dot(f2XY, f2XY), 0.0f, 1.0f)));
+}
+
+// Reoriented normal mapping tilts a Z-up detail normal into the base normal's tangent frame.
+vec3 TiltNormal(vec3 f3BaseNormal, vec3 f3DetailNormal)
+{
+	vec3 f3T = f3BaseNormal + vec3(0.0f, 0.0f, 1.0f);
+	vec3 f3U = vec3(-f3DetailNormal.xy, f3DetailNormal.z);
+	return normalize(f3T * dot(f3T, f3U) - f3U * f3T.z);
 }
 
 // fShadowSun gates the sun's directional contribution; fShadowMoon gates the moon's directional
@@ -245,24 +251,13 @@ vec3 AddSmoke(GlobalLayout globalLayout, vec3 f3InColor, float fSmoke, float fIn
 	float fRed = IntensityLighting(pf4Lighting[0]);
 	float fGreen = IntensityLighting(pf4Lighting[1]);
 	float fBlue = IntensityLighting(pf4Lighting[2]);
-	// fSmokeLightingCombinedMultiplier (= gSmokeLightingMultiplier * fLightingTimeOfDayMultiplier) and
+	// fSmokeLightingCombinedMultiplier (gated by gCombineDirectionalEnabled) and
 	// f4SmokeBaseLighting (max(sun,moon) sky term + ambient) are folded CPU-side (GlobalUniforms.cpp).
 	vec3 f3Final = vec3(fRed, fGreen, fBlue) * globalLayout.fSmokeLightingCombinedMultiplier;
 	f3Final += fObjectShadow * globalLayout.f4SmokeBaseLighting.xyz;
 
 	f3Final = min(vec3(1.0f, 1.0f, 1.0f), f3Final);
 	return (1.0f - fSmoke) * f3InColor + fSmoke * f3Final * min(vec3(1.25f, 1.25f, 1.25f), vec3(fDensity, fDensity, fDensity));
-}
-
-// Caller passes 4.0 * an mAmbientCombineTexture sample (recovers IntensityLighting magnitude — the texture stores 0.25*sum).
-// fObjectShadow darkens only the base lighting, as in AddSmoke.
-vec3 BlendSmokePrecomputed(vec3 f3Color, float fSmokePow, vec3 f3LightingSum, GlobalLayout globalLayout, float fObjectShadow)
-{
-	float fSmokeDensity = globalLayout.fSmokeColorMin + globalLayout.fSmokeColorMultiplier * fSmokePow;
-	vec3 f3SmokeLighting = f3LightingSum * globalLayout.fSmokeLightingCombinedMultiplier;
-	f3SmokeLighting += fObjectShadow * globalLayout.f4SmokeBaseLighting.xyz;
-	f3SmokeLighting = min(vec3(1.0f), f3SmokeLighting);
-	return (1.0f - fSmokePow) * f3Color + fSmokePow * f3SmokeLighting * min(vec3(1.25f), vec3(fSmokeDensity));
 }
 
 // Blend weight in [0, 1] for every wind-driven Low/High pair, from the wind velocity magnitude: the wind solver's own

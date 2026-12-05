@@ -102,11 +102,10 @@ client-only visuals are not, and stay out of the CRC, split as
   you did not edit unless it holds a `line-length` failure the static-checks
   runner reports; a paragraph that is one long line becomes short lines the
   first time it is edited. No repository-wide reflow.
-- Unit tests: write none for game or engine code; rendering visuals and
-  gameplay are opinionated, with no specification to test, so such tests would
-  be rewritten alongside every code change. Change Workflow scripts have
-  specified behavior and do get tests, so tweaks and bug fixes do not break the
-  basic flow.
+- Unit tests: write none — not for game or engine code, whose rendering visuals
+  and gameplay are opinionated with no specification to test, nor for Change
+  Workflow scripts, whose process launches slow landings more than the defects
+  they catch justify. WorktreeCli's `self-test` is the one kept suite.
 - Bundled scripts: run a repository script exactly as its skill documents it —
   never wrap, reimplement, or work around one; a script that cannot be run as
   documented is a bug to report. Canonical invocation form:

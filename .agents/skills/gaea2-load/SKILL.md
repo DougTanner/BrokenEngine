@@ -22,40 +22,33 @@ The skill invocation's arguments hold the user-supplied `.terrain` path.
 
 ## Steps
 
-1. Resolve the input path. Done when one input path ending in `.terrain` is in
-   hand.
+1. Resolve one `.terrain` path from invocation arguments (ask the user only if
+   missing or not ending in `.terrain`). Paths follow
+   [wrapper-contract.md](../gaea2-shared/references/wrapper-contract.md#no-inline-reconstruction).
+   Done when one `.terrain` path is in hand.
 
-   - Read the `.terrain` path from the skill invocation's arguments; ask the
-     user only when it is missing or does not end in `.terrain`.
-   - Bare names and relative paths follow
-     [wrapper-contract.md](../gaea2-shared/references/wrapper-contract.md#no-inline-reconstruction).
-
-2. Check for an existing `Temp/` pair (`md_path` and `pt_path` derived from
-   `base` in `../gaea2-shared/scripts/load_terrain.py`), then run the load
-   wrapper from the session worktree root. Because both outputs are overwritten
-   on load or reload, check whether either already exists; preserve both
-   together or confirm replacement with the user so unsaved Markdown edits are
-   never paired with another terrain's sidecar. Done when the load call has
-   returned.
+2. Run the load wrapper from repo root (without `-AllowOverwrite`). Done when
+   the call returns.
 
    ```powershell
    pwsh -NoProfile -NonInteractive -File .agents/skills/gaea2-shared/scripts/Invoke-Gaea2Load.ps1 -InputPath '<input.terrain>'
    ```
 
-   Pass `-InputPath` as a single-quoted literal matching the overwrite check so
-   filenames containing `$` are never expanded.
+   Quote `-InputPath` per
+   [wrapper-contract.md](../gaea2-shared/references/wrapper-contract.md#no-inline-reconstruction).
 
-3. Act on the `broken-engine-gaea2-load/v2` envelope per
-   [wrapper-contract.md](../gaea2-shared/references/wrapper-contract.md#load-wrapper-contract).
-   On `ok`, continue to step 4; on `input.needs-user`, ask the user per step 1
-   and re-run. Done when the envelope's `code` has been acted on.
+3. Handle `broken-engine-gaea2-load/v2` per
+   [wrapper-contract.md](../gaea2-shared/references/wrapper-contract.md#load-wrapper-contract):
+   `ok` → step 4; `input.needs-user` → ask per step 1 and re-run;
+   `output.exists` → preserve the existing `Temp/` pair or confirm replacement
+   with the user before re-running with `-AllowOverwrite`. Done when `code` is
+   handled.
 
 4. Handle `versionDrift` per
    [wrapper-contract.md](../gaea2-shared/references/wrapper-contract.md#load-wrapper-contract);
-   on `changed`, also suggest checking
+   on `changed`, suggest checking
    `../gaea2-shared/references/node-conventions.md`
-   `## Per-type enum constraints` for drift. Done when its `state` has been
-   handled.
+   `## Per-type enum constraints`. Done when handled.
 
 5. Report what was loaded. Read the resulting `.md` file's frontmatter and
    Mermaid block, then show a brief summary: node count, edge count, build
@@ -66,21 +59,19 @@ The skill invocation's arguments hold the user-supplied `.terrain` path.
    `../gaea2-shared/scripts/load_terrain.py`). Done when that summary has been
    reported to the user.
 
-6. Point the user at the next skill. The user can now use `/gaea2-modify` to
-   edit, then `/gaea2-save` to write back; if something fails when they open the
-   result in Gaea 2, point them at `/gaea2-diagnose`. Done when that routing has
-   been stated.
+6. Route next steps (client's explicit skill syntax): `gaea2-modify` to edit,
+   `gaea2-save` to write back, `gaea2-diagnose` if Gaea 2 fails to open the
+   result. Done when stated.
 
 ## Rules
 
 - Gaea's accepted enum values, required fields, and port catalogues can shift
   between releases, so the wrapper's `versionDrift` object exists to catch that
   before it bites.
-- Never reconstruct the wrapper's operations inline; follow
-  [wrapper-contract.md](../gaea2-shared/references/wrapper-contract.md#no-inline-reconstruction).
-- Treat `.passthrough.json` as opaque (it holds graph/metadata state the
-  Markdown view drops); hand-editing it risks corrupting round-trip. For
-  structural changes, have the user edit the source `.terrain` and reload by
-  invoking `gaea2-load` (via their client's explicit skill syntax), applying
-  step 2's overwrite check before replacing an existing `Temp/<basename>.md` /
-  `.passthrough.json` pair.
+- Follow
+  [wrapper-contract.md](../gaea2-shared/references/wrapper-contract.md#no-inline-reconstruction)
+  (no inline reconstruction).
+- Treat `.passthrough.json` as opaque; hand-editing risks corrupting round-trip.
+  For changes requiring `.passthrough.json` edits (ports, modifiers, `$type`),
+  have the user edit the source `.terrain` and invoke `gaea2-load` using their
+  client's explicit skill syntax.

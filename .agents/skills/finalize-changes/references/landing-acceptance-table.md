@@ -61,9 +61,7 @@ other run, and `planTouched` is the only trigger the `landing` object itself
 adds; no part of the run ever runs or replaces the WorktreeCli `plan validate`
 run required by `## Executable Plan check` below. The `landing` object also
 carries `acceptanceSkeleton`: the rows this landing owes, each emitted
-`BLOCKED` and named by skill, plus the `Executable Plan check` row when the
-reviewed diff touches `Documents/Plans/` or
-`Projects/<Project>/Documents/Plans/`.
+`BLOCKED` and named by its skill or check.
 
 ## Acceptance table
 
@@ -72,9 +70,9 @@ behavior, required check/review, and residual:
 
 `criterion | decisive check | PASS | FAIL | BLOCKED | UNVERIFIED | evidence`
 
-Exempt paths owing no Review and resolve correctness row are the entries
-`Test-ReviewExemptEntry` (`.agents/scripts/SessionChangeInventory.psm1`)
-accepts; a deleted Plan among them still gets `## Executable Plan check`.
+The `acceptanceSkeleton` rows and the review-round check decide which Review
+and resolve correctness rows the diff owes; an exempt Plan still gets
+`## Executable Plan check`.
 
 On every diff — `/save-plan`-only or mixed (including post-review or
 recovery-added follow-up Plans) — require `Invoke-StaticChecks.ps1` `PASS` and

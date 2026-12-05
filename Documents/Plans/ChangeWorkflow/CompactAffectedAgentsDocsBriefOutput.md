@@ -52,8 +52,8 @@ ref whose tree actually contains this Plan:
 ## Design
 
 First root-cause the friction from the current tree
-(`Get-AffectedAgentsDocs.ps1`, `Test-GetAffectedAgentsDocs.ps1`,
-`.agents/references/subagent-reporting.md` `## Task brief`, and
+(`Get-AffectedAgentsDocs.ps1`, `.agents/references/subagent-reporting.md`
+`## Task brief`, and
 `.agents/skills/update-claude-docs/references/worker.md`) and this Plan's
 `## Context`. Only when the transcript is genuinely needed, in a new session
 run `/next-plan-review <review ref>` in bounded friction mode for incident key
@@ -81,7 +81,6 @@ re-planning instead of expanding scope.
 ## Critical files
 
 - `.agents/skills/update-claude-docs/scripts/Get-AffectedAgentsDocs.ps1`
-- `.agents/skills/update-claude-docs/scripts/Test-GetAffectedAgentsDocs.ps1`
 - `.agents/references/subagent-reporting.md`
 
 ## In scope
@@ -91,9 +90,6 @@ re-planning instead of expanding scope.
   - `.agents/skills/update-claude-docs/scripts/Get-AffectedAgentsDocs.ps1`:
     argument parsing, non-`-IncludeBudgets` output assembly, schema version if
     the output contract changes, and output-cap trimming.
-  - `.agents/skills/update-claude-docs/scripts/Test-GetAffectedAgentsDocs.ps1`:
-    regression assertions covering distinct governing-path output and preserved
-    `-IncludeBudgets` behavior.
   - `.agents/references/subagent-reporting.md` `## Task brief`: updating the
     `Get-AffectedAgentsDocs.ps1` invocation guidance to match the compact
     output.
@@ -136,10 +132,6 @@ Invariants:
 - Running
   `pwsh -NoProfile -NonInteractive -File .agents/skills/update-claude-docs/scripts/Get-AffectedAgentsDocs.ps1 -IncludeBudgets Engine/Source/Graphics/AGENTS.md Engine/Data/Shaders/Water/AGENTS.md`
   exits `0` and preserves per-file `chains` and `sizes` output.
-- Running
-  `pwsh -NoProfile -NonInteractive -File .agents/skills/update-claude-docs/scripts/Test-GetAffectedAgentsDocs.ps1`
-  exits `0` with all assertions passing, including coverage for distinct
-  governing-path output.
 - The static-checks runner, invoked as `.agents/references/change-workflow.md`
   `#### Step 5 — Run targeted pre-review checks` documents it, reports every
   row the change triggers passing.

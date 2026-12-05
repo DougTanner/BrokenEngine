@@ -70,6 +70,25 @@ void CommandPresentationContinuityProbe(const nlohmann::json& rParameters, nlohm
 		{"foamColor", LatticeJson(rSnapshot.waterFoamTextureLattice)},
 		{"foamBreakup", LatticeJson(rSnapshot.waterFoamBreakupLattice)},
 		{"foamSpawn", LatticeJson(rSnapshot.waterFoamSpawnNoiseLattice)},
+		{"terrainRock", LatticeJson(rSnapshot.terrainRockLattice)},
+		{"terrainBeach", LatticeJson(rSnapshot.terrainBeachLattice)},
+	};
+	rResult["beach"] =
+	{
+		{"wavePhase", rSnapshot.beach.fWavePhase},
+		{"setPhase", rSnapshot.beach.fSetPhase},
+		{"swashPhase", rSnapshot.beach.fSwashPhase},
+		{"highWaterSeconds", rSnapshot.beach.fHighWaterSeconds},
+		{"lastDeltaSeconds", rSnapshot.beach.fLastDeltaSeconds},
+		{"rewound", rSnapshot.beach.bRewound},
+		{"waveRate", rSnapshot.beach.fWaveRate},
+		{"setRate", rSnapshot.beach.fSetRate},
+		{"swashRate", rSnapshot.beach.fSwashRate},
+		{"noiseOriginBase", nlohmann::json::array({rSnapshot.beach.piNoiseOriginBase[0], rSnapshot.beach.piNoiseOriginBase[1]})},
+		{"noiseOriginFraction", OriginJson(rSnapshot.beach.f2NoiseOriginFraction)},
+		{"reducedNoiseOrigin", OriginJson(rSnapshot.beach.f2ReducedNoiseOrigin)},
+		{"noiseFrequency", rSnapshot.beach.fNoiseFrequency},
+		{"noiseWrapPeriod", rSnapshot.beach.iNoiseWrapPeriod},
 	};
 }
 

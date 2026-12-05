@@ -5,9 +5,9 @@ description: >-
   the fresh `reviewer` role of the Change Workflow Review and resolve
   correctness step, in one of two modes: the combined pass that also carries the
   Apply the triggered cleanup and Verify the acceptance table steps, and the
-  coherence pass every other change uses. Use for every Review and resolve
-  correctness review of a changed non-C++, non-GLSL artifact type (GLSL routes
-  to `/glsl-review`). Findings only; never edits tracked files.
+  coherence pass. Use whenever `.agents/scripts/Get-ChangeWorkflowSteps.ps1`
+  lists `/coherence-review` at Review and resolve correctness (GLSL routes to
+  `/glsl-review`). Findings only; never edits tracked files.
 allowed-tools: [Read, Grep, Glob, Write, PowerShell]
 ---
 
@@ -25,10 +25,11 @@ cleanup, and Verify the acceptance table steps in that one dispatch.
 - Combined mode: the Review and resolve correctness combined pass, whenever
   `.agents/scripts/Get-ChangeWorkflowSteps.ps1` lists `/coherence-review` in
   combined mode; that row carries only the checks the round owes.
-- Coherence mode: every other change with a changed non-C++, non-GLSL artifact
-  (Tier 2+, or Tier 1 outside combined mode). These keep their separate Apply
-  the triggered cleanup and Verify the acceptance table dispatches unchanged,
-  and the scope, minimality, and simplicity checks run only at Tier 2+.
+- Coherence mode: whenever the step script lists `/coherence-review` in
+  coherence mode (Tier 2+, or Tier 1 outside combined mode). These keep their
+  separate Apply the triggered cleanup and Verify the acceptance table
+  dispatches unchanged, and the scope, minimality, and simplicity checks run
+  only at Tier 2+.
 - GLSL shaders and dual-language headers route to `/glsl-review`, not
   `/coherence-review`.
 - The Verify and land step's landing acceptance table is never folded into

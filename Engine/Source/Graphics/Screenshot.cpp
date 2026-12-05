@@ -353,10 +353,10 @@ static constexpr bool IsSingleChannelNormalizable(VkFormat vkFormat)
 
 static constexpr bool IsGrayscaleNormalizable(std::string_view name, VkFormat vkFormat)
 {
-	return IsSingleChannelNormalizable(vkFormat) || (name == "TerrainElevation" && vkFormat == VK_FORMAT_R16G16_SFLOAT);
+	return IsSingleChannelNormalizable(vkFormat) || (name == "TerrainElevation" && vkFormat == VK_FORMAT_R16G16B16A16_SFLOAT);
 }
 
-// Convert one grayscale-normalizable texel (R channel for RG16F TerrainElevation) to float, for min/max normalization.
+// Convert one grayscale-normalizable texel (R channel for RGBA16F TerrainElevation) to float, for min/max normalization.
 static float GrayscaleChannelToFloat(const std::byte* pData, int64_t iTexel, VkFormat vkFormat)
 {
 	if (vkFormat == VK_FORMAT_R16_UNORM)
@@ -369,9 +369,9 @@ static float GrayscaleChannelToFloat(const std::byte* pData, int64_t iTexel, VkF
 		int64_t iValue = static_cast<int64_t>(reinterpret_cast<const uint16_t*>(pData)[iTexel]);
 		return DirectX::PackedVector::XMConvertHalfToFloat(static_cast<DirectX::PackedVector::HALF>(iValue));
 	}
-	if (vkFormat == VK_FORMAT_R16G16_SFLOAT)
+	if (vkFormat == VK_FORMAT_R16G16B16A16_SFLOAT)
 	{
-		int64_t iValue = static_cast<int64_t>(reinterpret_cast<const uint16_t*>(pData)[iTexel * 2]);
+		int64_t iValue = static_cast<int64_t>(reinterpret_cast<const uint16_t*>(pData)[iTexel * 4]);
 		return DirectX::PackedVector::XMConvertHalfToFloat(static_cast<DirectX::PackedVector::HALF>(iValue));
 	}
 	// VK_FORMAT_R32_SFLOAT

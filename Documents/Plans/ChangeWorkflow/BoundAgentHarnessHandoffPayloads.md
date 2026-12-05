@@ -27,7 +27,10 @@ In the current tree, `.agents/skills/agent-harness/SKILL.md:90-194`
 what `runner` returns inline versus on disk; `## Handoff` specifies screenshot
 and process-check retention but does not explicitly direct `runner` to keep
 setup payloads, verbatim claim JSON, fixture parameters, and per-step telemetry
-in saved receipts cited by selector.
+in saved receipts cited by selector. A likely contributing cause is
+`.agents/skills/agent-harness/references/worker.md:686` (step 41, the release
+result's exit `0` case), which tells `runner` to "Report the payload's per-step
+outcomes verbatim".
 
 Session provenance (machine-local; not reproducible after cleanup). The Client
 through Worktree fields name the session that observed the friction — the

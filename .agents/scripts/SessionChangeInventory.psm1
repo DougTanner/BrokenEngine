@@ -27,8 +27,8 @@ $script:CppClasses = @('cpp', 'dual-language-header')
 # The classes whose addition, deletion, rename, or type change can move a project item.
 $script:SourceMembershipClasses = @('cpp', 'dual-language-header', 'glsl')
 # The changed-file classes that make a landing owe its Review and resolve correctness /coherence-review row: every
-# class but the C++ and GLSL ones.
-$script:CoherenceReviewClasses = @('doc', 'plan', 'script', 'skill', 'vcxproj', 'binary', 'other')
+# class but the C++, GLSL, and Plan ones. A Plan is reviewed when claimed, not in the session that files or edits it.
+$script:CoherenceReviewClasses = @('doc', 'script', 'skill', 'vcxproj', 'binary', 'other')
 # One BLOCKED acceptance row per triggered check in this set; this order is the emitted row order.
 $script:AcceptanceSkeletonChecks = [ordered]@{
 	coherenceReview = '/coherence-review'
@@ -266,6 +266,7 @@ function Get-PathClass([string] $Path, [string] $Mode, [bool] $IsBinary) {
 	# A gitlink is never a source artifact even when its path resembles one.
 	if ($Mode -ceq '160000') { return 'other' }
 	$leaf = $Path.Substring($Path.LastIndexOf('/') + 1)
+	if ($leaf -ceq 'AGENTS.md') { return 'doc' }
 	$extension = if ($leaf.Contains('.')) { $leaf.Substring($leaf.LastIndexOf('.')).ToLowerInvariant() } else { '' }
 	$components = $Path -split '/'
 	# A private project's Plans tree follows the engine Plans rules below its Projects/<Name>/ prefix.
@@ -281,12 +282,12 @@ function Get-PathClass([string] $Path, [string] $Mode, [bool] $IsBinary) {
 		if ($components[$i] -ceq 'Data' -and $components[$i + 1] -ceq 'Shaders') { $underShaders = $true; break }
 	}
 	# The directory clause covers headers and shader sources only: other files under
-	# Data/Shaders (AGENTS.md, tables) fall through to the later rules.
+	# Data/Shaders (tables) fall through to the later rules.
 	if ($script:ShaderExtensions -ccontains $extension) { return 'glsl' }
 	if ($underShaders -and $extension -ceq '.h') { return 'glsl' }
 	if ($extension -cin @('.cpp', '.h', '.inl')) { return 'cpp' }
 	if ($leaf -ceq 'SKILL.md' -and $components.Count -eq 4 -and $components[0] -ceq '.agents' -and $components[1] -ceq 'skills') { return 'skill' }
-	if ($extension -ceq '.md' -and $planComponents.Count -gt 2 -and $planComponents[0] -ceq 'Documents' -and $planComponents[1] -ceq 'Plans' -and $leaf -cne 'AGENTS.md') { return 'plan' }
+	if ($extension -ceq '.md' -and $planComponents.Count -gt 2 -and $planComponents[0] -ceq 'Documents' -and $planComponents[1] -ceq 'Plans') { return 'plan' }
 	if ($extension -cin @('.ps1', '.psm1', '.py', '.sh')) { return 'script' }
 	if ($extension -ceq '.vcxproj' -or $leaf.ToLowerInvariant().EndsWith('.vcxproj.filters')) { return 'vcxproj' }
 	if ($extension -cin @('.md', '.txt')) { return 'doc' }
@@ -320,9 +321,7 @@ function Get-InventoryEntry([hashtable] $Row, [hashtable] $BinaryPaths) {
 }
 
 function Test-ReviewExemptEntry([object] $Entry) {
-	# A deleted Plan file owes no review: /next-plan completion deletes the claimed Plan.
-	# A modified refactor-candidate or workflow incident log owes none either: their rows are added after review.
-	if ($Entry.Status -ceq 'D' -and $Entry.Class -ceq 'plan') { return $true }
+	# A modified refactor-candidate or workflow incident log owes no review: their rows are added after review.
 	return $Entry.Status -ceq 'M' -and $Entry.Path -cin @('Documents/Investigations/Engine/RefactorCandidates.md', 'Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md')
 }
 
@@ -568,10 +567,10 @@ function Get-InventoryUntrackedEntry([bool] $ListAll, [bool] $HasUntrackedFilter
 		$admit = if ($HasUntrackedFilter) { $null -ne $UntrackedFilter -and $UntrackedFilter.Count -gt 0 -and (Test-InventoryPathInScope ($Prefix + $path) $UntrackedFilter) } else { $ListAll }
 		if (-not $admit) { $unlisted++; continue }
 		$mode = Get-InventoryWorkingMode $path
-		# The binary rule is ordered after every extension rule, so the per-file Git probe only
-		# runs for a path no earlier rule already claimed.
+		# The per-file Git probe only runs for a class binary content can change: `other`, and the
+		# Plan support-folder `plan`, whose text rule requires non-binary content.
 		$class = Get-PathClass $path $mode $false
-		if ($class -ceq 'other' -and (Test-InventoryUntrackedBinary $path)) { $class = 'binary' }
+		if ($class -cin @('other', 'plan') -and (Test-InventoryUntrackedBinary $path)) { $class = Get-PathClass $path $mode $true }
 		$entries.Add([pscustomobject] @{
 			Status = 'A'
 			Path = $path
@@ -1479,7 +1478,7 @@ function Get-SessionChangeInventory {
 	$script:EngineSide = $null
 
 	$result = [pscustomobject][ordered]@{
-		schemaVersion = 'broken-engine-session-change-inventory/v5'
+		schemaVersion = 'broken-engine-session-change-inventory/v6'
 		status = 'error'
 		code = 'internal.error'
 		message = 'Session change inventory did not run.'
@@ -1794,6 +1793,11 @@ function Get-SessionChangeInventory {
 		}
 		$emittedEntries = [Collections.Generic.List[object]]::new()
 		foreach ($entry in $scoped) {
+			# A Change Workflow round reviews every side of an entry but a Plan side: a Plan is reviewed when claimed.
+			$roundReviewPaths = [Collections.Generic.List[string]]::new()
+			if ($entry.Class -cne 'plan') { $roundReviewPaths.Add($entry.Path) }
+			$baselinePath = if ($null -ne $entry.OldPath) { $entry.OldPath } else { $entry.Path }
+			if ($null -ne $entry.OldClass -and $entry.OldClass -cne 'plan' -and -not $roundReviewPaths.Contains($baselinePath)) { $roundReviewPaths.Add($baselinePath) }
 			$emittedEntries.Add([pscustomobject][ordered]@{
 				status = $entry.Status
 				path = $entry.Path
@@ -1801,6 +1805,7 @@ function Get-SessionChangeInventory {
 				baseline = $entry.Baseline
 				current = $entry.Current
 				class = $entry.Class
+				roundReviewPaths = [string[]] $roundReviewPaths.ToArray()
 			})
 		}
 		$regionList = [Collections.Generic.List[object]]::new()

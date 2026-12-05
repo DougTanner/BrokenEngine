@@ -32,13 +32,9 @@ void ServerBufferedFrames::BufferFrame(int64_t iTick, std::span<const std::pair<
 	miLatestBufferedTick = iTick;
 	ScopedSuppressAllocationTracking suppress;
 
-	std::unordered_set<GridCoord> activeCoordinates;
-	activeCoordinates.reserve(gridUpdates.size());
-
 	for (const std::pair<GridCoord, GridUpdateData>& rGridUpdate : gridUpdates)
 	{
 		const auto& [rCoordinate, rUpdateData] = rGridUpdate;
-		activeCoordinates.insert(rCoordinate);
 
 		// Heap: per-coord ring buffer grows until steady state
 		PerCoordBufferedFrame buffered {};
@@ -75,9 +71,9 @@ void ServerBufferedFrames::BufferFrame(int64_t iTick, std::span<const std::pair<
 	}
 
 	// Prune ring buffers for coords no longer in the active set
-	std::erase_if(mPerCoordinateBufferedFrames, [&activeCoordinates](const std::pair<const GridCoord, std::deque<PerCoordBufferedFrame>>& rEntry)
+	std::erase_if(mPerCoordinateBufferedFrames, [iTick](const std::pair<const GridCoord, std::deque<PerCoordBufferedFrame>>& rEntry)
 	{
-		return !activeCoordinates.contains(rEntry.first);
+		return rEntry.second.back().iTick != iTick;
 	});
 }
 

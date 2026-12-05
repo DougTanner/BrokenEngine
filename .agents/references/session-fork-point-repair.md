@@ -35,7 +35,7 @@ It emits one compressed JSON line whose schema version is
 | ---: | --- | --- | --- |
 | 0 | `pass` | `ok` | Continue. |
 | 2 | `blocked` | `fork-point.not-recoverable`, `fork-point.repair-refused` | `fork-point.not-recoverable` (`rebased` false) changed nothing. Under `-Advance`, recover a stopped replay, a restore conflict in the session worktree or a private project clone, or a failed baseline write as its `message` directs, under `## Conflict resolution` below, and return every other blocked result as a blocker with its `message` as the reason. |
-| 1 | `error` | `session.unresolved` | The session worktree could not be resolved. Return the message as a blocker. |
+| 1 | `error` | `session.unresolved` | Return the result as a blocker with its `message` as the reason. |
 
 When repair is needed, the shared helper preserves staged, unstaged, and
 untracked work in a uniquely named stash, replays session commits, and restores

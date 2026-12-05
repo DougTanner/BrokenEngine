@@ -156,8 +156,12 @@ is engine-owned here; keybind persistence lives in `../Input/AGENTS.md`.
   editor. Endpoints remain X-locked and interior control points ordered.
 - The Lighting tab deliberately keeps two combine curves, `gCombineCurveOld` and
   `gCombineCurveNew`, behind the `gbUseCombineCurveNew` toggle so tuning can be
-  compared live against the shipping baseline. Collapse to a single curve once
-  tuning settles.
+  compared live against the shipping baseline (collapse to a single curve once
+  tuning settles), alongside two independent enable toggles
+  (`gCombineDirectionalEnabled`, `gCombineAmbientEnabled`) that gate
+  presentation intensity without altering lighting passes or stored slider
+  values (`RenderLightingMain` in `LightingUniforms.cpp` and
+  `PopulateSunAndLighting` in `GlobalUniforms.cpp` own the published uniforms).
 - `NetworkUiControl` disables a control while authoritative state has not
   resolved its request; call `Update` every frame with that authoritative state.
 

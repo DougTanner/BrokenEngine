@@ -5,7 +5,9 @@
 
 `/external-deep-analysis` Phase 0 (`.agents/skills/external-deep-analysis/SKILL.md`
 step 4) dispatches one `researcher` running `/code-quality-metrics` `Snapshot`
-with the Phase-0 hints digest, and its brief's `Required sections` ask the
+with the Phase-0 hints digest, and its brief's `Required sections` name the
+`Phase-0 summary` section of `/code-quality-metrics` `## Handoff`
+(`.agents/skills/code-quality-metrics/SKILL.md:62-72`), which asks the
 researcher to compute and relay, from the digest and the retained full report:
 the `targetSelection` path count (never `paths`), the target's and corpus's
 `verbosity` and `excessDecisions` values, each `hints` category's `total` and
@@ -22,16 +24,10 @@ whole `targetSelection` (`{kind,scope,target,paths}` for Snapshot,
 `coverage` too: the Snapshot digest copies `current.corpusCounts`
 (`Invoke-CodeQualityMetrics.ps1:349-351`) and the Compare digest copies
 `comparison.coverage`, whose `current.corpus` is that same object, and
-`Analyze-CodeQualityMetrics.py:354` derives `corpusCounts.omitted` and the
+`Analyze-CodeQualityMetrics.py:349` derives `corpusCounts.omitted` and the
 `current.skips` rows from the same omitted paths, so the corpus `omitted` count
 equals the number of `current.skips` rows in both modes. Only the four metric
 values and the skip rows need the full report.
-
-The session that wrote this Plan was declaring that inline metrics result as a
-named section of `.agents/skills/code-quality-metrics/SKILL.md` `## Handoff`,
-which step 4's brief requests by name. Treat that shape as a hypothesis: the
-executing session first reads the current `## Handoff` of that skill and
-step 4 to confirm where the field list lives.
 
 Every one of those values is already in the full report the script builds:
 `current.targetMetrics` and `current.corpusMetrics`
@@ -44,7 +40,7 @@ emits them compactly: `New-CodeQualityDigest` selects only `profile`,
 `hints`, and under `-DigestPath` stdout is only the
 `broken-engine-code-quality-digest-receipt/v1` line
 `{schemaVersion,mode,digestPath,digestBytes}`
-(`Invoke-CodeQualityMetrics.ps1:541`, documented in `MetricContract.md`
+(`Invoke-CodeQualityMetrics.ps1:546`, documented in `MetricContract.md`
 `-DigestPath` paragraph and `references/worker.md` step 3). So the researcher
 must open the full report and hand-derive those fields, and the skill body
 carries that field list. A progressive-disclosure review reported this as
@@ -72,9 +68,8 @@ Phase-0 brief.
 2. Update the receipt line in `MetricContract.md` (`-DigestPath` paragraph)
    and the receipt name in `references/worker.md` step 3 to v2 with the added
    fields.
-3. Shorten the inline field list — in the named `/code-quality-metrics`
-   `## Handoff` section when the Context hypothesis holds, otherwise in
-   `/external-deep-analysis` step 4's `Required sections` — to the digest's
+3. Shorten the inline field list in the `Phase-0 summary` section of
+   `/code-quality-metrics` `## Handoff` to the digest's
    `profile`, `targetSelection` `kind`, `scope`, and `target`, its `coverage`
    (whose corpus `omitted` count is the skip count), each `hints` category's
    `total` and `emitted` counts, and the receipt's added fields, the path count
@@ -110,8 +105,7 @@ report's `current.skips`.
   so that the parsed report is kept for the receipt.
 - The `-DigestPath` receipt paragraph of `MetricContract.md`.
 - The receipt mention in `references/worker.md` step 3.
-- The named inline metrics section of `/code-quality-metrics` `## Handoff`,
-  when it exists.
+- The `Phase-0 summary` paragraph of `/code-quality-metrics` `## Handoff`.
 - `/external-deep-analysis` Phase 0 steps 4 and 6.
 
 ## Out of scope

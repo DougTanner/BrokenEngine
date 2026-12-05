@@ -1,6 +1,7 @@
 #if defined(BT_CLIENT)
 
 #include "Graphics/CameraBase.h"
+#include "Ui/GraphicsSettingsWrappersBase.h"
 #include "Ui/HeightLerpWrapperQuartet.h"
 #include "Ui/LightingWrappersBase.h"
 #include "Ui/MiscWrappersBase.h"
@@ -166,7 +167,7 @@ static XMVECTOR XM_CALLCONV PopulateDayCycleColors(shaders::GlobalLayout& rGloba
 	rGlobalLayout.fMoonMagnitudeTerrain = fMoonMagnitudeTerrain;
 	rGlobalLayout.fSunMoonMagnitudeSumInverseTerrain = 1.0f / std::max(fSunMagnitudeTerrain + fMoonMagnitudeTerrain, 0.001f);
 
-	// Smoke base lighting (AddSmoke/BlendSmokePrecomputed): componentwise max(sun, moon) sky term + ambient.
+	// Smoke base lighting (AddSmoke): componentwise max(sun, moon) sky term + ambient.
 	XMVECTOR vecSmokeBase = XMVectorAdd(XMVectorMax(XMVectorScale(vecSunMoon, fSunIntensitySmoke), XMVectorScale(vecMoon, fMoonIntensitySmoke)), vecAmbient);
 	XMStoreFloat4(&rGlobalLayout.f4SmokeBaseLighting, vecSmokeBase);
 
@@ -237,8 +238,8 @@ static void PopulateSunAndLighting(shaders::GlobalLayout& rGlobalLayout, float f
 
 	float fLightingTimeOfDayMultiplier = rfDayPercent * gLightingDayFinalMultiplier.mfCurrent + (1.0f - rfDayPercent) * gLightingNightFinalMultiplier.mfCurrent;
 	rGlobalLayout.fLightingTimeOfDayMultiplier = fLightingTimeOfDayMultiplier;
-	// Smoke lighting multiplier folded with the time-of-day multiplier just above (AddSmoke/BlendSmokePrecomputed).
-	rGlobalLayout.fSmokeLightingCombinedMultiplier = fLightingTimeOfDayMultiplier * gSmokeLightingMultiplier.mfCurrent;
+	// Smoke lighting multiplier folded with the time-of-day multiplier just above (AddSmoke).
+	rGlobalLayout.fSmokeLightingCombinedMultiplier = gCombineDirectionalEnabled.Get<bool>() ? fLightingTimeOfDayMultiplier * gSmokeLightingMultiplier.mfCurrent : 0.0f;
 	rGlobalLayout.fLightingWaterSkyboxOne = std::lerp(std::lerp(gLightingWaterSkyboxOneSunrise.mfCurrent, gLightingWaterSkyboxOne.mfCurrent, rfNoonPercent), gLightingWaterSkyboxOneNight.mfCurrent, MoonAmount(fSunAngle));
 	// Skybox normal soften blends a sunrise/sunset (low-sun) value toward a noon value by the noon feather (1 at solar noon, 0 toward both horizons / night).
 	rGlobalLayout.fLightingWaterSkyboxOneNormalSoften = std::lerp(gLightingWaterSkyboxOneNormalSoftenSunrise.mfCurrent, gLightingWaterSkyboxOneNormalSoftenNoon.mfCurrent, rfNoonPercent);
@@ -535,7 +536,9 @@ static void PopulateTerrainParameters(shaders::GlobalLayout& rGlobalLayout, floa
 
 	// PopulateSunMoonDirection folds fTerrainSnowBlend into f4TerrainSnowSunNormal.
 	rGlobalLayout.fTerrainSnowAmbientOcclusionExclusion = gTerrainSnowAmbientOcclusionExclusion.mfCurrent;
-	float fTerrainDetailNormalsMultiplier = engine::LerpAtHeight(engine::gpCamera->RenderFraming(), gTerrainDetailNormalsMultiplier);
+	float fRenderFraming = engine::gpCamera->RenderFraming();
+	float fTerrainDetailNormalsMultiplier = engine::LerpAtHeight(fRenderFraming, gTerrainDetailNormalsMultiplier);
+	float fTerrainMacroBreakupMultiplier = engine::LerpAtHeight(fRenderFraming, gTerrainMacroBreakupMultiplier);
 
 	rGlobalLayout.fTerrainRockSize = gTerrainRockSize.mfCurrent;
 	rGlobalLayout.fTerrainRockBlend = gTerrainRockBlend.mfCurrent;
@@ -550,6 +553,27 @@ static void PopulateTerrainParameters(shaders::GlobalLayout& rGlobalLayout, floa
 	rGlobalLayout.fTerrainBeachNormalsSizeTwo = gTerrainBeachNormalsSizeTwo.mfCurrent;
 	rGlobalLayout.fTerrainBeachNormalsSizeThree = gTerrainBeachNormalsSizeThree.mfCurrent;
 	rGlobalLayout.fTerrainBeachNormalsBlend = std::max(fDayPercent * fDayPercent, 0.25f) * gTerrainBeachNormalsBlend.mfCurrent * fTerrainDetailNormalsMultiplier;
+
+	// Distinct terrain seeds disjoint from water's PopulatePatchLattice seeds. Fixed default frequencies keep
+	// live albedo size tuning from jumping the shared patch lattice exponent or normal sampling phase.
+	gPresentationContinuity.terrainRockLattice = PopulatePatchLattice(rGlobalLayout.terrainRockPatchLattice, static_cast<double>(gTerrainRockSize.mfDefault), 100ui32);
+	gPresentationContinuity.terrainBeachLattice = PopulatePatchLattice(rGlobalLayout.terrainBeachPatchLattice, static_cast<double>(gTerrainBeachSandSize.mfDefault), 101ui32);
+	rGlobalLayout.fTerrainPatchBlendStrength = gBreakRepetition.Get<bool>() ? gTerrainPatchBlendStrength.mfCurrent : 0.0f;
+	float fTerrainMaskHeightSharpness = gTerrainMaskHeightSharpness.mfCurrent;
+	rGlobalLayout.fTerrainMaskHeightSharpness = fTerrainMaskHeightSharpness;
+	rGlobalLayout.fTerrainMaskHeightDepth = 1.0f / (1.0f + 4.0f * fTerrainMaskHeightSharpness);
+	rGlobalLayout.fTerrainVegetationGreennessThreshold = gTerrainVegetationGreennessThreshold.mfCurrent;
+	rGlobalLayout.fTerrainVegetationSlopeCutoff = gTerrainVegetationSlopeCutoff.mfCurrent;
+	rGlobalLayout.fTerrainGrassDetailBlend = fTerrainDetailNormalsMultiplier * gTerrainGrassDetailBlend.mfCurrent;
+	rGlobalLayout.fTerrainGrassNormalBlend = fTerrainDetailNormalsMultiplier * gTerrainGrassNormalBlend.mfCurrent;
+	rGlobalLayout.fTerrainGrassDetailScale = gTerrainGrassDetailScale.mfCurrent;
+	rGlobalLayout.fTerrainSoilDetailBlend = fTerrainDetailNormalsMultiplier * gTerrainSoilDetailBlend.mfCurrent;
+	rGlobalLayout.fTerrainSoilNormalBlend = fTerrainDetailNormalsMultiplier * gTerrainSoilNormalBlend.mfCurrent;
+	rGlobalLayout.fTerrainSoilDetailScale = gTerrainSoilDetailScale.mfCurrent;
+	rGlobalLayout.fTerrainMacroBreakupBlend = fTerrainMacroBreakupMultiplier * gTerrainMacroBreakupBlend.mfCurrent;
+	float fTerrainMacroBreakupScale = gTerrainMacroBreakupScale.mfCurrent;
+	rGlobalLayout.fTerrainMacroBreakupScale = fTerrainMacroBreakupScale;
+	rGlobalLayout.fTerrainMacroBreakupScaleHigh = 2.17f * fTerrainMacroBreakupScale;
 }
 
 LatticeReport PopulatePatchLattice(shaders::PatchLatticeLayout& rLattice, double fFrequency, uint32_t uiSeed)
@@ -586,7 +610,7 @@ LatticeReport PopulatePatchLattice(shaders::PatchLatticeLayout& rLattice, double
 	return report;
 }
 
-void RenderFrameGlobal(int64_t iCommandBuffer, std::chrono::duration<float> currentTime)
+void RenderFrameGlobal(int64_t iCommandBuffer, std::chrono::duration<double> currentTime)
 {
 	RenderLightingGlobal(iCommandBuffer);
 	RenderSmokeGlobal(iCommandBuffer);
@@ -596,14 +620,15 @@ void RenderFrameGlobal(int64_t iCommandBuffer, std::chrono::duration<float> curr
 
 	shaders::GlobalLayout& rGlobalLayout = *reinterpret_cast<shaders::GlobalLayout*>(&gpBufferManager->mGlobalLayoutUniformBuffers.at(iCommandBuffer).mpMappedMemory[0]);
 
-	rGlobalLayout.fElapsedTime = currentTime.count();
+	float fElapsedTime = static_cast<float>(currentTime.count());
+	rGlobalLayout.fElapsedTime = fElapsedTime;
 	// Smoke swirl time offset (SmokeSpread): a circle of radius 4 noise UV at 0.01 rad/s, moving at 0.04 noise UV/s.
-	float fSmokeSwirlTime = 0.01f * currentTime.count();
+	float fSmokeSwirlTime = 0.01f * fElapsedTime;
 	float fSmokeSwirlTimeOffsetX = 2.0f * (-1.0f + 2.0f * std::sin(fSmokeSwirlTime));
 	float fSmokeSwirlTimeOffsetY = 2.0f * (-1.0f + 2.0f * std::cos(fSmokeSwirlTime));
 	rGlobalLayout.f2SmokeSwirlTimeOffset.x = fSmokeSwirlTimeOffsetX;
 	rGlobalLayout.f2SmokeSwirlTimeOffset.y = fSmokeSwirlTimeOffsetY;
-	float fSmokeWindTime = 0.5f * currentTime.count();
+	float fSmokeWindTime = 0.5f * fElapsedTime;
 	rGlobalLayout.f2SmokeWindTimeOffset.x = std::sin(fSmokeWindTime);
 	rGlobalLayout.f2SmokeWindTimeOffset.y = std::cos(fSmokeWindTime);
 	// Smoke curl time offset (SmokeCurlOffset): the swirl offset scaled by kfSmokeCurlTimeScale to 0.001 noise UV/s,

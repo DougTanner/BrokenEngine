@@ -57,8 +57,12 @@ extended with these fields:
   on the row form below.
 - `Project membership trigger` — `/update-vcxproj` with the paths and reason,
   or none.
-- `Reviewer focus areas` — the contract and failure condition to try to
-  disprove, or none.
+- `Reviewer focus areas` — each applicable failure condition to try to
+  disprove: state each newly identified condition inline with its supporting
+  citation (or inline alone when no source or snapshot documents it), cite
+  previously supplied focus by its recorded location, state it as a concise
+  inline condition when supplied only in the brief with no recorded source or
+  snapshot location, or write `none` when no reviewer focus exists.
 
 Each shared `Build required` row names its distinct target and that target's
 configuration/platform inline in every case, using `none` when absent; only the
@@ -75,11 +79,12 @@ Trigger outcomes: <settled>/<total> settled
 <trigger> — UNRESOLVED — owner <owner> — action <action> — <path-plus-selector | Decisive checks row | Residuals row>
 ```
 
-Name each changed file once; past the shared character cap, the overflow file
-cited under `Evidence` follows `../../references/subagent-handoff.md`
-`## Handoffs`. `PASS` requires every trigger resolved or refuted
-and every planned search complete; requested builds remain `builder` work
-dispatched by the manager rather than passed checks.
+Name each changed file once. Cite brief-supplied edits, contracts, or scope
+recorded in source by `path:line` and in snapshots per
+`../../references/subagent-handoff.md` `## Handoffs`; for brief-only scope,
+omit repetition while keeping new guard citations inline. `PASS` requires every
+trigger resolved or refuted and every planned search complete; requested builds
+remain `builder` work dispatched by the manager rather than passed checks.
 
 ## References
 

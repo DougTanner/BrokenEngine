@@ -24,10 +24,10 @@ characters):
   bounding was to keep the slow-run comparison and missing trace inline and
   cite saved evidence sections for per-run figures.
 - 2026-12-03, `agy/5f8face1-68e0-4f59-a33d-f34336ffcacd`:
-  `/external-diagnose-bug` `ADV006` handoff (for the staged-write watcher
-  cutoff interleaving in `.agents/scripts/Test-InvokeStaticChecks.ps1`) stayed
-  under the 4,000-char cap at 3,758 chars (from `Status` through its closing
-  fence) while repeating all three probe outputs across diagnosis fields:
+  `/external-diagnose-bug` `ADV006` handoff (for a staged-write watcher
+  cutoff interleaving) stayed under the 4,000-char cap at 3,758 chars (from
+  `Status` through its closing fence) while repeating all three probe outputs
+  across diagnosis fields:
   (1) the polling-loop reproducer with both notifications queued between the
   queue reads and the cutoff check returned
   `RED_RERUN: captured=0,0 queued=1,1 cutoff_elapsed=True` and appeared four

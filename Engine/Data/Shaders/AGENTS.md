@@ -37,13 +37,18 @@ terminology.
   projection/render modes where command buffers are recorded once; the selector
   values are named constants in the shared layout header, which C++ recording
   and GLSL decoding both use.
-- `ShaderFunctions.h` owns shared transforms, projection, normal mapping, smoke
-  blending, wind magnitude factor, and lighting helpers. `ShaderRandom.h`
-  mirrors the engine's 32-bit RNG family.
+- `ShaderFunctions.h` owns shared transforms, projection, normal mapping
+  (`DecodeTerrainNormal`, `DecodeWaterNormal`, `TiltNormal`), smoke blending,
+  wind magnitude factor, and lighting helpers. `ShaderRandom.h` mirrors the
+  engine's 32-bit RNG family.
 - Randomized patch blending (`ShaderPatchBlending.h`, included after
-  `ShaderFunctions.h` by the water shaders that use it): each blended read has
-  its own lattice from `PopulatePatchLattice` (`Render.h`), and passes the
-  camera-cell position its UV derives from, before any rotation or time scroll.
+  `ShaderFunctions.h` by the water and terrain shaders that use it): each
+  lattice comes from `PopulatePatchLattice` (`Render.h`), and callers pass a
+  camera-cell XY position before UV rotation or time scroll — water passes the
+  camera-cell position the read's UV derives from (`Water/AGENTS.md`), while
+  terrain's coordinate split belongs to `Terrain/AGENTS.md`.
+  `MakePatchTriangle` and `TextureGradPatched` in `ShaderPatchBlending.h` own
+  triangle construction, threshold selection, and overloads.
 
 ## Lighting and Vector Invariants
 

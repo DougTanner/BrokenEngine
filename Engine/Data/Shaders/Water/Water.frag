@@ -43,6 +43,7 @@ layout (location = 0) out vec4 f4OutColor;
 #include "WaterNormalSampling.h"
 #include "WaterSpecular.h"
 #include "WaterReflectionProjection.h"
+#include "Water/WaterBeach.h"
 
 void main()
 {
@@ -91,7 +92,8 @@ void main()
 	vec3 f3FftNormalDy = dFdy(f3FftNormal);
 	vec2 f2VisibleAreaTexcoord = WorldToVisibleArea(f3InPosition, globalLayout.visibleAreaToUv);
 
-	float fTerrainElevation = texture(elevationTextureSampler, f2VisibleAreaTexcoord).x;
+	vec4 f4ElevationSample = texture(elevationTextureSampler, f2VisibleAreaTexcoord);
+	float fTerrainElevation = f4ElevationSample.x;
 
 	// Camera-relative to world-space reconstruction
 	vec2 f2WaterOrigin = vec2(globalLayout.fWaterOriginX, globalLayout.fWaterOriginY);
@@ -158,36 +160,68 @@ void main()
 	float fHeight = f3InPosition.z - fTerrainElevation;
 	vec3 f3PreLightingColor = mix(f3DepthColor, f3WaterColor, clamp(fHeight * globalLayout.fWaterDepthColorFeather + globalLayout.fWaterDepthLookupTableSunsetFade, globalLayout.fWaterDepthColorFloor, 1.0f));
 
-	// A nonpositive texture strength clamps foam opacity to 0, so the foam reads and blends are skipped as when inactive.
-	bool bFoamEnabled = globalLayout.iWaterFoamEnabled != 0 && globalLayout.fWaterFoamTextureStrength > 0.0f;
-	vec3 f3FoamColor;
-	float fFoamShade;
-	if (bFoamEnabled)
+	// Single bounded foam path: check texture strength once, gather only enabled sources, and skip foam texture
+	// sampling/erosion whenever combined coverage is zero (e.g., open ocean on Low quality or history foam off).
+	vec3 f3FoamColor = kf3BeachSwashFoamAlbedo;
+	float fFoamShade = 0.0f;
+	if (globalLayout.fWaterFoamTextureStrength > 0.0f)
 	{
-		vec2 f2FoamUv = vec2(f2WorldInitialPosition.x - globalLayout.f4WaterFoamArea.x, globalLayout.f4WaterFoamArea.y - f2WorldInitialPosition.y) * globalLayout.f2WaterFoamAreaInverseSize;
-		float fCoverage = textureGrad(foamTextureSampler, f2FoamUv, vec2(f2InitialDx.x, -f2InitialDx.y) * globalLayout.f2WaterFoamAreaInverseSize, vec2(f2InitialDy.x, -f2InitialDy.y) * globalLayout.f2WaterFoamAreaInverseSize).x;
-		vec2 f2FoamTextureUv = globalLayout.fWaterFoamTextureInverseTileSize * f2InInitialPosition + globalLayout.f2WaterFoamReducedTextureOrigin;
-		vec2 f2FoamDx = globalLayout.fWaterFoamTextureInverseTileSize * f2InitialDx;
-		vec2 f2FoamDy = globalLayout.fWaterFoamTextureInverseTileSize * f2InitialDy;
-		vec4 f4FoamSample = TextureGradPatched(globalLayout, pFoamColorTextureSamplers[globalLayout.uiWaterFoamTextureIndex], f2FoamTextureUv, f2FoamDx, f2FoamDy, false, globalLayout.waterFoamTexturePatchLattice, f2WorldInitialPosition, globalLayout.fWaterFoamTexturePatchBlend);
-		f3FoamColor = f4FoamSample.rgb;
-		// mix(1, opacity, 0) is exactly 1, so a zero breakup amount skips the breakup read.
-		float fFoamMask = 1.0f;
-		if (globalLayout.fWaterFoamBreakupAmount != 0.0f)
+		float fCoverage = 0.0f;
+		if (globalLayout.iWaterFoamEnabled != 0)
 		{
-			vec2 f2FoamBreakupUv = globalLayout.fWaterFoamBreakupInverseTileSize * f2InInitialPosition + globalLayout.f2WaterFoamBreakupReducedTextureOrigin;
-			float fFoamBreakupOpacity = TextureGradPatched(globalLayout, pFoamBreakupTextureSamplers[globalLayout.uiWaterFoamBreakupTextureIndex], f2FoamBreakupUv, globalLayout.fWaterFoamBreakupInverseTileSize * f2InitialDx, globalLayout.fWaterFoamBreakupInverseTileSize * f2InitialDy, false, globalLayout.waterFoamBreakupPatchLattice, f2WorldInitialPosition, globalLayout.fWaterFoamBreakupPatchBlend).x;
-			fFoamMask = mix(1.0f, fFoamBreakupOpacity, globalLayout.fWaterFoamBreakupAmount);
+			vec2 f2FoamUv = vec2(f2WorldInitialPosition.x - globalLayout.f4WaterFoamArea.x, globalLayout.f4WaterFoamArea.y - f2WorldInitialPosition.y) * globalLayout.f2WaterFoamAreaInverseSize;
+			fCoverage = textureGrad(foamTextureSampler, f2FoamUv, vec2(f2InitialDx.x, -f2InitialDx.y) * globalLayout.f2WaterFoamAreaInverseSize, vec2(f2InitialDy.x, -f2InitialDy.y) * globalLayout.f2WaterFoamAreaInverseSize).x;
 		}
-		float fFoamPattern = min(f4FoamSample.a * fFoamMask, 1.0f);
-		float fShapedCoverage = pow(fCoverage, globalLayout.fWaterFoamErosionCurve);
-		float fUvFootprint = max(length(f2FoamDx), length(f2FoamDy));
-		float fEdgeWidth = min(globalLayout.fWaterFoamEdgeSoftness + fUvFootprint * globalLayout.fWaterFoamDistanceSoften, 0.5f);
-		float fLowerEdge = 1.0f - fShapedCoverage;
-		float fUpperEdge = fLowerEdge + 2.0f * min(fEdgeWidth, max(0.5f * fShapedCoverage, globalLayout.fWaterFoamEdgeSoftness));
-		float fErodedMask = smoothstep(fLowerEdge, fUpperEdge, fFoamPattern);
-		fFoamShade = clamp(fErodedMask * globalLayout.fWaterFoamTextureStrength, 0.0f, 1.0f);
-		f3FoamColor = pow(f3FoamColor, vec3(2.2));
+		if (globalLayout.iWaterBeachEnabled != 0)
+		{
+			float fCropShoreSdf = -f4ElevationSample.z;
+			float fCropWeight = f4ElevationSample.w;
+			if (fCropWeight > 0.0f && fCropShoreSdf < globalLayout.fWaterBeachShoreSdfMax)
+			{
+				fCoverage = max(fCoverage, BeachBreakerFoamCoverage(globalLayout, fCropShoreSdf, f3InPosition.xy) * fCropWeight);
+			}
+		}
+		float fTextureFoamShade = 0.0f;
+		if (fCoverage > 0.0f)
+		{
+			vec2 f2FoamTextureUv = globalLayout.fWaterFoamTextureInverseTileSize * f2InInitialPosition + globalLayout.f2WaterFoamReducedTextureOrigin;
+			vec2 f2FoamDx = globalLayout.fWaterFoamTextureInverseTileSize * f2InitialDx;
+			vec2 f2FoamDy = globalLayout.fWaterFoamTextureInverseTileSize * f2InitialDy;
+			vec4 f4FoamSample = TextureGradPatched(globalLayout, pFoamColorTextureSamplers[globalLayout.uiWaterFoamTextureIndex], f2FoamTextureUv, f2FoamDx, f2FoamDy, false, globalLayout.waterFoamTexturePatchLattice, f2WorldInitialPosition, globalLayout.fWaterFoamTexturePatchBlend);
+			// mix(1, opacity, 0) is exactly 1, so a zero breakup amount skips the breakup read.
+			float fFoamMask = 1.0f;
+			if (globalLayout.fWaterFoamBreakupAmount != 0.0f)
+			{
+				vec2 f2FoamBreakupUv = globalLayout.fWaterFoamBreakupInverseTileSize * f2InInitialPosition + globalLayout.f2WaterFoamBreakupReducedTextureOrigin;
+				float fFoamBreakupOpacity = TextureGradPatched(globalLayout, pFoamBreakupTextureSamplers[globalLayout.uiWaterFoamBreakupTextureIndex], f2FoamBreakupUv, globalLayout.fWaterFoamBreakupInverseTileSize * f2InitialDx, globalLayout.fWaterFoamBreakupInverseTileSize * f2InitialDy, false, globalLayout.waterFoamBreakupPatchLattice, f2WorldInitialPosition, globalLayout.fWaterFoamBreakupPatchBlend).x;
+				fFoamMask = mix(1.0f, fFoamBreakupOpacity, globalLayout.fWaterFoamBreakupAmount);
+			}
+			float fFoamPattern = min(f4FoamSample.a * fFoamMask, 1.0f);
+			float fShapedCoverage = pow(fCoverage, globalLayout.fWaterFoamErosionCurve);
+			float fUvFootprint = max(length(f2FoamDx), length(f2FoamDy));
+			float fEdgeWidth = min(globalLayout.fWaterFoamEdgeSoftness + fUvFootprint * globalLayout.fWaterFoamDistanceSoften, 0.5f);
+			float fLowerEdge = 1.0f - fShapedCoverage;
+			float fUpperEdge = fLowerEdge + 2.0f * min(fEdgeWidth, max(0.5f * fShapedCoverage, globalLayout.fWaterFoamEdgeSoftness));
+			float fErodedMask = smoothstep(fLowerEdge, fUpperEdge, fFoamPattern);
+			fTextureFoamShade = clamp(fErodedMask * globalLayout.fWaterFoamTextureStrength, 0.0f, 1.0f);
+			if (fTextureFoamShade > 0.0f)
+			{
+				f3FoamColor = pow(f4FoamSample.rgb, vec3(2.2));
+			}
+		}
+		fFoamShade = fTextureFoamShade;
+		if (globalLayout.iWaterBeachEnabled != 0)
+		{
+			float fSwashAlpha = BeachSwashFoamAlpha(globalLayout, -f4ElevationSample.z, f3InPosition.xy) * f4ElevationSample.w;
+			if (fSwashAlpha > 0.0f)
+			{
+				fFoamShade = max(fTextureFoamShade, fSwashAlpha);
+				if (fTextureFoamShade > 0.0f)
+				{
+					f3FoamColor = (f3FoamColor * fTextureFoamShade + kf3BeachSwashFoamAlbedo * fSwashAlpha) / (fTextureFoamShade + fSwashAlpha);
+				}
+			}
+		}
 	}
 
 	float fDirectionalLighting = max(1.0f - globalLayout.fWaterDirectional, dot(normalResult.f3SampledNormal, globalLayout.f4SunMoonNormal.xyz));
@@ -213,7 +247,7 @@ void main()
 	vec3 f3SunLightingColor;
 	vec3 f3AmbientLightingColor;
 	vec3 f3SkyboxSpecular;
-	if (bFoamEnabled)
+	if (fFoamShade > 0.0f)
 	{
 		vec3 f3FoamLightingColor = mix(f3FoamColor, f3FoamColor * fDirectionalLighting, 0.75f);
 		f3SkyboxSpecular = (1.0f - fFoamShade) * (1.0f + fSkyboxAdd) * fReflection * f3SkyboxColorSun;
@@ -311,11 +345,14 @@ void main()
 	return;
 #endif
 
-	// Blend smoke at the base-height projection (precomputed direction-averaged ambient — matches Terrain.frag,
-	// decouples smoke from wave normals), reusing the base-height ambient lighting read above and combined object shadow.
-	float fSmokeObjectShadow = texture(objectShadowsTextureSampler, WorldToVisibleArea(vec3(f2PositionAtBaseHeight, 0.0f), globalLayout.objectShadowsAreaToUv)).x;
+	// Blend smoke at the base-height projection using directional lighting (matching Terrain.frag and Model.frag,
+	// decoupled from wave normals).
 	float fSmokePow = ReadSmoke(globalLayout, f2PositionAtBaseHeight, smokeSampler);
-	// The 4.0f un-averages the ambient target: Lighting/LightingHistoryCopy.comp stores 0.25 * (E+W+N+S) and
-	// BlendSmokePrecomputed expects the un-averaged sum. Terrain/Terrain.frag carries the identical scale.
-	f4OutColor.xyz = BlendSmokePrecomputed(f4OutColor.xyz, fSmokePow, 4.0f * f3AmbientSum, globalLayout, fSmokeObjectShadow);
+	if (fSmokePow > 0.0f)
+	{
+		float fSmokeObjectShadow = textureLod(objectShadowsTextureSampler, WorldToVisibleArea(vec3(f2PositionAtBaseHeight, 0.0f), globalLayout.objectShadowsAreaToUv), 0.0f).x;
+		vec4 pf4SmokeLighting[3];
+		ReadLighting(pf4SmokeLighting, pLightingSamplers, f2LightingTexcoordBaseHeightAmbient);
+		f4OutColor.xyz = AddSmoke(globalLayout, f4OutColor.xyz, fSmokePow, 1.0f, pf4SmokeLighting, fSmokeObjectShadow);
+	}
 }

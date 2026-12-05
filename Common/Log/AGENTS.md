@@ -35,8 +35,15 @@ Common hub.
   replay comparison of two server-side snapshots still carries those labels and
   any summary line emitted beside a comparison must order its operands the same
   way.
-- `EnableLogFile` mirrors emitted lines to a flushed file sink. Treat sink setup
-  as startup/diagnostic work, not a tracked-loop operation.
+- `EnableLogFile` mirrors emitted lines to a flushed file sink (`Log.h` owns
+  its startup-order contract). Treat sink setup as startup/diagnostic work, not
+  a tracked-loop operation.
+- `ScopedAsyncLogSink` drains emitted lines asynchronously to the file sink,
+  attached-debugger output, and `stdout` (`kbAlsoLogToPrintf`) and drains
+  pending records on destruction; outside its lifetime, `LogWrite` emits
+  synchronously. Call `FlushLogSink` when enqueued records must reach the file
+  and debugger sinks before continuing (for example, before breaking into an
+  attached debugger or returning from session shutdown).
 
 ## Failure and Concurrency Rules
 
@@ -46,9 +53,9 @@ debug-string emission is marked so the vectored exception handler does not
 re-log it.
 
 `Log.cpp` initializes in the library phase (`init_seg(lib)`), so ordinary static
-initializers and destructors may log; outside even that window emission
-continues without the log mutex and without the file sink, with a debugger-only
-break flagging the call.
+initializers and destructors may log. Out-of-lifetime and reentrant calls must
+stay lock-free and avoid file/`stdout` sinks; `LogWrite` owns that fallback
+behavior.
 
 When adding a category, update the enum, names, per-project compile floors (each
 project's `Pch.h`; the game's in `Engine/Source/EngineSwitches.h`),

@@ -191,14 +191,49 @@ def check_new_node_id_range(graph):
     return entries
 
 
+def check_edge_ports(graph, e, role, nid, port_name, direction_token, direction_label):
+    passthrough = graph["passthrough_nodes"].get(str(nid))
+    if passthrough is None:
+        return entry(
+            nid, "edge-port-catalogue-missing",
+            f"Edge n{e['from_id']} --> n{e['to_id']} names {role} node n{nid}, which has no passthrough port catalogue.",
+        )
+    ports = [p for p in (passthrough.get("ports") or []) if isinstance(p, dict)]
+    if role == "source":
+        valid = any(
+            p.get("Name") == port_name and direction_token in str(p.get("Type", ""))
+            for p in ports
+        )
+    else:
+        first_match = next((p for p in ports if p.get("Name") == port_name), None)
+        valid = first_match is not None and direction_token in str(first_match.get("Type", ""))
+    if not valid:
+        return entry(
+            nid, "edge-port-invalid",
+            f"Edge n{e['from_id']} --> n{e['to_id']} names {role} port '{port_name}', which is not an {direction_label} port on n{nid}.",
+        )
+    return None
+
+
 def check_edge_endpoints(graph):
     entries = []
     known = set(graph["sections"]) | set(graph["mermaid_ids"])
     for e in graph["edges"]:
-        for role, nid in (("source", e["from_id"]), ("target", e["to_id"])):
+        for role, nid, port_name, direction_token, direction_label in (
+            ("source", e["from_id"], e["from_port"], "Out", "output"),
+            ("target", e["to_id"], e["to_port"], "In", "input"),
+        ):
             if nid not in known:
-                entries.append(entry(nid, "edge-endpoint-missing",
-                                     f"Edge n{e['from_id']} --> n{e['to_id']} names {role} node n{nid}, which does not exist."))
+                entries.append(entry(
+                    nid, "edge-endpoint-missing",
+                    f"Edge n{e['from_id']} --> n{e['to_id']} names {role} node n{nid}, which does not exist.",
+                ))
+                continue
+            port_entry = check_edge_ports(
+                graph, e, role, nid, port_name, direction_token, direction_label,
+            )
+            if port_entry is not None:
+                entries.append(port_entry)
     return entries
 
 
@@ -385,7 +420,7 @@ def main(argv):
         markdown_path = os.path.abspath(argv[0])
         if not markdown_path.lower().endswith(".md"):
             return complete(2, "blocked", "input.invalid", f"Not a Markdown file: {markdown_path}")
-        passthrough_path = markdown_path[:-3] + ".passthrough.json"
+        passthrough_path = os.path.splitext(markdown_path)[0] + ".passthrough.json"
         result["payload"]["markdownPath"] = markdown_path
         result["payload"]["passthroughPath"] = passthrough_path
         if not os.path.isfile(markdown_path):

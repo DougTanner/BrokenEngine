@@ -1,11 +1,11 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-30T21:21:01.692Z","dependsOn":["Documents/Plans/ChangeWorkflow/AlignReviewLoopSkillsWithRounds.md","Documents/Plans/ChangeWorkflow/CutReviewRoundCost.md","Documents/Plans/ChangeWorkflow/FixPlanningStepContradictions.md"]} -->
+<!-- broken-engine-plan/v2 {"createdUtc":"2026-11-30T21:21:01.692Z","dependsOn":["Documents/Plans/ChangeWorkflow/AlignReviewLoopSkillsWithRounds.md","Documents/Plans/ChangeWorkflow/BoundResolveFindingsBriefInputs.md","Documents/Plans/ChangeWorkflow/CutReviewRoundCost.md","Documents/Plans/ChangeWorkflow/DelegateFindingTriageDiffs.md","Documents/Plans/ChangeWorkflow/FixPlanningStepContradictions.md","Documents/Plans/ChangeWorkflow/HandleBehindPrimaryInStartRound.md"]} -->
 # Clean up Change Workflow step citations, command form, and dense prose
 
 ## Context
 
 A user-requested audit of the unchanged Change Workflow at `e1c6ef90f` found
 three mechanical problems that cut across many files. Each was re-confirmed
-from source at that commit; line numbers below are at that commit. This Plan
+from source at `13a33f2b7`; line numbers below are at that commit. This Plan
 depends on the Change Workflow Plans named in its `dependsOn` metadata, which
 rewrite content in many of the same files, so by the time it runs every line
 number here will have moved: find each site again by its quoted text or by the
@@ -15,7 +15,7 @@ the author orders it after those dependency Plans so its edits run once over
 settled text.
 
 1. **A false citation rule.** The `Step and stage` definition in
-   `.agents/references/change-workflow.md` (lines 187-191) says "outside this
+   `.agents/references/change-workflow.md` (lines 206-210) says "outside this
    file a step is cited by its heading name (`the Plan review step`), so
    renumbering here changes nothing elsewhere". Outside that file, steps are
    cited by number:
@@ -24,88 +24,90 @@ settled text.
      `analyze-gpu-stall/references/capture.md:45`,
      `code-style-review/references/worker.md:286`,
      `create-follow-up-plans/references/tooling-friction-plan-template.md:89`,
-     `create-follow-up-plans/references/worker.md:102`,
-     `external-diagnose-bug/references/worker.md:87`, and
+     `create-follow-up-plans/references/worker.md:105`,
+     `external-diagnose-bug/references/worker.md:98`, and
      `plan-audit/references/worker.md:147` (all under `.agents/skills/`);
    - Markdown links whose text is `#### Step 6 — Review and resolve
      correctness` and whose anchor is `#step-6--review-and-resolve-correctness`
-     at `.agents/references/subagent-reporting.md:144`,
-     `coherence-review/references/worker.md:52`, and
-     `finalize-changes/references/worker.md:114`;
-   - `#### Step 3 — Plan review` at `next-plan/SKILL.md:109` and `:119`;
-     `#### Step 2 — Prepare and explore alternatives` at
-     `prepare-change/SKILL.md:93`;
+     at `.agents/references/subagent-reporting.md:158`,
+     `coherence-review/references/worker.md:55`, and
+     `finalize-changes/references/worker.md:117`;
+   - `#### Step 2 — Prepare and explore alternatives` at
+     `next-plan/SKILL.md:99` and `prepare-change/SKILL.md:93`;
+     `#### Step 3 — Plan review` at `next-plan/SKILL.md:111` and `:121`;
    - bare numbers: "Step 3 pre-edit dispatch" (`prepare-change/SKILL.md:103`),
-     "main's Step 5 work" (`create-follow-up-plans/references/worker.md:106`),
-     "after Step 6 fix-and-retest" (`finalize-changes/SKILL.md:234`), and
+     "main's Step 5 work" (`create-follow-up-plans/references/worker.md:109`),
      "Steps 4-8" in the header comment at
-     `.agents/scripts/Get-ChangeWorkflowSteps.ps1:1`;
+     `.agents/scripts/Get-ChangeWorkflowSteps.ps1:1`, "Step 8 Leftovers" in
+     that script's header comment (`:105`, `:108`) and printed
+     `/create-follow-up-plans` scopes (`:407`, `:409`), and "Step 6" in its
+     printed user-escalation scope (`:332`);
    - the `Pre-edit checks` row values `step-3` and `defer-step-4`
-     (`prepare-change/SKILL.md:94`, `:101`; `change-workflow.md:261`, `:265`).
+     (`prepare-change/SKILL.md:94`, `:101`; `change-workflow.md:285`, `:289`).
      A repository search finds no script that parses them.
 
    Found by searching `#### Step [0-9]` and `\bStep [1-9]\b|step-3\b|defer-step-4`
    under `.agents/`. Other matches cite the citing file's own numbered steps
-   (for example `codex-bridge.md:131`, `code-style-review/references/worker.md:111`,
-   `next-plan-review/references/worker.md`, and the `step-3` table of
-   `finalize-changes/references/worker.md`) and are not Change Workflow
-   citations. Records under `Documents/Investigations/` also cite steps by
-   number, as history.
+   (for example `code-style-review/references/worker.md:111`,
+   `next-plan-checkpoint-review`, `next-plan-review/references/worker.md`, and
+   the `step-3` table of `finalize-changes/references/worker.md`) and are not
+   Change Workflow citations. Records under `Documents/Investigations/` also
+   cite steps by number, as history.
 2. **The old command form.** Root `AGENTS.md` `### Directives` `Bundled scripts`
    gives the canonical form `pwsh -NoProfile -NonInteractive -File ...`, then
-   adds an exception (lines 121-124): pass `-NonInteractive` "including when
+   adds an exception (lines 115-117): pass `-NonInteractive` "including when
    executing older documented `pwsh -NoProfile -File ...` examples with their
    script and arguments unchanged (`Invoke-PreToolUseHook.ps1` stays
-   permissive)". `git grep -c -e 'pwsh -NoProfile -File' -- '*.md'` counts 113
-   occurrences in 48 tracked Markdown files, including
-   `change-workflow.md:50` (part 1 of the session-start context) and `:310`
-   (main's step-script call; `:333` already uses the canonical form),
-   `codex-bridge.md:42`, `:93`, and `:105`, `new-plan-file.md:18`, and
-   `Documents/Plans/AGENTS.md` (two). Two script messages print the old form
-   as a command to run (`.agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1:203`,
-   `.agents/skills/reset-worktree/scripts/Reset-AgentWorktree.ps1:27`), and two
+   permissive)". `git grep -c -e 'pwsh -NoProfile -File' -- '*.md'` counts 114
+   occurrences in 47 tracked Markdown files, 107 in 44 outside Plan files
+   under `Documents/Plans/<Area>/` and records under
+   `Documents/Investigations/`, including `change-workflow.md:56` (part 1
+   of the session-start context) and `:333` (main's step-script call; `:350`
+   already uses the canonical form), `codex-bridge.md:42`, `:94`, and `:106`,
+   and `Documents/Plans/AGENTS.md:104`. Two script messages print the old form
+   as a command to run (`.agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1:385`,
+   `.agents/skills/reset-worktree/scripts/Reset-AgentWorktree.ps1:72`), and two
    script comments quote it as the documented invocation
    (`.agents/skills/update-vcxproj/scripts/Resolve-VcxprojMembership.ps1:7`,
    `Update-EngineVcxprojItem.ps1:7`). The PreToolUse hook does not enforce the
-   flag: its messages (`.agents/scripts/Invoke-PreToolUseHook.ps1:40-41`) cover
+   flag: its messages (`.agents/scripts/Invoke-PreToolUseHook.ps1:43-44`) cover
    only `-ExecutionPolicy Bypass` and absolute script paths. The parenthetical
    "(`Invoke-PreToolUseHook.ps1` stays permissive)" can be read either as "the
    hook does not enforce the flag" or as "the hook's own command line keeps the
    old form".
 3. **Dense paragraphs.** These paragraphs each pack several rules into one
    sentence or bullet; readers misapply them. Each exists as described at
-   `e1c6ef90f`:
+   `13a33f2b7`:
    - `.agents/references/execution-card.md` `## Template` `Acceptance checks`
      bullet (lines 22-70): one bullet covering baseline naming, red runs, the
      `before the first edit` mark, the Local form, general-rule inputs,
      performance cohorts, harness command choice, and visual checks.
    - `change-workflow.md` Step 2, the `/plan-alternatives` bullet's brief and
-     blindness rules (lines 225-241, from "Each brief is the shared task-brief
-     form").
+     blindness rules (lines 241-258, from "Each shared task brief carries").
    - `change-workflow.md` Step 3, the `before the first edit` checks bullet
-     (lines 258-275).
-   - `change-workflow.md` Step 4, the `Order:` paragraph (lines 299-303), one
+     (lines 282-299).
+   - `change-workflow.md` Step 4, the `Order:` paragraph (lines 322-326), one
      sentence holding five check states.
    - `change-workflow.md` Step 6, the round paragraph "The step script drives
-     review rounds" (lines 365-376) and the harness-hold paragraph "While a
-     post-edit `runner /agent-harness` is live" (lines 378-387).
+     review rounds" (lines 383-406) and the harness-hold paragraph "While a
+     post-edit `runner /agent-harness` is live" (lines 408-417).
    - `Get-ChangeWorkflowSteps.ps1` header, the since-point sentence (lines
      43-48, from "Each key k has a since point"), and the `-CloseRound` row's
-     `Tail` string in `Get-RoundLines` (line 246), one sentence of about 400
-     characters printed for main.
-   - `.agents/skills/finalize-changes/SKILL.md` `### Landing confirmation`:
-     the launch-row paragraph (lines 104-120; lines 107 and 117 also run past
-     80 columns) and the `**Standing confirmation**` paragraph (lines 180-194).
+     `Tail` string in `Get-RoundLines` (lines 274-280), several long clauses
+     joined into one string printed for main.
+   - `.agents/skills/finalize-changes/SKILL.md` `### Landing confirmation`
+     (line 118): the launch-row paragraph (lines 120-137) and the
+     `**Standing confirmation**` paragraph (lines 198-212).
    - `.agents/skills/finalize-changes/references/worker.md`, the overlap
-     recovery `Exit 0 (clean)` bullet (lines 342-367).
+     recovery `Exit 0 (clean)` bullet (lines 356-383).
    - `.agents/skills/next-plan/SKILL.md` `### Implementation approval` (lines
-     205-253), one paragraph.
+     205-256), one paragraph.
    - `.agents/skills/next-plan/references/claim-results.md`, the dirty-worktree
-     paragraph "Any other claim run, bare or targeted" (lines 35-55).
-   - Root `AGENTS.md` `Bundled scripts` bullet (lines 116-132).
+     paragraph "Any other claim run, bare or targeted" (lines 36-56).
+   - Root `AGENTS.md` `Bundled scripts` bullet (lines 109-125).
 
    The Step 4 paragraph "When the slices return, main runs" (`change-workflow.md`
-   lines 309-324) was also named by the audit; Step 4 no longer holds the
+   lines 332-342) was also named by the audit; Step 4 no longer holds the
    cardless Tier-1 clause or the span from "Main passes the handoff's" through
    "without reading it.", leaving short sentences, so it needs no split here
    (only its command form, item 2).
@@ -140,10 +142,11 @@ where it states why.
      carry step numbers.
 2. **Command form.** Replace every `pwsh -NoProfile -File` in tracked Markdown
    with `pwsh -NoProfile -NonInteractive -File`, excluding Plan files under
-   `Documents/Plans/<Area>/` (their bodies belong to their own sessions), and
-   the same in the two script messages and two script comments in Context item
-   2. Recount with the `git grep -c` search first; the dependency Plans may
-   have added or removed occurrences. Then delete the "including when
+   `Documents/Plans/<Area>/` (their bodies belong to their own sessions) and
+   records under `Documents/Investigations/` (history, out of scope), and the
+   same in the two script messages and two script comments in Context item 2.
+   Recount with the `git grep -c` search first; the dependency Plans may have
+   added or removed occurrences. Then delete the "including when
    executing older documented ... unchanged" clause from root `AGENTS.md`
    `Bundled scripts`. Before rewording the parenthetical, find what it meant
    from the commit that added it (`git log -S 'stays permissive' -- AGENTS.md`)
@@ -157,13 +160,13 @@ where it states why.
    `-CloseRound` `Tail` string, split sentences inside the same printed string.
 4. **Session-context budget.** Change Workflow parts are measured by
    `.agents/scripts/Write-SessionWorkflowContext.ps1`, which owns the limit
-   (`$script:MaximumPartCharacters`). Part 1 (from the first
-   `session-context-part` marker to the second, lines 1-149 at `e1c6ef90f`) sat
-   28 characters under it. Any edit inside part 1 — including the
-   `-NonInteractive` flag at the `-ListRoutes` example and any split there —
-   must not grow the part past the limit; if it would, stop and report it to
-   the user rather than rewording other part-1 text. Every other part stays
-   within the limit too.
+   (`$script:MaximumPartCharacters`). Part 4 (from the fourth
+   `session-context-part` marker to the end of the file, lines 373 onward at
+   `13a33f2b7`, holding Steps 6-9) sat 11 characters under it, and it holds
+   the Step 6 round and harness-hold paragraphs this Plan splits. Any edit
+   inside part 4 must not grow the part past the limit; if it would, stop and
+   report it to the user rather than rewording other part-4 text. Every other
+   part stays within the limit too.
 5. Rewrap only edited paragraphs, per root `AGENTS.md` `Prose wrapping`.
 
 Exposure: Change Workflow instruction Markdown, two script comments, two
@@ -192,13 +195,14 @@ verification.
   same searches find at execution time in `.agents/`, root `AGENTS.md`,
   `.claude/`, or `.codex/`.
 - Every `pwsh -NoProfile -File` occurrence in tracked Markdown outside Plan
-  files; the messages at `Invoke-NextPlanClaim.ps1` and
+  files and `Documents/Investigations/` records; the messages at `Invoke-NextPlanClaim.ps1` and
   `Reset-AgentWorktree.ps1` that print the command; the comments at
   `Resolve-VcxprojMembership.ps1` and `Update-EngineVcxprojItem.ps1`.
 - Root `AGENTS.md` `Bundled scripts`: the exception clause and parenthetical,
   and splitting the bullet.
 - `Get-ChangeWorkflowSteps.ps1`: line 1 header comment, the since-point header
-  sentence, and the `-CloseRound` `Tail` string only.
+  sentence, the `-CloseRound` `Tail` string, and the "Step 8 Leftovers" and
+  "Step 6" citations Context item 1 lists only.
 - The other paragraphs Context item 3 names.
 
 ## Out of scope
@@ -221,20 +225,20 @@ verification.
 ## Acceptance criteria
 
 - `git grep -n -e 'pwsh -NoProfile -File' -- '*.md'` matches nothing outside
-  Plan files under `Documents/Plans/<Area>/`, and the four script sites print
+  Plan files under `Documents/Plans/<Area>/` and records under
+  `Documents/Investigations/`, and the four script sites print
   or quote the canonical form; root `AGENTS.md` no longer mentions older
-  documented examples. When Design 4's stop fires for the part-1 `-ListRoutes`
-  example, that site stays unchanged and is reported to the user, and the
-  criterion holds for every other site.
+  documented examples.
 - Searching `#### Step [0-9]` and `\bStep [1-9]\b|step-3\b|defer-step-4` under
   `.agents/`, root `AGENTS.md`, `.claude/`, and `.codex/` finds, outside
   `change-workflow.md`, only link anchors and files citing their own steps.
 - The `Step and stage` definition no longer claims renumbering is local.
 - Each split paragraph states the same rules as before; a coherence review of
-  the diff finds no change of meaning.
+  the diff finds no change of meaning. When Design 4's stop fires for a part-4
+  paragraph, that paragraph stays unchanged and is reported to the user.
 - `Write-SessionWorkflowContext.ps1 -Part <n>` exits 0 for parts 1-4.
-- The static-checks runner reports no failure, including `line-length`, links,
-  and `review-round-scenarios`.
+- The static-checks runner reports no failure, including `line-length` and
+  links.
 
 ## Notes
 

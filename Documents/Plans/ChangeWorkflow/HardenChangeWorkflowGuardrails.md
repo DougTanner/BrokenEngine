@@ -21,7 +21,10 @@ and static-check infrastructure:
    blocks directory changes, `-ExecutionPolicy Bypass`, absolute script paths,
    unsafe `git stash`, in-place `sed`/`perl`, and computed deletions, but does
    not block `sleep`, `Start-Sleep`, or shell polling loops that waste turns
-   instead of using reactive wakeup or host scheduling/wait tools.
+   instead of using reactive wakeup or host scheduling/wait tools. Claude
+   Code's own Bash tool already refuses a foreground `sleep` (host behavior,
+   not repository code); the hook adds the guard for `Start-Sleep`, the
+   PowerShell tool, and Antigravity CLI.
 3. **Subagent write-boundary guardrail**: `PreToolUse` currently matches only
    shell tools (`Bash|PowerShell` in `.claude/settings.json`, `run_command` in
    `.agents/hooks.json`) and does not guard file-writing tools against writes
@@ -111,8 +114,9 @@ and static-check infrastructure:
 ### 3. Write-boundary guardrail in `PreToolUse`
 
 - Extend `.agents/scripts/Invoke-PreToolUseHook.ps1` to handle file-writing
-  tools in addition to shell tools, reusing its stdin parsing, fail-open error
-  handling, Antigravity JSON deny / Claude exit-2 stderr contracts, and
+  tools in addition to shell tools, reusing its stdin parsing, unexpected-error
+  handling (Claude exit 1 with one stderr line, Antigravity exit 0),
+  Antigravity JSON deny / Claude exit-2 stderr contracts, and
   `AgentShellLexer.psm1` path helpers (`ConvertTo-ComparablePath`,
   `Test-UnderDirectory`):
   - Add `Test-AllowedWritePath([string] $TargetPath, [string] $CwdPath, [bool] $IsAntigravity)`
@@ -139,8 +143,10 @@ and static-check infrastructure:
 ### 4. Disk-existence check in `Invoke-SubagentStopHook.ps1`
 
 - In `.agents/scripts/Invoke-SubagentStopHook.ps1`:
-  - Update `Get-HandoffProblem([string] $Message, [string] $Cwd)` to call a new
-    helper `Get-HandoffPathProblem([string[]] $Lines, [string] $Cwd)` after the
+  - Add a `[string] $Cwd` parameter to `Get-HandoffProblem` (currently
+    `Get-HandoffProblem([string] $Message)`), passed from `$hook.cwd` by the
+    main stdin handler, and have it call a new helper
+    `Get-HandoffPathProblem([string[]] $Lines, [string] $Cwd)` after the
     existing field/order/length checks when `$Cwd` is a non-empty existing
     directory.
   - Extract candidate paths from the `Changed files:` and `Evidence:` field
@@ -166,11 +172,9 @@ and static-check infrastructure:
 - Add a report-only `removed-risk-signals` check to
   `.agents/scripts/Invoke-StaticChecks.ps1` (recommended over
   `Get-ChangeWorkflowSteps.ps1` because `Invoke-StaticChecks.ps1` already owns
-  diff-line scanning and report-only rows like `instruction-size`, and avoids
-  coupling to the planned `WorktreeCli` migration of `Get-ChangeWorkflowSteps.ps1`):
-  - Bump `schemaVersion` from `broken-engine-static-checks/v13` to
-    `broken-engine-static-checks/v14` (and update `Test-InvokeStaticChecks.ps1`)
-    with no backward-compatibility alias.
+  diff-line scanning and report-only rows like `instruction-size`):
+  - Bump `schemaVersion` from `broken-engine-static-checks/v14` to
+    `broken-engine-static-checks/v15` with no backward-compatibility alias.
   - Add `Get-RemovedLine([string[]] $DiffArguments, [string[]] $Paths, [string] $Root)`
     mirroring `Get-AddedLine`, parsing `--- a/<path>`, `@@ -<oldStart>... @@`,
     and `-` lines in hunks (including deleted tracked files `status -ceq 'D'`).
@@ -209,26 +213,12 @@ and static-check infrastructure:
     prose owner)
   - **Host coverage** (Claude Code, Antigravity CLI, Codex, or host-agnostic)
 - Add a one-line cross-reference to `.agents/references/workflow-trust-map.md`
-  in `.agents/references/change-workflow.md` (verifying `session-context` stays
-  within the 9,500-character per-part budget).
-
-### 7. Regression tests for hooks and new static check
-
-- Add `.agents/scripts/Test-Hooks.ps1` testing:
-  - `Invoke-PreToolUseHook.ps1`: `sleep`, `Start-Sleep`, `while`+`Start-Sleep`,
-    Bash `while`+`sleep`, `[Threading.Thread]::Sleep`, negative non-blocking
-    quoted/echo cases, and write-boundary allow/deny cases for both Claude Code
-    (subagent vs. main) and Antigravity CLI (in-worktree, outside-worktree,
-    and artifact-dir exemption).
-  - `Invoke-SubagentStopHook.ps1`: existing file passes, deleted-in-Git file
-    passes, missing `Changed files:` path blocks, missing `Evidence:` path
-    blocks, overflow count summary passes, `stop_hook_active` bypasses.
-  - `Write-SessionWorkflowContext.ps1 -CompactReminder` (plain and
-    `-InjectStepsJson`).
-- Extend `.agents/scripts/Test-InvokeStaticChecks.ps1` to assert
-  `broken-engine-static-checks/v14` and test `removed-risk-signals` on a
-  scratch C++ file removing `ASSERT(...)`, `std::lock_guard`, and a comment
-  mentioning `ASSERT` (confirming comment text does not trigger).
+  in `.agents/references/change-workflow.md`, placed in session-context part
+  1, 2, or 3 because part 4 has almost no headroom (verifying
+  `session-context` keeps every part within
+  `Write-SessionWorkflowContext.ps1` `$script:MaximumPartCharacters`).
+- Record in the trust map that Claude Code's Bash tool blocks a foreground
+  `sleep` natively, alongside the hook's own `sleep` coverage.
 
 ## Critical files
 
@@ -240,8 +230,6 @@ and static-check infrastructure:
 - `.agents/scripts/Invoke-PreToolUseHook.ps1`
 - `.agents/scripts/Invoke-SubagentStopHook.ps1`
 - `.agents/scripts/Invoke-StaticChecks.ps1`
-- `.agents/scripts/Test-InvokeStaticChecks.ps1`
-- `.agents/scripts/Test-Hooks.ps1` (new)
 - `.agents/references/workflow-trust-map.md` (new)
 - `.agents/references/change-workflow.md`
 
@@ -265,13 +253,8 @@ and static-check infrastructure:
   `Get-HandoffProblem`, new `Get-HandoffPathProblem`, and main stdin handler
   passing `$hook.cwd`.
 - `.agents/scripts/Invoke-StaticChecks.ps1`: header comment, `schemaVersion`
-  (`v13` -> `v14`), new `Get-RemovedLine`, new `Invoke-RemovedRiskSignalCheck`,
+  (`v14` -> `v15`), new `Get-RemovedLine`, new `Invoke-RemovedRiskSignalCheck`,
   and `$checks` array in the main runner block.
-- `.agents/scripts/Test-InvokeStaticChecks.ps1`: `schemaVersion` assertion and
-  `removed-risk-signals` regression cases.
-- `.agents/scripts/Test-Hooks.ps1`: new regression test script for
-  `Invoke-PreToolUseHook.ps1`, `Invoke-SubagentStopHook.ps1`, and
-  `Write-SessionWorkflowContext.ps1 -CompactReminder`.
 - `.agents/references/workflow-trust-map.md`: new code-enforced vs.
   prompt-enforced reference table.
 - `.agents/references/change-workflow.md`: single cross-reference line pointing
@@ -286,7 +269,7 @@ and static-check infrastructure:
 - Auto-killing lingering processes, deleting `Temp/` files, or removing
   worktrees in `/health` (cleanup remains owned by `/cleanup-worktrees`).
 - Changing `Get-ChangeWorkflowSteps.ps1` or `ReviewRounds.psm1` round-routing
-  rules (leaving them clean for the planned `WorktreeCli` migration).
+  rules.
 - Making `removed-risk-signals` a hard-failing static check (it remains
   report-only like `instruction-size`).
 
@@ -297,10 +280,12 @@ and static-check infrastructure:
   C++ runtime, determinism/CRC, wire/serialization, threading, or cross-session
   build/bootstrap coordination surfaces are modified.
 - **Invariants**:
-  - Hooks must always fail open on unexpected script errors or malformed JSON
-    so no host tool or subagent is trapped.
-  - `Write-SessionWorkflowContext.ps1` Parts 1-4 must remain at or under
-    9,500 characters each (`session-context` static check passes).
+  - Hooks never block on an unexpected script error or malformed JSON, so no
+    host tool or subagent is trapped: `Invoke-PreToolUseHook.ps1` keeps its
+    header contract (Claude Code exit 1 with one stderr line that the host
+    runs past; Antigravity CLI and non-JSON input exit 0).
+  - `Write-SessionWorkflowContext.ps1` Parts 1-4 must each stay within
+    `$script:MaximumPartCharacters` (`session-context` static check passes).
   - `/health` and `Get-SessionHealth.ps1` must be strictly read-only (zero
     disk writes, `GIT_OPTIONAL_LOCKS=0`, never kills processes or mutates
     worktrees/locks/claims).
@@ -334,10 +319,11 @@ and static-check infrastructure:
    `Changed files:` (not deleted in Git) or `Evidence:` paths, and passes valid
    existing paths, Git-deleted paths, overflow count summaries, and
    `stop_hook_active` repeats.
-6. `Invoke-StaticChecks.ps1` emits `schemaVersion: broken-engine-static-checks/v14`
-   with a report-only `removed-risk-signals` row that detects removed C++
-   assertions, synchronization primitives, and trust-boundary checks while
-   ignoring comment/string-literal mentions.
+6. `Invoke-StaticChecks.ps1` emits
+   `schemaVersion: broken-engine-static-checks/v15` with a report-only
+   `removed-risk-signals` row that detects removed C++ assertions,
+   synchronization primitives, and trust-boundary checks while ignoring
+   comment/string-literal mentions.
 7. `.agents/references/workflow-trust-map.md` exists, is linked from
    `.agents/references/change-workflow.md`, and accurately documents
    code-enforced vs. prompt-enforced rules and per-host coverage.
@@ -347,13 +333,7 @@ and static-check infrastructure:
 - Run static checks against the session diff:
   `pwsh -NoProfile -NonInteractive -File .agents/scripts/Invoke-StaticChecks.ps1 -RepositoryRoot '<worktree root>' -Baseline <baseline SHA> -IncludeUntracked`
   (must pass `validate-skill`, `markdown-links`, `file-hygiene`, `line-length`,
-  `model-names`, `session-context`, and emit `broken-engine-static-checks/v14`).
-- Run hook regression tests:
-  `pwsh -NoProfile -NonInteractive -File .agents/scripts/Test-Hooks.ps1`
-  (must exit `0` with all cases passing).
-- Run static-check regression tests:
-  `pwsh -NoProfile -NonInteractive -File .agents/scripts/Test-InvokeStaticChecks.ps1`
-  (must exit `0` with `PASS: Test-InvokeStaticChecks.ps1`).
+  `model-names`, `session-context`, and emit `broken-engine-static-checks/v15`).
 - Run `/health` helper directly on the current worktree and verify zero
   working-tree mutations via `git status --porcelain`:
   `pwsh -NoProfile -NonInteractive -File .agents/skills/health/scripts/Get-SessionHealth.ps1`

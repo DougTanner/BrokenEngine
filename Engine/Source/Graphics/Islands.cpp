@@ -323,7 +323,8 @@ void Islands::UpdateActiveIslands(std::span<const CellStaticData* const> activeC
 		rQuad.f4TextureRect.y = 0.0f;
 		rQuad.f4TextureRect.w = 1.0f;
 
-		rQuad.f4Parameters.x = 0.0f;
+		// TerrainElevation.frag reads .x as height bias (0) and .yz as the island footprint in meters for crop-edge masking.
+		rQuad.f4Parameters = XMFLOAT4 {0.0f, rTemplate.fQuadFootprintX, rTemplate.fQuadFootprintY, 0.0f};
 		rQuad.fRotation = rPlacement.fRotation;
 		// Texture slots were acquired in the counting loop; reuse the template-owned slot without touching residency.
 		rQuad.uiTextureSlot = static_cast<uint32_t>(rTemplate.iTextureSlot);

@@ -9,10 +9,10 @@ FIX agents left these `cross-file` findings unapplied, collected in
 
 For each finding: confirm it against the code and the rules `## Find rules`
 names; apply it if it is a real violation and its fix stays within
-`## Fix bound`, otherwise decline it with a one-line reason. Then follow
-`.agents/skills/update-affected-code/SKILL.md` over the applied changes: search
-the whole repository (C++, shaders, and AGENTS.md / docs that name the
-identifier) for every renamed or changed symbol and update every reference.
+`## Fix bound`. Before editing, search the repo (C++, shaders, AGENTS.md/docs)
+for every renamed or changed symbol; decline it with a one-line reason if
+invalid or any required edit is out of bounds. Update references within
+`## Fix bound`, then re-search so no stale in-bound reference remains.
 Never edit `ThirdParty/` (AGENTS.md: do not modify); decline a finding whose fix
 needs a `ThirdParty/` edit. You cannot write `.agents/`; decline a finding whose
 fix needs an `.agents/` edit. Preserve encoding, BOM, line endings, tabs, and

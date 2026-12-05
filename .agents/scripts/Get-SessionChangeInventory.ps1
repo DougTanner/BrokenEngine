@@ -58,7 +58,7 @@ function Set-CliEnvelopeOutcome([pscustomobject] $Envelope, [string] $Status, [s
 
 function New-CliInventoryEnvelope([string] $Status, [string] $Code, [string] $Message) {
 	$envelope = [pscustomobject][ordered]@{
-		schemaVersion = 'broken-engine-session-change-inventory/v5'
+		schemaVersion = 'broken-engine-session-change-inventory/v6'
 		status = 'error'
 		code = 'internal.error'
 		message = ''

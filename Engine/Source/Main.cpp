@@ -350,7 +350,7 @@ static int64_t MainThread(HINSTANCE hinstance)
 		{
 			continue;
 		}
-		std::chrono::duration<float> elapsedTime(common::NanosecondsToFloatSeconds<float>(TickToSimulationTime(pGame->RenderFrame(pGame->mClientGridCoordinate).interpolate.iTick).time_since_epoch()));
+		std::chrono::duration<double> elapsedTime(common::NanosecondsToFloatSeconds<double>(TickToSimulationTime(pGame->RenderFrame(pGame->mClientGridCoordinate).interpolate.iTick).time_since_epoch()));
 		gpGraphics->RenderGlobal({}, elapsedTime);
 		gpGraphics->RenderMainPresentAcquire(gpSwapchainManager->miFramebufferIndex, pGame->mRenderInterpolation.mRenderInterpolates, bootActiveCoordinates, kOriginCoordinate, elapsedTime);
 	}
@@ -534,6 +534,7 @@ static int64_t MainThread(HINSTANCE hinstance)
 #if defined(BT_SERVER)
 	pGame->mServerSaveLoad.FinalAutosave();
 	pServerMonitorHost.reset();
+	common::FlushLogSink();
 	sbFinalAutosaveDone.store(true, std::memory_order_release);
 	sbFinalAutosaveDone.notify_all();
 #endif
@@ -792,12 +793,13 @@ static LRESULT CALLBACK WindowProcedure(HWND hwnd, UINT uiMessage, WPARAM uiWord
 #if defined(BT_SERVER)
 		case WM_ENDSESSION:
 		{
-			// The session may end when this returns, so the final autosave must finish here.
+			// The session may end when this returns, so the final autosave and its logs must finish here.
 			if (uiWordParameter != 0)
 			{
 				LOG(kDefault, kInfo, "WM_ENDSESSION: final autosave");
 				gbQuit.store(true, std::memory_order_relaxed);
 				game::gpGame->mServerSaveLoad.FinalAutosave();
+				common::FlushLogSink();
 			}
 			return 0;
 		}
@@ -949,6 +951,8 @@ static int64_t ProcessMain(HINSTANCE hinstance)
 	// After the single-instance check, so a refused second client or server never moves the running instance's report,
 	// and before any other thread starts, so no crash writer or report reader can touch either file during the rename.
 	engine::RenamePreviousCrashReport();
+
+	common::ScopedAsyncLogSink asynchronousLogSink;
 
 	SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
 	SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);

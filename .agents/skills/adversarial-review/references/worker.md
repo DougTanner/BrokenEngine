@@ -14,10 +14,12 @@ the handoff form live in [`../SKILL.md`](../SKILL.md).
    logic, integration, lifetime, threading, determinism, edge states, and build
    reachability. For scripts, project metadata, schemas, and data, trace inputs,
    state changes, failure handling, compatibility, and consumers. For skills,
-   plans, workflow, and documentation, trace discovery and invocation policy,
+   workflow, and documentation, trace discovery and invocation policy,
    executable instructions, authority boundaries, acceptance semantics, links,
-   and contradictions with governing instructions. Done when every changed
-   artifact type in the list has had its own contract traced.
+   and contradictions with governing instructions. In a Change Workflow review
+   round, review only the paths in each inventory entry's `roundReviewPaths`.
+   Done when every changed artifact type with an in-scope path has had its own
+   contract traced.
 3. Attempt to refute each candidate finding against guards, established
    preconditions, and governing invariants, and keep only those that survive.
    Done when each kept finding cites a `file:line` read in this review and names

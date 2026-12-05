@@ -438,7 +438,7 @@ void RenderTargetTextures::CreateTerrainTextures()
 		.textureFlags = {TextureFlags::kRenderPass},
 		.name = "Elevation",
 		.vkImageCreateFlags = 0,
-		.vkFormat = shaders::kVkFormatTerrainElevationSdf,
+		.vkFormat = shaders::kVkFormatTerrainElevationComposite,
 		.vkExtent3D = VkExtent3D {.width = static_cast<uint32_t>(iTerrainElevationTextureX), .height = static_cast<uint32_t>(iTerrainElevationTextureY), .depth = 1},
 		.iMipLevels = 1,
 		.iArrayLayers = 1,
@@ -448,7 +448,7 @@ void RenderTargetTextures::CreateTerrainTextures()
 		.vkImageAspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
 		.vkRenderPassAttachmentLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
 		.vkRenderPassFinalImageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-		.vkRenderPassClearColorValue = {gpIslandTerrain->mfSeaFloorElevation, -common::kfShoreSdfMaxMeters, 0.0f, 1.0f},
+		.vkRenderPassClearColorValue = {gpIslandTerrain->mfSeaFloorElevation, -common::kfShoreSdfMaxMeters, -common::kfShoreSdfMaxMeters, 0.0f},
 		.eTextureLayout = TextureLayout::kShaderReadOnly,
 	});
 }

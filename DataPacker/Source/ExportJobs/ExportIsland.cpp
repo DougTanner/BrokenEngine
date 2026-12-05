@@ -45,8 +45,6 @@ constexpr int64_t kiJpegSidecarQuality = 90;
 // Inland texels (shoreSdf <= 0) stay untapered.
 static void NegateAndTaperShoreDistanceEdges(std::span<float> shoreDistance, int64_t iWidth, int64_t iHeight, float fMetersPerTexel)
 {
-	static constexpr float kfShoreDistanceEdgeTaperMeters = 2.0f;
-
 	for (int64_t iY = 0; iY < iHeight; ++iY)
 	{
 		for (int64_t iX = 0; iX < iWidth; ++iX)
@@ -57,9 +55,9 @@ static void NegateAndTaperShoreDistanceEdges(std::span<float> shoreDistance, int
 			if (fShoreDistance > 0.0f)
 			{
 				float fEdgeDistanceMeters = static_cast<float>(std::min({iX, iY, iWidth - 1 - iX, iHeight - 1 - iY})) * fMetersPerTexel;
-				if (fEdgeDistanceMeters < kfShoreDistanceEdgeTaperMeters)
+				if (fEdgeDistanceMeters < common::kfShoreDistanceEdgeTaperMeters)
 				{
-					float fT = Smoothstep(0.0f, kfShoreDistanceEdgeTaperMeters, fEdgeDistanceMeters);
+					float fT = Smoothstep(0.0f, common::kfShoreDistanceEdgeTaperMeters, fEdgeDistanceMeters);
 					fNegatedShoreDistance = std::lerp(-common::kfShoreSdfMaxMeters, fNegatedShoreDistance, fT);
 				}
 			}

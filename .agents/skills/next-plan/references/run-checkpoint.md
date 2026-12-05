@@ -29,7 +29,7 @@ preparation, wait for:
 - landing-gate `/compile` builds (including post-build checks or compile-fix
   rounds); and
 - if a checkpoint reviewer was dispatched, its handoff, follow-up writes, and
-  checkpoint-Plan `/coherence-review` and fix rounds (`## Follow-up routing`).
+  any review or fix work the step script emits (`## Follow-up routing`).
 
 Once that join, step 10 (when it applies), later pre-preparation checkpoint
 writes, and fix rounds finish mutating the worktree, obtain the landing
@@ -71,9 +71,10 @@ handoff's `Residuals` before step 9 completes, under the same third-row
 `/create-follow-up-plans` dispatch routes the key as a tooling-friction proposal
 with the provenance block sourced per
 [follow-up-provenance.md](follow-up-provenance.md); checkpoint-authored Plans
-follow that Leftovers rule for `/coherence-review` and `## Dispatch` above for
-the final `Invoke-StaticChecks.ps1` order. An `active-change-blocker` finding is
-never recorded: it returns to the current change as a blocker.
+follow the step-script rerun rule of Review and resolve correctness in
+`change-workflow.md` and `## Dispatch` above for the final
+`Invoke-StaticChecks.ps1` order. An `active-change-blocker` finding is never
+recorded: it returns to the current change as a blocker.
 
 [claim-results.md](claim-results.md) `## nextAction` owns the authoritative
 claim disposition and whether a landing is followup-only.
