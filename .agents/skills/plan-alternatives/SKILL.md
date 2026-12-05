@@ -55,8 +55,8 @@ finding); `BLOCKED` only when the brief or a cited path cannot be read:
 
 ```text
 Axis: <1 Reuse | 2 Remove the need | 3 Reshape>
-Candidate: <name, or "no viable candidate on this axis", which sets every row below Mechanism to none>
-Mechanism: <the concrete mechanism, or the reason no candidate exists>
+Candidate: <name, or "no viable candidate on this axis">
+Mechanism: <the concrete mechanism>
 Critical files: <3-5 repository paths>
 Adds/Deletes: <what it adds; what it deletes>
 Invariant surfaces: <surfaces it touches, or none>
@@ -67,7 +67,8 @@ Pays off when: <the condition that makes it the right call>
 
 Keep `Decisive checks` to concise option-specific verdicts (one check/result per
 key fact, no verification rationale). Keep supporting or quoted source text out
-of every row; cite supporting paths and selectors under `Evidence`. Read-only
+of every row; cite supporting paths and selectors under `Evidence`. On an empty
+axis, both fields and the fence rows after `Candidate` are `none`. Read-only
 researchers stay under the `../../references/subagent-handoff.md` `## Handoffs`
 cap (no `Temp/` overflow).
 
