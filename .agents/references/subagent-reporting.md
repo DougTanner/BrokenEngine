@@ -172,8 +172,8 @@ same handoff text and the fetch would consume it twice, against
 uses the host's native wait as `.codex/config.toml` configures it. The
 timeout, no-progress, and interruption rules below are the exception route; a
 wait in them is a bounded host wait call where the client provides one. A
-Codex bridge run instead follows the launch and `-Wait` contract in
-[`codex-bridge.md`](codex-bridge.md).
+Codex bridge run instead follows [`codex-bridge.md`](codex-bridge.md)
+`## Steps`.
 
 Completion can return a wait early. If a healthy worker's wait times out
 without failure or no-progress evidence, wait again; the timeout alone does not

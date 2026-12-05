@@ -75,9 +75,8 @@ Dispatched per the Codex-bridge rule in
    Cite evidence under `Scope` as source material. Store large evidence in fresh,
    worktree-readable `Temp/` files. Keep evidence and brief immutable on retries.
 
-   End the brief by requiring `PASS`, `CHANGES-REQUIRED: <n>`, or
-   `BLOCKED: <reason>` as the last non-empty line after the complete handoff or
-   lens output, including any required `Status`.
+   `Invoke-Codex.ps1` appends the bridge-only `read-only` and final verdict-line
+   rules (`$promptEnding`) to every launch.
 3. Run the public launch once from the same worktree root and environment as
    step 1, with a fresh repo-relative `Temp/` `<out>`. For direct launch and
    wait on blocking-shell hosts such as Claude Code, use a timeout `>= 600000`
@@ -127,15 +126,10 @@ Dispatched per the Codex-bridge rule in
   most four Codex attempts total), waiting 10 seconds before the first retry
   and 60 seconds before the second using a timer, and fall back if the last
   retry fails.
-- Fall back by dispatching a native `reviewer` with the same brief, keeping its
-  `Role` line unchanged and removing step 2's verdict-line ending, then send
-  every later routed brief this session to a native `reviewer` without
-  launching Codex. Tell the user once, with the failure cause and any script,
-  auth, or config error to fix.
-- Runs are `read-only` and cannot write `<worktree>/Temp/` or `$env:TEMP`; keep
-  handoffs within the `subagent-handoff.md` `## Handoffs` shared character cap
-  without `Temp/` overflow writes (`Invoke-Codex.ps1` captures full output to
-  `<out>`).
+- Fall back by dispatching a native `reviewer` with the same brief unchanged,
+  then send every later routed brief this session to a native `reviewer`
+  without launching Codex. Tell the user once, with the failure cause and any
+  script, auth, or config error to fix.
 - Verify launcher changes without Codex CLI from PowerShell 7 by running step
   3's launch command with a stub `codex` first on `PATH`:
   ```powershell

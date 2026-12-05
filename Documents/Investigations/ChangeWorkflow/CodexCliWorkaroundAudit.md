@@ -21,7 +21,7 @@ phases:
 | 2 | `SessionStart` / `PostToolUse` spill threshold | `.codex/config.toml`, `.agents/scripts/Write-SessionWorkflowContext.ps1` | Unverified |
 | 3 | Project `[[skills.config]]` parsed but not applied | `.agents/skills/external-skill-creator/references/client-compatibility.md`, `frontmatter-schema.md` | Unverified |
 | 4 | Headless `codex exec` hook, role, and API-key limits | `.agents/scripts/Invoke-Codex.ps1`, `.agents/skills/sweep/scripts/Invoke-Sweep.ps1`, `.agents/references/codex-bridge.md` | Unverified |
-| 5 | Windows sandbox and ACL restrictions | `README.md`, `.agents/references/codex-bridge.md`, `.agents/scripts/AgentScriptCommon.psm1`, `.agents/skills/sweep/scripts/Invoke-Sweep.ps1` | Unverified |
+| 5 | Windows sandbox and ACL restrictions | `README.md`, `.agents/scripts/Invoke-Codex.ps1`, `.agents/scripts/AgentScriptCommon.psm1`, `.agents/skills/sweep/scripts/Invoke-Sweep.ps1` | Unverified |
 | 6 | Missing session ID, fresh reattach, skipped checkpoint | `.agents/skills/eod/SKILL.md`, `.agents/skills/next-plan/references/follow-up-provenance.md`, `run-checkpoint.md`, `Find-AgentSessionTranscript.ps1` | Unverified |
 | 7 | Per-role `service_tier` override in `.codex/agents/*.toml` | `.codex/agents/reviewer.toml`, `Documents/Features/Agents/CodexHostedReviewFastServiceTier.md` | Unverified |
 
@@ -230,8 +230,8 @@ upvote/comment or file new issues, and record each URL in this section.
   because `WindowsApps` ACLs cannot be granted to Codex sandbox users, causing
   sandboxed `pwsh` commands to fail with access denied.
 - `read-only` sandbox restrictions:
-  - `.agents/references/codex-bridge.md` (`## Rules`) states that `read-only`
-    runs cannot write `<worktree>/Temp/` or `$env:TEMP`.
+  - `.agents/scripts/Invoke-Codex.ps1` (`$promptEnding`) states that
+    `read-only` runs cannot write `<worktree>/Temp/` or `$env:TEMP`.
   - `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` (lines 33,
     51, and 57) records `read-only` sandbox failures where Git rejects
     primary-checkout ownership checks and where
@@ -270,7 +270,7 @@ Test each Windows sandbox limitation independently on the installed Codex CLI:
 
 - If MSIX `pwsh` works inside the Windows sandbox, relax the
   `--installer-type wix` requirement in `README.md`.
-- Update `.agents/references/codex-bridge.md` (`## Rules`) for whichever of
+- Update `.agents/scripts/Invoke-Codex.ps1` (`$promptEnding`) for whichever of
   `<worktree>/Temp/` and `$env:TEMP` is verified writable in `read-only` runs
   (allowing disposable fixture checks under `external-skill-creator:validate`
   without escalating sandboxes if `$env:TEMP` writes succeed, and lifting the

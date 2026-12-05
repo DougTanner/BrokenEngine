@@ -41,8 +41,8 @@
 	incompatible); exitCode (Codex's exit code, null while running, unavailable, or incompatible);
 	retried (true when a second attempt ran); reason (null, or the malformed or failed cause).
 
-	Shape check and retry: a Codex exit of 0 whose result does not end in the verdict line every
-	prompt mandates (PASS, CHANGES-REQUIRED: <n>, or BLOCKED: <reason>) is malformed. The detached
+	Shape check and retry: a Codex exit of 0 whose result does not end in the verdict line
+	$promptEnding mandates is malformed. The detached
 	run then feeds the same unchanged prompt to Codex a second time, publishing the first attempt's
 	bytes to the <out> sibling ending in -attempt1. Only the final attempt's bytes reach <out>. A
 	receipt reports retried, and status malformed when the final attempt still lacks that line; a
@@ -129,6 +129,16 @@ $stallTimeoutSeconds = 600
 
 # 'default' or 'fast'. Fast is disabled for now; set 'fast' to re-enable it (see .NOTES for the cost).
 $serviceTier = 'default'
+
+# Appended to every launch's prompt, so the caller's brief never carries it and a native
+# fallback reviewer, which can write Temp/, gets that brief unchanged.
+$promptEnding = @'
+This run is `read-only` and cannot write the worktree's `Temp/` or `$env:TEMP`, so keep your
+handoff within the `.agents/references/subagent-handoff.md` `## Handoffs` shared character cap
+without `Temp/` overflow writes; the launcher captures your full output. End with `PASS`,
+`CHANGES-REQUIRED: <n>`, or `BLOCKED: <reason>` as the last non-empty line after the complete
+handoff or lens output, including any required `Status`.
+'@
 
 # The only presets: $routes maps each routed skill/mode to one, and -CheckModels checks their models.
 $presets = @{
@@ -605,6 +615,7 @@ function Invoke-CodexAttempt([string] $StagingPath)
 	$reviewerDeveloperInstructions = Get-ReviewerDeveloperInstructions $Worktree
 	$promptBytes = [System.IO.File]::ReadAllBytes($PromptFile)
 	$utf8 = [System.Text.UTF8Encoding]::new($false)
+	$promptBytes = [byte[]] ($promptBytes + $utf8.GetBytes("`n`n$promptEnding`n"))
 
 	$start = [System.Diagnostics.ProcessStartInfo]::new()
 	$start.FileName = $codex.Source

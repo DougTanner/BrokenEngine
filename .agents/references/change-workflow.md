@@ -58,12 +58,13 @@ model and effort settings. Skills name a role and describe the work.
   Step 11 lens reviewers for `/external-architecture-review`, keeping its
   orchestrator and `/verify-external-claims` in main, and only the dispatched
   `reviewer` slices for `/external-refactor-clean` and
-  `/external-deep-analysis`) through that launcher, following
-  `.agents/references/codex-bridge.md`, until its `## Rules` fallback applies;
-  unrouted skills and modes, which include every one that edits tracked files
-  (such as `/code-style-review`, `/update-vcxproj`, and the
-  `/over-engineering-review` validator), and non-review roles stay native.
-  Codex sessions use native Codex subagents and never use the Codex bridge.
+  `/external-deep-analysis`) per `.agents/references/codex-bridge.md`
+  `## Inputs` and `## Steps` (`## Rules` on a failed run or suspect result)
+  until its fallback applies; unrouted skills and modes, which include every
+  one that edits tracked files (such as `/code-style-review`, `/update-vcxproj`,
+  and the `/over-engineering-review` validator), and non-review roles stay
+  native. Codex sessions use native Codex subagents and never use the Codex
+  bridge.
 - Do not follow review findings blindly. Use judgement on each one: accept it
   when the failure is real and reachable, and be especially careful with
   findings that add guards, options, or machinery for cases nobody has observed

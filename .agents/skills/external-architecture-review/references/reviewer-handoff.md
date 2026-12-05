@@ -22,7 +22,6 @@ which [`../SKILL.md`](../SKILL.md) step 9 requires.
 ## Overflow
 
 A native reviewer overflows by `subagent-handoff.md` `## Handoffs`. A bridged
-reviewer follows [`codex-bridge.md`](../../../references/codex-bridge.md)
-`## Rules`; when its rows would reach the shared cap, it returns the rows it
+reviewer, when its rows would reach the shared cap, returns the rows it
 completed, a partially covered file's included, plus one `Residuals` row naming
 the first unfinished `path:line` in manifest order.
