@@ -20,8 +20,12 @@
 	developer_instructions to codex exec via -c developer_instructions=<toml-value>), then waits up
 	to -WaitBudgetSeconds (default 540; 0 waits without a deadline until the run exits) and returns
 	a single-line JSON receipt naming the run identifier and its status. A completed receipt is
-	followed by the line `--- findings ---` and then the out-file's bytes verbatim, so the result needs no
-	separate read. If a non-zero budget expires with the run still alive the receipt reports running, and
+	followed by the line `--- findings ---` and then compact decision fields for an unambiguous
+	passing shared-handoff run (with `PASS` replacing empty `Findings` and `Residuals`, preserving
+	`Decisive checks` for `next-plan-review`, non-`pass` `next-plan-checkpoint-review`, and deferred
+	`verify-acceptance`, and with the full handoff always verbatim at `outFile` to consult or
+	forward), or the out-file's bytes verbatim for non-passing, incomplete, or non-shared-handoff
+	runs. If a non-zero budget expires with the run still alive the receipt reports running, and
 	one further -Wait <run identifier> call resumes the wait after the launching call exits. Both calls
 	must be in a host context where the worker survives the launching call and the run records are visible.
 
@@ -219,7 +223,7 @@ function Get-StderrTail([string] $StderrPath)
 
 # The one output contract shared by every run: the mandated final verdict line. Nothing
 # else about the result is judged here, so caller judgment stays the backstop for what this accepts.
-function Test-CodexVerdictLine([string] $Text)
+function Get-CodexVerdictLine([string] $Text)
 {
 	$lines = @($Text -split "`r?`n" | ForEach-Object { $_.Trim() })
 	$lastIndex = $lines.Count - 1
@@ -230,13 +234,320 @@ function Test-CodexVerdictLine([string] $Text)
 
 	if ($lastIndex -lt 0)
 	{
-		return $false
+		return $null
 	}
 
 	# Models sometimes bold the verdict; the match stays case-sensitive because the tokens are
 	# uppercase contract vocabulary while leaked drafting notes are ordinary prose.
 	$candidate = $lines[$lastIndex] -replace '^\*\*', '' -replace '\*\*$', ''
-	return ($candidate -cmatch '^(?:PASS|CHANGES-REQUIRED:[ \t]*\d+|BLOCKED:[ \t]*\S.*)$')
+	if ($candidate -cmatch '^(?:PASS|CHANGES-REQUIRED:[ \t]*\d+|BLOCKED:[ \t]*\S.*)$')
+	{
+		return $candidate
+	}
+
+	return $null
+}
+
+function Test-CodexSectionEmpty([hashtable] $Section)
+{
+	$inlineValue = $Section.InlineValue.Trim()
+	$bodyLines = @($Section.Lines | Select-Object -Skip 1 | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+	if ($bodyLines.Count -eq 0)
+	{
+		return (($inlineValue -eq '') -or ($inlineValue -ieq 'none'))
+	}
+	if (($inlineValue -eq '') -and ($bodyLines.Count -eq 1))
+	{
+		return (($bodyLines[0] -ieq '- none') -or ($bodyLines[0] -ieq 'none'))
+	}
+	return $false
+}
+
+function Format-CodexStdout([string] $Content, [string] $Skill)
+{
+	if ((Get-CodexVerdictLine $Content) -cne 'PASS')
+	{
+		return $Content
+	}
+
+	$lines = @($Content -split "`r?`n")
+	$verdictLineIndex = $lines.Count - 1
+	while (($verdictLineIndex -ge 0) -and ($lines[$verdictLineIndex].Trim() -eq ''))
+	{
+		$verdictLineIndex--
+	}
+
+	$sharedHeaders = @('Status', 'Findings', 'Changed files', 'Decisive checks', 'Build required', 'Evidence', 'Residuals')
+	$droppableHeaders = @('Findings', 'Changed files', 'Decisive checks', 'Build required', 'Evidence', 'Residuals')
+	$sharedHeaderPattern = '^(Status|Findings|Changed files|Decisive checks|Build required|Evidence|Residuals):(.*)$'
+	$postDropExtensionPattern = '^(Run checkpoint|Context-efficiency verdict|Scope|API verification requests|Project membership trigger|External claim verification requests|Sibling review required|Criteria|Timeline|Root cause|Assessment|Observed usage|Traced clean):(.*)$'
+
+	$sections = [System.Collections.Generic.List[hashtable]]::new()
+	$sharedCounts = @{}
+	foreach ($header in $sharedHeaders)
+	{
+		$sharedCounts[$header] = 0
+	}
+
+	$outerOpenIndex = -1
+	$outerCloseIndex = -1
+	for ($i = 0; $i -lt $verdictLineIndex; $i++)
+	{
+		if ($lines[$i] -cmatch $sharedHeaderPattern)
+		{
+			break
+		}
+		if ($lines[$i] -match '^\s*(`{3,})[^`]*$')
+		{
+			$outerOpenIndex = $i
+			$outerFenceLength = $Matches[1].Length
+			$lastBodyIndex = $verdictLineIndex - 1
+			while (($lastBodyIndex -gt $outerOpenIndex) -and ($lines[$lastBodyIndex].Trim() -eq ''))
+			{
+				$lastBodyIndex--
+			}
+			if (($lastBodyIndex -le $outerOpenIndex) -or ($lines[$lastBodyIndex] -notmatch '^\s*(`{3,})\s*$') -or ($Matches[1].Length -lt $outerFenceLength))
+			{
+				return $Content
+			}
+			for ($k = $outerOpenIndex + 1; $k -lt $lastBodyIndex; $k++)
+			{
+				if (($lines[$k] -match '^\s*(`{3,})\s*$') -and ($Matches[1].Length -ge $outerFenceLength))
+				{
+					return $Content
+				}
+			}
+			$outerCloseIndex = $lastBodyIndex
+			break
+		}
+	}
+
+	$currentSection = $null
+	$seenDroppable = $false
+	$innerFenceLength = 0
+
+	for ($i = 0; $i -lt $verdictLineIndex; $i++)
+	{
+		# Outer wrapper delimiters were validated above and never enter section bodies.
+		if (($i -eq $outerOpenIndex) -or ($i -eq $outerCloseIndex))
+		{
+			if ($innerFenceLength -gt 0)
+			{
+				return $Content
+			}
+			$currentSection = $null
+			continue
+		}
+
+		$line = $lines[$i]
+
+		# Inner fenced code blocks stay opaque continuation lines of the active section.
+		if ($innerFenceLength -gt 0)
+		{
+			$currentSection.Lines.Add($line)
+			if (($line -match '^\s*(`{3,})\s*$') -and ($Matches[1].Length -ge $innerFenceLength))
+			{
+				$innerFenceLength = 0
+			}
+			continue
+		}
+
+		if ($line -match '^\s*(`{3,})[^`]*$')
+		{
+			if ($null -eq $currentSection)
+			{
+				return $Content
+			}
+			$innerFenceLength = $Matches[1].Length
+			$currentSection.Lines.Add($line)
+			continue
+		}
+
+		$startsSection = $false
+		$isShared = $false
+		$sectionName = ''
+		$inlineValue = ''
+
+		if ($line -cmatch $sharedHeaderPattern)
+		{
+			$startsSection = $true
+			$isShared = $true
+			$sectionName = $Matches[1]
+			$inlineValue = $Matches[2]
+			$sharedCounts[$sectionName]++
+			if ($droppableHeaders -ccontains $sectionName)
+			{
+				$seenDroppable = $true
+			}
+		}
+		elseif ($line -imatch $postDropExtensionPattern)
+		{
+			$startsSection = $true
+			$sectionName = $Matches[1]
+			$inlineValue = $Matches[2]
+		}
+		elseif ($line -match '^#{2,3}\s+')
+		{
+			$startsSection = $true
+		}
+		elseif ((-not $seenDroppable) -and ($line -match '^([A-Za-z][A-Za-z0-9 _/-]*):(.*)$'))
+		{
+			$startsSection = $true
+			$sectionName = $Matches[1]
+			$inlineValue = $Matches[2]
+		}
+		elseif ($null -eq $currentSection)
+		{
+			if ($line.Trim() -eq '')
+			{
+				if ((-not $seenDroppable) -and ($sections.Count -gt 0))
+				{
+					$sections[$sections.Count - 1].Lines.Add($line)
+				}
+				continue
+			}
+			$startsSection = $true
+		}
+
+		if ($startsSection)
+		{
+			$currentSection = @{
+				Name = $sectionName
+				IsShared = $isShared
+				InlineValue = $inlineValue
+				BeforeDroppable = (-not $seenDroppable)
+				Lines = [System.Collections.Generic.List[string]]::new()
+			}
+			$sections.Add($currentSection)
+		}
+
+		$currentSection.Lines.Add($line)
+	}
+
+	if ($innerFenceLength -gt 0)
+	{
+		return $Content
+	}
+
+	foreach ($header in $sharedHeaders)
+	{
+		if ($sharedCounts[$header] -ne 1)
+		{
+			return $Content
+		}
+	}
+
+	$sharedByName = @{}
+	$contextVerdictSection = $null
+	$criteriaSection = $null
+	foreach ($section in $sections)
+	{
+		if ($section.IsShared)
+		{
+			$sharedByName[$section.Name] = $section
+		}
+		elseif ($section.Name -ieq 'Context-efficiency verdict')
+		{
+			$contextVerdictSection = $section
+		}
+		elseif ($section.Name -ieq 'Criteria')
+		{
+			$criteriaSection = $section
+		}
+	}
+
+	$statusSection = $sharedByName['Status']
+	$statusBody = @($statusSection.Lines | Select-Object -Skip 1 | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+	if (($statusSection.InlineValue.Trim() -cne 'PASS') -or ($statusBody.Count -gt 0))
+	{
+		return $Content
+	}
+
+	$keepDecisiveChecks = $false
+	if ($Skill -ceq 'next-plan-review')
+	{
+		$keepDecisiveChecks = $true
+	}
+	elseif ($Skill -ceq 'next-plan-checkpoint-review')
+	{
+		if ($null -eq $contextVerdictSection)
+		{
+			$keepDecisiveChecks = $true
+		}
+		else
+		{
+			$verdictBody = @($contextVerdictSection.Lines | Select-Object -Skip 1 | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+			if (($contextVerdictSection.InlineValue.Trim() -cne 'pass') -or ($verdictBody.Count -gt 0))
+			{
+				$keepDecisiveChecks = $true
+			}
+		}
+	}
+	elseif ($Skill -ceq 'verify-acceptance')
+	{
+		if ($null -ne $criteriaSection)
+		{
+			$criteriaText = [string]::Join("`n", $criteriaSection.Lines)
+			if ($criteriaText -imatch '\bdeferred\b')
+			{
+				$keepDecisiveChecks = $true
+			}
+		}
+	}
+
+	$omitFindingsAndResiduals = (Test-CodexSectionEmpty $sharedByName['Findings']) -and (Test-CodexSectionEmpty $sharedByName['Residuals'])
+
+	$keepSection = [bool[]]::new($sections.Count)
+	for ($s = 0; $s -lt $sections.Count; $s++)
+	{
+		$section = $sections[$s]
+		$keep = $true
+		if ($section.IsShared)
+		{
+			if ($section.Name -cin @('Changed files', 'Build required', 'Evidence'))
+			{
+				$keep = $false
+			}
+			elseif (($section.Name -ceq 'Decisive checks') -and (-not $keepDecisiveChecks))
+			{
+				$keep = $false
+			}
+			elseif (($section.Name -cin @('Findings', 'Residuals')) -and $omitFindingsAndResiduals)
+			{
+				$keep = $false
+			}
+		}
+		$keepSection[$s] = $keep
+	}
+
+	$keptLines = [System.Collections.Generic.List[string]]::new()
+	for ($s = 0; $s -lt $sections.Count; $s++)
+	{
+		if (-not $keepSection[$s])
+		{
+			continue
+		}
+
+		$section = $sections[$s]
+		$endIndex = $section.Lines.Count - 1
+		$preserveTrailingBlanks = $section.BeforeDroppable -and (($s + 1) -lt $sections.Count) -and $keepSection[$s + 1]
+		if (-not $preserveTrailingBlanks)
+		{
+			while (($endIndex -ge 0) -and ($section.Lines[$endIndex].Trim() -eq ''))
+			{
+				$endIndex--
+			}
+		}
+		for ($j = 0; $j -le $endIndex; $j++)
+		{
+			$keptLines.Add($section.Lines[$j])
+		}
+	}
+
+	$keptLines.Add($lines[$verdictLineIndex].Trim())
+	$newline = if ($Content.Contains("`r`n")) { "`r`n" } else { "`n" }
+	$trailingNewline = if ($Content.EndsWith("`n")) { $newline } else { '' }
+	return ([string]::Join($newline, $keptLines) + $trailingNewline)
 }
 
 # Malformed evidence lands beside the result the caller asked for: Temp/foo-out.md -> Temp/foo-out-attempt1.md.
@@ -587,8 +898,9 @@ function Wait-Run([string] $RunId)
 					Write-Receipt @{ status = 'completed'; runId = $RunId; skill = $done.skill; mode = $done.mode; noRetry = [bool] $done.noRetry; outFile = $done.outFile; exitCode = 0; retried = $retried; reason = $null }
 					# The result rides this call's own stdout, so a successful run needs no separate read.
 					Write-Output '--- findings ---'
-					# Console.Out keeps the out-file's bytes verbatim; the pipeline would append a trailing newline.
-					[Console]::Out.Write([string](Get-Content -LiteralPath $done.outFile -Raw -ErrorAction SilentlyContinue))
+					# Console.Out keeps the emitted bytes exact; the pipeline would append a trailing newline.
+					$content = [string](Get-Content -LiteralPath $done.outFile -Raw -ErrorAction SilentlyContinue)
+					[Console]::Out.Write((Format-CodexStdout $content ([string] $done.skill)))
 				}
 			}
 			else
@@ -866,7 +1178,7 @@ try
 	$finalStaging = $stagingOutput
 	if ($exitCode -eq 0)
 	{
-		$malformed = -not (Test-CodexVerdictLine ([string](Get-Content -LiteralPath $stagingOutput -Raw -ErrorAction SilentlyContinue)))
+		$malformed = -not (Get-CodexVerdictLine ([string](Get-Content -LiteralPath $stagingOutput -Raw -ErrorAction SilentlyContinue)))
 		if ($malformed -and (-not $NoRetry))
 		{
 			# The first attempt's bytes are the only evidence of what went wrong, so they are kept
@@ -890,7 +1202,7 @@ try
 			# $PromptFile is untouched between the attempts, which is what makes the retry identical.
 			$exitCode = Invoke-CodexAttempt $retryStagingOutput
 			$finalStaging = $retryStagingOutput
-			$malformed = ($exitCode -eq 0) -and (-not (Test-CodexVerdictLine ([string](Get-Content -LiteralPath $retryStagingOutput -Raw -ErrorAction SilentlyContinue))))
+			$malformed = ($exitCode -eq 0) -and (-not (Get-CodexVerdictLine ([string](Get-Content -LiteralPath $retryStagingOutput -Raw -ErrorAction SilentlyContinue))))
 		}
 	}
 

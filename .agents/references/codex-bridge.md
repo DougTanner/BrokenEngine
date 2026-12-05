@@ -94,8 +94,8 @@ Dispatched per the Codex-bridge rule in
    pwsh -NoProfile -File .agents/scripts/Invoke-Codex.ps1 -Skill <skill> [-Mode <mode>] -Worktree '<worktree>' -PromptFile '<prompt>' -OutFile '<out>' [-WaitBudgetSeconds <n>] [-NoRetry]
    ```
 
-   A `completed` receipt includes the findings on stdout. `Invoke-Codex.ps1`
-   `.NOTES` owns receipt, wait, and separator. Done when the receipt returns.
+   `Invoke-Codex.ps1` `.NOTES` owns receipt, stdout, separator, and wait. Done
+   when the receipt returns.
 4. After the original shell exits with `running`, use the actual run ID and
    resume with one call per receipt under step 3's wait rule. If the caller
    cannot see desktop worker records, run the wait from the same desktop
