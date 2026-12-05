@@ -158,9 +158,11 @@ model and effort settings. Skills name a role and describe the work.
 - Questions a build, an existing harness command, or a code read settles: run
   builds and harness commands through their owning role. To settle a finding,
   residual, ambiguity, or check result that no handoff answers inline, delegate
-  each read, search, diff, or comparison of repository source or check output
-  files to a `locator` asked for only the settling values, and judgment to a
-  `researcher`, instead of running them in main.
+  judgment to a `researcher` and each read, search, diff, or comparison of
+  repository source or check output files to a `locator`, instead of running
+  them in main. Ask the `locator` for one single-line row per finding ID or
+  fact under its role's evidence rules, plus a verdict only when its quote
+  needs interpretation.
 
 ## IMPORTANT: Change Workflow (YOU MUST follow this when changing anything tracked in this repository)
 

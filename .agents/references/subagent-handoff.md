@@ -9,7 +9,11 @@ waiting and interruption mechanics belong to
 
 A handoff is the short structured result a subagent returns to its manager
 unless it is a `locator` or its assigned skill's `## Handoff` declares another
-return form. Return only decision-relevant evidence:
+return form. Every `locator` return, skill-declared or ad hoc, still follows
+this section's character cap and overflow rule; a return form without an
+`Evidence` field adds an `Evidence` label for the overflow rows, and the
+report-file exception below covers the files cited under that label as a
+handoff's. Return only decision-relevant evidence:
 
 ```text
 Status: PASS | NEEDS_ACTION | BLOCKED
