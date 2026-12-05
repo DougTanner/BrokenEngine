@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v2 {"createdUtc":"2026-12-05T16:50:37.943Z","dependsOn":[]} -->
+<!-- broken-engine-plan/v2 {"agentCli":"agy","createdUtc":"2026-12-05T16:50:37.943Z","dependsOn":[]} -->
 # Terrain Biome Detail Texture Pickers and Per-Material Anti-Repeat Controls
 
 ## Context
