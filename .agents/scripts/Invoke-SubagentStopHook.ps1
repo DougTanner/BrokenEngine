@@ -1,8 +1,8 @@
 # Claude Code SubagentStop hook, registered in .claude/settings.json. Sends a
 # subagent back when its final message lacks the shared handoff form of
-# .agents/references/subagent-handoff.md ## Handoffs or is at least that
-# section's character cap long. An agent type that section exempts from the
-# form skips the form checks but still gets the length check.
+# .agents/references/subagent-handoff.md ## Handoffs or is at least
+# $script:HandoffCharacterCap characters long. An agent type that section
+# exempts from the form skips the form checks but still gets the length check.
 # The form needs a line that is exactly Status: PASS, Status: NEEDS_ACTION, or
 # Status: BLOCKED; a line starting with each of Findings:, Changed files:,
 # Decisive checks:, Build required:, Evidence:, and Residuals:; and none of
@@ -23,7 +23,7 @@ $script:Utf8 = [Text.UTF8Encoding]::new($false)
 # Agent types exempt from the form checks; their messages get only the length check.
 $script:ExemptAgentTypes = @('locator')
 $script:FieldNames = @('Findings', 'Changed files', 'Decisive checks', 'Build required', 'Evidence', 'Residuals')
-# Mirrors the cap owned by .agents/references/subagent-handoff.md ## Handoffs.
+# Owns the handoff character cap; .agents/references/subagent-handoff.md ## Handoffs cites this variable.
 $script:HandoffCharacterCap = 4000
 
 function Write-Stderr([string] $Message) {

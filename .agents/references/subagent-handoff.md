@@ -45,7 +45,8 @@ or file, or, for a result printed only to stdout or stderr, the command and
 enough detail to locate the value, adding a case or result field only when it
 helps identify that value. It goes in one `Decisive checks` row, or in the field
 the assigned skill's `## Handoff` declares for that result. The whole returned
-handoff stays under 4,000 characters; no skill sets its own cap. Before
+handoff stays under the character cap `$script:HandoffCharacterCap` sets in
+`.agents/scripts/Invoke-SubagentStopHook.ps1`; no skill sets its own cap. Before
 returning, the worker estimates the drafted handoff's character count; when it
 may reach the cap, the full material of the fields that push it over moves to an
 existing file or log, or to a `Temp/` file when no existing file holds it, with
