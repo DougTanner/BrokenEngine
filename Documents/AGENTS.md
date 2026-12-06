@@ -50,8 +50,5 @@ Deciding test: a `/sweep` specification (`## Sweep`) always goes to
 `Investigations/` (never `Plans/` or `Features/`, regardless of timing).
 Otherwise, *is this wanted soon?* No → `Features/`. Yes, and ready for
 `/next-plan` → `Plans/`, written decision-complete; otherwise →
-`Investigations/`. Every plan document under `Plans/` carries a byte-zero,
-Git-tracked metadata marker; a marker-less one is a validation error, not a
-manual document. WorktreeCli selects executable Plans deterministically by
-immutable creation time and normalized path. Each tree uses area subfolders;
-`Plans/AGENTS.md` defines the Plans areas.
+`Investigations/`. Each tree uses area subfolders; `Plans/AGENTS.md` defines
+the Plans areas.

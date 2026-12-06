@@ -38,8 +38,9 @@ Skip this phase in audit-only mode.
    applicable static pass after propagation. Done when the focused checks pass
    and every full static pass, compilation, runtime check, harness item, and
    independent review is recorded as a manager handoff.
-7. Record each changed file and exact function/type/section, and for code emit
-   an affected-site note naming the symbol/pattern and search scope for each
+7. Record each changed file in the `Changed files` row form
+   [`../SKILL.md`](../SKILL.md) `## Handoff` states, and for code emit an
+   affected-site note naming the symbol/pattern and search scope for each
    signature, identity, semantics, layout, client/server guard, missed-caller,
    or mirrored-code concern.
    - Done when the handoff or the file it cites carries those rows and

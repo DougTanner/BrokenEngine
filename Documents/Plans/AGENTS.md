@@ -21,11 +21,14 @@ An executable plan starts at byte zero with exactly one metadata line:
 `createdUtc` (immutable), `dependsOn` (unique ordinal-sorted
 `Documents/Plans/**/*.md` or `Projects/<Project>/Documents/Plans/**/*.md`
 paths), and `tier` (JSON integer `1`, `2`, or `3`: the Change Workflow risk
-tier of the Plan's change, `.agents/references/risk-tiers.md`, rewritten when
-an extension re-derives it) are mandatory; optional `agentCli` (`claude`,
-`codex`, or `agy`) locks new claims to that CLI. Every plan in this tree carries
-the marker (a BOM breaks byte zero and fails validation); `AGENTS.md` is exempt
-at every level and never carries metadata.
+tier of the Plan's change, `.agents/references/risk-tiers.md`) are mandatory;
+optional `agentCli` (`claude`, `codex`, or `agy`) locks new claims to that CLI.
+Whenever you edit an existing Plan's prose, by any route, re-derive its tier
+against `.agents/references/risk-tiers.md` and, when the result differs,
+rewrite the metadata `tier` in the same edit; the tier rewrite changes no other
+marker byte. Every plan in this tree carries the marker (a BOM breaks byte zero
+and fails validation); `AGENTS.md` is exempt at every level and never carries
+metadata.
 
 WorktreeCli is the only component that parses the scheduler and changes claims,
 selecting the newest eligible plan by

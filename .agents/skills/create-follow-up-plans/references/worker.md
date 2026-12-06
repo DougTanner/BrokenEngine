@@ -42,9 +42,9 @@ decision.
 
 Draft only what each proposal's step 3 row permits: a new Plan takes this whole
 step; an existing-Plan edit skips the area and filename choice, drafts only the
-changes its extension requires, and re-derives the tier trigger when it changes
-any prose other than the reciprocal `## Coordination` prose its `dependsOn`
-change requires.
+changes its extension requires, and re-derives the tier trigger as
+[`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md)
+`## Git-backed scheduler` directs.
 
 Choose the owning area `Documents/Plans/AGENTS.md` `## Plan files` lists and a
 concise PascalCase filename; never overwrite a collision. Draft the smallest

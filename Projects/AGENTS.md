@@ -45,3 +45,5 @@ that tooling.
 - Agent game contract: a game project provides the names
   `../Engine/Source/Agent/AGENTS.md` `## Game contract` lists, and may take over
   an engine agent command (`## Architecture` there)
+- Plans: before editing a Plan under `Projects/<Name>/Documents/Plans/`, read
+  and follow `../Documents/Plans/AGENTS.md`

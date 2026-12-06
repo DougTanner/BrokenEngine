@@ -75,14 +75,16 @@ consume a changed header — moves with the overflow below. Each shared
 `Residuals` row names a contradiction, incomplete item, or blocker with
 evidence, using `none` when absent.
 
-Name each changed file once; past the shared character cap, the overflow file
-cited under `Evidence` follows `../../references/subagent-handoff.md`
-`## Handoffs`. Build requests must be executable without rediscovery wherever
-the per-`.cpp` detail sits, inline or in that cited file: it names the exact
-target, configuration/platform, and selected project-member path, and each
-changed header names every consuming target and configuration/platform. The
-manager dispatches the assigned build/runtime role and routes its concise result
-or later fix work.
+In each shared `Changed files` row, give as its region the changed functions,
+types, or sections (or `whole file` for a file the slice adds or deletes), and
+the assigned item (section and label/bullet) each one realizes, and only those.
+Past the shared character cap, the overflow file cited under `Evidence` follows
+`../../references/subagent-handoff.md` `## Handoffs`. Build requests must be
+executable without rediscovery wherever the per-`.cpp` detail sits, inline or
+in that cited file: it names the exact target, configuration/platform, and
+selected project-member path, and each changed header names every consuming
+target and configuration/platform. The manager dispatches the assigned
+build/runtime role and routes its concise result or later fix work.
 
 ## References
 
