@@ -85,7 +85,12 @@
 #   -CloseRound -RepositoryRoot -Head <the open round's snapshot> -Results '<key>=<severity>,...': one value per
 #     printed key, filled as the close row prints. The round's highest decides for every accepted finding of the
 #     round: Next is repeat on Critical or High, check on Medium or Low in an ordinary round, else done. It writes the
-#     close commit and advances the ref from the snapshot to it by compare-and-swap.
+#     close commit and advances the ref from the snapshot to it by compare-and-swap. It then measures main's context
+#     from main's host transcript: on Claude Code (CLAUDE_CODE_SESSION_ID set), the newest
+#     <USERPROFILE>/.claude/projects/*/<id>.jsonl, whose last assistant record's message.usage input, cache-read, and
+#     cache-creation tokens it sums; else on Antigravity CLI (ANTIGRAVITY_CONVERSATION_ID set), the transcript
+#     Resolve-AgentAgyTranscriptPath finds, whose last DONE PLANNER_RESPONSE record's input and cache-read tokens it
+#     sums. Any other host (Codex), or a missing, unreadable, or malformed transcript or counter, gives no measurement.
 #
 # Output: plain text on stdout; rows open with the dispatch line Format-Rows emits (the open-round reprint has its own
 # and the prepare rows and done output share $prepareDispatch, always running a printed -StartRound and skipping other
@@ -102,12 +107,15 @@
 # the run, and a carried key's copy of a Critical or High /coherence-review result does not add; a default run before
 # the next round repeats the row) with the chain's diagnosis trigger count (preserved across clean closes and sweep
 # rounds; trigger #1 signals assess deferrals, #2 favor wrap-up; from $escalationTrigger a main user escalation row,
-# skipped once the user answered for that trigger, prints in its place), /resolve-findings on repeat or check,
-# /create-follow-up-plans for what the round's review handoffs report under Step 8 Leftovers (marking auto-pull-in
-# halted once trigger #1 fires, adding diagnosis or user-chosen deferrals and waiting for the diagnosis or escalation
-# row on a triggering close, plus accepted Medium findings that need a change when a check round's highest is Medium,
+# skipped once the user answered for that trigger, prints in its place), main's context wrap-up row when the measured
+# context is at or above $wrapUpContextTokens, whatever Next is (it states the count and carries "(favor wrap-up)";
+# no measurement prints none), /resolve-findings on repeat or check, /create-follow-up-plans for what the round's
+# review handoffs report under Step 8 Leftovers (marking auto-pull-in halted once trigger #1 fires or the wrap-up row
+# prints, adding diagnosis, user-chosen, or wrap-up deferrals and waiting for the diagnosis, escalation, or wrap-up
+# row that prints, plus accepted Medium findings that need a change when a check round's highest is Medium,
 # regardless of Step 8 Leftovers; when a check round's highest is Medium or Low, accepted Low findings are neither fixed
-# nor filed), and main's rerun of the default run.
+# nor filed), and main's rerun of the default run. The wrap-up row waits for the diagnosis or escalation row, and
+# /resolve-findings and the rerun wait for it.
 # Headings group rows by workflow stage, and absent predecessors are omitted.
 #
 # Exit codes:
@@ -404,20 +412,64 @@ try {
 			default { $null }
 		}
 		$postCloseState = Get-ReviewRoundState -RepositoryRoot $root -ChainOnly
-		$leftoversRef = if ($postCloseState.DiagnosisTriggers -ge 1) { 'Step 8 Leftovers (auto-pull-in halted)' } else { 'Step 8 Leftovers' }
+		# Main's context at which a close favors wrap-up: sessions past it kept fixing until the user stopped them.
+		$wrapUpContextTokens = 300000
+		# The close is already written, so any measurement failure means no measurement, never a throw.
+		$contextTokens = $null
+		try {
+			Import-Module (Join-Path $PSScriptRoot 'AgentTranscriptCommon.psm1') -Force
+			$transcript = $null
+			$agy = $false
+			if (-not [string]::IsNullOrEmpty($env:CLAUDE_CODE_SESSION_ID)) {
+				$transcript = Get-ChildItem -Path (Join-Path $env:USERPROFILE ".claude/projects/*/$($env:CLAUDE_CODE_SESSION_ID).jsonl") -File |
+					Sort-Object LastWriteTimeUtc | Select-Object -Last 1 -ExpandProperty FullName
+			}
+			elseif (-not [string]::IsNullOrEmpty($env:ANTIGRAVITY_CONVERSATION_ID)) {
+				$resolved = Resolve-AgentAgyTranscriptPath -SessionId $env:ANTIGRAVITY_CONVERSATION_ID
+				if ($resolved.Status -ceq 'safe') { $transcript = $resolved.Path; $agy = $true }
+			}
+			if ($null -ne $transcript) {
+				$recordType, $counters = if ($agy) { 'PLANNER_RESPONSE', @('input_tokens', 'cache_read_tokens') } else { 'assistant', @('input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens') }
+				$stream = [IO.FileStream]::new($transcript, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+				try { $transcriptLines = [IO.StreamReader]::new($stream).ReadToEnd() -split "`n" } finally { $stream.Dispose() }
+				for ($i = $transcriptLines.Count - 1; $i -ge 0; $i--) {
+					if ([string]::IsNullOrWhiteSpace($transcriptLines[$i])) { continue }
+					$record = try { ConvertFrom-Json -InputObject $transcriptLines[$i] -NoEnumerate } catch { $null }
+					if ((Get-AgentTranscriptField $record 'type') -cne $recordType) { continue }
+					$usage = if ($agy) { if ((Get-AgentTranscriptField $record 'status') -ceq 'DONE') { $record } } else { Get-AgentTranscriptField (Get-AgentTranscriptField $record 'message') 'usage' }
+					if ($usage -isnot [Management.Automation.PSCustomObject]) { continue }
+					$sum = [long] 0
+					foreach ($counter in $counters) {
+						$value = Get-AgentTranscriptField $usage $counter
+						if ($value -isnot [long] -or $value -lt 0) { $sum = $null; break }
+						$sum += $value
+					}
+					$contextTokens = $sum
+					break
+				}
+			}
+		}
+		catch { $contextTokens = $null }
+		$wrapUp = $null -ne $contextTokens -and $contextTokens -ge $wrapUpContextTokens
+		$leftoversRef = if ($postCloseState.DiagnosisTriggers -ge 1 -or $wrapUp) { 'Step 8 Leftovers (auto-pull-in halted)' } else { 'Step 8 Leftovers' }
 		$fileScope = "whatever round $n's review handoffs report that .agents/references/change-workflow.md $leftoversRef sends to /create-follow-up-plans"
 		if ($round.Kind -ceq 'check' -and $highest -ceq 'Medium') { $fileScope = "round $n's accepted Medium findings that need a change (filed regardless of Step 8 Leftovers), plus $fileScope" }
 		$diagnosisRow = Get-DiagnosisRow $postCloseState.DiagnosisKeys $postCloseState.DiagnosisTriggers
 		if ($diagnosisRow.When) { $fileScope += $(if ($diagnosisRow.Role -ceq 'main') { ', plus the deferrals the user chooses' } else { ', plus diagnosis deferrals' }) }
+		if ($wrapUp) { $fileScope += ', plus the findings main defers on the context wrap-up' }
 		$fileScope += '; skipped when none'
+		$wrapUpRow = @{ Step = $review; When = $wrapUp; Role = 'main'; Name = 'context wrap-up'; Mode = ''; After = @($diagnosisRow.Name)
+			Scope = "main's context is $contextTokens tokens, at or above the $wrapUpContextTokens-token budget (favor wrap-up): decide per " +
+				'.agents/references/change-workflow.md Step 6 before any further /resolve-findings' }
 		if ($round.Kind -ceq 'check' -and $highest -cin @('Medium', 'Low')) { $fileScope += '; accepted Low findings are neither fixed nor filed' }
 		$lines = [Collections.Generic.List[string]]::new()
 		$lines.Add("round $n closed: $next")
 		$lines.AddRange((Format-Rows @(
 			$diagnosisRow
-			@{ Step = $review; When = $null -ne $fixScope; Role = 'implementer'; Name = '/resolve-findings'; Mode = ''; Scope = $fixScope; After = @($diagnosisRow.Name) }
-			@{ Step = $review; When = $true; Role = 'implementer'; Name = '/create-follow-up-plans'; Mode = ''; Scope = $fileScope; After = @($diagnosisRow.Name) }
-			@{ Step = $review; When = $true; Role = 'main'; Name = 'Get-ChangeWorkflowSteps.ps1'; Mode = ''; After = @($diagnosisRow.Name, '/resolve-findings', '/create-follow-up-plans')
+			$wrapUpRow
+			@{ Step = $review; When = $null -ne $fixScope; Role = 'implementer'; Name = '/resolve-findings'; Mode = ''; Scope = $fixScope; After = @($diagnosisRow.Name, $wrapUpRow.Name) }
+			@{ Step = $review; When = $true; Role = 'implementer'; Name = '/create-follow-up-plans'; Mode = ''; Scope = $fileScope; After = @($diagnosisRow.Name, $wrapUpRow.Name) }
+			@{ Step = $review; When = $true; Role = 'main'; Name = 'Get-ChangeWorkflowSteps.ps1'; Mode = ''; After = @($diagnosisRow.Name, $wrapUpRow.Name, '/resolve-findings', '/create-follow-up-plans')
 				Scope = "rerun this script's default run with the current -Baseline, -Tier, and switches, adding -HarnessChecks when an accepted finding's " +
 					"remedy is a harness check; a finding whose remedy is a build, the static checks, or a harness check goes to that run's /compile, " +
 					'Invoke-StaticChecks.ps1, or /agent-harness row' }
