@@ -1,0 +1,6 @@
+interface:
+  display_name: "External Show Me"
+  short_description: "Explain flows and comparisons with inline or HTML visuals"
+  default_prompt: "Use $external-show-me to explain this flow or comparison visually."
+policy:
+  allow_implicit_invocation: true

@@ -13,11 +13,9 @@ allowed-tools: [Read, Grep, Glob, PowerShell]
 
 ## Purpose
 
-Judge one `/next-plan` run on three questions: did its tooling make the run
-harder than the work required, could an oversized tool result in main's context
-have carried the same decision in a bounded form, and did content enter main's
-context that a subagent could have consumed instead? The transcript and the
-envelope are the evidence; this judges them.
+Judge one `/next-plan` run from its transcript and context envelope: tooling
+harder than the work required, oversized tool results whose bounded form could
+support the same decision, and content a subagent could have consumed.
 
 ## When to use
 

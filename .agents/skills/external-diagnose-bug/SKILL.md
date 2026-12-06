@@ -13,9 +13,9 @@ allowed-tools: [Read, Grep, Glob, Edit, Write, PowerShell]
 
 ## Purpose
 
-Own the front half of a bug: from "something is broken" to a root cause proven
-by evidence. `/resolve-findings` and the Change Workflow own the fix; this skill
-stops at the handoff.
+Take a bug from "something is broken" to a root cause proven by evidence,
+stopping at the handoff; `/resolve-findings` and the Change Workflow own the
+fix.
 
 Adapted from an external MIT-licensed skill; see [LICENSE](LICENSE).
 

@@ -95,6 +95,8 @@ model and effort settings. Skills name a role and describe the work.
   it appears.
 - Explain fully when asked; use headings and bullet points so a longer
   explanation stays skimmable.
+- Use `/external-show-me` for a complex flow or structurally different options
+  inline, or as HTML if 2D layout materially helps, outside standing confirmation.
 - Reporting work: state what was built and what was verified separately, and
   name every required check still open; "done" means those checks have closed. A
   defect is stated with its evidence and effect.

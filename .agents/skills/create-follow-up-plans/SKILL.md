@@ -17,10 +17,9 @@ allowed-tools: [Read, Write, Edit, Glob, Grep, PowerShell]
 
 ## Purpose
 
-Turn eligible residuals into concise, evidence-backed executable debt Plans
-under `Documents/Plans/<area>/`, or under
-`Projects/<Project>/Documents/Plans/<area>/` in the owning session clone for a
-Plan naming private project files, with tracked scheduler metadata.
+Turn eligible residuals into evidence-backed executable debt Plans, placed and
+given tracked scheduler metadata as `Documents/Plans/AGENTS.md`
+`## Git-backed scheduler` and `## Plan files` define.
 
 ## When to use
 

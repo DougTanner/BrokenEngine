@@ -98,7 +98,10 @@ earliest `from` to its latest `to`; a repeated refresh uses only its own `sync`.
 When any range exists, main's one `researcher` brief carries the engine range
 (if non-empty) and every `<Name>: <from>..<to>` range, the preparation
 snapshot's path and `##` selectors, and the preparation handoff's one-line rows
-that cite repository paths outside that snapshot. Set `Return` to
+holding a repository citation (a path with its line range or section, if any),
+dropping a row when, and only when, the cited snapshot sections already cover
+the exact passage it relies on: each of its citations, repeated there for the
+same statement. Set `Return` to
 `.agents/skills/next-plan/references/claim-results.md`
 `## Sync researcher steps` as the sole return contract.
 

@@ -14,7 +14,7 @@ Convert a Gaea 2 `.terrain` JSON into:
 - `Temp/<basename>.md` — editable Markdown (frontmatter + Mermaid topology +
   per-node properties)
 - `Temp/<basename>.passthrough.json` — sidecar with structural state needed for
-  round-trip (do not hand-edit)
+  round-trip
 
 ## Inputs
 

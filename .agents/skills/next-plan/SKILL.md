@@ -10,10 +10,9 @@ allowed-tools: [Read, Write, Grep, Glob, Agent, Edit, PowerShell, Skill, AskUser
 
 ## Purpose
 
-WorktreeCli alone validates metadata, selects, claims, prepares final state, and
-releases claims; `Documents/Features` is never scheduler input. The whole Change
-Workflow in [change-workflow.md](../../references/change-workflow.md) owns the
-cross-skill stage order, and `/finalize-changes` the landing confirmation.
+Claim one executable Plan through WorktreeCli and run it through the whole
+Change Workflow in [change-workflow.md](../../references/change-workflow.md),
+which owns the cross-skill stage order.
 
 ## When to use
 
@@ -278,6 +277,8 @@ work still to land — prints neither line.
   (replaces `stop-report-to-user`). Never select or claim another candidate on
   a `-Plan` run outside `claim.plan-moved`.
 - Never create or adopt a worktree, or inspect machine-local claims directly.
+- Run scheduler operations only through WorktreeCli's
+  [scheduler surface](../../../Tools/WorktreeCli/AGENTS.md#executable-and-commands).
 - When preparation reports an empty realized change or that the Plan's problem
   is gone, go straight to `### Implementation approval` at any tier, skipping
   Plan review. Approving either counts as implementation accepted (step 8 empty

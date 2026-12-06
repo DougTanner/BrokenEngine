@@ -14,9 +14,7 @@ allowed-tools: [Read, Grep, Glob, PowerShell]
 ## Purpose
 
 Attempt to disprove a change across every changed artifact type and report the
-reachable failures that survive refutation. Runs as one delegated `reviewer` per
-[`subagent-reporting.md`](../../references/subagent-reporting.md)
-`## Delegated execution context`.
+reachable failures that survive refutation.
 
 ## When to use
 
@@ -25,6 +23,10 @@ reachable failures that survive refutation. Runs as one delegated `reviewer` per
 - The user requests an adversarial second opinion on a supplied diff.
 
 ## Inputs
+
+Dispatch one delegated `reviewer` per
+[`subagent-reporting.md`](../../references/subagent-reporting.md)
+`## Delegated execution context`.
 
 Require the complete changed-artifact list; plan or intent with declared
 invariants; approved Tier-3 triggers (see `.agents/references/risk-tiers.md`)

@@ -14,11 +14,9 @@ allowed-tools: [Read, Grep, Glob, Agent, PowerShell]
 
 ## Purpose
 
-Run a findings-only, multi-perspective review from the main invoking context.
-This skill owns cross-file shape: dependency structure, module depth, coupling,
-phase and thread alignment, and inter-module contracts. Hand function
-complexity, nesting, hot-path allocation, bool-to-flags, and file-size mechanics
-to `external-refactor-clean`. Exclude security auditing.
+Run a findings-only, multi-perspective review of a code area's cross-file shape:
+dependency structure, module depth, coupling, phase and thread alignment, and
+inter-module contracts.
 
 ## When to use
 
@@ -214,6 +212,9 @@ CRITICAL>` plus a brief justification; External-Claim Residuals.
 - The main invoking context owns dispatch and synthesis; keep the five
   independent lenses rather than replacing them with an inline approximation.
 - Never ask a reviewer to delegate.
+- Hand function-level and file-size work to
+  [`/external-refactor-clean`](../external-refactor-clean/SKILL.md). Exclude
+  security auditing.
 - Refill dispatch slots only as prior reviewers finish.
 - Do not merge lenses merely to fit a host limit.
 - Evidence may cross the boundary to prove a scoped finding; incidental defects

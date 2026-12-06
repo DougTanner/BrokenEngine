@@ -16,9 +16,8 @@ allowed-tools: [Read, Grep, Glob, Write, PowerShell]
 ## Purpose
 
 Review the changed bytes of the non-C++, non-GLSL artifact types a Review and
-resolve correctness dispatch owns for semantic coherence, and in combined mode
-carry the Change Workflow Review and resolve correctness, Apply the triggered
-cleanup, and Verify the acceptance table steps in that one dispatch.
+resolve correctness dispatch owns for semantic coherence; combined mode also
+carries the Apply the triggered cleanup and Verify the acceptance table steps.
 
 ## When to use
 

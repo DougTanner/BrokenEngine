@@ -14,8 +14,8 @@ allowed-tools: [Read, Grep, Glob, Bash, PowerShell]
 ## Purpose
 
 Findings on reachable correctness defects and Broken Engine contract violations
-in session-changed C++, each with the smallest correction, and never a fix.
-Delegation form: `../../references/subagent-reporting.md`
+in session-changed C++, each with the smallest correction, never a fix;
+delegated per `../../references/subagent-reporting.md`
 `## Delegated execution context`.
 
 ## When to use

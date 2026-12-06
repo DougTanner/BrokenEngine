@@ -11,9 +11,7 @@ disable-model-invocation: true
 ## Purpose
 
 Edit `Temp/<name>.md` for a loaded Gaea terrain (only the invoking session edits
-it; the only script run is the read-only validator in steps 2–3). The companion
-`.passthrough.json` is read-only — if ports or modifiers must change, document
-the limitation and ask the user.
+it; the only script run is the read-only validator in steps 2–3).
 
 ## When to use
 
@@ -172,6 +170,8 @@ save-time behavior lives in
 
 - Markdown is the source of truth for topology, properties, positions, names,
   notes, and variables; keep Mermaid and node sections in sync.
+- `.passthrough.json` is read-only for this session: when an edit needs it
+  changed, document the limitation and ask the user.
 - Wrapper contract:
   [wrapper-contract.md](../gaea2-shared/references/wrapper-contract.md#no-inline-reconstruction).
 - One validator limit is worth knowing: the reaches-output rule is skipped

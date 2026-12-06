@@ -18,8 +18,7 @@ allowed-tools: [Read, Grep, Glob, PowerShell]
 
 Findings on changed instruction prose that breaks the `Progressive disclosure`
 or `Instruction changes` directive in root [AGENTS.md](../../../AGENTS.md)
-`## Directives`. Those directives are the sole statement of their rules; this
-skill only enforces them.
+`## Directives`; those two directives alone state their own rules.
 
 ## When to use
 

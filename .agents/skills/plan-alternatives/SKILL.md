@@ -18,10 +18,8 @@ allowed-tools: [Read, Grep, Glob]
 ## Purpose
 
 Answer one question before the Plan review step: is there a materially different
-way to do this? Main dispatches one to three blind `researcher` workers on fixed
-axes, compares their candidates against the drafted approach, and reports that
-the original stands or puts every returned candidate, and any option main adds
-itself, to the user, who picks at most one option or combination.
+way to do this? The answer is the returned candidates, compared against the
+drafted approach.
 
 ## When to use
 
