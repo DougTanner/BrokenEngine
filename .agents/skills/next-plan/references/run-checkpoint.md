@@ -59,14 +59,13 @@ exact summary output for non-`BLOCKED` states.
 ## Follow-up routing
 
 Main records each accepted finding in
-`Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` as its header
-directs; a finding that header exempts keeps the Leftovers rule of the Verify
-the acceptance table step in
-[change-workflow.md](../../../references/change-workflow.md). When the
+`Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` through the
+script its header above `## Entries` names, reading only that header; a finding
+that header exempts keeps the Leftovers rule of the Verify the acceptance table
+step in [change-workflow.md](../../../references/change-workflow.md). When the
 checkpoint returns `BLOCKED` (no findings and no `checkpoint-span`), main
-records a `transcript-unavailable` friction incident in
-`Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` from the
-handoff's `Residuals` before step 9 completes, under the same third-row
+records a `transcript-unavailable` friction incident the same way from the
+handoff's `Residuals` before step 9 completes, under the same `rowCount`
 `/create-follow-up-plans` and final-check rules. The header's
 `/create-follow-up-plans` dispatch routes the key as a tooling-friction proposal
 with the provenance block sourced per

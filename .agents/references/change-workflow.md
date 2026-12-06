@@ -169,7 +169,13 @@ model and effort settings. Skills name a role and describe the work.
   repository source or check output files to a `locator`, instead of running
   them in main. Ask the `locator` for one single-line row per finding ID or
   fact under its role's evidence rules, plus a verdict only when its quote
-  needs interpretation.
+  needs interpretation. Main never reads a whole ledger, log, transcript,
+  review output, or source file, a ledger's or log's row table counting as the
+  whole file even as its one `##` section; outside that delegation it reads a
+  cited `##` section under root `AGENTS.md` Bounded reading, or a line range a
+  search located, or has a script or `locator` return the rows it needs. A
+  skill step that explicitly directs main to read a file whole governs over
+  this rule.
 
 ## IMPORTANT: Change Workflow (YOU MUST follow this when changing anything tracked in this repository)
 

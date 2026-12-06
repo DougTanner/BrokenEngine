@@ -12,18 +12,23 @@ Key: owner plus symptom. Owner is the path of the script, `AGENTS.md`, or
 `.agents/references/` file at fault, or the skill directory
 (`.agents/skills/<name>`) when a skill's text is. Rows share a symptom when one
 fix removes both. Each key holds at most one row per `Session branch`, enforced
-by the static-checks `workflow-incidents` row. Main, reading no code, adds its
-row first, reusing a matching symptom verbatim; when the same session observes
-another occurrence of an existing key for its own `Session branch`, main updates
-that row in place by appending a concise selector/result note to `Evidence`
-(`; `-separated) rather than adding a row, condensing repeat evidence when
-needed so the row stays within the static-checks `line-length` limit. Evidence:
-selector, result, cost or bounding mechanism; `|` as `;`; no transcript text or
-path, no absolute path.
+by the static-checks `workflow-incidents` row. Evidence: selector, result, cost
+or bounding mechanism; no transcript text or path, no absolute path.
 
-At a key's third row (three distinct session branches), never sooner, main has
-one `implementer` run `/create-follow-up-plans` on its rows, which deletes them
-once the Plan is created, mapped, or rejected.
+Main, reading no code and no row below `## Entries`, records each row with this
+script, which adds the row or appends the evidence to its own session's row:
+
+```
+pwsh -NoProfile -NonInteractive -File .agents/scripts/Add-WorkflowIncident.ps1 -Owner '<owner>' -Symptom '<symptom>' -Date '<yyyy-MM-dd>' -SessionBranch '<branch>' -Evidence '<evidence>'
+```
+
+On `unmatched`, main reruns with one returned symptom verbatim, or with
+`-NewSymptom` when none shares a fix with its own.
+
+When the script reports `rowCount` 3 or more, never sooner, main has one
+`implementer` run `/create-follow-up-plans` on that key, passing the script's
+returned `rows` as the key's rows, which the worker deletes once the Plan is
+created, mapped, or rejected.
 
 ## Entries
 
