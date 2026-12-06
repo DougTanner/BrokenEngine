@@ -68,8 +68,9 @@ Do not add unsupported implementation detail.
 Derive the future implementation's Change Workflow Tier 1/2/3 from the highest
 risk trigger in [`risk-tiers.md`](../../../references/risk-tiers.md) and record
 that trigger in the Plan; a new Plan passes that tier via `-Tier`, and an
-existing Plan whose re-derived tier differs rewrites its metadata `tier`.
-Choose dependencies per
+existing Plan's metadata `tier` is rewritten as
+[`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md)
+`## Git-backed scheduler` directs. Choose dependencies per
 [`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md)
 `## Plan files`: a new Plan passes them via `-DependsOn`
 ([`new-plan-file.md`](../../../references/new-plan-file.md#invocation)), an

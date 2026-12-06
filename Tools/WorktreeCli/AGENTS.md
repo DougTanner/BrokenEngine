@@ -63,12 +63,13 @@ never build or modify that output; source changes use the `/compile`
   `--allow-agent-cli-mismatch` to override an `agentCli` lock under those
   scheduler rules (otherwise reporting `agentCliLock` on `none` only when the
   CLI lock caused the refusal). Bare `claim-next --tier N` (N is 1, 2, or 3)
-  selects only Plans whose session-tree `tier` is N, returning `none` when none
-  is eligible, and still returns a held claim whatever its tier; `--tier` with
-  `--plan` or on another operation is a usage error. `complete` and `reject`
-  delete only the target Plan file (leaving any child Plan's `dependsOn` list
-  intact as a satisfied stale edge) and report the deleted path in
-  `changedPaths`; `reject` additionally requires `--user-authorized-rejection`.
+  names the `tier` those scheduler rules restrict selection to, returning
+  `none` when none is eligible, and still returns a held claim whatever its
+  tier; `--tier` with `--plan` or on another operation is a usage error.
+  `complete` and `reject` delete only the target Plan file (leaving any child
+  Plan's `dependsOn` list intact as a satisfied stale edge) and report the
+  deleted path in `changedPaths`; `reject` additionally requires
+  `--user-authorized-rejection`.
 - `build` prints one `broken-engine-build-result/v1` JSON object to stdout;
   human progress goes to stderr. It retains the combined MSBuild stream in the
   invoking worktree's ignored `Temp\AgentBuildLogs\` path and parses structured
