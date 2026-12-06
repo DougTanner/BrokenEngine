@@ -28,10 +28,12 @@ ambient-occlusion, and material-mask textures.
   through unchanged; raising a clear value clamps only contributions below it.
   Water, lighting, smoke, and particle consumers read R as their authoritative
   upstream height source (including the shallow-reef depth read in
-  `../Water/WaterDisplacement.comp`), while shore-directed beach waves and
-  breaker foam (`../Water/WaterBeach.h`) read B and A for shore distance and
-  crop weight. The shadow elevation pass consumes elevation
-  (`TerrainElevation.frag` owns shader reuse and attachment-write details).
+  `../Water/WaterDisplacement.comp`), while the water shader's shore-directed
+  beach waves read B and A for shore distance and crop weight;
+  `BeachShoreAreaWeight` (`../Water/WaterBeach.h`) is the shared B/A reader for
+  the shore effects Water (`../Water/AGENTS.md`) documents. The shadow elevation
+  pass consumes elevation (`TerrainElevation.frag` owns shader reuse and
+  attachment-write details).
 - Mesh vertices sample the composite elevation for surface alignment, then check
   their own island heightmap. Vertices below `fUnderwaterMaskThreshold` sink to
   sea floor so an overlapping taller island cannot raise and expose baked-black

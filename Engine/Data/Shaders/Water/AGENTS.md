@@ -34,25 +34,25 @@ command-buffer recording belongs to
 - Low-frequency Gerstner amplitudes come directly from the base values in
   `MainLayout.pf4LowWavesTwo[i].y`; displacement applies no depth-based
   Green's-law shoaling multiplier.
-- The low-frequency Gerstner band's breaker boundary weight transitions from
-  `Water Break Start Depth` (`S`) to `Water Break End Depth` (`E`). When
-  `S < E`, normalized depth `t` is shaped as `pow(t, exponent)` by
-  `Water Break Blend Curve` (`gWaterBreakBlendCurve`; `1` is linear, values
-  below `1` introduce low earlier); the clamped endpoints remain exact. When
-  `S >= E`, the boundary is a hard step at `E`.
+- The low-frequency Gerstner band's final weight (`fLowWeight` in
+  `WaterDisplacement.comp`) scales both its displacement and its foam
+  compression. Water outside the beach-wave shore area (`BeachShoreAreaWeight`
+  in `WaterBeach.h`, zero where the offshore fade or crop weight is zero) keeps
+  full low-wave weight whether or not beach waves are enabled; inside it, the
+  depth break curve set by `Water Break Start Depth`, `Water Break End Depth`,
+  and `Water Break Blend Curve` governs (`ComputeBreakWeight`), becoming a hard
+  step at End Depth when Start Depth is at or beyond End Depth.
 - The medium-frequency FFT band starts at weight `1` across the ocean and is
   multiplied by one smooth shore envelope that reaches zero as depth approaches
   zero over physical depth `[0, Water Medium Shore Softness]` (`0` bypasses the
   envelope). The two fades are independent and neither reads beach amplitude:
-  low waves fade only by the breaker boundary weight and medium waves only by
-  that shore envelope, beach displacement is added separately, and low-wave
-  foam compression stays on the raw break boundary. The shallow-reef wave
+  low waves fade only by their final weight and medium waves only by that shore
+  envelope, and beach displacement is added separately. The shallow-reef wave
   response fades over composite (undersea-compressed) depth, independent of the
   break depths, and the combined beach envelope is capped at the waterline fade
   (`kfBeachReefDepthMeters` and `EvaluateBeachDisplacement` own the ramp and
-  envelope). Both weights remain bounded.
-  Over-land vertices remain flat and fragments discard where terrain elevation
-  is above zero.
+  envelope). Both weights remain bounded. Over-land vertices remain flat and
+  fragments discard where terrain elevation is above zero.
 - Compute accumulates tangent and bitangent derivatives and uses their cross
   product for the wave normal. Do not replace that full cross-product form with
   the simplified first-order normal: as a band's summed steepness x frequency x
@@ -91,20 +91,23 @@ command-buffer recording belongs to
 - Foam is bounded coverage in an undisplaced world-space footprint
   ([Render Area Roles](../../../Source/Graphics/Render/AGENTS.md#area-roles)).
   Native displacement-normal W supplies a Jacobian source built from raw,
-  un-Nyquist-filtered base amplitudes (`MainLayout` and `bComputeFoam` in
-  `WaterDisplacement.comp` own the packed coefficient, formula, and enable
-  condition). When emission is enabled, native source sampling is restricted to
-  the visible area (`WaterFoam.comp`), so margin texels outside it emit zero
-  and their retained coverage decays when foam time advances. Visual
-  displacement and normals keep mesh-quad Nyquist filtering and camera-framing
-  fades (`MainLayout`, `PopulateWaves`, and `PopulateGerstnerBand` own the
-  filtered fields, amplitude-scale publication, and vertex fetch gate). Foam
-  generation fades independently with camera height, and retained coverage
-  continues decaying once generation reaches zero
-  (`ComputeWaterFoamEmissionRate` and `WaterFoam.comp` own the fade-endpoint and
-  source-sampling conditions). Terrain masking and the compression threshold
-  apply at each native sample before bilinear source interpolation. Coverage
-  resolution does not increase native source detail.
+  un-Nyquist-filtered low-wave base amplitudes (`MainLayout` and
+  `bComputeFoam` in `WaterDisplacement.comp` own the packed coefficient,
+  formula, and enable condition). Beach surf compression instead follows the
+  rendered centre beach vertical, so it carries the beach Nyquist weights and
+  framing fade and starts only where that vertical is positive. When emission
+  is enabled, native source sampling is restricted to the visible area
+  (`WaterFoam.comp`), so margin texels outside it emit zero and their retained
+  coverage decays when foam time advances. Visual displacement and normals keep
+  mesh-quad Nyquist filtering and camera-framing fades (`MainLayout`,
+  `PopulateWaves`, and `PopulateGerstnerBand` own the filtered fields,
+  amplitude-scale publication, and vertex fetch gate). Foam generation fades
+  independently with camera height, and retained coverage continues decaying
+  once generation reaches zero (`ComputeWaterFoamEmissionRate` and
+  `WaterFoam.comp` own the fade-endpoint and source-sampling conditions).
+  Terrain masking and the compression threshold apply at each native sample
+  before bilinear source interpolation. Coverage resolution does not increase
+  native source detail.
 - After terrain rejection, fixed Glass noise sampled at mip 0 at the undisplaced
   native position adds per-altitude signed offsets to J before the compression
   threshold, consuming the spawn-noise UV and preweighted layer fields in
@@ -122,10 +125,9 @@ command-buffer recording belongs to
   (`WaterFoam.comp` `main`). Integrate emission toward saturation and half-life
   decay with the exact exponential update when foam time advances, then write
   the whole allocation. Reset skips history. Inactive retained foam skips the
-  coverage pass and its fragment history read; `Water.frag` owns fragment foam
-  presentation, combining retained coverage with `BeachBreakerFoamCoverage`
-  (`WaterBeach.h`) before texture erosion while preserving ordinary water
-  reflection attenuation. Activation and history policy belongs to
+  coverage pass and its fragment history read. Beach foam exists only as
+  retained foam; `Water.frag` owns fragment foam presentation. Activation and
+  history policy belongs to
   [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
 - Presentation samples generated history mips at the undisplaced position and
   cross-fades independent low-level and high-level material sets by
@@ -174,11 +176,13 @@ command-buffer recording belongs to
   patch triangles while `iWaterNormalExtraSamplePatchBlend` is set and plain
   octave One reads otherwise. Nonpositive factors contribute zero and stay in
   the denominator. Only Skybox One samples extra.
-- Shoreline skybox-lobe reductions are applied once, scaling each lobe's
-  intensity: zero preserves a lobe, one removes it at the shoreline, and deep
-  water remains unchanged.
-- Specular beach-lobe reduction uses `Water Break End Depth` as its depth
-  threshold; it does not use the displacement blend interval or
+- Each skybox lobe's `Beach Reduction` setting removes that fraction of the
+  lobe's intensity, scaled by the beach-wave shore-area weight and the depth
+  term in `ComposeWaterSpecular` (`WaterSpecular.h`), leaving one minus the
+  removed fraction: zero keeps full intensity, and full removal needs full
+  shore-area weight at zero depth. Intensity stays full outside the shore area
+  and at or beyond `Water Break End Depth`, which alone sets the lighting depth
+  cutoff, independent of the displacement blend interval and
   `Water Medium Shore Softness`.
 - The eye vector for skybox reflection and specular reads
   `MainLayout.f4WaterEyePosition`, never `f4EyePosition`; base-height lighting,

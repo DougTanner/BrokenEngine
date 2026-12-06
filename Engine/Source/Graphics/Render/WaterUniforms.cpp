@@ -287,42 +287,41 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 	float fLowFoamTextureStrength = bFoamVisible ? gWaterFoamLowTextureStrength.mfCurrent : 0.0f;
 	float fHighFoamTextureStrength = bFoamVisible ? gWaterFoamHighTextureStrength.mfCurrent : 0.0f;
 	rGlobalLayout.fWaterFoamTextureStrength = bFoamVisible ? std::lerp(fLowFoamTextureStrength, fHighFoamTextureStrength, fFoamAltitudeBlend) : 0.0f;
-	auto ReduceFoamOrigin = [&](float fTileSize, shaders::vec2& rf2ReducedOrigin)
+	if (WaterFoamActive())
 	{
-		float fInverseTileSize = static_cast<float>(1.0 / static_cast<double>(fTileSize));
-		rf2ReducedOrigin.x = static_cast<float>(std::fmod(static_cast<double>(fInverseTileSize) * fCameraX, 2.0));
-		rf2ReducedOrigin.y = static_cast<float>(std::fmod(static_cast<double>(fInverseTileSize) * fCameraY, 2.0));
-		return fInverseTileSize;
-	};
-	float fStreakStrength = gWaterFoamHighStreakStrength.mfCurrent;
-	float fStreakStretch = gWaterFoamHighStreakStretch.mfCurrent;
-	double fStreakCosine = 1.0;
-	double fStreakSine = 0.0;
-	if (fStreakStrength > 0.0f)
-	{
-		float fWindDegrees = std::fmod(gWaterMediumWindDirectionDegrees.mfCurrent, 360.0f);
-		float fWindRadians = XMConvertToRadians(fWindDegrees);
-		fStreakCosine = static_cast<double>(std::cos(fWindRadians));
-		fStreakSine = static_cast<double>(std::sin(fWindRadians));
-	}
-	double fEffectiveStreakStretch = static_cast<double>(std::lerp(1.0f, fStreakStretch, fStreakStrength));
-	auto PopulateRotatedFoamBasis = [&](double fAlongScale, double fCrossScale, shaders::vec2& rf2RowU, shaders::vec2& rf2RowV, shaders::vec2& rf2ReducedOrigin)
-	{
-		float fRowUx = static_cast<float>(fStreakCosine * fAlongScale);
-		float fRowUy = static_cast<float>(fStreakSine * fAlongScale);
-		float fRowVx = static_cast<float>(-fStreakSine * fCrossScale);
-		float fRowVy = static_cast<float>(fStreakCosine * fCrossScale);
-		rf2RowU.x = fRowUx;
-		rf2RowU.y = fRowUy;
-		rf2RowV.x = fRowVx;
-		rf2RowV.y = fRowVy;
-		rf2ReducedOrigin.x = static_cast<float>(std::fmod(static_cast<double>(fRowUx) * fCameraX + static_cast<double>(fRowUy) * fCameraY, 2.0));
-		rf2ReducedOrigin.y = static_cast<float>(std::fmod(static_cast<double>(fRowVx) * fCameraX + static_cast<double>(fRowVy) * fCameraY, 2.0));
-	};
-	bool bFoamActive = WaterFoamActive();
-	uint32_t uiLowSpawnNoiseSeed = 0;
-	if (bFoamActive || !gWaterDisableBeachWaves.Get<bool>())
-	{
+		auto ReduceFoamOrigin = [&](float fTileSize, shaders::vec2& rf2ReducedOrigin)
+		{
+			float fInverseTileSize = static_cast<float>(1.0 / static_cast<double>(fTileSize));
+			rf2ReducedOrigin.x = static_cast<float>(std::fmod(static_cast<double>(fInverseTileSize) * fCameraX, 2.0));
+			rf2ReducedOrigin.y = static_cast<float>(std::fmod(static_cast<double>(fInverseTileSize) * fCameraY, 2.0));
+			return fInverseTileSize;
+		};
+		float fStreakStrength = gWaterFoamHighStreakStrength.mfCurrent;
+		float fStreakStretch = gWaterFoamHighStreakStretch.mfCurrent;
+		double fStreakCosine = 1.0;
+		double fStreakSine = 0.0;
+		if (fStreakStrength > 0.0f)
+		{
+			float fWindDegrees = std::fmod(gWaterMediumWindDirectionDegrees.mfCurrent, 360.0f);
+			float fWindRadians = XMConvertToRadians(fWindDegrees);
+			fStreakCosine = static_cast<double>(std::cos(fWindRadians));
+			fStreakSine = static_cast<double>(std::sin(fWindRadians));
+		}
+		double fEffectiveStreakStretch = static_cast<double>(std::lerp(1.0f, fStreakStretch, fStreakStrength));
+		auto PopulateRotatedFoamBasis = [&](double fAlongScale, double fCrossScale, shaders::vec2& rf2RowU, shaders::vec2& rf2RowV, shaders::vec2& rf2ReducedOrigin)
+		{
+			float fRowUx = static_cast<float>(fStreakCosine * fAlongScale);
+			float fRowUy = static_cast<float>(fStreakSine * fAlongScale);
+			float fRowVx = static_cast<float>(-fStreakSine * fCrossScale);
+			float fRowVy = static_cast<float>(fStreakCosine * fCrossScale);
+			rf2RowU.x = fRowUx;
+			rf2RowU.y = fRowUy;
+			rf2RowV.x = fRowVx;
+			rf2RowV.y = fRowVy;
+			rf2ReducedOrigin.x = static_cast<float>(std::fmod(static_cast<double>(fRowUx) * fCameraX + static_cast<double>(fRowUy) * fCameraY, 2.0));
+			rf2ReducedOrigin.y = static_cast<float>(std::fmod(static_cast<double>(fRowVx) * fCameraX + static_cast<double>(fRowVy) * fCameraY, 2.0));
+		};
+
 		float fLowTextureInverseTileSize = ReduceFoamOrigin(gWaterFoamLowTextureTileSize.mfCurrent, rGlobalLayout.f2WaterFoamLowReducedTextureOrigin);
 		rGlobalLayout.fWaterFoamLowTextureInverseTileSize = fLowTextureInverseTileSize;
 		rGlobalLayout.fWaterFoamLowTextureStrength = fLowFoamTextureStrength;
@@ -357,12 +356,10 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 		gPresentationContinuity.waterFoamTextureLattice = PopulatePatchLattice(rGlobalLayout.waterFoamLowTexturePatchLattice, static_cast<double>(fLowTextureInverseTileSize), uiSeed++);
 		gPresentationContinuity.waterFoamBreakupLattice = PopulatePatchLattice(rGlobalLayout.waterFoamLowBreakupPatchLattice, static_cast<double>(fLowBreakupInverseTileSize), uiSeed++);
 		// Keep the low spawn-noise seed ahead of the high-altitude material lattices.
-		uiLowSpawnNoiseSeed = uiSeed++;
+		uint32_t uiLowSpawnNoiseSeed = uiSeed++;
 		gPresentationContinuity.waterFoamHighTextureLattice = PopulatePatchLattice(rGlobalLayout.waterFoamHighTexturePatchLattice, fHighTextureInverseTileSize, uiSeed++);
 		gPresentationContinuity.waterFoamHighBreakupLattice = PopulatePatchLattice(rGlobalLayout.waterFoamHighBreakupPatchLattice, fHighBreakupInverseTileSize, uiSeed++);
-	}
-	if (bFoamActive)
-	{
+
 		bool bSpawnNoisePatchBlendEnabled = bBreakRepetition && gWaterFoamSpawnNoisePatchBlendEnabled.Get<bool>();
 		float fLowSpawnNoiseInverseTileSize = ReduceFoamOrigin(gWaterFoamLowSpawnNoiseTileSize.mfCurrent, rGlobalLayout.f2WaterFoamLowSpawnNoiseReducedOrigin);
 		rGlobalLayout.fWaterFoamLowSpawnNoiseInverseTileSize = fLowSpawnNoiseInverseTileSize;
@@ -537,6 +534,7 @@ constexpr float kfSteepnessPerChoppiness = std::numbers::sqrt2_v<float> / 2.5f;
 constexpr float kfBeachOffshoreFadeMinimumWidthMeters = 1.0f;
 // Smoothstep 2D value noise has gradient magnitude <= 1.5 * sqrt(2) * fNoiseFreq.
 constexpr float kfBeachNoiseMaxGradientFactor = 1.5f * std::numbers::sqrt2_v<float>;
+constexpr float kfBeachBorderSlideSteepnessCap = 0.65f;
 
 struct BeachShoalingBounds
 {
@@ -637,7 +635,8 @@ void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAng
 	rGlobalLayout.f2TerrainElevationInverseTexelMetersSquared.y = 1.0f / (fElevationTexelY * fElevationTexelY);
 	rGlobalLayout.fWaterBeachJitterAmplitude = beachBounds.fJitterAmplitude;
 	rGlobalLayout.fWaterBeachJitterMaxWavenumber = beachBounds.fJitterMaxWavenumber;
-	rGlobalLayout.fWaterBeachWaveAmplitude = gWaterBeachWaveAmplitude.mfCurrent;
+	float fBeachWaveAmplitude = gWaterBeachWaveAmplitude.mfCurrent;
+	rGlobalLayout.fWaterBeachWaveAmplitude = fBeachWaveAmplitude;
 	float fOffshoreEnd = gWaterBeachOffshoreFadeEnd.mfCurrent;
 	float fOffshoreRange = std::max(fOffshoreEnd - gWaterBeachOffshoreFadeStart.mfCurrent, kfBeachOffshoreFadeMinimumWidthMeters);
 	rGlobalLayout.fWaterBeachOffshoreFadeEnd = fOffshoreEnd;
@@ -648,17 +647,14 @@ void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAng
 	rGlobalLayout.fWaterBeachShoalDecayInverse = 1.0f / beachBounds.fShoalDecay;
 	rGlobalLayout.fWaterBeachPhaseIntegralDecayScale = beachBounds.fWavenumberDelta * beachBounds.fShoalDecay;
 	rGlobalLayout.fWaterBeachSteepness = gWaterBeachSteepness.mfCurrent;
-	// Above the default steepness the ramp slope holds at 1 - default so it stays positive. Steepness bounds only the
-	// phase-gradient part of the slide's slope, so at no steepness does the border ramp rule out a fold.
-	float fBorderSlideSlope = 1.0f - std::min(gWaterBeachSteepness.mfCurrent, gWaterBeachSteepness.mfDefault);
+	// Above kfBeachBorderSlideSteepnessCap the ramp slope holds at 1 - cap so it stays positive. Steepness bounds only
+	// the phase-gradient part of the slide's slope, so at no steepness does the border ramp rule out a fold.
+	float fBorderSlideSlope = 1.0f - std::min(gWaterBeachSteepness.mfCurrent, kfBeachBorderSlideSteepnessCap);
 	rGlobalLayout.f2WaterBeachBorderSlidePerUv.x = fBorderSlideSlope * fVisibleWidth;
 	rGlobalLayout.f2WaterBeachBorderSlidePerUv.y = fBorderSlideSlope * fVisibleHeight;
 	rGlobalLayout.fWaterBeachCrestSharpness = gWaterBeachCrestSharpness.mfCurrent;
-	rGlobalLayout.fWaterBeachBreakerFoamStrength = gWaterBeachBreakerFoamStrength.mfCurrent;
-	float fBreakerOffshoreEnd = gWaterBeachBreakerOffshoreEnd.mfCurrent;
-	rGlobalLayout.fWaterBeachBreakerOffshoreEnd = fBreakerOffshoreEnd;
-	rGlobalLayout.fWaterBeachBreakerOffshoreEndInverse = 1.0f / fBreakerOffshoreEnd;
-	rGlobalLayout.fWaterBeachSurfFoamEmission = gWaterBeachSurfFoamEmission.mfCurrent;
+	rGlobalLayout.fWaterBeachBreakerOffshoreEndInverse = 1.0f / gWaterBeachBreakerOffshoreEnd.mfCurrent;
+	rGlobalLayout.fWaterBeachSurfFoamEmissionPerAmplitude = fBeachWaveAmplitude > 0.0f ? gWaterBeachSurfFoamEmission.mfCurrent / fBeachWaveAmplitude : 0.0f;
 
 	PopulateWaterFoam(rGlobalLayout, elapsedTime);
 	PopulateWaterReducedUv(rGlobalLayout, elapsedTime);

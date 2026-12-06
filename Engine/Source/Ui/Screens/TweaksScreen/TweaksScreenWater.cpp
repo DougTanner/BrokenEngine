@@ -228,7 +228,6 @@ void RenderWaterSection(TweaksScreen& rScreen)
 			rScreen.WrapperSlider("Water Beach Amplitude Fade End", gWaterBeachAmplitudeFadeEnd, iSection);
 
 			rScreen.WrapperSeparatorText("Surf Foam");
-			rScreen.WrapperSlider("Water Beach Breaker Foam Strength", gWaterBeachBreakerFoamStrength, iSection);
 			rScreen.WrapperSlider("Water Beach Breaker Offshore End", gWaterBeachBreakerOffshoreEnd, iSection);
 			rScreen.WrapperSlider("Water Beach Surf Foam Emission", gWaterBeachSurfFoamEmission, iSection);
 

@@ -314,7 +314,7 @@ struct GlobalLayout
 	float fWaterColorNoiseMultiplierOne INIT;
 	float fWaterColorNoiseMultiplierTwo INIT;
 	float fWaterDirectional INIT;
-	float fWaterBreakEndDepthInverse INIT; // 1 / gWaterBreakEndDepth, CPU-folded for WaterDisplacement.comp and WaterSpecular.h
+	float fWaterBreakEndDepthInverse INIT; // 1 / gWaterBreakEndDepth, CPU-folded for WaterSpecular.h
 	float fWaterBreakBlendStart INIT; // min(gWaterBreakStartDepth, gWaterBreakEndDepth), CPU-folded for WaterDisplacement.comp
 	float fWaterBreakBlendInverseRange INIT; // 1 / (gWaterBreakEndDepth - fWaterBreakBlendStart) when positive, 0 for the hard step, CPU-folded for WaterDisplacement.comp
 	float fWaterBreakBlendCurve INIT; // gWaterBreakBlendCurve exponent for pow(t, exponent); 1 is linear, below 1 introduces low earlier
@@ -350,7 +350,7 @@ struct GlobalLayout
 	PatchLatticeLayout waterFoamHighBreakupPatchLattice INIT;
 	PatchLatticeLayout waterFoamHighSpawnNoisePatchLattice INIT;
 
-	// Shore-directed beach waves and breaker foam parameters (WaterUniforms.cpp -> TerrainElevation.frag, WaterDisplacement.comp, Water.frag).
+	// Shore-directed beach waves and surf foam parameters (WaterUniforms.cpp -> TerrainElevation.frag, WaterDisplacement.comp, Water.frag, Water.vert).
 	int32_t iWaterBeachEnabled INIT;
 	float fWaterBeachShoreSdfMax INIT;
 	float fWaterBeachShoreSdfMaxInverse INIT; // 1 / kfShoreSdfMaxMeters
@@ -366,19 +366,17 @@ struct GlobalLayout
 	float fWaterBeachJitterMaxWavenumber INIT; // fWaterBeachJitterAmplitude * kfBeachNoiseMaxGradientFactor * noiseFrequency: conservative gradient bound of alongshore phase jitter for Nyquist filtering.
 	float fWaterBeachWaveAmplitude INIT;
 	float fWaterBeachOffshoreFadeEnd INIT;
-	float fWaterBeachOffshoreFadeInverseRange INIT; // 1 / max(end - start, kfBeachOffshoreFadeMinimumWidthMeters), CPU-folded for WaterDisplacement.comp.
+	float fWaterBeachOffshoreFadeInverseRange INIT; // 1 / max(end - start, kfBeachOffshoreFadeMinimumWidthMeters), CPU-folded for WaterDisplacement.comp and Water.frag (BeachShoreAreaWeight).
 	float fWaterBeachReefBoost INIT;
 	float fWaterBeachWavenumberOffshore INIT; // 2*pi / gWaterBeachWavelengthOffshore, CPU-folded for EvaluateBeachShoaling.
 	float fWaterBeachWavenumberDelta INIT; // kNear - kOff, CPU-folded for EvaluateBeachShoaling
 	float fWaterBeachShoalDecayInverse INIT; // 1 / gWaterBeachShoalDecay, CPU-folded for EvaluateBeachShoaling.
 	float fWaterBeachPhaseIntegralDecayScale INIT; // (kNear - kOff) * shoalDecay, CPU-folded for EvaluateBeachShoaling
 	float fWaterBeachSteepness INIT; // CPU-capped by gWaterBeachSteepness.
-	vec2 f2WaterBeachBorderSlidePerUv INIT; // (1 - min(steepness, default steepness)) * visible-area (width, height), CPU-folded for the EvaluateBeachDisplacement border cap.
+	vec2 f2WaterBeachBorderSlidePerUv INIT; // (1 - min(steepness, kfBeachBorderSlideSteepnessCap)) * visible-area (width, height), CPU-folded for the EvaluateBeachDisplacement border cap.
 	float fWaterBeachCrestSharpness INIT; // Second-harmonic crest sharpening, CPU-capped by gWaterBeachCrestSharpness; 0 keeps a sinusoid
-	float fWaterBeachBreakerFoamStrength INIT;
-	float fWaterBeachBreakerOffshoreEnd INIT;
-	float fWaterBeachBreakerOffshoreEndInverse INIT; // 1 / fWaterBeachBreakerOffshoreEnd
-	float fWaterBeachSurfFoamEmission INIT;
+	float fWaterBeachBreakerOffshoreEndInverse INIT; // 1 / gWaterBeachBreakerOffshoreEnd, where the WaterDisplacement.comp surf-zone foam fade ends
+	float fWaterBeachSurfFoamEmissionPerAmplitude INIT; // gWaterBeachSurfFoamEmission / gWaterBeachWaveAmplitude (0 at zero amplitude), CPU-folded so surf emission scales the rendered beach vertical
 
 	float fParticlesStretchVelocityStart INIT;
 	float fParticlesStretchVelocityMultiplier INIT;

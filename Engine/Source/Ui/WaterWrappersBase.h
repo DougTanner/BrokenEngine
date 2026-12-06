@@ -152,32 +152,31 @@ inline Wrapper gWaterColorNoiseMultiplierTwo(1.0f, 0.0f, 4.0f, 0.1f);
 inline Wrapper gWaterColorNoisePatchBlend(1.0f, 0.0f, 1.0f);
 
 // Beach
-inline Wrapper gWaterBreakStartDepth(0.0f, 0.0f, 1.25f);
-inline Wrapper gWaterBreakEndDepth(8.602861f, 0.1f, 50.0f);
-inline Wrapper gWaterBreakBlendCurve(0.203607f, 0.05f, 1.0f);
+inline Wrapper gWaterBreakStartDepth(1.25f, 0.0f, 1.25f);
+inline Wrapper gWaterBreakEndDepth(15.492041f, 0.1f, 50.0f);
+inline Wrapper gWaterBreakBlendCurve(0.05f, 0.05f, 1.0f);
 inline Wrapper gWaterMediumShoreSoftness(0.0f, 0.0f, 0.25f);
-inline Wrapper gLightingWaterSkyboxOneBeachReduction(0.0f, 0.0f, 1.0f);
-inline Wrapper gLightingWaterSkyboxTwoBeachReduction(0.0f, 0.0f, 1.0f);
+inline Wrapper gLightingWaterSkyboxOneBeachReduction(1.0f, 0.0f, 1.0f);
+inline Wrapper gLightingWaterSkyboxTwoBeachReduction(0.34204f, 0.0f, 1.0f);
 inline Wrapper gLightingWaterSkyboxThreeBeachReduction(0.0f, 0.0f, 1.0f);
-inline Wrapper gWaterBeachWaveAmplitude(0.038956f, 0.0f, 0.375f);
+inline Wrapper gWaterBeachWaveAmplitude(0.11194f, 0.0f, 0.375f);
 // The wavelength sliders set the shortest beach component; the other three are longer.
 inline Wrapper gWaterBeachWavelengthOffshore(2.0f, 2.0f, 20.0f);
 inline Wrapper gWaterBeachWavelengthNearshore(1.0f, 1.0f, 10.0f);
 inline Wrapper gWaterBeachShoalDecay(2.0f, 2.0f, common::kfShoreSdfMaxMeters * 0.25f);
 inline Wrapper gWaterBeachOffshoreFadeStart(2.0f, 2.0f, common::kfShoreSdfMaxMeters * 0.25f);
-inline Wrapper gWaterBeachOffshoreFadeEnd(20.592041f, 4.0f, common::kfShoreSdfMaxMeters);
-inline Wrapper gWaterBeachSteepness(0.65f, 0.0f, 1.3f); // Bounds only the phase-gradient part of the beach slide's summed slope; the position-varying component weights add slope it does not bound.
-inline Wrapper gWaterBeachCrestSharpness(1.0f, 0.0f, 2.0f); // Above 1 the crest profile gains an extra crest and trough per period.
-inline Wrapper gWaterBeachWaveSpeed(0.733332f, 0.0f, 4.0f);
-inline Wrapper gWaterBeachSetSpeed(2.0f, 0.0f, 4.0f);
-inline Wrapper gWaterBeachNoiseFrequency(0.3f, 0.005f, 0.6f);
-inline Wrapper gWaterBeachPhaseJitter(XM_2PI, 0.0f, 2.0f * XM_2PI);
-inline Wrapper gWaterBeachReefBoost(0.256219f, 0.0f, 1.0f);
-inline Wrapper gWaterBeachAmplitudeFadeStart(100.0f, 0.0f, 300.0f);
-inline Wrapper gWaterBeachAmplitudeFadeEnd(1'200.0f, 0.0f, 2'400.0f);
-inline Wrapper gWaterBeachBreakerFoamStrength(1.5f, 0.0f, 3.0f);
-inline Wrapper gWaterBeachBreakerOffshoreEnd(7.694033f, 2.0f, common::kfShoreSdfMaxMeters * 0.25f);
-inline Wrapper gWaterBeachSurfFoamEmission(1.485075f, 0.0f, 3.0f);
+inline Wrapper gWaterBeachOffshoreFadeEnd(5.00995f, 4.0f, common::kfShoreSdfMaxMeters);
+inline Wrapper gWaterBeachSteepness(1.3f, 0.0f, 1.3f); // Bounds only the phase-gradient part of the beach slide's summed slope; the position-varying component weights add slope it does not bound.
+inline Wrapper gWaterBeachCrestSharpness(2.0f, 0.0f, 2.0f); // Above 1 the crest profile gains an extra crest and trough per period.
+inline Wrapper gWaterBeachWaveSpeed(0.975124f, 0.0f, 4.0f);
+inline Wrapper gWaterBeachSetSpeed(2.049752f, 0.0f, 4.0f);
+inline Wrapper gWaterBeachNoiseFrequency(0.283719f, 0.005f, 0.6f);
+inline Wrapper gWaterBeachPhaseJitter(7.064676f, 0.0f, 2.0f * XM_2PI);
+inline Wrapper gWaterBeachReefBoost(0.133084f, 0.0f, 1.0f);
+inline Wrapper gWaterBeachAmplitudeFadeStart(95.89552f, 0.0f, 300.0f);
+inline Wrapper gWaterBeachAmplitudeFadeEnd(2'400.0f, 0.0f, 2'400.0f);
+inline Wrapper gWaterBeachBreakerOffshoreEnd(14.258707f, 2.0f, common::kfShoreSdfMaxMeters * 0.25f);
+inline Wrapper gWaterBeachSurfFoamEmission(3.0f, 0.0f, 3.0f);
 
 // Foam
 inline Wrapper gWaterFoamEnabled(true); // checkbox, not slider-mapped

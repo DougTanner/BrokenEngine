@@ -57,9 +57,7 @@ vec3 EvaluateBeachDisplacement(vec2 f2Texcoord, vec2 f2WorldPosition, vec4 f4Ele
 	float fCropWeight = f4ElevationSdf.w;
 
 	BeachShoalingState shoal = EvaluateBeachShoaling(globalLayout, fCropShoreSdf, f2WorldPosition);
-	float fWaveOffshoreT = clamp((globalLayout.fWaterBeachOffshoreFadeEnd - fCropShoreSdf) * globalLayout.fWaterBeachOffshoreFadeInverseRange, 0.0f, 1.0f);
-	float fWaveOffshoreFade = fWaveOffshoreT * fWaveOffshoreT * (3.0f - 2.0f * fWaveOffshoreT);
-	float fWaveEnvelope = fWaveOffshoreFade * shoal.fWaterlineFade;
+	float fWaveEnvelope = BeachOffshoreFade(globalLayout, fCropShoreSdf) * shoal.fWaterlineFade;
 	float fReefEnvelope = 0.0f;
 	if (globalLayout.fWaterBeachReefBoost > 0.0f)
 	{
@@ -118,10 +116,9 @@ vec3 EvaluateBeachDisplacement(vec2 f2Texcoord, vec2 f2WorldPosition, vec4 f4Ele
 	vec4 f4Profile = f4Sin + 0.25f * f4Sharpness * (2.0f * f4Sin * f4Sin - 1.0f);
 	float fHorizontal = fSteepness * dot(f4SlidePerSteepness, cos(shoal.f4Phase));
 	// Capping the slide bound at a positive slope times the distance to the nearest visible-area edge holds the mesh
-	// border ring in place, so the slid mesh still covers the visible area, and only scales the slide down. Up to the
-	// default steepness the slope is 1 - steepness, which with the phase-gradient part of the slide's slope (at most
-	// steepness) sums to at most 1; the position-varying component weights add slope this does not bound, so the ramp
-	// can still fold the mesh.
+	// border ring in place, so the slid mesh still covers the visible area, and only scales the slide down. Up to
+	// kfBeachBorderSlideSteepnessCap the slope is 1 - steepness, which with the phase-gradient bound above sums to at
+	// most 1; the position-varying component weights add slope this does not bound, so the ramp can still fold the mesh.
 	vec2 f2BorderSlide = min(f2Texcoord, vec2(1.0f) - f2Texcoord) * globalLayout.f2WaterBeachBorderSlidePerUv;
 	float fBorderSlide = min(f2BorderSlide.x, f2BorderSlide.y);
 	float fSlideBound = fUncurvedSlide * fCurvatureScale;
@@ -164,7 +161,8 @@ void main()
 	}
 
 	float fDepth = -fTerrainElevation;
-	float fLowWeight = ComputeBreakWeight(fDepth, globalLayout.fWaterBreakBlendInverseRange);
+	// The break attenuates low waves only inside the beach-wave shore area; elsewhere they stay at full weight.
+	float fLowWeight = mix(1.0f, ComputeBreakWeight(fDepth, globalLayout.fWaterBreakBlendInverseRange), BeachShoreAreaWeight(globalLayout, f4ElevationSdf));
 	// Medium waves render across the entire ocean, fading only at the shoreline over [0, Water Medium Shore Softness].
 	float fMediumWeight = 1.0f;
 	if (globalLayout.fWaterMediumShoreFadeInverseWidth > 0.0f)
@@ -180,14 +178,13 @@ void main()
 	float fG = 0.0f;
 	float fE = 0.0f;
 	// Foam compression uses CPU-precomputed steepness * wavenumber * raw amplitude from pf4LowWavesOne.w
-	// plus surf-zone beach compression when beach waves are enabled.
+	// plus surf-zone beach compression from the rendered centre beach displacement.
 	bool bComputeFoam = globalLayout.iWaterFoamEnabled != 0 && globalLayout.fWaterFoamEmissionRate > 0.0f;
 	float fFoamA = 0.0f;
 	float fFoamB = 0.0f;
 	float fFoamD = 0.0f;
 
 	// Shore-directed shoaling beach waves and surf-zone foam emission. When disabled, open-ocean weights stay unchanged.
-	bool bBeachCellActive = globalLayout.iWaterBeachEnabled != 0 && f4ElevationSdf.w > 0.0f && -f4ElevationSdf.z < globalLayout.fWaterBeachShoreSdfMax - 1.0e-3f;
 	bool bBeachActive = globalLayout.iWaterBeachEnabled != 0 && mainLayout.fWaterBeachAmplitudeScale > 0.0f;
 	bool bBeachCenterSupport = bBeachActive && HasBeachTapSupport(f4ElevationSdf);
 	vec2 f2UvPosX = vec2(0.0f);
@@ -283,7 +280,15 @@ void main()
 	float fBeachFoamCompress = 0.0f;
 	if (bBeachCenterSupport)
 	{
-		f3Displacement += EvaluateBeachDisplacement(f2Texcoord, f2WorldPosition, f4ElevationSdf);
+		vec3 f3BeachDisplacement = EvaluateBeachDisplacement(f2Texcoord, f2WorldPosition, f4ElevationSdf);
+		f3Displacement += f3BeachDisplacement;
+		// Surf emission follows the rendered beach vertical, so new foam starts only where that vertical is positive.
+		if (bComputeFoam && globalLayout.fWaterBeachSurfFoamEmissionPerAmplitude > 0.0f)
+		{
+			float fCropShoreSdf = -f4ElevationSdf.z;
+			float fSurfZone = 1.0f - smoothstep(0.0f, 1.0f, fCropShoreSdf * globalLayout.fWaterBeachBreakerOffshoreEndInverse);
+			fBeachFoamCompress = globalLayout.fWaterBeachSurfFoamEmissionPerAmplitude * fSurfZone * max(f3BeachDisplacement.z, 0.0f);
+		}
 	}
 
 	float fBx = fB;
@@ -307,17 +312,6 @@ void main()
 		fD -= f3DispDy.y;
 		fG += f3DispDx.z;
 		fE += f3DispDy.z;
-	}
-
-	if (bBeachCellActive && bComputeFoam && globalLayout.fWaterBeachSurfFoamEmission > 0.0f)
-	{
-		float fCropShoreSdf = -f4ElevationSdf.z;
-		if (fCropShoreSdf < globalLayout.fWaterBeachBreakerOffshoreEnd)
-		{
-			BeachShoalingState shoal = EvaluateBeachShoaling(globalLayout, fCropShoreSdf, f2WorldPosition);
-			float fSurfZone = shoal.fEnvelope * f4ElevationSdf.w * (1.0f - smoothstep(0.0f, globalLayout.fWaterBeachBreakerOffshoreEnd, fCropShoreSdf));
-			fBeachFoamCompress = globalLayout.fWaterBeachSurfFoamEmission * fSurfZone * shoal.fSetEnvelope * max(BeachCrestSignal(shoal), 0.0f);
-		}
 	}
 
 	if (mainLayout.fWaterMediumAmplitudeScale > 0.0f && fMediumWeight > 0.0f)

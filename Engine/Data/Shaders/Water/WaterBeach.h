@@ -16,15 +16,13 @@ float BeachLatticeHash(ivec2 i2Cell, uint uiSeedOffset)
 
 // Wrapped 2D value noise using cell-anchored integer base and fractional offset so distant camera-cell crossings
 // stay continuous without float32 origin cancellation.
-float BeachWrappedNoise(GlobalLayout globalLayout, vec2 f2WorldPosition, int iHarmonic, uint uiSeedOffset)
+float BeachWrappedNoise(GlobalLayout globalLayout, vec2 f2WorldPosition, uint uiSeedOffset)
 {
-	float fHarmonic = float(iHarmonic);
-	float fFreq = globalLayout.fWaterBeachNoiseFrequency * fHarmonic;
-	vec2 f2LocalLattice = f2WorldPosition * fFreq;
+	vec2 f2LocalLattice = f2WorldPosition * globalLayout.fWaterBeachNoiseFrequency;
 	ivec2 i2LocalBase = ivec2(floor(f2LocalLattice));
-	vec2 f2FracSum = (f2LocalLattice - vec2(i2LocalBase)) + globalLayout.f2WaterBeachNoiseOriginFraction * fHarmonic;
+	vec2 f2FracSum = (f2LocalLattice - vec2(i2LocalBase)) + globalLayout.f2WaterBeachNoiseOriginFraction;
 	ivec2 i2Carry = ivec2(floor(f2FracSum));
-	ivec2 i2Base = ivec2(globalLayout.piWaterBeachNoiseOriginBase[0], globalLayout.piWaterBeachNoiseOriginBase[1]) * iHarmonic + i2LocalBase + i2Carry;
+	ivec2 i2Base = ivec2(globalLayout.piWaterBeachNoiseOriginBase[0], globalLayout.piWaterBeachNoiseOriginBase[1]) + i2LocalBase + i2Carry;
 	vec2 f2Frac = f2FracSum - vec2(i2Carry);
 	vec2 f2Blend = f2Frac * f2Frac * (3.0f - 2.0f * f2Frac);
 	float f00 = BeachLatticeHash(i2Base + ivec2(0, 0), uiSeedOffset);
@@ -39,7 +37,7 @@ float BeachWrappedNoise(GlobalLayout globalLayout, vec2 f2WorldPosition, int iHa
 // Slow wave-set modulation in [0.30, 1.0].
 float BeachWaveSetEnvelope(GlobalLayout globalLayout, vec2 f2WorldPosition)
 {
-	float fNoise = BeachWrappedNoise(globalLayout, f2WorldPosition, 1, 0x13579bdfu);
+	float fNoise = BeachWrappedNoise(globalLayout, f2WorldPosition, 0x13579bdfu);
 	return 0.65f + 0.35f * sin(globalLayout.fWaterBeachSetPhase + 2.0f * kfPi * fNoise);
 }
 
@@ -75,36 +73,24 @@ BeachShoalingState EvaluateBeachShoaling(GlobalLayout globalLayout, float fShore
 	float fExpTerm = exp(-fClampedShoreSdf * globalLayout.fWaterBeachShoalDecayInverse);
 	state.fWavenumber = globalLayout.fWaterBeachWavenumberOffshore + globalLayout.fWaterBeachWavenumberDelta * fExpTerm;
 	float fPhaseIntegral = globalLayout.fWaterBeachWavenumberOffshore * fClampedShoreSdf + globalLayout.fWaterBeachPhaseIntegralDecayScale * (1.0f - fExpTerm);
-	float fAlongshoreJitter = globalLayout.fWaterBeachJitterAmplitude * (BeachWrappedNoise(globalLayout, f2WorldPosition, 1, 0x2468ace1u) - 0.5f);
+	float fAlongshoreJitter = globalLayout.fWaterBeachJitterAmplitude * (BeachWrappedNoise(globalLayout, f2WorldPosition, 0x2468ace1u) - 0.5f);
 	state.f4Phase = kf4BeachWavenumberRatios * fPhaseIntegral + globalLayout.f4WaterBeachWavePhases + vec4(fAlongshoreJitter);
 	state.fSetEnvelope = BeachWaveSetEnvelope(globalLayout, f2WorldPosition);
 	return state;
 }
 
-// Combined crest signal in [-1, 1] that breaker foam and surf emission follow.
-float BeachCrestSignal(BeachShoalingState state)
+// Smooth beach-wave offshore fade: zero from fWaterBeachOffshoreFadeEnd outward, rising to one toward shore.
+float BeachOffshoreFade(GlobalLayout globalLayout, float fCropShoreSdf)
 {
-	return dot(kf4BeachAmplitudeWeights, sin(state.f4Phase));
+	float fOffshoreT = clamp((globalLayout.fWaterBeachOffshoreFadeEnd - fCropShoreSdf) * globalLayout.fWaterBeachOffshoreFadeInverseRange, 0.0f, 1.0f);
+	return fOffshoreT * fOffshoreT * (3.0f - 2.0f * fOffshoreT);
 }
 
-// Offshore breaker crest coverage in [0, 1], ending smoothly at fWaterBeachBreakerOffshoreEnd (<= kfShoreSdfMaxMeters).
-// The caller skips it while fWaterBeachBreakerFoamStrength is not positive.
-float BeachBreakerFoamCoverage(GlobalLayout globalLayout, float fShoreSdf, vec2 f2WorldPosition)
+// Beach-wave shore area weight from composite elevation B/A: the offshore fade times the crop weight, so it is zero in
+// open ocean, where A clears to zero. The low-wave break weight and skybox-lobe reductions apply only inside it.
+float BeachShoreAreaWeight(GlobalLayout globalLayout, vec4 f4ElevationSdf)
 {
-	if (fShoreSdf <= 0.0f || fShoreSdf >= globalLayout.fWaterBeachBreakerOffshoreEnd)
-	{
-		return 0.0f;
-	}
-	float fNorm = clamp(fShoreSdf * globalLayout.fWaterBeachBreakerOffshoreEndInverse, 0.0f, 1.0f);
-	float fZoneWeight = smoothstep(0.0f, 0.15f, fNorm) * (1.0f - smoothstep(0.55f, 1.0f, fNorm));
-	if (fZoneWeight <= 0.0f)
-	{
-		return 0.0f;
-	}
-	BeachShoalingState shoal = EvaluateBeachShoaling(globalLayout, fShoreSdf, f2WorldPosition);
-	float fCrest = smoothstep(0.30f, 0.92f, BeachCrestSignal(shoal));
-	float fBreakup = 0.55f + 0.45f * BeachWrappedNoise(globalLayout, f2WorldPosition, 2, 0x51a7e31du);
-	return clamp(fZoneWeight * fCrest * shoal.fSetEnvelope * fBreakup * globalLayout.fWaterBeachBreakerFoamStrength, 0.0f, 1.0f);
+	return BeachOffshoreFade(globalLayout, -f4ElevationSdf.z) * f4ElevationSdf.w;
 }
 
 #endif // WATER_BEACH_H

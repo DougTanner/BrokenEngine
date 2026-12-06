@@ -391,14 +391,11 @@ when that window must be observed or clicked.
   and `foamSpawnHigh`, each shaped
   `{"exponent":int,"anchor":[q,r],"remainder":[x,y]}`, mirroring the
   `PatchLatticeLayout` field comments in
-  `Engine/Data/Shaders/ShaderGlobalLayout.h`. Foam lattices refresh only while
-  their producer is active (`foamColor`, `foamBreakup`, `foamColorHigh`, and
-  `foamBreakupHigh` while retained foam is active or beach waves are enabled;
-  `foamSpawn` and `foamSpawnHigh` while retained foam is active) and retain
-  their prior published value or startup default while inactive even as
-  `publishedFrames` advances, so sample them with those producers enabled. A
-  top-level `beach` object reports beach-wave phase, clock, and lattice state
-  captured into the same published snapshot
+  `Engine/Data/Shaders/ShaderGlobalLayout.h`. `PresentationContinuitySnapshot`
+  (`Engine/Source/Graphics/Render/Render.h`) owns when foam lattices refresh and
+  hold; they can hold while `publishedFrames` advances, so sample them with
+  retained foam active. A top-level `beach` object reports beach-wave
+  phase, clock, and lattice state captured into the same published snapshot
   (`Engine/Source/Graphics/Render/AGENTS.md` owns beach clock and snapshot
   timing; `AdvanceWaterBeachTime`, `PopulateWaterReducedUv`, and
   `kiWaterBeachNoiseWrapPeriod` own phase/origin wrapping and bounds):

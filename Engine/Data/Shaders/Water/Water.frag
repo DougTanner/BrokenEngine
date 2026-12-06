@@ -179,7 +179,7 @@ void main()
 	}
 	vec3 f3DetailNormal = BlendWaterDetailNormal(normalResult.f3SampledNormal, f3FftNormal, fMediumNormalBlend);
 	normalResult.f3SampledNormal = TiltNormal(f3LowWaveNormal, f3DetailNormal);
-	WaterSpecularResult specularResult = ComposeWaterSpecular(normalResult, f3ToEyeNormal, f3LowWaveNormal, f3FftNormal, fMediumNormalBlend, globalLayout.f4WaterSunOrMoon.xyz, fTerrainElevation, f2InInitialPosition, f2InitialDx, f2InitialDy, f3LowWaveNormalDx, f3LowWaveNormalDy, f3FftNormalDx, f3FftNormalDy, pWaterNormalPatchTriangles);
+	WaterSpecularResult specularResult = ComposeWaterSpecular(normalResult, f3ToEyeNormal, f3LowWaveNormal, f3FftNormal, fMediumNormalBlend, globalLayout.f4WaterSunOrMoon.xyz, fTerrainElevation, BeachShoreAreaWeight(globalLayout, f4ElevationSample), f2InInitialPosition, f2InitialDx, f2InitialDy, f3LowWaveNormalDx, f3LowWaveNormalDy, f3FftNormalDx, f3FftNormalDy, pWaterNormalPatchTriangles);
 
 	// Color (noise with precision-safe UV — same contract as SAMPLE_NORMAL_PRECISE above).
 	// CPU stores fmod(freq*camera, 10.0) so mult * 10 must be integer for fract() to absorb the wrap.
@@ -214,30 +214,14 @@ void main()
 	float fHeight = f3InPosition.z - fTerrainElevation;
 	vec3 f3PreLightingColor = mix(f3DepthColor, f3WaterColor, clamp(fHeight * globalLayout.fWaterDepthColorFeather + globalLayout.fWaterDepthLookupTableSunsetFade, globalLayout.fWaterDepthColorFloor, 1.0f));
 
-	// Single bounded foam path: check texture strength once, gather only enabled sources, and skip foam texture
-	// sampling/erosion whenever combined coverage is zero (e.g., open ocean on Low quality or history foam off).
+	// Bounded retained coverage is the one foam source, read only while retained foam is active, and foam texture
+	// sampling/erosion is skipped whenever that coverage is zero.
 	vec3 f3FoamColor = vec3(0.0f);
 	float fFoamShade = 0.0f;
-	if (globalLayout.fWaterFoamTextureStrength > 0.0f)
+	if (globalLayout.fWaterFoamTextureStrength > 0.0f && globalLayout.iWaterFoamEnabled != 0)
 	{
-		float fCoverage = 0.0f;
-		if (globalLayout.iWaterFoamEnabled != 0)
-		{
-			vec2 f2FoamUv = vec2(f2WorldInitialPosition.x - globalLayout.f4WaterFoamArea.x, globalLayout.f4WaterFoamArea.y - f2WorldInitialPosition.y) * globalLayout.f2WaterFoamAreaInverseSize;
-			fCoverage = textureGrad(foamTextureSampler, f2FoamUv, vec2(f2InitialDx.x, -f2InitialDx.y) * globalLayout.f2WaterFoamAreaInverseSize, vec2(f2InitialDy.x, -f2InitialDy.y) * globalLayout.f2WaterFoamAreaInverseSize).x;
-		}
-		if (globalLayout.iWaterBeachEnabled != 0 && globalLayout.fWaterBeachBreakerFoamStrength > 0.0f)
-		{
-			// Breaker foam follows the crests at the undisplaced position, like the other foam; explicit LOD because
-			// implicit derivatives are undefined after the terrain discard.
-			vec4 f4InitialElevationSample = textureLod(elevationTextureSampler, WorldToVisibleArea(vec3(f2WorldInitialPosition, 0.0f), globalLayout.visibleAreaToUv), 0.0f);
-			float fCropShoreSdf = -f4InitialElevationSample.z;
-			float fCropWeight = f4InitialElevationSample.w;
-			if (fCropWeight > 0.0f && fCropShoreSdf < globalLayout.fWaterBeachShoreSdfMax)
-			{
-				fCoverage = max(fCoverage, BeachBreakerFoamCoverage(globalLayout, fCropShoreSdf, f2WorldInitialPosition) * fCropWeight);
-			}
-		}
+		vec2 f2FoamUv = vec2(f2WorldInitialPosition.x - globalLayout.f4WaterFoamArea.x, globalLayout.f4WaterFoamArea.y - f2WorldInitialPosition.y) * globalLayout.f2WaterFoamAreaInverseSize;
+		float fCoverage = textureGrad(foamTextureSampler, f2FoamUv, vec2(f2InitialDx.x, -f2InitialDx.y) * globalLayout.f2WaterFoamAreaInverseSize, vec2(f2InitialDy.x, -f2InitialDy.y) * globalLayout.f2WaterFoamAreaInverseSize).x;
 		if (fCoverage > 0.0f)
 		{
 			float fAltitudeBlend = globalLayout.fWaterFoamAltitudeBlend;
@@ -291,8 +275,8 @@ void main()
 	// Factor the skybox combine so Height Darken can weight the skybox specular without the base color:
 	// mix(A, B, t) + add*t*B = (1-t)*A + (1+add)*t*B → base = (1-fReflection)*f3LightingColor, specular = (1+fSkyboxAdd)*fReflection*f3SkyboxColorSun.
 	float fSkyboxAdd = mainLayout.fLightingWaterSkyboxAdd;
-	// fReflection is unbounded (~2.5 at defaults at highlight peaks); clamp only this attenuation use so
-	// (1-fReflection) can't go negative and drive negative RGB into the F16 target (UNORM used to clamp this).
+	// fReflection is unbounded, so clamp only this attenuation use so (1-fReflection) can't go negative and drive
+	// negative RGB into the F16 target.
 	vec3 f3WaterBase = (1.0f - min(fReflection, 1.0f)) * f3LightingColor;
 	vec3 f3SunLightingColor;
 	vec3 f3AmbientLightingColor;

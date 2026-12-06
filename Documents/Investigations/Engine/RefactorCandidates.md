@@ -19,6 +19,14 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-06 claude/e31f1b2f-796d-4401-bc7d-49712a5b0eda — Size observation -
+  Engine/Source/Graphics/Render/WaterUniforms.cpp:290 - 13,998/10,000
+  bt-token-v1. Retained-foam preparation and history form a cohesive split
+  candidate.
+
+- 2026-12-06 claude/e31f1b2f-796d-4401-bc7d-49712a5b0eda — Size observations
+  (bt-token-v1) - ShaderGlobalLayout.h 7,007 and Water.frag 6,555.
+
 - 2026-12-06 claude/7c018e76-027f-4c43-80d2-a69854574f41 — Size observation:
   Projects/ModelViewer/Source/ModelViewerApplication.cpp - 17,289/10,000
   bt-token-v1 - the lighting controls, comparison state, and preset I/O share

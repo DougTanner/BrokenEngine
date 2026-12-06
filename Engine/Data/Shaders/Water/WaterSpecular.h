@@ -30,7 +30,7 @@ float ComputeWaterSkyboxSpecularFactor(vec3 f3ToEyeNormal, vec3 f3SkyboxWaveNorm
 	return dot(vec3(-1.0f, 1.0f, -1.0f) * f3ToEyeNormal, f3LightReflectionNormal);
 }
 
-WaterSpecularResult ComposeWaterSpecular(WaterNormalSamplingResult normalResult, vec3 f3ToEyeNormal, vec3 f3LowWaveNormal, vec3 f3FftNormal, float fMediumNormalBlend, vec3 f3SunOrMoon, float fTerrainElevation, vec2 f2InitialPosition, vec2 f2InitialDx, vec2 f2InitialDy, vec3 f3LowWaveNormalDx, vec3 f3LowWaveNormalDy, vec3 f3FftNormalDx, vec3 f3FftNormalDy, PatchTriangle pWaterNormalPatchTriangles[3])
+WaterSpecularResult ComposeWaterSpecular(WaterNormalSamplingResult normalResult, vec3 f3ToEyeNormal, vec3 f3LowWaveNormal, vec3 f3FftNormal, float fMediumNormalBlend, vec3 f3SunOrMoon, float fTerrainElevation, float fBeachShoreArea, vec2 f2InitialPosition, vec2 f2InitialDx, vec2 f2InitialDy, vec3 f3LowWaveNormalDx, vec3 f3LowWaveNormalDy, vec3 f3FftNormalDx, vec3 f3FftNormalDy, PatchTriangle pWaterNormalPatchTriangles[3])
 {
 	WaterSpecularResult result = WaterSpecularResult(vec3(0.0f), vec3(0.0f), 0.0f, 0.0f, vec3(0.0f));
 
@@ -50,7 +50,7 @@ WaterSpecularResult ComposeWaterSpecular(WaterNormalSamplingResult normalResult,
 	// f4WaterBiasedSunNormal = normalize((0,0,fLightingWaterSkyboxSunBias) + f4SunMoonNormal), folded CPU-side.
 	vec3 f3BiasedSunNormal = globalLayout.f4WaterBiasedSunNormal.xyz;
 
-	float fBeachBlend = 1.0f - clamp(-fTerrainElevation * globalLayout.fWaterBreakEndDepthInverse, 0.0f, 1.0f);
+	float fBeachBlend = fBeachShoreArea * (1.0f - clamp(-fTerrainElevation * globalLayout.fWaterBreakEndDepthInverse, 0.0f, 1.0f));
 	float fIntensityOne = globalLayout.fLightingWaterSkyboxOne * (1.0f - fBeachBlend * mainLayout.fLightingWaterSkyboxOneBeachReduction);
 	float fPowerOne = mainLayout.fLightingWaterSkyboxOnePower;
 	float fIntensityTwo = mainLayout.fLightingWaterSkyboxTwo * (1.0f - fBeachBlend * mainLayout.fLightingWaterSkyboxTwoBeachReduction);

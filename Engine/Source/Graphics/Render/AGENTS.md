@@ -169,8 +169,7 @@ may feed simulation state.
   one frame.
 - Water owns foam footprint, time, controls, and reset publication. Graphics
   Water Foam activates retained history only above Low water quality. Inactive
-  retained foam skips CPU history and spawn-noise UV preparation, while foam
-  presentation UVs still prepare whenever beach waves are enabled
+  retained foam skips CPU history and all foam UV preparation
   (`PopulateWaterReducedUv` in `WaterUniforms.cpp`); reactivation resets history
   with zero delta instead of advancing across the disabled interval. The Tweaks
   foam checkbox controls presentation only, so retained coverage continues

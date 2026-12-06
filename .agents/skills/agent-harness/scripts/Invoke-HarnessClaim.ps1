@@ -46,7 +46,7 @@ $PollMilliseconds = 5000
 # tested for liveness.
 $StaleHeartbeatSeconds = 300
 # The whole claim wait, on a foreign holder or on a project server started without --agent-port,
-# is timed from after provisioning and stays under Claude Code's 600000 ms tool cap. It outlasts
+# is timed from after provisioning and stays under Claude Code's default 600000 ms tool cap. It outlasts
 # $StaleHeartbeatSeconds, so a holder whose owner process ended and that stops heartbeating is still
 # reported within one invocation unless waiting on such a server used up the budget.
 $WaitBudgetSeconds = 480
