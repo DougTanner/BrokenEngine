@@ -76,11 +76,7 @@ Resolve the explicitly supplied complete proposal as follows:
    `## Duplicate judgment`.
 
    - An executable Plan with a judged duplicate is not saved: write nothing,
-     skip steps 8-12, and report each judged duplicate. A duplicate only a
-     `primary` item's version supports takes the reference's sync and recheck
-     first.
-   - A `Documents/Features/` or `Documents/Investigations/` save skips the
-     check, and it and its step-8 companion proceed unchanged.
+     skip steps 8-12, and report each judged duplicate.
 
    Done when an executable Plan's check has run and each candidate is judged.
 8. Route gaps queued in steps 2-4 without halting to ask or inventing answers

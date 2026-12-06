@@ -1,9 +1,5 @@
 # Duplicate Plan Check
 
-`.agents/scripts/Find-DuplicatePlanCandidates.ps1` lists live Plans, marking
-those that share a path with a proposed or added Plan. Each caller judges them
-by `## Duplicate judgment` and acts at its own step.
-
 ## Candidates
 
 From the session worktree root, pass the paths the Plan's `## Critical files`

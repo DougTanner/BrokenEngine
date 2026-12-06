@@ -1,25 +1,25 @@
-# Lists the live Plans for a duplicate check, marking as likely candidates those whose `## Critical files` or
-# `## In scope` sections name a path the Plan names. The caller judges them (.agents/references/duplicate-plan-check.md);
-# a listed item or a shared path is never itself a duplicate verdict. Read-only: it writes no file, ref, or index entry.
+# Lists the live Plans for a duplicate check from their `## Critical files` and `## In scope` sections. Read-only: it
+# writes no file, ref, or index entry.
 #
 # Path mode (authoring) takes the Plan's paths, if any, in -Path, and lists every live Plan except -CompletingPlan, if
 # given. Landing mode (/finalize-changes) takes -CandidateCommit and -PrimaryCommit, uses the candidate's sole parent as
 # Baseline, and checks each engine Plan (.md other than AGENTS.md under Documents/Plans) the candidate adds, with the
-# paths its sections name at the candidate, skipping every row at its own path: a Plan primary also added there blocks
+# spans its sections name at the candidate, skipping every row at its own path: a Plan primary also added there blocks
 # landing as a path overlap.
 #
 # Input values and every backticked span without whitespace in those sections are trimmed, '\' becomes '/', and a
-# trailing ':<line>' or ':<line>-<line>' list is stripped; sharedPaths is the exact intersection of the two sets.
+# trailing ':<line>' or ':<line>-<line>' list is stripped; a value left empty is dropped, so it matches nothing.
+# sharedPaths is the exact intersection of the two sets.
 # The live Plans are the session checkout's (Get-AgentLivePlanPaths), minus engine Plans PrimaryCommit deleted since
-# Baseline, with engine Plans PrimaryCommit added or modified since Baseline read at PrimaryCommit, their paths united
+# Baseline, with engine Plans PrimaryCommit added or modified since Baseline read at PrimaryCommit, their spans united
 # with any checkout copy's. Private-project primaries are not read. In path mode an omitted -Baseline or -PrimaryCommit
 # takes the session context's Baseline or PrimaryTip, resolved once.
 #
 # Stdout is one compressed JSON object: status (pass | error), message, primaryCommit (the resolved PrimaryCommit, the
 # revision a primary item is read at; a worktree item is read in the checkout), and in path mode items, one
-# { plan, source (worktree | primary), sharedPaths } row per live Plan, sharedPaths empty when it shares no path,
+# { plan, source (worktree | primary), sharedPaths } row per live Plan, sharedPaths empty when it shares no span,
 # ordinal by plan with sharedPaths ordinal. Landing mode returns addedPlans instead: one { plan, items } row per added
-# Plan, ordinal by plan, its items (possibly empty) in that shape and order, only rows sharing a path.
+# Plan, ordinal by plan, its items (possibly empty) in that shape and order, only rows sharing a span.
 # Exit 0 on pass, 1 on error.
 [CmdletBinding(DefaultParameterSetName = 'Path')]
 param(
@@ -145,7 +145,7 @@ try {
 		[void] $plans.Remove((ConvertTo-CandidatePath $CompletingPlan))
 		$result.items = Get-CandidateItems $plans $inputPaths ''
 		$sharing = @($result.items | Where-Object { $_.sharedPaths.Count -ne 0 }).Count
-		Complete-Candidates 0 'pass' "$($result.items.Count) live Plan(s), $sharing sharing a named path as likely candidates to judge."
+		Complete-Candidates 0 'pass' "$($result.items.Count) live Plan(s), $sharing with non-empty sharedPaths."
 	}
 
 	[Array]::Sort($added, [StringComparer]::Ordinal)
@@ -155,7 +155,7 @@ try {
 		$addedPlans.Add([ordered] @{ plan = $plan; items = Get-CandidateItems $plans $planPaths $plan })
 	}
 	$result.addedPlans = [object[]]@($addedPlans)
-	Complete-Candidates 0 'pass' "$($addedPlans.Count) added Plan(s); each listed item is only a likely candidate to judge."
+	Complete-Candidates 0 'pass' "$($addedPlans.Count) added Plan(s)."
 }
 catch {
 	Complete-Candidates 1 'error' $_.Exception.Message
