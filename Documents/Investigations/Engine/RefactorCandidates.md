@@ -25,6 +25,14 @@ top of the file. A session reviewing the log removes each row it handles.
 - 2026-12-05 agy/53172e16-3a61-4aa5-96be-c0cfc8d1fdfd — Size observation:
   Engine/Data/Shaders/Terrain/Terrain.frag measures 5,388 bt-token-v1.
 
+- 2026-12-05 claude/e88f9b72-7da6-4342-9d35-15180a808f2f — Size observation:
+  Engine/Source/Graphics/Render/WaterUniforms.cpp:855 - 13950/10000
+  bt-token-v1 - The main-pass water publication and its Gerstner staging form
+  a cohesive split from global water publication, with beach bounds and foam
+  emission shared by both.
+- 2026-12-05 claude/e88f9b72-7da6-4342-9d35-15180a808f2f — Size observation -
+  Engine/Data/Shaders/Water/Water.frag is 6,550 bt-token-v1, above the review
+  threshold of approximately 5,000.
 - 2026-12-05 agy/02e1138b-6ff8-4bf5-b2de-4f0beb4e10bd — Size observation:
   Engine/Source/Graphics/Render/WaterUniforms.cpp:49 — 13,768/10,000
   bt-token-v1 — the beach clock and reduced-UV publication form a cohesive
