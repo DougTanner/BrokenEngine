@@ -32,6 +32,9 @@ top of the file. A session reviewing the log removes each row it handles.
   makes unnecessary: Engine/Source/Ui/MenuUtils.cpp:66,
   Projects/ModelViewer/Source/ModelViewerApplication.cpp:1062, :1175,
   Engine/Source/Ui/Screens/TweaksScreen/TweaksScreen.cpp:215
+- 2026-12-06 claude/16858ab0-db14-4272-8192-03e779e90333 — Size observation:
+  Engine/Data/Shaders/Water/Water.frag measures 6,768 bt-token-v1, above the
+  shader size observation threshold.
 
 - 2026-12-06 claude/cab45207-784e-432c-ac42-392412ac3255 — Size observation:
   Engine/Source/Graphics/Render/GlobalUniforms.cpp:531 measures 11,515/10,000

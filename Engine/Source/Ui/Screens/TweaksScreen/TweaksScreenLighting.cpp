@@ -171,12 +171,10 @@ void RenderLightingSection(TweaksScreen& rScreen)
 
 				rScreen.WrapperSeparatorText("Water Reflected");
 				rScreen.WrapperSlider("Lighting Water Reflected Amount", gLightingWaterReflectedAmount, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Reflected Normal Blend Wave", gLightingWaterReflectedNormalBlendWave, iSection, 1.0f);
 				rScreen.WrapperSlider("Lighting Water Reflected Distortion", gLightingWaterReflectedDistortion, iSection, 1.0f);
 				rScreen.WrapperSlider("Lighting Water Reflected Falloff Start", gLightingWaterReflectedFalloffStart, iSection, 1.0f);
 				rScreen.WrapperSlider("Lighting Water Reflected Falloff Power", gLightingWaterReflectedFalloffPower, iSection, 1.0f);
 				rScreen.WrapperSlider("Lighting Water Reflected Fresnel", gLightingWaterReflectedFresnel, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Reflected Intensity", gLightingWaterReflectedIntensity, iSection, 1.0f);
 
 				ImGui::EndTable();
 			}

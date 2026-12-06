@@ -12,8 +12,8 @@ struct MainLayout
 	vec4 f4x4ViewProjection[4] INIT;
 
 	vec4 f4EyePosition INIT;
-	// The eye at framing height above the look-at; the water eye vector, reflected ray, and reflection Fresnel read it
-	// so they do not change with field of view or projection mode.
+	// The eye framing straight above the look-at; the water eye vector reads it so it does not change with field of view
+	// or projection mode.
 	vec4 f4WaterEyePosition INIT;
 	// w is 1 under orthographic projection, where eye lines follow xyz (ToEyeLine); 0 otherwise.
 	vec4 f4ToEyeNormal INIT;
@@ -103,12 +103,10 @@ struct MainLayout
 	float fLightingWaterSkyboxLevelOfDetail INIT;
 
 	float fLightingWaterReflectedAmount INIT;
-	float fLightingWaterReflectedNormalBlendWave INIT;
 	float fLightingWaterReflectedDistortion INIT;
 	float fLightingWaterReflectedFalloffStart INIT;
 	float fLightingWaterReflectedFalloffPower INIT;
 	float fLightingWaterReflectedFresnel INIT;
-	float fLightingWaterReflectedIntensity INIT;
 
 	float fLightingWaterNormalSoften INIT;
 	float fLightingWaterNormalBlendWave INIT;

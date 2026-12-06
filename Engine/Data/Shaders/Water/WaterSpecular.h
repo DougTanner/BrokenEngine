@@ -21,6 +21,7 @@ struct WaterSpecularResult
 	vec3 f3SkyboxColorSun;
 	float fReflectionTerrainMultiplier;
 	float fReflection;
+	vec3 f3SkyboxWaveNormal;
 };
 
 float ComputeWaterSkyboxSpecularFactor(vec3 f3ToEyeNormal, vec3 f3SkyboxWaveNormal, vec3 f3BiasedSunNormal)
@@ -31,7 +32,7 @@ float ComputeWaterSkyboxSpecularFactor(vec3 f3ToEyeNormal, vec3 f3SkyboxWaveNorm
 
 WaterSpecularResult ComposeWaterSpecular(WaterNormalSamplingResult normalResult, vec3 f3ToEyeNormal, vec3 f3LowWaveNormal, vec3 f3FftNormal, float fMediumNormalBlend, vec3 f3SunOrMoon, float fTerrainElevation, vec2 f2InitialPosition, vec2 f2InitialDx, vec2 f2InitialDy, vec3 f3LowWaveNormalDx, vec3 f3LowWaveNormalDy, vec3 f3FftNormalDx, vec3 f3FftNormalDy, PatchTriangle pWaterNormalPatchTriangles[3])
 {
-	WaterSpecularResult result = WaterSpecularResult(vec3(0.0f), vec3(0.0f), 0.0f, 0.0f);
+	WaterSpecularResult result = WaterSpecularResult(vec3(0.0f), vec3(0.0f), 0.0f, 0.0f, vec3(0.0f));
 
 	vec3 f3ToEyeNormalOne = normalize(mix(f3ToEyeNormal, vec3(0.0f, 0.0f, 1.0f), globalLayout.fLightingWaterSkyboxOneNormalSoften));
 	vec3 f3ToEyeNormalTwo = normalize(mix(f3ToEyeNormal, vec3(0.0f, 0.0f, 1.0f), globalLayout.fLightingWaterSkyboxTwoNormalSoften));
@@ -41,6 +42,7 @@ WaterSpecularResult ComposeWaterSpecular(WaterNormalSamplingResult normalResult,
 	// match engine Z-up, so the reflection vector is sampled directly with no Y-up swizzle.
 	float fSkyboxNormalBlendWave = mainLayout.fLightingWaterSkyboxNormalBlendWave;
 	vec3 f3SkyboxWaveNormal = normalize((1.0f - fSkyboxNormalBlendWave) * normalResult.f3SampledNormal + fSkyboxNormalBlendWave * f3LowWaveNormal);
+	result.f3SkyboxWaveNormal = f3SkyboxWaveNormal;
 	result.f3SkyboxColor = textureLod(skyboxSampler, -reflect(f3ToEyeNormalOne, f3SkyboxWaveNormal), mainLayout.fLightingWaterSkyboxLevelOfDetail).xyz;
 	result.f3SkyboxColorSun = result.f3SkyboxColor * f3SunOrMoon;
 

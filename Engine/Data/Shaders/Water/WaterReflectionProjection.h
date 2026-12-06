@@ -1,51 +1,63 @@
-float Fresnel(vec3 f3CameraPosition, vec3 f3Position, vec3 f3InNormal, float fReduction)
+float Fresnel(vec3 f3ToEyeNormal, vec3 f3InNormal)
 {
 	vec3 f3Normal = normalize(f3InNormal);
 
 	// Schlick's approximation fresnel
-	float fCosineTheta = dot(f3Normal, normalize(f3CameraPosition - f3Position));
+	float fCosineTheta = dot(f3Normal, f3ToEyeNormal);
 	float fWaterFresnel = globalLayout.fWaterFresnel;
 	float fPower = 1.0f - fCosineTheta;
 	fPower = fPower * fPower * fPower * fPower; // Note: ^4 instead of ^5
-	return clamp(fWaterFresnel + (fReduction - fWaterFresnel) * fPower, 0.0f, 1.0f);
+	return clamp(fWaterFresnel + (1.0f - fWaterFresnel) * fPower, 0.0f, 1.0f);
 }
 
-vec2 ProjectWaterReflection(WaterNormalSamplingResult normalResult, vec3 f3WaveNormal, vec2 f2WorldInitialPosition, vec2 f2PositionAtBaseHeight)
+// Additive reflected light: the real eye line (ToEyeLine) at the displaced surface point reflects about the skybox
+// wave normal, and the ambient lighting at the ray's projection onto fBaseHeight, with a grazing-ray clamp, is added; a
+// FalloffPower other than 1 remaps an offset beyond FalloffStart. The ray and its Fresnel use that same eye line, never
+// f4WaterEyePosition, so both rays meet at the surface point. Distortion scales the normal's tilt, 1 being the physical
+// tilt.
+vec3 ProjectWaterReflection(vec3 f3SkyboxWaveNormal, vec3 f3SurfacePosition)
 {
-	vec2 f2PositionAtBaseHeightFinal = f2PositionAtBaseHeight;
-	float fReflectedScale = mainLayout.fLightingWaterReflectedAmount * mainLayout.fLightingWaterReflectedIntensity;
-
-	if (fReflectedScale > 0.0f)
+	float fReflectedAmount = mainLayout.fLightingWaterReflectedAmount;
+	if (fReflectedAmount <= 0.0f)
 	{
-		// Reflected base-height lighting-texture sample: reflect the eye ray about the water normal and
-		// project the reflected ray to fBaseHeight. Distortion scales the normal's XY
-		// before renormalization so wave tilt (not the slow eye-to-point gradient) is
-		// the dominant contributor to the reflected sample position.
-		vec3 f3ReflectedNormal = mix(normalResult.f3SampledNormal, f3WaveNormal, mainLayout.fLightingWaterReflectedNormalBlendWave);
-		f3ReflectedNormal = normalize(vec3(f3ReflectedNormal.xy * mainLayout.fLightingWaterReflectedDistortion, f3ReflectedNormal.z));
-		vec3 f3WaterWorld = vec3(f2WorldInitialPosition, 0.0f);
-		vec3 f3EyeToPoint = normalize(f3WaterWorld - mainLayout.f4WaterEyePosition.xyz);
-		vec3 f3ReflectedRay = reflect(f3EyeToPoint, f3ReflectedNormal);
-		// Guard grazing-normal divide: clamp z away from zero so fReflectedMultiplier can't overflow to +Inf
-		float fReflectedMultiplier = (globalLayout.fBaseHeight - f3WaterWorld.z) / max(f3ReflectedRay.z, 1.0e-4f);
-		vec2 f2PositionAtBaseHeightReflected = (f3WaterWorld + max(fReflectedMultiplier, 0.0f) * f3ReflectedRay).xy;
+		return vec3(0.0f);
+	}
 
-		// Power-curve compression on the XY offset above FalloffStart so heavily-bent
-		// normals don't sample hundreds of world units away. Power=1 is passthrough.
-		vec2 f2ReflectedOffset = f2PositionAtBaseHeightReflected - f3WaterWorld.xy;
+	vec3 f3ReflectedNormal = normalize(vec3(f3SkyboxWaveNormal.xy * mainLayout.fLightingWaterReflectedDistortion, f3SkyboxWaveNormal.z));
+	vec3 f3ToEyeNormal = normalize(ToEyeLine(mainLayout, f3SurfacePosition));
+	vec3 f3ReflectedRay = reflect(-f3ToEyeNormal, f3ReflectedNormal);
+
+	// The reflected ray hits the base-height plane only while heading toward it: up from below it or down from above it.
+	float fHeightDelta = globalLayout.fBaseHeight - f3SurfacePosition.z;
+	if (fHeightDelta * f3ReflectedRay.z <= 0.0f)
+	{
+		return vec3(0.0f);
+	}
+
+	// Guard the f3ReflectedRay.z divide: clamp |z| away from zero so fReflectedMultiplier can't overflow to +Inf
+	float fReflectedMultiplier = abs(fHeightDelta) / max(abs(f3ReflectedRay.z), 1.0e-4f);
+	vec2 f2ReflectedOffset = fReflectedMultiplier * f3ReflectedRay.xy;
+
+	// Power-curve compression on the XY offset above FalloffStart so heavily-bent
+	// normals don't sample hundreds of world units away. Power=1 is passthrough and skips the remap.
+	float fFalloffPower = mainLayout.fLightingWaterReflectedFalloffPower;
+	if (fFalloffPower != 1.0f)
+	{
 		float fOffsetDistance = length(f2ReflectedOffset);
 		float fFalloffStart = mainLayout.fLightingWaterReflectedFalloffStart;
 		if (fOffsetDistance > fFalloffStart)
 		{
-			float fNewDistance = fFalloffStart + pow(fOffsetDistance - fFalloffStart, mainLayout.fLightingWaterReflectedFalloffPower);
-			f2PositionAtBaseHeightReflected = f3WaterWorld.xy + f2ReflectedOffset * (fNewDistance / fOffsetDistance);
-			fOffsetDistance = fNewDistance;
+			float fNewDistance = fFalloffStart + pow(fOffsetDistance - fFalloffStart, fFalloffPower);
+			f2ReflectedOffset *= fNewDistance / fOffsetDistance;
 		}
-
-		float fReflectedFresnel = mix(1.0f, Fresnel(mainLayout.f4WaterEyePosition.xyz, f3WaterWorld, f3ReflectedNormal, 1.0f), mainLayout.fLightingWaterReflectedFresnel);
-		float fReflectedAmount = clamp(fReflectedScale * fReflectedFresnel, 0.0f, 1.0f);
-		f2PositionAtBaseHeightFinal = mix(f2PositionAtBaseHeight, f2PositionAtBaseHeightReflected, fReflectedAmount);
 	}
 
-	return f2PositionAtBaseHeightFinal;
+	float fReflectedFresnel = 1.0f;
+	float fFresnelWeight = mainLayout.fLightingWaterReflectedFresnel;
+	if (fFresnelWeight > 0.0f)
+	{
+		fReflectedFresnel = mix(1.0f, Fresnel(f3ToEyeNormal, f3ReflectedNormal), fFresnelWeight);
+	}
+	vec3 f3ReflectedLighting = ReadAmbientLighting(ambientLightingSampler, WorldToVisibleArea(vec3(f3SurfacePosition.xy + f2ReflectedOffset, 0.0f), globalLayout.lightingAreaToUv));
+	return globalLayout.fLightingTimeOfDayMultiplier * fReflectedAmount * fReflectedFresnel * f3ReflectedLighting;
 }

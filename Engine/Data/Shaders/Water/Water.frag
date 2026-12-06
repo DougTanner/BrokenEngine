@@ -342,41 +342,39 @@ void main()
 	// Terrain elevation (for water transparency)
 	f4OutColor.w = clamp(-fTerrainElevation * globalLayout.fWaterTerrainFadeInverse, 0.0f, 1.0f);
 
-	// Directional lighting samples the base-height projection blended with the wave-reflected position.
+	// Directional and ambient lighting both sample the base-height projection of the undisplaced position.
 	vec2 f2PositionAtBaseHeight = BaseHeightPosition(globalLayout, mainLayout, vec3(f2WorldInitialPosition, 0.0f));
-	vec2 f2PositionAtBaseHeightFinal = ProjectWaterReflection(normalResult, f3LowWaveNormal, f2WorldInitialPosition, f2PositionAtBaseHeight);
-
-	vec2 f2LightingTexcoordBaseHeight = WorldToVisibleArea(vec3(f2PositionAtBaseHeightFinal, 0.0f), globalLayout.lightingAreaToUv);
+	vec2 f2LightingTexcoordBaseHeight = WorldToVisibleArea(vec3(f2PositionAtBaseHeight, 0.0f), globalLayout.lightingAreaToUv);
 	vec4 pf4LightingBaseHeight[3];
 	ReadLighting(pf4LightingBaseHeight, pLightingSamplers, f2LightingTexcoordBaseHeight);
 
-	// Ambient sample — straight-down base-height projection, no reflection offset.
 	// Uses the precomputed direction-averaged ambient texture from a single fetch.
-	vec2 f2LightingTexcoordBaseHeightAmbient = WorldToVisibleArea(vec3(f2PositionAtBaseHeight, 0.0f), globalLayout.lightingAreaToUv);
-	vec3 f3AmbientSum = ReadAmbientLighting(ambientLightingSampler, f2LightingTexcoordBaseHeightAmbient);
+	vec3 f3AmbientSum = ReadAmbientLighting(ambientLightingSampler, f2LightingTexcoordBaseHeight);
 
-	// Scale base-height lighting (hue-preserving: pow applied to per-direction luminance/average scalar)
+	// Scale a copy of base-height lighting (hue-preserving: pow applied to per-direction luminance/average scalar);
+	// smoke reads the raw sample.
+	vec4 pf4WaterLightingBaseHeight[3] = pf4LightingBaseHeight;
 	float fWaterEwnsPowMode = mainLayout.fLightingWaterEastWestNorthSouthPowerMode;
 	// Skip the pow for whichever ratio the mode discards at its extremes (mode is a uniform, so the branch is warp-coherent)
 	bool bNeedLumRatio = fWaterEwnsPowMode < 0.999f;
 	bool bNeedAvgRatio = fWaterEwnsPowMode > 0.001f;
 	for (int i = 0; i < 4; i++)
 	{
-		vec3 f3Dir = vec3(pf4LightingBaseHeight[0][i], pf4LightingBaseHeight[1][i], pf4LightingBaseHeight[2][i]);
+		vec3 f3Dir = vec3(pf4WaterLightingBaseHeight[0][i], pf4WaterLightingBaseHeight[1][i], pf4WaterLightingBaseHeight[2][i]);
 		float fLum = dot(f3Dir, kRec709);
 		float fAvg = (f3Dir.x + f3Dir.y + f3Dir.z) / 3.0f;
 		float fLumRatio = bNeedLumRatio ? pow(max(fLum, 0.001f), mainLayout.fLightingWaterEastWestNorthSouthPower) / max(fLum, 0.001f) : 0.0f;
 		float fAvgRatio = bNeedAvgRatio ? pow(max(fAvg, 0.001f), mainLayout.fLightingWaterEastWestNorthSouthPower) / max(fAvg, 0.001f) : 0.0f;
 		float fRatio = mix(fLumRatio, fAvgRatio, fWaterEwnsPowMode);
-		pf4LightingBaseHeight[0][i] *= fRatio;
-		pf4LightingBaseHeight[1][i] *= fRatio;
-		pf4LightingBaseHeight[2][i] *= fRatio;
+		pf4WaterLightingBaseHeight[0][i] *= fRatio;
+		pf4WaterLightingBaseHeight[1][i] *= fRatio;
+		pf4WaterLightingBaseHeight[2][i] *= fRatio;
 	}
 
 	// Water lighting
 	const float fWaterNormalBlendWave = mainLayout.fLightingWaterNormalBlendWave;
 	vec3 f3LightingNormal = (1.0f - fWaterNormalBlendWave) * normalResult.f3SampledNormal + fWaterNormalBlendWave * f3LowWaveNormal;
-	vec3 f3WaterLighting = WaterLighting(pf4LightingBaseHeight, f3LightingNormal, mainLayout.fLightingWaterNormalSoften, mainLayout.fLightingWaterOne, mainLayout.fLightingWaterOnePower, mainLayout.fLightingWaterTwo, mainLayout.fLightingWaterTwoPower, mainLayout.fLightingWaterThree, mainLayout.fLightingWaterThreePower, mainLayout.fLightingWaterPowerMode);
+	vec3 f3WaterLighting = WaterLighting(pf4WaterLightingBaseHeight, f3LightingNormal, mainLayout.fLightingWaterNormalSoften, mainLayout.fLightingWaterOne, mainLayout.fLightingWaterOnePower, mainLayout.fLightingWaterTwo, mainLayout.fLightingWaterTwoPower, mainLayout.fLightingWaterThree, mainLayout.fLightingWaterThreePower, mainLayout.fLightingWaterPowerMode);
 	float fDepthAttenuation = clamp(-fTerrainElevation * globalLayout.fWaterDepthReflectionFeatherInverse, 0.0f, 1.0f);
 	vec3 f3WaterLightingScaled = fDepthAttenuation * globalLayout.fLightingTimeOfDayMultiplier * mainLayout.fLightingWaterIntensity * f3WaterLighting;
 	// Mix between water-tinted lighting (Add=0) and pure lighting color (Add=1).
@@ -389,9 +387,13 @@ void main()
 	vec3 f3WaterAmbient = globalLayout.fLightingTimeOfDayMultiplier * AmbientLightingPrecomputed(f3AmbientSum, mainLayout.fLightingWaterAmbientIntensity, mainLayout.fLightingWaterAmbientPower, mainLayout.fLightingWaterAmbientPowerMode);
 	f4OutColor.xyz += f3WaterAmbient;
 
+	// Reflected light: the ambient lighting at the reflected ray's base-height projection, with a grazing-ray clamp
+	vec3 f3WaterReflected = ProjectWaterReflection(specularResult.f3SkyboxWaveNormal, f3InPosition);
+	f4OutColor.xyz += f3WaterReflected;
+
 	// DT: TEMP — show only lighting texture contributions (with normals and base color)
 #ifdef DT_LIGHTING_ONLY
-	f4OutColor.xyz = (1.0f - fWaterLightingAdd) * f3PreLightingColor * f3WaterLightingMults + fWaterLightingAdd * f3WaterLightingMults + f3WaterAmbient;
+	f4OutColor.xyz = (1.0f - fWaterLightingAdd) * f3PreLightingColor * f3WaterLightingMults + fWaterLightingAdd * f3WaterLightingMults + f3WaterAmbient + f3WaterReflected;
 	return;
 #endif
 
@@ -401,8 +403,6 @@ void main()
 	if (fSmokePow > 0.0f)
 	{
 		float fSmokeObjectShadow = textureLod(objectShadowsTextureSampler, WorldToVisibleArea(vec3(f2PositionAtBaseHeight, 0.0f), globalLayout.objectShadowsAreaToUv), 0.0f).x;
-		vec4 pf4SmokeLighting[3];
-		ReadLighting(pf4SmokeLighting, pLightingSamplers, f2LightingTexcoordBaseHeightAmbient);
-		f4OutColor.xyz = AddSmoke(globalLayout, f4OutColor.xyz, fSmokePow, 1.0f, pf4SmokeLighting, fSmokeObjectShadow);
+		f4OutColor.xyz = AddSmoke(globalLayout, f4OutColor.xyz, fSmokePow, 1.0f, pf4LightingBaseHeight, fSmokeObjectShadow);
 	}
 }

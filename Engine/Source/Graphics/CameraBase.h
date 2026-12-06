@@ -119,9 +119,8 @@ public:
 
 	XMVECTOR mVecPosition {};
 	XMVECTOR mVecEyePosition {};
-	// The untilted eye at kfFramingFieldOfView, framing straight above the look-at whatever the tilt; the water eye
-	// vector, reflected ray, and reflection Fresnel read it so they do not change with field of view, projection mode,
-	// or tilt.
+	// The untilted eye at kfFramingFieldOfView, framing straight above the look-at; the water eye
+	// vector reads it so it does not change with field of view, projection mode, or tilt.
 	XMVECTOR mVecWaterEyePosition {};
 	XMVECTOR mVecToEyeNormal {};
 

@@ -180,14 +180,15 @@ command-buffer recording belongs to
 - Specular beach-lobe reduction uses `Water Break End Depth` as its depth
   threshold; it does not use the displacement blend interval or
   `Water Medium Shore Softness`.
-- View-dependent shading — the eye vector, reflected ray, and reflection Fresnel
-  — reads `MainLayout.f4WaterEyePosition`, never `f4EyePosition`; base-height
-  lighting and smoke projections keep the true eye line (`ToEyeLine`).
-- Lighting samples the single lighting layer at the directional position from
-  `ProjectWaterReflection` and at `BaseHeightPosition` for ambient lighting
-  (`ReadAmbientLighting`); smoke lighting follows Smoke (`../Smoke/AGENTS.md`).
-  `BaseHeightPosition` derives from the undisplaced world position so ambient
-  lighting and smoke coordinates stay stable under wave animation.
+- The eye vector for skybox reflection and specular reads
+  `MainLayout.f4WaterEyePosition`, never `f4EyePosition`; base-height lighting,
+  smoke projections, and the reflected light and its Fresnel keep the true eye
+  line (`ToEyeLine`), with `ProjectWaterReflection` owning the reflected-light
+  details.
+- Lighting samples at `BaseHeightPosition`, which derives from the undisplaced
+  world position so ambient lighting and smoke coordinates stay stable under
+  wave animation; `Water.frag` owns the reads, and smoke lighting follows Smoke
+  (`../Smoke/AGENTS.md`).
 - Sun-driven energy and skybox sun/moon specular use full effective shadow. Sky
   ambient uses the separately controlled ambient-shadow mix; EWNS (defined in
   the shader hub) and ambient emitter deposits remain unshadowed.

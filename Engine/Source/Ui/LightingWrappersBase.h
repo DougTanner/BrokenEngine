@@ -89,12 +89,12 @@ inline Wrapper gLightingNightFinalMultiplier(0.696382f, 0.0f, 1.0f);
 // Read - Water Lighting
 inline Wrapper gLightingWaterEastWestNorthSouthPower(1.31318f, 0.1f, 6.0f);
 inline Wrapper gLightingWaterEastWestNorthSouthPowerMode(0.0f, 0.0f, 1.0f);
-inline Wrapper gLightingWaterAmbientIntensity(10.0f, 0.0f, 20.0f);
+inline Wrapper gLightingWaterAmbientIntensity(16.801407f, 0.0f, 20.0f);
 inline Wrapper gLightingWaterAmbientPower(2.007469f, 0.1f, 5.0f);
 inline Wrapper gLightingWaterAmbientPowerMode(0.274165f, 0.0f, 1.0f);
 inline Wrapper gLightingWaterNormalSoften(0.658172f, 0.5f, 1.0f);
 inline Wrapper gLightingWaterNormalBlendWave(0.0f, 0.0f, 0.4f);
-inline Wrapper gLightingWaterIntensity(0.005976f, 0.0f, 0.025f);
+inline Wrapper gLightingWaterIntensity(0.007645f, 0.0f, 0.025f);
 inline Wrapper gLightingWaterAdd(0.806854f, 0.0f, 1.0f);
 inline Wrapper gLightingWaterOne(40.0f, 0.0f, 80.0f);
 inline Wrapper gLightingWaterOnePower(2.391037f, 1.0f, 5.0f);
@@ -105,13 +105,11 @@ inline Wrapper gLightingWaterThreePower(0.25f, 0.125f, 1.0f);
 inline Wrapper gLightingWaterPowerMode(0.640598f, 0.0f, 1.0f);
 
 // Read - Water Reflected
-inline Wrapper gLightingWaterReflectedAmount(0.399649f, 0.0f, 1.0f);
-inline Wrapper gLightingWaterReflectedNormalBlendWave(0.229174f, 0.0f, 0.4f);
-inline Wrapper gLightingWaterReflectedDistortion(40.0f, 0.0f, 80.0f);
+inline Wrapper gLightingWaterReflectedAmount(1.0f, 0.0f, 2.0f);
+inline Wrapper gLightingWaterReflectedDistortion(11.966606f, 0.0f, 80.0f);
 inline Wrapper gLightingWaterReflectedFalloffStart(0.0f, 0.0f, 100.0f);
-inline Wrapper gLightingWaterReflectedFalloffPower(0.62355f, 0.1f, 1.0f);
-inline Wrapper gLightingWaterReflectedFresnel(0.938664f, 0.0f, 1.0f);
-inline Wrapper gLightingWaterReflectedIntensity(0.303164f, 0.0f, 1.0f);
+inline Wrapper gLightingWaterReflectedFalloffPower(0.896397f, 0.1f, 1.0f);
+inline Wrapper gLightingWaterReflectedFresnel(0.0f, 0.0f, 1.0f);
 
 } // namespace engine
 

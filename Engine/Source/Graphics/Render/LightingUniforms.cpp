@@ -260,16 +260,14 @@ void RenderLightingMain(int64_t iCommandBuffer)
 	rMainLayout.fLightingWaterSkyboxThreeBeachReduction = gLightingWaterSkyboxThreeBeachReduction.mfCurrent;
 	rMainLayout.fLightingWaterSkyboxLevelOfDetail = gLightingWaterSkyboxLevelOfDetail.mfCurrent;
 
-	rMainLayout.fLightingWaterReflectedAmount = gLightingWaterReflectedAmount.mfCurrent;
-	rMainLayout.fLightingWaterReflectedNormalBlendWave = bNoWaterNormals ? 1.0f : gLightingWaterReflectedNormalBlendWave.mfCurrent;
+	bool bCombineDirectionalEnabled = gCombineDirectionalEnabled.Get<bool>();
+	bool bCombineAmbientEnabled = gCombineAmbientEnabled.Get<bool>();
+
+	rMainLayout.fLightingWaterReflectedAmount = bCombineAmbientEnabled ? gLightingWaterReflectedAmount.mfCurrent : 0.0f;
 	rMainLayout.fLightingWaterReflectedDistortion = gLightingWaterReflectedDistortion.mfCurrent;
 	rMainLayout.fLightingWaterReflectedFalloffStart = gLightingWaterReflectedFalloffStart.mfCurrent;
 	rMainLayout.fLightingWaterReflectedFalloffPower = gLightingWaterReflectedFalloffPower.mfCurrent;
 	rMainLayout.fLightingWaterReflectedFresnel = gLightingWaterReflectedFresnel.mfCurrent;
-	rMainLayout.fLightingWaterReflectedIntensity = gLightingWaterReflectedIntensity.mfCurrent;
-
-	bool bCombineDirectionalEnabled = gCombineDirectionalEnabled.Get<bool>();
-	bool bCombineAmbientEnabled = gCombineAmbientEnabled.Get<bool>();
 
 	rMainLayout.fLightingWaterNormalSoften = gLightingWaterNormalSoften.mfCurrent;
 	rMainLayout.fLightingWaterNormalBlendWave = bNoWaterNormals ? 1.0f : gLightingWaterNormalBlendWave.mfCurrent;
