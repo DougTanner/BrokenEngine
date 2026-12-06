@@ -226,13 +226,16 @@ void main()
 			vec2 f2FoamUv = vec2(f2WorldInitialPosition.x - globalLayout.f4WaterFoamArea.x, globalLayout.f4WaterFoamArea.y - f2WorldInitialPosition.y) * globalLayout.f2WaterFoamAreaInverseSize;
 			fCoverage = textureGrad(foamTextureSampler, f2FoamUv, vec2(f2InitialDx.x, -f2InitialDx.y) * globalLayout.f2WaterFoamAreaInverseSize, vec2(f2InitialDy.x, -f2InitialDy.y) * globalLayout.f2WaterFoamAreaInverseSize).x;
 		}
-		if (globalLayout.iWaterBeachEnabled != 0)
+		if (globalLayout.iWaterBeachEnabled != 0 && globalLayout.fWaterBeachBreakerFoamStrength > 0.0f)
 		{
-			float fCropShoreSdf = -f4ElevationSample.z;
-			float fCropWeight = f4ElevationSample.w;
+			// Breaker foam follows the crests at the undisplaced position, like the other foam; explicit LOD because
+			// implicit derivatives are undefined after the terrain discard.
+			vec4 f4InitialElevationSample = textureLod(elevationTextureSampler, WorldToVisibleArea(vec3(f2WorldInitialPosition, 0.0f), globalLayout.visibleAreaToUv), 0.0f);
+			float fCropShoreSdf = -f4InitialElevationSample.z;
+			float fCropWeight = f4InitialElevationSample.w;
 			if (fCropWeight > 0.0f && fCropShoreSdf < globalLayout.fWaterBeachShoreSdfMax)
 			{
-				fCoverage = max(fCoverage, BeachBreakerFoamCoverage(globalLayout, fCropShoreSdf, f3InPosition.xy) * fCropWeight);
+				fCoverage = max(fCoverage, BeachBreakerFoamCoverage(globalLayout, fCropShoreSdf, f2WorldInitialPosition) * fCropWeight);
 			}
 		}
 		if (fCoverage > 0.0f)

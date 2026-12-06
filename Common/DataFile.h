@@ -34,7 +34,7 @@ inline constexpr float kfUnderwaterMaskThresholdMeters = -2.5f;
 
 // Signed distance-to-shore range (meters) baked into the island heightmap G channel (stored negated
 // as -shoreSdf for VK_BLEND_OP_MAX compositing): positive offshore, negative inland.
-inline constexpr float kfShoreSdfMaxMeters = 60.0f;
+inline constexpr float kfShoreSdfMaxMeters = 120.0f;
 inline constexpr float kfShoreSdfMinInlandMeters = -12.0f;
 // Outer border width (meters) over which offshore shore-SDF texels taper toward -kfShoreSdfMaxMeters;
 // shared with TerrainElevation.frag so beach waves fade out before the taper band.

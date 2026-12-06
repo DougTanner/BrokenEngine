@@ -76,12 +76,12 @@ void CommandPresentationContinuityProbe(const nlohmann::json& rParameters, nlohm
 	};
 	rResult["beach"] =
 	{
-		{"wavePhase", rSnapshot.beach.fWavePhase},
+		{"wavePhases", nlohmann::json::array({rSnapshot.beach.pfWavePhases[0], rSnapshot.beach.pfWavePhases[1], rSnapshot.beach.pfWavePhases[2], rSnapshot.beach.pfWavePhases[3]})},
 		{"setPhase", rSnapshot.beach.fSetPhase},
 		{"highWaterSeconds", rSnapshot.beach.fHighWaterSeconds},
 		{"lastDeltaSeconds", rSnapshot.beach.fLastDeltaSeconds},
 		{"rewound", rSnapshot.beach.bRewound},
-		{"waveRate", rSnapshot.beach.fWaveRate},
+		{"waveRates", nlohmann::json::array({rSnapshot.beach.pfWaveRates[0], rSnapshot.beach.pfWaveRates[1], rSnapshot.beach.pfWaveRates[2], rSnapshot.beach.pfWaveRates[3]})},
 		{"setRate", rSnapshot.beach.fSetRate},
 		{"noiseOriginBase", nlohmann::json::array({rSnapshot.beach.piNoiseOriginBase[0], rSnapshot.beach.piNoiseOriginBase[1]})},
 		{"noiseOriginFraction", OriginJson(rSnapshot.beach.f2NoiseOriginFraction)},

@@ -146,8 +146,15 @@ CONSTEXPR int kiWaterBindingFftDisplacement = 18;
 CONSTEXPR int kiWaterBindingFftDerivatives = 19;
 CONSTEXPR int kiWaterFoamBreakupTextureCount = 3;
 CONSTEXPR int kiWaterBeachNoiseWrapPeriod = 256;
+// Beach wave component wavenumbers relative to the shoaling base wavenumber; One is the shortest component, and
+// ComputeBeachShoalingBounds gates on Four, the longest.
+CONSTEXPR float kfWaterBeachWavenumberRatioOne = 1.0f;
+CONSTEXPR float kfWaterBeachWavenumberRatioTwo = 0.83f;
+CONSTEXPR float kfWaterBeachWavenumberRatioThree = 0.67f;
+CONSTEXPR float kfWaterBeachWavenumberRatioFour = 0.54f;
 #if defined(BT_ENGINE)
 static_assert((kiWaterBeachNoiseWrapPeriod & (kiWaterBeachNoiseWrapPeriod - 1)) == 0);
+static_assert(kfWaterBeachWavenumberRatioOne == 1.0f && kfWaterBeachWavenumberRatioTwo < kfWaterBeachWavenumberRatioOne && kfWaterBeachWavenumberRatioThree < kfWaterBeachWavenumberRatioTwo && kfWaterBeachWavenumberRatioFour < kfWaterBeachWavenumberRatioThree && kfWaterBeachWavenumberRatioFour > 0.0f);
 #endif
 CONSTEXPR int kiWaterFftMaxSize = 256;
 CONSTEXPR int kiWaterFftCascadeCount = 3;

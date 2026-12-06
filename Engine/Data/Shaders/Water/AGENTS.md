@@ -22,9 +22,15 @@ command-buffer recording belongs to
   `WaterFftActiveCascadeCount` selects which cascades of the medium-frequency
   FFT band are recorded, with presets applied by `ApplyWaterLevel`.
   `WaterDisplacement.comp` owns the beach-to-open-ocean handoff, beach normal
-  stencil, surf-zone foam compression, and horizontal beach-displacement cap
-  (`MainLayout.fWaterBeachMaximumHorizontalDisplacement`). `Water.vert` owns the
-  multi-band displacement fetch gate and displaced-vertex terrain clamp.
+  stencil, surf-zone foam compression, and the beach slide.
+  `fWaterBeachSteepness` bounds only the slope the slide's component phase
+  gradients contribute; the position-varying component weights add slope it
+  does not bound (`EvaluateBeachDisplacement` owns the per-component horizontal
+  amplitude). The slide fades to zero at the mesh border ring, so the beach
+  slide never pulls the border inward (the low-frequency Gerstner and
+  medium-frequency FFT bands still move it).
+  `Water.vert` owns the multi-band displacement fetch gate and
+  displaced-vertex terrain clamp.
 - Low-frequency Gerstner amplitudes come directly from the base values in
   `MainLayout.pf4LowWavesTwo[i].y`; displacement applies no depth-based
   Green's-law shoaling multiplier.
@@ -37,15 +43,16 @@ command-buffer recording belongs to
 - The medium-frequency FFT band starts at weight `1` across the ocean and is
   multiplied by one smooth shore envelope that reaches zero as depth approaches
   zero over physical depth `[0, Water Medium Shore Softness]` (`0` bypasses the
-  envelope). When beach waves are active, `WaterDisplacement.comp` suppresses
-  low-wave visual displacement (deriving the combined normal from the suppressed
-  displacement; the beach normal stencil owns the derivative term) and the
-  published medium weight independently via `fWaterBeachLowSuppression` and
-  `fWaterBeachMediumSuppression`, while leaving low-wave foam compression on the
-  raw break boundary; shallow-reef boost shares the breaking-depth curve using
-  `fWaterBeachReefBlendInverseRange` for the blend width. Both weights remain
-  bounded. Over-land vertices remain flat and fragments discard where terrain
-  elevation is above zero.
+  envelope). The two fades are independent and neither reads beach amplitude:
+  low waves fade only by the breaker boundary weight and medium waves only by
+  that shore envelope, beach displacement is added separately, and low-wave
+  foam compression stays on the raw break boundary. The shallow-reef wave
+  response fades over composite (undersea-compressed) depth, independent of the
+  break depths, and the combined beach envelope is capped at the waterline fade
+  (`kfBeachReefDepthMeters` and `EvaluateBeachDisplacement` own the ramp and
+  envelope). Both weights remain bounded.
+  Over-land vertices remain flat and fragments discard where terrain elevation
+  is above zero.
 - Compute accumulates tangent and bitangent derivatives and uses their cross
   product for the wave normal. Do not replace that full cross-product form with
   the simplified first-order normal: as a band's summed steepness x frequency x

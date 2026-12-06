@@ -43,17 +43,23 @@ float BeachWaveSetEnvelope(GlobalLayout globalLayout, vec2 f2WorldPosition)
 	return 0.65f + 0.35f * sin(globalLayout.fWaterBeachSetPhase + 2.0f * kfPi * fNoise);
 }
 
+// Per-component wavenumber ratios (ShaderLayoutsBase.h) and amplitude weights. The weights are nonnegative and sum to 1,
+// which bounds the summed slide slope sum(k_eff,i * H_i) by fWaterBeachSteepness (EvaluateBeachDisplacement).
+const vec4 kf4BeachWavenumberRatios = vec4(kfWaterBeachWavenumberRatioOne, kfWaterBeachWavenumberRatioTwo, kfWaterBeachWavenumberRatioThree, kfWaterBeachWavenumberRatioFour);
+const vec4 kf4BeachAmplitudeWeights = vec4(0.22f, 0.26f, 0.28f, 0.24f);
+
 struct BeachShoalingState
 {
 	float fEnvelope;
 	float fWaterlineFade;
-	float fWavenumber;
-	float fPhase;
+	float fWavenumber; // Base wavenumber; component i uses kf4BeachWavenumberRatios[i] times it
+	vec4 f4Phase;
 	float fSetEnvelope;
 };
 
 // Analytic shoaling profile over offshore fShoreSdf in [0, fWaterBeachShoreSdfMax]: wavenumber rises or stays constant
-// toward shore as kOff + (kNear - kOff) * exp(-s / Lshoal), and fPhaseIntegral is its exact integral.
+// toward shore as kOff + (kNear - kOff) * exp(-s / gWaterBeachShoalDecay), and fPhaseIntegral is its exact integral.
+// Every component shares the one alongshore jitter sample unscaled.
 BeachShoalingState EvaluateBeachShoaling(GlobalLayout globalLayout, float fShoreSdf, vec2 f2WorldPosition)
 {
 	BeachShoalingState state;
@@ -70,15 +76,22 @@ BeachShoalingState EvaluateBeachShoaling(GlobalLayout globalLayout, float fShore
 	state.fWavenumber = globalLayout.fWaterBeachWavenumberOffshore + globalLayout.fWaterBeachWavenumberDelta * fExpTerm;
 	float fPhaseIntegral = globalLayout.fWaterBeachWavenumberOffshore * fClampedShoreSdf + globalLayout.fWaterBeachPhaseIntegralDecayScale * (1.0f - fExpTerm);
 	float fAlongshoreJitter = globalLayout.fWaterBeachJitterAmplitude * (BeachWrappedNoise(globalLayout, f2WorldPosition, 1, 0x2468ace1u) - 0.5f);
-	state.fPhase = fPhaseIntegral + globalLayout.fWaterBeachWavePhase + fAlongshoreJitter;
+	state.f4Phase = kf4BeachWavenumberRatios * fPhaseIntegral + globalLayout.f4WaterBeachWavePhases + vec4(fAlongshoreJitter);
 	state.fSetEnvelope = BeachWaveSetEnvelope(globalLayout, f2WorldPosition);
 	return state;
 }
 
+// Combined crest signal in [-1, 1] that breaker foam and surf emission follow.
+float BeachCrestSignal(BeachShoalingState state)
+{
+	return dot(kf4BeachAmplitudeWeights, sin(state.f4Phase));
+}
+
 // Offshore breaker crest coverage in [0, 1], ending smoothly at fWaterBeachBreakerOffshoreEnd (<= kfShoreSdfMaxMeters).
+// The caller skips it while fWaterBeachBreakerFoamStrength is not positive.
 float BeachBreakerFoamCoverage(GlobalLayout globalLayout, float fShoreSdf, vec2 f2WorldPosition)
 {
-	if (fShoreSdf <= 0.0f || fShoreSdf >= globalLayout.fWaterBeachBreakerOffshoreEnd || globalLayout.fWaterBeachBreakerFoamStrength <= 0.0f)
+	if (fShoreSdf <= 0.0f || fShoreSdf >= globalLayout.fWaterBeachBreakerOffshoreEnd)
 	{
 		return 0.0f;
 	}
@@ -89,7 +102,7 @@ float BeachBreakerFoamCoverage(GlobalLayout globalLayout, float fShoreSdf, vec2 
 		return 0.0f;
 	}
 	BeachShoalingState shoal = EvaluateBeachShoaling(globalLayout, fShoreSdf, f2WorldPosition);
-	float fCrest = smoothstep(0.30f, 0.92f, sin(shoal.fPhase));
+	float fCrest = smoothstep(0.30f, 0.92f, BeachCrestSignal(shoal));
 	float fBreakup = 0.55f + 0.45f * BeachWrappedNoise(globalLayout, f2WorldPosition, 2, 0x51a7e31du);
 	return clamp(fZoneWeight * fCrest * shoal.fSetEnvelope * fBreakup * globalLayout.fWaterBeachBreakerFoamStrength, 0.0f, 1.0f);
 }

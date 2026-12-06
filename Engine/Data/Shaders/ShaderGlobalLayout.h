@@ -334,7 +334,7 @@ struct GlobalLayout
 	float fWaterBeachCropFadeStart INIT; // common::kfShoreDistanceEdgeTaperMeters
 	vec2 f2TerrainElevationHalfInverseTexelMeters INIT; // 0.5 / texelMeters, CPU-folded for WaterDisplacement.comp central-difference gradient
 	vec2 f2TerrainElevationInverseTexelMetersSquared INIT; // 1 / texelMeters^2, CPU-folded for WaterDisplacement.comp Laplacian curvature
-	float fWaterBeachWavePhase INIT;
+	vec4 f4WaterBeachWavePhases INIT; // Per-component temporal phases, each reduced modulo 2*pi (AdvanceWaterBeachTime)
 	float fWaterBeachSetPhase INIT;
 	int32_t piWaterBeachNoiseOriginBase[2] INIT; // Cell-anchored integer lattice base in [0, kiWaterBeachNoiseWrapPeriod)
 	vec2 f2WaterBeachNoiseOriginFraction INIT; // Cell-anchored fractional lattice offset in [0, 1)
@@ -344,15 +344,14 @@ struct GlobalLayout
 	float fWaterBeachWaveAmplitude INIT;
 	float fWaterBeachOffshoreFadeEnd INIT;
 	float fWaterBeachOffshoreFadeInverseRange INIT; // 1 / max(end - start, kfBeachOffshoreFadeMinimumWidthMeters), CPU-folded for WaterDisplacement.comp.
-	float fWaterBeachLowSuppression INIT; // gWaterBeachLowSuppression * clamp(amplitude / kfBeachHandoffReferenceAmplitude, 0, 1), CPU-folded for continuous zero-amplitude handoff.
-	float fWaterBeachMediumSuppression INIT; // gWaterBeachMediumSuppression * clamp(amplitude / kfBeachHandoffReferenceAmplitude, 0, 1), CPU-folded for continuous zero-amplitude handoff.
 	float fWaterBeachReefBoost INIT;
-	float fWaterBeachReefBlendInverseRange INIT; // Bounded inverse break-blend width for reef waves, CPU-folded for WaterDisplacement.comp.
 	float fWaterBeachWavenumberOffshore INIT; // 2*pi / gWaterBeachWavelengthOffshore, CPU-folded for EvaluateBeachShoaling.
 	float fWaterBeachWavenumberDelta INIT; // kNear - kOff, CPU-folded for EvaluateBeachShoaling
 	float fWaterBeachShoalDecayInverse INIT; // 1 / gWaterBeachShoalDecay, CPU-folded for EvaluateBeachShoaling.
 	float fWaterBeachPhaseIntegralDecayScale INIT; // (kNear - kOff) * shoalDecay, CPU-folded for EvaluateBeachShoaling
 	float fWaterBeachSteepness INIT; // CPU-capped by gWaterBeachSteepness.
+	vec2 f2WaterBeachBorderSlidePerUv INIT; // (1 - min(steepness, default steepness)) * visible-area (width, height), CPU-folded for the EvaluateBeachDisplacement border cap.
+	float fWaterBeachCrestSharpness INIT; // Second-harmonic crest sharpening, CPU-capped by gWaterBeachCrestSharpness; 0 keeps a sinusoid
 	float fWaterBeachBreakerFoamStrength INIT;
 	float fWaterBeachBreakerOffshoreEnd INIT;
 	float fWaterBeachBreakerOffshoreEndInverse INIT; // 1 / fWaterBeachBreakerOffshoreEnd

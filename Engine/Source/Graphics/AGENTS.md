@@ -194,11 +194,13 @@ contracts, while Objects (`Objects/AGENTS.md`) own individual RAII handles.
   orbits the eye about the look-at around world X, tilt 0 straight down and
   positive tilt moving the eye south so the view looks north. Perspective uses
   the stored Camera Tilt; orthographic uses zero tilt and disables its control
-  without changing the stored value. The water eye
-  stays at framing straight above the look-at at any tilt, which water shading
-  relies on. Field of view, projection mode, tilt, and look-at height join the
-  visible-area latch key because they move the ground area at a fixed framing
-  while the zoom bucket does not.
+  without changing the stored value. The water eye stays at framing straight
+  above the look-at at any tilt, which water shading relies on. Every side of
+  the snapped visible area keeps its padding until the next latch
+  (`CalculateMatricesAndVisibleArea` owns the latched quad sizing). Field of
+  view, projection mode, tilt, and look-at height join the visible-area latch
+  key because they move the ground area at a fixed framing while the zoom
+  bucket does not.
 - Shadow and lighting texel sizes track independent framing references that
   expand immediately with outward zoom and contract at their existing rates
   inward. The references never fall below rendered framing times

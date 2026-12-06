@@ -19,6 +19,9 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-06 claude/e31f1b2f-796d-4401-bc7d-49712a5b0eda — Size observation:
+  Engine/Data/Shaders/Water/Water.frag measures 6,785 bt-token-v1.
+
 - 2026-12-05 agy/53172e16-3a61-4aa5-96be-c0cfc8d1fdfd — Size observation:
   Engine/Data/Shaders/ShaderGlobalLayout.h measures 7,005 bt-token-v1.
 

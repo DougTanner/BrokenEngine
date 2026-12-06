@@ -39,7 +39,11 @@ static bool sbBeachClockAdvancedThisFrame = false;
 static std::chrono::duration<double> sBeachHighWaterElapsedTime(0.0);
 static bool sbNormalScrollClockInitialized = false;
 static std::chrono::duration<double> sNormalScrollHighWaterElapsedTime(0.0);
-static double sfBeachWavePhase = 0.0;
+// Beach component temporal rates relative to gWaterBeachWaveSpeed, near the square root of each wavenumber ratio
+// (deep-water dispersion), so longer components travel faster.
+constexpr double kpfBeachWaveRateRatios[] = {1.0, 0.911, 0.819, 0.735};
+static_assert(std::size(kpfBeachWaveRateRatios) == std::extent_v<decltype(BeachContinuityReport::pfWavePhases)>);
+static double spfBeachWavePhases[std::size(kpfBeachWaveRateRatios)] {};
 static double sfBeachSetPhase = 0.0;
 static double sfBeachLastDeltaSeconds = 0.0;
 static bool sbBeachRewound = false;
@@ -61,12 +65,19 @@ void AdvanceWaterBeachTime(std::chrono::duration<double> elapsedTime)
 
 	if (bFirstCall || clockStep.bRewound || gbGraphicsPinned)
 	{
-		sfBeachWavePhase = 0.0;
+		for (double& rfWavePhase : spfBeachWavePhases)
+		{
+			rfWavePhase = 0.0;
+		}
 		sfBeachSetPhase = 0.0;
 	}
 	else
 	{
-		sfBeachWavePhase = std::fmod(sfBeachWavePhase + static_cast<double>(gWaterBeachWaveSpeed.mfCurrent) * clockStep.fDeltaSeconds, kfWaveTwoPi);
+		double fWaveSpeed = static_cast<double>(gWaterBeachWaveSpeed.mfCurrent);
+		for (int64_t i = 0; i < std::ssize(spfBeachWavePhases); ++i)
+		{
+			spfBeachWavePhases[i] = std::fmod(spfBeachWavePhases[i] + kpfBeachWaveRateRatios[i] * fWaveSpeed * clockStep.fDeltaSeconds, kfWaveTwoPi);
+		}
 		sfBeachSetPhase = std::fmod(sfBeachSetPhase + static_cast<double>(gWaterBeachSetSpeed.mfCurrent) * clockStep.fDeltaSeconds, kfWaveTwoPi);
 	}
 }
@@ -147,7 +158,7 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 		sfReducedTimeThreeY = 0.0;
 	}
 	AdvanceWaterFftTime(elapsedTime);
-	rGlobalLayout.fWaterBeachWavePhase = static_cast<float>(sfBeachWavePhase);
+	rGlobalLayout.f4WaterBeachWavePhases = {static_cast<float>(spfBeachWavePhases[0]), static_cast<float>(spfBeachWavePhases[1]), static_cast<float>(spfBeachWavePhases[2]), static_cast<float>(spfBeachWavePhases[3])};
 	rGlobalLayout.fWaterBeachSetPhase = static_cast<float>(sfBeachSetPhase);
 	rGlobalLayout.f4WaterNormalRotationOne = {static_cast<float>(fCosineOne), -static_cast<float>(fSineOne), static_cast<float>(fSineOne), static_cast<float>(fCosineOne)};
 	rGlobalLayout.f4WaterNormalRotationTwo = {static_cast<float>(fCosineTwo), -static_cast<float>(fSineTwo), static_cast<float>(fSineTwo), static_cast<float>(fCosineTwo)};
@@ -235,12 +246,10 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 	rGlobalLayout.fWaterBeachNoiseFrequency = gWaterBeachNoiseFrequency.mfCurrent;
 	gPresentationContinuity.beach =
 	{
-		.fWavePhase = sfBeachWavePhase,
 		.fSetPhase = sfBeachSetPhase,
 		.fHighWaterSeconds = sBeachHighWaterElapsedTime.count(),
 		.fLastDeltaSeconds = sfBeachLastDeltaSeconds,
 		.bRewound = sbBeachRewound,
-		.fWaveRate = static_cast<double>(gWaterBeachWaveSpeed.mfCurrent),
 		.fSetRate = static_cast<double>(gWaterBeachSetSpeed.mfCurrent),
 		.piNoiseOriginBase = {piBeachNoiseOriginBase[0], piBeachNoiseOriginBase[1]},
 		.f2NoiseOriginFraction = f2BeachNoiseOriginFraction,
@@ -248,6 +257,11 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 		.fNoiseFrequency = gWaterBeachNoiseFrequency.mfCurrent,
 		.iNoiseWrapPeriod = shaders::kiWaterBeachNoiseWrapPeriod,
 	};
+	for (int64_t i = 0; i < std::ssize(spfBeachWavePhases); ++i)
+	{
+		gPresentationContinuity.beach.pfWavePhases[i] = spfBeachWavePhases[i];
+		gPresentationContinuity.beach.pfWaveRates[i] = kpfBeachWaveRateRatios[i] * static_cast<double>(gWaterBeachWaveSpeed.mfCurrent);
+	}
 
 	// One patch lattice per blended texture read, at that read's own frequency; each read's seed is its position in this
 	// order. Only each normal band's octave One read is blended.
@@ -520,7 +534,6 @@ static void PopulateWaterFoam(shaders::GlobalLayout& rGlobalLayout, std::chrono:
 // Each wave's k*A is Slope / sqrt(count), so Choppiness 1 sets the band's RMS of the summed Q*k*A terms to 0.4, below
 // the fold limit of 1. Amplitude publishes Slope only as the shader's band gate.
 constexpr float kfSteepnessPerChoppiness = std::numbers::sqrt2_v<float> / 2.5f;
-constexpr float kfBeachHandoffReferenceAmplitude = 0.18f;
 constexpr float kfBeachOffshoreFadeMinimumWidthMeters = 1.0f;
 // Smoothstep 2D value noise has gradient magnitude <= 1.5 * sqrt(2) * fNoiseFreq.
 constexpr float kfBeachNoiseMaxGradientFactor = 1.5f * std::numbers::sqrt2_v<float>;
@@ -548,7 +561,8 @@ static BeachShoalingBounds ComputeBeachShoalingBounds()
 	float fMaxNoiseGradient = kfBeachNoiseMaxGradientFactor * gWaterBeachNoiseFrequency.mfCurrent;
 	float fJitterAmplitude = gWaterBeachPhaseJitter.mfCurrent;
 	float fJitterMaxWavenumber = fJitterAmplitude * fMaxNoiseGradient;
-	float fMaxEffectiveWavelength = XM_2PI / (fMinWavenumber + fJitterMaxWavenumber);
+	// The longest component (the smallest wavenumber ratio) gates beach activity, so shorter components alias out first.
+	float fMaxEffectiveWavelength = XM_2PI / (shaders::kfWaterBeachWavenumberRatioFour * fMinWavenumber + fJitterMaxWavenumber);
 	return
 	{
 		.fWavenumberOffshore = fWavenumberOffshore,
@@ -624,20 +638,22 @@ void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAng
 	rGlobalLayout.fWaterBeachJitterAmplitude = beachBounds.fJitterAmplitude;
 	rGlobalLayout.fWaterBeachJitterMaxWavenumber = beachBounds.fJitterMaxWavenumber;
 	rGlobalLayout.fWaterBeachWaveAmplitude = gWaterBeachWaveAmplitude.mfCurrent;
-	float fHandoffScale = std::clamp(gWaterBeachWaveAmplitude.mfCurrent / kfBeachHandoffReferenceAmplitude, 0.0f, 1.0f);
 	float fOffshoreEnd = gWaterBeachOffshoreFadeEnd.mfCurrent;
 	float fOffshoreRange = std::max(fOffshoreEnd - gWaterBeachOffshoreFadeStart.mfCurrent, kfBeachOffshoreFadeMinimumWidthMeters);
 	rGlobalLayout.fWaterBeachOffshoreFadeEnd = fOffshoreEnd;
 	rGlobalLayout.fWaterBeachOffshoreFadeInverseRange = 1.0f / fOffshoreRange;
-	rGlobalLayout.fWaterBeachLowSuppression = gWaterBeachLowSuppression.mfCurrent * fHandoffScale;
-	rGlobalLayout.fWaterBeachMediumSuppression = gWaterBeachMediumSuppression.mfCurrent * fHandoffScale;
 	rGlobalLayout.fWaterBeachReefBoost = gWaterBeachReefBoost.mfCurrent;
-	rGlobalLayout.fWaterBeachReefBlendInverseRange = fBreakBlendInverseRange > 0.0f ? std::min(fBreakBlendInverseRange, 2.0f) : 2.0f;
 	rGlobalLayout.fWaterBeachWavenumberOffshore = beachBounds.fWavenumberOffshore;
 	rGlobalLayout.fWaterBeachWavenumberDelta = beachBounds.fWavenumberDelta;
 	rGlobalLayout.fWaterBeachShoalDecayInverse = 1.0f / beachBounds.fShoalDecay;
 	rGlobalLayout.fWaterBeachPhaseIntegralDecayScale = beachBounds.fWavenumberDelta * beachBounds.fShoalDecay;
 	rGlobalLayout.fWaterBeachSteepness = gWaterBeachSteepness.mfCurrent;
+	// Above the default steepness the ramp slope holds at 1 - default so it stays positive. Steepness bounds only the
+	// phase-gradient part of the slide's slope, so at no steepness does the border ramp rule out a fold.
+	float fBorderSlideSlope = 1.0f - std::min(gWaterBeachSteepness.mfCurrent, gWaterBeachSteepness.mfDefault);
+	rGlobalLayout.f2WaterBeachBorderSlidePerUv.x = fBorderSlideSlope * fVisibleWidth;
+	rGlobalLayout.f2WaterBeachBorderSlidePerUv.y = fBorderSlideSlope * fVisibleHeight;
+	rGlobalLayout.fWaterBeachCrestSharpness = gWaterBeachCrestSharpness.mfCurrent;
 	rGlobalLayout.fWaterBeachBreakerFoamStrength = gWaterBeachBreakerFoamStrength.mfCurrent;
 	float fBreakerOffshoreEnd = gWaterBeachBreakerOffshoreEnd.mfCurrent;
 	rGlobalLayout.fWaterBeachBreakerOffshoreEnd = fBreakerOffshoreEnd;
@@ -768,8 +784,7 @@ static void PopulateWaves(int64_t iCommandBuffer, shaders::MainLayout& rMainLayo
 		rMainLayout.fWaterLowAmplitudeScale = 0.0f;
 		rMainLayout.fWaterMediumAmplitudeScale = 0.0f;
 		rMainLayout.fWaterBeachAmplitudeScale = 0.0f;
-		rMainLayout.fWaterActiveQuadSizeInverse = 0.0f;
-		rMainLayout.fWaterBeachMaximumHorizontalDisplacement = 0.0f;
+		rMainLayout.fWaterActiveQuadWavenumber = 0.0f;
 		rMainLayout.f2WaterBeachNormalHalfStepUv.x = 0.0f;
 		rMainLayout.f2WaterBeachNormalHalfStepUv.y = 0.0f;
 		rMainLayout.f2WaterBeachNormalSpanInverse.x = 0.0f;
@@ -795,9 +810,7 @@ static void PopulateWaves(int64_t iCommandBuffer, shaders::MainLayout& rMainLayo
 	float fQuadSizeY = engine::gpCamera->mf2VisibleAreaQuadSize.y;
 	float fQuadSize = std::max(fQuadSizeX, fQuadSizeY);
 	float fQuadSizeInverse = 1.0f / fQuadSize;
-	rMainLayout.fWaterActiveQuadSizeInverse = fQuadSizeInverse;
-	float fQuadHypotenuse = std::hypot(fQuadSizeX, fQuadSizeY);
-	rMainLayout.fWaterBeachMaximumHorizontalDisplacement = 0.45f * (fQuadSizeX * fQuadSizeY) / fQuadHypotenuse;
+	rMainLayout.fWaterActiveQuadWavenumber = XM_2PI * fQuadSizeInverse;
 	rMainLayout.f2WaterBeachNormalHalfStepUv.x = 0.5f / static_cast<float>(iActiveQuadX);
 	rMainLayout.f2WaterBeachNormalHalfStepUv.y = 0.5f / static_cast<float>(iActiveQuadY);
 	rMainLayout.f2WaterBeachNormalSpanInverse.x = 1.0f / fQuadSizeX;
@@ -844,8 +857,7 @@ void ClearWaterMain(int64_t iCommandBuffer)
 	rMainLayout.fWaterLowAmplitudeScale = 0.0f;
 	rMainLayout.fWaterMediumAmplitudeScale = 0.0f;
 	rMainLayout.fWaterBeachAmplitudeScale = 0.0f;
-	rMainLayout.fWaterActiveQuadSizeInverse = 0.0f;
-	rMainLayout.fWaterBeachMaximumHorizontalDisplacement = 0.0f;
+	rMainLayout.fWaterActiveQuadWavenumber = 0.0f;
 	rMainLayout.f2WaterBeachNormalHalfStepUv.x = 0.0f;
 	rMainLayout.f2WaterBeachNormalHalfStepUv.y = 0.0f;
 	rMainLayout.f2WaterBeachNormalSpanInverse.x = 0.0f;

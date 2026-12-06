@@ -723,6 +723,13 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 	mfTexelCoverageRatio = std::max((f4Footprint.z - f4Footprint.x) / (2.0f * fFramingHalfHeight * fAspectRatio), (f4Footprint.y - f4Footprint.w) / (2.0f * fFramingHalfHeight));
 	mfTexelCenterOffsetNorth = 0.5f * (f4Footprint.w + f4Footprint.y);
 
+	auto FootprintAtFraming = [&](float fFraming, float fHeight)
+	{
+		float fHalfHeight = fFraming * std::tan(0.5f * XMConvertToRadians(kfFramingFieldOfView));
+		float fDistance = fHalfHeight / std::tan(0.5f * XMConvertToRadians(fEyeFieldOfView));
+		return TiltedFootprint(fTilt, mbOrthographicProjection, fDistance, fHalfHeight, fTangentHalfFieldOfView, fAspectRatio, fHeight);
+	};
+
 	float fLookAtX = XMVectorGetX(mVecPosition);
 	float fLookAtY = XMVectorGetY(mVecPosition);
 	mf4LargeVisibleArea = XMFLOAT4 {fLookAtX + f4Footprint.x, fLookAtY + f4Footprint.y, fLookAtX + f4Footprint.z, fLookAtY + f4Footprint.w};
@@ -735,9 +742,7 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 		XMFLOAT4 f4LoadedFootprint = f4Footprint;
 		if (mbFramingOverride || fLoadedHeight != fLookAtHeight)
 		{
-			float fWorldHalfHeight = mfCameraFraming * std::tan(0.5f * XMConvertToRadians(kfFramingFieldOfView));
-			float fWorldEyeDistance = fWorldHalfHeight / std::tan(0.5f * XMConvertToRadians(fEyeFieldOfView));
-			f4LoadedFootprint = TiltedFootprint(fTilt, mbOrthographicProjection, fWorldEyeDistance, fWorldHalfHeight, fTangentHalfFieldOfView, fAspectRatio, fLoadedHeight);
+			f4LoadedFootprint = FootprintAtFraming(mfCameraFraming, fLoadedHeight);
 		}
 		XMFLOAT2 f2Center {};
 		XMStoreFloat2(&f2Center, *mOptionalSubscriptionCenter);
@@ -750,19 +755,19 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 	}
 	mbPreviousCellLoadedAreaValid = false;
 
-	if (gpGraphics->mFramebufferVkExtent2D.width > gpGraphics->mFramebufferVkExtent2D.height) [[likely]]
+	auto PadArea = [](XMFLOAT4& rf4Area)
 	{
-		mf4RenderVisibleArea = mf4LargeVisibleArea;
-		float fVisibleHeight = mf4RenderVisibleArea.y - mf4RenderVisibleArea.w;
-		mf4RenderVisibleArea.x -= gVisibleAreaExtraTop.mfCurrent * fVisibleHeight;
-		mf4RenderVisibleArea.y += gVisibleAreaExtraTop.mfCurrent * fVisibleHeight;
-		mf4RenderVisibleArea.z += gVisibleAreaExtraTop.mfCurrent * fVisibleHeight;
-		mf4RenderVisibleArea.w -= gVisibleAreaExtraBottom.mfCurrent * fVisibleHeight;
-	}
-	else [[unlikely]]
-	{
-		mf4RenderVisibleArea = mf4LargeVisibleArea;
-	}
+		if (gpGraphics->mFramebufferVkExtent2D.width > gpGraphics->mFramebufferVkExtent2D.height) [[likely]]
+		{
+			float fVisibleHeight = rf4Area.y - rf4Area.w;
+			rf4Area.x -= gVisibleAreaExtraTop.mfCurrent * fVisibleHeight;
+			rf4Area.y += gVisibleAreaExtraTop.mfCurrent * fVisibleHeight;
+			rf4Area.z += gVisibleAreaExtraTop.mfCurrent * fVisibleHeight;
+			rf4Area.w -= gVisibleAreaExtraBottom.mfCurrent * fVisibleHeight;
+		}
+	};
+	mf4RenderVisibleArea = mf4LargeVisibleArea;
+	PadArea(mf4RenderVisibleArea);
 
 	// Each level of detail halves mesh quads per dimension, coupling mesh density to the visible-area snap grid.
 	// The integer framing bucket latches quad size within a level of detail to prevent sub-pixel framing drift from jittering snapped edges.
@@ -815,8 +820,13 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 		miVisibleAreaZoomBucket = iZoomBucket;
 		muiVisibleAreaLatchKey = uiLatchKey;
 		miVisibleAreaLevelOfDetail = iLevelOfDetail;
-		mf2LatchedQuadSize.x = (mf4RenderVisibleArea.z - mf4RenderVisibleArea.x) / fQuadsX;
-		mf2LatchedQuadSize.y = (mf4RenderVisibleArea.y - mf4RenderVisibleArea.w) / fQuadsY;
+		// Size the span for the largest padded area the bucket's hysteresis admits, plus one quad per axis because the
+		// west and north edges snap outward by up to one quad, which the east and south edges lose; every side then
+		// keeps its full padding until the next latch.
+		XMFLOAT4 f4BucketArea = FootprintAtFraming(static_cast<float>(iZoomBucket + 1) + kfZoomBucketHysteresis, fLookAtHeight);
+		PadArea(f4BucketArea);
+		mf2LatchedQuadSize.x = (f4BucketArea.z - f4BucketArea.x) / (fQuadsX - 1.0f);
+		mf2LatchedQuadSize.y = (f4BucketArea.y - f4BucketArea.w) / (fQuadsY - 1.0f);
 	}
 
 	mf2VisibleAreaQuadSize = mf2LatchedQuadSize;

@@ -209,12 +209,12 @@ struct LatticeReport
 
 struct BeachContinuityReport
 {
-	double fWavePhase = 0.0;
+	double pfWavePhases[4] {}; // One per beach component, in GlobalLayout::f4WaterBeachWavePhases order
 	double fSetPhase = 0.0;
 	double fHighWaterSeconds = 0.0;
 	double fLastDeltaSeconds = 0.0;
 	bool bRewound = false;
-	double fWaveRate = 0.0;
+	double pfWaveRates[4] {};
 	double fSetRate = 0.0;
 	int32_t piNoiseOriginBase[2] {};
 	XMFLOAT2 f2NoiseOriginFraction {};
