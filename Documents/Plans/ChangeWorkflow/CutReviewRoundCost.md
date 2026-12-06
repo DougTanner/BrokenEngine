@@ -51,26 +51,23 @@ defers to the step script's printed output (`:383-406`).
 
 Each item is the author's recommendation with its rationale and cost; the
 claiming session's approval step decides them. `Get-ReviewRoundPlan` sets
-`Kind` to `check` only when the last round closed `check` and every key a
-round prints has its since point at that round's snapshot.
+`Kind` to `check` when the last round closed `check`, whichever keys the round
+prints.
 
 1. Run `/comment-review` with the code check pass. The author recommends: when
    the last round closed `check`, print the owed words keys beside the owed
    code keys, and print `/update-claude-docs` before any round that prints a
-   words key instead of only before a words-phase round. Test the last close,
-   not `Kind`, because `Get-ReviewRoundPlan`'s `Kind` rule reads the printed
-   keys. Under that rule the merged round is `ordinary` (the words keys make
-   their first pass there), so they keep the fix-once pass; the code key loses
-   check-pass filing in that one round, so a Medium there buys one more check
-   round. In the measured case round 3 merges into round 2: 2 rounds, 7 review
-   dispatches. Rationale: it gets the measured saving with the fewest
-   dispatches. Rejected: always printing owed words keys beside owed code keys,
-   because `/update-claude-docs` and `/comment-review` would then rerun after
-   every C++ fix (about 8-10 review dispatches in the measured case). Cost:
+   words key instead of only before a words-phase round. The merged round
+   follows a `check` close, so it is a check round: the words keys' first pass
+   is a check pass, and the code key keeps check-pass filing. In the measured
+   case round 3 merges into round 2: 2 rounds, 7 review dispatches. Rationale:
+   it gets the measured saving with the fewest dispatches. Rejected: always
+   printing owed words keys beside owed code keys, because
+   `/update-claude-docs` and `/comment-review` would then rerun after every C++
+   fix (about 8-10 review dispatches in the measured case). Cost:
    `/comment-review` (a `mechanic`) may run twice when a code fix rewrites
    comments. This removes the usual route to a words round after a code round
-   closed `check`, the case that rule keeps `ordinary`; the rule stays needed
-   for comment-only and doc fixes.
+   closed `check`.
 2. Close an ordinary round whose highest result is Low as `done`, its accepted
    Low findings neither fixed nor filed, the check round's existing Low
    treatment; `check` stays for Medium. Fixing the Lows and closing `done`

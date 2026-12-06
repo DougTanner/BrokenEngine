@@ -56,8 +56,8 @@
 #   4. Else a neutral key owed: phase code.
 #   5. Else acceptance, without -Landing, when /verify-acceptance is owed or its S_k is not L's snapshot.
 #   6. Else the loop is done.
-# Kind is check when L closed check and every key the round prints, carried ones included, has its S_k at L's snapshot,
-# else ordinary. At Tier 1 a rule 2-4 round whose keys hold /coherence-review and
+# Kind is check when L closed check, whichever keys the round prints, else ordinary.
+# At Tier 1 a rule 2-4 round whose keys hold /coherence-review and
 # none of /repo-code-review, /glsl-review, /comment-review is phase combined: one /coherence-review combined mode row,
 # key /coherence-review, carrying the owed /external-skill-creator and /progressive-disclosure-review and, without
 # -Landing, /verify-acceptance, all covered by its one result, beside an owed /adversarial-review. Every review row

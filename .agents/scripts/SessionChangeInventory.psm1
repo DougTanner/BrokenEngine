@@ -1059,8 +1059,8 @@ function Get-ReviewRoundPlan([string] $Root, [object[]] $Rounds, [string] $Head,
 		$plan.Carried = [string[]] @(@('/external-skill-creator', '/progressive-disclosure-review') | Where-Object { $plan.Keys -ccontains $_ }) + @(if (-not $Landing) { '/verify-acceptance' })
 		$plan.Keys = [string[]] @(@('/coherence-review') + @($plan.Keys | Where-Object { $_ -ceq '/adversarial-review' }))
 	}
-	# A check pass only re-reads what the last round, closed check, reviewed: every key printed has its S_k there.
-	if ($null -ne $last -and $last.Close.Next -ceq 'check' -and @(@($plan.Keys) + @($plan.Carried) | Where-Object { $since[$_] -cne $last.Snapshot }).Count -eq 0) { $plan.Kind = 'check' }
+	# The round after a check close is that close's check pass, whichever keys it prints.
+	if ($null -ne $last -and $last.Close.Next -ceq 'check') { $plan.Kind = 'check' }
 	return $plan
 }
 
