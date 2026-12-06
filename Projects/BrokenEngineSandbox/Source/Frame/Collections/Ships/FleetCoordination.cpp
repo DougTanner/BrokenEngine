@@ -10,7 +10,6 @@ namespace game
 {
 
 constexpr float kfWeaponsFreeDistanceSquared = 100.0f * 100.0f;
-constexpr float kfEscortDistance = 50.0f;
 constexpr int64_t kiEscortLapTicks = 480;
 // An escorting Fighter aims at the point its slot reaches this many ticks later, so it closes on the slot's path.
 constexpr int64_t kiEscortLeadTicks = 30;
@@ -336,6 +335,15 @@ bool XM_CALLCONV ChooseAttackTactic(const Frame& rPreviousFrame, const engine::C
 
 	rTactic = bInLineOfSight ? AttackOrStartVeerOff(rStaticData, kiClearanceTier, vecPosition, vecTargetPosition, rNavRectangleBoard, rFlags, rVecVeerOffPoint) : RouteTactic(rStaticData, kiClearanceTier, vecPosition, vecTargetPosition, rNavRectangleBoard);
 	return true;
+}
+
+bool HasEscortingFighters(const Frame& rPreviousFrame, engine::GlobalId flagshipGlobalId)
+{
+	const FightersPostRender& rFighters = *rPreviousFrame.postRender.pFighters;
+	return std::ranges::any_of(std::views::iota(0i64, rFighters.iCount), [&](int64_t i)
+	{
+		return rFighters.pFlagshipGlobalIds[i] == flagshipGlobalId && !(rFighters.pLifecycleFlags[i] & engine::LifecycleFlags::kDying) && !(rFighters.pOrders[i] & ShipOrders::kSeekAndDestroy);
+	});
 }
 
 } // namespace game

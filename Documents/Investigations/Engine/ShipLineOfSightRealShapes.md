@@ -12,7 +12,8 @@ option is chosen.
   `NavQuerySegmentBlocked` (`Engine/Source/Frame/NavQuery.h`) against the
   requested clearance tier's navigation graph. Firing and target picking pass
   `kiFiringClearanceTier` (`ShipTypes.h`), tier 0, whose polygons are the
-  base-height threshold contour inflated by `kfOmniRadius` plus `kfPushMargin`
+  contour at the base height plus the tier's lowest signed hull bottom, which is
+  at or below zero, inflated by the tier's hull reach plus `kfPushMargin`
   (`Projects/BrokenEngineSandbox/Source/Frame/TerrainUtils.h`).
 - Firing and target-pick call sites: `AcquireTarget` (`ShipQueries.cpp`, Omni
   firing and facing), `FindAttackTarget` (`ShipQueries.cpp`, every type), the
@@ -50,9 +51,10 @@ option is chosen.
   direction.
 - Per-tick cost: server time spent in sight queries in a massive battle, for the
   current test and each alternative, on the same replay. `query_profile`'s
-  `NavQuery` row times only `NavQueryDirection`
-  (`Projects/BrokenEngineSandbox/Source/Profile/AGENTS.md`), so a line-of-sight
-  timer is a prerequisite.
+  `NavQuery` row times only the path queries its timer
+  (`kCpuTimerPostRenderUpdateNavigationQuery`,
+  `Projects/BrokenEngineSandbox/Source/Profile/AGENTS.md`) names, never sight
+  queries, so a line-of-sight timer is a prerequisite.
 - Determinism: sight decides CRC'd targeting and firing, so each alternative
   must pass replay determinism
   (`.agents/skills/agent-harness/references/replay.md`

@@ -17,6 +17,10 @@ struct NavRectangle
 // A rectangle adds its fCrossingPenalty to the cost of every edge touching it and forbids none, so the search still takes
 // the edge when no cheaper route exists. The caller has already left out any rectangle holding the start or destination.
 XMVECTOR XM_CALLCONV NavQueryDirection(FXMVECTOR vecPosition, FXMVECTOR vecDestination, const NavData& rNavData, std::span<const NavRectangle> rectangles, XMVECTOR& rVecNextWaypoint);
+// NavQueryDirection's outputs, true, when the straight segment or A* joins the position to the destination, each first
+// moved past its nearest polygon edge when inside one, as NavQueryDirection moves them; an inside start then escapes
+// toward its moved point. False, logging nothing, when A* finds no path, which rectangles never cause.
+[[nodiscard]] bool XM_CALLCONV NavQueryRoute(FXMVECTOR vecPosition, FXMVECTOR vecDestination, const NavData& rNavData, std::span<const NavRectangle> rectangles, XMVECTOR& rVecDirection, XMVECTOR& rVecNextWaypoint);
 XMVECTOR XM_CALLCONV NavQuerySnapToNavigable(FXMVECTOR vecPosition, const NavData& rNavData);
 
 // Is the position inside a no-navigation polygon? Reads x/y only.

@@ -172,14 +172,15 @@ restriction does not apply here. `Pch.h` log categories default to `kVerbose`.
   any is held by a process that does not share delete (lazy-pack holders share
   it, per [File](../../Engine/Source/File/AGENTS.md) `## Packed Assets`), one
   retry-or-cancel prompt names every locked pack, and Cancel there fails the
-  run with nothing replaced. Each type then publishes header, manifest, and
-  pack in that order; the pack swap is one POSIX replace-if-exists rename that
-  leaves holders reading the old file. A sharing or lock
-  violation at the manifest rename, or any pack rename failure, prompts to
-  retry or cancel rather than failing unannounced. Cancelling
-  discards that type's temporary manifest and pack and fails the type; an
-  already-published manifest then stays beside an unreplaced or missing pack
-  until the next run re-dirties the type and republishes it.
+  run with nothing replaced. Each type then publishes its manifest, deletes a
+  changed header's old file, swaps its pack, and only then renames the changed
+  header in; the pack swap is one POSIX replace-if-exists rename that leaves
+  holders reading the old file. A sharing or lock violation at the manifest
+  rename, or any pack rename failure, prompts to retry or cancel rather than
+  failing unannounced. Cancelling discards that type's temporary manifest,
+  pack, and header and fails the type; an already-published manifest then
+  stays beside an unreplaced or missing pack, and a changed header stays
+  missing, until the next run re-dirties the type and republishes it.
 - Reproducibility: Chunk ordering and direct base BC encoding are
   machine-independent, but OpenCL IBL convolution and GPU-accelerated Gaea bytes
   assume one authoritative bake host; island chunk heights, which `BeachPass`

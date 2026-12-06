@@ -196,11 +196,12 @@ static bool ShouldRecomputeNavigation(const Frame& rFrame, engine::GlobalId glob
 
 	// The throttle carries the shared world-space bearing for up to kiNavigationRecomputeInterval ticks. Recompute when
 	// either the kfNavigationLookahead point or current position is inside a nav polygon: lookahead alone misses ships
-	// already stranded inside. kNavigationGraphSpecs uses the base flight height minus the ship's clearance-tier radius and
-	// kfPushMargin, for an Omni (tier 0) the height where its ApplyTerrainPush starts; the nav polygon inflates that
-	// contour, leaving a no-nav band with zero terrain push. vecAiDirection, vecPosition, and server-built, wire-shipped
-	// navigationData match on client/server, and this check draws no RNG. Roam mode -1 is exempt because ComputeAiSteering
-	// re-steers every tick.
+	// already stranded inside. kNavigationGraphSpecs traces each tier's contour at the base flight height less its deepest
+	// hull, and the nav polygon inflates that contour, leaving a no-nav band over terrain below the contour; the Omni
+	// terrain push, starting kfPushMargin lower, covers the whole band only on shores sloping less than kfPushMargin over
+	// the tier-0 clearance.
+	// vecAiDirection, vecPosition, and server-built, wire-shipped navigationData match on client/server, and this check
+	// draws no RNG. Roam mode -1 is exempt because ComputeAiSteering re-steers every tick.
 	if (!bRecompute && iNavigationDirection >= 0)
 	{
 		XMVECTOR vecLookahead = XMVectorMultiplyAdd(XMVectorReplicate(kfNavigationLookahead), vecAiDirection, vecPosition);
@@ -213,12 +214,24 @@ static bool ShouldRecomputeNavigation(const Frame& rFrame, engine::GlobalId glob
 	return bRecompute;
 }
 
-static void XM_CALLCONV RecomputeNavigationPath([[maybe_unused]] Frame& rFrame, [[maybe_unused]] ShipLocator self, FXMVECTOR vecPosition, FXMVECTOR vecDestination, const engine::NavData& rNavData, NavRectangleBoard& rNavRectangleBoard, XMVECTOR& rVecAiDirection)
+// Paths on the routing graph rNavData. When that is not the type's own graph rOwnNavData (the escort graph), a query
+// finding no route there takes the own graph's path instead, in the same call and storing nothing.
+static void XM_CALLCONV RecomputeNavigationPath([[maybe_unused]] Frame& rFrame, [[maybe_unused]] ShipLocator self, FXMVECTOR vecPosition, FXMVECTOR vecDestination, const engine::NavData& rNavData, const engine::NavData& rOwnNavData, NavRectangleBoard& rNavRectangleBoard, XMVECTOR& rVecAiDirection)
 {
 	XMVECTOR vecDebugWaypoint = XMVectorZero();
 	// A raised ship can sit above the destination's height; at the ship's own Z the query delta, and so the direction,
 	// stays horizontal.
-	XMVECTOR vecNavigationDirection = engine::NavQueryDirection(vecPosition, XMVectorSetZ(vecDestination, XMVectorGetZ(vecPosition)), rNavData, rNavRectangleBoard.Select(vecPosition, vecDestination), vecDebugWaypoint);
+	XMVECTOR vecQueryDestination = XMVectorSetZ(vecDestination, XMVectorGetZ(vecPosition));
+	std::span<const engine::NavRectangle> rectangles = rNavRectangleBoard.Select(vecPosition, vecDestination);
+	XMVECTOR vecNavigationDirection = XMVectorZero();
+	if (&rNavData == &rOwnNavData)
+	{
+		vecNavigationDirection = engine::NavQueryDirection(vecPosition, vecQueryDestination, rNavData, rectangles, vecDebugWaypoint);
+	}
+	else if (!engine::NavQueryRoute(vecPosition, vecQueryDestination, rNavData, rectangles, vecNavigationDirection, vecDebugWaypoint))
+	{
+		vecNavigationDirection = engine::NavQueryDirection(vecPosition, vecQueryDestination, rOwnNavData, rectangles, vecDebugWaypoint);
+	}
 	if (XMVectorGetX(XMVector3LengthSq(vecNavigationDirection)) > 0.001f)
 	{
 		rVecAiDirection = vecNavigationDirection;
@@ -260,7 +273,10 @@ void XM_CALLCONV ComputeNavigation(Frame& rFrame, const Frame& rPreviousFrame, c
 	// immediate pathfind below (see bRecompute).
 	int64_t iEntryNavigationDirection = riNavigationDirection;
 
-	const engine::NavData& rNavData = NavigationTierData(rStaticData, ShipTypeClearanceTier(self.eType));
+	// A Battleship escorted by Fighters routes, snaps, and keeps its cadence on the escort graph, falling back to its own
+	// graph per query (RecomputeNavigationPath).
+	const engine::NavData& rOwnNavData = NavigationTierData(rStaticData, ShipTypeClearanceTier(self.eType));
+	const engine::NavData& rNavData = NavigationTierData(rStaticData, ShipNavigationTier(self.eType, self.eType == ShipType::kBattleship && HasEscortingFighters(rPreviousFrame, globalId)));
 
 	// A fleet Omni with its flagship in the cell patrols in mode 6, around the flagship (Escort) or across the cell (Patrol
 	// Cell), preempting fleet navigation as the in-cell fleet tactic does; running the fleet override first would reset
@@ -300,7 +316,7 @@ void XM_CALLCONV ComputeNavigation(Frame& rFrame, const Frame& rPreviousFrame, c
 
 		if (bRecompute)
 		{
-			RecomputeNavigationPath(rFrame, self, vecPosition, rVecIslandDestination, rNavData, rNavRectangleBoard, rVecAiDirection);
+			RecomputeNavigationPath(rFrame, self, vecPosition, rVecIslandDestination, rNavData, rOwnNavData, rNavRectangleBoard, rVecAiDirection);
 		}
 	}
 	else if (riNavigationDirection == 6)
@@ -422,7 +438,7 @@ void XM_CALLCONV ComputeNavigation(Frame& rFrame, const Frame& rPreviousFrame, c
 
 		if (bRecompute)
 		{
-			RecomputeNavigationPath(rFrame, self, vecPosition, rVecIslandDestination, rNavData, rNavRectangleBoard, rVecAiDirection);
+			RecomputeNavigationPath(rFrame, self, vecPosition, rVecIslandDestination, rNavData, rOwnNavData, rNavRectangleBoard, rVecAiDirection);
 		}
 
 		// Arrival check (unconditional — independent of the pathfind throttle). Zeroing the destination
@@ -449,7 +465,7 @@ void XM_CALLCONV ComputeNavigation(Frame& rFrame, const Frame& rPreviousFrame, c
 
 		if (bRecompute)
 		{
-			RecomputeNavigationPath(rFrame, self, vecPosition, vecDestination, rNavData, rNavRectangleBoard, rVecAiDirection);
+			RecomputeNavigationPath(rFrame, self, vecPosition, vecDestination, rNavData, rOwnNavData, rNavRectangleBoard, rVecAiDirection);
 		}
 	}
 	else

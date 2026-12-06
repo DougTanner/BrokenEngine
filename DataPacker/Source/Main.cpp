@@ -97,6 +97,17 @@ static void RegisterGeneratedCrcNames(const ExportJobList<T>& rJobs)
 	}
 }
 
+// The shortest literal that parses back to the same float bits; a whole value still needs a decimal point.
+static std::string FloatLiteral(float fValue)
+{
+	std::string literal = std::format("{}", fValue);
+	if (!literal.contains('.') && !literal.contains('e'))
+	{
+		literal += ".0";
+	}
+	return literal + "f";
+}
+
 template <IsExportJob T>
 static void WriteCrcHeader(const std::filesystem::path& rOutPath, const ExportJobList<T>& rJobs)
 {
@@ -113,7 +124,13 @@ static void WriteCrcHeader(const std::filesystem::path& rOutPath, const ExportJo
 	stream << std::endl;
 	for (const std::unique_ptr<T>& rpJob : rJobs)
 	{
-		stream << "inline constexpr common::crc_t k" << common::PathToCppVariable(rpJob->mRelativeFile) << "Crc = " << rpJob->mCrc << "ull;" << std::endl;
+		std::string name = common::PathToCppVariable(rpJob->mRelativeFile);
+		stream << "inline constexpr common::crc_t k" << name << "Crc = " << rpJob->mCrc << "ull;" << std::endl;
+		if constexpr (std::same_as<T, ExportModel>)
+		{
+			stream << "inline constexpr float kf" << name << "HullReach = " << FloatLiteral(rpJob->HullReach()) << ";" << std::endl;
+			stream << "inline constexpr float kf" << name << "HullBottom = " << FloatLiteral(rpJob->HullBottom()) << ";" << std::endl;
+		}
 	}
 	stream << std::endl;
 	stream << "} // namespace data" << std::endl;
@@ -160,8 +177,9 @@ static bool PromptRetryPublish(std::string_view message)
 // The pack step is one POSIX replace-if-exists rename, which replaces the pack's name even while the caller's lock from
 // CheckPendingPacksUnlocked or a lazy-pack holder, both sharing delete, has the existing pack open; each such handle
 // keeps reading the replaced file. Any failure of the pack step, which runs after the manifest publishes, prompts to
-// retry or cancel. Returns false when the user cancels the export at the retry prompt.
-static bool PublishManifestAndPack(const std::filesystem::path& rTemporaryManifestFile, const std::filesystem::path& rManifestFile, const std::filesystem::path& rTemporaryPackFile, const std::filesystem::path& rPackFile)
+// retry or cancel. A non-empty rStaleHeaderFile is deleted right after the manifest publishes. Returns false when the
+// user cancels the export at the retry prompt.
+static bool PublishManifestAndPack(const std::filesystem::path& rTemporaryManifestFile, const std::filesystem::path& rManifestFile, const std::filesystem::path& rTemporaryPackFile, const std::filesystem::path& rPackFile, const std::filesystem::path& rStaleHeaderFile)
 {
 	std::string lockedFailure = std::format("\"{}\" is locked by a process that does not share delete.", rPackFile.string());
 
@@ -187,7 +205,8 @@ static bool PublishManifestAndPack(const std::filesystem::path& rTemporaryManife
 			pendingFailure.clear();
 		}
 
-		// Manifest before pack, preserving the commit-point ordering and kill semantics documented at the header publish in PublishPendingExports
+		// Manifest, then stale header delete, then pack, preserving the commit-point ordering and kill semantics documented
+		// at the header publish in PublishPendingExports
 		std::error_code renameError;
 		if (!bManifestPublished)
 		{
@@ -202,6 +221,10 @@ static bool PublishManifestAndPack(const std::filesystem::path& rTemporaryManife
 				continue;
 			}
 			bManifestPublished = true;
+			if (!rStaleHeaderFile.empty())
+			{
+				std::filesystem::remove(rStaleHeaderFile);
+			}
 		}
 
 		HANDLE handleOpened = CreateFileW(rTemporaryPackFile.native().c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
@@ -640,37 +663,37 @@ static bool CheckPendingPacksUnlocked(std::vector<common::ScopedHandle>& rPackLo
 }
 
 // Publishes each pending type in export order, closing its pack lock from rPackLocks right after its pack step. Returns
-// false when any type's publish is cancelled at its retry prompt, after removing that type's temporary manifest and pack.
+// false when any type's publish is cancelled at its retry prompt, after removing that type's temporary manifest, pack,
+// and header.
 static bool PublishPendingExports(std::vector<common::ScopedHandle>& rPackLocks)
 {
 	bool bSuccess = true;
 	for (int64_t i = 0; i < std::ssize(sPendingPublishes); ++i)
 	{
 		const PendingPublish& rPendingPublish = sPendingPublishes.at(i);
-		// Only copy header if it has changed (causes game re-compilation otherwise). The header must publish
-		// before the pack: the pack rename is the commit point every dirty check keys off, so a header
-		// renamed after it would strand on a kill — pack/manifest new, every fingerprint older than the
-		// fresh pack, and the header check in RunExportJobs only tests existence, never staleness. Publishing
-		// first cannot strand it: the constants are Crc(mRelativeFile), path-derived only, so the header changes
-		// only when the asset path set changes, and every such cause re-dirties against the still-old pack
-		// next run — any add, removal, or rename trips the path-CRC set comparison in
-		// DiscoverExportJobsAndAggregateDirty, and a regenerated missing header already matches the pack.
-		if (!common::ContentsEqual(rPendingPublish.temporaryHeaderFile, rPendingPublish.headerFile))
-		{
-			std::filesystem::rename(rPendingPublish.temporaryHeaderFile, rPendingPublish.headerFile);
-		}
-		else
+		// Only replace the header if it has changed (causes game re-compilation otherwise). A changed header's old file
+		// is deleted only after the manifest publishes and the new one renamed in only after the pack commits, because
+		// the header check in RunExportJobs only tests existence: a kill or cancel before the manifest publishes changes
+		// no output, an old header left beside the new manifest is re-dirtied by the manifest's pack-age and contentCrc
+		// checks, and a header missing after its delete re-dirties the type next run.
+		bool bHeaderChanged = !common::ContentsEqual(rPendingPublish.temporaryHeaderFile, rPendingPublish.headerFile);
+		if (!bHeaderChanged)
 		{
 			std::filesystem::remove(rPendingPublish.temporaryHeaderFile);
 		}
 
-		bool bPublished = PublishManifestAndPack(rPendingPublish.temporaryManifestFile, rPendingPublish.manifestFile, rPendingPublish.temporaryPackFile, rPendingPublish.packFile);
+		bool bPublished = PublishManifestAndPack(rPendingPublish.temporaryManifestFile, rPendingPublish.manifestFile, rPendingPublish.temporaryPackFile, rPendingPublish.packFile, bHeaderChanged ? rPendingPublish.headerFile : std::filesystem::path());
 		rPackLocks.at(i).reset();
 		if (!bPublished)
 		{
 			std::filesystem::remove(rPendingPublish.temporaryManifestFile);
 			std::filesystem::remove(rPendingPublish.temporaryPackFile);
+			std::filesystem::remove(rPendingPublish.temporaryHeaderFile);
 			bSuccess = false;
+		}
+		else if (bHeaderChanged)
+		{
+			std::filesystem::rename(rPendingPublish.temporaryHeaderFile, rPendingPublish.headerFile);
 		}
 	}
 	return bSuccess;

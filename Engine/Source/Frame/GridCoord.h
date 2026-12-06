@@ -50,7 +50,7 @@ inline constexpr float kfCellHalfWidth = kCellDirections.f2HalfExtents.x;
 inline constexpr float kfCellHalfHeight = kCellDirections.f2HalfExtents.y;
 
 // How far past its hexagon a cell lists island hulls and keeps their elevation, so a query at the edge sees the land
-// across it. Every navigation clearance fits under it, so a polygon inflated into the cell comes from a listed island.
+// across it.
 inline constexpr float kfCellLandMarginMeters = 10.0f;
 
 // Half extents of the elevation grid: the bounding rectangle grown by the margin.

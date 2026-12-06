@@ -491,11 +491,11 @@ void XM_CALLCONV ApplyHeadingMovement(FXMVECTOR vecDirection, ShipFlags_t flags,
 	rVecVelocity = engine::ApplyMovement<true>(rVecVelocity, vecDirection, deltaTime.count(), fAcceleration, rConstants.fDrag, rConstants.fMaximumSpeed, rConstants.fVelocityToDirection);
 }
 
-void XM_CALLCONV ApplyTerrainPush(const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition, float fRadius, float fHeight, float fPushMargin, XMVECTOR& rVecVelocity)
+void XM_CALLCONV ApplyTerrainPush(const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition, float fHeight, float fPushMargin, XMVECTOR& rVecVelocity)
 {
 	// Terrain collision - add velocity away from terrain, gentle at first then ramping up
 	float fElevation = engine::gpIslandTerrain->MakeCellElevationSampler(rStaticData).Sample(vecPosition);
-	float fPushHeight = fHeight - fRadius - fPushMargin;
+	float fPushHeight = fHeight - fPushMargin;
 	if (fElevation >= fPushHeight) [[unlikely]]
 	{
 		XMVECTOR vecTerrainNormal = XMVector3Normalize(XMVectorSetZ(engine::gpIslandTerrain->CellNormal(rStaticData, vecPosition), 0.0f));
@@ -505,11 +505,13 @@ void XM_CALLCONV ApplyTerrainPush(const engine::CellStaticData& rStaticData, FXM
 	}
 }
 
-void XM_CALLCONV ResolveTerrainContact(const engine::CellStaticData& rStaticData, ShipLocator self, FXMVECTOR vecPreviousPosition, XMVECTOR& rVecPosition, float fRadius, XMVECTOR& rVecVelocity)
+void XM_CALLCONV ResolveTerrainContact(const engine::CellStaticData& rStaticData, ShipLocator self, FXMVECTOR vecPreviousPosition, XMVECTOR& rVecPosition, XMVECTOR& rVecVelocity)
 {
-	// Hard contact at the sweep end's height; ApplyTerrainPush is the softer band in front of it.
-	float fHeight = XMVectorGetZ(rVecPosition);
-	engine::DiscTerrainResult result = engine::ResolveDiscAgainstTerrain(rStaticData, NavigationTierData(rStaticData, ShipTypeClearanceTier(self.eType)), vecPreviousPosition, rVecPosition, fRadius, fHeight, true);
+	// Hard contact at the sweep end's keel; only on shores sloping less than kfPushMargin over the Omni hull reach does
+	// ApplyTerrainPush start in front of it.
+	const ShipHitboxType& rType = kShipHitboxTypes[std::to_underlying(self.eType)];
+	float fKeelHeight = XMVectorGetZ(rVecPosition) + rType.fHullBottom;
+	engine::DiscTerrainResult result = engine::ResolveDiscAgainstTerrain(rStaticData, NavigationTierData(rStaticData, ShipTypeClearanceTier(self.eType)), vecPreviousPosition, rVecPosition, rType.fHullReach, fKeelHeight, true);
 	if (result.flags & engine::DiscTerrainFlags::kStartOverlap) [[unlikely]]
 	{
 		LOG(kDefault, kWarning, "{} terrain start overlap Cell: ({},{}) Index: {} Start: {} Moved: {}", ShipTypeName(self.eType), rStaticData.coordinate.iQ, rStaticData.coordinate.iR, self.iRow, common::WbV2(vecPreviousPosition, 1), common::Wb(result.fStartOverlapDistance, 1));
@@ -523,10 +525,11 @@ void XM_CALLCONV ResolveTerrainContact(const engine::CellStaticData& rStaticData
 	}
 }
 
-void XM_CALLCONV ApplyTerrainBounce(const engine::CellStaticData& rStaticData, ShipLocator self, FXMVECTOR vecPreviousPosition, XMVECTOR& rVecPosition, FXMVECTOR vecDirection, float fRadius, std::chrono::duration<float> deltaTime, float& rfDeltaRotation, XMVECTOR& rVecVelocity)
+void XM_CALLCONV ApplyTerrainBounce(const engine::CellStaticData& rStaticData, ShipLocator self, FXMVECTOR vecPreviousPosition, XMVECTOR& rVecPosition, FXMVECTOR vecDirection, std::chrono::duration<float> deltaTime, float& rfDeltaRotation, XMVECTOR& rVecVelocity)
 {
-	float fHeight = XMVectorGetZ(rVecPosition);
-	engine::DiscTerrainResult result = engine::ResolveDiscAgainstTerrain(rStaticData, NavigationTierData(rStaticData, ShipTypeClearanceTier(self.eType)), vecPreviousPosition, rVecPosition, fRadius, fHeight, false);
+	const ShipHitboxType& rType = kShipHitboxTypes[std::to_underlying(self.eType)];
+	float fKeelHeight = XMVectorGetZ(rVecPosition) + rType.fHullBottom;
+	engine::DiscTerrainResult result = engine::ResolveDiscAgainstTerrain(rStaticData, NavigationTierData(rStaticData, ShipTypeClearanceTier(self.eType)), vecPreviousPosition, rVecPosition, rType.fHullReach, fKeelHeight, false);
 	if (result.flags & engine::DiscTerrainFlags::kStartOverlap) [[unlikely]]
 	{
 		LOG(kDefault, kWarning, "{} terrain start overlap Cell: ({},{}) Index: {} Start: {} Moved: {}", ShipTypeName(self.eType), rStaticData.coordinate.iQ, rStaticData.coordinate.iR, self.iRow, common::WbV2(vecPreviousPosition, 1), common::Wb(result.fStartOverlapDistance, 1));

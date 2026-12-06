@@ -80,7 +80,14 @@ order or participation changes.
 - Navigation and elevation are deterministic derived data excluded from both the
   CRC and persisted frame payload. The game derives the clearance tiers and each
   tier's `engine::NavigationGraphSpec` entry (`TerrainUtils.h`) and hands them
-  to engine startup, the only way engine navigation gets them. `Frame.h` defines
+  to engine startup, the only way engine navigation gets them. A tier's
+  clearance comes from the packed hull reach of the ship types it serves, and
+  its contour height from their deepest packed hull bottom
+  (`Collections/Ships/ShipHitboxes.h`); the escort tier serves a fleet
+  Battleship escorted by Fighters and the server's fleet spawn candidates, and
+  random waves use their type's tier (`ShipNavigationTier`). Clearances above
+  `engine::kfCellLandMarginMeters` are an accepted limit
+  (`NavigationClearanceMeters`). `Frame.h` defines
   `kfBaseHeightMeters` under the engine's base-height contract
   (`../../../../Engine/Source/Frame/AGENTS.md` `## Architecture`).
 - Status changes are consumed here: `kUpdateShip`, `kUpdateFleet`,

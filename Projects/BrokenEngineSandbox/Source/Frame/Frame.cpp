@@ -1,10 +1,13 @@
 #include "Frame.h"
 
+#include "Frame/NavQuery.h"
+
 #include "Frame/Collections/Ships/ShipBehaviours.h"
 #include "Frame/Collections/Ships/ShipHitboxes.h"
 #include "Frame/Collections/Ships/ShipQueries.h"
 #include "Frame/Collections/Ships/ShipStatusChanges.h"
 #include "Frame/FrameCollections.h"
+#include "Frame/TerrainUtils.h"
 #include "Profile/ProfileRows.h"
 
 namespace game
@@ -208,7 +211,7 @@ static void ValidateNoTransferRows(const Frame& rFrame)
 // Bump this base on any change that shifts computed frame CRCs without bumping a collection's own kiVersion
 // — notably the CRC mixing algorithm/constants in Common/Crc.h. This gate is the only thing distinguishing
 // "data desynced" from "checksum algorithm changed"; skipping the bump makes straddling replays false-desync.
-const int64_t Frame::kiVersion = 190i64 + engine::kiFrameBaseVersion + engine::SumVersions(GameServerInterpolateTypes {}) + engine::SumVersions(GameServerPostRenderTypes {});
+const int64_t Frame::kiVersion = 191i64 + engine::kiFrameBaseVersion + engine::SumVersions(GameServerInterpolateTypes {}) + engine::SumVersions(GameServerPostRenderTypes {});
 
 FrameInterpolate::FrameInterpolate()
 : pBlasters(std::make_unique<BlastersInterpolate>())
@@ -346,21 +349,23 @@ static void SpawnRandomShipWave(Frame& __restrict rFrame, const engine::CellStat
 	// Every id the cell minted earlier is lower, so a row at or above this one was placed by this wave.
 	int64_t iWaveFirstUuid = CounterUuid(rFrame.postRender, rFrame.postRender.uiNextUuid);
 	float fWaveHeight = kfBaseHeightMeters;
-	float fWaveRadius = kShipHitboxTypes[std::to_underlying(eWaveType)].fGameplayRadius;
-	float fTerrainClearance = fWaveRadius * 2.0f;
+	// Random-spawn ships never escort.
+	int64_t iWaveTier = ShipNavigationTier(eWaveType, false);
+	const engine::NavData& rWaveNavData = NavigationTierData(rStaticData, iWaveTier);
+	float fWaveRadius = ClearanceTierRadius(iWaveTier);
 	float fChevronStagger = fWaveRadius * 2.0f;
 	float fShipSideSpacing = fWaveRadius * 3.0f;
 
-	// Reject positions outside the cell, within fTerrainClearance of terrain at the wave height, closer than
-	// kfMinimumFleetDistance in XY to any living fleet ship, or closer in XY than the wave's side spacing plus the
-	// row's radius to any living random-spawn ship placed before the wave.
+	// Reject positions outside the cell, inside the wave tier's navigation polygons, closer than kfMinimumFleetDistance
+	// in XY to any living fleet ship, or closer in XY than the wave's side spacing plus the row's tier radius to any
+	// living random-spawn ship placed before the wave.
 	auto IsSpawnPositionValid = [&](FXMVECTOR vecPosition) -> bool
 	{
 		if (!engine::IsInsideCell(vecPosition))
 		{
 			return false;
 		}
-		if (engine::gpIslandTerrain->MakeCellElevationSampler(rStaticData).Sample(vecPosition) > fWaveHeight - fTerrainClearance)
+		if (engine::NavQueryPointBlocked(vecPosition, rWaveNavData))
 		{
 			return false;
 		}
@@ -381,7 +386,7 @@ static void SpawnRandomShipWave(Frame& __restrict rFrame, const engine::CellStat
 				}
 				else if (rShipInterpolate.pRegistryIds[j].uuid.iValue < iWaveFirstUuid)
 				{
-					float fClearance = fShipSideSpacing + kShipHitboxTypes[std::to_underlying(eType)].fGameplayRadius;
+					float fClearance = fShipSideSpacing + ClearanceTierRadius(ShipNavigationTier(eType, false));
 					bNearShip = fDistanceSquared < fClearance * fClearance;
 				}
 			}

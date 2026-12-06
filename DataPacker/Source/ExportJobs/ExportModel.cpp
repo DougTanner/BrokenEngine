@@ -280,6 +280,25 @@ void ExportModel::Export()
 	}
 }
 
+static common::ModelOutline ChunkOutline(std::span<const std::byte> headerAndData)
+{
+	int64_t iChunkSize = reinterpret_cast<const common::ChunkHeader*>(headerAndData.data())->iSize;
+	common::ModelOutline outline {};
+	std::memcpy(&outline, headerAndData.data() + common::kiChunkDataOffset + common::ModelHeader::OutlineOffset(iChunkSize), sizeof(outline));
+	return outline;
+}
+
+float ExportModel::HullReach() const
+{
+	common::ModelOutline outline = ChunkOutline(mHeaderAndData);
+	return common::HullRadius(std::span<const XMFLOAT2>(outline.pf2HullVertices, static_cast<size_t>(outline.iHullVertexCount)));
+}
+
+float ExportModel::HullBottom() const
+{
+	return ChunkOutline(mHeaderAndData).fMinimumZ;
+}
+
 std::string ExportModel::GetInputFingerprint() const
 {
 	std::filesystem::path metadataPath = GetModelMetadataPath(mInputPath);

@@ -671,7 +671,10 @@ XMVECTOR XM_CALLCONV NavQuerySnapToNavigable(FXMVECTOR vecPosition, const NavDat
 	return XMVectorSet(f2BestPoint.x, f2BestPoint.y, f4Position.z, 1.0f);
 }
 
-XMVECTOR XM_CALLCONV NavQueryDirection(FXMVECTOR vecPosition, FXMVECTOR vecDestination, const NavData& rNavData, std::span<const NavRectangle> rectangles, XMVECTOR& rVecNextWaypoint)
+// The body NavQueryDirection and NavQueryRoute share. With bRoute, an inside start escapes only once a route from its
+// moved point is found, and an A* miss returns false, logging nothing and leaving the outputs unspecified; without it,
+// the result is always true.
+static bool XM_CALLCONV NavQueryPath(FXMVECTOR vecPosition, FXMVECTOR vecDestination, const NavData& rNavData, std::span<const NavRectangle> rectangles, bool bRoute, XMVECTOR& rVecDirection, XMVECTOR& rVecNextWaypoint)
 {
 	ScopedCpuProfile scopedCpuProfile(game::kCpuTimerPostRenderUpdateNavigationQuery);
 
@@ -681,12 +684,14 @@ XMVECTOR XM_CALLCONV NavQueryDirection(FXMVECTOR vecPosition, FXMVECTOR vecDesti
 	XMVECTOR vecDelta = XMVectorSubtract(vecDestination, vecPosition);
 	if (XMVectorGetX(XMVector3LengthSq(vecDelta)) < 1e-8f)
 	{
-		return XMVectorZero();
+		rVecDirection = XMVectorZero();
+		return true;
 	}
 
 	if (rNavData.vertices.empty() && rectangles.empty())
 	{
-		return XMVector3Normalize(vecDelta);
+		rVecDirection = XMVector3Normalize(vecDelta);
+		return true;
 	}
 
 	int64_t iVertexCount = std::ssize(rNavData.vertices);
@@ -710,6 +715,9 @@ XMVECTOR XM_CALLCONV NavQueryDirection(FXMVECTOR vecPosition, FXMVECTOR vecDesti
 	XMFLOAT2 f2Destination {f4Destination.x, f4Destination.y};
 
 	XMVECTOR vecResult = XMVectorZero();
+	bool bEscaping = false;
+	XMVECTOR vecEscapeWaypoint = XMVectorZero();
+	XMVECTOR vecEscapeDirection = XMVectorZero();
 
 	// If start is inside an obstacle, direct toward nearest polygon edge to escape first
 	if (PointInAnyPolygon(f2Position, pVertices, rNavData))
@@ -718,8 +726,15 @@ XMVECTOR XM_CALLCONV NavQueryDirection(FXMVECTOR vecPosition, FXMVECTOR vecDesti
 		XMVECTOR vecEscape = XMVectorSet(f2SnapPoint.x - f4Position.x, f2SnapPoint.y - f4Position.y, 0.0f, 0.0f);
 		if (XMVectorGetX(XMVector3LengthSq(vecEscape)) > 1e-8f)
 		{
-			rVecNextWaypoint = XMVectorSet(f2SnapPoint.x, f2SnapPoint.y, f4Position.z, 1.0f);
-			return XMVector3Normalize(vecEscape);
+			vecEscapeWaypoint = XMVectorSet(f2SnapPoint.x, f2SnapPoint.y, f4Position.z, 1.0f);
+			vecEscapeDirection = XMVector3Normalize(vecEscape);
+			if (!bRoute)
+			{
+				rVecNextWaypoint = vecEscapeWaypoint;
+				rVecDirection = vecEscapeDirection;
+				return true;
+			}
+			bEscaping = true;
 		}
 		f2Position = f2SnapPoint;
 	}
@@ -745,16 +760,38 @@ XMVECTOR XM_CALLCONV NavQueryDirection(FXMVECTOR vecPosition, FXMVECTOR vecDesti
 #endif // BT_SERVER
 		vecResult = AStarPath(f2Position, f2Destination, pVertices, rNavData, rectangles, bStaticBlocked, aStarMemory, f4Position.z, rVecNextWaypoint);
 
-		// Fallback: if A* found no path, slide along the nearest obstacle boundary. The visibility graph
-		// spans the whole cell, so a miss means it is disconnected — an invariant violation worth a warning.
 		if (XMVectorGetX(XMVector3LengthSq(vecResult)) < 1e-8f)
 		{
+			if (bRoute)
+			{
+				return false;
+			}
+			// Fallback: if A* found no path, slide along the nearest obstacle boundary. The visibility graph
+			// spans the whole cell, so a miss means it is disconnected — an invariant violation worth a warning.
 			LOG(kNavData, kWarning, "NavQuery A* found no path: position={} destination={} vertices={}", common::WbV2(XMLoadFloat2(&f2Position), 2), common::WbV2(XMLoadFloat2(&f2Destination), 2), iVertexCount);
 			vecResult = NavMissFallbackDirection(f2Position, f2Destination, pVertices, rNavData);
 		}
 	}
 
-	return vecResult;
+	if (bEscaping)
+	{
+		rVecNextWaypoint = vecEscapeWaypoint;
+		vecResult = vecEscapeDirection;
+	}
+	rVecDirection = vecResult;
+	return true;
+}
+
+XMVECTOR XM_CALLCONV NavQueryDirection(FXMVECTOR vecPosition, FXMVECTOR vecDestination, const NavData& rNavData, std::span<const NavRectangle> rectangles, XMVECTOR& rVecNextWaypoint)
+{
+	XMVECTOR vecDirection = XMVectorZero();
+	NavQueryPath(vecPosition, vecDestination, rNavData, rectangles, false, vecDirection, rVecNextWaypoint);
+	return vecDirection;
+}
+
+bool XM_CALLCONV NavQueryRoute(FXMVECTOR vecPosition, FXMVECTOR vecDestination, const NavData& rNavData, std::span<const NavRectangle> rectangles, XMVECTOR& rVecDirection, XMVECTOR& rVecNextWaypoint)
+{
+	return NavQueryPath(vecPosition, vecDestination, rNavData, rectangles, true, rVecDirection, rVecNextWaypoint);
 }
 
 #if defined(BT_SERVER)

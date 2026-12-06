@@ -19,6 +19,9 @@ namespace game
 struct Frame;
 class NavRectangleBoard;
 
+// The radius of the escort circle a fleet's Fighters fly around their flagship.
+inline constexpr float kfEscortDistance = 50.0f;
+
 // Recomputed every tick from the previous frame, never stored.
 enum class FleetStance : uint8_t
 {
@@ -81,5 +84,9 @@ struct ShipTactic
 // store rRegistryTarget even on a veer-off tick. Returns false, leaving rTactic unchanged, when not veering off and the
 // previous frame holds no such enemy.
 [[nodiscard]] bool XM_CALLCONV ChooseAttackTactic(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition, NavRectangleBoard& rNavRectangleBoard, engine::AlignmentIdentifier alignment, ShipOrders_t orders, engine::GlobalId flagshipGlobalId, ShipFlags_t& rFlags, XMVECTOR& rVecVeerOffPoint, engine::registry_id_t& rRegistryTarget, ShipTactic& rTactic);
+
+// True when a non-dying Fighter row of rPreviousFrame names flagshipGlobalId as its flagship and its orders lack
+// ShipOrders::kSeekAndDestroy: a Patrol Fighter, counted in either stance.
+[[nodiscard]] bool HasEscortingFighters(const Frame& rPreviousFrame, engine::GlobalId flagshipGlobalId);
 
 } // namespace game

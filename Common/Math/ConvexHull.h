@@ -39,6 +39,18 @@ inline ConvexHull2D BuildWorldHull(std::span<const XMFLOAT2> localVertices, XMFL
 	return {.pVertices = outputVertices.data(), .iVertexCount = static_cast<int64_t>(localVertices.size()), .f2AabbMin = f2Min, .f2AabbMax = f2Max};
 }
 
+// Distance from the origin to the farthest vertex. Island placement feeds it into CRC'd placements, so keep its float
+// operations and their order unchanged.
+inline float HullRadius(std::span<const XMFLOAT2> vertices)
+{
+	float fRadiusSquared = 0.0f;
+	for (const XMFLOAT2& rVertex : vertices)
+	{
+		fRadiusSquared = std::max(fRadiusSquared, rVertex.x * rVertex.x + rVertex.y * rVertex.y);
+	}
+	return std::sqrt(fRadiusSquared);
+}
+
 // Strict inequalities let edge-touching AABBs pack flush.
 inline bool AabbsOverlap2D(const ConvexHull2D& rFirstHull, const ConvexHull2D& rSecondHull)
 {

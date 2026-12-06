@@ -22,13 +22,15 @@ namespace game
 // The fleet spawn search walks square rings of this pitch around the origin cell's center.
 constexpr float kfFleetSpawnSearchStepMeters = 10.0f;
 
-// Every spawning Omni or Battleship is treated as a Battleship, the largest ship, so one list serves both. A candidate
-// lies inside the hexagon inset by the largest ship pusher radius (so a spawn there passes IsInsideCell) and more than
-// kfBattleshipRadius outside every footprint rectangle of the origin's generated islands. Ring k holds the lattice
-// points k steps out, walked south to north and each row west to east; the rings stop at the first one lying wholly
-// past the circumradius.
+// Every spawning Omni or Battleship is treated as the largest case, a Battleship escorted by Fighters, so one list serves
+// both. A candidate lies inside the hexagon inset by the largest ship pusher radius (so a spawn there passes
+// IsInsideCell) and more than that escort tier's radius outside every footprint rectangle of the origin's generated
+// islands. Ring k holds the lattice points k steps out, walked south to north and each row west to east; the rings stop
+// at the first one lying wholly past the circumradius.
 static std::vector<XMFLOAT2> ComputeFleetSpawnCandidates()
 {
+	static constexpr float kfIslandClearance = ClearanceTierRadius(ShipNavigationTier(ShipType::kBattleship, true));
+
 	std::vector<engine::IslandPlacement> placements;
 	engine::GenerateIslandChain(engine::kOriginCoordinate, placements);
 
@@ -55,7 +57,7 @@ static std::vector<XMFLOAT2> ComputeFleetSpawnCandidates()
 					float fDeltaY = f2Candidate.y - rPlacement.f2WorldPosition.y;
 					float fLocalX = fDeltaX * rotation.fCos - fDeltaY * rotation.fSin;
 					float fLocalY = fDeltaX * rotation.fSin + fDeltaY * rotation.fCos;
-					return std::abs(fLocalX) > 0.5f * rTemplate.fQuadFootprintX + kfBattleshipRadius || std::abs(fLocalY) > 0.5f * rTemplate.fQuadFootprintY + kfBattleshipRadius;
+					return std::abs(fLocalX) > 0.5f * rTemplate.fQuadFootprintX + kfIslandClearance || std::abs(fLocalY) > 0.5f * rTemplate.fQuadFootprintY + kfIslandClearance;
 				});
 				if (bClearOfIslands)
 				{

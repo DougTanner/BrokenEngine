@@ -372,20 +372,20 @@ void OmnisPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[maybe_
 		}
 #endif // BT_CLIENT
 
-		// Shield regeneration and pushes also run while transfer-locked. Terrain contact uses the sweep end's height.
+		// Shield regeneration and pushes also run while transfer-locked. Terrain push and contact use the sweep end's keel.
 		float fHeight = XMVectorGetZ(rFrame.interpolate.pOmnis->pVecPositions[i]);
 		RegenerateShield(deltaTime, shieldCooldown, kfOmniShield, kfOmniShieldRegeneration, fShield);
-		ApplyTerrainPush(rStaticData, vecPosition, kfOmniRadius, fHeight, kfPushMargin, vecVelocity);
+		ApplyTerrainPush(rStaticData, vecPosition, fHeight + kShipHitboxTypes[std::to_underlying(ShipType::kOmni)].fHullBottom, kfPushMargin, vecVelocity);
 		float fPositionCorrectionX = 0.0f;
 		ApplyPusherPush(rFrame, rFrame.interpolate.pOmnis->pPushers[i], fHeight, kfOmniMaximumPusherPushVelocity, vecVelocity, fPositionCorrectionX);
 		if (rPrevious.pLifecycleFlags[i] & engine::LifecycleFlags::kDying)
 		{
-			ResolveTerrainContact(rStaticData, {.eType = ShipType::kOmni, .iRow = i}, vecPosition, rFrame.interpolate.pOmnis->pVecPositions[i], kfOmniRadius, vecVelocity);
+			ResolveTerrainContact(rStaticData, {.eType = ShipType::kOmni, .iRow = i}, vecPosition, rFrame.interpolate.pOmnis->pVecPositions[i], vecVelocity);
 		}
 		else
 		{
 			float fIgnoredDeltaRotation = 0.0f;
-			ApplyTerrainBounce(rStaticData, {.eType = ShipType::kOmni, .iRow = i}, vecPosition, rFrame.interpolate.pOmnis->pVecPositions[i], rFrame.interpolate.pOmnis->pVecDirections[i], kfOmniRadius, deltaTime, fIgnoredDeltaRotation, vecVelocity);
+			ApplyTerrainBounce(rStaticData, {.eType = ShipType::kOmni, .iRow = i}, vecPosition, rFrame.interpolate.pOmnis->pVecPositions[i], rFrame.interpolate.pOmnis->pVecDirections[i], deltaTime, fIgnoredDeltaRotation, vecVelocity);
 		}
 		rFrame.interpolate.pOmnis->pVecPositions[i] = XMVectorSetX(rFrame.interpolate.pOmnis->pVecPositions[i], XMVectorGetX(rFrame.interpolate.pOmnis->pVecPositions[i]) + fPositionCorrectionX);
 		// Height changes step the position directly.

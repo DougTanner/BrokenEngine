@@ -118,7 +118,11 @@ heading turn in `ShipBehaviours` follows the
   Fighters).
 - Path queries and the terrain-contact start snap use the ship type's clearance
   tier graph (`ShipTypeClearanceTier`, looked up via `NavigationTierData`),
-  while `ComputeAiSteering` compares raw cell-elevation samples and
+  except that `ComputeNavigation` gives a fleet Battleship with escorting
+  Fighters (`HasEscortingFighters`) the escort tier (`ShipNavigationTier`) for
+  its routing, snaps, and cadence; an escort-tier query that finds no route
+  takes the own tier's path in the same call, storing nothing. Meanwhile
+  `ComputeAiSteering` compares raw cell-elevation samples and
   `ComputeTerrainAvoidance` compares weighted averages of raw cell elevations
   against their steering thresholds.
 - Path queries route Omnis and Battleships around large ships.
@@ -163,10 +167,12 @@ heading turn in `ShipBehaviours` follows the
   with no terrain rise and keep velocity Z at 0 (see
   `BattleshipsPostRender::Update` and `OmnisPostRender::Update` for the
   velocity-Z write order).
-- Ships taking horizontal terrain contact in PostRender Update sweep their disc
-  from the previous to the current Interpolate position against the cell's
-  elevation grid, blocked at the current position's height, and write the
-  resolved position back to the current Interpolate row. Live Omnis take
+- Ships taking horizontal terrain contact in PostRender Update sweep a disc of
+  their type's packed hull reach (`kShipHitboxTypes` `fHullReach`) from the
+  previous to the current Interpolate position against the cell's elevation
+  grid, blocked by terrain above the current position's keel, its height plus
+  the type's `fHullBottom`, and write the resolved position back to the current
+  Interpolate row; the escort tier never sizes contact. Live Omnis take
   terrain push, pusher push, and `ApplyTerrainBounce`; dying Omnis take
   terrain push, pusher push, and `ResolveTerrainContact` (sliding once); live
   Battleships and dying Fighters bounce via `ApplyTerrainBounce`; dying

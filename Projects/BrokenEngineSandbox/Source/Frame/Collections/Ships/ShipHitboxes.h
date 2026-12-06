@@ -17,16 +17,19 @@ struct ShipHitboxType
 {
 	// The model chunk each controller's hitbox is built from; each ship Render asserts its scene names the same model.
 	std::array<common::crc_t, kiShipControllerCount> models {};
-	float fGameplayRadius = 0.0f;
+	// The larger packed hull reach and the lower packed hull bottom of the two models: the navigation, terrain contact,
+	// and spawn size, and the keel's depth below the origin.
+	float fHullReach = 0.0f;
+	float fHullBottom = 0.0f;
 	float fPusherRadiusScale = 0.0f;
 };
 
 // Indexed by ShipType; models by ShipController, matching each type's Render model table.
 inline constexpr std::array<ShipHitboxType, kiShipTypeCount> kShipHitboxTypes
 {
-	ShipHitboxType {.models = {data::kModelsRavenStarConflictV2scenegltfMODELCrc, data::kModelsSpaceshipscenegltfMODELCrc}, .fGameplayRadius = kfFighterRadius, .fPusherRadiusScale = 1.5f},
-	ShipHitboxType {.models = {data::kModelsSpaceGliderGltfscenegltfMODELCrc, data::kModelsSpaceFighterscenegltfMODELCrc}, .fGameplayRadius = kfOmniRadius, .fPusherRadiusScale = 1.5f},
-	ShipHitboxType {.models = {data::kModelsBattleshipJesterz86scenegltfMODELCrc, data::kModelsSpaceBattleshipAquamarinescenegltfMODELCrc}, .fGameplayRadius = kfBattleshipRadius, .fPusherRadiusScale = 1.5f},
+	ShipHitboxType {.models = {data::kModelsRavenStarConflictV2scenegltfMODELCrc, data::kModelsSpaceshipscenegltfMODELCrc}, .fHullReach = std::max(data::kfModelsRavenStarConflictV2scenegltfMODELHullReach, data::kfModelsSpaceshipscenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsRavenStarConflictV2scenegltfMODELHullBottom, data::kfModelsSpaceshipscenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f},
+	ShipHitboxType {.models = {data::kModelsSpaceGliderGltfscenegltfMODELCrc, data::kModelsSpaceFighterscenegltfMODELCrc}, .fHullReach = std::max(data::kfModelsSpaceGliderGltfscenegltfMODELHullReach, data::kfModelsSpaceFighterscenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsSpaceGliderGltfscenegltfMODELHullBottom, data::kfModelsSpaceFighterscenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f},
+	ShipHitboxType {.models = {data::kModelsBattleshipJesterz86scenegltfMODELCrc, data::kModelsSpaceBattleshipAquamarinescenegltfMODELCrc}, .fHullReach = std::max(data::kfModelsBattleshipJesterz86scenegltfMODELHullReach, data::kfModelsSpaceBattleshipAquamarinescenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsBattleshipJesterz86scenegltfMODELHullBottom, data::kfModelsSpaceBattleshipAquamarinescenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f},
 };
 
 // One controller's shape at gameplay size, facing +X, centered on the ship, with z relative to its height.

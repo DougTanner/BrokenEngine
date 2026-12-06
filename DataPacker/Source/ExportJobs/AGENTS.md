@@ -330,6 +330,12 @@ that. The bake owns the outline's value checks — a hull or outline outside 3 t
 convexity check, or an outline without the origin fails the export — so runtime
 readers check only memory safety.
 
+The generated model header writes each model's hull reach, the largest
+horizontal origin distance over its hull vertices, and hull bottom, its lowest
+z, beside its CRC (`ExportModel::HullReach`, `HullBottom`). Both read the
+chunk's `ModelOutline`, so a cached model job yields them too; consumers use
+them as gameplay dimensions.
+
 Hardpoints pack into separate missile tube then fighter launch bay sections
 after the outline, each counted by the model header. Both sections use packed
 float3 position/direction pairs without kind tags, preserving each kind's

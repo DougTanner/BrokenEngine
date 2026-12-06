@@ -9,8 +9,8 @@ client skeletal rendering. Battleships mirror this collection
 - A fleet-controlled fighter in its flagship's cell steers by its fleet's
   stance (`../Ships/AGENTS.md` `## Fleet Coordination Invariants`): in escort
   it closes on and holds its own slot on the fleet's escort clock
-  (`../Ships/FleetCoordination.cpp`), a point `kfEscortDistance` from the
-  flagship. The fleet's non-dying Fighters in the cell's previous frame share
+  (`../Ships/FleetCoordination.cpp`), a point `kfEscortDistance`
+  (`../Ships/FleetCoordination.h`) from the flagship. The fleet's non-dying Fighters in the cell's previous frame share
   the circle evenly in global-ID order, and the clock turns clockwise once per
   `kiEscortLapTicks` as a pure function of the frame tick, never stored. It aims
   ahead of its slot along the slot's path under the escort tactic's own maximum

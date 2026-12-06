@@ -2,8 +2,9 @@
 
 Omnis are the armored, shielded ship type; fleet navigation, flagship identity,
 collision dimensions and the other shared ship rules are in
-[the shared ship policy](../Ships/AGENTS.md#ship-invariants). Terrain-push
-sizing derives from the shared omni radius.
+[the shared ship policy](../Ships/AGENTS.md#ship-invariants). The soft terrain
+push (`ApplyTerrainPush`) takes no radius and starts `kfPushMargin` below the
+Omni's keel.
 
 ## Behavior Invariants
 

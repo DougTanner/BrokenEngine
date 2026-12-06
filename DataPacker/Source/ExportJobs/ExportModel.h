@@ -20,6 +20,11 @@ public:
 
 	~ExportModel() override = default;
 
+	// The largest horizontal distance from the origin over the hull vertices, and the hull's lowest z, both read from
+	// the ModelOutline in the chunk bytes, which a fresh export and a cached chunk both hold. Valid after RunExport.
+	float HullReach() const;
+	float HullBottom() const;
+
 protected:
 
 	void Export() override;

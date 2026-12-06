@@ -119,15 +119,17 @@ void AvoidTerrain<ShipType::kBattleship>(Frame& rFrame, const Frame& rPreviousFr
 void XM_CALLCONV ApplyAcceleratedMovement(int64_t iNavigationDirection, FXMVECTOR vecAiDirection, std::chrono::duration<float> deltaTime, float fAccelerationMultiplier, float fDecayMultiplier, const AcceleratedMovementConstants& rConstants, XMVECTOR& rVecVelocity);
 void XM_CALLCONV ApplyHeadingMovement(FXMVECTOR vecDirection, ShipFlags_t flags, bool bAllowAcceleration, std::chrono::duration<float> deltaTime, const HeadingMovementConstants& rConstants, XMVECTOR& rVecVelocity);
 
-// Soft push away from terrain inside the band below fHeight that the radius and margin define; vecPosition supplies
-// only the XY of the terrain samples.
-void XM_CALLCONV ApplyTerrainPush(const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition, float fRadius, float fHeight, float fPushMargin, XMVECTOR& rVecVelocity);
-// Hard contact at the height of rVecPosition: rVecPosition slides along the terrain once. An overlapped start snaps on
-// the ship type's clearance-tier graph.
-void XM_CALLCONV ResolveTerrainContact(const engine::CellStaticData& rStaticData, ShipLocator self, FXMVECTOR vecPreviousPosition, XMVECTOR& rVecPosition, float fRadius, XMVECTOR& rVecVelocity);
-// Hard contact at the height of rVecPosition: rVecPosition stops at the terrain and the heading bounces off it. An
-// overlapped start snaps on the ship type's clearance-tier graph.
-void XM_CALLCONV ApplyTerrainBounce(const engine::CellStaticData& rStaticData, ShipLocator self, FXMVECTOR vecPreviousPosition, XMVECTOR& rVecPosition, FXMVECTOR vecDirection, float fRadius, std::chrono::duration<float> deltaTime, float& rfDeltaRotation, XMVECTOR& rVecVelocity);
+// Soft push away from terrain above the band start fPushMargin below fHeight; vecPosition supplies only the XY of the
+// terrain sample.
+void XM_CALLCONV ApplyTerrainPush(const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition, float fHeight, float fPushMargin, XMVECTOR& rVecVelocity);
+// Hard contact of the ship type's hull reach disc against terrain above the keel of rVecPosition, its height plus the
+// type's hull bottom: rVecPosition slides along the terrain once. An overlapped start snaps on the ship type's
+// clearance-tier graph.
+void XM_CALLCONV ResolveTerrainContact(const engine::CellStaticData& rStaticData, ShipLocator self, FXMVECTOR vecPreviousPosition, XMVECTOR& rVecPosition, XMVECTOR& rVecVelocity);
+// Hard contact of the ship type's hull reach disc against terrain above the keel of rVecPosition, its height plus the
+// type's hull bottom: rVecPosition stops at the terrain and the heading bounces off it. An overlapped start snaps on the
+// ship type's clearance-tier graph.
+void XM_CALLCONV ApplyTerrainBounce(const engine::CellStaticData& rStaticData, ShipLocator self, FXMVECTOR vecPreviousPosition, XMVECTOR& rVecPosition, FXMVECTOR vecDirection, std::chrono::duration<float> deltaTime, float& rfDeltaRotation, XMVECTOR& rVecVelocity);
 // Pusher flags for a ship row: always kTypeDefault, plus kTypeObstacle when its controller model is a navigation obstacle.
 [[nodiscard]] engine::PusherFlags_t ShipPusherFlags(ShipType eType, ShipController eController);
 // Pass the row's own pusher and current Interpolate height; adds to the caller-initialized rfPositionCorrectionX, applied after terrain resolution.

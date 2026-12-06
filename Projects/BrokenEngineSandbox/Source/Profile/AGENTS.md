@@ -23,8 +23,9 @@ game counter and timer rows.
   them; the FPS header reads the first for total frame time), the PostRender
   timers `kCpuTimerPostRenderCollide` (`Collision.cpp` times
   `Collision::Collide`) and `kCpuTimerPostRenderUpdateNavigationQuery`
-  (`NavQuery.cpp` times `NavQueryDirection` and, on the server, adds its A*
-  count), `kGameCpuCounterFirst`, the anchor the engine's compile-time check
+  (`NavQuery.cpp` times `NavQueryDirection` and the escort route query
+  `NavQueryRoute` and, on the server, adds their A* count),
+  `kGameCpuCounterFirst`, the anchor the engine's compile-time check
   uses to pin the start of the game counter range, and `kGameCpuCounterCount`,
   `kGameCpuTimerCount`, `kpGameCpuCounterNames`, and `kpGameCpuTimerNames`
   (`ProfileManager.cpp` sizes the row arrays and reads the names). Renaming

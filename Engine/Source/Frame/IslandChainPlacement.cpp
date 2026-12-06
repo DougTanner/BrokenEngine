@@ -453,12 +453,7 @@ static std::vector<std::vector<XMFLOAT2>> BuildRoutes(GridCoord region)
 
 static float HullRadius(const IslandTemplate& rTemplate)
 {
-	float fRadiusSquared = 0.0f;
-	for (const XMFLOAT2& rVertex : std::span(rTemplate.pf2ValidAreaVertices, static_cast<size_t>(rTemplate.iValidAreaVertexCount)))
-	{
-		fRadiusSquared = std::max(fRadiusSquared, rVertex.x * rVertex.x + rVertex.y * rVertex.y);
-	}
-	return std::sqrt(fRadiusSquared);
+	return common::HullRadius(std::span<const XMFLOAT2>(rTemplate.pf2ValidAreaVertices, static_cast<size_t>(rTemplate.iValidAreaVertexCount)));
 }
 
 static common::ConvexHull2D PoseHull(const IslandTemplate& rTemplate, XMFLOAT2 f2Position, float fRotation, std::vector<XMFLOAT2>& rScratch)

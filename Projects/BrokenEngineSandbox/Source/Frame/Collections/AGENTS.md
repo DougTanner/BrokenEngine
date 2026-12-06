@@ -61,8 +61,9 @@ is owned by DataPacker. Resolve the complete alignment matrix through
 `common::GetModelAlignment` before per-entity work and worker dispatch. Append
 scalar death scaling, the collection's pose rotations in their existing order,
 and world translation. Keep death scaling after alignment so authored offset
-shrinks with the model. Gameplay radii govern independent movement, terrain and
-navigation dimensions.
+shrinks with the model. Render scaling sizes no gameplay dimension: ship
+terrain contact, navigation, and spawning use the packed hull reach and bottom
+(`Ships/AGENTS.md` `## Ship Invariants`).
 
 ## Collections
 
