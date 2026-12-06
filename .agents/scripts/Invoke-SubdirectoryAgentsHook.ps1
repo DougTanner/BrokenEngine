@@ -3,8 +3,7 @@
 # ancestor subdirectory AGENTS.md files (excluding root AGENTS.md, Temp/, and
 # symlinks/reparse points) on file access, deduplicated via hook markers in the
 # active session transcript with zero OS-temp state.
-# Two lookups are not file access: a heading-only search, and a search for a
-# heading-or-tier alternation over Plan files only that reads no piped input.
+# A heading-only search is a lookup, not file access.
 # Also strips newly added UTF-8 BOMs from safe in-worktree .ps1/.psm1 files
 # outside Temp/ after paired non-error Antigravity edit_file/write_file calls.
 # Exit codes:
@@ -26,7 +25,6 @@ $script:GitStandaloneSwitches = @('-p', '--paginate', '-P', '--no-pager', '--bar
 	'--no-optional-locks', '--no-advice', '--literal-pathspecs', '--glob-pathspecs', '--noglob-pathspecs', '--icase-pathspecs')
 $script:StdoutRedirects = @('>', '>>', '1>', '1>>', '*>', '*>>')
 $script:HeadingPatternRegex = [regex]::new('^\^(?:#+(?:\+|\{0*[1-9]\d*(?:,\d*)?\})?|##+\{\d+(?:,\d*)?\})(?: |\\s\+?)$')
-$script:PlanFileRelPathRegex = [regex]::new('^(?:Projects/([^/]+)/)?Documents/Plans/[^/]+/[^/]+\.md$', [Text.RegularExpressions.RegexOptions]::IgnoreCase)
 $script:ApplyPatchHeaderRegex = [regex]::new('(?m)^\*\*\* (?:(?:Update|Add|Delete) File|Move to):\s*(.+?)\s*\r?$')
 $script:AgyFullReadRegex = [regex]::new('(?m)^Showing lines 1-(\d+) of \1\r?$')
 $script:AgyZeroExitRegex = [regex]::new('(?m)^Command exited with code 0\.\r?$')
@@ -54,36 +52,6 @@ function Test-IsAgentsFilePath([string] $ComparablePath) {
 	$slash = $ComparablePath.LastIndexOf('/')
 	$leaf = if ($slash -ge 0) { $ComparablePath.Substring($slash + 1) } else { $ComparablePath }
 	return $leaf.Equals('AGENTS.md', [StringComparison]::OrdinalIgnoreCase)
-}
-
-function Test-IsPlanFilePath([string] $ResolvedComparable, [string] $CwdComparable) {
-	if (-not (Test-UnderDirectory $ResolvedComparable $CwdComparable)) { return $false }
-	if (Test-IsAgentsFilePath $ResolvedComparable) { return $false }
-	$m = $script:PlanFileRelPathRegex.Match($ResolvedComparable.Substring($CwdComparable.Length + 1))
-	if (-not $m.Success) { return $false }
-	if ($m.Groups[1].Success) {
-		$projNative = (Join-Path ($CwdComparable.Replace('/', [IO.Path]::DirectorySeparatorChar)) (Join-Path 'Projects' $m.Groups[1].Value))
-		$gitPath = Join-Path $projNative '.git'
-		if (-not ([IO.Directory]::Exists($gitPath) -or [IO.File]::Exists($gitPath))) { return $false }
-	}
-	return $true
-}
-
-function Test-AreAllPlanFileTargets([Collections.Generic.List[string]] $RawPaths, [bool] $HasDynamicPath, [string] $CwdComparable) {
-	if ($HasDynamicPath -or $RawPaths.Count -eq 0) { return $false }
-	foreach ($raw in $RawPaths) {
-		if ([string]::IsNullOrWhiteSpace($raw) -or $raw.IndexOfAny([char[]]'*?[]') -ge 0) { return $false }
-		try {
-			$resolved = ConvertTo-ComparablePath $raw $CwdComparable
-			if (-not (Test-IsPlanFilePath $resolved $CwdComparable)) { return $false }
-			$native = $resolved.Replace('/', [IO.Path]::DirectorySeparatorChar)
-			if (-not [IO.File]::Exists($native)) { return $false }
-		}
-		catch {
-			return $false
-		}
-	}
-	return $true
 }
 
 function Add-MarkersFromText([string] $Text, [Collections.Generic.HashSet[string]] $Seen) {
@@ -472,25 +440,8 @@ function Get-PreservedMetadataIndices($Tokens, $Elements, [bool] $PreserveAll, [
 	return , $preserved
 }
 
-function Test-IsHeadingLookupPattern([string] $Pattern, $PathOperands, [bool] $HasDynamicPath, [string] $CwdComparable, [bool] $IsPiped) {
-	if ($script:HeadingPatternRegex.IsMatch($Pattern)) { return $true }
-	if ($IsPiped) { return $false }
-	$pipeIdx = $Pattern.IndexOf('|')
-	if ($pipeIdx -lt 0 -or $Pattern.IndexOf('|', $pipeIdx + 1) -ge 0) { return $false }
-	$left = $Pattern.Substring(0, $pipeIdx)
-	$right = $Pattern.Substring($pipeIdx + 1)
-	$isPlanHeadingAlternation = $false
-	if ($right.Equals('Tier', [StringComparison]::OrdinalIgnoreCase) -or
-		$right.Equals('Risk tier', [StringComparison]::OrdinalIgnoreCase) -or
-		$right.Equals('Expected Tier', [StringComparison]::OrdinalIgnoreCase)) {
-		$isPlanHeadingAlternation = $script:HeadingPatternRegex.IsMatch($left)
-	}
-	elseif ($left.Equals('Tier', [StringComparison]::OrdinalIgnoreCase) -or
-		$left.Equals('Expected Tier', [StringComparison]::OrdinalIgnoreCase)) {
-		$isPlanHeadingAlternation = $script:HeadingPatternRegex.IsMatch($right)
-	}
-	if (-not $isPlanHeadingAlternation) { return $false }
-	return Test-AreAllPlanFileTargets $PathOperands $HasDynamicPath $CwdComparable
+function Test-IsHeadingLookupPattern([string] $Pattern) {
+	return $script:HeadingPatternRegex.IsMatch($Pattern)
 }
 
 function Test-IsAgentScriptWord($Word, [string] $CwdComparable) {
@@ -580,7 +531,7 @@ function Test-IsMetadataLookupElement($El, [string] $CwdComparable) {
 		$hasMetadataOutputFlag = $false
 		$explicitPatternCount = 0
 		$patternValue = $null
-		$positionals = [Collections.Generic.List[object]]::new()
+		$firstPositional = $null
 
 		$metadataShortFlags = @('l', 'c')
 		$metadataLongFlags = if ($El.Name -eq 'rg') {
@@ -685,45 +636,34 @@ function Test-IsMetadataLookupElement($El, [string] $CwdComparable) {
 				}
 				continue
 			}
-			$positionals.Add($w)
+			if ($null -eq $firstPositional) { $firstPositional = $w }
 		}
 
 		if ($expectPattern -or $expectOtherValue) { return $false }
 		if ($hasMetadataOutputFlag) { return $true }
 		if ($explicitPatternCount -gt 1) { return $false }
-		$pathOperands = [Collections.Generic.List[string]]::new()
-		$hasDynamicPath = $false
-		$pathStart = 0
 		if ($explicitPatternCount -eq 1) {
 			$activePattern = $patternValue
 		}
 		else {
-			if ($positionals.Count -eq 0 -or $positionals[0].HasVariable -or $positionals[0].HasSubstitution) { return $false }
-			$activePattern = $positionals[0].Value
-			$pathStart = 1
+			if ($null -eq $firstPositional -or $firstPositional.HasVariable -or $firstPositional.HasSubstitution) { return $false }
+			$activePattern = $firstPositional.Value
 		}
-		for ($pi = $pathStart; $pi -lt $positionals.Count; $pi++) {
-			$pw = $positionals[$pi]
-			if ($pw.HasVariable -or $pw.HasSubstitution) { $hasDynamicPath = $true }
-			else { $pathOperands.Add($pw.Value) }
-		}
-		return Test-IsHeadingLookupPattern $activePattern $pathOperands $hasDynamicPath $CwdComparable ($El.PrecededBy -ceq '|')
+		return Test-IsHeadingLookupPattern $activePattern
 	}
 
 	# select-string / sls
 	if ($El.FollowedBy -ceq '(' -or $El.FollowedBy -ceq '{') { return $false }
 	if ($El.Words[$El.Words.Count - 1].View.EndsWith(',', [StringComparison]::Ordinal)) { return $false }
 	$expectPattern = $false
-	$expectPathValue = $false
 	$expectOtherValue = $false
 	$endOfFlags = $false
 	$patternCount = 0
 	$patternValue = $null
-	$pathOperands = [Collections.Generic.List[string]]::new()
-	$hasDynamicPath = $false
-	$positionals = [Collections.Generic.List[object]]::new()
-	$pathFlags = @('path', 'literalpath', 'lp', 'pspath')
-	$safeValueFlags = @('encoding', 'include', 'exclude', 'culture')
+	$firstPositional = $null
+	$firstPositionalNextStartsWithComma = $false
+	$lastPositionalView = ''
+	$safeValueFlags = @('path', 'literalpath', 'lp', 'pspath', 'encoding', 'include', 'exclude', 'culture')
 	$safeSwitchFlags = @('casesensitive', 'allmatches', 'list', 'quiet', 'raw', 'noemphasis')
 
 	for ($i = $El.CommandIndex + 1; $i -lt $El.Words.Count; $i++) {
@@ -737,17 +677,6 @@ function Test-IsMetadataLookupElement($El, [string] $CwdComparable) {
 			$patternCount++
 			$patternValue = $val
 			$expectPattern = $false
-			continue
-		}
-		if ($expectPathValue) {
-			if ($w.HasVariable -or $w.HasSubstitution) {
-				$hasDynamicPath = $true
-			}
-			else {
-				$pieces = Split-UnquotedCommaWord $w 0
-				foreach ($p in $pieces) { $pathOperands.Add($p) }
-			}
-			$expectPathValue = $w.View.EndsWith(',', [StringComparison]::Ordinal) -or $nextStartsWithComma
 			continue
 		}
 		if ($expectOtherValue) {
@@ -775,17 +704,6 @@ function Test-IsMetadataLookupElement($El, [string] $CwdComparable) {
 				}
 				continue
 			}
-			if ($pathFlags -contains $flag) {
-				if ($hasColon) {
-					$pieces = Split-UnquotedCommaWord $w ($val.IndexOf(':') + 1)
-					foreach ($p in $pieces) { $pathOperands.Add($p) }
-					$expectPathValue = $w.View.EndsWith(',', [StringComparison]::Ordinal) -or $nextStartsWithComma
-				}
-				else {
-					$expectPathValue = $true
-				}
-				continue
-			}
 			if ($safeValueFlags -contains $flag) {
 				if ($hasColon) {
 					$expectOtherValue = $w.View.EndsWith(',', [StringComparison]::Ordinal) -or $nextStartsWithComma
@@ -803,37 +721,26 @@ function Test-IsMetadataLookupElement($El, [string] $CwdComparable) {
 			}
 			return $false
 		}
-		$positionals.Add([pscustomobject]@{ Word = $w; NextStartsWithComma = $nextStartsWithComma })
+		if ($null -eq $firstPositional) {
+			$firstPositional = $w
+			$firstPositionalNextStartsWithComma = $nextStartsWithComma
+		}
+		$lastPositionalView = $w.View
 	}
 
-	if ($expectPattern -or $expectPathValue -or $expectOtherValue -or $patternCount -gt 1) { return $false }
-	$pathStart = 0
+	if ($expectPattern -or $expectOtherValue -or $patternCount -gt 1) { return $false }
 	if ($patternCount -eq 1) {
 		$activePattern = $patternValue
 	}
 	else {
-		if ($positionals.Count -eq 0) { return $false }
-		$p0 = $positionals[0]
-		if ($p0.Word.HasVariable -or $p0.Word.HasSubstitution -or $p0.Word.View.IndexOf(',') -ge 0 -or $p0.NextStartsWithComma) {
+		if ($null -eq $firstPositional) { return $false }
+		if ($firstPositional.HasVariable -or $firstPositional.HasSubstitution -or $firstPositional.View.IndexOf(',') -ge 0 -or $firstPositionalNextStartsWithComma) {
 			return $false
 		}
-		$activePattern = $p0.Word.Value
-		$pathStart = 1
+		$activePattern = $firstPositional.Value
 	}
-	for ($pi = $pathStart; $pi -lt $positionals.Count; $pi++) {
-		$pw = $positionals[$pi].Word
-		if ($pi -eq ($positionals.Count - 1) -and $pw.View.EndsWith(',', [StringComparison]::Ordinal)) {
-			return $false
-		}
-		if ($pw.HasVariable -or $pw.HasSubstitution) {
-			$hasDynamicPath = $true
-		}
-		else {
-			$pieces = Split-UnquotedCommaWord $pw 0
-			foreach ($p in $pieces) { $pathOperands.Add($p) }
-		}
-	}
-	return Test-IsHeadingLookupPattern $activePattern $pathOperands $hasDynamicPath $CwdComparable ($El.PrecededBy -ceq '|')
+	if ($lastPositionalView.EndsWith(',', [StringComparison]::Ordinal)) { return $false }
+	return Test-IsHeadingLookupPattern $activePattern
 }
 
 # True for a git diff element whose patch goes only to literal Temp/ paths that
