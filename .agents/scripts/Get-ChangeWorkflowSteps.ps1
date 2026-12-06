@@ -79,8 +79,9 @@
 #     only before a words round), then the -StartRound row after every printed row except /agent-harness, which it
 #     also waits for when the round runs /verify-acceptance.
 #     -StartRound freezes the round and prints its review rows and its close row, or, when the frozen diffs owe none,
-#     the done output with no ref moved. On a session branch it first refuses while the sync row would print, or while
-#     -Baseline does not resolve to the primary tip.
+#     the done output with no ref moved. On a session branch behind primary or a private project upstream it freezes
+#     nothing and prints the default run's output; on any other session branch it first refuses while -Baseline does
+#     not resolve to the primary tip.
 #   -CloseRound -RepositoryRoot -Head <the open round's snapshot> -Results '<key>=<severity>,...': one value per
 #     printed key, filled as the close row prints. The round's highest decides for every accepted finding of the
 #     round: Next is repeat on Critical or High, check on Medium or Low in an ordinary round, else done. It writes the
@@ -111,10 +112,9 @@
 #
 # Exit codes:
 #   0 - prints the rows
-#   2 - an inventory did not pass, -StartRound found an open round, a session behind primary or a private project upstream,
-#       or a -Baseline other than the primary tip, a freeze refused for a Git operation in progress or an unmerged path
-#       in the worktree or a private project clone, a -CloseRound refusal, or a failed compare-and-swap; one stderr line
-#       names it
+#   2 - an inventory did not pass, -StartRound found an open round or a -Baseline other than the primary tip, a freeze
+#       refused for a Git operation in progress or an unmerged path in the worktree or a private project clone, a
+#       -CloseRound refusal, or a failed compare-and-swap; one stderr line names it
 #   1 - unexpected error; one stderr line
 
 [CmdletBinding(DefaultParameterSetName = 'Rows')]
@@ -448,40 +448,41 @@ try {
 		$chain = Get-ReviewRoundState -RepositoryRoot $root -ChainOnly
 		if ($chain.Open) { Exit-Refused "round $($chain.Last.Number) is open; close it with the -CloseRound row a default run prints." }
 		$behind = Get-SessionBehind $root
-		if ($null -ne $behind) {
-			if ($behind.Reasons.Count -gt 0) { Exit-Refused "the session is behind: $($behind.Reasons -join '; '); run the sync row a default run prints." }
-			$resolvedBaseline = "$(& git -C $root rev-parse --verify --quiet "$Baseline^{commit}" 2>$null)".Trim()
-			if ($resolvedBaseline -cne $behind.PrimaryTip) { Exit-Refused "-Baseline '$Baseline' is not the session baseline, primary tip $($behind.PrimaryTip); rerun the default run with -Baseline $($behind.PrimaryTip)." }
+		if ($null -eq $behind -or $behind.Reasons.Count -eq 0) {
+			if ($null -ne $behind) {
+				$resolvedBaseline = "$(& git -C $root rev-parse --verify --quiet "$Baseline^{commit}" 2>$null)".Trim()
+				if ($resolvedBaseline -cne $behind.PrimaryTip) { Exit-Refused "-Baseline '$Baseline' is not the session baseline, primary tip $($behind.PrimaryTip); rerun the default run with -Baseline $($behind.PrimaryTip)." }
+			}
+			$engineOld = $chain.Tip
+			$parent = $null
+			if ($chain.Readable) { $parent = $chain.Last.Close.Commit }
+			else {
+				$parent = "$(& git -C $root rev-parse --verify 'HEAD^{commit}')".Trim()
+				if ($LASTEXITCODE -ne 0) { throw 'could not resolve HEAD.' }
+			}
+			$privateSnapshots = @(New-ReviewRoundPrivateProjectSnapshots $root $chain.Number)
+			$tree = New-ReviewRoundTree $root
+			# The diffs are taken against the frozen tree before its message, which names the owed keys, is final.
+			$provisional = New-ReviewRoundCommit $root $tree $parent (Format-ReviewRoundSnapshotMessage $chain.Number $Baseline 'code' 'ordinary' $Tier @() $privateSnapshots)
+			$state = Get-ReviewRoundState -RepositoryRoot $root -Chain $chain -Baseline $Baseline -Head $provisional -Tier $Tier -Landing:$Landing -FrozenPrivateProjects $privateSnapshots
+			if ($null -ne $state.Failure) { Exit-Refused $state.Failure }
+			if ($state.Plan.Done) { Exit-Printed ([string[]] (Get-DoneLines $state).ToArray()) }
+			$plan = $state.Plan
+			# The inventory's resolved baseline, the lowercase form the chain reader accepts.
+			$snapshot = New-ReviewRoundCommit $root $tree $parent (Format-ReviewRoundSnapshotMessage $chain.Number $plan.DB.baselineSha $plan.Phase $plan.Kind $Tier ([string[]] (@($plan.Keys) + @($plan.Carried))) $privateSnapshots)
+			foreach ($p in $privateSnapshots) {
+				if (-not (Update-ReviewRoundRef $p.Root $p.Commit $p.Old)) { Exit-Refused "the $($p.Name) clone's refs/worktree/review-rounds moved during the freeze; rerun -StartRound." }
+			}
+			if (-not (Update-ReviewRoundRef $root $snapshot $engineOld)) { Exit-Refused 'refs/worktree/review-rounds moved during the freeze; rerun -StartRound.' }
+			Exit-Printed ([string[]] (Get-RoundLines $plan $snapshot $privateSnapshots).ToArray())
 		}
-		$engineOld = $chain.Tip
-		$parent = $null
-		if ($chain.Readable) { $parent = $chain.Last.Close.Commit }
-		else {
-			$parent = "$(& git -C $root rev-parse --verify 'HEAD^{commit}')".Trim()
-			if ($LASTEXITCODE -ne 0) { throw 'could not resolve HEAD.' }
-		}
-		$privateSnapshots = @(New-ReviewRoundPrivateProjectSnapshots $root $chain.Number)
-		$tree = New-ReviewRoundTree $root
-		# The diffs are taken against the frozen tree before its message, which names the owed keys, is final.
-		$provisional = New-ReviewRoundCommit $root $tree $parent (Format-ReviewRoundSnapshotMessage $chain.Number $Baseline 'code' 'ordinary' $Tier @() $privateSnapshots)
-		$state = Get-ReviewRoundState -RepositoryRoot $root -Chain $chain -Baseline $Baseline -Head $provisional -Tier $Tier -Landing:$Landing -FrozenPrivateProjects $privateSnapshots
-		if ($null -ne $state.Failure) { Exit-Refused $state.Failure }
-		if ($state.Plan.Done) { Exit-Printed ([string[]] (Get-DoneLines $state).ToArray()) }
-		$plan = $state.Plan
-		# The inventory's resolved baseline, the lowercase form the chain reader accepts.
-		$snapshot = New-ReviewRoundCommit $root $tree $parent (Format-ReviewRoundSnapshotMessage $chain.Number $plan.DB.baselineSha $plan.Phase $plan.Kind $Tier ([string[]] (@($plan.Keys) + @($plan.Carried))) $privateSnapshots)
-		foreach ($p in $privateSnapshots) {
-			if (-not (Update-ReviewRoundRef $p.Root $p.Commit $p.Old)) { Exit-Refused "the $($p.Name) clone's refs/worktree/review-rounds moved during the freeze; rerun -StartRound." }
-		}
-		if (-not (Update-ReviewRoundRef $root $snapshot $engineOld)) { Exit-Refused 'refs/worktree/review-rounds moved during the freeze; rerun -StartRound.' }
-		Exit-Printed ([string[]] (Get-RoundLines $plan $snapshot $privateSnapshots).ToArray())
 	}
 
 	$state = Get-ReviewRoundState -RepositoryRoot $root -Baseline $Baseline -Tier $Tier -Landing:$Landing
 	if ($null -ne $state.Failure) { Exit-Refused $state.Failure }
 	if ($state.Open) { Exit-Printed ([string[]] (Get-RoundLines $state.Plan $state.Last.Snapshot @($state.Last.PrivateProjects.get_Values()) $openDispatch).ToArray()) }
 	if ($state.Plan.Done) { Exit-Printed ([string[]] (Get-DoneLines $state).ToArray()) }
-	$behind = Get-SessionBehind $root
+	if (-not $StartRound) { $behind = Get-SessionBehind $root }
 	if ($null -ne $behind -and $behind.Reasons.Count -gt 0) {
 		Exit-Printed ([string[]] (Format-Rows @(
 			@{ Step = $review; When = $true; Role = 'implementer'; Name = 'Repair-SessionForkPoint.ps1'; Mode = ''; After = @()

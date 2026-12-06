@@ -94,7 +94,9 @@ Dispatched per the Codex-bridge rule in
    ```
 
    `Invoke-Codex.ps1` `.NOTES` owns receipt, stdout, separator, and wait. Done
-   when the receipt returns.
+   when the receipt returns: for a launch or `-Wait` call the Claude Code host
+   moves to the background, in its completion notification or, when that lacks
+   the receipt or, on `completed`, the result, in one read of the task's output.
 4. After the original shell exits with `running`, use the actual run ID and
    resume with one call per receipt under step 3's wait rule. If the caller
    cannot see desktop worker records, run the wait from the same desktop
