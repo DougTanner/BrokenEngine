@@ -30,7 +30,7 @@ given tracked scheduler metadata as `Documents/Plans/AGENTS.md`
   reaches its third row.
 - Standing landing confirmation
   ([`../finalize-changes/SKILL.md`](../finalize-changes/SKILL.md)
-  `### Landing confirmation`) needs a follow-up Plan, `/save-plan` needs a
+  `### Landing recovery`) needs a follow-up Plan, `/save-plan` needs a
   companion Plan for saved-file gaps bare `/next-plan` will not pick up, or
   under [`change-workflow.md`](../../references/change-workflow.md) Review and
   resolve correctness main accepts a separable deferral or a back-out whose

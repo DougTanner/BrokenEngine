@@ -76,10 +76,10 @@ preparation dispatch recovers `primary.path-overlap` itself under
      this worker's own session configuration never overrides it. When the brief
      omits the field or gives `none`, the text ends with no trailer.
    - Only when the brief carries the `-RequireExportOutputsRewritten` switch
-     (`SKILL.md` `### Landing confirmation`), add it to the candidate-commit
+     (`SKILL.md` `### Landing recovery`), add it to the candidate-commit
      invocation. Return a `candidate.export-output-not-regenerated` block as a
      `BLOCKED` handoff carrying the script's message verbatim for main to route
-     per `SKILL.md` `### Landing confirmation`.
+     per `SKILL.md` `### Landing recovery`.
    - For each non-empty private project set, write
      `Temp/finalize-<Project>-commit-message.txt` describing only its changes
      and run `Invoke-FinalizePrivateProject.ps1 -Prepare -Project <Project>`
@@ -170,9 +170,9 @@ preparation dispatch recovers `primary.path-overlap` itself under
      substep, and full step 3 on the candidate diff (already-landed private
      project paths reconcile under step 3). Block if step 1 or `-Prepare`
      blocks; never block on non-PASS rows of that full step-3 table, which
-     continue through steps 6 and 8 for `SKILL.md` `### Landing confirmation`.
-     On direct `pass` while that table is still owed, run this sequence before
-     step 6.
+     continue through steps 6 and 8 for `SKILL.md`
+     `### Post-confirmation stops` `(d)`. On direct `pass` while that table is
+     still owed, run this sequence before step 6.
    - A candidate/session change still returns its changed bytes through normal
      review. Any later primary movement is handled by landing's existing bounded
      internal rebase and terminal result.
@@ -194,34 +194,47 @@ preparation dispatch recovers `primary.path-overlap` itself under
    - Do not run them: main handles them per `SKILL.md`
      `### Landing confirmation`.
    - Done when each line is filled (or `none`) or a blocker was returned.
-7. When `SKILL.md` `### Landing confirmation` requires a refreshed summary,
-   refill the launch line for the newly reviewed commit (or `none` per step 6)
-   and return it with the summary. Done when the line names that commit or
-   `none`.
-8. Assemble and return one handoff carrying the complete step-3 acceptance
-   table, the `SmartGit launch:` and any `<Project> SmartGit launch:` rows
-   holding the step-6 lines, `Plan files unblocked now:` carrying the field from
+7. When `SKILL.md` `### Landing confirmation` or `### Landing recovery`
+   requires a refreshed summary, refill the launch line for the newly reviewed
+   commit (or `none` per step 6) and return it with the summary. Done when the
+   line names that commit or `none`.
+8. Assemble and return one handoff carrying always inline the
+   `SmartGit launch:` and any `<Project> SmartGit launch:` rows holding the
+   step-6 lines, `Plan files unblocked now:` carrying the field from
    [`landing-acceptance-table.md`](landing-acceptance-table.md)
-   `## Executable Plan check` verbatim, and a landing summary.
-   - The summary carries `## Context`, outcome-focused `## What landed`, and
-     `## Landing`.
-   - `## What landed` names once each distinct landed change whose
+   `## Executable Plan check` verbatim, any pause warning
+   [`agenttools.md`](agenttools.md) requires (including a Plan-marker format
+   bump), and the `Landing summary:` rows.
+   - Cite under `Evidence`, in the overflow form of
+     [`subagent-handoff.md`](../../../references/subagent-handoff.md)
+     `## Handoffs`, one gitignored `Temp/` file whose `## Acceptance table`,
+     `## Context`, and `## Landing` sections hold the complete step-3 table and
+     the landing detail.
+   - Write each `Landing summary:` row as one short line in plain words, with
+     no repository jargon beyond the tokens `SKILL.md`
+     `### Post-confirmation stops` `(d)` needs.
+   - One row per distinct landed change whose
      [`landing-acceptance-table.md`](landing-acceptance-table.md) step-2 record
      carries a finding ID or user decision, stating every behavior it changes
      and those IDs or decisions, or `none`.
+   - One row for the changed-file count and kind, and one for the session
+     branch and `<primary-branch>` (`SKILL.md` `### Landing confirmation`).
+   - One row per non-PASS acceptance-table row: its criterion and status token,
+     plus `deferred` and its tracked Plan path for a deferral row, or a `/sweep`
+     owed mark; its evidence stays in the cited table.
+   - One row per private project: its name, commit, and changed-file count.
    - `## Landing` states the checked candidate parent and live primary (and,
      after harmless primary movement, that any internal rebase can land only a
      byte-identical patch).
-   - It also states both branches, objective decisions, changed-file count/kind,
-     each private project commit and its changed-file count or none, and the
-     exact remaining operation.
-   - Retain all existing summary fields and do not state
+   - It also states objective decisions, the exact remaining operation, and
+     the branch, file-count, and private-project facts of the rows above (or
+     `none` when no private project lands).
+   - In `## Landing`, retain all existing fields and do not state
      `Primary has not advanced.` when the live tip is newer.
-   - When [`agenttools.md`](agenttools.md) requires a pause warning (including a
-     Plan-marker format bump), include that warning in the handoff.
-   - Main decides launch, summary presentation, and pause `(d)` per `SKILL.md`
-     `### Landing confirmation`. That handoff is a terminal return: the worker
-     ends its turn with it as its final answer.
+   - Main decides launch and summary presentation per `SKILL.md`
+     `### Landing confirmation` and pause `(d)` per
+     `### Post-confirmation stops`. That handoff is a terminal return: the
+     worker ends its turn with it as its final answer.
    - The preparation dispatch changes nothing on primary, so a brief that says
      to stop before any primary change still ends with this summary, per
      `SKILL.md` `## Inputs`.
@@ -327,9 +340,9 @@ preparation dispatch recovers `primary.path-overlap` itself under
 - Postconfirmation engine `Invoke-FinalizeLanding.ps1` `recovery` or
   `review-round` result: prior landing arguments, baseline, expected tips, and
   acceptance table are invalid; confirmation authority, drift routing, and
-  receipt reuse follow `SKILL.md` `### Landing confirmation` and step 6, while
-  prior verification handoffs stay valid where their evidence still applies
-  under the
+  receipt reuse follow `SKILL.md` `### Landing confirmation`,
+  `### Landing recovery`, and step 6, while prior verification handoffs stay
+  valid where their evidence still applies under the
   [table rules](landing-acceptance-table.md#reviewed-diff-and-authorization).
   When `lock.released` is true, return for a fresh preparation worker entering
   at step 4 (`SKILL.md` `## Inputs`); otherwise retain the blocker and lease and
@@ -340,7 +353,7 @@ preparation dispatch recovers `primary.path-overlap` itself under
   hunk-resolution, export-output, binary-conflict, and abort rules in
   [`session-fork-point-repair.md`](../../../references/session-fork-point-repair.md#conflict-resolution),
   return the changed paths as step 3 states for a meaningful change, and follow
-  `SKILL.md` `### Landing confirmation`.
+  `SKILL.md` `### Landing recovery`.
 - Process died after primary advanced: for private projects, re-verify or
   acquire the landing lease and rerun
   `../scripts/Invoke-FinalizePrivateProject.ps1 -Land` with the full original
@@ -373,7 +386,7 @@ preparation dispatch recovers `primary.path-overlap` itself under
     handoff without asking (`## Rules`), naming changed regions and any
     `Build required` targets above (even without a meaning change), so main runs
     needed reviews, `/compile`, fix rounds, and `/create-follow-up-plans` when
-    `SKILL.md` `### Landing confirmation` requires, then dispatches fresh
+    `SKILL.md` `### Landing recovery` requires, then dispatches fresh
     preparation re-resolving tips, verified-candidate pair, and baseline per
     that `scripts.md` entry. Otherwise, read `verifiedCandidate.supplied` from
     the prior `Temp/finalize-approval-preparation-result.json` before
@@ -391,8 +404,8 @@ preparation dispatch recovers `primary.path-overlap` itself under
     `UNVERIFIED` owed rows and verified landing-table deferral rows
     ([`landing-acceptance-table.md`](landing-acceptance-table.md)
     `## Acceptance table`); those rows (continuing through steps 6 and 8 for
-    `SKILL.md` `### Landing confirmation` `(d)`) and full step-3 tables follow
-    step 5 after the step-4 recheck.
+    `SKILL.md` `### Post-confirmation stops` `(d)`) and full step-3 tables
+    follow step 5 after the step-4 recheck.
   - Any other exit leaving a rebase in progress (conflict): resolve under
     `Reconciliation conflict` and finish the rebase. When every conflict was a
     Plan metadata (`Documents/Plans/AGENTS.md`) `dependsOn` merge,

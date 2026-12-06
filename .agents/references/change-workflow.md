@@ -455,8 +455,8 @@ Main decides each finding once:
 
 Under standing confirmation (`/finalize-changes` `### Landing confirmation`),
 outside-repository reviewer questions (`### Delegation roles`) likewise route
-to `/create-follow-up-plans` while that section's continuation,
-fix-and-retest, and stop policy governs.
+to `/create-follow-up-plans` while that section's continuation and
+`/finalize-changes` `### Post-confirmation stops` govern.
 
 #### Step 7 — Apply the triggered cleanup
 

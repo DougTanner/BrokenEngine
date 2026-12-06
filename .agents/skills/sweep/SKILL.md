@@ -144,7 +144,7 @@ commit before landing.
     `/finalize-changes`. When `/finalize-changes` returns an
     `inventory.review-round-*` code (its recovery:
     [`/finalize-changes`](../finalize-changes/SKILL.md)
-    `### Landing confirmation`), rerun step 10, rerun this step's
+    `### Landing recovery`), rerun step 10, rerun this step's
     `-ReviewRound` (it freezes a further sweep round on the rebased branch),
     and redispatch `/finalize-changes`; report a `-ReviewRound` refusal to the
     user as a blocker. Once it lands, remove

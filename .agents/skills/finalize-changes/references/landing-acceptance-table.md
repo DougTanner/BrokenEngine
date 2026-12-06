@@ -65,8 +65,8 @@ carries `acceptanceSkeleton`: the rows this landing owes, each emitted
 
 ## Acceptance table
 
-Return one inline row per approved criterion, invariant, visible changed
-behavior, required check/review, and residual:
+Return one row per approved criterion, invariant, visible changed behavior,
+required check/review, and residual:
 
 `criterion | decisive check | PASS | FAIL | BLOCKED | UNVERIFIED | evidence`
 

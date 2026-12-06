@@ -76,8 +76,9 @@ One dispatch covers everything before confirmation: following the
 pre-confirmation workflow order in
 [`references/worker.md`](references/worker.md#steps), only once the
 primary-movement check reaches a usable terminal result does the worker return
-the completed table, SmartGit launch line, and landing summary in one handoff.
-Main follows [Landing confirmation](#landing-confirmation).
+one handoff carrying the SmartGit launch line and `Landing summary:` rows and
+citing the completed table. Main follows
+[Landing confirmation](#landing-confirmation).
 
 "Stop before any primary change" names the confirmation pause below, never an
 earlier stop.
@@ -101,19 +102,38 @@ lock/reconcile/sign-off/landing status, files changed during reconciliation, and
 or `none` (and likewise `<Project> SmartGit launch: none`) when
 standing-confirmation recovery kept the prior `v2` receipt valid — plus the
 `Plan files unblocked now:` field (format in
-[`landing-acceptance-table.md`](references/landing-acceptance-table.md#executable-plan-check)),
-with both launch and unblocked-plan fields present whenever the handoff carries
-a landing summary. Emit one final line beginning
-`SESSION COMPLETE` only when landing succeeded, the worktree is clean, every
-objective stage is complete or explicitly deferred to a named unclaimed Plan,
-and no claim is intentionally retained; a best-effort post-landing claim-delete
-failure (`Invoke-FinalizeLanding.ps1`) is reported as a residual and does not
-withhold `SESSION COMPLETE` because the landed Plan is already gone from
-primary and the stale machine-local claim expires or heals. Never emit
-`SESSION COMPLETE` for uncommitted, blocked, dirty, intentionally
-retained-claim, or still-active work, and main withholds it until verified
-post-landing promotion completes whenever
-`### Post-landing AgentTools promotion` triggers.
+[`landing-acceptance-table.md`](references/landing-acceptance-table.md#executable-plan-check))
+and the `Landing summary:` field, one row per landing-summary line main
+presents as is. A handoff carrying `Landing summary:` always holds inline the
+launch rows, `Plan files unblocked now:`, `Landing summary:`, and any
+[`agenttools.md`](references/agenttools.md) pause warning, and always cites the
+complete acceptance table and the landing detail under `Evidence` in the
+overflow form of `subagent-handoff.md` `## Handoffs`, never inline; main reads
+neither. Emit one final line beginning `SESSION COMPLETE` only when landing
+succeeded, the worktree is clean, every objective stage is complete or
+explicitly deferred to a named unclaimed Plan, and no claim is intentionally
+retained; a best-effort post-landing claim-delete failure
+(`Invoke-FinalizeLanding.ps1`) is reported as a residual and does not withhold
+`SESSION COMPLETE` because the landed Plan is already gone from primary and the
+stale machine-local claim expires or heals. Never emit `SESSION COMPLETE` for
+uncommitted, blocked, dirty, intentionally retained-claim, or still-active
+work, and main withholds it until verified post-landing promotion completes
+whenever `### Post-landing AgentTools promotion` triggers.
+
+Main reads only the sections below the return selects, bounded per
+[`subagent-reporting.md`](../../references/subagent-reporting.md)
+`## Pre-dispatch inventory and bounded reading`:
+
+- `### Landing confirmation` — a handoff carrying `Landing summary:`;
+- `### Landing recovery` — a non-`PASS` return without `Landing summary:` (a
+  blocked result, or a return carrying changed paths for review); that section
+  routes script codes and `disposition` values itself;
+- `### Post-confirmation stops`, which owns the `(d)` and `(e)` stops cited in
+  this file — also, for a `BLOCKED` return, and for a handoff whose
+  `Landing summary:` rows hold a non-PASS acceptance-table row or that carries
+  an `agenttools.md` pause warning;
+- `### Post-landing AgentTools promotion` — a landed handoff, when that
+  section's trigger applies.
 
 ### Landing confirmation
 
@@ -121,7 +141,7 @@ For each launch row (`SmartGit launch:`, omitted when private-project-only;
 `<Project> SmartGit launch:` when present): if `none`, skip
 `Show-FinalizeApprovalReview.ps1` and reuse its `v2` receipt; else run it
 verbatim (root AGENTS.md bundled-script rule). If every row is `none` under
-standing confirmation, `(d)` does not pause on the fresh acceptance table, and
+standing confirmation, `(d)` does not pause on the `Landing summary:` rows, and
 no unacknowledged [`agenttools.md`](references/agenttools.md) pause warning
 exists, skip the summary and land same-turn with the existing receipt(s).
 Otherwise — whenever main presents a summary, including a `(d)` pause, an
@@ -130,25 +150,22 @@ handoff — read `status`, `message`, and `manualCommand` from each fresh or
 reused `v2` receipt. Whenever the handoff carries an unacknowledged
 [`agenttools.md`](references/agenttools.md) pause warning, relay it to the user
 and wait for acknowledgment that peers have paused before the first advance
-(`(e)` below); that acknowledgment carries through recovery while the same pause
+(`(e)`); that acknowledgment carries through recovery while the same pause
 remains in effect. Between handoff and question main makes only these tool calls
 and those the handoff or
 [receipt contract](references/scripts.md#approval-review-receipt) requires;
 block on any unresolved receipt failure before presenting the summary.
 
-Main then presents the self-contained summary immediately before the question: a
-one-sentence change that names a superseded decision whenever the session record
-holds one, each review-driven or user-chosen change line from the handoff
-summary's `## What landed`, changed-file count and kind, session branch and the
-primary branch resolved as `<primary-branch>` below, the acceptance table's
-non-PASS rows if it has any, and the required line
-`**SmartGit review:** <status>` for `opened` and
+Main then presents the self-contained summary immediately before the question:
+its own one-sentence change that names a superseded decision whenever the
+session record holds one, then the handoff's `Landing summary:` rows as is, then
+the required line `**SmartGit review:** <status>` for `opened` and
 `**SmartGit review:** <status> — <manualCommand> — <message>` for `unavailable`
 and `failed`, filled from the fields just read — so the summary cannot be
 written before that receipt exists. When private project changes land, the
-summary also carries each project's changed-file count and the same review line,
-filled from its receipt. Write it in plain words the user can act on, with no
-repository jargon. Then ask exactly:
+summary also carries each project's same review line, filled from its receipt.
+Write main's sentence in plain words the user can act on, with no repository
+jargon. Then ask exactly:
 
 - `Confirm landing this change from <session-branch> onto primary branch <primary-branch>?`
 
@@ -208,8 +225,10 @@ or summary), dispatching landing same-turn unless `(d)` or an unacknowledged
 `(e)` pause warning pauses; standing confirmation survives recovery without
 re-asking or halting for non-blocking checks or user-judgment prompts
 (following the launch/summary routing above), unless a summary carries a
-`/sweep` `UNVERIFIED` owed row unaccepted under `(d)` below or an
-unacknowledged `(e)` pause warning, where main asks and waits.
+`/sweep` `UNVERIFIED` owed row unaccepted under `(d)` or an unacknowledged `(e)`
+pause warning, where main asks and waits.
+
+### Landing recovery
 
 Confirmation binds the reviewed diff, not commit hashes. A clean byte-identical
 post-confirmation rebase lands with no re-asking, re-review, or rebuild unless
@@ -234,16 +253,19 @@ bounded build/evidence recovery, and rerun preparation with it; stop if it still
 refuses. Under standing confirmation, recovery without a code-meaning change
 follows [`references/worker.md`](references/worker.md#steps) step 6 and
 [`## Recovery`](references/worker.md#recovery) for `v2` receipt eligibility and
-the launch/summary routing above. On a genuine code-meaning change
-(non-`dependsOn` conflict, export rebuild, fix round, `history.source-changed`
-edit, or standalone Plan rejection drift),
+the launch/summary routing in `### Landing confirmation`. On a genuine
+code-meaning change (non-`dependsOn` conflict, export rebuild, fix round,
+`history.source-changed` edit, or standalone Plan rejection drift),
 [`references/worker.md`](references/worker.md#recovery) triggers decide
 reviews/builds; byte drift alone files no follow-up Plan, while any remaining
 non-blocking user-check or user-judgment item files one via
 `/create-follow-up-plans` before preparation (ordinary residuals follow the
 Verify the acceptance table step's Leftovers rule; a Plan alone never
 re-triggers unrelated reviews/builds); then rerun preparation and the routing
-above (or separate confirmation for standalone Plan rejection).
+in `### Landing confirmation` (or separate confirmation for standalone Plan
+rejection).
+
+### Post-confirmation stops
 
 After confirmation, stop without landing (or completing a claim) only on: (a) a
 mechanical script, lock, lease, or receipt refusal (unproven

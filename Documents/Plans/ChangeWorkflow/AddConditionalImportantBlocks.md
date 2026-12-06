@@ -76,7 +76,7 @@ token growth stays minimal; add no new workflow or coding rules.
    - `### Landing confirmation` — standing-confirmation paragraph (lines
      198–212): wrap with
      `<important if="landing runs under standing confirmation or standalone Plan rejection">`.
-   - `### Landing confirmation` — post-confirmation stop-conditions paragraph
+   - `### Post-confirmation stops` — post-confirmation stop-conditions paragraph
      (lines 248–264): wrap with
      `<important if="a failure, conflict, or non-PASS row occurs after landing confirmation">`.
    - `### Post-landing AgentTools promotion` — body paragraph (lines 268–277,

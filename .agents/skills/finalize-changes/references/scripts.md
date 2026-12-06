@@ -282,7 +282,7 @@ as for any other blocked landing. `Invoke-FinalizePrivateProject.ps1 -Land`
 applies the same gate to every private project receipt and, when the engine pair
 is passed, to the engine receipt.
 
-During recovery ([`SKILL.md`](../SKILL.md#landing-confirmation)), a
+During recovery ([`SKILL.md`](../SKILL.md#landing-recovery)), a
 non-meaning-change rebase reuses the `v2` receipt only when
 `Test-FinalizeApprovalReviewReceipt` passes; a genuine meaning change reruns the
 review and overwrites the artifact.
