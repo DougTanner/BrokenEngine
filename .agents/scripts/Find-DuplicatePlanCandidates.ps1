@@ -2,10 +2,11 @@
 # `## In scope` sections name a path the Plan names. The caller judges them (.agents/references/duplicate-plan-check.md);
 # a listed item or a shared path is never itself a duplicate verdict. Read-only: it writes no file, ref, or index entry.
 #
-# Path mode (authoring) takes the Plan's paths, if any, in -Path. Landing mode (/finalize-changes) takes
-# -CandidateCommit and -PrimaryCommit, uses the candidate's sole parent as Baseline, and checks each engine Plan (.md
-# other than AGENTS.md under Documents/Plans) the candidate adds, with the paths its sections name at the candidate,
-# skipping every row at its own path: a Plan primary also added there blocks landing as a path overlap.
+# Path mode (authoring) takes the Plan's paths, if any, in -Path, and lists every live Plan except -CompletingPlan, if
+# given. Landing mode (/finalize-changes) takes -CandidateCommit and -PrimaryCommit, uses the candidate's sole parent as
+# Baseline, and checks each engine Plan (.md other than AGENTS.md under Documents/Plans) the candidate adds, with the
+# paths its sections name at the candidate, skipping every row at its own path: a Plan primary also added there blocks
+# landing as a path overlap.
 #
 # Input values and every backticked span without whitespace in those sections are trimmed, '\' becomes '/', and a
 # trailing ':<line>' or ':<line>-<line>' list is stripped; sharedPaths is the exact intersection of the two sets.
@@ -24,6 +25,7 @@
 param(
 	[Parameter(ParameterSetName = 'Path')][string[]] $Path,
 	[Parameter(ParameterSetName = 'Path')][string] $Baseline,
+	[Parameter(ParameterSetName = 'Path')][string] $CompletingPlan,
 	[Parameter(Mandatory, ParameterSetName = 'Landing')][string] $CandidateCommit,
 	[Parameter(ParameterSetName = 'Path')][Parameter(Mandatory, ParameterSetName = 'Landing')][string] $PrimaryCommit
 )
@@ -140,6 +142,7 @@ try {
 	}
 
 	if (-not $landing) {
+		[void] $plans.Remove((ConvertTo-CandidatePath $CompletingPlan))
 		$result.items = Get-CandidateItems $plans $inputPaths ''
 		$sharing = @($result.items | Where-Object { $_.sharedPaths.Count -ne 0 }).Count
 		Complete-Candidates 0 'pass' "$($result.items.Count) live Plan(s), $sharing sharing a named path as likely candidates to judge."

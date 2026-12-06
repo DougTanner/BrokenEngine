@@ -21,9 +21,8 @@ line numbers shift as other Plans edit these files.
    any backticked span without whitespace, path or not. Observed: running
    `Find-DuplicatePlanCandidates.ps1 -Path 'param'` passes and reports three
    live Plans "sharing a named path", each matched only by the identifier
-   `param` (`ExcludeCompletingPlanInDuplicateCheckScript.md`,
-   `PreserveFullGaea2ValidatorEnvelope.md`,
-   `SweepStaticCheckClassification.md`, all under
+   `param` (among them `PreserveFullGaea2ValidatorEnvelope.md` and
+   `SweepStaticCheckClassification.md`, under
    `Documents/Plans/ChangeWorkflow/`).
 2. Reference intro (progressive-disclosure finding, Medium). The paragraph
    under `# Duplicate Plan Check` in `duplicate-plan-check.md` repeats what the
@@ -117,8 +116,7 @@ reference owns the judgment and sync rules.
 
 - Any script behavior: span extraction, normalization, the result JSON shape
   and field names, parameters, and landing mode.
-- The completing-Plan exclusion, owned by
-  `Documents/Plans/ChangeWorkflow/ExcludeCompletingPlanInDuplicateCheckScript.md`.
+- The completing-Plan exclusion, the script's `-CompletingPlan` parameter.
 - `/save-plan` merging a duplicate proposal, owned by
   `Documents/Plans/ChangeWorkflow/MergeDuplicateProposalsInSavePlan.md`. If that
   Plan has already rewritten step 7 without the restated sentence, item 4 needs
@@ -150,6 +148,3 @@ reference owns the judgment and sync rules.
   no behavior, signature, or invariant change (`.agents/references/risk-tiers.md`).
 - No determinism/CRC, serialization, `.pack`, replay, wire, affinity,
   threading, shader, build, or live-verification exposure.
-- Shares the script header and the reference with
-  `ExcludeCompletingPlanInDuplicateCheckScript.md`, on different sentences;
-  either can land first, so no `dependsOn` is needed.

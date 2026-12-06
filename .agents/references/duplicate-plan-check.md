@@ -10,14 +10,14 @@ From the session worktree root, pass the paths the Plan's `## Critical files`
 and `## In scope` name, or will name, omitting `-Path` when there are none:
 
 ```powershell
-pwsh -NoProfile -NonInteractive -Command "& '.agents/scripts/Find-DuplicatePlanCandidates.ps1' -Path '<path>','...'"
+pwsh -NoProfile -NonInteractive -Command "& '.agents/scripts/Find-DuplicatePlanCandidates.ps1' -Path '<path>','...' -CompletingPlan '<completing Plan path>'"
 ```
 
 The script's header comment owns its arguments and result contract; when a run
 fails, stop and report its `message`. Search every listed item by symbols,
 paths, root-cause terms, outcome, and `## Coordination`, and judge each item
-with non-empty `sharedPaths` and each match, excluding any completing
-`/next-plan` Plan
+with non-empty `sharedPaths` and each match. Pass `-CompletingPlan` only for a
+completing `/next-plan` Plan
 ([`claim-results.md`](../skills/next-plan/references/claim-results.md#claim-exit-result-fields)).
 
 ## Duplicate judgment
