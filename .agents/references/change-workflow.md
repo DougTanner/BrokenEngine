@@ -278,7 +278,8 @@ Tier 3, `/external-grill-plan` rounds until the plan is decision-complete, with
 plan snapshot.
 
 Read each dispatched Step 3 skill's `## Inputs` per `subagent-reporting.md`
-`## Pre-dispatch inventory and bounded reading`.
+`## Pre-dispatch inventory and bounded reading`. On a non-Codex host, apply the
+Codex-bridge rule in `### Delegation roles` to each Step 3 review dispatch.
 
 - `reviewer` runs `/plan-audit` — Tier 2+; Tier 1 skips it.
 - fresh `reviewer` runs `/plan-simplicity-review` on the same plan snapshot —

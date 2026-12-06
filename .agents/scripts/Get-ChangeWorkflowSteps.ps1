@@ -174,7 +174,7 @@ $reviewRows = [ordered]@{
 	'/repo-code-review' = @{ Step = $review; Role = 'fresh reviewer'; Mode = ''; First = 'changed C++' }
 	'/comment-review' = @{ Step = $review; Role = 'mechanic'; Mode = ''; First = 'changed C++ and GLSL' }
 	'/glsl-review' = @{ Step = $review; Role = 'fresh reviewer'; Mode = ''; First = 'changed shaders' }
-	'/coherence-review' = @{ Step = $review; Role = 'fresh reviewer'; Mode = 'coherence mode'; First = 'changed non-C++ artifacts' }
+	'/coherence-review' = @{ Step = $review; Role = 'fresh reviewer'; Mode = 'coherence mode'; First = "every -CoherenceOnly inventory entry's roundReviewPaths" }
 	'/adversarial-review' = @{ Step = $review; Role = 'reviewer'; Mode = ''; First = "every inventory entry's roundReviewPaths" }
 	'/external-skill-creator' = @{ Step = $cleanup; Role = 'fresh reviewer'; Mode = 'validate mode'; First = 'the changed package at Path' }
 	'/progressive-disclosure-review' = @{ Step = $cleanup; Role = 'fresh reviewer'; Mode = ''; First = 'changed instruction docs' }

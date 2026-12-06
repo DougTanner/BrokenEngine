@@ -49,8 +49,9 @@ cleanup, and Verify the acceptance table steps in that one dispatch.
   (`/verify-acceptance` among them when the list names it), each check reading
   its first-pass scope.
 
-The reviewer runs this region inventory on native and bridge runs (`-Head` for
-a committed head; `-UntrackedPath`/`-IncludeUntracked` from `Scope`):
+The reviewer runs this region inventory, reviewing only each entry's
+`roundReviewPaths` whatever the brief names, on native and bridge runs (`-Head`
+for a committed head; `-UntrackedPath`/`-IncludeUntracked` from `Scope`):
 
 ```powershell
 pwsh -NoProfile -NonInteractive -Command 'Import-Module ./.agents/scripts/SessionChangeInventory.psm1; Get-SessionChangeInventory -RepositoryRoot (Get-Location).Path -Baseline <baseline SHA> -Regions -CoherenceOnly|Select-Object status,privateProjects,counts,entries,regions|ConvertTo-Json -Depth 5'

@@ -33,8 +33,9 @@ authorization pass runs. Also require the authorization source: either the
 approved plan's exact in-scope and out-of-scope text or an explicit list of the
 authorizing user instructions, plus the execution card when one exists.
 
-The reviewer runs this region inventory on native and bridge runs (`-Head` for
-a committed head; `-UntrackedPath` or `-IncludeUntracked` from `Scope`):
+The reviewer runs this region inventory, reviewing no `plan`-class entry
+whatever the brief names, on native and bridge runs (`-Head` for a committed
+head; `-UntrackedPath` or `-IncludeUntracked` from `Scope`):
 
 ```powershell
 pwsh -NoProfile -NonInteractive -Command 'Import-Module ./.agents/scripts/SessionChangeInventory.psm1; Get-SessionChangeInventory -RepositoryRoot (Get-Location).Path -Baseline <baseline SHA> -Regions|Select-Object status,privateProjects,entries,regions|ConvertTo-Json -Depth 5'

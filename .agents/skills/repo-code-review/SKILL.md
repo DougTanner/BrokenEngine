@@ -50,9 +50,10 @@ pwsh -NoProfile -NonInteractive -Command 'Import-Module ./.agents/scripts/Sessio
 
 Require inventory `status` `pass`; otherwise return `BLOCKED` without rebuilding
 the diff. Select only entries whose `class` is `cpp` or `dual-language-header`
-with their matching `regions` — those script class rules alone decide which `.h`
-files are GLSL-only (never restate them), and every `dual-language-header` entry
-routes to both this C++ review and `/glsl-review`.
+with their matching `regions`, whatever the brief names — those script class
+rules alone decide which `.h` files are GLSL-only (never restate them), and
+every `dual-language-header` entry routes to both this C++ review and
+`/glsl-review`.
 
 Return `BLOCKED` when the session baseline, inventory, diff boundary, intent, or
 invariants are missing or moving. Do not reconstruct them from a mutable merge
