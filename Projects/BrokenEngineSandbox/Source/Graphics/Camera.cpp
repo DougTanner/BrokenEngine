@@ -19,9 +19,9 @@ Camera::Camera()
 	ApplyPose(true);
 }
 
-// StorePose, ApplyPose, ResetMenuPose, and SunAngle are game-agnostic apart from the menu pose constants
-// (kVecMenuIslandCenter, kVecMenuCameraOffset, kfMenuCameraFraming): a future project may want them moved into shared
-// engine code, depending on its requirements.
+// StorePose, ResetMenuPose, and SunAngle are game-agnostic apart from the menu pose constants (kVecMenuIslandCenter,
+// kVecMenuCameraOffset, kfMenuCameraFraming); ApplyPose also clears the tracked owned-entity identifier when leaving
+// the menu.
 void Camera::StorePose(bool bMainMenu)
 {
 	if (!bMainMenu)
@@ -42,6 +42,8 @@ void Camera::ApplyPose(bool bMainMenu)
 	if (!bMainMenu)
 	{
 		RestoreFraming(mfGameFraming);
+		// Forgetting the tracked identity makes leaving the menu count as a focus change.
+		mLastTrackedOwnedEntityIdentifier = {};
 		return;
 	}
 
@@ -70,6 +72,8 @@ engine::CameraTarget Camera::PullTarget(const engine::FrameInterpolateBase& rFra
 	engine::GlobalId focusedOwnedEntityIdentifier = gpGame->ClientOwnedEntityIdentifier();
 	if (focusedOwnedEntityIdentifier.iValue == 0)
 	{
+		// Forgetting the tracked identity makes reacquiring focus, even on the same GlobalId, count as a focus change.
+		mLastTrackedOwnedEntityIdentifier = {};
 		return engine::CameraTarget::Direct(XMVectorAdd(kVecMenuIslandCenter, kVecMenuCameraOffset));
 	}
 
@@ -91,13 +95,14 @@ engine::CameraTarget Camera::PullTarget(const engine::FrameInterpolateBase& rFra
 			XMVECTOR vecLocalPosition = ShipPosition(*pShipInterpolate, *optionalOwnedEntity);
 			XMVECTOR vecOwnedEntityPosition = engine::Rebase(pShipInterpolate->renderBasis, vecLocalPosition);
 
-			if (focusedOwnedEntityIdentifier != mLastTrackedOwnedEntityIdentifier)
+			bool bTargetChanged = focusedOwnedEntityIdentifier != mLastTrackedOwnedEntityIdentifier;
+			if (bTargetChanged)
 			{
 				LOG(kGraphics, kVerbose, "Camera NowTracking GlobalId: {} Coord: ({},{}) Type: {} Row: {}", focusedOwnedEntityIdentifier, coordinate.iQ, coordinate.iR, ShipTypeName(optionalOwnedEntity->eType), optionalOwnedEntity->iRow);
 				mLastTrackedOwnedEntityIdentifier = focusedOwnedEntityIdentifier;
 			}
 
-			return engine::CameraTarget::Tracked(vecOwnedEntityPosition, mVecVisualErrorOffset);
+			return engine::CameraTarget::Tracked(vecOwnedEntityPosition, mVecVisualErrorOffset, bTargetChanged);
 		}
 	}
 

@@ -15,12 +15,7 @@ namespace engine
 constexpr float kfFramingPerWheelTick = 0.1f;
 constexpr float kfFramingBlendDuration = 0.35f;
 
-constexpr float kfCameraPositionBlend = 8.0f;
-// The blend alone stalls a rounding step short of a still target; snapping makes it land exactly. Sized for a 1:1 time ratio.
-constexpr float kfCameraChaseSnapDistance = 0.01f;
-constexpr float kfJumpDistanceThreshold = 50.0f;
 constexpr float kfJumpDuration = 2.0f;
-constexpr float kfJumpCancelThreshold = 5.0f;
 
 static void UpdateTexelFramingReference(float fLiveFraming, float fContractionMetersPerSecond, float fDeltaTime, float& rfReferenceFraming)
 {
@@ -92,32 +87,33 @@ static XMFLOAT4 TiltedFootprint(float fTilt, bool bOrthographic, float fEyeDista
 	return f4Footprint;
 }
 
-CameraTarget::CameraTarget(Kind eKind, XMVECTOR vecPosition, XMVECTOR vecVisualOffset)
+CameraTarget::CameraTarget(Kind eKind, XMVECTOR vecPosition, XMVECTOR vecVisualOffset, bool bTargetChanged)
 : meKind(eKind)
 , mVecPosition(vecPosition)
 , mVecVisualOffset(vecVisualOffset)
+, mbTargetChanged(bTargetChanged)
 {
 }
 
 CameraTarget CameraTarget::Direct(FXMVECTOR vecPosition)
 {
-	return CameraTarget(Kind::kDirect, vecPosition, XMVectorZero());
+	return CameraTarget(Kind::kDirect, vecPosition, XMVectorZero(), false);
 }
 
-CameraTarget CameraTarget::Tracked(FXMVECTOR vecRawPosition, FXMVECTOR vecVisualOffset)
+CameraTarget CameraTarget::Tracked(FXMVECTOR vecRawPosition, FXMVECTOR vecVisualOffset, bool bTargetChanged)
 {
-	return CameraTarget(Kind::kTracked, vecRawPosition, vecVisualOffset);
+	return CameraTarget(Kind::kTracked, vecRawPosition, vecVisualOffset, bTargetChanged);
 }
 
 CameraTarget CameraTarget::Extrapolate()
 {
-	return CameraTarget(Kind::kExtrapolate, XMVectorZero(), XMVectorZero());
+	return CameraTarget(Kind::kExtrapolate, XMVectorZero(), XMVectorZero(), false);
 }
 
 CameraBase::CameraBase(const CameraSetup& rCameraSetup)
 : common::Singleton<CameraBase>(gpCamera, this)
 {
-	// Match the Direct menu target's base height so the opening pose needs no chase-blend ease.
+	// Match the Direct menu target's base height.
 	mVecPosition = XMVectorSetZ(rCameraSetup.vecInitialPosition, game::kfBaseHeightMeters);
 }
 
@@ -133,10 +129,7 @@ void CameraBase::DiscardTrackingCaches()
 	mVecLastKnownTargetPosition = {};
 	mVecLastKnownTargetVelocity = {};
 	mfLastKnownTargetTime = 0.0f;
-	mVecJumpStartPosition = {};
-	mVecPreviousTargetPosition = {};
-	mfJumpStartTime = 0.0f;
-	mbJumping = false;
+	mfJumpEndTime = 0.0f;
 	if (meObserverState == ObserverState::kAwaitingReturn)
 	{
 		meObserverState = ObserverState::kFollowing;
@@ -149,7 +142,7 @@ void CameraBase::SetObserverMode(bool bEnabled)
 	if (bEnabled)
 	{
 		meObserverState = ObserverState::kObserving;
-		mbJumping = false;
+		mfJumpEndTime = 0.0f;
 	}
 	else if (meObserverState == ObserverState::kObserving)
 	{
@@ -351,14 +344,11 @@ void CameraBase::ShiftToRenderedCell(GridCoord cameraCoordinate)
 	XMVECTOR vecShift = XMVectorSet(previousBasis.f2Offset.x, previousBasis.f2Offset.y, 0.0f, 0.0f);
 	mBasisCoordinate = cameraCoordinate;
 
-	// A step of any distance moves the whole cached set by the same cell-centre offset. Both flight endpoints shift
-	// together, so the smoothstep parameter and the elapsed jump clock are untouched and the flight stays monotonic
-	// across the boundary.
+	// A step of any distance moves the whole cached set by the same cell-centre offset. The jump offset is a
+	// displacement, not a position, so a shift leaves it and mfJumpEndTime unchanged.
 	mVecPosition = XMVectorAdd(mVecPosition, vecShift);
 	mVecEyePosition = XMVectorAdd(mVecEyePosition, vecShift);
 	mVecWaterEyePosition = XMVectorAdd(mVecWaterEyePosition, vecShift);
-	mVecJumpStartPosition = XMVectorAdd(mVecJumpStartPosition, vecShift);
-	mVecPreviousTargetPosition = XMVectorAdd(mVecPreviousTargetPosition, vecShift);
 	mVecLastKnownTargetPosition = XMVectorAdd(mVecLastKnownTargetPosition, vecShift);
 	if (mOptionalSubscriptionCenter.has_value())
 	{
@@ -370,7 +360,7 @@ void CameraBase::ShiftToRenderedCell(GridCoord cameraCoordinate)
 void CameraBase::Update(const FrameInterpolateBase& rFrameInterpolate, float fDeltaTime, float fSunDeltaTime, bool bMainMenuFrame, const CameraTarget& rPulledTarget, std::optional<XMVECTOR> optionalSubscriptionCenter)
 {
 	// fDeltaTime is the sim-scaled render delta the engine just measured: wall delta multiplied by the active time
-	// ratio (equal to wall time at ratio 1.0). Driving camera blend, shake decay, and mfTime off the same source
+	// ratio (equal to wall time at ratio 1.0). Driving shake decay and mfTime off the same source
 	// keeps the camera in sync with the interpolated target across vsync misses; otherwise different deltas would
 	// produce visible relative stutter at high zoom.
 	mfTime += fDeltaTime;
@@ -413,7 +403,7 @@ void CameraBase::Update(const FrameInterpolateBase& rFrameInterpolate, float fDe
 	if (meObserverState == ObserverState::kObserving && !bMainMenuFrame)
 	{
 		bFreeCameraActive = true;
-		mbJumping = false;
+		mfJumpEndTime = 0.0f;
 	}
 	else if constexpr (kbFreeCamera)
 	{
@@ -423,8 +413,7 @@ void CameraBase::Update(const FrameInterpolateBase& rFrameInterpolate, float fDe
 			XMVECTOR vecMove = XMVectorSet(mCameraInput.f2Move.x, mCameraInput.f2Move.y, 0.0f, 0.0f);
 			static constexpr float kfFreeCameraSpeed = 200.0f;
 			mVecPosition = XMVectorAdd(mVecPosition, XMVectorScale(vecMove, kfFreeCameraSpeed * fDeltaTime));
-			mVecPreviousTargetPosition = mVecPosition;
-			mbJumping = false;
+			mfJumpEndTime = 0.0f;
 		}
 	}
 
@@ -439,24 +428,24 @@ void CameraBase::Update(const FrameInterpolateBase& rFrameInterpolate, float fDe
 		}
 		if (meObserverState != ObserverState::kAwaitingReturn)
 		{
-			// Until the first tracked target after DiscardTrackingCaches the position holds; that target sets it, no jump.
-			// Leaving Observer mode always resumes through UpdatePosition from the panned pose.
-			bool bHolding = mfLastKnownTargetTime == 0.0f && !bReturningFromObserver;
+			// After DiscardTrackingCaches the position holds against non-Tracked targets until a Tracked target or a
+			// return from Observer mode ends the hold. That Tracked target is placed directly, or, when flagged, jumps
+			// from the held position; a return from Observer mode jumps from the panned pose.
+			bool bHolding = mfLastKnownTargetTime == 0.0f && !bReturningFromObserver && rPulledTarget.meKind != CameraTarget::Kind::kTracked;
 			XMVECTOR vecTargetPosition = ResolveTarget(rPulledTarget);
-			if (bReturningFromObserver && mfLastKnownTargetTime == 0.0f)
+			if (bReturningFromObserver)
 			{
-				mVecLastKnownTargetPosition = vecTargetPosition;
+				// Focus may have changed while Observer mode ignored the pulled target, so velocity restarts at zero.
 				mVecLastKnownTargetVelocity = {};
-				mfLastKnownTargetTime = mfTime;
+				if (mfLastKnownTargetTime == 0.0f)
+				{
+					mVecLastKnownTargetPosition = vecTargetPosition;
+					mfLastKnownTargetTime = mfTime;
+				}
 			}
 			if (!bHolding)
 			{
-				UpdatePosition(vecTargetPosition, fDeltaTime);
-			}
-			else if (rPulledTarget.meKind == CameraTarget::Kind::kTracked)
-			{
-				mVecPosition = vecTargetPosition;
-				mVecPreviousTargetPosition = vecTargetPosition;
+				UpdatePosition(vecTargetPosition, bReturningFromObserver || rPulledTarget.mbTargetChanged);
 			}
 		}
 	}
@@ -505,8 +494,13 @@ XMVECTOR CameraBase::ResolveTarget(const CameraTarget& rCameraTarget)
 	}
 
 	// Compute velocity from position delta using sim-scaled render time. The raw tracked position feeds the velocity
-	// and last-known state; the reconciliation offset is added only to the returned target.
-	if (mfLastKnownTargetTime > 0.0f && mfTime > mfLastKnownTargetTime)
+	// and last-known state; the reconciliation offset is added only to the returned target. A flagged target restarts
+	// the velocity at zero, since the last-known position belongs to the previous entity.
+	if (rCameraTarget.mbTargetChanged)
+	{
+		mVecLastKnownTargetVelocity = {};
+	}
+	else if (mfLastKnownTargetTime > 0.0f && mfTime > mfLastKnownTargetTime)
 	{
 		float fElapsedTime = mfTime - mfLastKnownTargetTime;
 		mVecLastKnownTargetVelocity = XMVectorScale(XMVectorSubtract(rCameraTarget.mVecPosition, mVecLastKnownTargetPosition), 1.0f / fElapsedTime);
@@ -517,61 +511,25 @@ XMVECTOR CameraBase::ResolveTarget(const CameraTarget& rCameraTarget)
 	return XMVectorAdd(rCameraTarget.mVecPosition, rCameraTarget.mVecVisualOffset);
 }
 
-void CameraBase::UpdatePosition(FXMVECTOR vecTargetPosition, float fDeltaTime)
+void CameraBase::UpdatePosition(FXMVECTOR vecTargetPosition, bool bStartJump)
 {
-	// Detect target switch during jump: target jumped far from where it was last frame
-	float fDistanceToTarget = XMVectorGetX(XMVector2Length(XMVectorSubtract(vecTargetPosition, mVecPosition)));
-	float fTargetShift = XMVectorGetX(XMVector2Length(XMVectorSubtract(vecTargetPosition, mVecPreviousTargetPosition)));
-	if (mbJumping)
+	// Outside a jump the look-at sits on the target. A jump decays its starting offset from the moving target to zero
+	// by smoothstep over kfJumpDuration; a new start measures the offset from the current look-at.
+	if (bStartJump)
 	{
-		if (fTargetShift > kfJumpDistanceThreshold)
-		{
-			mVecJumpStartPosition = mVecPosition;
-			mfJumpStartTime = mfTime;
-		}
-	}
-	else if (fDistanceToTarget > kfJumpDistanceThreshold)
-	{
-		mbJumping = true;
-		mVecJumpStartPosition = mVecPosition;
-		mfJumpStartTime = mfTime;
+		mVecJumpOffset = XMVectorSubtract(mVecPosition, vecTargetPosition);
+		mfJumpEndTime = mfTime + kfJumpDuration;
 	}
 
-	if (mbJumping)
+	if (mfTime < mfJumpEndTime)
 	{
-		if (fDistanceToTarget < kfJumpCancelThreshold)
-		{
-			mbJumping = false;
-		}
-		else
-		{
-			float fElapsed = mfTime - mfJumpStartTime;
-			if (fElapsed >= kfJumpDuration)
-			{
-				mbJumping = false;
-				mVecPosition = vecTargetPosition;
-			}
-			else
-			{
-				float fParameter = Smoothstep(fElapsed / kfJumpDuration);
-				mVecPosition = XMVectorLerp(mVecJumpStartPosition, vecTargetPosition, fParameter);
-			}
-		}
+		float fRemaining = Smoothstep((mfJumpEndTime - mfTime) / kfJumpDuration);
+		mVecPosition = XMVectorMultiplyAdd(XMVectorReplicate(fRemaining), mVecJumpOffset, vecTargetPosition);
 	}
-
-	if (!mbJumping)
+	else
 	{
-		// Scale chase rate linearly with framing: slow/loose when zoomed in (close-up view stays calm), fast/tight when zoomed out (stays responsive).
-		float fAdaptiveBlend = kfCameraPositionBlend * (mfCameraFraming / kfCameraFramingDefault);
-		float fBlend = std::clamp(fDeltaTime * fAdaptiveBlend, 0.0f, 1.0f);
-		mVecPosition = XMVectorMultiplyAdd(XMVectorReplicate(fBlend), vecTargetPosition, XMVectorMultiply(XMVectorReplicate(1.0f - fBlend), mVecPosition));
-		if (XMVectorGetX(XMVector3Length(XMVectorSubtract(vecTargetPosition, mVecPosition))) < kfCameraChaseSnapDistance)
-		{
-			mVecPosition = vecTargetPosition;
-		}
+		mVecPosition = vecTargetPosition;
 	}
-
-	mVecPreviousTargetPosition = vecTargetPosition;
 }
 
 void CameraBase::UpdateFraming()

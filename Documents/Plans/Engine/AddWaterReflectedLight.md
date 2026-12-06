@@ -140,7 +140,7 @@ Choices below are the author's recommendations with their rationale unless the
    Amount 0 is the off switch.
 8. Comments and docs: drop "reflected ray" from the `f4WaterEyePosition`
    comment (`ShaderMainLayout.h:15-16`) and the `mVecWaterEyePosition` comment
-   (`CameraBase.h:119-121`); in `Water/AGENTS.md` `## Lighting Contracts`, make
+   (`CameraBase.h:122-124`); in `Water/AGENTS.md` `## Lighting Contracts`, make
    the smallest edits to the view-dependent bullet (the reflected ray follows
    the true eye) and the lighting-samples bullet (directional and ambient both
    at `BaseHeightPosition`, plus the reflected light's single ambient read).

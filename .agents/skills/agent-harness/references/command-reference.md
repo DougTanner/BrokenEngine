@@ -175,11 +175,9 @@ when that window must be observed or clicked.
   `{"path","width","height"}` — the saved file and its pixel dimensions, never
   image bytes. Requires `kbScreenshots`. To check that two captures match, take
   both with `format` `png` and `maxWidth` 0 and compare the files with
-  `Get-FileHash`; equal hashes are matching frames. A paused comparison
-  requires a 1:1 time ratio (server `timescale` at 1/1), because at a slower
-  ratio the camera chase does not settle. Take captures until two consecutive
-  hashes match before comparing, since the camera and textures can still be
-  settling after a load.
+  `Get-FileHash`; equal hashes are matching frames. Take captures until two
+  consecutive hashes match before comparing, since the camera and textures can
+  still be settling after a load.
 - `renderdoc_capture`: `{"frames"?:1}`; `frames` is `1..8`. Triggers RenderDoc
   capture(s) of the next presented frame(s) and returns
   `{"paths":[absolute .rdc paths]}`. Requires a client launched with

@@ -42,7 +42,9 @@ class CameraTarget
 public:
 
 	static CameraTarget Direct(FXMVECTOR vecPosition);
-	static CameraTarget Tracked(FXMVECTOR vecRawPosition, FXMVECTOR vecVisualOffset);
+	// bTargetChanged is set on the host's first Tracked target after the host changes or drops the target it tracked;
+	// the camera then jumps however close the target is.
+	static CameraTarget Tracked(FXMVECTOR vecRawPosition, FXMVECTOR vecVisualOffset, bool bTargetChanged);
 	static CameraTarget Extrapolate();
 
 private:
@@ -54,11 +56,12 @@ private:
 		kExtrapolate,
 	};
 
-	CameraTarget(Kind eKind, XMVECTOR vecPosition, XMVECTOR vecVisualOffset);
+	CameraTarget(Kind eKind, XMVECTOR vecPosition, XMVECTOR vecVisualOffset, bool bTargetChanged);
 
 	Kind meKind {};
 	XMVECTOR mVecPosition {};
 	XMVECTOR mVecVisualOffset {};
+	bool mbTargetChanged = false;
 
 	friend class CameraBase;
 };
@@ -148,7 +151,7 @@ public:
 
 	float mfTime = 0.0f;
 
-	// The world framing: wheel-driven and saved, it sets the chase rate, audio, and the cell loaded area. The view reads
+	// The world framing: wheel-driven and saved, it sets audio and the cell loaded area. The view reads
 	// RenderFraming().
 	float mfCameraFraming = kfCameraFramingInitial;
 	float mfCameraFramingTarget = kfCameraFramingInitial;
@@ -156,10 +159,8 @@ public:
 	XMVECTOR mVecLastKnownTargetVelocity {};
 	float mfLastKnownTargetTime = 0.0f;
 
-	XMVECTOR mVecJumpStartPosition {};
-	XMVECTOR mVecPreviousTargetPosition {};
-	float mfJumpStartTime = 0.0f;
-	bool mbJumping = false;
+	XMVECTOR mVecJumpOffset {};
+	float mfJumpEndTime = 0.0f;
 
 	float mfFramingStart = 0.0f;
 	float mfFramingStartVelocity = 0.0f;
@@ -251,7 +252,7 @@ private:
 
 	void ShiftToRenderedCell(GridCoord cameraCoordinate);
 	XMVECTOR ResolveTarget(const CameraTarget& rCameraTarget);
-	void UpdatePosition(FXMVECTOR vecTargetPosition, float fDeltaTime);
+	void UpdatePosition(FXMVECTOR vecTargetPosition, bool bStartJump);
 	void UpdateFraming();
 	void UpdateFramingOverride();
 	void RestartOverrideEase(bool bReversing, float fPreviousEnd, float fBlendDuration);

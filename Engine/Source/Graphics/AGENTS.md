@@ -112,7 +112,7 @@ contracts, while Objects (`Objects/AGENTS.md`) own individual RAII handles.
 
 - `engine::CameraBase` (`CameraBase.h`) owns the whole generic camera: matrices,
   world/screen projection, visible-area LOD, grid-snapped render extents, and
-  the display-rate update — target resolution, jump/chase, Hermite zoom,
+  the display-rate update — target resolution, jump, Hermite zoom,
   texel-framing references, shake, and sun angle. `CameraBase` also holds the
   world-space model sun rotation, identity unless the host writes it. It affects
   only the model direction after Normal Tilt; world lighting and shadow products
@@ -130,11 +130,12 @@ contracts, while Objects (`Objects/AGENTS.md`) own individual RAII handles.
   offset, client render state outside the CRC: `AddVisualErrorOffset`
   accumulates it, and the update decays it after `PullTarget` has read it. A
   tracked target's raw position updates the tracking velocity and last-known
-  position; the offset is added only to the resolved target. The engine places
-  the initial position and Direct targets at the base height
+  position (`CameraBase::ResolveTarget` and `CameraBase::Update` own when the
+  velocity restarts); the offset is added only to the resolved target. The
+  engine places the initial position and Direct targets at the base height
   (`game::kfBaseHeightMeters`). Tracked and extrapolated targets retain their
-  full height through the chase, raising the look-at and eye together without
-  changing tilt or framing.
+  full height, raising the look-at and eye together without changing tilt or
+  framing.
 - Camera position, easing, shake, and visual timers advance from the sim-scaled
   render delta the caller passes to `CameraBase::Update` (wall delta multiplied
   by the active time ratio; equal to wall time at ratio 1.0). Sun angle advances
@@ -149,22 +150,23 @@ contracts, while Objects (`Objects/AGENTS.md`) own individual RAII handles.
   clamping movement to confirmed active subscribed cells and shifting
   `mBasisCoordinate` across allowed neighbors; `CameraBase::Update` owns
   rebasing and return-to-tracking transitions.
-- Long-distance target changes use a bounded smoothstep jump that may re-anchor
-  from the current position; normal tracking tightens with framing. The cell
-  loaded area (`mf4CellLoadedArea`) evaluates the world framing's ground
-  footprint around `mOptionalSubscriptionCenter` at that center's height, and
-  stays empty when no subscription center is supplied;
-  `mbPreviousCellLoadedAreaValid` stays clear. Until the
-  first tracked target after a session reset or a server load
-  (`DiscardTrackingCaches`) the position holds, and that target sets it
-  directly, with no jump. Mouse-wheel input updates a persisted, clamped framing
-  target, with framing and velocity re-anchored while scrolling so repeated
-  input stays smooth; the gameplay zoom ceiling is not a texel-grid boundary. A
-  host may override the rendered framing with its own eased target and release
-  it back to the world framing; the wheel is ignored while an override is
-  active. Damage-driven shake decays here; after the update,
-  `RenderInterpolation::UpdateCamera` sets controller vibration from the
-  decayed shake.
+- Outside a jump the look-at sits exactly on the resolved target; a flagged
+  `CameraTarget::Tracked` target and a return from Observer mode each start a
+  jump, whose offset decays onto the moving target
+  (`CameraBase::UpdatePosition`). The cell loaded area (`mf4CellLoadedArea`)
+  evaluates the world framing's ground footprint around
+  `mOptionalSubscriptionCenter` at that center's height, and stays empty when
+  no subscription center is supplied; `mbPreviousCellLoadedAreaValid` stays
+  clear. After a session reset or a server load (`DiscardTrackingCaches`) the
+  position holds until a target ends the hold; `CameraBase::Update` owns which
+  targets end it and when a jump follows.
+  Mouse-wheel input updates a persisted, clamped framing target, with framing
+  and velocity re-anchored while scrolling so repeated input stays smooth; the
+  gameplay zoom ceiling is not a texel-grid boundary. A host may override the
+  rendered framing with its own eased target and release it back to the world
+  framing; the wheel is ignored while an override is active. Damage-driven
+  shake decays here; after the update, `RenderInterpolation::UpdateCamera` sets
+  controller vibration from the decayed shake.
 - The camera works entirely in the local frame of the cell it is rendering,
   building its presentation basis with `MakeRenderBasis` (`CameraBase.h`). The
   rebasing rule every client conversion point follows is in Frame
@@ -186,8 +188,8 @@ contracts, while Objects (`Objects/AGENTS.md`) own individual RAII handles.
   never the eye distance: the render readers — view, projection, visible areas,
   LOD, zoom buckets, texel references, height-lerped render tunables — read
   `RenderFraming()`, the override while one is active and otherwise the world
-  framing `mfCameraFraming`; the chase rate, audio blends, the saved zoom, and
-  the cell loaded area (`mf4CellLoadedArea`) read the world framing. The cell
+  framing `mfCameraFraming`; audio blends, the saved zoom, and the cell loaded
+  area (`mf4CellLoadedArea`) read the world framing. The cell
   loaded area, not the visible areas, decides which cells load. Camera tilt
   orbits the eye about the look-at around world X, tilt 0 straight down and
   positive tilt moving the eye south so the view looks north. Perspective uses

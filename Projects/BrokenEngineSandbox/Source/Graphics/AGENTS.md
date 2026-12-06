@@ -3,7 +3,7 @@
 Client-only `game::Camera` is the only concrete camera and is `final`.
 `engine::CameraBase` (`../../../../Engine/Source/Graphics/CameraBase.h`) owns
 everything generic — the display-rate update, matrices, visible-area snapping,
-LOD latching, texel-grid references, zoom, jump/chase, shake, sun angle, and the
+LOD latching, texel-grid references, zoom, jump, shake, sun angle, and the
 `engine::gpCamera` global. This layer supplies only game policy.
 
 ## Game Policy
@@ -15,8 +15,10 @@ LOD latching, texel-grid references, zoom, jump/chase, shake, sun angle, and the
   canonical menu pose (`CameraTarget::Direct`) for the main menu or an invalid
   client owned entity, the raw focused owned-entity position paired with the
   inherited visual-error offset (`CameraTarget::Tracked`), or
-  `CameraTarget::Extrapolate` after the missing-owned-entity diagnostic. Menu
-  target constants stay game-owned.
+  `CameraTarget::Extrapolate` after the missing-owned-entity diagnostic. The
+  Tracked value's flag (`CameraTarget::Tracked`) marks a focus change: a
+  different owned entity, leaving the menu, or regaining a valid client owned
+  entity. Menu target constants stay game-owned.
 - Owned-entity focus (`Camera::PullTarget`) resolves the focused entity
   (`Game::ClientOwnedEntityIdentifier`) into the camera basis
   (`engine::Rebase`), surviving spawn and transfer (`PullTarget` owns the
