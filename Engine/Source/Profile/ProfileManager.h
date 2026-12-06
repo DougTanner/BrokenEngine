@@ -297,7 +297,6 @@ enum BootTimers : int64_t
 		kBootTimerWaitForDataFile,
 #if defined(BT_CLIENT)
 		kBootTimerWaitForTexturesFile,
-		kBootTimerWaitForPriorityTextures,
 		kBootTimerWaitForIslands,
 		kBootTimerVulkan,
 			kBootTimerInstanceManager,
@@ -312,9 +311,10 @@ enum BootTimers : int64_t
 #if defined(BT_CLIENT)
 			kBootTimerTextureManager,
 				kBootTimerTextureUpload,
-				kModelTexturesGeneration,
+			kModelTexturesGeneration,
+			kBootTimerWaitForPriorityTextures,
 			kBootTimerRecordCommandBuffers,
-			kBootTimerRenderPresent,
+		kBootTimerRenderPresent,
 #endif // BT_CLIENT
 
 	kBootTimerCount
@@ -327,7 +327,6 @@ inline constexpr std::string_view kpBootTimerNames[]
 	"    Wait for data file",
 #if defined(BT_CLIENT)
 	"    Wait for textures file",
-	"    Wait for priority textures",
 	"    Wait for priority islands",
 	"    Vulkan",
 	"      InstanceManager",
@@ -342,9 +341,10 @@ inline constexpr std::string_view kpBootTimerNames[]
 #if defined(BT_CLIENT)
 	"      TextureManager",
 	"          TextureUpload",
-	"          Pbr textures",
+	"      Pbr textures",
+	"      Wait for priority textures",
 	"      Record command buffers",
-	"      Render present",
+	"    Render present",
 #endif // BT_CLIENT
 };
 static_assert(std::size(kpBootTimerNames) == static_cast<size_t>(kBootTimerCount));

@@ -97,7 +97,7 @@ Classification: Tier 1 | Tier 2 | Tier 3 — trigger, with repository-path:line 
 Candidate zero: <`Mechanism` through `Pays off when` rows per `.agents/skills/plan-alternatives/SKILL.md` `## Handoff`; `Mechanism` obeys the `/plan-alternatives` brief exclusions in `.agents/references/change-workflow.md` `#### Step 2 — Prepare and explore alternatives` and names neither the plan file nor its `Temp/` snapshot; `none` when no plan was prepared>
 Pre-edit checks: <id-or-position> — <executor> — <build and Local form, or none> — <step-3 | defer-step-4 (<reason>)> [— changed] | none
 Harness checks: no | yes — <required /compile targets, configurations, and game project when relevant>
-Approval summary: <two single-line rows (`What does this plan do: <text>` and `Why this is good for the codebase: <text>`), never `unchanged`; `none` when no plan was prepared>
+Approval summary: <`unchanged` from a card update that changed neither section; otherwise two single-line rows (`What does this plan do: <text>` and `Why this is good for the codebase: <text>`); `none` when no plan was prepared>
 ```
 
 `Pre-edit checks` lists each active-stage `before the first edit` check in card

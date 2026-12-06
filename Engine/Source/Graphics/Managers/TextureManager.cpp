@@ -207,8 +207,6 @@ void TextureManager::InitializeBootTextures()
 
 	gpProfileManager->BootStop(kModelTexturesGeneration);
 
-	gpFileManager->mpPackChunks->mLoader.RequestChunkLoad(kPriorityTextures, LoadPriority::kRealtime);
-
 	// Replay every registered lighting-texture request: registration runs once at startup, after the first Graphics
 	// construction, so without this a full recreate would strand these textures on the white placeholder forever (the
 	// set is still empty on that first boot, making this a no-op). One batched call rather than a per-CRC
@@ -219,6 +217,9 @@ void TextureManager::InitializeBootTextures()
 		common::gpThreadLocal->mWorkbuffer.PushBack<common::crc_t>(crc);
 	}
 	gpFileManager->mpPackChunks->mLoader.RequestChunkLoad(common::gpThreadLocal->mWorkbuffer.Span<common::crc_t>(), LoadPriority::kRealtime);
+
+	ScopedBootTimer scopedBootTimer(kBootTimerWaitForPriorityTextures);
+	WaitForTextures(kPriorityTextures);
 }
 
 TextureManager::~TextureManager()

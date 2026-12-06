@@ -197,19 +197,20 @@ The `argument-hint` value selects the Plan:
 ### Implementation approval
 
 Preparation and claim do not require approval. Before implementation that no
-earlier user choice approved (below), present only `Approval summary` from the
-latest card-emitting `planner` handoff (without reading `## Execution card`),
-plus a `### Plan review changes` section listing each change the Plan review
-step made to the approach being approved, or `none`, plus a
-`### User decisions needed` section when any decision is unresolved, listing
-each one with its options, trade-offs, and a recommendation; the alternatives
-the `/plan-alternatives` presentation already showed are not presented again,
-and the full Plan and card stay in the snapshot for the reviews and are not
-presented. On a `tierN` run whose preparation `Classification`, or a later
-card-update tier-change `Residuals` row, gives tier M other than N, the run
-continues at tier M, and before implementation `### User decisions needed`
-lists each new `You asked for Tier N; this Plan is Tier M.` with the options
-proceed at Tier M (recommended) or defer the Plan
+earlier user choice approved (below), present only `Approval summary`
+(`/prepare-change` `## Handoff`) from the latest card-emitting `planner`
+handoff whose summary is not `unchanged` (without reading
+`## Execution card`), plus a `### Plan review changes` section listing each
+change the Plan review step made to the approach being approved, or `none`,
+plus a `### User decisions needed` section when any decision is unresolved,
+listing each one with its options, trade-offs, and a recommendation; neither
+the alternatives the `/plan-alternatives` presentation already showed nor the
+full Plan and card (kept in the snapshot for the reviews) are presented. On a
+`tierN` run whose preparation `Classification`, or a later card-update
+tier-change `Residuals` row, gives tier M other than N, the run continues at
+tier M and `### User decisions needed` lists each new `You asked for Tier N;
+this Plan is Tier M.` with the options proceed at Tier M (recommended) or
+defer the Plan
 ([claim-exceptions.md](references/claim-exceptions.md) `## Deferral`); the
 metadata `tier` is not rewritten.
 Deliver that presentation per the `### User Interaction` rules in

@@ -326,10 +326,6 @@ static int64_t MainThread(HINSTANCE hinstance)
 
 	gpProfileManager->BootStop(kBootTimerVulkan);
 
-	gpProfileManager->BootStart(kBootTimerWaitForPriorityTextures);
-	gpTextureManager->WaitForTextures(TextureManager::kPriorityTextures);
-	gpProfileManager->BootStop(kBootTimerWaitForPriorityTextures);
-
 	{
 		// Heap: emplace_back allocates the boot origin entry.
 		ScopedSuppressAllocationTracking suppress;
@@ -479,7 +475,6 @@ static int64_t MainThread(HINSTANCE hinstance)
 					ScopedSuppressAllocationTracking suppress;
 					pGraphics.reset();
 					pGraphics = std::make_unique<Graphics>(hinstance, sHwnd);
-					gpTextureManager->WaitForTextures(TextureManager::kPriorityTextures);
 				}
 			}
 

@@ -93,10 +93,10 @@ order, frame-phase order, or phase participation changes.
 - Effective fullscreen resolves in one fixed order: the agent runtime override,
   then `--windowed WxH` forces windowed, then the saved `gFullscreen`
   preference. None of the three writes the saved preference.
-- Client startup waits for terrain elevation before renderer construction and
-  for priority textures after it, before the first render, then renders once per
-  framebuffer before showing the window; an iteration is skipped, not retried,
-  while a swapchain recreate is pending.
+- Client startup waits for terrain elevation before renderer construction
+  (priority textures: `Graphics/Managers/AGENTS.md` `### TextureManager`), then
+  renders once per framebuffer before showing the window; an iteration is
+  skipped, not retried, while a swapchain recreate is pending.
 - `wWinMain` installs the main thread's `ThreadLocal` through
   `ThreadLocal::Entry` around `ProcessMain`, so it spans launch-option parsing,
   crash handling, and teardown.

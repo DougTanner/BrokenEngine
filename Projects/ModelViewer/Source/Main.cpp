@@ -245,7 +245,6 @@ int RunModelViewer(HINSTANCE hinstance)
 	engine::RegisterEngineTweakSections();
 	auto pGraphics = std::make_unique<engine::Graphics>(hinstance, hwnd);
 	auto pCamera = std::make_unique<Camera>();
-	engine::gpTextureManager->WaitForTextures(engine::TextureManager::kPriorityTextures);
 	for (int64_t i = 0, iCount = std::ssize(engine::gpCommandBufferManager->mPerFramebufferCommandBuffers); i < iCount; ++i)
 	{
 		pApplication->Render();

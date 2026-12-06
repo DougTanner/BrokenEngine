@@ -250,7 +250,8 @@ bounded per-frame adoption path after a load request. Non-indirect pipelines
 request at creation, indirect pipelines defer until their first positive
 instance write or, for a model pipeline, a world-hidden frame's
 `RequestTextures` hook, priority textures (including the effect types'
-textures) request at boot, and `InitializeBootTextures` replays every
+textures) are waited for in `InitializeBootTextures`, so a new `Graphics` holds
+them when its construction returns, and `InitializeBootTextures` replays every
 registered lighting-texture CRC so a device recreation does not strand them on
 the placeholder.
 
