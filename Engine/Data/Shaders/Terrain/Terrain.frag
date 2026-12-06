@@ -36,7 +36,6 @@ layout (set = 1, binding = 18) uniform sampler2D objectShadowsTextureSampler;
 // binding 19 is owned by Terrain.vert (AxisAlignedQuadLayout instance buffer).
 layout (set = 1, binding = 20) uniform sampler2D masksTextureSamplers[kiMaxIslands];
 layout (set = 1, binding = kiTerrainBindingOwnHeightmap) uniform sampler2D ownHeightmapSamplers[kiMaxIslands];
-layout (set = 1, binding = kiTerrainBindingNoise) uniform sampler2D noiseTextureSampler;
 
 // Input
 layout (location = 0) in vec2 f2InVisibleAreaTexcoord;
@@ -47,6 +46,38 @@ layout (location = 4) in vec2 f2InIslandLocalPosition;
 
 // Output
 layout (location = 0) out vec4 f4OutColor;
+
+// Tilts f3Normal toward a decoded detail normal at fWeight, its Z kept positive.
+vec3 ApplyWeightedTerrainNormal(vec3 f3Normal, vec3 f3DetailNormal, float fWeight)
+{
+	return TiltNormal(f3Normal, vec3(f3DetailNormal.xy * fWeight, max(mix(1.0f, f3DetailNormal.z, min(fWeight, 1.0f)), kfEpsilon)));
+}
+
+// Applies a grass or soil detail layer at fWeight: albedo modulation of f3Color around layer.f3MeanColor and a weighted
+// detail-normal tilt of f3Normal, both reads sharing one PatchTriangle seeded with uiPatchSeed when bPatchEnabled.
+// Callers test the weight and blends first so an inactive layer skips loading its uniform struct.
+void ApplyTerrainDetailLayer(TerrainDetailLayerLayout layer, float fWeight, uint32_t uiPatchSeed, bool bPatchEnabled, vec2 f2LocalGradX, vec2 f2LocalGradY, inout vec3 f3Color, inout vec3 f3Normal)
+{
+	PatchTriangle patchTriangle;
+	if (bPatchEnabled)
+	{
+		patchTriangle = MakeLocalPatchTriangle(f2InIslandLocalPosition, layer.fDetailScale, uiPatchSeed, globalLayout.fTerrainPatchWeightThreshold);
+	}
+	vec2 f2Uv = layer.fDetailScale * f2InIslandLocalPosition;
+	vec2 f2GradX = layer.fDetailScale * f2LocalGradX;
+	vec2 f2GradY = layer.fDetailScale * f2LocalGradY;
+	if (layer.fDetailBlend > 0.0f)
+	{
+		vec3 f3Albedo = TextureGradPatched(pTextures[nonuniformEXT(layer.uiAlbedoTextureIndex)], samplerRepeat, f2Uv, f2GradX, f2GradY, patchTriangle, bPatchEnabled).xyz;
+		vec3 f3Modulation = max(vec3(1.0f) + 2.0f * (f3Albedo - layer.f3MeanColor) * layer.fDetailBlend * fWeight, vec3(0.0f));
+		f3Color *= f3Modulation;
+	}
+	if (layer.fNormalBlend > 0.0f)
+	{
+		vec3 f3DetailNormal = DecodeTerrainNormal(TextureGradPatched(pTextures[nonuniformEXT(layer.uiNormalTextureIndex)], samplerRepeat, f2Uv, f2GradX, f2GradY, patchTriangle, bPatchEnabled).rg);
+		f3Normal = ApplyWeightedTerrainNormal(f3Normal, f3DetailNormal, layer.fNormalBlend * fWeight);
+	}
+}
 
 void main()
 {
@@ -127,9 +158,8 @@ void main()
 		{
 			macroBreakupPatchTriangle = MakeLocalPatchTriangle(f2InIslandLocalPosition, globalLayout.fTerrainMacroBreakupScale, 102u, fPatchWeightThreshold);
 		}
-		float fMacroBreakupPatchStrength = bMacroBreakupPatchEnabled ? 1.0f : 0.0f;
-		float fNoiseMacroLow = TextureGradPatched(noiseTextureSampler, globalLayout.fTerrainMacroBreakupScale * f2InIslandLocalPosition, globalLayout.fTerrainMacroBreakupScale * f2LocalGradX, globalLayout.fTerrainMacroBreakupScale * f2LocalGradY, false, macroBreakupPatchTriangle, fMacroBreakupPatchStrength).x;
-		float fNoiseMacroHigh = TextureGradPatched(noiseTextureSampler, globalLayout.fTerrainMacroBreakupScaleHigh * f2InIslandLocalPosition.yx, globalLayout.fTerrainMacroBreakupScaleHigh * f2LocalGradX.yx, globalLayout.fTerrainMacroBreakupScaleHigh * f2LocalGradY.yx, false, macroBreakupPatchTriangle, fMacroBreakupPatchStrength).x;
+		float fNoiseMacroLow = TextureGradPatched(pTextures[nonuniformEXT(globalLayout.uiTerrainNoiseTextureIndex)], samplerRepeat, globalLayout.fTerrainMacroBreakupScale * f2InIslandLocalPosition, globalLayout.fTerrainMacroBreakupScale * f2LocalGradX, globalLayout.fTerrainMacroBreakupScale * f2LocalGradY, macroBreakupPatchTriangle, bMacroBreakupPatchEnabled).x;
+		float fNoiseMacroHigh = TextureGradPatched(pTextures[nonuniformEXT(globalLayout.uiTerrainNoiseTextureIndex)], samplerRepeat, globalLayout.fTerrainMacroBreakupScaleHigh * f2InIslandLocalPosition.yx, globalLayout.fTerrainMacroBreakupScaleHigh * f2LocalGradX.yx, globalLayout.fTerrainMacroBreakupScaleHigh * f2LocalGradY.yx, macroBreakupPatchTriangle, bMacroBreakupPatchEnabled).x;
 		fVegetationHeight = 0.65f * fNoiseMacroLow + 0.35f * fNoiseMacroHigh;
 	}
 
@@ -140,9 +170,9 @@ void main()
 	{
 		if (bRockPatchEnabled)
 		{
-			rockPatchTriangle = MakeLocalPatchTriangle(f2InIslandLocalPosition, globalLayout.fTerrainRockSize, 100u, fPatchWeightThreshold);
+			rockPatchTriangle = MakeLocalPatchTriangle(f2InIslandLocalPosition, globalLayout.terrainRockDetail.fAlbedoScale, 100u, fPatchWeightThreshold);
 		}
-		f3RockAlbedo = TextureGradPatched(pTextures[nonuniformEXT(globalLayout.uiTerrainRockTextureIndex)], samplerRepeat, globalLayout.fTerrainRockSize * f2InIslandLocalPosition, globalLayout.fTerrainRockSize * f2LocalGradX, globalLayout.fTerrainRockSize * f2LocalGradY, rockPatchTriangle, bRockPatchEnabled).xyz;
+		f3RockAlbedo = TextureGradPatched(pTextures[nonuniformEXT(globalLayout.terrainRockDetail.uiAlbedoTextureIndex)], samplerRepeat, globalLayout.terrainRockDetail.fAlbedoScale * f2InIslandLocalPosition, globalLayout.terrainRockDetail.fAlbedoScale * f2LocalGradX, globalLayout.terrainRockDetail.fAlbedoScale * f2LocalGradY, rockPatchTriangle, bRockPatchEnabled).xyz;
 		fRockHeight = dot(f3RockAlbedo, kRec709);
 	}
 
@@ -152,9 +182,9 @@ void main()
 	{
 		if (bBeachPatchEnabled)
 		{
-			beachPatchTriangle = MakeLocalPatchTriangle(f2InIslandLocalPosition, globalLayout.fTerrainBeachSandSize, 101u, fPatchWeightThreshold);
+			beachPatchTriangle = MakeLocalPatchTriangle(f2InIslandLocalPosition, globalLayout.terrainBeachDetail.fAlbedoScale, 101u, fPatchWeightThreshold);
 		}
-		vec3 f3BeachAlbedo = TextureGradPatched(pTextures[nonuniformEXT(globalLayout.uiTerrainBeachTextureIndex)], samplerRepeat, globalLayout.fTerrainBeachSandSize * f2InIslandLocalPosition, globalLayout.fTerrainBeachSandSize * f2LocalGradX, globalLayout.fTerrainBeachSandSize * f2LocalGradY, beachPatchTriangle, bBeachPatchEnabled).xyz;
+		vec3 f3BeachAlbedo = TextureGradPatched(pTextures[nonuniformEXT(globalLayout.terrainBeachDetail.uiAlbedoTextureIndex)], samplerRepeat, globalLayout.terrainBeachDetail.fAlbedoScale * f2InIslandLocalPosition, globalLayout.terrainBeachDetail.fAlbedoScale * f2LocalGradX, globalLayout.terrainBeachDetail.fAlbedoScale * f2LocalGradY, beachPatchTriangle, bBeachPatchEnabled).xyz;
 		fBeachHeight = dot(f3BeachAlbedo, kRec709);
 	}
 
@@ -184,40 +214,36 @@ void main()
 
 	if (bHasRock && fRockPercent > 0.001f)
 	{
-		if (globalLayout.fTerrainRockNormalsBlend > 0.0f)
+		if (globalLayout.terrainRockDetail.fNormalBlend > 0.0f)
 		{
 			vec3 f3RockNormalSum =
-				DecodeTerrainNormal(TextureGradPatched(pTextures[nonuniformEXT(globalLayout.puiTerrainRockNormalTextureIndices[0])], samplerRepeat, globalLayout.fTerrainRockNormalsSizeOne * f2RockUvBase, globalLayout.fTerrainRockNormalsSizeOne * f2RockGradX, globalLayout.fTerrainRockNormalsSizeOne * f2RockGradY, rockPatchTriangle, bRockPatchEnabled).rg) +
-				DecodeTerrainNormal(TextureGradPatched(pTextures[nonuniformEXT(globalLayout.puiTerrainRockNormalTextureIndices[1])], samplerRepeat, globalLayout.fTerrainRockNormalsSizeTwo * f2RockUvBase, globalLayout.fTerrainRockNormalsSizeTwo * f2RockGradX, globalLayout.fTerrainRockNormalsSizeTwo * f2RockGradY, rockPatchTriangle, bRockPatchEnabled).rg) +
-				DecodeTerrainNormal(TextureGradPatched(pTextures[nonuniformEXT(globalLayout.puiTerrainRockNormalTextureIndices[2])], samplerRepeat, globalLayout.fTerrainRockNormalsSizeThree * f2RockUvBase, globalLayout.fTerrainRockNormalsSizeThree * f2RockGradX, globalLayout.fTerrainRockNormalsSizeThree * f2RockGradY, rockPatchTriangle, bRockPatchEnabled).rg);
-			vec3 f3RockNormal = normalize(f3RockNormalSum);
-			float fRockNormalWeight = globalLayout.fTerrainRockNormalsBlend * fRockPercent;
-			f3Normal = TiltNormal(f3Normal, vec3(f3RockNormal.xy * fRockNormalWeight, max(mix(1.0f, f3RockNormal.z, min(fRockNormalWeight, 1.0f)), kfEpsilon)));
+				DecodeTerrainNormal(TextureGradPatched(pTextures[nonuniformEXT(globalLayout.terrainRockDetail.puiNormalTextureIndices[0])], samplerRepeat, globalLayout.terrainRockDetail.pfNormalScales[0] * f2RockUvBase, globalLayout.terrainRockDetail.pfNormalScales[0] * f2RockGradX, globalLayout.terrainRockDetail.pfNormalScales[0] * f2RockGradY, rockPatchTriangle, bRockPatchEnabled).rg) +
+				DecodeTerrainNormal(TextureGradPatched(pTextures[nonuniformEXT(globalLayout.terrainRockDetail.puiNormalTextureIndices[1])], samplerRepeat, globalLayout.terrainRockDetail.pfNormalScales[1] * f2RockUvBase, globalLayout.terrainRockDetail.pfNormalScales[1] * f2RockGradX, globalLayout.terrainRockDetail.pfNormalScales[1] * f2RockGradY, rockPatchTriangle, bRockPatchEnabled).rg) +
+				DecodeTerrainNormal(TextureGradPatched(pTextures[nonuniformEXT(globalLayout.terrainRockDetail.puiNormalTextureIndices[2])], samplerRepeat, globalLayout.terrainRockDetail.pfNormalScales[2] * f2RockUvBase, globalLayout.terrainRockDetail.pfNormalScales[2] * f2RockGradX, globalLayout.terrainRockDetail.pfNormalScales[2] * f2RockGradY, rockPatchTriangle, bRockPatchEnabled).rg);
+			f3Normal = ApplyWeightedTerrainNormal(f3Normal, normalize(f3RockNormalSum), globalLayout.terrainRockDetail.fNormalBlend * fRockPercent);
 		}
 
-		if (globalLayout.fTerrainRockBlend > 0.0f)
+		if (globalLayout.terrainRockDetail.fAlbedoBlend > 0.0f)
 		{
-			vec3 f3RockModulation = vec3(1.0f) + 2.0f * (f3RockAlbedo - globalLayout.f3TerrainRockMeanColor) * clamp(globalLayout.fTerrainRockBlend * fRockPercent, 0.0f, 1.0f);
+			vec3 f3RockModulation = vec3(1.0f) + 2.0f * (f3RockAlbedo - globalLayout.terrainRockDetail.f3MeanColor) * clamp(globalLayout.terrainRockDetail.fAlbedoBlend * fRockPercent, 0.0f, 1.0f);
 			f3Color *= f3RockModulation;
 		}
 	}
 
 	if (bHasBeach && fBeachPercent > 0.001f)
 	{
-		if (globalLayout.fTerrainBeachNormalsBlend > 0.0f)
+		if (globalLayout.terrainBeachDetail.fNormalBlend > 0.0f)
 		{
 			vec3 f3BeachNormalSum =
-				2.0f * DecodeTerrainNormal(TextureGradPatched(pTextures[nonuniformEXT(globalLayout.puiTerrainBeachNormalTextureIndices[0])], samplerRepeat, globalLayout.fTerrainBeachNormalsSizeOne * f2InIslandLocalPosition, globalLayout.fTerrainBeachNormalsSizeOne * f2LocalGradX, globalLayout.fTerrainBeachNormalsSizeOne * f2LocalGradY, beachPatchTriangle, bBeachPatchEnabled).rg) +
-				0.5f * DecodeTerrainNormal(TextureGradPatched(pTextures[nonuniformEXT(globalLayout.puiTerrainBeachNormalTextureIndices[1])], samplerRepeat, globalLayout.fTerrainBeachNormalsSizeTwo * f2InIslandLocalPosition.yx, globalLayout.fTerrainBeachNormalsSizeTwo * f2LocalGradX.yx, globalLayout.fTerrainBeachNormalsSizeTwo * f2LocalGradY.yx, beachPatchTriangle, bBeachPatchEnabled).rg) +
-				1.0f * DecodeTerrainNormal(TextureGradPatched(pTextures[nonuniformEXT(globalLayout.puiTerrainBeachNormalTextureIndices[2])], samplerRepeat, globalLayout.fTerrainBeachNormalsSizeThree * f2InIslandLocalPosition.yx, globalLayout.fTerrainBeachNormalsSizeThree * f2LocalGradX.yx, globalLayout.fTerrainBeachNormalsSizeThree * f2LocalGradY.yx, beachPatchTriangle, bBeachPatchEnabled).rg);
-			vec3 f3BeachNormal = normalize(f3BeachNormalSum);
-			float fBeachNormalWeight = globalLayout.fTerrainBeachNormalsBlend * fBeachPercent;
-			f3Normal = TiltNormal(f3Normal, vec3(f3BeachNormal.xy * fBeachNormalWeight, max(mix(1.0f, f3BeachNormal.z, min(fBeachNormalWeight, 1.0f)), kfEpsilon)));
+				2.0f * DecodeTerrainNormal(TextureGradPatched(pTextures[nonuniformEXT(globalLayout.terrainBeachDetail.puiNormalTextureIndices[0])], samplerRepeat, globalLayout.terrainBeachDetail.pfNormalScales[0] * f2InIslandLocalPosition, globalLayout.terrainBeachDetail.pfNormalScales[0] * f2LocalGradX, globalLayout.terrainBeachDetail.pfNormalScales[0] * f2LocalGradY, beachPatchTriangle, bBeachPatchEnabled).rg) +
+				0.5f * DecodeTerrainNormal(TextureGradPatched(pTextures[nonuniformEXT(globalLayout.terrainBeachDetail.puiNormalTextureIndices[1])], samplerRepeat, globalLayout.terrainBeachDetail.pfNormalScales[1] * f2InIslandLocalPosition.yx, globalLayout.terrainBeachDetail.pfNormalScales[1] * f2LocalGradX.yx, globalLayout.terrainBeachDetail.pfNormalScales[1] * f2LocalGradY.yx, beachPatchTriangle, bBeachPatchEnabled).rg) +
+				1.0f * DecodeTerrainNormal(TextureGradPatched(pTextures[nonuniformEXT(globalLayout.terrainBeachDetail.puiNormalTextureIndices[2])], samplerRepeat, globalLayout.terrainBeachDetail.pfNormalScales[2] * f2InIslandLocalPosition.yx, globalLayout.terrainBeachDetail.pfNormalScales[2] * f2LocalGradX.yx, globalLayout.terrainBeachDetail.pfNormalScales[2] * f2LocalGradY.yx, beachPatchTriangle, bBeachPatchEnabled).rg);
+			f3Normal = ApplyWeightedTerrainNormal(f3Normal, normalize(f3BeachNormalSum), globalLayout.terrainBeachDetail.fNormalBlend * fBeachPercent);
 		}
 
-		if (globalLayout.fTerrainBeachSandBlend > 0.0f)
+		if (globalLayout.terrainBeachDetail.fAlbedoBlend > 0.0f)
 		{
-			float fBeachModulation = 1.0f + 2.0f * (fBeachHeight - globalLayout.fTerrainBeachMeanLuminance) * clamp(globalLayout.fTerrainBeachSandBlend * fBeachPercent, 0.0f, 1.0f);
+			float fBeachModulation = 1.0f + 2.0f * (fBeachHeight - globalLayout.terrainBeachDetail.f3MeanColor.x) * clamp(globalLayout.terrainBeachDetail.fAlbedoBlend * fBeachPercent, 0.0f, 1.0f);
 			f3Color *= max(fBeachModulation, 0.0f);
 		}
 	}
@@ -234,53 +260,15 @@ void main()
 		}
 
 		float fGrassWeight = fVegetationArea * fGrassFraction;
-		if (fGrassWeight > 0.001f && (globalLayout.fTerrainGrassDetailBlend > 0.0f || globalLayout.fTerrainGrassNormalBlend > 0.0f))
+		if (fGrassWeight > 0.001f && (globalLayout.terrainGrassDetail.fDetailBlend > 0.0f || globalLayout.terrainGrassDetail.fNormalBlend > 0.0f))
 		{
-			PatchTriangle grassPatchTriangle;
-			if (bGrassPatchEnabled)
-			{
-				grassPatchTriangle = MakeLocalPatchTriangle(f2InIslandLocalPosition, globalLayout.fTerrainGrassDetailScale, 103u, fPatchWeightThreshold);
-			}
-			vec2 f2GrassUv = globalLayout.fTerrainGrassDetailScale * f2InIslandLocalPosition;
-			vec2 f2GrassGradX = globalLayout.fTerrainGrassDetailScale * f2LocalGradX;
-			vec2 f2GrassGradY = globalLayout.fTerrainGrassDetailScale * f2LocalGradY;
-			if (globalLayout.fTerrainGrassDetailBlend > 0.0f)
-			{
-				vec3 f3GrassAlbedo = TextureGradPatched(pTextures[nonuniformEXT(globalLayout.uiTerrainGrassTextureIndex)], samplerRepeat, f2GrassUv, f2GrassGradX, f2GrassGradY, grassPatchTriangle, bGrassPatchEnabled).xyz;
-				vec3 f3GrassModulation = max(vec3(1.0f) + 2.0f * (f3GrassAlbedo - globalLayout.f3TerrainGrassMeanColor) * globalLayout.fTerrainGrassDetailBlend * fGrassWeight, vec3(0.0f));
-				f3Color *= f3GrassModulation;
-			}
-			if (globalLayout.fTerrainGrassNormalBlend > 0.0f)
-			{
-				vec3 f3GrassDetailNormal = DecodeTerrainNormal(TextureGradPatched(pTextures[nonuniformEXT(globalLayout.uiTerrainGrassNormalTextureIndex)], samplerRepeat, f2GrassUv, f2GrassGradX, f2GrassGradY, grassPatchTriangle, bGrassPatchEnabled).rg);
-				float fGrassNormalWeight = globalLayout.fTerrainGrassNormalBlend * fGrassWeight;
-				f3Normal = TiltNormal(f3Normal, vec3(f3GrassDetailNormal.xy * fGrassNormalWeight, max(mix(1.0f, f3GrassDetailNormal.z, min(fGrassNormalWeight, 1.0f)), kfEpsilon)));
-			}
+			ApplyTerrainDetailLayer(globalLayout.terrainGrassDetail, fGrassWeight, 103u, bGrassPatchEnabled, f2LocalGradX, f2LocalGradY, f3Color, f3Normal);
 		}
 
 		float fSoilWeight = fVegetationArea * (1.0f - fGrassFraction);
-		if (fSoilWeight > 0.001f && (globalLayout.fTerrainSoilDetailBlend > 0.0f || globalLayout.fTerrainSoilNormalBlend > 0.0f))
+		if (fSoilWeight > 0.001f && (globalLayout.terrainSoilDetail.fDetailBlend > 0.0f || globalLayout.terrainSoilDetail.fNormalBlend > 0.0f))
 		{
-			PatchTriangle soilPatchTriangle;
-			if (bSoilPatchEnabled)
-			{
-				soilPatchTriangle = MakeLocalPatchTriangle(f2InIslandLocalPosition, globalLayout.fTerrainSoilDetailScale, 104u, fPatchWeightThreshold);
-			}
-			vec2 f2SoilUv = globalLayout.fTerrainSoilDetailScale * f2InIslandLocalPosition;
-			vec2 f2SoilGradX = globalLayout.fTerrainSoilDetailScale * f2LocalGradX;
-			vec2 f2SoilGradY = globalLayout.fTerrainSoilDetailScale * f2LocalGradY;
-			if (globalLayout.fTerrainSoilDetailBlend > 0.0f)
-			{
-				vec3 f3SoilAlbedo = TextureGradPatched(pTextures[nonuniformEXT(globalLayout.uiTerrainSoilTextureIndex)], samplerRepeat, f2SoilUv, f2SoilGradX, f2SoilGradY, soilPatchTriangle, bSoilPatchEnabled).xyz;
-				vec3 f3SoilModulation = max(vec3(1.0f) + 2.0f * (f3SoilAlbedo - globalLayout.f3TerrainSoilMeanColor) * globalLayout.fTerrainSoilDetailBlend * fSoilWeight, vec3(0.0f));
-				f3Color *= f3SoilModulation;
-			}
-			if (globalLayout.fTerrainSoilNormalBlend > 0.0f)
-			{
-				vec3 f3SoilDetailNormal = DecodeTerrainNormal(TextureGradPatched(pTextures[nonuniformEXT(globalLayout.uiTerrainSoilNormalTextureIndex)], samplerRepeat, f2SoilUv, f2SoilGradX, f2SoilGradY, soilPatchTriangle, bSoilPatchEnabled).rg);
-				float fSoilNormalWeight = globalLayout.fTerrainSoilNormalBlend * fSoilWeight;
-				f3Normal = TiltNormal(f3Normal, vec3(f3SoilDetailNormal.xy * fSoilNormalWeight, max(mix(1.0f, f3SoilDetailNormal.z, min(fSoilNormalWeight, 1.0f)), kfEpsilon)));
-			}
+			ApplyTerrainDetailLayer(globalLayout.terrainSoilDetail, fSoilWeight, 104u, bSoilPatchEnabled, f2LocalGradX, f2LocalGradY, f3Color, f3Normal);
 		}
 	}
 

@@ -26,7 +26,7 @@ void RenderTerrainSection(TweaksScreen& rScreen)
 	rScreen.WrapperSeparatorText("Beach");
 	rScreen.WrapperSlider("Terrain Snow Blend", gTerrainSnowBlend, iSection);
 	rScreen.WrapperSlider("Terrain Snow Ambient Occlusion Exclusion", gTerrainSnowAmbientOcclusionExclusion, iSection);
-	rScreen.ChevronIndexSelector("Terrain Beach Texture", gTerrainBeachTexture, TextureManager::kpTerrainBeachNames);
+	rScreen.ChevronIndexSelector("Terrain Beach Texture", gTerrainBeachTexture, TextureManager::kTerrainBeachNames);
 	rScreen.WrapperSlider("Terrain Beach Sand Size", gTerrainBeachSandSize, iSection);
 	rScreen.WrapperSlider("Terrain Beach Sand Blend", gTerrainBeachSandBlend, iSection);
 	rScreen.WrapperSlider("Terrain Beach Normals Size One", gTerrainBeachNormalsSizeOne, iSection);
@@ -35,7 +35,7 @@ void RenderTerrainSection(TweaksScreen& rScreen)
 	rScreen.WrapperSlider("Terrain Beach Normals Blend", gTerrainBeachNormalsBlend, iSection);
 
 	rScreen.WrapperSeparatorText("Rock");
-	rScreen.ChevronIndexSelector("Terrain Rock Texture", gTerrainRockTexture, TextureManager::kpTerrainRockNames);
+	rScreen.ChevronIndexSelector("Terrain Rock Texture", gTerrainRockTexture, TextureManager::kTerrainRockNames);
 	rScreen.WrapperSlider("Terrain Rock Size", gTerrainRockSize, iSection);
 	rScreen.WrapperSlider("Terrain Rock Blend", gTerrainRockBlend, iSection);
 	rScreen.WrapperSlider("Terrain Rock Normals Size One", gTerrainRockNormalsSizeOne, iSection);
@@ -46,11 +46,11 @@ void RenderTerrainSection(TweaksScreen& rScreen)
 	rScreen.WrapperSeparatorText("Biome Detail");
 	rScreen.WrapperSlider("Terrain Vegetation Greenness Threshold", gTerrainVegetationGreennessThreshold, iSection);
 	rScreen.WrapperSlider("Terrain Vegetation Slope Cutoff", gTerrainVegetationSlopeCutoff, iSection);
-	rScreen.ChevronIndexSelector("Terrain Grass Texture", gTerrainGrassTexture, TextureManager::kpTerrainGrassNames);
+	rScreen.ChevronIndexSelector("Terrain Grass Texture", gTerrainGrassTexture, TextureManager::kTerrainGrassNames);
 	rScreen.WrapperSlider("Terrain Grass Detail Blend", gTerrainGrassDetailBlend, iSection);
 	rScreen.WrapperSlider("Terrain Grass Normal Blend", gTerrainGrassNormalBlend, iSection);
 	rScreen.WrapperSlider("Terrain Grass Detail Scale", gTerrainGrassDetailScale, iSection);
-	rScreen.ChevronIndexSelector("Terrain Soil Texture", gTerrainSoilTexture, TextureManager::kpTerrainSoilNames);
+	rScreen.ChevronIndexSelector("Terrain Soil Texture", gTerrainSoilTexture, TextureManager::kTerrainSoilNames);
 	rScreen.WrapperSlider("Terrain Soil Detail Blend", gTerrainSoilDetailBlend, iSection);
 	rScreen.WrapperSlider("Terrain Soil Normal Blend", gTerrainSoilNormalBlend, iSection);
 	rScreen.WrapperSlider("Terrain Soil Detail Scale", gTerrainSoilDetailScale, iSection);

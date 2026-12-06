@@ -269,7 +269,6 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 			// per-fragment own elevation for grass/soil classification, the land gate, and rock normal UV offset. Sharing the
 			// prepasses' array lets per-slot RegisterTextureBinding and eviction update this binding.
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerElevation, DescriptorFlags::kBindlessArrayConsumer}, .iCount = shaders::kiMaxIslands, .iExplicitBinding = shaders::kiTerrainBindingOwnHeightmap, .ppTextures = gpTextureManager->mRenderTargetTextures.mElevationTextures.data()}, // ownHeightmapSamplers
-			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .iExplicitBinding = shaders::kiTerrainBindingNoise, .textureCrc = data::kTexturesWaterBC4NoisepngCrc}, // noiseTextureSampler
 		},
 	});
 

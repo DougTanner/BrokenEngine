@@ -182,7 +182,6 @@ CONSTEXPR int kiModelBindingMeshData = 15;
 CONSTEXPR int kiModelBindingJointMatrix = 16;
 CONSTEXPR int kiTerrainBindingAmbientLighting = 12;
 CONSTEXPR int kiTerrainBindingOwnHeightmap = 21;
-CONSTEXPR int kiTerrainBindingNoise = 22;
 
 CONSTEXPR uint32_t kuiTerrainPatchBlendRockBit = 1u << 0u;
 CONSTEXPR uint32_t kuiTerrainPatchBlendBeachBit = 1u << 1u;

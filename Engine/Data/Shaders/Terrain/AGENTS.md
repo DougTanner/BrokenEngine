@@ -65,29 +65,29 @@ ambient-occlusion, and material-mask textures.
   (`Documents/Features/Graphics/IslandFlowMaskUsage.md`).
 - Snow has priority over rock and sand, contributes its sun-oriented normal, and
   suppresses ambient-occlusion darkening. `GlobalLayout`
-  (`../ShaderGlobalLayout.h`) and `PopulateTerrainParameters`
-  (`GlobalUniforms.cpp`, which gates `uiTerrainPatchBlendMask` under
-  `gBreakRepetition`) own the terrain detail uniforms; `Terrain.frag` owns grass
-  and soil Set-0 bindless `pTextures` sampling with `samplerRepeat`, triangle
-  gating, and modulation formulas. When a material's bit is set for an active
-  read, rock, beach, macro breakup, grass, and soil each build one island-local
+  (`../ShaderGlobalLayout.h`, which assigns each material its
+  `TerrainMultiNormalDetailLayerLayout` or `TerrainDetailLayerLayout` and whose
+  `uiTerrainPatchBlendMask` comment names that mask's gate) and
+  `PopulateTerrainParameters` (`GlobalUniforms.cpp`) own the terrain detail
+  uniforms. `Terrain.frag` owns detail-texture sampling, triangle gating, and
+  modulation formulas. When a material's bit is set for an active read, rock,
+  beach, macro breakup, grass, and soil each build one island-local
   `PatchTriangle` via `MakeLocalPatchTriangle` at that material's existing UV
   detail scale and reuse it across that material's `TextureGradPatched`
-  (`../ShaderPatchBlending.h`, which falls back to a plain read when the bit is
-  clear) reads. Each active rock or beach material samples its albedo once for
-  both height-lerp mask sharpening and albedo modulation.
+  (`../ShaderPatchBlending.h`) reads. Each active rock or beach material
+  samples its albedo once for both height-lerp mask sharpening and albedo
+  modulation.
 - Grass-versus-soil classification (`fGrassFraction`) runs before rock/beach
   modulation alters baked color or normals. Separately, `fLandWeight`
   (`Terrain.frag`, which owns the submerged-skirt and mask-sharpening rationale)
   gates `fVegetationArea` on positive own-island elevation (`fOwnElevation`) so
   shoreline coverage stays invariant across camera-cell crossings.
-  `Terrain.frag` reads `noiseTextureSampler` bound by `kPipelineTerrain` at
-  `kiTerrainBindingNoise` (`../ShaderLayoutsBase.h`;
-  `WorldLightingShadowPipelines.cpp` owns the asset and sampler descriptor) for
-  macro breakup and vegetation mask sharpening. Framing-based height fading
-  gates detail normals, grass/soil micro-detail albedo, and macro breakup
-  CPU-side in `PopulateTerrainParameters`, while rock and beach color modulation
-  remains mask-driven.
+  `Terrain.frag` reads the noise texture for macro breakup and vegetation mask
+  sharpening through the Set-0 bindless textures at
+  `uiTerrainNoiseTextureIndex` (`PopulateTerrainParameters` owns the asset).
+  Framing-based height fading gates detail normals, grass/soil micro-detail
+  albedo, and macro breakup CPU-side in `PopulateTerrainParameters`, while rock
+  and beach color modulation remains mask-driven.
 - Detail normals decode BC5 polarity via `DecodeTerrainNormal` and compose onto
   the macro normal via `TiltNormal` (`../ShaderFunctions.h`); `Terrain.frag`
   owns per-material normal aggregation and weighted Z scaling.

@@ -13,6 +13,29 @@ struct PatchLatticeLayout
 	vec2 f2Remainder INIT; // For iExponent < 0, the camera cell's q, r remainders times 2^iExponent; 0 otherwise
 };
 
+// A grass or soil detail layer (Terrain.frag ApplyTerrainDetailLayer): one albedo and one normal read at one UV scale.
+struct TerrainDetailLayerLayout
+{
+	vec3 f3MeanColor INIT; // The selected albedo's UNORM mean RGB, which the albedo modulation subtracts from the albedo
+	uint32_t uiAlbedoTextureIndex INIT;
+	uint32_t uiNormalTextureIndex INIT;
+	float fDetailScale INIT;
+	float fDetailBlend INIT; // Framing-fade multiplier folded CPU-side (GlobalUniforms.cpp)
+	float fNormalBlend INIT; // Framing-fade multiplier folded CPU-side (GlobalUniforms.cpp)
+};
+
+// A rock or beach detail layer: one albedo read and three summed normal reads, each at its own UV scale.
+struct TerrainMultiNormalDetailLayerLayout
+{
+	vec3 f3MeanColor INIT; // The selected albedo's UNORM mean RGB; beach repeats its Rec.709 mean luminance and Terrain.frag reads .x
+	uint32_t uiAlbedoTextureIndex INIT;
+	uint32_t puiNormalTextureIndices[3] INIT;
+	float fAlbedoScale INIT;
+	float fAlbedoBlend INIT;
+	float pfNormalScales[3] INIT;
+	float fNormalBlend INIT; // Framing-fade multiplier folded CPU-side (GlobalUniforms.cpp)
+};
+
 // A world rectangle's world-to-UV mapping (WorldToVisibleArea), from engine::PopulateAreaToUv. xy is the scale and
 // zw the offset, with the area origin and the Y flip folded in on the CPU, so the shader applies them to the raw
 // world position with no subtraction.
@@ -369,20 +392,6 @@ struct GlobalLayout
 
 	float fTerrainSnowAmbientOcclusionExclusion INIT;
 
-	float fTerrainRockSize INIT;
-	float fTerrainRockBlend INIT;
-	float fTerrainRockNormalsSizeOne INIT;
-	float fTerrainRockNormalsSizeTwo INIT;
-	float fTerrainRockNormalsSizeThree INIT;
-	float fTerrainRockNormalsBlend INIT;
-
-	float fTerrainBeachSandSize INIT;
-	float fTerrainBeachSandBlend INIT;
-	float fTerrainBeachNormalsSizeOne INIT;
-	float fTerrainBeachNormalsSizeTwo INIT;
-	float fTerrainBeachNormalsSizeThree INIT;
-	float fTerrainBeachNormalsBlend INIT;
-
 	float fLightingTimeOfDayMultiplier INIT;
 	float fLightingWaterSkyboxOne INIT;
 	float fLightingWaterSkyboxOneNormalSoften INIT;
@@ -399,28 +408,15 @@ struct GlobalLayout
 
 	float fTerrainPatchWeightThreshold INIT;
 	uint32_t uiTerrainPatchBlendMask INIT; // Gated by gBreakRepetition CPU-side (GlobalUniforms.cpp)
-	vec3 f3TerrainRockMeanColor INIT;
-	float fTerrainBeachMeanLuminance INIT;
-	vec3 f3TerrainGrassMeanColor INIT;
-	vec3 f3TerrainSoilMeanColor INIT;
-	uint32_t uiTerrainRockTextureIndex INIT;
-	uint32_t puiTerrainRockNormalTextureIndices[3] INIT;
-	uint32_t uiTerrainBeachTextureIndex INIT;
-	uint32_t puiTerrainBeachNormalTextureIndices[3] INIT;
-	uint32_t uiTerrainGrassTextureIndex INIT;
-	uint32_t uiTerrainGrassNormalTextureIndex INIT;
-	uint32_t uiTerrainSoilTextureIndex INIT;
-	uint32_t uiTerrainSoilNormalTextureIndex INIT;
+	TerrainMultiNormalDetailLayerLayout terrainRockDetail INIT;
+	TerrainMultiNormalDetailLayerLayout terrainBeachDetail INIT;
+	TerrainDetailLayerLayout terrainGrassDetail INIT;
+	TerrainDetailLayerLayout terrainSoilDetail INIT;
+	uint32_t uiTerrainNoiseTextureIndex INIT; // Bindless index of the macro-breakup noise texture
 	float fTerrainMaskHeightSharpness INIT;
 	float fTerrainMaskHeightDepth INIT; // 1 / (1 + 4 * fTerrainMaskHeightSharpness) (Terrain.frag)
 	float fTerrainVegetationGreennessThreshold INIT;
 	float fTerrainVegetationSlopeCutoff INIT;
-	float fTerrainGrassDetailBlend INIT; // Framing-fade multiplier folded CPU-side (GlobalUniforms.cpp)
-	float fTerrainGrassNormalBlend INIT; // Framing-fade multiplier folded CPU-side (GlobalUniforms.cpp)
-	float fTerrainGrassDetailScale INIT;
-	float fTerrainSoilDetailBlend INIT; // Framing-fade multiplier folded CPU-side (GlobalUniforms.cpp)
-	float fTerrainSoilNormalBlend INIT; // Framing-fade multiplier folded CPU-side (GlobalUniforms.cpp)
-	float fTerrainSoilDetailScale INIT;
 	float fTerrainMacroBreakupBlend INIT; // Framing-fade multiplier folded CPU-side (GlobalUniforms.cpp)
 	float fTerrainMacroBreakupScale INIT;
 	float fTerrainMacroBreakupScaleHigh INIT; // 2.17 * fTerrainMacroBreakupScale (Terrain.frag high-octave macro breakup)

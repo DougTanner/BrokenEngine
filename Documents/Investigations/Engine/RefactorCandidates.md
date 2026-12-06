@@ -33,6 +33,17 @@ top of the file. A session reviewing the log removes each row it handles.
   Projects/ModelViewer/Source/ModelViewerApplication.cpp:1062, :1175,
   Engine/Source/Ui/Screens/TweaksScreen/TweaksScreen.cpp:215
 
+- 2026-12-06 claude/cab45207-784e-432c-ac42-392412ac3255 — Size observation:
+  Engine/Source/Graphics/Render/GlobalUniforms.cpp:531 measures 11,515/10,000
+  bt-token-v1. The cohesive PopulateTerrainParameters split is already
+  recorded in the 2026-12-04 agy/ba4ef7a2 row below.
+
+- 2026-12-06 claude/cab45207-784e-432c-ac42-392412ac3255 — Size observation:
+  Engine/Data/Shaders/Terrain/Terrain.frag measures 5,200 bt-token-v1.
+
+- 2026-12-06 claude/cab45207-784e-432c-ac42-392412ac3255 — Size observation:
+  Engine/Data/Shaders/ShaderGlobalLayout.h measures 6,962 bt-token-v1.
+
 - 2026-12-06 claude/e31f1b2f-796d-4401-bc7d-49712a5b0eda — Size observation:
   Engine/Data/Shaders/Water/Water.frag measures 6,785 bt-token-v1.
 
