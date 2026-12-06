@@ -121,17 +121,11 @@ model and effort settings. Skills name a role and describe the work.
   `Plan files unblocked now:` only when the `/finalize-changes` preparation
   handoff's field of that name is not `none`. Under
   `Follow-up Plans created:`, list one line per follow-up Plan created since
-  the session's last landing that still exists in the worktree (excluding any
-  Plan executed and removed under the Leftovers do-now rule), or `none`. Each
-  line carries its repo-relative path, `unlanded in worktree`, and
-  `do now: yes` (Tier 1 or 2, bounded, using only files and facts already read
-  or changed this session) or `do now: no` with the failed condition in a few
-  words — e.g.
-  `Documents/Plans/<area>/<Plan>.md — Tier 2 — unlanded in worktree — do now: no (needs files not read this session)`.
-  The verdict answers; the user decides. When standing confirmation skips the
-  landing summary, main instead emits those sections in the post-landing
-  message before the closing `SESSION COMPLETE` / `/reset-worktree?` lines,
-  using `landed on primary` and omitting `do now:` under
+  the session's last landing that still exists in the worktree, or `none`.
+  Each line carries its repo-relative path and `unlanded in worktree`. When
+  standing confirmation skips the landing summary, main instead emits those
+  sections in the post-landing message before the closing `SESSION COMPLETE` /
+  `/reset-worktree?` lines, using `landed on primary` under
   `Follow-up Plans created:`. In both messages, each `Follow-up Plans created:`
   line carries `Tier <n>` from the latest `/create-follow-up-plans` handoff
   naming that Plan, and `Plan files unblocked now:` is copied verbatim from the
@@ -485,13 +479,10 @@ Leftovers:
   plan's `## Out of scope` entry that would route it to residuals or a follow-up
   Plan, except an entry the user's own words chose
   (`.agents/references/authority-order.md`).
-- A follow-up Plan the footer marks `unlanded in worktree` as `do now: yes`,
-  when the user directs it before landing is dispatched, is executed as
-  approved scope of the current change regardless of the current change's
-  tier, with the same recording, reclassification, and triggered steps; its
-  Plan file is deleted from the worktree, and its support folder through
-  `Remove-PlanSupportFolder.ps1` (`Documents/Plans/AGENTS.md` `## Plan files`),
-  instead of landing, so nothing is claimed or completed.
+- When the user asks before landing to run a follow-up Plan, the current
+  change lands first, after its usual landing confirmation, and is not merged
+  with it; the post-landing message gives the targeted `/next-plan <Plan path>`
+  command for the user to start.
 - Every other proven out-of-scope leftover, including one the user directs to
   defer, goes through `/create-follow-up-plans`. One whose root cause is not
   yet confirmed need not be diagnosed first; its Plan's investigation portion

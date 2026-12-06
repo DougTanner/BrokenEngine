@@ -84,7 +84,9 @@ verification exposure.
   `Get-ChangeWorkflowSteps.ps1` and the header sentence describing it
 
 ## Out of scope
-- The `do now: yes` Leftovers bullet and footer: `LandBeforeDoNowFollowUp.md`
+- The second Leftovers bullet of `change-workflow.md`
+  `#### Step 8 — Verify the acceptance table` (a follow-up Plan the user asks
+  to run before landing) and its `### User Interaction` Footer
 - The diagnosis trigger and its counting rule
 - The landed changes the observing sessions produced
 - Unrelated skills or scripts; any transcript path or transcript text in the
