@@ -19,6 +19,20 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-06 claude/7c018e76-027f-4c43-80d2-a69854574f41 — Size observation:
+  Projects/ModelViewer/Source/ModelViewerApplication.cpp - 17,289/10,000
+  bt-token-v1 - the lighting controls, comparison state, and preset I/O share
+  one descriptor table and form a cohesive extraction candidate.
+
+- 2026-12-06 claude/7c018e76-027f-4c43-80d2-a69854574f41 —
+  Engine/Source/Ui/WrapperBase.h:127 — have engine::Wrapper::Set(float) keep
+  mfCurrent when given a non-finite value, so every UI write path rejects
+  NaN/inf at the one sink instead of at each SliderFloat call site (outside the
+  approved plan: snapshot `## Out of scope` excludes changing Wrapper::Set) —
+  makes unnecessary: Engine/Source/Ui/MenuUtils.cpp:66,
+  Projects/ModelViewer/Source/ModelViewerApplication.cpp:1062, :1175,
+  Engine/Source/Ui/Screens/TweaksScreen/TweaksScreen.cpp:215
+
 - 2026-12-06 claude/e31f1b2f-796d-4401-bc7d-49712a5b0eda — Size observation:
   Engine/Data/Shaders/Water/Water.frag measures 6,785 bt-token-v1.
 

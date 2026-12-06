@@ -979,7 +979,7 @@ void ModelViewerApplication::RenderUi()
 			float fNormalFrameHeight = ImGui::GetFrameHeight();
 			ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, (2.0f * fNormalFrameHeight - ImGui::GetFontSize()) / 2.0f));
 			ImGui::SetNextItemWidth(fSunTrackWidth);
-			ImGui::SliderFloat("##Sun angle", &engine::gpCamera->mfSunAngle, 0.0f, XM_2PI, "%.2f rad", ImGuiSliderFlags_AlwaysClamp);
+			ImGui::SliderFloat("##Sun angle", &engine::gpCamera->mfSunAngle, 0.0f, XM_2PI, "%.2f rad", ImGuiSliderFlags_NoInput);
 			ImGui::PopStyleVar();
 			engine::gpImGuiManager->RegisterOpaqueRectangle(ImGui::GetWindowPos(), ImGui::GetWindowSize());
 		}
@@ -1059,7 +1059,7 @@ void ModelViewerApplication::RenderUi()
 				ImGui::TextUnformatted(pcLabel);
 				ImGui::SetNextItemWidth(fQualityTrackWidth);
 				float fValue = rWrapper.mfCurrent;
-				if (ImGui::SliderFloat("##Value", &fValue, rWrapper.mfMin, rWrapper.mfMax, "%.3f", ImGuiSliderFlags_AlwaysClamp))
+				if (ImGui::SliderFloat("##Value", &fValue, rWrapper.mfMin, rWrapper.mfMax, "%.3f", ImGuiSliderFlags_AlwaysClamp) && std::isfinite(fValue))
 				{
 					rWrapper.Set(fValue);
 				}
@@ -1172,7 +1172,7 @@ void ModelViewerApplication::RenderUi()
 						ImGui::TextUnformatted(pcLabel);
 						ImGui::SetNextItemWidth(fLightingTrackWidth);
 						float fValue = rWrapper.mfCurrent;
-						if (ImGui::SliderFloat(mFlags & ViewerFlags::kComparingDefaults ? "##ComparisonValue" : "##Value", &fValue, rWrapper.mfMin, rWrapper.mfMax, "%.3f", ImGuiSliderFlags_AlwaysClamp) && !(mFlags & ViewerFlags::kComparingDefaults))
+						if (ImGui::SliderFloat(mFlags & ViewerFlags::kComparingDefaults ? "##ComparisonValue" : "##Value", &fValue, rWrapper.mfMin, rWrapper.mfMax, "%.3f", ImGuiSliderFlags_AlwaysClamp) && !(mFlags & ViewerFlags::kComparingDefaults) && std::isfinite(fValue))
 						{
 							rWrapper.Set(fValue);
 							std::array<float, 21> values {};

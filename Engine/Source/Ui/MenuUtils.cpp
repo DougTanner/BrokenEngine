@@ -63,7 +63,7 @@ bool WrapperSlider(std::string_view label, engine::Wrapper* pWrapper, std::strin
 {
 	float fValue = pWrapper->mfCurrent;
 	bool bChanged = false;
-	if (ImGui::SliderFloat(label.data(), &fValue, pWrapper->mfMin, pWrapper->mfMax, format.data()))
+	if (ImGui::SliderFloat(label.data(), &fValue, pWrapper->mfMin, pWrapper->mfMax, format.data()) && std::isfinite(fValue))
 	{
 		pWrapper->Set(fValue);
 		bChanged = true;

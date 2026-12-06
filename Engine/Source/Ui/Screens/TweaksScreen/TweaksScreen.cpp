@@ -343,7 +343,7 @@ void TweaksScreen::RenderToggleBar()
 	}
 	ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, ImGui::GetStyle().FramePadding.y * 2.0f));
 	ImGui::SetNextItemWidth(fContentWidth - fButtonWidth - ImGui::GetStyle().ItemSpacing.x);
-	ImGui::SliderFloat(kpcSunAngleLabel, &gpCamera->mfSunAngle, 0.0f, XM_2PI, "%.6f", ImGuiSliderFlags_AlwaysClamp);
+	ImGui::SliderFloat(kpcSunAngleLabel, &gpCamera->mfSunAngle, 0.0f, XM_2PI, "%.6f", ImGuiSliderFlags_NoInput);
 	if (ImGui::IsItemActive() && rInputOutput.MouseDown[0])
 	{
 		mActiveSlider = kpcSunAngleLabel;
