@@ -20,11 +20,12 @@ completing `/next-plan` Plan
 
 Judge a `primary` item on its version at `primaryCommit`
 (`git show <primaryCommit>:<plan>`) beside any checkout copy. A decision both
-versions support proceeds as it stands. Editing a `primary` item's Plan, or
-recording a mapping only its primary version supports, first takes a session
-sync (`Repair-SessionForkPoint.ps1 -Advance`,
-[`session-fork-point-repair.md`](session-fork-point-repair.md)) and a rerun of
-the check.
+versions support proceeds as it stands. Before editing a `primary` item's Plan,
+recording a mapping only its primary version supports, or using a `/save-plan`
+trim or prerequisite only that version supports, take a session sync
+(`Repair-SessionForkPoint.ps1 -Advance`,
+[`session-fork-point-repair.md`](session-fork-point-repair.md)) and rerun the
+check.
 
 Whether a candidate is a duplicate is the judging agent's call: a live Plan that
 solves the same problem as the proposal or should be merged with it. The same

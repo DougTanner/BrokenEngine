@@ -3,7 +3,7 @@
 
 ## Context
 
-Five `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` keys record
+Six `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` keys record
 one friction: main copies content into a brief it authors when a readable
 output, handoff, or plan snapshot already holds it. The rows were removed from
 `WorkflowIncidents.md` when the Plans recording them were created or extended.
@@ -92,6 +92,27 @@ selectors and finding IDs" (three sessions):
   snapshot `## Mechanism` item and acceptance-check labels, naming the two
   added checks as the trigger.
 
+Key "`.agents/skills/prepare-change` — Plan-review write-in brief restates
+accepted findings' fixes beside their dispositions instead of only IDs and
+dispositions" (four sessions):
+
+- 2026-11-27, `claude/8c404f57-85e6-4c53-ad73-128dc4a7374c`: the
+  `/prepare-change` write-in brief restated accepted fixes; bounding: pass the
+  saved review paths, finding IDs, and manager dispositions, leaving review
+  rationale and proposed wording to the planner.
+- 2026-12-04, `claude/cc811853-0469-4bd2-8f38-acf67c8ae2d2`: the write-in brief
+  for `PA-F-002` and `PA-F-004` repeated the fixes inline; bounding: pass
+  dispositions and manager overrides inline and cite the saved `/plan-audit`
+  output by finding ID.
+- 2026-12-05, `agy/c9df3e6c-d08d-4a43-8d12-e71925c6b9f9`: the audit write-in
+  restated disposition rationale; bounding: cite the saved `/plan-audit`
+  output by `PA-F-001`..`PA-F-005` with dispositions and give the `API-001`
+  external-claim verdict inline.
+- 2026-12-06, `claude/b7b04f2a-1867-4010-b1b6-6e22790dec7f`: the write-in
+  briefs for the `PA-F-004` reshape and `PSR-F-003` repeated saved resolutions
+  inline; bounding: cite the saved verdicts file's `## Rows` and the review
+  output by finding ID with dispositions.
+
 Current-tree observations (root cause unconfirmed):
 
 - `.agents/references/change-workflow.md:26-30` (`### Subagents`) directs main
@@ -112,6 +133,11 @@ Current-tree observations (root cause unconfirmed):
   and the prescribed check" without restating the selector-only boundary at the
   dispatch point or covering retained harness/diagnostic outputs alongside
   review outputs.
+- `.agents/skills/prepare-change/SKILL.md:40-41` (`## Inputs`) has a
+  Plan-review write-in "cite readable review outputs in `Continuation capsule:`
+  per `## Task brief` above", which reaches the selector-only `### Subagents`
+  rule only through `subagent-reporting.md` `## Task brief`, and does not say
+  that dispositions travel without the accepted findings' fixes.
 - `.agents/skills/create-follow-up-plans/SKILL.md:57-60` (`## Inputs`, the
   `Evidence` field) asks for "direct finding evidence, originating step/unmet
   criterion, and residuals" without directing main to cite review outputs and
@@ -206,6 +232,7 @@ added mechanism) and new focus inline.
 - `.agents/references/change-workflow.md`
 - `.agents/references/subagent-reporting.md`
 - `.agents/skills/resolve-findings/SKILL.md`
+- `.agents/skills/prepare-change/SKILL.md`
 - `.agents/skills/create-follow-up-plans/SKILL.md`
 - `.agents/skills/repo-code-review/SKILL.md`
 - `.agents/skills/plan-simplicity-review/SKILL.md`
@@ -222,6 +249,8 @@ added mechanism) and new focus inline.
   - `.agents/references/subagent-reporting.md` (`## Task brief`, the
     implementation-or-fix-brief sentence after the citation rule)
   - `.agents/skills/resolve-findings/SKILL.md` (`## Inputs`)
+  - `.agents/skills/prepare-change/SKILL.md` (`## Inputs` Plan-review write-in
+    bullet)
   - `.agents/skills/create-follow-up-plans/SKILL.md` (`## Inputs`)
   - `.agents/skills/repo-code-review/SKILL.md` (`## Inputs`)
   - `.agents/skills/plan-simplicity-review/SKILL.md` (`## Inputs` difference
@@ -254,6 +283,10 @@ or live-verification surfaces are affected.
     path/selector, finding ID, and disposition, and readable failure-evidence
     outputs by path and diagnostic selector, retaining the prescribed check,
     without repeating fix instructions or root-cause prose;
+  - in Plan-review write-in `/prepare-change` briefs, cite the saved review
+    outputs by path/selector, finding ID, and disposition, keeping only manager
+    overrides and external-claim verdicts inline, without restating the
+    accepted findings' fixes or rationale;
   - in `/create-follow-up-plans` briefs for a review finding or
     diagnostic/harness residual backed by a readable output or retained
     measurement file, cite the output path plus finding ID, line, or `##`

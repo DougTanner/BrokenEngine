@@ -75,8 +75,13 @@ Resolve the explicitly supplied complete proposal as follows:
    with the paths the proposal names, and judge each candidate by its
    `## Duplicate judgment`.
 
-   - An executable Plan with a judged duplicate is not saved: write nothing,
-     skip steps 8-12, and report each judged duplicate.
+   - With a judged duplicate, report each one and trim the supplied proposal,
+     not the body steps 2-4 built, to the content the judged duplicates
+     together lack. If nothing remains, write nothing and skip steps 8-12;
+     otherwise redo steps 2-4 and 6 on the trimmed proposal, replacing the
+     body, gaps, and scope they produced, and give it only the prerequisites it
+     needs that `Documents/Plans/AGENTS.md` `## Plan files` lets it name, each
+     judged duplicate whose change it builds on included.
 
    Done when an executable Plan's check has run and each candidate is judged.
 8. Route gaps queued in steps 2-4 without halting to ask or inventing answers
