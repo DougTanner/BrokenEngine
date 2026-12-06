@@ -173,8 +173,15 @@ CONSTEXPR int kiModelBindingSmoke = 11;
 CONSTEXPR int kiModelBindingObjectShadows = 12;
 CONSTEXPR int kiModelBindingMeshData = 15;
 CONSTEXPR int kiModelBindingJointMatrix = 16;
+CONSTEXPR int kiTerrainBindingAmbientLighting = 12;
 CONSTEXPR int kiTerrainBindingOwnHeightmap = 21;
 CONSTEXPR int kiTerrainBindingNoise = 22;
+
+CONSTEXPR uint32_t kuiTerrainPatchBlendRockBit = 1u << 0u;
+CONSTEXPR uint32_t kuiTerrainPatchBlendBeachBit = 1u << 1u;
+CONSTEXPR uint32_t kuiTerrainPatchBlendGrassBit = 1u << 2u;
+CONSTEXPR uint32_t kuiTerrainPatchBlendSoilBit = 1u << 3u;
+CONSTEXPR uint32_t kuiTerrainPatchBlendMacroBreakupBit = 1u << 4u;
 
 // Push-constant selectors for record-once command buffers. The area selector (f4Pipeline.x) picks the projection area of
 // the quad and hex-shield shaders, which reach the lighting area through their fallthrough branch rather than a

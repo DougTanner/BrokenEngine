@@ -113,9 +113,9 @@ vec4 TextureGradPatched(sampler2D textureSampler, vec2 f2Uv, vec2 f2Dx, vec2 f2D
 }
 
 // Separate texture2D + sampler overload for Set-0 bindless reads (glslang rejects passing sampler2D(tex, samp) to a user function).
-vec4 TextureGradPatched(texture2D textureSource, sampler textureSampler, vec2 f2Uv, vec2 f2Dx, vec2 f2Dy, PatchTriangle patchTriangle, float fStrength)
+vec4 TextureGradPatched(texture2D textureSource, sampler textureSampler, vec2 f2Uv, vec2 f2Dx, vec2 f2Dy, PatchTriangle patchTriangle, bool bPatchEnabled)
 {
-	if (fStrength <= 0.0f)
+	if (!bPatchEnabled)
 	{
 		return textureGrad(sampler2D(textureSource, textureSampler), f2Uv, f2Dx, f2Dy);
 	}
@@ -128,12 +128,7 @@ vec4 TextureGradPatched(texture2D textureSource, sampler textureSampler, vec2 f2
 			f4Blend += patchTriangle.f3Weights[i] * textureGrad(sampler2D(textureSource, textureSampler), f2Uv + patchTriangle.pf2Offsets[i], f2Dx, f2Dy);
 		}
 	}
-	if (fStrength >= 1.0f)
-	{
-		return f4Blend;
-	}
-
-	return mix(textureGrad(sampler2D(textureSource, textureSampler), f2Uv, f2Dx, f2Dy), f4Blend, fStrength);
+	return f4Blend;
 }
 
 // A tiled read at patch blend strength fStrength (a uniform): 0 is the plain read with no patch construction, 1 the patch

@@ -204,6 +204,68 @@ public:
 	static_assert(std::ssize(kpTerrainBeachNames) == kiTerrainBeachTextureCount);
 	static_assert(std::ssize(kpfTerrainBeachMeanLuminances) == kiTerrainBeachTextureCount);
 
+	static inline constexpr common::crc_t kpTerrainGrassCrcs[]
+	{
+		data::kTexturesTerrainBC7MeadowGrasspngCrc,
+		data::kTexturesTerrainBC7LushGrasspngCrc,
+		data::kTexturesTerrainBC7DryGrasspngCrc,
+		data::kTexturesTerrainBC7MossCloverpngCrc,
+	};
+	static inline constexpr int64_t kiTerrainGrassTextureCount = std::ssize(kpTerrainGrassCrcs);
+	static inline constexpr common::crc_t kpTerrainGrassNormalCrcs[]
+	{
+		data::kTexturesTerrainBC5MeadowGrassNormalpngCrc,
+		data::kTexturesTerrainBC5LushGrassNormalpngCrc,
+		data::kTexturesTerrainBC5DryGrassNormalpngCrc,
+		data::kTexturesTerrainBC5MossCloverNormalpngCrc,
+	};
+	static inline constexpr std::string_view kpTerrainGrassNames[]
+	{
+		"Meadow Grass", "Lush Grass", "Dry Grass", "Moss Clover",
+	};
+	// UNORM mean RGB per grass albedo so centered modulation in Terrain.frag stays neutral at 1.0 per channel.
+	static inline constexpr XMFLOAT3A kpf3TerrainGrassMeanColors[]
+	{
+		{0.28557f, 0.40381f, 0.15213f},
+		{0.16594f, 0.36211f, 0.12437f},
+		{0.51228f, 0.44860f, 0.24030f},
+		{0.25187f, 0.40168f, 0.14745f},
+	};
+	static_assert(std::ssize(kpTerrainGrassNormalCrcs) == kiTerrainGrassTextureCount);
+	static_assert(std::ssize(kpTerrainGrassNames) == kiTerrainGrassTextureCount);
+	static_assert(std::ssize(kpf3TerrainGrassMeanColors) == kiTerrainGrassTextureCount);
+
+	static inline constexpr common::crc_t kpTerrainSoilCrcs[]
+	{
+		data::kTexturesTerrainBC7RichLoampngCrc,
+		data::kTexturesTerrainBC7ForestFloorpngCrc,
+		data::kTexturesTerrainBC7DryEarthpngCrc,
+		data::kTexturesTerrainBC7MuddyDirtpngCrc,
+	};
+	static inline constexpr int64_t kiTerrainSoilTextureCount = std::ssize(kpTerrainSoilCrcs);
+	static inline constexpr common::crc_t kpTerrainSoilNormalCrcs[]
+	{
+		data::kTexturesTerrainBC5RichLoamNormalpngCrc,
+		data::kTexturesTerrainBC5ForestFloorNormalpngCrc,
+		data::kTexturesTerrainBC5DryEarthNormalpngCrc,
+		data::kTexturesTerrainBC5MuddyDirtNormalpngCrc,
+	};
+	static inline constexpr std::string_view kpTerrainSoilNames[]
+	{
+		"Rich Loam", "Forest Floor", "Dry Earth", "Muddy Dirt",
+	};
+	// UNORM mean RGB per soil albedo so centered modulation in Terrain.frag stays neutral at 1.0 per channel.
+	static inline constexpr XMFLOAT3A kpf3TerrainSoilMeanColors[]
+	{
+		{0.24466f, 0.18403f, 0.12753f},
+		{0.26281f, 0.19129f, 0.11937f},
+		{0.45593f, 0.38282f, 0.28540f},
+		{0.23642f, 0.19463f, 0.15817f},
+	};
+	static_assert(std::ssize(kpTerrainSoilNormalCrcs) == kiTerrainSoilTextureCount);
+	static_assert(std::ssize(kpTerrainSoilNames) == kiTerrainSoilTextureCount);
+	static_assert(std::ssize(kpf3TerrainSoilMeanColors) == kiTerrainSoilTextureCount);
+
 	// IBL cubemap CRCs (loaded by InitializeBootTextures; referenced by Model and Water pipelines).
 	static inline constexpr common::crc_t kIrradianceCrc       = data::kTexturesCKloofendalPuresky_IrradianceR16G16B16A16_SFLOATCrc;
 	static inline constexpr common::crc_t kPrefilteredCrc      = data::kTexturesCKloofendalPuresky_PrefilteredR16G16B16A16_SFLOATCrc;
@@ -229,7 +291,7 @@ public:
 	// Priority textures preloaded at boot so chevron switches, the first terrain frame, and the first draw of an
 	// effect type, including one that first appears behind the map, never show a placeholder. The water and terrain
 	// catalogs are single-sourced from their CRC tables.
-	static inline constexpr int64_t kiPriorityTextureCount = std::ssize(kpPriorityHead) + kiWaterFoamTextureCount + kiWaterFoamBreakupTextureCount + kiWaterNormalCount + kiTerrainRockTextureCount + kiTerrainRockTextureCount + kiTerrainBeachTextureCount + kiTerrainBeachTextureCount + std::ssize(kpPriorityTail);
+	static inline constexpr int64_t kiPriorityTextureCount = std::ssize(kpPriorityHead) + kiWaterFoamTextureCount + kiWaterFoamBreakupTextureCount + kiWaterNormalCount + kiTerrainRockTextureCount + kiTerrainRockTextureCount + kiTerrainBeachTextureCount + kiTerrainBeachTextureCount + kiTerrainGrassTextureCount + kiTerrainGrassTextureCount + kiTerrainSoilTextureCount + kiTerrainSoilTextureCount + std::ssize(kpPriorityTail);
 	static inline constexpr std::array<common::crc_t, kiPriorityTextureCount> kPriorityTextures = []() consteval
 	{
 		std::array<common::crc_t, kiPriorityTextureCount> priorityTextures {};
@@ -241,6 +303,10 @@ public:
 		it = std::ranges::copy(kpTerrainRockNormalCrcs, it).out;
 		it = std::ranges::copy(kpTerrainBeachCrcs, it).out;
 		it = std::ranges::copy(kpTerrainBeachNormalCrcs, it).out;
+		it = std::ranges::copy(kpTerrainGrassCrcs, it).out;
+		it = std::ranges::copy(kpTerrainGrassNormalCrcs, it).out;
+		it = std::ranges::copy(kpTerrainSoilCrcs, it).out;
+		it = std::ranges::copy(kpTerrainSoilNormalCrcs, it).out;
 		std::ranges::copy(kpPriorityTail, it);
 		return priorityTextures;
 	}();

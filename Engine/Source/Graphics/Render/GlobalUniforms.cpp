@@ -556,12 +556,31 @@ static void PopulateTerrainParameters(shaders::GlobalLayout& rGlobalLayout, floa
 
 	bool bBreakRepetition = gBreakRepetition.Get<bool>();
 	rGlobalLayout.fTerrainPatchWeightThreshold = gTerrainPatchWeightThreshold.mfCurrent;
-	rGlobalLayout.fTerrainRockPatchBlendStrength = bBreakRepetition ? gTerrainRockPatchBlendStrength.mfCurrent : 0.0f;
-	rGlobalLayout.fTerrainRockPatchScale = gTerrainRockPatchScale.mfCurrent;
-	rGlobalLayout.fTerrainBeachPatchBlendStrength = bBreakRepetition ? gTerrainBeachPatchBlendStrength.mfCurrent : 0.0f;
-	rGlobalLayout.fTerrainBeachPatchScale = gTerrainBeachPatchScale.mfCurrent;
-	rGlobalLayout.fTerrainVegetationPatchBlendStrength = bBreakRepetition ? gTerrainVegetationPatchBlendStrength.mfCurrent : 0.0f;
-	rGlobalLayout.fTerrainVegetationPatchScale = gTerrainVegetationPatchScale.mfCurrent;
+	uint32_t uiTerrainPatchBlendMask = 0;
+	if (bBreakRepetition)
+	{
+		if (gTerrainRockPatchBlendEnabled.Get<bool>())
+		{
+			uiTerrainPatchBlendMask |= shaders::kuiTerrainPatchBlendRockBit;
+		}
+		if (gTerrainBeachPatchBlendEnabled.Get<bool>())
+		{
+			uiTerrainPatchBlendMask |= shaders::kuiTerrainPatchBlendBeachBit;
+		}
+		if (gTerrainGrassPatchBlendEnabled.Get<bool>())
+		{
+			uiTerrainPatchBlendMask |= shaders::kuiTerrainPatchBlendGrassBit;
+		}
+		if (gTerrainSoilPatchBlendEnabled.Get<bool>())
+		{
+			uiTerrainPatchBlendMask |= shaders::kuiTerrainPatchBlendSoilBit;
+		}
+		if (gTerrainMacroBreakupPatchBlendEnabled.Get<bool>())
+		{
+			uiTerrainPatchBlendMask |= shaders::kuiTerrainPatchBlendMacroBreakupBit;
+		}
+	}
+	rGlobalLayout.uiTerrainPatchBlendMask = uiTerrainPatchBlendMask;
 
 	auto PopulateNormalIndices = [](std::span<uint32_t, 3> indices, int64_t iStyleIndex, common::crc_t selectedNormalCrc, common::crc_t defaultNormalOneCrc, common::crc_t defaultNormalTwoCrc)
 	{
@@ -583,6 +602,22 @@ static void PopulateTerrainParameters(shaders::GlobalLayout& rGlobalLayout, floa
 	rGlobalLayout.fTerrainBeachMeanLuminance = TextureManager::kpfTerrainBeachMeanLuminances[iBeachIndex];
 	rGlobalLayout.uiTerrainBeachTextureIndex = static_cast<uint32_t>(gpTextureManager->mTextureDescriptors.CrcToIndex(TextureManager::kpTerrainBeachCrcs[iBeachIndex]));
 	PopulateNormalIndices(rGlobalLayout.puiTerrainBeachNormalTextureIndices, iBeachIndex, TextureManager::kpTerrainBeachNormalCrcs[iBeachIndex], data::kTexturesTerrainBC5SandNormal1pngCrc, data::kTexturesTerrainBC5SandNormal2pngCrc);
+
+	int64_t iGrassIndex = gTerrainGrassTexture.GetIndex();
+	const XMFLOAT3A& rf3GrassMeanColor = TextureManager::kpf3TerrainGrassMeanColors[iGrassIndex];
+	rGlobalLayout.f3TerrainGrassMeanColor.x = rf3GrassMeanColor.x;
+	rGlobalLayout.f3TerrainGrassMeanColor.y = rf3GrassMeanColor.y;
+	rGlobalLayout.f3TerrainGrassMeanColor.z = rf3GrassMeanColor.z;
+	rGlobalLayout.uiTerrainGrassTextureIndex = static_cast<uint32_t>(gpTextureManager->mTextureDescriptors.CrcToIndex(TextureManager::kpTerrainGrassCrcs[iGrassIndex]));
+	rGlobalLayout.uiTerrainGrassNormalTextureIndex = static_cast<uint32_t>(gpTextureManager->mTextureDescriptors.CrcToIndex(TextureManager::kpTerrainGrassNormalCrcs[iGrassIndex]));
+
+	int64_t iSoilIndex = gTerrainSoilTexture.GetIndex();
+	const XMFLOAT3A& rf3SoilMeanColor = TextureManager::kpf3TerrainSoilMeanColors[iSoilIndex];
+	rGlobalLayout.f3TerrainSoilMeanColor.x = rf3SoilMeanColor.x;
+	rGlobalLayout.f3TerrainSoilMeanColor.y = rf3SoilMeanColor.y;
+	rGlobalLayout.f3TerrainSoilMeanColor.z = rf3SoilMeanColor.z;
+	rGlobalLayout.uiTerrainSoilTextureIndex = static_cast<uint32_t>(gpTextureManager->mTextureDescriptors.CrcToIndex(TextureManager::kpTerrainSoilCrcs[iSoilIndex]));
+	rGlobalLayout.uiTerrainSoilNormalTextureIndex = static_cast<uint32_t>(gpTextureManager->mTextureDescriptors.CrcToIndex(TextureManager::kpTerrainSoilNormalCrcs[iSoilIndex]));
 	float fTerrainMaskHeightSharpness = gTerrainMaskHeightSharpness.mfCurrent;
 	rGlobalLayout.fTerrainMaskHeightSharpness = fTerrainMaskHeightSharpness;
 	rGlobalLayout.fTerrainMaskHeightDepth = 1.0f / (1.0f + 4.0f * fTerrainMaskHeightSharpness);

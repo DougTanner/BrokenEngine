@@ -19,6 +19,12 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-05 agy/53172e16-3a61-4aa5-96be-c0cfc8d1fdfd — Size observation:
+  Engine/Data/Shaders/ShaderGlobalLayout.h measures 7,005 bt-token-v1.
+
+- 2026-12-05 agy/53172e16-3a61-4aa5-96be-c0cfc8d1fdfd — Size observation:
+  Engine/Data/Shaders/Terrain/Terrain.frag measures 5,388 bt-token-v1.
+
 - 2026-12-05 agy/02e1138b-6ff8-4bf5-b2de-4f0beb4e10bd — Size observation:
   Engine/Source/Graphics/Render/WaterUniforms.cpp:49 — 13,768/10,000
   bt-token-v1 — the beach clock and reduced-UV publication form a cohesive
