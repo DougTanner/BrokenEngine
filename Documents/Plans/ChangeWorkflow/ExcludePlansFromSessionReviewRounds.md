@@ -5,8 +5,8 @@
 - 2026-12-06, `claude/e31f1b2f-796d-4401-bc7d-49712a5b0eda`, selector: Change
   Workflow Review and resolve correctness rounds 6 and 7 of a Tier 3
   `/next-plan` run that had filed two follow-up Plans
-  (`Documents/Plans/Engine/AlignBeachBreakerFoamWithFilteredCrests.md`,
-  `Documents/Plans/Engine/CloseWaterBorderGapFromVerticalDisplacement.md`).
+  (`Documents/Plans/Engine/AlignBeachBreakerFoamWithFilteredCrests.md` and a
+  water border-gap Plan).
   Main's round 6 `/coherence-review` brief and round 7 `/coherence-review`,
   `/repo-code-review`, and `/glsl-review` briefs called the two Plans "part of
   this change (review them as artifacts ...)" and asked reviewers to check the
