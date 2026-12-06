@@ -3,16 +3,29 @@
 # Provisioning runs once and only the wait repeats. While a project server started without
 # --agent-port is running no claim is made: that server holds the machine-wide single-instance
 # mutex, so no harness server can start beside it. A claim that succeeds while such a server has
-# appeared meanwhile is released with this invocation's own owner token and the wait goes on. A
-# foreign owner is waited out, not stolen from, until its own heartbeat reaches the staleness point,
-# and nothing touches the holder's processes, heartbeat, or claim. The whole wait is bounded by
-# $WaitBudgetSeconds, which then ends with claim.wait-timeout for the caller to re-invoke. An ended
-# wait reports the holder record the last claim attempt itself printed, or no holder when the wait
-# ended on such a server.
+# appeared meanwhile is released with this invocation's own owner token and the wait goes on. The
+# session label the claim records carries the PID and start time of this invocation's agent CLI
+# ancestor when one is found, and is the plain -Session value otherwise. A holder is waited out, never
+# stolen from: once its heartbeat is stale the wait ends with claim.foreign-owner only after its
+# recorded agent CLI process ended, with claim.own-session-stranded when that process is this
+# invocation's own agent CLI, and with claim.owner-unverifiable when its label records no such process.
+# Nothing touches the holder's processes, heartbeat, or claim, apart from the -LostClaim release below.
+# The whole wait is bounded by $WaitBudgetSeconds, which then ends with claim.wait-timeout for the
+# caller to re-invoke. An ended wait reports the holder record the last claim attempt itself printed,
+# or no holder when the wait ended on such a server.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory)][string] $RepositoryRoot,
 	[Parameter(Mandatory)][string] $Session,
+	# Re-invoking after an invocation of this -Session lost its result: before waiting, end with
+	# claim.lost-uncertain while a claim of this -Session for this worktree still runs, or while the lock
+	# is held under this worktree and -Session by an owner other than -LostOwner and -LastHolder. A holder
+	# whose owner is -LostOwner, the top-level owner the lost invocation printed, is released first; a
+	# holder whose owner is -LastHolder, the holder an earlier claim result of the caller reported, held
+	# the lock before the lost invocation and is waited on.
+	[switch] $LostClaim,
+	[string] $LostOwner = '',
+	[string] $LastHolder = '',
 	# The game project. Its build records hold the GameDataDirectory each build passed to MSBuild,
 	# which the claim reads instead of taking a data directory from the caller.
 	[Parameter(Mandatory)][string] $Project,
@@ -29,12 +42,13 @@ Set-StrictMode -Version Latest
 $MaximumMessageLength = 256
 $MaximumOutputCharacters = 2048
 $PollMilliseconds = 5000
-# Mirrors the five-minute staleness rule that agent-harness worker.md step 11 owns.
+# A holder's heartbeat older than this is stale; only a stale holder's recorded owner process is
+# tested for liveness.
 $StaleHeartbeatSeconds = 300
 # The whole claim wait, on a foreign holder or on a project server started without --agent-port,
 # is timed from after provisioning and stays under Claude Code's 600000 ms tool cap. It outlasts
-# $StaleHeartbeatSeconds, so a holder that stops heartbeating is still judged stale within one
-# invocation unless waiting on such a server used up the budget.
+# $StaleHeartbeatSeconds, so a holder whose owner process ended and that stops heartbeating is still
+# reported within one invocation unless waiting on such a server used up the budget.
 $WaitBudgetSeconds = 480
 
 $result = [ordered]@{
@@ -108,6 +122,26 @@ function ConvertTo-LockUtc($Value) {
 		catch { return $null }
 	}
 	return $null
+}
+
+function Set-HarnessClaimCurrentOwner($Record) {
+	$claimedAt = Get-LockField $Record 'claimedAt'
+	$claimedUtc = ConvertTo-LockUtc $claimedAt
+	$holdSeconds = $null
+	$claimedAtText = [string]$claimedAt
+	if ($null -ne $claimedUtc) {
+		$holdSeconds = [Math]::Round(([datetime]::UtcNow - $claimedUtc).TotalSeconds, 3)
+		$claimedAtText = $claimedUtc.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [cultureinfo]::InvariantCulture)
+	}
+	$result.currentOwner = [ordered]@{
+		owner = Get-LockField $Record 'owner'
+		session = Get-LockField $Record 'session'
+		worktree = Get-LockField $Record 'worktree'
+		claimedAt = $claimedAtText
+		heartbeatAt = Get-LockField $Record 'heartbeatAt'
+		holdSeconds = $holdSeconds
+		record = $Record
+	}
 }
 
 # A null CommandLine casts to empty, so a server whose command line cannot be read counts as started
@@ -361,18 +395,66 @@ try {
 	}
 	$result.owner = $owner
 
+	# The agent CLI process lives exactly as long as its session; the shell above it outlives the
+	# session.
+	Import-Module (Join-Path $sharedScripts 'AgentWorktreeSession.psm1') -Force
+	$ownAgentCli = Get-AgentCliAncestor $PID @(Get-AgentWorktreeSupportedClients)
+	if ($null -ne $ownAgentCli) { $result.session = "$Session|$ownAgentCli" }
+
+	# Only output the lost invocation printed proves it acquired a lock held under this worktree and
+	# label, so two runs sharing both never release each other's claim.
+	if ($LostClaim) {
+		$running = @(Get-AgentHarnessClaimProcesses $root | Where-Object { $_.Label -ceq $Session })
+		if ($running.Count -gt 0) {
+			Complete-HarnessClaim 2 'blocked' 'claim.lost-uncertain' ("A claim of session '$Session' for this worktree is still running " +
+				"(PID $(($running | ForEach-Object { $_.ProcessId }) -join ', ')).")
+		}
+		$status = Invoke-NativeCapture $agentHarness @('lock', 'status', '--key', $Key)
+		if ($status.ExitCode -eq 0) {
+			$held = ConvertFrom-LockOutput $status.Stdout
+			if ($null -eq $held) {
+				Complete-HarnessClaim 1 'error' 'claim.metadata-unreadable' 'AgentHarness lock status did not print a readable lock record.'
+			}
+			$heldWorktree = [string](Get-LockField $held 'worktree')
+			if ($heldWorktree -and [string]::Equals((Get-AgentCanonicalPath $heldWorktree), $root, [StringComparison]::OrdinalIgnoreCase) -and
+				(Split-AgentHarnessSession ([string](Get-LockField $held 'session'))).label -ceq $Session -and
+				$LastHolder -cne [string](Get-LockField $held 'owner')) {
+				if ([string]::IsNullOrEmpty($LostOwner) -or $LostOwner -cne [string](Get-LockField $held 'owner')) {
+					Set-HarnessClaimCurrentOwner $held
+					Complete-HarnessClaim 2 'blocked' 'claim.lost-uncertain' ("Harness lock '$Key' is held by owner " +
+						"$(Get-LockField $held 'owner') under this worktree and session '$Session', and -LostOwner does not name it.")
+				}
+				$release = Invoke-NativeCapture $agentHarness @('lock', 'release', '--key', $Key, '--owner', $LostOwner)
+				if ($release.ExitCode -ne 0) {
+					Complete-HarnessClaim 1 'error' 'claim.failed' ("AgentHarness lock release of the lost invocation's claim failed " +
+						"with exit $($release.ExitCode): $($release.Stdout) $($release.Stderr)")
+				}
+			}
+		}
+		elseif ($status.ExitCode -ne 2) {
+			Complete-HarnessClaim 1 'error' 'claim.failed' "AgentHarness lock status failed with exit $($status.ExitCode): $($status.Stderr)"
+		}
+	}
+
 	# Only the wait repeats: provisioning, the harness path, and the owner token above stay valid for
 	# the whole wait, and the same owner token reclaims after each refusal. Each pass first lists the
 	# project servers started without --agent-port and makes no claim while one runs. A claim that
 	# succeeds is followed by a second listing, and a server that appeared between the two makes the
-	# script release its own claim and keep waiting. A refused holder whose heartbeat reaches
-	# $StaleHeartbeatSeconds old ends the wait, so the worker may take it over. The budget, checked
-	# after staleness so a holder that goes stale inside it still ends with claim.foreign-owner, ends
-	# any other wait with claim.wait-timeout, which the caller answers by re-invoking instead of giving
-	# up on the holder.
+	# script release its own claim and keep waiting. A refused holder is polled until its heartbeat is
+	# $StaleHeartbeatSeconds old; only then is the agent CLI process its session label records tested.
+	# While that process lives the wait goes on; once it ended the wait ends with claim.foreign-owner,
+	# so the worker may take the holder over, and a label recording no process ends the wait with
+	# claim.owner-unverifiable for the user to decide. A recorded process that is this invocation's own
+	# agent CLI ends the wait with claim.own-session-stranded: a live run of this session keeps its
+	# heartbeat fresh, so the claim was stranded and the user decides whether to take it over, instead of
+	# a wait that would never end. The budget, checked after those tests so a
+	# holder judged inside it still ends with its code, ends any other wait with claim.wait-timeout,
+	# which the caller answers by re-invoking instead of giving up on the holder.
 	$stopwatch = [Diagnostics.Stopwatch]::StartNew()
 	$attempts = 0
 	$budgetEnded = $false
+	$ownerUnverifiable = $false
+	$ownSessionStranded = $false
 	$record = $null
 	while ($true) {
 		$gameServers = @(Get-NonAgentGameServers $serverBaseName)
@@ -383,7 +465,7 @@ try {
 		else {
 			$attempts++
 			$claim = Invoke-NativeCapture $agentHarness @(
-				'lock', 'claim', '--key', $Key, '--owner', $owner, '--session', $Session, '--worktree', $root)
+				'lock', 'claim', '--key', $Key, '--owner', $owner, '--session', $result.session, '--worktree', $root)
 			$record = ConvertFrom-LockOutput $claim.Stdout
 			if ($claim.ExitCode -eq 0) {
 				$gameServers = @(Get-NonAgentGameServers $serverBaseName)
@@ -396,7 +478,7 @@ try {
 				}
 				$release = Invoke-NativeCapture $agentHarness @('lock', 'release', '--key', $Key, '--owner', $owner)
 				if ($release.ExitCode -ne 0) {
-					Complete-HarnessClaim 1 'error' 'claim.failed' ("AgentHarness lock release of this claim, after a project server started " +
+					Complete-HarnessClaim 1 'error' 'claim.own-release-failed' ("AgentHarness lock release of this claim, after a project server started " +
 						"without --agent-port appeared, failed with exit $($release.ExitCode): $($release.Stdout) $($release.Stderr)")
 				}
 				$record = $null
@@ -410,7 +492,19 @@ try {
 				# takeover steps become available.
 				$heartbeatUtc = ConvertTo-LockUtc (Get-LockField $record 'heartbeatAt')
 				$remainingMilliseconds = ($heartbeatUtc.AddSeconds($StaleHeartbeatSeconds) - [datetime]::UtcNow).TotalMilliseconds
-				if ($remainingMilliseconds -le 0) { break }
+				if ($remainingMilliseconds -le 0) {
+					$holder = Split-AgentHarnessSession ([string](Get-LockField $record 'session'))
+					if ($null -eq $holder.pid) {
+						$ownerUnverifiable = $true
+						break
+					}
+					if ("$($holder.pid)|$($holder.processStartUtc)" -ceq $ownAgentCli) {
+						$ownSessionStranded = $true
+						break
+					}
+					if (-not (Test-AgentClaimProcessLive $holder)) { break }
+					$remainingMilliseconds = $PollMilliseconds
+				}
 			}
 		}
 		if ($stopwatch.Elapsed.TotalSeconds -ge $WaitBudgetSeconds) {
@@ -430,30 +524,24 @@ try {
 
 	# The wait ended with the lock still held, so the last attempt's record describes the holder.
 	# lock claim prints the held record itself, so the holder needs no second lock status call.
-	$claimedAt = Get-LockField $record 'claimedAt'
-	$claimedUtc = ConvertTo-LockUtc $claimedAt
-	$holdSeconds = $null
-	$claimedAtText = [string]$claimedAt
-	if ($null -ne $claimedUtc) {
-		$holdSeconds = [Math]::Round(([datetime]::UtcNow - $claimedUtc).TotalSeconds, 3)
-		$claimedAtText = $claimedUtc.ToString('yyyy-MM-ddTHH:mm:ss.fffZ', [cultureinfo]::InvariantCulture)
-	}
-	$result.currentOwner = [ordered]@{
-		owner = Get-LockField $record 'owner'
-		session = Get-LockField $record 'session'
-		worktree = Get-LockField $record 'worktree'
-		claimedAt = $claimedAtText
-		heartbeatAt = Get-LockField $record 'heartbeatAt'
-		holdSeconds = $holdSeconds
-		record = $record
-	}
+	Set-HarnessClaimCurrentOwner $record
+	$claimedAtText = $result.currentOwner.claimedAt
+	$holdSeconds = $result.currentOwner.holdSeconds
 	if ($budgetEnded) {
 		Complete-HarnessClaim 2 'blocked' 'claim.wait-timeout' ("Harness lock '$Key' is held by owner $(Get-LockField $record 'owner') " +
 			"since $claimedAtText ($holdSeconds seconds) and was still held after waiting " +
 			"$([Math]::Round($stopwatch.Elapsed.TotalSeconds, 3)) seconds over $attempts attempt(s).")
 	}
+	if ($ownerUnverifiable) {
+		Complete-HarnessClaim 2 'blocked' 'claim.owner-unverifiable' ("Harness lock '$Key' is held by owner $(Get-LockField $record 'owner') " +
+			"since $claimedAtText with a stale heartbeat, but its session '$(Get-LockField $record 'session')' records no owner process.")
+	}
+	if ($ownSessionStranded) {
+		Complete-HarnessClaim 2 'blocked' 'claim.own-session-stranded' ("Harness lock '$Key' is held by owner $(Get-LockField $record 'owner') " +
+			"since $claimedAtText with a stale heartbeat under this invocation's own agent CLI process, so a claim of this session was stranded.")
+	}
 	Complete-HarnessClaim 2 'blocked' 'claim.foreign-owner' ("Harness lock '$Key' is held by owner $(Get-LockField $record 'owner') " +
-		"since $claimedAtText ($holdSeconds seconds) and has gone stale after waiting " +
+		"since $claimedAtText ($holdSeconds seconds); its owner process ended and its heartbeat is stale after waiting " +
 		"$([Math]::Round($stopwatch.Elapsed.TotalSeconds, 3)) seconds over $attempts attempt(s).")
 }
 catch {

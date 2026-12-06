@@ -16,18 +16,6 @@ function Get-WorktreeCliRepositoryIdentity([string] $RepositoryRoot) {
 	return Get-AgentWorktreeCliRepositoryIdentity $common[0].Trim()
 }
 
-function Get-ProcessStartUtc([int] $ProcessId) {
-	try { return [Diagnostics.Process]::GetProcessById($ProcessId).StartTime.ToUniversalTime().ToString('O') }
-	catch [ArgumentException] { return $null }
-	catch { throw "Unable to verify process $ProcessId liveness: $($_.Exception.Message)" }
-}
-
-function Test-ClaimProcessLive($Claim) {
-	$actual = Get-ProcessStartUtc ([int]$Claim.pid)
-	if ($null -eq $actual) { return $false }
-	return $actual -eq $Claim.processStartUtc
-}
-
 function Test-StrictString($Value) { return $Value -is [string] -and -not [string]::IsNullOrWhiteSpace($Value) }
 
 function Test-StrictPid($Value) {
@@ -84,7 +72,7 @@ function Read-WorktreeCliLedger($Identity) {
 function Remove-StaleClaims($Ledger) {
 	$live = @()
 	foreach ($claim in @($Ledger.sessions)) {
-		if (Test-ClaimProcessLive $claim) { $live += $claim }
+		if (Test-AgentClaimProcessLive $claim) { $live += $claim }
 	}
 	$Ledger.sessions = @($live)
 }
@@ -145,7 +133,7 @@ function Invoke-LedgerTransition($Identity, [scriptblock] $Action, [DateTime] $D
 
 function New-Claim([string] $Owner, [string] $Label, [string] $Repository, [string] $Worktree) {
 	return [pscustomobject]@{
-		owner = $Owner; pid = $PID; processStartUtc = Get-ProcessStartUtc $PID; label = $Label
+		owner = $Owner; pid = $PID; processStartUtc = Get-AgentProcessStartUtc $PID; label = $Label
 		repository = $Repository; worktree = Get-AgentCanonicalPath $Worktree
 	}
 }
@@ -235,7 +223,7 @@ function Unregister-WorktreeCliSession {
 		param($ledger)
 		if ($null -eq $ledger) { throw 'WorktreeCli exclusion ledger is not initialized.' }
 		$claim = @($ledger.sessions | Where-Object { $_.owner -eq $Owner })
-		if ($claim.Count -ne 1 -or $claim[0].pid -ne $PID -or -not (Test-ClaimProcessLive $claim[0])) { throw "WorktreeCli session release owner mismatch for '$Owner'." }
+		if ($claim.Count -ne 1 -or $claim[0].pid -ne $PID -or -not (Test-AgentClaimProcessLive $claim[0])) { throw "WorktreeCli session release owner mismatch for '$Owner'." }
 		$ledger.sessions = @($ledger.sessions | Where-Object { $_.owner -ne $Owner })
 		Write-WorktreeCliLedger $Identity $ledger
 	} $deadline

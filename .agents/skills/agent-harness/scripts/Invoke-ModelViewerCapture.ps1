@@ -36,6 +36,7 @@ $CodeExits = @{
 	'capture.failed' = 1
 	'internal.error' = 1
 	'capture.executable-missing' = 2
+	'capture.mutex-held' = 2
 	'capture.timeout' = 2
 	'process.unexpected-exit' = 2
 	'close.forced' = 2
@@ -193,6 +194,12 @@ public static extern bool IsWindowVisible(IntPtr window);
 	# No -Force: an existing directory throws here, before any process starts, so the log cannot hold an
 	# earlier run's completion line.
 	[void](New-Item -ItemType Directory -Path $appDataRoot)
+
+	# The viewer refuses to run beside a holder of its single-instance mutex, another viewer or a client.
+	$mutexName = Get-AgentModelViewerMutexName
+	if (Test-AgentNamedMutexExists $mutexName) {
+		Complete-ModelViewerCapture 'capture.mutex-held' "The '$mutexName' single-instance mutex exists, so the viewer would not start."
+	}
 
 	$Window = [IntPtr]::Zero
 	$outcome = $null

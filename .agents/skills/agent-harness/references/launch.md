@@ -23,28 +23,25 @@ end the processes they start, give the user the desktop block below with actual
 values, as a fresh attempt. Run from the adopted worktree root and double
 apostrophes in PowerShell single-quoted literals.
 
-The server is single-instance per machine, so a harness server started while any
-`<server process-name prefix>*` process runs exits at once. Every server launch
-call therefore refuses with `launch.server-running`, starting nothing, while
-such a process runs; that includes a relaunch under worker steps 25-26, which
-first waits for this run's own server PID to exit.
+A launch call, a relaunch under worker steps 25-26 included, can refuse with
+`launch.<role>-running` or `launch.client-running`, starting nothing;
+`Invoke-HarnessLaunch.ps1` owns what each refusal checks.
 
-On that result launch nothing more. Follow the release procedure below for
-this run's roles and claim. Return `BLOCKED` with one `Residuals` row
-naming each PID and process name the result's message lists as a running server
-blocking the harness server, mark every criterion `BLOCKED` citing that row, and
-add no `HARNESS-F` finding. Never stop, quit, or signal a listed process; it
-belongs to the user.
+On a refusal launch nothing more and release with the call below, never the
+release block further down, which quits both ports. For each role that
+started, add `-<Role>Pid` and `-<Role>StartTimeUtc` (`Server`, `Client`) from
+its latest launch result:
 
-The native single-instance policy is owned by `Engine/Source/AGENTS.md`
-`## Crash Reporting`. Before a runtime session, enumerate sandbox clients across
-worktrees and build configurations (`BrokenEngineSandbox.exe`,
-`BrokenEngineSandbox.Debug.exe`, and `BrokenEngineSandbox.Profile.exe`) and
-viewers (`ModelViewer.exe` and `ModelViewer.Debug.exe`). Wait until none are
-running and recheck immediately before the first client launch; never stop a
-foreign process. Run one owned client/server pair and require the server to
-report exactly one connected client. A foreign join invalidates an isolated
-comparison.
+```powershell
+pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-HarnessRelease.ps1 -AgentHarness '<absolute AgentHarness path>' -Owner '<owner token>' -OwnedRolesOnly
+```
+
+Classify its result under worker step 41. Then return `BLOCKED` with one
+`Residuals` row naming the refused role and game name, mark every criterion
+`BLOCKED` citing that row, and add no `HARNESS-F` finding.
+
+Run one owned client/server pair and require the server to report exactly one
+connected client. A foreign join invalidates an isolated comparison.
 
 A criterion requiring simultaneous clients is `BLOCKED` under this policy;
 another app-data directory cannot enable it. Verify lock exclusion through
@@ -80,7 +77,8 @@ with its own AppData root.
 Run this call for `server`, then after its ping succeeds for `client`. Use
 the claim's `gameDataDirectory` or the copy worker step 5 permits, the recorded
 paths, the role's log and game name, and the applicable configuration and
-switches from worker step 21:
+switches from worker step 21. The first server launch, a server-only run
+included, appends `-ClientGameName '<client game name>'`; a relaunch omits it:
 
 ```powershell
 pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Invoke-HarnessLaunch.ps1 -RepositoryRoot '<absolute adopted worktree>' -Role '<role>' -GameDataDirectory '<normalized Data path>' -AgentHarness '<absolute AgentHarness path>' -Owner '<owner token>' -ProcessCheckStatePath '<absolute process-check state path>' -AppDataDirectory '<absolute app-data root>' -LogFile '<absolute role log path>' -GameName '<role game name>'
@@ -291,10 +289,10 @@ samples.
 
 ## Normal launch
 
-For a user request to launch the game for their own play or testing, check
-for a running Normal server, claim under session `normal-launch`, then start
-the server and client with ordinary visible windows, loopback and per-user
-settings. The client's fullscreen state follows
+For a user request to launch the game for their own play or testing, claim
+under session `normal-launch`, then start the server and client with ordinary
+visible windows, loopback and per-user settings. The client's fullscreen state
+follows
 [`Engine/Source/AGENTS.md`](../../../../Engine/Source/AGENTS.md)
 `## Startup and Main Loop`. Run directly on a working host, or via granted
 desktop execution if needed for window lifetime. On Antigravity CLI
@@ -303,48 +301,33 @@ or when neither is available, give the user the blocks below to run from the
 adopted worktree and collect fresh `Temp` receipts and exit codes before any
 next command.
 
-The claim waits out harness servers. Check first for a Normal server, including
-one whose command line is unreadable. Report any listed processes and end the
-attempt. Otherwise use worker step 5's foreground wait and claim cap.
-Debug is the default. For `/analyze-gpu-stall`, add `-Configuration Profile`
-for the slow-operation warnings (`kbProfilingFrameSpike`) and use the Profile
-executables and absolute client log in the pair start below:
+Run the claim in the foreground as worker step 5 directs. Debug is the
+default. For `/analyze-gpu-stall`, add `-Configuration Profile` for the
+slow-operation warnings (`kbProfilingFrameSpike`) and use the Profile executables and absolute client
+log in the pair start below:
 
 ```powershell
-& {
-	$conflicts = @(Get-CimInstance Win32_Process -Filter "Name LIKE '<server process-name prefix>%'" -ErrorAction Stop |
-		Where-Object { [string]$_.CommandLine -notmatch '--agent-port' })
-	if ($conflicts.Count) { $conflicts | Select-Object ProcessId, Name; return }
-	pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Invoke-HarnessClaim.ps1 -RepositoryRoot '<absolute adopted worktree>' -Session 'normal-launch' -Project '<Project>'
-}
+pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Invoke-HarnessClaim.ps1 -RepositoryRoot '<absolute adopted worktree>' -Session 'normal-launch' -Project '<Project>'
 ```
 
-- Host timeout or missing claim receipt: follow worker step 5's wait rule for a
-  running call and use its exit code and receipt if recovered. Without a
-  receipt, confirm that the original invocation and any in-flight `lock claim`
-  have exited, then run worker step 44's `lock status` command. An absent lock
-  or confirmed foreign holder permits another claim within the cap, with its
-  result routed below. A different session or canonical worktree, or a
-  previously confirmed foreign token, identifies a foreign holder. If the
-  original call's exit, lock status, or holder's identity remains uncertain,
-  report the timeout or missing receipt and the available lock evidence, then
-  end the attempt. Obtain launch ownership through the claim result or
-  conditional takeover below.
+- Host timeout or missing claim receipt: follow worker step 5's lost-claim
+  recovery with label `normal-launch`, routing a re-invoked claim's result
+  below.
 - Exit `0`: keep the result's `owner`, `agentHarness` and `gameDataDirectory`
   for the pair start below.
-- `claim.foreign-owner`: follow worker step 7's `claim.foreign-owner` bullet.
-  When step 11 classifies the holder fresh, re-invoke the claim within worker
-  step 5's claim cap; when stale, run
-  steps 11-15 with session label `normal-launch`, using step 1's fixed ports
-  (`27100` and `27101`) and the expected executables from the project
-  hub step 4 reads. A completed steal continues to the launch below with the
-  `claim.foreign-owner` result's `gameDataDirectory`, keeping the steal's new
-  owner token and that result's `agentHarness` until the release below; a
-  `BLOCKED` takeover is reported to the user with nothing launched.
-- `claim.wait-timeout`: re-invoke the claim within worker step 5's claim cap.
-  When the cap prevents a retry on any route, report the latest lock status or
-  claim result, including `currentOwner` or the server PIDs when present, and
-  end the attempt.
+- `claim.foreign-owner`: run worker steps 12-15 with this result, using step
+  1's fixed ports (`27100` and `27101`) and the expected executables from the
+  project hub step 4 reads. A completed
+  steal continues to the launch below with the result's `gameDataDirectory`,
+  keeping the steal's owner token and that result's `agentHarness` until the
+  release below; a `BLOCKED` takeover is reported to the user with nothing
+  launched.
+- `claim.owner-unverifiable` or `claim.own-session-stranded`: report the
+  holder fields worker step 7 names to the user and launch nothing. On the
+  user's direction to take that `currentOwner.owner` over, re-invoke the claim
+  and run the `claim.foreign-owner` route above on a result worker step 11
+  admits; route any other result here.
+- `claim.wait-timeout`: re-invoke the claim.
 - Any other non-zero exit: report the claim result to the user and launch
   nothing.
 
@@ -369,9 +352,10 @@ absolute log path for Profile and to `''` for Debug:
 		$receipt.ownershipOutput = @(& $harness lock heartbeat --key default --owner $owner)
 		$receipt.ownershipExitCode = $LASTEXITCODE
 		if ($receipt.ownershipExitCode -ne 0) { throw 'Harness ownership check failed.' }
-		$conflicts = @(Get-CimInstance Win32_Process -Filter "Name LIKE '<server process-name prefix>%'" -ErrorAction Stop |
-			Where-Object { [string]$_.CommandLine -notmatch '--agent-port' })
-		if ($conflicts.Count -gt 0) { throw "A Normal server is running (PID $($conflicts.ProcessId -join ', '))." }
+		Import-Module ./.agents/scripts/AgentScriptCommon.psm1 -ErrorAction Stop
+		foreach ($gameName in @('<server game name>', '<client game name>')) {
+			if (Test-AgentNamedMutexExists $gameName) { throw "A '$gameName' process is already running." }
+		}
 		$server = Start-Process -FilePath '<absolute mapped server executable>' -ArgumentList $gameArguments -PassThru -ErrorAction Stop
 		$receipt.serverPid = $server.Id
 		$receipt.serverStartTimeUtc = $server.StartTime.ToUniversalTime().ToString('o')
@@ -394,7 +378,8 @@ absolute log path for Profile and to `''` for Debug:
 
 Read `releaseExitCode` (`ToolCliCommon.h`: `kiExitOk` released;
 `kiExitStateConflict` absent or foreign). Report other exits or exceptions with
-release output; discard the token once settled. Report launch failures and
-started processes, reconciling PIDs, start times, claim, and release first.
+release output; discard the token once settled. Report launch failures, such
+as a running game's `launchError`, with no re-claim, and started processes,
+reconciling PIDs, start times, claim, and release first.
 Leave Normal windows for the user to close; the client connects as `## Launch`
 describes.

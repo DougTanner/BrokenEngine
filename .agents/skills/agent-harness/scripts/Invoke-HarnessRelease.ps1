@@ -8,6 +8,11 @@ param(
 	[Parameter(Mandatory)][string] $Owner,
 	[ValidateRange(0, 2147483647)][int] $ServerPid = 0,
 	[ValidateRange(0, 2147483647)][int] $ClientPid = 0,
+	# After a launch refusal another process may hold a port, so a role is quit only while its supplied
+	# PID, confirmed by its start time, is the sole listener on its port, and only quit roles are waited on.
+	[switch] $OwnedRolesOnly,
+	[string] $ServerStartTimeUtc = '',
+	[string] $ClientStartTimeUtc = '',
 	[ValidateRange(1, 65535)][int] $ServerPort = 27100,
 	[ValidateRange(1, 65535)][int] $ClientPort = 27101,
 	[string] $Key = 'default',
@@ -70,6 +75,13 @@ function Test-ProcessAlive([int] $ProcessId) {
 	return $null -ne (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)
 }
 
+# A role whose handle -OwnedRolesOnly retained is watched through that handle, which keeps its PID from
+# being reused by another process.
+function Test-TrackedAlive($Tracked) {
+	if ($null -ne $Tracked.Owned) { return -not $Tracked.Owned.HasExited }
+	return Test-ProcessAlive $Tracked.ProcessId
+}
+
 try {
 	if ([string]::IsNullOrWhiteSpace($Owner)) { throw 'Owner must not be empty.' }
 	if ([string]::IsNullOrWhiteSpace($Key)) { throw 'Key must not be empty.' }
@@ -115,9 +127,33 @@ try {
 
 	# A dead port would otherwise consume the full default connect budget, so each quit is short.
 	$quits = @()
+	$quitRoles = @()
+	$ownedRoles = @{}
 	foreach ($target in @(
-		[pscustomobject]@{ Role = 'server'; Port = $ServerPort },
-		[pscustomobject]@{ Role = 'client'; Port = $ClientPort })) {
+		[pscustomobject]@{ Role = 'server'; Port = $ServerPort; ProcessId = $ServerPid; StartTimeUtc = $ServerStartTimeUtc },
+		[pscustomobject]@{ Role = 'client'; Port = $ClientPort; ProcessId = $ClientPid; StartTimeUtc = $ClientStartTimeUtc })) {
+		if ($OwnedRolesOnly) {
+			# The handle is opened before the start time is compared, so the process it names is the
+			# compared one until this script exits.
+			$owned = $null
+			if ($target.ProcessId -gt 0) { $owned = Get-Process -Id $target.ProcessId -ErrorAction SilentlyContinue }
+			if ($null -ne $owned) {
+				try {
+					[void]$owned.Handle
+					if ($owned.HasExited -or $owned.StartTime.ToUniversalTime().ToString('o') -cne $target.StartTimeUtc) { $owned = $null }
+				}
+				catch { $owned = $null }
+			}
+			$listeners = @(Get-NetTCPConnection -State Listen -LocalPort $target.Port -ErrorAction SilentlyContinue |
+				ForEach-Object { [int]$_.OwningProcess } | Sort-Object -Unique)
+			if ($null -eq $owned -or $listeners.Count -ne 1 -or $listeners[0] -ne $target.ProcessId) {
+				$quits += [ordered]@{ role = $target.Role; port = $target.Port; exitCode = $null; accepted = $false
+					detail = "not quit: listeners $($listeners -join ', ') are not this run's live role PID $($target.ProcessId)." }
+				continue
+			}
+			$ownedRoles[$target.Role] = $owned
+		}
+		$quitRoles += $target.Role
 		$quit = Invoke-NativeCapture $harness @(
 			'--owner', $Owner, '--port', "$($target.Port)", '--timeout-ms', "$QuitTimeoutMilliseconds", '{"cmd":"quit"}')
 		$quits += [ordered]@{
@@ -134,13 +170,16 @@ try {
 	foreach ($target in @(
 		[pscustomobject]@{ Role = 'server'; ProcessId = $ServerPid },
 		[pscustomobject]@{ Role = 'client'; ProcessId = $ClientPid })) {
-		if ($target.ProcessId -le 0) { continue }
-		$tracked += [pscustomobject]@{
+		if ($target.ProcessId -le 0 -or $quitRoles -notcontains $target.Role) { continue }
+		$entry = [pscustomobject]@{
 			Role = $target.Role
 			ProcessId = $target.ProcessId
-			State = if (Test-ProcessAlive $target.ProcessId) { 'alive' } else { 'already-absent' }
+			Owned = $ownedRoles[$target.Role]
+			State = 'alive'
 			StopAttempted = $false
 		}
+		if (-not (Test-TrackedAlive $entry)) { $entry.State = 'already-absent' }
+		$tracked += $entry
 	}
 
 	$stopwatch = [Diagnostics.Stopwatch]::StartNew()
@@ -151,17 +190,18 @@ try {
 		$remainingMilliseconds = $deadlineMilliseconds - [int]$stopwatch.ElapsedMilliseconds
 		Start-Sleep -Milliseconds ([Math]::Min($PollMilliseconds, $remainingMilliseconds))
 		foreach ($process in @($tracked | Where-Object { $_.State -ceq 'alive' })) {
-			if (-not (Test-ProcessAlive $process.ProcessId)) { $process.State = 'exited-after-quit' }
+			if (-not (Test-TrackedAlive $process)) { $process.State = 'exited-after-quit' }
 		}
 	}
 
 	foreach ($process in @($tracked | Where-Object { $_.State -ceq 'alive' })) {
 		# Clean quit could not connect or complete for this exact retained PID; never a name search.
 		$process.StopAttempted = $true
-		Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue
+		if ($null -ne $process.Owned) { try { $process.Owned.Kill() } catch { } }
+		else { Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue }
 		$stopWatchdog = [Diagnostics.Stopwatch]::StartNew()
 		while ($stopWatchdog.ElapsedMilliseconds -lt $StopConfirmMilliseconds) {
-			if (-not (Test-ProcessAlive $process.ProcessId)) {
+			if (-not (Test-TrackedAlive $process)) {
 				$process.State = 'stopped'
 				break
 			}

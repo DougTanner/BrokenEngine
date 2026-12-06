@@ -19,6 +19,10 @@ param(
 	[Parameter(Mandatory)][string] $LogFile,
 	# The role's crash-report game name.
 	[Parameter(Mandatory)][string] $GameName,
+	# The first server launch only, never a relaunch: the client game name. While its mutex or the
+	# ModelViewer's exists, a user's client or viewer is open, so the server refuses with
+	# launch.client-running instead of starting beside it.
+	[string] $ClientGameName = '',
 	[string] $Configuration = 'Debug',
 	# Client roles only: omit --windowed 1600x900.
 	[switch] $NativeResolution,
@@ -199,6 +203,7 @@ try {
 	if ([string]::IsNullOrWhiteSpace($Configuration)) { throw 'Configuration must not be empty.' }
 	if (-not [IO.Path]::IsPathFullyQualified($GameDataDirectory)) { throw "GameDataDirectory must be absolute: '$GameDataDirectory'." }
 	if ($Role -ceq 'server' -and ($NativeResolution -or $RenderDoc)) { throw '-NativeResolution and -RenderDoc apply to client roles only.' }
+	if ($Role -cne 'server' -and $ClientGameName) { throw '-ClientGameName applies to the server role only.' }
 
 	$root = Get-AgentCanonicalPath $RepositoryRoot
 	if (-not (Test-Path -LiteralPath $root -PathType Container)) {
@@ -220,13 +225,19 @@ try {
 	$dataChange = Compare-AgentSharedDataRecord $root $dataDirectory $launch.Project $recordTarget $Configuration
 	if ($null -ne $dataChange) { Complete-HarnessLaunch 2 'blocked' $dataChange.Code $dataChange.Message }
 
-	if ($Role -ceq 'server') {
-		# The server is single-instance per machine, so a harness server started beside any running one
-		# exits at once. A relaunch reaches here only after this run's own server PID is gone.
-		$runningServers = @(Get-Process -Name "$($launch.ServerBaseName)*" -ErrorAction SilentlyContinue)
-		if ($runningServers.Count -gt 0) {
-			Complete-HarnessLaunch 2 'blocked' 'launch.server-running' ("A server is already running, so a harness server would exit at once: " +
-				"$(@($runningServers | ForEach-Object { "$($_.ProcessName) PID $($_.Id)" }) -join ', ').")
+	# Each game name is single-instance per Windows session through its named mutex, so a role started
+	# while that mutex exists exits at once. A relaunch reaches here only after this run's own PID for
+	# the role exited, which removed its mutex.
+	if (Test-AgentNamedMutexExists $GameName) {
+		Complete-HarnessLaunch 2 'blocked' "launch.$Role-running" ("The '$GameName' single-instance mutex exists, so " +
+			"a harness $Role would exit at once; another process of that game name is running.")
+	}
+	if ($ClientGameName) {
+		foreach ($clientMutex in @($ClientGameName, (Get-AgentModelViewerMutexName))) {
+			if (Test-AgentNamedMutexExists $clientMutex) {
+				Complete-HarnessLaunch 2 'blocked' 'launch.client-running' ("The '$clientMutex' single-instance mutex exists, so a " +
+					"client or ModelViewer is open and no harness server starts beside it.")
+			}
 		}
 	}
 

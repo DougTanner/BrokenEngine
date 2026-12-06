@@ -704,4 +704,87 @@ function Test-AgentWorktreeCliSelfTestTriggerPath([string] $Path) {
 		$Path.Equals('Common/ProcessPriority.h', [StringComparison]::OrdinalIgnoreCase)
 }
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath
+function Get-AgentProcessStartUtc([int] $ProcessId) {
+	$startTime = $null
+	$failure = 'its start time read as null'
+	try { $startTime = [Diagnostics.Process]::GetProcessById($ProcessId).StartTime }
+	catch [ArgumentException] { return $null }
+	catch { $failure = $_.Exception.Message }
+	if ($null -ne $startTime) { return $startTime.ToUniversalTime().ToString('O') }
+	# A process that exits before StartTime opens its handle reads as null or throws, like a failed query;
+	# only a recheck that finds the PID gone tells the two apart.
+	if ($null -eq (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) { return $null }
+	throw "Unable to verify process $ProcessId liveness: $failure"
+}
+
+# "<pid>|<start>" of the nearest agent CLI process above a process, or $null when none is found. PowerShell
+# returns no Parent for an exited parent or a reused PID, so the walk ends there.
+function Get-AgentCliAncestor([int] $ProcessId, [string[]] $ClientNames) {
+	$process = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+	$ancestor = if ($null -ne $process) { $process.Parent } else { $null }
+	while ($null -ne $ancestor -and $ClientNames -notcontains $ancestor.ProcessName) { $ancestor = $ancestor.Parent }
+	if ($null -eq $ancestor) { return $null }
+	$startUtc = Get-AgentProcessStartUtc $ancestor.Id
+	if ($null -eq $startUtc) { return $null }
+	return "$($ancestor.Id)|$startUtc"
+}
+
+function Test-AgentClaimProcessLive($Claim) {
+	$actual = Get-AgentProcessStartUtc ([int]$Claim.pid)
+	if ($null -eq $actual) { return $false }
+	return $actual -eq $Claim.processStartUtc
+}
+
+# A harness lock record's session is the claimant's -Session label, followed by |<pid>|<start> of the agent
+# CLI process found above its claim script when there was one.
+function Split-AgentHarnessSession([string] $Session) {
+	if ($Session -cmatch '^(.*)\|(\d+)\|([^|]+)$') {
+		return [pscustomobject]@{ label = $Matches[1]; pid = $Matches[2]; processStartUtc = $Matches[3] }
+	}
+	return [pscustomobject]@{ label = $Session; pid = $null; processStartUtc = $null }
+}
+
+# Claim scripts and AgentHarness lock claims running for a worktree, read from their command lines. The
+# caller and its ancestors are left out, because the shell that started the caller can carry the same
+# command line.
+function Get-AgentHarnessClaimProcesses([string] $RepositoryRoot) {
+	$root = Get-AgentCanonicalPath $RepositoryRoot
+	$callers = @()
+	for ($process = Get-Process -Id $PID; $null -ne $process; $process = $process.Parent) { $callers += $process.Id }
+	$value = '\s+(?:"([^"]*)"|''((?:[^'']|'''')*)''|(\S+))'
+	$claims = @()
+	foreach ($candidate in @(Get-CimInstance Win32_Process -Filter ("CommandLine LIKE '%Invoke-HarnessClaim.ps1%' OR " +
+		"(Name = 'AgentHarness.exe' AND CommandLine LIKE '% lock claim %')"))) {
+		if ($callers -contains [int]$candidate.ProcessId) { continue }
+		$rootMatch = [regex]::Match([string]$candidate.CommandLine, "(?i)\s-{1,2}(?:RepositoryRoot|worktree)$value")
+		$sessionMatch = [regex]::Match([string]$candidate.CommandLine, "(?i)\s-{1,2}Session$value")
+		if (-not $rootMatch.Success -or -not $sessionMatch.Success) { continue }
+		$claimRoot = @($rootMatch.Groups | Select-Object -Skip 1 | Where-Object Success)[0].Value -replace "''", "'"
+		$claimSession = @($sessionMatch.Groups | Select-Object -Skip 1 | Where-Object Success)[0].Value -replace "''", "'"
+		if (-not [IO.Path]::IsPathFullyQualified($claimRoot) -or
+			-not [string]::Equals((Get-AgentCanonicalPath $claimRoot), $root, [StringComparison]::OrdinalIgnoreCase)) { continue }
+		$claims += [pscustomobject]@{
+			ProcessId = [int]$candidate.ProcessId
+			Name = [string]$candidate.Name
+			Label = (Split-AgentHarnessSession $claimSession).label
+		}
+	}
+	return $claims
+}
+
+# Opens the named mutex only to test that it exists, never creating or waiting on it. Access denied
+# means it exists under another security context, such as an elevated game.
+function Test-AgentNamedMutexExists([string] $Name) {
+	$mutex = $null
+	try {
+		if (-not [Threading.Mutex]::TryOpenExisting($Name, [ref]$mutex)) { return $false }
+		$mutex.Dispose()
+		return $true
+	}
+	catch [UnauthorizedAccessException] { return $true }
+}
+
+# The single-instance mutex key Projects/ModelViewer/Source/Main.cpp creates, shared with the Sandbox client.
+function Get-AgentModelViewerMutexName { return 'Broken Engine Sandbox' }
+
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Test-AgentNamedMutexExists, Get-AgentModelViewerMutexName

@@ -36,7 +36,8 @@ viewer.
   before a later step that needs those executables closed (a build, a harness
   run, landing), never assume they are still open or ask the user to close them
   first; run that step and ask the user only when its own check reports one
-  still live (`/compile` contention, the harness claim and client waits).
+  still live (`/compile` contention, a harness launch's
+  `launch.<role>-running`).
 - After the dispatching session stops a harness worker before its handoff
   arrives: its next harness dispatch is a release-only recovery run; while
   another harness worker of this session is still running, send it only after
@@ -156,9 +157,12 @@ baseline run's data mode still differs from the one in the `/p:DataBuildMode`
 change's slices, or the `/compile` for a `shared-data.*` residual), then before
 the first slice that run is taken again in that build's mode through the same
 section; after it, the comparison is not run and is reported as a residual
-naming the data-mode mismatch. A claim the worker ended `BLOCKED` at its claim
-cap is a user stop: main tells the user which session (`currentOwner`) or
-server (its PIDs) holds the lock and asks, and never redispatches on its own.
+naming the data-mode mismatch. A `claim.owner-unverifiable` or
+`claim.own-session-stranded` the worker ended `BLOCKED` is a user stop: main
+tells the user which session holds the lock, from the worker's `Residuals`
+row, and asks whether to take it over, never redispatching on its own; a yes
+goes into the next brief as the direction worker step 11 admits, naming the
+`currentOwner.owner` token from that row unchanged, never one read afresh.
 
 Each exception row cites the handoff row or path plus selector that holds its
 settling evidence and never restates it:

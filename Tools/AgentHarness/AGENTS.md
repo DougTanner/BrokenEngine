@@ -25,9 +25,10 @@ queue, or plan behavior.
   commands.
 - Validate the metadata wrapper around the lock record before normal use or
   changes. The executable only records `heartbeatAt`/`heartbeatPid` on owned
-  commands and never evaluates them; the calling agent judges staleness
-  (heartbeat older than five minutes) and performs `steal`, per
-  `.agents/skills/agent-harness/references/worker.md`.
+  commands and never evaluates them.
+  `.agents/skills/agent-harness/scripts/Invoke-HarnessClaim.ps1` judges
+  takeover eligibility; the calling agent performs `steal` only on a claim
+  result `.agents/skills/agent-harness/references/worker.md` step 11 admits.
 - Keep source/header membership synchronized between `AgentHarness.vcxproj` and
   `.filters`. Shared Windows/coordination code lives in `Tools/ToolCommon` and
   is compiled by both tool projects.

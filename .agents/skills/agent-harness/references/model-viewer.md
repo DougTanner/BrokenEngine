@@ -20,10 +20,6 @@ binds no port, so the capture takes no harness lock and touches no other
 session's process. The native application mutex still applies under
 [Engine single-instance policy](../../../../Engine/Source/AGENTS.md#crash-reporting).
 
-Before capture, apply the pre-launch wait policy in [`launch.md`](launch.md)
-`## Launch`, including its final absence recheck immediately before the capture
-call.
-
 Run one call from the session worktree root, with a fresh app-data path under
 `Temp` stamped with the current UTC time. The script waits until the viewer
 logs `ModelViewer initial streaming done`, then takes one capture:
@@ -69,7 +65,9 @@ so each is this run's).
   image.
 - Classify every other code under [`../SKILL.md`](../SKILL.md) `## Handoff`.
   `capture.executable-missing` and `internal.error` are setup limitations that
-  leave the criterion `BLOCKED`. `capture.failed`, `capture.timeout`,
+  leave the criterion `BLOCKED`. `capture.mutex-held` leaves each ModelViewer
+  criterion `BLOCKED` with one `Residuals` row citing its `message` and no
+  `HARNESS-F` finding. `capture.failed`, `capture.timeout`,
   `process.unexpected-exit`, and `close.forced` are observed failures.
 - Any result with a non-null `pid`, meaning the viewer started, that has a
   nonzero `exitCode` or any `crashReports` entry is also an observed failure,

@@ -9,8 +9,7 @@ and the handoff this run returns.
 1. Use server port `27100`, client port `27101`, and the absolute adopted
    worktree. Done when this run's ports and adopted worktree path are fixed.
 
-   - Apply `launch.md`'s single-client isolation gate before runtime sessions
-     and immediately before the first client launch.
+   - Apply the single-client isolation gate in `launch.md` `## Launch`.
    - A local server is a development instance, not an Azure production server.
 
 2. Read the focused references only when applicable. Done when every reference
@@ -59,8 +58,7 @@ and the handoff this run returns.
 ### Provision and claim
 
 5. Claim through `../scripts/Invoke-HarnessClaim.ps1`, run from the session
-   worktree root. Done when that single invocation has returned its JSON object,
-   or the claim cap ends the attempt with its `BLOCKED` report:
+   worktree root. Done when that single invocation has returned its JSON object:
 
    ```powershell
    pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Invoke-HarnessClaim.ps1 -RepositoryRoot '<absolute adopted worktree>' -Session '<short task label>' -Project '<Project>'
@@ -87,13 +85,9 @@ and the handoff this run returns.
      checkout, requires the resolved `AgentHarness.exe`, mints the owner token,
      and claims the lock, printing one compact `broken-engine-harness-claim/v1`
      JSON object.
-   - It provisions once and then waits within one budget. While a project
-     server started without `--agent-port` is running it claims nothing,
-     because a harness server cannot start beside it. Otherwise, when another
-     session holds the lock, it retries the claim until it succeeds, the holder
-     becomes stale under step 11 (`claim.foreign-owner`), or the budget ends
-     with `claim.wait-timeout` (step 7). Never hand-write a poll loop, invent a
-     sleep window, or add a wait parameter.
+   - Its header comment owns what it waits on and when the wait ends, and
+     step 7 routes each result. Never hand-write a poll loop, invent a sleep window, or add a wait
+     parameter.
    - Run it synchronously in the foreground and remain in-turn until its exit
      code and JSON result are captured, giving the call the maximum available
      execution timeout, or at least 600000 ms on a host with no maximum, so the
@@ -101,15 +95,12 @@ and the handoff this run returns.
      fire-and-forget watcher, or a host background-execution parameter such as
      `run_in_background`, and never end a delegated turn while the claim is
      running — a background task's completion notification cannot resume a
-     worker whose turn has ended. One invocation waits at most its 480-second
-     budget, so it finishes inside Claude Code's 10-minute (600000 ms) maximum
-     command timeout; Claude Code moves a call that reaches its host timeout to
-     the background rather than killing it.
-   - If the host call times out and ends the call, re-invoke the identical
-     command; the re-invocation does not resume the earlier wait, it mints a new
-     owner token and restarts the wait. If the host instead moves the
-     still-running call to the background and that background task has already
-     exited, use its exit code and JSON output as the claim result and do not
+     worker whose turn has ended. The script's `$WaitBudgetSeconds` bounds its
+     polling, not the whole invocation; Claude Code moves a call that reaches
+     its host timeout to the background rather than killing it.
+   - Lost-claim recovery after a host timeout: if the host moved the
+     still-running call to the background and that task has already exited,
+     use its exit code and JSON output as the claim result and do not
      re-invoke: an exit-0 claim returns holding the lock. If that task is still
      running, wait in-turn for it to exit and use its exit code and JSON as the
      claim result, never stopping it and never re-invoking it, each wait call
@@ -117,21 +108,15 @@ and the handoff this run returns.
      ([`subagent-handoff.md`](../../../references/subagent-handoff.md)
      `## Handoffs`). A host that hands a still-running call back to be polled,
      as Codex's `exec_command` does, has not moved it to the background: keep
-     polling it in-turn until it exits.
-   - Claim cap: make at most three claim invocations per claim entry while no
-     lock is held, counting the first and every re-invocation, whatever routed
-     it: a host timeout, a `claim.wait-timeout`, or a holder step 11 classifies
-     fresh (step 7); re-entering step 5 after a route that ended the attempt,
-     such as a `/compile` route's re-enter, starts a new count. Keep the count
-     in agent context with the retained claim outputs (`## Rules`), never in a
-     file. When the third invocation ends without the lock and a host timeout
-     or step 7 would re-invoke, end the attempt instead and report it `BLOCKED`
-     to main in a shared `Residuals` row with that result's code and
-     `currentOwner`, or, when
-     `currentOwner` is `null` (a project server started without
-     `--agent-port`), the server PIDs its `message` names. When the host ended
-     that third invocation with no JSON, report the host timeout and that
-     holder from the last invocation that returned JSON, or that none did.
+     polling it in-turn until it exits. Without such a receipt, re-invoke the
+     identical command, adding each switch it lacks: `-LostClaim`,
+     `-LostOwner '<token>'` only when output captured from the original
+     invocation shows `<token>` as its result's top-level `owner`, never one
+     from its `message` or `currentOwner`, and `-LastHolder '<token>'` when
+     this run's latest claim result reported `<token>` as `currentOwner.owner`.
+     A `claim.lost-uncertain` (exit `2`) ends the attempt, returning `BLOCKED`
+     with one `Residuals` row naming its `message` and `currentOwner`. Route
+     every other result per step 7.
    - The launch-script calls below pass the claim result's `gameDataDirectory`
      as their `-GameDataDirectory`. Only when the approved acceptance needs
      derived data, such as a deliberately corrupted pack, make a real byte copy
@@ -152,9 +137,8 @@ and the handoff this run returns.
 
 7. Read the claim result and act on its exit code. Done when the claim is held
    with its values retained, or the reported block or failure is reported and
-   the attempt ends or, for a stale holder, routes to the takeover steps or,
-   for `claim.wait-timeout`, step 5 is re-invoked within its claim cap, or that
-   cap ends the attempt with its `BLOCKED` report.
+   the attempt ends or, for a result step 11 admits, routes to the takeover
+   steps or, for `claim.wait-timeout`, step 5 is re-invoked.
 
    - Exit `0` (`status` `pass`) supplies the `owner` token, the resolved
      `agentHarness` path, and the `claim` record; retain those values outside
@@ -166,21 +150,12 @@ and the handoff this run returns.
      ends before reading it; carries `project`, the derived game project,
      `null` until derived; and carries a `packVersion` field that is `null`
      except on the `claim.pack-version-mismatch` block below.
-   - Exit `2` (`status` `blocked`) carries one of eight codes. A
-     `claim.foreign-owner` reports a holder the script judged stale and
-     continues into the takeover steps, which reconfirm that under step 11, a
-     `claim.wait-timeout` re-invokes step 5 within its claim cap, while
-     `claim.project-underivable`, `claim.executable-missing`,
-     `claim.data-directory-mismatch`, `shared-data.changed`,
-     `shared-data.record-missing`, and `claim.pack-version-mismatch` end the
-     attempt here; for every exit `2` the
-     script never launches the game, so the Launch and ping-wait steps below are
-     not performed and their absence is not a further failure to diagnose.
-   - `claim.wait-timeout` means the script's wait budget ended while the lock
-     was still held by a fresh holder, which `currentOwner` describes, or while
-     a project server started without `--agent-port` still ran, with
-     `currentOwner` `null`: either way no lock is held and its owner token was
-     never recorded, so re-invoke the claim per step 5, within its claim cap.
+   - Exit `2` (`status` `blocked`): a result step 11 admits continues into
+     steps 12-15 with no reconfirmation; a `claim.wait-timeout` re-invokes
+     step 5 with no limit; step 5 routes `claim.lost-uncertain`; any other code
+     ends the attempt here. For every exit `2` the script never launches the
+     game, so the Launch and ping-wait steps below are not performed and their
+     absence is not a further failure to diagnose.
    - `claim.project-underivable` means the recorded data directory lacks the
      `Projects\<Name>\Platforms\VisualStudio2026\Output\Data` suffix: nothing
      was provisioned and no owner token or lock was taken, so route `/compile`
@@ -212,12 +187,14 @@ and the handoff this run returns.
      - The payload's `packVersion` carries `expected`, `found`,
        `mismatchedManifests`, and `manifestCount`, so rebuild or re-export to
        pair them rather than relaunching.
-   - A `claim.foreign-owner` payload's `currentOwner` carries the last attempt's
-     `claimedAt`, the derived `holdSeconds`, and `heartbeatAt` — heartbeat never
-     advances `claimedAt` — so confirm staleness from `heartbeatAt` per step 11;
-     the takeover steps take the old owner token from `currentOwner.owner` and
-     the harness path from `agentHarness`. When step 11 instead classifies the
-     holder fresh, re-invoke the claim per step 5, within its claim cap.
+   - A `claim.foreign-owner` payload's `currentOwner` carries the last
+     attempt's record; the takeover steps take the old owner token from
+     `currentOwner.owner` and the harness path from `agentHarness`, and step 15
+     maps the result's other fields.
+   - A `claim.owner-unverifiable` or `claim.own-session-stranded` step 11
+     does not admit returns `BLOCKED` with one `Residuals` row naming the code
+     and `currentOwner`'s `owner`, `session`, `worktree`, and `heartbeatAt`
+     for the user.
    - The script never steals and never touches a foreign owner's processes,
      heartbeat, or claim, whether it acquires the lock, blocks once the holder
      is stale, or ends its wait with `claim.wait-timeout`.
@@ -225,10 +202,11 @@ and the handoff this run returns.
      `claim.provisioner-missing`, `claim.launch-doc-unreadable`,
      `claim.pack-version-underivable`, `claim.game-data-unreadable`,
      `claim.provision-failed`, `claim.harness-missing`, `claim.token-failed`,
-     `claim.metadata-unreadable`, `claim.failed`, or `internal.error`); stop and
-     report it. A `claim.failed` from the script's release of its own
-     just-taken claim may leave the lock held under the result's `owner` until
-     it goes stale under step 11.
+     `claim.metadata-unreadable`, `claim.failed`, `claim.own-release-failed`,
+     or `internal.error`); stop and report it. A `claim.own-release-failed`
+     leaves this invocation's claim held under the result's `owner`: first run
+     `& '<absolute AgentHarness path>' lock release --key default --owner '<result owner>'`
+     and report its result too.
    - Never reconstruct provisioning, harness-path resolution, token minting, the
      pack version check, or the claim inline.
 
@@ -258,10 +236,12 @@ and the handoff this run returns.
 
 ### Ownership and takeover
 
-11. Treat a claim as stale only when its reported heartbeat is older than five
-    minutes. Never disturb a fresh owner. Done when the claim is classified
-    fresh, in which case steps 12 through 15 do not run, or stale, in which case
-    they do.
+11. Run steps 12-15 only for the holder of a fresh `claim.foreign-owner`
+    result, or of a fresh `claim.owner-unverifiable` or
+    `claim.own-session-stranded` result whose `currentOwner.owner` is the
+    owner token the brief records the user directing this run to take over;
+    never classify a holder by hand. Done when the claim result admits steps
+    12-15 or they do not run.
 
 12. Record the old owner and resolve listeners on all three fixed ports with
     `Get-NetTCPConnection -State Listen`; a port with no listener simply has
@@ -287,14 +267,12 @@ and the handoff this run returns.
       that exact PID with `Stop-Process -Id`; never use a process-name search or
       broad kill.
 
-15. Generate a new token and conditionally steal with the recorded owner. Done
-    when the steal call has returned lock metadata and its `owner` value is
-    retained:
+15. Conditionally steal with the recorded owner, passing the claim result's
+    top-level `owner` and `session`. Done when the steal call has returned
+    lock metadata and its `owner` value is retained:
 
     ```powershell
-    $NewOwner = (& '<absolute AgentHarness path>' lock token).Trim()
-    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($NewOwner)) { throw 'Harness token generation failed' }
-    $StealResponse = & '<absolute AgentHarness path>' lock steal --key default --expect '<old owner token>' --owner $NewOwner --session '<session label>' --worktree '<absolute adopted worktree>'
+    $StealResponse = & '<absolute AgentHarness path>' lock steal --key default --expect '<old owner token>' --owner '<claim result owner>' --session '<claim result session>' --worktree '<absolute adopted worktree>'
     if ($LASTEXITCODE -ne 0) { throw 'Harness ownership changed during takeover' }
     $StealResponse
     ```
@@ -302,8 +280,8 @@ and the handoff this run returns.
     - Retain the returned lock metadata's `owner` value outside shell state as
       the new literal owner token for later calls.
     - Old-owner cleanup may refresh its heartbeat; that does not invalidate
-      staleness established before cleanup. `--expect` still protects against an
-      ownership change.
+      the takeover result established before cleanup. `--expect` still
+      protects against an ownership change.
 
 ### Launch
 
@@ -385,7 +363,8 @@ and the handoff this run returns.
     executable. Done when every role this run launches has returned its launch
     result.
 
-    - `-Role` is `server` or `client`. Add `-Configuration <name>`
+    - `-Role` is `server` or `client`. Add `-ClientGameName` only to the
+      first server launch, as `launch.md` shows; add `-Configuration <name>`
       only for a build other than `Debug`, matching the claim, the
       client-only switches only as step 18 states, and `-CrossMachine` only as
       `private-lan-firewall.md` states.
@@ -408,9 +387,8 @@ and the handoff this run returns.
       exists for the role's target and configuration, and nothing started; end
       the attempt the same way and route `/compile` for the named target, with
       no user stop.
-    - `launch.server-running` (exit `2`) means a server process was already
-      running, and nothing started; follow the running-server route in
-      `launch.md`.
+    - `launch.<role>-running` (exit `2`): follow its refusal route in
+      [`launch.md`](launch.md) `## Launch`.
     - The passed-through `check.unexpected-exit` (exit `2`, from the immediate
       `Check`) keeps its step 22 meaning, and `process.unexpected-exit` and
       `ping.timeout` (exit `2`, from the readiness wait) keep their step 23
@@ -671,9 +649,11 @@ and the handoff this run returns.
 ### Lifecycle and release
 
 39. After every successful, failed, crashed, or abandoned launch attempt,
-    use the release block in [`launch.md`](launch.md#launch). Done when that
-    block returns a release result or its failure is reported. Reconcile a
-    missing or ambiguous result as `launch.md` directs before retrying.
+    use the release block in [`launch.md`](launch.md#launch), except after a
+    `launch.<role>-running` refusal, which follows its own route there. Done
+    when that block returns a release result or its failure is reported.
+    Reconcile a missing or ambiguous result as `launch.md` directs before
+    retrying.
 
 40. For log review, keep each role's latest launch receipt with a non-null
     `pid`. Done when step 42 has a receipt for each role that started.
@@ -681,8 +661,9 @@ and the handoff this run returns.
 41. Classify and report the release result, including its `crashFindings` and
     any `processCheckNote`. Done when the handoff records the outcome.
 
-    - Exit `0` (`status` `pass`) means every supplied PID is absent and the lock
-      was released. Report the payload's per-step outcomes verbatim. A non-empty
+    - Exit `0` (`status` `pass`) means every PID in `processes` is absent and
+      the lock was released; an `-OwnedRolesOnly` call lists only the roles it
+      quit. Report the payload's per-step outcomes verbatim. A non-empty
       `crashFindings` means the run failed because a registered role exited
       unexpectedly.
     - Exit `2` (`status` `blocked`, code `release.process-survived`) means a
@@ -707,14 +688,15 @@ and the handoff this run returns.
 Only a release-only recovery ([`../SKILL.md`](../SKILL.md) `## When to use`)
 runs steps 43 through 46, after steps 1-2 and in place of steps 3-42; every
 other run skips them. Step 45 runs steps 3-4 itself. The recovery frees only a
-lock whose record `worktree` is the adopted worktree and whose `session` is not
-`normal-launch`: that holder is this session's own stopped worker at any
-heartbeat age, so step 11's fresh-owner rule, which protects foreign owners,
+lock whose record `worktree` is the adopted worktree and whose `session` label
+is not `normal-launch`: that holder is this session's own stopped worker at
+any heartbeat age, so step 11's takeover rule, which protects foreign owners,
 does not apply to it, and any other holder, including a Normal-launch holder
 from this worktree whose release did not run, is foreign and left untouched.
 Compare worktree paths as the claim records them, each canonicalized by
 `Get-AgentCanonicalPath` (`.agents/scripts/AgentScriptCommon.psm1`), ignoring
-case.
+case. A `session` label is its text before any `|<pid>|<start>` suffix, as
+`Split-AgentHarnessSession` in that module parses it.
 
 43. Before reading the lock record, stop every orphaned claim script: each
     `Win32_Process` whose `CommandLine` names `Invoke-HarnessClaim.ps1` and a
@@ -727,8 +709,8 @@ case.
       this run released it or saw a foreign holder.
 
 44. Read the lock record. Done when the record's `owner` is retained for a
-    holder whose `worktree` is the adopted worktree and whose `session` is not
-    `normal-launch`, or the run has ended at an early exit.
+    holder whose `worktree` is the adopted worktree and whose `session` label
+    is not `normal-launch`, or the run has ended at an early exit.
 
     - An early exit sends no `quit`, releases nothing, and ends the run,
       returning `Status: PASS` with one `Decisive checks` row stating that
@@ -745,7 +727,7 @@ case.
       ```
 
     - `{"held":false}` (exit `2`), a `worktree` other than the adopted
-      worktree, or a `session` of `normal-launch` is an early exit.
+      worktree, or a `session` label of `normal-launch` is an early exit.
 
 45. Shut down the stopped worker's game processes. Done when every validated
     PID is gone, or step 13 has returned `BLOCKED` on an unprovable listener.
