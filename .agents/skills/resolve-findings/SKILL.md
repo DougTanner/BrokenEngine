@@ -39,11 +39,13 @@ unambiguous. Otherwise do not edit; report the missing input as a residual.
 
 Accept only `conformance + non_structural`. Report
 `PLAN DELTA REQUIRED: yes` without editing when the correction would change
-approved behavior, scope, acceptance criteria, or verification obligations.
-Structural work also returns to the manager: an in-scope acceptance failure
-blocks the active change; proven pre-existing or out-of-scope work may become a
-follow-up; user-approved expanded scope re-enters `/implement-plan` after the
-manager updates the authoritative plan.
+approved behavior, scope, acceptance criteria, or verification obligations, or
+would add a guard, option, or recovery path for a case the approved plan does
+not cover; the manager defers that addition through `/create-follow-up-plans`
+or asks the user. Structural work also returns to the manager: an in-scope
+acceptance failure blocks the active change; proven pre-existing or
+out-of-scope work may become a follow-up; user-approved expanded scope
+re-enters `/implement-plan` after the manager updates the authoritative plan.
 
 ## Handoff
 

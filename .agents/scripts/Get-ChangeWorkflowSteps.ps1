@@ -109,12 +109,16 @@
 # rounds; trigger #1 signals assess deferrals, #2 favor wrap-up; from $escalationTrigger a main user escalation row,
 # skipped once the user answered for that trigger, prints in its place), main's context wrap-up row when the measured
 # context is at or above $wrapUpContextTokens, whatever Next is (it states the count and carries "(favor wrap-up)";
-# no measurement prints none), /resolve-findings on repeat or check, /create-follow-up-plans for what the round's
-# review handoffs report under Step 8 Leftovers (adding diagnosis, user-chosen, or wrap-up deferrals and waiting for
-# the diagnosis, escalation, or wrap-up row that prints, plus accepted Medium findings that need a change when a check
-# round's highest is Medium, regardless of Step 8 Leftovers; when a check round's highest is Medium or Low, accepted
-# Low findings are neither fixed nor filed), and main's rerun of the default run. The wrap-up row waits for the
-# diagnosis or escalation row, and /resolve-findings and the rerun wait for it.
+# no measurement prints none), /resolve-findings on repeat or check (when earlier rounds closed repeat or check in an
+# unbroken run, which a done close or a change of the engine or a shared private project's Baseline ends, adding the
+# git diff range from the run's earliest round snapshot to this one, each shared private clone's snapshot pair, and
+# the instruction to undo or rework an earlier fix holding an item's site as conformance or return PLAN DELTA
+# REQUIRED: yes), /create-follow-up-plans for what the round's review handoffs report under Step 8 Leftovers (adding
+# diagnosis, user-chosen, or wrap-up deferrals and waiting for the diagnosis, escalation, or wrap-up row that prints,
+# plus accepted Medium findings that need a change when a check round's highest is Medium, regardless of Step 8
+# Leftovers; when a check round's highest is Medium or Low, accepted Low findings are neither fixed nor filed), and
+# main's rerun of the default run. The wrap-up row waits for the diagnosis or escalation row, and /resolve-findings and
+# the rerun wait for it.
 # Headings group rows by workflow stage, and absent predecessors are omitted.
 #
 # Exit codes:
@@ -409,6 +413,24 @@ try {
 			'repeat' { "every accepted finding of round $n, all four levels, that needs a change, $except" }
 			'check' { "every accepted finding of round $n that needs a change, once, for the check pass, $except" }
 			default { $null }
+		}
+		if ($null -ne $fixScope) {
+			# The earliest round of the unbroken run of fix-owing closes before this one; a done close or a sync, which
+			# changes the engine or a shared private project's Baseline, ends the run.
+			$first = $null
+			for ($i = $state.Rounds.Count - 2; $i -ge 0; $i--) {
+				$earlier = $state.Rounds[$i]
+				if ($earlier.Close.Next -ceq 'done' -or $earlier.Baseline -cne $round.Baseline) { break }
+				$synced = @($earlier.PrivateProjects.get_Values() | Where-Object { $round.PrivateProjects.Contains($_.Name) -and $round.PrivateProjects[$_.Name].Baseline -cne $_.Baseline })
+				if ($synced.Count -gt 0) { break }
+				$first = $earlier
+			}
+			if ($null -ne $first) {
+				$pairs = @($first.PrivateProjects.get_Values() | Where-Object { $round.PrivateProjects.Contains($_.Name) } | ForEach-Object { ", and in the $($_.Name) clone git diff $($_.Snapshot) $($round.PrivateProjects[$_.Name].Snapshot)" })
+				$fixScope += "; earlier fixes of this run: git diff $($first.Snapshot) $($round.Snapshot)$($pairs -join ''); these ranges may also hold edits " +
+					'other than earlier fixes, so only when an item''s site is in an earlier fix in these ranges, undo or rework that fix as conformance, ' +
+					'or return PLAN DELTA REQUIRED: yes (defer)'
+			}
 		}
 		$postCloseState = Get-ReviewRoundState -RepositoryRoot $root -ChainOnly
 		# Main's context at which a close favors wrap-up: sessions past it kept fixing until the user stopped them.
