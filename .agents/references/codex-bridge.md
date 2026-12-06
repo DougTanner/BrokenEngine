@@ -17,7 +17,12 @@ Dispatched per the Codex-bridge rule in
 ## Inputs
 
 - Prompt — fresh repo-relative `Temp/` task brief (`subagent-reporting.md`
-  `## Task brief`) with scoped host evidence per step 2.
+  `## Task brief`) with scoped host evidence per step 2. When one review round
+  launches two or more bridge reviews, write the task-brief fields every launch
+  of the round shares once to one fresh repo-relative `Temp/` `<shared>` file
+  and keep in Prompt only the fields this launch does not share (at least
+  `Skill:`); the two files together are that launch's task brief
+  (`Invoke-Codex.ps1` `.NOTES`).
 - Worktree — this session's worktree.
 - `-Skill` — bare skill name from the `-ListRoutes` key (`$routes` and
   `$presets` own preset selection and validation).
@@ -90,7 +95,7 @@ Dispatched per the Codex-bridge rule in
    identity before retrying.
 
    ```powershell
-   pwsh -NoProfile -File .agents/scripts/Invoke-Codex.ps1 -Skill <skill> [-Mode <mode>] -Worktree '<worktree>' -PromptFile '<prompt>' -OutFile '<out>' [-WaitBudgetSeconds <n>] [-NoRetry]
+   pwsh -NoProfile -File .agents/scripts/Invoke-Codex.ps1 -Skill <skill> [-Mode <mode>] -Worktree '<worktree>' -PromptFile '<prompt>' [-SharedPromptFile '<shared>'] -OutFile '<out>' [-WaitBudgetSeconds <n>] [-NoRetry]
    ```
 
    `Invoke-Codex.ps1` `.NOTES` owns receipt, stdout, separator, and wait. Done

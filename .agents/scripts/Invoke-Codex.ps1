@@ -15,19 +15,24 @@
 	(~1.5x speed for ~2.5x subscription credit burn); if the model does not advertise that tier
 	Codex warns and runs standard.
 
-	One-call contract: a launch call (-Skill [-Mode]/-Worktree/-PromptFile/-OutFile) validates
-	.codex/agents/reviewer.toml's developer_instructions, starts Codex detached (passing
-	developer_instructions to codex exec via -c developer_instructions=<toml-value>), then waits up
-	to -WaitBudgetSeconds (default 540; 0 waits without a deadline until the run exits) and returns
-	a single-line JSON receipt naming the run identifier and its status. A completed receipt is
-	followed by the line `--- findings ---` and then compact decision fields for an unambiguous
-	passing shared-handoff run (with `PASS` replacing empty `Findings` and `Residuals`, preserving
-	`Decisive checks` for `next-plan-review`, non-`pass` `next-plan-checkpoint-review`, and deferred
-	`verify-acceptance`, and with the full handoff always verbatim at `outFile` to consult or
-	forward), or the out-file's bytes verbatim for non-passing, incomplete, or non-shared-handoff
-	runs. If a non-zero budget expires with the run still alive the receipt reports running, and
-	one further -Wait <run identifier> call resumes the wait after the launching call exits. Both calls
-	must be in a host context where the worker survives the launching call and the run records are visible.
+	One-call contract: a launch call (-Skill [-Mode]/-Worktree/-PromptFile/-OutFile, optional
+	-SharedPromptFile) validates .codex/agents/reviewer.toml's developer_instructions, starts Codex
+	detached (passing developer_instructions to codex exec via -c developer_instructions=<toml-value>),
+	then waits up to -WaitBudgetSeconds (default 540; 0 waits without a deadline until the run exits)
+	and returns a single-line JSON receipt naming the run identifier and its status. With
+	-SharedPromptFile the prompt is that file's bytes, two line feeds, then -PromptFile's bytes,
+	joined once at launch. A completed receipt is followed by the line `--- findings ---` and then
+	one of two forms. An unambiguous shared-handoff run that passes (`PASS` verdict, `Status` `PASS`)
+	or requests changes (`CHANGES-REQUIRED` verdict, `Status` `NEEDS_ACTION`) gets compact decision
+	fields: `PASS` replaces empty `Findings` and `Residuals`, and `Decisive checks` is kept for
+	`next-plan-review`, non-`pass` `next-plan-checkpoint-review`, and deferred `verify-acceptance`.
+	The full handoff always stays verbatim at `outFile` to consult or forward; read a dropped section
+	there, such as a `Decisive checks` row, when a kept row cites it. Every other run (blocked,
+	incomplete, not a shared handoff, or whose verdict and `Status` disagree) gets the out-file's
+	bytes verbatim. If a non-zero budget
+	expires with the run still alive the receipt reports running, and one further -Wait <run
+	identifier> call resumes the wait after the launching call exits. Both calls must be in a host
+	context where the worker survives the launching call and the run records are visible.
 
 	Stall timeout: each codex exec attempt enforces a stderr-inactivity bound ($stallTimeoutSeconds,
 	600 s). If stderr produces no bytes for that duration, Invoke-CodexAttempt terminates the codex
@@ -87,6 +92,9 @@ param(
 	[Parameter(Mandatory, ParameterSetName = 'Launch')]
 	[Parameter(Mandatory, ParameterSetName = 'InternalRun')]
 	[string] $PromptFile,                                 # file holding the caller-written prompt (fed on stdin)
+
+	[Parameter(ParameterSetName = 'Launch')]
+	[string] $SharedPromptFile = '',                      # optional round-shared brief sent before -PromptFile; joined at launch
 
 	[Parameter(Mandatory, ParameterSetName = 'Launch')]
 	[Parameter(Mandatory, ParameterSetName = 'InternalRun')]
@@ -275,7 +283,16 @@ function Test-CodexSectionEmpty([hashtable] $Section)
 
 function Format-CodexStdout([string] $Content, [string] $Skill)
 {
-	if ((Get-CodexVerdictLine $Content) -cne 'PASS')
+	$verdict = Get-CodexVerdictLine $Content
+	if ($verdict -ceq 'PASS')
+	{
+		$expectedStatus = 'PASS'
+	}
+	elseif ($verdict -cmatch '^CHANGES-REQUIRED:')
+	{
+		$expectedStatus = 'NEEDS_ACTION'
+	}
+	else
 	{
 		return $Content
 	}
@@ -468,7 +485,7 @@ function Format-CodexStdout([string] $Content, [string] $Skill)
 
 	$statusSection = $sharedByName['Status']
 	$statusBody = @($statusSection.Lines | Select-Object -Skip 1 | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
-	if (($statusSection.InlineValue.Trim() -cne 'PASS') -or ($statusBody.Count -gt 0))
+	if (($statusSection.InlineValue.Trim() -cne $expectedStatus) -or ($statusBody.Count -gt 0))
 	{
 		return $Content
 	}
@@ -1123,7 +1140,17 @@ if ($PSCmdlet.ParameterSetName -ceq 'Launch')
 	New-Item -ItemType Directory -Path $outputParent -Force | Out-Null
 
 	# The prompt is copied because the detached run outlives the caller that wrote it.
-	Copy-Item -LiteralPath $absolutePrompt -Destination $detachedPrompt
+	if ([string]::IsNullOrEmpty($SharedPromptFile))
+	{
+		Copy-Item -LiteralPath $absolutePrompt -Destination $detachedPrompt
+	}
+	else
+	{
+		# Joined once here so the detached run, its retry included, reads one unchanged prompt file.
+		$sharedBytes = [System.IO.File]::ReadAllBytes([System.IO.Path]::GetFullPath($SharedPromptFile))
+		$ownBytes = [System.IO.File]::ReadAllBytes($absolutePrompt)
+		[System.IO.File]::WriteAllBytes($detachedPrompt, [byte[]] ($sharedBytes + [byte[]] (10, 10) + $ownBytes))
+	}
 
 	$start = [System.Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
 	# Shell execution keeps the worker from holding the caller's capture pipes open.
