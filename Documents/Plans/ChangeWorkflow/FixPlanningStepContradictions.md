@@ -197,7 +197,7 @@ owns post-edit roles. Edits:
 - `next-plan/SKILL.md` `## Steps` step 4 (`:66-109`): main takes the claimed
   Plan's tier from the preparation `planner`'s returned `Classification` row.
 - `prepare-change/references/claimed-plan.md:16-21`: delete the role-filling
-  and role-derivation sentences, keeping the Leftovers sentence.
+  and role-derivation sentences.
 - `plan-audit/references/worker.md`: drop the roles clause from step 21
   (`:98-100`) and delete step 23 (`:112-117`).
 - `external-grill-plan/SKILL.md:94` row form and `references/worker.md:84`,

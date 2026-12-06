@@ -18,6 +18,10 @@ Classify the whole change at the highest applicable tier before implementing:
   build/bootstrap coordination that can block other sessions, or a change
   spanning independently owned subsystems.
 
-A reviewer's tier-escalation finding (`.agents/references/subagent-handoff.md`
-`## Handoffs`), once main accepts it, is handled as the Change Workflow Verify
-the acceptance table step's Leftovers paragraph directs.
+After classification, main records work the user directs into the change, such
+as a proven leftover or a design suggestion, as approved scope (on the
+execution card when one exists). For such work, and for a reviewer's
+tier-escalation finding (`.agents/references/subagent-handoff.md`
+`## Handoffs`) that main accepts, main reclassifies the whole change at the
+highest applicable tier and runs every step that tier triggers for the touched
+regions (plan review included).

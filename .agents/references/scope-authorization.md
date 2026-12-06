@@ -6,9 +6,9 @@ minimality, and diff-observable simplicity. It applies to Tier-2+ changes only.
 
 Authorization source: the approved plan's `## In scope` and `## Out of scope`
 sections, or the explicit user-instruction list for unplanned work, plus the
-execution card when one exists, and scope added under the Change Workflow
-Leftovers rule. Without it, report `Scope: not supplied` rather
-than guessing.
+execution card when one exists, and scope recorded as approved under
+`.agents/references/risk-tiers.md` or the Change Workflow Leftovers rule.
+Without it, report `Scope: not supplied` rather than guessing.
 
 1. Authorization pass: map each changed region to the `## In scope` entry or
    user instruction that authorizes it, counting the mechanical necessities the
@@ -17,8 +17,8 @@ than guessing.
    `line-length` rewraps). An unmapped region, or one contradicting an
    invariant the execution card's `Interfaces and invariants` field lists, is
    an `unauthorized` finding; a region matching an `## Out of scope` entry is
-   likewise `unauthorized`, unless scope added under the Leftovers rule covers
-   it.
+   likewise `unauthorized`, unless scope recorded under either rule above
+   covers it.
 2. Minimality pass over added bytes only: flag an unused option, a speculative
    path with no current consumer, one-use indirection with no required
    contract, or backward-compatibility code the authorization source did not

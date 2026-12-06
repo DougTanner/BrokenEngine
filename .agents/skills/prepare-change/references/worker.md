@@ -56,14 +56,10 @@ When `mode: claimed-plan` is set, also read and apply
   `### Resolving Ambiguity`.
 - Scope the plan to the smallest complete change, per the minimum-sufficient
   change directive in root [AGENTS.md](../../../../AGENTS.md).
-- Apply the Change Workflow Verify the acceptance table step's Leftovers rule in
-  [`change-workflow.md`](../../../references/change-workflow.md) to every
-  leftover the preparation proves, such as the same defect at a sibling site:
-  whenever a plan or snapshot is drafted, record each small one on the execution
-  card as approved scope, named in `### What does this plan do?`, so the Plan
-  review step reviews it, and on ordinary preparation also add it to
-  `## In scope`; every other one, and every small one when no plan is drafted,
-  returns under `Residuals`.
+- Return every leftover the preparation proves, such as the same defect at a
+  sibling site, under `Residuals`; the Change Workflow Verify the acceptance
+  table step's Leftovers rule in
+  [`change-workflow.md`](../../../references/change-workflow.md) routes it.
 - Delegation conduct is in
   [`../../../references/subagent-reporting.md`](../../../references/subagent-reporting.md);
   never route work to another worker.

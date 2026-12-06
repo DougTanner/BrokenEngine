@@ -110,12 +110,11 @@
 # skipped once the user answered for that trigger, prints in its place), main's context wrap-up row when the measured
 # context is at or above $wrapUpContextTokens, whatever Next is (it states the count and carries "(favor wrap-up)";
 # no measurement prints none), /resolve-findings on repeat or check, /create-follow-up-plans for what the round's
-# review handoffs report under Step 8 Leftovers (marking auto-pull-in halted once trigger #1 fires or the wrap-up row
-# prints, adding diagnosis, user-chosen, or wrap-up deferrals and waiting for the diagnosis, escalation, or wrap-up
-# row that prints, plus accepted Medium findings that need a change when a check round's highest is Medium,
-# regardless of Step 8 Leftovers; when a check round's highest is Medium or Low, accepted Low findings are neither fixed
-# nor filed), and main's rerun of the default run. The wrap-up row waits for the diagnosis or escalation row, and
-# /resolve-findings and the rerun wait for it.
+# review handoffs report under Step 8 Leftovers (adding diagnosis, user-chosen, or wrap-up deferrals and waiting for
+# the diagnosis, escalation, or wrap-up row that prints, plus accepted Medium findings that need a change when a check
+# round's highest is Medium, regardless of Step 8 Leftovers; when a check round's highest is Medium or Low, accepted
+# Low findings are neither fixed nor filed), and main's rerun of the default run. The wrap-up row waits for the
+# diagnosis or escalation row, and /resolve-findings and the rerun wait for it.
 # Headings group rows by workflow stage, and absent predecessors are omitted.
 #
 # Exit codes:
@@ -451,8 +450,7 @@ try {
 		}
 		catch { $contextTokens = $null }
 		$wrapUp = $null -ne $contextTokens -and $contextTokens -ge $wrapUpContextTokens
-		$leftoversRef = if ($postCloseState.DiagnosisTriggers -ge 1 -or $wrapUp) { 'Step 8 Leftovers (auto-pull-in halted)' } else { 'Step 8 Leftovers' }
-		$fileScope = "whatever round $n's review handoffs report that .agents/references/change-workflow.md $leftoversRef sends to /create-follow-up-plans"
+		$fileScope = "whatever round $n's review handoffs report that .agents/references/change-workflow.md Step 8 Leftovers sends to /create-follow-up-plans"
 		if ($round.Kind -ceq 'check' -and $highest -ceq 'Medium') { $fileScope = "round $n's accepted Medium findings that need a change (filed regardless of Step 8 Leftovers), plus $fileScope" }
 		$diagnosisRow = Get-DiagnosisRow $postCloseState.DiagnosisKeys $postCloseState.DiagnosisTriggers
 		if ($diagnosisRow.When) { $fileScope += $(if ($diagnosisRow.Role -ceq 'main') { ', plus the deferrals the user chooses' } else { ', plus diagnosis deferrals' }) }

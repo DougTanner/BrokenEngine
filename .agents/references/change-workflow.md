@@ -469,21 +469,12 @@ Dispatches: the step script's rows (Step 4).
 
 Leftovers:
 
-- Until `-CloseRound` emits `(auto-pull-in halted)`, a proven leftover that is
-  itself small (Tier 1 or 2, bounded, decidable from evidence already in hand),
-  such as the same defect at a sibling site, is fixed inside the current change
-  without asking: record it as approved scope (on the execution card when one
-  exists), reclassify the whole change at the highest applicable tier, run every
-  step that tier triggers for the touched regions (plan review included), and
-  report the expansion in the message already being sent. This governs over a
-  plan's `## Out of scope` entry that would route it to residuals or a follow-up
-  Plan, except an entry the user's own words chose
-  (`.agents/references/authority-order.md`).
 - When the user asks before landing to run a follow-up Plan, the current
   change lands first, after its usual landing confirmation, and is not merged
   with it; the post-landing message gives the targeted `/next-plan <Plan path>`
   command for the user to start.
-- Every other proven out-of-scope leftover, including one the user directs to
+- Every proven out-of-scope leftover the user does not direct into the change
+  (`.agents/references/risk-tiers.md`), including one the user directs to
   defer, goes through `/create-follow-up-plans`. One whose root cause is not
   yet confirmed need not be diagnosed first; its Plan's investigation portion
   (`Documents/Plans/AGENTS.md` `## Plan files`) leaves diagnosis to the

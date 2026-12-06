@@ -20,8 +20,7 @@ and role assignments, citing the brief without reading the workflow when the
 tier matches; when the classified tier differs, derive its roles from
 [`change-workflow.md`](../../../references/change-workflow.md)
 (`### Delegation roles` and `### Steps`) so card `Roles` and `Harness checks`
-match without main rewriting the card. Under [`worker.md`](worker.md)'s
-Leftovers rule, include each small proven leftover in `Slices`.
+match without main rewriting the card.
 
 ## Investigation portion
 
