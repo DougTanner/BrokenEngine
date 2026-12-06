@@ -95,13 +95,22 @@ declined, follow `nextAction`. On explicit user confirmation
 ## Changes requested at landing
 
 When the user requests changes at the `/finalize-changes` landing confirmation,
-the claim stays held. Prepare only the difference at
-[the `/next-plan` steps](../SKILL.md#steps) step 4 using the difference re-entry
-brief in [`prepare-change/SKILL.md`](../../prepare-change/SKILL.md) `## Inputs`
-(`mode: claimed-plan`); run step 5, then step 8 on top of the unlanded candidate
-commit, because the request is a choice under
+the claim stays held. A request that only sets values the user states exactly
+(numbers, strings, or constants), each in a file that a `Slices` row's file
+scope or the user names, takes the value-only route, which skips steps 4 and
+5; main judges this only from the request and the `Slices` rows of the latest
+handoff that returned `Slices`, never searching code for the values. Any other
+request prepares only the difference at
+[the `/next-plan` steps](../SKILL.md#steps) step 4 using the difference
+re-entry brief in [`prepare-change/SKILL.md`](../../prepare-change/SKILL.md)
+`## Inputs` (`mode: claimed-plan`) and runs step 5. Then run step 8 on top of
+the unlanded candidate commit, because the request is a choice under
 [`### Implementation approval`](../SKILL.md#implementation-approval), which
-decides whether step 7 presents; skip steps 6, 9, and 10, which already ran, and
-skip the checkpoint for every later outcome of the run; then dispatch a fresh
-`implementer` for the `/finalize-changes` preparation with the step-10 result,
-because the claim exit already ran.
+decides whether step 7 presents. On the value-only route, step 8 runs its
+pre-slice gate but dispatches only the rows it assigns the values to, citing
+the snapshot step 8 last cited; an implementer `Residuals` row naming a value
+outside its row's scope or contradicting a card acceptance check or invariant
+moves the whole request to the other route at step 4. Skip steps 6, 9, and 10,
+which already ran, and skip the checkpoint for every later outcome of the run;
+then dispatch a fresh `implementer` for the `/finalize-changes` preparation
+with the step-10 result, because the claim exit already ran.
