@@ -349,7 +349,7 @@ void TweaksScreen::RenderToggleBar()
 		mActiveSlider = kpcSunAngleLabel;
 		miActiveSliderSection = -1;
 	}
-	// Export shares the Sun Angle row so the section buttons keep their full width, and hides during any drag, the Sun
+	// Export shares the Sun Angle row so the toggle buttons keep their full width, and hides during any drag, the Sun
 	// Angle slider's included.
 	ImGui::SameLine();
 	if (bSliderActive)
