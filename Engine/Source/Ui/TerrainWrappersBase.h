@@ -57,6 +57,15 @@ inline HeightLerpWrapperQuartet gTerrainMacroBreakupMultiplier
 inline Wrapper gTerrainMacroBreakupBlend(0.444030f, 0.0f, 1.0f);
 inline Wrapper gTerrainMacroBreakupScale(0.019795f, 0.005f, 0.2f);
 
+inline HeightLerpWrapperQuartet gTerrainCanopyNormalMultiplier
+{
+	.startHeight = Wrapper(150.0f, 150.0f, 2'000.0f),
+	.endHeight = Wrapper(1'305.0995f, 150.0f, 2'000.0f),
+	.low = Wrapper(0.104477f, 0.0f, 1.0f),
+	.high = Wrapper(0.0f, 0.0f, 1.0f),
+};
+inline Wrapper gTerrainCanopyNormalBlend(2.034826f, 0.0f, 4.0f);
+
 // Break Repetition. Upper bound stays below 1/3 so MakeLocalPatchTriangle never reaches
 // MakePatchTriangleFromLattice's subtracted-term cap.
 inline Wrapper gTerrainPatchWeightThreshold(0.2f, 0.0f, 0.33f);

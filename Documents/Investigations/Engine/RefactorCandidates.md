@@ -19,6 +19,10 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-06 claude/8085c48e-cf1a-43a2-9de2-bfaaa4ec6150 — size observation —
+  Engine/Data/Shaders/Terrain/Terrain.frag is 5615 bt-token-v1, over the ~5,000
+  threshold; splitting it through ShaderFunctions.h or a Terrain *Common.h is
+  follow-up work
 - 2026-12-06 claude/e31f1b2f-796d-4401-bc7d-49712a5b0eda — Size observation -
   Engine/Source/Graphics/Render/WaterUniforms.cpp:290 - 13,998/10,000
   bt-token-v1. Retained-foam preparation and history form a cohesive split

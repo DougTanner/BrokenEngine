@@ -84,15 +84,20 @@ ambient-occlusion, and material-mask textures.
   (`Terrain.frag`, which owns the submerged-skirt and mask-sharpening rationale)
   gates `fVegetationArea` on positive own-island elevation (`fOwnElevation`) so
   shoreline coverage stays invariant across camera-cell crossings.
-  `Terrain.frag` reads the noise texture for macro breakup and vegetation mask
-  sharpening through the Set-0 bindless textures at
+  `Terrain.frag` reads the noise texture for macro breakup, vegetation mask
+  sharpening, and the canopy normal through the Set-0 bindless textures at
   `uiTerrainNoiseTextureIndex` (`PopulateTerrainParameters` owns the asset).
-  Framing-based height fading gates detail normals, grass/soil micro-detail
-  albedo, and macro breakup CPU-side in `PopulateTerrainParameters`, while rock
-  and beach color modulation remains mask-driven.
+  Framing-based height fading gates detail normals, the canopy normal,
+  grass/soil micro-detail albedo, and macro breakup CPU-side in
+  `PopulateTerrainParameters`, while rock and beach color modulation remains
+  mask-driven.
 - Detail normals decode BC5 polarity via `DecodeTerrainNormal` and compose onto
   the macro normal via `TiltNormal` (`../ShaderFunctions.h`); `Terrain.frag`
   owns per-material normal aggregation and weighted Z scaling.
+- The canopy normal reuses the vegetation noise height through
+  `VegetationNoiseHeight` and tilts grass like a detail normal; `Terrain.frag`
+  owns its weight, taps, and gating. It adds no lighting term; the existing
+  terrain lighting shades the tilted normal.
 - Island normals, ambient occlusion, and masks use the clamp sampler, while
   detail textures use the repeat sampler.
 - Lighting samples the single lighting layer at the fragment XY (directional)

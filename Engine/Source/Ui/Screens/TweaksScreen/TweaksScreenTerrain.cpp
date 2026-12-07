@@ -61,6 +61,13 @@ void RenderTerrainSection(TweaksScreen& rScreen)
 	rScreen.WrapperSlider("Terrain Macro Breakup Blend", gTerrainMacroBreakupBlend, iSection);
 	rScreen.WrapperSlider("Terrain Macro Breakup Scale", gTerrainMacroBreakupScale, iSection);
 
+	rScreen.WrapperSeparatorText("Canopy");
+	rScreen.WrapperSlider("Terrain Canopy Normal Multiplier Start Height", gTerrainCanopyNormalMultiplier.startHeight, iSection);
+	rScreen.WrapperSlider("Terrain Canopy Normal Multiplier End Height", gTerrainCanopyNormalMultiplier.endHeight, iSection);
+	rScreen.WrapperSlider("Terrain Canopy Normal Multiplier Low", gTerrainCanopyNormalMultiplier.low, iSection);
+	rScreen.WrapperSlider("Terrain Canopy Normal Multiplier High", gTerrainCanopyNormalMultiplier.high, iSection);
+	rScreen.WrapperSlider("Terrain Canopy Normal Blend", gTerrainCanopyNormalBlend, iSection);
+
 	rScreen.WrapperSeparatorText("Break Repetition");
 	rScreen.WrapperSlider("Terrain Patch Weight Threshold", gTerrainPatchWeightThreshold, iSection);
 	WrapperToggle("Terrain Rock Patch Blend Enabled", &gTerrainRockPatchBlendEnabled);

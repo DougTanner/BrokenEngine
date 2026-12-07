@@ -53,6 +53,14 @@ vec3 ApplyWeightedTerrainNormal(vec3 f3Normal, vec3 f3DetailNormal, float fWeigh
 	return TiltNormal(f3Normal, vec3(f3DetailNormal.xy * fWeight, max(mix(1.0f, f3DetailNormal.z, min(fWeight, 1.0f)), kfEpsilon)));
 }
 
+// Two-octave macro-breakup noise height at island-local f2Position, read with the footprint gradients of the fragment.
+float VegetationNoiseHeight(vec2 f2Position, vec2 f2LocalGradX, vec2 f2LocalGradY, PatchTriangle patchTriangle, bool bPatchEnabled)
+{
+	float fNoiseMacroLow = TextureGradPatched(pTextures[nonuniformEXT(globalLayout.uiTerrainNoiseTextureIndex)], samplerRepeat, globalLayout.fTerrainMacroBreakupScale * f2Position, globalLayout.fTerrainMacroBreakupScale * f2LocalGradX, globalLayout.fTerrainMacroBreakupScale * f2LocalGradY, patchTriangle, bPatchEnabled).x;
+	float fNoiseMacroHigh = TextureGradPatched(pTextures[nonuniformEXT(globalLayout.uiTerrainNoiseTextureIndex)], samplerRepeat, globalLayout.fTerrainMacroBreakupScaleHigh * f2Position.yx, globalLayout.fTerrainMacroBreakupScaleHigh * f2LocalGradX.yx, globalLayout.fTerrainMacroBreakupScaleHigh * f2LocalGradY.yx, patchTriangle, bPatchEnabled).x;
+	return 0.65f * fNoiseMacroLow + 0.35f * fNoiseMacroHigh;
+}
+
 // Applies a grass or soil detail layer at fWeight: albedo modulation of f3Color around layer.f3MeanColor and a weighted
 // detail-normal tilt of f3Normal, both reads sharing one PatchTriangle seeded with uiPatchSeed when bPatchEnabled.
 // Callers test the weight and blends first so an inactive layer skips loading its uniform struct.
@@ -150,17 +158,17 @@ void main()
 	float fLandWeight = smoothstep(0.0f, 1.0f, fOwnElevation);
 	bool bNeedsMacroBreakup = fLandWeight > 0.0f && globalLayout.fTerrainMacroBreakupBlend > 0.0f;
 	bool bNeedsSharpVegetation = fSharpness > 0.0f && (bHasRock || bHasBeach);
+	bool bNeedsCanopy = fLandWeight > 0.0f && globalLayout.fTerrainCanopyNormalBlend > 0.0f;
+	bool bHasVegetationHeight = bHasVegetation && (bNeedsMacroBreakup || bNeedsSharpVegetation || bNeedsCanopy);
 	float fVegetationHeight = 0.5f;
-	if (bHasVegetation && (bNeedsMacroBreakup || bNeedsSharpVegetation))
+	PatchTriangle macroBreakupPatchTriangle;
+	if (bHasVegetationHeight)
 	{
-		PatchTriangle macroBreakupPatchTriangle;
 		if (bMacroBreakupPatchEnabled)
 		{
 			macroBreakupPatchTriangle = MakeLocalPatchTriangle(f2InIslandLocalPosition, globalLayout.fTerrainMacroBreakupScale, 102u, fPatchWeightThreshold);
 		}
-		float fNoiseMacroLow = TextureGradPatched(pTextures[nonuniformEXT(globalLayout.uiTerrainNoiseTextureIndex)], samplerRepeat, globalLayout.fTerrainMacroBreakupScale * f2InIslandLocalPosition, globalLayout.fTerrainMacroBreakupScale * f2LocalGradX, globalLayout.fTerrainMacroBreakupScale * f2LocalGradY, macroBreakupPatchTriangle, bMacroBreakupPatchEnabled).x;
-		float fNoiseMacroHigh = TextureGradPatched(pTextures[nonuniformEXT(globalLayout.uiTerrainNoiseTextureIndex)], samplerRepeat, globalLayout.fTerrainMacroBreakupScaleHigh * f2InIslandLocalPosition.yx, globalLayout.fTerrainMacroBreakupScaleHigh * f2LocalGradX.yx, globalLayout.fTerrainMacroBreakupScaleHigh * f2LocalGradY.yx, macroBreakupPatchTriangle, bMacroBreakupPatchEnabled).x;
-		fVegetationHeight = 0.65f * fNoiseMacroLow + 0.35f * fNoiseMacroHigh;
+		fVegetationHeight = VegetationNoiseHeight(f2InIslandLocalPosition, f2LocalGradX, f2LocalGradY, macroBreakupPatchTriangle, bMacroBreakupPatchEnabled);
 	}
 
 	PatchTriangle rockPatchTriangle;
@@ -260,6 +268,20 @@ void main()
 		}
 
 		float fGrassWeight = fVegetationArea * fGrassFraction;
+
+		// Canopy normal from the vegetation noise height, tilting grass on slopes by the sine of the baked slope (zero on
+		// flat ground). The +X and +Y taps reuse f2LocalGradX, f2LocalGradY, and macroBreakupPatchTriangle.
+		float fCanopyWeight = globalLayout.fTerrainCanopyNormalBlend * fGrassWeight * sqrt(max(1.0f - fNormalZ * fNormalZ, 0.0f));
+		if (bHasVegetationHeight && fCanopyWeight > 0.001f)
+		{
+			const float kfCanopyTapOffsetMeters = 4.0f;
+			const float kfCanopyReliefMeters = 8.0f;
+			float fCanopyHeightEast = VegetationNoiseHeight(f2InIslandLocalPosition + vec2(kfCanopyTapOffsetMeters, 0.0f), f2LocalGradX, f2LocalGradY, macroBreakupPatchTriangle, bMacroBreakupPatchEnabled);
+			float fCanopyHeightNorth = VegetationNoiseHeight(f2InIslandLocalPosition + vec2(0.0f, kfCanopyTapOffsetMeters), f2LocalGradX, f2LocalGradY, macroBreakupPatchTriangle, bMacroBreakupPatchEnabled);
+			vec3 f3CanopyNormal = normalize(vec3(kfCanopyReliefMeters * (fVegetationHeight - fCanopyHeightEast), kfCanopyReliefMeters * (fVegetationHeight - fCanopyHeightNorth), kfCanopyTapOffsetMeters));
+			f3Normal = ApplyWeightedTerrainNormal(f3Normal, f3CanopyNormal, fCanopyWeight);
+		}
+
 		if (fGrassWeight > 0.001f && (globalLayout.terrainGrassDetail.fDetailBlend > 0.0f || globalLayout.terrainGrassDetail.fNormalBlend > 0.0f))
 		{
 			ApplyTerrainDetailLayer(globalLayout.terrainGrassDetail, fGrassWeight, 103u, bGrassPatchEnabled, f2LocalGradX, f2LocalGradY, f3Color, f3Normal);

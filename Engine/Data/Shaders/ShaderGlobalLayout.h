@@ -417,7 +417,8 @@ struct GlobalLayout
 	float fTerrainVegetationSlopeCutoff INIT;
 	float fTerrainMacroBreakupBlend INIT; // Framing-fade multiplier folded CPU-side (GlobalUniforms.cpp)
 	float fTerrainMacroBreakupScale INIT;
-	float fTerrainMacroBreakupScaleHigh INIT; // 2.17 * fTerrainMacroBreakupScale (Terrain.frag high-octave macro breakup)
+	float fTerrainMacroBreakupScaleHigh INIT; // fTerrainMacroBreakupScale times the high-octave ratio in PopulateTerrainParameters (Terrain.frag high-octave macro breakup)
+	float fTerrainCanopyNormalBlend INIT; // Framing-fade multiplier folded CPU-side (GlobalUniforms.cpp)
 };
 
 #endif // SHADER_GLOBAL_LAYOUT_H

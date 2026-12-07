@@ -539,6 +539,7 @@ static void PopulateTerrainParameters(shaders::GlobalLayout& rGlobalLayout, floa
 	float fRenderFraming = engine::gpCamera->RenderFraming();
 	float fTerrainDetailNormalsMultiplier = engine::LerpAtHeight(fRenderFraming, gTerrainDetailNormalsMultiplier);
 	float fTerrainMacroBreakupMultiplier = engine::LerpAtHeight(fRenderFraming, gTerrainMacroBreakupMultiplier);
+	float fTerrainCanopyNormalMultiplier = engine::LerpAtHeight(fRenderFraming, gTerrainCanopyNormalMultiplier);
 
 	shaders::TerrainMultiNormalDetailLayerLayout& rRockDetail = rGlobalLayout.terrainRockDetail;
 	rRockDetail.fAlbedoScale = gTerrainRockSize.mfCurrent;
@@ -636,6 +637,7 @@ static void PopulateTerrainParameters(shaders::GlobalLayout& rGlobalLayout, floa
 	float fTerrainMacroBreakupScale = gTerrainMacroBreakupScale.mfCurrent;
 	rGlobalLayout.fTerrainMacroBreakupScale = fTerrainMacroBreakupScale;
 	rGlobalLayout.fTerrainMacroBreakupScaleHigh = 2.17f * fTerrainMacroBreakupScale;
+	rGlobalLayout.fTerrainCanopyNormalBlend = fTerrainCanopyNormalMultiplier * gTerrainCanopyNormalBlend.mfCurrent;
 }
 
 LatticeReport PopulatePatchLattice(shaders::PatchLatticeLayout& rLattice, double fFrequency, uint32_t uiSeed)
