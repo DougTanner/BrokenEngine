@@ -107,7 +107,7 @@ reads every `.md` under this tree as a plan document, so no `.md` file lives in
 a support folder. Every support folder has its Plan beside it, and an area holds
 only Plans, their support folders, and `AGENTS.md`. Delete a support folder only
 with
-`pwsh -NoProfile -File .agents/scripts/Remove-PlanSupportFolder.ps1 -Plan '<Plan path>'`,
+`pwsh -NoProfile -NonInteractive -File .agents/scripts/Remove-PlanSupportFolder.ps1 -Plan '<Plan path>'`,
 never with a deletion command of your own; `/next-plan`'s claim exit runs it for
 every Plan it completes or rejects, and a Plan removed by hand takes its folder
 through it too.
@@ -137,13 +137,12 @@ A Plan permits at most two bounded open parts:
   the smallest fix inside that region, surfacing a fix outside it for
   re-planning instead of widening scope; and an acceptance criterion states that
   the recorded symptom no longer reproduces.
-- A **`## Unresolved decisions` section**, allowed only for (a) open gaps
-  embedded in an executable Plan saved by `/save-plan`, or (b) a follow-up Plan
-  authored through `/create-follow-up-plans` under standing landing
-  confirmation or for open gaps in a saved file bare `/next-plan` will not pick
-  up. When filed as a follow-up Plan, `dependsOn` stays empty so it is
-  immediately eligible for bare `/next-plan` selection. `## Context` follows
-  the durable-evidence rule in
+- A **`## Unresolved decisions` section**, allowed in any executable Plan
+  carrying open gaps or pre-staged architectural or user choices. Standalone
+  standing-landing and `/save-plan` companion Plans keep `dependsOn` empty so
+  they remain immediately eligible for bare `/next-plan` selection; other Plans
+  carrying this section may declare prerequisite `dependsOn` edges. `## Context`
+  follows the durable-evidence rule in
   `.agents/skills/create-follow-up-plans/references/worker.md` `## Rules`.
   `## Unresolved decisions` states options, trade-offs, and a recommendation.
   `## In scope` bounds what is authorized pending the user's answer: an empty

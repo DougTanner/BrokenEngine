@@ -141,8 +141,9 @@ access is intentional.
 Run all three clients (Claude Code, Codex CLI, and Antigravity CLI) from
 PowerShell 7 using the shared launcher
 `.\.agents\scripts\Start-AgentWorktreeSession.ps1 <client>` (and
-`-ReattachWorktree <path>` to reopen an existing session worktree). The
-repository launcher and command examples use PowerShell 7 syntax.
+`-ReattachWorktree <path>` to reopen an existing session worktree, with optional
+`-Resume <id>` to resume a specific conversation). The repository launcher and
+command examples use PowerShell 7 syntax.
 
 ### Claude Code
 
@@ -168,8 +169,9 @@ repository launcher and command examples use PowerShell 7 syntax.
   stable primary dependency links, writes the session's private-Git receipt,
   then launches Claude with `--dangerously-skip-permissions` and tracks it with
   kill-on-host-close lifetime (`-ReattachWorktree <path>` reopens an existing
-  session worktree with `--resume`). Do not bypass the wrapper. No one-time
-  coordination-state initialization is required.
+  session worktree with `--resume`, or `--resume <id>` with `-Resume <id>`). Do
+  not bypass the wrapper. No one-time coordination-state initialization is
+  required.
 
 #### Optional Current Maintainer Preferences
 
@@ -215,10 +217,11 @@ setting is needed to suppress that confirmation.
   `~/.codex/worktrees/<repository>/<uuid>`, validates the same links and report
   directory, and launches Codex with
   `--dangerously-bypass-approvals-and-sandbox` (`-ReattachWorktree <path>`
-  reopens an existing session worktree). The wrapper rebuilds the shared primary
-  binaries under a bootstrap mutex before launching a new worktree, tracks the
-  client with kill-on-host-close lifetime, propagates its exit code, and
-  preserves partial artifacts on provisioning failure.
+  reopens an existing session worktree, with optional `-Resume <id>` to pass
+  `resume <id>`). The wrapper rebuilds the shared primary binaries under a
+  bootstrap mutex before launching a new worktree, tracks the client with
+  kill-on-host-close lifetime, propagates its exit code, and preserves partial
+  artifacts on provisioning failure.
 - Non-Codex sessions (Claude Code, Antigravity CLI) dispatch routed review
   skills automatically through the Codex headless bridge
   (`.agents/scripts/Invoke-Codex.ps1` with `-Skill <skill>` and optional
@@ -314,8 +317,9 @@ Presentations, Template Creator, Sites, and OpenAI Templates, plus `js_repl`,
 - The wrapper creates branch `agy/<uuid>`, stores the worktree under
   `~/.agy/worktrees/<repository>/<uuid>`, and launches `agy` with
   `--dangerously-skip-permissions`. `-ReattachWorktree <path>` reopens an
-  existing session worktree. The wrapper trusts the new worktree for that
-  session only and leaves the saved `agy` settings unchanged.
+  existing session worktree, with optional `-Resume <id>` to pass
+  `--resume <id>`. The wrapper trusts the new worktree for that session only and
+  leaves the saved `agy` settings unchanged.
 
 ## Compile
 

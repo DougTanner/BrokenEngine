@@ -69,7 +69,7 @@ try {
 	if ($LASTEXITCODE -gt 1) { throw "git merge-base --is-ancestor HEAD $tip failed." }
 	if ($LASTEXITCODE -ne 0) {
 		$held = @(Invoke-AgentGit @('-C', $worktree, 'rev-list', "$tip..HEAD"))
-		throw "Branch '$($context.Branch)' holds $($held.Count) commit(s) primary tip $tip does not ($($held -join ', ')), so nothing was changed. Land them first; if the primary branch was rewritten under this session, run pwsh -NoProfile -File .agents/scripts/Repair-SessionForkPoint.ps1 from the session worktree root instead."
+		throw "Branch '$($context.Branch)' holds $($held.Count) commit(s) primary tip $tip does not ($($held -join ', ')), so nothing was changed. Land them first; if the primary branch was rewritten under this session, run pwsh -NoProfile -NonInteractive -File .agents/scripts/Repair-SessionForkPoint.ps1 from the session worktree root instead."
 	}
 	foreach ($repo in $privateRepos) {
 		Test-AgentWorktreeNoGitOperation $repo.Root

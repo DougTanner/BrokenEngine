@@ -50,7 +50,8 @@ carries the Apply the triggered cleanup and Verify the acceptance table steps.
 
 The reviewer runs this region inventory, reviewing only each entry's
 `roundReviewPaths` whatever the brief names, on native and bridge runs (`-Head`
-for a committed head; `-UntrackedPath`/`-IncludeUntracked` from `Scope`):
+for a committed head; `-UntrackedPath`/`-IncludeUntracked` and
+`-SinceLastRound` from `Scope`):
 
 ```powershell
 pwsh -NoProfile -NonInteractive -Command 'Import-Module ./.agents/scripts/SessionChangeInventory.psm1; Get-SessionChangeInventory -RepositoryRoot (Get-Location).Path -Baseline <baseline SHA> -Regions -CoherenceOnly|Select-Object status,privateProjects,counts,entries,regions|ConvertTo-Json -Depth 5'

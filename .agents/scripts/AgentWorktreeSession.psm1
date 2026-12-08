@@ -23,7 +23,8 @@ function Format-AgentWorktreeReattachCommand {
 	[CmdletBinding()]
 	param(
 		[Parameter(Mandatory)][string] $Client,
-		[Parameter(Mandatory)][string] $Worktree
+		[Parameter(Mandatory)][string] $Worktree,
+		[ValidatePattern('\S')][string] $Resume
 	)
 	if ($Client -cnotin $script:SupportedSessionClients) {
 		$clientList = ($script:SupportedSessionClients | ForEach-Object { "'$_'" }) -join ', '
@@ -31,7 +32,12 @@ function Format-AgentWorktreeReattachCommand {
 	}
 	if ([string]::IsNullOrWhiteSpace($Worktree)) { throw 'Worktree path must not be blank.' }
 	$quotedWorktree = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Worktree)
-	return ".\.agents\scripts\Start-AgentWorktreeSession.ps1 $Client -ReattachWorktree '$quotedWorktree'"
+	$command = ".\.agents\scripts\Start-AgentWorktreeSession.ps1 $Client -ReattachWorktree '$quotedWorktree'"
+	if (-not [string]::IsNullOrWhiteSpace($Resume)) {
+		$quotedResume = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Resume)
+		$command += " -Resume '$quotedResume'"
+	}
+	return $command
 }
 
 function Get-AgentWorktreeGitValue([string] $Worktree, [string[]] $Arguments, [string] $Description) {

@@ -128,17 +128,50 @@ create an out-of-scope runtime edit, waive the gate with a follow-up plan, or
 silently skip the criterion.
 
 Return the shared handoff form in
-[`../../references/subagent-handoff.md`](../../references/subagent-handoff.md),
-extended with these fields:
+[`../../references/subagent-handoff.md`](../../references/subagent-handoff.md)
+`## Handoffs`, extended with the rows below and nothing else. Raw JSON payloads,
+owner IDs/heartbeat timestamps (outside `claim.owner-unverifiable` /
+`claim.own-session-stranded` in `Residuals`), fixture parameters, and per-step
+telemetry stay in `Temp/AgentHarnessEnvelopes/harness-<UTC>-<pid>.md`, not
+inline:
 
-- `Criterion results` — a `<passed>/<total> passed` count line followed only
-  by the `FAIL` and `BLOCKED` criteria on the row form below. A criterion
-  passes only when its existing runtime check passes.
+- `Criterion results` — `<passed>/<total> passed` count line followed only by
+  `FAIL` and `BLOCKED` exception rows citing their settling row or path plus
+  selector without restating it (a criterion passes only when its runtime check
+  passes):
 
-Each shared `Residuals` row names a missing capability or environment, or a
-criterion left unsettled by the brief-stated run budget; use `none` when
-absent. A `shared-data.changed` or `shared-data.record-missing` residual from
-the claim or a launch routes `/compile` for the named target, and a
+  ```text
+  Criterion results: <passed>/<total> passed
+  <criterion ID> — FAIL | BLOCKED — <path-plus-selector | Decisive checks row | Residuals row | HARNESS-F-###>
+  ```
+
+- `Decisive checks` — concise claim status (`status`, `code`, `project`,
+  `gameDataDirectory`, non-default `-Configuration`), concise release status
+  (`status`, `code`, `processCheckNote`), brief-named observing step
+  verdicts/values, expected `crash_report_harness_rig` and step-25 quit
+  outcomes, attempt-cap rows, Normal launch command and PIDs, and release-only
+  recovery outcomes.
+- `Findings` — one `HARNESS-F-###` `Critical` row per observed criterion or
+  process-check failure:
+
+  ```text
+  HARNESS-F-### Critical report-path:selector — observed criterion or process-check failure — evidence
+  ```
+
+- `Evidence` — one row per populated `##` section of
+  `Temp/AgentHarnessEnvelopes/harness-<UTC>-<pid>.md`, screenshot
+  `{path, width, height}` entries, `DEBUG_BREAK at` log-match rows, and any
+  uncleaned derived data copy path.
+- `Changed files` and `Build required` — `none`.
+- `Residuals` — `none`, or only the inline exceptions below and in
+  `references/worker.md`, `references/launch.md`, and
+  `references/model-viewer.md`: missing capability/environment, exhausted run
+  budget, multi-game choice, claim/release/recovery blocks or failures, launch
+  refusals, live-daemon `BLOCKED`, capture blocks, and the routing, takeover,
+  and data-mode residuals below.
+
+A `shared-data.changed` or `shared-data.record-missing` residual from the claim
+or a launch routes `/compile` for the named target, a
 `claim.data-directory-mismatch` residual routes `/compile` of both the Server
 and the Client target in one data mode, and a ModelViewer
 `capture.executable-missing` residual routes `/compile` ModelViewer Debug, each
@@ -163,23 +196,6 @@ tells the user which session holds the lock, from the worker's `Residuals`
 row, and asks whether to take it over, never redispatching on its own; a yes
 goes into the next brief as the `currentOwner.owner` token from that row
 unchanged (never read afresh) for worker step 5's `-TakeoverOwner`.
-
-Each exception row cites the handoff row or path plus selector that holds its
-settling evidence and never restates it:
-
-```text
-Criterion results: <passed>/<total> passed
-<criterion ID> — FAIL | BLOCKED — <path-plus-selector | Decisive checks row | Residuals row | HARNESS-F-###>
-```
-
-Each `Findings` row is one line on this form:
-
-```text
-HARNESS-F-### Critical report-path:selector — observed criterion or process-check failure — evidence
-```
-
-`Changed files` and `Build required` are `none` because this role runs the
-harness and never edits a file.
 
 Any `FAIL` or out-of-criterion process finding makes the shared `Status`
 `NEEDS_ACTION`, including a run that also has blocked criteria. Otherwise, any

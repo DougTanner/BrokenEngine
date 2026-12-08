@@ -69,12 +69,14 @@
 	-ListRoutes prints one `<skill>[:<mode>]` line per $routes entry sorted ordinally and
 	exits 0 in any environment.
 
-	-CheckModels checks each $presets model against the live Codex model catalog
-	(`codex debug models`) and prints one compact JSON receipt: schemaVersion
+	-CheckModels runs one bounded-timeout `codex app-server --stdio` JSON-RPC session querying
+	`model/list` (`includeHidden: true`, paging `nextCursor`, treating `hidden: false` as listed)
+	and `account/rateLimits/read`, and prints one compact JSON receipt: schemaVersion
 	(broken-engine-codex-models/v1); status (pass, blocked, or error); checks, one row per slug with
 	slug, newest, and reason (null when it passes); message (null, or the error cause). A slug is
-	blocked when the catalog lacks it, or when a list-visibility slug of the same
-	gpt-<version>-<family> carries a numerically higher version; hidden entries never block. Exit 0
+	blocked when the catalog lacks it, or when a listed (`hidden: false`) slug of the same
+	gpt-<version>-<family> carries a numerically higher version; hidden entries never block. An
+	exhausted usage limit or any probe failure fails closed with status error (exit 1). Exit 0
 	pass, 2 blocked, 1 error.
 #>
 [CmdletBinding(DefaultParameterSetName = 'Launch')]
@@ -309,7 +311,7 @@ function Format-CodexStdout([string] $Content, [string] $Skill)
 	$sharedHeaders = @('Status', 'Findings', 'Changed files', 'Decisive checks', 'Build required', 'Evidence', 'Residuals')
 	$droppableHeaders = @('Findings', 'Changed files', 'Decisive checks', 'Build required', 'Evidence', 'Residuals')
 	$sharedHeaderPattern = '^(Status|Findings|Changed files|Decisive checks|Build required|Evidence|Residuals):(.*)$'
-	$postDropExtensionPattern = '^(Run checkpoint|Context-efficiency verdict|Scope|API verification requests|Project membership trigger|External claim verification requests|Sibling review required|Criteria|Timeline|Root cause|Assessment|Observed usage|Traced clean):(.*)$'
+	$postDropExtensionPattern = '^(Run checkpoint|Context-efficiency verdict|Scope|API verification requests|External claim verification requests|Sibling review required|Criteria|Timeline|Root cause|Assessment|Observed usage|Traced clean):(.*)$'
 
 	$sections = [System.Collections.Generic.List[hashtable]]::new()
 	$sharedCounts = @{}
@@ -1013,6 +1015,20 @@ if ($PSCmdlet.ParameterSetName -ceq 'CheckModels')
 {
 	Set-StrictMode -Version Latest
 
+	function Get-JsonPropertyValue($Object, [string] $Name)
+	{
+		if ($null -eq $Object)
+		{
+			return $null
+		}
+		$property = $Object.PSObject.Properties[$Name]
+		if ($null -eq $property)
+		{
+			return $null
+		}
+		return $property.Value
+	}
+
 	$result = [ordered]@{
 		schemaVersion = 'broken-engine-codex-models/v1'
 		status = 'error'
@@ -1030,18 +1046,229 @@ if ($PSCmdlet.ParameterSetName -ceq 'CheckModels')
 			throw 'codex CLI not found on PATH'
 		}
 
-		$run = Invoke-AgentProcess $codex.Source @('debug', 'models') $PSScriptRoot
-		if ($run.ExitCode -ne 0)
+		$utf8 = [System.Text.UTF8Encoding]::new($false)
+		$start = [System.Diagnostics.ProcessStartInfo]::new()
+		$start.FileName = $codex.Source
+		$start.WorkingDirectory = $PSScriptRoot
+		$start.UseShellExecute = $false
+		$start.RedirectStandardInput = $true
+		$start.RedirectStandardOutput = $true
+		$start.RedirectStandardError = $true
+		$start.StandardInputEncoding = $utf8
+		$start.StandardOutputEncoding = $utf8
+		$start.StandardErrorEncoding = $utf8
+		[void] $start.ArgumentList.Add('app-server')
+		[void] $start.ArgumentList.Add('--stdio')
+
+		$process = [System.Diagnostics.Process]::new()
+		$process.StartInfo = $start
+		$processStarted = $false
+		$stderrTask = $null
+		$readState = @{ Task = $null }
+		$sessionTimeoutMs = 20000
+		$catalog = [System.Collections.Generic.List[object]]::new()
+		$rateLimitsResult = $null
+		$rateLimits = $null
+
+		try
 		{
-			throw "codex debug models exited $($run.ExitCode)"
+			if (-not $process.Start())
+			{
+				throw "could not start $($codex.Source)"
+			}
+			$processStarted = $true
+
+			$stderrTask = $process.StandardError.BaseStream.CopyToAsync([System.IO.Stream]::Null)
+			$sessionDeadline = [System.Diagnostics.Stopwatch]::StartNew()
+
+			function Send-AppServerMessage([hashtable] $Payload)
+			{
+				$json = $Payload | ConvertTo-Json -Depth 8 -Compress
+				$process.StandardInput.WriteLine($json)
+				$process.StandardInput.Flush()
+			}
+
+			function Read-AppServerResponse([int] $ExpectedId, [string] $Method)
+			{
+				while ($true)
+				{
+					$remainingMs = $sessionTimeoutMs - [int] $sessionDeadline.ElapsedMilliseconds
+					if ($remainingMs -le 0)
+					{
+						throw "codex app-server timed out after $($sessionTimeoutMs / 1000)s waiting for $Method"
+					}
+
+					$readState.Task = $process.StandardOutput.ReadLineAsync()
+					if (-not $readState.Task.Wait($remainingMs))
+					{
+						throw "codex app-server timed out after $($sessionTimeoutMs / 1000)s waiting for $Method"
+					}
+
+					$line = $readState.Task.GetAwaiter().GetResult()
+					$readState.Task = $null
+					if ($null -eq $line)
+					{
+						$null = $process.WaitForExit(200)
+						$exitNote = if ($process.HasExited -and ($process.ExitCode -ne 0)) { " (exit $($process.ExitCode))" } else { '' }
+						throw "codex app-server closed stdout before answering $Method$exitNote"
+					}
+					if ([string]::IsNullOrWhiteSpace($line))
+					{
+						continue
+					}
+
+					$message = $line | ConvertFrom-Json
+					if (-not ($message -is [System.Management.Automation.PSCustomObject]))
+					{
+						continue
+					}
+
+					$idProperty = $message.PSObject.Properties['id']
+					if (($null -eq $idProperty) -or ($null -eq $idProperty.Value))
+					{
+						continue
+					}
+					if ((-not (($idProperty.Value -is [int]) -or ($idProperty.Value -is [long]))) -or ([long] $idProperty.Value -ne $ExpectedId))
+					{
+						continue
+					}
+
+					$errorProperty = $message.PSObject.Properties['error']
+					if (($null -ne $errorProperty) -and ($null -ne $errorProperty.Value))
+					{
+						$errorMessage = Get-JsonPropertyValue $errorProperty.Value 'message'
+						if (-not [string]::IsNullOrWhiteSpace([string] $errorMessage))
+						{
+							throw "codex app-server $Method error: $errorMessage"
+						}
+						throw "codex app-server $Method returned JSON-RPC error"
+					}
+
+					$resultProperty = $message.PSObject.Properties['result']
+					if (($null -eq $resultProperty) -or ($null -eq $resultProperty.Value) -or ($resultProperty.Value -isnot [System.Management.Automation.PSCustomObject]))
+					{
+						throw "codex app-server $Method returned missing or non-object result"
+					}
+
+					return $resultProperty.Value
+				}
+			}
+
+			$nextId = 1
+			Send-AppServerMessage @{
+				id = $nextId
+				method = 'initialize'
+				params = @{
+					clientInfo = @{
+						name = 'broken_engine_check_models'
+						version = '1.0'
+					}
+				}
+			}
+			$null = Read-AppServerResponse $nextId 'initialize'
+			$nextId++
+
+			Send-AppServerMessage @{
+				method = 'initialized'
+				params = @{}
+			}
+
+			$cursor = $null
+			while ($true)
+			{
+				$listParams = @{ includeHidden = $true }
+				if (-not [string]::IsNullOrEmpty($cursor))
+				{
+					$listParams['cursor'] = $cursor
+				}
+				Send-AppServerMessage @{
+					id = $nextId
+					method = 'model/list'
+					params = $listParams
+				}
+				$listResult = Read-AppServerResponse $nextId 'model/list'
+				$nextId++
+
+				$dataProperty = $listResult.PSObject.Properties['data']
+				if (($null -eq $dataProperty) -or ($null -eq $dataProperty.Value) -or ($dataProperty.Value -isnot [System.Array]))
+				{
+					throw 'codex app-server model/list returned missing or non-array result.data'
+				}
+				foreach ($entry in $dataProperty.Value)
+				{
+					[void] $catalog.Add($entry)
+				}
+
+				$nextCursor = Get-JsonPropertyValue $listResult 'nextCursor'
+				if ([string]::IsNullOrEmpty([string] $nextCursor))
+				{
+					break
+				}
+				$cursor = [string] $nextCursor
+			}
+
+			Send-AppServerMessage @{
+				id = $nextId
+				method = 'account/rateLimits/read'
+				params = @{}
+			}
+			$rateLimitsResult = Read-AppServerResponse $nextId 'account/rateLimits/read'
+			$nextId++
+
+			$rateLimitsProperty = $rateLimitsResult.PSObject.Properties['rateLimits']
+			if (($null -eq $rateLimitsProperty) -or ($null -eq $rateLimitsProperty.Value) -or ($rateLimitsProperty.Value -isnot [System.Management.Automation.PSCustomObject]))
+			{
+				throw 'codex app-server account/rateLimits/read returned missing or non-object result.rateLimits'
+			}
+			$rateLimits = $rateLimitsProperty.Value
+		}
+		finally
+		{
+			if ($processStarted -and (-not $process.HasExited))
+			{
+				try
+				{
+					$process.Kill($true)
+				}
+				catch
+				{
+				}
+			}
+			if ($processStarted)
+			{
+				foreach ($stream in @($process.StandardInput, $process.StandardOutput, $process.StandardError))
+				{
+					try
+					{
+						$stream.Close()
+					}
+					catch
+					{
+					}
+				}
+			}
+
+			$observeFault = [System.Delegate]::CreateDelegate(
+				[System.Func[System.Threading.Tasks.Task, System.AggregateException]],
+				[System.Threading.Tasks.Task].GetProperty('Exception').GetGetMethod()
+			)
+			$observeOptions = [System.Threading.Tasks.TaskContinuationOptions]::OnlyOnFaulted -bor
+				[System.Threading.Tasks.TaskContinuationOptions]::ExecuteSynchronously
+			foreach ($task in @($stderrTask, $readState.Task))
+			{
+				if ($null -ne $task)
+				{
+					$null = $task.ContinueWith($observeFault, $observeOptions)
+				}
+			}
+			$process.Dispose()
 		}
 
-		$catalog = @(($run.Stdout | ConvertFrom-Json).models)
 		$blocked = $false
 		foreach ($slug in @($presets.Values | ForEach-Object { $_.Model } | Sort-Object -Unique))
 		{
 			$reason = $null
-			if (-not @($catalog | Where-Object { $_.slug -ceq $slug }))
+			if (-not @($catalog | Where-Object { (Get-JsonPropertyValue $_ 'model') -ceq $slug }))
 			{
 				$reason = 'absent from the catalog'
 			}
@@ -1051,12 +1278,20 @@ if ($PSCmdlet.ParameterSetName -ceq 'CheckModels')
 			if ($null -ne $pinned)
 			{
 				$newestVersion = $pinned.Version
-				foreach ($entry in @($catalog | Where-Object { $_.visibility -ceq 'list' }))
+				foreach ($entry in @($catalog | Where-Object {
+					$hidden = Get-JsonPropertyValue $_ 'hidden'
+					($hidden -is [bool]) -and (-not $hidden)
+				}))
 				{
-					$candidate = Get-AgentModelFamily $entry.slug
+					$entrySlug = Get-JsonPropertyValue $entry 'model'
+					if ($entrySlug -isnot [string])
+					{
+						continue
+					}
+					$candidate = Get-AgentModelFamily $entrySlug
 					if (($null -ne $candidate) -and ($candidate.Family -ceq $pinned.Family) -and ((Compare-AgentModelVersion $candidate.Version $newestVersion) -gt 0))
 					{
-						$newest = $entry.slug
+						$newest = $entrySlug
 						$newestVersion = $candidate.Version
 					}
 				}
@@ -1071,8 +1306,78 @@ if ($PSCmdlet.ParameterSetName -ceq 'CheckModels')
 			$result.checks += [ordered]@{ slug = $slug; newest = $newest; reason = $reason }
 		}
 
-		$result.status = if ($blocked) { 'blocked' } else { 'pass' }
-		$exitCode = if ($blocked) { 2 } else { 0 }
+		$ordinaryUsageAllowed = Get-JsonPropertyValue $rateLimitsResult 'ordinaryUsageAllowed'
+		$reachedType = Get-JsonPropertyValue $rateLimits 'rateLimitReachedType'
+		$primary = Get-JsonPropertyValue $rateLimits 'primary'
+		$secondary = Get-JsonPropertyValue $rateLimits 'secondary'
+		$primaryUsedPercent = Get-JsonPropertyValue $primary 'usedPercent'
+		$secondaryUsedPercent = Get-JsonPropertyValue $secondary 'usedPercent'
+		$credits = Get-JsonPropertyValue $rateLimits 'credits'
+		$hasCreditsValue = Get-JsonPropertyValue $credits 'hasCredits'
+		$unlimitedValue = Get-JsonPropertyValue $credits 'unlimited'
+		$hasCredits = ($hasCreditsValue -is [bool]) -and $hasCreditsValue
+		$unlimited = ($unlimitedValue -is [bool]) -and $unlimitedValue
+
+		$usageLimitExhausted = (-not [string]::IsNullOrWhiteSpace([string] $reachedType)) -or (
+			(-not ($hasCredits -or $unlimited)) -and (
+				(($ordinaryUsageAllowed -is [bool]) -and (-not $ordinaryUsageAllowed)) -or
+				(($null -ne $primaryUsedPercent) -and ([double] $primaryUsedPercent -ge 100)) -or
+				(($null -ne $secondaryUsedPercent) -and ([double] $secondaryUsedPercent -ge 100))
+			)
+		)
+
+		if ($usageLimitExhausted)
+		{
+			$resetsAt = $null
+			if (($null -ne $secondaryUsedPercent) -and ([double] $secondaryUsedPercent -ge 100))
+			{
+				$resetsAt = Get-JsonPropertyValue $secondary 'resetsAt'
+			}
+			if (($null -eq $resetsAt) -and ($null -ne $primaryUsedPercent) -and ([double] $primaryUsedPercent -ge 100))
+			{
+				$resetsAt = Get-JsonPropertyValue $primary 'resetsAt'
+			}
+			if ($null -eq $resetsAt)
+			{
+				$resetsAt = Get-JsonPropertyValue $rateLimits 'resetsAt'
+			}
+			if ($null -eq $resetsAt)
+			{
+				$resetsAt = Get-JsonPropertyValue $primary 'resetsAt'
+			}
+			if ($null -eq $resetsAt)
+			{
+				$resetsAt = Get-JsonPropertyValue $secondary 'resetsAt'
+			}
+
+			$details = [System.Collections.Generic.List[string]]::new()
+			if (-not [string]::IsNullOrWhiteSpace([string] $reachedType))
+			{
+				[void] $details.Add([string] $reachedType)
+			}
+			if ($null -ne $resetsAt)
+			{
+				if (($resetsAt -is [int]) -or ($resetsAt -is [long]))
+				{
+					$resetUtc = [System.DateTimeOffset]::FromUnixTimeSeconds([long] $resetsAt).ToString('u')
+					[void] $details.Add("resetsAt=$resetUtc")
+				}
+				elseif (-not [string]::IsNullOrWhiteSpace([string] $resetsAt))
+				{
+					[void] $details.Add("resetsAt=$resetsAt")
+				}
+			}
+
+			$detailSuffix = if ($details.Count -gt 0) { " ($($details -join ', '))" } else { '' }
+			$result.status = 'error'
+			$result.message = "Codex account usage limit is exhausted$detailSuffix"
+			$exitCode = 1
+		}
+		else
+		{
+			$result.status = if ($blocked) { 'blocked' } else { 'pass' }
+			$exitCode = if ($blocked) { 2 } else { 0 }
+		}
 	}
 	catch
 	{

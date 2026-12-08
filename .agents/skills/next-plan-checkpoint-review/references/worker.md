@@ -14,7 +14,7 @@ are the isolation lens.
    `Resolve-AgentAgyParentSession -SessionId '<id>'`, require `Status`
    `'available'` (else `BLOCKED` naming `Reason`), and take
    `RootTranscriptPath`. If resolved and readable, run
-   `pwsh -NoProfile -File .agents/skills/next-plan-checkpoint-review/scripts/Get-TranscriptProjection.ps1 -TranscriptPath '<resolved path>' -IncludeContextEnvelope`
+   `pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan-checkpoint-review/scripts/Get-TranscriptProjection.ps1 -TranscriptPath '<resolved path>' -IncludeContextEnvelope`
    once from the worktree root, capturing stdout in a PowerShell variable and
    reading `$LASTEXITCODE` before any other command (no unbounded raw stdout or
    temp files; sandbox is `read-only`). Classify via

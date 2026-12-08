@@ -39,8 +39,8 @@ Dump a window around a logged QPC value, passing the capture's `startQpc` as
 `-OriginQpc` for a circular trace whose first second may be gone:
 
 ```powershell
-pwsh -NoProfile -File .agents/skills/analyze-gpu-stall/scripts/Export-TraceWindow.ps1 -EtlPath '<etl>' -OutPath 'Temp/analyze-gpu-stall/<capture>-<stall>.txt' -CenterQpc <qpc> [-OriginQpc <startQpc>]
-pwsh -NoProfile -File .agents/skills/analyze-gpu-stall/scripts/Export-TraceWindow.ps1 -EtlPath '<etl>' -OutPath '<txt>' -FromUs <trace us> -ToUs <trace us>
+pwsh -NoProfile -NonInteractive -File .agents/skills/analyze-gpu-stall/scripts/Export-TraceWindow.ps1 -EtlPath '<etl>' -OutPath 'Temp/analyze-gpu-stall/<capture>-<stall>.txt' -CenterQpc <qpc> [-OriginQpc <startQpc>]
+pwsh -NoProfile -NonInteractive -File .agents/skills/analyze-gpu-stall/scripts/Export-TraceWindow.ps1 -EtlPath '<etl>' -OutPath '<txt>' -FromUs <trace us> -ToUs <trace us>
 ```
 
 The output's `centerUs` is the logged moment in trace time. Take the control
@@ -49,9 +49,9 @@ window from ordinary frames of the same trace.
 ## Reading a window
 
 ```powershell
-pwsh -NoProfile -File .agents/skills/analyze-gpu-stall/scripts/Get-VsyncTimeline.ps1 -DumpPath '<txt>' -EnginePid <pid> -DwmPid <pid> [-From <us> -To <us>]
-pwsh -NoProfile -File .agents/skills/analyze-gpu-stall/scripts/Get-TraceEvents.ps1 -DumpPath '<txt>' -From <us> -To <us> -Mode count
-pwsh -NoProfile -File .agents/skills/analyze-gpu-stall/scripts/Get-TraceEvents.ps1 -DumpPath '<txt>' -From <us> -To <us> -Include '<regex>'
+pwsh -NoProfile -NonInteractive -File .agents/skills/analyze-gpu-stall/scripts/Get-VsyncTimeline.ps1 -DumpPath '<txt>' -EnginePid <pid> -DwmPid <pid> [-From <us> -To <us>]
+pwsh -NoProfile -NonInteractive -File .agents/skills/analyze-gpu-stall/scripts/Get-TraceEvents.ps1 -DumpPath '<txt>' -From <us> -To <us> -Mode count
+pwsh -NoProfile -NonInteractive -File .agents/skills/analyze-gpu-stall/scripts/Get-TraceEvents.ps1 -DumpPath '<txt>' -From <us> -To <us> -Include '<regex>'
 ```
 
 The timeline prints one row per vsync interval, with offsets after its vsync,

@@ -133,8 +133,11 @@
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\OneShotCommandBuffer.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\GlobalUniforms.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\LightingUniforms.cpp" />
+    <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\ShadowUniforms.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\SmokeUniforms.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterFftUniforms.cpp" />
+    <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterFoamUniforms.cpp" />
+    <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterMainUniforms.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterUniforms.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WindUniforms.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Screenshot.cpp" />
@@ -289,6 +292,7 @@
     <ClInclude Include="..\..\..\..\Engine\Source\Graphics\Objects\Texture.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Graphics\OneShotCommandBuffer.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Graphics\Render\Render.h" />
+    <ClInclude Include="..\..\..\..\Engine\Source\Graphics\Render\WaterUniformsInternal.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Graphics\Screenshot.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Input\Input.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Input\Keybinds.h" />

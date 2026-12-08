@@ -21,7 +21,9 @@ param(
 	[Parameter(ParameterSetName = 'Land')][string] $EngineApprovalReviewResultFile,
 	[Parameter(ParameterSetName = 'Land')][switch] $ReleasePlanClaim,
 	# The brief's Save-plan paths: a /save-plan landing of exactly those new files owes no review round.
-	[Parameter(ParameterSetName = 'Land')][string[]] $SavePlanPaths
+	[Parameter(ParameterSetName = 'Land')][string[]] $SavePlanPaths,
+	# Tracked executable Plan paths mapped by deferred criteria or filed findings; verified as regular files (100644/100755) before any primary advance.
+	[Parameter(ParameterSetName = 'Land')][string[]] $MappedDeferralPlanPaths
 )
 
 $ErrorActionPreference = 'Stop'
@@ -478,8 +480,9 @@ try {
 			$landedBases.Add("$($entry.Name)=$landedParent")
 		}
 	}
-	$coverageParameters = @{ RepositoryRoot = $session.Worktree; PrivateProjectCandidate = $privateCandidates }
+	$coverageParameters = @{ RepositoryRoot = $session.Worktree; PrivateProjectCandidate = $privateCandidates; PrimaryWorktree = $PrimaryWorktree }
 	if ($PSBoundParameters.ContainsKey('SavePlanPaths') -and $null -ne $SavePlanPaths -and @($SavePlanPaths).Count -gt 0) { $coverageParameters.SavePlanPaths = $SavePlanPaths }
+	if ($PSBoundParameters.ContainsKey('MappedDeferralPlanPaths') -and $null -ne $MappedDeferralPlanPaths -and @($MappedDeferralPlanPaths).Count -gt 0) { $coverageParameters.MappedDeferralPlanPaths = $MappedDeferralPlanPaths }
 	if ($landedBases.Count -gt 0) { $coverageParameters.LandedPrivateProjectBase = [string[]]$landedBases.ToArray() }
 	if (-not [string]::IsNullOrWhiteSpace($ApprovedEngineCommit)) {
 		$engineCommit = Resolve-FinalizeCommit $session.Worktree $ApprovedEngineCommit
@@ -492,7 +495,8 @@ try {
 		if ($restoreErrors.Count -gt 0) {
 			Complete-FinalizePrivateProject 2 'blocked' 'rebase.abort-failed' "$($coverage.Message) Restore failures: $($restoreErrors -join '; ')"
 		}
-		Complete-FinalizePrivateProject 2 'blocked' $coverage.Code $coverage.Message $(if ($coverage.Code.StartsWith('inventory.review-round-')) { 'review-round' } else { 'terminal' })
+		$disposition = if ($coverage.Code.StartsWith('inventory.review-round-')) { 'review-round' } elseif ($coverage.Code -ceq 'inventory.mapped-deferral-plan-missing') { 'recovery' } else { 'terminal' }
+		Complete-FinalizePrivateProject 2 'blocked' $coverage.Code $coverage.Message $disposition
 	}
 
 	# Shared incomplete-batch marker with WorktreeCli: created exclusively right before any primary checkout repair or

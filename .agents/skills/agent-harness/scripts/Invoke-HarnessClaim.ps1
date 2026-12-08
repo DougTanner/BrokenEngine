@@ -9,10 +9,12 @@
 # carries the PID and start time of this invocation's agent CLI ancestor when one is found, and is the
 # plain -Session value otherwise. A holder under another owner token is waited out, never stolen from:
 # once its heartbeat is stale the wait ends with claim.foreign-owner after its recorded agent CLI
-# process ended, with claim.own-session-stranded when that process is this invocation's own agent CLI,
-# and with claim.owner-unverifiable when its label records no such process — except when -TakeoverOwner
-# equals the stale holder's owner token, in which case those two outcomes end with claim.foreign-owner
-# instead. Nothing touches the holder's processes, heartbeat, or claim.
+# process ended or when that process is this invocation's own agent CLI for this worktree and not
+# labeled normal-launch, with claim.own-session-stranded for any other stale holder under this
+# invocation's own agent CLI, and with claim.owner-unverifiable when its label records no such
+# process — except when -TakeoverOwner equals the stale holder's owner token, in which case those two
+# outcomes end with claim.foreign-owner instead. Nothing touches the holder's processes, heartbeat, or
+# claim.
 # The whole wait is bounded by $WaitBudgetSeconds, which then ends with claim.wait-timeout for the
 # caller to re-invoke. An ended wait reports the holder record the last claim attempt itself printed,
 # or no holder when the wait ended on such a server.
@@ -27,8 +29,8 @@ param(
 	# omitted. A caller passing the same -Owner on every re-invocation of a claim recovers a lost result.
 	[string] $Owner = '',
 	# A stale holder's owner token that the user authorized taking over; when it matches a stale
-	# claim.owner-unverifiable or claim.own-session-stranded holder, the script ends with
-	# claim.foreign-owner instead.
+	# claim.owner-unverifiable or claim.own-session-stranded holder (another worktree, unqualified
+	# worktree, or normal-launch), the script ends with claim.foreign-owner instead.
 	[string] $TakeoverOwner = '',
 	# The game project. Its build records hold the GameDataDirectory each build passed to MSBuild,
 	# which the claim reads instead of taking a data directory from the caller.
@@ -325,11 +327,13 @@ try {
 	# second listing, and a server that appeared between the two makes the script release its own claim
 	# and keep waiting. A refused holder under another owner token is polled until its heartbeat is
 	# $StaleHeartbeatSeconds old; only then is the agent CLI process its session label records tested.
-	# While that process lives the wait goes on; once it ended the wait breaks for claim.foreign-owner,
-	# and a label recording no process or this invocation's own agent CLI (a live run of this session
-	# keeps its heartbeat fresh, so the claim was stranded instead of waiting forever) breaks for
-	# claim.owner-unverifiable or claim.own-session-stranded — or claim.foreign-owner when -TakeoverOwner
-	# matches the holder's owner token. The budget, checked after those tests so a
+	# While that process lives the wait goes on; once it ended the wait breaks for claim.foreign-owner.
+	# A stale holder under this invocation's own agent CLI (a live run of this session keeps its heartbeat
+	# fresh, so the claim was stranded instead of waiting forever) breaks for claim.foreign-owner when its
+	# canonicalized worktree matches this worktree and its label is not normal-launch, and otherwise breaks
+	# for claim.own-session-stranded; a label recording no process breaks for claim.owner-unverifiable —
+	# or claim.foreign-owner for either stop when -TakeoverOwner matches the holder's owner token. The
+	# budget, checked after those tests so a
 	# holder judged inside it still ends with its code, ends any other wait with claim.wait-timeout,
 	# which the caller answers by re-invoking instead of giving up on the holder.
 	$stopwatch = [Diagnostics.Stopwatch]::StartNew()
@@ -337,6 +341,7 @@ try {
 	$budgetEnded = $false
 	$ownerUnverifiable = $false
 	$ownSessionStranded = $false
+	$ownSessionTakeover = $false
 	$record = $null
 	while ($true) {
 		$gameServers = @(Get-NonAgentGameServers $serverBaseName)
@@ -383,7 +388,15 @@ try {
 						break
 					}
 					if ("$($holder.pid)|$($holder.processStartUtc)" -ceq $ownAgentCli) {
-						$ownSessionStranded = $true
+						$recordWorktree = [string](Get-LockField $record 'worktree')
+						$sameWorktree = [IO.Path]::IsPathFullyQualified($recordWorktree) -and
+							[string]::Equals((Get-AgentCanonicalPath $recordWorktree), $root, [StringComparison]::OrdinalIgnoreCase)
+						if ($sameWorktree -and $holder.label -ine 'normal-launch') {
+							$ownSessionTakeover = $true
+						}
+						else {
+							$ownSessionStranded = $true
+						}
 						break
 					}
 					if (-not (Test-AgentClaimProcessLive $holder)) { break }
@@ -428,6 +441,10 @@ try {
 	if ($ownSessionStranded) {
 		Complete-HarnessClaim 2 'blocked' 'claim.own-session-stranded' ("Harness lock '$Key' is held by owner $(Get-LockField $record 'owner') " +
 			"since $claimedAtText with a stale heartbeat under this invocation's own agent CLI process, so a claim of this session was stranded.")
+	}
+	if ($ownSessionTakeover) {
+		Complete-HarnessClaim 2 'blocked' 'claim.foreign-owner' ("Harness lock '$Key' is held by owner $(Get-LockField $record 'owner') " +
+			"since $claimedAtText ($holdSeconds seconds) with a stale heartbeat under this invocation's own agent CLI for this worktree and is eligible for takeover.")
 	}
 	Complete-HarnessClaim 2 'blocked' 'claim.foreign-owner' ("Harness lock '$Key' is held by owner $(Get-LockField $record 'owner') " +
 		"since $claimedAtText ($holdSeconds seconds); its owner process ended and its heartbeat is stale after waiting " +

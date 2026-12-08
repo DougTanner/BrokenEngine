@@ -12,7 +12,7 @@ and the handoff this run returns.
    human diagnostics go to stderr.
 
 ```powershell
-pwsh -NoProfile -File .agents/skills/compile/scripts/Resolve-CompileContext.ps1
+pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Resolve-CompileContext.ps1
 ```
 
    - Append `-RepositoryRoot`/`-PrimaryCheckout`/`-Baseline` only when
@@ -164,20 +164,20 @@ pwsh -NoProfile -File .agents/skills/compile/scripts/Resolve-CompileContext.ps1
 
 ```powershell
 # ThirdParty: as step 3 fixes; a linked worktree builds the session candidate.
-pwsh -NoProfile -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target ThirdParty -Configuration Debug
+pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target ThirdParty -Configuration Debug
 
 # DataPacker: Release only, and Release is the default.
-pwsh -NoProfile -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target DataPacker
+pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target DataPacker
 
 # Game client, then server, in one call; add -Project <Name> per step 3. Substitute Profile/Release only when requested.
-pwsh -NoProfile -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target ClientServer -Configuration Debug
+pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target ClientServer -Configuration Debug
 
 # ModelViewer: Debug or Release, always using BrokenEngineSandbox data.
-pwsh -NoProfile -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target ModelViewer -Configuration Debug
+pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target ModelViewer -Configuration Debug
 
 # AgentTools: Release candidates under the session-local ignored Temp tree.
-pwsh -NoProfile -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target WorktreeCli
-pwsh -NoProfile -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target AgentHarness
+pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target WorktreeCli
+pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target AgentHarness
 ```
 
    Parameters:
@@ -210,7 +210,7 @@ pwsh -NoProfile -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Ta
    documented `-File` invocation form carries the whole list.
 
 ```powershell
-pwsh -NoProfile -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Client -Configuration Debug -Files 'Engine/Source/Example.cpp,Projects/BrokenEngineSandbox/Source/Example.cpp'
+pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Client -Configuration Debug -Files 'Engine/Source/Example.cpp,Projects/BrokenEngineSandbox/Source/Example.cpp'
 ```
 
    - Each path is repo-relative or absolute.
@@ -237,7 +237,7 @@ pwsh -NoProfile -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Ta
      dispatch's single `##` heading, and print the path. `Temp/` is gitignored,
      so the directory is absent in a fresh worktree.
    - In that envelope-creating call, run
-     `pwsh -NoProfile -File .agents/skills/compile/scripts/Get-CompileRewrittenPaths.ps1 -SnapshotPath '<snapshot>'`,
+     `pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Get-CompileRewrittenPaths.ps1 -SnapshotPath '<snapshot>'`,
      where `<snapshot>` is the envelope path with `.md` replaced by
      `.tracked.txt`; after the last build returns, run the same command with
      `-Compare` added. Its printed lines are the handoff's `Changed files`;
@@ -251,7 +251,7 @@ pwsh -NoProfile -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Ta
      call's fenced blocks after the script returns:
 
 ```powershell
-pwsh -NoProfile -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 <arguments> | Tee-Object -Variable buildOutput; Add-Content -LiteralPath '<path>' -Value (@($buildOutput) | ForEach-Object { '', '```json', "$_", '```' })
+pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 <arguments> | Tee-Object -Variable buildOutput; Add-Content -LiteralPath '<path>' -Value (@($buildOutput) | ForEach-Object { '', '```json', "$_", '```' })
 ```
 
    - Each stdout line, whichever schema it carries

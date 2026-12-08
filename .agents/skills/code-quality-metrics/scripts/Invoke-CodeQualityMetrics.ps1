@@ -335,10 +335,11 @@ function Get-Phase0Hint([object]$Report) {
 function New-CodeQualityDigest([object]$Report, [string]$ReportMode, [bool]$IncludeHints) {
     # The digest only selects, orders, and counts fields the report already contains.
     $digest = [ordered]@{
-        schemaVersion = 'broken-engine-code-quality-evidence/v4'
+        schemaVersion = 'broken-engine-code-quality-evidence/v5'
         profile = Get-MetricContractField $Report 'profile'
         targetSelection = Get-MetricContractField $Report 'targetSelection'
         coverage = $null
+        metrics = $null
         comparison = $null
     }
     [void](Get-MetricContractField $Report 'current')
@@ -349,6 +350,7 @@ function New-CodeQualityDigest([object]$Report, [string]$ReportMode, [bool]$Incl
     else {
         # The report has no top-level coverage; Snapshot coverage is the current CaptureView counts.
         $digest.coverage = [ordered]@{ corpusCounts = Get-MetricContractField $Report 'current.corpusCounts'; targetCounts = Get-MetricContractField $Report 'current.targetCounts' }
+        $digest.metrics = [ordered]@{ corpusMetrics = Get-MetricContractField $Report 'current.corpusMetrics'; targetMetrics = Get-MetricContractField $Report 'current.targetMetrics' }
     }
     if ($IncludeHints) { $digest.hints = Get-Phase0Hint $Report }
     return ($digest | ConvertTo-Json -Depth 64 -Compress)

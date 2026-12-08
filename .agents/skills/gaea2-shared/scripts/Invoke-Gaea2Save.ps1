@@ -1,7 +1,7 @@
 # Chain wrapper for /gaea2-save: resolves the Markdown input and the .terrain
 # output under the documented defaults, runs validate_markdown.py as a pre-save
 # gate (waivable for markdown.entries-reported via -AllowValidationEntries),
-# dispatches save_terrain.py through Invoke-Gaea2Python.ps1, and returns the
+# dispatches save_terrain.py through Gaea2PythonCommon.psm1, and returns the
 # validation envelope, output path, and saver WARNING lines as structured data.
 # It never interprets a warning and never edits a terrain file; offering the
 # original path back is the skill's prose, so this wrapper only applies the
@@ -20,7 +20,6 @@ Set-StrictMode -Version Latest
 $script:MaximumOutputCharacters = 8192
 $script:MaximumWarnings = 64
 $script:RepositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..\..'))
-$script:PythonWrapper = Join-Path $PSScriptRoot 'Invoke-Gaea2Python.ps1'
 # Both the dispatched envelope and this one stay lossless: the console code page
 # would otherwise best-fit their non-ASCII characters down to ASCII.
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
@@ -58,85 +57,6 @@ function Get-Gaea2CappedText([string] $Text) {
 	return $Text.Substring(0, $script:MaximumOutputCharacters)
 }
 
-function Invoke-Gaea2PythonScript([string] $PythonScript, [string[]] $ScriptArguments) {
-	# Pass wrapper, script, and arguments through indexed environment variables
-	# so long or quote-heavy paths stay off CreateProcessW's command line and
-	# bypass PowerShell literal quoting and option-name parsing.
-	$utf8 = [Text.UTF8Encoding]::new($false)
-	$start = [Diagnostics.ProcessStartInfo]::new()
-	$start.FileName = 'pwsh'
-	$start.WorkingDirectory = $script:RepositoryRoot
-	$start.UseShellExecute = $false
-	$start.CreateNoWindow = $true
-	$start.RedirectStandardOutput = $true
-	$start.RedirectStandardError = $true
-	$start.StandardOutputEncoding = $utf8
-	$start.StandardErrorEncoding = $utf8
-	foreach ($key in @($start.Environment.Keys)) {
-		if ($key.StartsWith('GAEA2_PY_', [StringComparison]::OrdinalIgnoreCase)) {
-			[void] $start.Environment.Remove($key)
-		}
-	}
-	$argCount = if ($null -eq $ScriptArguments) { 0 } else { $ScriptArguments.Count }
-	$start.Environment['GAEA2_PY_WRAPPER'] = $script:PythonWrapper
-	$start.Environment['GAEA2_PY_SCRIPT'] = $PythonScript
-	$start.Environment['GAEA2_PY_ARGC'] = [string] $argCount
-	for ($i = 0; $i -lt $argCount; $i++) {
-		$start.Environment["GAEA2_PY_ARG_$i"] = [string] $ScriptArguments[$i]
-	}
-	$dispatch = '$c = [int] $env:GAEA2_PY_ARGC; $a = [string[]]::new($c); for ($i = 0; $i -lt $c; $i++) { $a[$i] = [string] [Environment]::GetEnvironmentVariable(''GAEA2_PY_ARG_'' + $i) }; & $env:GAEA2_PY_WRAPPER -Script $env:GAEA2_PY_SCRIPT -Arguments $a'
-	[void] $start.ArgumentList.Add('-NoProfile')
-	[void] $start.ArgumentList.Add('-NonInteractive')
-	[void] $start.ArgumentList.Add('-Command')
-	[void] $start.ArgumentList.Add($dispatch)
-	$process = [Diagnostics.Process]::new()
-	try {
-		$process.StartInfo = $start
-		if (-not $process.Start()) { throw "Could not start 'pwsh'." }
-		$stdoutTask = $process.StandardOutput.ReadToEndAsync()
-		$stderrTask = $process.StandardError.ReadToEndAsync()
-		$process.WaitForExit()
-		$json = $stdoutTask.GetAwaiter().GetResult()
-		[void] $stderrTask.GetAwaiter().GetResult()
-	}
-	finally {
-		$process.Dispose()
-	}
-	if ([string]::IsNullOrWhiteSpace($json)) { throw "Invoke-Gaea2Python.ps1 returned no envelope for '$PythonScript'." }
-	return $json | ConvertFrom-Json -Depth 32
-}
-
-function Invoke-Gaea2ValidatorFull([string] $Interpreter, [string] $MarkdownPath) {
-	$utf8 = [Text.UTF8Encoding]::new($false)
-	$start = [Diagnostics.ProcessStartInfo]::new()
-	$start.FileName = $Interpreter
-	$start.WorkingDirectory = $script:RepositoryRoot
-	$start.UseShellExecute = $false
-	$start.CreateNoWindow = $true
-	$start.RedirectStandardOutput = $true
-	$start.RedirectStandardError = $true
-	$start.StandardOutputEncoding = $utf8
-	$start.StandardErrorEncoding = $utf8
-	$start.Environment['PYTHONIOENCODING'] = 'utf-8'
-	[void] $start.ArgumentList.Add((Join-Path $PSScriptRoot 'validate_markdown.py'))
-	[void] $start.ArgumentList.Add($MarkdownPath)
-	$process = [Diagnostics.Process]::new()
-	try {
-		$process.StartInfo = $start
-		if (-not $process.Start()) { throw "Could not start '$Interpreter'." }
-		$stdoutTask = $process.StandardOutput.ReadToEndAsync()
-		$stderrTask = $process.StandardError.ReadToEndAsync()
-		$process.WaitForExit()
-		return [pscustomobject]@{
-			Stdout = $stdoutTask.GetAwaiter().GetResult()
-			Stderr = $stderrTask.GetAwaiter().GetResult()
-		}
-	}
-	finally {
-		$process.Dispose()
-	}
-}
-
 function Get-Gaea2Warnings([string] $Text) {
 	$entries = @()
 	if ([string]::IsNullOrEmpty($Text)) { return $entries }
@@ -154,6 +74,7 @@ function Get-Gaea2Warnings([string] $Text) {
 }
 
 try {
+	Import-Module -Name (Join-Path $PSScriptRoot 'Gaea2PythonCommon.psm1') -Force
 	if ([string]::IsNullOrWhiteSpace($InputPath)) {
 		Complete-Gaea2Save 2 'blocked' 'input.needs-user' 'Ask the user which Markdown view to save: no input name or path was supplied.'
 	}
@@ -178,7 +99,7 @@ try {
 	$outputPath = [IO.Path]::GetFullPath($outputPath)
 	$result.outputPath = $outputPath
 
-	$val = Invoke-Gaea2PythonScript 'validate_markdown.py' @($resolved)
+	$val = Invoke-Gaea2PythonEnvelope -Script 'validate_markdown.py' -Arguments @($resolved)
 	$result.interpreter = $val.interpreter
 	$result.pythonVersion = $val.pythonVersion
 	$result.probeLine = $val.probeLine
@@ -197,29 +118,9 @@ try {
 	$valStdout = [string] $val.stdout
 	$valStderr = [string] $val.stderr
 	$validationEnvelope = $null
-	$validatorParseFailed = $false
 	if (-not [string]::IsNullOrWhiteSpace($valStdout)) {
 		try {
 			$validationEnvelope = ConvertFrom-Json -InputObject $valStdout -Depth 32 -NoEnumerate
-		}
-		catch {
-			$validationEnvelope = $null
-			$validatorParseFailed = $true
-		}
-	}
-	# Invoke-Gaea2Python.ps1 caps stdout at 8192 characters; a long escaped path
-	# can push a valid validator envelope past that cap. Re-run the read-only
-	# validator directly with the resolved interpreter to recover the full JSON.
-	$retriedValidator = $false
-	if ($validatorParseFailed -and $val.truncated -and -not [string]::IsNullOrWhiteSpace($val.interpreter)) {
-		$retriedValidator = $true
-		try {
-			$retry = Invoke-Gaea2ValidatorFull $val.interpreter $resolved
-			$valStdout = $retry.Stdout
-			$valStderr = $retry.Stderr
-			if (-not [string]::IsNullOrWhiteSpace($valStdout)) {
-				$validationEnvelope = ConvertFrom-Json -InputObject $valStdout -Depth 32 -NoEnumerate
-			}
 		}
 		catch {
 			$validationEnvelope = $null
@@ -238,7 +139,7 @@ try {
 		$validationEnvelope.message -is [string] -and
 		$null -ne $validationEnvelope.PSObject.Properties['payload'] -and
 		$validationEnvelope.payload -is [pscustomobject]
-	if ($val.truncated -and -not ($retriedValidator -and $validEnvelope)) { $result.truncated = $true }
+	if ($val.truncated) { $result.truncated = $true }
 	if (-not $validEnvelope) {
 		$result.stdout = Get-Gaea2CappedText $valStdout
 		$result.stderr = Get-Gaea2CappedText $valStderr
@@ -271,7 +172,7 @@ try {
 		Complete-Gaea2Save 2 'blocked' 'output.exists' "Output file already exists: '$outputPath'. Pass -AllowOverwrite to replace it or choose another -Output path."
 	}
 
-	$save = Invoke-Gaea2PythonScript 'save_terrain.py' @($resolved, '--output', $outputPath)
+	$save = Invoke-Gaea2PythonEnvelope -Script 'save_terrain.py' -Arguments @($resolved, '--output', $outputPath)
 	$result.interpreter = $save.interpreter
 	$result.pythonVersion = $save.pythonVersion
 	if ($null -ne $save.probeLine) { $result.probeLine = $save.probeLine }

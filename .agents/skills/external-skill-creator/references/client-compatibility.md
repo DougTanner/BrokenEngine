@@ -49,12 +49,6 @@ mode remains explicitly requested.
 Users invoke a listed Claude skill explicitly as `/skill-name`; `.claude/skills`
 exposes the repository package.
 
-The `external-architecture-review`, `external-refactor-clean`, and `next-plan`
-skills are native-chain exceptions: they omit `disable-model-invocation: true`
-and restrict triggers in `description` to explicit requests or a documented
-parent workflow. Model the exception with client policy, not the `external-`
-prefix.
-
 Claude-only prompt features belong in a compatibility reference:
 
 - `$ARGUMENTS` is the full invocation argument string; `$ARGUMENTS[N]` and `$N`
@@ -84,15 +78,17 @@ alternative.
 
 ## Codex
 
-Users invoke a Codex skill explicitly as `$skill-name`. By documentation, Codex
-reads optional `agents/openai.yaml` metadata independently of Claude frontmatter
-(whose Codex runtime effect is unverified), where
-`policy.allow_implicit_invocation: false` disables implicit invocation while
-leaving explicit `$skill-name` invocable. Verified on 2026-11-21 in
-`codex-cli 0.170.0`, project `.codex/config.toml` parses `[[skills.config]]`
-without applying it to skill enablement even for an exact absolute `path`,
-whereas user `$CODEX_HOME/config.toml` and CLI `-c skills.config=...` disable a
-skill. The minimal companion file is:
+Invoke Codex skills via `$skill-name`. Codex reads optional `agents/openai.yaml`
+independently of Claude frontmatter (Codex effect unverified);
+`policy.allow_implicit_invocation: false` disables implicit use while keeping
+`$skill-name` invocable. Verified 2026-12-08 (`codex-cli 0.174.0`): it omits
+the skill from the model catalog and Codex has no `Skill` tool, blocking native
+chaining when only the parent is invoked; parent workflows chaining to a
+manual-only child read its `SKILL.md` directly by repo-relative path instead.
+Verified 2026-11-21 (`codex-cli 0.170.0`): `.codex/config.toml` ignores
+`[[skills.config]]` enablement even by exact `path`, whereas
+`$CODEX_HOME/config.toml` and `-c skills.config=...` disable skills. Minimal
+companion:
 
 ```yaml
 policy:

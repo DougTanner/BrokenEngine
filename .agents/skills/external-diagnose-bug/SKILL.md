@@ -28,31 +28,24 @@ Adapted from an external MIT-licensed skill; see [LICENSE](LICENSE).
 
 ## Inputs
 
-Dispatch one `implementer`. Require the reported symptom and expected behavior,
-the reproduction scope, the session baseline when one exists, and every
-supplied log, capture, command result, or other evidence. A Review and resolve
-correctness step dispatch also names that origin, carries the failed retest as
-evidence, gives the fix's stated root cause as an unproven hypothesis, and
-passes the chain's diagnosis trigger count when printed. Name any missing input
-needed to build a reproducing signal.
+Dispatch one `implementer` per `../../references/subagent-reporting.md`
+`## Task brief` with symptom, expected behavior, reproduction scope, baseline
+when present, cited readable logs/captures/command outputs, and optional
+probe-build targets/configs ([`/compile`](../compile/SKILL.md) `## Inputs`). On
+standalone briefs, omit user-proposed fixes and unverified cause theories. A
+Review and resolve correctness dispatch also names that origin, cites the
+failed-retest output, tags the fix's stated root cause as an unproven
+hypothesis, and passes any printed diagnosis trigger count. Name any missing
+input needed to reproduce.
 
 ## Handoff
 
-Return the shared handoff form in
-[`../../references/subagent-handoff.md`](../../references/subagent-handoff.md),
-extended with the diagnosis fields below. Confine both the handoff and any
-`Temp/` note to the shared handoff form and these diagnosis fields, leaving edit
-prescriptions and caller audits to each caller's downstream step:
+Return [`subagent-handoff.md`](../../references/subagent-handoff.md)
+`## Handoffs`, extended below. Confine the handoff and any `Temp/` note to those
+fields, leaving edit prescriptions and caller audits to downstream steps:
 
-- `Root cause` — one sentence, with file:line.
-- `Diagnosis evidence` — shared `Evidence` rows (`subagent-handoff.md`
-  `## Handoffs`), stating what each proves; keep causal proof beyond
-  `Reproducing signal` file-backed under those rules (citing new `Temp/` files
-  under `Evidence`).
-- `Reproducing signal` (omit on diagnosis rows) — exact command or inspection
-  and red result.
-- `Hypotheses ruled out` (omit on diagnosis rows) — one row each: hypothesis
-  and the check that ruled it out.
+- `Root cause` — one sentence with `file:line` (keyed per key on multi-key
+  diagnosis rows).
 - `Proposed acceptance check` (omit on diagnosis rows) — harness scenario or
   replay determinism check where applicable, else any check settling the signal
   (e.g. `/compile`, profiling baseline, or inspection).
@@ -61,25 +54,30 @@ prescriptions and caller audits to each caller's downstream step:
   [`change-workflow.md`](../../references/change-workflow.md) Review and resolve
   correctness options (naming missing evidence when unassessable), or `none`.
 
-On a Review and resolve correctness diagnosis row, pair any needed non-round
-focused rerun instruction with its observed red result in `Decisive checks` and
-put missing evidence/blocker in `Diagnosis evidence` when blocked before
-reproduction. For multiple keys, emit one keyed row per key in `Root cause` and
-`Diagnosis evidence` (confirmed proof or missing evidence/blocker).
+Record each retained probe once, never repeating it across rows or fields:
 
-Use `Residuals` only for `references/worker.md` step 20; on diagnosis rows, a
+- `Decisive checks` — standalone: one inline `Reproducing signal:` row (exact
+  command or inspection and red result), other retained one-line probe verdicts,
+  and `Ruled out:` rows (one per hypothesis, citing its owning row or `Evidence`
+  selector without repeating outputs). Diagnosis rows: omit `Ruled out:` and
+  pair any needed non-round focused rerun instruction with its observed red
+  result once (keyed per key).
+- `Evidence` — keep causal proof beyond `Reproducing signal:` and bulk per-run
+  probe logs file-backed per `subagent-handoff.md` `## Handoffs`, stating what
+  each proves. On diagnosis rows, put missing evidence/blocker here when blocked
+  before reproduction; on multi-key rows, emit one keyed row per key (proof
+  selector or missing evidence/blocker).
+
+Use `Residuals` only for `references/worker.md` step 19; on diagnosis rows, a
 missing input, environment, or verification step blocking reproduction, a
 focused rerun, or call-site verification; or outside them, an unproven branch or
 missing environment/input.
 
 `Changed files` is `none` (no tracked edits remain at handoff).
 
-Use `PASS` only when the root cause is proven — or, on a keyed Review and
-resolve correctness diagnosis row, when every assigned key has a proven root
-cause. Use `BLOCKED` when the root cause (or any assigned key) cannot be
-proven, naming what evidence, input, or environment is still needed. On a
-Review and resolve correctness step dispatch, return that `BLOCKED` wherever
-the steps would otherwise ask the user.
+Use `PASS` only when the root cause (or every assigned key on a diagnosis row)
+is proven; otherwise `BLOCKED`, naming the missing evidence, input, or
+environment (replacing any user prompt on every dispatch).
 
 ## References
 

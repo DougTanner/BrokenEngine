@@ -14,11 +14,14 @@
 #   line; `Governing paths:` and `Scope:` values (including continuation lines up to the next column-0 1-3 word
 #   key-colon header) are the brief paths, compared case- and separator-insensitively against the read path (resolving
 #   relative paths against the transcript's recorded worktree root when available). Two exemptions suppress `match`
-#   rows: (1) a single bounded `Read`/`read_file` call per path in its checkpoint span whose requested line count is
-#   `<= 60` (`$script:SmallReadMaxLines`) and whose paired successful text result length is `<= 4,000` chars
-#   (`$script:SmallReadMaxChars`), and (2) a single `Read`/`read_file` call per canonical path in its checkpoint span
-#   whose paired successful non-empty text result is `<= 20,000` chars (`$script:WorkflowRefMaxChars`) for a path ending
-#   in a main-owned `.agents/references/<doc>` in `$script:MainOwnedReferenceDocs`, in a public subagent `SKILL.md`
+#   rows: (1) a single finite bounded `Read`/`read_file` call per path in its checkpoint span whose requested line count
+#   is `<= 60` (`$script:SmallReadMaxLines`) and whose paired successful text result length is `<= 4,000` chars
+#   (`$script:SmallReadMaxChars`), and (2) one or more `Read`/`read_file` calls for the same canonical path in its
+#   checkpoint span whose 1-based inclusive line intervals are pairwise disjoint (`offset`-only `Read` and
+#   `StartLine`-only `read_file` tail reads count as `[start, +Inf]`, and whole-file/`pages`/non-zero `ByteOffset`/
+#   invalid-range reads count as `[1, +Inf]`), where every peer in the group has a paired successful non-empty text
+#   result and their cumulative length is `<= 20,000` chars (`$script:WorkflowRefMaxChars`), for a path ending in a
+#   main-owned `.agents/references/<doc>` in `$script:MainOwnedReferenceDocs`, in a public subagent `SKILL.md`
 #   (`.agents/skills/<skill>/SKILL.md` or `.claude/skills/<skill>/SKILL.md` when both `.agents/skills/<skill>/SKILL.md`
 #   and `.agents/skills/<skill>/references/worker.md` exist), or in a main-session skill reference
 #   `.agents/skills/<skill>/references/<file>.md` or `.claude/skills/<skill>/references/<file>.md` when
@@ -29,10 +32,13 @@
 #   owning `SKILL.md`, main-session `SKILL.md` files without `references/worker.md`, worker-only `.agents/references/`
 #   docs, `change-workflow.md`, Plans, and source files; a `Temp/` or other-checkout location does not decide exemption
 #   (2), which identifies its file by path ending wherever the file is) still emit `match` rows outside exemption (1),
-#   as do over-cap reads, allowlisted shell reads, failed/unpaired/non-text/missing/empty results, checkpoint-dispatch
-#   reads, and repeat reads of the same path (or canonical peer) in the same checkpoint span. Eligible `match` rows are
-#   emitted with their original `<line>` and `<read line>` immediately before `checkpoint-span`, while all ordinary rows
-#   stream unchanged and `checkpoint-span` and `context-envelope` formats stay unchanged.
+#   as do over-cap reads (including workflow-reference groups whose cumulative length exceeds `$script:WorkflowRefMaxChars`),
+#   overlapping or repeat line reads of the same canonical workflow-reference peer (touching endpoints, whole-file +
+#   bounded, two whole-file, or two tail reads), repeat reads of a non-workflow path in the same checkpoint span,
+#   allowlisted shell reads, failed/unpaired/non-text/missing/empty results in the group, and checkpoint-dispatch reads.
+#   Eligible `match` rows are emitted with their original `<line>` and `<read line>` immediately before
+#   `checkpoint-span`, while all ordinary rows stream unchanged and `checkpoint-span` and `context-envelope` formats
+#   stay unchanged.
 # `<line> brief-missing <input field> <field label>` — a delegation-shaped input field fails a brief requirement: its
 #   first non-blank line is not a `Role:` line, or it carries no `Governing paths:` line. The prompt field of an `Agent`
 #   or `invoke_subagent` call is always delegation-shaped, since a native dispatch carries its brief inline, so a prompt
@@ -51,9 +57,10 @@
 #   Claude `tool_result` matching a background-task stub, when no outer bridge receipt is present) for a tracked bridge call.
 # `<line> bridge-delivery <tool_use_id> status=<status> runId=<runId> skill=<skill|unknown>[ mode=<mode>][ noretry] findings=<yes|no>`
 #   — a delivery for a tracked bridge call carrying an outer compact single-line `broken-engine-codex-run/v2` JSON receipt
-#   (Claude `tool_result`, Claude `task-notification` `user` or `queued_command` `attachment` with `<tool-use-id>`,
-#   `agy` `GENERIC`, or `agy` `SYSTEM_MESSAGE`); `findings=yes` only when `status=completed` and `--- findings ---`
-#   appears after the receipt line. Pre-v2 outer receipts are ignored.
+#   (direct Claude `tool_result`, Claude background-task output `tool_result` read attributing each receipt to its tracked
+#   bridge call by `runId` or `outFile`, Claude `task-notification` `user` or `queued_command` `attachment` with
+#   `<tool-use-id>`, `agy` `GENERIC`, or `agy` `SYSTEM_MESSAGE`); `findings=yes` only when `status=completed` and
+#   `--- findings ---` appears after that receipt before any subsequent receipt. Pre-v2 outer receipts are ignored.
 # `<line> result <tool_use_id> len <chars>`
 # `<line> result <tool_use_id> len <chars> error` — only when `is_error` / `IsError` is true.
 # `<line> assistant-text len <chars> <text>` — original text length; whitespace collapsed and payload capped at 160 chars.
@@ -64,8 +71,9 @@
 #   once at end of stream; gives the 1-based inclusive line span `[start, end]` for the current
 #   `/next-plan-checkpoint-review` run (`start=0 end=0` for an empty transcript; empty span when `start > end`), plus
 #   the prior checkpoint's completed-handoff line (`exclude`, one record line excluded for friction and isolation) and
-#   dispatching `tool_use_id` (`exclude-id`, excluded from context-efficiency `topResults`). Recognizes bridged, native
-#   (`Agent`/`invoke_subagent`), and trailing desktop (`Write`/`write_file`) checkpoints.
+#   delivering `tool_use_id` (`exclude-id`, excluded from context-efficiency `topResults`, falling back to the dispatching
+#   `tool_use_id` for native checkpoints). Recognizes bridged, native (`Agent`/`invoke_subagent`), and trailing desktop
+#   (`Write`/`write_file`) checkpoints.
 # `context-envelope <compact single-line JSON>` — emitted once after `checkpoint-span` only when
 #   `-IncludeContextEnvelope` is set (`-Top` 1..25 default 10, `-ThresholdChars` >= 1 default 20000); carries
 #   `broken-engine-context-efficiency/v1` (non-sidechain Claude `user` content-array `tool_result` entries,
@@ -118,7 +126,7 @@ $script:BriefLabels = @('Role:', 'Skill:', 'Objective:', 'Required sections:', '
 $script:BriefHeaderPattern = '^[A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z0-9_-]+){0,2}:(?:\s|$)'
 $script:ClaudeBridgeStubPattern = '(?i)\b(?:running in (?:the )?background|background (?:task|command|shell)|async(?:hronous)?\s+(?:task|agent|command)|with task id:)'
 $script:ClaudeNativeAgentStubPattern = '(?i)\A\s*(?:async(?:hronous)?\s+agent\s+launched\s+successfully\.?\s*\z|(?:(?:async(?:hronous)?|background)\s+agent\s+(?:launched|started)|agent\s+(?:launched|started)\s+(?:asynchronously|in\s+(?:the\s+)?background)|(?:launched|started)\s+(?:(?:an?\s+)?(?:async(?:hronous)?|background)\s+agent|asynchronously|in\s+(?:the\s+)?background))[^\r\n]*(?:\r?\n[ \t]*)?(?:\bagentId:|\bwith\s+(?:task\s+)?id:))'
-$script:BridgeReceiptOrSeparatorPattern = '(?m)(?:^|content=|<result>)[ \t]*(?:(?<sep>--- findings ---)|(?<json>\{"schemaVersion":"broken-engine-codex-run/[^\r\n]*?))(?:[ \t]*</result>)?[ \t]*\r?$'
+$script:BridgeReceiptOrSeparatorPattern = '(?m)(?:^|content=|<(?:result|output|stdout)>)[ \t]*(?:\d+(?:\u2192|\t))?[ \t]*(?:(?<sep>--- findings ---)|(?<json>\{"schemaVersion":"broken-engine-codex-run/[^\r\n]*?))(?:[ \t]*</(?:result|output|stdout)>)?[ \t]*\r?$'
 $script:ValidReceiptStatuses = @('completed', 'malformed', 'failed', 'running')
 # Cap breach rows so the trailing context-envelope stays bounded even when a session breaches constantly.
 $script:BreachRowCap = 25
@@ -344,16 +352,18 @@ function Get-MainWorkflowRefKey([string] $Key) {
 
 function Test-ReadMatchExempt($Read, $Reads, [string] $WorktreeRoot) {
 	if ($null -ne $Read.IsSmallReadExempt) { return $Read.IsSmallReadExempt }
+	if ($Read.SpanIndex -lt 0) {
+		$Read.IsSmallReadExempt = $false
+		return $false
+	}
+	$workflowRefKey = Get-MainWorkflowRefKey $Read.Key
 	$isSmallBounded = ($null -ne $Read.RangeStart -and
+		$null -ne $Read.RangeEnd -and
+		[double]::IsFinite($Read.RangeEnd) -and
 		($Read.RangeEnd - $Read.RangeStart + 1) -le $script:SmallReadMaxLines -and
 		$null -ne $Read.ResultChars -and
 		$Read.ResultChars -le $script:SmallReadMaxChars)
-	$workflowRefKey = Get-MainWorkflowRefKey $Read.Key
-	$isSmallWorkflowRef = ($null -ne $workflowRefKey -and
-		$null -ne $Read.ResultChars -and
-		$Read.ResultChars -gt 0 -and
-		$Read.ResultChars -le $script:WorkflowRefMaxChars)
-	if ($Read.SpanIndex -ge 0 -and ($isSmallBounded -or $isSmallWorkflowRef)) {
+	if ($isSmallBounded) {
 		$hasPeer = $false
 		foreach ($other in $Reads) {
 			if ($other.SpanIndex -eq $Read.SpanIndex -and
@@ -364,12 +374,49 @@ function Test-ReadMatchExempt($Read, $Reads, [string] $WorktreeRoot) {
 				break
 			}
 		}
-		$Read.IsSmallReadExempt = -not $hasPeer
+		if (-not $hasPeer) {
+			$Read.IsSmallReadExempt = $true
+			return $true
+		}
 	}
-	else {
-		$Read.IsSmallReadExempt = $false
+	if ($null -ne $workflowRefKey) {
+		[long] $totalChars = 0
+		$intervals = [Collections.Generic.List[object]]::new()
+		$groupValid = $true
+		foreach ($other in $Reads) {
+			if ($other.SpanIndex -ne $Read.SpanIndex) { continue }
+			if (-not (($workflowRefKey -ceq (Get-MainWorkflowRefKey $other.Key)) -or
+				(Test-PathKeyMatch $Read.Key $other.Key $WorktreeRoot))) { continue }
+			if ($null -eq $other.ResultChars -or $other.ResultChars -le 0) {
+				$groupValid = $false
+				break
+			}
+			$totalChars += $other.ResultChars
+			if ($totalChars -gt $script:WorkflowRefMaxChars) {
+				$groupValid = $false
+				break
+			}
+			if ($null -ne $other.RangeStart -and $null -ne $other.RangeEnd) {
+				$intervals.Add([pscustomobject]@{ Start = [double] $other.RangeStart; End = [double] $other.RangeEnd })
+			}
+			else {
+				$intervals.Add([pscustomobject]@{ Start = [double] 1; End = [double]::PositiveInfinity })
+			}
+		}
+		if ($groupValid -and $intervals.Count -gt 1) {
+			$sorted = @($intervals | Sort-Object -Property Start)
+			for ($i = 1; $i -lt $sorted.Count; $i++) {
+				if ($sorted[$i].Start -le $sorted[$i - 1].End) {
+					$groupValid = $false
+					break
+				}
+			}
+		}
+		$Read.IsSmallReadExempt = $groupValid
+		return $Read.IsSmallReadExempt
 	}
-	return $Read.IsSmallReadExempt
+	$Read.IsSmallReadExempt = $false
+	return $false
 }
 
 function Get-BriefSkillName([string] $Line) {
@@ -413,6 +460,7 @@ function Push-PendingDesktopCheckpoint([hashtable] $State) {
 		FinalToolUseId = $null
 		LaunchOutFile = $null
 		CompletedHandoffLine = $null
+		CompletedHandoffToolUseId = $null
 	}
 }
 
@@ -735,59 +783,101 @@ function Test-ClaudeNativeAgentLaunchStub($Record, [int] $ToolResultCount, [stri
 
 function Find-BridgeOuterReceipt([string] $Text) {
 	if ([string]::IsNullOrEmpty($Text) -or (-not $Text.Contains('broken-engine-codex-run/') -and -not $Text.Contains('--- findings ---'))) {
-		return @{ Kind = 'none'; Receipt = $null }
+		return @{ Kind = 'none'; Receipt = $null; Receipts = @() }
 	}
-	$match = [regex]::Match($Text, $script:BridgeReceiptOrSeparatorPattern)
-	if (-not $match.Success) {
-		return @{ Kind = 'none'; Receipt = $null }
+	$matches = [regex]::Matches($Text, $script:BridgeReceiptOrSeparatorPattern)
+	if ($matches.Count -eq 0) {
+		return @{ Kind = 'none'; Receipt = $null; Receipts = @() }
 	}
-	if ($match.Groups['sep'].Success) {
-		return @{ Kind = 'incompatible'; Receipt = $null }
-	}
-	$jsonText = $match.Groups['json'].Value
-	try {
-		$obj = ConvertFrom-Json -InputObject $jsonText -Depth 16 -ErrorAction Stop
-	}
-	catch {
-		return @{ Kind = 'incompatible'; Receipt = $null }
-	}
-	if ($obj -isnot [Management.Automation.PSCustomObject]) {
-		return @{ Kind = 'incompatible'; Receipt = $null }
-	}
-	$schemaVersion = Get-AgentTranscriptField $obj 'schemaVersion'
-	if ($schemaVersion -isnot [string] -or $schemaVersion -cne 'broken-engine-codex-run/v2') {
-		return @{ Kind = 'incompatible'; Receipt = $null }
-	}
-	$status = Get-AgentTranscriptField $obj 'status'
-	$runId = Get-AgentTranscriptField $obj 'runId'
-	if ($status -isnot [string] -or $script:ValidReceiptStatuses -cnotcontains $status -or
-		$runId -isnot [string] -or [string]::IsNullOrWhiteSpace($runId)) {
-		return @{ Kind = 'incompatible'; Receipt = $null }
-	}
-	$skillRaw = Get-AgentTranscriptField $obj 'skill'
-	$skill = if ($skillRaw -is [string] -and -not [string]::IsNullOrWhiteSpace($skillRaw)) { $skillRaw } else { 'unknown' }
-	$modeRaw = Get-AgentTranscriptField $obj 'mode'
-	$mode = if ($modeRaw -is [string] -and -not [string]::IsNullOrWhiteSpace($modeRaw)) { $modeRaw } else { $null }
-	$noRetry = (Get-AgentTranscriptField $obj 'noRetry') -eq $true
-	$outFileRaw = Get-AgentTranscriptField $obj 'outFile'
-	$outFile = if ($outFileRaw -is [string] -and -not [string]::IsNullOrWhiteSpace($outFileRaw)) { $outFileRaw } else { $null }
-	$afterReceipt = $Text.Substring($match.Index + $match.Length)
-	$hasFindings = ($status -ceq 'completed') -and ($afterReceipt -cmatch '(?m)^--- findings ---\r?$')
-	return @{
-		Kind = 'v2'
-		Receipt = @{
+	$receipts = [Collections.Generic.List[hashtable]]::new()
+	$currentReceipt = $null
+	$sawIncompatible = $false
+	foreach ($match in $matches) {
+		if ($match.Groups['sep'].Success) {
+			if ($null -ne $currentReceipt) {
+				if ($currentReceipt.Status -ceq 'completed') { $currentReceipt.HasFindings = $true }
+			}
+			else {
+				$sawIncompatible = $true
+			}
+			continue
+		}
+		$jsonText = $match.Groups['json'].Value
+		try {
+			$obj = ConvertFrom-Json -InputObject $jsonText -Depth 16 -ErrorAction Stop
+		}
+		catch {
+			$currentReceipt = $null
+			$sawIncompatible = $true
+			continue
+		}
+		if ($obj -isnot [Management.Automation.PSCustomObject]) {
+			$currentReceipt = $null
+			$sawIncompatible = $true
+			continue
+		}
+		$schemaVersion = Get-AgentTranscriptField $obj 'schemaVersion'
+		if ($schemaVersion -isnot [string] -or $schemaVersion -cne 'broken-engine-codex-run/v2') {
+			$currentReceipt = $null
+			$sawIncompatible = $true
+			continue
+		}
+		$status = Get-AgentTranscriptField $obj 'status'
+		$runId = Get-AgentTranscriptField $obj 'runId'
+		if ($status -isnot [string] -or $script:ValidReceiptStatuses -cnotcontains $status -or
+			$runId -isnot [string] -or [string]::IsNullOrWhiteSpace($runId)) {
+			$currentReceipt = $null
+			$sawIncompatible = $true
+			continue
+		}
+		$skillRaw = Get-AgentTranscriptField $obj 'skill'
+		$skill = if ($skillRaw -is [string] -and -not [string]::IsNullOrWhiteSpace($skillRaw)) { $skillRaw } else { 'unknown' }
+		$modeRaw = Get-AgentTranscriptField $obj 'mode'
+		$mode = if ($modeRaw -is [string] -and -not [string]::IsNullOrWhiteSpace($modeRaw)) { $modeRaw } else { $null }
+		$noRetry = (Get-AgentTranscriptField $obj 'noRetry') -eq $true
+		$outFileRaw = Get-AgentTranscriptField $obj 'outFile'
+		$outFile = if ($outFileRaw -is [string] -and -not [string]::IsNullOrWhiteSpace($outFileRaw)) { $outFileRaw } else { $null }
+		$currentReceipt = @{
 			Status = $status
 			RunId = $runId
 			Skill = $skill
 			Mode = $mode
 			NoRetry = $noRetry
 			OutFile = $outFile
-			HasFindings = $hasFindings
+			HasFindings = $false
+		}
+		$receipts.Add($currentReceipt)
+	}
+	if ($receipts.Count -gt 0) {
+		return @{
+			Kind = 'v2'
+			Receipt = $receipts[0]
+			Receipts = $receipts.ToArray()
 		}
 	}
+	if ($sawIncompatible) {
+		return @{ Kind = 'incompatible'; Receipt = $null; Receipts = @() }
+	}
+	return @{ Kind = 'none'; Receipt = $null; Receipts = @() }
 }
 
-function Write-BridgeDeliveryProjection([int] $LineNumber, [string] $ToolUseId, [hashtable] $Receipt, [hashtable] $State) {
+function Resolve-TrackedBridgeToolUseId([hashtable] $Receipt, [hashtable] $State) {
+	if (-not [string]::IsNullOrEmpty($Receipt.RunId) -and $State.BridgeWaitByRunId.ContainsKey($Receipt.RunId)) {
+		return $State.BridgeWaitByRunId[$Receipt.RunId]
+	}
+	$receiptOutKey = ConvertTo-NormalizedPathKey $Receipt.OutFile
+	if (-not [string]::IsNullOrEmpty($receiptOutKey)) {
+		for ($i = $State.BridgeLaunches.Count - 1; $i -ge 0; $i--) {
+			$launch = $State.BridgeLaunches[$i]
+			if (Test-NormalizedPathMatch $launch.OutFileKey $receiptOutKey) {
+				return $launch.ToolUseId
+			}
+		}
+	}
+	return $null
+}
+
+function Write-BridgeDeliveryProjection([int] $LineNumber, [string] $ToolUseId, [hashtable] $Receipt, [hashtable] $State, [string] $DeliveryToolUseId = $ToolUseId) {
 	$findingsTag = if ($Receipt.HasFindings) { 'yes' } else { 'no' }
 	$row = '{0} bridge-delivery {1} status={2} runId={3} skill={4}' -f $LineNumber, $ToolUseId, $Receipt.Status, $Receipt.RunId, $Receipt.Skill
 	if ($null -ne $Receipt.Mode) { $row += " mode=$($Receipt.Mode)" }
@@ -812,7 +902,14 @@ function Write-BridgeDeliveryProjection([int] $LineNumber, [string] $ToolUseId, 
 			$waitLine -ge $group.FinalDispatchLine) {
 			$group.FinalDispatchLine = $waitLine
 			$group.FinalToolUseId = $ToolUseId
-			$group.CompletedHandoffLine = if ($Receipt.Status -ceq 'completed' -and $Receipt.HasFindings) { $LineNumber } else { $null }
+			if ($Receipt.Status -ceq 'completed' -and $Receipt.HasFindings) {
+				$group.CompletedHandoffLine = $LineNumber
+				$group.CompletedHandoffToolUseId = $DeliveryToolUseId
+			}
+			else {
+				$group.CompletedHandoffLine = $null
+				$group.CompletedHandoffToolUseId = $null
+			}
 		}
 	}
 	else {
@@ -820,6 +917,7 @@ function Write-BridgeDeliveryProjection([int] $LineNumber, [string] $ToolUseId, 
 			if ($null -ne $candidate -and $candidate.Kind -ceq 'bridged' -and $candidate.FinalToolUseId -ceq $ToolUseId) {
 				if ($Receipt.Status -ceq 'completed' -and $Receipt.HasFindings) {
 					$candidate.CompletedHandoffLine = $LineNumber
+					$candidate.CompletedHandoffToolUseId = $DeliveryToolUseId
 				}
 				break
 			}
@@ -860,9 +958,15 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 			$limit = Get-PositiveIntegralNumber $InputObject 'limit'
 			$offset = Get-PositiveIntegralNumber $InputObject 'offset'
 			$pages = Get-AgentTranscriptField $InputObject 'pages'
-			if ($null -eq $pages -and $null -ne $limit -and $limit -ge 1 -and ($null -eq $offset -or $offset -ge 1)) {
-				$rangeStart = if ($null -eq $offset) { [double] 1 } else { $offset }
-				$rangeEnd = $rangeStart + $limit - 1
+			if ($null -eq $pages -and ($null -eq $offset -or $offset -ge 1)) {
+				if ($null -ne $limit -and $limit -ge 1) {
+					$rangeStart = if ($null -eq $offset) { [double] 1 } else { $offset }
+					$rangeEnd = $rangeStart + $limit - 1
+				}
+				elseif ($null -eq $limit -and $null -ne $offset) {
+					$rangeStart = $offset
+					$rangeEnd = [double]::PositiveInfinity
+				}
 			}
 		}
 	}
@@ -881,9 +985,15 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 				if ([double] $byteOffset -eq 0) { $hasByteOffset = $false }
 			}
 			$effectiveStart = if ($null -eq $startLine) { [double] 1 } else { $startLine }
-			if (-not $hasByteOffset -and $null -ne $endLine -and $endLine -ge 1 -and $effectiveStart -ge 1 -and $endLine -ge $effectiveStart) {
-				$rangeStart = $effectiveStart
-				$rangeEnd = $endLine
+			if (-not $hasByteOffset -and $effectiveStart -ge 1) {
+				if ($null -ne $endLine -and $endLine -ge $effectiveStart) {
+					$rangeStart = $effectiveStart
+					$rangeEnd = $endLine
+				}
+				elseif ($null -eq $endLine -and $null -ne $startLine) {
+					$rangeStart = $startLine
+					$rangeEnd = [double]::PositiveInfinity
+				}
 			}
 		}
 	}
@@ -951,7 +1061,13 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 		if ($null -ne $bridgeCmd) {
 			$idLabel = if (-not [string]::IsNullOrEmpty($ToolUseId)) { $ToolUseId } else { 'unknown' }
 			if ($bridgeCmd.Kind -ceq 'launch') {
-				if (-not [string]::IsNullOrEmpty($ToolUseId)) { $State.BridgeCallByToolUseId[$ToolUseId] = $null }
+				if (-not [string]::IsNullOrEmpty($ToolUseId)) {
+					$State.BridgeCallByToolUseId[$ToolUseId] = $null
+					$outFileKey = ConvertTo-NormalizedPathKey $bridgeCmd.OutFile
+					if (-not [string]::IsNullOrEmpty($outFileKey)) {
+						$State.BridgeLaunches.Add(@{ ToolUseId = $ToolUseId; OutFileKey = $outFileKey })
+					}
+				}
 				$promptFileKey = ConvertTo-NormalizedPathKey $bridgeCmd.PromptFile
 				$isCheckpointLaunch = $bridgeCmd.Skill -ceq 'next-plan-checkpoint-review'
 				$matchedPendingFirstLine = $null
@@ -991,6 +1107,7 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 						$State.CurrentCheckpoint.FinalToolUseId = $ToolUseId
 						$State.CurrentCheckpoint.LaunchOutFile = $launchOutKey
 						$State.CurrentCheckpoint.CompletedHandoffLine = $null
+						$State.CurrentCheckpoint.CompletedHandoffToolUseId = $null
 					}
 					else {
 						$firstLine = if ($null -ne $matchedPendingFirstLine) {
@@ -1009,12 +1126,16 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 							FinalToolUseId = $ToolUseId
 							LaunchOutFile = $launchOutKey
 							CompletedHandoffLine = $null
+							CompletedHandoffToolUseId = $null
 						}
 					}
 				}
 			}
 			elseif ($bridgeCmd.Kind -ceq 'wait') {
-				if (-not [string]::IsNullOrEmpty($ToolUseId)) { $State.BridgeCallByToolUseId[$ToolUseId] = $LineNumber }
+				if (-not [string]::IsNullOrEmpty($ToolUseId)) {
+					$State.BridgeCallByToolUseId[$ToolUseId] = $LineNumber
+					$State.BridgeWaitByRunId[$bridgeCmd.RunId] = $ToolUseId
+				}
 				'{0} bridge-wait {1} runId={2}' -f $LineNumber, $idLabel, $bridgeCmd.RunId
 			}
 		}
@@ -1087,6 +1208,7 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 			FinalToolUseId = $ToolUseId
 			LaunchOutFile = $null
 			CompletedHandoffLine = $null
+			CompletedHandoffToolUseId = $null
 		}
 	}
 	foreach ($row in $briefMissing) { $row }
@@ -1108,6 +1230,8 @@ $reads = [Collections.Generic.List[object]]::new()
 $state = @{
 	LastWriteByPath = @{}
 	BridgeCallByToolUseId = @{}
+	BridgeWaitByRunId = @{}
+	BridgeLaunches = [Collections.Generic.List[object]]::new()
 	ReadByToolUseId = @{}
 	WorktreeRoot = $null
 	Checkpoints = [Collections.Generic.List[object]]::new()
@@ -1320,10 +1444,23 @@ try {
 								'{0} bridge-stub {1}' -f $n, $resultToolUseId
 							}
 						}
-						elseif ($element.is_error -ne $true) {
-							$nativeGroup = Get-NativeCheckpointGroup $resultToolUseId $state
-							if ($null -ne $nativeGroup -and $null -eq $nativeGroup.CompletedHandoffLine -and -not (Test-ClaudeNativeAgentLaunchStub $record $toolResultCount $plainText)) {
-								$nativeGroup.CompletedHandoffLine = $n
+						else {
+							if ($state.BridgeCallByToolUseId.Count -gt 0 -and $plainText.Contains('broken-engine-codex-run/')) {
+								$receiptLookup = Find-BridgeOuterReceipt $plainText
+								if ($receiptLookup.Kind -ceq 'v2') {
+									foreach ($receipt in $receiptLookup.Receipts) {
+										$matchedBridgeId = Resolve-TrackedBridgeToolUseId $receipt $state
+										if (-not [string]::IsNullOrEmpty($matchedBridgeId)) {
+											Write-BridgeDeliveryProjection $n $matchedBridgeId $receipt $state $resultToolUseId
+										}
+									}
+								}
+							}
+							if ($element.is_error -ne $true) {
+								$nativeGroup = Get-NativeCheckpointGroup $resultToolUseId $state
+								if ($null -ne $nativeGroup -and $null -eq $nativeGroup.CompletedHandoffLine -and -not (Test-ClaudeNativeAgentLaunchStub $record $toolResultCount $plainText)) {
+									$nativeGroup.CompletedHandoffLine = $n
+								}
 							}
 						}
 					}
@@ -1377,7 +1514,8 @@ try {
 		$endLine = $curr.FirstLine - 1
 		$hasExclude = $null -ne $prev.CompletedHandoffLine
 		$excludeLine = if ($hasExclude) { [string] $prev.CompletedHandoffLine } else { 'none' }
-		$excludeId = if ($hasExclude -and -not [string]::IsNullOrEmpty($prev.FinalToolUseId)) { $prev.FinalToolUseId } else { 'none' }
+		$excludeIdCandidate = if (-not [string]::IsNullOrEmpty($prev.CompletedHandoffToolUseId)) { $prev.CompletedHandoffToolUseId } else { $prev.FinalToolUseId }
+		$excludeId = if ($hasExclude -and -not [string]::IsNullOrEmpty($excludeIdCandidate)) { $excludeIdCandidate } else { 'none' }
 	}
 	elseif ($spanCheckpoints.Count -eq 1) {
 		$startLine = 1

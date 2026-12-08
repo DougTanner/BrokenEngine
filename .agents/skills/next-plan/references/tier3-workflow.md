@@ -2,7 +2,7 @@
 
 This reference owns only the Tier-3 additions to the Change Workflow in
 [change-workflow.md](../../../references/change-workflow.md) and to
-[`/next-plan`](../SKILL.md); Tier 3 adds no approval gate.
+[`/next-plan`](../SKILL.md).
 
 It prepares a high-risk change without making its administration the main task.
 
@@ -33,14 +33,14 @@ round whose continuation capsule carries that skill's
 receives the next brief. Main alone interviews the user and decides, recording
 the exact questions, answers, decisions, and refinements; it performs no
 repository read or search work, and the idempotent claim invocation `/next-plan`
-assigns to main is the one scheduler command it still runs. The final handoff
-preserves that record and the worker updates the card; each round is a card
-update, so its brief names in `Required sections` the `/external-grill-plan`
-`## Handoff` fields plus the card-update fields
-[`/prepare-change`](../../prepare-change/SKILL.md) `## Inputs` lists, and its
-`## Handoff` card-update rule extends the grill's own `Residuals` and `PASS`
-rules. A decision-complete plan yields a PASS audit and a no-question brief; do
-not manufacture findings or interview questions to justify the review.
+assigns to main is the one scheduler command it still runs. Once grilling
+finishes, when any accepted Plan-review findings or grill refinements exist,
+main dispatches one fresh preparation `planner` for `/prepare-change` with a
+continuation capsule using card-update `Required sections`
+([`/prepare-change`](../../prepare-change/SKILL.md) `## Inputs`) to write them
+into a new plan snapshot and update the execution card. A decision-complete
+plan yields a PASS audit and a no-question brief; do not manufacture findings
+or interview questions to justify the review.
 
 ## Implementation and stop rule
 

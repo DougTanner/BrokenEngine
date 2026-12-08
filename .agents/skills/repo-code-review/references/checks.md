@@ -177,10 +177,8 @@ ownership leak when an engine-owned type acquires a game-specific concept.
 Prefer the game's own aggregation headers where repository instructions require
 them.
 
-Verify guard placement from source and aggregation context. Emit an
-`/update-vcxproj` trigger for every added or removed C++ file and every existing
-file that gained or lost a whole-file `BT_CLIENT`/`BT_SERVER` guard. Do not
-inspect membership or filters here.
+Verify guard placement from source and aggregation context. Do not inspect
+membership or filters here.
 
 ### Public state and forwarding APIs
 

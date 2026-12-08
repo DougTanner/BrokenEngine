@@ -20,7 +20,7 @@ repairs header text. Never reconstruct these operations inline.
 From the session worktree root:
 
 ```powershell
-pwsh -NoProfile -File .agents/scripts/Invoke-CollectionLayoutCheck.ps1
+pwsh -NoProfile -NonInteractive -File .agents/scripts/Invoke-CollectionLayoutCheck.ps1
 ```
 
 Pass `-Path` to narrow the sweep to specific headers or directories,

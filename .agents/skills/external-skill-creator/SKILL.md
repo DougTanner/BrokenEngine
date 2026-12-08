@@ -35,7 +35,10 @@ compatibility decisions.
 
 In validate mode, dispatch one `reviewer` and supply one repository skill
 directory or its `SKILL.md` as `Path`. A deliberately disposable package
-outside `.agents/skills/` also requires `AllowOutsideSkills: true`.
+outside `.agents/skills/` also requires `AllowOutsideSkills: true`. For
+session-scoped validation in a review round, also supply `Baseline` (the full
+40-character session baseline SHA, absolute repository toplevel, and review row
+`Head` when supplied).
 
 ## Handoff
 
@@ -73,10 +76,9 @@ Each `Findings` row is one line on this form, graded by
 VS### Critical|High|Medium|Low path:line — finding — correction
 ```
 
-Use `PASS` only when every mechanical run succeeds and no Critical or High
-finding remains. Use `NEEDS_ACTION` for target content or semantic Critical or
-High findings. Use `BLOCKED` for setup, invocation, read, or internal-validator
-failures. A Medium or Low finding is advisory.
+Use `PASS` only when every mechanical run succeeds and no finding remains. Use
+`NEEDS_ACTION` for any target content or semantic finding. Use `BLOCKED` for
+setup, invocation, read, or internal-validator failures.
 
 When an inbound workflow requirement has a worker run validate mode inside that
 worker's own task, rather than as a separate dispatch, as evidence for that

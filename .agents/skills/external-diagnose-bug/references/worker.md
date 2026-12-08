@@ -5,14 +5,14 @@ boundary, and the handoff form live in [`../SKILL.md`](../SKILL.md).
 
 ## Steps
 
-On a Review and resolve correctness diagnosis row, run steps 1–18 and 20 for
-each assigned key before completing step 21 and returning the handoff per
+On a Review and resolve correctness diagnosis row, run steps 1–17 and 19 for
+each assigned key before completing step 20 and returning the handoff per
 [`../SKILL.md`](../SKILL.md) `## Handoff`: before advancing to the next key (or
-to step 21 after the last key), remove any temporary instrumentation and verify
-the cleanup bullets of step 18 (plus its rerun outcome when a signal exists).
+to step 20 after the last key), remove any temporary instrumentation and verify
+the cleanup bullets of step 17 (plus its rerun outcome when a signal exists).
 When a key blocks at step 2 (build/profiling request) or step 5 (no signal),
 record that blocker for the key, verify its cleanup, and continue any remaining
-keys before step 21 and handoff.
+keys before step 20 and handoff.
 
 ### Establish a reproducing signal
 
@@ -35,10 +35,13 @@ keys before step 21 and handoff.
       replay determinism sequence for desync and CRC mismatch.
    2. `get_logs` at a lower log-level threshold (`set_log_level`), so the
       failing transition is visible without unrelated noise.
-   3. For build, link, and static failures, name the targets under your shared
-      `Build required` field for main to build through a `builder` before
-      diagnosis continues; every rerun of a build signal is another
-      `Build required` request, not a run by you.
+   3. For build, link, and static failures without temporary instrumentation,
+      name the targets under your shared `Build required` field for main to
+      build through a `builder` before diagnosis continues; every rerun of
+      such a build signal is another `Build required` request, not a run by
+      you. When temporary `// TEMP` instrumentation needs a rebuild to
+      observe a probe, build in-task under [`/compile`](../../compile/SKILL.md)
+      `## Purpose` (step 13).
    4. A differential run: the same input through the old and new build or two
       configurations, diffing the output.
    5. For a performance regression, return the requirement for main to invoke
@@ -53,12 +56,12 @@ keys before step 21 and handoff.
    clean one — loop the trigger, add load, narrow the timing window. A failure
    that appears half the runs is diagnosable; one in a hundred is not. Done
    when the reproduction rate is high enough to diagnose.
-5. When no signal can be built, even with a temporary log (step 13), say so,
-   list what you tried, and ask the user for the environment or a captured
-   artifact. Stop there without hypothesizing (on a Review and resolve
+5. When no signal can be built, even with a temporary log (step 12), list
+   what you tried and return `BLOCKED` naming the environment or captured
+   artifact needed. Stop there without hypothesizing (on a Review and resolve
    correctness diagnosis row, follow the opening procedure above for a step 5
-   blocker). Done when that request or per-key blocker is recorded and no
-   hypothesis has been formed.
+   blocker). Done when that blocker is recorded and no hypothesis has been
+   formed.
 6. Name the signal and show it going red before continuing. Done when the
    signal is named and its red result is shown.
 
@@ -83,44 +86,52 @@ keys before step 21 and handoff.
    Done when each ranked entry carries its prediction.
 10. Sharpen or drop every hypothesis you cannot state a prediction for; it is a
     guess. Done when no prediction-less hypothesis remains.
-11. Show the ranked list to the user before testing; they often re-rank it
-    instantly. Proceed with your own ranking if they are away. Done when the
-    ranked list has been shown.
 
 ### Instrument
 
-12. Test one variable at a time, each probe tied to a named prediction. Prefer
+11. Test one variable at a time, each probe tied to a named prediction. Prefer
     targeted logs at the boundary that separates two hypotheses over broad
     logging. For a performance regression, measure rather than log. Done when
     every probe is tied to a named prediction.
-13. Wrap every temporary log and other temporary code in a marked block under
-    the rule in [`change-workflow.md`](../../../references/change-workflow.md)
-    `#### Step 5 — Run targeted pre-review checks`, so removal is one search.
-    Done when every temporary edit sits between a `// TEMP START` line and a
-    `// TEMP END` line.
-14. Treat instrumentation as temporary session state: it stays in the diagnosis
+12. Wrap every temporary log and other temporary code in a marked block under
+    the rule in the Run targeted pre-review checks step of
+    [`change-workflow.md`](../../../references/change-workflow.md), so removal is
+    one search. Done when every temporary edit sits between a `// TEMP START`
+    line and a `// TEMP END` line.
+13. Treat instrumentation as temporary session state: it stays in the diagnosis
     worktree, never lands, and is removed before the handoff; never review or
-    style-check it. Done when no instrumentation remains at the handoff.
-15. Gather evidence until it confirms exactly one hypothesis, or falsifies the
+    style-check it. When a probe needs a rebuild to observe temporary
+    instrumentation, run [`/compile`](../../compile/SKILL.md) in-task under
+    its `## Purpose` exemption and report each probe build under the
+    run-as-evidence rule in
+    [`subagent-handoff.md`](../../../references/subagent-handoff.md)
+    `## Handoffs`. Done when each probe build is reported and no
+    instrumentation remains at the handoff.
+14. Gather evidence until it confirms exactly one hypothesis, or falsifies the
     current set — which sends you back to step 9 to rerank. Done when exactly
     one hypothesis is confirmed or the current set is falsified.
 
 ### Confirm and hand off
 
-16. Confirm the root cause before reporting it: either close code inspection
+15. Confirm the root cause before reporting it: either close code inspection
     shows it unambiguously and deterministically, or the evidence you gathered
     directly demonstrates it. Done when the root cause is confirmed by one of
     those two routes.
-17. When that confirmation is uncertain, say so and re-investigate; "I know what
+16. When that confirmation is uncertain, say so and re-investigate; "I know what
     the bug is" is not confirmation, and never fabricate a justification when
     challenged. Done when the uncertainty is stated and re-investigation has
     run.
-18. Verify before reporting:
+17. Verify before reporting:
 
     - every `// TEMP START` / `// TEMP END` block removed (search the
-      markers);
+      markers), leaving `Changed files: none` (and
+      `Instrumentation removed: yes` when any block was added);
     - every throwaway script and uncited scratch file deleted (preserving any
-      `Temp/` file cited under `Evidence` or `Diagnosis evidence`);
+      `Temp/` file cited under `Evidence`);
+    - whenever any target was built with temporary instrumentation, rebuild it
+      cleanly in-task under [`/compile`](../../compile/SKILL.md) `## Purpose`
+      after removing all `// TEMP` blocks and before rerunning the reproducer
+      below;
     - whenever a reproducing signal exists (for either a standalone diagnosis or
       a keyed diagnosis row), it still goes red — rerun it when it is runnable,
       recheck the inspection or capture when it is not. If that rerun no longer
@@ -128,26 +139,24 @@ keys before step 21 and handoff.
       failed rerun, return `BLOCKED` on a standalone diagnosis, or mark the key
       `BLOCKED` on a diagnosis row and continue any remaining keys.
 
-    Done when cleanup is verified and any reproducer check either stayed red or
-    reported its failed rerun.
-19. Fill `Proposed acceptance check` in [`../SKILL.md`](../SKILL.md)
+    Done when cleanup and any clean rebuild are verified and any reproducer
+    check either stayed red or reported its failed rerun.
+18. Fill `Proposed acceptance check` in [`../SKILL.md`](../SKILL.md)
     `## Handoff` when it applies. Done when filled or skipped.
-20. When no check can exercise the real failure pattern at its call site, report
+19. When no check can exercise the real failure pattern at its call site, report
     that missing verification seam as a residual instead of proposing
     architecture work to create one. Done when that residual is reported.
-21. For a Review and resolve correctness diagnosis-row dispatch only (skip on
+20. For a Review and resolve correctness diagnosis-row dispatch only (skip on
     all other dispatches), assess the wrap-up options under
     [`change-workflow.md`](../../../references/change-workflow.md) Review and
     resolve correctness and fill `Wrap-up options` per
     [`../SKILL.md`](../SKILL.md) `## Handoff`. Done when that assessment is
     recorded or skipped as not applicable.
-22. Return the handoff form in [`../SKILL.md`](../SKILL.md). Done when that
+21. Return the handoff form in [`../SKILL.md`](../SKILL.md). Done when that
     handoff form is returned.
 
 ## Rules
 
-- Report progress at each `###` phase heading so the user can re-rank or stop
-  the work.
 - The signal-source skills own their own timeouts and run duration; do not
   invent a speed budget for them.
 - Do not add unit tests.

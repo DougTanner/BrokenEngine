@@ -12,7 +12,7 @@ inputs, and the handoff form live in [`../SKILL.md`](../SKILL.md).
    inline:
 
    ```powershell
-   pwsh -NoProfile -File .agents/skills/plan-audit/scripts/Invoke-PlanCitationsCheck.ps1 <plan path>
+   pwsh -NoProfile -NonInteractive -File .agents/skills/plan-audit/scripts/Invoke-PlanCitationsCheck.ps1 <plan path>
    ```
 
    It writes nothing and returns one `broken-engine-plan-citations/v1` JSON
@@ -96,9 +96,8 @@ inputs, and the handoff form live in [`../SKILL.md`](../SKILL.md).
     applicable tier. Done when that comparison is made and any mismatch
     reported.
 21. Judge these card fields: every trigger named concretely, the
-    out-of-scope boundary enforceable, required and conditional roles fitting
-    the actual file types and risks, and each acceptance criterion carrying an
-    initially decisive check and expected result, with a named independent
+    out-of-scope boundary enforceable, and each acceptance criterion carrying
+    an initially decisive check and expected result, with a named independent
     signal for any duplicate check. Done when each of those is verified.
 22. Check each `/agent-harness` criterion against the command references the
     `Acceptance checks` field in `.agents/references/execution-card.md`
@@ -109,12 +108,6 @@ inputs, and the handoff form live in [`../SKILL.md`](../SKILL.md).
     defer it to an end-of-session waiver. Done when every `/agent-harness`
     criterion is checked and every criterion proved unverifiable carries that
     finding.
-23. Route changed C++ to `/repo-code-review`, changed GLSL to `/glsl-review`,
-    and a shared CPU/GLSL dual-language header to both. Do not route
-    documentation, workflow, style-only, or project-membership-only bytes to
-    `/repo-code-review`. A reviewer may recommend escalation with evidence but
-    may not silently lower the tier. Done when changed C++, changed GLSL, and
-    any dual-language header are routed as stated.
 
 ## Rules
 
@@ -143,11 +136,12 @@ inputs, and the handoff form live in [`../SKILL.md`](../SKILL.md).
   report it as a must-fix finding that cites that prohibition and offers a
   replacement a harness query settles or a meaningful user decision. Before a
   finding proposes or tightens an `/agent-harness` signal, confirm that what
+  the Run targeted pre-review checks step in
   [`../../../references/change-workflow.md`](../../../references/change-workflow.md)
-  `#### Step 5 — Run targeted pre-review checks` accepts as reaching a path can
-  force the signal's runtime precondition on demand. A precondition it cannot
-  force counts as a path nothing reaches today under that section, so the
-  finding proposes the code reading that section prescribes instead.
+  accepts as reaching a path can force the signal's runtime precondition on
+  demand. A precondition it cannot force counts as a path nothing reaches today
+  under that section, so the finding proposes the code reading that section
+  prescribes instead.
 - Do not edit any repository file, run `/agent-harness`, or interview the user.
   The manager owns all judgment; delegation conduct is in
   [`../../../references/subagent-reporting.md`](../../../references/subagent-reporting.md).

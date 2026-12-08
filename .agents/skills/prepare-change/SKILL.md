@@ -35,7 +35,7 @@ Supply [`subagent-reporting.md`](../../references/subagent-reporting.md)
 
 - `mode: claimed-plan` — sole mode override for `/next-plan` step 4; omit
   `mode:` for ordinary preparation;
-- triggered Change Workflow step and role assignments, as main states them;
+- triggered Change Workflow step, as main states it;
 - session baseline;
 - Plan-review write-in: cite readable review outputs in `Continuation capsule:`
   per `## Task brief` above;
@@ -43,10 +43,10 @@ Supply [`subagent-reporting.md`](../../references/subagent-reporting.md)
   extension field `## Handoff` declares for the brief's mode, less
   `Candidate zero` in any preparation dispatched after the
   `/plan-alternatives` pick; instead, a classify-only dispatch with no plan or
-  card names `Classification` alone, and a card update (Plan-review write-in,
-  grill round, or approval update) names `Pre-edit checks`, `Harness checks`,
-  and `Approval summary`, plus, for a claimed Plan, `Slices`, whether or not
-  the brief sets `mode:`.
+  card names `Classification` alone, and a card update (Plan-review write-in or
+  approval update) names `Pre-edit checks`, `Harness checks`, and
+  `Approval summary`, plus, for a claimed Plan, `Slices`, whether or not the
+  brief sets `mode:`.
 
 Ordinary preparation (omitted `mode:`) adds:
 
@@ -57,18 +57,16 @@ Ordinary preparation (omitted `mode:`) adds:
 
 - ordinary claim: the claim result's `claim.plan` as the Plan's identity, plus
   `claim.sections` line ranges from `Invoke-NextPlanClaim.ps1`
-  (`path:line-range`). Main takes the tier for role assignments from
-  `claim.tier` and reads none of the Plan's text. `Governing paths` omits the
-  `AGENTS.md` chain of the files the Plan names, which the `planner` reads as
-  it opens them (root `AGENTS.md` `## Directives` Bounded reading). Main
-  follows `subagent-reporting.md`
-  `## Pre-dispatch inventory and bounded reading` for workflow-reference reads,
-  leaves target source and non-exempt references to the `planner`, and
-  delegates a decision the Plan and handoff cannot settle per
-  `change-workflow.md` `### Resolving Ambiguity`;
+  (`path:line-range`). Main reads none of the Plan's text, follows
+  `subagent-reporting.md` `## Pre-dispatch inventory and bounded reading` for
+  workflow-reference reads, leaves target source and non-exempt references to
+  the `planner`, and delegates a decision the Plan and handoff cannot settle
+  per `change-workflow.md` `### Resolving Ambiguity`;
 - difference re-entry (per
   [`claim-exceptions.md`](../next-plan/references/claim-exceptions.md)
-  `## Changes requested at landing` or `completion.plan-cited`): the original
+  `## Changes requested at landing` or
+  [`claim-results.md`](../next-plan/references/claim-results.md)
+  `## Claim-exit result fields` for `completion.plan-cited`): the original
   claimed Plan path as an identity field (for the filename-based citation rule,
   including after Plan deletion), the existing `Temp/` snapshot with its
   `## In scope` and `## Out of scope` as source, the requested difference, and
@@ -94,25 +92,24 @@ below that `## Inputs` selects:
 
 ```text
 Classification: Tier 1 | Tier 2 | Tier 3 — trigger, with repository-path:line evidence
-Candidate zero: <`Mechanism` through `Pays off when` rows per `.agents/skills/plan-alternatives/SKILL.md` `## Handoff`; `Mechanism` obeys the `/plan-alternatives` brief exclusions in `.agents/references/change-workflow.md` `#### Step 2 — Prepare and explore alternatives` and names neither the plan file nor its `Temp/` snapshot; `none` when no plan was prepared>
-Pre-edit checks: <id-or-position> — <executor> — <build and Local form, or none> — <step-3 | defer-step-4 (<reason>)> [— changed] | none
+Candidate zero: <`Mechanism` through `Pays off when` rows per `.agents/skills/plan-alternatives/SKILL.md` `## Handoff`; `Mechanism` obeys the `/plan-alternatives` brief exclusions in the Prepare and explore alternatives step of `.agents/references/change-workflow.md` and names neither the plan file nor its `Temp/` snapshot; `none` at Tier 1 or when no plan was prepared>
+Pre-edit checks: <id-or-position> — <executor> — <build and Local form, or none> — <plan-review | defer-implement (<reason>)> [— changed] | none
 Harness checks: no | yes — <required /compile targets, configurations, and game project when relevant>
 Approval summary: <`unchanged` from a card update that changed neither section; otherwise two single-line rows (`What does this plan do: <text>` and `Why this is good for the codebase: <text>`); `none` when no plan was prepared>
 ```
 
 `Pre-edit checks` lists each active-stage `before the first edit` check in card
 `Acceptance checks` (excluding checks deferred to later stages, keeping
-`defer-step-4` rows; criterion ID or 1-based card-order position, omitting plan
-path and card heading), or `none`. On a card update (`## Inputs`) after
-Step 3 pre-edit dispatch, append `— changed` to any row added, replaced,
+`defer-implement` rows; criterion ID or 1-based card-order position, omitting
+plan path and card heading), or `none`. On a card update (`## Inputs`) after
+Plan review pre-edit dispatch, append `— changed` to any row added, replaced,
 reordered (including shifted positions), or whose steps, expected observation,
-or `Local` form changed. If
-those rows would overflow `subagent-handoff.md`'s cap, move only them to
-`## Pre-edit checks` under `Evidence` (never pointing main to
-`## Execution card`). `Harness checks` is `yes` with the `/compile` targets,
-configurations, and game project needed by the card's active-stage
-[/agent-harness](../agent-harness/SKILL.md) checks (`## Inputs`) when card
-`Roles` names `runner` and at least one such check remains, else `no`.
+or `Local` form changed. If those rows would overflow `subagent-handoff.md`'s
+cap, move only them to `## Pre-edit checks` under `Evidence` (never pointing
+main to `## Execution card`). `Harness checks` is `yes` with the `/compile`
+targets, configurations, and game project needed by the card's active-stage
+[/agent-harness](../agent-harness/SKILL.md) checks (`## Inputs`) when at least
+one such check remains in card `Acceptance checks`, else `no`.
 `Approval summary`'s two rows carry the current card's
 `### What does this plan do?` and `### Why this is good for the codebase` text.
 
@@ -140,12 +137,12 @@ inlining plan or card text in the handoff.
   card or implementation changes (written in the snapshot's corrections
   section, cited under `Evidence`); then `Unaffected statements: <count>`.
   Quantitative feasibility estimates are not repeated here (governed below).
-- `Slices` — sole source of the slice partition (not card `Roles`). One row
-  per disjoint slice: owned snapshot work items by section and label or
-  bullet (never text or a card `Acceptance checks` item) and allowed file
-  scope; one row when not disjoint; `none` for an empty realized change; with
-  a stage split, at least one row per in-scope stage naming its stage.
-  Accepted Plan review or grill refinements write into the snapshot.
+- `Slices` — sole source of the slice partition. One row per disjoint slice:
+  owned snapshot work items by section and label or bullet (never text or a
+  card `Acceptance checks` item) and allowed file scope; one row when not
+  disjoint; `none` for an empty realized change; with a stage split, at least
+  one row per in-scope stage naming its stage. Accepted Plan review or grill
+  refinements write into the snapshot.
 
 `Candidate zero` also returns `none` for an empty realized change.
 
@@ -154,8 +151,8 @@ check proving the measured trial preserved the source document's rule or item
 inventory, or report the estimate as unvalidated (dispatch expectation, not a
 `/next-plan` step 4 Done gate).
 
-Cite the snapshot under `Evidence` with one `##` selector per section, and
-report `Invoke-PlanCitationsCheck.ps1`'s `headings.inScopePresent`,
+Cite the new `Temp/` snapshot path under `Evidence` with one `##` selector per
+section, and report `Invoke-PlanCitationsCheck.ps1`'s `headings.inScopePresent`,
 `headings.outOfScopePresent`, and `card.missingFields` values as one
 `Decisive checks` row.
 

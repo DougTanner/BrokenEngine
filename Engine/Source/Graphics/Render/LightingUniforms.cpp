@@ -228,7 +228,7 @@ void RenderLightingMain(int64_t iCommandBuffer)
 	rMainLayout.fWaterHeightDarkenTarget = gWaterHeightDarkenTarget.mfCurrent;
 	rMainLayout.fWaterHeightDarkenLighting = gWaterHeightDarkenLighting.mfCurrent;
 
-	// GlobalUniforms folds fLightingWaterSkyboxSunBias into globalLayout.f4WaterBiasedSunNormal.
+	// GlobalUniforms.cpp (PopulateSunMoonDirection) folds the water skybox sun bias into globalLayout.f4WaterBiasedSunNormal.
 	rMainLayout.fLightingWaterSkyboxNormalBlendWave = bNoWaterNormals ? 1.0f : gLightingWaterSkyboxNormalBlendWave.mfCurrent;
 	rMainLayout.fLightingWaterSkyboxIntensity = gLightingWaterSkyboxIntensity.mfCurrent;
 	rMainLayout.fLightingWaterSkyboxAdd = gLightingWaterSkyboxAdd.mfCurrent;

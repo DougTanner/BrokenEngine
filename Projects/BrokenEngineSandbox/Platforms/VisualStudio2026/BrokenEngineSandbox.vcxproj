@@ -311,6 +311,7 @@
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\Screens\KeybindsScreen.h" />
     <ClInclude Include="..\..\Source\Input\GameKeybinds.h" />
     <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderWaterLayout.h" />
+    <ClInclude Include="..\..\..\..\Engine\Source\Graphics\Render\WaterUniformsInternal.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\..\..\Common\ErrorUtils.cpp" />
@@ -545,6 +546,9 @@
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\KeybindsScreen.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\BaseHeightProjection.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterFftUniforms.cpp" />
+    <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterMainUniforms.cpp" />
+    <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterFoamUniforms.cpp" />
+    <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\ShadowUniforms.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\..\..\Engine\Data\Shaders\Lighting\AreaLight.frag" />
@@ -624,6 +628,8 @@
     <None Include="..\..\..\..\Engine\Data\Shaders\ShaderPatchBlending.h" />
     <None Include="..\..\..\..\Engine\Data\Shaders\ShaderFunctions.h" />
     <None Include="..\..\..\..\Engine\Data\Shaders\ShaderRandom.h" />
+    <None Include="..\..\..\..\Engine\Data\Shaders\Water\WaterFoamPresentation.h" />
+    <None Include="..\..\..\..\Engine\Data\Shaders\Terrain\TerrainMaterial.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

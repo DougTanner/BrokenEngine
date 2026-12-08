@@ -69,8 +69,10 @@ per step 2, defaulting to `--latest` when the source is unknown.
    pwsh -NoProfile -NonInteractive -Command '& ''.agents/skills/gaea2-shared/scripts/Invoke-Gaea2Python.ps1'' -Script decode_gaea_err.py -Arguments ''--latest''; exit $LASTEXITCODE'
    ```
 
-   - Decoded `ERR` lines arrive in `stdout`; pass `'--full'` only when the stack
-     trace helps.
+   - Decoded `ERR` lines arrive in `stdout`; pass `'--version','3'` for Gaea 3
+     logs (log roots and `--version` default live in `LOG_DIR_BY_VERSION` /
+     `decode_gaea_err.py`), and pass `'--full'` only when the stack trace
+     helps.
    - Standalone `--blob`: on blank/unusable `stdout` (`ok`) or
      `python.script-failed`, report unusable payload, ask for full payload or
      source log, and stop.
@@ -147,6 +149,8 @@ per step 2, defaulting to `--latest` when the source is unknown.
 
 - `%APPDATA%\QuadSpinner\Gaea\Logs\` (without `2.0\`) is Gaea 1's log path.
   Different format, irrelevant to Gaea 2 errors.
+- Gaea 3 logs live under Local AppData rather than Roaming AppData (see
+  [Steps](#steps) step 3).
 - If `2.0\Logs\` does not exist, Gaea 2 was never opened on this machine; if
   `%LOCALAPPDATA%\BrokenEngine\DataPackerCache\<Project>\` does not exist, no
   build has been attempted via the DataPacker pipeline.

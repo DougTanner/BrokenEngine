@@ -46,23 +46,24 @@ given tracked scheduler metadata as `Documents/Plans/AGENTS.md`
 
 ## Inputs
 
-Dispatch one `implementer` with these fields:
+Dispatch one `implementer` per `../../references/subagent-reporting.md`
+`## Task brief` with these fields:
 
 - `Objective` — the active intent or plan the proposals arose from.
-- `Scope` — affected symbols and files, the session changed-file list, and the
-  completing `/next-plan` Plan's repository-relative path when one is
-  completing.
+- `Scope` — affected symbols and files, session changed files, and any
+  completing `/next-plan` Plan's repo-relative path.
 - `Fixed decisions` — prior reviewer or user decisions to preserve.
-- `Evidence` — direct finding evidence, originating step/unmet criterion, and
-  residuals, or the standing-landing, `/save-plan`, or Review and resolve
-  correctness wrap-up evidence in [`references/worker.md`](references/worker.md)
-  `## Rules`.
-- `Session provenance` — supplied only for a tooling-friction follow-up; an
-  ordinary debt follow-up takes none. A `/next-plan` run sources the values per
+- `Evidence` — cite readable review outputs, diagnostic/measurement files, and
+  handoffs per `## Task brief`; keep disposition, proven root cause, originating
+  step/unmet criterion, residuals, and `/verify-external-claims` rows inline, or
+  supply the standing-landing, `/save-plan`, or Review and resolve correctness
+  wrap-up evidence in [`references/worker.md`](references/worker.md) `## Rules`.
+- `Session provenance` — tooling-friction follow-ups only (else `none`);
+  `/next-plan` runs source values per
   `.agents/skills/next-plan/references/follow-up-provenance.md`.
 
-The worker creates the Plan file with the repository-owned Plan-file writer
-script, so a brief must not name a writer.
+The worker uses the repository Plan-file writer script; omit any writer from the
+brief.
 
 ## Handoff
 

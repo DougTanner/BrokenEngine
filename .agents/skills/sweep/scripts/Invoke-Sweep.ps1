@@ -8,6 +8,10 @@
 # -Spec <path> -Model <slug> -Batch <name> runs one batch (resumable); -Unit <stem> runs one unit only.
 # -Throttle <n> sets how many units of a -Batch run execute in parallel (default 8).
 # -Spec <path> -Model <slug> -Close runs the stage close: Cleanup, Ordering, and the deferred-fixes ledger.
+# -Spec <path> -StaticChecks runs the static checks in-process against the session baseline and classifies every
+# failing row as repairable (owned solely by the sweep) or blocking (pre-sweep, unowned, incomplete/truncated,
+# pathless, or non-pass/fail status). Exits 0 on pass, 1 when all fail rows are repairable, and 2 on any blocking
+# row, non-pass/fail overall status, or setup/baseline refusal.
 # -Spec <path> -ReviewRound, once Status.txt reads CLOSE-DONE, writes the sweep's closed review round, the form the
 # .agents/scripts/Get-ChangeWorkflowSteps.ps1 header defines, and prints "round <n> closed: done". A first freeze
 # needs HEAD to be the sweep baseline and records it. A recovered freeze, when the chain's last round is a sweep round,
@@ -21,11 +25,20 @@ param(
 	[switch] $List,
 	[switch] $ListModels,
 	[switch] $Close,
+	[switch] $StaticChecks,
 	[switch] $ReviewRound,
 	[int] $Throttle = 8
 )
 
 $ErrorActionPreference = 'Stop'
+trap {
+	if ($StaticChecks)
+	{
+		[Console]::Error.WriteLine($_.Exception.Message)
+		exit 2
+	}
+	throw $_
+}
 Remove-Item Env:OPENAI_API_KEY -ErrorAction SilentlyContinue
 $rootRaw = git rev-parse --show-toplevel
 if ($LASTEXITCODE -ne 0) { throw "Failed to determine git repository root (git rev-parse --show-toplevel exited $LASTEXITCODE)" }
@@ -322,6 +335,174 @@ function Assert-SweepHead([string] $Baseline, [switch] $Descendant)
 	}
 }
 
+# Verifies every discovered private clone has a valid recorded sweep baseline matching (or with -AllowDescendant,
+# an ancestor of) both HEAD and merge-base(HEAD, @{upstream}), and rejects stale Private: entries.
+function Assert-SweepPrivateBaselines([pscustomobject] $BaselineInfo, [switch] $AllowDescendant)
+{
+	$discoveredPrivateNames = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+	foreach ($repo in $privateRepos)
+	{
+		[void]$discoveredPrivateNames.Add($repo.Name)
+		$repoHeadRaw = git -C $repo.Root rev-parse --verify --quiet 'HEAD^{commit}'
+		if ($LASTEXITCODE -ne 0 -or -not $repoHeadRaw) { throw "The private project repository '$($repo.Name)' at '$($repo.Root)' has no initial commit (unborn HEAD)." }
+		$repoHead = $repoHeadRaw.Trim()
+		if (-not $BaselineInfo.Private.ContainsKey($repo.Name))
+		{
+			throw "Temp/Sweep/Baseline.txt is missing a baseline for private project '$($repo.Name)'; cannot validate an unbaselined private clone"
+		}
+		$recordedPrivateBaseline = $BaselineInfo.Private[$repo.Name]
+		$repoMergeBaseRaw = git -C $repo.Root merge-base HEAD '@{upstream}'
+		if ($LASTEXITCODE -ne 0 -or -not $repoMergeBaseRaw) { throw "Failed to find merge-base(HEAD, @{upstream}) in private project '$($repo.Name)' (git merge-base exited $LASTEXITCODE)" }
+		$repoMergeBase = $repoMergeBaseRaw.Trim()
+		if ($AllowDescendant)
+		{
+			git -C $repo.Root merge-base --is-ancestor $recordedPrivateBaseline $repoHead
+			if ($LASTEXITCODE -ne 0) { throw "Temp/Sweep/Baseline.txt belongs to commit $recordedPrivateBaseline in private project '$($repo.Name)' (HEAD is $repoHead); delete Temp/Sweep before starting a new sweep" }
+			git -C $repo.Root merge-base --is-ancestor $recordedPrivateBaseline $repoMergeBase
+			if ($LASTEXITCODE -ne 0) { throw "private project '$($repo.Name)' sweep baseline $recordedPrivateBaseline is not an ancestor of merge-base(HEAD, @{upstream}) $repoMergeBase" }
+		}
+		else
+		{
+			if ($repoHead -cne $recordedPrivateBaseline) { throw "Temp/Sweep/Baseline.txt belongs to commit $recordedPrivateBaseline in private project '$($repo.Name)' (HEAD is $repoHead); delete Temp/Sweep before starting a new sweep" }
+			if ($recordedPrivateBaseline -cne $repoMergeBase) { throw "private project '$($repo.Name)' sweep baseline $recordedPrivateBaseline does not match merge-base(HEAD, @{upstream}) $repoMergeBase; unreviewed commits ahead of upstream cannot receive sweep coverage" }
+		}
+	}
+	foreach ($repoName in $BaselineInfo.Private.get_Keys())
+	{
+		if (-not $discoveredPrivateNames.Contains($repoName))
+		{
+			throw "Temp/Sweep/Baseline.txt records private project '$repoName', which is not present; delete Temp/Sweep before starting a new sweep"
+		}
+	}
+}
+
+function Get-SweepFieldValue([object] $Obj, [string] $Name)
+{
+	if ($null -eq $Obj) { return $null }
+	if ($Obj -is [Collections.IDictionary])
+	{
+		if ($Obj.Contains($Name)) { return $Obj[$Name] }
+		return $null
+	}
+	$prop = $Obj.PSObject.Properties[$Name]
+	if ($null -ne $prop) { return $prop.Value }
+	return $null
+}
+
+function Resolve-SweepStaticCheckClassification([pscustomobject] $Result, [Collections.Generic.HashSet[string]] $SweepOwnedPaths, [Collections.Generic.HashSet[string]] $PreSweepPaths)
+{
+	$lines = [Collections.Generic.List[string]]::new()
+	$hasBlocking = $false
+	$failRowCount = 0
+
+	foreach ($row in @($Result.triggeredChecks))
+	{
+		if ($row.status -ceq 'pass') { continue }
+		if ($row.status -cne 'fail')
+		{
+			$lines.Add("blocking $($row.name): status=$($row.status)")
+			$hasBlocking = $true
+			continue
+		}
+		$failRowCount++
+		$reasons = [Collections.Generic.List[string]]::new()
+		$reasonSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+		$addReason = {
+			param([string] $Reason)
+			if ($reasonSet.Add($Reason)) { $reasons.Add($Reason) }
+		}
+		$extractedPaths = [Collections.Generic.List[string]]::new()
+		$seenPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+		$addPath = {
+			param([object] $Raw, [ref] $ItemPathCount)
+			if ($Raw -is [string] -and -not [string]::IsNullOrWhiteSpace($Raw))
+			{
+				$norm = ($Raw.Trim() -replace '\\', '/') -replace '^\./', ''
+				if (-not [string]::IsNullOrEmpty($norm))
+				{
+					$ItemPathCount.Value++
+					if ($seenPaths.Add($norm)) { $extractedPaths.Add($norm) }
+				}
+			}
+		}
+
+		if ($null -eq $row.detail)
+		{
+			& $addReason 'missing detail'
+		}
+		else
+		{
+			$omitted = Get-SweepFieldValue $row.detail 'violationOmittedCount'
+			if ($null -ne $omitted -and ([int] $omitted) -gt 0)
+			{
+				& $addReason "omitted violations ($omitted)"
+			}
+			$rawFailures = Get-SweepFieldValue $row.detail 'failures'
+			$failureList = @(if ($null -ne $rawFailures) { $rawFailures })
+			if ($failureList.Count -eq 0)
+			{
+				& $addReason 'no failure list'
+			}
+			else
+			{
+				foreach ($failure in $failureList)
+				{
+					$itemPathCount = 0
+					& $addPath (Get-SweepFieldValue $failure 'path') ([ref] $itemPathCount)
+					& $addPath (Get-SweepFieldValue $failure 'pairPath') ([ref] $itemPathCount)
+					if ((Get-SweepFieldValue $failure 'pairPathTruncated') -eq $true)
+					{
+						& $addReason 'truncated pairPath'
+					}
+					& $addPath (Get-SweepFieldValue $failure 'reference') ([ref] $itemPathCount)
+					$mismatched = Get-SweepFieldValue $failure 'mismatched'
+					if ($null -ne $mismatched)
+					{
+						foreach ($mPath in @($mismatched))
+						{
+							& $addPath $mPath ([ref] $itemPathCount)
+						}
+					}
+					if ($itemPathCount -eq 0)
+					{
+						& $addReason 'failure names no path'
+					}
+				}
+			}
+		}
+
+		$blockingItems = [Collections.Generic.List[string]]::new()
+		foreach ($p in $extractedPaths)
+		{
+			if ($PreSweepPaths.Contains($p)) { $blockingItems.Add($p) }
+			elseif (-not $SweepOwnedPaths.Contains($p)) { $blockingItems.Add($p) }
+		}
+		foreach ($r in $reasons) { $blockingItems.Add($r) }
+
+		if ($blockingItems.Count -gt 0)
+		{
+			$lines.Add("blocking $($row.name): $($blockingItems -join ', ')")
+			$hasBlocking = $true
+		}
+		else
+		{
+			$lines.Add("repairable $($row.name)")
+		}
+	}
+
+	if ($failRowCount -eq 0)
+	{
+		$lines.Add('blocking overall: no fail rows found')
+		$hasBlocking = $true
+	}
+
+	return [pscustomobject]@{
+		Lines = $lines.ToArray()
+		HasBlocking = $hasBlocking
+		ExitCode = if ($hasBlocking) { 2 } else { 1 }
+	}
+}
+
 if ($List)
 {
 	$order = @($ownBatchDirs -replace '/', '_')
@@ -361,41 +542,7 @@ if ($ReviewRound)
 		Assert-SweepHead $baseline
 		$roundBaseline = $baseline
 	}
-	$discoveredPrivateNames = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-	foreach ($repo in $privateRepos)
-	{
-		[void]$discoveredPrivateNames.Add($repo.Name)
-		$repoHeadRaw = git -C $repo.Root rev-parse --verify --quiet 'HEAD^{commit}'
-		if ($LASTEXITCODE -ne 0 -or -not $repoHeadRaw) { throw "The private project repository '$($repo.Name)' at '$($repo.Root)' has no initial commit (unborn HEAD)." }
-		$repoHead = $repoHeadRaw.Trim()
-		if (-not $baselineInfo.Private.ContainsKey($repo.Name))
-		{
-			throw "Temp/Sweep/Baseline.txt is missing a baseline for private project '$($repo.Name)'; cannot freeze a sweep review round for an unbaselined private clone"
-		}
-		$recordedPrivateBaseline = $baselineInfo.Private[$repo.Name]
-		$repoMergeBaseRaw = git -C $repo.Root merge-base HEAD '@{upstream}'
-		if ($LASTEXITCODE -ne 0 -or -not $repoMergeBaseRaw) { throw "Failed to find merge-base(HEAD, @{upstream}) in private project '$($repo.Name)' (git merge-base exited $LASTEXITCODE)" }
-		$repoMergeBase = $repoMergeBaseRaw.Trim()
-		if ($isRecoveredFreeze)
-		{
-			git -C $repo.Root merge-base --is-ancestor $recordedPrivateBaseline $repoHead
-			if ($LASTEXITCODE -ne 0) { throw "Temp/Sweep/Baseline.txt belongs to commit $recordedPrivateBaseline in private project '$($repo.Name)' (HEAD is $repoHead); delete Temp/Sweep before starting a new sweep" }
-			git -C $repo.Root merge-base --is-ancestor $recordedPrivateBaseline $repoMergeBase
-			if ($LASTEXITCODE -ne 0) { throw "a recovered freeze needs private project '$($repo.Name)' sweep baseline $recordedPrivateBaseline to be an ancestor of merge-base(HEAD, @{upstream}) $repoMergeBase" }
-		}
-		else
-		{
-			if ($repoHead -cne $recordedPrivateBaseline) { throw "Temp/Sweep/Baseline.txt belongs to commit $recordedPrivateBaseline in private project '$($repo.Name)' (HEAD is $repoHead); delete Temp/Sweep before starting a new sweep" }
-			if ($recordedPrivateBaseline -cne $repoMergeBase) { throw "private project '$($repo.Name)' sweep baseline $recordedPrivateBaseline does not match merge-base(HEAD, @{upstream}) $repoMergeBase; unreviewed commits ahead of upstream cannot receive sweep coverage" }
-		}
-	}
-	foreach ($repoName in $baselineInfo.Private.get_Keys())
-	{
-		if (-not $discoveredPrivateNames.Contains($repoName))
-		{
-			throw "Temp/Sweep/Baseline.txt records private project '$repoName', which is not present; delete Temp/Sweep before starting a new sweep"
-		}
-	}
+	Assert-SweepPrivateBaselines $baselineInfo -AllowDescendant:$isRecoveredFreeze
 	$deferredNorm = Get-SweepDeferredRelPath
 	$validLedgers = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
 	[void]$validLedgers.Add($deferredNorm)
@@ -466,6 +613,117 @@ if ($ReviewRound)
 	if (-not (Update-ReviewRoundRef $root $closeCommit $engineOld)) { throw 'refs/worktree/review-rounds moved; rerun -ReviewRound' }
 	"round $($chain.Number) closed: done"
 	return
+}
+
+if ($StaticChecks)
+{
+	if (-not (Test-Path -LiteralPath $baselineFile)) { throw 'no -Batch run has written Temp/Sweep/Baseline.txt' }
+	$baselineInfo = Read-SweepBaseline -SkipHead
+	$engineSweepBaseline = $baselineInfo.Engine
+	Assert-SweepHead $engineSweepBaseline -Descendant
+	Import-Module (Join-Path $root '.agents\scripts\AgentWorktreeSession.psm1') -Force
+	$sessionBaseline = (Get-AgentWorktreeSessionContext $root).Baseline
+	if ([string]::IsNullOrWhiteSpace($sessionBaseline)) { throw "Could not resolve session baseline for '$root'" }
+
+	$effectiveEngineSweepBaseline = $null
+	$hasEnginePreSweep = $false
+	if ($engineSweepBaseline -ceq $sessionBaseline)
+	{
+		$effectiveEngineSweepBaseline = $engineSweepBaseline
+		$hasEnginePreSweep = $false
+	}
+	else
+	{
+		git -C $root merge-base --is-ancestor $sessionBaseline $engineSweepBaseline
+		if ($LASTEXITCODE -eq 0)
+		{
+			$effectiveEngineSweepBaseline = $engineSweepBaseline
+			$hasEnginePreSweep = $true
+		}
+		else
+		{
+			git -C $root merge-base --is-ancestor $engineSweepBaseline $sessionBaseline
+			if ($LASTEXITCODE -eq 0)
+			{
+				$effectiveEngineSweepBaseline = $sessionBaseline
+				$hasEnginePreSweep = $false
+			}
+			else
+			{
+				throw "Cannot establish ancestry between session baseline $sessionBaseline and sweep baseline $engineSweepBaseline"
+			}
+		}
+	}
+
+	Assert-SweepPrivateBaselines $baselineInfo -AllowDescendant
+	Import-Module (Join-Path $root '.agents\scripts\StaticChecks.psm1') -Force
+	Import-Module (Join-Path $root '.agents\scripts\SessionChangeInventory.psm1') -Force
+
+	$result = Invoke-StaticChecks -RepositoryRoot $root -Baseline $sessionBaseline -IncludeUntracked
+	$utf8NoBom = [Text.UTF8Encoding]::new($false)
+	$writeStdout = {
+		param([string] $Text)
+		$stream = [Console]::OpenStandardOutput()
+		$bytes = $utf8NoBom.GetBytes($Text)
+		$stream.Write($bytes, 0, $bytes.Length)
+		$stream.Flush()
+	}
+
+	if ($result.status -ceq 'pass')
+	{
+		& $writeStdout (Format-StaticChecksOutput $result)
+		exit 0
+	}
+	if ($result.status -cne 'fail')
+	{
+		& $writeStdout ("blocking overall: status=$($result.status) code=$($result.code)`n" + (Format-StaticChecksOutput $result))
+		exit 2
+	}
+
+	$sweepInv = Get-SessionChangeInventory -RepositoryRoot $root -Baseline $effectiveEngineSweepBaseline -IncludeUntracked
+	if ($null -eq $sweepInv -or $sweepInv.status -cne 'pass')
+	{
+		$reason = if ($null -ne $sweepInv) { "$($sweepInv.code): $($sweepInv.message)" } else { 'no result returned' }
+		throw "Sweep-owned change inventory unavailable: $reason"
+	}
+	$sweepOwnedPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+	foreach ($entry in $sweepInv.entries)
+	{
+		if (-not [string]::IsNullOrEmpty($entry.path)) { [void]$sweepOwnedPaths.Add($entry.path) }
+		if (-not [string]::IsNullOrEmpty($entry.oldPath)) { [void]$sweepOwnedPaths.Add($entry.oldPath) }
+	}
+
+	$preSweepPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+	if ($hasEnginePreSweep)
+	{
+		$preInv = Get-SessionChangeInventory -RepositoryRoot $root -Baseline $sessionBaseline -Head $effectiveEngineSweepBaseline
+		if ($null -eq $preInv -or $preInv.status -cne 'pass')
+		{
+			$reason = if ($null -ne $preInv) { "$($preInv.code): $($preInv.message)" } else { 'no result returned' }
+			throw "Pre-sweep change inventory unavailable: $reason"
+		}
+		foreach ($entry in $preInv.entries)
+		{
+			$inPrivate = $false
+			foreach ($repo in $privateRepos)
+			{
+				if ((-not [string]::IsNullOrEmpty($entry.path) -and $entry.path.StartsWith($repo.Prefix, [StringComparison]::Ordinal)) -or
+					(-not [string]::IsNullOrEmpty($entry.oldPath) -and $entry.oldPath.StartsWith($repo.Prefix, [StringComparison]::Ordinal)))
+				{
+					$inPrivate = $true
+					break
+				}
+			}
+			if ($inPrivate) { continue }
+			if (-not [string]::IsNullOrEmpty($entry.path)) { [void]$preSweepPaths.Add($entry.path) }
+			if (-not [string]::IsNullOrEmpty($entry.oldPath)) { [void]$preSweepPaths.Add($entry.oldPath) }
+		}
+	}
+
+	$classification = Resolve-SweepStaticCheckClassification $result $sweepOwnedPaths $preSweepPaths
+	$prefixText = ($classification.Lines -join "`n") + "`n"
+	& $writeStdout ($prefixText + (Format-StaticChecksOutput $result))
+	exit $classification.ExitCode
 }
 
 if (-not $Model) { throw '-Model is required with -Batch and -Close' }

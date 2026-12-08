@@ -36,7 +36,7 @@ reads.
 
 Main runs this orchestration. Supply every child the authoritative shared task
 brief and the fixed scope/compatibility constraints. Supply the brief-writing
-`implementer` the system description (a document as its path); supply the
+`planner` the system description (a document as its path); supply the
 researcher and every planner the design brief as the brief file's path plus
 `##` selectors
 ([`../../references/subagent-handoff.md`](../../references/subagent-handoff.md)
@@ -47,10 +47,10 @@ worker.
 
 ### Establish the Design Brief
 
-1. Dispatch one `implementer` that receives the system description (a document
-   as its path) and any user answers already recorded. It inspects the
-   repository before main asks the user about gaps, records the items below, and
-   writes the brief to one gitignored `Temp/` file in the `Temp/` file form of
+1. Dispatch one `planner` that receives the system description (a document as
+   its path) and any user answers already recorded. It inspects the repository
+   before main asks the user about gaps, records the items below, and writes
+   the brief to one gitignored `Temp/` file in the `Temp/` file form of
    [`subagent-handoff.md`](../../references/subagent-handoff.md) `## Handoffs`:
 
    - problem, callers, operations, ownership, and existing interfaces;
@@ -65,12 +65,12 @@ worker.
    repository read, whether the requested system or a viable design could add a
    `Collection<T>` type or SOA member pointer. Done when the receipt has
    returned with each recorded item in the brief and sorted per step 2.
-2. Before returning, the same `implementer` sorts the recorded material, inside
-   the brief file, into essential invariants the repository actually requires
-   and accidental seams a current caller happens to expose, such as its
-   parameter shape or call order; a design may discard an accidental seam, so
-   never carry one forward as if it were a contract. Done when every recorded
-   item is sorted.
+2. Before returning, the same `planner` sorts the recorded material, inside the
+   brief file, into essential invariants the repository actually requires and
+   accidental seams a current caller happens to expose, such as its parameter
+   shape or call order; a design may discard an accidental seam, so never carry
+   one forward as if it were a contract. Done when every recorded item is
+   sorted.
 3. Ask the user about each gap the receipt names under `Residuals`, then pass
    the scope and compatibility constraints, plus each answer, to the researcher
    and every planner beside the brief path as fixed constraints. Done when those
@@ -170,10 +170,10 @@ its `##` selector under `Evidence`.
 
 `Changed files` and `Build required` are `none` for every worker because this
 workflow edits no tracked file and requires no build; the brief-writing
-`implementer` cites its one gitignored `Temp/` brief file under `Evidence`.
+`planner` cites its one gitignored `Temp/` brief file under `Evidence`.
 
 The researcher uses only the researcher extension; each step 9 planner uses
-only the planner extension; the brief-writing `implementer` and the step 12
+only the planner extension; the brief-writing `planner` and the step 12
 planner add none, and the step 12 planner cites its plan file under `Evidence`.
 Main consumes those child handoffs, then owns the comparison packet and
 user-facing decision below; that presentation is outside the child envelopes.
@@ -198,14 +198,14 @@ choose a public interface when multiple meaningfully different shapes remain.
 
 ## Rules
 
-- The manager, the brief-writing `implementer`, the researcher, and the planners
+- The manager, the brief-writing `planner`, the researcher, and the planners
   may inspect the repository, but they do not create, edit, or remove scratch
   source, build output, branches, or worktrees, and they do not compile
-  candidates. The four exceptions: the `implementer` writes its one gitignored
-  `Temp/` brief file, the researcher writes its one gitignored `Temp/`
-  pattern-evidence file, each step 9 planner writes its one gitignored `Temp/`
-  design file, and the step 12 planner writes its one gitignored `Temp/` plan
-  file.
+  candidates. The four exceptions: the brief-writing `planner` writes its one
+  gitignored `Temp/` brief file, the researcher writes its one gitignored
+  `Temp/` pattern-evidence file, each step 9 planner writes its one gitignored
+  `Temp/` design file, and the step 12 planner writes its one gitignored
+  `Temp/` plan file.
 - The workflow ends at the decision and plan gate; do not begin implementation
   from this skill. Follow `.agents/references/change-workflow.md` for
   delegation, plan, review, and landing mechanics rather than restating them

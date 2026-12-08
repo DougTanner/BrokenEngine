@@ -35,8 +35,8 @@ projects' warnings-as-errors settings, the rule set, or
 
 ```powershell
 # BrokenEngineSandbox client Release PREfast, then server Release PREfast.
-pwsh -NoProfile -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Client -Configuration Release -Prefast
-pwsh -NoProfile -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Server -Configuration Release -Prefast
+pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Client -Configuration Release -Prefast
+pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Server -Configuration Release -Prefast
 ```
 
 `EnableMicrosoftCodeAnalysis=true`, which `-Prefast` passes, is an extra safety

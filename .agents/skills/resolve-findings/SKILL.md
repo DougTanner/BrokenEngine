@@ -67,8 +67,6 @@ clause; the reasoning behind it follows the over-cap file rule in
   action.
 - `Affected-site triggers` — one row each: kind, symbol/pattern, and search
   scope; or `none found`.
-- `Propagation required` — `/update-affected-code` with the code scope, or
-  `N/A — no code changed`.
 - `External/API verification requests` — one row each: symbol/rule,
   proposition, dependent item, version/configuration, and candidate official
   source; or none.

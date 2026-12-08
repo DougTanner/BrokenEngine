@@ -57,7 +57,7 @@ Blocks scanned: <count>
 Each `Findings` row is one line on this form:
 
 ```text
-<ID> Medium|Low path:start-end — class: boilerplate | history | speculative | navigation | false | term | copied | dense — evidence — replacement: delete | <present-tense text> | route: /repo-code-review
+<ID> Medium|Low path:start-end — class: boilerplate | history | speculative | navigation | false | term | copied | dense — evidence — replacement: delete | <present-tense text> | route: /resolve-findings
 ```
 
 The evidence slot opens with the flagged block's current comment text in

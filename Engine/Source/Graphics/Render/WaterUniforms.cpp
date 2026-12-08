@@ -1,11 +1,11 @@
 #if defined(BT_CLIENT)
 
 #include "Graphics/CameraBase.h"
-#include "Ui/GraphicsQualityWrappersBase.h"
 #include "Ui/GraphicsSettingsWrappersBase.h"
 #include "Ui/HeightLerpWrapperQuartet.h"
 #include "Ui/WaterWrappersBase.h"
 #include "Render.h"
+#include "WaterUniformsInternal.h"
 
 namespace engine
 {
@@ -22,16 +22,6 @@ static void PopulateWaterSunsetFade(shaders::GlobalLayout& rGlobalLayout, float 
 		fSunsetFade = (fSunAngle - XM_PIDIV2) / (XM_PI - XM_PIDIV16 - XM_PIDIV2);
 	}
 	rGlobalLayout.water.fWaterDepthLookupTableSunsetFade = gWaterDepthLookupTableSunsetFadeIntensity.mfCurrent * std::pow(fSunsetFade, gWaterDepthLookupTableSunsetFadePower.mfCurrent);
-}
-
-bool WaterFoamActive()
-{
-	return gWaterFoamSystemEnabled.Get<bool>() && gWaterLevel.Get<int64_t>() > static_cast<int64_t>(GraphicsQualityLevel::kLow);
-}
-
-static float ComputeWaterFoamAltitudeBlend(float fCameraFraming)
-{
-	return engine::LerpAtHeight(fCameraFraming, gWaterFoamAltitudeBlendStart.mfCurrent, gWaterFoamAltitudeBlendEnd.mfCurrent, 0.0f, 1.0f);
 }
 
 static bool sbBeachClockInitialized = false;
@@ -374,160 +364,6 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 	++gPresentationContinuity.iPublishedFrames;
 }
 
-// End is the hard cutoff when Start >= End so foam generation never stays active at or above End.
-static float ComputeWaterFoamEmissionRate(float fCameraFraming)
-{
-	float fStart = gWaterFoamGenerationFadeStart.mfCurrent;
-	float fEnd = gWaterFoamGenerationFadeEnd.mfCurrent;
-	float fScale = 0.0f;
-	if (fCameraFraming < fEnd)
-	{
-		fScale = fStart < fEnd ? engine::LerpAtHeight(fCameraFraming, fStart, fEnd, 1.0f, 0.0f) : 1.0f;
-	}
-	float fAltitudeBlend = ComputeWaterFoamAltitudeBlend(fCameraFraming);
-	return std::lerp(gWaterFoamLowEmissionRate.mfCurrent, gWaterFoamHighEmissionRate.mfCurrent, fAltitudeBlend) * fScale;
-}
-
-constexpr float kfWaterFoamShrinkSettleSeconds = 0.2f;
-
-static void PopulateWaterFoam(shaders::GlobalLayout& rGlobalLayout, std::chrono::duration<double> elapsedTime)
-{
-	static bool sbInitialized = false;
-	static bool sbPreviousBeachEnabled = true;
-	static bool sbHistoryMayContainBeachFoam = false;
-	static RetainedAreaBasis sRetainedBasis {};
-	static XMFLOAT4 sf4PreviousArea {};
-	static float sfPreviousFullWidth = 0.0f;
-	static float sfActiveFraming = 0.0f;
-	static float sfLastRequiredFraming = 0.0f;
-	static float sfShrinkSettleSeconds = 0.0f;
-	static std::chrono::duration<double> sPreviousElapsedTime(0.0);
-	static std::chrono::steady_clock::time_point sPreviousUpdate {};
-
-	if (!WaterFoamActive())
-	{
-		rGlobalLayout.water.iWaterFoamEnabled = 0;
-		sbInitialized = false;
-		sbHistoryMayContainBeachFoam = false;
-		return;
-	}
-
-	std::chrono::steady_clock::time_point updateTime = std::chrono::steady_clock::now();
-	XMFLOAT2 f2Offset = sRetainedBasis.Advance(engine::gpCamera->mBasisCoordinate);
-	bool bBeachEnabled = !gWaterDisableBeachWaves.Get<bool>();
-	bool bBeachDisabledEdge = sbInitialized && sbPreviousBeachEnabled && !bBeachEnabled && sbHistoryMayContainBeachFoam;
-	bool bClockReset = sbInitialized && (sPreviousElapsedTime - elapsedTime) > kWaterFoamRewindThreshold;
-	bool bReset = !sbInitialized || gbWaterFoamReset || bClockReset || bBeachDisabledEdge;
-	// Wave elapsedTime follows simulation time; foam lifetime uses wall time across render gaps and holds while gameplay is paused.
-	float fWallDeltaTime = !bReset ? std::chrono::duration<float>(updateTime - sPreviousUpdate).count() : 0.0f;
-	float fDeltaTime = !gbGameplayPaused ? fWallDeltaTime : 0.0f;
-
-	float fRenderFraming = engine::gpCamera->RenderFraming();
-	const XMFLOAT4& rf4VisibleArea = engine::gpCamera->mf4RenderVisibleArea;
-	// Derive span from latched quad count and size so panning does not introduce floating-point
-	// cancellation jitter into fRequiredFraming.
-	const BufferManager::VisibleAreaMeshLod& rWaterLevelOfDetail = gpBufferManager->mpWaterMeshLods[engine::gpCamera->miVisibleAreaLevelOfDetail];
-	float fVisibleWidth = static_cast<float>(rWaterLevelOfDetail.iQuadCountX) * engine::gpCamera->mf2VisibleAreaQuadSize.x;
-	float fVisibleHeight = static_cast<float>(rWaterLevelOfDetail.iQuadCountY) * engine::gpCamera->mf2VisibleAreaQuadSize.y;
-	float fAspectRatio = gpSwapchainManager->mfAspectRatio;
-	float fReferenceHeight = 2.0f * std::tan(0.5f * XMConvertToRadians(CameraBase::kfFramingFieldOfView));
-	float fReferenceWidth = fReferenceHeight * fAspectRatio;
-	VkExtent3D vkFoamExtent = gpTextureManager->mRenderTargetTextures.mWaterFoamHistoryTexture.mInfo.vkExtent3D;
-	float fFoamWidth = static_cast<float>(vkFoamExtent.width);
-	float fFoamHeight = static_cast<float>(vkFoamExtent.height);
-	// Reserve two texels on each axis so floor-snapping in ComputeWorldSizedTexelArea keeps all four
-	// edges of rf4VisibleArea inside f4Area, independently of gExtraArea.
-	float fRequiredFraming = std::max(fVisibleWidth / (fReferenceWidth * (1.0f - 2.0f / fFoamWidth)), fVisibleHeight / (fReferenceHeight * (1.0f - 2.0f / fFoamHeight)));
-
-	// Expand immediately on zoom-out; hold active framing during zoom-in until framing settles to avoid per-frame resampling.
-	if (bReset)
-	{
-		sfActiveFraming = fRequiredFraming;
-		sfLastRequiredFraming = fRequiredFraming;
-		sfShrinkSettleSeconds = 0.0f;
-	}
-	else
-	{
-		if (fRequiredFraming >= sfActiveFraming)
-		{
-			sfActiveFraming = fRequiredFraming;
-			sfShrinkSettleSeconds = 0.0f;
-		}
-		else if (fRequiredFraming != sfLastRequiredFraming)
-		{
-			sfShrinkSettleSeconds = 0.0f;
-		}
-		else
-		{
-			sfShrinkSettleSeconds += fWallDeltaTime;
-			if (sfShrinkSettleSeconds >= kfWaterFoamShrinkSettleSeconds)
-			{
-				sfActiveFraming = fRequiredFraming;
-				sfShrinkSettleSeconds = 0.0f;
-			}
-		}
-		sfLastRequiredFraming = fRequiredFraming;
-	}
-
-	XMVECTOR vecVisibleCenter = XMVectorSet(0.5f * (rf4VisibleArea.x + rf4VisibleArea.z), 0.5f * (rf4VisibleArea.y + rf4VisibleArea.w), 0.0f, 1.0f);
-	WorldSizedTexelArea area = ComputeWorldSizedTexelArea(1.0f, sfActiveFraming, fFoamWidth, fFoamHeight, fAspectRatio, vecVisibleCenter);
-	XMFLOAT4 f4Area = area.f4Area;
-	XMFLOAT4 f4PreviousArea = sf4PreviousArea;
-	float fPreviousFullWidth = sfPreviousFullWidth;
-	if (bReset)
-	{
-		f4PreviousArea = f4Area;
-		fPreviousFullWidth = area.fFullWidth;
-	}
-	else
-	{
-		ShiftArea(f4PreviousArea, f2Offset);
-	}
-	float fAreaWidth = f4Area.z - f4Area.x;
-	float fAreaHeight = f4Area.y - f4Area.w;
-	float fPreviousAreaWidth = f4PreviousArea.z - f4PreviousArea.x;
-	float fPreviousAreaHeight = f4PreviousArea.y - f4PreviousArea.w;
-	float fFootprintRatio = area.fFullWidth / fPreviousFullWidth;
-	float fAltitudeBlend = ComputeWaterFoamAltitudeBlend(fRenderFraming);
-	float fJStart = std::lerp(gWaterFoamLowJStart.mfCurrent, gWaterFoamHighJStart.mfCurrent, fAltitudeBlend);
-	float fJFull = std::min(std::lerp(gWaterFoamLowJFull.mfCurrent, gWaterFoamHighJFull.mfCurrent, fAltitudeBlend), fJStart - 0.001f);
-	float fHalfLife = std::lerp(gWaterFoamLowHalfLife.mfCurrent, gWaterFoamHighHalfLife.mfCurrent, fAltitudeBlend);
-	rGlobalLayout.water.f4WaterFoamArea = f4Area;
-	rGlobalLayout.water.f4WaterFoamPreviousArea = f4PreviousArea;
-	rGlobalLayout.water.f2WaterFoamAreaSize.x = fAreaWidth;
-	rGlobalLayout.water.f2WaterFoamAreaSize.y = fAreaHeight;
-	rGlobalLayout.water.f2WaterFoamAreaInverseSize.x = 1.0f / fAreaWidth;
-	rGlobalLayout.water.f2WaterFoamAreaInverseSize.y = 1.0f / fAreaHeight;
-	rGlobalLayout.water.f2WaterFoamPreviousAreaInverseSize.x = 1.0f / fPreviousAreaWidth;
-	rGlobalLayout.water.f2WaterFoamPreviousAreaInverseSize.y = 1.0f / fPreviousAreaHeight;
-	float fEmissionRate = ComputeWaterFoamEmissionRate(fRenderFraming);
-	rGlobalLayout.water.fWaterFoamHistoryMip = fFootprintRatio > 1.0f ? std::log2(fFootprintRatio) : 0.0f;
-	rGlobalLayout.water.fWaterFoamEmissionRate = fEmissionRate;
-	rGlobalLayout.water.fWaterFoamJStart = fJStart;
-	rGlobalLayout.water.fWaterFoamJInverseRange = 1.0f / (fJStart - fJFull);
-	rGlobalLayout.water.fWaterFoamLowSpawnNoiseWeight = gWaterFoamLowSpawnNoiseAmount.mfCurrent * (1.0f - fAltitudeBlend);
-	rGlobalLayout.water.fWaterFoamHighSpawnNoiseWeight = (gWaterFoamHighSpawnNoiseAmount.mfCurrent + gWaterFoamHighStreakStrength.mfCurrent) * fAltitudeBlend;
-	rGlobalLayout.water.fWaterFoamDecayRate = std::log(2.0f) / fHalfLife;
-	rGlobalLayout.water.fWaterFoamDeltaTime = fDeltaTime;
-	rGlobalLayout.water.iWaterFoamReset = bReset ? 1 : 0;
-	rGlobalLayout.water.iWaterFoamEnabled = 1;
-	sf4PreviousArea = f4Area;
-	sfPreviousFullWidth = area.fFullWidth;
-	sPreviousElapsedTime = bReset ? elapsedTime : std::max(sPreviousElapsedTime, elapsedTime);
-	sPreviousUpdate = updateTime;
-	sbPreviousBeachEnabled = bBeachEnabled;
-	if (bReset)
-	{
-		sbHistoryMayContainBeachFoam = false;
-	}
-	else if (bBeachEnabled && gWaterBeachSurfFoamEmission.mfCurrent > 0.0f && fEmissionRate > 0.0f && fDeltaTime > 0.0f)
-	{
-		sbHistoryMayContainBeachFoam = true;
-	}
-	sbInitialized = true;
-	gbWaterFoamReset = false;
-}
-
 // Each wave's k*A is Slope / sqrt(count), so Choppiness 1 sets the band's RMS of the summed Q*k*A terms to 0.4, below
 // the fold limit of 1. Amplitude publishes Slope only as the shader's band gate.
 constexpr float kfSteepnessPerChoppiness = std::numbers::sqrt2_v<float> / 2.5f;
@@ -536,17 +372,7 @@ constexpr float kfBeachOffshoreFadeMinimumWidthMeters = 1.0f;
 constexpr float kfBeachNoiseMaxGradientFactor = 1.5f * std::numbers::sqrt2_v<float>;
 constexpr float kfBeachBorderSlideSteepnessCap = 0.65f;
 
-struct BeachShoalingBounds
-{
-	float fWavenumberOffshore = 0.0f;
-	float fWavenumberDelta = 0.0f;
-	float fShoalDecay = 0.0f;
-	float fJitterAmplitude = 0.0f;
-	float fJitterMaxWavenumber = 0.0f;
-	float fMaxEffectiveWavelength = 0.0f;
-};
-
-static BeachShoalingBounds ComputeBeachShoalingBounds()
+BeachShoalingBounds ComputeBeachShoalingBounds()
 {
 	float fWavelengthOffshore = gWaterBeachWavelengthOffshore.mfCurrent;
 	float fWavelengthNearshore = std::min(gWaterBeachWavelengthNearshore.mfCurrent, fWavelengthOffshore);
@@ -572,7 +398,7 @@ static BeachShoalingBounds ComputeBeachShoalingBounds()
 	};
 }
 
-static float ComputeGerstnerBandSteepness(float fSlope, float fChoppiness)
+float ComputeGerstnerBandSteepness(float fSlope, float fChoppiness)
 {
 	return fSlope > 0.0f ? fChoppiness * kfSteepnessPerChoppiness / fSlope : 0.0f;
 }
@@ -586,7 +412,7 @@ void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAng
 	rGlobalLayout.water.fWaterDepthColorFeather = gWaterDepthColorFeather.mfCurrent;
 	rGlobalLayout.water.fWaterDepthColorFloor = gWaterDepthColorFloor.mfCurrent;
 	rGlobalLayout.water.fWaterUnderseaCompressionInverse = 1.0f / gWaterUnderseaCompression.mfCurrent; // TerrainElevation.frag undersea depth-curve exponent
-	rGlobalLayout.water.fWaterDepthReflectionFeatherInverse = 1.0f / (fDayPercent * gWaterDepthReflectionFeather.mfCurrent); // unguarded: night dayPercent=0 -> +inf absorbed by the shader clamp
+	rGlobalLayout.water.fWaterDepthReflectionFeatherInverse = 1.0f / std::max(fDayPercent * gWaterDepthReflectionFeather.mfCurrent, shaders::kfEpsilon); // Floor at kfEpsilon so fDayPercent == 0 stays finite and shoreline 0 elevation cannot produce NaN
 	rGlobalLayout.water.fWaterColorNoiseFrequency = gWaterColorNoiseFrequency.mfCurrent;
 
 	PopulateWaterSunsetFade(rGlobalLayout, fSunAngle);
@@ -659,243 +485,6 @@ void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAng
 
 	PopulateWaterFoam(rGlobalLayout, elapsedTime);
 	PopulateWaterReducedUv(rGlobalLayout, elapsedTime);
-}
-
-// Staging avoids slow reads from write-combined uniform memory. Band tunable changes rebuild direction,
-// wavenumber, CPU-only angular rate, raw amplitude in pf4WavesOne[i].z, and phase offset. Each populated
-// band updates reduced phase, Nyquist-filtered amplitude in pf4WavesTwo[i].y, and the foam compression
-// coefficient (steepness * wavenumber * raw amplitude) in pf4WavesOne[i].w per frame. WaterDisplacement.comp
-// reads pf4WavesOne[i].w for foam compression, and PopulateWaterFoam fades fWaterFoamEmissionRate with camera
-// height. Both arrays match shader capacity, and each copies to MainLayout in one memcpy that relies on
-// matching XMFLOAT4 and shaders::vec4 element layouts.
-struct GerstnerWaveBandStaging
-{
-	XMFLOAT4 pf4WavesOne[256];
-	XMFLOAT4 pf4WavesTwo[256];
-	float pfPhaseOffset[256] {};
-};
-
-// Consumed band tunables snapshot; inequality vs last frame triggers an invariant rebuild. iCount
-// defaults to -1 (never a resolved count) so the first real frame always rebuilds. Choppiness and
-// Wave Time Scale are deliberately absent: Choppiness publishes in Global and the time scale is read
-// per frame, as is the framing amplitude-fade scale.
-struct WaveBandTunables
-{
-	int64_t iCount = -1;
-	float fDirectionDegrees = 0.0f;
-	float fSpreadDegrees = 0.0f;
-	float fWavelengthShortest = 0.0f;
-	float fWavelengthLongest = 0.0f;
-	float fSlope = 0.0f;
-
-	bool operator==(const WaveBandTunables&) const = default;
-};
-
-static GerstnerWaveBandStaging sLowWaveStaging {};
-static WaveBandTunables sLowWaveTunables {};
-
-// Cached wave terms require fixed per-wave float expression order and RandomEngine consumption: two draws per wave, both
-// always taken.
-static void PopulateGerstnerBand(const WaveBandTunables& rTunables, WaveBandTunables& rCachedTunables, GerstnerWaveBandStaging& rStaging, shaders::vec4* pf4LayoutWavesOne, shaders::vec4* pf4LayoutWavesTwo, int32_t& riLayoutCount, float& rfLayoutAmplitudeScale, uint32_t uiSeed, double fWaveTime, double fWaveCameraX, double fWaveCameraY, float fAmplitudeScale, float fSteepness, bool bKeepUnfadedForFoam, float fQuadSize)
-{
-	if (fAmplitudeScale <= 0.0f && !bKeepUnfadedForFoam)
-	{
-		riLayoutCount = 0;
-		rfLayoutAmplitudeScale = 0.0f;
-		return;
-	}
-
-	int64_t iCount = rTunables.iCount;
-	if (rTunables != rCachedTunables)
-	{
-		rCachedTunables = rTunables;
-
-		// Wavelengths are geometric between Shortest and Longest, and dividing amplitude by sqrt(count) keeps the band's
-		// RMS slope independent of the count.
-		float fWavelengthShortest = rTunables.fWavelengthShortest;
-		float fWavelengthLongest = rTunables.fWavelengthLongest;
-		float fWavelengthRatio = fWavelengthLongest / fWavelengthShortest;
-		float fAmplitudeNumerator = rTunables.fSlope / std::sqrt(static_cast<float>(iCount));
-		common::RandomEngine randomEngine(uiSeed);
-		for (int64_t i = 0; i < iCount; ++i)
-		{
-			float fDirectionRandom = common::Random(randomEngine);
-			float fPhaseRandom = common::Random(randomEngine);
-
-			float fWavelength = fWavelengthShortest * std::pow(fWavelengthRatio, static_cast<float>(i) / static_cast<float>(iCount - 1));
-			float fWavenumber = XM_2PI / fWavelength;
-			rStaging.pf4WavesTwo[i].x = fWavenumber;
-
-			// Counter-clockwise from +x.
-			float fAngle = XMConvertToRadians(rTunables.fDirectionDegrees + rTunables.fSpreadDegrees * (2.0f * fDirectionRandom - 1.0f));
-			rStaging.pf4WavesOne[i].x = std::cos(fAngle);
-			rStaging.pf4WavesOne[i].y = std::sin(fAngle);
-			rStaging.pf4WavesOne[i].z = fAmplitudeNumerator / fWavenumber;
-
-			rStaging.pf4WavesTwo[i].z = std::sqrt(9.81f * fWavenumber);
-			rStaging.pfPhaseOffset[i] = XM_2PI * fPhaseRandom;
-		}
-	}
-
-	// The shader phase is k*dot(D, x) + w, so subtracting the time term makes waves travel along +D.
-	double fTimeScale = static_cast<double>(gWaterLowTimeScale.mfCurrent);
-	float fAliasWeightSum = 0.0f;
-	for (int64_t i = 0; i < iCount; ++i)
-	{
-		// A wave shorter than two grid quads aliases on the vertex grid and flickers as the quad size re-latches.
-		float fQuads = XM_2PI / (rStaging.pf4WavesTwo[i].x * fQuadSize);
-		float fAlias = std::clamp((fQuads - 2.0f) * 0.5f, 0.0f, 1.0f);
-		float fAliasWeight = fAlias * fAlias * (3.0f - 2.0f * fAlias);
-		fAliasWeightSum += fAliasWeight;
-		rStaging.pf4WavesTwo[i].y = rStaging.pf4WavesOne[i].z * fAliasWeight;
-		rStaging.pf4WavesOne[i].w = fSteepness * rStaging.pf4WavesTwo[i].x * rStaging.pf4WavesOne[i].z;
-		double fDirectionX = static_cast<double>(rStaging.pf4WavesOne[i].x);
-		double fDirectionY = static_cast<double>(rStaging.pf4WavesOne[i].y);
-		double fWavenumber = static_cast<double>(rStaging.pf4WavesTwo[i].x);
-		double fRate = static_cast<double>(rStaging.pf4WavesTwo[i].z);
-		double fPhaseOffset = static_cast<double>(rStaging.pfPhaseOffset[i]);
-		rStaging.pf4WavesTwo[i].w = static_cast<float>(std::fmod((fDirectionX * fWaveCameraX + fDirectionY * fWaveCameraY) * fWavenumber + fPhaseOffset - fRate * fTimeScale * fWaveTime, kfWaveTwoPi));
-	}
-
-	if (fAliasWeightSum <= 0.0f && !bKeepUnfadedForFoam)
-	{
-		riLayoutCount = 0;
-		rfLayoutAmplitudeScale = 0.0f;
-		return;
-	}
-
-	std::memcpy(pf4LayoutWavesOne, rStaging.pf4WavesOne, static_cast<size_t>(iCount) * sizeof(pf4LayoutWavesOne[0]));
-	std::memcpy(pf4LayoutWavesTwo, rStaging.pf4WavesTwo, static_cast<size_t>(iCount) * sizeof(pf4LayoutWavesTwo[0]));
-	riLayoutCount = static_cast<int32_t>(iCount);
-	rfLayoutAmplitudeScale = fAliasWeightSum > 0.0f && rTunables.fSlope > 0.0f ? fAmplitudeScale : 0.0f;
-}
-
-// Wave phase reduction uses the same elapsed time as RenderFrameGlobal. PopulateGerstnerBand publishes a zero
-// count when framing fully fades the low band (or every visual wave aliases out) and foam generation is inactive
-// or faded out, so WaterDisplacement.comp skips that band's Gerstner loop.
-static void PopulateWaves(int64_t iCommandBuffer, shaders::MainLayout& rMainLayout, double fCurrentTime, GraphicsQualityLevel eWaterLevel, int64_t iActiveQuadX, int64_t iActiveQuadY)
-{
-	if (eWaterLevel == GraphicsQualityLevel::kLow)
-	{
-		rMainLayout.iWaterLowCount = 0;
-		rMainLayout.fWaterLowAmplitudeScale = 0.0f;
-		rMainLayout.fWaterMediumAmplitudeScale = 0.0f;
-		rMainLayout.fWaterBeachAmplitudeScale = 0.0f;
-		rMainLayout.fWaterActiveQuadWavenumber = 0.0f;
-		rMainLayout.f2WaterBeachNormalHalfStepUv.x = 0.0f;
-		rMainLayout.f2WaterBeachNormalHalfStepUv.y = 0.0f;
-		rMainLayout.f2WaterBeachNormalSpanInverse.x = 0.0f;
-		rMainLayout.f2WaterBeachNormalSpanInverse.y = 0.0f;
-		WriteZeroWaterFftDispatches(iCommandBuffer);
-		return;
-	}
-
-	double fWaveTime = fCurrentTime;
-	XMFLOAT4A f4WaveCameraPosition {};
-	XMStoreFloat4A(&f4WaveCameraPosition, engine::gpCamera->mVecPosition);
-	// WaterDisplacement.comp adds dot(direction, worldPosition - waterOrigin) to this term, so the term must carry the
-	// absolute camera position for the wave phase to be continuous: reconstruct it as a double from the camera cell
-	// and the camera's local position, exactly as the reduced water origins do. CPU only — the uploaded phase is
-	// already reduced modulo 2*pi.
-	auto [fWaveCellX, fWaveCellY] = CellCenterOffsetDouble(kOriginCoordinate, engine::gpCamera->mBasisCoordinate);
-	double fWaveCameraX = fWaveCellX + static_cast<double>(f4WaveCameraPosition.x);
-	double fWaveCameraY = fWaveCellY + static_cast<double>(f4WaveCameraPosition.y);
-
-	// Camera framing scales geometric wave amplitudes using each stack's Start and End settings.
-	float fCameraFraming = engine::gpCamera->RenderFraming();
-	float fQuadSizeX = engine::gpCamera->mf2VisibleAreaQuadSize.x;
-	float fQuadSizeY = engine::gpCamera->mf2VisibleAreaQuadSize.y;
-	float fQuadSize = std::max(fQuadSizeX, fQuadSizeY);
-	float fQuadSizeInverse = 1.0f / fQuadSize;
-	rMainLayout.fWaterActiveQuadWavenumber = XM_2PI * fQuadSizeInverse;
-	rMainLayout.f2WaterBeachNormalHalfStepUv.x = 0.5f / static_cast<float>(iActiveQuadX);
-	rMainLayout.f2WaterBeachNormalHalfStepUv.y = 0.5f / static_cast<float>(iActiveQuadY);
-	rMainLayout.f2WaterBeachNormalSpanInverse.x = 1.0f / fQuadSizeX;
-	rMainLayout.f2WaterBeachNormalSpanInverse.y = 1.0f / fQuadSizeY;
-
-	float fBeachFadeStart = gWaterBeachAmplitudeFadeStart.mfCurrent;
-	float fBeachFadeEnd = gWaterBeachAmplitudeFadeEnd.mfCurrent;
-	float fBeachFramingFade = std::clamp((fBeachFadeEnd - fCameraFraming) / std::max(fBeachFadeEnd - fBeachFadeStart, 1.0e-3f), 0.0f, 1.0f);
-	BeachShoalingBounds beachBounds = ComputeBeachShoalingBounds();
-	float fBeachNyquistQuads = beachBounds.fMaxEffectiveWavelength * fQuadSizeInverse;
-	bool bBeachActive = !gWaterDisableBeachWaves.Get<bool>() && gWaterBeachWaveAmplitude.mfCurrent > 0.0f && fBeachFramingFade > 0.0f && fBeachNyquistQuads > 2.0f;
-	rMainLayout.fWaterBeachAmplitudeScale = bBeachActive ? fBeachFramingFade : 0.0f;
-	float fLowFadeStart = gWaterLowAmplitudeFadeStart.mfCurrent;
-	float fLowFadeEnd = gWaterLowAmplitudeFadeEnd.mfCurrent;
-	float fLowAmplitudeScale = std::clamp((fLowFadeEnd - fCameraFraming) / std::max(fLowFadeEnd - fLowFadeStart, 1.0e-3f), 0.0f, 1.0f);
-	float fMediumAmplitudeScale = WaterMediumAmplitudeFade(fCameraFraming);
-
-	bool bKeepUnfadedForFoam = WaterFoamActive() && ComputeWaterFoamEmissionRate(fCameraFraming) > 0.0f;
-
-	if (gWaterDisableLowWaves.Get<bool>())
-	{
-		rMainLayout.iWaterLowCount = 0;
-		rMainLayout.fWaterLowAmplitudeScale = 0.0f;
-	}
-	else
-	{
-		WaveBandTunables lowTunables {.iCount = gWaterLowCount.Get<int64_t>(), .fDirectionDegrees = gWaterLowDirectionDegrees.mfCurrent, .fSpreadDegrees = gWaterLowSpreadDegrees.mfCurrent, .fWavelengthShortest = gWaterLowWavelengthShortest.mfCurrent, .fWavelengthLongest = gWaterLowWavelengthLongest.mfCurrent, .fSlope = gWaterLowSlope.mfCurrent};
-		float fLowSteepness = ComputeGerstnerBandSteepness(lowTunables.fSlope, gWaterLowChoppiness.mfCurrent);
-		PopulateGerstnerBand(lowTunables, sLowWaveTunables, sLowWaveStaging, rMainLayout.pf4LowWavesOne, rMainLayout.pf4LowWavesTwo, rMainLayout.iWaterLowCount, rMainLayout.fWaterLowAmplitudeScale, 0, fWaveTime, fWaveCameraX, fWaveCameraY, fLowAmplitudeScale, fLowSteepness, bKeepUnfadedForFoam, fQuadSize);
-	}
-
-	PopulateWaterFft(iCommandBuffer, rMainLayout, fWaveCameraX, fWaveCameraY, fMediumAmplitudeScale, fQuadSize);
-}
-
-void ClearWaterMain(int64_t iCommandBuffer)
-{
-	shaders::MainLayout& rMainLayout = *reinterpret_cast<shaders::MainLayout*>(&gpBufferManager->mMainLayoutUniformBuffers.at(iCommandBuffer).mpMappedMemory[0]);
-	gpPipelineManager->mpPipelines[kPipelineWater].WriteIndirectBuffer(iCommandBuffer, 0);
-	gpPipelineManager->mpPipelines[kPipelineWaterDisplacement].WriteIndirectComputeBuffer(iCommandBuffer, 0, 0, 0);
-	WriteZeroWaterFftDispatches(iCommandBuffer);
-	rMainLayout.iWaterLowCount = 0;
-	rMainLayout.iWaterActiveQuadX = 0;
-	rMainLayout.iWaterActiveQuadY = 0;
-	rMainLayout.fWaterLowAmplitudeScale = 0.0f;
-	rMainLayout.fWaterMediumAmplitudeScale = 0.0f;
-	rMainLayout.fWaterBeachAmplitudeScale = 0.0f;
-	rMainLayout.fWaterActiveQuadWavenumber = 0.0f;
-	rMainLayout.f2WaterBeachNormalHalfStepUv.x = 0.0f;
-	rMainLayout.f2WaterBeachNormalHalfStepUv.y = 0.0f;
-	rMainLayout.f2WaterBeachNormalSpanInverse.x = 0.0f;
-	rMainLayout.f2WaterBeachNormalSpanInverse.y = 0.0f;
-}
-
-void RenderWaterMain(int64_t iCommandBuffer, std::chrono::duration<double> currentTime)
-{
-	shaders::MainLayout& rMainLayout = *reinterpret_cast<shaders::MainLayout*>(&gpBufferManager->mMainLayoutUniformBuffers.at(iCommandBuffer).mpMappedMemory[0]);
-	GraphicsQualityLevel eWaterLevel = static_cast<GraphicsQualityLevel>(std::clamp(gWaterLevel.Get<int64_t>(), 0i64, static_cast<int64_t>(GraphicsQualityLevel::kCount) - 1));
-
-	// Per-frame visible-area LOD draw params for water. The water pipeline binds a single concat
-	// mesh buffer holding all LODs; per-frame we tell vkCmdDrawIndexedIndirect which LOD's index
-	// range and vertex base to draw. engine::CameraBase computes miVisibleAreaLevelOfDetail from framing with 4×
-	// hysteresis bands; mesh density and snap-grid are in lockstep. Terrain draws via one
-	// vkCmdDrawIndexedIndirect per island template in CommandBufferRecordMain.cpp.
-	int64_t iLevelOfDetail = engine::gpCamera->miVisibleAreaLevelOfDetail;
-	const BufferManager::VisibleAreaMeshLod& rWaterLevelOfDetail = gpBufferManager->mpWaterMeshLods[iLevelOfDetail];
-	gpPipelineManager->mpPipelines[kPipelineWater].WriteIndirectBuffer(iCommandBuffer, 1, rWaterLevelOfDetail.iIndexCount, rWaterLevelOfDetail.iIndexOffset, rWaterLevelOfDetail.iVertexOffset);
-
-	// Active LOD's vertex-grid dims (iQuadCount* == iMeshX/Y - 1). Read by:
-	//   1) WaterDisplacement.comp — bounds-checks each thread, only writes the top-left rectangle.
-	//   2) Water.vert — scales f2InTexcoord to the matching texel index via texelFetch.
-	//   3) WaterFoam.comp — clamps native compression samples to the active grid.
-	// All consumers read the same values, including frames with no renderable camera cell.
-	rMainLayout.iWaterActiveQuadX = static_cast<int32_t>(rWaterLevelOfDetail.iQuadCountX);
-	rMainLayout.iWaterActiveQuadY = static_cast<int32_t>(rWaterLevelOfDetail.iQuadCountY);
-
-	// Low writes a zero dispatch because Water.vert also bypasses the displacement textures. Medium and High use
-	// one workgroup per kiComputeTileSize block over the active LOD sub-region, written per framebuffer to match
-	// RecordComputeIndirect's slot indexing.
-	if (eWaterLevel == GraphicsQualityLevel::kLow)
-	{
-		gpPipelineManager->mpPipelines[kPipelineWaterDisplacement].WriteIndirectComputeBuffer(iCommandBuffer, 0, 0, 0);
-	}
-	else
-	{
-		gpPipelineManager->mpPipelines[kPipelineWaterDisplacement].WriteIndirectComputeBuffer(iCommandBuffer, TileCount(rWaterLevelOfDetail.iQuadCountX + 1), TileCount(rWaterLevelOfDetail.iQuadCountY + 1), 1);
-	}
-
-	PopulateWaves(iCommandBuffer, rMainLayout, currentTime.count(), eWaterLevel, rWaterLevelOfDetail.iQuadCountX, rWaterLevelOfDetail.iQuadCountY);
 }
 
 } // namespace engine

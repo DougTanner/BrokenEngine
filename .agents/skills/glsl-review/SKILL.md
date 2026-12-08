@@ -35,7 +35,8 @@ authorizing user instructions, plus the execution card when one exists.
 
 The reviewer runs this region inventory, reviewing no `plan`-class entry
 whatever the brief names, on native and bridge runs (`-Head` for a committed
-head; `-UntrackedPath` or `-IncludeUntracked` from `Scope`):
+head; `-UntrackedPath`, `-IncludeUntracked`, and `-SinceLastRound` from
+`Scope`):
 
 ```powershell
 pwsh -NoProfile -NonInteractive -Command 'Import-Module ./.agents/scripts/SessionChangeInventory.psm1; Get-SessionChangeInventory -RepositoryRoot (Get-Location).Path -Baseline <baseline SHA> -Regions|Select-Object status,privateProjects,entries,regions|ConvertTo-Json -Depth 5'

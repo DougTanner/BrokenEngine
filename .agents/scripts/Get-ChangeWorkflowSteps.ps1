@@ -1,5 +1,5 @@
-# Prints the dispatches main owes in the Change Workflow Steps 4-8 (Implement and propagate through Verify the
-# acceptance table) once the implementation slices return, and drives their review rounds. This script owns that
+# Prints the dispatches main owes in the Change Workflow (Implement and propagate through Verify the acceptance table)
+# once the implementation slices return, and drives their review rounds. This script owns that
 # dispatch table: which row the tier, the landing state, the runner assignment, and the changed files trigger, its
 # role, scope, and order. The changed-file triggers themselves are owned by SessionChangeInventory.psm1
 # Get-RoutingTrigger, which this script calls in-process via Get-SessionChangeInventory; that module's
@@ -42,10 +42,11 @@
 # /coherence-review, /external-skill-creator (validate mode), /adversarial-review (Tier 3 with any other key's
 # trigger); acceptance /verify-acceptance. Each key k has a since point S_k: the snapshot of the last round whose close
 # gave k a result below High, where a sweep round counts for every key; else the session baseline. D(S_k) runs from
-# S_k to the new snapshot (to the working tree in a default run's preview) over the session paths, holding, even with
-# S_k's bytes, a session path that was not one at S_k or whose bytes at the session baseline differ from those at S_k's
-# Baseline (a sync took in a primary change to it), and a proven comment-text-only C++ or GLSL edit owes no code key
-# (SessionChangeInventory.psm1 -Since). k is owed when its Get-RoutingTrigger trigger fires on D(S_k) or its latest
+# S_k to the new snapshot (to the working tree in a default run's preview) over the session paths. It still includes,
+# even with S_k's bytes, any session path that was not a session path at S_k or whose bytes at the session baseline
+# differ from those at S_k's Baseline (a sync took in a primary change to it). A proven comment-text-only C++ or GLSL
+# edit owes no code key (SessionChangeInventory.psm1 -Since). k is owed when its Get-RoutingTrigger trigger fires on
+# D(S_k) or its latest
 # result is High or Critical (main's added /adversarial-review included), and, for every key but /verify-acceptance,
 # its trigger (for /adversarial-review, any other key's, at any tier) also fires on the session diff, so a review with
 # nothing of its file types left in the session change is never owed. With L the last round, in order:
@@ -60,17 +61,18 @@
 # At Tier 1 a rule 2-4 round whose keys hold /coherence-review and
 # none of /repo-code-review, /glsl-review, /comment-review is phase combined: one /coherence-review combined mode row,
 # key /coherence-review, carrying the owed /external-skill-creator and /progressive-disclosure-review and, without
-# -Landing, /verify-acceptance, all covered by its one result, beside an owed /adversarial-review. Every review row
-# prints its first-pass scope: an owed review re-reads the whole session change for its file types; the rules decide
-# only which keys are owed. Test-ReviewRoundCoverage refuses a landing candidate for which these rules, at the tier the
-# last non-sweep round recorded, owe a round, so a tier raised after the last round takes effect there at the next
+# -Landing, /verify-acceptance, all covered by its one result, beside an owed /adversarial-review. An owed
+# inventory-backed review row whose S_k equals L's snapshot appends "; -SinceLastRound" to its printed scope so re-owed
+# passes filter to files changed since L; first passes, non-inventory keys, and repeats after High/Critical or earlier
+# rounds print first-pass scope. Test-ReviewRoundCoverage refuses a landing candidate for which these rules, at the tier
+# the last non-sweep round recorded, owe a round, so a tier raised after the last round takes effect there at the next
 # -StartRound.
 #
 # Parameters:
 #   Default and -StartRound: -RepositoryRoot, -Baseline (passed to the inventory), -Tier (the change's risk tier),
 #     -Landing (the stage lands in this session; never the inventory's own -Landing mode), -HarnessChecks (latest
-#     card-emitting planner handoff reports Harness checks: yes: card Roles names runner and at least one non-deferred
-#     /agent-harness check remains on the card; or a -CloseRound rerun row added it for a harness-check remedy).
+#     card-emitting planner handoff reports Harness checks: yes: at least one active-stage /agent-harness check
+#     remains in card Acceptance checks; or a -CloseRound rerun row added it for a harness-check remedy).
 #     A default run writes no object or ref. With L open it prints L's rows; with a round owed on a session branch that
 #     lacks the primary tip, or whose private project clone lacks its upstream's advertised tip (read by git ls-remote), it
 #     prints only the sync row: an implementer runs Repair-SessionForkPoint.ps1 -Advance -Baseline <this -Baseline> and
@@ -115,12 +117,12 @@
 # unbroken run, which a done close or a change of the engine or a shared private project's Baseline ends, adding the
 # git diff range from the run's earliest round snapshot to this one, each shared private clone's snapshot pair, and
 # the instruction to undo or rework an earlier fix holding an item's site as conformance or return PLAN DELTA
-# REQUIRED: yes), /create-follow-up-plans for what the round's review handoffs report under Step 8 Leftovers (adding
-# diagnosis, user-chosen, or wrap-up deferrals and waiting for the diagnosis, escalation, or wrap-up row that prints,
-# plus accepted Medium findings that need a change when a check round's highest is Medium, regardless of Step 8
-# Leftovers; when a check round's highest is Medium or Low, accepted Low findings are neither fixed nor filed), and
-# main's rerun of the default run. The wrap-up row waits for the diagnosis or escalation row, and /resolve-findings and
-# the rerun wait for it.
+# REQUIRED: yes), /create-follow-up-plans for what the round's review handoffs report under Verify the acceptance table
+# Leftovers (adding diagnosis, user-chosen, or wrap-up deferrals and waiting for the diagnosis, escalation, or wrap-up
+# row that prints, plus accepted Medium findings that need a change when a check round's highest is Medium, as Review
+# and resolve correctness separable deferrals; when a check round's highest is Medium or Low, accepted Low findings are
+# neither fixed nor filed), and main's rerun of the default run. The wrap-up row waits for the diagnosis or escalation
+# row, and /resolve-findings and the rerun wait for it.
 # Headings group rows by workflow stage, and absent predecessors are omitted.
 #
 # Exit codes:
@@ -193,6 +195,13 @@ $reviewRows = [ordered]@{
 	'/progressive-disclosure-review' = @{ Step = $cleanup; Role = 'fresh reviewer'; Mode = ''; First = 'changed instruction docs' }
 	'/verify-acceptance' = @{ Step = $acceptance; Role = 'fresh read-only reviewer'; Mode = ''; First = "this stage's acceptance table" }
 }
+$inventoryReviewKeys = @(
+	'/repo-code-review'
+	'/glsl-review'
+	'/coherence-review'
+	'/progressive-disclosure-review'
+	'/adversarial-review'
+)
 $carriedLabels = @{
 	'/external-skill-creator' = '/external-skill-creator validate mode'
 	'/progressive-disclosure-review' = '/progressive-disclosure-review'
@@ -270,6 +279,7 @@ function Get-RoundLines([object] $Plan, [string] $Snapshot, [object[]] $PrivateP
 	foreach ($key in $printed) {
 		$row = $reviewRows[$key]
 		$scope = $row.First
+		if ($Plan.IncrementalKeys -ccontains $key -and $inventoryReviewKeys -ccontains $key) { $scope += '; -SinceLastRound' }
 		$mode = $row.Mode
 		if ($key -ceq '/repo-code-review' -and $Plan.OverEngineering) { $scope += "; its implementation handoff is the validator's, or the finder's when the validator is skipped" }
 		if ($key -ceq '/coherence-review' -and $Plan.Phase -ceq 'combined') {
@@ -284,14 +294,18 @@ function Get-RoundLines([object] $Plan, [string] $Snapshot, [object[]] $PrivateP
 	$template = (@($printed) | ForEach-Object { "$_=<severity>" }) -join ','
 	$table.Add(@{ Step = $review; When = $true; Role = 'main'; Name = '-CloseRound'; Mode = ''; After = [string[]] $printed; Final = $true
 		Scope = "pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-ChangeWorkflowSteps.ps1 -RepositoryRoot . -CloseRound -Head $Snapshot -Results '$template'"
-		Tail = "; first wait for every printed review row's handoff (a running worker has none yet), replacing a worker only by " +
-			'.agents/references/subagent-reporting.md ## Whether a worker is still running, and interruption, and decide every finding of ' +
-			'this -Head, user questions and /verify-external-claims verdicts included; a BLOCKED review, or one whose Residuals name an ' +
-			"incomplete trace, has no result yet: get a BLOCKED review's missing evidence by the subagent-reporting.md ## Handoffs Status " +
-			'route, then dispatch that review again at this -Head, dispatch an incomplete-trace review again at this -Head, and fill ' +
-			'-Results only once every printed review has a finished handoff; ' +
-			'set each <severity> to the highest of none|Low|Medium|High|Critical among the findings main accepted, after regrading, from the PASS or NEEDS_ACTION handoffs at this -Head for its key, or none when main accepted none; the handoff of a /adversarial-review main added at this -Head is one of them: wait for it, and append ,/adversarial-review=<severity> to the quoted value when it lacks that key; ' +
-			'decide each finding from its returned row and the text or check output it cites (never running git diff or reading a saved diff file whole in main), delegating any git diff or saved diff file check still needed to a locator per .agents/references/change-workflow.md ### Resolving Ambiguity' })
+		Tail = "; First wait for every printed review row's handoff (a running worker has none yet), replacing a worker only by " +
+			'.agents/references/subagent-reporting.md ## Whether a worker is still running, and interruption. ' +
+			'Decide every finding of this -Head, user questions and /verify-external-claims verdicts included. ' +
+			'A BLOCKED review, or one whose Residuals name an incomplete trace, has no result yet: ' +
+			"get a BLOCKED review's missing evidence by the subagent-reporting.md ## Handoffs Status route and dispatch it again at this -Head, " +
+			'dispatch an incomplete-trace review again at this -Head, and fill -Results only once every printed review has a finished handoff. ' +
+			'Set each <severity> to the highest of none|Low|Medium|High|Critical among the findings main accepted, after regrading, ' +
+			'from the PASS or NEEDS_ACTION handoffs at this -Head for its key, or none when main accepted none. ' +
+			'The handoff of a /adversarial-review main added at this -Head is one of them: ' +
+			'wait for it, and append ,/adversarial-review=<severity> to the quoted value when it lacks that key. ' +
+			'Decide each finding from its returned row and the text or check output it cites (never running git diff or reading a saved diff file whole in main), ' +
+			'delegating any git diff or saved diff file check still needed to a locator per .agents/references/change-workflow.md ### Resolving Ambiguity.' })
 	return Format-Rows ([object[]] $table.ToArray()) $Dispatch
 }
 
@@ -344,7 +358,7 @@ function Get-DiagnosisRow([string[]] $Keys, [int] $TriggerCount) {
 		return @{ Step = $review; When = $Keys.Count -gt 0; Role = 'main'; Name = 'user escalation'; Mode = ''; After = @()
 			Scope = "each key named here keeps getting an accepted Critical or High result after the fixes of its earlier rounds in the run: $($Keys -join ', '); " +
 				"diagnosis trigger #${TriggerCount}: ask the user, even under standing confirmation, how to proceed per .agents/references/change-workflow.md " +
-				"Step 6 before any further /resolve-findings; skipped once the user has answered for diagnosis trigger #$TriggerCount" }
+				"Review and resolve correctness before any further /resolve-findings; skipped once the user has answered for diagnosis trigger #$TriggerCount" }
 	}
 	$signal = if ($TriggerCount -ge 2) { "; diagnosis trigger #$TriggerCount (favor wrap-up)" } else { "; diagnosis trigger #$TriggerCount (assess deferrals)" }
 	return @{ Step = $review; When = $Keys.Count -gt 0; Role = 'implementer'; Name = '/external-diagnose-bug'; Mode = ''; After = @()
@@ -414,8 +428,8 @@ try {
 		$n = $round.Number
 		$except = 'except those the /create-follow-up-plans row files; no dispatch when none is left'
 		$fixScope = switch ($next) {
-			'repeat' { "every accepted finding of round $n, all four levels, that needs a change, $except" }
-			'check' { "every accepted finding of round $n that needs a change, once, for the check pass, $except" }
+			'repeat' { "one dispatch per disjoint file set covering every accepted finding of round $n, all four levels, that needs a change, $except" }
+			'check' { "one dispatch per disjoint file set covering every accepted finding of round $n that needs a change, once, for the check pass, $except" }
 			default { $null }
 		}
 		if ($null -ne $fixScope) {
@@ -489,15 +503,15 @@ try {
 		}
 		catch { $contextTokens = $null }
 		$wrapUp = $null -ne $contextTokens -and $contextTokens -ge $wrapUpContextTokens
-		$fileScope = "whatever round $n's review handoffs report that .agents/references/change-workflow.md Step 8 Leftovers sends to /create-follow-up-plans"
-		if ($round.Kind -ceq 'check' -and $highest -ceq 'Medium') { $fileScope = "round $n's accepted Medium findings that need a change (filed regardless of Step 8 Leftovers), plus $fileScope" }
+		$fileScope = "whatever round $n's review handoffs report that .agents/references/change-workflow.md Verify the acceptance table Leftovers sends to /create-follow-up-plans"
+		if ($round.Kind -ceq 'check' -and $highest -ceq 'Medium') { $fileScope = "round $n's accepted Medium findings that need a change (filed as Review and resolve correctness separable deferrals), plus $fileScope" }
 		$diagnosisRow = Get-DiagnosisRow $postCloseState.DiagnosisKeys $postCloseState.DiagnosisTriggers
 		if ($diagnosisRow.When) { $fileScope += $(if ($diagnosisRow.Role -ceq 'main') { ', plus the deferrals the user chooses' } else { ', plus diagnosis deferrals' }) }
 		if ($wrapUp) { $fileScope += ', plus the findings main defers on the context wrap-up' }
 		$fileScope += '; skipped when none'
 		$wrapUpRow = @{ Step = $review; When = $wrapUp; Role = 'main'; Name = 'context wrap-up'; Mode = ''; After = @($diagnosisRow.Name)
 			Scope = "main's context is $contextTokens tokens, at or above the $wrapUpContextTokens-token budget (favor wrap-up): decide per " +
-				'.agents/references/change-workflow.md Step 6 before any further /resolve-findings' }
+				'.agents/references/change-workflow.md Review and resolve correctness before any further /resolve-findings' }
 		if ($round.Kind -ceq 'check' -and $highest -cin @('Medium', 'Low')) { $fileScope += '; accepted Low findings are neither fixed nor filed' }
 		$fileScope += '; read only /create-follow-up-plans ## Inputs for the brief; the worker applies ## When to use'
 		$lines = [Collections.Generic.List[string]]::new()

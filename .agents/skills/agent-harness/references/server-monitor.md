@@ -518,7 +518,7 @@ monitor in a separate call using the same identity. Save both images and the
 helper's output and exit code:
 
 ```powershell
-pwsh -NoProfile -File .\Temp\Capture-ServerMonitor.ps1 -MonitorPid <retained PID> -MonitorStartTimeUtc '<retained startTimeUtc>' -Target Profile -BeforeCapturePath '<fresh absolute before path>' -AfterCapturePath '<fresh absolute after path>'
+pwsh -NoProfile -NonInteractive -File .\Temp\Capture-ServerMonitor.ps1 -MonitorPid <retained PID> -MonitorStartTimeUtc '<retained startTimeUtc>' -Target Profile -BeforeCapturePath '<fresh absolute before path>' -AfterCapturePath '<fresh absolute after path>'
 ```
 
 ```powershell
@@ -542,7 +542,7 @@ try {
 	$null = $monitor.Handle
 	$started = $monitor.StartTime.ToUniversalTime().ToString('o')
 	"Monitor PID $($monitor.Id) started at $started"
-	pwsh -NoProfile -File .\Temp\Capture-ServerMonitor.ps1 -MonitorPid $monitor.Id -MonitorStartTimeUtc $started -Target Profile -BeforeCapturePath '<fresh absolute before path>' -AfterCapturePath '<fresh absolute after path>'
+	pwsh -NoProfile -NonInteractive -File .\Temp\Capture-ServerMonitor.ps1 -MonitorPid $monitor.Id -MonitorStartTimeUtc $started -Target Profile -BeforeCapturePath '<fresh absolute before path>' -AfterCapturePath '<fresh absolute after path>'
 	"Capture exit: $LASTEXITCODE"
 	if ($LASTEXITCODE -ne 0) { throw 'Monitor capture failed.' }
 } finally {

@@ -41,7 +41,7 @@
    (`../../add-collection-member/references/worker.md`)
    completely and treat its live-variant checklist as authoritative, and run
    the collection-layout auditor from the repository root as
-   `pwsh -NoProfile -File .agents/scripts/Invoke-CollectionLayoutCheck.ps1`.
+   `pwsh -NoProfile -NonInteractive -File .agents/scripts/Invoke-CollectionLayoutCheck.ps1`.
    Its sweeps, shell-specific invocation, exit codes, truncation, JSON shape,
    and blocking rule are in `../../../references/collection-layout-auditor.md`.
    Report an unresolved CRC, persistence, transfer, hydration, version, or
@@ -59,22 +59,9 @@
    runtime checks, domain review, and documentation sync to the manager. Done
    when the re-run searches leave no unhandled hit and those returns are in the
    handoff.
-8. When no inventory receipt is supplied, create `Temp/` if absent in its own
-   call, run below (pass `-Head <commit>` for a committed head and
-   `-IncludeUntracked` for owned untracked working-tree files), and require a
-   successful CLI exit. Done when a receipt is in hand:
-
-   ```powershell
-   pwsh -NoProfile -File .agents/scripts/Get-SessionChangeInventory.ps1 -RepositoryRoot '<root>' -Baseline <full baseline Git SHA> -OutputPath Temp/update-affected-code-inventory.json
-   ```
-
-9. Read `triggers.vcxprojCandidates` from the receipt and emit an
-   `/update-vcxproj` handoff for its owned rows (path and reason).
-   `/update-vcxproj` owns membership, filters, and exceptions; never open or
-   edit project XML. Done when emitted and no XML was opened.
 
 ## Rules
 
-- Run as one `implementer` over a fixed owned change set.
+- Operate over a fixed owned change set.
 - Propagate only edits forced by the approved behavior.
 - Do not delegate, refactor, clean up, update AGENTS.md, or edit project XML.

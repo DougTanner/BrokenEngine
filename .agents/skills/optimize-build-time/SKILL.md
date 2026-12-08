@@ -60,7 +60,7 @@ percent.
    `baseline/summary.json` exists from a `Measure-BuildTrace.ps1` exit 0, or
    the skill has stopped with a report.
    1. Warm up. First run
-      `pwsh -NoProfile -File .agents/skills/compile/scripts/Resolve-CompileContext.ps1`;
+      `pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Resolve-CompileContext.ps1`;
       it must report `dataBuildMode` `Shared`. When it reports `Local` in the
       baseline measure, rebase onto primary main and run it again; the after
       measure skips this rebase, which its uncommitted fixes would refuse or
@@ -94,7 +94,7 @@ percent.
       printed `code` and `message` and end.
 
       ```powershell
-      pwsh -NoProfile -File .agents/skills/optimize-build-time/scripts/Measure-BuildTrace.ps1 -Trace '<phase directory>/build.json' -BuildEnvelope '<envelope file>'
+      pwsh -NoProfile -NonInteractive -File .agents/skills/optimize-build-time/scripts/Measure-BuildTrace.ps1 -Trace '<phase directory>/build.json' -BuildEnvelope '<envelope file>'
       ```
 
 3. Dispatch one `researcher` with the `baseline/summary.json` path and the

@@ -44,7 +44,7 @@ Dispatched per the Codex-bridge rule in
    temporary-root overrides as the launch.
 
    ```powershell
-   pwsh -NoProfile -File .agents/scripts/Invoke-Codex.ps1 -CheckModels
+   pwsh -NoProfile -NonInteractive -File .agents/scripts/Invoke-Codex.ps1 -CheckModels
    ```
 
    For desktop commands, give the user the exact command with actual values.
@@ -95,7 +95,7 @@ Dispatched per the Codex-bridge rule in
    identity before retrying.
 
    ```powershell
-   pwsh -NoProfile -File .agents/scripts/Invoke-Codex.ps1 -Skill <skill> [-Mode <mode>] -Worktree '<worktree>' -PromptFile '<prompt>' [-SharedPromptFile '<shared>'] -OutFile '<out>' [-WaitBudgetSeconds <n>] [-NoRetry]
+   pwsh -NoProfile -NonInteractive -File .agents/scripts/Invoke-Codex.ps1 -Skill <skill> [-Mode <mode>] -Worktree '<worktree>' -PromptFile '<prompt>' [-SharedPromptFile '<shared>'] -OutFile '<out>' [-WaitBudgetSeconds <n>] [-NoRetry]
    ```
 
    `Invoke-Codex.ps1` `.NOTES` owns receipt, stdout, separator, and wait. Done
@@ -109,7 +109,7 @@ Dispatched per the Codex-bridge rule in
    stdout and exit code separately from the launch.
 
    ```powershell
-   pwsh -NoProfile -File .agents/scripts/Invoke-Codex.ps1 -Wait '<runId>'
+   pwsh -NoProfile -NonInteractive -File .agents/scripts/Invoke-Codex.ps1 -Wait '<runId>'
    ```
 
    Active runs can take several minutes; `Invoke-Codex.ps1` `.NOTES` owns the
@@ -129,11 +129,10 @@ Dispatched per the Codex-bridge rule in
   `Invoke-Codex.ps1`) when available. On a launcher exit refusing the brief
   (`Invoke-Codex.ps1` `.NOTES`), fix the brief and relaunch; fall back at once
   on any other non-retryable launcher exit, or when the records show the Codex
-  usage limit is used up (0% weekly remaining). Otherwise relaunch the
-  identical prompt with `-NoRetry` and a fresh `<out>` up to 2 more times (at
-  most four Codex attempts total), waiting 10 seconds before the first retry
-  and 60 seconds before the second using a timer, and fall back if the last
-  retry fails.
+  usage limit is used up. Otherwise relaunch the identical prompt with
+  `-NoRetry` and a fresh `<out>` up to 2 more times (at most four Codex
+  attempts total), waiting 10 seconds before the first retry and 60 seconds
+  before the second using a timer, and fall back if the last retry fails.
 - Fall back by dispatching a native `reviewer` whose prompt carries the
   launch's task brief text unchanged, joined from its files as
   `Invoke-Codex.ps1` `.NOTES` joins them, then send every later routed brief

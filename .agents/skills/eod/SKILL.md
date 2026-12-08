@@ -55,19 +55,14 @@ resumes the work.
    - `Baseline`, as the commit every recorded build and check ran against.
    - Each pending user question, verbatim.
    - The next action.
-6. When `Branch` starts with `claude/`, `codex/`, or `agy/`, take the client
-   name before `/` (`<client>`) and `Worktree` (`<path>`, doubling any
-   embedded apostrophe for the single-quoted argument) from step 4 to build the
-   resume command for PowerShell 7 at `PrimaryRoot`:
-
-   ```powershell
-   .\.agents\scripts\Start-AgentWorktreeSession.ps1 <client> -ReattachWorktree '<path>'
-   ```
-
-   For `claude/`, the wrapper adds `--resume` to pick this conversation; for
-   `codex/` and `agy/`, it starts a new conversation. Done when the command is
-   built, or `Branch` has none of those prefixes and the message will say no
-   reattach command applies.
+6. If `Branch` starts with `claude/`, `codex/`, or `agy/`, call
+   `Format-AgentWorktreeReattachCommand` (from
+   `./.agents/scripts/AgentWorktreeSession.psm1`) with that client, `Worktree`,
+   and `-Resume` from `$env:CLAUDE_CODE_SESSION_ID`, `$env:CODEX_THREAD_ID`, or
+   `$env:ANTIGRAVITY_CONVERSATION_ID` when set, for PowerShell 7 at
+   `PrimaryRoot`. Conversation note: `-Resume` resumes directly; otherwise
+   `claude/` opens the picker and `codex/` or `agy/` starts a new conversation.
+   Done when built, or no prefix matches.
 
 7. End the turn. Done when its final message names what stopped, step 5's
    landing outcome, uncommitted files, open builds or checks, pending questions,

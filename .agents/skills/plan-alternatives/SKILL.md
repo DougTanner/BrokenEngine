@@ -4,12 +4,11 @@ description: >-
   Explore materially different ways to make a change before its plan reviews:
   dispatch blind, one-shot `researcher` workers on fixed axes, compare their
   candidates against the drafted approach, and present every returned
-  candidate to the user. Use when the change adds new code or modifies
-  non-documentation behavior (/plan-simplicity-review `## When to use`
-  defines both), both at the Change Workflow Prepare and explore alternatives
-  step and from a /next-plan claim once the Plan is verified. A new
-  Collection, manager, or subsystem API routes to /external-design-interface
-  instead, and a saved but unclaimed Plan waits for its claim.
+  candidate to the user. Use for every Tier 2+ change, both at the Change
+  Workflow Prepare and explore alternatives step and from a /next-plan claim
+  once the Plan is verified. A new Collection, manager, or subsystem API routes
+  to /external-design-interface instead, and a saved but unclaimed Plan waits
+  for its claim.
 allowed-tools: [Read, Grep, Glob]
 ---
 
@@ -23,13 +22,10 @@ drafted approach.
 
 ## When to use
 
-- The Change Workflow Prepare and explore alternatives step, after
-  `/prepare-change` drafts the plan at Tier 2+ or after main fixes the intended
-  change at Tier 1, whenever the trigger in
-  [`../plan-simplicity-review/SKILL.md`](../plan-simplicity-review/SKILL.md)
-  `## When to use` fires.
-- From a `/next-plan` claim, after the preparation `planner` verifies the Plan
-  and before the Plan review reviewers, whenever that same trigger fires.
+- Every Tier 2+ change at the Change Workflow Prepare and explore alternatives
+  step, after `/prepare-change` drafts the plan; Tier 1 skips it.
+- Every Tier 2+ `/next-plan` claim, after the preparation `planner` verifies
+  the Plan and before the Plan review reviewers; Tier 1 claims skip it.
 - Not for a new Collection, manager, or subsystem API:
   `/external-design-interface` already produces three designs and replaces this
   skill for that case.
@@ -81,5 +77,3 @@ cap (no `Temp/` overflow).
   `## Task brief` — task-brief fields.
 - [`../../references/subagent-handoff.md`](../../references/subagent-handoff.md)
   — the shared handoff form.
-- [`../plan-simplicity-review/SKILL.md`](../plan-simplicity-review/SKILL.md) —
-  the trigger this skill shares.

@@ -66,7 +66,7 @@ result) and why it is good for the codebase (the problem it solves, and that it
 is a prerequisite when a later Plan needs it), using the `Approval summary`
 rule in [`next-plan/SKILL.md`](../skills/next-plan/SKILL.md)
 `### Implementation approval` when a card-emitting `planner` handoff returned
-one, or writing both from the request otherwise.
+one.
 
 Main then presents every returned candidate and every main-added option that
 applies beside the drafted approach per `### User Interaction`
@@ -112,18 +112,11 @@ Main then gives a recommendation and asks verbatim:
 > Which approach should this change use: the drafted plan as written, or one of
 > the other options above?
 
-The user picks at most one option or combination, and main takes it down the
-route that matches the change:
-
-- Tier-2+ change that is not a claimed Plan: the choice goes back to
-  `/prepare-change` as a fixed decision for a redraft, and the Plan review
-  reviews run on the redraft.
-- `/next-plan` claim: when the user chooses an alternative other than the
-  drafted plan, it goes back to `/prepare-change` (`mode: claimed-plan`) as a
-  fixed decision for a redraft before the Plan review reviews run on the
-  redrafted snapshot; keeping the drafted plan proceeds to Plan review on the
-  existing snapshot. A "do nothing" choice is a user-authorized Plan rejection
-  routed through [`next-plan/SKILL.md`](../skills/next-plan/SKILL.md)
-  `## Steps` step 10.
-- Tier 1: there is no plan file, so main adopts the chosen approach directly and
-  describes it in the report.
+The user picks at most one option or combination. Route any non-claim Tier-2+
+pick, or a non-drafted `/next-plan` pick (`mode: claimed-plan`), to Step 2
+`/prepare-change` (passing the pick in `Fixed decisions` only for that redraft)
+before Plan review; keeping the drafted `/next-plan` plan proceeds to Plan
+review on its snapshot, and "do nothing" is a user-authorized Plan rejection
+via [`next-plan/SKILL.md`](../skills/next-plan/SKILL.md) `## Steps` step 10.
+Omit the pick from Step 3 `/plan-audit` and `/plan-simplicity-review` briefs
+because the supplied snapshot already embodies the chosen approach.

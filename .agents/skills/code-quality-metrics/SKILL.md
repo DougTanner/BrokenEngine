@@ -60,16 +60,16 @@ turn a metric into a landing gate, person score, or automatic refactor
 instruction.
 
 A `Snapshot` that wrote the Phase-0 hints digest also returns, when the brief's
-`Required sections` name it, one `Phase-0 summary` section inline: the digest's
-`profile`; its `targetSelection` `kind`, `scope`, and `target` with the path
-count, never `paths`; its `coverage`; the target's and corpus's `verbosity` and
-`excessDecisions` values; each `hints` category's `total` and `emitted` counts;
-and the count of the full report's `current.skips` rows, with the rows under
-the overflow rule of
-[`subagent-handoff.md`](../../references/subagent-handoff.md) `## Handoffs`,
-citing the retained full report's `current.skips` under `Evidence` when they
-would reach the cap. The digest file, which holds `hints` and the path list,
-goes under `Evidence`.
+`Required sections` name it, one inline `Phase-0 summary` from the digest:
+`profile`; `targetSelection` `kind`, `scope`, and `target` (never `paths`);
+`coverage` (`targetCounts.supported` for target file count,
+`corpusCounts.omitted` for skip count); `metrics.targetMetrics` and
+`metrics.corpusMetrics` `verbosity` and `excessDecisions` values; each `hints`
+category's `total` and `emitted` counts; and the retained full report's
+`current.skips` rows under the overflow rule of
+[`subagent-handoff.md`](../../references/subagent-handoff.md) `## Handoffs`
+(citing `current.skips` under `Evidence` when they would reach the cap). The
+digest file, which holds `hints` and the path list, goes under `Evidence`.
 
 ## References
 

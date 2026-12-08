@@ -6,9 +6,12 @@ the handoff form live in [`../SKILL.md`](../SKILL.md).
 ## Steps
 
 1. Load the supplied snapshot bytes once and retain that immutable snapshot for
-   the whole review; ignore later edits. If an input `../SKILL.md`, `## Inputs`
-   lists is missing, stop and return `BLOCKED` naming the exact missing input.
-   Done when the plan text under review is fixed for the rest of the pass.
+   the whole review; ignore later edits. On a difference rerun, compute the
+   changed regions with `git diff --no-index -- <pre-write-in> <updated>` (exit
+   1 means differences) and bound the review to those changed regions, reading
+   the updated snapshot as context. If an input `../SKILL.md`, `## Inputs` lists
+   is missing, stop and return `BLOCKED` naming the exact missing input. Done
+   when the plan text under review is fixed for the rest of the pass.
 2. Map the review questions onto the plan's steps using the applicability rule
    below. Done when every plan step carries the set of questions that applies to
    it.

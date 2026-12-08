@@ -942,6 +942,9 @@
     <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderWaterLayout.h">
       <Filter>Engine\Data\Shaders</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\..\..\Engine\Source\Graphics\Render\WaterUniformsInternal.h">
+      <Filter>Engine\Graphics\Render</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\..\..\Engine\Source\File\FileManager.cpp">
@@ -1617,6 +1620,15 @@
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterFftUniforms.cpp">
       <Filter>Engine\Graphics\Render</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterMainUniforms.cpp">
+      <Filter>Engine\Graphics\Render</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterFoamUniforms.cpp">
+      <Filter>Engine\Graphics\Render</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\ShadowUniforms.cpp">
+      <Filter>Engine\Graphics\Render</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\..\..\Engine\Data\Shaders\Terrain\Terrain.frag">
@@ -1849,6 +1861,12 @@
     </None>
     <None Include="..\..\..\..\Engine\Data\Shaders\ShaderRandom.h">
       <Filter>Engine\Data\Shaders</Filter>
+    </None>
+    <None Include="..\..\..\..\Engine\Data\Shaders\Water\WaterFoamPresentation.h">
+      <Filter>Engine\Data\Shaders\Water</Filter>
+    </None>
+    <None Include="..\..\..\..\Engine\Data\Shaders\Terrain\TerrainMaterial.h">
+      <Filter>Engine\Data\Shaders\Terrain</Filter>
     </None>
   </ItemGroup>
 </Project>

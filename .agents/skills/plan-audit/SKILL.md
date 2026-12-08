@@ -15,7 +15,7 @@ allowed-tools: [Read, Grep, Glob, PowerShell]
 
 Audit a complete implementation plan against the current repository and return
 concrete findings and improvement suggestions for the manager to resolve —
-through `/external-grill-plan` for Tier 3, or directly with the user for Tier 2.
+through `/external-grill-plan` for Tier 3, or by the manager for Tier 2.
 
 ## When to use
 
@@ -42,10 +42,8 @@ through `/external-grill-plan` for Tier 3, or directly with the user for Tier 2.
 - Draft execution card for every Tier-2 and Tier-3 plan, carrying every field of
   the card template in
   [`../../references/execution-card.md`](../../references/execution-card.md)
-  `## Template`. Head it with the words `execution card`, in any casing, which
-  the citation check reads as the card's presence.
-- Approved execution card, superseding the draft above, and session baseline
-  only when the Change Workflow Approve and classify step triggers them.
+  `## Template`. Head it with `## Execution card` verbatim, which the citation
+  check reads as the card's presence.
 - User intent and applicable repository instructions
 - Relevant repository paths and every cited code region
 - Accumulated constraints or known residuals

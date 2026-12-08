@@ -46,9 +46,9 @@ when that window must be observed or clicked.
   that floor clamps up to it. An effective level above the requested one
   therefore means the lines below it are compiled out of that build, not
   filtered at runtime, and no runtime level emits them. A run that needs those
-  lines lowers that category's floor through a temporary verification edit
-  ([`.agents/references/change-workflow.md`](../../../references/change-workflow.md)
-  `#### Step 5 — Run targeted pre-review checks`).
+  lines lowers that category's floor through a temporary verification edit (the
+  Run targeted pre-review checks step in
+  [`.agents/references/change-workflow.md`](../../../references/change-workflow.md)).
 - `cell_coordinate_probe`:
   `{"coord":[q,r],"navigation"?:{"graphs":[g0,g1],"points":[[x0,y0],[x1,y1]]}}`.
   Both endpoints accept the coord-only form. Unknown top-level keys or a missing

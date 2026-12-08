@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""decode_gaea_err.py - Decode ERR lines in a Gaea 2 session log.
+"""decode_gaea_err.py - Decode ERR lines in a Gaea 2 or Gaea 3 session log.
 
-Gaea 2 writes load/build exceptions as base64-encoded payloads on `ERR` lines.
-Each payload is `<4-byte little-endian uncompressed length><gzip stream>`. The
+Gaea 2 and Gaea 3 write load/build exceptions as base64-encoded payloads on
+`ERR` lines (Gaea 3 also emits plain-text `[HH:MM:SS ERR]` lines).
+Each compressed payload is `<4-byte little-endian uncompressed length><gzip stream>`. The
 gzip footer (CRC32/ISIZE) is occasionally truncated or padded with junk, so we
 decompress the deflate body with negative wbits to skip the trailing checksum
 check entirely.
@@ -15,10 +16,10 @@ type, message, and the JSON path of the offending field, e.g.:
     Path 'Assets.$values[0].Terrain.Nodes.810.Library', line 1309, position 32.
 
 Usage:
-  decode_gaea_err.py --latest                # auto-find newest non-SWARM log
-  decode_gaea_err.py --latest-swarm          # auto-find newest SWARM log
-  decode_gaea_err.py --log <path>            # decode every ERR in a file
-  decode_gaea_err.py --blob <base64>         # decode one literal payload
+  decode_gaea_err.py --latest [--version 2|3]        # auto-find newest non-SWARM log
+  decode_gaea_err.py --latest-swarm [--version 2|3]  # auto-find newest SWARM log
+  decode_gaea_err.py --log <path>                    # decode every ERR in a file
+  decode_gaea_err.py --blob <base64>                 # decode one literal payload
 """
 
 import argparse
@@ -29,13 +30,18 @@ import re
 import sys
 import zlib
 
-LOG_DIR_DEFAULT = os.path.expandvars(r'%APPDATA%\QuadSpinner\Gaea\2.0\Logs')
+LOG_DIR_BY_VERSION = {
+    '2': os.path.expandvars(r'%APPDATA%\QuadSpinner\Gaea\2.0\Logs'),
+    '3': os.path.expandvars(r'%LOCALAPPDATA%\QuadSpinner\Gaea\3.0\Logs'),
+}
 
 
 def decode_blob(b64: str) -> str:
-    raw = base64.b64decode(b64)
+    raw = base64.b64decode(b64, validate=True)
     if len(raw) < 14:
         raise ValueError(f'blob too short ({len(raw)} bytes, need >= 14)')
+    if raw[4:6] != b'\x1f\x8b':
+        raise ValueError('missing gzip header magic')
     # bytes[0:4]  = uncompressed length, little-endian (unused; informational)
     # bytes[4:14] = gzip header (1f 8b 08 00 + 6 more)
     # bytes[14:]  = raw deflate stream
@@ -45,12 +51,16 @@ def decode_blob(b64: str) -> str:
     return out.decode('utf-8', errors='replace')
 
 
-def find_latest_log(log_dir: str, swarm: bool) -> str:
+def find_latest_log(log_dir: str, swarm: bool, version: str = '2') -> str:
     if not os.path.isdir(log_dir):
+        if version == '3':
+            hint = r'Gaea 3 logs live in Local\QuadSpinner\Gaea\3.0\Logs.'
+        else:
+            hint = r'Gaea 2 logs live in Roaming\QuadSpinner\Gaea\2.0\Logs (note: NOT Gaea\Logs — that is Gaea 1).'
         raise FileNotFoundError(
             f'Log dir not found: {log_dir}\n'
-            f'  Gaea 2 logs live in Roaming\\QuadSpinner\\Gaea\\2.0\\Logs (note: NOT Gaea\\Logs — that is Gaea 1).\n'
-            f'  If Gaea 2 has never been opened on this machine the directory will not exist.'
+            f'  {hint}\n'
+            f'  If Gaea {version} has never been opened on this machine the directory will not exist.'
         )
     paths = glob.glob(os.path.join(log_dir, '*.txt'))
     # Filenames seen in the wild: YYYY-MM-DD_..._SWARM.txt, CRASH_SWARM_YYYY-... .txt.
@@ -66,24 +76,31 @@ def find_latest_log(log_dir: str, swarm: bool) -> str:
 
 
 def iter_err_blobs(log_path: str):
-    """Yield (timestamp, blob_b64) for each ERR line in the log."""
+    """Yield (timestamp, payload, allow_plain) for each ERR line in the log."""
     with open(log_path, 'r', encoding='utf-8-sig', errors='replace') as f:
         for raw_line in f:
-            # Three log formats appear in the wild:
-            #   [HH:MM:SS] ERR <blob>                                  (bracketed; .txt session log)
+            # Four log formats appear in the wild:
+            #   [HH:MM:SS ERR] <blob-or-text>                          (Gaea 3 .txt session log)
+            #   [HH:MM:SS] ERR <blob>                                  (Gaea 2 bracketed .txt session log)
             #   HH:MM:SS ERR <blob>                                    (CRASH_SWARM_*.txt; no brackets)
             #   { "time": "HH:MM:SS.NNNN", "level": "ERROR", "data": "<blob>" }   (JSONL; older format)
+            m = re.match(r'\[([\d:.]+)\s+ERR\]\s+(.+)', raw_line)
+            if m:
+                payload = m.group(2).strip()
+                if payload:
+                    yield m.group(1), payload, True
+                continue
             m = re.match(r'\[([\d:.]+)\]\s+ERR\s+(\S+)', raw_line)
             if m:
-                yield m.group(1), m.group(2)
+                yield m.group(1), m.group(2), False
                 continue
             m = re.match(r'([\d:.]+)\s+ERR\s+(\S+)', raw_line)
             if m:
-                yield m.group(1), m.group(2)
+                yield m.group(1), m.group(2), False
                 continue
             m = re.search(r'"time"\s*:\s*"([\d:.]+)".*?"level"\s*:\s*"ERR(?:OR)?".*?"data"\s*:\s*"([^"]+)"', raw_line)
             if m:
-                yield m.group(1), m.group(2)
+                yield m.group(1), m.group(2), False
 
 
 def trim_for_display(text: str, full: bool) -> str:
@@ -107,9 +124,10 @@ def main():
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument('--latest', action='store_true', help='Decode the newest non-SWARM log in the default dir')
     src.add_argument('--latest-swarm', action='store_true', help='Decode the newest SWARM log')
-    src.add_argument('--log', help='Path to a specific Gaea 2 log file')
+    src.add_argument('--log', help='Path to a specific Gaea log file')
     src.add_argument('--blob', help='Literal base64 ERR payload to decode')
-    ap.add_argument('--log-dir', default=LOG_DIR_DEFAULT, help='Override log directory')
+    ap.add_argument('--version', choices=('2', '3'), default='2', help='Gaea major version for default log directory (default: 2)')
+    ap.add_argument('--log-dir', default=None, help='Override log directory')
     ap.add_argument('--full', action='store_true', help='Print the full stack trace (default: trim to exception line)')
     args = ap.parse_args()
 
@@ -117,22 +135,26 @@ def main():
         print(trim_for_display(decode_blob(args.blob), args.full))
         return
 
+    log_dir = args.log_dir if args.log_dir is not None else LOG_DIR_BY_VERSION[args.version]
     log_path = args.log
     if args.latest:
-        log_path = find_latest_log(args.log_dir, swarm=False)
+        log_path = find_latest_log(log_dir, swarm=False, version=args.version)
     elif args.latest_swarm:
-        log_path = find_latest_log(args.log_dir, swarm=True)
+        log_path = find_latest_log(log_dir, swarm=True, version=args.version)
     print(f'# Log: {log_path}', file=sys.stderr)
 
     n = 0
-    for ts, blob in iter_err_blobs(log_path):
+    for ts, payload, allow_plain in iter_err_blobs(log_path):
         if n > 0:
             print('---')
         print(f'# [{ts}]')
         try:
-            decoded = decode_blob(blob)
+            decoded = decode_blob(payload)
         except Exception as e:
-            print(f'<decode failed: {type(e).__name__}: {e}>')
+            if allow_plain:
+                print(payload)
+            else:
+                print(f'<decode failed: {type(e).__name__}: {e}>')
         else:
             print(trim_for_display(decoded, args.full))
         n += 1

@@ -36,8 +36,8 @@ or saved review outputs: under `Evidence`, cite snapshots/cards per
 `subagent-reporting.md` `## Task brief`, Plans by worktree-relative path +
 needed `##` selectors, and review outputs per `change-workflow.md`
 `### Subagents`; keep dispositions, results, verdicts (including validation),
-confirmations, newly found facts, new focus, post-plan deltas, and required
-fields inline. A reported failure, timeout, or comparison of two runs carries
+confirmations, newly found facts, new focus, and required fields inline.
+A reported failure, timeout, or comparison of two runs carries
 inline the observed value or verdict that settles it, such as the first failing
 assertion or diagnostic, the last step observed before a timeout, or the first
 differing value or an explicit match, with where it was observed: a `path:line`
@@ -127,11 +127,10 @@ plan review grades the consequence of the change the plan would make.
   `.agents/references/cpp-conventions.md` rule other than its reuse bullet or a
   GLSL layout or binding contract is broken, or an instruction or script rule
   makes an agent take a wrong action or cannot be followed as written.
-- `Medium` — words that do not match code (a comment class
-  `comment-classes.md` rates `Medium`, a stale `AGENTS.md`), a near-copy of an
-  existing helper under the `cpp-conventions.md` reuse bullet,
-  over-engineering or dead code left behind, or a progressive-disclosure
-  violation.
+- `Medium` — words that do not match code (a comment `/comment-review` grades
+  `Medium`, a stale `AGENTS.md`), a near-copy of an existing helper under the
+  `cpp-conventions.md` reuse bullet, over-engineering or dead code left
+  behind, or a progressive-disclosure violation.
 - `Low` — a nit: wording, size, or a naming preference.
 
 The step script's `-CloseRound` run prints what the round's highest level

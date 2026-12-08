@@ -57,11 +57,19 @@ and the handoff this run returns.
 
 ### Provision and claim
 
-5. Claim through `../scripts/Invoke-HarnessClaim.ps1`, run from the session
-   worktree root. Done when that single invocation has returned its JSON object:
+5. Before the claim, in its own shell call, create
+   `Temp/AgentHarnessEnvelopes/` if absent, create
+   `Temp/AgentHarnessEnvelopes/harness-<UTC yyyyMMddTHHmmssfffZ>-<PID>.md`
+   from that call's UTC time and `$PID`, and print that repo-relative path;
+   retain it literally (never rediscover by wildcard, PID, or timestamp).
+   Append each phase's raw JSON as fenced `json` blocks under unique `##`
+   headings (`## Claim`, `## Launch`, `## Setup and Driver`, `## Release`;
+   number repeats, e.g. `## Claim 2`). Claim from the worktree root using the
+   standalone capture pattern below (which preserves non-zero exits `1`/`2`
+   past `Add-Content`). Done when that call returns its JSON:
 
    ```powershell
-   pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Invoke-HarnessClaim.ps1 -RepositoryRoot '<absolute adopted worktree>' -Session '<short task label>' -Project '<Project>' -Owner '<owner token>'
+   pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-HarnessClaim.ps1 -RepositoryRoot '<absolute adopted worktree>' -Session '<short task label>' -Project '<Project>' -Owner '<owner token>' | Tee-Object -Variable out; $exitCode = $LASTEXITCODE; Add-Content -LiteralPath '<envelope path>' -Value (@('', '## Claim') + @(@($out) | ForEach-Object { '', '```json', "$_", '```' })); exit $exitCode
    ```
 
    - It takes the game project from `-Project`, the project step 3 named, and
@@ -141,11 +149,11 @@ and the handoff this run returns.
    the attempt ends or, for a result step 11 admits, routes to the takeover
    steps or, for `claim.wait-timeout`, step 5 is re-invoked.
 
-   - Exit `0` (`status` `pass`) supplies the `owner` token, the resolved
-     `agentHarness` path, and the `claim` record; retain those values outside
-     shell state and substitute them as literal `<owner token>` and
-     `<absolute AgentHarness path>` values in later calls, then report the claim
-     metadata verbatim.
+   - Exit `0` (`status` `pass`) supplies `owner`, `agentHarness`, and `claim`;
+     retain them outside shell state, substitute literal `<owner token>` and
+     `<absolute AgentHarness path>` in later calls, report the concise claim
+     status ([`../SKILL.md`](../SKILL.md) `## Handoff`) in `Decisive checks`,
+     and cite `## Claim` in `Evidence`.
    - Every result — pass, blocked, or error — carries `gameDataDirectory`, the
      data directory read from the Server build record, `null` when the claim
      ends before reading it; carries `project`, the derived game project,
@@ -243,24 +251,40 @@ and the handoff this run returns.
     nothing to validate or quit. Done when the old owner and every live listener
     are recorded.
 
-13. Resolve each `OwningProcess` through `Get-CimInstance Win32_Process` and
-    validate it against the requirements below. Done when every listener is
-    validated or the run returns `BLOCKED`.
+13. Build the expected server/client executable set beneath the reported owner
+    worktree and validate every process to shut down. Done when every step-12
+    listener is validated and every non-listening `--agent-port` process in
+    that set is recorded, or the run returns `BLOCKED`.
 
-    - Require its normalized `ExecutablePath` to equal the active project's
-      expected server/client executable (per its harness doc) beneath the
-      reported owner worktree.
-    - Require its `CommandLine` to contain the matching `--agent-port`.
-    - If listener identity, command line, or worktree cannot be proved, return
-      `BLOCKED`; do not stop it.
+    - Run `Import-Module ./.agents/scripts/AgentScriptCommon.psm1`, and require
+      `[IO.Path]::IsPathFullyQualified($ownerWorktree)` before
+      `Join-Path $ownerWorktree 'Projects'`. When that `Projects` directory
+      exists, enumerate every project from `Get-AgentGameProjects` and every
+      hub configuration (`Debug`, `Profile`, `Release`) via
+      `Get-AgentHarnessLaunchConfiguration`, passing each project's
+      `Projects\<Project>\Platforms\VisualStudio2026\Output\Data` path under
+      `$ownerWorktree` and skipping any result whose `Failure` is non-null.
+    - Resolve each step-12 `OwningProcess` via `Get-CimInstance Win32_Process`
+      and require its `Get-AgentCanonicalPath`-normalized `ExecutablePath` to
+      be in that set and its `CommandLine` to carry the matching
+      `--agent-port`. If any listener's identity, command line, or worktree
+      cannot be proved, return `BLOCKED` and do not stop it.
+    - Also scan `Get-CimInstance Win32_Process` for non-listening processes
+      whose canonicalized `ExecutablePath` is in that set and whose
+      `CommandLine` carries `--agent-port` (started but not yet listening, or
+      hung before listening).
 
-14. Send `quit` to every validated port with `--owner '<old owner token>'`, so
-    no stale process survives the ownership change. Wait only on the exact
-    validated listener PIDs. Done when every validated PID is gone.
+14. Send `quit` to every validated listening port with
+    `--owner '<old owner token>'`, then issue a bounded wait on those
+    quit-signaled listening PIDs only (not on non-listening PIDs). Done when
+    every validated PID is gone or ownership changed (`BLOCKED`).
 
-    - If a validated PID remains and the command could not connect, stop only
-      that exact PID with `Stop-Process -Id`; never use a process-name search or
-      broad kill.
+    - Before stopping any remaining validated listening PID (`quit` could not
+      connect or timed out) or any validated non-listening PID with
+      `Stop-Process -Id`, confirm via `lock status --key default` that `owner`
+      still equals `<old owner token>`; if it changed, stop nothing and return
+      `BLOCKED`. Stop only exact validated PIDs, never by process-name search
+      or broad kill.
 
 15. Conditionally steal with the recorded owner, passing the claim result's
     top-level `owner` and `session`. Done when the steal call has returned
@@ -338,7 +362,7 @@ and the handoff this run returns.
       the state path retained in step 20:
 
       ```powershell
-      pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Invoke-AgentHarnessProcessCheck.ps1 -Action Check -StatePath '<absolute process-check state path>'
+      pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-AgentHarnessProcessCheck.ps1 -Action Check -StatePath '<absolute process-check state path>'
       ```
 
     - Let the wait helpers run the checker with the `-ProcessCheckStatePath`
@@ -362,8 +386,8 @@ and the handoff this run returns.
       build other than `Debug`, matching the claim, the client-only switches
       only as step 18 states, and `-CrossMachine` only as
       `private-lan-firewall.md` states.
-    - Follow the host launch route in [`launch.md`](launch.md#launch)
-      `## Launch` until the role's launch JSON result is captured.
+    - Follow [`launch.md`](launch.md#launch) `## Launch` to capture the launch
+      JSON under `## Launch` in the envelope file (cited in `Evidence`).
     - It prints one compact `broken-engine-harness-launch/v1` JSON object with
       `status`, `code`, `message`, `role`, `port`, `project`,
       `gameDataDirectory`, `pid`, `startTimeUtc`, `tick`, and the
@@ -463,7 +487,7 @@ and the handoff this run returns.
     depend on islands and the helper is not run:
 
     ```powershell
-    pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Wait-IslandSceneReady.ps1 -AgentHarness '<absolute AgentHarness path>' -Owner '<owner token>' -ClientPort 27101 -TimeoutSeconds 120 -ArtifactPath '<absolute artifact path>' -ProcessCheckStatePath '<absolute process-check state path>'
+    pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Wait-IslandSceneReady.ps1 -AgentHarness '<absolute AgentHarness path>' -Owner '<owner token>' -ClientPort 27101 -TimeoutSeconds 120 -ArtifactPath '<absolute artifact path>' -ProcessCheckStatePath '<absolute process-check state path>'
     ```
 
     - Supply the exact literal `-AgentHarness '<absolute AgentHarness path>'`,
@@ -502,7 +526,7 @@ and the handoff this run returns.
       '{"cmd":"quit"}' | & '<absolute AgentHarness path>' --owner '<owner token>' --port <role port> --timeout-ms 3000 -
       Wait-Process -Id <retained role PID> -Timeout 60
       if (Get-Process -Id <retained role PID> -ErrorAction SilentlyContinue) { throw 'Role did not exit.' }
-      pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Invoke-AgentHarnessProcessCheck.ps1 -Action Check -StatePath '<absolute process-check state path>'
+      pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-AgentHarnessProcessCheck.ps1 -Action Check -StatePath '<absolute process-check state path>'
       ```
 
       `Wait-Process` reports a non-terminating error on timeout; the subsequent
@@ -657,9 +681,11 @@ and the handoff this run returns.
 
     - Exit `0` (`status` `pass`) means every PID in `processes` is absent and
       the lock was released; `../scripts/Invoke-HarnessRelease.ps1` owns which
-      roles `processes` lists. Report the payload's per-step outcomes
-      verbatim. A non-empty `crashFindings` means the run failed because a
-      registered role exited unexpectedly.
+      roles `processes` lists. Report the concise release status
+      ([`../SKILL.md`](../SKILL.md) `## Handoff`) in `Decisive checks`, and
+      cite `## Release` in `Evidence` when an envelope was initialized (step 46
+      recovery initializes none). A non-empty `crashFindings` means a
+      registered role exited unexpectedly and fails the run.
     - Exit `2` (`status` `blocked`, code `release.process-survived`) means a
       supplied PID is still alive and the claim stays held. Decide whether to
       retry through step 39 or escalate to the user.
@@ -681,12 +707,11 @@ and the handoff this run returns.
 
 Only release-only recovery ([`../SKILL.md`](../SKILL.md) `## When to use`)
 runs steps 43-46, after steps 1-2 in place of steps 3-42; every other run
-skips them. Step 45 runs steps 3-4 itself. Recovery frees only a lock whose
-canonicalized `worktree` matches the adopted worktree, whose `session` label
-is not `normal-launch`, and whose recorded agent CLI is absent, this run's
-own CLI, or ended — this session's stopped worker at any heartbeat age, so
-step 11's takeover rule does not apply. Any other holder is foreign and left
-untouched.
+skips them. Recovery frees only a lock whose canonicalized `worktree` matches
+the adopted worktree, whose `session` label is not `normal-launch`, and whose
+recorded agent CLI is absent, this run's own CLI, or ended — this session's
+stopped worker at any heartbeat age, so step 11's takeover rule does not
+apply. Any other holder is foreign and left untouched.
 
 43. Stop orphaned claim scripts before reading the lock record. Done when each
     stopped PID is reported as one `Decisive checks` row, or none existed:
@@ -723,20 +748,10 @@ untouched.
       `Residuals`.
 
 45. Shut down the stopped worker's game processes. Done when every validated
-    PID is gone, or step 13 has returned `BLOCKED` on an unprovable listener.
+    PID is gone, or step 13 or 14 has returned `BLOCKED`.
 
-    - Run steps 3-4 for the brief's game, and take the expected server and
-      client executable names for the brief's configuration from the hub's
-      Debug names, mapped to that configuration as the hub states.
-    - Run steps 12-14 with the record's `owner` as the old owner token,
-      whatever its heartbeat age.
-    - Beyond the step-12 listeners, also find each `Win32_Process` whose
-      normalized `ExecutablePath` is that expected server or client executable
-      inside the adopted worktree and whose `CommandLine` carries
-      `--agent-port`: a game process that started but is not yet listening, or
-      hung before listening, which step 12 cannot see and which blocks the next
-      launch. No quit reaches it, so after the step-14 quits wait on it with the
-      listener PIDs and stop it by exact PID under step 14's rule.
+    - Run steps 12-14 with the lock record's `owner` and `worktree`, whatever
+      its heartbeat age.
 
 46. Run `../scripts/Invoke-HarnessRelease.ps1` with only `-AgentHarness` and
     `-Owner`, using the executable from step 44 and the record's `owner`.
@@ -762,8 +777,10 @@ untouched.
       reorder, or substitute a scenario step. Step 37's hub recipe, step 38's
       evidence principles, and the capture and result-reading entries under
       `## Rules` govern only what a step leaves open.
-    - Record the evidence each observing step names as one `Decisive checks`
-      row.
+    - Append raw setup payloads, fixture parameters, and per-step
+      command/driver telemetry to `## Setup and Driver` in the envelope file
+      (cited in `Evidence`); record only the brief-named settling verdict/value
+      in each observing step's `Decisive checks` row.
     - At a branching step, take only the branch the brief states for the
       recorded observation. A criterion whose settling step is never reached
       because a stated branch ended the run or skipped it is `BLOCKED`, citing
@@ -793,7 +810,7 @@ untouched.
   placeholders into later calls.
 - A temporary-script contents block is written under
   `<absolute adopted worktree>\Temp` and then run by a separate self-contained
-  `pwsh -NoProfile -File '<absolute adopted worktree>\Temp\<driver filename>.ps1'`
+  `pwsh -NoProfile -NonInteractive -File '<absolute adopted worktree>\Temp\<driver filename>.ps1'`
   shell call.
 - Never build AgentHarness or write through shared Output links during routine
   harness work; `/compile` owns AgentTools newly-built-binary production and

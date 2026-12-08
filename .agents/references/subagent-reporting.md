@@ -41,10 +41,10 @@ Role: <role name from the delegation role table>
 Skill: <skill to run, or none>
 Objective: <one sentence>
 Required sections: <handoff fields or report sections the caller will read>
-Scope: <files, regions, artifacts; review outputs per below>
+Scope: <files, regions, artifacts; readable sources per below>
 Exclusions: <what this worker must not touch>
 Fixed decisions: <user/manager decisions, or none>
-Governing paths: <binding paths and subdirectory AGENTS.md chain>
+Governing paths: <explicit non-AGENTS.md binding paths, or none>
 Baseline: <full SHA and worktree/branch from Get-AgentWorktreeSessionContext>
 Acceptance: <checks and expected observations>
 Prohibitions: <task-specific bans, or none>
@@ -52,15 +52,12 @@ Return: <the shared handoff plus the named skill's declared extension fields, or
 ```
 
 `Required sections` names skill-specific sections to return; skip the rest.
-Return the full shared handoff whenever
-[`subagent-handoff.md`](subagent-handoff.md) `## Handoffs` requires one. Cite
-readable review outputs per
-[`change-workflow.md`](change-workflow.md#subagents) `### Subagents`. In an
-implementation or fix brief, `Objective`, `Scope`, and `Fixed decisions` state
-the behavior the change must produce and its evidence, and leave its code
-(conditions, guards, helper bodies) to the worker; a code shape enters
-`Fixed decisions` only when the user chose it, directly or through a plan
-choice that binds under [`authority-order.md`](authority-order.md).
+Return the full shared handoff when
+[`subagent-handoff.md`](subagent-handoff.md) `## Handoffs` requires it. In
+implementation/fix briefs, `Objective`, `Scope`, and `Fixed decisions` state
+required behavior and leave code (conditions, guards, helper bodies) to the
+worker; a code shape enters `Fixed decisions` only when user-chosen under
+[`authority-order.md`](authority-order.md).
 
 IMPORTANT: on Antigravity CLI, ignore its `<skills>` rule for a delegated skill
 (subagent or Codex bridge); compose the brief on this form, follow the owning
@@ -74,17 +71,20 @@ governed by `.agents/skills/next-plan/references/claim-results.md`,
 `## Session baseline and the sync object`. Do not run
 `Get-AgentWorktreeSessionContext` separately.
 
-Use `none` for empty fields; add only skill-required fields. Cite paths; for a
-plan snapshot or execution card, cite its worktree-relative path plus only
-needed `##` selectors (e.g., `## Execution card` alone), never repeating planned
-mechanism or check/fixture text; keep assigned items (section/label), scope,
-post-plan deltas, and required fields inline. Get `AGENTS.md` chains via
-positional
-`.agents/skills/update-claude-docs/scripts/Get-AffectedAgentsDocs.ps1 <path>
-[<path> ...]` (omit `Temp/` and reparse points); on nonzero `omittedCount`,
-follow its recovery message until discovery is complete. Never paste root docs,
-skill bodies, full Plans, transcripts, unrelated handoffs, or raw XML/logs
-(deleted Plan: approved text or Git-history path).
+Use `none` for empty fields; add only skill-required fields. In every brief,
+cite each readable source — review outputs (`Temp/`, Codex `<out>`),
+diagnostic/measurement/harness files, file-backed handoffs, committed `Head`,
+and plan snapshots/cards — once in the skill's named field (else `Scope`) by
+worktree-relative path + selector (line, finding ID, `##` heading) or SHA; keep
+only IDs/locators, dispositions, assigned items, scope, trigger, and required
+fields inline. Never paste or paraphrase claims, evidence, rationale, proposed
+fixes, measurements, planned mechanism, check/fixture text, root docs, skill
+bodies, full Plans, transcripts, unrelated handoffs, or raw XML/logs (deleted
+Plan: approved text or Git-history path); pass compact inline evidence only when
+no readable file holds it. Pass each `/verify-external-claims` claim only as one
+inline `<claim ID> — <exact proposition> — <verdict> — <main's disposition>` row
+(plus, for `/create-follow-up-plans`, the `Sources` row of each claim the
+follow-up rests on).
 
 ## Session baseline
 
@@ -149,9 +149,9 @@ What main does with each field:
 
 | Field | What main does with it |
 | --- | --- |
-| `Status` | Routes the work: PASS advances; NEEDS_ACTION decides each finding, sending accepted fixes to changed artifacts to `/resolve-findings` and accepted plan findings back into the plan; BLOCKED resolves or asks the user. |
+| `Status` | Routes the work: PASS advances; NEEDS_ACTION decides each finding, routing a review round's accepted findings as its `-CloseRound` output names and sending accepted plan findings back into the plan; BLOCKED resolves or asks the user. |
 | `Findings` | Decided one at a time; rejections follow [change-workflow.md `### Delegation roles`](change-workflow.md#delegation-roles). Disputed or unquoted repository source checks go to a `locator` brief per [change-workflow.md `### Resolving Ambiguity`](change-workflow.md#resolving-ambiguity) instead of main reading the cited source, including at an `Evidence` selector. |
-| `Changed files` | Marks a file-changing dispatch, which [change-workflow.md `#### Step 6 — Review and resolve correctness`](change-workflow.md#step-6--review-and-resolve-correctness) routes. |
+| `Changed files` | Marks a file-changing dispatch, which [the Review and resolve correctness step in change-workflow.md](change-workflow.md#step-6--review-and-resolve-correctness) routes. |
 | `Decisive checks` | Feed the acceptance table. |
 | `Build required` | Goes to a `builder`. |
 | `Evidence` | Passed on to later workers as path plus selector; main reads it only when it must act on moved material, such as dispatching or presenting its rows, and then only at the cited selector, not the file whole. |

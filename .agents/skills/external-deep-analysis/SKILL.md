@@ -15,9 +15,9 @@ allowed-tools: [Read, Write, Edit, Grep, Glob, Agent, Bash, PowerShell]
 
 ## Purpose
 
-After Phase-0 metric evidence, run the two native analysis skills in order,
-verify their findings independently, then hand proven residuals to the
-repository's plan-authoring and finalization workflows.
+After Phase-0 metric evidence, run the two analysis skills in order, verify
+their findings independently, then hand proven residuals to the repository's
+plan-authoring and finalization workflows.
 
 ## When to use
 
@@ -59,10 +59,10 @@ remains exact-file scope.
    both the target and the corpus.
 5. Consume the handoff's `profile`, `targetSelection` values, and `coverage`.
    Done when those values are in hand.
-6. Keep the four `verbosity` and `excessDecisions` values, the `hints`
-   counts, and the parse omissions, inline or cited, from that handoff for the
-   final summary, because the digest carries no metric values. Done when all
-   four values, the counts, and the omissions are in hand.
+6. Keep the four `verbosity` and `excessDecisions` values, the `hints` counts,
+   and the parse omissions, inline or cited, from that handoff for the final
+   summary. Done when all four values, the counts, and the omissions are in
+   hand.
 7. Judge every `excessDecisions` reading by the interpretation bar in
    `.agents/skills/code-quality-metrics/references/MetricContract.md`
    `## Output`. Done when every `excessDecisions` reading is judged that way.
@@ -72,7 +72,7 @@ remains exact-file scope.
 9. Treat every reported parse omission as an explicit metric residual, not a
    pipeline failure. Done when every reported omission is recorded as a
    residual.
-10. Forward the digest file to both native analysis phases unchanged; never
+10. Forward the digest file to both analysis phases unchanged; never
     reconstruct the `hints` selection, ordering, or truncation inline. Done
     when the file is forwarded unchanged.
 11. Retain corpus coverage and all parse-omission residuals for the final
@@ -81,10 +81,11 @@ remains exact-file scope.
 
 ### Phase 1: Architecture Shape
 
-12. Invoke `external-architecture-review` natively through the normal skill
-    surface with the resolved target and scope mode. Do not open a
-    client-specific skill installation or reproduce its workflow here. Done when
-    that review has returned.
+12. Read
+    [.agents/skills/external-architecture-review/SKILL.md](../external-architecture-review/SKILL.md)
+    directly and run its workflow with the resolved target and scope mode. Do
+    not open a client-specific skill installation or reproduce its workflow
+    here. Done when that review has returned.
 13. Include the Phase-0 scoped hints as investigation evidence without expanding
     the target. Done when those hints reached that review and the target is
     unchanged.
@@ -97,8 +98,10 @@ remains exact-file scope.
 
 ### Phase 2: In-Function Mechanics
 
-16. Invoke `external-refactor-clean` natively through the normal skill surface
-    with the same target and scope mode. Done when that analysis has returned.
+16. Read
+    [.agents/skills/external-refactor-clean/SKILL.md](../external-refactor-clean/SKILL.md)
+    directly and run its workflow with the same target and scope mode. Done when
+    that analysis has returned.
 17. Include the Phase-0 scoped hints and Phase-1 investigation paths as evidence
     to inspect, without expanding the original finding boundary. Done when that
     evidence reached the analysis and the boundary is unchanged.

@@ -35,8 +35,8 @@ these classes enforce; they add no rule it does not state.
   statement is about, adjacent or named elsewhere, and accept the class only
   when that code contradicts the stated fact, rather than to match a pattern.
   When the claim is about runtime correctness, the replacement slot is
-  `route: /repo-code-review`, because either the comment or the code is wrong
-  and only that review decides which.
+  `route: /resolve-findings`, leaving comment-versus-code resolution to
+  `/resolve-findings`.
 - term — `// Refresh the glow pass.`, where "glow pass" is a plan's wording
   that no identifier or repository document uses for that pass; the
   replacement uses the code's own name for it.

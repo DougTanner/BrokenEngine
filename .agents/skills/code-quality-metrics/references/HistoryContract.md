@@ -10,10 +10,10 @@ compact UTF-8 JSON with one final LF and no absolute or volatile paths.
 ## Invocation
 
 ```powershell
-pwsh -NoProfile -File .agents/skills/code-quality-metrics/scripts/Invoke-CodeQualityMetricsHistory.ps1 `
+pwsh -NoProfile -NonInteractive -File .agents/skills/code-quality-metrics/scripts/Invoke-CodeQualityMetricsHistory.ps1 `
   -Mode Contract -RepositoryRoot '<absolute repository root>' -BaseCommit <current-primary-sha>
 
-pwsh -NoProfile -File .agents/skills/code-quality-metrics/scripts/Invoke-CodeQualityMetricsHistory.ps1 `
+pwsh -NoProfile -NonInteractive -File .agents/skills/code-quality-metrics/scripts/Invoke-CodeQualityMetricsHistory.ps1 `
   -Mode Generate -RepositoryRoot '<absolute repository root>' -BaseCommit <current-primary-sha> `
   -OutputDirectory <new directory beneath RepositoryRoot/Temp>
 ```

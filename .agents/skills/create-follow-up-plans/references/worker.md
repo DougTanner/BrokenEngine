@@ -58,10 +58,10 @@ live-verification exposure.
 When an acceptance criterion is settled by a live `/agent-harness` run, name
 the setup that reproduced the observed state (the harness commands or UI
 actions, in order, as the observing run recorded them), or state that the
-supplied evidence records none. Pre-stage
-architectural choices instead of deciding them. Phrase every choice you do make
-as the author's recommendation with its rationale rather than in binding
-language, per
+supplied evidence records none. Pre-stage architectural choices in
+`## Unresolved decisions` per `Documents/Plans/AGENTS.md` `## Plan files`
+instead of deciding them. Phrase every choice you do make as the author's
+recommendation with its rationale rather than in binding language, per
 [`../../../references/authority-order.md`](../../../references/authority-order.md).
 Do not add unsupported implementation detail.
 
@@ -74,10 +74,9 @@ existing Plan's metadata `tier` is rewritten as
 [`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md)
 `## Plan files`: a new Plan passes them via `-DependsOn`
 ([`new-plan-file.md`](../../../references/new-plan-file.md#invocation)), an
-existing Plan by step 3's row. Add none for a `## Unresolved decisions`
-follow-up. Put other mandatory nondirectional constraints in reciprocal
-`## Coordination` sections. Never name a completing `/next-plan` Plan in the
-body or add it as a dependency
+existing Plan by step 3's row. Put other mandatory nondirectional constraints
+in reciprocal `## Coordination` sections. Never name a completing `/next-plan`
+Plan in the body or add it as a dependency
 ([`claim-results.md`](../../next-plan/references/claim-results.md#claim-exit-result-fields)).
 Do not add score, effort ranking, queue row, request file, or claim data.
 
@@ -102,13 +101,14 @@ primary maintenance through `/compile` is required. Require `status: valid` and
 `code: ok`; record its `notices` and `healedClaims`. Never inspect machine-local
 claims.
 
-Once the row's route is taken, run the static-checks runner as
-[`change-workflow.md`](../../../references/change-workflow.md)
-`#### Step 5 — Run targeted pre-review checks` documents it, with the brief's
-`Baseline` as the baseline SHA; the runner owns the limit. Rewrap in place
-every `line-length` failure it reports in a Plan you wrote or edited, leaving
-the metadata line byte-for-byte, and rerun until that row reports no failure in
-those Plans. Failures in other files and other rows stay main's Step 5 work.
+Once the row's route is taken, run the static-checks runner as the Run targeted
+pre-review checks step in
+[`change-workflow.md`](../../../references/change-workflow.md) documents it, with
+the brief's `Baseline` as the baseline SHA; the runner owns the limit. Rewrap
+in place every `line-length` failure it reports in a Plan you wrote or edited,
+leaving the metadata line byte-for-byte, and rerun until that row reports no
+failure in those Plans. Failures in other files and other rows stay main's Run
+targeted pre-review checks work.
 
 Never create a request file, row, score, claim, or a commit that publishes a
 row.
@@ -182,9 +182,8 @@ no `line-length` failure in a Plan you wrote or edited.
   resolve correctness wrap-ups for defect fixes still follow the preceding
   bullet for root-cause proof vs. the investigation route; every wrap-up records
   that durable evidence in the Plan, and a back-out Plan also names the deferred
-  capability. Draft a decision-complete Plan when
-  the fix or deferred scope is known; for standing-landing user checks/judgment
-  or `/save-plan` companions, draft `## Unresolved decisions` per
+  capability. Draft a decision-complete Plan when the fix or deferred scope is
+  known; otherwise draft `## Unresolved decisions` per
   `Documents/Plans/AGENTS.md` `## Plan files`: a standalone user check carries
   its procedure and expected result there and requires the user's observed
   result as completion evidence (never defaulted by generic `/next-plan`

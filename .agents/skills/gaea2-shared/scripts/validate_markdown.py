@@ -24,9 +24,9 @@ SCHEMA_VERSION = "broken-engine-gaea2-markdown/v1"
 # Output caps, modelled on .agents/skills/update-vcxproj/scripts/Invoke-VcxprojPairCheck.ps1.
 MAXIMUM_ENTRIES = 64
 MAXIMUM_MESSAGE_LENGTH = 256
-# Invoke-Gaea2Python.ps1 cuts a child stream at 8192 characters, which would leave
-# this envelope unparseable; stay below that even when every entry is at its cap.
-# json.dumps escapes non-ASCII, so the serialized length is also its byte length.
+# Keep the reported entries list compact; Gaea2PythonCommon.psm1 preserves valid
+# broken-engine-gaea2-* JSON stdout untruncated if long paths exceed the
+# unstructured cap. json.dumps escapes non-ASCII, so length equals byte length.
 MAXIMUM_ENVELOPE_CHARACTERS = 7168
 
 # The three type lists below are owned by

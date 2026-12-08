@@ -6,6 +6,7 @@ description: >-
   /external-refactor-clean, or when /external-deep-analysis invokes its
   in-function phase. Route oversized files to /reduce-file and class, module,
   layer, or dependency-shape concerns to /external-architecture-review.
+disable-model-invocation: true
 allowed-tools: [Read, Grep, Glob, Bash, Agent, PowerShell]
 ---
 

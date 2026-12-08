@@ -25,6 +25,8 @@ param(
 	[switch] $ReleasePlanClaim,
 	# The brief's Save-plan paths: a /save-plan landing of exactly those new files owes no review round.
 	[string[]] $SavePlanPaths,
+	# Tracked executable Plan paths mapped by deferred criteria or filed findings; verified as regular files (100644/100755) before any primary advance.
+	[string[]] $MappedDeferralPlanPaths,
 	# Total seconds this landing may spend waiting out foreign primary index.lock contention.
 	[ValidateRange(1, 3600)][int] $IndexLockWaitSeconds = 500
 )
@@ -741,9 +743,13 @@ function Assert-LandingReviewRoundCoverage {
 		RepositoryRoot = $script:CurrentIdentity.Worktree
 		EngineBase = $script:LandingPrimaryTip
 		EngineCandidate = $script:LandingCommit
+		PrimaryWorktree = $script:PrimaryIdentity.Worktree
 	}
 	if ($null -ne $SavePlanPaths -and @($SavePlanPaths).Count -gt 0) {
 		$coverageParameters.SavePlanPaths = $SavePlanPaths
+	}
+	if ($null -ne $MappedDeferralPlanPaths -and @($MappedDeferralPlanPaths).Count -gt 0) {
+		$coverageParameters.MappedDeferralPlanPaths = $MappedDeferralPlanPaths
 	}
 	$coverage = Test-ReviewRoundCoverage @coverageParameters
 	if ($null -eq $coverage) { return }
@@ -751,7 +757,8 @@ function Assert-LandingReviewRoundCoverage {
 		$restore = Restore-FinalizeBranch $script:CurrentIdentity.Worktree $CurrentBranch $ApprovedSessionCommit
 		if (-not $restore.Restored) { Throw-LandingRestorationUnproven "$($coverage.Message) $($restore.Message)" }
 	}
-	Throw-Landing 2 $coverage.Code $coverage.Message $(if ($coverage.Code.StartsWith('inventory.review-round-')) { 'review-round' } else { 'terminal' })
+	$disposition = if ($coverage.Code.StartsWith('inventory.review-round-')) { 'review-round' } elseif ($coverage.Code -ceq 'inventory.mapped-deferral-plan-missing') { 'recovery' } else { 'terminal' }
+	Throw-Landing 2 $coverage.Code $coverage.Message $disposition
 }
 
 # Returns $false when primary moved under the held lease, either before the attempt or between the

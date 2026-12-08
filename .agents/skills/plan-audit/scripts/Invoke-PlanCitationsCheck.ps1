@@ -1,7 +1,7 @@
 # Advisory citation lookup, plus execution-card completeness, for one plan file. It renders no
 # verdict: a record with pathExists or lineExists false is a lead for the auditor, never a finding.
-# The card result is advisory too: 'present' is a whole-file phrase match, so a plan whose prose only
-# mentions 'execution card' reports present true with all eight fields missing, which is not a defect.
+# The card result is advisory too: 'present' checks for the exact '## Execution card' heading, and
+# 'missingFields' checks the seven template fields across the file.
 # It must stay runnable under a read-only sandbox, so it reads only and writes its whole result to
 # stdout; stderr carries diagnostics only.
 [CmdletBinding()]
@@ -32,7 +32,6 @@ $script:CardFields = @(
 	[pscustomobject]@{ Name = 'tierTrigger'; Pattern = '^-\s+Tier trigger(\s+\([^)]*\))?:'; Section = $false }
 	[pscustomobject]@{ Name = 'interfacesAndInvariants'; Pattern = '^-\s+Interfaces and invariants(\s+\([^)]*\))?:'; Section = $false }
 	[pscustomobject]@{ Name = 'acceptanceChecks'; Pattern = '^-\s+Acceptance checks(\s+\([^)]*\))?:'; Section = $false }
-	[pscustomobject]@{ Name = 'roles'; Pattern = '^-\s+Roles(\s+\([^)]*\))?:'; Section = $false }
 )
 
 $script:Result = [ordered]@{
@@ -192,10 +191,10 @@ function Get-CitationRecords
 function Get-CardPayload
 {
 	# Surface form only, whole-file: whether each field is written down, never whether its text is any
-	# good. With no 'execution card' line anywhere there is no card to judge, so every field is missing.
+	# good. With no '## Execution card' heading there is no card to judge, so every field is missing.
 	param([string[]]$PlanLines)
 
-	$present = @($PlanLines | Where-Object { $_ -match 'execution card' }).Count -gt 0
+	$present = @($PlanLines | Where-Object { $_ -cmatch '^##\s+Execution card\s*$' }).Count -gt 0
 	if (-not $present)
 	{
 		return [ordered]@{

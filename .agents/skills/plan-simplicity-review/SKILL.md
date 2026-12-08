@@ -1,17 +1,13 @@
 ---
 name: plan-simplicity-review
 description: >-
-  Review an implementation plan that adds new code or modifies
-  non-documentation behavior (the Change Workflow Plan review step owns when to
-  dispatch; this skill's `## When to use` owns what counts as new code and
-  behavior) for YAGNI/KISS violations before
+  Review a Tier 2+ implementation plan for YAGNI/KISS violations before
   implementation: ultra-rare edge-case handling, speculative hardening,
   problems a plainly simpler mechanism or a deferred ASSERT would solve, and
   bandaid fixes that suppress a symptom instead of removing its root cause.
-  Runs at every tier inside one delegated `reviewer`, in parallel with
-  /plan-audit where that runs; skip a plan for which the trigger does not
-  fire. Findings only, with no edits, harness work, user interview, or further
-  delegation.
+  Runs at Tier 2+ inside one delegated `reviewer`, in parallel with
+  /plan-audit; Tier 1 skips it. Findings only, with no edits, harness work, user
+  interview, or further delegation.
 allowed-tools: [Read, Grep, Glob, PowerShell]
 ---
 
@@ -25,42 +21,26 @@ options the user must choose between.
 
 ## When to use
 
-Use this skill at every tier, for every implementation plan with a step that
-adds new code or that modifies non-documentation behavior, tracked executable
-Plans and session-prepared plans alike; a plan for which the trigger does not
-fire skips it.
-
-New code means a new tracked file, function, class, system, script, guard or
-recovery path, or configuration surface absent at the session baseline —
-including an addition inside an existing file. Non-documentation behavior means
-C++, shaders, scripts, or the instruction behavior defined in
-`### Trigger: when an instruction edit is behavior` below.
+Use this skill at Tier 2+ for every implementation plan, tracked executable
+Plans and session-prepared plans alike; Tier 1 skips it.
 
 Dispatch it once per `../../references/subagent-reporting.md`
-`## Delegated execution context`, in parallel with
-`/plan-audit` on the same plan snapshot where `/plan-audit` runs (Tier 2+) and
-standalone where it does not (Tier 1).
+`## Delegated execution context`, in parallel with `/plan-audit` on the same
+plan snapshot.
 
 The Change Workflow Plan review step owns the one difference rerun; any further
 expansion is a separately approved planning stage.
 
-### Trigger: when an instruction edit is behavior
-
-A skill or `.agents/references/` edit, or an edit to another file root
-`AGENTS.md` `## Directives` `Instruction changes` covers, is behavior unless it
-only rewords, reorders, formats, retitles, or clarifies behavior that stays
-exactly as it was, and the edit adds no net text.
-
 ## Inputs
 
-- Change Workflow preparation: the manager supplies the final complete plan
-  presented for implementation, including the execution card and exact
-  refinements when they carry resolved work, inline or by exact file path.
-- Difference rerun: the manager supplies the plan snapshot after the accepted
-  findings were written in and the difference those findings added; review
-  only that difference, reading the rest of the plan as context.
-- The manager's trigger evidence: which plan steps add code or modify
-  non-documentation artifacts.
+Supply `../../references/subagent-reporting.md` `## Task brief` fields plus:
+
+- Change Workflow preparation: final complete plan snapshot path (with execution
+  card and resolved refinements), cited per `## Task brief`.
+- Difference rerun: pre-write-in and updated plan snapshot paths, citing changed
+  sections and accepted findings by selector and finding ID per `## Task brief`,
+  with only review trigger and new focus inline; review only the diff between
+  snapshots, using the updated snapshot as context.
 - User intent and known residuals.
 
 ## Handoff
@@ -75,8 +55,7 @@ Each finding's concrete problem, simpler alternative, and disposition appear
 exactly once, as one single-line `Findings` row of the shared handoff in the
 form above; every other field that refers to a finding names it by its
 `PSR-F-###` ID and adds only its own required content, never restating that
-finding's problem, alternative, or disposition. For an inline plan,
-`plan-path:line` is the line in the supplied plan text. The class is one of
+finding's problem, alternative, or disposition. The class is one of
 `rare-edge-case`, `speculative-hardening`, `overbuilt-mechanism`,
 `assert-and-defer`, `bandaid-fix`, `plan-not-worth-executing`. The simpler
 alternative is the applicable Q3-Q9 result, including Q6's root-cause fix sketch

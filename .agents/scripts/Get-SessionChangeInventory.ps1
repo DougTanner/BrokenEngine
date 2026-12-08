@@ -27,6 +27,7 @@ param(
 	[switch] $EmitManifest,
 	[string] $OutputPath,
 	[string[]] $SavePlanPaths,
+	[string[]] $MappedDeferralPlanPaths,
 	[string[]] $LandedPrivateProjectCommit
 )
 
@@ -106,6 +107,7 @@ try {
 	if ($Landing) { $invokeParams.Landing = $true }
 	if ($EmitManifest) { $invokeParams.EmitManifest = $true }
 	if ($PSBoundParameters.ContainsKey('SavePlanPaths')) { $invokeParams.SavePlanPaths = $SavePlanPaths }
+	if ($PSBoundParameters.ContainsKey('MappedDeferralPlanPaths')) { $invokeParams.MappedDeferralPlanPaths = $MappedDeferralPlanPaths }
 	if ($PSBoundParameters.ContainsKey('LandedPrivateProjectCommit')) { $invokeParams.LandedPrivateProjectCommit = $LandedPrivateProjectCommit }
 
 	$envelope = $null

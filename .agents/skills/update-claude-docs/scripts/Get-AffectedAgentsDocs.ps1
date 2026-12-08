@@ -1,13 +1,10 @@
-# Mechanical discovery of the governing AGENTS.md chain for each caller-supplied
-# changed path; pass -IncludeBudgets for /update-claude-docs hub candidates and
-# bt-token-v1 document budgets. Reports only; every edit decision stays with the
-# agent.
+# Mechanical discovery of the governing AGENTS.md chain, /update-claude-docs hub
+# candidates, and bt-token-v1 document budgets for each caller-supplied changed
+# path. Reports only; every edit decision stays with the agent.
 [CmdletBinding()]
 param(
 	# Remaining arguments bind positionally so `-File <script> a b c` works:
 	# under -File a comma-separated `a,b,c` would arrive as one string.
-	# -IncludeBudgets is matched explicitly below so PowerShell prefix binding
-	# cannot accept typos like -IncludeBudget.
 	[Parameter(Mandatory = $true, Position = 0, ValueFromRemainingArguments = $true)]
 	[ValidateNotNullOrEmpty()]
 	[string[]] $ChangedPath
@@ -39,9 +36,8 @@ $script:RootHubTokenTarget = 8000
 $script:ChainTokenTarget = 15000
 $script:ChainTokenWarning = 20000
 
-$script:IncludeBudgets = $false
 $result = [ordered]@{
-	schemaVersion = 'broken-engine-affected-agents-docs/v2'
+	schemaVersion = 'broken-engine-affected-agents-docs/v3'
 	status = 'error'
 	code = 'internal.error'
 	message = 'Affected AGENTS.md discovery did not run.'
@@ -74,7 +70,7 @@ function Complete-AffectedAgentsDocs
 		$result.code = $Code
 		$result.message = $Message
 		$result.chains = [ordered]@{ items = @($chains); totalCount = $ChainTotalCount; omittedCount = $ChainTotalCount - $chains.Count }
-		if ($script:IncludeBudgets -and $Status -ceq 'pass')
+		if ($Status -ceq 'pass')
 		{
 			$result.sizes = [ordered]@{ items = @($sizes); totalCount = $SizeTotalCount; omittedCount = $SizeTotalCount - $sizes.Count }
 		}
@@ -85,7 +81,7 @@ function Complete-AffectedAgentsDocs
 			break
 		}
 
-		if ($script:IncludeBudgets -and $sizes.Count -gt 0)
+		if ($sizes.Count -gt 0)
 		{
 			$sizes.RemoveAt($sizes.Count - 1)
 			if ($Status -ceq 'pass') { $Message = 'Output cap reached; rerun with fewer paths for omitted entries.' }
@@ -388,12 +384,6 @@ try
 	$changedRelativePaths = [Collections.Generic.List[string]]::new()
 	foreach ($suppliedPath in $ChangedPath)
 	{
-		if ($suppliedPath -ieq '-IncludeBudgets')
-		{
-			$script:IncludeBudgets = $true
-			continue
-		}
-
 		if ($suppliedPath.StartsWith('-', [StringComparison]::Ordinal))
 		{
 			$prefix = "Unknown parameter '"
@@ -417,17 +407,9 @@ try
 		}
 	}
 
-	if ($changedRelativePaths.Count -eq 0)
-	{
-		Complete-AffectedAgentsDocs 1 'error' 'input.missing-path' 'Supply at least one changed path.'
-	}
-
 	$documentPaths = Get-DocumentPath
 	$script:DocumentSet = [Collections.Generic.HashSet[string]]::new([string[]] $documentPaths, [StringComparer]::Ordinal)
-	if ($script:IncludeBudgets)
-	{
-		$script:AgentsPaths = @($documentPaths | Where-Object { $_ -ceq 'AGENTS.md' -or $_.EndsWith('/AGENTS.md', [StringComparison]::Ordinal) })
-	}
+	$script:AgentsPaths = @($documentPaths | Where-Object { $_ -ceq 'AGENTS.md' -or $_.EndsWith('/AGENTS.md', [StringComparison]::Ordinal) })
 
 	$chainItems = [Collections.Generic.List[object]]::new()
 	$chainDocuments = [Collections.Generic.List[string]]::new()
@@ -436,29 +418,18 @@ try
 		# A changed directory is governed by its own AGENTS.md; a file starts one level up.
 		$startDirectory = if ([IO.Directory]::Exists((Join-Path $script:RepositoryRoot $relative))) { $relative } else { Get-ParentDirectory $relative }
 		$chain = Get-GoverningChain $startDirectory
-		$chainEntry = [ordered]@{
+		$isAgentsDocument = $script:DocumentSet.Contains($relative) -and (Get-DirectoryAgentsDocument (Get-ParentDirectory $relative)) -ceq $relative
+		$hubCandidates = if ($isAgentsDocument) { Get-HubCandidate $relative } else { [Collections.Generic.List[string]]::new() }
+		$chainItems.Add([ordered]@{
 			changedPath = $relative
 			governing = if ($chain.Count -gt 0) { $chain[$chain.Count - 1] } else { $null }
 			documents = @($chain)
-		}
-
-		if ($script:IncludeBudgets)
+			hubCandidates = @($hubCandidates)
+		})
+		foreach ($document in $chain)
 		{
-			$isAgentsDocument = $script:DocumentSet.Contains($relative) -and (Get-DirectoryAgentsDocument (Get-ParentDirectory $relative)) -ceq $relative
-			$hubCandidates = if ($isAgentsDocument) { Get-HubCandidate $relative } else { [Collections.Generic.List[string]]::new() }
-			$chainEntry.hubCandidates = @($hubCandidates)
-			foreach ($document in $chain)
-			{
-				if (-not $chainDocuments.Contains($document)) { $chainDocuments.Add($document) }
-			}
+			if (-not $chainDocuments.Contains($document)) { $chainDocuments.Add($document) }
 		}
-
-		$chainItems.Add($chainEntry)
-	}
-
-	if (-not $script:IncludeBudgets)
-	{
-		Complete-AffectedAgentsDocs 0 'pass' 'ok' 'Affected AGENTS.md discovery completed.' @($chainItems) $chainItems.Count
 	}
 
 	$chainDocuments.Sort([StringComparer]::Ordinal)

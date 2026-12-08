@@ -4,7 +4,7 @@
 # call (authority conflicts, forced-include exceptions, XML edits) stays with the agent.
 [CmdletBinding(PositionalBinding = $false)]
 param(
-	# Remaining arguments are collected so the documented 'pwsh -NoProfile -File' invocation
+	# Remaining arguments are collected so the documented 'pwsh -NoProfile -NonInteractive -File' invocation
 	# can pass several space-separated paths; -File hands each token over as a separate string.
 	# Not mandatory: a binding-time failure would emit raw PowerShell errors instead of the envelope.
 	[Parameter(ValueFromRemainingArguments)][string[]] $FilePath,

@@ -10,8 +10,9 @@ allowed-tools: [PowerShell]
 
 Builds requested targets via WorktreeCli and returns each build's structured
 result in one delegated `builder`; a dispatch assigned an execution-card
-acceptance check whose steps interleave file edits with builds runs these builds
-itself.
+acceptance check or an `/external-diagnose-bug` temporary `// TEMP`
+instrumentation probe whose steps interleave file edits with builds runs these
+builds itself.
 
 ## When to use
 
@@ -59,6 +60,7 @@ skill-specific inputs:
   The worker's target routing and the runtime-data reference govern invocation;
 - the repository root, primary checkout, and baseline the caller explicitly
   supplied, or none;
+<important if="the approved plan or acceptance table includes an /agent-harness scenario">
 - whether the session's approved plan or acceptance table includes an
   agent-harness scenario; a delegator requesting the build states this trigger,
   counting any acceptance criterion or check settled by running `/agent-harness`
@@ -69,6 +71,8 @@ skill-specific inputs:
   Name both in each. One that captures the ModelViewer adds ModelViewer Debug
   x64, per [`model-viewer.md`](../agent-harness/references/model-viewer.md)
   `## Capture`;
+</important>
+<important if="a build uses -AllowGaeaExport, PREfast, or -ClangTidy">
 - for a game build, any Gaea authorization (`-AllowGaeaExport`) that a
   user-approved plan or acceptance criterion requiring an island re-bake
   grants; the build resolves the data mode itself —
@@ -80,6 +84,7 @@ skill-specific inputs:
 - whether an approved plan explicitly requires a clang-tidy run —
   [references/clang-tidy-mode.md](references/clang-tidy-mode.md)
   `## Authorization and when to use`.
+</important>
 
 A dispatch that runs this skill under the `## Purpose` exception receives these
 inputs for its builds in its own brief.
@@ -122,15 +127,17 @@ When either run of that script exits non-zero, the `builder` returns
 because its `Changed files` is then unknown. The envelope and snapshot
 files are ignored `Temp/` output.
 
-When an execution-card acceptance check has its assigned dispatch run this
-skill inside that dispatch's own task, as `## Purpose` routes, the decisive
-field is the build's entry in the success row above, or its failing-build row,
-and each build is one run under the run-as-evidence rule in
+<important if="a non-builder dispatch runs /compile inline under the ## Purpose exception">
+When a dispatch runs this skill inside its own task under `## Purpose`, the
+decisive field is the build's entry in the success row above, or its
+failing-build row, and each build is one run under the run-as-evidence rule in
 [`subagent-handoff.md`](../../references/subagent-handoff.md) `## Handoffs`;
-each build's complete handoff, wherever that rule places it, counts as that
-build's complete `/compile` handoff for landing. The dispatch reports its own
-`Changed files` and `Build required` instead of the `builder` values above; an
-`/implement-plan` slice keeps returning `Build required`.
+for an execution-card acceptance check (not a temporary instrumentation probe
+build), each build's complete handoff, wherever that rule places it, counts as
+that build's complete `/compile` handoff for landing. The dispatch reports its
+own `Changed files` and `Build required` instead of the `builder` values above;
+an `/implement-plan` slice keeps returning `Build required`.
+</important>
 
 ## References
 

@@ -140,24 +140,29 @@ subsections or references below that the return selects:
 
 ### Landing confirmation
 
-For each launch row (`SmartGit launch:`, omitted when private-project-only;
-`<Project> SmartGit launch:` when present): if `none`, skip
-`Show-FinalizeApprovalReview.ps1` and reuse its `v2` receipt; else run it
-verbatim (root AGENTS.md bundled-script rule). If every row is `none` under
-standing confirmation, `(d)` does not pause on the `Landing summary:` rows, and
-no unacknowledged [`agenttools.md`](references/agenttools.md) pause warning
-exists, skip the summary and land same-turn with the existing receipt(s).
-Otherwise — whenever main presents a summary, including a `(d)` pause, an
-unacknowledged `agenttools.md` pause warning, or a mixed engine/private-project
-handoff — read `status`, `message`, and `manualCommand` from each fresh or
-reused `v2` receipt. Whenever the handoff carries an unacknowledged
-[`agenttools.md`](references/agenttools.md) pause warning, relay it to the user
-and wait for acknowledgment that peers have paused before the first advance
-(`(e)`); that acknowledgment carries through recovery while the same pause
-remains in effect. Between handoff and question main makes only these tool calls
-and those the handoff or
-[receipt contract](references/scripts.md#approval-review-receipt) requires;
-block on any unresolved receipt failure before presenting the summary.
+Handle each launch row (`SmartGit launch:`, omitted when private-project-only;
+`<Project> SmartGit launch:` when present) before presenting or landing:
+
+- If a launch row is `none`, skip `Show-FinalizeApprovalReview.ps1` and reuse
+  its `v2` receipt; otherwise run it verbatim (root AGENTS.md bundled-script
+  rule).
+- If every launch row is `none` under standing confirmation, `(d)` does not
+  pause on the `Landing summary:` rows, and no unacknowledged
+  [`agenttools.md`](references/agenttools.md) pause warning exists, skip the
+  summary and land same-turn with the existing receipt(s).
+- Otherwise — whenever main presents a summary, including a `(d)` pause, an
+  unacknowledged `agenttools.md` pause warning, or a mixed
+  engine/private-project handoff — read `status`, `message`, and
+  `manualCommand` from each fresh or reused `v2` receipt.
+- Whenever the handoff carries an unacknowledged
+  [`agenttools.md`](references/agenttools.md) pause warning, relay it to the
+  user and wait for acknowledgment that peers have paused before the first
+  advance (`(e)`); that acknowledgment carries through recovery while the same
+  pause remains in effect.
+- Between handoff and question, main makes only these tool calls and those the
+  handoff or [receipt contract](references/scripts.md#approval-review-receipt)
+  requires; block on any unresolved receipt failure before presenting the
+  summary.
 
 Main then presents the self-contained summary immediately before the question:
 its own one-sentence change that names a superseded decision whenever the
@@ -200,6 +205,8 @@ capsule below
 - whether a claimed Plan reached claim exit, so the landing invocation passes
   `-ReleasePlanClaim`;
 - each approved private project commit, when private project changes land;
+- mapped deferral Plan paths (for deferred criteria and filed review findings),
+  or `none`, so steps 9-10 pass `-MappedDeferralPlanPaths`;
 - one confirmation row: the authorizing user message (and question asked, if
   any).
 
@@ -215,25 +222,36 @@ full landing set including the newly changed paths; implementation continues on
 the session-owned candidate commit, which `references/worker.md` step 2 rewrites
 without asking the user.
 
-**Standing confirmation** unifies three triggers: an affirmative summary reply;
-a direct landing instruction (`Confirm Landing`, `Land on main`, or
-`Do <follow-up Plan> now`) before or after the summary, confirming only the
-landing pending when given; and `/save-plan` pre-approval covering the saved
-file plus any companion follow-up Plan from `/save-plan` or recovery. Standalone
-user-authorized Plan rejection stays scoped to `Complete-NextPlan.ps1 -Reject`
-paths and a passing table (no companion files; any byte or path drift — even
-within a `-Reject` path — requires refreshed preparation, SmartGit launch,
-summary, and separate confirmation instead of automatic filing or landing).
-Pre-summary authorization skips only the question (never initial SmartGit launch
-or summary), dispatching landing same-turn unless `(d)` or an unacknowledged
-`(e)` pause warning pauses; standing confirmation survives recovery without
-re-asking or halting for non-blocking checks or user-judgment prompts
-(following the launch/summary routing above), unless a summary carries a
-`/sweep` `UNVERIFIED` owed row unaccepted under `(d)` or an unacknowledged `(e)`
-pause warning, where main asks and waits.
+<important if="you are checking standing confirmation or standalone Plan rejection">
+**Standing confirmation** unifies three triggers:
+
+- An affirmative summary reply.
+- A direct landing instruction (`Confirm Landing`, `Land on main`, or
+  `Do <follow-up Plan> now`) before or after the summary, confirming only the
+  landing pending when given.
+- `/save-plan` pre-approval, covering the saved file plus any companion
+  follow-up Plan from `/save-plan` or recovery.
+
+Confirmation scope and continuation rules:
+
+- Standalone user-authorized Plan rejection stays scoped to
+  `Complete-NextPlan.ps1 -Reject` paths and a passing table, with no companion
+  files. Any byte or path drift — even within a `-Reject` path — requires
+  refreshed preparation, SmartGit launch, summary, and separate confirmation
+  instead of automatic filing or landing.
+- Pre-summary authorization skips only the question (never initial SmartGit
+  launch or summary), dispatching landing same-turn unless `(d)` or an
+  unacknowledged `(e)` pause warning pauses.
+- Standing confirmation survives recovery without re-asking or halting for
+  non-blocking checks or user-judgment prompts (following the launch/summary
+  routing above), unless a summary carries a `/sweep` `UNVERIFIED` owed row
+  unaccepted under `(d)` or an unacknowledged `(e)` pause warning, where main
+  asks and waits.
+</important>
 
 ### Post-confirmation stops
 
+<important if="a failure, conflict, BLOCKED return, non-PASS row, agenttools.md pause warning, or duplicate Plan occurs during landing">
 After confirmation, stop without landing (or completing a claim) only on: (a) a
 mechanical script, lock, lease, or receipt refusal (unproven
 abort/restore/release, non-recoverable private-project `-Land` block, invalid
@@ -253,6 +271,7 @@ correctness stops landing, or requiring explicit pixel-only deferral
 another live worktree ([`agenttools.md`](references/agenttools.md)); or (f) a
 judged duplicate Plan ([`references/worker.md`](references/worker.md#steps) step
 5), which main reconciles before retrying.
+</important>
 
 ## References
 

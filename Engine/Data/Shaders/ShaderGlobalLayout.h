@@ -13,7 +13,7 @@ struct PatchLatticeLayout
 	vec2 f2Remainder INIT; // For iExponent < 0, the camera cell's q, r remainders times 2^iExponent; 0 otherwise
 };
 
-// A grass or soil detail layer (Terrain.frag ApplyTerrainDetailLayer): one albedo and one normal read at one UV scale.
+// A grass or soil detail layer (TerrainMaterial.h ApplyTerrainDetailLayer): one albedo and one normal read at one UV scale.
 struct TerrainDetailLayerLayout
 {
 	vec3 f3MeanColor INIT; // The selected albedo's UNORM mean RGB, which the albedo modulation subtracts from the albedo
@@ -83,7 +83,7 @@ struct GlobalLayout
 	vec4 f4SunColorTerrain INIT;      // fSunIntensityTerrain * vecSunMoon (SunLighting)
 	vec4 f4MoonColorTerrain INIT;     // fMoonIntensityTerrain * vecMoon (SunLighting)
 	vec4 f4TerrainSnowSunNormal INIT; // gTerrainSnowBlend * f4SunMoonNormal (Terrain.frag snow sun-normal tilt); w unused
-	vec4 f4WaterBiasedSunNormal INIT; // normalize((0,0,fLightingWaterSkyboxSunBias) + f4SunMoonNormal) (Water.frag skybox specular); w unused
+	vec4 f4WaterBiasedSunNormal INIT; // LerpDirection(f4SunMoonNormal, +Z, b / (1 + b)) where b is the fNoonPercent blend of gLightingWaterSkyboxSunBiasSunrise and gLightingWaterSkyboxSunBiasNoon (PopulateSunMoonDirection; WaterSpecular.h skybox specular); w unused
 	vec4 f4SmokeBaseLighting INIT;    // max(fSunIntensitySmoke*vecSunMoon, fMoonIntensitySmoke*vecMoon) + f4AmbientColor (AddSmoke); w unused
 	vec4 f4WaterSunOrMoon INIT;       // max(fSunIntensityWater*vecSunMoon, fMoonIntensityWater*vecMoon) (Water.frag skybox sun tint); w unused
 	vec4 f4AmbientUnshadowed INIT;    // (1 - fShadowAffectAmbient) * f4AmbientColor (SunLighting ambient, unshadowed half); w unused

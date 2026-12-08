@@ -1,7 +1,8 @@
-# PreToolUse hook for the Claude Code Bash and PowerShell tools, registered in
-# .claude/settings.json, and for the Antigravity CLI run_command tool, registered
-# in .agents/hooks.json. Reads the hook JSON from stdin and blocks the shell
-# forms the root AGENTS.md rules forbid:
+# PreToolUse hook for the Claude Code Bash, PowerShell, Write, Edit, and
+# NotebookEdit tools, registered in .claude/settings.json, and for the
+# Antigravity CLI run_command, write_file, and edit_file tools, registered in
+# .agents/hooks.json. Reads the hook JSON from stdin and blocks the shell forms
+# and out-of-worktree file writes the root AGENTS.md rules forbid:
 #   - directory change: cd, chdir, pushd, popd, Set-Location, sl,
 #     Push-Location, or Pop-Location as a command word;
 #   - -ExecutionPolicy Bypass, including the -ep and -ex... abbreviations;
@@ -14,14 +15,20 @@
 #     wildcard, a [...] pair (allowed in a -LiteralPath value or a quoted Bash
 #     rm argument), -Include/-Exclude/-Filter, a variable or substitution,
 #     Bash brace expansion, a PowerShell (...) or splat argument, or pipeline
-#     input; git clean without an exact path; find -delete or -exec rm; xargs rm.
+#     input; git clean without an exact path; find -delete or -exec rm; xargs rm;
+#   - shell sleep or polling waits: sleep, Start-Sleep, or
+#     [System.Threading.Thread]::Sleep / [Threading.Thread]::Sleep;
+#   - out-of-worktree file writes: Claude Code subagent (non-empty agent_id)
+#     Write/Edit/NotebookEdit calls and Antigravity CLI write_file/edit_file
+#     calls targeting a path outside cwd (Antigravity CLI also allows writes
+#     under ~/.gemini/antigravity-cli/brain).
 # Each command is tokenized per shell, so quoted text, here-strings, and heredoc
 # bodies never count as commands; the script-path and deletion checks still
 # read quoted arguments. A command inside a quoted string (bash -c '...',
 # pwsh -Command "...") or inside a script the command runs is not inspected:
 # the hook backs up the prose rules rather than replacing them.
 # Exit codes:
-#   0 - allowed, including every non-shell tool
+#   0 - allowed, including every non-inspected tool
 #   1 - an unexpected script error on Claude Code input; one stderr line
 #       carries the error, and Claude Code still runs the call
 #   2 - blocked; one stderr line names the rule and the correct form
@@ -36,6 +43,7 @@ Set-StrictMode -Version Latest
 $script:Utf8 = [Text.UTF8Encoding]::new($false)
 $script:DirectoryCommands = @('cd', 'chdir', 'pushd', 'popd', 'set-location', 'sl', 'push-location', 'pop-location')
 $script:DeletionCommands = @('rm', 'rmdir', 'remove-item', 'ri', 'del', 'erase', 'rd')
+$script:SleepCommands = @('sleep', 'start-sleep')
 $script:RootedPattern = '^(?:[A-Za-z]:[\\/]|[\\/]|~(?:[\\/]|$))'
 $script:ScriptPathPattern = [regex]::new('(?i)(?:^|(?<=[\s''"&=(,;|]))((?:[a-z]:[\\/]|~[\\/]|[\\/])[^\s''"<>|;&()]*\.psm?1)(?=$|[\s''",;)|&])')
 $script:Messages = @{
@@ -45,6 +53,8 @@ $script:Messages = @{
 	Stash = 'the git stash stack is shared by every worktree; use only git stash push -u -m <unique-tag>, git stash list, git stash apply <sha>, and git stash drop.'
 	InPlaceEdit = 'do not edit files in place with sed or perl outside Temp/; change tracked files with the host Edit tool.'
 	ComputedDeletion = 'delete only by exact literal paths, never by wildcard, pattern filter, pipeline, find, xargs, variable, or substitution; name each path literally (in PowerShell, -LiteralPath ''<path>''); a directory may be deleted recursively.'
+	SleepPolling = 'do not use sleep, Start-Sleep, [Threading.Thread]::Sleep, or shell polling loops; use reactive wakeup, background-task notifications, or host wait/scheduling tools instead.'
+	WriteBoundary = 'do not write or edit files outside the active session worktree.'
 }
 
 function Write-Stderr([string] $Message) {
@@ -201,6 +211,29 @@ function Test-ComputedDeletion($Element, $Arguments, [bool] $IsBash) {
 	return Test-ComputedTarget $Arguments $IsBash $isGit
 }
 
+function Test-SleepCommand($Element) {
+	return ($script:SleepCommands -contains $Element.Name) -or ($Element.Name -match '^\[(?:system\.)?threading\.thread\]::sleep$')
+}
+
+function Get-OptionalProperty($Object, [string] $Name) {
+	if ($null -eq $Object) { return $null }
+	$prop = $Object.PSObject.Properties[$Name]
+	if ($null -eq $prop) { return $null }
+	return $prop.Value
+}
+
+function Test-AllowedWritePath([string] $TargetPath, [string] $CwdPath, [bool] $IsAntigravity) {
+	if ([string]::IsNullOrWhiteSpace($CwdPath)) { return $true }
+	$cwdComparable = ConvertTo-ComparablePath $CwdPath $CwdPath
+	$targetComparable = ConvertTo-ComparablePath $TargetPath $cwdComparable
+	if (Test-UnderDirectory $targetComparable $cwdComparable) { return $true }
+	if ($IsAntigravity) {
+		$brainComparable = ConvertTo-ComparablePath '~/.gemini/antigravity-cli/brain' $cwdComparable
+		if (Test-UnderDirectory $targetComparable $brainComparable) { return $true }
+	}
+	return $false
+}
+
 function Get-ElementViolation($Element, [bool] $IsBash, [string] $CwdPath) {
 	foreach ($word in $Element.Words) {
 		if (Test-AbsoluteScriptPath $word.Value $CwdPath) { return $script:Messages.AbsoluteScriptPath }
@@ -209,6 +242,7 @@ function Get-ElementViolation($Element, [bool] $IsBash, [string] $CwdPath) {
 	$name = $Element.Name
 	$arguments = Get-WordsFrom $Element.Words ($Element.CommandIndex + 1)
 	if ($script:DirectoryCommands -contains $name) { return $script:Messages.DirectoryChange }
+	if (Test-SleepCommand $Element) { return $script:Messages.SleepPolling }
 	if (Test-ExecutionPolicyBypass $arguments) { return $script:Messages.ExecutionPolicy }
 	if ($name -eq 'git') {
 		$index = Get-GitSubcommandIndex $arguments
@@ -246,12 +280,26 @@ try {
 	$isAntigravity = [bool] $hook.PSObject.Properties['toolCall']
 	if (-not $isAntigravity) { $errorExitCode = 1 }
 	Import-Module (Join-Path $PSScriptRoot 'AgentShellLexer.psm1')
+	$cwd = Get-OptionalProperty $hook 'cwd'
+	$cwdText = if ($cwd -is [string]) { $cwd } else { '' }
+	$message = $null
 	if ($isAntigravity) {
-		if ($hook.toolCall.name -cne 'run_command') { exit 0 }
-		$command = $hook.toolCall.args.CommandLine
-		if ($command -isnot [string]) { exit 0 }
-		# Antigravity CLI runs run_command in PowerShell 7.
-		$message = Get-ShellRuleViolation $command $false ([string]$hook.cwd)
+		$toolCall = Get-OptionalProperty $hook 'toolCall'
+		$toolName = Get-OptionalProperty $toolCall 'name'
+		$toolArgs = Get-OptionalProperty $toolCall 'args'
+		if ($toolName -ceq 'run_command') {
+			$command = Get-OptionalProperty $toolArgs 'CommandLine'
+			if ($command -isnot [string]) { exit 0 }
+			# Antigravity CLI runs run_command in PowerShell 7.
+			$message = Get-ShellRuleViolation $command $false $cwdText
+		}
+		elseif (@('write_file', 'edit_file') -ccontains $toolName) {
+			$targetPath = Get-OptionalProperty $toolArgs 'Path'
+			if ($targetPath -is [string] -and -not [string]::IsNullOrWhiteSpace($targetPath) -and -not (Test-AllowedWritePath $targetPath $cwdText $true)) {
+				$message = $script:Messages.WriteBoundary
+			}
+		}
+		else { exit 0 }
 		if ($message) {
 			$stdout = [Console]::OpenStandardOutput()
 			$bytes = $script:Utf8.GetBytes((ConvertTo-Json -Compress ([ordered]@{ decision = 'deny'; reason = "Invoke-PreToolUseHook: $message" })))
@@ -260,10 +308,23 @@ try {
 		}
 		exit 0
 	}
-	if (@('Bash', 'PowerShell') -cnotcontains $hook.tool_name) { exit 0 }
-	$command = $hook.tool_input.command
-	if ($command -isnot [string]) { exit 0 }
-	$message = Get-ShellRuleViolation $command ($hook.tool_name -eq 'Bash') ([string]$hook.cwd)
+	$toolName = Get-OptionalProperty $hook 'tool_name'
+	$toolInput = Get-OptionalProperty $hook 'tool_input'
+	if (@('Bash', 'PowerShell') -ccontains $toolName) {
+		$command = Get-OptionalProperty $toolInput 'command'
+		if ($command -isnot [string]) { exit 0 }
+		$message = Get-ShellRuleViolation $command ($toolName -eq 'Bash') $cwdText
+	}
+	elseif (@('Write', 'Edit', 'NotebookEdit') -ccontains $toolName) {
+		$agentId = Get-OptionalProperty $hook 'agent_id'
+		if ($agentId -isnot [string] -or [string]::IsNullOrWhiteSpace($agentId)) { exit 0 }
+		$pathProperty = if ($toolName -ceq 'NotebookEdit') { 'notebook_path' } else { 'file_path' }
+		$targetPath = Get-OptionalProperty $toolInput $pathProperty
+		if ($targetPath -is [string] -and -not [string]::IsNullOrWhiteSpace($targetPath) -and -not (Test-AllowedWritePath $targetPath $cwdText $false)) {
+			$message = $script:Messages.WriteBoundary
+		}
+	}
+	else { exit 0 }
 	if ($message) {
 		Write-Stderr "Invoke-PreToolUseHook: $message`n"
 		exit 2

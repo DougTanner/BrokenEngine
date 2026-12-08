@@ -25,7 +25,7 @@ Run one call from the session worktree root, with a fresh app-data path under
 logs `ModelViewer initial streaming done`, then takes one capture:
 
 ```powershell
-pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Invoke-ModelViewerCapture.ps1 -RepositoryRoot '<absolute adopted worktree>' -AppDataDirectory '<absolute adopted worktree>\Temp\ModelViewerCapture-<UTC stamp>'
+pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-ModelViewerCapture.ps1 -RepositoryRoot '<absolute adopted worktree>' -AppDataDirectory '<absolute adopted worktree>\Temp\ModelViewerCapture-<UTC stamp>'
 ```
 
 - Optionally pass `-ModelPath '<exact packed scene path>'` to select a scene

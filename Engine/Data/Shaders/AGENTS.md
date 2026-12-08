@@ -47,9 +47,10 @@ terminology.
   pass the camera-cell XY position the read's UV derives from before UV
   rotation or time scroll (`MakeWaterNormalPatchTriangles` in
   `Water/WaterNormalSampling.h` owns the normal patch lattice position, while
-  `Water/Water.frag` and `Water/WaterFoam.comp` supply color-noise and foam
-  positions; see `Water/AGENTS.md`); terrain patch blending and its coordinate
-  contract live in `Terrain/AGENTS.md` (`## Island and Material Invariants`).
+  `Water/Water.frag`, `Water/WaterFoamPresentation.h`, and
+  `Water/WaterFoam.comp` supply color-noise and foam positions; see
+  `Water/AGENTS.md`); terrain patch blending and its coordinate contract live
+  in `Terrain/AGENTS.md` (`## Island and Material Invariants`).
   `MakePatchTriangle`, `MakeLocalPatchTriangle`, and `TextureGradPatched` in
   `ShaderPatchBlending.h` own triangle construction, threshold selection, and
   overloads.

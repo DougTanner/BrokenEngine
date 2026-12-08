@@ -4,9 +4,8 @@ description: >-
   Propagate an owned set of C++ or GLSL changes to every correctness-dependent
   caller, producer, consumer, mirror, serialization identity, and CPU/GPU
   contract the implementation did not update. Use during the Implement and
-  propagate stage after any C++ or GLSL change, and for candidates outside a
-  scoped review-fix round. Search-and-update only; no refactoring, style work,
-  or scope expansion.
+  propagate stage after any C++ or GLSL change. Search-and-update only; no
+  refactoring, style work, or scope expansion.
 allowed-tools: [Read, Edit, Grep, Glob, Bash, PowerShell]
 ---
 
@@ -21,11 +20,10 @@ the implementation did not update.
 ## When to use
 
 - During the Implement and propagate stage after any C++ or GLSL change.
-- For propagation candidates outside a scoped review-fix round.
 
 ## Inputs
 
-Require:
+Dispatch one `implementer` with:
 
 - session baseline and the exact owned changed files/regions,
   separated from pre-existing and concurrent work;
@@ -36,10 +34,6 @@ Require:
   plus its symbol/pattern and search scope. The notes for sweeping callers,
   checking client/server guards, and updating mirrored code state the invariant
   and counterpart scope.
-
-The session-change inventory receipt, whose `triggers.vcxprojCandidates` rows
-name the project-membership candidates, is optional: the worker produces it
-from its documented run when the assignment supplies none.
 
 Return `BLOCKED` without editing when the ownership boundary, controlling
 intent, or a required old/new contract is missing. When the implementation
@@ -55,8 +49,6 @@ extended with these fields:
 - `Trigger outcomes` — a `<settled>/<total> settled` count line, where
   `RESOLVED` and `REFUTED` are settled, followed only by `UNRESOLVED` triggers
   on the row form below.
-- `Project membership trigger` — `/update-vcxproj` with the paths and reason,
-  or none.
 - `Reviewer focus areas` — each applicable failure condition to try to
   disprove: state each newly identified condition inline with its supporting
   citation (or inline alone when no source or snapshot documents it), cite

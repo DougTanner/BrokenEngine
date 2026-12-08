@@ -39,11 +39,11 @@ once from each.
    returned its report.
 
    ```powershell
-   pwsh -NoProfile -File .agents/skills/cleanup-worktrees/scripts/cleanup-worktrees.ps1
+   pwsh -NoProfile -NonInteractive -File .agents/skills/cleanup-worktrees/scripts/cleanup-worktrees.ps1
    ```
 
    ```powershell
-   pwsh -NoProfile -File .agents/skills/cleanup-worktrees/scripts/cleanup-worktrees.ps1 -Preview
+   pwsh -NoProfile -NonInteractive -File .agents/skills/cleanup-worktrees/scripts/cleanup-worktrees.ps1 -Preview
    ```
 
 ## Handoff

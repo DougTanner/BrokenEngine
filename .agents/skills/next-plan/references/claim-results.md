@@ -32,26 +32,32 @@ baseline unchanged. If the early lookup is busy or unreadable, the run falls
 through to the ordinary flow, so a later `reused` can carry `sync`.
 
 Any other claim run, bare or targeted, is refused with `stop-report-to-user`,
-never `resume-with-flag`, when the session worktree or any private project clone
-holds an uncommitted path under any Plans root, `Documents/Plans/` or
-`Projects/<Project>/Documents/Plans/` (a clone path counts under its
-`Projects/<Project>/` prefix); that result's `message` names those paths and the
-user's options. There are two exceptions: that off-tip run when the early
-lookup reports the held claim, whatever its uncommitted paths, and an exact
-`-Plan` request whose every uncommitted path is under a Plans root and none is
-the requested Plan. Either run proceeds and reports those paths as `retained`;
-when a session or private project clone fast-forward touches one of them, the
-run carries the uncommitted edits through `Repair-AgentWorktreeForkPoint`,
-which owns the recovery stash, unless the claim script's `Test-CarryableOverlap`
-refuses the carry, which stops the run at the dirty-worktree gate with a
-`claim.worktree-dirty` result whose `message` names the touched paths. The
-held-claim run targets the held Plan, so a claim no longer live at the primary
-tip ends in `none-available`, in `claim.plan-moved` when the fast-forward
-renamed the held Plan, or in a fresh claim on that same Plan while it is still
-eligible, never in a claim on a different Plan. A refusal of the held-claim run
-before Plan validation runs carries the held claim the early lookup found (with
-`state: existing` and `message` ending by saying that claim remains held) only
-while that claim remains live when the result is emitted.
+never `resume-with-flag`, when the session worktree or any private project
+clone holds an uncommitted path under any Plans root (`Documents/Plans/` or
+`Projects/<Project>/Documents/Plans/`; a clone path counts under its
+`Projects/<Project>/` prefix); that result's `message` names those paths and
+the user's options.
+
+Two exceptions proceed and report those uncommitted paths as `retained`:
+
+- That off-tip run when the early lookup reports the held claim, whatever its
+  uncommitted paths. It targets the held Plan, so a claim no longer live at the
+  primary tip ends in `none-available`, in `claim.plan-moved` when the
+  fast-forward renamed the held Plan, or in a fresh claim on that same Plan
+  while it is still eligible — never in a claim on a different Plan. A refusal
+  of the held-claim run before Plan validation runs carries the held claim the
+  early lookup found (with `state: existing` and `message` ending by saying
+  that claim remains held) only while that claim remains live when the result
+  is emitted.
+- An exact `-Plan` request whose every uncommitted path is under a Plans root
+  and none is the requested Plan.
+
+When a session or private project clone fast-forward during either exception
+touches a retained path, the run carries the uncommitted edits through
+`Repair-AgentWorktreeForkPoint`, which owns the recovery stash, unless the
+claim script's `Test-CarryableOverlap` refuses the carry, which stops the run
+at the dirty-worktree gate with a `claim.worktree-dirty` result whose `message`
+names the touched paths.
 
 Otherwise, before syncing, validating, and claiming, the claim script passively
 waits for any live landing lease to clear within `$landingWaitBudgetMs` in

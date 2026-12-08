@@ -63,7 +63,7 @@ contract main reads is [`../SKILL.md`](../SKILL.md).
 - For a comment whose constraint code could and should enforce, keep the
   constraint sentence in the replacement text, drop only the process or
   navigation wording, and report the missing enforcement as a separate row whose
-  replacement slot is `route: /repo-code-review`.
+  replacement slot is `route: /resolve-findings`.
 - Raise fresh findings only on the blocks step 2 kept. Report a pre-existing
   comment outside them as a residual and never as a finding.
 - Give each finding the severity the `comment-classes.md` `severity` column

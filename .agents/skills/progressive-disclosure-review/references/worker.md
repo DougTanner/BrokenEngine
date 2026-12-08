@@ -34,7 +34,7 @@ Steps and rules for the dispatched reviewer. The public
 4. Flag step 1 prose that breaks the root `Instruction changes` directive as
    `instruction-change`, leaving model names to static checks.
 
-5. Measure each changed `SKILL.md` with `pwsh -NoProfile -File
+5. Measure each changed `SKILL.md` with `pwsh -NoProfile -NonInteractive -File
    .agents/scripts/Measure-Tokens.ps1 -Path <file>`. A `SKILL.md` body over
    4,500 `bt-token-v1` (measured on the body with `-StartLine` when frontmatter
    pushes the file over) needs a stated reason why the detail cannot move to a

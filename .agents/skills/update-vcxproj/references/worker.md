@@ -30,7 +30,7 @@ unique lowercase-hex `{8-4-4-4-12}` GUID.
    item goes.
 
    ```powershell
-   pwsh -NoProfile -File .agents/skills/update-vcxproj/scripts/Resolve-VcxprojMembership.ps1 <path> [<path> ...]
+   pwsh -NoProfile -NonInteractive -File .agents/skills/update-vcxproj/scripts/Resolve-VcxprojMembership.ps1 <path> [<path> ...]
    ```
 
    Each record carries `affinity` (`client`, `server`, `shared`, `unprovable`)
@@ -73,14 +73,14 @@ For each affected project pair:
    give headers with different answers separate runs:
 
    ```powershell
-   pwsh -NoProfile -File .agents/skills/update-vcxproj/scripts/Update-EngineVcxprojItem.ps1 <path> [<path> ...] [-ShaderHeaderMembership <None|Client|Server|Both>]
+   pwsh -NoProfile -NonInteractive -File .agents/skills/update-vcxproj/scripts/Update-EngineVcxprojItem.ps1 <path> [<path> ...] [-ShaderHeaderMembership <None|Client|Server|Both>]
    ```
 
    An `Engine/**` or `Common/**` removal or a rename's old name goes through
    its `-Remove` form, run before a rename's add run:
 
    ```powershell
-   pwsh -NoProfile -File .agents/skills/update-vcxproj/scripts/Update-EngineVcxprojItem.ps1 -Remove <path> [<path> ...]
+   pwsh -NoProfile -NonInteractive -File .agents/skills/update-vcxproj/scripts/Update-EngineVcxprojItem.ps1 -Remove <path> [<path> ...]
    ```
 
    The removed side of an affinity change, game, tool, and DataPacker paths,
@@ -93,7 +93,7 @@ For each affected project pair:
 3. Run once after inspection or hand repair:
 
    ```powershell
-   pwsh -NoProfile -File .agents/skills/update-vcxproj/scripts/Invoke-VcxprojPairCheck.ps1 -ProjectPath <project>.vcxproj
+   pwsh -NoProfile -NonInteractive -File .agents/skills/update-vcxproj/scripts/Invoke-VcxprojPairCheck.ps1 -ProjectPath <project>.vcxproj
    ```
 
    After an `Update-EngineVcxprojItem.ps1` run, validate all game pairs once in

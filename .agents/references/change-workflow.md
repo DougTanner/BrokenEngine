@@ -22,16 +22,9 @@ delivered at session start.
 - While workers run, continue useful independent work when available; avoid
   unnecessary status checks, duplicating their investigation or implementation,
   and context-heavy work unless it advances a useful independent task.
-- Cite readable review outputs (`Temp/`, Codex `<out>`) in write-in,
-  `/resolve-findings`, and `/external-diagnose-bug` briefs once in the skill's
-  named field (else `Scope`) by path/selector, finding IDs/locators, and
-  dispositions only — never pasting or paraphrasing claims, evidence, or
-  proposed fixes; pass the compact line only when no readable output holds the
-  finding. Pass each `/verify-external-claims` claim to write-in, Tier-3
-  grill-round, `/resolve-findings`, and `/create-follow-up-plans` briefs only as
-  one inline `<claim ID> — <exact proposition> — <verdict> — <main's disposition>`
-  row plus, for `/create-follow-up-plans`, the `Sources` row of each claim the
-  follow-up rests on.
+- Cite readable sources (including review outputs) in every brief per
+  `.agents/references/subagent-reporting.md` `## Task brief`, which also owns
+  the inline `/verify-external-claims` row exception.
 
 ### Delegation roles
 
@@ -57,8 +50,8 @@ model and effort settings. Skills name a role and describe the work.
   CLI 429 fallback in `.agents/references/subagent-reporting.md`
   `## Whether a worker is still running, and interruption`).
 - Non-Codex hosts (Claude Code, Antigravity CLI) dispatch every skill listed by
-  `pwsh -NoProfile -File .agents/scripts/Invoke-Codex.ps1 -ListRoutes` (only
-  Step 11 lens reviewers for `/external-architecture-review`, keeping its
+  `pwsh -NoProfile -NonInteractive -File .agents/scripts/Invoke-Codex.ps1 -ListRoutes`
+  (only Step 11 lens reviewers for `/external-architecture-review`, keeping its
   orchestrator and `/verify-external-claims` in main, and only the dispatched
   `reviewer` slices for `/external-refactor-clean` and
   `/external-deep-analysis`) per `.agents/references/codex-bridge.md`
@@ -119,6 +112,7 @@ model and effort settings. Skills name a role and describe the work.
   and so on, and reuse those labels in any question naming options. Put **Pros**
   and **Cons** in separate bullet lists, with a blank line before and after
   every heading, label, and list.
+<important if="you are presenting a /finalize-changes landing summary or post-landing message">
 - Footer: when main presents a `/finalize-changes` landing summary before
   landing, that message ends with `Follow-up Plans created:`, followed by
   `Plan files unblocked now:` only when the `/finalize-changes` preparation
@@ -128,15 +122,15 @@ model and effort settings. Skills name a role and describe the work.
   Each line carries its repo-relative path and `unlanded in worktree`. When
   standing confirmation skips the landing summary, main instead emits those
   sections in the post-landing message before the closing `SESSION COMPLETE` /
-  `/reset-worktree?` lines or the Step 8 Leftovers follow-up start, using
-  `landed on primary` under `Follow-up Plans created:`. In both messages, each
-  `Follow-up Plans created:` line carries `Tier <n>` from the latest
-  `/create-follow-up-plans` handoff naming that Plan, and
-  `Plan files unblocked now:` is copied verbatim from the `/finalize-changes`
-  preparation handoff field as its sole source
+  `/reset-worktree?` lines, using `landed on primary` under
+  `Follow-up Plans created:`. In both messages, each `Follow-up Plans created:`
+  line carries `Tier <n>` from the latest `/create-follow-up-plans` handoff
+  naming that Plan, and `Plan files unblocked now:` is copied verbatim from the
+  `/finalize-changes` preparation handoff field as its sole source
   (`.agents/skills/finalize-changes/references/landing-acceptance-table.md`
   `## Executable Plan check` and `Documents/Plans/AGENTS.md`
   `## Git-backed scheduler` own its snapshot and lock semantics).
+</important>
 
 <!-- session-context-part: Main-session conduct, Resolving Ambiguity (continued from the previous part); Change Workflow, Steps 1-2 (continues in the next part) -->
 ### Resolving Ambiguity
@@ -149,6 +143,7 @@ model and effort settings. Skills name a role and describe the work.
   that neither the request nor a build, an existing harness command, or a code
   read settles: stop and ask the user, presenting the problem, proposed
   solutions, and pros/cons of each.
+<important if="you are evaluating a race condition or a hand-edited file edge case">
 - Races: a race is reachable when an existing actor — another thread, another
   process, or a repository tool such as DataPacker — can perform the
   interleaving under supported use. Remove a reachable race by construction
@@ -160,6 +155,7 @@ model and effort settings. Skills name a role and describe the work.
   seen and no named trigger produces, count for nothing when comparing options
   and are settled without asking the user. Trust-boundary validation
   (`.agents/references/cpp-conventions.md`) still applies to such a file.
+</important>
 - Questions a build, an existing harness command, or a code read settles: run
   builds and harness commands through their owning role. To settle a finding,
   residual, ambiguity, or check result that no handoff answers inline, delegate
@@ -189,17 +185,19 @@ and log edits is Tier 1 (the documentation row of
 `Get-ChangeWorkflowSteps.ps1` as the Implement and propagate step states, then
 `/finalize-changes`; a run that leaves no tracked diff ends without landing.
 
-For Tier 1 and Tier 2, the user's request is the approval. Classify the work,
+For Tier 1 and Tier 2, the user's request is the approval (Tier 2 keeps the
+`/plan-alternatives` pick stop when a candidate returns). Classify the work,
 make the smallest complete change, run the checks that fit its size, and report
 changed files, the checks that settled it, and residuals. No approval round-trip
 or report file unless a landing gate applies.
 
 Definitions:
 
-- Execution card — the pre-implementation record the Step 2 preparation drafts
+- Execution card — the pre-implementation record the Step 1 preparation drafts
   (`/prepare-change`, using `mode: claimed-plan` for a claimed Plan) and
   `/plan-audit` audits; after approval it carries the approved scope before any
-  dispatch cites the card. Field template: `.agents/references/execution-card.md`.
+  dispatch cites the card. Field template:
+  `.agents/references/execution-card.md`.
 - Landing gate — the finalizer's acceptance table plus the `/finalize-changes`
   landing flow (confirmation: `/finalize-changes` `### Landing confirmation`);
   applies whenever primary will be changed: landing a session's work, or
@@ -218,9 +216,8 @@ Definitions:
   work lands into.
 - Step and stage — a step is one of the nine numbered Change Workflow steps
   below; outside this file a step is cited by its heading name
-  (`the Plan review step`), so renumbering here changes nothing elsewhere; a
-  stage is one approved unit of session work that can complete or land
-  independently.
+  (`the Plan review step`); a stage is one approved unit of session work that
+  can complete or land independently.
 - Residual — a known leftover problem reported at the end of a task instead of
   fixed inside it.
 
@@ -232,45 +229,45 @@ Risk tiers: `.agents/references/risk-tiers.md`.
 
 #### Step 1 — Approve and classify
 
-- `planner` runs `/prepare-change` — Tier 2+, or any tier where classifying the
-  work needs repository evidence.
+- `planner` runs `/prepare-change` — Tier 2+ (drafting the plan and execution
+  card in the same run), or any tier where classifying the work needs repository
+  evidence.
 
 From user intent and any such preparation, main locks in the objective, the
-approved stage decisions, the tier and its triggers, the roles, and the
-acceptance checks. Tier 1 and Tier 2 authorize implementation; Tier 2, Tier 3,
-and a Plan claim also require an execution card, which `/plan-audit` needs.
+approved stage decisions, the tier and its triggers, and — at cardless Tier 1,
+where no card supplies them — the acceptance checks. Tier 1 and Tier 2 authorize
+implementation; Tier 2, Tier 3, and a Plan claim also require an execution card,
+which `/plan-audit` needs.
 
 #### Step 2 — Prepare and explore alternatives
 
-Order: `/prepare-change` first at Tier 2+, because the alternative
-investigations need the drafted plan's objective and mechanism; at Tier 1 there
-is no plan file, so main briefs from the Step 1 preparation where that step's
-`/prepare-change` bullet applied, and from the request otherwise. Then
-`/plan-alternatives` when its trigger fires;
+Tier 2+ only (Tier 1 skips Step 2). Order: after the Step 1 `/prepare-change`
+preparation, run `/plan-alternatives` (applying the exclusions in the
+already-loaded `/plan-alternatives` skill description);
 `.agents/references/plan-alternatives.md` `## User presentation` owns how a
-chosen option routes before Step 3.
+chosen option routes to a Step 2 `/prepare-change` redraft before Step 3. Main
+settles each preparation `Unresolved decisions` row under
+`### Resolving Ambiguity` before the alternatives presentation (or folds those
+questions into it when one occurs), and a Step 2 `/prepare-change` redraft
+records the answers before Step 3.
 
-- `planner` runs `/prepare-change` to prepare the plan — Tier 2+.
 - main dispatches one blind `researcher` per axis for `/plan-alternatives`
-  concurrently — Tier 1: 1 (Reuse), Tier 2: 1-2 (+Remove the need), Tier 3: 1-3
-  (+Reshape). Read `/plan-simplicity-review`'s `SKILL.md` once per checkpoint
-  span per `subagent-reporting.md`
-  `## Pre-dispatch inventory and bounded reading`, check its `## When to use`,
-  and apply the exclusions in the already-loaded `/plan-alternatives` skill
-  description. This bullet is main's complete dispatch recipe, so main
-  dispatches without reading `.agents/skills/plan-alternatives/SKILL.md`. Each
-  shared task brief carries `Skill: /plan-alternatives`, objective,
-  `Governing paths:` evidence, tier, fixed user decisions, axis, and one
-  candidate-zero line naming the drafted mechanism. For non-`none` preparation
-  `Candidate zero`, take that line from its `Mechanism` row (inline or
-  `Evidence` section) and read nothing else in the snapshot/plan. Blindness:
-  omit plan rationale, `## In scope`/`## Out of scope`, and plan path from every
-  field (positive or negative); exclude `Temp/`, `Documents/Plans/`,
-  `Documents/Features/`, and `Documents/Investigations/` (except those three
-  trees' `AGENTS.md`) from `Governing paths:`, restating needed facts inline
-  under those exclusions. Only after researchers return, main reads
-  `.agents/references/plan-alternatives.md` to compare the handoffs per
-  `## Comparison` and present per `## User presentation`.
+  concurrently — Tier 2: 1-2 (Reuse, Remove the need), Tier 3: 1-3 (+Reshape).
+  This bullet is main's complete dispatch recipe, so main dispatches without
+  reading `.agents/skills/plan-alternatives/SKILL.md`.
+  - Brief fields: each shared task brief carries `Skill: /plan-alternatives`,
+    objective, `Governing paths:` evidence, tier, fixed user decisions, axis,
+    and one candidate-zero line naming the drafted mechanism. For non-`none`
+    preparation `Candidate zero`, take that line from its `Mechanism` row
+    (inline or `Evidence` section) and read nothing else in the snapshot/plan.
+  - Blindness: omit plan rationale, `## In scope`/`## Out of scope`, and plan
+    path from every field (positive or negative). Exclude `Temp/`,
+    `Documents/Plans/`, `Documents/Features/`, and `Documents/Investigations/`
+    (except those three trees' `AGENTS.md`) from `Governing paths:`, restating
+    needed facts inline under those exclusions.
+  - After return: only after researchers return, main reads
+    `.agents/references/plan-alternatives.md` to compare the handoffs per
+    `## Comparison` and present per `## User presentation`.
 
 <!-- session-context-part: Change Workflow, Steps 3-5 (continued from the previous part; continues in the next part) -->
 #### Step 3 — Plan review
@@ -280,54 +277,53 @@ eligible `before the first edit` unedited-tree checks below; then
 `/verify-external-claims` for the requests the audit handoff raises; then, at
 Tier 3, `/external-grill-plan` rounds until the plan is decision-complete, with
 `/verify-external-claims` between rounds; then, when it triggers, the difference
-`/plan-simplicity-review` after the accepted findings are last written into the
-plan snapshot.
+`/plan-simplicity-review` after the accepted findings are last written into a
+new plan snapshot.
 
 Read each dispatched Step 3 skill's `SKILL.md` whole once per checkpoint span
-per `subagent-reporting.md` `## Pre-dispatch inventory and bounded reading`,
-reusing any `SKILL.md` already read in Step 2. On a non-Codex host, apply the
-Codex-bridge rule in `### Delegation roles` to each Step 3 review dispatch.
+per `subagent-reporting.md` `## Pre-dispatch inventory and bounded reading`. On
+a non-Codex host, apply the Codex-bridge rule in `### Delegation roles` to each
+Step 3 review dispatch.
 
 - `reviewer` runs `/plan-audit` — Tier 2+; Tier 1 skips it.
 - fresh `reviewer` runs `/plan-simplicity-review` on the same plan snapshot —
-  every tier, when the plan adds new code or changes non-documentation behavior
-  (reuse `/plan-simplicity-review`'s `SKILL.md` already in context from Step 2
-  — always reassessing eligibility against the snapshot entering Step 3 — or
-  read its `SKILL.md` whole once per that rule); dispatch when unsure. For
-  initial or difference rerun, supply the common fields plus the applicable mode
-  bullet.
+  Tier 2+; Tier 1 skips it. For initial or difference rerun, supply the common
+  fields plus the applicable mode bullet.
 - for eligible `before the first edit` checks on the unedited tree: read
   `Pre-edit checks` from the latest card-emitting `planner` handoff (or its
   `## Pre-edit checks` overflow under `Evidence`), never opening
-  `## Execution card`. Defer `defer-step-4` rows to Step 4 (checks interleaving
-  edits with builds per `/compile` `## Purpose`, needing unauthorized flags
-  `-AllowGaeaExport`, PREfast, or clang-tidy per `/compile` `## Inputs`, or
-  running `Local` `export` or tracked-input-rewriting builds; Step 3 stays
-  non-mutating: `Shared`, `Local` `no-effect`, or non-build). For each `step-3`
-  row, run `builder` `/compile` from its build/`Local` form if needed, then
-  `runner` `/agent-harness` or `implementer`, citing `## Execution card` plus
-  the row's ID or 1-based position and baseline SHA (and private project `HEAD`
-  for `Projects/<Project>/`). Live Step 3 pre-edit workers (and `Local`
-  `no-effect` temp cleanup) finish before any write-in or card update edits the
-  plan snapshot, `/next-plan` step 6 (`Invoke-NextPlanClaim.ps1`), or Step 4
-  slices; non-`none` `Changed files` (`/compile` `## Handoff`) from a Step 3
-  `builder` blocks before claim refresh. On any later card update whose
-  `Pre-edit checks` row changed, was removed, or carries `— changed`, invalidate
-  that Step 3 dispatch for reuse.
+  `## Execution card`.
+  - Defer `defer-implement` rows to Step 4: checks interleaving edits with
+    builds per `/compile` `## Purpose`, needing unauthorized flags
+    `-AllowGaeaExport`, PREfast, or clang-tidy per `/compile` `## Inputs`, or
+    running `Local` `export` or tracked-input-rewriting builds. Step 3 stays
+    non-mutating (`Shared`, `Local` `no-effect`, or non-build).
+  - For each `plan-review` row, run `builder` `/compile` from its build/`Local`
+    form if needed, then `runner` `/agent-harness` or `implementer`, citing
+    `## Execution card` plus the row's ID or 1-based position and baseline SHA
+    (and private project `HEAD` for `Projects/<Project>/`).
+  - Join before writes: live Step 3 pre-edit workers (and `Local` `no-effect`
+    temp cleanup) finish before any write-in or card update writes a new plan
+    snapshot, `/next-plan` step 6 (`Invoke-NextPlanClaim.ps1`), or Step 4
+    slices. Non-`none` `Changed files` (`/compile` `## Handoff`) from a Step 3
+    `builder` blocks before claim refresh.
+  - Invalidation: on any later card update whose `Pre-edit checks` row changed,
+    was removed, or carries `— changed`, invalidate that Step 3 dispatch for
+    reuse.
 - `planner` owns `/external-grill-plan` repository evidence and short written
   decision summaries, updated round by round — Tier 3 only.
 - main runs `/verify-external-claims`, dispatching one `locator` as its evidence
   worker — Tier 2+, for the external claims a `/plan-audit` handoff raises, and
   at Tier 3 also for the claims a grill round raises.
 - only the fresh `planner` with a preparation continuation capsule writes
-  accepted Plan review findings into the plan snapshot — Tier 1-2 with a plan
-  snapshot, after main accepts a finding; Tier 3 follows
+  accepted Plan review findings into a new plan snapshot — Tier 2, after main
+  accepts a finding; Tier 3 follows
   `.agents/skills/next-plan/references/tier3-workflow.md` `## Plan review`.
-- fresh `reviewer` runs `/plan-simplicity-review` over only the difference those
-  findings added to the plan snapshot — Tier 2+, once per Plan review, when the
-  findings main accepted from `/plan-audit` or a Tier-3 grill round add
-  mechanism (a new guard, check, option, or code path) rather than only
-  correcting statements.
+- fresh `reviewer` runs `/plan-simplicity-review` over only the difference
+  between the pre-write-in and updated plan snapshots — Tier 2+, once per Plan
+  review, when the findings main accepted from `/plan-audit` or a Tier-3 grill
+  round add mechanism (a new guard, check, option, or code path) rather than
+  only correcting statements.
 
 At Tier 3 main only decides and interviews from the `planner` and `locator`
 handoffs, then presents the resolved plan for approval per `/next-plan`
@@ -337,17 +333,17 @@ handoffs, then presents the resolved plan for approval per `/next-plan`
 #### Step 4 — Implement and propagate
 
 Order: after Step 3's pre-edit join, read `Pre-edit checks` (Step 3) and run
-(or rerun) on the unedited tree any deferred, unstarted (e.g., Tier 1),
-invalidated, or baseline-stale (engine baseline SHA or any private project
-`HEAD` changed before Step 4) `before the first edit` check — reusing the
-remaining Step 3 results; then slices run in parallel.
+(or rerun) on the unedited tree any `before the first edit` check that is
+deferred, unstarted (e.g., Tier 1), invalidated, or baseline-stale (the engine
+baseline SHA or any private project `HEAD` changed before Step 4). Reuse the
+remaining Step 3 results, then run slices in parallel.
 
 - remaining or stale `before the first edit` checks use Step 3's executor rule;
   edit-interleaved checks follow `/compile` `## Purpose` (executor runs builds).
 - `implementer` runs `/implement-plan` for each disjoint slice — every tier.
 
 When the slices return, main runs
-`pwsh -NoProfile -File .agents/scripts/Get-ChangeWorkflowSteps.ps1 -RepositoryRoot '<worktree root>' -Baseline <baseline SHA> -Tier <tier>`,
+`pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-ChangeWorkflowSteps.ps1 -RepositoryRoot '<worktree root>' -Baseline <baseline SHA> -Tier <tier>`,
 adding `-Landing` when the stage lands in this session and `-HarnessChecks`
 when the latest card-emitting `planner` handoff reports `Harness checks: yes`.
 Main dispatches rows as the line printed before them states. A zero-dispatch
@@ -357,8 +353,8 @@ matching-build condition. Main reruns the script as the Review and resolve
 correctness step states. The script owns triggered dispatches, roles, scopes,
 and order, and each brief carries its skill's `## Inputs`.
 
-Main splits the work into disjoint slices where possible. Review-fix exceptions
-belong to `/resolve-findings`.
+Main splits implementation and review-fix work into disjoint slices where
+possible.
 
 #### Step 5 — Run targeted pre-review checks
 
@@ -397,41 +393,47 @@ Main runs `/verify-external-claims`, dispatching one `locator`, on the external
 claims a review or `/resolve-findings` handoff raises, before deciding the
 dependent finding or resolution.
 
-The step script drives review rounds: its `-StartRound` run freezes the change
-and prints the round's review rows, each naming the snapshot as the `Head` the
-review reads; main follows a sync row it prints before starting a round. No
-dispatch edits a file while a round is open. Main decides and regrades each
-finding the round's rows return under the `### Delegation roles` rule, and
-closes the round with the `-CloseRound` call its close row prints, filling
-`-Results` as that row states; that call's output names what follows, and a
-separate `implementer` runs each `/resolve-findings` it names. Before another
-`/resolve-findings` attempt on a cause whose fix failed its retest, or on a
-step-script diagnosis row, an `implementer` runs `/external-diagnose-bug`; its
-proven cause returns to `/resolve-findings` or a plan. On a diagnosis row it
-also assesses deferring separable/non-blocking findings or cleanly backing out a
-churning sub-part (never broken code/regressions). Main sets dispositions:
-deferred or backed-out findings skip `/resolve-findings`; a back-out runs via
-`/implement-plan` (explicit back-out scope), is verified removed, and is filed
-via `/create-follow-up-plans`. Record any backed-out criterion for only that
-sub-part (needing a user delta if user-required) and its Plan on the card (or
-acceptance/finalizer brief); later rounds and acceptance verify the retained
-core unchanged. On `favor wrap-up`, favor wrapping up the working core and
-deferring the rest, or ask the user if the core cannot land cleanly (even under
-standing confirmation) before any further `/resolve-findings`. There and at the
-step script's user-escalation row, the user chooses whether to land the verified
-core and file the rest as follow-up Plans, back out the churning sub-part, or
-keep fixing.
+The step script drives review rounds:
 
+- Starting and closing a round: follow any sync row the script prints before
+  starting. `-StartRound` freezes the change and prints the round's review
+  rows, each naming the snapshot as the `Head` the review reads; no dispatch
+  edits a file while a round is open. Main decides and regrades each finding
+  under `### Delegation roles` and closes the round with the `-CloseRound` call
+  its close row prints, filling `-Results` as that row states. That call's
+  output names what follows, and a separate `implementer` runs each
+  `/resolve-findings` it names.
+- Diagnosis, deferral, and back-out: before another `/resolve-findings` attempt
+  on a cause whose fix failed its retest, or on a step-script diagnosis row, an
+  `implementer` runs `/external-diagnose-bug`; its proven cause returns to
+  `/resolve-findings` or a plan. On a diagnosis row it also assesses deferring
+  separable/non-blocking findings or cleanly backing out a churning sub-part
+  (never broken code/regressions). Main sets dispositions: deferred or
+  backed-out findings skip `/resolve-findings`. A back-out runs via
+  `/implement-plan` (explicit back-out scope), is verified removed, and is
+  filed via `/create-follow-up-plans`. Record any backed-out criterion for only
+  that sub-part (needing a user delta if user-required) and its Plan on the
+  card (or acceptance/finalizer brief); later rounds and acceptance verify the
+  retained core unchanged.
+- Wrap-up and escalation: on `favor wrap-up`, favor wrapping up the working
+  core and deferring the rest, or ask the user if the core cannot land cleanly
+  (even under standing confirmation) before any further `/resolve-findings`.
+  There and at the step script's user-escalation row, the user chooses whether
+  to land the verified core and file the rest as follow-up Plans, back out the
+  churning sub-part, or keep fixing.
+
+<important if="a post-edit runner /agent-harness dispatch is live or Step 6/7 edits C++, GLSL, or data inputs">
 While a post-edit `runner /agent-harness` is live, hold any `/compile`
 targeting the same executables or writing its Shared/Local data packs
 (including Local ModelViewer or sibling builds sharing the data owner per
 `.agents/skills/compile/references/runtime-data-mode.md`
 `## Build invocation and derived properties`) and any writer to
-`Common/DataFile.h` until `runner` releases its claim
-(`.agents/skills/compile/references/worker.md` step 4, `/agent-harness`
-`## When to use`); after held edits or Step 6/7 C++, GLSL, or data-input
+`Common/DataFile.h` until `runner` releases its claim (`/agent-harness`
+`## When to use`). After held edits or Step 6/7 C++, GLSL, or data-input
 rebuilds, rebuild as needed, rerun `/agent-harness` (or affected checks per
-`/agent-harness` `## Handoff`), and route `NEEDS_ACTION` to `/resolve-findings`.
+`/agent-harness` `## Handoff`), and route `NEEDS_ACTION` to
+`/resolve-findings`.
+</important>
 
 Main reruns the step script at a round close's rerun row and after every other
 file-changing dispatch that output omitted — `/update-affected-code`,
@@ -478,13 +480,11 @@ Leftovers:
 - When the user asks before landing to run a follow-up Plan now
   (`Do <follow-up Plan> now`), the current change lands first as its own
   landing under the standing confirmation that request gives
-  (`/finalize-changes` `### Landing confirmation`); where that turn would then
-  end with `SESSION COMPLETE` (`/next-plan`
-  `### IMPORTANT: Session-complete marker`), main instead starts
-  `/next-plan <Plan path>` in the same turn, and wherever it starts none, the
-  post-landing message gives that command for the user to start. The request
-  approves nothing in the follow-up run beyond its start: that run keeps its
-  own implementation approval.
+  (`/finalize-changes` `### Landing confirmation`). Main then prints
+  `/next-plan <Plan path>` in the post-landing message for the user to start
+  in the next turn and ends the current turn normally (with `SESSION COMPLETE`
+  and `/reset-worktree?` per `/next-plan`
+  `### IMPORTANT: Session-complete marker` when the landing qualifies).
 - Every proven out-of-scope leftover the user does not direct into the change
   (`.agents/references/risk-tiers.md`), including one the user directs to
   defer, goes through `/create-follow-up-plans`. One whose root cause is not

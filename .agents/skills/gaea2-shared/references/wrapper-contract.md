@@ -18,8 +18,10 @@ pwsh -NoProfile -NonInteractive -Command '& ''.agents/skills/gaea2-shared/script
   `code`, `message`, `interpreter`, `pythonVersion`, `probeLine`,
   `installCommand`, `stdout`, `stderr`, `truncated`.
 - Stdout is one `broken-engine-gaea2-python/v1` JSON object carrying the common
-  fields plus `script`, `arguments`, `workingDirectory`, and `exitCode` (capped
-  by `$script:MaximumOutputCharacters` in `../scripts/Invoke-Gaea2Python.ps1`).
+  fields plus `script`, `arguments`, `workingDirectory`, and `exitCode`
+  (`../scripts/Gaea2PythonCommon.psm1` preserves valid `broken-engine-gaea2-*`
+  `schemaVersion` JSON objects in `stdout` untruncated; other `stdout` and all
+  `stderr` cap at `$script:MaximumOutputCharacters`).
 - `code`: `ok` (read `stdout`); `python.missing`/`python.stale`
   ([Missing or stale Python](#missing-or-stale-python)); `python.script-failed`
   (nonzero `exitCode`; inspect `stdout` inner envelope or `stderr`);
@@ -77,7 +79,7 @@ report `message` and `stderr`).
 
 ## No inline reconstruction
 
-For all `gaea2-*` wrappers:
+For all `gaea2-*` wrappers and `Invoke-Gaea.ps1`:
 
 - Paths: directory-qualified relative paths resolve from repo root. Bare names:
   `Invoke-Gaea2Load.ps1` under `$script:ExamplesDirectory`
@@ -86,12 +88,15 @@ For all `gaea2-*` wrappers:
   relative `-Output` from repo root; `Invoke-Gaea2Python.ps1` `-Script` in
   `.agents/skills/gaea2-shared/scripts/`.
 - Single-layer `-File` arguments (`Invoke-Gaea2Load.ps1`,
-  `Invoke-Gaea2Save.ps1`): single-quote so `$` stays literal; double ASCII `'`
-  (`''`) or Unicode quotes ([Python wrapper dispatch](#python-wrapper-dispatch)),
-  or pass via `$env:`.
+  `Invoke-Gaea2Save.ps1`, `Invoke-Gaea.ps1`): single-quote so `$` stays
+  literal; double ASCII `'` (`''`) or Unicode quotes
+  ([Python wrapper dispatch](#python-wrapper-dispatch)), or pass via `$env:`.
 - Exit codes: `0` (`pass`), `1` (`error`), `2` (`blocked`).
-- Stderr: in `stderr` (and `warnings` for save); `Invoke-Gaea2Python.ps1` also
-  mirrors child stderr (`2>$null` suppresses).
+- Stderr: `gaea2-*` wrappers report it in `stderr` (and `warnings` for save),
+  and `Invoke-Gaea2Python.ps1` also mirrors child stderr (`2>$null`
+  suppresses); `Invoke-Gaea.ps1` has no top-level `stderr` (decode stderr
+  surfaces only under `logDecodeError.stderr` per
+  [Run wrapper contract](#run-wrapper-contract)).
 - Delegate interpreter discovery, Python execution, and chaining to the wrapper.
 
 ## Markdown validator gating
@@ -122,3 +127,42 @@ has no envelope:
   note omission (`MAXIMUM_ENTRIES` / `MAXIMUM_ENVELOPE_CHARACTERS` in
   `../scripts/validate_markdown.py`); mark `messageTruncated: true` entries as
   clipped.
+
+## Run wrapper contract
+
+`../scripts/Invoke-Gaea.ps1` runs Gaea 2 or 3 (`-Mode Swarm|Gui|Compare`,
+`-Version 2|3` required for `Swarm`/`Gui`) and emits one UTF-8
+`broken-engine-gaea-run/v1` JSON envelope on stdout using the exit codes in
+[No inline reconstruction](#no-inline-reconstruction) and
+`$script:MaximumOutputCharacters` text capping (`truncated: true` when
+clipped).
+
+- Install discovery (`Swarm`/`Gui`): `GAEA2_PATH` or `GAEA3_PATH` accepts an
+  install directory or direct `.exe` path (sibling `Gaea.Swarm.exe` or
+  `Gaea.exe` resolved from its parent), falling back to the default install
+  paths in `Resolve-GaeaInstall` (`../scripts/Invoke-Gaea.ps1`).
+- `Temp/` confinement: `-BuildPath`, `-OutputDir`, `-LeftPath`, and
+  `-RightPath` must resolve under worktree `Temp/` (`path.outside-temp`
+  otherwise); `-BuildPath`/`-OutputDir` default under `Temp/gaea-run/`. Source
+  `.terrain` files are never modified.
+- `-Mode Swarm`: maps `-TerrainPath`, `-BuildPath`, `-NodeId`, `-Resolution`,
+  `-VarsPath` (omitted if empty `{}` JSON), `-Seed`, and `-Silent` to
+  version-specific `Gaea.Swarm.exe` flags in `../scripts/Invoke-Gaea.ps1`,
+  with runner-enforced `-TimeoutSeconds`. Launches `Gaea.Swarm.exe` in a
+  hidden console without piped stdio, returning `producedFiles`, `exitCode`,
+  `logPath`, `logTail`, `decodedErrors`, and `logDecodeError`.
+- `-Mode Gui`: accepts `-Version`, `-TerrainPath`, `-OutputDir`,
+  `-TimeoutSeconds`, and `-KeepOpen`. Launches `Gaea.exe`, captures a window
+  PNG into `Temp/`, records `mainWindowTitle` and post-launch log fields, and
+  closes only the spawned PID unless `-KeepOpen` is set.
+- `-Mode Compare`: compares `-LeftPath` and `-RightPath` under `Temp/`,
+  reporting `leftOnly`, `rightOnly`, `common` (byte sizes, SHA-256 hashes, and
+  PNG dimensions), and `summary`.
+- Log decoding (`Swarm`/`Gui`): calls `Invoke-Gaea2PythonEnvelope` in-process
+  (without `-MirrorStderr`) on `decode_gaea_err.py --version <2|3> --log`. On
+  `python.missing`/`python.stale` or decode failure, preserves pure-PowerShell
+  `logTail` and reports `logDecodeError` without failing the run.
+- `code`: `ok`; `beta-export-disabled` (`blocked`, exit `2`, with `betaNotice`
+  from Gaea 3 Swarm log / `guide.html`); `install.not-found` (`blocked`);
+  `path.outside-temp`, `input.invalid`, `input.not-found`, `swarm.timeout`,
+  `swarm.failed`, `gui.timeout`, `gui.capture-failed`, `internal.error`.

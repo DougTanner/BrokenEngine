@@ -46,20 +46,20 @@ from earlier command text or the dispatch brief. `<session-label>` is the
 identical value to every command below that takes `-SessionLabel`.
 
 ```text
-pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeCandidateCommit.ps1 -CurrentWorktree '<current-worktree>' -PrimaryWorktree '<primary-worktree>' -CurrentBranch '<session-branch>' -PrimaryBranch '<primary-branch>' -Baseline '<baseline>' -ExpectedCurrentTip '<current-tip>' -ExpectedPrimaryTip '<primary-tip>' -OwnedPathsFile 'Temp/finalize-owned-paths.txt' -CommitMessageFile '<message-file>'
-pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeApprovalPreparation.ps1 -CurrentWorktree '<current-worktree>' -PrimaryWorktree '<primary-worktree>' -CurrentBranch '<session-branch>' -PrimaryBranch '<primary-branch>' -ExpectedCurrentTip '<current-tip>' -ExpectedPrimaryTip '<primary-tip>' > 'Temp/finalize-approval-preparation-result.json'
-pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-FinalizePrimaryMovementCheck.ps1 -CurrentWorktree '<session>' -PrimaryWorktree '<primary>' -CurrentBranch '<session-branch>' -PrimaryBranch '<primary-branch>' -CandidateCommit '<candidate-commit>' -CandidateTree '<candidate-tree>' -CandidateParent '<candidate-parent>' > 'Temp/finalize-primary-movement-result.json'
-pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLockClaim.ps1 -WorktreeCliExecutable '<worktreecli-exe>' -GitCommonDirectory '<git-common-dir>' -SessionLabel '<session-label>' -Worktree '<current-worktree>'
-pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLockClaim.ps1 -WorktreeCliExecutable '<worktreecli-exe>' -GitCommonDirectory '<git-common-dir>' -SessionLabel '<session-label>' -Worktree '<current-worktree>' -LandingOwner '<owner-token>' -Release
-pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLockClaim.ps1 -WorktreeCliExecutable '<worktreecli-exe>' -GitCommonDirectory '<git-common-dir>' -SessionLabel '<session-label>' -Worktree '<current-worktree>' -LandingOwner '<owner-token>' -LeaseSeconds '3600'
-pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLanding.ps1 -CurrentWorktree '<current-worktree>' -PrimaryWorktree '<primary-worktree>' -CurrentBranch '<session-branch>' -PrimaryBranch '<primary-branch>' -ExpectedCurrentTip '<current-tip>' -ExpectedPrimaryTip '<primary-tip>' -SessionLabel '<session-label>' -ApprovedSessionCommit '<approved-commit>' -ApprovedCandidateTree '<approved-tree>' -ApprovalReviewResultFile 'Temp/finalize-approval-review-result.json' -OwnerToken '<owner-token>'
-pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Show-FinalizeApprovalReview.ps1 -PrimaryWorktree '<primary-worktree>' -ApprovedTip '<landing-commit>' <review-mode> > 'Temp/finalize-approval-review-result.json'
-pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-FinalizePrivateProject.ps1 -Prepare -Project '<project>' -CurrentWorktree '<current-worktree>' -CommitMessageFile 'Temp/finalize-<project>-commit-message.txt'
+pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeCandidateCommit.ps1 -CurrentWorktree '<current-worktree>' -PrimaryWorktree '<primary-worktree>' -CurrentBranch '<session-branch>' -PrimaryBranch '<primary-branch>' -Baseline '<baseline>' -ExpectedCurrentTip '<current-tip>' -ExpectedPrimaryTip '<primary-tip>' -OwnedPathsFile 'Temp/finalize-owned-paths.txt' -CommitMessageFile '<message-file>'
+pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeApprovalPreparation.ps1 -CurrentWorktree '<current-worktree>' -PrimaryWorktree '<primary-worktree>' -CurrentBranch '<session-branch>' -PrimaryBranch '<primary-branch>' -ExpectedCurrentTip '<current-tip>' -ExpectedPrimaryTip '<primary-tip>' > 'Temp/finalize-approval-preparation-result.json'
+pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-FinalizePrimaryMovementCheck.ps1 -CurrentWorktree '<session>' -PrimaryWorktree '<primary>' -CurrentBranch '<session-branch>' -PrimaryBranch '<primary-branch>' -CandidateCommit '<candidate-commit>' -CandidateTree '<candidate-tree>' -CandidateParent '<candidate-parent>' > 'Temp/finalize-primary-movement-result.json'
+pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLockClaim.ps1 -WorktreeCliExecutable '<worktreecli-exe>' -GitCommonDirectory '<git-common-dir>' -SessionLabel '<session-label>' -Worktree '<current-worktree>'
+pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLockClaim.ps1 -WorktreeCliExecutable '<worktreecli-exe>' -GitCommonDirectory '<git-common-dir>' -SessionLabel '<session-label>' -Worktree '<current-worktree>' -LandingOwner '<owner-token>' -Release
+pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLockClaim.ps1 -WorktreeCliExecutable '<worktreecli-exe>' -GitCommonDirectory '<git-common-dir>' -SessionLabel '<session-label>' -Worktree '<current-worktree>' -LandingOwner '<owner-token>' -LeaseSeconds '3600'
+pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLanding.ps1 -CurrentWorktree '<current-worktree>' -PrimaryWorktree '<primary-worktree>' -CurrentBranch '<session-branch>' -PrimaryBranch '<primary-branch>' -ExpectedCurrentTip '<current-tip>' -ExpectedPrimaryTip '<primary-tip>' -SessionLabel '<session-label>' -ApprovedSessionCommit '<approved-commit>' -ApprovedCandidateTree '<approved-tree>' -ApprovalReviewResultFile 'Temp/finalize-approval-review-result.json' -OwnerToken '<owner-token>'
+pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Show-FinalizeApprovalReview.ps1 -PrimaryWorktree '<primary-worktree>' -ApprovedTip '<landing-commit>' <review-mode> > 'Temp/finalize-approval-review-result.json'
+pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-FinalizePrivateProject.ps1 -Prepare -Project '<project>' -CurrentWorktree '<current-worktree>' -CommitMessageFile 'Temp/finalize-<project>-commit-message.txt'
 pwsh -NoProfile -NonInteractive -Command "& '.agents/skills/finalize-changes/scripts/Invoke-FinalizePrivateProject.ps1' -Land -CurrentWorktree '<current-worktree>' -PrimaryWorktree '<primary-worktree>' -OwnerToken '<owner-token>' -ProjectSpec '<project>|<project-commit>|Temp/finalize-<project>-approval-review-result.json','...'"
-pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Show-FinalizeApprovalReview.ps1 -PrimaryWorktree '<primary-worktree>/Projects/<project>' -ApprovedTip '<project-commit>' <review-mode> > 'Temp/finalize-<project>-approval-review-result.json'
-pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Wait-AgentToolsQuiescence.ps1 -RepositoryRoot '<current-worktree>'
-pwsh -NoProfile -File .agents/skills/finalize-changes/scripts/Invoke-AgentToolsPromotion.ps1 -PrimaryRoot '<primary-worktree>' -WorktreeCliCandidate '<worktreecli-candidate>' -AgentHarnessCandidate '<agentharness-candidate>' -LandedCommit '<landed-commit>'
-pwsh -NoProfile -File .agents/scripts/Repair-SessionForkPoint.ps1
+pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Show-FinalizeApprovalReview.ps1 -PrimaryWorktree '<primary-worktree>/Projects/<project>' -ApprovedTip '<project-commit>' <review-mode> > 'Temp/finalize-<project>-approval-review-result.json'
+pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Wait-AgentToolsQuiescence.ps1 -RepositoryRoot '<current-worktree>'
+pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-AgentToolsPromotion.ps1 -PrimaryRoot '<primary-worktree>' -WorktreeCliCandidate '<worktreecli-candidate>' -AgentHarnessCandidate '<agentharness-candidate>' -LandedCommit '<landed-commit>'
+pwsh -NoProfile -NonInteractive -File .agents/scripts/Repair-SessionForkPoint.ps1
 ```
 
 Add `-ReleasePlanClaim` to the landing command when a claimed Plan reached claim
@@ -72,14 +72,15 @@ the approval-preparation command when the rules below call for the message
 override, `-VerifiedCandidateCommit '<reviewed-commit>' -VerifiedCandidateTree
 '<reviewed-tree>'` to that same approval-preparation command to prove the
 reconciled session tree still equals a tree that was already reviewed,
-`-SavePlanPaths '<path>','...'` (using the root AGENTS.md `-Command "& '...'"`
-array form for multiple paths) to the landing and private-project `-Land`
-commands when the brief carries `Save-plan paths`, and `-LeaseSeconds` or
-`-WaitSeconds` only where the rules below call for a non-default value. A
-landing claim's `-Worktree` is `'<current-worktree>'`, because landing accepts
-the lease only when its recorded worktree matches the landing identity. A
-recovery invocation after a crash repeats that same landing command with its
-original approved arguments.
+`-SavePlanPaths '<path>','...'` (for `Save-plan paths`) and
+`-MappedDeferralPlanPaths '<path>','...'` (when any deferred criterion or filed
+finding maps to a tracked Plan) to the landing and private-project `-Land`
+commands using the root AGENTS.md `-Command "& '...'"` array form for multiple
+paths, and `-LeaseSeconds` or `-WaitSeconds` only where the rules below call for
+a non-default value. A landing claim's `-Worktree` is `'<current-worktree>'`,
+because landing accepts the lease only when its recorded worktree matches the
+landing identity. A recovery invocation after a crash repeats that same landing
+command with its original approved arguments.
 
 ## Contracts
 
@@ -353,7 +354,13 @@ the review and overwrites the artifact.
   (`.agents/scripts/SessionChangeInventory.psm1`) reports uncovered, with that
   function's code; `Invoke-FinalizePrivateProject.ps1 -Land` applies the same
   check across every private project commit in the batch (and the engine commit
-  when present).
+  when present), rolling back rebased clones on refusal. With
+  `-MappedDeferralPlanPaths`, `Test-ReviewRoundCoverage` also verifies each
+  path as a regular file (`100644`/`100755`) in its owning repository's
+  candidate/rebased commit (in-set) or primary `HEAD` (out-of-set), refusing
+  with `inventory.mapped-deferral-plan-missing` (`recovery` `disposition`) when
+  missing or non-regular, or `inventory.mapped-deferral-plan-paths-invalid`
+  (`terminal` `disposition`) on invalid path syntax.
   Report the commit from the result's `landed` block rather than `candidate`. A
   blocked result reports its `disposition` and a `lock` projection; act on
   those, never a memorized code list. A `retryable-wait`

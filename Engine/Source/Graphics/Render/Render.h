@@ -188,7 +188,7 @@ struct TemporalAreaLatch
 
 // What the last published frame actually sent, for the read-only presentation_continuity_probe agent command; nothing
 // in rendering reads it back. Every field is written on the client main loop thread inside RenderFrameGlobal, each by
-// its own owner: GlobalUniforms.cpp writes shadow and f4ObjectShadowArea, LightingUniforms.cpp writes lighting,
+// its own owner: ShadowUniforms.cpp writes shadow and f4ObjectShadowArea, LightingUniforms.cpp writes lighting,
 // SmokeUniforms.cpp writes smoke, and WaterUniforms.cpp writes the camera basis, the water origins, fNoiseFrequency, the
 // water lattices, and — because it is populated last — iPublishedFrames, so the counter advances only for a frame whose
 // whole snapshot is complete.
@@ -252,6 +252,7 @@ inline PresentationContinuitySnapshot gPresentationContinuity {};
 // supported range, or 0 for zero frequency, anchored at the camera cell. Returns what it wrote, without the seed.
 LatticeReport PopulatePatchLattice(shaders::PatchLatticeLayout& rLattice, double fFrequency, uint32_t uiSeed);
 
+float ComputeNightEnvelope(float fSunAngle, float fRiseStart, float fRiseEnd, float fSetStart, float fSetEnd);
 float MoonAmount(float fSunAngle);
 float NoonPercent(float fSunAngle);
 
@@ -343,6 +344,7 @@ inline int64_t giWindTextureIndex = 0; // 0 = write TextureOne, 1 = write Textur
 
 void RenderWindGlobal(int64_t iCommandBuffer);
 
+void XM_CALLCONV PopulateShadowParameters(int64_t iCommandBuffer, shaders::GlobalLayout& rGlobalLayout, float fSunAngle, float fDayPercent, float fNoonPercent, FXMVECTOR vecSunMoonNormal, FXMVECTOR vecAmbientColor);
 void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAngle, float fDayPercent, std::chrono::duration<double> elapsedTime);
 
 } // namespace engine

@@ -16,8 +16,11 @@ When `mode: claimed-plan` is set, also read and apply
    its citation and the tier follows from them.
 3. For Tier-2+ ordinary preparation or any `mode: claimed-plan` run, draft the
    plan or snapshot to a worktree-readable file (`Temp/` for claims) with exact
-   `## In scope` and `## Out of scope` headings concrete to region level. Done
-   when written, or an ordinary Tier-1 classify-only run skips steps 3 to 5.
+   `## In scope` and `## Out of scope` headings concrete to region level.
+   Plan-review write-in and card-update runs leave the prior `Temp/` snapshot
+   untouched and write the updated plan and card to a new `Temp/` snapshot path.
+   Done when written, or an ordinary Tier-1 classify-only run skips steps 3 to
+   5.
 4. Draft the execution card into the same file, headed and filled as
    [`../../plan-audit/SKILL.md`](../../plan-audit/SKILL.md) `## Inputs`
    requires, on the field template in
@@ -30,7 +33,7 @@ When `mode: claimed-plan` is set, also read and apply
 5. Confirm the drafted file's structure with one run from the worktree root:
 
    ```powershell
-   pwsh -NoProfile -File .agents/skills/plan-audit/scripts/Invoke-PlanCitationsCheck.ps1 <drafted plan path>
+   pwsh -NoProfile -NonInteractive -File .agents/skills/plan-audit/scripts/Invoke-PlanCitationsCheck.ps1 <drafted plan path>
    ```
 
    Write in whatever `headings.inScopePresent`, `headings.outOfScopePresent`, or

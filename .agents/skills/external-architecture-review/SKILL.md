@@ -7,6 +7,7 @@ description: >-
   Use only when the user explicitly requests an architecture review or an
   explicit parent workflow such as external-deep-analysis chains to it. Do not
   select it for routine code changes or general code questions.
+disable-model-invocation: true
 allowed-tools: [Read, Grep, Glob, Agent, PowerShell]
 ---
 
@@ -46,7 +47,7 @@ Require a review scope path. If absent, ask for it.
    including shaders, is listed:
 
    ```powershell
-   pwsh -NoProfile -File .agents/scripts/Get-AnalysisManifest.ps1 -Path <scope>
+   pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-AnalysisManifest.ps1 -Path <scope>
    ```
 
    Done when the manifest is in hand.
@@ -187,7 +188,7 @@ Require a review scope path. If absent, ask for it.
   Vulkan/shader glue.
 - Consider only replacements likely to remove more than 500 `bt-token-v1`;
   measure the inclusive candidate range with
-  `pwsh -NoProfile -File .agents/scripts/Measure-Tokens.ps1 -Path <path> -StartLine <first> -EndLine <last>`.
+  `pwsh -NoProfile -NonInteractive -File .agents/scripts/Measure-Tokens.ps1 -Path <path> -StartLine <first> -EndLine <last>`.
 - For each candidate, name the library, removable paths/ranges, integration and
   dependency risks, and the license proposition requiring verification. The
   local license allow list in `ThirdParty/AGENTS.md` remains controlling

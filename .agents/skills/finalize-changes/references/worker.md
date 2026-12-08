@@ -94,11 +94,11 @@ preparation dispatch recovers `primary.path-overlap` itself under
 3. Fill the acceptance table on the resulting diff.
    - Load and follow
      [`landing-acceptance-table.md`](landing-acceptance-table.md) first, which
-     owns the typed-artifact rules. When its `-Landing` inventory reports the
-     review-round refusal, return the `BLOCKED` table to main at once with that
-     result's `status`, `code`, and `message`, skipping steps 4-8 from every
-     entry to this step, step 5's skipped-Steps-1-3 completion sequence and
-     `## Recovery` included.
+     owns the typed-artifact rules. When its `-Landing` inventory reports an
+     `inventory.review-round-*` or `inventory.mapped-deferral-plan-*` refusal,
+     return the `BLOCKED` table to main at once with that result's `status`,
+     `code`, and `message`, skipping steps 4-8 from every entry to this step,
+     step 5's skipped-Steps-1-3 completion sequence and `## Recovery` included.
    - Fill the landing receipt's `acceptanceSkeleton` rows with evidence from the
      handoffs they name, and the `Executable Plan check` row from the
      `Invoke-PlanSchedulerStateCheck.ps1` run
@@ -114,8 +114,8 @@ preparation dispatch recovers `primary.path-overlap` itself under
      envelope included, never summarized, reading an envelope the brief cites as
      a `Temp/` path plus selector from that file.
    - After a meaningful change to that diff, return its changed paths for main
-     to route under
-     [change-workflow.md `#### Step 6 — Review and resolve correctness`](../../../references/change-workflow.md#step-6--review-and-resolve-correctness).
+     to route under the
+     [Review and resolve correctness step in `change-workflow.md`](../../../references/change-workflow.md#step-6--review-and-resolve-correctness).
    - Reconcile each private project set against its `Projects/<Project>/` rows
      in `landing.reviewed`, and the engine set against the rest. When this
      worker's `Invoke-FinalizePrivateProject.ps1 -Prepare` reports `none`
@@ -250,13 +250,14 @@ preparation dispatch recovers `primary.path-overlap` itself under
      ([`scripts.md#invocation`](scripts.md#invocation)) with that owner token
      and the ordered project specs (binding `Project`, `ApprovedCommit`, and
      each `<Project> SmartGit launch:` receipt), plus the engine commit and
-     receipt when non-empty. Continue on `landed` or `none`; on any blocked
-     step-9 or step-10 return, preserve the full ordered batch specs (`Project`,
-     `ApprovedCommit`, and `<Project> SmartGit launch:` receipt path for every
-     project in the batch, plus engine commit and receipt when mixed) alongside
-     each `projects.<Name>` entry with `status` `landed` or `already-landed` as
-     `<Name>=<commit>` (its verified landed SHA) for the next acceptance
-     inventory and retry.
+     receipt when non-empty and `-MappedDeferralPlanPaths` when the capsule
+     carries mapped deferral Plans. Continue on `landed` or `none`; on any
+     blocked step-9 or step-10 return, preserve the full ordered batch specs
+     (`Project`, `ApprovedCommit`, and `<Project> SmartGit launch:` receipt
+     path for every project in the batch, plus engine commit and receipt when
+     mixed) alongside each `projects.<Name>` entry with `status` `landed` or
+     `already-landed` as `<Name>=<commit>` (its verified landed SHA) for the
+     next acceptance inventory and retry.
    - A private-project-only landing passes `-ReleasePlanClaim` to `-Land` for a
      claimed Plan, skips steps 10-12, releases the lease with
      `Invoke-FinalizeLockClaim.ps1 -Release` only on `landed` or `none`, and
@@ -269,7 +270,8 @@ preparation dispatch recovers `primary.path-overlap` itself under
       blocks on it, and step 14 disposes of such a block like any other blocked
       landing.
     - For a claimed Plan pass `-ReleasePlanClaim` so the machine-local claim is
-      deleted best-effort.
+      deleted best-effort; pass `-MappedDeferralPlanPaths` when the capsule
+      carries mapped deferral Plans.
     - Done when landing has returned its result.
 11. Read the advance and cleanup landing performed.
     - Landing advances primary by compare-and-swap with rollback, resets and
@@ -322,22 +324,22 @@ preparation dispatch recovers `primary.path-overlap` itself under
   receipt path for every project, plus engine commit and receipt when mixed)
   and step-9 proven `<Name>=<commit>` entries on every blocked return. On
   `recovery` or `review-round`, release the lease
-  (`Invoke-FinalizeLockClaim.ps1 -Release`) and return to rebase each blocked
-  project onto `@{upstream}`, re-run `-Prepare`, rerun the step script when
-  `review-round` owed a round, and continue steps 3-6 to regenerate the
-  acceptance table and receipts (or return the meaning-change handoff if code
-  meaning changed); carry each already-landed project's
-  `<Project>|<LandedCommit>|<Receipt>` spec forward alongside the re-prepared
-  pending project's new spec so the resumed `-Land` still passes the complete
-  ordered batch. If `-Prepare` returns `private-project.no-changes` after a
-  recovery rebase, stop, release any lease, and report without auto-releasing
-  the Plan claim or auto-completing. Other dispositions (such as
-  `primary.dirty` or `primary.advance-failed`) return a user blocker, retaining
-  the lease only on `rebase.abort-failed`; once the obstruction clears,
-  re-verify or acquire the landing lease and re-invoke
-  `Invoke-FinalizePrivateProject.ps1 -Land` with the full original ordered
-  `-ProjectSpec` list and receipts (never a subset; already-landed projects
-  skip and pending projects finish).
+  (`Invoke-FinalizeLockClaim.ps1 -Release`) and return to rebase every pending
+  project in the batch whose upstream moved onto `@{upstream}`, re-run
+  `-Prepare`, rerun the step script when `review-round` owed a round, and
+  continue steps 3-6 to regenerate the acceptance table and receipts (or return
+  the meaning-change handoff if code meaning changed); carry each
+  already-landed project's `<Project>|<LandedCommit>|<Receipt>` spec forward
+  alongside the re-prepared pending project's new spec so the resumed `-Land`
+  still passes the complete ordered batch. If `-Prepare` returns
+  `private-project.no-changes` after a recovery rebase, stop, release any
+  lease, and report without auto-releasing the Plan claim or auto-completing.
+  Other dispositions (such as `primary.dirty` or `primary.advance-failed`)
+  return a user blocker, retaining the lease only on `rebase.abort-failed`;
+  once the obstruction clears, re-verify or acquire the landing lease and
+  re-invoke `Invoke-FinalizePrivateProject.ps1 -Land` with the full original
+  ordered `-ProjectSpec` list and receipts (never a subset; already-landed
+  projects skip and pending projects finish).
 - Postconfirmation engine `Invoke-FinalizeLanding.ps1` `recovery` or
   `review-round` result: prior landing arguments, baseline, expected tips, and
   acceptance table are invalid; confirmation authority, drift routing, and
@@ -379,34 +381,38 @@ preparation dispatch recovers `primary.path-overlap` itself under
   main routes that handoff per `SKILL.md` `### Landing confirmation`'s
   separate-confirmation sequence, even with unchanged paths and no further
   primary movement.
-  - Exit 0 (clean): before rerunning preparation, inspect the rebased diff for
-    code-meaning changes and — when `Complete-NextPlan.ps1`'s
-    `claim.disposition` is `rejected` — patch-byte changes against this
-    dispatch's pre-rebase candidate (`candidate.commit`/`candidate.parent`). If
-    either changed, or `rebuildProjects` is non-empty, return the meaning-change
-    handoff without asking (`## Rules`), naming changed regions and any
-    `Build required` targets above (even without a meaning change), so main runs
-    needed reviews, `/compile`, fix rounds, and `/create-follow-up-plans` when
-    `landing-recovery.md` requires, then dispatches fresh preparation
-    re-resolving tips, verified-candidate pair, and baseline per
-    that `scripts.md` entry. Otherwise, read `verifiedCandidate.supplied` from
-    the prior `Temp/finalize-approval-preparation-result.json` before
-    overwriting it (passing the re-resolved verified-candidate pair when `true`,
-    omitting it when `false`), then re-invoke approval preparation with those
-    re-resolved inputs, run step 5's skipped-Steps-1-3 completion sequence if
-    the initial full acceptance table is still owed — or re-run step 3 for
-    changed regions once that full table exists (ordinary preparation or any
-    later primary-advance repeat) — then re-run step 4 and act on step 5 under
-    ordinary preparation rules; a re-run `primary.path-overlap` repeats this
-    recovery. That inspection and step-3 work cover the rebased tip a
-    re-resolved pair now names, keeping a supplied gate supplied. Return a
-    blocked or failed approval-preparation re-invocation as a blocker, and any
-    changed-region step-3 non-PASS row as `BLOCKED` for main except `/sweep`
-    `UNVERIFIED` owed rows and verified landing-table deferral rows
-    ([`landing-acceptance-table.md`](landing-acceptance-table.md)
-    `## Acceptance table`); those rows (continuing through steps 6 and 8 for
-    `SKILL.md` `### Post-confirmation stops` `(d)`) and full step-3 tables
-    follow step 5 after the step-4 recheck.
+  - Exit 0 (clean):
+    - Before rerunning preparation, inspect the rebased diff for code-meaning
+      changes and — when `Complete-NextPlan.ps1`'s `claim.disposition` is
+      `rejected` — patch-byte changes against this dispatch's pre-rebase
+      candidate (`candidate.commit`/`candidate.parent`).
+    - If either changed, or `rebuildProjects` is non-empty, return the
+      meaning-change handoff without asking (`## Rules`), naming changed
+      regions and any `Build required` targets above (even without a meaning
+      change). Main then runs needed reviews, `/compile`, fix rounds, and
+      `/create-follow-up-plans` when `landing-recovery.md` requires, then
+      dispatches fresh preparation re-resolving tips, verified-candidate pair,
+      and baseline per that `scripts.md` entry.
+    - Otherwise, read `verifiedCandidate.supplied` from the prior
+      `Temp/finalize-approval-preparation-result.json` before overwriting it
+      (passing the re-resolved verified-candidate pair when `true`, omitting it
+      when `false`), then re-invoke approval preparation with those re-resolved
+      inputs.
+    - Next, run step 5's skipped-Steps-1-3 completion sequence if the initial
+      full acceptance table is still owed — or re-run step 3 for changed
+      regions once that full table exists (ordinary preparation or any later
+      primary-advance repeat) — then re-run step 4 and act on step 5 under
+      ordinary preparation rules; a re-run `primary.path-overlap` repeats this
+      recovery. That inspection and step-3 work cover the rebased tip a
+      re-resolved pair now names, keeping a supplied gate supplied.
+    - Return a blocked or failed approval-preparation re-invocation as a
+      blocker, and any changed-region step-3 non-PASS row as `BLOCKED` for main
+      except `/sweep` `UNVERIFIED` owed rows and verified landing-table
+      deferral rows
+      ([`landing-acceptance-table.md`](landing-acceptance-table.md)
+      `## Acceptance table`). Those rows (continuing through steps 6 and 8 for
+      `SKILL.md` `### Post-confirmation stops` `(d)`) and full step-3 tables
+      follow step 5 after the step-4 recheck.
   - Any other exit leaving a rebase in progress (conflict): resolve under
     `Reconciliation conflict` and finish the rebase. When every conflict was a
     Plan metadata (`Documents/Plans/AGENTS.md`) `dependsOn` merge,

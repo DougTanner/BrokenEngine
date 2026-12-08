@@ -43,7 +43,7 @@ runs it in its own context with no separate dispatch.
 
 The official region inventory supplies the review regions, and the reviewer
 runs it on native and bridge runs (`-Head` for a committed head;
-`-UntrackedPath` or `-IncludeUntracked` from `Scope`):
+`-UntrackedPath`, `-IncludeUntracked`, and `-SinceLastRound` from `Scope`):
 
 ```powershell
 pwsh -NoProfile -NonInteractive -Command 'Import-Module ./.agents/scripts/SessionChangeInventory.psm1; Get-SessionChangeInventory -RepositoryRoot (Get-Location).Path -Baseline <baseline SHA> -Regions|Select-Object status,privateProjects,counts,entries,regions|ConvertTo-Json -Depth 5'

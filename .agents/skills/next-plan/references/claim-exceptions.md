@@ -10,7 +10,7 @@ The workflow stays in [`/next-plan`](../SKILL.md).
 ## Deferral
 
 Deferral uses
-`pwsh -NoProfile -File .agents/skills/next-plan/scripts/Defer-NextPlan.ps1`
+`pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Defer-NextPlan.ps1`
 and only an ordinary live claim, on the user instruction
 [`../SKILL.md`](../SKILL.md) `## Rules` requires; nothing else unlocks it.
 Deferral never touches the worktree, so uncommitted implementation work stays
@@ -27,10 +27,10 @@ A yes to step 4's split question, including one accepted as its recommendation,
 defers stages 2 to M; the preparation `planner` that records the yes — either
 the approval-update worker in
 [`### Implementation approval`](../SKILL.md#implementation-approval) or the
-preparation `planner` of the Tier-3 grill round that carries the yes — marks
-each card acceptance check and citation rewrite of stages 2 to M deferred to
-its stage's Plan, never deleting it, and names those stages in the card's
-`Out of scope`.
+post-grill `/prepare-change` write-in pass in
+[`tier3-workflow.md`](tier3-workflow.md) `## Plan review` — marks each card
+acceptance check and citation rewrite of stages 2 to M deferred to its stage's
+Plan, never deleting it, and names those stages in the card's `Out of scope`.
 
 After the preparation handoff that records a yes to step 4's split question
 ([`### Implementation approval`](../SKILL.md#implementation-approval)) — a
@@ -73,7 +73,7 @@ and the Plan stays unimplemented in the tree.
 
 Resuming retained work, on the user instruction [`../SKILL.md`](../SKILL.md)
 `## Rules` requires, uses the targeted claim with `-ResumeRetained` appended:
-`pwsh -NoProfile -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1 -Plan 'Documents/Plans/example.md' -ResumeRetained`
+`pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1 -Plan 'Documents/Plans/example.md' -ResumeRetained`
 That switch is valid only with `-Plan` and changes no file. Clean-worktree
 exemptions to [the `/next-plan` steps](../SKILL.md#steps) step 1 are owned by
 [claim-results.md](claim-results.md) `## Session baseline and the sync object`.
@@ -88,7 +88,7 @@ read-only check whether its HEAD is already on the primary branch, never a
 plain `git status`. Taking the Plan over, on the user instruction
 [`../SKILL.md`](../SKILL.md) `## Rules` requires, uses the targeted claim with
 `-UserAuthorizedTakeover` appended:
-`pwsh -NoProfile -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1 -Plan '<path>' -UserAuthorizedTakeover`
+`pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1 -Plan '<path>' -UserAuthorizedTakeover`
 That switch is valid only with `-Plan`; nothing else releases another session's
 claim.
 
@@ -135,8 +135,8 @@ When preparation at [the `/next-plan` steps](../SKILL.md#steps) step 4 returns
   `## Plan files`);
 - route a proven root cause to a fresh `/prepare-change`
   (`mode: claimed-plan`) `planner` whose `subagent-handoff.md`
-  `## Continuation capsule` carries inline only `Root cause` and
-  `Reproducing signal` (`/external-diagnose-bug` `## Handoff`) plus
-  `Diagnosis evidence`/`Evidence` references; its handoff feeds step 4;
+  `## Continuation capsule` carries inline only `Root cause` and the
+  `Reproducing signal:` row from `Decisive checks` (`/external-diagnose-bug`
+  `## Handoff`) plus `Evidence` references; its handoff feeds step 4;
 - else follow the retained-claim blocker route in
   [claim-results.md](claim-results.md) `## nextAction`.

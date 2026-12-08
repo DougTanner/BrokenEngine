@@ -8,8 +8,6 @@ this skill — purpose, triggers, brief fields, and the handoff form — is
 
 ### Phase 1: Implement
 
-Skip this phase in audit-only mode.
-
 1. Confirm the execution card, scope, decisions, and acceptance checks remain
    current, and read the assigned plan items, applicable `AGENTS.md` files,
    current implementation, dependencies, helpers, and mirrored patterns before
@@ -43,9 +41,7 @@ Skip this phase in audit-only mode.
    affected-site note naming the symbol/pattern and search scope for each
    signature, identity, semantics, layout, client/server guard, missed-caller,
    or mirrored-code concern.
-   - Done when the handoff or the file it cites carries those rows and
-     `Propagation required` names `/update-affected-code` whenever code
-     changed, even when the note is `none found`.
+   - Done when the handoff or the file it cites carries those rows.
 8. For ignored or non-worktree state, follow its owner contract. Done when the
    exact path, persistence mechanism, expected persistence, and result are
    reported.
@@ -81,9 +77,6 @@ Skip this phase in audit-only mode.
 - Workers never delegate; return any separate-role work to the manager.
 - Do not infer a missing session baseline or ownership snapshot from a moving
   merge base or the current status. Return the missing input to the manager.
-- In audit-only mode, continue only in the context that made the named changes;
-  derive its touched regions from edit history and the session-baseline diff
-  while excluding the ownership snapshot.
 - Include a rejected reuse candidate in the handoff only when that candidate or
   the resulting duplication is non-obvious to a reviewer. Repository facts
   remain resolvable through continued read-only inspection.

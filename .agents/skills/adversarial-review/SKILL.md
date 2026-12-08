@@ -38,13 +38,14 @@ Whenever a session baseline exists, the complete changed-artifact list is the
 `entries` rows and their `class` values from the read-only inventory, which the
 caller hands the reviewer as a file: create `Temp/` if absent, in a call of its
 own, then run
-`pwsh -NoProfile -File .agents/scripts/Get-SessionChangeInventory.ps1 -RepositoryRoot '<absolute repository toplevel>' -Baseline <full 40-character SHA> -OutputPath Temp/adversarial-review-inventory.json`
-(add `-Head <commit>` for a committed head). Pass that path to the reviewer only
-after the run's summary line names status `pass`; otherwise, or with no summary
-line, do not dispatch and report the complete changed-artifact list unavailable.
-The reviewer reads `status` and `truncated` from the file and returns `BLOCKED`
-unless they are `pass` and false. Add the `-IncludeUntracked` switch when the
-change includes untracked files. Never enumerate the changed artifacts inline.
+`pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-SessionChangeInventory.ps1 -RepositoryRoot '<absolute repository toplevel>' -Baseline <full 40-character SHA> -OutputPath Temp/adversarial-review-inventory.json`
+(add `-Head <commit>` for a committed head, `-IncludeUntracked` for untracked
+files, and `-SinceLastRound` when the printed row's scope carries it). Pass
+that path to the reviewer only after the run's summary line names status
+`pass`; otherwise, or with no summary line, do not dispatch and report the
+complete changed-artifact list unavailable. The reviewer reads `status` and
+`truncated` from the file and returns `BLOCKED` unless they are `pass` and
+false. Never enumerate the changed artifacts inline.
 
 For a direct user request about a supplied diff, treat the supplied intent,
 declared invariants, and behavioral or contract statements expressed by the diff

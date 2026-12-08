@@ -47,7 +47,7 @@ WaterSpecularResult ComposeWaterSpecular(WaterNormalSamplingResult normalResult,
 	result.f3SkyboxColorSun = result.f3SkyboxColor * f3SunOrMoon;
 
 	result.fReflectionTerrainMultiplier = clamp(-fTerrainElevation * globalLayout.water.fWaterDepthReflectionFeatherInverse, 0.0f, 1.0f);
-	// f4WaterBiasedSunNormal = normalize((0,0,fLightingWaterSkyboxSunBias) + f4SunMoonNormal), folded CPU-side.
+	// f4WaterBiasedSunNormal is folded CPU-side by PopulateSunMoonDirection.
 	vec3 f3BiasedSunNormal = globalLayout.f4WaterBiasedSunNormal.xyz;
 
 	float fBeachBlend = fBeachShoreArea * (1.0f - clamp(-fTerrainElevation * globalLayout.water.fWaterBreakEndDepthInverse, 0.0f, 1.0f));

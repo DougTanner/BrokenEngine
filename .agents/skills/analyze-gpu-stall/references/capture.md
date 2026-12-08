@@ -27,7 +27,7 @@ script's `-SessionName` default only after a killed call left that session
 running.
 
 ```powershell
-pwsh -NoProfile -File .agents/skills/analyze-gpu-stall/scripts/Invoke-GpuTrace.ps1 -EtlPath 'Temp/analyze-gpu-stall/<capture>.etl' -ClientLog '<client log>' -StallPattern '<regex>' -MaxSeconds 540 [-MarkerProvider '<guid>'] [-AgentHarness '<path>' -Owner '<owner token>']
+pwsh -NoProfile -NonInteractive -File .agents/skills/analyze-gpu-stall/scripts/Invoke-GpuTrace.ps1 -EtlPath 'Temp/analyze-gpu-stall/<capture>.etl' -ClientLog '<client log>' -StallPattern '<regex>' -MaxSeconds 540 [-MarkerProvider '<guid>'] [-AgentHarness '<path>' -Owner '<owner token>']
 ```
 
 ## Stall detectors
@@ -41,8 +41,8 @@ pattern. An agent route needs the temporary detector below.
 ## Temporary instrumentation
 
 Add it, each edit between a `// TEMP START` line and a `// TEMP END` line, under
-the temporary-edit rule of `.agents/references/change-workflow.md`
-`#### Step 5 — Run targeted pre-review checks`, which also owns its removal, in
+the temporary-edit rule of the Run targeted pre-review checks step in
+`.agents/references/change-workflow.md`, which also owns its removal, in
 `SwapchainManager` (`AcquireNextImage`, `PresentToQueue`, `Present`):
 
 - Read `QueryPerformanceCounter` at the present wake, before and after

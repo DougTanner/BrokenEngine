@@ -117,7 +117,7 @@ Get-Content -LiteralPath $Out
 ```
 
 ```powershell
-pwsh -NoProfile -File '<absolute adopted worktree>\Temp\renderdoc-rdc-summary.ps1'
+pwsh -NoProfile -NonInteractive -File '<absolute adopted worktree>\Temp\renderdoc-rdc-summary.ps1'
 ```
 
 Other scripts differ only in `RDC_ARGS`: `rdc_pipeline.py` needs

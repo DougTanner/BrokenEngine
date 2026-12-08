@@ -3,8 +3,7 @@ name: implement-plan
 description: >-
   Dispatch and perform one assigned slice of an approved Broken Engine plan,
   followed by a same-context audit of the implementation assumptions. Use for
-  Change Workflow implementation work, including disjoint slices, and when the
-  worker that made existing changes is asked to audit its assumptions.
+  Change Workflow implementation work, including disjoint slices.
 allowed-tools: [Read, Write, Edit, Glob, Grep, "Bash(git diff *)", "Bash(git status *)", PowerShell]
 ---
 
@@ -19,8 +18,6 @@ context, and returns a handoff of changed files, triggers, and residuals.
 ## When to use
 
 - Change Workflow implementation work, including one disjoint slice of it.
-- Audit-only mode, when the worker that made existing changes is asked to audit
-  its own assumptions.
 - If already running as the assigned worker, do not dispatch again.
 
 ## Inputs
@@ -32,21 +29,18 @@ Claude or `fork_turns: "none"` on Codex, per the authoritative default in
 `## Delegated execution context`.
 That worker performs both implementation and its same-context assumption audit.
 
-Supply the authoritative task-brief fields
+Supply the task-brief fields
 ([`../../references/subagent-reporting.md`](../../references/subagent-reporting.md)
-`## Task brief`), with `Acceptance` holding only the assigned items' focused
-self-checks, plus these skill-specific fields, in both implementation and
-audit-only modes:
+`## Task brief`): set `Acceptance` to the assigned items' focused self-checks
+when no plan/card is cited (`none` otherwise), and `Fixed decisions` on
+snapshot-backed dispatches to un-snapshotted post-plan user changes (`none`
+otherwise), plus:
 
-- mode: `implementation` or `audit-only`;
-- final approved plan and execution card (when present), cited per
-  `subagent-reporting.md` `## Task brief`, plus assigned items (section and
-  label/bullet), allowed file scope, and post-plan user changes (`none` is
-  valid);
+- `Scope`: final approved plan/card (cited once per `## Task brief` when
+  present), assigned items (section and label/bullet), and allowed file scope;
 - session baseline used for all attribution;
 - pre-existing ownership snapshot naming every already changed or untracked
-  path and its owner/outcome (`none` is valid);
-- risk triggers and reviewer focus.
+  path and its owner/outcome (`none` is valid).
 
 ## Handoff
 
@@ -57,8 +51,6 @@ check also gives its ID or 1-based position:
 
 - `Affected-site triggers` — one row each: kind, symbol/pattern, and search
   scope; or `none found`.
-- `Propagation required` — `/update-affected-code` with the code scope, or
-  `N/A — no code changed`.
 - `Reviewer focus areas` — verify X holds when Y, or for a check the plan or
   card holds, its citation plus only the new focus; or none.
 - `Runtime acceptance requests` — cite the plan/card path plus needed `##`

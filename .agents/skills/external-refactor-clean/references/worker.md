@@ -9,7 +9,7 @@ schema live in [`../SKILL.md`](../SKILL.md).
    requests recursion:
 
    ```powershell
-   pwsh -NoProfile -File .agents/scripts/Get-AnalysisManifest.ps1 -Path <target> -Extension .h,.cpp
+   pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-AnalysisManifest.ps1 -Path <target> -Extension .h,.cpp
    ```
 
    Done when the manifest covers every in-scope file.
@@ -26,7 +26,7 @@ schema live in [`../SKILL.md`](../SKILL.md).
    is normalized UTF-8 bytes divided by four and rounded up:
 
    ```powershell
-   pwsh -NoProfile -File .agents/scripts/Measure-Tokens.ps1 -Path <path> -StartLine <first> -EndLine <last>
+   pwsh -NoProfile -NonInteractive -File .agents/scripts/Measure-Tokens.ps1 -Path <path> -StartLine <first> -EndLine <last>
    ```
 
    Done when any function size the report cites was measured with that command.

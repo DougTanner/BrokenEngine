@@ -31,18 +31,19 @@ delegated per `../../references/subagent-reporting.md`
 Require a self-contained brief (`../../references/subagent-reporting.md`,
 `## Task brief`) containing:
 
-- `Baseline` as the repository root, full 40-character Git SHA, and committed
-  head when one applies, plus `Scope` for the authorized diff boundary and any
-  untracked files or path prefixes to include, separated from pre-existing and
-  concurrently owned changes;
-- approved intent, plan and deltas, affected contracts, and declared invariants;
-- implementation handoff, acceptance criteria, and notes on which other code
-  sites the change may affect;
+- `Baseline` (repo root, full 40-char Git SHA, committed `Head` if any) and
+  `Scope` (authorized diff boundary and included untracked files, separated from
+  pre-existing/concurrently owned changes);
+- risk tier (`Tier 1`–`Tier 3`), approved intent, affected contracts, declared
+  invariants, and cited plan snapshot/card and deltas;
+- cited implementation handoffs and `/over-engineering-review` outputs per
+  `## Task brief` (no inline recap of prior build, style, propagation, or
+  validator/finder proofs), acceptance criteria, and affected-site notes;
 - checkout path and applicable repository instructions.
 
 Derive changed entries and regions in-process, including on bridge runs (which
-pass `Baseline` and `Scope`; add `-Head <commit>` for a committed head and
-`-UntrackedPath`/`-IncludeUntracked` and `-PathPrefix` from `Scope`):
+pass `Baseline` and `Scope`; add `-Head <commit>` for a committed head,
+`-UntrackedPath`/`-IncludeUntracked`, and `-SinceLastRound` from `Scope`):
 
 ```powershell
 pwsh -NoProfile -NonInteractive -Command 'Import-Module ./.agents/scripts/SessionChangeInventory.psm1; Get-SessionChangeInventory -RepositoryRoot (Get-Location).Path -Baseline <baseline SHA> -Regions|Select-Object status,privateProjects,entries,regions|ConvertTo-Json -Depth 5'
@@ -75,8 +76,6 @@ extended with these fields:
 - `Scope` — `PASS`, `NEEDS_ACTION`, `not applicable (Tier 1)`, or
   `not supplied`.
 - `API verification requests` — single checkable requests, or none.
-- `Project membership trigger` — `/update-vcxproj` with the paths and reason,
-  or none.
 
 Each shared `Residuals` row names a pre-existing defect, incomplete trace,
 pending external verdict, size observation, or refactor observation, using

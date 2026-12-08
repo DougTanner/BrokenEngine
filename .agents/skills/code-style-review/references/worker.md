@@ -7,8 +7,8 @@ contract main reads is [`../SKILL.md`](../SKILL.md).
 
 1. Fix the review scope.
    - When the caller supplies a cleanup scope, use exactly those C++ files and
-     ranges; otherwise use the `.cpp` and `.h` ranges changed in this session,
-     taken from the implementation handoff and conversation edits.
+     ranges; otherwise use the session-changed C++ ranges derived from step 3's
+     inventory.
    - A supplied `Paths` input narrows a session-changed scope to the paths
      under those prefixes.
    - Done when the scope is fixed and stated as session-changed or
@@ -17,7 +17,7 @@ contract main reads is [`../SKILL.md`](../SKILL.md).
    own: it is gitignored, so a fresh worktree lacks it, and no script creates
    it. Done when `Temp/` exists.
 3. For a session-changed scope, derive those ranges from the read-only
-   inventory: `pwsh -NoProfile -File
+   inventory: `pwsh -NoProfile -NonInteractive -File
    .agents/scripts/Get-SessionChangeInventory.ps1 -RepositoryRoot '<absolute
    repository toplevel>' -Baseline <full 40-character SHA> -Regions
    -OutputPath Temp/code-style-review-inventory.json` to obtain the result
@@ -189,7 +189,7 @@ contract main reads is [`../SKILL.md`](../SKILL.md).
    and either the rule 47 script's run has `status` `pass` or `fail` with every
    remaining violation reported as a residual, or its unavailability is
    reported.
-7. Run the candidate scanner once: `pwsh -NoProfile -File
+7. Run the candidate scanner once: `pwsh -NoProfile -NonInteractive -File
    .agents/scripts/Find-SessionCandidates.ps1 -RepositoryRoot '<absolute
    repository toplevel>' -Baseline <full 40-character SHA> -OutputPath
    Temp/code-style-review-candidates.json`,
@@ -281,16 +281,17 @@ contract main reads is [`../SKILL.md`](../SKILL.md).
     including temporary `LOG`, `printf`, `DEBUG_BREAK()`, `assert(false)`,
     `// FIXME`, and `// HACK` lines, taking the added-versus-pre-existing
     distinction from the scanner. Also remove every block wrapping a temporary
-    verification edit (block form:
-    [`change-workflow.md`](../../../references/change-workflow.md)
-    `#### Step 5 — Run targeted pre-review checks`): find each by searching its
-    marker lines, and remove the whole block, including both marker lines,
-    restoring any pre-existing line it changed as that step states.
+    verification edit (block form: the Run targeted pre-review checks step in
+    [`change-workflow.md`](../../../references/change-workflow.md)): find each
+    by searching its marker lines, and remove the whole block, including both
+    marker lines, restoring any pre-existing line it changed as that step
+    states.
     - When an `assert-false` row is an `ASSERT(false)` kept as an intended
       assertion rather than temporary instrumentation, check the next
-      statement against rule 70. `ASSERT` always throws
-      (`Common/AGENTS.md:79`), so a fallback `return` there never runs and
-      step 10 applies the `std::unreachable()` replacement.
+      statement against rule 70. `ASSERT` always throws (`Common/AGENTS.md`
+      `## Headers, Validation, and Platform`, bullet "Use `ASSERT`,
+      `CHECK_HRESULT`, and `VERIFY_SUCCESS`"), so a fallback `return` there
+      never runs and step 10 applies the `std::unreachable()` replacement.
     - Done when a search for their exact text, `// TEMP START`, and
       `// TEMP END` returns zero remaining matches in session-added C++, where
       a kept, intended `ASSERT(false)` is not remaining residue.
@@ -298,7 +299,7 @@ contract main reads is [`../SKILL.md`](../SKILL.md).
 ## Rules
 
 - Run inside one delegated `mechanic`; never delegate. Review C++ only. Style
-  review is not a landing gate (a Change Workflow definition).
+  review is not a landing gate.
 - Shader style is out of scope; do not review or route it. The only shader
   edits are the reference updates that propagate a C++ rename (steps 12-15).
 - Rule 49 forwarding findings are routed, not auto-fixed — see

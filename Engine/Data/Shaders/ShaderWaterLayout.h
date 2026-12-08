@@ -69,7 +69,7 @@ struct WaterLayout
 	float fWaterDepthColorFeather INIT;
 	float fWaterDepthColorFloor INIT;
 	float fWaterUnderseaCompressionInverse INIT; // 1 / gWaterUnderseaCompression = TerrainElevation.frag undersea depth-curve pow() exponent
-	float fWaterDepthReflectionFeatherInverse INIT; // 1 / (fDayPercent * gWaterDepthReflectionFeather); unguarded (night dayPercent=0 -> +inf absorbed by the shader clamp)
+	float fWaterDepthReflectionFeatherInverse INIT; // 1 / max(fDayPercent * gWaterDepthReflectionFeather, kfEpsilon); floored so fDayPercent == 0 stays finite
 	float fWaterColorNoiseFrequency INIT;
 	float fWaterDepthLookupTableSunsetFade INIT;
 	float fWaterFresnel INIT;

@@ -1,8 +1,7 @@
 # Grill Plan Worker
 
-The grill steps, the decision checklist, and the closing checks. Triggers,
-inputs, the interview question format, and the handoff form live in
-[`../SKILL.md`](../SKILL.md).
+The grill steps and the decision checklist. Triggers, inputs, the interview
+question format, and the handoff form live in [`../SKILL.md`](../SKILL.md).
 
 ## Steps
 
@@ -19,24 +18,20 @@ inputs, the interview question format, and the handoff form live in
 5. Run the gate in [`library-gate.md`](library-gate.md) before other questions
    when the plan adds or rewrites a non-trivial subsystem, algorithm, or data
    structure. Done when that gate has run or the plan does not trigger it.
-6. Search the repository until local evidence either resolves a candidate
+6. For a round after the first, record each selected choice and the exact plan
+   refinement the continuation capsule's answers imply. Done when every answer
+   carries a recorded choice and refinement, or this is round 1.
+7. Search the repository until local evidence either resolves a candidate
    decision or proves that user judgment is required. Done when every
    candidate decision is evidence-resolved or proven to need user judgment.
-7. Scan remaining decisions through the compact checklist in
+8. Scan remaining decisions through the compact checklist in
    `### Decision Checklist` and map them as a dependency tree. Done when every
    remaining decision sits in that tree.
-8. Return the current frontier — every decision whose prerequisites are already
-   settled — as the round's `Interview questions`. Done when the whole frontier
-   is in that handoff.
-9. Record each selected choice and the exact plan refinement the round's
-   answers imply. Done when every answer carries a recorded choice and
-   refinement.
-10. Recompute the frontier and return the next round. Done when no decision with
-    settled prerequisites remains unreturned.
-11. Run the closing checks in `### Closing Checks`. Done when each of them is
-    internally verified.
-12. Return all refinements to the manager. Done when every refinement is in the
-    handoff.
+9. Return `../SKILL.md` `## Handoff` (rows in `Decision detail file`, never
+   inline): if frontier or `API Verification Requests` remain, `Interview
+   questions`/requests and step-6 rows (`NEEDS_ACTION`); else all rows or named
+   pivot (`NEEDS_ACTION`), or no-delta (`PASS`). Done when branch fields and
+   status are set.
 
 ## Rules
 
@@ -71,17 +66,18 @@ Probe only surfaces the plan actually touches:
   existing `common::` or vendored mechanism.
 - Behavior and scale: hidden semantic changes, ordering/error/default
   behavior, unjustified constants or granularity, unbounded sparse-world scale,
-  and kilometer-scale coordinates.
-- Determinism and compatibility: client/server equivalence, floating-point
-  or iteration order, CRC participation and `LogDifferences`, wire IDs,
-  `kiVersion`/pack layout, save/replay version bumps, and interpolation versus
-  snapping.
+  sparse-cell parallelism, and kilometer-scale coordinates.
+- Determinism and compatibility: client/server equivalence, floating-point or
+  iteration order, CRC participation and `LogDifferences`, wire IDs, trust
+  boundaries, `kiVersion`/pack layout, save/replay version bumps, and
+  interpolation versus snapping.
 - Execution safety: Update/PostRender/Interpolate phase, dispatch ownership
   and shared writes, collection allocation/copy/spawn/transfer alignment,
   main-loop allocation tracking and workbuffer use.
 - Integration: client/server guard scope, build/project/filter membership,
-  PCH include placement, engine/game layer boundaries, consumers and mirrored
-  sites, roles, and acceptance checks with independent signals for duplicates.
+  PCH include placement, engine/game layer boundaries, adjacent producers,
+  consumers, shared headers, mirrored sites, and acceptance checks matching
+  Tier-3 triggers with independent signals for duplicates.
 
 If the interface or system design itself is unresolved, do not improvise it.
 Return a design pivot naming the exact questions for
@@ -94,23 +90,6 @@ The preparation `planner` never runs a command that changes scheduler state; the
 idempotent claim invocation belongs to main, per `/next-plan`.
 
 Consult a referenced Plan only when the plan declares a dependency, shares
-files or symbols with another Plan, or the closing checks reveal likely overlap.
-Never read machine-local scheduler claims. `Documents/Features` is manual and
-outside scheduler inventory.
-
-### Closing Checks
-
-Internally verify, without a routine final question:
-
-- adjacent producers, consumers, shared headers, and mirrored client/server
-  paths are covered;
-- a deletion, existing mechanism, or verified library does not eliminate the
-  proposed custom work;
-- every exposed determinism, layout, protocol, replay, affinity, threading,
-  trust-boundary, or allocation invariant is explicit;
-- assumptions remain valid for unbounded counts, sparse-cell parallelism, and
-  world-coordinate magnitude;
-- roles and acceptance checks match the Tier-3 triggers.
-
-Surface only a concrete meaningful decision established by current evidence.
-Feed it through the same two-or-three-choice interaction contract.
+files or symbols with another Plan, or the decision checklist reveals likely
+overlap. Never read machine-local scheduler claims. `Documents/Features` is
+manual and outside scheduler inventory.

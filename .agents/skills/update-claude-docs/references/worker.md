@@ -12,7 +12,7 @@ the modes, the inputs, and the handoff.
    repository root:
 
    ```powershell
-   pwsh -NoProfile -File .agents/skills/update-claude-docs/scripts/Get-AffectedAgentsDocs.ps1 -IncludeBudgets <changed path> [<changed path> ...]
+   pwsh -NoProfile -NonInteractive -File .agents/skills/update-claude-docs/scripts/Get-AffectedAgentsDocs.ps1 <changed path> [<changed path> ...]
    ```
 
    - Pass the paths as separate arguments; a relative one resolves against the
@@ -60,7 +60,7 @@ the modes, the inputs, and the handoff.
      edited; the runner owns the limit:
 
      ```powershell
-     pwsh -NoProfile -File .agents/scripts/Invoke-StaticChecks.ps1 -RepositoryRoot '<worktree root>' -Baseline <session baseline> -IncludeUntracked
+     pwsh -NoProfile -NonInteractive -File .agents/scripts/Invoke-StaticChecks.ps1 -RepositoryRoot '<worktree root>' -Baseline <session baseline> -IncludeUntracked
      ```
 
    - Done when a run after your last rewrap reports no `line-length` failure in

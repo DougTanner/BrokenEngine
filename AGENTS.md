@@ -29,19 +29,24 @@ client-only visuals are not, and stay out of the CRC, split as
 - Scripts: PowerShell 7 by default; Python only for scripts an external tool
   must execute in its Python-only runtime. This does not authorize adding Python
   to C++ programs. Full rule in `/external-skill-creator`.
+<important if="you are editing or adding files under Engine/Data/Islands or Engine/Data/Textures in a session worktree">
 - Session worktrees are created without `Engine/Data/Islands` and
   `Engine/Data/Textures` (~989 MB), skipped by Git sparse checkout, so
   `git status` reports no change for them. Run `git sparse-checkout disable` in
   the worktree before editing or adding files under either tree; a Local
   generation build through `/compile` restores them itself. Mechanics:
   `.agents/skills/compile/references/runtime-data-mode.md`.
+</important>
+<important if="you are searching ThirdParty/, raw Data/ assets, or .agents/skills/">
 - `.ignore` excludes upstream `ThirdParty/*/` (keeping `ThirdParty/AGENTS.md`
   and `ThirdParty/Prebuilts/`) and raw/intermediate `Data/` assets from default
   Glob/Grep/`rg` search; worktree `ThirdParty` submodules are also uninitialized
   symlinks skipped by `git grep`. Search them by explicit path (Grep,
   `Select-String`, Read) or `rg --no-ignore` (`-L` in worktrees).
   `.claude/skills` is a symlink to `.agents/skills`; search `.agents/skills`
-  instead. A Grep `glob` containing `/` matches nothing without a leading `**/`
+  instead.
+</important>
+- A Grep `glob` containing `/` matches nothing without a leading `**/`
   (`**/plan-*/SKILL.md`).
 
 ## IMPORTANT: Session rules
@@ -106,23 +111,26 @@ client-only visuals are not, and stay out of the CRC, split as
   and gameplay are opinionated with no specification to test, nor for Change
   Workflow scripts, whose process launches slow landings more than the defects
   they catch justify. WorktreeCli's `self-test` is the one kept suite.
+<important if="you are running a repository PowerShell script or importing a .psm1 module">
 - Bundled scripts: run a repository script exactly as its skill documents it —
   never wrap, reimplement, or work around one; a script that cannot be run as
-  documented is a bug to report. Canonical invocation form:
-  `pwsh -NoProfile -NonInteractive -File <repo-relative script path> [arguments]`,
-  run from the session worktree root; never an absolute path or
-  `-ExecutionPolicy Bypass`. Pass `-NonInteractive` so an omitted mandatory
-  parameter fails instead of blocking stdin, including when executing older
-  documented `pwsh -NoProfile -File ...` examples with their script and
-  arguments unchanged (`Invoke-PreToolUseHook.ps1` stays permissive). Never
-  change the working directory (no `cd`, no `Set-Location`); address scratch
-  files by path from the worktree root. Import a `.psm1` with a single-quoted
-  `-Command` body so the outer shell does not expand `$env:...`:
-  `pwsh -NoProfile -NonInteractive -Command 'Import-Module ./<repo-relative path>; ...'`
-  (leading `./` required) and call its functions in the same shell call. When a
-  parameter takes an array, use
-  `pwsh -NoProfile -NonInteractive -Command "& '<repo-relative path>' -Param 'a','b'"`
-  instead of `-File`.
+  documented is a bug to report.
+  - Canonical invocation form:
+    `pwsh -NoProfile -NonInteractive -File <repo-relative script path> [arguments]`,
+    run from the session worktree root; never an absolute path or
+    `-ExecutionPolicy Bypass`.
+  - Pass `-NonInteractive` so an omitted mandatory parameter fails instead of
+    blocking stdin.
+  - Never change the working directory (no `cd`, no `Set-Location`); address
+    scratch files by path from the worktree root.
+  - Import a `.psm1` with a single-quoted `-Command` body so the outer shell
+    does not expand `$env:...`:
+    `pwsh -NoProfile -NonInteractive -Command 'Import-Module ./<repo-relative path>; ...'`
+    (leading `./` required) and call its functions in the same shell call.
+  - When a parameter takes an array, use
+    `pwsh -NoProfile -NonInteractive -Command "& '<repo-relative path>' -Param 'a','b'"`
+    instead of `-File`.
+</important>
 - Trivial choices (naming, small implementation details, options with the same
   outcome): pick the simplest and proceed; a worker returns any other decision
   to main.

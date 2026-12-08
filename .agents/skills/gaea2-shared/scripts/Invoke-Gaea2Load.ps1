@@ -1,5 +1,5 @@
 # Chain wrapper for /gaea2-load: resolves the .terrain input path, dispatches
-# the Gaea version probe and the loader through Invoke-Gaea2Python.ps1, and
+# the Gaea version probe and the loader through Gaea2PythonCommon.psm1, and
 # returns the produced Markdown/passthrough paths plus the version-drift notice.
 # The version probe is informational: its exit code becomes payload data and
 # never this wrapper's exit code.
@@ -14,7 +14,6 @@ Set-StrictMode -Version Latest
 
 $script:MaximumOutputCharacters = 8192
 $script:RepositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..\..'))
-$script:PythonWrapper = Join-Path $PSScriptRoot 'Invoke-Gaea2Python.ps1'
 $script:ExamplesDirectory = 'C:/Program Files/QuadSpinner/Gaea 2/Examples'
 # Both the dispatched envelope and this one stay lossless: the console code page
 # would otherwise best-fit their non-ASCII characters down to ASCII.
@@ -53,55 +52,8 @@ function Get-Gaea2CappedText([string] $Text) {
 	return $Text.Substring(0, $script:MaximumOutputCharacters)
 }
 
-function Invoke-Gaea2PythonScript([string] $PythonScript, [string[]] $ScriptArguments) {
-	# Pass wrapper, script, and arguments through indexed environment variables
-	# so long or quote-heavy paths stay off CreateProcessW's command line and
-	# bypass PowerShell literal quoting and option-name parsing.
-	$utf8 = [Text.UTF8Encoding]::new($false)
-	$start = [Diagnostics.ProcessStartInfo]::new()
-	$start.FileName = 'pwsh'
-	$start.WorkingDirectory = $script:RepositoryRoot
-	$start.UseShellExecute = $false
-	$start.CreateNoWindow = $true
-	$start.RedirectStandardOutput = $true
-	$start.RedirectStandardError = $true
-	$start.StandardOutputEncoding = $utf8
-	$start.StandardErrorEncoding = $utf8
-	foreach ($key in @($start.Environment.Keys)) {
-		if ($key.StartsWith('GAEA2_PY_', [StringComparison]::OrdinalIgnoreCase)) {
-			[void] $start.Environment.Remove($key)
-		}
-	}
-	$argCount = if ($null -eq $ScriptArguments) { 0 } else { $ScriptArguments.Count }
-	$start.Environment['GAEA2_PY_WRAPPER'] = $script:PythonWrapper
-	$start.Environment['GAEA2_PY_SCRIPT'] = $PythonScript
-	$start.Environment['GAEA2_PY_ARGC'] = [string] $argCount
-	for ($i = 0; $i -lt $argCount; $i++) {
-		$start.Environment["GAEA2_PY_ARG_$i"] = [string] $ScriptArguments[$i]
-	}
-	$dispatch = '$c = [int] $env:GAEA2_PY_ARGC; $a = [string[]]::new($c); for ($i = 0; $i -lt $c; $i++) { $a[$i] = [string] [Environment]::GetEnvironmentVariable(''GAEA2_PY_ARG_'' + $i) }; & $env:GAEA2_PY_WRAPPER -Script $env:GAEA2_PY_SCRIPT -Arguments $a'
-	[void] $start.ArgumentList.Add('-NoProfile')
-	[void] $start.ArgumentList.Add('-NonInteractive')
-	[void] $start.ArgumentList.Add('-Command')
-	[void] $start.ArgumentList.Add($dispatch)
-	$process = [Diagnostics.Process]::new()
-	try {
-		$process.StartInfo = $start
-		if (-not $process.Start()) { throw "Could not start 'pwsh'." }
-		$stdoutTask = $process.StandardOutput.ReadToEndAsync()
-		$stderrTask = $process.StandardError.ReadToEndAsync()
-		$process.WaitForExit()
-		$json = $stdoutTask.GetAwaiter().GetResult()
-		[void] $stderrTask.GetAwaiter().GetResult()
-	}
-	finally {
-		$process.Dispose()
-	}
-	if ([string]::IsNullOrWhiteSpace($json)) { throw "Invoke-Gaea2Python.ps1 returned no envelope for '$PythonScript'." }
-	return $json | ConvertFrom-Json -Depth 32
-}
-
 try {
+	Import-Module -Name (Join-Path $PSScriptRoot 'Gaea2PythonCommon.psm1') -Force
 	if ([string]::IsNullOrWhiteSpace($InputPath) -or [IO.Path]::GetExtension($InputPath) -ine '.terrain') {
 		Complete-Gaea2Load 2 'blocked' 'input.needs-user' 'Ask the user for the .terrain file to load: the supplied path is empty or does not end in .terrain.'
 	}
@@ -140,7 +92,7 @@ try {
 
 	# Version drift is a notice, not a gate: only a failed dispatch (missing
 	# interpreter, wrapper error) stops the load.
-	$probe = Invoke-Gaea2PythonScript 'check_gaea_version.py' @()
+	$probe = Invoke-Gaea2PythonEnvelope -Script 'check_gaea_version.py' -Arguments @()
 	$result.interpreter = $probe.interpreter
 	$result.pythonVersion = $probe.pythonVersion
 	$result.probeLine = $probe.probeLine
@@ -168,7 +120,7 @@ try {
 		notice = Get-Gaea2CappedText $driftText
 	}
 
-	$load = Invoke-Gaea2PythonScript 'load_terrain.py' @($resolved)
+	$load = Invoke-Gaea2PythonEnvelope -Script 'load_terrain.py' -Arguments @($resolved)
 	$result.stdout = Get-Gaea2CappedText $load.stdout
 	$result.stderr = Get-Gaea2CappedText $load.stderr
 	if ($load.truncated) { $result.truncated = $true }

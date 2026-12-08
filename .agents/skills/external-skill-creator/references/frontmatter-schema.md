@@ -151,7 +151,7 @@ requires a Codex companion file.
 The mechanical command accepts exactly one target:
 
 ```powershell
-pwsh -NoProfile -File .agents/skills/external-skill-creator/scripts/Validate-Skill.ps1 -Path <skill-directory-or-SKILL.md>
+pwsh -NoProfile -NonInteractive -File .agents/skills/external-skill-creator/scripts/Validate-Skill.ps1 -Path <skill-directory-or-SKILL.md>
 ```
 
 Repository targets must be below `.agents/skills/`. Pass `-AllowOutsideSkills`

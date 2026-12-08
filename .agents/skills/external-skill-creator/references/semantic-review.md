@@ -13,7 +13,7 @@ Public contract, inputs, and handoff form: [`../SKILL.md`](../SKILL.md).
    this `external-skill-creator` directory:
 
    ```powershell
-   pwsh -NoProfile -File .agents/skills/external-skill-creator/scripts/Validate-Skill.ps1 -Path .agents/skills/external-skill-creator
+   pwsh -NoProfile -NonInteractive -File .agents/skills/external-skill-creator/scripts/Validate-Skill.ps1 -Path .agents/skills/external-skill-creator
    ```
 
    Require `VALID` and exit `0`. Report `BLOCKED` if the command cannot run,
@@ -26,20 +26,26 @@ Public contract, inputs, and handoff form: [`../SKILL.md`](../SKILL.md).
    `SETUP_ERROR`/2, an unrecognized result class, or a result/exit mismatch is
    `BLOCKED`.
 5. Review semantic behavior from `SKILL.md`, directly referenced resources, and
-   a present Codex companion file. Classify each compatibility conclusion as
-   structural acceptance, loader acceptance, documented behavior, or observed
-   runtime behavior. Done when each surface has a verdict and every
-   compatibility claim names the evidence class that supports it. When the
-   target adds a skill or changes its `description`, When-to-use surface, or
-   invocation policy, also exercise the changed trigger boundary; skip this
-   contrast exercise when those surfaces are unchanged. Derive one intended
-   invocation and one nearby non-invocation from the declared purpose, and add a
-   third case only when the change affects an explicitly documented chaining
-   exception. For an executable-Plan boundary, for example, an explicit request
-   to claim and execute `/next-plan` is the intended invocation, while a request
-   merely to explain `/next-plan` is the nearby non-invocation. Check that the
-   description, body, and client policy agree. Record each concrete case and its
-   reasoning under shared `Decisive checks` and `Evidence`, applying the shared
+   a present Codex companion file. When `Baseline` is supplied, derive
+   session-changed regions within `Path` via
+   `.agents/scripts/SessionChangeInventory.psm1` (`-Baseline`, `-Head` when
+   present), read file text at `Head` per
+   [`subagent-reporting.md`](../../../references/subagent-reporting.md)
+   `## Delegated execution context`, and judge only bytes changed since
+   `Baseline`. Classify each compatibility conclusion as structural acceptance,
+   loader acceptance, documented behavior, or observed runtime behavior. Done
+   when each surface has a verdict and every compatibility claim names the
+   evidence class that supports it. When the target adds a skill or changes its
+   `description`, When-to-use surface, or invocation policy, also exercise the
+   changed trigger boundary; skip this contrast exercise when those surfaces
+   are unchanged. Derive one intended invocation and one nearby non-invocation
+   from the declared purpose, and add a third case only when the change affects
+   an explicitly documented chaining exception. For an executable-Plan
+   boundary, for example, an explicit request to claim and execute `/next-plan`
+   is the intended invocation, while a request merely to explain `/next-plan` is
+   the nearby non-invocation. Check that the description, body, and client
+   policy agree. Record each concrete case and its reasoning under shared
+   `Decisive checks` and `Evidence`, applying the shared
    [`Handoffs`](../../../references/subagent-handoff.md#handoffs) retention
    rule. Report contradictions as evidence-backed findings. If intended trigger
    intent cannot be resolved, follow the public [`Handoff`](../SKILL.md#handoff)
@@ -47,7 +53,7 @@ Public contract, inputs, and handoff form: [`../SKILL.md`](../SKILL.md).
    [`Rules`](#rules). Run the Focused Host Checks only when
    [`validation.md`](validation.md) `## Focused Host Checks` requires them.
 6. Collect inbound references by running
-   `pwsh -NoProfile -File .agents/skills/external-skill-creator/scripts/Find-SkillInboundReferences.ps1 -SkillName <name>`,
+   `pwsh -NoProfile -NonInteractive -File .agents/skills/external-skill-creator/scripts/Find-SkillInboundReferences.ps1 -SkillName <name>`,
    which sweeps the documented root set (excluding the skill's own directory,
    non-`AGENTS.md` planning trees, and non-reference lines) and returns all
    matching `{path, line, text}` records with per-root hit counts; never
@@ -65,6 +71,10 @@ Public contract, inputs, and handoff form: [`../SKILL.md`](../SKILL.md).
 
 ## Rules
 
+- When `Baseline` is supplied, report pre-existing semantic issues in untouched
+  bytes as `Residuals`, not `Findings`; keep `Validate-Skill.ps1` mechanical
+  validation on the package directory, and run whole-package semantic review
+  when `Baseline` is absent.
 - Treat Claude `disable-model-invocation` and Codex
   `policy.allow_implicit_invocation` as independent controls. Never require a
   Codex companion file merely because the Claude flag is true. A

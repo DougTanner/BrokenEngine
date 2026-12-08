@@ -119,15 +119,16 @@ command-buffer recording belongs to
   independent of material breakup controls.
 - Reproject history with a single hardware trilinear `textureLod` read at
   `GlobalLayout.water.fWaterFoamHistoryMip` (published by `PopulateWaterFoam` in
-  `WaterUniforms.cpp`, clamped to the history mip chain by the sampled
+  `WaterFoamUniforms.cpp`, clamped to the history mip chain by the sampled
   `VkImageView` and sampler `maxLod`), rejecting beyond the previous
   footprint's base-mip (mip 0) half-texel border before sampling at any LOD
   (`WaterFoam.comp` `main`). Integrate emission toward saturation and half-life
   decay with the exact exponential update when foam time advances, then write
   the whole allocation. Reset skips history. Inactive retained foam skips the
   coverage pass and its fragment history read. Beach foam exists only as
-  retained foam; `Water.frag` owns fragment foam presentation. Activation and
-  history policy belongs to
+  retained foam; `WaterFoamPresentation.h` owns fragment foam presentation while
+  `Water.frag` retains pre-discard derivative capture and downstream lighting.
+  Activation and history policy belongs to
   [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
 - Presentation samples generated history mips at the undisplaced position and
   cross-fades independent low-level and high-level material sets by
@@ -142,13 +143,14 @@ command-buffer recording belongs to
   secondary read supplies linear red breakup. Decode primary RGB with
   `pow(rgb, 2.2)`, matching Model materials; primary alpha and secondary red
   remain undecoded. Primary RGB does not affect opacity. Erosion and opacity
-  (`Water.frag`) must derive their UV gradients before terrain discard for
-  RTS-altitude mip safety (no post-discard derivatives). Blend separately lit
-  water and foam after attenuating only the water base by reflection; foam
-  opacity also suppresses skybox specular. Keep mixed water/foam albedo for
-  downstream EWNS lighting. Breakup amount selects the noise blend. Sample both
-  in undisplaced material coordinates with no time scroll, so Gerstner geometry
-  stretches and squeezes the pattern. Material controls do not change coverage.
+  (`WaterFoamPresentation.h`) must consume UV gradients captured before terrain
+  discard in `Water.frag` for RTS-altitude mip safety (no post-discard
+  derivatives). Blend separately lit water and foam after attenuating only the
+  water base by reflection; foam opacity also suppresses skybox specular. Keep
+  mixed water/foam albedo for downstream EWNS lighting. Breakup amount selects
+  the noise blend. Sample both in undisplaced material coordinates with no time
+  scroll, so Gerstner geometry stretches and squeezes the pattern. Material
+  controls do not change coverage.
 
 ## Precision Contracts
 

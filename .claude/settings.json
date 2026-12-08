@@ -42,6 +42,16 @@
             "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.agents/scripts/Invoke-PreToolUseHook.ps1"]
           }
         ]
+      },
+      {
+        "matcher": "Write|Edit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh",
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.agents/scripts/Invoke-PreToolUseHook.ps1"]
+          }
+        ]
       }
     ],
     "SubagentStop": [

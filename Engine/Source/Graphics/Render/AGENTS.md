@@ -76,14 +76,14 @@ may feed simulation state.
   (`LightingUniforms.cpp`) computes the scheduled lighting refresh from
   `miFrameCounter` and `gLightingUpdateCadence`, and `RenderSmokeGlobal`
   (`SmokeUniforms.cpp`) computes the scheduled smoke refresh from
-  `miFrameCounter` and `gSmokeUpdateCadence`. Terrain shadows refresh when
-  `(miFrameCounter + 1) % shadowCadence == 0` and object shadows when
-  `miFrameCounter % objectShadowCadence` equals `1 % objectShadowCadence`.
-  Forced refreshes — resets, first use, and a teleport — stay outside the
-  schedule. A teleport is the live visible area's center lying outside the area
-  a chain's retained texture was last written for, tested after the
-  `RetainedAreaBasis` shift; a view edge that only pans past that area samples
-  outside it until the next refresh.
+  `miFrameCounter` and `gSmokeUpdateCadence`. In `ShadowUniforms.cpp`, terrain
+  shadows refresh when `(miFrameCounter + 1) % shadowCadence == 0` and object
+  shadows when `miFrameCounter % objectShadowCadence` equals
+  `1 % objectShadowCadence`. Forced refreshes — resets, first use, and a
+  teleport — stay outside the schedule. A teleport is the live visible area's
+  center lying outside the area a chain's retained texture was last written for,
+  tested after the `RetainedAreaBasis` shift; a view edge that only pans past
+  that area samples outside it until the next refresh.
 - `Graphics::Refresh` is the sole caller of `gLightingEnabled.Changed<bool>()`.
   With Lighting off, `CommandBufferRecordMain::Record` omits lighting passes
   (visible sprites and shields still render) and frames clear
@@ -102,7 +102,7 @@ may feed simulation state.
   function-local or file-static — do not promote them, because a promoted latch
   looks externally resettable and invites a second writer.
 - Every latch assumes its entry point runs exactly once per frame. Hosts invoke
-  `RenderWaterMain` in `WaterUniforms.cpp` once per frame from their
+  `RenderWaterMain` in `WaterMainUniforms.cpp` once per frame from their
   water-rendering path to publish Main water data (with `PopulateWaves` owning
   wave parameters). Main low-wave phases use the supplied double-precision
   elapsed time; normal-map reduced-time scrolling stays on the Global
@@ -113,10 +113,12 @@ may feed simulation state.
   (when not yet advanced this frame) and `AdvanceWaterFftTime` during Global
   publication for hosts such as ModelViewer.
 - The whole day cycle resolves on the CPU in `GlobalUniforms.cpp`: sun and moon
-  angle and direction, the piecewise color and ambient ramps, the separate
-  night-gate and moon envelopes, and every product of those that more than one
-  shader reads. Shaders only read the finished uniform values, so a new
-  day-cycle term belongs here rather than recomputed per pixel.
+  angle and direction, the piecewise color and ambient ramps, the moon envelope,
+  and every product of those that more than one shader reads; the separate
+  shadow night-gate envelope is published in `ShadowUniforms.cpp` (sharing
+  `ComputeNightEnvelope` from `GlobalUniforms.cpp`). Shaders only read the
+  finished uniform values, so a new day-cycle term belongs here rather than
+  recomputed per pixel.
 
 - Water skybox intensities and normal-soften terms resolve on the CPU from their
   independent time-of-day inputs in `GlobalUniforms.cpp` and
@@ -174,7 +176,7 @@ may feed simulation state.
   with zero delta instead of advancing across the disabled interval. The Tweaks
   foam checkbox controls presentation only, so retained coverage continues
   updating while that checkbox hides it. `PopulateWaterFoam`
-  (`WaterUniforms.cpp`) owns foam footprint sizing and snapping
+  (`WaterFoamUniforms.cpp`) owns foam footprint sizing and snapping
   (`## Area Roles`). Active foam delta uses `steady_clock` between published
   updates, including render gaps; it is zero on the reset publication (writing
   empty coverage before subsequent advancing updates accumulate) and, as with
@@ -221,10 +223,10 @@ may feed simulation state.
 The visible area anchors water and geometry coverage; water foam uses its own
 world-texel-snapped footprint enclosing the latched visible-area span
 (independent of `gExtraArea`) so foam texel spacing stays exact while panning
-(`PopulateWaterFoam` in `WaterUniforms.cpp` owns framing updates). Shadow uses a
-sunward-expanded, texel-snapped footprint; lighting uses the light-deposit grid
-shared by spread, combine, and temporal passes. Grid snapping and camera-height
-policy belong to Graphics.
+(`PopulateWaterFoam` in `WaterFoamUniforms.cpp` owns framing updates). Shadow
+uses a sunward-expanded, texel-snapped footprint; lighting uses the
+light-deposit grid shared by spread, combine, and temporal passes. Grid snapping
+and camera-height policy belong to Graphics.
 
 ## See Also
 

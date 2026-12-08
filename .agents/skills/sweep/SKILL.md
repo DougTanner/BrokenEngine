@@ -56,20 +56,18 @@ form one unit; every other file is its own unit.
 
 ## Steps
 
-Read the stage baseline SHA (`<baseline>`, step 9) from
-`Temp/Sweep/Baseline.txt` (`scripts/Invoke-Sweep.ps1` owns it and the status
-fields). DataPacker, WorktreeCli, and AgentHarness build in Release only
-(`/compile` `## Inputs`).
+DataPacker, WorktreeCli, and AgentHarness build in Release only (`/compile`
+`## Inputs`).
 
 ### Setup
 
 1. Run
-   `pwsh -NoProfile -File .agents/skills/sweep/scripts/Invoke-Sweep.ps1 -ListModels`,
+   `pwsh -NoProfile -NonInteractive -File .agents/skills/sweep/scripts/Invoke-Sweep.ps1 -ListModels`,
    then ask the user to pick one listed slug, offering the one marked
    `(recommended)` first. Done when the user has chosen; that slug is `-Model`
    for every `-Batch` and `-Close` launch.
 2. Run
-   `pwsh -NoProfile -File .agents/skills/sweep/scripts/Invoke-Sweep.ps1 -Spec '<spec>' -List`.
+   `pwsh -NoProfile -NonInteractive -File .agents/skills/sweep/scripts/Invoke-Sweep.ps1 -Spec '<spec>' -List`.
    Done when it prints each batch name with its unit count, in run order.
 
 ### Per batch
@@ -90,7 +88,7 @@ commit before landing.
    - Async-task hosts (Antigravity CLI; kills detached children) — run async:
 
      ```powershell
-     pwsh -NoProfile -File .agents/skills/sweep/scripts/Invoke-Sweep.ps1 -Spec '<spec>' -Model '<slug>' -Batch '<batch>'
+     pwsh -NoProfile -NonInteractive -File .agents/skills/sweep/scripts/Invoke-Sweep.ps1 -Spec '<spec>' -Model '<slug>' -Batch '<batch>'
      ```
 
    Done when `<pid>` prints or the task starts.
@@ -122,16 +120,16 @@ commit before landing.
 9. Run the static checks:
 
    ```powershell
-   pwsh -NoProfile -File .agents/scripts/Invoke-StaticChecks.ps1 -RepositoryRoot '<worktree root>' -Baseline <baseline> -IncludeUntracked
+   pwsh -NoProfile -NonInteractive -File .agents/skills/sweep/scripts/Invoke-Sweep.ps1 -Spec '<spec>' -StaticChecks
    ```
 
-   On a nonzero exit whose overall `status` is `fail`, route each `fail` row
-   whose failing paths the sweep produced — a `line-length` row as the
+   On exit `1` (every `fail` row marked `repairable`), route each `repairable`
+   row — `line-length` as the
    [`change-workflow.md`](../../references/change-workflow.md)
    `Run targeted pre-review checks` step routes it, any other to `implementer`
-   `/resolve-findings` — then rerun this step; surface any other `fail` row,
-   or any other overall `status`, to the user as the blocker and stop the
-   sweep. Done when the runner exits 0.
+   `/resolve-findings` — then rerun this step. On exit `2` (any `blocking` row,
+   non-`pass`/`fail` overall status, or refusal), surface the output to the user
+   as the blocker and stop the sweep. Done when the command exits `0`.
 10. When the `CLOSE-DONE` line reads `cpp=yes`, dispatch one `builder` running
     `/compile` for its `builds=` targets: Client and Server in Debug and
     Release, plus Profile when the line reads `profile=yes`; the others in

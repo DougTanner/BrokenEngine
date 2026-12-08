@@ -7,6 +7,7 @@ param(
 		'codex' { '--no-daemon', '--dangerously-bypass-approvals-and-sandbox', '--dangerously-bypass-hook-trust' }
 	}),
 	[ValidatePattern('\S')][string] $ReattachWorktree,
+	[ValidatePattern('\S')][string] $Resume,
 	[int] $WaitSeconds = 500
 )
 
@@ -20,6 +21,9 @@ $supportedClients = @(Get-AgentWorktreeSupportedClients)
 if ($Client -cnotin $supportedClients) {
 	$clientList = ($supportedClients | ForEach-Object { "'$_'" }) -join ', '
 	throw "Client must be lowercase: $clientList."
+}
+if (-not [string]::IsNullOrWhiteSpace($Resume) -and [string]::IsNullOrWhiteSpace($ReattachWorktree)) {
+	throw '-Resume requires -ReattachWorktree.'
 }
 
 $repositoryRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -100,16 +104,29 @@ try {
 	if ($worktreeCreated) {
 		& (Join-Path $PSScriptRoot 'Initialize-AgentWorktreeSession.ps1') -RepositoryRoot $root -Worktree $identity.Worktree -TargetBranch $identity.TargetBranch -Baseline $identity.Baseline -WaitSeconds $WaitSeconds
 	}
-	# Reattach restores worktree identity only; open Claude Code's session picker for that directory.
-	if ($Client -ceq 'claude' -and -not $worktreeCreated) { $ClientArguments += '--resume' }
 	# Each session opens a directory agy has not trusted; trust it for this session only.
 	if ($Client -ceq 'agy') { $ClientArguments += @('--settings', (ConvertTo-Json -Compress @{ trustedWorkspaces = @($identity.Worktree) })) }
+	if (-not $worktreeCreated) {
+		if (-not [string]::IsNullOrWhiteSpace($Resume)) {
+			$ClientArguments += switch -CaseSensitive ($Client) {
+				'agy' { '--resume', $Resume }
+				'claude' { '--resume', $Resume }
+				'codex' { 'resume', $Resume }
+			}
+		}
+		elseif ($Client -ceq 'claude') {
+			# Reattach without -Resume opens Claude Code's session picker for that directory.
+			$ClientArguments += '--resume'
+		}
+	}
 	$clientExecutable = (Get-Command $Client -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 	Write-Host ''
 	$banner = if ($worktreeCreated) { "Created worktree $($identity.Worktree) on branch $($identity.Branch) at baseline $($identity.Baseline)." }
 		else { "Reattached worktree $($identity.Worktree) on branch $($identity.Branch)." }
 	if ($rebaseInProgress) { $banner += "`nThis worktree has a rebase in progress." }
-	$reattachCommand = Format-AgentWorktreeReattachCommand -Client $Client -Worktree $identity.Worktree
+	$reattachParams = @{ Client = $Client; Worktree = $identity.Worktree }
+	if (-not [string]::IsNullOrWhiteSpace($Resume)) { $reattachParams['Resume'] = $Resume }
+	$reattachCommand = Format-AgentWorktreeReattachCommand @reattachParams
 	$banner += "`nReattach: $reattachCommand"
 	Write-Host $banner
 	if ($null -ne (Get-Module PSReadLine)) {

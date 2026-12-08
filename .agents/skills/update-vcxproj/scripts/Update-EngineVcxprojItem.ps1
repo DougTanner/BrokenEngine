@@ -4,7 +4,7 @@
 # Edits are whole-line insertions or deletions, so every other byte, the BOM, and LF endings stay.
 [CmdletBinding(PositionalBinding = $false)]
 param(
-	# Collected like the resolver's paths so 'pwsh -NoProfile -File' can pass several.
+	# Collected like the resolver's paths so 'pwsh -NoProfile -NonInteractive -File' can pass several.
 	[Parameter(ValueFromRemainingArguments)][string[]] $FilePath,
 	# Validated in the body: a binding-time failure would emit raw PowerShell errors instead of the envelope.
 	[string] $ShaderHeaderMembership,

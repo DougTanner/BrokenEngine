@@ -146,16 +146,17 @@ changes. Suppression reasons are only `baseline-inapplicable`, `context-change`,
 ordinally.
 
 `-Digest` replaces stdout with
-`{schemaVersion:"broken-engine-code-quality-evidence/v4",profile, targetSelection,coverage,comparison}`
+`{schemaVersion:"broken-engine-code-quality-evidence/v5",profile,targetSelection,coverage,metrics,comparison}`
 selected from that same report, adding capped `hints` under `-Phase0Hints`.
-`-OutputPath` always receives the full report. `hints` holds eight
-`{items,total,emitted}` categories of target-path rows, at most ten items each,
-in this order: `targetOutliers`, `cloneGroups`, `extremeComplexityFunctions`
-(`highComplexityFunctions` rows above CC 30, by mass),
-`longLowComplexityFunctions` (by line span), `deepNestingFunctions` (by depth),
-`sameNameForwarderFunctions` (unweighted), `uncalledFunctions` (by line span),
-and `skips`. Function categories order descending by that weight, then by path,
-numeric `startLine`, and name.
+`metrics` is `{corpusMetrics,targetMetrics}` from `current` for `Snapshot` and
+`null` for `Compare`. `-OutputPath` always receives the full report. `hints`
+holds eight `{items,total,emitted}` categories of target-path rows, at most ten
+items each, in this order: `targetOutliers`, `cloneGroups`,
+`extremeComplexityFunctions` (`highComplexityFunctions` rows above CC 30, by
+mass), `longLowComplexityFunctions` (by line span), `deepNestingFunctions` (by
+depth), `sameNameForwarderFunctions` (unweighted), `uncalledFunctions` (by line
+span), and `skips`. Function categories order descending by that weight, then by
+path, numeric `startLine`, and name.
 
 `-DigestPath` writes those same digest bytes — UTF-8 without BOM and with
 exactly one final LF — to the named file and replaces stdout with one receipt

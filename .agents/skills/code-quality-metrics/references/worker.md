@@ -18,9 +18,9 @@ reported.
    has been issued from the repository root.
    - Both Snapshot and Compare write canonical compact JSON to stdout and, when
      requested, the same full report to `-OutputPath`.
-   - Add `-Digest` to emit a compact `broken-engine-code-quality-evidence/v4`
-     summary to stdout instead of the full report, or `-Phase0Hints` (which
-     implies `-Digest`) to add capped hints for the target paths, defined in
+   - Add `-Digest` to emit a compact digest summary to stdout instead of the
+     full report, or `-Phase0Hints` (which implies `-Digest`) to add capped
+     hints for the target paths, defined in
      [MetricContract.md](MetricContract.md) `## Output`.
    - Add `-DigestPath <file>` instead of `-Digest` to write those digest bytes
      to that file and print only a
@@ -46,7 +46,7 @@ Landing is owned by [`/finalize-changes`](../../finalize-changes/SKILL.md).
 Capture one current scope:
 
 ```powershell
-pwsh -NoProfile -File .agents/skills/code-quality-metrics/scripts/Invoke-CodeQualityMetrics.ps1 -Mode Snapshot -Target Engine/Source -Scope Recursive -RepositoryRoot '<absolute repository root>'
+pwsh -NoProfile -NonInteractive -File .agents/skills/code-quality-metrics/scripts/Invoke-CodeQualityMetrics.ps1 -Mode Snapshot -Target Engine/Source -Scope Recursive -RepositoryRoot '<absolute repository root>'
 ```
 
 Add `-Commit <full-commit-sha>` to measure that commit's tree instead of the
@@ -64,7 +64,7 @@ Compare only the paths listed in a UTF-8 targets file against a full-SHA
 baseline:
 
 ```powershell
-pwsh -NoProfile -File .agents/skills/code-quality-metrics/scripts/Invoke-CodeQualityMetrics.ps1 -Mode Compare -Targets Temp/targets.json -Baseline <full-commit-sha> -RepositoryRoot '<absolute repository root>'
+pwsh -NoProfile -NonInteractive -File .agents/skills/code-quality-metrics/scripts/Invoke-CodeQualityMetrics.ps1 -Mode Compare -Targets Temp/targets.json -Baseline <full-commit-sha> -RepositoryRoot '<absolute repository root>'
 ```
 
 Compare parses the full corpus on both the baseline and the current side, so it

@@ -28,9 +28,10 @@ A launch call, a relaunch under worker steps 25-26 included, can refuse with
 `Invoke-HarnessLaunch.ps1` owns what each refusal checks.
 
 On a refusal launch nothing more and release with the call below, never the
-release block further down, which quits both ports. For each role that
-started, add `-<Role>Pid` and `-<Role>StartTimeUtc` (`Server`, `Client`) from
-its latest launch result:
+release block further down, which quits both ports, capturing into `## Release`
+with worker step 5's capture pattern. For each role that started, add
+`-<Role>Pid` and `-<Role>StartTimeUtc` (`Server`, `Client`) from its latest
+launch result:
 
 ```powershell
 pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-HarnessRelease.ps1 -AgentHarness '<absolute AgentHarness path>' -Owner '<owner token>' -OwnedRolesOnly
@@ -77,14 +78,15 @@ every process-check action and wait helper, and follow the release block below.
 Generate a fresh path the same way for every run, including a per-scenario run
 with its own AppData root.
 
-Run this call for `server`, then after its ping succeeds for `client`. Use
-the claim's `gameDataDirectory` or the copy worker step 5 permits, the recorded
+Run this call for `server`, then after its ping succeeds for `client`,
+capturing into `## Launch` with worker step 5's capture pattern. Use the
+claim's `gameDataDirectory` or the copy worker step 5 permits, the recorded
 paths, the role's log and game name, and the applicable configuration and
 switches from worker step 21. The first server launch, a server-only run
 included, appends `-ClientGameName '<client game name>'`; a relaunch omits it:
 
 ```powershell
-pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Invoke-HarnessLaunch.ps1 -RepositoryRoot '<absolute adopted worktree>' -Role '<role>' -GameDataDirectory '<normalized Data path>' -AgentHarness '<absolute AgentHarness path>' -Owner '<owner token>' -ProcessCheckStatePath '<absolute process-check state path>' -AppDataDirectory '<absolute app-data root>' -LogFile '<absolute role log path>' -GameName '<role game name>'
+pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-HarnessLaunch.ps1 -RepositoryRoot '<absolute adopted worktree>' -Role '<role>' -GameDataDirectory '<normalized Data path>' -AgentHarness '<absolute AgentHarness path>' -Owner '<owner token>' -ProcessCheckStatePath '<absolute process-check state path>' -AppDataDirectory '<absolute app-data root>' -LogFile '<absolute role log path>' -GameName '<role game name>'
 ```
 
 On Antigravity CLI, run a separate `run_command` call with `IsDaemon: true` and
@@ -99,9 +101,11 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Wait-
 ```
 
 Its default `$TimeoutSeconds` exceeds `Invoke-HarnessLaunch.ps1`'s
-`$PingTimeoutSeconds`. On exit `0`, classify the launch from `receipt.status`
-and `receipt.code` while the daemon remains live; on any non-zero exit or
-unusable waiter output, follow the reconciliation paragraph below. For every
+`$PingTimeoutSeconds`. On exit `0` (or after receipt recovery below), append
+the launch receipt JSON as a fenced `json` block under `## Launch` in the
+envelope file and classify from `receipt.status` and `receipt.code` while the
+daemon remains live; on any non-zero exit or unusable waiter output, follow the
+reconciliation paragraph below. For every
 retained daemon `TaskId`, once its role is verified absent — whether the role
 never started, exited earlier (such as a crash or step-25 quit omitted from
 release), or was stopped by `Invoke-HarnessRelease.ps1` — poll `manage_task`
@@ -172,8 +176,10 @@ no role registered, such as when no role started or only Baseline ran.
 		if ($state) { $release += @('-ProcessCheckStatePath', $state) }
 		& $harness lock heartbeat --key default --owner $owner
 		if ($LASTEXITCODE -ne 0) { throw "Harness ownership check failed (exit $LASTEXITCODE)." }
-		pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Invoke-HarnessRelease.ps1 @release
-		"Release exit: $LASTEXITCODE"
+		pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-HarnessRelease.ps1 @release | Tee-Object -Variable out
+		$exitCode = $LASTEXITCODE
+		Add-Content -LiteralPath '<envelope path>' -Value (@('', '## Release') + @(@($out) | ForEach-Object { '', '```json', "$_", '```' }))
+		"Release exit: $exitCode"
 	} finally { $held | ForEach-Object { $_.Dispose() } }
 }
 ```
@@ -268,7 +274,7 @@ readiness helper after both processes launch as its own independent call. Retain
 the absolute artifact path outside shell state when checking the result:
 
 ```powershell
-pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Wait-IslandSceneReady.ps1 -AgentHarness '<absolute AgentHarness path>' -Owner '<owner token>' -ClientPort 27101 -TimeoutSeconds 120 -ArtifactPath '<absolute artifact path>' -ProcessCheckStatePath '<absolute process-check state path>'
+pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Wait-IslandSceneReady.ps1 -AgentHarness '<absolute AgentHarness path>' -Owner '<owner token>' -ClientPort 27101 -TimeoutSeconds 120 -ArtifactPath '<absolute artifact path>' -ProcessCheckStatePath '<absolute process-check state path>'
 ```
 
 Require exit `0` from that call; on any other exit the readiness gate failed —
@@ -310,7 +316,7 @@ slow-operation warnings (`kbProfilingFrameSpike`) and use the Profile executable
 log in the pair start below:
 
 ```powershell
-pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Invoke-HarnessClaim.ps1 -RepositoryRoot '<absolute adopted worktree>' -Session 'normal-launch' -Project '<Project>'
+pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-HarnessClaim.ps1 -RepositoryRoot '<absolute adopted worktree>' -Session 'normal-launch' -Project '<Project>'
 ```
 
 - Host timeout or missing claim receipt: follow worker step 5's lost-claim
@@ -319,12 +325,11 @@ pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Invoke-HarnessClaim.p
 - Exit `0`: keep the result's `owner`, `agentHarness` and `gameDataDirectory`
   for the pair start below.
 - `claim.foreign-owner`: run worker steps 12-15 with this result, using step
-  1's fixed ports (`27100` and `27101`) and the expected executables from the
-  project hub step 4 reads. A completed
-  steal continues to the launch below with the result's `gameDataDirectory`,
-  keeping the steal's owner token and that result's `agentHarness` until the
-  release below; a `BLOCKED` takeover is reported to the user with nothing
-  launched.
+  1's fixed ports (`27100` and `27101`) and step 13's expected-executable set
+  beneath the reported owner worktree. A completed steal continues to the
+  launch below with the result's `gameDataDirectory`, keeping the steal's owner
+  token and that result's `agentHarness` until the release below; a `BLOCKED`
+  takeover is reported to the user with nothing launched.
 - `claim.owner-unverifiable` or `claim.own-session-stranded`: report the
   holder fields worker step 7 names to the user and launch nothing. On the
   user's direction to take that `currentOwner.owner` over, re-invoke the claim

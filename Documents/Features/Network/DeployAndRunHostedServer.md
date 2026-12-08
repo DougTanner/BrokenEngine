@@ -248,8 +248,8 @@ own single-instance check, which exits without a dialog under `--agent-port`
 ### Script set
 
 Local scripts run on the user's PC in PowerShell 7 with
-`pwsh -NoProfile -File .agents/skills/deploy-server/scripts/<name>.ps1`. Each
-prints one JSON result object in the repository's script result envelope
+`pwsh -NoProfile -NonInteractive -File .agents/skills/deploy-server/scripts/<name>.ps1`.
+Each prints one JSON result object in the repository's script result envelope
 (`schemaVersion`, `status`, `code`, `message`), and each first requires
 `az account show` to succeed, otherwise its message tells the user to run
 `! az login`.

@@ -14,6 +14,7 @@
 
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'AgentScriptCommon.psm1')
+Import-Module (Join-Path $PSScriptRoot 'AgentWorktreeSession.psm1') -DisableNameChecking
 Import-Module (Join-Path $PSScriptRoot 'SourceAffinity.psm1')
 
 $script:MaximumSymbolLength = 96
@@ -691,6 +692,151 @@ function Get-SavePlanAuthorizedPaths([string[]] $RawPaths, [Collections.Generic.
 	return , $authorized
 }
 
+function Get-MappedDeferralPlanPaths([string[]] $RawPaths, [ref] $ErrorMessage) {
+	if ($null -eq $RawPaths -or $RawPaths.Count -eq 0 -or ($RawPaths.Count -eq 1 -and [string]::IsNullOrWhiteSpace($RawPaths[0]))) {
+		$ErrorMessage.Value = '-MappedDeferralPlanPaths must contain at least one tracked executable Plan path.'
+		return $null
+	}
+	$seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+	foreach ($segment in @($RawPaths)) {
+		if ($null -eq $segment) {
+			$ErrorMessage.Value = '-MappedDeferralPlanPaths must not contain an empty entry.'
+			return $null
+		}
+		$trimmed = $segment.Trim()
+		if ($trimmed.Length -eq 0) {
+			$ErrorMessage.Value = '-MappedDeferralPlanPaths must not contain an empty entry.'
+			return $null
+		}
+		$normalized = $trimmed.Replace('\', '/')
+		if ($normalized.StartsWith('./', [StringComparison]::Ordinal)) { $normalized = $normalized.Substring(2) }
+		$parts = $normalized.Split('/')
+		foreach ($part in $parts) {
+			if ($part.Length -eq 0 -or $part -ceq '.' -or $part -ceq '..') {
+				$ErrorMessage.Value = "Invalid -MappedDeferralPlanPaths entry '$trimmed': empty, '.', or '..' path segments are not allowed."
+				return $null
+			}
+		}
+		if ($parts[-1].Equals('AGENTS.md', [StringComparison]::OrdinalIgnoreCase)) {
+			$ErrorMessage.Value = "Invalid -MappedDeferralPlanPaths entry '$trimmed': AGENTS.md is not allowed."
+			return $null
+		}
+		$isEnginePlan = ($normalized -cmatch '^Documents/Plans/.+\.md$') -and ($parts.Count -ge 4)
+		$isPrivatePlan = ($normalized -cmatch '^Projects/([A-Za-z0-9._-]+)/Documents/Plans/.+\.md$') -and ($parts.Count -ge 6)
+		if (-not $isEnginePlan -and -not $isPrivatePlan) {
+			$ErrorMessage.Value = "Invalid -MappedDeferralPlanPaths entry '$trimmed': path must be a tracked executable Plan under Documents/Plans/<Area>/<Name>.md or Projects/<Project>/Documents/Plans/<Area>/<Name>.md."
+			return $null
+		}
+		[void] $seen.Add($normalized)
+	}
+	$paths = [string[]]@($seen)
+	[Array]::Sort($paths, [StringComparer]::Ordinal)
+	return , $paths
+}
+
+function Test-GitRegularFileAtRevision([string] $Repository, [string] $Revision, [string] $RelativePath) {
+	$run = Invoke-ReviewChainGit $Repository @('ls-tree', '-z', $Revision, '--', $RelativePath) $true
+	if ($run.ExitCode -ne 0) {
+		$detail = $run.Stderr.Trim()
+		if ($detail.Length -eq 0) { $detail = "git ls-tree exited $($run.ExitCode)" }
+		return "git ls-tree failed: $detail"
+	}
+	$records = @($run.Stdout.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries))
+	if ($records.Count -eq 0) {
+		return 'path is absent from the tree'
+	}
+	if ($records.Count -ne 1) {
+		return "expected 1 tree entry, found $($records.Count)"
+	}
+	$tab = $records[0].Split("`t", 2)
+	if ($tab.Count -ne 2 -or $tab[1] -cne $RelativePath) {
+		return 'tree entry path mismatch'
+	}
+	$header = $tab[0].Split(' ')
+	if ($header.Count -ne 3) {
+		return "unexpected ls-tree header '$($tab[0])'"
+	}
+	$mode = $header[0]
+	$type = $header[1]
+	if ($script:ManifestModes -cnotcontains $mode -or $type -cne 'blob') {
+		return "found mode '$mode' type '$type'"
+	}
+	return $null
+}
+
+function Test-MappedDeferralPlans([string] $Root, [string] $PrimaryWorktree, [bool] $EngineInSet, [string] $EngineHead, [Collections.Generic.HashSet[string]] $InSetPrivateProjects, [string[]] $MappedDeferralPaths) {
+	$primaryCache = $null
+	function Resolve-PrimaryTarget {
+		if ($null -ne $primaryCache) { return $primaryCache }
+		if (-not [string]::IsNullOrWhiteSpace($PrimaryWorktree)) {
+			$candidatePrimary = Get-AgentCanonicalPath $PrimaryWorktree
+			if (-not (Test-Path -LiteralPath $candidatePrimary -PathType Container)) {
+				return [pscustomobject]@{ Root = $null; PrivateByName = $null; Error = "primary worktree '$PrimaryWorktree' does not exist" }
+			}
+			$resolvedRoot = $candidatePrimary
+		}
+		else {
+			$records = @(Get-AgentWorktreeRecords $Root)
+			if ($records.Count -eq 0 -or -not (Test-Path -LiteralPath $records[0].Path -PathType Container)) {
+				return [pscustomobject]@{ Root = $null; PrivateByName = $null; Error = "could not resolve primary worktree from '$Root'" }
+			}
+			$resolvedRoot = $records[0].Path
+		}
+		$privateByName = @{}
+		foreach ($repo in @(Get-AgentPrivateProjectRepositories $resolvedRoot)) {
+			$privateByName[$repo.Name] = $repo
+		}
+		return [pscustomobject]@{ Root = $resolvedRoot; PrivateByName = $privateByName; Error = $null }
+	}
+
+	foreach ($planPath in $MappedDeferralPaths) {
+		if ($planPath -cmatch '^Projects/([A-Za-z0-9._-]+)/(.+)$') {
+			$projName = $Matches[1]
+			$relPath = $Matches[2]
+			if ($null -ne $InSetPrivateProjects -and $InSetPrivateProjects.Contains($projName) -and $script:PrivateProjects.Contains($projName)) {
+				$proj = $script:PrivateProjects[$projName]
+				$reason = Test-GitRegularFileAtRevision $proj.Root $proj.HeadSha $relPath
+				if ($null -ne $reason) {
+					return [pscustomobject] @{ Code = 'inventory.mapped-deferral-plan-missing'; Message = "Mapped deferral Plan '$planPath' is not a regular file (100644/100755) at private project '$projName' candidate $($proj.HeadSha): $reason." }
+				}
+			}
+			else {
+				if ($null -eq $primaryCache) { $primaryCache = Resolve-PrimaryTarget }
+				if ($null -ne $primaryCache.Error) {
+					return [pscustomobject] @{ Code = 'inventory.mapped-deferral-plan-missing'; Message = "Mapped deferral Plan '$planPath' is not a regular file (100644/100755) at primary private project '$projName' HEAD: $($primaryCache.Error)." }
+				}
+				if (-not $primaryCache.PrivateByName.ContainsKey($projName)) {
+					return [pscustomobject] @{ Code = 'inventory.mapped-deferral-plan-missing'; Message = "Mapped deferral Plan '$planPath' is not a regular file (100644/100755) at primary private project '$projName' HEAD: primary checkout does not contain private project '$projName'." }
+				}
+				$primaryRepo = $primaryCache.PrivateByName[$projName]
+				$reason = Test-GitRegularFileAtRevision $primaryRepo.Root 'HEAD' $relPath
+				if ($null -ne $reason) {
+					return [pscustomobject] @{ Code = 'inventory.mapped-deferral-plan-missing'; Message = "Mapped deferral Plan '$planPath' is not a regular file (100644/100755) at primary private project '$projName' HEAD: $reason." }
+				}
+			}
+		}
+		else {
+			if ($EngineInSet) {
+				$reason = Test-GitRegularFileAtRevision $Root $EngineHead $planPath
+				if ($null -ne $reason) {
+					return [pscustomobject] @{ Code = 'inventory.mapped-deferral-plan-missing'; Message = "Mapped deferral Plan '$planPath' is not a regular file (100644/100755) at engine candidate ${EngineHead}: $reason." }
+				}
+			}
+			else {
+				if ($null -eq $primaryCache) { $primaryCache = Resolve-PrimaryTarget }
+				if ($null -ne $primaryCache.Error) {
+					return [pscustomobject] @{ Code = 'inventory.mapped-deferral-plan-missing'; Message = "Mapped deferral Plan '$planPath' is not a regular file (100644/100755) at engine primary HEAD: $($primaryCache.Error)." }
+				}
+				$reason = Test-GitRegularFileAtRevision $primaryCache.Root 'HEAD' $planPath
+				if ($null -ne $reason) {
+					return [pscustomobject] @{ Code = 'inventory.mapped-deferral-plan-missing'; Message = "Mapped deferral Plan '$planPath' is not a regular file (100644/100755) at engine primary HEAD: $reason." }
+				}
+			}
+		}
+	}
+	return $null
+}
+
 function Test-SavePlanOnlyReviewedRows([Collections.Generic.List[object]] $Reviewed, [Collections.Generic.HashSet[string]] $AuthorizedPaths) {
 	$paths = [Collections.Generic.List[string]]::new($Reviewed.Count)
 	foreach ($row in $Reviewed) {
@@ -700,7 +846,7 @@ function Test-SavePlanOnlyReviewedRows([Collections.Generic.List[object]] $Revie
 	return $AuthorizedPaths.SetEquals($paths)
 }
 
-function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Truncation, [ref] $Refusal, [Collections.Generic.HashSet[string]] $SavePlanAuthorizedPaths = $null, [hashtable] $LandedPrivateBases = @{}) {
+function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Truncation, [ref] $Refusal, [Collections.Generic.HashSet[string]] $SavePlanAuthorizedPaths = $null, [hashtable] $LandedPrivateBases = @{}, [string[]] $MappedDeferralPaths = $null) {
 	# The reviewed diff is the session's own three-dot range, resolved to its merge base once so the
 	# script's own entry pipeline answers it: `git diff A...B` is defined as the diff from
 	# merge-base(A, B) to B, so the two-dot pair below compares the same two trees.
@@ -708,7 +854,9 @@ function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Trunc
 	$reviewedBinaryPaths = Get-InventoryBinaryPath $mergeBase $HeadSha
 	$reviewed = [Collections.Generic.List[object]]::new()
 	$reviewedEntries = [Collections.Generic.List[object]]::new()
+	$engineReviewedCount = 0
 	foreach ($row in (Get-InventoryRawRow $mergeBase $HeadSha)) {
+		$engineReviewedCount++
 		$reviewedEntries.Add((Get-InventoryEntry $row $reviewedBinaryPaths))
 		$reviewed.Add([pscustomobject][ordered]@{
 			status = $row.Status
@@ -721,12 +869,14 @@ function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Trunc
 	# Each private project's reviewed rows are the two-dot diff between the baseline and head
 	# Get-SessionChangeInventory resolved.
 	$privateCandidates = [ordered]@{}
+	$changedPrivateProjects = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 	foreach ($project in $script:PrivateProjects.get_Values()) {
 		$privateCandidates[$project.Name] = $project.HeadSha
 		Enter-PrivateProjectSide $project
 		try {
 			$projectBinaryPaths = Get-InventoryBinaryPath $script:BaselineSha $script:HeadSha
 			foreach ($row in (Get-InventoryRawRow $script:BaselineSha $script:HeadSha)) {
+				[void] $changedPrivateProjects.Add($project.Name)
 				$reviewedEntries.Add((Add-PrivateProjectPrefix (Get-InventoryEntry $row $projectBinaryPaths) $project.Prefix))
 				$reviewed.Add([pscustomobject][ordered]@{
 					status = $row.Status
@@ -760,7 +910,8 @@ function Get-LandingState([string] $BaselineSha, [string] $HeadSha, [ref] $Trunc
 	if ($null -ne $SavePlanAuthorizedPaths -and (Test-SavePlanOnlyReviewedRows $reviewed $SavePlanAuthorizedPaths)) {
 		$reviewedTriggers.coherenceReview = $false
 	}
-	$Refusal.Value = Get-ReviewRoundCoverageFailure $script:Root $BaselineSha $HeadSha $privateCandidates $SavePlanAuthorizedPaths $LandedPrivateBases
+	$engineInSet = ($engineReviewedCount -gt 0 -or $changedPrivateProjects.Count -eq 0)
+	$Refusal.Value = Get-ReviewRoundCoverageFailure $script:Root $BaselineSha $HeadSha $privateCandidates $SavePlanAuthorizedPaths $LandedPrivateBases $MappedDeferralPaths '' $engineInSet $changedPrivateProjects
 	# The rows this landing owes, each left BLOCKED for the finalizer to fill with evidence. The
 	# Executable Plan row is decided from the reviewed paths rather than from planTouched, whose
 	# `plan` class deliberately excludes the Plans tree's own AGENTS.md.
@@ -1040,6 +1191,7 @@ function Get-ReviewRoundPlan([string] $Root, [object[]] $Rounds, [string] $Head,
 	$plan = [pscustomobject] @{
 		Done = $false; Phase = ''; Kind = 'ordinary'
 		Keys = [string[]] @(); Carried = [string[]] @(); OverEngineering = [bool] $db.triggers.overEngineeringReview; DB = $db; DW = $docs[$since['/comment-review']]
+		IncrementalKeys = [string[]] @(if ($null -ne $last) { $since.Keys | Where-Object { $since[$_] -ceq $last.Snapshot } })
 		SkillPackages = [string[]] @(if ($owed['/external-skill-creator']) { $docs[''].triggers.validateSkill })
 	}
 	# T1: no words key prints while a code key is owed; a withheld key keeps its S_k.
@@ -1135,7 +1287,7 @@ function Get-ReviewRoundState {
 # at is refused as inventory.round-evaluation-failed, which no further round cures, and so is a candidate whose message
 # carries a Private-Project line, because that line is reserved for review-round snapshots.
 # Saves and restores the per-run state.
-function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [string] $EngineCandidate, [System.Collections.IDictionary] $PrivateCandidates, [Collections.Generic.HashSet[string]] $SavePlanAuthorizedPaths, [hashtable] $LandedPrivateBases = @{}) {
+function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [string] $EngineCandidate, [System.Collections.IDictionary] $PrivateCandidates, [Collections.Generic.HashSet[string]] $SavePlanAuthorizedPaths, [hashtable] $LandedPrivateBases = @{}, [string[]] $MappedDeferralPaths = $null, [string] $PrimaryWorktree = '', [Nullable[bool]] $EngineInLandingSet = $null, [Collections.Generic.HashSet[string]] $InSetPrivateProjects = $null) {
 	$saved = Save-InventoryState
 	try {
 		$engineSide = -not [string]::IsNullOrEmpty($EngineCandidate)
@@ -1166,6 +1318,8 @@ function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [s
 				$script:PrivateProjects[$projName] = @{ Name = $projName; Prefix = $repo.Prefix; Root = $repo.Root; BaselineSha = $projBase; HeadSha = $projHead; HeadPaths = $null }
 			}
 		}
+		$effectiveEngineInSet = if ($null -ne $EngineInLandingSet) { [bool]$EngineInLandingSet } else { $engineSide }
+		$effectiveInSetPrivate = if ($null -ne $InSetPrivateProjects) { $InSetPrivateProjects } else { [Collections.Generic.HashSet[string]]::new([string[]]@($script:PrivateProjects.get_Keys()), [StringComparer]::Ordinal) }
 		if ($null -ne $SavePlanAuthorizedPaths) {
 			$reviewed = [Collections.Generic.List[object]]::new()
 			if ($engineSide) {
@@ -1186,7 +1340,12 @@ function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [s
 				}
 				elseif ($engineSide) { [void] $sidePaths.Add($path) }
 			}
-			if (Test-SavePlanOnlyReviewedRows $reviewed $sidePaths) { return $null }
+			if (Test-SavePlanOnlyReviewedRows $reviewed $sidePaths) {
+				if ($null -ne $MappedDeferralPaths -and $MappedDeferralPaths.Count -gt 0) {
+					return Test-MappedDeferralPlans $Root $PrimaryWorktree $effectiveEngineInSet $engineHead $effectiveInSetPrivate $MappedDeferralPaths
+				}
+				return $null
+			}
 		}
 		$chain = Get-ReviewRoundState -RepositoryRoot $Root -ChainOnly
 		if ($chain.Open) {
@@ -1215,7 +1374,12 @@ function Get-ReviewRoundCoverageFailure([string] $Root, [string] $EngineBase, [s
 		if ($null -ne $at.Failure) {
 			return [pscustomobject] @{ Code = 'inventory.round-evaluation-failed'; Message = "The review rounds could not be evaluated at the landing candidate: $($at.Failure)" }
 		}
-		if ($at.Plan.Done) { return $null }
+		if ($at.Plan.Done) {
+			if ($null -ne $MappedDeferralPaths -and $MappedDeferralPaths.Count -gt 0) {
+				return Test-MappedDeferralPlans $Root $PrimaryWorktree $effectiveEngineInSet $engineHead $effectiveInSetPrivate $MappedDeferralPaths
+			}
+			return $null
+		}
 		$owed = "a $($at.Plan.Phase) round owing $((@($at.Plan.Keys) + @($at.Plan.Carried)) -join ', ')"
 		if ($chain.Rounds.Count -eq 0) {
 			return [pscustomobject] @{ Code = 'inventory.review-round-missing'; Message = "No readable review round covers this change and $owed is owed; run the review rounds Get-ChangeWorkflowSteps.ps1 prints before landing." }
@@ -1236,7 +1400,9 @@ function Test-ReviewRoundCoverage {
 		[string] $EngineCandidate,
 		[string[]] $PrivateProjectCandidate,
 		[string[]] $SavePlanPaths,
-		[string[]] $LandedPrivateProjectBase
+		[string[]] $LandedPrivateProjectBase,
+		[string[]] $MappedDeferralPlanPaths,
+		[string] $PrimaryWorktree
 	)
 
 	$ErrorActionPreference = 'Stop'
@@ -1248,6 +1414,12 @@ function Test-ReviewRoundCoverage {
 		$saveError = $null
 		$authorized = Get-SavePlanAuthorizedPaths $SavePlanPaths $privateNames ([ref] $saveError)
 		if ($null -eq $authorized) { return [pscustomobject] @{ Code = 'inventory.save-plan-paths-invalid'; Message = $saveError } }
+	}
+	$mappedDeferralPaths = $null
+	if ($PSBoundParameters.ContainsKey('MappedDeferralPlanPaths') -and $null -ne $MappedDeferralPlanPaths -and @($MappedDeferralPlanPaths).Count -gt 0) {
+		$mappedError = $null
+		$mappedDeferralPaths = Get-MappedDeferralPlanPaths $MappedDeferralPlanPaths ([ref] $mappedError)
+		if ($null -eq $mappedDeferralPaths) { return [pscustomobject] @{ Code = 'inventory.mapped-deferral-plan-paths-invalid'; Message = $mappedError } }
 	}
 	$privateMap = [ordered]@{}
 	foreach ($entry in @($PrivateProjectCandidate)) {
@@ -1276,7 +1448,7 @@ function Test-ReviewRoundCoverage {
 		$landedBaseMap[$projName] = $match.Groups[2].Value.ToLowerInvariant()
 	}
 	$ownsReaders = Enter-InventoryBatchScope
-	try { return Get-ReviewRoundCoverageFailure $canonicalRoot $EngineBase $EngineCandidate $privateMap $authorized $landedBaseMap }
+	try { return Get-ReviewRoundCoverageFailure $canonicalRoot $EngineBase $EngineCandidate $privateMap $authorized $landedBaseMap $mappedDeferralPaths $PrimaryWorktree }
 	finally { Exit-InventoryBatchScope $ownsReaders }
 }
 
@@ -1459,6 +1631,7 @@ function Get-SessionChangeInventory {
 		[switch] $Landing,
 		[switch] $EmitManifest,
 		[string[]] $SavePlanPaths,
+		[string[]] $MappedDeferralPlanPaths,
 		[string[]] $LandedPrivateProjectCommit,
 		# Module-only: entries, counts, and triggers describe the diff from this commit (a review-round snapshot) to
 		# the head, kept to session paths, with the comment-text-only rule (Get-ChangeWorkflowSteps.ps1 header).
@@ -1502,12 +1675,13 @@ function Get-SessionChangeInventory {
 		$prefixConflict = $PSBoundParameters.ContainsKey('PathPrefix') -and ($Landing -or $EmitManifest)
 		$coherenceConflict = $CoherenceOnly -and ($Landing -or $EmitManifest)
 		$savePlanConflict = $PSBoundParameters.ContainsKey('SavePlanPaths') -and -not $Landing
+		$mappedDeferralConflict = $PSBoundParameters.ContainsKey('MappedDeferralPlanPaths') -and -not $Landing
 		$landedPrivate = $PSBoundParameters.ContainsKey('LandedPrivateProjectCommit') -and @($LandedPrivateProjectCommit | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }).Count -gt 0
 		$landedPrivateConflict = $landedPrivate -and -not $Landing
 		$sinceConflict = $PSBoundParameters.ContainsKey('Since') -and ($Regions -or $Landing -or $EmitManifest)
 		$sinceLastRoundConflict = $SinceLastRound -and ($Landing -or $EmitManifest -or $PSBoundParameters.ContainsKey('Since'))
-		if (($Regions -and $Landing) -or $manifestConflict -or $prefixConflict -or $coherenceConflict -or $savePlanConflict -or $landedPrivateConflict -or $sinceConflict -or $sinceLastRoundConflict) {
-			$message = if ($manifestConflict) { 'The -EmitManifest mode is exclusive with -Regions, -Landing, -Head, -IncludeUntracked, and -UntrackedPath.' } elseif ($prefixConflict) { 'The -PathPrefix filter is exclusive with -Landing and -EmitManifest.' } elseif ($coherenceConflict) { 'The -CoherenceOnly filter is exclusive with -Landing and -EmitManifest.' } elseif ($savePlanConflict) { 'The -SavePlanPaths option is valid only with -Landing.' } elseif ($landedPrivateConflict) { 'The -LandedPrivateProjectCommit option is valid only with -Landing.' } elseif ($sinceConflict) { 'The -Since option is exclusive with -Regions, -Landing, and -EmitManifest.' } elseif ($sinceLastRoundConflict) { 'The -SinceLastRound filter is exclusive with -Landing, -EmitManifest, and -Since.' } else { 'Supply at most one of -Regions and -Landing.' }
+		if (($Regions -and $Landing) -or $manifestConflict -or $prefixConflict -or $coherenceConflict -or $savePlanConflict -or $mappedDeferralConflict -or $landedPrivateConflict -or $sinceConflict -or $sinceLastRoundConflict) {
+			$message = if ($manifestConflict) { 'The -EmitManifest mode is exclusive with -Regions, -Landing, -Head, -IncludeUntracked, and -UntrackedPath.' } elseif ($prefixConflict) { 'The -PathPrefix filter is exclusive with -Landing and -EmitManifest.' } elseif ($coherenceConflict) { 'The -CoherenceOnly filter is exclusive with -Landing and -EmitManifest.' } elseif ($savePlanConflict) { 'The -SavePlanPaths option is valid only with -Landing.' } elseif ($mappedDeferralConflict) { 'The -MappedDeferralPlanPaths option is valid only with -Landing.' } elseif ($landedPrivateConflict) { 'The -LandedPrivateProjectCommit option is valid only with -Landing.' } elseif ($sinceConflict) { 'The -Since option is exclusive with -Regions, -Landing, and -EmitManifest.' } elseif ($sinceLastRoundConflict) { 'The -SinceLastRound filter is exclusive with -Landing, -EmitManifest, and -Since.' } else { 'Supply at most one of -Regions and -Landing.' }
 			return Set-InventoryOutcome $result 'blocked' 'inventory.mode-conflict' $message
 		}
 		$script:Root = Get-AgentCanonicalPath $RepositoryRoot
@@ -1535,6 +1709,14 @@ function Get-SessionChangeInventory {
 			$savePlanAuthorizedPaths = Get-SavePlanAuthorizedPaths $SavePlanPaths $privateNames ([ref] $savePlanError)
 			if ($null -eq $savePlanAuthorizedPaths) {
 				return Set-InventoryOutcome $result 'blocked' 'inventory.save-plan-paths-invalid' $savePlanError
+			}
+		}
+		$mappedDeferralPaths = $null
+		if ($PSBoundParameters.ContainsKey('MappedDeferralPlanPaths')) {
+			$mappedDeferralError = $null
+			$mappedDeferralPaths = Get-MappedDeferralPlanPaths $MappedDeferralPlanPaths ([ref] $mappedDeferralError)
+			if ($null -eq $mappedDeferralPaths) {
+				return Set-InventoryOutcome $result 'blocked' 'inventory.mapped-deferral-plan-paths-invalid' $mappedDeferralError
 			}
 		}
 		if ($Baseline -cnotmatch '^[0-9a-fA-F]{40}$') {
@@ -1829,7 +2011,7 @@ function Get-SessionChangeInventory {
 		$landingRefusal = $null
 		if ($Landing) {
 			$landingReference = $null
-			$result.landing = Get-LandingState $baselineSha $headSha ([ref] $landingReference) ([ref] $landingRefusal) $savePlanAuthorizedPaths $landedPrivateBases
+			$result.landing = Get-LandingState $baselineSha $headSha ([ref] $landingReference) ([ref] $landingRefusal) $savePlanAuthorizedPaths $landedPrivateBases $mappedDeferralPaths
 			$landingTruncation = $landingReference
 		}
 

@@ -5,15 +5,18 @@ diff, before main asks the confirmation.
 
 ## Reviewed diff and authorization
 
-1. Derive the reviewed diff from the read-only inventory: `pwsh -NoProfile -File
+1. Derive the reviewed diff from the read-only inventory:
+   `pwsh -NoProfile -NonInteractive -File
    .agents/scripts/Get-SessionChangeInventory.ps1 -RepositoryRoot '<absolute
    repository toplevel>' -Baseline <primary-tip full SHA> -Head <session branch
    tip, or the squashed landing commit when one exists> -Landing -OutputPath
    Temp/finalize-landing-inventory.json`, adding `-SavePlanPaths '<path>','...'`
-   for `Save-plan paths` and `-LandedPrivateProjectCommit '<Name>=<sha>','...'`
-   for step-9 proven private project commits (`worker.md` step 9), using the
-   root AGENTS.md `-Command "& '...'"` array form whenever either passes
-   multiple values. Read that JSON result file. Its `landing.reviewed` rows give
+   for `Save-plan paths`, `-LandedPrivateProjectCommit '<Name>=<sha>','...'` for
+   step-9 proven private project commits (`worker.md` step 9), and
+   `-MappedDeferralPlanPaths '<path>','...'` when any deferred criterion or
+   filed finding maps to a tracked Plan, using the root AGENTS.md
+   `-Command "& '...'"` array form whenever any passes multiple values. Read
+   that JSON result file. Its `landing.reviewed` rows give
    status, path, old path, and baseline/current modes for that three-dot diff,
    covering additions/deletions, renames, symlinks, and gitlinks. That list is
    diff-derived and contains no untracked file, so add the untracked files
@@ -54,7 +57,8 @@ round is open or owed; main reruns the step script, whose next round covers it
 `inventory.round-evaluation-failed` is not that refusal: the rounds could not
 be evaluated at the candidate, no further round cures it, and both landing
 scripts report it with the `terminal` `disposition`
-([`scripts.md`](scripts.md#landing-and-recovery)). Treat
+([`scripts.md`](scripts.md#landing-and-recovery), which also owns the
+`-MappedDeferralPlanPaths` refusal codes and dispositions). Treat
 `truncated` true as unreviewed state rather than a clean inventory. A
 `-Landing` run still reports the complete top-level `triggers` object like any
 other run, and `planTouched` is the only trigger the `landing` object itself
@@ -89,14 +93,14 @@ approved user delta may revise a retained criterion. A criterion deferred by an
 approved user delta or eligible under
 [`change-workflow.md`](../../../references/change-workflow.md) Review and
 resolve correctness is recorded as `UNVERIFIED` with `deferred` and its tracked
-Plan path verified as a regular file via `git ls-tree <rev> -- <path>` (mode
-`100644` or `100755`) in the owning repo — whether changed in the diff or
-mapped to an existing unchanged Plan, using its candidate revision (`<Head>`
-or `HEAD` for engine; `privateProjects.<Project>.headSha` or `HEAD` with its
-repo-relative path for private) when that repo is in the landing set or at the
-non-landing gate, and that repo's primary tip when it is outside the landing
-set — as `evidence` (a missing or unverified Plan is `BLOCKED`), while every
-retained criterion and check must still `PASS`.
+Plan path as `evidence` (a missing or unverified Plan is `BLOCKED`), while every
+retained criterion and check must still `PASS`. Passing
+`-MappedDeferralPlanPaths` to `Get-SessionChangeInventory.ps1 -Landing` and both
+landing scripts enforces tracked-Plan regular-file verification mechanically at
+the landing gate; at the non-landing gate (`/verify-acceptance`), verify each
+path via `git ls-tree <rev> -- <path>` (mode `100644` or `100755`) in the owning
+repo using `<Head>` or `HEAD` for engine, and `<Project> head` or `HEAD` with
+its repo-relative path for a private project.
 
 Reconcile each review as:
 `review | delegated/inline | findings | accepted-fixed | filed | dropped | refuted | unresolved | evidence`.

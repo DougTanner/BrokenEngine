@@ -27,6 +27,15 @@
             "command": "pwsh -NoProfile -File scripts/Invoke-PreToolUseHook.ps1"
           }
         ]
+      },
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh -NoProfile -File scripts/Invoke-PreToolUseHook.ps1"
+          }
+        ]
       }
     ],
     "PostInvocation": [

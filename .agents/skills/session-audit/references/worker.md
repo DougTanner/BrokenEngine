@@ -14,7 +14,7 @@ below for the target (`-Head` for a committed SHA, omit for working tree; add
 `entries`, `counts`, `triggers`, and `regions`:
 
 ```powershell
-pwsh -NoProfile -File .agents/scripts/Get-SessionChangeInventory.ps1 -RepositoryRoot '<root>' -Baseline <baseline SHA> -Regions -OutputPath Temp/session-audit-inventory.json
+pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-SessionChangeInventory.ps1 -RepositoryRoot '<root>' -Baseline <baseline SHA> -Regions -OutputPath Temp/session-audit-inventory.json
 ```
 
 ### Audit

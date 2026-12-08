@@ -48,9 +48,9 @@ report template live in [`../SKILL.md`](../SKILL.md).
     each qualifying file carries one size observation, no reduction is
     prescribed, and every refactor observation cites code the review already
     traced.
-11. Return the report and the conditional `/update-vcxproj` trigger. Never read
-    or grep project XML in this review. Done when the report states the trigger
-    or `none`.
+11. Return the handoff [`../SKILL.md`](../SKILL.md) `## Handoff` defines. Never
+    read or grep project XML in this review. Done when the handoff is the final
+    answer.
 
 ## Rules
 
@@ -89,7 +89,7 @@ reach.
 - XMVECTOR W applicability — a changed `XMVECTOR` that represents a position,
   direction, or color.
 - Integration, layering, and build affinity — changed signatures, enums, shared
-  headers, guards, or file membership.
+  headers, or guards.
 - Public state and forwarding APIs — a changed interface with a one-line
   accessor or pass-through.
 - Repository patterns — new `bool` members or parameters, and new

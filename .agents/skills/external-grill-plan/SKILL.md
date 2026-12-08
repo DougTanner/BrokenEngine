@@ -27,7 +27,7 @@ Require all of the following before starting:
 - an immutable Tier-3 plan supplied inline or by exact repository path;
 - evidence that `/plan-audit` reviewed this exact plan revision, plus the
   manager's decision on every finding;
-- the text of every Plan the plan references, carried in the preparation
+- the path of every Plan the plan references, carried in the preparation
   `planner`'s brief;
 - user intent, applicable repository instructions, session baseline when one
   exists, and any changes the user approved after the plan;
@@ -51,18 +51,20 @@ Return the shared handoff form in
 [`../../references/subagent-handoff.md`](../../references/subagent-handoff.md),
 extended with the fields below. Interview questions carry their full wording in
 the `Interview questions` rows, because the manager runs the interview from that
-text. The decision-and-refinement rows, the execution-card rows, the execution
-card itself, the refined implementation plan, reproduction recipes, and any
-other bulk evidence go to one file under `Temp/`, returned as that path plus a
-per-section selector, never as inline text. `Plan delta` is relative to the
-frozen plan text; any behavior, scope, architecture, acceptance, or verification
-change is meaningful.
+text. The decision-and-refinement rows, the execution-card rows, reproduction
+recipes, and any other bulk evidence go to one file under `Temp/`, returned as
+that path plus a per-section selector, never as inline text. `Plan delta` is
+relative to the frozen plan text; any behavior, scope, architecture, acceptance,
+or verification change is meaningful.
 
 - `Plan` — the exact path, or the inline plan title.
 - `Plan-audit evidence` — the audited plan revision and its result.
 - `Plan delta` — `none`, `not meaningful`, or `meaningful`.
 - `Interview questions` — one row per question, carrying its full wording in
   the `### Decision Interaction` shape; or none.
+- `API Verification Requests` — one row per external-claim request in the
+  [`library-gate.md`](references/library-gate.md) (`EGP-EXT-###`) form, or
+  `none`.
 - `External claim verdicts` — one row per claim, on the row form below.
 - `Decision detail file` — the `Temp/` path, its decision-rows selector, and
   its execution-card-rows selector.
@@ -91,10 +93,10 @@ required input or repository fact cannot be obtained.
 That file keeps one row per decision
 (`<decision ID> — <selected choice> — <section and exact refinement>`) and one
 row per execution-card decision
-(`<Tier-3 trigger/role/criterion -> decisive check -> expected result; independent signal when duplicated>`).
+(`<Tier-3 trigger/criterion -> decisive check -> expected result; independent signal when duplicated>`).
 
-Questions, answers, exact refinements, pivots, and claim verdicts remain live
-handoff data, inline or in that file. Never collapse them into a prose summary.
+Keep every handoff field and `Decision detail file` entry as live structured
+rows, not a prose summary.
 
 ### Decision Interaction
 
@@ -136,5 +138,5 @@ Do not return summaries such as "clarify threading" or "use option A."
 ## References
 
 - [`references/worker.md`](references/worker.md) — private: read it only if you
-  are the session executing this skill. The grill steps, the decision
-  checklist, and the closing checks.
+  are the session executing this skill. The grill steps and the decision
+  checklist.

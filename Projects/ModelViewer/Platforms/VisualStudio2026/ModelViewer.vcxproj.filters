@@ -122,8 +122,11 @@
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\OneShotCommandBuffer.cpp"><Filter>Engine\Graphics</Filter></ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\GlobalUniforms.cpp"><Filter>Engine\Graphics\Render</Filter></ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\LightingUniforms.cpp"><Filter>Engine\Graphics\Render</Filter></ClCompile>
+    <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\ShadowUniforms.cpp"><Filter>Engine\Graphics\Render</Filter></ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\SmokeUniforms.cpp"><Filter>Engine\Graphics\Render</Filter></ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterFftUniforms.cpp"><Filter>Engine\Graphics\Render</Filter></ClCompile>
+    <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterFoamUniforms.cpp"><Filter>Engine\Graphics\Render</Filter></ClCompile>
+    <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterMainUniforms.cpp"><Filter>Engine\Graphics\Render</Filter></ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterUniforms.cpp"><Filter>Engine\Graphics\Render</Filter></ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WindUniforms.cpp"><Filter>Engine\Graphics\Render</Filter></ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Screenshot.cpp"><Filter>Engine\Graphics</Filter></ClCompile>
@@ -274,6 +277,7 @@
     <ClInclude Include="..\..\..\..\Engine\Source\Graphics\Objects\Texture.h"><Filter>Engine\Graphics\Objects</Filter></ClInclude>
     <ClInclude Include="..\..\..\..\Engine\Source\Graphics\OneShotCommandBuffer.h"><Filter>Engine\Graphics</Filter></ClInclude>
     <ClInclude Include="..\..\..\..\Engine\Source\Graphics\Render\Render.h"><Filter>Engine\Graphics\Render</Filter></ClInclude>
+    <ClInclude Include="..\..\..\..\Engine\Source\Graphics\Render\WaterUniformsInternal.h"><Filter>Engine\Graphics\Render</Filter></ClInclude>
     <ClInclude Include="..\..\..\..\Engine\Source\Graphics\Screenshot.h"><Filter>Engine\Graphics</Filter></ClInclude>
     <ClInclude Include="..\..\..\..\Engine\Source\Input\Input.h"><Filter>Engine\Input</Filter></ClInclude>
     <ClInclude Include="..\..\..\..\Engine\Source\Input\Keybinds.h"><Filter>Engine\Input</Filter></ClInclude>

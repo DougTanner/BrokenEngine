@@ -11,8 +11,9 @@ decides acceptance.
 
 ## Verification loop
 
-1. Implement the approved change and run `/compile` for the affected targets,
-   including DataPacker export when shaders or assets changed.
+1. Have an `implementer` make the approved change and a `builder` run
+   `/compile` for the affected targets, including DataPacker export when
+   shaders or assets changed.
 2. Leave visual acceptance to the user (steps 3-6); use `/agent-harness` only
    as `## Boundary with /agent-harness` allows.
 3. Pause before `/finalize-changes` preparation, once the review rounds and
@@ -31,8 +32,12 @@ decides acceptance.
 5. Concisely explain which system changed and how to examine it: what to look
    at and which camera view shows it, and each relevant Tweaks slider with the
    Tweaks section that holds it.
-6. Wait for user feedback. Iterate on requested adjustments through this same
-   loop, and prepare landing only after the user signs off.
+6. Wait for user feedback. For each user-requested adjustment, dispatch an
+   `implementer` (`/resolve-findings`, or `/implement-plan` if the user
+   expanded scope), rerun `.agents/scripts/Get-ChangeWorkflowSteps.ps1`, and
+   re-enter the review rounds and final static checks and builds before
+   returning to steps 3-5 for user sign-off. Prepare landing only after the
+   user signs off.
 
 ## Boundary with `/agent-harness`
 

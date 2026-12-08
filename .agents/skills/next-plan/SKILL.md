@@ -6,9 +6,8 @@ description: >-
   `/plan-alternatives` candidates before the Plan reviews, and presents the
   execution card's summary, the Plan review changes, and unresolved decisions
   for implementation approval. Use only when the latest user request explicitly
-  asks to execute `/next-plan` or `$next-plan` and claim a Plan, or when the
-  Change Workflow starts a follow-up Plan the user asked before landing to run
-  now.
+  asks to execute `/next-plan` or `$next-plan` and claim a Plan.
+disable-model-invocation: true
 argument-hint: "[tier1 | tier2 | tier3 | Documents/Plans/... | Projects/<Project>/Documents/Plans/... | partial pattern]"
 allowed-tools: [Read, Write, Grep, Glob, Agent, Edit, PowerShell, Skill, AskUserQuestion]
 ---
@@ -24,9 +23,8 @@ which owns the cross-skill stage order.
 ## When to use
 
 Only when the latest user request explicitly asks to execute `/next-plan` or
-`$next-plan` and claim a Plan, or when change-workflow.md Step 8 Leftovers
-starts one. An audit, inspection, explanation, or quoted mention of either name
-does not invoke this skill.
+`$next-plan` and claim a Plan. An audit, inspection, explanation, or quoted
+mention of either name does not invoke this skill.
 
 ## Inputs
 
@@ -54,15 +52,15 @@ The `argument-hint` value selects the Plan:
    WorktreeCli; missing tooling first needs explicitly authorized primary
    maintenance through `/compile`.
 2. Only when the user asks to see the queue, see it before selecting:
-   `pwsh -NoProfile -File .agents/skills/next-plan/scripts/Get-NextPlanList.ps1`
+   `pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Get-NextPlanList.ps1`
    Its only write is fetching session private project clones, and it reports a
    bounded point-in-time projection — widen with `-Top <n>` only when a
    decision needs more. Done when the requested listing is shown.
 3. Claim the selection as its own shell call in the canonical invocation
    form — bare:
-`pwsh -NoProfile -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1`
+`pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1`
    or with `-Tier N` for `tierN`, or any other argument quoted after `-Plan`:
-`pwsh -NoProfile -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1 -Plan 'Documents/Plans/example.md'`
+`pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1 -Plan 'Documents/Plans/example.md'`
    Give every claim call the host's maximum timeout, at least 600000 ms if
    none; it waits up to `$landingWaitBudgetMs` for a landing.
    Route targeted `agentCliLock` first to
@@ -88,8 +86,10 @@ The `argument-hint` value selects the Plan:
    [claim-exceptions.md](references/claim-exceptions.md)
    `## Unconfirmed root cause`.
 
-   Before step 5, run `/plan-alternatives` once per run when triggered per
-   `change-workflow.md` `#### Step 2 — Prepare and explore alternatives` and
+   Main takes the claimed Plan's tier from the preparation `planner`'s returned
+   `Classification` row. Before step 5, run `/plan-alternatives` once per run
+   when triggered per the Prepare and explore alternatives step in
+   `change-workflow.md` and
    [plan-alternatives.md](../../references/plan-alternatives.md); re-entry keeps
    the earlier pick without re-presenting.
 
@@ -97,18 +97,18 @@ The `argument-hint` value selects the Plan:
    `Evidence`, its `Decisive checks` row reports both `headings` values `true`
    and `card.missingFields` empty, and, when that presentation ran, its pick has
    arrived and a non-drafted pick is redrafted or routed to rejection.
-5. Run [change-workflow.md](../../references/change-workflow.md)
-   `#### Step 3 — Plan review` after preparation and alternatives and before the
-   final claim refresh; Tier 3 adds
+5. Run the Plan review step in
+   [change-workflow.md](../../references/change-workflow.md) after preparation
+   and alternatives and before the final claim refresh; Tier 3 adds
    [tier3-workflow.md](references/tier3-workflow.md) `## Plan review`.
 
    Done when every required review completes and accepted findings resolve, or
    main reports a missing mandatory reviewer as a blocker.
 6. Unless step 10 already ran
    ([claim-exceptions.md](references/claim-exceptions.md)
-   `## Changes requested at landing`), after the pre-claim join in
-   [change-workflow.md](../../references/change-workflow.md)
-   `#### Step 3 — Plan review`, invoke step 3's `Invoke-NextPlanClaim.ps1`
+   `## Changes requested at landing`), after the pre-claim join in the Plan
+   review step of [change-workflow.md](../../references/change-workflow.md),
+   invoke step 3's `Invoke-NextPlanClaim.ps1`
    idempotently with `-Plan '<claimed Plan path>'`, never bare, immediately
    before the final preparation handoff: another session's `plan validate` or
    `plan claim-next` can release this session's claim, and a bare run would then
@@ -130,12 +130,11 @@ The `argument-hint` value selects the Plan:
    in [claim-results.md](references/claim-results.md)
    `## Session baseline and the sync object`), main dispatches one
    `/implement-plan` `implementer` per `Slices` row of the latest handoff that
-   returned that field, each brief citing as the approved plan the step-4
-   preparation snapshot (the `Temp/` path whose `## In scope` and
-   `## Out of scope` the preparation handoff cites, or
-   the difference preparation's snapshot on the changes-requested or
-   `completion.plan-cited` route) and copying that row as the assigned items and
-   allowed file scope; main never reads the snapshot's `## In scope` itself.
+   returned that field, each brief citing as the approved plan the latest
+   preparation or card-update `Temp/` snapshot path returned under `Evidence`
+   (covering Plan-review write-in, approval card update, and difference
+   preparation) and copying that row as the assigned items and allowed file
+   scope; main never reads the snapshot's `## In scope` itself.
    Main assigns each change the user approved after the plan to exactly one row,
    adding one slice when none fits, and passes `none` for those changes to every
    other row. `Slices: none` dispatches no implementer. When step 4's split
@@ -156,7 +155,7 @@ The `argument-hint` value selects the Plan:
 10. Only after implementation is accepted and verified, or after the user
    explicitly authorizes rejection, exit the held claim before landing-commit
    creation: main runs, as its own shell call from the PowerShell tool,
-`pwsh -NoProfile -File .agents/skills/next-plan/scripts/Complete-NextPlan.ps1`
+`pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Complete-NextPlan.ps1`
    with no arguments for completion, appending `-Reject` only after explicit
    user-authorized rejection.
 
@@ -178,59 +177,66 @@ The `argument-hint` value selects the Plan:
 ### Implementation approval
 
 Preparation and claim do not require approval. Before implementation that no
-earlier user choice approved (below), present only `Approval summary`
-(`/prepare-change` `## Handoff`) from the latest card-emitting `planner`
-handoff whose summary is not `unchanged` (without reading
-`## Execution card`), plus a `### Plan review changes` section listing each
-change the Plan review step made to the approach being approved, or `none`,
-plus a `### User decisions needed` section when any decision is unresolved,
-listing each one with its options, trade-offs, and a recommendation; neither
-the alternatives the `/plan-alternatives` presentation already showed nor the
-full Plan and card (kept in the snapshot for the reviews) are presented. On a
-`tierN` run whose preparation `Classification`, or a later card-update
-tier-change `Residuals` row, gives tier M other than N, the run continues at
-tier M and `### User decisions needed` lists each new `You asked for Tier N;
-this Plan is Tier M.` with the options proceed at Tier M (recommended) or
-defer the Plan
-([claim-exceptions.md](references/claim-exceptions.md) `## Deferral`); the
-metadata `tier` is not rewritten.
-Deliver that presentation per the `### User Interaction` rules in
-[`.agents/references/change-workflow.md`](../../references/change-workflow.md) —
-on Codex as exactly one complete `<proposed_plan>` block, then ending the turn
-without an approval question; on Claude Code and every other host as rendered
-message text whose approval question is the last thing in the message, after
-which the user's next message is the decision. An approval accepts the
-recommendation for every decision it leaves unanswered, except a recommendation
-to reject the Plan, which still needs an explicit answer. A different approach
-the user chooses at approval returns the run to preparation and Plan review.
-Every user choice — the `/plan-alternatives` pick, an `/external-grill-plan`
-answer, a choice at approval, or a change request at the `/finalize-changes`
-landing confirmation — approves implementation unless it rejects the Plan,
-refuses approval, or defers the whole Plan
-([claim-exceptions.md](references/claim-exceptions.md) `## Deferral`). A
-choice approves only if every non-`none` entry on the current
-`### Plan review changes` list was shown to the user before the choice was
-given, so a choice given before an entry existed, such as the step 4
-`/plan-alternatives` pick, does not approve that entry. Otherwise main presents
-the entries the user has not seen, and the user's next choice decides.
-Separately, even when every entry was shown, main presents every question for
-the user that is still unanswered before implementation. Main presents entries
-in the `### Plan review changes` form and questions in the
-`### User decisions needed` form, together and delivered as above. Whether a
-reply answered a decision follows
-[`authority-order.md`](../../references/authority-order.md). When the approved
-presentation differs from the execution card, main dispatches, before step 8,
-one fresh preparation `planner` whose continuation capsule
-([`../../references/subagent-handoff.md`](../../references/subagent-handoff.md)
-`## Continuation capsule`) carries the snapshot step 8 cites as the approved
-plan with its `##` selectors, and the user's approval answers; that worker
-updates the card's affected fields to the approved scope, and the dispatch
-names the card-update `Required sections` in
-[`/prepare-change`](../prepare-change/SKILL.md) `## Inputs`, so step 8
-dispatches from that handoff's `Slices`. Main does not read or edit the card or
-the snapshot for this update. A yes to step 4's split question, including one
-accepted as its recommendation, defers stages 2 to M per
-[claim-exceptions.md](references/claim-exceptions.md) `## Deferral`.
+earlier user choice approved (below), present only these sections — never the
+alternatives `/plan-alternatives` already showed and never the full Plan and
+card (kept in the snapshot for the reviews):
+
+- `Approval summary` (`/prepare-change` `## Handoff`) from the latest
+  card-emitting `planner` handoff whose summary is not `unchanged`, without
+  reading `## Execution card`.
+- `### Plan review changes` listing each change the Plan review step made to
+  the approach being approved, or `none`.
+- `### User decisions needed` when any decision is unresolved, listing each one
+  with its options, trade-offs, and a recommendation. On a `tierN` run whose
+  preparation `Classification`, or a later card-update tier-change `Residuals`
+  row, gives tier M other than N, the run continues at tier M and this section
+  lists each new `You asked for Tier N; this Plan is Tier M.` with the options
+  proceed at Tier M (recommended) or defer the Plan
+  ([claim-exceptions.md](references/claim-exceptions.md) `## Deferral`); the
+  metadata `tier` is not rewritten.
+
+Delivery and user-choice rules:
+
+- Deliver that presentation per the `### User Interaction` rules in
+  [`.agents/references/change-workflow.md`](../../references/change-workflow.md):
+  on Codex, as exactly one complete `<proposed_plan>` block, then ending the
+  turn without an approval question; on Claude Code and every other host, as
+  rendered message text whose approval question is the last thing in the
+  message, after which the user's next message is the decision.
+- An approval accepts the recommendation for every decision it leaves
+  unanswered, except a recommendation to reject the Plan, which still needs an
+  explicit answer. Whether a reply answered a decision follows
+  [`authority-order.md`](../../references/authority-order.md).
+- A different approach the user chooses at approval returns the run to
+  preparation and Plan review. A yes to step 4's split question, including one
+  accepted as its recommendation, defers stages 2 to M per
+  [claim-exceptions.md](references/claim-exceptions.md) `## Deferral`.
+- Every user choice — the `/plan-alternatives` pick, an `/external-grill-plan`
+  answer, a choice at approval, or a change request at the `/finalize-changes`
+  landing confirmation — approves implementation unless it rejects the Plan,
+  refuses approval, or defers the whole Plan
+  ([claim-exceptions.md](references/claim-exceptions.md) `## Deferral`).
+- A choice approves only if every non-`none` entry on the current
+  `### Plan review changes` list was shown to the user before the choice was
+  given, so a choice given before an entry existed, such as the step 4
+  `/plan-alternatives` pick, does not approve that entry. Otherwise main
+  presents the entries the user has not seen, and the user's next choice
+  decides.
+- Separately, even when every entry was shown, main presents every question for
+  the user that is still unanswered before implementation. Main presents
+  entries in the `### Plan review changes` form and questions in the
+  `### User decisions needed` form, together and delivered as above.
+- When the approved presentation differs from the execution card, main
+  dispatches, before step 8, one fresh preparation `planner` whose continuation
+  capsule
+  ([`../../references/subagent-handoff.md`](../../references/subagent-handoff.md)
+  `## Continuation capsule`) carries the snapshot step 8 cites as the approved
+  plan with its `##` selectors and the user's approval answers. That worker
+  updates the card's affected fields to the approved scope, and the dispatch
+  names the card-update `Required sections` in
+  [`/prepare-change`](../prepare-change/SKILL.md) `## Inputs`, so step 8
+  dispatches from that handoff's `Slices`. Main does not read or edit the card
+  or the snapshot for this update.
 
 ### IMPORTANT: Session-complete marker
 
@@ -242,8 +248,7 @@ unambiguous. When, and only when, the `/finalize-changes` handoff carries its
 [Post-landing AgentTools promotion](../finalize-changes/references/agenttools.md#post-landing-agenttools-promotion)
 when triggered), main's final message of that turn ends with the bare line
 `SESSION COMPLETE` followed by the bare last line `/reset-worktree?` (order:
-`/reset-worktree` `## When to use`), and asks the user nothing else, unless
-change-workflow.md Step 8 Leftovers starts a follow-up Plan instead. Every
+`/reset-worktree` `## When to use`), and asks the user nothing else. Every
 other ending — retained claim, blocker, refused approval, deferral, unknown
 claim state, or work still to land — prints neither line.
 
