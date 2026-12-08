@@ -121,8 +121,9 @@ plan review grades the consequence of the change the plan would make.
   break, wire, serialization, or save mismatch, missing trust-boundary
   validation, or a caller, client/server, or CPU/GPU mirror left inconsistent;
   or a build, static check, or harness check fails.
-- `High` — an approved plan requirement or acceptance criterion is missing, a
-  change falls outside approved scope, backward-compatibility code is added, a
+- `High` — an approved plan requirement, acceptance criterion, or invariant is
+  missing or left false, a change falls outside approved scope,
+  backward-compatibility code is added, a
   `.agents/references/cpp-conventions.md` rule other than its reuse bullet or a
   GLSL layout or binding contract is broken, or an instruction or script rule
   makes an agent take a wrong action or cannot be followed as written.

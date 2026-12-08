@@ -16,27 +16,25 @@ layout (set = 0, binding = kiGlobalBindingMainUniform) uniform mainUniform
 	MainLayout mainLayout;
 };
 
-// Shared with Terrain.frag (set=1 binding=5) — same composite elevation G-buffer the frag samples.
-// Used here to optionally override the baked mesh Z below a runtime threshold so vertices conform
-// to the per-island heightmap (which Shadow.comp and Water.frag also key off of). Vert+frag sharing
-// a sampler binding mirrors Water.vert/Water.frag, which both declare elevationTextureSampler at
-// set=1 binding=5; PipelineCreator merges vert/frag stage flags by binding number.
+// Composite elevation G-buffer supplying vertex Z, shared with Terrain.frag at set=1 binding=5.
+// Vert+frag sharing a sampler binding mirrors Water.vert/Water.frag, which both declare
+// elevationTextureSampler at set=1 binding=5; PipelineCreator merges vert/frag stage flags by
+// binding number.
 layout (set = 1, binding = 5) uniform sampler2D elevationTextureSampler;
 
 // Per-island AxisAlignedQuadLayout instance buffer; same SSBO that QuadsAxisAlignedVisibleArea.vert
 // reads at set=1 binding=1. Here at binding=19 because the pipeline-creator merge in PipelineCreator.cpp
 // keys bindings by NUMBER across vert+frag (asserting same descriptor type when both shaders declare it),
-// and Terrain.frag occupies set=0/set=1 bindings 0..18. Picking the next free number (19) keeps the
-// SSBO disjoint from frag's samplers. gl_InstanceIndex is supplied per-island via firstInstance at
-// draw time (Vulkan 1.2 core).
+// and binding 19 is a binding number Terrain.frag does not use, keeping the SSBO disjoint from its
+// samplers. gl_InstanceIndex is supplied per-island via firstInstance at draw time (Vulkan 1.2 core).
 layout (scalar, set = 1, binding = 19) buffer readonly quadsBuffer
 {
 	AxisAlignedQuadLayout pQuads[];
 };
 
 // Per-island heightmap bindless array (kVkFormatTerrainElevationSdf), shared with Terrain.frag at kiTerrainBindingOwnHeightmap.
-// Sampled at the island-local UV to read THIS island's own elevation, so a vertex whose own terrain is below the
-// underwater zero-out drops to the flat sea floor instead of rising to an overlapping neighbor's composite (MAX) height.
+// Sampled at the island-local UV to read THIS island's own elevation, so a vertex whose own terrain is below
+// fUnderwaterMaskThreshold drops to the flat sea floor instead of rising to an overlapping neighbor's composite (MAX) height.
 layout (set = 1, binding = kiTerrainBindingOwnHeightmap) uniform sampler2D ownHeightmapSamplers[kiMaxIslands];
 
 // Input: per-vertex island-local meters XY (origin at island center). DataPacker re-centered
@@ -106,18 +104,15 @@ void main()
 		(fWorldY - globalLayout.f4VisibleArea.y) / (globalLayout.f4VisibleArea.w - globalLayout.f4VisibleArea.y)
 	);
 
-	// Vertex Z starts from the composite elevation G-buffer (same per-island heightmap that Shadow.comp
-	// and Water.frag read), then is sunk to the sea floor below the zero-out line (see below). The Gaea
-	// mesh's role is purely tessellation: XY layout and
-	// triangulation density. Sampling Z from the same source as the water blend guarantees
-	// pixel-perfect alignment at the shoreline. textureLod required in vertex shaders (no implicit
-	// derivatives).
+	// Vertex Z starts from the composite elevation G-buffer (the same composite Water.frag samples)
+	// for pixel-perfect shoreline alignment; the Gaea mesh supplies XY tessellation and triangulation
+	// density only.
 	float fVertexZ = textureLod(elevationTextureSampler, f2OutTexcoord, 0.0f).x;
 
 	// Sink this island's own submerged verts to the flat sea floor. fVertexZ above is the MAX composite across
 	// overlapping islands, so without this an island's underwater mesh would be lifted to a taller neighbor's
 	// land height and draw its baked-black ocean terrain there. The own heightmap stores raw meters relative
-	// to beach (no undersea curve), so compare the raw sample to the raw zero-out threshold.
+	// to beach (no undersea curve), so compare the raw sample to the raw fUnderwaterMaskThreshold.
 	float fOwnElevation = textureLod(ownHeightmapSamplers[nonuniformEXT(uiOutTextureSlot)], f2OutIslandTexcoord, 0.0f).x;
 	f2OutIslandLocalPosition = f2RotatedLocal;
 	if (fOwnElevation < globalLayout.fUnderwaterMaskThreshold)

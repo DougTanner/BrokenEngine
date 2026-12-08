@@ -76,9 +76,9 @@ so each is this run's).
   and `crashReports`.
 - `windowVisible` must be `false`; `true` is an observed failure, because the
   capture must never show the viewer to the human sharing the PC.
-- Search the result's `logFile` for `DEBUG_BREAK at` under
-  [`worker.md`](worker.md) step 42's rule; this run opened that log, so it holds
-  only this run's lines.
+- When the result's `logFile` is non-null, meaning this run opened that log so
+  it holds only this run's lines, search it for `DEBUG_BREAK at` under
+  [`worker.md`](worker.md) step 42's rule.
 - The viewer's `ModelViewer initial streaming done` and
   `ModelViewer screenshot complete` log lines are the capture's result channel,
   not criterion state, so the rule against log scraping in `../SKILL.md`

@@ -49,10 +49,11 @@ mode remains explicitly requested.
 Users invoke a listed Claude skill explicitly as `/skill-name`; `.claude/skills`
 exposes the repository package.
 
-The `external-architecture-review` and `external-refactor-clean` skills are
-native-chain exceptions: they omit `disable-model-invocation: true` and restrict
-triggers in `description` to explicit requests or a documented parent workflow.
-Model the exception with client policy, not the `external-` prefix.
+The `external-architecture-review`, `external-refactor-clean`, and `next-plan`
+skills are native-chain exceptions: they omit `disable-model-invocation: true`
+and restrict triggers in `description` to explicit requests or a documented
+parent workflow. Model the exception with client policy, not the `external-`
+prefix.
 
 Claude-only prompt features belong in a compatibility reference:
 

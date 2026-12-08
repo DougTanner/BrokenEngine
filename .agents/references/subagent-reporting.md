@@ -33,7 +33,8 @@ the working tree, which matches the snapshot while the round is open.
 
 ## Task brief
 
-Every delegation supplies one self-contained brief on this form:
+Every delegation supplies one self-contained brief on this form; a native
+subagent dispatch carries the brief text itself in its prompt:
 
 ```text
 Role: <role name from the delegation role table>
@@ -123,21 +124,16 @@ On a direct `reviewer` dispatch, when `## Inputs` documents a pre-dispatch
 `.agents/scripts/Get-SessionChangeInventory.ps1` run, its named producer writes
 the gitignored `Temp/` receipt and passes that path — never raw JSON in main
 context, ad-hoc calls, or retyped entries; self-deriving workers take `Baseline`
-and `Scope` directly per `## Inputs`. For a public subagent `SKILL.md` (paired
+and `Scope` directly per `## Inputs`. Public subagent `SKILL.md` files (paired
 with `references/worker.md`, per
-[`skill-skeleton.md`](skill-skeleton.md#section-placement)), locate non-fenced
-`## ` headings with `Grep` `^## ` or
-`Select-String -LiteralPath '<path>' -Pattern '^## '` (shell/Antigravity), or
-`^###? ` for a `###` subsection, with no context lines, then ranged
-`Read`/`read_file` inside one `##` section (or `###` subsection), ending one
-line before the next heading of the same or higher level that search found. At
-dispatch, default to `## Inputs` (honoring recipe section/no-read rules), cite
-`## Handoff` in `Return:`, and skip reading it unless routing needs a
-subsection. Small main-readable `.agents/` references may be read whole once per
-checkpoint span via `Read`/`read_file`;
+[`skill-skeleton.md`](skill-skeleton.md#section-placement)) and small
+main-readable `.agents/` references may each be read whole once per checkpoint
+span via `Read`/`read_file`; reuse the file already in context when another step
+or subsection is needed, honor any dispatch recipe's no-read rules, and cite
+`## Handoff` in `Return:` rather than pasting it.
 `.agents/skills/next-plan-checkpoint-review/scripts/Get-TranscriptProjection.ps1`
-owns recognized-tool section bounds (`Test-SkillSectionRead`) and the reference
-allowlist and cap (`$script:MainOwnedReferenceDocs`, `Get-MainWorkflowRefKey`,
+owns the whole-read allowlist, canonical peer identity, and cap
+(`$script:MainOwnedReferenceDocs`, `Get-MainWorkflowRefKey`,
 `$script:WorkflowRefMaxChars`). Main never opens `references/worker.md` or
 worker-only references; all other cited files stay section-bounded per
 `AGENTS.md` `## Directives` Bounded reading. Each skill's `## Inputs` owns

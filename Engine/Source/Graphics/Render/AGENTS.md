@@ -188,10 +188,10 @@ may feed simulation state.
   reproject it. Both `PopulateWaterReducedUv` and `PopulateWaterFoam` resolve
   the altitude blend from `RenderFraming()` via `ComputeWaterFoamAltitudeBlend`:
   `PopulateWaterReducedUv` still publishes `fWaterFoamAltitudeBlend` and
-  `fWaterFoamTextureStrength` (`ShaderGlobalLayout.h`) while retained foam is
+  `fWaterFoamTextureStrength` (`ShaderWaterLayout.h`) while retained foam is
   inactive, and `PopulateWaterFoam` folds the active simulation parameters and
   spawn-noise weights (`fWaterFoamLowSpawnNoiseWeight`,
-  `fWaterFoamHighSpawnNoiseWeight` in `ShaderGlobalLayout.h`). Spawn tuning
+  `fWaterFoamHighSpawnNoiseWeight` in `ShaderWaterLayout.h`). Spawn tuning
   affects new emission without resetting retained coverage. Threshold resolution
   preserves a positive J range.
 - Each frame that publishes also copies the values

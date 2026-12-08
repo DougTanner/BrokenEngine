@@ -310,7 +310,7 @@ void TextureManager::CreateSamplers()
 		.compareOp = VK_COMPARE_OP_ALWAYS,
 		.minLod = 0.0f,
 		.maxLod = 14.0f,
-		.borderColor = VK_BORDER_COLOR_INT_TRANSPARENT_BLACK,
+		.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK,
 		.unnormalizedCoordinates = VK_FALSE,
 	};
 	CHECK_VK(vkCreateSampler(gpDeviceManager->mVkDevice, &vkSmokeSamplerCreateInfo, nullptr, &mpSamplersVkSampler[kSamplerSlotSmoke]));
@@ -344,7 +344,7 @@ void TextureManager::CreateSamplers()
 		.compareOp = VK_COMPARE_OP_ALWAYS,
 		.minLod = 0.0f,
 		.maxLod = 14.0f,
-		.borderColor = VK_BORDER_COLOR_INT_TRANSPARENT_BLACK,
+		.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK,
 		.unnormalizedCoordinates = VK_FALSE,
 	};
 	CHECK_VK(vkCreateSampler(gpDeviceManager->mVkDevice, &vkSamplerCreateInfo, nullptr, &mpSamplersVkSampler[kSamplerSlotLinearClamp]));
@@ -371,7 +371,7 @@ void TextureManager::CreateSamplers()
 	vkSamplerCreateInfo.borderColor = VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE;
 	CHECK_VK(vkCreateSampler(gpDeviceManager->mVkDevice, &vkSamplerCreateInfo, nullptr, &mpSamplersVkSampler[kSamplerSlotBorderWhite]));
 	VkName(VK_OBJECT_TYPE_SAMPLER, mpSamplersVkSampler[kSamplerSlotBorderWhite], "BorderWhite");
-	vkSamplerCreateInfo.borderColor = VK_BORDER_COLOR_INT_TRANSPARENT_BLACK;
+	vkSamplerCreateInfo.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
 	vkSamplerCreateInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_REPEAT;
 	vkSamplerCreateInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
 	vkSamplerCreateInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;

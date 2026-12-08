@@ -6,44 +6,42 @@
 # are:
 # `<line> use <tool> <input summary capped at 160 chars>`
 # `<line> match <read path> read-at <read line>` — a delegation record's brief lists a path an earlier `Read`/`read_file`
-#   record or allowlisted read-only shell command opened, or names on its `Skill:` line the skill of a public subagent
-#   `SKILL.md` read under exemption (2); `<line>` is the delegation record's line and `<read line>` the reading record's
-#   line. A delegation record is a `tool_use` or `PLANNER_RESPONSE` tool call whose string input field
-#   starts with a `Role:` line and carries a `Governing paths:` line; `Governing paths:` and `Scope:` values (including
-#   continuation lines up to the next column-0 1-3 word key-colon header) are the brief paths, compared case- and
-#   separator-insensitively against the read path (resolving relative paths against the transcript's recorded worktree
-#   root when available). Three exemptions suppress `match` rows: (1) a single bounded `Read`/`read_file` call per path
-#   in its checkpoint span whose requested line count is `<= 60` (`$script:SmallReadMaxLines`) and whose paired
-#   successful text result length is `<= 4,000` chars (`$script:SmallReadMaxChars`), (2) a read of a public subagent
-#   `SKILL.md` (a path ending in `.agents/skills/<skill>/SKILL.md` or `.claude/skills/<skill>/SKILL.md` when
-#   `.agents/skills/<skill>/references/worker.md` exists, with or without a resolved worktree root) is never matched
-#   through brief paths or the floor in (1); it is a section read when it is a `Read` (`offset`/`limit`) or
-#   `read_file` (`StartLine`/`EndLine`) line range with a level-2 ATX heading of that `SKILL.md` (`ConvertFrom-Markdown`
-#   tokens, so a fenced `## ` line is no heading) at or before its start and none after its start through its end, and
-#   any other read (whole, unranged, shell, heading-crossing, or before the first heading) yields one `match` row at the
-#   first delegation record in its checkpoint span, before or after the read, whose `Skill:` value's first token
-#   (backticks trimmed) is that skill's name, with or without a leading `/`, or a path ending in either `SKILL.md` form
-#   above, and (3) a single `Read`/`read_file` call per canonical path in its checkpoint span whose paired successful
-#   non-empty text result is `<= 20,000` chars (`$script:WorkflowRefMaxChars`) for a path ending in a main-owned
-#   `.agents/references/<doc>` in `$script:MainOwnedReferenceDocs` or in a main-session skill reference
+#   record or allowlisted read-only shell command opened, or names on its `Skill:` line (first token, backticks trimmed,
+#   with or without a leading `/`, or a path ending in either `SKILL.md` form below) the skill of a non-exempt public
+#   subagent `SKILL.md` read in the same checkpoint span that brief paths did not already match; `<line>` is the
+#   delegation record's line and `<read line>` the reading record's line. A delegation record is a `tool_use` or
+#   `PLANNER_RESPONSE` tool call whose string input field starts with a `Role:` line and carries a `Governing paths:`
+#   line; `Governing paths:` and `Scope:` values (including continuation lines up to the next column-0 1-3 word
+#   key-colon header) are the brief paths, compared case- and separator-insensitively against the read path (resolving
+#   relative paths against the transcript's recorded worktree root when available). Two exemptions suppress `match`
+#   rows: (1) a single bounded `Read`/`read_file` call per path in its checkpoint span whose requested line count is
+#   `<= 60` (`$script:SmallReadMaxLines`) and whose paired successful text result length is `<= 4,000` chars
+#   (`$script:SmallReadMaxChars`), and (2) a single `Read`/`read_file` call per canonical path in its checkpoint span
+#   whose paired successful non-empty text result is `<= 20,000` chars (`$script:WorkflowRefMaxChars`) for a path ending
+#   in a main-owned `.agents/references/<doc>` in `$script:MainOwnedReferenceDocs`, in a public subagent `SKILL.md`
+#   (`.agents/skills/<skill>/SKILL.md` or `.claude/skills/<skill>/SKILL.md` when both `.agents/skills/<skill>/SKILL.md`
+#   and `.agents/skills/<skill>/references/worker.md` exist), or in a main-session skill reference
 #   `.agents/skills/<skill>/references/<file>.md` or `.claude/skills/<skill>/references/<file>.md` when
 #   `.agents/skills/<skill>/SKILL.md` exists and `.agents/skills/<skill>/references/worker.md` does not, with or without
 #   a resolved worktree root (that repository-relative ending is the canonical peer identity, so the `.agents/skills/`
-#   and `.claude/skills/` spellings and every checkout's copy of the same reference are peers).
-#   Non-exempt paths (including `references/worker.md`, references under skills with `references/worker.md`, shared
-#   non-skill references without an owning `SKILL.md`, main-session `SKILL.md` files without `references/worker.md`,
-#   worker-only `.agents/references/` docs, `change-workflow.md`, Plans, and source files; a `Temp/` or other-checkout
-#   location does not decide exemption (2) or (3), each of which identifies its file by path ending wherever the file
-#   is) still emit `match` rows outside exemption (1), as do over-cap reads, allowlisted shell reads, failed/unpaired/non-text/missing results,
-#   checkpoint-dispatch reads, and repeat reads of the same path (or canonical peer) in the same checkpoint span.
-#   Eligible `match` rows are emitted with their original `<line>` and `<read line>` immediately before
-#   `checkpoint-span`, while all ordinary rows stream unchanged and `checkpoint-span` and `context-envelope` formats
-#   stay unchanged.
+#   and `.claude/skills/` spellings and every checkout's copy of the same file are peers). Non-exempt paths (including
+#   `references/worker.md`, references under skills with `references/worker.md`, shared non-skill references without an
+#   owning `SKILL.md`, main-session `SKILL.md` files without `references/worker.md`, worker-only `.agents/references/`
+#   docs, `change-workflow.md`, Plans, and source files; a `Temp/` or other-checkout location does not decide exemption
+#   (2), which identifies its file by path ending wherever the file is) still emit `match` rows outside exemption (1),
+#   as do over-cap reads, allowlisted shell reads, failed/unpaired/non-text/missing/empty results, checkpoint-dispatch
+#   reads, and repeat reads of the same path (or canonical peer) in the same checkpoint span. Eligible `match` rows are
+#   emitted with their original `<line>` and `<read line>` immediately before `checkpoint-span`, while all ordinary rows
+#   stream unchanged and `checkpoint-span` and `context-envelope` formats stay unchanged.
 # `<line> brief-missing <input field> <field label>` — a delegation-shaped input field fails a brief requirement: its
-#   first non-blank line is not a `Role:` line, or it carries no `Governing paths:` line. A field is delegation-shaped
-#   when at least two `.agents/references/subagent-reporting.md` `## Task brief` field labels each start a line of it.
-#   One row per unmet requirement; such a field yields no `match` rows. Any string input field qualifies, including one
-#   carrying quoted or embedded brief text, such as a `Write`/`Edit` payload; open the record to dismiss such a row.
+#   first non-blank line is not a `Role:` line, or it carries no `Governing paths:` line. The prompt field of an `Agent`
+#   or `invoke_subagent` call is always delegation-shaped, since a native dispatch carries its brief inline, so a prompt
+#   that only names a brief file yields both rows; any other field is delegation-shaped when at least two
+#   `.agents/references/subagent-reporting.md` `## Task brief` field labels each start a line of it. One row per unmet
+#   requirement; such a field yields no `match` rows. Any string input field qualifies, including one carrying quoted or
+#   embedded brief text, except a field of a `Write`, `write_file`, `Edit`, or `edit_file` call, which yields no such
+#   row: `Invoke-Codex.ps1` refuses a Codex launch brief that fails either requirement, and a native dispatch is judged
+#   by its own prompt. Open the record to dismiss a row.
 # `<line> bridge-launch <tool_use_id> skill=<skill>[ mode=<mode>][ noretry][ prompt-write=<writeLine>]` — an unclipped
 #   `Invoke-Codex.ps1` launch call (`-Skill`, ignoring `-CheckModels`); `prompt-write=` names the latest matching
 #   `Write`/`write_file` line for `-PromptFile` (restricted after any prior distinct checkpoint group's final dispatch
@@ -130,10 +128,9 @@ $script:SmallReadMaxChars = 4000
 # Small main-readable workflow-reference floor and allowlisted main-owned `.agents/references/` docs.
 $script:WorkflowRefMaxChars = 20000
 $script:MainOwnedReferenceDocs = @('authority-order.md', 'execution-card.md', 'plan-alternatives.md', 'subagent-handoff.md', 'subagent-reporting.md')
-# Repository skills root and per-skill caches for the public subagent `SKILL.md` and main-session skill reference checks.
+# Repository skills root and per-skill cache for the public subagent `SKILL.md` and main-session skill reference checks.
 $script:SkillsRoot = Join-Path $PSScriptRoot '..\..'
 $script:PublicSubagentSkillCache = @{}
-$script:SkillHeadingLineCache = @{}
 # Input fields that name the emitting invocation without leaking result content.
 $script:ContextSummaryFields = @('command', 'CommandLine', 'file_path', 'Path', 'path', 'pattern', 'url', 'query', 'prompt', 'Prompt', 'description', 'Role', 'TypeName', 'Recipient', 'TaskId', 'Action')
 
@@ -322,25 +319,16 @@ function Get-PublicSubagentSkillName([string] $Key) {
 	return $skillName
 }
 
-# A section read starts at or after a `##` heading and crosses none; Markdig tokens omit fenced lines and front matter.
-function Test-SkillSectionRead($Read, [string] $SkillName) {
-	if ($null -eq $Read.RangeStart) { return $false }
-	if (-not $script:SkillHeadingLineCache.ContainsKey($SkillName)) {
-		$doc = ConvertFrom-Markdown -Path (Join-Path $script:SkillsRoot "$SkillName\SKILL.md")
-		$script:SkillHeadingLineCache[$SkillName] = @($doc.Tokens | Where-Object {
-			$_ -is [Markdig.Syntax.HeadingBlock] -and $_.Level -eq 2 -and $_.Column -eq 0 -and $_.HeaderChar -eq [char] '#'
-		} | ForEach-Object { $_.Line + 1 })
-	}
-	$headings = $script:SkillHeadingLineCache[$SkillName]
-	if (@($headings | Where-Object { $_ -le $Read.RangeStart }).Count -eq 0) { return $false }
-	return @($headings | Where-Object { $_ -gt $Read.RangeStart -and $_ -le $Read.RangeEnd }).Count -eq 0
-}
-
 function Get-MainWorkflowRefKey([string] $Key) {
 	if ([string]::IsNullOrEmpty($Key)) { return $null }
 	if ($Key -cmatch '(?:^|/)\.agents/references/([^/]+\.md)$') {
 		if ($script:MainOwnedReferenceDocs -ccontains $Matches[1]) { return '.agents/references/' + $Matches[1] }
 		return $null
+	}
+	$publicSkillName = Get-PublicSubagentSkillName $Key
+	if ($null -ne $publicSkillName -and
+		(Test-Path -LiteralPath (Join-Path $script:SkillsRoot "$publicSkillName\SKILL.md") -PathType Leaf)) {
+		return '.agents/skills/' + $publicSkillName + '/skill.md'
 	}
 	if ($Key -cmatch '(?:^|/)\.(?:agents|claude)/skills/([^/]+)/references/([^/]+\.md)$') {
 		$skillName = $Matches[1]
@@ -354,13 +342,56 @@ function Get-MainWorkflowRefKey([string] $Key) {
 	return $null
 }
 
+function Test-ReadMatchExempt($Read, $Reads, [string] $WorktreeRoot) {
+	if ($null -ne $Read.IsSmallReadExempt) { return $Read.IsSmallReadExempt }
+	$isSmallBounded = ($null -ne $Read.RangeStart -and
+		($Read.RangeEnd - $Read.RangeStart + 1) -le $script:SmallReadMaxLines -and
+		$null -ne $Read.ResultChars -and
+		$Read.ResultChars -le $script:SmallReadMaxChars)
+	$workflowRefKey = Get-MainWorkflowRefKey $Read.Key
+	$isSmallWorkflowRef = ($null -ne $workflowRefKey -and
+		$null -ne $Read.ResultChars -and
+		$Read.ResultChars -gt 0 -and
+		$Read.ResultChars -le $script:WorkflowRefMaxChars)
+	if ($Read.SpanIndex -ge 0 -and ($isSmallBounded -or $isSmallWorkflowRef)) {
+		$hasPeer = $false
+		foreach ($other in $Reads) {
+			if ($other.SpanIndex -eq $Read.SpanIndex -and
+				$other.Index -ne $Read.Index -and
+				((Test-PathKeyMatch $Read.Key $other.Key $WorktreeRoot) -or
+				($null -ne $workflowRefKey -and $workflowRefKey -ceq (Get-MainWorkflowRefKey $other.Key)))) {
+				$hasPeer = $true
+				break
+			}
+		}
+		$Read.IsSmallReadExempt = -not $hasPeer
+	}
+	else {
+		$Read.IsSmallReadExempt = $false
+	}
+	return $Read.IsSmallReadExempt
+}
+
+function Get-BriefSkillName([string] $Line) {
+	if ($Line -notlike 'Skill:*') { return $null }
+	$skillToken = @($Line.Substring(6).Trim() -split '\s+')[0].Trim('`')
+	if ($skillToken -match '(?:^|[/\\])\.(?:agents|claude)[/\\]skills[/\\]([^/\\]+)[/\\]skill\.md$') {
+		$skillToken = $Matches[1]
+	}
+	elseif ($skillToken.StartsWith('/')) {
+		$skillToken = $skillToken.Substring(1)
+	}
+	if ($skillToken -eq '') { return $null }
+	return $skillToken.ToLowerInvariant()
+}
+
 function Test-CheckpointReviewBrief([string] $Text) {
 	if ([string]::IsNullOrWhiteSpace($Text)) { return $false }
 	$lines = $Text -split '\r?\n'
 	$firstText = $lines | Where-Object { $_.Trim() -ne '' } | Select-Object -First 1
 	if ($null -eq $firstText -or -not ($firstText.TrimStart() -like 'Role:*')) { return $false }
 	foreach ($line in $lines) {
-		if ($line -match '^\s*Skill:\s*/?next-plan-checkpoint-review\s*$') { return $true }
+		if ((Get-BriefSkillName $line) -ceq 'next-plan-checkpoint-review') { return $true }
 	}
 	return $false
 }
@@ -991,6 +1022,7 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 
 	if ($InputObject -isnot [Management.Automation.PSCustomObject]) { return }
 	$isNativeAgentTool = $ToolName -ceq 'Agent' -or $ToolName -ceq 'invoke_subagent'
+	$isFileWriteTool = $ToolName -ceq 'Write' -or $ToolName -ceq 'write_file' -or $ToolName -ceq 'Edit' -or $ToolName -ceq 'edit_file'
 	$isNativeCheckpoint = $false
 	# Brief paths come from the unescaped field value, never the serialized JSON above, so a token is delimited by
 	# real whitespace, a real backtick, or the `,`/`;` a brief separates listed paths with, and loses the
@@ -1023,24 +1055,20 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 			}
 		}
 		if (-not ($hasRole -and $hasGoverningPaths)) {
-			# Two distinct brief labels separate a malformed brief from prose that merely carries one such line.
+			if ($isFileWriteTool) { continue }
+			# A native dispatch prompt carries its brief inline, so it is always checked; in any other field, two distinct
+			# brief labels separate a malformed brief from prose that merely carries one such line.
+			$isNativePrompt = ($ToolName -ceq 'Agent' -and $field.Name -ceq 'prompt') -or ($ToolName -ceq 'invoke_subagent' -and $field.Name -ceq 'Prompt')
 			$labelHits = @($script:BriefLabels | Where-Object { $label = $_; @($fieldLines | Where-Object { $_ -like "$label*" }).Count -gt 0 })
-			if ($labelHits.Count -ge 2) {
+			if ($isNativePrompt -or $labelHits.Count -ge 2) {
 				if (-not $hasRole) { $briefMissing.Add(('{0} brief-missing {1} Role:' -f $LineNumber, $field.Name)) }
 				if (-not $hasGoverningPaths) { $briefMissing.Add(('{0} brief-missing {1} Governing paths:' -f $LineNumber, $field.Name)) }
 			}
 			continue
 		}
 		foreach ($fieldLine in $fieldLines) {
-			if ($fieldLine -notlike 'Skill:*') { continue }
-			$skillToken = @($fieldLine.Substring(6).Trim() -split '\s+')[0].Trim('`')
-			if ($skillToken -match '(?:^|[/\\])\.(?:agents|claude)[/\\]skills[/\\]([^/\\]+)[/\\]skill\.md$') {
-				$skillToken = $Matches[1]
-			}
-			elseif ($skillToken.StartsWith('/')) {
-				$skillToken = $skillToken.Substring(1)
-			}
-			if ($skillToken -ne '') { $State.SkillBriefs.Add(@{ Line = $LineNumber; Skill = $skillToken.ToLowerInvariant() }) }
+			$skillName = Get-BriefSkillName $fieldLine
+			if ($null -ne $skillName) { $State.SkillBriefs.Add(@{ Line = $LineNumber; Skill = $skillName }) }
 		}
 		foreach ($token in (($pathLines -join ' ') -split '[\s`,;]+')) {
 			$token = $token.TrimEnd('.', ')', '"', "'")
@@ -1311,66 +1339,49 @@ try {
 	}
 
 	Push-PendingDesktopCheckpoint $state
-	foreach ($read in $reads) {
-		$read.SpanIndex = Get-SpanIndex $read.Line $state.Checkpoints
+	$spanCheckpoints = [Collections.Generic.List[object]]::new()
+	for ($i = 0; $i -lt $state.Checkpoints.Count; $i++) {
+		$cp = $state.Checkpoints[$i]
+		if ($i -eq ($state.Checkpoints.Count - 1) -or $cp.Kind -cne 'bridged' -or $null -ne $cp.CompletedHandoffLine) {
+			$spanCheckpoints.Add($cp)
+		}
 	}
+	foreach ($read in $reads) {
+		$read.SpanIndex = Get-SpanIndex $read.Line $spanCheckpoints
+	}
+	$emittedReadIndices = [Collections.Generic.HashSet[int]]::new()
 	if ($state.CandidateMatches.Count -gt 0) {
 		foreach ($cand in $state.CandidateMatches) {
 			$read = $cand.Read
-			if ($null -ne (Get-PublicSubagentSkillName $read.Key)) { continue }
-			if ($null -eq $read.IsSmallReadExempt) {
-				$isSmallBounded = ($null -ne $read.RangeStart -and
-					($read.RangeEnd - $read.RangeStart + 1) -le $script:SmallReadMaxLines -and
-					$null -ne $read.ResultChars -and
-					$read.ResultChars -le $script:SmallReadMaxChars)
-				$workflowRefKey = Get-MainWorkflowRefKey $read.Key
-				$isSmallWorkflowRef = ($null -ne $workflowRefKey -and
-					$null -ne $read.ResultChars -and
-					$read.ResultChars -gt 0 -and
-					$read.ResultChars -le $script:WorkflowRefMaxChars)
-				if ($read.SpanIndex -ge 0 -and ($isSmallBounded -or $isSmallWorkflowRef)) {
-					$hasPeer = $false
-					foreach ($other in $reads) {
-						if ($other.SpanIndex -eq $read.SpanIndex -and
-							$other.Index -ne $read.Index -and
-							((Test-PathKeyMatch $read.Key $other.Key $state.WorktreeRoot) -or
-							($null -ne $workflowRefKey -and $workflowRefKey -ceq (Get-MainWorkflowRefKey $other.Key)))) {
-							$hasPeer = $true
-							break
-						}
-					}
-					$read.IsSmallReadExempt = -not $hasPeer
-				}
-				else {
-					$read.IsSmallReadExempt = $false
-				}
-			}
-			if (-not $read.IsSmallReadExempt) {
+			if (-not (Test-ReadMatchExempt $read $reads $state.WorktreeRoot)) {
 				'{0} match {1} read-at {2}' -f $cand.BriefLine, $read.Path, $read.Line
+				[void] $emittedReadIndices.Add($read.Index)
 			}
 		}
 	}
 	foreach ($read in $reads) {
-		if ($read.SpanIndex -lt 0) { continue }
+		if ($read.SpanIndex -lt 0 -or $emittedReadIndices.Contains($read.Index)) { continue }
 		$skillName = Get-PublicSubagentSkillName $read.Key
-		if ($null -eq $skillName -or (Test-SkillSectionRead $read $skillName)) { continue }
+		if ($null -eq $skillName -or (Test-ReadMatchExempt $read $reads $state.WorktreeRoot)) { continue }
 		foreach ($brief in $state.SkillBriefs) {
-			if ($brief.Skill -ceq $skillName -and (Get-SpanIndex $brief.Line $state.Checkpoints) -eq $read.SpanIndex) {
+			if ($brief.Skill -ceq $skillName -and (Get-SpanIndex $brief.Line $spanCheckpoints) -eq $read.SpanIndex) {
 				'{0} match {1} read-at {2}' -f $brief.Line, $read.Path, $read.Line
 				break
 			}
 		}
 	}
-	if ($null -ne $state.CurrentCheckpoint -and $null -ne $state.PreviousCheckpoint) {
-		$startLine = $state.PreviousCheckpoint.FinalDispatchLine + 1
-		$endLine = $state.CurrentCheckpoint.FirstLine - 1
-		$hasExclude = $null -ne $state.PreviousCheckpoint.CompletedHandoffLine
-		$excludeLine = if ($hasExclude) { [string] $state.PreviousCheckpoint.CompletedHandoffLine } else { 'none' }
-		$excludeId = if ($hasExclude -and -not [string]::IsNullOrEmpty($state.PreviousCheckpoint.FinalToolUseId)) { $state.PreviousCheckpoint.FinalToolUseId } else { 'none' }
+	if ($spanCheckpoints.Count -ge 2) {
+		$prev = $spanCheckpoints[$spanCheckpoints.Count - 2]
+		$curr = $spanCheckpoints[$spanCheckpoints.Count - 1]
+		$startLine = $prev.FinalDispatchLine + 1
+		$endLine = $curr.FirstLine - 1
+		$hasExclude = $null -ne $prev.CompletedHandoffLine
+		$excludeLine = if ($hasExclude) { [string] $prev.CompletedHandoffLine } else { 'none' }
+		$excludeId = if ($hasExclude -and -not [string]::IsNullOrEmpty($prev.FinalToolUseId)) { $prev.FinalToolUseId } else { 'none' }
 	}
-	elseif ($null -ne $state.CurrentCheckpoint) {
+	elseif ($spanCheckpoints.Count -eq 1) {
 		$startLine = 1
-		$endLine = $state.CurrentCheckpoint.FirstLine - 1
+		$endLine = $spanCheckpoints[0].FirstLine - 1
 		$excludeLine = 'none'
 		$excludeId = 'none'
 	}

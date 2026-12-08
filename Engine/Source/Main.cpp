@@ -908,6 +908,19 @@ static LRESULT CALLBACK WindowProcedure(HWND hwnd, UINT uiMessage, WPARAM uiWord
 
 } // namespace engine
 
+static void WriteStderrLine(std::string_view text)
+{
+	HANDLE handleStderr = GetStdHandle(STD_ERROR_HANDLE);
+	if (handleStderr == nullptr || handleStderr == INVALID_HANDLE_VALUE)
+	{
+		return;
+	}
+	std::string line(text);
+	line.push_back('\n');
+	DWORD uiWritten = 0;
+	WriteFile(handleStderr, line.data(), static_cast<DWORD>(line.size()), &uiWritten, nullptr);
+}
+
 static int64_t ProcessMain(HINSTANCE hinstance)
 {
 #if defined(BT_SERVER)
@@ -920,12 +933,29 @@ static int64_t ProcessMain(HINSTANCE hinstance)
 #endif
 	if (!engine::ParseLaunchOptions())
 	{
+		if (engine::gLaunchOptions.flags & engine::LaunchOptionFlags::kVerifyData)
+		{
+			WriteStderrLine("Launch option parsing failed for --verify-data.");
+			return 1;
+		}
 		return 0; // Fatal launch-option error (e.g. --agent-port out of range); already logged kError.
 	}
 
 	if (!engine::gLaunchOptions.logFile.empty())
 	{
 		common::EnableLogFile(engine::gLaunchOptions.logFile);
+	}
+
+	if (engine::gLaunchOptions.flags & engine::LaunchOptionFlags::kVerifyData)
+	{
+		std::string error;
+		if (!engine::PackChunks::VerifyManifests(engine::FileManager::ResolveDataDirectory(), error))
+		{
+			LOG(kLoading, kError, "{}", error);
+			WriteStderrLine(error);
+			return 1;
+		}
+		return 0;
 	}
 
 	// Must follow launch-option parsing: the crash handler only selects between the buffers this fills, so it runs as

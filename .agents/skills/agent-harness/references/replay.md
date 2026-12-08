@@ -74,14 +74,10 @@ without a NUL, the exact stored manifest payload bytes from version through
 byte count.
 
 Every scenario iteration is one loop: release, stage the files on disk while the
-server is stopped, re-claim, relaunch, observe. Each re-claim mints a fresh
-owner token and invalidates the previous one, so a released token is never
-reused. Retain the current claim response's `owner` as the only valid owner and
-substitute that literal token in every socket command, `Wait-HarnessPing.ps1`,
-`Wait-IslandSceneReady.ps1`, and release call; never use an owner from an
-earlier claim. A stale token hard-stops on owner mismatch and reads like a
-scenario failure. The claim waits for a foreign holder as worker step 5
-states, so add no polling of your own around the re-claim.
+server is stopped, re-claim, relaunch, observe. Each re-claim takes its own
+owner token (worker steps 5 and 8); a stale token hard-stops on owner mismatch
+and reads like a scenario failure. The claim waits for a foreign holder as
+worker step 5 states, so add no polling of your own around the re-claim.
 
 Under that same backup-and-restore discipline, staging a byte-modified artifact
 the reader still accepts is a manifest repair in a fixed order. First self-check

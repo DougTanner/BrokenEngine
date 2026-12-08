@@ -9,6 +9,7 @@ enum class LaunchOptionFlags : uint8_t
 #if defined(BT_CLIENT)
 	kRenderDoc    = 1 << 1, // force-load renderdoc.dll before instance creation and expose the in-app capture API (client; requires kbRenderDoc)
 #endif
+	kVerifyData   = 1 << 2, // verify required pack manifests in the resolved data directory and exit before normal startup
 };
 
 // Parsed once in ProcessMain before any subsystem starts.

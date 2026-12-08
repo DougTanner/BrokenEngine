@@ -59,7 +59,7 @@ static XMVECTOR XM_CALLCONV PopulateSunMoonDirection(shaders::GlobalLayout& rGlo
 	XMStoreFloat4(&rGlobalLayout.f4ModelSunMoonNormal, vecModelSunMoonNormal);
 
 	// Uniform-only sun-normal products folded here (both need the finished sun/moon normal): Terrain.frag's
-	// snow sun-normal tilt (fTerrainSnowBlend * normal) and Water.frag's skybox biased sun normal.
+	// snow sun-normal tilt (gTerrainSnowBlend * normal) and Water.frag's skybox biased sun normal.
 	XMStoreFloat4(&rGlobalLayout.f4TerrainSnowSunNormal, XMVectorScale(vecSunMoonNormal, gTerrainSnowBlend.mfCurrent));
 	float fSunBias = (1.0f - fNoonPercent) * gLightingWaterSkyboxSunBiasSunrise.mfCurrent + fNoonPercent * gLightingWaterSkyboxSunBiasNoon.mfCurrent;
 	XMVECTOR vecBiasedSunNormal = common::LerpDirection(vecSunMoonNormal, XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f), fSunBias / (1.0f + fSunBias));
@@ -534,7 +534,7 @@ static void PopulateTerrainParameters(shaders::GlobalLayout& rGlobalLayout, floa
 	// height/depth multiplier.
 	rGlobalLayout.fIslandAmbientOcclusion = fNoonPercent * gIslandAmbientOcclusion.mfCurrent;
 
-	// PopulateSunMoonDirection folds fTerrainSnowBlend into f4TerrainSnowSunNormal.
+	// PopulateSunMoonDirection folds gTerrainSnowBlend into f4TerrainSnowSunNormal.
 	rGlobalLayout.fTerrainSnowAmbientOcclusionExclusion = gTerrainSnowAmbientOcclusionExclusion.mfCurrent;
 	float fRenderFraming = engine::gpCamera->RenderFraming();
 	float fTerrainDetailNormalsMultiplier = engine::LerpAtHeight(fRenderFraming, gTerrainDetailNormalsMultiplier);
@@ -737,7 +737,7 @@ void RenderFrameGlobal(int64_t iCommandBuffer, std::chrono::duration<double> cur
 	float fSeaFloorElevation = gpIslandTerrain->mfSeaFloorElevation;
 	rGlobalLayout.fSeaFloorElevation = fSeaFloorElevation;
 	rGlobalLayout.fSeaFloorElevationInverse = 1.0f / fSeaFloorElevation;
-	// Zero-out line Terrain.vert uses to sink each island's submerged verts to the sea floor. Single source
+	// Threshold below which Terrain.vert sinks each island's submerged verts to the sea floor. Single source
 	// of truth = the same constant DataPacker bakes the valid-area hull / texture masking from.
 	rGlobalLayout.fUnderwaterMaskThreshold = common::kfUnderwaterMaskThresholdMeters;
 	float fHigh = 0.0f;

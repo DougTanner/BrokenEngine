@@ -19,6 +19,30 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-07 claude/134b5f15-dd4e-48a2-8ad1-5665009182bc — Size observation —
+  Engine/Data/Shaders/Water/Water.frag measures 6,648 bt-token-v1, over the
+  ~5,000 threshold; it was already over at Baseline, and the `water.` prefixes
+  made it slightly larger; splitting it into ShaderFunctions.h or a *Common.h
+  file is follow-up work
+- 2026-12-07 claude/7a73b731-747a-45c1-ad01-f1e90d7aa7fd — size observation —
+  Engine/Data/Shaders/Water/Water.frag is 6534 bt-token-v1, above the ~5000
+  threshold; this was already true before the change; splitting it via
+  ShaderFunctions.h or a Water *Common.h is follow-up work
+- 2026-12-07 agy/bbd09e02-9e89-46fe-8f59-a4e60e16bcd9 — Size observation:
+  Engine/Data/Shaders/Terrain/Terrain.frag is 5,610 bt-token-v1 (337 lines, over
+  ~5,000 threshold); splitting via ShaderFunctions.h/*Common.h is follow-up
+  work.
+- 2026-12-07 agy/bbd09e02-9e89-46fe-8f59-a4e60e16bcd9 — Size observation:
+  Engine/Data/Shaders/Water/Water.frag is 6,558 bt-token-v1 (392 lines, over
+  ~5,000 threshold); splitting via ShaderFunctions.h/*Common.h is follow-up
+  work.
+- 2026-12-07 agy/bbd09e02-9e89-46fe-8f59-a4e60e16bcd9 — Size observation:
+  Engine/Data/Shaders/ShaderGlobalLayout.h is 7,039 bt-token-v1 (424 lines,
+  dual-language shared header over ~5,000 threshold).
+- 2026-12-07 claude/76808dfb-cfc2-40af-94db-f0beb0b96ea1 — size observation —
+  Engine/Data/Shaders/ShaderGlobalLayout.h is 7039 bt-token-v1, over the ~5,000
+  shader threshold (existed before this change; splitting it is follow-up work,
+  not this change)
 - 2026-12-06 claude/8085c48e-cf1a-43a2-9de2-bfaaa4ec6150 — size observation —
   Engine/Data/Shaders/Terrain/Terrain.frag is 5615 bt-token-v1, over the ~5,000
   threshold; splitting it through ShaderFunctions.h or a Terrain *Common.h is

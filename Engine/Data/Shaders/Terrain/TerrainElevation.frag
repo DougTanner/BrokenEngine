@@ -35,7 +35,7 @@ void main()
 	if (fRaw < 0.0f)
 	{
 		float fT = clamp(fRaw * globalLayout.fSeaFloorElevationInverse, 0.0f, 1.0f);
-		fElevation = pow(fT, globalLayout.fWaterUnderseaCompressionInverse) * globalLayout.fSeaFloorElevation;
+		fElevation = pow(fT, globalLayout.water.fWaterUnderseaCompressionInverse) * globalLayout.fSeaFloorElevation;
 	}
 
 	// Separate unwarped shore distance (B) from crop-edge fade weight (A) before VK_BLEND_OP_MAX: B stays unwarped
@@ -46,11 +46,11 @@ void main()
 	vec2 f2CompositeMarginMeters = fwidth(f2InTexcoord) * f4InMisc.yz;
 	vec2 f2EdgeDistRaw = min(f2InTexcoord, 1.0f - f2InTexcoord) * f4InMisc.yz - 1.5f * f2SourceTexelMeters;
 	float fEdgeDistRaw = min(f2EdgeDistRaw.x, f2EdgeDistRaw.y);
-	float fCropEligibleShore = fEdgeDistRaw >= globalLayout.fWaterBeachCropFadeStart ? f2Sample.y : -globalLayout.fWaterBeachShoreSdfMax;
+	float fCropEligibleShore = fEdgeDistRaw >= globalLayout.water.fWaterBeachCropFadeStart ? f2Sample.y : -globalLayout.water.fWaterBeachShoreSdfMax;
 	vec2 f2EdgeDistFade = f2EdgeDistRaw - 2.0f * f2CompositeMarginMeters;
 	float fEdgeDistFade = min(f2EdgeDistFade.x, f2EdgeDistFade.y);
-	float fCropFade = smoothstep(0.0f, 4.0f, fEdgeDistFade - globalLayout.fWaterBeachCropFadeStart);
-	float fCropWeight = f2Sample.y > -globalLayout.fWaterBeachShoreSdfMax + 1.0e-3f ? fCropFade : 0.0f;
+	float fCropFade = smoothstep(0.0f, 4.0f, fEdgeDistFade - globalLayout.water.fWaterBeachCropFadeStart);
+	float fCropWeight = f2Sample.y > -globalLayout.water.fWaterBeachShoreSdfMax + 1.0e-3f ? fCropFade : 0.0f;
 
 	f4OutElevation = vec4(fElevation, f2Sample.y, fCropEligibleShore, fCropWeight);
 }

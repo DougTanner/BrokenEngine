@@ -429,13 +429,33 @@ static void SortAndCheckDuplicateExportJobs(ExportJobList<T>& rExportJobs)
 }
 
 template <IsExportJob T>
-static std::vector<diagnostic::ExportFailure> WriteTemporaryExportFiles(const std::filesystem::path& rTemporaryManifestFile, const std::filesystem::path& rTemporaryPackFile, ExportJobList<T>& rExportJobs, DataPackerRunSummary& rRunSummary)
+static int64_t ExpectedManifestVersion()
+{
+	if constexpr (std::is_same_v<T, ExportIsland>)
+	{
+		return common::ExpectedIslandManifestVersion();
+	}
+	else if constexpr (std::is_same_v<T, ExportShader>)
+	{
+		std::filesystem::path shaderGlobalLayoutPath = gpFileManager->mpInputDirectories[0] / "Shaders" / "ShaderGlobalLayout.h";
+		std::vector<std::byte> bytes = common::ReadEntireFile(shaderGlobalLayoutPath);
+		std::string_view content(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+		return common::ExpectedShaderManifestVersion(common::HashLfNormalizedText(content));
+	}
+	else
+	{
+		return common::DataHeader::kiVersion;
+	}
+}
+
+template <IsExportJob T>
+static std::vector<diagnostic::ExportFailure> WriteTemporaryExportFiles(const std::filesystem::path& rTemporaryManifestFile, const std::filesystem::path& rTemporaryPackFile, ExportJobList<T>& rExportJobs, int64_t iExpectedVersion, DataPackerRunSummary& rRunSummary)
 {
 	std::fstream temporaryManifestFileStream(rTemporaryManifestFile, std::ios::out | std::ios::binary);
 
 	common::DataHeader dataHeader {};
 	dataHeader.iMagic = common::DataHeader::kiMagic;
-	dataHeader.iVersion = common::DataHeader::kiVersion;
+	dataHeader.iVersion = iExpectedVersion;
 	dataHeader.iChunkCount = std::ssize(rExportJobs);
 	temporaryManifestFileStream.write(reinterpret_cast<char*>(&dataHeader), sizeof(dataHeader));
 	common::AlignOutputStream(temporaryManifestFileStream);
@@ -488,7 +508,7 @@ static std::vector<diagnostic::ExportFailure> WriteTemporaryExportFiles(const st
 }
 
 template <IsExportJob T>
-static std::expected<bool, FileManager::EnsureLocalResult> RunDirtyExport(const std::filesystem::path& rManifestFile, const std::filesystem::path& rPackFile, const std::filesystem::path& rHeaderFile, ExportJobList<T>& rExportJobs, DataPackerRunSummary& rRunSummary)
+static std::expected<bool, FileManager::EnsureLocalResult> RunDirtyExport(const std::filesystem::path& rManifestFile, const std::filesystem::path& rPackFile, const std::filesystem::path& rHeaderFile, ExportJobList<T>& rExportJobs, int64_t iExpectedVersion, DataPackerRunSummary& rRunSummary)
 {
 	FileManager::EnsureLocalResult eResult = gpFileManager->EnsureLocal(FileManager::OutputRoot::kData);
 	if (eResult == FileManager::EnsureLocalResult::kCancelled || eResult == FileManager::EnsureLocalResult::kFailed)
@@ -521,7 +541,7 @@ static std::expected<bool, FileManager::EnsureLocalResult> RunDirtyExport(const 
 	temporaryHeaderFile /= T::kName;
 	temporaryHeaderFile += ".h.tmp";
 
-	std::vector<diagnostic::ExportFailure> failures = WriteTemporaryExportFiles(temporaryManifestFile, temporaryPackFile, rExportJobs, rRunSummary);
+	std::vector<diagnostic::ExportFailure> failures = WriteTemporaryExportFiles(temporaryManifestFile, temporaryPackFile, rExportJobs, iExpectedVersion, rRunSummary);
 
 	bool bFailed = !failures.empty();
 	if (bFailed)
@@ -567,9 +587,11 @@ std::expected<bool, FileManager::EnsureLocalResult> RunExportJobs(DataPackerRunS
 	manifestFile += ".manifest";
 	bDirty |= !std::filesystem::exists(manifestFile);
 
+	int64_t iExpectedVersion = ExpectedManifestVersion<T>();
+
 	std::vector<common::ChunkLocation> manifestChunkLocations;
-	// A lone kiVersion bump must re-export everything — the engine rejects a stale-version manifest at startup and there is no recovery CLI
-	if (!bDirty && common::ReadManifestChunkTable(manifestFile, manifestChunkLocations) != nullptr)
+	// A lone version or contract bump must re-export the type — the engine rejects a stale-version manifest at startup and there is no recovery CLI
+	if (!bDirty && common::ReadManifestChunkTable(manifestFile, manifestChunkLocations, iExpectedVersion) != nullptr)
 	{
 		bDirty = true;
 	}
@@ -597,7 +619,7 @@ std::expected<bool, FileManager::EnsureLocalResult> RunExportJobs(DataPackerRunS
 		return true;
 	}
 
-	return RunDirtyExport(manifestFile, packFile, headerFile, exportJobs, rRunSummary);
+	return RunDirtyExport(manifestFile, packFile, headerFile, exportJobs, iExpectedVersion, rRunSummary);
 }
 
 template <typename... TS>

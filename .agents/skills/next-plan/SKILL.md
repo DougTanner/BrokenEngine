@@ -1,7 +1,14 @@
 ---
 name: next-plan
-description: Validates and deterministically claims one Git-backed executable Plan through WorktreeCli, resolves it against current code, presents the `/plan-alternatives` candidates before the Plan reviews, and presents the execution card's summary, the Plan review changes, and unresolved decisions for implementation approval. Use only when the latest user request explicitly asks to execute `/next-plan` or `$next-plan` and claim a Plan.
-disable-model-invocation: true
+description: >-
+  Validates and deterministically claims one Git-backed executable Plan through
+  WorktreeCli, resolves it against current code, presents the
+  `/plan-alternatives` candidates before the Plan reviews, and presents the
+  execution card's summary, the Plan review changes, and unresolved decisions
+  for implementation approval. Use only when the latest user request explicitly
+  asks to execute `/next-plan` or `$next-plan` and claim a Plan, or when the
+  Change Workflow starts a follow-up Plan the user asked before landing to run
+  now.
 argument-hint: "[tier1 | tier2 | tier3 | Documents/Plans/... | Projects/<Project>/Documents/Plans/... | partial pattern]"
 allowed-tools: [Read, Write, Grep, Glob, Agent, Edit, PowerShell, Skill, AskUserQuestion]
 ---
@@ -17,8 +24,9 @@ which owns the cross-skill stage order.
 ## When to use
 
 Only when the latest user request explicitly asks to execute `/next-plan` or
-`$next-plan` and claim a Plan. An audit, inspection, explanation, or quoted
-mention of either name does not invoke this skill.
+`$next-plan` and claim a Plan, or when change-workflow.md Step 8 Leftovers
+starts one. An audit, inspection, explanation, or quoted mention of either name
+does not invoke this skill.
 
 ## Inputs
 
@@ -50,44 +58,35 @@ The `argument-hint` value selects the Plan:
    Its only write is fetching session private project clones, and it reports a
    bounded point-in-time projection — widen with `-Top <n>` only when a
    decision needs more. Done when the requested listing is shown.
-3. Claim that selection as its own shell call, in the root AGENTS.md canonical
-   invocation form — bare:
+3. Claim the selection as its own shell call in the canonical invocation
+   form — bare:
 `pwsh -NoProfile -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1`
-   or, for `tierN`, with `-Tier N` appended, or with the requested normalized
-   path or partial pattern quoted after `-Plan`, for example:
+   or with `-Tier N` for `tierN`, or any other argument quoted after `-Plan`:
 `pwsh -NoProfile -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1 -Plan 'Documents/Plans/example.md'`
-   Route targeted `agentCliLock` to
-   [claim-exceptions.md](references/claim-exceptions.md#agent-cli-override)
-   before `nextAction`; read any other non-`prepare` result via
-   [claim-results.md](references/claim-results.md) `## nextAction` (`prepare`
-   needs no read).
-   Done when the result reports `nextAction: prepare`.
+   Give every claim call the host's maximum timeout, at least 600000 ms if
+   none; it waits up to `$landingWaitBudgetMs` for a landing.
+   Route targeted `agentCliLock` first to
+   [claim-exceptions.md](references/claim-exceptions.md#agent-cli-override),
+   and any other non-`prepare` result to
+   [claim-results.md](references/claim-results.md) `## nextAction`.
+   Done when `nextAction` is `prepare`.
 4. Dispatch one preparation `planner` to verify the Plan against current code.
 
    Pass `Skill: /prepare-change`, `mode: claimed-plan`, `Return:` by citation,
    and [prepare-change/SKILL.md](../prepare-change/SKILL.md) `## Inputs` in the
    [subagent-reporting.md](../../references/subagent-reporting.md)
-   `## Task brief` form, bounded per `subagent-reporting.md`
-   `## Pre-dispatch inventory and bounded reading`, reading only those sections
-   and, when any claim result of this run carried `sync`,
+   `## Task brief` form, following `subagent-reporting.md`
+   `## Pre-dispatch inventory and bounded reading`; when any claim result of
+   this run carried `sync`, apply
    [claim-results.md](references/claim-results.md)
-   `## Session baseline and the sync object` (to its first `###`).
+   `## Session baseline and the sync object`.
 
    The Plan is immutable; current code wins. Delegations treat Plan/card claims
    as hypotheses and report contradictions per `/prepare-change` `Verification`.
 
-   On `Status: BLOCKED` with unconfirmed root cause in `Residuals`:
-
-   - dispatch one `implementer` for `/external-diagnose-bug` citing baseline and
-     unread `claim.sections` investigation ranges (`Documents/Plans/AGENTS.md`
-     `## Plan files`);
-   - route a proven root cause to a fresh `/prepare-change`
-     (`mode: claimed-plan`) `planner` whose `subagent-handoff.md`
-     `## Continuation capsule` carries inline only `Root cause` and
-     `Reproducing signal` (`/external-diagnose-bug` `## Handoff`) plus
-     `Diagnosis evidence`/`Evidence` references; its handoff feeds this step;
-   - else follow the retained-claim blocker route in `claim-results.md`
-     `## nextAction`.
+   On `Status: BLOCKED` with unconfirmed root cause in `Residuals`, follow
+   [claim-exceptions.md](references/claim-exceptions.md)
+   `## Unconfirmed root cause`.
 
    Before step 5, run `/plan-alternatives` once per run when triggered per
    `change-workflow.md` `#### Step 2 — Prepare and explore alternatives` and
@@ -115,27 +114,10 @@ The `argument-hint` value selects the Plan:
    `plan claim-next` can release this session's claim, and a bare run would then
    claim a different Plan the user never confirmed.
 
-   On a `claim.plan-moved` result, main asks the user whether to claim
-   `moved.to`; a yes reruns step 3's claim with `-Plan '<moved.to>'`, from then
-   on the claimed Plan path, and continues this step; a no ends the run per
-   [claim-results.md](references/claim-results.md) `## nextAction` for an
-   authoritative result that explicitly reports no claim is held.
-
-   Find the sync range by reading only
-   [claim-results.md](references/claim-results.md) `## Final-refresh sync brief`
-   and `## Session baseline and the sync object` (to its first `###`), applying
-   both; when a range exists, never list or read it, and dispatch one
-   `researcher` on that brief.
-
-   When any row of that `researcher`'s handoff reports a touch, return to step
-   4, rerun the affected Plan review checks in step 5, and repeat this final
-   refresh before approval; reuse review evidence whose inputs did not change.
-
-   Until step 8 starts, main repeats this final refresh for a primary advance
-   it learns of after it, and the two paragraphs above apply to that refresh's
-   sync range; once step 8 starts, the step script's sync row takes an advance
-   before each review round, and `/finalize-changes` reconciles one after the
-   last round at landing.
+   Handle `claim.plan-moved`, any `sync` range, and any later primary advance
+   before step 8 per [claim-results.md](references/claim-results.md)
+   `## Final-refresh sync brief` and `## Session baseline and the sync object`
+   (to its first `###`).
 
    Done when the claim result reports the held claim and either this step has
    no sync range or no row reports a touch.
@@ -248,12 +230,7 @@ names the card-update `Required sections` in
 dispatches from that handoff's `Slices`. Main does not read or edit the card or
 the snapshot for this update. A yes to step 4's split question, including one
 accepted as its recommendation, defers stages 2 to M per
-[claim-exceptions.md](references/claim-exceptions.md) `## Deferral`; the
-preparation `planner` that records the yes — that approval-update worker, or
-the preparation `planner` of the Tier-3 grill round that carries the yes — also
-marks each card acceptance check and citation rewrite of stages 2 to M deferred
-to its stage's Plan, never deleting it, and names those stages in the card's
-`Out of scope`.
+[claim-exceptions.md](references/claim-exceptions.md) `## Deferral`.
 
 ### IMPORTANT: Session-complete marker
 
@@ -261,12 +238,14 @@ The user decides on this line alone that the run is over, so it must be
 unambiguous. When, and only when, the `/finalize-changes` handoff carries its
 `SESSION COMPLETE` line and satisfies
 [`/finalize-changes`](../finalize-changes/SKILL.md#handoff) `## Handoff`
-(including its `### Post-landing AgentTools promotion` gate when triggered),
-main's final message of that turn ends with the bare line `SESSION COMPLETE`
-followed by the bare last line `/reset-worktree?` (order: `/reset-worktree`
-`## When to use`), and asks the user nothing else. Every other ending —
-retained claim, blocker, refused approval, deferral, unknown claim state, or
-work still to land — prints neither line.
+(including
+[Post-landing AgentTools promotion](../finalize-changes/references/agenttools.md#post-landing-agenttools-promotion)
+when triggered), main's final message of that turn ends with the bare line
+`SESSION COMPLETE` followed by the bare last line `/reset-worktree?` (order:
+`/reset-worktree` `## When to use`), and asks the user nothing else, unless
+change-workflow.md Step 8 Leftovers starts a follow-up Plan instead. Every
+other ending — retained claim, blocker, refused approval, deferral, unknown
+claim state, or work still to land — prints neither line.
 
 ## Rules
 
@@ -301,7 +280,7 @@ work still to land — prints neither line.
   listing, and claim-exit result is read.
 - [references/claim-exceptions.md](references/claim-exceptions.md) — rare claim
   branches (deferrals, retained resume, takeover, agent CLI override, landing
-  changes).
+  changes, unconfirmed root cause).
 - [`../prepare-change/SKILL.md`](../prepare-change/SKILL.md) — the step-4
   preparation `planner` contract (`mode: claimed-plan`).
 - [references/tier3-workflow.md](references/tier3-workflow.md) — the additional

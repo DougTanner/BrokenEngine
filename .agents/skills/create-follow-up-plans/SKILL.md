@@ -29,10 +29,10 @@ given tracked scheduler metadata as `Documents/Plans/AGENTS.md`
 - A key of `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md`
   reaches its third row.
 - Standing landing confirmation
-  ([`../finalize-changes/SKILL.md`](../finalize-changes/SKILL.md)
-  `### Landing recovery`) needs a follow-up Plan, `/save-plan` needs a
-  companion Plan for saved-file gaps bare `/next-plan` will not pick up, or
-  under [`change-workflow.md`](../../references/change-workflow.md) Review and
+  ([`landing-recovery.md`](../finalize-changes/references/landing-recovery.md))
+  needs a follow-up Plan, `/save-plan` needs a companion Plan for saved-file
+  gaps bare `/next-plan` will not pick up, or under
+  [`change-workflow.md`](../../references/change-workflow.md) Review and
   resolve correctness main accepts a separable deferral or a back-out whose
   removal has been verified.
 - Not for these proposals, which the worker rejects, stating why:
@@ -76,11 +76,10 @@ the deleted key.
 duplicate proposal (Plan path, disposition — created, extended, or mapped
 unchanged — and the original criterion when applicable), each Plan's metadata
 `tier` (a created Plan's from the writer result, an extended Plan's as its
-validated marker carries it), trigger, and dependency paths, validation
-verdicts (`plan validate` and content-check confirmations, e.g., retained fixed
-decisions, plus newly found supporting facts), and verification/finalization
-route. `Residuals` names unrecorded items, conflicts, or blockers with reason,
-or `none`.
+validated marker carries it), trigger, and dependency paths, machine-checked
+validation verdicts (`plan validate` and the worker's static-checks
+`line-length` pass), and verification/finalization route. `Residuals` names
+unrecorded items, conflicts, or blockers with reason, or `none`.
 
 ## References
 

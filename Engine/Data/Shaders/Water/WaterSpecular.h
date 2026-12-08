@@ -46,11 +46,11 @@ WaterSpecularResult ComposeWaterSpecular(WaterNormalSamplingResult normalResult,
 	result.f3SkyboxColor = textureLod(skyboxSampler, -reflect(f3ToEyeNormalOne, f3SkyboxWaveNormal), mainLayout.fLightingWaterSkyboxLevelOfDetail).xyz;
 	result.f3SkyboxColorSun = result.f3SkyboxColor * f3SunOrMoon;
 
-	result.fReflectionTerrainMultiplier = clamp(-fTerrainElevation * globalLayout.fWaterDepthReflectionFeatherInverse, 0.0f, 1.0f);
+	result.fReflectionTerrainMultiplier = clamp(-fTerrainElevation * globalLayout.water.fWaterDepthReflectionFeatherInverse, 0.0f, 1.0f);
 	// f4WaterBiasedSunNormal = normalize((0,0,fLightingWaterSkyboxSunBias) + f4SunMoonNormal), folded CPU-side.
 	vec3 f3BiasedSunNormal = globalLayout.f4WaterBiasedSunNormal.xyz;
 
-	float fBeachBlend = fBeachShoreArea * (1.0f - clamp(-fTerrainElevation * globalLayout.fWaterBreakEndDepthInverse, 0.0f, 1.0f));
+	float fBeachBlend = fBeachShoreArea * (1.0f - clamp(-fTerrainElevation * globalLayout.water.fWaterBreakEndDepthInverse, 0.0f, 1.0f));
 	float fIntensityOne = globalLayout.fLightingWaterSkyboxOne * (1.0f - fBeachBlend * mainLayout.fLightingWaterSkyboxOneBeachReduction);
 	float fPowerOne = mainLayout.fLightingWaterSkyboxOnePower;
 	float fIntensityTwo = mainLayout.fLightingWaterSkyboxTwo * (1.0f - fBeachBlend * mainLayout.fLightingWaterSkyboxTwoBeachReduction);
@@ -88,7 +88,7 @@ WaterSpecularResult ComposeWaterSpecular(WaterNormalSamplingResult normalResult,
 			WaterNormalSamplingResult sampleNormalResult = WaterNormalSamplingResult(vec3(0.0f, 0.0f, 1.0f));
 			if (fMediumNormalBlend < 1.0f)
 			{
-				sampleNormalResult = SampleWaterNormals(f2SamplePosition, f2InitialDx, f2InitialDy, pWaterNormalPatchTriangles, globalLayout.iWaterNormalExtraSamplePatchBlend != 0);
+				sampleNormalResult = SampleWaterNormals(f2SamplePosition, f2InitialDx, f2InitialDy, pWaterNormalPatchTriangles, globalLayout.water.iWaterNormalExtraSamplePatchBlend != 0);
 			}
 			vec3 f3SampleToEyeNormal = normalize(vec3(-f2SamplePosition, mainLayout.f4WaterEyePosition.z));
 			f3SampleToEyeNormal = normalize(mix(f3SampleToEyeNormal, vec3(0.0f, 0.0f, 1.0f), globalLayout.fLightingWaterSkyboxOneNormalSoften));

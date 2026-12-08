@@ -744,32 +744,204 @@ function Split-AgentHarnessSession([string] $Session) {
 	return [pscustomobject]@{ label = $Session; pid = $null; processStartUtc = $null }
 }
 
-# Claim scripts and AgentHarness lock claims running for a worktree, read from their command lines. The
-# caller and its ancestors are left out, because the shell that started the caller can carry the same
-# command line.
+# Splits a Windows command line into unquoted tokens with each token's end offset in CommandLine.
+function Split-AgentCommandLineTokens([string] $CommandLine) {
+	$tokens = [Collections.Generic.List[object]]::new()
+	$len = $CommandLine.Length
+	$i = 0
+	while ($i -lt $len) {
+		while ($i -lt $len -and [char]::IsWhiteSpace($CommandLine[$i])) { $i++ }
+		if ($i -ge $len) { break }
+		$sb = [Text.StringBuilder]::new()
+		while ($i -lt $len -and -not [char]::IsWhiteSpace($CommandLine[$i])) {
+			$ch = $CommandLine[$i]
+			if ($ch -eq '"' -or $ch -eq '''') {
+				$quote = $ch
+				$i++
+				while ($i -lt $len) {
+					if ($CommandLine[$i] -eq $quote) {
+						if (($i + 1) -lt $len -and $CommandLine[$i + 1] -eq $quote) {
+							[void]$sb.Append($quote)
+							$i += 2
+						}
+						else { $i++; break }
+					}
+					else { [void]$sb.Append($CommandLine[$i]); $i++ }
+				}
+			}
+			else { [void]$sb.Append($ch); $i++ }
+		}
+		$tokens.Add([pscustomobject]@{ Value = $sb.ToString(); EndIndex = $i })
+	}
+	return $tokens
+}
+
+# Claim scripts (pwsh/powershell -File ...Invoke-HarnessClaim.ps1) running for a worktree, read from
+# their command lines. The caller and its ancestors are left out.
 function Get-AgentHarnessClaimProcesses([string] $RepositoryRoot) {
 	$root = Get-AgentCanonicalPath $RepositoryRoot
 	$callers = @()
 	for ($process = Get-Process -Id $PID; $null -ne $process; $process = $process.Parent) { $callers += $process.Id }
-	$value = '\s+(?:"([^"]*)"|''((?:[^'']|'''')*)''|(\S+))'
+	$value = '\s+(?:"(?<dq>[^"]*)"|''(?<sq>(?:[^'']|'''')*)''|(?<bare>\S+))'
 	$claims = @()
-	foreach ($candidate in @(Get-CimInstance Win32_Process -Filter ("CommandLine LIKE '%Invoke-HarnessClaim.ps1%' OR " +
-		"(Name = 'AgentHarness.exe' AND CommandLine LIKE '% lock claim %')"))) {
+	foreach ($candidate in @(Get-CimInstance Win32_Process -Filter ("(Name = 'pwsh.exe' OR Name = 'powershell.exe') AND " +
+		"CommandLine LIKE '%Invoke-HarnessClaim.ps1%'"))) {
 		if ($callers -contains [int]$candidate.ProcessId) { continue }
-		$rootMatch = [regex]::Match([string]$candidate.CommandLine, "(?i)\s-{1,2}(?:RepositoryRoot|worktree)$value")
-		$sessionMatch = [regex]::Match([string]$candidate.CommandLine, "(?i)\s-{1,2}Session$value")
+		$cmdLine = [string]$candidate.CommandLine
+		$tokens = Split-AgentCommandLineTokens $cmdLine
+		$tail = $null
+		for ($t = 1; $t -lt $tokens.Count; $t++) {
+			$tok = $tokens[$t].Value
+			if (-not $tok.StartsWith('-', [StringComparison]::Ordinal) -or $tok.StartsWith('--', [StringComparison]::Ordinal)) { break }
+			$colon = $tok.IndexOf(':')
+			$hasInlineValue = $colon -ge 0
+			$switchName = if ($hasInlineValue) { $tok.Substring(1, $colon - 1) } else { $tok.Substring(1) }
+			$switchName = $switchName.ToLowerInvariant()
+			if ($switchName -cmatch '^f(?:i(?:le?)?)?$') {
+				if ($hasInlineValue) {
+					$scriptPath = $tok.Substring($colon + 1)
+					$scriptEnd = $tokens[$t].EndIndex
+				}
+				elseif (($t + 1) -lt $tokens.Count) {
+					$scriptPath = $tokens[$t + 1].Value
+					$scriptEnd = $tokens[$t + 1].EndIndex
+				}
+				else { break }
+				if ([regex]::IsMatch($scriptPath, '(?i)(?:^|[\\/])Invoke-HarnessClaim\.ps1$')) {
+					$tail = $cmdLine.Substring($scriptEnd)
+				}
+				break
+			}
+			if ($switchName.Length -gt 0 -and (
+				'command'.StartsWith($switchName, [StringComparison]::Ordinal) -or
+				'commandwithargs'.StartsWith($switchName, [StringComparison]::Ordinal) -or
+				$switchName -ceq 'cwa' -or
+				'encodedcommand'.StartsWith($switchName, [StringComparison]::Ordinal) -or
+				$switchName -ceq 'ec')) {
+				break
+			}
+			if (-not $hasInlineValue -and
+				$switchName -cmatch '^(?:ep|ex[a-z]*|w|wi[a-z]*|wd|wo[a-z]*|cf|conf[a-z]*|cu[a-z]*|se[a-z]*|if|inp[a-z]*|o|of|ou[a-z]*|ps[a-z]*|v[a-z]*)$') {
+				$t++
+			}
+		}
+		if ($null -eq $tail) { continue }
+		$rootMatch = [regex]::Match($tail, "(?i)(?:^|\s)-RepositoryRoot$value")
+		$sessionMatch = [regex]::Match($tail, "(?i)(?:^|\s)-Session$value")
 		if (-not $rootMatch.Success -or -not $sessionMatch.Success) { continue }
-		$claimRoot = @($rootMatch.Groups | Select-Object -Skip 1 | Where-Object Success)[0].Value -replace "''", "'"
-		$claimSession = @($sessionMatch.Groups | Select-Object -Skip 1 | Where-Object Success)[0].Value -replace "''", "'"
+		$claimRoot = if ($rootMatch.Groups['sq'].Success) { $rootMatch.Groups['sq'].Value -replace "''", "'" }
+			elseif ($rootMatch.Groups['dq'].Success) { $rootMatch.Groups['dq'].Value }
+			else { $rootMatch.Groups['bare'].Value }
+		$claimSession = if ($sessionMatch.Groups['sq'].Success) { $sessionMatch.Groups['sq'].Value -replace "''", "'" }
+			elseif ($sessionMatch.Groups['dq'].Success) { $sessionMatch.Groups['dq'].Value }
+			else { $sessionMatch.Groups['bare'].Value }
 		if (-not [IO.Path]::IsPathFullyQualified($claimRoot) -or
 			-not [string]::Equals((Get-AgentCanonicalPath $claimRoot), $root, [StringComparison]::OrdinalIgnoreCase)) { continue }
+		$startTimeUtc = if ($candidate.CreationDate -is [datetime]) { $candidate.CreationDate.ToUniversalTime() } else { $null }
 		$claims += [pscustomobject]@{
 			ProcessId = [int]$candidate.ProcessId
-			Name = [string]$candidate.Name
 			Label = (Split-AgentHarnessSession $claimSession).label
+			StartTimeUtc = $startTimeUtc
 		}
 	}
 	return $claims
+}
+
+# Stops orphaned Invoke-HarnessClaim.ps1 processes for RepositoryRoot (excluding normal-launch and
+# claims under another live agent CLI), verifying each handle-held process StartTime before Kill().
+function Stop-AgentHarnessOrphanClaimProcesses {
+	param(
+		[Parameter(Mandatory)][string] $RepositoryRoot,
+		[AllowEmptyString()][AllowNull()][string] $OwnAgentCli = $null,
+		[Parameter(Mandatory)][ValidateNotNullOrEmpty()][string[]] $ClientNames
+	)
+	$stopped = @()
+	foreach ($candidate in @(Get-AgentHarnessClaimProcesses $RepositoryRoot)) {
+		if ($candidate.Label -ieq 'normal-launch') { continue }
+		if ($null -eq $candidate.StartTimeUtc) { continue }
+		$candidateCli = $null
+		try { $candidateCli = Get-AgentCliAncestor $candidate.ProcessId $ClientNames }
+		catch { continue }
+		if ($null -ne $candidateCli -and $candidateCli -cne $OwnAgentCli) { continue }
+		$proc = Get-Process -Id $candidate.ProcessId -ErrorAction SilentlyContinue
+		if ($null -eq $proc) { continue }
+		try {
+			# Open the handle before comparing StartTime so the OS cannot reuse the PID before Kill().
+			[void]$proc.Handle
+			if ($proc.HasExited) { continue }
+			if ([Math]::Abs(($proc.StartTime.ToUniversalTime() - $candidate.StartTimeUtc).Ticks) -ge 10) { continue }
+			$proc.Kill()
+			$proc.WaitForExit()
+			$stopped += [pscustomobject]@{
+				ProcessId = $candidate.ProcessId
+				Label = $candidate.Label
+			}
+		}
+		catch { continue }
+		finally {
+			$proc.Dispose()
+		}
+	}
+	return $stopped
+}
+
+# Classifies a release-only recovery lock-status result into 'recover', 'early-exit', or 'error'.
+function Resolve-AgentHarnessRecoveryHolder {
+	param(
+		[Parameter(Mandatory)][string] $RepositoryRoot,
+		[Parameter(Mandatory)][int] $LockStatusExitCode,
+		[AllowEmptyString()][AllowNull()][string] $LockStatusStdout = '',
+		[AllowEmptyString()][AllowNull()][string] $OwnAgentCli = $null
+	)
+	if ($LockStatusExitCode -eq 2) {
+		return [pscustomobject]@{ Status = 'early-exit'; Owner = $null; Reason = 'Lock is not held (lock status exit 2).' }
+	}
+	if ($LockStatusExitCode -ne 0) {
+		return [pscustomobject]@{ Status = 'error'; Owner = $null; Reason = "lock status failed with exit $LockStatusExitCode." }
+	}
+	if ([string]::IsNullOrWhiteSpace($LockStatusStdout)) {
+		return [pscustomobject]@{ Status = 'error'; Owner = $null; Reason = 'lock status produced empty stdout.' }
+	}
+	$record = $null
+	try { $record = $LockStatusStdout | ConvertFrom-Json -ErrorAction Stop }
+	catch {
+		return [pscustomobject]@{ Status = 'error'; Owner = $null; Reason = "lock status JSON could not be parsed: $($_.Exception.Message)" }
+	}
+	if ($null -eq $record -or -not ($record -is [pscustomobject])) {
+		return [pscustomobject]@{ Status = 'error'; Owner = $null; Reason = 'lock status JSON was not an object.' }
+	}
+	$ownerProp = $record.PSObject.Properties['owner']
+	$owner = if ($null -ne $ownerProp -and $null -ne $ownerProp.Value) { [string]$ownerProp.Value } else { '' }
+	if ([string]::IsNullOrWhiteSpace($owner)) {
+		return [pscustomobject]@{ Status = 'error'; Owner = $null; Reason = 'Held lock record has a missing or empty owner field.' }
+	}
+	$worktreeProp = $record.PSObject.Properties['worktree']
+	$recordWorktree = if ($null -ne $worktreeProp -and $null -ne $worktreeProp.Value) { [string]$worktreeProp.Value } else { '' }
+	$expectedRoot = Get-AgentCanonicalPath $RepositoryRoot
+	if (-not [IO.Path]::IsPathFullyQualified($recordWorktree) -or
+		-not [string]::Equals((Get-AgentCanonicalPath $recordWorktree), $expectedRoot, [StringComparison]::OrdinalIgnoreCase)) {
+		return [pscustomobject]@{ Status = 'early-exit'; Owner = $null; Reason = "Lock holder belongs to another worktree ('$recordWorktree')." }
+	}
+	$sessionProp = $record.PSObject.Properties['session']
+	$recordSession = if ($null -ne $sessionProp -and $null -ne $sessionProp.Value) { [string]$sessionProp.Value } else { '' }
+	$holder = Split-AgentHarnessSession $recordSession
+	if ($holder.label -ieq 'normal-launch') {
+		return [pscustomobject]@{ Status = 'early-exit'; Owner = $null; Reason = "Lock holder is a normal-launch session ('$recordSession')." }
+	}
+	if ($null -ne $holder.pid) {
+		$holderCli = "$($holder.pid)|$($holder.processStartUtc)"
+		if ($holderCli -cne $OwnAgentCli) {
+			try {
+				if (Test-AgentClaimProcessLive $holder) {
+					return [pscustomobject]@{ Status = 'early-exit'; Owner = $null; Reason = "Lock holder belongs to another live agent CLI ($holderCli)." }
+				}
+			}
+			catch {
+				return [pscustomobject]@{ Status = 'error'; Owner = $null; Reason = "Could not verify lock holder CLI liveness ($holderCli): $($_.Exception.Message)" }
+			}
+		}
+	}
+	return [pscustomobject]@{ Status = 'recover'; Owner = $owner; Reason = $null }
 }
 
 # Opens the named mutex only to test that it exists, never creating or waiting on it. Access denied
@@ -787,4 +959,4 @@ function Test-AgentNamedMutexExists([string] $Name) {
 # The single-instance mutex key Projects/ModelViewer/Source/Main.cpp creates, shared with the Sandbox client.
 function Get-AgentModelViewerMutexName { return 'Broken Engine Sandbox' }
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Test-AgentNamedMutexExists, Get-AgentModelViewerMutexName
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Get-AgentModelViewerMutexName

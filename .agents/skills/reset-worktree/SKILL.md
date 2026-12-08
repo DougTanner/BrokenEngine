@@ -28,8 +28,12 @@ the primary tip and rerunning the setup session creation runs.
 
 ## Steps
 
-1. From the session worktree root, run the reset script in the background and
-   await its completion. Done when the script has exited.
+1. From the session worktree root, run the reset script in the foreground,
+   giving the call the maximum available execution timeout, or at least
+   600000 ms on a host with no maximum. Done when the script has exited: for
+   a call the host moves to the background, only at that task's completion
+   notification, or after one read of the task's output made after that
+   notification; step 2 reports from that exit code and output.
 
    ```powershell
    pwsh -NoProfile -NonInteractive -File .agents/skills/reset-worktree/scripts/Reset-AgentWorktree.ps1

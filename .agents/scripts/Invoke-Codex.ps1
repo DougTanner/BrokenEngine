@@ -56,13 +56,15 @@
 
 	Exit codes (launch and -Wait calls; -ListRoutes and -CheckModels below): 0 for every wait whatever
 	its status; 126 if an inherited OPENAI_API_KEY is refused, 127 if the codex CLI is not found, 1 for
-	an unrouted -Skill/-Mode or any other script error. None of these retry. When the codex CLI itself
-	exits non-zero, or when the detached run ends without publishing a result, the failed receipt's reason
-	carries the last `ERROR:` stderr line (falling back to the last non-empty stderr line) capped at 200
-	characters, with the full stderr retained as <runId>.stderr.txt beside the run records; when stderr
-	is empty it stays `codex exited <n>` or `detached run ended without publishing a result; exit code
-	unavailable`. How the caller reports a non-zero exit or a failed or malformed status is
-	`.agents/references/codex-bridge.md`, `## Rules`.
+	an unrouted -Skill/-Mode, a launch brief (the -PromptFile bytes, or the -SharedPromptFile join)
+	whose first non-blank line does not start with `Role:` or that has no line starting with
+	`Governing paths:`, or any other script error. None of these retry. When the codex CLI itself
+	exits non-zero, or when the detached run ends without publishing a result, the failed receipt's
+	reason carries the last `ERROR:` stderr line (falling back to the last non-empty stderr line)
+	capped at 200 characters, with the full stderr retained as <runId>.stderr.txt beside the run
+	records; when stderr is empty it stays `codex exited <n>` or `detached run ended without
+	publishing a result; exit code unavailable`. How the caller reports a non-zero exit or a failed or
+	malformed status is `.agents/references/codex-bridge.md`, `## Rules`.
 
 	-ListRoutes prints one `<skill>[:<mode>]` line per $routes entry sorted ordinally and
 	exits 0 in any environment.
@@ -1126,6 +1128,21 @@ if ($PSCmdlet.ParameterSetName -ceq 'Launch')
 		Write-Error $_.Exception.Message -ErrorAction Continue
 		exit 1
 	}
+	$promptBytes = [System.IO.File]::ReadAllBytes($absolutePrompt)
+	if (-not [string]::IsNullOrEmpty($SharedPromptFile))
+	{
+		# Joined once here so the detached run, its retry included, reads one unchanged prompt file.
+		$sharedBytes = [System.IO.File]::ReadAllBytes([System.IO.Path]::GetFullPath($SharedPromptFile))
+		$promptBytes = [byte[]] ($sharedBytes + [byte[]] (10, 10) + $promptBytes)
+	}
+	# Checked as sent, so with a shared file its first line, not the prompt file's, must be the `Role:` line.
+	$briefLines = [System.Text.Encoding]::UTF8.GetString($promptBytes) -split '\r?\n'
+	$firstText = $briefLines | Where-Object { $_.Trim() -ne '' } | Select-Object -First 1
+	if (-not ($firstText -like 'Role:*') -or -not ($briefLines -like 'Governing paths:*'))
+	{
+		Write-Error 'refusing a launch brief whose first non-blank line does not start with Role: or that has no line starting with Governing paths:' -ErrorAction Continue
+		exit 1
+	}
 	$runId = [guid]::NewGuid().ToString('N')
 	$detachedPrompt = Join-Path $temporaryDirectory "broken-engine-codex-run-$runId.prompt.md"
 
@@ -1140,17 +1157,7 @@ if ($PSCmdlet.ParameterSetName -ceq 'Launch')
 	New-Item -ItemType Directory -Path $outputParent -Force | Out-Null
 
 	# The prompt is copied because the detached run outlives the caller that wrote it.
-	if ([string]::IsNullOrEmpty($SharedPromptFile))
-	{
-		Copy-Item -LiteralPath $absolutePrompt -Destination $detachedPrompt
-	}
-	else
-	{
-		# Joined once here so the detached run, its retry included, reads one unchanged prompt file.
-		$sharedBytes = [System.IO.File]::ReadAllBytes([System.IO.Path]::GetFullPath($SharedPromptFile))
-		$ownBytes = [System.IO.File]::ReadAllBytes($absolutePrompt)
-		[System.IO.File]::WriteAllBytes($detachedPrompt, [byte[]] ($sharedBytes + [byte[]] (10, 10) + $ownBytes))
-	}
+	[System.IO.File]::WriteAllBytes($detachedPrompt, $promptBytes)
 
 	$start = [System.Diagnostics.ProcessStartInfo]::new((Get-Process -Id $PID).Path)
 	# Shell execution keeps the worker from holding the caller's capture pipes open.

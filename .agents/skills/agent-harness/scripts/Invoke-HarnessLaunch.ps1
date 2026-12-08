@@ -202,8 +202,8 @@ try {
 	if ([string]::IsNullOrWhiteSpace($Owner)) { throw 'Owner must not be empty.' }
 	if ([string]::IsNullOrWhiteSpace($Configuration)) { throw 'Configuration must not be empty.' }
 	if (-not [IO.Path]::IsPathFullyQualified($GameDataDirectory)) { throw "GameDataDirectory must be absolute: '$GameDataDirectory'." }
-	if ($Role -ceq 'server' -and ($NativeResolution -or $RenderDoc)) { throw '-NativeResolution and -RenderDoc apply to client roles only.' }
-	if ($Role -cne 'server' -and $ClientGameName) { throw '-ClientGameName applies to the server role only.' }
+	if ($Role -ceq 'server' -and ($PSBoundParameters.ContainsKey('NativeResolution') -or $PSBoundParameters.ContainsKey('RenderDoc'))) { throw '-NativeResolution and -RenderDoc apply to client roles only.' }
+	if ($Role -cne 'server' -and $PSBoundParameters.ContainsKey('ClientGameName')) { throw '-ClientGameName applies to the server role only.' }
 
 	$root = Get-AgentCanonicalPath $RepositoryRoot
 	if (-not (Test-Path -LiteralPath $root -PathType Container)) {

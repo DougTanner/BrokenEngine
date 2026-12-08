@@ -153,6 +153,8 @@ public:
 	FileManager(const FileManager&) = delete;
 	FileManager& operator=(const FileManager&) = delete;
 
+	static std::filesystem::path ResolveDataDirectory();
+
 	std::fstream OpenFile(const FileFlags_t& rFlags, const std::filesystem::path& rFilename);
 	void RemoveFile(const std::filesystem::path& rFilename);
 	[[nodiscard]] bool ComputeSha256(std::span<std::byte> bytes, std::array<uint8_t, 32>& rOut);

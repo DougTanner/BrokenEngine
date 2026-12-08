@@ -111,14 +111,14 @@ command-buffer recording belongs to
 - After terrain rejection, fixed Glass noise sampled at mip 0 at the undisplaced
   native position adds per-altitude signed offsets to J before the compression
   threshold, consuming the spawn-noise UV and preweighted layer fields in
-  `ShaderGlobalLayout.h` (`fWaterFoamLowSpawnNoiseWeight`,
+  `ShaderWaterLayout.h` (`fWaterFoamLowSpawnNoiseWeight`,
   `fWaterFoamHighSpawnNoiseWeight`, and their paired origin/scale or basis
   fields) directly and skipping the texture read for any zero-weight layer.
   Negative offsets promote emission and positive offsets suppress it; zero
   weights preserve the unmodified J source. Spawn amplitude and tile size are
   independent of material breakup controls.
 - Reproject history with a single hardware trilinear `textureLod` read at
-  `GlobalLayout.fWaterFoamHistoryMip` (published by `PopulateWaterFoam` in
+  `GlobalLayout.water.fWaterFoamHistoryMip` (published by `PopulateWaterFoam` in
   `WaterUniforms.cpp`, clamped to the history mip chain by the sampled
   `VkImageView` and sampler `maxLod`), rejecting beyond the previous
   footprint's base-mip (mip 0) half-texel border before sampling at any LOD
@@ -189,10 +189,10 @@ command-buffer recording belongs to
   smoke projections, and the reflected light and its Fresnel keep the true eye
   line (`ToEyeLine`), with `ProjectWaterReflection` owning the reflected-light
   details.
-- Lighting samples at `BaseHeightPosition`, which derives from the undisplaced
-  world position so ambient lighting and smoke coordinates stay stable under
-  wave animation; `Water.frag` owns the reads, and smoke lighting follows Smoke
-  (`../Smoke/AGENTS.md`).
+- Directional and base-height ambient lighting sample at `BaseHeightPosition`,
+  which derives from the undisplaced world position so those reads and smoke
+  coordinates stay stable under wave animation; `Water.frag` owns the reads,
+  and smoke lighting follows Smoke (`../Smoke/AGENTS.md`).
 - Sun-driven energy and skybox sun/moon specular use full effective shadow. Sky
   ambient uses the separately controlled ambient-shadow mix; EWNS (defined in
   the shader hub) and ambient emitter deposits remain unshadowed.

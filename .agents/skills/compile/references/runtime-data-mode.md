@@ -57,14 +57,19 @@ Local never falls back to Shared data.
   an addition made while the tree is skipped leaves the tracked bytes beside it
   still absent.
 - An absent worktree `Data` output is not missing setup. A linked worktree
-  that has never generated has no `Output\Data` directory at all; that is the
-  legitimate expected starting state. A Local generation build has DataPacker
-  seed it from the primary checkout itself — `## Local generation` states the
-  exact mechanism and its conditions. Never ask the user to pre-stage output
-  or hand-run an export because the directory is absent; the genuine blockers
-  are validation and environment failures DataPacker reports itself — an
-  unrecognized reparse point or insufficient disk — never a user-prepared
-  directory.
+  that has never built its game has no `Output\Data` directory at all; that is
+  the legitimate expected starting state. A successful Shared Client or Server
+  build that is not a selective `-Files` compile replaces an absent
+  `Output\Data`, or a real one an earlier Local build left, with a directory
+  symbolic link to the Shared `GameDataDirectory` and leaves an existing
+  reparse point alone, so an executable launched without `--data-directory`
+  finds its data beside it. A Local generation build has DataPacker seed it
+  from the primary checkout itself — `## Local generation`
+  states the exact mechanism and its conditions. Never ask the user to
+  pre-stage output or hand-run an export because the directory is absent; the
+  genuine blockers are validation and environment failures DataPacker reports
+  itself — an unrecognized reparse point or insufficient disk — never a
+  user-prepared directory.
 
 A pre-change red run on a build of the unedited tree or a pre-change baseline
 run ([execution-card.md](../../../references/execution-card.md) `## Template`)

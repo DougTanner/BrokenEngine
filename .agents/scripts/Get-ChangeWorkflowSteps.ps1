@@ -90,7 +90,9 @@
 #     <USERPROFILE>/.claude/projects/*/<id>.jsonl, whose last assistant record's message.usage input, cache-read, and
 #     cache-creation tokens it sums; else on Antigravity CLI (ANTIGRAVITY_CONVERSATION_ID set), the transcript
 #     Resolve-AgentAgyTranscriptPath finds, whose last DONE PLANNER_RESPONSE record's input and cache-read tokens it
-#     sums. Any other host (Codex), or a missing, unreadable, or malformed transcript or counter, gives no measurement.
+#     sums; else on Codex (CODEX_THREAD_ID set), the newest *-<id>.jsonl under <USERPROFILE>/.codex/sessions, whose
+#     latest event_msg token_count record's payload.info.last_token_usage.input_tokens alone it takes. Any other host,
+#     or a missing, unreadable, or malformed transcript or counter, gives no measurement.
 #
 # Output: plain text on stdout; rows open with the dispatch line Format-Rows emits (the open-round reprint has its own
 # and the prepare rows and done output share $prepareDispatch, always running a printed -StartRound and skipping other
@@ -99,8 +101,8 @@
 #   - <role> <skill>[ <mode>]: <scope>[; after <active rows it waits for>][; Head <sha>[, <Project> head <sha>...] | the
 #     close row's -Results fill rule]
 # Review rows carry the Head clause, and /adversarial-review waits for the round's other review rows; the round's close
-# row waits for every review row. A done loop prints the static-checks, /compile, and /agent-harness rows and
-# "Review rounds: done at round <n>" ("Review rounds: none owed" with no round).
+# row waits for every review row. A done loop prints the static-checks, /compile, /agent-harness, and
+# visual-verification pause rows and "Review rounds: done at round <n>" ("Review rounds: none owed" with no round).
 # -CloseRound prints "round <n> closed: <next>", then rows giving each accepted finding one remedy and filing
 # round-proven follow-up Plans: the /external-diagnose-bug row naming every key not carried in the round whose result
 # there is Critical or High and its third or later in a row (a round with no result for the key neither adds nor breaks
@@ -288,16 +290,18 @@ function Get-RoundLines([object] $Plan, [string] $Snapshot, [object[]] $PrivateP
 			"incomplete trace, has no result yet: get a BLOCKED review's missing evidence by the subagent-reporting.md ## Handoffs Status " +
 			'route, then dispatch that review again at this -Head, dispatch an incomplete-trace review again at this -Head, and fill ' +
 			'-Results only once every printed review has a finished handoff; ' +
-			'set each <severity> to the highest of none|Low|Medium|High|Critical among the findings main accepted, after regrading, from the PASS or NEEDS_ACTION handoffs at this -Head for its key, or none when main accepted none; the handoff of a /adversarial-review main added at this -Head is one of them: wait for it, and append ,/adversarial-review=<severity> to the quoted value when it lacks that key' })
+			'set each <severity> to the highest of none|Low|Medium|High|Critical among the findings main accepted, after regrading, from the PASS or NEEDS_ACTION handoffs at this -Head for its key, or none when main accepted none; the handoff of a /adversarial-review main added at this -Head is one of them: wait for it, and append ,/adversarial-review=<severity> to the quoted value when it lacks that key; ' +
+			'decide each finding from its returned row and the text or check output it cites (never running git diff or reading a saved diff file whole in main), delegating any git diff or saved diff file check still needed to a locator per .agents/references/change-workflow.md ### Resolving Ambiguity' })
 	return Format-Rows ([object[]] $table.ToArray()) $Dispatch
 }
 
-# The rows of a finished loop: the final static checks, builds, and harness checks, and the done line.
+# The rows of a finished loop: the final static checks, builds, harness checks, and visual-verification pause, and the done line.
 function Get-DoneLines([object] $State) {
 	$lines = Format-Rows @(
 		@{ Step = $preReview; When = $true; Role = 'main'; Name = 'Invoke-StaticChecks.ps1'; Mode = ''; Scope = '-IncludeUntracked; skipped when a passing Invoke-StaticChecks.ps1 -IncludeUntracked run at the current -Baseline and each private project baseline already covers the current working tree (no tracked or untracked file changed since, including in any private project clone)'; After = @('/compile') }
 		@{ Step = $preReview; When = $true; Role = 'builder'; Name = '/compile'; Mode = ''; Scope = $compileScope; After = @() }
 		@{ Step = $acceptance; When = [bool] $HarnessChecks; Role = 'runner'; Name = '/agent-harness'; Mode = ''; Scope = $runnerScope; After = @('/compile') }
+		@{ Step = $acceptance; When = $true; Role = 'main'; Name = 'visual-verification pause'; Mode = ''; Scope = 'pause before /finalize-changes preparation and follow .agents/references/visual-verification.md ## Verification loop steps 3-6 when the change has visual/rendering acceptance criteria per ## When to use; skipped otherwise or once signed off on the current edited tree'; After = @('Invoke-StaticChecks.ps1', '/compile', '/agent-harness') }
 	) $prepareDispatch
 	$lines.Add($(if ($null -ne $State.Last) { "Review rounds: done at round $($State.Last.Number)" } else { 'Review rounds: none owed' }))
 	return , $lines
@@ -441,6 +445,7 @@ try {
 			Import-Module (Join-Path $PSScriptRoot 'AgentTranscriptCommon.psm1') -Force
 			$transcript = $null
 			$agy = $false
+			$codex = $false
 			if (-not [string]::IsNullOrEmpty($env:CLAUDE_CODE_SESSION_ID)) {
 				$transcript = Get-ChildItem -Path (Join-Path $env:USERPROFILE ".claude/projects/*/$($env:CLAUDE_CODE_SESSION_ID).jsonl") -File |
 					Sort-Object LastWriteTimeUtc | Select-Object -Last 1 -ExpandProperty FullName
@@ -449,16 +454,28 @@ try {
 				$resolved = Resolve-AgentAgyTranscriptPath -SessionId $env:ANTIGRAVITY_CONVERSATION_ID
 				if ($resolved.Status -ceq 'safe') { $transcript = $resolved.Path; $agy = $true }
 			}
+			elseif (-not [string]::IsNullOrEmpty($env:CODEX_THREAD_ID)) {
+				$transcript = Get-ChildItem -LiteralPath (Join-Path $env:USERPROFILE '.codex/sessions') -Filter "*-$($env:CODEX_THREAD_ID).jsonl" -File -Recurse |
+					Sort-Object LastWriteTimeUtc | Select-Object -Last 1 -ExpandProperty FullName
+				$codex = $true
+			}
 			if ($null -ne $transcript) {
-				$recordType, $counters = if ($agy) { 'PLANNER_RESPONSE', @('input_tokens', 'cache_read_tokens') } else { 'assistant', @('input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens') }
+				$recordType, $counters = if ($agy) { 'PLANNER_RESPONSE', @('input_tokens', 'cache_read_tokens') }
+					elseif ($codex) { 'event_msg', @('input_tokens') }
+					else { 'assistant', @('input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens') }
 				$stream = [IO.FileStream]::new($transcript, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
 				try { $transcriptLines = [IO.StreamReader]::new($stream).ReadToEnd() -split "`n" } finally { $stream.Dispose() }
 				for ($i = $transcriptLines.Count - 1; $i -ge 0; $i--) {
 					if ([string]::IsNullOrWhiteSpace($transcriptLines[$i])) { continue }
 					$record = try { ConvertFrom-Json -InputObject $transcriptLines[$i] -NoEnumerate } catch { $null }
 					if ((Get-AgentTranscriptField $record 'type') -cne $recordType) { continue }
-					$usage = if ($agy) { if ((Get-AgentTranscriptField $record 'status') -ceq 'DONE') { $record } } else { Get-AgentTranscriptField (Get-AgentTranscriptField $record 'message') 'usage' }
-					if ($usage -isnot [Management.Automation.PSCustomObject]) { continue }
+					$payload = Get-AgentTranscriptField $record 'payload'
+					if ($codex -and (Get-AgentTranscriptField $payload 'type') -cne 'token_count') { continue }
+					$usage = if ($agy) { if ((Get-AgentTranscriptField $record 'status') -ceq 'DONE') { $record } }
+						elseif ($codex) { Get-AgentTranscriptField (Get-AgentTranscriptField $payload 'info') 'last_token_usage' }
+						else { Get-AgentTranscriptField (Get-AgentTranscriptField $record 'message') 'usage' }
+					# Only Codex's latest token_count record counts, so an invalid one ends the search with no measurement.
+					if ($usage -isnot [Management.Automation.PSCustomObject]) { if ($codex) { break } else { continue } }
 					$sum = [long] 0
 					foreach ($counter in $counters) {
 						$value = Get-AgentTranscriptField $usage $counter
@@ -482,6 +499,7 @@ try {
 			Scope = "main's context is $contextTokens tokens, at or above the $wrapUpContextTokens-token budget (favor wrap-up): decide per " +
 				'.agents/references/change-workflow.md Step 6 before any further /resolve-findings' }
 		if ($round.Kind -ceq 'check' -and $highest -cin @('Medium', 'Low')) { $fileScope += '; accepted Low findings are neither fixed nor filed' }
+		$fileScope += '; read only /create-follow-up-plans ## Inputs for the brief; the worker applies ## When to use'
 		$lines = [Collections.Generic.List[string]]::new()
 		$lines.Add("round $n closed: $next")
 		$lines.AddRange((Format-Rows @(

@@ -2,6 +2,7 @@
 
 #if defined(BT_CLIENT)
 #include "Graphics/Managers/TextureUploadManager.h"
+#include "ShaderGlobalLayoutHash.h"
 #if defined(BT_DEBUG)
 #include "Agent/Commands/AudioStreamingHarnessRig.h"
 #endif
@@ -85,9 +86,62 @@ PackChunks::~PackChunks()
 	}
 }
 
+static bool ShouldLoadDataType([[maybe_unused]] data::DataTypes eDataType)
+{
+#if defined(BT_SERVER)
+	// The server reads terrain from Islands and ship hitboxes from Model outlines, so it skips opening (and
+	// locking) the other packs; Audio and Texture are client-only.
+	return eDataType == data::kDataTypeIslands || eDataType == data::kDataTypeModel;
+#else
+	return true;
+#endif
+}
+
+static std::filesystem::path BuildDataFilePath(const std::filesystem::path& rDataDirectory, data::DataTypes eDataType, std::string_view extension)
+{
+	return rDataDirectory / (std::string(data::kpcDataTypeNames[eDataType]) + std::string(extension));
+}
+
+int64_t PackChunks::ExpectedManifestVersion(data::DataTypes eDataType)
+{
+	if (eDataType == data::kDataTypeIslands)
+	{
+		return common::ExpectedIslandManifestVersion();
+	}
+#if defined(BT_CLIENT)
+	if (eDataType == data::kDataTypeShader)
+	{
+		return common::ExpectedShaderManifestVersion(kShaderGlobalLayoutHash);
+	}
+#endif
+	return common::DataHeader::kiVersion;
+}
+
+bool PackChunks::VerifyManifests(const std::filesystem::path& rDataDirectory, std::string& rError)
+{
+	std::vector<common::ChunkLocation> chunkLocations;
+	for (int64_t i = 0; i < data::kDataTypeCount; ++i)
+	{
+		data::DataTypes eDataType = static_cast<data::DataTypes>(i);
+		if (!ShouldLoadDataType(eDataType))
+		{
+			continue;
+		}
+
+		std::filesystem::path manifestPath = BuildDataFilePath(rDataDirectory, eDataType, ".manifest");
+		if (const char* pcReason = common::ReadManifestChunkTable(manifestPath, chunkLocations, ExpectedManifestVersion(eDataType)); pcReason != nullptr)
+		{
+			rError = std::format("Required asset \"{}\" is missing or corrupt: {}", manifestPath.string(), pcReason);
+			return false;
+		}
+	}
+
+	return true;
+}
+
 std::filesystem::path PackChunks::GetDataFilePath(data::DataTypes eDataType, std::string_view extension) const
 {
-	return mDataDirectory / (std::string(data::kpcDataTypeNames[eDataType]) + std::string(extension));
+	return BuildDataFilePath(mDataDirectory, eDataType, extension);
 }
 
 data::DataTypes DataTypeFromFlags(const common::ChunkFlags_t& rFlags)
@@ -253,20 +307,17 @@ void PackChunks::LoadPackFiles()
 	std::unordered_set<common::crc_t> seenChunkCrcs;
 	for (int64_t i = 0; i < data::kDataTypeCount; ++i)
 	{
-#if defined(BT_SERVER)
-		// The server reads terrain from Islands and ship hitboxes from Model outlines, so it skips opening (and
-		// locking) the other packs; Audio and Texture are client-only.
-		if (i != data::kDataTypeIslands && i != data::kDataTypeModel)
+		data::DataTypes eDataType = static_cast<data::DataTypes>(i);
+		if (!ShouldLoadDataType(eDataType))
 		{
 			continue;
 		}
-#endif
 
-		mpPackFilePaths[i] = GetDataFilePath(static_cast<data::DataTypes>(i), ".pack");
-		std::filesystem::path manifestPath = GetDataFilePath(static_cast<data::DataTypes>(i), ".manifest");
+		mpPackFilePaths[i] = GetDataFilePath(eDataType, ".pack");
+		std::filesystem::path manifestPath = GetDataFilePath(eDataType, ".manifest");
 		// Trust boundary: a missing, corrupt, or version-mismatched manifest, or a chunk count the file cannot hold, leaves
 		// the asset type unusable — fail loud rather than ASSERT-terminate.
-		if (const char* pcReason = common::ReadManifestChunkTable(manifestPath, mpChunkLocations[i]); pcReason != nullptr)
+		if (const char* pcReason = common::ReadManifestChunkTable(manifestPath, mpChunkLocations[i], ExpectedManifestVersion(eDataType)); pcReason != nullptr)
 		{
 			FailMissingRequiredAsset(manifestPath, pcReason);
 		}

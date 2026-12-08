@@ -397,6 +397,18 @@ try {
 			$buildExitCode = Invoke-WorktreeCliBuild $targetPaths[$buildTarget] $dataProperties
 			if ($buildExitCode -eq 0 -and $script:SelectedFiles.Count -eq 0 -and $Target -cne 'ModelViewer') {
 				Write-AgentSharedDataRecord $script:Root $gameProject $buildTarget $script:ResolvedConfiguration $gameDataDirectory $sharedDataListing
+				if ($script:IsLinkedWorktree) {
+					# Visual Studio launches without --data-directory, so the executables read the Data beside
+					# them; a real directory an earlier Local build left there would be stale. DataPacker
+					# recognizes this link and replaces it for a Local build.
+					$dataOutput = Join-Path $script:Root $script:DataOutputSuffix
+					$dataItem = Get-Item -LiteralPath $dataOutput -Force -ErrorAction SilentlyContinue
+					if ($null -ne $dataItem -and ($dataItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) {
+						Remove-Item -LiteralPath $dataOutput -Recurse -Force
+						$dataItem = $null
+					}
+					if ($null -eq $dataItem) { New-Item -ItemType SymbolicLink -Path $dataOutput -Target $gameDataDirectory | Out-Null }
+				}
 			}
 		}
 		Complete-CompileBuild $script:BuildExitCode

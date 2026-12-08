@@ -190,7 +190,6 @@ public static extern bool IsWindowVisible(IntPtr window);
 	# quoted viewer argument.
 	$appDataRoot = Get-AgentCanonicalPath $AppDataDirectory
 	$logPath = Join-Path $appDataRoot 'ModelViewer.log'
-	$result.logFile = $logPath
 	# No -Force: an existing directory throws here, before any process starts, so the log cannot hold an
 	# earlier run's completion line.
 	[void](New-Item -ItemType Directory -Path $appDataRoot)
@@ -215,6 +214,8 @@ public static extern bool IsWindowVisible(IntPtr window);
 	$process = Start-Process -FilePath $executable -ArgumentList $viewerArguments -WorkingDirectory $appDataRoot -WindowStyle Hidden -PassThru
 	try {
 		$result.pid = $process.Id
+		# Set only here: a result whose viewer never started names no log.
+		$result.logFile = $logPath
 		# Holding the handle from the start keeps the exit code readable after the process ends.
 		[void]$process.Handle
 		$outcome = Invoke-ViewerCapture $process $logPath $clock

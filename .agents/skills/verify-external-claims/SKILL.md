@@ -47,18 +47,17 @@ Each `Decisive checks` row is one line on this form:
 Each `Per-proposition verdicts` row is one line on this form:
 
 ```text
-<claim ID> — VERIFIED | REFUTED | UNRESOLVED — <exact proposition> — <direct implication for dependent item, without deciding it>[ — missing: <exact primary evidence a found source leaves undecided, UNRESOLVED only>]
+<claim ID> — VERIFIED | REFUTED | UNRESOLVED[ — <exact proposition, only when brief did not supply ID>] — <direct implication for dependent item, without deciding it>[ — missing: <exact primary evidence a found source leaves undecided, UNRESOLVED only>]
 ```
 
 Complete the report with the remaining shared handoff lines
 (`../../references/subagent-handoff.md`, `## Handoffs`); this read-only
-workflow never changes a tracked file and never requires a build, and
-`Residuals` names each unresolved claim by the claim ID of its `UNRESOLVED`
-`Per-proposition verdicts` row instead of restating its evidence. Preserve
-external source citations and their decisive quotations once, in each `Sources`
-row, inline or in the over-cap file; do not replace a row's evidence with a
-summary. Main presents the evidence and decides every dependent finding, item,
-or plan choice from the returned verdicts.
+workflow changes no tracked files and needs no build, and `Residuals` lists
+unresolved claim IDs without restating evidence. Keep citations, source code,
+and decisive quotations once in `Sources` (inline or in the over-cap file),
+never summarized or repeated in `Per-proposition verdicts` or
+`Decisive checks`. Main presents the evidence and decides every dependent
+finding, item, or plan choice from the verdicts.
 
 ## References
 

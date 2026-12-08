@@ -1,105 +1,67 @@
 # Terrain Shaders - Island Elevation and Compositing
 
-Terrain first composites island heightmaps into visible and shadow elevation
-targets, then renders per-island meshes from bindless color, normal,
-ambient-occlusion, and material-mask textures.
+Terrain composites island heightmaps into visible and shadow elevation targets,
+then renders per-island meshes from bindless island textures.
 
 ## Elevation Contract
 
-- Overlapping island footprints use MAX blending because the bounds of the
-  packed mip chain can overlap underwater. Packed island heightmaps use
-  `shaders::kVkFormatTerrainElevationSdf` (`common::IslandHeader` in
-  `Common/DataFile.h` owns the packed R/G mapping), while the visible composite
-  elevation target uses `shaders::kVkFormatTerrainElevationComposite`
-  (`../ShaderLayoutsBase.h`). MAX blending selects the highest terrain in R, the
-  greatest raw sampled negated shore distance in G, the unwarped crop-eligible
-  negated shore distance in B, and the crop-edge fade weight in A
-  (`TerrainElevation.frag` owns per-island footprint masking, B cutoff, and A
-  fade margin). Because each island's source texture is linearly sampled before
-  MAX and consumers bilinearly filter the composite target, G estimates
-  nearest-shore distance approximately at both filtering stages for unsaturated
-  offshore samples outside crop-edge taper bands; inside a crop-edge taper band,
-  an untapered neighbor can override a nearer tapered border. Because MAX blends
-  B and A independently per channel, the per-island A margin isolates
-  single-island B cutoffs, whereas an overlapping island can keep composite A
-  positive where a stencil straddles another island's B cutoff.
-  `RenderTargetTextures::CreateTerrainTextures` owns the clear values that set
-  each channel's lower bound under MAX blending so single-island samples pass
-  through unchanged; raising a clear value clamps only contributions below it.
-  Water, lighting, smoke, and particle consumers read R as their authoritative
-  upstream height source (including the shallow-reef depth read in
-  `../Water/WaterDisplacement.comp`), while the water shader's shore-directed
-  beach waves read B and A for shore distance and crop weight;
-  `BeachShoreAreaWeight` (`../Water/WaterBeach.h`) is the shared B/A reader for
-  the shore effects Water (`../Water/AGENTS.md`) documents. The shadow elevation
-  pass consumes elevation (`TerrainElevation.frag` owns shader reuse and
-  attachment-write details).
-- Mesh vertices sample the composite elevation for surface alignment, then check
-  their own island heightmap. Vertices below `fUnderwaterMaskThreshold` sink to
-  sea floor so an overlapping taller island cannot raise and expose baked-black
+- Island footprints can overlap underwater, so both elevation targets blend
+  them with MAX. In the visible composite, R holds the highest terrain, G the
+  greatest raw negated shore distance, B the unwarped crop-eligible negated
+  shore distance, and A the crop-edge fade weight. Islands are linearly
+  sampled before MAX and consumers filter the composite bilinearly, so G only
+  approximates nearest-shore distance for unsaturated offshore samples outside
+  crop-edge taper bands; inside a taper band an untapered neighbor can override
+  a nearer tapered border. B and A blend independently, so the per-island A
+  margin isolates a single island's B cutoff, but an overlapping island can
+  keep composite A positive where a stencil straddles another island's B
+  cutoff.
+- Each channel's clear value is its lower bound under MAX, so single-island
+  samples pass through unchanged; raising a clear value clamps only
+  contributions below it.
+- Water, lighting, smoke, and particles read R as the authoritative height.
+  Water's shore-directed beach waves read B (shore distance) and A (crop
+  weight); `BeachShoreAreaWeight` (`../Water/WaterBeach.h`) is the shared B/A
+  reader for the other shore effects [Water](../Water/AGENTS.md) documents.
+- Mesh vertices take surface height from the composite, but a vertex whose own
+  island heightmap is below `fUnderwaterMaskThreshold` sinks to the sea floor,
+  so an overlapping taller island cannot raise and expose baked-black
   submerged terrain.
-- Undersea compression is applied once to R in the elevation prepass; G passes
-  through unchanged, `TerrainElevation.frag` derives B and A per island, and
-  downstream users inherit that shaping.
+- The elevation prepass applies undersea compression once, to R; G passes
+  through, B and A are derived per island, and downstream users inherit that
+  shaping.
 
 ## Island and Material Invariants
 
 - The bindless island texture slot comes from instance layout, not
-  `gl_InstanceIndex`; cells may mix island templates without per-instance
+  `gl_InstanceIndex`, so cells may mix island templates without per-instance
   pipeline state.
-- Baked per-island UVs (`f2OutIslandTexcoord`) derive from the unrotated vertex
-  position and do not rotate with world placement. Rotate mesh placement and
-  decoded normal XY together; reconstructed normal Z is rotation-invariant.
-  `Terrain.vert` forwards rotated island-local XY in meters
-  (`f2OutIslandLocalPosition`) before adding the island center so material UVs,
-  noise UVs, and island-local patch lattices (`MakeLocalPatchTriangle`, with
-  weight selection tuned via `gTerrainPatchWeightThreshold`) stay invariant
-  across camera-cell crossings. Both `Terrain.vert` and `Terrain.frag` read the
-  composite elevation target (`elevationTextureSampler`) for surface height and
-  also sample the island's own heightmap (`ownHeightmapSamplers` in both
-  shaders, bound at `kiTerrainBindingOwnHeightmap` in `../ShaderLayoutsBase.h`)
-  for per-island elevation (`fOwnElevation`): `Terrain.vert` applies the
-  underwater vertex sink in `## Elevation Contract`, while `kPipelineTerrain`'s
-  descriptor comment in `WorldLightingShadowPipelines.cpp` lists
-  `Terrain.frag`'s uses.
-- The packed material mask is R=Rock, G=Sand, B=Snow, A=Flow. Flow contains
-  authored data that Terrain does not read today, reserved for future use
+- Baked island UVs derive from the unrotated vertex position and do not rotate
+  with placement. Rotate mesh placement and decoded normal XY together;
+  reconstructed normal Z is rotation-invariant.
+- Material, noise, and patch-lattice UVs come from rotated island-local XY
+  before the island center is added, so they stay invariant across camera-cell
+  crossings. When its patch-blend bit is set and it has an active read, each of
+  rock, beach, macro breakup, grass, and soil builds one island-local patch
+  triangle at one of its scales and reuses it for all of its reads, including
+  any at other scales. Rock and beach each sample albedo once for both mask
+  sharpening and modulation.
+- The material mask is R=Rock, G=Sand, B=Snow, A=Flow. Terrain does not read
+  the authored Flow data, which is reserved for future use
   (`Documents/Features/Graphics/IslandFlowMaskUsage.md`).
-- Snow has priority over rock and sand, contributes its sun-oriented normal, and
-  suppresses ambient-occlusion darkening. `GlobalLayout`
-  (`../ShaderGlobalLayout.h`, which assigns each material its
-  `TerrainMultiNormalDetailLayerLayout` or `TerrainDetailLayerLayout` and whose
-  `uiTerrainPatchBlendMask` comment names that mask's gate) and
-  `PopulateTerrainParameters` (`GlobalUniforms.cpp`) own the terrain detail
-  uniforms. `Terrain.frag` owns detail-texture sampling, triangle gating, and
-  modulation formulas. When a material's bit is set for an active read, rock,
-  beach, macro breakup, grass, and soil each build one island-local
-  `PatchTriangle` via `MakeLocalPatchTriangle` at that material's existing UV
-  detail scale and reuse it across that material's `TextureGradPatched`
-  (`../ShaderPatchBlending.h`) reads. Each active rock or beach material
-  samples its albedo once for both height-lerp mask sharpening and albedo
-  modulation.
-- Grass-versus-soil classification (`fGrassFraction`) runs before rock/beach
-  modulation alters baked color or normals. Separately, `fLandWeight`
-  (`Terrain.frag`, which owns the submerged-skirt and mask-sharpening rationale)
-  gates `fVegetationArea` on positive own-island elevation (`fOwnElevation`) so
-  shoreline coverage stays invariant across camera-cell crossings.
-  `Terrain.frag` reads the noise texture for macro breakup, vegetation mask
-  sharpening, and the canopy normal through the Set-0 bindless textures at
-  `uiTerrainNoiseTextureIndex` (`PopulateTerrainParameters` owns the asset).
-  Framing-based height fading gates detail normals, the canopy normal,
-  grass/soil micro-detail albedo, and macro breakup CPU-side in
-  `PopulateTerrainParameters`, while rock and beach color modulation remains
-  mask-driven.
-- Detail normals decode BC5 polarity via `DecodeTerrainNormal` and compose onto
-  the macro normal via `TiltNormal` (`../ShaderFunctions.h`); `Terrain.frag`
-  owns per-material normal aggregation and weighted Z scaling.
-- The canopy normal reuses the vegetation noise height through
-  `VegetationNoiseHeight` and tilts grass like a detail normal; `Terrain.frag`
-  owns its weight, taps, and gating. It adds no lighting term; the existing
-  terrain lighting shades the tilted normal.
-- Island normals, ambient occlusion, and masks use the clamp sampler, while
-  detail textures use the repeat sampler.
+- Snow has priority over rock and sand, adds its sun-oriented normal, and
+  suppresses ambient-occlusion darkening.
+- Grass-versus-soil classification runs before rock and beach modulation alter
+  baked color or normals. Grass, soil, and macro breakup are gated on positive
+  own-island elevation so shoreline coverage stays invariant across camera-cell
+  crossings.
+- `PopulateTerrainParameters` applies framing-based height fading CPU-side to
+  detail normals, the canopy normal, grass and soil micro-detail albedo, and
+  macro breakup; rock and beach color modulation stays mask-driven.
+- The canopy normal tilts grass from the vegetation noise height like a detail
+  normal. It adds no lighting term; terrain lighting shades the tilted normal.
+- Island normals, ambient occlusion, and masks use the clamp sampler; detail
+  textures use the repeat sampler.
 - Lighting samples the single lighting layer at the fragment XY (directional)
   and at the base-height projection (ambient); smoke lighting follows Smoke
   (`../Smoke/AGENTS.md`).

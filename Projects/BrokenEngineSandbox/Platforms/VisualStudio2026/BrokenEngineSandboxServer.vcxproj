@@ -212,6 +212,7 @@
     <ClInclude Include="..\..\..\..\Engine\Source\File\DifferenceStreamWriter.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\File\DifferenceStreamReader.h" />
     <ClInclude Include="..\..\..\..\Common\DebugDefines.h" />
+    <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderWaterLayout.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\..\..\Common\ErrorUtils.cpp" />

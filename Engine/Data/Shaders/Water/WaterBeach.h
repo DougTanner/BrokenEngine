@@ -18,11 +18,11 @@ float BeachLatticeHash(ivec2 i2Cell, uint uiSeedOffset)
 // stay continuous without float32 origin cancellation.
 float BeachWrappedNoise(GlobalLayout globalLayout, vec2 f2WorldPosition, uint uiSeedOffset)
 {
-	vec2 f2LocalLattice = f2WorldPosition * globalLayout.fWaterBeachNoiseFrequency;
+	vec2 f2LocalLattice = f2WorldPosition * globalLayout.water.fWaterBeachNoiseFrequency;
 	ivec2 i2LocalBase = ivec2(floor(f2LocalLattice));
-	vec2 f2FracSum = (f2LocalLattice - vec2(i2LocalBase)) + globalLayout.f2WaterBeachNoiseOriginFraction;
+	vec2 f2FracSum = (f2LocalLattice - vec2(i2LocalBase)) + globalLayout.water.f2WaterBeachNoiseOriginFraction;
 	ivec2 i2Carry = ivec2(floor(f2FracSum));
-	ivec2 i2Base = ivec2(globalLayout.piWaterBeachNoiseOriginBase[0], globalLayout.piWaterBeachNoiseOriginBase[1]) + i2LocalBase + i2Carry;
+	ivec2 i2Base = ivec2(globalLayout.water.piWaterBeachNoiseOriginBase[0], globalLayout.water.piWaterBeachNoiseOriginBase[1]) + i2LocalBase + i2Carry;
 	vec2 f2Frac = f2FracSum - vec2(i2Carry);
 	vec2 f2Blend = f2Frac * f2Frac * (3.0f - 2.0f * f2Frac);
 	float f00 = BeachLatticeHash(i2Base + ivec2(0, 0), uiSeedOffset);
@@ -38,7 +38,7 @@ float BeachWrappedNoise(GlobalLayout globalLayout, vec2 f2WorldPosition, uint ui
 float BeachWaveSetEnvelope(GlobalLayout globalLayout, vec2 f2WorldPosition)
 {
 	float fNoise = BeachWrappedNoise(globalLayout, f2WorldPosition, 0x13579bdfu);
-	return 0.65f + 0.35f * sin(globalLayout.fWaterBeachSetPhase + 2.0f * kfPi * fNoise);
+	return 0.65f + 0.35f * sin(globalLayout.water.fWaterBeachSetPhase + 2.0f * kfPi * fNoise);
 }
 
 // Per-component wavenumber ratios (ShaderLayoutsBase.h) and amplitude weights. The weights are nonnegative and sum to 1,
@@ -61,7 +61,7 @@ struct BeachShoalingState
 BeachShoalingState EvaluateBeachShoaling(GlobalLayout globalLayout, float fShoreSdf, vec2 f2WorldPosition)
 {
 	BeachShoalingState state;
-	float fNormDist = clamp(fShoreSdf * globalLayout.fWaterBeachShoreSdfMaxInverse, 0.0f, 1.0f);
+	float fNormDist = clamp(fShoreSdf * globalLayout.water.fWaterBeachShoreSdfMaxInverse, 0.0f, 1.0f);
 	float fOffshoreT = clamp((fNormDist - 0.55f) * (1.0f / 0.45f), 0.0f, 1.0f);
 	float fOffshoreFade = 1.0f - fOffshoreT * fOffshoreT * (3.0f - 2.0f * fOffshoreT);
 	float fWaterlineT = clamp(fShoreSdf * 0.4f, 0.0f, 1.0f);
@@ -70,11 +70,11 @@ BeachShoalingState EvaluateBeachShoaling(GlobalLayout globalLayout, float fShore
 	state.fWaterlineFade = fWaterlineFade;
 
 	float fClampedShoreSdf = max(fShoreSdf, 0.0f);
-	float fExpTerm = exp(-fClampedShoreSdf * globalLayout.fWaterBeachShoalDecayInverse);
-	state.fWavenumber = globalLayout.fWaterBeachWavenumberOffshore + globalLayout.fWaterBeachWavenumberDelta * fExpTerm;
-	float fPhaseIntegral = globalLayout.fWaterBeachWavenumberOffshore * fClampedShoreSdf + globalLayout.fWaterBeachPhaseIntegralDecayScale * (1.0f - fExpTerm);
-	float fAlongshoreJitter = globalLayout.fWaterBeachJitterAmplitude * (BeachWrappedNoise(globalLayout, f2WorldPosition, 0x2468ace1u) - 0.5f);
-	state.f4Phase = kf4BeachWavenumberRatios * fPhaseIntegral + globalLayout.f4WaterBeachWavePhases + vec4(fAlongshoreJitter);
+	float fExpTerm = exp(-fClampedShoreSdf * globalLayout.water.fWaterBeachShoalDecayInverse);
+	state.fWavenumber = globalLayout.water.fWaterBeachWavenumberOffshore + globalLayout.water.fWaterBeachWavenumberDelta * fExpTerm;
+	float fPhaseIntegral = globalLayout.water.fWaterBeachWavenumberOffshore * fClampedShoreSdf + globalLayout.water.fWaterBeachPhaseIntegralDecayScale * (1.0f - fExpTerm);
+	float fAlongshoreJitter = globalLayout.water.fWaterBeachJitterAmplitude * (BeachWrappedNoise(globalLayout, f2WorldPosition, 0x2468ace1u) - 0.5f);
+	state.f4Phase = kf4BeachWavenumberRatios * fPhaseIntegral + globalLayout.water.f4WaterBeachWavePhases + vec4(fAlongshoreJitter);
 	state.fSetEnvelope = BeachWaveSetEnvelope(globalLayout, f2WorldPosition);
 	return state;
 }
@@ -82,7 +82,7 @@ BeachShoalingState EvaluateBeachShoaling(GlobalLayout globalLayout, float fShore
 // Smooth beach-wave offshore fade: zero from fWaterBeachOffshoreFadeEnd outward, rising to one toward shore.
 float BeachOffshoreFade(GlobalLayout globalLayout, float fCropShoreSdf)
 {
-	float fOffshoreT = clamp((globalLayout.fWaterBeachOffshoreFadeEnd - fCropShoreSdf) * globalLayout.fWaterBeachOffshoreFadeInverseRange, 0.0f, 1.0f);
+	float fOffshoreT = clamp((globalLayout.water.fWaterBeachOffshoreFadeEnd - fCropShoreSdf) * globalLayout.water.fWaterBeachOffshoreFadeInverseRange, 0.0f, 1.0f);
 	return fOffshoreT * fOffshoreT * (3.0f - 2.0f * fOffshoreT);
 }
 

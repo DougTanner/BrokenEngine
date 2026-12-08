@@ -118,22 +118,25 @@ retained; a best-effort post-landing claim-delete failure
 stale machine-local claim expires or heals. Never emit `SESSION COMPLETE` for
 uncommitted, blocked, dirty, intentionally retained-claim, or still-active
 work, and main withholds it until verified post-landing promotion completes
-whenever `### Post-landing AgentTools promotion` triggers.
+whenever
+[`agenttools.md`](references/agenttools.md#post-landing-agenttools-promotion)
+triggers.
 
-Main reads only the sections below the return selects, bounded per
+From its single whole-file read of this file (per
 [`subagent-reporting.md`](../../references/subagent-reporting.md)
-`## Pre-dispatch inventory and bounded reading`:
+`## Pre-dispatch inventory and bounded reading`), main applies only the
+subsections or references below that the return selects:
 
 - `### Landing confirmation` — a handoff carrying `Landing summary:`;
-- `### Landing recovery` — a non-`PASS` return without `Landing summary:` (a
-  blocked result, or a return carrying changed paths for review); that section
-  routes script codes and `disposition` values itself;
+- [`landing-recovery.md`](references/landing-recovery.md) — a non-`PASS` return
+  without `Landing summary:` (a blocked result, or a return carrying changed
+  paths for review); it routes script codes and `disposition` values itself;
 - `### Post-confirmation stops`, which owns the `(d)` and `(e)` stops cited in
   this file — also, for a `BLOCKED` return, and for a handoff whose
   `Landing summary:` rows hold a non-PASS acceptance-table row or that carries
   an `agenttools.md` pause warning;
-- `### Post-landing AgentTools promotion` — a landed handoff, when that
-  section's trigger applies.
+- [Post-landing AgentTools promotion](references/agenttools.md#post-landing-agenttools-promotion)
+  — a landed handoff, when that file's trigger applies.
 
 ### Landing confirmation
 
@@ -213,9 +216,10 @@ the session-owned candidate commit, which `references/worker.md` step 2 rewrites
 without asking the user.
 
 **Standing confirmation** unifies three triggers: an affirmative summary reply;
-a direct landing instruction (`Confirm Landing`, `Land on main`) before or
-after the summary; and `/save-plan` pre-approval covering the saved file plus
-any companion follow-up Plan from `/save-plan` or recovery. Standalone
+a direct landing instruction (`Confirm Landing`, `Land on main`, or
+`Do <follow-up Plan> now`) before or after the summary, confirming only the
+landing pending when given; and `/save-plan` pre-approval covering the saved
+file plus any companion follow-up Plan from `/save-plan` or recovery. Standalone
 user-authorized Plan rejection stays scoped to `Complete-NextPlan.ps1 -Reject`
 paths and a passing table (no companion files; any byte or path drift — even
 within a `-Reject` path — requires refreshed preparation, SmartGit launch,
@@ -227,43 +231,6 @@ re-asking or halting for non-blocking checks or user-judgment prompts
 (following the launch/summary routing above), unless a summary carries a
 `/sweep` `UNVERIFIED` owed row unaccepted under `(d)` or an unacknowledged `(e)`
 pause warning, where main asks and waits.
-
-### Landing recovery
-
-Confirmation binds the reviewed diff, not commit hashes. A clean byte-identical
-post-confirmation rebase lands with no re-asking, re-review, or rebuild unless
-landing refuses it with the `review-round` `disposition`: route recovery by the
-script that returned it (`references/worker.md` `## Recovery`) — for
-`Invoke-FinalizeLanding.ps1`, dispatch a fresh preparation worker entering at
-step 4 first so it reproduces the rebase and returns the changed bytes; for
-`Invoke-FinalizePrivateProject.ps1 -Land`, follow its private-project recovery
-bullet to rebase blocked project(s) onto `@{upstream}` and re-run `-Prepare`.
-Main then reruns the step script so a round covers them (a `/sweep` run:
-[`/sweep`](../sweep/SKILL.md) step 11) before redispatching fresh preparation to
-regenerate the applicable step-3 acceptance table and receipts and land.
-Pre-summary rebuilds belong to `references/worker.md` step 5. After that build,
-main adds every `builder` `Changed files` path since that meaning-change handoff
-([`/compile`](../compile/SKILL.md) `## Handoff`) and passes
-`-RequireExportOutputsRewritten` (`references/scripts.md` `## Invocation`) on
-every later preparation brief (including after `rebase.conflicted`); only a
-direct user instruction under `## Inputs` clears it. On a
-`Get-CompileRewrittenPaths.ps1` residual or
-`candidate.export-output-not-regenerated` block, keep the switch, attempt
-bounded build/evidence recovery, and rerun preparation with it; stop if it still
-refuses. Under standing confirmation, recovery without a code-meaning change
-follows [`references/worker.md`](references/worker.md#steps) step 6 and
-[`## Recovery`](references/worker.md#recovery) for `v2` receipt eligibility and
-the launch/summary routing in `### Landing confirmation`. On a genuine
-code-meaning change (non-`dependsOn` conflict, export rebuild, fix round,
-`history.source-changed` edit, or standalone Plan rejection drift),
-[`references/worker.md`](references/worker.md#recovery) triggers decide
-reviews/builds; byte drift alone files no follow-up Plan, while any remaining
-non-blocking user-check or user-judgment item files one via
-`/create-follow-up-plans` before preparation (ordinary residuals follow the
-Verify the acceptance table step's Leftovers rule; a Plan alone never
-re-triggers unrelated reviews/builds); then rerun preparation and the routing
-in `### Landing confirmation` (or separate confirmation for standalone Plan
-rejection).
 
 ### Post-confirmation stops
 
@@ -287,19 +254,6 @@ another live worktree ([`agenttools.md`](references/agenttools.md)); or (f) a
 judged duplicate Plan ([`references/worker.md`](references/worker.md#steps) step
 5), which main reconciles before retrying.
 
-### Post-landing AgentTools promotion
-
-After a landed handoff whose diff triggers
-[`references/agenttools.md`](references/agenttools.md), main dispatches a
-`/compile` `builder` to build the `WorktreeCli` and `AgentHarness` Release
-candidates from the landed commit, then a fresh `implementer` to run
-`Invoke-AgentToolsPromotion.ps1`
-([`references/scripts.md`](references/scripts.md#invocation)). Main withholds
-`SESSION COMPLETE` and `/reset-worktree?` until promotion exits 0 with
-`status: pass` and `promoted: true`; on any failure, block, or rollback, report
-the rollback/backup/retry state per `references/agenttools.md` without emitting
-`SESSION COMPLETE`.
-
 ## References
 
 - [`references/worker.md`](references/worker.md) — private: read it only if you
@@ -308,3 +262,7 @@ the rollback/backup/retry state per `references/agenttools.md` without emitting
   rules, recovery, and reference triggers. Main needs only `SKILL.md` to
   dispatch the worker and to give the confirmation above; the worker loads
   `references/worker.md` on entry.
+- [`references/landing-recovery.md`](references/landing-recovery.md) —
+  post-confirmation recovery.
+- [`references/agenttools.md`](references/agenttools.md) — AgentTools landing
+  and promotion.

@@ -265,12 +265,27 @@ if (-not ('BrokenEngine.TrackedProcess' -as [type])) {
 	Add-Type -TypeDefinition @'
 using System;
 using System.ComponentModel;
+using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading.Tasks;
+using Microsoft.Win32.SafeHandles;
 namespace BrokenEngine {
+public sealed class TrackedProcessResult {
+ public int ExitCode { get; }
+ public string Stdout { get; }
+ public string Stderr { get; }
+ public TrackedProcessResult(int exitCode, string stdout, string stderr) {
+  ExitCode = exitCode;
+  Stdout = stdout;
+  Stderr = stderr;
+ }
+}
 public static class TrackedProcess {
  [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] struct STARTUPINFO { public int cb; public string lpReserved, lpDesktop, lpTitle; public int dwX,dwY,dwXSize,dwYSize,dwXCountChars,dwYCountChars,dwFillAttribute,dwFlags; public short wShowWindow,cbReserved2; public IntPtr lpReserved2,hStdInput,hStdOutput,hStdError; }
   [StructLayout(LayoutKind.Sequential)] struct STARTUPINFOEX { public STARTUPINFO StartupInfo; public IntPtr lpAttributeList; }
   [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION { public IntPtr hProcess,hThread; public int processId,threadId; }
+  [StructLayout(LayoutKind.Sequential)] struct SECURITY_ATTRIBUTES { public int nLength; public IntPtr lpSecurityDescriptor; [MarshalAs(UnmanagedType.Bool)] public bool bInheritHandle; }
  [StructLayout(LayoutKind.Sequential)] struct BASIC { public long PerProcessUserTimeLimit,PerJobUserTimeLimit; public uint LimitFlags; public UIntPtr MinimumWorkingSetSize,MaximumWorkingSetSize; public uint ActiveProcessLimit; public UIntPtr Affinity; public uint PriorityClass,SchedulingClass; }
  [StructLayout(LayoutKind.Sequential)] struct IO { public ulong ReadOperationCount,WriteOperationCount,OtherOperationCount,ReadTransferCount,WriteTransferCount,OtherTransferCount; }
  [StructLayout(LayoutKind.Sequential)] struct EXTENDED { public BASIC BasicLimitInformation; public IO IoInfo; public UIntPtr ProcessMemoryLimit,JobMemoryLimit,PeakProcessMemoryUsed,PeakJobMemoryUsed; }
@@ -280,37 +295,86 @@ public static class TrackedProcess {
   [DllImport("kernel32", SetLastError=true)] static extern bool InitializeProcThreadAttributeList(IntPtr l,int c,int f,ref IntPtr s);
   [DllImport("kernel32", SetLastError=true)] static extern bool UpdateProcThreadAttribute(IntPtr l,uint f,IntPtr a,IntPtr v,IntPtr s,IntPtr p,IntPtr r);
   [DllImport("kernel32")] static extern void DeleteProcThreadAttributeList(IntPtr l);
+  [DllImport("kernel32", SetLastError=true)] static extern bool CreatePipe(out IntPtr hReadPipe, out IntPtr hWritePipe, ref SECURITY_ATTRIBUTES lpPipeAttributes, uint nSize);
+  [DllImport("kernel32", SetLastError=true)] static extern bool SetHandleInformation(IntPtr hObject, uint dwMask, uint dwFlags);
+  [DllImport("kernel32", SetLastError=true)] static extern IntPtr GetStdHandle(int nStdHandle);
  [DllImport("kernel32", SetLastError=true)] static extern uint ResumeThread(IntPtr t);
  [DllImport("kernel32", SetLastError=true)] static extern uint WaitForSingleObject(IntPtr h,uint ms);
  [DllImport("kernel32", SetLastError=true)] static extern bool GetExitCodeProcess(IntPtr p,out uint c);
  [DllImport("kernel32")] static extern bool CloseHandle(IntPtr h);
  [DllImport("kernel32")] static extern bool TerminateProcess(IntPtr p,uint c);
-  const uint CREATE_SUSPENDED=4, EXTENDED_STARTUPINFO_PRESENT=0x80000, INFINITE=0xffffffff, WAIT_OBJECT_0=0, KILL_ON_CLOSE=0x2000;
+  const uint CREATE_SUSPENDED=4, EXTENDED_STARTUPINFO_PRESENT=0x80000, INFINITE=0xffffffff, WAIT_OBJECT_0=0, KILL_ON_CLOSE=0x2000, HANDLE_FLAG_INHERIT=1;
+  const int STARTF_USESTDHANDLES=0x100, STD_INPUT_HANDLE=-10;
   static readonly IntPtr PROC_THREAD_ATTRIBUTE_JOB_LIST=(IntPtr)0x2000d;
+  static Task<string> ReadPipeAsync(SafeFileHandle handle) {
+   return Task.Run(() => {
+    using (var stream = new FileStream(handle, FileAccess.Read, 4096, false))
+    using (var reader = new StreamReader(stream, Encoding.UTF8, true)) {
+     return reader.ReadToEnd();
+    }
+   });
+  }
+  static TrackedProcessResult RunCore(string executable, string commandLine, string workingDirectory, bool captureOutput) {
+   IntPtr job=CreateJobObject(IntPtr.Zero,null); if(job==IntPtr.Zero) throw new Win32Exception();
+   IntPtr attributes=IntPtr.Zero,jobList=IntPtr.Zero; bool attributesInitialized=false,processCreated=false;
+   IntPtr stdoutRead=IntPtr.Zero,stdoutWrite=IntPtr.Zero,stderrRead=IntPtr.Zero,stderrWrite=IntPtr.Zero;
+   var pi=new PROCESS_INFORMATION();
+   try {
+    var limits=new EXTENDED(); limits.BasicLimitInformation.LimitFlags=KILL_ON_CLOSE;
+    if(!SetInformationJobObject(job,9,ref limits,(uint)Marshal.SizeOf(limits))) throw new Win32Exception();
+    IntPtr size=IntPtr.Zero; InitializeProcThreadAttributeList(IntPtr.Zero,1,0,ref size); if(size==IntPtr.Zero) throw new Win32Exception();
+    attributes=Marshal.AllocHGlobal(size); jobList=Marshal.AllocHGlobal(IntPtr.Size); Marshal.WriteIntPtr(jobList,job);
+    if(!InitializeProcThreadAttributeList(attributes,1,0,ref size)) throw new Win32Exception(); attributesInitialized=true;
+    if(!UpdateProcThreadAttribute(attributes,0,PROC_THREAD_ATTRIBUTE_JOB_LIST,jobList,(IntPtr)IntPtr.Size,IntPtr.Zero,IntPtr.Zero)) throw new Win32Exception();
+    var si=new STARTUPINFOEX(); si.StartupInfo.cb=Marshal.SizeOf(si); si.lpAttributeList=attributes;
+    if(captureOutput) {
+     var sa=new SECURITY_ATTRIBUTES { nLength=Marshal.SizeOf(typeof(SECURITY_ATTRIBUTES)), bInheritHandle=true };
+     if(!CreatePipe(out stdoutRead,out stdoutWrite,ref sa,0)) throw new Win32Exception();
+     if(!SetHandleInformation(stdoutRead,HANDLE_FLAG_INHERIT,0)) throw new Win32Exception();
+     if(!CreatePipe(out stderrRead,out stderrWrite,ref sa,0)) throw new Win32Exception();
+     if(!SetHandleInformation(stderrRead,HANDLE_FLAG_INHERIT,0)) throw new Win32Exception();
+     si.StartupInfo.dwFlags=STARTF_USESTDHANDLES;
+     si.StartupInfo.hStdInput=GetStdHandle(STD_INPUT_HANDLE);
+     si.StartupInfo.hStdOutput=stdoutWrite;
+     si.StartupInfo.hStdError=stderrWrite;
+    }
+    if(!CreateProcess(executable,commandLine,IntPtr.Zero,IntPtr.Zero,true,CREATE_SUSPENDED|EXTENDED_STARTUPINFO_PRESENT,IntPtr.Zero,workingDirectory,ref si,out pi)) throw new Win32Exception(); processCreated=true;
+    if(stdoutWrite!=IntPtr.Zero) { CloseHandle(stdoutWrite); stdoutWrite=IntPtr.Zero; }
+    if(stderrWrite!=IntPtr.Zero) { CloseHandle(stderrWrite); stderrWrite=IntPtr.Zero; }
+    if(ResumeThread(pi.hThread)==0xffffffff) { TerminateProcess(pi.hProcess,995); throw new Win32Exception(); }
+    CloseHandle(pi.hThread); pi.hThread=IntPtr.Zero;
+    Task<string> stdoutTask=null, stderrTask=null;
+    if(captureOutput) {
+     var outHandle=new SafeFileHandle(stdoutRead,true); stdoutRead=IntPtr.Zero;
+     var errHandle=new SafeFileHandle(stderrRead,true); stderrRead=IntPtr.Zero;
+     stdoutTask=ReadPipeAsync(outHandle);
+     stderrTask=ReadPipeAsync(errHandle);
+    }
+    uint wait=WaitForSingleObject(pi.hProcess,INFINITE); if(wait!=WAIT_OBJECT_0) throw new Win32Exception();
+    uint code; if(!GetExitCodeProcess(pi.hProcess,out code)) throw new Win32Exception();
+    CloseHandle(job); job=IntPtr.Zero;
+    if(captureOutput) {
+     Task.WaitAll(stdoutTask,stderrTask);
+     return new TrackedProcessResult(unchecked((int)code),stdoutTask.Result,stderrTask.Result);
+    }
+    return new TrackedProcessResult(unchecked((int)code),null,null);
+   }
+   finally {
+    if(stdoutWrite!=IntPtr.Zero) CloseHandle(stdoutWrite);
+    if(stderrWrite!=IntPtr.Zero) CloseHandle(stderrWrite);
+    if(stdoutRead!=IntPtr.Zero) CloseHandle(stdoutRead);
+    if(stderrRead!=IntPtr.Zero) CloseHandle(stderrRead);
+    if(attributesInitialized) DeleteProcThreadAttributeList(attributes);
+    if(jobList!=IntPtr.Zero) Marshal.FreeHGlobal(jobList); if(attributes!=IntPtr.Zero) Marshal.FreeHGlobal(attributes);
+    if(processCreated) { if(pi.hThread!=IntPtr.Zero) CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+    if(job!=IntPtr.Zero) CloseHandle(job);
+   }
+  }
  public static int Run(string executable,string commandLine,string workingDirectory) {
-  IntPtr job=CreateJobObject(IntPtr.Zero,null); if(job==IntPtr.Zero) throw new Win32Exception();
-  IntPtr attributes=IntPtr.Zero,jobList=IntPtr.Zero; bool attributesInitialized=false,processCreated=false;
-  var pi=new PROCESS_INFORMATION();
-  try {
-   var limits=new EXTENDED(); limits.BasicLimitInformation.LimitFlags=KILL_ON_CLOSE;
-   if(!SetInformationJobObject(job,9,ref limits,(uint)Marshal.SizeOf(limits))) throw new Win32Exception();
-   IntPtr size=IntPtr.Zero; InitializeProcThreadAttributeList(IntPtr.Zero,1,0,ref size); if(size==IntPtr.Zero) throw new Win32Exception();
-   attributes=Marshal.AllocHGlobal(size); jobList=Marshal.AllocHGlobal(IntPtr.Size); Marshal.WriteIntPtr(jobList,job);
-   if(!InitializeProcThreadAttributeList(attributes,1,0,ref size)) throw new Win32Exception(); attributesInitialized=true;
-   if(!UpdateProcThreadAttribute(attributes,0,PROC_THREAD_ATTRIBUTE_JOB_LIST,jobList,(IntPtr)IntPtr.Size,IntPtr.Zero,IntPtr.Zero)) throw new Win32Exception();
-   var si=new STARTUPINFOEX(); si.StartupInfo.cb=Marshal.SizeOf(si); si.lpAttributeList=attributes;
-   if(!CreateProcess(executable,commandLine,IntPtr.Zero,IntPtr.Zero,true,CREATE_SUSPENDED|EXTENDED_STARTUPINFO_PRESENT,IntPtr.Zero,workingDirectory,ref si,out pi)) throw new Win32Exception(); processCreated=true;
-   if(ResumeThread(pi.hThread)==0xffffffff) { TerminateProcess(pi.hProcess,995); throw new Win32Exception(); }
-   CloseHandle(pi.hThread); pi.hThread=IntPtr.Zero;
-   uint wait=WaitForSingleObject(pi.hProcess,INFINITE); if(wait!=WAIT_OBJECT_0) throw new Win32Exception();
-   uint code; if(!GetExitCodeProcess(pi.hProcess,out code)) throw new Win32Exception(); return unchecked((int)code);
-  }
-  finally {
-   if(attributesInitialized) DeleteProcThreadAttributeList(attributes);
-   if(jobList!=IntPtr.Zero) Marshal.FreeHGlobal(jobList); if(attributes!=IntPtr.Zero) Marshal.FreeHGlobal(attributes);
-   if(processCreated) { if(pi.hThread!=IntPtr.Zero) CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
-   CloseHandle(job);
-  }
+  return RunCore(executable,commandLine,workingDirectory,false).ExitCode;
+ }
+ public static TrackedProcessResult RunCaptured(string executable,string commandLine,string workingDirectory) {
+  return RunCore(executable,commandLine,workingDirectory,true);
  }
 }}
 '@
@@ -330,10 +394,20 @@ function ConvertTo-WindowsCommandLineArgument([string] $Argument) {
 }
 
 function Invoke-WorktreeCliTrackedProcess {
-	[CmdletBinding()] param([Parameter(Mandatory)][string] $Executable, [string[]] $ArgumentList = @(), [string] $WorkingDirectory = (Get-Location).Path)
+	[CmdletBinding()] param([Parameter(Mandatory)][string] $Executable, [string[]] $ArgumentList = @(), [string] $WorkingDirectory = (Get-Location).Path, [switch] $CaptureOutput)
 	$application = (Get-Item -LiteralPath $Executable -ErrorAction Stop).FullName
 	$parts = @((ConvertTo-WindowsCommandLineArgument $application)) + @($ArgumentList | ForEach-Object { ConvertTo-WindowsCommandLineArgument ([string]$_) })
-	return [BrokenEngine.TrackedProcess]::Run($application, ($parts -join ' '), (Get-AgentCanonicalPath $WorkingDirectory))
+	$commandLine = $parts -join ' '
+	$directory = Get-AgentCanonicalPath $WorkingDirectory
+	if ($CaptureOutput) {
+		$captured = [BrokenEngine.TrackedProcess]::RunCaptured($application, $commandLine, $directory)
+		return [pscustomobject]@{
+			ExitCode = $captured.ExitCode
+			Stdout = $captured.Stdout
+			Stderr = $captured.Stderr
+		}
+	}
+	return [BrokenEngine.TrackedProcess]::Run($application, $commandLine, $directory)
 }
 
 Export-ModuleMember -Function Get-WorktreeCliRepositoryIdentity,Wait-WorktreeCliSharedQuiescence,Register-WorktreeCliSession,Unregister-WorktreeCliSession,Invoke-WorktreeCliExclusiveOperation,Invoke-WorktreeCliTrackedProcess

@@ -79,24 +79,24 @@ FoamMaterialResult EvaluateFoamMaterial(vec2 f2FoamTextureUv, vec2 f2FoamDx, vec
 
 FoamMaterialResult EvaluateLowFoamMaterial(vec2 f2LocalPosition, vec2 f2InitialDx, vec2 f2InitialDy, vec2 f2WorldInitialPosition, float fCoverage)
 {
-	vec2 f2FoamTextureUv = globalLayout.fWaterFoamLowTextureInverseTileSize * f2LocalPosition + globalLayout.f2WaterFoamLowReducedTextureOrigin;
-	vec2 f2FoamDx = globalLayout.fWaterFoamLowTextureInverseTileSize * f2InitialDx;
-	vec2 f2FoamDy = globalLayout.fWaterFoamLowTextureInverseTileSize * f2InitialDy;
-	vec2 f2FoamBreakupUv = globalLayout.fWaterFoamLowBreakupInverseTileSize * f2LocalPosition + globalLayout.f2WaterFoamLowBreakupReducedTextureOrigin;
-	vec2 f2BreakupDx = globalLayout.fWaterFoamLowBreakupInverseTileSize * f2InitialDx;
-	vec2 f2BreakupDy = globalLayout.fWaterFoamLowBreakupInverseTileSize * f2InitialDy;
-	return EvaluateFoamMaterial(f2FoamTextureUv, f2FoamDx, f2FoamDy, globalLayout.uiWaterFoamLowTextureIndex, globalLayout.waterFoamLowTexturePatchLattice, globalLayout.fWaterFoamLowTexturePatchBlend, globalLayout.fWaterFoamLowTextureStrength, f2FoamBreakupUv, f2BreakupDx, f2BreakupDy, globalLayout.uiWaterFoamLowBreakupTextureIndex, globalLayout.waterFoamLowBreakupPatchLattice, globalLayout.fWaterFoamLowBreakupPatchBlend, globalLayout.fWaterFoamLowBreakupAmount, globalLayout.fWaterFoamLowEdgeSoftness, globalLayout.fWaterFoamLowErosionCurve, globalLayout.fWaterFoamLowDistanceSoften, f2WorldInitialPosition, fCoverage);
+	vec2 f2FoamTextureUv = globalLayout.water.fWaterFoamLowTextureInverseTileSize * f2LocalPosition + globalLayout.water.f2WaterFoamLowReducedTextureOrigin;
+	vec2 f2FoamDx = globalLayout.water.fWaterFoamLowTextureInverseTileSize * f2InitialDx;
+	vec2 f2FoamDy = globalLayout.water.fWaterFoamLowTextureInverseTileSize * f2InitialDy;
+	vec2 f2FoamBreakupUv = globalLayout.water.fWaterFoamLowBreakupInverseTileSize * f2LocalPosition + globalLayout.water.f2WaterFoamLowBreakupReducedTextureOrigin;
+	vec2 f2BreakupDx = globalLayout.water.fWaterFoamLowBreakupInverseTileSize * f2InitialDx;
+	vec2 f2BreakupDy = globalLayout.water.fWaterFoamLowBreakupInverseTileSize * f2InitialDy;
+	return EvaluateFoamMaterial(f2FoamTextureUv, f2FoamDx, f2FoamDy, globalLayout.water.uiWaterFoamLowTextureIndex, globalLayout.water.waterFoamLowTexturePatchLattice, globalLayout.water.fWaterFoamLowTexturePatchBlend, globalLayout.water.fWaterFoamLowTextureStrength, f2FoamBreakupUv, f2BreakupDx, f2BreakupDy, globalLayout.water.uiWaterFoamLowBreakupTextureIndex, globalLayout.water.waterFoamLowBreakupPatchLattice, globalLayout.water.fWaterFoamLowBreakupPatchBlend, globalLayout.water.fWaterFoamLowBreakupAmount, globalLayout.water.fWaterFoamLowEdgeSoftness, globalLayout.water.fWaterFoamLowErosionCurve, globalLayout.water.fWaterFoamLowDistanceSoften, f2WorldInitialPosition, fCoverage);
 }
 
 FoamMaterialResult EvaluateHighFoamMaterial(vec2 f2LocalPosition, vec2 f2InitialDx, vec2 f2InitialDy, vec2 f2WorldInitialPosition, float fCoverage)
 {
-	vec2 f2FoamTextureUv = vec2(dot(globalLayout.f2WaterFoamHighTextureUvRowU, f2LocalPosition), dot(globalLayout.f2WaterFoamHighTextureUvRowV, f2LocalPosition)) + globalLayout.f2WaterFoamHighReducedTextureOrigin;
-	vec2 f2FoamDx = vec2(dot(globalLayout.f2WaterFoamHighTextureUvRowU, f2InitialDx), dot(globalLayout.f2WaterFoamHighTextureUvRowV, f2InitialDx));
-	vec2 f2FoamDy = vec2(dot(globalLayout.f2WaterFoamHighTextureUvRowU, f2InitialDy), dot(globalLayout.f2WaterFoamHighTextureUvRowV, f2InitialDy));
-	vec2 f2FoamBreakupUv = vec2(dot(globalLayout.f2WaterFoamHighBreakupUvRowU, f2LocalPosition), dot(globalLayout.f2WaterFoamHighBreakupUvRowV, f2LocalPosition)) + globalLayout.f2WaterFoamHighBreakupReducedTextureOrigin;
-	vec2 f2BreakupDx = vec2(dot(globalLayout.f2WaterFoamHighBreakupUvRowU, f2InitialDx), dot(globalLayout.f2WaterFoamHighBreakupUvRowV, f2InitialDx));
-	vec2 f2BreakupDy = vec2(dot(globalLayout.f2WaterFoamHighBreakupUvRowU, f2InitialDy), dot(globalLayout.f2WaterFoamHighBreakupUvRowV, f2InitialDy));
-	return EvaluateFoamMaterial(f2FoamTextureUv, f2FoamDx, f2FoamDy, globalLayout.uiWaterFoamHighTextureIndex, globalLayout.waterFoamHighTexturePatchLattice, globalLayout.fWaterFoamHighTexturePatchBlend, globalLayout.fWaterFoamHighTextureStrength, f2FoamBreakupUv, f2BreakupDx, f2BreakupDy, globalLayout.uiWaterFoamHighBreakupTextureIndex, globalLayout.waterFoamHighBreakupPatchLattice, globalLayout.fWaterFoamHighBreakupPatchBlend, globalLayout.fWaterFoamHighBreakupAmount, globalLayout.fWaterFoamHighEdgeSoftness, globalLayout.fWaterFoamHighErosionCurve, globalLayout.fWaterFoamHighDistanceSoften, f2WorldInitialPosition, fCoverage);
+	vec2 f2FoamTextureUv = vec2(dot(globalLayout.water.f2WaterFoamHighTextureUvRowU, f2LocalPosition), dot(globalLayout.water.f2WaterFoamHighTextureUvRowV, f2LocalPosition)) + globalLayout.water.f2WaterFoamHighReducedTextureOrigin;
+	vec2 f2FoamDx = vec2(dot(globalLayout.water.f2WaterFoamHighTextureUvRowU, f2InitialDx), dot(globalLayout.water.f2WaterFoamHighTextureUvRowV, f2InitialDx));
+	vec2 f2FoamDy = vec2(dot(globalLayout.water.f2WaterFoamHighTextureUvRowU, f2InitialDy), dot(globalLayout.water.f2WaterFoamHighTextureUvRowV, f2InitialDy));
+	vec2 f2FoamBreakupUv = vec2(dot(globalLayout.water.f2WaterFoamHighBreakupUvRowU, f2LocalPosition), dot(globalLayout.water.f2WaterFoamHighBreakupUvRowV, f2LocalPosition)) + globalLayout.water.f2WaterFoamHighBreakupReducedTextureOrigin;
+	vec2 f2BreakupDx = vec2(dot(globalLayout.water.f2WaterFoamHighBreakupUvRowU, f2InitialDx), dot(globalLayout.water.f2WaterFoamHighBreakupUvRowV, f2InitialDx));
+	vec2 f2BreakupDy = vec2(dot(globalLayout.water.f2WaterFoamHighBreakupUvRowU, f2InitialDy), dot(globalLayout.water.f2WaterFoamHighBreakupUvRowV, f2InitialDy));
+	return EvaluateFoamMaterial(f2FoamTextureUv, f2FoamDx, f2FoamDy, globalLayout.water.uiWaterFoamHighTextureIndex, globalLayout.water.waterFoamHighTexturePatchLattice, globalLayout.water.fWaterFoamHighTexturePatchBlend, globalLayout.water.fWaterFoamHighTextureStrength, f2FoamBreakupUv, f2BreakupDx, f2BreakupDy, globalLayout.water.uiWaterFoamHighBreakupTextureIndex, globalLayout.water.waterFoamHighBreakupPatchLattice, globalLayout.water.fWaterFoamHighBreakupPatchBlend, globalLayout.water.fWaterFoamHighBreakupAmount, globalLayout.water.fWaterFoamHighEdgeSoftness, globalLayout.water.fWaterFoamHighErosionCurve, globalLayout.water.fWaterFoamHighDistanceSoften, f2WorldInitialPosition, fCoverage);
 }
 
 void main()
@@ -107,7 +107,7 @@ void main()
 	// Compute low-wave normal and flat-space per-pixel FFT normal before terrain discard so 2x2 quad
 	// derivatives stay valid for mip selection and Skybox One multi-tap specular.
 	vec3 f3LowNormal = normalize(f3InNormal);
-	vec3 f3LowWaveNormal = normalize(mix(vec3(0.0f, 0.0f, 1.0f), f3LowNormal, globalLayout.fWaterWaveNormalBlend));
+	vec3 f3LowWaveNormal = normalize(mix(vec3(0.0f, 0.0f, 1.0f), f3LowNormal, globalLayout.water.fWaterWaveNormalBlend));
 	vec3 f3FftNormal = vec3(0.0f, 0.0f, 1.0f);
 	bool bFftNormalActive = mainLayout.fWaterMediumAmplitudeScale > 0.0f && mainLayout.fWaterMediumNormalBlend > 0.0f;
 	float fMediumNormalBlend = bFftNormalActive ? mainLayout.fWaterMediumNormalBlend * fInMediumWeight : 0.0f;
@@ -150,7 +150,7 @@ void main()
 	float fTerrainElevation = f4ElevationSample.x;
 
 	// Camera-relative to world-space reconstruction
-	vec2 f2WaterOrigin = vec2(globalLayout.fWaterOriginX, globalLayout.fWaterOriginY);
+	vec2 f2WaterOrigin = vec2(globalLayout.water.fWaterOriginX, globalLayout.water.fWaterOriginY);
 	vec2 f2WorldInitialPosition = f2InInitialPosition + f2WaterOrigin;
 	vec2 f2LocalDisplacedPos = f3InPosition.xy - f2WaterOrigin;
 	vec2 f2NoiseLocalDx = dFdx(f2LocalDisplacedPos);
@@ -188,43 +188,43 @@ void main()
 	// local position and scaled the same way as the UV keep mip selection stable across the wrap
 	// (plain texture() pops at the seam).
 	vec2 f2ReducedNoiseOrigin = vec2(globalLayout.fWaterReducedNoiseOriginX, globalLayout.fWaterReducedNoiseOriginY);
-	float fMultOne = globalLayout.fWaterColorNoiseMultiplierOne;
-	float fMultTwo = globalLayout.fWaterColorNoiseMultiplierTwo;
+	float fMultOne = globalLayout.water.fWaterColorNoiseMultiplierOne;
+	float fMultTwo = globalLayout.water.fWaterColorNoiseMultiplierTwo;
 	// A noise weight is a uniform and may be negative; at zero the read contributes nothing, so it is skipped whole.
-	float fNoiseWeightOne = globalLayout.fWaterColorNoiseWeightOne * globalLayout.fWaterColorNoiseAmount;
+	float fNoiseWeightOne = globalLayout.water.fWaterColorNoiseWeightOne * globalLayout.water.fWaterColorNoiseAmount;
 	float fNoiseColorOne = 0.0f;
 	if (fNoiseWeightOne != 0.0f)
 	{
-		float fScaleOne = fMultOne * globalLayout.fWaterColorNoiseFrequency;
+		float fScaleOne = fMultOne * globalLayout.water.fWaterColorNoiseFrequency;
 		vec2 f2NoiseUvOne = fScaleOne * f2LocalDisplacedPos + fMultOne * f2ReducedNoiseOrigin;
-		fNoiseColorOne = clamp(fNoiseWeightOne * TextureGradPatched(globalLayout, noiseTextureSampler, f2NoiseUvOne, fScaleOne * f2NoiseLocalDx, fScaleOne * f2NoiseLocalDy, true, globalLayout.pWaterColorNoisePatchLattices[0], f3InPosition.xy, globalLayout.fWaterColorNoisePatchBlend).x, -1.0f, 1.0f);
+		fNoiseColorOne = clamp(fNoiseWeightOne * TextureGradPatched(globalLayout, noiseTextureSampler, f2NoiseUvOne, fScaleOne * f2NoiseLocalDx, fScaleOne * f2NoiseLocalDy, true, globalLayout.water.pWaterColorNoisePatchLattices[0], f3InPosition.xy, globalLayout.water.fWaterColorNoisePatchBlend).x, -1.0f, 1.0f);
 	}
-	float fNoiseWeightTwo = globalLayout.fWaterColorNoiseWeightTwo * globalLayout.fWaterColorNoiseAmount;
+	float fNoiseWeightTwo = globalLayout.water.fWaterColorNoiseWeightTwo * globalLayout.water.fWaterColorNoiseAmount;
 	float fNoiseColorTwo = 0.0f;
 	if (fNoiseWeightTwo != 0.0f)
 	{
-		float fScaleTwo = fMultTwo * globalLayout.fWaterColorNoiseFrequency;
+		float fScaleTwo = fMultTwo * globalLayout.water.fWaterColorNoiseFrequency;
 		vec2 f2NoiseUvTwo = fScaleTwo * f2LocalDisplacedPos + fMultTwo * f2ReducedNoiseOrigin;
-		fNoiseColorTwo = clamp(fNoiseWeightTwo * TextureGradPatched(globalLayout, noiseTextureSampler, f2NoiseUvTwo, fScaleTwo * f2NoiseLocalDx, fScaleTwo * f2NoiseLocalDy, true, globalLayout.pWaterColorNoisePatchLattices[1], f3InPosition.xy, globalLayout.fWaterColorNoisePatchBlend).x, -1.0f, 1.0f);
+		fNoiseColorTwo = clamp(fNoiseWeightTwo * TextureGradPatched(globalLayout, noiseTextureSampler, f2NoiseUvTwo, fScaleTwo * f2NoiseLocalDx, fScaleTwo * f2NoiseLocalDy, true, globalLayout.water.pWaterColorNoisePatchLattices[1], f3InPosition.xy, globalLayout.water.fWaterColorNoisePatchBlend).x, -1.0f, 1.0f);
 	}
-	vec3 f3WaterColor = mix(1.0f * vec3(0.0f, 15.0f / 100.0f, 25.0f / 100.0f), 1.5f * vec3(15.0f / 100.0f, 30.0f / 100.0f, 50.0f / 100.0f), clamp(fNoiseColorOne + fNoiseColorTwo + (f3InPosition.z * globalLayout.fWaterColorHeightInverse + globalLayout.fWaterColorBottom), 0.0f, 1.0f));
+	vec3 f3WaterColor = mix(1.0f * vec3(0.0f, 15.0f / 100.0f, 25.0f / 100.0f), 1.5f * vec3(15.0f / 100.0f, 30.0f / 100.0f, 50.0f / 100.0f), clamp(fNoiseColorOne + fNoiseColorTwo + (f3InPosition.z * globalLayout.water.fWaterColorHeightInverse + globalLayout.water.fWaterColorBottom), 0.0f, 1.0f));
 
-	vec3 f3DepthColor = texture(depthLutSampler, vec2(globalLayout.fWaterDepthLookupTableFeather * -fTerrainElevation, 0.0f)).xyz;
+	vec3 f3DepthColor = texture(depthLutSampler, vec2(globalLayout.water.fWaterDepthLookupTableFeather * -fTerrainElevation, 0.0f)).xyz;
 
 	float fHeight = f3InPosition.z - fTerrainElevation;
-	vec3 f3PreLightingColor = mix(f3DepthColor, f3WaterColor, clamp(fHeight * globalLayout.fWaterDepthColorFeather + globalLayout.fWaterDepthLookupTableSunsetFade, globalLayout.fWaterDepthColorFloor, 1.0f));
+	vec3 f3PreLightingColor = mix(f3DepthColor, f3WaterColor, clamp(fHeight * globalLayout.water.fWaterDepthColorFeather + globalLayout.water.fWaterDepthLookupTableSunsetFade, globalLayout.water.fWaterDepthColorFloor, 1.0f));
 
 	// Bounded retained coverage is the one foam source, read only while retained foam is active, and foam texture
 	// sampling/erosion is skipped whenever that coverage is zero.
 	vec3 f3FoamColor = vec3(0.0f);
 	float fFoamShade = 0.0f;
-	if (globalLayout.fWaterFoamTextureStrength > 0.0f && globalLayout.iWaterFoamEnabled != 0)
+	if (globalLayout.water.fWaterFoamTextureStrength > 0.0f && globalLayout.water.iWaterFoamEnabled != 0)
 	{
-		vec2 f2FoamUv = vec2(f2WorldInitialPosition.x - globalLayout.f4WaterFoamArea.x, globalLayout.f4WaterFoamArea.y - f2WorldInitialPosition.y) * globalLayout.f2WaterFoamAreaInverseSize;
-		float fCoverage = textureGrad(foamTextureSampler, f2FoamUv, vec2(f2InitialDx.x, -f2InitialDx.y) * globalLayout.f2WaterFoamAreaInverseSize, vec2(f2InitialDy.x, -f2InitialDy.y) * globalLayout.f2WaterFoamAreaInverseSize).x;
+		vec2 f2FoamUv = vec2(f2WorldInitialPosition.x - globalLayout.water.f4WaterFoamArea.x, globalLayout.water.f4WaterFoamArea.y - f2WorldInitialPosition.y) * globalLayout.water.f2WaterFoamAreaInverseSize;
+		float fCoverage = textureGrad(foamTextureSampler, f2FoamUv, vec2(f2InitialDx.x, -f2InitialDx.y) * globalLayout.water.f2WaterFoamAreaInverseSize, vec2(f2InitialDy.x, -f2InitialDy.y) * globalLayout.water.f2WaterFoamAreaInverseSize).x;
 		if (fCoverage > 0.0f)
 		{
-			float fAltitudeBlend = globalLayout.fWaterFoamAltitudeBlend;
+			float fAltitudeBlend = globalLayout.water.fWaterFoamAltitudeBlend;
 			if (fAltitudeBlend <= 0.0f)
 			{
 				FoamMaterialResult lowFoam = EvaluateLowFoamMaterial(f2InInitialPosition, f2InitialDx, f2InitialDy, f2WorldInitialPosition, fCoverage);
@@ -258,7 +258,7 @@ void main()
 		}
 	}
 
-	float fDirectionalLighting = max(1.0f - globalLayout.fWaterDirectional, dot(normalResult.f3SampledNormal, globalLayout.f4SunMoonNormal.xyz));
+	float fDirectionalLighting = max(1.0f - globalLayout.water.fWaterDirectional, dot(normalResult.f3SampledNormal, globalLayout.f4SunMoonNormal.xyz));
 	vec3 f3DirectionalLighting = f3PreLightingColor * fDirectionalLighting;
 	vec3 f3LightingColor = mix(f3PreLightingColor, f3DirectionalLighting, 0.75f);
 	// GlobalUniforms.cpp folds max-combined water sun/moon color plus /3 sun and ambient scalars from uniform inputs;
@@ -324,7 +324,7 @@ void main()
 	f4OutColor.xyz = max(f4OutColor.xyz, 0.5f * fAmbientShadowApplied * globalLayout.f4AmbientColor.xyz * f3SkyboxColor);
 
 	// Terrain elevation (for water transparency)
-	f4OutColor.w = clamp(-fTerrainElevation * globalLayout.fWaterTerrainFadeInverse, 0.0f, 1.0f);
+	f4OutColor.w = clamp(-fTerrainElevation * globalLayout.water.fWaterTerrainFadeInverse, 0.0f, 1.0f);
 
 	// Directional and ambient lighting both sample the base-height projection of the undisplaced position.
 	vec2 f2PositionAtBaseHeight = BaseHeightPosition(globalLayout, mainLayout, vec3(f2WorldInitialPosition, 0.0f));
@@ -359,7 +359,7 @@ void main()
 	const float fWaterNormalBlendWave = mainLayout.fLightingWaterNormalBlendWave;
 	vec3 f3LightingNormal = (1.0f - fWaterNormalBlendWave) * normalResult.f3SampledNormal + fWaterNormalBlendWave * f3LowWaveNormal;
 	vec3 f3WaterLighting = WaterLighting(pf4WaterLightingBaseHeight, f3LightingNormal, mainLayout.fLightingWaterNormalSoften, mainLayout.fLightingWaterOne, mainLayout.fLightingWaterOnePower, mainLayout.fLightingWaterTwo, mainLayout.fLightingWaterTwoPower, mainLayout.fLightingWaterThree, mainLayout.fLightingWaterThreePower, mainLayout.fLightingWaterPowerMode);
-	float fDepthAttenuation = clamp(-fTerrainElevation * globalLayout.fWaterDepthReflectionFeatherInverse, 0.0f, 1.0f);
+	float fDepthAttenuation = clamp(-fTerrainElevation * globalLayout.water.fWaterDepthReflectionFeatherInverse, 0.0f, 1.0f);
 	vec3 f3WaterLightingScaled = fDepthAttenuation * globalLayout.fLightingTimeOfDayMultiplier * mainLayout.fLightingWaterIntensity * f3WaterLighting;
 	// Mix between water-tinted lighting (Add=0) and pure lighting color (Add=1).
 	// Total contribution magnitude is conserved across the mix.
@@ -371,11 +371,11 @@ void main()
 	vec3 f3WaterAmbient = globalLayout.fLightingTimeOfDayMultiplier * AmbientLightingPrecomputed(f3AmbientSum, mainLayout.fLightingWaterAmbientIntensity, mainLayout.fLightingWaterAmbientPower, mainLayout.fLightingWaterAmbientPowerMode);
 	f4OutColor.xyz += f3WaterAmbient;
 
-	// Reflected light: the ambient lighting at the reflected ray's base-height projection, with a grazing-ray clamp
+	// Reflected light
 	vec3 f3WaterReflected = ProjectWaterReflection(specularResult.f3SkyboxWaveNormal, f3InPosition);
 	f4OutColor.xyz += f3WaterReflected;
 
-	// DT: TEMP — show only lighting texture contributions (with normals and base color)
+	// Debug view (DT_LIGHTING_ONLY): lighting texture contributions only, with normals and base color.
 #ifdef DT_LIGHTING_ONLY
 	f4OutColor.xyz = (1.0f - fWaterLightingAdd) * f3PreLightingColor * f3WaterLightingMults + fWaterLightingAdd * f3WaterLightingMults + f3WaterAmbient + f3WaterReflected;
 	return;

@@ -32,8 +32,9 @@ the Change Workflow Prepare and explore alternatives step.
    happens on failure) so the candidate builds on that instead of rebuilding
    it. Done when the search has produced one mechanism or the evidence that the
    axis offers none, and those guarantees are known.
-3. Name the candidate's concrete mechanism and the 3-5 critical files it
-   changes. Done when both are named, or the candidate is dropped as unnameable.
+3. Name the candidate's concrete mechanism and the critical files it changes,
+   at most five or `none`. Done when both are named, or the candidate is
+   dropped as unnameable.
 4. Fill in the remaining `## Handoff` rows in `../SKILL.md`: what the candidate
    adds and deletes, which invariant surfaces it touches, which existing
    guarantees it relies on, what machinery it adds that serves only itself, and

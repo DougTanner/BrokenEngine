@@ -939,6 +939,9 @@
     <ClInclude Include="..\..\Source\Input\GameKeybinds.h">
       <Filter>Game\Input</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderWaterLayout.h">
+      <Filter>Engine\Data\Shaders</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\..\..\Engine\Source\File\FileManager.cpp">

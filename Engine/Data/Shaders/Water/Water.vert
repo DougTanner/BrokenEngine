@@ -39,7 +39,7 @@ void main()
 	vec2 f2WorldPosition = VisibleAreaToWorld(f2InTexcoord, globalLayout.f4VisibleArea);
 
 	// Camera-relative position for precision in fragment shader UV computation
-	f2OutInitialPosition = f2WorldPosition - vec2(globalLayout.fWaterOriginX, globalLayout.fWaterOriginY);
+	f2OutInitialPosition = f2WorldPosition - vec2(globalLayout.water.fWaterOriginX, globalLayout.water.fWaterOriginY);
 
 	// Over land: skip the displacement sample — the Z scale below would collapse to 0 anyway. Emit a
 	// flat vertex at world-Z=0 with up-normal; the fragment shader handles all elevations directly.
@@ -73,20 +73,20 @@ void main()
 	fOutMediumWeight = fMediumWeight;
 	f3OutNormal = f3WaveNormal; // unblended combined beach + low-wave unit normal; Water.frag composes FFT slopes and applies fWaterWaveNormalBlend
 
-	f3OutPosition.xy += vec2(globalLayout.fWaterOriginX, globalLayout.fWaterOriginY);
+	f3OutPosition.xy += vec2(globalLayout.water.fWaterOriginX, globalLayout.water.fWaterOriginY);
 
-	if (globalLayout.iWaterBeachEnabled != 0 && bDisplace)
+	if (globalLayout.water.iWaterBeachEnabled != 0 && bDisplace)
 	{
 		float fDisplacedTerrainElevation = textureLod(elevationTextureSampler, WorldToVisibleArea(vec3(f3OutPosition.xy, 0.0f), globalLayout.visibleAreaToUv), 0.0f).x;
-		if (fDisplacedTerrainElevation >= -globalLayout.fWaterTerrainHeight)
+		if (fDisplacedTerrainElevation >= -globalLayout.water.fWaterTerrainHeight)
 		{
-			f3OutPosition.z *= clamp(-fDisplacedTerrainElevation / globalLayout.fWaterTerrainHeight, 0.0f, 1.0f);
+			f3OutPosition.z *= clamp(-fDisplacedTerrainElevation / globalLayout.water.fWaterTerrainHeight, 0.0f, 1.0f);
 		}
 		f3OutPosition.z = max(f3OutPosition.z, min(0.0f, 0.85f * fDisplacedTerrainElevation));
 	}
-	else if (fTerrainElevation >= -globalLayout.fWaterTerrainHeight)
+	else if (fTerrainElevation >= -globalLayout.water.fWaterTerrainHeight)
 	{
-		f3OutPosition.z *= -fTerrainElevation / globalLayout.fWaterTerrainHeight;
+		f3OutPosition.z *= -fTerrainElevation / globalLayout.water.fWaterTerrainHeight;
 	}
 
 	gl_Position = Transform(vec4(f3OutPosition, 1.0f), mainLayout.f4x4ViewProjection);

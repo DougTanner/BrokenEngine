@@ -90,21 +90,13 @@ FileManager::FileManager()
 	}
 	LOG(kLoading, kDebug, "AppData directory: \"{}\"", mAppDataDirectory.string());
 
-	wchar_t pcDirectory[MAX_PATH] {};
-
-	std::filesystem::path dataDirectory;
+	std::filesystem::path dataDirectory = ResolveDataDirectory();
 	if (!gLaunchOptions.dataDirectory.empty())
 	{
-		dataDirectory = gLaunchOptions.dataDirectory;
 		LOG(kLoading, kInfo, "Using explicit data directory: \"{}\"", dataDirectory);
 	}
 	else
 	{
-		// Get the file path of the executable, the /Data/ folder will be beside it
-		GetModuleFileNameW(nullptr, pcDirectory, static_cast<DWORD>(std::size(pcDirectory) - 1));
-		dataDirectory = pcDirectory;
-		dataDirectory.remove_filename();
-		dataDirectory /= "Data";
 		LOG(kLoading, kDebug, "Data directory: \"{}\"", dataDirectory.string());
 	}
 
@@ -116,6 +108,22 @@ FileManager::~FileManager()
 	// Tear down PackChunks first (drains/joins loading threads, closes pack handles, frees the pool/buffers) before
 	// nulling gpFileManager; the loading threads never touch gpFileManager, so this keeps them stopped before it clears.
 	mpPackChunks.reset();
+}
+
+std::filesystem::path FileManager::ResolveDataDirectory()
+{
+	if (!gLaunchOptions.dataDirectory.empty())
+	{
+		return gLaunchOptions.dataDirectory;
+	}
+
+	wchar_t pcDirectory[MAX_PATH] {};
+	// Get the file path of the executable, the /Data/ folder will be beside it
+	GetModuleFileNameW(nullptr, pcDirectory, static_cast<DWORD>(std::size(pcDirectory) - 1));
+	std::filesystem::path dataDirectory = pcDirectory;
+	dataDirectory.remove_filename();
+	dataDirectory /= "Data";
+	return dataDirectory;
 }
 
 std::filesystem::path FileManager::GetFilePath(const std::filesystem::path& rFilename)

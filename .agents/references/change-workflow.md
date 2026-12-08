@@ -14,9 +14,8 @@ delivered at session start.
 - Give subagents only the instructions and context their task needs; they return
   a short handoff that main routes. Handoff format:
   `.agents/references/subagent-handoff.md`. Before any skill dispatch, read
-  that skill's `## Inputs` by default, honoring its dispatch recipe's section
-  and no-read rules, each read ending one line before the next heading of the
-  same or higher level that a heading search with no context lines found, per
+  that skill's `SKILL.md` whole once per checkpoint span (reusing it if already
+  in context and honoring any dispatch recipe's no-read rules) per
   `.agents/references/subagent-reporting.md`
   `## Pre-dispatch inventory and bounded reading`. Task brief, waiting, and
   worker interruption/recovery: `.agents/references/subagent-reporting.md`.
@@ -28,7 +27,11 @@ delivered at session start.
   named field (else `Scope`) by path/selector, finding IDs/locators, and
   dispositions only — never pasting or paraphrasing claims, evidence, or
   proposed fixes; pass the compact line only when no readable output holds the
-  finding.
+  finding. Pass each `/verify-external-claims` claim to write-in, Tier-3
+  grill-round, `/resolve-findings`, and `/create-follow-up-plans` briefs only as
+  one inline `<claim ID> — <exact proposition> — <verdict> — <main's disposition>`
+  row plus, for `/create-follow-up-plans`, the `Sources` row of each claim the
+  follow-up rests on.
 
 ### Delegation roles
 
@@ -125,11 +128,12 @@ model and effort settings. Skills name a role and describe the work.
   Each line carries its repo-relative path and `unlanded in worktree`. When
   standing confirmation skips the landing summary, main instead emits those
   sections in the post-landing message before the closing `SESSION COMPLETE` /
-  `/reset-worktree?` lines, using `landed on primary` under
-  `Follow-up Plans created:`. In both messages, each `Follow-up Plans created:`
-  line carries `Tier <n>` from the latest `/create-follow-up-plans` handoff
-  naming that Plan, and `Plan files unblocked now:` is copied verbatim from the
-  `/finalize-changes` preparation handoff field as its sole source
+  `/reset-worktree?` lines or the Step 8 Leftovers follow-up start, using
+  `landed on primary` under `Follow-up Plans created:`. In both messages, each
+  `Follow-up Plans created:` line carries `Tier <n>` from the latest
+  `/create-follow-up-plans` handoff naming that Plan, and
+  `Plan files unblocked now:` is copied verbatim from the `/finalize-changes`
+  preparation handoff field as its sole source
   (`.agents/skills/finalize-changes/references/landing-acceptance-table.md`
   `## Executable Plan check` and `Documents/Plans/AGENTS.md`
   `## Git-backed scheduler` own its snapshot and lock semantics).
@@ -160,16 +164,15 @@ model and effort settings. Skills name a role and describe the work.
   builds and harness commands through their owning role. To settle a finding,
   residual, ambiguity, or check result that no handoff answers inline, delegate
   judgment to a `researcher` and each read, search, diff, or comparison of
-  repository source or check output files to a `locator`, instead of running
-  them in main. Ask the `locator` for one single-line row per finding ID or
-  fact under its role's evidence rules, plus a verdict only when its quote
-  needs interpretation. Main never reads a whole ledger, log, transcript,
-  review output, or source file, a ledger's or log's row table counting as the
-  whole file even as its one `##` section; outside that delegation it reads a
-  cited `##` section under root `AGENTS.md` Bounded reading, or a line range a
-  search located, or has a script or `locator` return the rows it needs. A
-  skill step that explicitly directs main to read a file whole governs over
-  this rule.
+  repository source or check output files to a `locator`. Ask the `locator` for
+  one single-line row per finding ID or fact under its role's evidence rules,
+  plus a verdict only when its quote needs interpretation. Main never reads a
+  whole ledger, log, transcript, review output, saved diff file, or source
+  file, a ledger's or log's row table counting as the whole file even as its
+  one `##` section; outside that delegation it reads a cited `##` section under
+  root `AGENTS.md` Bounded reading, or a line range a search located, or has a
+  script or `locator` return the rows it needs. A skill step that explicitly
+  directs main to read a file whole governs over this rule.
 
 ## IMPORTANT: Change Workflow (YOU MUST follow this when changing anything tracked in this repository)
 
@@ -250,9 +253,10 @@ chosen option routes before Step 3.
 - `planner` runs `/prepare-change` to prepare the plan — Tier 2+.
 - main dispatches one blind `researcher` per axis for `/plan-alternatives`
   concurrently — Tier 1: 1 (Reuse), Tier 2: 1-2 (+Remove the need), Tier 3: 1-3
-  (+Reshape). Check `/plan-simplicity-review` `## When to use` bounded per
-  `subagent-reporting.md` `## Pre-dispatch inventory and bounded reading`, and
-  apply the exclusions in the already-loaded `/plan-alternatives` skill
+  (+Reshape). Read `/plan-simplicity-review`'s `SKILL.md` once per checkpoint
+  span per `subagent-reporting.md`
+  `## Pre-dispatch inventory and bounded reading`, check its `## When to use`,
+  and apply the exclusions in the already-loaded `/plan-alternatives` skill
   description. This bullet is main's complete dispatch recipe, so main
   dispatches without reading `.agents/skills/plan-alternatives/SKILL.md`. Each
   shared task brief carries `Skill: /plan-alternatives`, objective,
@@ -279,17 +283,19 @@ Tier 3, `/external-grill-plan` rounds until the plan is decision-complete, with
 `/plan-simplicity-review` after the accepted findings are last written into the
 plan snapshot.
 
-Read each dispatched Step 3 skill's `## Inputs` per `subagent-reporting.md`
-`## Pre-dispatch inventory and bounded reading`. On a non-Codex host, apply the
+Read each dispatched Step 3 skill's `SKILL.md` whole once per checkpoint span
+per `subagent-reporting.md` `## Pre-dispatch inventory and bounded reading`,
+reusing any `SKILL.md` already read in Step 2. On a non-Codex host, apply the
 Codex-bridge rule in `### Delegation roles` to each Step 3 review dispatch.
 
 - `reviewer` runs `/plan-audit` — Tier 2+; Tier 1 skips it.
 - fresh `reviewer` runs `/plan-simplicity-review` on the same plan snapshot —
   every tier, when the plan adds new code or changes non-documentation behavior
-  (when in context from Step 2, reuse its trigger definition — always
-  reassessing eligibility against the snapshot entering Step 3; otherwise read
-  `## When to use` per that rule); dispatch when unsure. For initial or
-  difference rerun, supply the common fields plus the applicable mode bullet.
+  (reuse `/plan-simplicity-review`'s `SKILL.md` already in context from Step 2
+  — always reassessing eligibility against the snapshot entering Step 3 — or
+  read its `SKILL.md` whole once per that rule); dispatch when unsure. For
+  initial or difference rerun, supply the common fields plus the applicable mode
+  bullet.
 - for eligible `before the first edit` checks on the unedited tree: read
   `Pre-edit checks` from the latest card-emitting `planner` handoff (or its
   `## Pre-edit checks` overflow under `Evidence`), never opening
@@ -469,10 +475,16 @@ Dispatches: the step script's rows (Step 4).
 
 Leftovers:
 
-- When the user asks before landing to run a follow-up Plan, the current
-  change lands first, after its usual landing confirmation, and is not merged
-  with it; the post-landing message gives the targeted `/next-plan <Plan path>`
-  command for the user to start.
+- When the user asks before landing to run a follow-up Plan now
+  (`Do <follow-up Plan> now`), the current change lands first as its own
+  landing under the standing confirmation that request gives
+  (`/finalize-changes` `### Landing confirmation`); where that turn would then
+  end with `SESSION COMPLETE` (`/next-plan`
+  `### IMPORTANT: Session-complete marker`), main instead starts
+  `/next-plan <Plan path>` in the same turn, and wherever it starts none, the
+  post-landing message gives that command for the user to start. The request
+  approves nothing in the follow-up run beyond its start: that run keeps its
+  own implementation approval.
 - Every proven out-of-scope leftover the user does not direct into the change
   (`.agents/references/risk-tiers.md`), including one the user directs to
   defer, goes through `/create-follow-up-plans`. One whose root cause is not

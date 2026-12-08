@@ -86,8 +86,15 @@ each listed item and diagnostic to the user in its next message.
 
 ## Final-refresh sync brief
 
-The sync ranges of the final claim refresh at
-[the `/next-plan` steps](../SKILL.md#steps) step 6 come from its claim result's
+On a `claim.plan-moved` result at [the `/next-plan` steps](../SKILL.md#steps)
+step 6, main asks the user whether to claim `moved.to`; a yes reruns step 3's
+claim with `-Plan '<moved.to>'`, from then on the claimed Plan path, and
+continues step 6; a no ends the run per [`## nextAction`](#nextaction) for an
+authoritative result that explicitly reports no claim is held.
+
+Apply
+[`## Session baseline and the sync object`](#session-baseline-and-the-sync-object)
+(to its first `###`) and take step 6's sync ranges from its claim result's
 `sync` object: the engine range `sync.from..sync.to` (when they differ) plus
 each `sync.privateProjects.<Name>` range `<from>..<to>`. Only in the refresh
 pass whose claim run returned `claim.plan-moved`, after the user-confirmed
@@ -95,15 +102,25 @@ pass whose claim run returned `claim.plan-moved`, after the user-confirmed
 the rerun — engine from `claim.plan-moved`'s `sync.from` to the rerun's
 `sync.to`, and each `<Name>` present in either `sync.privateProjects` from its
 earliest `from` to its latest `to`; a repeated refresh uses only its own `sync`.
-When any range exists, main's one `researcher` brief carries the engine range
-(if non-empty) and every `<Name>: <from>..<to>` range, the preparation
-snapshot's path and `##` selectors, and the preparation handoff's one-line rows
-holding a repository citation (a path with its line range or section, if any),
-dropping a row when, and only when, the cited snapshot sections already cover
-the exact passage it relies on: each of its citations, repeated there for the
-same statement. Set `Return` to
+When any range exists, never list or read it; dispatch one `researcher` on a
+brief carrying the engine range (if non-empty) and every `<Name>: <from>..<to>`
+range, the preparation snapshot's path and `##` selectors, and the preparation
+handoff's one-line rows holding a repository citation (a path with its line
+range or section, if any), dropping a row when, and only when, the cited
+snapshot sections already cover the exact passage it relies on: each of its
+citations, repeated there for the same statement. Set `Return` to
 `.agents/skills/next-plan/references/claim-results.md`
 `## Sync researcher steps` as the sole return contract.
+
+When any row of that `researcher`'s handoff reports a touch, return to step 4,
+rerun the affected Plan review checks in step 5, and repeat step 6's final
+refresh before approval; reuse review evidence whose inputs did not change.
+
+Until step 8 starts, main repeats step 6's final refresh for a primary advance
+it learns of after it, and the two paragraphs above apply to that refresh's
+sync range; once step 8 starts, the step script's sync row takes an advance
+before each review round, and `/finalize-changes` reconciles one after the last
+round at landing.
 
 ## Sync researcher steps
 

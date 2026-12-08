@@ -44,10 +44,12 @@ are the isolation lens.
 2. Report as friction: a bundled script errored, returned a malformed or
    contradictory result, or could not be run as documented; a workaround or
    deviation was needed; work was repeated because a skill's instructions were
-   unclear, wrong, or contradicted repository state. Step 1's own measurement
-   state is in scope here even though it postdates step 1's span. Done when
-   every such observation in the transcript span, plus that measurement state,
-   is either a finding or excluded by step 4.
+   unclear, wrong, or contradicted repository state; an in-span
+   `brief-missing` row shows main skipped a
+   `../../../references/subagent-reporting.md` `## Task brief` requirement.
+   Step 1's own measurement state is in scope here even though it postdates
+   step 1's span. Done when every such observation in the transcript span, plus
+   that measurement state, is either a finding or excluded by step 4.
 3. For a `skipped` state (`## Measurement states` in
    `../../next-plan/references/run-checkpoint.md`), emit one friction finding
    naming `Get-TranscriptProjection.ps1 -IncludeContextEnvelope`, the state's
@@ -56,12 +58,14 @@ are the isolation lens.
    finding.
 4. Exclude from friction: ordinary review findings about the change;
    user-driven iteration; documented normal stops such as `none-available`; a
-   worker's deviation from the handoff form its skill correctly declares, which
-   is never a friction finding and is instead one `Residuals` row naming the
-   worker role and the rule broken. A skill `## Handoff` that itself conflicts
-   with `../../../references/subagent-handoff.md` `## Handoffs` is not
-   excluded: it stays a `fixable-defect` finding on that skill as emitter. Done
-   when no finding rests on one of these.
+   `brief-missing` row whose record, opened as step 11 directs, needed no
+   brief, such as a `web-fetch` or `image-generator` prompt; a worker's
+   deviation from the handoff form its skill correctly declares, which is never
+   a friction finding and is instead one `Residuals` row naming the worker role
+   and the rule broken. A skill `## Handoff` that itself conflicts with
+   `../../../references/subagent-handoff.md` `## Handoffs` is not excluded: it
+   stays a `fixable-defect` finding on that skill as emitter. Done when no
+   finding rests on one of these.
 5. Classify a failure in a skill or script the claimed Plan itself changes as
    `active-change-blocker`, not a follow-up. Done when every friction finding
    carries a class.
@@ -120,8 +124,10 @@ are the isolation lens.
 
     For `match` rows, the emitter is main's active skill instruction and the
     step 10 mechanism is that brief's role, or for a public subagent `SKILL.md`
-    read, the path plus `##` selector that should have replaced it. Done when
-    each such in-span item is a finding or excluded by step 12.
+    or workflow-reference read, reusing the single `Read`/`read_file` already in
+    context (for a repeat read) or using `Read`/`read_file` within the cap (for
+    a shell or over-cap read). Done when each such in-span item is a finding or
+    excluded by step 12.
 12. Exclude from isolation, beyond `## Rules`: content main's decision required
     verbatim (`necessary-evidence` in step 9 even without a measured row) and a
     Plan body, execution card, or user-facing text main must approve or present.

@@ -58,6 +58,10 @@ bool ParseLaunchOptions()
 		{
 			gLaunchOptions.flags.Set(LaunchOptionFlags::kLoopbackOnly);
 		}
+		else if (std::wcscmp(pArgumentValues[i], L"--verify-data") == 0)
+		{
+			gLaunchOptions.flags.Set(LaunchOptionFlags::kVerifyData);
+		}
 #if defined(BT_CLIENT)
 		else if (std::wcscmp(pArgumentValues[i], L"--renderdoc") == 0)
 		{

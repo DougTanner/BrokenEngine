@@ -209,7 +209,7 @@ struct LatticeReport
 
 struct BeachContinuityReport
 {
-	double pfWavePhases[4] {}; // One per beach component, in GlobalLayout::f4WaterBeachWavePhases order
+	double pfWavePhases[4] {}; // One per beach component, in WaterLayout::f4WaterBeachWavePhases order
 	double fSetPhase = 0.0;
 	double fHighWaterSeconds = 0.0;
 	double fLastDeltaSeconds = 0.0;
@@ -234,8 +234,8 @@ struct PresentationContinuitySnapshot
 	XMFLOAT4 f4ObjectShadowArea {};
 	RetainedAreaReport lighting {};
 	RetainedAreaReport smoke {};
-	LatticeReport pWaterNormalLattices[std::extent_v<decltype(shaders::GlobalLayout::pWaterNormalPatchLattices)>] {}; // In GlobalLayout order
-	LatticeReport pWaterColorNoiseLattices[std::extent_v<decltype(shaders::GlobalLayout::pWaterColorNoisePatchLattices)>] {};
+	LatticeReport pWaterNormalLattices[std::extent_v<decltype(shaders::WaterLayout::pWaterNormalPatchLattices)>] {}; // In WaterLayout order
+	LatticeReport pWaterColorNoiseLattices[std::extent_v<decltype(shaders::WaterLayout::pWaterColorNoisePatchLattices)>] {};
 	LatticeReport waterFoamTextureLattice {}; // The six foam lattices refresh only while retained foam is active; hold otherwise
 	LatticeReport waterFoamBreakupLattice {};
 	LatticeReport waterFoamSpawnNoiseLattice {};

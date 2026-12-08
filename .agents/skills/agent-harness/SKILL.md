@@ -161,8 +161,8 @@ naming the data-mode mismatch. A `claim.owner-unverifiable` or
 `claim.own-session-stranded` the worker ended `BLOCKED` is a user stop: main
 tells the user which session holds the lock, from the worker's `Residuals`
 row, and asks whether to take it over, never redispatching on its own; a yes
-goes into the next brief as the direction worker step 11 admits, naming the
-`currentOwner.owner` token from that row unchanged, never one read afresh.
+goes into the next brief as the `currentOwner.owner` token from that row
+unchanged (never read afresh) for worker step 5's `-TakeoverOwner`.
 
 Each exception row cites the handoff row or path plus selector that holds its
 settling evidence and never restates it:

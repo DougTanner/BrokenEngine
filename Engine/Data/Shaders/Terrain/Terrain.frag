@@ -31,8 +31,7 @@ layout (set = 1, binding = 9) uniform sampler2D smokeSampler;
 layout (set = 1, binding = kiTerrainBindingAmbientLighting) uniform sampler2D ambientLightingSampler;
 layout (set = 1, binding = 17) uniform sampler2D shadowTextureSampler;
 layout (set = 1, binding = 18) uniform sampler2D objectShadowsTextureSampler;
-// Per-island material masks (BC7 RGBA). R=Rock, G=Sand, B=Snow, A=Flow (reserved) — drives material
-// detail blending. Bound at binding 20 — the SSBO at
+// Per-island material masks (BC7 RGBA). Bound at binding 20 — the SSBO at
 // binding 19 is owned by Terrain.vert (AxisAlignedQuadLayout instance buffer).
 layout (set = 1, binding = 20) uniform sampler2D masksTextureSamplers[kiMaxIslands];
 layout (set = 1, binding = kiTerrainBindingOwnHeightmap) uniform sampler2D ownHeightmapSamplers[kiMaxIslands];
@@ -47,7 +46,7 @@ layout (location = 4) in vec2 f2InIslandLocalPosition;
 // Output
 layout (location = 0) out vec4 f4OutColor;
 
-// Tilts f3Normal toward a decoded detail normal at fWeight, its Z kept positive.
+// Tilts f3Normal toward a detail normal at fWeight, its Z kept positive.
 vec3 ApplyWeightedTerrainNormal(vec3 f3Normal, vec3 f3DetailNormal, float fWeight)
 {
 	return TiltNormal(f3Normal, vec3(f3DetailNormal.xy * fWeight, max(mix(1.0f, f3DetailNormal.z, min(fWeight, 1.0f)), kfEpsilon)));
@@ -294,7 +293,7 @@ void main()
 		}
 	}
 
-	// f4TerrainSnowSunNormal = fTerrainSnowBlend * f4SunMoonNormal (uniform product folded CPU-side).
+	// f4TerrainSnowSunNormal = gTerrainSnowBlend * f4SunMoonNormal (uniform product folded CPU-side).
 	vec3 f3SunNormal = normalize(f3Normal + fSnowPercent * globalLayout.f4TerrainSnowSunNormal.xyz);
 
 	// Sample world lighting at world x/y (directional) and projected base-height x/y (ambient).
@@ -311,7 +310,7 @@ void main()
 	float fHeightRatio = clamp(f3InPosition.z * globalLayout.fBaseHeightInverse, 0.0, 1.0);
 	f3Lighting *= mix(mainLayout.fLightingTerrainBelowBaseMultiplier, 1.0, pow(fHeightRatio, mainLayout.fLightingTerrainBelowBasePower));
 
-	// DT: TEMP — show only lighting texture contributions (with normals and base color)
+	// Debug view (DT_LIGHTING_ONLY): lighting texture contributions only, with normals and base color.
 #ifdef DT_LIGHTING_ONLY
 	f4OutColor = vec4(f3Lighting * mix(f3Color, vec3(1.0f), globalLayout.fLightingAddTerrain), 1.0f);
 	return;
@@ -321,7 +320,7 @@ void main()
 	// object shadows and smoke volumetric attenuation still apply to both lights.
 	float fShadowMoon = SmokeShadow(globalLayout, f3InPosition, smokeSampler, mainLayout.fSmokeShadowIntensity) * texture(objectShadowsTextureSampler, WorldToVisibleArea(f3InPosition, globalLayout.objectShadowsAreaToUv)).x;
 	float fShadowSun  = fShadowMoon * SampleTerrainShadow(shadowTextureSampler, WorldToVisibleArea(f3InPosition, globalLayout.shadowAreaToUv));
-	// Snow pixels skip AO darkening so accumulated snow looks fresh / bright rather than crevice-shaded.
+	// Snow pixels skip AO darkening in proportion to fTerrainSnowAmbientOcclusionExclusion so accumulated snow looks fresh / bright rather than crevice-shaded.
 	float fAmbientOcclusionFactor = 1.0f - (1.0f - fSnowPercent * globalLayout.fTerrainSnowAmbientOcclusionExclusion) * globalLayout.fIslandAmbientOcclusion * (1.0f - fAmbientOcclusionRaw);
 	f4OutColor = vec4(SunLighting(f3Color, globalLayout, vec4(f3InPosition, 1.0f), f3SunNormal, fShadowSun, fShadowMoon, fAmbientOcclusionFactor), 1.0f);
 	f4OutColor.xyz += f3Lighting * mix(f3Color, vec3(1.0f), globalLayout.fLightingAddTerrain);

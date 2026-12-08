@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-06T21:09:25.969Z","dependsOn":[],"tier":2} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-06T21:09:25.969Z","dependsOn":["Documents/Plans/ChangeWorkflow/FixPlanningStepContradictions.md"],"tier":2} -->
 # Reconcile Codex implicit-invocation policy with external-deep-analysis native chaining
 
 ## Context

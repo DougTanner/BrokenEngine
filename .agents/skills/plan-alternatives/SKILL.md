@@ -55,7 +55,7 @@ finding); `BLOCKED` only when the brief or a cited path cannot be read:
 Axis: <1 Reuse | 2 Remove the need | 3 Reshape>
 Candidate: <name, or "no viable candidate on this axis">
 Mechanism: <the concrete mechanism>
-Critical files: <3-5 repository paths>
+Critical files: <up to 5 repository paths, or none>
 Adds/Deletes: <what it adds; what it deletes>
 Invariant surfaces: <surfaces it touches, or none>
 Existing guarantees: <what the code already guarantees that it relies on, such as ordering, ownership, or failure handling; or none>

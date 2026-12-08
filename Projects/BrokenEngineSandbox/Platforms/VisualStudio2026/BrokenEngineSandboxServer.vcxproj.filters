@@ -552,6 +552,9 @@
     <ClInclude Include="..\..\..\..\Common\DebugDefines.h">
       <Filter>Common</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderWaterLayout.h">
+      <Filter>Engine\Data\Shaders</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\..\..\Engine\Source\File\FileManager.cpp">

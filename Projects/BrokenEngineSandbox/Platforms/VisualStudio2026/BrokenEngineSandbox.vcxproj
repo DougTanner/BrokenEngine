@@ -310,6 +310,7 @@
     <ClInclude Include="..\..\..\..\Engine\Source\Input\Keybinds.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\Screens\KeybindsScreen.h" />
     <ClInclude Include="..\..\Source\Input\GameKeybinds.h" />
+    <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderWaterLayout.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\..\..\Common\ErrorUtils.cpp" />

@@ -1,15 +1,18 @@
 # Read the game data directory from the project's build records, require the project executables,
-# provision the checkout, resolve AgentHarness, mint an owner token, and claim the harness lock.
-# Provisioning runs once and only the wait repeats. While a project server started without
-# --agent-port is running no claim is made: that server holds the machine-wide single-instance
+# provision the checkout, resolve AgentHarness, take the caller's -Owner token or mint one, and claim
+# the harness lock. Provisioning runs once and only the wait repeats. While a project server started
+# without --agent-port is running no claim is made: that server holds the machine-wide single-instance
 # mutex, so no harness server can start beside it. A claim that succeeds while such a server has
-# appeared meanwhile is released with this invocation's own owner token and the wait goes on. The
-# session label the claim records carries the PID and start time of this invocation's agent CLI
-# ancestor when one is found, and is the plain -Session value otherwise. A holder is waited out, never
-# stolen from: once its heartbeat is stale the wait ends with claim.foreign-owner only after its
-# recorded agent CLI process ended, with claim.own-session-stranded when that process is this
-# invocation's own agent CLI, and with claim.owner-unverifiable when its label records no such process.
-# Nothing touches the holder's processes, heartbeat, or claim, apart from the -LostClaim release below.
+# appeared meanwhile is released with this invocation's own owner token and the wait goes on. A lock
+# already held under this invocation's own owner token, taken by an earlier invocation with the same
+# -Owner whose result was lost, counts as a claim that succeeds. The session label the claim records
+# carries the PID and start time of this invocation's agent CLI ancestor when one is found, and is the
+# plain -Session value otherwise. A holder under another owner token is waited out, never stolen from:
+# once its heartbeat is stale the wait ends with claim.foreign-owner after its recorded agent CLI
+# process ended, with claim.own-session-stranded when that process is this invocation's own agent CLI,
+# and with claim.owner-unverifiable when its label records no such process — except when -TakeoverOwner
+# equals the stale holder's owner token, in which case those two outcomes end with claim.foreign-owner
+# instead. Nothing touches the holder's processes, heartbeat, or claim.
 # The whole wait is bounded by $WaitBudgetSeconds, which then ends with claim.wait-timeout for the
 # caller to re-invoke. An ended wait reports the holder record the last claim attempt itself printed,
 # or no holder when the wait ended on such a server.
@@ -17,15 +20,16 @@
 param(
 	[Parameter(Mandatory)][string] $RepositoryRoot,
 	[Parameter(Mandatory)][string] $Session,
-	# Re-invoking after an invocation of this -Session lost its result: before waiting, end with
-	# claim.lost-uncertain while a claim of this -Session for this worktree still runs, or while the lock
-	# is held under this worktree and -Session by an owner other than -LostOwner and -LastHolder. A holder
-	# whose owner is -LostOwner, the top-level owner the lost invocation printed, is released first; a
-	# holder whose owner is -LastHolder, the holder an earlier claim result of the caller reported, held
-	# the lock before the lost invocation and is waited on.
+	# Re-invoking after an invocation of this -Session lost its result: end with claim.lost-uncertain
+	# while a claim of this -Session for this worktree still runs.
 	[switch] $LostClaim,
-	[string] $LostOwner = '',
-	[string] $LastHolder = '',
+	# The owner token to claim under, a canonical lowercase GUID the caller created; minted here when
+	# omitted. A caller passing the same -Owner on every re-invocation of a claim recovers a lost result.
+	[string] $Owner = '',
+	# A stale holder's owner token that the user authorized taking over; when it matches a stale
+	# claim.owner-unverifiable or claim.own-session-stranded holder, the script ends with
+	# claim.foreign-owner instead.
+	[string] $TakeoverOwner = '',
 	# The game project. Its build records hold the GameDataDirectory each build passed to MSBuild,
 	# which the claim reads instead of taking a data directory from the caller.
 	[Parameter(Mandatory)][string] $Project,
@@ -89,15 +93,38 @@ function Complete-HarnessClaim([int] $ExitCode, [string] $Status, [string] $Code
 	exit $ExitCode
 }
 
+# Uses Process directly because PowerShell's '&' launches /SUBSYSTEM:WINDOWS executables
+# asynchronously without waiting for exit or capturing redirected stderr.
 function Invoke-NativeCapture([string] $FilePath, [string[]] $Arguments) {
-	$raw = @(& $FilePath @Arguments 2>&1)
-	$exitCode = $LASTEXITCODE
-	$standard = @($raw | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
-	$failed = @($raw | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] })
-	return [pscustomobject]@{
-		ExitCode = $exitCode
-		Stdout = [string]::Join([Environment]::NewLine, @($standard | ForEach-Object { [string]$_ }))
-		Stderr = [string]::Join([Environment]::NewLine, @($failed | ForEach-Object { [string]$_ }))
+	$utf8 = [Text.UTF8Encoding]::new($false)
+	$startInfo = [System.Diagnostics.ProcessStartInfo]::new()
+	$startInfo.FileName = $FilePath
+	$startInfo.UseShellExecute = $false
+	$startInfo.CreateNoWindow = $true
+	$startInfo.RedirectStandardOutput = $true
+	$startInfo.RedirectStandardError = $true
+	$startInfo.StandardOutputEncoding = $utf8
+	$startInfo.StandardErrorEncoding = $utf8
+	foreach ($argument in $Arguments) {
+		[void]$startInfo.ArgumentList.Add($argument)
+	}
+	$process = [System.Diagnostics.Process]::new()
+	$process.StartInfo = $startInfo
+	try {
+		if (-not $process.Start()) {
+			throw "Could not start '$FilePath'."
+		}
+		$stdoutTask = $process.StandardOutput.ReadToEndAsync()
+		$stderrTask = $process.StandardError.ReadToEndAsync()
+		$process.WaitForExit()
+		return [pscustomobject]@{
+			ExitCode = $process.ExitCode
+			Stdout = $stdoutTask.GetAwaiter().GetResult()
+			Stderr = $stderrTask.GetAwaiter().GetResult()
+		}
+	}
+	finally {
+		$process.Dispose()
 	}
 }
 
@@ -151,133 +178,13 @@ function Get-NonAgentGameServers([string] $ServerBaseName) {
 		Where-Object { [string]$_.CommandLine -notmatch '--agent-port' })
 }
 
-# The expected pack version comes from this worktree's own DataFile.h — the source the executables were
-# built from — so this proves source-vs-data pairing, not binary-vs-data. Nothing writes
-# sizeof(ChunkHeader) literally, so it is rebuilt from the layout the header explicitly pins: the union
-# offset assert plus the largest literal sizeof assert among the union's member types. Every anchor is
-# required; a header this cannot parse blocks loudly rather than inventing a version the on-disk data
-# would then be judged against.
-function Get-ExpectedPackVersion([string] $HeaderPath) {
-	$expected = [pscustomobject]@{ Version = $null; Detail = $null }
-	if (-not (Test-Path -LiteralPath $HeaderPath -PathType Leaf)) {
-		$expected.Detail = "'$HeaderPath' is missing."
-		return $expected
-	}
-	# A read failure leaves the text empty so it reports the same unparsable-header detail as a parse failure.
-	$text = [string](Get-Content -LiteralPath $HeaderPath -Raw -ErrorAction SilentlyContinue)
-	$lines = @($text -split "\r?\n")
-
-	$versionMatch = [regex]::Match($text, '(?m)^\s*static constexpr int64_t kiVersion\s*=\s*(\d+)\s*\+\s*sizeof\(ChunkHeader\);')
-	if (-not $versionMatch.Success) {
-		$expected.Detail = 'DataHeader::kiVersion is not the expected "<base> + sizeof(ChunkHeader)" form.'
-		return $expected
-	}
-	$unionMatch = [regex]::Match($text, '(?s)struct ChunkHeader\s*\{.*?union\s*\{(.*?)\}\s*;')
-	if (-not $unionMatch.Success) {
-		$expected.Detail = 'The ChunkHeader union block could not be read.'
-		return $expected
-	}
-	$memberMatches = @([regex]::Matches($unionMatch.Groups[1].Value, '(?m)^\s*(\w+)\s+(\w+)\s*;\s*$'))
-	if ($memberMatches.Count -eq 0) {
-		$expected.Detail = 'The ChunkHeader union declares no readable members.'
-		return $expected
-	}
-	$firstMember = $memberMatches[0].Groups[2].Value
-	$offsetMatch = [regex]::Match($text, "BT_OFFSETOF\(ChunkHeader,\s*$firstMember\)\s*==\s*(\d+)")
-	if (-not $offsetMatch.Success) {
-		$expected.Detail = "No static_assert pins the offset of ChunkHeader::$firstMember."
-		return $expected
-	}
-	$unionOffset = [int64]$offsetMatch.Groups[1].Value
-
-	$largestMember = [int64]-1
-	foreach ($memberMatch in $memberMatches) {
-		$type = $memberMatch.Groups[1].Value
-		$assertIndex = -1
-		for ($index = 0; $index -lt $lines.Count; $index++) {
-			if ($lines[$index] -cmatch "static_assert\(sizeof\($type\)\s*==\s*([^,]+),") { $assertIndex = $index; break }
-		}
-		if ($assertIndex -lt 0) {
-			$expected.Detail = "No static_assert pins sizeof($type)."
-			return $expected
-		}
-		$size = $Matches[1].Trim()
-		if ($size -cmatch '^\d+$') {
-			if ([int64]$size -gt $largestMember) { $largestMember = [int64]$size }
-			continue
-		}
-		# A member pinned against another type instead of a byte literal is usable only because the header
-		# states it is not the largest member; without that statement the union footprint is unknown.
-		$annotation = ($lines[[Math]::Max(0, $assertIndex - 2)..$assertIndex]) -join ' '
-		if ($annotation -cnotmatch 'non-largest union member') {
-			$expected.Detail = "sizeof($type) is not a byte literal and is not documented as a non-largest union member."
-			return $expected
-		}
-	}
-	if ($largestMember -lt 0) {
-		$expected.Detail = 'No ChunkHeader union member pins its size as a byte literal.'
-		return $expected
-	}
-	# Both anchors being 8-byte multiples is what lets the union footprint be added without modelling
-	# trailing padding; anything else is a layout this derivation cannot reproduce.
-	if (($unionOffset % 8) -ne 0 -or ($largestMember % 8) -ne 0) {
-		$expected.Detail = "ChunkHeader union offset $unionOffset and largest member $largestMember are not both 8-byte multiples."
-		return $expected
-	}
-	$expected.Version = [int64]$versionMatch.Groups[1].Value + $unionOffset + $largestMember
-	return $expected
-}
-
-# Read-only and share-read: a running game or a running export may hold these manifests open, and the
-# pairing check must observe them without disturbing that holder.
-function Get-PackManifestVersions([string] $DataDirectory) {
-	$manifests = [pscustomobject]@{ Entries = @(); Detail = $null }
-	if (-not (Test-Path -LiteralPath $DataDirectory -PathType Container)) {
-		$manifests.Detail = "'$DataDirectory' is not a directory."
-		return $manifests
-	}
-	$files = @(Get-ChildItem -LiteralPath $DataDirectory -Filter '*.manifest' -File -ErrorAction SilentlyContinue | Sort-Object Name)
-	if ($files.Count -eq 0) {
-		$manifests.Detail = "'$DataDirectory' contains no .manifest files."
-		return $manifests
-	}
-	$entries = @()
-	foreach ($file in $files) {
-		$header = [byte[]]::new(24)
-		$read = 0
-		try {
-			$stream = [IO.File]::Open($file.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
-			try {
-				while ($read -lt $header.Length) {
-					$copied = $stream.Read($header, $read, $header.Length - $read)
-					if ($copied -le 0) { break }
-					$read += $copied
-				}
-			}
-			finally { $stream.Dispose() }
-		}
-		catch {
-			$manifests.Detail = "'$($file.Name)' could not be read: $($_.Exception.Message)"
-			return $manifests
-		}
-		if ($read -ne $header.Length) {
-			$manifests.Detail = "'$($file.Name)' is shorter than its $($header.Length)-byte header."
-			return $manifests
-		}
-		if ([BitConverter]::ToInt64($header, 0) -ne 0xDA7AF11EL) {
-			$manifests.Detail = "'$($file.Name)' does not start with the pack manifest magic."
-			return $manifests
-		}
-		$entries += [pscustomobject]@{ Name = $file.Name; Version = [BitConverter]::ToInt64($header, 8) }
-	}
-	$manifests.Entries = $entries
-	return $manifests
-}
-
 try {
 	if ([string]::IsNullOrWhiteSpace($Session)) { throw 'Session must not be empty.' }
 	if ([string]::IsNullOrWhiteSpace($Key)) { throw 'Key must not be empty.' }
 	if ([string]::IsNullOrWhiteSpace($Configuration)) { throw 'Configuration must not be empty.' }
+	if (-not [string]::IsNullOrWhiteSpace($Owner) -and $Owner -cnotmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') {
+		throw 'Owner must be a canonical lowercase GUID (8-4-4-4-12 lowercase hex digits).'
+	}
 
 	$sharedScripts = Join-Path $PSScriptRoot '..\..\..\scripts'
 	if (-not (Test-Path -LiteralPath (Join-Path $sharedScripts 'AgentScriptCommon.psm1'))) {
@@ -343,31 +250,30 @@ try {
 	}
 
 	# Executables expecting one pack version and data carrying another fail deep inside the launch, at
-	# the runtime manifest trust boundary, exiting before the harness ping: reported as an unexpected
-	# process exit when process checking is active, otherwise only as a ping timeout. Proving the
-	# pairing here — before provisioning and before the lock — blocks with no owner token or claim left
-	# behind, and the launch passes the game this same recorded data directory.
-	$expectedVersion = Get-ExpectedPackVersion (Join-Path $root 'Common\DataFile.h')
-	if ($null -eq $expectedVersion.Version) {
-		Complete-HarnessClaim 1 'error' 'claim.pack-version-underivable' `
-			"The expected pack version could not be derived from Common\DataFile.h: $($expectedVersion.Detail)"
-	}
-	$manifests = Get-PackManifestVersions $dataDirectory
-	if ($null -ne $manifests.Detail) {
-		Complete-HarnessClaim 1 'error' 'claim.game-data-unreadable' "Pack manifests could not be read: $($manifests.Detail)"
-	}
-	$mismatched = @($manifests.Entries | Where-Object { $_.Version -ne $expectedVersion.Version })
-	if ($mismatched.Count -gt 0) {
-		$result.packVersion = [ordered]@{
-			expected = $expectedVersion.Version
-			found = @($manifests.Entries.Version | Sort-Object -Unique)
-			mismatchedManifests = @($mismatched | ForEach-Object { $_.Name })
-			manifestCount = $manifests.Entries.Count
+	# the runtime manifest trust boundary, exiting before the harness ping. Asking each built
+	# executable to verify the recorded data directory here — before provisioning and before the lock —
+	# blocks with no owner token or claim left behind, using the exact same manifest check as launch.
+	foreach ($executable in $requiredExecutables) {
+		$executablePath = Join-Path $launch.OutputDirectory $executable
+		$verify = Invoke-NativeCapture $executablePath @('--verify-data', '--data-directory', $dataDirectory)
+		if ($verify.ExitCode -ne 0) {
+			$detailParts = @($verify.Stderr, $verify.Stdout |
+				Where-Object { -not [string]::IsNullOrWhiteSpace($_) } |
+				ForEach-Object { $_.Trim() })
+			$detail = Limit-Text ($detailParts -join [Environment]::NewLine) $MaximumOutputCharacters
+			$result.packVersion = [ordered]@{
+				executable = $executable
+				exitCode = $verify.ExitCode
+				detail = $detail
+			}
+			$message = if ([string]::IsNullOrWhiteSpace($detail)) {
+				"$executable --verify-data failed (exit $($verify.ExitCode)) for '$dataDirectory'."
+			}
+			else {
+				"$executable --verify-data failed (exit $($verify.ExitCode)): $detail"
+			}
+			Complete-HarnessClaim 2 'blocked' 'claim.pack-version-mismatch' $message
 		}
-		$mismatchedNames = @($mismatched | Select-Object -First 3 | ForEach-Object { $_.Name })
-		Complete-HarnessClaim 2 'blocked' 'claim.pack-version-mismatch' ("Pack version mismatch: Common\DataFile.h expects " +
-			"$($expectedVersion.Version) but $($mismatched.Count) of $($manifests.Entries.Count) manifest(s) in " +
-			"'$dataDirectory' carry $((@($mismatched.Version | Sort-Object -Unique)) -join ', '), including $($mismatchedNames -join ', ').")
 	}
 
 	# The provisioner throws instead of exiting, so it runs as a child process whose exit code
@@ -388,66 +294,42 @@ try {
 	}
 	$result.agentHarness = $agentHarness
 
-	$token = Invoke-NativeCapture $agentHarness @('lock', 'token')
-	$owner = $token.Stdout.Trim()
-	if ($token.ExitCode -ne 0 -or $owner -cnotmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') {
-		Complete-HarnessClaim 1 'error' 'claim.token-failed' "AgentHarness could not mint an owner token (exit $($token.ExitCode)): $($token.Stderr)"
+	if ([string]::IsNullOrWhiteSpace($owner)) {
+		$token = Invoke-NativeCapture $agentHarness @('lock', 'token')
+		$owner = $token.Stdout.Trim()
+		if ($token.ExitCode -ne 0 -or $owner -cnotmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') {
+			Complete-HarnessClaim 1 'error' 'claim.token-failed' "AgentHarness could not mint an owner token (exit $($token.ExitCode)): $($token.Stderr)"
+		}
 	}
 	$result.owner = $owner
 
 	# The agent CLI process lives exactly as long as its session; the shell above it outlives the
 	# session.
 	Import-Module (Join-Path $sharedScripts 'AgentWorktreeSession.psm1') -Force
+	Import-Module (Join-Path $sharedScripts 'WorktreeCliSessionExclusion.psm1') -Force
 	$ownAgentCli = Get-AgentCliAncestor $PID @(Get-AgentWorktreeSupportedClients)
 	if ($null -ne $ownAgentCli) { $result.session = "$Session|$ownAgentCli" }
 
-	# Only output the lost invocation printed proves it acquired a lock held under this worktree and
-	# label, so two runs sharing both never release each other's claim.
 	if ($LostClaim) {
 		$running = @(Get-AgentHarnessClaimProcesses $root | Where-Object { $_.Label -ceq $Session })
 		if ($running.Count -gt 0) {
 			Complete-HarnessClaim 2 'blocked' 'claim.lost-uncertain' ("A claim of session '$Session' for this worktree is still running " +
 				"(PID $(($running | ForEach-Object { $_.ProcessId }) -join ', ')).")
 		}
-		$status = Invoke-NativeCapture $agentHarness @('lock', 'status', '--key', $Key)
-		if ($status.ExitCode -eq 0) {
-			$held = ConvertFrom-LockOutput $status.Stdout
-			if ($null -eq $held) {
-				Complete-HarnessClaim 1 'error' 'claim.metadata-unreadable' 'AgentHarness lock status did not print a readable lock record.'
-			}
-			$heldWorktree = [string](Get-LockField $held 'worktree')
-			if ($heldWorktree -and [string]::Equals((Get-AgentCanonicalPath $heldWorktree), $root, [StringComparison]::OrdinalIgnoreCase) -and
-				(Split-AgentHarnessSession ([string](Get-LockField $held 'session'))).label -ceq $Session -and
-				$LastHolder -cne [string](Get-LockField $held 'owner')) {
-				if ([string]::IsNullOrEmpty($LostOwner) -or $LostOwner -cne [string](Get-LockField $held 'owner')) {
-					Set-HarnessClaimCurrentOwner $held
-					Complete-HarnessClaim 2 'blocked' 'claim.lost-uncertain' ("Harness lock '$Key' is held by owner " +
-						"$(Get-LockField $held 'owner') under this worktree and session '$Session', and -LostOwner does not name it.")
-				}
-				$release = Invoke-NativeCapture $agentHarness @('lock', 'release', '--key', $Key, '--owner', $LostOwner)
-				if ($release.ExitCode -ne 0) {
-					Complete-HarnessClaim 1 'error' 'claim.failed' ("AgentHarness lock release of the lost invocation's claim failed " +
-						"with exit $($release.ExitCode): $($release.Stdout) $($release.Stderr)")
-				}
-			}
-		}
-		elseif ($status.ExitCode -ne 2) {
-			Complete-HarnessClaim 1 'error' 'claim.failed' "AgentHarness lock status failed with exit $($status.ExitCode): $($status.Stderr)"
-		}
 	}
 
 	# Only the wait repeats: provisioning, the harness path, and the owner token above stay valid for
 	# the whole wait, and the same owner token reclaims after each refusal. Each pass first lists the
 	# project servers started without --agent-port and makes no claim while one runs. A claim that
-	# succeeds is followed by a second listing, and a server that appeared between the two makes the
-	# script release its own claim and keep waiting. A refused holder is polled until its heartbeat is
+	# succeeds, or is refused by a holder under this invocation's own owner token, is followed by a
+	# second listing, and a server that appeared between the two makes the script release its own claim
+	# and keep waiting. A refused holder under another owner token is polled until its heartbeat is
 	# $StaleHeartbeatSeconds old; only then is the agent CLI process its session label records tested.
-	# While that process lives the wait goes on; once it ended the wait ends with claim.foreign-owner,
-	# so the worker may take the holder over, and a label recording no process ends the wait with
-	# claim.owner-unverifiable for the user to decide. A recorded process that is this invocation's own
-	# agent CLI ends the wait with claim.own-session-stranded: a live run of this session keeps its
-	# heartbeat fresh, so the claim was stranded and the user decides whether to take it over, instead of
-	# a wait that would never end. The budget, checked after those tests so a
+	# While that process lives the wait goes on; once it ended the wait breaks for claim.foreign-owner,
+	# and a label recording no process or this invocation's own agent CLI (a live run of this session
+	# keeps its heartbeat fresh, so the claim was stranded instead of waiting forever) breaks for
+	# claim.owner-unverifiable or claim.own-session-stranded — or claim.foreign-owner when -TakeoverOwner
+	# matches the holder's owner token. The budget, checked after those tests so a
 	# holder judged inside it still ends with its code, ends any other wait with claim.wait-timeout,
 	# which the caller answers by re-invoking instead of giving up on the holder.
 	$stopwatch = [Diagnostics.Stopwatch]::StartNew()
@@ -464,10 +346,10 @@ try {
 		}
 		else {
 			$attempts++
-			$claim = Invoke-NativeCapture $agentHarness @(
-				'lock', 'claim', '--key', $Key, '--owner', $owner, '--session', $result.session, '--worktree', $root)
+			$claim = Invoke-WorktreeCliTrackedProcess -Executable $agentHarness -ArgumentList @(
+				'lock', 'claim', '--key', $Key, '--owner', $owner, '--session', $result.session, '--worktree', $root) -WorkingDirectory $root -CaptureOutput
 			$record = ConvertFrom-LockOutput $claim.Stdout
-			if ($claim.ExitCode -eq 0) {
+			if ($claim.ExitCode -eq 0 -or ($claim.ExitCode -eq 2 -and [string](Get-LockField $record 'owner') -ceq $owner)) {
 				$gameServers = @(Get-NonAgentGameServers $serverBaseName)
 				if ($gameServers.Count -eq 0) {
 					if ($null -eq $record) {
@@ -477,7 +359,9 @@ try {
 					Complete-HarnessClaim 0 'pass' 'ok' "Harness lock '$Key' claimed by owner $owner after $attempts attempt(s)."
 				}
 				$release = Invoke-NativeCapture $agentHarness @('lock', 'release', '--key', $Key, '--owner', $owner)
-				if ($release.ExitCode -ne 0) {
+				# Exit 2 (kiExitStateConflict) means the lock is already absent or owned by another token,
+				# so this invocation no longer holds it and can resume waiting.
+				if ($release.ExitCode -ne 0 -and $release.ExitCode -ne 2) {
 					Complete-HarnessClaim 1 'error' 'claim.own-release-failed' ("AgentHarness lock release of this claim, after a project server started " +
 						"without --agent-port appeared, failed with exit $($release.ExitCode): $($release.Stdout) $($release.Stderr)")
 				}
@@ -531,6 +415,11 @@ try {
 		Complete-HarnessClaim 2 'blocked' 'claim.wait-timeout' ("Harness lock '$Key' is held by owner $(Get-LockField $record 'owner') " +
 			"since $claimedAtText ($holdSeconds seconds) and was still held after waiting " +
 			"$([Math]::Round($stopwatch.Elapsed.TotalSeconds, 3)) seconds over $attempts attempt(s).")
+	}
+	if (($ownerUnverifiable -or $ownSessionStranded) -and -not [string]::IsNullOrWhiteSpace($TakeoverOwner) -and [string](Get-LockField $record 'owner') -ceq $TakeoverOwner) {
+		$staleReason = if ($ownerUnverifiable) { 'unverifiable owner process' } else { 'stranded own-session claim' }
+		Complete-HarnessClaim 2 'blocked' 'claim.foreign-owner' ("Harness lock '$Key' is held by owner $(Get-LockField $record 'owner') " +
+			"since $claimedAtText with a stale heartbeat ($staleReason); user approved takeover via -TakeoverOwner.")
 	}
 	if ($ownerUnverifiable) {
 		Complete-HarnessClaim 2 'blocked' 'claim.owner-unverifiable' ("Harness lock '$Key' is held by owner $(Get-LockField $record 'owner') " +

@@ -72,6 +72,7 @@ The skill invocation's arguments hold the user-supplied `.terrain` path.
   [wrapper-contract.md](../gaea2-shared/references/wrapper-contract.md#no-inline-reconstruction)
   (no inline reconstruction).
 - Treat `.passthrough.json` as opaque; hand-editing risks corrupting round-trip.
-  For changes requiring `.passthrough.json` edits (ports, modifiers, `$type`),
-  have the user edit the source `.terrain` and invoke `gaea2-load` using their
-  client's explicit skill syntax.
+  For changes requiring `.passthrough.json` edits (modifiers, `$type`, or ports
+  outside what [`gaea2-modify` step 5](../gaea2-modify/SKILL.md#steps) routes to
+  the user), have the user edit the source `.terrain` and invoke `gaea2-load`
+  using their client's explicit skill syntax.

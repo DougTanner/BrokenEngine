@@ -74,9 +74,11 @@ order, frame-phase order, or phase participation changes.
   conversion. `ProcessMain` opens the `--log-file` sink right after a
   successful parse, so `FileManager`-constructor diagnostics reach the file but
   parse rejections do not, and starts `ScopedAsyncLogSink` under the thread
-  startup ordering in `## Crash Reporting`. `LaunchOptions` also owns
-  `ShowStartupError`, the client and ModelViewer startup-error dialog, never
-  shown in an agent launch.
+  startup ordering in `## Crash Reporting`. `--verify-data` exits before
+  crash-report setup, the single-instance check, and subsystem startup,
+  returning nonzero with a stderr diagnostic on parse failure or manifest
+  mismatch. `LaunchOptions` also owns `ShowStartupError`, the client and
+  ModelViewer startup-error dialog, never shown in an agent launch.
 - Agent launches stay minimized and suppress physical client input, except IME
   result characters on a focused agent window (`Input/AGENTS.md`
   `## Focus and Agent Input`), while preserving the close/Alt+F4 escape path.

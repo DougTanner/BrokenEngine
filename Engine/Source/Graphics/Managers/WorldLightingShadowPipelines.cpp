@@ -251,8 +251,8 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 			{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &gpTextureManager->mRenderTargetTextures.mTerrainElevationTexture},
 			// Bindless per-island color / normal / AO arrays.
 			// Compositing fragment shader indexes these with the per-instance `uiTextureSlot` forwarded
-			// from Terrain.vert; `kSamplerClamp` matches the per-slot RegisterTextureBinding flag in
-			// IslandTerrainResidency.cpp so descriptor writes line up with the sampler descriptor layout.
+			// from Terrain.vert; per-slot descriptor writes (TextureDescriptors::RegisterIslandSlotBindings)
+			// reuse each entry's own flags, so kSamplerClamp here is the sampler every slot gets.
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerClamp, DescriptorFlags::kBindlessArrayConsumer}, .iCount = shaders::kiMaxIslands, .ppTextures = gpTextureManager->mRenderTargetTextures.mColorTextures.data()}, // set=1 binding 6 (color)
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerClamp, DescriptorFlags::kBindlessArrayConsumer}, .iCount = shaders::kiMaxIslands, .ppTextures = gpTextureManager->mRenderTargetTextures.mNormalsTextures.data()}, // set=1 binding 7 (normals)
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerClamp, DescriptorFlags::kBindlessArrayConsumer}, .iCount = shaders::kiMaxIslands, .ppTextures = gpTextureManager->mRenderTargetTextures.mAmbientOcclusionTextures.data()}, // set=1 binding 8 (ambient occlusion)
@@ -265,7 +265,7 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 			// Bindless per-island material masks use set=1 binding=20; packed RGBA stores Rock/Sand/Snow/Flow.
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerClamp, DescriptorFlags::kBindlessArrayConsumer}, .iCount = shaders::kiMaxIslands, .iExplicitBinding = 20, .ppTextures = gpTextureManager->mRenderTargetTextures.mMasksTextures.data()},
 			// The kVkFormatTerrainElevationSdf per-island heightmaps occupy kiTerrainBindingOwnHeightmap (set=1) after masks at 20.
-			// Terrain.vert sinks vertices below the island's own zero-out threshold to the sea floor, and Terrain.frag reads
+			// Terrain.vert sinks vertices below the island's own fUnderwaterMaskThreshold to the sea floor, and Terrain.frag reads
 			// per-fragment own elevation for grass/soil classification, the land gate, and rock normal UV offset. Sharing the
 			// prepasses' array lets per-slot RegisterTextureBinding and eviction update this binding.
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerElevation, DescriptorFlags::kBindlessArrayConsumer}, .iCount = shaders::kiMaxIslands, .iExplicitBinding = shaders::kiTerrainBindingOwnHeightmap, .ppTextures = gpTextureManager->mRenderTargetTextures.mElevationTextures.data()}, // ownHeightmapSamplers

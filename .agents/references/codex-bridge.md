@@ -126,17 +126,20 @@ Dispatched per the Codex-bridge rule in
   task). Read the receipt's `reason`, the launcher's stderr on a non-zero exit,
   and the run and stderr records from the original launch environment
   (`$recordDirectory`, `Get-RunRecordPath`, and `Get-StderrRecordPath` in
-  `Invoke-Codex.ps1`) when available. Fall back at once on a non-retryable
-  launcher exit (`Invoke-Codex.ps1` `.NOTES`), or when the records show the
-  Codex usage limit is used up (0% weekly remaining). Otherwise relaunch the
+  `Invoke-Codex.ps1`) when available. On a launcher exit refusing the brief
+  (`Invoke-Codex.ps1` `.NOTES`), fix the brief and relaunch; fall back at once
+  on any other non-retryable launcher exit, or when the records show the Codex
+  usage limit is used up (0% weekly remaining). Otherwise relaunch the
   identical prompt with `-NoRetry` and a fresh `<out>` up to 2 more times (at
   most four Codex attempts total), waiting 10 seconds before the first retry
   and 60 seconds before the second using a timer, and fall back if the last
   retry fails.
-- Fall back by dispatching a native `reviewer` with the same brief unchanged,
-  then send every later routed brief this session to a native `reviewer`
-  without launching Codex. Tell the user once, with the failure cause and any
-  script, auth, or config error to fix.
+- Fall back by dispatching a native `reviewer` whose prompt carries the
+  launch's task brief text unchanged, joined from its files as
+  `Invoke-Codex.ps1` `.NOTES` joins them, then send every later routed brief
+  this session to a native `reviewer` the same way without launching Codex.
+  Tell the user once, with the failure cause and any script, auth, or config
+  error to fix.
 - Verify launcher changes without Codex CLI from PowerShell 7 by running step
   3's launch command with a stub `codex` first on `PATH`:
   ```powershell

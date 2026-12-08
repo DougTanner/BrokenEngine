@@ -76,10 +76,11 @@ preparation dispatch recovers `primary.path-overlap` itself under
      this worker's own session configuration never overrides it. When the brief
      omits the field or gives `none`, the text ends with no trailer.
    - Only when the brief carries the `-RequireExportOutputsRewritten` switch
-     (`SKILL.md` `### Landing recovery`), add it to the candidate-commit
-     invocation. Return a `candidate.export-output-not-regenerated` block as a
-     `BLOCKED` handoff carrying the script's message verbatim for main to route
-     per `SKILL.md` `### Landing recovery`.
+     ([`landing-recovery.md`](landing-recovery.md)), add it to the
+     candidate-commit invocation. Return a
+     `candidate.export-output-not-regenerated` block as a `BLOCKED` handoff
+     carrying the script's message verbatim for main to route per
+     `landing-recovery.md`.
    - For each non-empty private project set, write
      `Temp/finalize-<Project>-commit-message.txt` describing only its changes
      and run `Invoke-FinalizePrivateProject.ps1 -Prepare -Project <Project>`
@@ -194,7 +195,7 @@ preparation dispatch recovers `primary.path-overlap` itself under
    - Do not run them: main handles them per `SKILL.md`
      `### Landing confirmation`.
    - Done when each line is filled (or `none`) or a blocker was returned.
-7. When `SKILL.md` `### Landing confirmation` or `### Landing recovery`
+7. When `SKILL.md` `### Landing confirmation` or `landing-recovery.md`
    requires a refreshed summary, refill the launch line for the newly reviewed
    commit (or `none` per step 6) and return it with the summary. Done when the
    line names that commit or `none`.
@@ -341,7 +342,7 @@ preparation dispatch recovers `primary.path-overlap` itself under
   `review-round` result: prior landing arguments, baseline, expected tips, and
   acceptance table are invalid; confirmation authority, drift routing, and
   receipt reuse follow `SKILL.md` `### Landing confirmation`,
-  `### Landing recovery`, and step 6, while prior verification handoffs stay
+  `landing-recovery.md`, and step 6, while prior verification handoffs stay
   valid where their evidence still applies under the
   [table rules](landing-acceptance-table.md#reviewed-diff-and-authorization).
   When `lock.released` is true, return for a fresh preparation worker entering
@@ -353,7 +354,7 @@ preparation dispatch recovers `primary.path-overlap` itself under
   hunk-resolution, export-output, binary-conflict, and abort rules in
   [`session-fork-point-repair.md`](../../../references/session-fork-point-repair.md#conflict-resolution),
   return the changed paths as step 3 states for a meaningful change, and follow
-  `SKILL.md` `### Landing recovery`.
+  `landing-recovery.md`.
 - Process died after primary advanced: for private projects, re-verify or
   acquire the landing lease and rerun
   `../scripts/Invoke-FinalizePrivateProject.ps1 -Land` with the full original
@@ -386,8 +387,8 @@ preparation dispatch recovers `primary.path-overlap` itself under
     handoff without asking (`## Rules`), naming changed regions and any
     `Build required` targets above (even without a meaning change), so main runs
     needed reviews, `/compile`, fix rounds, and `/create-follow-up-plans` when
-    `SKILL.md` `### Landing recovery` requires, then dispatches fresh
-    preparation re-resolving tips, verified-candidate pair, and baseline per
+    `landing-recovery.md` requires, then dispatches fresh preparation
+    re-resolving tips, verified-candidate pair, and baseline per
     that `scripts.md` entry. Otherwise, read `verifiedCandidate.supplied` from
     the prior `Temp/finalize-approval-preparation-result.json` before
     overwriting it (passing the re-resolved verified-candidate pair when `true`,

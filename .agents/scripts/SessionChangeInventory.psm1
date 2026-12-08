@@ -22,7 +22,7 @@ $script:MaximumMessageLength = 256
 # GLSL source extensions, matching the list in .agents/skills/glsl-review/SKILL.md.
 $script:ShaderExtensions = @('.vert', '.frag', '.comp', '.geom', '.tesc', '.tese', '.glsl', '.mesh', '.task', '.rgen', '.rmiss', '.rchit', '.rahit', '.rint', '.rcall')
 # C++ reachability follows PCH -> project ShaderLayouts.h -> engine ShaderLayoutsBase.h -> nested layout headers; ShaderLayoutsBase.h's branch-specific bridge setup precedes those includes, which are outside its BT_ENGINE branch.
-$script:DualLanguageHeaders = @('shaderlayouts.h', 'shaderlayoutsbase.h', 'shadergloballayout.h', 'shadermainlayout.h')
+$script:DualLanguageHeaders = @('shaderlayouts.h', 'shaderlayoutsbase.h', 'shadergloballayout.h', 'shadermainlayout.h', 'shaderwaterlayout.h')
 $script:CppClasses = @('cpp', 'dual-language-header')
 # The classes whose addition, deletion, rename, or type change can move a project item.
 $script:SourceMembershipClasses = @('cpp', 'dual-language-header', 'glsl')

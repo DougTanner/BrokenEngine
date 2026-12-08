@@ -52,6 +52,9 @@ public:
 	PackChunks(const PackChunks&) = delete; // The by-value loader retains this object's address.
 	PackChunks& operator=(const PackChunks&) = delete;
 
+	static int64_t ExpectedManifestVersion(data::DataTypes eDataType);
+	static bool VerifyManifests(const std::filesystem::path& rDataDirectory, std::string& rError);
+
 	const std::unordered_map<common::crc_t, EagerChunk>& GetEagerChunkMap() const;
 
 	bool IsChunkReady(common::crc_t crc) const;

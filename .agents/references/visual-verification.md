@@ -19,7 +19,8 @@ decides acceptance.
    their final static checks and builds are done.
 4. In that message, write the absolute paths of the active project's client
    and server Visual Studio solution files in the session worktree, and leave
-   them unopened:
+   them unopened; the user runs the game only from these solutions with F5 in
+   Visual Studio, never by a command-line launch:
    - Game project:
      `Projects/<Project>/Platforms/VisualStudio2026/<Project>.sln` and
      `Projects/<Project>/Platforms/VisualStudio2026/<Project>Server.sln`

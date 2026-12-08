@@ -8,18 +8,18 @@ struct WaterNormalSamplingResult
 void MakeWaterNormalPatchTriangles(vec2 f2InitialPosition, out PatchTriangle pPatchTriangles[3])
 {
 	// Undisplaced, unrotated camera-cell position, so each lattice stays still under band rotation and scroll.
-	vec2 f2LatticePosition = f2InitialPosition + vec2(globalLayout.fWaterOriginX, globalLayout.fWaterOriginY);
-	if (mainLayout.fWaterNormalWeightOne > 0.0f && globalLayout.fWaterNormalPatchBlendOne > 0.0f)
+	vec2 f2LatticePosition = f2InitialPosition + vec2(globalLayout.water.fWaterOriginX, globalLayout.water.fWaterOriginY);
+	if (mainLayout.fWaterNormalWeightOne > 0.0f && globalLayout.water.fWaterNormalPatchBlendOne > 0.0f)
 	{
-		pPatchTriangles[0] = MakePatchTriangle(globalLayout, globalLayout.pWaterNormalPatchLattices[0], f2LatticePosition);
+		pPatchTriangles[0] = MakePatchTriangle(globalLayout, globalLayout.water.pWaterNormalPatchLattices[0], f2LatticePosition);
 	}
-	if (mainLayout.fWaterNormalWeightTwo > 0.0f && globalLayout.fWaterNormalPatchBlendTwo > 0.0f)
+	if (mainLayout.fWaterNormalWeightTwo > 0.0f && globalLayout.water.fWaterNormalPatchBlendTwo > 0.0f)
 	{
-		pPatchTriangles[1] = MakePatchTriangle(globalLayout, globalLayout.pWaterNormalPatchLattices[1], f2LatticePosition);
+		pPatchTriangles[1] = MakePatchTriangle(globalLayout, globalLayout.water.pWaterNormalPatchLattices[1], f2LatticePosition);
 	}
-	if (mainLayout.fWaterNormalWeightThree > 0.0f && globalLayout.fWaterNormalPatchBlendThree > 0.0f)
+	if (mainLayout.fWaterNormalWeightThree > 0.0f && globalLayout.water.fWaterNormalPatchBlendThree > 0.0f)
 	{
-		pPatchTriangles[2] = MakePatchTriangle(globalLayout, globalLayout.pWaterNormalPatchLattices[2], f2LatticePosition);
+		pPatchTriangles[2] = MakePatchTriangle(globalLayout, globalLayout.water.pWaterNormalPatchLattices[2], f2LatticePosition);
 	}
 }
 
@@ -27,19 +27,19 @@ void MakeWaterNormalPatchTriangles(vec2 f2InitialPosition, out PatchTriangle pPa
 WaterNormalSamplingResult SampleWaterNormals(vec2 f2InitialPosition, vec2 f2LocalDx, vec2 f2LocalDy, PatchTriangle pPatchTriangles[3], bool bPatchBlend)
 {
 	WaterNormalSamplingResult result;
-	float fPatchBlendOne = bPatchBlend ? globalLayout.fWaterNormalPatchBlendOne : 0.0f;
-	float fPatchBlendTwo = bPatchBlend ? globalLayout.fWaterNormalPatchBlendTwo : 0.0f;
-	float fPatchBlendThree = bPatchBlend ? globalLayout.fWaterNormalPatchBlendThree : 0.0f;
+	float fPatchBlendOne = bPatchBlend ? globalLayout.water.fWaterNormalPatchBlendOne : 0.0f;
+	float fPatchBlendTwo = bPatchBlend ? globalLayout.water.fWaterNormalPatchBlendTwo : 0.0f;
+	float fPatchBlendThree = bPatchBlend ? globalLayout.water.fWaterNormalPatchBlendThree : 0.0f;
 
 	float fSizeOne = mainLayout.fLightingSampledNormalsOneSize;
 	float fSizeTwo = mainLayout.fLightingSampledNormalsTwoSize;
 	float fSizeThree = mainLayout.fLightingSampledNormalsThreeSize;
-	vec2 f2ReducedOrigin = vec2(globalLayout.fWaterReducedNormalOriginX, globalLayout.fWaterReducedNormalOriginY);
-	vec2 f2ReducedOriginTwo = vec2(globalLayout.fWaterReducedNormalOriginTwoX, globalLayout.fWaterReducedNormalOriginTwoY);
-	vec2 f2ReducedOriginThree = vec2(globalLayout.fWaterReducedNormalOriginThreeX, globalLayout.fWaterReducedNormalOriginThreeY);
-	vec2 f2ReducedTime = vec2(globalLayout.fWaterReducedNormalTimeX, globalLayout.fWaterReducedNormalTimeY);
-	vec2 f2ReducedTimeTwo = vec2(globalLayout.fWaterReducedNormalTimeTwoX, globalLayout.fWaterReducedNormalTimeTwoY);
-	vec2 f2ReducedTimeThree = vec2(globalLayout.fWaterReducedNormalTimeThreeX, globalLayout.fWaterReducedNormalTimeThreeY);
+	vec2 f2ReducedOrigin = vec2(globalLayout.water.fWaterReducedNormalOriginX, globalLayout.water.fWaterReducedNormalOriginY);
+	vec2 f2ReducedOriginTwo = vec2(globalLayout.water.fWaterReducedNormalOriginTwoX, globalLayout.water.fWaterReducedNormalOriginTwoY);
+	vec2 f2ReducedOriginThree = vec2(globalLayout.water.fWaterReducedNormalOriginThreeX, globalLayout.water.fWaterReducedNormalOriginThreeY);
+	vec2 f2ReducedTime = vec2(globalLayout.water.fWaterReducedNormalTimeX, globalLayout.water.fWaterReducedNormalTimeY);
+	vec2 f2ReducedTimeTwo = vec2(globalLayout.water.fWaterReducedNormalTimeTwoX, globalLayout.water.fWaterReducedNormalTimeTwoY);
+	vec2 f2ReducedTimeThree = vec2(globalLayout.water.fWaterReducedNormalTimeThreeX, globalLayout.water.fWaterReducedNormalTimeThreeY);
 
 	// Per-sample weights resolved CPU-side by camera framing (LightingUniforms.cpp), then weighted-sum-then-normalize.
 	// normalize() is scale-invariant so absolute weight magnitudes don't matter; only ratios do. Weight 0 disables a
@@ -69,8 +69,8 @@ WaterNormalSamplingResult SampleWaterNormals(vec2 f2InitialPosition, vec2 f2Loca
 	vec3 f3SampledNormalOne = vec3(0.0f);
 	if (fWeightOne > 0.0f)
 	{
-		mat2 m2UvRotOne = mat2(globalLayout.f4WaterNormalRotationOne);
-		mat2 m2NormalRotOne = mat2(globalLayout.f4WaterNormalRotationOne.xzyw);
+		mat2 m2UvRotOne = mat2(globalLayout.water.f4WaterNormalRotationOne);
+		mat2 m2NormalRotOne = mat2(globalLayout.water.f4WaterNormalRotationOne.xzyw);
 		vec3 f3Accum = vec3(0.0f);
 		SAMPLE_NORMAL_PRECISE(pWaterNormalSamplers[mainLayout.uiWaterNormalIndexOne], fSizeOne, f2ReducedOrigin, f2ReducedTime, m2UvRotOne, kfWaterNormalOneOctaveOneSizeMultiplier, 1.1f, vec2(0.1f, 0.2f), pPatchTriangles[0], fPatchBlendOne)
 		SAMPLE_NORMAL_PRECISE(pWaterNormalSamplers[mainLayout.uiWaterNormalIndexOne], fSizeOne, f2ReducedOrigin, f2ReducedTime, m2UvRotOne, kfWaterNormalOneOctaveTwoSizeMultiplier, 1.2f, vec2(0.2f, 0.3f), pPatchTriangles[0], 0.0f)
@@ -82,8 +82,8 @@ WaterNormalSamplingResult SampleWaterNormals(vec2 f2InitialPosition, vec2 f2Loca
 	vec3 f3SampledNormalTwo = vec3(0.0f);
 	if (fWeightTwo > 0.0f)
 	{
-		mat2 m2UvRotTwo = mat2(globalLayout.f4WaterNormalRotationTwo);
-		mat2 m2NormalRotTwo = mat2(globalLayout.f4WaterNormalRotationTwo.xzyw);
+		mat2 m2UvRotTwo = mat2(globalLayout.water.f4WaterNormalRotationTwo);
+		mat2 m2NormalRotTwo = mat2(globalLayout.water.f4WaterNormalRotationTwo.xzyw);
 		vec3 f3Accum = vec3(0.0f);
 		SAMPLE_NORMAL_PRECISE(pWaterNormalSamplers[mainLayout.uiWaterNormalIndexTwo], fSizeTwo, f2ReducedOriginTwo, f2ReducedTimeTwo, m2UvRotTwo, kfWaterNormalTwoOctaveOneSizeMultiplier, 1.4f, vec2(0.4f, 0.5f), pPatchTriangles[1], fPatchBlendTwo)
 		SAMPLE_NORMAL_PRECISE(pWaterNormalSamplers[mainLayout.uiWaterNormalIndexTwo], fSizeTwo, f2ReducedOriginTwo, f2ReducedTimeTwo, m2UvRotTwo, kfWaterNormalTwoOctaveTwoSizeMultiplier, 1.5f, vec2(0.6f, 0.7f), pPatchTriangles[1], 0.0f)
@@ -95,8 +95,8 @@ WaterNormalSamplingResult SampleWaterNormals(vec2 f2InitialPosition, vec2 f2Loca
 	vec3 f3SampledNormalThree = vec3(0.0f);
 	if (fWeightThree > 0.0f)
 	{
-		mat2 m2UvRotThree = mat2(globalLayout.f4WaterNormalRotationThree);
-		mat2 m2NormalRotThree = mat2(globalLayout.f4WaterNormalRotationThree.xzyw);
+		mat2 m2UvRotThree = mat2(globalLayout.water.f4WaterNormalRotationThree);
+		mat2 m2NormalRotThree = mat2(globalLayout.water.f4WaterNormalRotationThree.xzyw);
 		vec3 f3Accum = vec3(0.0f);
 		SAMPLE_NORMAL_PRECISE(pWaterNormalSamplers[mainLayout.uiWaterNormalIndexThree], fSizeThree, f2ReducedOriginThree, f2ReducedTimeThree, m2UvRotThree, kfWaterNormalThreeOctaveOneSizeMultiplier, 1.7f, vec2(1.0f, 1.1f), pPatchTriangles[2], fPatchBlendThree)
 		SAMPLE_NORMAL_PRECISE(pWaterNormalSamplers[mainLayout.uiWaterNormalIndexThree], fSizeThree, f2ReducedOriginThree, f2ReducedTimeThree, m2UvRotThree, kfWaterNormalThreeOctaveTwoSizeMultiplier, 1.8f, vec2(1.2f, 1.3f), pPatchTriangles[2], 0.0f)

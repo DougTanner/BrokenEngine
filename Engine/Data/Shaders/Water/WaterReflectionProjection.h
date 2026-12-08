@@ -4,7 +4,7 @@ float Fresnel(vec3 f3ToEyeNormal, vec3 f3InNormal)
 
 	// Schlick's approximation fresnel
 	float fCosineTheta = dot(f3Normal, f3ToEyeNormal);
-	float fWaterFresnel = globalLayout.fWaterFresnel;
+	float fWaterFresnel = globalLayout.water.fWaterFresnel;
 	float fPower = 1.0f - fCosineTheta;
 	fPower = fPower * fPower * fPower * fPower; // Note: ^4 instead of ^5
 	return clamp(fWaterFresnel + (1.0f - fWaterFresnel) * fPower, 0.0f, 1.0f);

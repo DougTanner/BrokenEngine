@@ -3,8 +3,9 @@
 Read this reference when a `/next-plan` run meets one of the rare branches
 below: a deferral, a runtime criterion only rendered pixels can settle, a
 retained-work resume, a targeted `none-available` result naming another
-session's claim or an `agentCliLock`, or changes requested at the landing
-confirmation. The workflow stays in [`/next-plan`](../SKILL.md).
+session's claim or an `agentCliLock`, changes requested at the landing
+confirmation, or a preparation `BLOCKED` handoff with unconfirmed root cause.
+The workflow stays in [`/next-plan`](../SKILL.md).
 
 ## Deferral
 
@@ -21,6 +22,15 @@ completion, a reply choosing to defer the whole Plan at
 approval: it is that explicit current-session user instruction, and the run
 takes this deferral route instead of implementation. After that, such a reply
 is a refused approval, which retains the claim.
+
+A yes to step 4's split question, including one accepted as its recommendation,
+defers stages 2 to M; the preparation `planner` that records the yes — either
+the approval-update worker in
+[`### Implementation approval`](../SKILL.md#implementation-approval) or the
+preparation `planner` of the Tier-3 grill round that carries the yes — marks
+each card acceptance check and citation rewrite of stages 2 to M deferred to
+its stage's Plan, never deleting it, and names those stages in the card's
+`Out of scope`.
 
 After the preparation handoff that records a yes to step 4's split question
 ([`### Implementation approval`](../SKILL.md#implementation-approval)) — a
@@ -114,3 +124,19 @@ moves the whole request to the other route at step 4. Skip steps 6, 9, and 10,
 which already ran, and skip the checkpoint for every later outcome of the run;
 then dispatch a fresh `implementer` for the `/finalize-changes` preparation
 with the step-10 result, because the claim exit already ran.
+
+## Unconfirmed root cause
+
+When preparation at [the `/next-plan` steps](../SKILL.md#steps) step 4 returns
+`Status: BLOCKED` with unconfirmed root cause in `Residuals`:
+
+- dispatch one `implementer` for `/external-diagnose-bug` citing baseline and
+  unread `claim.sections` investigation ranges (`Documents/Plans/AGENTS.md`
+  `## Plan files`);
+- route a proven root cause to a fresh `/prepare-change`
+  (`mode: claimed-plan`) `planner` whose `subagent-handoff.md`
+  `## Continuation capsule` carries inline only `Root cause` and
+  `Reproducing signal` (`/external-diagnose-bug` `## Handoff`) plus
+  `Diagnosis evidence`/`Evidence` references; its handoff feeds step 4;
+- else follow the retained-claim blocker route in
+  [claim-results.md](claim-results.md) `## nextAction`.

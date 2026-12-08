@@ -143,10 +143,10 @@ commit before landing.
     land the changed files (including any deferred-fixes record) through
     `/finalize-changes`. When `/finalize-changes` returns an
     `inventory.review-round-*` code (its recovery:
-    [`/finalize-changes`](../finalize-changes/SKILL.md)
-    `### Landing recovery`), rerun step 10, rerun this step's
-    `-ReviewRound` (it freezes a further sweep round on the rebased branch),
-    and redispatch `/finalize-changes`; report a `-ReviewRound` refusal to the
+    [`landing-recovery.md`](../finalize-changes/references/landing-recovery.md)),
+    rerun step 10, rerun this step's `-ReviewRound` (it freezes a further sweep
+    round on the rebased branch), and redispatch `/finalize-changes`; report a
+    `-ReviewRound` refusal to the
     user as a blocker. Once it lands, remove
     `Temp/Sweep` and `Temp/sweep-stderr.txt` if present by exact literal paths.
     Done when the round is frozen and `/finalize-changes` and that cleanup

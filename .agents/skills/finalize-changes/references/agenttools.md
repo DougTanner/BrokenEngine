@@ -36,15 +36,7 @@ for its retry interval, then reconcile because primary may have advanced.
 Invalid exclusion-ledger state requires authority and is never bypassed.
 
 The summary states that landing replaces the authoritative AgentTools binaries
-consumed by every linked worktree and names changed CLI contracts. For
-[`SKILL.md`](../SKILL.md#post-landing-agenttools-promotion), build candidates
-with the Release candidate commands in
-[`/compile` worker Steps](../../compile/references/worker.md#steps) and pass
-the pair via `-WorktreeCliCandidate` and `-AgentHarnessCandidate` to
-`../scripts/Invoke-AgentToolsPromotion.ps1`, which backs up the previous pair
-and rolls back on failure. Promotion failure never rewinds the landed Git
-change: report whether the previous pair was restored, a verified pair remains,
-a retryable idle wait applies, or rollback failed with its named backup.
+consumed by every linked worktree and names changed CLI contracts.
 
 Wrapper bootstrap is the only in-place shared-Output build path. It runs in
 session setup at each worktree creation or `/reset-worktree` under its global
@@ -53,3 +45,18 @@ best-effort prebuilds DataPacker and ModelViewer Release for worktree seeds; it
 also runs on demand with `-SharedDataOnly`, which builds only the DataPacker
 prebuild and refreshes Shared data. Routine builds consume immutable primary
 outputs and never promote or copy tools.
+
+## Post-landing AgentTools promotion
+
+After a triggered landing, main dispatches a `/compile` `builder` for the
+`WorktreeCli` and `AgentHarness` Release candidates from the landed commit
+([`/compile` worker Steps](../../compile/references/worker.md#steps)), then a
+fresh `implementer` to pass them via `-WorktreeCliCandidate` and
+`-AgentHarnessCandidate` to `../scripts/Invoke-AgentToolsPromotion.ps1`
+([`scripts.md`](scripts.md#invocation)), which backs up the previous pair and
+rolls back on failure. Main withholds `SESSION COMPLETE` and
+`/reset-worktree?` until promotion exits 0 with `status: pass` and
+`promoted: true`. Promotion failure never rewinds the landed Git change: on any
+failure, block, or rollback, report whether the previous pair was restored, a
+verified pair remains, a retryable idle wait applies, or rollback failed with
+its named backup.

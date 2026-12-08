@@ -295,6 +295,9 @@ enum BootTimers : int64_t
 {
 	kBootTimerTotal,
 		kBootTimerWaitForDataFile,
+#if defined(BT_SERVER)
+		kBootTimerIslands,
+#endif // BT_SERVER
 #if defined(BT_CLIENT)
 		kBootTimerWaitForTexturesFile,
 		kBootTimerWaitForIslands,
@@ -306,9 +309,6 @@ enum BootTimers : int64_t
 			kBootTimerPipelineManager,
 			kBootTimerCommandBufferManager,
 			kBootTimerBufferManager,
-#endif // BT_CLIENT
-			kBootTimerIslands,
-#if defined(BT_CLIENT)
 			kBootTimerTextureManager,
 				kBootTimerTextureUpload,
 			kModelTexturesGeneration,
@@ -325,6 +325,9 @@ inline constexpr std::string_view kpBootTimerNames[]
 {
 	"Total",
 	"    Wait for data file",
+#if defined(BT_SERVER)
+	"    Islands",
+#endif // BT_SERVER
 #if defined(BT_CLIENT)
 	"    Wait for textures file",
 	"    Wait for priority islands",
@@ -336,9 +339,6 @@ inline constexpr std::string_view kpBootTimerNames[]
 	"      PipelineManager",
 	"      CommandBufferManager",
 	"      BufferManager",
-#endif // BT_CLIENT
-	"      Islands",
-#if defined(BT_CLIENT)
 	"      TextureManager",
 	"          TextureUpload",
 	"      Pbr textures",

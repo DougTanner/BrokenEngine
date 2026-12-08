@@ -30,6 +30,8 @@ inline constexpr float kfIslandScale = static_cast<float>(kiIslandScalePermille)
 // Heightmap depth (engine-meters) below which island textures are zeroed out at bake time and
 // above which a pixel counts toward the island's valid-area convex polygon. Beach = 0, deeper =
 // negative. Shared by DataPacker (texture masking + valid-area hull + map thumbnail alpha) and the engine debug render.
+// Folded into IslandBakeContractHash() for island chunk/manifest invalidation; changing it still requires manually
+// bumping ExportIsland::kiTextureVersion when re-encoding tracked island BC textures.
 inline constexpr float kfUnderwaterMaskThresholdMeters = -2.5f;
 
 // Signed distance-to-shore range (meters) baked into the island heightmap G channel (stored negated
@@ -579,12 +581,13 @@ struct DataHeader
 	static constexpr int64_t kiMagic = 0xDA7AF11E;
 	int64_t iMagic = kiMagic;
 
-	// Changes to sizeof(ChunkHeader) automatically bump this version. Other header or payload layout
-	// edits require a manual bump to this version's constant; per-header sizeof/offsetof assertions
-	// identify guarded layouts. A version mismatch forces full re-export, and the engine rejects stale
-	// manifests. Per-job caches are separate: payload-size changes invalidate them through each job's
-	// sizeof folds, while same-size layout or semantic changes also require the owning job's raw-version bump.
-	// A change to what a generated header holds also bumps this version, so every type republishes its header.
+	// Changes to sizeof(ChunkHeader) auto-bump this version; other header/payload layout or
+	// generated-header edits require manually bumping its constant so every type republishes its header
+	// (per-header sizeof/offsetof asserts identify guarded layouts). Audio, Scene, Model, Texture, and Raw
+	// manifests carry this base version; Islands and Shader fold bake/layout contract hashes via
+	// ExpectedIslandManifestVersion() and ExpectedShaderManifestVersion(). Mismatch forces full re-export
+	// and engine manifest rejection. Per-job caches are separate: sizeof folds invalidate size changes;
+	// same-size layout or semantic changes need the owning job's raw-version bump.
 	static constexpr int64_t kiVersion = 70 + sizeof(ChunkHeader);
 	int64_t iVersion = kiVersion;
 
@@ -595,16 +598,88 @@ static_assert(BT_OFFSETOF(DataHeader, iMagic) == 0, "DataHeader::iMagic offset c
 static_assert(BT_OFFSETOF(DataHeader, iVersion) == 8, "DataHeader::iVersion offset changed — bump DataHeader::kiVersion");
 static_assert(BT_OFFSETOF(DataHeader, iChunkCount) == 16, "DataHeader::iChunkCount offset changed — bump DataHeader::kiVersion");
 
+constexpr crc_t FoldLittleEndianBytes(crc_t uiCrc, uint64_t uiValue, int64_t iByteCount)
+{
+	for (int64_t i = 0; i < iByteCount; ++i)
+	{
+		uiCrc = (uiCrc ^ ((uiValue >> (i * 8)) & 0xffui64)) * kCrcMultiplier;
+	}
+	return uiCrc;
+}
+
+constexpr crc_t IslandBakeContractHash()
+{
+	crc_t uiCrc = kCrcSeed;
+	uiCrc = FoldLittleEndianBytes(uiCrc, std::bit_cast<uint32_t>(kfSeaBottomMeters), sizeof(uint32_t));
+	uiCrc = FoldLittleEndianBytes(uiCrc, static_cast<uint64_t>(kiIslandScalePermille), sizeof(kiIslandScalePermille));
+	uiCrc = FoldLittleEndianBytes(uiCrc, std::bit_cast<uint32_t>(kfUnderwaterMaskThresholdMeters), sizeof(uint32_t));
+	uiCrc = FoldLittleEndianBytes(uiCrc, std::bit_cast<uint32_t>(kfShoreSdfMaxMeters), sizeof(uint32_t));
+	uiCrc = FoldLittleEndianBytes(uiCrc, std::bit_cast<uint32_t>(kfShoreSdfMinInlandMeters), sizeof(uint32_t));
+	uiCrc = FoldLittleEndianBytes(uiCrc, std::bit_cast<uint32_t>(kfShoreDistanceEdgeTaperMeters), sizeof(uint32_t));
+	uiCrc = FoldLittleEndianBytes(uiCrc, static_cast<uint64_t>(kiIslandThumbnailRouteSize), sizeof(kiIslandThumbnailRouteSize));
+	return uiCrc;
+}
+
+constexpr int64_t FoldContractVersion(int64_t iBaseVersion, crc_t uiContractHash)
+{
+	crc_t uiVersion = FoldLittleEndianBytes(uiContractHash, static_cast<uint64_t>(iBaseVersion), sizeof(iBaseVersion));
+	// Clear bit 63 so every derived manifest/cache version stays a non-negative int64_t.
+	return static_cast<int64_t>(uiVersion & 0x7fff'ffff'ffff'ffffui64);
+}
+
+constexpr int64_t ExpectedIslandManifestVersion()
+{
+	return FoldContractVersion(DataHeader::kiVersion, IslandBakeContractHash());
+}
+
+constexpr int64_t ExpectedShaderManifestVersion(crc_t uiShaderGlobalLayoutHash)
+{
+	return FoldContractVersion(DataHeader::kiVersion, uiShaderGlobalLayoutHash);
+}
+
+// Computes common::Crc over LF-normalized text (\r\n and lone \r become \n; all other bytes including any BOM are preserved).
+// Mirrors ComputeShaderGlobalLayoutHash in Engine/Platforms/VisualStudio2026/Engine.props.
+constexpr crc_t HashLfNormalizedText(std::string_view text)
+{
+	crc_t uiCrc = kCrcSeed;
+	int64_t iSize = static_cast<int64_t>(text.size());
+	for (int64_t i = 0; i < iSize; ++i)
+	{
+		unsigned char uiByte = static_cast<unsigned char>(text[static_cast<size_t>(i)]);
+		if (uiByte == '\r')
+		{
+			if (i + 1 < iSize && static_cast<unsigned char>(text[static_cast<size_t>(i + 1)]) == '\n')
+			{
+				++i;
+			}
+			uiByte = '\n';
+		}
+		uiCrc = (uiCrc ^ uiByte) * kCrcMultiplier;
+	}
+	return uiCrc;
+}
+
+static_assert(ExpectedIslandManifestVersion() != DataHeader::kiVersion, "ExpectedIslandManifestVersion must differ from plain DataHeader::kiVersion");
+static_assert(HashLfNormalizedText("a\r\nb\rc\n") == Crc("a\nb\nc\n"), "HashLfNormalizedText must normalize CRLF and lone CR to LF");
+
 inline constexpr int64_t kiChunkTableOffset = RoundUp<int64_t, kiAlignmentBytes>(static_cast<int64_t>(sizeof(DataHeader)));
 
 // Reads a manifest's chunk table into rChunkLocations, bounding the header's chunk count by what the file holds
 // before allocating. Returns nullptr on success, or the reason the manifest was rejected.
-inline const char* ReadManifestChunkTable(const std::filesystem::path& rManifestPath, std::vector<ChunkLocation>& rChunkLocations)
+inline const char* ReadManifestChunkTable(const std::filesystem::path& rManifestPath, std::vector<ChunkLocation>& rChunkLocations, int64_t iExpectedVersion = DataHeader::kiVersion)
 {
 	std::fstream manifestStream(rManifestPath, std::ios::in | std::ios::binary);
 	DataHeader dataHeader {};
 	manifestStream.read(reinterpret_cast<char*>(&dataHeader), sizeof(dataHeader));
-	if (!manifestStream || dataHeader.iMagic != DataHeader::kiMagic || dataHeader.iVersion != DataHeader::kiVersion)
+	if (!manifestStream)
+	{
+		return "manifest header missing or version mismatch";
+	}
+	if (dataHeader.iMagic != DataHeader::kiMagic)
+	{
+		return "manifest header missing or version mismatch";
+	}
+	if (dataHeader.iVersion != iExpectedVersion)
 	{
 		return "manifest header missing or version mismatch";
 	}

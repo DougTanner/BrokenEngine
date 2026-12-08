@@ -36,9 +36,12 @@ its latest launch result:
 pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-HarnessRelease.ps1 -AgentHarness '<absolute AgentHarness path>' -Owner '<owner token>' -OwnedRolesOnly
 ```
 
-Classify its result under worker step 41. Then return `BLOCKED` with one
-`Residuals` row naming the refused role and game name, mark every criterion
-`BLOCKED` citing that row, and add no `HARNESS-F` finding.
+Classify its result under worker step 41. Then add one `Residuals` row naming
+the blocking game or mutex name from the result's `message`, never its `role`
+(the `-Role` argument). Keep every criterion result and finding already
+settled, mark every criterion not yet settled `BLOCKED` citing that row, add no
+`HARNESS-F` finding for the refusal, and take `Status` from
+[`../SKILL.md`](../SKILL.md) `## Handoff`.
 
 Run one owned client/server pair and require the server to report exactly one
 connected client. A foreign join invalidates an isolated comparison.
@@ -325,55 +328,20 @@ pwsh -NoProfile -File .agents/skills/agent-harness/scripts/Invoke-HarnessClaim.p
 - `claim.owner-unverifiable` or `claim.own-session-stranded`: report the
   holder fields worker step 7 names to the user and launch nothing. On the
   user's direction to take that `currentOwner.owner` over, re-invoke the claim
-  and run the `claim.foreign-owner` route above on a result worker step 11
-  admits; route any other result here.
+  with `-TakeoverOwner '<currentOwner.owner>'` and route the result through
+  these bullets (a matching holder returns `claim.foreign-owner`).
 - `claim.wait-timeout`: re-invoke the claim.
 - Any other non-zero exit: report the claim result to the user and launch
   nothing.
 
 On proven acquisition, run the same pair start and lock-only release together
 on both paths. Use the project hub's mapping to resolve the two absolute
-executables for the claimed configuration. Set `$clientLog` to the exact
-absolute log path for Profile and to `''` for Debug:
+executables for the claimed configuration. Pass
+`-ClientLog '<absolute Profile client log path>'` for Profile; omit it for
+Debug:
 
 ```powershell
-& {
-	$PSNativeCommandUseErrorActionPreference = $false
-	$harness = '<absolute AgentHarness path>'
-	$owner = '<current owner token>'
-	$clientLog = '<absolute Profile client log path, or empty for Debug>'
-	$gameArguments = @('--loopback-only', '--data-directory', ('"' + '<claim result gameDataDirectory>' + '"'))
-	$receipt = [ordered]@{
-		ownershipExitCode = $null; ownershipOutput = $null
-		serverPid = $null; serverStartTimeUtc = $null; clientPid = $null; clientStartTimeUtc = $null
-		launchError = $null; releaseExitCode = $null; releaseOutput = $null; releaseError = $null
-	}
-	try {
-		$receipt.ownershipOutput = @(& $harness lock heartbeat --key default --owner $owner)
-		$receipt.ownershipExitCode = $LASTEXITCODE
-		if ($receipt.ownershipExitCode -ne 0) { throw 'Harness ownership check failed.' }
-		Import-Module ./.agents/scripts/AgentScriptCommon.psm1 -ErrorAction Stop
-		foreach ($gameName in @('<server game name>', '<client game name>')) {
-			if (Test-AgentNamedMutexExists $gameName) { throw "A '$gameName' process is already running." }
-		}
-		$server = Start-Process -FilePath '<absolute mapped server executable>' -ArgumentList $gameArguments -PassThru -ErrorAction Stop
-		$receipt.serverPid = $server.Id
-		$receipt.serverStartTimeUtc = $server.StartTime.ToUniversalTime().ToString('o')
-		if ($clientLog) { $gameArguments += @('--log-file', ('"' + $clientLog + '"')) }
-		$client = Start-Process -FilePath '<absolute mapped client executable>' -ArgumentList $gameArguments -PassThru -ErrorAction Stop
-		$receipt.clientPid = $client.Id
-		$receipt.clientStartTimeUtc = $client.StartTime.ToUniversalTime().ToString('o')
-	} catch { $receipt.launchError = $_.Exception.Message }
-	finally {
-		if ($receipt.ownershipExitCode -eq 0) {
-			try {
-				$receipt.releaseOutput = @(& $harness lock release --key default --owner $owner)
-				$receipt.releaseExitCode = $LASTEXITCODE
-			} catch { $receipt.releaseError = $_.Exception.Message }
-		}
-	}
-	$receipt | ConvertTo-Json -Compress
-}
+pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-NormalLaunch.ps1 -AgentHarness '<absolute AgentHarness path>' -Owner '<current owner token>' -GameDataDirectory '<claim result gameDataDirectory>' -ServerExecutable '<absolute mapped server executable>' -ClientExecutable '<absolute mapped client executable>' -ServerGameName '<server game name>' -ClientGameName '<client game name>'
 ```
 
 Read `releaseExitCode` (`ToolCliCommon.h`: `kiExitOk` released;
