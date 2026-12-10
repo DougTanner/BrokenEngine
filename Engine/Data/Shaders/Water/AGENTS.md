@@ -101,13 +101,14 @@ command-buffer recording belongs to
   Native displacement-normal W supplies a Jacobian source built from low-wave
   amplitudes after mesh-quad Nyquist filtering, without the camera-framing fade
   (`MainLayout` and `bComputeFoam` in `WaterDisplacement.comp` own the packed
-  coefficient, formula, and enable condition). Beach surf compression instead
-  uses the pre-swash Nyquist- and framing-weighted positive beach crest
-  `fSurfCrest` (gated on positive `fWaterBeachWaveAmplitude`), while dry land
-  outside the active swash band writes a neutral Jacobian that yields zero
-  source (the dry-land write in `WaterDisplacement.comp` and the
-  `gWaterFoamJStart` bound in `WaterWrappersBase.h` own the mechanism); land
-  inside it writes the computed Jacobian. When emission is enabled, native
+  coefficient, formula, and enable condition). Beach surf compression fades
+  through its own camera-faded emission, independent of the beach displacement
+  fade (`EvaluateBeachDisplacement` and `fBeachFoamCompress` in
+  `WaterDisplacement.comp` own the crest and compression, and
+  `PopulateWaterParameters` owns the emission fade). Dry land outside the
+  active swash band emits no foam source, while land inside it uses the
+  computed Jacobian (the dry-land write in `WaterDisplacement.comp` owns the
+  mechanism). When emission is enabled, native
   source sampling is restricted to the visible area (`WaterFoam.comp`), so
   margin texels outside it emit zero and their retained coverage decays when
   foam time advances. Visual displacement and normals additionally apply the

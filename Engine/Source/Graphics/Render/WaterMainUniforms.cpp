@@ -148,7 +148,8 @@ static void PopulateWaves(int64_t iCommandBuffer, shaders::MainLayout& rMainLayo
 	double fWaveCameraX = fWaveCellX + static_cast<double>(f4WaveCameraPosition.x);
 	double fWaveCameraY = fWaveCellY + static_cast<double>(f4WaveCameraPosition.y);
 
-	// Camera framing scales geometric wave amplitudes using each band's AmplitudeFadeStart and AmplitudeFadeEnd settings.
+	// Camera framing scales geometric wave amplitudes using each band's AmplitudeFadeStart and AmplitudeFadeEnd settings;
+	// beach waves share the low band's fade.
 	float fCameraFraming = engine::gpCamera->RenderFraming();
 	float fQuadSizeX = engine::gpCamera->mf2VisibleAreaQuadSize.x;
 	float fQuadSizeY = engine::gpCamera->mf2VisibleAreaQuadSize.y;
@@ -160,16 +161,13 @@ static void PopulateWaves(int64_t iCommandBuffer, shaders::MainLayout& rMainLayo
 	rMainLayout.f2WaterBeachNormalSpanInverse.x = 1.0f / fQuadSizeX;
 	rMainLayout.f2WaterBeachNormalSpanInverse.y = 1.0f / fQuadSizeY;
 
-	float fBeachFadeStart = gWaterBeachAmplitudeFadeStart.mfCurrent;
-	float fBeachFadeEnd = gWaterBeachAmplitudeFadeEnd.mfCurrent;
-	float fBeachFramingFade = std::clamp((fBeachFadeEnd - fCameraFraming) / std::max(fBeachFadeEnd - fBeachFadeStart, 1.0e-3f), 0.0f, 1.0f);
-	BeachShoalingBounds beachBounds = ComputeBeachShoalingBounds();
-	float fBeachNyquistQuads = beachBounds.fMaxEffectiveWavelength * fQuadSizeInverse;
-	bool bBeachActive = !gWaterDisableBeachWaves.Get<bool>() && (gWaterBeachWaveAmplitude.mfCurrent > 0.0f || gWaterBeachSwashRunupHeight.mfCurrent > 0.0f) && fBeachFramingFade > 0.0f && fBeachNyquistQuads > 2.0f;
-	rMainLayout.fWaterBeachAmplitudeScale = bBeachActive ? fBeachFramingFade : 0.0f;
 	float fLowFadeStart = gWaterLowAmplitudeFadeStart.mfCurrent;
 	float fLowFadeEnd = gWaterLowAmplitudeFadeEnd.mfCurrent;
 	float fLowAmplitudeScale = std::clamp((fLowFadeEnd - fCameraFraming) / std::max(fLowFadeEnd - fLowFadeStart, 1.0e-3f), 0.0f, 1.0f);
+	BeachShoalingBounds beachBounds = ComputeBeachShoalingBounds();
+	float fBeachNyquistQuads = beachBounds.fMaxEffectiveWavelength * fQuadSizeInverse;
+	bool bBeachActive = !gWaterDisableBeachWaves.Get<bool>() && (gWaterBeachWaveAmplitude.mfCurrent > 0.0f || gWaterBeachSwashRunupHeight.mfCurrent > 0.0f) && fBeachNyquistQuads > 2.0f;
+	rMainLayout.fWaterBeachAmplitudeScale = bBeachActive ? fLowAmplitudeScale : 0.0f;
 	float fMediumAmplitudeScale = WaterMediumAmplitudeFade(fCameraFraming);
 
 	bool bKeepUnfadedForFoam = WaterFoamActive() && gWaterFoamEmissionRate.mfCurrent > 0.0f;

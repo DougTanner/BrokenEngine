@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "step 6 sync-overlap brief carries the raw sync object inline instead of a Temp/ claim receipt path",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/808d0c22-0e30-4efd-98f0-2cf1d199a62d",
+  "evidence": "selector: /prepare-change sync-overlap check dispatch; result: brief carried raw sync JSON and overlapPaths inline as next-plan SKILL.md step 6 directs; bounding: retain the claim refresh receipt under Temp/ and pass its path plus the sync selector, returning new baseline and overlap count"
+}

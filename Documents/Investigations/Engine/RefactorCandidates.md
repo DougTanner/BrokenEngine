@@ -19,5 +19,10 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-10 claude/808d0c22-0e30-4efd-98f0-2cf1d199a62d —
+  Engine/Source/Graphics/Render/WaterUniforms.cpp:423 — the clamped linear
+  camera-height fade (start/end, span floored by std::max) is written out again
+  at WaterMainUniforms.cpp:166 and WaterFftUniforms.cpp:51 — one shared water
+  fade helper taking framing, start, and end.
 - 2026-12-10 claude/c127c108-dad2-49f1-a720-594c77854adc — DataPacker/Source/Main.cpp - 15384/10000 bt-token-v1 - tuning input and header generation form a cohesive split already recorded in round 1.
 - 2026-12-10 claude/c127c108-dad2-49f1-a720-594c77854adc — DataPacker/Source/ExportJobs/ExportIsland.cpp - 13987/10000 bt-token-v1 - payload construction forms a cohesive split already recorded in round 1.

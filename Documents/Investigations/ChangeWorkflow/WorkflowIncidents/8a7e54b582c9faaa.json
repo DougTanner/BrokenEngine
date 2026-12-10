@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/compile",
+  "symptom": "builder returns an interim handoff while a build is still running and then re-notifies the settled result",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/808d0c22-0e30-4efd-98f0-2cf1d199a62d",
+  "evidence": "selector: /compile rebuild of BrokenEngineSandbox Client/Server and ModelViewer Debug; result: interim NEEDS_ACTION handoff before the ModelViewer envelope and -Compare run, then the final PASS, then two repeat notifications of the same PASS; bounding: builder waits on the same invocation in-turn until completion and returns one handoff with the envelope selector"
+}

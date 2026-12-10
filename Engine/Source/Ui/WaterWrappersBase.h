@@ -176,10 +176,11 @@ inline Wrapper gWaterBeachSetSpeed(1.800996f, 0.0f, 4.0f);
 inline Wrapper gWaterBeachNoiseFrequency(0.514894f, 0.005f, 0.6f);
 inline Wrapper gWaterBeachPhaseJitter(4.095012f, 0.0f, 2.0f * XM_2PI);
 inline Wrapper gWaterBeachReefBoost(0.300994f, 0.0f, 1.0f);
-inline Wrapper gWaterBeachAmplitudeFadeStart(101.49254f, 0.0f, 300.0f);
-inline Wrapper gWaterBeachAmplitudeFadeEnd(2'400.0f, 0.0f, 2'400.0f);
 inline Wrapper gWaterBeachBreakerOffshoreEnd(9.557214f, 2.0f, common::kfShoreSdfMaxMeters * 0.25f);
 inline Wrapper gWaterBeachSurfFoamEmission(3.0f, 0.0f, 3.0f);
+// Camera-height fade for beach surf foam generation. Same start/end convention as low.
+inline Wrapper gWaterBeachSurfFoamFadeStart(101.49254f, 0.0f, 300.0f);
+inline Wrapper gWaterBeachSurfFoamFadeEnd(2'400.0f, 0.0f, 2'400.0f);
 inline Wrapper gWaterBeachSwashRunupHeight(0.95f, 0.0f, 2.0f);
 inline Wrapper gWaterBeachSwashSheetThickness(0.05f, 0.01f, 0.25f); // Positive floor lifts wet swash above terrain to avoid z-fighting.
 inline Wrapper gWaterBeachSwashMaxInland(0.97f, 0.05f, -common::kfShoreSdfMinInlandMeters); // Positive floor keeps reciprocal finite; capped by baked inland SDF range.

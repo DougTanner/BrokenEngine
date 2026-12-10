@@ -227,12 +227,12 @@ void RenderWaterSection(TweaksScreen& rScreen)
 			rScreen.WrapperSlider("Water Beach Noise Frequency", gWaterBeachNoiseFrequency, iSection);
 			rScreen.WrapperSlider("Water Beach Phase Jitter", gWaterBeachPhaseJitter, iSection);
 			rScreen.WrapperSlider("Water Beach Reef Boost", gWaterBeachReefBoost, iSection);
-			rScreen.WrapperSlider("Water Beach Amplitude Fade Start", gWaterBeachAmplitudeFadeStart, iSection);
-			rScreen.WrapperSlider("Water Beach Amplitude Fade End", gWaterBeachAmplitudeFadeEnd, iSection);
 
 			rScreen.WrapperSeparatorText("Surf Foam");
 			rScreen.WrapperSlider("Water Beach Breaker Offshore End", gWaterBeachBreakerOffshoreEnd, iSection);
 			rScreen.WrapperSlider("Water Beach Surf Foam Emission", gWaterBeachSurfFoamEmission, iSection);
+			rScreen.WrapperSlider("Water Beach Surf Foam Fade Start", gWaterBeachSurfFoamFadeStart, iSection);
+			rScreen.WrapperSlider("Water Beach Surf Foam Fade End", gWaterBeachSurfFoamFadeEnd, iSection);
 
 			rScreen.WrapperSeparatorText("Swash");
 			rScreen.WrapperSlider("Water Beach Swash Runup Height", gWaterBeachSwashRunupHeight, iSection);

@@ -111,7 +111,7 @@ struct WaterLayout
 	vec2 f2WaterBeachBorderSlidePerUv INIT; // (1 - min(steepness, kfBeachBorderSlideSteepnessCap)) * visible-area (width, height), CPU-folded for the EvaluateBeachDisplacement border cap.
 	float fWaterBeachCrestSharpness INIT; // Second-harmonic crest sharpening from gWaterBeachCrestSharpness; 0 keeps a sinusoid
 	float fWaterBeachBreakerOffshoreEndInverse INIT; // 1 / gWaterBeachBreakerOffshoreEnd, where the WaterDisplacement.comp surf-zone foam fade ends
-	float fWaterBeachSurfFoamEmission INIT;
+	float fWaterBeachSurfFoamEmission INIT; // gWaterBeachSurfFoamEmission * camera-height surf foam fade, CPU-folded so WaterDisplacement.comp surf compression fades independently of fWaterBeachAmplitudeScale
 	float fWaterBeachSwashRunupHeight INIT;
 	float fWaterBeachSwashWetnessMarginInverse INIT; // 1 / max(0.15 * gWaterBeachSwashRunupHeight, 0.05), CPU-folded for WaterDisplacement.comp swash wetness ramp
 	float fWaterBeachSwashSheetThickness INIT;

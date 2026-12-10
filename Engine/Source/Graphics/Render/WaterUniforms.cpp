@@ -418,7 +418,10 @@ void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAng
 	rGlobalLayout.water.f2WaterBeachBorderSlidePerUv.y = fBorderSlideSlope * fVisibleHeight;
 	rGlobalLayout.water.fWaterBeachCrestSharpness = gWaterBeachCrestSharpness.mfCurrent;
 	rGlobalLayout.water.fWaterBeachBreakerOffshoreEndInverse = 1.0f / gWaterBeachBreakerOffshoreEnd.mfCurrent;
-	rGlobalLayout.water.fWaterBeachSurfFoamEmission = gWaterBeachSurfFoamEmission.mfCurrent;
+	float fSurfFoamFadeStart = gWaterBeachSurfFoamFadeStart.mfCurrent;
+	float fSurfFoamFadeEnd = gWaterBeachSurfFoamFadeEnd.mfCurrent;
+	float fSurfFoamFade = std::clamp((fSurfFoamFadeEnd - engine::gpCamera->RenderFraming()) / std::max(fSurfFoamFadeEnd - fSurfFoamFadeStart, 1.0e-3f), 0.0f, 1.0f);
+	rGlobalLayout.water.fWaterBeachSurfFoamEmission = gWaterBeachSurfFoamEmission.mfCurrent * fSurfFoamFade;
 	float fSwashRunupHeight = gWaterBeachSwashRunupHeight.mfCurrent;
 	rGlobalLayout.water.fWaterBeachSwashRunupHeight = fSwashRunupHeight;
 	rGlobalLayout.water.fWaterBeachSwashWetnessMarginInverse = 1.0f / std::max(0.15f * fSwashRunupHeight, 0.05f);
