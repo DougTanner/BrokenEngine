@@ -421,16 +421,12 @@ void XM_CALLCONV IslandTerrain::BuildElevationGrid(const std::vector<IslandPlace
 }
 
 #if defined(BT_CLIENT)
-XMFLOAT2 IslandTerrain::PlacementPeakPosition(const IslandPlacement& rPlacement) const
+XMFLOAT2 IslandTerrain::IslandLocalToCellPosition(const IslandPlacement& rPlacement, XMFLOAT2 f2IslandLocalPosition)
 {
-	const IslandTemplate& rTemplate = mIslands.at(rPlacement.islandCrc);
-	float fLocalX = (static_cast<float>(rTemplate.iPeakTexelX) / static_cast<float>(rTemplate.iHeightmapWidth - 1) - 0.5f) * rTemplate.fQuadFootprintX;
-	float fLocalY = (0.5f - static_cast<float>(rTemplate.iPeakTexelY) / static_cast<float>(rTemplate.iHeightmapHeight - 1)) * rTemplate.fQuadFootprintY;
-
 	// Transpose of the sampling rotation, which maps cell-local deltas into the island's local frame.
 	common::SinCos rotation = common::DeterministicSinCos(-rPlacement.fRotation);
-	float fDeltaX = fLocalX * rotation.fCos + fLocalY * rotation.fSin;
-	float fDeltaY = fLocalY * rotation.fCos - fLocalX * rotation.fSin;
+	float fDeltaX = f2IslandLocalPosition.x * rotation.fCos + f2IslandLocalPosition.y * rotation.fSin;
+	float fDeltaY = f2IslandLocalPosition.y * rotation.fCos - f2IslandLocalPosition.x * rotation.fSin;
 	return XMFLOAT2 {rPlacement.f2WorldPosition.x + fDeltaX, rPlacement.f2WorldPosition.y + fDeltaY};
 }
 #endif

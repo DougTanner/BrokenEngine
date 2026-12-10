@@ -426,12 +426,6 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 							rApplication.mModelMetadataStatus = "Unsaved source edits";
 						}
 					}
-					// ImGui parses inf and nan; NaN would make the body position NaN and inf would make it climb without bound, so keep the last value.
-					float fFlightHeight = rApplication.mfFlightHeight;
-					if (SliderRows("Height (m)", std::array {&fFlightHeight}, std::array {""}, 0.0f, 100.0f) && std::isfinite(fFlightHeight))
-					{
-						rApplication.mfFlightHeight = fFlightHeight;
-					}
 					SourceMetadataControls();
 					ImGui::EndTabItem();
 				}
@@ -502,7 +496,7 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 					bool bPackedOutline = !rApplication.mPreviews.empty() && GetSelectedModelOutline(rApplication).eHitboxLevel == common::ModelHitboxLevel::kOutline;
 					bOutlineActive = bPackedOutline && !(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kFlying) && rApplication.miSelectedAnimation < 0;
 					ImGui::BeginDisabled(!bOutlineActive);
-					// ImGui parses inf and nan; keep the last value, as Height (m) does.
+					// ImGui parses inf and nan; keep the last value.
 					float fOutlineOffset = rApplication.mfOutlineOffset;
 					if (ImGui::SliderFloat("Offset (m)", &fOutlineOffset, -2.0f, 2.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp) && std::isfinite(fOutlineOffset))
 					{

@@ -5,7 +5,7 @@
 namespace game
 {
 
-inline constexpr float kfBaseHeightMeters = 2.0f;
+inline constexpr float kfBaseHeightMeters = 10.0f;
 
 struct Frame;
 struct FramePostRender;

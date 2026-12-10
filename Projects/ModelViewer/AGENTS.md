@@ -14,10 +14,8 @@ Reroll works with the world hidden, and its layout shows when the world is
 enabled again. Startup enables World background and picks the template with the
 tallest stored peak (`IslandHeader`). Startup steps the seed forward from the
 origin, and Reroll from a random seed, until the cell's `CentredIslands` hold
-that template and another placement and every one of their peaks passes the
-flight sweep's inset, because the body could never reach a peak past it. The
-elevation grid keeps the full list, so the viewer's cell shows the land the game
-does.
+that template. The elevation grid keeps the full list, so the viewer's cell
+shows the land the game does.
 
 TAB, Left/Right, SPACE, F3, Q and W/E/R/Backspace act only outside text
 editing. TAB and Left/Right act once per non-repeat press and are then withheld
@@ -34,17 +32,24 @@ the world visible without changing the retained orbit background preference;
 returning to orbit restores it and pauses the body. In flight the wheel drives
 the engine camera's framing zoom between its limits, starting at the engine's
 initial framing on every entry; resuming flight keeps the body's position
-without a catch-up interval. One viewer-owned body loops between peaks: the
-tallest template's, then a random other centred placement's, then the tallest
-again. It stays in the original cell, never transfers cells, and never enters
-deterministic game state. Peaks are horizontal destinations only: the body flies
-at the exact, unbounded Height (m) entry, which accepts only finite values and
-is reached at a fixed rate, with no terrain collision, island avoidance or
-descent hold. The engine base height (`kfBaseHeightMeters`) is not a viewer
-control; `Source/Frame/Frame.h` supplies it for engine files
-([Engine integration](#engine-integration)). Model selection retains the body,
-destination, Height (m) entry, pause and mode. Reroll rebuilds elevation, then
-resets the body to its water anchor and the Height (m) entry to its default,
+without a catch-up interval. One viewer-owned body flies at the engine base
+height (`kfBaseHeightMeters`), which is not a viewer control:
+`Source/Frame/Frame.h` supplies it for engine files
+([Engine integration](#engine-integration)) at the Sandbox value, because the
+viewer shows Sandbox data. The body stays in the original cell, never transfers
+cells, and never enters deterministic game state. Candidate destinations are
+random points inside a random centred island's placed quad footprint; one is
+kept only where its disc is clear of terrain at base height inside the flight
+sweep's inset, and a rejected draw makes the body's current position the
+destination. Each step is swept against the cell's elevation grid at base
+height; a contact reflects the body's heading and velocity and draws a new
+destination. A step whose resolved position would leave the flight inset
+keeps the clear pre-step position, so no step ends in terrain at or above base
+height beyond the terrain sweep's tolerance. There is no island avoidance. The
+swept body is the viewer's flight disc (`kfFlightRadius`), not the model's hull,
+so only that centre disc is kept clear, and a model wider than it may overlap
+the coast at contact. Model selection retains the body, destination, pause
+and mode. Reroll rebuilds elevation, then resets the body to its water anchor,
 retaining the mode.
 
 Startup shares the Sandbox client's native instance mutex under

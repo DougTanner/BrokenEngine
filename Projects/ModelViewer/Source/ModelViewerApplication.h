@@ -58,7 +58,6 @@ public:
 	uint32_t muiLightingRevision = 0;
 	int64_t miDragButton = -1;
 	glm::vec2 mPreviousMousePosition {};
-	float mfFlightHeight = 0.0f;
 	XMFLOAT3A mf3ModelScale {1.0f, 1.0f, 1.0f};
 	XMFLOAT3A mf3ModelRotation {};
 	XMFLOAT3A mf3ModelOffset {};
@@ -87,7 +86,6 @@ private:
 		XMVECTOR vecVelocity {};
 		XMVECTOR vecDestination {};
 		float fDeltaRotation = 0.0f;
-		float fClimbTilt = 0.0f;
 	};
 	bool DiscClear(FXMVECTOR vecPosition, float fHeight) const;
 	void ResetFlight();
@@ -101,8 +99,6 @@ private:
 	FlightBody mFlightBody;
 	XMVECTOR mVecWaterAnchor {};
 	common::crc_t mTallestIslandCrc = 0;
-	int64_t miTallestPlacement = -1;
-	int64_t miDestinationPlacement = -1;
 	engine::FrameInterpolateBase mCameraFrame;
 	engine::CellStaticData mIslandCell {.coordinate = engine::kOriginCoordinate};
 	std::vector<FrameInterpolate> mRenderInterpolates;

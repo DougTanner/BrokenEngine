@@ -149,7 +149,7 @@ void MapScreen::Render()
 					pAtlas->GetCustomRect(mThumbnailRectIds.at(rTemplate.iTemplateArrayIndex), &rect);
 
 					// North-west, north-east, south-east, south-west in the island's local frame, rotated by the transpose
-					// of the sampling rotation as PlacementPeakPosition does; picture row 0 is local +Y, mapped to v0.
+					// of the sampling rotation; picture row 0 is local +Y, mapped to v0.
 					float fHalfX = 0.5f * rTemplate.fQuadFootprintX;
 					float fHalfY = 0.5f * rTemplate.fQuadFootprintY;
 					const XMFLOAT2 pf2LocalCorners[4] {{-fHalfX, fHalfY}, {fHalfX, fHalfY}, {fHalfX, -fHalfY}, {-fHalfX, -fHalfY}};

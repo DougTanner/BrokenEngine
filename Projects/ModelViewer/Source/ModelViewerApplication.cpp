@@ -13,7 +13,6 @@ namespace game
 
 constexpr int64_t kiDynamicBufferInitialCapacity = 1;
 constexpr float kfFlightRadius = 1.5f;
-constexpr float kfDefaultFlightHeight = 6.0f;
 
 bool ModelViewerApplication::WorldVisible() const
 {
@@ -129,22 +128,14 @@ void ModelViewerApplication::GenerateIslands()
 {
 	// Heap: island generation builds placement and hull vectors on seed changes.
 	ScopedSuppressAllocationTracking suppress;
-	// Steps the seed forward until the cell's centred placements hold the tallest template and another placement to
-	// alternate with, and each one's peak lies inside the flight sweep's inset, where the body can arrive. It ends by
-	// probability, not guarantee: no seed is certain to centre the tallest template in the cell.
+	// Steps the seed forward until the cell's centred placements hold the tallest template. It ends by probability, not
+	// guarantee: no seed is certain to centre the tallest template in the cell.
 	while (true)
 	{
 		engine::GenerateIslandChain(mIslandSeed, mIslandCell.islands);
 		std::span<const engine::IslandPlacement> centredIslands = engine::CentredIslands(mIslandCell.islands);
-		auto it = std::ranges::find(centredIslands, mTallestIslandCrc, &engine::IslandPlacement::islandCrc);
-		bool bPeaksReachable = std::ranges::all_of(centredIslands, [](const engine::IslandPlacement& rPlacement)
+		if (std::ranges::contains(centredIslands, mTallestIslandCrc, &engine::IslandPlacement::islandCrc))
 		{
-			XMFLOAT2 f2Peak = engine::gpIslandTerrain->PlacementPeakPosition(rPlacement);
-			return common::IsInsideHex(XMLoadFloat2(&f2Peak), engine::kCellDirections, kfFlightRadius + 0.01f);
-		});
-		if (std::ssize(centredIslands) > 1 && it != centredIslands.end() && bPeaksReachable)
-		{
-			miTallestPlacement = it - centredIslands.begin();
 			break;
 		}
 		mIslandSeed = engine::GridCoord::FromKey(mIslandSeed.ToKey() + 1);
@@ -190,40 +181,34 @@ bool ModelViewerApplication::DiscClear(FXMVECTOR vecPosition, float fHeight) con
 
 void ModelViewerApplication::ResetFlight()
 {
-	mfFlightHeight = kfDefaultFlightHeight;
-	mFlightBody = {.vecPosition = XMVectorSetZ(mVecWaterAnchor, mfFlightHeight)};
-	miDestinationPlacement = -1;
+	mFlightBody = {.vecPosition = mVecWaterAnchor};
 	SelectDestination();
 	mDisplayTimer.Reset();
 }
 
 void ModelViewerApplication::SelectDestination()
 {
-	if (miDestinationPlacement == miTallestPlacement)
-	{
-		// Random is inclusive, so size - 2 draws one of the other placements, skipping past the tallest.
-		miDestinationPlacement = common::Random(std::ssize(engine::CentredIslands(mIslandCell.islands)) - 2, mSeedRandomEngine);
-		if (miDestinationPlacement >= miTallestPlacement)
-		{
-			++miDestinationPlacement;
-		}
-	}
-	else
-	{
-		miDestinationPlacement = miTallestPlacement;
-	}
-	XMFLOAT2 f2Destination = engine::gpIslandTerrain->PlacementPeakPosition(mIslandCell.islands.at(miDestinationPlacement));
-	mFlightBody.vecDestination = XMVectorSet(f2Destination.x, f2Destination.y, 0.0f, 1.0f);
+	// Random is inclusive, so size - 1 draws any centred placement.
+	int64_t iPlacement = common::Random(std::ssize(engine::CentredIslands(mIslandCell.islands)) - 1, mSeedRandomEngine);
+	const engine::IslandPlacement& rPlacement = mIslandCell.islands.at(iPlacement);
+	const engine::IslandTemplate& rTemplate = engine::gpIslandTerrain->mIslands.at(rPlacement.islandCrc);
+	float fLocalX = -0.5f * rTemplate.fQuadFootprintX + common::Random(rTemplate.fQuadFootprintX, mSeedRandomEngine);
+	float fLocalY = -0.5f * rTemplate.fQuadFootprintY + common::Random(rTemplate.fQuadFootprintY, mSeedRandomEngine);
+	XMFLOAT2 f2Destination = engine::IslandTerrain::IslandLocalToCellPosition(rPlacement, XMFLOAT2 {fLocalX, fLocalY});
+	XMVECTOR vecDestination = XMVectorSet(f2Destination.x, f2Destination.y, kfBaseHeightMeters, 1.0f);
+	// A blocked draw targets the body's own clear position, so the body keeps moving and the arrival test draws again
+	// when it next passes.
+	mFlightBody.vecDestination = DiscClear(vecDestination, kfBaseHeightMeters) ? vecDestination : mFlightBody.vecPosition;
 }
 
 void ModelViewerApplication::UpdateFlight(float fDeltaTime)
 {
 	FlightBody& rBody = mFlightBody;
-	XMVECTOR vecToDestination = XMVectorSetZ(XMVectorSubtract(rBody.vecDestination, rBody.vecPosition), 0.0f);
+	XMVECTOR vecToDestination = XMVectorSubtract(rBody.vecDestination, rBody.vecPosition);
 	if (XMVectorGetX(XMVector3LengthSq(vecToDestination)) < 20.0f * 20.0f)
 	{
 		SelectDestination();
-		vecToDestination = XMVectorSetZ(XMVectorSubtract(rBody.vecDestination, rBody.vecPosition), 0.0f);
+		vecToDestination = XMVectorSubtract(rBody.vecDestination, rBody.vecPosition);
 	}
 	if (XMVectorGetX(XMVector3LengthSq(vecToDestination)) > 0.0f)
 	{
@@ -234,24 +219,43 @@ void ModelViewerApplication::UpdateFlight(float fDeltaTime)
 		rBody.fDeltaRotation = std::lerp(fWantedTurn, rBody.fDeltaRotation, common::ExponentialDecay(6.0f, fDeltaTime));
 	}
 	rBody.fDeltaRotation *= common::ExponentialDecay(6.0f, fDeltaTime);
-	float fHeight = XMVectorGetZ(rBody.vecPosition);
-	float fNextHeight = fHeight + std::clamp(mfFlightHeight - fHeight, -25.0f * fDeltaTime, 25.0f * fDeltaTime);
-	rBody.fClimbTilt = fDeltaTime > 0.0f ? 0.35f * (fNextHeight - fHeight) / (25.0f * fDeltaTime) : rBody.fClimbTilt;
 	rBody.vecDirection = common::RotateDirectionAboutZ(rBody.vecDirection, fDeltaTime * rBody.fDeltaRotation);
 	rBody.vecVelocity = engine::ApplyMovement<true>(rBody.vecVelocity, rBody.vecDirection, fDeltaTime, 10.0f, 0.25f, 40.0f, 4.0f);
-	XMVECTOR vecNext = XMVectorSetZ(XMVectorMultiplyAdd(XMVectorReplicate(fDeltaTime), rBody.vecVelocity, rBody.vecPosition), fNextHeight);
+	XMVECTOR vecNext = XMVectorMultiplyAdd(XMVectorReplicate(fDeltaTime), rBody.vecVelocity, rBody.vecPosition);
 	// Sweep the disc against the inset cell so every accepted segment stays in the original cell.
 	static constexpr common::HexDirections kFlightCell = common::MakeHexDirections(engine::kfCellApothem - kfFlightRadius - 0.01f);
-	if (std::optional<float> optionalExit = common::TraceHexExit(rBody.vecPosition, vecNext, kFlightCell))
+	XMVECTOR vecEdgeNormal = XMVectorZero();
+	std::optional<float> optionalExit = common::TraceHexExit(rBody.vecPosition, vecNext, kFlightCell);
+	if (optionalExit)
 	{
 		int64_t iEdge = common::HexExitDirection(vecNext, kFlightCell);
-		XMVECTOR vecNormal = XMVectorNegate(XMVector2Normalize(XMLoadFloat2(&kFlightCell.pEntries[iEdge].f2CenterOffset)));
-		float fDistance = XMVectorGetX(XMVector2Length(XMVectorSubtract(vecNext, rBody.vecPosition)));
-		vecNext = XMVectorSetZ(XMVectorLerp(rBody.vecPosition, vecNext, std::max(0.0f, *optionalExit - 0.001f / fDistance)), fNextHeight);
-		rBody.vecVelocity = XMVector3Reflect(rBody.vecVelocity, vecNormal);
-		rBody.vecDirection = common::ReflectDirection(rBody.vecDirection, vecNormal);
+		vecEdgeNormal = XMVectorNegate(XMVector2Normalize(XMLoadFloat2(&kFlightCell.pEntries[iEdge].f2CenterOffset)));
+		// The clip point rounds onto or just past the edge, and backing off along a grazing step barely moves it inward.
+		// Nudging 1 mm along the inward normal clears it, since coordinates within the cell round to under 0.1 mm; a
+		// neighbouring edge crossed at a corner still gets half the nudge.
+		vecNext = XMVectorMultiplyAdd(XMVectorReplicate(0.001f), vecEdgeNormal, XMVectorLerp(rBody.vecPosition, vecNext, *optionalExit));
 	}
-	rBody.vecPosition = XMVectorSetW(vecNext, 1.0f);
+	engine::NavData navigation;
+	engine::DiscTerrainResult result = engine::ResolveDiscAgainstTerrain(mIslandCell, navigation, rBody.vecPosition, vecNext, kfFlightRadius, kfBaseHeightMeters, false);
+	bool bContact = result.flags & engine::DiscTerrainFlags::kContact;
+	// Rounding in a contact's push away from the hit square can leave the result just outside the inset, where the next
+	// step's exit trace would find no edge; the clear pre-step position stands in for it.
+	if (common::IsInsideHex(result.vecPosition, kFlightCell, 0.0f))
+	{
+		rBody.vecPosition = result.vecPosition;
+	}
+	// The body stops at a terrain contact before reaching the inset edge, so the contact alone reflects it.
+	if (bContact)
+	{
+		rBody.vecVelocity = XMVector3Reflect(rBody.vecVelocity, result.vecNormal);
+		rBody.vecDirection = common::ReflectDirection(rBody.vecDirection, result.vecNormal);
+		SelectDestination();
+	}
+	else if (optionalExit)
+	{
+		rBody.vecVelocity = XMVector3Reflect(rBody.vecVelocity, vecEdgeNormal);
+		rBody.vecDirection = common::ReflectDirection(rBody.vecDirection, vecEdgeNormal);
+	}
 }
 
 void ModelViewerApplication::CreateGraphicsResources()
@@ -290,7 +294,7 @@ void ModelViewerApplication::RenderModel(int64_t iCommandBuffer)
 			XMVECTOR vecPosition = XMVectorSet(0.0f, 0.0f, 0.0f, 1.0f);
 			if (mFlags & ViewerFlags::kFlying)
 			{
-				XMMATRIX matFlightRotation = XMMatrixRotationX(-0.2f * mFlightBody.fDeltaRotation) * XMMatrixRotationY(-mFlightBody.fClimbTilt) * common::RotationMatrixFromDirection(mFlightBody.vecDirection, XMVectorSet(1.0f, 0.0f, 0.0f, 0.0f));
+				XMMATRIX matFlightRotation = XMMatrixRotationX(-0.2f * mFlightBody.fDeltaRotation) * common::RotationMatrixFromDirection(mFlightBody.vecDirection, XMVectorSet(1.0f, 0.0f, 0.0f, 0.0f));
 				matInstanceTransform = matFlightRotation * XMMatrixTranslationFromVector(mFlightBody.vecPosition);
 				vecPosition = mFlightBody.vecPosition;
 				XMStoreFloat4(&rLayout.f4Position, mFlightBody.vecPosition);

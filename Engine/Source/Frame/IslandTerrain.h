@@ -169,9 +169,8 @@ public:
 	void XM_CALLCONV BuildElevationGrid(const std::vector<IslandPlacement>& rPlacements, std::vector<float>& rOutGrid) const;
 
 #if defined(BT_CLIENT)
-	// Cell-local XY of the placement's template peak texel, the inverse of the sampling transform; valid after
-	// WaitForElevationMaps.
-	[[nodiscard]] XMFLOAT2 PlacementPeakPosition(const IslandPlacement& rPlacement) const;
+	// Cell-local XY of a point in the placement's island-local meters, the inverse of the sampling transform.
+	[[nodiscard]] static XMFLOAT2 IslandLocalToCellPosition(const IslandPlacement& rPlacement, XMFLOAT2 f2IslandLocalPosition);
 #endif
 
 	std::unordered_map<common::crc_t, IslandTemplate> mIslands;

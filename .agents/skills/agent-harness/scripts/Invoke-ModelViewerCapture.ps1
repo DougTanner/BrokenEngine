@@ -18,8 +18,7 @@ Set-StrictMode -Version Latest
 $MaximumMessageLength = 256
 # Launch through the capture, sized for a Debug cold start on a fresh app-data directory.
 $CaptureTimeoutSeconds = 180
-# Covers the longest leg across one cell at the body's cruise speed, so the body reaches at least one peak; a
-# second arrival depends on how far apart the seed places the peaks.
+# Covers the longest leg across one cell at the body's cruise speed.
 $FlightSeconds = 60
 if ($Flight) { $CaptureTimeoutSeconds += $FlightSeconds }
 $CloseTimeoutSeconds = 60
