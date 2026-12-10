@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "claimed-plan handoff restates snapshot Mechanism and Execution card content instead of citing the sections",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/eef2e9df-5d8f-4afa-8208-d3f4274680fb",
+  "evidence": "selector: /prepare-change Tier-3 write-in and AC-10 evidence update handoffs; result: Decisive checks rows narrated each applied refinement and check procedure; cost: unmeasured main-context growth; bounding: return the applied-refinement verdict and required card fields and cite the snapshot ## Verification and ## Execution card"
+}

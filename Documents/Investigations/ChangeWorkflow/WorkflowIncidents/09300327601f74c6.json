@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Baseline-stale rule reruns pre-edit checks after a sync that changed none of their inputs",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/eef2e9df-5d8f-4afa-8208-d3f4274680fb",
+  "evidence": "selector: Invoke-NextPlanClaim.ps1 final refresh sync 15228841f to 1057f5075; result: sync-overlap check found no island, simulation, or data-format input change, yet the baseline-SHA rule required a rebuild and AC-10 recapture; cost: one extra Server build and harness run whose probe payloads and 34 island rows matched byte for byte"
+}

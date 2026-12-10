@@ -94,7 +94,7 @@ with no substitute shape; producer checks enforce those properties before
 serialization, so a leaf whose hull has fewer than three vertices fails its
 export.
 
-`IslandHeader` also carries the leaf's peak height and texel, defined in its
+`IslandHeader` also carries the leaf's peak height, defined in its
 `Common/DataFile.h` field comment.
 
 The chunk stage edits each leaf's heights through `BeachPass` before the island

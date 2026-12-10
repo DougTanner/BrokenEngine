@@ -53,11 +53,7 @@ IslandTerrain::IslandTerrain()
 		ASSERT(rTemplate.fQuadFootprintY > 0.0f);
 		const common::IslandHeader& rIslandHeader = rLazyChunk.header.islandHeader;
 		rTemplate.fPeakHeightMeters = rIslandHeader.fPeakHeightMeters;
-		rTemplate.iPeakTexelX = rIslandHeader.uiPeakTexelX;
-		rTemplate.iPeakTexelY = rIslandHeader.uiPeakTexelY;
 		ASSERT(std::isfinite(rTemplate.fPeakHeightMeters));
-		ASSERT(rTemplate.iPeakTexelX < rIslandHeader.iHeightmapWidth);
-		ASSERT(rTemplate.iPeakTexelY < rIslandHeader.iHeightmapHeight);
 	}
 
 	// Stable, deterministic iteration order for slot assignment.

@@ -319,13 +319,12 @@ struct IslandHeader
 	int32_t iMeshVertexCount = 0;
 	int32_t iMeshIndexCount = 0;
 	int32_t iValidAreaVertexCount = 0;
-	// Highest full-precision elevation sample, before half-float quantization, and its first row-major
-	// heightmap texel.
+	// Highest full-precision elevation sample, before half-float quantization.
 	float fPeakHeightMeters = 0.0f;
-	uint16_t uiPeakTexelX = 0;
-	uint16_t uiPeakTexelY = 0;
+	uint32_t uiPad = 0;
 };
 static_assert(sizeof(IslandHeader) == 72, "IslandHeader layout changed — bump DataHeader::kiVersion; unless sizeof(ChunkHeader) also changed, bump the raw Version in ExportIsland's constructor too (cached chunk headers aren't otherwise re-exported)");
+static_assert(BT_OFFSETOF(IslandHeader, uiPad) == 68, "IslandHeader pad offset changed — bump DataHeader::kiVersion and the raw Version in ExportIsland's constructor");
 
 struct ModelHeader
 {
@@ -591,7 +590,7 @@ struct DataHeader
 	// ExpectedIslandManifestVersion() and ExpectedShaderManifestVersion(). Mismatch forces full re-export
 	// and engine manifest rejection. Per-job caches are separate: sizeof folds invalidate size changes;
 	// same-size layout or semantic changes need the owning job's raw-version bump.
-	static constexpr int64_t kiVersion = 72 + sizeof(ChunkHeader);
+	static constexpr int64_t kiVersion = 73 + sizeof(ChunkHeader);
 	int64_t iVersion = kiVersion;
 
 	int64_t iChunkCount = 0;

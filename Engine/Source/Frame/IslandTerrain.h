@@ -47,10 +47,8 @@ struct IslandTemplate
 
 	float fWorldElevationMeters = 0.0f;
 
-	// Highest full-precision elevation sample and its heightmap texel, copied from the chunk header in ctor.
+	// Highest full-precision elevation sample, copied from the chunk header in ctor.
 	float fPeakHeightMeters = 0.0f;
-	int64_t iPeakTexelX = 0;
-	int64_t iPeakTexelY = 0;
 
 	// Anisotropic quad footprint in engine units (islands use 1 m = 1 engine unit), copied in ctor from the
 	// chunk header's fWorldFootprint{X,Y}Meters.

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness",
+  "symptom": "Release role name for a Debug executable omits the .Debug suffix so the server PID is not passed",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/eef2e9df-5d8f-4afa-8208-d3f4274680fb",
+  "evidence": "selector: runner release driver for the AC-10 rerun; result: role BrokenEngineSandboxServer used for process BrokenEngineSandboxServer.Debug, -ServerPid omitted, release returned an empty processes array; cost: runner verified the server exit separately by exact PID"
+}

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Pre-edit harness check whose observations span a build and a run is assigned to a runner that cannot build",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/eef2e9df-5d8f-4afa-8208-d3f4274680fb",
+  "evidence": "selector: /agent-harness AC-10 pre-edit baseline dispatch; result: runner returned BLOCKED because the check needed the /compile resolver marker report while its scope excluded rebuilding; cost: main combined builder and runner handoffs and dispatched an extra card update to name each evidence source"
+}

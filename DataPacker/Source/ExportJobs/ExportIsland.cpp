@@ -35,8 +35,6 @@ struct ExportedIsland
 	float fWorldFootprintYMeters = 0.0f;
 	float fWorldElevationMeters = 0.0f;
 	float fPeakHeightMeters = 0.0f;
-	int64_t iPeakTexelX = 0;
-	int64_t iPeakTexelY = 0;
 };
 
 constexpr int64_t kiJpegSidecarQuality = 90;
@@ -734,18 +732,11 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 	}
 
 	auto peakIterator = std::ranges::max_element(rOut.cpuHeightmapData);
-	int64_t iPeakIndex = peakIterator - rOut.cpuHeightmapData.begin();
 	rOut.fPeakHeightMeters = *peakIterator;
-	rOut.iPeakTexelX = iPeakIndex % iElevationWidth;
-	rOut.iPeakTexelY = iPeakIndex / iElevationWidth;
 	// The samples were read finite, so this catches a sample the island scale overflowed.
 	if (!std::isfinite(rOut.fPeakHeightMeters))
 	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" elevation peak {} at texel ({}, {}) is not finite.", rInputPath.string(), rOut.fPeakHeightMeters, rOut.iPeakTexelX, rOut.iPeakTexelY));
-	}
-	if (!std::in_range<uint16_t>(rOut.iPeakTexelX) || !std::in_range<uint16_t>(rOut.iPeakTexelY))
-	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" elevation peak texel ({}, {}) does not fit 16 bits.", rInputPath.string(), rOut.iPeakTexelX, rOut.iPeakTexelY));
+		throw std::runtime_error(std::format("Island leaf \"{}\" elevation peak {} is not finite.", rInputPath.string(), rOut.fPeakHeightMeters));
 	}
 
 	rOut.cpuNegatedShoreDistanceData = ComputeSignedShoreDistance(rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, fScaledMetersPerTexel);
@@ -1069,7 +1060,5 @@ void ExportIsland::Export()
 	pHeader->islandHeader.iMeshIndexCount = static_cast<int32_t>(exported.iMeshIndexCount);
 	pHeader->islandHeader.iValidAreaVertexCount = static_cast<int32_t>(exported.iValidAreaVertexCount);
 	pHeader->islandHeader.fPeakHeightMeters = exported.fPeakHeightMeters;
-	pHeader->islandHeader.uiPeakTexelX = static_cast<uint16_t>(exported.iPeakTexelX);
-	pHeader->islandHeader.uiPeakTexelY = static_cast<uint16_t>(exported.iPeakTexelY);
 	std::memcpy(dataSpan.data(), compressed.data(), static_cast<size_t>(std::ssize(compressed)));
 }

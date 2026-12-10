@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness",
+  "symptom": "Harness handoff inlines exact per-cell probe CRCs instead of counts and equality verdicts",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/eef2e9df-5d8f-4afa-8208-d3f4274680fb",
+  "evidence": "selector: /agent-harness AC-10 baseline and AC-7/AC-8 retry handoffs; result: Decisive checks rows listed every per-cell placements and elevation CRC; cost: unmeasured main-context growth; bounding: return probe counts and equality verdicts and cite the run envelope ## Setup and Driver for exact CRCs"
+}
