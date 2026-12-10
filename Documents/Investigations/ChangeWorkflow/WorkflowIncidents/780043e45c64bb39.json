@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/plan-alternatives",
+  "symptom": "Researcher handoff restates candidate zero shared steps",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/a76906f9-31d5-441d-bf36-f24459eb772f",
+  "evidence": "Remove-the-need researcher handoff (about 4274 chars) repeated candidate zero generation steps in Mechanism and Adds/Deletes. Bounding: reference candidate zero for shared steps and describe only the differing parts."
+}

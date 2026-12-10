@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Deferral section omits routing link for Defer-NextPlan.ps1 nextAction",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/a76906f9-31d5-441d-bf36-f24459eb772f",
+  "evidence": "Defer-NextPlan.ps1 returned released with nextAction checkpoint-followup-gate; claim-exceptions.md ## Deferral does not point to claim-results.md ## nextAction, so main searched references before routing. Bounding: link the deferral result to ## nextAction."
+}
