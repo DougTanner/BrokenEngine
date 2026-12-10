@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "claimed-plan handoff Classification cites .claude/settings.json, which the host subagent-output filter flags as settings-json",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/b55c5e76-d5f9-487d-bdc0-8374f873fb73",
+  "evidence": "selector: /prepare-change claimed-plan handoff Classification row; result: host flagged settings-json pattern on a path:line citation; cost: main added a warning explanation to the approval message"
+}
