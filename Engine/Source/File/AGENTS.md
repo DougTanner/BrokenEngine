@@ -10,9 +10,13 @@ directly.
 
 ## File Contracts
 
-Each process resolves its asset data root and user AppData root once, at
-`FileManager` construction. Struct-layout files share one version header;
-one-shot writes are atomic.
+`FileManager` resolves its asset data root and user AppData root at
+construction, and `FileManager::ResolveAppDataDirectory()` returns that AppData
+root before construction. A process keeps one data root, except that a host may
+switch roots by destroying `FileManager`, after every owner of pack memory, and
+constructing a new one; ModelViewer does
+([ModelViewer](../../../Projects/ModelViewer/AGENTS.md#application-contracts)).
+Struct-layout files share one version header; one-shot writes are atomic.
 
 - Client and server launches must use the same data root; neither process can
   check it.
@@ -90,7 +94,7 @@ types it consumes.
   exists, a corrupt value already addresses memory outside the pack.
 - Cross-pack references are unvalidated at open and the lazy-chunk map is fixed
   at construction, so packs from different DataPacker runs can name a chunk
-  absent for the whole process lifetime.
+  absent until that `FileManager` is destroyed.
 - File owns all background packed-asset reads: two below-normal loader threads
   service whole chunks and client streaming-audio ranges. Real-time queued work
   wins; audio and other work then alternate so neither starves. Publish every
@@ -118,13 +122,13 @@ types it consumes.
   ([Memory](../Memory/AGENTS.md)). A loader thread allocates it at the
   whole-chunk load; texture adoption frees it on the main thread before the
   `kReady` store, so a `kReady` texture holds none; island and audio buffers
-  live for the process, because island templates and XAudio2 buffers point into
-  them. Readers use the pointer only after the state acquire, with no lock.
-  `PackChunks::AllocateLazyChunkBuffer` and `FreeLazyChunkBuffer` are the only
-  allocate and free, and keep atomic live and peak counts of requested bytes
-  and estimated mimalloc arena footprint; the Profile CPU screen's `Lazy:` line
-  shows the peak requested bytes, and its `Lazy arena:` line the live and peak
-  footprint.
+  live until `FileManager` destruction, because island templates and XAudio2
+  buffers point into them. Readers use the pointer only after the state
+  acquire, with no lock. `PackChunks::AllocateLazyChunkBuffer` and
+  `FreeLazyChunkBuffer` are the only allocate and free, and keep atomic live
+  and peak counts of requested bytes and estimated mimalloc arena footprint;
+  the Profile CPU screen's `Lazy:` line shows the peak requested bytes, and its
+  `Lazy arena:` line the live and peak footprint.
 
 ## Replay Streams
 

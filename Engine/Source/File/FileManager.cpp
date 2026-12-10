@@ -61,27 +61,11 @@ public:
 FileManager::FileManager()
 : common::Singleton<FileManager>(gpFileManager, this)
 {
+	mAppDataDirectory = ResolveAppDataDirectory();
 	if (!gLaunchOptions.appDataDirectory.empty())
 	{
-		mAppDataDirectory = gLaunchOptions.appDataDirectory;
-		LOG(kLoading, kInfo, "Using explicit AppData directory: \"{}\"", mAppDataDirectory);
+		LOG(kLoading, kInfo, "Using explicit AppData directory: \"{}\"", gLaunchOptions.appDataDirectory);
 	}
-	else
-	{
-		PWSTR pWideChar = nullptr;
-		int64_t iHresult = SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_CREATE, nullptr, &pWideChar);
-		if (SUCCEEDED(static_cast<HRESULT>(iHresult)) && pWideChar != nullptr)
-		{
-			mAppDataDirectory = pWideChar;
-		}
-		else
-		{
-			// OS failure (trust boundary): leave mAppDataDirectory empty so the append below yields a working-directory-relative path instead of constructing a std::filesystem::path from null.
-			LOG(kLoading, kError, "SHGetKnownFolderPath(FOLDERID_RoamingAppData) failed (hresult {}); falling back to a working-directory-relative AppData path", iHresult);
-		}
-		CoTaskMemFree(pWideChar);
-	}
-	mAppDataDirectory.append(game::kGameName);
 	std::error_code appDataDirectoryError;
 	std::filesystem::create_directory(mAppDataDirectory, appDataDirectoryError);
 	if (appDataDirectoryError)
@@ -124,6 +108,32 @@ std::filesystem::path FileManager::ResolveDataDirectory()
 	dataDirectory.remove_filename();
 	dataDirectory /= "Data";
 	return dataDirectory;
+}
+
+std::filesystem::path FileManager::ResolveAppDataDirectory()
+{
+	std::filesystem::path appDataDirectory;
+	if (!gLaunchOptions.appDataDirectory.empty())
+	{
+		appDataDirectory = gLaunchOptions.appDataDirectory;
+	}
+	else
+	{
+		PWSTR pcWideCharacter = nullptr;
+		int64_t iHresult = SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_CREATE, nullptr, &pcWideCharacter);
+		if (SUCCEEDED(static_cast<HRESULT>(iHresult)) && pcWideCharacter != nullptr)
+		{
+			appDataDirectory = pcWideCharacter;
+		}
+		else
+		{
+			// OS failure (trust boundary): leave appDataDirectory empty so the append below yields a working-directory-relative path instead of constructing a std::filesystem::path from null.
+			LOG(kLoading, kError, "SHGetKnownFolderPath(FOLDERID_RoamingAppData) failed (hresult {}); falling back to a working-directory-relative AppData path", iHresult);
+		}
+		CoTaskMemFree(pcWideCharacter);
+	}
+	appDataDirectory.append(game::kGameName);
+	return appDataDirectory;
 }
 
 std::filesystem::path FileManager::GetFilePath(const std::filesystem::path& rFilename)

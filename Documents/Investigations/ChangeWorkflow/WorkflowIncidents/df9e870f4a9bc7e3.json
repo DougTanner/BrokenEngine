@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "runner /agent-harness row names no owner for execution-card fixture setup",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/9f082500-6a6e-4117-9f3b-e7342bebf155",
+  "evidence": "selector: -Landing -HarnessChecks runner row; result: first AC-1 runner excluded fixture setup and returned BLOCKED with fixtures absent; cost: main read the card fixture rows and redispatched setup plus AC-1"
+}

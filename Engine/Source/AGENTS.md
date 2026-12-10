@@ -171,9 +171,9 @@ The native single-instance mutex permits one client per game name in the Windows
 session, independent of app-data overrides, worktrees, and build configurations.
 The Sandbox client and ModelViewer share the `Broken Engine Sandbox` key, so
 only one runs at a time; ModelViewer acquires it after allocator thread-local
-setup and before constructing `TextureUploadManager` or `FileManager`, and holds
-it until those managers are destroyed. The server uses a distinct game name and
-runs alongside either.
+setup and before first constructing `TextureUploadManager` or `FileManager`, and
+holds it across data-set switches until their final destruction. The server
+uses a distinct game name and runs alongside either.
 `ProcessMain` renames the previous run's non-empty report to the pending file
 beside it, right after the single-instance check and before any other thread
 starts. From then on `HandleException` writes only the live path, and only the

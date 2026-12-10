@@ -313,7 +313,53 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 			ImGui::Spacing();
 			if (ImGui::CollapsingHeader("Data directory"))
 			{
-				ImGui::TextWrapped("%ls", engine::gLaunchOptions.dataDirectory.c_str());
+				common::Workbuffer& rWorkbuffer = common::gpThreadLocal->mWorkbuffer;
+				// Paths show as wrapped text: ImGui hides a label's text after "##" and clips a combo preview.
+				auto AppendDataSetText = [&rWorkbuffer](const DataSet& rDataSet)
+				{
+					rWorkbuffer.Append(rDataSet.projectName.native());
+					rWorkbuffer.Append(": ");
+					rWorkbuffer.Append(rDataSet.directory.native());
+					rWorkbuffer.PushBack('\0');
+				};
+				// The popup otherwise takes its width from its rows alone: unwrapped text is clipped at the viewport
+				// and wrapped text stays at the arrow's width.
+				ImGui::SetNextWindowSize(ImVec2(ImGui::GetContentRegionAvail().x, 0.0f));
+				if (ImGui::BeginCombo("##Data directory", nullptr, ImGuiComboFlags_NoPreview))
+				{
+					for (const DataSet& rDataSet : gDataSets.entries)
+					{
+						[[maybe_unused]] common::ScopedWorkbufferArena arena = rWorkbuffer.Push();
+						AppendDataSetText(rDataSet);
+						const char* pcText = rWorkbuffer.View().data();
+						ImGui::PushID(&rDataSet);
+						// The switch waits for the main loop: this pass runs inside Graphics rendering.
+						if (ImGui::Selectable("##Data set", &rDataSet == gDataSets.pActive, ImGuiSelectableFlags_None, ImVec2(0.0f, ImGui::CalcTextSize(pcText, nullptr, false, ImGui::GetContentRegionAvail().x).y)) && &rDataSet != gDataSets.pActive)
+						{
+							gDataSets.pPending = &rDataSet;
+						}
+						ImGui::PopID();
+						ImGui::SameLine(0.0f, 0.0f);
+						ImGui::TextWrapped("%s", pcText);
+					}
+					ImGui::EndCombo();
+				}
+				ImGui::SameLine();
+				[[maybe_unused]] common::ScopedWorkbufferArena arena = rWorkbuffer.Push();
+				if (gDataSets.pActive == nullptr)
+				{
+					rWorkbuffer.Append(engine::gLaunchOptions.dataDirectory.native());
+					rWorkbuffer.PushBack('\0');
+				}
+				else
+				{
+					AppendDataSetText(*gDataSets.pActive);
+				}
+				ImGui::TextWrapped("%s", rWorkbuffer.View().data());
+				if (!gDataSets.saveError.empty())
+				{
+					ImGui::TextWrapped("%s", gDataSets.saveError.c_str());
+				}
 			}
 			engine::gpImGuiManager->RegisterOpaqueRectangle(ImGui::GetWindowPos(), ImGui::GetWindowSize());
 		}
@@ -328,7 +374,12 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 		{
 			auto SourceMetadataControls = [&rApplication]()
 			{
-				ImGui::TextWrapped("Source: %ls", rApplication.mModelMetadataPath.c_str());
+				common::Workbuffer& rWorkbuffer = common::gpThreadLocal->mWorkbuffer;
+				[[maybe_unused]] common::ScopedWorkbufferArena arena = rWorkbuffer.Push();
+				rWorkbuffer.Append("Source: ");
+				rWorkbuffer.Append(rApplication.mModelMetadataPath.native());
+				rWorkbuffer.PushBack('\0');
+				ImGui::TextWrapped("%s", rWorkbuffer.View().data());
 				ImGui::BeginDisabled(!(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kMetadataLoaded) || !(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kMetadataValid) || !rApplication.mModelOutlineError.empty());
 				if (ImGui::Button("Save"))
 				{

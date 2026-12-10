@@ -6,7 +6,7 @@
 namespace game
 {
 
-static std::filesystem::path FindExecutableCheckout()
+std::filesystem::path FindExecutableCheckout()
 {
 	std::wstring executable(32'768, L'\0');
 	int64_t iLength = GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size()));
@@ -196,7 +196,8 @@ void LoadModelMetadata(ModelViewerApplication& rApplication)
 		sourceRelativePath.replace_extension();
 		int64_t iMatches = 0;
 		std::filesystem::path sourcePath;
-		for (const std::filesystem::path& rData : {checkoutPath / "Engine/Data", checkoutPath / "Projects/BrokenEngineSandbox/Data"})
+		std::filesystem::path project = gDataSets.pActive == nullptr ? std::filesystem::path(kDefaultDataProject) : gDataSets.pActive->projectName;
+		for (const std::filesystem::path& rData : {checkoutPath / "Engine/Data", checkoutPath / "Projects" / project / "Data"})
 		{
 			std::filesystem::path candidatePath = rData / sourceRelativePath;
 			if (std::filesystem::is_regular_file(candidatePath))

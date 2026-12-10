@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/compile/scripts/Resolve-CompileContext.ps1",
+  "symptom": "ModelViewer-only rebuilds keep adding Sandbox client and server targets for earlier shared edits",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/9f082500-6a6e-4117-9f3b-e7342bebf155",
+  "evidence": "selector: -Target ModelViewer after ModelViewer-only fixes; result: session-baseline target selection re-added Client and Server Debug each round; cost: repeated no-op game build invocations (about 5 s each, no objects compiled)"
+}

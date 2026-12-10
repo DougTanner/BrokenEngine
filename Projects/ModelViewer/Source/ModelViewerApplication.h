@@ -108,6 +108,30 @@ private:
 
 inline ModelViewerApplication* gpModelViewerApplication = nullptr;
 
+// The project whose Data root holds the compiled default set's sources, and an unlisted --data-directory's.
+inline constexpr std::string_view kDefaultDataProject = "BrokenEngineSandbox";
+
+struct DataSet
+{
+	std::filesystem::path projectName;
+	// As found at startup, never canonicalized: the remembered pick must equal it exactly.
+	std::filesystem::path directory;
+};
+
+// Process-lifetime: listed once at startup and kept across data-set switches.
+struct DataSets
+{
+	// Never changed after startup discovery, so pointers to entries stay valid.
+	std::vector<DataSet> entries;
+	// The loaded entry, or null for a --data-directory or compiled default that is not listed.
+	const DataSet* pActive = nullptr;
+	// The pending pick the main loop switches to after a completed render, or null.
+	const DataSet* pPending = nullptr;
+	std::string saveError;
+};
+
+inline DataSets gDataSets {};
+
 void PreparePreview(ModelViewerApplication::Preview& rPreview);
 void PickHardpoint(ModelViewerApplication& rApplication);
 void LoadModelMetadata(ModelViewerApplication& rApplication);
@@ -122,6 +146,8 @@ void SelectLightingPreset(ModelViewerApplication& rApplication, int64_t iSlot);
 void ResetLightingPreset(ModelViewerApplication& rApplication);
 void RenderModelViewerUi(ModelViewerApplication& rApplication);
 
-int RunModelViewer(HINSTANCE hinstance);
+std::filesystem::path FindExecutableCheckout();
+
+int RunModelViewer(HINSTANCE hinstance, HWND hwnd, bool bSwitched);
 
 } // namespace game

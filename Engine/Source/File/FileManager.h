@@ -57,7 +57,8 @@ struct LazyChunk
 	common::ChunkHeader header {};
 
 	// Owning buffer of iDataSize bytes, allocated by a loader thread's whole-chunk load; null before it. Texture
-	// adoption frees it on the main thread before the kReady store; island and audio buffers live for the process.
+	// adoption frees it on the main thread before the kReady store; island and audio buffers live until FileManager
+	// destruction.
 	common::AlignedUniquePtr<std::byte> pData;
 	int64_t iDataSize = 0;
 
@@ -154,6 +155,7 @@ public:
 	FileManager& operator=(const FileManager&) = delete;
 
 	static std::filesystem::path ResolveDataDirectory();
+	static std::filesystem::path ResolveAppDataDirectory();
 
 	std::fstream OpenFile(const FileFlags_t& rFlags, const std::filesystem::path& rFilename);
 	void RemoveFile(const std::filesystem::path& rFilename);

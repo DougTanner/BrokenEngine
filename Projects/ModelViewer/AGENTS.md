@@ -36,14 +36,14 @@ without a catch-up interval. One viewer-owned body flies at the engine base
 height (`kfBaseHeightMeters`), which is not a viewer control:
 `Source/Frame/Frame.h` supplies it for engine files
 ([Engine integration](#engine-integration)) at the Sandbox value, because the
-viewer shows Sandbox data. The body stays in the original cell, never transfers
-cells, and never enters deterministic game state. Candidate destinations are
-random points inside a random centred island's placed quad footprint; one is
-kept only where its disc is clear of terrain at base height inside the flight
-sweep's inset, and a rejected draw makes the body's current position the
-destination. Each step is swept against the cell's elevation grid at base
-height; a contact reflects the body's heading and velocity and draws a new
-destination. A step whose resolved position would leave the flight inset
+compiled default data set is Sandbox's. The body stays in the original cell,
+never transfers cells, and never enters deterministic game state. Candidate
+destinations are random points inside a random centred island's placed quad
+footprint; one is kept only where its disc is clear of terrain at base height
+inside the flight sweep's inset, and a rejected draw makes the body's current
+position the destination. Each step is swept against the cell's elevation grid
+at base height; a contact reflects the body's heading and velocity and draws a
+new destination. A step whose resolved position would leave the flight inset
 keeps the clear pre-step position, so no step ends in terrain at or above base
 height beyond the terrain sweep's tolerance. There is no island avoidance. The
 swept body is the viewer's flight disc (`kfFlightRadius`), not the model's hull,
@@ -104,10 +104,38 @@ handling.
 
 F9 permits one outstanding PNG capture, logged as successful only from the
 matching engine capture result after the PNG write; queued requests survive
-Graphics replacement. Once per process, after a completed render, the viewer
-logs `ModelViewer initial streaming done` when no texture chunk is between load
-request and adoption and every referenced island template and its mesh are GPU
-resident.
+Graphics replacement. Once per loaded data set, after a completed render, the
+viewer logs `ModelViewer initial streaming done` when no texture chunk is
+between load request and adoption and every referenced island template and its
+mesh are GPU resident.
+
+Startup lists the data sets once, never rescanning: the compiled default root,
+then each `Projects/<Name>/Platforms/VisualStudio2026/Output/Data` under the
+executable's checkout, each only with every pack present and its manifests
+passing, kept as the path found, and dropped when it resolves to an earlier
+entry's directory. An explicit `--data-directory` wins, even with no set
+listed, reads no pick and is never remembered. Without it, with no set listed,
+no pick is read and the compiled default is used; otherwise the remembered pick
+applies when `ModelViewerDataDirectory.txt` in the AppData root equals one
+listed path in UTF-8 exactly; no file gives the compiled default silently, and
+an unreadable file or any other content gives it with one warning. Picking
+another set in the `Data directory` header switches after the next completed
+render with no swapchain recreation deferred, so a pending pick waits as long
+as swapchain recreation stays deferred, such as while the window is minimized.
+The window, its size, F3 Tweaks visibility, held Q and the screenshot sequence
+survive a switch; a window minimized after the switch begins is restored before
+the switched set's Graphics is built; `FileManager` is replaced under
+[File contracts](../../Engine/Source/File/AGENTS.md#file-contracts), with
+`TextureUploadManager` destroyed after it and all rebuilt in startup order; and
+everything the application and camera own restarts as at startup, discarding
+unsaved metadata edits. A switched set's first
+`ModelViewer initial streaming done` frame writes the pick, unless another pick
+is already pending; a failed write keeps the switch and the header says it was
+not remembered. A switched set that fails to load exits as a failed launch and
+remembers nothing. Startup fails while it selects a listed set that fails to
+load; when the remembered pick selected it, deleting
+`ModelViewerDataDirectory.txt` from the AppData root and relaunching returns to
+the compiled default.
 
 The catalog holds every packed scene with materials, sorted by packed path.
 Left/Right selects the adjacent model, stopping at the catalog endpoints; mouse
@@ -134,11 +162,13 @@ after UI cancellation, needs a fresh click.
 
 With `--agent-port`, the viewer stays hidden, suppresses startup error dialogs
 and starts no generic agent transport. Optional `--scene-path` selects an exact
-packed catalog path before the first render; an empty, missing or unknown
-identity fails startup, and omission keeps the first sorted entry. Programmatic
-pointer positions and left/right-button transitions enter ImGui's public input
-queue through viewer-private messages without physical mouse-leave tracking or
-native mouse capture; ordinary native input forwarding stays.
+packed catalog path of the startup data set before the first render; an empty,
+missing or unknown identity fails startup, and omission keeps the first sorted
+entry. A data-set switch selects the first sorted entry when the new catalog
+has one. Programmatic pointer positions and left/right-button transitions enter
+ImGui's public input queue through viewer-private messages without physical
+mouse-leave tracking or native mouse capture; ordinary native input forwarding
+stays.
 
 Agent testing shares the PC with an active human: automated verification must
 not activate or raise the viewer, steal focus or mouse capture, move the
@@ -183,16 +213,17 @@ outline's mid height, over the scene and under the panels with no depth test:
 magenta, the packed outline the game holds, and on top green, that outline moved
 by the difference between the slider and its baked offset. The viewer reads no
 mesh and builds no silhouette, so green only approximates the next bake, and
-magenta changes only after a data build and viewer restart. An edit failing the
-bake's vertex-count or origin check keeps the last valid green line, shows the
-reason and disables Save.
+magenta changes only after a data build and the next load of that pack set, at
+launch or by a switch to it. An edit failing the bake's vertex-count or origin
+check keeps the last valid green line, shows the reason and disables Save.
 
 The executable's containing checkout owns source reads and Save, in main
 checkouts and linked worktrees alike, independently of working directory and
 packed Data root. Resolve the selected scene's model identity to exactly one
-actual source under this checkout's Engine or Sandbox Data root; a sidecar alone
-does not establish ownership. Never follow a worktree's `.git` pointer to
-another checkout. Missing or ambiguous source ownership and unavailable checkout
+actual source under this checkout's Engine Data root or the active data set's
+project Data root (Sandbox's for a directory not listed); a sidecar alone does
+not establish ownership. Never follow a worktree's `.git` pointer to another
+checkout. Missing or ambiguous source ownership and unavailable checkout
 resolution show errors and disable Save.
 
 Only an absent sidecar supplies identity alignment and lets Save create it. An
@@ -279,17 +310,19 @@ active display interval.
 
 ## Build and data ownership
 
-BrokenEngineSandbox owns the viewer's generated data and packed identity.
-Sandbox data headers are permitted; sandbox Source headers are not viewer host
-contracts. Viewer Source has include precedence over engine headers.
+BrokenEngineSandbox owns the viewer's compiled default data and packed
+identity; other projects' sets are listed at runtime
+([Application contracts](#application-contracts)). Sandbox data headers are
+permitted; sandbox Source headers are not viewer host contracts. Viewer Source
+has include precedence over engine headers.
 
 In linked worktrees, the project imports ignored resolved data properties
 written by `/compile`. Ordinary primary-checkout builds automatically pack
 Sandbox data. The project generates its default-root header from the effective
-build properties. The host must assign that root to LaunchOptions before
+build properties. The host assigns the chosen root to LaunchOptions before each
 FileManager construction. Direct launch and configured Visual Studio builds use
-the same root. Output, intermediate and generated-root files remain under
-ignored Output/Build directories.
+the same default root. Output, intermediate and generated-root files remain
+under ignored Output/Build directories.
 
 Source and header membership is explicit in the project and filters. A file is
 a project member exactly when a source the project already compiles, or that
