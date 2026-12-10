@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/plan-audit/scripts/Invoke-PlanCitationsCheck.ps1",
+  "symptom": "Private-project-relative citations in a claimed private Plan snapshot report pathExists=false",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/e906c07a-55e1-4312-8be9-736ee93549ea",
+  "evidence": "selector: Invoke-PlanCitationsCheck.ps1 on Temp claimed-Plan snapshots of a CoretideSurvivors Plan; result: existing paths written relative to the private clone root returned pathExists=false (5 advisories in the final check); cost: planners and the auditor had to separate them from a genuinely absent file"
+}
