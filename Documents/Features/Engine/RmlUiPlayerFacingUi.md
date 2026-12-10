@@ -35,10 +35,10 @@ cannot replace.
   `LOG`.
 - **Resolution independence**: feed RmlUi's context dp-ratio (its
   density-independent-pixel scale) from `engine::UiScale()` (framebuffer height
-  / `game::kfUiReferenceHeight`, 2160 in the game's `Game.h`), re-set on
-  framebuffer resize, so RmlUi screens share the exact resolution-independence
-  convention as the surviving ImGui UI (TweaksScreen/ImPlot) rather than
-  authoring a second scaling scheme.
+  / `game::kfUiReferenceHeight`, from the game's `Data/TuningConstants.json`),
+  re-set on framebuffer resize, so RmlUi screens share the exact
+  resolution-independence convention as the surviving ImGui UI
+  (TweaksScreen/ImPlot) rather than authoring a second scaling scheme.
 - **Opaque occlusion**: opaque RmlUi panels register through the existing
   `ImGuiManager::RegisterOpaqueRectangle` depth pre-pass so the 3D scene is
   occluded exactly as ImGui panels are today.

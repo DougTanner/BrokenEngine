@@ -12,18 +12,19 @@ Islands::Islands()
 : common::Singleton<Islands>(gpIslands, this)
 {
 	// The record-once terrain CB binds this arena once. Template mesh residency changes only its
-	// sub-allocation offsets in indirect commands, never this VkBuffer handle.
+	// sub-allocation offsets in indirect commands, never this VkBuffer handle. Its size must hold every island template
+	// mesh resident at once.
 	mIslandMeshArena.Create(
 	{
 		.name = "IslandMeshArena",
 		.flags = {BufferFlags::kIndexVertex, BufferFlags::kDeviceLocal},
 		.vkIndexType = VK_INDEX_TYPE_UINT32,
 		.iVertexStride = static_cast<int64_t>(2 * sizeof(float)),
-		.iDataSize = kiIslandMeshArenaBytes,
+		.iDataSize = game::kiIslandMeshArenaBytes,
 	});
 	VmaVirtualBlockCreateInfo vmaVirtualBlockCreateInfo
 	{
-		.size = static_cast<VkDeviceSize>(kiIslandMeshArenaBytes),
+		.size = static_cast<VkDeviceSize>(game::kiIslandMeshArenaBytes),
 	};
 	CHECK_VK(vmaCreateVirtualBlock(&vmaVirtualBlockCreateInfo, &mIslandMeshVirtualBlock));
 
@@ -132,8 +133,8 @@ void Islands::FreeMeshRanges(VmaVirtualAllocation vmaIndexAllocation, VmaVirtual
 
 std::unique_ptr<StagingBuffer> Islands::UploadMesh(VkCommandBuffer vkCommandBuffer, int64_t iIndexOffset, std::span<const std::byte> indexData, int64_t iVertexOffset, std::span<const std::byte> vertexData)
 {
-	ASSERT(iIndexOffset >= 0 && iIndexOffset <= kiIslandMeshArenaBytes && std::ssize(indexData) <= kiIslandMeshArenaBytes - iIndexOffset);
-	ASSERT(iVertexOffset >= 0 && iVertexOffset <= kiIslandMeshArenaBytes && std::ssize(vertexData) <= kiIslandMeshArenaBytes - iVertexOffset);
+	ASSERT(iIndexOffset >= 0 && iIndexOffset <= game::kiIslandMeshArenaBytes && std::ssize(indexData) <= game::kiIslandMeshArenaBytes - iIndexOffset);
+	ASSERT(iVertexOffset >= 0 && iVertexOffset <= game::kiIslandMeshArenaBytes && std::ssize(vertexData) <= game::kiIslandMeshArenaBytes - iVertexOffset);
 	DeviceLocalBufferUpload pUploads[]
 	{
 		{.pData = indexData.data(), .iDestinationOffset = iIndexOffset, .iSize = std::ssize(indexData)},

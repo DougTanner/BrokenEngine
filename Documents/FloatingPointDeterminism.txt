@@ -59,15 +59,17 @@ File: Engine/Source/Frame/FrameBase.cpp
 
 4. Fixed Timestep
 ------------------
-Physics runs at a fixed 32 Hz (31.25 ms per tick). Variable frame
-rates only affect rendering interpolation, never simulation state.
-Death spiral prevention caps the accumulator at 4 ticks on both
+Physics runs at a fixed game::kiTickRate ticks per second; each tick
+lasts engine::kTickNanoseconds, the integer nanosecond division of one
+second by that rate. Variable frame rates only affect rendering
+interpolation, never simulation state. Death spiral prevention caps
+the accumulator at game::kiMaximumAccumulatorTicks ticks on both
 client and server. Before that clamp, a Debug-build server that
-estimates more than 12 ticks for the frame also halves a time
-multiplier above 1.
+estimates more than game::kiMaximumTicksPerFrame ticks for the frame
+also halves a time multiplier above 1.
 
-File: Engine/Source/Frame/TimeStep.h
-  inline constexpr int64_t kiTickRate = 32;
+File: Projects/<Name>/Data/TuningConstants.json  (simulation section)
+File: Engine/Source/Frame/TimeStep.h, TimeStep.cpp
 
 
 5. Math Library

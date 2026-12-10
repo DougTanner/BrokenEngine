@@ -75,10 +75,11 @@ collision, terrain sampling, navigation, and generic collections.
   whose corners outside the hexagon belong to the neighbours: they hold no
   entity this cell spawns, and the zone grids there hold only this cell's own
   rows. The elevation grid spans that rectangle grown by
-  `kfCellLandMarginMeters` (`GridCoord.h`), and its samples past the hexagon
-  grown by that margin keep the sea floor, so land there never depends on which
-  neighbours list an island. Each collection's `Spawn(SpawnInfo)` tests the
-  position before appending anything. An overload either refuses an outside
+  `game::kfCellLandMarginMeters` (the game project's own
+  `Data/TuningConstants.json`), and its samples past the hexagon grown by that
+  margin keep the sea floor, so land there never depends on which neighbours
+  list an island. Each collection's `Spawn(SpawnInfo)` tests the position
+  before appending anything. An overload either refuses an outside
   position silently, never clamping, requeuing, or leaving the row to the
   transfer path, and returns whether it appended, or, where an outside position
   is a bug, asserts instead and always reports success. No caller is exempt. A
@@ -112,7 +113,7 @@ collision, terrain sampling, navigation, and generic collections.
   reads the hitbox.
 - Large terrain/nav allocations are lazy. Do not make frame constructors
   allocate proportional to world or mesh size.
-- Each project's PCH-included `Frame/Frame.h` defines
+- Each game project's `Data/TuningConstants.json` defines
   `game::kfBaseHeightMeters`, the absolute, terrain-independent base height
   available to both builds, read by simulation on both builds and by rendering
   on the client; `Engine.h` validates that it is positive via `static_assert`.
@@ -229,10 +230,14 @@ collision, terrain sampling, navigation, and generic collections.
   client's placement arena, `kiMaxActivePlacements`, derives from that ceiling.
   Keep world/local transforms, the placement bound, and the
   west/east/north/south convention consistent across CPU sampling and shaders.
-- Saves regenerate placements instead of storing them, so a change to
-  `GenerateIslandChain`'s output, or to the island set it picks from, bumps the
-  game's `Frame::kiVersion` base literal. Nothing detects a missed bump: a
-  re-pack that changes the island set moves regenerated land under saved ships.
+- Saves regenerate placements instead of storing them, so a code change to
+  `GenerateIslandChain`'s output, or any change to the island set it picks
+  from, an asset-only one included, bumps the game's `Frame::kiVersion` base
+  literal. Nothing detects a missed bump: a re-pack that changes the island set
+  moves regenerated land under saved ships.
+  An edit to the `simulation` section of the game project's own
+  `Data/TuningConstants.json` needs no bump: `kiFrameBaseVersion`
+  (`FrameBase.h`) folds `game::kiSimulationTuningFingerprint`.
 - Two terrain-sampling paths exist and must not be mixed. Simulation code calls
   `CellElevationSampler::Sample`/`CellNormal`, which read only the cell's own
   `CellStaticData` elevation grid, never `mCells` or a neighbouring cell, so

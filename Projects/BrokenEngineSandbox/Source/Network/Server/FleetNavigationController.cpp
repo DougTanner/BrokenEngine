@@ -163,7 +163,7 @@ void FleetNavigationController::TickFleetTimers(std::unordered_map<engine::Clien
 				continue;
 			}
 			rFleet.wantedCoordinate = destination;
-			rFleet.uiPendingFleetWantedCoordinateTicks = static_cast<uint8_t>(engine::kiTickRate);
+			rFleet.uiPendingFleetWantedCoordinateTicks = static_cast<uint8_t>(kiTickRate);
 			rFleet.cellChangeTimerSeconds = rFleet.navigationDelaySeconds;
 			QueueUpdateFleet(rFleet);
 			LOG(kNetwork, kDebug, "FleetNavigationController::TickFleetTimers Guid: ({},{}) FleetGuid: ({},{}) Behaviour: {} Direction: {} WantedCoord: ({},{})", rGuid.uiHigh, rGuid.uiLow, rFleet.guid.uiHigh, rFleet.guid.uiLow, kpcFleetBehaviourNames[std::to_underlying(ePickBehaviour)], iDirection, destination.iQ, destination.iR);

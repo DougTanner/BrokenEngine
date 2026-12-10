@@ -221,21 +221,20 @@ contracts, while Objects (`Objects/AGENTS.md`) own individual RAII handles.
   `## Ordering and Publication`); recreation still re-seeds history from current
   data only. Shadow uses the same per-texel rejection and follows the terrain
   shadow update cadence unless a teleport forces an earlier refresh.
-- Terrain rendering uses boot-fixed island templates, a stable 128 MiB mesh
-  arena, and a per-framebuffer placement arena derived from the active-cell
-  subscription slots plus one local unconfirmed cell and the
-  `kiMaximumIslandsPerCell` cell contract. The record-once terrain command
-  buffer binds the mesh arena once;
-  each acquired framebuffer's indirect records, rewritten every frame from
-  residency state, provide each template's mesh subrange (zero unless
-  resident) plus the current per-template run offset and mesh-visible count,
-  with each run contiguous and mesh-visible instances first, while the
-  elevation and shadow prepasses consume the full fixed arena. Clear the stale
-  placement tail before publishing a shorter run. A restored mesh is copied
-  through the acquire command buffer, and an evicted template's subranges are
-  retired, so a pending frame's stale indirect record never draws from a
-  reused range. Residency never replaces the mesh-buffer handle or re-records.
-  Arena teardown invalidates every suballocation.
+- Terrain rendering uses boot-fixed island templates, a stable mesh arena of
+  `game::kiIslandMeshArenaBytes`, and a per-framebuffer placement arena derived
+  from the active-cell subscription slots plus one local unconfirmed cell and
+  the `kiMaximumIslandsPerCell` cell contract. The record-once terrain command
+  buffer binds the mesh arena once; each acquired framebuffer's indirect
+  records, rewritten every frame from residency state, provide each template's
+  mesh subrange (zero unless resident) plus the current per-template run offset
+  and mesh-visible count, with each run contiguous and mesh-visible instances
+  first, while the elevation and shadow prepasses consume the full fixed arena.
+  Clear the stale placement tail before publishing a shorter run. A restored
+  mesh is copied through the acquire command buffer, and an evicted template's
+  subranges are retired, so a pending frame's stale indirect record never draws
+  from a reused range. Residency never replaces the mesh-buffer handle or
+  re-records. Arena teardown invalidates every suballocation.
 - The renderer draws every listed copy of an island that crosses cells, with no
   deduplication: copies share a template, texture slot, and rotation, the
   elevation prepasses' MAX blend leaves the height unchanged, and the depth test

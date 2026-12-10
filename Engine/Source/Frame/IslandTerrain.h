@@ -13,6 +13,9 @@ namespace engine
 
 struct CellStaticData;
 
+// The island scale DataPacker multiplied into every footprint, hull, and above-sea-level heightmap sample.
+inline constexpr float kfIslandScale = common::IslandScale(game::kiIslandScalePermille);
+
 #if defined(BT_CLIENT)
 enum class IslandMeshResidency : uint8_t
 {
@@ -203,7 +206,7 @@ public:
 #endif
 
 	// Constructor-derived accepted columns avoid repeating the hex predicate for each placement's samples.
-	std::array<std::pair<int64_t, int64_t>, kiElevationGridDimension> mElevationRowSpans;
+	std::array<std::pair<int64_t, int64_t>, game::kiElevationGridDimension> mElevationRowSpans;
 };
 
 inline IslandTerrain* gpIslandTerrain = nullptr;

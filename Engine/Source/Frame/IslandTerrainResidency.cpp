@@ -368,7 +368,7 @@ void IslandTerrainResidency::RestorationSweep()
 			}
 			if (pEvictTemplate == nullptr)
 			{
-				LOG(kGraphics, kError, "Island mesh arena exhausted: crc={}. Increase kiIslandMeshArenaBytes in Islands.h", rCrc);
+				LOG(kGraphics, kError, "Island mesh arena exhausted: crc={}. Increase kiIslandMeshArenaBytes in the game's TuningConstants.json", rCrc);
 				DEBUG_BREAK();
 				continue;
 			}

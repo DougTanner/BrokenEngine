@@ -25,7 +25,9 @@ A game project provides:
   (server), each `.vcxproj` with its adjacent `.vcxproj.filters`, and the
   generated `Output/Data`
 - `Projects/<Name>/Data/` — required: DataPacker reads it as the game project's
-  data input; `Data/Shaders/` holds the game project's shader sources
+  data input; `Data/Shaders/` holds the game project's shader sources, and the
+  required `Data/TuningConstants.json` its tuning values
+  (`../DataPacker/Source/AGENTS.md` `## Output Structure`)
 - `Projects/<Name>/Source/Pch.h`
 - `Projects/<Name>/Source/Frame/Collections/`
 - `Projects/<Name>/Documents/AgentHarness.md`

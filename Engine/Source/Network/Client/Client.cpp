@@ -920,7 +920,7 @@ bool Client::SendAcknowledgement()
 
 	// ACKs are sent at most once per simulation-tick interval (1/kiTickRate seconds), independently of render rate.
 	// They continue while simulation is paused or stalled so server resends and RTT remain active.
-	static constexpr std::chrono::nanoseconds kAckInterval(1'000'000'000 / kiTickRate);
+	static constexpr std::chrono::nanoseconds kAckInterval(1'000'000'000 / game::kiTickRate);
 	std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
 	if (now - mLastAcknowledgementSendTime < kAckInterval)
 	{

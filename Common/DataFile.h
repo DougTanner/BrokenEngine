@@ -21,11 +21,12 @@ inline constexpr int64_t kiAnimationSectionAlignment = 4;
 inline constexpr float kfSeaBottomMeters = -10.0f;
 
 // Island scale DataPacker applies at export to the footprint, mesh XY, and heightmap samples above sea level,
-// so island geometry reaches the runtime and shaders already scaled. An integer so it can join the version sums:
-// changing it alone rejects stale chunks through ExportIsland::kiVersion and saves, replays, and connections
-// through engine::kiFrameBaseVersion.
-inline constexpr int64_t kiIslandScalePermille = 1'158;
-inline constexpr float kfIslandScale = static_cast<float>(kiIslandScalePermille) / 1'000.0f;
+// so island geometry reaches the runtime and shaders already scaled. The project's TuningConstants.json holds it
+// as the integer kiIslandScalePermille so it can join IslandBakeContractHash.
+constexpr float IslandScale(int64_t iIslandScalePermille)
+{
+	return static_cast<float>(iIslandScalePermille) / 1'000.0f;
+}
 
 // Heightmap depth (engine-meters) below which island textures are zeroed out at bake time and
 // above which a pixel counts toward the island's valid-area convex polygon. Beach = 0, deeper =
@@ -324,7 +325,7 @@ struct IslandHeader
 	uint16_t uiPeakTexelX = 0;
 	uint16_t uiPeakTexelY = 0;
 };
-static_assert(sizeof(IslandHeader) == 72, "IslandHeader layout changed — bump DataHeader::kiVersion; unless sizeof(ChunkHeader) also changed, bump ExportIsland::kiVersion's raw version too (cached chunk headers aren't otherwise re-exported)");
+static_assert(sizeof(IslandHeader) == 72, "IslandHeader layout changed — bump DataHeader::kiVersion; unless sizeof(ChunkHeader) also changed, bump the raw Version in ExportIsland's constructor too (cached chunk headers aren't otherwise re-exported)");
 
 struct ModelHeader
 {
@@ -609,11 +610,11 @@ constexpr crc_t FoldLittleEndianBytes(crc_t uiCrc, uint64_t uiValue, int64_t iBy
 	return uiCrc;
 }
 
-constexpr crc_t IslandBakeContractHash()
+constexpr crc_t IslandBakeContractHash(int64_t iIslandScalePermille)
 {
 	crc_t uiCrc = kCrcSeed;
 	uiCrc = FoldLittleEndianBytes(uiCrc, std::bit_cast<uint32_t>(kfSeaBottomMeters), sizeof(uint32_t));
-	uiCrc = FoldLittleEndianBytes(uiCrc, static_cast<uint64_t>(kiIslandScalePermille), sizeof(kiIslandScalePermille));
+	uiCrc = FoldLittleEndianBytes(uiCrc, static_cast<uint64_t>(iIslandScalePermille), sizeof(iIslandScalePermille));
 	uiCrc = FoldLittleEndianBytes(uiCrc, std::bit_cast<uint32_t>(kfUnderwaterMaskThresholdMeters), sizeof(uint32_t));
 	uiCrc = FoldLittleEndianBytes(uiCrc, std::bit_cast<uint32_t>(kfShoreSdfMaxMeters), sizeof(uint32_t));
 	uiCrc = FoldLittleEndianBytes(uiCrc, std::bit_cast<uint32_t>(kfShoreSdfMinInlandMeters), sizeof(uint32_t));
@@ -629,9 +630,9 @@ constexpr int64_t FoldContractVersion(int64_t iBaseVersion, crc_t uiContractHash
 	return static_cast<int64_t>(uiVersion & 0x7fff'ffff'ffff'ffffui64);
 }
 
-constexpr int64_t ExpectedIslandManifestVersion()
+constexpr int64_t ExpectedIslandManifestVersion(int64_t iIslandScalePermille)
 {
-	return FoldContractVersion(DataHeader::kiVersion, IslandBakeContractHash());
+	return FoldContractVersion(DataHeader::kiVersion, IslandBakeContractHash(iIslandScalePermille));
 }
 
 constexpr int64_t ExpectedShaderManifestVersion(crc_t uiShaderGlobalLayoutHash)
@@ -661,7 +662,6 @@ constexpr crc_t HashLfNormalizedText(std::string_view text)
 	return uiCrc;
 }
 
-static_assert(ExpectedIslandManifestVersion() != DataHeader::kiVersion, "ExpectedIslandManifestVersion must differ from plain DataHeader::kiVersion");
 static_assert(HashLfNormalizedText("a\r\nb\rc\n") == Crc("a\nb\nc\n"), "HashLfNormalizedText must normalize CRLF and lone CR to LF");
 
 inline constexpr int64_t kiChunkTableOffset = RoundUp<int64_t, kiAlignmentBytes>(static_cast<int64_t>(sizeof(DataHeader)));

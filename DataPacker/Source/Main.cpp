@@ -73,6 +73,8 @@ struct PendingPublish
 	std::filesystem::path packFile;
 	std::filesystem::path temporaryHeaderFile;
 	std::filesystem::path headerFile;
+	// Set by PublishPendingExports when the user cancels this type's publish
+	bool bCancelled = false;
 };
 
 // Filled in export order and published only after the last export, so a locked destination pack stops the run before
@@ -433,7 +435,7 @@ static int64_t ExpectedManifestVersion()
 {
 	if constexpr (std::is_same_v<T, ExportIsland>)
 	{
-		return common::ExpectedIslandManifestVersion();
+		return common::ExpectedIslandManifestVersion(ExportIsland::siIslandScalePermille);
 	}
 	else if constexpr (std::is_same_v<T, ExportShader>)
 	{
@@ -686,13 +688,13 @@ static bool CheckPendingPacksUnlocked(std::vector<common::ScopedHandle>& rPackLo
 
 // Publishes each pending type in export order, closing its pack lock from rPackLocks right after its pack step. Returns
 // false when any type's publish is cancelled at its retry prompt, after removing that type's temporary manifest, pack,
-// and header.
+// and header and setting its bCancelled.
 static bool PublishPendingExports(std::vector<common::ScopedHandle>& rPackLocks)
 {
 	bool bSuccess = true;
 	for (int64_t i = 0; i < std::ssize(sPendingPublishes); ++i)
 	{
-		const PendingPublish& rPendingPublish = sPendingPublishes.at(i);
+		PendingPublish& rPendingPublish = sPendingPublishes.at(i);
 		// Only replace the header if it has changed (causes game re-compilation otherwise). A changed header's old file
 		// is deleted only after the manifest publishes and the new one renamed in only after the pack commits, because
 		// the header check in RunExportJobs only tests existence: a kill or cancel before the manifest publishes changes
@@ -711,6 +713,7 @@ static bool PublishPendingExports(std::vector<common::ScopedHandle>& rPackLocks)
 			std::filesystem::remove(rPendingPublish.temporaryManifestFile);
 			std::filesystem::remove(rPendingPublish.temporaryPackFile);
 			std::filesystem::remove(rPendingPublish.temporaryHeaderFile);
+			rPendingPublish.bCancelled = true;
 			bSuccess = false;
 		}
 		else if (bHeaderChanged)
@@ -776,6 +779,255 @@ static bool GenerateDataHeader(const std::filesystem::path& rOutPath)
 	return WriteIfChanged(content.view(), rOutPath, "Data.h");
 }
 
+// The two TuningConstants.json sections, in header order; only the first is simulation state.
+constexpr std::string_view kpTuningSections[] = {"simulation", "client"};
+
+enum class TuningComparison
+{
+	kGreaterThan,
+	kAtLeast,
+	kLessThan,
+	kAtMost,
+};
+
+constexpr std::string_view kpTuningComparisonText[] = {">", ">=", "<", "<="};
+
+// A range a reader of the tuning value needs. A rule applies when its key is present; a paired rule, bounded by
+// boundKey's value instead of fBound, applies when both keys are.
+struct TuningRule
+{
+	std::string_view key;
+	TuningComparison eComparison = TuningComparison::kAtLeast;
+	double fBound = 0.0;
+	std::string_view boundKey;
+};
+
+// Each row names the reader that fails outside the bound; a key without a row has no such reader.
+constexpr TuningRule kpTuningRules[] =
+{
+	{.key = "kfCellApothem", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                               // NavQuery divides
+	{.key = "kfCellLandMarginMeters", .eComparison = TuningComparison::kAtLeast, .fBound = 0.0},                          // the elevation grid must cover the cell
+	{.key = "kiElevationGridDimension", .eComparison = TuningComparison::kAtLeast, .fBound = 1.0},                        // GridCoord divides
+	{.key = "kiIslandScalePermille", .eComparison = TuningComparison::kAtLeast, .fBound = 1.0},                           // ExportIsland's scale
+	{.key = "kiRegionSideCells", .eComparison = TuningComparison::kAtLeast, .fBound = 1.0},                               // IslandChainPlacement divides
+	{.key = "kiMaximumIslandsPerCell", .eComparison = TuningComparison::kAtLeast, .fBound = 108.0},                       // IslandChainPlacement asserts; the shipped ceiling is the only bound known to cover a listing
+	{.key = "kiTickRate", .eComparison = TuningComparison::kAtLeast, .fBound = 1.0},                                      // TimeStep divides
+	{.key = "kiTickRate", .eComparison = TuningComparison::kAtMost, .fBound = 255.0},                                     // narrowed to uint8_t
+	{.key = "kiMaximumAccumulatorTicks", .eComparison = TuningComparison::kAtLeast, .fBound = 1.0},                       // 0 runs no tick
+	{.key = "kiMaximumBufferedFrames", .eComparison = TuningComparison::kAtLeast, .fBound = 1.0},                         // ServerBufferedFrames reads an empty deque
+	{.key = "kfShipSpawnInterval", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                         // the spawn loop never ends
+	{.key = "kiMaximumFleetSize", .eComparison = TuningComparison::kAtLeast, .fBound = 1.0},                              // array extent
+	{.key = "kiMaximumFleetsPerClient", .eComparison = TuningComparison::kAtLeast, .fBound = 1.0},                        // at 0 the save read rejects each client's connect fleet
+	{.key = "kiMaximumFleetsPerClient", .eComparison = TuningComparison::kAtMost, .fBound = static_cast<double>(common::kiMaxDeserializedCapacity)}, // the save read capacity ceiling
+	{.key = "kiFighterSquadronCapacity", .eComparison = TuningComparison::kAtLeast, .fBound = 1.0},                       // FindOpenFleetSquadron overfills a fleet
+	{.key = "kiOmniSquadronCapacity", .eComparison = TuningComparison::kAtLeast, .fBound = 1.0},                          // FindOpenFleetSquadron overfills a fleet
+	{.key = "kfMinimumNavigationDelaySeconds", .eComparison = TuningComparison::kAtLeast, .fBound = 0.0},                 // a negative delay fires every tick
+	{.key = "kfMinimumNavigationDelaySeconds", .eComparison = TuningComparison::kAtMost, .boundKey = "kfMaximumNavigationDelaySeconds"}, // HUD slider range
+	{.key = "kfShipClimbSpeedFraction", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                    // FightersRender divides
+	{.key = "kfFighterMaxSpeed", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                           // FightersRender divides
+	{.key = "kfFighterBlockerLookaheadTime", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},               // Fighters divides
+	{.key = "kfOmniArmor", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                                 // OmnisCombat divides
+	{.key = "kfOmniShield", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                                // OmnisCombat divides
+	{.key = "kfOmniRotateTowardsSpeed", .eComparison = TuningComparison::kAtLeast, .fBound = 0.0},                        // MathUtils denominator 2 + rate * dt
+	{.key = "kfFighterMaxTurnRate", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                        // FleetCoordination divides
+	{.key = "kfFighterTurnAcceleration", .eComparison = TuningComparison::kAtLeast, .fBound = 0.0},                       // ShipBehaviours square root
+	{.key = "kfBattleshipTurnAcceleration", .eComparison = TuningComparison::kAtLeast, .fBound = 0.0},                    // ShipBehaviours square root
+	{.key = "kfBattleshipMaxTurnRate", .eComparison = TuningComparison::kAtLeast, .fBound = 0.0},                         // a negative ClampMagnitude limit reverses the turn
+	{.key = "kfBattleshipMaxSpeed", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                        // ApplyMovement divides
+	{.key = "kfOmniMaximumSpeed", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                          // ApplyMovement divides
+	{.key = "kfFramingFieldOfView", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                        // tangent of the half angle
+	{.key = "kfFramingFieldOfView", .eComparison = TuningComparison::kLessThan, .fBound = 180.0},                         // tangent of the half angle
+	{.key = "kfCameraFramingDefault", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                      // CameraBase divides
+	{.key = "kfFramingMinimum", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                            // Game takes a logarithm
+	{.key = "kfFramingMinimum", .eComparison = TuningComparison::kAtMost, .boundKey = "kfFramingMaximum"},                // std::clamp needs lo <= hi
+	{.key = "kfMenuCameraFraming", .eComparison = TuningComparison::kAtLeast, .boundKey = "kfFramingMinimum"},            // ClientSettings rejects its own default
+	{.key = "kfMenuCameraFraming", .eComparison = TuningComparison::kAtMost, .boundKey = "kfFramingMaximum"},             // ClientSettings rejects its own default
+	{.key = "kfUiReferenceHeight", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                         // ImGuiManager divides
+	{.key = "kfMinimumFarClip", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                            // far clip plane
+	{.key = "kiIslandMeshArenaBytes", .eComparison = TuningComparison::kAtLeast, .fBound = 1.0},                          // Vulkan buffer and VMA block size
+};
+
+static bool MeetsTuningComparison(double fValue, TuningComparison eComparison, double fBound)
+{
+	switch (eComparison)
+	{
+		case TuningComparison::kGreaterThan:
+			return fValue > fBound;
+		case TuningComparison::kAtLeast:
+			return fValue >= fBound;
+		case TuningComparison::kLessThan:
+			return fValue < fBound;
+		case TuningComparison::kAtMost:
+			return fValue <= fBound;
+	}
+	ASSERT(false);
+	std::unreachable();
+}
+
+// kf (float) or ki (int64_t), then an uppercase letter, then letters and digits.
+static bool IsTuningName(std::string_view name)
+{
+	if (name.size() < 3 || name[0] != 'k' || (name[1] != 'f' && name[1] != 'i') || name[2] < 'A' || name[2] > 'Z')
+	{
+		return false;
+	}
+	return std::ranges::all_of(name.substr(3), [](char c)
+	{
+		return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+	});
+}
+
+struct TuningValue
+{
+	std::string_view section;
+	// A kf value after its one float conversion, so a rule judges the value the header holds
+	double fValue = 0.0;
+};
+
+// Trust boundary: TuningConstants.json is an authored project file. Throws std::runtime_error naming the file, the
+// section, the key, and the bound where one applies on the first invalid value.
+static nlohmann::json ReadTuningConstants(const std::filesystem::path& rTuningPath)
+{
+	std::string file = rTuningPath.string();
+	if (!std::filesystem::is_regular_file(rTuningPath))
+	{
+		throw std::runtime_error(std::format("\"{}\" is missing", file));
+	}
+	std::vector<std::byte> bytes;
+	try
+	{
+		bytes = common::ReadEntireFile(rTuningPath);
+	}
+	catch (const std::exception& rException)
+	{
+		throw std::runtime_error(std::format("\"{}\" could not be read: {}", file, rException.what()));
+	}
+	const char* pcText = reinterpret_cast<const char*>(bytes.data());
+	nlohmann::json tuning = nlohmann::json::parse(pcText, pcText + std::ssize(bytes), nullptr, false);
+	if (tuning.is_discarded())
+	{
+		throw std::runtime_error(std::format("\"{}\" is not valid JSON", file));
+	}
+	if (!tuning.is_object() || tuning.size() != std::size(kpTuningSections) || !tuning.contains("simulation") || !tuning.contains("client"))
+	{
+		throw std::runtime_error(std::format("\"{}\" must be an object holding exactly \"simulation\" and \"client\"", file));
+	}
+
+	std::unordered_map<std::string_view, TuningValue> values;
+	for (std::string_view section : kpTuningSections)
+	{
+		const nlohmann::json& rSection = tuning.at(section);
+		if (!rSection.is_object())
+		{
+			throw std::runtime_error(std::format("\"{}\" {} must be an object", file, section));
+		}
+		for (const auto& [rName, rValue] : rSection.items())
+		{
+			if (!IsTuningName(rName))
+			{
+				throw std::runtime_error(std::format("\"{}\" {}.{} must be named kf or ki, then an uppercase letter, then letters and digits", file, section, rName));
+			}
+			double fValue = 0.0;
+			if (rName.starts_with("kf"))
+			{
+				if (!rValue.is_number())
+				{
+					throw std::runtime_error(std::format("\"{}\" {}.{} must be a number", file, section, rName));
+				}
+				double fRead = rValue.get<double>();
+				if (!std::isfinite(fRead) || std::abs(fRead) > std::numeric_limits<float>::max())
+				{
+					throw std::runtime_error(std::format("\"{}\" {}.{} must fit in a finite float", file, section, rName));
+				}
+				fValue = static_cast<double>(static_cast<float>(fRead));
+			}
+			else
+			{
+				if (!rValue.is_number_integer() || (rValue.is_number_unsigned() && !std::in_range<int64_t>(rValue.get<uint64_t>())))
+				{
+					throw std::runtime_error(std::format("\"{}\" {}.{} must be an integer within int64_t", file, section, rName));
+				}
+				fValue = static_cast<double>(rValue.get<int64_t>());
+			}
+			values.try_emplace(rName, TuningValue {.section = section, .fValue = fValue});
+		}
+	}
+
+	if (!tuning.at("simulation").contains("kiIslandScalePermille"))
+	{
+		throw std::runtime_error(std::format("\"{}\" simulation must hold kiIslandScalePermille", file));
+	}
+
+	for (const TuningRule& rRule : kpTuningRules)
+	{
+		auto valueIt = values.find(rRule.key);
+		if (valueIt == values.end())
+		{
+			continue;
+		}
+		double fBound = rRule.fBound;
+		std::string bound = std::format("{}", fBound);
+		if (!rRule.boundKey.empty())
+		{
+			auto boundIt = values.find(rRule.boundKey);
+			if (boundIt == values.end())
+			{
+				continue;
+			}
+			fBound = boundIt->second.fValue;
+			bound = std::format("{}.{} ({})", boundIt->second.section, rRule.boundKey, fBound);
+		}
+		const TuningValue& rValue = valueIt->second;
+		if (!MeetsTuningComparison(rValue.fValue, rRule.eComparison, fBound))
+		{
+			throw std::runtime_error(std::format("\"{}\" {}.{} is {}; it must be {} {}", file, rValue.section, rRule.key, rValue.fValue, kpTuningComparisonText[std::to_underlying(rRule.eComparison)], bound));
+		}
+	}
+	return tuning;
+}
+
+static void WriteTuningValues(std::stringstream& rContent, const nlohmann::json& rSection)
+{
+	for (const auto& [rName, rValue] : rSection.items())
+	{
+		if (rName.starts_with("kf"))
+		{
+			rContent << "inline constexpr float " << rName << " = " << FloatLiteral(static_cast<float>(rValue.get<double>())) << ";" << std::endl;
+		}
+		else
+		{
+			rContent << "inline constexpr int64_t " << rName << " = " << rValue.get<int64_t>() << ";" << std::endl;
+		}
+	}
+}
+
+// Values come in nlohmann's sorted key order. The fingerprint is the high 62 bits of the simulation section's CRC:
+// common::Crc folds by multiply, so its low bits depend only on low state bits, and 62 bits leave room for the other
+// frame version terms without overflowing int64_t.
+static std::string BuildTuningConstantsHeader(const nlohmann::json& rTuning)
+{
+	const nlohmann::json& rSimulation = rTuning.at("simulation");
+	std::stringstream content;
+	content << "#pragma once" << std::endl;
+	content << std::endl;
+	content << "// This file is automatically generated by the Data Packer from the project's Data/TuningConstants.json" << std::endl;
+	content << std::endl;
+	content << "namespace game" << std::endl;
+	content << "{" << std::endl;
+	content << std::endl;
+	WriteTuningValues(content, rSimulation);
+	content << "inline constexpr int64_t kiSimulationTuningFingerprint = " << static_cast<int64_t>(common::Crc(rSimulation.dump()) >> 2) << ";" << std::endl;
+	content << std::endl;
+	content << "#if defined(BT_CLIENT)" << std::endl;
+	content << std::endl;
+	WriteTuningValues(content, rTuning.at("client"));
+	content << std::endl;
+	content << "#endif" << std::endl;
+	content << std::endl;
+	content << "} // namespace game" << std::endl;
+	return content.str();
+}
+
 bool MainThread(int64_t iArgumentCount, char* ppcArguments[], DataPackerRunSummary& rRunSummary)
 {
 	common::Multithreading multithreading(std::max<int64_t>(0, common::HardwareCoreCount() - 3));
@@ -797,6 +1049,11 @@ bool MainThread(int64_t iArgumentCount, char* ppcArguments[], DataPackerRunSumma
 		return false;
 	}
 
+	// Before any job, because the Island job version and scale fold the island scale this reads
+	nlohmann::json tuningConstants = ReadTuningConstants(gpFileManager->mpInputDirectories[1] / "TuningConstants.json");
+	ExportIsland::siIslandScalePermille = tuningConstants.at("simulation").at("kiIslandScalePermille").get<int64_t>();
+	std::string tuningConstantsHeader = BuildTuningConstantsHeader(tuningConstants);
+
 	MigrateLegacyIntermediates();
 
 	bool bSuccess = true;
@@ -809,12 +1066,15 @@ bool MainThread(int64_t iArgumentCount, char* ppcArguments[], DataPackerRunSumma
 	}
 	bSuccess &= *exportResult;
 	BakeIslandIntermediates();
+	int64_t iIslandsPublish = std::ssize(sPendingPublishes);
 	exportResult = RunExportJobs<ExportIsland>(rRunSummary);
 	if (!exportResult)
 	{
 		return false;
 	}
 	bSuccess &= *exportResult;
+	bool bIslandsExported = *exportResult;
+	bool bIslandsPending = std::ssize(sPendingPublishes) > iIslandsPublish;
 
 	if (*exportResult)
 	{
@@ -844,6 +1104,13 @@ bool MainThread(int64_t iArgumentCount, char* ppcArguments[], DataPackerRunSumma
 		return false;
 	}
 	if (!GenerateDataHeader(gpFileManager->mOutputDirectory / "Data.h"))
+	{
+		return false;
+	}
+	// The header's island scale must match the published Islands manifest version, so the header advances only once the
+	// Islands export and publish succeed
+	bool bIslandsPublished = bIslandsExported && (!bIslandsPending || !sPendingPublishes.at(iIslandsPublish).bCancelled);
+	if (bIslandsPublished && !WriteIfChanged(tuningConstantsHeader, gpFileManager->mOutputDirectory / "TuningConstants.h", "TuningConstants.h"))
 	{
 		return false;
 	}

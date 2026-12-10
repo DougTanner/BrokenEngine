@@ -391,7 +391,7 @@ sizes are the full packet including the type byte.
   legitimately arrive before Hello completes, so a handshake-gated packet seen
   pre-handshake is dropped **without** counting a violation.
 - **Tick-rate-locked client ack cadence**: `Client::SendAcknowledgement` sends
-  at most one ack per sim-tick interval (derived from `engine::kiTickRate`, not
+  at most one ack per sim-tick interval (derived from `game::kiTickRate`, not
   a hardcoded Hz), so ack packet rate is independent of render framerate; the
   256-packet budget then only ever trips on hostile floods (a multi-second
   server-poll stall can still deliver many wall-seconds of tick-rate acks in one

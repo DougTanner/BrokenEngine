@@ -223,7 +223,7 @@ void ModelViewerApplication::UpdateFlight(float fDeltaTime)
 	rBody.vecVelocity = engine::ApplyMovement<true>(rBody.vecVelocity, rBody.vecDirection, fDeltaTime, 10.0f, 0.25f, 40.0f, 4.0f);
 	XMVECTOR vecNext = XMVectorMultiplyAdd(XMVectorReplicate(fDeltaTime), rBody.vecVelocity, rBody.vecPosition);
 	// Sweep the disc against the inset cell so every accepted segment stays in the original cell.
-	static constexpr common::HexDirections kFlightCell = common::MakeHexDirections(engine::kfCellApothem - kfFlightRadius - 0.01f);
+	static constexpr common::HexDirections kFlightCell = common::MakeHexDirections(kfCellApothem - kfFlightRadius - 0.01f);
 	XMVECTOR vecEdgeNormal = XMVectorZero();
 	std::optional<float> optionalExit = common::TraceHexExit(rBody.vecPosition, vecNext, kFlightCell);
 	if (optionalExit)

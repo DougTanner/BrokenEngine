@@ -47,12 +47,13 @@ Recommended: delete the texel end to end and keep the header size.
 - Because the size does not change, `sizeof(ChunkHeader)` does not change and
   nothing bumps a version automatically. Follow the `IslandHeader` layout
   `static_assert` message in `Common/DataFile.h`: bump the
-  `DataHeader::kiVersion` base literal and `ExportIsland::kiVersion`'s raw
-  `Version(...)` value
-  (`DataPacker/Source/ExportJobs/ExportIsland.h`), choosing raw values no
-  unlanded or reverted build used (`DataPacker/Source/ExportJobs/AGENTS.md`
-  `## Shared Pipeline`). Older packs and manifests are then rejected; no
-  backward compatibility is kept.
+  `DataHeader::kiVersion` base literal and the Island job version's
+  `Version(...)` argument in the `ExportIsland` constructor
+  (`DataPacker/Source/ExportJobs/ExportIsland.h`;
+  `DataPacker/Source/ExportJobs/Island/AGENTS.md` `## Versioning`), choosing
+  raw values no unlanded or reverted build used
+  (`DataPacker/Source/ExportJobs/AGENTS.md` `## Shared Pipeline`). Older packs
+  and manifests are then rejected; no backward compatibility is kept.
 - `ExportIsland.cpp`: drop the exported struct's `iPeakTexelX`/`iPeakTexelY`,
   the texel computation from the peak index, the 16-bit range check, the texel
   from the non-finite-peak error message, and the two header assignments. Keep
@@ -99,7 +100,8 @@ Exposure:
 - `common::IslandHeader`: `uiPeakTexelX`, `uiPeakTexelY`, their replacement
   pad member and its `offsetof` `static_assert`, and the peak field comment.
 - `common::DataHeader::kiVersion` base literal.
-- `ExportIsland::kiVersion` raw version.
+- The Island job version's `Version(...)` argument in the `ExportIsland`
+  constructor.
 - `ExportIsland.cpp`: the exported struct's `iPeakTexelX`/`iPeakTexelY`, the
   peak-texel computation, the 16-bit texel range check, the texel in the
   non-finite-peak message, and the `uiPeakTexelX`/`uiPeakTexelY` header
@@ -125,8 +127,8 @@ Exposure:
 - `sizeof(common::IslandHeader)` is unchanged and its `static_assert` holds,
   with the freed bytes held by an explicit zero-initialized pad member whose
   offset an `offsetof` `static_assert` locks.
-- `DataHeader::kiVersion` and `ExportIsland::kiVersion`'s raw version are both
-  bumped.
+- `DataHeader::kiVersion` and the `ExportIsland` constructor's `Version(...)`
+  argument are both bumped.
 - DataPacker, the BrokenEngineSandbox client and server, and ModelViewer build;
   DataPacker republishes the island pack, and ModelViewer and the Sandbox
   client both start and load islands from it.

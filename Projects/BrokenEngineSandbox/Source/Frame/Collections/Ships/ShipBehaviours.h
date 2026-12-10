@@ -24,9 +24,6 @@ namespace game
 struct Frame;
 struct FrameInterpolate;
 
-// A fleet Omni in its flagship's cell patrols random points within this x/y distance of the flagship, and heals within it.
-inline constexpr float kfOmniPatrolRadius = 100.0f;
-
 // The upright model's minimum origin or the base flight height, whichever is higher.
 [[nodiscard]] float EffectiveShipFlightHeight(ShipType eType, ShipController eController);
 // Tier iClearanceTier's navigation graph, or the empty graph in a client cell whose static data has not arrived.
@@ -160,7 +157,7 @@ inline constexpr float kfShipHeadingUnitTolerance = 4.0f * kfEpsilon;
 
 // Bounds single-tick live horizontal velocity displacement to half a cell apothem so a transfer stays within the
 // 7-cell cluster (self plus six edge neighbors).
-inline constexpr float kfMaximumLiveShipHorizontalSpeed = 0.5f * engine::kfCellApothem * static_cast<float>(engine::kiTickRate);
+inline constexpr float kfMaximumLiveShipHorizontalSpeed = 0.5f * kfCellApothem * static_cast<float>(kiTickRate);
 inline constexpr float kfMaximumLiveShipHorizontalSpeedSquared = kfMaximumLiveShipHorizontalSpeed * kfMaximumLiveShipHorizontalSpeed;
 
 // Reject a heading or position that no simulation write or ship spawn produces as a corrupt stream.

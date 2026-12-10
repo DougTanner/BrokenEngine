@@ -26,8 +26,8 @@ ServerSession::~ServerSession()
 	mpRuntime.reset();
 }
 
-// Reject a wire-supplied navigation delay outside [0, 60] before it enters server-authoritative sim state:
-// the delay resets the navigation timers, and a non-finite one would freeze them or fire them every tick.
+// Reject a wire-supplied navigation delay IsNavigationDelayInRange refuses before it enters server-authoritative sim
+// state: the delay resets the navigation timers, and a non-finite one would freeze them or fire them every tick.
 static float AdmitNavigationDelay(float fDelay)
 {
 	if (!IsNavigationDelayInRange(fDelay))

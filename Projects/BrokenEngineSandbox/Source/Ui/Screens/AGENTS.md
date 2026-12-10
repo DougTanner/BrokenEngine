@@ -3,8 +3,8 @@
 The HUD, the map screen, and the game extension of engine TweaksScreen. The six
 standard player-facing menus are engine-owned
 (`../../../../../Engine/Source/Ui/Screens/AGENTS.md`), which also owns the
-shared authoring rules every screen follows — 2160-height scaling,
-workbuffer-backed localized text, opaque-rect registration,
+shared authoring rules every screen follows — `game::kfUiReferenceHeight`
+scaling, workbuffer-backed localized text, opaque-rect registration,
 label-as-automation-API, font balance, panel fill, hover animation, and buttons
 a click never moves. Visual placement and hierarchy follow
 `../../../../../Documents/UserInterfaceDesign.txt`; this document owns the

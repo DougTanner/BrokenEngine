@@ -204,6 +204,7 @@
     <ClInclude Include="$(GameDataDirectory)\Islands.h" />
     <ClInclude Include="$(GameDataDirectory)\Model.h" />
     <ClInclude Include="$(GameDataDirectory)\Texture.h" />
+    <ClInclude Include="$(GameDataDirectory)\TuningConstants.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Profile\ProfileManager.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Agent\AgentCommandsServerGeneric.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Agent\Commands\FrameEdit.h" />

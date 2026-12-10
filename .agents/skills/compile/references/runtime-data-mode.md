@@ -140,16 +140,16 @@ Every Local game build sets `RunDataPacker=true`; every other build is `false`.
 
 ## Generated Data directory inventory
 
-A correctly generated Data directory holds 23 files: `Data.h`, `DataTypes.h`,
-and one nonempty header, manifest, and pack for each of `Audio`, `Scene`,
-`Islands`, `Model`, `Shader`, `Texture`, and `Raw`. The build does not validate
-the selected sandbox Data directory's inventory or contents, so a malformed,
-partial, or stale directory is not detected as such — it surfaces only as an
-ordinary compile or runtime failure. One exception covers Shared data
-provenance: the `/agent-harness` claim and launch scripts compare a Shared
-directory with the listing in its build's record. Every successful game build
-that is not a selective `-Files` compile, in either data mode and including the
-generation build, writes that record as
+A correctly generated Data directory holds `Data.h`, `DataTypes.h`,
+`TuningConstants.h`, and one nonempty header, manifest, and pack for each of
+`Audio`, `Scene`, `Islands`, `Model`, `Shader`, `Texture`, and `Raw`. The
+build does not validate the selected sandbox Data directory's inventory or
+contents, so a malformed, partial, or stale directory is not detected as such —
+it surfaces only as an ordinary compile or runtime failure. One exception covers
+Shared data provenance: the `/agent-harness` claim and launch scripts compare a
+Shared directory with the listing in its build's record. Every successful game
+build that is not a selective `-Files` compile, in either data mode and
+including the generation build, writes that record as
 `SharedDataRecord.<Target>.<Configuration>.txt` beside its executables: a format
 marker, the `GameDataDirectory` it passed to MSBuild, and, for a Shared build
 only, the listing of that directory — each file's relative path, size, and

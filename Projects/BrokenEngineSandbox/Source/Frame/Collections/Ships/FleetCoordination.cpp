@@ -15,7 +15,7 @@ constexpr int64_t kiEscortLapTicks = 480;
 constexpr int64_t kiEscortLeadTicks = 30;
 // The maximum speed whose steady speed under the Fighter's chase acceleration and drag matches the slot's arc speed:
 // steady speed = a / (drag + a / cap), solved for cap.
-constexpr float kfEscortSlotSpeed = XM_2PI * kfEscortDistance * static_cast<float>(engine::kiTickRate) / static_cast<float>(kiEscortLapTicks);
+constexpr float kfEscortSlotSpeed = XM_2PI * kfEscortDistance * static_cast<float>(kiTickRate) / static_cast<float>(kiEscortLapTicks);
 constexpr float kfEscortBaseMaximumSpeed = kFighterMovement.fChaseAcceleration / (kFighterMovement.fChaseAcceleration / kfEscortSlotSpeed - kFighterMovement.fDrag);
 // Maximum speed added per metre the Fighter trails its slot along the slot's path (1/s); ahead of it, removed.
 constexpr float kfEscortGapGain = 20.0f;

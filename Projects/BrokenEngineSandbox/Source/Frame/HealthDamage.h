@@ -5,22 +5,11 @@
 namespace game
 {
 
-inline constexpr float kfOmniArmor = 25.0f;
-inline constexpr float kfOmniShield = 50.0f;
-inline constexpr float kfOmniShieldRegeneration = 5.0f;
-
 // Arrival grace period: arriving entities are skipped in targeting/behavior scans (not collision)
 inline constexpr std::chrono::duration<float> kArrivalGracePeriod(1.0f);
 
-inline constexpr float kfBlasterDamage = 6.0f;
 inline constexpr float kfFighterBeamDamage = kfBlasterDamage;
-inline constexpr float kfMissileDamageRadius = 7.0f;
-inline constexpr float kfMissileDamage = 30.0f;
 inline constexpr std::chrono::duration<float> kMissileLifetime(10.0f);
-inline constexpr float kfMissileGravity = 9.8f;
-
-inline constexpr float kfFighterHealth = 10.0f;
-inline constexpr float kfBattleshipHealth = 300.0f;
 
 namespace CollisionCategory
 {

@@ -61,11 +61,11 @@ SegmentHit XM_CALLCONV TracePointAgainstTerrain(const CellStaticData& rStaticDat
 			};
 		}
 
-		bool bInGrid = iGridX >= 0 && iGridX < kiElevationGridDimension && iGridY >= 0 && iGridY < kiElevationGridDimension;
+		bool bInGrid = iGridX >= 0 && iGridX < game::kiElevationGridDimension && iGridY >= 0 && iGridY < game::kiElevationGridDimension;
 		float fElevation = sampler.fSeaFloor;
 		if (sampler.pGrid != nullptr && bInGrid)
 		{
-			fElevation = sampler.pGrid->at(static_cast<size_t>(iGridY * kiElevationGridDimension + iGridX));
+			fElevation = sampler.pGrid->at(static_cast<size_t>(iGridY * game::kiElevationGridDimension + iGridX));
 		}
 		// The traversed cell owns the open interval after fCurrentPercent. If a height step rises immediately
 		// across a boundary, collision begins at the boundary even when the exact point belongs to the
@@ -269,7 +269,7 @@ static DiscGridSquare GridCellSquare(int64_t iGridX, int64_t iGridY)
 // visited, so they never block.
 static DiscGridRange OverlappedGridCells(double fMinimumX, double fMinimumY, double fMaximumX, double fMaximumY)
 {
-	static constexpr double kfMaximumGridIndex = static_cast<double>(kiElevationGridDimension - 1);
+	static constexpr double kfMaximumGridIndex = static_cast<double>(game::kiElevationGridDimension - 1);
 	double fFirstX = std::floor((fMinimumX - kfCellOriginX) / kfGridPitchX);
 	double fLastX = std::floor((fMaximumX - kfCellOriginX) / kfGridPitchX);
 	double fFirstY = std::floor((fMinimumY - kfCellOriginY) / kfGridPitchY);
@@ -313,7 +313,7 @@ static bool IsDiscClear(const std::vector<float>& rGrid, float fThresholdHeight,
 	{
 		for (int64_t i = range.iFirstX; i <= range.iLastX; ++i)
 		{
-			if (rGrid.at(static_cast<size_t>(j * kiElevationGridDimension + i)) < fThresholdHeight)
+			if (rGrid.at(static_cast<size_t>(j * game::kiElevationGridDimension + i)) < fThresholdHeight)
 			{
 				continue;
 			}
@@ -469,7 +469,7 @@ DiscTerrainResult XM_CALLCONV ResolveDiscAgainstTerrain(const CellStaticData& rS
 		{
 			for (int64_t i = range.iFirstX; i <= range.iLastX; ++i)
 			{
-				int64_t iGridCell = j * kiElevationGridDimension + i;
+				int64_t iGridCell = j * game::kiElevationGridDimension + i;
 				if (rGrid.at(static_cast<size_t>(iGridCell)) < fThresholdHeight)
 				{
 					continue;

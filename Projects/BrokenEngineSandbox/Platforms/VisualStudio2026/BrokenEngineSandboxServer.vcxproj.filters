@@ -498,6 +498,9 @@
     <ClInclude Include="$(GameDataDirectory)\Data.h">
       <Filter>DataFiles</Filter>
     </ClInclude>
+    <ClInclude Include="$(GameDataDirectory)\TuningConstants.h">
+      <Filter>DataFiles</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\..\..\Engine\Source\Frame\TimeStep.h">
       <Filter>Engine\Frame</Filter>
     </ClInclude>

@@ -77,9 +77,9 @@ adding the fields below; the other entries are its own commands. For the engine
   `std::chrono::duration<float>` a finite number of seconds within the `float`
   range; `engine::SimulationTime` a JSON integer number of nanoseconds within
   `int64_t`, on the clock where a frame's time is its `iTick` times one tick's
-  nanoseconds (31,250,000 at 32 Hz); `int32_t`, `uint8_t`, `uint16_t`, and
-  `uint64_t` a JSON integer in the type's range; `XMVECTOR` `[x,y,z]`, keeping
-  the element's current w; a flags column, such as a ship's `pOrders` or
+  nanoseconds (`engine::kTickNanoseconds`); `int32_t`, `uint8_t`, `uint16_t`,
+  and `uint64_t` a JSON integer in the type's range; `XMVECTOR` `[x,y,z]`,
+  keeping the element's current w; a flags column, such as a ship's `pOrders` or
   `pFlags`, an integer within its underlying type; a ship's `pController`
   `"Fleet"` or `"RandomSpawn"`, the form `read_frame` returns;
   `engine::AlignmentIdentifier` an integer within `uint32_t`; `engine::GlobalId`
@@ -261,7 +261,7 @@ adding the fields below; the other entries are its own commands. For the engine
   defaults to the cell center; `vecDirection`, `vecVelocity`, and a missile's
   `vecStoredDirection` to `[1,0]`; `alignment` to `"fleet"`; a ship's
   `fleetWantedCoordinate` to `coord`; and the `UpdateFleet`
-  `uiPendingFleetWantedCoordinateTicks` to 32 (`engine::kiTickRate`). A missile
+  `uiPendingFleetWantedCoordinateTicks` to `game::kiTickRate`. A missile
   returns to the base height from any launch height. Ship spawn height follows
   [shared ship policy](../../Source/Frame/Collections/Ships/AGENTS.md#ship-invariants).
   A spawn gets no arrival values: `transferLockTimer` and `arrivalGracePeriod`

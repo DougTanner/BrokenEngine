@@ -17,12 +17,10 @@ static_assert(BT_OFFSETOF(FleetGuid, uiLow) == 8, "FleetGuid::uiLow offset chang
 static_assert(std::is_trivially_copyable_v<FleetGuid>, "FleetGuid must stay trivially copyable — it is the leading member of the trivially copyable ClientStateSettings POD");
 static_assert(std::is_standard_layout_v<FleetGuid>, "FleetGuid must stay standard-layout — BT_OFFSETOF above is only well-defined for standard-layout types");
 
-// Bounds per-client fleet storage against request spam.
-inline constexpr int64_t kiMaximumFleetsPerClient = 4;
 inline constexpr int64_t kiMaximumFleetSquadronsPerType = 2;
 static_assert(kiMaximumFleetSquadronsPerType == 2, "ShipOrders::kSquadron1 is the one bit naming a Fighter or Omni row's squadron");
-// Members one squadron holds, indexed by ShipType.
-inline constexpr int64_t kpiFleetSquadronCapacities[] {9, 2, 1};
+// Members one squadron holds, indexed by ShipType. A fleet's Battleship never joins a squadron, so its 1 is structural.
+inline constexpr int64_t kpiFleetSquadronCapacities[] {kiFighterSquadronCapacity, kiOmniSquadronCapacity, 1};
 static_assert(std::ssize(kpiFleetSquadronCapacities) == std::to_underlying(ShipType::kCount), "kpiFleetSquadronCapacities needs one entry per ShipType");
 // The save read's allocation bound; FindOpenFleetSquadron is the limit test.
 inline constexpr int64_t kiMaximumFleetMembers = kiMaximumFleetSquadronsPerType * std::ranges::fold_left(kpiFleetSquadronCapacities, 0i64, std::plus {});
@@ -77,7 +75,7 @@ struct Fleet
 	engine::GlobalId flagshipGlobalId {};
 	engine::GridCoord wantedCoordinate {};
 	uint8_t uiPendingFleetWantedCoordinateTicks = 0;
-	std::chrono::duration<float> navigationDelaySeconds = std::chrono::duration<float>(60.0f);
+	std::chrono::duration<float> navigationDelaySeconds = std::chrono::duration<float>(kfMaximumNavigationDelaySeconds);
 	std::chrono::duration<float> cellChangeTimerSeconds = std::chrono::duration<float>::zero();
 	FleetBehaviour eBehaviour = FleetBehaviour::kRandomWalk;
 	// The hex kStayInCell travels to and holds. Never the origin: the server refuses an origin hold, and entering

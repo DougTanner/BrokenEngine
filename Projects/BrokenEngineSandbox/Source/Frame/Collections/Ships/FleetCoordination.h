@@ -19,9 +19,6 @@ namespace game
 struct Frame;
 class NavRectangleBoard;
 
-// The radius of the escort circle a fleet's Fighters fly around their flagship.
-inline constexpr float kfEscortDistance = 50.0f;
-
 // Recomputed every tick from the previous frame, never stored.
 enum class FleetStance : uint8_t
 {

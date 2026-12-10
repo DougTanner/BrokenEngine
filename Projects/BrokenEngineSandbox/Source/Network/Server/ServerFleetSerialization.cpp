@@ -139,9 +139,9 @@ static void ReadFleet(std::fstream& rFileStream, Fleet& rFleet)
 	float fNavigationDelay = 0.0f;
 	common::Read(rFileStream, fNavigationDelay);
 	rFleet.navigationDelaySeconds = std::chrono::duration<float>(fNavigationDelay);
-	// Trust boundary (save / replay file): the wire admits only [0, 60], so reject any other fleet delay. It
-	// resets cellChangeTimerSeconds, whose count > 0.0f test gates the fire: +Inf freezes fleet nav forever and NaN fires
-	// every tick; it also feeds a common::Random bound.
+	// Trust boundary (save / replay file): the wire admits only IsNavigationDelayInRange, so reject any other fleet delay.
+	// It resets cellChangeTimerSeconds, whose count > 0.0f test gates the fire: +Inf freezes fleet nav forever and NaN
+	// fires every tick; it also feeds a common::Random bound.
 	if (!IsNavigationDelayInRange(rFleet.navigationDelaySeconds.count()))
 	{
 		throw std::ios_base::failure("Fleet navigation delay");

@@ -357,6 +357,9 @@ bool MissilesPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rSpawn
 		: (flags & kFalling) ? 0.0f : kfDeltaRotationLimitMinimum + common::Random<kfDeltaRotationLimitRandom>(rFrame.postRender.randomEngine);
 	rCurrentPostRender.pfAccelerations[iIndex] = rSpawnInformation.fAcceleration;
 
+	// The spawn-time pitch range must stay a compile-time simulation value: pfPitches[i] feeds the shared looping-voice
+	// fPitch, so the random draw must be deterministic across client/server. Runtime-tweakable launch-cue pitch lives in
+	// SoundWrappers.h.
 	float fPitch = rSpawnInformation.bTransfer
 		? rSpawnInformation.fPitch
 		: (flags & kFalling) ? 0.0f : kfMissilePitchMinimum + common::Random<kfMissilePitchRandom>(rFrame.postRender.randomEngine);

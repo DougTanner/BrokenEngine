@@ -15,7 +15,6 @@ public:
 
 	// Main-menu XY offset from the menu island center is local to the origin cell.
 	static constexpr XMVECTOR kVecMenuCameraOffset {10.0f, -115.0f, 0.0f, 0.0f};
-	static constexpr float kfMenuCameraFraming = 344.2f;
 
 	Camera();
 

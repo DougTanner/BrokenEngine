@@ -45,7 +45,7 @@ int64_t TimeStep::TickRealtime()
 	if constexpr (kbDebugInput)
 	{
 		int64_t iEstimatedTicks = mTickRemainderNanoseconds / kTickNanoseconds;
-		if (iEstimatedTicks > kiMaximumTicksPerFrame && miTimeMultiply > 1) [[unlikely]]
+		if (iEstimatedTicks > game::kiMaximumTicksPerFrame && miTimeMultiply > 1) [[unlikely]]
 		{
 			LOG(kDefault, kWarning, "Death spiral detected: {} ticks at {}x speed", iEstimatedTicks, miTimeMultiply);
 			DecreaseTimeScale(false);
@@ -54,7 +54,7 @@ int64_t TimeStep::TickRealtime()
 #endif
 
 	// Clamp accumulator to prevent backlog cascade (e.g., after background/focus loss)
-	std::chrono::nanoseconds maximumAccumulator = kTickNanoseconds * kiMaximumAccumulatorTicks;
+	std::chrono::nanoseconds maximumAccumulator = kTickNanoseconds * game::kiMaximumAccumulatorTicks;
 	if (mTickRemainderNanoseconds > maximumAccumulator)
 	{
 		LOG(kDefault, kVerbose, "TimeStep::TickRealtime Accumulator clamped");

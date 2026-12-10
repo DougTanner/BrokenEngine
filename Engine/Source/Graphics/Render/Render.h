@@ -81,7 +81,7 @@ struct WorldSizedTexelArea
 // move it.
 inline WorldSizedTexelArea XM_CALLCONV ComputeWorldSizedTexelArea(float fExtraArea, float fTexelFraming, float fTextureWidth, float fTextureHeight, float fAspect, FXMVECTOR vecCameraPosition)
 {
-	float fTangentHalfFieldOfView = std::tan(0.5f * XMConvertToRadians(CameraBase::kfFramingFieldOfView));
+	float fTangentHalfFieldOfView = std::tan(0.5f * XMConvertToRadians(game::kfFramingFieldOfView));
 	float fWorldTexelX = (2.0f * fExtraArea * fAspect * fTangentHalfFieldOfView / fTextureWidth) * fTexelFraming;
 	float fWorldTexelY = (2.0f * fExtraArea * fTangentHalfFieldOfView / fTextureHeight) * fTexelFraming;
 	float fFullWidth = fTextureWidth * fWorldTexelX;
@@ -284,7 +284,7 @@ inline bool gbGraphicsPinned = false;
 inline constexpr double kfWaveTwoPi = 2.0 * 3.14159265358979323846;
 // Pausing, negative clock correction, or pinning graphics can drop mTickRemainderNanoseconds
 // (up to kiMaximumAccumulatorTicks) without rewinding the simulation clock.
-inline constexpr std::chrono::duration<double> kWaterFoamRewindThreshold(static_cast<double>(TimeStep::kiMaximumAccumulatorTicks + 1) * static_cast<double>(kfDeltaTime));
+inline constexpr std::chrono::duration<double> kWaterFoamRewindThreshold(static_cast<double>(game::kiMaximumAccumulatorTicks + 1) * static_cast<double>(kfDeltaTime));
 
 struct HighWaterClockStep
 {

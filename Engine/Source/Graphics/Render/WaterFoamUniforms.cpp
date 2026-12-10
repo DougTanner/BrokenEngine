@@ -56,7 +56,7 @@ void PopulateWaterFoam(shaders::GlobalLayout& rGlobalLayout, std::chrono::durati
 	float fVisibleWidth = static_cast<float>(rWaterLevelOfDetail.iQuadCountX) * engine::gpCamera->mf2VisibleAreaQuadSize.x;
 	float fVisibleHeight = static_cast<float>(rWaterLevelOfDetail.iQuadCountY) * engine::gpCamera->mf2VisibleAreaQuadSize.y;
 	float fAspectRatio = gpSwapchainManager->mfAspectRatio;
-	float fReferenceHeight = 2.0f * std::tan(0.5f * XMConvertToRadians(CameraBase::kfFramingFieldOfView));
+	float fReferenceHeight = 2.0f * std::tan(0.5f * XMConvertToRadians(game::kfFramingFieldOfView));
 	float fReferenceWidth = fReferenceHeight * fAspectRatio;
 	VkExtent3D vkFoamExtent = gpTextureManager->mRenderTargetTextures.mWaterFoamHistoryTexture.mInfo.vkExtent3D;
 	float fFoamWidth = static_cast<float>(vkFoamExtent.width);

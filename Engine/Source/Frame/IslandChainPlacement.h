@@ -16,12 +16,6 @@ struct IslandPlacement
 	float fRotation = 0.0f;
 };
 
-// The world divides into rhombus regions this many cells a side, each generated as a whole.
-inline constexpr int64_t kiRegionSideCells = 4;
-
-// A ceiling on one cell's list that GenerateIslandChain asserts; the render arena sizes from it.
-inline constexpr int64_t kiMaximumIslandsPerCell = 108;
-
 // Deterministic archipelago generator. A region grows routes and island groups in its anchor cell's frame, packing
 // every island by its rotated true valid-area hull (bounding rectangles may overlap, hidden underwater) inside the
 // region's padded rhombus, so two regions never overlap. The region coordinate only seeds the RNG streams and no

@@ -14,7 +14,7 @@
 namespace game
 {
 
-// 32 ticks at engine::kiTickRate; exact in float, so the countdown expires on a tick boundary.
+// kiTickRate ticks; exact in float, so the countdown expires on a tick boundary.
 constexpr std::chrono::duration<float> kRespawnDelay = 1s;
 
 ServerFleetManager::ServerFleetManager()
@@ -77,6 +77,7 @@ void ServerFleetManager::ProcessCreateFleetRequests()
 		const engine::ClientConnection* pClient = engine::gpServer->FindClient(rRequest.iClientId);
 		engine::ClientGuid guid = pClient->clientGuid;
 		auto it = mFleets.find(guid);
+		// The cap bounds per-client fleet storage against request spam.
 		if (it != mFleets.end() && std::ssize(it->second) >= kiMaximumFleetsPerClient)
 		{
 			LOG(kNetwork, kWarning, "ServerFleetManager::ProcessCreateFleetRequests Client: {} at fleet cap {}, ignoring create", rRequest.iClientId, kiMaximumFleetsPerClient);
@@ -243,7 +244,7 @@ void ServerFleetManager::TickRespawnTimers()
 			}
 			if (bAnyFighterLaunched)
 			{
-				rFleet.iNextFighterLaunchTick = gpGame->miTickCounter + static_cast<int64_t>(kfShipSpawnInterval * engine::kiTickRate);
+				rFleet.iNextFighterLaunchTick = gpGame->miTickCounter + static_cast<int64_t>(kfShipSpawnInterval * kiTickRate);
 			}
 		}
 	}

@@ -620,7 +620,7 @@ bool ClientSessionRuntime::ApplyReceivedUpdates()
 			{
 				continue;
 			}
-			if (iBufferedCount >= engine::kiMaximumBufferedFrames)
+			if (iBufferedCount >= game::kiMaximumBufferedFrames)
 			{
 				LOG(kNetwork, kWarning, "ClientSession::ApplyReceivedUpdates Buffer full, requesting full-state resync Coord: ({},{}) Size: {} Tick: {}", coordinate.iQ, coordinate.iR, iBufferedCount, rUpdate.iTick);
 
@@ -1089,7 +1089,7 @@ std::chrono::nanoseconds ClientSessionRuntime::EvaluateClock(int64_t iPreReconci
 	int64_t iEstimatedLatestServerTick = EstimatedLatestServerTick();
 	miClockOffset = iPreReconcileTick - iEstimatedLatestServerTick;
 	miClockError = iPreReconcileTick - (iEstimatedLatestServerTick - miCurrentTargetBehind);
-	bool bPeriodic = iPreReconcileTick % (kiTickRate * 32) == 0 && iPreReconcileTick != miLastPeriodicClockLogTick;
+	bool bPeriodic = iPreReconcileTick % (game::kiTickRate * 32) == 0 && iPreReconcileTick != miLastPeriodicClockLogTick;
 	bool bError = std::abs(miClockError) >= 4 && iPreReconcileTick != miLastClockErrorLogTick;
 	if (miCurrentTargetBehind != miLastLoggedClockTargetBehind || bPeriodic || bError)
 	{

@@ -99,10 +99,10 @@ and exactly one `events` entry with `recordingEventTick == E`, `omniCount == 1`,
 and every other count zero. Treat the omni as synthetic state only; no ownership
 or GUID conclusion is allowed. B. While automatically paused after A, send
 `pause {"paused":false}` and require the server to resume recording. Keep
-recording for at least `engine::kiTickRate` advancing ticks beyond the
+recording for at least `game::kiTickRate` advancing ticks beyond the
 `recordingEventTick` of that recording's `events` entry selected by
 `recordingEventTick == E` (require
-`status.tick >= recordingEventTick + engine::kiTickRate`) before sending
+`status.tick >= recordingEventTick + game::kiTickRate`) before sending
 `replay_record {"start":false}`. Poll until `status.recording:false` before
 sending `replay_play`, then poll `status.replaying:true`. C. During that
 playback, poll `replay_transfer_capture` until that recording's `events` entry

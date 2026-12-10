@@ -26,9 +26,10 @@ their cross-codebase usage rules.
 - `DataFile.h` defines `.pack` chunk headers, alignment, payload-offset helpers,
   texture-size metadata, and shared elevation thresholds.
   `DataHeader::kiVersion` incorporates `sizeof(ChunkHeader)` as the base
-  manifest version; Islands and Shader manifests fold `IslandBakeContractHash()`
-  and LF-normalized `ShaderGlobalLayout.h` (`HashLfNormalizedText`, mirrored by
-  `ComputeShaderGlobalLayoutHash` in
+  manifest version; Islands and Shader manifests fold `IslandBakeContractHash`,
+  which takes the game's island scale permille as a parameter because Common
+  cannot read it, and LF-normalized `ShaderGlobalLayout.h`
+  (`HashLfNormalizedText`, mirrored by `ComputeShaderGlobalLayoutHash` in
   `Engine/Platforms/VisualStudio2026/Engine.props` using `Crc.h`'s constants)
   into it, and payload sizes fold into owning export-job versions. Same-size
   layout or semantic changes still require the explicit version bump named by

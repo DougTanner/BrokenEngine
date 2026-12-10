@@ -38,14 +38,14 @@ order or participation changes.
   capacity parity across every collection pair they read and rebuild ID maps
   (`../../../../Engine/Source/Frame/Collections/AGENTS.md`); build-local reads
   replace the destination only after the full frame passes that check.
-- `Frame::kiVersion` composes the navigation version, the island scale
-  (`common::kiIslandScalePermille`), and collection versions. Bump its base when
-  CRC semantics change without a contributing version bump.
+- `Frame::kiVersion` composes the navigation version, the simulation tuning
+  fingerprint (`kiSimulationTuningFingerprint`), and collection versions. Bump
+  its base when CRC semantics change without a contributing version bump.
 - At save/replay read boundaries, reject a non-finite ship-spawn timer or one at
-  or above the shared 0.5-second spawn interval as a corrupt stream, and leave
-  smaller finite values unchanged before the loop that repeatedly subtracts the
-  interval. Also reject a mirror-fleet uuid range (below) whose first value
-  exceeds its end or whose end exceeds `uiNextUuid`.
+  or above `kfShipSpawnInterval` as a corrupt stream, and leave smaller finite
+  values unchanged before the loop that repeatedly subtracts the interval. Also
+  reject a mirror-fleet uuid range (below) whose first value exceeds its end or
+  whose end exceeds `uiNextUuid`.
 - A cell's random-spawn ships form two mirror fleets, each sized per type by
   the cell's non-dying fleet ships of that type, up to the wave cap
   `kiMaximumFleetSize`. A fleet is known by its own `FramePostRender` range of
@@ -89,10 +89,10 @@ order or participation changes.
   (`Collections/Ships/ShipHitboxes.h`); the escort tier serves a fleet
   Battleship escorted by Fighters and the server's fleet spawn candidates, and
   random waves use their type's tier (`ShipNavigationTier`). Clearances above
-  `engine::kfCellLandMarginMeters` are an accepted limit
-  (`NavigationClearanceMeters`). `Frame.h` defines
-  `kfBaseHeightMeters` under the engine's base-height contract
-  (`../../../../Engine/Source/Frame/AGENTS.md` `## Architecture`).
+  `kfCellLandMarginMeters` are an accepted limit (`NavigationClearanceMeters`).
+  `../../Data/TuningConstants.json` defines `kfBaseHeightMeters` under the
+  engine's base-height contract (`../../../../Engine/Source/Frame/AGENTS.md`
+  `## Architecture`).
 - Status changes are consumed here: `kUpdateShip`, `kUpdateFleet`,
   `kUpdateSquadronOrders`, and `kDestroyShip` in Update, after every ship
   Update; spawn and transfer status changes in the post-tick batch, outside the

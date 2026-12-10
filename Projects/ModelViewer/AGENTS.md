@@ -33,24 +33,23 @@ returning to orbit restores it and pauses the body. In flight the wheel drives
 the engine camera's framing zoom between its limits, starting at the engine's
 initial framing on every entry; resuming flight keeps the body's position
 without a catch-up interval. One viewer-owned body flies at the engine base
-height (`kfBaseHeightMeters`), which is not a viewer control:
-`Source/Frame/Frame.h` supplies it for engine files
-([Engine integration](#engine-integration)) at the Sandbox value
-([Build and data ownership](#build-and-data-ownership)). The body stays in the
-original cell, never transfers cells, and never enters deterministic game state.
-Candidate destinations are random points inside a random centred island's placed
-quad footprint; one is kept only where its disc is clear of terrain at base
-height inside the flight sweep's inset, and a rejected draw makes the body's
-current position the destination. Each step is swept against the cell's
-elevation grid at base height; a contact reflects the body's heading and
-velocity and draws a new destination. A step whose resolved position would leave
-the flight inset keeps the clear pre-step position, so no step ends in terrain
-at or above base height beyond the terrain sweep's tolerance. There is no island
-avoidance. The swept body is the viewer's flight disc (`kfFlightRadius`), not
-the model's hull, so only that centre disc is kept clear, and a model wider than
-it may overlap the coast at contact. Model selection retains the body,
-destination, pause and mode. Reroll rebuilds elevation, then resets the body to
-its water anchor, retaining the mode.
+height (`kfBaseHeightMeters`, shared game tuning:
+[Build and data ownership](#build-and-data-ownership)), which is not a viewer
+control. The body stays in the original cell, never transfers cells, and never
+enters deterministic game state. Candidate destinations are
+random points inside a random centred island's placed quad footprint; one is
+kept only where its disc is clear of terrain at base height inside the flight
+sweep's inset, and a rejected draw makes the body's current position the
+destination. Each step is swept against the cell's elevation grid at base
+height; a contact reflects the body's heading and velocity and draws a new
+destination. A step whose resolved position would leave the flight inset
+keeps the clear pre-step position, so no step ends in terrain at or above base
+height beyond the terrain sweep's tolerance. There is no island avoidance. The
+swept body is the viewer's flight disc (`kfFlightRadius`), not the model's hull,
+so only that centre disc is kept clear, and a model wider than it may overlap
+the coast at contact. Model selection retains the body, destination, pause
+and mode. Reroll rebuilds elevation, then resets the body to its water anchor,
+retaining the mode.
 
 Startup shares the Sandbox client's native instance mutex under
 [Engine single-instance policy](../../Engine/Source/AGENTS.md#crash-reporting);
@@ -256,12 +255,13 @@ screen right and +y to screen up.
 
 The viewer compiles only the engine files it needs and supplies only the game
 names those files use (the project membership, `Source/` and `Source/Pch.h`
-switches hold the current set), defining unneeded hooks empty. Never satisfy an
-unused gameplay dependency with dummy cells, flags, sessions or reporting
-functions; the viewer constructs no `GameBase` or network session. It registers
-only the engine Tweaks sections, adding no Tweaks content. Keep ordinary engine
-profiling collection, Graphics lifecycle and local crash reporting without
-network upload.
+switches hold the current set), apart from the whole tuning header
+[Build and data ownership](#build-and-data-ownership) names, defining unneeded
+hooks empty. Never satisfy an unused gameplay dependency with dummy cells,
+flags, sessions or reporting functions; the viewer constructs no `GameBase` or
+network session. It registers only the engine Tweaks sections, adding no Tweaks
+content. Keep ordinary engine profiling collection, Graphics lifecycle and local
+crash reporting without network upload.
 
 In orbit, the world camera follows the
 [shared camera contract](../../Engine/Source/Graphics/AGENTS.md#world-and-camera-contracts)
@@ -313,8 +313,10 @@ active display interval.
 BrokenEngineSandbox owns the viewer's compiled default data and packed
 identity; other projects' sets are listed at runtime
 ([Application contracts](#application-contracts)). Sandbox data headers are
-permitted; sandbox Source headers are not viewer host contracts. Viewer Source
-has include precedence over engine headers.
+permitted; sandbox Source headers are not viewer host contracts. The viewer
+compiles all shared game tuning from Sandbox's generated
+`Data/TuningConstants.h`, which `Source/Pch.h` includes. Viewer Source has
+include precedence over engine headers.
 
 In linked worktrees, the project imports ignored resolved data properties
 written by `/compile`. Ordinary primary-checkout builds automatically pack

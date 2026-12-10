@@ -101,7 +101,7 @@ struct UpdateShipData
 {
 	ShipType eType {};
 	int64_t iUuid = 0;
-	std::chrono::duration<float> navigationDelaySeconds = std::chrono::duration<float>(60.0f);
+	std::chrono::duration<float> navigationDelaySeconds = std::chrono::duration<float>(kfMaximumNavigationDelaySeconds);
 
 	static constexpr engine::FrameColumnList<FRAME_COLUMN(UpdateShipData, eType), FRAME_COLUMN(UpdateShipData, iUuid), FRAME_COLUMN(UpdateShipData, navigationDelaySeconds)> Fields()
 	{

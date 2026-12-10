@@ -278,7 +278,7 @@ static NetworkTimeState MakeNetworkTimeState(const TimeStep& rTimeStep)
 	{
 		.bFastForward = rTimeStep.miTimeMultiply > 1,
 		.iExpectedUpdateIntervalMicroseconds = std::chrono::duration_cast<std::chrono::microseconds>(rTimeStep.SimulationToWall(kTickNanoseconds)).count(),
-		.iExpectedUpdatesPerSecond = kiTickRate * rTimeStep.miTimeMultiply / rTimeStep.miTimeDivide,
+		.iExpectedUpdatesPerSecond = game::kiTickRate * rTimeStep.miTimeMultiply / rTimeStep.miTimeDivide,
 	};
 }
 

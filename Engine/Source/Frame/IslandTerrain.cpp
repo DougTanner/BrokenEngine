@@ -11,24 +11,24 @@ namespace engine
 // export tiles a ~400 m master into 1x1 (400x400 Huge), 2x1/3x1 strips (Large), mid tiles (Medium), and
 // 4x4 (100x100 Small). Area separates them where the larger dimension cannot — a 2x1 strip (200x400) and
 // the 1x1 master (400x400) share the same long edge. Those sizes are baked meters; the footprints these
-// thresholds read carry common::kfIslandScale on both axes, so each threshold carries it squared.
-constexpr float kfHugeIslandAreaMeters = 100'000.0f * common::kfIslandScale * common::kfIslandScale;   // 1x1 full tiles    = 115k-160k
-constexpr float kfLargeIslandAreaMeters = 48'000.0f * common::kfIslandScale * common::kfIslandScale;   // 2x1/3x1 strips    = 53k-80k
-constexpr float kfMediumIslandAreaMeters = 16'000.0f * common::kfIslandScale * common::kfIslandScale;  // mid tiles; 4x4 (10k) falls below -> Small
+// thresholds read carry kfIslandScale on both axes, so each threshold carries it squared.
+constexpr float kfHugeIslandAreaMeters = 100'000.0f * kfIslandScale * kfIslandScale;   // 1x1 full tiles    = 115k-160k
+constexpr float kfLargeIslandAreaMeters = 48'000.0f * kfIslandScale * kfIslandScale;   // 2x1/3x1 strips    = 53k-80k
+constexpr float kfMediumIslandAreaMeters = 16'000.0f * kfIslandScale * kfIslandScale;  // mid tiles; 4x4 (10k) falls below -> Small
 
 IslandTerrain::IslandTerrain()
 : common::Singleton<IslandTerrain>(gpIslandTerrain, this)
 {
-	for (int64_t j = 0; j < kiElevationGridDimension; ++j)
+	for (int64_t j = 0; j < game::kiElevationGridDimension; ++j)
 	{
 		auto& [rFirst, rEnd] = mElevationRowSpans.at(j);
-		rFirst = kiElevationGridDimension;
-		rEnd = kiElevationGridDimension;
+		rFirst = game::kiElevationGridDimension;
+		rEnd = game::kiElevationGridDimension;
 		float fTexelY = kfCellOriginY + (static_cast<float>(j) + 0.5f) * kfGridPitchY;
-		for (int64_t i = 0; i < kiElevationGridDimension; ++i)
+		for (int64_t i = 0; i < game::kiElevationGridDimension; ++i)
 		{
 			float fTexelX = kfCellOriginX + (static_cast<float>(i) + 0.5f) * kfGridPitchX;
-			if (common::IsInsideHex(XMVectorSet(fTexelX, fTexelY, 0.0f, 1.0f), kCellDirections, -kfCellLandMarginMeters))
+			if (common::IsInsideHex(XMVectorSet(fTexelX, fTexelY, 0.0f, 1.0f), kCellDirections, -game::kfCellLandMarginMeters))
 			{
 				rFirst = std::min(rFirst, i);
 				rEnd = i + 1;
@@ -354,7 +354,7 @@ float IslandTerrain::CellElevation(const CellStaticData& rStaticData, const XMFL
 // whose center lies past the hexagon grown by kfCellLandMarginMeters keeps the sea floor: hulls beyond that margin are
 // not listed here, and a footprint rectangle can extend past its placement's hull, so land there would depend on which
 // neighbours list the island.
-static void BlendPlacementIntoGrid(const IslandPlacement& rPlacement, const IslandTemplate& rTemplate, const std::array<std::pair<int64_t, int64_t>, kiElevationGridDimension>& rRowSpans, std::vector<float>& rOutGrid)
+static void BlendPlacementIntoGrid(const IslandPlacement& rPlacement, const IslandTemplate& rTemplate, const std::array<std::pair<int64_t, int64_t>, game::kiElevationGridDimension>& rRowSpans, std::vector<float>& rOutGrid)
 {
 	float fFootprintX = rTemplate.fQuadFootprintX;
 	float fFootprintY = rTemplate.fQuadFootprintY;
@@ -377,10 +377,10 @@ static void BlendPlacementIntoGrid(const IslandPlacement& rPlacement, const Isla
 	float fAxisAlignedBoundingBoxMaximumY = rPlacement.f2WorldPosition.y + fAxisAlignedBoundingBoxHalfY;
 
 	// Clamp AABB to this cell's grid index range. Texel center at (ix + 0.5) * pitch.
-	int64_t iMinimumGridX = common::ClampGridIndex((fAxisAlignedBoundingBoxMinimumX - kfCellOriginX) / kfGridPitchX - 0.5f, kiElevationGridDimension);
-	int64_t iMaximumGridX = common::ClampGridIndex((fAxisAlignedBoundingBoxMaximumX - kfCellOriginX) / kfGridPitchX - 0.5f, kiElevationGridDimension);
-	int64_t iMinimumGridY = common::ClampGridIndex((fAxisAlignedBoundingBoxMinimumY - kfCellOriginY) / kfGridPitchY - 0.5f, kiElevationGridDimension);
-	int64_t iMaximumGridY = common::ClampGridIndex((fAxisAlignedBoundingBoxMaximumY - kfCellOriginY) / kfGridPitchY - 0.5f, kiElevationGridDimension);
+	int64_t iMinimumGridX = common::ClampGridIndex((fAxisAlignedBoundingBoxMinimumX - kfCellOriginX) / kfGridPitchX - 0.5f, game::kiElevationGridDimension);
+	int64_t iMaximumGridX = common::ClampGridIndex((fAxisAlignedBoundingBoxMaximumX - kfCellOriginX) / kfGridPitchX - 0.5f, game::kiElevationGridDimension);
+	int64_t iMinimumGridY = common::ClampGridIndex((fAxisAlignedBoundingBoxMinimumY - kfCellOriginY) / kfGridPitchY - 0.5f, game::kiElevationGridDimension);
+	int64_t iMaximumGridY = common::ClampGridIndex((fAxisAlignedBoundingBoxMaximumY - kfCellOriginY) / kfGridPitchY - 0.5f, game::kiElevationGridDimension);
 
 	float fHeightmapMaximumU = static_cast<float>(rTemplate.iHeightmapWidth - 1);
 	float fHeightmapMaximumV = static_cast<float>(rTemplate.iHeightmapHeight - 1);
@@ -402,7 +402,7 @@ static void BlendPlacementIntoGrid(const IslandPlacement& rPlacement, const Isla
 			{
 				continue;
 			}
-			float& rfCell = rOutGrid.at(static_cast<size_t>(j * kiElevationGridDimension + i));
+			float& rfCell = rOutGrid.at(static_cast<size_t>(j * game::kiElevationGridDimension + i));
 			rfCell = std::max(rfCell, fSample);
 		}
 	}
@@ -412,7 +412,7 @@ void XM_CALLCONV IslandTerrain::BuildElevationGrid(const std::vector<IslandPlace
 {
 	// Sea floor everywhere first; each placement then max-blends its footprint over the top
 	// (commutative max → splat order doesn't matter, matches GlobalElevation's per-point semantics).
-	rOutGrid.assign(static_cast<size_t>(kiElevationGridDimension * kiElevationGridDimension), mfSeaFloorElevation);
+	rOutGrid.assign(static_cast<size_t>(game::kiElevationGridDimension * game::kiElevationGridDimension), mfSeaFloorElevation);
 
 	for (const IslandPlacement& rPlacement : rPlacements)
 	{
@@ -464,7 +464,7 @@ float XM_CALLCONV CellElevationSampler::Sample(FXMVECTOR vecLocalPosition) const
 
 	int64_t iGridX = static_cast<int64_t>(fGridX);
 	int64_t iGridY = static_cast<int64_t>(fGridY);
-	return pGrid->at(static_cast<size_t>(iGridY * kiElevationGridDimension + iGridX));
+	return pGrid->at(static_cast<size_t>(iGridY * game::kiElevationGridDimension + iGridX));
 }
 
 XMVECTOR XM_CALLCONV IslandTerrain::CellNormal(const CellStaticData& rStaticData, FXMVECTOR vecLocalPosition) const

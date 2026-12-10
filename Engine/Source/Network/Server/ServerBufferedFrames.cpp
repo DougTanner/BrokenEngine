@@ -64,7 +64,7 @@ void ServerBufferedFrames::BufferFrame(int64_t iTick, std::span<const std::pair<
 
 		std::deque<PerCoordBufferedFrame>& rCoordinateBuffer = mPerCoordinateBufferedFrames.try_emplace(rCoordinate).first->second;
 		rCoordinateBuffer.push_back(std::move(buffered));
-		while (static_cast<int64_t>(rCoordinateBuffer.size()) > kiMaximumBufferedFrames)
+		while (static_cast<int64_t>(rCoordinateBuffer.size()) > game::kiMaximumBufferedFrames)
 		{
 			rCoordinateBuffer.pop_front();
 		}
@@ -84,7 +84,7 @@ void ServerBufferedFrames::BufferFullFrame(int64_t iTick, std::span<const std::p
 	// Evict oldest entries first, recycling their per-coord string storage into the pool so the build
 	// loop below serializes into reused capacity (no large allocation once at steady state).
 	// Heap: ring/pool grow until steady state
-	while (static_cast<int64_t>(mBufferedFullFrames.size()) >= kiMaximumBufferedFrames)
+	while (static_cast<int64_t>(mBufferedFullFrames.size()) >= game::kiMaximumBufferedFrames)
 	{
 		for (auto& [rCoordinate, rSerialized] : mBufferedFullFrames.front().serializedFrames)
 		{
@@ -327,7 +327,7 @@ void ServerBufferedFrames::SendResends(ClientConnection& rClient, int64_t iTick)
 		static constexpr NetworkSimulationConfig kSimulationConfiguration = GetNetworkSimulationConfiguration(keNetworkSimulation);
 		iRoundTripTimeMilliseconds += (kSimulationConfiguration.iPingMinimumMilliseconds + kSimulationConfiguration.iPingMaximumMilliseconds) / 2;
 	}
-	int64_t iCooldownTicks = std::clamp((iRoundTripTimeMilliseconds * kiTickRate + 999) / 1'000, kiMinimumResendCooldownTicks, kiMaximumResendCooldownTicks);
+	int64_t iCooldownTicks = std::clamp((iRoundTripTimeMilliseconds * game::kiTickRate + 999) / 1'000, kiMinimumResendCooldownTicks, kiMaximumResendCooldownTicks);
 
 	// Iterate per-slot: each active subscription has its own ACK state and coord ring buffer
 	for (int64_t i = 0; i < std::ssize(rClient.slots); ++i)
@@ -385,7 +385,7 @@ void ServerBufferedFrames::SendResends(ClientConnection& rClient, int64_t iTick)
 			int64_t iRingIndex = iMissingFrame % kiNetworkBufferSize;
 			// Bypass cooldown once remaining receive-window ticks no longer cover a cooldown plus a max catch-up update.
 			int64_t iRemainingWindowTicks = (iMissingFrame - 1 + kiNetworkBufferSize) - iTick;
-			if (iRemainingWindowTicks > iCooldownTicks + TimeStep::kiMaximumAccumulatorTicks && rSlot.piLastResentFrame[iRingIndex] == iMissingFrame && (iTick - rSlot.piLastResentTick[iRingIndex]) < iCooldownTicks)
+			if (iRemainingWindowTicks > iCooldownTicks + game::kiMaximumAccumulatorTicks && rSlot.piLastResentFrame[iRingIndex] == iMissingFrame && (iTick - rSlot.piLastResentTick[iRingIndex]) < iCooldownTicks)
 			{
 				continue;
 			}

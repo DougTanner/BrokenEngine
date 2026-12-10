@@ -71,28 +71,20 @@ class CameraBase : public common::Singleton<CameraBase>
 public:
 
 	static constexpr float kfDefaultSunAngle = 1.8f;
-	// The zoom value is the framing: the eye distance from the look-at along the view axis that would show the current
-	// view at this vertical field of view, in degrees. Every projection and field of view shows the same half-height
-	// across the view-perpendicular plane through the look-at, framing * tan(kfFramingFieldOfView / 2); the eye is
-	// derived from it.
-	static constexpr float kfFramingFieldOfView = 25.0f;
-	static constexpr float kfCameraFramingDefault = 300.0f;
 	// Camera-height zoom-factor fade endpoint (2x default framing = fully zoomed out). Single-sources the water
 	// (WaterUniforms) and lighting (LightingUniforms) LerpAtHeight calls -- both reference this constant.
-	static constexpr float kfWaveFadeEndFraming = 2.0f * kfCameraFramingDefault;
-	// Zoom-in floor.
-	static constexpr float kfFramingMinimum = 80.0f;
+	static constexpr float kfWaveFadeEndFraming = 2.0f * game::kfCameraFramingDefault;
 	// Pivot of the visible-area LOD buckets, independent of the zoom-in floor: each LOD doubles the water quad size,
 	// and PopulateGerstnerBand fades out waves shorter than a few quads, so the first boundary (4x this) must not fall
 	// below the default Water Low and Medium Amplitude Fade End or those bands vanish at the switch instead of following the fade.
 	static constexpr float kfLevelOfDetailFraming = 300.0f;
-	// Zoom-out ceiling. NOT a texel reference: the shadow/lighting texel grids hold a constant on-screen pixel size at
-	// any framing (the texels coarsen with zoom instead of cropping coverage), so this is purely the gameplay limit on
-	// how far the camera can pull back.
-	static constexpr float kfFramingMaximum = 800.0f;
-	// Initial zoom-target on construction: a few wheel-clicks above the default for a comfortable opening frame with
-	// zoom range either way. WHEEL_DELTA (120) * kfFramingPerWheelTick (0.1) = 12 units per click.
-	static constexpr float kfCameraFramingInitial = kfCameraFramingDefault + 48.0f;
+	// The zoom value is the framing: the eye distance from the look-at along the view axis that would show the current
+	// view at the vertical field of view game::kfFramingFieldOfView, in degrees. Every projection and field of view shows
+	// the same half-height across the view-perpendicular plane through the look-at,
+	// framing * tan(game::kfFramingFieldOfView / 2); the eye is derived from it. The initial zoom-target on construction
+	// sits a few wheel-clicks above the default for a comfortable opening frame with zoom range either way.
+	static constexpr float kfCameraFramingInitial = game::kfCameraFramingDefault + 48.0f;
+	static_assert(kfCameraFramingInitial >= game::kfFramingMinimum && kfCameraFramingInitial <= game::kfFramingMaximum, "The initial camera framing must lie within the framing range");
 
 	XMMATRIX mMatView {};
 	XMMATRIX mMatProjection {};
@@ -119,7 +111,7 @@ public:
 
 	XMVECTOR mVecPosition {};
 	XMVECTOR mVecEyePosition {};
-	// The untilted eye at kfFramingFieldOfView, framing straight above the look-at; the water eye
+	// The untilted eye at game::kfFramingFieldOfView, framing straight above the look-at; the water eye
 	// vector reads it so it does not change with field of view, projection mode, or tilt.
 	XMVECTOR mVecWaterEyePosition {};
 	XMVECTOR mVecToEyeNormal {};

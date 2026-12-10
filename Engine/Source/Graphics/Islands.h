@@ -13,9 +13,7 @@ struct CellStaticData;
 // at most kiMaximumIslandsPerCell placements. Per-template runs are packed contiguously into this shared arena,
 // with mesh-visible placements first. Resident allocation is kiMaxFramebuffers × kiMaxActivePlacements ×
 // sizeof(AxisAlignedQuadLayout), independent of the number of island templates.
-inline constexpr int64_t kiMaxActivePlacements = (kiCoordinateSlots + 1) * kiMaximumIslandsPerCell;
-// Sized for every island template mesh resident at once.
-inline constexpr int64_t kiIslandMeshArenaBytes = 128i64 * 1'024i64 * 1'024i64;
+inline constexpr int64_t kiMaxActivePlacements = (kiCoordinateSlots + 1) * game::kiMaximumIslandsPerCell;
 
 // SSBO and indirect buffers have one instance per framebuffer index, sized by kiMaxFramebuffers. UpdateActiveIslands runs inside
 // Graphics::RenderGlobal, or on a world-hidden frame Graphics::RenderUiPresentAcquire, right after that framebuffer's fence wait,

@@ -21,6 +21,7 @@ inline constexpr bool kbDrawModelsOverWorld = false;
 // chain has no external includes of its own), and Shaders/ShaderLayouts.h must precede Engine.h — this is the repo's sole C++ include site for shaders:: constants; engine TUs consume them only via this PCH
 #include "Common.h"
 #include "Shaders/ShaderLayouts.h"
+#include "Data/TuningConstants.h"
 #include "Frame/Frame.h"
 #include "Engine.h"
 #include "GameBase.h"

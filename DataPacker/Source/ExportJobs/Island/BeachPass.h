@@ -3,7 +3,7 @@
 // To tune these in the primary checkout, build and run DataPacker from Visual Studio in the Release configuration: a game
 // build runs that same DataPacker.exe, and it writes its own built-in values back over the chunks of a Debug run.
 
-// Morphological closing radius that bridges coves and lagoons without eroding islets or headlands, in raw meters before common::kfIslandScale.
+// Morphological closing radius that bridges coves and lagoons without eroding islets or headlands, in raw meters before common::IslandScale.
 inline constexpr float kfBeachCloseRadiusMeters = 6.0f;
 
 // Separable smoothing radius applied to the closed land mask to round shoreline corners, in raw meters.
@@ -51,7 +51,7 @@ struct BeachPassMasks
 // Cubic Hermite ramp from 0 to 1 over [fEdgeZero, fEdgeOne]; fEdgeZero may exceed fEdgeOne to reverse the ramp.
 float Smoothstep(float fEdgeZero, float fEdgeOne, float fValue);
 
-// Reshapes one leaf's heights, before common::kfIslandScale, using a deposit-first morphological-closing beach envelope,
+// Reshapes one leaf's heights, before common::IslandScale, using a deposit-first morphological-closing beach envelope,
 // seaward advance, foreshore and tangent Dean shoreface profile, and subtle submerged sandbars. Texels at or above
 // kfBeachMaxHeightMeters are untouched, raw land is never lowered, and raised seabed stays at or above
 // common::kfSeaBottomMeters. The pass is single-threaded with fixed iteration counts so output bytes are reproducible.

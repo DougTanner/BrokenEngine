@@ -191,4 +191,25 @@ restriction does not apply here. `Pch.h` log categories default to `kVerbose`.
 Each asset type produces a `.manifest`, `.pack`, and generated CRC header.
 Manifest entries keep the path CRC separate from a content CRC computed over the
 exact emitted chunk bytes. DataPacker also generates `DataTypes.h`, aggregate
-`Data.h`, and the sibling `Attribution/` tree.
+`Data.h`, `TuningConstants.h`, and the sibling `Attribution/` tree.
+
+`TuningConstants.h` comes from the project's `Data/TuningConstants.json`, which
+`MainThread` reads and validates before any export (`--materialize-data` never
+reads it). The file holds exactly two objects, `simulation` and `client`, of
+`"<name>": <number>` members named by their C++ constant, which `IsTuningName`
+checks: `kf` (a number that fits a finite `float`) or `ki` (a JSON integer
+within `int64_t`), then an uppercase letter, then only letters and digits.
+`simulation` must hold `kiIslandScalePermille`, and the tuning rule table
+`kpTuningRules` in `Main.cpp` bounds keys whose consumer fails outside a range;
+a bound a consumer checks at compile time stays a `static_assert` there, such
+as `kfBaseHeightMeters` in `Engine/Source/Engine.h`. A missing, unreadable, or
+malformed file, or a wrong top level, throws naming the file; an invalid
+section also names the section, and an invalid value its section, key, and any
+bound; every such failure fails the run. `BuildTuningConstantsHeader` emits
+each value as a `game::` `inline constexpr`, plus
+`kiSimulationTuningFingerprint`, which covers only the `simulation` section and
+which `engine::kiFrameBaseVersion` folds; the `client` values compile only
+under `BT_CLIENT`. `kiIslandScalePermille` also reaches the Islands export
+(`ExportJobs/Island/AGENTS.md` `## Versioning`), so `MainThread` writes the
+header only after any required Islands export and publication succeed; the
+comment on that guard owns the reason.

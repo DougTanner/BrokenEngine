@@ -175,7 +175,7 @@ float Game::MapOpacity() const
 		return 0.0f;
 	}
 
-	return std::clamp(std::log(engine::gpCamera->RenderFraming() / engine::CameraBase::kfFramingMaximum) / std::log(gMapOpaqueFraming.mfCurrent / engine::CameraBase::kfFramingMaximum), 0.0f, 1.0f);
+	return std::clamp(std::log(engine::gpCamera->RenderFraming() / kfFramingMaximum) / std::log(gMapOpaqueFraming.mfCurrent / kfFramingMaximum), 0.0f, 1.0f);
 }
 #endif // BT_CLIENT
 

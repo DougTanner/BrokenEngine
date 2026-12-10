@@ -154,18 +154,12 @@ struct HeadingMovementConstants
 	float fCaptureRate = 0.0f;
 };
 
-// Every ship type climbs at this fraction of its maximum speed.
-inline constexpr float kfShipClimbSpeedFraction = 0.25f;
-
 // Firing and target picking test line of sight on this clearance tier's graphs for every shooter; movement decisions use
 // the ship type's own tier (ShipTypeClearanceTier, TerrainUtils.h).
 inline constexpr int64_t kiFiringClearanceTier = 0;
 
-// The admitted navigation-delay range in seconds, which the HUD slider also spans.
-inline constexpr float kfMinimumNavigationDelaySeconds = 0.0f;
-inline constexpr float kfMaximumNavigationDelaySeconds = 60.0f;
-
-// Written as one range test so NaN and both infinities fail it too.
+// The admitted navigation-delay range in seconds, which the HUD slider also spans. Written as one range test so NaN and
+// both infinities fail it too.
 [[nodiscard]] constexpr bool IsNavigationDelayInRange(float fDelay)
 {
 	return fDelay >= kfMinimumNavigationDelaySeconds && fDelay <= kfMaximumNavigationDelaySeconds;

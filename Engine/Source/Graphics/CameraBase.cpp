@@ -11,10 +11,6 @@
 namespace engine
 {
 
-// Mouse-wheel zoom: per-frame scroll delta nudges target framing; current eases toward target
-constexpr float kfFramingPerWheelTick = 0.1f;
-constexpr float kfFramingBlendDuration = 0.35f;
-
 constexpr float kfJumpDuration = 2.0f;
 
 static void UpdateTexelFramingReference(float fLiveFraming, float fContractionMetersPerSecond, float fDeltaTime, float& rfReferenceFraming)
@@ -199,7 +195,7 @@ void CameraBase::StepObserverPan(float fDeltaTime, std::span<const GridCoord> al
 		return;
 	}
 
-	float fZoomScale = std::max(0.1f, 1.0f + gObserverZoomSpeedScaling.mfCurrent * ((mfCameraFraming / kfCameraFramingDefault) - 1.0f));
+	float fZoomScale = std::max(0.1f, 1.0f + gObserverZoomSpeedScaling.mfCurrent * ((mfCameraFraming / game::kfCameraFramingDefault) - 1.0f));
 	float fMaximumSpeed = gObserverPanSpeed.mfCurrent * fZoomScale;
 	bool bHasInput = mCameraInput.f2Move.x != 0.0f || mCameraInput.f2Move.y != 0.0f;
 	XMVECTOR vecTargetVelocity = XMVectorSet(mCameraInput.f2Move.x * fMaximumSpeed, mCameraInput.f2Move.y * fMaximumSpeed, 0.0f, 0.0f);
@@ -411,8 +407,7 @@ void CameraBase::Update(const FrameInterpolateBase& rFrameInterpolate, float fDe
 		{
 			bFreeCameraActive = true;
 			XMVECTOR vecMove = XMVectorSet(mCameraInput.f2Move.x, mCameraInput.f2Move.y, 0.0f, 0.0f);
-			static constexpr float kfFreeCameraSpeed = 200.0f;
-			mVecPosition = XMVectorAdd(mVecPosition, XMVectorScale(vecMove, kfFreeCameraSpeed * fDeltaTime));
+			mVecPosition = XMVectorAdd(mVecPosition, XMVectorScale(vecMove, game::kfFreeCameraSpeed * fDeltaTime));
 			mfJumpEndTime = 0.0f;
 		}
 	}
@@ -460,8 +455,10 @@ void CameraBase::Update(const FrameInterpolateBase& rFrameInterpolate, float fDe
 	float fRenderFraming = RenderFraming();
 	float fCoveredFraming = fRenderFraming * mfTexelCoverageRatio;
 	// Above the gameplay ceiling (the map zoom) both references track rendered framing, so a return from the map does not
-	// leave the texel grids contracting from the map framing.
-	if (fRenderFraming > kfFramingMaximum)
+	// leave the texel grids contracting from the map framing. The ceiling is not a texel reference: the texel grids hold a
+	// constant on-screen pixel size at any framing (the texels coarsen with zoom instead of cropping coverage), so it is
+	// purely the gameplay limit on how far the camera can pull back.
+	if (fRenderFraming > game::kfFramingMaximum)
 	{
 		mfShadowTexelFraming = 0.0f;
 		mfLightingTexelFraming = 0.0f;
@@ -538,8 +535,8 @@ void CameraBase::UpdateFraming()
 	if (iScrollDelta != 0 && !mbFramingOverride)
 	{
 		// Scale per-tick zoom delta with current framing, bounded by sqrt so wide framings don't get 4x ticks and over-build Hermite velocity that carries into close framings.
-		float fFramingDelta = static_cast<float>(iScrollDelta) * kfFramingPerWheelTick * std::sqrt(mfCameraFraming / kfCameraFramingDefault);
-		float fNewTarget = std::clamp(mfCameraFramingTarget - fFramingDelta, kfFramingMinimum, kfFramingMaximum);
+		float fFramingDelta = static_cast<float>(iScrollDelta) * game::kfFramingPerWheelTick * std::sqrt(mfCameraFraming / game::kfCameraFramingDefault);
+		float fNewTarget = std::clamp(mfCameraFramingTarget - fFramingDelta, game::kfFramingMinimum, game::kfFramingMaximum);
 		if (fNewTarget != mfCameraFramingTarget)
 		{
 			// Capture current framing and velocity whenever the zoom target changes so the Hermite curve remains continuous.
@@ -554,7 +551,7 @@ void CameraBase::UpdateFraming()
 	if (mbZooming)
 	{
 		float fFramingElapsed = mfTime - mfFramingStartTime;
-		if (fFramingElapsed >= kfFramingBlendDuration)
+		if (fFramingElapsed >= game::kfFramingBlendDuration)
 		{
 			mfCameraFraming = mfCameraFramingTarget;
 			mfFramingVelocity = 0.0f;
@@ -562,7 +559,7 @@ void CameraBase::UpdateFraming()
 		}
 		else
 		{
-			mfCameraFraming = EvaluateFramingEase(mfFramingStart, mfFramingStartVelocity, mfCameraFramingTarget, fFramingElapsed, kfFramingBlendDuration, mfFramingVelocity);
+			mfCameraFraming = EvaluateFramingEase(mfFramingStart, mfFramingStartVelocity, mfCameraFramingTarget, fFramingElapsed, game::kfFramingBlendDuration, mfFramingVelocity);
 		}
 	}
 }
@@ -694,7 +691,7 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 	float fRenderFraming = RenderFraming();
 	float fTiltDegrees = mbOrthographicProjection ? 0.0f : gCameraTilt.mfCurrent;
 	float fTilt = XMConvertToRadians(fTiltDegrees);
-	float fFramingHalfHeight = fRenderFraming * std::tan(0.5f * XMConvertToRadians(kfFramingFieldOfView));
+	float fFramingHalfHeight = fRenderFraming * std::tan(0.5f * XMConvertToRadians(game::kfFramingFieldOfView));
 	float fEyeFieldOfView = mbOrthographicProjection ? gFieldOfView.mfDefault : gFieldOfView.mfCurrent;
 	float fEyeDistance = fFramingHalfHeight / std::tan(0.5f * XMConvertToRadians(fEyeFieldOfView));
 	// The eye orbits the look-at about +X: tilt 0 is straight down, positive tilt moves the eye south so the view looks
@@ -709,10 +706,8 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 	// The near clip scales with eye distance so conventional-Z depth precision at the look-at stays bounded at narrow
 	// fields of view and wide framings.
 	static constexpr float kfNearClipPerEyeDistance = 1.0f / 150.0f;
-	static constexpr float kfMinimumFarClip = 400.0f;
-	static constexpr float kfFarClipPerEyeDistance = 2.667f;
 	float fNearClip = fEyeDistance * kfNearClipPerEyeDistance;
-	float fFarClip = std::max(kfMinimumFarClip, fEyeDistance * kfFarClipPerEyeDistance);
+	float fFarClip = std::max(game::kfMinimumFarClip, fEyeDistance * game::kfFarClipPerEyeDistance);
 	float fAspectRatio = static_cast<float>(gpGraphics->mFramebufferVkExtent2D.width) / static_cast<float>(gpGraphics->mFramebufferVkExtent2D.height);
 	mMatProjection = mbOrthographicProjection ? XMMatrixOrthographicRH(2.0f * fFramingHalfHeight * fAspectRatio, 2.0f * fFramingHalfHeight, fNearClip, fFarClip) : XMMatrixPerspectiveFovRH(XMConvertToRadians(gFieldOfView.mfCurrent), fAspectRatio, fNearClip, fFarClip);
 
@@ -725,7 +720,7 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 
 	auto FootprintAtFraming = [&](float fFraming, float fHeight)
 	{
-		float fHalfHeight = fFraming * std::tan(0.5f * XMConvertToRadians(kfFramingFieldOfView));
+		float fHalfHeight = fFraming * std::tan(0.5f * XMConvertToRadians(game::kfFramingFieldOfView));
 		float fDistance = fHalfHeight / std::tan(0.5f * XMConvertToRadians(fEyeFieldOfView));
 		return TiltedFootprint(fTilt, mbOrthographicProjection, fDistance, fHalfHeight, fTangentHalfFieldOfView, fAspectRatio, fHeight);
 	};

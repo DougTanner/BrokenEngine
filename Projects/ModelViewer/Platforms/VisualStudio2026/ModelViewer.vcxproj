@@ -75,6 +75,7 @@
     <ClInclude Include="$(GameDataDirectory)\Shader.h" />
     <ClInclude Include="$(GameDataDirectory)\Texture.h" />
     <ClInclude Include="$(GameDataDirectory)\Raw.h" />
+    <ClInclude Include="$(GameDataDirectory)\TuningConstants.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\..\..\Common\Determinism.cpp" />
@@ -362,7 +363,7 @@
   </Target>
   <Target Name="PrepareModelViewerData" BeforeTargets="ClCompile" DependsOnTargets="CustomBuildStep">
     <ItemGroup>
-      <RequiredViewerData Include="$(GameDataDirectory)\Data.h;$(GameDataDirectory)\DataTypes.h" />
+      <RequiredViewerData Include="$(GameDataDirectory)\Data.h;$(GameDataDirectory)\DataTypes.h;$(GameDataDirectory)\TuningConstants.h" />
       <ViewerDataType Include="Audio;Scene;Islands;Model;Shader;Texture;Raw" />
       <RequiredViewerData Include="@(ViewerDataType->'$(GameDataDirectory)\%(Identity).h');@(ViewerDataType->'$(GameDataDirectory)\%(Identity).pack');@(ViewerDataType->'$(GameDataDirectory)\%(Identity).manifest')" />
     </ItemGroup>

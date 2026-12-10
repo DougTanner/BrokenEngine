@@ -24,32 +24,24 @@ namespace game
 
 inline constexpr std::chrono::duration<float> kBattleshipDestroyTime = std::chrono::duration<float>(0.25f);
 
-inline constexpr float kfBattleshipRadius = 4.5f;
-
-inline constexpr float kfBattleshipAcceleration = 4.0f;
-inline constexpr float kfBattleshipDrag = 0.25f;
-inline constexpr float kfBattleshipMaxSpeed = 15.0f;
-
 inline constexpr float kfBattleshipClimbRate = kfBattleshipMaxSpeed * kfShipClimbSpeedFraction;
 
 inline constexpr HeadingMovementConstants kBattleshipMovement
 {
-	.fChaseAcceleration = 4.0f,
+	.fChaseAcceleration = kfBattleshipChaseAcceleration,
 	.fReturnAcceleration = kfBattleshipAcceleration,
 	.fDrag = kfBattleshipDrag,
 	.fMaximumSpeed = kfBattleshipMaxSpeed,
-	.fVelocityToDirection = 4.0f,
-	.fMaxTurnRate = 0.25f,
-	.fTurnAcceleration = 0.25f,
-	.fCaptureAngle = XM_PI / 180.0f,
-	.fCaptureRate = 4.0f,
+	.fVelocityToDirection = kfBattleshipVelocityToDirection,
+	.fMaxTurnRate = kfBattleshipMaxTurnRate,
+	.fTurnAcceleration = kfBattleshipTurnAcceleration,
+	.fCaptureAngle = kfBattleshipCaptureAngle,
+	.fCaptureRate = kfBattleshipCaptureRate,
 };
 
-inline constexpr float kfBattleshipPusherIntensity = 36.0f;
 inline constexpr uint8_t kuiBattleshipPusherPower = 3ui8;
 inline constexpr float kfBattleshipMaxPusherPushVelocity = kfBattleshipMaxSpeed * 0.5f;
 
-inline constexpr float kfBattleshipMissileRange = 150.0f;
 // A Battleship launches at an enemy only while fewer missiles than its type's cap, indexed by ShipType, target it.
 inline constexpr std::array<int64_t, std::to_underlying(ShipType::kCount)> kiMissilesPerTarget {1, 4, 8};
 inline constexpr std::chrono::duration<float> kBattleshipMissileCooldown = std::chrono::duration<float>(0.5f);

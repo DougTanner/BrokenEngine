@@ -28,28 +28,9 @@ namespace game
 // Omni tuning constants; kfPushMargin also sizes every ship type's navigation clearance.
 inline constexpr std::chrono::duration<float> kDestroyTime = std::chrono::duration<float>(0.7f);
 inline constexpr std::chrono::duration<float> kDestroyExplosionInterval = std::chrono::duration<float>(0.005f);
-inline constexpr float kfOmniBlastersSpeed = 225.0f;
 inline constexpr std::chrono::duration<float> kBlasterFireInterval = std::chrono::duration<float>(0.2f);
-inline constexpr float kfBlasterTargetRange = 120.0f;
-
-// A healing fleet Omni regains armor and shield only within kfOmniPatrolRadius of its flagship, in x/y.
-inline constexpr float kfOmniHealRate = 5.0f;
-// The heal beam's intensity pulses between the minimum and 1 at this frequency in hertz.
-inline constexpr float kfOmniHealBeamPulseFrequency = 1.5f;
-inline constexpr float kfOmniHealBeamPulseMinimum = 0.35f;
-
-inline constexpr float kfOmniRadius = 1.1f;
 
 inline constexpr float kfPushMargin = kfOmniRadius * 0.6667f;
-
-// Movement — three independent tuning axes
-inline constexpr float kfOmniAcceleration = 75.0f;
-inline constexpr float kfOmniCatchUpAcceleration = 100.0f;
-inline constexpr float kfOmniDrag = 1.0f;
-inline constexpr float kfOmniMaximumSpeed = 33.33f;
-inline constexpr float kfOmniCatchUpMaximumSpeed = 33.33f;
-inline constexpr float kfOmniJitterRange = 0.60f;
-inline constexpr float kfOmniRotateTowardsSpeed = 10.0f;
 
 inline constexpr AcceleratedMovementConstants kOmniMovement
 {
@@ -60,7 +41,6 @@ inline constexpr AcceleratedMovementConstants kOmniMovement
 	.fCatchUpMaximumSpeed = kfOmniCatchUpMaximumSpeed,
 };
 
-inline constexpr float kfOmniPusherIntensity = 50.0f;
 inline constexpr uint8_t kuiOmniPusherPower = 2ui8;
 inline constexpr float kfOmniMaximumPusherPushVelocity = kfOmniMaximumSpeed * 0.5f;
 

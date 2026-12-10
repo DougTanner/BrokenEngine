@@ -340,8 +340,6 @@ void FramePostRender::Destroy([[maybe_unused]] Frame& __restrict rFrame, [[maybe
 	engine::CompactCollections(rFrame, std::tuple_cat(rFrame.interpolate.Collections(), GameInterpolateCollections(rFrame.interpolate)), std::tuple_cat(rFrame.postRender.Collections(), GamePostRenderCollections(rFrame.postRender)));
 }
 
-constexpr int64_t kiMaximumFleetSize = 16;
-
 // The uuid MakeUuid mints from counter value uiCounter, leaving uiNextUuid unchanged.
 static int64_t CounterUuid(FramePostRender& rPostRender, uint64_t uiCounter)
 {

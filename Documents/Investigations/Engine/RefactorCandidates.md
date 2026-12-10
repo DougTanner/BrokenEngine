@@ -18,3 +18,6 @@ under `## Entries`, so the newest rows are at the top and main reads only the
 top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
+
+- 2026-12-10 claude/c127c108-dad2-49f1-a720-594c77854adc — DataPacker/Source/Main.cpp - 15384/10000 bt-token-v1 - tuning input and header generation form a cohesive split already recorded in round 1.
+- 2026-12-10 claude/c127c108-dad2-49f1-a720-594c77854adc — DataPacker/Source/ExportJobs/ExportIsland.cpp - 13987/10000 bt-token-v1 - payload construction forms a cohesive split already recorded in round 1.

@@ -23,10 +23,6 @@ namespace game
 // Shared constants (used across Missiles*.cpp files)
 inline constexpr std::chrono::duration<float> kMissileDestroyTime(0.35f);
 inline constexpr std::chrono::duration<float> kMissileDeltaRotationDelay(0.5f);
-// Spawn-time pitch range MUST stay constexpr: pfPitches[i] feeds the shared looping-voice fPitch, so the random
-// draw must be deterministic across client/server. Runtime-tweakable launch-cue pitch lives in SoundWrappers.h.
-inline constexpr float kfMissilePitchMinimum = 0.75f;
-inline constexpr float kfMissilePitchRandom = 0.5f;
 struct Frame;
 struct FrameInterpolate;
 

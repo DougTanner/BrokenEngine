@@ -826,8 +826,8 @@ bool XM_CALLCONV NavQueryEdgeReachable(FXMVECTOR vecPosition, int64_t iDirection
 	// The shared edge is centred halfway to the neighbour's centre and runs perpendicular to that offset, whose length is
 	// twice the apothem; a side of a regular hexagon is as long as kfCellHalfWidth, its circumradius.
 	const XMFLOAT2& rf2CenterOffset = kCellDirections.pEntries[iDirection].f2CenterOffset;
-	float fAlongX = -rf2CenterOffset.y / (2.0f * kfCellApothem);
-	float fAlongY = rf2CenterOffset.x / (2.0f * kfCellApothem);
+	float fAlongX = -rf2CenterOffset.y / (2.0f * game::kfCellApothem);
+	float fAlongY = rf2CenterOffset.x / (2.0f * game::kfCellApothem);
 	float fEdgeHalfLength = 0.5f * kfCellHalfWidth;
 	int64_t iSampleCount = static_cast<int64_t>(kfCellHalfWidth / kfEdgeStepMeters) + 1;
 	auto EdgeSample = [&](int64_t iSample) -> XMFLOAT2

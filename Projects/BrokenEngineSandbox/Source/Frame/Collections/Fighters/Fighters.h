@@ -26,20 +26,8 @@ namespace game
 inline constexpr std::chrono::duration<float> kFighterDestroyTime = std::chrono::duration<float>(0.25f);
 inline constexpr std::chrono::duration<float> kFighterDestroyExplosionInterval = std::chrono::duration<float>(0.024f);
 
-inline constexpr float kfFighterRadius = 1.5f;
-
-inline constexpr float kfFighterAcceleration = 12.0f;
-inline constexpr float kfFighterDrag = 0.25f;
-inline constexpr float kfFighterMaxSpeed = 45.0f;
-
 inline constexpr float kfFighterClimbRate = kfFighterMaxSpeed * kfShipClimbSpeedFraction;
 inline constexpr float kfFighterVerticalAcceleration = kfFighterClimbRate * 2.0f;
-inline constexpr float kfFighterTerrainLookaheadTime = 4.0f;
-inline constexpr int64_t kiFighterTerrainLookaheadSamples = 32;
-inline constexpr float kfFighterBlockerLookaheadTime = 1.0f;
-inline constexpr float kfFighterBlockerVerticalMargin = 2.0f;
-// Render-only nose pitch in radians at the full climb rate.
-inline constexpr float kfFighterClimbTilt = 0.35f;
 
 inline constexpr HeadingMovementConstants kFighterMovement
 {
@@ -47,19 +35,17 @@ inline constexpr HeadingMovementConstants kFighterMovement
 	.fReturnAcceleration = kfFighterAcceleration,
 	.fDrag = kfFighterDrag,
 	.fMaximumSpeed = kfFighterMaxSpeed,
-	.fVelocityToDirection = 4.0f,
-	.fMaxTurnRate = 3.0f,
-	.fTurnAcceleration = 12.0f,
-	.fCaptureAngle = XM_PI / 60.0f,
-	.fCaptureRate = 4.0f,
+	.fVelocityToDirection = kfFighterVelocityToDirection,
+	.fMaxTurnRate = kfFighterMaxTurnRate,
+	.fTurnAcceleration = kfFighterTurnAcceleration,
+	.fCaptureAngle = kfFighterCaptureAngle,
+	.fCaptureRate = kfFighterCaptureRate,
 };
 
-inline constexpr float kfFighterPusherIntensity = 36.0f;
 inline constexpr uint8_t kuiFighterPusherPower = 3ui8;
 inline constexpr float kfFighterMaxPusherPushVelocity = kfFighterMaxSpeed * 0.5f;
 
 inline constexpr std::chrono::duration<float> kFighterBeamCooldown = std::chrono::duration<float>(1.0f);
-inline constexpr float kfFighterBeamRange = 50.0f;
 
 struct FightersInterpolate : public engine::Collection<FightersInterpolate, engine::CollectionFlags::kIdToIndex>
 {

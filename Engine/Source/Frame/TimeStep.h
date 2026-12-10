@@ -3,10 +3,7 @@
 namespace engine
 {
 
-inline constexpr int64_t kiTickRate = 32;
-
-// Set tick rate to 32/64/128 tps (kfDeltaTime: 0.03125f/0.015625f/0.0078125f)
-inline constexpr std::chrono::nanoseconds kTickNanoseconds = 1'000'000'000ns / kiTickRate;
+inline constexpr std::chrono::nanoseconds kTickNanoseconds = 1'000'000'000ns / game::kiTickRate;
 inline constexpr float kfDeltaTime = common::NanosecondsToFloatSeconds<float>(kTickNanoseconds);
 
 // Tag clock for simulation instants; it has no now() because a frame's time is a function of its tick
@@ -51,10 +48,8 @@ public:
 	// No-op when the ratio is unchanged, leaving mbTimeScaleChanged alone.
 	void SetTimeScale(int64_t iMultiply, int64_t iDivide);
 
-	static constexpr int64_t kiMaximumTicksPerFrame = 12;  // Threshold for the server's auto-reduction
-	static constexpr int64_t kiMaximumAccumulatorTicks = 4;
 	// Largest tick a grid save may hold: the instant of every tick a loaded server reaches in its first update fits int64_t.
-	static constexpr int64_t kiMaximumSavedTick = std::numeric_limits<int64_t>::max() / kTickNanoseconds.count() - kiMaximumAccumulatorTicks;
+	static constexpr int64_t kiMaximumSavedTick = std::numeric_limits<int64_t>::max() / kTickNanoseconds.count() - game::kiMaximumAccumulatorTicks;
 
 	// Slowest slow motion (1/32). The server's per-update client packet and byte budgets span one scheduled
 	// update, which slow motion lengthens: at 1/32 an update holds ~32 honest acks and a stall too short to

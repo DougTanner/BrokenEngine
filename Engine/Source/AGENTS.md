@@ -44,6 +44,11 @@ order, frame-phase order, or phase participation changes.
   `Log/LogTypes.h` and before `Common.h`. A switch whose value differs by
   program, such as `kbProfileScreens`, is defined in each `Pch.h` before those
   includes.
+- Tuning: engine code reads each game's tuning values as `game::` constants
+  from the DataPacker-generated `Data/TuningConstants.h`
+  (`../../DataPacker/Source/AGENTS.md` `## Output Structure`) and defines no
+  default. Each program's `Pch.h` includes it immediately before
+  `Frame/Frame.h`, whose engine headers read it ahead of `Engine.h`.
 - Internals: heavy private state in a header `Engine.h` aggregates belongs
   behind a `std::unique_ptr` and a forward declaration, its definition header
   included only by the owner's TUs, because every edit to an aggregated header

@@ -391,7 +391,7 @@ static std::pair<engine::GridCoord, ScheduledStatusChange> BuildInjectedEntry(co
 		default:
 		{
 			UpdateFleetData& rData = std::get<UpdateFleetData>(scheduled.change.data);
-			rData.uiPendingFleetWantedCoordinateTicks = static_cast<uint8_t>(engine::kiTickRate);
+			rData.uiPendingFleetWantedCoordinateTicks = static_cast<uint8_t>(kiTickRate);
 			RequireEntryKey<FRAME_COLUMN(UpdateFleetData, eType)>(rEntry);
 			RequireEntryKey<FRAME_COLUMN(UpdateFleetData, iUuid)>(rEntry);
 			RequireEntryKey<FRAME_COLUMN(UpdateFleetData, fleetWantedCoordinate)>(rEntry);

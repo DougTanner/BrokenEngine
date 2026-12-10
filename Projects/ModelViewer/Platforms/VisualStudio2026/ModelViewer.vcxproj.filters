@@ -27,6 +27,7 @@
     <ClInclude Include="$(GameDataDirectory)\Shader.h"><Filter>DataFiles</Filter></ClInclude>
     <ClInclude Include="$(GameDataDirectory)\Texture.h"><Filter>DataFiles</Filter></ClInclude>
     <ClInclude Include="$(GameDataDirectory)\Raw.h"><Filter>DataFiles</Filter></ClInclude>
+    <ClInclude Include="$(GameDataDirectory)\TuningConstants.h"><Filter>DataFiles</Filter></ClInclude>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="Common"><UniqueIdentifier>{f4a55369-67e5-49df-b2af-8fb9cbd0d8e4}</UniqueIdentifier></Filter>

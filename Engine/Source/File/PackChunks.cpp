@@ -102,11 +102,13 @@ static std::filesystem::path BuildDataFilePath(const std::filesystem::path& rDat
 	return rDataDirectory / (std::string(data::kpcDataTypeNames[eDataType]) + std::string(extension));
 }
 
+static_assert(common::ExpectedIslandManifestVersion(game::kiIslandScalePermille) != common::DataHeader::kiVersion, "ExpectedIslandManifestVersion must differ from plain DataHeader::kiVersion");
+
 int64_t PackChunks::ExpectedManifestVersion(data::DataTypes eDataType)
 {
 	if (eDataType == data::kDataTypeIslands)
 	{
-		return common::ExpectedIslandManifestVersion();
+		return common::ExpectedIslandManifestVersion(game::kiIslandScalePermille);
 	}
 #if defined(BT_CLIENT)
 	if (eDataType == data::kDataTypeShader)

@@ -83,7 +83,7 @@ constexpr float ClearanceTierHullBottom(int64_t iTier)
 }
 
 // Engine startup bakes each of the tier's graphs with this clearance. Tier 1 and escort clearances exceed
-// engine::kfCellLandMarginMeters, an accepted limit: within that clearance of a cell edge, a neighbour-cell island lying
+// kfCellLandMarginMeters, an accepted limit: within that clearance of a cell edge, a neighbour-cell island lying
 // more than the margin past the edge inflates no polygon into the cell and is absent from its elevation grid, so a
 // Battleship hull there can overlap it.
 constexpr float NavigationClearanceMeters(int64_t iTier)

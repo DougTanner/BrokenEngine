@@ -539,10 +539,11 @@ static void ReadProcessedMesh(const std::filesystem::path& rIntermediatesDir, st
 	rOut.iMeshIndexCount = iIndexCount;
 	rOut.cpuMeshPositions = std::move(meshPositions);
 	rOut.cpuMeshIndices = std::move(meshIndices);
+	float fIslandScale = common::IslandScale(ExportIsland::siIslandScalePermille);
 	for (int64_t i = 0; i < iVertexCount; ++i)
 	{
-		rOut.cpuMeshPositions.at(static_cast<size_t>(i * 2))     = meshPositionsXYZ.at(static_cast<size_t>(i * 3)) * common::kfIslandScale;
-		rOut.cpuMeshPositions.at(static_cast<size_t>(i * 2 + 1)) = meshPositionsXYZ.at(static_cast<size_t>(i * 3 + 1)) * common::kfIslandScale;
+		rOut.cpuMeshPositions.at(static_cast<size_t>(i * 2))     = meshPositionsXYZ.at(static_cast<size_t>(i * 3)) * fIslandScale;
+		rOut.cpuMeshPositions.at(static_cast<size_t>(i * 2 + 1)) = meshPositionsXYZ.at(static_cast<size_t>(i * 3 + 1)) * fIslandScale;
 	}
 }
 
@@ -670,8 +671,9 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 	std::filesystem::path intermediatesDirectory = GetIslandCachePath(rInputPath);
 	std::filesystem::path textureSourceDirectory = intermediatesDirectory.parent_path();
 	std::filesystem::path diagnosticsDirectory = GetIslandDiagnosticsPath(rInputPath);
-	rOut.fWorldFootprintXMeters = baked.fWidthMeters * common::kfIslandScale;
-	rOut.fWorldFootprintYMeters = baked.fHeightMeters * common::kfIslandScale;
+	float fIslandScale = common::IslandScale(ExportIsland::siIslandScalePermille);
+	rOut.fWorldFootprintXMeters = baked.fWidthMeters * fIslandScale;
+	rOut.fWorldFootprintYMeters = baked.fHeightMeters * fIslandScale;
 	rOut.fWorldElevationMeters = baked.fElevationMeters;
 	int64_t iElevationWidth = baked.iCropWidth / kiElevationDivisor;
 	int64_t iElevationHeight = baked.iCropHeight / kiElevationDivisor;
@@ -727,7 +729,7 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 	{
 		if (rfSample > 0.0f)
 		{
-			rfSample *= common::kfIslandScale;
+			rfSample *= fIslandScale;
 		}
 	}
 

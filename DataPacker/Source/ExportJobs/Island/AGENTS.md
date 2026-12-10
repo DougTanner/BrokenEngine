@@ -115,13 +115,14 @@ build overwrites a Debug run's chunks; `PreBuildEvent` and `CustomBuildStep` in
 own the mechanics).
 
 Export multiplies the footprint, mesh XY, and elevation samples above 0 by
-`common::kfIslandScale`, so the runtime and shaders only ever see scaled
-values. The shore distance, hull, and peak are derived after that and carry the
-scale with no other step; `fWorldElevationMeters` stays baked because only a
-debug range reads it. Export must match offshore crop borders on the negated
-shore-distance (G) channel to its `-common::kfShoreSdfMaxMeters` elevation
-render-target clear (`NegateAndTaperShoreDistanceEdges` in `ExportIsland.cpp`
-owns the negation and taper mechanics;
+`common::IslandScale` of the project's `kiIslandScalePermille`
+(`../../AGENTS.md` `## Output Structure`), so the runtime and shaders only ever
+see scaled values. The shore distance, hull, and peak are derived after that
+and carry the scale with no other step; `fWorldElevationMeters` stays baked
+because only a debug range reads it. Export must match offshore crop borders
+on the negated shore-distance (G) channel to its `-common::kfShoreSdfMaxMeters`
+elevation render-target clear (`NegateAndTaperShoreDistanceEdges` in
+`ExportIsland.cpp` owns the negation and taper mechanics;
 `RenderTargetTextures::CreateTerrainTextures` owns the clear). Samples at or
 below 0 stay, so the sea floor, the underwater threshold, the masks, and the
 tracked BC textures do not change with the scale.
@@ -137,20 +138,22 @@ The publication schema owns delivered file identity rules and has its own
 version, independent of the four calculated stages; bump only the owner of
 changed bytes or contracts. The bake version covers raw Gaea output; the split
 version covers post-bake crop, split, leaf-output, or completion rules.
-`ExportIsland::kiTextureVersion` covers the BC texture encode alone, and
-`ExportIsland::kiVersion` covers the `common::IslandHeader` chunk payload and
-layout, which may also require the shared data-format version. The chunk
-fingerprint also covers a published leaf's Color and AO, which the map thumbnail
-derives from. `common::kiIslandScalePermille` joins `ExportIsland::kiVersion`
-and `engine::kiFrameBaseVersion` directly, so changing it takes no manual bump.
-A change to the island set placement picks from also takes the version bump
-`../../../../Engine/Source/Frame/AGENTS.md` `## Terrain and Navigation` owns,
-which no version here reaches. `GetBeachPassFingerprint()` joins the chunk,
-texture, and publication identities, so changing a `BeachPass.h` constant on
-published routes requires `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1` to invalidate and
-republish `BakedIsland.json`, re-encode tracked BC textures, and re-pack chunks
-without a manual version bump; landing such a change still bumps
-`Frame::kiVersion`
+`ExportIsland::kiTextureVersion` covers the BC texture encode alone, and the
+Island job version, which the `ExportIsland` constructor computes, covers the
+`common::IslandHeader` chunk payload and layout; a payload change bumps that
+constructor's `Version(...)` and may also require the shared data-format
+version. The chunk fingerprint also covers a published leaf's Color and AO,
+which the map thumbnail derives from. The project's `kiIslandScalePermille`
+joins the Island job and Islands manifest versions through
+`common::IslandBakeContractHash`, so changing it takes no manual bump here.
+`../../../../Engine/Source/Frame/AGENTS.md` `## Terrain and Navigation` owns the
+frame-version rules for the scale and for a change to the island set placement
+picks from, which no version here reaches.
+`GetBeachPassFingerprint()` joins the chunk, texture, and publication
+identities, so changing a `BeachPass.h` constant on published routes requires
+`BT_DATAPACKER_ALLOW_GAEA_EXPORT=1` to invalidate and republish
+`BakedIsland.json`, re-encode tracked BC textures, and re-pack chunks without a
+manual version bump; landing such a change still bumps `Frame::kiVersion`
 (`../../../../Projects/BrokenEngineSandbox/Source/Frame/AGENTS.md`
 `## Invariants`), while a local try does not.
 

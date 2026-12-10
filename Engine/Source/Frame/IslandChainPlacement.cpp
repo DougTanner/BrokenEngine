@@ -14,17 +14,19 @@ constexpr uint64_t kuiCurveSeedMultiplier = 0xC4CE'B9FE'1A85'EC53ui64;
 constexpr uint64_t kuiSizeSeedMultiplier = 0xA076'1D64'78BD'642Fui64;
 constexpr uint64_t kuiFillerSeedMultiplier = 0xE703'7ED1'A0B4'28DBui64;
 
-// A region's cell at anchor-relative axial (q, r) has both in [-kiRegionAnchorOffset, kiRegionSideCells - kiRegionAnchorOffset),
-// which keeps cell (0,0) inside region (0,0).
-constexpr int64_t kiRegionAnchorOffset = kiRegionSideCells / 2;
-constexpr int64_t kiRegionCellCount = kiRegionSideCells * kiRegionSideCells;
+// The world divides into rhombus regions game::kiRegionSideCells a side, each generated as a whole. A region's cell at
+// anchor-relative axial (q, r) has both in [-kiRegionAnchorOffset, kiRegionSideCells - kiRegionAnchorOffset), which
+// keeps cell (0,0) inside region (0,0).
+constexpr int64_t kiRegionAnchorOffset = game::kiRegionSideCells / 2;
+constexpr int64_t kiRegionCellCount = game::kiRegionSideCells * game::kiRegionSideCells;
 
-// Region confinement, in axial terms about the region center in the anchor cell's frame. The row spacing is the distance
-// between neighbouring lines of constant q or r.
+// Region confinement, in axial terms about the region center in the anchor cell's frame: the midpoint of the first and
+// last region cell index on each axis. The row spacing is the distance between neighbouring lines of constant q or r.
 constexpr float kfRegionPaddingMeters = 60.0f;
-constexpr XMFLOAT2 kf2RegionCenter {-0.5f * (kCellDirections.f2BasisQ.x + kCellDirections.f2BasisR.x), -0.5f * (kCellDirections.f2BasisQ.y + kCellDirections.f2BasisR.y)};
+constexpr float kfRegionCenterAxial = 0.5f * static_cast<float>(game::kiRegionSideCells - 1) - static_cast<float>(kiRegionAnchorOffset);
+constexpr XMFLOAT2 kf2RegionCenter {kfRegionCenterAxial * (kCellDirections.f2BasisQ.x + kCellDirections.f2BasisR.x), kfRegionCenterAxial * (kCellDirections.f2BasisQ.y + kCellDirections.f2BasisR.y)};
 constexpr float kfRegionRowSpacing = kCellDirections.f2BasisQ.x;
-constexpr float kfRegionAxialLimit = 0.5f * static_cast<float>(kiRegionSideCells) - kfRegionPaddingMeters / kfRegionRowSpacing;
+constexpr float kfRegionAxialLimit = 0.5f * static_cast<float>(game::kiRegionSideCells) - kfRegionPaddingMeters / kfRegionRowSpacing;
 
 // Route walks: the share of a region's cells its walks may claim, and the weight of each turn away from the heading in
 // hexagon-direction steps.
@@ -40,9 +42,9 @@ constexpr int64_t kiCurveSamplesPerSpan = 24;
 constexpr float kfRouteStepMeters = 10.0f;
 constexpr float kfTangentReachMeters = 15.0f;
 
-// Footprints and hulls carry common::kfIslandScale, so the distances measured against them carry it too.
-constexpr float kfAnchorJitterMeters = 25.0f * common::kfIslandScale;
-constexpr float kfSurroundSpacingMeters = 110.0f * common::kfIslandScale;
+// The anchor jitter and surround spacing scale with the footprints and hulls, which carry kfIslandScale.
+constexpr float kfAnchorJitterMeters = 25.0f * kfIslandScale;
+constexpr float kfSurroundSpacingMeters = 110.0f * kfIslandScale;
 
 constexpr float kfTouchGapMeters = 5.0f;
 constexpr float kfGroupGapMeters = 60.0f;
@@ -76,7 +78,7 @@ constexpr float kpfFillerGapsMeters[] = {30.0f, 0.0f};
 constexpr int64_t kiFillerAttempts = 96;
 constexpr float kfFillerMediumChance = 0.55f;
 constexpr int64_t kiFillerExtraRange = 2;
-static_assert(kfFillerInsetMeters > kfCellLandMarginMeters);
+static_assert(kfFillerInsetMeters > game::kfCellLandMarginMeters);
 
 // Filler treats the cell's listed islands as one group and itself as another.
 constexpr int64_t kiListedIslandGroup = 0;
@@ -91,7 +93,7 @@ constexpr float kfTangentRotationJitter = 0.15f;
 constexpr int64_t kiHullScratchReserve = 256;
 
 // The cell's hexagon grown by kfCellLandMarginMeters, CCW about its center.
-constexpr XMFLOAT2 kf2MarginHalfExtents = common::MakeHexDirections(kfCellApothem + kfCellLandMarginMeters).f2HalfExtents;
+constexpr XMFLOAT2 kf2MarginHalfExtents = common::MakeHexDirections(game::kfCellApothem + game::kfCellLandMarginMeters).f2HalfExtents;
 constexpr XMFLOAT2 kpf2MarginHexagon[] =
 {
 	{kf2MarginHalfExtents.x, 0.0f},
@@ -222,13 +224,13 @@ static XMFLOAT2 CellOffset(int64_t iDeltaQ, int64_t iDeltaR)
 
 static int64_t RegionCellIndex(GridCoord cell)
 {
-	return (cell.iQ + kiRegionAnchorOffset) * kiRegionSideCells + cell.iR + kiRegionAnchorOffset;
+	return (cell.iQ + kiRegionAnchorOffset) * game::kiRegionSideCells + cell.iR + kiRegionAnchorOffset;
 }
 
 static bool IsRegionCell(GridCoord cell)
 {
 	int64_t iFirst = -kiRegionAnchorOffset;
-	int64_t iEnd = kiRegionSideCells - kiRegionAnchorOffset;
+	int64_t iEnd = game::kiRegionSideCells - kiRegionAnchorOffset;
 	return cell.iQ >= iFirst && cell.iQ < iEnd && cell.iR >= iFirst && cell.iR < iEnd;
 }
 
@@ -348,9 +350,9 @@ static std::vector<std::vector<XMFLOAT2>> BuildRoutes(GridCoord region)
 	{
 		freeCells.clear();
 		freeCells.reserve(static_cast<size_t>(kiRegionCellCount));
-		for (int64_t i = -kiRegionAnchorOffset; i < kiRegionSideCells - kiRegionAnchorOffset; ++i)
+		for (int64_t i = -kiRegionAnchorOffset; i < game::kiRegionSideCells - kiRegionAnchorOffset; ++i)
 		{
-			for (int64_t j = -kiRegionAnchorOffset; j < kiRegionSideCells - kiRegionAnchorOffset; ++j)
+			for (int64_t j = -kiRegionAnchorOffset; j < game::kiRegionSideCells - kiRegionAnchorOffset; ++j)
 			{
 				GridCoord cell {.iQ = static_cast<int32_t>(i), .iR = static_cast<int32_t>(j)};
 				if (!visited.at(RegionCellIndex(cell)))
@@ -419,7 +421,7 @@ static std::vector<std::vector<XMFLOAT2>> BuildRoutes(GridCoord region)
 			continue;
 		}
 
-		float fWander = (kfMinimumWander + kfWanderRange * common::RandomUnitFloat(curveRandom)) * kfCellApothem;
+		float fWander = (kfMinimumWander + kfWanderRange * common::RandomUnitFloat(curveRandom)) * game::kfCellApothem;
 		waypoints.clear();
 		waypoints.reserve(static_cast<size_t>(std::ssize(walk)));
 		for (const auto& [i, rCell] : std::views::enumerate(std::as_const(walk)))
@@ -742,8 +744,8 @@ static void GrowRegion(GridCoord region, std::vector<IslandPlacement>& rOut)
 static int64_t RegionIndex(int64_t iAxial)
 {
 	int64_t iOffset = iAxial + kiRegionAnchorOffset;
-	int64_t iQuotient = iOffset / kiRegionSideCells;
-	return iOffset % kiRegionSideCells < 0 ? iQuotient - 1 : iQuotient;
+	int64_t iQuotient = iOffset / game::kiRegionSideCells;
+	return iOffset % game::kiRegionSideCells < 0 ? iQuotient - 1 : iQuotient;
 }
 
 // Appends each of the region's placements whose hull overlaps the cell's margin hexagon, rebased from the anchor cell's
@@ -757,7 +759,7 @@ static void ListRegionPlacements(int64_t iRegionQ, int64_t iRegionR, GridCoord c
 		GrowRegion(region, it->second);
 	}
 
-	XMFLOAT2 f2Cell = CellOffset(coordinate.iQ - iRegionQ * kiRegionSideCells, coordinate.iR - iRegionR * kiRegionSideCells);
+	XMFLOAT2 f2Cell = CellOffset(coordinate.iQ - iRegionQ * game::kiRegionSideCells, coordinate.iR - iRegionR * game::kiRegionSideCells);
 	XMFLOAT2 pf2Hexagon[std::size(kpf2MarginHexagon)] {};
 	common::ConvexHull2D hexagon = common::BuildWorldHull(kpf2MarginHexagon, f2Cell, 1.0f, 0.0f, pf2Hexagon);
 	for (const IslandPlacement& rPlacement : it->second)
@@ -816,7 +818,7 @@ static void AddFiller(GridCoord coordinate, std::vector<IslandPlacement>& rOut)
 			Role eRole = common::RandomUnitFloat(fillerRandom) < kfFillerMediumChance ? Role::kMedium : Role::kSmall;
 			common::crc_t crc = PickCrc(eRole, fillerRandom);
 			common::SinCos angle = common::DeterministicSinCos(common::Random(2.0f * DirectX::XM_PI, fillerRandom));
-			float fDistance = kfCellApothem * std::sqrt(common::RandomUnitFloat(fillerRandom));
+			float fDistance = game::kfCellApothem * std::sqrt(common::RandomUnitFloat(fillerRandom));
 			float fRotation = common::Random(2.0f * DirectX::XM_PI, fillerRandom);
 			XMFLOAT2 f2Position {fDistance * angle.fCos, fDistance * angle.fSin};
 			optionalHead = TryPlaceFiller(hulls, PoseCandidate(hulls, crc, f2Position, fRotation), fGap);
@@ -846,7 +848,7 @@ static bool IsCentred(const IslandPlacement& rPlacement)
 void GenerateIslandChain(GridCoord coordinate, std::vector<IslandPlacement>& rOut)
 {
 	rOut.clear();
-	rOut.reserve(static_cast<size_t>(kiMaximumIslandsPerCell));
+	rOut.reserve(static_cast<size_t>(game::kiMaximumIslandsPerCell));
 
 	std::vector<XMFLOAT2> scratch;
 	scratch.reserve(static_cast<size_t>(kiHullScratchReserve));
@@ -864,7 +866,7 @@ void GenerateIslandChain(GridCoord coordinate, std::vector<IslandPlacement>& rOu
 	}
 
 	std::stable_partition(rOut.begin(), rOut.end(), IsCentred);
-	ASSERT(std::ssize(rOut) <= kiMaximumIslandsPerCell);
+	ASSERT(std::ssize(rOut) <= game::kiMaximumIslandsPerCell);
 }
 
 std::span<const IslandPlacement> CentredIslands(std::span<const IslandPlacement> islands)

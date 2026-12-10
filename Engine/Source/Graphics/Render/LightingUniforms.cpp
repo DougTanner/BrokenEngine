@@ -203,9 +203,9 @@ void RenderLightingMain(int64_t iCommandBuffer)
 	float fWaterNormalWeightThree = 0.0f;
 	if (!gWaterDisableNormalTextures.Get<bool>())
 	{
-		fWaterNormalWeightOne = engine::LerpAtHeight(fCameraFraming, engine::CameraBase::kfCameraFramingDefault, engine::CameraBase::kfWaveFadeEndFraming, gLightingSampledNormalsWeightOneMinimum.mfCurrent, gLightingSampledNormalsWeightOneMaximum.mfCurrent);
-		fWaterNormalWeightTwo = engine::LerpAtHeight(fCameraFraming, engine::CameraBase::kfCameraFramingDefault, engine::CameraBase::kfWaveFadeEndFraming, gLightingSampledNormalsWeightTwoMinimum.mfCurrent, gLightingSampledNormalsWeightTwoMaximum.mfCurrent);
-		fWaterNormalWeightThree = engine::LerpAtHeight(fCameraFraming, engine::CameraBase::kfCameraFramingDefault, engine::CameraBase::kfWaveFadeEndFraming, gLightingSampledNormalsWeightThreeMinimum.mfCurrent, gLightingSampledNormalsWeightThreeMaximum.mfCurrent);
+		fWaterNormalWeightOne = engine::LerpAtHeight(fCameraFraming, game::kfCameraFramingDefault, engine::CameraBase::kfWaveFadeEndFraming, gLightingSampledNormalsWeightOneMinimum.mfCurrent, gLightingSampledNormalsWeightOneMaximum.mfCurrent);
+		fWaterNormalWeightTwo = engine::LerpAtHeight(fCameraFraming, game::kfCameraFramingDefault, engine::CameraBase::kfWaveFadeEndFraming, gLightingSampledNormalsWeightTwoMinimum.mfCurrent, gLightingSampledNormalsWeightTwoMaximum.mfCurrent);
+		fWaterNormalWeightThree = engine::LerpAtHeight(fCameraFraming, game::kfCameraFramingDefault, engine::CameraBase::kfWaveFadeEndFraming, gLightingSampledNormalsWeightThreeMinimum.mfCurrent, gLightingSampledNormalsWeightThreeMaximum.mfCurrent);
 	}
 	float fMediumAmplitudeFade = WaterMediumAmplitudeFade(fCameraFraming);
 	bool bMediumWavesActive = fMediumAmplitudeFade > 0.0f;

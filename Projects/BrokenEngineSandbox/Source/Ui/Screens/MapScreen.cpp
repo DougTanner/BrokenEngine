@@ -109,7 +109,7 @@ void MapScreen::Render()
 	float fFarthestX = std::max(std::abs(f4VisibleArea.x), std::abs(f4VisibleArea.z));
 	float fFarthestY = std::max(std::abs(f4VisibleArea.y), std::abs(f4VisibleArea.w));
 	float fFarthestDistance = std::sqrt(fFarthestX * fFarthestX + fFarthestY * fFarthestY);
-	int64_t iRadius = static_cast<int64_t>(std::ceil((fFarthestDistance + fCellReach) / (std::numbers::sqrt3_v<float> * engine::kfCellApothem)));
+	int64_t iRadius = static_cast<int64_t>(std::ceil((fFarthestDistance + fCellReach) / (std::numbers::sqrt3_v<float> * kfCellApothem)));
 
 	ImU32 uiLineColor = ImGui::ColorConvertFloat4ToU32(ImVec4(kMapCellLineColor.x, kMapCellLineColor.y, kMapCellLineColor.z, fOpacity));
 	ImU32 uiHoverFillColor = ImGui::ColorConvertFloat4ToU32(ImVec4(kMapCellLineColor.x, kMapCellLineColor.y, kMapCellLineColor.z, fOpacity * fOpacity * kfMapHoverFillAlpha));
@@ -253,7 +253,7 @@ void MapScreen::Render()
 
 		// A hexagon's width at the look-at on the settled map, so neither camera translation nor the open and close ease
 		// changes the font size.
-		float fFramingHalfHeight = engine::gpCamera->mfOverrideTarget * std::tan(0.5f * XMConvertToRadians(engine::CameraBase::kfFramingFieldOfView));
+		float fFramingHalfHeight = engine::gpCamera->mfOverrideTarget * std::tan(0.5f * XMConvertToRadians(kfFramingFieldOfView));
 		float fHexagonWidth = engine::kfCellHalfWidth * ImGui::GetIO().DisplaySize.y / fFramingHalfHeight;
 
 		ImFont* pFont = ImGui::GetFont();

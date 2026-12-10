@@ -42,34 +42,28 @@ struct GridCoord
 
 inline constexpr GridCoord kOriginCoordinate {.iQ = 0, .iR = 0};
 
-inline constexpr float kfCellApothem = 450.0f;
-inline constexpr common::HexDirections kCellDirections = common::MakeHexDirections(kfCellApothem);
+inline constexpr common::HexDirections kCellDirections = common::MakeHexDirections(game::kfCellApothem);
 
 // Half extents of the cell's bounding rectangle, which the collision and pusher grids span.
 inline constexpr float kfCellHalfWidth = kCellDirections.f2HalfExtents.x;
 inline constexpr float kfCellHalfHeight = kCellDirections.f2HalfExtents.y;
 
-// How far past its hexagon a cell lists island hulls and keeps their elevation, so a query at the edge sees the land
-// across it.
-inline constexpr float kfCellLandMarginMeters = 10.0f;
+// Half extents of the elevation grid: the bounding rectangle grown by game::kfCellLandMarginMeters, how far past its
+// hexagon a cell lists island hulls and keeps their elevation, so a query at the edge sees the land across it.
+inline constexpr float kfElevationGridHalfWidth = kfCellHalfWidth + game::kfCellLandMarginMeters;
+inline constexpr float kfElevationGridHalfHeight = kfCellHalfHeight + game::kfCellLandMarginMeters;
 
-// Half extents of the elevation grid: the bounding rectangle grown by the margin.
-inline constexpr float kfElevationGridHalfWidth = kfCellHalfWidth + kfCellLandMarginMeters;
-inline constexpr float kfElevationGridHalfHeight = kfCellHalfHeight + kfCellLandMarginMeters;
-
-// Per-cell elevation grids use 4 MiB for 1,024 × 1,024 floats spanning that rectangle, at ~1.03-unit spacing in x and
-// ~0.90-unit spacing in y. CellElevationSampler::Sample quantizes queries to these sample centers;
-// IslandTerrain::BuildElevationGrid fills the grid.
-inline constexpr int64_t kiElevationGridDimension = 1'024;
-
-inline constexpr float kfGridPitchX = 2.0f * kfElevationGridHalfWidth / static_cast<float>(kiElevationGridDimension);
-inline constexpr float kfGridPitchY = 2.0f * kfElevationGridHalfHeight / static_cast<float>(kiElevationGridDimension);
+// Per-cell elevation grids hold game::kiElevationGridDimension squared floats spanning that rectangle.
+// CellElevationSampler::Sample quantizes queries to these sample centers; IslandTerrain::BuildElevationGrid fills the
+// grid.
+inline constexpr float kfGridPitchX = 2.0f * kfElevationGridHalfWidth / static_cast<float>(game::kiElevationGridDimension);
+inline constexpr float kfGridPitchY = 2.0f * kfElevationGridHalfHeight / static_cast<float>(game::kiElevationGridDimension);
 inline constexpr float kfCellOriginX = -kfElevationGridHalfWidth;
 inline constexpr float kfCellOriginY = -kfElevationGridHalfHeight;
 
 inline constexpr bool IsInsideElevationGrid(float fGridX, float fGridY)
 {
-	return fGridX >= 0.0f && fGridX < static_cast<float>(kiElevationGridDimension) && fGridY >= 0.0f && fGridY < static_cast<float>(kiElevationGridDimension);
+	return fGridX >= 0.0f && fGridX < static_cast<float>(game::kiElevationGridDimension) && fGridY >= 0.0f && fGridY < static_cast<float>(game::kiElevationGridDimension);
 }
 
 #if defined(BT_CLIENT)
