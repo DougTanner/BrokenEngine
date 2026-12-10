@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/create-follow-up-plans",
+  "symptom": "Dispatch brief inlines root-cause code citations already held in a readable Temp/ snapshot section",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/c127c108-dad2-49f1-a720-594c77854adc",
+  "evidence": "selector: create-follow-up-plans dispatch brief Evidence field; result: file:line citations and project-layout facts copied inline though the preparation snapshot ## Unresolved decisions D1 held them; bounding: cite the snapshot section and keep only the root-cause conclusion inline (SKILL.md ## Inputs Evidence bullet)"
+}
