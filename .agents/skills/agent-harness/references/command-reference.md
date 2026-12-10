@@ -387,8 +387,7 @@ when that window must be observed or clicked.
   `z`=right, `w`=bottom. A `lattices` object holds the reported randomized patch
   blending lattices, keyed `waterNormalOneOctaveOne`, `waterNormalTwoOctaveOne`,
   `waterNormalThreeOctaveOne`, `waterColorNoiseOne`, `waterColorNoiseTwo`,
-  `foamColor`, `foamBreakup`, `foamSpawn`, `foamColorHigh`, `foamBreakupHigh`,
-  and `foamSpawnHigh`, each shaped
+  `foamColor`, and `foamBreakup`, each shaped
   `{"exponent":int,"anchor":[q,r],"remainder":[x,y]}`, mirroring the
   `PatchLatticeLayout` field comments in
   `Engine/Data/Shaders/ShaderGlobalLayout.h`. `PresentationContinuitySnapshot`

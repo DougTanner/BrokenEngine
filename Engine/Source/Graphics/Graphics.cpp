@@ -179,7 +179,6 @@ void Graphics::UpdateFrameResidency(int64_t iCommandBuffer)
 	{
 		{.eSlot = TexturePickerSlot::kWaterColorNoise, .pWrapper = &gWaterColorNoiseTexture, .crcs = TextureManager::kpNoiseTextureCrcs},
 		{.eSlot = TexturePickerSlot::kWaterDepthLut, .pWrapper = &gWaterDepthLookupTableTexture, .crcs = TextureManager::kpWaterDepthLutCrcs},
-		{.eSlot = TexturePickerSlot::kWaterFoamSpawnNoise, .pWrapper = &gWaterFoamSpawnNoiseTexture, .crcs = TextureManager::kpNoiseTextureCrcs},
 		{.eSlot = TexturePickerSlot::kWaterSkybox, .pWrapper = &gWaterSkyboxTexture, .crcs = TextureManager::kPrefilteredCubemapCrcs},
 		{.eSlot = TexturePickerSlot::kPbrIblPrefiltered, .pWrapper = &gPbrIblPrefilteredTexture, .crcs = TextureManager::kPrefilteredCubemapCrcs},
 		{.eSlot = TexturePickerSlot::kPbrIblIrradiance, .pWrapper = &gPbrIblIrradianceTexture, .crcs = TextureManager::kIrradianceCubemapCrcs},

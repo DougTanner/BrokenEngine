@@ -188,55 +188,21 @@ inline Wrapper gWaterBeachSwashFoamInlandDecayScale(1.0f, 0.1f, 1.0f); // Positi
 // Foam
 inline Wrapper gWaterFoamEnabled(true); // checkbox, not slider-mapped
 inline Wrapper gWaterFoamTextureSize(2'048i64, std::vector<int64_t> {256, 512, 1'024, 2'048, 4'096});
-inline Wrapper gWaterFoamSpawnNoiseTexture(1i64, TextureIndices(TextureManager::kiNoiseTextureCount));
-inline Wrapper gWaterFoamAltitudeBlendStart(100.0f, 0.0f, 1'200.0f);
-inline Wrapper gWaterFoamAltitudeBlendEnd(700.0f, 0.0f, 1'200.0f);
-// Camera-height fade for foam generation (independent of wave amplitudes): 0.0 at or above End (End takes precedence when Start >= End), 1.0 at or below Start.
-inline Wrapper gWaterFoamGenerationFadeStart(100.0f, 0.0f, 1'200.0f);
-inline Wrapper gWaterFoamGenerationFadeEnd(1'200.0f, 0.0f, 1'200.0f);
-
-// Foam - Low-Level
-inline Wrapper gWaterFoamLowEmissionRate(200.0f, 0.0f, 800.0f);
-inline Wrapper gWaterFoamLowJStart(0.75f, 0.7f, 0.9f);
-inline Wrapper gWaterFoamLowJFull(-2.0f, -4.0f, 0.99f);
-inline Wrapper gWaterFoamLowHalfLife(2.0f, 0.1f, 4.0f);
-inline Wrapper gWaterFoamLowTextureIndex(5i64, TextureIndices(shaders::kiWaterFoamTextureCount));
-inline Wrapper gWaterFoamLowTextureTileSize(16.0f, 1.0f, 32.0f);
-inline Wrapper gWaterFoamLowTextureStrength(1.8f, 0.0f, 2.0f);
-inline Wrapper gWaterFoamLowTexturePatchBlend(0.75f, 0.0f, 1.0f);
-inline Wrapper gWaterFoamLowEdgeSoftness(0.6f, 0.1f, 1.0f); // Positive lower bound keeps Water.frag smoothstep edges strictly ordered.
-inline Wrapper gWaterFoamLowErosionCurve(0.3f, 0.3f, 1.0f); // Positive lower bound keeps Water.frag pow(fCoverage, ...) defined at zero.
-inline Wrapper gWaterFoamLowDistanceSoften(1.009950f, 0.0f, 4.0f);
-inline Wrapper gWaterFoamLowBreakupTextureIndex(0i64, TextureIndices(shaders::kiWaterFoamBreakupTextureCount));
-inline Wrapper gWaterFoamLowBreakupTileSize(7.0f, 1.0f, 32.0f);
-inline Wrapper gWaterFoamLowBreakupAmount(0.65f, 0.0f, 1.0f);
-inline Wrapper gWaterFoamLowBreakupPatchBlend(0.7f, 0.0f, 1.0f);
-inline Wrapper gWaterFoamLowSpawnNoiseAmount(0.0f, 0.0f, 1.0f);
-inline Wrapper gWaterFoamLowSpawnNoiseTileSize(158.130615f, 1.0f, 256.0f);
-inline Wrapper gWaterFoamLowSpawnNoisePatchBlend(0.706468f, 0.0f, 1.0f);
-
-// Foam - High-Level
-inline Wrapper gWaterFoamHighEmissionRate(381.262726f, 0.0f, 800.0f);
-inline Wrapper gWaterFoamHighJStart(0.7f, 0.7f, 0.9f);
-inline Wrapper gWaterFoamHighJFull(-1.004034f, -4.0f, 0.99f);
-inline Wrapper gWaterFoamHighHalfLife(3.0167f, 0.1f, 4.0f);
-inline Wrapper gWaterFoamHighTextureIndex(1i64, TextureIndices(shaders::kiWaterFoamTextureCount));
-inline Wrapper gWaterFoamHighTextureTileSize(65.55806f, 1.0f, 256.0f);
-inline Wrapper gWaterFoamHighTextureStrength(0.248473f, 0.0f, 2.0f);
-inline Wrapper gWaterFoamHighTexturePatchBlend(0.554481f, 0.0f, 1.0f);
-inline Wrapper gWaterFoamHighEdgeSoftness(0.51334f, 0.1f, 1.0f); // Positive lower bound keeps Water.frag smoothstep edges strictly ordered.
-inline Wrapper gWaterFoamHighErosionCurve(0.3f, 0.3f, 1.0f); // Positive lower bound keeps Water.frag pow(fCoverage, ...) defined at zero.
-inline Wrapper gWaterFoamHighDistanceSoften(1.00995f, 0.0f, 4.0f);
-inline Wrapper gWaterFoamHighBreakupTextureIndex(0i64, TextureIndices(shaders::kiWaterFoamBreakupTextureCount));
-inline Wrapper gWaterFoamHighBreakupTileSize(129.637482f, 1.0f, 256.0f);
-inline Wrapper gWaterFoamHighBreakupAmount(0.575662f, 0.0f, 1.0f);
-inline Wrapper gWaterFoamHighBreakupPatchBlend(0.619552f, 0.0f, 1.0f);
-inline Wrapper gWaterFoamHighSpawnNoiseAmount(0.0f, 0.0f, 1.0f);
-inline Wrapper gWaterFoamHighSpawnNoiseTileSize(122.295586f, 1.0f, 256.0f);
-inline Wrapper gWaterFoamHighSpawnNoisePatchBlend(0.697303f, 0.0f, 1.0f);
-inline Wrapper gWaterFoamHighStreakStrength(0.226069f, 0.0f, 1.0f);
-inline Wrapper gWaterFoamHighStreakStretch(5.766802f, 1.0f, 12.0f); // >= 1.0 prevents division by zero in along-wind UV scaling.
-inline Wrapper gWaterFoamHighStreakBreakup(0.632383f, 0.0f, 1.0f);
+inline Wrapper gWaterFoamEmissionRate(200.0f, 0.0f, 800.0f);
+inline Wrapper gWaterFoamJStart(0.75f, 0.7f, 0.9f); // Upper bound below 1 keeps neutral dry-land J at zero foam source.
+inline Wrapper gWaterFoamJFull(-2.0f, -4.0f, 0.99f);
+inline Wrapper gWaterFoamHalfLife(2.0f, 0.1f, 4.0f);
+inline Wrapper gWaterFoamTextureIndex(5i64, TextureIndices(shaders::kiWaterFoamTextureCount));
+inline Wrapper gWaterFoamTextureTileSize(16.0f, 1.0f, 32.0f);
+inline Wrapper gWaterFoamTextureStrength(1.8f, 0.0f, 2.0f);
+inline Wrapper gWaterFoamTexturePatchBlend(0.75f, 0.0f, 1.0f);
+inline Wrapper gWaterFoamEdgeSoftness(0.6f, 0.1f, 1.0f); // Positive lower bound keeps Water.frag smoothstep edges strictly ordered.
+inline Wrapper gWaterFoamErosionCurve(0.3f, 0.3f, 1.0f); // Positive lower bound keeps Water.frag pow(fCoverage, ...) defined at zero.
+inline Wrapper gWaterFoamDistanceSoften(1.009950f, 0.0f, 4.0f);
+inline Wrapper gWaterFoamBreakupTextureIndex(0i64, TextureIndices(shaders::kiWaterFoamBreakupTextureCount));
+inline Wrapper gWaterFoamBreakupTileSize(7.0f, 1.0f, 32.0f);
+inline Wrapper gWaterFoamBreakupAmount(0.65f, 0.0f, 1.0f);
+inline Wrapper gWaterFoamBreakupPatchBlend(0.7f, 0.0f, 1.0f);
 
 // Break Repetition
 inline Wrapper gPatchWeightThreshold(0.5f, 0.0f, 1.0f); // MakePatchTriangle caps the subtracted threshold below the largest normalized cube, so the excess sum stays positive.
@@ -246,7 +212,6 @@ inline Wrapper gWaterNormalPatchBlendThreeEnabled(false);
 inline Wrapper gWaterColorNoisePatchBlendEnabled(false);
 inline Wrapper gWaterFoamTexturePatchBlendEnabled(true);
 inline Wrapper gWaterFoamBreakupPatchBlendEnabled(true);
-inline Wrapper gWaterFoamSpawnNoisePatchBlendEnabled(false);
 inline Wrapper gWaterNormalExtraSamplePatchBlendEnabled(false);
 
 } // namespace engine

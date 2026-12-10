@@ -170,28 +170,3 @@ vec3 WaterNormalGradPatched(sampler2D normalSampler, vec2 f2Uv, vec2 f2Dx, vec2 
 
 	return mix(DecodeWaterNormal(textureGrad(normalSampler, fract(f2Uv), f2Dx, f2Dy).rg), f3Blend, fStrength);
 }
-
-// TextureGradPatched at a fixed level of detail, for compute reads through a mirrored sampler (no wrap).
-vec4 TextureLodPatched(GlobalLayout globalLayout, sampler2D textureSampler, vec2 f2Uv, float fLod, PatchLatticeLayout lattice, vec2 f2LatticePosition, float fStrength)
-{
-	if (fStrength <= 0.0f)
-	{
-		return textureLod(textureSampler, f2Uv, fLod);
-	}
-
-	PatchTriangle patchTriangle = MakePatchTriangle(globalLayout, lattice, f2LatticePosition);
-	vec4 f4Blend = vec4(0.0f);
-	for (int i = 0; i < 3; ++i)
-	{
-		if (patchTriangle.f3Weights[i] > 0.0f)
-		{
-			f4Blend += patchTriangle.f3Weights[i] * textureLod(textureSampler, f2Uv + patchTriangle.pf2Offsets[i], fLod);
-		}
-	}
-	if (fStrength >= 1.0f)
-	{
-		return f4Blend;
-	}
-
-	return mix(textureLod(textureSampler, f2Uv, fLod), f4Blend, fStrength);
-}

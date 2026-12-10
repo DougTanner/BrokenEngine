@@ -228,8 +228,8 @@ void main()
 	float fD = 0.0f;
 	float fG = 0.0f;
 	float fE = 0.0f;
-	// Foam compression uses CPU-precomputed steepness * wavenumber * raw amplitude from pf4LowWavesOne.w
-	// plus surf-zone beach compression from the centre beach evaluation.
+	// Foam compression uses CPU-precomputed steepness * wavenumber * Nyquist-filtered amplitude from pf4LowWavesOne.w
+	// plus surf-zone beach compression from EvaluateBeachDisplacement at f2Texcoord.
 	bool bComputeFoam = globalLayout.water.iWaterFoamEnabled != 0 && globalLayout.water.fWaterFoamEmissionRate > 0.0f;
 	float fFoamA = 0.0f;
 	float fFoamB = 0.0f;
@@ -282,8 +282,7 @@ void main()
 		{
 			float fOmega = mainLayout.pf4LowWavesTwo[i].x;
 			float fAmplitude = mainLayout.pf4LowWavesTwo[i].y;
-			bool bVisualWave = bLowVisual && fAmplitude > 0.0f;
-			if (!bLowFoam && !bVisualWave)
+			if (fAmplitude <= 0.0f)
 			{
 				continue;
 			}
@@ -303,7 +302,7 @@ void main()
 				fBandFoamD += fFoamQWASin * f2Direction.y * f2Direction.y;
 			}
 
-			if (bVisualWave)
+			if (bLowVisual)
 			{
 				float fCos = cos(fRadians);
 				float fVisualAmplitude = fLowVisualWeight * fAmplitude;

@@ -271,12 +271,8 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 	}
 	gPresentationContinuity.pWaterColorNoiseLattices[0] = PopulatePatchLattice(rGlobalLayout.water.pWaterColorNoisePatchLattices[0], static_cast<double>(gWaterColorNoiseMultiplierOne.mfCurrent) * fNoiseFrequency, uiSeed++);
 	gPresentationContinuity.pWaterColorNoiseLattices[1] = PopulatePatchLattice(rGlobalLayout.water.pWaterColorNoisePatchLattices[1], static_cast<double>(gWaterColorNoiseMultiplierTwo.mfCurrent) * fNoiseFrequency, uiSeed++);
-	float fFoamAltitudeBlend = ComputeWaterFoamAltitudeBlend(engine::gpCamera->RenderFraming());
-	rGlobalLayout.water.fWaterFoamAltitudeBlend = fFoamAltitudeBlend;
 	bool bFoamVisible = gWaterFoamEnabled.Get<bool>() && !gbGraphicsPinned;
-	float fLowFoamTextureStrength = bFoamVisible ? gWaterFoamLowTextureStrength.mfCurrent : 0.0f;
-	float fHighFoamTextureStrength = bFoamVisible ? gWaterFoamHighTextureStrength.mfCurrent : 0.0f;
-	rGlobalLayout.water.fWaterFoamTextureStrength = bFoamVisible ? std::lerp(fLowFoamTextureStrength, fHighFoamTextureStrength, fFoamAltitudeBlend) : 0.0f;
+	rGlobalLayout.water.fWaterFoamTextureStrength = bFoamVisible ? gWaterFoamTextureStrength.mfCurrent : 0.0f;
 	if (WaterFoamActive())
 	{
 		auto ReduceFoamOrigin = [&](float fTileSize, shaders::vec2& rf2ReducedOrigin)
@@ -286,80 +282,24 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 			rf2ReducedOrigin.y = static_cast<float>(std::fmod(static_cast<double>(fInverseTileSize) * fCameraY, 2.0));
 			return fInverseTileSize;
 		};
-		float fStreakStrength = gWaterFoamHighStreakStrength.mfCurrent;
-		float fStreakStretch = gWaterFoamHighStreakStretch.mfCurrent;
-		double fStreakCosine = 1.0;
-		double fStreakSine = 0.0;
-		if (fStreakStrength > 0.0f)
-		{
-			float fWindDegrees = std::fmod(gWaterMediumWindDirectionDegrees.mfCurrent, 360.0f);
-			float fWindRadians = XMConvertToRadians(fWindDegrees);
-			fStreakCosine = static_cast<double>(std::cos(fWindRadians));
-			fStreakSine = static_cast<double>(std::sin(fWindRadians));
-		}
-		double fEffectiveStreakStretch = static_cast<double>(std::lerp(1.0f, fStreakStretch, fStreakStrength));
-		auto PopulateRotatedFoamBasis = [&](double fAlongScale, double fCrossScale, shaders::vec2& rf2RowU, shaders::vec2& rf2RowV, shaders::vec2& rf2ReducedOrigin)
-		{
-			float fRowUx = static_cast<float>(fStreakCosine * fAlongScale);
-			float fRowUy = static_cast<float>(fStreakSine * fAlongScale);
-			float fRowVx = static_cast<float>(-fStreakSine * fCrossScale);
-			float fRowVy = static_cast<float>(fStreakCosine * fCrossScale);
-			rf2RowU.x = fRowUx;
-			rf2RowU.y = fRowUy;
-			rf2RowV.x = fRowVx;
-			rf2RowV.y = fRowVy;
-			rf2ReducedOrigin.x = static_cast<float>(std::fmod(static_cast<double>(fRowUx) * fCameraX + static_cast<double>(fRowUy) * fCameraY, 2.0));
-			rf2ReducedOrigin.y = static_cast<float>(std::fmod(static_cast<double>(fRowVx) * fCameraX + static_cast<double>(fRowVy) * fCameraY, 2.0));
-		};
 
-		float fLowTextureInverseTileSize = ReduceFoamOrigin(gWaterFoamLowTextureTileSize.mfCurrent, rGlobalLayout.water.f2WaterFoamLowReducedTextureOrigin);
-		rGlobalLayout.water.fWaterFoamLowTextureInverseTileSize = fLowTextureInverseTileSize;
-		rGlobalLayout.water.fWaterFoamLowTextureStrength = fLowFoamTextureStrength;
-		rGlobalLayout.water.fWaterFoamLowEdgeSoftness = gWaterFoamLowEdgeSoftness.mfCurrent;
-		rGlobalLayout.water.fWaterFoamLowErosionCurve = gWaterFoamLowErosionCurve.mfCurrent;
-		rGlobalLayout.water.fWaterFoamLowDistanceSoften = gWaterFoamLowDistanceSoften.mfCurrent;
-		float fLowBreakupInverseTileSize = ReduceFoamOrigin(gWaterFoamLowBreakupTileSize.mfCurrent, rGlobalLayout.water.f2WaterFoamLowBreakupReducedTextureOrigin);
-		rGlobalLayout.water.fWaterFoamLowBreakupInverseTileSize = fLowBreakupInverseTileSize;
-		rGlobalLayout.water.fWaterFoamLowBreakupAmount = gWaterFoamLowBreakupAmount.mfCurrent;
-		rGlobalLayout.water.uiWaterFoamLowTextureIndex = static_cast<uint32_t>(gWaterFoamLowTextureIndex.GetIndex());
-		rGlobalLayout.water.uiWaterFoamLowBreakupTextureIndex = static_cast<uint32_t>(gWaterFoamLowBreakupTextureIndex.GetIndex());
-
-		double fHighTextureInverseTileSize = 1.0 / static_cast<double>(gWaterFoamHighTextureTileSize.mfCurrent);
-		PopulateRotatedFoamBasis(fHighTextureInverseTileSize / fEffectiveStreakStretch, fHighTextureInverseTileSize, rGlobalLayout.water.f2WaterFoamHighTextureUvRowU, rGlobalLayout.water.f2WaterFoamHighTextureUvRowV, rGlobalLayout.water.f2WaterFoamHighReducedTextureOrigin);
-		rGlobalLayout.water.fWaterFoamHighTextureStrength = fHighFoamTextureStrength;
-		rGlobalLayout.water.fWaterFoamHighEdgeSoftness = gWaterFoamHighEdgeSoftness.mfCurrent;
-		rGlobalLayout.water.fWaterFoamHighErosionCurve = gWaterFoamHighErosionCurve.mfCurrent;
-		rGlobalLayout.water.fWaterFoamHighDistanceSoften = gWaterFoamHighDistanceSoften.mfCurrent;
-		double fHighBreakupInverseTileSize = 1.0 / static_cast<double>(gWaterFoamHighBreakupTileSize.mfCurrent);
-		double fHighBreakupCrossStretch = static_cast<double>(std::lerp(1.0f, fStreakStretch, fStreakStrength * gWaterFoamHighStreakBreakup.mfCurrent));
-		PopulateRotatedFoamBasis(fHighBreakupInverseTileSize, fHighBreakupInverseTileSize * fHighBreakupCrossStretch, rGlobalLayout.water.f2WaterFoamHighBreakupUvRowU, rGlobalLayout.water.f2WaterFoamHighBreakupUvRowV, rGlobalLayout.water.f2WaterFoamHighBreakupReducedTextureOrigin);
-		rGlobalLayout.water.fWaterFoamHighBreakupAmount = gWaterFoamHighBreakupAmount.mfCurrent;
-		rGlobalLayout.water.uiWaterFoamHighTextureIndex = static_cast<uint32_t>(gWaterFoamHighTextureIndex.GetIndex());
-		rGlobalLayout.water.uiWaterFoamHighBreakupTextureIndex = static_cast<uint32_t>(gWaterFoamHighBreakupTextureIndex.GetIndex());
+		float fTextureInverseTileSize = ReduceFoamOrigin(gWaterFoamTextureTileSize.mfCurrent, rGlobalLayout.water.f2WaterFoamReducedTextureOrigin);
+		rGlobalLayout.water.fWaterFoamTextureInverseTileSize = fTextureInverseTileSize;
+		rGlobalLayout.water.fWaterFoamEdgeSoftness = gWaterFoamEdgeSoftness.mfCurrent;
+		rGlobalLayout.water.fWaterFoamErosionCurve = gWaterFoamErosionCurve.mfCurrent;
+		rGlobalLayout.water.fWaterFoamDistanceSoften = gWaterFoamDistanceSoften.mfCurrent;
+		float fBreakupInverseTileSize = ReduceFoamOrigin(gWaterFoamBreakupTileSize.mfCurrent, rGlobalLayout.water.f2WaterFoamBreakupReducedTextureOrigin);
+		rGlobalLayout.water.fWaterFoamBreakupInverseTileSize = fBreakupInverseTileSize;
+		rGlobalLayout.water.fWaterFoamBreakupAmount = gWaterFoamBreakupAmount.mfCurrent;
+		rGlobalLayout.water.uiWaterFoamTextureIndex = static_cast<uint32_t>(gWaterFoamTextureIndex.GetIndex());
+		rGlobalLayout.water.uiWaterFoamBreakupTextureIndex = static_cast<uint32_t>(gWaterFoamBreakupTextureIndex.GetIndex());
 
 		bool bTexturePatchBlendEnabled = bBreakRepetition && gWaterFoamTexturePatchBlendEnabled.Get<bool>();
 		bool bBreakupPatchBlendEnabled = bBreakRepetition && gWaterFoamBreakupPatchBlendEnabled.Get<bool>();
-		rGlobalLayout.water.fWaterFoamLowTexturePatchBlend = bTexturePatchBlendEnabled ? gWaterFoamLowTexturePatchBlend.mfCurrent : 0.0f;
-		rGlobalLayout.water.fWaterFoamLowBreakupPatchBlend = bBreakupPatchBlendEnabled ? gWaterFoamLowBreakupPatchBlend.mfCurrent : 0.0f;
-		rGlobalLayout.water.fWaterFoamHighTexturePatchBlend = bTexturePatchBlendEnabled ? gWaterFoamHighTexturePatchBlend.mfCurrent : 0.0f;
-		rGlobalLayout.water.fWaterFoamHighBreakupPatchBlend = bBreakupPatchBlendEnabled ? gWaterFoamHighBreakupPatchBlend.mfCurrent : 0.0f;
-		gPresentationContinuity.waterFoamTextureLattice = PopulatePatchLattice(rGlobalLayout.water.waterFoamLowTexturePatchLattice, static_cast<double>(fLowTextureInverseTileSize), uiSeed++);
-		gPresentationContinuity.waterFoamBreakupLattice = PopulatePatchLattice(rGlobalLayout.water.waterFoamLowBreakupPatchLattice, static_cast<double>(fLowBreakupInverseTileSize), uiSeed++);
-		// Keep the low spawn-noise seed ahead of the high-altitude material lattices.
-		uint32_t uiLowSpawnNoiseSeed = uiSeed++;
-		gPresentationContinuity.waterFoamHighTextureLattice = PopulatePatchLattice(rGlobalLayout.water.waterFoamHighTexturePatchLattice, fHighTextureInverseTileSize, uiSeed++);
-		gPresentationContinuity.waterFoamHighBreakupLattice = PopulatePatchLattice(rGlobalLayout.water.waterFoamHighBreakupPatchLattice, fHighBreakupInverseTileSize, uiSeed++);
-
-		bool bSpawnNoisePatchBlendEnabled = bBreakRepetition && gWaterFoamSpawnNoisePatchBlendEnabled.Get<bool>();
-		float fLowSpawnNoiseInverseTileSize = ReduceFoamOrigin(gWaterFoamLowSpawnNoiseTileSize.mfCurrent, rGlobalLayout.water.f2WaterFoamLowSpawnNoiseReducedOrigin);
-		rGlobalLayout.water.fWaterFoamLowSpawnNoiseInverseTileSize = fLowSpawnNoiseInverseTileSize;
-		rGlobalLayout.water.fWaterFoamLowSpawnNoisePatchBlend = bSpawnNoisePatchBlendEnabled ? gWaterFoamLowSpawnNoisePatchBlend.mfCurrent : 0.0f;
-		gPresentationContinuity.waterFoamSpawnNoiseLattice = PopulatePatchLattice(rGlobalLayout.water.waterFoamLowSpawnNoisePatchLattice, static_cast<double>(fLowSpawnNoiseInverseTileSize), uiLowSpawnNoiseSeed);
-
-		double fHighSpawnNoiseInverseTileSize = 1.0 / static_cast<double>(gWaterFoamHighSpawnNoiseTileSize.mfCurrent);
-		PopulateRotatedFoamBasis(fHighSpawnNoiseInverseTileSize / fEffectiveStreakStretch, fHighSpawnNoiseInverseTileSize, rGlobalLayout.water.f2WaterFoamHighSpawnNoiseUvRowU, rGlobalLayout.water.f2WaterFoamHighSpawnNoiseUvRowV, rGlobalLayout.water.f2WaterFoamHighSpawnNoiseReducedOrigin);
-		rGlobalLayout.water.fWaterFoamHighSpawnNoisePatchBlend = bSpawnNoisePatchBlendEnabled ? gWaterFoamHighSpawnNoisePatchBlend.mfCurrent : 0.0f;
-		gPresentationContinuity.waterFoamHighSpawnNoiseLattice = PopulatePatchLattice(rGlobalLayout.water.waterFoamHighSpawnNoisePatchLattice, fHighSpawnNoiseInverseTileSize, uiSeed++);
+		rGlobalLayout.water.fWaterFoamTexturePatchBlend = bTexturePatchBlendEnabled ? gWaterFoamTexturePatchBlend.mfCurrent : 0.0f;
+		rGlobalLayout.water.fWaterFoamBreakupPatchBlend = bBreakupPatchBlendEnabled ? gWaterFoamBreakupPatchBlend.mfCurrent : 0.0f;
+		gPresentationContinuity.waterFoamTextureLattice = PopulatePatchLattice(rGlobalLayout.water.waterFoamTexturePatchLattice, static_cast<double>(fTextureInverseTileSize), uiSeed++);
+		gPresentationContinuity.waterFoamBreakupLattice = PopulatePatchLattice(rGlobalLayout.water.waterFoamBreakupPatchLattice, static_cast<double>(fBreakupInverseTileSize), uiSeed++);
 	}
 	++gPresentationContinuity.iPublishedFrames;
 }

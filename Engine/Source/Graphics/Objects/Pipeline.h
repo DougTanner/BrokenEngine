@@ -51,7 +51,6 @@ enum class TexturePickerSlot : int64_t
 	kNone = -1,
 	kWaterColorNoise,
 	kWaterDepthLut,
-	kWaterFoamSpawnNoise,
 	kWaterSkybox,
 	kPbrIblPrefiltered,
 	kPbrIblIrradiance,

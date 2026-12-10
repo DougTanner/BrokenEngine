@@ -363,7 +363,7 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 	gpPipelineManager->mpPipelines[kPipelineWaterFoam].Create(
 	{
 		.name = "WaterFoam",
-		.flags = {PipelineFlags::kCompute, PipelineFlags::kUpdateAfterBind},
+		.flags = {PipelineFlags::kCompute},
 		.ppShaders = {&gpPipelineManager->mShaders.at(data::kShadersWaterWaterFoamcompCrc)},
 		.descriptorInfos =
 		{
@@ -373,7 +373,6 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 			{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterDisplacementNormalTexture},
 			{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterFoamHistoryTexture},
 			{.flags = DescriptorFlags::kStorageImages, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterFoamCurrentTexture},
-			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iExplicitBinding = shaders::kiWaterFoamBindingSpawnNoise, .textureCrc = TextureManager::kpNoiseTextureCrcs[gWaterFoamSpawnNoiseTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterFoamSpawnNoise},
 		},
 	});
 

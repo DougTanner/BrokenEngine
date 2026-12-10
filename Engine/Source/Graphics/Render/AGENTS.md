@@ -156,11 +156,10 @@ may feed simulation state.
   `WaterBeach.h` adds each shader sample's cell-local position.
 - Rotate normal-map camera origins into the shader's pattern space before
   reduction, and preserve integral shader-side wrap multipliers.
-  `ReduceFoamOrigin` and `PopulateRotatedFoamBasis` (`WaterUniforms.cpp`) own
-  the low- and high-level foam material and spawn-noise UV basis and origin
-  reductions. These CPU reductions are the precision owner for distant-world
-  water sampling; each origin reduction must use the exact published float
-  components (size, frequency, inverse tile size, or basis-row entries), or the
+  `ReduceFoamOrigin` (`WaterUniforms.cpp`) alone owns the foam material UV
+  origin reductions. These CPU reductions are the precision owner for
+  distant-world water sampling; each origin reduction must use the exact
+  published float components (size, frequency, or inverse tile size), or the
   pattern drifts as the camera moves.
 - Every retained world rectangle is expressed in the camera cell's frame and
   carries it through `RetainedAreaBasis` (`Render.h`), whose comment lists
@@ -187,15 +186,10 @@ may feed simulation state.
   last reset, and toggling `gWaterDisableBeachWaves` on after an advancing frame
   could have emitted beach surf foam clear the shared history (including
   retained open-ocean coverage) with zero delta; ordinary zoom and LOD changes
-  reproject it. Both `PopulateWaterReducedUv` and `PopulateWaterFoam` resolve
-  the altitude blend from `RenderFraming()` via `ComputeWaterFoamAltitudeBlend`:
-  `PopulateWaterReducedUv` still publishes `fWaterFoamAltitudeBlend` and
+  reproject it. `PopulateWaterReducedUv` still publishes
   `fWaterFoamTextureStrength` (`ShaderWaterLayout.h`) while retained foam is
-  inactive, and `PopulateWaterFoam` folds the active simulation parameters and
-  spawn-noise weights (`fWaterFoamLowSpawnNoiseWeight`,
-  `fWaterFoamHighSpawnNoiseWeight` in `ShaderWaterLayout.h`). Spawn tuning
-  affects new emission without resetting retained coverage. Threshold resolution
-  preserves a positive J range.
+  inactive, and `PopulateWaterFoam` folds the active simulation parameters.
+  Threshold resolution preserves a positive J range.
 - Each frame that publishes also copies the values
   `PresentationContinuitySnapshot` (`Render.h`) lists into the
   `gPresentationContinuity` snapshot, which only the agent probe reads

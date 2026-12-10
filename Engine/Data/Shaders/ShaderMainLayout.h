@@ -32,10 +32,11 @@ struct MainLayout
 	int32_t iWaterActiveQuadX INIT;
 	int32_t iWaterActiveQuadY INIT;
 	// Framing amplitude-fade scales for visual displacement/normals in WaterDisplacement.comp and Water.frag; zeroed
-	// when a band has no visual contribution (disabled, Low quality, full framing fade, zero slope, or full
-	// Nyquist attenuation) so Water.vert and Water.frag gate their fetches on them. pf4LowWavesTwo.y carries mesh-quad
-	// Nyquist-filtered visual amplitudes; pf4LowWavesOne.z caches raw base amplitudes on the CPU; pf4LowWavesOne.w
-	// carries the CPU-precomputed foam compression coefficient (steepness * wavenumber * raw amplitude).
+	// when a band has no visual contribution (disabled, Low quality, full framing fade, zero slope, or full Nyquist
+	// attenuation) so Water.vert gates its displacement fetch on all three scales and Water.frag gates its per-pixel FFT
+	// normal reconstruction on the medium scale. pf4LowWavesTwo.y carries mesh-quad Nyquist-filtered visual amplitudes;
+	// pf4LowWavesOne.z caches raw base amplitudes on the CPU; pf4LowWavesOne.w carries the CPU-precomputed foam
+	// compression coefficient (steepness * wavenumber * Nyquist-filtered amplitude).
 	float fWaterLowAmplitudeScale INIT;
 	float fWaterMediumAmplitudeScale INIT;
 	float fWaterBeachAmplitudeScale INIT; // Framing/quality/Nyquist amplitude scale for beach displacement (WaterDisplacement.comp, Water.vert)

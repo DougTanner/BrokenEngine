@@ -236,12 +236,8 @@ struct PresentationContinuitySnapshot
 	RetainedAreaReport smoke {};
 	LatticeReport pWaterNormalLattices[std::extent_v<decltype(shaders::WaterLayout::pWaterNormalPatchLattices)>] {}; // In WaterLayout order
 	LatticeReport pWaterColorNoiseLattices[std::extent_v<decltype(shaders::WaterLayout::pWaterColorNoisePatchLattices)>] {};
-	LatticeReport waterFoamTextureLattice {}; // The six foam lattices refresh only while retained foam is active; hold otherwise
+	LatticeReport waterFoamTextureLattice {}; // The two foam lattices refresh only while retained foam is active; hold otherwise
 	LatticeReport waterFoamBreakupLattice {};
-	LatticeReport waterFoamSpawnNoiseLattice {};
-	LatticeReport waterFoamHighTextureLattice {};
-	LatticeReport waterFoamHighBreakupLattice {};
-	LatticeReport waterFoamHighSpawnNoiseLattice {};
 	BeachContinuityReport beach {};
 };
 

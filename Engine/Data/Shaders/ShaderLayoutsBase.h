@@ -137,7 +137,6 @@ CONSTEXPR int kiFlipbookRenderBindingElevation = 4;
 CONSTEXPR int kiFlipbookRenderBindingTextures = 5;
 CONSTEXPR int kiExplosionFlipbookCount = 5;
 CONSTEXPR int kiVisibleLightBindingElevation = 5;
-CONSTEXPR int kiWaterFoamBindingSpawnNoise = 6;
 CONSTEXPR int kiWaterBindingDisplacement = 13;
 CONSTEXPR int kiWaterBindingDisplacementNormal = 14;
 CONSTEXPR int kiWaterBindingFoam = 15;

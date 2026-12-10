@@ -12,10 +12,9 @@ namespace engine
 // Staging avoids slow reads from write-combined uniform memory. Band tunable changes rebuild direction,
 // wavenumber, CPU-only angular rate, raw amplitude in pf4WavesOne[i].z, and phase offset. Each populated
 // band updates reduced phase, Nyquist-filtered amplitude in pf4WavesTwo[i].y, and the foam compression
-// coefficient (steepness * wavenumber * raw amplitude) in pf4WavesOne[i].w per frame. WaterDisplacement.comp
-// reads the copied mainLayout.pf4LowWavesOne[i].w for foam compression, and PopulateWaterFoam fades
-// fWaterFoamEmissionRate with camera height. Both arrays match shader capacity, and each copies to MainLayout
-// in one memcpy that relies on matching XMFLOAT4 and shaders::vec4 element layouts.
+// coefficient (steepness * wavenumber * Nyquist-filtered amplitude) in pf4WavesOne[i].w per frame. WaterDisplacement.comp
+// reads the copied mainLayout.pf4LowWavesOne[i].w for foam compression. Both arrays match shader capacity, and
+// each copies to MainLayout in one memcpy that relies on matching XMFLOAT4 and shaders::vec4 element layouts.
 struct GerstnerWaveBandStaging
 {
 	XMFLOAT4 pf4WavesOne[256] {};
@@ -96,7 +95,7 @@ static void PopulateGerstnerBand(const WaveBandTunables& rTunables, shaders::Mai
 		float fAliasWeight = fAlias * fAlias * (3.0f - 2.0f * fAlias);
 		fAliasWeightSum += fAliasWeight;
 		sLowWaveStaging.pf4WavesTwo[i].y = sLowWaveStaging.pf4WavesOne[i].z * fAliasWeight;
-		sLowWaveStaging.pf4WavesOne[i].w = fSteepness * sLowWaveStaging.pf4WavesTwo[i].x * sLowWaveStaging.pf4WavesOne[i].z;
+		sLowWaveStaging.pf4WavesOne[i].w = fSteepness * sLowWaveStaging.pf4WavesTwo[i].x * sLowWaveStaging.pf4WavesTwo[i].y;
 		double fDirectionX = static_cast<double>(sLowWaveStaging.pf4WavesOne[i].x);
 		double fDirectionY = static_cast<double>(sLowWaveStaging.pf4WavesOne[i].y);
 		double fWavenumber = static_cast<double>(sLowWaveStaging.pf4WavesTwo[i].x);
@@ -105,7 +104,7 @@ static void PopulateGerstnerBand(const WaveBandTunables& rTunables, shaders::Mai
 		sLowWaveStaging.pf4WavesTwo[i].w = static_cast<float>(std::fmod((fDirectionX * fWaveCameraX + fDirectionY * fWaveCameraY) * fWavenumber + fPhaseOffset - fRate * fTimeScale * fWaveTime, kfWaveTwoPi));
 	}
 
-	if (fAliasWeightSum <= 0.0f && !bKeepUnfadedForFoam)
+	if (fAliasWeightSum <= 0.0f)
 	{
 		rMainLayout.iWaterLowCount = 0;
 		rMainLayout.fWaterLowAmplitudeScale = 0.0f;
@@ -115,12 +114,12 @@ static void PopulateGerstnerBand(const WaveBandTunables& rTunables, shaders::Mai
 	std::memcpy(rMainLayout.pf4LowWavesOne, sLowWaveStaging.pf4WavesOne, static_cast<size_t>(iCount) * sizeof(rMainLayout.pf4LowWavesOne[0]));
 	std::memcpy(rMainLayout.pf4LowWavesTwo, sLowWaveStaging.pf4WavesTwo, static_cast<size_t>(iCount) * sizeof(rMainLayout.pf4LowWavesTwo[0]));
 	rMainLayout.iWaterLowCount = static_cast<int32_t>(iCount);
-	rMainLayout.fWaterLowAmplitudeScale = fAliasWeightSum > 0.0f && rTunables.fSlope > 0.0f ? fAmplitudeScale : 0.0f;
+	rMainLayout.fWaterLowAmplitudeScale = rTunables.fSlope > 0.0f ? fAmplitudeScale : 0.0f;
 }
 
 // Wave phase reduction uses the same elapsed time as RenderFrameGlobal. PopulateGerstnerBand publishes a zero
-// count when framing fully fades the low band (or every visual wave aliases out) and foam generation is inactive
-// or faded out, so WaterDisplacement.comp skips that band's Gerstner loop.
+// count when every wave aliases out, or framing fully fades the low band while foam generation is inactive, so
+// WaterDisplacement.comp skips that band's Gerstner loop.
 static void PopulateWaves(int64_t iCommandBuffer, shaders::MainLayout& rMainLayout, double fCurrentTime, GraphicsQualityLevel eWaterLevel, int64_t iActiveQuadX, int64_t iActiveQuadY)
 {
 	if (eWaterLevel == GraphicsQualityLevel::kLow)
@@ -173,7 +172,7 @@ static void PopulateWaves(int64_t iCommandBuffer, shaders::MainLayout& rMainLayo
 	float fLowAmplitudeScale = std::clamp((fLowFadeEnd - fCameraFraming) / std::max(fLowFadeEnd - fLowFadeStart, 1.0e-3f), 0.0f, 1.0f);
 	float fMediumAmplitudeScale = WaterMediumAmplitudeFade(fCameraFraming);
 
-	bool bKeepUnfadedForFoam = WaterFoamActive() && ComputeWaterFoamEmissionRate(fCameraFraming) > 0.0f;
+	bool bKeepUnfadedForFoam = WaterFoamActive() && gWaterFoamEmissionRate.mfCurrent > 0.0f;
 
 	if (gWaterDisableLowWaves.Get<bool>())
 	{

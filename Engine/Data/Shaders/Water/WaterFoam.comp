@@ -2,7 +2,6 @@
 
 #include "ShaderLayouts.h"
 #include "ShaderFunctions.h"
-#include "ShaderPatchBlending.h"
 
 layout (local_size_x = kiComputeTileSize, local_size_y = kiComputeTileSize) in;
 
@@ -20,38 +19,12 @@ layout (set = 1, binding = 2) uniform sampler2D elevationTextureSampler;
 layout (set = 1, binding = 3) uniform sampler2D normalTextureSampler;
 layout (set = 1, binding = 4) uniform sampler2D historyTextureSampler;
 layout (set = 1, binding = 5, r16f) uniform writeonly image2D foamImage;
-layout (set = 1, binding = kiWaterFoamBindingSpawnNoise) uniform sampler2D spawnNoiseTextureSampler;
 
 float NativeSource(ivec2 i2Coord, ivec2 i2Active)
 {
 	i2Coord = clamp(i2Coord, ivec2(0), i2Active);
-	vec2 f2NativeUv = vec2(i2Coord) / vec2(i2Active);
-	float fElevation = textureLod(elevationTextureSampler, f2NativeUv, 0.0f).x;
-	float fJEffective = texelFetch(normalTextureSampler, i2Coord, 0).w;
-	if (fElevation >= 0.0f && fJEffective >= 1.0f)
-	{
-		return 0.0f;
-	}
-	bool bSampleLowNoise = globalLayout.water.fWaterFoamLowSpawnNoiseWeight != 0.0f;
-	bool bSampleHighNoise = globalLayout.water.fWaterFoamHighSpawnNoiseWeight != 0.0f;
-	if (bSampleLowNoise || bSampleHighNoise)
-	{
-		vec2 f2WorldPosition = VisibleAreaToWorld(f2NativeUv, globalLayout.f4VisibleArea);
-		vec2 f2LocalPosition = f2WorldPosition - vec2(globalLayout.water.fWaterOriginX, globalLayout.water.fWaterOriginY);
-		if (bSampleLowNoise)
-		{
-			vec2 f2LowNoiseUv = globalLayout.water.fWaterFoamLowSpawnNoiseInverseTileSize * f2LocalPosition + globalLayout.water.f2WaterFoamLowSpawnNoiseReducedOrigin;
-			float fSignedLowNoise = 2.0f * TextureLodPatched(globalLayout, spawnNoiseTextureSampler, f2LowNoiseUv, 0.0f, globalLayout.water.waterFoamLowSpawnNoisePatchLattice, f2WorldPosition, globalLayout.water.fWaterFoamLowSpawnNoisePatchBlend).r - 1.0f;
-			fJEffective += globalLayout.water.fWaterFoamLowSpawnNoiseWeight * fSignedLowNoise;
-		}
-		if (bSampleHighNoise)
-		{
-			vec2 f2HighNoiseUv = vec2(dot(globalLayout.water.f2WaterFoamHighSpawnNoiseUvRowU, f2LocalPosition), dot(globalLayout.water.f2WaterFoamHighSpawnNoiseUvRowV, f2LocalPosition)) + globalLayout.water.f2WaterFoamHighSpawnNoiseReducedOrigin;
-			float fSignedHighNoise = 2.0f * TextureLodPatched(globalLayout, spawnNoiseTextureSampler, f2HighNoiseUv, 0.0f, globalLayout.water.waterFoamHighSpawnNoisePatchLattice, f2WorldPosition, globalLayout.water.fWaterFoamHighSpawnNoisePatchBlend).r - 1.0f;
-			fJEffective += globalLayout.water.fWaterFoamHighSpawnNoiseWeight * fSignedHighNoise;
-		}
-	}
-	return clamp((globalLayout.water.fWaterFoamJStart - fJEffective) * globalLayout.water.fWaterFoamJInverseRange, 0.0f, 1.0f);
+	float fJ = texelFetch(normalTextureSampler, i2Coord, 0).w;
+	return clamp((globalLayout.water.fWaterFoamJStart - fJ) * globalLayout.water.fWaterFoamJInverseRange, 0.0f, 1.0f);
 }
 
 void main()

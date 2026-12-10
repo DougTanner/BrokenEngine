@@ -17,8 +17,6 @@ struct BeachShoalingBounds
 
 BeachShoalingBounds ComputeBeachShoalingBounds();
 float ComputeGerstnerBandSteepness(float fSlope, float fChoppiness);
-float ComputeWaterFoamAltitudeBlend(float fCameraFraming);
-float ComputeWaterFoamEmissionRate(float fCameraFraming);
 void PopulateWaterFoam(shaders::GlobalLayout& rGlobalLayout, std::chrono::duration<double> elapsedTime);
 
 } // namespace engine

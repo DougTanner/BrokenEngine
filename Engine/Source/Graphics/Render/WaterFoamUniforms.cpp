@@ -3,7 +3,6 @@
 #include "Graphics/CameraBase.h"
 #include "Ui/GraphicsQualityWrappersBase.h"
 #include "Ui/GraphicsSettingsWrappersBase.h"
-#include "Ui/HeightLerpWrapperQuartet.h"
 #include "Ui/WaterWrappersBase.h"
 #include "Render.h"
 #include "WaterUniformsInternal.h"
@@ -14,25 +13,6 @@ namespace engine
 bool WaterFoamActive()
 {
 	return gWaterFoamSystemEnabled.Get<bool>() && gWaterLevel.Get<int64_t>() > static_cast<int64_t>(GraphicsQualityLevel::kLow);
-}
-
-float ComputeWaterFoamAltitudeBlend(float fCameraFraming)
-{
-	return engine::LerpAtHeight(fCameraFraming, gWaterFoamAltitudeBlendStart.mfCurrent, gWaterFoamAltitudeBlendEnd.mfCurrent, 0.0f, 1.0f);
-}
-
-// End is the hard cutoff when Start >= End so foam generation never stays active at or above End.
-float ComputeWaterFoamEmissionRate(float fCameraFraming)
-{
-	float fStart = gWaterFoamGenerationFadeStart.mfCurrent;
-	float fEnd = gWaterFoamGenerationFadeEnd.mfCurrent;
-	float fScale = 0.0f;
-	if (fCameraFraming < fEnd)
-	{
-		fScale = fStart < fEnd ? engine::LerpAtHeight(fCameraFraming, fStart, fEnd, 1.0f, 0.0f) : 1.0f;
-	}
-	float fAltitudeBlend = ComputeWaterFoamAltitudeBlend(fCameraFraming);
-	return std::lerp(gWaterFoamLowEmissionRate.mfCurrent, gWaterFoamHighEmissionRate.mfCurrent, fAltitudeBlend) * fScale;
 }
 
 constexpr float kfWaterFoamShrinkSettleSeconds = 0.2f;
@@ -69,7 +49,6 @@ void PopulateWaterFoam(shaders::GlobalLayout& rGlobalLayout, std::chrono::durati
 	float fWallDeltaTime = !bReset ? std::chrono::duration<float>(updateTime - sPreviousUpdate).count() : 0.0f;
 	float fDeltaTime = !gbGameplayPaused ? fWallDeltaTime : 0.0f;
 
-	float fRenderFraming = engine::gpCamera->RenderFraming();
 	const XMFLOAT4& rf4VisibleArea = engine::gpCamera->mf4RenderVisibleArea;
 	// Derive span from latched quad count and size so panning does not introduce floating-point
 	// cancellation jitter into fRequiredFraming.
@@ -135,10 +114,9 @@ void PopulateWaterFoam(shaders::GlobalLayout& rGlobalLayout, std::chrono::durati
 	float fPreviousAreaWidth = f4PreviousArea.z - f4PreviousArea.x;
 	float fPreviousAreaHeight = f4PreviousArea.y - f4PreviousArea.w;
 	float fFootprintRatio = area.fFullWidth / fPreviousFullWidth;
-	float fAltitudeBlend = ComputeWaterFoamAltitudeBlend(fRenderFraming);
-	float fJStart = std::lerp(gWaterFoamLowJStart.mfCurrent, gWaterFoamHighJStart.mfCurrent, fAltitudeBlend);
-	float fJFull = std::min(std::lerp(gWaterFoamLowJFull.mfCurrent, gWaterFoamHighJFull.mfCurrent, fAltitudeBlend), fJStart - 0.001f);
-	float fHalfLife = std::lerp(gWaterFoamLowHalfLife.mfCurrent, gWaterFoamHighHalfLife.mfCurrent, fAltitudeBlend);
+	float fJStart = gWaterFoamJStart.mfCurrent;
+	float fJFull = std::min(gWaterFoamJFull.mfCurrent, fJStart - 0.001f);
+	float fHalfLife = gWaterFoamHalfLife.mfCurrent;
 	rGlobalLayout.water.f4WaterFoamArea = f4Area;
 	rGlobalLayout.water.f4WaterFoamPreviousArea = f4PreviousArea;
 	rGlobalLayout.water.f2WaterFoamAreaSize.x = fAreaWidth;
@@ -147,13 +125,11 @@ void PopulateWaterFoam(shaders::GlobalLayout& rGlobalLayout, std::chrono::durati
 	rGlobalLayout.water.f2WaterFoamAreaInverseSize.y = 1.0f / fAreaHeight;
 	rGlobalLayout.water.f2WaterFoamPreviousAreaInverseSize.x = 1.0f / fPreviousAreaWidth;
 	rGlobalLayout.water.f2WaterFoamPreviousAreaInverseSize.y = 1.0f / fPreviousAreaHeight;
-	float fEmissionRate = ComputeWaterFoamEmissionRate(fRenderFraming);
+	float fEmissionRate = gWaterFoamEmissionRate.mfCurrent;
 	rGlobalLayout.water.fWaterFoamHistoryMip = fFootprintRatio > 1.0f ? std::log2(fFootprintRatio) : 0.0f;
 	rGlobalLayout.water.fWaterFoamEmissionRate = fEmissionRate;
 	rGlobalLayout.water.fWaterFoamJStart = fJStart;
 	rGlobalLayout.water.fWaterFoamJInverseRange = 1.0f / (fJStart - fJFull);
-	rGlobalLayout.water.fWaterFoamLowSpawnNoiseWeight = gWaterFoamLowSpawnNoiseAmount.mfCurrent * (1.0f - fAltitudeBlend);
-	rGlobalLayout.water.fWaterFoamHighSpawnNoiseWeight = (gWaterFoamHighSpawnNoiseAmount.mfCurrent + gWaterFoamHighStreakStrength.mfCurrent) * fAltitudeBlend;
 	float fDecayRate = std::log(2.0f) / fHalfLife;
 	rGlobalLayout.water.fWaterFoamDecayRate = fDecayRate;
 	rGlobalLayout.water.fWaterBeachSwashFoamInlandDecayRate = fDecayRate * gWaterBeachSwashFoamInlandDecayScale.mfCurrent;

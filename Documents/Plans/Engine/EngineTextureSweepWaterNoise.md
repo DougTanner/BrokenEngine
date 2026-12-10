@@ -26,27 +26,22 @@ Current source state verified across the water and noise catalogs:
     `15`): `Water/[BC5]StonesAndRipples.jpg`.
   - `gWaterNormalIndexThree` (`Engine/Source/Ui/WaterWrappersBase.h:37`,
     default `4`): `Water/[BC5]GreenCalm.jpg`.
-- `kpWaterFoamCrcs` (`Engine/Source/Graphics/Managers/TextureManager.h:129-146`)
+- `kpWaterFoamCrcs` (`Engine/Source/Graphics/Managers/TextureManager.h:154-171`)
   holds 8 entries (`shaders::kiWaterFoamTextureCount = 8` at
-  `Engine/Data/Shaders/ShaderLayoutsBase.h:140`), serving two pickers with
-  distinct static defaults:
-  - `gWaterFoamLowTextureIndex` (`Engine/Source/Ui/WaterWrappersBase.h:203`,
-    default `5`): `Water/[BC7]FoamMultiscaleFroth.png`.
-  - `gWaterFoamHighTextureIndex` (`Engine/Source/Ui/WaterWrappersBase.h:223`,
-    default `1`): `Water/[BC7]FoamWindStreaks.png`.
+  `Engine/Data/Shaders/ShaderLayoutsBase.h:144`), serving one picker,
+  `gWaterFoamTextureIndex` (`Engine/Source/Ui/WaterWrappersBase.h:195`, default
+  `5`): `Water/[BC7]FoamMultiscaleFroth.png`.
 - `kpWaterFoamBreakupCrcs`
-  (`Engine/Source/Graphics/Managers/TextureManager.h:149-157`,
-  `shaders::kiWaterFoamBreakupTextureCount = 3` at `ShaderLayoutsBase.h:147`)
-  duplicates `kpNoiseTextureCrcs` (`TextureManager.h:203-211`), serving 8
+  (`Engine/Source/Graphics/Managers/TextureManager.h:174-182`,
+  `shaders::kiWaterFoamBreakupTextureCount = 3` at `ShaderLayoutsBase.h:151`)
+  duplicates `kpNoiseTextureCrcs` (`TextureManager.h:254-262`), serving 6
   pickers across water, terrain, smoke, and wind with 3 distinct defaults:
-  - `gWaterFoamLowBreakupTextureIndex` (`WaterWrappersBase.h:210`, default `0`),
-    `gWaterFoamHighBreakupTextureIndex` (`WaterWrappersBase.h:230`, default
-    `0`), `gTerrainMacroBreakupNoiseTexture`
+  - `gWaterFoamBreakupTextureIndex` (`WaterWrappersBase.h:202`, default `0`),
+    `gTerrainMacroBreakupNoiseTexture`
     (`Engine/Source/Ui/TerrainWrappersBase.h:57`, default `0`), and
     `gWaterColorNoiseTexture` (`WaterWrappersBase.h:147`, default `0`):
     `Water/[BC4]Noise.png`.
-  - `gWaterFoamSpawnNoiseTexture` (`WaterWrappersBase.h:191`, default `1`) and
-    `gSmokeSpreadNoiseTwoTexture` (`Engine/Source/Ui/SmokeWrappersBase.h:21`,
+  - `gSmokeSpreadNoiseTwoTexture` (`Engine/Source/Ui/SmokeWrappersBase.h:21`,
     default `1`): `Smoke/[BC4]tex_glass_0001_MK.jpg`.
   - `gSmokeSpreadNoiseOneTexture` (`SmokeWrappersBase.h:20`, default `2`) and
     `gWindSpreadNoiseTexture` (`Engine/Source/Ui/WindWrappersBase.h:32`,
@@ -59,12 +54,12 @@ Current source state verified across the water and noise catalogs:
   `pFoamColorTextureSamplers[kiWaterFoamTextureCount]`,
   `pFoamBreakupTextureSamplers[kiWaterFoamBreakupTextureCount]`) populated via
   `PipelineManager::mppWaterNormalTextures`, `mppWaterFoamTextures`, and
-  `mppWaterFoamBreakupTextures` (`PipelineManager.h:83-85`,
-  `WorldLightingShadowPipelines.cpp:223-234,396,406,407`) and indexed by 7
-  uniform fields (`ShaderMainLayout.h:75-77`, `ShaderWaterLayout.h:19-20,32-33`,
-  written in `LightingUniforms.cpp:195-197` and `WaterUniforms.cpp:324-325,
-  337-338`, read in `WaterNormalSampling.h:75-77,88-90,101-103` and
-  `WaterFoamPresentation.h:40,51`).
+  `mppWaterFoamBreakupTextures` (`PipelineManager.h:86-88`,
+  `WorldLightingShadowPipelines.cpp:223-234,395,405,406`) and indexed by 5
+  uniform fields (`ShaderMainLayout.h:76-78`, `ShaderWaterLayout.h:17-18`,
+  written in `LightingUniforms.cpp:195-197` and `WaterUniforms.cpp:294-295`,
+  read in `WaterNormalSampling.h:75-77,88-90,101-103` and
+  `WaterFoamPresentation.h:15,20`).
 
 ## Design
 
@@ -88,12 +83,12 @@ Antigravity's `image-generator` subagent:
    `[BC5]` tangent-space wave normal maps at `3..9` spanning distinct frequency,
    chop, swell, and wind-ripple axes. Delete the 14 obsolete unselected water
    normal files under `Engine/Data/Textures/Water/`.
-2. **Water foam (`kpWaterFoamCrcs`, 9 entries)**: Keep the 2 static defaults
-   (`Water/[BC7]FoamMultiscaleFroth.png`, `Water/[BC7]FoamWindStreaks.png`) at
-   indices `0..1` and add 7 seamless RGBA `[BC7]` foam textures at `2..8` whose
-   RGB encodes albedo and linear alpha encodes an erosion heightfield per
-   `Engine/Data/Shaders/Water/AGENTS.md` `## Retained Foam`. Delete the 6
-   obsolete unselected foam files under `Engine/Data/Textures/Water/`.
+2. **Water foam (`kpWaterFoamCrcs`, 8 entries)**: Keep the static default
+   `Water/[BC7]FoamMultiscaleFroth.png` at index `0` and add 7 seamless RGBA
+   `[BC7]` foam textures at `1..7` whose RGB encodes albedo and linear alpha
+   encodes an erosion heightfield per `Engine/Data/Shaders/Water/AGENTS.md`
+   `## Retained Foam`. Delete the 7 obsolete unselected foam files, including
+   `Water/[BC7]FoamWindStreaks.png`, under `Engine/Data/Textures/Water/`.
 3. **Water depth LUT (`kpWaterDepthLutCrcs`, 8 entries)**: Keep
    `Water/DepthLut.png` at index `0` and add 7 uncompressed 1D/strip depth
    color lookup gradients at `1..7` spanning shallow-to-deep absorption and
@@ -115,37 +110,38 @@ pre-sweep default.
 
 ### Water Single-Slot Set 1 Rebinding Refactor
 
-Replace the 3 fixed-size Water Set 1 sampler arrays with 7 single-sampler
+Replace the 3 fixed-size Water Set 1 sampler arrays with 5 single-sampler
 `TexturePickerSlot` bindings so Water pickers use the same lazy-rebind path as
 other Set 1 pickers:
 
-- Add 7 enum values to `TexturePickerSlot`
+- Add 5 enum values to `TexturePickerSlot`
   (`Engine/Source/Graphics/Objects/Pipeline.h:49`) for water normal 1/2/3,
-  water foam low/high, and water foam breakup low/high.
+  water foam, and water foam breakup.
 - In `Engine/Data/Shaders/Water/Water.frag:24,29,30`, replace
   `pWaterNormalSamplers[]`, `pFoamColorTextureSamplers[]`, and
-  `pFoamBreakupTextureSamplers[]` with 7 single `sampler2D` bindings (assigning
+  `pFoamBreakupTextureSamplers[]` with 5 single `sampler2D` bindings (assigning
   explicit binding constants in `ShaderLayoutsBase.h` where needed so Set 1
   bindings stay disjoint). Update `WaterNormalSampling.h:75-77,88-90,101-103`
-  and `WaterFoamPresentation.h:40,51` to sample those 7 samplers directly.
+  and `WaterFoamPresentation.h:15,20` to sample those 5 samplers directly.
 - Delete `kiWaterNormalCount`, `kiWaterFoamTextureCount`, and
   `kiWaterFoamBreakupTextureCount` from `ShaderLayoutsBase.h:140,147,208`.
 - Delete `mppWaterNormalTextures`, `mppWaterFoamTextures`, and
   `mppWaterFoamBreakupTextures` from `PipelineManager.h:83-85` and their
   population loops in `WorldLightingShadowPipelines.cpp:223-234`. Update
-  `kPipelineWater` (`WorldLightingShadowPipelines.cpp:396,406,407`) to bind
-  the 7 single samplers using `.textureCrc` and `.ePickerSlot` with
+  `kPipelineWater` (`WorldLightingShadowPipelines.cpp:395,405,406`) to bind
+  the 5 single samplers using `.textureCrc` and `.ePickerSlot` with
   `DescriptorFlags::kSamplerMirroredRepeat`.
-- Register all 7 Water pickers in `kpSet1TexturePickers` in
-  `Engine/Source/Graphics/Graphics.cpp:176-192` so runtime picker changes call
+- Register all 5 Water pickers in `kpSet1TexturePickers` in
+  `Engine/Source/Graphics/Graphics.cpp:178-192` so runtime picker changes call
   `TextureDescriptors::RebindTextureSlot` and request lazy chunk loads.
-- Delete the 7 unused uniform fields (`uiWaterNormalIndexOne/Two/Three` in
-  `ShaderMainLayout.h:75-77`; `uiWaterFoamLow/HighTextureIndex` and
-  `uiWaterFoamLow/HighBreakupTextureIndex` in `ShaderWaterLayout.h:19-20,32-33`)
-  and their CPU writes in `LightingUniforms.cpp:195-197` and
-  `WaterUniforms.cpp:324-325,337-338`, preserving std140/C++ struct alignment
-  and layout `static_assert`s.
-- Update `WaterWrappersBase.h` (`19,28,37,137,147,191,203,210,223,230`),
+- Delete the 5 unused uniform fields (`uiWaterNormalIndexOne/Two/Three` in
+  `ShaderMainLayout.h:76-78`; `uiWaterFoamTextureIndex` and
+  `uiWaterFoamBreakupTextureIndex` in `ShaderWaterLayout.h:17-18`) and their
+  CPU writes in `LightingUniforms.cpp:195-197` and `WaterUniforms.cpp:294-295`,
+  preserving the scalar-layout CPU/GLSL field types, alignment, and order
+  (`ShaderLayoutsBase.h` `layout(scalar) uniform`) and the layout
+  `static_assert`s.
+- Update `WaterWrappersBase.h` (`19,28,37,137,147,195,202`),
   `TerrainWrappersBase.h:57`, `SmokeWrappersBase.h:20-21`, and
   `WindWrappersBase.h:32` so every wrapper uses `TextureManager::ki*Count` and
   its static default's new index.
@@ -168,7 +164,7 @@ other Set 1 pickers:
     `Ui/[BC7]CheckboxUnchecked.tga`, `[BC4]Target.png`,
     `Particles/[BC4]Short/0.png`..`7.png`) and all `LICENSE.md` files remain
     untouched.
-  - Switching any of the 7 refactored Water pickers or noise/depth LUT pickers
+  - Switching any of the 5 refactored Water pickers or noise/depth LUT pickers
     rebinds Set 1 cleanly with zero descriptor staleness or Vulkan validation
     errors.
 
@@ -205,7 +201,7 @@ other Set 1 pickers:
   `kpNoiseTextureCrcs` in `TextureManager.h`; update `kpWaterNormalCrcs`,
   `kpWaterFoamCrcs`, `kpWaterDepthLutCrcs`, and `kpNoiseTextureCrcs` plus
   their name arrays, counts, and `static_assert`s.
-- Refactor Water shader Set 1 bindings from 3 fixed-size sampler arrays to 7
+- Refactor Water shader Set 1 bindings from 3 fixed-size sampler arrays to 5
   single-sampler `TexturePickerSlot` bindings across `Pipeline.h`,
   `PipelineManager.h`, `WorldLightingShadowPipelines.cpp`, `Graphics.cpp`,
   `ShaderLayoutsBase.h`, `ShaderMainLayout.h`, `ShaderWaterLayout.h`,
@@ -239,14 +235,14 @@ other Set 1 pickers:
   alternatives per shared pool; `kpWaterFoamBreakupCrcs`,
   `kiWaterNormalCount`, `kiWaterFoamTextureCount`,
   `kiWaterFoamBreakupTextureCount`, `mppWater*Textures[]`, the 3 Water sampler
-  arrays, and the 7 `uiWater*Index*` uniform fields are removed; all 7 Water
+  arrays, and the 5 `uiWater*Index*` uniform fields are removed; all 5 Water
   pickers are registered in `kpSet1TexturePickers`; the 4 excluded unused asset
   groups remain untouched.
 - AC-3: Via `/agent-harness` against `BrokenEngineSandbox` Debug client (Local
   data), open Tweaks and cycle every water normal, water foam, water foam
-  breakup, water depth LUT, water color noise, and foam spawn noise picker
-  through all entries, confirming 0 assertions, 0 crashes, 0 Vulkan validation
-  errors, and 0 missing-chunk errors in `get_logs`; run
+  breakup, water depth LUT, and water color noise picker through all entries,
+  confirming 0 assertions, 0 crashes, 0 Vulkan validation errors, and 0
+  missing-chunk errors in `get_logs`; run
   `Invoke-ModelViewerCapture.ps1` against `ModelViewer` Debug (Local data) and
   confirm `code: ok`, `exitCode: 0`, and empty `crashReports`.
 - AC-4: Visual quality verification follows

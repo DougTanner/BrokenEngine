@@ -5,45 +5,23 @@
 #define SHADER_WATER_LAYOUT_H
 struct WaterLayout
 {
-	float fWaterFoamAltitudeBlend INIT; // [0, 1] camera-framing blend from low-level (0) to high-level (1) foam
-	float fWaterFoamTextureStrength INIT; // Effective altitude-blended foam strength (gated by gWaterFoamEnabled && !gbGraphicsPinned); gates Water.frag foam
-	vec2 f2WaterFoamLowReducedTextureOrigin INIT;
-	float fWaterFoamLowTextureInverseTileSize INIT; // 1 / low tile size; material position and derivatives remain per-fragment
-	float fWaterFoamLowTextureStrength INIT;
-	float fWaterFoamLowEdgeSoftness INIT;
-	float fWaterFoamLowErosionCurve INIT;
-	float fWaterFoamLowDistanceSoften INIT;
-	vec2 f2WaterFoamLowBreakupReducedTextureOrigin INIT;
-	float fWaterFoamLowBreakupInverseTileSize INIT; // 1 / low breakup tile size; material position and derivatives remain per-fragment
-	float fWaterFoamLowBreakupAmount INIT;
-	uint32_t uiWaterFoamLowTextureIndex INIT;
-	uint32_t uiWaterFoamLowBreakupTextureIndex INIT;
-	vec2 f2WaterFoamHighTextureUvRowU INIT; // CPU-folded scaled wind-aligned UV basis row U for high-level foam texture
-	vec2 f2WaterFoamHighTextureUvRowV INIT; // CPU-folded scaled wind-aligned UV basis row V for high-level foam texture
-	vec2 f2WaterFoamHighReducedTextureOrigin INIT; // Pre-rotated double-precision camera origin modulo 2 from float-rounded high texture basis rows
-	float fWaterFoamHighTextureStrength INIT;
-	float fWaterFoamHighEdgeSoftness INIT;
-	float fWaterFoamHighErosionCurve INIT;
-	float fWaterFoamHighDistanceSoften INIT;
-	vec2 f2WaterFoamHighBreakupUvRowU INIT; // CPU-folded scaled wind-aligned UV basis row U for high-level breakup texture
-	vec2 f2WaterFoamHighBreakupUvRowV INIT; // CPU-folded scaled wind-aligned UV basis row V for high-level breakup texture
-	vec2 f2WaterFoamHighBreakupReducedTextureOrigin INIT; // Pre-rotated double-precision camera origin modulo 2 from float-rounded high breakup basis rows
-	float fWaterFoamHighBreakupAmount INIT;
-	uint32_t uiWaterFoamHighTextureIndex INIT;
-	uint32_t uiWaterFoamHighBreakupTextureIndex INIT;
+	float fWaterFoamTextureStrength INIT; // Foam strength (gated by gWaterFoamEnabled && !gbGraphicsPinned); gates Water.frag foam
+	vec2 f2WaterFoamReducedTextureOrigin INIT;
+	float fWaterFoamTextureInverseTileSize INIT; // 1 / tile size; material position and derivatives remain per-fragment
+	float fWaterFoamEdgeSoftness INIT;
+	float fWaterFoamErosionCurve INIT;
+	float fWaterFoamDistanceSoften INIT;
+	vec2 f2WaterFoamBreakupReducedTextureOrigin INIT;
+	float fWaterFoamBreakupInverseTileSize INIT; // 1 / breakup tile size; material position and derivatives remain per-fragment
+	float fWaterFoamBreakupAmount INIT;
+	uint32_t uiWaterFoamTextureIndex INIT;
+	uint32_t uiWaterFoamBreakupTextureIndex INIT;
 	vec4 f4WaterFoamArea INIT;
 	vec4 f4WaterFoamPreviousArea INIT;
 	vec2 f2WaterFoamAreaSize INIT; // (right-left, top-bottom), CPU-folded texel-center mapping
 	vec2 f2WaterFoamAreaInverseSize INIT; // 1 / current area size, CPU-folded fragment mapping
 	vec2 f2WaterFoamPreviousAreaInverseSize INIT; // 1 / previous area size, CPU-folded history reprojection
 	float fWaterFoamHistoryMip INIT; // log2(current / previous nominal footprint width) when nominal footprint width grows, 0 on reset or otherwise; CPU-folded for hardware trilinear mip sampling
-	vec2 f2WaterFoamLowSpawnNoiseReducedOrigin INIT; // absolute camera / low spawn tile size modulo 2, CPU-folded mirrored phase
-	float fWaterFoamLowSpawnNoiseInverseTileSize INIT; // 1 / low spawn tile size; native local position remains per-sample
-	float fWaterFoamLowSpawnNoiseWeight INIT; // gWaterFoamLowSpawnNoiseAmount * (1 - fWaterFoamAltitudeBlend), CPU-folded
-	vec2 f2WaterFoamHighSpawnNoiseUvRowU INIT; // CPU-folded scaled wind-aligned UV basis row U for high-level spawn noise
-	vec2 f2WaterFoamHighSpawnNoiseUvRowV INIT; // CPU-folded scaled wind-aligned UV basis row V for high-level spawn noise
-	vec2 f2WaterFoamHighSpawnNoiseReducedOrigin INIT; // Pre-rotated double-precision camera origin modulo 2 from float-rounded high spawn noise basis rows
-	float fWaterFoamHighSpawnNoiseWeight INIT; // (gWaterFoamHighSpawnNoiseAmount + gWaterFoamHighStreakStrength) * fWaterFoamAltitudeBlend, CPU-folded
 	float fWaterFoamEmissionRate INIT;
 	float fWaterFoamJStart INIT;
 	float fWaterFoamJInverseRange INIT; // 1 / (Jstart - min(Jfull, Jstart-0.001)), CPU-folded source threshold
@@ -101,21 +79,13 @@ struct WaterLayout
 	float fWaterNormalPatchBlendTwo INIT;
 	float fWaterNormalPatchBlendThree INIT;
 	float fWaterColorNoisePatchBlend INIT; // Covers both color-noise octaves
-	float fWaterFoamLowTexturePatchBlend INIT;
-	float fWaterFoamLowBreakupPatchBlend INIT;
-	float fWaterFoamLowSpawnNoisePatchBlend INIT;
-	float fWaterFoamHighTexturePatchBlend INIT;
-	float fWaterFoamHighBreakupPatchBlend INIT;
-	float fWaterFoamHighSpawnNoisePatchBlend INIT;
+	float fWaterFoamTexturePatchBlend INIT;
+	float fWaterFoamBreakupPatchBlend INIT;
 	int32_t iWaterNormalExtraSamplePatchBlend INIT; // Nonzero: Skybox One's extra normal samples blend band octave One reads too
 	PatchLatticeLayout pWaterNormalPatchLattices[3] INIT; // Octave One of bands One, Two, Three
 	PatchLatticeLayout pWaterColorNoisePatchLattices[2] INIT; // Octaves One, Two
-	PatchLatticeLayout waterFoamLowTexturePatchLattice INIT;
-	PatchLatticeLayout waterFoamLowBreakupPatchLattice INIT;
-	PatchLatticeLayout waterFoamLowSpawnNoisePatchLattice INIT;
-	PatchLatticeLayout waterFoamHighTexturePatchLattice INIT;
-	PatchLatticeLayout waterFoamHighBreakupPatchLattice INIT;
-	PatchLatticeLayout waterFoamHighSpawnNoisePatchLattice INIT;
+	PatchLatticeLayout waterFoamTexturePatchLattice INIT;
+	PatchLatticeLayout waterFoamBreakupPatchLattice INIT;
 
 	// Shore-directed beach waves, swash, and surf foam parameters (WaterUniforms.cpp, WaterFoamUniforms.cpp -> TerrainElevation.frag, WaterDisplacement.comp, WaterFoam.comp, Water.frag, Water.vert).
 	int32_t iWaterBeachEnabled INIT;

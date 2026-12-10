@@ -98,35 +98,26 @@ command-buffer recording belongs to
 
 - Foam is bounded coverage in an undisplaced world-space footprint
   ([Render Area Roles](../../../Source/Graphics/Render/AGENTS.md#area-roles)).
-  Native displacement-normal W supplies a Jacobian source built from raw,
-  un-Nyquist-filtered low-wave base amplitudes (`MainLayout` and
-  `bComputeFoam` in `WaterDisplacement.comp` own the packed coefficient,
-  formula, and enable condition). Beach surf compression instead uses the
-  pre-swash Nyquist- and framing-weighted positive beach crest `fSurfCrest`
-  (gated on positive `fWaterBeachWaveAmplitude`), while dry land writes neutral
-  `normalImage.w = 1.0f` and `WaterFoam.comp` `NativeSource` rejects
-  `fElevation >= 0` with `fJEffective >= 1` before sampling spawn noise. When
-  emission is enabled, native source sampling is restricted to the visible area
-  (`WaterFoam.comp`), so margin texels outside it emit zero and their retained
-  coverage decays when foam time advances. Visual displacement and normals keep
-  mesh-quad Nyquist filtering and camera-framing fades (`MainLayout`,
-  `PopulateWaves`, and `PopulateGerstnerBand` own the filtered fields,
-  amplitude-scale publication, and vertex fetch gate). Foam generation fades
-  independently with camera height, and retained coverage continues decaying
-  once generation reaches zero (`ComputeWaterFoamEmissionRate` and
-  `WaterFoam.comp` own the fade-endpoint and source-sampling conditions).
-  Terrain masking and the compression threshold apply at each native sample
-  before bilinear source interpolation. Coverage resolution does not increase
-  native source detail.
-- After terrain rejection, fixed Glass noise sampled at mip 0 at the undisplaced
-  native position adds per-altitude signed offsets to J before the compression
-  threshold, consuming the spawn-noise UV and preweighted layer fields in
-  `ShaderWaterLayout.h` (`fWaterFoamLowSpawnNoiseWeight`,
-  `fWaterFoamHighSpawnNoiseWeight`, and their paired origin/scale or basis
-  fields) directly and skipping the texture read for any zero-weight layer.
-  Negative offsets promote emission and positive offsets suppress it; zero
-  weights preserve the unmodified J source. Spawn amplitude and tile size are
-  independent of material breakup controls.
+  Native displacement-normal W supplies a Jacobian source built from low-wave
+  amplitudes after mesh-quad Nyquist filtering, without the camera-framing fade
+  (`MainLayout` and `bComputeFoam` in `WaterDisplacement.comp` own the packed
+  coefficient, formula, and enable condition). Beach surf compression instead
+  uses the pre-swash Nyquist- and framing-weighted positive beach crest
+  `fSurfCrest` (gated on positive `fWaterBeachWaveAmplitude`), while dry land
+  outside the active swash band writes neutral `normalImage.w = 1.0f`, which
+  the compression threshold turns into zero source under the
+  `gWaterFoamJStart` upper bound (`WaterWrappersBase.h`); land inside it
+  writes the computed Jacobian. When emission is enabled, native source
+  sampling is restricted to the visible area (`WaterFoam.comp`), so margin
+  texels outside it emit zero and their retained coverage decays when foam
+  time advances. Visual displacement and normals additionally apply the
+  camera-framing fade (`MainLayout`, `PopulateWaves`, and
+  `PopulateGerstnerBand` own the filtered fields, amplitude-scale publication,
+  and vertex fetch gate). Retained coverage keeps decaying while the emission
+  rate is zero (`WaterFoam.comp` owns the source-sampling condition). Terrain
+  masking and the compression threshold apply at each native sample before
+  bilinear source interpolation. Coverage resolution does not increase native
+  source detail.
 - Reproject history with a single hardware trilinear `textureLod` read at
   `GlobalLayout.water.fWaterFoamHistoryMip` (published by `PopulateWaterFoam` in
   `WaterFoamUniforms.cpp`, clamped to the history mip chain by the sampled
@@ -144,12 +135,8 @@ command-buffer recording belongs to
   lighting. Activation and history policy belongs to
   [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
 - Presentation samples generated history mips at the undisplaced position and
-  cross-fades independent low-level and high-level material sets by
-  `fWaterFoamAltitudeBlend`, skipping the inactive set at its endpoints and
-  recovering straight (non-premultiplied) linear `f3FoamColor` at positive
-  blended opacity before lighting. High-level material evaluation transforms
-  both UVs and pre-discard `f2InitialDx`/`f2InitialDy` derivatives by the
-  identical CPU-folded wind-aligned 2D basis rows. Independently selected BC7
+  evaluates one material set, returning straight (non-premultiplied) linear
+  `f3Color` with its `fShade` before lighting. Independently selected BC7
   UNORM primary color and BC4 UNORM secondary noise each have their own tile
   size independent of color noise: the primary read supplies RGB albedo and a
   linear alpha erosion heightfield (with `.a == 1` for opaque textures), and the
@@ -168,10 +155,10 @@ command-buffer recording belongs to
 ## Precision Contracts
 
 - Fragment normal and color noise sampling uses camera-relative positions,
-  `textureGrad`, and `fract`-wrapped UVs. Foam passes material and spawn UVs
-  directly to the mirrored sampler without `fract`, preserving odd-tile
-  reflections. Derivatives come from camera-relative positions before scaling
-  and wrapping so mip selection remains stable.
+  `textureGrad`, and `fract`-wrapped UVs. Foam passes material UVs directly to
+  the mirrored sampler without `fract`, preserving odd-tile reflections.
+  Derivatives come from camera-relative positions before scaling and wrapping
+  so mip selection remains stable.
 - CPU code supplies reduced time offsets and pre-rotates normal origins before
   reduction; do not rotate those origins again in the shader. Sampling
   multipliers must preserve the integer-product modulus contract documented by
