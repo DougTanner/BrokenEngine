@@ -574,7 +574,7 @@ function Invoke-FinalizeRawPatchIdPipeline([string] $WorkingDirectory, [string[]
 }
 
 function Get-FinalizeRawPatchId([string] $Repository, [string] $Base, [string] $Tip, [string[]] $Pathspec = @(), [int] $UnifiedContext = 3) {
-	$diffArguments = @('-C', $Repository, 'diff-tree', '-p', "-U$UnifiedContext", '--no-color', '--no-ext-diff', '--full-index', '--binary', '--no-renames', '-r', $Base, $Tip)
+	$diffArguments = @('-C', $Repository, 'diff-tree', '-p', "-U$UnifiedContext", '--no-color', '--no-ext-diff', '--full-index', '--no-renames', '-r', $Base, $Tip)
 	if (@($Pathspec).Count -gt 0) { $diffArguments += @('--'); $diffArguments += @($Pathspec) }
 	return Invoke-FinalizeRawPatchIdPipeline $Repository $diffArguments @(0)
 }
