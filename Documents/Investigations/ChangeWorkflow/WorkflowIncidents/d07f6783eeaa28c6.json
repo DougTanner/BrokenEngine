@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "concurrent-image-generator-429-rate-limit",
+  "date": "2026-12-10",
+  "sessionBranch": "agy/10559d33-4f99-43d4-a0b9-13a202c934ea",
+  "evidence": "selector: invoke_subagent image-generator; observed: six concurrent batches hit HTTP 429 and produced 21 of 42 textures; cost: remaining 21 textures required three serial retry batches"
+}

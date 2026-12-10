@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "brief-restates-execution-card-steps",
+  "date": "2026-12-10",
+  "sessionBranch": "agy/10559d33-4f99-43d4-a0b9-13a202c934ea",
+  "evidence": "selector: invoke_subagent edit-interleaved implementer brief; bounding: cite the approved snapshot ## Execution card AC-1 and AC-3 rows instead of restating instrumentation, picker sequence, cleanup, and CRC steps inline"
+}

@@ -318,121 +318,116 @@ public:
 	static inline constexpr std::array<common::crc_t, std::size(kpCubemapEnvironments)> kPrefilteredCubemapCrcs = StyleEntryCrcs(kpCubemapEnvironments, &CubemapEnvironmentEntry::prefilteredCrc);
 	static inline constexpr std::array<common::crc_t, std::size(kpCubemapEnvironments)> kIrradianceCubemapCrcs = StyleEntryCrcs(kpCubemapEnvironments, &CubemapEnvironmentEntry::irradianceCrc);
 
-	static inline constexpr int64_t kiSmokePuffCount = 7;
+	static inline constexpr int64_t kiSmokePuffCount = 8;
 	static inline constexpr common::crc_t kpSmokePuffCrcs[]
 	{
-		data::kTexturesSmokeBC40jpgCrc,
-		data::kTexturesSmokeBC41jpgCrc,
-		data::kTexturesSmokeBC42jpgCrc,
-		data::kTexturesSmokeBC43jpgCrc,
 		data::kTexturesSmokeBC44jpgCrc,
-		data::kTexturesSmokeBC45pngCrc,
-		data::kTexturesSmokeBC46pngCrc,
+		data::kTexturesSmokeBC4PuffBillowingpngCrc,
+		data::kTexturesSmokeBC4PuffWispypngCrc,
+		data::kTexturesSmokeBC4PuffTurbulentpngCrc,
+		data::kTexturesSmokeBC4PuffDensepngCrc,
+		data::kTexturesSmokeBC4PuffLayeredpngCrc,
+		data::kTexturesSmokeBC4PuffRingedpngCrc,
+		data::kTexturesSmokeBC4PuffFineEdgepngCrc,
 	};
-	static inline constexpr std::string_view kpSmokePuffNames[] {"0", "1", "2", "3", "4", "5", "6"};
+	static inline constexpr std::string_view kpSmokePuffNames[]
+	{
+		"4", "Billowing", "Wispy", "Turbulent", "Dense", "Layered", "Ringed", "Fine Edge",
+	};
 	static_assert(std::size(kpSmokePuffCrcs) == kiSmokePuffCount);
 	static_assert(std::size(kpSmokePuffNames) == kiSmokePuffCount);
 
-	static inline constexpr int64_t kiWindTrailCount = 2;
+	static inline constexpr int64_t kiWindTrailCount = 8;
 	static inline constexpr common::crc_t kpWindTrailCrcs[]
 	{
-		data::kTexturesBC4RadialpngCrc,
 		data::kTexturesBC4Radial2pngCrc,
+		data::kTexturesBC4WindTrailSoftpngCrc,
+		data::kTexturesBC4WindTrailStreakedpngCrc,
+		data::kTexturesBC4WindTrailTaperedpngCrc,
+		data::kTexturesBC4WindTrailFeatheredpngCrc,
+		data::kTexturesBC4WindTrailSwirledpngCrc,
+		data::kTexturesBC4WindTrailLayeredpngCrc,
+		data::kTexturesBC4WindTrailSharpCorepngCrc,
 	};
-	static inline constexpr std::string_view kpWindTrailNames[] {"Radial", "Radial 2"};
+	static inline constexpr std::string_view kpWindTrailNames[]
+	{
+		"Radial 2", "Soft", "Streaked", "Tapered", "Feathered", "Swirled", "Layered", "Sharp Core",
+	};
 	static_assert(std::size(kpWindTrailCrcs) == kiWindTrailCount);
 	static_assert(std::size(kpWindTrailNames) == kiWindTrailCount);
 
-	static inline constexpr int64_t kiExplosionLightCount = 1;
-	static inline constexpr common::crc_t kpExplosionLightCrcs[] {data::kTexturesBC7ExplosionpngCrc};
-	static inline constexpr std::string_view kpExplosionLightNames[] {"Explosion"};
+	static inline constexpr int64_t kiWindRadialCount = 8;
+	static inline constexpr common::crc_t kpWindRadialCrcs[]
+	{
+		data::kTexturesParticlesBC4Square24pngCrc,
+		data::kTexturesBC4WindRadialSmoothpngCrc,
+		data::kTexturesBC4WindRadialRingpngCrc,
+		data::kTexturesBC4WindRadialVortexpngCrc,
+		data::kTexturesBC4WindRadialGustpngCrc,
+		data::kTexturesBC4WindRadialRipplepngCrc,
+		data::kTexturesBC4WindRadialSoftCorepngCrc,
+		data::kTexturesBC4WindRadialBroadpngCrc,
+	};
+	static inline constexpr std::string_view kpWindRadialNames[]
+	{
+		"24", "Smooth", "Ring", "Vortex", "Gust", "Ripple", "Soft Core", "Broad",
+	};
+	static_assert(std::size(kpWindRadialCrcs) == kiWindRadialCount);
+	static_assert(std::size(kpWindRadialNames) == kiWindRadialCount);
+
+	static inline constexpr int64_t kiExplosionLightCount = 8;
+	static inline constexpr common::crc_t kpExplosionLightCrcs[]
+	{
+		data::kTexturesBC7ExplosionpngCrc,
+		data::kTexturesBC7ExplosionFireballpngCrc,
+		data::kTexturesBC7ExplosionStarburstpngCrc,
+		data::kTexturesBC7ExplosionPlasmaCorepngCrc,
+		data::kTexturesBC7ExplosionShockRingpngCrc,
+		data::kTexturesBC7ExplosionEmberBurstpngCrc,
+		data::kTexturesBC7ExplosionSolarFlarepngCrc,
+		data::kTexturesBC7ExplosionNovaFlashpngCrc,
+	};
+	static inline constexpr std::string_view kpExplosionLightNames[]
+	{
+		"Explosion", "Fireball", "Starburst", "Plasma Core", "Shock Ring", "Ember Burst", "Solar Flare", "Nova Flash",
+	};
 	static_assert(std::size(kpExplosionLightCrcs) == kiExplosionLightCount);
 	static_assert(std::size(kpExplosionLightNames) == kiExplosionLightCount);
 
-	static inline constexpr int64_t kiParticleLongCount = 9;
+	static inline constexpr int64_t kiParticleLongCount = 8;
 	static inline constexpr common::crc_t kpParticleLongCrcs[]
 	{
-		data::kTexturesParticlesBC4Long0pngCrc,
-		data::kTexturesParticlesBC4Long1pngCrc,
-		data::kTexturesParticlesBC4Long2pngCrc,
-		data::kTexturesParticlesBC4Long3pngCrc,
-		data::kTexturesParticlesBC4Long4pngCrc,
 		data::kTexturesParticlesBC4Long5pngCrc,
-		data::kTexturesParticlesBC4Long6pngCrc,
-		data::kTexturesParticlesBC4Long7pngCrc,
-		data::kTexturesParticlesBC4Long8pngCrc,
+		data::kTexturesParticlesBC4LongBC4StreakSharppngCrc,
+		data::kTexturesParticlesBC4LongBC4StreakSoftpngCrc,
+		data::kTexturesParticlesBC4LongBC4StreakTaperedpngCrc,
+		data::kTexturesParticlesBC4LongBC4StreakNeedlepngCrc,
+		data::kTexturesParticlesBC4LongBC4StreakCometpngCrc,
+		data::kTexturesParticlesBC4LongBC4StreakFlickerpngCrc,
+		data::kTexturesParticlesBC4LongBC4StreakBurstpngCrc,
 	};
-	static inline constexpr std::string_view kpParticleLongNames[] {"0", "1", "2", "3", "4", "5", "6", "7", "8"};
+	static inline constexpr std::string_view kpParticleLongNames[]
+	{
+		"5", "Sharp", "Soft", "Tapered", "Needle", "Comet", "Flicker", "Burst",
+	};
 	static_assert(std::size(kpParticleLongCrcs) == kiParticleLongCount);
 	static_assert(std::size(kpParticleLongNames) == kiParticleLongCount);
 
-	static inline constexpr int64_t kiParticleSquareCount = 55;
+	static inline constexpr int64_t kiParticleSquareCount = 8;
 	static inline constexpr common::crc_t kpParticleSquareCrcs[]
 	{
-		data::kTexturesParticlesBC4Square0pngCrc,
-		data::kTexturesParticlesBC4Square1pngCrc,
-		data::kTexturesParticlesBC4Square2pngCrc,
-		data::kTexturesParticlesBC4Square3pngCrc,
-		data::kTexturesParticlesBC4Square4pngCrc,
-		data::kTexturesParticlesBC4Square5pngCrc,
-		data::kTexturesParticlesBC4Square6pngCrc,
-		data::kTexturesParticlesBC4Square7pngCrc,
-		data::kTexturesParticlesBC4Square8pngCrc,
-		data::kTexturesParticlesBC4Square9pngCrc,
-		data::kTexturesParticlesBC4Square10pngCrc,
-		data::kTexturesParticlesBC4Square11pngCrc,
-		data::kTexturesParticlesBC4Square12pngCrc,
-		data::kTexturesParticlesBC4Square13pngCrc,
-		data::kTexturesParticlesBC4Square14pngCrc,
-		data::kTexturesParticlesBC4Square15pngCrc,
-		data::kTexturesParticlesBC4Square16pngCrc,
-		data::kTexturesParticlesBC4Square17pngCrc,
-		data::kTexturesParticlesBC4Square18pngCrc,
-		data::kTexturesParticlesBC4Square19pngCrc,
-		data::kTexturesParticlesBC4Square20pngCrc,
-		data::kTexturesParticlesBC4Square21pngCrc,
-		data::kTexturesParticlesBC4Square22pngCrc,
-		data::kTexturesParticlesBC4Square23pngCrc,
-		data::kTexturesParticlesBC4Square24pngCrc,
-		data::kTexturesParticlesBC4Square25pngCrc,
-		data::kTexturesParticlesBC4Square26pngCrc,
-		data::kTexturesParticlesBC4Square27pngCrc,
-		data::kTexturesParticlesBC4Square28pngCrc,
-		data::kTexturesParticlesBC4Square29pngCrc,
-		data::kTexturesParticlesBC4Square30pngCrc,
-		data::kTexturesParticlesBC4Square31pngCrc,
-		data::kTexturesParticlesBC4Square32pngCrc,
-		data::kTexturesParticlesBC4Square33pngCrc,
-		data::kTexturesParticlesBC4Square34pngCrc,
-		data::kTexturesParticlesBC4Square35pngCrc,
-		data::kTexturesParticlesBC4Square36pngCrc,
-		data::kTexturesParticlesBC4Square37pngCrc,
-		data::kTexturesParticlesBC4Square38pngCrc,
-		data::kTexturesParticlesBC4Square39pngCrc,
-		data::kTexturesParticlesBC4Square40pngCrc,
-		data::kTexturesParticlesBC4Square41pngCrc,
-		data::kTexturesParticlesBC4Square42pngCrc,
-		data::kTexturesParticlesBC4Square43pngCrc,
-		data::kTexturesParticlesBC4Square44pngCrc,
-		data::kTexturesParticlesBC4Square45pngCrc,
 		data::kTexturesParticlesBC4Square46pngCrc,
-		data::kTexturesParticlesBC4Square47pngCrc,
-		data::kTexturesParticlesBC4Square48pngCrc,
-		data::kTexturesParticlesBC4Square49pngCrc,
-		data::kTexturesParticlesBC4Square50pngCrc,
-		data::kTexturesParticlesBC4Square51pngCrc,
-		data::kTexturesParticlesBC4Square52pngCrc,
-		data::kTexturesParticlesBC4Square53pngCrc,
-		data::kTexturesParticlesBC4Square54pngCrc,
+		data::kTexturesParticlesBC4SquareBC4ImpactGlowpngCrc,
+		data::kTexturesParticlesBC4SquareBC4ImpactStarpngCrc,
+		data::kTexturesParticlesBC4SquareBC4ImpactRingpngCrc,
+		data::kTexturesParticlesBC4SquareBC4ImpactSparkpngCrc,
+		data::kTexturesParticlesBC4SquareBC4ImpactFlarepngCrc,
+		data::kTexturesParticlesBC4SquareBC4ImpactPulsepngCrc,
+		data::kTexturesParticlesBC4SquareBC4ImpactCorepngCrc,
 	};
 	static inline constexpr std::string_view kpParticleSquareNames[]
 	{
-		"0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
-		"10", "11", "12", "13", "14", "15", "16", "17", "18", "19",
-		"20", "21", "22", "23", "24", "25", "26", "27", "28", "29",
-		"30", "31", "32", "33", "34", "35", "36", "37", "38", "39",
-		"40", "41", "42", "43", "44", "45", "46", "47", "48", "49",
-		"50", "51", "52", "53", "54",
+		"46", "Glow", "Star", "Ring", "Spark", "Flare", "Pulse", "Core",
 	};
 	static_assert(std::size(kpParticleSquareCrcs) == kiParticleSquareCount);
 	static_assert(std::size(kpParticleSquareNames) == kiParticleSquareCount);

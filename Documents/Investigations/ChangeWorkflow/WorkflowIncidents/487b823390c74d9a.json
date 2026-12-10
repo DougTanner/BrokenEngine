@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "image-generator-assigned-to-implementer-slice",
+  "date": "2026-12-10",
+  "sessionBranch": "agy/10559d33-4f99-43d4-a0b9-13a202c934ea",
+  "evidence": "selector: invoke_subagent /implement-plan Slice 1; observed: implementer returned NEEDS_ACTION because it cannot invoke image-generator; cost: main took over image generation and dispatched a second implementer to finish the slice"
+}

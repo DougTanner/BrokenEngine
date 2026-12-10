@@ -82,7 +82,7 @@ inline engine::Wrapper gHitFlashLightingIntensityOne(0.0f, 0.0f, 2.0f);
 inline engine::Wrapper gHitFlashLightingIntensityTwo(0.0f, 0.0f, 2.0f);
 
 // Fighters - Beam impact
-inline engine::Wrapper gFighterBeamImpactTexture(46i64, engine::TextureIndices(engine::TextureManager::kiParticleSquareCount));
+inline engine::Wrapper gFighterBeamImpactTexture(0i64, engine::TextureIndices(engine::TextureManager::kiParticleSquareCount));
 inline engine::Wrapper gFighterBeamImpactVisibleAreaOne(4.0f, 0.0f, 19.0f);
 inline engine::Wrapper gFighterBeamImpactVisibleAreaTwo(0.0f, 0.0f, 19.0f);
 inline engine::Wrapper gFighterBeamImpactVisibleIntensityOne(1.0f, 0.0f, 5.0f);

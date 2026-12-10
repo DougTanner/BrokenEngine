@@ -54,7 +54,7 @@ void RenderWindSection(TweaksScreen& rScreen)
 			rScreen.WrapperSeparatorText("Textures");
 			rScreen.ChevronIndexSelector("Wind Spread Noise Texture", gWindSpreadNoiseTexture, TextureManager::kpNoiseTextureNames);
 			rScreen.ChevronIndexSelector("Wind Trail Texture", gWindTrailTexture, TextureManager::kpWindTrailNames);
-			rScreen.ChevronIndexSelector("Wind Radial Texture", gWindRadialTexture, TextureManager::kpParticleSquareNames);
+			rScreen.ChevronIndexSelector("Wind Radial Texture", gWindRadialTexture, TextureManager::kpWindRadialNames);
 
 			ImGui::EndTabItem();
 		}

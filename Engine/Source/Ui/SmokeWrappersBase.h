@@ -41,7 +41,7 @@ inline Wrapper gWindSmokeAdvection(0.5f, 0.0f, 2.0f);
 inline Wrapper gSmokeObjectHeight(2.5f, 0.5f, 8.0f);
 inline Wrapper gSmokeObjectHeightPower(0.75f, 0.25f, 4.0f);
 
-inline Wrapper gSmokePuffTexture(4i64, TextureIndices(TextureManager::kiSmokePuffCount));
+inline Wrapper gSmokePuffTexture(0i64, TextureIndices(TextureManager::kiSmokePuffCount));
 
 // Trails (also rendered in game-side TweaksScreenSmokeDeposits column 3)
 inline Wrapper gSmokeTrailsQuantity(800.0f, 0.0f, 2'000.0f);

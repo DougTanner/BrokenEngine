@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Invoke-SubdirectoryAgentsHook.ps1",
+  "symptom": "main-source-reads-trigger-large-agents-hook-injection",
+  "date": "2026-12-10",
+  "sessionBranch": "agy/10559d33-4f99-43d4-a0b9-13a202c934ea",
+  "evidence": "selector: read_file Graphics.cpp:230, TextureManager.cpp:865, TextureManager.cpp:229 and PostInvocation ancestor AGENTS.md injection; bounding: run source reads in a locator and return only one file-and-line evidence row per finding"
+}

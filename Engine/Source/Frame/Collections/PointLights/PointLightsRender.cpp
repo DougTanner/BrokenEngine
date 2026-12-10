@@ -93,7 +93,16 @@ void PointLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolat
 			fLightingIntensity = rType.pLightingIntensityWrapper != nullptr ? rType.pLightingIntensityWrapper->mfCurrent : rType.fLightingIntensity;
 		}
 
-		common::crc_t uiCrc = rType.pTextureIndexWrapper != nullptr ? rType.textureCrcs[rType.pTextureIndexWrapper->GetIndex()] : rType.uiCrc;
+		common::crc_t uiCrc = rType.uiCrc;
+		if (rType.pTextureIndexWrapper != nullptr)
+		{
+			// Keep the resident type texture until both the newly picked source texture and its lighting blur exist.
+			common::crc_t uiSelectedCrc = rType.textureCrcs[rType.pTextureIndexWrapper->GetIndex()];
+			if (gpTextureManager->mBlurredLightingTextures.contains(uiSelectedCrc))
+			{
+				uiCrc = uiSelectedCrc;
+			}
+		}
 		const Wrapper* pEffectKey = rCurrent.puiControllerTypeIndices[i] == kiInvalidControllerType ? rType.pLightingIntensityWrapper : PointLightsInterpolate::sControllerTypes.at(rCurrent.puiControllerTypeIndices[i]).ppLightingIntensityScales[0];
 
 		// The visible sprite uses the position in the camera cell's frame before base-height projection.

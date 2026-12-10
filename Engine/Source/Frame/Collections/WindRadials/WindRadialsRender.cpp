@@ -16,7 +16,7 @@ constexpr int64_t kiDynamicBufferInitialCapacity = 512;
 void WindRadialsInterpolate::GraphicsResources()
 {
 	gpBufferManager->CreateDynamicBuffer(kuiCrc, kBufferMain, kpcName, sizeof(shaders::AxisAlignedQuadLayout), kiDynamicBufferInitialCapacity);
-	common::crc_t uiTextureCrc = TextureManager::kpParticleSquareCrcs[gWindRadialTexture.GetIndex()];
+	common::crc_t uiTextureCrc = TextureManager::kpWindRadialCrcs[gWindRadialTexture.GetIndex()];
 	gpPipelineManager->mDynamicPipelines.CreateDepositPipeline(kDynamicPipelineWindDepositAxisAlignedA, kuiCrc, kpcName, data::kShadersQuadsQuadsAxisAlignedVisibleAreavertCrc, data::kShadersWindWindDepositfragCrc, gpTextureManager->mRenderTargetTextures.mWindTextureOne, {.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerClamp}, .textureCrc = uiTextureCrc, .ePickerSlot = TexturePickerSlot::kWindRadial}, &gpBufferManager->mpWindOccupancyVkBuffers[0]);
 	gpPipelineManager->mDynamicPipelines.CreateDepositPipeline(kDynamicPipelineWindDepositAxisAlignedB, kuiCrc, kpcName, data::kShadersQuadsQuadsAxisAlignedVisibleAreavertCrc, data::kShadersWindWindDepositfragCrc, gpTextureManager->mRenderTargetTextures.mWindTextureTwo, {.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerClamp}, .textureCrc = uiTextureCrc, .ePickerSlot = TexturePickerSlot::kWindRadial}, &gpBufferManager->mpWindOccupancyVkBuffers[1]);
 }

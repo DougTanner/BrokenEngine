@@ -188,7 +188,7 @@ void Graphics::UpdateFrameResidency(int64_t iCommandBuffer)
 		{.eSlot = TexturePickerSlot::kSmokeSpreadNoiseTwo, .pWrapper = &gSmokeSpreadNoiseTwoTexture, .crcs = TextureManager::kpNoiseTextureCrcs},
 		{.eSlot = TexturePickerSlot::kWindSpreadNoise, .pWrapper = &gWindSpreadNoiseTexture, .crcs = TextureManager::kpNoiseTextureCrcs},
 		{.eSlot = TexturePickerSlot::kWindTrail, .pWrapper = &gWindTrailTexture, .crcs = TextureManager::kpWindTrailCrcs},
-		{.eSlot = TexturePickerSlot::kWindRadial, .pWrapper = &gWindRadialTexture, .crcs = TextureManager::kpParticleSquareCrcs},
+		{.eSlot = TexturePickerSlot::kWindRadial, .pWrapper = &gWindRadialTexture, .crcs = TextureManager::kpWindRadialCrcs},
 	};
 	struct PickerChange
 	{

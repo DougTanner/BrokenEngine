@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main-reads-snapshot-mechanism-instead-of-locator",
+  "date": "2026-12-10",
+  "sessionBranch": "agy/10559d33-4f99-43d4-a0b9-13a202c934ea",
+  "evidence": "selector: read_file Temp/plan-EngineTextureSweepEffectsParticles-v3.md lines 1-160; chars: 10737; bounding: have a locator return only the six image-generation specifications from ## Mechanism"
+}

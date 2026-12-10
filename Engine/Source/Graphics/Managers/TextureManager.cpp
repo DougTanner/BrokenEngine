@@ -273,7 +273,7 @@ void TextureManager::InitializeBootTextures()
 		kpWaterDepthLutCrcs[gWaterDepthLookupTableTexture.GetIndex()],
 		kpSmokePuffCrcs[gSmokePuffTexture.GetIndex()],
 		kpWindTrailCrcs[gWindTrailTexture.GetIndex()],
-		kpParticleSquareCrcs[gWindRadialTexture.GetIndex()],
+		kpWindRadialCrcs[gWindRadialTexture.GetIndex()],
 		kpExplosionLightCrcs[gExplosionLightTexture.GetIndex()],
 		kpParticleLongCrcs[gExplosionParticleTexture.GetIndex()],
 		kpExplosionFlipbookStyles[gExplosionFlipbookTextureIndex.GetIndex()].crc,
