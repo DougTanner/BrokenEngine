@@ -25,5 +25,9 @@ top of the file. A session reviewing the log removes each row it handles.
   at WaterMainUniforms.cpp:166 and WaterFftUniforms.cpp:51 — one shared water
   fade helper taking framing, start, and end.
 - 2026-12-10 claude/9f082500-6a6e-4117-9f3b-e7342bebf155 — Common/StringUtils.cpp:26 — make every producer of text passed to common::Utf8ToWide emit UTF-8 (path::u8string or a UTF-8 path formatter instead of the ANSI-code-page path::string() in DataPacker report text and in exception messages that reach ShowStartupError), so the function only ever sees UTF-8 and the second ANSI decode of the whole text has no input left — makes unnecessary: Common/StringUtils.cpp:26-30
+- 2026-12-10 claude/b55c5e76-d5f9-487d-bdc0-8374f873fb73 — DataPacker/Source/ExportJobs/Island/BeachPass.cpp:647 — when bEncodeTextures is set, size duneWeight to zeros before the early return so it always matches colorWeight's size — makes unnecessary: DataPacker/Source/ExportJobs/ExportIsland.cpp:428
+- 2026-12-10 claude/b55c5e76-d5f9-487d-bdc0-8374f873fb73 — DataPacker/Source/ExportJobs/ExportIsland.cpp - 15321/10000 bt-token-v1. Texture synchronization and encoding form a cohesive split from chunk construction.
+- 2026-12-10 claude/b55c5e76-d5f9-487d-bdc0-8374f873fb73 — DataPacker/Source/ExportJobs/Island/BeachPass.cpp - 12208/10000 bt-token-v1. The signed shore-distance transform forms a cohesive split from the beach pass.
+
 - 2026-12-10 claude/c127c108-dad2-49f1-a720-594c77854adc — DataPacker/Source/Main.cpp - 15384/10000 bt-token-v1 - tuning input and header generation form a cohesive split already recorded in round 1.
 - 2026-12-10 claude/c127c108-dad2-49f1-a720-594c77854adc — DataPacker/Source/ExportJobs/ExportIsland.cpp - 13987/10000 bt-token-v1 - payload construction forms a cohesive split already recorded in round 1.

@@ -46,16 +46,37 @@ struct BeachPassMasks
 {
 	std::vector<float> geometryWeight;
 	std::vector<float> colorWeight;
+	// The three fields below are filled only when ApplyBeachPass runs with bEncodeTextures and does not return early, and
+	// are empty otherwise. shoreDistance is raw meters, positive offshore, from the advanced shoreline where the beach
+	// profile ran.
+	std::vector<float> shoreDistance;
+	// 0 sheltered to 1 exposed to the south-west swell.
+	std::vector<float> exposure;
+	// Back-beach dune clumps already removed from colorWeight, 0..1.
+	std::vector<float> duneWeight;
 };
 
 // Cubic Hermite ramp from 0 to 1 over [fEdgeZero, fEdgeOne]; fEdgeZero may exceed fEdgeOne to reverse the ramp.
 float Smoothstep(float fEdgeZero, float fEdgeOne, float fValue);
 
-// Reshapes one leaf's heights, before common::IslandScale, using a deposit-first morphological-closing beach envelope,
+// Four-octave value-noise fBM in [-1, 1] over leaf-centered meters (+Y north), hashed from an integer lattice.
+float BeachNoise(float fXMeters, float fYMeters, float fWavelengthMeters, uint32_t uiSeed);
+
+// BeachNoise stretched toward the full [-1, 1] range.
+float Noise(float fXMeters, float fYMeters, float fWavelengthMeters, uint32_t uiSeed);
+
+// Noise sampled through a Noise domain warp of fWarpMeters amplitude.
+float WarpedNoise(float fXMeters, float fYMeters, float fWarpWavelengthMeters, float fWarpMeters, float fWavelengthMeters, uint32_t uiSeed);
+
+// Bilinear sample of a row-major field at texel coordinates, clamped to the field's edges.
+float SampleFieldBilinear(std::span<const float> field, int64_t iWidth, int64_t iHeight, float fSampleX, float fSampleY);
+
+// Reshapes one leaf's heights, before common::IslandScale, using a morphological-closing beach envelope,
 // seaward advance, foreshore and tangent Dean shoreface profile, and subtle submerged sandbars. Texels at or above
 // kfBeachMaxHeightMeters are untouched, raw land is never lowered, and raised seabed stays at or above
 // common::kfSeaBottomMeters. The pass is single-threaded with fixed iteration counts so output bytes are reproducible.
-BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel);
+// bEncodeTextures also fills shoreDistance, exposure, and duneWeight, which no height reads.
+BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel, bool bEncodeTextures);
 
 // Signed Euclidean distance in meters to the interpolated elevation == 0 shoreline: positive offshore, zero at shoreline,
 // negative inland, clamped to [common::kfShoreSdfMinInlandMeters, common::kfShoreSdfMaxMeters].

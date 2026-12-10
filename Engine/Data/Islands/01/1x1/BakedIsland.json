@@ -10,9 +10,9 @@
       "files": {
         "AmbientOcclusion.BC4_UNORM_BLOCK": "9f72400a9a40b1f48b5ffc051c970f91512a022dbff27b8df1958673043c095f",
         "BakedDimensions.json": "67037e59423265536c3b61587cfc3fb11a10200bb58852dc0a7ef4359641fe60",
-        "Color.BC7_UNORM_BLOCK": "f6896741e7b150df64480b901bce0b308afef6694acb259bc0c508169532b3d7",
+        "Color.BC7_UNORM_BLOCK": "a30c7f1dee5214fa3a5c7334fadb6d79ff49a574bd0c6df20b302d2bfda83696",
         "Elevation.r32": "150b041a9e065606dc74d13e8fcc30a692835c93223daeeee54d421221c19c39",
-        "Masks.BC7_UNORM_BLOCK": "6c5d1f8319280631eac6db249ff3135763cdd9b01b966bd773a57f4dbfda098c",
+        "Masks.BC7_UNORM_BLOCK": "989a1cccc5705110b863ddd7c2fe4c5a234ffa905f9e79176c834cda5b12554d",
         "MeshProcessed.bin": "64fc0d31c1f30635c6717e38efce4f73531b51e8054df40c1697d26a59d03ff3",
         "Normals.BC5_UNORM_BLOCK": "dfdcbcc3090b83a8e03e4cd3e427e8b903b76d1fc0bae4f8a426084c7efbc53d"
       },
@@ -23,6 +23,6 @@
   "route": "1x1",
   "rows": 1,
   "splitVersion": 8,
-  "textureVersion": 5,
+  "textureVersion": 7,
   "version": 3
 }

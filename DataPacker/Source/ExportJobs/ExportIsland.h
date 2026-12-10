@@ -27,7 +27,7 @@ public:
 	// valid-area hull) — the BC texture encode is versioned separately by kiTextureVersion below, so a payload bump
 	// re-packs chunks without rewriting the tracked island textures.
 	ExportIsland(common::ChunkFlags_t rChunkFlags, const std::filesystem::path& rFile)
-	: ExportJob(rChunkFlags, rFile, common::FoldContractVersion(Version(42), common::IslandBakeContractHash(siIslandScalePermille)))
+	: ExportJob(rChunkFlags, rFile, common::FoldContractVersion(Version(45), common::IslandBakeContractHash(siIslandScalePermille)))
 	{
 	}
 
@@ -39,7 +39,7 @@ public:
 	// Git-tracked island texture for a change that cannot alter a single texel. Changing
 	// common::kfUnderwaterMaskThresholdMeters still requires manually bumping this version when
 	// re-encoding tracked BC textures.
-	static constexpr int64_t kiTextureVersion = 5;
+	static constexpr int64_t kiTextureVersion = 7;
 
 	bool CheckDirty(const std::filesystem::path& rPackFile) override;
 	static bool HasAuthorTextureProof(const std::filesystem::path& rLeaf);

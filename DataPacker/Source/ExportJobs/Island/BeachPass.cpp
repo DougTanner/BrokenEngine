@@ -33,6 +33,23 @@ constexpr float kfSandbarMinDepthMeters = 0.25f;
 constexpr float kfSmoothBlendRadiusMeters = 0.20f;
 constexpr float kfEdgeFadeMarginMeters = 4.0f;
 
+// Colour-only exposure and dune tuning: distances are in raw meters unless named in texels; gains, counts, and strengths
+// are unitless, pushed toward visible over subtle so they read from the RTS camera. BeachNoise's fBM rarely leaves +-0.5,
+// so the gain stretches it toward the -1..1 range the layers expect.
+constexpr float kfNoiseGain = 2.0f;
+constexpr int64_t kiExposureCellTexels = 4;
+constexpr int64_t kiExposureRayCount = 24;
+constexpr float kfExposureFetchMeters = 150.0f;
+constexpr float kfExposureLandFillMeters = 12.0f;
+constexpr float kfExposureSmoothMeters = 4.0f;
+
+constexpr float kfDuneInlandStartMeters = 3.0f;
+constexpr float kfDuneInlandFullMeters = 6.0f;
+constexpr float kfDuneClumpWavelengthMeters = 5.0f;
+constexpr float kfDuneSpeckleWavelengthMeters = 1.5f;
+constexpr float kfDunePatchWavelengthMeters = 30.0f;
+constexpr float kfDuneStrength = 0.9f;
+
 static_assert(kfBeachCloseRadiusMeters >= 0.0f);
 static_assert(kfBeachEnvelopeSmoothMeters >= 0.0f);
 static_assert(kfBeachAdvanceMeters >= 0.0f);
@@ -56,6 +73,48 @@ float Smoothstep(float fEdgeZero, float fEdgeOne, float fValue)
 {
 	float fT = std::clamp((fValue - fEdgeZero) / (fEdgeOne - fEdgeZero), 0.0f, 1.0f);
 	return fT * fT * (3.0f - 2.0f * fT);
+}
+
+static float LatticeValue(int64_t iX, int64_t iY, uint32_t uiSeed)
+{
+	uint32_t uiHash = static_cast<uint32_t>(iX) * 0x8da6b343 ^ static_cast<uint32_t>(iY) * 0xd8163841 ^ uiSeed * 0xcb1ab31f;
+	uiHash = (uiHash ^ (uiHash >> 16)) * 0x7feb352dui32;
+	uiHash = (uiHash ^ (uiHash >> 15)) * 0x846ca68b;
+	uiHash ^= uiHash >> 16;
+	return static_cast<float>(uiHash >> 8) * (2.0f / 16'777'215.0f) - 1.0f;
+}
+
+static float ValueNoise(float fX, float fY, uint32_t uiSeed)
+{
+	float fFloorX = std::floor(fX);
+	float fFloorY = std::floor(fY);
+	int64_t iX = static_cast<int64_t>(fFloorX);
+	int64_t iY = static_cast<int64_t>(fFloorY);
+	float fFractionX = fX - fFloorX;
+	float fFractionY = fY - fFloorY;
+	float fFadeX = fFractionX * fFractionX * fFractionX * (fFractionX * (fFractionX * 6.0f - 15.0f) + 10.0f);
+	float fFadeY = fFractionY * fFractionY * fFractionY * (fFractionY * (fFractionY * 6.0f - 15.0f) + 10.0f);
+	float fTop = std::lerp(LatticeValue(iX, iY, uiSeed), LatticeValue(iX + 1, iY, uiSeed), fFadeX);
+	float fBottom = std::lerp(LatticeValue(iX, iY + 1, uiSeed), LatticeValue(iX + 1, iY + 1, uiSeed), fFadeX);
+	return std::lerp(fTop, fBottom, fFadeY);
+}
+
+float BeachNoise(float fXMeters, float fYMeters, float fWavelengthMeters, uint32_t uiSeed)
+{
+	float fX = fXMeters / fWavelengthMeters;
+	float fY = fYMeters / fWavelengthMeters;
+	float fSum = 0.0f;
+	float fAmplitude = 1.0f;
+	float fTotalAmplitude = 0.0f;
+	for (int64_t iOctave = 0; iOctave < 4; ++iOctave)
+	{
+		fSum += fAmplitude * ValueNoise(fX, fY, uiSeed + static_cast<uint32_t>(iOctave));
+		fTotalAmplitude += fAmplitude;
+		fAmplitude *= 0.5f;
+		fX *= 2.0f;
+		fY *= 2.0f;
+	}
+	return fSum / fTotalAmplitude;
 }
 
 static float SmoothMin(float fFirst, float fSecond, float fRadius)
@@ -401,7 +460,153 @@ static float EvaluateSandbarLift(float fSignedDistance, float fBayFactor, float 
 	return kfBeachSandbarHeightMeters * fBayWeight * fPatchWeight * fShape * fShape;
 }
 
-BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel)
+static float LeafMetersX(const BeachLeaf& rLeaf, int64_t iX)
+{
+	return (static_cast<float>(iX) + 0.5f - 0.5f * static_cast<float>(rLeaf.iWidth)) * rLeaf.fMetersPerTexel;
+}
+
+static float LeafMetersY(const BeachLeaf& rLeaf, int64_t iY)
+{
+	return (0.5f * static_cast<float>(rLeaf.iHeight) - static_cast<float>(iY) - 0.5f) * rLeaf.fMetersPerTexel;
+}
+
+float Noise(float fXMeters, float fYMeters, float fWavelengthMeters, uint32_t uiSeed)
+{
+	return std::clamp(kfNoiseGain * BeachNoise(fXMeters, fYMeters, fWavelengthMeters, uiSeed), -1.0f, 1.0f);
+}
+
+float WarpedNoise(float fXMeters, float fYMeters, float fWarpWavelengthMeters, float fWarpMeters, float fWavelengthMeters, uint32_t uiSeed)
+{
+	float fWarpX = fWarpMeters * Noise(fXMeters, fYMeters, fWarpWavelengthMeters, uiSeed + 100ui32);
+	float fWarpY = fWarpMeters * Noise(fXMeters, fYMeters, fWarpWavelengthMeters, uiSeed + 200ui32);
+	return Noise(fXMeters + fWarpX, fYMeters + fWarpY, fWavelengthMeters, uiSeed);
+}
+
+float SampleFieldBilinear(std::span<const float> field, int64_t iWidth, int64_t iHeight, float fSampleX, float fSampleY)
+{
+	float fClampedX = std::clamp(fSampleX, 0.0f, static_cast<float>(iWidth - 1));
+	float fClampedY = std::clamp(fSampleY, 0.0f, static_cast<float>(iHeight - 1));
+	int64_t iX0 = static_cast<int64_t>(fClampedX);
+	int64_t iY0 = static_cast<int64_t>(fClampedY);
+	int64_t iX1 = std::min(iX0 + 1, iWidth - 1);
+	int64_t iY1 = std::min(iY0 + 1, iHeight - 1);
+	float fFractionX = fClampedX - static_cast<float>(iX0);
+	float fFractionY = fClampedY - static_cast<float>(iY0);
+
+	float fTop = std::lerp(field[iY0 * iWidth + iX0], field[iY0 * iWidth + iX1], fFractionX);
+	float fBottom = std::lerp(field[iY1 * iWidth + iX0], field[iY1 * iWidth + iX1], fFractionX);
+	return std::lerp(fTop, fBottom, fFractionY);
+}
+
+// Fetch-weighted openness to a south-west swell, 0 sheltered to 1 exposed. Rays run on a coarse grid of the closed land
+// mask; land texels take the exposure of nearby water so the whole beach band reads the coast it faces.
+static std::vector<float> ComputeWaveExposure(std::span<const float> closedMask, const BeachLeaf& rLeaf)
+{
+	int64_t iCoarseWidth = (rLeaf.iWidth + kiExposureCellTexels - 1) / kiExposureCellTexels;
+	int64_t iCoarseHeight = (rLeaf.iHeight + kiExposureCellTexels - 1) / kiExposureCellTexels;
+	BeachLeaf coarseLeaf {.iWidth = iCoarseWidth, .iHeight = iCoarseHeight, .fMetersPerTexel = rLeaf.fMetersPerTexel * static_cast<float>(kiExposureCellTexels)};
+	int64_t iCoarseCount = iCoarseWidth * iCoarseHeight;
+
+	std::vector<uint8_t> coarseLand(static_cast<size_t>(iCoarseCount));
+	for (int64_t iCoarseY = 0; iCoarseY < iCoarseHeight; ++iCoarseY)
+	{
+		for (int64_t iCoarseX = 0; iCoarseX < iCoarseWidth; ++iCoarseX)
+		{
+			float fLand = 0.0f;
+			int64_t iSamples = 0;
+			for (int64_t iY = iCoarseY * kiExposureCellTexels; iY < std::min((iCoarseY + 1) * kiExposureCellTexels, rLeaf.iHeight); ++iY)
+			{
+				for (int64_t iX = iCoarseX * kiExposureCellTexels; iX < std::min((iCoarseX + 1) * kiExposureCellTexels, rLeaf.iWidth); ++iX)
+				{
+					fLand += closedMask[iY * rLeaf.iWidth + iX];
+					++iSamples;
+				}
+			}
+			coarseLand.at(iCoarseY * iCoarseWidth + iCoarseX) = fLand >= 0.5f * static_cast<float>(iSamples) ? 1 : 0;
+		}
+	}
+
+	// Rows grow southward, so the south-west source direction is (-1, +1) in texel space.
+	struct Ray
+	{
+		float fDirectionX = 0.0f;
+		float fDirectionY = 0.0f;
+		float fWeight = 0.0f;
+	};
+	std::array<Ray, kiExposureRayCount> rays {};
+	float fSourceAngle = std::atan2(1.0f, -1.0f);
+	float fTotalWeight = 0.0f;
+	for (int64_t iRay = 0; iRay < kiExposureRayCount; ++iRay)
+	{
+		float fOffset = -XM_PIDIV2 + XM_PI * (static_cast<float>(iRay) + 0.5f) / static_cast<float>(kiExposureRayCount);
+		float fCosine = std::cos(fOffset);
+		rays.at(iRay) = {.fDirectionX = std::cos(fSourceAngle + fOffset), .fDirectionY = std::sin(fSourceAngle + fOffset), .fWeight = fCosine * fCosine};
+		fTotalWeight += fCosine * fCosine;
+	}
+	int64_t iMaximumSteps = std::max(static_cast<int64_t>(std::lround(kfExposureFetchMeters / coarseLeaf.fMetersPerTexel)), 1i64);
+
+	std::vector<float> coarseExposure(static_cast<size_t>(iCoarseCount), 0.0f);
+	std::vector<float> coarseWater(static_cast<size_t>(iCoarseCount), 0.0f);
+	for (int64_t iCoarseY = 0; iCoarseY < iCoarseHeight; ++iCoarseY)
+	{
+		for (int64_t iCoarseX = 0; iCoarseX < iCoarseWidth; ++iCoarseX)
+		{
+			int64_t iCell = iCoarseY * iCoarseWidth + iCoarseX;
+			if (coarseLand.at(iCell) != 0)
+			{
+				continue;
+			}
+			float fExposure = 0.0f;
+			for (const Ray& rRay : rays)
+			{
+				int64_t iFetchSteps = iMaximumSteps;
+				for (int64_t iStep = 1; iStep < iMaximumSteps; ++iStep)
+				{
+					int64_t iSampleX = static_cast<int64_t>(std::floor(static_cast<float>(iCoarseX) + rRay.fDirectionX * static_cast<float>(iStep) + 0.5f));
+					int64_t iSampleY = static_cast<int64_t>(std::floor(static_cast<float>(iCoarseY) + rRay.fDirectionY * static_cast<float>(iStep) + 0.5f));
+					// Leaving the leaf counts as open water.
+					if (iSampleX < 0 || iSampleX >= iCoarseWidth || iSampleY < 0 || iSampleY >= iCoarseHeight)
+					{
+						break;
+					}
+					if (coarseLand.at(iSampleY * iCoarseWidth + iSampleX) != 0)
+					{
+						iFetchSteps = iStep;
+						break;
+					}
+				}
+				fExposure += rRay.fWeight * static_cast<float>(iFetchSteps) / static_cast<float>(iMaximumSteps);
+			}
+			coarseExposure.at(iCell) = fExposure / fTotalWeight;
+			coarseWater.at(iCell) = 1.0f;
+		}
+	}
+
+	std::vector<float> spreadExposure = SmoothField(coarseExposure, coarseLeaf, kfExposureLandFillMeters);
+	std::vector<float> spreadWater = SmoothField(coarseWater, coarseLeaf, kfExposureLandFillMeters);
+	for (int64_t iCell = 0; iCell < iCoarseCount; ++iCell)
+	{
+		if (coarseLand.at(iCell) != 0)
+		{
+			coarseExposure.at(iCell) = spreadWater.at(iCell) > 0.01f ? spreadExposure.at(iCell) / spreadWater.at(iCell) : 0.5f;
+		}
+	}
+
+	std::vector<float> exposure(static_cast<size_t>(rLeaf.iWidth * rLeaf.iHeight));
+	float fInverseCell = 1.0f / static_cast<float>(kiExposureCellTexels);
+	for (int64_t iY = 0; iY < rLeaf.iHeight; ++iY)
+	{
+		float fCoarseY = (static_cast<float>(iY) + 0.5f) * fInverseCell - 0.5f;
+		for (int64_t iX = 0; iX < rLeaf.iWidth; ++iX)
+		{
+			float fCoarseX = (static_cast<float>(iX) + 0.5f) * fInverseCell - 0.5f;
+			exposure.at(iY * rLeaf.iWidth + iX) = SampleFieldBilinear(coarseExposure, iCoarseWidth, iCoarseHeight, fCoarseX, fCoarseY);
+		}
+	}
+	return SmoothField(exposure, rLeaf, kfExposureSmoothMeters);
+}
+
+BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel, bool bEncodeTextures)
 {
 	BeachLeaf leaf {.iWidth = iWidth, .iHeight = iHeight, .fMetersPerTexel = fMetersPerTexel};
 
@@ -455,6 +660,12 @@ BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_
 	std::vector<float> shoreDistances = ComputeSignedShoreDistanceRange(envelopeField, iWidth, iHeight, fMetersPerTexel, -fMaxInlandDistanceMeters, fMaxOffshoreDistanceMeters);
 	std::vector<float> embayment = ComputeEmbayment(closedMask, leaf);
 	std::vector<float> noise = PatchField(leaf);
+	if (bEncodeTextures)
+	{
+		masks.shoreDistance = shoreDistances;
+		masks.exposure = ComputeWaveExposure(closedMask, leaf);
+		masks.duneWeight.resize(static_cast<size_t>(std::ssize(source)), 0.0f);
+	}
 
 	for (int64_t iY = 0; iY < iHeight; ++iY)
 	{
@@ -474,6 +685,10 @@ BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_
 			float fEmbaymentAdvanceScale = std::lerp(kfEmbaymentAdvanceHeadland, kfEmbaymentAdvanceBay, fBayFactor);
 			float fAdvance = kfBeachAdvanceMeters * fEmbaymentAdvanceScale * (1.0f + kfAdvanceVariation * fNoise);
 			float fEffectiveDistance = shoreDistances.at(i) - fAdvance;
+			if (bEncodeTextures)
+			{
+				masks.shoreDistance.at(i) = fEffectiveDistance;
+			}
 			float fOffshoreScale = std::lerp(kfEmbaymentOffshoreHeadland, kfEmbaymentOffshoreBay, fBayFactor) * (1.0f + kfOffshoreVariation * fNoise);
 			float fOffshoreFadeStart = kfBeachOffshoreFadeStartMeters * fOffshoreScale;
 			float fOffshoreFadeEnd = kfBeachOffshoreFadeEndMeters * fOffshoreScale;
@@ -525,6 +740,19 @@ BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_
 				float fShoreBlend = Smoothstep(kfBeachHeightFadeStartMeters, 0.0f, fSourceHeight) * fOffshoreFade * fEdgeFade;
 				masks.geometryWeight.at(i) = std::clamp(std::max(fDepositFactor, fShoreBlend * 0.85f), 0.0f, 1.0f);
 				masks.colorWeight.at(i) = std::clamp(std::max(fDepositFactor, fShoreBlend), 0.0f, 1.0f);
+			}
+			if (bEncodeTextures && fSourceHeight >= 0.0f)
+			{
+				// Back-beach clumps hand the texel back to Gaea's own colour and vegetation.
+				float fColorWeight = masks.colorWeight.at(i);
+				float fBack = Smoothstep(0.05f, 0.25f, fColorWeight) * Smoothstep(0.95f, 0.6f, fColorWeight) * Smoothstep(-kfDuneInlandStartMeters, -kfDuneInlandFullMeters, fEffectiveDistance);
+				float fXMeters = LeafMetersX(leaf, iX);
+				float fYMeters = LeafMetersY(leaf, iY);
+				float fClumps = Smoothstep(0.0f, 0.4f, Noise(fXMeters, fYMeters, kfDuneClumpWavelengthMeters, 51ui32)) * Smoothstep(-0.3f, 0.3f, Noise(fXMeters, fYMeters, kfDuneSpeckleWavelengthMeters, 52ui32));
+				float fPatch = Smoothstep(-0.5f, 0.1f, Noise(fXMeters, fYMeters, kfDunePatchWavelengthMeters, 53ui32));
+				float fDune = kfDuneStrength * fBack * fClumps * fPatch;
+				masks.duneWeight.at(i) = fDune;
+				masks.colorWeight.at(i) = fColorWeight * (1.0f - fDune);
 			}
 		}
 	}
