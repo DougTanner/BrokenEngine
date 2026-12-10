@@ -391,7 +391,7 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerBorderWhite}, .pTexture = &gpTextureManager->mRenderTargetTextures.mShadowBlurTexture},
 			{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &gpTextureManager->mRenderTargetTextures.mObjectShadowsBlurTexture},
 			{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &gpTextureManager->mRenderTargetTextures.mTerrainElevationTexture},
-			{.flags = DescriptorFlags::kCombinedSamplers, .textureCrc = TextureManager::kpPrefilteredCubemapCrcs[gWaterSkyboxTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterSkybox},
+			{.flags = DescriptorFlags::kCombinedSamplers, .textureCrc = TextureManager::kPrefilteredCubemapCrcs[gWaterSkyboxTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterSkybox},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .textureCrc = TextureManager::kpNoiseTextureCrcs[gWaterColorNoiseTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterColorNoise},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iCount = TextureManager::kiWaterNormalCount, .ppTextures = gpPipelineManager->mppWaterNormalTextures},
 			{.flags = DescriptorFlags::kCombinedSamplers, .textureCrc = TextureManager::kpWaterDepthLutCrcs[gWaterDepthLookupTableTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterDepthLut},

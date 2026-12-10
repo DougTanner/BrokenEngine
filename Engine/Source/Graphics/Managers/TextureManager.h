@@ -35,12 +35,29 @@ struct ExplosionFlipbookEntry
 	std::string_view name;
 };
 
+// One Tweaks picker entry of the cubemap environment catalog.
+struct CubemapEnvironmentEntry
+{
+	common::crc_t rawCrc = 0;
+	common::crc_t prefilteredCrc = 0;
+	common::crc_t irradianceCrc = 0;
+	std::string_view name;
+};
+
 template <typename T, size_t COUNT>
 consteval std::array<std::string_view, COUNT> StyleEntryNames(const T (&rStyles)[COUNT])
 {
 	std::array<std::string_view, COUNT> names {};
 	std::ranges::transform(rStyles, names.begin(), &T::name);
 	return names;
+}
+
+template <typename T, size_t COUNT>
+consteval std::array<common::crc_t, COUNT> StyleEntryCrcs(const T (&rStyles)[COUNT], common::crc_t T::* pMember)
+{
+	std::array<common::crc_t, COUNT> crcs {};
+	std::ranges::transform(rStyles, crcs.begin(), pMember);
+	return crcs;
 }
 
 class TextureManager : public common::Singleton<TextureManager>
@@ -250,33 +267,56 @@ public:
 	static_assert(std::size(kpWaterDepthLutCrcs) == kiWaterDepthLutCount);
 	static_assert(std::size(kpWaterDepthLutNames) == kiWaterDepthLutCount);
 
-	static inline constexpr int64_t kiPrefilteredCubemapCount = 3;
-	static inline constexpr common::crc_t kpPrefilteredCubemapCrcs[]
+	static inline constexpr CubemapEnvironmentEntry kpCubemapEnvironments[]
 	{
-		data::kTexturesCKloofendalPuresky_PrefilteredR16G16B16A16_SFLOATCrc,
-		data::kTexturesCRyfjallet_PrefilteredR16G16B16A16_SFLOATCrc,
-		data::kTexturesCSkybox_PrefilteredR16G16B16A16_SFLOATCrc,
+		{
+			.rawCrc = data::kTexturesCKloofendalPureskyktxCrc,
+			.prefilteredCrc = data::kTexturesCKloofendalPuresky_PrefilteredR16G16B16A16_SFLOATCrc,
+			.irradianceCrc = data::kTexturesCKloofendalPuresky_IrradianceR16G16B16A16_SFLOATCrc,
+			.name = "Kloofendal Puresky",
+		},
+		{
+			.rawCrc = data::kTexturesCRyfjalletCrc,
+			.prefilteredCrc = data::kTexturesCRyfjallet_PrefilteredR16G16B16A16_SFLOATCrc,
+			.irradianceCrc = data::kTexturesCRyfjallet_IrradianceR16G16B16A16_SFLOATCrc,
+			.name = "Ryfjallet",
+		},
+		{
+			.rawCrc = data::kTexturesCSkyboxCrc,
+			.prefilteredCrc = data::kTexturesCSkybox_PrefilteredR16G16B16A16_SFLOATCrc,
+			.irradianceCrc = data::kTexturesCSkybox_IrradianceR16G16B16A16_SFLOATCrc,
+			.name = "Skybox",
+		},
+		{
+			.rawCrc = data::kTexturesCClearNoonktxCrc,
+			.prefilteredCrc = data::kTexturesCClearNoon_PrefilteredR16G16B16A16_SFLOATCrc,
+			.irradianceCrc = data::kTexturesCClearNoon_IrradianceR16G16B16A16_SFLOATCrc,
+			.name = "Clear Noon",
+		},
+		{
+			.rawCrc = data::kTexturesCOvercastMarinektxCrc,
+			.prefilteredCrc = data::kTexturesCOvercastMarine_PrefilteredR16G16B16A16_SFLOATCrc,
+			.irradianceCrc = data::kTexturesCOvercastMarine_IrradianceR16G16B16A16_SFLOATCrc,
+			.name = "Overcast Marine",
+		},
+		{
+			.rawCrc = data::kTexturesCStormySquallktxCrc,
+			.prefilteredCrc = data::kTexturesCStormySquall_PrefilteredR16G16B16A16_SFLOATCrc,
+			.irradianceCrc = data::kTexturesCStormySquall_IrradianceR16G16B16A16_SFLOATCrc,
+			.name = "Stormy Squall",
+		},
+		{
+			.rawCrc = data::kTexturesCHighAltitudektxCrc,
+			.prefilteredCrc = data::kTexturesCHighAltitude_PrefilteredR16G16B16A16_SFLOATCrc,
+			.irradianceCrc = data::kTexturesCHighAltitude_IrradianceR16G16B16A16_SFLOATCrc,
+			.name = "High Altitude",
+		},
 	};
-	static inline constexpr std::string_view kpPrefilteredCubemapNames[] {"Kloofendal Puresky", "Ryfjallet", "Skybox"};
-	static_assert(std::size(kpPrefilteredCubemapCrcs) == kiPrefilteredCubemapCount);
-	static_assert(std::size(kpPrefilteredCubemapNames) == kiPrefilteredCubemapCount);
-
-	static inline constexpr int64_t kiIrradianceCubemapCount = 1;
-	static inline constexpr common::crc_t kpIrradianceCubemapCrcs[] {data::kTexturesCKloofendalPuresky_IrradianceR16G16B16A16_SFLOATCrc};
-	static inline constexpr std::string_view kpIrradianceCubemapNames[] {"Kloofendal Puresky"};
-	static_assert(std::size(kpIrradianceCubemapCrcs) == kiIrradianceCubemapCount);
-	static_assert(std::size(kpIrradianceCubemapNames) == kiIrradianceCubemapCount);
-
-	static inline constexpr int64_t kiRawCubemapCount = 3;
-	static inline constexpr common::crc_t kpRawCubemapCrcs[]
-	{
-		data::kTexturesCSkyboxCrc,
-		data::kTexturesCRyfjalletCrc,
-		data::kTexturesCKloofendalPureskyktxCrc,
-	};
-	static inline constexpr std::string_view kpRawCubemapNames[] {"Skybox", "Ryfjallet", "Kloofendal Puresky"};
-	static_assert(std::size(kpRawCubemapCrcs) == kiRawCubemapCount);
-	static_assert(std::size(kpRawCubemapNames) == kiRawCubemapCount);
+	static inline constexpr int64_t kiCubemapEnvironmentCount = std::ssize(kpCubemapEnvironments);
+	static inline constexpr std::array<std::string_view, std::size(kpCubemapEnvironments)> kCubemapEnvironmentNames = StyleEntryNames(kpCubemapEnvironments);
+	static inline constexpr std::array<common::crc_t, std::size(kpCubemapEnvironments)> kRawCubemapCrcs = StyleEntryCrcs(kpCubemapEnvironments, &CubemapEnvironmentEntry::rawCrc);
+	static inline constexpr std::array<common::crc_t, std::size(kpCubemapEnvironments)> kPrefilteredCubemapCrcs = StyleEntryCrcs(kpCubemapEnvironments, &CubemapEnvironmentEntry::prefilteredCrc);
+	static inline constexpr std::array<common::crc_t, std::size(kpCubemapEnvironments)> kIrradianceCubemapCrcs = StyleEntryCrcs(kpCubemapEnvironments, &CubemapEnvironmentEntry::irradianceCrc);
 
 	static inline constexpr int64_t kiSmokePuffCount = 7;
 	static inline constexpr common::crc_t kpSmokePuffCrcs[]

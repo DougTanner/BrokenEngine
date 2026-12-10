@@ -244,10 +244,10 @@ void TextureManager::InitializeBootTextures()
 	const TerrainStyleEntry& rSoilStyle = kpTerrainSoilStyles[gTerrainSoilTexture.GetIndex()];
 	const common::crc_t pBootTextureCrcs[]
 	{
-		kpIrradianceCubemapCrcs[gPbrIblIrradianceTexture.GetIndex()],
-		kpPrefilteredCubemapCrcs[gPbrIblPrefilteredTexture.GetIndex()],
-		kpPrefilteredCubemapCrcs[gWaterSkyboxTexture.GetIndex()],
-		kpRawCubemapCrcs[gHexShieldSkyboxTexture.GetIndex()],
+		kIrradianceCubemapCrcs[gPbrIblIrradianceTexture.GetIndex()],
+		kPrefilteredCubemapCrcs[gPbrIblPrefilteredTexture.GetIndex()],
+		kPrefilteredCubemapCrcs[gWaterSkyboxTexture.GetIndex()],
+		kRawCubemapCrcs[gHexShieldSkyboxTexture.GetIndex()],
 		rRockStyle.albedoCrc,
 		rRockStyle.normalCrc,
 		data::kTexturesTerrainBC5RockNormal2jpgCrc,

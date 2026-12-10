@@ -369,6 +369,12 @@ never removes another producer's files. Prefiltered radiance is ordered by face
 first, then by mip level within each face, to match runtime upload order. The
 resulting half-float intermediates are consumed through texture raw routing.
 
+Raw and IBL exports select the same faces from a six-face directory
+(`ExportTexture::ProcessLiveCubemap` owns precedence). Directory-face color
+handling lives in `GenerateIrradianceCubemaps` (which treats decoded RGB as
+sRGB, preserving alpha) and `GeneratePreFilteredCubemaps`. A duplicate derived
+output key fails the conflicting inputs and preserves the existing output.
+
 ## Shader Dependencies
 
 Shader export records every dependency from `glslc -MD` as an input-root index,

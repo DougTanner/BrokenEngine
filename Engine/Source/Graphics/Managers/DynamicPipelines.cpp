@@ -307,7 +307,7 @@ void DynamicPipelines::CreatePipelineHexShields(common::crc_t crc, std::string_v
 			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
 			{.flags = DescriptorFlags::kMainLayoutUniformBuffers},
 			{.flags = DescriptorFlags::kPerCommandBufferStorageBuffers, .pBuffers = gpBufferManager->mpDynamicStorageBuffers[kBufferMain].at(crc).data()},
-			{.flags = DescriptorFlags::kCombinedSamplers, .textureCrc = TextureManager::kpRawCubemapCrcs[gHexShieldSkyboxTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kHexShieldSkybox},
+			{.flags = DescriptorFlags::kCombinedSamplers, .textureCrc = TextureManager::kRawCubemapCrcs[gHexShieldSkyboxTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kHexShieldSkybox},
 		},
 	});
 }

@@ -29,7 +29,7 @@ void RenderHexShieldSection(TweaksScreen& rScreen)
 	rScreen.WrapperSlider("Hex Shield Direction Multiplier", gHexShieldDirectionMultiplier, iSection);
 
 	rScreen.WrapperSeparatorText("Skybox");
-	rScreen.ChevronIndexSelector("Hex Shield Skybox Texture", gHexShieldSkyboxTexture, TextureManager::kpRawCubemapNames);
+	rScreen.ChevronIndexSelector("Hex Shield Skybox Texture", gHexShieldSkyboxTexture, TextureManager::kCubemapEnvironmentNames);
 }
 
 } // namespace engine

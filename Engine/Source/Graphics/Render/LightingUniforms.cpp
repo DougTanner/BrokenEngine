@@ -303,7 +303,7 @@ void RenderLightingMain(int64_t iCommandBuffer)
 	rMainLayout.fPbrDayBrightness = gPbrDayBrightness.mfCurrent;
 	rMainLayout.fPbrAmbient = gPbrIblAmbient.mfCurrent;
 
-	rMainLayout.fPbrMipmapCount = static_cast<float>(gpTextureManager->mTextureMap.at(TextureManager::kpPrefilteredCubemapCrcs[gPbrIblPrefilteredTexture.GetIndex()]).mInfo.iMipLevels);
+	rMainLayout.fPbrMipmapCount = static_cast<float>(gpTextureManager->mTextureMap.at(TextureManager::kPrefilteredCubemapCrcs[gPbrIblPrefilteredTexture.GetIndex()]).mInfo.iMipLevels);
 	rMainLayout.fPbrSmoke = gPbrSmoke.mfCurrent;
 
 	rMainLayout.fPbrBrdfDiffuse = gPbrBrdfDiffuse.mfCurrent;

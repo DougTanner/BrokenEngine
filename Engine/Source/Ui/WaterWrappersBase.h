@@ -47,7 +47,7 @@ inline Wrapper gWaterDepthReflectionFeather(0.05f, 0.001f, 0.1f);
 inline Wrapper gWaterWaveNormalBlend(0.8f, 0.0f, 1.0f);
 
 // Specular - Skybox
-inline Wrapper gWaterSkyboxTexture(1i64, TextureIndices(TextureManager::kiPrefilteredCubemapCount));
+inline Wrapper gWaterSkyboxTexture(1i64, TextureIndices(TextureManager::kiCubemapEnvironmentCount));
 inline Wrapper gLightingWaterSkyboxSunBiasSunrise(1.5f, 0.0f, 4.0f);
 inline Wrapper gLightingWaterSkyboxSunBiasNoon(2.0f, 0.0f, 4.0f);
 inline Wrapper gLightingWaterSkyboxNormalBlendWave(0.1f, 0.0f, 1.0f);

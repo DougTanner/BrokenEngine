@@ -38,8 +38,7 @@ WaterSpecularResult ComposeWaterSpecular(WaterNormalSamplingResult normalResult,
 	vec3 f3ToEyeNormalTwo = normalize(mix(f3ToEyeNormal, vec3(0.0f, 0.0f, 1.0f), globalLayout.fLightingWaterSkyboxTwoNormalSoften));
 	vec3 f3ToEyeNormalThree = normalize(mix(f3ToEyeNormal, vec3(0.0f, 0.0f, 1.0f), globalLayout.fLightingWaterSkyboxThreeNormalSoften));
 
-	// Skybox. The Ryfjallet prefiltered cubemap bound here (kPrefilteredWaterCrc) is oriented to
-	// match engine Z-up, so the reflection vector is sampled directly with no Y-up swizzle.
+	// Sample the engine-space reflection vector directly with no Y-up swizzle to preserve the established Ryfjallet reflection.
 	float fSkyboxNormalBlendWave = mainLayout.fLightingWaterSkyboxNormalBlendWave;
 	vec3 f3SkyboxWaveNormal = normalize((1.0f - fSkyboxNormalBlendWave) * normalResult.f3SampledNormal + fSkyboxNormalBlendWave * f3LowWaveNormal);
 	result.f3SkyboxWaveNormal = f3SkyboxWaveNormal;

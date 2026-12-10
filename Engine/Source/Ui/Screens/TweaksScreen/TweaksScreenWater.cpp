@@ -65,7 +65,7 @@ void RenderWaterSection(TweaksScreen& rScreen)
 				ImGui::TableNextColumn();
 
 				rScreen.WrapperSeparatorText("Skybox");
-				rScreen.ChevronIndexSelector("Water Skybox Texture", gWaterSkyboxTexture, TextureManager::kpPrefilteredCubemapNames);
+				rScreen.ChevronIndexSelector("Water Skybox Texture", gWaterSkyboxTexture, TextureManager::kCubemapEnvironmentNames);
 				rScreen.WrapperSlider("Lighting Water Skybox Sun Bias Sunrise", gLightingWaterSkyboxSunBiasSunrise, iSection, 1.0f);
 				rScreen.WrapperSlider("Lighting Water Skybox Sun Bias Noon", gLightingWaterSkyboxSunBiasNoon, iSection, 1.0f);
 				rScreen.WrapperSlider("Lighting Water Skybox Normal Blend Wave", gLightingWaterSkyboxNormalBlendWave, iSection, 1.0f);
