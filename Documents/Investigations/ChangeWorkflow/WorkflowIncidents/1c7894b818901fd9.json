@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "Docs-sync row brief restates approved plan behavior instead of citing the snapshot",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/808d0c22-0e30-4efd-98f0-2cf1d199a62d",
+  "evidence": "Agent implementer /update-claude-docs brief (Sync AGENTS.md docs) — chars unmeasured — bounding: give the changed file and function plus the cited snapshot ## Mechanism; the brief repeated the implementation behavior from that section"
+}

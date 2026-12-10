@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Plan-review write-in briefs restate accepted findings inline instead of citing review outputs",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/808d0c22-0e30-4efd-98f0-2cf1d199a62d",
+  "evidence": "Write Temp/planreview-shared.md (shared plan-review brief) — chars unmeasured — bounding: cite the snapshot ## Mechanism and ## Out of scope for both plan reviewers; keep only the user pick and accepted corner-bounce behavior inline; Agent planner write-in brief (Write accepted review findings) — chars unmeasured — bounding: pass the source snapshot ## Mechanism and the accepted finding IDs in the saved plan-audit and plan-simplicity outputs; the brief repeated the selected mechanism and build change already recorded there; Write Temp/round1-repo-code-review-prompt.md (repo-code-review bridge brief) — chars unmeasured — bounding: route lane-preservation and comment expectations to the cited snapshot ## Mechanism and ## Execution card; keep only the degenerate-trace question inline as new review focus"
+}

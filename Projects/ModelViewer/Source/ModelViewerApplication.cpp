@@ -230,10 +230,12 @@ void ModelViewerApplication::UpdateFlight(float fDeltaTime)
 	{
 		int64_t iEdge = common::HexExitDirection(vecNext, kFlightCell);
 		vecEdgeNormal = XMVectorNegate(XMVector2Normalize(XMLoadFloat2(&kFlightCell.pEntries[iEdge].f2CenterOffset)));
-		// The clip point rounds onto or just past the edge, and backing off along a grazing step barely moves it inward.
-		// Nudging 1 mm along the inward normal clears it, since coordinates within the cell round to under 0.1 mm; a
-		// neighbouring edge crossed at a corner still gets half the nudge.
-		vecNext = XMVectorMultiplyAdd(XMVectorReplicate(0.001f), vecEdgeNormal, XMVectorLerp(rBody.vecPosition, vecNext, *optionalExit));
+		// The clip point rounds onto or just past the edge. Nudging toward the cell centre clears it, since coordinates
+		// within the cell round to under 0.1 mm: at a corner that direction points inward from both edges meeting there,
+		// so the point moves inside both. z and w stay zero so the nudge moves neither the height nor W.
+		XMVECTOR vecClip = XMVectorLerp(rBody.vecPosition, vecNext, *optionalExit);
+		XMVECTOR vecToCenterNormal = XMVectorNegate(XMVector2Normalize(XMVectorSelect(XMVectorZero(), vecClip, g_XMSelect1100)));
+		vecNext = XMVectorMultiplyAdd(XMVectorReplicate(0.001f), vecToCenterNormal, vecClip);
 	}
 	engine::NavData navigation;
 	engine::DiscTerrainResult result = engine::ResolveDiscAgainstTerrain(mIslandCell, navigation, rBody.vecPosition, vecNext, kfFlightRadius, kfBaseHeightMeters, false);
