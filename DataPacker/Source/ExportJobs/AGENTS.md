@@ -292,21 +292,19 @@ own what the frame does with a tangent and with none.
 remove only the generated final `.MODEL` extension before appending
 `.model.json`, so `scene.gltf.MODEL` uses `scene.gltf.model.json`.
 Present metadata requires the integer `version` `common::ReadModelMetadata`
-accepts, complete `rotationDegrees`,
-`scale`, and `offset` arrays, each with exactly three numeric components that
-fit finite floats, a `hitbox` string of `sphere`, `box`, or `outline`, a numeric
-`outlineInset` that fits a finite float and is at or above 0, a boolean
-`navigationObstacle`, and a
-`hardpoints` array, possibly empty, of objects; every scale component must
-remain strictly positive after conversion. Each hardpoint requires a string
-`kind`, exactly `missileTube` or `fighterLaunchBay`, and `position` and
-`direction` arrays under the same three-component rule, both in
-pre-alignment rest model coordinates (the space of `offset`). Other keys are
-ignored; `direction` must have nonzero length, which is its whole contract:
-ModelViewer writes unit vectors and the reader stores the value without
-normalizing it. Invalid present metadata fails through the export aggregate;
-absence alone supplies zero rotation and offset with unit scale, the `sphere`
-hitbox setting, a false navigation obstacle tag and no hardpoints.
+accepts, complete `rotationDegrees`, `scale`, and `offset` arrays, each with
+exactly three numeric components that fit finite floats, a `hitbox` string of
+`sphere`, `box`, or `outline`, a numeric `outlineOffset` that fits a finite
+float, a boolean `navigationObstacle`, and a `hardpoints` array, possibly empty,
+of objects; every scale component must remain strictly positive after
+conversion. Each hardpoint requires a string `kind`, exactly `missileTube` or
+`fighterLaunchBay`, and `position` and `direction` arrays under the same
+three-component rule, both in pre-alignment rest model coordinates (the space of
+`offset`). Other keys are ignored; `direction` must have nonzero length, which
+is its whole contract: ModelViewer writes unit vectors and the reader stores the
+value without normalizing it. Invalid present metadata fails through the export
+aggregate; absence alone supplies zero rotation and offset with unit scale, the
+`sphere` hitbox setting, a false navigation obstacle tag and no hardpoints.
 `common::ReadModelMetadata` (`Common/ModelMetadata.h`) is the one reader and
 validator, shared with ModelViewer authoring.
 
@@ -322,17 +320,16 @@ independent gameplay dimensions remain consumer-owned.
 Every model chunk, whatever its hitbox setting, appends a `common::ModelOutline`
 section: the top-down convex hull and z range of the vertices after alignment,
 the setting, the navigation obstacle tag, the outline weapons test, and the
-inset it was baked with. An `outline` model's outline is the outer contour of
-its top-down triangles moved in by `outlineInset` and simplified; every other
-model's outline is its hull. The outline is a simple polygon of either winding.
-It must stay inside the hull because the game's `ShipHitboxes.cpp` builds a
-ship's row radius and box from the hull, and those must enclose the outline
-(`../../../Engine/Source/Frame/AGENTS.md` `## Architecture`); the bake meets
-that by construction, with no hull check: its contour comes from the same
-vertices and only moves in, so `outlineInset` cannot be negative. It holds the
-model origin because the Fighter beam contact's center-directed ray relies on
-that. The bake owns the outline's value checks — a hull or outline outside 3 to
-`kiModelOutlineVertexMaximum` vertices, a non-finite value, a failed hull
+offset it was baked with. An `outline` model's outline is the outer contour of
+its top-down triangles offset by `outlineOffset` (positive outward, negative
+inward) and simplified; every other model's outline is its hull. The outline is
+a simple polygon of either winding and may extend outside the hull when
+`outlineOffset` is positive; the game's `ShipHitboxes.cpp` builds a ship's row
+radius and box to enclose both
+(`../../../Engine/Source/Frame/AGENTS.md` `## Architecture`). The outline holds
+the model origin because the Fighter beam contact's center-directed ray relies
+on that. The bake owns the outline's value checks — a hull or outline outside 3
+to `kiModelOutlineVertexMaximum` vertices, a non-finite value, a failed hull
 convexity check, or an outline without the origin fails the export — so runtime
 readers check only memory safety.
 

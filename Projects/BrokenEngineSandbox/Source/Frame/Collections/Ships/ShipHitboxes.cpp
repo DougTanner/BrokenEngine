@@ -49,18 +49,25 @@ void InitializeShipHitboxes()
 			rHitbox.iOutlineVertexCount = rOutline.iOutlineVertexCount;
 			std::copy_n(rOutline.pf2OutlineVertices, rOutline.iOutlineVertexCount, rHitbox.pf2OutlineVertices);
 
-			// The box and radius come from the hull, which encloses the mesh and the outline inside it.
+			// The box and radius enclose the hull, and for kOutline also the outline when a positive offset expands it past the hull.
 			XMFLOAT2 f2BoxMinimum {std::numeric_limits<float>::max(), std::numeric_limits<float>::max()};
 			XMFLOAT2 f2BoxMaximum {std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest()};
 			float fHullLengthSquared = 0.0f;
-			for (int64_t k = 0; k < rOutline.iHullVertexCount; ++k)
+			auto AccumulateVertices = [&](std::span<const XMFLOAT2> vertices)
 			{
-				XMFLOAT2 f2Vertex = rOutline.pf2HullVertices[k];
-				f2BoxMinimum.x = std::min(f2BoxMinimum.x, f2Vertex.x);
-				f2BoxMinimum.y = std::min(f2BoxMinimum.y, f2Vertex.y);
-				f2BoxMaximum.x = std::max(f2BoxMaximum.x, f2Vertex.x);
-				f2BoxMaximum.y = std::max(f2BoxMaximum.y, f2Vertex.y);
-				fHullLengthSquared = std::max(fHullLengthSquared, f2Vertex.x * f2Vertex.x + f2Vertex.y * f2Vertex.y);
+				for (XMFLOAT2 f2Vertex : vertices)
+				{
+					f2BoxMinimum.x = std::min(f2BoxMinimum.x, f2Vertex.x);
+					f2BoxMinimum.y = std::min(f2BoxMinimum.y, f2Vertex.y);
+					f2BoxMaximum.x = std::max(f2BoxMaximum.x, f2Vertex.x);
+					f2BoxMaximum.y = std::max(f2BoxMaximum.y, f2Vertex.y);
+					fHullLengthSquared = std::max(fHullLengthSquared, f2Vertex.x * f2Vertex.x + f2Vertex.y * f2Vertex.y);
+				}
+			};
+			AccumulateVertices(std::span<const XMFLOAT2>(rOutline.pf2HullVertices, static_cast<size_t>(rOutline.iHullVertexCount)));
+			if (rHitbox.eHitboxLevel == common::ModelHitboxLevel::kOutline)
+			{
+				AccumulateVertices(std::span<const XMFLOAT2>(rOutline.pf2OutlineVertices, static_cast<size_t>(rOutline.iOutlineVertexCount)));
 			}
 
 			rHitbox.pf2BoxVertices[0] = {f2BoxMinimum.x, f2BoxMinimum.y};
@@ -68,7 +75,7 @@ void InitializeShipHitboxes()
 			rHitbox.pf2BoxVertices[2] = {f2BoxMaximum.x, f2BoxMaximum.y};
 			rHitbox.pf2BoxVertices[3] = {f2BoxMinimum.x, f2BoxMaximum.y};
 
-			// The sphere encloses the box corners for kBox and the hull otherwise.
+			// The sphere encloses the box corners for kBox and the hull (plus outline for kOutline) otherwise.
 			float fHorizontalLengthSquared = fHullLengthSquared;
 			if (rHitbox.eHitboxLevel == common::ModelHitboxLevel::kBox)
 			{

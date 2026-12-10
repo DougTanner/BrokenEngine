@@ -141,7 +141,7 @@ void ResetLightingPreset(ModelViewerApplication& rApplication)
 
 void RenderModelViewerUi(ModelViewerApplication& rApplication)
 {
-	// Heap: ImGui retains window and draw storage between frames and rebuilds it after recreation, and an outline inset
+	// Heap: ImGui retains window and draw storage between frames and rebuilds it after recreation, and an outline offset
 	// edit rebuilds the previewed outline.
 	ScopedSuppressAllocationTracking suppress;
 	const ImGuiViewport* pViewport = ImGui::GetMainViewport();
@@ -150,7 +150,7 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 	// gate for picking and hardpoint markers, whose entries are rest-pose coordinates drawn through the accepted alignment.
 	bool bHardpointsActive = false;
 	// True only on a frame whose drawn right window selects the Collision tab in orbit with Rest pose on a model with a
-	// packed outline: the one gate for the inset slider and the outline overlay, whose lines are in the rest model's
+	// packed outline: the one gate for the offset slider and the outline overlay, whose lines are in the rest model's
 	// aligned space.
 	bool bOutlineActive = false;
 	if (!engine::gbShowImGui)
@@ -503,10 +503,10 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 					bOutlineActive = bPackedOutline && !(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kFlying) && rApplication.miSelectedAnimation < 0;
 					ImGui::BeginDisabled(!bOutlineActive);
 					// ImGui parses inf and nan; keep the last value, as Height (m) does.
-					float fOutlineInset = rApplication.mfOutlineInset;
-					if (ImGui::SliderFloat("Inset (m)", &fOutlineInset, 0.0f, 2.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp) && std::isfinite(fOutlineInset))
+					float fOutlineOffset = rApplication.mfOutlineOffset;
+					if (ImGui::SliderFloat("Offset (m)", &fOutlineOffset, -2.0f, 2.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp) && std::isfinite(fOutlineOffset))
 					{
-						rApplication.mfOutlineInset = fOutlineInset;
+						rApplication.mfOutlineOffset = fOutlineOffset;
 						if (rApplication.mFlags & ModelViewerApplication::ViewerFlags::kMetadataLoaded)
 						{
 							rApplication.mModelMetadataStatus = "Unsaved source edits";
@@ -551,20 +551,54 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 		}
 		if (bOutlineActive)
 		{
-			// These points need no near-plane clipping for the reason the hardpoint markers do: they lie within one fitted
-			// radius of the aligned center. Outline vertices are already aligned, so their world matrix is identity.
+			// Packed outline vertices keep their packed alignment, so alignment edits or outward miter offsets can leave them
+			// behind the orbit camera near plane; clip edges in clip space before projecting.
 			const common::ModelOutline& rOutline = GetSelectedModelOutline(rApplication);
 			float fOutlineZ = 0.5f * (rOutline.fMinimumZ + rOutline.fMaximumZ);
 			ImDrawList* pDrawList = ImGui::GetBackgroundDrawList();
+			XMMATRIX matViewProjection = XMMatrixMultiply(pCamera->mMatModelView, pCamera->mMatModelPerspective);
+			auto ProjectClipPoint = [&](const XMFLOAT4A& rf4Clip) -> ImVec2
+			{
+				float fInverseW = 1.0f / rf4Clip.w;
+				return ImVec2(pViewport->Pos.x + (0.5f + 0.5f * rf4Clip.x * fInverseW) * pViewport->Size.x, pViewport->Pos.y + (0.5f - 0.5f * rf4Clip.y * fInverseW) * pViewport->Size.y);
+			};
 			auto DrawOutline = [&](std::span<const XMFLOAT2> vertices, ImU32 uiColor, float fThickness)
 			{
-				ImVec2 pScreenPoints[common::kiModelOutlineVertexMaximum] {};
+				int64_t iVertexCount = std::ssize(vertices);
+				if (iVertexCount < 2)
+				{
+					return;
+				}
+				XMFLOAT4A pf4ClipPoints[common::kiModelOutlineVertexMaximum] {};
 				for (const auto& [i, rVertex] : std::views::enumerate(vertices))
 				{
-					XMVECTOR vecScreen = XMVector3Project(XMVectorSet(rVertex.x, rVertex.y, fOutlineZ, 1.0f), pViewport->Pos.x, pViewport->Pos.y, pViewport->Size.x, pViewport->Size.y, 0.0f, 1.0f, pCamera->mMatModelPerspective, pCamera->mMatModelView, XMMatrixIdentity());
-					pScreenPoints[i] = ImVec2(XMVectorGetX(vecScreen), XMVectorGetY(vecScreen));
+					XMStoreFloat4A(&pf4ClipPoints[i], XMVector4Transform(XMVectorSet(rVertex.x, rVertex.y, fOutlineZ, 1.0f), matViewProjection));
 				}
-				pDrawList->AddPolyline(pScreenPoints, static_cast<int>(std::ssize(vertices)), uiColor, fThickness, ImDrawFlags_Closed);
+				for (int64_t i = 0; i < iVertexCount; ++i)
+				{
+					int64_t iNext = (i + 1) % iVertexCount;
+					XMFLOAT4A f4Start = pf4ClipPoints[i];
+					XMFLOAT4A f4End = pf4ClipPoints[iNext];
+					if (f4Start.z < 0.0f && f4End.z < 0.0f)
+					{
+						continue;
+					}
+					if (f4Start.z < 0.0f || f4End.z < 0.0f)
+					{
+						float fT = f4Start.z / (f4Start.z - f4End.z);
+						XMFLOAT4A f4Clipped {};
+						XMStoreFloat4A(&f4Clipped, XMVectorLerp(XMLoadFloat4A(&f4Start), XMLoadFloat4A(&f4End), fT));
+						if (f4Start.z < 0.0f)
+						{
+							f4Start = f4Clipped;
+						}
+						else
+						{
+							f4End = f4Clipped;
+						}
+					}
+					pDrawList->AddLine(ProjectClipPoint(f4Start), ProjectClipPoint(f4End), uiColor, fThickness);
+				}
 			};
 			// Magenta is what the game holds; green is the slider's approximation of the next bake, drawn on top.
 			DrawOutline(std::span<const XMFLOAT2>(rOutline.pf2OutlineVertices, static_cast<size_t>(rOutline.iOutlineVertexCount)), IM_COL32(255, 0, 255, 255), 4.0f * fScale);

@@ -383,8 +383,8 @@ inline constexpr float kfModelOutlineSimplifyEpsilonMeters = 0.1f;
 // The top-down CCW convex hull of a model's vertices after its alignment (offset, scale, pre-rotation), their z range,
 // the sidecar's hitbox setting and navigation obstacle tag (0 or 1), and the outline weapons test, in aligned model
 // units. DataPacker bakes one for every model. The hull encloses the mesh. The outline is a simple polygon of either
-// winding that holds the origin and lies inside the hull: a kOutline model's silhouette moved in by
-// fOutlineInsetMeters, any other model's hull.
+// winding that holds the origin: a kOutline model's silhouette offset by fOutlineOffsetMeters (positive outward,
+// negative inward, so it may extend outside the hull), or any other model's hull.
 struct ModelOutline
 {
 	XMFLOAT2 pf2HullVertices[kiModelOutlineVertexMaximum] {};
@@ -394,7 +394,7 @@ struct ModelOutline
 	ModelHitboxLevel eHitboxLevel = ModelHitboxLevel::kSphere;
 	XMFLOAT2 pf2OutlineVertices[kiModelOutlineVertexMaximum] {};
 	int32_t iOutlineVertexCount = 0;
-	float fOutlineInsetMeters = 0.0f;
+	float fOutlineOffsetMeters = 0.0f;
 	uint32_t uiNavigationObstacle = 0;
 };
 static_assert(sizeof(ModelOutline) == 1'564, "ModelOutline layout changed — bump DataHeader::kiVersion; same-size reorder also bumps ExportModel::kiVersion's raw version (sizeof fold catches size changes only)");
@@ -590,7 +590,7 @@ struct DataHeader
 	// ExpectedIslandManifestVersion() and ExpectedShaderManifestVersion(). Mismatch forces full re-export
 	// and engine manifest rejection. Per-job caches are separate: sizeof folds invalidate size changes;
 	// same-size layout or semantic changes need the owning job's raw-version bump.
-	static constexpr int64_t kiVersion = 71 + sizeof(ChunkHeader);
+	static constexpr int64_t kiVersion = 72 + sizeof(ChunkHeader);
 	int64_t iVersion = kiVersion;
 
 	int64_t iChunkCount = 0;

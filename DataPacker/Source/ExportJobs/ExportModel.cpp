@@ -85,7 +85,7 @@ void ExportModel::Export()
 		modelHeader.f3Scale = metadata.f3Scale;
 		modelHeader.f3Offset = metadata.f3Offset;
 		outline.eHitboxLevel = metadata.eHitboxLevel;
-		outline.fOutlineInsetMeters = metadata.fOutlineInsetMeters;
+		outline.fOutlineOffsetMeters = metadata.fOutlineOffsetMeters;
 		outline.uiNavigationObstacle = metadata.bNavigationObstacle ? 1ui32 : 0ui32;
 		int64_t iMissileTubeCount = std::ranges::count(metadata.hardpoints, common::ModelHardpointKind::kMissileTube, &common::ModelHardpoint::eKind);
 		int64_t iFighterLaunchBayCount = std::ssize(metadata.hardpoints) - iMissileTubeCount;
@@ -234,10 +234,17 @@ void ExportModel::Export()
 	}
 	std::copy(hull.begin(), hull.end(), outline.pf2HullVertices);
 	outline.iHullVertexCount = static_cast<int32_t>(std::ssize(hull));
-	std::vector<XMFLOAT2> outlineVertices = outline.eHitboxLevel == common::ModelHitboxLevel::kOutline ? common::OffsetPolygon(silhouette, -outline.fOutlineInsetMeters, common::kfModelOutlineSimplifyEpsilonMeters) : hull;
+	std::vector<XMFLOAT2> outlineVertices = outline.eHitboxLevel == common::ModelHitboxLevel::kOutline ? common::OffsetPolygon(silhouette, outline.fOutlineOffsetMeters, common::kfModelOutlineSimplifyEpsilonMeters) : hull;
 	if (std::ssize(outlineVertices) < 3 || std::ssize(outlineVertices) > common::kiModelOutlineVertexMaximum)
 	{
 		throw std::runtime_error(std::format("ExportModel::Export outline has {} vertices; it needs 3 to {}", std::ssize(outlineVertices), common::kiModelOutlineVertexMaximum));
+	}
+	for (const XMFLOAT2& rf2Vertex : outlineVertices)
+	{
+		if (!std::isfinite(rf2Vertex.x) || !std::isfinite(rf2Vertex.y))
+		{
+			throw std::runtime_error("ExportModel::Export outline vertex is not finite");
+		}
 	}
 	// ShipHullContact's center-directed ray relies on the origin lying inside.
 	if (!common::PointInPolygon({0.0f, 0.0f}, outlineVertices))

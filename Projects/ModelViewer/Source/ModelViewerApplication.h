@@ -64,8 +64,8 @@ public:
 	XMFLOAT3A mf3ModelOffset {};
 	// Not editable; Save writes back the loaded setting.
 	common::ModelHitboxLevel meModelHitboxLevel = common::ModelHitboxLevel::kSphere;
-	float mfOutlineInset = 0.0f;
-	// The packed outline adjusted to mfOutlineInset, an approximation of the next bake. Invalid edits retain the last
+	float mfOutlineOffset = 0.0f;
+	// The packed outline adjusted to mfOutlineOffset, an approximation of the next bake. Invalid edits retain the last
 	// valid line and leave their reason in mModelOutlineError.
 	std::vector<XMFLOAT2> mOutlineVertices;
 	std::string mModelOutlineError;

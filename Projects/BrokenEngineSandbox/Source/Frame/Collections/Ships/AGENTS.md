@@ -39,11 +39,12 @@ heading turn in `ShipBehaviours` follows the
   fleet Omnis theirs (`../Omnis/AGENTS.md`).
 - A ship's collision and missile-damage shape uses its model's already aligned
   baked `common::ModelOutline` directly, at the depth its sidecar hitbox setting
-  names: the box and radius come from its convex hull and the outline level from
-  its outline polygon, so an outline inset moves neither radius nor pusher. Ship
-  models require uniform authored scale. `kShipHitboxTypes` must name each
-  controller's Render model. Each ship PreCollision writes every row's radius
-  and posed hitbox from its current pose
+  names: the box and radius enclose its convex hull and, for `kOutline`, its
+  outline polygon too, so a positive outline offset that extends past the hull
+  expands the box, radius, and pusher while a negative offset moves none of
+  them. Ship models require uniform authored scale. `kShipHitboxTypes` must name
+  each controller's Render model. Each ship PreCollision writes every row's
+  radius and posed hitbox from its current pose
   (`../../../../../../Engine/Source/Frame/AGENTS.md` `## Architecture`), and
   each type's Render draws it in debug rendering; the hitbox ignores roll,
   climb tilt, and death shrink. Only the row's own cell tests its hitbox, so a
