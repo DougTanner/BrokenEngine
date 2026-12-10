@@ -41,18 +41,18 @@ screen authored at that reference height renders proportionally at any
 resolution. No screen may invent a second scale factor.
 
 Scale is applied in three stacked, non-overlapping layers:
-  - Style geometry (padding, spacing, rounding, ~35 fields) is pre-scaled once
-    per resolution change by SetupThemeGeometry via
-    ScaleAllSizes(std::max(kfMinimumStyleGeometryFactor, 2.0f * fUiScale)).
-    At a positive framebuffer height small enough that 2.0f * fUiScale falls
-    below kfMinimumStyleGeometryFactor, that floor keeps ImGui's
-    integer-truncated WindowBorderHoverPadding and WindowMinSize valid;
-    mfUiScale, FontScaleDpi, and engine::UiScale() follow the framebuffer
-    height. At zero height, constructor and resize guards retain the default
-    or previous scale rather than collapsing it to zero.
+  - Style geometry (padding, spacing, rounding, and every other field
+    ScaleAllSizes scales) is pre-scaled once per resolution change by
+    SetupThemeGeometry through ScaleAllSizes by a fixed multiple of fUiScale,
+    floored at kfMinimumStyleGeometryFactor. At a positive framebuffer height
+    small enough that this product falls below kfMinimumStyleGeometryFactor,
+    that floor keeps ImGui's integer-truncated WindowBorderHoverPadding and
+    WindowMinSize valid; mfUiScale, FontScaleDpi, and engine::UiScale() follow
+    the framebuffer height. At zero height, constructor and resize guards
+    retain the default or previous scale rather than collapsing it to zero.
   - Menu text is scaled by pushing a dynamic font sized off FontSizeBase, via
-    ScopedMenuFont / kfMenuUiScale (2.0). Raw pixel constants multiply UiScale()
-    at their use site.
+    ScopedMenuFont / kfMenuUiScale. Raw pixel constants multiply UiScale() at
+    their use site.
   - The user's Font Size preference (gUiFontScale) stacks on top exactly once.
 
 Noto Sans SC Light is the single default ImGui font. Its Latin and CJK glyphs
@@ -60,7 +60,7 @@ therefore share one weight, measurement path, and dynamic-size stack across
 every language.
 
 Documented exception: TweaksScreen is a denser debug tool and deliberately
-uses its own kfUiScale = 1.5, pushing the font directly rather than through
+uses its own kfUiScale, pushing the font directly rather than through
 ScopedMenuFont. It is not a player screen and is not bound by this contract.
 
 MenuHeading always applies kfMainMenuHeadingScale to the titles it draws (Main
@@ -70,7 +70,8 @@ kfLanguageMenuFontScale and kfLanguageMenuGeometryScale to keep both text and
 padding subordinate to the primary action tier. Graphics is the densest
 player-facing menu: it draws its own title in its header row at
 kfGraphicsHeadingScale rather than through MenuHeading, its local base-font
-curve decreases from 2.0 to 1.2 across the supported Font Size preference while
+curve decreases from kfGraphicsFontScaleAtMinimum to
+kfGraphicsFontScaleAtMaximum across the supported Font Size preference while
 preserving a monotonic increase in rendered text size, and it retains the
 theme's base geometry rather than applying ScopedMenuScale a second time. These
 are the sanctioned player-menu scale exceptions.
@@ -94,8 +95,8 @@ Every dimension is derived one of three ways, never by eyeballing a fraction:
 
   (a) Global scale — the UiScale() factor of section 2, applied everywhere.
   (b) Content-independent dimensions — named DisplaySize fractions (anchors,
-      panel extents) or 4K-authored pixel constants multiplied by UiScale()
-      at the use site (gaps, radii, min widths).
+      panel extents) or pixel constants authored at the reference height,
+      multiplied by UiScale() at the use site (gaps, radii, min widths).
   (c) Text-driven dimensions — widths that exist to fit text are measured with
       ImGui::CalcTextSize under the pushed font and used ~1:1 plus additive
       style padding.
@@ -123,7 +124,8 @@ layout-contract defaults, including single-screen MainMenu, Graphics, and Modal
 anchors/extents; only the three HUD-specific fractions stay game-local, and
 per-screen composition values remain local and named in that screen. Shared and
 local blocks both separate DisplaySize fractions (content-independent extents)
-from 4K-authored pixel constants (multiplied by UiScale() at use).
+from pixel constants authored at the reference height (multiplied by UiScale()
+at use).
 
 Files:
   Engine/Source/Ui/MenuUtils.h
@@ -186,8 +188,9 @@ panels, whose templated width and height fraction are intentionally fixed — as
 a text-wrap width (Modal), or as a bounded responsive constraint required to
 keep supported content usable (Graphics).
 Graphics keeps a stable width for each Font Size setting but grows responsively
-from 0.5 to 0.9 of the display width across the supported preference range so
-its two-column panel remains usable at the largest setting.
+from kfGraphicsMinimumWidthFraction to kfGraphicsMaximumWidthFraction of the
+display width across the supported preference range so its two-column panel
+remains usable at the largest setting.
 
 The HUD panels are the stated fixed-size exception: both share one size,
 PanelWidth() wide and kfHudPanelHeightFraction of the screen tall, rather than
@@ -247,8 +250,8 @@ standard kfHeadingGapPixels gap; its callers never choose the scale, which
 keeps title weight restrained. Documented exception: Graphics does not call
 MenuHeading; it composes its title (drawn at kfGraphicsHeadingScale), FPS, and
 Back action in one header row under its local density curve. All gaps are named
-4K-pixel constants times UiScale(); no screen emits
-Dummy(DisplaySize.y * <magic fraction>).
+pixel constants authored at the reference height (multiplied by UiScale() at
+use); no screen emits Dummy(DisplaySize.y * <magic fraction>).
 
 Files:
   Engine/Source/Ui/MenuUtils.cpp  void MenuHeading(std::string_view label)

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/coherence-review",
+  "symptom": "Reviewer reports uncommitted worktree drift beyond the frozen round Head when the worktree matches that Head",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/20a82d88-d3bf-436f-8252-8bb2c87d3dac",
+  "evidence": "selector: /coherence-review combined mode round 2 -SinceLastRound at a frozen round Head; result: handoff said the worktree had an uncommitted change beyond the Head, but git diff against that Head was empty (it compared against branch HEAD); cost: main ran an extra diff and status check before closing the round"
+}
