@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/coherence-review",
+  "symptom": "handoff Decisive checks enumerate source facts instead of citing path:line",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/c127c108-dad2-49f1-a720-594c77854adc",
+  "evidence": "combined-mode coherence handoff AC-1 row listed every fingerprint input (about 4055 chars handoff); bounding: return the criterion verdict and cite the fingerprint function path:line"
+}

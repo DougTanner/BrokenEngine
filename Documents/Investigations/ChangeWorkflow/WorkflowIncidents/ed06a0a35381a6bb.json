@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/implement-plan",
-  "symptom": "implementer handoff repeats snapshot wording instead of citing item IDs",
-  "date": "2026-12-10",
-  "sessionBranch": "claude/e906c07a-55e1-4312-8be9-736ee93549ea",
-  "evidence": "Slice handoff: Reviewer focus areas repeated AC-2 check contents; chars unmeasured; bounding: cite the snapshot ## Execution card AC-2 and report that the slice left it for review"
-}

@@ -140,12 +140,15 @@ changed bytes or contracts. The bake version covers raw Gaea output; the split
 version covers post-bake crop, split, leaf-output, or completion rules.
 `ExportIsland::kiTextureVersion` covers the BC texture encode alone, and the
 Island job version, which the `ExportIsland` constructor computes, covers the
-`common::IslandHeader` chunk payload and layout; a payload change bumps that
-constructor's `Version(...)` and may also require the shared data-format
-version. The chunk fingerprint also covers a published leaf's Color and AO,
-which the map thumbnail derives from. The project's `kiIslandScalePermille`
-joins the Island job and Islands manifest versions through
-`common::IslandBakeContractHash`, so changing it takes no manual bump here.
+`common::IslandHeader` chunk payload and layout. The chunk fingerprint,
+`ExportIsland::GetInputFingerprint`, covers the three source geometry inputs,
+so editing them dirties the chunk with no bump; a payload layout change, or an
+exporter behavior change that fingerprint misses, bumps that constructor's
+`Version(...)` and may also require the shared data-format version. The chunk
+fingerprint also covers a published leaf's Color and AO, which the map
+thumbnail derives from. The project's `kiIslandScalePermille` joins the Island
+job and Islands manifest versions through `common::IslandBakeContractHash`, so
+changing it takes no manual bump here.
 `../../../../Engine/Source/Frame/AGENTS.md` `## Terrain and Navigation` owns the
 frame-version rules for the scale and for a change to the island set placement
 picks from, which no version here reaches.
