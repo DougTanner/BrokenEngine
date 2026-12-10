@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "execution card static-checks command carries a short baseline SHA that Invoke-StaticChecks.ps1 rejects",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/20a82d88-d3bf-436f-8252-8bb2c87d3dac",
+  "evidence": "selector: card AC-5 Invoke-StaticChecks.ps1 -Baseline <9-character SHA>; result: inventory.baseline-unresolved (needs 40-character SHA); cost: implementer reran with the full SHA"
+}

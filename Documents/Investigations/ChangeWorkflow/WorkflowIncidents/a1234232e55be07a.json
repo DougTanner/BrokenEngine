@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/prepare-change",
-  "symptom": "claimed-plan handoff restates snapshot Mechanism and Execution card content instead of citing the sections",
-  "date": "2026-12-10",
-  "sessionBranch": "claude/e906c07a-55e1-4312-8be9-736ee93549ea",
-  "evidence": "Alternatives-redraft handoff: Evidence descriptions repeated the brief exclusions; 4514 chars; bounding: keep the dropped-criterion verdict in Verification and cite the snapshot ## Out of scope; Plan-review write-in card-update handoff: Evidence descriptions repeated the manager dispositions and detailed the revised checks; chars unmeasured; bounding: cite the snapshot ## Source and ## Execution card with write-in and validation verdicts inline"
-}

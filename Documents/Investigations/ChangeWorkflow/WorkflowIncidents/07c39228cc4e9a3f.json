@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/create-follow-up-plans",
+  "symptom": "Handoff Decisive checks repeat code citations already in the brief and the cited handoff-detail file",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/20a82d88-d3bf-436f-8252-8bb2c87d3dac",
+  "evidence": "selector: widen follow-up Plan handoff; result: 3957 chars with per-site mapping and rejected-site detail; bounding: report disposition, added and rejected site counts, and validation verdict, citing the Plan Context and Out of scope sections"
+}

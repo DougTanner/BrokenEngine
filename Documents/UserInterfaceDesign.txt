@@ -78,12 +78,12 @@ are the sanctioned player-menu scale exceptions.
 Files:
   Engine/Source/Graphics/Managers/ImGuiManager.cpp         Noto Sans SC Light default font load
   Projects/BrokenEngineSandbox/Data/TuningConstants.json  client section, kfUiReferenceHeight
-  Engine/Source/Graphics/Managers/ImGuiManager.h:112    inline float UiScale()
-  Engine/Source/Graphics/Managers/ImGuiManager.cpp:15   kfMinimumStyleGeometryFactor = 0.25f;
-  Engine/Source/Graphics/Managers/ImGuiManager.cpp:160  ImGuiManager::SetupThemeGeometry (style geometry and scale floor)
-  Engine/Source/Graphics/Managers/ImGuiManager.cpp:187  rStyle.ScaleAllSizes(std::max(kfMinimumStyleGeometryFactor, 2.0f * fUiScale));
-  Engine/Source/Ui/MenuUtils.h:8   inline constexpr float kfMenuUiScale = 2.0f;
-  Engine/Source/Ui/Screens/TweaksScreen/TweaksScreen.cpp:23  constexpr float kfUiScale = 1.5f;  (sanctioned exception)
+  Engine/Source/Graphics/Managers/ImGuiManager.h    inline float UiScale()
+  Engine/Source/Graphics/Managers/ImGuiManager.cpp   kfMinimumStyleGeometryFactor
+  Engine/Source/Graphics/Managers/ImGuiManager.cpp  ImGuiManager::SetupThemeGeometry (style geometry and scale floor)
+  Engine/Source/Graphics/Managers/ImGuiManager.cpp  rStyle.ScaleAllSizes(...) in ImGuiManager::SetupThemeGeometry
+  Engine/Source/Ui/MenuUtils.h   kfMenuUiScale
+  Engine/Source/Ui/Screens/TweaksScreen/TweaksScreen.cpp  kfUiScale  (sanctioned exception)
   Engine/Source/Ui/MenuUtils.h
     kfMainMenuHeadingScale, kfLanguageMenuFontScale, kfLanguageMenuGeometryScale
 
@@ -111,8 +111,8 @@ They can diagnose a layout, but only the rendered result can validate it.
 
 Files:
   Engine/Source/Ui/Screens/AGENTS.md  "Shared Authoring Rules"  (consumer; links here, where the standard is owned)
-  Engine/Source/Ui/MenuUtils.cpp:288  float MenuButtonsWidth(...)  (text-driven width precedent)
-  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp:134  float HudScreen::PanelWidth()
+  Engine/Source/Ui/MenuUtils.cpp  float MenuButtonsWidth(...)  (text-driven width precedent)
+  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp  float HudScreen::PanelWidth()
 
 
 4. Shared Layout Constants
@@ -126,16 +126,16 @@ local blocks both separate DisplaySize fractions (content-independent extents)
 from 4K-authored pixel constants (multiplied by UiScale() at use).
 
 Files:
-  Engine/Source/Ui/MenuUtils.h:8-31
-    kfMainMenuCenterFractionX = 1/3, kfMainMenuCenterFractionY = 0.5
-    kfMainMenuOpticalOffsetYPixels = 20
-    kfGraphicsMaximumHeightFraction = 0.9f, kfModalAnchorFractionY = 0.4f
-    kfHeadingGapPixels = 22
-    kfPrimaryButtonMinimumWidthPixels = 760, kfModalButtonMinimumWidthPixels = 380
-    kfMainMenuHeadingScale = 1.3, kfLanguageMenuFontScale = 1.0
-    kfLanguageMenuGeometryScale = 0.5
-  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp:15-17
-    kfHudEdgeMarginFraction = 0.05f, kfHudPanelTopFraction = 0.2f, kfHudPanelHeightFraction = 0.6f
+  Engine/Source/Ui/MenuUtils.h
+    kfMainMenuCenterFractionX, kfMainMenuCenterFractionY
+    kfMainMenuOpticalOffsetYPixels
+    kfGraphicsMaximumHeightFraction, kfModalAnchorFractionY
+    kfHeadingGapPixels
+    kfPrimaryButtonMinimumWidthPixels, kfModalButtonMinimumWidthPixels
+    kfMainMenuHeadingScale, kfLanguageMenuFontScale
+    kfLanguageMenuGeometryScale
+  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp
+    kfHudEdgeMarginFraction, kfHudPanelTopFraction, kfHudPanelHeightFraction
   Engine/Source/Ui/Screens/GraphicsMenuScreen.cpp
     responsive width/font curve, heading scale, and semantic column gutter
   Engine/Source/Ui/Screens/SoundMenuScreen.cpp
@@ -168,11 +168,11 @@ the same horizontal pivot and seats its vertical pivot slightly above screen
 center at kfModalAnchorFractionY rather than 0.5.
 
 Files:
-  Engine/Source/Ui/Screens/PauseMenuScreen.cpp:31  (pivot centering — the model)
-  Engine/Source/Ui/Screens/GraphicsMenuScreen.cpp:63 (pivot centering)
-  Engine/Source/Ui/Screens/ModalScreen.cpp:31   (pivot centering at kfModalAnchorFractionY)
-  Engine/Source/Ui/Screens/SoundMenuScreen.cpp:34 (pivot centering)
-  Engine/Source/Ui/Screens/GameSettingsScreen.cpp:32 (pivot centering)
+  Engine/Source/Ui/Screens/PauseMenuScreen.cpp  ImGui::SetNextWindowPos in PauseMenuScreen::Render  (pivot centering — the model)
+  Engine/Source/Ui/Screens/GraphicsMenuScreen.cpp ImGui::SetNextWindowPos in GraphicsMenuScreen::Render (pivot centering)
+  Engine/Source/Ui/Screens/ModalScreen.cpp   ImGui::SetNextWindowPos in ModalScreen::Render   (pivot centering at kfModalAnchorFractionY)
+  Engine/Source/Ui/Screens/SoundMenuScreen.cpp ImGui::SetNextWindowPos in SoundMenuScreen::Render (pivot centering)
+  Engine/Source/Ui/Screens/GameSettingsScreen.cpp ImGui::SetNextWindowPos in GameSettingsScreen::Render (pivot centering)
 
 
 6. Size to Content
@@ -195,10 +195,10 @@ hugging their content. The fleet member list fills from the top of the left
 panel and scrolls when long.
 
 Files:
-  Engine/Source/Ui/Screens/PauseMenuScreen.cpp:32  ImGuiWindowFlags_AlwaysAutoResize
-  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp:221  (left panel fixed size)
-  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp:361  (right panel fixed size)
-  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp:17  kfHudPanelHeightFraction (fixed height)
+  Engine/Source/Ui/Screens/PauseMenuScreen.cpp  ImGuiWindowFlags_AlwaysAutoResize in PauseMenuScreen::Render
+  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp  HudScreen::RenderFleetPanel  (left panel fixed size)
+  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp  HudScreen::RenderFocusedOwnedEntityPanel  (right panel fixed size)
+  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp  kfHudPanelHeightFraction (fixed height)
 
 
 7. Layout Primitives
@@ -211,7 +211,7 @@ SizingStretchSame) with display/filtering settings left, Effects & UI right,
 and an explicit semantic gutter between them.
 
 Files:
-  Engine/Source/Ui/Screens/GraphicsMenuScreen.cpp:122  BeginTable("GraphicsColumns", 2, ImGuiTableFlags_SizingStretchSame)
+  Engine/Source/Ui/Screens/GraphicsMenuScreen.cpp  ImGui::BeginTable("GraphicsColumns", ...) in GraphicsMenuScreen::Render
 
 
 8. Every Menu Button Is Themed
@@ -233,10 +233,10 @@ takes its width from its full label set, so no such change reflows its column.
 A button sits above any list that grows.
 
 Files:
-  Engine/Source/Ui/MenuUtils.cpp:323  bool MenuButton(...)
-  Engine/Source/Ui/MenuUtils.cpp:288  float MenuButtonsWidth(std::initializer_list<std::u32string_view>)
-  Engine/Source/Ui/MenuUtils.h:30-31  kfPrimaryButtonMinimumWidthPixels, kfModalButtonMinimumWidthPixels
-  Engine/Source/Ui/Screens/ModalScreen.cpp:49  MenuButton("OK", ...)  (themed button)
+  Engine/Source/Ui/MenuUtils.cpp  bool MenuButton(...)
+  Engine/Source/Ui/MenuUtils.cpp  float MenuButtonsWidth(std::initializer_list<std::u32string_view>)
+  Engine/Source/Ui/MenuUtils.h  kfPrimaryButtonMinimumWidthPixels, kfModalButtonMinimumWidthPixels
+  Engine/Source/Ui/Screens/ModalScreen.cpp  MenuButton("OK", ...) in ModalScreen::Render  (themed button)
 
 
 9. Vertical Rhythm
@@ -251,8 +251,8 @@ Back action in one header row under its local density curve. All gaps are named
 Dummy(DisplaySize.y * <magic fraction>).
 
 Files:
-  Engine/Source/Ui/MenuUtils.cpp:300  void MenuHeading(std::string_view label)
-  Engine/Source/Ui/MenuUtils.h:28  kfHeadingGapPixels
+  Engine/Source/Ui/MenuUtils.cpp  void MenuHeading(std::string_view label)
+  Engine/Source/Ui/MenuUtils.h  kfHeadingGapPixels
 
 
 10. Harness Addressability
@@ -359,8 +359,8 @@ Screen-specific commitments this contract makes, each verified visually:
     The three option labels repeat verbatim down the column.
 
 Files:
-  Engine/Source/Ui/MenuUtils.cpp:241  ComputeMouseOpennessTarget (full-height edge strip hover zone)
-  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp:120-121  (left/right hover targets)
+  Engine/Source/Ui/MenuUtils.cpp  ComputeMouseOpennessTarget (full-height edge strip hover zone)
+  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp  ComputeMouseOpennessTarget calls in HudScreen::Render  (left/right hover targets)
   Engine/Source/Ui/Screens/AGENTS.md  (consumer; links to this document for layout)
   Projects/BrokenEngineSandbox/Source/Ui/Screens/AGENTS.md  (HUD layout notes)
 
