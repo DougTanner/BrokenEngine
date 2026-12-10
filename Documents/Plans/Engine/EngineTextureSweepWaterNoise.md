@@ -1,17 +1,18 @@
-<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-09T20:01:29.703Z","dependsOn":[],"tier":3,"agentCli":"agy"} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-09T20:01:29.703Z","dependsOn":[],"tier":3} -->
 # Engine Texture Quality Sweep: Water and Noise Shared Pools
 
 ## Context
 
 The engine texture quality sweep replaces obsolete unselected texture
 alternatives under `Engine/Data/Textures/` with curated alternatives generated
-via Antigravity's `image-generator` subagents while keeping every active
-picker's static default texture unchanged byte-for-byte. During the initial
-sweep, the user approved combining shared-pool catalog reuse with reshaping the
-water shader's fixed-size Set 1 sampler arrays into single-slot
-`TexturePickerSlot` bindings, and chose to split execution into four stages.
-This Plan covers Stage 2: water normals, water foam, water depth LUT, unified
-noise/breakup textures, and the Water Set 1 single-slot rebinding refactor.
+via image generation (Codex `image_gen` / `codex exec`, or Antigravity's
+`image-generator` subagent) while keeping every active picker's static default
+texture unchanged byte-for-byte. During the initial sweep, the user approved
+combining shared-pool catalog reuse with reshaping the water shader's
+fixed-size Set 1 sampler arrays into single-slot `TexturePickerSlot` bindings,
+and chose to split execution into four stages. This Plan covers Stage 2: water
+normals, water foam, water depth LUT, unified noise/breakup textures, and the
+Water Set 1 single-slot rebinding refactor.
 
 Current source state verified across the water and noise catalogs:
 
@@ -75,7 +76,8 @@ Reuse `TextureManager`'s shared semantic pools, keeping every active static
 default unchanged byte-for-byte plus all `LICENSE.md` / attribution files
 (`Engine/Data/AGENTS.md`), deleting obsolete unselected alternatives and their
 unreferenced `.txt` sidecars, and authoring 7 new alternatives per pool via
-Antigravity's `image-generator` subagent:
+image generation (Codex `image_gen` / `codex exec`, or Antigravity's
+`image-generator` subagent):
 
 1. **Water normals (`kpWaterNormalCrcs`, 10 entries)**: Keep the 3 static
    defaults (`Water/[BC5]SeaWavesB.jpg`, `Water/[BC5]StonesAndRipples.jpg`,
@@ -249,8 +251,3 @@ other Set 1 pickers:
   `.agents/references/visual-verification.md` (user live inspection and
   sign-off on water wave normals, foam alpha erosion, depth LUT gradients,
   breakup noise tileability, seams, and visual variety across all entries).
-
-## Notes
-
-- Locked to `agentCli: agy` because texture generation requires Antigravity's
-  `image-generator` subagent.
