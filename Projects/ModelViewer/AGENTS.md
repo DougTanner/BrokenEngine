@@ -35,22 +35,22 @@ initial framing on every entry; resuming flight keeps the body's position
 without a catch-up interval. One viewer-owned body flies at the engine base
 height (`kfBaseHeightMeters`), which is not a viewer control:
 `Source/Frame/Frame.h` supplies it for engine files
-([Engine integration](#engine-integration)) at the Sandbox value, because the
-compiled default data set is Sandbox's. The body stays in the original cell,
-never transfers cells, and never enters deterministic game state. Candidate
-destinations are random points inside a random centred island's placed quad
-footprint; one is kept only where its disc is clear of terrain at base height
-inside the flight sweep's inset, and a rejected draw makes the body's current
-position the destination. Each step is swept against the cell's elevation grid
-at base height; a contact reflects the body's heading and velocity and draws a
-new destination. A step whose resolved position would leave the flight inset
-keeps the clear pre-step position, so no step ends in terrain at or above base
-height beyond the terrain sweep's tolerance. There is no island avoidance. The
-swept body is the viewer's flight disc (`kfFlightRadius`), not the model's hull,
-so only that centre disc is kept clear, and a model wider than it may overlap
-the coast at contact. Model selection retains the body, destination, pause
-and mode. Reroll rebuilds elevation, then resets the body to its water anchor,
-retaining the mode.
+([Engine integration](#engine-integration)) at the Sandbox value
+([Build and data ownership](#build-and-data-ownership)). The body stays in the
+original cell, never transfers cells, and never enters deterministic game state.
+Candidate destinations are random points inside a random centred island's placed
+quad footprint; one is kept only where its disc is clear of terrain at base
+height inside the flight sweep's inset, and a rejected draw makes the body's
+current position the destination. Each step is swept against the cell's
+elevation grid at base height; a contact reflects the body's heading and
+velocity and draws a new destination. A step whose resolved position would leave
+the flight inset keeps the clear pre-step position, so no step ends in terrain
+at or above base height beyond the terrain sweep's tolerance. There is no island
+avoidance. The swept body is the viewer's flight disc (`kfFlightRadius`), not
+the model's hull, so only that centre disc is kept clear, and a model wider than
+it may overlap the coast at contact. Model selection retains the body,
+destination, pause and mode. Reroll rebuilds elevation, then resets the body to
+its water anchor, retaining the mode.
 
 Startup shares the Sandbox client's native instance mutex under
 [Engine single-instance policy](../../Engine/Source/AGENTS.md#crash-reporting);
