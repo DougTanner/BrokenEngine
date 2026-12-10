@@ -6,28 +6,9 @@ namespace diagnostic
 
 static std::atomic<bool> sbValidatedLinkedWorktree = false;
 
-static std::wstring Utf8ToWide(std::string_view value)
-{
-	if (value.empty())
-	{
-		return {};
-	}
-	int64_t iCharacters = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), nullptr, 0);
-	if (iCharacters == 0)
-	{
-		iCharacters = MultiByteToWideChar(CP_ACP, 0, value.data(), static_cast<int>(value.size()), nullptr, 0);
-		std::wstring wideValue(static_cast<size_t>(iCharacters), L'\0');
-		MultiByteToWideChar(CP_ACP, 0, value.data(), static_cast<int>(value.size()), wideValue.data(), static_cast<int>(iCharacters));
-		return wideValue;
-	}
-	std::wstring wideValue(static_cast<size_t>(iCharacters), L'\0');
-	MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), wideValue.data(), static_cast<int>(iCharacters));
-	return wideValue;
-}
-
 static std::string NormalizeUtf8(std::string_view value)
 {
-	std::wstring wideValue = Utf8ToWide(value);
+	std::wstring wideValue = common::Utf8ToWide(value);
 	if (wideValue.empty())
 	{
 		return {};
@@ -113,8 +94,8 @@ ButtonResult Report(const Record& rRecord)
 			uiFlags |= MB_ICONWARNING;
 			break;
 	}
-	std::wstring title = Utf8ToWide(rRecord.title);
-	std::wstring message = Utf8ToWide(text);
+	std::wstring title = common::Utf8ToWide(rRecord.title);
+	std::wstring message = common::Utf8ToWide(text);
 	int64_t iResult = MessageBoxW(nullptr, message.c_str(), title.c_str(), uiFlags);
 	return rRecord.eButtons == ButtonContract::kOk || iResult == IDOK ? ButtonResult::kAcknowledged : ButtonResult::kCancelled;
 }

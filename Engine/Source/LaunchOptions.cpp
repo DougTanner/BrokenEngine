@@ -193,7 +193,9 @@ void ShowStartupError(const char* pcText)
 	{
 		return;
 	}
-	MessageBox(nullptr, pcText, game::kGameName.data(), MB_OK | MB_ICONERROR | MB_SYSTEMMODAL);
+	std::wstring text = common::Utf8ToWide(pcText);
+	std::wstring caption = common::Utf8ToWide(game::kGameName);
+	MessageBoxW(nullptr, text.c_str(), caption.c_str(), MB_OK | MB_ICONERROR | MB_SYSTEMMODAL);
 }
 #endif
 

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "claimed-plan preparation schedules a pre-edit build in a data mode the compile resolver does not select",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/9f082500-6a6e-4117-9f3b-e7342bebf155",
+  "evidence": "selector: /prepare-change Pre-edit checks AC-2 (BrokenEngineSandbox Server Profile, no Local form) and Resolve-CompileContext.ps1 -Project BrokenEngineSandbox; result: resolver returned Local inputs-differ (116 data inputs differ from the Shared stamp) so the builder ran no build; cost: AC-2 deferred and later dropped with the redraft; bounding: have preparation run the resolver before naming a pre-edit build form"
+}

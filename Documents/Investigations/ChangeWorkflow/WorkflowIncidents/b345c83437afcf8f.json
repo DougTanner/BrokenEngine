@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/comment-review",
+  "symptom": "comment-review handoff returns changed-region lists and out-of-scope scanner hits to main",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/9f082500-6a6e-4117-9f3b-e7342bebf155",
+  "evidence": "selector: /comment-review handoff for a one-block session scope; result: handoff carried the full changed-region list, out-of-scope scanner history hits, and a reuse routing note; bounding: return scanner counts and the verdict for the kept block, keeping region lists and out-of-scope hits with the mechanic"
+}

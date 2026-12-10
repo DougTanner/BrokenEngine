@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main searches source itself to settle a review finding instead of a locator row",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/9f082500-6a6e-4117-9f3b-e7342bebf155",
+  "evidence": "selector: main Grep of Engine/Source/Main.cpp for allocation suppression and of Engine/Source/AGENTS.md for allocation rules while deciding CXX001; result: main ran two searches and a bounded read; bounding: have a locator return one CXX001 evidence row citing Main.cpp:475 and AGENTS.md:60-61"
+}

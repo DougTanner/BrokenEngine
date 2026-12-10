@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/external-grill-plan",
+  "symptom": "grill decision rows direct removing a snapshot heading the claimed-plan snapshot contract requires",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/9f082500-6a6e-4117-9f3b-e7342bebf155",
+  "evidence": "selector: /external-grill-plan round-1 decision EGP-D-007; result: both branches directed deleting the Unresolved decisions heading that .agents/skills/prepare-change/references/claimed-plan.md ## Snapshot requires; cost: the card-update planner overrode the decision row and kept the heading as none"
+}

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/adversarial-review",
+  "symptom": "adversarial-review brief restates prior finding rationale inline instead of citing the saved review output",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/9f082500-6a6e-4117-9f3b-e7342bebf155",
+  "evidence": "selector: main-written round-1 adversarial-review prompt; result: CXX001 and API001 dispositions carried inline rationale and evidence; bounding: cite CXX001 and API001 in the saved repo-code-review output with dispositions and settling source selectors only"
+}

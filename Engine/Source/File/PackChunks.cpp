@@ -133,7 +133,7 @@ bool PackChunks::VerifyManifests(const std::filesystem::path& rDataDirectory, st
 		std::filesystem::path manifestPath = BuildDataFilePath(rDataDirectory, eDataType, ".manifest");
 		if (const char* pcReason = common::ReadManifestChunkTable(manifestPath, chunkLocations, ExpectedManifestVersion(eDataType)); pcReason != nullptr)
 		{
-			rError = std::format("Required asset \"{}\" is missing or corrupt: {}", manifestPath.string(), pcReason);
+			rError = std::format("Required asset \"{}\" is missing or corrupt: {}", manifestPath, pcReason);
 			return false;
 		}
 	}
@@ -187,13 +187,9 @@ data::DataTypes DataTypeFromFlags(const common::ChunkFlags_t& rFlags)
 // diagnostic here so synchronous and worker-carried failures use the same actionable reinstall message.
 [[noreturn]] static void FailMissingRequiredAsset(const std::filesystem::path& rAssetPath, std::string_view reason)
 {
-	LOG(kLoading, kError, "Required asset \"{}\" is missing or corrupt: {}", rAssetPath.string(), reason);
+	LOG(kLoading, kError, "Required asset \"{}\" is missing or corrupt: {}", rAssetPath, reason);
 	DEBUG_BREAK();
-	std::string message = "A required game data file is missing or corrupt:\n\n";
-	message += rAssetPath.string();
-	message += "\n\n";
-	message += reason;
-	message += "\n\nPlease reinstall or verify your game files.";
+	std::string message = std::format("A required game data file is missing or corrupt:\n\n{}\n\n{}\n\nPlease reinstall or verify your game files.", rAssetPath, reason);
 	common::ScopedExpectedThrows scopedExpectedThrows;
 	throw std::runtime_error(message);
 }

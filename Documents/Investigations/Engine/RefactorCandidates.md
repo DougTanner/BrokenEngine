@@ -24,5 +24,6 @@ top of the file. A session reviewing the log removes each row it handles.
   camera-height fade (start/end, span floored by std::max) is written out again
   at WaterMainUniforms.cpp:166 and WaterFftUniforms.cpp:51 — one shared water
   fade helper taking framing, start, and end.
+- 2026-12-10 claude/9f082500-6a6e-4117-9f3b-e7342bebf155 — Common/StringUtils.cpp:26 — make every producer of text passed to common::Utf8ToWide emit UTF-8 (path::u8string or a UTF-8 path formatter instead of the ANSI-code-page path::string() in DataPacker report text and in exception messages that reach ShowStartupError), so the function only ever sees UTF-8 and the second ANSI decode of the whole text has no input left — makes unnecessary: Common/StringUtils.cpp:26-30
 - 2026-12-10 claude/c127c108-dad2-49f1-a720-594c77854adc — DataPacker/Source/Main.cpp - 15384/10000 bt-token-v1 - tuning input and header generation form a cohesive split already recorded in round 1.
 - 2026-12-10 claude/c127c108-dad2-49f1-a720-594c77854adc — DataPacker/Source/ExportJobs/ExportIsland.cpp - 13987/10000 bt-token-v1 - payload construction forms a cohesive split already recorded in round 1.

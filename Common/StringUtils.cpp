@@ -16,6 +16,25 @@ std::string ToString(std::wstring_view wideChars)
 	return result;
 }
 
+std::wstring Utf8ToWide(std::string_view value)
+{
+	if (value.empty())
+	{
+		return {};
+	}
+	int64_t iCharacters = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), nullptr, 0);
+	if (iCharacters == 0)
+	{
+		iCharacters = MultiByteToWideChar(CP_ACP, 0, value.data(), static_cast<int>(value.size()), nullptr, 0);
+		std::wstring wideValue(static_cast<size_t>(iCharacters), L'\0');
+		MultiByteToWideChar(CP_ACP, 0, value.data(), static_cast<int>(value.size()), wideValue.data(), static_cast<int>(iCharacters));
+		return wideValue;
+	}
+	std::wstring wideValue(static_cast<size_t>(iCharacters), L'\0');
+	MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), wideValue.data(), static_cast<int>(iCharacters));
+	return wideValue;
+}
+
 std::string ToLower(std::string_view chars)
 {
 	std::string output(chars);
