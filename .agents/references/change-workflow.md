@@ -80,13 +80,13 @@ model and effort settings. Skills name a role and describe the work.
 
 - IMPORTANT: Every question or decision request aimed at the user must be
   answerable from the current message without hidden reasoning or remembered
-  scrollback. Provide the FULL context needed to understand as rendered message
+  scrollback. Provide the full context needed to understand as rendered message
   text the user is guaranteed to see — text emitted before a question-tool call
   might not be displayed, so present first and ask only after the context is
   visible — and explain what the answer changes or blocks. When relevant, give
-  options, trade-offs, and a recommendation. The user has NOT read the source
+  options, trade-offs, and a recommendation. The user has not read the source
   code or plan file.
-- AVOID jargon: the user is NOT a domain expert. Use everyday words and short
+- Avoid jargon: the user is not a domain expert. Use everyday words and short
   sentences. Define an unavoidable technical term in one clause the first time
   it appears.
 - Explain fully when asked; use headings and bullet points so a longer
@@ -158,7 +158,11 @@ model and effort settings. Skills name a role and describe the work.
 </important>
 - Questions a build, an existing harness command, or a code read settles: run
   builds and harness commands through their owning role. To settle a finding,
-  residual, ambiguity, or check result that no handoff answers inline, delegate
+  residual, ambiguity, or check result that no handoff answers inline, read a
+  cited or search-located line range outside a saved diff file directly when
+  one bounded read per path per checkpoint span meets
+  `Get-TranscriptProjection.ps1`'s small-read eligibility
+  (`$script:SmallReadMaxLines`/`$script:SmallReadMaxChars`); otherwise delegate
   judgment to a `researcher` and each read, search, diff, or comparison of
   repository source or check output files to a `locator`. Ask the `locator` for
   one single-line row per finding ID or fact under its role's evidence rules,

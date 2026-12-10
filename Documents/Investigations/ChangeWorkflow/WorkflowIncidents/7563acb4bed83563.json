@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/create-follow-up-plans",
+  "symptom": "Main reading only the dispatch Inputs section has no bounded command, so a trailing-context search pulls in Handoff and References",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/eef2e9df-5d8f-4afa-8208-d3f4274680fb",
+  "evidence": "selector: Grep of SKILL.md ## Inputs with 40 trailing lines; result: Handoff and References sections entered main; bounding: read only the ## Inputs line range"
+}

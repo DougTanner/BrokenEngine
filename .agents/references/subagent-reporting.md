@@ -150,12 +150,12 @@ What main does with each field:
 | Field | What main does with it |
 | --- | --- |
 | `Status` | Routes the work: PASS advances; NEEDS_ACTION decides each finding, routing a review round's accepted findings as its `-CloseRound` output names and sending accepted plan findings back into the plan; BLOCKED resolves or asks the user. |
-| `Findings` | Decided one at a time; rejections follow [change-workflow.md `### Delegation roles`](change-workflow.md#delegation-roles). Disputed or unquoted repository source checks go to a `locator` brief per [change-workflow.md `### Resolving Ambiguity`](change-workflow.md#resolving-ambiguity) instead of main reading the cited source, including at an `Evidence` selector. |
+| `Findings` | Decided one at a time; rejections follow [change-workflow.md `### Delegation roles`](change-workflow.md#delegation-roles). Disputed or unquoted repository source checks are settled per [change-workflow.md `### Resolving Ambiguity`](change-workflow.md#resolving-ambiguity). |
 | `Changed files` | Marks a file-changing dispatch, which [the Review and resolve correctness step in change-workflow.md](change-workflow.md#step-6--review-and-resolve-correctness) routes. |
 | `Decisive checks` | Feed the acceptance table. |
 | `Build required` | Goes to a `builder`. |
 | `Evidence` | Passed on to later workers as path plus selector; main reads it only when it must act on moved material, such as dispatching or presenting its rows, and then only at the cited selector, not the file whole. |
-| `Residuals` | Go into the message that reports the task, or to `/create-follow-up-plans`. A contradiction main must decide before work continues, and that a code read settles, goes to a `researcher` brief naming the cited files and rules, per [change-workflow.md `### Resolving Ambiguity`](change-workflow.md#resolving-ambiguity), instead of main reading the cited source, including at an `Evidence` selector. |
+| `Residuals` | Go into the message that reports the task, or to `/create-follow-up-plans`. A contradiction main must decide before work continues, and that a code read settles, is settled per [change-workflow.md `### Resolving Ambiguity`](change-workflow.md#resolving-ambiguity). |
 
 ## Whether a worker is still running, and interruption
 

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "Review-round rows print private project heads that each reviewer already derives from its region inventory",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/eef2e9df-5d8f-4afa-8208-d3f4274680fb",
+  "evidence": "selector: -StartRound review rows; result: rows named Coretide and CoretideSurvivors heads, copied into the shared bridge brief; bounding: pass engine baseline, frozen Head, and untracked scope only"
+}
