@@ -81,11 +81,6 @@ public:
 
 	Pipeline mpPipelines[kPipelineCount];
 
-	// Texture* array for the kPipelineWater normal map atlas binding (sized sampler array).
-	// Populated by WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines() before kPipelineWater is built.
-	Texture* mppWaterNormalTextures[shaders::kiWaterNormalCount] {};
-	Texture* mppWaterFoamTextures[shaders::kiWaterFoamTextureCount] {};
-	Texture* mppWaterFoamBreakupTextures[shaders::kiWaterFoamBreakupTextureCount] {};
 	Texture* mppExplosionFlipbookTextures[shaders::kiExplosionFlipbookCount] {};
 
 	// Spread pipelines [pass]: radial directional spread, fragment shader with MRT

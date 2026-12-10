@@ -12,12 +12,12 @@ FoamMaterialResult EvaluateFoamMaterial(vec2 f2LocalPosition, vec2 f2InitialDx, 
 	vec2 f2FoamBreakupUv = globalLayout.water.fWaterFoamBreakupInverseTileSize * f2LocalPosition + globalLayout.water.f2WaterFoamBreakupReducedTextureOrigin;
 	vec2 f2BreakupDx = globalLayout.water.fWaterFoamBreakupInverseTileSize * f2InitialDx;
 	vec2 f2BreakupDy = globalLayout.water.fWaterFoamBreakupInverseTileSize * f2InitialDy;
-	vec4 f4FoamSample = TextureGradPatched(globalLayout, pFoamColorTextureSamplers[globalLayout.water.uiWaterFoamTextureIndex], f2FoamTextureUv, f2FoamDx, f2FoamDy, false, globalLayout.water.waterFoamTexturePatchLattice, f2WorldInitialPosition, globalLayout.water.fWaterFoamTexturePatchBlend);
+	vec4 f4FoamSample = TextureGradPatched(globalLayout, foamColorSampler, f2FoamTextureUv, f2FoamDx, f2FoamDy, false, globalLayout.water.waterFoamTexturePatchLattice, f2WorldInitialPosition, globalLayout.water.fWaterFoamTexturePatchBlend);
 	float fFoamMask = 1.0f;
 	float fBreakupAmount = globalLayout.water.fWaterFoamBreakupAmount;
 	if (fBreakupAmount != 0.0f)
 	{
-		float fFoamBreakupOpacity = TextureGradPatched(globalLayout, pFoamBreakupTextureSamplers[globalLayout.water.uiWaterFoamBreakupTextureIndex], f2FoamBreakupUv, f2BreakupDx, f2BreakupDy, false, globalLayout.water.waterFoamBreakupPatchLattice, f2WorldInitialPosition, globalLayout.water.fWaterFoamBreakupPatchBlend).x;
+		float fFoamBreakupOpacity = TextureGradPatched(globalLayout, foamBreakupSampler, f2FoamBreakupUv, f2BreakupDx, f2BreakupDy, false, globalLayout.water.waterFoamBreakupPatchLattice, f2WorldInitialPosition, globalLayout.water.fWaterFoamBreakupPatchBlend).x;
 		fFoamMask = mix(1.0f, fFoamBreakupOpacity, fBreakupAmount);
 	}
 	float fFoamPattern = min(f4FoamSample.a * fFoamMask, 1.0f);

@@ -137,18 +137,19 @@ CONSTEXPR int kiFlipbookRenderBindingElevation = 4;
 CONSTEXPR int kiFlipbookRenderBindingTextures = 5;
 CONSTEXPR int kiExplosionFlipbookCount = 5;
 CONSTEXPR int kiVisibleLightBindingElevation = 5;
+CONSTEXPR int kiWaterBindingNormalOne = 8;
 CONSTEXPR int kiWaterBindingDisplacement = 13;
 CONSTEXPR int kiWaterBindingDisplacementNormal = 14;
 CONSTEXPR int kiWaterBindingFoam = 15;
 CONSTEXPR int kiWaterBindingFoamColor = 16;
-CONSTEXPR int kiWaterFoamTextureCount = 8;
 // Sizes MainLayout's water skybox one ring sample offsets; gWaterSkyboxOneSampleCount's largest value is this plus one (the center
 // sample).
 CONSTEXPR int kiMaxWaterSkyboxOneSampleOffsets = 8;
 CONSTEXPR int kiWaterBindingFoamBreakup = 17;
 CONSTEXPR int kiWaterBindingFftDisplacement = 18;
 CONSTEXPR int kiWaterBindingFftDerivatives = 19;
-CONSTEXPR int kiWaterFoamBreakupTextureCount = 3;
+CONSTEXPR int kiWaterBindingNormalTwo = 20;
+CONSTEXPR int kiWaterBindingNormalThree = 21;
 CONSTEXPR int kiWaterBeachNoiseWrapPeriod = 256;
 // Beach wave component wavenumbers relative to the shoaling base wavenumber; One is the shortest component, and
 // ComputeBeachShoalingBounds gates on Four, the longest.
@@ -205,11 +206,6 @@ CONSTEXPR int kiModelRenderingModeVisibleArea = 1;
 CONSTEXPR int kiModelRenderingModeShadow = 2;
 CONSTEXPR int kiWaterFftInversePassHorizontal = 0;
 CONSTEXPR int kiWaterFftInversePassVertical = 1;
-
-// Water normal map atlas size. Shared by C++ (PipelineManager mppWaterNormalTextures array,
-// TextureManager kpWaterNormalCrcs/kpWaterNormalNames tables) and the water shader
-// (Water.frag pWaterNormalSamplers[] sampler array).
-CONSTEXPR int kiWaterNormalCount = 17;
 
 // Water normal octave size multipliers, each scaling its band's size: the UV scale of each SAMPLE_NORMAL_PRECISE read
 // (WaterNormalSampling.h) and, for octave One, its patch lattice frequency (WaterUniforms.cpp). Tenths keep the

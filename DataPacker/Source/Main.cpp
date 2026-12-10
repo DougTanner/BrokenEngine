@@ -439,9 +439,32 @@ static int64_t ExpectedManifestVersion()
 	}
 	else if constexpr (std::is_same_v<T, ExportShader>)
 	{
-		std::filesystem::path shaderGlobalLayoutPath = gpFileManager->mpInputDirectories[0] / "Shaders" / "ShaderGlobalLayout.h";
-		std::vector<std::byte> bytes = common::ReadEntireFile(shaderGlobalLayoutPath);
-		std::string_view content(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+		static constexpr std::array<std::string_view, 4> kShaderLayoutHeaders =
+		{
+			"ShaderLayoutsBase.h",
+			"ShaderGlobalLayout.h",
+			"ShaderMainLayout.h",
+			"ShaderWaterLayout.h",
+		};
+		std::filesystem::path shadersDirectory = gpFileManager->mpInputDirectories[0] / "Shaders";
+		std::array<std::vector<std::byte>, std::size(kShaderLayoutHeaders)> headerFiles {};
+		int64_t iCombinedSize = std::ssize(kShaderLayoutHeaders) - 1;
+		for (int64_t i = 0; i < std::ssize(kShaderLayoutHeaders); ++i)
+		{
+			headerFiles[static_cast<size_t>(i)] = common::ReadEntireFile(shadersDirectory / kShaderLayoutHeaders[static_cast<size_t>(i)]);
+			iCombinedSize += std::ssize(headerFiles[static_cast<size_t>(i)]);
+		}
+		std::vector<std::byte> combinedBytes;
+		combinedBytes.reserve(static_cast<size_t>(iCombinedSize));
+		for (const auto& [i, rHeaderBytes] : std::views::enumerate(std::as_const(headerFiles)))
+		{
+			if (i > 0)
+			{
+				combinedBytes.push_back(static_cast<std::byte>(0));
+			}
+			combinedBytes.append_range(rHeaderBytes);
+		}
+		std::string_view content(reinterpret_cast<const char*>(combinedBytes.data()), static_cast<size_t>(std::ssize(combinedBytes)));
 		return common::ExpectedShaderManifestVersion(common::HashLfNormalizedText(content));
 	}
 	else

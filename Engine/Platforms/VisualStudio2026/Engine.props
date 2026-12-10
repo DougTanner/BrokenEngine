@@ -130,21 +130,29 @@ if /I "$(DataBuildMode)"=="Local" if /I "$(RunDataPacker)"=="true" if /I "$(Data
   </ItemDefinitionGroup>
   <UsingTask TaskName="ComputeShaderGlobalLayoutHash" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
-      <InputFile ParameterType="System.String" Required="true" />
+      <InputFiles ParameterType="System.String[]" Required="true" />
       <HashLiteral ParameterType="System.String" Output="true" />
     </ParameterGroup>
     <Task>
       <Code Type="Fragment" Language="cs">
         <![CDATA[
-        byte[] bytes = System.IO.File.ReadAllBytes(InputFile);
+        var combined = new System.Collections.Generic.List<byte>();
+        for (int f = 0; f < InputFiles.Length; ++f)
+        {
+            if (f > 0)
+            {
+                combined.Add(0);
+            }
+            combined.AddRange(System.IO.File.ReadAllBytes(InputFiles[f]));
+        }
         ulong crc = 0xabcdef123456789aUL;
         const ulong kMultiplier = 0x123456789abcdef1UL;
-        for (int i = 0; i < bytes.Length; ++i)
+        for (int i = 0; i < combined.Count; ++i)
         {
-            byte b = bytes[i];
+            byte b = combined[i];
             if (b == 0x0D)
             {
-                if (i + 1 < bytes.Length && bytes[i + 1] == 0x0A)
+                if (i + 1 < combined.Count && combined[i + 1] == 0x0A)
                 {
                     ++i;
                 }
@@ -158,9 +166,12 @@ if /I "$(DataBuildMode)"=="Local" if /I "$(RunDataPacker)"=="true" if /I "$(Data
     </Task>
   </UsingTask>
   <Target Name="GenerateShaderGlobalLayoutHash" BeforeTargets="ClCompile">
+    <Error Condition="!Exists('$(DataRepositoryRoot)\Engine\Data\Shaders\ShaderLayoutsBase.h')" Text="Required shader layout contract header is missing: $(DataRepositoryRoot)\Engine\Data\Shaders\ShaderLayoutsBase.h" />
     <Error Condition="!Exists('$(DataRepositoryRoot)\Engine\Data\Shaders\ShaderGlobalLayout.h')" Text="Required shader layout contract header is missing: $(DataRepositoryRoot)\Engine\Data\Shaders\ShaderGlobalLayout.h" />
+    <Error Condition="!Exists('$(DataRepositoryRoot)\Engine\Data\Shaders\ShaderMainLayout.h')" Text="Required shader layout contract header is missing: $(DataRepositoryRoot)\Engine\Data\Shaders\ShaderMainLayout.h" />
+    <Error Condition="!Exists('$(DataRepositoryRoot)\Engine\Data\Shaders\ShaderWaterLayout.h')" Text="Required shader layout contract header is missing: $(DataRepositoryRoot)\Engine\Data\Shaders\ShaderWaterLayout.h" />
     <MakeDir Directories="$(IntDir)" />
-    <ComputeShaderGlobalLayoutHash InputFile="$(DataRepositoryRoot)\Engine\Data\Shaders\ShaderGlobalLayout.h">
+    <ComputeShaderGlobalLayoutHash InputFiles="$(DataRepositoryRoot)\Engine\Data\Shaders\ShaderLayoutsBase.h;$(DataRepositoryRoot)\Engine\Data\Shaders\ShaderGlobalLayout.h;$(DataRepositoryRoot)\Engine\Data\Shaders\ShaderMainLayout.h;$(DataRepositoryRoot)\Engine\Data\Shaders\ShaderWaterLayout.h">
       <Output TaskParameter="HashLiteral" PropertyName="ShaderGlobalLayoutHashLiteral" />
     </ComputeShaderGlobalLayoutHash>
     <WriteLinesToFile File="$(IntDir)ShaderGlobalLayoutHash.h" Lines="#pragma once&#xA;namespace engine { inline constexpr common::crc_t kShaderGlobalLayoutHash = $(ShaderGlobalLayoutHashLiteral)%3B }" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />

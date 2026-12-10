@@ -257,7 +257,7 @@ void RenderWaterSection(TweaksScreen& rScreen)
 			rScreen.WrapperSlider("Water Foam Edge Softness", gWaterFoamEdgeSoftness, iSection);
 			rScreen.WrapperSlider("Water Foam Erosion Curve", gWaterFoamErosionCurve, iSection);
 			rScreen.WrapperSlider("Water Foam Distance Soften", gWaterFoamDistanceSoften, iSection);
-			rScreen.ChevronIndexSelector("Water Foam Breakup Texture Index", gWaterFoamBreakupTextureIndex, TextureManager::kpWaterFoamBreakupNames);
+			rScreen.ChevronIndexSelector("Water Foam Breakup Texture Index", gWaterFoamBreakupTextureIndex, TextureManager::kpNoiseTextureNames);
 			rScreen.WrapperSlider("Water Foam Breakup Tile Size", gWaterFoamBreakupTileSize, iSection);
 			rScreen.WrapperSlider("Water Foam Breakup Amount", gWaterFoamBreakupAmount, iSection);
 			rScreen.WrapperSlider("Water Foam Breakup Patch Blend", gWaterFoamBreakupPatchBlend, iSection);

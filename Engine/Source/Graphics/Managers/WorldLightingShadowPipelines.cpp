@@ -219,20 +219,6 @@ void WorldLightingShadowPipelines::CreateLightingBlurPipelines()
 
 void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 {
-	// Resolve the water normal atlas Texture* pointers from kpWaterNormalCrcs. mTextureMap (unordered_map) is pointer-stable.
-	for (int64_t i = 0; i < TextureManager::kiWaterNormalCount; ++i)
-	{
-		gpPipelineManager->mppWaterNormalTextures[i] = &gpTextureManager->mTextureMap.at(TextureManager::kpWaterNormalCrcs[i]);
-	}
-	for (int64_t i = 0; i < TextureManager::kiWaterFoamTextureCount; ++i)
-	{
-		gpPipelineManager->mppWaterFoamTextures[i] = &gpTextureManager->mTextureMap.at(TextureManager::kpWaterFoamCrcs[i]);
-	}
-	for (int64_t i = 0; i < TextureManager::kiWaterFoamBreakupTextureCount; ++i)
-	{
-		gpPipelineManager->mppWaterFoamBreakupTextures[i] = &gpTextureManager->mTextureMap.at(TextureManager::kpWaterFoamBreakupCrcs[i]);
-	}
-
 	gpPipelineManager->mpPipelines[kPipelineTerrain].Create(
 	{
 		.name = "Terrain",
@@ -392,7 +378,7 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 			{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &gpTextureManager->mRenderTargetTextures.mTerrainElevationTexture},
 			{.flags = DescriptorFlags::kCombinedSamplers, .textureCrc = TextureManager::kPrefilteredCubemapCrcs[gWaterSkyboxTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterSkybox},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .textureCrc = TextureManager::kpNoiseTextureCrcs[gWaterColorNoiseTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterColorNoise},
-			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iCount = TextureManager::kiWaterNormalCount, .ppTextures = gpPipelineManager->mppWaterNormalTextures},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iExplicitBinding = shaders::kiWaterBindingNormalOne, .textureCrc = TextureManager::kpWaterNormalCrcs[gWaterNormalIndexOne.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterNormalOne},
 			{.flags = DescriptorFlags::kCombinedSamplers, .textureCrc = TextureManager::kpWaterDepthLutCrcs[gWaterDepthLookupTableTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterDepthLut},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerSmoke}, .pTexture = &gpTextureManager->mRenderTargetTextures.mSmokeTextureOne},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerBorder}, .pTexture = &gpTextureManager->mRenderTargetTextures.mAmbientCombineTexture},
@@ -402,10 +388,12 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 			{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiWaterBindingDisplacement, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterDisplacementTexture},
 			{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiWaterBindingDisplacementNormal, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterDisplacementNormalTexture},
 			{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiWaterBindingFoam, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterFoamHistoryTexture},
-			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iCount = TextureManager::kiWaterFoamTextureCount, .iExplicitBinding = shaders::kiWaterBindingFoamColor, .ppTextures = gpPipelineManager->mppWaterFoamTextures},
-			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iCount = TextureManager::kiWaterFoamBreakupTextureCount, .iExplicitBinding = shaders::kiWaterBindingFoamBreakup, .ppTextures = gpPipelineManager->mppWaterFoamBreakupTextures},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iExplicitBinding = shaders::kiWaterBindingFoamColor, .textureCrc = TextureManager::kpWaterFoamCrcs[gWaterFoamTextureIndex.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterFoamTexture},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iExplicitBinding = shaders::kiWaterBindingFoamBreakup, .textureCrc = TextureManager::kpNoiseTextureCrcs[gWaterFoamBreakupTextureIndex.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterFoamBreakupTexture},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .iCount = shaders::kiWaterFftCascadeCount, .iExplicitBinding = shaders::kiWaterBindingFftDisplacement, .ppTextures = rWaterTextures.mppWaterFftDisplacementTextures},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .iCount = shaders::kiWaterFftCascadeCount, .iExplicitBinding = shaders::kiWaterBindingFftDerivatives, .ppTextures = rWaterTextures.mppWaterFftDerivativesTextures},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iExplicitBinding = shaders::kiWaterBindingNormalTwo, .textureCrc = TextureManager::kpWaterNormalCrcs[gWaterNormalIndexTwo.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterNormalTwo},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iExplicitBinding = shaders::kiWaterBindingNormalThree, .textureCrc = TextureManager::kpWaterNormalCrcs[gWaterNormalIndexThree.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterNormalThree},
 		},
 	});
 }

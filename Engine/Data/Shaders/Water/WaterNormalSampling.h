@@ -72,9 +72,9 @@ WaterNormalSamplingResult SampleWaterNormals(vec2 f2InitialPosition, vec2 f2Loca
 		mat2 m2UvRotOne = mat2(globalLayout.water.f4WaterNormalRotationOne);
 		mat2 m2NormalRotOne = mat2(globalLayout.water.f4WaterNormalRotationOne.xzyw);
 		vec3 f3Accum = vec3(0.0f);
-		SAMPLE_NORMAL_PRECISE(pWaterNormalSamplers[mainLayout.uiWaterNormalIndexOne], fSizeOne, f2ReducedOrigin, f2ReducedTime, m2UvRotOne, kfWaterNormalOneOctaveOneSizeMultiplier, 1.1f, vec2(0.1f, 0.2f), pPatchTriangles[0], fPatchBlendOne)
-		SAMPLE_NORMAL_PRECISE(pWaterNormalSamplers[mainLayout.uiWaterNormalIndexOne], fSizeOne, f2ReducedOrigin, f2ReducedTime, m2UvRotOne, kfWaterNormalOneOctaveTwoSizeMultiplier, 1.2f, vec2(0.2f, 0.3f), pPatchTriangles[0], 0.0f)
-		SAMPLE_NORMAL_PRECISE(pWaterNormalSamplers[mainLayout.uiWaterNormalIndexOne], fSizeOne, f2ReducedOrigin, f2ReducedTime, m2UvRotOne, kfWaterNormalOneOctaveThreeSizeMultiplier, 1.3f, vec2(0.3f, 0.4f), pPatchTriangles[0], 0.0f)
+		SAMPLE_NORMAL_PRECISE(waterNormalOneSampler, fSizeOne, f2ReducedOrigin, f2ReducedTime, m2UvRotOne, kfWaterNormalOneOctaveOneSizeMultiplier, 1.1f, vec2(0.1f, 0.2f), pPatchTriangles[0], fPatchBlendOne)
+		SAMPLE_NORMAL_PRECISE(waterNormalOneSampler, fSizeOne, f2ReducedOrigin, f2ReducedTime, m2UvRotOne, kfWaterNormalOneOctaveTwoSizeMultiplier, 1.2f, vec2(0.2f, 0.3f), pPatchTriangles[0], 0.0f)
+		SAMPLE_NORMAL_PRECISE(waterNormalOneSampler, fSizeOne, f2ReducedOrigin, f2ReducedTime, m2UvRotOne, kfWaterNormalOneOctaveThreeSizeMultiplier, 1.3f, vec2(0.3f, 0.4f), pPatchTriangles[0], 0.0f)
 		f3SampledNormalOne = f3Accum;
 		f3SampledNormalOne.xy = m2NormalRotOne * f3SampledNormalOne.xy;
 	}
@@ -85,9 +85,9 @@ WaterNormalSamplingResult SampleWaterNormals(vec2 f2InitialPosition, vec2 f2Loca
 		mat2 m2UvRotTwo = mat2(globalLayout.water.f4WaterNormalRotationTwo);
 		mat2 m2NormalRotTwo = mat2(globalLayout.water.f4WaterNormalRotationTwo.xzyw);
 		vec3 f3Accum = vec3(0.0f);
-		SAMPLE_NORMAL_PRECISE(pWaterNormalSamplers[mainLayout.uiWaterNormalIndexTwo], fSizeTwo, f2ReducedOriginTwo, f2ReducedTimeTwo, m2UvRotTwo, kfWaterNormalTwoOctaveOneSizeMultiplier, 1.4f, vec2(0.4f, 0.5f), pPatchTriangles[1], fPatchBlendTwo)
-		SAMPLE_NORMAL_PRECISE(pWaterNormalSamplers[mainLayout.uiWaterNormalIndexTwo], fSizeTwo, f2ReducedOriginTwo, f2ReducedTimeTwo, m2UvRotTwo, kfWaterNormalTwoOctaveTwoSizeMultiplier, 1.5f, vec2(0.6f, 0.7f), pPatchTriangles[1], 0.0f)
-		SAMPLE_NORMAL_PRECISE(pWaterNormalSamplers[mainLayout.uiWaterNormalIndexTwo], fSizeTwo, f2ReducedOriginTwo, f2ReducedTimeTwo, m2UvRotTwo, kfWaterNormalTwoOctaveThreeSizeMultiplier, 1.6f, vec2(0.8f, 0.9f), pPatchTriangles[1], 0.0f)
+		SAMPLE_NORMAL_PRECISE(waterNormalTwoSampler, fSizeTwo, f2ReducedOriginTwo, f2ReducedTimeTwo, m2UvRotTwo, kfWaterNormalTwoOctaveOneSizeMultiplier, 1.4f, vec2(0.4f, 0.5f), pPatchTriangles[1], fPatchBlendTwo)
+		SAMPLE_NORMAL_PRECISE(waterNormalTwoSampler, fSizeTwo, f2ReducedOriginTwo, f2ReducedTimeTwo, m2UvRotTwo, kfWaterNormalTwoOctaveTwoSizeMultiplier, 1.5f, vec2(0.6f, 0.7f), pPatchTriangles[1], 0.0f)
+		SAMPLE_NORMAL_PRECISE(waterNormalTwoSampler, fSizeTwo, f2ReducedOriginTwo, f2ReducedTimeTwo, m2UvRotTwo, kfWaterNormalTwoOctaveThreeSizeMultiplier, 1.6f, vec2(0.8f, 0.9f), pPatchTriangles[1], 0.0f)
 		f3SampledNormalTwo = f3Accum;
 		f3SampledNormalTwo.xy = m2NormalRotTwo * f3SampledNormalTwo.xy;
 	}
@@ -98,9 +98,9 @@ WaterNormalSamplingResult SampleWaterNormals(vec2 f2InitialPosition, vec2 f2Loca
 		mat2 m2UvRotThree = mat2(globalLayout.water.f4WaterNormalRotationThree);
 		mat2 m2NormalRotThree = mat2(globalLayout.water.f4WaterNormalRotationThree.xzyw);
 		vec3 f3Accum = vec3(0.0f);
-		SAMPLE_NORMAL_PRECISE(pWaterNormalSamplers[mainLayout.uiWaterNormalIndexThree], fSizeThree, f2ReducedOriginThree, f2ReducedTimeThree, m2UvRotThree, kfWaterNormalThreeOctaveOneSizeMultiplier, 1.7f, vec2(1.0f, 1.1f), pPatchTriangles[2], fPatchBlendThree)
-		SAMPLE_NORMAL_PRECISE(pWaterNormalSamplers[mainLayout.uiWaterNormalIndexThree], fSizeThree, f2ReducedOriginThree, f2ReducedTimeThree, m2UvRotThree, kfWaterNormalThreeOctaveTwoSizeMultiplier, 1.8f, vec2(1.2f, 1.3f), pPatchTriangles[2], 0.0f)
-		SAMPLE_NORMAL_PRECISE(pWaterNormalSamplers[mainLayout.uiWaterNormalIndexThree], fSizeThree, f2ReducedOriginThree, f2ReducedTimeThree, m2UvRotThree, kfWaterNormalThreeOctaveThreeSizeMultiplier, 1.9f, vec2(1.4f, 1.5f), pPatchTriangles[2], 0.0f)
+		SAMPLE_NORMAL_PRECISE(waterNormalThreeSampler, fSizeThree, f2ReducedOriginThree, f2ReducedTimeThree, m2UvRotThree, kfWaterNormalThreeOctaveOneSizeMultiplier, 1.7f, vec2(1.0f, 1.1f), pPatchTriangles[2], fPatchBlendThree)
+		SAMPLE_NORMAL_PRECISE(waterNormalThreeSampler, fSizeThree, f2ReducedOriginThree, f2ReducedTimeThree, m2UvRotThree, kfWaterNormalThreeOctaveTwoSizeMultiplier, 1.8f, vec2(1.2f, 1.3f), pPatchTriangles[2], 0.0f)
+		SAMPLE_NORMAL_PRECISE(waterNormalThreeSampler, fSizeThree, f2ReducedOriginThree, f2ReducedTimeThree, m2UvRotThree, kfWaterNormalThreeOctaveThreeSizeMultiplier, 1.9f, vec2(1.4f, 1.5f), pPatchTriangles[2], 0.0f)
 		f3SampledNormalThree = f3Accum;
 		f3SampledNormalThree.xy = m2NormalRotThree * f3SampledNormalThree.xy;
 	}

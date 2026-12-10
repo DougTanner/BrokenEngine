@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main consumes bulk image-generator specs and fallback CLI output instead of delegating",
+  "date": "2026-12-10",
+  "sessionBranch": "agy/19b687cb-c5ed-4729-a293-d813e01d252e",
+  "evidence": "read_file Temp/slice1-imagegen-specs.md (13119 chars) and four codex exec --enable image_generation streams (10742 chars); bound by having implementer prepare generator inputs and capture CLI output to pool logs returning exit code, PNG count, and log path"
+}

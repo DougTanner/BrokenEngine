@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "concurrent-image-generator-429-rate-limit",
+  "date": "2026-12-10",
+  "sessionBranch": "agy/19b687cb-c5ed-4729-a293-d813e01d252e",
+  "evidence": "invoke_subagent TypeName=image-generator across four concurrent pools returned HTTP 429 RESOURCE_EXHAUSTED with zero images; required fallback to Codex image_generation"
+}

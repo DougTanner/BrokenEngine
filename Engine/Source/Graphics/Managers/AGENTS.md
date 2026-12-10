@@ -263,14 +263,12 @@ picker entries load on demand when selected in `Graphics::UpdateFrameResidency`.
 
 - Swapchain recreation selectively rebuilds screen-dependent targets and
   descriptor sets while preserving loaded textures.
-- Water foam has independent primary and breakup catalogs sized by
-  `shaders::kiWaterFoamTextureCount` and
-  `shaders::kiWaterFoamBreakupTextureCount`
-  (`Engine/Data/Shaders/ShaderLayoutsBase.h`), each keeping picker names and
-  texture CRCs in the same order. Their fixed sampler arrays use
-  PipelineManager-owned stable pointer storage and the texture-descriptor
-  registry for adoption and sampler recreation; picker changes publish indices
-  without rebuilding descriptors.
+- Water normal, depth-LUT, noise, and foam texture catalogs keep picker names
+  and CRCs in matching order (see the catalog declarations in `TextureManager.h`
+  for counts); foam breakup shares `kpNoiseTextureCrcs` with water color noise.
+  Water texture pickers follow the Set 1 rebinding contract in
+  `## Shared Contracts` and register in `../Graphics.cpp`
+  (`kpSet1TexturePickers`).
 - Explicit repeat/clamp samplers cover authored/generated deposit lookup and
   visible-light textures. Unflagged combined samplers, the explicit offscreen
   linear variant, and dedicated smoke/wind variants all omit anisotropy, so

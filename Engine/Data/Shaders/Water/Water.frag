@@ -21,15 +21,17 @@ layout (set = 1, binding = 4) uniform sampler2D objectShadowsTextureSampler;
 layout (set = 1, binding = 5) uniform sampler2D elevationTextureSampler;
 layout (set = 1, binding = 6) uniform samplerCube skyboxSampler;
 layout (set = 1, binding = 7) uniform sampler2D noiseTextureSampler;
-layout (set = 1, binding = 8) uniform sampler2D pWaterNormalSamplers[kiWaterNormalCount];
+layout (set = 1, binding = kiWaterBindingNormalOne) uniform sampler2D waterNormalOneSampler;
 layout (set = 1, binding = 9) uniform sampler2D depthLutSampler;
 layout (set = 1, binding = 10) uniform sampler2D smokeSampler;
 layout (set = 1, binding = 11) uniform sampler2D ambientLightingSampler;
 layout (set = 1, binding = kiWaterBindingFoam) uniform sampler2D foamTextureSampler;
-layout (set = 1, binding = kiWaterBindingFoamColor) uniform sampler2D pFoamColorTextureSamplers[kiWaterFoamTextureCount];
-layout (set = 1, binding = kiWaterBindingFoamBreakup) uniform sampler2D pFoamBreakupTextureSamplers[kiWaterFoamBreakupTextureCount];
+layout (set = 1, binding = kiWaterBindingFoamColor) uniform sampler2D foamColorSampler;
+layout (set = 1, binding = kiWaterBindingFoamBreakup) uniform sampler2D foamBreakupSampler;
 layout (set = 1, binding = kiWaterBindingFftDisplacement) uniform sampler2D pWaterFftDisplacementSamplers[kiWaterFftCascadeCount];
 layout (set = 1, binding = kiWaterBindingFftDerivatives) uniform sampler2D pWaterFftDerivativesSamplers[kiWaterFftCascadeCount];
+layout (set = 1, binding = kiWaterBindingNormalTwo) uniform sampler2D waterNormalTwoSampler;
+layout (set = 1, binding = kiWaterBindingNormalThree) uniform sampler2D waterNormalThreeSampler;
 
 // Input
 layout (location = 0) in vec2 f2InInitialPosition;

@@ -119,67 +119,47 @@ public:
 	// After a device drain.
 	void DestroyAllRetiredResources();
 
-	// Water normal map atlas: ordered alphabetically by stripped display name; index used by Wrapper indices and shader.
-	static inline constexpr int64_t kiWaterNormalCount = shaders::kiWaterNormalCount;
 	static inline constexpr common::crc_t kpWaterNormalCrcs[]
 	{
-		data::kTexturesWaterBC50pngCrc,
-		data::kTexturesWaterBC53jpgCrc,
-		data::kTexturesWaterBC5FoamjpgCrc,
-		data::kTexturesWaterBC5FoamBjpgCrc,
-		data::kTexturesWaterBC5GreenCalmjpgCrc,
-		data::kTexturesWaterBC5GreenSeajpgCrc,
-		data::kTexturesWaterBC5GreenSeaBjpgCrc,
-		data::kTexturesWaterBC5LakejpgCrc,
-		data::kTexturesWaterBC5PondSedimentjpgCrc,
-		data::kTexturesWaterBC5PooljpgCrc,
-		data::kTexturesWaterBC5SeaDistantjpgCrc,
-		data::kTexturesWaterBC5SeaWavesjpgCrc,
 		data::kTexturesWaterBC5SeaWavesBjpgCrc,
-		data::kTexturesWaterBC5SlimyWaterjpgCrc,
-		data::kTexturesWaterBC5SlimyWaterBjpgCrc,
 		data::kTexturesWaterBC5StonesAndRipplesjpgCrc,
-		data::kTexturesWaterBC5WaterFalljpgCrc,
+		data::kTexturesWaterBC5GreenCalmjpgCrc,
+		data::kTexturesWaterBC5OceanSwellpngCrc,
+		data::kTexturesWaterBC5WindRipplespngCrc,
+		data::kTexturesWaterBC5SharpChoppngCrc,
+		data::kTexturesWaterBC5CrossSwellpngCrc,
+		data::kTexturesWaterBC5CalmGlasspngCrc,
+		data::kTexturesWaterBC5StormBillowspngCrc,
+		data::kTexturesWaterBC5MicroCapillarypngCrc,
 	};
+	static inline constexpr int64_t kiWaterNormalCount = std::ssize(kpWaterNormalCrcs);
 	static inline constexpr std::string_view kpWaterNormalNames[]
 	{
-		"0", "3", "Foam", "FoamB", "GreenCalm", "GreenSea", "GreenSeaB", "Lake",
-		"PondSediment", "Pool", "SeaDistant", "SeaWaves", "SeaWavesB", "SlimyWater",
-		"SlimyWaterB", "StonesAndRipples", "WaterFall",
+		"SeaWavesB", "StonesAndRipples", "GreenCalm",
+		"Ocean Swell", "Wind Ripples", "Sharp Chop", "Cross Swell",
+		"Calm Glass", "Storm Billows", "Micro Capillary",
 	};
-	static_assert(std::size(kpWaterNormalCrcs) == kiWaterNormalCount);
-	static_assert(std::size(kpWaterNormalNames) == kiWaterNormalCount);
+	static_assert(std::size(kpWaterNormalNames) == std::size(kpWaterNormalCrcs));
 
-	static inline constexpr int64_t kiWaterFoamTextureCount = shaders::kiWaterFoamTextureCount;
 	static inline constexpr common::crc_t kpWaterFoamCrcs[]
 	{
-		data::kTexturesWaterBC7FoamTurbulentBandspngCrc,
-		data::kTexturesWaterBC7FoamWindStreakspngCrc,
-		data::kTexturesWaterBC7FoamUniformLaceApngCrc,
-		data::kTexturesWaterBC7FoamUniformLaceBpngCrc,
-		data::kTexturesWaterBC7FoamBrokenWispspngCrc,
 		data::kTexturesWaterBC7FoamMultiscaleFrothpngCrc,
-		data::kTexturesWaterBC7FoamFineCellularpngCrc,
-		data::kTexturesWaterBC7FoamOrganicSpumepngCrc,
+		data::kTexturesWaterBC7FoamLaceWebpngCrc,
+		data::kTexturesWaterBC7FoamDenseSpumepngCrc,
+		data::kTexturesWaterBC7FoamFineBubblespngCrc,
+		data::kTexturesWaterBC7FoamCrestWispspngCrc,
+		data::kTexturesWaterBC7FoamChurningSurfpngCrc,
+		data::kTexturesWaterBC7FoamStreakedWakepngCrc,
+		data::kTexturesWaterBC7FoamTornPatchespngCrc,
 	};
+	static inline constexpr int64_t kiWaterFoamTextureCount = std::ssize(kpWaterFoamCrcs);
 	static inline constexpr std::string_view kpWaterFoamNames[]
 	{
-		"Turbulent Bands", "Wind Streaks", "Uniform Lace A", "Uniform Lace B",
-		"Broken Wisps", "Multiscale Froth", "Fine Cellular", "Organic Spume",
+		"Multiscale Froth",
+		"Lace Web", "Dense Spume", "Fine Bubbles", "Crest Wisps",
+		"Churning Surf", "Streaked Wake", "Torn Patches",
 	};
-	static_assert(std::size(kpWaterFoamCrcs) == kiWaterFoamTextureCount);
-	static_assert(std::size(kpWaterFoamNames) == kiWaterFoamTextureCount);
-
-	static inline constexpr int64_t kiWaterFoamBreakupTextureCount = shaders::kiWaterFoamBreakupTextureCount;
-	static inline constexpr common::crc_t kpWaterFoamBreakupCrcs[]
-	{
-		data::kTexturesWaterBC4NoisepngCrc,
-		data::kTexturesSmokeBC4tex_glass_0001_MKjpgCrc,
-		data::kTexturesSmokeBC4tex_swirl_0002_MKjpgCrc,
-	};
-	static inline constexpr std::string_view kpWaterFoamBreakupNames[] {"Noise", "Glass", "Swirl"};
-	static_assert(std::size(kpWaterFoamBreakupCrcs) == kiWaterFoamBreakupTextureCount);
-	static_assert(std::size(kpWaterFoamBreakupNames) == kiWaterFoamBreakupTextureCount);
+	static_assert(std::size(kpWaterFoamNames) == std::size(kpWaterFoamCrcs));
 
 	static inline constexpr TerrainStyleEntry kpTerrainRockStyles[]
 	{
@@ -250,22 +230,47 @@ public:
 	static inline constexpr int64_t kiExplosionFlipbookCount = std::ssize(kpExplosionFlipbookStyles);
 	static inline constexpr std::array<std::string_view, std::size(kpExplosionFlipbookStyles)> kExplosionFlipbookNames = StyleEntryNames(kpExplosionFlipbookStyles);
 
-	static inline constexpr int64_t kiNoiseTextureCount = 3;
 	static inline constexpr common::crc_t kpNoiseTextureCrcs[]
 	{
 		data::kTexturesWaterBC4NoisepngCrc,
 		data::kTexturesSmokeBC4tex_glass_0001_MKjpgCrc,
 		data::kTexturesSmokeBC4tex_swirl_0002_MKjpgCrc,
+		data::kTexturesWaterBC4NoiseCellularpngCrc,
+		data::kTexturesWaterBC4NoiseWispypngCrc,
+		data::kTexturesWaterBC4NoiseTurbulentpngCrc,
+		data::kTexturesWaterBC4NoiseRidgedpngCrc,
+		data::kTexturesWaterBC4NoiseCurledpngCrc,
+		data::kTexturesWaterBC4NoiseLayeredpngCrc,
+		data::kTexturesWaterBC4NoiseFineGrainpngCrc,
 	};
-	static inline constexpr std::string_view kpNoiseTextureNames[] {"Noise", "Glass", "Swirl"};
-	static_assert(std::size(kpNoiseTextureCrcs) == kiNoiseTextureCount);
-	static_assert(std::size(kpNoiseTextureNames) == kiNoiseTextureCount);
+	static inline constexpr int64_t kiNoiseTextureCount = std::ssize(kpNoiseTextureCrcs);
+	static inline constexpr std::string_view kpNoiseTextureNames[]
+	{
+		"Noise", "Glass", "Swirl",
+		"Cellular", "Wispy", "Turbulent", "Ridged",
+		"Curled", "Layered", "Fine Grain",
+	};
+	static_assert(std::size(kpNoiseTextureNames) == std::size(kpNoiseTextureCrcs));
 
-	static inline constexpr int64_t kiWaterDepthLutCount = 1;
-	static inline constexpr common::crc_t kpWaterDepthLutCrcs[] {data::kTexturesWaterDepthLutpngCrc};
-	static inline constexpr std::string_view kpWaterDepthLutNames[] {"DepthLut"};
-	static_assert(std::size(kpWaterDepthLutCrcs) == kiWaterDepthLutCount);
-	static_assert(std::size(kpWaterDepthLutNames) == kiWaterDepthLutCount);
+	static inline constexpr common::crc_t kpWaterDepthLutCrcs[]
+	{
+		data::kTexturesWaterDepthLutpngCrc,
+		data::kTexturesWaterDepthLutTropicalTurquoisepngCrc,
+		data::kTexturesWaterDepthLutDeepAtlanticpngCrc,
+		data::kTexturesWaterDepthLutNordicSlatepngCrc,
+		data::kTexturesWaterDepthLutEmeraldShelfpngCrc,
+		data::kTexturesWaterDepthLutMurkyEstuarypngCrc,
+		data::kTexturesWaterDepthLutCoralLagoonpngCrc,
+		data::kTexturesWaterDepthLutAbyssalIndigopngCrc,
+	};
+	static inline constexpr int64_t kiWaterDepthLutCount = std::ssize(kpWaterDepthLutCrcs);
+	static inline constexpr std::string_view kpWaterDepthLutNames[]
+	{
+		"DepthLut",
+		"Tropical Turquoise", "Deep Atlantic", "Nordic Slate", "Emerald Shelf",
+		"Murky Estuary", "Coral Lagoon", "Abyssal Indigo",
+	};
+	static_assert(std::size(kpWaterDepthLutNames) == std::size(kpWaterDepthLutCrcs));
 
 	static inline constexpr CubemapEnvironmentEntry kpCubemapEnvironments[]
 	{

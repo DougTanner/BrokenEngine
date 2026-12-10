@@ -192,9 +192,6 @@ void RenderLightingMain(int64_t iCommandBuffer)
 	rMainLayout.fLightingSampledNormalsOneSize = gLightingSampledNormalsOneSize.mfCurrent;
 	rMainLayout.fLightingSampledNormalsTwoSize = gLightingSampledNormalsTwoSize.mfCurrent;
 	rMainLayout.fLightingSampledNormalsThreeSize = gLightingSampledNormalsThreeSize.mfCurrent;
-	rMainLayout.uiWaterNormalIndexOne = static_cast<uint32_t>(gWaterNormalIndexOne.Get<int64_t>());
-	rMainLayout.uiWaterNormalIndexTwo = static_cast<uint32_t>(gWaterNormalIndexTwo.Get<int64_t>());
-	rMainLayout.uiWaterNormalIndexThree = static_cast<uint32_t>(gWaterNormalIndexThree.Get<int64_t>());
 	// Normal weights use a fixed fade band from the default framing to twice that framing, with no author controls.
 	// engine::CameraBase owns the fade endpoint; LerpAtHeight resolves the weights before upload.
 	float fCameraFraming = engine::gpCamera->RenderFraming();

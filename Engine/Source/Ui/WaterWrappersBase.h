@@ -16,7 +16,7 @@ inline Wrapper gWaterMediumNormalBlend(0.8f, 0.0f, 1.0f);
 
 // Specular - Normals (per-sample row layout: chevron | size | weight-min | weight-max | rotation | speed-min | speed-max | speed-direction | patch-blend)
 // Water normal map atlas: 3 weighted samples each indexed into TextureManager::kpWaterNormalCrcs.
-inline Wrapper gWaterNormalIndexOne(12i64, TextureIndices(shaders::kiWaterNormalCount));
+inline Wrapper gWaterNormalIndexOne(0i64, TextureIndices(TextureManager::kiWaterNormalCount));
 inline Wrapper gLightingSampledNormalsOneSize(0.2f, 0.05f, 1.0f);
 inline Wrapper gLightingSampledNormalsWeightOneMinimum(4.0f, 0.0f, 4.0f);
 inline Wrapper gLightingSampledNormalsWeightOneMaximum(4.0f, 0.0f, 4.0f);
@@ -25,7 +25,7 @@ inline Wrapper gLightingSampledNormalsSpeedOneMinimum(0.015f, 0.0f, 0.1f);
 inline Wrapper gLightingSampledNormalsSpeedOneMaximum(0.07f, 0.0f, 0.2f);
 inline Wrapper gWaterNormalSpeedDirectionOne(-2.73f, -XM_PI, XM_PI);
 inline Wrapper gWaterNormalPatchBlendOne(1.0f, 0.0f, 1.0f);
-inline Wrapper gWaterNormalIndexTwo(15i64, TextureIndices(shaders::kiWaterNormalCount));
+inline Wrapper gWaterNormalIndexTwo(1i64, TextureIndices(TextureManager::kiWaterNormalCount));
 inline Wrapper gLightingSampledNormalsTwoSize(0.05f, 0.025f, 0.1f);
 inline Wrapper gLightingSampledNormalsWeightTwoMinimum(0.7f, 0.0f, 4.0f);
 inline Wrapper gLightingSampledNormalsWeightTwoMaximum(0.75f, 0.0f, 4.0f);
@@ -34,7 +34,7 @@ inline Wrapper gLightingSampledNormalsSpeedTwoMinimum(0.02f, 0.0f, 0.2f);
 inline Wrapper gLightingSampledNormalsSpeedTwoMaximum(0.1f, 0.0f, 0.2f);
 inline Wrapper gWaterNormalSpeedDirectionTwo(-1.0f, -XM_PI, XM_PI);
 inline Wrapper gWaterNormalPatchBlendTwo(1.0f, 0.0f, 1.0f);
-inline Wrapper gWaterNormalIndexThree(4i64, TextureIndices(shaders::kiWaterNormalCount));
+inline Wrapper gWaterNormalIndexThree(2i64, TextureIndices(TextureManager::kiWaterNormalCount));
 inline Wrapper gLightingSampledNormalsThreeSize(0.02f, 0.02f, 0.1f);
 inline Wrapper gLightingSampledNormalsWeightThreeMinimum(0.0f, 0.0f, 4.0f);
 inline Wrapper gLightingSampledNormalsWeightThreeMaximum(0.0f, 0.0f, 4.0f);
@@ -192,14 +192,14 @@ inline Wrapper gWaterFoamEmissionRate(200.0f, 0.0f, 800.0f);
 inline Wrapper gWaterFoamJStart(0.75f, 0.7f, 0.9f); // Upper bound below 1 keeps neutral dry-land J at zero foam source.
 inline Wrapper gWaterFoamJFull(-2.0f, -4.0f, 0.99f);
 inline Wrapper gWaterFoamHalfLife(2.0f, 0.1f, 4.0f);
-inline Wrapper gWaterFoamTextureIndex(5i64, TextureIndices(shaders::kiWaterFoamTextureCount));
+inline Wrapper gWaterFoamTextureIndex(0i64, TextureIndices(TextureManager::kiWaterFoamTextureCount));
 inline Wrapper gWaterFoamTextureTileSize(16.0f, 1.0f, 32.0f);
 inline Wrapper gWaterFoamTextureStrength(1.8f, 0.0f, 2.0f);
 inline Wrapper gWaterFoamTexturePatchBlend(0.75f, 0.0f, 1.0f);
 inline Wrapper gWaterFoamEdgeSoftness(0.6f, 0.1f, 1.0f); // Positive lower bound keeps Water.frag smoothstep edges strictly ordered.
 inline Wrapper gWaterFoamErosionCurve(0.3f, 0.3f, 1.0f); // Positive lower bound keeps Water.frag pow(fCoverage, ...) defined at zero.
 inline Wrapper gWaterFoamDistanceSoften(1.009950f, 0.0f, 4.0f);
-inline Wrapper gWaterFoamBreakupTextureIndex(0i64, TextureIndices(shaders::kiWaterFoamBreakupTextureCount));
+inline Wrapper gWaterFoamBreakupTextureIndex(0i64, TextureIndices(TextureManager::kiNoiseTextureCount));
 inline Wrapper gWaterFoamBreakupTileSize(7.0f, 1.0f, 32.0f);
 inline Wrapper gWaterFoamBreakupAmount(0.65f, 0.0f, 1.0f);
 inline Wrapper gWaterFoamBreakupPatchBlend(0.7f, 0.0f, 1.0f);

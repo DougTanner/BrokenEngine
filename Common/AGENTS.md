@@ -26,14 +26,15 @@ their cross-codebase usage rules.
 - `DataFile.h` defines `.pack` chunk headers, alignment, payload-offset helpers,
   texture-size metadata, and shared elevation thresholds.
   `DataHeader::kiVersion` incorporates `sizeof(ChunkHeader)` as the base
-  manifest version; Islands and Shader manifests fold `IslandBakeContractHash`,
-  which takes the game's island scale permille as a parameter because Common
-  cannot read it, and LF-normalized `ShaderGlobalLayout.h`
-  (`HashLfNormalizedText`, mirrored by `ComputeShaderGlobalLayoutHash` in
-  `Engine/Platforms/VisualStudio2026/Engine.props` using `Crc.h`'s constants)
-  into it, and payload sizes fold into owning export-job versions. Same-size
-  layout or semantic changes still require the explicit version bump named by
-  the nearby layout assertion.
+  manifest version; Islands manifests fold `IslandBakeContractHash` (taking the
+  game's island scale permille as a parameter because Common cannot read it)
+  into it, Shader manifests fold a shared shader-layout header hash that must
+  stay identical between `ExpectedManifestVersion<ExportShader>` in
+  `DataPacker/Source/Main.cpp` and `GenerateShaderGlobalLayoutHash` in
+  `Engine/Platforms/VisualStudio2026/Engine.props` (`HashLfNormalizedText`,
+  using `Crc.h`'s constants), and payload sizes fold into owning export-job
+  versions. Same-size layout or semantic changes still require the explicit
+  version bump named by the nearby layout assertion.
 - Payload structs whose raw object representation is written into a chunk
   declare every alignment gap as an explicit zero-initialized pad member. A
   compiler-inserted gap holds indeterminate bytes that copies carry into the

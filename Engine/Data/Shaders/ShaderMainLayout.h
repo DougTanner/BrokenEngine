@@ -69,13 +69,10 @@ struct MainLayout
 	float fWaterFftChoppiness INIT;
 	float fWaterFftAsymmetrySkew INIT;
 
-	// Lighting — water normal map atlas (3 weighted samples)
+	// Lighting — water normal maps (3 weighted samples)
 	float fLightingSampledNormalsOneSize INIT;
 	float fLightingSampledNormalsTwoSize INIT;
 	float fLightingSampledNormalsThreeSize INIT;
-	uint32_t uiWaterNormalIndexOne INIT;
-	uint32_t uiWaterNormalIndexTwo INIT;
-	uint32_t uiWaterNormalIndexThree INIT;
 	float fWaterNormalWeightOne INIT;
 	float fWaterNormalWeightTwo INIT;
 	float fWaterNormalWeightThree INIT;

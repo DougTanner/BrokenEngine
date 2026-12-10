@@ -291,8 +291,6 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 		float fBreakupInverseTileSize = ReduceFoamOrigin(gWaterFoamBreakupTileSize.mfCurrent, rGlobalLayout.water.f2WaterFoamBreakupReducedTextureOrigin);
 		rGlobalLayout.water.fWaterFoamBreakupInverseTileSize = fBreakupInverseTileSize;
 		rGlobalLayout.water.fWaterFoamBreakupAmount = gWaterFoamBreakupAmount.mfCurrent;
-		rGlobalLayout.water.uiWaterFoamTextureIndex = static_cast<uint32_t>(gWaterFoamTextureIndex.GetIndex());
-		rGlobalLayout.water.uiWaterFoamBreakupTextureIndex = static_cast<uint32_t>(gWaterFoamBreakupTextureIndex.GetIndex());
 
 		bool bTexturePatchBlendEnabled = bBreakRepetition && gWaterFoamTexturePatchBlendEnabled.Get<bool>();
 		bool bBreakupPatchBlendEnabled = bBreakRepetition && gWaterFoamBreakupPatchBlendEnabled.Get<bool>();

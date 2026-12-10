@@ -14,8 +14,6 @@ struct WaterLayout
 	vec2 f2WaterFoamBreakupReducedTextureOrigin INIT;
 	float fWaterFoamBreakupInverseTileSize INIT; // 1 / breakup tile size; material position and derivatives remain per-fragment
 	float fWaterFoamBreakupAmount INIT;
-	uint32_t uiWaterFoamTextureIndex INIT;
-	uint32_t uiWaterFoamBreakupTextureIndex INIT;
 	vec4 f4WaterFoamArea INIT;
 	vec4 f4WaterFoamPreviousArea INIT;
 	vec2 f2WaterFoamAreaSize INIT; // (right-left, top-bottom), CPU-folded texel-center mapping

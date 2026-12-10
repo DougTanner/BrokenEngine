@@ -269,7 +269,7 @@ void TextureManager::InitializeBootTextures()
 		kpWaterNormalCrcs[gWaterNormalIndexTwo.GetIndex()],
 		kpWaterNormalCrcs[gWaterNormalIndexThree.GetIndex()],
 		kpWaterFoamCrcs[gWaterFoamTextureIndex.GetIndex()],
-		kpWaterFoamBreakupCrcs[gWaterFoamBreakupTextureIndex.GetIndex()],
+		kpNoiseTextureCrcs[gWaterFoamBreakupTextureIndex.GetIndex()],
 		kpWaterDepthLutCrcs[gWaterDepthLookupTableTexture.GetIndex()],
 		kpSmokePuffCrcs[gSmokePuffTexture.GetIndex()],
 		kpWindTrailCrcs[gWindTrailTexture.GetIndex()],

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main runs git show on primary-updated Plan instead of delegating diff summary",
+  "date": "2026-12-10",
+  "sessionBranch": "agy/19b687cb-c5ed-4729-a293-d813e01d252e",
+  "evidence": "git show 1057f5075 -- Documents/Plans/Engine/EngineTextureSweepWaterNoise.md; bound by having fork-point implementer or locator report the Plan scope delta and cite commit and sections"
+}

@@ -179,6 +179,11 @@ void Graphics::UpdateFrameResidency(int64_t iCommandBuffer)
 	{
 		{.eSlot = TexturePickerSlot::kWaterColorNoise, .pWrapper = &gWaterColorNoiseTexture, .crcs = TextureManager::kpNoiseTextureCrcs},
 		{.eSlot = TexturePickerSlot::kWaterDepthLut, .pWrapper = &gWaterDepthLookupTableTexture, .crcs = TextureManager::kpWaterDepthLutCrcs},
+		{.eSlot = TexturePickerSlot::kWaterNormalOne, .pWrapper = &gWaterNormalIndexOne, .crcs = TextureManager::kpWaterNormalCrcs},
+		{.eSlot = TexturePickerSlot::kWaterNormalTwo, .pWrapper = &gWaterNormalIndexTwo, .crcs = TextureManager::kpWaterNormalCrcs},
+		{.eSlot = TexturePickerSlot::kWaterNormalThree, .pWrapper = &gWaterNormalIndexThree, .crcs = TextureManager::kpWaterNormalCrcs},
+		{.eSlot = TexturePickerSlot::kWaterFoamTexture, .pWrapper = &gWaterFoamTextureIndex, .crcs = TextureManager::kpWaterFoamCrcs},
+		{.eSlot = TexturePickerSlot::kWaterFoamBreakupTexture, .pWrapper = &gWaterFoamBreakupTextureIndex, .crcs = TextureManager::kpNoiseTextureCrcs},
 		{.eSlot = TexturePickerSlot::kWaterSkybox, .pWrapper = &gWaterSkyboxTexture, .crcs = TextureManager::kPrefilteredCubemapCrcs},
 		{.eSlot = TexturePickerSlot::kPbrIblPrefiltered, .pWrapper = &gPbrIblPrefilteredTexture, .crcs = TextureManager::kPrefilteredCubemapCrcs},
 		{.eSlot = TexturePickerSlot::kPbrIblIrradiance, .pWrapper = &gPbrIblIrradianceTexture, .crcs = TextureManager::kIrradianceCubemapCrcs},
