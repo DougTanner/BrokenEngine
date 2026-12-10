@@ -2,6 +2,7 @@
 
 #if defined(BT_CLIENT)
 
+#include "Graphics/Managers/TextureManager.h"
 #include "Ui/PbrWrappersBase.h"
 
 namespace engine
@@ -38,6 +39,8 @@ void RenderPhysicallyBasedRenderingSection(TweaksScreen& rScreen)
 				ImGui::TableNextColumn();
 
 				rScreen.WrapperSeparatorText("IBL");
+				rScreen.ChevronIndexSelector("Pbr Ibl Prefiltered Texture", gPbrIblPrefilteredTexture, TextureManager::kpPrefilteredCubemapNames);
+				rScreen.ChevronIndexSelector("Pbr Ibl Irradiance Texture", gPbrIblIrradianceTexture, TextureManager::kpIrradianceCubemapNames);
 				rScreen.WrapperSlider("Pbr Ibl Ambient", gPbrIblAmbient, iSection, 1.0f);
 				rScreen.WrapperSlider("Pbr Ibl Diffuse", gPbrIblDiffuse, iSection, 1.0f);
 				rScreen.WrapperSlider("Pbr Ibl Diffuse Power", gPbrIblDiffusePower, iSection, 1.0f);

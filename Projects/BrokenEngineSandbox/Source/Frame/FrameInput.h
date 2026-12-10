@@ -7,7 +7,7 @@ namespace game
 
 struct FrameInput
 {
-	static constexpr int64_t kiVersion = 40;
+	static constexpr int64_t kiVersion = 41;
 
 	std::vector<StatusChange> statusChanges;
 

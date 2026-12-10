@@ -7,8 +7,8 @@ description: >-
   Apply the triggered cleanup and Verify the acceptance table steps, and the
   coherence pass. Use whenever `.agents/scripts/Get-ChangeWorkflowSteps.ps1`
   lists `/coherence-review` at Review and resolve correctness (GLSL routes to
-  `/glsl-review`). Findings only; never edits tracked files.
-allowed-tools: [Read, Grep, Glob, Write, PowerShell]
+  `/glsl-review`). Findings only; never edits files.
+allowed-tools: [Read, Grep, Glob, PowerShell]
 ---
 
 # Coherence Review
@@ -73,14 +73,15 @@ with these declared extension fields:
 
 In combined mode no check is dropped: each component keeps its owning skill and
 its own pass condition; only the dispatch is shared. Semantic coherence reports
-through the shared `Findings`, and each carried check keeps its own result block
-among the fields above. Each triggered cleanup skill's own complete handoff goes
-verbatim into one `Temp/` file, cited under `Evidence` as that path plus one
-selector per skill, with that skill's `Apply the triggered cleanup` row inline.
-Never summarize, reformat, or merge them into the fields above. A finding more
-than one triggered skill reports appears once as a shared `Findings` row, and
-each skill's verbatim handoff and `Apply the triggered cleanup` row names it by
-that ID instead of restating it.
+through shared `Findings`, each carried check keeps its own result block among
+the fields above, and each triggered cleanup skill reports its status and
+finding IDs in `Apply the triggered cleanup` and its required decisive evidence
+in shared `Decisive checks`. This inline placement overrides the run-as-evidence
+`Temp/` file rule in
+[`subagent-handoff.md`](../../references/subagent-handoff.md) `## Handoffs`. A
+finding more than one triggered skill reports appears once as a shared
+`Findings` row, and each `Apply the triggered cleanup` row names it by that ID
+instead of restating it.
 
 ## References
 

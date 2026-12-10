@@ -47,6 +47,7 @@ void CommandBufferRecordGlobal::Record(int64_t iFramebuffer)
 	gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerParticlesSpawn);
 	pPipelines[kPipelineLongParticlesSpawn].RecordCompute(iCommandBuffer, vkCommandBuffer, 1);
 	pPipelines[kPipelineSquareParticlesSpawn].RecordCompute(iCommandBuffer, vkCommandBuffer, 1);
+	pPipelines[kPipelineFlipbookParticlesSpawn].RecordCompute(iCommandBuffer, vkCommandBuffer, 1);
 	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerParticlesSpawn);
 
 	RecordParticleUpdatePasses(vkCommandBuffer, iCommandBuffer, pPipelines);
@@ -221,6 +222,9 @@ void CommandBufferRecordGlobal::RecordParticleUpdatePasses(VkCommandBuffer vkCom
 		{.eDestination = BufferBarrier::kComputeRead, .vkBarrierBuffer = gpBufferManager->mSquareParticlesStorageBuffer.mDeviceLocalVkBuffer},
 		{.eDestination = BufferBarrier::kShaderIndirectRead, .vkBarrierBuffer = pPipelines[kPipelineSquareParticlesUpdate].mIndirectVkBuffer},
 		{.eDestination = BufferBarrier::kShaderIndirectRead, .vkBarrierBuffer = pPipelines[kPipelineSquareParticlesRender].mIndirectVkBuffer},
+		{.eDestination = BufferBarrier::kComputeRead, .vkBarrierBuffer = gpBufferManager->mFlipbookParticlesStorageBuffer.mDeviceLocalVkBuffer},
+		{.eDestination = BufferBarrier::kShaderIndirectRead, .vkBarrierBuffer = pPipelines[kPipelineFlipbookParticlesUpdate].mIndirectVkBuffer},
+		{.eDestination = BufferBarrier::kShaderIndirectRead, .vkBarrierBuffer = pPipelines[kPipelineFlipbookParticlesRender].mIndirectVkBuffer},
 	};
 	Buffer::RecordBarriers(vkCommandBuffer, pBarriers);
 
@@ -241,6 +245,15 @@ void CommandBufferRecordGlobal::RecordParticleUpdatePasses(VkCommandBuffer vkCom
 	};
 	Buffer::RecordBarriers(vkCommandBuffer, pSquareParticleBarrier);
 	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerSquareParticlesUpdate);
+
+	gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerFlipbookParticlesUpdate);
+	pPipelines[kPipelineFlipbookParticlesUpdate].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer);
+	BarrierInfo pFlipbookParticleBarrier[]
+	{
+		{.eDestination = BufferBarrier::kStorageBufferRead, .vkBarrierBuffer = gpBufferManager->mFlipbookParticlesStorageBuffer.mDeviceLocalVkBuffer},
+	};
+	Buffer::RecordBarriers(vkCommandBuffer, pFlipbookParticleBarrier);
+	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerFlipbookParticlesUpdate);
 }
 
 } // namespace engine

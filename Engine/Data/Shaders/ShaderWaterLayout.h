@@ -117,7 +117,7 @@ struct WaterLayout
 	PatchLatticeLayout waterFoamHighBreakupPatchLattice INIT;
 	PatchLatticeLayout waterFoamHighSpawnNoisePatchLattice INIT;
 
-	// Shore-directed beach waves and surf foam parameters (WaterUniforms.cpp -> TerrainElevation.frag, WaterDisplacement.comp, Water.frag, Water.vert).
+	// Shore-directed beach waves, swash, and surf foam parameters (WaterUniforms.cpp, WaterFoamUniforms.cpp -> TerrainElevation.frag, WaterDisplacement.comp, WaterFoam.comp, Water.frag, Water.vert).
 	int32_t iWaterBeachEnabled INIT;
 	float fWaterBeachShoreSdfMax INIT;
 	float fWaterBeachShoreSdfMaxInverse INIT; // 1 / kfShoreSdfMaxMeters
@@ -143,7 +143,13 @@ struct WaterLayout
 	vec2 f2WaterBeachBorderSlidePerUv INIT; // (1 - min(steepness, kfBeachBorderSlideSteepnessCap)) * visible-area (width, height), CPU-folded for the EvaluateBeachDisplacement border cap.
 	float fWaterBeachCrestSharpness INIT; // Second-harmonic crest sharpening from gWaterBeachCrestSharpness; 0 keeps a sinusoid
 	float fWaterBeachBreakerOffshoreEndInverse INIT; // 1 / gWaterBeachBreakerOffshoreEnd, where the WaterDisplacement.comp surf-zone foam fade ends
-	float fWaterBeachSurfFoamEmissionPerAmplitude INIT; // gWaterBeachSurfFoamEmission / gWaterBeachWaveAmplitude (0 at zero amplitude), CPU-folded so surf emission scales the rendered beach vertical
+	float fWaterBeachSurfFoamEmission INIT;
+	float fWaterBeachSwashRunupHeight INIT;
+	float fWaterBeachSwashWetnessMarginInverse INIT; // 1 / max(0.15 * gWaterBeachSwashRunupHeight, 0.05), CPU-folded for WaterDisplacement.comp swash wetness ramp
+	float fWaterBeachSwashSheetThickness INIT;
+	float fWaterBeachSwashMaxInland INIT;
+	float fWaterBeachSwashMaxInlandInverse INIT; // 1 / gWaterBeachSwashMaxInland, CPU-folded for WaterDisplacement.comp and WaterFoam.comp inland fade
+	float fWaterBeachSwashFoamInlandDecayRate INIT; // fDecayRate * inlandDecayScale, CPU-folded; WaterFoam.comp gates reads
 };
 
 #endif // SHADER_WATER_LAYOUT_H

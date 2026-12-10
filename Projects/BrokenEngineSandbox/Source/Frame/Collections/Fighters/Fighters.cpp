@@ -110,9 +110,11 @@ void FightersInterpolate::Register()
 	{
 		.uiCrc = data::kTexturesBlasterBC72pngCrc,
 		.pf2TextureCoordinates = {{0.5f, 0.0f}, {0.5f, 1.0f}, {0.5f, 0.0f}, {0.5f, 1.0f}},
+		.fVisibleIntensity = gFighterBeamVisibleIntensity.mfCurrent,
+		.pVisibleIntensityWrapper = &gFighterBeamVisibleIntensity,
 		.pLightingSizeWrapper = &gFighterBeamLightingArea,
 		.pLightingIntensityWrapper = &gFighterBeamLightingIntensity,
-		.expandSides = {engine::AreaLightExpandSides::kLeft, engine::AreaLightExpandSides::kRight},
+		.bExpandLength = false,
 	});
 #endif
 }
@@ -152,9 +154,11 @@ static void RegisterFighterBeamImpactEffect()
 {
 	engine::PointLightsInterpolate::RegisterType(siFighterBeamImpactTypeIndex,
 	{
-		.uiCrc = data::kTexturesParticlesBC4Square46pngCrc,
+		.uiCrc = engine::TextureManager::kpParticleSquareCrcs[gFighterBeamImpactTexture.GetIndex()],
 		.uiColor = 0xFF6C47FF,
 		.bCameraAligned = false,
+		.textureCrcs = engine::TextureManager::kpParticleSquareCrcs,
+		.pTextureIndexWrapper = &gFighterBeamImpactTexture,
 	});
 
 	engine::PointLightsInterpolate::RegisterControllerType(giFighterBeamImpactControllerTypeIndex,

@@ -247,6 +247,13 @@ struct GlobalLayout
 	float fParticlesStretchRangeInverse INIT; // 1 / max(stretchVelocityEnd - stretchVelocityStart, kfEpsilon) (LongParticlesRender.vert length ramp)
 	vec2 f2ParticlesBasisShift INIT; // Whole-cell offset of a camera cell change, else 0 (ParticlesUpdate.comp moves live particles into the new cell's frame).
 
+	int32_t iExplosionFlipbookTextureIndex INIT;
+	float fExplosionFlipbookSize INIT;
+	float fExplosionFlipbookDuration INIT;
+	float fExplosionFlipbookBrightness INIT;
+	float fExplosionFlipbookOpacity INIT;
+	float fExplosionFlipbookSoftFade INIT;
+
 	vec2 f2ShadowTextureSizeInverse INIT; // 1 / shadow texture extent (ShadowBlurH/V, ShadowTemporal).
 	vec2 f2ShadowElevationTextureSizeInverse INIT; // 1 / elevation texture extent (Shadow.comp).
 	float fShadowHeightFadeBottom INIT;

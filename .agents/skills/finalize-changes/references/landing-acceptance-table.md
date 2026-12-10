@@ -127,6 +127,12 @@ Instruction-doc changes require a complete `/progressive-disclosure-review`
 handoff with the baseline, the files checked, the findings, and no unresolved
 finding.
 
+When `/coherence-review` combined mode carries either `/external-skill-creator`
+validate mode or `/progressive-disclosure-review`, its
+`Apply the triggered cleanup` and `Decisive checks` rows carrying those same
+required facts satisfy the typed-artifact requirement without a separate or
+`Temp/` verbatim handoff file.
+
 A missing typed artifact — `/external-skill-creator` validate mode,
 `/progressive-disclosure-review`, or a build envelope — is a `BLOCKED` row,
 never a `PASS`.

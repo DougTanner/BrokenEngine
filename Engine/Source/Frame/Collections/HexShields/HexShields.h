@@ -8,6 +8,7 @@
 namespace engine
 {
 
+class Wrapper;
 struct CellStaticData;
 
 struct HexShieldsType
@@ -15,6 +16,10 @@ struct HexShieldsType
 	uint32_t uiColor = 0xFFFFFFFF;
 	uint32_t uiLightingColor = 0xFFFFFFFF;
 	float fMinimumIntensity = 0.0f;
+	float fLightingArea = 1.0f;
+
+	Wrapper* pLightingAreaWrapper = nullptr;
+	Wrapper* pLightingIntensityWrapper = nullptr;
 };
 
 struct HexShieldsInterpolate : public Collection<HexShieldsInterpolate, CollectionFlags::kIdToIndex>,

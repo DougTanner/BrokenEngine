@@ -13,10 +13,11 @@
 # baseline and head token counts as Measure-Tokens.ps1 measures a whole file, deletions included, and
 # their `netTokens` sum, leaving out an entry with a side that is not valid UTF-8; `model-names` fails
 # on a model family name or slug in an added line, apart from a `model` setting line in an
-# `.agents/agents/`, `.claude/agents/`, or `.codex/agents/` file. `workflow-incidents` checks
-# `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` when it changes (and exists on the
-# head side), requiring `## Entries` with its fixed 5-column table header, 5-cell separator and data
-# rows (literal `|` splitting), and unique normalized `(Owner, Symptom, Session branch)` rows.
+# `.agents/agents/`, `.claude/agents/`, or `.codex/agents/` file. `workflow-incidents` triggers when any
+# entry under `Documents/Investigations/ChangeWorkflow/WorkflowIncidents/` changes (additions, modifications,
+# deletions, or renames), validating every head-side file under that directory as a `<hash16>.json` object
+# with exact non-empty single-line fields `{ owner, symptom, date, sessionBranch, evidence }`, matching the
+# normalized `(owner, symptom, sessionBranch)` SHA-256 prefix with no duplicate keys.
 # `comment-values` fails on a `//` comment in an added line of a changed `cpp`, `dual-language-header`, or
 # `glsl` entry that copies a `k`-prefixed constant's value (`CommentValuePattern`), splitting each line
 # with AgentScriptCommon's C++ token pattern so a `//` inside a literal is not a comment.
@@ -61,7 +62,8 @@
 # detail field (including `line-length`'s enforced `limit`) and failure detail lines. The run passes (exit 0)
 # when no triggered check fails or is blocked, including when none triggers; otherwise it exits 2 if any
 # triggered check is blocked, else 1. A setup failure (invalid root, missing composed script, unavailable
-# inventory) exits 2 with status `BLOCKED`, and an unexpected error exits 1 with status `ERROR`. `-Head <commit>` selects the changed
+# inventory) exits 2 with status `BLOCKED`, and an unexpected error exits 1 with status `ERROR`. `-RepositoryRoot` defaults to the
+# checkout root containing this script (`$PSScriptRoot\..\..`). `-Head <commit>` selects the changed
 # files from a committed head instead of the working tree, and `-IncludeUntracked` adds the untracked
 # files when checking the working tree. `markdown-links`, `file-hygiene`, `line-length`,
 # `instruction-size`, `model-names`, `workflow-incidents`, `comment-values`, and `role-parity` read content
@@ -73,7 +75,7 @@
 # Format-StaticChecksOutput directly without writing stdout/stderr or calling exit.
 [CmdletBinding()]
 param(
-	[Parameter(Mandatory)][string] $RepositoryRoot,
+	[string] $RepositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..')),
 	[Parameter(Mandatory)][string] $Baseline,
 	[string] $Head,
 	[switch] $IncludeUntracked

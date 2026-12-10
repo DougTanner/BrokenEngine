@@ -12,6 +12,7 @@
 #if defined(BT_CLIENT)
 #include "Frame/Collections/PointLights/PointLights.h"
 #include "Frame/Collections/Puffs/Puffs.h"
+#include "Ui/LightingWrappersBase.h"
 #include "Ui/LightingWrappers.h"
 #include "Ui/ParticleWrappers.h"
 #include "Ui/SmokeWrappers.h"
@@ -104,8 +105,10 @@ void OmnisInterpolate::Register()
 	int64_t iImpactPointLightTypeIndex = 0xFF;
 	engine::PointLightsInterpolate::RegisterType(iImpactPointLightTypeIndex,
 	{
-		.uiCrc = data::kTexturesBC7ExplosionpngCrc,
+		.uiCrc = engine::TextureManager::kpExplosionLightCrcs[engine::gExplosionLightTexture.GetIndex()],
 		.uiColor = 0xFFFFFFFF,
+		.textureCrcs = engine::TextureManager::kpExplosionLightCrcs,
+		.pTextureIndexWrapper = &engine::gExplosionLightTexture,
 	});
 	engine::PointLightsInterpolate::RegisterControllerType(siImpactPointLightControllerTypeIndex,
 	{
@@ -152,6 +155,9 @@ void OmnisInterpolate::Register()
 		.uiColor = 0x40FFFF00,        // Cyan with 25% alpha (ABGR)
 		.uiLightingColor = 0x40FFFF00, // Cyan (ABGR)
 		.fMinimumIntensity = 0.0f,    // Shield invisible when idle
+		.fLightingArea = gHexShieldLightingArea.mfCurrent,
+		.pLightingAreaWrapper = &gHexShieldLightingArea,
+		.pLightingIntensityWrapper = &gHexShieldLightingIntensity,
 	});
 
 	// The Fighter beam's texture and middle column, tinted green.
@@ -160,8 +166,13 @@ void OmnisInterpolate::Register()
 		.uiCrc = data::kTexturesBlasterBC72pngCrc,
 		.puiColors = {0x00FF00FF, 0x00FF00FF, 0x00FF00FF, 0x00FF00FF}, // Opaque green (RRGGBBAA)
 		.pf2TextureCoordinates = {{0.5f, 0.0f}, {0.5f, 1.0f}, {0.5f, 0.0f}, {0.5f, 1.0f}},
-		.fLightingIntensity = 200.0f,
-		.expandSides = {engine::AreaLightExpandSides::kLeft, engine::AreaLightExpandSides::kRight},
+		.fVisibleIntensity = gOmniHealBeamVisibleIntensity.mfCurrent,
+		.fLightingSize = gOmniHealBeamLightingArea.mfCurrent,
+		.fLightingIntensity = gOmniHealBeamLightingIntensity.mfCurrent,
+		.pVisibleIntensityWrapper = &gOmniHealBeamVisibleIntensity,
+		.pLightingSizeWrapper = &gOmniHealBeamLightingArea,
+		.pLightingIntensityWrapper = &gOmniHealBeamLightingIntensity,
+		.bExpandLength = false,
 	});
 #endif // BT_CLIENT
 }

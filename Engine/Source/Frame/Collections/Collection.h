@@ -145,16 +145,6 @@ struct TypeRegistry
 #endif
 			}
 		}
-
-		if constexpr (requires { rType.particleCrc; })
-		{
-			if (rType.particleCrc != 0)
-			{
-#if defined(BT_CLIENT)
-				RegisterLightingTextureCrc(rType.particleCrc);
-#endif
-			}
-		}
 	}
 
 };

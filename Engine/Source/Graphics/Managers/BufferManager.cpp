@@ -115,6 +115,17 @@ BufferManager::BufferManager()
 	{
 		std::memset(pData, 0, sizeof(shaders::ParticlesLayout));
 	});
+
+	mFlipbookParticlesStorageBuffer.Create(
+	{
+		.name = "FlipbookParticles",
+		.flags = {BufferFlags::kStorage, BufferFlags::kDeviceLocal},
+		.iDataSize = sizeof(shaders::FlipbookParticlesLayout),
+	},
+	[&](void* pData)
+	{
+		std::memset(pData, 0, sizeof(shaders::FlipbookParticlesLayout));
+	});
 }
 
 void BufferManager::CreateDebugMeshBuffers()
@@ -213,6 +224,7 @@ void BufferManager::DestroySwapchainDependentBuffers()
 	mUiRectangleStorageBuffers.clear();
 	mLongParticlesSpawnStorageBuffers.clear();
 	mSquareParticlesSpawnStorageBuffers.clear();
+	mFlipbookParticlesSpawnStorageBuffers.clear();
 	mMeshDataStorageBuffers.clear();
 	mJointMatrixStorageBuffers.clear();
 
@@ -255,6 +267,7 @@ void BufferManager::InitializePerCommandBufferBuffers(int64_t iCommandBufferCoun
 	mUiRectangleStorageBuffers.resize(iCommandBufferCount);
 	mLongParticlesSpawnStorageBuffers.resize(iCommandBufferCount);
 	mSquareParticlesSpawnStorageBuffers.resize(iCommandBufferCount);
+	mFlipbookParticlesSpawnStorageBuffers.resize(iCommandBufferCount);
 
 	for (int64_t i = 0; i < iCommandBufferCount; ++i)
 	{
@@ -291,6 +304,13 @@ void BufferManager::InitializePerCommandBufferBuffers(int64_t iCommandBufferCoun
 			.name = "SquareParticlesSpawn",
 			.flags = {BufferFlags::kStorage, BufferFlags::kHostVisible},
 			.iDataSize = sizeof(shaders::ParticlesSpawnLayout),
+		});
+
+		mFlipbookParticlesSpawnStorageBuffers.at(i).Create(
+		{
+			.name = "FlipbookParticlesSpawn",
+			.flags = {BufferFlags::kStorage, BufferFlags::kHostVisible},
+			.iDataSize = sizeof(shaders::FlipbookParticlesSpawnLayout),
 		});
 	}
 

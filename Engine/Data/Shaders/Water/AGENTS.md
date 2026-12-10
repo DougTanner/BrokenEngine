@@ -51,8 +51,16 @@ command-buffer recording belongs to
   response fades over composite (undersea-compressed) depth, independent of the
   break depths, and the combined beach envelope is capped at the waterline fade
   (`kfBeachReefDepthMeters` and `EvaluateBeachDisplacement` own the ramp and
-  envelope). Both weights remain bounded. Over-land vertices remain flat and
-  fragments discard where terrain elevation is above zero.
+  envelope). Both weights remain bounded. When swash is active
+  (`fWaterBeachSwashRunupHeight > 0`), `EvaluateBeachShoaling` extends
+  C1-continuously inland, `WaterDisplacement.comp` transitions from the
+  waterline-faded rolling beach waves into a terrain-conforming swash sheet
+  over inland shore SDF up to `fWaterBeachSwashMaxInland` (keeping `fLowWeight`
+  and `fMediumWeight` zero on land), and `Water.vert` keeps displaced Z
+  continuous across Z=0 by tapering only excess height above the swash cap. Dry
+  land outside the active swash band stays flat, and `Water.frag` discards where
+  `fWaterDepth <= 0` while driving depth color, specular, and alpha from
+  `fWaterDepth` with swash-edge foam alpha feathering.
 - Compute accumulates tangent and bitangent derivatives and uses their cross
   product for the wave normal. Do not replace that full cross-product form with
   the simplified first-order normal: as a band's summed steepness x frequency x
@@ -93,10 +101,12 @@ command-buffer recording belongs to
   Native displacement-normal W supplies a Jacobian source built from raw,
   un-Nyquist-filtered low-wave base amplitudes (`MainLayout` and
   `bComputeFoam` in `WaterDisplacement.comp` own the packed coefficient,
-  formula, and enable condition). Beach surf compression instead follows the
-  rendered centre beach vertical, so it carries the beach Nyquist weights and
-  framing fade and starts only where that vertical is positive. When emission
-  is enabled, native source sampling is restricted to the visible area
+  formula, and enable condition). Beach surf compression instead uses the
+  pre-swash Nyquist- and framing-weighted positive beach crest `fSurfCrest`
+  (gated on positive `fWaterBeachWaveAmplitude`), while dry land writes neutral
+  `normalImage.w = 1.0f` and `WaterFoam.comp` `NativeSource` rejects
+  `fElevation >= 0` with `fJEffective >= 1` before sampling spawn noise. When
+  emission is enabled, native source sampling is restricted to the visible area
   (`WaterFoam.comp`), so margin texels outside it emit zero and their retained
   coverage decays when foam time advances. Visual displacement and normals keep
   mesh-quad Nyquist filtering and camera-framing fades (`MainLayout`,
@@ -122,13 +132,16 @@ command-buffer recording belongs to
   `WaterFoamUniforms.cpp`, clamped to the history mip chain by the sampled
   `VkImageView` and sampler `maxLod`), rejecting beyond the previous
   footprint's base-mip (mip 0) half-texel border before sampling at any LOD
-  (`WaterFoam.comp` `main`). Integrate emission toward saturation and half-life
-  decay with the exact exponential update when foam time advances, then write
-  the whole allocation. Reset skips history. Inactive retained foam skips the
-  coverage pass and its fragment history read. Beach foam exists only as
-  retained foam; `WaterFoamPresentation.h` owns fragment foam presentation while
-  `Water.frag` retains pre-discard derivative capture and downstream lighting.
-  Activation and history policy belongs to
+  (`WaterFoam.comp` `main`). Inside the visible swash band when beach waves and
+  swash are active, `WaterFoam.comp` blends decay toward CPU-folded
+  `fWaterBeachSwashFoamInlandDecayRate`, gated on and scaled by
+  `mainLayout.fWaterBeachAmplitudeScale`. Integrate emission toward saturation
+  and half-life decay with the exact exponential update when foam time advances,
+  then write the whole allocation. Reset skips history. Inactive retained foam
+  skips the coverage pass and its fragment history read. Beach foam exists only
+  as retained foam; `WaterFoamPresentation.h` owns fragment foam presentation
+  while `Water.frag` retains pre-discard derivative capture and downstream
+  lighting. Activation and history policy belongs to
   [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
 - Presentation samples generated history mips at the undisplaced position and
   cross-fades independent low-level and high-level material sets by

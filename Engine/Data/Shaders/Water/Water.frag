@@ -111,7 +111,8 @@ void main()
 	// (CameraBase.cpp sets it above the look-at at any tilt), so eye - waterWorld = -f2InInitial.
 	vec3 f3ToEyeNormal = normalize(vec3(-f2InInitialPosition, mainLayout.f4WaterEyePosition.z));
 
-	if (fTerrainElevation > 0.0f)
+	float fWaterDepth = f3InPosition.z - fTerrainElevation;
+	if (fWaterDepth <= 0.0f)
 	{
 		f4OutColor = vec4(0.0f, 0.0f, 0.0f, 0.0f);
 		discard;
@@ -126,7 +127,7 @@ void main()
 	}
 	vec3 f3DetailNormal = BlendWaterDetailNormal(normalResult.f3SampledNormal, f3FftNormal, fMediumNormalBlend);
 	normalResult.f3SampledNormal = TiltNormal(f3LowWaveNormal, f3DetailNormal);
-	WaterSpecularResult specularResult = ComposeWaterSpecular(normalResult, f3ToEyeNormal, f3LowWaveNormal, f3FftNormal, fMediumNormalBlend, globalLayout.f4WaterSunOrMoon.xyz, fTerrainElevation, BeachShoreAreaWeight(globalLayout, f4ElevationSample), f2InInitialPosition, f2InitialDx, f2InitialDy, f3LowWaveNormalDx, f3LowWaveNormalDy, f3FftNormalDx, f3FftNormalDy, pWaterNormalPatchTriangles);
+	WaterSpecularResult specularResult = ComposeWaterSpecular(normalResult, f3ToEyeNormal, f3LowWaveNormal, f3FftNormal, fMediumNormalBlend, globalLayout.f4WaterSunOrMoon.xyz, fWaterDepth, BeachShoreAreaWeight(globalLayout, f4ElevationSample), f2InInitialPosition, f2InitialDx, f2InitialDy, f3LowWaveNormalDx, f3LowWaveNormalDy, f3FftNormalDx, f3FftNormalDy, pWaterNormalPatchTriangles);
 
 	// Color (noise with precision-safe UV — same contract as SAMPLE_NORMAL_PRECISE above).
 	// CPU stores fmod(freq*camera, 10.0) so mult * 10 must be integer for fract() to absorb the wrap.
@@ -156,10 +157,9 @@ void main()
 	}
 	vec3 f3WaterColor = mix(1.0f * vec3(0.0f, 15.0f / 100.0f, 25.0f / 100.0f), 1.5f * vec3(15.0f / 100.0f, 30.0f / 100.0f, 50.0f / 100.0f), clamp(fNoiseColorOne + fNoiseColorTwo + (f3InPosition.z * globalLayout.water.fWaterColorHeightInverse + globalLayout.water.fWaterColorBottom), 0.0f, 1.0f));
 
-	vec3 f3DepthColor = texture(depthLutSampler, vec2(globalLayout.water.fWaterDepthLookupTableFeather * -fTerrainElevation, 0.0f)).xyz;
+	vec3 f3DepthColor = texture(depthLutSampler, vec2(globalLayout.water.fWaterDepthLookupTableFeather * fWaterDepth, 0.0f)).xyz;
 
-	float fHeight = f3InPosition.z - fTerrainElevation;
-	vec3 f3PreLightingColor = mix(f3DepthColor, f3WaterColor, clamp(fHeight * globalLayout.water.fWaterDepthColorFeather + globalLayout.water.fWaterDepthLookupTableSunsetFade, globalLayout.water.fWaterDepthColorFloor, 1.0f));
+	vec3 f3PreLightingColor = mix(f3DepthColor, f3WaterColor, clamp(fWaterDepth * globalLayout.water.fWaterDepthColorFeather + globalLayout.water.fWaterDepthLookupTableSunsetFade, globalLayout.water.fWaterDepthColorFloor, 1.0f));
 
 	FoamMaterialResult foamResult = EvaluateWaterFoamPresentation(f2InInitialPosition, f2InitialDx, f2InitialDy, f2WorldInitialPosition);
 	vec3 f3FoamColor = foamResult.f3Color;
@@ -230,8 +230,9 @@ void main()
 	// brighter lighting/highlights, while fAmbientShadowApplied keeps Affect Ambient control.
 	f4OutColor.xyz = max(f4OutColor.xyz, 0.5f * fAmbientShadowApplied * globalLayout.f4AmbientColor.xyz * f3SkyboxColor);
 
-	// Terrain elevation (for water transparency)
-	f4OutColor.w = clamp(-fTerrainElevation * globalLayout.water.fWaterTerrainFadeInverse, 0.0f, 1.0f);
+	// Water depth transparency combined with foam opacity feathered over the thin swash edge.
+	float fWaterAlpha = clamp(fWaterDepth * globalLayout.water.fWaterTerrainFadeInverse, 0.0f, 1.0f);
+	f4OutColor.w = clamp(max(fWaterAlpha, fFoamShade * smoothstep(0.0f, 0.02f, fWaterDepth)), 0.0f, 1.0f);
 
 	// Directional and ambient lighting both sample the base-height projection of the undisplaced position.
 	vec2 f2PositionAtBaseHeight = BaseHeightPosition(globalLayout, mainLayout, vec3(f2WorldInitialPosition, 0.0f));
@@ -266,7 +267,7 @@ void main()
 	const float fWaterNormalBlendWave = mainLayout.fLightingWaterNormalBlendWave;
 	vec3 f3LightingNormal = (1.0f - fWaterNormalBlendWave) * normalResult.f3SampledNormal + fWaterNormalBlendWave * f3LowWaveNormal;
 	vec3 f3WaterLighting = WaterLighting(pf4WaterLightingBaseHeight, f3LightingNormal, mainLayout.fLightingWaterNormalSoften, mainLayout.fLightingWaterOne, mainLayout.fLightingWaterOnePower, mainLayout.fLightingWaterTwo, mainLayout.fLightingWaterTwoPower, mainLayout.fLightingWaterThree, mainLayout.fLightingWaterThreePower, mainLayout.fLightingWaterPowerMode);
-	float fDepthAttenuation = clamp(-fTerrainElevation * globalLayout.water.fWaterDepthReflectionFeatherInverse, 0.0f, 1.0f);
+	float fDepthAttenuation = clamp(fWaterDepth * globalLayout.water.fWaterDepthReflectionFeatherInverse, 0.0f, 1.0f);
 	vec3 f3WaterLightingScaled = fDepthAttenuation * globalLayout.fLightingTimeOfDayMultiplier * mainLayout.fLightingWaterIntensity * f3WaterLighting;
 	// Mix between water-tinted lighting (Add=0) and pure lighting color (Add=1).
 	// Total contribution magnitude is conserved across the mix.

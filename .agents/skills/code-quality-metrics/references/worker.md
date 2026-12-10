@@ -67,11 +67,11 @@ baseline:
 pwsh -NoProfile -NonInteractive -File .agents/skills/code-quality-metrics/scripts/Invoke-CodeQualityMetrics.ps1 -Mode Compare -Targets Temp/targets.json -Baseline <full-commit-sha> -RepositoryRoot '<absolute repository root>'
 ```
 
-Compare parses the full corpus on both the baseline and the current side, so it
-takes roughly 2 to 3.5 minutes; issue it with a call timeout of at least
-`600000` ms, never an ordinary ~120 s call cap. Stdout is written only after the
-run completes, so a call killed at that cap yields nothing recoverable and must
-not be retried at the same cap.
+Compare parses the full corpus on the baseline side and reuses unchanged files
+on the current side, so a warm run takes roughly 20 to 45 seconds (longer on
+first-time venv bootstrap or large diffs). Stdout is written only after the run
+completes, so a timed-out call yields nothing recoverable; allow at least
+`180000` ms on warm runs and `600000` ms when bootstrapping a fresh venv.
 
 The analyzer derives pairing itself: a listed path in both corpora pairs with
 itself, a current-only path pairs with the first similar baseline-only path as a

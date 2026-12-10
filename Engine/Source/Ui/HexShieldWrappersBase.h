@@ -20,6 +20,8 @@ inline engine::Wrapper gHexShieldWaveFalloffPower(2.1f, 0.25f, 4.0f);
 inline engine::Wrapper gHexShieldDirectionFalloffPower(4.35f, 2.0f, 10.0f);
 inline engine::Wrapper gHexShieldDirectionMultiplier(4.5f, 0.5f, 8.0f);
 
+inline engine::Wrapper gHexShieldSkyboxTexture(0i64, TextureIndices(TextureManager::kiRawCubemapCount));
+
 } // namespace engine
 
 #endif // defined(BT_CLIENT)

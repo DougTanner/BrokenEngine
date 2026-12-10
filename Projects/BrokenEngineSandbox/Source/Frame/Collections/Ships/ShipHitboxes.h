@@ -60,6 +60,9 @@ void InitializeShipHitboxes();
 // as far as it reaches, the box and outline.
 void XM_CALLCONV BuildShipHitbox(ShipType eType, ShipController eController, FXMVECTOR vecPosition, FXMVECTOR vecDirection, engine::CollisionHitbox& rHitbox);
 
+// Deterministically samples a model-local horizontal offset (z = 0, w = 0) inside the (type, controller) hitbox.
+[[nodiscard]] XMVECTOR SampleShipHitboxOffset(ShipType eType, ShipController eController, common::RandomEngine& rRandomEngine);
+
 // The ship PreCollision body: adds the type's hitbox collision layer, marks dying rows already collided, and writes every
 // row's radius and posed hitbox. Returns the layer index.
 template <typename INTERPOLATE, typename POST_RENDER>

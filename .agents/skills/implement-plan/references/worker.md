@@ -31,11 +31,13 @@ this skill — purpose, triggers, brief fields, and the handoff form — is
 5. Apply compatible specialist instructions in this same context. Done when
    each applicable specialist instruction is applied, or its requirement for
    another role is recorded for return to the manager.
-6. Run only the focused reads, searches, traces, and self-checks needed for
-   internal coherence. The Run targeted pre-review checks stage owns the full
-   applicable static pass after propagation. Done when the focused checks pass
-   and every full static pass, compilation, runtime check, harness item, and
-   independent review is recorded as a manager handoff.
+6. Run only focused post-edit reads, searches, traces, and self-checks for
+   internal coherence; never run `before the first edit` checks (already
+   completed before slices per the Plan review and Implement and propagate steps
+   of [`change-workflow.md`](../../../references/change-workflow.md)). The Run
+   targeted pre-review checks step owns the full static pass after propagation.
+   Done when focused post-edit checks pass and slices return only post-edit full
+   static, build, runtime, harness, and review checks.
 7. Record each changed file in the `Changed files` row form
    [`../SKILL.md`](../SKILL.md) `## Handoff` states, and for code emit an
    affected-site note naming the symbol/pattern and search scope for each

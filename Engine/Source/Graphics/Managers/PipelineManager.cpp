@@ -6,6 +6,8 @@
 #include "Data/Texture.h"
 #include "File/PackChunks.h"
 #include "Graphics/Managers/WorldLightingShadowPipelines.h"
+#include "Ui/SmokeWrappersBase.h"
+#include "Ui/WindWrappersBase.h"
 
 namespace engine
 {
@@ -258,7 +260,7 @@ void PipelineManager::CreateSmokeWindPipelines()
 		{
 			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerSmoke}, .pTexture = &gpTextureManager->mRenderTargetTextures.mSmokeTextureOne},
-			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeatLinear}, .textureCrc = data::kTexturesSmokeBC4tex_glass_0001_MKjpgCrc},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeatLinear}, .textureCrc = TextureManager::kpNoiseTextureCrcs[gSmokeSpreadNoiseTwoTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kSmokeSpreadNoiseTwo},
 			{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &gpTextureManager->mRenderTargetTextures.mTerrainElevationTexture},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerWindClamp}, .pTexture = &gpTextureManager->mRenderTargetTextures.mWindTextureOne},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerWindClamp}, .pTexture = &gpTextureManager->mRenderTargetTextures.mWindTextureTwo},
@@ -277,7 +279,7 @@ void PipelineManager::CreateSmokeWindPipelines()
 		{
 			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerSmoke}, .pTexture = &gpTextureManager->mRenderTargetTextures.mSmokeTextureTwo},
-			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeatLinear}, .textureCrc = data::kTexturesSmokeBC4tex_swirl_0002_MKjpgCrc},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeatLinear}, .textureCrc = TextureManager::kpNoiseTextureCrcs[gSmokeSpreadNoiseOneTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kSmokeSpreadNoiseOne},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerWindClamp}, .pTexture = &gpTextureManager->mRenderTargetTextures.mWindTextureOne},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerWindClamp}, .pTexture = &gpTextureManager->mRenderTargetTextures.mWindTextureTwo},
 			{.flags = DescriptorFlags::kStorageImages, .pTexture = &gpTextureManager->mRenderTargetTextures.mSmokeTextureOne},
@@ -340,7 +342,7 @@ void PipelineManager::CreateSmokeWindPipelines()
 			{
 				{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
 				{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerWindClamp}, .pTexture = rDescription.pSourceTexture},
-				{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeatLinear}, .textureCrc = data::kTexturesSmokeBC4tex_swirl_0002_MKjpgCrc},
+				{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeatLinear}, .textureCrc = TextureManager::kpNoiseTextureCrcs[gWindSpreadNoiseTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kWindSpreadNoise},
 				{.flags = DescriptorFlags::kStorageImages, .pTexture = rDescription.pDestinationTexture},
 				{.flags = DescriptorFlags::kStorageBuffer, .pVkBuffers = rDescription.pVkActiveTileBuffer},
 				{.flags = DescriptorFlags::kStorageBuffer, .pVkBuffers = rDescription.pVkOccupancyBuffer},
@@ -413,6 +415,56 @@ void PipelineManager::CreateParticlePipelines()
 			},
 		});
 	}
+
+	static_assert(std::size(TextureManager::kpExplosionFlipbookStyles) == shaders::kiExplosionFlipbookCount);
+	for (int64_t i = 0; i < shaders::kiExplosionFlipbookCount; ++i)
+	{
+		mppExplosionFlipbookTextures[i] = &gpTextureManager->mTextureMap.at(TextureManager::kpExplosionFlipbookStyles[i].crc);
+	}
+
+	mpPipelines[kPipelineFlipbookParticlesUpdate].Create(
+	{
+		.name = "FlipbookParticlesUpdate",
+		.flags = {PipelineFlags::kCompute, PipelineFlags::kIndirectDeviceLocal},
+		.ppShaders = {&mShaders.at(data::kShadersParticlesFlipbookParticlesUpdatecompCrc)},
+		.descriptorInfos =
+		{
+			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
+			{.flags = DescriptorFlags::kStorageBuffer, .pBuffers = &gpBufferManager->mFlipbookParticlesStorageBuffer},
+		},
+	});
+
+	mpPipelines[kPipelineFlipbookParticlesRender].Create(
+	{
+		.name = "FlipbookParticlesRender",
+		.flags = {PipelineFlags::kIndirectDeviceLocal, PipelineFlags::kPremultipliedAlpha, PipelineFlags::kUpdateAfterBind},
+		.ppShaders = {&mShaders.at(data::kShadersParticlesFlipbookParticlesRendervertCrc), &mShaders.at(data::kShadersParticlesFlipbookParticlesRenderfragCrc)},
+		.pVertexBuffer = &gpBufferManager->mQuadsVertexBuffer,
+		.descriptorInfos =
+		{
+			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
+			{.flags = DescriptorFlags::kMainLayoutUniformBuffers},
+			{.flags = DescriptorFlags::kStorageBuffer, .iExplicitBinding = shaders::kiFlipbookRenderBindingParticles, .pBuffers = &gpBufferManager->mFlipbookParticlesStorageBuffer},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerSmoke}, .iExplicitBinding = shaders::kiFlipbookRenderBindingSmoke, .pTexture = &gpTextureManager->mRenderTargetTextures.mSmokeTextureOne},
+			{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiFlipbookRenderBindingElevation, .pTexture = &gpTextureManager->mRenderTargetTextures.mTerrainElevationTexture},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerBorder}, .iCount = shaders::kiExplosionFlipbookCount, .iExplicitBinding = shaders::kiFlipbookRenderBindingTextures, .ppTextures = mppExplosionFlipbookTextures},
+		},
+	});
+
+	mpPipelines[kPipelineFlipbookParticlesSpawn].Create(
+	{
+		.name = "FlipbookParticlesSpawn",
+		.flags = {PipelineFlags::kCompute},
+		.ppShaders = {&mShaders.at(data::kShadersParticlesFlipbookParticlesSpawncompCrc)},
+		.descriptorInfos =
+		{
+			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
+			{.flags = DescriptorFlags::kPerCommandBufferStorageBuffers, .pBuffers = gpBufferManager->mFlipbookParticlesSpawnStorageBuffers.data()},
+			{.flags = DescriptorFlags::kStorageBuffer, .pBuffers = &gpBufferManager->mFlipbookParticlesStorageBuffer},
+			{.flags = DescriptorFlags::kStorageBuffer, .pVkBuffers = &mpPipelines[kPipelineFlipbookParticlesUpdate].mIndirectVkBuffer},
+			{.flags = DescriptorFlags::kStorageBuffer, .pVkBuffers = &mpPipelines[kPipelineFlipbookParticlesRender].mIndirectVkBuffer},
+		},
+	});
 }
 
 void PipelineManager::CreateDebugRenderPipelines()

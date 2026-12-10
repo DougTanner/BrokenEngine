@@ -58,11 +58,14 @@ public:
 		Texture** ppTextures = nullptr;
 		int64_t iCount = 0;
 		int64_t iArrayIndex = -1;
+		TexturePickerSlot ePickerSlot = TexturePickerSlot::kNone;
 	};
 	void RegisterTextureBinding(const TextureBindingInfo& rInfo);
 	void RegisterBindlessArrayConsumer(std::span<Texture*> textures, Pipeline* pPipeline, int64_t iBinding, DescriptorFlags_t samplerFlags);
 	void UnregisterPipeline(const Pipeline* pPipeline);
 	void UpdateDescriptorsForTexture(common::crc_t crc, const Texture& rTexture);
+	void RebindTextureSlot(TexturePickerSlot eSlot, common::crc_t oldCrc, common::crc_t newCrc);
+	static void RequestChunkLoadIfNotReady(common::crc_t crc);
 	// Island slots own five coordinated array elements: template-owned elevation plus four lazy
 	// chunk-backed channels. The registry keeps their metadata and descriptor registrations together.
 	void MintIslandSlot(int64_t iSlot, common::crc_t islandCrc, Texture& rElevationTexture, const common::crc_t (&textureCrcs)[4]);
@@ -107,6 +110,7 @@ private:
 		// owned Texture has no view. Verification accepts that state until a real view appears.
 		bool bTextureUsesPlaceholder = false;
 		int64_t iArrayIndex = -1;
+		TexturePickerSlot ePickerSlot = TexturePickerSlot::kNone;
 	};
 
 	// Writes rBinding into Set 1 copy iSet from live state. A full-array binding writes only the elements holding

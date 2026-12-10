@@ -37,7 +37,6 @@ inline constexpr float kfOmniHealRate = 5.0f;
 // The heal beam's intensity pulses between the minimum and 1 at this frequency in hertz.
 inline constexpr float kfOmniHealBeamPulseFrequency = 1.5f;
 inline constexpr float kfOmniHealBeamPulseMinimum = 0.35f;
-inline constexpr float kfOmniHealBeamHalfWidth = 0.15f;
 
 inline constexpr float kfOmniRadius = 1.1f;
 

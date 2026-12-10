@@ -7,6 +7,7 @@
 #include "Frame/Collections/Ships/ShipBehaviours.h"
 #include "Frame/Collections/Ships/ShipQueries.h"
 #include "Frame/HealthDamage.h"
+#include "Frame/TerrainUtils.h"
 
 
 namespace game
@@ -28,6 +29,9 @@ constexpr float kfDeltaRotationChange = 0.925f;
 constexpr float kfDeltaRotationDecay = 8.0f;
 constexpr float kfDeltaRotationTowardsTarget = 10.0f;
 constexpr float kfDeltaRotationTowardsStored = 3.0f;
+constexpr int64_t kiMissileNavigationInterval = 30;
+constexpr float kfMissileNavigationClearance = NavigationClearanceMeters(kiFiringClearanceTier);
+constexpr float kfMissileNavigationArrivalDistanceSquared = kfMissileNavigationClearance * kfMissileNavigationClearance;
 
 #if defined(BT_CLIENT)
 // Defined in Missiles.cpp, where ClientInitialize also calls it.
@@ -88,6 +92,7 @@ void MissilesPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 	const MissilesInterpolate& rCurrentInterpolate = *rFrame.interpolate.pMissiles;
 	const MissilesPostRender& rPrevious = *rPreviousFrame.postRender.pMissiles;
 	std::chrono::duration<float> deltaTime(rFrame.interpolate.fDeltaTime);
+	std::optional<NavRectangleBoard> optionalNavRectangleBoard;
 
 	for (int64_t i = 0; i < rCurrent.iCount; ++i)
 	{
@@ -99,6 +104,8 @@ void MissilesPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 		std::chrono::duration<float> deltaRotationDelay = rPrevious.pDeltaRotationDelays[i];
 		std::chrono::duration<float> nextJitter = rPrevious.pNextJitter[i];
 		XMVECTOR vecStoredDirection = rPrevious.pVecStoredDirections[i];
+		XMVECTOR vecDestination = rPrevious.pVecDestinations[i];
+		XMVECTOR vecTargetOffset = rPrevious.pVecTargetOffsets[i];
 
 		if (!(rCurrent.pLifecycleFlags[i] & engine::LifecycleFlags::kDying) && !(rCurrent.pFlags[i] & kFalling) && missileTime < kMissileLifetime) [[likely]]
 		{
@@ -140,27 +147,55 @@ void MissilesPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 			// Keep the target only while its ship row is past arrival grace; a target that died, transferred, or is still in
 			// arrival grace drops the handle.
 			XMVECTOR vecTargetPreviousPosition = XMVectorZero();
+			XMVECTOR vecTargetPreviousDirection = XMVectorZero();
 			bool bRetained = false;
 			if ((uiTarget.uuid.iValue != 0))
 			{
 				// A targeted missile keeps its stored direction current, so losing the target, the crossing included,
 				// leaves it flying on along the heading it had.
 				vecStoredDirection = rCurrentInterpolate.pVecDirections[i];
-				bRetained = FindShipByRegistryId(rPreviousFrame, uiTarget, vecTargetPreviousPosition);
+				bRetained = FindShipByRegistryId(rPreviousFrame, uiTarget, vecTargetPreviousPosition, vecTargetPreviousDirection);
 				if (!bRetained)
 				{
 					uiTarget = {};
+					vecTargetOffset = XMVectorZero();
 				}
 			}
 
-			// Retained targets steer toward the target's previous-frame position, every other missile along its stored
+			// Retained targets navigate around terrain and large blocking ships, every other missile along its stored
 			// direction.
 			XMVECTOR vecWantedDirection = vecStoredDirection;
 			float fTurnRate = kfDeltaRotationTowardsStored;
 			if (bRetained)
 			{
-				vecWantedDirection = XMVector3Normalize(XMVectorSubtract(vecTargetPreviousPosition, rCurrentInterpolate.pVecPositions[i]));
+				XMVECTOR vecPosition = rCurrentInterpolate.pVecPositions[i];
+				bool bHasCachedDestination = !XMVector4Equal(vecDestination, XMVectorZero());
+				bool bArrivedAtDestination = bHasCachedDestination && XMVectorGetX(XMVector2LengthSq(XMVectorSubtract(vecDestination, vecPosition))) <= kfMissileNavigationArrivalDistanceSquared;
+				if (((rFrame.interpolate.iTick + i) % kiMissileNavigationInterval) == 0 || bArrivedAtDestination)
+				{
+					if (HasShipLineOfSight(rPreviousFrame, rStaticData, kiFiringClearanceTier, vecPosition, vecTargetPreviousPosition))
+					{
+						vecDestination = XMVectorZero();
+					}
+					else
+					{
+						if (!optionalNavRectangleBoard)
+						{
+							optionalNavRectangleBoard.emplace(rPreviousFrame, kfMissileNavigationClearance);
+						}
+						vecDestination = NextRouteWaypoint(rStaticData, kiFiringClearanceTier, vecPosition, vecTargetPreviousPosition, *optionalNavRectangleBoard);
+					}
+				}
+
+				XMVECTOR vecTargetAimPosition = RotateByHeading(vecTargetPreviousDirection, vecTargetOffset, vecTargetPreviousPosition);
+				XMVECTOR vecSteeringTarget = !XMVector4Equal(vecDestination, XMVectorZero()) ? vecDestination : vecTargetAimPosition;
+				AimAiDirection(XMVectorSubtract(vecSteeringTarget, vecPosition), vecWantedDirection);
 				fTurnRate = kfDeltaRotationTowardsTarget;
+			}
+			else
+			{
+				vecDestination = XMVectorZero();
+				vecTargetOffset = XMVectorZero();
 			}
 
 			deltaRotationDelay -= deltaTime;
@@ -194,6 +229,8 @@ void MissilesPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 		rCurrent.pDeltaRotationDelays[i] = deltaRotationDelay;
 		rCurrent.pfDeltaRotations[i] = fDeltaRotation;
 		rCurrent.pNextJitter[i] = nextJitter;
+		rCurrent.pVecDestinations[i] = vecDestination;
+		rCurrent.pVecTargetOffsets[i] = vecTargetOffset;
 
 		if (!(rCurrent.pLifecycleFlags[i] & engine::LifecycleFlags::kDying) && !(rCurrent.pFlags[i] & kFalling) && missileTime.count() >= kMissileLifetime.count())
 		{

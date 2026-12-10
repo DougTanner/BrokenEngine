@@ -105,8 +105,24 @@ try {
 	foreach ($repo in $privateRepos) {
 		Invoke-AgentGit @('-C', $repo.Root, 'merge', '--ff-only', [string]$checkedPrivateUpstreams[$repo.Name]) | Out-Null
 	}
-	& (Join-Path $scripts 'Initialize-AgentWorktreeSession.ps1') -RepositoryRoot $context.PrimaryRoot -Worktree $worktree -TargetBranch $context.PrimaryBranch -Baseline $tip -CheckedPrivateUpstreams $checkedPrivateUpstreams
-	Write-Host ''
+	New-Item -ItemType Directory -Path $temp -Force | Out-Null
+	$setupLogRelativePath = 'Temp/reset-worktree-setup.log'
+	$setupLogPath = Join-Path $temp 'reset-worktree-setup.log'
+	$initScript = Join-Path $scripts 'Initialize-AgentWorktreeSession.ps1'
+	$checkedPrivateUpstreamsJson = ConvertTo-Json -InputObject $checkedPrivateUpstreams -Compress
+	$setupCommand = '$ErrorActionPreference = ''Stop''; $LASTEXITCODE = 0; & $args[0] -RepositoryRoot $args[1] -Worktree $args[2] -TargetBranch $args[3] -Baseline $args[4] -CheckedPrivateUpstreams (ConvertFrom-Json -InputObject $args[5] -AsHashtable); if (-not $?) { exit $(if ($LASTEXITCODE -ne 0) { $LASTEXITCODE } else { 1 }) }; exit 0'
+	$setupLines = @(& pwsh -NoProfile -NonInteractive -CommandWithArgs $setupCommand $initScript $context.PrimaryRoot $worktree $context.PrimaryBranch $tip $checkedPrivateUpstreamsJson *>&1 | ForEach-Object { "$_" })
+	$setupExitCode = $LASTEXITCODE
+	if (-not (Test-Path -LiteralPath $temp)) { New-Item -ItemType Directory -Path $temp -Force | Out-Null }
+	[IO.File]::WriteAllLines($setupLogPath, [string[]]$setupLines, [Text.UTF8Encoding]::new($false))
+	if ($setupExitCode -ne 0) {
+		$tail = @($setupLines | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -Last 40)
+		foreach ($line in $tail) { [Console]::Error.WriteLine($line) }
+		[Console]::Error.WriteLine("Setup log: $setupLogRelativePath")
+		[Console]::Error.WriteLine("Worktree setup failed (exit $setupExitCode).")
+		exit $setupExitCode
+	}
+	Write-Host "Setup log: $setupLogRelativePath"
 	Write-Host "Reset worktree $worktree on branch $($context.Branch) to baseline $tip."
 	exit 0
 }

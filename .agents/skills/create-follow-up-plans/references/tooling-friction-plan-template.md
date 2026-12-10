@@ -8,7 +8,7 @@ transcript text ever enters the body.
 # Fix: <incident owner> — <one-line symptom>
 
 ## Context
-<One line per incident row: date, session branch, selector, observed
+<One line per incident entry: date, session branch, selector, observed
 output/behavior, what was repeated or worked around. No transcript text.>
 
 Session provenance (machine-local; not reproducible after cleanup). The Client

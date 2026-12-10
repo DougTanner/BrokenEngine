@@ -74,10 +74,11 @@ without a NUL, the exact stored manifest payload bytes from version through
 byte count.
 
 Every scenario iteration is one loop: release, stage the files on disk while the
-server is stopped, re-claim, relaunch, observe. Each re-claim takes its own
-owner token (worker steps 5 and 8); a stale token hard-stops on owner mismatch
-and reads like a scenario failure. The claim waits for a foreign holder as
-worker step 5 states, so add no polling of your own around the re-claim.
+server is stopped, re-claim, relaunch with `-ReuseAppData` (reusing staged files
+under `<app-data root>\<server game name>` without `launch.appdata-exists`),
+observe. Each re-claim takes a fresh owner token (worker steps 5, 8); a stale
+token fails on owner mismatch. The claim waits for a foreign holder (worker
+step 5), so add no polling around re-claim.
 
 Under that same backup-and-restore discipline, staging a byte-modified artifact
 the reader still accepts is a manifest repair in a fixed order. First self-check

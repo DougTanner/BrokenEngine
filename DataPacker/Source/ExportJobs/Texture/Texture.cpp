@@ -361,6 +361,13 @@ Texture::Texture(const std::byte* puiPixels, int64_t iWidth, int64_t iHeight, in
 	}
 }
 
+Texture::Texture(int64_t iWidth, int64_t iHeight, std::vector<float>&& rPixels)
+: miWidth(iWidth)
+, miHeight(iHeight)
+{
+	mData.emplace_back(std::move(rPixels));
+}
+
 void Texture::MakeMipmaps(VkFormat vkFormat, int64_t iMaxLevel, int64_t iPreviousLevel, int64_t iPreviousWidth, int64_t iPreviousHeight)
 {
 	int64_t iLevel = iPreviousLevel;
@@ -397,21 +404,24 @@ void Texture::MakeMipmaps(VkFormat vkFormat, int64_t iMaxLevel, int64_t iPreviou
 
 void Texture::Crop(int64_t iX, int64_t iY, int64_t iWidth, int64_t iHeight)
 {
+	*this = Slice(iX, iY, iWidth, iHeight);
+}
+
+Texture Texture::Slice(int64_t iX, int64_t iY, int64_t iWidth, int64_t iHeight) const
+{
 	ASSERT(std::ssize(mData) == 1);
 	ASSERT(iX >= 0 && iY >= 0 && iWidth > 0 && iHeight > 0);
 	ASSERT(iX + iWidth <= miWidth && iY + iHeight <= miHeight);
 
 	const std::vector<float>& rSource = mData.at(0);
-	std::vector<float> cropped(static_cast<size_t>(4 * iWidth * iHeight));
+	std::vector<float> sliced(static_cast<size_t>(4 * iWidth * iHeight));
 	for (int64_t iRow = 0; iRow < iHeight; ++iRow)
 	{
 		const float* pfSource = &rSource.at(static_cast<size_t>(4 * ((iY + iRow) * miWidth + iX)));
-		float* pfDestination = &cropped.at(static_cast<size_t>(4 * iRow * iWidth));
+		float* pfDestination = &sliced.at(static_cast<size_t>(4 * iRow * iWidth));
 		std::memcpy(pfDestination, pfSource, static_cast<size_t>(4 * iWidth * sizeof(float)));
 	}
-	mData.at(0) = std::move(cropped);
-	miWidth = iWidth;
-	miHeight = iHeight;
+	return Texture(iWidth, iHeight, std::move(sliced));
 }
 
 void Texture::MaskByHeightmap(const std::vector<float>& rHeightmap, int64_t iHeightmapWidth, int64_t iHeightmapHeight, int64_t iHeightmapDivisor, float fThresholdMeters, const float pfFlatValue[4])
@@ -716,6 +726,10 @@ std::vector<std::byte> ZlibCompress(std::span<const std::byte> source)
 
 std::vector<std::byte> Lz4Compress(std::span<const std::byte> source)
 {
+	if (source.size() > static_cast<size_t>(LZ4_MAX_INPUT_SIZE))
+	{
+		throw std::runtime_error(std::format("LZ4 input payload is {} bytes; LZ4 accepts at most {} bytes.", source.size(), LZ4_MAX_INPUT_SIZE));
+	}
 	int64_t iBound = LZ4_compressBound(static_cast<int>(source.size()));
 	std::vector<std::byte> compressed(static_cast<size_t>(iBound));
 	int64_t iCompressedSize = LZ4_compress_HC(reinterpret_cast<const char*>(source.data()), reinterpret_cast<char*>(compressed.data()), static_cast<int>(source.size()), static_cast<int>(iBound), LZ4HC_CLEVEL_MAX);

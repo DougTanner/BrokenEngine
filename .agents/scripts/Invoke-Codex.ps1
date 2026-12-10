@@ -29,7 +29,8 @@
 	The full handoff always stays verbatim at `outFile` to consult or forward; read a dropped section
 	there, such as a `Decisive checks` row, when a kept row cites it. Every other run (blocked,
 	incomplete, not a shared handoff, or whose verdict and `Status` disagree) gets the out-file's
-	bytes verbatim. If a non-zero budget
+	bytes verbatim. Completed stdout always ends with a trailing newline (appended on stdout when
+	`outFile` lacks one) while `outFile` itself stays verbatim on disk. If a non-zero budget
 	expires with the run still alive the receipt reports running, and one further -Wait <run
 	identifier> call resumes the wait after the launching call exits. Both calls must be in a host
 	context where the worker survives the launching call and the run records are visible.
@@ -57,8 +58,8 @@
 	Exit codes (launch and -Wait calls; -ListRoutes and -CheckModels below): 0 for every wait whatever
 	its status; 126 if an inherited OPENAI_API_KEY is refused, 127 if the codex CLI is not found, 1 for
 	an unrouted -Skill/-Mode, a launch brief (the -PromptFile bytes, or the -SharedPromptFile join)
-	whose first non-blank line does not start with `Role:` or that has no line starting with
-	`Governing paths:`, or any other script error. None of these retry. When the codex CLI itself
+	that has no line starting with `Role:` or no line starting with `Governing paths:`, or any other
+	script error. None of these retry. When the codex CLI itself
 	exits non-zero, or when the detached run ends without publishing a result, the failed receipt's
 	reason carries the last `ERROR:` stderr line (falling back to the last non-empty stderr line)
 	capped at 200 characters, with the full stderr retained as <runId>.stderr.txt beside the run
@@ -311,7 +312,7 @@ function Format-CodexStdout([string] $Content, [string] $Skill)
 	$sharedHeaders = @('Status', 'Findings', 'Changed files', 'Decisive checks', 'Build required', 'Evidence', 'Residuals')
 	$droppableHeaders = @('Findings', 'Changed files', 'Decisive checks', 'Build required', 'Evidence', 'Residuals')
 	$sharedHeaderPattern = '^(Status|Findings|Changed files|Decisive checks|Build required|Evidence|Residuals):(.*)$'
-	$postDropExtensionPattern = '^(Run checkpoint|Context-efficiency verdict|Scope|API verification requests|External claim verification requests|Sibling review required|Criteria|Timeline|Root cause|Assessment|Observed usage|Traced clean):(.*)$'
+	$postDropExtensionPattern = '^(Run checkpoint|Context-efficiency verdict|Scope|API verification requests|External claim verification requests|Sibling review required|Criteria|Timeline|Root cause|Assessment|Observed usage):(.*)$'
 
 	$sections = [System.Collections.Generic.List[hashtable]]::new()
 	$sharedCounts = @{}
@@ -930,9 +931,14 @@ function Wait-Run([string] $RunId)
 					Write-Receipt @{ status = 'completed'; runId = $RunId; skill = $done.skill; mode = $done.mode; noRetry = [bool] $done.noRetry; outFile = $done.outFile; exitCode = 0; retried = $retried; reason = $null }
 					# The result rides this call's own stdout, so a successful run needs no separate read.
 					Write-Output '--- findings ---'
-					# Console.Out keeps the emitted bytes exact; the pipeline would append a trailing newline.
+					# Guarantee a single trailing newline on stdout without doubling one or altering outFile on disk.
 					$content = [string](Get-Content -LiteralPath $done.outFile -Raw -ErrorAction SilentlyContinue)
-					[Console]::Out.Write((Format-CodexStdout $content ([string] $done.skill)))
+					$formatted = Format-CodexStdout $content ([string] $done.skill)
+					if (($formatted.Length -gt 0) -and (-not $formatted.EndsWith("`n")))
+					{
+						$formatted += if ($formatted.Contains("`r`n")) { "`r`n" } else { "`n" }
+					}
+					[Console]::Out.Write($formatted)
 				}
 			}
 			else
@@ -1440,12 +1446,11 @@ if ($PSCmdlet.ParameterSetName -ceq 'Launch')
 		$sharedBytes = [System.IO.File]::ReadAllBytes([System.IO.Path]::GetFullPath($SharedPromptFile))
 		$promptBytes = [byte[]] ($sharedBytes + [byte[]] (10, 10) + $promptBytes)
 	}
-	# Checked as sent, so with a shared file its first line, not the prompt file's, must be the `Role:` line.
+	# Checked as sent across the joined brief bytes, so with -SharedPromptFile either file may supply Role: or Governing paths:.
 	$briefLines = [System.Text.Encoding]::UTF8.GetString($promptBytes) -split '\r?\n'
-	$firstText = $briefLines | Where-Object { $_.Trim() -ne '' } | Select-Object -First 1
-	if (-not ($firstText -like 'Role:*') -or -not ($briefLines -like 'Governing paths:*'))
+	if (-not ($briefLines -like 'Role:*') -or -not ($briefLines -like 'Governing paths:*'))
 	{
-		Write-Error 'refusing a launch brief whose first non-blank line does not start with Role: or that has no line starting with Governing paths:' -ErrorAction Continue
+		Write-Error 'refusing a launch brief that has no line starting with Role: or no line starting with Governing paths:' -ErrorAction Continue
 		exit 1
 	}
 	$runId = [guid]::NewGuid().ToString('N')

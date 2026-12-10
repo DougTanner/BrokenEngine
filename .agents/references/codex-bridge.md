@@ -35,9 +35,9 @@ Dispatched per the Codex-bridge rule in
    on hosts such as Claude Code. On Antigravity CLI, use the official
    per-command host request when available and granted, with the configured
    Codex PATH (confirm worker survival across calls only for workflows that
-   resume after the launch shell exits; direct launches follow step 3). Use
-   desktop PowerShell when that environment is unavailable or unproven. Honor a
-   declined action.
+   resume after the launch shell exits; direct launches follow step 3). When
+   that environment is unavailable, unproven, or declined, honor any declined
+   action and take the `## Rules` session-wide native `reviewer` fallback.
 
    Once per non-Codex session before the first launch, run the check from the
    adopted worktree root in the selected environment with the same PATH and
@@ -46,12 +46,6 @@ Dispatched per the Codex-bridge rule in
    ```powershell
    pwsh -NoProfile -NonInteractive -File .agents/scripts/Invoke-Codex.ps1 -CheckModels
    ```
-
-   For desktop commands, give the user the exact command with actual values.
-   Quote PowerShell values as literals and double embedded apostrophes. Set
-   only the PATH and temporary-root overrides deliberately used for the run.
-   Append `> '<fresh Temp/receipt>'` to capture stdout and have the user return
-   the receipt path and `$LASTEXITCODE`.
 
    Branch on receipt `status` (`Invoke-Codex.ps1` `.NOTES` owns exit codes and
    fields): `pass` proceeds; `blocked` reports blocked slugs once and proceeds;
@@ -77,8 +71,8 @@ Dispatched per the Codex-bridge rule in
    - For inaccessible transcript stores, supply only evidence the skill's
      `## Inputs` admits.
 
-   Cite evidence under `Scope` as source material. Store large evidence in fresh,
-   worktree-readable `Temp/` files. Keep evidence and brief immutable on retries.
+   Cite evidence under `Scope` as source material. Store large evidence in
+   fresh, worktree-readable `Temp/` files.
 
    `Invoke-Codex.ps1` appends the bridge-only `read-only` and final verdict-line
    rules (`$promptEnding`) to every launch.
@@ -92,10 +86,10 @@ Dispatched per the Codex-bridge rule in
    await its asynchronous wakeup, because `run_command` has no 600s cap and its
    Windows Job Object terminates detached children if the parent exits early
    with `running`. Resolve an ambiguous return using the receipt and run
-   identity before retrying.
+   identity before falling back.
 
    ```powershell
-   pwsh -NoProfile -NonInteractive -File .agents/scripts/Invoke-Codex.ps1 -Skill <skill> [-Mode <mode>] -Worktree '<worktree>' -PromptFile '<prompt>' [-SharedPromptFile '<shared>'] -OutFile '<out>' [-WaitBudgetSeconds <n>] [-NoRetry]
+   pwsh -NoProfile -NonInteractive -File .agents/scripts/Invoke-Codex.ps1 -Skill <skill> [-Mode <mode>] -Worktree '<worktree>' -PromptFile '<prompt>' [-SharedPromptFile '<shared>'] -OutFile '<out>' [-WaitBudgetSeconds <n>]
    ```
 
    `Invoke-Codex.ps1` `.NOTES` owns receipt, stdout, separator, and wait. Done
@@ -103,10 +97,7 @@ Dispatched per the Codex-bridge rule in
    moves to the background, in its completion notification or, when that lacks
    the receipt or, on `completed`, the result, in one read of the task's output.
 4. After the original shell exits with `running`, use the actual run ID and
-   resume with one call per receipt under step 3's wait rule. If the caller
-   cannot see desktop worker records, run the wait from the same desktop
-   worktree root with the same deliberate environment overrides. Capture its
-   stdout and exit code separately from the launch.
+   resume with one call per receipt under step 3's wait rule.
 
    ```powershell
    pwsh -NoProfile -NonInteractive -File .agents/scripts/Invoke-Codex.ps1 -Wait '<runId>'
@@ -120,25 +111,26 @@ Dispatched per the Codex-bridge rule in
 
 ## Rules
 
-- A run fails on a `failed` or `malformed` receipt (see `Invoke-Codex.ps1`
-  `.NOTES` for exit-code semantics), a non-zero `Invoke-Codex.ps1` process
-  exit, or a `completed` result main judges malformed (leaked notes or wrong
-  task). Read the receipt's `reason`, the launcher's stderr on a non-zero exit,
-  and the run and stderr records from the original launch environment
-  (`$recordDirectory`, `Get-RunRecordPath`, and `Get-StderrRecordPath` in
-  `Invoke-Codex.ps1`) when available. On a launcher exit refusing the brief
-  (`Invoke-Codex.ps1` `.NOTES`), fix the brief and relaunch; fall back at once
-  on any other non-retryable launcher exit, or when the records show the Codex
-  usage limit is used up. Otherwise relaunch the identical prompt with
-  `-NoRetry` and a fresh `<out>` up to 2 more times (at most four Codex
-  attempts total), waiting 10 seconds before the first retry and 60 seconds
-  before the second using a timer, and fall back if the last retry fails.
-- Fall back by dispatching a native `reviewer` whose prompt carries the
-  launch's task brief text unchanged, joined from its files as
-  `Invoke-Codex.ps1` `.NOTES` joins them, then send every later routed brief
-  this session to a native `reviewer` the same way without launching Codex.
-  Tell the user once, with the failure cause and any script, auth, or config
-  error to fix.
+- A run fails on a `failed` or `malformed` receipt (`Invoke-Codex.ps1` `.NOTES`
+  owns exit-code semantics), a non-zero `Invoke-Codex.ps1` exit, or a
+  `completed` result main judges malformed (leaked notes or wrong task). Read
+  the receipt's `reason`, launcher stderr on a non-zero exit, and the run and
+  stderr records from the launch environment (`$recordDirectory`,
+  `Get-RunRecordPath`, `Get-StderrRecordPath` in `Invoke-Codex.ps1`) when
+  available. On a launcher exit refusing the brief (`Invoke-Codex.ps1`
+  `.NOTES`), fix the brief and relaunch.
+- Dispatch a native `reviewer` fallback carrying the launch's task brief text
+  unchanged (for `-SharedPromptFile`, `<shared>` + blank line + `<prompt>`):
+  - Single-run fallback (for this run alone, keeping Codex enabled for later
+    routed briefs): any `failed` or `malformed` receipt or malformed `completed`
+    result, including content-filter or policy refusals, unless records show the
+    Codex usage limit is exhausted.
+  - Session-wide fallback (for this run and every later routed brief in the
+    session, without launching Codex, reporting once to the user with the
+    failure cause and any script, auth, or config error to fix): an
+    unavailable, unproven, or declined step 1 direct shell, a step 1
+    `-CheckModels` failure, any non-brief-refusal non-zero `Invoke-Codex.ps1`
+    exit, or records showing the Codex usage limit is exhausted.
 - Verify launcher changes without Codex CLI from PowerShell 7 by running step
   3's launch command with a stub `codex` first on `PATH`:
   ```powershell

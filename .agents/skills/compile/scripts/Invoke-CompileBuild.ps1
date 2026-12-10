@@ -380,11 +380,12 @@ try {
 		if ($dataBuildMode -ceq 'Shared' -and $script:SelectedFiles.Count -eq 0 -and $Target -cne 'ModelViewer') {
 			try {
 				$sharedDataListing = [string[]]@(Invoke-AgentBootstrapLock -PrimaryCheckout $primary -Action {
+					$stampPath = Get-AgentSharedDataStampPath $primary $gameProject
 					$stamp = $null
-					try { $stamp = [IO.File]::ReadAllText((Get-AgentSharedDataStampPath $primary $gameProject)).Trim() }
+					try { $stamp = [IO.File]::ReadAllText($stampPath).Trim() }
 					catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { }
 					if ($stamp -cne [string]$context.sharedDataStamp) {
-						Stop-CompileInvoke 'shared-data.refresh-overlap' "The primary Shared data stamp was left unwritten or rewritten with a different commit since data mode selection, so the Shared data listing may not match the published data. Rerun /compile once the primary SharedDataStamp.txt exists again; a rerun while it is missing resolves Local and runs a full Local generation build."
+						Stop-CompileInvoke 'shared-data.refresh-overlap' "The primary Shared data stamp '$stampPath' was left unwritten or rewritten with a different commit since data mode selection, so the Shared data listing may not match the published data. Rerun /compile once '$stampPath' exists again; a rerun while it is missing resolves Local and runs a full Local generation build."
 					}
 					return [string[]]@(Get-AgentDataListing $gameDataDirectory)
 				})

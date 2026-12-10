@@ -3,12 +3,18 @@
 #include "Graphics.h"
 
 #include "File/PackChunks.h"
+#include "Ui/ExplosionWrappersBase.h"
 #include "Ui/GraphicsQualityWrappersBase.h"
 #include "Ui/GraphicsSettingsWrappersBase.h"
+#include "Ui/HexShieldWrappersBase.h"
 #include "Ui/LightingWrappersBase.h"
 #include "Ui/MiscWrappersBase.h"
+#include "Ui/PbrWrappersBase.h"
 #include "Ui/ShadowWrappersBase.h"
+#include "Ui/SmokeWrappersBase.h"
+#include "Ui/TerrainWrappersBase.h"
 #include "Ui/WaterWrappersBase.h"
+#include "Ui/WindWrappersBase.h"
 #include "Ui/WrapperBase.h"
 
 #include "Game.h"
@@ -162,19 +168,113 @@ void Graphics::UpdateFrameResidency(int64_t iCommandBuffer)
 	// the queued publications once its own fence has signaled. AnyRestorationPending also covers template-owned elevation without a
 	// texture-map chunk. Clear the prior acquire publication before testing the predicate so an idle frame cannot resubmit it.
 	gpTextureManager->mFlags.Set(TextureManagerFlags::kPendingAcquireBarriers, false);
+
+	struct Set1TexturePicker
+	{
+		TexturePickerSlot eSlot = TexturePickerSlot::kNone;
+		Wrapper* pWrapper = nullptr;
+		std::span<const common::crc_t> crcs;
+	};
+	static constexpr Set1TexturePicker kpSet1TexturePickers[]
+	{
+		{.eSlot = TexturePickerSlot::kWaterColorNoise, .pWrapper = &gWaterColorNoiseTexture, .crcs = TextureManager::kpNoiseTextureCrcs},
+		{.eSlot = TexturePickerSlot::kWaterDepthLut, .pWrapper = &gWaterDepthLookupTableTexture, .crcs = TextureManager::kpWaterDepthLutCrcs},
+		{.eSlot = TexturePickerSlot::kWaterFoamSpawnNoise, .pWrapper = &gWaterFoamSpawnNoiseTexture, .crcs = TextureManager::kpNoiseTextureCrcs},
+		{.eSlot = TexturePickerSlot::kWaterSkybox, .pWrapper = &gWaterSkyboxTexture, .crcs = TextureManager::kpPrefilteredCubemapCrcs},
+		{.eSlot = TexturePickerSlot::kPbrIblPrefiltered, .pWrapper = &gPbrIblPrefilteredTexture, .crcs = TextureManager::kpPrefilteredCubemapCrcs},
+		{.eSlot = TexturePickerSlot::kPbrIblIrradiance, .pWrapper = &gPbrIblIrradianceTexture, .crcs = TextureManager::kpIrradianceCubemapCrcs},
+		{.eSlot = TexturePickerSlot::kHexShieldSkybox, .pWrapper = &gHexShieldSkyboxTexture, .crcs = TextureManager::kpRawCubemapCrcs},
+		{.eSlot = TexturePickerSlot::kSmokePuff, .pWrapper = &gSmokePuffTexture, .crcs = TextureManager::kpSmokePuffCrcs},
+		{.eSlot = TexturePickerSlot::kSmokeSpreadNoiseOne, .pWrapper = &gSmokeSpreadNoiseOneTexture, .crcs = TextureManager::kpNoiseTextureCrcs},
+		{.eSlot = TexturePickerSlot::kSmokeSpreadNoiseTwo, .pWrapper = &gSmokeSpreadNoiseTwoTexture, .crcs = TextureManager::kpNoiseTextureCrcs},
+		{.eSlot = TexturePickerSlot::kWindSpreadNoise, .pWrapper = &gWindSpreadNoiseTexture, .crcs = TextureManager::kpNoiseTextureCrcs},
+		{.eSlot = TexturePickerSlot::kWindTrail, .pWrapper = &gWindTrailTexture, .crcs = TextureManager::kpWindTrailCrcs},
+		{.eSlot = TexturePickerSlot::kWindRadial, .pWrapper = &gWindRadialTexture, .crcs = TextureManager::kpParticleSquareCrcs},
+	};
+	struct PickerChange
+	{
+		TexturePickerSlot eSlot = TexturePickerSlot::kNone;
+		common::crc_t oldCrc = 0;
+		common::crc_t newCrc = 0;
+	};
+	PickerChange pPickerChanges[std::size(kpSet1TexturePickers)] {};
+	int64_t iPickerChangeCount = 0;
+	for (const Set1TexturePicker& rPicker : kpSet1TexturePickers)
+	{
+		auto [iNewIndex, iOldIndex, bChanged] = rPicker.pWrapper->Changed<int64_t>();
+		if (bChanged)
+		{
+			pPickerChanges[iPickerChangeCount++] = {.eSlot = rPicker.eSlot, .oldCrc = rPicker.crcs[iOldIndex], .newCrc = rPicker.crcs[iNewIndex]};
+		}
+	}
+
+	struct TerrainStylePicker
+	{
+		Wrapper* pWrapper = nullptr;
+		std::span<const TerrainStyleEntry> styles;
+	};
+	static constexpr TerrainStylePicker kpTerrainStylePickers[]
+	{
+		{.pWrapper = &gTerrainRockTexture, .styles = TextureManager::kpTerrainRockStyles},
+		{.pWrapper = &gTerrainBeachTexture, .styles = TextureManager::kpTerrainBeachStyles},
+		{.pWrapper = &gTerrainGrassTexture, .styles = TextureManager::kpTerrainGrassStyles},
+		{.pWrapper = &gTerrainSoilTexture, .styles = TextureManager::kpTerrainSoilStyles},
+	};
+	for (const TerrainStylePicker& rPicker : kpTerrainStylePickers)
+	{
+		[[maybe_unused]] auto [iNewIndex, iOldIndex, bChanged] = rPicker.pWrapper->Changed<int64_t>();
+		if (bChanged)
+		{
+			const TerrainStyleEntry& rStyle = rPicker.styles[iNewIndex];
+			TextureDescriptors::RequestChunkLoadIfNotReady(rStyle.albedoCrc);
+			TextureDescriptors::RequestChunkLoadIfNotReady(rStyle.normalCrc);
+		}
+	}
+
+	struct Set0TexturePicker
+	{
+		Wrapper* pWrapper = nullptr;
+		std::span<const common::crc_t> crcs;
+	};
+	static constexpr Set0TexturePicker kpSet0TexturePickers[]
+	{
+		{.pWrapper = &gTerrainMacroBreakupNoiseTexture, .crcs = TextureManager::kpNoiseTextureCrcs},
+		{.pWrapper = &gExplosionParticleTexture, .crcs = TextureManager::kpParticleLongCrcs},
+	};
+	for (const Set0TexturePicker& rPicker : kpSet0TexturePickers)
+	{
+		[[maybe_unused]] auto [iNewIndex, iOldIndex, bChanged] = rPicker.pWrapper->Changed<int64_t>();
+		if (bChanged)
+		{
+			TextureDescriptors::RequestChunkLoadIfNotReady(rPicker.crcs[iNewIndex]);
+		}
+	}
+
+	[[maybe_unused]] auto [iExplosionFlipbookIndex, iOldExplosionFlipbookIndex, bExplosionFlipbookChanged] = gExplosionFlipbookTextureIndex.Changed<int64_t>();
+	if (bExplosionFlipbookChanged)
+	{
+		TextureDescriptors::RequestChunkLoadIfNotReady(TextureManager::kpExplosionFlipbookStyles[iExplosionFlipbookIndex].crc);
+	}
+
 	bool bDescriptorChurnPending = gpIslandTerrainResidency->AnyEvictionPending() || gpIslandTerrainResidency->AnyRestorationPending()
 	                            || (gpTextureUploadManager->miPendingAdoptions.load(std::memory_order_relaxed) != 0)
-	                            || gpTextureManager->mTextureDescriptors.HasUnappliedPublications(iCommandBuffer);
+	                            || gpTextureManager->mTextureDescriptors.HasUnappliedPublications(iCommandBuffer) || iPickerChangeCount > 0
+	                            || gpTextureManager->HasPendingPointLightBlurs();
 	if (bDescriptorChurnPending)
 	{
 		// A completion can race the pre-scan; when no epoch opens it waits until the next frame.
 		TextureDescriptors::ScopedBindlessWriteEpoch bindlessWriteEpoch(gpTextureManager->mTextureDescriptors, iCommandBuffer);
+		for (int64_t i = 0; i < iPickerChangeCount; ++i)
+		{
+			gpTextureManager->mTextureDescriptors.RebindTextureSlot(pPickerChanges[i].eSlot, pPickerChanges[i].oldCrc, pPickerChanges[i].newCrc);
+		}
 		gpIslandTerrainResidency->EvictionSweep();
 		// Before RestorationSweep: it names the acquire command buffer the restoration uploads record into.
 		{
 			ScopedSlowOperation scopedSlowOperation(kGraphics, "Foreground texture adoption");
 			gpTextureManager->ProcessPendingTextures(iCommandBuffer);
 		}
+		gpTextureManager->ProcessPendingPointLightBlurs();
 		gpIslandTerrainResidency->RestorationSweep();
 		gpTextureManager->EndAcquireCommandBuffer();
 		gpTextureManager->mTextureDescriptors.PublishFramebuffer(iCommandBuffer);

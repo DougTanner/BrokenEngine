@@ -85,7 +85,8 @@ static void WriteCombinedSamplers(const DescriptorInfo& rDescriptorInfo, VkWrite
 
 		if (rDescriptorInfo.textureCrc != 0)
 		{
-			rVkDescriptorImageInfo.imageView = gpTextureManager->mTextureMap.at(rDescriptorInfo.textureCrc).mVkImageView;
+			const Texture& rTexture = gpTextureManager->mTextureMap.at(rDescriptorInfo.textureCrc);
+			rVkDescriptorImageInfo.imageView = rTexture.mVkImageView != VK_NULL_HANDLE ? rTexture.mVkImageView : gpTextureManager->PlaceholderImageView(rTexture.mInfo.vkImageViewType);
 		}
 		else if (rDescriptorInfo.iCount == 1 && rDescriptorInfo.pTexture != nullptr)
 		{
@@ -99,10 +100,16 @@ static void WriteCombinedSamplers(const DescriptorInfo& rDescriptorInfo, VkWrite
 			// Array of texture pointers. A slot mid-reload after eviction points at an mTextureMap
 			// entry whose view Destroy destroyed and AdoptTransferredImage has not yet
 			// re-attached (post-eviction re-mint window) — a pipeline rebuild (settings/fullscreen
-			// recreate) snapshotting that null view trips VUID-02997. Fall back to the array's
-			// slot-0 placeholder; the adoption path patches the real view in afterward.
-			VkImageView vkImageView = rDescriptorInfo.ppTextures[k]->mVkImageView;
-			rVkDescriptorImageInfo.imageView = vkImageView != VK_NULL_HANDLE ? vkImageView : rDescriptorInfo.ppTextures[0]->mVkImageView;
+			// recreate) snapshotting that null view trips VUID-02997. Bindless island arrays fall
+			// back to their slot-0 channel placeholder; fixed texture arrays fall back to the
+			// view-type-matched white placeholder. The adoption path patches the real view in afterward.
+			const Texture* pTexture = rDescriptorInfo.ppTextures[k];
+			VkImageView vkImageView = pTexture->mVkImageView;
+			if (vkImageView == VK_NULL_HANDLE)
+			{
+				vkImageView = (rDescriptorInfo.flags & DescriptorFlags::kBindlessArrayConsumer) ? rDescriptorInfo.ppTextures[0]->mVkImageView : gpTextureManager->PlaceholderImageView(pTexture->mInfo.vkImageViewType);
+			}
+			rVkDescriptorImageInfo.imageView = vkImageView;
 		}
 
 		rVkDescriptorImageInfo.imageLayout = rDescriptorInfo.flags & DescriptorFlags::kCombinedSamplers ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL;
@@ -124,7 +131,7 @@ static void RegisterCombinedSamplerBindings(Pipeline& rPipeline, const Descripto
 	if (rDescriptorInfo.textureCrc != 0)
 	{
 		Texture* pTexture = &gpTextureManager->mTextureMap.at(rDescriptorInfo.textureCrc);
-		gpTextureManager->mTextureDescriptors.RegisterTextureBinding({.crc = rDescriptorInfo.textureCrc, .pPipeline = &rPipeline, .iBinding = iRegisterBinding, .samplerFlags = rDescriptorInfo.flags, .pTexture = pTexture});
+		gpTextureManager->mTextureDescriptors.RegisterTextureBinding({.crc = rDescriptorInfo.textureCrc, .pPipeline = &rPipeline, .iBinding = iRegisterBinding, .samplerFlags = rDescriptorInfo.flags, .pTexture = pTexture, .ePickerSlot = rDescriptorInfo.ePickerSlot});
 		rPipeline.mTextureCrcs.push_back(rDescriptorInfo.textureCrc);
 	}
 	else if (rDescriptorInfo.iCount == 1 && rDescriptorInfo.pTexture != nullptr)

@@ -59,26 +59,28 @@ claim script's `Test-CarryableOverlap` refuses the carry, which stops the run
 at the dirty-worktree gate with a `claim.worktree-dirty` result whose `message`
 names the touched paths.
 
-Otherwise, before syncing, validating, and claiming, the claim script passively
-waits for any live landing lease to clear within `$landingWaitBudgetMs` in
-`Invoke-NextPlanClaim.ps1`, stopping with `claim.landing-in-progress` or
-`claim.landing-lock-unverifiable` (follow the emitted `message` and
-[`## nextAction`](#nextaction)). It then fast-forwards a behind session branch
-to the primary tip (reporting `sync`) and each session private project clone to
-its upstream, its primary `HEAD`. A session or clone holding any commit its
-target lacks cannot be fast-forwarded, so the run stops with
-`claim.session-diverged` (follow its emitted `message` for what moved); a
-fast-forward or carry that fails stops with `claim.session-sync-failed`. Because
-selection therefore reads a tree at the primary tip as of that invocation,
-`none-available` means the Plan is genuinely ineligible rather than merely
-absent from a stale worktree; a Plan that lands on primary afterwards is picked
-up by the next invocation. A `claim.session-diverged` result carries no
-`divergence` object: its `message` lists every commit the session or clone holds
-and its target lacks, and it may also carry the `retained` projection under
-`-ResumeRetained` or for either exempt run above. The session message names the
-repair-script recovery route for a session whose primary branch was rewritten
-under it; that script replays only the session branch, so the clone message
-calls its commits ordinary unlanded private project commits to land.
+Otherwise, `Invoke-NextPlanClaim.ps1` waits for any landing lock sharing
+`$landingWaitBudgetMs` from script entry, stopping with
+`claim.landing-in-progress` (`message` reports the polled `--repo` lock key,
+wait cause, and live lease holder/expiry) or `claim.landing-lock-unverifiable`
+(follow `message` and [`## nextAction`](#nextaction)); progress and exit
+diagnostics go to `stderr` while `stdout` stays single JSON. It then
+fast-forwards a behind session branch to the primary tip (reporting `sync`) and
+each session private project clone to its upstream, its primary `HEAD`. A
+session or clone holding any commit its target lacks cannot be fast-forwarded,
+so the run stops with `claim.session-diverged` (follow its emitted `message` for
+what moved); a fast-forward or carry that fails stops with
+`claim.session-sync-failed`. Because selection therefore reads a tree at the
+primary tip as of that invocation, `none-available` means the Plan is genuinely
+ineligible rather than merely absent from a stale worktree; a Plan that lands on
+primary afterwards is picked up by the next invocation. A
+`claim.session-diverged` result carries no `divergence` object: its `message`
+lists every commit the session or clone holds and its target lacks, and it may
+also carry the `retained` projection under `-ResumeRetained` or for either
+exempt run above. The session message names the repair-script recovery route for
+a session whose primary branch was rewritten under it; that script replays only
+the session branch, so the clone message calls its commits ordinary unlanded
+private project commits to land.
 
 A claim run that passes validation also carries an `integrity` object:
 `totalCount` violations of the
@@ -92,63 +94,22 @@ each listed item and diagnostic to the user in its next message.
 
 ## Final-refresh sync brief
 
-On a `claim.plan-moved` result at [the `/next-plan` steps](../SKILL.md#steps)
-step 6, main asks the user whether to claim `moved.to`; a yes reruns step 3's
-claim with `-Plan '<moved.to>'`, from then on the claimed Plan path, and
-continues step 6; a no ends the run per [`## nextAction`](#nextaction) for an
-authoritative result that explicitly reports no claim is held.
+On `claim.plan-moved` at [the `/next-plan` steps](../SKILL.md#steps) step 6,
+ask the user whether to claim `moved.to`; yes reruns step 3's claim with
+`-Plan '<moved.to>' -SnapshotPath '<latest Temp/ snapshot path>'` (now the
+claimed Plan path) and continues below; no ends the run per
+[`## nextAction`](#nextaction) as no claim held.
 
-Apply
-[`## Session baseline and the sync object`](#session-baseline-and-the-sync-object)
-(to its first `###`) and take step 6's sync ranges from its claim result's
-`sync` object: the engine range `sync.from..sync.to` (when they differ) plus
-each `sync.privateProjects.<Name>` range `<from>..<to>`. Only in the refresh
-pass whose claim run returned `claim.plan-moved`, after the user-confirmed
-`-Plan '<moved.to>'` rerun, merge `claim.plan-moved`'s `sync` with any `sync` on
-the rerun — engine from `claim.plan-moved`'s `sync.from` to the rerun's
-`sync.to`, and each `<Name>` present in either `sync.privateProjects` from its
-earliest `from` to its latest `to`; a repeated refresh uses only its own `sync`.
-When any range exists, never list or read it; dispatch one `researcher` on a
-brief carrying the engine range (if non-empty) and every `<Name>: <from>..<to>`
-range, the preparation snapshot's path and `##` selectors, and the preparation
-handoff's one-line rows holding a repository citation (a path with its line
-range or section, if any), dropping a row when, and only when, the cited
-snapshot sections already cover the exact passage it relies on: each of its
-citations, repeated there for the same statement. Set `Return` to
-`.agents/skills/next-plan/references/claim-results.md`
-`## Sync researcher steps` as the sole return contract.
+After that rerun, merge `claim.plan-moved`'s `sync` with any rerun `sync` —
+engine earliest `from` to latest `to`, each `privateProjects.<Name>` earliest
+`from` to latest `to`, and the union of `overlapPaths` (a repeated refresh uses
+only its own `sync`) — and set baseline to merged `sync.to`. Dispatch one
+bounded `/prepare-change` (`mode: claimed-plan`, sync-overlap check) `planner`
+with the snapshot path and `##` selectors, merged `sync`, any `overlapPaths`,
+and `moved.from`/`moved.to`, following step 6's `Sync overlap` handling.
 
-When any row of that `researcher`'s handoff reports a touch, return to step 4,
-rerun the affected Plan review checks in step 5, and repeat step 6's final
-refresh before approval; reuse review evidence whose inputs did not change.
-
-Until step 8 starts, main repeats step 6's final refresh for a primary advance
-it learns of after it, and the two paragraphs above apply to that refresh's
-sync range; once step 8 starts, the step script's sync row takes an advance
-before each review round, and `/finalize-changes` reconciles one after the last
-round at landing.
-
-## Sync researcher steps
-
-List changed paths with `git diff --name-only --no-renames <from> <to>` in the
-engine worktree for the engine range (if given) and in each `Projects/<Name>`
-clone for its `sync.privateProjects.<Name>` range (prefixing each result with
-`Projects/<Name>/`), keeping those cited in the brief's snapshot or handoff
-rows — including skill-relative (against the skill directory whose `SKILL.md`
-or name surrounding text cites), directory, and `/<skill>`
-(`.agents/skills/<name>/`). A touch is a kept path whose diff touches a
-statement the preparation handoff or execution card relies on;
-unrelated-section diffs and wording-intact moves within the same `##` section
-(or file without `##` headings) count but are not touches.
-
-Return the shared handoff
-([`subagent-handoff.md`](../../../references/subagent-handoff.md)
-`## Handoffs`): `BLOCKED` on diff failure or unreadable snapshot; otherwise,
-keep only required values elsewhere, limit `Decisive checks` to one
-changed-cited-path count row plus one per touch (path and affected statement; no
-diffs or uncited paths) with `Evidence: none` within the cap, or on overflow
-keep the count and touch-occurred summary inline with per-touch rows in the
-overflow file in `Evidence`.
+From step 8 on, the step script's sync row takes primary advances before each
+review round and `/finalize-changes` reconciles one at landing.
 
 ## Reading the queue listing
 
@@ -204,9 +165,8 @@ folder in the worktree, leaving child Plans' `dependsOn` entries as satisfied
 stale edges; which deleted entries are exempt from review before the landing
 gate is governed by the
 [landing acceptance table](../../finalize-changes/references/landing-acceptance-table.md)
-`## Acceptance table` (deleted binary support files still owe a review round).
-While another live Plan still names the held Plan's file name after its
-metadata line, the script changes nothing and refuses with
+`## Acceptance table`. While another live Plan still names the held Plan's file
+name after its metadata line, the script changes nothing and refuses with
 `completion.plan-cited`.
 
 `Complete-NextPlan.ps1` writes every changed path the landing commit must
@@ -229,7 +189,7 @@ pass result.
 ## `nextAction`
 
 Every claim, deferral, and completion result carries a `nextAction` naming the
-one thing to do next, drawn from these six values:
+one thing to do next, drawn from these seven values:
 
 - `prepare` — this session holds the claim; continue preparation. On
   `Invoke-NextPlanClaim.ps1` results only (not `Complete-NextPlan.ps1`'s
@@ -251,15 +211,16 @@ one thing to do next, drawn from these six values:
   [the `/next-plan` steps](../SKILL.md#steps) step 9 checkpoint once, then
   report the result and let the user decide what happens next, retaining a held
   claim per the first paragraph after this list.
-- `checkpoint-followup-gate` — the claim was released by a deferral, or no claim
-  was held; run [the `/next-plan` steps](../SKILL.md#steps) step 9 checkpoint
-  once; then, if the deferral or the checkpoint created tracked follow-up
-  content, use a followup-only landing gate (one that runs no Plan completion or
-  rejection and releases no other held claim), else report and stop. This
-  ending also covers a run the user separately and explicitly directs to
-  deferral, or one already deferred, whose claim counts as released or absent
-  only on `Defer-NextPlan.ps1`'s result, and any authoritative result that
-  explicitly reports that no claim is held, including `none-available`.
+- `stop-no-checkpoint` — `none-available`: report the result (and any `holder`
+  worktree state per [claim-exceptions.md](claim-exceptions.md#takeover)) and
+  stop; run neither step 9 nor a landing gate.
+- `checkpoint-followup-gate` — claim deferred or absent; run
+  [the `/next-plan` steps](../SKILL.md#steps) step 9 once, then use a
+  followup-only landing gate (no Plan completion or rejection, no other held
+  claim released) if tracked follow-up content was created, else report and
+  stop. Covers user-directed or prior deferral (released or absent only on
+  `Defer-NextPlan.ps1`'s result) and any `stop-report-to-user` result that
+  explicitly reports no claim is held.
 - `resume-with-flag` — a `-Plan` run holding no claim the early lookup reports
   found an unclean worktree whose dirty paths are all outside `Documents/Plans`;
   the rerun with `-ResumeRetained` is gated by

@@ -136,6 +136,10 @@ public:
 	// no PNG / EXR writer is wired up in Texture.cpp (load-only paths).
 	void Crop(int64_t iX, int64_t iY, int64_t iWidth, int64_t iHeight);
 
+	// Return a standalone single-mip Texture copied from [iX, iX+iWidth) × [iY, iY+iHeight) of mData[0].
+	// Single-mip only (must be called before MakeMipmaps).
+	Texture Slice(int64_t iX, int64_t iY, int64_t iWidth, int64_t iHeight) const;
+
 	// Replace every mip-0 pixel whose corresponding heightmap sample is < fThresholdMeters with
 	// rFlatValue. Heightmap is at miWidth/iHeightmapDivisor × miHeight/iHeightmapDivisor (the
 	// 4×-downsampled engine-meter elevation), so each heightmap sample governs an iHeightmapDivisor²
@@ -176,6 +180,8 @@ public:
 	std::vector<std::vector<float>> mData;
 
 private:
+
+	Texture(int64_t iWidth, int64_t iHeight, std::vector<float>&& rPixels);
 
 	static void EncodeBlocks(std::byte* puiOutput, const std::vector<float>& rInput, int64_t iWidth, int64_t iHeight, VkFormat vkFormat, TextureOptions_t options);
 

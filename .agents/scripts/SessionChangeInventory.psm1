@@ -263,7 +263,7 @@ function Get-InventoryIdentity([string] $Mode) {
 	return [pscustomobject][ordered]@{ mode = $Mode }
 }
 
-function Get-PathClass([string] $Path, [string] $Mode, [bool] $IsBinary) {
+function Get-PathClass([string] $Path, [string] $Mode, [bool] $IsBinary, [bool] $Deleted = $false) {
 	# A gitlink is never a source artifact even when its path resembles one.
 	if ($Mode -ceq '160000') { return 'other' }
 	$leaf = $Path.Substring($Path.LastIndexOf('/') + 1)
@@ -275,8 +275,8 @@ function Get-PathClass([string] $Path, [string] $Mode, [bool] $IsBinary) {
 	if ($components.Count -gt 3 -and $components[0] -ceq 'Projects' -and $components[2] -ceq 'Documents' -and $components[3] -ceq 'Plans' -and $script:PrivateProjects.Contains($components[1])) {
 		$planComponents = @($components | Select-Object -Skip 2)
 	}
-	# A text file in a Plan's support folder (Documents/Plans/<Area>/<Name>/) is Plan content whatever its extension.
-	if (-not $IsBinary -and $planComponents.Count -gt 4 -and $planComponents[0] -ceq 'Documents' -and $planComponents[1] -ceq 'Plans') { return 'plan' }
+	# A text file or deleted file in a Plan's support folder (Documents/Plans/<Area>/<Name>/) is Plan content whatever its extension.
+	if ((-not $IsBinary -or $Deleted) -and $planComponents.Count -gt 4 -and $planComponents[0] -ceq 'Documents' -and $planComponents[1] -ceq 'Plans') { return 'plan' }
 	if ($script:DualLanguageHeaders -ccontains $leaf.ToLowerInvariant()) { return 'dual-language-header' }
 	$underShaders = $false
 	for ($i = 0; $i -lt $components.Count - 2; $i++) {
@@ -307,8 +307,9 @@ function Get-InventoryEntry([hashtable] $Row, [hashtable] $BinaryPaths) {
 	$currentMode = if ($Row.DestinationMode -cne '000000') { $Row.DestinationMode } else { $Row.SourceMode }
 	$baseline = Get-InventoryIdentity $Row.SourceMode
 	$current = Get-InventoryIdentity $Row.DestinationMode
-	$class = Get-PathClass $path $currentMode $isBinary
-	$oldClass = if ($Row.SourceMode -ceq '000000') { $null } else { Get-PathClass $baselinePath $Row.SourceMode $isBinary }
+	$deleted = $Row.Status -ceq 'D'
+	$class = Get-PathClass $path $currentMode $isBinary $deleted
+	$oldClass = if ($Row.SourceMode -ceq '000000') { $null } else { Get-PathClass $baselinePath $Row.SourceMode $isBinary $deleted }
 	return [pscustomobject] @{
 		Status = $Row.Status
 		Path = $path
@@ -322,8 +323,19 @@ function Get-InventoryEntry([hashtable] $Row, [hashtable] $BinaryPaths) {
 }
 
 function Test-ReviewExemptEntry([object] $Entry) {
-	# A modified refactor-candidate or workflow incident log owes no review: their rows are added after review.
-	return $Entry.Status -ceq 'M' -and $Entry.Path -cin @('Documents/Investigations/Engine/RefactorCandidates.md', 'Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md')
+	# A modified refactor-candidate log or per-entry workflow incident file owes no review: they are updated outside review.
+	if ($Entry.Status -ceq 'M' -and $Entry.Path -ceq 'Documents/Investigations/Engine/RefactorCandidates.md') {
+		return $true
+	}
+	$incidentPattern = '^Documents/Investigations/ChangeWorkflow/WorkflowIncidents/[0-9a-f]{16}\.json$'
+	if ($Entry.Status -cin @('A', 'M', 'D') -and $Entry.Path -cmatch $incidentPattern) {
+		return $true
+	}
+	if ($Entry.Status -ceq 'R' -and $Entry.Path -cmatch $incidentPattern -and
+		-not [string]::IsNullOrEmpty($Entry.OldPath) -and $Entry.OldPath -cmatch $incidentPattern) {
+		return $true
+	}
+	return $false
 }
 
 function Test-CoherenceReviewEntry([object] $Entry) {
@@ -1543,8 +1555,9 @@ function Get-InventorySideEntry([string] $DiffBase, [string] $HeadSha, [object[]
 	return , $kept
 }
 
-# True when a modified C++ or GLSL path's change is proven to touch comment text alone: both sides tokenize into the
-# same number of tokens, every non-comment token is byte-identical, and each comment pair holds as many line feeds.
+# True when a modified C++ or GLSL path's change is proven to touch comment text alone: neither side has a line
+# splice or unterminated block comment, and both normalize to the same sequence of non-trivia tokens and trivia
+# boundary markers (horizontal vs newline-containing, with comments treated as horizontal whitespace).
 function Test-InventoryCommentOnlyChange([string] $Path) {
 	$before = Get-InventorySideText $false $Path
 	$after = Get-InventorySideText $true $Path
@@ -1554,17 +1567,43 @@ function Test-InventoryCommentOnlyChange([string] $Path) {
 	$splice = '\\[ \t\v\f]*\r?\n'
 	if ($before -cmatch $splice -or $after -cmatch $splice) { return $false }
 	$pattern = Get-AgentCppTokenPattern
-	$beforeTokens = [regex]::Matches($before, $pattern)
-	$afterTokens = [regex]::Matches($after, $pattern)
+	function ConvertTo-NormalizedTokens([string] $Text) {
+		$tokens = [Collections.Generic.List[string]]::new()
+		$hasTrivia = $false
+		$hasNewline = $false
+		foreach ($match in [regex]::Matches($Text, $pattern)) {
+			if ($match.Groups['comment'].Success) {
+				$value = $match.Value
+				if ($value.StartsWith('/*', [StringComparison]::Ordinal) -and ($value.Length -lt 4 -or -not $value.EndsWith('*/', [StringComparison]::Ordinal))) {
+					return $null
+				}
+				if ($tokens.Count -gt 0) { $hasTrivia = $true }
+				continue
+			}
+			if ($match.Groups['space'].Success) {
+				if ($tokens.Count -gt 0) {
+					$hasTrivia = $true
+					if ($match.Value.IndexOf("`n") -ge 0) { $hasNewline = $true }
+				}
+				continue
+			}
+			if ($hasTrivia) {
+				$boundary = if ($hasNewline) { "`n" } else { ' ' }
+				$tokens.Add($boundary)
+				$hasTrivia = $false
+				$hasNewline = $false
+			}
+			$tokens.Add($match.Value)
+		}
+		return , $tokens
+	}
+	$beforeTokens = ConvertTo-NormalizedTokens $before
+	if ($null -eq $beforeTokens) { return $false }
+	$afterTokens = ConvertTo-NormalizedTokens $after
+	if ($null -eq $afterTokens) { return $false }
 	if ($beforeTokens.Count -ne $afterTokens.Count) { return $false }
 	for ($i = 0; $i -lt $beforeTokens.Count; $i++) {
-		$left = $beforeTokens[$i]
-		$right = $afterTokens[$i]
-		if ($left.Groups['comment'].Success -ne $right.Groups['comment'].Success) { return $false }
-		if ($left.Groups['comment'].Success) {
-			if (($left.Value.Split("`n").Count) -ne ($right.Value.Split("`n").Count)) { return $false }
-		}
-		elseif ($left.Value -cne $right.Value) { return $false }
+		if ($beforeTokens[$i] -cne $afterTokens[$i]) { return $false }
 	}
 	return $true
 }

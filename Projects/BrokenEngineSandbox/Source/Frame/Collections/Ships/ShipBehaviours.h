@@ -38,13 +38,13 @@ inline constexpr float kfOmniPatrolRadius = 100.0f;
 [[nodiscard]] XMVECTOR XM_CALLCONV RaiseAboveTerrain(const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition);
 
 // vecBase's XY plus vecOffset's XY rotated by the horizontal unit vecHeadingDirection, whose (x, y) is the yaw's
-// (cos, sin); Z and W are zero.
+// (cos, sin); Z is zero and W is one.
 [[nodiscard]] XMVECTOR XM_CALLCONV RotateByHeading(FXMVECTOR vecHeadingDirection, FXMVECTOR vecOffset, FXMVECTOR vecBase);
 
 void CountdownPendingOrders(int64_t& riPendingFleetWantedCoordinateTicks);
 
 // One rectangle per row of the cell's previous frame with a pusher and a navigation-obstacle model, in ForEachShipType
-// order, sized for one asking ship type and held in the thread's workbuffer for one Update.
+// order, sized for one asking ship type or clearance and held in the thread's workbuffer for one Update.
 class NavRectangleBoard
 {
 public:
@@ -52,6 +52,7 @@ public:
 	struct BoardRectangle;
 
 	NavRectangleBoard(const Frame& rPreviousFrame, ShipType eSelfType);
+	NavRectangleBoard(const Frame& rPreviousFrame, float fClearance);
 
 	// In board order, the rectangles within their reach of vecPosition and holding neither point, which also leaves out
 	// the asker's own. The span is valid until the next Select.

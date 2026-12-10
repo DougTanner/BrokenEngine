@@ -2,6 +2,7 @@
 
 #include "TextureDescriptors.h"
 
+#include "File/PackChunks.h"
 #include "Graphics/Objects/PipelineDescriptorWriter.h"
 #include "TextureManager.h"
 
@@ -324,7 +325,7 @@ void TextureDescriptors::WriteImageElement(VkDescriptorSet vkDescriptorSet, int6
 	VkDescriptorImageInfo vkImageInfo
 	{
 		.sampler = vkSampler,
-		.imageView = pTexture != nullptr && pTexture->mVkImageView != VK_NULL_HANDLE ? pTexture->mVkImageView : mrTextureManager.mWhiteTexture.mVkImageView,
+		.imageView = pTexture != nullptr && pTexture->mVkImageView != VK_NULL_HANDLE ? pTexture->mVkImageView : mrTextureManager.PlaceholderImageView(pTexture != nullptr ? pTexture->mInfo.vkImageViewType : VK_IMAGE_VIEW_TYPE_2D),
 		.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
 	};
 	VkWriteDescriptorSet vkWriteDescriptorSet
@@ -348,9 +349,10 @@ void TextureDescriptors::WriteFullArrayDescriptors(const Pipeline& rPipeline, in
 	auto pImageInfos = common::gpThreadLocal->mWorkbuffer.PushBuffer<VkDescriptorImageInfo*>(std::ssize(textures) * static_cast<int64_t>(sizeof(VkDescriptorImageInfo)));
 	for (int64_t i = 0; i < std::ssize(textures); ++i)
 	{
+		const Texture* pTexture = textures[i];
 		pImageInfos.mpData[i].sampler = vkSampler;
 		// Null-view guard: mid-reload slot (see WriteImageElement)
-		pImageInfos.mpData[i].imageView = textures[i] != nullptr && textures[i]->mVkImageView != VK_NULL_HANDLE ? textures[i]->mVkImageView : mrTextureManager.mWhiteTexture.mVkImageView;
+		pImageInfos.mpData[i].imageView = pTexture != nullptr && pTexture->mVkImageView != VK_NULL_HANDLE ? pTexture->mVkImageView : mrTextureManager.PlaceholderImageView(pTexture != nullptr ? pTexture->mInfo.vkImageViewType : VK_IMAGE_VIEW_TYPE_2D);
 		pImageInfos.mpData[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 	}
 
@@ -541,7 +543,7 @@ void TextureDescriptors::RegisterTextureBinding(const TextureBindingInfo& rInfo)
 	}
 	int64_t iTextureGeneration = pTexture != nullptr ? pTexture->miGeneration : 0;
 	bool bTextureUsesPlaceholder = rInfo.iArrayIndex >= 0 && (pTexture == nullptr || pTexture->mVkImageView == VK_NULL_HANDLE);
-	mTextureBindings.try_emplace(rInfo.crc).first->second.push_back({.pPipeline = rInfo.pPipeline, .iBinding = rInfo.iBinding, .samplerFlags = rInfo.samplerFlags, .pTexture = pTexture, .textures = std::move(textures), .iTextureGeneration = iTextureGeneration, .iTextureGenerations = std::move(iTextureGenerations), .bTextureUsesPlaceholder = bTextureUsesPlaceholder, .iArrayIndex = rInfo.iArrayIndex});
+	mTextureBindings.try_emplace(rInfo.crc).first->second.push_back({.pPipeline = rInfo.pPipeline, .iBinding = rInfo.iBinding, .samplerFlags = rInfo.samplerFlags, .pTexture = pTexture, .textures = std::move(textures), .iTextureGeneration = iTextureGeneration, .iTextureGenerations = std::move(iTextureGenerations), .bTextureUsesPlaceholder = bTextureUsesPlaceholder, .iArrayIndex = rInfo.iArrayIndex, .ePickerSlot = rInfo.ePickerSlot});
 }
 
 void TextureDescriptors::UnregisterPipeline(const Pipeline* pPipeline)
@@ -578,10 +580,76 @@ void TextureDescriptors::UpdateDescriptorsForTexture(common::crc_t crc, const Te
 		}
 	}
 
-	// CrcToIndex is lock-free; render calls require worker Spawn calls to have joined.
-	ASSERT(common::gpThreadLocal != nullptr && !common::gpThreadLocal->mbInFrameTick);
-	mImageInfos.at(CrcToIndex(crc)).imageView = rTexture.mVkImageView;
-	AppendPublication(crc, -1);
+	// Set 0's bindless array is declared texture2D pTextures[]; non-2D views (2D_ARRAY, CUBE) publish only through Set 1 bindings.
+	if (rTexture.mInfo.vkImageViewType == VK_IMAGE_VIEW_TYPE_2D)
+	{
+		// CrcToIndex is lock-free; render calls require worker Spawn calls to have joined.
+		ASSERT(common::gpThreadLocal != nullptr && !common::gpThreadLocal->mbInFrameTick);
+		mImageInfos.at(CrcToIndex(crc)).imageView = rTexture.mVkImageView;
+		AppendPublication(crc, -1);
+	}
+	else if (it != mTextureBindings.end())
+	{
+		AppendPublication(crc, -1);
+	}
+}
+
+void TextureDescriptors::RebindTextureSlot(TexturePickerSlot eSlot, common::crc_t oldCrc, common::crc_t newCrc)
+{
+	AssertBindlessWriteEpoch();
+
+	auto itOld = mTextureBindings.find(oldCrc);
+	if (itOld == mTextureBindings.end())
+	{
+		return;
+	}
+
+	// Heap: rebinding moves entries between mTextureBindings buckets inside Graphics::UpdateFrameResidency.
+	ScopedSuppressAllocationTracking suppress;
+	std::vector<TextureBinding> movedBindings;
+	std::vector<TextureBinding>& rOldBindings = itOld->second;
+	for (auto it = rOldBindings.begin(); it != rOldBindings.end();)
+	{
+		if (it->ePickerSlot == eSlot)
+		{
+			movedBindings.push_back(std::move(*it));
+			it = rOldBindings.erase(it);
+		}
+		else
+		{
+			++it;
+		}
+	}
+	if (rOldBindings.empty())
+	{
+		mTextureBindings.erase(itOld);
+	}
+
+	if (movedBindings.empty())
+	{
+		return;
+	}
+
+	Texture* pNewTexture = &mrTextureManager.mTextureMap.at(newCrc);
+	std::vector<TextureBinding>& rNewBindings = mTextureBindings.try_emplace(newCrc).first->second;
+	rNewBindings.reserve(static_cast<size_t>(std::ssize(rNewBindings) + std::ssize(movedBindings)));
+	for (TextureBinding& rBinding : movedBindings)
+	{
+		rBinding.pTexture = pNewTexture;
+		SnapshotBindingGenerations(rBinding);
+		rNewBindings.push_back(std::move(rBinding));
+	}
+
+	AppendPublication(newCrc, -1);
+	RequestChunkLoadIfNotReady(newCrc);
+}
+
+void TextureDescriptors::RequestChunkLoadIfNotReady(common::crc_t crc)
+{
+	if (!gpFileManager->mpPackChunks->IsChunkReady(crc))
+	{
+		gpFileManager->mpPackChunks->mLoader.RequestChunkLoad(std::span(&crc, 1), LoadPriority::kNormal);
+	}
 }
 
 void TextureDescriptors::RewriteSamplerDescriptors()

@@ -2,17 +2,18 @@
 """Copy-only deterministic adapter for the provisioned scb-check analyzer."""
 from __future__ import annotations
 
-import argparse, contextlib, hashlib, json, math, os, re, stat, subprocess, sys, tempfile
+import argparse, hashlib, json, math, os, re, stat, subprocess, sys, tempfile
 from collections import Counter, defaultdict
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
-from normalize_code_quality_metrics_cpp import normalize_cpp_bytes, _directive_at, _lex_kinds
+from normalize_code_quality_metrics_cpp import normalize_cpp_bytes_with_kinds, _directive_at, _lex_kinds
 
-SCHEMA="broken-engine-code-quality-metrics/v4"; TARGETS_SCHEMA="broken-engine-code-quality-targets/v1"; PROFILE="BrokenEngineExtended"
+SCHEMA="broken-engine-code-quality-metrics/v6"; TARGETS_SCHEMA="broken-engine-code-quality-targets/v1"; PROFILE="BrokenEngineExtended"
 EXCLUDED={"ThirdParty",".agents",".claude","Temp"}; REASONS=("baseline-inapplicable","context-change","current-inapplicable","membership-change","parse-status-change")
 RENAME_SIMILARITY=50
 MAX_ANALYZER_SOURCE_ENTRIES=1024; MAX_ANALYZER_SOURCE_BYTES=1024*1024
-POINTER_LISTS=("longLowComplexityFunctions","deepNestingFunctions","sameNameForwarderFunctions","uncalledFunctions")
+POINTER_LISTS=("longLowComplexityFunctions","deepNestingFunctions","sameNameForwarderFunctions","uncalledFunctions","highParamCountFunctions")
+PARAM_NODES={"parameter_declaration","optional_parameter_declaration","variadic_parameter_declaration"}
 LEVEL_NODES={"if_statement","for_statement","for_range_loop","while_statement","do_statement","switch_statement","try_statement","lambda_expression"}
 CALLEE_FIELDS={"field_expression":"field","qualified_identifier":"name","template_function":"name"}
 ENTRY_POINTS={"main","wmain","WinMain","wWinMain"}; IDENTIFIER=re.compile(rb"\b[A-Za-z_]\w*")
@@ -108,14 +109,25 @@ def current(root:Path)->dict[str,tuple[dict[str,str],bytes]]:
  return out
 def baseline(root:Path,sha:str)->dict[str,tuple[dict[str,str],bytes]]:
  if len(sha)!=40 or any(c not in "0123456789abcdef" for c in sha):fail("Baseline must be full lowercase SHA")
- run(root,"cat-file","-e",sha+"^{commit}"); out={}; folded=set()
+ run(root,"cat-file","-e",sha+"^{commit}"); out={}; folded=set(); pending=[]
  for x in run(root,"ls-tree","-r","-z",sha).split(b"\0"):
   if not x:continue
-  m,n=x.split(b"\t",1);mode,kind,_=m.decode().split();p=canon(n.decode("utf-8","surrogateescape"));low=p.casefold()
+  m,n=x.split(b"\t",1);mode,kind,oid=m.decode().split();p=canon(n.decode("utf-8","surrogateescape"));low=p.casefold()
   if low in folded:fail("case-insensitive baseline collision")
   folded.add(low)
-  if kind=="blob" and mode in {"100644","100755"} and supported(p):
-   b=run(root,"show",f"{sha}:{p}");out[p]=(ident(p,mode,b),b)
+  if kind=="blob" and mode in {"100644","100755"} and supported(p):pending.append((p,mode,oid))
+ if pending:
+  r=subprocess.run(["git","-C",str(root),"cat-file","--batch"],input="".join(f"{oid}\n" for _,_,oid in pending).encode("ascii"),stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+  if r.returncode:fail(r.stderr.decode("utf-8","replace").strip() or "git failed")
+  buf=r.stdout; pos=0
+  for p,mode,oid in pending:
+   nl=buf.find(b"\n",pos)
+   if nl<0:fail(f"truncated git cat-file header for {p}")
+   hdr=buf[pos:nl].decode("ascii","replace").split()
+   if len(hdr)!=3 or hdr[1]!="blob":fail(f"unexpected git cat-file header for {p}")
+   size=int(hdr[2]); pos=nl+1; b=buf[pos:pos+size]; pos+=size
+   if len(b)!=size or pos>=len(buf) or buf[pos:pos+1]!=b"\n":fail(f"truncated git cat-file body for {p}")
+   pos+=1; out[p]=(ident(p,mode,b),b)
  return out
 # Compare only: private project roots are discovered by Invoke-CodeQualityMetrics.ps1 and passed in
 # request["privateProjects"]; each project's corpora join Compare's under its Projects/<Name>/ prefix,
@@ -123,12 +135,12 @@ def baseline(root:Path,sha:str)->dict[str,tuple[dict[str,str],bytes]]:
 def project_prefixed(prefix:str,corpus:dict[str,tuple[dict[str,str],bytes]])->dict[str,tuple[dict[str,str],bytes]]:
  return {prefix+p:(ident(prefix+p,i["mode"],b),b) for p,(i,b) in corpus.items() if not pure_glsl_header(prefix+p)}
 def metric(n:float,d:float,app:bool=True)->dict[str,Any]:return {"applicable":bool(app and d!=0),"value":n/d if app and d else None,"numerator":n,"denominator":d}
-def metrics(fs:Iterable[dict[str,Any]], lines:Iterable[tuple[str,int]], sloc:dict[str,set[int]], walks:Iterable[dict[str,Any]])->dict[str,Any]:
+def metrics(fs:Iterable[dict[str,Any]], lines:Iterable[tuple[str,int]], sloc:dict[str,set[int]], walks:Iterable[dict[str,Any]], cog_mass:float)->dict[str,Any]:
  fs=list(fs); total=sum(len(x) for x in sloc.values()); union=defaultdict(set)
  for p,l in lines:
   if l in sloc.get(p,set()):union[p].add(l)
  excess=sum(max(x["cc"]-1,0) for x in fs); walks=list(walks); comment=sum(x["commentOnly"] for x in walks)
- return {"verbosity":metric(sum(map(len,union.values())),total),"excessDecisions":metric(excess,1 if fs else 0),"commentDensity":metric(comment,comment+sum(x["code"] for x in walks)),"sameNameForwarders":metric(sum(len(x["forwarders"]) for x in walks),1 if fs else 0)}
+ return {"verbosity":metric(sum(map(len,union.values())),total),"excessDecisions":metric(excess,1 if fs else 0),"commentDensity":metric(comment,comment+sum(x["code"] for x in walks)),"sameNameForwarders":metric(sum(len(x["forwarders"]) for x in walks),1 if fs else 0),"highCogMass":metric(cog_mass,1 if fs else 0)}
 def area(p:str)->str:
  x=p.split("/")[:-1]
  if x[:2]==["Engine","Source"]:return "/".join(x[:3]) if len(x)>2 else "Engine/Source"
@@ -137,10 +149,11 @@ def area(p:str)->str:
  return x[0] if x else "[root]"
 def aggregate(fs:list[dict[str,Any]])->dict[str,Any]:
  out={"verbosity":metric(sum(x["metrics"]["verbosity"]["numerator"] for x in fs),sum(x["metrics"]["verbosity"]["denominator"] for x in fs))}
- # Excess decisions and same-name forwarders are scope totals, so their denominator tracks function presence rather than file count.
+ # Excess decisions, same-name forwarders, and high-cog mass are scope totals, so their denominator tracks function presence rather than file count.
  out["excessDecisions"]=metric(sum(x["metrics"]["excessDecisions"]["numerator"] for x in fs),1 if any(x["metrics"]["excessDecisions"]["denominator"] for x in fs) else 0)
  out["commentDensity"]=metric(sum(x["metrics"]["commentDensity"]["numerator"] for x in fs),sum(x["metrics"]["commentDensity"]["denominator"] for x in fs))
  out["sameNameForwarders"]=metric(sum(x["metrics"]["sameNameForwarders"]["numerator"] for x in fs),1 if any(x["metrics"]["sameNameForwarders"]["denominator"] for x in fs) else 0)
+ out["highCogMass"]=metric(sum(x["metrics"]["highCogMass"]["numerator"] for x in fs),1 if any(x["metrics"]["highCogMass"]["denominator"] for x in fs) else 0)
  return out
 def area_rows(fs:list[dict[str,Any]])->list[dict[str,Any]]:
  grouped=defaultdict(list)
@@ -156,11 +169,14 @@ def nodes(node:Any,kind:str)->Iterable[Any]:
  if node.type==kind:yield node
  for child in node.children:yield from nodes(child,kind)
 def normalized_tree_problem(parsed:Any,source:bytes)->dict[str,int|str]|None:
- candidates=[];pending=[parsed.native_tree.root_node]
+ root=parsed.native_tree.root_node
+ if not root.has_error:return None
+ candidates=[];pending=[root]
  while pending:
-  node=pending.pop();pending.extend(node.children)
+  node=pending.pop()
   if node.type=="ERROR":candidates.append((node.start_byte,0,"normalized-tree-error"))
   elif node.is_missing:candidates.append((node.start_byte,1,"normalized-tree-missing-node"))
+  if node.has_error:pending.extend(node.children)
  if not candidates:return None
  offset,_,code=min(candidates);offset=min(max(offset,0),len(source));line=source.count(b"\n",0,offset)+1;column=offset-(source.rfind(b"\n",0,offset)+1)
  return {"stage":"dispatch-parse","code":code,"line":line,"column":column}
@@ -173,9 +189,9 @@ def declarator_name(node:Any)->Any:
    found=declarator_name(child)
    if found is not None:return found
  return None
-def typed_signatures(parsed:Any)->dict[tuple[int,str],str|None]:
- source=parsed.source.encode("utf-8");out={}
- for definition in nodes(parsed.native_tree.root_node,"function_definition"):
+def typed_signatures(definitions:Iterable[Any],source:bytes)->dict[tuple[int,str],str|None]:
+ out={}
+ for definition in definitions:
   declarator=definition.child_by_field_name("declarator")
   if declarator is None:continue
   name=declarator_name(declarator)
@@ -214,7 +230,8 @@ def line_classes(source:bytes,kinds:bytearray)->tuple[int,int]:
  comment=code=0;start=0
  while start<len(source):
   end=source.find(b"\n",start);end=len(source) if end<0 else end
-  present={kinds[i] for i in range(start,end) if source[i] not in b" \t\v\f"}
+  content_end=end-1 if end>start and source[end-1]==13 else end
+  present={kinds[i] for i in range(start,content_end) if source[i] not in b" \t\v\f"}
   if present-{1}:code+=1
   elif present:comment+=1
   start=end+1
@@ -254,8 +271,20 @@ def constructor(unit:Any,node:Any,name:str,simple:Any)->bool:
  while owner is not None and owner.type not in {"class_specifier","struct_specifier","union_specifier"}:owner=owner.parent
  owner_name=None if owner is None else owner.child_by_field_name("name")
  return owner_name is not None and simple(owner_name)==name
-def file_walks(rel:str,parsed:Any,raw:bytes)->dict[str,Any]:
- lf=raw.replace(b"\r\n",b"\n").replace(b"\r",b"\n");kinds=_lex_kinds(lf);comment,code=line_classes(lf,kinds)
+def declarator_parameters(node:Any)->Any:
+ if node is None:return None
+ params=node.child_by_field_name("parameters")
+ if params is not None:return params
+ child=node.child_by_field_name("declarator")
+ if child is not None:return declarator_parameters(child)
+ for child in node.named_children:
+  found=declarator_parameters(child)
+  if found is not None:return found
+ return None
+def file_walks(rel:str,parsed:Any,raw:bytes,raw_kinds:bytearray)->tuple[dict[str,Any],list[Any],bytes]:
+ if b"\r" not in raw or raw.count(b"\r")==raw.count(b"\r\n"):line_src,kinds=raw,raw_kinds
+ else:line_src=raw.replace(b"\r\n",b"\n").replace(b"\r",b"\n");kinds=_lex_kinds(line_src)
+ comment,code=line_classes(line_src,kinds)
  source=parsed.source.encode("utf-8");found=defaultdict(list);pending=[parsed.native_tree.root_node]
  def text(node:Any)->str:return source[node.start_byte:node.end_byte].decode("utf-8","replace")
  def simple(node:Any)->str:return text(node.child_by_field_name("name") if node.type=="template_type" else node)
@@ -271,8 +300,8 @@ def file_walks(rel:str,parsed:Any,raw:bytes)->dict[str,Any]:
  for keyword in found["virtual"]:
   declarator=keyword.parent.child_by_field_name("declarator");name=None if declarator is None else declarator_name(declarator)
   if name is not None:virtual.add(text(name))
- references=Counter(text(x) for kind in ("identifier","field_identifier") for x in found[kind] if (x.start_byte,x.end_byte) not in declared);references.update(define_tokens(lf,kinds))
- deep=[];forwarders=[];candidates=[]
+ references=Counter(text(x) for kind in ("identifier","field_identifier") for x in found[kind] if (x.start_byte,x.end_byte) not in declared);references.update(define_tokens(line_src,kinds))
+ deep=[];forwarders=[];candidates=[];high_params=[]
  for unit in found["function_definition"]:
   body=unit.child_by_field_name("body");declarator=unit.child_by_field_name("declarator")
   if body is None:continue
@@ -282,78 +311,100 @@ def file_walks(rel:str,parsed:Any,raw:bytes)->dict[str,Any]:
   if depth>=4:deep.append({**row,"depth":depth})
   if name is not None and forwards(body,name,text):forwarders.append(row)
   if node is not None and not destructor and name not in ENTRY_POINTS and not constructor(unit,node,name,simple):candidates.append(row)
- return {"commentOnly":comment,"code":code,"deep":deep,"forwarders":forwarders,"candidates":candidates,"references":references,"virtual":virtual}
+  params=None if declarator is None else declarator_parameters(declarator)
+  if params is not None:
+   param_count=sum(1 for child in params.children if child.type in PARAM_NODES)
+   if param_count>7:high_params.append({**row,"paramCount":param_count})
+ return {"commentOnly":comment,"code":code,"deep":deep,"forwarders":forwarders,"candidates":candidates,"highParams":high_params,"references":references,"virtual":virtual},found["function_definition"],source
 def ordered(rows:Iterable[dict[str,Any]])->list[dict[str,Any]]:return sorted(rows,key=lambda x:(x["path"],x["startLine"],x["name"] or ""))
-def capture(entries:dict[str,tuple[dict[str,str],bytes]],capture_root:Path,analyzer_source:Path)->dict[str,Any]:
- empty={"verbosity":metric(0,0,False),"excessDecisions":metric(0,0,False),"commentDensity":metric(0,0,False),"sameNameForwarders":metric(0,0,False)}
+def capture(entries:dict[str,tuple[dict[str,str],bytes]],analyzer_source:Path,file_cache:dict[tuple[str,str],dict[str,Any]]|None=None)->dict[str,Any]:
+ empty={"verbosity":metric(0,0,False),"excessDecisions":metric(0,0,False),"commentDensity":metric(0,0,False),"sameNameForwarders":metric(0,0,False),"highCogMass":metric(0,0,False)}
  if not entries:return {"corpusManifest":[],"corpusCounts":{"supported":0,"parsed":0,"omitted":0},"skips":[],"corpusMetrics":empty,"files":[],"areas":[],"outliers":[],"cloneGroups":[],"highComplexityFunctions":[],**{k:[] for k in POINTER_LISTS},"_functions":[],"_parsed":set(),"_instances":[],"_failures":[]}
- sys.path.insert(0,str(analyzer_source))
+ if str(analyzer_source) not in sys.path:sys.path.insert(0,str(analyzer_source))
  try:
-  import scb_check.pipeline as pipe
+  from scb_check.analysis.clones import detect_clones
   from scb_check.tree_walking.dispatch import DEFAULT_EXTENSION_LANGUAGES,Language,dispatch_parse
+  from scb_check.tree_walking.models import SymbolKind
+  from scb_check.tree_walking.semantic import _with_unique_generic_function_names
  except Exception as e:fail(f"analyzer import failed: {e}")
- original=pipe.dispatch_parse_source_file; mapping=dict(DEFAULT_EXTENSION_LANGUAGES); mapping[".h"]=(Language.CPP,)
- def parse(path:Path,source:str):return dispatch_parse(path,source,extension_languages=mapping)
- if pipe.dispatch_parse_source_file is not original:fail("unexpected upstream parser adapter")
- pipe.dispatch_parse_source_file=parse
+ mapping=dict(DEFAULT_EXTENSION_LANGUAGES); mapping[".h"]=(Language.CPP,)
  try:
-  with tempfile.TemporaryDirectory(prefix="capture-",dir=capture_root) as t:
-   cr=Path(t); pm={}; files=[]; sloc={}; walks={}; signatures={};failures=[]
-   for rel in sorted(entries):
-    _,b=entries[rel]
-    f=cr.joinpath(*rel.split("/"));f.parent.mkdir(parents=True,exist_ok=True);f=f.resolve();pm[f]=rel
-    try:
-     analysis_bytes=normalize_cpp_bytes(b)
-     parsed=parse(f,analysis_bytes.decode("utf-8","replace"))
-    except Exception:
-     failures.append({"path":rel,"stage":"dispatch-parse","code":"dispatch-parse-failure","line":1,"column":0});continue
-    else:
-     f.write_bytes(analysis_bytes)
-     try:problem=normalized_tree_problem(parsed,analysis_bytes)
-     except Exception:
-      failures.append({"path":rel,"stage":"dispatch-parse","code":"normalized-tree-unavailable","line":1,"column":0});continue
-     if problem is not None:
-      failures.append({"path":rel,**problem});continue
-     try:walked=file_walks(rel,parsed,b)
-     except Exception:
-      failures.append({"path":rel,"stage":"dispatch-parse","code":"normalized-tree-unavailable","line":1,"column":0});continue
-    files.append(f)
-    sloc[rel]=set(parsed.module.sloc_lines);walks[rel]=walked
-    try:signatures[rel]=typed_signatures(parsed)
-    except Exception:failures.append({"path":rel,"stage":"signature-extraction","code":"signature-extraction-failure","line":1,"column":0})
-   with contextlib.redirect_stdout(sys.stderr):result=pipe.analyze_files(tuple(sorted(files)),include_all=True,disable_sg=True)
+  pm={}; parsed_files=[]; sloc={}; walks={}; signatures={}; failures=[]
+  for rel in sorted(entries):
+   entry_ident,b=entries[rel]
+   cache_key=(rel,entry_ident["sha256"])
+   cached=None if file_cache is None else file_cache.get(cache_key)
+   if cached is not None:
+    if "failure" in cached:failures.append(cached["failure"]);continue
+    parsed=cached["parsed"];pm[parsed.file]=rel;parsed_files.append(parsed)
+    sloc[rel]=cached["sloc"];walks[rel]=cached["walked"]
+    if cached["sig_failed"]:failures.append({"path":rel,"stage":"signature-extraction","code":"signature-extraction-failure","line":1,"column":0})
+    else:signatures[rel]=cached["sigs"]
+    continue
+   virtual_path=Path("capture",*rel.split("/"))
+   try:
+    analysis_bytes,raw_kinds=normalize_cpp_bytes_with_kinds(b)
+    parsed=dispatch_parse(virtual_path,analysis_bytes.decode("utf-8","replace"),extension_languages=mapping)
+   except Exception:
+    failure={"path":rel,"stage":"dispatch-parse","code":"dispatch-parse-failure","line":1,"column":0};failures.append(failure)
+    if file_cache is not None:file_cache[cache_key]={"failure":failure}
+    continue
+   try:problem=normalized_tree_problem(parsed,analysis_bytes)
+   except Exception:
+    failure={"path":rel,"stage":"dispatch-parse","code":"normalized-tree-unavailable","line":1,"column":0};failures.append(failure)
+    if file_cache is not None:file_cache[cache_key]={"failure":failure}
+    continue
+   if problem is not None:
+    failure={"path":rel,**problem};failures.append(failure)
+    if file_cache is not None:file_cache[cache_key]={"failure":failure}
+    continue
+   try:walked,func_defs,source_bytes=file_walks(rel,parsed,b,raw_kinds)
+   except Exception:
+    failure={"path":rel,"stage":"dispatch-parse","code":"normalized-tree-unavailable","line":1,"column":0};failures.append(failure)
+    if file_cache is not None:file_cache[cache_key]={"failure":failure}
+    continue
+   sloc_set=set(parsed.module.sloc_lines);pm[virtual_path]=rel;parsed_files.append(parsed);sloc[rel]=sloc_set;walks[rel]=walked
+   sig_failed=False;sigs={}
+   try:sigs=typed_signatures(func_defs,source_bytes);signatures[rel]=sigs
+   except Exception:sig_failed=True;failures.append({"path":rel,"stage":"signature-extraction","code":"signature-extraction-failure","line":1,"column":0})
+   if file_cache is not None:file_cache[cache_key]={"parsed":parsed,"sloc":sloc_set,"walked":walked,"sigs":sigs,"sig_failed":sig_failed}
+  parsed_tuple=tuple(parsed_files)
+  modules=_with_unique_generic_function_names(tuple(parsed.module for parsed in parsed_tuple))
+  symbols_by_qname={symbol.qualified_name:symbol for module in modules for symbol in module.symbols}
+  all_functions=(symbol for symbol in symbols_by_qname.values() if symbol.kind in {SymbolKind.FUNCTION,SymbolKind.METHOD})
+  clones=detect_clones(parsed_tuple)
  except Exception as e:
   fail(f"analyzer failed: {e}")
- finally:
-  pipe.dispatch_parse_source_file=original
- funcs=[]
- for f in result.flags.findings.all_functions:
-  p=pm.get(f.file.resolve())
-  if p:funcs.append({"path":p,"owner":identity_owner(p,f.owner_qualified_name),"name":f.name,"signature":signatures.get(p,{}).get((f.start_line,f.name)),"startLine":f.start_line,"endLine":f.end_line,"sloc":f.sloc,"cc":f.cyc_complexity,"mass":f.cyc_complexity*math.sqrt(f.sloc)})
+ funcs=[]; cog_mass_by_path=defaultdict(float)
+ for f in all_functions:
+  p=pm.get(f.file)
+  if p:
+   funcs.append({"path":p,"owner":identity_owner(p,f.owner_qualified_name),"name":f.name,"signature":signatures.get(p,{}).get((f.start_line,f.name)),"startLine":f.start_line,"endLine":f.end_line,"sloc":f.sloc,"cc":f.cyc_complexity,"mass":f.cyc_complexity*math.sqrt(f.sloc),"cog":f.cog_complexity,"cogMass":f.cog_mass()})
+   if f.is_high_cog():cog_mass_by_path[p]+=f.cog_mass()
  funcs.sort(key=lambda x:(x["path"],x["startLine"],x["name"]))
  inst=[];seen=set()
- for c in result.flags.findings.clones:
-  p=pm.get(c.file.resolve());k=(c.group_hash,p,c.start_line,c.end_line)
+ for c in clones:
+  p=pm.get(c.file);k=(c.group_hash,p,c.start_line,c.end_line)
   if not p or k in seen:continue
   seen.add(k); norm=entries[p][1].replace(b"\r\n",b"\n").replace(b"\r",b"\n");span=b"".join(norm.splitlines(keepends=True)[c.start_line-1:c.end_line])
   inst.append({"groupHash":c.group_hash,"path":p,"startLine":c.start_line,"endLine":c.end_line,"sloc":sum(i in sloc.get(p,set()) for i in range(c.start_line,c.end_line+1)),"sourceSha256":digest(span),"occurrenceOrdinal":0})
  inst.sort(key=lambda x:(x["groupHash"],x["path"],x["startLine"],x["endLine"])); ordinal=defaultdict(int)
  for x in inst:x["occurrenceOrdinal"],ordinal[x["groupHash"]]=ordinal[x["groupHash"]],ordinal[x["groupHash"]]+1
- lines=((x["path"],i) for x in inst for i in range(x["startLine"],x["endLine"]+1)); cm=metrics(funcs,lines,sloc,walks.values())
- files=[{"path":p,"area":area(p),"metrics":metrics((x for x in funcs if x["path"]==p),((x["path"],i) for x in inst if x["path"]==p for i in range(x["startLine"],x["endLine"]+1)),{p:sloc[p]},(walks[p],))} for p in sorted(sloc)]
+ lines=((x["path"],i) for x in inst for i in range(x["startLine"],x["endLine"]+1)); cm=metrics(funcs,lines,sloc,walks.values(),sum(cog_mass_by_path[p] for p in sorted(sloc)))
+ files=[{"path":p,"area":area(p),"metrics":metrics((x for x in funcs if x["path"]==p),((x["path"],i) for x in inst if x["path"]==p for i in range(x["startLine"],x["endLine"]+1)),{p:sloc[p]},(walks[p],),cog_mass_by_path[p])} for p in sorted(sloc)]
  areas=area_rows(files);out=outlier_buckets(files,areas,cm)
  groups=[{"groupHash":g,"instances":[x for x in inst if x["groupHash"]==g]} for g in sorted(ordinal)]
  references=Counter();virtual=set()
  for x in walks.values():references.update(x["references"]);virtual|=x["virtual"]
- pointers={"longLowComplexityFunctions":[x for x in funcs if x["endLine"]-x["startLine"]+1>100 and x["cc"]<=10],"deepNestingFunctions":ordered(y for x in walks.values() for y in x["deep"]),"sameNameForwarderFunctions":ordered(y for x in walks.values() for y in x["forwarders"]),"uncalledFunctions":ordered(y for x in walks.values() for y in x["candidates"] if references[y["name"]]==0 and y["name"] not in virtual)}
- return {"corpusManifest":[entries[p][0] for p in sorted(entries)],"corpusCounts":{"supported":len(entries),"parsed":len(sloc),"omitted":len(entries)-len(sloc)},"skips":[{"path":p,"code":"upstream-omitted"} for p in sorted(set(entries)-set(sloc))],"corpusMetrics":cm,"files":files,"areas":areas,"outliers":out,"cloneGroups":groups,"highComplexityFunctions":[x for x in funcs if x["cc"]>10],**pointers,"_functions":funcs,"_parsed":set(sloc),"_instances":inst,"_failures":failures}
+ pointers={"longLowComplexityFunctions":[x for x in funcs if x["endLine"]-x["startLine"]+1>100 and x["cc"]<=10],"deepNestingFunctions":ordered(y for x in walks.values() for y in x["deep"]),"sameNameForwarderFunctions":ordered(y for x in walks.values() for y in x["forwarders"]),"uncalledFunctions":ordered(y for x in walks.values() for y in x["candidates"] if references[y["name"]]==0 and y["name"] not in virtual),"highParamCountFunctions":ordered(y for x in walks.values() for y in x["highParams"])}
+ return {"corpusManifest":[entries[p][0] for p in sorted(entries)],"corpusCounts":{"supported":len(entries),"parsed":len(sloc),"omitted":len(entries)-len(sloc)},"skips":[{"path":p,"code":"upstream-omitted"} for p in sorted(set(entries)-set(sloc))],"corpusMetrics":cm,"files":files,"areas":areas,"outliers":out,"cloneGroups":groups,"highComplexityFunctions":[x for x in funcs if x["cc"]>10 or x["cog"]>10],**pointers,"_functions":funcs,"_parsed":set(sloc),"_instances":inst,"_failures":failures}
 def restrict(v:dict[str,Any],paths:set[str])->dict[str,Any]:
  fs=[x for x in v["files"] if x["path"] in paths]; return {"targetManifest":[x for x in v["corpusManifest"] if x["path"] in paths],"targetCounts":{"supported":len(paths),"parsed":len(v["_parsed"]&paths),"omitted":len(paths-v["_parsed"])},"targetMetrics":aggregate(fs),"targetOutliers":outlier_buckets(fs,area_rows(fs),v["corpusMetrics"]),"_failures":[x for x in v["_failures"] if x["path"] in paths]}
 def capture_view(corpus:dict[str,Any],target:dict[str,Any])->dict[str,Any]:
  return {"corpusManifest":corpus["corpusManifest"],"targetManifest":target["targetManifest"],"corpusCounts":corpus["corpusCounts"],"targetCounts":target["targetCounts"],"skips":corpus["skips"],"corpusMetrics":corpus["corpusMetrics"],"targetMetrics":target["targetMetrics"],"files":corpus["files"],"areas":corpus["areas"],"outliers":corpus["outliers"],"targetOutliers":target["targetOutliers"],"cloneGroups":corpus["cloneGroups"],"highComplexityFunctions":corpus["highComplexityFunctions"],**{k:corpus[k] for k in POINTER_LISTS},"_functions":corpus["_functions"],"_parsed":corpus["_parsed"],"_instances":corpus["_instances"],"_targetFailures":target["_failures"]}
 def deltas(b:dict[str,Any],c:dict[str,Any],reasons:list[str])->dict[str,Any]:
  out={}
- for n in ("verbosity","excessDecisions","commentDensity","sameNameForwarders"):
+ for n in ("verbosity","excessDecisions","commentDensity","sameNameForwarders","highCogMass"):
   x,y=b[n],c[n]; rs=set(reasons)
   if not x["applicable"]:rs.add("baseline-inapplicable")
   if not y["applicable"]:rs.add("current-inapplicable")
@@ -434,7 +485,7 @@ def build(q:dict[str,Any])->dict[str,Any]:
  root=Path(q["repositoryRoot"]);cap=Path(q["captureRoot"])
  if not root.is_absolute() or not cap.is_absolute() or not cap.is_dir():fail("invalid capture root")
  check_components(root,cap,False)
- if not isinstance(q["tool"],dict) or set(q["tool"])!={"adapterVersion","lockSha256","python","disableSg"} or q["tool"]["adapterVersion"]!="8":fail("invalid tool identity")
+ if not isinstance(q["tool"],dict) or set(q["tool"])!={"adapterVersion","lockSha256","python","disableSg"} or q["tool"]["adapterVersion"]!="10":fail("invalid tool identity")
  if not isinstance(q["tool"]["python"],dict) or set(q["tool"]["python"])!={"implementation","version","architecture","executableSha256"}:fail("invalid python identity")
  analyzer_source=validate_analyzer_source(root,q["analyzerSource"])
  # A commit Snapshot reads that commit's blobs, so the working tree is never consulted.
@@ -450,7 +501,7 @@ def build(q:dict[str,Any])->dict[str,Any]:
     check_components(root,p,False)
     if not p.is_dir() or p.is_symlink() or getattr(p.lstat(),"st_file_attributes",0)&0x400:fail("directory target must exist and be ordinary")
    prefix=target+"/";paths={x for x in before if x.startswith(prefix) and (q["scope"]=="Recursive" or "/" not in x[len(prefix):])}
-  cv=capture(before,cap,analyzer_source);cur=capture_view(cv,restrict(cv,paths));base=None;comparison=None;select={"kind":"snapshot","scope":q["scope"],"target":target,"paths":sorted(paths)}
+  cv=capture(before,analyzer_source);cur=capture_view(cv,restrict(cv,paths));base=None;comparison=None;select={"kind":"snapshot","scope":q["scope"],"target":target,"paths":sorted(paths)}
  elif q["mode"]=="Compare":
   br=baseline(root,q["baseline"])
   if not isinstance(q["privateProjects"],list) or any(not isinstance(p,str) for p in q["privateProjects"]):fail("invalid privateProjects")
@@ -462,7 +513,8 @@ def build(q:dict[str,Any])->dict[str,Any]:
    before|=project_prefixed(prefix,current(proj_root))
   pairs=derive_pairs(targets(Path(q["targets"])),br,before,cap)
   bt={pair["baseline"]["path"] for pair in pairs if pair["baseline"] is not None};ct={pair["current"]["path"] for pair in pairs if pair["current"] is not None}
-  bv=capture(br,cap,analyzer_source);cv_c=capture(before,cap,analyzer_source);base=capture_view(bv,restrict(bv,bt));cur=capture_view(cv_c,restrict(cv_c,ct))
+  file_cache:dict[tuple[str,str],dict[str,Any]]={}
+  bv=capture(br,analyzer_source,file_cache);cv_c=capture(before,analyzer_source,file_cache);base=capture_view(bv,restrict(bv,bt));cur=capture_view(cv_c,restrict(cv_c,ct))
   failures=[]
   for side,view in (("baseline",base),("current",cur)):
    failures.extend({"side":side,"path":failure["path"],"stage":failure["stage"],"code":failure["code"],"line":failure["line"],"column":failure["column"]} for failure in view["_targetFailures"])

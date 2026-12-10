@@ -17,7 +17,15 @@ particles. The collection is client-only visual state (`../../AGENTS.md`
 - Tuning values are game content: the engine reads the game's tuning wrapper
   globals directly and stores their addresses in controller scale arrays. These
   reads and controller registrations are client-only; the server never reads the
-  wrappers.
+  wrappers. Flipbook tuning wrappers live in
+  `Engine/Source/Ui/ExplosionWrappersBase.h` (`engine::`) instead so
+  `GlobalUniforms.cpp` (compiled by every client program, including ModelViewer)
+  publishes them live into `GlobalLayout` each frame and games share one
+  definition.
+- Primary explosions spawn one GPU flipbook particle via
+  `ParticleManager::SpawnFlipbook` for the visible fireball; primary and
+  secondary explosion point lights keep zero visible area and intensity so they
+  emit lighting deposits only without a static visible sprite.
 - Trail duration tuning scales both travel distance and elapsed trail time so
   head speed remains constant. Cleanup intentionally uses unmultiplied trail
   time, keeping child removal aligned with parent destruction.

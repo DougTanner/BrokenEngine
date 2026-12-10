@@ -255,9 +255,12 @@ function Ensure-WindowCaptureType {
 		Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
+using System.Text;
 
 public static class GaeaWindowNative
 {
+	private const int SW_RESTORE = 9;
+
 	[StructLayout(LayoutKind.Sequential)]
 	public struct RECT
 	{
@@ -276,6 +279,21 @@ public static class GaeaWindowNative
 	[DllImport("user32.dll")]
 	public static extern bool IsWindowVisible(IntPtr hWnd);
 
+	[DllImport("user32.dll")]
+	public static extern bool IsIconic(IntPtr hWnd);
+
+	[DllImport("user32.dll")]
+	public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+	[DllImport("user32.dll")]
+	public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+	private static extern int GetWindowTextLength(IntPtr hWnd);
+
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+	private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
 	private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
 
 	[DllImport("user32.dll")]
@@ -284,19 +302,50 @@ public static class GaeaWindowNative
 	[DllImport("user32.dll")]
 	private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
-	public static IntPtr FindLargestVisibleWindow(int processId, out int bestWidth, out int bestHeight)
+	public static string GetWindowTitle(IntPtr hWnd)
+	{
+		if (hWnd == IntPtr.Zero) return string.Empty;
+		int len = GetWindowTextLength(hWnd);
+		if (len <= 0) return string.Empty;
+		var sb = new StringBuilder(len + 1);
+		int copied = GetWindowText(hWnd, sb, sb.Capacity);
+		return copied > 0 ? sb.ToString(0, copied) : string.Empty;
+	}
+
+	public static bool IsSplashTitle(string title)
+	{
+		if (string.IsNullOrEmpty(title)) return false;
+		return title.IndexOf("Please wait", StringComparison.OrdinalIgnoreCase) >= 0;
+	}
+
+	public static void BringToForeground(IntPtr hWnd)
+	{
+		if (hWnd == IntPtr.Zero) return;
+		if (IsIconic(hWnd))
+		{
+			ShowWindow(hWnd, SW_RESTORE);
+		}
+		SetForegroundWindow(hWnd);
+	}
+
+	public static IntPtr FindLargestVisibleWindow(int processId, out int bestWidth, out int bestHeight, out string bestTitle)
 	{
 		IntPtr bestHwnd = IntPtr.Zero;
 		long bestArea = 0;
 		bestWidth = 0;
 		bestHeight = 0;
+		bestTitle = string.Empty;
 		int outW = 0;
 		int outH = 0;
+		string outTitle = string.Empty;
 		EnumWindows((hWnd, lParam) =>
 		{
 			uint pid;
 			GetWindowThreadProcessId(hWnd, out pid);
 			if ((int)pid != processId || !IsWindowVisible(hWnd))
+				return true;
+			string title = GetWindowTitle(hWnd);
+			if (IsSplashTitle(title))
 				return true;
 			RECT r;
 			if (!GetWindowRect(hWnd, out r))
@@ -310,11 +359,13 @@ public static class GaeaWindowNative
 				bestHwnd = hWnd;
 				outW = w;
 				outH = h;
+				outTitle = title;
 			}
 			return true;
 		}, IntPtr.Zero);
 		bestWidth = outW;
 		bestHeight = outH;
+		bestTitle = outTitle;
 		return bestHwnd;
 	}
 }
@@ -322,20 +373,112 @@ public static class GaeaWindowNative
 	}
 }
 
-function Save-WindowScreenshot([IntPtr] $Hwnd, [string] $OutputPath) {
+function Test-BitmapContent([System.Drawing.Bitmap] $Bitmap) {
+	$width = $Bitmap.Width
+	$height = $Bitmap.Height
+	$gridN = 16
+	$insetX = [Math]::Min([int]($width / 4), [Math]::Max(8, [int]($width * 0.08)))
+	$insetY = [Math]::Min([int]($height / 4), [Math]::Max(8, [int]($height * 0.08)))
+	$minX = [Math]::Min($width - 1, [Math]::Max(0, $insetX))
+	$maxX = [Math]::Max($minX, $width - 1 - $insetX)
+	$minY = [Math]::Min($height - 1, [Math]::Max(0, $insetY))
+	$maxY = [Math]::Max($minY, $height - 1 - $insetY)
+
+	$sampleCount = $gridN * $gridN
+	$signature = New-Object byte[] $sampleCount
+	$nonBlack = 0
+	$minR = 255; $maxR = 0
+	$minG = 255; $maxG = 0
+	$minB = 255; $maxB = 0
+	$lumSum = 0.0
+	$lumSqSum = 0.0
+	$idx = 0
+
+	for ($gy = 0; $gy -lt $gridN; $gy++) {
+		$y = if ($gridN -gt 1) { $minY + [int][Math]::Round((($maxY - $minY) * $gy) / ($gridN - 1.0)) } else { $minY }
+		for ($gx = 0; $gx -lt $gridN; $gx++) {
+			$x = if ($gridN -gt 1) { $minX + [int][Math]::Round((($maxX - $minX) * $gx) / ($gridN - 1.0)) } else { $minX }
+			$px = $Bitmap.GetPixel($x, $y)
+			$r = [int]$px.R
+			$g = [int]$px.G
+			$b = [int]$px.B
+			if ($r -gt 8 -or $g -gt 8 -or $b -gt 8) { $nonBlack++ }
+			if ($r -lt $minR) { $minR = $r }; if ($r -gt $maxR) { $maxR = $r }
+			if ($g -lt $minG) { $minG = $g }; if ($g -gt $maxG) { $maxG = $g }
+			if ($b -lt $minB) { $minB = $b }; if ($b -gt $maxB) { $maxB = $b }
+			$lum = (0.299 * $r) + (0.587 * $g) + (0.114 * $b)
+			$lumSum += $lum
+			$lumSqSum += ($lum * $lum)
+			# Quantize to 3-3-2 RGB so minor dithering does not defeat frame stability.
+			$signature[$idx] = [byte](($r -band 0xE0) -bor (($g -band 0xE0) -shr 3) -bor ($b -shr 6))
+			$idx++
+		}
+	}
+
+	$lumMean = $lumSum / $sampleCount
+	$lumVariance = ($lumSqSum / $sampleCount) - ($lumMean * $lumMean)
+	$isNearBlack = ($nonBlack -lt 8)
+	$isUniform = ((($maxR - $minR) -le 12 -and ($maxG - $minG) -le 12 -and ($maxB - $minB) -le 12) -or ($lumVariance -lt 16.0))
+	return [pscustomobject]@{
+		IsBlank = ($isNearBlack -or $isUniform)
+		Signature = $signature
+	}
+}
+
+function Test-FrameSignatureMatch([byte[]] $Left, [byte[]] $Right) {
+	if ($null -eq $Left -or $null -eq $Right -or $Left.Length -ne $Right.Length) { return $false }
+	$diffCount = 0
+	for ($i = 0; $i -lt $Left.Length; $i++) {
+		if ($Left[$i] -ne $Right[$i]) {
+			$diffCount++
+			if ($diffCount -gt 2) { return $false }
+		}
+	}
+	return $true
+}
+
+function Convert-BitmapToPngBytes([System.Drawing.Bitmap] $Bitmap) {
+	$ms = [IO.MemoryStream]::new()
+	try {
+		$Bitmap.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+		return $ms.ToArray()
+	}
+	finally {
+		$ms.Dispose()
+	}
+}
+
+function Wait-Bounded([System.Diagnostics.Process] $Proc, [DateTime] $Deadline, [int] $Milliseconds) {
+	$remainingMs = [int][Math]::Floor(($Deadline - [DateTime]::UtcNow).TotalMilliseconds)
+	$sleepMs = [Math]::Min($Milliseconds, $remainingMs)
+	if ($sleepMs -le 0) { return }
+	[void] $Proc.WaitForExit($sleepMs)
+}
+
+function Save-WindowScreenshot([IntPtr] $Hwnd, [DateTime] $Deadline, [System.Diagnostics.Process] $Proc) {
+	$empty = [pscustomobject]@{
+		Captured = $false
+		IsBlank = $true
+		Method = 'None'
+		Width = 0
+		Height = 0
+		Signature = $null
+		PngBytes = $null
+	}
 	if ($Hwnd -eq [IntPtr]::Zero -or -not [GaeaWindowNative]::IsWindowVisible($Hwnd)) {
-		return [pscustomobject]@{ Captured = $false; Width = 0; Height = 0 }
+		return $empty
 	}
 	$rect = New-Object GaeaWindowNative+RECT
 	if (-not [GaeaWindowNative]::GetWindowRect($Hwnd, [ref]$rect)) {
-		return [pscustomobject]@{ Captured = $false; Width = 0; Height = 0 }
+		return $empty
 	}
 	$width = $rect.Right - $rect.Left
 	$height = $rect.Bottom - $rect.Top
 	if ($width -le 0 -or $height -le 0) {
-		return [pscustomobject]@{ Captured = $false; Width = 0; Height = 0 }
+		return $empty
 	}
 
+	# Attempt PrintWindow first so occluded windows do not steal focus unnecessarily.
 	$bmp = [System.Drawing.Bitmap]::new($width, $height)
 	try {
 		$g = [System.Drawing.Graphics]::FromImage($bmp)
@@ -343,21 +486,80 @@ function Save-WindowScreenshot([IntPtr] $Hwnd, [string] $OutputPath) {
 			$hdc = $g.GetHdc()
 			try {
 				# PW_RENDERFULLCONTENT = 2 captures hardware-accelerated WPF/DX windows.
-				$captured = [GaeaWindowNative]::PrintWindow($Hwnd, $hdc, 2)
+				$pwOk = [GaeaWindowNative]::PrintWindow($Hwnd, $hdc, 2)
 			}
 			finally {
 				$g.ReleaseHdc($hdc)
-			}
-			if (-not $captured) {
-				$g.CopyFromScreen($rect.Left, $rect.Top, 0, 0, [System.Drawing.Size]::new($width, $height))
-				$captured = $true
 			}
 		}
 		finally {
 			$g.Dispose()
 		}
-		$bmp.Save($OutputPath, [System.Drawing.Imaging.ImageFormat]::Png)
-		return [pscustomobject]@{ Captured = $captured; Width = $width; Height = $height }
+		if ($pwOk) {
+			$sample = Test-BitmapContent $bmp
+			if (-not $sample.IsBlank) {
+				$pngBytes = Convert-BitmapToPngBytes $bmp
+				return [pscustomobject]@{
+					Captured = $true
+					IsBlank = $false
+					Method = 'PrintWindow'
+					Width = $width
+					Height = $height
+					Signature = $sample.Signature
+					PngBytes = $pngBytes
+				}
+			}
+		}
+	}
+	finally {
+		$bmp.Dispose()
+	}
+
+	# PrintWindow failed or produced a blank frame; restore and capture from screen.
+	if ($Proc.HasExited) { return $empty }
+	if ([DateTime]::UtcNow -ge $Deadline) { return $empty }
+	[GaeaWindowNative]::BringToForeground($Hwnd)
+	Wait-Bounded $Proc $Deadline 250
+	if ($Proc.HasExited) { return $empty }
+	if (-not [GaeaWindowNative]::IsWindowVisible($Hwnd)) { return $empty }
+
+	$rect = New-Object GaeaWindowNative+RECT
+	if (-not [GaeaWindowNative]::GetWindowRect($Hwnd, [ref]$rect)) { return $empty }
+	$width = $rect.Right - $rect.Left
+	$height = $rect.Bottom - $rect.Top
+	if ($width -le 0 -or $height -le 0) { return $empty }
+
+	$bmp = [System.Drawing.Bitmap]::new($width, $height)
+	try {
+		$g = [System.Drawing.Graphics]::FromImage($bmp)
+		try {
+			$g.CopyFromScreen($rect.Left, $rect.Top, 0, 0, [System.Drawing.Size]::new($width, $height))
+		}
+		finally {
+			$g.Dispose()
+		}
+		$sample = Test-BitmapContent $bmp
+		if (-not $sample.IsBlank) {
+			$pngBytes = Convert-BitmapToPngBytes $bmp
+			return [pscustomobject]@{
+				Captured = $true
+				IsBlank = $false
+				Method = 'CopyFromScreen'
+				Width = $width
+				Height = $height
+				Signature = $sample.Signature
+				PngBytes = $pngBytes
+			}
+		}
+		return [pscustomobject]@{
+			Captured = $false
+			IsBlank = $true
+			Method = 'CopyFromScreen'
+			Width = $width
+			Height = $height
+			Signature = $null
+			PngBytes = $null
+		}
 	}
 	finally {
 		$bmp.Dispose()
@@ -646,40 +848,105 @@ try {
 			$hwnd = [IntPtr]::Zero
 			$winW = 0
 			$winH = 0
+			$winTitle = ''
+			$terrainLeaf = [IO.Path]::GetFileName($resolvedTerrain)
+			$terrainLoadPattern = "Loading Baked Cache|Opening\s+.*$([regex]::Escape($terrainLeaf))"
+			$windowReadyAt = $null
+			$logWaitCapAt = $null
+			$phase1Ready = $false
+
+			# Phase 1: wait for a non-splash main window and terrain-load log milestone.
 			while ([DateTime]::UtcNow -lt $deadline) {
 				if ($proc.HasExited) { break }
 				$proc.Refresh()
-				$mainWindowTitle = $proc.MainWindowTitle
-				$candidateHwnd = [GaeaWindowNative]::FindLargestVisibleWindow($proc.Id, [ref]$winW, [ref]$winH)
-				if ($candidateHwnd -ne [IntPtr]::Zero) {
+				$candidateHwnd = [GaeaWindowNative]::FindLargestVisibleWindow($proc.Id, [ref]$winW, [ref]$winH, [ref]$winTitle)
+				if ($candidateHwnd -ne [IntPtr]::Zero -and $winW -ge 400 -and $winH -ge 300) {
 					$hwnd = $candidateHwnd
-					if ($winW -ge 400 -and $winH -ge 300) {
+					$mainWindowTitle = if (-not [string]::IsNullOrWhiteSpace($winTitle)) { $winTitle } else { $proc.MainWindowTitle }
+					if ($null -eq $windowReadyAt) {
+						$windowReadyAt = [DateTime]::UtcNow
+						$remainingSec = [Math]::Max(0.0, ($deadline - $windowReadyAt).TotalSeconds)
+						$logWaitCapAt = $windowReadyAt.AddSeconds([Math]::Min(15.0, $remainingSec * 0.5))
+					}
+					$liveLogPath = Find-PostLaunchLog $logRoot $beforeLogs $false
+					$liveLogTail = Read-LogTail $liveLogPath
+					if (($liveLogTail -imatch $terrainLoadPattern) -or ([DateTime]::UtcNow -ge $logWaitCapAt)) {
+						$phase1Ready = $true
 						break
 					}
 				}
-				elseif ($proc.MainWindowHandle -ne [IntPtr]::Zero) {
-					$hwnd = $proc.MainWindowHandle
+				else {
+					$mainWindowTitle = $proc.MainWindowTitle
 				}
-				Start-Sleep -Milliseconds 500
+				Wait-Bounded $proc $deadline 500
 			}
 
-			if ($hwnd -ne [IntPtr]::Zero -and -not $proc.HasExited) {
-				# Allow brief render settle before capturing, bounded by remaining timeout.
-				$remainingMs = [int][Math]::Max(0, ($deadline - [DateTime]::UtcNow).TotalMilliseconds)
-				$settleMs = [Math]::Min(5000, $remainingMs)
-				if ($settleMs -gt 0) { Start-Sleep -Milliseconds $settleMs }
-				if (-not $proc.HasExited) {
+			# Phase 2: allow cook start, then wait for CPU quiescence and 2 consecutive stable non-blank frames.
+			if ($phase1Ready -and -not $proc.HasExited -and [DateTime]::UtcNow -lt $deadline) {
+				Wait-Bounded $proc $deadline 2000
+				if (-not $proc.HasExited -and [DateTime]::UtcNow -lt $deadline) {
 					$proc.Refresh()
-					$mainWindowTitle = $proc.MainWindowTitle
-					$refreshedHwnd = [GaeaWindowNative]::FindLargestVisibleWindow($proc.Id, [ref]$winW, [ref]$winH)
-					if ($refreshedHwnd -ne [IntPtr]::Zero) { $hwnd = $refreshedHwnd }
-					$shot = Save-WindowScreenshot $hwnd $screenshotPath
-					$captured = $shot.Captured
-					$captureWidth = $shot.Width
-					$captureHeight = $shot.Height
+					$prevCpuSec = $null
+					try {
+						$prevCpuSec = $proc.TotalProcessorTime.TotalSeconds
+					}
+					catch [InvalidOperationException] {
+						if ($proc.HasExited) { $prevCpuSec = $null } else { throw }
+					}
+					$prevSampleAt = [DateTime]::UtcNow
+					$prevSignature = $null
+
+					while ($null -ne $prevCpuSec -and [DateTime]::UtcNow -lt $deadline) {
+						Wait-Bounded $proc $deadline 1000
+						if ($proc.HasExited -or [DateTime]::UtcNow -ge $deadline) { break }
+						$proc.Refresh()
+						$currCpuSec = $null
+						try {
+							$currCpuSec = $proc.TotalProcessorTime.TotalSeconds
+						}
+						catch [InvalidOperationException] {
+							if ($proc.HasExited) { break } else { throw }
+						}
+						$now = [DateTime]::UtcNow
+						$elapsedSec = [Math]::Max(0.1, ($now - $prevSampleAt).TotalSeconds)
+						$cpuDeltaPerSec = ($currCpuSec - $prevCpuSec) / $elapsedSec
+						$prevCpuSec = $currCpuSec
+						$prevSampleAt = $now
+
+						$refreshedHwnd = [GaeaWindowNative]::FindLargestVisibleWindow($proc.Id, [ref]$winW, [ref]$winH, [ref]$winTitle)
+						if ($refreshedHwnd -eq [IntPtr]::Zero -or $winW -lt 400 -or $winH -lt 300) {
+							$prevSignature = $null
+							continue
+						}
+						$hwnd = $refreshedHwnd
+						if (-not [string]::IsNullOrWhiteSpace($winTitle)) { $mainWindowTitle = $winTitle }
+
+						# Multi-core terrain cooking exceeds 1 CPU-sec/sec; Gaea 3's idle 3D viewport loop sits around 0.3-0.5.
+						if ($cpuDeltaPerSec -ge 0.85) {
+							$prevSignature = $null
+							continue
+						}
+
+						$shot = Save-WindowScreenshot -Hwnd $hwnd -Deadline $deadline -Proc $proc
+						if ($proc.HasExited) { break }
+						if ($shot.Captured -and -not $shot.IsBlank) {
+							if ($null -ne $prevSignature -and (Test-FrameSignatureMatch $prevSignature $shot.Signature)) {
+								[IO.File]::WriteAllBytes($screenshotPath, $shot.PngBytes)
+								$captured = $true
+								$captureWidth = $shot.Width
+								$captureHeight = $shot.Height
+								break
+							}
+							$prevSignature = $shot.Signature
+						}
+						else {
+							$prevSignature = $null
+						}
+					}
 				}
 			}
-			elseif (-not $proc.HasExited) {
+
+			if (-not $captured -and -not $proc.HasExited -and [DateTime]::UtcNow -ge $deadline) {
 				$timedOut = $true
 			}
 		}

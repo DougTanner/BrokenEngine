@@ -12,6 +12,18 @@ rather than direct collision damage.
   acquires a target: a lost target is dropped and never replaced, and the
   missile flies on unguided along its stored direction until its lifetime ends.
   A missile launched with no target flies unguided the same way.
+- Homing missiles evaluate `HasShipLineOfSight` on `kiFiringClearanceTier` on a
+  tick-and-row stagger (`kiMissileNavigationInterval`) or on arriving within
+  `NavigationClearanceMeters(kiFiringClearanceTier)` horizontally of a cached
+  nonzero `pVecDestinations` waypoint. Line-of-sight and routing test the
+  target's previous-frame origin; clear line of sight stores `XMVectorZero()`
+  and steers at that origin plus `pVecTargetOffsets` rotated by the target's
+  previous-frame heading (`RotateByHeading`), while a blocked path caches
+  `NextRouteWaypoint` using a lazily built `NavRectangleBoard`
+  (`../Ships/AGENTS.md` `## Ship Invariants`). `pVecDestinations` clears on
+  spawn, target loss, falling, and explosion; `pVecTargetOffsets` clears on
+  target loss, falling, explosion, and untargeted or falling spawn; neither
+  crosses cell boundaries.
 - A flying missile — neither falling nor dying — moves vertically from its
   launch height toward the base height (`kfBaseHeightMeters`) at the Battleship
   climb speed, clamping exactly on arrival, while direction and propulsion

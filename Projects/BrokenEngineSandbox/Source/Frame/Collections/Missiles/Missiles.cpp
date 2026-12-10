@@ -189,7 +189,6 @@ void MissilesInterpolate::Register()
 		.pVisibleIntensityWrapper = &gMissileExhaustVisibleIntensity,
 		.pLightingSizeWrapper = &gMissileExhaustLightingArea,
 		.pLightingIntensityWrapper = &gMissileExhaustLightingIntensity,
-		.expandSides = {engine::AreaLightExpandSides::kBottom, engine::AreaLightExpandSides::kLeft, engine::AreaLightExpandSides::kRight},
 	});
 
 	engine::SmokeTrailsInterpolate::RegisterType(siSmokeTrailTypeIndex,
@@ -328,6 +327,7 @@ bool MissilesPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rSpawn
 	common::ValidateVector<false>(rSpawnInformation.vecDirection);
 	common::ValidateVector<false>(rSpawnInformation.vecVelocity);
 	common::ValidateVector<false>(rSpawnInformation.vecStoredDirection);
+	common::ValidateVector<false>(rSpawnInformation.vecTargetOffset);
 
 	engine::GrowPairedCollections(rCurrentInterpolate, rCurrentPostRender, rCurrentInterpolate.Members(), rCurrentPostRender.Members());
 	int64_t iIndex = engine::AddElement(rCurrentInterpolate, rCurrentPostRender);
@@ -362,6 +362,8 @@ bool MissilesPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rSpawn
 		: (flags & kFalling) ? 0.0f : kfMissilePitchMinimum + common::Random<kfMissilePitchRandom>(rFrame.postRender.randomEngine);
 	rCurrentPostRender.pfPitches[iIndex] = fPitch;
 	rCurrentPostRender.pAlignments[iIndex] = rSpawnInformation.alignment;
+	rCurrentPostRender.pVecDestinations[iIndex] = XMVectorZero();
+	rCurrentPostRender.pVecTargetOffsets[iIndex] = (rSpawnInformation.uiTarget.uuid.iValue != 0 && !(flags & kFalling)) ? rSpawnInformation.vecTargetOffset : XMVectorZero();
 
 	// Sync owned objects after Add()
 #if defined(BT_CLIENT)
@@ -381,6 +383,8 @@ void MissilesPostRender::Fall(Frame& __restrict rFrame, int64_t i, std::chrono::
 	// The Update caller clears the registry handle, so a falling missile keeps none.
 	rCurrentPostRender.pFlags[i].Set(kFalling);
 	rCurrentPostRender.pfDeltaRotations[i] = 0.0f;
+	rCurrentPostRender.pVecDestinations[i] = XMVectorZero();
+	rCurrentPostRender.pVecTargetOffsets[i] = XMVectorZero();
 	rCurrentPostRender.pVecVelocities[i] = XMVectorSetZ(rCurrentPostRender.pVecVelocities[i], XMVectorGetZ(rCurrentPostRender.pVecVelocities[i]) - kfMissileGravity * deltaTime.count());
 
 #if defined(BT_CLIENT)
@@ -398,6 +402,8 @@ void MissilesPostRender::Explode([[maybe_unused]] Frame& __restrict rFrame, [[ma
 
 	ASSERT(!(rCurrentPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kDying));
 	rCurrentPostRender.puiRegistryTargets[i] = {};
+	rCurrentPostRender.pVecDestinations[i] = XMVectorZero();
+	rCurrentPostRender.pVecTargetOffsets[i] = XMVectorZero();
 
 #if defined(BT_CLIENT)
 	engine::gpAudioManager->PlayOneShot3d(rFrame, data::kAudioExplosions80401__steveygos93__explosion2wavCrc, rStaticData.coordinate, rCurrentInterpolate.pVecPositions[i], gExplosionVolume.mfCurrent);
@@ -465,6 +471,8 @@ bool MissilesPostRender::LogDifferences(const MissilesPostRender& rOther) const
 		bEqual &= common::LogDifference<"pfAccelerations">(i, pfAccelerations[i], rOther.pfAccelerations[i]);
 		bEqual &= common::LogDifference<"pfPitches">(i, pfPitches[i], rOther.pfPitches[i]);
 		bEqual &= common::LogDifference<"pAlignments">(i, pAlignments[i], rOther.pAlignments[i]);
+		bEqual &= common::LogDifference<"pVecDestinations">(i, pVecDestinations[i], rOther.pVecDestinations[i]);
+		bEqual &= common::LogDifference<"pVecTargetOffsets">(i, pVecTargetOffsets[i], rOther.pVecTargetOffsets[i]);
 	}
 
 	return bEqual;

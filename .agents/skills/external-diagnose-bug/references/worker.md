@@ -44,8 +44,16 @@ keys before step 20 and handoff.
       `## Purpose` (step 13).
    4. A differential run: the same input through the old and new build or two
       configurations, diffing the output.
-   5. For a performance regression, return the requirement for main to invoke
-      `/analyze-diagsession` and measure a baseline before diagnosis continues.
+   5. For profiling or OS traces, never run ad-hoc WPR, `xperf`, or ETW
+      captures or whole-trace readers during diagnosis; instead:
+      - for CPU profiling or a performance regression, return the requirement
+        for main to invoke `/analyze-diagsession` and measure a baseline before
+        diagnosis continues;
+      - for a GPU or frame-pacing ETW stall, return the requirement for main to
+        invoke `/analyze-gpu-stall`;
+      - for any other OS trace need, return a `BLOCKED` handoff requesting a
+        user capture (step 5; on a diagnosis row, follow the opening step 2/5
+        blocker procedure).
 
    Done when the command's source is chosen from this list.
 3. Tighten whatever signal you get: assert on the specific symptom, cut

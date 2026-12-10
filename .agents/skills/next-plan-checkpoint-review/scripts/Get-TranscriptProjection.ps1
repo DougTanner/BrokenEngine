@@ -10,7 +10,7 @@
 #   with or without a leading `/`, or a path ending in either `SKILL.md` form below) the skill of a non-exempt public
 #   subagent `SKILL.md` read in the same checkpoint span that brief paths did not already match; `<line>` is the
 #   delegation record's line and `<read line>` the reading record's line. A delegation record is a `tool_use` or
-#   `PLANNER_RESPONSE` tool call whose string input field starts with a `Role:` line and carries a `Governing paths:`
+#   `PLANNER_RESPONSE` tool call whose string input field carries a `Role:` line and carries a `Governing paths:`
 #   line; `Governing paths:` and `Scope:` values (including continuation lines up to the next column-0 1-3 word
 #   key-colon header) are the brief paths, compared case- and separator-insensitively against the read path (resolving
 #   relative paths against the transcript's recorded worktree root when available). Two exemptions suppress `match`
@@ -39,8 +39,8 @@
 #   Eligible `match` rows are emitted with their original `<line>` and `<read line>` immediately before
 #   `checkpoint-span`, while all ordinary rows stream unchanged and `checkpoint-span` and `context-envelope` formats
 #   stay unchanged.
-# `<line> brief-missing <input field> <field label>` — a delegation-shaped input field fails a brief requirement: its
-#   first non-blank line is not a `Role:` line, or it carries no `Governing paths:` line. The prompt field of an `Agent`
+# `<line> brief-missing <input field> <field label>` — a delegation-shaped input field fails a brief requirement: it
+#   carries no `Role:` line or no `Governing paths:` line. The prompt field of an `Agent`
 #   or `invoke_subagent` call is always delegation-shaped, since a native dispatch carries its brief inline, so a prompt
 #   that only names a brief file yields both rows; any other field is delegation-shaped when at least two
 #   `.agents/references/subagent-reporting.md` `## Task brief` field labels each start a line of it. One row per unmet
@@ -72,8 +72,7 @@
 #   `/next-plan-checkpoint-review` run (`start=0 end=0` for an empty transcript; empty span when `start > end`), plus
 #   the prior checkpoint's completed-handoff line (`exclude`, one record line excluded for friction and isolation) and
 #   delivering `tool_use_id` (`exclude-id`, excluded from context-efficiency `topResults`, falling back to the dispatching
-#   `tool_use_id` for native checkpoints). Recognizes bridged, native (`Agent`/`invoke_subagent`), and trailing desktop
-#   (`Write`/`write_file`) checkpoints.
+#   `tool_use_id` for native checkpoints). Recognizes bridged and native (`Agent`/`invoke_subagent`) checkpoints.
 # `context-envelope <compact single-line JSON>` — emitted once after `checkpoint-span` only when
 #   `-IncludeContextEnvelope` is set (`-Top` 1..25 default 10, `-ThresholdChars` >= 1 default 20000); carries
 #   `broken-engine-context-efficiency/v1` (non-sidechain Claude `user` content-array `tool_result` entries,
@@ -435,8 +434,7 @@ function Get-BriefSkillName([string] $Line) {
 function Test-CheckpointReviewBrief([string] $Text) {
 	if ([string]::IsNullOrWhiteSpace($Text)) { return $false }
 	$lines = $Text -split '\r?\n'
-	$firstText = $lines | Where-Object { $_.Trim() -ne '' } | Select-Object -First 1
-	if ($null -eq $firstText -or -not ($firstText.TrimStart() -like 'Role:*')) { return $false }
+	if (-not ($lines -like 'Role:*')) { return $false }
 	foreach ($line in $lines) {
 		if ((Get-BriefSkillName $line) -ceq 'next-plan-checkpoint-review') { return $true }
 	}
@@ -447,21 +445,6 @@ function Push-CheckpointGroup([hashtable] $State, [hashtable] $Group) {
 	$State.PreviousCheckpoint = $State.CurrentCheckpoint
 	$State.CurrentCheckpoint = $Group
 	$State.Checkpoints.Add($Group)
-}
-
-function Push-PendingDesktopCheckpoint([hashtable] $State) {
-	if ($null -eq $State.PendingPromptWrite) { return }
-	$pending = $State.PendingPromptWrite
-	$State.PendingPromptWrite = $null
-	Push-CheckpointGroup $State @{
-		Kind = 'desktop'
-		FirstLine = $pending.FirstLine
-		FinalDispatchLine = $pending.LastLine
-		FinalToolUseId = $null
-		LaunchOutFile = $null
-		CompletedHandoffLine = $null
-		CompletedHandoffToolUseId = $null
-	}
 }
 
 function Split-ShellCommands([string] $Command, [string] $Shell = 'powershell') {
@@ -1015,26 +998,11 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 	}
 	elseif ($ToolName -ceq 'Write' -or $ToolName -ceq 'write_file') {
 		$pathField = if ($ToolName -ceq 'Write') { 'file_path' } else { 'Path' }
-		$contentField = if ($ToolName -ceq 'Write') { 'content' } else { 'Content' }
 		$writePath = Get-AgentTranscriptField $InputObject $pathField
-		$writeContent = Get-AgentTranscriptField $InputObject $contentField
 		if ($writePath -is [string] -and -not [string]::IsNullOrWhiteSpace($writePath)) {
 			$normPath = ConvertTo-NormalizedPathKey $writePath
 			if (-not [string]::IsNullOrEmpty($normPath)) {
 				$State.LastWriteByPath[$normPath] = $LineNumber
-				if ($writeContent -is [string] -and (Test-CheckpointReviewBrief $writeContent)) {
-					if ($null -ne $State.PendingPromptWrite -and (Test-NormalizedPathMatch $State.PendingPromptWrite.PathKey $normPath)) {
-						$State.PendingPromptWrite.LastLine = $LineNumber
-					}
-					else {
-						Push-PendingDesktopCheckpoint $State
-						$State.PendingPromptWrite = @{
-							FirstLine = $LineNumber
-							LastLine = $LineNumber
-							PathKey = $normPath
-						}
-					}
-				}
 			}
 		}
 	}
@@ -1070,16 +1038,6 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 				}
 				$promptFileKey = ConvertTo-NormalizedPathKey $bridgeCmd.PromptFile
 				$isCheckpointLaunch = $bridgeCmd.Skill -ceq 'next-plan-checkpoint-review'
-				$matchedPendingFirstLine = $null
-				if ($isCheckpointLaunch -and $null -ne $State.PendingPromptWrite) {
-					if (Test-NormalizedPathMatch $State.PendingPromptWrite.PathKey $promptFileKey) {
-						$matchedPendingFirstLine = $State.PendingPromptWrite.FirstLine
-						$State.PendingPromptWrite = $null
-					}
-					else {
-						Push-PendingDesktopCheckpoint $State
-					}
-				}
 				$isCheckpointAttach = $isCheckpointLaunch -and $bridgeCmd.NoRetry -and $null -ne $State.CurrentCheckpoint -and $State.CurrentCheckpoint.Kind -ceq 'bridged'
 				$minPromptWriteLine = 0
 				if ($isCheckpointLaunch) {
@@ -1110,15 +1068,7 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 						$State.CurrentCheckpoint.CompletedHandoffToolUseId = $null
 					}
 					else {
-						$firstLine = if ($null -ne $matchedPendingFirstLine) {
-							$matchedPendingFirstLine
-						}
-						elseif ($null -ne $promptWriteLine) {
-							$promptWriteLine
-						}
-						else {
-							$LineNumber
-						}
+						$firstLine = if ($null -ne $promptWriteLine) { $promptWriteLine } else { $LineNumber }
 						Push-CheckpointGroup $State @{
 							Kind = 'bridged'
 							FirstLine = $firstLine
@@ -1155,8 +1105,7 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 			$isNativeCheckpoint = $true
 		}
 		$fieldLines = $field.Value -split '\r?\n'
-		$firstText = $fieldLines | Where-Object { $_.Trim() -ne '' } | Select-Object -First 1
-		$hasRole = $firstText -like 'Role:*'
+		$hasRole = [bool]($fieldLines -like 'Role:*')
 		$pathLines = [Collections.Generic.List[string]]::new()
 		$inPathBlock = $false
 		$hasGoverningPaths = $false
@@ -1200,7 +1149,6 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 		}
 	})
 	if ($isNativeCheckpoint) {
-		Push-PendingDesktopCheckpoint $State
 		Push-CheckpointGroup $State @{
 			Kind = 'native'
 			FirstLine = $LineNumber
@@ -1239,7 +1187,6 @@ $state = @{
 	SkillBriefs = [Collections.Generic.List[object]]::new()
 	PreviousCheckpoint = $null
 	CurrentCheckpoint = $null
-	PendingPromptWrite = $null
 }
 $totalLines = 0
 $sessionLabel = ''
@@ -1475,7 +1422,6 @@ try {
 		$totalLines = $n
 	}
 
-	Push-PendingDesktopCheckpoint $state
 	$spanCheckpoints = [Collections.Generic.List[object]]::new()
 	for ($i = 0; $i -lt $state.Checkpoints.Count; $i++) {
 		$cp = $state.Checkpoints[$i]

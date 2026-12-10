@@ -13,18 +13,15 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# Measure-Tokens.ps1 exit codes are mapped into this script's own envelope, so a
-# nonzero child exit must not raise before that mapping runs.
-$PSNativeCommandUseErrorActionPreference = $false
-
 $script:RepositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..\..'))
-$script:MeasureTokensScript = Join-Path $script:RepositoryRoot '.agents\scripts\Measure-Tokens.ps1'
-$script:MeasureCodeTokensScript = Join-Path $script:RepositoryRoot '.agents\scripts\Measure-CodeTokens.ps1'
 $script:AgentScriptCommon = Join-Path $script:RepositoryRoot '.agents\scripts\AgentScriptCommon.psm1'
 $script:MaximumOutputBytes = 8192
 $script:MaximumMessageLength = 256
 
 $script:DocumentFileNames = @('AGENTS.md')
+$script:CodeExtensions = [Collections.Generic.HashSet[string]]::new(
+	[string[]]@('.cpp', '.h', '.hpp', '.inl', '.c', '.comp', '.vert', '.frag', '.geom', '.tesc', '.tese', '.glsl'),
+	[StringComparer]::OrdinalIgnoreCase)
 $script:BudgetFloor = 1000
 $script:CodeTokenSlope = 35
 $script:DirectChildDocumentAllowance = 150
@@ -286,44 +283,21 @@ function Get-DirectChildDocumentCount
 	return $count
 }
 
-# Delegates the bt-token-v1 estimate to the existing Measure-Tokens.ps1 rather
-# than reimplementing it. The -Command form is required: under -File a
-# comma-separated list binds to -Path as a single string.
 function Measure-DocumentToken
 {
 	param([string[]] $RelativePath)
 
 	$measured = @{}
-	if ($RelativePath.Count -eq 0)
+	foreach ($path in $RelativePath)
 	{
-		return $measured
-	}
-
-	$quoted = ($RelativePath | ForEach-Object { "'" + (Join-Path $script:RepositoryRoot $_).Replace("'", "''") + "'" }) -join ','
-	$command = "& '" + $script:MeasureTokensScript.Replace("'", "''") + "' -Path $quoted -Json"
-	$output = (& pwsh -NoProfile -Command $command 2>&1) -join "`n"
-	if ($LASTEXITCODE -ne 0)
-	{
-		throw "Measure-Tokens.ps1 exited with $LASTEXITCODE`: $output"
-	}
-
-	$parsed = $output | ConvertFrom-Json -Depth 8
-	$entries = if ($parsed.PSObject.Properties.Name -ccontains 'Files') { @($parsed.Files) } else { @($parsed) }
-	if ($entries.Count -ne $RelativePath.Count)
-	{
-		throw "Measure-Tokens.ps1 returned $($entries.Count) entries for $($RelativePath.Count) paths."
-	}
-
-	for ($index = 0; $index -lt $RelativePath.Count; $index++)
-	{
-		$measured[$RelativePath[$index]] = [int64] $entries[$index].Tokens
+		$fullPath = Join-Path $script:RepositoryRoot $path
+		$text = Get-AgentNormalizedText ([IO.File]::ReadAllBytes($fullPath))
+		$measured[$path] = Measure-AgentTokenCount $text
 	}
 
 	return $measured
 }
 
-# Measures every chain-document directory in one child invocation and maps the
-# ordered folder results back to their documents.
 function Measure-CodeToken
 {
 	param([string[]] $RelativePath)
@@ -334,41 +308,45 @@ function Measure-CodeToken
 		return $measured
 	}
 
-	$folders = @($RelativePath | ForEach-Object {
-		$directory = Get-ParentDirectory $_
-		if ($directory -ceq '') { $script:RepositoryRoot } else { Join-Path $script:RepositoryRoot $directory }
-	})
-	$quoted = ($folders | ForEach-Object { "'" + $_.Replace("'", "''") + "'" }) -join ','
-	$command = "& '" + $script:MeasureCodeTokensScript.Replace("'", "''") + "' -Path $quoted"
-	$output = (& pwsh -NoProfile -Command $command 2>&1) -join "`n"
-	if ($LASTEXITCODE -ne 0)
+	$fullPattern = Get-AgentCppTokenPattern
+	$suffix = '|(?<space>\s+)|(?<code>.)'
+	if (-not $fullPattern.EndsWith($suffix, [StringComparison]::Ordinal))
 	{
-		throw "Measure-CodeTokens.ps1 exited with $LASTEXITCODE`: $output"
+		throw 'Get-AgentCppTokenPattern did not end with expected space/code suffix.'
 	}
 
-	$parsed = $output | ConvertFrom-Json -Depth 8
-	if ($parsed.metric -cne 'bt-token-v1' -or $null -eq $parsed.folders)
-	{
-		throw 'Measure-CodeTokens.ps1 returned a malformed envelope.'
-	}
-
-	$entries = @($parsed.folders)
-	if ($entries.Count -ne $RelativePath.Count)
-	{
-		throw "Measure-CodeTokens.ps1 returned $($entries.Count) entries for $($RelativePath.Count) paths."
-	}
-
-	for ($index = 0; $index -lt $RelativePath.Count; $index++)
-	{
-		$entry = $entries[$index]
-		if ($null -eq $entry.path -or $null -eq $entry.codeFileCount -or $null -eq $entry.tokens -or
-			(Get-AgentCanonicalPath $entry.path) -cne (Get-AgentCanonicalPath $folders[$index]) -or
-			[int64] $entry.codeFileCount -lt 0 -or [int64] $entry.tokens -lt 0)
+	$commentRegex = [regex]::new(
+		$fullPattern.Substring(0, $fullPattern.Length - $suffix.Length),
+		[Text.RegularExpressions.RegexOptions]::Compiled)
+	$stripComment = [Text.RegularExpressions.MatchEvaluator] {
+		param([Text.RegularExpressions.Match] $match)
+		if ($match.Groups['comment'].Success)
 		{
-			throw "Measure-CodeTokens.ps1 returned a malformed entry at index $index."
+			if ($match.Value.StartsWith('/*', [StringComparison]::Ordinal)) { return ' ' }
+			return ''
 		}
 
-		$measured[$RelativePath[$index]] = [int64] $entry.tokens
+		return $match.Value
+	}
+
+	foreach ($path in $RelativePath)
+	{
+		$directory = Get-ParentDirectory $path
+		$folder = if ($directory -ceq '') { $script:RepositoryRoot } else { Join-Path $script:RepositoryRoot $directory }
+		[string[]] $files = @([IO.DirectoryInfo]::new($folder).GetFiles() |
+			Where-Object { $script:CodeExtensions.Contains($_.Extension) } |
+			ForEach-Object { $_.FullName })
+		[Array]::Sort($files, [StringComparer]::Ordinal)
+
+		[int64] $tokens = 0
+		foreach ($file in $files)
+		{
+			$text = Get-AgentNormalizedText ([IO.File]::ReadAllBytes($file))
+			$stripped = $commentRegex.Replace($text, $stripComment)
+			$tokens += Measure-AgentTokenCount $stripped
+		}
+
+		$measured[$path] = $tokens
 	}
 
 	return $measured

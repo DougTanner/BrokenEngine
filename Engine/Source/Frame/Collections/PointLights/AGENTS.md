@@ -5,9 +5,10 @@ lifecycles.
 
 ## Invariants
 
-- Visible sprites cull against the live visible area and stay at the original
-  world position; deposits pack into one shared deposit buffer, pipeline, and
-  cursor (`kCrc`), independent of the sprite cursor.
+- Visible sprites emit only when both visible area and visible intensity are
+  positive, cull against the live visible area, and stay at the original world
+  position; deposits pack into one shared deposit buffer, pipeline, and cursor
+  (`kCrc`), independent of the sprite cursor.
 - Deposits bypass visible-sprite culling (see `PointLightsRender.cpp` for
   off-area clipping): when `gbLightingRefreshFrame` (`Render.h`) is true, each
   light with positive lighting area projects through `ProjectToBaseHeight`

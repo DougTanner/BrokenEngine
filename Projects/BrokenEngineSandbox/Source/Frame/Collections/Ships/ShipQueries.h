@@ -112,8 +112,8 @@ struct ShipUuid
 // Armor for Omnis, health otherwise.
 [[nodiscard]] float ShipHull(const Frame& rFrame, ShipLocator locator);
 
-// The previous-frame position of the first row, in ForEachShipType order, whose registry id is the nonzero registryId
-// and whose arrival grace has run out; returns false, leaving rVecPreviousPosition unchanged, when none matches.
-[[nodiscard]] bool FindShipByRegistryId(const Frame& rPreviousFrame, engine::registry_id_t registryId, XMVECTOR& rVecPreviousPosition);
+// The previous-frame position and heading of the first row, in ForEachShipType order, whose registry id is the nonzero
+// registryId and whose arrival grace has run out; returns false, leaving both outputs unchanged, when none matches.
+[[nodiscard]] bool FindShipByRegistryId(const Frame& rPreviousFrame, engine::registry_id_t registryId, XMVECTOR& rVecPreviousPosition, XMVECTOR& rVecPreviousDirection);
 
 } // namespace game

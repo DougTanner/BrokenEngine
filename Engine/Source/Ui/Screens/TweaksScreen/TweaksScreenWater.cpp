@@ -65,6 +65,7 @@ void RenderWaterSection(TweaksScreen& rScreen)
 				ImGui::TableNextColumn();
 
 				rScreen.WrapperSeparatorText("Skybox");
+				rScreen.ChevronIndexSelector("Water Skybox Texture", gWaterSkyboxTexture, TextureManager::kpPrefilteredCubemapNames);
 				rScreen.WrapperSlider("Lighting Water Skybox Sun Bias Sunrise", gLightingWaterSkyboxSunBiasSunrise, iSection, 1.0f);
 				rScreen.WrapperSlider("Lighting Water Skybox Sun Bias Noon", gLightingWaterSkyboxSunBiasNoon, iSection, 1.0f);
 				rScreen.WrapperSlider("Lighting Water Skybox Normal Blend Wave", gLightingWaterSkyboxNormalBlendWave, iSection, 1.0f);
@@ -174,6 +175,7 @@ void RenderWaterSection(TweaksScreen& rScreen)
 			rScreen.WrapperSlider("Water Terrain Fade", gWaterTerrainFade, iSection);
 
 			rScreen.WrapperSeparatorText("Depth Color");
+			rScreen.ChevronIndexSelector("Water Depth Lookup Table Texture", gWaterDepthLookupTableTexture, TextureManager::kpWaterDepthLutNames);
 			rScreen.WrapperSlider("Water Depth Lookup Table Feather", gWaterDepthLookupTableFeather, iSection);
 			rScreen.WrapperSlider("Water Depth Lookup Table Sunset Fade Power", gWaterDepthLookupTableSunsetFadePower, iSection);
 			rScreen.WrapperSlider("Water Depth Lookup Table Sunset Fade Intensity", gWaterDepthLookupTableSunsetFadeIntensity, iSection);
@@ -187,6 +189,7 @@ void RenderWaterSection(TweaksScreen& rScreen)
 			rScreen.WrapperSlider("Water Fresnel", gWaterFresnel, iSection);
 
 			rScreen.WrapperSeparatorText("Color Noise");
+			rScreen.ChevronIndexSelector("Water Color Noise Texture", gWaterColorNoiseTexture, TextureManager::kpNoiseTextureNames);
 			rScreen.WrapperSlider("Water Color Noise Frequency", gWaterColorNoiseFrequency, iSection);
 			rScreen.WrapperSlider("Water Color Noise Amount", gWaterColorNoiseAmount, iSection);
 			rScreen.WrapperSlider("Water Color Noise Weight One", gWaterColorNoiseWeightOne, iSection);
@@ -231,12 +234,19 @@ void RenderWaterSection(TweaksScreen& rScreen)
 			rScreen.WrapperSlider("Water Beach Breaker Offshore End", gWaterBeachBreakerOffshoreEnd, iSection);
 			rScreen.WrapperSlider("Water Beach Surf Foam Emission", gWaterBeachSurfFoamEmission, iSection);
 
+			rScreen.WrapperSeparatorText("Swash");
+			rScreen.WrapperSlider("Water Beach Swash Runup Height", gWaterBeachSwashRunupHeight, iSection);
+			rScreen.WrapperSlider("Water Beach Swash Sheet Thickness", gWaterBeachSwashSheetThickness, iSection);
+			rScreen.WrapperSlider("Water Beach Swash Max Inland", gWaterBeachSwashMaxInland, iSection);
+			rScreen.WrapperSlider("Water Beach Swash Foam Inland Decay Scale", gWaterBeachSwashFoamInlandDecayScale, iSection);
+
 			ImGui::EndTabItem();
 		}
 		if (rScreen.BeginSubtab("Foam", iSection, 5))
 		{
 			WrapperToggle("Water Foam Enabled", &gWaterFoamEnabled);
 			rScreen.WrapperSlider("Water Foam Texture Size", gWaterFoamTextureSize, iSection);
+			rScreen.ChevronIndexSelector("Water Foam Spawn Noise Texture", gWaterFoamSpawnNoiseTexture, TextureManager::kpNoiseTextureNames);
 			rScreen.WrapperSlider("Water Foam Altitude Blend Start", gWaterFoamAltitudeBlendStart, iSection);
 			rScreen.WrapperSlider("Water Foam Altitude Blend End", gWaterFoamAltitudeBlendEnd, iSection);
 

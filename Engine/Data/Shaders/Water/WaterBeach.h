@@ -55,9 +55,10 @@ struct BeachShoalingState
 	float fSetEnvelope;
 };
 
-// Analytic shoaling profile over offshore fShoreSdf in [0, fWaterBeachShoreSdfMax]: wavenumber rises or stays constant
-// toward shore as kOff + (kNear - kOff) * exp(-s / gWaterBeachShoalDecay), and fPhaseIntegral is its exact integral.
-// Every component shares the one alongshore jitter sample unscaled.
+// Analytic shoaling profile over offshore fShoreSdf in [0, fWaterBeachShoreSdfMax] with a C1-continuous linear
+// extension onto inland fShoreSdf < 0 at wavenumber kNear: offshore wavenumber rises or stays constant toward shore
+// as kOff + (kNear - kOff) * exp(-s / gWaterBeachShoalDecay), and fPhaseIntegral is its exact integral. Every
+// component shares the one alongshore jitter sample unscaled.
 BeachShoalingState EvaluateBeachShoaling(GlobalLayout globalLayout, float fShoreSdf, vec2 f2WorldPosition)
 {
 	BeachShoalingState state;
@@ -69,10 +70,18 @@ BeachShoalingState EvaluateBeachShoaling(GlobalLayout globalLayout, float fShore
 	state.fEnvelope = fOffshoreFade * fWaterlineFade;
 	state.fWaterlineFade = fWaterlineFade;
 
-	float fClampedShoreSdf = max(fShoreSdf, 0.0f);
-	float fExpTerm = exp(-fClampedShoreSdf * globalLayout.water.fWaterBeachShoalDecayInverse);
-	state.fWavenumber = globalLayout.water.fWaterBeachWavenumberOffshore + globalLayout.water.fWaterBeachWavenumberDelta * fExpTerm;
-	float fPhaseIntegral = globalLayout.water.fWaterBeachWavenumberOffshore * fClampedShoreSdf + globalLayout.water.fWaterBeachPhaseIntegralDecayScale * (1.0f - fExpTerm);
+	float fPhaseIntegral;
+	if (fShoreSdf >= 0.0f)
+	{
+		float fExpTerm = exp(-fShoreSdf * globalLayout.water.fWaterBeachShoalDecayInverse);
+		state.fWavenumber = globalLayout.water.fWaterBeachWavenumberOffshore + globalLayout.water.fWaterBeachWavenumberDelta * fExpTerm;
+		fPhaseIntegral = globalLayout.water.fWaterBeachWavenumberOffshore * fShoreSdf + globalLayout.water.fWaterBeachPhaseIntegralDecayScale * (1.0f - fExpTerm);
+	}
+	else
+	{
+		state.fWavenumber = globalLayout.water.fWaterBeachWavenumberOffshore + globalLayout.water.fWaterBeachWavenumberDelta;
+		fPhaseIntegral = state.fWavenumber * fShoreSdf;
+	}
 	float fAlongshoreJitter = globalLayout.water.fWaterBeachJitterAmplitude * (BeachWrappedNoise(globalLayout, f2WorldPosition, 0x2468ace1u) - 0.5f);
 	state.f4Phase = kf4BeachWavenumberRatios * fPhaseIntegral + globalLayout.water.f4WaterBeachWavePhases + vec4(fAlongshoreJitter);
 	state.fSetEnvelope = BeachWaveSetEnvelope(globalLayout, f2WorldPosition);

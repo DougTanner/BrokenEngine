@@ -17,6 +17,8 @@ inline Wrapper gPbrLightingSpecular(0.5f, 0.0f, 1.0f);
 inline Wrapper gPbrLightingSpecularPower(0.5f, 0.1f, 1.0f);
 inline Wrapper gPbrLighting(0.2f, 0.0f, 0.3f);
 inline Wrapper gPbrLightingPower(1.5f, 0.5f, 2.0f);
+inline Wrapper gPbrIblPrefilteredTexture(0i64, TextureIndices(TextureManager::kiPrefilteredCubemapCount));
+inline Wrapper gPbrIblIrradianceTexture(0i64, TextureIndices(TextureManager::kiIrradianceCubemapCount));
 inline Wrapper gPbrIblAmbient(1.000f, 0.0f, 10.0f);
 inline Wrapper gPbrIblDiffuse(2.008f, 0.0f, 3.0f);
 inline Wrapper gPbrIblDiffusePower(0.811f, 0.5f, 2.0f);

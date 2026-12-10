@@ -12,7 +12,7 @@ namespace engine
 // 4x4 (100x100 Small). Area separates them where the larger dimension cannot — a 2x1 strip (200x400) and
 // the 1x1 master (400x400) share the same long edge. Those sizes are baked meters; the footprints these
 // thresholds read carry common::kfIslandScale on both axes, so each threshold carries it squared.
-constexpr float kfHugeIslandAreaMeters = 120'000.0f * common::kfIslandScale * common::kfIslandScale;   // 1x1     = 400x400 = 160k
+constexpr float kfHugeIslandAreaMeters = 100'000.0f * common::kfIslandScale * common::kfIslandScale;   // 1x1 full tiles    = 115k-160k
 constexpr float kfLargeIslandAreaMeters = 48'000.0f * common::kfIslandScale * common::kfIslandScale;   // 2x1/3x1 strips    = 53k-80k
 constexpr float kfMediumIslandAreaMeters = 16'000.0f * common::kfIslandScale * common::kfIslandScale;  // mid tiles; 4x4 (10k) falls below -> Small
 

@@ -275,7 +275,7 @@ float ShipHull(const Frame& rFrame, ShipLocator locator)
 	});
 }
 
-bool FindShipByRegistryId(const Frame& rPreviousFrame, engine::registry_id_t registryId, XMVECTOR& rVecPreviousPosition)
+bool FindShipByRegistryId(const Frame& rPreviousFrame, engine::registry_id_t registryId, XMVECTOR& rVecPreviousPosition, XMVECTOR& rVecPreviousDirection)
 {
 	bool bFound = false;
 	ForEachShipType(rPreviousFrame, [&]([[maybe_unused]] ShipType eType, const auto& rInterpolate, const auto& rPostRender)
@@ -285,6 +285,7 @@ bool FindShipByRegistryId(const Frame& rPreviousFrame, engine::registry_id_t reg
 			if (rInterpolate.pRegistryIds[i] == registryId && rPostRender.pArrivalGracePeriods[i].count() <= 0.0f)
 			{
 				rVecPreviousPosition = rInterpolate.pVecPositions[i];
+				rVecPreviousDirection = rInterpolate.pVecDirections[i];
 				bFound = true;
 			}
 		}

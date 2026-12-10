@@ -23,23 +23,18 @@ the implementation did not update.
 
 ## Inputs
 
-Dispatch one `implementer` with:
+Dispatch one `implementer` using `../../references/subagent-reporting.md`
+`## Task brief` for the brief form and readable-source citation rules,
+supplying:
 
-- session baseline and the exact owned changed files/regions,
-  separated from pre-existing and concurrent work;
-- approved plan or concise intent, applicable repository instructions, and
-  implementation handoff;
-- every note that another code site may be affected. Each signature, semantic,
-  layout, and identity note states the old contract and new contract explicitly,
-  plus its symbol/pattern and search scope. The notes for sweeping callers,
-  checking client/server guards, and updating mirrored code state the invariant
-  and counterpart scope.
+- session baseline and the exact owned changed files/regions, separated from
+  pre-existing and concurrent work;
+- approved plan/snapshot (or execution card) by path and selector, or concise
+  intent when cardless;
+- optional `Affected-site triggers` rows from implementation handoffs as hints.
 
-Return `BLOCKED` without editing when the ownership boundary, controlling
-intent, or a required old/new contract is missing. When the implementation
-reports no triggers, inspect the owned diff and changed regions, construct the
-applicable searches, and report the verified absence; do not infer it from the
-handoff.
+Return `BLOCKED` without editing when the ownership boundary or controlling
+intent is missing.
 
 ## Handoff
 

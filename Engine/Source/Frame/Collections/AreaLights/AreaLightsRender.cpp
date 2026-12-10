@@ -25,16 +25,6 @@ void AreaLightsInterpolate::GraphicsResources()
 static int64_t siRendered = 0; // Visible-light cursor
 static int64_t siDepositsRendered = 0; // Deposit cursor
 
-static float ExpandSingleAxis(float fExtent, float fLightingSize, float fAreaMultiplier, AreaLightExpandSides_t axisSides)
-{
-	int64_t iSides = std::popcount(std::to_underlying(axisSides.meFlags));
-	if (iSides == 0)
-	{
-		return fExtent;
-	}
-	return (fExtent + static_cast<float>(iSides) * std::max(0.0f, fLightingSize - 0.5f * fExtent)) * fAreaMultiplier;
-}
-
 void AreaLightsInterpolate::BeginRender([[maybe_unused]] int64_t iCommandBuffer, std::span<const game::FrameInterpolate> renderInterpolates)
 {
 	siRendered = 0;
@@ -108,19 +98,12 @@ void AreaLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolate
 		XMVECTOR vecLength = XMVectorSelect(XMVectorZero(), XMVectorSubtract(vecVisiblePosition0, vecVisiblePosition2), vecHorizontalMask);
 		float fWidth = XMVectorGetX(XMVector2Length(vecWidth));
 		float fLength = XMVectorGetX(XMVector2Length(vecLength));
-		XMVECTOR vecWidthDirection = fWidth > 0.0f ? XMVectorScale(vecWidth, 1.0f / fWidth) : XMVectorZero();
 		XMVECTOR vecLengthDirection = fLength > 0.0f ? XMVectorScale(vecLength, 1.0f / fLength) : XMVectorZero();
-
-		bool bExpandTop = rType.expandSides & AreaLightExpandSides::kTop;
-		bool bExpandBottom = rType.expandSides & AreaLightExpandSides::kBottom;
-		bool bExpandLeft = rType.expandSides & AreaLightExpandSides::kLeft;
-		bool bExpandRight = rType.expandSides & AreaLightExpandSides::kRight;
-		bool bExpandWidth = bExpandLeft || bExpandRight;
-		bool bExpandLength = bExpandTop || bExpandBottom;
+		XMVECTOR vecWidthDirection = fWidth > 0.0f ? XMVectorScale(vecWidth, 1.0f / fWidth) : (fLength > 0.0f ? XMVector3Cross(vecLengthDirection, XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f)) : XMVectorZero());
 
 		float fTargetWidth = fWidth;
 		float fTargetLength = fLength;
-		if (bExpandWidth && bExpandLength)
+		if (rType.bExpandLength)
 		{
 			float fVisibleExtent = 0.5f * std::sqrt(fWidth * fWidth + fLength * fLength);
 			float fScale = (fVisibleExtent > 0.0f && fLightingSize > fVisibleExtent ? fLightingSize / fVisibleExtent : 1.0f) * fLinearMultiplier;
@@ -129,69 +112,63 @@ void AreaLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolate
 		}
 		else
 		{
-			AreaLightExpandSides_t widthSides(static_cast<AreaLightExpandSides>(rType.expandSides.Mask({AreaLightExpandSides::kLeft, AreaLightExpandSides::kRight})));
-			AreaLightExpandSides_t lengthSides(static_cast<AreaLightExpandSides>(rType.expandSides.Mask({AreaLightExpandSides::kTop, AreaLightExpandSides::kBottom})));
-			fTargetWidth = ExpandSingleAxis(fWidth, fLightingSize, fAreaMultiplier, widthSides);
-			fTargetLength = ExpandSingleAxis(fLength, fLightingSize, fAreaMultiplier, lengthSides);
+			fTargetWidth = std::max(fWidth, 2.0f * fLightingSize) * fAreaMultiplier;
 		}
 
 		if (fForcedSquare > 0.0f)
 		{
-			if (fTargetWidth < fTargetLength && bExpandWidth)
+			if (fTargetWidth < fTargetLength)
 			{
 				fTargetWidth += (fTargetLength - fTargetWidth) * fForcedSquare;
 			}
-			else if (fTargetLength < fTargetWidth && bExpandLength)
+			else if (fTargetLength < fTargetWidth && rType.bExpandLength)
 			{
 				fTargetLength += (fTargetWidth - fTargetLength) * fForcedSquare;
 			}
 		}
 
-		float fWidthDelta = fTargetWidth - fWidth;
-		float fLengthDelta = fTargetLength - fLength;
-		XMVECTOR vecWidthOffset = XMVectorScale(vecWidthDirection, (bExpandLeft && bExpandRight) ? (0.5f * fWidthDelta) : fWidthDelta);
-		XMVECTOR vecLengthOffset = XMVectorScale(vecLengthDirection, (bExpandTop && bExpandBottom) ? (0.5f * fLengthDelta) : fLengthDelta);
-		XMVECTOR vecTopOffset = bExpandTop ? vecLengthOffset : XMVectorZero();
-		XMVECTOR vecBottomOffset = bExpandBottom ? XMVectorNegate(vecLengthOffset) : XMVectorZero();
-		XMVECTOR vecLeftOffset = bExpandLeft ? XMVectorNegate(vecWidthOffset) : XMVectorZero();
-		XMVECTOR vecRightOffset = bExpandRight ? vecWidthOffset : XMVectorZero();
+		XMVECTOR vecWidthOffset = XMVectorScale(vecWidthDirection, 0.5f * (fTargetWidth - fWidth));
+		XMVECTOR vecLengthOffset = rType.bExpandLength ? XMVectorScale(vecLengthDirection, 0.5f * (fTargetLength - fLength)) : XMVectorZero();
 
-		XMVECTOR vecLightingPosition0 = XMVectorAdd(XMVectorAdd(vecVisiblePosition0, vecTopOffset), vecLeftOffset);
-		XMVECTOR vecLightingPosition1 = XMVectorAdd(XMVectorAdd(vecVisiblePosition1, vecTopOffset), vecRightOffset);
-		XMVECTOR vecLightingPosition2 = XMVectorAdd(XMVectorAdd(vecVisiblePosition2, vecBottomOffset), vecLeftOffset);
-		XMVECTOR vecLightingPosition3 = XMVectorAdd(XMVectorAdd(vecVisiblePosition3, vecBottomOffset), vecRightOffset);
+		XMVECTOR vecLightingPosition0 = XMVectorSubtract(XMVectorAdd(vecVisiblePosition0, vecLengthOffset), vecWidthOffset);
+		XMVECTOR vecLightingPosition1 = XMVectorAdd(XMVectorAdd(vecVisiblePosition1, vecLengthOffset), vecWidthOffset);
+		XMVECTOR vecLightingPosition2 = XMVectorSubtract(XMVectorSubtract(vecVisiblePosition2, vecLengthOffset), vecWidthOffset);
+		XMVECTOR vecLightingPosition3 = XMVectorAdd(XMVectorSubtract(vecVisiblePosition3, vecLengthOffset), vecWidthOffset);
 
-		// Rebasing translates the bounding box, so converting its two corners preserves the rectangle.
-		auto [vecMinimum, vecMaximum] = common::ComputeAxisAlignedBoundingBox(vecVisiblePosition0, vecVisiblePosition1, vecVisiblePosition2, vecVisiblePosition3, vecLightingPosition0, vecLightingPosition1, vecLightingPosition2, vecLightingPosition3);
-		if (common::AxisAlignedBoundingBoxIntersectsArea(engine::gpCamera->mf4RenderVisibleArea, Rebase(rBasis, vecMinimum), Rebase(rBasis, vecMaximum)))
+		if (fVisibleIntensity > 0.0f && fWidth > 0.0f && fLength > 0.0f && (gpIsolatedVisibleEffect == nullptr || rType.pLightingIntensityWrapper == gpIsolatedVisibleEffect))
 		{
-			int64_t iTextureIndex = gpTextureManager->mTextureDescriptors.CrcToIndex(rType.uiCrc);
-			shaders::VisibleLightQuadLayout& rVisibleLayout = pVisibleLightsLayouts[siRendered];
-			XMStoreFloat4(&rVisibleLayout.pf4Vertices[0], Rebase(rBasis, vecVisiblePosition0));
-			XMStoreFloat4(&rVisibleLayout.pf4Vertices[1], Rebase(rBasis, vecVisiblePosition1));
-			XMStoreFloat4(&rVisibleLayout.pf4Vertices[2], Rebase(rBasis, vecVisiblePosition2));
-			XMStoreFloat4(&rVisibleLayout.pf4Vertices[3], Rebase(rBasis, vecVisiblePosition3));
+			// Rebasing translates the bounding box, so converting its two corners preserves the rectangle.
+			auto [vecMinimum, vecMaximum] = common::ComputeAxisAlignedBoundingBox(vecVisiblePosition0, vecVisiblePosition1, vecVisiblePosition2, vecVisiblePosition3, vecLightingPosition0, vecLightingPosition1, vecLightingPosition2, vecLightingPosition3);
+			if (common::AxisAlignedBoundingBoxIntersectsArea(engine::gpCamera->mf4RenderVisibleArea, Rebase(rBasis, vecMinimum), Rebase(rBasis, vecMaximum)))
+			{
+				int64_t iTextureIndex = gpTextureManager->mTextureDescriptors.CrcToIndex(rType.uiCrc);
+				shaders::VisibleLightQuadLayout& rVisibleLayout = pVisibleLightsLayouts[siRendered];
+				XMStoreFloat4(&rVisibleLayout.pf4Vertices[0], Rebase(rBasis, vecVisiblePosition0));
+				XMStoreFloat4(&rVisibleLayout.pf4Vertices[1], Rebase(rBasis, vecVisiblePosition1));
+				XMStoreFloat4(&rVisibleLayout.pf4Vertices[2], Rebase(rBasis, vecVisiblePosition2));
+				XMStoreFloat4(&rVisibleLayout.pf4Vertices[3], Rebase(rBasis, vecVisiblePosition3));
 
-			rVisibleLayout.pf4TextureCoordinates[0] = {rType.pf2TextureCoordinates[0].x, rType.pf2TextureCoordinates[0].y, 0.0f, 0.0f};
-			rVisibleLayout.pf4TextureCoordinates[1] = {rType.pf2TextureCoordinates[1].x, rType.pf2TextureCoordinates[1].y, 0.0f, 0.0f};
-			rVisibleLayout.pf4TextureCoordinates[2] = {rType.pf2TextureCoordinates[2].x, rType.pf2TextureCoordinates[2].y, 0.0f, 0.0f};
-			rVisibleLayout.pf4TextureCoordinates[3] = {rType.pf2TextureCoordinates[3].x, rType.pf2TextureCoordinates[3].y, 0.0f, 0.0f};
+				rVisibleLayout.pf4TextureCoordinates[0] = {rType.pf2TextureCoordinates[0].x, rType.pf2TextureCoordinates[0].y, 0.0f, 0.0f};
+				rVisibleLayout.pf4TextureCoordinates[1] = {rType.pf2TextureCoordinates[1].x, rType.pf2TextureCoordinates[1].y, 0.0f, 0.0f};
+				rVisibleLayout.pf4TextureCoordinates[2] = {rType.pf2TextureCoordinates[2].x, rType.pf2TextureCoordinates[2].y, 0.0f, 0.0f};
+				rVisibleLayout.pf4TextureCoordinates[3] = {rType.pf2TextureCoordinates[3].x, rType.pf2TextureCoordinates[3].y, 0.0f, 0.0f};
 
-			rVisibleLayout.puiColors[0] = rType.puiColors[0];
-			rVisibleLayout.puiColors[1] = rType.puiColors[1];
-			rVisibleLayout.puiColors[2] = rType.puiColors[2];
-			rVisibleLayout.puiColors[3] = rType.puiColors[3];
+				rVisibleLayout.puiColors[0] = rType.puiColors[0];
+				rVisibleLayout.puiColors[1] = rType.puiColors[1];
+				rVisibleLayout.puiColors[2] = rType.puiColors[2];
+				rVisibleLayout.puiColors[3] = rType.puiColors[3];
 
-			rVisibleLayout.fIntensity = fVisibleIntensity * fIntensityMultiplier;
-			rVisibleLayout.fRotation = 0.0f;
-			rVisibleLayout.uiTextureIndex = static_cast<uint32_t>(iTextureIndex);
+				rVisibleLayout.fIntensity = fVisibleIntensity * fIntensityMultiplier;
+				rVisibleLayout.fRotation = 0.0f;
+				rVisibleLayout.uiTextureIndex = static_cast<uint32_t>(iTextureIndex);
 
-			++siRendered;
+				++siRendered;
+			}
 		}
 
 		// Deposits emit independently of visible-sprite culling so offscreen lights overlapping GlobalLayout::f4LightingArea
 		// contribute; Vulkan clipping discards off-area quads.
-		if (gbLightingRefreshFrame)
+		if (gbLightingRefreshFrame && fLightingSize > 0.0f && (fWidth > 0.0f || fLength > 0.0f) && (gpIsolatedLightingDeposit == nullptr || rType.pLightingIntensityWrapper == gpIsolatedLightingDeposit))
 		{
 			float fBlurredTextureIndex = gpTextureManager->mTextureDescriptors.CrcToBlurredIndex(rType.uiCrc);
 			shaders::QuadLayout& rAreaLayout = pAreaLightsLayouts[siDepositsRendered];
@@ -211,10 +188,9 @@ void AreaLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolate
 			XMStoreFloat4A(&f4Base, vecBaseLighting3);
 			rAreaLayout.pf4VerticesTextureCoordinates[3] = {f4Base.x, f4Base.y, rType.pf2TextureCoordinates[3].x, rType.pf2TextureCoordinates[3].y};
 
-			float fEffectiveAreaMultiplier = (bExpandWidth || bExpandLength) ? fAreaMultiplier : 1.0f;
 			XMFLOAT4A f4Parameters {};
 			f4Parameters.x = fBlurredTextureIndex;
-			f4Parameters.y = fLightingIntensity * fIntensityMultiplier / fEffectiveAreaMultiplier;
+			f4Parameters.y = fLightingIntensity * fIntensityMultiplier / fAreaMultiplier;
 			rAreaLayout.pf4Parameters[0] = f4Parameters;
 			rAreaLayout.pf4Parameters[1] = f4Parameters;
 			rAreaLayout.pf4Parameters[2] = f4Parameters;

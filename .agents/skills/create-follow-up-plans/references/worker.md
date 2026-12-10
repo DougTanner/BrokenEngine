@@ -29,12 +29,12 @@ proven unmet acceptance criterion or applicable wrap-up evidence (`## Rules`) is
 missing from that plan and requires extending it. When that judgment sends the
 extension or mapping of a `primary` duplicate through a session sync, report it
 for main-agent routing instead, recording no mapping and deleting no incident
-rows for it. A proposal mapped without extension, or one `## Rules` rejects or
-reports for main-agent routing, ends at this step.
+entries for it. A proposal mapped without extension, or one `## Rules` rejects
+or reports for main-agent routing, ends at this step.
 
 Done when each proposal ending here records its mapped Plan, rejection reason,
 or routing report, with a mapped or rejected tooling-friction proposal's
-incident rows deleted, and each other proposal carries the evidence step 1
+incident entries deleted, and each other proposal carries the evidence step 1
 records — or its applicable substitute under `## Rules` — and a duplicate
 decision.
 
@@ -101,21 +101,11 @@ primary maintenance through `/compile` is required. Require `status: valid` and
 `code: ok`; record its `notices` and `healedClaims`. Never inspect machine-local
 claims.
 
-Once the row's route is taken, run the static-checks runner as the Run targeted
-pre-review checks step in
-[`change-workflow.md`](../../../references/change-workflow.md) documents it, with
-the brief's `Baseline` as the baseline SHA; the runner owns the limit. Rewrap
-in place every `line-length` failure it reports in a Plan you wrote or edited,
-leaving the metadata line byte-for-byte, and rerun until that row reports no
-failure in those Plans. Failures in other files and other rows stay main's Run
-targeted pre-review checks work.
-
 Never create a request file, row, score, claim, or a commit that publishes a
 row.
 
 Done when exactly one row's route was taken for each proposal reaching this
-step, any incident rows deleted, and a runner run after your last rewrap reports
-no `line-length` failure in a Plan you wrote or edited.
+step and any incident entries are deleted.
 
 ## Rules
 
@@ -150,10 +140,11 @@ no `line-length` failure in a Plan you wrote or edited.
   the deciding test in `Documents/AGENTS.md` `## Planning Trees`.
 - Reject each proposal class [`../SKILL.md`](../SKILL.md) `## When to use`
   excludes, stating why.
-- A proposal that arrives with the rows of one key of
-  `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` is a
+- A proposal that arrives with the entries of one key under
+  `Documents/Investigations/ChangeWorkflow/WorkflowIncidents/` is a
   tooling-friction proposal, a separate category; this worker deletes those
-  rows as that file's header directs.
+  entry files as
+  `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` directs.
 - For a tooling-friction proposal or any proven reproducible problem whose
   evidence cannot confirm root cause (confirmed root causes keep the full bar):
   observed symptom and evidence substitute for confirmed root cause across
@@ -161,11 +152,11 @@ no `line-length` failure in a Plan you wrote or edited.
   `Documents/Plans/AGENTS.md` `## Plan files` and deferring root-cause proof to
   the fix session via `## Design`. Grouping keys on the symptom; duplicate
   detection follows `duplicate-plan-check.md` `## Duplicate judgment`. For
-  tooling-friction, the incident rows (owner, symptom, evidence) also substitute
-  for the unmet criterion or residual, the grouping key is the incident key,
-  and pre-existing/out-of-scope proof verifies the owner is outside any claimed
-  Plan's `## In scope` (inside is an in-scope blocker, rejected as a friction
-  follow-up).
+  tooling-friction, the incident entries (owner, symptom, evidence) also
+  substitute for the unmet criterion or residual, the grouping key is the
+  incident key, and pre-existing/out-of-scope proof verifies the owner is
+  outside any claimed Plan's `## In scope` (inside is an in-scope blocker,
+  rejected as a friction follow-up).
 - For a standing-landing, `/save-plan`, or Review and resolve correctness
   wrap-up follow-up (`../SKILL.md` `## When to use`), durable event evidence —
   affected paths (tracked paths for a Review and resolve correctness wrap-up),

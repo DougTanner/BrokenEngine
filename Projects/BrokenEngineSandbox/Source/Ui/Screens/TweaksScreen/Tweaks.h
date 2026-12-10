@@ -15,8 +15,7 @@ void RenderParticlesSection(engine::TweaksScreen& rScreen);
 void RenderMapSection(engine::TweaksScreen& rScreen);
 void RenderSmokeDepositsTab(engine::TweaksScreen& rScreen);
 void RenderWindDepositsTab(engine::TweaksScreen& rScreen);
-void RenderLightingEffectsVisibleTab(engine::TweaksScreen& rScreen);
-void RenderLightingEffectsLightingTab(engine::TweaksScreen& rScreen);
+void RenderLightingEffectsTab(engine::TweaksScreen& rScreen);
 void RenderSoundEffects(engine::TweaksScreen& rScreen);
 
 // Registers the game's tweaks sections. Called from Main.cpp immediately after engine::RegisterEngineTweakSections(),

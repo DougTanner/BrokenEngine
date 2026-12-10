@@ -32,7 +32,10 @@ Public contract, inputs, and handoff form: [`../SKILL.md`](../SKILL.md).
    present), read file text at `Head` per
    [`subagent-reporting.md`](../../../references/subagent-reporting.md)
    `## Delegated execution context`, and judge only bytes changed since
-   `Baseline`. Classify each compatibility conclusion as structural acceptance,
+   `Baseline` against any supplied `Fixed decisions` (under
+   [`authority-order.md`](../../../references/authority-order.md)) and the
+   supplied authorization source ([`../SKILL.md`](../SKILL.md) `## Inputs`).
+   Classify each compatibility conclusion as structural acceptance,
    loader acceptance, documented behavior, or observed runtime behavior. Done
    when each surface has a verdict and every compatibility claim names the
    evidence class that supports it. When the target adds a skill or changes its
@@ -72,7 +75,9 @@ Public contract, inputs, and handoff form: [`../SKILL.md`](../SKILL.md).
 ## Rules
 
 - When `Baseline` is supplied, report pre-existing semantic issues in untouched
-  bytes as `Residuals`, not `Findings`; keep `Validate-Skill.ps1` mechanical
+  bytes and items out of scope under the supplied authorization source as
+  `Residuals`, not `Findings` (leaving unauthorized-diff findings and `Scope:`
+  reporting to `/coherence-review`); keep `Validate-Skill.ps1` mechanical
   validation on the package directory, and run whole-package semantic review
   when `Baseline` is absent.
 - Treat Claude `disable-model-invocation` and Codex

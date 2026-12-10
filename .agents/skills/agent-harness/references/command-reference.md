@@ -471,8 +471,10 @@ suppression, physical mouse messages never reach DirectXTK Mouse).
   load to an earlier tick; until then `status.pauseAtTick` still reports it. A
   runner whose target is now behind the clock re-arms with `pause_at_tick`,
   which replaces it; `pause` stops the server but leaves the target armed. The
-  target is a server tick: a connected client follows the pause at its own
-  tick, the one client `describe_scene` reports, which trails the server's.
+  target is a server tick: a connected client pauses at its own trailing tick
+  (`describe_scene`) with launch-to-launch lag variance from network and frame
+  timing, so checks cannot assume a fixed client tick from `pause_at_tick`
+  alone.
 - `timescale`: `{"faster":bool}`. Steps the shared timescale and returns
   `{"numerator","denominator"}`. The slowest step is 1/32; `{"faster":false}`
   there changes nothing and still succeeds.
@@ -591,18 +593,18 @@ frozen state, but spawning still needs an unpaused tick.
 
 ## Durable caveats
 
-- When comparing `query_profile` timings, run and discard a warm-up cohort
-  first, take baselines only after values settle, and compare at least five
-  cohorts per side, of equal sample count, captured within one process lifetime,
-  alternating the sides cohort by cohort when a runtime toggle switches between
-  them; a single-condition measurement is one side. Report each side's median
-  and range, call a gap inside the cohort-to-cohort range no measurable
-  difference, and discard a cohort in which every sample of the measured timer
-  row is zero, since the measured work did not run. For the server `NavQuery`
-  raw row, retain every observed sequence and gap marker; do not reconstruct
-  skipped sequences or use the overlapping `averageUs`/`maxUs` smoother rows as
-  cohorts. The build configuration each side requires is stated in
-  [`../SKILL.md`](../SKILL.md) `## Inputs`.
+- Measure runtime performance goals with paired or alternating old-and-new
+  timings rather than proxy counts (such as process starts). For `query_profile`
+  timings, discard a warm-up cohort first, measure only after values settle, and
+  compare at least five equal-size cohorts per side within one process lifetime,
+  alternating sides cohort by cohort when a runtime toggle switches between
+  them (a single-condition measurement is one side). Report each side's median
+  and range, treat a gap inside the cohort-to-cohort range as no measurable
+  difference, and discard any cohort where every sample of the measured timer
+  row is zero (work did not run). For server `NavQuery` raw rows, retain every
+  observed sequence and gap marker; never reconstruct skipped sequences or use
+  overlapping `averageUs`/`maxUs` smoother rows as cohorts. Build configuration
+  rules live in [`../SKILL.md`](../SKILL.md) `## Inputs`.
 - Engine command handlers live under `Engine/Source/Agent`: the shared ones in
   `AgentCommandsShared.cpp`, the client ones in
   `AgentCommandsClientGeneric.cpp`, the server ones in

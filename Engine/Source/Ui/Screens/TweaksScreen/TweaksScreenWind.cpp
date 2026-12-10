@@ -2,6 +2,7 @@
 
 #if defined(BT_CLIENT)
 
+#include "Graphics/Managers/TextureManager.h"
 #include "Ui/WindWrappersBase.h"
 
 namespace engine
@@ -49,6 +50,11 @@ void RenderWindSection(TweaksScreen& rScreen)
 
 				ImGui::EndTable();
 			}
+
+			rScreen.WrapperSeparatorText("Textures");
+			rScreen.ChevronIndexSelector("Wind Spread Noise Texture", gWindSpreadNoiseTexture, TextureManager::kpNoiseTextureNames);
+			rScreen.ChevronIndexSelector("Wind Trail Texture", gWindTrailTexture, TextureManager::kpWindTrailNames);
+			rScreen.ChevronIndexSelector("Wind Radial Texture", gWindRadialTexture, TextureManager::kpParticleSquareNames);
 
 			ImGui::EndTabItem();
 		}

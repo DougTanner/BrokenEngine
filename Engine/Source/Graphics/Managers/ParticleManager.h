@@ -10,6 +10,7 @@ class ParticleManager : public common::Singleton<ParticleManager>
 public:
 
 	static void Spawn(shaders::ParticlesSpawnLayout& rParticlesSpawnLayout, shaders::ParticleLayout layout, common::crc_t uiTextureCrc);
+	static void SpawnFlipbook(const shaders::FlipbookParticleLayout& rLayout);
 
 	ParticleManager();
 
@@ -22,6 +23,7 @@ public:
 
 	shaders::ParticlesSpawnLayout mLongParticlesSpawnLayout {};
 	shaders::ParticlesSpawnLayout mSquareParticlesSpawnLayout {};
+	shaders::FlipbookParticlesSpawnLayout mFlipbookParticlesSpawnLayout {};
 
 };
 

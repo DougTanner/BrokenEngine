@@ -21,14 +21,9 @@ void RegisterGameTweakSections()
 
 void RenderLightingTweakExtensions(engine::TweaksScreen& rScreen, int64_t iSection, int64_t iFirstSubtab)
 {
-	if (rScreen.BeginSubtab("Visible", iSection, iFirstSubtab))
+	if (rScreen.BeginSubtab("Effects", iSection, iFirstSubtab))
 	{
-		RenderLightingEffectsVisibleTab(rScreen);
-		ImGui::EndTabItem();
-	}
-	if (rScreen.BeginSubtab("Lighting", iSection, iFirstSubtab + 1))
-	{
-		RenderLightingEffectsLightingTab(rScreen);
+		RenderLightingEffectsTab(rScreen);
 		ImGui::EndTabItem();
 	}
 }

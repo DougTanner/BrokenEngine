@@ -25,9 +25,10 @@ if (-not (Test-Path -LiteralPath (Join-Path $sharedScripts 'AgentScriptCommon.ps
 }
 Import-Module (Join-Path $sharedScripts 'AgentScriptCommon.psm1') -Force
 Import-Module (Join-Path $sharedScripts 'FinalizeWorkflowCommon.psm1') -Force
+Import-Module (Join-Path $sharedScripts 'SourceAffinity.psm1') -Force
 
-$script:MaximumReportedPaths = 512
-$script:MaximumOutputBytes = 65536
+$script:MaximumReportedPaths = 2048
+$script:MaximumOutputBytes = 262144
 $script:MaximumReportedDataInputChanges = 20
 
 $script:BlockedCode = $null
@@ -113,17 +114,76 @@ function Get-ContextNormalizedPaths([string] $Text) {
 	return $paths
 }
 
-function Get-ContextRecommendedTargets([string[]] $Paths, [string] $Project, [bool] $IsLinkedWorktree) {
-	# One row per target whose source roots, forced includes, or included Common headers contain a changed path; the
+function Read-ContextVcxprojItems([string] $Root, [string] $VcxprojRelativePath) {
+	$fullVcxprojPath = Join-Path $Root $VcxprojRelativePath
+	if (-not (Test-Path -LiteralPath $fullVcxprojPath -PathType Leaf)) { return $null }
+	$msbuildNs = 'http://schemas.microsoft.com/developer/msbuild/2003'
+	$doc = [Xml.XmlDocument]::new()
+	$readerSettings = [Xml.XmlReaderSettings]::new()
+	$readerSettings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
+	$reader = $null
+	try {
+		$reader = [Xml.XmlReader]::Create($fullVcxprojPath, $readerSettings)
+		$doc.Load($reader)
+	}
+	catch { return $null }
+	finally {
+		if ($null -ne $reader) { $reader.Dispose() }
+	}
+	if ($null -eq $doc.DocumentElement -or $doc.DocumentElement.NamespaceURI -cne $msbuildNs) { return $null }
+
+	$allItems = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+	$clIncludes = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+	$vcxprojDir = [IO.Path]::GetDirectoryName($fullVcxprojPath)
+	$canonicalRoot = Get-AgentCanonicalPath $Root
+	$rootWithSep = if ($canonicalRoot.EndsWith('\') -or $canonicalRoot.EndsWith('/')) { $canonicalRoot } else { "$canonicalRoot\" }
+
+	foreach ($group in $doc.DocumentElement.ChildNodes) {
+		if ($group.NodeType -ne [Xml.XmlNodeType]::Element -or $group.NamespaceURI -cne $msbuildNs -or $group.LocalName -cne 'ItemGroup') { continue }
+		foreach ($element in $group.ChildNodes) {
+			if ($element.NodeType -ne [Xml.XmlNodeType]::Element -or $element.NamespaceURI -cne $msbuildNs -or -not $element.HasAttribute('Include')) { continue }
+			if ($element.LocalName -cne 'ClCompile' -and $element.LocalName -cne 'ClInclude' -and $element.LocalName -cne 'None') { continue }
+			$include = $element.GetAttribute('Include').Trim()
+			if ([string]::IsNullOrEmpty($include) -or $include.Contains('$(')) { continue }
+			$resolved = $null
+			try { $resolved = Get-AgentCanonicalPath ([IO.Path]::Combine($vcxprojDir, $include)) }
+			catch { continue }
+			if (-not $resolved.StartsWith($rootWithSep, [StringComparison]::OrdinalIgnoreCase)) { continue }
+			$repoRel = $resolved.Substring($rootWithSep.Length).Replace('\', '/')
+			[void] $allItems.Add($repoRel)
+			if ($element.LocalName -ceq 'ClInclude') { [void] $clIncludes.Add($repoRel) }
+		}
+	}
+	return [pscustomobject]@{ allItems = $allItems; clIncludes = $clIncludes }
+}
+
+function Get-ContextHeaderAffinity([string] $Root, [string] $Path) {
+	$fullPath = Join-Path $Root $Path
+	if (-not (Test-Path -LiteralPath $fullPath -PathType Leaf)) { return $null }
+	try {
+		return (Resolve-FileAffinity (Get-AgentNormalizedText ([IO.File]::ReadAllBytes($fullPath)))).affinity
+	}
+	catch {
+		return 'unprovable'
+	}
+}
+
+function Get-ContextRecommendedTargets([string[]] $Paths, [string] $Project, [bool] $IsLinkedWorktree, [string] $Root) {
+	# One row per target whose project membership, header affinity, or fallback roots cover a changed path; the
 	# worker builds every row, and a `.md` path or a path under no target's roots adds none. ModelViewer compiles only
 	# BrokenEngineSandbox's shader layouts.
+	$matchesAnyPrefix = {
+		param([string] $Path, [string[]] $Prefixes)
+		foreach ($prefix in $Prefixes) {
+			if ($Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { return $true }
+		}
+		return $false
+	}
 	$changedUnder = {
 		param([string[]] $Prefixes)
 		foreach ($path in $Paths) {
 			if ($path.EndsWith('.md', [StringComparison]::OrdinalIgnoreCase)) { continue }
-			foreach ($prefix in $Prefixes) {
-				if ($path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { return $true }
-			}
+			if (& $matchesAnyPrefix $path $Prefixes) { return $true }
 		}
 		return $false
 	}
@@ -135,11 +195,75 @@ function Get-ContextRecommendedTargets([string[]] $Paths, [string] $Project, [bo
 		$targets.Add([pscustomobject][ordered]@{ project = 'ThirdParty'; configuration = $null; reason = 'thirdparty-candidate' })
 	}
 	if ([string]::IsNullOrEmpty($Project)) { return $targets.ToArray() }
-	if (& $changedUnder @('Common/', 'Engine/', "Projects/$Project/Source/", "Projects/$Project/Data/Shaders/", "Projects/$Project/Platforms/")) {
+
+	$clientServerPrefixes = @('Common/', 'Engine/', "Projects/$Project/Source/", "Projects/$Project/Data/Shaders/", "Projects/$Project/Platforms/")
+	$viewerPrefixes = @('Projects/ModelViewer/', 'Common/', 'Engine/', 'Projects/BrokenEngineSandbox/Data/Shaders/')
+	$clientProj = Read-ContextVcxprojItems $Root "Projects/$Project/Platforms/VisualStudio2026/$Project.vcxproj"
+	$serverProj = Read-ContextVcxprojItems $Root "Projects/$Project/Platforms/VisualStudio2026/${Project}Server.vcxproj"
+	$viewerProj = Read-ContextVcxprojItems $Root 'Projects/ModelViewer/Platforms/VisualStudio2026/ModelViewer.vcxproj'
+
+	$needClient = $false
+	$needServer = $false
+	$needViewer = ($Target -eq 'ModelViewer')
+
+	foreach ($path in $Paths) {
+		if ($path.EndsWith('.md', [StringComparison]::OrdinalIgnoreCase)) { continue }
+
+		if ($null -eq $clientProj -and (& $matchesAnyPrefix $path $clientServerPrefixes)) { $needClient = $true }
+		if ($null -eq $serverProj -and (& $matchesAnyPrefix $path $clientServerPrefixes)) { $needServer = $true }
+		if ($null -eq $viewerProj -and (& $matchesAnyPrefix $path $viewerPrefixes)) { $needViewer = $true }
+
+		$inClient = ($null -ne $clientProj) -and $clientProj.allItems.Contains($path)
+		$inServer = ($null -ne $serverProj) -and $serverProj.allItems.Contains($path)
+		$inViewer = ($null -ne $viewerProj) -and $viewerProj.allItems.Contains($path)
+		if ($inClient -or $inServer -or $inViewer) {
+			if ($inClient) { $needClient = $true }
+			if ($inServer) { $needServer = $true }
+			if ($inViewer) { $needViewer = $true }
+
+			$isClientOrServerClInclude = (($null -ne $clientProj) -and $clientProj.clIncludes.Contains($path)) -or (($null -ne $serverProj) -and $serverProj.clIncludes.Contains($path))
+			if ($path.EndsWith('.h', [StringComparison]::OrdinalIgnoreCase) -and $isClientOrServerClInclude) {
+				$affinity = Get-ContextHeaderAffinity $Root $path
+				if ($affinity -ceq 'client') { $needClient = $true }
+				elseif ($affinity -ceq 'server') { $needServer = $true }
+				elseif ($null -ne $affinity) {
+					$needClient = $true
+					$needServer = $true
+				}
+			}
+		}
+		else {
+			if (& $matchesAnyPrefix $path $clientServerPrefixes) {
+				$narrowed = $false
+				if ($path.EndsWith('.h', [StringComparison]::OrdinalIgnoreCase) -and (
+					$path.StartsWith('Engine/Source/', [StringComparison]::OrdinalIgnoreCase) -or
+					$path.StartsWith("Projects/$Project/Source/", [StringComparison]::OrdinalIgnoreCase))) {
+					$affinity = Get-ContextHeaderAffinity $Root $path
+					if ($affinity -ceq 'client') {
+						$needClient = $true
+						$narrowed = $true
+					}
+					elseif ($affinity -ceq 'server') {
+						$needServer = $true
+						$narrowed = $true
+					}
+				}
+				if (-not $narrowed) {
+					$needClient = $true
+					$needServer = $true
+				}
+			}
+			if (& $matchesAnyPrefix $path $viewerPrefixes) { $needViewer = $true }
+		}
+	}
+
+	if ($needClient) {
 		$targets.Add([pscustomobject][ordered]@{ project = $Project; configuration = 'Debug'; reason = 'shared-code' })
+	}
+	if ($needServer) {
 		$targets.Add([pscustomobject][ordered]@{ project = "$($Project)Server"; configuration = 'Debug'; reason = 'shared-code' })
 	}
-	if ($Target -eq 'ModelViewer' -or (& $changedUnder @('Projects/ModelViewer/', 'Common/', 'Engine/', 'Projects/BrokenEngineSandbox/Data/Shaders/'))) {
+	if ($needViewer) {
 		$targets.Add([pscustomobject][ordered]@{ project = 'ModelViewer'; configuration = 'Debug'; reason = 'viewer' })
 	}
 	if (& $changedUnder @('Common/', 'DataPacker/')) {
@@ -235,7 +359,7 @@ try {
 	$script:Result.changedPathCount = $changed.Count
 	$script:Result.changedPathsTruncated = $changed.Count -gt $script:MaximumReportedPaths
 	$script:Result.changedPaths = @(@($changed) | Select-Object -First $script:MaximumReportedPaths)
-	$recommendedTargets = @(Get-ContextRecommendedTargets @($changed) $script:Result.project $script:Result.isLinkedWorktree)
+	$recommendedTargets = @(Get-ContextRecommendedTargets @($changed) $script:Result.project $script:Result.isLinkedWorktree $root)
 
 	$needsDataMode = [string]::IsNullOrWhiteSpace($Target) -or $Target -in @('Client', 'Server', 'ClientServer', 'ModelViewer')
 	if ($needsDataMode -and $null -ne $script:Result.project) {

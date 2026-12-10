@@ -1,19 +1,20 @@
 {
-  "archetype": "ab92ed640493e86f0c4705fca4a48cd6ecd7e8ce12cbad045ff6142f9bf21a8f",
+  "archetype": "7a416823e70a31f1fb1dafd425135fbd07389103a574d6ebc6c2a480057c5385",
   "bakeVersion": 28,
+  "beachPass": "8575eacfed586fcc93b375b518b8133e05ec74723939ce9fc0213225f435acb1",
   "choice": 0,
   "columns": 1,
   "island": "d4cc908b12dcb5859f663cd1d8b5a2f466c84f7a44da225ee021772b982489c1",
   "leaves": [
     {
       "files": {
-        "AmbientOcclusion.BC4_UNORM_BLOCK": "3fb0f720c50863ec8828333c6f93da5d3691967cd3a141925c1ad9b213cf4f8a",
-        "BakedDimensions.json": "7f355c07867085dbac928054e48a608e74d39985646542f1726966ce94f6ccfb",
-        "Color.BC7_UNORM_BLOCK": "2ba3f094125ed02bc9c79800801e13a476f5857f0ddbf8ad1d75b36178ff77e0",
-        "Elevation.r32": "322ff002f9d4242f48eb1cda1dfa7a9613e8259b0095a75ba00c450ee8f2a9d3",
-        "Masks.BC7_UNORM_BLOCK": "5eb1c878629e92497d3c8597115922d3e81f9504863e5fff6a6b0780f9d836aa",
-        "MeshProcessed.bin": "e2d26f7861f0215fdee3511471439273cf83e61cdc4b15c7c5de44e663069272",
-        "Normals.BC5_UNORM_BLOCK": "54fdb5791e01ebd68fcf56f7fe5a8361c55b27bd32c7f78b1643a67884b6f6b6"
+        "AmbientOcclusion.BC4_UNORM_BLOCK": "c857cab250be45a24b938246301b5d512ad15588cbe78758db46557eeb9fe5c7",
+        "BakedDimensions.json": "a26ee0558b689d3906cedd1dc0d83cd264c727948d091e750077e1260047be87",
+        "Color.BC7_UNORM_BLOCK": "f71717f7919f45fd4560eff72518ad81d7fc3d2530584a3bcdd854d7a4b1a879",
+        "Elevation.r32": "bb739fada3988f6b18a039af5d7dd3d3ef96502263766dbcd2c48b43359de719",
+        "Masks.BC7_UNORM_BLOCK": "b4e774041fde7e4c6905a974397b4f3051a591675d90cc354de79f0e0ad5d6df",
+        "MeshProcessed.bin": "aa710624098ffe9b7c0cb070796d28ab08f895f72a5e53a2c5331f3e796defcd",
+        "Normals.BC5_UNORM_BLOCK": "1dbcfcdffdf8fd917dadee2f36447c3fa400f9f5f64a0c95cce6ef80ad099d87"
       },
       "index": 0
     }
@@ -22,6 +23,6 @@
   "route": "1x1",
   "rows": 1,
   "splitVersion": 8,
-  "textureVersion": 4,
-  "version": 2
+  "textureVersion": 5,
+  "version": 3
 }

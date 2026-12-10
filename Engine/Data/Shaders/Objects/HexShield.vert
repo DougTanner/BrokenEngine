@@ -76,18 +76,18 @@ void main()
 		f3OutPosition += f3OutNormal * mainLayout.fHexShieldWaveMultiplier * pHexShields[i].pfVertexIntensities[j] * fWave * fFalloff;
 	}
 
-	// Size
-	f3OutPosition *= pHexShields[i].fSize;
-
-	// World position
-	f3OutPosition += pHexShields[i].f4Position.xyz;
-
+	// Size and world position
 	if (int(pushConstantsLayout.f4Pipeline.x) == kiAreaSelectorVisible)
 	{
+		f3OutPosition *= pHexShields[i].fSize;
+		f3OutPosition += pHexShields[i].f4Position.xyz;
 		gl_Position = Transform(vec4(f3OutPosition, 1.0f), mainLayout.f4x4ViewProjection);
 	}
 	else
 	{
+		f3OutPosition *= pHexShields[i].fSize * pHexShields[i].fLightingArea;
+		f3OutPosition += pHexShields[i].f4Position.xyz;
+
 		// Eye-line intersection with the base height plane, the plane this pass deposits into
 		// (unclamped, unlike BaseHeightPosition which is a no-op above the plane)
 		vec3 f3ToEye = ToEyeLine(mainLayout, f3OutPosition);

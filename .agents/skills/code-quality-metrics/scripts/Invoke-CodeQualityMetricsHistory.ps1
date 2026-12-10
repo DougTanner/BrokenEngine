@@ -15,9 +15,9 @@ $ErrorActionPreference = 'Stop'
 
 $script:HistoryRelativePath = '.agents/skills/code-quality-metrics/references/history/CodeQualityMetricsHistory.jsonl'
 $script:GeneratorRelativePath = '.agents/skills/code-quality-metrics/scripts/Invoke-CodeQualityMetricsHistory.ps1'
-$script:HeaderText = '{"schema":"code-quality-metrics-history/v3"}'
+$script:HeaderText = '{"schema":"code-quality-metrics-history/v4"}'
 $script:AreaFields = @('verbosityEngine', 'verbosityCommon', 'verbosityDataPacker', 'verbosityGame', 'verbosityAgentTools')
-$script:RowFields = @('index', 'sha', 'date', 'measured', 'verbosity') + $script:AreaFields + @('supported', 'parsed')
+$script:RowFields = @('index', 'sha', 'date', 'measured', 'verbosity') + $script:AreaFields + @('highCogMass', 'totalLoc', 'supported', 'parsed')
 # History areas (HistoryContract.md): the first matching prefix wins, so both Agent/ folders precede Engine/ and Projects/.
 # Each prefix is an anchored case-sensitive pattern; [^/]+ stands for any one project directory.
 $script:HistoryAreaPrefixes = @(
@@ -130,6 +130,11 @@ function Assert-FiniteRange([object]$Value, [string]$Name) {
     $number = [double]$Value
     if ([double]::IsNaN($number) -or [double]::IsInfinity($number) -or $number -lt 0.0 -or $number -gt 1.0) { throw "$Name must be a finite number in [0,1]." }
 }
+function Assert-NonNegativeFinite([object]$Value, [string]$Name) {
+    if ($null -eq $Value -or $Value -is [string] -or $Value -is [bool]) { throw "$Name must be a JSON number." }
+    $number = [double]$Value
+    if ([double]::IsNaN($number) -or [double]::IsInfinity($number) -or $number -lt 0.0) { throw "$Name must be a non-negative finite number." }
+}
 function Assert-Count([object]$Value, [string]$Name, [int]$Maximum = [int]::MaxValue) {
     if ($null -eq $Value -or $Value -is [string] -or $Value -is [bool]) { throw "$Name must be a JSON integer." }
     $raw = [double]$Value
@@ -144,7 +149,7 @@ function Assert-PropertySet([object]$Value, [string[]]$Required) {
     foreach ($name in $Required) { if ($names -notcontains $name) { throw "History row is missing '$name'." } }
     foreach ($name in $names) { if ($Required -notcontains $name) { throw "History row contains unexpected field '$name'." } }
 }
-# Validates a v3 table (a commit blob); an older table fails the exact header check.
+# Validates a v4 table (a commit blob); an older table fails the exact header check.
 function Read-History([byte[]]$Bytes, [string]$Name) {
     $encoding = [Text.UTF8Encoding]::new($false, $true)
     try { $text = $encoding.GetString($Bytes) } catch { throw "$Name is not strict UTF-8." }
@@ -164,6 +169,8 @@ function Read-History([byte[]]$Bytes, [string]$Name) {
         if ($row.measured -isnot [bool]) { throw "$Name measured must be a JSON boolean at row $index." }
         Assert-FiniteRange $row.verbosity "row[$index].verbosity"
         foreach ($field in $script:AreaFields) { if ($null -ne $row.$field) { Assert-FiniteRange $row.$field "row[$index].$field" } }
+        if ($null -ne $row.highCogMass) { Assert-NonNegativeFinite $row.highCogMass "row[$index].highCogMass" }
+        if ($null -ne $row.totalLoc) { [void](Assert-Count $row.totalLoc "row[$index].totalLoc") }
         $supported = Assert-Count $row.supported "row[$index].supported"
         [void](Assert-Count $row.parsed "row[$index].parsed" $supported)
         $rows.Add($row)
@@ -294,10 +301,14 @@ function Get-CommitSnapshot([string]$Repository, [string]$Commit) {
     Invoke-ChildJson $Repository '.agents/skills/code-quality-metrics/scripts/Invoke-CodeQualityMetrics.ps1' @('-Mode', 'Snapshot', '-Target', 'Engine/Source', '-Scope', 'Recursive', '-Commit', $Commit, '-RepositoryRoot', $Repository)
 }
 function Get-SnapshotEvidence([object]$Report) {
-    if ($Report.schemaVersion -ne 'broken-engine-code-quality-metrics/v4' -or $Report.mode -ne 'Snapshot') { throw 'Snapshot did not return the v4 Snapshot report.' }
+    if ($Report.schemaVersion -ne 'broken-engine-code-quality-metrics/v6' -or $Report.mode -ne 'Snapshot') { throw 'Snapshot did not return the v6 Snapshot report.' }
     $verbosity = $Report.current.corpusMetrics.verbosity
     if ($null -eq $verbosity) { throw 'Snapshot corpusMetrics is missing verbosity.' }
     Assert-FiniteRange $verbosity.value 'snapshot.corpusMetrics.verbosity.value'
+    $highCogMass = $Report.current.corpusMetrics.highCogMass
+    if ($null -eq $highCogMass) { throw 'Snapshot corpusMetrics is missing highCogMass.' }
+    Assert-NonNegativeFinite $highCogMass.value 'snapshot.corpusMetrics.highCogMass.value'
+    $totalLoc = Assert-Count $verbosity.denominator 'snapshot.corpusMetrics.verbosity.denominator'
     $supported = Assert-Count $Report.current.corpusCounts.supported 'snapshot.corpusCounts.supported'
     $parsed = Assert-Count $Report.current.corpusCounts.parsed 'snapshot.corpusCounts.parsed' $supported
     $numerators = @{}; $denominators = @{}
@@ -312,16 +323,20 @@ function Get-SnapshotEvidence([object]$Report) {
     }
     $evidence = [ordered]@{ verbosity = [double]$verbosity.value }
     foreach ($field in $script:AreaFields) { $evidence[$field] = if ($denominators[$field] -eq 0) { $null } else { [double]$numerators[$field] / $denominators[$field] } }
+    $evidence.highCogMass = [double]$highCogMass.value
+    $evidence.totalLoc = $totalLoc
     $evidence.supported = $supported
     $evidence.parsed = $parsed
     $evidence.coverage = [ordered]@{ corpusCounts = $Report.current.corpusCounts; targetCounts = $Report.current.targetCounts }
     return $evidence
 }
 function Get-NumberText([double]$Value) { $Value.ToString('0.############', [Globalization.CultureInfo]::InvariantCulture) }
-# Values is Snapshot evidence or, for carry-forward, the previous row; a null history-area value stays null.
+# Values is Snapshot evidence or, for carry-forward, the previous row; null optional values stay null.
 function New-Row([int]$Index, [string]$Sha, [string]$Date, [bool]$Measured, [object]$Values) {
     $row = [ordered]@{ index = $Index; sha = $Sha; date = $Date; measured = $Measured; verbosity = [double](Get-NumberText $Values.verbosity) }
     foreach ($field in $script:AreaFields) { $row[$field] = if ($null -eq $Values.$field) { $null } else { [double](Get-NumberText $Values.$field) } }
+    $row.highCogMass = if ($null -eq $Values.highCogMass) { $null } else { [double](Get-NumberText $Values.highCogMass) }
+    $row.totalLoc = if ($null -eq $Values.totalLoc) { $null } else { [int]$Values.totalLoc }
     $row.supported = [int]$Values.supported
     $row.parsed = [int]$Values.parsed
     return [pscustomobject]$row
@@ -337,17 +352,10 @@ function Get-PreparedCapture([string]$Repository) {
     $captureValue = [ordered]@{ bootstrapIdentity = $identity; manifest = $manifest.manifest }
     return [ordered]@{ digest = Get-CanonicalJsonSha256 $captureValue; bootstrapIdentityDigest = Get-CanonicalJsonSha256 $identity; scbContentDigest = [string]$identity.scbContentDigest; manifest = $manifest.manifest; manifestDigest = $manifest.digest }
 }
-# One commit Snapshot inside the BootstrapIdentity/manifest window, checked against the capture prepared once per run.
+# Single-row BaseCommit Snapshot using the capture prepared and validated once before measurement.
 function Measure-Commit([string]$Repository, [string]$Sha, [object]$Capture) {
-    $identityBefore = Get-BootstrapIdentity $Repository
-    $manifestBefore = Get-CaptureManifest $Repository
-    if ($Capture.bootstrapIdentityDigest -ne (Get-CanonicalJsonSha256 $identityBefore) -or $Capture.manifestDigest -ne $manifestBefore.digest) { throw "Prepared capture identity drifted before the Snapshot of $Sha." }
-    $evidence = Get-SnapshotEvidence (Get-CommitSnapshot $Repository $Sha)
-    $identityAfter = Get-BootstrapIdentity $Repository
-    $manifestAfter = Get-CaptureManifest $Repository
-    if ((Get-CanonicalJsonSha256 $identityBefore) -ne (Get-CanonicalJsonSha256 $identityAfter)) { throw "Bootstrap identity drifted during the Snapshot of $Sha." }
-    if ($manifestBefore.digest -ne $manifestAfter.digest) { throw "scb-check capture manifest drifted during the Snapshot of $Sha." }
-    return $evidence
+    if ($null -eq $Capture) { throw "Prepared capture is missing for the Snapshot of $Sha." }
+    return Get-SnapshotEvidence (Get-CommitSnapshot $Repository $Sha)
 }
 function Get-CommitPlan([string]$Repository, [string]$Comparison, [string]$Sha, [string]$Date) {
     $patch = Get-PatchEvidence $Repository $Comparison $Sha
@@ -378,11 +386,25 @@ $script:HistorySeries = @(
     @{ Id = 'series-verbosity-data-packer'; Name = 'verbosityDataPacker'; Title = 'verbosity: DataPacker'; Color = '#c792ea' },
     @{ Id = 'series-verbosity-game'; Name = 'verbosityGame'; Title = 'verbosity: Game'; Color = '#ff6b81' },
     @{ Id = 'series-verbosity-agent-tools'; Name = 'verbosityAgentTools'; Title = 'verbosity: AgentTools'; Color = '#f2e85c' })
-# One y range over every non-null value of all six series, so every band and the overlay share one scale.
-function Get-HistoryRange([object[]]$Rows) {
-    $values = @(foreach ($row in $Rows) { foreach ($series in $script:HistorySeries) { $row.($series.Name) } })
-    $range = $values | Where-Object { $null -ne $_ } | Measure-Object -Minimum -Maximum
-    $minimum = [double]$range.Minimum; $maximum = [double]$range.Maximum; $margin = 0.05 * ($maximum - $minimum)
+$script:IndependentHistorySeries = @(
+    @{ Id = 'series-high-cog-mass'; Name = 'highCogMass'; Title = 'highCogMass: overall (cog > 10)'; Color = '#5eead4'; NumberFormat = '0' },
+    @{ Id = 'series-total-loc'; Name = 'totalLoc'; Title = 'totalLoc: overall (parsed SLOC)'; Color = '#a5b4fc'; NumberFormat = '0' })
+# Y range over non-null values of one or more series, guarding all-null and constant values so High > Low and Maximum > Minimum.
+function Get-SeriesRange([object[]]$Rows, [string[]]$Names) {
+    $values = @(foreach ($row in $Rows) { foreach ($name in $Names) { $v = $row.$name; if ($null -ne $v) { [double]$v } } })
+    if ($values.Count -eq 0) {
+        $minimum = 0.0; $maximum = 1.0
+    }
+    else {
+        $range = $values | Measure-Object -Minimum -Maximum
+        $minimum = [double]$range.Minimum; $maximum = [double]$range.Maximum
+        if ($maximum -le $minimum) {
+            $halfSpan = [Math]::Max(1.0, 0.05 * [Math]::Abs($minimum))
+            $minimum = [Math]::Max(0.0, $minimum - $halfSpan)
+            $maximum = $maximum + $halfSpan
+        }
+    }
+    $margin = 0.05 * ($maximum - $minimum)
     return [pscustomobject]@{ Minimum = $minimum; Maximum = $maximum; Low = $minimum - $margin; High = $maximum + $margin }
 }
 function Get-SvgHeader([string]$Title, [string]$SeriesDigest) {
@@ -393,13 +415,13 @@ function Get-SvgHeader([string]$Title, [string]$SeriesDigest) {
         '<rect width="3840" height="2160" fill="#10151c"/>')
 }
 # Five grid lines and value labels for one plot area.
-function Get-ValueAxis([object]$Range, [double]$Top, [double]$Bottom) {
+function Get-ValueAxis([object]$Range, [double]$Top, [double]$Bottom, [string]$NumberFormat = '0.0000') {
     $grid = [Collections.Generic.List[string]]::new(); $labels = [Collections.Generic.List[string]]::new()
     for ($k = 0; $k -le 4; ++$k) {
         $value = ($Range.Minimum * (4 - $k) + $Range.Maximum * $k) / 4.0
         $y = Get-NumberText ($Bottom - ($Bottom - $Top) * ($value - $Range.Low) / ($Range.High - $Range.Low))
         $grid.Add("<line x1=`"300`" y1=`"$y`" x2=`"3740`" y2=`"$y`"/>")
-        $labels.Add("<text x=`"280`" y=`"$y`" text-anchor=`"end`" dominant-baseline=`"middle`">$($value.ToString('0.0000', [Globalization.CultureInfo]::InvariantCulture))</text>")
+        $labels.Add("<text x=`"280`" y=`"$y`" text-anchor=`"end`" dominant-baseline=`"middle`">$($value.ToString($NumberFormat, [Globalization.CultureInfo]::InvariantCulture))</text>")
     }
     return [pscustomobject]@{ Grid = $grid.ToArray(); Labels = $labels.ToArray() }
 }
@@ -414,21 +436,24 @@ function Get-DateLabels([object[]]$Rows, [double]$Y) {
     }
 }
 function New-HistorySvg([object[]]$Rows, [string]$SeriesDigest) {
-    $series = $script:HistorySeries
-    # Six 230-unit bands separated by 86-unit title gaps fill the plot area y 230-2040.
-    $bands = @(for ($k = 0; $k -lt $series.Count; ++$k) { $series[$k] + @{ Top = 230.0 + 316.0 * $k; Bottom = 460.0 + 316.0 * $k } })
-    $range = Get-HistoryRange $Rows
+    $sharedRange = Get-SeriesRange $Rows @($script:HistorySeries | ForEach-Object { $_.Name })
+    $allSeries = @(
+        foreach ($entry in $script:HistorySeries) { $entry + @{ Range = $sharedRange; NumberFormat = '0.0000' } }
+        foreach ($entry in $script:IndependentHistorySeries) { $entry + @{ Range = (Get-SeriesRange $Rows @($entry.Name)) } }
+    )
+    # Eight 168-unit bands separated by 64-unit title gaps fill the plot area y 216-2008.
+    $bands = @(for ($k = 0; $k -lt $allSeries.Count; ++$k) { $allSeries[$k] + @{ Top = 216.0 + 232.0 * $k; Bottom = 384.0 + 232.0 * $k } })
     $lines = [Collections.Generic.List[string]]::new()
     $lines.AddRange([string[]](Get-SvgHeader 'Broken Engine code-quality history' $SeriesDigest))
     $lines.Add('<g fill="none" stroke="#384555" stroke-width="2">')
     foreach ($y in @($bands | ForEach-Object { $_.Top; $_.Bottom })) { $lines.Add("<line x1=`"300`" y1=`"$y`" x2=`"3740`" y2=`"$y`"/>") }
     $lines.Add('</g>')
     foreach ($band in $bands) {
-        $axis = Get-ValueAxis $range $band.Top $band.Bottom
+        $axis = Get-ValueAxis $band.Range $band.Top $band.Bottom $band.NumberFormat
         $lines.Add('<g fill="none" stroke="#222b36" stroke-width="2">'); $lines.AddRange($axis.Grid); $lines.Add('</g>')
-        $lines.Add("<polyline id=`"$($band.Id)`" fill=`"none`" stroke=`"$($band.Color)`" stroke-width=`"6`" points=`"$(Get-Polyline $Rows $band.Name $band.Top $band.Bottom $range.Low $range.High)`"/>")
-        $lines.Add('<g font-family="Segoe UI, sans-serif" font-size="32" fill="#d7e0ea">')
-        $lines.Add("<text x=`"300`" y=`"$(Get-NumberText ($band.Top - 24))`" font-size=`"40`">$($band.Title)</text>")
+        $lines.Add("<polyline id=`"$($band.Id)`" fill=`"none`" stroke=`"$($band.Color)`" stroke-width=`"6`" points=`"$(Get-Polyline $Rows $band.Name $band.Top $band.Bottom $band.Range.Low $band.Range.High)`"/>")
+        $lines.Add('<g font-family="Segoe UI, sans-serif" font-size="28" fill="#d7e0ea">')
+        $lines.Add("<text x=`"300`" y=`"$(Get-NumberText ($band.Top - 18))`" font-size=`"34`">$(Get-SvgEscape $band.Title)</text>")
         $lines.AddRange($axis.Labels); $lines.Add('</g>')
     }
     $lines.Add('<g font-family="Segoe UI, sans-serif" font-size="32" fill="#d7e0ea">')
@@ -438,11 +463,11 @@ function New-HistorySvg([object[]]$Rows, [string]$SeriesDigest) {
     $lines.Add('</svg>')
     return (($lines -join "`n") + "`n")
 }
-# All six series in one plot area y 230-1880, date labels below it, and a legend along the bottom.
+# All six verbosity series in one plot area y 230-1880, date labels below it, and a legend along the bottom.
 function New-HistoryOverlaySvg([object[]]$Rows, [string]$SeriesDigest) {
     $series = $script:HistorySeries
     $top = 230.0; $bottom = 1880.0
-    $range = Get-HistoryRange $Rows
+    $range = Get-SeriesRange $Rows @($series | ForEach-Object { $_.Name })
     $axis = Get-ValueAxis $range $top $bottom
     $lines = [Collections.Generic.List[string]]::new()
     $lines.AddRange([string[]](Get-SvgHeader 'Broken Engine code-quality history overlay' $SeriesDigest))
@@ -510,7 +535,7 @@ function Write-HistoryPair([string]$Repository, [string]$OutputFull, [byte[]]$Js
 function New-Contract([object]$History, [string]$Base, [object[]]$Plans, [object]$Generator, [object]$Capture) {
     $last = $History.Rows[-1]
     [ordered]@{
-        schemaVersion = 'broken-engine-code-quality-history-contract/v3'
+        schemaVersion = 'broken-engine-code-quality-history-contract/v4'
         mode = 'Contract'
         source = [ordered]@{ baseCommit = $Base }
         series = [ordered]@{ rows = $History.Rows.Count; lastIndex = [int]$last.index; lastDate = [string]$last.date; historyBytesSha256 = $History.HistoryBytesSha256 }
@@ -535,7 +560,7 @@ function Invoke-Generate([string]$Repository, [object]$History, [string]$Base, [
     $jsonlBytes = [byte[]]($History.Bytes + (Get-RowsBytes $appended.ToArray()))
     $pair = Write-HistoryPair $Repository $outputFull $jsonlBytes (@($History.Rows) + $appended.ToArray())
     [ordered]@{
-        schemaVersion = 'broken-engine-code-quality-history-update/v4'
+        schemaVersion = 'broken-engine-code-quality-history-update/v5'
         mode = 'Generate'
         source = [ordered]@{ baseCommit = $Base }
         generator = $Generator

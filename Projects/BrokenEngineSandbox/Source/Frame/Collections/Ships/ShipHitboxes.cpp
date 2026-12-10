@@ -111,6 +111,71 @@ void XM_CALLCONV BuildShipHitbox(ShipType eType, ShipController eController, FXM
 	}
 }
 
+XMVECTOR SampleShipHitboxOffset(ShipType eType, ShipController eController, common::RandomEngine& rRandomEngine)
+{
+	// Pull aimed points slightly inward so homing missiles strike the hull instead of grazing an edge.
+	static constexpr float kfHitboxAimInsetScale = 0.85f;
+	static constexpr int64_t kiHitboxSampleAttempts = 16;
+
+	const ShipHitboxShape& rShape = gShipHitboxShapes[std::to_underlying(eType)][std::to_underlying(eController)];
+	const engine::CollisionHitbox& rHitbox = rShape.hitbox;
+
+	switch (rHitbox.eHitboxLevel)
+	{
+		case common::ModelHitboxLevel::kOutline:
+		{
+			std::span<const XMFLOAT2> outlineVertices(rHitbox.pf2OutlineVertices, static_cast<size_t>(rHitbox.iOutlineVertexCount));
+			XMFLOAT2 f2Minimum = rHitbox.pf2BoxVertices[0];
+			float fSpanX = rHitbox.pf2BoxVertices[2].x - f2Minimum.x;
+			float fSpanY = rHitbox.pf2BoxVertices[2].y - f2Minimum.y;
+			for (int64_t i = 0; i < kiHitboxSampleAttempts; ++i)
+			{
+				float fX = f2Minimum.x + common::Random(rRandomEngine) * fSpanX;
+				float fY = f2Minimum.y + common::Random(rRandomEngine) * fSpanY;
+				if (common::PointInPolygon({fX, fY}, outlineVertices))
+				{
+					XMFLOAT2 f2Scaled {fX * kfHitboxAimInsetScale, fY * kfHitboxAimInsetScale};
+					if (common::PointInPolygon(f2Scaled, outlineVertices))
+					{
+						return XMVectorSet(f2Scaled.x, f2Scaled.y, 0.0f, 0.0f);
+					}
+					return XMVectorSet(fX, fY, 0.0f, 0.0f);
+				}
+			}
+			return XMVectorZero();
+		}
+		case common::ModelHitboxLevel::kBox:
+		{
+			XMFLOAT2 f2Minimum = rHitbox.pf2BoxVertices[0];
+			XMFLOAT2 f2Maximum = rHitbox.pf2BoxVertices[2];
+			float fCenterX = 0.5f * (f2Minimum.x + f2Maximum.x);
+			float fCenterY = 0.5f * (f2Minimum.y + f2Maximum.y);
+			float fX = f2Minimum.x + common::Random(rRandomEngine) * (f2Maximum.x - f2Minimum.x);
+			float fY = f2Minimum.y + common::Random(rRandomEngine) * (f2Maximum.y - f2Minimum.y);
+			fX = fCenterX + (fX - fCenterX) * kfHitboxAimInsetScale;
+			fY = fCenterY + (fY - fCenterY) * kfHitboxAimInsetScale;
+			return XMVectorSet(fX, fY, 0.0f, 0.0f);
+		}
+		case common::ModelHitboxLevel::kSphere:
+		{
+			float fRadius = rShape.fRadius;
+			float fRadiusSquared = fRadius * fRadius;
+			for (int64_t i = 0; i < kiHitboxSampleAttempts; ++i)
+			{
+				float fX = (2.0f * common::Random(rRandomEngine) - 1.0f) * fRadius;
+				float fY = (2.0f * common::Random(rRandomEngine) - 1.0f) * fRadius;
+				if (fX * fX + fY * fY <= fRadiusSquared)
+				{
+					return XMVectorSet(fX * kfHitboxAimInsetScale, fY * kfHitboxAimInsetScale, 0.0f, 0.0f);
+				}
+			}
+			return XMVectorZero();
+		}
+	}
+	ASSERT(false);
+	std::unreachable();
+}
+
 #if defined(BT_CLIENT)
 XMVECTOR XM_CALLCONV ShipHullContact(ShipType eType, ShipController eController, FXMVECTOR vecPosition, FXMVECTOR vecDirection, FXMVECTOR vecShooterPosition)
 {

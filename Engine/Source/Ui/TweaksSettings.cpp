@@ -9,7 +9,7 @@ namespace engine
 
 struct TweaksSettings
 {
-	static constexpr int64_t kiVersion = 15;
+	static constexpr int64_t kiVersion = 16;
 
 	// uint8_t, not bool: the file is opaque input and a non-0/1 byte read into a bool is an invalid object representation
 	uint8_t uiShowImGui = 0;

@@ -230,13 +230,18 @@ try {
 			$gameProjects = @($discoveredProjects | Where-Object { "Projects/$_/Platforms/VisualStudio2026/$_.vcxproj" -cin $committedProjectFiles })
 		}
 		foreach ($gameProject in $gameProjects) {
+			$priorStampCommit = $null
 			$gameDataDirectory = Join-Path $root "Projects\$gameProject\Platforms\VisualStudio2026\Output\Data"
-			# The data stamp holds the primary commit this export ran from; a worktree game build uses this
-			# Shared data only when its data inputs equal that commit's. The old stamp goes before the export,
-			# and a failed delete aborts here, so data exported from inputs the stamp does not describe is never
-			# vouched for. It sits beside Data, not inside it, to keep the Data inventory.
+			# The data stamp holds a primary commit whose data inputs match this export; a worktree game build
+			# uses this Shared data only when its data inputs equal that commit's. The old stamp is read and
+			# deleted before the export, and a failed delete aborts here, so data exported from inputs the stamp
+			# does not describe is never vouched for. It sits beside Data, not inside it, to keep the Data inventory.
 			$dataStampPath = Get-AgentSharedDataStampPath $root $gameProject
-			if (Test-Path -LiteralPath $dataStampPath -PathType Leaf) { [IO.File]::Delete($dataStampPath) }
+			if (Test-Path -LiteralPath $dataStampPath -PathType Leaf) {
+				try { $priorStampCommit = [IO.File]::ReadAllText($dataStampPath).Trim() }
+				catch { $priorStampCommit = $null }
+				[IO.File]::Delete($dataStampPath)
+			}
 			# Best-effort like the DataPacker prebuild snapshots: a failure leaves the data unstamped.
 			$stampCommit = $null
 			try { $stampCommit = ([string](Invoke-AgentGit @('-C', $root, 'rev-parse', 'HEAD'))).Trim() }
@@ -262,7 +267,19 @@ try {
 				try {
 					[string[]] $dataInputChanges = @(Get-AgentDataInputChanges $root $stampCommit $gameProject)
 					if ($dataInputChanges.Count -eq 0) {
-						[IO.File]::WriteAllText($dataStampPath, $stampCommit + "`n")
+						# Preserve the prior stamp when primary data inputs have not changed since it, so
+						# concurrent Shared builds do not hit false shared-data.refresh-overlap aborts.
+						$commitToWrite = $stampCommit
+						if ($null -ne $priorStampCommit -and $priorStampCommit -cne $stampCommit -and $priorStampCommit -cmatch '^[0-9a-f]{40}$') {
+							try {
+								$priorCheck = Invoke-AgentProcess 'git' @('-C', $root, 'rev-parse', '--verify', '--quiet', '--end-of-options', "${priorStampCommit}^{commit}") $root
+								if ($priorCheck.ExitCode -eq 0 -and $priorCheck.Stdout.Trim() -ceq $priorStampCommit -and @(Get-AgentDataInputChanges $root $priorStampCommit $gameProject).Count -eq 0) {
+									$commitToWrite = $priorStampCommit
+								}
+							}
+							catch { $commitToWrite = $stampCommit }
+						}
+						[IO.File]::WriteAllText($dataStampPath, $commitToWrite + "`n")
 						$stampedDataProjects.Add($gameProject)
 					}
 					else {

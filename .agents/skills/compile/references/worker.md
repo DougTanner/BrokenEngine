@@ -57,7 +57,7 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Resolve-Com
      `generatedDataIncludeRoot`.
    - `recommendedTargets` — `{project, configuration, reason}` rows naming the
      targets the changed paths require, not advisory: each row names a target
-     whose source roots, forced includes, or included Common headers contain a
+     whose project membership, header affinity, or fallback roots cover a
      changed path. A `ThirdParty` row (reason `thirdparty-candidate`) has no
      configuration.
 

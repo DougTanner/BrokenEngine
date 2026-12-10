@@ -47,6 +47,7 @@ inline Wrapper gWaterDepthReflectionFeather(0.05f, 0.001f, 0.1f);
 inline Wrapper gWaterWaveNormalBlend(0.8f, 0.0f, 1.0f);
 
 // Specular - Skybox
+inline Wrapper gWaterSkyboxTexture(1i64, TextureIndices(TextureManager::kiPrefilteredCubemapCount));
 inline Wrapper gLightingWaterSkyboxSunBiasSunrise(1.5f, 0.0f, 4.0f);
 inline Wrapper gLightingWaterSkyboxSunBiasNoon(2.0f, 0.0f, 4.0f);
 inline Wrapper gLightingWaterSkyboxNormalBlendWave(0.1f, 0.0f, 1.0f);
@@ -133,6 +134,7 @@ inline Wrapper gWaterMediumAmplitudeFadeEnd(1000.0f, 0.0f, 1'500.0f);
 // Depth
 inline Wrapper gWaterTerrainHeight(3.5f, 1.0f, 8.0f);
 inline Wrapper gWaterTerrainFade(0.3f, 0.1f, 5.0f);
+inline Wrapper gWaterDepthLookupTableTexture(0i64, TextureIndices(TextureManager::kiWaterDepthLutCount));
 inline Wrapper gWaterDepthLookupTableFeather(0.1f, 0.01f, 0.2f);
 inline Wrapper gWaterDepthLookupTableSunsetFadePower(10.0f, 0.1f, 10.0f);
 inline Wrapper gWaterDepthLookupTableSunsetFadeIntensity(0.3f, 0.0f, 1.0f);
@@ -142,6 +144,7 @@ inline Wrapper gWaterUnderseaCompression(0.8f, 0.1f, 1.0f);
 inline Wrapper gWaterColorBottom(0.08f, -2.0f, 2.0f);
 inline Wrapper gWaterColorHeight(1.86f, 0.0f, 4.0f);
 inline Wrapper gWaterFresnel(0.07f, 0.0f, 0.2f);
+inline Wrapper gWaterColorNoiseTexture(0i64, TextureIndices(TextureManager::kiNoiseTextureCount));
 inline Wrapper gWaterColorNoiseFrequency(0.0013f, 0.0f, 0.01f);
 inline Wrapper gWaterColorNoiseAmount(0.1f, 0.0f, 0.2f);
 inline Wrapper gWaterColorNoiseWeightOne(-1.5f, -2.0f, 2.0f);
@@ -177,10 +180,15 @@ inline Wrapper gWaterBeachAmplitudeFadeStart(101.49254f, 0.0f, 300.0f);
 inline Wrapper gWaterBeachAmplitudeFadeEnd(2'400.0f, 0.0f, 2'400.0f);
 inline Wrapper gWaterBeachBreakerOffshoreEnd(9.557214f, 2.0f, common::kfShoreSdfMaxMeters * 0.25f);
 inline Wrapper gWaterBeachSurfFoamEmission(3.0f, 0.0f, 3.0f);
+inline Wrapper gWaterBeachSwashRunupHeight(0.95f, 0.0f, 2.0f);
+inline Wrapper gWaterBeachSwashSheetThickness(0.05f, 0.01f, 0.25f); // Positive floor lifts wet swash above terrain to avoid z-fighting.
+inline Wrapper gWaterBeachSwashMaxInland(0.97f, 0.05f, -common::kfShoreSdfMinInlandMeters); // Positive floor keeps reciprocal finite; capped by baked inland SDF range.
+inline Wrapper gWaterBeachSwashFoamInlandDecayScale(1.0f, 0.1f, 1.0f); // Positive floor ensures stranded inland foam always decays.
 
 // Foam
 inline Wrapper gWaterFoamEnabled(true); // checkbox, not slider-mapped
 inline Wrapper gWaterFoamTextureSize(2'048i64, std::vector<int64_t> {256, 512, 1'024, 2'048, 4'096});
+inline Wrapper gWaterFoamSpawnNoiseTexture(1i64, TextureIndices(TextureManager::kiNoiseTextureCount));
 inline Wrapper gWaterFoamAltitudeBlendStart(100.0f, 0.0f, 1'200.0f);
 inline Wrapper gWaterFoamAltitudeBlendEnd(700.0f, 0.0f, 1'200.0f);
 // Camera-height fade for foam generation (independent of wave amplitudes): 0.0 at or above End (End takes precedence when Start >= End), 1.0 at or below Start.

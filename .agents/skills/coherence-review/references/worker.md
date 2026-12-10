@@ -42,7 +42,6 @@ inputs, modes, and the handoff form live in [`../SKILL.md`](../SKILL.md).
 - The Apply the triggered cleanup mechanic and implementer checks —
   `/update-vcxproj`, `/update-claude-docs` — are not reviewer dispatches and are
   unaffected by the combined mode.
-- Edit no tracked file; in combined mode, write only the `Temp/` file
-  [`../SKILL.md`](../SKILL.md) `## Handoff` requires. Every problem is a
-  finding for the manager to decide under the
+- Edit or write no file. Every problem is a finding for the manager to decide
+  under the
   [Review and resolve correctness step in `change-workflow.md`](../../../references/change-workflow.md#step-6--review-and-resolve-correctness).

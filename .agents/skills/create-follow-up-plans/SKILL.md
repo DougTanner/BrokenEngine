@@ -7,7 +7,7 @@ description: >-
   tracked scheduler metadata. Never route an in-scope retained-core acceptance
   failure out of the active change; only an accepted Review and resolve
   correctness deferral of a separable finding or cleanly backed-out sub-part
-  qualifies. Also records non-duplicate review findings, three-row workflow
+  qualifies. Also records non-duplicate review findings, three-entry workflow
   incidents, and standing-landing, `/save-plan`, or Review and resolve
   correctness wrap-up follow-up Plans.
 allowed-tools: [Read, Write, Edit, Glob, Grep, PowerShell]
@@ -27,7 +27,7 @@ given tracked scheduler metadata as `Documents/Plans/AGENTS.md`
   implementation boundary of the active change.
 - Review findings must be recorded without duplicating an existing Plan.
 - A key of `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md`
-  reaches its third row.
+  reaches its third entry.
 - Standing landing confirmation
   ([`landing-recovery.md`](../finalize-changes/references/landing-recovery.md))
   needs a follow-up Plan, `/save-plan` needs a companion Plan for saved-file
@@ -71,15 +71,14 @@ Return the shared handoff (`.agents/references/subagent-handoff.md`
 `## Handoffs`), including every proposal once. `Findings` and `Build required`
 are `none`. `Changed files` carries only path and disposition: created Plan
 path, updated Plan path with each changed region (`prose`, `dependsOn`,
-`tier`), support-folder file with its Plan path, or `WorkflowIncidents.md` with
-the deleted key.
+`tier`), support-folder file with its Plan path, or each deleted
+`WorkflowIncidents/<id>.json` entry path with its key.
 `Decisive checks` carries one proposal-to-Plan mapping row per filed or
 duplicate proposal (Plan path, disposition — created, extended, or mapped
 unchanged — and the original criterion when applicable), each Plan's metadata
 `tier` (a created Plan's from the writer result, an extended Plan's as its
-validated marker carries it), trigger, and dependency paths, machine-checked
-validation verdicts (`plan validate` and the worker's static-checks
-`line-length` pass), and verification/finalization route. `Residuals` names
+validated marker carries it), trigger, and dependency paths, the machine-checked
+`plan validate` verdict, and verification/finalization route. `Residuals` names
 unrecorded items, conflicts, or blockers with reason, or `none`.
 
 ## References

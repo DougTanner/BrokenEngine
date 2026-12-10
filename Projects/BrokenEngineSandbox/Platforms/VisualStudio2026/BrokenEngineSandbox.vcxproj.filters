@@ -945,6 +945,9 @@
     <ClInclude Include="..\..\..\..\Engine\Source\Graphics\Render\WaterUniformsInternal.h">
       <Filter>Engine\Graphics\Render</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\..\..\Engine\Source\Ui\ExplosionWrappersBase.h">
+      <Filter>Engine\Ui</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\..\..\Engine\Source\File\FileManager.cpp">
@@ -1503,10 +1506,7 @@
     <ClCompile Include="..\..\Source\Ui\Screens\TweaksScreen\TweaksScreenWindDeposits.cpp">
       <Filter>Game\Ui\Screens\TweaksScreen</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\Source\Ui\Screens\TweaksScreen\TweaksScreenLightingEffectsVisible.cpp">
-      <Filter>Game\Ui\Screens\TweaksScreen</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\Source\Ui\Screens\TweaksScreen\TweaksScreenLightingEffectsLighting.cpp">
+    <ClCompile Include="..\..\Source\Ui\Screens\TweaksScreen\TweaksScreenLightingEffects.cpp">
       <Filter>Game\Ui\Screens\TweaksScreen</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Source\Ui\Screens\TweaksScreen\TweaksScreenParticles.cpp">
@@ -1867,6 +1867,18 @@
     </None>
     <None Include="..\..\..\..\Engine\Data\Shaders\Terrain\TerrainMaterial.h">
       <Filter>Engine\Data\Shaders\Terrain</Filter>
+    </None>
+    <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesRender.frag">
+      <Filter>Engine\Data\Shaders\Particles</Filter>
+    </None>
+    <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesRender.vert">
+      <Filter>Engine\Data\Shaders\Particles</Filter>
+    </None>
+    <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesSpawn.comp">
+      <Filter>Engine\Data\Shaders\Particles</Filter>
+    </None>
+    <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesUpdate.comp">
+      <Filter>Engine\Data\Shaders\Particles</Filter>
     </None>
   </ItemGroup>
 </Project>

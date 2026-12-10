@@ -1,3 +1,0 @@
-CC0 1.0 by Broken Teapot Studios Inc.
-
-Procedurally generated seamless tileable dry grass albedo texture (512x512 RGB). Not a licensed photograph.

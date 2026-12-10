@@ -1,3 +1,0 @@
-CC0 1.0 by Broken Teapot Studios Inc.
-
-Procedurally generated seamless tileable meadow grass tangent-space normal map (512x512 RGB) derived from the MeadowGrass heightfield. Not a licensed photograph.

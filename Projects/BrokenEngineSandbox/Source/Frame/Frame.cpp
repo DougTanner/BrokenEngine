@@ -185,6 +185,16 @@ static void ValidateProjectileKinematics(const Frame& rFrame)
 		{
 			throw std::ios_base::failure("Frame missile acceleration");
 		}
+		XMVECTOR vecDestination = rMissilesPostRender.pVecDestinations[i];
+		if (!XMVector4Equal(vecDestination, XMVectorZero()) && !common::IsValidVector<true>(vecDestination))
+		{
+			throw std::ios_base::failure("Frame missile destination");
+		}
+		XMVECTOR vecTargetOffset = rMissilesPostRender.pVecTargetOffsets[i];
+		if (!common::IsValidVector<false>(vecTargetOffset) || XMVectorGetZ(vecTargetOffset) != 0.0f || !std::isfinite(4.0f * XMVectorGetX(XMVector2LengthSq(vecTargetOffset))))
+		{
+			throw std::ios_base::failure("Frame missile target offset");
+		}
 	}
 }
 
@@ -211,7 +221,7 @@ static void ValidateNoTransferRows(const Frame& rFrame)
 // Bump this base on any change that shifts computed frame CRCs without bumping a collection's own kiVersion
 // — notably the CRC mixing algorithm/constants in Common/Crc.h. This gate is the only thing distinguishing
 // "data desynced" from "checksum algorithm changed"; skipping the bump makes straddling replays false-desync.
-const int64_t Frame::kiVersion = 191i64 + engine::kiFrameBaseVersion + engine::SumVersions(GameServerInterpolateTypes {}) + engine::SumVersions(GameServerPostRenderTypes {});
+const int64_t Frame::kiVersion = 192i64 + engine::kiFrameBaseVersion + engine::SumVersions(GameServerInterpolateTypes {}) + engine::SumVersions(GameServerPostRenderTypes {});
 
 FrameInterpolate::FrameInterpolate()
 : pBlasters(std::make_unique<BlastersInterpolate>())

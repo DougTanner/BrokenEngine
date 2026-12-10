@@ -70,18 +70,24 @@ its output.
 
 `Handles()` determines both ownership and initial chunk flags. Filename tags and
 path components are inputs the output actually depends on: `[C]` marks cubemaps,
-`[BC4]`/`[BC5]`/`[BC7]` select block formats, and a `Raw` component marks raw
-assets. Shader stage flags are added by the shader job. No chunk carries a
-compression flag: the chunk type alone says whether a chunk is compressed
-(`engine::IsCompressed`), so the texture and island jobs LZ4-compress exactly
-those types and no other job compresses. Scene discovery ignores
-`Intermediates` paths so generated Gaea meshes do not become standalone scenes.
+`[A<cols>x<rows>]` marks 2D texture-array sprite sheets, `[BC4]`/`[BC5]`/`[BC7]`
+select block formats, and a `Raw` component marks raw assets. Shader stage flags
+are added by the shader job. No chunk carries a compression flag: the chunk type
+alone says whether a chunk is compressed (`engine::IsCompressed`), so the
+texture and island jobs LZ4-compress exactly those types and no other job
+compresses. Scene discovery ignores `Intermediates` paths so generated Gaea
+meshes do not become standalone scenes.
 
 Regular images generate a full mip chain; raw BCn/R16 and half-float
 intermediates preserve their supplied mip/face layout; KTX and live six-face
 cubemaps preserve cubemap ordering. Before encoding each live-cubemap face, the
 exporter requires the first face to be square and later faces to match its
-dimensions.
+dimensions. `[A<cols>x<rows>]` is incompatible with `.ktx`, `Raw`, and `[C]`
+inputs and requires at least two layers and sheet dimensions evenly divisible by
+`cols` and `rows`; it slices cells in row-major order, builds each cell's mip
+chain in isolation so adjacent frames never bleed across mips, and packs layers
+layer-major/mip-minor with `TextureHeader::uiArrayLayers` set to the layer
+count.
 
 Texture encoding and chunk routing are described in `Texture/AGENTS.md`.
 Island/Gaea ingest is described in `Island/AGENTS.md`.

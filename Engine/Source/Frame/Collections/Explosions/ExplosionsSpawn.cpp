@@ -7,6 +7,7 @@
 #include "Frame/Collections/SmokeTrails/SmokeTrails.h"
 #include "Frame/Collections/WindRadials/WindRadials.h"
 #include "Graphics/Managers/ParticleManager.h"
+#include "Ui/MiscWrappersBase.h"
 #include "Ui/WrapperBase.h"
 
 #include "Ui/SmokeWrappers.h"
@@ -181,6 +182,18 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 	float fIntensityPowerScale         = Scale(rType.pParticleIntensityPowerScale);
 
 	RenderBasis basis = MakeRenderBasis(coordinate, gpCamera->mBasisCoordinate);
+	common::crc_t uiParticleCrc = TextureManager::kpParticleLongCrcs[gExplosionParticleTexture.GetIndex()];
+
+	XMFLOAT4A f4FlipbookPosition {};
+	XMStoreFloat4A(&f4FlipbookPosition, Rebase(basis, rSpawnInformation.vecPosition));
+	ParticleManager::SpawnFlipbook(
+	{
+		.f4Position = f4FlipbookPosition,
+		.fSizePercent = rSpawnInformation.fSizePercent,
+		.fTimePercent = std::max(rSpawnInformation.fTimePercent, 0.1f),
+		.fAge = 0.0f,
+		.fRotation = fPrimaryRotation,
+	});
 
 	for (int64_t i = 0; i < iTotalParticles; ++i)
 	{
@@ -223,7 +236,7 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 			.fIntensityPower = rType.fParticleIntensityPower * fIntensityPowerScale,
 			.f4Position = f4Position,
 			.f4Velocity = f4Velocity,
-		}, rType.particleCrc);
+		}, uiParticleCrc);
 	}
 
 	return true;

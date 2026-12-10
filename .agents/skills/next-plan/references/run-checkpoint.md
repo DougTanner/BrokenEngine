@@ -58,15 +58,15 @@ exact summary output for non-`BLOCKED` states.
 
 ## Follow-up routing
 
-Main records each accepted finding in
-`Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` through the
-script its header above `## Entries` names, reading only that header; a finding
-that header exempts keeps the Leftovers rule of the Verify the acceptance table
+Main records each accepted finding under
+`Documents/Investigations/ChangeWorkflow/WorkflowIncidents/` through the script
+`Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` names; a finding
+that file exempts keeps the Leftovers rule of the Verify the acceptance table
 step in [change-workflow.md](../../../references/change-workflow.md). When the
 checkpoint returns `BLOCKED` (no findings and no `checkpoint-span`), main
 records a `transcript-unavailable` friction incident the same way from the
-handoff's `Residuals` before step 9 completes, under the same `rowCount`
-`/create-follow-up-plans` and final-check rules. The header's
+handoff's `Residuals` before step 9 completes, under the same `entryCount`
+`/create-follow-up-plans` and final-check rules. That file's
 `/create-follow-up-plans` dispatch routes the key as a tooling-friction proposal
 with the provenance block sourced per
 [follow-up-provenance.md](follow-up-provenance.md); checkpoint-authored Plans
@@ -84,5 +84,6 @@ Friction arriving after the `checkpoint-span` `end` line emitted by
 launch or after launch, claim exit, and `/finalize-changes` itself — follows
 this rule: record it before `/finalize-changes` preparation to ride the same
 landing, or land it at a later gate if observed after preparation. On deferral,
-or when the run ends without a claim, the checkpoint's rows and Plans are
-themselves the landed content and the landing gate applies to them.
+or when `checkpoint-followup-gate` runs without a claim, the checkpoint's
+incident entries and Plans are themselves the landed content and the landing
+gate applies to them.

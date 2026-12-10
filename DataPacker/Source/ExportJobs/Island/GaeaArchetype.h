@@ -11,9 +11,9 @@
 std::filesystem::path ResolveGaeaExecutable();
 
 // Walks Terrain.Nodes for the Sea node and returns its Level (normalized [0,1] where Gaea places the
-// water surface within the [0,1] elevation range). Returns kfGaeaSeaLevelDefault when the Level key is
-// absent — Gaea omits it from the JSON at the editor default (~0.0995). Throws if no Sea node exists in
-// the graph at all, since downstream elevation math depends on a known beach reference.
+// water surface within the [0,1] elevation range). Returns kfGaeaSeaLevelDefault when the Level key or
+// Sea node is absent — Gaea omits Level from the JSON at the editor default (~0.0995), and sea-less
+// archetypes share the same default beach reference.
 float ReadArchetypeSeaLevel(const std::filesystem::path& rTerrainFile);
 
 // Patches the per-route archetype copy: Terrain.{Width,Height}, the Gaea Route node's Choice (the

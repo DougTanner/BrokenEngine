@@ -2,13 +2,14 @@
 
 `CodeQualityMetricsHistory.jsonl` holds one row per described commit, keyed by
 that commit's `sha` and committer `date`;
-[`../HistoryContract.md`](../HistoryContract.md) owns the v3 row format and the
-receipts. The matching deterministic SVGs — `CodeQualityMetricsHistory.svg` with
-one band per series and `CodeQualityMetricsHistoryOverlay.svg` with every series
-in one plot — are the only supported chart format.
+[`../HistoryContract.md`](../HistoryContract.md) owns the v4 row format and the
+receipts. The matching deterministic SVGs (`CodeQualityMetricsHistory.svg` and
+`CodeQualityMetricsHistoryOverlay.svg`, layout and series in
+[`../HistoryContract.md`](../HistoryContract.md) `## Receipt schemas`) are the
+only supported chart format.
 
-After the one-time v3 conversion, whose files were landed once by hand, rows
-come only from `Invoke-CodeQualityMetricsHistory.ps1` `Generate`, which
+After the one-time v3 and v4 conversions, each landed once by hand, rows come
+only from `Invoke-CodeQualityMetricsHistory.ps1` `Generate`, which
 `/finalize-changes` runs at every landing. It writes into an ignored `Temp`
 directory; the tracked files change only when its output lands, never by a
 working-tree edit. The lag-by-one rule is in
@@ -41,4 +42,8 @@ need not combine to their overall value. Measured rows from 646 on whose commits
 are not ancestors of the conversion's base commit (1141–1148, 1150, 1151, 1153,
 1173, and 1175) took both overall and area values from their squash result: the
 nearest later ancestor row, row 1160 `3c3cfce5`, or for 1173 and 1175, which
-have none, the base commit `b169282c` itself.
+have none, the base commit `b169282c` itself. A one-time backfill measured
+`highCogMass` and `totalLoc` across resolvable rows here and in
+`BrokenEnginePublic` with its analyzer, carried across unmeasured rows, kept
+other columns unchanged, and left only the unresolvable squashed rows above and
+their carried followers (1141–1159) `null`.

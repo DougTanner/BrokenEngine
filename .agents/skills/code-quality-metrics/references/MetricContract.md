@@ -48,7 +48,7 @@ Output is compact UTF-8 JSON without BOM and with exactly one final LF. Object
 keys retain the construction order below; arrays whose members are sets use the
 stated ordinal sort. Finite floats round to 12 fractional digits and negative
 zero is zero. No absolute or volatile value appears. Top-level fields, in order,
-are `schemaVersion` (`broken-engine-code-quality-metrics/v4`), `mode`, `profile`
+are `schemaVersion` (`broken-engine-code-quality-metrics/v6`), `mode`, `profile`
 (always `BrokenEngineExtended`), `tool`, `targetSelection`, `baseline`,
 `current`, and `comparison`.
 
@@ -60,15 +60,16 @@ are `schemaVersion` (`broken-engine-code-quality-metrics/v4`), `mode`, `profile`
 `targetManifest`, `corpusCounts`, `targetCounts`, `skips`, `corpusMetrics`,
 `targetMetrics`, `files`, `areas`, `outliers`, `targetOutliers`, `cloneGroups`,
 `highComplexityFunctions`, `longLowComplexityFunctions`, `deepNestingFunctions`,
-`sameNameForwarderFunctions`, and `uncalledFunctions`. A MetricValue is exactly
+`sameNameForwarderFunctions`, `uncalledFunctions`, and
+`highParamCountFunctions`. A MetricValue is exactly
 `{applicable,value,numerator,denominator}`; counts are
 `{supported,parsed,omitted}`; skips are `{path,code:"upstream-omitted"}`; file
 and area rows are `{path,area,metrics}` and `{area,metrics}`. `outliers` are
 corpus-wide positive top-ten `verbosity` file and area buckets, and
 `targetOutliers` are target-only positive top-ten file and area buckets measured
-against the corresponding corpus metric; the `excessDecisions`,
-`commentDensity`, and `sameNameForwarders` metric values never enter outlier or
-Phase-0 hint buckets. Both use `items`, `totalCount`, and `truncatedCount`,
+against the corresponding corpus metric; `excessDecisions`, `commentDensity`,
+`sameNameForwarders`, and `highCogMass` never enter outlier or Phase-0 hint
+buckets. Both use `items`, `totalCount`, and `truncatedCount`,
 ordered delta-descending then key. Areas are `Engine/Source/<child>`,
 `Projects/<project>/Source/<child>`, `Common/<child>`, `Tools/<child>`, a direct
 parent label, another nested first component, or `[root]`. Clone instances are
@@ -84,22 +85,25 @@ comment-only lines divided by comment-only plus code lines of parsed files,
 classified over the raw bytes with CRLF and CR read as LF and no line after the
 final LF: a line with any non-whitespace code or string/char-literal byte
 (preprocessor lines included) is code, a line whose non-whitespace bytes are all
-comment is comment-only, and any other line is blank. `sameNameForwarders` takes
-the `excessDecisions` shape over the count of same-name forwarders in the scope.
-All four metrics appear in corpus, target, file, area, common-parsed-cohort, and
-comparison delta maps. Excess decisions are net scope evidence: unchanged means
-only no net decision removal, never redistribution without source-diff evidence.
-A target decrease proves simplification only when the diff shows decision
-removal and the corpus shows no attributable offset elsewhere, or a separately
-evidenced structural benefit independently justifies extraction.
+comment is comment-only, and any other line is blank. `sameNameForwarders` and
+`highCogMass` take the `excessDecisions` shape over the scope's same-name
+forwarder count and `sum(SymbolIR.cog_mass())` over functions where
+`SymbolIR.is_high_cog()` holds (`HIGH_COMPLEXITY_THRESHOLD` in
+`scb_check.tree_walking.models`), respectively. All five metrics appear in
+corpus, target, file, area, common-parsed-cohort, and comparison delta maps.
+Excess decisions are net scope evidence: unchanged means only no net decision
+removal, never redistribution without source-diff evidence. A target decrease
+proves simplification only when the diff shows decision removal and the corpus
+shows no attributable offset elsewhere, or a separately evidenced structural
+benefit independently justifies extraction.
 
-`highComplexityFunctions` holds the functions with CC above ten, each row
-carrying its `mass`, `CC * sqrt(SLOC)`. The four lists after
-`highComplexityFunctions` are corpus-wide, uncapped navigation pointers, sorted
-by path, then numeric `startLine`, then name. A function unit is a tree-sitter
-`function_definition` with a body; a nested definition is its own unit and a
-lambda belongs to its enclosing unit. Its name is the declarator name, `~Name`
-for a destructor, and null for a nameless (operator) unit.
+`highComplexityFunctions` holds functions with CC or cognitive complexity above
+ten, each row carrying `mass` (`CC * sqrt(SLOC)`), `cog`, and `cogMass`. The
+five lists after `highComplexityFunctions` are corpus-wide, uncapped navigation
+pointers, sorted by path, then numeric `startLine`, then name. A function unit
+is a tree-sitter `function_definition` with a body; a nested definition is its
+own unit and a lambda belongs to its enclosing unit. Its name is the declarator
+name, `~Name` for a destructor, and null for a nameless (operator) unit.
 `longLowComplexityFunctions` holds `highComplexityFunctions`-shaped rows
 spanning more than 100 lines at CC ten or less. `deepNestingFunctions` rows are
 `{path,name,startLine,endLine,depth}` for units of depth at least four, `name`
@@ -121,6 +125,10 @@ entry points `main`, `wmain`, `WinMain`, and `wWinMain`, and any name carrying
 omitted file, outside the corpus, or in normalizer-masked code off a `#define`
 line — is not counted. Matching is by name only, so overloads hide each other
 and the list can miss dead code but never lists a name with a counted reference.
+`highParamCountFunctions` rows are `{path,name,startLine,endLine,paramCount}`
+for units with `paramCount > 7`, counting `parameter_declaration`,
+`optional_parameter_declaration`, and `variadic_parameter_declaration` children
+of the declarator's `parameter_list`.
 
 `comparison` contains `contextChanges` (`{path,change}` rows), `corpus`,
 `target`, `commonParsedCohort`, `coverage`, `cloneGroups`, `cloneInstances`, and
@@ -146,17 +154,19 @@ changes. Suppression reasons are only `baseline-inapplicable`, `context-change`,
 ordinally.
 
 `-Digest` replaces stdout with
-`{schemaVersion:"broken-engine-code-quality-evidence/v5",profile,targetSelection,coverage,metrics,comparison}`
+`{schemaVersion:"broken-engine-code-quality-evidence/v6",profile,targetSelection,coverage,metrics,comparison}`
 selected from that same report, adding capped `hints` under `-Phase0Hints`.
 `metrics` is `{corpusMetrics,targetMetrics}` from `current` for `Snapshot` and
 `null` for `Compare`. `-OutputPath` always receives the full report. `hints`
-holds eight `{items,total,emitted}` categories of target-path rows, at most ten
+holds ten `{items,total,emitted}` categories of target-path rows, at most ten
 items each, in this order: `targetOutliers`, `cloneGroups`,
 `extremeComplexityFunctions` (`highComplexityFunctions` rows above CC 30, by
-mass), `longLowComplexityFunctions` (by line span), `deepNestingFunctions` (by
-depth), `sameNameForwarderFunctions` (unweighted), `uncalledFunctions` (by line
-span), and `skips`. Function categories order descending by that weight, then by
-path, numeric `startLine`, and name.
+mass), `extremeCognitiveComplexityFunctions` (`highComplexityFunctions` rows
+above cognitive complexity 30, by `cogMass`), `longLowComplexityFunctions` (by
+line span), `deepNestingFunctions` (by depth), `sameNameForwarderFunctions`
+(unweighted), `uncalledFunctions` (by line span), `highParamCountFunctions` (by
+`paramCount`), and `skips`. Function categories order descending by that weight,
+then by path, numeric `startLine`, and name.
 
 `-DigestPath` writes those same digest bytes — UTF-8 without BOM and with
 exactly one final LF — to the named file and replaces stdout with one receipt

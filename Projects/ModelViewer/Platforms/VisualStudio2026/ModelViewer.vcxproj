@@ -61,6 +61,9 @@
     <ClCompile Include="..\..\..\..\Engine\Source\Pch.cpp"><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
     <ClInclude Include="..\..\Source\Pch.h" />
     <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderLayoutsBase.h" />
+    <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderGlobalLayout.h" />
+    <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderMainLayout.h" />
+    <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderWaterLayout.h" />
     <ClInclude Include="..\..\..\..\Projects\BrokenEngineSandbox\Data\Shaders\ShaderLayouts.h" />
     <ClInclude Include="$(ProjectDir)Build\ModelViewerDataRoot.h" />
     <ClInclude Include="$(GameDataDirectory)\Data.h" />
@@ -172,6 +175,8 @@
     <ClCompile Include="..\..\Source\Graphics\Camera.cpp" />
     <ClCompile Include="..\..\Source\Main.cpp" />
     <ClCompile Include="..\..\Source\ModelViewerApplication.cpp" />
+    <ClCompile Include="..\..\Source\ModelViewerMetadata.cpp" />
+    <ClCompile Include="..\..\Source\ModelViewerUi.cpp" />
     <ClInclude Include="..\..\..\..\Common\AlignedMemory.h" />
     <ClInclude Include="..\..\..\..\Common\AllocationTracking.h" />
     <ClInclude Include="..\..\..\..\Common\Common.h" />
@@ -314,6 +319,7 @@
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\ChatLog.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\CurveData.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\CurveWidget.h" />
+    <ClInclude Include="..\..\..\..\Engine\Source\Ui\ExplosionWrappersBase.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\GraphicsQualityWrappersBase.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\GraphicsSettings.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\GraphicsSettingsWrappersBase.h" />

@@ -29,6 +29,10 @@ inline Wrapper gWindMomentumHigh(0.6f, 0.0f, 1.0f);
 inline Wrapper gWindDiffusionLow(100.0f, 0.0f, 100.0f);
 inline Wrapper gWindDiffusionHigh(0.0f, 0.0f, 100.0f);
 
+inline Wrapper gWindSpreadNoiseTexture(2i64, TextureIndices(TextureManager::kiNoiseTextureCount));
+inline Wrapper gWindTrailTexture(1i64, TextureIndices(TextureManager::kiWindTrailCount));
+inline Wrapper gWindRadialTexture(24i64, TextureIndices(TextureManager::kiParticleSquareCount));
+
 } // namespace engine
 
 #endif // BT_CLIENT

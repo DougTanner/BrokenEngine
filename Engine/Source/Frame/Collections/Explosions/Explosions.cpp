@@ -1,12 +1,12 @@
 #include "Explosions.h"
 
 #if defined(BT_CLIENT)
-#include "Data/Texture.h"
 #include "Frame/Collections/PointLights/PointLights.h"
 #include "Frame/Collections/Puffs/Puffs.h"
 #include "Frame/Collections/SmokeTrails/SmokeTrails.h"
 #include "Frame/Collections/WindRadials/WindRadials.h"
 #include "Graphics/Managers/ParticleManager.h"
+#include "Ui/LightingWrappersBase.h"
 #include "Ui/WrapperBase.h"
 
 #include "Ui/LightingWrappers.h"
@@ -35,11 +35,13 @@ void ExplosionsInterpolate::Register()
 {
 	PointLightsInterpolate::RegisterType(siExplosionPointLightTypeIndex,
 	{
-		.uiCrc = data::kTexturesBC7ExplosionpngCrc,
+		.uiCrc = TextureManager::kpExplosionLightCrcs[gExplosionLightTexture.GetIndex()],
 		.uiColor = 0xFFFFFFFF,
-		.fVisibleIntensity = game::gExplosionPrimaryVisibleIntensityOne.mfCurrent,
+		.fVisibleIntensity = 0.0f,
 		.fLightingArea = game::gExplosionPrimaryLightingAreaOne.mfCurrent,
 		.fLightingIntensity = game::gExplosionPrimaryLightingIntensityOne.mfCurrent,
+		.textureCrcs = TextureManager::kpExplosionLightCrcs,
+		.pTextureIndexWrapper = &gExplosionLightTexture,
 	});
 
 	// Keyframes are normalized; wrappers supply their magnitudes.
@@ -50,13 +52,13 @@ void ExplosionsInterpolate::Register()
 		.pTimes = {std::chrono::duration<float>(0.0f), 0.4f * kPrimaryTime, 3.0f * kPrimaryTime, std::chrono::duration<float>(0.0f)},
 		.pKeyframes =
 		{
-			{.fVisibleArea = 0.3f, .fVisibleIntensity = 0.25f, .fLightingArea = 0.6f, .fLightingIntensity = 0.25f, .fRotation = 0.0f},
-			{.fVisibleArea = 0.6f, .fVisibleIntensity = 1.0f, .fLightingArea = 1.5f, .fLightingIntensity = 1.0f, .fRotation = 0.0f},
-			{.fVisibleArea = 0.6f, .fVisibleIntensity = 1.0f, .fLightingArea = 1.2f, .fLightingIntensity = 1.0f, .fRotation = 0.0f},
+			{.fVisibleArea = 0.0f, .fVisibleIntensity = 0.0f, .fLightingArea = 0.6f, .fLightingIntensity = 0.25f, .fRotation = 0.0f},
+			{.fVisibleArea = 0.0f, .fVisibleIntensity = 0.0f, .fLightingArea = 1.5f, .fLightingIntensity = 1.0f, .fRotation = 0.0f},
+			{.fVisibleArea = 0.0f, .fVisibleIntensity = 0.0f, .fLightingArea = 1.2f, .fLightingIntensity = 1.0f, .fRotation = 0.0f},
 			{},
 		},
-		.ppVisibleAreaScales = {&game::gExplosionPrimaryVisibleAreaOne, &game::gExplosionPrimaryVisibleAreaTwo, &game::gExplosionPrimaryVisibleAreaThree, nullptr},
-		.ppVisibleIntensityScales = {&game::gExplosionPrimaryVisibleIntensityOne, &game::gExplosionPrimaryVisibleIntensityTwo, &game::gExplosionPrimaryVisibleIntensityThree, nullptr},
+		.ppVisibleAreaScales = {},
+		.ppVisibleIntensityScales = {},
 		.ppLightingAreaScales = {&game::gExplosionPrimaryLightingAreaOne, &game::gExplosionPrimaryLightingAreaTwo, &game::gExplosionPrimaryLightingAreaThree, nullptr},
 		.ppLightingIntensityScales = {&game::gExplosionPrimaryLightingIntensityOne, &game::gExplosionPrimaryLightingIntensityTwo, &game::gExplosionPrimaryLightingIntensityThree, nullptr},
 	});
@@ -68,13 +70,13 @@ void ExplosionsInterpolate::Register()
 		.pTimes = {std::chrono::duration<float>(0.0f), 1.0f * kPrimaryTime, 3.0f * kPrimaryTime, std::chrono::duration<float>(0.0f)},
 		.pKeyframes =
 		{
-			{.fVisibleArea = 1.0f, .fVisibleIntensity = 1.0f, .fLightingArea = 1.0f, .fLightingIntensity = 1.0f, .fRotation = 0.0f},
-			{.fVisibleArea = 1.0f, .fVisibleIntensity = 1.0f, .fLightingArea = 2.0f, .fLightingIntensity = 1.0f, .fRotation = 0.0f},
-			{.fVisibleArea = 1.0f, .fVisibleIntensity = 1.0f, .fLightingArea = 1.0f, .fLightingIntensity = 1.0f, .fRotation = 0.0f},
+			{.fVisibleArea = 0.0f, .fVisibleIntensity = 0.0f, .fLightingArea = 1.0f, .fLightingIntensity = 1.0f, .fRotation = 0.0f},
+			{.fVisibleArea = 0.0f, .fVisibleIntensity = 0.0f, .fLightingArea = 2.0f, .fLightingIntensity = 1.0f, .fRotation = 0.0f},
+			{.fVisibleArea = 0.0f, .fVisibleIntensity = 0.0f, .fLightingArea = 1.0f, .fLightingIntensity = 1.0f, .fRotation = 0.0f},
 			{},
 		},
-		.ppVisibleAreaScales = {&game::gExplosionSecondaryVisibleAreaOne, &game::gExplosionSecondaryVisibleAreaTwo, &game::gExplosionSecondaryVisibleAreaThree, nullptr},
-		.ppVisibleIntensityScales = {&game::gExplosionSecondaryVisibleIntensityOne, &game::gExplosionSecondaryVisibleIntensityTwo, &game::gExplosionSecondaryVisibleIntensityThree, nullptr},
+		.ppVisibleAreaScales = {},
+		.ppVisibleIntensityScales = {},
 		.ppLightingAreaScales = {&game::gExplosionSecondaryLightingAreaOne, &game::gExplosionSecondaryLightingAreaTwo, &game::gExplosionSecondaryLightingAreaThree, nullptr},
 		.ppLightingIntensityScales = {&game::gExplosionSecondaryLightingIntensityOne, &game::gExplosionSecondaryLightingIntensityTwo, &game::gExplosionSecondaryLightingIntensityThree, nullptr},
 	});

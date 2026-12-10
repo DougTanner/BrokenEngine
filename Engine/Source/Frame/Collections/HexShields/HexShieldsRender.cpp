@@ -3,6 +3,8 @@
 #if defined(BT_CLIENT)
 
 #include "Graphics/Objects/PipelineDescriptorWriter.h"
+#include "Ui/LightingWrappersBase.h"
+#include "Ui/WrapperBase.h"
 
 #include "Profile/ProfileRows.h"
 
@@ -80,6 +82,10 @@ void HexShieldsInterpolate::Render([[maybe_unused]] const game::FrameInterpolate
 
 		DirectX::PackedVector::XMUBYTEN4 color(rType.uiColor);
 		XMStoreFloat4(&rLayout.f4Color, DirectX::PackedVector::XMLoadUByteN4(&color));
+		if (gpIsolatedVisibleEffect != nullptr && rType.pLightingIntensityWrapper != gpIsolatedVisibleEffect)
+		{
+			rLayout.f4Color.w = 0.0f;
+		}
 		DirectX::PackedVector::XMUBYTEN4 lightingColor(rType.uiLightingColor);
 		XMStoreFloat4(&rLayout.f4LightingColor, DirectX::PackedVector::XMLoadUByteN4(&lightingColor));
 
@@ -90,10 +96,18 @@ void HexShieldsInterpolate::Render([[maybe_unused]] const game::FrameInterpolate
 			rLayout.pfFragmentIntensities[j] = rCurrent.pfFragmentIntensities[j][i];
 		}
 
-		rLayout.fLightingIntensity = rCurrent.pfLightingIntensities[i];
+		float fLightingArea = rType.pLightingAreaWrapper != nullptr ? rType.pLightingAreaWrapper->mfCurrent : rType.fLightingArea;
+		float fLightingIntensity = rType.pLightingIntensityWrapper != nullptr ? rType.pLightingIntensityWrapper->mfCurrent : rCurrent.pfLightingIntensities[i];
+		if (fLightingArea <= 0.0f || (gpIsolatedLightingDeposit != nullptr && rType.pLightingIntensityWrapper != gpIsolatedLightingDeposit))
+		{
+			fLightingIntensity = 0.0f;
+		}
+
+		rLayout.fLightingIntensity = fLightingIntensity;
 		rLayout.fSize = rCurrent.pfSizes[i];
 		rLayout.fColorMix = rCurrent.pfColorMixes[i];
 		rLayout.fMinimumIntensity = rType.fMinimumIntensity;
+		rLayout.fLightingArea = fLightingArea;
 
 		++siRendered;
 	}

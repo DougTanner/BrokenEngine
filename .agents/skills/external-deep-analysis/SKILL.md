@@ -106,25 +106,31 @@ remains exact-file scope.
     to inspect, without expanding the original finding boundary. Done when that
     evidence reached the analysis and the boundary is unchanged.
 18. Treat every forwarded `hints.extremeComplexityFunctions`,
+    `hints.extremeCognitiveComplexityFunctions`,
     `hints.longLowComplexityFunctions`, `hints.deepNestingFunctions`,
-    `hints.sameNameForwarderFunctions`, and `hints.uncalledFunctions` item whose
-    `path` lies in the resolved target as navigation evidence to inspect. Do not
-    require a decomposition or a threshold verdict from those hints.
+    `hints.sameNameForwarderFunctions`, `hints.uncalledFunctions`, and
+    `hints.highParamCountFunctions` item whose `path` lies in the resolved
+    target as navigation evidence to inspect. Do not require a decomposition or
+    a threshold verdict from those hints.
 
-    A `hints.extremeComplexityFunctions` entry (selection:
+    A `hints.extremeComplexityFunctions`,
+    `hints.extremeCognitiveComplexityFunctions`, or
+    `hints.highParamCountFunctions` entry (selection:
     `.agents/skills/code-quality-metrics/references/MetricContract.md`
     `## Output`) is a reason to read that function, never a reason to split it.
     CC is inflated by counted `&&`/`||`, the one-`if`-per-guard style of
     `Documents/C++StyleGuide.txt` rule 62, both client/server `#if` branches
     counted together, lambdas folded into the enclosing function, and
     per-check validation at trust boundaries.
-    Complexity is often earned — one cohesive dispatch, per-check rejections at
-    a trust boundary, ordered setup sharing local state — and code that belongs
+    Complexity and wide parameter lists are often earned — one cohesive
+    dispatch, per-check rejections at a trust boundary, ordered setup sharing
+    local state, or SIMD/SoA and rendering helpers — and code that belongs
     together stays together. A finding names a specific unearned piece, such as
-    a fused separate job or a copy-paste, never size alone.
+    a fused separate job or a copy-paste, never size or parameter count alone.
 
     Done when every in-target item has been inspected as navigation evidence and
-    every finding drawn from a complexity hint names its unearned piece.
+    every finding drawn from a complexity or parameter-count hint names its
+    unearned piece.
 19. Keep hints outside the resolved target evidence-only; they never become
     checklist items. Done when no out-of-target hint became a checklist item.
 20. Judge excess-decision candidates and claimed simplifications by the

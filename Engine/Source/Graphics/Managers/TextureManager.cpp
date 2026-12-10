@@ -4,15 +4,22 @@
 
 #include "File/PackChunks.h"
 #include "Graphics/Objects/PipelineDescriptorWriter.h"
+#include "Ui/ExplosionWrappersBase.h"
 #include "Ui/GraphicsSettingsWrappersBase.h"
+#include "Ui/HexShieldWrappersBase.h"
 #include "Ui/LightingWrappersBase.h"
 #include "Ui/MiscWrappersBase.h"
+#include "Ui/PbrWrappersBase.h"
+#include "Ui/SmokeWrappersBase.h"
+#include "Ui/TerrainWrappersBase.h"
+#include "Ui/WaterWrappersBase.h"
+#include "Ui/WindWrappersBase.h"
 
 namespace engine
 {
 
 // Extra texture-descriptor slots reserved for pre-blurred lighting texture copies (one per registered lighting texture CRC)
-constexpr int64_t kiLightingBlurSlots = 16;
+constexpr int64_t kiLightingBlurSlots = 96;
 
 static uint32_t AllFramebuffersMask()
 {
@@ -69,6 +76,19 @@ void TextureManager::CreatePlaceholderTexture(Texture& rTexture, std::string_vie
 	}, rPixelWriter);
 }
 
+VkImageView TextureManager::PlaceholderImageView(VkImageViewType vkImageViewType) const
+{
+	switch (vkImageViewType)
+	{
+		case VK_IMAGE_VIEW_TYPE_CUBE:
+			return mWhiteCubeTexture.mVkImageView;
+		case VK_IMAGE_VIEW_TYPE_2D_ARRAY:
+			return mWhiteArrayTexture.mVkImageView;
+		default:
+			return mWhiteTexture.mVkImageView;
+	}
+}
+
 TextureManager::TextureManager()
 : common::Singleton<TextureManager>(gpTextureManager, this)
 , mTextureDescriptors(*this)
@@ -94,6 +114,11 @@ TextureManager::TextureManager()
 		{
 			pPixels[i] = 0xFFFFFFFF;
 		}
+	});
+
+	CreatePlaceholderTexture(mWhiteArrayTexture, "WhiteArrayPlaceholder", 0, VK_FORMAT_R8G8B8A8_UNORM, 1, VK_IMAGE_VIEW_TYPE_2D_ARRAY, [](std::span<std::byte> data, [[maybe_unused]] int64_t iPosition)
+	{
+		*reinterpret_cast<uint32_t*>(data.data()) = 0xFFFFFFFF;
 	});
 
 	// Slot-0 island placeholders. Format-matched to the bindless arrays; values chosen so
@@ -142,6 +167,8 @@ TextureManager::TextureManager()
 		}
 
 		bool bCubemap = rLazyChunk.header.flags & common::ChunkFlags::kCubemap;
+		int64_t iArrayLayers = static_cast<int64_t>(rLazyChunk.header.textureHeader.uiArrayLayers);
+		VkImageViewType vkImageViewType = bCubemap ? VK_IMAGE_VIEW_TYPE_CUBE : (iArrayLayers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D);
 
 		// Store metadata and point at white placeholder (no GPU allocation until data arrives)
 		auto [it, bInserted] = mTextureMap.try_emplace(rCrc);
@@ -155,13 +182,13 @@ TextureManager::TextureManager()
 			.vkFormat = rLazyChunk.header.textureHeader.vkFormat,
 			.vkExtent3D = VkExtent3D {.width = static_cast<uint32_t>(rLazyChunk.header.textureHeader.iTextureWidth), .height = static_cast<uint32_t>(rLazyChunk.header.textureHeader.iTextureHeight), .depth = 1},
 			.iMipLevels = rLazyChunk.header.textureHeader.iMipLevels,
-			.iArrayLayers = bCubemap ? 6 : 1,
+			.iArrayLayers = iArrayLayers,
 			.vkSampleCountFlagBits = VK_SAMPLE_COUNT_1_BIT,
 			.vkImageUsageFlags = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-			.vkImageViewType = bCubemap ? VK_IMAGE_VIEW_TYPE_CUBE : VK_IMAGE_VIEW_TYPE_2D,
+			.vkImageViewType = vkImageViewType,
 			.vkImageAspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
 			.eTextureLayout = TextureLayout::kShaderReadOnly,
-		}, bCubemap ? mWhiteCubeTexture.mVkImageView : mWhiteTexture.mVkImageView);
+		}, PlaceholderImageView(vkImageViewType));
 	}
 
 	// Pre-fill texture arrays with white placeholders for lazy index assignment
@@ -196,16 +223,8 @@ TextureManager::TextureManager()
 
 void TextureManager::InitializeBootTextures()
 {
-	gpProfileManager->BootStart(kModelTexturesGeneration);
-
 	// Make sure to start the texture upload thread before WaitForTextures because it will wait on texture availability
 	gpTextureUploadManager->StartThread();
-
-	// Load pre-baked cubemaps from pack data
-	common::crc_t pIblCrcs[] = {kIrradianceCrc, kPrefilteredCrc, kPrefilteredWaterCrc};
-	WaitForTextures(pIblCrcs);
-
-	gpProfileManager->BootStop(kModelTexturesGeneration);
 
 	// Replay every registered lighting-texture request: registration runs once at startup, after the first Graphics
 	// construction, so without this a full recreate would strand these textures on the white placeholder forever (the
@@ -219,7 +238,50 @@ void TextureManager::InitializeBootTextures()
 	gpFileManager->mpPackChunks->mLoader.RequestChunkLoad(common::gpThreadLocal->mWorkbuffer.Span<common::crc_t>(), LoadPriority::kRealtime);
 
 	ScopedBootTimer scopedBootTimer(kBootTimerWaitForPriorityTextures);
-	WaitForTextures(kPriorityTextures);
+	const TerrainStyleEntry& rRockStyle = kpTerrainRockStyles[gTerrainRockTexture.GetIndex()];
+	const TerrainStyleEntry& rBeachStyle = kpTerrainBeachStyles[gTerrainBeachTexture.GetIndex()];
+	const TerrainStyleEntry& rGrassStyle = kpTerrainGrassStyles[gTerrainGrassTexture.GetIndex()];
+	const TerrainStyleEntry& rSoilStyle = kpTerrainSoilStyles[gTerrainSoilTexture.GetIndex()];
+	const common::crc_t pBootTextureCrcs[]
+	{
+		kpIrradianceCubemapCrcs[gPbrIblIrradianceTexture.GetIndex()],
+		kpPrefilteredCubemapCrcs[gPbrIblPrefilteredTexture.GetIndex()],
+		kpPrefilteredCubemapCrcs[gWaterSkyboxTexture.GetIndex()],
+		kpRawCubemapCrcs[gHexShieldSkyboxTexture.GetIndex()],
+		rRockStyle.albedoCrc,
+		rRockStyle.normalCrc,
+		data::kTexturesTerrainBC5RockNormal2jpgCrc,
+		data::kTexturesTerrainBC5RockNormal4jpgCrc,
+		rBeachStyle.albedoCrc,
+		rBeachStyle.normalCrc,
+		data::kTexturesTerrainBC5SandNormal1pngCrc,
+		data::kTexturesTerrainBC5SandNormal2pngCrc,
+		rGrassStyle.albedoCrc,
+		rGrassStyle.normalCrc,
+		rSoilStyle.albedoCrc,
+		rSoilStyle.normalCrc,
+		kpNoiseTextureCrcs[gTerrainMacroBreakupNoiseTexture.GetIndex()],
+		kpNoiseTextureCrcs[gWaterColorNoiseTexture.GetIndex()],
+		kpNoiseTextureCrcs[gWaterFoamSpawnNoiseTexture.GetIndex()],
+		kpNoiseTextureCrcs[gSmokeSpreadNoiseOneTexture.GetIndex()],
+		kpNoiseTextureCrcs[gSmokeSpreadNoiseTwoTexture.GetIndex()],
+		kpNoiseTextureCrcs[gWindSpreadNoiseTexture.GetIndex()],
+		kpWaterNormalCrcs[gWaterNormalIndexOne.GetIndex()],
+		kpWaterNormalCrcs[gWaterNormalIndexTwo.GetIndex()],
+		kpWaterNormalCrcs[gWaterNormalIndexThree.GetIndex()],
+		kpWaterFoamCrcs[gWaterFoamLowTextureIndex.GetIndex()],
+		kpWaterFoamCrcs[gWaterFoamHighTextureIndex.GetIndex()],
+		kpWaterFoamBreakupCrcs[gWaterFoamLowBreakupTextureIndex.GetIndex()],
+		kpWaterFoamBreakupCrcs[gWaterFoamHighBreakupTextureIndex.GetIndex()],
+		kpWaterDepthLutCrcs[gWaterDepthLookupTableTexture.GetIndex()],
+		kpSmokePuffCrcs[gSmokePuffTexture.GetIndex()],
+		kpWindTrailCrcs[gWindTrailTexture.GetIndex()],
+		kpParticleSquareCrcs[gWindRadialTexture.GetIndex()],
+		kpExplosionLightCrcs[gExplosionLightTexture.GetIndex()],
+		kpParticleLongCrcs[gExplosionParticleTexture.GetIndex()],
+		kpExplosionFlipbookStyles[gExplosionFlipbookTextureIndex.GetIndex()].crc,
+	};
+	WaitForTextures(pBootTextureCrcs);
 }
 
 TextureManager::~TextureManager()
@@ -797,6 +859,49 @@ void TextureManager::ReblurAllLightingTextures()
 			OneShotCommandBuffer oneShotCommandBuffer;
 			BlurLightingTexture(crc, 0, oneShotCommandBuffer.mVkCommandBuffer);
 			oneShotCommandBuffer.Execute();
+		}
+	}
+}
+
+bool TextureManager::HasPendingPointLightBlurs() const
+{
+	for (const PointLightsType& rType : PointLightsInterpolate::sTypes)
+	{
+		if (rType.pTextureIndexWrapper == nullptr)
+		{
+			continue;
+		}
+		common::crc_t crc = rType.textureCrcs[rType.pTextureIndexWrapper->GetIndex()];
+		if (!gpTextureUploadManager->mLightingTextureCrcs.contains(crc))
+		{
+			return true;
+		}
+
+		if (gpFileManager->mpPackChunks->IsChunkReady(crc) && !mBlurredLightingTextures.contains(crc))
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void TextureManager::ProcessPendingPointLightBlurs()
+{
+	for (const PointLightsType& rType : PointLightsInterpolate::sTypes)
+	{
+		if (rType.pTextureIndexWrapper == nullptr)
+		{
+			continue;
+		}
+		common::crc_t crc = rType.textureCrcs[rType.pTextureIndexWrapper->GetIndex()];
+		if (!gpTextureUploadManager->mLightingTextureCrcs.contains(crc))
+		{
+			RegisterLightingTextureCrc(crc);
+		}
+		if (gpFileManager->mpPackChunks->IsChunkReady(crc) && !mBlurredLightingTextures.contains(crc) && !(mFlags & TextureManagerFlags::kBlurRecorded))
+		{
+			BlurLightingTexture(crc, miAcquireFramebufferIndex, EnsureAcquireCommandBufferBegun());
+			mFlags.Set(TextureManagerFlags::kBlurRecorded);
 		}
 	}
 }

@@ -80,12 +80,15 @@ PD001 Medium .agents/skills/code-quality-metrics/SKILL.md:120 — class: duplica
 `Changed files` and `Build required` are `none` because this findings-only
 review never edits a file.
 
-Whatever gates on this handoff for changed instruction prose, the block must
-carry four things, none of which may be dropped or reworded: the
-`Skill: progressive-disclosure-review` marker line, the `Files checked:` line, a
-`Status:` line, and a `Baseline:` line. A `BLOCKED` handoff is gated exactly
-like a missing handoff; whether a handoff still covers the landing candidate is
-the review-round check's decision
+Outside `/coherence-review` combined mode, whatever gates on this handoff for
+changed instruction prose requires four things, none of which may be dropped or
+reworded: the `Skill: progressive-disclosure-review` marker line, the
+`Files checked:` line, a `Status:` line, and a `Baseline:` line (when combined
+mode carries this check, [`/coherence-review`](../coherence-review/SKILL.md)
+`## Handoff` and
+[`landing-acceptance-table.md`](../finalize-changes/references/landing-acceptance-table.md)
+govern). A `BLOCKED` handoff is gated exactly like a missing handoff; whether a
+handoff still covers the landing candidate is the review-round check's decision
 ([`landing-acceptance-table.md`](../finalize-changes/references/landing-acceptance-table.md)
 step 3), and what a `NEEDS_ACTION` handoff needs to score is the consuming
 gate's rule.

@@ -300,8 +300,8 @@ Step 3 review dispatch.
     non-mutating (`Shared`, `Local` `no-effect`, or non-build).
   - For each `plan-review` row, run `builder` `/compile` from its build/`Local`
     form if needed, then `runner` `/agent-harness` or `implementer`, citing
-    `## Execution card` plus the row's ID or 1-based position and baseline SHA
-    (and private project `HEAD` for `Projects/<Project>/`).
+    `## Execution card` plus the row's criterion ID and baseline SHA (and
+    private project `HEAD` for `Projects/<Project>/`).
   - Join before writes: live Step 3 pre-edit workers (and `Local` `no-effect`
     temp cleanup) finish before any write-in or card update writes a new plan
     snapshot, `/next-plan` step 6 (`Invoke-NextPlanClaim.ps1`), or Step 4

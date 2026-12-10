@@ -38,7 +38,14 @@ directory or its `SKILL.md` as `Path`. A deliberately disposable package
 outside `.agents/skills/` also requires `AllowOutsideSkills: true`. For
 session-scoped validation in a review round, also supply `Baseline` (the full
 40-character session baseline SHA, absolute repository toplevel, and review row
-`Head` when supplied).
+`Head` when supplied), any fixed user decisions in `Fixed decisions`
+([`subagent-reporting.md`](../../references/subagent-reporting.md)
+`## Task brief`, under
+[`authority-order.md`](../../references/authority-order.md)), and at Tier 2+
+the authorization source
+([`scope-authorization.md`](../../references/scope-authorization.md)
+"Authorization source:" definition only; `/coherence-review` owns
+unauthorized-diff enforcement and `Scope:` reporting).
 
 ## Handoff
 

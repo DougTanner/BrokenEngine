@@ -57,15 +57,14 @@ audit.
 
 Return the shared handoff form in
 [`../../references/subagent-handoff.md`](../../references/subagent-handoff.md),
-extended with these fields:
+extended with this field:
 
 - `API verification requests` — one row each: symbol/rule, exact proposition,
   dependent finding ID, applicability, official source; or none.
-- `Traced clean` — one row each on the form
-  `<hypothesis> — <decisive refutation> path:line`; or not applicable. A longer
-  trace follows the over-cap file rule in
-  [`../../references/subagent-handoff.md`](../../references/subagent-handoff.md),
-  `## Handoffs`.
+
+Record clean trace verdicts in shared `Decisive checks` as concise one-line
+verdicts for newly traced hypotheses, without repeating unchanged prior-round
+traces.
 
 Each shared `Residuals` row names a pre-existing/out-of-scope defect or missing
 evidence; use `none` when absent.

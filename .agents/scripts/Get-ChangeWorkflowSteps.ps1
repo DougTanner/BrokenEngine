@@ -72,7 +72,8 @@
 #   Default and -StartRound: -RepositoryRoot, -Baseline (passed to the inventory), -Tier (the change's risk tier),
 #     -Landing (the stage lands in this session; never the inventory's own -Landing mode), -HarnessChecks (latest
 #     card-emitting planner handoff reports Harness checks: yes: at least one active-stage /agent-harness check
-#     remains in card Acceptance checks; or a -CloseRound rerun row added it for a harness-check remedy).
+#     that /agent-harness ## Inputs takes — excluding edit-interleaved checks — remains in card Acceptance checks;
+#     or a -CloseRound rerun row added it for a harness-check remedy).
 #     A default run writes no object or ref. With L open it prints L's rows; with a round owed on a session branch that
 #     lacks the primary tip, or whose private project clone lacks its upstream's advertised tip (read by git ls-remote), it
 #     prints only the sync row: an implementer runs Repair-SessionForkPoint.ps1 -Advance -Baseline <this -Baseline> and
@@ -108,11 +109,10 @@
 # -CloseRound prints "round <n> closed: <next>", then rows giving each accepted finding one remedy and filing
 # round-proven follow-up Plans: the /external-diagnose-bug row naming every key not carried in the round whose result
 # there is Critical or High and its third or later in a row (a round with no result for the key neither adds nor breaks
-# the run, and a carried key's copy of a Critical or High /coherence-review result does not add; a default run before
-# the next round repeats the row) with the chain's diagnosis trigger count (preserved across clean closes and sweep
-# rounds; trigger #1 signals assess deferrals, #2 favor wrap-up; from $escalationTrigger a main user escalation row,
-# skipped once the user answered for that trigger, prints in its place), main's context wrap-up row when the measured
-# context is at or above $wrapUpContextTokens, whatever Next is (it states the count and carries "(favor wrap-up)";
+# the run, and a carried key's copy of a Critical or High /coherence-review result does not add) with the chain's
+# diagnosis trigger count (preserved across clean closes and sweep rounds; trigger #1 signals assess deferrals, #2 favor
+# wrap-up; from $escalationTrigger a main user escalation row prints in its place), main's context wrap-up row when the
+# measured context is at or above $wrapUpContextTokens, whatever Next is (it states the count and carries "(favor wrap-up)";
 # no measurement prints none), /resolve-findings on repeat or check (when earlier rounds closed repeat or check in an
 # unbroken run, which a done close or a change of the engine or a shared private project's Baseline ends, adding the
 # git diff range from the run's earliest round snapshot to this one, each shared private clone's snapshot pair, and
@@ -205,7 +205,7 @@ $inventoryReviewKeys = @(
 $carriedLabels = @{
 	'/external-skill-creator' = '/external-skill-creator validate mode'
 	'/progressive-disclosure-review' = '/progressive-disclosure-review'
-	'/verify-acceptance' = '/verify-acceptance (read-only apart from the /coherence-review ## Handoff Temp/ file)'
+	'/verify-acceptance' = '/verify-acceptance'
 }
 # The dispatch lines, each the one statement of when main starts a row of its output.
 $startDispatch = 'Start each row once its after clause, if any, is satisfied. Headings add no wait.'
@@ -309,10 +309,12 @@ function Get-RoundLines([object] $Plan, [string] $Snapshot, [object[]] $PrivateP
 	return Format-Rows ([object[]] $table.ToArray()) $Dispatch
 }
 
+$staticChecksSkipSuffix = '; skipped when a passing Invoke-StaticChecks.ps1 -IncludeUntracked run at the current -Baseline and each private project baseline already covers the current working tree (no tracked or untracked file changed since, including in any private project clone)'
+
 # The rows of a finished loop: the final static checks, builds, harness checks, and visual-verification pause, and the done line.
 function Get-DoneLines([object] $State) {
 	$lines = Format-Rows @(
-		@{ Step = $preReview; When = $true; Role = 'main'; Name = 'Invoke-StaticChecks.ps1'; Mode = ''; Scope = '-IncludeUntracked; skipped when a passing Invoke-StaticChecks.ps1 -IncludeUntracked run at the current -Baseline and each private project baseline already covers the current working tree (no tracked or untracked file changed since, including in any private project clone)'; After = @('/compile') }
+		@{ Step = $preReview; When = $true; Role = 'main'; Name = 'Invoke-StaticChecks.ps1'; Mode = ''; Scope = "-IncludeUntracked$staticChecksSkipSuffix"; After = @('/compile') }
 		@{ Step = $preReview; When = $true; Role = 'builder'; Name = '/compile'; Mode = ''; Scope = $compileScope; After = @() }
 		@{ Step = $acceptance; When = [bool] $HarnessChecks; Role = 'runner'; Name = '/agent-harness'; Mode = ''; Scope = $runnerScope; After = @('/compile') }
 		@{ Step = $acceptance; When = $true; Role = 'main'; Name = 'visual-verification pause'; Mode = ''; Scope = 'pause before /finalize-changes preparation and follow .agents/references/visual-verification.md ## Verification loop steps 3-6 when the change has visual/rendering acceptance criteria per ## When to use; skipped otherwise or once signed off on the current edited tree'; After = @('Invoke-StaticChecks.ps1', '/compile', '/agent-harness') }
@@ -358,7 +360,7 @@ function Get-DiagnosisRow([string[]] $Keys, [int] $TriggerCount) {
 		return @{ Step = $review; When = $Keys.Count -gt 0; Role = 'main'; Name = 'user escalation'; Mode = ''; After = @()
 			Scope = "each key named here keeps getting an accepted Critical or High result after the fixes of its earlier rounds in the run: $($Keys -join ', '); " +
 				"diagnosis trigger #${TriggerCount}: ask the user, even under standing confirmation, how to proceed per .agents/references/change-workflow.md " +
-				"Review and resolve correctness before any further /resolve-findings; skipped once the user has answered for diagnosis trigger #$TriggerCount" }
+				"Review and resolve correctness before any further /resolve-findings" }
 	}
 	$signal = if ($TriggerCount -ge 2) { "; diagnosis trigger #$TriggerCount (favor wrap-up)" } else { "; diagnosis trigger #$TriggerCount (assess deferrals)" }
 	return @{ Step = $review; When = $Keys.Count -gt 0; Role = 'implementer'; Name = '/external-diagnose-bug'; Mode = ''; After = @()
@@ -401,6 +403,8 @@ try {
 		$round = $state.Last
 		$headSha = (& git -C $root rev-parse --verify --quiet "$Head^{commit}" 2>$null)
 		if ($LASTEXITCODE -ne 0 -or "$headSha".Trim() -cne $round.Snapshot) { Exit-Refused "-Head '$Head' is not round $($round.Number)'s snapshot $($round.Snapshot)." }
+		$canonicalSeverities = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::OrdinalIgnoreCase)
+		foreach ($severity in @('none', 'Low', 'Medium', 'High', 'Critical')) { $canonicalSeverities[$severity] = $severity }
 		$parsed = [ordered]@{}
 		$printedKeys = @($round.Owes | Where-Object { $round.Carried -cnotcontains $_ })
 		foreach ($item in ($Results -split ',')) {
@@ -408,10 +412,11 @@ try {
 			if (-not $pair.Success) { Exit-Refused "malformed -Results entry '$($item.Trim())'; use <key>=<severity>." }
 			$key = $pair.Groups[1].Value
 			$value = $pair.Groups[2].Value
-			if ($value -cnotin @('none', 'Low', 'Medium', 'High', 'Critical')) { Exit-Refused "result '$value' for $key is outside none|Low|Medium|High|Critical." }
+			$canonical = $null
+			if (-not $canonicalSeverities.TryGetValue($value, [ref] $canonical)) { Exit-Refused "result '$value' for $key is outside none|Low|Medium|High|Critical." }
 			if ($parsed.Contains($key)) { Exit-Refused "$key has more than one result." }
 			if ($printedKeys -cnotcontains $key -and $key -cne '/adversarial-review') { Exit-Refused "round $($round.Number) printed no $key row." }
-			$parsed[$key] = $value
+			$parsed[$key] = $canonical
 		}
 		$missing = @($printedKeys | Where-Object { -not $parsed.Contains($_) })
 		if ($missing.Count -gt 0) { Exit-Refused "round $($round.Number) has no result for $($missing -join ', ')." }
@@ -541,7 +546,7 @@ try {
 	$runnerScope = 'every non-deferred /agent-harness check on the execution card on the edited tree, cited in the card form ' +
 		"/agent-harness ## Inputs defines with no step sequence of the brief's own, main reading no card check: a check marked before " +
 		'the first edit runs only its edited-tree part, taking its unedited-tree result from the brief, where main supplies the ' +
-		'pre-edit observed value or a readable evidence path and selector, keyed by its Pre-edit checks row ID or position, and one ' +
+		'pre-edit observed value or a readable evidence path and selector, keyed by its Pre-edit checks criterion ID, and one ' +
 		'observing only the unedited tree (a pre-change red run or baseline run) does not run again; ' +
 		'plus each harness check an accepted review finding names as its remedy that the card lacks, on the ' +
 		'edited tree, briefed as the numbered step sequence /agent-harness ## Inputs defines, written from that finding'
@@ -600,7 +605,6 @@ try {
 	$t = $plan.DB.triggers
 	$afterDone = $null -eq $state.Last -or $state.Last.Close.Next -ceq 'done'
 	$vcxprojScope = (@($t.vcxprojCandidates) | ForEach-Object { "$($_.path) ($($_.reason))" }) -join ', '
-	$diagnosis = $state.DiagnosisKeys
 
 	# Invoke-StaticChecks.ps1 inspects the full session baseline diff, so the WorktreeCli build wait
 	# must evaluate full-session entries even during a review retest where $plan.DB holds only changes
@@ -617,7 +621,7 @@ try {
 		@($fullSessionDoc.entries)
 	}
 	$waitsForWorktreeCliBuild = Test-WorktreeCliStaticCheckWait $sessionEntries
-	$staticChecksScope = if ($waitsForWorktreeCliBuild) { '-IncludeUntracked; wait only for the WorktreeCli candidate /compile (other target builds run in parallel)' } else { '-IncludeUntracked' }
+	$staticChecksScope = if ($waitsForWorktreeCliBuild) { "-IncludeUntracked; wait only for the WorktreeCli candidate /compile (other target builds run in parallel)$staticChecksSkipSuffix" } else { "-IncludeUntracked$staticChecksSkipSuffix" }
 	$staticChecksAfter = if ($waitsForWorktreeCliBuild) { @('/update-affected-code', '/code-style-review', '/update-vcxproj', '/compile') } else { @('/update-affected-code', '/code-style-review', '/update-vcxproj') }
 
 	# The prepare rows in strict topological order (every declared edge points from an earlier row to a later row).
@@ -635,12 +639,9 @@ try {
 	)
 	$runsAcceptance = $plan.Phase -ceq 'acceptance' -or $plan.Carried -ccontains '/verify-acceptance'
 	$waitKeys = @($table | Where-Object { $_.When -and ($_.Name -cne '/agent-harness' -or $runsAcceptance) } | ForEach-Object { $_.Name })
-	$diagnosisRow = Get-DiagnosisRow $diagnosis $state.DiagnosisTriggers
-	if ($diagnosisRow.When) { $waitKeys += $diagnosisRow.Name }
 	$command = "pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-ChangeWorkflowSteps.ps1 -RepositoryRoot . -Baseline $Baseline -Tier $Tier"
 	if ($Landing) { $command += ' -Landing' }
 	if ($HarnessChecks) { $command += ' -HarnessChecks' }
-	$table += $diagnosisRow
 	$table += @{ Step = $review; When = $true; Role = 'main'; Name = '-StartRound'; Mode = ''; Scope = "$command -StartRound"; After = [string[]] $waitKeys; Final = $true }
 	Exit-Printed ([string[]] (Format-Rows $table $prepareDispatch).ToArray())
 }

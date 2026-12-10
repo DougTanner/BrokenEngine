@@ -43,10 +43,13 @@ Supply [`subagent-reporting.md`](../../references/subagent-reporting.md)
   extension field `## Handoff` declares for the brief's mode, less
   `Candidate zero` in any preparation dispatched after the
   `/plan-alternatives` pick; instead, a classify-only dispatch with no plan or
-  card names `Classification` alone, and a card update (Plan-review write-in or
+  card names `Classification` alone, a card update (Plan-review write-in or
   approval update) names `Pre-edit checks`, `Harness checks`, and
   `Approval summary`, plus, for a claimed Plan, `Slices`, whether or not the
-  brief sets `mode:`.
+  brief sets `mode:`, and a `sync-overlap check` names `Sync overlap`, plus on
+  `updated` the card-update fields (applying the card-update `— changed`,
+  `unchanged`, and tier-change `Residuals` rules) and `Verification` for any
+  new contradiction, widened scope, or dropped criterion.
 
 Ordinary preparation (omitted `mode:`) adds:
 
@@ -78,6 +81,9 @@ Ordinary preparation (omitted `mode:`) adds:
   `Fixed decisions`; the pick replaces the parts of the claimed Plan's
   `## In scope` and `## Out of scope` it supersedes, and the `Decisive checks`
   `headings` values need only both headings present;
+- sync-overlap check (`/next-plan` step 6): the existing `Temp/` snapshot (with
+  `##` selectors) as source, raw or merged `sync`, `sync.overlapPaths`, and (on
+  `claim.plan-moved`) `moved.from`/`moved.to`;
 - evidence bounds: the card's verification evidence carries no verbatim source
   text except an acceptance item proposing replacement text; bound handoff
   verification to `Verification` rows without enumerating unaffected results.
@@ -93,24 +99,23 @@ below that `## Inputs` selects:
 ```text
 Classification: Tier 1 | Tier 2 | Tier 3 — trigger, with repository-path:line evidence
 Candidate zero: <`Mechanism` through `Pays off when` rows per `.agents/skills/plan-alternatives/SKILL.md` `## Handoff`; `Mechanism` obeys the `/plan-alternatives` brief exclusions in the Prepare and explore alternatives step of `.agents/references/change-workflow.md` and names neither the plan file nor its `Temp/` snapshot; `none` at Tier 1 or when no plan was prepared>
-Pre-edit checks: <id-or-position> — <executor> — <build and Local form, or none> — <plan-review | defer-implement (<reason>)> [— changed] | none
+Pre-edit checks: <criterion-id> — <executor> — <build and Local form, or none> — <plan-review | defer-implement (<reason>)> [— changed] | none
 Harness checks: no | yes — <required /compile targets, configurations, and game project when relevant>
 Approval summary: <`unchanged` from a card update that changed neither section; otherwise two single-line rows (`What does this plan do: <text>` and `Why this is good for the codebase: <text>`); `none` when no plan was prepared>
 ```
 
 `Pre-edit checks` lists each active-stage `before the first edit` check in card
 `Acceptance checks` (excluding checks deferred to later stages, keeping
-`defer-implement` rows; criterion ID or 1-based card-order position, omitting
-plan path and card heading), or `none`. On a card update (`## Inputs`) after
-Plan review pre-edit dispatch, append `— changed` to any row added, replaced,
-reordered (including shifted positions), or whose steps, expected observation,
-or `Local` form changed. If those rows would overflow `subagent-handoff.md`'s
-cap, move only them to `## Pre-edit checks` under `Evidence` (never pointing
-main to `## Execution card`). `Harness checks` is `yes` with the `/compile`
-targets, configurations, and game project needed by the card's active-stage
-[/agent-harness](../agent-harness/SKILL.md) checks (`## Inputs`) when at least
-one such check remains in card `Acceptance checks`, else `no`.
-`Approval summary`'s two rows carry the current card's
+`defer-implement` rows; criterion ID, omitting plan path and card heading), or
+`none`. On a card update (`## Inputs`) after Plan review pre-edit dispatch,
+append `— changed` to any row added, replaced, or whose steps, expected
+observation, or `Local` form changed. If those rows would overflow
+`subagent-handoff.md`'s cap, move only them to `## Pre-edit checks` under
+`Evidence` (never pointing main to `## Execution card`). `Harness checks` is
+`yes` with the `/compile` targets, configurations, and game project needed by
+the card's active-stage [/agent-harness](../agent-harness/SKILL.md) checks
+(`## Inputs`) when at least one such check remains in card `Acceptance checks`,
+else `no`. `Approval summary`'s two rows carry the current card's
 `### What does this plan do?` and `### Why this is good for the codebase` text.
 
 ### Ordinary preparation (omitted `mode:`)
@@ -143,6 +148,10 @@ inlining plan or card text in the handoff.
   disjoint; `none` for an empty realized change; with a stage split, at least
   one row per in-scope stage naming its stage. Accepted Plan review or grill
   refinements write into the snapshot.
+- `Sync overlap` — sync-overlap check only:
+  `unchanged | updated — <affected sections or none>`. On `unchanged`, return
+  `Status: PASS`, `Changed files: none`, the existing snapshot under `Evidence`,
+  and no other extension fields.
 
 `Candidate zero` also returns `none` for an empty realized change.
 

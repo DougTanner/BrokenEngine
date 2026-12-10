@@ -87,14 +87,14 @@ static LRESULT CALLBACK WindowProcedure(HWND hwnd, UINT uiMessage, WPARAM uiWord
 			}
 			if ((uiWordParameter == 'W' || uiWordParameter == 'E' || uiWordParameter == 'R' || uiWordParameter == VK_BACK) && (iLongParameter & (1i64 << 30)) == 0 && gpModelViewerApplication != nullptr && (ImGui::GetCurrentContext() == nullptr || !ImGui::GetIO().WantCaptureKeyboard))
 			{
-				gpModelViewerApplication->UpdateDefaultComparison(sbComparisonHeld);
+				UpdateDefaultComparison(*gpModelViewerApplication, sbComparisonHeld);
 				if (uiWordParameter == VK_BACK)
 				{
-					gpModelViewerApplication->ResetLightingPreset();
+					ResetLightingPreset(*gpModelViewerApplication);
 				}
 				else
 				{
-					gpModelViewerApplication->SelectLightingPreset(uiWordParameter == 'W' ? 0 : uiWordParameter == 'E' ? 1 : 2);
+					SelectLightingPreset(*gpModelViewerApplication, uiWordParameter == 'W' ? 0 : uiWordParameter == 'E' ? 1 : 2);
 				}
 				return 0;
 			}
@@ -283,7 +283,7 @@ int RunModelViewer(HINSTANCE hinstance)
 		{
 			break;
 		}
-		pApplication->UpdateDefaultComparison(sbComparisonHeld);
+		UpdateDefaultComparison(*pApplication, sbComparisonHeld);
 		try
 		{
 			if (sbScreenshotRequested)
@@ -352,7 +352,7 @@ int RunModelViewer(HINSTANCE hinstance)
 		}
 	}
 	gbAllocationTrackingReady.store(false, std::memory_order_relaxed);
-	pApplication->UpdateDefaultComparison(false);
+	UpdateDefaultComparison(*pApplication, false);
 	return 0;
 }
 

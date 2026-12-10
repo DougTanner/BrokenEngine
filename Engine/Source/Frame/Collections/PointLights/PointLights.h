@@ -23,6 +23,9 @@ struct PointLightsType
 	Wrapper* pVisibleIntensityWrapper = nullptr;
 	Wrapper* pLightingAreaWrapper = nullptr;
 	Wrapper* pLightingIntensityWrapper = nullptr;
+
+	std::span<const common::crc_t> textureCrcs {};
+	const Wrapper* pTextureIndexWrapper = nullptr;
 };
 
 struct ControllerKeyframe

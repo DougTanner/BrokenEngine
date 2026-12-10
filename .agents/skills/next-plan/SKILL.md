@@ -61,8 +61,9 @@ The `argument-hint` value selects the Plan:
 `pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1`
    or with `-Tier N` for `tierN`, or any other argument quoted after `-Plan`:
 `pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1 -Plan 'Documents/Plans/example.md'`
-   Give every claim call the host's maximum timeout, at least 600000 ms if
-   none; it waits up to `$landingWaitBudgetMs` for a landing.
+   Give every claim call the host's maximum timeout (at least 600000 ms when
+   unbounded; enforced on Claude Code by `Invoke-PreToolUseHook.ps1`); it
+   waits up to `$landingWaitBudgetMs` for a landing.
    Route targeted `agentCliLock` first to
    [claim-exceptions.md](references/claim-exceptions.md#agent-cli-override),
    and any other non-`prepare` result to
@@ -106,21 +107,31 @@ The `argument-hint` value selects the Plan:
    main reports a missing mandatory reviewer as a blocker.
 6. Unless step 10 already ran
    ([claim-exceptions.md](references/claim-exceptions.md)
-   `## Changes requested at landing`), after the pre-claim join in the Plan
-   review step of [change-workflow.md](../../references/change-workflow.md),
-   invoke step 3's `Invoke-NextPlanClaim.ps1`
-   idempotently with `-Plan '<claimed Plan path>'`, never bare, immediately
-   before the final preparation handoff: another session's `plan validate` or
-   `plan claim-next` can release this session's claim, and a bare run would then
-   claim a different Plan the user never confirmed.
+   `## Changes requested at landing`), after step 5's pre-claim join (or
+   directly after step 4 on an empty realized change or problem gone, skipping
+   step 5 at any tier), invoke step 3's `Invoke-NextPlanClaim.ps1` idempotently
+   with
+   `-Plan '<claimed Plan path>' -SnapshotPath '<latest Temp/ snapshot path>'`,
+   never bare (keeping step 3's timeout rule; another session can release a
+   claim and a bare run could claim another Plan).
 
-   Handle `claim.plan-moved`, any `sync` range, and any later primary advance
-   before step 8 per [claim-results.md](references/claim-results.md)
-   `## Final-refresh sync brief` and `## Session baseline and the sync object`
-   (to its first `###`).
+   On `claim.plan-moved`, open
+   [claim-results.md](references/claim-results.md)
+   `## Final-refresh sync brief`. On the held claim: with no `sync`, keep the
+   session baseline and finish with zero subagents; with `sync`, set baseline
+   to `sync.to`, and finish with zero subagents when `sync.overlapPaths` is
+   empty. With non-empty `sync.overlapPaths`, dispatch one bounded
+   `/prepare-change` (`mode: claimed-plan`, sync-overlap check) `planner`
+   carrying the snapshot path and `##` selectors, raw `sync`, and
+   `sync.overlapPaths`. `Sync overlap: unchanged` finishes step 6 with no
+   step-5 rerun; `Sync overlap: updated` reruns only affected step-5 Plan
+   review checks (reusing unaffected evidence) and repeats step 6 before
+   approval. Repeat step 6 for any later primary advance learned of before
+   step 8.
 
-   Done when the claim result reports the held claim and either this step has
-   no sync range or no row reports a touch.
+   Done when the result holds the claim and `sync` is absent,
+   `sync.overlapPaths` is empty, or the `planner` returns
+   `Sync overlap: unchanged`.
 7. Present for approval per this file's `### Implementation approval`, unless
    that section sends the run to implementation on an earlier user choice. Done
    when the user's decision arrives or that earlier choice stands.
@@ -147,7 +158,7 @@ The `argument-hint` value selects the Plan:
    change-workflow.md, and step 10's one claim exit and one `/finalize-changes`
    landing carry every stage. Done when the last stage's acceptance checks pass;
    a change kept as one stage is its own last stage.
-9. Run the checkpoint exactly once, however the run ends, per
+9. Run the checkpoint once unless `nextAction` skips it, per
    [run-checkpoint.md](references/run-checkpoint.md) `## Dispatch` (overlap
    gate and pre-step-10 / pre-preparation join). Main never performs the review
    itself. Done when all applicable `## Follow-up routing` outputs in that file
@@ -264,10 +275,11 @@ claim state, or work still to land — prints neither line.
 - Run scheduler operations only through WorktreeCli's
   [scheduler surface](../../../Tools/WorktreeCli/AGENTS.md#executable-and-commands).
 - When preparation reports an empty realized change or that the Plan's problem
-  is gone, go straight to `### Implementation approval` at any tier, skipping
-  Plan review. Approving either counts as implementation accepted (step 8 empty
-  checks then step 10 completion); refusing ends the run per
-  [claim-results.md](references/claim-results.md) `## nextAction`.
+  is gone, skip step 5 (Plan review) at any tier and run step 6's claim refresh
+  before `### Implementation approval`. Approving either counts as
+  implementation accepted (step 8 empty checks then step 10 completion);
+  refusing ends the run per [claim-results.md](references/claim-results.md)
+  `## nextAction`.
 - A Plan, card, scope, invariant, or acceptance change after approval requires
   a new presentation of the difference, unless `### Implementation approval`
   or the `completion.plan-cited` route of

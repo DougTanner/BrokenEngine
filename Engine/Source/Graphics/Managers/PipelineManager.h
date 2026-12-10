@@ -45,6 +45,9 @@ enum Pipelines
 	kPipelineSquareParticlesSpawn,
 	kPipelineSquareParticlesUpdate,
 	kPipelineSquareParticlesRender,
+	kPipelineFlipbookParticlesSpawn,
+	kPipelineFlipbookParticlesUpdate,
+	kPipelineFlipbookParticlesRender,
 
 	kPipelineLightingBlurH,
 	kPipelineLightingBlurV,
@@ -83,6 +86,7 @@ public:
 	Texture* mppWaterNormalTextures[shaders::kiWaterNormalCount] {};
 	Texture* mppWaterFoamTextures[shaders::kiWaterFoamTextureCount] {};
 	Texture* mppWaterFoamBreakupTextures[shaders::kiWaterFoamBreakupTextureCount] {};
+	Texture* mppExplosionFlipbookTextures[shaders::kiExplosionFlipbookCount] {};
 
 	// Spread pipelines [pass]: radial directional spread, fragment shader with MRT
 	std::vector<Pipeline> mSpreadPipelines;

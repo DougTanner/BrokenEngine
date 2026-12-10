@@ -2,6 +2,7 @@
 
 #if defined(BT_CLIENT)
 
+#include "Graphics/Managers/TextureManager.h"
 #include "Ui/HexShieldWrappersBase.h"
 
 namespace engine
@@ -26,6 +27,9 @@ void RenderHexShieldSection(TweaksScreen& rScreen)
 	rScreen.WrapperSeparatorText("Direction");
 	rScreen.WrapperSlider("Hex Shield Direction Falloff Power", gHexShieldDirectionFalloffPower, iSection);
 	rScreen.WrapperSlider("Hex Shield Direction Multiplier", gHexShieldDirectionMultiplier, iSection);
+
+	rScreen.WrapperSeparatorText("Skybox");
+	rScreen.ChevronIndexSelector("Hex Shield Skybox Texture", gHexShieldSkyboxTexture, TextureManager::kpRawCubemapNames);
 }
 
 } // namespace engine

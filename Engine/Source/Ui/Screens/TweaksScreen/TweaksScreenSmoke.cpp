@@ -2,6 +2,7 @@
 
 #if defined(BT_CLIENT)
 
+#include "Graphics/Managers/TextureManager.h"
 #include "Ui/SmokeWrappersBase.h"
 
 namespace engine
@@ -32,6 +33,8 @@ void RenderSmokeSection(TweaksScreen& rScreen)
 				rScreen.WrapperSlider("Smoke Lighting Multiplier", gSmokeLightingMultiplier, iSection, 1.0f);
 
 				rScreen.WrapperSeparatorText("Noise");
+				rScreen.ChevronIndexSelector("Smoke Spread Noise One Texture", gSmokeSpreadNoiseOneTexture, TextureManager::kpNoiseTextureNames);
+				rScreen.ChevronIndexSelector("Smoke Spread Noise Two Texture", gSmokeSpreadNoiseTwoTexture, TextureManager::kpNoiseTextureNames);
 				rScreen.WrapperSlider("Smoke Noise Scale One", gSmokeNoiseScaleOne, iSection, 1.0f);
 				rScreen.WrapperSlider("Smoke Noise Scale Two", gSmokeNoiseScaleTwo, iSection, 1.0f);
 				rScreen.WrapperSlider("Smoke Wind Noise Scale", gSmokeWindNoiseScale, iSection, 1.0f);
@@ -54,6 +57,9 @@ void RenderSmokeSection(TweaksScreen& rScreen)
 				rScreen.WrapperSeparatorText("Object");
 				rScreen.WrapperSlider("Smoke Object Height", gSmokeObjectHeight, iSection, 1.0f);
 				rScreen.WrapperSlider("Smoke Object Height Power", gSmokeObjectHeightPower, iSection, 1.0f);
+
+				rScreen.WrapperSeparatorText("Puff");
+				rScreen.ChevronIndexSelector("Smoke Puff Texture", gSmokePuffTexture, TextureManager::kpSmokePuffNames);
 
 				ImGui::EndTable();
 			}

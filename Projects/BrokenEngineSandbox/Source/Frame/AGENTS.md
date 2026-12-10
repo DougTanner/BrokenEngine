@@ -72,10 +72,13 @@ order or participation changes.
   missiles must lie inside `engine::IsInsideElevationGrid`; a flying missile —
   neither falling nor dying — must have zero velocity Z (any finite height is
   valid during its return to the base height,
-  `Collections/Missiles/AGENTS.md` `## Invariants`); and every missile row
-  (flying, falling, or dying) must satisfy the squared-magnitude bound shared
-  with `ValidateShipPostRenderPostRead` (`Collections/Ships/ShipBehaviours.h`)
-  on `pVecVelocities` and `pfAccelerations`. They also reject any row of a
+  `Collections/Missiles/AGENTS.md` `## Invariants`); every missile row (flying,
+  falling, or dying) must satisfy the squared-magnitude bound shared with
+  `ValidateShipPostRenderPostRead` (`Collections/Ships/ShipBehaviours.h`) on
+  `pVecVelocities` and `pfAccelerations`, its `pVecDestinations` entry must be
+  either `XMVectorZero()` or a `common::IsValidVector<true>` position, and its
+  `pVecTargetOffsets` entry must pass `common::IsValidVector<false>` with zero Z
+  and a finite squared-magnitude bound. They also reject any row of a
   `GameServerPostRenderCollections` collection with `kTransfer` set.
 - Navigation and elevation are deterministic derived data excluded from both the
   CRC and persisted frame payload. The game derives the clearance tiers and each

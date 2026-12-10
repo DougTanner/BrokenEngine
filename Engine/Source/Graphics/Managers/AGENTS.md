@@ -32,12 +32,14 @@ graphics recreation.
   registrations before any view is retired; the slot is reusable at once because
   each framebuffer republishes it from live state. Restoration exposes elevation
   only after the four lazy channels are ready.
-- Texture adoption, island restoration and eviction, and a first lighting blur
-  update only live registry state and queue a publication entry. Publishing
-  writes each entry a framebuffer has not applied into that framebuffer's sets
-  only, reading live state so a replay is idempotent, and every entry reaches
-  each framebuffer before its next submission. The epoch records which
-  framebuffer's sets are writable.
+- Texture adoption, island restoration and eviction, Set 1 texture-picker
+  rebinding (`RebindTextureSlot`, which moves bindings tagged with
+  `TexturePickerSlot` to the new CRC and requests its chunk load), and a first
+  lighting blur update only live registry state and queue a publication entry.
+  Publishing writes each entry a framebuffer has not applied into that
+  framebuffer's sets only, reading live state so a replay is idempotent, and
+  every entry reaches each framebuffer before its next submission. The epoch
+  records which framebuffer's sets are writable.
 - A pipeline rebuild clears raw pipeline registrations but preserves live
   island-slot metadata. Registering a rebuilt bindless consumer must recreate
   its live per-slot descriptors so an in-flight lazy adoption still reaches that
@@ -245,24 +247,27 @@ buffers are indexed by CRC.
 ### TextureManager
 
 Loaded textures, global texture descriptors, cached generated textures, and
-renderer targets. Lazy textures begin on a white placeholder and enter the
-bounded per-frame adoption path after a load request. Non-indirect pipelines
-request at creation, indirect pipelines defer until their first positive
-instance write or, for a model pipeline, a world-hidden frame's
-`RequestTextures` hook, priority textures (including the effect types'
-textures) are waited for in `InitializeBootTextures`, so a new `Graphics` holds
-them when its construction returns, and `InitializeBootTextures` replays every
-registered lighting-texture CRC so a device recreation does not strand them on
-the placeholder.
+renderer targets. Lazy textures begin on a view-type-matched white placeholder
+(`PlaceholderImageView` selects 2D, cube, or 2D-array) and enter the bounded
+per-frame adoption path after a load request; Set 0's bindless array is
+`texture2D`, so non-2D views (`VK_IMAGE_VIEW_TYPE_2D_ARRAY`,
+`VK_IMAGE_VIEW_TYPE_CUBE`) publish only through Set 1 bindings. Non-indirect
+pipelines request at creation; indirect pipelines defer until their first
+positive instance write or, for a model pipeline, a world-hidden frame's
+`RequestTextures` hook. `InitializeBootTextures` waits only for the currently
+selected picker textures and fixed terrain detail normals so a new `Graphics`
+holds them when its construction returns, and replays every registered
+lighting-texture CRC so a device recreation does not strand them on the
+placeholder; unselected Set 1, Set 0 non-point-light, and explosion flipbook
+picker entries load on demand when selected in `Graphics::UpdateFrameResidency`.
 
 - Swapchain recreation selectively rebuilds screen-dependent targets and
   descriptor sets while preserving loaded textures.
 - Water foam has independent primary and breakup catalogs sized by
   `shaders::kiWaterFoamTextureCount` and
   `shaders::kiWaterFoamBreakupTextureCount`
-  (`Engine/Data/Shaders/ShaderLayoutsBase.h`). Each keeps picker names and
-  texture CRCs in the same order and supplies boot priority requests; shared
-  textures appear only once in boot priority. Their fixed sampler arrays use
+  (`Engine/Data/Shaders/ShaderLayoutsBase.h`), each keeping picker names and
+  texture CRCs in the same order. Their fixed sampler arrays use
   PipelineManager-owned stable pointer storage and the texture-descriptor
   registry for adoption and sampler recreation; picker changes publish indices
   without rebuilding descriptors.
@@ -283,12 +288,12 @@ the placeholder.
   adoption limit.
 - A lighting texture's pre-blurred result is found under its own CRC salted
   with `kBlurSalt`, so the blur write site and every read site agree without a
-  second lookup table. Adoption records the blur through the blur pipelines'
-  framebuffer-indexed sets, at most one blur per acquire command buffer,
-  because a second would rewrite a set that command buffer already binds; a
-  lighting texture adopted after it waits for a later frame.
-  `ReblurAllLightingTextures` runs only in a drained context, one executed
-  one-shot per texture, after a change that invalidates the results.
+  second lookup table. Adoption and `ProcessPendingPointLightBlurs` record
+  blurs through the blur pipelines' framebuffer-indexed sets, at most one blur
+  per acquire command buffer, because a second would rewrite a set that command
+  buffer already binds; a lighting texture ready after it waits for a later
+  frame. `ReblurAllLightingTextures` runs only in a drained context, one
+  executed one-shot per texture, after a change that invalidates the results.
 - Three owned-by-value units carry the detail: `TextureDescriptors` (global
   descriptor Set 0, the bindless texture array, per-pipeline binding tracking,
   deferred descriptor updates), `TextureCache` (GPU-to-CPU readback, the on-disk
@@ -348,11 +353,12 @@ family, so concurrent submissions do not share that queue.
   device loss remains a separate recovery path.
 - Pack texture headers and derived copy ranges are validated before the upload
   thread may hand work to foreground adoption, and again before foreground
-  fallback allocation or copy: positive signed dimensions and mip counts, the
-  pack ceilings and a realizable mip chain, the selected device's limits for
-  that exact image format, square cubemaps, and enough resident bytes for every
-  layer and mip. Upload-thread failures travel the published fatal path. Other
-  upload failures leave active ownership intact for that path.
+  fallback allocation or copy: positive signed dimensions, mip counts, and
+  array-layer counts, the pack ceilings and a realizable mip chain, the selected
+  device's limits for that exact image format (including `maxArrayLayers` and
+  device `maxImageArrayLayers`), square six-layer cubemaps, and enough resident
+  bytes for every layer and mip. Upload-thread failures travel the published
+  fatal path. Other upload failures leave active ownership intact for that path.
 - Island elevation, requested only on a distinct transfer queue, is an upload
   job too: a dequeued chunk without the texture flag uploads its resident
   heightmap with dimensions from the island header, leaves the island chunk's
@@ -366,8 +372,9 @@ family, so concurrent submissions do not share that queue.
 - The registered lighting-texture CRC set belongs to this manager for the same
   reason: startup registration happens once, so a set owned by `TextureManager`
   would come back empty from every device recreation. Unlike the counter, it is
-  main-thread-only and unsynchronized — written by startup registration, read by
-  adoption and reblur — so the upload thread must never touch it.
+  main-thread-only and unsynchronized — written by startup registration and
+  `ProcessPendingPointLightBlurs`, read by adoption and reblur — so the upload
+  thread must never touch it.
 
 ### PipelineManager
 
@@ -400,9 +407,12 @@ swapchain or a world-hidden frame it clears staging with `DiscardStagedSpawns`
 instead, so ticks keep spawning without accumulating past the staging limit.
 Bindless texture-index assignment mutates descriptor bookkeeping while spawning;
 its safety relies on this tick/render phase exclusion. Keep that exclusion if
-spawn or descriptor work moves between phases. The pool follows the camera's
-cell through `RetainedAreaBasis`: a camera cell change of any distance shifts
-every allocated particle by the whole-cell offset in the update pass.
+spawn or descriptor work moves between phases. `SpawnFlipbook` stages into the
+separate flipbook pool under the same mutex without touching Set 0 bindless
+bookkeeping because flipbook rendering samples a fixed Set 1 `sampler2DArray`
+catalog. The pool follows the camera's cell through `RetainedAreaBasis`: a
+camera cell change of any distance shifts every allocated particle by the
+whole-cell offset in the update pass.
 
 ### ImGuiManager
 

@@ -4,6 +4,7 @@
 
 #include "Data/Shader.h"
 #include "Graphics/Objects/PipelineDescriptorWriter.h"
+#include "Ui/LightingWrappersBase.h"
 #include "Ui/WrapperBase.h"
 
 #include "Profile/ProfileRows.h"
@@ -92,12 +93,15 @@ void PointLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolat
 			fLightingIntensity = rType.pLightingIntensityWrapper != nullptr ? rType.pLightingIntensityWrapper->mfCurrent : rType.fLightingIntensity;
 		}
 
+		common::crc_t uiCrc = rType.pTextureIndexWrapper != nullptr ? rType.textureCrcs[rType.pTextureIndexWrapper->GetIndex()] : rType.uiCrc;
+		const Wrapper* pEffectKey = rCurrent.puiControllerTypeIndices[i] == kiInvalidControllerType ? rType.pLightingIntensityWrapper : PointLightsInterpolate::sControllerTypes.at(rCurrent.puiControllerTypeIndices[i]).ppLightingIntensityScales[0];
+
 		// The visible sprite uses the position in the camera cell's frame before base-height projection.
+		float fVisibleArea = rCurrent.pfVisibleAreas[i];
 		XMFLOAT4A f4VisiblePosition {};
-		if (IsPointVisible(Rebase(rBasis, vecLocalPosition), f4VisiblePosition))
+		if (fVisibleArea > 0.0f && fVisibleIntensity > 0.0f && (gpIsolatedVisibleEffect == nullptr || pEffectKey == gpIsolatedVisibleEffect) && IsPointVisible(Rebase(rBasis, vecLocalPosition), f4VisiblePosition))
 		{
-			int64_t iTextureIndex = gpTextureManager->mTextureDescriptors.CrcToIndex(rType.uiCrc);
-			float fVisibleArea = rCurrent.pfVisibleAreas[i];
+			int64_t iTextureIndex = gpTextureManager->mTextureDescriptors.CrcToIndex(uiCrc);
 
 			shaders::VisibleLightQuadLayout& rVisibleLayout = pVisibleLightsLayouts[siRendered];
 
@@ -142,12 +146,12 @@ void PointLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolat
 		}
 
 		// Deposits bypass visible-sprite culling. Vulkan clips the quads after the vertex shader maps f4LightingArea to clip space.
-		if (gbLightingRefreshFrame && fLightingArea > 0.0f)
+		if (gbLightingRefreshFrame && fLightingArea > 0.0f && (gpIsolatedLightingDeposit == nullptr || pEffectKey == gpIsolatedLightingDeposit))
 		{
 			XMFLOAT4A f4ProjectedPosition {};
 			XMStoreFloat4A(&f4ProjectedPosition, ProjectToBaseHeight(vecLocalPosition, rBasis));
 
-			float fBlurredTextureIndex = gpTextureManager->mTextureDescriptors.CrcToBlurredIndex(rType.uiCrc);
+			float fBlurredTextureIndex = gpTextureManager->mTextureDescriptors.CrcToBlurredIndex(uiCrc);
 			XMFLOAT4A f4Parameters {};
 			f4Parameters.x = fBlurredTextureIndex;
 			f4Parameters.y = fLightingIntensity;

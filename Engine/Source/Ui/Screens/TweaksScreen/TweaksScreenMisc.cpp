@@ -2,6 +2,7 @@
 
 #if defined(BT_CLIENT)
 
+#include "Graphics/Managers/TextureManager.h"
 #include "Ui/GraphicsSettingsWrappersBase.h"
 #include "Ui/MenuUtils.h"
 #include "Ui/MiscWrappersBase.h"
@@ -29,6 +30,9 @@ void RenderMiscellaneousSection(TweaksScreen& rScreen)
 	rScreen.WrapperSlider("Observer Pan Deceleration", gObserverPanDeceleration, iSection);
 	rScreen.WrapperSlider("Observer Edge Scroll Margin", gObserverEdgeScrollMargin, iSection);
 	rScreen.WrapperSlider("Observer Zoom Speed Scaling", gObserverZoomSpeedScaling, iSection);
+
+	rScreen.WrapperSeparatorText("Particles");
+	rScreen.ChevronIndexSelector("Explosion Particle Texture", gExplosionParticleTexture, TextureManager::kpParticleLongNames);
 }
 
 } // namespace engine

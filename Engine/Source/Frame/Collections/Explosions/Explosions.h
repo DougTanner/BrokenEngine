@@ -48,7 +48,6 @@ struct ExplosionType
 	int64_t iWindRadialControllerTypeIndex = giExplosionWindRadialControllerTypeIndex;
 
 	int64_t iBaseParticleCount = 0;
-	common::crc_t particleCrc = common::CrcConsteval(R"(Textures\Particles\[BC4]Long\5.png)");
 	uint32_t uiParticleColor = 0xFF0000FF;
 	uint32_t uiParticleColorEnd = 0x800000FF;
 

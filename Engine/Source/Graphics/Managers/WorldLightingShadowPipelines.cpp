@@ -5,6 +5,7 @@
 #include "Data/Shader.h"
 #include "Data/Texture.h"
 #include "Graphics/Managers/PipelineManager.h"
+#include "Ui/WaterWrappersBase.h"
 
 namespace engine
 {
@@ -362,7 +363,7 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 	gpPipelineManager->mpPipelines[kPipelineWaterFoam].Create(
 	{
 		.name = "WaterFoam",
-		.flags = {PipelineFlags::kCompute},
+		.flags = {PipelineFlags::kCompute, PipelineFlags::kUpdateAfterBind},
 		.ppShaders = {&gpPipelineManager->mShaders.at(data::kShadersWaterWaterFoamcompCrc)},
 		.descriptorInfos =
 		{
@@ -372,7 +373,7 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 			{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterDisplacementNormalTexture},
 			{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterFoamHistoryTexture},
 			{.flags = DescriptorFlags::kStorageImages, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterFoamCurrentTexture},
-			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iExplicitBinding = shaders::kiWaterFoamBindingSpawnNoise, .textureCrc = data::kTexturesSmokeBC4tex_glass_0001_MKjpgCrc},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iExplicitBinding = shaders::kiWaterFoamBindingSpawnNoise, .textureCrc = TextureManager::kpNoiseTextureCrcs[gWaterFoamSpawnNoiseTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterFoamSpawnNoise},
 		},
 	});
 
@@ -390,10 +391,10 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerBorderWhite}, .pTexture = &gpTextureManager->mRenderTargetTextures.mShadowBlurTexture},
 			{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &gpTextureManager->mRenderTargetTextures.mObjectShadowsBlurTexture},
 			{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &gpTextureManager->mRenderTargetTextures.mTerrainElevationTexture},
-			{.flags = DescriptorFlags::kCombinedSamplers, .textureCrc = TextureManager::kPrefilteredWaterCrc},
-			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .textureCrc = data::kTexturesWaterBC4NoisepngCrc},
+			{.flags = DescriptorFlags::kCombinedSamplers, .textureCrc = TextureManager::kpPrefilteredCubemapCrcs[gWaterSkyboxTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterSkybox},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .textureCrc = TextureManager::kpNoiseTextureCrcs[gWaterColorNoiseTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterColorNoise},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iCount = TextureManager::kiWaterNormalCount, .ppTextures = gpPipelineManager->mppWaterNormalTextures},
-			{.flags = DescriptorFlags::kCombinedSamplers, .textureCrc = data::kTexturesWaterDepthLutpngCrc},
+			{.flags = DescriptorFlags::kCombinedSamplers, .textureCrc = TextureManager::kpWaterDepthLutCrcs[gWaterDepthLookupTableTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterDepthLut},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerSmoke}, .pTexture = &gpTextureManager->mRenderTargetTextures.mSmokeTextureOne},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerBorder}, .pTexture = &gpTextureManager->mRenderTargetTextures.mAmbientCombineTexture},
 			// Compute-pre-computed Gerstner displacement + normal sampled in Water.vert via texelFetch.

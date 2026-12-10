@@ -9,15 +9,15 @@ rules.
 
 Each delivered route owns `BakedIsland.json`, a versioned completion declaration
 binding the current island configuration, effective patched terrain, stage
-versions and complete accepted leaf set to seven identities per leaf: a hash of
-the eight parsed `BakedDimensions.json` values and exact-byte hashes of the six
-binary files. Publication validation, chunk caching and author texture-input
-proofs share the parsed dimensions identity, so JSON formatting and key order do
-not affect it. The three source geometry inputs (`BakedDimensions.json`,
-`Elevation.r32`, `MeshProcessed.bin`) sit beside the four BC textures and are
-canonical for discovery and chunk export. A validated publication needs neither
-Gaea nor raw cache files. Invalid publications fail ordinary runs rather than
-silently regenerating.
+versions, `BeachPass` fingerprint, and complete accepted leaf set to seven
+identities per leaf: a hash of the eight parsed `BakedDimensions.json` values
+and exact-byte hashes of the six binary files. Publication validation, chunk
+caching and author texture-input proofs share the parsed dimensions identity, so
+JSON formatting and key order do not affect it. The three source geometry inputs
+(`BakedDimensions.json`, `Elevation.r32`, `MeshProcessed.bin`) sit beside the
+four BC textures and are canonical for discovery and chunk export. A validated
+publication needs neither Gaea nor raw cache files. Invalid publications fail
+ordinary runs rather than silently regenerating.
 
 Without a declaration, an ordinary run may adopt the known-good original author
 cache only when bake provenance, normalized patched terrain, complete split
@@ -30,11 +30,15 @@ Normal adoption never rewrites BC files or invokes Git.
 Raw Gaea and split outputs remain under
 `%LOCALAPPDATA%/BrokenEngine/DataPackerCache/<project>/Gaea/Islands/`.
 `BakeVersion.meta` and `SplitVersion.meta` independently own raw and split
-completion. `BakedDimensions.json` is written last in accepted cache leaves;
-rejected leaves retain no completion marker. Explicit authoring invalidates a
-route publication before changing delivered inputs, prunes stale numeric leaves,
-and publishes a new declaration only after all island jobs succeed. Source
-routes for removed island configurations are pruned by the prepass.
+completion. `ReadArchetypeSeaLevel` (`GaeaArchetype.cpp`) falls back to
+`kfGaeaSeaLevelDefault` when an archetype omits a `Sea` node or its `Level`.
+`BakedDimensions.json` is written last in accepted cache leaves; rejected leaves
+— including empty open-ocean split cells in `ProcessBakedRegion`, leaving
+`BakeRoute`'s zero-written-leaves check to catch misconfigured routes — retain
+no completion marker. Explicit authoring invalidates a route publication before
+changing delivered inputs, prunes stale numeric leaves, and publishes a new
+declaration only after all island jobs succeed. Source routes for removed island
+configurations are pruned by the prepass.
 
 Splitting also densifies the mesh: after the raw Gaea Mesher output is loaded,
 `SubdivideBeachBand` recursively splits triangles whose height range overlaps
@@ -94,15 +98,21 @@ export.
 `Common/DataFile.h` field comment.
 
 The chunk stage edits each leaf's heights through `BeachPass` before the island
-scale, while `Elevation.r32` stays the pre-edit canonical input. The pass keeps
-each texel on its side of `common::kfUnderwaterMaskThresholdMeters`, and the
-mesh and BC textures are not rebuilt against the edited heights. `BeachPass.h`
-owns the tuning constants. To tune them in the primary checkout, build and run
-DataPacker from Visual Studio in the Release configuration, because the next
-game build overwrites a Debug run's chunks; `PreBuildEvent` and
-`CustomBuildStep` in
+scale, while `Elevation.r32` stays the pre-edit canonical input. `BeachPass`
+lifts seabed above `common::kfUnderwaterMaskThresholdMeters` before texture
+masking, leaving raw land unlowered and raised seabed at or above
+`common::kfSeaBottomMeters`. `ExportIsland` synchronizes `Normals`,
+`AmbientOcclusion`, `Color`, and `Masks` to the `BeachPass` heightmap and
+weights (bilinearly for the full-resolution textures), and re-samples
+`MeshProcessed.bin` vertex Z from the post-`BeachPass` heights to run
+`SubdivideBeachBand` before stripping Z. `BeachPass.h` owns the tuning
+constants. To tune them in the primary checkout on published routes, build and
+run DataPacker from Visual Studio in the Release configuration with
+`BT_DATAPACKER_ALLOW_GAEA_EXPORT=1` so authoring mode can invalidate and
+republish `BakedIsland.json` and re-encode tracked BC textures (the next game
+build overwrites a Debug run's chunks; `PreBuildEvent` and `CustomBuildStep` in
 `../../../../Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md`
-own the mechanics.
+own the mechanics).
 
 Export multiplies the footprint, mesh XY, and elevation samples above 0 by
 `common::kfIslandScale`, so the runtime and shaders only ever see scaled
@@ -135,10 +145,14 @@ derives from. `common::kiIslandScalePermille` joins `ExportIsland::kiVersion`
 and `engine::kiFrameBaseVersion` directly, so changing it takes no manual bump.
 A change to the island set placement picks from also takes the version bump
 `../../../../Engine/Source/Frame/AGENTS.md` `## Terrain and Navigation` owns,
-which no version here reaches. Landing a changed `BeachPass.h` constant bumps
+which no version here reaches. `GetBeachPassFingerprint()` joins the chunk,
+texture, and publication identities, so changing a `BeachPass.h` constant on
+published routes requires `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1` to invalidate and
+republish `BakedIsland.json`, re-encode tracked BC textures, and re-pack chunks
+without a manual version bump; landing such a change still bumps
 `Frame::kiVersion`
 (`../../../../Projects/BrokenEngineSandbox/Source/Frame/AGENTS.md`
-`## Invariants`), and a local try does not.
+`## Invariants`), while a local try does not.
 
 The BC outputs are tracked in the checkout, which shapes the texture stage: its
 version stays a plain `int64_t` outside `ExportJob::Version(...)`, so a

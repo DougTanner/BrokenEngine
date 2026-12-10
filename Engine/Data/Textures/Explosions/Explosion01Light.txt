@@ -1,0 +1,8 @@
+CC0 1.0 Universal (Public Domain)
+
+Asset: Explosion01Light ([BC7][A6x6]Explosion01Light.png)
+Author / Pack: Unity Labs Paris (Thomas Iche) — Free VFX Image Sequences and Flipbooks (Explosion01-light)
+Announcement & License Page: https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks
+Direct Source Download: https://unity3d.com/files/labs/downloads/vfx/assets01/Explosion01-light/Explosion01-light-sequence-tga.zip
+Grid: 6x6 (36 frames), 256x256 per cell (1536x1536 total), premultiplied sRGB RGBA8
+License Proof: Released under Creative Commons Zero (CC0 1.0 Universal) per the official Unity Labs Paris blog post ("Today, we release some of these sequences under CC0 license so you can use them in your projects.").

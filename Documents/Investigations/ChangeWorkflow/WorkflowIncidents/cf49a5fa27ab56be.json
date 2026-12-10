@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/compile/scripts/Resolve-CompileContext.ps1",
+  "symptom": "shared-data.refresh-timeout waiting on AgentTools bootstrap mutex for Local builds",
+  "date": "2026-12-09",
+  "sessionBranch": "agy/7a736455-ff49-4044-b039-ba93cd58f041",
+  "evidence": "selector: .agents/skills/compile/scripts/Resolve-CompileContext.ps1; result: status=blocked, code=shared-data.refresh-timeout on 3 consecutive builder /compile runs including inside Invoke-CompileBuild.ps1 after dataBuildMode=Local (inputs-differ); cost: forced 3 retries and 2 user stop/resume turns"
+}

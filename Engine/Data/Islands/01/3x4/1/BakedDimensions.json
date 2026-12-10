@@ -1,10 +1,10 @@
 {
-    "cropHeight": 2752,
-    "cropWidth": 2048,
-    "cropX": 8,
-    "cropY": 2720,
+    "cropHeight": 2560,
+    "cropWidth": 1472,
+    "cropX": 554,
+    "cropY": 2828,
     "elevationMeters": 100.0,
     "fullTexturePixels": 8192,
-    "heightMeters": 134.375,
-    "widthMeters": 100.0
+    "heightMeters": 125.0,
+    "widthMeters": 71.875
 }

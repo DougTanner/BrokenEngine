@@ -1,3 +1,0 @@
-CC0 1.0 by Broken Teapot Studios Inc.
-
-Procedurally generated seamless tileable coarse pebble beach tangent-space normal map (512x512 RGB) derived from the CoarsePebble heightfield. Not a licensed photograph.

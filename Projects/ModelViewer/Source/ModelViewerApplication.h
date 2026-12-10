@@ -10,24 +10,6 @@ namespace game
 class ModelViewerApplication : public common::Singleton<ModelViewerApplication>
 {
 public:
-
-	ModelViewerApplication();
-	void UpdateDefaultComparison(bool bHeld);
-	void SelectLightingPreset(int64_t iSlot);
-	void ResetLightingPreset();
-	void ToggleFlight();
-	void TogglePause();
-	void SelectModel(int64_t iStep);
-	bool WorldVisible() const;
-	void ResetDisplayTime();
-	bool Render();
-	void RenderUi();
-	void CreateGraphicsResources();
-	void RenderModel(int64_t iCommandBuffer);
-	bool mbWorldBackground = true;
-	float mfBackgroundGray = kVkHdrClearColor.float32[0];
-
-private:
 	enum class ViewerFlags : uint16_t
 	{
 		kComparingDefaults = 0x01,
@@ -41,16 +23,6 @@ private:
 		// Not editable; Save writes back the loaded tag.
 		kNavigationObstacle = 0x100,
 	};
-	struct FlightBody
-	{
-		XMVECTOR vecPosition {};
-		XMVECTOR vecDirection {1.0f, 0.0f, 0.0f, 0.0f};
-		XMVECTOR vecVelocity {};
-		XMVECTOR vecDestination {};
-		float fDeltaRotation = 0.0f;
-		float fClimbTilt = 0.0f;
-	};
-
 	struct Preview
 	{
 		common::crc_t crc = 0;
@@ -61,23 +33,20 @@ private:
 		XMFLOAT3A f3Center {};
 		float fRadius = 0.0f;
 	};
-	void PreparePreview(Preview& rPreview);
-	template <typename VISITOR>
-	void ForEachRestPosition(const Preview& rPreview, VISITOR&& rVisitor) const;
-	void PickHardpoint();
-	void LoadModelMetadata();
-	void SaveModelMetadata();
-	const common::ModelOutline& GetSelectedModelOutline() const;
-	void UpdateModelOutline();
-	void GetAlignedPreviewBounds(FXMMATRIX matAlignment, XMFLOAT3A& rf3Center, float& rfRadius) const;
-	void ValidateModelAlignment();
+
+	ModelViewerApplication();
+	void ToggleFlight();
+	void TogglePause();
+	void SelectModel(int64_t iStep);
+	bool WorldVisible() const;
+	void ResetDisplayTime();
+	bool Render();
+	void CreateGraphicsResources();
+	void RenderModel(int64_t iCommandBuffer);
 	void GenerateIslands();
-	bool DiscClear(FXMVECTOR vecPosition, float fHeight) const;
-	void ResetFlight();
-	void SelectDestination();
-	void UpdateFlight(float fDeltaTime);
-	void ApplyLightingValues(const std::array<float, 21>& rValues);
-	void SaveLightingPreset(const std::array<float, 21>& rValues);
+
+	bool mbWorldBackground = true;
+	float mfBackgroundGray = kVkHdrClearColor.float32[0];
 	std::vector<Preview> mPreviews;
 	int64_t miSelected = 0;
 	int64_t miFittedSelection = -1;
@@ -89,17 +58,7 @@ private:
 	uint32_t muiLightingRevision = 0;
 	int64_t miDragButton = -1;
 	glm::vec2 mPreviousMousePosition {};
-
-	common::Timer mTimer;
-	// Shader elapsed time advances only while unpaused, so resuming does not jump.
-	std::chrono::nanoseconds mElapsedTime {};
-	common::Timer mDisplayTimer;
-	FlightBody mFlightBody;
-	XMVECTOR mVecWaterAnchor {};
 	float mfFlightHeight = 0.0f;
-	common::crc_t mTallestIslandCrc = 0;
-	int64_t miTallestPlacement = -1;
-	int64_t miDestinationPlacement = -1;
 	XMFLOAT3A mf3ModelScale {1.0f, 1.0f, 1.0f};
 	XMFLOAT3A mf3ModelRotation {};
 	XMFLOAT3A mf3ModelOffset {};
@@ -117,16 +76,55 @@ private:
 	std::filesystem::path mModelMetadataPath;
 	std::string mModelMetadataStatus;
 	std::string mModelAlignmentError;
-	engine::FrameInterpolateBase mCameraFrame;
 	engine::GridCoord mIslandSeed = engine::kOriginCoordinate;
-	engine::CellStaticData mIslandCell {.coordinate = engine::kOriginCoordinate};
 	common::RandomEngine mSeedRandomEngine;
+
+private:
+	struct FlightBody
+	{
+		XMVECTOR vecPosition {};
+		XMVECTOR vecDirection {1.0f, 0.0f, 0.0f, 0.0f};
+		XMVECTOR vecVelocity {};
+		XMVECTOR vecDestination {};
+		float fDeltaRotation = 0.0f;
+		float fClimbTilt = 0.0f;
+	};
+	bool DiscClear(FXMVECTOR vecPosition, float fHeight) const;
+	void ResetFlight();
+	void SelectDestination();
+	void UpdateFlight(float fDeltaTime);
+
+	common::Timer mTimer;
+	// Shader elapsed time advances only while unpaused, so resuming does not jump.
+	std::chrono::nanoseconds mElapsedTime {};
+	common::Timer mDisplayTimer;
+	FlightBody mFlightBody;
+	XMVECTOR mVecWaterAnchor {};
+	common::crc_t mTallestIslandCrc = 0;
+	int64_t miTallestPlacement = -1;
+	int64_t miDestinationPlacement = -1;
+	engine::FrameInterpolateBase mCameraFrame;
+	engine::CellStaticData mIslandCell {.coordinate = engine::kOriginCoordinate};
 	std::vector<FrameInterpolate> mRenderInterpolates;
 	std::vector<engine::GridCoord> mActiveCoordinates;
 	int64_t miFrame = 0;
 };
 
 inline ModelViewerApplication* gpModelViewerApplication = nullptr;
+
+void PreparePreview(ModelViewerApplication::Preview& rPreview);
+void PickHardpoint(ModelViewerApplication& rApplication);
+void LoadModelMetadata(ModelViewerApplication& rApplication);
+void SaveModelMetadata(ModelViewerApplication& rApplication);
+const common::ModelOutline& GetSelectedModelOutline(const ModelViewerApplication& rApplication);
+void UpdateModelOutline(ModelViewerApplication& rApplication);
+void GetAlignedPreviewBounds(const ModelViewerApplication& rApplication, FXMMATRIX matAlignment, XMFLOAT3A& rf3Center, float& rfRadius);
+void ValidateModelAlignment(ModelViewerApplication& rApplication);
+
+void UpdateDefaultComparison(ModelViewerApplication& rApplication, bool bHeld);
+void SelectLightingPreset(ModelViewerApplication& rApplication, int64_t iSlot);
+void ResetLightingPreset(ModelViewerApplication& rApplication);
+void RenderModelViewerUi(ModelViewerApplication& rApplication);
 
 int RunModelViewer(HINSTANCE hinstance);
 

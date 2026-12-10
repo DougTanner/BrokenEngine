@@ -300,12 +300,17 @@ bool ProcessBakedRegion(const IslandBakeContext& rContext, const BakeOutput& rBa
 	const std::filesystem::path& rCacheLeafDirectory = rLeaf.rCacheLeafDirectory;
 
 	// Auto-crop bbox of pixels above the sea-floor cut line, confined to this region. An empty bbox
-	// is a configuration error: the route produced no terrain in this chunk.
+	// means this split cell is open ocean, so reject it cleanly like a below-threshold leaf; BakeRoute
+	// still throws if every leaf in a route is rejected.
 	RegionBbox boundingBox = FindRegionBoundingBox(rBakeOutput.rFullElevationMeters, rContext.iTexturePixels, rRegion, rBakeOutput.fBeachOffsetMeters);
 	if (boundingBox.iMaxX < 0)
 	{
+		std::filesystem::remove_all(rSourceLeafDirectory);
+		std::filesystem::remove_all(rCacheLeafDirectory);
+		std::filesystem::remove_all(GetIslandDiagnosticsPath(rSourceLeafDirectory));
 		float fCropCutLineMeters = -rBakeOutput.fBeachOffsetMeters + kfCropEpsilonAboveSeaFloorMeters;
-		throw std::runtime_error(std::format("Island chunk \"{}\" region [{}..{}, {}..{}] has no pixels above the sea-floor cut line ({:.2f} m): the Route subdivision produced no terrain in this chunk. Check the archetype's Route shape or raise Island.json's elevationMeters.", rSourceLeafDirectory.string(), rRegion.iStartX, rRegion.iEndX - 1, rRegion.iStartY, rRegion.iEndY - 1, fCropCutLineMeters));
+		LOG(kDefault, kDebug, "Rejected island leaf \"{}\": no pixels above sea-floor cut line {}m", rSourceLeafDirectory.string(), common::Wb(fCropCutLineMeters, 2));
+		return false;
 	}
 
 	// Align and expand the bbox to the crop rect (multiple of kiCropAlignment per axis).

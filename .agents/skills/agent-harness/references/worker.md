@@ -384,8 +384,9 @@ and the handoff this run returns.
 
     - `-Role` is `server` or `client`. Add `-Configuration <name>` only for a
       build other than `Debug`, matching the claim, the client-only switches
-      only as step 18 states, and `-CrossMachine` only as
-      `private-lan-firewall.md` states.
+      only as step 18 states, `-CrossMachine` only as `private-lan-firewall.md`
+      states, and `-ReuseAppData` only for deliberate relaunches (step 26) or
+      persisted-state runs.
     - Follow [`launch.md`](launch.md#launch) `## Launch` to capture the launch
       JSON under `## Launch` in the envelope file (cited in `Evidence`).
     - It prints one compact `broken-engine-harness-launch/v1` JSON object with
@@ -544,10 +545,10 @@ and the handoff this run returns.
       exited and rely on the ping poll for readiness — never invent a sleep
       window.
 
-26. Relaunch the role with its launch call (step 21), which baselines the role
-    before it registers the new process. Done when the replacement process's
-    launch result has returned and, when a server quit left a client on the
-    `ModalDialog` window, that client's OK click below has returned.
+26. Relaunch the role with its launch call (step 21) plus `-ReuseAppData` to
+    baseline it, register the new process, and reuse `appDataRoot`. Done when
+    the launch result returns and, if a server quit left a client on
+    `ModalDialog`, the OK click below returns.
 
     - A server quit leaves a connected client on the `ModalDialog` window,
       where it neither discovers nor reconnects. After the server relaunch,
@@ -697,11 +698,14 @@ and the handoff this run returns.
     `DEBUG_BREAK at` in each role's current `--log-file` from step 16 if this
     run opened it. Done when each started role's log has been checked.
 
-    - Report each log with a match as one `Evidence` row: the log path with
-      `DEBUG_BREAK at` as selector, the match count, the first matched line,
-      and the line logged just before it, which names the cause of an `ASSERT`
-      failure or a Vulkan validation message. A match is a note for main and
-      never changes a criterion result, `Status`, or a retry.
+    - Report each log with a match as one `Evidence` row: log path with
+      `DEBUG_BREAK at` selector, match count, first matched line, and preceding
+      line (the `ASSERT` or Vulkan validation cause). When an approved
+      criterion explicitly requires zero `DEBUG_BREAK` or `ASSERT` hits, a
+      match fails it and sets `Findings` (`HARNESS-F-###`) and `Status`
+      (`NEEDS_ACTION`) per [`../SKILL.md`](../SKILL.md) `## Handoff`;
+      unrequested hits remain advisory and never change a criterion, `Status`,
+      or a retry.
 
 #### Release-only recovery
 

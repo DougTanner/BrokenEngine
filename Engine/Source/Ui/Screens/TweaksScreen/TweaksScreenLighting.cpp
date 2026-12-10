@@ -2,6 +2,7 @@
 
 #if defined(BT_CLIENT)
 
+#include "Graphics/Managers/TextureManager.h"
 #include "Ui/CurveWidget.h"
 #include "Ui/LightingWrappersBase.h"
 #include "Ui/MenuUtils.h"
@@ -31,6 +32,7 @@ void RenderLightingSection(TweaksScreen& rScreen)
 				rScreen.WrapperSlider("Lighting Deposit Compress", gLightingDepositCompress, iSection, 1.0f);
 				rScreen.WrapperSlider("Area Light Area Multiplier", gAreaLightAreaMultiplier, iSection, 1.0f);
 				rScreen.WrapperSlider("Area Light Forced Square", gAreaLightForcedSquare, iSection, 1.0f);
+				rScreen.ChevronIndexSelector("Explosion Light Texture", gExplosionLightTexture, TextureManager::kpExplosionLightNames);
 
 				rScreen.WrapperSeparatorText("3a. Spread");
 				rScreen.WrapperSlider("Spread Pass Count", gSpreadPassCount, iSection, 1.0f);

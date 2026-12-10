@@ -17,6 +17,8 @@ inline Wrapper gSmokeColorMinimum(0.15f, 0.0f, 1.0f);
 inline Wrapper gSmokeColorMultiplier(2.0f, 0.1f, 4.0f);
 inline Wrapper gSmokeLightingMultiplier(1.0f, 0.0f, 2.0f);
 
+inline Wrapper gSmokeSpreadNoiseOneTexture(2i64, TextureIndices(TextureManager::kiNoiseTextureCount));
+inline Wrapper gSmokeSpreadNoiseTwoTexture(1i64, TextureIndices(TextureManager::kiNoiseTextureCount));
 inline Wrapper gSmokeNoiseScaleOne(3.0f, 0.1f, 8.0f);
 inline Wrapper gSmokeNoiseScaleTwo(0.2f, 0.01f, 1.0f);
 inline Wrapper gSmokeWindNoiseScale(0.015f, 0.001f, 0.1f);
@@ -38,6 +40,8 @@ inline Wrapper gWindSmokeAdvection(0.5f, 0.0f, 2.0f);
 
 inline Wrapper gSmokeObjectHeight(2.5f, 0.5f, 8.0f);
 inline Wrapper gSmokeObjectHeightPower(0.75f, 0.25f, 4.0f);
+
+inline Wrapper gSmokePuffTexture(4i64, TextureIndices(TextureManager::kiSmokePuffCount));
 
 // Trails (also rendered in game-side TweaksScreenSmokeDeposits column 3)
 inline Wrapper gSmokeTrailsQuantity(800.0f, 0.0f, 2'000.0f);

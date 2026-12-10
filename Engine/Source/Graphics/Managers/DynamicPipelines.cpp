@@ -6,6 +6,7 @@
 #include "Data/Shader.h"
 #include "Data/Texture.h"
 #include "File/PackChunks.h"
+#include "Ui/HexShieldWrappersBase.h"
 
 namespace engine
 {
@@ -306,7 +307,7 @@ void DynamicPipelines::CreatePipelineHexShields(common::crc_t crc, std::string_v
 			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
 			{.flags = DescriptorFlags::kMainLayoutUniformBuffers},
 			{.flags = DescriptorFlags::kPerCommandBufferStorageBuffers, .pBuffers = gpBufferManager->mpDynamicStorageBuffers[kBufferMain].at(crc).data()},
-			{.flags = DescriptorFlags::kCombinedSamplers, .textureCrc = data::kTexturesCSkyboxCrc},
+			{.flags = DescriptorFlags::kCombinedSamplers, .textureCrc = TextureManager::kpRawCubemapCrcs[gHexShieldSkyboxTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kHexShieldSkybox},
 		},
 	});
 }

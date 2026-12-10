@@ -385,7 +385,7 @@ static void ConfigureBlendState(GraphicsPipelineState& rState, const Pipeline& r
 		.blendConstants = {0.0f, 0.0f, 0.0f, 0.0f},
 	};
 
-	rState.vkPipelineColorBlendAttachmentState.blendEnable = (rPipeline.mInfo.flags & PipelineFlags::kAlphaBlend || rPipeline.mInfo.flags & PipelineFlags::kAdd || rPipeline.mInfo.flags & PipelineFlags::kAddAlpha || rPipeline.mInfo.flags & PipelineFlags::kMax) ? VK_TRUE : VK_FALSE;
+	rState.vkPipelineColorBlendAttachmentState.blendEnable = (rPipeline.mInfo.flags & PipelineFlags::kAlphaBlend || rPipeline.mInfo.flags & PipelineFlags::kAdd || rPipeline.mInfo.flags & PipelineFlags::kAddAlpha || rPipeline.mInfo.flags & PipelineFlags::kMax || rPipeline.mInfo.flags & PipelineFlags::kPremultipliedAlpha) ? VK_TRUE : VK_FALSE;
 	rState.vkPipelineColorBlendAttachmentState.colorBlendOp = rPipeline.mInfo.flags & PipelineFlags::kMax ? VK_BLEND_OP_MAX : VK_BLEND_OP_ADD;
 	rState.vkPipelineColorBlendAttachmentState.alphaBlendOp = rPipeline.mInfo.flags & PipelineFlags::kMax ? VK_BLEND_OP_MAX : VK_BLEND_OP_ADD;
 	if (rPipeline.mInfo.flags & PipelineFlags::kAlphaBlend)
@@ -399,6 +399,13 @@ static void ConfigureBlendState(GraphicsPipelineState& rState, const Pipeline& r
 	{
 		rState.vkPipelineColorBlendAttachmentState.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
 		rState.vkPipelineColorBlendAttachmentState.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
+		rState.vkPipelineColorBlendAttachmentState.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+		rState.vkPipelineColorBlendAttachmentState.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+	}
+	else if (rPipeline.mInfo.flags & PipelineFlags::kPremultipliedAlpha)
+	{
+		rState.vkPipelineColorBlendAttachmentState.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+		rState.vkPipelineColorBlendAttachmentState.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
 		rState.vkPipelineColorBlendAttachmentState.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
 		rState.vkPipelineColorBlendAttachmentState.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
 	}

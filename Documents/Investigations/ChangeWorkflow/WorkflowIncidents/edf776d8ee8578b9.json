@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "main-session ran verification script and read target script directly instead of delegating",
+  "date": "2026-12-09",
+  "sessionBranch": "agy/2037dc40-cc1d-489c-9adb-470a2c1f263f",
+  "evidence": "Invoke-CodeQualityMetricsHistory.ps1 -Mode Contract (10317 chars), Invoke-CodeQualityMetricsHistory.ps1:1-35 read, and -Mode Generate (10757 chars) run in main; bounding: delegate script parameter lookup and verification runs to researcher or implementer and return one-line Decisive checks verdicts"
+}

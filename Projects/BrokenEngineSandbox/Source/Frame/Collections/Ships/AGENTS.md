@@ -125,15 +125,16 @@ heading turn in `ShipBehaviours` follows the
   `ComputeAiSteering` compares raw cell-elevation samples and
   `ComputeTerrainAvoidance` compares weighted averages of raw cell elevations
   against their steering thresholds.
-- Path queries route Omnis and Battleships around large ships.
-  `NavRectangleBoard`, built once per ship type's PostRender Update, skips
-  building rectangles for `ShipType::kFighter` (yielding an empty span; Fighter
-  obstacle handling follows `../Fighters/AGENTS.md` `## Behavior Invariants`),
-  and for other types holds one rectangle per previous-frame row
-  `IsNavRectangleRow` accepts, so a navigation-obstacle ship's rectangle exists
-  exactly while its pusher does. A rectangle is the row's box inflated by the
-  asking ship's clearance, posed at the row's previous-frame position, under the
-  engine's navigation rectangle contract
+- Path queries route Omnis, Battleships, and homing missiles around large ships.
+  `NavRectangleBoard`, built once per ship type's PostRender Update (or via its
+  clearance overload with unlimited reach), skips building rectangles for
+  `ShipType::kFighter` (yielding an empty span; Fighter obstacle handling
+  follows `../Fighters/AGENTS.md` `## Behavior Invariants`), and otherwise
+  holds one rectangle per previous-frame row `IsNavRectangleRow` accepts, so a
+  navigation-obstacle ship's rectangle exists exactly while its pusher does. A
+  rectangle is the row's box inflated by the asking ship's or caller's
+  clearance, posed at the row's previous-frame position, under the engine's
+  navigation rectangle contract
   (`../../../../../../Engine/Source/Frame/AGENTS.md`
   `## Terrain and Navigation`). A way round cheaper than the crossing penalty
   wins; otherwise the ship crosses and pushers separate them. A ship can also
@@ -157,8 +158,8 @@ heading turn in `ShipBehaviours` follows the
 - Line of sight reads no rectangle. `HasShipLineOfSight` tests the unmodified
   model box of every `IsNavRectangleRow` Battleship in the frame its caller
   reads. For the same frame snapshot, that Battleship-only walk matches the rows
-  Omni and Battleship `NavRectangleBoard` instances hold only while
-  `navigationObstacle` stays on the two Battleship models.
+  non-Fighter `NavRectangleBoard` instances hold only while `navigationObstacle`
+  stays on the two Battleship models.
 - Live Fighters rise above terrain and bypass horizontal terrain push and
   contact; height clamping preserves XY/W, target orders, and the effective
   model-origin floor. Fighter-specific vertical speed steering, integration,

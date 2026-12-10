@@ -196,7 +196,7 @@ std::optional<engine::GridCoord> ServerClientManager::SpawnFleetMember(const eng
 			while (riNextFighterLaunchBay < std::ssize(bays))
 			{
 				const common::PackedModelHardpoint& rBay = bays[static_cast<size_t>(riNextFighterLaunchBay++)];
-				XMVECTOR vecLaunchPosition = XMVectorSetW(XMVectorSetZ(RotateByHeading(vecBattleshipDirection, XMLoadFloat3(&rBay.f3Position), vecBattleshipPosition), XMVectorGetZ(vecBattleshipPosition)), 1.0f);
+				XMVECTOR vecLaunchPosition = XMVectorSetZ(RotateByHeading(vecBattleshipDirection, XMLoadFloat3(&rBay.f3Position), vecBattleshipPosition), XMVectorGetZ(vecBattleshipPosition));
 				// QueueSpawn asserts the spawn position is inside the cell.
 				if (!engine::IsInsideCell(vecLaunchPosition))
 				{

@@ -1,6 +1,7 @@
 #if defined(BT_CLIENT)
 
 #include "Graphics/CameraBase.h"
+#include "Ui/ExplosionWrappersBase.h"
 #include "Ui/GraphicsSettingsWrappersBase.h"
 #include "Ui/HeightLerpWrapperQuartet.h"
 #include "Ui/LightingWrappersBase.h"
@@ -345,7 +346,7 @@ static void PopulateTerrainParameters(shaders::GlobalLayout& rGlobalLayout, floa
 	rSoilDetail.fDetailBlend = fTerrainDetailNormalsMultiplier * gTerrainSoilDetailBlend.mfCurrent;
 	rSoilDetail.fNormalBlend = fTerrainDetailNormalsMultiplier * gTerrainSoilNormalBlend.mfCurrent;
 
-	rGlobalLayout.uiTerrainNoiseTextureIndex = static_cast<uint32_t>(gpTextureManager->mTextureDescriptors.CrcToIndex(data::kTexturesWaterBC4NoisepngCrc));
+	rGlobalLayout.uiTerrainNoiseTextureIndex = static_cast<uint32_t>(gpTextureManager->mTextureDescriptors.CrcToIndex(TextureManager::kpNoiseTextureCrcs[gTerrainMacroBreakupNoiseTexture.GetIndex()]));
 	float fTerrainMaskHeightSharpness = gTerrainMaskHeightSharpness.mfCurrent;
 	rGlobalLayout.fTerrainMaskHeightSharpness = fTerrainMaskHeightSharpness;
 	rGlobalLayout.fTerrainMaskHeightDepth = 1.0f / (1.0f + 4.0f * fTerrainMaskHeightSharpness);
@@ -451,6 +452,13 @@ void RenderFrameGlobal(int64_t iCommandBuffer, std::chrono::duration<double> cur
 	rGlobalLayout.fDebugTextureIndex = gDebugTextureIndex.mfCurrent;
 	rGlobalLayout.fDebugTextureFormat = static_cast<float>(gpTextureManager->mRenderTargetTextures.mpiDebugTextureFormats[static_cast<int64_t>(gDebugTextureIndex.mfCurrent)]);
 	rGlobalLayout.fDebugTextureLinearRange = gMiscDebugTextureLinearRange.mfCurrent;
+
+	rGlobalLayout.iExplosionFlipbookTextureIndex = static_cast<int32_t>(gExplosionFlipbookTextureIndex.GetIndex());
+	rGlobalLayout.fExplosionFlipbookSize = gExplosionFlipbookSize.mfCurrent;
+	rGlobalLayout.fExplosionFlipbookDuration = gExplosionFlipbookDuration.mfCurrent;
+	rGlobalLayout.fExplosionFlipbookBrightness = gExplosionFlipbookBrightness.mfCurrent;
+	rGlobalLayout.fExplosionFlipbookOpacity = gExplosionFlipbookOpacity.mfCurrent;
+	rGlobalLayout.fExplosionFlipbookSoftFade = gExplosionFlipbookSoftFade.mfCurrent;
 
 	float fSeaFloorElevation = gpIslandTerrain->mfSeaFloorElevation;
 	rGlobalLayout.fSeaFloorElevation = fSeaFloorElevation;

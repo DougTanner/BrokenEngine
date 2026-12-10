@@ -1,3 +1,0 @@
-CC0 1.0 by Broken Teapot Studios Inc.
-
-Procedurally generated seamless tileable basalt rock tangent-space normal map (512x512 RGB) derived from the Basalt heightfield. Not a licensed photograph.

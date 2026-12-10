@@ -8,14 +8,48 @@ struct BeachLeaf
 	float fMetersPerTexel = 0.0f;
 };
 
-// One half-float step above the threshold: a texel at it could sink, since Terrain.vert compares an inexact LINEAR sample.
-constexpr float kfHeightFloorMeters = common::kfUnderwaterMaskThresholdMeters + 1.0f / 512.0f;
+constexpr float kfCoveEmbaymentRadiusMeters = 12.0f;
+constexpr float kfBayEmbaymentRadiusMeters = 36.0f;
+constexpr float kfEmbaymentHeadland = 0.35f;
+constexpr float kfEmbaymentBay = 0.70f;
+constexpr float kfEmbaymentAdvanceHeadland = 0.30f;
+constexpr float kfEmbaymentAdvanceBay = 1.50f;
+constexpr float kfEmbaymentOffshoreHeadland = 0.65f;
+constexpr float kfEmbaymentOffshoreBay = 1.25f;
 
-constexpr float kfLandMeters = 0.1f;
-constexpr float kfShelfBandMeters = 0.25f;
-constexpr float kfGateStartMeters = 12.0f;
-constexpr float kfGateEndMeters = 22.0f;
-constexpr float kfPatchSoftness = 0.15f;
+constexpr float kfAdvanceVariation = 0.50f;
+constexpr float kfOffshoreVariation = 0.12f;
+constexpr float kfSlopeVariation = 0.25f;
+constexpr float kfBermVariation = 0.15f;
+
+constexpr float kfForeshoreDropMeters = 0.5f;
+constexpr float kfBackshoreRiseMeters = 0.4f;
+constexpr float kfBackshoreCeilingRoundMeters = 0.25f;
+
+constexpr float kfSandbarBayMin = 0.5f;
+constexpr float kfSandbarHalfWidthMeters = 6.0f;
+constexpr float kfSandbarMinDepthMeters = 0.25f;
+
+constexpr float kfSmoothBlendRadiusMeters = 0.20f;
+constexpr float kfEdgeFadeMarginMeters = 4.0f;
+
+static_assert(kfBeachCloseRadiusMeters >= 0.0f);
+static_assert(kfBeachEnvelopeSmoothMeters >= 0.0f);
+static_assert(kfBeachAdvanceMeters >= 0.0f);
+static_assert(kfBeachForeshoreSlope > 0.0f);
+static_assert(kfBeachBermHeightMeters > 0.0f);
+static_assert(kfBeachBackshoreSlope > 0.0f);
+static_assert(kfBeachDeanScale > 0.0f);
+static_assert(kfBeachOffshoreFadeStartMeters >= 0.0f);
+static_assert(kfBeachOffshoreFadeEndMeters > kfBeachOffshoreFadeStartMeters);
+static_assert(kfBeachHeightFadeStartMeters > kfBackshoreCeilingRoundMeters);
+static_assert(kfBeachMaxHeightMeters > kfBeachHeightFadeStartMeters);
+static_assert(kfBeachMaxHeightMeters > kfBeachBermHeightMeters * (1.0f + kfBermVariation));
+static_assert(kfBeachBermHeightMeters * (1.0f - kfBermVariation) > kfBackshoreCeilingRoundMeters);
+static_assert(kfBeachSandbarHeightMeters >= 0.0f);
+static_assert(kfBeachSandbarDistanceMeters > 0.0f);
+
+static std::vector<float> ComputeSignedShoreDistanceRange(std::span<const float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel, float fMinInlandMeters, float fMaxOffshoreMeters);
 
 // fEdgeZero may exceed fEdgeOne, which reverses the ramp.
 float Smoothstep(float fEdgeZero, float fEdgeOne, float fValue)
@@ -24,166 +58,256 @@ float Smoothstep(float fEdgeZero, float fEdgeOne, float fValue)
 	return fT * fT * (3.0f - 2.0f * fT);
 }
 
-// Odd remap with slope 1 + kfGain at Z=0 and identity from kfBandMeters out; it stays monotone while kfGain is below 4.63.
-static void ApplyHeightCurve(std::span<float> elevation)
+static float SmoothMin(float fFirst, float fSecond, float fRadius)
 {
-	static constexpr float kfBandMeters = 1.0f;
-	static constexpr float kfGain = 3.0f;
+	float fOverlap = std::max(fRadius - std::abs(fFirst - fSecond), 0.0f) / fRadius;
+	return std::min(fFirst, fSecond) - 0.25f * fRadius * fOverlap * fOverlap;
+}
 
-	for (float& rfHeight : elevation)
+static float SmoothMax(float fFirst, float fSecond, float fRadius)
+{
+	float fOverlap = std::max(fRadius - std::abs(fFirst - fSecond), 0.0f) / fRadius;
+	return std::max(fFirst, fSecond) + 0.25f * fRadius * fOverlap * fOverlap;
+}
+
+// Lower envelope of unit-curvature parabolas (Felzenszwalb-Huttenlocher 1D squared Euclidean distance transform).
+static void DistanceTransform1D(std::span<const double> input, std::span<double> output, std::span<int64_t> parabolaIndices, std::span<double> envelopeBoundaries)
+{
+	int64_t iCount = std::ssize(input);
+	int64_t iEnvelopeTop = -1;
+
+	for (int64_t iSample = 0; iSample < iCount; ++iSample)
 	{
-		float fT = std::abs(rfHeight) / kfBandMeters;
-		if (fT >= 1.0f)
+		double fInputSample = input[iSample];
+		if (!std::isfinite(fInputSample))
 		{
 			continue;
 		}
-
-		float fRemaining = 1.0f - fT;
-		float fRemainingSquared = fRemaining * fRemaining;
-		rfHeight = std::copysign(kfBandMeters * (fT + kfGain * fT * fRemainingSquared * fRemainingSquared), rfHeight);
-	}
-}
-
-// Exact Euclidean distance in meters from each texel to the nearest texel at or above kfLandMeters (Felzenszwalb-Huttenlocher).
-static std::vector<float> DistancesToLand(std::span<const float> elevation, const BeachLeaf& rLeaf)
-{
-	// Finite, because the parabola intersection subtracts two of these.
-	static constexpr double kfNoLand = 1.0e20;
-
-	std::vector<double> squaredDistances(elevation.size());
-	for (int64_t i = 0; i < std::ssize(squaredDistances); ++i)
-	{
-		squaredDistances.at(i) = elevation[i] >= kfLandMeters ? 0.0 : kfNoLand;
-	}
-
-	int64_t iLongestLine = std::max(rLeaf.iWidth, rLeaf.iHeight);
-	std::vector<double> line(static_cast<size_t>(iLongestLine));
-	std::vector<int64_t> roots(static_cast<size_t>(iLongestLine));
-	std::vector<double> boundaries(static_cast<size_t>(iLongestLine) + 1);
-	auto TransformLine = [&](int64_t iStart, int64_t iStride, int64_t iCount)
-	{
-		for (int64_t i = 0; i < iCount; ++i)
+		if (iEnvelopeTop < 0)
 		{
-			line.at(i) = squaredDistances.at(iStart + i * iStride);
+			iEnvelopeTop = 0;
+			parabolaIndices[0] = iSample;
+			envelopeBoundaries[0] = -std::numeric_limits<double>::infinity();
+			envelopeBoundaries[1] = std::numeric_limits<double>::infinity();
+			continue;
 		}
 
-		auto Intersection = [&line](int64_t iRight, int64_t iLeft) -> double
+		double fSample = static_cast<double>(iSample);
+		int64_t iParabola = parabolaIndices[iEnvelopeTop];
+		double fParabola = static_cast<double>(iParabola);
+		double fIntersection = ((fInputSample + fSample * fSample) - (input[iParabola] + fParabola * fParabola)) / (2.0 * (fSample - fParabola));
+		while (fIntersection <= envelopeBoundaries[iEnvelopeTop])
 		{
-			double fRight = static_cast<double>(iRight);
-			double fLeft = static_cast<double>(iLeft);
-			return (line.at(iRight) + fRight * fRight - line.at(iLeft) - fLeft * fLeft) / (2.0 * (fRight - fLeft));
-		};
+			--iEnvelopeTop;
+			iParabola = parabolaIndices[iEnvelopeTop];
+			fParabola = static_cast<double>(iParabola);
+			fIntersection = ((fInputSample + fSample * fSample) - (input[iParabola] + fParabola * fParabola)) / (2.0 * (fSample - fParabola));
+		}
 
-		// Lower envelope of the parabolas rooted at each position; roots[k] wins from boundaries[k] to boundaries[k + 1].
-		int64_t iEnvelope = 0;
-		roots.at(0) = 0;
-		boundaries.at(0) = -std::numeric_limits<double>::infinity();
-		boundaries.at(1) = std::numeric_limits<double>::infinity();
-		for (int64_t i = 1; i < iCount; ++i)
+		++iEnvelopeTop;
+		parabolaIndices[iEnvelopeTop] = iSample;
+		envelopeBoundaries[iEnvelopeTop] = fIntersection;
+		envelopeBoundaries[iEnvelopeTop + 1] = std::numeric_limits<double>::infinity();
+	}
+
+	if (iEnvelopeTop < 0)
+	{
+		std::ranges::fill(output, std::numeric_limits<double>::infinity());
+		return;
+	}
+
+	int64_t iEnvelope = 0;
+	for (int64_t iSample = 0; iSample < iCount; ++iSample)
+	{
+		double fSample = static_cast<double>(iSample);
+		while (envelopeBoundaries[iEnvelope + 1] < fSample)
 		{
-			double fBoundary = Intersection(i, roots.at(iEnvelope));
-			while (fBoundary <= boundaries.at(iEnvelope))
-			{
-				--iEnvelope;
-				fBoundary = Intersection(i, roots.at(iEnvelope));
-			}
 			++iEnvelope;
-			roots.at(iEnvelope) = i;
-			boundaries.at(iEnvelope) = fBoundary;
-			boundaries.at(iEnvelope + 1) = std::numeric_limits<double>::infinity();
 		}
-
-		iEnvelope = 0;
-		for (int64_t i = 0; i < iCount; ++i)
-		{
-			while (boundaries.at(iEnvelope + 1) < static_cast<double>(i))
-			{
-				++iEnvelope;
-			}
-			int64_t iRoot = roots.at(iEnvelope);
-			double fOffset = static_cast<double>(i - iRoot);
-			squaredDistances.at(iStart + i * iStride) = fOffset * fOffset + line.at(iRoot);
-		}
-	};
-	for (int64_t i = 0; i < rLeaf.iHeight; ++i)
-	{
-		TransformLine(i * rLeaf.iWidth, 1, rLeaf.iWidth);
+		int64_t iParabola = parabolaIndices[iEnvelope];
+		double fDelta = fSample - static_cast<double>(iParabola);
+		output[iSample] = fDelta * fDelta + input[iParabola];
 	}
-	for (int64_t i = 0; i < rLeaf.iWidth; ++i)
-	{
-		TransformLine(i, rLeaf.iWidth, rLeaf.iHeight);
-	}
-
-	std::vector<float> distances(static_cast<size_t>(std::ssize(squaredDistances)));
-	for (int64_t i = 0; i < std::ssize(distances); ++i)
-	{
-		distances.at(i) = static_cast<float>(std::sqrt(squaredDistances.at(i))) * rLeaf.fMetersPerTexel;
-	}
-	return distances;
 }
 
-// Lowers the coast toward a linear foreshore that joins a Dean profile with equal slope, measured from the land line so
-// the flat shelf's noise does not define the shore. It only lowers, so bays keep their deep water and steep coast barely changes.
-static void ApplyDistanceProfile(std::span<float> elevation, const BeachLeaf& rLeaf, std::span<const float> distances)
+// Exact 2D squared Euclidean distance in texels^2 to texels equal to uiTargetValue.
+// When bBorderIsTarget is true, an implicit border of target texels surrounds the grid outside [0, iWidth) x [0, iHeight).
+static std::vector<double> ComputeSquaredEuclideanDistance(std::span<const uint8_t> mask, int64_t iWidth, int64_t iHeight, uint8_t uiTargetValue, bool bBorderIsTarget)
 {
-	static constexpr float kfForeshoreSlope = 0.15f;
-	static constexpr float kfForeshoreSlopeVariation = 0.4f;
-	static constexpr float kfSlopePeriodXMeters = 73.0f;
-	static constexpr float kfSlopePeriodYMeters = 127.0f;
-	static constexpr float kfForeshoreDropMeters = 0.6f;
-	static constexpr float kfDeanScale = 0.5f;
-	static constexpr float kfSmoothRadiusMeters = 0.15f;
-	static constexpr float kfSmoothRampMeters = 2.0f;
-	static constexpr float kfBlendStartMeters = 25.0f;
-	static constexpr float kfBlendEndMeters = 45.0f;
+	int64_t iBorderPadding = bBorderIsTarget ? 1 : 0;
+	int64_t iMaxLineLength = std::max(iWidth, iHeight) + 2 * iBorderPadding;
+	std::vector<double> lineInput(static_cast<size_t>(iMaxLineLength));
+	std::vector<double> lineOutput(static_cast<size_t>(iMaxLineLength));
+	std::vector<int64_t> parabolaIndices(static_cast<size_t>(iMaxLineLength));
+	std::vector<double> envelopeBoundaries(static_cast<size_t>(iMaxLineLength) + 1);
 
-	for (int64_t i = 0; i < rLeaf.iHeight; ++i)
+	std::vector<double> horizontal(static_cast<size_t>(iWidth * iHeight));
+	int64_t iRowLength = iWidth + 2 * iBorderPadding;
+	std::span<double> rowInput(lineInput.data(), static_cast<size_t>(iRowLength));
+	std::span<double> rowOutput(lineOutput.data(), static_cast<size_t>(iRowLength));
+	std::span<int64_t> rowParabolas(parabolaIndices.data(), static_cast<size_t>(iRowLength));
+	std::span<double> rowBoundaries(envelopeBoundaries.data(), static_cast<size_t>(iRowLength) + 1);
+
+	for (int64_t iY = 0; iY < iHeight; ++iY)
 	{
-		float fY = (0.5f * static_cast<float>(rLeaf.iHeight) - static_cast<float>(i) - 0.5f) * rLeaf.fMetersPerTexel;
-		for (int64_t j = 0; j < rLeaf.iWidth; ++j)
+		if (bBorderIsTarget)
 		{
-			float& rfHeight = elevation[i * rLeaf.iWidth + j];
-			if (rfHeight < kfHeightFloorMeters)
-			{
-				continue;
-			}
+			rowInput[0] = 0.0;
+			rowInput[iWidth + 1] = 0.0;
+		}
+		int64_t iRowStart = iY * iWidth;
+		for (int64_t iX = 0; iX < iWidth; ++iX)
+		{
+			rowInput[iX + iBorderPadding] = mask[iRowStart + iX] == uiTargetValue ? 0.0 : std::numeric_limits<double>::infinity();
+		}
+		DistanceTransform1D(rowInput, rowOutput, rowParabolas, rowBoundaries);
+		for (int64_t iX = 0; iX < iWidth; ++iX)
+		{
+			horizontal.at(iRowStart + iX) = rowOutput[iX + iBorderPadding];
+		}
+	}
 
-			// Land has a distance of zero, where the profile at radius zero would flatten it to kfLandMeters.
-			if (rfHeight >= kfLandMeters)
-			{
-				continue;
-			}
+	std::vector<double> distanceSquared(static_cast<size_t>(iWidth * iHeight));
+	int64_t iColumnLength = iHeight + 2 * iBorderPadding;
+	std::span<double> columnInput(lineInput.data(), static_cast<size_t>(iColumnLength));
+	std::span<double> columnOutput(lineOutput.data(), static_cast<size_t>(iColumnLength));
+	std::span<int64_t> columnParabolas(parabolaIndices.data(), static_cast<size_t>(iColumnLength));
+	std::span<double> columnBoundaries(envelopeBoundaries.data(), static_cast<size_t>(iColumnLength) + 1);
 
-			float fDistance = distances[i * rLeaf.iWidth + j];
-			if (fDistance >= kfBlendEndMeters)
-			{
-				continue;
-			}
+	for (int64_t iX = 0; iX < iWidth; ++iX)
+	{
+		if (bBorderIsTarget)
+		{
+			columnInput[0] = 0.0;
+			columnInput[iHeight + 1] = 0.0;
+		}
+		for (int64_t iY = 0; iY < iHeight; ++iY)
+		{
+			columnInput[iY + iBorderPadding] = horizontal.at(iY * iWidth + iX);
+		}
+		DistanceTransform1D(columnInput, columnOutput, columnParabolas, columnBoundaries);
+		for (int64_t iY = 0; iY < iHeight; ++iY)
+		{
+			distanceSquared.at(iY * iWidth + iX) = columnOutput[iY + iBorderPadding];
+		}
+	}
 
-			float fX = (static_cast<float>(j) + 0.5f - 0.5f * static_cast<float>(rLeaf.iWidth)) * rLeaf.fMetersPerTexel;
-			float fSlope = kfForeshoreSlope * (1.0f + kfForeshoreSlopeVariation * std::sin(XM_2PI * fX / kfSlopePeriodXMeters + 1.0f) * std::sin(XM_2PI * fY / kfSlopePeriodYMeters + 2.0f));
-			float fJoinMeters = kfForeshoreDropMeters / fSlope;
-			float fProfile = kfLandMeters - fSlope * fDistance;
-			if (fDistance > fJoinMeters)
-			{
-				// With offset = xs^(1/3), the Dean curve's slope at distance xs equals fSlope, which makes the join tangent.
-				float fDeanOffset = 2.0f * kfDeanScale / (3.0f * fSlope);
-				float fDeanOrigin = fDeanOffset * fDeanOffset * fDeanOffset;
-				fProfile = kfLandMeters - kfForeshoreDropMeters - kfDeanScale * (std::pow(fDistance - fJoinMeters + fDeanOrigin, 2.0f / 3.0f) - fDeanOffset * fDeanOffset);
-			}
-			fProfile = std::max(fProfile, kfHeightFloorMeters);
+	return distanceSquared;
+}
 
-			// Non-land texels sit at least one texel from land, so the radius is never zero.
-			float fRadius = kfSmoothRadiusMeters * std::min(fDistance / kfSmoothRampMeters, 1.0f);
-			float fOverlap = std::max(fRadius - std::abs(rfHeight - fProfile), 0.0f) / fRadius;
-			float fSmoothMinimum = std::min(rfHeight, fProfile) - 0.25f * fRadius * fOverlap * fOverlap;
-			float fBlended = fSmoothMinimum + Smoothstep(kfBlendStartMeters, kfBlendEndMeters, fDistance) * (rfHeight - fSmoothMinimum);
-			rfHeight = std::max(fBlended, kfHeightFloorMeters);
+// Morphological closing (Euclidean dilate then erode) of the binary land mask, padded with water outside the crop
+// so closing never bridges off the leaf border, unioned with raw land so border erosion never removes existing land.
+static std::vector<float> MorphologicalClose(std::span<const uint8_t> landMask, const BeachLeaf& rLeaf, float fRadiusMeters)
+{
+	std::vector<float> closed(landMask.size());
+	double fRadiusTexels = static_cast<double>(fRadiusMeters) / static_cast<double>(rLeaf.fMetersPerTexel);
+	double fRadiusSquared = fRadiusTexels * fRadiusTexels;
+
+	std::vector<double> dilatedDistanceSquared = ComputeSquaredEuclideanDistance(landMask, rLeaf.iWidth, rLeaf.iHeight, 1, false);
+	std::vector<uint8_t> dilated(landMask.size());
+	for (int64_t i = 0; i < std::ssize(landMask); ++i)
+	{
+		dilated.at(i) = dilatedDistanceSquared.at(i) <= fRadiusSquared ? 1 : 0;
+	}
+
+	std::vector<double> erodedDistanceSquared = ComputeSquaredEuclideanDistance(dilated, rLeaf.iWidth, rLeaf.iHeight, 0, true);
+	for (int64_t i = 0; i < std::ssize(landMask); ++i)
+	{
+		bool bClosedLand = landMask[i] != 0 || erodedDistanceSquared.at(i) > fRadiusSquared;
+		closed.at(i) = bClosedLand ? 1.0f : 0.0f;
+	}
+	return closed;
+}
+
+// Single-pass edge-clamped separable box blur using double prefix sums so long rows do not accumulate drift.
+// source and destination may alias because the horizontal pass writes only scratch and the vertical pass reads only scratch.
+static void BoxBlurPass(std::span<const float> source, std::span<float> scratch, std::span<float> destination, int64_t iWidth, int64_t iHeight, int64_t iRadius)
+{
+	int64_t iLongestLine = std::max(iWidth, iHeight);
+	std::vector<double> prefix(static_cast<size_t>(iLongestLine) + 1);
+	double fInverseWindow = 1.0 / static_cast<double>(2 * iRadius + 1);
+
+	for (int64_t iY = 0; iY < iHeight; ++iY)
+	{
+		int64_t iRowStart = iY * iWidth;
+		prefix.at(0) = 0.0;
+		for (int64_t iX = 0; iX < iWidth; ++iX)
+		{
+			prefix.at(iX + 1) = prefix.at(iX) + static_cast<double>(source[iRowStart + iX]);
+		}
+		double fLeftEdge = static_cast<double>(source[iRowStart]);
+		double fRightEdge = static_cast<double>(source[iRowStart + iWidth - 1]);
+		for (int64_t iX = 0; iX < iWidth; ++iX)
+		{
+			int64_t iLeft = iX - iRadius;
+			int64_t iRight = iX + iRadius;
+			int64_t iClampedLeft = std::max(iLeft, 0i64);
+			int64_t iClampedRight = std::min(iRight, iWidth - 1);
+			double fSum = prefix.at(iClampedRight + 1) - prefix.at(iClampedLeft);
+			if (iLeft < 0)
+			{
+				fSum += static_cast<double>(-iLeft) * fLeftEdge;
+			}
+			if (iRight >= iWidth)
+			{
+				fSum += static_cast<double>(iRight - (iWidth - 1)) * fRightEdge;
+			}
+			scratch[iRowStart + iX] = static_cast<float>(fSum * fInverseWindow);
+		}
+	}
+
+	for (int64_t iX = 0; iX < iWidth; ++iX)
+	{
+		prefix.at(0) = 0.0;
+		for (int64_t iY = 0; iY < iHeight; ++iY)
+		{
+			prefix.at(iY + 1) = prefix.at(iY) + static_cast<double>(scratch[iY * iWidth + iX]);
+		}
+		double fTopEdge = static_cast<double>(scratch[iX]);
+		double fBottomEdge = static_cast<double>(scratch[(iHeight - 1) * iWidth + iX]);
+		for (int64_t iY = 0; iY < iHeight; ++iY)
+		{
+			int64_t iTop = iY - iRadius;
+			int64_t iBottom = iY + iRadius;
+			int64_t iClampedTop = std::max(iTop, 0i64);
+			int64_t iClampedBottom = std::min(iBottom, iHeight - 1);
+			double fSum = prefix.at(iClampedBottom + 1) - prefix.at(iClampedTop);
+			if (iTop < 0)
+			{
+				fSum += static_cast<double>(-iTop) * fTopEdge;
+			}
+			if (iBottom >= iHeight)
+			{
+				fSum += static_cast<double>(iBottom - (iHeight - 1)) * fBottomEdge;
+			}
+			destination[iY * iWidth + iX] = static_cast<float>(fSum * fInverseWindow);
 		}
 	}
 }
 
-// A low-frequency field in -1..1, independent of the coast.
+static std::vector<float> SmoothField(std::span<const float> source, const BeachLeaf& rLeaf, float fRadiusMeters)
+{
+	// Two box passes convolve to a tent kernel whose variance doubles, so scale the per-pass radius by 1/sqrt(2).
+	int64_t iPassRadius = std::max(static_cast<int64_t>(std::lround(fRadiusMeters / (std::numbers::sqrt2_v<float> * rLeaf.fMetersPerTexel))), 1i64);
+	std::vector<float> scratch(source.size());
+	std::vector<float> smoothed(source.size());
+	BoxBlurPass(source, scratch, smoothed, rLeaf.iWidth, rLeaf.iHeight, iPassRadius);
+	BoxBlurPass(smoothed, scratch, smoothed, rLeaf.iWidth, rLeaf.iHeight, iPassRadius);
+	return smoothed;
+}
+
+static std::vector<float> ComputeEmbayment(std::span<const float> landMask, const BeachLeaf& rLeaf)
+{
+	std::vector<float> coveMask = SmoothField(landMask, rLeaf, kfCoveEmbaymentRadiusMeters);
+	std::vector<float> bayMask = SmoothField(landMask, rLeaf, kfBayEmbaymentRadiusMeters);
+	for (int64_t i = 0; i < std::ssize(coveMask); ++i)
+	{
+		coveMask.at(i) = 0.5f * (coveMask.at(i) + bayMask.at(i));
+	}
+	return coveMask;
+}
+
+// A low-to-medium-frequency field in -1..1, independent of the coast.
 static std::vector<float> PatchField(const BeachLeaf& rLeaf)
 {
 	struct Wave
@@ -192,14 +316,24 @@ static std::vector<float> PatchField(const BeachLeaf& rLeaf)
 		float fDirectionY = 0.0f;
 		float fWavelengthMeters = 0.0f;
 		float fPhase = 0.0f;
+		float fWeight = 0.0f;
 	};
 
 	static constexpr Wave kpWaves[] =
 	{
-		{.fDirectionX = 0.6f, .fDirectionY = 0.8f, .fWavelengthMeters = 83.0f, .fPhase = 1.0f},
-		{.fDirectionX = -0.8f, .fDirectionY = 0.6f, .fWavelengthMeters = 109.0f, .fPhase = 2.5f},
-		{.fDirectionX = 0.96f, .fDirectionY = 0.28f, .fWavelengthMeters = 143.0f, .fPhase = 4.0f},
+		{.fDirectionX = 0.6f, .fDirectionY = 0.8f, .fWavelengthMeters = 83.0f, .fPhase = 1.0f, .fWeight = 1.0f},
+		{.fDirectionX = -0.8f, .fDirectionY = 0.6f, .fWavelengthMeters = 109.0f, .fPhase = 2.5f, .fWeight = 1.0f},
+		{.fDirectionX = 0.96f, .fDirectionY = 0.28f, .fWavelengthMeters = 143.0f, .fPhase = 4.0f, .fWeight = 1.0f},
+		{.fDirectionX = 0.28f, .fDirectionY = -0.96f, .fWavelengthMeters = 41.0f, .fPhase = 0.7f, .fWeight = 0.4f},
+		{.fDirectionX = 0.980581f, .fDirectionY = -0.196116f, .fWavelengthMeters = 59.0f, .fPhase = 3.3f, .fWeight = 0.4f},
+		{.fDirectionX = -0.35f, .fDirectionY = 0.936750f, .fWavelengthMeters = 23.0f, .fPhase = 5.1f, .fWeight = 0.35f},
 	};
+
+	float fTotalWeight = 0.0f;
+	for (const Wave& rWave : kpWaves)
+	{
+		fTotalWeight += rWave.fWeight;
+	}
 
 	std::vector<float> field(static_cast<size_t>(rLeaf.iWidth * rLeaf.iHeight));
 	for (int64_t i = 0; i < rLeaf.iHeight; ++i)
@@ -211,84 +345,191 @@ static std::vector<float> PatchField(const BeachLeaf& rLeaf)
 			float fField = 0.0f;
 			for (const Wave& rWave : kpWaves)
 			{
-				fField += std::sin(XM_2PI * (rWave.fDirectionX * fX + rWave.fDirectionY * fY) / rWave.fWavelengthMeters + rWave.fPhase);
+				fField += rWave.fWeight * std::sin(XM_2PI * (rWave.fDirectionX * fX + rWave.fDirectionY * fY) / rWave.fWavelengthMeters + rWave.fPhase);
 			}
-			field.at(i * rLeaf.iWidth + j) = fField / static_cast<float>(std::ssize(kpWaves));
+			field.at(i * rLeaf.iWidth + j) = fField / fTotalWeight;
 		}
 	}
 	return field;
 }
 
-// The mean weight over the shelf rises monotonically with the edge, so a fixed bisection is deterministic.
-static float SolveBarFieldEdge(std::span<const float> shelfField)
+static float EvaluateBeachProfile(float fEffectiveDistance, float fForeshoreSlope, float fDeanScale, float fBermHeight)
 {
-	static constexpr int64_t kiBisectionCount = 24;
-
-	auto MeanWeight = [&shelfField](float fEdge) -> double
+	if (fEffectiveDistance > 0.0f)
 	{
-		double fSum = 0.0;
-		for (float fField : shelfField)
+		float fJoinMeters = kfForeshoreDropMeters / fForeshoreSlope;
+		if (fEffectiveDistance <= fJoinMeters)
 		{
-			fSum += Smoothstep(fEdge + kfPatchSoftness, fEdge - kfPatchSoftness, fField);
+			return -fForeshoreSlope * fEffectiveDistance;
 		}
-		return fSum / static_cast<double>(std::ssize(shelfField));
-	};
-
-	double fTargetWeight = static_cast<double>(kfBeachBarCoveragePercent) / 100.0;
-	float fLow = -1.0f - kfPatchSoftness;
-	float fHigh = 1.0f + kfPatchSoftness;
-	for (int64_t i = 0; i < kiBisectionCount; ++i)
-	{
-		float fMiddle = 0.5f * (fLow + fHigh);
-		if (MeanWeight(fMiddle) < fTargetWeight)
-		{
-			fLow = fMiddle;
-		}
-		else
-		{
-			fHigh = fMiddle;
-		}
+		// Setting fDeanOrigin = fDeanOffset^3 matches the Dean curve's slope at fJoinMeters to -fForeshoreSlope, making the join C1 tangent.
+		float fDeanOffset = 2.0f * fDeanScale / (3.0f * fForeshoreSlope);
+		float fDeanOrigin = fDeanOffset * fDeanOffset * fDeanOffset;
+		return -kfForeshoreDropMeters - fDeanScale * (std::pow(fEffectiveDistance - fJoinMeters + fDeanOrigin, 2.0f / 3.0f) - fDeanOffset * fDeanOffset);
 	}
-	return 0.5f * (fLow + fHigh);
+
+	float fInlandDistance = -fEffectiveDistance;
+	float fCrestDistance = fBermHeight / fForeshoreSlope;
+	// Keeping fBackshoreSlope well below fForeshoreSlope ensures the crest rounding radius stays strictly inside the berm so Z=0 keeps exact slope fForeshoreSlope.
+	float fBackshoreSlope = std::min(kfBeachBackshoreSlope, 0.4f * fForeshoreSlope);
+	float fForeshore = fForeshoreSlope * fInlandDistance;
+	float fBackshore = fBermHeight + fBackshoreSlope * (fInlandDistance - fCrestDistance);
+	float fRoundedBerm = SmoothMin(fForeshore, fBackshore, 0.35f * fBermHeight);
+	float fBackshoreCeiling = std::min(fBermHeight + kfBackshoreRiseMeters, kfBeachHeightFadeStartMeters);
+	return SmoothMin(fRoundedBerm, fBackshoreCeiling, kfBackshoreCeilingRoundMeters);
 }
 
-void ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel)
+static float EvaluateSandbarLift(float fSignedDistance, float fBayFactor, float fNoise)
+{
+	if (fSignedDistance <= 0.0f)
+	{
+		return 0.0f;
+	}
+	if (fBayFactor <= kfSandbarBayMin)
+	{
+		return 0.0f;
+	}
+	float fBarCenter = kfBeachSandbarDistanceMeters * (1.0f + 0.15f * fNoise);
+	float fOffset = (fSignedDistance - fBarCenter) / kfSandbarHalfWidthMeters;
+	if (std::abs(fOffset) >= 1.0f)
+	{
+		return 0.0f;
+	}
+	float fShape = 1.0f - fOffset * fOffset;
+	float fBayWeight = Smoothstep(kfSandbarBayMin, 1.0f, fBayFactor);
+	float fPatchWeight = Smoothstep(-0.3f, 0.5f, fNoise);
+	return kfBeachSandbarHeightMeters * fBayWeight * fPatchWeight * fShape * fShape;
+}
+
+BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel)
 {
 	BeachLeaf leaf {.iWidth = iWidth, .iHeight = iHeight, .fMetersPerTexel = fMetersPerTexel};
 
+	BeachPassMasks masks;
+	masks.geometryWeight.resize(static_cast<size_t>(iWidth * iHeight), 0.0f);
+	masks.colorWeight.resize(static_cast<size_t>(iWidth * iHeight), 0.0f);
+
 	std::vector<float> source(elevation.begin(), elevation.end());
-	std::vector<float> curve = source;
-	ApplyHeightCurve(curve);
-	std::vector<float> distances = DistancesToLand(source, leaf);
-	std::vector<float> field = PatchField(leaf);
-
-	// The profile removes the shelf, and the curve then steepens what remains around Z=0.
-	ApplyDistanceProfile(elevation, leaf, distances);
-	ApplyHeightCurve(elevation);
-
-	std::vector<float> shelfField;
+	std::vector<uint8_t> landMask(static_cast<size_t>(std::ssize(source)));
 	for (int64_t i = 0; i < std::ssize(source); ++i)
 	{
-		float fHeight = source.at(i);
-		if (std::abs(fHeight) <= kfShelfBandMeters && distances.at(i) >= kfGateEndMeters)
+		landMask.at(i) = source.at(i) >= 0.0f ? 1 : 0;
+	}
+
+	std::vector<float> closedMask = MorphologicalClose(landMask, leaf, kfBeachCloseRadiusMeters);
+	std::vector<float> envelopeField = SmoothField(closedMask, leaf, kfBeachEnvelopeSmoothMeters);
+
+	bool bHasEnvelopeLand = false;
+	bool bHasEnvelopeWater = false;
+	for (int64_t i = 0; i < std::ssize(envelopeField); ++i)
+	{
+		float fValue = envelopeField.at(i) - 0.5f;
+		// Keep raw land strictly inside the envelope so smoothing never erodes narrow headlands or tiny islets.
+		if (source.at(i) > 0.0f && fValue <= 0.0f)
 		{
-			shelfField.push_back(field.at(i));
+			fValue = std::min(source.at(i), 0.5f);
+		}
+		envelopeField.at(i) = fValue;
+		if (fValue >= 0.0f)
+		{
+			bHasEnvelopeLand = true;
+		}
+		else
+		{
+			bHasEnvelopeWater = true;
 		}
 	}
 
-	// Bars only lower source heights, so a leaf with no shallows has none to keep.
-	if (shelfField.empty())
+	if (!bHasEnvelopeLand || !bHasEnvelopeWater)
 	{
-		return;
+		return masks;
 	}
 
-	float fFieldEdge = SolveBarFieldEdge(shelfField);
-	for (int64_t i = 0; i < std::ssize(source); ++i)
+	float fMaxAdvanceMeters = kfBeachAdvanceMeters * kfEmbaymentAdvanceBay * (1.0f + kfAdvanceVariation);
+	float fMaxBermHeight = kfBeachBermHeightMeters * (1.0f + kfBermVariation);
+	float fMinForeshoreSlope = kfBeachForeshoreSlope * (1.0f - kfSlopeVariation);
+	float fMinBackshoreSlope = std::min(kfBeachBackshoreSlope, 0.4f * fMinForeshoreSlope);
+	float fMaxInlandDistanceMeters = fMaxBermHeight / fMinForeshoreSlope + (kfBackshoreRiseMeters + kfBackshoreCeilingRoundMeters) / fMinBackshoreSlope + fMaxAdvanceMeters;
+	float fMaxOffshoreDistanceMeters = fMaxAdvanceMeters + kfBeachOffshoreFadeEndMeters * kfEmbaymentOffshoreBay * (1.0f + kfOffshoreVariation);
+
+	std::vector<float> shoreDistances = ComputeSignedShoreDistanceRange(envelopeField, iWidth, iHeight, fMetersPerTexel, -fMaxInlandDistanceMeters, fMaxOffshoreDistanceMeters);
+	std::vector<float> embayment = ComputeEmbayment(closedMask, leaf);
+	std::vector<float> noise = PatchField(leaf);
+
+	for (int64_t iY = 0; iY < iHeight; ++iY)
 	{
-		float fBar = std::min(source.at(i), std::max(curve.at(i) - kfBeachBarDepthMeters, kfHeightFloorMeters));
-		float fWeight = Smoothstep(kfGateStartMeters, kfGateEndMeters, distances.at(i)) * Smoothstep(fFieldEdge + kfPatchSoftness, fFieldEdge - kfPatchSoftness, field.at(i));
-		elevation[i] = std::lerp(elevation[i], fBar, fWeight);
+		int64_t iRowStart = iY * iWidth;
+		int64_t iVerticalEdgeTexels = std::min(iY, iHeight - 1 - iY);
+		for (int64_t iX = 0; iX < iWidth; ++iX)
+		{
+			int64_t i = iRowStart + iX;
+			float fSourceHeight = source.at(i);
+			if (fSourceHeight >= kfBeachMaxHeightMeters)
+			{
+				continue;
+			}
+
+			float fNoise = noise.at(i);
+			float fBayFactor = Smoothstep(kfEmbaymentHeadland, kfEmbaymentBay, embayment.at(i));
+			float fEmbaymentAdvanceScale = std::lerp(kfEmbaymentAdvanceHeadland, kfEmbaymentAdvanceBay, fBayFactor);
+			float fAdvance = kfBeachAdvanceMeters * fEmbaymentAdvanceScale * (1.0f + kfAdvanceVariation * fNoise);
+			float fEffectiveDistance = shoreDistances.at(i) - fAdvance;
+			float fOffshoreScale = std::lerp(kfEmbaymentOffshoreHeadland, kfEmbaymentOffshoreBay, fBayFactor) * (1.0f + kfOffshoreVariation * fNoise);
+			float fOffshoreFadeStart = kfBeachOffshoreFadeStartMeters * fOffshoreScale;
+			float fOffshoreFadeEnd = kfBeachOffshoreFadeEndMeters * fOffshoreScale;
+			if (fEffectiveDistance >= fOffshoreFadeEnd)
+			{
+				continue;
+			}
+
+			int64_t iEdgeTexels = std::min(iVerticalEdgeTexels, std::min(iX, iWidth - 1 - iX));
+			float fEdgeFade = Smoothstep(0.0f, kfEdgeFadeMarginMeters, static_cast<float>(iEdgeTexels) * fMetersPerTexel);
+			if (fEdgeFade <= 0.0f)
+			{
+				continue;
+			}
+
+			float fOffshoreFade = fEffectiveDistance > 0.0f ? Smoothstep(fOffshoreFadeEnd, fOffshoreFadeStart, fEffectiveDistance) : 1.0f;
+			float fHeightFade = Smoothstep(kfBeachMaxHeightMeters, kfBeachHeightFadeStartMeters, fSourceHeight);
+			float fWeight = fOffshoreFade * fHeightFade * fEdgeFade;
+			if (fWeight <= 0.0f)
+			{
+				continue;
+			}
+
+			float fForeshoreSlope = kfBeachForeshoreSlope * (1.0f + kfSlopeVariation * fNoise);
+			float fBermHeight = kfBeachBermHeightMeters * (1.0f + kfBermVariation * fNoise);
+			float fProfile = EvaluateBeachProfile(fEffectiveDistance, fForeshoreSlope, kfBeachDeanScale, fBermHeight);
+
+			float fTargetHeight = SmoothMax(fSourceHeight, fProfile, kfSmoothBlendRadiusMeters);
+			float fResult = std::lerp(fSourceHeight, fTargetHeight, fWeight);
+
+			float fSandbarLift = EvaluateSandbarLift(fEffectiveDistance, fBayFactor, fNoise);
+			if (fSandbarLift > 0.0f && fResult < -kfSandbarMinDepthMeters)
+			{
+				fResult = std::min(fResult + fSandbarLift * fWeight, -kfSandbarMinDepthMeters);
+			}
+
+			elevation[i] = std::max(fResult, common::kfSeaBottomMeters);
+
+			float fDepositMeters = std::max(0.0f, elevation[i] - fSourceHeight);
+			float fDepositFactor = Smoothstep(0.02f, 0.25f, fDepositMeters);
+			if (fSourceHeight < 0.0f)
+			{
+				float fNearShoreSand = Smoothstep(4.0f, 0.5f, fEffectiveDistance) * Smoothstep(-0.8f, -0.05f, fSourceHeight) * fEdgeFade;
+				masks.geometryWeight.at(i) = std::clamp(std::max(fDepositFactor, fNearShoreSand), 0.0f, 1.0f);
+				masks.colorWeight.at(i) = 0.0f;
+			}
+			else
+			{
+				float fShoreBlend = Smoothstep(kfBeachHeightFadeStartMeters, 0.0f, fSourceHeight) * fOffshoreFade * fEdgeFade;
+				masks.geometryWeight.at(i) = std::clamp(std::max(fDepositFactor, fShoreBlend * 0.85f), 0.0f, 1.0f);
+				masks.colorWeight.at(i) = std::clamp(std::max(fDepositFactor, fShoreBlend), 0.0f, 1.0f);
+			}
+		}
 	}
+
+	return masks;
 }
 
 struct ShorelineSegment
@@ -741,7 +982,7 @@ static double QueryNearestSquaredDistance(double fPointX, double fPointY, double
 	return fBestSquaredDistance;
 }
 
-std::vector<float> ComputeSignedShoreDistance(std::span<const float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel)
+static std::vector<float> ComputeSignedShoreDistanceRange(std::span<const float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel, float fMinInlandMeters, float fMaxOffshoreMeters)
 {
 	ASSERT(iWidth >= 2 && iHeight >= 2);
 	std::vector<ShorelineSegment> segments = ExtractShorelineSegments(elevation, iWidth, iHeight);
@@ -753,8 +994,8 @@ std::vector<float> ComputeSignedShoreDistance(std::span<const float> elevation, 
 	}
 
 	double fTexelSizeMeters = static_cast<double>(fMetersPerTexel);
-	double fMaxOffshoreTexels = static_cast<double>(common::kfShoreSdfMaxMeters) / fTexelSizeMeters;
-	double fMaxInlandTexels = std::abs(static_cast<double>(common::kfShoreSdfMinInlandMeters)) / fTexelSizeMeters;
+	double fMaxOffshoreTexels = static_cast<double>(fMaxOffshoreMeters) / fTexelSizeMeters;
+	double fMaxInlandTexels = std::abs(static_cast<double>(fMinInlandMeters)) / fTexelSizeMeters;
 	double fMaxOffshoreSquared = fMaxOffshoreTexels * fMaxOffshoreTexels;
 	double fMaxInlandSquared = fMaxInlandTexels * fMaxInlandTexels;
 
@@ -785,7 +1026,7 @@ std::vector<float> ComputeSignedShoreDistance(std::span<const float> elevation, 
 
 			if (fSquaredDistance >= fMaxSquared)
 			{
-				signedDistances.at(iIndex) = bInland ? common::kfShoreSdfMinInlandMeters : common::kfShoreSdfMaxMeters;
+				signedDistances.at(iIndex) = bInland ? fMinInlandMeters : fMaxOffshoreMeters;
 				continue;
 			}
 
@@ -795,4 +1036,43 @@ std::vector<float> ComputeSignedShoreDistance(std::span<const float> elevation, 
 		}
 	}
 	return signedDistances;
+}
+
+std::vector<float> ComputeSignedShoreDistance(std::span<const float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel)
+{
+	return ComputeSignedShoreDistanceRange(elevation, iWidth, iHeight, fMetersPerTexel, common::kfShoreSdfMinInlandMeters, common::kfShoreSdfMaxMeters);
+}
+
+std::string GetBeachPassFingerprint()
+{
+	std::array<uint32_t, 13> constants
+	{
+		std::bit_cast<uint32_t>(kfBeachCloseRadiusMeters),
+		std::bit_cast<uint32_t>(kfBeachEnvelopeSmoothMeters),
+		std::bit_cast<uint32_t>(kfBeachAdvanceMeters),
+		std::bit_cast<uint32_t>(kfBeachForeshoreSlope),
+		std::bit_cast<uint32_t>(kfBeachBermHeightMeters),
+		std::bit_cast<uint32_t>(kfBeachBackshoreSlope),
+		std::bit_cast<uint32_t>(kfBeachDeanScale),
+		std::bit_cast<uint32_t>(kfBeachOffshoreFadeStartMeters),
+		std::bit_cast<uint32_t>(kfBeachOffshoreFadeEndMeters),
+		std::bit_cast<uint32_t>(kfBeachHeightFadeStartMeters),
+		std::bit_cast<uint32_t>(kfBeachMaxHeightMeters),
+		std::bit_cast<uint32_t>(kfBeachSandbarHeightMeters),
+		std::bit_cast<uint32_t>(kfBeachSandbarDistanceMeters),
+	};
+	common::Sha256Hasher hasher;
+	hasher.Update(std::as_writable_bytes(std::span(constants)));
+	std::array<uint8_t, 32> digest {};
+	if (!hasher.Finish(digest))
+	{
+		throw std::runtime_error("Unable to hash beach pass constants");
+	}
+	std::string fingerprint;
+	fingerprint.reserve(digest.size() * 2);
+	for (uint8_t uiByte : digest)
+	{
+		fingerprint += std::format("{:02x}", uiByte);
+	}
+	return fingerprint;
 }

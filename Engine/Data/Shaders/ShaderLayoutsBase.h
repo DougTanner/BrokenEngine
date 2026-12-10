@@ -131,6 +131,11 @@ CONSTEXPR int kiGlobalBindingBindlessTextures = 4;
 CONSTEXPR int kiGlobalBindingSamplerClamp = 12;
 
 // Per-pipeline (Set 1) descriptor binding numbers, shared by C++ and GLSL like the Set-0 block above.
+CONSTEXPR int kiFlipbookRenderBindingParticles = 2;
+CONSTEXPR int kiFlipbookRenderBindingSmoke = 3;
+CONSTEXPR int kiFlipbookRenderBindingElevation = 4;
+CONSTEXPR int kiFlipbookRenderBindingTextures = 5;
+CONSTEXPR int kiExplosionFlipbookCount = 5;
 CONSTEXPR int kiVisibleLightBindingElevation = 5;
 CONSTEXPR int kiWaterFoamBindingSpawnNoise = 6;
 CONSTEXPR int kiWaterBindingDisplacement = 13;
@@ -377,6 +382,7 @@ struct HexShieldLayout
 	float fSize INIT;
 	float fColorMix INIT;
 	float fMinimumIntensity INIT;
+	float fLightingArea INIT;
 };
 
 CONSTEXPR int kiMaxParticlesSpawn = 8 * 1024;
@@ -429,6 +435,44 @@ struct ParticlesLayout
 	uint32_t puiAllocated[kiMaxParticles / 32 + 1] INIT;
 #else
 	uint16_t pbAllocated[kiMaxParticles] INIT;
+#endif
+};
+
+CONSTEXPR int kiMaxFlipbookParticlesSpawn = 1024;
+CONSTEXPR int kiMaxFlipbookParticles = 4096;
+
+struct FlipbookParticleLayout
+{
+	vec4 f4Position INIT;
+	float fSizePercent INIT;
+	float fTimePercent INIT;
+	float fAge INIT;
+	float fRotation INIT;
+};
+#if defined(BT_ENGINE)
+static_assert(sizeof(FlipbookParticleLayout) == 32, "FlipbookParticleLayout stride no longer matches the scalar-layout shader buffer");
+#endif
+
+struct FlipbookParticlesSpawnLayout
+{
+	int32_t iCount INIT;
+	int32_t iReset INIT;
+	FlipbookParticleLayout pParticles[kiMaxFlipbookParticlesSpawn] INIT;
+};
+
+struct FlipbookParticlesLayout
+{
+	int32_t iLastCount INIT;
+	int32_t iMinFreeIndex INIT;
+
+	float fLastUpdateTime INIT;
+	float fDeltaTime INIT;
+
+	FlipbookParticleLayout pParticles[kiMaxFlipbookParticles] INIT;
+#if defined(ENABLE_32_BIT_BOOL)
+	uint32_t puiAllocated[kiMaxFlipbookParticles / 32 + 1] INIT;
+#else
+	uint16_t pbAllocated[kiMaxFlipbookParticles] INIT;
 #endif
 };
 

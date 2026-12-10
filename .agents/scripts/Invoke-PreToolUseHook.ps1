@@ -18,15 +18,21 @@
 #     input; git clean without an exact path; find -delete or -exec rm; xargs rm;
 #   - shell sleep or polling waits: sleep, Start-Sleep, or
 #     [System.Threading.Thread]::Sleep / [Threading.Thread]::Sleep;
+#   - Invoke-NextPlanClaim.ps1 without a numeric tool_input.timeout >= 600000
+#     ms on Claude Code Bash/PowerShell;
+#   - PowerShell outer-shell (Claude Code PowerShell and Antigravity CLI
+#     run_command) pwsh/powershell -Command/-c with a double-quoted argument
+#     containing an unescaped $, subexpression, or $true/$false/$null;
 #   - out-of-worktree file writes: Claude Code subagent (non-empty agent_id)
 #     Write/Edit/NotebookEdit calls and Antigravity CLI write_file/edit_file
 #     calls targeting a path outside cwd (Antigravity CLI also allows writes
 #     under ~/.gemini/antigravity-cli/brain).
 # Each command is tokenized per shell, so quoted text, here-strings, and heredoc
-# bodies never count as commands; the script-path and deletion checks still
-# read quoted arguments. A command inside a quoted string (bash -c '...',
-# pwsh -Command "...") or inside a script the command runs is not inspected:
-# the hook backs up the prose rules rather than replacing them.
+# bodies never count as commands; the script-path, deletion, claim-timeout, and
+# double-quoted -Command checks still read quoted arguments. A command inside a
+# quoted string (bash -c '...', pwsh -Command '...') or inside a script the
+# command runs is not parsed as shell commands: the hook backs up the prose
+# rules rather than replacing them.
 # Exit codes:
 #   0 - allowed, including every non-inspected tool
 #   1 - an unexpected script error on Claude Code input; one stderr line
@@ -54,6 +60,8 @@ $script:Messages = @{
 	InPlaceEdit = 'do not edit files in place with sed or perl outside Temp/; change tracked files with the host Edit tool.'
 	ComputedDeletion = 'delete only by exact literal paths, never by wildcard, pattern filter, pipeline, find, xargs, variable, or substitution; name each path literally (in PowerShell, -LiteralPath ''<path>''); a directory may be deleted recursively.'
 	SleepPolling = 'do not use sleep, Start-Sleep, [Threading.Thread]::Sleep, or shell polling loops; use reactive wakeup, background-task notifications, or host wait/scheduling tools instead.'
+	ClaimTimeout = 'Invoke-NextPlanClaim.ps1 requires a timeout parameter of at least 600000 ms.'
+	DoubleQuotedCommand = 'do not pass a double-quoted -Command string with unescaped $ to pwsh or powershell from a PowerShell shell; use single-quoted -Command ''...''.'
 	WriteBoundary = 'do not write or edit files outside the active session worktree.'
 }
 
@@ -215,6 +223,58 @@ function Test-SleepCommand($Element) {
 	return ($script:SleepCommands -contains $Element.Name) -or ($Element.Name -match '^\[(?:system\.)?threading\.thread\]::sleep$')
 }
 
+function Test-ClaimInvocation($Element, $Arguments) {
+	if ($Element.Name -match '(?:^|[\\/])invoke-nextplanclaim\.ps1$') { return $true }
+	if ($Element.Name -ne 'pwsh' -and $Element.Name -ne 'powershell') { return $false }
+	for ($j = 0; $j -lt $Arguments.Count; $j++) {
+		$word = $Arguments[$j]
+		if ($word.Raw -match '^-([A-Za-z]+)(?:(:)|$)') {
+			$parameter = $Matches[1].ToLowerInvariant()
+			$hasColon = [bool] $Matches[2]
+			if ('file'.StartsWith($parameter)) {
+				$target = ''
+				if ($hasColon) { $target = $word.Value.Substring($word.Value.IndexOf(':') + 1) }
+				elseif ($j + 1 -lt $Arguments.Count) { $target = $Arguments[$j + 1].Value }
+				return $target -match '(?:^|[\\/])invoke-nextplanclaim\.ps1$'
+			}
+			if ($parameter -eq 'c' -or ($parameter.Length -ge 4 -and 'command'.StartsWith($parameter))) {
+				if ($hasColon -and $word.Value.Substring($word.Value.IndexOf(':') + 1) -match 'invoke-nextplanclaim\.ps1') { return $true }
+				for ($k = $j + 1; $k -lt $Arguments.Count; $k++) {
+					if ($Arguments[$k].Value -match 'invoke-nextplanclaim\.ps1') { return $true }
+				}
+				return $false
+			}
+			continue
+		}
+		if ($word.Value -match '\.ps1$') { return $word.Value -match '(?:^|[\\/])invoke-nextplanclaim\.ps1$' }
+	}
+	return $false
+}
+
+function Test-DoubleQuotedPwshCommand($Element, $Arguments) {
+	if ($Element.Name -ne 'pwsh' -and $Element.Name -ne 'powershell') { return $false }
+	for ($j = 0; $j -lt $Arguments.Count; $j++) {
+		$word = $Arguments[$j]
+		if ($word.Raw -notmatch '^-([A-Za-z]+)(?:(:)|$)') {
+			if ($word.Value -match '\.ps1$') { return $false }
+			continue
+		}
+		$parameter = $Matches[1].ToLowerInvariant()
+		if ('file'.StartsWith($parameter)) { return $false }
+		if ($parameter -ne 'c' -and ($parameter.Length -lt 4 -or -not 'command'.StartsWith($parameter))) { continue }
+		if ($Matches[2]) {
+			if ($word.Raw -match '^-[A-Za-z]+:"') {
+				return $word.HasVariable -or $word.HasSubstitution -or ($word.View -match '\$(?:true|false|null)\b')
+			}
+			return $false
+		}
+		if ($j + 1 -ge $Arguments.Count) { return $false }
+		$next = $Arguments[$j + 1]
+		return $next.Raw.StartsWith('"') -and ($next.HasVariable -or $next.HasSubstitution -or ($next.View -match '\$(?:true|false|null)\b'))
+	}
+	return $false
+}
+
 function Get-OptionalProperty($Object, [string] $Name) {
 	if ($null -eq $Object) { return $null }
 	$prop = $Object.PSObject.Properties[$Name]
@@ -234,7 +294,7 @@ function Test-AllowedWritePath([string] $TargetPath, [string] $CwdPath, [bool] $
 	return $false
 }
 
-function Get-ElementViolation($Element, [bool] $IsBash, [string] $CwdPath) {
+function Get-ElementViolation($Element, [bool] $IsBash, [string] $CwdPath, [bool] $RequireClaimTimeout) {
 	foreach ($word in $Element.Words) {
 		if (Test-AbsoluteScriptPath $word.Value $CwdPath) { return $script:Messages.AbsoluteScriptPath }
 	}
@@ -244,6 +304,8 @@ function Get-ElementViolation($Element, [bool] $IsBash, [string] $CwdPath) {
 	if ($script:DirectoryCommands -contains $name) { return $script:Messages.DirectoryChange }
 	if (Test-SleepCommand $Element) { return $script:Messages.SleepPolling }
 	if (Test-ExecutionPolicyBypass $arguments) { return $script:Messages.ExecutionPolicy }
+	if ($RequireClaimTimeout -and (Test-ClaimInvocation $Element $arguments)) { return $script:Messages.ClaimTimeout }
+	if (-not $IsBash -and (Test-DoubleQuotedPwshCommand $Element $arguments)) { return $script:Messages.DoubleQuotedCommand }
 	if ($name -eq 'git') {
 		$index = Get-GitSubcommandIndex $arguments
 		if ($index -ge 0 -and $arguments[$index].Value -eq 'stash' -and (Test-UnsafeStash (Get-WordsFrom $arguments ($index + 1)))) {
@@ -255,13 +317,13 @@ function Get-ElementViolation($Element, [bool] $IsBash, [string] $CwdPath) {
 	return $null
 }
 
-function Get-ShellRuleViolation([string] $Command, [bool] $IsBash, [string] $Cwd) {
+function Get-ShellRuleViolation([string] $Command, [bool] $IsBash, [string] $Cwd, [bool] $RequireClaimTimeout) {
 	$tokenLists = (Get-ShellTokenLists $Command $IsBash).TokenLists
 	$cwdPath = ConvertTo-ComparablePath $Cwd $Cwd
 	for ($j = 0; $j -lt $tokenLists.Count; $j++) {
 		$elements = Get-ShellElements $tokenLists[$j] $IsBash
 		foreach ($element in $elements) {
-			$message = Get-ElementViolation $element $IsBash $cwdPath
+			$message = Get-ElementViolation $element $IsBash $cwdPath $RequireClaimTimeout
 			if ($message) { return $message }
 		}
 	}
@@ -291,7 +353,7 @@ try {
 			$command = Get-OptionalProperty $toolArgs 'CommandLine'
 			if ($command -isnot [string]) { exit 0 }
 			# Antigravity CLI runs run_command in PowerShell 7.
-			$message = Get-ShellRuleViolation $command $false $cwdText
+			$message = Get-ShellRuleViolation $command $false $cwdText $false
 		}
 		elseif (@('write_file', 'edit_file') -ccontains $toolName) {
 			$targetPath = Get-OptionalProperty $toolArgs 'Path'
@@ -313,7 +375,9 @@ try {
 	if (@('Bash', 'PowerShell') -ccontains $toolName) {
 		$command = Get-OptionalProperty $toolInput 'command'
 		if ($command -isnot [string]) { exit 0 }
-		$message = Get-ShellRuleViolation $command ($toolName -eq 'Bash') $cwdText
+		$timeout = Get-OptionalProperty $toolInput 'timeout'
+		$hasValidTimeout = ($timeout -is [int] -or $timeout -is [long] -or $timeout -is [double] -or $timeout -is [decimal]) -and $timeout -ge 600000
+		$message = Get-ShellRuleViolation $command ($toolName -eq 'Bash') $cwdText (-not $hasValidTimeout)
 	}
 	elseif (@('Write', 'Edit', 'NotebookEdit') -ccontains $toolName) {
 		$agentId = Get-OptionalProperty $hook 'agent_id'

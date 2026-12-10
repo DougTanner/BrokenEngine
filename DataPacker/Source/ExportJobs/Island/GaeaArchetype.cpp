@@ -6,12 +6,9 @@
 constexpr const wchar_t* kpwcGaeaDefaultPath = LR"(C:\Program Files\QuadSpinner\Gaea 2\Gaea.Swarm.exe)";
 constexpr const char* kpcGaeaEnvVar = "GAEA2_PATH";
 
-// Fallback assumption for the Gaea Sea node's normalized `Level` field. Gaea omits the key
-// from .terrain JSON when it equals the editor default (~0.0995); we treat the missing case as
-// 0.1 so DataPacker matches what the Gaea editor preview shows. Archetypes that author Level
-// explicitly override this fallback. DataPacker never patches Level — it is read once per bake
-// in BakeOne via ReadArchetypeSeaLevel and multiplied by elevationMeters to derive the per-island
-// beach offset (engine-Z 0 == beach; sea floor sits at -(Level × elevationMeters)).
+// Fallback normalized sea level used when a Sea node omits its Level field or when an archetype
+// has no Sea node. Read per route in BakeRoute via ReadArchetypeSeaLevel and multiplied by
+// fElevationMeters to derive the per-island beach offset.
 constexpr float kfGaeaSeaLevelDefault = 0.1f;
 
 // Recursive walker: every object whose key is exactly "Seed" with a numeric value is overwritten
@@ -147,7 +144,7 @@ float ReadArchetypeSeaLevel(const std::filesystem::path& rTerrainFile)
 			return rNode.value("Level", kfGaeaSeaLevelDefault);
 		}
 	}
-	throw std::runtime_error("Archetype has no Sea node — DataPacker reads its Level to derive the per-island beach offset. Add a Sea node to the graph or extend BakeIslandIntermediates to handle sea-less archetypes.");
+	return kfGaeaSeaLevelDefault;
 }
 
 static nlohmann::json PatchedArchetype(const std::filesystem::path& rTerrainFile, const WorldDimensions& rDimensions, int64_t iSeed, std::optional<int64_t> optionalMeshResolution, int64_t iGaeaRouteChoice)

@@ -107,7 +107,7 @@ struct MissilesInterpolate : public engine::Collection<MissilesInterpolate>
 
 struct MissilesPostRender : public engine::Collection<MissilesPostRender>
 {
-	static constexpr int64_t kiVersion = 18;
+	static constexpr int64_t kiVersion = 20;
 
 	static void Update(Frame& __restrict rFrame, const Frame& __restrict rPreviousFrame, const engine::CellStaticData& rStaticData);
 	static void PreCollision(Frame& __restrict rFrame, const Frame& __restrict rPreviousFrame, const engine::CellStaticData& rStaticData);
@@ -133,9 +133,11 @@ struct MissilesPostRender : public engine::Collection<MissilesPostRender>
 	engine::sound_t* __restrict puiSounds = nullptr;
 #endif
 	engine::AlignmentIdentifier* __restrict pAlignments = nullptr;
+	XMVECTOR* __restrict pVecDestinations = nullptr;
+	XMVECTOR* __restrict pVecTargetOffsets = nullptr;
 	auto SharedMembers(this auto&& rSelf)
 	{
-		return std::tie(rSelf.pLifecycleFlags, rSelf.pFlags, rSelf.pVecVelocities, rSelf.pVecStoredDirections, rSelf.puiRegistryTargets, rSelf.pTimes, rSelf.pDeltaRotationDelays, rSelf.pfDeltaRotations, rSelf.pNextJitter, rSelf.pfDeltaRotationMaximum, rSelf.pfAccelerations, rSelf.pfPitches, rSelf.pAlignments);
+		return std::tie(rSelf.pLifecycleFlags, rSelf.pFlags, rSelf.pVecVelocities, rSelf.pVecStoredDirections, rSelf.puiRegistryTargets, rSelf.pTimes, rSelf.pDeltaRotationDelays, rSelf.pfDeltaRotations, rSelf.pNextJitter, rSelf.pfDeltaRotationMaximum, rSelf.pfAccelerations, rSelf.pfPitches, rSelf.pAlignments, rSelf.pVecDestinations, rSelf.pVecTargetOffsets);
 	}
 #if defined(BT_CLIENT)
 	auto ClientMembers(this auto&& rSelf)
@@ -177,6 +179,7 @@ struct MissilesPostRender : public engine::Collection<MissilesPostRender>
 		XMVECTOR vecDirection = DirectX::XMVectorZero();
 		XMVECTOR vecVelocity = DirectX::XMVectorZero();
 		XMVECTOR vecStoredDirection = DirectX::XMVectorZero();
+		XMVECTOR vecTargetOffset = DirectX::XMVectorZero();
 		engine::registry_id_t uiTarget;
 		float fAcceleration = 0.0f;
 		MissileFlags_t flags;
@@ -190,7 +193,7 @@ struct MissilesPostRender : public engine::Collection<MissilesPostRender>
 		// Arrival from a neighbouring cell: restore every carried value verbatim instead of defaulting.
 		bool bTransfer = false;
 
-		// Status-change payload members. uiTarget is a registry link only in-tick code may set, so it is not listed.
+		// Status-change payload members. uiTarget and vecTargetOffset are in-cell homing state only in-tick code may set, so they are not listed.
 		static constexpr engine::FrameColumnList<FRAME_COLUMN(SpawnInfo, vecPosition), FRAME_COLUMN(SpawnInfo, vecDirection), FRAME_COLUMN(SpawnInfo, vecVelocity), FRAME_COLUMN(SpawnInfo, vecStoredDirection), FRAME_COLUMN(SpawnInfo, fAcceleration), FRAME_COLUMN(SpawnInfo, flags), FRAME_COLUMN(SpawnInfo, alignment), FRAME_COLUMN(SpawnInfo, deltaRotationDelay), FRAME_COLUMN(SpawnInfo, fDeltaRotation), FRAME_COLUMN(SpawnInfo, fDeltaRotationMaximum), FRAME_COLUMN(SpawnInfo, fPitch), FRAME_COLUMN(SpawnInfo, time), FRAME_COLUMN(SpawnInfo, nextJitter), FRAME_COLUMN(SpawnInfo, bTransfer)> Fields()
 		{
 			return {};

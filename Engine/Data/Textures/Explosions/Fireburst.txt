@@ -1,0 +1,8 @@
+CC0 1.0 Universal (Public Domain)
+
+Asset: Fireburst ([BC7][A8x8]Fireburst.png)
+Author / Pack: StumpyStrust — Explosion Sheet (boom3_0.png) on OpenGameArt.org
+Source & License Page: https://opengameart.org/content/explosion-sheet
+Direct Source Download: https://opengameart.org/sites/default/files/boom3_0.png
+Grid: 8x8 (64 frames), 128x128 per cell (1024x1024 total), premultiplied sRGB RGBA8
+License Proof: Published under CC0 1.0 Universal (http://creativecommons.org/publicdomain/zero/1.0/) on OpenGameArt.org.

@@ -469,8 +469,10 @@ struct TextureHeader
 	int64_t iTextureHeight = 0;
 	int64_t iMipLevels = 0;
 	VkFormat vkFormat = VK_FORMAT_UNDEFINED;
+	uint32_t uiArrayLayers = 1;
 };
 static_assert(sizeof(TextureHeader) == 32, "TextureHeader layout changed — bump DataHeader::kiVersion; unless sizeof(ChunkHeader) also changed, bump ExportTexture::kiVersion's raw version too (cached chunk headers aren't otherwise re-exported)");
+static_assert(BT_OFFSETOF(TextureHeader, uiArrayLayers) == 28, "TextureHeader::uiArrayLayers offset changed — bump DataHeader::kiVersion and ExportTexture::kiVersion's raw version");
 
 // Callers supply positive dimensions whose byte-size calculation fits int64_t; runtime dimensions come from
 // Vulkan-bounded extents.
@@ -588,7 +590,7 @@ struct DataHeader
 	// ExpectedIslandManifestVersion() and ExpectedShaderManifestVersion(). Mismatch forces full re-export
 	// and engine manifest rejection. Per-job caches are separate: sizeof folds invalidate size changes;
 	// same-size layout or semantic changes need the owning job's raw-version bump.
-	static constexpr int64_t kiVersion = 70 + sizeof(ChunkHeader);
+	static constexpr int64_t kiVersion = 71 + sizeof(ChunkHeader);
 	int64_t iVersion = kiVersion;
 
 	int64_t iChunkCount = 0;

@@ -9,11 +9,27 @@ Write the resolved Plan — mechanism, corrections, the claimed Plan's
 `## In scope` and `## Out of scope` first copied verbatim as top-level headings
 (or from the existing snapshot on difference re-entry),
 `## Unresolved decisions` (`none` when all resolved), and the execution card —
-into a new gitignored `Temp/` file, each under its own `##` heading. Write the
-`/plan-alternatives` pick a redraft brief carries under `Fixed decisions`,
-later accepted Plan review refinements, and user-approved scope changes into
-the snapshot's copies of those two scope sections; the pick replaces the parts
-of the claimed Plan's scope it supersedes.
+into a new gitignored `Temp/` file, each under its own `##` heading; a
+sync-overlap check starts from the existing snapshot and follows
+`## Sync-overlap check` below. Write the `/plan-alternatives` pick a redraft
+brief carries under `Fixed decisions`, later accepted Plan review refinements,
+and user-approved scope changes into the snapshot's copies of those two scope
+sections; the pick replaces the parts of the claimed Plan's scope it
+supersedes.
+
+## Sync-overlap check
+
+Inspect `git diff` over each non-empty `sync` range restricted to
+`sync.overlapPaths` (plus `moved.from`/`moved.to` when moved) to judge whether
+any diff invalidates or alters a relied-on fact, constraint, scope, mechanism,
+or acceptance check (benign shifts preserving or relaxing an assumption,
+unrelated-section diffs, and wording-intact moves do not). If nothing relied on
+is invalidated and no Plan path update is needed, write no snapshot, skip
+`Invoke-PlanCitationsCheck.ps1`, and return `Sync overlap: unchanged`
+([`## Handoff`](../SKILL.md#handoff)). Else update only affected snapshot
+sections and card fields in one pass, write the new `Temp/` snapshot, run
+`Invoke-PlanCitationsCheck.ps1`, and return `Sync overlap: updated` with its
+`Required sections` fields.
 
 ## Investigation portion
 

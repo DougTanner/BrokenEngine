@@ -181,7 +181,7 @@ void OmnisInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict rFra
 			{
 				float fTime = static_cast<float>(rFrameInterpolate.iTick) * engine::kfDeltaTime + rFrameInterpolate.fDeltaTime;
 				float fPulse = 0.5f + 0.5f * std::sin(XM_2PI * kfOmniHealBeamPulseFrequency * fTime);
-				SyncFighterBeam(rFrameInterpolate, rCurrent.pHealBeamAreaLights[i], siHealBeamAreaLightTypeIndex, ShipPosition(rPreviousFrame.interpolate, *optionalFlagship), vecPosition, kfOmniHealBeamHalfWidth, std::lerp(kfOmniHealBeamPulseMinimum, 1.0f, fPulse));
+				SyncFighterBeam(rFrameInterpolate, rCurrent.pHealBeamAreaLights[i], siHealBeamAreaLightTypeIndex, ShipPosition(rPreviousFrame.interpolate, *optionalFlagship), vecPosition, 0.5f * gOmniHealBeamWidth.mfCurrent, std::lerp(kfOmniHealBeamPulseMinimum, 1.0f, fPulse));
 			}
 		}
 #endif // BT_CLIENT

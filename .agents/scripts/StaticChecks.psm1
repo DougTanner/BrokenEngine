@@ -29,7 +29,7 @@ $script:HeadPaths = $null
 $script:UntrackedPaths = @()
 # Ordered map of Name -> { Name, Prefix, Root, BaselineSha, HeadSha, HeadPaths } for each session private project clone.
 $script:PrivateProjects = [ordered]@{}
-$script:WorkflowIncidentsPath = 'Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md'
+$script:WorkflowIncidentsDir = 'Documents/Investigations/ChangeWorkflow/WorkflowIncidents/'
 $script:HeadingSlugs = @{}
 # Inline markdown link: the target is everything up to the closing parenthesis or the optional title.
 $script:LinkPattern = '\[(?:[^\[\]]*)\]\(\s*([^)\s]+)'
@@ -730,97 +730,113 @@ function Invoke-CommentValueCheck([object] $Inventory) {
 	return New-CheckRow 'comment-values' $true $status ([ordered]@{ failures = [object[]] $failures.ToArray() })
 }
 
-function Split-WorkflowIncidentsRow([string] $Line) {
-	$trimmed = $Line.Trim()
-	if ($trimmed.Length -lt 2 -or -not $trimmed.StartsWith('|') -or -not $trimmed.EndsWith('|')) { return $null }
-	$rawCells = $trimmed.Substring(1, $trimmed.Length - 2).Split('|')
-	$cells = [string[]]::new($rawCells.Length)
-	for ($c = 0; $c -lt $rawCells.Length; $c++) { $cells[$c] = $rawCells[$c].Trim() }
-	return , $cells
-}
-
 function Invoke-WorkflowIncidentsCheck([object] $Inventory) {
-	$paths = Get-ChangedPath $Inventory { param($entry) $entry.path -ceq $script:WorkflowIncidentsPath }
-	if ($paths.Count -eq 0) { return New-CheckRow 'workflow-incidents' $false 'skipped' $null }
-	$lines = @((Get-HeadText $script:WorkflowIncidentsPath) -split "`r`n|`n|`r")
+	$triggered = $false
+	foreach ($entry in $Inventory.entries) {
+		if ((-not [string]::IsNullOrEmpty($entry.path) -and $entry.path.StartsWith($script:WorkflowIncidentsDir, [StringComparison]::Ordinal)) -or
+			(-not [string]::IsNullOrEmpty($entry.oldPath) -and $entry.oldPath.StartsWith($script:WorkflowIncidentsDir, [StringComparison]::Ordinal))) {
+			$triggered = $true
+			break
+		}
+	}
+	if (-not $triggered) { return New-CheckRow 'workflow-incidents' $false 'skipped' $null }
+
+	$headFiles = [Collections.Generic.List[string]]::new()
+	if ([string]::IsNullOrEmpty($script:HeadSha)) {
+		$incidentsDir = Join-Path $script:Root ($script:WorkflowIncidentsDir.TrimEnd('/') -replace '/', [IO.Path]::DirectorySeparatorChar)
+		if ([IO.Directory]::Exists($incidentsDir)) {
+			foreach ($file in [IO.Directory]::EnumerateFiles($incidentsDir, '*', [IO.SearchOption]::AllDirectories)) {
+				$headFiles.Add([IO.Path]::GetRelativePath($script:Root, $file).Replace('\', '/'))
+			}
+		}
+	}
+	else {
+		[void] (Test-HeadPath $script:WorkflowIncidentsDir)
+		foreach ($path in $script:HeadPaths) {
+			if ($path.StartsWith($script:WorkflowIncidentsDir, [StringComparison]::Ordinal)) {
+				$headFiles.Add($path)
+			}
+		}
+	}
+	[string[]] $sortedFiles = $headFiles.ToArray()
+	[Array]::Sort($sortedFiles, [StringComparer]::Ordinal)
+
+	$requiredFields = @('owner', 'symptom', 'date', 'sessionBranch', 'evidence')
+	$entryPattern = '^Documents/Investigations/ChangeWorkflow/WorkflowIncidents/[0-9a-f]{16}\.json$'
 	$failures = [Collections.Generic.List[object]]::new()
-	$rowCount = 0
+	$seen = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+	$entryCount = 0
 
-	$entriesIndex = -1
-	for ($i = 0; $i -lt $lines.Length; $i++) {
-		if ($lines[$i] -cmatch '^## Entries$') { $entriesIndex = $i; break }
-	}
-	if ($entriesIndex -lt 0) {
-		$failures.Add([ordered]@{ path = $script:WorkflowIncidentsPath; line = $null; problem = 'missing ## Entries heading' })
-		return New-CheckRow 'workflow-incidents' $true 'fail' ([ordered]@{ rowCount = 0; failures = [object[]] $failures.ToArray() })
-	}
-
-	$headerIndex = $entriesIndex + 1
-	while ($headerIndex -lt $lines.Length -and [string]::IsNullOrWhiteSpace($lines[$headerIndex])) { $headerIndex++ }
-	if ($headerIndex -ge $lines.Length) {
-		$failures.Add([ordered]@{ path = $script:WorkflowIncidentsPath; line = ($entriesIndex + 1); problem = 'missing entries table header' })
-		return New-CheckRow 'workflow-incidents' $true 'fail' ([ordered]@{ rowCount = 0; failures = [object[]] $failures.ToArray() })
-	}
-
-	$expectedHeaders = @('Owner', 'Symptom', 'Date', 'Session branch', 'Evidence')
-	$headerCells = Split-WorkflowIncidentsRow $lines[$headerIndex]
-	$headerValid = $null -ne $headerCells -and $headerCells.Length -eq 5
-	if ($headerValid) {
-		for ($c = 0; $c -lt 5; $c++) {
-			if ($headerCells[$c] -cne $expectedHeaders[$c]) { $headerValid = $false; break }
-		}
-	}
-	if (-not $headerValid) {
-		$failures.Add([ordered]@{ path = $script:WorkflowIncidentsPath; line = ($headerIndex + 1); problem = 'unexpected entries table header' })
-		return New-CheckRow 'workflow-incidents' $true 'fail' ([ordered]@{ rowCount = 0; failures = [object[]] $failures.ToArray() })
-	}
-
-	$sepIndex = $headerIndex + 1
-	if ($sepIndex -ge $lines.Length) {
-		$failures.Add([ordered]@{ path = $script:WorkflowIncidentsPath; line = ($headerIndex + 1); problem = 'missing entries table separator' })
-		return New-CheckRow 'workflow-incidents' $true 'fail' ([ordered]@{ rowCount = 0; failures = [object[]] $failures.ToArray() })
-	}
-	$sepCells = Split-WorkflowIncidentsRow $lines[$sepIndex]
-	$sepValid = $null -ne $sepCells -and $sepCells.Length -eq 5
-	if ($sepValid) {
-		foreach ($cell in $sepCells) {
-			if ($cell -cnotmatch '^:?-+:?$') { $sepValid = $false; break }
-		}
-	}
-	if (-not $sepValid) {
-		$failures.Add([ordered]@{ path = $script:WorkflowIncidentsPath; line = ($sepIndex + 1); problem = 'unexpected entries table separator' })
-		return New-CheckRow 'workflow-incidents' $true 'fail' ([ordered]@{ rowCount = 0; failures = [object[]] $failures.ToArray() })
-	}
-
-	$seen = [Collections.Generic.Dictionary[string, int]]::new([StringComparer]::Ordinal)
-	for ($i = $sepIndex + 1; $i -lt $lines.Length; $i++) {
-		$line = $lines[$i]
-		if ($line -cmatch '^## ') { break }
-		if ($line -notmatch '^\s*\|') { continue }
-		$number = $i + 1
-		$rowCount++
-		$cells = Split-WorkflowIncidentsRow $line
-		if ($null -eq $cells -or $cells.Length -ne 5) {
-			$failures.Add([ordered]@{ path = $script:WorkflowIncidentsPath; line = $number; problem = 'expected 5 table cells' })
+	foreach ($path in $sortedFiles) {
+		$entryCount++
+		if ($path -cnotmatch $entryPattern) {
+			$failures.Add([ordered]@{ path = $path; problem = 'unexpected incident entry path' })
 			continue
 		}
-		$owner = $cells[0]
-		$symptom = $cells[1]
-		$branch = $cells[3]
+		$parsed = $null
+		try {
+			$text = Get-HeadText $path
+			if ([string]::IsNullOrWhiteSpace($text)) { throw 'empty' }
+			$parsed = ConvertFrom-Json -InputObject $text -ErrorAction Stop
+		}
+		catch {
+			$failures.Add([ordered]@{ path = $path; problem = 'invalid json' })
+			continue
+		}
+		if ($null -eq $parsed -or $parsed -isnot [System.Management.Automation.PSCustomObject]) {
+			$failures.Add([ordered]@{ path = $path; problem = 'invalid json' })
+			continue
+		}
+
+		$props = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+		foreach ($prop in $parsed.PSObject.Properties) { $props[$prop.Name] = $prop.Value }
+		$hasFieldError = $false
+		$unexpected = @($props.Keys | Where-Object { $_ -cnotin $requiredFields })
+		if ($unexpected.Count -gt 0) {
+			$failures.Add([ordered]@{ path = $path; problem = 'unexpected fields'; fields = [string[]] $unexpected })
+			$hasFieldError = $true
+		}
+		$invalid = [Collections.Generic.List[string]]::new()
+		foreach ($field in $requiredFields) {
+			if (-not $props.ContainsKey($field) -or $props[$field] -isnot [string] -or
+				[string]::IsNullOrWhiteSpace($props[$field]) -or
+				$props[$field].IndexOfAny([char[]]@("`r", "`n")) -ge 0) {
+				$invalid.Add($field)
+			}
+		}
+		if ($invalid.Count -gt 0) {
+			$failures.Add([ordered]@{ path = $path; problem = 'missing or invalid fields'; fields = [string[]] $invalid.ToArray() })
+			$hasFieldError = $true
+		}
+		if ($hasFieldError) { continue }
+
+		$owner = [string] $props['owner']
+		$symptom = [string] $props['symptom']
+		$branch = [string] $props['sessionBranch']
 		$ownerKey = $owner.Trim().Trim('`').Trim().ToLowerInvariant()
 		$symptomKey = ($symptom.Trim() -replace '\s+', ' ').ToLowerInvariant()
 		$branchKey = $branch.Trim().Trim('`').Trim().ToLowerInvariant()
+		if ([string]::IsNullOrEmpty($ownerKey) -or [string]::IsNullOrEmpty($symptomKey) -or [string]::IsNullOrEmpty($branchKey)) {
+			$failures.Add([ordered]@{ path = $path; problem = 'missing or invalid fields' })
+			continue
+		}
+
 		$key = "$ownerKey`0$symptomKey`0$branchKey"
+		$expectedLeaf = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($script:Utf8.GetBytes($key))).ToLowerInvariant().Substring(0, 16) + '.json'
+		$actualLeaf = $path.Substring($script:WorkflowIncidentsDir.Length)
+		if ($actualLeaf -cne $expectedLeaf) {
+			$failures.Add([ordered]@{ path = $path; problem = 'filename does not match normalized key'; expected = $expectedLeaf })
+		}
 		if ($seen.ContainsKey($key)) {
-			$failures.Add([ordered]@{ path = $script:WorkflowIncidentsPath; line = $number; firstLine = $seen[$key]; owner = $owner; symptom = $symptom; sessionBranch = $branch })
+			$failures.Add([ordered]@{ path = $path; problem = 'duplicate incident key'; firstPath = $seen[$key] })
 		}
 		else {
-			$seen[$key] = $number
+			$seen[$key] = $path
 		}
 	}
 
 	$status = if ($failures.Count -gt 0) { 'fail' } else { 'pass' }
-	return New-CheckRow 'workflow-incidents' $true $status ([ordered]@{ rowCount = $rowCount; failures = [object[]] $failures.ToArray() })
+	return New-CheckRow 'workflow-incidents' $true $status ([ordered]@{ entryCount = $entryCount; failures = [object[]] $failures.ToArray() })
 }
 
 function Test-VcxprojAffinityTriggerPath([string] $Path, [string[]] $GameProjects) {
@@ -1523,7 +1539,7 @@ function Invoke-RoleParityCheck([object] $Inventory) {
 function Invoke-StaticChecks {
 	[CmdletBinding()]
 	param(
-		[Parameter(Mandatory)][string] $RepositoryRoot,
+		[string] $RepositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..')),
 		[Parameter(Mandatory)][string] $Baseline,
 		[string] $Head,
 		[switch] $IncludeUntracked

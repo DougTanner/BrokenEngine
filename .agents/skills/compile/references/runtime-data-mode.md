@@ -26,8 +26,8 @@ The build resolves the mode by one rule, from the data inputs and the context's
   directory segments is `Raw` (ordinal case-insensitive), because DataPacker
   packs any file under a `Raw` directory whatever its extension.
 - The data stamp, `SharedDataStamp.txt` beside the game's primary
-  `Output\Data`, holds the primary commit the last clean Shared-data refresh
-  exported from (`## Wrapper bootstrap Shared-data refresh`).
+  `Output\Data`, holds a primary commit matching the last clean Shared-data
+  refresh (`## Wrapper bootstrap Shared-data refresh`).
 - The build compares the worktree — committed, staged, unstaged, and untracked
   — with that commit over the data inputs and reports the outcome as
   `dataBuildModeReason`:
@@ -202,20 +202,21 @@ repository AgentTools bootstrap mutex serializes `Bootstrap-AgentTools.ps1`
 from stamp deletion through export and stamp publish, primary-checkout Local
 generation from stamp deletion through its last data-writing build, and
 game-target context resolution and Shared listing, which block with
-`shared-data.refresh-timeout` on timeout. Before its export a refresh deletes
-the stamp, aborting the bootstrap run if the delete fails, and records `HEAD`.
-After a successful export it writes that commit only when the data inputs
-(`## Mode selection`) show no committed or uncommitted difference from it, so a
-commit landed during the export also leaves it unwritten; when they differ, its
-warning lists the differing paths and worktree game builds resolve Local until
-a clean refresh. A failure to record `HEAD` or to compare likewise warns and
-leaves the stamp unwritten. An export can itself rewrite tracked data inputs,
-such as island BC textures and scene `.PreExport` markers; the stamp then stays
-unwritten until those files are committed in the primary, which restores Shared
-at the next refresh. A skipped refresh leaves the stamp alone. A primary
-DataPacker run outside the bootstrap, such as a Visual Studio build in the
-primary checkout, rewrites Shared data without updating the stamp; the next
-refresh stamps it again.
+`shared-data.refresh-timeout` on timeout. Before its export a refresh reads and
+deletes any existing stamp, aborting if the delete fails, and records `HEAD`.
+After a successful export, if data inputs (`## Mode selection`) have no
+committed or uncommitted difference from that recorded `HEAD` (a mid-export
+landing leaves it unwritten), it preserves the prior stamp when it still
+resolves in primary with zero data-input difference, else writes that recorded
+`HEAD`; when they differ, its warning lists the paths and worktree game builds
+resolve Local until a clean refresh. A failure to record `HEAD` or to compare
+likewise warns and leaves the stamp unwritten. An export can itself rewrite
+tracked data inputs, such as island BC textures and scene `.PreExport` markers;
+the stamp then stays unwritten until those files are committed in the primary,
+which restores Shared at the next refresh. A skipped refresh leaves the stamp
+alone. A primary DataPacker run outside the bootstrap, such as a Visual Studio
+build in the primary checkout, rewrites Shared data without updating the stamp;
+the next refresh stamps it again.
 
 Ordinary Shared work otherwise remains unchanged: primary Data, no
 `RunDataPacker`, and no materialization or export.

@@ -38,8 +38,11 @@ its death explosions (`## Wreck Invariants`).
   authored tube. Missiles do not prefer the kept attack target. The count covers
   every missile targeting that enemy, other Battleships' missiles included, and
   every launch made earlier in the same tick, so a later shooter sees an earlier
-  shooter's launches. Each missile receives that enemy as its target at launch,
-  with no registry acquisition (`../Missiles/AGENTS.md`).
+  shooter's launches. Each missile receives that enemy as its target at launch
+  together with a deterministic model-local horizontal offset sampled inside the
+  target's hitbox (`SampleShipHitboxOffset`, `../Ships/ShipHitboxes.h`) from
+  `rFrame.postRender.randomEngine`, with no registry acquisition
+  (`../Missiles/AGENTS.md`).
 - Tubes are the controller model's packed missile tubes
   ([exporter](../../../../../../DataPacker/Source/ExportJobs/AGENTS.md#model-alignment));
   these armed models require at least one. A launch uses the selected pair's

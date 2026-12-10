@@ -312,6 +312,7 @@
     <ClInclude Include="..\..\Source\Input\GameKeybinds.h" />
     <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderWaterLayout.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Graphics\Render\WaterUniformsInternal.h" />
+    <ClInclude Include="..\..\..\..\Engine\Source\Ui\ExplosionWrappersBase.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\..\..\Common\ErrorUtils.cpp" />
@@ -480,8 +481,7 @@
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\TweaksSettings.cpp" />
     <ClCompile Include="..\..\Source\Ui\Screens\TweaksScreen\Tweaks.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\TweaksScreen\TweaksScreenHexShield.cpp" />
-    <ClCompile Include="..\..\Source\Ui\Screens\TweaksScreen\TweaksScreenLightingEffectsVisible.cpp" />
-    <ClCompile Include="..\..\Source\Ui\Screens\TweaksScreen\TweaksScreenLightingEffectsLighting.cpp" />
+    <ClCompile Include="..\..\Source\Ui\Screens\TweaksScreen\TweaksScreenLightingEffects.cpp" />
     <ClCompile Include="..\..\Source\Ui\Screens\TweaksScreen\TweaksScreenMap.cpp" />
     <ClCompile Include="..\..\Source\Ui\Screens\TweaksScreen\TweaksScreenParticles.cpp" />
     <ClCompile Include="..\..\Source\Ui\Screens\TweaksScreen\TweaksScreenSmokeDeposits.cpp" />
@@ -630,6 +630,10 @@
     <None Include="..\..\..\..\Engine\Data\Shaders\ShaderRandom.h" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Water\WaterFoamPresentation.h" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Terrain\TerrainMaterial.h" />
+    <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesRender.frag" />
+    <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesRender.vert" />
+    <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesSpawn.comp" />
+    <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesUpdate.comp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

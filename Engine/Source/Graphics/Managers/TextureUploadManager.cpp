@@ -247,7 +247,7 @@ void TextureUploadManager::UploadThread()
 					.bCubemap = bCubemap,
 					.vkFormat = vkFormat,
 					.iBlockHeight = bCompressed ? 4i64 : 1i64,
-					.iArrayLayers = bCubemap ? 6i64 : 1i64,
+					.iArrayLayers = static_cast<int64_t>(rLazyChunk.header.textureHeader.uiArrayLayers),
 					.iMipLevels = rLazyChunk.header.textureHeader.iMipLevels,
 					.uiBaseWidth = static_cast<uint32_t>(rLazyChunk.header.textureHeader.iTextureWidth),
 					.uiBaseHeight = static_cast<uint32_t>(rLazyChunk.header.textureHeader.iTextureHeight),
@@ -370,6 +370,7 @@ void TextureUploadManager::ValidateTextureDimensions(const LazyChunk& rLazyChunk
 	ASSERT(rTextureHeader.iTextureWidth > 0);
 	ASSERT(rTextureHeader.iTextureHeight > 0);
 	ASSERT(rTextureHeader.iMipLevels > 0);
+	ASSERT(rTextureHeader.uiArrayLayers > 0);
 	ASSERT(rTextureHeader.iTextureWidth <= kiMaxTextureDimension);
 	ASSERT(rTextureHeader.iTextureHeight <= kiMaxTextureDimension);
 	ASSERT(rTextureHeader.iMipLevels <= kiMaxMipLevels);
@@ -385,14 +386,16 @@ void TextureUploadManager::ValidateTextureDimensions(const LazyChunk& rLazyChunk
 	ASSERT(rTextureHeader.iTextureWidth <= static_cast<int64_t>(vkImageFormatProperties.maxExtent.width));
 	ASSERT(rTextureHeader.iTextureHeight <= static_cast<int64_t>(vkImageFormatProperties.maxExtent.height));
 	ASSERT(rTextureHeader.iMipLevels <= static_cast<int64_t>(vkImageFormatProperties.maxMipLevels));
+	ASSERT(rTextureHeader.uiArrayLayers <= vkImageFormatProperties.maxArrayLayers);
+	ASSERT(rTextureHeader.uiArrayLayers <= gpInstanceManager->mVkPhysicalDeviceProperties.limits.maxImageArrayLayers);
 
 	if (bCubemap)
 	{
 		ASSERT(rTextureHeader.iTextureWidth == rTextureHeader.iTextureHeight);
+		ASSERT(rTextureHeader.uiArrayLayers == 6);
 	}
 
-	int64_t iArrayLayers = bCubemap ? 6 : 1;
-	int64_t iExpectedBytes = common::ComputeImageByteSize(rTextureHeader.vkFormat, rTextureHeader.iTextureWidth, rTextureHeader.iTextureHeight, rTextureHeader.iMipLevels, iArrayLayers, 1);
+	int64_t iExpectedBytes = common::ComputeImageByteSize(rTextureHeader.vkFormat, rTextureHeader.iTextureWidth, rTextureHeader.iTextureHeight, rTextureHeader.iMipLevels, static_cast<int64_t>(rTextureHeader.uiArrayLayers), 1);
 	ASSERT(iExpectedBytes > 0 && iExpectedBytes <= rLazyChunk.iDataSize);
 }
 

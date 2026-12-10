@@ -16,6 +16,8 @@ inline Wrapper gObserverPanDeceleration(12.0f, 1.0f, 30.0f);
 inline Wrapper gObserverEdgeScrollMargin(24.0f, 0.0f, 120.0f);
 inline Wrapper gObserverZoomSpeedScaling(1.0f, 0.0f, 2.0f);
 
+inline Wrapper gExplosionParticleTexture(5i64, TextureIndices(TextureManager::kiParticleLongCount));
+
 } // namespace engine
 
 #endif // BT_CLIENT

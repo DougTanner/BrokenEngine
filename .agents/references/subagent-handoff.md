@@ -96,7 +96,9 @@ character cap, to one gitignored `Temp/` file with one `## Run <n>` heading per
 run, by the overflow rule above. When the worker's own skill declares a
 `## Handoff` field for the run's result, that run's row goes there instead of
 under `Decisive checks`; when that skill also places each run's complete
-handoff, its placement replaces these rows and this `Temp/` file.
+handoff, its placement replaces these rows and this `Temp/` file, and when a
+read-only skill's `## Handoff` declares inline placement for a carried skill's
+result and decisive evidence, that placement waives this `Temp/` file.
 
 A worker ends its turn with the handoff as its final answer and never enters an
 open-ended wait after delivering it; whatever comes next is a fresh dispatch

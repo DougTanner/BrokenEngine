@@ -1,3 +1,0 @@
-CC0 1.0 by Broken Teapot Studios Inc.
-
-Procedurally generated seamless tileable cracked dry earth tangent-space normal map (512x512 RGB) derived from the DryEarth heightfield. Not a licensed photograph.

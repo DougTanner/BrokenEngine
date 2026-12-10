@@ -58,6 +58,7 @@ void RenderTerrainSection(TweaksScreen& rScreen)
 	rScreen.WrapperSlider("Terrain Macro Breakup Multiplier End Height", gTerrainMacroBreakupMultiplier.endHeight, iSection);
 	rScreen.WrapperSlider("Terrain Macro Breakup Multiplier Low", gTerrainMacroBreakupMultiplier.low, iSection);
 	rScreen.WrapperSlider("Terrain Macro Breakup Multiplier High", gTerrainMacroBreakupMultiplier.high, iSection);
+	rScreen.ChevronIndexSelector("Terrain Macro Breakup Noise Texture", gTerrainMacroBreakupNoiseTexture, TextureManager::kpNoiseTextureNames);
 	rScreen.WrapperSlider("Terrain Macro Breakup Blend", gTerrainMacroBreakupBlend, iSection);
 	rScreen.WrapperSlider("Terrain Macro Breakup Scale", gTerrainMacroBreakupScale, iSection);
 

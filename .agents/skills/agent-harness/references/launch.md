@@ -53,17 +53,16 @@ startup-code inspection and required client/server builds. Do not launch a
 second client to test refusal: the harness treats a registered process exit
 as a failure and has no expected-refusal path.
 
-Next create the directories and fix this run's single process-check state path.
-The timestamp makes that path new for every run, so no earlier run's
-registrations are ever inherited:
+Next create the directories and fix this run's AppData root and process-check
+state path (timestamped fresh per run):
 
 ```powershell
 $ROOT = '<absolute adopted worktree>'
 $TempDir = Join-Path $ROOT 'Temp'
 New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
-$AppDataRoot = Join-Path $TempDir 'AppData'
-New-Item -ItemType Directory -Force -Path $AppDataRoot | Out-Null
 $RunStamp = [datetime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff')
+$AppDataRoot = Join-Path $TempDir "AppData-$RunStamp"
+New-Item -ItemType Directory -Force -Path $AppDataRoot | Out-Null
 $LaunchPaths = [ordered]@{
 	appDataRoot = $AppDataRoot
 	processCheckStatePath = Join-Path $TempDir "harness-process-check-$RunStamp.json"
@@ -73,17 +72,14 @@ $LaunchPaths = [ordered]@{
 $LaunchPaths | ConvertTo-Json -Compress
 ```
 
-Retain that record outside shell state. Use its `processCheckStatePath` for
-every process-check action and wait helper, and follow the release block below.
-Generate a fresh path the same way for every run, including a per-scenario run
-with its own AppData root.
+Retain that record outside shell state, use its `processCheckStatePath` for
+every process-check action and wait helper, and mint fresh paths per run.
 
 Run this call for `server`, then after its ping succeeds for `client`,
-capturing into `## Launch` with worker step 5's capture pattern. Use the
-claim's `gameDataDirectory` or the copy worker step 5 permits, the recorded
-paths, the role's log and game name, and the applicable configuration and
-switches from worker step 21. The first server launch, a server-only run
-included, appends `-ClientGameName '<client game name>'`; a relaunch omits it:
+capturing into `## Launch` (worker step 5) with the claim's `gameDataDirectory`
+(or permitted copy), recorded paths, role log/game name, and worker step 21
+switches. First server launches (including server-only) append
+`-ClientGameName '<client game name>'`; relaunches omit it:
 
 ```powershell
 pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-HarnessLaunch.ps1 -RepositoryRoot '<absolute adopted worktree>' -Role '<role>' -GameDataDirectory '<normalized Data path>' -AgentHarness '<absolute AgentHarness path>' -Owner '<owner token>' -ProcessCheckStatePath '<absolute process-check state path>' -AppDataDirectory '<absolute app-data root>' -LogFile '<absolute role log path>' -GameName '<role game name>'
@@ -218,31 +214,22 @@ baselines, which is why its `-GameName` is the role's `<Game Name>`
 as evidence until the role's next launch with the same root renames it to
 `<Game-Name>-Crash-Report-Pending.txt` beside it, and a reported
 `<app-data-root>\Crash-Report.txt` stays there because no launch renames it;
-never delete, move, or rewrite one. A fresh root has no autosave and cold
-`pipeline.cache`/`BrdfLut.cache`, so the first launch after creating it is
-slower; wrapper-worktree setup pre-seeds those two caches into the shared
-`Temp\AppData` root while creating the worktree, taking each file independently
-from the primary checkout's `Temp\AppData\<client game name>` when present
-and otherwise from `%APPDATA%\<client game name>`, skipping a file present in
-neither source so that file stays cold, so the cold-cache cost applies mainly to
-per-scenario roots. A stopped-server AppData recipe, such as the manifest matrix
-in [`replay.md`](replay.md), reads and backs up from
-`<absolute app-data root>\<server game name>`, not `%APPDATA%`.
+never delete, move, or rewrite one. Each fresh client launch best-effort seeds
+`pipeline.cache` and `BrdfLut.cache` from
+`<RepositoryRoot>\Temp\AppData\<client game name>` (fallback
+`%APPDATA%\<client game name>`) into `<AppDataDirectory>\<client game name>`;
+wrapper-worktree setup pre-seeds `<worktree>\Temp\AppData\<client game name>`
+so per-run roots stay warm. Stopped-server AppData recipes
+([`replay.md`](replay.md)) use `<absolute app-data root>\<server game name>`,
+not `%APPDATA%`.
 
-Retain each role's launch result and its `pid` as worker step 21 states. `reset`
-is server-scoped and never clears the client's own persisted state, which the
-client writes under `<absolute app-data root>\<client game name>` (the project's
-own `launch.md` names that state and when it is written). A
-shared root can expose run two to the root's most recent orderly-exit snapshot
-(or no state for a fresh root), so shared roots cannot prove fresh client state
-and invalidate fresh before/after comparisons. A scenario that requires fresh
-client state must instead use a per-scenario directory that does not exist yet,
-for example `<absolute app-data root>\AppData-CameraComparison`, and record that
-the entire per-scenario root was absent before the launch block's `New-Item`
-created it. Scenarios that deliberately depend on persisted client or server
-state keep the shared `<absolute adopted worktree>\Temp\AppData` root above,
-which is also what the cold-cache note and the stopped-server recipe above
-assume.
+Retain each role's launch result and `pid` (worker step 21). `reset` is
+server-scoped and never clears client state under
+`<absolute app-data root>\<client game name>` (project `launch.md`). Fresh
+client state is the default via `AppData-$RunStamp` (enforced by
+`Invoke-HarnessLaunch.ps1`); persisted-state runs reuse the recorded
+`appDataRoot` (or `<absolute adopted worktree>\Temp\AppData`) with
+`-ReuseAppData`.
 
 After both generic deadline-limited `Wait-HarnessPing.ps1` readiness checks
 succeed (server port `27100`, then client port `27101`), restore the minimized

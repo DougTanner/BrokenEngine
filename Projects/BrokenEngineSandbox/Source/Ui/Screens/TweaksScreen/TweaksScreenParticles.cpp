@@ -1,5 +1,7 @@
 #include "Tweaks.h"
 
+#include "Ui/ExplosionWrappersBase.h"
+
 #include "Ui/ParticleWrappers.h"
 
 #if defined(BT_CLIENT)
@@ -82,6 +84,18 @@ void RenderParticlesSection(engine::TweaksScreen& rScreen)
 			rScreen.WrapperSlider("Fighter Explosion Particle Intensity Spread", gFighterExplosionParticleIntensitySpread, iSection, 1.0f);
 			rScreen.WrapperSlider("Fighter Explosion Particle Intensity Decay", gFighterExplosionParticleIntensityDecay, iSection, 1.0f);
 			rScreen.WrapperSlider("Fighter Explosion Particle Intensity Power", gFighterExplosionParticleIntensityPower, iSection, 1.0f);
+
+			ImGui::EndTabItem();
+		}
+
+		if (rScreen.BeginSubtab("Flipbook", iSection, 3))
+		{
+			rScreen.ChevronIndexSelector("Explosion Flipbook Texture Index", engine::gExplosionFlipbookTextureIndex, engine::TextureManager::kExplosionFlipbookNames);
+			rScreen.WrapperSlider("Explosion Flipbook Size", engine::gExplosionFlipbookSize, iSection, 1.0f);
+			rScreen.WrapperSlider("Explosion Flipbook Duration", engine::gExplosionFlipbookDuration, iSection, 1.0f);
+			rScreen.WrapperSlider("Explosion Flipbook Brightness", engine::gExplosionFlipbookBrightness, iSection, 1.0f);
+			rScreen.WrapperSlider("Explosion Flipbook Opacity", engine::gExplosionFlipbookOpacity, iSection, 1.0f);
+			rScreen.WrapperSlider("Explosion Flipbook Soft Fade", engine::gExplosionFlipbookSoftFade, iSection, 1.0f);
 
 			ImGui::EndTabItem();
 		}

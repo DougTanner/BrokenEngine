@@ -3,6 +3,7 @@
 #include "ModelPipeline.h"
 
 #include "File/PackChunks.h"
+#include "Ui/PbrWrappersBase.h"
 #include "PipelineDescriptorWriter.h"
 
 namespace engine
@@ -14,8 +15,8 @@ void ModelPipeline::Create(common::crc_t sceneCrc, const PipelineInfo& rPipeline
 
 	pipelineInfo.descriptorInfos.insert(pipelineInfo.descriptorInfos.end(),
 	{
-		{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .iExplicitBinding = shaders::kiModelBindingIrradiance, .textureCrc = TextureManager::kIrradianceCrc},
-		{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .iExplicitBinding = shaders::kiModelBindingPrefiltered, .textureCrc = TextureManager::kPrefilteredCrc},
+		{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .iExplicitBinding = shaders::kiModelBindingIrradiance, .textureCrc = TextureManager::kpIrradianceCubemapCrcs[gPbrIblIrradianceTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kPbrIblIrradiance},
+		{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .iExplicitBinding = shaders::kiModelBindingPrefiltered, .textureCrc = TextureManager::kpPrefilteredCubemapCrcs[gPbrIblPrefilteredTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kPbrIblPrefiltered},
 
 		// Generated at runtime, not packed, so it binds through pTexture rather than a texture CRC.
 		{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .iExplicitBinding = shaders::kiModelBindingBrdfLookupTable, .pTexture = &gpTextureManager->mTextureCache.mPhysicallyBasedRenderingBidirectionalReflectanceDistributionFunctionLookupTableTexture},

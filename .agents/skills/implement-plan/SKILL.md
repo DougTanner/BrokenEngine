@@ -47,7 +47,7 @@ otherwise), plus:
 Return the shared handoff form in
 [`../../references/subagent-handoff.md`](../../references/subagent-handoff.md)
 (`## Handoffs`), extended with the fields below; a field naming a plan or card
-check also gives its ID or 1-based position:
+check also gives its criterion ID:
 
 - `Affected-site triggers` — one row each: kind, symbol/pattern, and search
   scope; or `none found`.

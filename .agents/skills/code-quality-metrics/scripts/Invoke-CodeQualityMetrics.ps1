@@ -191,13 +191,12 @@ function Test-BootstrapEnvironment([string]$Environment, [string]$Key, [string]$
         if ($record.key -ne $Key -or $record.python -ne $PythonExecutable -or $record.lockSha256 -ne $LockSha -or
             -not (Test-Path -LiteralPath $venvPython -PathType Leaf) -or -not (Test-Path -LiteralPath $sg -PathType Leaf) -or
             $record.venvPythonSha256 -ne (Get-Sha256 $venvPython) -or $record.sgSha256 -ne (Get-Sha256 $sg)) { return $false }
-        $identityText = & $venvPython -c 'import json, os, subprocess, sys; sys.path.insert(0, sys.argv[1]); import scb_check, scb_check.pipeline; sg=os.path.join(os.path.dirname(sys.executable), "sg.exe"); run=subprocess.run([sg, "--version"], capture_output=True, text=True); print(json.dumps({"python":os.path.abspath(sys.executable),"prefix":os.path.abspath(sys.prefix),"module":os.path.abspath(scb_check.__file__),"sg":os.path.abspath(sg),"sgExitCode":run.returncode,"sgVersion":run.stdout.strip()}))' $Source
+        $identityText = & $venvPython -c 'import json, os, sys; sys.path.insert(0, sys.argv[1]); import scb_check, scb_check.analysis.clones, scb_check.tree_walking.dispatch, scb_check.tree_walking.semantic; print(json.dumps({"python":os.path.abspath(sys.executable),"prefix":os.path.abspath(sys.prefix),"module":os.path.abspath(scb_check.__file__)}))' $Source
         if ($LASTEXITCODE -ne 0) { return $false }
         $identity = $identityText | ConvertFrom-Json
         $expectedModuleRoot = [IO.Path]::GetFullPath((Join-Path $Source 'scb_check')) + [IO.Path]::DirectorySeparatorChar
         return $identity.python -eq [IO.Path]::GetFullPath($venvPython) -and $identity.prefix -eq [IO.Path]::GetFullPath($Environment) -and
-            $identity.module.StartsWith($expectedModuleRoot, [StringComparison]::OrdinalIgnoreCase) -and $identity.sg -eq [IO.Path]::GetFullPath($sg) -and
-            $identity.sgExitCode -eq 0 -and $identity.sgVersion -eq $record.sgVersion
+            $identity.module.StartsWith($expectedModuleRoot, [StringComparison]::OrdinalIgnoreCase)
     } catch { return $false }
 }
 function Test-MetricContractField([object]$Node, [string]$Name) {
@@ -308,10 +307,12 @@ function Get-Phase0Hint([object]$Report) {
     $all = { param($row) $true }
     $lines = { param($row) [double]$row.endLine - [double]$row.startLine + 1 }
     $extremeComplexity = Get-FunctionHintCategory $Report 'highComplexityFunctions' $targetPaths @('cc', 'mass') { param($row) [double]$row.cc -gt 30 } { param($row) [double]$row.mass }
+    $extremeCognitiveComplexity = Get-FunctionHintCategory $Report 'highComplexityFunctions' $targetPaths @('cog', 'cogMass') { param($row) [double]$row.cog -gt 30 } { param($row) [double]$row.cogMass }
     $longLowComplexity = Get-FunctionHintCategory $Report 'longLowComplexityFunctions' $targetPaths @() $all $lines
     $deepNesting = Get-FunctionHintCategory $Report 'deepNestingFunctions' $targetPaths @('depth') $all { param($row) [double]$row.depth }
     $sameNameForwarders = Get-FunctionHintCategory $Report 'sameNameForwarderFunctions' $targetPaths @() $all { param($row) 0.0 }
     $uncalled = Get-FunctionHintCategory $Report 'uncalledFunctions' $targetPaths @() $all $lines
+    $highParamCount = Get-FunctionHintCategory $Report 'highParamCountFunctions' $targetPaths @('paramCount') $all { param($row) [double]$row.paramCount }
 
     $skipRows = [Collections.Generic.List[object]]::new()
     $allSkips = @(Get-MetricContractField $Report 'current.skips')
@@ -325,17 +326,19 @@ function Get-Phase0Hint([object]$Report) {
         targetOutliers = $outliers
         cloneGroups = $cloneGroups
         extremeComplexityFunctions = $extremeComplexity
+        extremeCognitiveComplexityFunctions = $extremeCognitiveComplexity
         longLowComplexityFunctions = $longLowComplexity
         deepNestingFunctions = $deepNesting
         sameNameForwarderFunctions = $sameNameForwarders
         uncalledFunctions = $uncalled
+        highParamCountFunctions = $highParamCount
         skips = $skips
     }
 }
 function New-CodeQualityDigest([object]$Report, [string]$ReportMode, [bool]$IncludeHints) {
     # The digest only selects, orders, and counts fields the report already contains.
     $digest = [ordered]@{
-        schemaVersion = 'broken-engine-code-quality-evidence/v5'
+        schemaVersion = 'broken-engine-code-quality-evidence/v6'
         profile = Get-MetricContractField $Report 'profile'
         targetSelection = Get-MetricContractField $Report 'targetSelection'
         coverage = $null
@@ -450,7 +453,7 @@ try {
         $pendingText = ($identity | ConvertTo-Json -Compress -Depth 16) + "`n"
     }
     else {
-        $request = [ordered]@{ mode = $Mode; repositoryRoot = $repository; captureRoot = $environment; analyzerSource = Get-CanonicalPath $sourceStage.Source; tool = [ordered]@{ adapterVersion = '8'; lockSha256 = $lockSha; python = [ordered]@{ implementation = $probe.implementation; version = $probe.version; architecture = $probe.arch; executableSha256 = $pythonSha }; disableSg = $true } }
+        $request = [ordered]@{ mode = $Mode; repositoryRoot = $repository; captureRoot = $environment; analyzerSource = Get-CanonicalPath $sourceStage.Source; tool = [ordered]@{ adapterVersion = '10'; lockSha256 = $lockSha; python = [ordered]@{ implementation = $probe.implementation; version = $probe.version; architecture = $probe.arch; executableSha256 = $pythonSha }; disableSg = $true } }
         if ($Mode -eq 'Snapshot') { $request.target = $Target; $request.scope = $Scope; if ($Commit) { $request.commit = $Commit } } else {
             Import-Module (Join-Path $PSScriptRoot '..\..\..\scripts\AgentScriptCommon.psm1') -Force
             $request.targets = [IO.Path]::GetFullPath($Targets)

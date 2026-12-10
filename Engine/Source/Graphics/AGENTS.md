@@ -37,17 +37,17 @@ contracts, while Objects (`Objects/AGENTS.md`) own individual RAII handles.
   mutate the policy concurrently with command-buffer recording.
 - Each frame waits only its own framebuffer fence, then the residency step
   (`Graphics::UpdateFrameResidency`) pre-scans descriptor churn. When island
-  eviction, lazy adoption, or restoration is
-  pending, or that framebuffer has unapplied descriptor publications, it opens
-  the bindless write epoch (a time window in which bindless descriptor writes
-  are safe) for that framebuffer alone, performs those mutations, ends the
-  acquire command buffer, and publishes into that framebuffer's sets; a
-  completion that races the scan waits for the next frame. Descriptor writes
-  reach only framebuffers whose fence has signaled; only drained contexts (the
-  texture waits, and `Graphics::Create` over a surviving texture manager) write
-  every framebuffer's sets. Every frame the residency step also publishes to,
-  and marks waited, each other framebuffer whose fence already reads signaled,
-  without blocking.
+  eviction, lazy adoption, restoration, a Set 1 texture-picker change, or a
+  pending point-light blur is present, or that framebuffer has unapplied
+  descriptor publications, it opens the bindless write epoch (a time window in
+  which bindless descriptor writes are safe) for that framebuffer alone,
+  performs those mutations, ends the acquire command buffer, and publishes into
+  that framebuffer's sets; a completion that races the scan waits for the next
+  frame. Descriptor writes reach only framebuffers whose fence has signaled;
+  only drained contexts (the texture waits, and `Graphics::Create` over a
+  surviving texture manager) write every framebuffer's sets. Every frame the
+  residency step also publishes to, and marks waited, each other framebuffer
+  whose fence already reads signaled, without blocking.
 - Staging buffers, evicted images, and evicted mesh ranges that recorded work or
   descriptors may still use are retired, not destroyed. Every frame, outside the
   churn gate, each waited framebuffer leaves every retirement entry, and after

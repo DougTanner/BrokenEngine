@@ -649,11 +649,13 @@ def _mask_namespace_declaration(source: bytes, kinds: bytearray, result: bytearr
         return
     if any(kinds[index] == 0 and source[index] not in _HORIZONTAL + b"\r\n" for index in range(semicolon + 1, line_end)):
         return
+    if not _namespace_scope_at(source, kinds, declaration):
+        return
     _mask_non_newlines(result, declaration, semicolon + 1)
 
 
-def normalize_cpp_bytes(source: bytes) -> bytes:
-    """Mask locked-parser gaps while preserving raw source coordinates exactly."""
+def normalize_cpp_bytes_with_kinds(source: bytes) -> tuple[bytes, bytearray]:
+    """Mask locked-parser gaps while preserving raw source coordinates and returning raw lex kinds."""
     kinds = _lex_kinds(source)
     result = bytearray(source)
     _mask_bt_engine_inactive_payload(source, kinds, result)
@@ -663,7 +665,7 @@ def normalize_cpp_bytes(source: bytes) -> bytes:
         end, _ = _line_end(source, line_start)
         logical_end = _logical_end(source, line_start)
         first = _next_code_token(source, kinds, line_start, logical_end)
-        if first is not None and _namespace_scope_at(source, kinds, first[1]):
+        if first is not None and first[0] in (b"template", b"extern"):
             _mask_namespace_declaration(source, kinds, result, first[1], first[0])
         line_start = end + 1
 
@@ -706,7 +708,12 @@ def normalize_cpp_bytes(source: bytes) -> bytes:
     _mask_typename_brace_arguments(source, kinds, result)
     _mask_member_pointer_template_arguments(source, kinds, result)
     _mask_macro_scope_members(source, kinds, result)
-    return bytes(result)
+    return bytes(result), kinds
+
+
+def normalize_cpp_bytes(source: bytes) -> bytes:
+    """Mask locked-parser gaps while preserving raw source coordinates exactly."""
+    return normalize_cpp_bytes_with_kinds(source)[0]
 
 
 if __name__ == "__main__":

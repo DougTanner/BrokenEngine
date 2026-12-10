@@ -461,8 +461,7 @@ void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAng
 	rGlobalLayout.water.f2TerrainElevationInverseTexelMetersSquared.y = 1.0f / (fElevationTexelY * fElevationTexelY);
 	rGlobalLayout.water.fWaterBeachJitterAmplitude = beachBounds.fJitterAmplitude;
 	rGlobalLayout.water.fWaterBeachJitterMaxWavenumber = beachBounds.fJitterMaxWavenumber;
-	float fBeachWaveAmplitude = gWaterBeachWaveAmplitude.mfCurrent;
-	rGlobalLayout.water.fWaterBeachWaveAmplitude = fBeachWaveAmplitude;
+	rGlobalLayout.water.fWaterBeachWaveAmplitude = gWaterBeachWaveAmplitude.mfCurrent;
 	float fOffshoreEnd = gWaterBeachOffshoreFadeEnd.mfCurrent;
 	float fOffshoreRange = std::max(fOffshoreEnd - gWaterBeachOffshoreFadeStart.mfCurrent, kfBeachOffshoreFadeMinimumWidthMeters);
 	rGlobalLayout.water.fWaterBeachOffshoreFadeEnd = fOffshoreEnd;
@@ -481,7 +480,14 @@ void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAng
 	rGlobalLayout.water.f2WaterBeachBorderSlidePerUv.y = fBorderSlideSlope * fVisibleHeight;
 	rGlobalLayout.water.fWaterBeachCrestSharpness = gWaterBeachCrestSharpness.mfCurrent;
 	rGlobalLayout.water.fWaterBeachBreakerOffshoreEndInverse = 1.0f / gWaterBeachBreakerOffshoreEnd.mfCurrent;
-	rGlobalLayout.water.fWaterBeachSurfFoamEmissionPerAmplitude = fBeachWaveAmplitude > 0.0f ? gWaterBeachSurfFoamEmission.mfCurrent / fBeachWaveAmplitude : 0.0f;
+	rGlobalLayout.water.fWaterBeachSurfFoamEmission = gWaterBeachSurfFoamEmission.mfCurrent;
+	float fSwashRunupHeight = gWaterBeachSwashRunupHeight.mfCurrent;
+	rGlobalLayout.water.fWaterBeachSwashRunupHeight = fSwashRunupHeight;
+	rGlobalLayout.water.fWaterBeachSwashWetnessMarginInverse = 1.0f / std::max(0.15f * fSwashRunupHeight, 0.05f);
+	rGlobalLayout.water.fWaterBeachSwashSheetThickness = gWaterBeachSwashSheetThickness.mfCurrent;
+	float fSwashMaxInland = gWaterBeachSwashMaxInland.mfCurrent;
+	rGlobalLayout.water.fWaterBeachSwashMaxInland = fSwashMaxInland;
+	rGlobalLayout.water.fWaterBeachSwashMaxInlandInverse = 1.0f / fSwashMaxInland;
 
 	PopulateWaterFoam(rGlobalLayout, elapsedTime);
 	PopulateWaterReducedUv(rGlobalLayout, elapsedTime);

@@ -19,18 +19,17 @@ visible-light quad (unblurred).
   (`Render.h`) is true; when it is false, deposit buffer resizing and emission
   are skipped and the deposit indirect count is zero, while visible-light draws
   keep their full rendered count.
-- Orientation and per-side expansion: the visible quad uses raw corners, and
-  `AreaLightsType::expandSides` (`AreaLightExpandSides`, `AreaLights.h` owns
-  its default) controls which horizontal edges the lighting deposit may expand
+- Orientation and deposit expansion: the visible quad uses raw corners, and
+  `AreaLightsType::bExpandLength` (`AreaLights.h` owns its default) selects
+  4-direction expansion (`true`) or 2-direction width-only expansion (`false`)
   under `fLightingSize`, `gAreaLightAreaMultiplier`, and
-  `gAreaLightForcedSquare` while keeping disabled sides locked and preserving
-  corner Z/W before `ProjectToBaseHeight`. `AreaLightsInterpolate::Render`
+  `gAreaLightForcedSquare` while preserving corner Z/W before
+  `ProjectToBaseHeight`. `AreaLightsInterpolate::Render`
   (`AreaLightsRender.cpp`) owns the expansion and squaring math. Deposit
-  intensity divides by `gAreaLightAreaMultiplier` only when an expansion side
-  is enabled, and stays unchanged under `gAreaLightForcedSquare`. Deposit
-  corners project individually through `ProjectToBaseHeight`, so differing
-  corner heights or terrain elevations can make the projected footprint
-  nonsquare.
+  intensity divides by `gAreaLightAreaMultiplier` and stays unchanged under
+  `gAreaLightForcedSquare`. Deposit corners project individually through
+  `ProjectToBaseHeight`, so differing corner heights or terrain elevations can
+  make the projected footprint nonsquare.
 - Per-type render-time overrides: visible intensity, lighting size, and lighting
   intensity each read an optional `Wrapper*` on the type (live UI tuning)
   falling back to the baked value; the per-light multiplier scales both

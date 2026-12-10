@@ -32,6 +32,8 @@ param(
 	[switch] $CrossMachine,
 	# Keep the launch shell open until the started role exits (for kill-on-close Job Object hosts).
 	[switch] $KeepAlive,
+	# Allow launching into an existing <AppDataDirectory>\<GameName> directory (relaunch or persisted-state scenarios).
+	[switch] $ReuseAppData,
 	# Optional fully qualified path where the completion JSON is written atomically before any wait.
 	[string] $ReceiptPath = ''
 )
@@ -241,6 +243,14 @@ try {
 		}
 	}
 
+	$roleAppData = Join-Path $appDataRoot $GameName
+	$roleAppDataExists = Test-Path -LiteralPath $roleAppData
+	if ($roleAppDataExists -and -not $ReuseAppData) {
+		Complete-HarnessLaunch 1 'error' 'launch.appdata-exists' ("App-data directory '$roleAppData' already exists; " +
+			"use a fresh -AppDataDirectory or pass -ReuseAppData for deliberate relaunch or persisted-state runs.")
+	}
+	[IO.Directory]::CreateDirectory($appDataRoot) | Out-Null
+
 	$executable = Join-Path $launch.OutputDirectory $(if ($Role -ceq 'server') { $launch.ServerExe } else { $launch.ClientExe })
 	# Start-Process joins ArgumentList items. An app-data filesystem root retains its trailing
 	# backslash after canonicalization, so double it before the closing quote.
@@ -252,6 +262,30 @@ try {
 	if (-not $CrossMachine) { $gameArguments += '--loopback-only' }
 	if ($Role -cne 'server' -and -not $NativeResolution) { $gameArguments += @('--windowed', '1600x900') }
 	if ($RenderDoc) { $gameArguments += '--renderdoc' }
+	if ($Role -cne 'server' -and -not $roleAppDataExists) {
+		try {
+			$cacheSources = @()
+			foreach ($cacheName in @('pipeline.cache', 'BrdfLut.cache')) {
+				$worktreeCache = Join-Path $root "Temp\AppData\$GameName\$cacheName"
+				if (Test-Path -LiteralPath $worktreeCache -PathType Leaf) {
+					$cacheSources += $worktreeCache
+				}
+				elseif (-not [string]::IsNullOrWhiteSpace($env:APPDATA)) {
+					$userCache = Join-Path $env:APPDATA "$GameName\$cacheName"
+					if (Test-Path -LiteralPath $userCache -PathType Leaf) { $cacheSources += $userCache }
+				}
+			}
+			if ($cacheSources.Count -ne 0) {
+				New-Item -ItemType Directory -Path $roleAppData -Force | Out-Null
+				foreach ($cacheSource in $cacheSources) {
+					Copy-Item -LiteralPath $cacheSource -Destination $roleAppData -Force
+				}
+			}
+		}
+		catch {
+			# Best-effort speedup only; keep stdout clean for the single JSON object.
+		}
+	}
 	try {
 		$process = Start-Process -FilePath $executable -ArgumentList $gameArguments -WorkingDirectory $appDataRoot -WindowStyle Hidden -PassThru -ErrorAction Stop
 	}

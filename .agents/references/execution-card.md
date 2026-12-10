@@ -19,16 +19,19 @@ later Plan depends on it, that it is a prerequisite for that Plan>
 - Tier trigger: <trigger or none>
 - Interfaces and invariants: <contracts, including each behavior the plan's
   design promises to keep, in full or outside a named case>
-- Acceptance checks: <check and expected observation; rules below>
+- Acceptance checks: <non-numeric criterion ID (e.g. AC-1): setup/inputs,
+  action, observation, expected result; rules below>
 ```
 
 Acceptance checks rules:
 
-- A check comparing against the session baseline — by a read at it (a baseline
-  read), a diff from it, or a script `-Baseline` argument — names it as the
-  `Baseline` field of the brief that runs the check
-  (`.agents/references/subagent-reporting.md` `## Task brief`), never as a
-  literal commit.
+- Open every check with a non-numeric criterion ID (e.g. `AC-1` or `Check 1`,
+  never a bare integer) and give four parts: setup (with exact reproducing
+  inputs or fixture path), action, observation, and expected result.
+- A check comparing against the session baseline (baseline read, diff, or
+  `-Baseline` argument) names the brief's `Baseline` field
+  (`.agents/references/subagent-reporting.md` `## Task brief`), never a literal
+  commit.
 - A criterion for new or fixed behavior names a check the unedited tree could
   not pass. A bug-fix criterion (one stating a defect no longer occurs) also
   names its pre-change red run: an `/external-diagnose-bug` `Reproducing signal`
@@ -38,9 +41,10 @@ Acceptance checks rules:
   or, for a defect in the instruction prose `/progressive-disclosure-review`
   reviews, a baseline read that shows the defect unambiguously, citing the
   defective rule by path and line and the case it mishandles.
-- A criterion compared against the unedited tree, such as a result that must
-  stay unchanged, names that pre-change baseline run, which for that
-  instruction prose may be a baseline read.
+- A criterion compared against the unedited tree (such as an unchanged result)
+  names that pre-change baseline run (a baseline read for that instruction
+  prose) and records its exact reproducing inputs (or fixture path) alongside
+  the baseline observation.
 - Mark each red run on a build of the unedited tree and each pre-change
   baseline run other than a baseline read with `before the first edit` — the
   literal text the Change Workflow Plan review and Implement and propagate
@@ -61,18 +65,16 @@ Acceptance checks rules:
   fail. Settle it by a code read of the general fix when the agent settling it
   is confident the change is correct because it is small and self-contained,
   and otherwise by a run.
-- A criterion for a performance gain the change exists to make covers one
-  independent optimization and states that the optimization is reverted when
-  the criterion fails. When `query_profile` measures the gain, it also names
-  its baseline cohorts and expects a gap outside the cohort-to-cohort range the
-  `query_profile` caveat in
+- A performance-gain criterion covers one independent optimization, states it
+  is reverted on failure, and cites
   `.agents/skills/agent-harness/references/command-reference.md`
-  `## Durable caveats` defines.
-- An `/agent-harness` check names a command that reaches the path its criterion
-  observes, from that command reference or from a command reference the
-  selected project's `Projects/<Project>/Documents/AgentHarness.md` routes.
-  When none does, the check is instead the code reading the Change Workflow Run
-  targeted pre-review checks step in `.agents/references/change-workflow.md`
-  prescribes for a path nothing reaches today.
+  `## Durable caveats` for timing rules and `/agent-harness` `## Inputs` for
+  build configurations.
+- An `/agent-harness` check selects its build configuration per
+  `.agents/skills/agent-harness/SKILL.md` `## Inputs` and names a reaching
+  command from that command reference or the project's
+  `Projects/<Project>/Documents/AgentHarness.md`. When none reaches the path,
+  use the code reading `.agents/references/change-workflow.md` (Run targeted
+  pre-review checks) prescribes.
 - Visual/rendering criteria use `.agents/references/visual-verification.md`
   without an `/agent-harness` command or pre-edit red harness run.

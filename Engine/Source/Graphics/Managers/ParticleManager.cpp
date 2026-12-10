@@ -39,11 +39,34 @@ void ParticleManager::Spawn(shaders::ParticlesSpawnLayout& rParticlesSpawnLayout
 	++rParticlesSpawnLayout.iCount;
 }
 
+void ParticleManager::SpawnFlipbook(const shaders::FlipbookParticleLayout& rLayout)
+{
+	// Cull before locking: this check uses the layout and immutable camera rect, so culled spawns do not take mSpawnMutex during
+	// parallel dispatch.
+	if (rLayout.f4Position.x < engine::gpCamera->mf4RenderVisibleArea.x || rLayout.f4Position.x > engine::gpCamera->mf4RenderVisibleArea.z || rLayout.f4Position.y > engine::gpCamera->mf4RenderVisibleArea.y || rLayout.f4Position.y < engine::gpCamera->mf4RenderVisibleArea.w)
+	{
+		return;
+	}
+
+	std::lock_guard<std::mutex> lock(gpParticleManager->mSpawnMutex);
+
+	shaders::FlipbookParticlesSpawnLayout& rFlipbookParticlesSpawnLayout = gpParticleManager->mFlipbookParticlesSpawnLayout;
+	if (rFlipbookParticlesSpawnLayout.iCount == shaders::kiMaxFlipbookParticlesSpawn)
+	{
+		DEBUG_BREAK();
+		return;
+	}
+
+	rFlipbookParticlesSpawnLayout.pParticles[rFlipbookParticlesSpawnLayout.iCount] = rLayout;
+	++rFlipbookParticlesSpawnLayout.iCount;
+}
+
 void ParticleManager::RenderGlobal(int64_t iCommandBuffer)
 {
 	shaders::GlobalLayout& rGlobalLayout = *reinterpret_cast<shaders::GlobalLayout*>(&gpBufferManager->mGlobalLayoutUniformBuffers.at(iCommandBuffer).mpMappedMemory[0]);
 	shaders::ParticlesSpawnLayout& rLongParticlesSpawnLayout = *reinterpret_cast<shaders::ParticlesSpawnLayout*>(&gpBufferManager->mLongParticlesSpawnStorageBuffers.at(iCommandBuffer).mpMappedMemory[0]);
 	shaders::ParticlesSpawnLayout& rSquareParticlesSpawnLayout = *reinterpret_cast<shaders::ParticlesSpawnLayout*>(&gpBufferManager->mSquareParticlesSpawnStorageBuffers.at(iCommandBuffer).mpMappedMemory[0]);
+	shaders::FlipbookParticlesSpawnLayout& rFlipbookParticlesSpawnLayout = *reinterpret_cast<shaders::FlipbookParticlesSpawnLayout*>(&gpBufferManager->mFlipbookParticlesSpawnStorageBuffers.at(iCommandBuffer).mpMappedMemory[0]);
 
 	float fStretchVelocityStart = 1.0f;
 	float fStretchVelocityEnd = 10.0f;
@@ -60,6 +83,10 @@ void ParticleManager::RenderGlobal(int64_t iCommandBuffer)
 	std::memcpy(&rSquareParticlesSpawnLayout.pParticles[0], &mSquareParticlesSpawnLayout.pParticles[0], rSquareParticlesSpawnLayout.iCount * sizeof(shaders::ParticleLayout));
 	mSquareParticlesSpawnLayout.iCount = 0;
 
+	rFlipbookParticlesSpawnLayout.iCount = mFlipbookParticlesSpawnLayout.iCount;
+	std::copy(std::begin(mFlipbookParticlesSpawnLayout.pParticles), std::begin(mFlipbookParticlesSpawnLayout.pParticles) + rFlipbookParticlesSpawnLayout.iCount, std::begin(rFlipbookParticlesSpawnLayout.pParticles));
+	mFlipbookParticlesSpawnLayout.iCount = 0;
+
 	// Live particles and this iteration's staged spawns are in the previous camera cell's frame; a camera cell change
 	// shifts them in the update pass. Written every call because each command buffer has its own global uniform.
 	static RetainedAreaBasis sRetainedAreaBasis {};
@@ -69,6 +96,7 @@ void ParticleManager::RenderGlobal(int64_t iCommandBuffer)
 
 	rLongParticlesSpawnLayout.iReset = mbReset ? 1 : 0;
 	rSquareParticlesSpawnLayout.iReset = mbReset ? 1 : 0;
+	rFlipbookParticlesSpawnLayout.iReset = mbReset ? 1 : 0;
 	mbReset = false;
 }
 
@@ -76,6 +104,7 @@ void ParticleManager::DiscardStagedSpawns()
 {
 	mLongParticlesSpawnLayout.iCount = 0;
 	mSquareParticlesSpawnLayout.iCount = 0;
+	mFlipbookParticlesSpawnLayout.iCount = 0;
 }
 
 } // namespace engine

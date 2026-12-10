@@ -1,6 +1,7 @@
 #include "PublishedIslandBake.h"
 
 #include "BakeIslandIntermediatesInternal.h"
+#include "BeachPass.h"
 #include "FileManager.h"
 #include "GaeaArchetype.h"
 
@@ -20,10 +21,11 @@ static nlohmann::json PublicationIdentity(const IslandBakeContext& rContext, con
 {
 	nlohmann::json identity;
 	identity["magic"] = "BrokenEngineIslandBake";
-	identity["version"] = 2;
+	identity["version"] = 3;
 	identity["bakeVersion"] = iBakeVersion;
 	identity["splitVersion"] = iSplitVersion;
 	identity["textureVersion"] = ExportIsland::kiTextureVersion;
+	identity["beachPass"] = GetBeachPassFingerprint();
 	identity["island"] = gpFileManager->mpInputFingerprintCache->Get(rContext.rIslandJsonFile, InputFingerprintMode::kTextCrLf);
 	identity["archetype"] = GetArchetypeIdentity(rContext.rArchetypeFile, rContext.rDimensions, rContext.iSeed, rContext.optionalMeshResolution, rRoute.iGaeaChoice);
 	identity["route"] = rRoute.pcLabel;

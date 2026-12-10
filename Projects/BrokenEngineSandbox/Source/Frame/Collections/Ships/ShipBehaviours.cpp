@@ -73,7 +73,7 @@ XMVECTOR XM_CALLCONV RotateByHeading(FXMVECTOR vecHeadingDirection, FXMVECTOR ve
 	float fSin = XMVectorGetY(vecHeadingDirection);
 	float fX = XMVectorGetX(vecOffset);
 	float fY = XMVectorGetY(vecOffset);
-	return XMVectorSet((fCos * fX - fSin * fY) + XMVectorGetX(vecBase), (fSin * fX + fCos * fY) + XMVectorGetY(vecBase), 0.0f, 0.0f);
+	return XMVectorSet((fCos * fX - fSin * fY) + XMVectorGetX(vecBase), (fSin * fX + fCos * fY) + XMVectorGetY(vecBase), 0.0f, 1.0f);
 }
 
 void CountdownPendingOrders(int64_t& riPendingFleetWantedCoordinateTicks)
@@ -132,23 +132,11 @@ static void PoseInflatedBox(const engine::CollisionHitbox& rShapeHitbox, float f
 	common::BuildWorldHull(pf2InflatedBox, f2Position, fCos, fSin, outputVertices);
 }
 
-NavRectangleBoard::NavRectangleBoard(const Frame& rPreviousFrame, ShipType eSelfType)
-: miRectangleCount(eSelfType == ShipType::kFighter ? 0 : CountNavRectangles(rPreviousFrame))
-, mRectangles(common::gpThreadLocal->mWorkbuffer.PushBuffer<BoardRectangle*>(miRectangleCount * static_cast<int64_t>(sizeof(BoardRectangle))))
-, mPicked(common::gpThreadLocal->mWorkbuffer.PushBuffer<engine::NavRectangle*>(miRectangleCount * static_cast<int64_t>(sizeof(engine::NavRectangle))))
+static void PopulateNavRectangles(const Frame& rPreviousFrame, float fClearance, std::optional<float> optionalSelfRadius, NavRectangleBoard::BoardRectangle* pRectangles)
 {
-	if (miRectangleCount == 0)
-	{
-		return;
-	}
-
 	engine::ScopedCpuProfile scopedCpuProfile(kCpuTimerPostRenderUpdateNavigationRectangles);
 
-	float fClearance = NavigationClearanceMeters(ShipTypeClearanceTier(eSelfType));
 	float fCornerClearance = fClearance + kfNavRectangleCornerMargin;
-	// One board serves both of the type's controllers, and Select takes no controller.
-	const std::array<ShipHitboxShape, kiShipControllerCount>& rSelfShapes = gShipHitboxShapes[std::to_underlying(eSelfType)];
-	float fSelfRadius = std::max(rSelfShapes[0].fRadius, rSelfShapes[1].fRadius);
 
 	int64_t iRectangle = 0;
 	ForEachShipType(rPreviousFrame, [&](ShipType eType, const auto& rInterpolate, const auto& rPostRender)
@@ -167,7 +155,7 @@ NavRectangleBoard::NavRectangleBoard(const Frame& rPreviousFrame, ShipType eSelf
 			float fCos = XMVectorGetX(vecDirection);
 			float fSin = XMVectorGetY(vecDirection);
 
-			BoardRectangle& rRectangle = mRectangles.mpData[iRectangle++];
+			NavRectangleBoard::BoardRectangle& rRectangle = pRectangles[iRectangle++];
 			PoseInflatedBox(rShape.hitbox, fClearance, f2Position, fCos, fSin, rRectangle.rectangle.pf2Box);
 			PoseInflatedBox(rShape.hitbox, fCornerClearance, f2Position, fCos, fSin, rRectangle.rectangle.pf2Corners);
 			// The inflated box's half extents are each at most the ship's radius plus the corner clearance, so the penalty is
@@ -180,9 +168,39 @@ NavRectangleBoard::NavRectangleBoard(const Frame& rPreviousFrame, ShipType eSelf
 			float fDiagonalY = f2OppositeCorner.y - f2Corner.y;
 			rRectangle.f2Center = {f2Corner.x + 0.5f * fDiagonalX, f2Corner.y + 0.5f * fDiagonalY};
 			rRectangle.fHalfDiagonal = 0.5f * std::sqrt(fDiagonalX * fDiagonalX + fDiagonalY * fDiagonalY);
-			rRectangle.fReach = kfNavRectangleReachScale * (fSelfRadius + rShape.fRadius);
+			rRectangle.fReach = optionalSelfRadius ? kfNavRectangleReachScale * (*optionalSelfRadius + rShape.fRadius) : std::numeric_limits<float>::max();
 		}
 	});
+}
+
+NavRectangleBoard::NavRectangleBoard(const Frame& rPreviousFrame, ShipType eSelfType)
+: miRectangleCount(eSelfType == ShipType::kFighter ? 0 : CountNavRectangles(rPreviousFrame))
+, mRectangles(common::gpThreadLocal->mWorkbuffer.PushBuffer<BoardRectangle*>(miRectangleCount * static_cast<int64_t>(sizeof(BoardRectangle))))
+, mPicked(common::gpThreadLocal->mWorkbuffer.PushBuffer<engine::NavRectangle*>(miRectangleCount * static_cast<int64_t>(sizeof(engine::NavRectangle))))
+{
+	if (miRectangleCount == 0)
+	{
+		return;
+	}
+
+	float fClearance = NavigationClearanceMeters(ShipTypeClearanceTier(eSelfType));
+	// One board serves both of the type's controllers, and Select takes no controller.
+	const std::array<ShipHitboxShape, kiShipControllerCount>& rSelfShapes = gShipHitboxShapes[std::to_underlying(eSelfType)];
+	float fSelfRadius = std::max(rSelfShapes[0].fRadius, rSelfShapes[1].fRadius);
+	PopulateNavRectangles(rPreviousFrame, fClearance, fSelfRadius, mRectangles.mpData);
+}
+
+NavRectangleBoard::NavRectangleBoard(const Frame& rPreviousFrame, float fClearance)
+: miRectangleCount(CountNavRectangles(rPreviousFrame))
+, mRectangles(common::gpThreadLocal->mWorkbuffer.PushBuffer<BoardRectangle*>(miRectangleCount * static_cast<int64_t>(sizeof(BoardRectangle))))
+, mPicked(common::gpThreadLocal->mWorkbuffer.PushBuffer<engine::NavRectangle*>(miRectangleCount * static_cast<int64_t>(sizeof(engine::NavRectangle))))
+{
+	if (miRectangleCount == 0)
+	{
+		return;
+	}
+
+	PopulateNavRectangles(rPreviousFrame, fClearance, std::nullopt, mRectangles.mpData);
 }
 
 std::span<const engine::NavRectangle> XM_CALLCONV NavRectangleBoard::Select(FXMVECTOR vecPosition, FXMVECTOR vecDestination)

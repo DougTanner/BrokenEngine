@@ -18,6 +18,7 @@ inline Wrapper gLightingDepositTextureMultiplier(0.519261f, 0.1f, 1.0f);
 inline Wrapper gLightingDepositCompress(3.296752f, 0.0f, 16.0f);
 inline Wrapper gAreaLightAreaMultiplier(1.0f, 0.5f, 4.0f);
 inline Wrapper gAreaLightForcedSquare(0.021277f, 0.0f, 1.0f);
+inline Wrapper gExplosionLightTexture(0i64, TextureIndices(TextureManager::kiExplosionLightCount));
 
 // Write - Spread
 inline Wrapper gSpreadPassCount(62.0f, 1.0f, static_cast<float>(shaders::kiMaxSpreadPasses), 1.0f); // min >= 1.0f load-bearing: keeps std::pow(fPassCount, -gCombineExposurePassScale.mfCurrent) base positive and the 1/fPassCount pass scaling finite (LightingUniforms.cpp). Step 1.0f load-bearing: RenderTargetTextures::CreateLightingTextures() reads the integral count at allocation, and CommandBufferRecordMain.cpp, LightingUniforms.cpp, and LightCombine.comp consume the created container size.
@@ -110,6 +111,10 @@ inline Wrapper gLightingWaterReflectedDistortion(11.966606f, 0.0f, 80.0f);
 inline Wrapper gLightingWaterReflectedFalloffStart(0.0f, 0.0f, 100.0f);
 inline Wrapper gLightingWaterReflectedFalloffPower(0.896397f, 0.1f, 1.0f);
 inline Wrapper gLightingWaterReflectedFresnel(0.0f, 0.0f, 1.0f);
+
+// Non-null isolates a single effect in the visible or lighting deposit renderers without mutating wrapper values.
+inline const Wrapper* gpIsolatedVisibleEffect = nullptr;
+inline const Wrapper* gpIsolatedLightingDeposit = nullptr;
 
 } // namespace engine
 

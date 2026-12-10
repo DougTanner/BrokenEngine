@@ -20,6 +20,65 @@ static int64_t ComputeUncompressedTextureSize(VkFormat vkFormat, int64_t iWidth,
 	return common::ComputeImageByteSize(vkFormat, iWidth, iHeight, iMipLevels, 1, 1);
 }
 
+static std::optional<std::pair<int64_t, int64_t>> ParseArrayTag(std::wstring_view filename, const std::filesystem::path& rInputPath)
+{
+	size_t uiStart = filename.find(L"[A");
+	if (uiStart == std::wstring_view::npos)
+	{
+		return std::nullopt;
+	}
+	if (filename.find(L"[A", uiStart + 2) != std::wstring_view::npos)
+	{
+		throw std::runtime_error(std::format("Array texture \"{}\" declares multiple [A<cols>x<rows>] tags.", rInputPath.string()));
+	}
+
+	size_t uiEnd = filename.find(L']', uiStart + 2);
+	if (uiEnd == std::wstring_view::npos)
+	{
+		throw std::runtime_error(std::format("Array texture \"{}\" has an unterminated [A<cols>x<rows>] tag.", rInputPath.string()));
+	}
+
+	std::wstring_view body = filename.substr(uiStart + 2, uiEnd - (uiStart + 2));
+	size_t uiSeparator = body.find(L'x');
+	if (uiSeparator == std::wstring_view::npos)
+	{
+		throw std::runtime_error(std::format("Array texture \"{}\" has an invalid [A<cols>x<rows>] tag.", rInputPath.string()));
+	}
+
+	static constexpr int64_t kiMaxGridDimension = 16'384;
+	auto ParseGridDimension = [&](std::wstring_view text) -> int64_t
+	{
+		if (text.empty())
+		{
+			throw std::runtime_error(std::format("Array texture \"{}\" has an empty dimension in [A<cols>x<rows>].", rInputPath.string()));
+		}
+
+		int64_t iValue = 0;
+		for (wchar_t cDigit : text)
+		{
+			if (cDigit < L'0' || cDigit > L'9')
+			{
+				throw std::runtime_error(std::format("Array texture \"{}\" has a non-numeric dimension in [A<cols>x<rows>].", rInputPath.string()));
+			}
+			iValue = iValue * 10 + (cDigit - L'0');
+			if (iValue > kiMaxGridDimension)
+			{
+				throw std::runtime_error(std::format("Array texture \"{}\" exceeds the maximum {} grid dimension in [A<cols>x<rows>].", rInputPath.string(), kiMaxGridDimension));
+			}
+		}
+		return iValue;
+	};
+
+	int64_t iColumns = ParseGridDimension(body.substr(0, uiSeparator));
+	int64_t iRows = ParseGridDimension(body.substr(uiSeparator + 1));
+	if (iColumns <= 0 || iRows <= 0 || iColumns * iRows <= 1)
+	{
+		throw std::runtime_error(std::format("Array texture \"{}\" declares invalid {}x{} grid dimensions (expected positive dimensions with at least 2 layers).", rInputPath.string(), iColumns, iRows));
+	}
+
+	return std::pair<int64_t, int64_t>(iColumns, iRows);
+}
+
 void ExportTexture::Export()
 {
 	std::string inputExtension = mInputPath.extension().string();
@@ -71,6 +130,17 @@ void ExportTexture::Export()
 		vkFormat = VK_FORMAT_BC7_UNORM_BLOCK;
 	}
 
+	std::optional<std::pair<int64_t, int64_t>> optionalArrayGrid = ParseArrayTag(filename, mInputPath);
+	if (optionalArrayGrid.has_value())
+	{
+		if (extension == L".ktx" || bRawTexture || (mChunkFlags & common::ChunkFlags::kCubemap))
+		{
+			throw std::runtime_error(std::format("Texture \"{}\" combines [A<cols>x<rows>] with an incompatible .ktx, raw-intermediate, or [C] cubemap input.", mInputPath.string()));
+		}
+		ProcessArrayTexture(vkFormat, optionalArrayGrid->first, optionalArrayGrid->second);
+		return;
+	}
+
 	// Dispatch order is load-bearing: .ktx and raw passthrough win over the cubemap flag, so a
 	// [C]-tagged raw intermediate (e.g. the IBL .R16G16B16A16_SFLOAT outputs) stays on the raw path.
 	if (extension == L".ktx")
@@ -109,6 +179,7 @@ void ExportTexture::ProcessKtxCubemap()
 	pHeader->textureHeader.iTextureHeight = textureCube[0].extent().y;
 	pHeader->textureHeader.iMipLevels = textureCube.levels();
 	pHeader->textureHeader.vkFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
+	pHeader->textureHeader.uiArrayLayers = 6;
 	std::memcpy(dataSpan.data(), compressed.data(), static_cast<size_t>(std::ssize(compressed)));
 }
 
@@ -190,6 +261,7 @@ void ExportTexture::ProcessRawTexture(VkFormat vkFormat)
 	pHeader->textureHeader.iTextureHeight = iHeight;
 	pHeader->textureHeader.iMipLevels = iMipMaps;
 	pHeader->textureHeader.vkFormat = vkFormat;
+	pHeader->textureHeader.uiArrayLayers = bRawHalfFloat ? 6ui32 : 1ui32;
 
 	std::memcpy(dataSpan.data(), compressed.data(), static_cast<size_t>(std::ssize(compressed)));
 }
@@ -234,6 +306,55 @@ void ExportTexture::ProcessLiveCubemap(VkFormat vkFormat)
 	pHeader->textureHeader.iTextureHeight = iHeight;
 	pHeader->textureHeader.iMipLevels = 1;
 	pHeader->textureHeader.vkFormat = vkFormat;
+	pHeader->textureHeader.uiArrayLayers = 6;
+	std::memcpy(dataSpan.data(), compressed.data(), static_cast<size_t>(std::ssize(compressed)));
+}
+
+void ExportTexture::ProcessArrayTexture(VkFormat vkFormat, int64_t iColumns, int64_t iRows)
+{
+	int64_t iLayerCount = iColumns * iRows;
+	int64_t iCellWidth = 0;
+	int64_t iCellHeight = 0;
+	int64_t iMipLevels = 0;
+	std::vector<std::byte> data;
+	{
+		std::lock_guard<std::mutex> lock(Texture::sEncodeMutex);
+		Texture sheet(mInputPath, FileType::kImage);
+		if (sheet.miWidth % iColumns != 0 || sheet.miHeight % iRows != 0)
+		{
+			throw std::runtime_error(std::format("Array texture \"{}\" dimensions {}x{} are not evenly divisible by {}x{} grid.", mInputPath.string(), sheet.miWidth, sheet.miHeight, iColumns, iRows));
+		}
+
+		iCellWidth = sheet.miWidth / iColumns;
+		iCellHeight = sheet.miHeight / iRows;
+		// Each layer slices and generates its own mip chain in isolation so adjacent cells never bleed across mips;
+		// layers append contiguously in row-major, layer-major/mip-minor order matching TextureUploadManager::RecordStagingCopies.
+		for (int64_t iRow = 0; iRow < iRows; ++iRow)
+		{
+			for (int64_t iColumn = 0; iColumn < iColumns; ++iColumn)
+			{
+				Texture cell = sheet.Slice(iColumn * iCellWidth, iRow * iCellHeight, iCellWidth, iCellHeight);
+				cell.MakeMipmaps(vkFormat);
+				if (iRow == 0 && iColumn == 0)
+				{
+					iMipLevels = std::ssize(cell.mData);
+					data.reserve(static_cast<size_t>(common::ComputeImageByteSize(vkFormat, iCellWidth, iCellHeight, iMipLevels, iLayerCount, 1)));
+				}
+				cell.Export(data, vkFormat, {});
+			}
+		}
+	}
+
+	int64_t iUncompressedSize = std::ssize(data);
+	std::vector<std::byte> compressed = Lz4Compress(data);
+
+	auto [pHeader, dataSpan] = AllocateHeaderAndData(std::ssize(compressed));
+	pHeader->iUncompressedSize = iUncompressedSize;
+	pHeader->textureHeader.iTextureWidth = iCellWidth;
+	pHeader->textureHeader.iTextureHeight = iCellHeight;
+	pHeader->textureHeader.iMipLevels = iMipLevels;
+	pHeader->textureHeader.vkFormat = vkFormat;
+	pHeader->textureHeader.uiArrayLayers = static_cast<uint32_t>(iLayerCount);
 	std::memcpy(dataSpan.data(), compressed.data(), static_cast<size_t>(std::ssize(compressed)));
 }
 
@@ -254,5 +375,6 @@ void ExportTexture::ProcessRegularTexture(VkFormat vkFormat)
 	pHeader->textureHeader.iTextureHeight = texture.miHeight;
 	pHeader->textureHeader.iMipLevels = std::ssize(texture.mData);
 	pHeader->textureHeader.vkFormat = vkFormat;
+	pHeader->textureHeader.uiArrayLayers = 1;
 	std::memcpy(dataSpan.data(), compressed.data(), static_cast<size_t>(std::ssize(compressed)));
 }

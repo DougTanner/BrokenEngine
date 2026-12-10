@@ -118,9 +118,8 @@ Use `NEEDS_ACTION` when the retrospective produces actionable findings, `PASS`
 only when it is clean, and `BLOCKED` when required evidence is missing.
 Main presents the retrospective, decides each returned finding, and owns every
 follow-up action. After a full audit, main records each accepted finding that
-the `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` header above
-`## Entries` covers through the script that header names, reading only that
-header.
+`Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` covers through
+the script it names.
 
 ## References
 

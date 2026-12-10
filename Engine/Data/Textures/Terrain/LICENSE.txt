@@ -1,0 +1,75 @@
+Generated Terrain Albedo and Normal Textures
+============================================
+
+These 56 terrain textures (28 albedo `[BC7]` and 28 normal `[BC5]` maps) were
+generated in-session via Antigravity image-generator without an external
+reference and saved as 1024x1024 8-bit RGB PNG seamless tileable textures.
+They are available for commercial use with no attribution required. These are
+generated images, not licensed photographs.
+
+Other textures in this folder carry their own individual `.txt` license
+sidecars.
+
+Beach (7 albedo + 7 normal):
+  [BC7]BeachCoarseGravel.png
+  [BC5]BeachCoarseGravelNormal.png
+  [BC7]BeachDriftwoodPebble.png
+  [BC5]BeachDriftwoodPebbleNormal.png
+  [BC7]BeachFineCoral.png
+  [BC5]BeachFineCoralNormal.png
+  [BC7]BeachGoldenShell.png
+  [BC5]BeachGoldenShellNormal.png
+  [BC7]BeachVolcanicBlack.png
+  [BC5]BeachVolcanicBlackNormal.png
+  [BC7]BeachWetTidal.png
+  [BC5]BeachWetTidalNormal.png
+  [BC7]BeachWindRippledDune.png
+  [BC5]BeachWindRippledDuneNormal.png
+
+Rock (7 albedo + 7 normal):
+  [BC7]RockCrackedObsidian.png
+  [BC5]RockCrackedObsidianNormal.png
+  [BC7]RockDarkBasalt.png
+  [BC5]RockDarkBasaltNormal.png
+  [BC7]RockLayeredSlate.png
+  [BC5]RockLayeredSlateNormal.png
+  [BC7]RockMossyCliff.png
+  [BC5]RockMossyCliffNormal.png
+  [BC7]RockPaleLimestone.png
+  [BC5]RockPaleLimestoneNormal.png
+  [BC7]RockSpeckledGranite.png
+  [BC5]RockSpeckledGraniteNormal.png
+  [BC7]RockWarmSandstone.png
+  [BC5]RockWarmSandstoneNormal.png
+
+Grass (7 albedo + 7 normal):
+  [BC7]GrassAlpineShort.png
+  [BC5]GrassAlpineShortNormal.png
+  [BC7]GrassAutumnFescue.png
+  [BC5]GrassAutumnFescueNormal.png
+  [BC7]GrassCoastalDune.png
+  [BC5]GrassCoastalDuneNormal.png
+  [BC7]GrassDampMarsh.png
+  [BC5]GrassDampMarshNormal.png
+  [BC7]GrassDrySavanna.png
+  [BC5]GrassDrySavannaNormal.png
+  [BC7]GrassLushMeadow.png
+  [BC5]GrassLushMeadowNormal.png
+  [BC7]GrassWildflowerTurf.png
+  [BC5]GrassWildflowerTurfNormal.png
+
+Soil (7 albedo + 7 normal):
+  [BC7]SoilCrackedClay.png
+  [BC5]SoilCrackedClayNormal.png
+  [BC7]SoilDryDustyEarth.png
+  [BC5]SoilDryDustyEarthNormal.png
+  [BC7]SoilForestFloor.png
+  [BC5]SoilForestFloorNormal.png
+  [BC7]SoilPeatBog.png
+  [BC5]SoilPeatBogNormal.png
+  [BC7]SoilRedLaterite.png
+  [BC5]SoilRedLateriteNormal.png
+  [BC7]SoilRockyScree.png
+  [BC5]SoilRockyScreeNormal.png
+  [BC7]SoilRichLoam.png
+  [BC5]SoilRichLoamNormal.png

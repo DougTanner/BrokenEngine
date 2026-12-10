@@ -195,6 +195,7 @@ void BattleshipsPostRender::SpawnMissiles(Frame& __restrict rFrame, const engine
 		// Every (enemy, tube) pair is a candidate, measured from the tube; an exact tie keeps the first enemy, then its first
 		// authored tube.
 		std::optional<engine::registry_id_t> optionalTarget;
+		ShipLocator targetLocator {};
 		float fNearestDistanceSquared = 0.0f;
 		int64_t iLaunchTube = 0;
 		XMVECTOR vecTubePosition = XMVectorZero();
@@ -205,7 +206,7 @@ void BattleshipsPostRender::SpawnMissiles(Frame& __restrict rFrame, const engine
 			for (const auto& [k, rTube] : std::views::enumerate(tubes))
 			{
 				const XMFLOAT3& rf3Position = rTube.f3Position;
-				XMVECTOR vecPosition = XMVectorSetW(XMVectorSetZ(RotateByHeading(vecHullDirection, XMLoadFloat3(&rf3Position), vecShipPosition), fShipHeight + rf3Position.z), 1.0f);
+				XMVECTOR vecPosition = XMVectorSetZ(RotateByHeading(vecHullDirection, XMLoadFloat3(&rf3Position), vecShipPosition), fShipHeight + rf3Position.z);
 				float fDistanceSquared = XMVectorGetX(XMVector3LengthSq(XMVectorSubtract(vecEnemyPosition, vecPosition)));
 				if (fDistanceSquared > kfMissileRangeSquared)
 				{
@@ -239,6 +240,7 @@ void BattleshipsPostRender::SpawnMissiles(Frame& __restrict rFrame, const engine
 				}
 
 				optionalTarget = optionalEnemy;
+				targetLocator = locator;
 				fNearestDistanceSquared = fDistanceSquared;
 				iLaunchTube = k;
 				vecTubePosition = vecPosition;
@@ -255,11 +257,18 @@ void BattleshipsPostRender::SpawnMissiles(Frame& __restrict rFrame, const engine
 		XMVECTOR vecAlignedDirection = XMVector2Normalize(XMVectorSetZ(XMLoadFloat3(&tubes[static_cast<size_t>(iLaunchTube)].f3Direction), 0.0f));
 		XMVECTOR vecTubeDirection = common::TransformDirection(vecAlignedDirection, XMMATRIX(fCos, fSin, 0.0f, 0.0f, -fSin, fCos, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f));
 
+		ShipController eTargetController = VisitShip(rFrame, targetLocator, []([[maybe_unused]] const auto& rInterpolate, const auto& rPostRender, int64_t iRow)
+		{
+			return rPostRender.pController[iRow];
+		});
+		XMVECTOR vecTargetOffset = SampleShipHitboxOffset(targetLocator.eType, eTargetController, rFrame.postRender.randomEngine);
+
 		bool bSpawned = MissilesPostRender::Spawn(rFrame,
 		{
 			.vecPosition = vecTubePosition,
 			.vecDirection = vecTubeDirection,
 			.vecVelocity = XMVectorScale(vecTubeDirection, kfBattleshipMissileInitialVelocity),
+			.vecTargetOffset = vecTargetOffset,
 			.uiTarget = *optionalTarget,
 			.fAcceleration = kfBattleshipMissileAcceleration,
 			.alignment = alignment,

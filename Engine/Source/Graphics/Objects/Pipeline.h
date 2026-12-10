@@ -46,6 +46,24 @@ enum class DescriptorFlags : uint64_t
 };
 using DescriptorFlags_t = common::Flags<DescriptorFlags>;
 
+enum class TexturePickerSlot : int64_t
+{
+	kNone = -1,
+	kWaterColorNoise,
+	kWaterDepthLut,
+	kWaterFoamSpawnNoise,
+	kWaterSkybox,
+	kPbrIblPrefiltered,
+	kPbrIblIrradiance,
+	kHexShieldSkybox,
+	kSmokePuff,
+	kSmokeSpreadNoiseOne,
+	kSmokeSpreadNoiseTwo,
+	kWindSpreadNoise,
+	kWindTrail,
+	kWindRadial,
+};
+
 struct DescriptorInfo
 {
 	DescriptorFlags_t flags {DescriptorFlags::kEmpty};
@@ -53,6 +71,7 @@ struct DescriptorInfo
 	int64_t iCount = 1;
 	int64_t iExplicitBinding = -1; // If >= 0, use this binding number instead of sequential assignment
 	common::crc_t textureCrc = 0;
+	TexturePickerSlot ePickerSlot = TexturePickerSlot::kNone;
 	Texture* pTexture = nullptr;
 	Texture** ppTextures = nullptr;
 	Buffer* pBuffers = nullptr;
@@ -83,6 +102,7 @@ enum class PipelineFlags : uint64_t
 	// Forces one Set 1 per framebuffer for a pipeline whose descriptor inputs do not imply it but whose sets are rewritten
 	// one framebuffer at a time (the lighting blur).
 	kPerCommandBuffer          = 0x100000,
+	kPremultipliedAlpha        = 0x200000,
 };
 using PipelineFlags_t = common::Flags<PipelineFlags>;
 
