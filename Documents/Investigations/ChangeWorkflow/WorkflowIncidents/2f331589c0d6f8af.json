@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/comment-review",
+  "symptom": "Decisive checks restate claim verification of surrounding comment lines",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/9f082500-6a6e-4117-9f3b-e7342bebf155",
+  "evidence": "selector: /comment-review handoff Decisive checks; result: rows restated per-claim verification of the whole in-scope block for a one-word change; bounding: keep the scan verdict and the one in-scope block location"
+}

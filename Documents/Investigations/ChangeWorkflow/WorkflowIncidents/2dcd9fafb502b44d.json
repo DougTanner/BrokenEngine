@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/implement-plan",
+  "symptom": "implementer handoff repeats snapshot wording instead of citing item IDs",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/9f082500-6a6e-4117-9f3b-e7342bebf155",
+  "evidence": "selector: /implement-plan S1 and S2 handoffs Changed files and Decisive checks; result: rows carried wording and search detail already checkable against the cited snapshot; bounding: keep changed regions, snapshot Design item IDs, and verification results"
+}

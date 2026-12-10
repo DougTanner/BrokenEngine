@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "post-sync schedule re-prints /compile when primary advance left build inputs unchanged",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/9f082500-6a6e-4117-9f3b-e7342bebf155",
+  "evidence": "selector: Get-ChangeWorkflowSteps.ps1 -Tier 1 -Landing after Repair-SessionForkPoint advance; result: /compile row reprinted although primary advance touched only documentation and metrics history and the earlier passing build covered the same edited inputs; cost: redundant Sandbox Client and ModelViewer Debug rebuild"
+}

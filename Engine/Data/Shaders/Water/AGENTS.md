@@ -104,20 +104,19 @@ command-buffer recording belongs to
   coefficient, formula, and enable condition). Beach surf compression instead
   uses the pre-swash Nyquist- and framing-weighted positive beach crest
   `fSurfCrest` (gated on positive `fWaterBeachWaveAmplitude`), while dry land
-  outside the active swash band writes neutral `normalImage.w = 1.0f`, which
-  the compression threshold turns into zero source under the
-  `gWaterFoamJStart` upper bound (`WaterWrappersBase.h`); land inside it
-  writes the computed Jacobian. When emission is enabled, native source
-  sampling is restricted to the visible area (`WaterFoam.comp`), so margin
-  texels outside it emit zero and their retained coverage decays when foam
-  time advances. Visual displacement and normals additionally apply the
-  camera-framing fade (`MainLayout`, `PopulateWaves`, and
-  `PopulateGerstnerBand` own the filtered fields, amplitude-scale publication,
-  and vertex fetch gate). Retained coverage keeps decaying while the emission
-  rate is zero (`WaterFoam.comp` owns the source-sampling condition). Terrain
-  masking and the compression threshold apply at each native sample before
-  bilinear source interpolation. Coverage resolution does not increase native
-  source detail.
+  outside the active swash band writes a neutral Jacobian that yields zero
+  source (the dry-land write in `WaterDisplacement.comp` and the
+  `gWaterFoamJStart` bound in `WaterWrappersBase.h` own the mechanism); land
+  inside it writes the computed Jacobian. When emission is enabled, native
+  source sampling is restricted to the visible area (`WaterFoam.comp`), so
+  margin texels outside it emit zero and their retained coverage decays when
+  foam time advances. Visual displacement and normals additionally apply the
+  camera-framing fade (`MainLayout`, `PopulateWaves`, and `PopulateGerstnerBand`
+  own the filtered fields and amplitude-scale publication). Retained coverage
+  keeps decaying while the emission rate is zero (`WaterFoam.comp` owns the
+  source-sampling condition). Terrain masking and the compression threshold
+  apply at each native sample before bilinear source interpolation. Coverage
+  resolution does not increase native source detail.
 - Reproject history with a single hardware trilinear `textureLod` read at
   `GlobalLayout.water.fWaterFoamHistoryMip` (published by `PopulateWaterFoam` in
   `WaterFoamUniforms.cpp`, clamped to the history mip chain by the sampled

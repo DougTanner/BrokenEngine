@@ -10,7 +10,7 @@ namespace engine
 {
 
 // Staging avoids slow reads from write-combined uniform memory. Band tunable changes rebuild direction,
-// wavenumber, CPU-only angular rate, raw amplitude in pf4WavesOne[i].z, and phase offset. Each populated
+// wavenumber, CPU-only angular frequency, raw amplitude in pf4WavesOne[i].z, and phase offset. Each populated
 // band updates reduced phase, Nyquist-filtered amplitude in pf4WavesTwo[i].y, and the foam compression
 // coefficient (steepness * wavenumber * Nyquist-filtered amplitude) in pf4WavesOne[i].w per frame. WaterDisplacement.comp
 // reads the copied mainLayout.pf4LowWavesOne[i].w for foam compression. Both arrays match shader capacity, and
