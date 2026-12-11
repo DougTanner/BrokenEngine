@@ -43,27 +43,25 @@ command-buffer recording belongs to
   and `Water Break Blend Curve` governs (`ComputeBreakWeight`), becoming a hard
   step at End Depth when Start Depth is at or beyond End Depth.
 - The medium-frequency FFT band starts at weight `1` across the ocean and is
-  multiplied by one smooth shore envelope that reaches zero as depth approaches
-  zero over physical depth `[0, Water Medium Shore Softness]` (`0` bypasses the
-  envelope). The two shore weights are independent and neither reads beach
-  amplitude: the low band's is `fLowWeight` alone and the medium band's
-  (`fMediumWeight`) only that shore envelope; visual displacement multiplies
-  each by its band's camera amplitude scale (`fWaterLowAmplitudeScale`,
-  `fWaterMediumAmplitudeScale`), and beach displacement is added separately.
-  The shallow-reef wave response fades over composite (undersea-compressed)
-  depth, independent of the break depths, and the combined beach envelope is
-  capped at the waterline fade (`kfBeachReefDepthMeters` and
-  `EvaluateBeachDisplacement` own the ramp and envelope). Both weights remain
-  bounded. After those band weights, `WaterDisplacement.comp` tapers toward the
-  shore at the undisplaced position over `Water Terrain Height` (`ShoreTaper`):
-  the summed Z of every band, followed by a trough clamp against the terrain
-  elevation, and each beach normal stencil tap's Z at that tap's own elevation,
-  so the beach normal follows the tapered beach height but not the trough
-  clamp, which applies only to the summed Z. The surf foam crest stays
-  untapered. Dry land stays flat, and `Water.frag` discards where
-  `fWaterDepth <= 0` while driving depth color, specular, and alpha from
-  `fWaterDepth`; the alpha also feathers foam opacity by that depth across the
-  thin waterline edge.
+  multiplied by one smooth shore envelope (`fMediumWeight`) that reaches zero
+  as depth approaches zero over physical depth
+  `[0, Water Medium Shore Softness]` (`0` bypasses the envelope). The two shore
+  weights are independent, neither reads beach amplitude, and beach
+  displacement is added separately; [Retained Foam](#retained-foam) owns the
+  visual camera fade. The shallow-reef wave response fades over composite
+  (undersea-compressed) depth, independent of the break depths, and the
+  combined beach envelope is capped at the waterline fade
+  (`kfBeachReefDepthMeters` and `EvaluateBeachDisplacement` own the ramp and
+  envelope). Both weights remain bounded. After those band weights,
+  `WaterDisplacement.comp` tapers toward the shore at the undisplaced position
+  over `Water Terrain Height` (`ShoreTaper`): the summed Z of every band,
+  followed by a trough clamp against the terrain elevation, and each beach
+  normal stencil tap's Z at that tap's own elevation, so the beach normal
+  follows the tapered beach height but not the trough clamp, which applies
+  only to the summed Z. The surf foam crest stays untapered. Dry land stays
+  flat, and `Water.frag` discards where `fWaterDepth <= 0` while driving depth
+  color, specular, and alpha from `fWaterDepth`; the alpha also feathers foam
+  opacity by that depth across the thin waterline edge.
 - Compute accumulates tangent and bitangent derivatives and uses their cross
   product for the wave normal. Do not replace that full cross-product form with
   the simplified first-order normal: as a band's summed steepness x frequency x

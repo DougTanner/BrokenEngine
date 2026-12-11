@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/codex-bridge.md",
+  "symptom": "Claude Code parallel bridge launches use -WaitBudgetSeconds 1 plus a -Wait call each, where a background launch per review needs no -Wait call",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/78733314-cf84-43b7-9c8b-675e16a43331",
+  "evidence": "selector: Invoke-Codex.ps1 -WaitBudgetSeconds 1 (codex-bridge.md ## Steps step 3 parallel recipe); result: both round-1 launches returned running and each needed a separate -Wait call, while the round-2 single background launch completed with no -Wait call; cost: two extra shell calls per parallel round"
+}

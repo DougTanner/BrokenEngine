@@ -41,7 +41,6 @@ bool HasBeachTapSupport(vec4 f4ElevationSdf)
 	return fCropShoreSdf < globalLayout.water.fWaterBeachOffshoreFadeEnd || globalLayout.water.fWaterBeachReefBoost > 0.0f;
 }
 
-// Shore taper over Water Terrain Height: 0 at or above the waterline, 1 at that depth and deeper.
 float ShoreTaper(float fTerrainElevation)
 {
 	return clamp(-fTerrainElevation * globalLayout.water.fWaterTerrainHeightInverse, 0.0f, 1.0f);
@@ -170,7 +169,7 @@ void main()
 	float fTerrainElevation = f4ElevationSdf.x;
 	bool bBeachActive = globalLayout.water.iWaterBeachEnabled != 0 && mainLayout.fWaterBeachAmplitudeScale > 0.0f;
 	bool bBeachCenterSupport = bBeachActive && HasBeachTapSupport(f4ElevationSdf);
-	// Dry land writes neutral Jacobian (w = 1) so WaterFoam.comp emits no foam over dry land.
+	// Dry land: w = 1 is the neutral Jacobian.
 	if (fTerrainElevation >= 0.0f)
 	{
 		imageStore(displacementImage, i2Coord, vec4(0.0f));
@@ -313,8 +312,7 @@ void main()
 	float fBy = fB;
 	if (bBeachStencilActive)
 	{
-		// Central finite differences of the complete beach displacement across one water quad (dx, dy), with each tap's
-		// Z shore-tapered at its own elevation to match the tapered summed Z written below.
+		// Central finite differences of the complete beach displacement across one water quad (dx, dy).
 		vec2 f2WorldPosX = VisibleAreaToWorld(f2UvPosX, globalLayout.f4VisibleArea);
 		vec2 f2WorldNegX = VisibleAreaToWorld(f2UvNegX, globalLayout.f4VisibleArea);
 		vec2 f2WorldPosY = VisibleAreaToWorld(f2UvPosY, globalLayout.f4VisibleArea);
@@ -356,7 +354,6 @@ void main()
 		f3Displacement += fMediumScale * f3FftDisplacement;
 	}
 
-	// Taper the summed Z of every band toward the shore and keep troughs above 85% of the (negative) terrain elevation.
 	f3Displacement.z = max(f3Displacement.z * ShoreTaper(fTerrainElevation), 0.85f * fTerrainElevation);
 
 	// Combined beach + low-wave unblended normal; Water.frag composes per-pixel FFT slopes and applies fWaterWaveNormalBlend once.
