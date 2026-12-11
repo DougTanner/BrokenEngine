@@ -5,8 +5,9 @@ description: >-
   WorktreeCli, resolves it against current code, presents the
   `/plan-alternatives` candidates before the Plan reviews, and presents the
   execution card's summary, the Plan review changes, and unresolved decisions
-  for implementation approval. Use only when the latest user request explicitly
-  asks to execute `/next-plan` or `$next-plan` and claim a Plan.
+  as its implementation approval rule directs. Use only when the latest user
+  request explicitly asks to execute `/next-plan` or `$next-plan` and claim a
+  Plan.
 disable-model-invocation: true
 argument-hint: "[tier1 | tier2 | tier3 | Documents/Plans/... | Projects/<Project>/Documents/Plans/... | partial pattern]"
 allowed-tools: [Read, Write, Grep, Glob, Agent, Edit, PowerShell, Skill, AskUserQuestion]
@@ -227,16 +228,18 @@ Delivery and user-choice rules:
   landing confirmation — approves implementation unless it rejects the Plan,
   refuses approval, or defers the whole Plan
   ([claim-exceptions.md](references/claim-exceptions.md) `## Deferral`).
-- A choice approves only if every non-`none` entry on the current
-  `### Plan review changes` list was shown to the user before the choice was
-  given, so a choice given before an entry existed, such as the step 4
-  `/plan-alternatives` pick, does not approve that entry. Otherwise main
-  presents the entries the user has not seen, and the user's next choice
-  decides.
-- Separately, even when every entry was shown, main presents every question for
-  the user that is still unanswered before implementation. Main presents
-  entries in the `### Plan review changes` form and questions in the
-  `### User decisions needed` form, together and delivered as above.
+- The `/plan-alternatives` pick also approves every `### Plan review changes`
+  entry made after it; main lists those entries in its next report to the user
+  instead of asking for approval. In a run without that pick, a choice approves
+  only if every non-`none` entry on that list was shown to the user before it
+  was given; otherwise main presents the unseen entries, and the user's next
+  choice decides.
+- Separately, main presents every question for the user that is still
+  unanswered before implementation. Main presents entries in the
+  `### Plan review changes` form and questions in the
+  `### User decisions needed` form, together and delivered as above, except
+  that after the `/plan-alternatives` pick, a message on a host other than
+  Codex ends with those questions instead of an approval question.
 - When the approved presentation differs from the execution card, main
   dispatches, before step 8, one fresh preparation `planner` whose continuation
   capsule

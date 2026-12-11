@@ -236,13 +236,12 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
      non-zero exit.
    - Every build call has the same shape, with that path written as a literal;
      never find the file by name pattern, process id, or modification time,
-     because other dispatches' files share the directory. The build script is
-     piped to `Tee-Object -Variable buildOutput`, so its envelopes still reach
-     stdout for step 10, and one `Add-Content` statement then writes the
-     call's fenced blocks after the script returns:
+     because other dispatches' files share the directory. The call first sets
+     `OutputEncoding` to UTF-8 so non-ASCII text survives any console code
+     page, and `Tee-Object` keeps the envelopes on stdout for step 10 to read:
 
 ```powershell
-pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 <arguments> | Tee-Object -Variable buildOutput; $exitCode = $LASTEXITCODE; Add-Content -LiteralPath '<path>' -Value (@($buildOutput) | ForEach-Object { '', '```json', "$_", '```' }); exit $exitCode
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 <arguments> | Tee-Object -Variable buildOutput; $exitCode = $LASTEXITCODE; Add-Content -LiteralPath '<path>' -Value (@($buildOutput) | ForEach-Object { '', '```json', "$_", '```' }); exit $exitCode
 ```
 
    - Each stdout line, whichever schema it carries

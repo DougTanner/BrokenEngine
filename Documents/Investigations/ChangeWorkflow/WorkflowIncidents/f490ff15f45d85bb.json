@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/SessionChangeInventory.psm1",
+  "symptom": "skill validation row re-emitted for a package unchanged since the last review round",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/d46ea26a-8534-4e3f-8b90-4a513fb16d79",
+  "evidence": "Get-ChangeWorkflowSteps.ps1 -StartRound round 2 re-emitted /external-skill-creator validate for .agents/skills/compile after a round-1 PASS although the round diff changed only .agents/skills/next-plan/SKILL.md; cost: one repeated bridged validation (same inbound sweep, same retained captures)"
+}

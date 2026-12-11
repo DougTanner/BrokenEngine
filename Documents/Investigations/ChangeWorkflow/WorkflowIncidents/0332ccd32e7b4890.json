@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Baseline-stale rule reruns pre-edit checks after a sync that changed none of their inputs",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/d46ea26a-8534-4e3f-8b90-4a513fb16d79",
+  "evidence": "Invoke-NextPlanClaim.ps1 final refresh fast-forwarded the baseline over metrics-history files only; the Implement and propagate baseline-stale rule forced AC-1/AC-4/AC-5 reruns with identical results; cost: one extra implementer dispatch; bounding: rerun only when the advance touches the check inputs"
+}

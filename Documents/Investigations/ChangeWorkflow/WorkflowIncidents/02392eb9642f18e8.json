@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Acceptance-check run handoff returns fixture detail instead of bounded observations",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/d46ea26a-8534-4e3f-8b90-4a513fb16d79",
+  "evidence": "post-edit AC-1/AC-4/AC-5 run handoff restated fixture commands and byte detail; bounding: leave commands in the card and bytes in the cited captures, return only each criterion observation (code point, hash match, exit code)"
+}
