@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/create-follow-up-plans",
-  "symptom": "Handoff Decisive checks repeat code citations already in the brief and the cited handoff-detail file",
-  "date": "2026-12-10",
-  "sessionBranch": "claude/c127c108-dad2-49f1-a720-594c77854adc",
-  "evidence": "selector: create-follow-up-plans handoff Decisive checks root-cause row; result: 3215-char handoff repeated file:line citations also written to the handoff-detail Temp/ file ## Root cause verification; bounding: return the confirmation verdict inline and cite that section (SKILL.md ## Handoff); selector: /create-follow-up-plans handoff Decisive checks; result: per-proposal code proofs repeated in main context; bounding: keep disposition, tier, and validation verdict inline and cite each new Plan ## Context for the proof"
-}

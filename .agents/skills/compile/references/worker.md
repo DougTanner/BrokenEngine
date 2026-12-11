@@ -367,15 +367,16 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
   target. Bootstrap also refreshes primary Shared data per game
   ([Wrapper bootstrap Shared-data refresh](runtime-data-mode.md#wrapper-bootstrap-shared-data-refresh)),
   and a nonzero DataPacker exit fails session setup. DataPacker's
-  `"BrokenEngineDataPacker"` mutex and the AgentTools bootstrap mutex are the
-  two PC-global build coordination points; add no others (the seed copies reuse
-  the bootstrap mutex for their prebuilds). They now nest: bootstrap holds its
-  own mutex while that refresh waits for `"BrokenEngineDataPacker"`, and that
-  wait is deliberately unbounded, so a peer DataPacker run or a rare island bake
-  can block session setup long enough to time other bootstrap runs out.
+  per-Windows-session `"BrokenEngineDataPacker"` mutex and the PC-global
+  AgentTools bootstrap mutex are the two cross-worktree build coordination
+  points; add no others (the seed copies reuse the bootstrap mutex for their
+  prebuilds). They now nest: bootstrap holds its own mutex while that refresh
+  waits for `"BrokenEngineDataPacker"`, and that wait is deliberately unbounded,
+  so a peer DataPacker run or a rare island bake can block session setup long
+  enough to time other bootstrap runs out.
 - DataPacker's mutex coordinates across worktrees and its shared chunks live
   under `%LOCALAPPDATA%\BrokenEngine\DataPackerCache\<Project>`; do not add
-  another PC-global DataPacker lock or a checkout-local cache copy (the
+  another cross-worktree DataPacker lock or a checkout-local cache copy (the
   session-setup seed copies the built `DataPacker.exe` once into the worktree's
   own Output — a verified artifact seed, not a shared chunk cache). Gaea raw and
   split intermediates use the single mutable

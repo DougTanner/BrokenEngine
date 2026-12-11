@@ -42,8 +42,9 @@ DataPacker already publishes packs with a POSIX replace-if-exists rename that
 succeeds while delete-sharing readers hold the old file
 (`PublishManifestAndPack`, `FILE_RENAME_FLAG_POSIX_SEMANTICS |
 FILE_RENAME_FLAG_REPLACE_IF_EXISTS` through `SetFileInformationByHandle`). Only
-one DataPacker runs per machine (the `BrokenEngineDataPacker` mutex in
-`ProcessMain`), so a fixed temporary name has one writer.
+one DataPacker runs per Windows session (the `BrokenEngineDataPacker` mutex in
+`ProcessMain`), and no actor runs DataPacker from another Windows session, so a
+fixed temporary name has one writer.
 
 ## Design
 

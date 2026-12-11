@@ -215,7 +215,7 @@ try {
 		# clean-snapshot stamp so the data is only ever produced by an exe just built and hash-verified from
 		# committed sources. Deliberately outside the best-effort prebuild routine: a run failure must
 		# abort the bootstrap run rather than be swallowed by its warn-only catch. This can block for a long
-		# time - on DataPacker's own PC-global "BrokenEngineDataPacker" mutex or on a rare full island bake -
+		# time - on DataPacker's own per-Windows-session "BrokenEngineDataPacker" mutex or on a rare full island bake -
 		# while this bootstrap mutex is held, timing out peer bootstrap runs; that cost is accepted. A peer
 		# whose own $WaitSeconds bootstrap-mutex deadline expires during that refresh fails with the existing
 		# mutex-timeout error, which is the expected outcome there rather than a defect.
