@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/SessionChangeInventory.psm1",
+  "symptom": "First review round routes comment-only C++ and GLSL diffs to code reviews instead of /comment-review",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/ddf5955a-927e-4945-a074-f29097927039",
+  "evidence": "Get-ChangeWorkflowSteps.ps1 -Tier 1 -Landing -StartRound round 1: scheduled /repo-code-review and /glsl-review for five files whose diffs held only comment edits; the comment-only filter applies only after a prior review snapshot exists (SessionChangeInventory.psm1:1986); cost: two code-review launches and an extra round before /comment-review"
+}

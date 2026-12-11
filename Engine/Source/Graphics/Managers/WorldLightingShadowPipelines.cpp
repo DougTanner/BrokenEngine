@@ -326,10 +326,10 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 		});
 	}
 
-	// Compute Gerstner displacement and Jacobian normal once per frame into two RGBA16F textures sampled by
-	// Water.vert (kPipelineWater) via texelFetch per vertex. MainUniforms writes the indirect dispatch dimensions
-	// each frame through WriteIndirectComputeBuffer to cover the active LOD region; the shader also bounds-checks
-	// each thread against iWaterActiveQuad*.
+	// Compute combined wave displacement and Jacobian normal into two RGBA16F textures sampled by
+	// Water.vert (kPipelineWater) via texelFetch per vertex. RenderWaterMain in WaterMainUniforms.cpp writes
+	// indirect dispatch dimensions for the active LOD region; the shader bounds-checks iWaterActiveQuad*.
+	// At Low water quality the dispatch is zero.
 	gpPipelineManager->mpPipelines[kPipelineWaterDisplacement].Create(
 	{
 		.name = "WaterDisplacement",
@@ -381,9 +381,9 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 			{.flags = DescriptorFlags::kCombinedSamplers, .textureCrc = TextureManager::kpWaterDepthLutCrcs[gWaterDepthLookupTableTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterDepthLut},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerSmoke}, .pTexture = &gpTextureManager->mRenderTargetTextures.mSmokeTextureOne},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerBorder}, .pTexture = &gpTextureManager->mRenderTargetTextures.mAmbientCombineTexture},
-			// Compute-pre-computed Gerstner displacement + normal sampled in Water.vert via texelFetch.
-			// Explicit bindings keep the shader-side numbers at 13/14 — binding 12 is intentionally
-			// unused.
+			// Compute-pre-computed combined wave displacement + normal sampled in Water.vert via texelFetch.
+			// Explicit bindings keep the shader-side numbers at kiWaterBindingDisplacement and
+			// kiWaterBindingDisplacementNormal; binding 12 is intentionally unused.
 			{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiWaterBindingDisplacement, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterDisplacementTexture},
 			{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiWaterBindingDisplacementNormal, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterDisplacementNormalTexture},
 			{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiWaterBindingFoam, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterFoamTexture},

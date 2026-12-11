@@ -505,9 +505,9 @@ void CommandBufferRecordMain::RecordWaterFft(VkCommandBuffer vkCommandBuffer, in
 
 void CommandBufferRecordMain::RecordWaterDisplacement(VkCommandBuffer vkCommandBuffer, int64_t iCommandBuffer)
 {
-	// RGBA16F Gerstner displacement and Jacobian normals let Water.vert fetch each result per vertex without summing the low and medium wave bands.
-	// MainUniforms writes indirect dispatch dimensions for the active LOD region; the shader bounds-checks iWaterActiveQuad*.
-	// Global renders elevation before Main; the acquire-Global-Main-ImGui semaphore chain supplies elevation visibility.
+	// RGBA16F combined wave displacement and Jacobian normals let Water.vert fetch each result per vertex without summing the low and medium wave bands.
+	// RenderWaterMain in WaterMainUniforms.cpp writes indirect dispatch dimensions for the active LOD region; the shader bounds-checks iWaterActiveQuad*.
+	// Global renders elevation before Main, and Main waits on Global completion, so the displacement compute sees it.
 	gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerWaterDisplacement);
 	gpTextureManager->mRenderTargetTextures.mWaterDisplacementTexture.TransitionImageLayout(vkCommandBuffer, TextureLayout::kShaderReadOnly, TextureLayout::kComputeReadWrite);
 	gpTextureManager->mRenderTargetTextures.mWaterDisplacementNormalTexture.TransitionImageLayout(vkCommandBuffer, TextureLayout::kShaderReadOnly, TextureLayout::kComputeReadWrite);

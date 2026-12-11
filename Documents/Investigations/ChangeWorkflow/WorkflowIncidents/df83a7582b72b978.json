@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/comment-review",
+  "symptom": "comment-review handoff returns changed-region lists and out-of-scope scanner hits to main",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/ddf5955a-927e-4945-a074-f29097927039",
+  "evidence": "/comment-review round 3 PASS: Residuals listed eight pre-existing out-of-scope comment blocks with history trigger words and no actionable blocker, plus restated prior decisions; chars unmeasured; bounding: report verdict and in-scope blocks only"
+}

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "Card-update handoff for an already-approved change repeats the full approval summary inline",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/ddf5955a-927e-4945-a074-f29097927039",
+  "evidence": "/prepare-change card update for accepted comment findings: handoff 4715 chars, mostly the two-row Approval summary for scope the user had already approved; bounding: return slice and open decisions inline and cite the snapshot ## Execution card for the summary"
+}

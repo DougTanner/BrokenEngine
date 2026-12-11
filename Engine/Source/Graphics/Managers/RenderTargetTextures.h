@@ -80,7 +80,7 @@ public:
 	Texture mObjectShadowsBlurTexture;
 	Texture mObjectShadowsBlurIntermediateTexture;
 
-	// Per-frame compute output: Gerstner-wave displacement and Jacobian normal sampled by Water.vert (kPipelineWater).
+	// Per-frame compute output: combined wave displacement and Jacobian normal sampled by Water.vert (kPipelineWater).
 	// Storage matches the LOD0 water-mesh vertex grid; the active LOD writes only the top-left
 	// (iWaterActiveQuadX + 1) by (iWaterActiveQuadY + 1) texel rectangle each frame.
 	Texture mWaterDisplacementTexture;

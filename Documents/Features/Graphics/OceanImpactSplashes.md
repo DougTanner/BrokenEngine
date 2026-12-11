@@ -23,10 +23,10 @@ Nothing reacts to the sea surface today:
   model's minimum origin height) floors the ship's origin, while explosions
   spawn at their actual height — including lower anchors on descending wrecks.
 - The water surface renders at height 0. Its displacement is GPU-only:
-  `Engine/Data/Shaders/Water/WaterDisplacement.comp` bakes Gerstner displacement
-  into a texture whose texels match the active LOD's visible-area vertex grid
-  (`Water.vert`), and Low water quality bakes none. There is no CPU wave-height
-  query.
+  `Engine/Data/Shaders/Water/WaterDisplacement.comp` bakes combined wave
+  displacement into a texture whose texels match the active LOD's visible-area
+  vertex grid (`Water.vert`), and Low water quality bakes none. There is no CPU
+  wave-height query.
 - The client runs the same deterministic tick as the server, so both trigger
   sites already execute on the client. Reconciliation replays ticks marked
   `FrameFlags::kRecalculated`: `AudioManager::PlayOneShot3d` ignores those
