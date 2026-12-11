@@ -232,13 +232,14 @@ try {
 		foreach ($gameProject in $gameProjects) {
 			$priorStampCommit = $null
 			$gameDataDirectory = Join-Path $root "Projects\$gameProject\Platforms\VisualStudio2026\Output\Data"
-			# The data stamp holds a primary commit whose data inputs match this export; a worktree game build
-			# uses this Shared data only when its data inputs equal that commit's. The old stamp is read and
-			# deleted before the export, and a failed delete aborts here, so data exported from inputs the stamp
-			# does not describe is never vouched for. It sits beside Data, not inside it, to keep the Data inventory.
+			# The data stamp holds a primary commit whose data inputs match this export and the publish identity
+			# the export left; a worktree game build uses this Shared data only when that identity is still the
+			# current one and its data inputs equal that commit's. The old stamp is read and deleted before the
+			# export, and a failed delete aborts here, so data exported from inputs the stamp does not describe is
+			# never vouched for. It sits beside Data, not inside it, to keep the Data inventory.
 			$dataStampPath = Get-AgentSharedDataStampPath $root $gameProject
 			if (Test-Path -LiteralPath $dataStampPath -PathType Leaf) {
-				try { $priorStampCommit = [IO.File]::ReadAllText($dataStampPath).Trim() }
+				try { $priorStampCommit = (Get-AgentSharedDataStamp $root $gameProject).Commit }
 				catch { $priorStampCommit = $null }
 				[IO.File]::Delete($dataStampPath)
 			}
@@ -246,17 +247,30 @@ try {
 			$stampCommit = $null
 			try { $stampCommit = ([string](Invoke-AgentGit @('-C', $root, 'rev-parse', 'HEAD'))).Trim() }
 			catch { Write-Warning "Could not read the primary HEAD commit, so the Shared data stamp will not be written: $($_.Exception.Message)"; $stampCommit = $null }
+			# The child records exportPublishIdentity as its publish identity if it changes any output, so after
+			# the export the current identity is that token, or the prior one when nothing changed; any other
+			# means the identity changed apart from this export. An unreadable prior identity reads as
+			# none, so only this export's token can then verify it.
+			$priorPublishIdentity = $null
+			try { $priorPublishIdentity = (Get-AgentSharedDataStamp $root $gameProject).CurrentPublishIdentity }
+			catch { $priorPublishIdentity = $null }
+			$exportPublishIdentity = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(16)).ToLowerInvariant()
 			$hadNoninteractive = Test-Path Env:BT_DATAPACKER_NONINTERACTIVE
 			$previousNoninteractive = [Environment]::GetEnvironmentVariable('BT_DATAPACKER_NONINTERACTIVE', 'Process')
+			$hadPublishIdentity = Test-Path Env:BT_DATAPACKER_PUBLISH_IDENTITY
+			$previousPublishIdentity = [Environment]::GetEnvironmentVariable('BT_DATAPACKER_PUBLISH_IDENTITY', 'Process')
 			try {
-				# The child inherits this process's environment block, so the restore below keeps the flag
+				# The child inherits this process's environment block, so the restore below keeps the flags
 				# out of the agent CLI this bootstrap's caller launches afterwards.
 				$env:BT_DATAPACKER_NONINTERACTIVE = '1'
+				$env:BT_DATAPACKER_PUBLISH_IDENTITY = $exportPublishIdentity
 				$dataPackerExitCode = Invoke-WorktreeCliTrackedProcess -Executable $dataPackerExe -ArgumentList @((Join-Path $root 'Engine\Data'), (Join-Path $root "Projects\$gameProject\Data"), $gameDataDirectory) -WorkingDirectory $root
 			}
 			finally {
 				if ($hadNoninteractive) { $env:BT_DATAPACKER_NONINTERACTIVE = $previousNoninteractive }
 				else { Remove-Item Env:BT_DATAPACKER_NONINTERACTIVE -ErrorAction SilentlyContinue }
+				if ($hadPublishIdentity) { $env:BT_DATAPACKER_PUBLISH_IDENTITY = $previousPublishIdentity }
+				else { Remove-Item Env:BT_DATAPACKER_PUBLISH_IDENTITY -ErrorAction SilentlyContinue }
 			}
 			if ($dataPackerExitCode -ne 0) { throw "The primary DataPacker run failed with exit code $dataPackerExitCode, so '$gameDataDirectory' may be incomplete. Fix the offending asset in the primary checkout outside an agent session (or run DataPacker there directly), then retry." }
 			$refreshedDataDirectories.Add($gameDataDirectory)
@@ -265,8 +279,13 @@ try {
 			# commit captured before it.
 			if ($null -ne $stampCommit) {
 				try {
+					$publishedIdentity = (Get-AgentSharedDataStamp $root $gameProject).CurrentPublishIdentity
 					[string[]] $dataInputChanges = @(Get-AgentDataInputChanges $root $stampCommit $gameProject)
-					if ($dataInputChanges.Count -eq 0) {
+					if ($null -eq $publishedIdentity -or ($publishedIdentity -cne $exportPublishIdentity -and $publishedIdentity -cne $priorPublishIdentity)) {
+						Write-Warning ("The primary Shared data publish identity '$(Get-AgentSharedDataPublishPath $root $gameProject)' is absent, empty, unreadable, or names neither this refresh's export nor the identity before it, " +
+							'so this refresh could not verify the published data as its own export, the Shared data stamp was not written, and worktree game builds resolve Local until a clean refresh.')
+					}
+					elseif ($dataInputChanges.Count -eq 0) {
 						# Preserve the prior stamp when primary data inputs have not changed since it, so
 						# concurrent Shared builds do not hit false shared-data.refresh-overlap aborts.
 						$commitToWrite = $stampCommit
@@ -279,7 +298,7 @@ try {
 							}
 							catch { $commitToWrite = $stampCommit }
 						}
-						[IO.File]::WriteAllText($dataStampPath, $commitToWrite + "`n")
+						[IO.File]::WriteAllText($dataStampPath, "$commitToWrite`n$publishedIdentity`n")
 						$stampedDataProjects.Add($gameProject)
 					}
 					else {
@@ -287,7 +306,7 @@ try {
 							'When the export itself rewrote tracked data inputs (island BC textures, scene .PreExport markers), committing them in the primary restores Shared at the next refresh.')
 					}
 				}
-				catch { Write-Warning "Could not compare the primary data inputs after the data refresh, so the Shared data stamp was not written and worktree game builds resolve Local until a clean refresh: $($_.Exception.Message)" }
+				catch { Write-Warning "Could not check the primary publish identity and data inputs after the data refresh, so the Shared data stamp was not written and worktree game builds resolve Local until a clean refresh: $($_.Exception.Message)" }
 			}
 		}
 		# ModelViewer compiles the generated BrokenEngineSandbox data headers and embeds the data path, so it

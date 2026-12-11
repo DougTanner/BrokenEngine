@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Main reads plan snapshot sections because the preparation handoff omits required Candidate zero rows",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/eef2e9df-5d8f-4afa-8208-d3f4274680fb",
+  "evidence": "selector: step 4 preparation handoff over the 4000-character cap without all Candidate zero rows; result: main read the snapshot Candidate zero section to compare alternatives; bounding: return every Candidate zero comparison row in the initial planner handoff"
+}

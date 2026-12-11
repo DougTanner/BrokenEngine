@@ -193,6 +193,20 @@ Manifest entries keep the path CRC separate from a content CRC computed over the
 exact emitted chunk bytes. DataPacker also generates `DataTypes.h`, aggregate
 `Data.h`, `TuningConstants.h`, and the sibling `Attribution/` tree.
 
+Before a run's first changing output write, after that writer's `EnsureLocal`,
+`RecordPublishIdentity` writes a fresh random token to `SharedDataPublish.txt`
+beside the output directory (`GetPublishIdentityPath` resolves the path);
+`BT_DATAPACKER_PUBLISH_IDENTITY`, when set, supplies the token instead. A run
+also writes one when the file is absent or empty, even when it changes no
+output; a run that finds no output to change leaves an existing nonempty
+identity untouched, while a recorded identity stays even when the output write
+after it fails. A failed identity read or write fails the run before any output
+write; when that writer's `EnsureLocal` has already materialized a linked
+output directory, the materialized copy is the run's only change inside the
+output directory.
+`.agents/skills/compile/references/runtime-data-mode.md` `## Mode selection`
+owns how the Shared data stamp uses it.
+
 `TuningConstants.h` comes from the project's `Data/TuningConstants.json`, which
 `MainThread` reads and validates before any export (`--materialize-data` never
 reads it). The file holds exactly two objects, `simulation` and `client`, of

@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/next-plan",
-  "symptom": "Plan-review write-in briefs restate accepted findings inline instead of citing review outputs",
-  "date": "2026-12-10",
-  "sessionBranch": "claude/9f082500-6a6e-4117-9f3b-e7342bebf155",
-  "evidence": "selector: redraft planner brief after Plan review; result: brief restated PA-F and PSR-F dispositions inline; bounding: cite the saved audit and simplicity outputs by finding ID with only user decisions and dispositions inline"
-}

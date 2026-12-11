@@ -4,8 +4,10 @@
 #
 # Stdout contract: each WorktreeCli build writes one newline-terminated
 # `broken-engine-build-result/v1` object, and those objects are the only thing on stdout - one per
-# build run, two for ClientServer with Client first. This script never captures, rewrites, or
-# impersonates them; a linked worktree's Local game build first runs a DataPacker Release build
+# build run, two for ClientServer with Client first, or only the Client one when a post-build
+# failure, which names the build target it failed, stops the call before the Server envelope.
+# This script captures each one only to read it and forwards it unchanged as soon as its build exits, never rewriting or
+# impersonating one; a linked worktree's Local game build first runs a DataPacker Release build
 # whose envelope goes to stderr, or to stdout in place of the game builds' when it fails. When no
 # build runs, stdout carries exactly one
 # `broken-engine-compile-invoke-result/v1` object instead; the schema name, not the exit code, is
@@ -69,9 +71,11 @@ $script:SelectiveTargetFiles = @{ ModelViewer = 'Projects\ModelViewer\Platforms\
 $script:DataOutputSuffix = $null
 
 $script:BlockedCode = $null
-# Set the moment WorktreeCli's inherited stdout can carry its envelope: after that, this script
-# itself may write no stdout object, so every later failure is stderr plus an exit code.
+# Set the moment a WorktreeCli envelope is forwarded to stdout: after that, this script itself may
+# write no stdout object, so every later failure is stderr plus an exit code.
 $script:BuildStreamed = $false
+# The build target in progress, which a post-build failure names; each game build loop sets it.
+$script:ActiveBuildTarget = $Target
 # The first nonzero build exit code, kept when a later build of the same call succeeds.
 $script:BuildExitCode = 0
 $script:Summary = [Collections.Generic.List[string]]::new()
@@ -101,35 +105,46 @@ function Stop-CompileInvoke([string] $Code, [string] $Message) {
 	throw $Message
 }
 
-function Start-CompileChild([string] $FilePath, [string[]] $Arguments, [bool] $CaptureStandardOutput) {
+function Start-CompileChild([string] $FilePath, [string[]] $Arguments, [switch] $Utf8Bytes) {
 	$info = [Diagnostics.ProcessStartInfo]::new()
 	$info.FileName = $FilePath
 	foreach ($argument in $Arguments) { [void] $info.ArgumentList.Add($argument) }
 	$info.UseShellExecute = $false
-	$info.RedirectStandardOutput = $CaptureStandardOutput
+	$info.RedirectStandardOutput = $true
 	$info.WorkingDirectory = $PSScriptRoot
 	$process = [Diagnostics.Process]::Start($info)
 	try {
-		# Standard handles this script does not capture are inherited, so a child's stdout reaches
-		# the caller byte-verbatim and its stderr interleaves with these diagnostics.
-		# Only a launched inherited-stdout child can own the caller's stdout, so a launch failure
-		# still reaches the typed pre-build envelope instead of exiting with empty stdout.
-		if (-not $CaptureStandardOutput) { $script:BuildStreamed = $true }
-		$standardOutput = if ($CaptureStandardOutput) { $process.StandardOutput.ReadToEnd() } else { '' }
+		# Stderr is inherited, so it interleaves with these diagnostics.
+		if ($Utf8Bytes) {
+			# WorktreeCli writes UTF-8 whatever the console code page, which the default reader would decode
+			# with, so its bytes are kept for verbatim forwarding and decoded as UTF-8 only to be read.
+			$buffer = [IO.MemoryStream]::new()
+			$process.StandardOutput.BaseStream.CopyTo($buffer)
+			$process.WaitForExit()
+			$bytes = $buffer.ToArray()
+			return [pscustomobject]@{ ExitCode = $process.ExitCode; Stdout = [Text.UTF8Encoding]::new($false).GetString($bytes); Bytes = $bytes }
+		}
+		$standardOutput = $process.StandardOutput.ReadToEnd()
 		$process.WaitForExit()
 		return [pscustomobject]@{ ExitCode = $process.ExitCode; Stdout = $standardOutput }
 	}
 	finally { $process.Dispose() }
 }
 
+function Write-BuildEnvelope([byte[]] $Bytes) {
+	$standardOutput = [Console]::OpenStandardOutput()
+	$standardOutput.Write($Bytes, 0, $Bytes.Length)
+	$standardOutput.Flush()
+}
+
 function Invoke-CompileScript([string] $ScriptName, [string[]] $Arguments) {
 	$scriptPath = Join-Path $PSScriptRoot $ScriptName
-	return Start-CompileChild $script:PowerShellPath (@('-NoProfile', '-File', $scriptPath) + $Arguments) $true
+	return Start-CompileChild $script:PowerShellPath (@('-NoProfile', '-File', $scriptPath) + $Arguments)
 }
 
 function Invoke-SharedScript([string] $ScriptName, [string[]] $Arguments) {
 	$scriptPath = Join-Path $sharedScripts $ScriptName
-	return Start-CompileChild $script:PowerShellPath (@('-NoProfile', '-File', $scriptPath) + $Arguments) $true
+	return Start-CompileChild $script:PowerShellPath (@('-NoProfile', '-File', $scriptPath) + $Arguments)
 }
 
 function ConvertFrom-ChildJson([string] $Text, [string] $Label) {
@@ -192,16 +207,54 @@ function Invoke-WorktreeCliBuild([string] $TargetPath, [string[]] $DataPropertie
 	# A private PDB server endpoint keeps this build's cl/link off the shared per-user mspdbsrv, which runs
 	# inside the kill-on-close job of whichever build started it and dies with that job, failing concurrent builds.
 	[Environment]::SetEnvironmentVariable('_MSPDBSRV_ENDPOINT_', [guid]::NewGuid().ToString('N'))
-	if ($LocalDataPacker) { return Start-CompileChild $script:WorktreeCliPath $arguments.ToArray() $true }
-	# Stdout is not redirected: WorktreeCli's result envelope is the caller's stdout, byte-verbatim.
-	$exitCode = (Start-CompileChild $script:WorktreeCliPath $arguments.ToArray() $false).ExitCode
-	if ($script:BuildExitCode -eq 0) { $script:BuildExitCode = $exitCode }
-	return $exitCode
+	if ($LocalDataPacker) { return Start-CompileChild $script:WorktreeCliPath $arguments.ToArray() -Utf8Bytes }
+	# The envelope is captured so a Shared build can read MSBuild's own exit code, then its bytes are
+	# written at once as the caller's stdout, unchanged, as LocalDataPacker's failing envelope's are.
+	$build = Start-CompileChild $script:WorktreeCliPath $arguments.ToArray() -Utf8Bytes
+	$script:BuildStreamed = $true
+	Write-BuildEnvelope $build.Bytes
+	if ($script:BuildExitCode -eq 0) { $script:BuildExitCode = $build.ExitCode }
+	return $build
 }
 
 function Complete-CompileBuild([int] $BuildExitCode) {
 	foreach ($line in $script:Summary) { Write-CompileDiagnostic $line }
 	exit $BuildExitCode
+}
+
+# Under the bootstrap mutex, which excludes an in-flight refresh, takes the Shared data listing when TakeListing is set
+# and only then compares the stamp's commit and publish identity and the current publish identity with the context's, so
+# a DataPacker publish since data mode selection, including one during the enumeration, differs. Returns the listing
+# and whether nothing differed.
+function Test-SharedDataUnchanged([bool] $TakeListing) {
+	try {
+		return Invoke-AgentBootstrapLock -PrimaryCheckout $primary -Action {
+			$listing = [string[]]@()
+			if ($TakeListing) { $listing = [string[]]@(Get-AgentDataListing $gameDataDirectory) }
+			$stamp = Get-AgentSharedDataStamp $primary $gameProject
+			$selectedIdentity = [string]$context.sharedDataPublishIdentity
+			return [pscustomobject] @{
+				Unchanged = $stamp.Commit -ceq [string]$context.sharedDataStamp -and $stamp.PublishIdentity -ceq $selectedIdentity -and $stamp.CurrentPublishIdentity -ceq $selectedIdentity
+				Listing = $listing
+			}
+		}
+	}
+	catch [TimeoutException] {
+		Stop-CompileInvoke 'shared-data.refresh-timeout' 'Timed out waiting for the AgentTools bootstrap mutex before checking the Shared data stamp.'
+	}
+}
+
+function Stop-SharedDataOverlap([string] $Consequence) {
+	Stop-CompileInvoke 'shared-data.refresh-overlap' ("The primary Shared data stamp '$(Get-AgentSharedDataStampPath $primary $gameProject)' or publish identity " +
+		"'$(Get-AgentSharedDataPublishPath $primary $gameProject)' changed since data mode selection. " +
+		"$Consequence Rerun /compile, which resolves the data mode again; while the stamp is missing or stale that is a full Local generation build.")
+}
+
+# Returns whether a Shared data record existed to remove.
+function Remove-SharedDataRecord([string] $RecordPath) {
+	if (-not (Test-Path -LiteralPath $RecordPath -PathType Leaf)) { return $false }
+	[IO.File]::Delete($RecordPath)
+	return $true
 }
 
 # --- Main --------------------------------------------------------------------------------------
@@ -343,7 +396,7 @@ try {
 
 	if (-not $isGameTarget) {
 		$script:Summary.Add("Target $Target ($($script:ResolvedConfiguration)) at $($targetPaths[$Target]); no runtime data mode applies.")
-		Complete-CompileBuild (Invoke-WorktreeCliBuild $targetPaths[$Target] @())
+		Complete-CompileBuild (Invoke-WorktreeCliBuild $targetPaths[$Target] @()).ExitCode
 	}
 
 	# Game target: the data mode is already resolved, so this runs the mode's directories.
@@ -367,36 +420,42 @@ try {
 	if ($Target -ceq 'ModelViewer') {
 		# Visual Studio imports the same resolved data properties as this build; its project generates
 		# the default-root header from those properties before compiling the viewer host.
-		Write-AgentModelViewerResolvedData $script:Root $dataBuildMode $(if ($runGeneration) { 'true' } else { 'false' }) $gameDataDirectory $generatedDataIncludeRoot
+		Write-AgentModelViewerResolvedData $script:Root $dataBuildMode $(if ($runGeneration) { 'true' } else { 'false' }) $gameDataDirectory $generatedDataIncludeRoot ([string]$context.sharedDataPublishIdentity)
+		# A global property outranks the imported saved value, which a concurrent /compile of ModelViewer
+		# can rewrite after this invocation's locked check and before PrepareModelViewerData reads it.
+		if (-not $runGeneration) { $dataProperties += "/p:SharedDataPublishIdentity=$([string]$context.sharedDataPublishIdentity)" }
 	}
 
 	if (-not $runGeneration) {
 		# The harness claim reads its data directory from this record, and the claim and launch compare the
-		# Shared data directory against its listing. Taking the stamp check and listing under the bootstrap
-		# mutex excludes any in-flight refresh, so an absent stamp or one rewritten with a different commit
-		# since mode selection blocks before enumeration. The listing is taken before MSBuild runs, so a
-		# refresh during the build differs at the next comparison, and a failed build keeps the previous record.
-		[string[]] $sharedDataListing = @()
-		if ($dataBuildMode -ceq 'Shared' -and $script:SelectedFiles.Count -eq 0 -and $Target -cne 'ModelViewer') {
-			try {
-				$sharedDataListing = [string[]]@(Invoke-AgentBootstrapLock -PrimaryCheckout $primary -Action {
-					$stampPath = Get-AgentSharedDataStampPath $primary $gameProject
-					$stamp = $null
-					try { $stamp = [IO.File]::ReadAllText($stampPath).Trim() }
-					catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { }
-					if ($stamp -cne [string]$context.sharedDataStamp) {
-						Stop-CompileInvoke 'shared-data.refresh-overlap' "The primary Shared data stamp '$stampPath' was left unwritten or rewritten with a different commit since data mode selection, so the Shared data listing may not match the published data. Rerun /compile once '$stampPath' exists again; a rerun while it is missing resolves Local and runs a full Local generation build."
-					}
-					return [string[]]@(Get-AgentDataListing $gameDataDirectory)
-				})
-			}
-			catch [TimeoutException] {
-				Stop-CompileInvoke 'shared-data.refresh-timeout' 'Timed out waiting for the AgentTools bootstrap mutex before listing Shared data.'
-			}
-		}
+		# Shared data directory against its listing. Every Shared build checks before MSBuild that nothing
+		# published since mode selection, and again after each target whose MSBuild succeeded, which may have
+		# compiled a later publish: when that check differs or fails, the target writes no record and its
+		# existing record is removed, so the claim refuses the replaced executable. MSBuild's own exit code
+		# decides, because WorktreeCli exits 1 after a successful MSBuild whose retained log is incomplete.
+		# A failed MSBuild keeps the previous record.
+		$writesRecord = $script:SelectedFiles.Count -eq 0 -and $Target -cne 'ModelViewer'
+		$sharedDataCheck = Test-SharedDataUnchanged $writesRecord
+		if (-not $sharedDataCheck.Unchanged) { Stop-SharedDataOverlap 'No build ran.' }
+		[string[]] $sharedDataListing = @($sharedDataCheck.Listing)
 		foreach ($buildTarget in $script:BuildTargets) {
-			$buildExitCode = Invoke-WorktreeCliBuild $targetPaths[$buildTarget] $dataProperties
-			if ($buildExitCode -eq 0 -and $script:SelectedFiles.Count -eq 0 -and $Target -cne 'ModelViewer') {
+			$script:ActiveBuildTarget = $buildTarget
+			$build = Invoke-WorktreeCliBuild $targetPaths[$buildTarget] $dataProperties
+			$envelope = $build.Stdout | ConvertFrom-Json
+			if ($null -ne $envelope -and $envelope.msbuild.exitCode -eq 0) {
+				$recordPath = Get-AgentSharedDataRecordPath $script:Root $gameProject $buildTarget $script:ResolvedConfiguration
+				$unchanged = $false
+				try { $unchanged = (Test-SharedDataUnchanged $false).Unchanged }
+				catch {
+					[void](Remove-SharedDataRecord $recordPath)
+					throw
+				}
+				if (-not $unchanged) {
+					$removed = if (Remove-SharedDataRecord $recordPath) { ", so its Shared data record '$recordPath' was removed" } else { '' }
+					Stop-SharedDataOverlap "The $buildTarget build may have compiled the newly published data$removed."
+				}
+			}
+			if ($build.ExitCode -eq 0 -and $writesRecord) {
 				Write-AgentSharedDataRecord $script:Root $gameProject $buildTarget $script:ResolvedConfiguration $gameDataDirectory $sharedDataListing
 				if ($script:IsLinkedWorktree) {
 					# Visual Studio launches without --data-directory, so the executables read the Data beside
@@ -423,7 +482,7 @@ try {
 	# working tree first. Disabling sparse checkout is idempotent and keeps uncommitted edits.
 	# The sparse state itself is the predicate: files created under a skipped tree recreate its
 	# directory without restoring the tracked bytes, so presence would report a false restore.
-	$sparseState = Start-CompileChild 'git' @('-C', $script:Root, 'config', '--get', 'core.sparseCheckout') $true
+	$sparseState = Start-CompileChild 'git' @('-C', $script:Root, 'config', '--get', 'core.sparseCheckout')
 	if ($sparseState.Stdout.Trim() -ieq 'true') {
 		$restore = Invoke-AgentProcess 'git' @('-C', $script:Root, 'sparse-checkout', 'disable') $PSScriptRoot
 		if (-not [string]::IsNullOrWhiteSpace($restore.Stdout)) { Write-CompileDiagnostic $restore.Stdout.Trim() }
@@ -441,7 +500,7 @@ try {
 		# A failure reports this build's envelope in place of the requested builds' envelopes.
 		$localDataPackerBuild = Invoke-WorktreeCliBuild $null @() -LocalDataPacker
 		if ($localDataPackerBuild.ExitCode -ne 0) {
-			[Console]::Out.Write($localDataPackerBuild.Stdout)
+			Write-BuildEnvelope $localDataPackerBuild.Bytes
 			Complete-CompileBuild $localDataPackerBuild.ExitCode
 		}
 		$script:Summary.Add("DataPacker Release build result: $($localDataPackerBuild.Stdout.Trim())")
@@ -450,85 +509,65 @@ try {
 	if (-not (Test-Path -LiteralPath $dataPacker -PathType Leaf)) {
 		Stop-CompileInvoke 'datapacker.missing' "The worktree DataPacker is missing: '$dataPacker'. Build -Target DataPacker first."
 	}
-	$isPrimaryLocal = (Get-AgentCanonicalPath $script:Root).Equals((Get-AgentCanonicalPath $primary), [StringComparison]::OrdinalIgnoreCase)
-	$runLocalGeneration = {
-		# In the primary checkout the Local data directory is the Shared one, so this export rewrites the
-		# Shared data, which the stamp may only vouch for as exported from its own commit. A failed delete
-		# throws here, before any data is written.
-		if ($isPrimaryLocal) {
-			$primaryStampPath = Get-AgentSharedDataStampPath $primary $gameProject
-			if (Test-Path -LiteralPath $primaryStampPath -PathType Leaf) { [IO.File]::Delete($primaryStampPath) }
-		}
-		# DataPacker writes progress and mutex-wait notices to stdout, which is reserved for the JSON
-		# envelopes, so its output is captured and forwarded as a diagnostic instead.
-		$materialize = Start-CompileChild $dataPacker @(
-			'--materialize-data',
-			(Join-Path $script:Root 'Engine\Data'),
-			(Join-Path $script:Root "Projects\$gameProject\Data"),
-			$gameDataDirectory) $true
-		if (-not [string]::IsNullOrWhiteSpace($materialize.Stdout)) { Write-CompileDiagnostic $materialize.Stdout.Trim() }
-		if ($materialize.ExitCode -ne 0) {
-			# DataPacker prints its failure reason last, and only to stdout; one bounded line keeps the
-			# envelope message a one-line handoff row.
-			$reason = $materialize.Stdout -split '\r?\n' | Where-Object { $_.Trim() } | Select-Object -Last 1
-			$suffix = if ($reason) { $reason = $reason.Trim(); ": $($reason.Substring(0, [Math]::Min(300, $reason.Length)))" } else { '.' }
-			Stop-CompileInvoke 'data-materialize.failed' "DataPacker --materialize-data exited $($materialize.ExitCode) for '$gameDataDirectory'$suffix"
-		}
+	# DataPacker writes progress and mutex-wait notices to stdout, which is reserved for the JSON
+	# envelopes, so its output is captured and forwarded as a diagnostic instead.
+	$materialize = Start-CompileChild $dataPacker @(
+		'--materialize-data',
+		(Join-Path $script:Root 'Engine\Data'),
+		(Join-Path $script:Root "Projects\$gameProject\Data"),
+		$gameDataDirectory)
+	if (-not [string]::IsNullOrWhiteSpace($materialize.Stdout)) { Write-CompileDiagnostic $materialize.Stdout.Trim() }
+	if ($materialize.ExitCode -ne 0) {
+		# DataPacker prints its failure reason last, and only to stdout; one bounded line keeps the
+		# envelope message a one-line handoff row.
+		$reason = $materialize.Stdout -split '\r?\n' | Where-Object { $_.Trim() } | Select-Object -Last 1
+		$suffix = if ($reason) { $reason = $reason.Trim(); ": $($reason.Substring(0, [Math]::Min(300, $reason.Length)))" } else { '.' }
+		Stop-CompileInvoke 'data-materialize.failed' "DataPacker --materialize-data exited $($materialize.ExitCode) for '$gameDataDirectory'$suffix"
+	}
 
-		$hadGaeaGuard = Test-Path "Env:$($script:GaeaGuardVariable)"
-		$previousGaeaGuard = [Environment]::GetEnvironmentVariable($script:GaeaGuardVariable)
-		$hadGaeaAllow = Test-Path "Env:$($script:GaeaAllowVariable)"
-		$previousGaeaAllow = [Environment]::GetEnvironmentVariable($script:GaeaAllowVariable)
+	$hadGaeaGuard = Test-Path "Env:$($script:GaeaGuardVariable)"
+	$previousGaeaGuard = [Environment]::GetEnvironmentVariable($script:GaeaGuardVariable)
+	$hadGaeaAllow = Test-Path "Env:$($script:GaeaAllowVariable)"
+	$previousGaeaAllow = [Environment]::GetEnvironmentVariable($script:GaeaAllowVariable)
+	if ($ForbidExpensiveExport) {
+		$hadExpensiveExportGuard = Test-Path "Env:$($script:ExpensiveExportGuardVariable)"
+		$previousExpensiveExportGuard = [Environment]::GetEnvironmentVariable($script:ExpensiveExportGuardVariable)
+	}
+	try {
+		if (-not $AllowGaeaExport) {
+			[Environment]::SetEnvironmentVariable($script:GaeaGuardVariable, '1')
+			$script:Summary.Add("Gaea guard applied: $($script:GaeaGuardVariable)=1 for the generation build.")
+		}
+		else {
+			[Environment]::SetEnvironmentVariable($script:GaeaAllowVariable, '1')
+			$script:Summary.Add('Gaea authoring enabled under explicit -AllowGaeaExport authorization; caller forbid guards remain effective.')
+		}
 		if ($ForbidExpensiveExport) {
-			$hadExpensiveExportGuard = Test-Path "Env:$($script:ExpensiveExportGuardVariable)"
-			$previousExpensiveExportGuard = [Environment]::GetEnvironmentVariable($script:ExpensiveExportGuardVariable)
+			[Environment]::SetEnvironmentVariable($script:ExpensiveExportGuardVariable, '1')
+			$script:Summary.Add("Expensive-export guard applied: $($script:ExpensiveExportGuardVariable)=1 for the generation build.")
 		}
-		try {
-			if (-not $AllowGaeaExport) {
-				[Environment]::SetEnvironmentVariable($script:GaeaGuardVariable, '1')
-				$script:Summary.Add("Gaea guard applied: $($script:GaeaGuardVariable)=1 for the generation build.")
-			}
-			else {
-				[Environment]::SetEnvironmentVariable($script:GaeaAllowVariable, '1')
-				$script:Summary.Add('Gaea authoring enabled under explicit -AllowGaeaExport authorization; caller forbid guards remain effective.')
-			}
-			if ($ForbidExpensiveExport) {
-				[Environment]::SetEnvironmentVariable($script:ExpensiveExportGuardVariable, '1')
-				$script:Summary.Add("Expensive-export guard applied: $($script:ExpensiveExportGuardVariable)=1 for the generation build.")
-			}
-			foreach ($buildTarget in $script:BuildTargets) {
-				$buildExitCode = Invoke-WorktreeCliBuild $targetPaths[$buildTarget] $dataProperties
-				# Local output needs no listing: the comparison skips data directories under the worktree root.
-				if ($buildExitCode -eq 0 -and $script:SelectedFiles.Count -eq 0 -and $Target -cne 'ModelViewer') {
-					Write-AgentSharedDataRecord $script:Root $gameProject $buildTarget $script:ResolvedConfiguration $gameDataDirectory @()
-				}
-			}
-		}
-		finally {
-			if (-not $AllowGaeaExport) {
-				if ($hadGaeaGuard) { [Environment]::SetEnvironmentVariable($script:GaeaGuardVariable, $previousGaeaGuard) }
-				else { [Environment]::SetEnvironmentVariable($script:GaeaGuardVariable, $null) }
-			}
-			if ($AllowGaeaExport) {
-				if ($hadGaeaAllow) { [Environment]::SetEnvironmentVariable($script:GaeaAllowVariable, $previousGaeaAllow) }
-				else { [Environment]::SetEnvironmentVariable($script:GaeaAllowVariable, $null) }
-			}
-			if ($ForbidExpensiveExport) {
-				if ($hadExpensiveExportGuard) { [Environment]::SetEnvironmentVariable($script:ExpensiveExportGuardVariable, $previousExpensiveExportGuard) }
-				else { [Environment]::SetEnvironmentVariable($script:ExpensiveExportGuardVariable, $null) }
+		foreach ($buildTarget in $script:BuildTargets) {
+			$script:ActiveBuildTarget = $buildTarget
+			$buildExitCode = (Invoke-WorktreeCliBuild $targetPaths[$buildTarget] $dataProperties).ExitCode
+			# Local output needs no listing: the comparison skips data directories under the worktree root.
+			if ($buildExitCode -eq 0 -and $script:SelectedFiles.Count -eq 0 -and $Target -cne 'ModelViewer') {
+				Write-AgentSharedDataRecord $script:Root $gameProject $buildTarget $script:ResolvedConfiguration $gameDataDirectory @()
 			}
 		}
 	}
-	if ($isPrimaryLocal) {
-		try {
-			Invoke-AgentBootstrapLock -PrimaryCheckout $primary -Action $runLocalGeneration
+	finally {
+		if (-not $AllowGaeaExport) {
+			if ($hadGaeaGuard) { [Environment]::SetEnvironmentVariable($script:GaeaGuardVariable, $previousGaeaGuard) }
+			else { [Environment]::SetEnvironmentVariable($script:GaeaGuardVariable, $null) }
 		}
-		catch [TimeoutException] {
-			Stop-CompileInvoke 'shared-data.refresh-timeout' 'Timed out waiting for the AgentTools bootstrap mutex before running primary Local generation.'
+		if ($AllowGaeaExport) {
+			if ($hadGaeaAllow) { [Environment]::SetEnvironmentVariable($script:GaeaAllowVariable, $previousGaeaAllow) }
+			else { [Environment]::SetEnvironmentVariable($script:GaeaAllowVariable, $null) }
 		}
-	}
-	else {
-		& $runLocalGeneration
+		if ($ForbidExpensiveExport) {
+			if ($hadExpensiveExportGuard) { [Environment]::SetEnvironmentVariable($script:ExpensiveExportGuardVariable, $previousExpensiveExportGuard) }
+			else { [Environment]::SetEnvironmentVariable($script:ExpensiveExportGuardVariable, $null) }
+		}
 	}
 	if ($script:BuildExitCode -ne 0 -and -not $AllowGaeaExport) {
 		$script:Summary.Add("A failure reporting 'Gaea.Swarm export blocked by $($script:GaeaGuardVariable)=1' means this worktree's island inputs differ from the shared Gaea bake. When this worktree is behind primary main, rebase onto it. A change to this worktree's own island inputs exports only through -AllowGaeaExport, which only an approved plan or acceptance criterion requiring that island re-bake authorizes.")
@@ -542,7 +581,7 @@ catch {
 	if ($script:BuildStreamed) {
 		# The build envelope already owns stdout, so this failure is stderr
 		# only: the first nonzero build code, otherwise the internal-error code.
-		Write-CompileDiagnostic "post-build failure $code - $($_.Exception.Message)"
+		Write-CompileDiagnostic "post-build failure $($script:ActiveBuildTarget) $code - $($_.Exception.Message)"
 		if ($script:BuildExitCode -ne 0) { exit $script:BuildExitCode }
 		exit 1
 	}

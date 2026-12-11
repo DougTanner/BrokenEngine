@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/comment-review",
+  "symptom": "Reviewer handoff is not written to the Temp file the brief requests",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/eef2e9df-5d8f-4afa-8208-d3f4274680fb",
+  "evidence": "selector: /comment-review round-4 dispatch requesting Temp/round4-comment-out.md; result: handoff returned inline only, file absent (worker cited a host rule against writing findings files); cost: main edited the next brief to drop the missing reference"
+}

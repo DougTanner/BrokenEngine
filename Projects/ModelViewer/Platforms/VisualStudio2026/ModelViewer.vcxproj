@@ -362,6 +362,11 @@
     <Error Condition="'$(GameDataDirectoryIsAbsolute)'!='True'" Text="ModelViewer requires an absolute GameDataDirectory; configure data through /compile." />
   </Target>
   <Target Name="PrepareModelViewerData" BeforeTargets="ClCompile" DependsOnTargets="CustomBuildStep">
+    <PropertyGroup Condition="'$(DataBuildMode)'=='Shared' and $([System.IO.File]::Exists('$(ProjectDir)..\..\..\..\.git')) and exists('$(ProjectDir)Build\ResolvedData.props')">
+      <SharedDataPublishPath>$([System.IO.Path]::GetFullPath('$(GameDataDirectory)\..\SharedDataPublish.txt'))</SharedDataPublishPath>
+      <CurrentSharedDataPublishIdentity Condition="Exists('$(SharedDataPublishPath)')">$([System.IO.File]::ReadAllText('$(SharedDataPublishPath)').Trim())</CurrentSharedDataPublishIdentity>
+    </PropertyGroup>
+    <Error Condition="'$(SharedDataPublishPath)'!='' and ('$(SharedDataPublishIdentity)'=='' or '$(CurrentSharedDataPublishIdentity)'!='$(SharedDataPublishIdentity)')" Text="ModelViewer Shared data publish identity '$(SharedDataPublishIdentity)' is missing or does not equal the current identity '$(CurrentSharedDataPublishIdentity)' in '$(SharedDataPublishPath)', so the Shared data is not verified as the data /compile selected. /compile -Target ModelViewer rewrites the saved properties in Build\ResolvedData.props." />
     <ItemGroup>
       <RequiredViewerData Include="$(GameDataDirectory)\Data.h;$(GameDataDirectory)\DataTypes.h;$(GameDataDirectory)\TuningConstants.h" />
       <ViewerDataType Include="Audio;Scene;Islands;Model;Shader;Texture;Raw" />

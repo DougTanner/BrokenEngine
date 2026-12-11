@@ -328,10 +328,13 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
       line, or one `broken-engine-compile-invoke-result/v1` when neither ran.
       Classify each build-result envelope as its own Client or Server build,
       named by its `target`, except a failed DataPacker Release build's
-      envelope, reported per the DataPacker sentence above. A pair target
-      with no envelope after the other one's is a failed required build:
-      report it with the call's exit code and its `post-build failure` stderr
-      line.
+      envelope, reported per the DataPacker sentence above.
+    - A `post-build failure <target> <code> - <message>` stderr line fails the
+      named build target, even when its envelope reports `status: success`,
+      and each pair target left without an envelope: report each as a
+      failing-build row carrying that target's own envelope fields unchanged,
+      or none for a target without an envelope, plus the call's exit code and
+      that stderr line.
 
     - Both envelopes are guaranteed only from successful parameter binding
       onward.

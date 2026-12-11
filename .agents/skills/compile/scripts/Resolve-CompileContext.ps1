@@ -5,9 +5,9 @@
 # diagnostics.
 #
 # dataBuildMode is decided here from the primary's Shared data stamp and the thirdparty-candidate
-# row, and no agent judgment remains: Shared when this worktree's data inputs equal those of the
-# stamp's commit and no thirdparty-candidate row fires, otherwise Local, including a missing or
-# unresolvable stamp.
+# row, and no agent judgment remains: Shared when the stamp's publish identity is the current one,
+# this worktree's data inputs equal those of the stamp's commit, and no thirdparty-candidate row
+# fires, otherwise Local, including a missing, unresolvable, or stale stamp.
 [CmdletBinding()]
 param(
 	[string] $RepositoryRoot,
@@ -49,6 +49,7 @@ $script:Result = [ordered]@{
 	dataBuildMode = $null
 	dataBuildModeReason = $null
 	sharedDataStamp = $null
+	sharedDataPublishIdentity = $null
 	dataInputChanges = @()
 	dataInputChangeCount = 0
 	gameDataDirectory = $null
@@ -363,25 +364,26 @@ try {
 
 	$needsDataMode = [string]::IsNullOrWhiteSpace($Target) -or $Target -in @('Client', 'Server', 'ClientServer', 'ModelViewer')
 	if ($needsDataMode -and $null -ne $script:Result.project) {
-		# The stamp vouches for the Shared data only as exported from its own commit, so Shared needs this
-		# worktree's data inputs to equal that commit's, and a thirdparty-candidate row resolves Local so
-		# DataPacker exports with the session ThirdParty candidate; every other case resolves Local.
+		# The stamp vouches for the Shared data only as exported from its own commit and only while its
+		# publish identity is the current one, so Shared needs both and this worktree's data inputs to equal
+		# that commit's, and a thirdparty-candidate row resolves Local so DataPacker exports with the session
+		# ThirdParty candidate; every other case resolves Local.
 		$stamp = $null
 		try {
-			$stamp = Invoke-AgentBootstrapLock -PrimaryCheckout $primary -Action {
-				try { return [IO.File]::ReadAllText((Get-AgentSharedDataStampPath $primary $script:Result.project)).Trim() }
-				catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { return $null }
-			}
+			$stamp = Invoke-AgentBootstrapLock -PrimaryCheckout $primary -Action { return Get-AgentSharedDataStamp $primary $script:Result.project }
 		}
 		catch [TimeoutException] {
 			Stop-CompileContext 'shared-data.refresh-timeout' 'Timed out waiting for the AgentTools bootstrap mutex before reading SharedDataStamp.txt.'
 		}
-		$script:Result.sharedDataStamp = $stamp
-		if ($null -eq $stamp) { $reason = 'stamp-missing' }
+		$script:Result.sharedDataStamp = $stamp.Commit
+		$script:Result.sharedDataPublishIdentity = $stamp.PublishIdentity
+		if (-not $stamp.StampPresent) { $reason = 'stamp-missing' }
+		elseif ($null -eq $stamp.Commit) { $reason = 'stamp-unresolvable' }
 		else {
-			$stampResponse = Invoke-ContextGit @('-C', $root, 'rev-parse', '--verify', '--quiet', '--end-of-options', "$stamp^{commit}")
+			$stampResponse = Invoke-ContextGit @('-C', $root, 'rev-parse', '--verify', '--quiet', '--end-of-options', "$($stamp.Commit)^{commit}")
 			$stampCommit = $stampResponse.Stdout.Trim()
 			if ($stampResponse.ExitCode -ne 0 -or $stampCommit -cnotmatch '^[0-9a-f]{40}$') { $reason = 'stamp-unresolvable' }
+			elseif ($null -eq $stamp.CurrentPublishIdentity -or $stamp.PublishIdentity -cne $stamp.CurrentPublishIdentity) { $reason = 'stamp-stale' }
 			else {
 				[string[]] $dataInputChanges = @(Get-AgentDataInputChanges $root $stampCommit $script:Result.project)
 				$script:Result.dataInputChangeCount = $dataInputChanges.Count

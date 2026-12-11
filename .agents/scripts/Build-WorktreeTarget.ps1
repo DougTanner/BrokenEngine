@@ -98,7 +98,7 @@ try {
 	$copiedBytes = [IO.File]::ReadAllBytes($worktreeExe)
 	$copiedHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($copiedBytes)).ToLowerInvariant()
 	if ($copiedBytes.Length -ne $stampExeLength -or $copiedHash -cne $stampExeHash) { throw "Copied $Target executable does not match the primary prebuild stamp." }
-	if ($Target -ceq 'ModelViewer') { Write-AgentModelViewerResolvedData $Worktree 'Shared' 'false' $gameDataDirectory $generatedDataIncludeRoot }
+	if ($Target -ceq 'ModelViewer') { Write-AgentModelViewerResolvedData $Worktree 'Shared' 'false' $gameDataDirectory $generatedDataIncludeRoot ([string]$context.sharedDataPublishIdentity) }
 	$seeded = $true
 	Write-Host "Seeded from primary prebuilt $Target at '$primaryOutput' for '$Worktree'."
 }

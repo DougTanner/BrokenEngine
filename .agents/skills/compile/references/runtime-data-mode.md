@@ -13,9 +13,7 @@ both client and server of its game project, `Projects\<Name>` below:
   repository root, and every Local game build is a generation build
   (`## Local generation`).
 - In the primary checkout both modes resolve to the primary `Output\Data`. A
-  Local game build there re-exports into that directory and first deletes the
-  primary data stamp, so worktrees resolve Local until the next clean refresh
-  (`## Wrapper bootstrap Shared-data refresh`).
+  Local game build there re-exports into that directory.
 
 The build resolves the mode by one rule, from the data inputs and the context's
 `thirdparty-candidate` row, with no override and no generation authorization:
@@ -26,8 +24,13 @@ The build resolves the mode by one rule, from the data inputs and the context's
   directory segments is `Raw` (ordinal case-insensitive), because DataPacker
   packs any file under a `Raw` directory whatever its extension.
 - The data stamp, `SharedDataStamp.txt` beside the game's primary
-  `Output\Data`, holds a primary commit matching the last clean Shared-data
-  refresh (`## Wrapper bootstrap Shared-data refresh`).
+  `Output\Data`, holds two lines: a primary commit matching the last clean
+  Shared-data refresh (`## Wrapper bootstrap Shared-data refresh`) and the
+  publish identity that refresh left in `SharedDataPublish.txt` beside it
+  (written by DataPacker, `DataPacker/Source/AGENTS.md`
+  `## Output Structure`). A stamp that passes the checks below vouches only for
+  outputs exported from inputs the refresh's diff check found equal to its
+  commit.
 - The build compares the worktree — committed, staged, unstaged, and untracked
   — with that commit over the data inputs and reports the outcome as
   `dataBuildModeReason`:
@@ -38,8 +41,10 @@ The build resolves the mode by one rule, from the data inputs and the context's
   - `stamp-missing` — the stamp does not exist after any active refresh releases
     the bootstrap mutex (`## Wrapper bootstrap Shared-data refresh`, which also
     owns `shared-data.refresh-timeout`): Local.
-  - `stamp-unresolvable` — the stamp's text does not resolve to a commit:
-    Local.
+  - `stamp-unresolvable` — the stamp is not two well-formed lines or its
+    commit does not resolve: Local.
+  - `stamp-stale` — the current `SharedDataPublish.txt` is unavailable (absent,
+    empty, or unreadable) or holds an identity other than the stamp's: Local.
   - `thirdparty-candidate` — no data input differs but the context's
     `thirdparty-candidate` row in `recommendedTargets` fires (the rule is
     `Get-ContextRecommendedTargets` in
@@ -158,8 +163,14 @@ record; `/agent-harness` worker steps 7 and 21 own the refusal codes and their
 routing.
 
 ModelViewer's precompile target requires this inventory to exist and reports the
-exact missing path before compiling. Pack contents still pass through the
-engine's ordinary runtime validation.
+exact missing path before compiling. In a linked worktree that imports saved
+Shared properties it also requires `SharedDataPublishIdentity` to equal the
+current `SharedDataPublish.txt` (`## Mode selection`), and otherwise fails with
+an error naming both, or with an MSBuild evaluation error when the file cannot
+be read, such as during a DataPacker write; a `/compile` build passes the
+identity it selected as a global property, and a Visual Studio build reads the
+saved one. Pack contents still pass through the engine's ordinary runtime
+validation.
 
 ## Wrapper bootstrap Shared-data refresh
 
@@ -199,24 +210,24 @@ primary data unstamped.
 
 Each game's refresh also writes the data stamp (`## Mode selection`). The
 repository AgentTools bootstrap mutex serializes `Bootstrap-AgentTools.ps1`
-from stamp deletion through export and stamp publish, primary-checkout Local
-generation from stamp deletion through its last data-writing build, and
-game-target context resolution and Shared listing, which block with
+from stamp deletion through export and stamp publish, and game-target context
+resolution and the Shared stamp checks, which block with
 `shared-data.refresh-timeout` on timeout. Before its export a refresh reads and
 deletes any existing stamp, aborting if the delete fails, and records `HEAD`.
-After a successful export, if data inputs (`## Mode selection`) have no
-committed or uncommitted difference from that recorded `HEAD` (a mid-export
-landing leaves it unwritten), it preserves the prior stamp when it still
-resolves in primary with zero data-input difference, else writes that recorded
-`HEAD`; when they differ, its warning lists the paths and worktree game builds
-resolve Local until a clean refresh. A failure to record `HEAD` or to compare
-likewise warns and leaves the stamp unwritten. An export can itself rewrite
-tracked data inputs, such as island BC textures and scene `.PreExport` markers;
-the stamp then stays unwritten until those files are committed in the primary,
-which restores Shared at the next refresh. A skipped refresh leaves the stamp
-alone. A primary DataPacker run outside the bootstrap, such as a Visual Studio
-build in the primary checkout, rewrites Shared data without updating the stamp;
-the next refresh stamps it again.
+The refresh passes its DataPacker a fresh token to record as the publish
+identity. After a successful export it writes the stamp only when a current
+identity is available and is that token or the identity before the export, so
+it can verify the export as its own, and data inputs (`## Mode selection`) have
+no committed or uncommitted difference from that recorded `HEAD` (a mid-export
+landing leaves it unwritten). The stamp's commit is the prior stamp's commit
+when that still resolves in primary with zero data-input difference, else the
+recorded `HEAD`; its identity is always the current one. Otherwise, or when
+recording `HEAD` or either check fails, the stamp stays unwritten, worktree game
+builds resolve Local until a clean refresh, and `Bootstrap-AgentTools.ps1`
+selects the warning. An export can itself rewrite tracked data inputs, such as
+island BC textures and scene `.PreExport` markers; the stamp then stays
+unwritten until those files are committed in the primary, which restores Shared
+at the next refresh. A skipped refresh leaves the stamp alone.
 
 Ordinary Shared work otherwise remains unchanged: primary Data, no
 `RunDataPacker`, and no materialization or export.

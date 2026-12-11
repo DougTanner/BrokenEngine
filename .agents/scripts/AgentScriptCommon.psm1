@@ -290,6 +290,40 @@ function Get-AgentSharedDataStampPath([string] $Root, [string] $Project) {
 	return Join-Path $Root "Projects\$Project\Platforms\VisualStudio2026\Output\SharedDataStamp.txt"
 }
 
+# The publish identity DataPacker records beside the Project's Output\Data under Root before its first changing write in a run.
+function Get-AgentSharedDataPublishPath([string] $Root, [string] $Project) {
+	return Join-Path $Root "Projects\$Project\Platforms\VisualStudio2026\Output\SharedDataPublish.txt"
+}
+
+# The Project's data stamp and current publish identity under Root, read independently. Commit and PublishIdentity are
+# null when the stamp is absent or is not exactly a 40-hex commit line and a nonempty identity line; whether Commit
+# resolves is the caller's check. CurrentPublishIdentity is null when the identity file is absent, empty, or unreadable.
+# DataPacker writes the identity outside the bootstrap mutex, so the read shares writes and deletes; a read during that
+# write may still fail or see a truncated token, which as no or a mismatched identity only resolves Local.
+function Get-AgentSharedDataStamp([string] $Root, [string] $Project) {
+	$stamp = [pscustomobject] @{ StampPresent = $false; Commit = $null; PublishIdentity = $null; CurrentPublishIdentity = $null }
+	$stampText = $null
+	try { $stampText = [IO.File]::ReadAllText((Get-AgentSharedDataStampPath $Root $Project)) }
+	catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { }
+	if ($null -ne $stampText) {
+		$stamp.StampPresent = $true
+		[string[]] $lines = @($stampText.Trim() -split '\r?\n' | ForEach-Object { $_.Trim() })
+		if ($lines.Count -eq 2 -and $lines[0] -cmatch '^[0-9a-f]{40}$' -and $lines[1].Length -gt 0) {
+			$stamp.Commit = $lines[0]
+			$stamp.PublishIdentity = $lines[1]
+		}
+	}
+	try {
+		$identityStream = [IO.FileStream]::new((Get-AgentSharedDataPublishPath $Root $Project), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+		$identityReader = [IO.StreamReader]::new($identityStream)
+		try { $identity = $identityReader.ReadToEnd().Trim() }
+		finally { $identityReader.Dispose() }
+		if ($identity.Length -gt 0) { $stamp.CurrentPublishIdentity = $identity }
+	}
+	catch [IO.IOException], [UnauthorizedAccessException] { }
+	return $stamp
+}
+
 function Get-AgentWorktreeCliRepositoryIdentity([string] $GitCommonDir) {
 	$common = Get-AgentCanonicalPath $GitCommonDir
 	$sha256 = [Security.Cryptography.SHA256]::Create()
@@ -389,12 +423,14 @@ function Compare-AgentSharedDataRecord([string] $Root, [string] $DataDirectory, 
 }
 
 # The ModelViewer Build\ResolvedData.props under Root, which Visual Studio imports so it builds with the same resolved data
-# properties as the last /compile or session-setup seed of ModelViewer.
-function Write-AgentModelViewerResolvedData([string] $Root, [string] $DataBuildMode, [string] $RunDataPacker, [string] $GameDataDirectory, [string] $GeneratedDataIncludeRoot) {
+# properties as the last /compile or session-setup seed of ModelViewer. A Shared build saves the publish identity its
+# stamp vouched for, which the project's precompile target requires to equal the current one; Local saves it empty.
+function Write-AgentModelViewerResolvedData([string] $Root, [string] $DataBuildMode, [string] $RunDataPacker, [string] $GameDataDirectory, [string] $GeneratedDataIncludeRoot, [string] $SharedDataPublishIdentity) {
 	$viewerBuildDirectory = Join-Path $Root 'Projects\ModelViewer\Platforms\VisualStudio2026\Build'
 	[void] [IO.Directory]::CreateDirectory($viewerBuildDirectory)
 	$escapedDataDirectory = [Security.SecurityElement]::Escape($GameDataDirectory)
 	$escapedIncludeRoot = [Security.SecurityElement]::Escape($GeneratedDataIncludeRoot)
+	$escapedPublishIdentity = if ($DataBuildMode -ceq 'Shared') { [Security.SecurityElement]::Escape($SharedDataPublishIdentity) } else { '' }
 	$resolvedProperties = @"
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
@@ -402,6 +438,7 @@ function Write-AgentModelViewerResolvedData([string] $Root, [string] $DataBuildM
     <RunDataPacker>$RunDataPacker</RunDataPacker>
     <GameDataDirectory>$escapedDataDirectory</GameDataDirectory>
     <GeneratedDataIncludeRoot>$escapedIncludeRoot</GeneratedDataIncludeRoot>
+    <SharedDataPublishIdentity>$escapedPublishIdentity</SharedDataPublishIdentity>
   </PropertyGroup>
 </Project>
 "@
@@ -959,4 +996,4 @@ function Test-AgentNamedMutexExists([string] $Name) {
 # The single-instance mutex key Projects/ModelViewer/Source/Main.cpp creates, shared with the Sandbox client.
 function Get-AgentModelViewerMutexName { return 'Broken Engine Sandbox' }
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Get-AgentModelViewerMutexName
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Get-AgentModelViewerMutexName

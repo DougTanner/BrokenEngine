@@ -43,6 +43,72 @@ static constexpr DataTypeEntry kpDataTypes[] =
 };
 static constexpr int64_t kiDataTypeCount = std::ssize(kpDataTypes);
 
+// Set once this project run has recorded its publish identity
+static bool sbPublishIdentityRecorded = false;
+
+// Lexical only, so a linked worktree's identity stays under its own Output and a trailing separator gives the same path
+static std::filesystem::path GetPublishIdentityPath()
+{
+	return (gpFileManager->mOutputDirectory / "../SharedDataPublish.txt").lexically_normal();
+}
+
+// Writes this run's publish identity beside the output directory before the run's first output change, so a Shared data
+// stamp naming an earlier identity stops vouching for the output (.agents/skills/compile/references/runtime-data-mode.md
+// `## Mode selection`). Throws before any output write when the identity cannot be written.
+static void RecordPublishIdentity()
+{
+	if (sbPublishIdentityRecorded)
+	{
+		return;
+	}
+
+	// The bootstrap passes its own token so it learns which identity its export left
+	std::string identity;
+	int64_t iRequired = GetEnvironmentVariableA("BT_DATAPACKER_PUBLISH_IDENTITY", nullptr, 0);
+	if (iRequired > 0)
+	{
+		identity.resize(static_cast<size_t>(iRequired));
+		int64_t iWritten = GetEnvironmentVariableA("BT_DATAPACKER_PUBLISH_IDENTITY", identity.data(), static_cast<DWORD>(iRequired));
+		if (iWritten == 0 || iWritten >= iRequired)
+		{
+			throw std::runtime_error("Failed to read BT_DATAPACKER_PUBLISH_IDENTITY");
+		}
+		identity.resize(static_cast<size_t>(iWritten));
+	}
+	else
+	{
+		uint8_t puiRandom[16] {};
+		VERIFY_SUCCESS(BCRYPT_SUCCESS(BCryptGenRandom(nullptr, puiRandom, static_cast<ULONG>(sizeof(puiRandom)), BCRYPT_USE_SYSTEM_PREFERRED_RNG)));
+		for (uint8_t uiByte : puiRandom)
+		{
+			identity += std::format("{:02x}", uiByte);
+		}
+	}
+
+	// ModelViewer's build reads the identity through a share-read-only handle held for one small read, so a write open
+	// meanwhile fails with a sharing violation; retry that briefly and fail on any other error
+	static constexpr int64_t kiSharingViolationRetries = 100;
+	static constexpr std::chrono::milliseconds kSharingViolationRetryInterval = 10ms;
+	std::filesystem::path identityPath = GetPublishIdentityPath();
+	auto OpenIdentity = [&identityPath]()
+	{
+		return CreateFileW(identityPath.native().c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+	};
+	HANDLE handleIdentity = OpenIdentity();
+	for (int64_t i = 0; i < kiSharingViolationRetries && handleIdentity == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION; ++i)
+	{
+		Sleep(static_cast<DWORD>(kSharingViolationRetryInterval.count()));
+		handleIdentity = OpenIdentity();
+	}
+	common::ScopedHandle pIdentity(handleIdentity != INVALID_HANDLE_VALUE ? handleIdentity : nullptr);
+	DWORD uiWritten = 0;
+	if (pIdentity == nullptr || WriteFile(pIdentity.get(), identity.data(), static_cast<DWORD>(std::ssize(identity)), &uiWritten, nullptr) == FALSE || static_cast<int64_t>(uiWritten) != std::ssize(identity))
+	{
+		throw std::runtime_error(std::format("Failed to write the publish identity \"{}\": {}", identityPath.string(), common::LastErrorString()));
+	}
+	sbPublishIdentityRecorded = true;
+}
+
 static bool WriteIfChanged(std::string_view content, const std::filesystem::path& rPath, std::string_view logName)
 {
 	if (!common::ContentsEqual(std::string(content), rPath))
@@ -52,6 +118,7 @@ static bool WriteIfChanged(std::string_view content, const std::filesystem::path
 		{
 			return false;
 		}
+		RecordPublishIdentity();
 		WriteEntireFile(rPath, content);
 		LOG(kDefault, kDebug, "Re-generated {}", logName);
 	}
@@ -540,6 +607,7 @@ static std::expected<bool, FileManager::EnsureLocalResult> RunDirtyExport(const 
 	{
 		return std::unexpected(eResult);
 	}
+	RecordPublishIdentity();
 
 	LOG(kDefault, kDebug, "\"{}\" is dirty, running export", T::kName);
 	ScopedLogIndent scopedLogIndent;
@@ -1056,6 +1124,7 @@ bool MainThread(int64_t iArgumentCount, char* ppcArguments[], DataPackerRunSumma
 	common::Multithreading multithreading(std::max<int64_t>(0, common::HardwareCoreCount() - 3));
 	sGeneratedCrcNames.clear();
 	sPendingPublishes.clear();
+	sbPublishIdentityRecorded = false;
 
 	LOG(kDefault, kDebug, "\nData Packer");
 	ScopedLogIndent scopedLogIndent;
@@ -1070,6 +1139,14 @@ bool MainThread(int64_t iArgumentCount, char* ppcArguments[], DataPackerRunSumma
 	{
 		pFileManager.reset();
 		return false;
+	}
+
+	// An absent identity validates no stamp, so recording one only lets the next refresh stamp unchanged data. An empty
+	// file, left by an interrupted write, counts as absent.
+	std::filesystem::path identityPath = GetPublishIdentityPath();
+	if (!std::filesystem::exists(identityPath) || std::filesystem::file_size(identityPath) == 0)
+	{
+		RecordPublishIdentity();
 	}
 
 	// Before any job, because the Island job version and scale fold the island scale this reads
