@@ -96,8 +96,18 @@ public:
 	Texture* mppWaterFftDisplacementTextures[shaders::kiWaterFftCascadeCount] {};
 	Texture* mppWaterFftDerivativesTextures[shaders::kiWaterFftCascadeCount] {};
 
-	Texture mWaterFoamCurrentTexture;
-	Texture mWaterFoamHistoryTexture;
+	// Simulated border texels on each side of a foam tile layer: the largest power of two not above the density, which keeps
+	// filtered reads at the gameplay zoom ceiling inside the layer.
+	static int64_t WaterFoamTileBorder(int64_t iTileTextureDensity);
+
+	// Retained foam tiles: one R16F 2D-array layer per storage slot, updated in place at mip 0 with per-layer mips. The
+	// tile counts, tile size, and texel density it was allocated with are kept so PopulateWaterFoam publishes values
+	// matching the storage.
+	Texture mWaterFoamTexture;
+	int64_t miWaterFoamTilesX = 0;
+	int64_t miWaterFoamTilesY = 0;
+	int64_t miWaterFoamTileSize = 0;
+	int64_t miWaterFoamTileTextureDensity = 0;
 
 	std::vector<Texture*> mElevationTextures;
 	std::vector<Texture*> mColorTextures;

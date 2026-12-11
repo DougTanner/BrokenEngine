@@ -240,7 +240,8 @@ void RenderWaterSection(TweaksScreen& rScreen)
 		if (rScreen.BeginSubtab("Foam", iSection, 5))
 		{
 			WrapperToggle("Water Foam Enabled", &gWaterFoamEnabled);
-			rScreen.WrapperSlider("Water Foam Texture Size", gWaterFoamTextureSize, iSection);
+			rScreen.WrapperSlider("Water Foam Tile Size", gWaterFoamTileSize, iSection);
+			rScreen.WrapperSlider("Water Foam Tile Texture Density", gWaterFoamTileTextureDensity, iSection);
 			rScreen.WrapperSlider("Water Foam Emission Rate", gWaterFoamEmissionRate, iSection);
 			rScreen.WrapperSlider("Water Foam J Start", gWaterFoamJStart, iSection);
 			rScreen.WrapperSlider("Water Foam J Full", gWaterFoamJFull, iSection);

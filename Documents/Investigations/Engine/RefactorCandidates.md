@@ -22,6 +22,18 @@ top of the file. A session reviewing the log removes each row it handles.
 - 2026-12-11 claude/5349d1f1-947a-4c77-9800-7ea741dc7c42 —
   DataPacker/Source/Main.cpp - 16,486/10,000 bt-token-v1 - ReadTuningConstants
   and its private schema checks form a cohesive split.
+- 2026-12-11 claude/e906c07a-55e1-4312-8be9-736ee93549ea —
+  Engine/Source/Graphics/Managers/CommandBufferRecordMain.cpp:529 —
+  RecordWaterFoam could track one square layer side and drop the iHeight
+  clamps left from the old 2:1 texture.
+- 2026-12-11 claude/e906c07a-55e1-4312-8be9-736ee93549ea —
+  Engine/Source/Graphics/Managers/RenderTargetTextures.cpp - 10,828/10,000
+  bt-token-v1 - water displacement, FFT, and foam creation form a cohesive
+  resource group.
+- 2026-12-11 claude/e906c07a-55e1-4312-8be9-736ee93549ea —
+  Engine/Source/Graphics/Managers/CommandBufferRecordMain.cpp - 10,617
+  bt-token-v1 - water FFT, displacement and foam form one cohesive recording
+  group.
 - 2026-12-10 claude/808d0c22-0e30-4efd-98f0-2cf1d199a62d —
   Engine/Source/Graphics/Render/WaterUniforms.cpp:423 — the clamped linear
   camera-height fade (start/end, span floored by std::max) is written out again

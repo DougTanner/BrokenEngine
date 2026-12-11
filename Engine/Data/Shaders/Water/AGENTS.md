@@ -22,7 +22,8 @@ command-buffer recording belongs to
   `WaterFftActiveCascadeCount` selects which cascades of the medium-frequency
   FFT band are recorded, with presets applied by `ApplyWaterLevel`.
   `WaterDisplacement.comp` owns the beach-to-open-ocean handoff, beach normal
-  stencil, surf-zone foam compression, the beach slide, and the shore taper.
+  stencil, the beach slide, and the shore taper; surf-zone foam compression
+  belongs to [Retained Foam](#retained-foam).
   `fWaterBeachSteepness` bounds only the slope the slide's component phase
   gradients contribute; the position-varying component weights add slope it
   does not bound (`EvaluateBeachDisplacement` owns the per-component horizontal
@@ -34,14 +35,16 @@ command-buffer recording belongs to
 - Low-frequency Gerstner amplitudes come directly from the base values in
   `MainLayout.pf4LowWavesTwo[i].y`; displacement applies no depth-based
   Green's-law shoaling multiplier.
-- The low-frequency Gerstner band's shore weight (`fLowWeight` in
-  `WaterDisplacement.comp`) scales both its displacement and its foam
-  compression. Water outside the beach-wave shore area (`BeachShoreAreaWeight`
-  in `WaterBeach.h`, zero where the offshore fade or crop weight is zero) keeps
-  full low-wave weight whether or not beach waves are enabled; inside it, the
-  depth break curve set by `Water Break Start Depth`, `Water Break End Depth`,
-  and `Water Break Blend Curve` governs (`ComputeBreakWeight`), becoming a hard
-  step at End Depth when Start Depth is at or beyond End Depth.
+- The low-frequency Gerstner band's final weight (`ComputeLowWaveWeight` in
+  `WaterBeach.h`, which `WaterDisplacement.comp` and, inside the visible-area
+  elevation crop, `WaterFoam.comp` both call) scales both its displacement and
+  its foam compression. Water outside the beach-wave shore area
+  (`BeachShoreAreaWeight` in `WaterBeach.h`, zero where the offshore fade or
+  crop weight is zero) keeps full low-wave weight whether or not beach waves are
+  enabled; inside it, the depth break curve set by `Water Break Start Depth`,
+  `Water Break End Depth`, and `Water Break Blend Curve` governs
+  (`ComputeBreakWeight`), becoming a hard step at End Depth when Start Depth is
+  at or beyond End Depth.
 - The medium-frequency FFT band starts at weight `1` across the ocean and is
   multiplied by one smooth shore envelope (`fMediumWeight`) that reaches zero
   as depth approaches zero over physical depth
@@ -51,8 +54,8 @@ command-buffer recording belongs to
   visual camera fade. The shallow-reef wave response fades over composite
   (undersea-compressed) depth, independent of the break depths, and the
   combined beach envelope is capped at the waterline fade
-  (`kfBeachReefDepthMeters` and `EvaluateBeachDisplacement` own the ramp and
-  envelope). Both weights remain bounded. After those band weights,
+  (`kfBeachReefDepthMeters` and `EvaluateBeachCrest` in `WaterBeach.h` own the
+  ramp and envelope). Both weights remain bounded. After those band weights,
   `WaterDisplacement.comp` tapers toward the shore at the undisplaced position
   over `Water Terrain Height` (`ShoreTaper`): the summed Z of every band,
   followed by a trough clamp against the terrain elevation, and each beach
@@ -97,58 +100,75 @@ command-buffer recording belongs to
 
 ## Retained Foam
 
-- Foam is bounded coverage in an undisplaced world-space footprint
+- Foam is bounded coverage in fixed world-space tiles
   ([Render Area Roles](../../../Source/Graphics/Render/AGENTS.md#area-roles)).
-  Native displacement-normal W supplies a Jacobian source built from low-wave
-  amplitudes after mesh-quad Nyquist filtering, without the camera-framing fade
-  (`MainLayout` and `bComputeFoam` in `WaterDisplacement.comp` own the packed
-  coefficient, formula, and enable condition). Beach surf compression fades
-  through its own camera-faded emission, independent of the beach displacement
-  fade (`EvaluateBeachDisplacement` and `fBeachFoamCompress` in
-  `WaterDisplacement.comp` own the crest and compression, and
-  `PopulateWaterParameters` owns the emission fade), while dry land writes a
-  neutral Jacobian that yields zero source (the dry-land write in
-  `WaterDisplacement.comp` and the `gWaterFoamJStart` bound in
-  `WaterWrappersBase.h` own the mechanism). When emission is enabled, native
-  source sampling is restricted to the visible area (`WaterFoam.comp`), so
-  margin texels outside it emit zero and their retained coverage decays when
-  foam time advances. Visual displacement and normals additionally apply the
-  camera-framing fade (`MainLayout`, `PopulateWaves`, and `PopulateGerstnerBand`
-  own the filtered fields and amplitude-scale publication). Retained coverage
-  keeps decaying while the emission rate is zero (`WaterFoam.comp` owns the
-  source-sampling condition). Terrain masking and the compression threshold
-  apply at each native sample before bilinear source interpolation. Coverage
-  resolution does not increase native source detail.
-- Reproject history with a single hardware trilinear `textureLod` read at
-  `GlobalLayout.water.fWaterFoamHistoryMip` (published by `PopulateWaterFoam` in
-  `WaterFoamUniforms.cpp`, clamped to the history mip chain by the sampled
-  `VkImageView` and sampler `maxLod`), rejecting beyond the previous
-  footprint's base-mip (mip 0) half-texel border before sampling at any LOD
-  (`WaterFoam.comp` `main`). Integrate emission toward saturation and half-life
-  decay with the exact exponential update when foam time advances, then write
-  the whole allocation. Reset skips history. Inactive retained foam
-  skips the coverage pass and its fragment history read. Beach foam exists only
-  as retained foam; `WaterFoamPresentation.h` owns fragment foam presentation
-  while `Water.frag` retains pre-discard derivative capture and downstream
-  lighting. Activation and history policy belongs to
+  `WaterFoam.comp` evaluates each tile texel's source at its own position
+  relative to `fWaterOriginX/Y`: it sums the low-wave compression terms from
+  `MainLayout.pf4LowWavesOne`, whose coefficient carries a tile-texel Nyquist
+  weight instead of the mesh-quad filter or the camera-framing fade
+  (`PopulateGerstnerBand` owns it), and thresholds the Jacobian per texel.
+  Inside the visible-area elevation crop dry land gives zero source, and beach
+  surf compression uses the positive beach crest from `EvaluateBeachCrest`
+  (`WaterBeach.h`) at the texel spacing's Nyquist reference, scaled by
+  `MainLayout.fWaterBeachSurfFoamScale` and gated on positive
+  `fWaterBeachWaveAmplitude`; it fades through its own camera-faded emission,
+  independent of the beach displacement fade (`PopulateWaterParameters` owns
+  the emission fade). Outside the crop water is open ocean with no surf, and
+  the `Water.frag` dry-land discard
+  ([Geometry and Shore Contracts](#geometry-and-shore-contracts)) keeps foam
+  off dry land. Visual displacement and normals additionally apply the
+  mesh-quad filter and the camera-framing fade (`MainLayout`, `PopulateWaves`,
+  and `PopulateGerstnerBand` own the filtered fields and amplitude-scale
+  publication). Retained coverage keeps decaying while the emission rate is
+  zero.
+- One workgroup layer per kept tile, dispatched indirectly over kept tiles
+  only, updates that tile's layer at mip 0 in place; each invocation reads and
+  writes only its own texel, and a tile outside the previous kept rectangle, or
+  any tile on reset, starts empty, including one kept again after leaving.
+  Adjacent tiles simulate their shared edge separately, so a tile that enters
+  beside a retained one starts with a seam along that edge, which lies on the
+  previous kept rectangle's boundary. The seam can be visible wherever the view
+  reaches past that boundary: when storage clamps the rectangle, or when the
+  pan or zoom between two published updates, such as across a render gap,
+  moves the view past it. It fades with the foam half-life, and the edges
+  converge to within the coverage format's rounding once both tiles have been
+  kept long enough for that decay, so a faint difference can persist under
+  steady foam.
+  Each layer simulates a border of `uiWaterFoamTileBorder` texels at their own
+  world positions, and `RecordWaterFoam` then regenerates every layer's mips,
+  so no filtered read crosses a layer. Integrate emission toward saturation and
+  half-life decay with the exact exponential update when foam time advances. A
+  dispatch publishing zero active quads (`ClearWaterMain` on hidden water)
+  instead writes zero coverage to every kept tile, whether or not foam time
+  advances. Inactive retained foam skips the coverage pass and its fragment
+  read. Beach foam exists only as retained foam; `WaterFoamPresentation.h` owns
+  fragment foam presentation while `Water.frag` retains pre-discard derivative
+  capture and downstream lighting. Activation and reset policy belongs to
   [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
-- Presentation samples generated history mips at the undisplaced position and
-  evaluates one material set, returning straight (non-premultiplied) linear
-  `f3Color` with its `fShade` before lighting. Independently selected BC7
-  UNORM primary color and BC4 UNORM secondary noise each have their own tile
-  size independent of color noise: the primary read supplies RGB albedo and a
-  linear alpha erosion heightfield (with `.a == 1` for opaque textures), and the
-  secondary read supplies linear red breakup. Decode primary RGB with
-  `pow(rgb, 2.2)`, matching Model materials; primary alpha and secondary red
-  remain undecoded. Primary RGB does not affect opacity. Erosion and opacity
-  (`WaterFoamPresentation.h`) must consume UV gradients captured before terrain
-  discard in `Water.frag` for RTS-altitude mip safety (no post-discard
-  derivatives). Blend separately lit water and foam after attenuating only the
-  water base by reflection; foam opacity also suppresses skybox specular. Keep
-  mixed water/foam albedo for downstream EWNS lighting. Breakup amount selects
-  the noise blend. Sample both in undisplaced material coordinates with no time
-  scroll, so Gerstner geometry stretches and squeezes the pattern. Material
-  controls do not change coverage.
+- Presentation derives the kept tile, its layer, and the layer UV from the
+  undisplaced camera-relative position, caps the sampling footprint at the
+  layer border width so that, at each mip the footprint can select, a bilinear
+  read at a tile edge reaches the simulated border instead of clamping at the
+  layer edge, shows no foam outside the kept rectangle, fades coverage across
+  the rectangle's outer tile ring so a storage-clamped edge shows no hard
+  boundary, and scales coverage by
+  `fWaterFoamPresentationWeight`, which fades the whole view above the gameplay
+  framing ceiling. It evaluates one material set, returning straight
+  (non-premultiplied) linear `f3Color` with its `fShade` before lighting.
+  Independently selected BC7 UNORM primary color and BC4 UNORM secondary noise
+  each have their own tile size independent of color noise: the primary read
+  supplies RGB albedo and a linear alpha erosion heightfield (with `.a == 1` for
+  opaque textures), and the secondary read supplies linear red breakup. Decode
+  primary RGB with `pow(rgb, 2.2)`, matching Model materials; primary alpha and
+  secondary red remain undecoded. Primary RGB does not affect opacity. Erosion
+  and opacity (`WaterFoamPresentation.h`) must consume UV gradients captured
+  before terrain discard in `Water.frag` for RTS-altitude mip safety (no
+  post-discard derivatives). Blend separately lit water and foam after
+  attenuating only the water base by reflection; foam opacity also suppresses
+  skybox specular. Keep mixed water/foam albedo for downstream EWNS lighting.
+  Breakup amount selects the noise blend. Sample both in undisplaced material
+  coordinates with no time scroll, so Gerstner geometry stretches and squeezes
+  the pattern. Material controls do not change coverage.
 
 ## Precision Contracts
 

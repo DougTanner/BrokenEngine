@@ -2,6 +2,7 @@
 
 #include "RenderTargetTextures.h"
 
+#include "Graphics/CameraBase.h"
 #include "Ui/GraphicsSettingsWrappersBase.h"
 #include "Ui/LightingWrappersBase.h"
 #include "Ui/MiscWrappersBase.h"
@@ -125,32 +126,73 @@ void RenderTargetTextures::CreateWaterFftTextures()
 	}
 }
 
+int64_t RenderTargetTextures::WaterFoamTileBorder(int64_t iTileTextureDensity)
+{
+	return static_cast<int64_t>(std::bit_floor(static_cast<uint64_t>(iTileTextureDensity)));
+}
+
 void RenderTargetTextures::CreateWaterFoamTextures()
 {
 	gbWaterFoamReset = true;
-	int64_t iWidth = gWaterFoamTextureSize.Get<int64_t>();
-	int64_t iHeight = iWidth / 2;
-	int64_t iMipLevels = static_cast<int64_t>(std::bit_width(static_cast<uint32_t>(iWidth)));
-	TextureInfo foamTextureInfo
+	int64_t iTileSize = gWaterFoamTileSize.Get<int64_t>();
+	// The most tiles any lattice alignment of the widest gameplay span can keep: up to floor(span / tile) + 2 overlap it,
+	// plus the ring on both sides.
+	XMFLOAT2 f2Span = CameraBase::GameplayCeilingVisibleSpan();
+	int64_t iTilesX = static_cast<int64_t>(std::floor(static_cast<double>(f2Span.x) / static_cast<double>(iTileSize))) + 4;
+	int64_t iTilesY = static_cast<int64_t>(std::floor(static_cast<double>(f2Span.y) / static_cast<double>(iTileSize))) + 4;
+	int64_t iTileTextureDensity = gWaterFoamTileTextureDensity.Get<int64_t>();
+	int64_t iLayerSide = iTileSize * iTileTextureDensity + 2 * WaterFoamTileBorder(iTileTextureDensity);
+	TextureInfo textureInfo
 	{
 		.textureFlags = {},
-		.name = "WaterFoamCurrent",
+		.name = "WaterFoam",
 		.vkImageCreateFlags = 0,
 		.vkFormat = shaders::kVkFormatWaterFoam,
-		.vkExtent3D = {.width = static_cast<uint32_t>(iWidth), .height = static_cast<uint32_t>(iHeight), .depth = 1},
-		.iMipLevels = 1,
-		.iArrayLayers = 1,
+		.vkExtent3D = {.width = static_cast<uint32_t>(iLayerSide), .height = static_cast<uint32_t>(iLayerSide), .depth = 1},
+		.iMipLevels = static_cast<int64_t>(std::bit_width(static_cast<uint32_t>(iLayerSide))),
+		.iArrayLayers = 0,
 		.vkSampleCountFlagBits = VK_SAMPLE_COUNT_1_BIT,
-		.vkImageUsageFlags = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-		.vkImageViewType = VK_IMAGE_VIEW_TYPE_2D,
+		.vkImageUsageFlags = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+		.vkImageViewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY,
 		.vkImageAspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
 		.eTextureLayout = TextureLayout::kShaderReadOnly,
 	};
-	mWaterFoamCurrentTexture.Create(foamTextureInfo);
-	foamTextureInfo.name = "WaterFoamHistory";
-	foamTextureInfo.iMipLevels = iMipLevels;
-	foamTextureInfo.vkImageUsageFlags = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-	mWaterFoamHistoryTexture.Create(foamTextureInfo);
+	VkDeviceSize vkMaximumAllocationSize = gpInstanceManager->mVkPhysicalDeviceVulkan11Properties.maxMemoryAllocationSize;
+	int64_t iLayerLimit = static_cast<int64_t>(gpInstanceManager->mVkPhysicalDeviceProperties.limits.maxImageArrayLayers);
+	while (true)
+	{
+		if (iTilesX * iTilesY > iLayerLimit)
+		{
+			// Scale both axes by the square root of the excess ratio; the shorter axis floors to at least one, and the longer
+			// axis takes no more than the layers left for it.
+			double fScale = std::sqrt(static_cast<double>(iLayerLimit) / static_cast<double>(iTilesX * iTilesY));
+			int64_t& riShort = iTilesX <= iTilesY ? iTilesX : iTilesY;
+			int64_t& riLong = iTilesX <= iTilesY ? iTilesY : iTilesX;
+			riShort = std::max(1i64, static_cast<int64_t>(std::floor(static_cast<double>(riShort) * fScale)));
+			riLong = std::min(static_cast<int64_t>(std::floor(static_cast<double>(riLong) * fScale)), iLayerLimit / riShort);
+		}
+		textureInfo.iArrayLayers = iTilesX * iTilesY;
+		// Measure the driver's padded size for the whole mip chain rather than estimating it, since tiling padding has no
+		// bound; while it exceeds one allocation, cut the layers in proportion, at least one per pass. An image the device
+		// rejects as above maxResourceSize reports no size, so halve the layer limit and refit instead.
+		std::optional<VkDeviceSize> optionalSize = Texture::MemorySize(textureInfo);
+		if (!optionalSize)
+		{
+			iLayerLimit = textureInfo.iArrayLayers / 2;
+			continue;
+		}
+		if (*optionalSize <= vkMaximumAllocationSize)
+		{
+			break;
+		}
+		VkDeviceSize vkLayers = static_cast<VkDeviceSize>(textureInfo.iArrayLayers);
+		iLayerLimit = std::min(textureInfo.iArrayLayers - 1, static_cast<int64_t>(vkLayers * vkMaximumAllocationSize / *optionalSize));
+	}
+	miWaterFoamTileSize = iTileSize;
+	miWaterFoamTileTextureDensity = iTileTextureDensity;
+	miWaterFoamTilesX = iTilesX;
+	miWaterFoamTilesY = iTilesY;
+	mWaterFoamTexture.Create(textureInfo);
 }
 
 void RenderTargetTextures::CreateShadowTextures()

@@ -2,6 +2,7 @@
 
 #include "ShaderLayouts.h"
 #include "ShaderFunctions.h"
+#include "Water/WaterBeach.h"
 
 layout (local_size_x = kiComputeTileSize, local_size_y = kiComputeTileSize) in;
 
@@ -15,57 +16,104 @@ layout (set = 0, binding = kiGlobalBindingMainUniform) uniform mainUniform
 	MainLayout mainLayout;
 };
 
-layout (set = 1, binding = 2) uniform sampler2D normalTextureSampler;
-layout (set = 1, binding = 3) uniform sampler2D historyTextureSampler;
-layout (set = 1, binding = 4, r16f) uniform writeonly image2D foamImage;
+layout (set = 1, binding = 2) uniform sampler2D elevationTextureSampler;
+layout (set = 1, binding = 3, r16f) uniform image2DArray foamImage;
 
-float NativeSource(ivec2 i2Coord, ivec2 i2Active)
+// Emission source at one tile texel from the low-wave compression terms and beach surf crest, thresholded on the Jacobian
+// determinant, which tends to zero as the surface compresses toward breaking. Inside the visible-area elevation crop the
+// shore weights the low waves, dry land gives no source, and surf crest compresses the surface; outside it water is open
+// ocean.
+float EvaluateFoamSource(vec2 f2Relative, vec2 f2WorldPosition, vec2 f2VisibleUv, vec4 f4ElevationSdf, bool bInCrop)
 {
-	i2Coord = clamp(i2Coord, ivec2(0), i2Active);
-	float fJ = texelFetch(normalTextureSampler, i2Coord, 0).w;
-	return clamp((globalLayout.water.fWaterFoamJStart - fJ) * globalLayout.water.fWaterFoamJInverseRange, 0.0f, 1.0f);
-}
-
-void main()
-{
-	ivec2 i2Coord = ivec2(gl_GlobalInvocationID.xy);
-	ivec2 i2FoamSize = imageSize(foamImage);
-	if (any(greaterThanEqual(i2Coord, i2FoamSize)))
+	float fLowWeight = 1.0f;
+	float fSurfCompress = 0.0f;
+	if (bInCrop)
 	{
-		return;
-	}
-	if (globalLayout.water.iWaterFoamEnabled == 0 || mainLayout.iWaterActiveQuadX <= 0 || mainLayout.iWaterActiveQuadY <= 0)
-	{
-		imageStore(foamImage, i2Coord, vec4(0.0f));
-		return;
-	}
-
-	vec2 f2Uv = (vec2(i2Coord) + 0.5f) / vec2(i2FoamSize);
-	vec2 f2Position = globalLayout.water.f4WaterFoamArea.xy + vec2(f2Uv.x, -f2Uv.y) * globalLayout.water.f2WaterFoamAreaSize;
-	vec2 f2VisibleUv = WorldToVisibleArea(vec3(f2Position, 0.0f), globalLayout.visibleAreaToUv);
-	bool bInVisibleArea = all(greaterThanEqual(f2VisibleUv, vec2(0.0f))) && all(lessThanEqual(f2VisibleUv, vec2(1.0f)));
-
-	float fPrevious = 0.0f;
-	if (globalLayout.water.iWaterFoamReset == 0)
-	{
-		vec2 f2PreviousUv = vec2(f2Position.x - globalLayout.water.f4WaterFoamPreviousArea.x, globalLayout.water.f4WaterFoamPreviousArea.y - f2Position.y) * globalLayout.water.f2WaterFoamPreviousAreaInverseSize;
-		vec2 f2HalfTexel = 0.5f / vec2(i2FoamSize);
-		if (all(greaterThanEqual(f2PreviousUv, f2HalfTexel)) && all(lessThanEqual(f2PreviousUv, 1.0f - f2HalfTexel)))
+		if (f4ElevationSdf.x >= 0.0f)
 		{
-			fPrevious = textureLod(historyTextureSampler, f2PreviousUv, globalLayout.water.fWaterFoamHistoryMip).x;
+			return 0.0f;
+		}
+		fLowWeight = ComputeLowWaveWeight(globalLayout, f4ElevationSdf);
+		bool bBeachFoamActive = globalLayout.water.iWaterBeachEnabled != 0 && mainLayout.fWaterBeachSurfFoamScale > 0.0f;
+		if (bBeachFoamActive && globalLayout.water.fWaterBeachSurfFoamEmission > 0.0f && globalLayout.water.fWaterBeachWaveAmplitude > 0.0f && HasBeachTapSupport(globalLayout, f4ElevationSdf))
+		{
+			float fSurfCrest = EvaluateBeachCrest(globalLayout, elevationTextureSampler, f2VisibleUv, f2WorldPosition, f4ElevationSdf, globalLayout.water.fWaterFoamTexelWavenumber, mainLayout.fWaterBeachSurfFoamScale).fSurfCrest;
+			float fSurfZone = 1.0f - smoothstep(0.0f, 1.0f, max(-f4ElevationSdf.z, 0.0f) * globalLayout.water.fWaterBeachBreakerOffshoreEndInverse);
+			fSurfCompress = globalLayout.water.fWaterBeachSurfFoamEmission * fSurfZone * fSurfCrest;
 		}
 	}
 
-	float fEmission = 0.0f;
-	if (globalLayout.water.fWaterFoamEmissionRate > 0.0f && bInVisibleArea)
+	// pf4LowWavesOne.w is steepness * wavenumber * amplitude with the tile-texel Nyquist weight (PopulateGerstnerBand);
+	// phase uses the camera-relative position, as WaterDisplacement.comp does.
+	float fFoamA = 0.0f;
+	float fFoamB = 0.0f;
+	float fFoamD = 0.0f;
+	if (fLowWeight > 0.0f && mainLayout.iWaterLowCount > 0 && globalLayout.water.fWaterLowAmplitude > 0.0f)
 	{
-		ivec2 i2Active = ivec2(mainLayout.iWaterActiveQuadX, mainLayout.iWaterActiveQuadY);
-		vec2 f2Native = f2VisibleUv * vec2(i2Active);
-		ivec2 i2Native = ivec2(floor(f2Native));
-		vec2 f2Fraction = fract(f2Native);
-		float fSource = mix(mix(NativeSource(i2Native, i2Active), NativeSource(i2Native + ivec2(1, 0), i2Active), f2Fraction.x),
-		                    mix(NativeSource(i2Native + ivec2(0, 1), i2Active), NativeSource(i2Native + ivec2(1, 1), i2Active), f2Fraction.x), f2Fraction.y);
-		fEmission = globalLayout.water.fWaterFoamEmissionRate * fSource;
+		for (int i = 0; i < mainLayout.iWaterLowCount; ++i)
+		{
+			vec4 f4WaveOne = mainLayout.pf4LowWavesOne[i];
+			if (f4WaveOne.w <= 0.0f)
+			{
+				continue;
+			}
+			vec2 f2Direction = f4WaveOne.xy;
+			float fRadians = dot(f2Direction, f2Relative) * mainLayout.pf4LowWavesTwo[i].x + mainLayout.pf4LowWavesTwo[i].w;
+			float fFoamQWASin = f4WaveOne.w * sin(fRadians);
+			fFoamA += fFoamQWASin * f2Direction.x * f2Direction.x;
+			fFoamB += fFoamQWASin * f2Direction.x * f2Direction.y;
+			fFoamD += fFoamQWASin * f2Direction.y * f2Direction.y;
+		}
+		fFoamA *= fLowWeight;
+		fFoamB *= fLowWeight;
+		fFoamD *= fLowWeight;
+	}
+	float fJacobianDet = (1.0f - fFoamA) * (1.0f - fFoamD) - fFoamB * fFoamB - 2.0f * fSurfCompress;
+	return clamp((globalLayout.water.fWaterFoamJStart - fJacobianDet) * globalLayout.water.fWaterFoamJInverseRange, 0.0f, 1.0f);
+}
+
+// One workgroup layer per kept tile, row-major from the reference tile; each invocation updates its own mip-0 texel in
+// place.
+void main()
+{
+	ivec2 i2Texel = ivec2(gl_GlobalInvocationID.xy);
+	ivec3 i3FoamSize = imageSize(foamImage);
+	if (any(greaterThanEqual(i2Texel, i3FoamSize.xy)))
+	{
+		return;
+	}
+	int iKeptX = int(globalLayout.water.puiWaterFoamKeptTiles[0]);
+	int iTileIndex = int(gl_WorkGroupID.z);
+	ivec2 i2Tile = ivec2(iTileIndex % iKeptX, iTileIndex / iKeptX);
+	ivec2 i2Pool = ivec2(globalLayout.water.puiWaterFoamPool[0], globalLayout.water.puiWaterFoamPool[1]);
+	ivec2 i2Slot = (ivec2(globalLayout.water.puiWaterFoamReferenceSlot[0], globalLayout.water.puiWaterFoamReferenceSlot[1]) + i2Tile) % i2Pool;
+	ivec3 i3Coord = ivec3(i2Texel, i2Slot.x + i2Pool.x * i2Slot.y);
+	// Zero active quads mark the host's hidden-water dispatch (ClearWaterMain), which clears coverage.
+	if (globalLayout.water.iWaterFoamEnabled == 0 || mainLayout.iWaterActiveQuadX <= 0 || mainLayout.iWaterActiveQuadY <= 0)
+	{
+		imageStore(foamImage, i3Coord, vec4(0.0f));
+		return;
+	}
+
+	// Border texels are simulated at their own world positions, so filtered reads never need another layer.
+	vec2 f2Relative = globalLayout.water.f2WaterFoamReferenceOrigin + vec2(i2Tile) * globalLayout.water.fWaterFoamTileSize + (vec2(i2Texel - int(globalLayout.water.uiWaterFoamTileBorder)) + 0.5f) * globalLayout.water.fWaterFoamTexelSpacing;
+	vec2 f2WorldPosition = f2Relative + vec2(globalLayout.water.fWaterOriginX, globalLayout.water.fWaterOriginY);
+	vec2 f2VisibleUv = WorldToVisibleArea(vec3(f2WorldPosition, 0.0f), globalLayout.visibleAreaToUv);
+	bool bInCrop = all(greaterThanEqual(f2VisibleUv, vec2(0.0f))) && all(lessThanEqual(f2VisibleUv, vec2(1.0f)));
+	vec4 f4ElevationSdf = bInCrop ? textureLod(elevationTextureSampler, f2VisibleUv, 0.0f) : vec4(0.0f);
+
+	// A tile outside the previous kept rectangle is newly kept and starts empty, as does every tile on reset.
+	float fPrevious = 0.0f;
+	ivec4 i4Previous = ivec4(globalLayout.water.piWaterFoamPreviousTiles[0], globalLayout.water.piWaterFoamPreviousTiles[1], globalLayout.water.piWaterFoamPreviousTiles[2], globalLayout.water.piWaterFoamPreviousTiles[3]);
+	if (globalLayout.water.iWaterFoamReset == 0 && all(greaterThanEqual(i2Tile, i4Previous.xy)) && all(lessThanEqual(i2Tile, i4Previous.zw)))
+	{
+		fPrevious = imageLoad(foamImage, i3Coord).x;
+	}
+
+	float fEmission = 0.0f;
+	if (globalLayout.water.fWaterFoamEmissionRate > 0.0f)
+	{
+		fEmission = globalLayout.water.fWaterFoamEmissionRate * EvaluateFoamSource(f2Relative, f2WorldPosition, f2VisibleUv, f4ElevationSdf, bInCrop);
 	}
 	float fRate = fEmission + globalLayout.water.fWaterFoamDecayRate;
 	float fCoverage = fPrevious;
@@ -74,5 +122,5 @@ void main()
 		float fEquilibrium = fEmission / fRate;
 		fCoverage = fEquilibrium + (fPrevious - fEquilibrium) * exp(-fRate * globalLayout.water.fWaterFoamDeltaTime);
 	}
-	imageStore(foamImage, i2Coord, vec4(clamp(fCoverage, 0.0f, 1.0f)));
+	imageStore(foamImage, i3Coord, vec4(clamp(fCoverage, 0.0f, 1.0f)));
 }

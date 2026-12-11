@@ -153,11 +153,13 @@ re-record mechanism.
 - Foam activation follows
   [Render's history policy](../Render/AGENTS.md#precision-and-history). Changes
   to Graphics Water Foam or water quality request command-buffer recreation;
-  `gWaterFoamTextureSize` changes request pipeline-tier recreation with
-  `DestroyFlags::kWaterFoamTextures` (`Graphics::Refresh`). Inactive recordings
-  omit every foam transition, dispatch, copy, and mip blit. Compute includes
-  the current image's transitions around dispatch; History includes the history
-  copy, mip chain, and final transitions.
+  `gWaterFoamTileSize`, `gWaterFoamTileTextureDensity`, `gCameraTilt`,
+  `gFieldOfView`, and `gOrthographicProjection` changes request pipeline-tier
+  recreation with `DestroyFlags::kWaterFoamTextures` (`Graphics::Refresh`).
+  Inactive recordings omit every foam transition,
+  dispatch, and mip blit. Compute includes mip 0's transition and the indirect
+  dispatch over kept tiles; History includes the per-layer mip chain and final
+  transitions.
 - Medium water FFT recording (`RecordWaterFft` in `CommandBufferRecordMain.cpp`)
   is gated by `WaterFftActiveCascadeCount()` (`WaterFftUniforms.cpp`), recording
   passes and per-mip blits only for active cascades (omitting all FFT work when
@@ -306,15 +308,32 @@ picker entries load on demand when selected in `Graphics::UpdateFrameResidency`.
   that request, not read from the file. Any newly generated texture reuses this
   cache rather than regenerating every boot or adding a second caching path.
 
-Water foam owns a current image and a mipmapped history/presentation image
-sized by `gWaterFoamTextureSize`, recreated with water targets or on foam-size
-changes under the drained Graphics lifecycle; replacement re-arms history reset
-before descriptors rebuild. Images and pipelines remain resident while foam is
-inactive. Active Main recordings run full coverage compute after displacement,
-copy mip 0, and generate every history mip. Local per-mip barriers return all
-levels to shader-read for compute and fragment consumers; do not substitute
-whole-image transitions during the mip chain. Coverage history and presentation
-share that completed image.
+Water foam owns one mipmapped R16F 2D-array image of foam tile layers
+(`RenderTargetTextures::CreateWaterFoamTextures`). Creation sizes its tile
+counts once for the most tiles any lattice alignment can keep at the gameplay
+framing ceiling (`CameraBase::GameplayCeilingVisibleSpan`), fitted to
+`maxImageArrayLayers`, `maxMemoryAllocationSize`, and `maxResourceSize`; it
+measures the driver-reported memory requirement of the whole mip chain with an
+unbound probe image (`Texture::MemorySize`). When the device rejects a
+multi-layer probe with `VK_ERROR_OUT_OF_DEVICE_MEMORY`, as for an image above
+`maxResourceSize`, creation halves the layer limit and refits the tile grid to
+it; a rejected one-layer probe is fatal. Pan and zoom leave the allocation size
+fixed; only the recreations listed below replace it. A combined tilt and
+field-of-view change that leaves the visible-area latch key unchanged keeps the
+stale latched quad size, so the snapped span, the mesh quad count times that
+size around the current origin, can need more tiles than that until the next
+re-latch; presentation's fade across the clamped kept rectangle's outer tile
+ring covers it. The image is recreated with water targets and with
+screen-dependent targets, which every swapchain rebuild recreates even at an
+unchanged extent (a multisampling toggle, for example), and on the setting
+changes `### CommandBufferManager` lists, under the drained Graphics lifecycle;
+replacement re-arms the foam reset before descriptors rebuild, so every
+recreation clears retained coverage. The image and pipelines remain resident
+while foam is inactive. After displacement, active Main recordings transition
+mip 0 to `GENERAL`, update the kept tiles' mip 0 in place through its storage
+view, then blit mips 1 onward for every layer. Local per-mip barriers return
+every level to shader-read; do not substitute whole-image transitions during
+the mip chain. Presentation samples the completed mip chain.
 
 Water FFT (`RenderTargetTextures::CreateWaterFftTextures`) owns per-cascade
 (`shaders::kiWaterFftCascadeCount`) complex H0/scratch images and mipmapped

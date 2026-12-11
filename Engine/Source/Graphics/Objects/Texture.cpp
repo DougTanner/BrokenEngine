@@ -183,30 +183,53 @@ std::unique_ptr<StagingBuffer> Texture::RecordCreate(VkCommandBuffer vkCommandBu
 	return pStagingBuffer;
 }
 
+static VkImageCreateInfo ImageCreateInfo(const TextureInfo& rInfo)
+{
+	return VkImageCreateInfo
+	{
+		.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+		.pNext = nullptr,
+		.flags = rInfo.vkImageCreateFlags,
+		.imageType = VK_IMAGE_TYPE_2D,
+		.format = rInfo.vkFormat,
+		.extent = rInfo.vkExtent3D,
+		.mipLevels = static_cast<uint32_t>(rInfo.iMipLevels),
+		.arrayLayers = static_cast<uint32_t>(rInfo.iArrayLayers),
+		.samples = rInfo.vkSampleCountFlagBits,
+		.tiling = VK_IMAGE_TILING_OPTIMAL,
+		.usage = rInfo.vkImageUsageFlags,
+		.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
+		.queueFamilyIndexCount = 0,
+		.pQueueFamilyIndices = nullptr,
+		.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+	};
+}
+
+std::optional<VkDeviceSize> Texture::MemorySize(const TextureInfo& rInfo)
+{
+	VkImageCreateInfo vkImageCreateInfo = ImageCreateInfo(rInfo);
+	VkImage vkImage = VK_NULL_HANDLE;
+	// Vulkan 1.2 reports an image above maxResourceSize only through this result, so the caller can shrink the layer
+	// count; a single layer cannot shrink, so its rejection stays fatal.
+	VkResult vkResult = vkCreateImage(gpDeviceManager->mVkDevice, &vkImageCreateInfo, nullptr, &vkImage);
+	if (vkResult == VK_ERROR_OUT_OF_DEVICE_MEMORY && rInfo.iArrayLayers > 1)
+	{
+		return std::nullopt;
+	}
+	CHECK_VK(vkResult);
+	VkMemoryRequirements vkMemoryRequirements {};
+	vkGetImageMemoryRequirements(gpDeviceManager->mVkDevice, vkImage, &vkMemoryRequirements);
+	vkDestroyImage(gpDeviceManager->mVkDevice, vkImage, nullptr);
+	return vkMemoryRequirements.size;
+}
+
 void Texture::CreateImage(const TextureInfo& rInfo)
 {
 	Destroy();
 
 	mInfo = rInfo;
 
-	VkImageCreateInfo vkImageCreateInfo
-	{
-		.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
-		.pNext = nullptr,
-		.flags = mInfo.vkImageCreateFlags,
-		.imageType = VK_IMAGE_TYPE_2D,
-		.format = mInfo.vkFormat,
-		.extent = mInfo.vkExtent3D,
-		.mipLevels = static_cast<uint32_t>(mInfo.iMipLevels),
-		.arrayLayers = static_cast<uint32_t>(mInfo.iArrayLayers),
-		.samples = mInfo.vkSampleCountFlagBits,
-		.tiling = VK_IMAGE_TILING_OPTIMAL,
-		.usage = mInfo.vkImageUsageFlags,
-		.sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-		.queueFamilyIndexCount = 0,
-		.pQueueFamilyIndices = nullptr,
-		.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-	};
+	VkImageCreateInfo vkImageCreateInfo = ImageCreateInfo(mInfo);
 	VmaAllocationCreateInfo vmaAllocationCreateInfo {};
 	vmaAllocationCreateInfo.usage = VMA_MEMORY_USAGE_AUTO;
 
@@ -412,19 +435,6 @@ void Texture::TransitionImageLayout(VkCommandBuffer vkCommandBuffer, TextureLayo
 	};
 
 	vkCmdPipelineBarrier(vkCommandBuffer, rSource.vkPipelineStageFlags, rDestination.vkPipelineStageFlags, 0, 0, nullptr, 0, nullptr, 1, &vkImageMemoryBarrier);
-}
-
-void Texture::RecordCopyImageFrom(VkCommandBuffer vkCommandBuffer, const Texture& rSource)
-{
-	VkImageCopy vkImageCopy
-	{
-		.srcSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = 0, .baseArrayLayer = 0, .layerCount = 1},
-		.srcOffset = {.x = 0, .y = 0, .z = 0},
-		.dstSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = 0, .baseArrayLayer = 0, .layerCount = 1},
-		.dstOffset = {.x = 0, .y = 0, .z = 0},
-		.extent = mInfo.vkExtent3D,
-	};
-	vkCmdCopyImage(vkCommandBuffer, rSource.mVkImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, mVkImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &vkImageCopy);
 }
 
 void Texture::RecordClearColor(VkCommandBuffer vkCommandBuffer, VkClearColorValue vkClearColorValue)

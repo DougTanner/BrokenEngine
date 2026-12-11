@@ -37,9 +37,9 @@ is engine-owned here; keybind persistence lives in `../Input/AGENTS.md`.
   `gWaterMediumDirectionalSpread` in `WaterWrappersBase.h`) are correctness
   constraints, not UI tuning.
 - Settings that alter baked render-target dimensions (such as
-  `gWaterFoamTextureSize`) or recorded pass structure (such as `gWaterLevel`
-  and `gWaterDisableMediumWaves`) must participate in `Graphics::Refresh`;
-  prefer per-frame uniforms when recreation is unnecessary.
+  `gWaterFoamTileSize`) or recorded pass structure (such as `gWaterLevel` and
+  `gWaterDisableMediumWaves`) must participate in `Graphics::Refresh`; prefer
+  per-frame uniforms when recreation is unnecessary.
 - `WaterWrappersBase.h` keeps Low and Medium FFT wave controls independent with
   no shared wave-scale wrapper, and keeps foam texture picker ranges aligned
   with the catalogs in

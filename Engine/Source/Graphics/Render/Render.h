@@ -102,8 +102,8 @@ inline WorldSizedTexelArea XM_CALLCONV ComputeWorldSizedTexelArea(float fExtraAr
 	};
 }
 
-// Retained world rectangles (shadow, lighting, and water foam history, the held object-shadow area, and the smoke
-// field's held area) are expressed in the camera cell's frame, so they follow the camera when it changes cell. The
+// Retained world rectangles (shadow and lighting history, the held object-shadow area, and the smoke field's held
+// area) are expressed in the camera cell's frame, so they follow the camera when it changes cell. The
 // whole-cell shift applies at any step distance, so GPU history stays usable wherever the camera's view still overlaps
 // it.
 struct RetainedAreaBasis
@@ -276,6 +276,10 @@ void ClearWaterMain(int64_t iCommandBuffer);
 void RenderLightingSpreadIndirect(int64_t iCommandBuffer);
 
 inline bool gbWaterFoamReset = true; // Re-armed when the retained foam textures are created.
+// Kept foam tile counts per axis, written by PopulateWaterFoam in Global; RenderWaterMain and ClearWaterMain size the
+// foam indirect dispatch from them.
+inline int64_t giWaterFoamKeptTilesX = 0;
+inline int64_t giWaterFoamKeptTilesY = 0;
 inline bool gbWaterFftSpectrumDirty = true; // Re-armed when the FFT textures are created so H0 regenerates before first active use.
 // Set only by the pin_graphics agent command; holds for the rest of the launch. PopulateWaterReducedUv (water scroll
 // and foam strength), RenderInterpolation::UpdateRenderInterpolation (interpolation fraction and sun), and

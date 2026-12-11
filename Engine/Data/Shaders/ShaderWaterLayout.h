@@ -14,12 +14,22 @@ struct WaterLayout
 	vec2 f2WaterFoamBreakupReducedTextureOrigin INIT;
 	float fWaterFoamBreakupInverseTileSize INIT; // 1 / breakup tile size; material position and derivatives remain per-fragment
 	float fWaterFoamBreakupAmount INIT;
-	vec4 f4WaterFoamArea INIT;
-	vec4 f4WaterFoamPreviousArea INIT;
-	vec2 f2WaterFoamAreaSize INIT; // (right-left, top-bottom), CPU-folded texel-center mapping
-	vec2 f2WaterFoamAreaInverseSize INIT; // 1 / current area size, CPU-folded fragment mapping
-	vec2 f2WaterFoamPreviousAreaInverseSize INIT; // 1 / previous area size, CPU-folded history reprojection
-	float fWaterFoamHistoryMip INIT; // log2(current / previous nominal footprint width) when nominal footprint width grows, 0 on reset or otherwise; CPU-folded for hardware trilinear mip sampling
+	// Foam tiles (PopulateWaterFoam): the kept rectangle's minimum-corner tile is the reference; tiles are addressed by
+	// their offset from it, and a tile's storage layer is slot.x + pool.x * slot.y.
+	vec2 f2WaterFoamReferenceOrigin INIT; // Reference tile's minimum corner relative to fWaterOriginX/Y, reduced from its int64 lattice key in double
+	uint32_t puiWaterFoamReferenceSlot[2] INIT; // Reference tile's slot per axis: its lattice key modulo puiWaterFoamPool, reduced on the CPU in int64
+	uint32_t puiWaterFoamPool[2] INIT; // Allocated storage tile counts per axis
+	uint32_t puiWaterFoamKeptTiles[2] INIT; // Current kept rectangle tile counts; WaterFoam.comp runs one workgroup layer per tile, row-major
+	int32_t piWaterFoamPreviousTiles[4] INIT; // Previous kept rectangle clipped to the current one, inclusive tile offsets (min x, min y, max x, max y) from the current reference; empty on reset
+	float fWaterFoamTileSize INIT; // Tile world size in meters
+	float fWaterFoamTileInverseSize INIT;
+	float fWaterFoamTexelSpacing INIT; // 1 / tile texel density, in meters
+	float fWaterFoamTexelWavenumber INIT; // 2*pi / fWaterFoamTexelSpacing, CPU-folded Nyquist reference for the WaterFoam.comp surf crest
+	uint32_t uiWaterFoamTileBorder INIT; // Simulated border texels on each layer side (std::bit_floor of the density), so per-layer mips stay inside the layer
+	float fWaterFoamLayerBorderUv INIT; // Border texels / layer side, CPU-folded presentation layer UV
+	float fWaterFoamLayerInteriorUv INIT; // Interior texels / layer side, CPU-folded presentation layer UV
+	float fWaterFoamLayerUvPerMeter INIT; // 1 / (layer side * texel spacing), CPU-folded presentation gradients
+	float fWaterFoamPresentationWeight INIT; // 1 at gameplay framing; above its ceiling, clamp(smallest visible-area margin inside the kept rectangle / tile size, 0, 1)
 	float fWaterFoamEmissionRate INIT;
 	float fWaterFoamJStart INIT;
 	float fWaterFoamJInverseRange INIT; // 1 / (Jstart - min(Jfull, Jstart-0.001)), CPU-folded source threshold
@@ -58,8 +68,8 @@ struct WaterLayout
 	float fWaterColorNoiseMultiplierTwo INIT;
 	float fWaterDirectional INIT;
 	float fWaterBreakEndDepthInverse INIT; // 1 / gWaterBreakEndDepth, CPU-folded for WaterSpecular.h
-	float fWaterBreakBlendStart INIT; // min(gWaterBreakStartDepth, gWaterBreakEndDepth), CPU-folded for WaterDisplacement.comp
-	float fWaterBreakBlendInverseRange INIT; // 1 / (gWaterBreakEndDepth - fWaterBreakBlendStart) when positive, 0 for the hard step, CPU-folded for WaterDisplacement.comp
+	float fWaterBreakBlendStart INIT; // min(gWaterBreakStartDepth, gWaterBreakEndDepth), CPU-folded for ComputeBreakWeight (WaterBeach.h)
+	float fWaterBreakBlendInverseRange INIT; // 1 / (gWaterBreakEndDepth - fWaterBreakBlendStart) when positive, 0 for the hard step, CPU-folded for ComputeBreakWeight (WaterBeach.h)
 	float fWaterBreakBlendCurve INIT; // gWaterBreakBlendCurve exponent for pow(t, exponent); 1 is linear, below 1 introduces low earlier
 	float fWaterMediumShoreFadeInverseWidth INIT; // 1 / gWaterMediumShoreSoftness when positive (0 disables), CPU-folded for the WaterDisplacement.comp medium-only shore fade
 	float fWaterLowSteepness INIT;
@@ -85,7 +95,7 @@ struct WaterLayout
 	PatchLatticeLayout waterFoamTexturePatchLattice INIT;
 	PatchLatticeLayout waterFoamBreakupPatchLattice INIT;
 
-	// Shore-directed beach waves and surf foam parameters (WaterUniforms.cpp -> TerrainElevation.frag, WaterDisplacement.comp, Water.frag).
+	// Shore-directed beach waves and surf foam parameters (WaterUniforms.cpp -> TerrainElevation.frag, WaterDisplacement.comp, WaterFoam.comp, Water.frag).
 	int32_t iWaterBeachEnabled INIT;
 	float fWaterBeachShoreSdfMax INIT;
 	float fWaterBeachShoreSdfMaxInverse INIT; // 1 / kfShoreSdfMaxMeters
@@ -110,8 +120,8 @@ struct WaterLayout
 	float fWaterBeachSteepness INIT; // gWaterBeachSteepness.
 	vec2 f2WaterBeachBorderSlidePerUv INIT; // (1 - min(steepness, kfBeachBorderSlideSteepnessCap)) * visible-area (width, height), CPU-folded for the EvaluateBeachDisplacement border cap.
 	float fWaterBeachCrestSharpness INIT; // Second-harmonic crest sharpening from gWaterBeachCrestSharpness; 0 keeps a sinusoid
-	float fWaterBeachBreakerOffshoreEndInverse INIT; // 1 / gWaterBeachBreakerOffshoreEnd, where the WaterDisplacement.comp surf-zone foam fade ends
-	float fWaterBeachSurfFoamEmission INIT; // gWaterBeachSurfFoamEmission * camera-height surf foam fade, CPU-folded so WaterDisplacement.comp surf compression fades independently of fWaterBeachAmplitudeScale
+	float fWaterBeachBreakerOffshoreEndInverse INIT; // 1 / gWaterBeachBreakerOffshoreEnd, where the WaterFoam.comp surf-zone foam fade ends
+	float fWaterBeachSurfFoamEmission INIT; // gWaterBeachSurfFoamEmission * camera-height surf foam fade, CPU-folded so WaterFoam.comp surf compression fades independently of fWaterBeachAmplitudeScale
 };
 
 #endif // SHADER_WATER_LAYOUT_H

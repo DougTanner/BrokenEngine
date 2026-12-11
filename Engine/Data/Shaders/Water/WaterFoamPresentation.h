@@ -33,13 +33,34 @@ FoamMaterialResult EvaluateFoamMaterial(vec2 f2LocalPosition, vec2 f2InitialDx, 
 	return FoamMaterialResult(fShade, f3Color);
 }
 
-// Bounded retained coverage is the one foam source.
+// Bounded retained coverage is the one foam source. f2LocalPosition, the undisplaced position relative to
+// fWaterOriginX/Y, selects the kept tile holding it, and no foam shows outside the kept rectangle. Coverage fades across
+// the kept rectangle's outer tile ring, which lies beyond the visible area unless storage clamps the rectangle.
 FoamMaterialResult EvaluateWaterFoamPresentation(vec2 f2LocalPosition, vec2 f2InitialDx, vec2 f2InitialDy, vec2 f2WorldInitialPosition)
 {
 	if (globalLayout.water.fWaterFoamTextureStrength > 0.0f && globalLayout.water.iWaterFoamEnabled != 0)
 	{
-		vec2 f2FoamUv = vec2(f2WorldInitialPosition.x - globalLayout.water.f4WaterFoamArea.x, globalLayout.water.f4WaterFoamArea.y - f2WorldInitialPosition.y) * globalLayout.water.f2WaterFoamAreaInverseSize;
-		float fCoverage = textureGrad(foamTextureSampler, f2FoamUv, vec2(f2InitialDx.x, -f2InitialDx.y) * globalLayout.water.f2WaterFoamAreaInverseSize, vec2(f2InitialDy.x, -f2InitialDy.y) * globalLayout.water.f2WaterFoamAreaInverseSize).x;
+		vec2 f2Tiles = (f2LocalPosition - globalLayout.water.f2WaterFoamReferenceOrigin) * globalLayout.water.fWaterFoamTileInverseSize;
+		ivec2 i2Tile = ivec2(floor(f2Tiles));
+		ivec2 i2Kept = ivec2(globalLayout.water.puiWaterFoamKeptTiles[0], globalLayout.water.puiWaterFoamKeptTiles[1]);
+		float fCoverage = 0.0f;
+		if (all(greaterThanEqual(i2Tile, ivec2(0))) && all(lessThan(i2Tile, i2Kept)))
+		{
+			ivec2 i2Pool = ivec2(globalLayout.water.puiWaterFoamPool[0], globalLayout.water.puiWaterFoamPool[1]);
+			ivec2 i2Slot = (ivec2(globalLayout.water.puiWaterFoamReferenceSlot[0], globalLayout.water.puiWaterFoamReferenceSlot[1]) + i2Tile) % i2Pool;
+			vec2 f2LayerUv = globalLayout.water.fWaterFoamLayerBorderUv + (f2Tiles - vec2(i2Tile)) * globalLayout.water.fWaterFoamLayerInteriorUv;
+			vec3 f3FoamUv = vec3(f2LayerUv, float(i2Slot.x + i2Pool.x * i2Slot.y));
+			float fUvPerMeter = globalLayout.water.fWaterFoamLayerUvPerMeter;
+			vec2 f2FoamDx = f2InitialDx * fUvPerMeter;
+			vec2 f2FoamDy = f2InitialDy * fUvPerMeter;
+			// A footprint wider than the border would select mips whose border no longer covers one texel, so bilinear
+			// reads near a tile edge would clamp at the layer edge instead of reaching the simulated border.
+			float fBorderUv = globalLayout.water.fWaterFoamLayerBorderUv;
+			float fGradientScale = fBorderUv / max(max(length(f2FoamDx), length(f2FoamDy)), fBorderUv);
+			vec2 f2EdgeTiles = min(f2Tiles, vec2(i2Kept) - f2Tiles);
+			float fEdgeWeight = clamp(min(f2EdgeTiles.x, f2EdgeTiles.y), 0.0f, 1.0f);
+			fCoverage = textureGrad(foamTextureSampler, f3FoamUv, f2FoamDx * fGradientScale, f2FoamDy * fGradientScale).x * fEdgeWeight * globalLayout.water.fWaterFoamPresentationWeight;
+		}
 		if (fCoverage > 0.0f)
 		{
 			return EvaluateFoamMaterial(f2LocalPosition, f2InitialDx, f2InitialDy, f2WorldInitialPosition, fCoverage);

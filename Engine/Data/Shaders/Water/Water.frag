@@ -25,7 +25,7 @@ layout (set = 1, binding = kiWaterBindingNormalOne) uniform sampler2D waterNorma
 layout (set = 1, binding = 9) uniform sampler2D depthLutSampler;
 layout (set = 1, binding = 10) uniform sampler2D smokeSampler;
 layout (set = 1, binding = 11) uniform sampler2D ambientLightingSampler;
-layout (set = 1, binding = kiWaterBindingFoam) uniform sampler2D foamTextureSampler;
+layout (set = 1, binding = kiWaterBindingFoam) uniform sampler2DArray foamTextureSampler;
 layout (set = 1, binding = kiWaterBindingFoamColor) uniform sampler2D foamColorSampler;
 layout (set = 1, binding = kiWaterBindingFoamBreakup) uniform sampler2D foamBreakupSampler;
 layout (set = 1, binding = kiWaterBindingFftDisplacement) uniform sampler2D pWaterFftDisplacementSamplers[kiWaterFftCascadeCount];

@@ -92,4 +92,120 @@ float BeachShoreAreaWeight(GlobalLayout globalLayout, vec4 f4ElevationSdf)
 	return BeachOffshoreFade(globalLayout, -f4ElevationSdf.z) * f4ElevationSdf.w;
 }
 
+float ComputeBreakWeight(GlobalLayout globalLayout, float fDepth, float fInverseRange)
+{
+	if (fInverseRange > 0.0f)
+	{
+		float fBreakBlend = clamp((fDepth - globalLayout.water.fWaterBreakBlendStart) * fInverseRange, 0.0f, 1.0f);
+		return pow(fBreakBlend, globalLayout.water.fWaterBreakBlendCurve);
+	}
+	return step(globalLayout.water.fWaterBreakBlendStart, fDepth);
+}
+
+// Low-frequency Gerstner band weight at one elevation-crop sample, shared by its displacement and its foam compression:
+// zero on land, and the break attenuates low waves only inside the beach-wave shore area; elsewhere they stay at full
+// weight.
+float ComputeLowWaveWeight(GlobalLayout globalLayout, vec4 f4ElevationSdf)
+{
+	float fTerrainElevation = f4ElevationSdf.x;
+	if (fTerrainElevation >= 0.0f)
+	{
+		return 0.0f;
+	}
+	float fDepth = max(-fTerrainElevation, 0.0f);
+	return mix(1.0f, ComputeBreakWeight(globalLayout, fDepth, globalLayout.water.fWaterBreakBlendInverseRange), BeachShoreAreaWeight(globalLayout, f4ElevationSdf));
+}
+
+bool HasBeachTapSupport(GlobalLayout globalLayout, vec4 f4ElevationSdf)
+{
+	float fCropShoreSdf = -f4ElevationSdf.z;
+	if (f4ElevationSdf.w <= 0.0f || fCropShoreSdf <= 0.0f || fCropShoreSdf >= globalLayout.water.fWaterBeachShoreSdfMax - 1.0e-3f)
+	{
+		return false;
+	}
+	return fCropShoreSdf < globalLayout.water.fWaterBeachOffshoreFadeEnd || globalLayout.water.fWaterBeachReefBoost > 0.0f;
+}
+
+// Reef response fades from full at zero depth to none at this composite (undersea-compressed) depth.
+const float kfBeachReefDepthMeters = 3.0f;
+
+struct BeachCrest
+{
+	BeachShoalingState shoal;
+	vec2 f2OffshoreDir;
+	float fCurvature;
+	vec4 f4EffectiveWavenumber;
+	vec4 f4ComponentWeight; // All zero when the point has no beach wave contribution
+	vec4 f4Profile;
+	float fSurfCrest; // Positive crest, zero when the beach wave amplitude is zero
+};
+
+// Beach component weights, crest profile, and unflattened surf crest at one elevation-crop point that has tap support
+// (HasBeachTapSupport). fNyquistWavenumber is 2*pi over the caller's sample spacing, and fAmplitudeScale multiplies
+// every component weight.
+BeachCrest EvaluateBeachCrest(GlobalLayout globalLayout, sampler2D elevationSampler, vec2 f2Texcoord, vec2 f2WorldPosition, vec4 f4ElevationSdf, float fNyquistWavenumber, float fAmplitudeScale)
+{
+	BeachCrest crest;
+	crest.f2OffshoreDir = vec2(0.0f);
+	crest.fCurvature = 0.0f;
+	crest.f4EffectiveWavenumber = vec4(1.0f);
+	crest.f4ComponentWeight = vec4(0.0f);
+	crest.f4Profile = vec4(0.0f);
+	crest.fSurfCrest = 0.0f;
+
+	float fTerrainZ = f4ElevationSdf.x;
+	float fCropShoreSdf = -f4ElevationSdf.z;
+	float fCropWeight = f4ElevationSdf.w;
+
+	crest.shoal = EvaluateBeachShoaling(globalLayout, fCropShoreSdf, f2WorldPosition);
+	float fWaveEnvelope = BeachOffshoreFade(globalLayout, fCropShoreSdf) * crest.shoal.fWaterlineFade;
+	float fReefEnvelope = 0.0f;
+	if (globalLayout.water.fWaterBeachReefBoost > 0.0f)
+	{
+		float fTapDepth = max(-fTerrainZ, 0.0f);
+		float fShallowSignal = 1.0f - smoothstep(0.0f, kfBeachReefDepthMeters, fTapDepth);
+		fReefEnvelope = fShallowSignal * globalLayout.water.fWaterBeachReefBoost * crest.shoal.fEnvelope;
+	}
+	float fEnvelope = min(fWaveEnvelope + fReefEnvelope, crest.shoal.fWaterlineFade);
+	if (fEnvelope <= 0.0f)
+	{
+		return crest;
+	}
+
+	float fSdfPosX = -textureLodOffset(elevationSampler, f2Texcoord, 0.0f, ivec2(1, 0)).z;
+	float fSdfNegX = -textureLodOffset(elevationSampler, f2Texcoord, 0.0f, ivec2(-1, 0)).z;
+	float fSdfPosY = -textureLodOffset(elevationSampler, f2Texcoord, 0.0f, ivec2(0, 1)).z;
+	float fSdfNegY = -textureLodOffset(elevationSampler, f2Texcoord, 0.0f, ivec2(0, -1)).z;
+	// VisibleArea UV +Y maps to world -Y (VisibleAreaToWorld).
+	vec2 f2GradSdf = vec2((fSdfPosX - fSdfNegX) * globalLayout.water.f2TerrainElevationHalfInverseTexelMeters.x, -(fSdfPosY - fSdfNegY) * globalLayout.water.f2TerrainElevationHalfInverseTexelMeters.y);
+	float fGradLen = length(f2GradSdf);
+	float fGradWeight = smoothstep(0.05f, 0.5f, fGradLen);
+	if (fGradWeight <= 0.0f)
+	{
+		return crest;
+	}
+
+	crest.f2OffshoreDir = f2GradSdf / fGradLen;
+	// Converging coves have negative shore-SDF Laplacian; negate so positive curvature damps only converging coves.
+	crest.fCurvature = (2.0f * fCropShoreSdf - fSdfPosX - fSdfNegX) * globalLayout.water.f2TerrainElevationInverseTexelMetersSquared.x
+	                 + (2.0f * fCropShoreSdf - fSdfPosY - fSdfNegY) * globalLayout.water.f2TerrainElevationInverseTexelMetersSquared.y;
+
+	// Component i: k_eff,i = r_i * k(s) * max(|grad s|, 1) plus the unscaled jitter bound, with its own Nyquist weight
+	// and a second-harmonic Nyquist weight at half its wavelength.
+	float fEffectiveGradScale = max(fGradLen, 1.0f);
+	crest.f4EffectiveWavenumber = kf4BeachWavenumberRatios * (crest.shoal.fWavenumber * fEffectiveGradScale) + globalLayout.water.fWaterBeachJitterMaxWavenumber;
+	vec4 f4EffectiveSamples = fNyquistWavenumber / crest.f4EffectiveWavenumber;
+	vec4 f4NyquistWeight = smoothstep(vec4(2.0f), vec4(4.0f), f4EffectiveSamples);
+	vec4 f4HarmonicNyquistWeight = smoothstep(vec4(2.0f), vec4(4.0f), 0.5f * f4EffectiveSamples);
+	// w_i * g_i: amplitude weight times the set-envelope, envelope, Nyquist, gradient, crop, and amplitude-scale weights.
+	crest.f4ComponentWeight = kf4BeachAmplitudeWeights * f4NyquistWeight * (crest.shoal.fSetEnvelope * fEnvelope * fGradWeight * fCropWeight * fAmplitudeScale);
+
+	// sin(phi) - 0.25 * c * cos(2 * phi), written through sin(phi) alone; c <= 1 keeps one crest and one trough per period.
+	vec4 f4Sin = sin(crest.shoal.f4Phase);
+	vec4 f4Sharpness = globalLayout.water.fWaterBeachCrestSharpness * f4HarmonicNyquistWeight;
+	crest.f4Profile = f4Sin + 0.25f * f4Sharpness * (2.0f * f4Sin * f4Sin - 1.0f);
+	crest.fSurfCrest = globalLayout.water.fWaterBeachWaveAmplitude > 0.0f ? max(dot(crest.f4ComponentWeight, crest.f4Profile), 0.0f) : 0.0f;
+	return crest;
+}
+
 #endif // WATER_BEACH_H

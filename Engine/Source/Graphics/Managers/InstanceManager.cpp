@@ -414,11 +414,18 @@ void InstanceManager::SelectBestPhysicalDevice()
 
 void InstanceManager::ValidatePhysicalDeviceCapabilities()
 {
-	vkGetPhysicalDeviceProperties(mVkPhysicalDevice, &mVkPhysicalDeviceProperties);
+	VkPhysicalDeviceProperties2 vkPhysicalDeviceProperties2
+	{
+		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
+		.pNext = &mVkPhysicalDeviceVulkan11Properties,
+	};
+	vkGetPhysicalDeviceProperties2(mVkPhysicalDevice, &vkPhysicalDeviceProperties2);
+	mVkPhysicalDeviceProperties = vkPhysicalDeviceProperties2.properties;
 	LOG(kGraphics, kInfo, "  Selected device API version: {}.{}.{}", VK_VERSION_MAJOR(mVkPhysicalDeviceProperties.apiVersion), VK_VERSION_MINOR(mVkPhysicalDeviceProperties.apiVersion), VK_VERSION_PATCH(mVkPhysicalDeviceProperties.apiVersion));
 	LOG(kGraphics, kInfo, "  maxImageDimension2D: {}", mVkPhysicalDeviceProperties.limits.maxImageDimension2D);
 	LOG(kGraphics, kInfo, "  maxImageDimensionCube: {}", mVkPhysicalDeviceProperties.limits.maxImageDimensionCube);
 	LOG(kGraphics, kInfo, "  maxPerStageResources: {}", mVkPhysicalDeviceProperties.limits.maxPerStageResources);
+	LOG(kGraphics, kInfo, "  maxMemoryAllocationSize: {}", mVkPhysicalDeviceVulkan11Properties.maxMemoryAllocationSize);
 	// Check capabilities only after device selection; weaker devices rejected during enumeration must not fail initialization.
 	ASSERT(mVkPhysicalDeviceProperties.limits.maxPerStageResources > 200);
 	ASSERT(mVkPhysicalDeviceProperties.limits.maxUniformBufferRange >= 65'536);

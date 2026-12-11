@@ -209,6 +209,11 @@ public:
 		return mbFramingOverride ? mfOverrideFraming : mfCameraFraming;
 	}
 
+	// Snapped visible-area span (width, height) of the widest zoom bucket gameplay framing reaches, sized as
+	// CalculateMatricesAndVisibleArea latches it, for the current framebuffer extent, tilt, field of view, and projection
+	// with the look-at at sea level.
+	static XMFLOAT2 GameplayCeilingVisibleSpan();
+
 	// Adds the error to the offset, or zeroes the offset when the sum is longer than kfVisualErrorMaxDistance. Returns
 	// the sum's length either way.
 	float XM_CALLCONV AddVisualErrorOffset(FXMVECTOR vecError);

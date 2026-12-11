@@ -36,6 +36,11 @@ public:
 	};
 
 	VkPhysicalDeviceProperties mVkPhysicalDeviceProperties {};
+	VkPhysicalDeviceVulkan11Properties mVkPhysicalDeviceVulkan11Properties
+	{
+		.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES,
+		.pNext = nullptr,
+	};
 
 	int64_t miGraphicsQueueFamilyIndex = UINT32_MAX;
 	int64_t miPresentQueueFamilyIndex = UINT32_MAX;

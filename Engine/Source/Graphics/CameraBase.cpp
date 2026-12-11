@@ -83,6 +83,54 @@ static XMFLOAT4 TiltedFootprint(float fTilt, bool bOrthographic, float fEyeDista
 	return f4Footprint;
 }
 
+// TiltedFootprint for a framing, with the eye at the distance that shows it at fEyeFieldOfView degrees.
+static XMFLOAT4 FootprintAtFraming(float fFraming, float fLookAtHeight, float fTilt, bool bOrthographic, float fEyeFieldOfView, float fTangentHalfFieldOfView, float fAspectRatio)
+{
+	float fHalfHeight = fFraming * std::tan(0.5f * XMConvertToRadians(game::kfFramingFieldOfView));
+	float fDistance = fHalfHeight / std::tan(0.5f * XMConvertToRadians(fEyeFieldOfView));
+	return TiltedFootprint(fTilt, bOrthographic, fDistance, fHalfHeight, fTangentHalfFieldOfView, fAspectRatio, fLookAtHeight);
+}
+
+static void PadVisibleArea(XMFLOAT4& rf4Area)
+{
+	if (gpGraphics->mFramebufferVkExtent2D.width > gpGraphics->mFramebufferVkExtent2D.height) [[likely]]
+	{
+		float fVisibleHeight = rf4Area.y - rf4Area.w;
+		rf4Area.x -= gVisibleAreaExtraTop.mfCurrent * fVisibleHeight;
+		rf4Area.y += gVisibleAreaExtraTop.mfCurrent * fVisibleHeight;
+		rf4Area.z += gVisibleAreaExtraTop.mfCurrent * fVisibleHeight;
+		rf4Area.w -= gVisibleAreaExtraBottom.mfCurrent * fVisibleHeight;
+	}
+}
+
+// Visible-area level of detail before hysteresis.
+static int64_t VisibleAreaLevelOfDetail(float fFraming)
+{
+	return std::clamp<int64_t>(static_cast<int64_t>(std::floor(std::log2(std::max(fFraming, CameraBase::kfLevelOfDetailFraming) / CameraBase::kfLevelOfDetailFraming) * 0.5f)), 0, BufferManager::kiVisibleAreaLodCount - 1);
+}
+
+// LOD hysteresis: refuse to flip back across the shared boundary if framing is still near it. Boundaries are at
+// kfLevelOfDetailFraming * 4^L; 5% band absorbs FP rounding around asymptotic settling.
+constexpr float kfLevelOfDetailHysteresisFraction = 0.05f;
+constexpr float kfZoomBucketHysteresis = 0.1f;
+
+XMFLOAT2 CameraBase::GameplayCeilingVisibleSpan()
+{
+	bool bOrthographic = gOrthographicProjection.Get<bool>();
+	float fTilt = bOrthographic ? 0.0f : XMConvertToRadians(gCameraTilt.mfCurrent);
+	float fEyeFieldOfView = bOrthographic ? gFieldOfView.mfDefault : gFieldOfView.mfCurrent;
+	float fTangentHalfFieldOfView = std::tan(0.5f * XMConvertToRadians(gFieldOfView.mfCurrent));
+	float fAspectRatio = static_cast<float>(gpGraphics->mFramebufferVkExtent2D.width) / static_cast<float>(gpGraphics->mFramebufferVkExtent2D.height);
+	// The highest zoom bucket and level of detail the hysteresis admits at the ceiling, sized as the latch sizes them.
+	float fBucket = std::floor(game::kfFramingMaximum + kfZoomBucketHysteresis);
+	XMFLOAT4 f4Area = FootprintAtFraming(fBucket + 1.0f + kfZoomBucketHysteresis, 0.0f, fTilt, bOrthographic, fEyeFieldOfView, fTangentHalfFieldOfView, fAspectRatio);
+	PadVisibleArea(f4Area);
+	const BufferManager::VisibleAreaMeshLod& rLevelOfDetailMesh = gpBufferManager->mpWaterMeshLods[VisibleAreaLevelOfDetail(game::kfFramingMaximum / (1.0f - kfLevelOfDetailHysteresisFraction))];
+	float fQuadsX = static_cast<float>(rLevelOfDetailMesh.iQuadCountX);
+	float fQuadsY = static_cast<float>(rLevelOfDetailMesh.iQuadCountY);
+	return XMFLOAT2 {(f4Area.z - f4Area.x) * fQuadsX / (fQuadsX - 1.0f), (f4Area.y - f4Area.w) * fQuadsY / (fQuadsY - 1.0f)};
+}
+
 CameraTarget::CameraTarget(Kind eKind, XMVECTOR vecPosition, XMVECTOR vecVisualOffset, bool bTargetChanged)
 : meKind(eKind)
 , mVecPosition(vecPosition)
@@ -718,13 +766,6 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 	mfTexelCoverageRatio = std::max((f4Footprint.z - f4Footprint.x) / (2.0f * fFramingHalfHeight * fAspectRatio), (f4Footprint.y - f4Footprint.w) / (2.0f * fFramingHalfHeight));
 	mfTexelCenterOffsetNorth = 0.5f * (f4Footprint.w + f4Footprint.y);
 
-	auto FootprintAtFraming = [&](float fFraming, float fHeight)
-	{
-		float fHalfHeight = fFraming * std::tan(0.5f * XMConvertToRadians(game::kfFramingFieldOfView));
-		float fDistance = fHalfHeight / std::tan(0.5f * XMConvertToRadians(fEyeFieldOfView));
-		return TiltedFootprint(fTilt, mbOrthographicProjection, fDistance, fHalfHeight, fTangentHalfFieldOfView, fAspectRatio, fHeight);
-	};
-
 	float fLookAtX = XMVectorGetX(mVecPosition);
 	float fLookAtY = XMVectorGetY(mVecPosition);
 	mf4LargeVisibleArea = XMFLOAT4 {fLookAtX + f4Footprint.x, fLookAtY + f4Footprint.y, fLookAtX + f4Footprint.z, fLookAtY + f4Footprint.w};
@@ -737,7 +778,7 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 		XMFLOAT4 f4LoadedFootprint = f4Footprint;
 		if (mbFramingOverride || fLoadedHeight != fLookAtHeight)
 		{
-			f4LoadedFootprint = FootprintAtFraming(mfCameraFraming, fLoadedHeight);
+			f4LoadedFootprint = FootprintAtFraming(mfCameraFraming, fLoadedHeight, fTilt, mbOrthographicProjection, fEyeFieldOfView, fTangentHalfFieldOfView, fAspectRatio);
 		}
 		XMFLOAT2 f2Center {};
 		XMStoreFloat2(&f2Center, *mOptionalSubscriptionCenter);
@@ -750,28 +791,13 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 	}
 	mbPreviousCellLoadedAreaValid = false;
 
-	auto PadArea = [](XMFLOAT4& rf4Area)
-	{
-		if (gpGraphics->mFramebufferVkExtent2D.width > gpGraphics->mFramebufferVkExtent2D.height) [[likely]]
-		{
-			float fVisibleHeight = rf4Area.y - rf4Area.w;
-			rf4Area.x -= gVisibleAreaExtraTop.mfCurrent * fVisibleHeight;
-			rf4Area.y += gVisibleAreaExtraTop.mfCurrent * fVisibleHeight;
-			rf4Area.z += gVisibleAreaExtraTop.mfCurrent * fVisibleHeight;
-			rf4Area.w -= gVisibleAreaExtraBottom.mfCurrent * fVisibleHeight;
-		}
-	};
 	mf4RenderVisibleArea = mf4LargeVisibleArea;
-	PadArea(mf4RenderVisibleArea);
+	PadVisibleArea(mf4RenderVisibleArea);
 
 	// Each level of detail halves mesh quads per dimension, coupling mesh density to the visible-area snap grid.
 	// The integer framing bucket latches quad size within a level of detail to prevent sub-pixel framing drift from jittering snapped edges.
 	// floor(area / quadSize) amplifies quad-size jitter by approximately area / quadSize, so quad size must stay stable while the latch key is unchanged.
-	int64_t iLevelOfDetail = std::clamp<int64_t>(static_cast<int64_t>(std::floor(std::log2(std::max(fRenderFraming, kfLevelOfDetailFraming) / kfLevelOfDetailFraming) * 0.5f)), 0, BufferManager::kiVisibleAreaLodCount - 1);
-	// LOD hysteresis: refuse to flip back across the shared boundary if framing is still
-	// near it. Boundaries are at kfLevelOfDetailFraming * 4^L; 5% band absorbs FP rounding around
-	// asymptotic settling.
-	static constexpr float kfLevelOfDetailHysteresisFraction = 0.05f;
+	int64_t iLevelOfDetail = VisibleAreaLevelOfDetail(fRenderFraming);
 	if (iLevelOfDetail == miVisibleAreaLevelOfDetail - 1)
 	{
 		float fBoundary = kfLevelOfDetailFraming * std::pow(4.0f, static_cast<float>(miVisibleAreaLevelOfDetail));
@@ -796,7 +822,6 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 	float fQuadsY = static_cast<float>(rLevelOfDetailMesh.iQuadCountY);
 
 	int64_t iZoomBucket = static_cast<int64_t>(std::floor(fRenderFraming));
-	static constexpr float kfZoomBucketHysteresis = 0.1f;
 	if (iZoomBucket == miVisibleAreaZoomBucket - 1 && fRenderFraming > static_cast<float>(miVisibleAreaZoomBucket) - kfZoomBucketHysteresis)
 	{
 		iZoomBucket = miVisibleAreaZoomBucket;
@@ -818,8 +843,8 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 		// Size the span for the largest padded area the bucket's hysteresis admits, plus one quad per axis because the
 		// west and north edges snap outward by up to one quad, which the east and south edges lose; every side then
 		// keeps its full padding until the next latch.
-		XMFLOAT4 f4BucketArea = FootprintAtFraming(static_cast<float>(iZoomBucket + 1) + kfZoomBucketHysteresis, fLookAtHeight);
-		PadArea(f4BucketArea);
+		XMFLOAT4 f4BucketArea = FootprintAtFraming(static_cast<float>(iZoomBucket + 1) + kfZoomBucketHysteresis, fLookAtHeight, fTilt, mbOrthographicProjection, fEyeFieldOfView, fTangentHalfFieldOfView, fAspectRatio);
+		PadVisibleArea(f4BucketArea);
 		mf2LatchedQuadSize.x = (f4BucketArea.z - f4BucketArea.x) / (fQuadsX - 1.0f);
 		mf2LatchedQuadSize.y = (f4BucketArea.y - f4BucketArea.w) / (fQuadsY - 1.0f);
 	}
