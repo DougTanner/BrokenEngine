@@ -159,7 +159,8 @@ re-record mechanism.
   Inactive recordings omit every foam transition,
   dispatch, and mip blit. Compute includes mip 0's transition and the indirect
   dispatch over kept tiles; History includes the per-layer mip chain and final
-  transitions.
+  transitions. Local per-mip barriers return every level to shader-read; do
+  not substitute whole-image transitions during the mip chain.
 - Medium water FFT recording (`RecordWaterFft` in `CommandBufferRecordMain.cpp`)
   is gated by `WaterFftActiveCascadeCount()` (`WaterFftUniforms.cpp`), recording
   passes and per-mip blits only for active cascades (omitting all FFT work when
@@ -322,18 +323,15 @@ fixed; only the recreations listed below replace it. A combined tilt and
 field-of-view change that leaves the visible-area latch key unchanged keeps the
 stale latched quad size, so the snapped span, the mesh quad count times that
 size around the current origin, can need more tiles than that until the next
-re-latch; presentation's fade across the clamped kept rectangle's outer tile
-ring covers it. The image is recreated with water targets and with
-screen-dependent targets, which every swapchain rebuild recreates even at an
-unchanged extent (a multisampling toggle, for example), and on the setting
-changes `### CommandBufferManager` lists, under the drained Graphics lifecycle;
-replacement re-arms the foam reset before descriptors rebuild, so every
-recreation clears retained coverage. The image and pipelines remain resident
-while foam is inactive. After displacement, active Main recordings transition
-mip 0 to `GENERAL`, update the kept tiles' mip 0 in place through its storage
-view, then blit mips 1 onward for every layer. Local per-mip barriers return
-every level to shader-read; do not substitute whole-image transitions during
-the mip chain. Presentation samples the completed mip chain.
+re-latch; [Retained Foam](../../../Data/Shaders/Water/AGENTS.md#retained-foam)
+owns presentation at the clamped edge. The image is recreated with water
+targets and with screen-dependent targets, which every swapchain rebuild
+recreates even at an unchanged extent (a multisampling toggle, for example),
+and on the setting changes `### CommandBufferManager` lists, under the drained
+Graphics lifecycle; replacement re-arms the foam reset before descriptors
+rebuild, so every recreation clears retained coverage. The image and pipelines
+remain resident while foam is inactive. The foam recording belongs to
+[CommandBufferManager](#commandbuffermanager).
 
 Water FFT (`RenderTargetTextures::CreateWaterFftTextures`) owns per-cascade
 (`shaders::kiWaterFftCascadeCount`) complex H0/scratch images and mipmapped

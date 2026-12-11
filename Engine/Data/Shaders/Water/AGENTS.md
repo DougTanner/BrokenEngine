@@ -135,9 +135,11 @@ command-buffer recording belongs to
   kept long enough for that decay, so a faint difference can persist under
   steady foam.
   Each layer simulates a border of `uiWaterFoamTileBorder` texels at their own
-  world positions, and `RecordWaterFoam` then regenerates every layer's mips,
-  so no filtered read crosses a layer. Integrate emission toward saturation and
-  half-life decay with the exact exponential update when foam time advances. A
+  world positions, so filtered reads near a tile edge reach simulated texels
+  within that layer. Each layer's mips are regenerated after the update
+  ([CommandBufferManager](../../../Source/Graphics/Managers/AGENTS.md#commandbuffermanager)).
+  Integrate emission toward saturation and half-life decay with the exact
+  exponential update when foam time advances. A
   dispatch publishing zero active quads (`ClearWaterMain` on hidden water)
   instead writes zero coverage to every kept tile, whether or not foam time
   advances. Inactive retained foam skips the coverage pass and its fragment
@@ -146,12 +148,11 @@ command-buffer recording belongs to
   capture and downstream lighting. Activation and reset policy belongs to
   [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
 - Presentation derives the kept tile, its layer, and the layer UV from the
-  undisplaced camera-relative position, caps the sampling footprint at the
-  layer border width so that, at each mip the footprint can select, a bilinear
-  read at a tile edge reaches the simulated border instead of clamping at the
-  layer edge, shows no foam outside the kept rectangle, fades coverage across
-  the rectangle's outer tile ring so a storage-clamped edge shows no hard
-  boundary, and scales coverage by
+  undisplaced camera-relative position, caps the sampling footprint
+  (`EvaluateWaterFoamPresentation` in `WaterFoamPresentation.h` owns the cap
+  and its reason), shows no foam outside the kept rectangle, fades coverage
+  across the rectangle's outer tile ring so a storage-clamped edge shows no
+  hard boundary, and scales coverage by
   `fWaterFoamPresentationWeight`, which fades the whole view above the gameplay
   framing ceiling. It evaluates one material set, returning straight
   (non-premultiplied) linear `f3Color` with its `fShade` before lighting.

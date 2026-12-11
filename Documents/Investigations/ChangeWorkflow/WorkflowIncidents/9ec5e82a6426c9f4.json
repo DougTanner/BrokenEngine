@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/implement-plan",
+  "symptom": "Implementer handoff restates planned wording per changed region instead of citing snapshot items",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/e906c07a-55e1-4312-8be9-736ee93549ea",
+  "evidence": "selector: /implement-plan Slice 1 handoff for three guides; result: long per-edit narration of planned wording in Changed files; bounding: report each guide's changed sections and assigned item IDs and cite the snapshot ## Design and ## Snapshot corrections"
+}

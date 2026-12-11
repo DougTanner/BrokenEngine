@@ -110,7 +110,8 @@ static int64_t VisibleAreaLevelOfDetail(float fFraming)
 }
 
 // LOD hysteresis: refuse to flip back across the shared boundary if framing is still near it. Boundaries are at
-// kfLevelOfDetailFraming * 4^L; 5% band absorbs FP rounding around asymptotic settling.
+// kfLevelOfDetailFraming * 4^L; the kfLevelOfDetailHysteresisFraction band absorbs FP rounding when framing lands
+// on or near a boundary.
 constexpr float kfLevelOfDetailHysteresisFraction = 0.05f;
 constexpr float kfZoomBucketHysteresis = 0.1f;
 

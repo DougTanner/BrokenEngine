@@ -163,8 +163,8 @@ void RenderTargetTextures::CreateWaterFoamTextures()
 	{
 		if (iTilesX * iTilesY > iLayerLimit)
 		{
-			// Scale both axes by the square root of the excess ratio; the shorter axis floors to at least one, and the longer
-			// axis takes no more than the layers left for it.
+			// Scale both axes by the square root of iLayerLimit / (iTilesX * iTilesY); the shorter axis floors to at least
+			// one, and the longer axis takes no more than the layers left for it.
 			double fScale = std::sqrt(static_cast<double>(iLayerLimit) / static_cast<double>(iTilesX * iTilesY));
 			int64_t& riShort = iTilesX <= iTilesY ? iTilesX : iTilesY;
 			int64_t& riLong = iTilesX <= iTilesY ? iTilesY : iTilesX;

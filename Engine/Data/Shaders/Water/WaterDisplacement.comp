@@ -66,10 +66,9 @@ vec3 EvaluateBeachDisplacement(vec2 f2Texcoord, vec2 f2WorldPosition, vec4 f4Ele
 }
 
 // Compute camera-relative wave displacement (dx, dy, dz, fMediumWeight) and unblended combined beach + low-wave unit
-// normal (xyz) for Water.vert. Water.frag composes per-pixel FFT normals and applies fWaterWaveNormalBlend once. The
-// output grid matches the active mesh LOD 1:1: only the top-left (iWaterActiveQuadX+1) by (iWaterActiveQuadY+1)
-// rectangle is written. Water.vert clamps sampling with those same dimensions, so prior-LOD texels outside it remain
-// unused.
+// normal (xyz) for Water.vert. The output grid matches the active mesh LOD 1:1: only the top-left
+// (iWaterActiveQuadX+1) by (iWaterActiveQuadY+1) rectangle is written. Water.vert maps its vertices onto that same
+// rectangle, so prior-LOD texels outside it remain unused.
 void main()
 {
 	int iActiveX = mainLayout.iWaterActiveQuadX;

@@ -188,9 +188,10 @@ may feed simulation state.
   last reset, and toggling `gWaterDisableBeachWaves` on after an advancing frame
   could have emitted beach surf foam discard all prior coverage (including
   retained open-ocean coverage): that publication writes zero to every kept
-  tile with zero delta, and a tile kept later starts empty. Zoom and pan never
-  move or resample stored coverage, changing only which tiles are kept and the
-  presentation weight, and a newly kept tile starts empty.
+  tile with zero delta. Zoom and pan never move or resample stored coverage,
+  changing only which tiles are kept and the presentation weight
+  ([Retained Foam](../../../Data/Shaders/Water/AGENTS.md#retained-foam) owns
+  when a tile starts empty).
   `PopulateWaterReducedUv` still publishes `fWaterFoamTextureStrength`
   (`ShaderWaterLayout.h`) while retained foam is inactive, and
   `PopulateWaterFoam` folds the active simulation parameters. Threshold
@@ -222,24 +223,19 @@ may feed simulation state.
 The visible area anchors water and geometry coverage; water foam uses fixed
 world-space tiles on one global square lattice, keyed in int64 from the absolute
 position and independent of framing and `gExtraArea`. It keeps the tiles that
-overlap the visible area plus one ring, clamped per axis to the allocated
-storage counts around the view centre. Above the gameplay framing ceiling,
-when the view reaches or passes that clamped rectangle's edge (a nonpositive
-margin), it publishes the previous rectangle instead, except after a reset,
-when the rectangle follows the view until gameplay framing chooses it again.
-Storage counts are sized at creation for the widest gameplay view with the
-look-at at sea level, though a stale visible-area latch after a combined tilt
-and field-of-view change can exceed them until the next re-latch; pan and zoom
-never recreate storage ([TextureManager](../Managers/AGENTS.md#texturemanager)
-owns the sizing and when it is recreated). A view needing more tiles than
-storage holds, such as one above the ceiling, a raised look-at, a stale latch,
-or storage the layer limit cut, keeps the clamped rectangle, or the previous
-one under that hold, and presentation fades coverage to zero across the kept
-rectangle's outer tile ring, leaving none outside it (`PopulateWaterFoam` in
-`WaterFoamUniforms.cpp` owns residency and the clamp to allocated storage).
-Shadow uses a sunward-expanded, texel-snapped footprint; lighting uses the
-light-deposit grid shared by spread, combine, and temporal passes. Grid
-snapping and camera-height policy belong to Graphics.
+overlap the visible area plus a surrounding ring of tiles, clamped per axis to
+the allocated storage counts
+([TextureManager](../Managers/AGENTS.md#texturemanager)) around the view
+centre. Above the gameplay framing ceiling, when the view reaches or passes
+that clamped rectangle's edge (a nonpositive margin), it publishes the previous
+rectangle instead, except after a reset, when the rectangle follows the view
+until gameplay framing chooses it again.
+[Retained Foam](../../../Data/Shaders/Water/AGENTS.md#retained-foam) owns
+presentation at the kept rectangle's edge (`PopulateWaterFoam` in
+`WaterFoamUniforms.cpp` owns residency, the ring width, and the clamp to
+allocated storage). Shadow uses a sunward-expanded, texel-snapped footprint;
+lighting uses the light-deposit grid shared by spread, combine, and temporal
+passes. Grid snapping and camera-height policy belong to Graphics.
 
 ## See Also
 
