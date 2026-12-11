@@ -19,6 +19,9 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-11 claude/5349d1f1-947a-4c77-9800-7ea741dc7c42 —
+  DataPacker/Source/Main.cpp - 16,486/10,000 bt-token-v1 - ReadTuningConstants
+  and its private schema checks form a cohesive split.
 - 2026-12-10 claude/808d0c22-0e30-4efd-98f0-2cf1d199a62d —
   Engine/Source/Graphics/Render/WaterUniforms.cpp:423 — the clamped linear
   camera-height fade (start/end, span floored by std::max) is written out again

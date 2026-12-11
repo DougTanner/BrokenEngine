@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/create-follow-up-plans",
+  "symptom": "native dispatch brief omitted the Governing paths task-brief field",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/5349d1f1-947a-4c77-9800-7ea741dc7c42",
+  "evidence": "selector: Agent /create-follow-up-plans dispatch; result: brief lacked Governing paths; cost: skipped a required brief field"
+}

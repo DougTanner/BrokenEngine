@@ -104,7 +104,7 @@ static void RecordPublishIdentity()
 	DWORD uiWritten = 0;
 	if (pIdentity == nullptr || WriteFile(pIdentity.get(), identity.data(), static_cast<DWORD>(std::ssize(identity)), &uiWritten, nullptr) == FALSE || static_cast<int64_t>(uiWritten) != std::ssize(identity))
 	{
-		throw std::runtime_error(std::format("Failed to write the publish identity \"{}\": {}", identityPath.string(), common::LastErrorString()));
+		throw std::runtime_error(std::format("Failed to write the publish identity \"{}\": {}", identityPath, common::Utf8ToWide(common::LastErrorString())));
 	}
 	sbPublishIdentityRecorded = true;
 }
@@ -250,7 +250,7 @@ static bool PromptRetryPublish(std::string_view message)
 // user cancels the export at the retry prompt.
 static bool PublishManifestAndPack(const std::filesystem::path& rTemporaryManifestFile, const std::filesystem::path& rManifestFile, const std::filesystem::path& rTemporaryPackFile, const std::filesystem::path& rPackFile, const std::filesystem::path& rStaleHeaderFile)
 {
-	std::string lockedFailure = std::format("\"{}\" is locked by a process that does not share delete.", rPackFile.string());
+	std::string lockedFailure = std::format("\"{}\" is locked by a process that does not share delete.", rPackFile);
 
 	int64_t iFileNameBytes = std::ssize(rPackFile.native()) * static_cast<int64_t>(sizeof(wchar_t));
 	// The zeroed buffer leaves RootDirectory null and NUL-terminates the full-path FileName
@@ -305,7 +305,7 @@ static bool PublishManifestAndPack(const std::filesystem::path& rTemporaryManife
 			return true;
 		}
 		// The manifest is already published, so every cause must prompt rather than throw and strand a torn publish
-		pendingFailure = std::format("Failed to publish \"{}\": {}", rPackFile.string(), std::system_category().message(static_cast<int>(iError)));
+		pendingFailure = std::format("Failed to publish \"{}\": {}", rPackFile, common::Utf8ToWide(std::system_category().message(static_cast<int>(iError))));
 	}
 }
 
@@ -445,7 +445,7 @@ static ExportJobList<T> DiscoverExportJobsAndAggregateDirty(const std::filesyste
 			std::filesystem::file_time_type metadataTime = std::filesystem::last_write_time(rpExportJob->mCacheMetadataFile, metadataError);
 			if (packError || metadataError || packTime < metadataTime)
 			{
-				LOG(kDefault, kDebug, "Pack file \"{}\" is older than fingerprint \"{}\"", rPackFile.string(), rpExportJob->mCacheMetadataFile.string());
+				LOG(kDefault, kDebug, "Pack file \"{}\" is older than fingerprint \"{}\"", rPackFile, rpExportJob->mCacheMetadataFile);
 				rbDirty = true;
 				break;
 			}
@@ -463,7 +463,7 @@ static ExportJobList<T> DiscoverExportJobsAndAggregateDirty(const std::filesyste
 			auto locationIterator = std::ranges::find(rManifestChunkLocations, rpExportJob->mCrc, &common::ChunkLocation::crc);
 			if (rpExportJob->muiCachedChunkCrc != locationIterator->contentCrc)
 			{
-				LOG(kDefault, kDebug, "Cached chunk \"{}\" differs from the published manifest", rpExportJob->mChunkFile.string());
+				LOG(kDefault, kDebug, "Cached chunk \"{}\" differs from the published manifest", rpExportJob->mChunkFile);
 				rbDirty = true;
 				break;
 			}
@@ -492,7 +492,7 @@ static void SortAndCheckDuplicateExportJobs(ExportJobList<T>& rExportJobs)
 		const T& rCurrent = *rExportJobs.at(i);
 		if (common::ToLower(rPrevious.mRelativeFile) == common::ToLower(rCurrent.mRelativeFile))
 		{
-			throw std::runtime_error(std::format("\"{}\" export has a duplicate asset: \"{}\" and \"{}\" resolve to the same relative path across input roots \"{}\" and \"{}\". Rename or remove one so each chunk keeps a unique manifest key.", T::kName, rPrevious.mInputPath.string(), rCurrent.mInputPath.string(), gpFileManager->mpInputDirectories[0].string(), gpFileManager->mpInputDirectories[1].string()));
+			throw std::runtime_error(std::format("\"{}\" export has a duplicate asset: \"{}\" and \"{}\" resolve to the same relative path across input roots \"{}\" and \"{}\". Rename or remove one so each chunk keeps a unique manifest key.", T::kName, rPrevious.mInputPath, rCurrent.mInputPath, gpFileManager->mpInputDirectories[0], gpFileManager->mpInputDirectories[1]));
 		}
 	}
 }
@@ -754,7 +754,7 @@ static bool CheckPendingPacksUnlocked(std::vector<common::ScopedHandle>& rPackLo
 			rPackLocks.emplace_back(handlePackLock != INVALID_HANDLE_VALUE ? handlePackLock : nullptr);
 			if (bLocked)
 			{
-				lockedPacks += std::format("\"{}\"\n", rPendingPublish.packFile.string());
+				lockedPacks += std::format("\"{}\"\n", rPendingPublish.packFile);
 			}
 		}
 		if (lockedPacks.empty())
@@ -979,10 +979,9 @@ struct TuningValue
 // section, the key, and the bound where one applies on the first invalid value.
 static nlohmann::json ReadTuningConstants(const std::filesystem::path& rTuningPath)
 {
-	std::string file = rTuningPath.string();
 	if (!std::filesystem::is_regular_file(rTuningPath))
 	{
-		throw std::runtime_error(std::format("\"{}\" is missing", file));
+		throw std::runtime_error(std::format("\"{}\" is missing", rTuningPath));
 	}
 	std::vector<std::byte> bytes;
 	try
@@ -991,17 +990,17 @@ static nlohmann::json ReadTuningConstants(const std::filesystem::path& rTuningPa
 	}
 	catch (const std::exception& rException)
 	{
-		throw std::runtime_error(std::format("\"{}\" could not be read: {}", file, rException.what()));
+		throw std::runtime_error(std::format("\"{}\" could not be read: {}", rTuningPath, common::Utf8ToWide(rException.what())));
 	}
 	const char* pcText = reinterpret_cast<const char*>(bytes.data());
 	nlohmann::json tuning = nlohmann::json::parse(pcText, pcText + std::ssize(bytes), nullptr, false);
 	if (tuning.is_discarded())
 	{
-		throw std::runtime_error(std::format("\"{}\" is not valid JSON", file));
+		throw std::runtime_error(std::format("\"{}\" is not valid JSON", rTuningPath));
 	}
 	if (!tuning.is_object() || tuning.size() != std::size(kpTuningSections) || !tuning.contains("simulation") || !tuning.contains("client"))
 	{
-		throw std::runtime_error(std::format("\"{}\" must be an object holding exactly \"simulation\" and \"client\"", file));
+		throw std::runtime_error(std::format("\"{}\" must be an object holding exactly \"simulation\" and \"client\"", rTuningPath));
 	}
 
 	std::unordered_map<std::string_view, TuningValue> values;
@@ -1010,25 +1009,25 @@ static nlohmann::json ReadTuningConstants(const std::filesystem::path& rTuningPa
 		const nlohmann::json& rSection = tuning.at(section);
 		if (!rSection.is_object())
 		{
-			throw std::runtime_error(std::format("\"{}\" {} must be an object", file, section));
+			throw std::runtime_error(std::format("\"{}\" {} must be an object", rTuningPath, section));
 		}
 		for (const auto& [rName, rValue] : rSection.items())
 		{
 			if (!IsTuningName(rName))
 			{
-				throw std::runtime_error(std::format("\"{}\" {}.{} must be named kf or ki, then an uppercase letter, then letters and digits", file, section, rName));
+				throw std::runtime_error(std::format("\"{}\" {}.{} must be named kf or ki, then an uppercase letter, then letters and digits", rTuningPath, section, rName));
 			}
 			double fValue = 0.0;
 			if (rName.starts_with("kf"))
 			{
 				if (!rValue.is_number())
 				{
-					throw std::runtime_error(std::format("\"{}\" {}.{} must be a number", file, section, rName));
+					throw std::runtime_error(std::format("\"{}\" {}.{} must be a number", rTuningPath, section, rName));
 				}
 				double fRead = rValue.get<double>();
 				if (!std::isfinite(fRead) || std::abs(fRead) > std::numeric_limits<float>::max())
 				{
-					throw std::runtime_error(std::format("\"{}\" {}.{} must fit in a finite float", file, section, rName));
+					throw std::runtime_error(std::format("\"{}\" {}.{} must fit in a finite float", rTuningPath, section, rName));
 				}
 				fValue = static_cast<double>(static_cast<float>(fRead));
 			}
@@ -1036,7 +1035,7 @@ static nlohmann::json ReadTuningConstants(const std::filesystem::path& rTuningPa
 			{
 				if (!rValue.is_number_integer() || (rValue.is_number_unsigned() && !std::in_range<int64_t>(rValue.get<uint64_t>())))
 				{
-					throw std::runtime_error(std::format("\"{}\" {}.{} must be an integer within int64_t", file, section, rName));
+					throw std::runtime_error(std::format("\"{}\" {}.{} must be an integer within int64_t", rTuningPath, section, rName));
 				}
 				fValue = static_cast<double>(rValue.get<int64_t>());
 			}
@@ -1046,7 +1045,7 @@ static nlohmann::json ReadTuningConstants(const std::filesystem::path& rTuningPa
 
 	if (!tuning.at("simulation").contains("kiIslandScalePermille"))
 	{
-		throw std::runtime_error(std::format("\"{}\" simulation must hold kiIslandScalePermille", file));
+		throw std::runtime_error(std::format("\"{}\" simulation must hold kiIslandScalePermille", rTuningPath));
 	}
 
 	for (const TuningRule& rRule : kpTuningRules)
@@ -1071,7 +1070,7 @@ static nlohmann::json ReadTuningConstants(const std::filesystem::path& rTuningPa
 		const TuningValue& rValue = valueIt->second;
 		if (!MeetsTuningComparison(rValue.fValue, rRule.eComparison, fBound))
 		{
-			throw std::runtime_error(std::format("\"{}\" {}.{} is {}; it must be {} {}", file, rValue.section, rRule.key, rValue.fValue, kpTuningComparisonText[std::to_underlying(rRule.eComparison)], bound));
+			throw std::runtime_error(std::format("\"{}\" {}.{} is {}; it must be {} {}", rTuningPath, rValue.section, rRule.key, rValue.fValue, kpTuningComparisonText[std::to_underlying(rRule.eComparison)], bound));
 		}
 	}
 	return tuning;
@@ -1251,7 +1250,7 @@ static std::filesystem::path GetRepositoryRootFromExecutable()
 	if (CompareStringOrdinal(executableName.c_str(), -1, L"DataPacker.exe", -1, TRUE) != CSTR_EQUAL
 	 && CompareStringOrdinal(executableName.c_str(), -1, L"DataPacker.Debug.exe", -1, TRUE) != CSTR_EQUAL)
 	{
-		throw std::runtime_error(std::format(R"(DataPacker executable path has unexpected layout: {} (expected suffix DataPacker\Platforms\VisualStudio2026\Output\DataPacker.exe or DataPacker.Debug.exe))", executablePath.string()));
+		throw std::runtime_error(std::format(R"(DataPacker executable path has unexpected layout: {} (expected suffix DataPacker\Platforms\VisualStudio2026\Output\DataPacker.exe or DataPacker.Debug.exe))", executablePath));
 	}
 
 	static constexpr const wchar_t* kpwcExpectedDirectories[] =
@@ -1266,7 +1265,7 @@ static std::filesystem::path GetRepositoryRootFromExecutable()
 	{
 		if (CompareStringOrdinal(repositoryRoot.filename().native().c_str(), -1, pwcExpected, -1, TRUE) != CSTR_EQUAL)
 		{
-			throw std::runtime_error(std::format(R"(DataPacker executable path has unexpected layout: {} (expected suffix DataPacker\Platforms\VisualStudio2026\Output\DataPacker.exe or DataPacker.Debug.exe))", executablePath.string()));
+			throw std::runtime_error(std::format(R"(DataPacker executable path has unexpected layout: {} (expected suffix DataPacker\Platforms\VisualStudio2026\Output\DataPacker.exe or DataPacker.Debug.exe))", executablePath));
 		}
 		repositoryRoot = repositoryRoot.parent_path();
 	}

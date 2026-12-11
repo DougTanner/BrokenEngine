@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "main runs an upstream diffstat itself to judge whether prior checks still apply after a fork-point advance",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/5349d1f1-947a-4c77-9800-7ea741dc7c42",
+  "evidence": "selector: git diff --stat appended to Get-ChangeWorkflowSteps.ps1; result: upstream file list entered main context; bounding: have a locator return which reviewed paths or check inputs overlap the upstream changes"
+}

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "acceptance probe handoffs return captured stdout text instead of retaining it by path",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/5349d1f1-947a-4c77-9800-7ea741dc7c42",
+  "evidence": "selector: AC-6 probe handoffs (three dispatches); result: full diagnostic lines quoted in Decisive checks; bounding: retain stdout by path and return exit codes, the filename byte difference, and the ASCII control comparison"
+}

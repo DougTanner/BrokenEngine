@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Baseline-stale rule reruns pre-edit checks after a sync that changed none of their inputs",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/5349d1f1-947a-4c77-9800-7ea741dc7c42",
+  "evidence": "selector: Invoke-NextPlanClaim.ps1 -Plan -SnapshotPath; result: sync.overlapPaths empty, yet the baseline-stale rule reran the Release build and the AC-6 red run, which confirmed the same executable hash and no relink; cost: one extra build and probe run"
+}

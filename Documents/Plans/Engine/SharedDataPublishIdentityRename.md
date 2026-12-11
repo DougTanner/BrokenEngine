@@ -153,5 +153,5 @@ reader would make this Plan's rename fail while it holds the file.
 - Found by over-engineering review of the publish-identity write; both
   simplifications were accepted as follow-ups rather than applied in that
   change.
-- `Documents/Plans/Engine/DataPackerMainDiagnosticPathUtf8.md` also edits the
-  `RecordPublishIdentity` failure message; the overlap is minor.
+- `RecordPublishIdentity`'s write-failure exception formats `identityPath` and
+  its `common::LastErrorString()` text as UTF-8.

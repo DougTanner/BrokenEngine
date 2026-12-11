@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "Plan-review write-in brief paraphrases finding remedies instead of citing finding IDs and the review output file",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/5349d1f1-947a-4c77-9800-7ea741dc7c42",
+  "evidence": "selector: Agent /prepare-change Plan-review write-ins (two dispatches); result: briefs carried disposition rationale inline; bounding: give the planner the review output path, finding IDs, and dispositions"
+}

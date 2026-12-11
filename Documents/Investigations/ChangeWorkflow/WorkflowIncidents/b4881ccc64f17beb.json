@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/session-fork-point-repair.md",
+  "symptom": "fork-point advance handoff returns an upstream diffstat instead of the affected verification scopes",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/5349d1f1-947a-4c77-9800-7ea741dc7c42",
+  "evidence": "selector: second fork-point advance dispatch; result: handoff listed the upstream diffstat despite zero overlap with session edits; bounding: return the new baseline and the affected verification scopes"
+}
