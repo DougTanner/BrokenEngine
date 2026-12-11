@@ -3,14 +3,14 @@
 
 ## Context
 
-DataPacker's directory arguments travel as ANSI `char*` text from the process
-entry to `FileManager`:
+DataPacker's directory arguments travel as narrow `char*` text in the process
+code page from the process entry to `FileManager`:
 
-- `main` (`DataPacker/Source/Main.cpp`) takes the CRT's narrow `char* argv[]`,
-  which the CRT builds from the command line through the ANSI code page, and
-  hands it through `ProcessMain`, `RunCommand`, `RunProject`, `MainThread`, and
-  `MaterializeData` to the `FileManager` constructor
-  (`FileManager(std::span<char*> argvSpan, ...)`,
+- `main` (`DataPacker/Source/Main.cpp`) takes the CRT's narrow
+  `char* argv[]`, which the CRT builds from the command line through the
+  process code page, and hands it through `ProcessMain`, `RunCommand`,
+  `RunProject`, `MainThread`, and `MaterializeData` to the `FileManager`
+  constructor (`FileManager(std::span<char*> argvSpan, ...)`,
   `DataPacker/Source/FileManager.h`).
 - For the zero-argument run, `RunCommand` gets the repository root as a wide
   `std::filesystem::path` from `GetRepositoryRootFromExecutable` (module file
@@ -19,24 +19,43 @@ entry to `FileManager`:
   array for `RunProject`.
 - The `FileManager` constructor assigns `argvSpan[1..3]` to
   `mpInputDirectories[0]`, `mpInputDirectories[1]`, and `mOutputDirectory`
-  (converting back from ANSI), and its `kDebug` `LOG` calls for the output,
-  engine data, game data, and cache directories narrow those paths again with
-  `.string()`.
+  (converting back from the process code page), and its `kDebug` `LOG` calls
+  for the output, engine data, game data, and cache directories narrow those
+  paths again with `.string()`.
 
-`path::string()` converts through `__std_fs_code_page()` (the ANSI code page;
-DataPacker builds with `CharacterSet` MultiByte and sets no UTF-8 locale or
-`activeCodePage`) and throws `std::system_error` for a character the code page
-cannot represent (MSVC 14.52 `include/filesystem`, `_Check_convert_result`). A
-repository checked out under a directory whose name holds such a character (for
-example `漢` under code page 1252) therefore fails in `RunCommand` with a
-conversion error before any export, and the explicit-argument form cannot carry
-that directory at all. This is functional, not diagnostic: the bytes become the
-paths DataPacker reads and writes. Found while executing a DataPacker diagnostic
-encoding change, whose scope excluded `RunCommand`'s argument strings.
+This Plan was written when DataPacker's process code page was the ANSI code
+page. There, `path::string()` converts through `__std_fs_code_page()` and
+throws `std::system_error` for a character the code page cannot represent
+(MSVC 14.52 `include/filesystem`, `_Check_convert_result`), so a repository
+checked out under a directory whose name holds such a character (for example
+`漢` under code page 1252) failed in `RunCommand` with a conversion error
+before any export, and the explicit-argument form could not carry that
+directory at all. Found while executing a DataPacker diagnostic encoding
+change, whose scope excluded `RunCommand`'s argument strings.
+
+`DataPacker.exe` now embeds an application manifest
+(`DataPacker/Platforms/VisualStudio2026/DataPacker.manifest`) that makes its
+process code page UTF-8 on Windows 10 version 1903 and later
+(`DataPacker/Source/AGENTS.md` `## Architecture`). The CRT builds the narrow
+`argv` from the process code page, and `__std_fs_code_page()` returns `CP_ACP`
+in the C locale, so `argv`, `path::string()`, and `path(std::string)` along
+this whole chain are UTF-8 and represent every character. The failure above
+is therefore expected not to reproduce on those builds; earlier Windows builds
+ignore the manifest and keep the ANSI code page, which that manifest change
+accepted.
 
 ## Design
 
-Recommended: make the argument chain wide end to end, mirroring today's shape.
+First re-verify the premise: confirm by code read that `DataPacker.manifest`
+still declares `activeCodePage` `UTF-8` and that `DataPacker.vcxproj` still
+embeds it in both configurations, and that no function between `main` and
+the `FileManager` constructor converts an argument other than through the
+process code page. If both hold, the author recommends treating the problem as
+gone (no edit). Only if the premise no longer holds, the recommended fix
+follows.
+
+Recommended fix: make the argument chain wide end to end, mirroring today's
+shape.
 
 - Replace `main(int, char*[])` with `wmain(int, wchar_t*[])`; the MSVC linker
   selects the wide CRT entry for a console program that defines `wmain`. Pass
@@ -92,6 +111,9 @@ on the main thread.
 
 ## Acceptance criteria
 
+- The premise re-verification in `## Design` is recorded with its code-read
+  evidence; when it shows the problem gone, no file changes and the criteria
+  below do not apply.
 - No `.string()` remains in `RunCommand`, and none in
   `FileManager::FileManager` except `mProjectName`'s (Grep).
 - `main` is replaced by `wmain`, and no function between it and the
@@ -104,6 +126,7 @@ on the main thread.
 ## Notes
 
 No run from a repository path holding a character outside the ANSI code page
-was recorded; the supplied evidence records none. Other DataPacker code narrows
-absolute paths functionally, so such a repository may still fail later in the
-export after this change; this Plan settles only the argument chain.
+was recorded, before or after the manifest; the supplied evidence records none.
+Without the manifest, other DataPacker code narrows absolute paths
+functionally, so such a repository could still fail later in the export after
+this change; this Plan settles only the argument chain.

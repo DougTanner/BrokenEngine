@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Repair-SessionForkPoint.ps1",
+  "symptom": "Restore conflict on a Plan primary deleted refuses the advance and keeps the session copy",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/95cff309-b325-436b-8bce-e0ac49c106e8",
+  "evidence": "Repair-SessionForkPoint.ps1 -Advance exit 2 fork-point.repair-refused on a modify/delete restore conflict for a Plan primary completed and deleted; worker kept the edited Plan and main removed it by hand before rerunning; cost: one extra dispatch and a manual deletion"
+}

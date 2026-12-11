@@ -482,12 +482,52 @@ static std::string ReadAndValidateDependencyFile(const std::filesystem::path& rD
 	return content;
 }
 
+// The Vulkan SDK tools run without DataPacker's application manifest, so they receive their path arguments, and glslc writes its
+// -MD file, in the system ANSI code page; a shader path holding a character outside that page fails its export in the tool.
+static int64_t GetSystemAnsiCodePage()
+{
+	static int64_t siCodePage = []()
+	{
+		DWORD uiCodePage = 0;
+		VERIFY_SUCCESS(GetLocaleInfoEx(LOCALE_NAME_SYSTEM_DEFAULT, LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER, reinterpret_cast<LPWSTR>(&uiCodePage), sizeof(uiCodePage) / sizeof(wchar_t)) != 0);
+		return static_cast<int64_t>(uiCodePage);
+	}();
+	return siCodePage;
+}
+
+static std::string EncodeSystemAnsi(std::wstring_view text)
+{
+	int64_t iCodePage = GetSystemAnsiCodePage();
+	int64_t iSize = WideCharToMultiByte(static_cast<UINT>(iCodePage), 0, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
+	VERIFY_SUCCESS(iSize > 0);
+	std::string result(static_cast<size_t>(iSize), '\0');
+	VERIFY_SUCCESS(WideCharToMultiByte(static_cast<UINT>(iCodePage), 0, text.data(), static_cast<int>(text.size()), result.data(), static_cast<int>(iSize), nullptr, nullptr) == iSize);
+	return result;
+}
+
+static std::filesystem::path DecodeSystemAnsiPath(std::string_view text)
+{
+	int64_t iCodePage = GetSystemAnsiCodePage();
+	if (!std::in_range<int>(text.size()))
+	{
+		throw std::runtime_error(std::format("Shader dependency path is {} bytes, longer than Win32 text conversion accepts", text.size()));
+	}
+	int64_t iSize = MultiByteToWideChar(static_cast<UINT>(iCodePage), MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()), nullptr, 0);
+	if (iSize <= 0)
+	{
+		throw std::runtime_error(std::format("Shader dependency path is not valid text in system ANSI code page {}", iCodePage));
+	}
+	std::wstring result(static_cast<size_t>(iSize), L'\0');
+	VERIFY_SUCCESS(MultiByteToWideChar(static_cast<UINT>(iCodePage), MB_ERR_INVALID_CHARS, text.data(), static_cast<int>(text.size()), result.data(), static_cast<int>(iSize)) == iSize);
+	return std::filesystem::path(std::move(result));
+}
+
 static std::vector<std::string> BuildDependencyRootPrefixes()
 {
 	std::vector<std::string> rootPrefixes;
 	for (const std::filesystem::path& rInputRoot : gpFileManager->mpInputDirectories)
 	{
-		for (std::string rootPrefix : {rInputRoot.string(), rInputRoot.generic_string()})
+		for (std::string rootPrefix : {EncodeSystemAnsi(rInputRoot.native()), EncodeSystemAnsi(rInputRoot.generic_wstring())})
 		{
 			std::string lowerPrefix = common::ToLower(rootPrefix);
 			if (std::ranges::none_of(rootPrefixes, [&lowerPrefix](std::string_view existing)
@@ -538,7 +578,7 @@ static std::vector<std::filesystem::path> ParseRootDelimitedDependencies(std::st
 			}
 		}
 
-		std::filesystem::path dependency(content.substr(static_cast<size_t>(iDependencyStart), static_cast<size_t>(iDependencyEnd - iDependencyStart)));
+		std::filesystem::path dependency = DecodeSystemAnsiPath(content.substr(static_cast<size_t>(iDependencyStart), static_cast<size_t>(iDependencyEnd - iDependencyStart)));
 		if (!IsDependencyInInputRoot(dependency))
 		{
 			throw std::runtime_error(std::format("Shader dependency \"{}\" is ambiguous, missing, or outside DataPacker input roots", dependency));
@@ -557,7 +597,7 @@ static std::vector<std::filesystem::path> ParseWhitespaceDependencies(const std:
 	std::string token;
 	while (stream >> token)
 	{
-		std::filesystem::path dependency(token);
+		std::filesystem::path dependency = DecodeSystemAnsiPath(token);
 		if (!IsDependencyInInputRoot(dependency))
 		{
 			throw std::runtime_error(std::format("Shader dependency file \"{}\" cannot unambiguously delimit \"{}\" using DataPacker input roots", rDependencyFilePath, common::ToString(common::Utf8ToWide(content))));

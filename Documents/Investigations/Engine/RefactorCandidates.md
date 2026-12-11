@@ -19,6 +19,23 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-11 claude/95cff309-b325-436b-8bce-e0ac49c106e8 —
+  DataPacker/Source/ExportJobs/ExportShader.cpp:612 — decode the whole
+  dependency text from the system ANSI code page to wide text once in
+  ParseDependencyFile, then compare input roots and split tokens on the wide
+  text. That removes EncodeSystemAnsi and replaces two per-token conversions
+  with one. The length and invalid-text checks then run once per file instead
+  of once per token — makes unnecessary: ExportShader.cpp:502,
+  ExportShader.cpp:504 (EncodeSystemAnsi as a whole), and the per-token
+  repeats of :511/:516
+- 2026-12-11 claude/95cff309-b325-436b-8bce-e0ac49c106e8 —
+  DataPacker/Source/ExportJobs/ExportShader.cpp:574 — Collect shader include
+  dependencies inside DataPacker (for example with shaderc's library
+  include-resolver callback, which gives wide paths directly) instead of
+  parsing glslc's ANSI -MD file. ExportJobs/AGENTS.md ## Shader Dependencies
+  would need rewording. — makes unnecessary: ExportShader.cpp:487-516
+  (code-page query and ANSI encode/decode checks), 523 prefix encoding, and the
+  root-prefix/whitespace delimiting heuristics at 542-616
 - 2026-12-11 claude/ddf5955a-927e-4945-a074-f29097927039 —
   DataPacker/Source/Main.cpp - 16492/10000 bt-token-v1 - pack lock preflight
   and pending pack publication form a cohesive extraction.

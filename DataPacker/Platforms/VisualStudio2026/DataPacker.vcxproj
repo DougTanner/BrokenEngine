@@ -123,6 +123,9 @@
     <ClInclude Include="..\..\Source\ExportJobs\Texture\Texture.h" />
     <ClInclude Include="..\..\Source\BlenderExport.h" />
   </ItemGroup>
+  <ItemGroup>
+    <Manifest Include="DataPacker.manifest" />
+  </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>16.0</VCProjectVersion>
     <ProjectGuid>{D5EBBF67-C8FC-4602-BCE6-0CC55278F498}</ProjectGuid>

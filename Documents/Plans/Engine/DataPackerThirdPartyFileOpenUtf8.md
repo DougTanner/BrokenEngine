@@ -3,9 +3,9 @@
 
 ## Context
 
-DataPacker hands Assimp and tinygltf file names narrowed to the ANSI code page
-with `path::string()`, but on Windows both libraries decode a `char` file name
-as UTF-8:
+DataPacker hands Assimp and tinygltf file names narrowed to the process code
+page with `path::string()`, and on Windows both libraries decode a `char` file
+name as UTF-8:
 
 - Assimp: `AssimpSceneDecoder::AssimpSceneDecoder`
   (`DataPacker/Source/ExportJobs/Scene/AssimpSceneDecoder.cpp`) calls
@@ -15,7 +15,7 @@ as UTF-8:
   `_wfopen` (`ThirdParty/assimp/code/Common/DefaultIOSystem.cpp`, `Open` and
   its `Utf8ToWide` helper). `SceneIOSystem::Open` also records each dependency
   as `std::filesystem::weakly_canonical(pcFile)`, which constructs the path
-  from the `char*` through the ANSI code page, and keeps `mFailedRead` as the
+  from the `char*` through the process code page, and keeps `mFailedRead` as the
   raw `char*` text for its error message.
 - tinygltf: `LoadGltfModel`
   (`DataPacker/Source/ExportJobs/Scene/GltfSceneDecoder.cpp`) passes
@@ -27,18 +27,41 @@ as UTF-8:
   `std::ifstream` (`ThirdParty/tinygltf/attic/tiny_gltf.h`, its default
   file-exists and read-whole-file callbacks).
 
-So any non-ASCII character in a source path, even one the ANSI code page
-represents (for example `é` under code page 1252, byte `E9`, not valid UTF-8),
-makes the library open fail, and a character the code page cannot represent
-makes `path::string()` throw `std::system_error` first. The source path is
-absolute, so a non-ASCII character anywhere in the repository path fails every
-scene export and every Gaea mesher load. Found while executing a DataPacker
-diagnostic encoding change, whose scope excluded every DataPacker file other
-than `Main.cpp`.
+This Plan was written when DataPacker's process code page was the ANSI code
+page. There, any non-ASCII character in a source path, even one the ANSI code
+page represents (for example `é` under code page 1252, byte `E9`, not valid
+UTF-8), made the library open fail, and a character the code page cannot
+represent made `path::string()` throw `std::system_error` first. The source
+path is absolute, so a non-ASCII character anywhere in the repository path
+failed every scene export and every Gaea mesher load. Found while executing a
+DataPacker diagnostic encoding change, whose scope excluded every DataPacker
+file other than `Main.cpp`.
+
+`DataPacker.exe` now embeds an application manifest
+(`DataPacker/Platforms/VisualStudio2026/DataPacker.manifest`) that makes its
+process code page UTF-8 on Windows 10 version 1903 and later
+(`DataPacker/Source/AGENTS.md` `## Architecture`). `__std_fs_code_page()`
+returns `CP_ACP` in the C locale, so `path::string()` now yields the UTF-8 both
+libraries decode, and `SceneIOSystem::Open`'s `path(char*)` decodes that UTF-8
+name correctly. The failure above is therefore expected not to reproduce on
+those builds; earlier Windows builds ignore the manifest and keep the ANSI code
+page, which that manifest change accepted.
 
 ## Design
 
-Recommended:
+First re-verify the premise: confirm by code read that `DataPacker.manifest`
+still declares `activeCodePage` `UTF-8` and that `DataPacker.vcxproj` still
+embeds it in both configurations, then export a byte copy of
+`Engine/Data/Models/DualGeodesicIcosahedron/DualGeodesicIcosahedron.gltf`
+named with one character inside code page 1252 and one outside it (for example
+`é` and `漢`) through a Local `/compile` BrokenEngineSandbox Client
+`Release|x64` build with `-ForbidExpensiveExport`, and delete the copy and its
+generated `.MODEL` and `.PreExport` files by exact path afterwards. If the
+manifest holds and the export succeeds with no `Failed to load GLTF model`
+line, the author recommends treating the problem as gone (no edit). Only if
+either fails, the recommended fix follows.
+
+Recommended fix:
 
 - Pass `common::ToString(<path>.native())` (`Common/StringUtils.h`, UTF-16 to
   UTF-8) to `importer.ReadFile`, `LoadBinaryFromFile`, and `LoadASCIIFromFile`
@@ -83,6 +106,9 @@ cache keys for existing data are unchanged.
 
 ## Acceptance criteria
 
+- The premise re-verification in `## Design` is recorded with its code-read
+  and export-run evidence; when it shows the problem gone, no file changes and
+  the criteria below do not apply.
 - No `.string()` reaches `importer.ReadFile`, `LoadBinaryFromFile`, or
   `LoadASCIIFromFile`, and `SceneIOSystem::Open` builds no path from its
   `char*` through the ANSI code page (Grep and code read).
@@ -92,5 +118,7 @@ cache keys for existing data are unchanged.
 
 ## Notes
 
-No export from a non-ASCII source path was recorded; the supplied evidence
-records none.
+No export from a non-ASCII source path was recorded for the Assimp or Gaea
+mesher paths; the supplied evidence records none. The re-verification export
+exercises only the tinygltf scene path; the Assimp and mesher opens rest on the
+same code-page argument.

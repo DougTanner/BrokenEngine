@@ -137,6 +137,12 @@ root derived from the executable layout, and exits non-zero when any project's
 run fails. `--materialize-data <engine-data> <project-data> <output-data>` is
 the exact-arity data-only copy-on-write entry point.
 
+`DataPacker.exe` embeds an application manifest
+(`DataPacker/Platforms/VisualStudio2026/DataPacker.manifest`) making its
+process code page UTF-8 on Windows 10 version 1903 and later, so its narrow
+path text, `argv`, and A-suffixed Win32 text are UTF-8; earlier builds ignore
+its `activeCodePage` setting and keep the ANSI code page.
+
 Tools builds have no allocation tracker, so the engine LOG float-format-spec
 restriction does not apply here. `Pch.h` log categories default to `kVerbose`.
 

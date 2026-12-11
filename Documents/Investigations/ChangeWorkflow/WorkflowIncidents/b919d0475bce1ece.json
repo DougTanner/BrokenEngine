@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan/references/tier3-workflow.md",
+  "symptom": "Main reads snapshot sections to decide Plan-audit findings",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/95cff309-b325-436b-8bce-e0ac49c106e8",
+  "evidence": "Main read the resolved snapshot Mechanism, Resolved work, and Corrections sections (about 140 lines) to decide eight /plan-audit findings before the grill round; bounding: the grill planner returns per-finding disposition evidence by finding ID so main decides from handoff rows"
+}
