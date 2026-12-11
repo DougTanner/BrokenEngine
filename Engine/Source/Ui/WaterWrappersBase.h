@@ -133,7 +133,7 @@ inline Wrapper gWaterMediumAmplitudeFadeEnd(1000.0f, 0.0f, 1'500.0f);
 
 // Depth
 inline Wrapper gWaterTerrainHeight(3.5f, 1.0f, 8.0f);
-inline Wrapper gWaterTerrainFade(0.3f, 0.1f, 5.0f);
+inline Wrapper gWaterTerrainFade(0.05f, 0.01f, 5.0f);
 inline Wrapper gWaterDepthLookupTableTexture(0i64, TextureIndices(TextureManager::kiWaterDepthLutCount));
 inline Wrapper gWaterDepthLookupTableFeather(0.1f, 0.01f, 0.2f);
 inline Wrapper gWaterDepthLookupTableSunsetFadePower(10.0f, 0.1f, 10.0f);
@@ -181,10 +181,6 @@ inline Wrapper gWaterBeachSurfFoamEmission(3.0f, 0.0f, 3.0f);
 // Camera-height fade for beach surf foam generation. Same start/end convention as low.
 inline Wrapper gWaterBeachSurfFoamFadeStart(101.49254f, 0.0f, 300.0f);
 inline Wrapper gWaterBeachSurfFoamFadeEnd(2'400.0f, 0.0f, 2'400.0f);
-inline Wrapper gWaterBeachSwashRunupHeight(0.95f, 0.0f, 2.0f);
-inline Wrapper gWaterBeachSwashSheetThickness(0.05f, 0.01f, 0.25f); // Positive floor lifts wet swash above terrain to avoid z-fighting.
-inline Wrapper gWaterBeachSwashMaxInland(0.97f, 0.05f, -common::kfShoreSdfMinInlandMeters); // Positive floor keeps reciprocal finite; capped by baked inland SDF range.
-inline Wrapper gWaterBeachSwashFoamInlandDecayScale(1.0f, 0.1f, 1.0f); // Positive floor ensures stranded inland foam always decays.
 
 // Foam
 inline Wrapper gWaterFoamEnabled(true); // checkbox, not slider-mapped

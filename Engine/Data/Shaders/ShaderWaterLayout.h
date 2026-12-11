@@ -39,7 +39,7 @@ struct WaterLayout
 
 	float fWaterOriginX INIT;
 	float fWaterOriginY INIT;
-	float fWaterTerrainHeight INIT;
+	float fWaterTerrainHeightInverse INIT; // 1 / gWaterTerrainHeight, CPU-folded for the WaterDisplacement.comp shore taper
 	float fWaterTerrainFadeInverse INIT; // 1 / gWaterTerrainFade (Water.frag alpha fade); unguarded.
 	float fWaterDepthLookupTableFeather INIT;
 	float fWaterDepthColorFeather INIT;
@@ -85,7 +85,7 @@ struct WaterLayout
 	PatchLatticeLayout waterFoamTexturePatchLattice INIT;
 	PatchLatticeLayout waterFoamBreakupPatchLattice INIT;
 
-	// Shore-directed beach waves, swash, and surf foam parameters (WaterUniforms.cpp, WaterFoamUniforms.cpp -> TerrainElevation.frag, WaterDisplacement.comp, WaterFoam.comp, Water.frag, Water.vert).
+	// Shore-directed beach waves and surf foam parameters (WaterUniforms.cpp -> TerrainElevation.frag, WaterDisplacement.comp, Water.frag).
 	int32_t iWaterBeachEnabled INIT;
 	float fWaterBeachShoreSdfMax INIT;
 	float fWaterBeachShoreSdfMaxInverse INIT; // 1 / kfShoreSdfMaxMeters
@@ -112,12 +112,6 @@ struct WaterLayout
 	float fWaterBeachCrestSharpness INIT; // Second-harmonic crest sharpening from gWaterBeachCrestSharpness; 0 keeps a sinusoid
 	float fWaterBeachBreakerOffshoreEndInverse INIT; // 1 / gWaterBeachBreakerOffshoreEnd, where the WaterDisplacement.comp surf-zone foam fade ends
 	float fWaterBeachSurfFoamEmission INIT; // gWaterBeachSurfFoamEmission * camera-height surf foam fade, CPU-folded so WaterDisplacement.comp surf compression fades independently of fWaterBeachAmplitudeScale
-	float fWaterBeachSwashRunupHeight INIT;
-	float fWaterBeachSwashWetnessMarginInverse INIT; // 1 / max(0.15 * gWaterBeachSwashRunupHeight, 0.05), CPU-folded for WaterDisplacement.comp swash wetness ramp
-	float fWaterBeachSwashSheetThickness INIT;
-	float fWaterBeachSwashMaxInland INIT;
-	float fWaterBeachSwashMaxInlandInverse INIT; // 1 / gWaterBeachSwashMaxInland, CPU-folded for WaterDisplacement.comp and WaterFoam.comp inland fade
-	float fWaterBeachSwashFoamInlandDecayRate INIT; // fDecayRate * inlandDecayScale, CPU-folded; WaterFoam.comp gates reads
 };
 
 #endif // SHADER_WATER_LAYOUT_H

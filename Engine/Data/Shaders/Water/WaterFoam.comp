@@ -15,10 +15,9 @@ layout (set = 0, binding = kiGlobalBindingMainUniform) uniform mainUniform
 	MainLayout mainLayout;
 };
 
-layout (set = 1, binding = 2) uniform sampler2D elevationTextureSampler;
-layout (set = 1, binding = 3) uniform sampler2D normalTextureSampler;
-layout (set = 1, binding = 4) uniform sampler2D historyTextureSampler;
-layout (set = 1, binding = 5, r16f) uniform writeonly image2D foamImage;
+layout (set = 1, binding = 2) uniform sampler2D normalTextureSampler;
+layout (set = 1, binding = 3) uniform sampler2D historyTextureSampler;
+layout (set = 1, binding = 4, r16f) uniform writeonly image2D foamImage;
 
 float NativeSource(ivec2 i2Coord, ivec2 i2Active)
 {
@@ -46,20 +45,6 @@ void main()
 	vec2 f2VisibleUv = WorldToVisibleArea(vec3(f2Position, 0.0f), globalLayout.visibleAreaToUv);
 	bool bInVisibleArea = all(greaterThanEqual(f2VisibleUv, vec2(0.0f))) && all(lessThanEqual(f2VisibleUv, vec2(1.0f)));
 
-	float fDecayRate = globalLayout.water.fWaterFoamDecayRate;
-	if (bInVisibleArea && mainLayout.fWaterBeachAmplitudeScale > 0.0f && globalLayout.water.iWaterBeachEnabled != 0 && globalLayout.water.fWaterBeachSwashRunupHeight > 0.0f)
-	{
-		vec4 f4ElevationSdf = textureLod(elevationTextureSampler, f2VisibleUv, 0.0f);
-		float fCropWeight = f4ElevationSdf.w;
-		float fCropShoreSdf = -f4ElevationSdf.z;
-		if (fCropWeight > 0.0f && fCropShoreSdf > -globalLayout.water.fWaterBeachSwashMaxInland && fCropShoreSdf < 0.5f)
-		{
-			float fSwashInlandFade = 1.0f - smoothstep(0.0f, 1.0f, max(-fCropShoreSdf, 0.0f) * globalLayout.water.fWaterBeachSwashMaxInlandInverse);
-			float fInlandWeight = (1.0f - smoothstep(-0.5f, 0.5f, fCropShoreSdf)) * fSwashInlandFade * fCropWeight * mainLayout.fWaterBeachAmplitudeScale;
-			fDecayRate = mix(globalLayout.water.fWaterFoamDecayRate, globalLayout.water.fWaterBeachSwashFoamInlandDecayRate, fInlandWeight);
-		}
-	}
-
 	float fPrevious = 0.0f;
 	if (globalLayout.water.iWaterFoamReset == 0)
 	{
@@ -82,7 +67,7 @@ void main()
 		                    mix(NativeSource(i2Native + ivec2(0, 1), i2Active), NativeSource(i2Native + ivec2(1, 1), i2Active), f2Fraction.x), f2Fraction.y);
 		fEmission = globalLayout.water.fWaterFoamEmissionRate * fSource;
 	}
-	float fRate = fEmission + fDecayRate;
+	float fRate = fEmission + globalLayout.water.fWaterFoamDecayRate;
 	float fCoverage = fPrevious;
 	if (fRate > 0.0f && globalLayout.water.fWaterFoamDeltaTime > 0.0f)
 	{

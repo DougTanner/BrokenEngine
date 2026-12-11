@@ -6,12 +6,12 @@
 A round-3 `/comment-review` of the beach-wave framing-fade change accepted
 finding R3-F1 (Medium, class `copied`) and deferred it as a separable finding.
 
-The horizontal-amplitude comment at the top of the `if (fEnvelope > 0.0f)`
-block in `EvaluateBeachDisplacement`
+The horizontal-amplitude comment directly above `f4SlidePerSteepness` in
+`EvaluateBeachDisplacement`
 (`Engine/Data/Shaders/Water/WaterDisplacement.comp`) reads:
 
 ```glsl
-// Horizontal amplitude H_i = s * w_i * fEnvelope * fSteepness * g_i / k_eff,i with amplitude scale s <= 1, so
+// Horizontal amplitude H_i = s * w_i * fSteepness * g_i / k_eff,i with amplitude scale s <= 1, so
 // sum(k_eff,i * H_i) <= fSteepness; converging coves damp fSteepness by the uncurved summed amplitude.
 ```
 
@@ -32,7 +32,7 @@ the bound `kf4BeachAmplitudeWeights` owns. The author recommends the reviewer's
 replacement text:
 
 ```glsl
-// Horizontal amplitude H_i = s * w_i * fEnvelope * fSteepness * g_i / k_eff,i with amplitude scale s <= 1, which keeps
+// Horizontal amplitude H_i = s * w_i * fSteepness * g_i / k_eff,i with amplitude scale s <= 1, which keeps
 // the summed slide within the bound kf4BeachAmplitudeWeights owns; converging coves damp fSteepness by the uncurved
 // summed amplitude.
 ```
@@ -52,8 +52,7 @@ GLSL comments do not change SPIR-V. No live verification is needed.
 
 ## In scope
 
-- The horizontal-amplitude `//` comment at the start of the
-  `if (fEnvelope > 0.0f)` block in `EvaluateBeachDisplacement`
+- The horizontal-amplitude `//` comment in `EvaluateBeachDisplacement`
   (`WaterDisplacement.comp`), directly above `f4SlidePerSteepness`.
 
 ## Out of scope

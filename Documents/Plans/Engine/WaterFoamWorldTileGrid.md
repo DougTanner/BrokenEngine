@@ -122,14 +122,13 @@ re-planning instead of widening scope.
    Recommendation: evaluate in the foam pass at tile texels with a fixed
    tile-texel Nyquist filter, and remove the per-vertex foam terms that become
    unread.
-5. Off-screen inputs. Terrain rejection, beach surf compression, and swash
-   decay currently read the visible-area elevation crop
-   (`elevationTextureSampler`) or native vertices. Decide the source for tile
-   texels outside the visible area: per-cell terrain elevation data, or
-   open-ocean-only generation outside the visible area. Recommendation: decide
-   after reading the terrain elevation owners in
-   `Engine/Source/Frame/AGENTS.md` `## Terrain and Navigation`; never emit over
-   dry land.
+5. Off-screen inputs. Terrain rejection and beach surf compression currently
+   read the visible-area elevation crop (`elevationTextureSampler`) or native
+   vertices. Decide the source for tile texels outside the visible area:
+   per-cell terrain elevation data, or open-ocean-only generation outside the
+   visible area. Recommendation: decide after reading the terrain elevation
+   owners in `Engine/Source/Frame/AGENTS.md` `## Terrain and Navigation`; never
+   emit over dry land.
 6. Presentation lookup and filtering. Options: an indirection texture mapping
    world tile coordinates to pool slots, or a per-frame uniform table of
    resident visible tiles. Decide mip generation per tile so far-zoom
@@ -166,9 +165,9 @@ re-planning instead of widening scope.
   `mWaterFoamCurrentTexture` / `mWaterFoamHistoryTexture` pair: replaced by
   the tile pool and, per decision 6, its indirection resource; the foam
   compute dispatch, descriptor bindings, and history copy that consume them.
-- `WaterFoam.comp`: per-tile integration (emission, decay, swash decay, reset)
-  with the source chosen in decision 4; `NativeSource` and the visible-area
-  footprint reprojection removed.
+- `WaterFoam.comp`: per-tile integration (emission, decay, reset) with the
+  source chosen in decision 4; `NativeSource` and the visible-area footprint
+  reprojection removed.
 - `WaterDisplacement.comp` foam terms and the `pf4LowWavesOne.w` coefficient
   (`ShaderMainLayout.h`, `PopulateGerstnerBand`) as decision 4 resolves them.
 - `WaterFoamPresentation.h` `EvaluateWaterFoamPresentation` coverage lookup

@@ -171,7 +171,7 @@ void RenderWaterSection(TweaksScreen& rScreen)
 		if (rScreen.BeginSubtab("Depth", iSection, 3))
 		{
 			rScreen.WrapperSeparatorText("Terrain Fade");
-			rScreen.WrapperSlider("Water Terrain Height", gWaterTerrainHeight, iSection);
+			rScreen.WrapperSlider("Water Terrain Height##Depth", gWaterTerrainHeight, iSection);
 			rScreen.WrapperSlider("Water Terrain Fade", gWaterTerrainFade, iSection);
 
 			rScreen.WrapperSeparatorText("Depth Color");
@@ -215,6 +215,7 @@ void RenderWaterSection(TweaksScreen& rScreen)
 
 			rScreen.WrapperSeparatorText("Shore Waves");
 			rScreen.WrapperSlider("Water Beach Wave Amplitude", gWaterBeachWaveAmplitude, iSection);
+			rScreen.WrapperSlider("Water Terrain Height##Beach", gWaterTerrainHeight, iSection);
 			rScreen.WrapperSlider("Water Beach Wavelength Offshore", gWaterBeachWavelengthOffshore, iSection);
 			rScreen.WrapperSlider("Water Beach Wavelength Nearshore", gWaterBeachWavelengthNearshore, iSection);
 			rScreen.WrapperSlider("Water Beach Shoal Decay", gWaterBeachShoalDecay, iSection);
@@ -233,12 +234,6 @@ void RenderWaterSection(TweaksScreen& rScreen)
 			rScreen.WrapperSlider("Water Beach Surf Foam Emission", gWaterBeachSurfFoamEmission, iSection);
 			rScreen.WrapperSlider("Water Beach Surf Foam Fade Start", gWaterBeachSurfFoamFadeStart, iSection);
 			rScreen.WrapperSlider("Water Beach Surf Foam Fade End", gWaterBeachSurfFoamFadeEnd, iSection);
-
-			rScreen.WrapperSeparatorText("Swash");
-			rScreen.WrapperSlider("Water Beach Swash Runup Height", gWaterBeachSwashRunupHeight, iSection);
-			rScreen.WrapperSlider("Water Beach Swash Sheet Thickness", gWaterBeachSwashSheetThickness, iSection);
-			rScreen.WrapperSlider("Water Beach Swash Max Inland", gWaterBeachSwashMaxInland, iSection);
-			rScreen.WrapperSlider("Water Beach Swash Foam Inland Decay Scale", gWaterBeachSwashFoamInlandDecayScale, iSection);
 
 			ImGui::EndTabItem();
 		}

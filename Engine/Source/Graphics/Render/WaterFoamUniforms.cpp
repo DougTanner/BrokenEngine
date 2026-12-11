@@ -130,9 +130,7 @@ void PopulateWaterFoam(shaders::GlobalLayout& rGlobalLayout, std::chrono::durati
 	rGlobalLayout.water.fWaterFoamEmissionRate = fEmissionRate;
 	rGlobalLayout.water.fWaterFoamJStart = fJStart;
 	rGlobalLayout.water.fWaterFoamJInverseRange = 1.0f / (fJStart - fJFull);
-	float fDecayRate = std::log(2.0f) / fHalfLife;
-	rGlobalLayout.water.fWaterFoamDecayRate = fDecayRate;
-	rGlobalLayout.water.fWaterBeachSwashFoamInlandDecayRate = fDecayRate * gWaterBeachSwashFoamInlandDecayScale.mfCurrent;
+	rGlobalLayout.water.fWaterFoamDecayRate = std::log(2.0f) / fHalfLife;
 	rGlobalLayout.water.fWaterFoamDeltaTime = fDeltaTime;
 	rGlobalLayout.water.iWaterFoamReset = bReset ? 1 : 0;
 	rGlobalLayout.water.iWaterFoamEnabled = 1;

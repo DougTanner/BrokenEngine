@@ -343,7 +343,7 @@ float ComputeGerstnerBandSteepness(float fSlope, float fChoppiness)
 
 void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAngle, float fDayPercent, std::chrono::duration<double> elapsedTime)
 {
-	rGlobalLayout.water.fWaterTerrainHeight = gWaterTerrainHeight.mfCurrent;
+	rGlobalLayout.water.fWaterTerrainHeightInverse = 1.0f / gWaterTerrainHeight.mfCurrent;
 	rGlobalLayout.water.fWaterTerrainFadeInverse = 1.0f / gWaterTerrainFade.mfCurrent;
 
 	rGlobalLayout.water.fWaterDepthLookupTableFeather = gWaterDepthLookupTableFeather.mfCurrent;
@@ -422,13 +422,6 @@ void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAng
 	float fSurfFoamFadeEnd = gWaterBeachSurfFoamFadeEnd.mfCurrent;
 	float fSurfFoamFade = std::clamp((fSurfFoamFadeEnd - engine::gpCamera->RenderFraming()) / std::max(fSurfFoamFadeEnd - fSurfFoamFadeStart, 1.0e-3f), 0.0f, 1.0f);
 	rGlobalLayout.water.fWaterBeachSurfFoamEmission = gWaterBeachSurfFoamEmission.mfCurrent * fSurfFoamFade;
-	float fSwashRunupHeight = gWaterBeachSwashRunupHeight.mfCurrent;
-	rGlobalLayout.water.fWaterBeachSwashRunupHeight = fSwashRunupHeight;
-	rGlobalLayout.water.fWaterBeachSwashWetnessMarginInverse = 1.0f / std::max(0.15f * fSwashRunupHeight, 0.05f);
-	rGlobalLayout.water.fWaterBeachSwashSheetThickness = gWaterBeachSwashSheetThickness.mfCurrent;
-	float fSwashMaxInland = gWaterBeachSwashMaxInland.mfCurrent;
-	rGlobalLayout.water.fWaterBeachSwashMaxInland = fSwashMaxInland;
-	rGlobalLayout.water.fWaterBeachSwashMaxInlandInverse = 1.0f / fSwashMaxInland;
 
 	PopulateWaterFoam(rGlobalLayout, elapsedTime);
 	PopulateWaterReducedUv(rGlobalLayout, elapsedTime);

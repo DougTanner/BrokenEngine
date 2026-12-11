@@ -166,7 +166,7 @@ static void PopulateWaves(int64_t iCommandBuffer, shaders::MainLayout& rMainLayo
 	float fLowAmplitudeScale = std::clamp((fLowFadeEnd - fCameraFraming) / std::max(fLowFadeEnd - fLowFadeStart, 1.0e-3f), 0.0f, 1.0f);
 	BeachShoalingBounds beachBounds = ComputeBeachShoalingBounds();
 	float fBeachNyquistQuads = beachBounds.fMaxEffectiveWavelength * fQuadSizeInverse;
-	bool bBeachActive = !gWaterDisableBeachWaves.Get<bool>() && (gWaterBeachWaveAmplitude.mfCurrent > 0.0f || gWaterBeachSwashRunupHeight.mfCurrent > 0.0f) && fBeachNyquistQuads > 2.0f;
+	bool bBeachActive = !gWaterDisableBeachWaves.Get<bool>() && gWaterBeachWaveAmplitude.mfCurrent > 0.0f && fBeachNyquistQuads > 2.0f;
 	rMainLayout.fWaterBeachAmplitudeScale = bBeachActive ? fLowAmplitudeScale : 0.0f;
 	float fMediumAmplitudeScale = WaterMediumAmplitudeFade(fCameraFraming);
 

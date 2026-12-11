@@ -35,7 +35,9 @@ subtabs; engine Ui `TweaksSettings.cpp` owns disk I/O.
 - The toggle bar's Export copies every wrapper those three controls changed
   while a section was drawing this run and that differs from its default, so a
   Tweaks control that changes a wrapper goes through one of them.
-- Wrapper declaration order and each section's slider order stay aligned.
+- Wrapper declaration order and each section's slider order stay aligned; a
+  wrapper shown on a second subtab keeps its aligned control and places the
+  second where that subtab needs it.
 - Tabbed sections persist their active tab. Loading force-selects the saved tab
   for one frame, after which normal rendering updates the stored selection.
 - A render path uses at most one ImGui table. When game content an engine

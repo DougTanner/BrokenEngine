@@ -45,13 +45,11 @@ void main()
 	// the affected band's scale. With all scales zero, the surface stays flat and skips displacement fetches. The
 	// active LOD's quad counts map each vertex to its matching texel.
 	bool bDisplace = mainLayout.fWaterLowAmplitudeScale > 0.0f || mainLayout.fWaterMediumAmplitudeScale > 0.0f || mainLayout.fWaterBeachAmplitudeScale > 0.0f;
-	bool bSwashActive = globalLayout.water.iWaterBeachEnabled != 0 && mainLayout.fWaterBeachAmplitudeScale > 0.0f && globalLayout.water.fWaterBeachSwashRunupHeight > 0.0f;
 
-	// Over dry land outside the active swash band: skip the displacement sample and emit a flat vertex at world-Z=0;
-	// Water.frag discards fragments where water is not above terrain.
-	vec4 f4ElevationSdf = textureLod(elevationTextureSampler, f2InTexcoord, 0.0f);
-	float fTerrainElevation = f4ElevationSdf.x;
-	if (fTerrainElevation >= 0.0f && (!bSwashActive || f4ElevationSdf.w <= 0.0f || -f4ElevationSdf.z <= -globalLayout.water.fWaterBeachSwashMaxInland))
+	// Over dry land: skip the displacement sample and emit a flat vertex at world-Z=0; Water.frag discards fragments where
+	// water is not above terrain.
+	float fTerrainElevation = textureLod(elevationTextureSampler, f2InTexcoord, 0.0f).x;
+	if (fTerrainElevation >= 0.0f)
 	{
 		f3OutPosition = vec3(f2WorldPosition, 0.0f);
 		fOutMediumWeight = 0.0f;
@@ -77,36 +75,6 @@ void main()
 	f3OutNormal = f3WaveNormal; // unblended combined beach + low-wave unit normal; Water.frag composes FFT slopes and applies fWaterWaveNormalBlend
 
 	f3OutPosition.xy += vec2(globalLayout.water.fWaterOriginX, globalLayout.water.fWaterOriginY);
-
-	if (globalLayout.water.iWaterBeachEnabled != 0 && bDisplace)
-	{
-		float fDisplacedTerrainElevation = textureLod(elevationTextureSampler, WorldToVisibleArea(vec3(f3OutPosition.xy, 0.0f), globalLayout.visibleAreaToUv), 0.0f).x;
-		if (bSwashActive)
-		{
-			if (fDisplacedTerrainElevation >= -globalLayout.water.fWaterTerrainHeight)
-			{
-				float fSwashCap = max(fDisplacedTerrainElevation, 0.0f) + globalLayout.water.fWaterBeachSwashSheetThickness;
-				float fShoreTaper = clamp(-fDisplacedTerrainElevation / globalLayout.water.fWaterTerrainHeight, 0.0f, 1.0f);
-				if (f3OutPosition.z > fSwashCap)
-				{
-					f3OutPosition.z = fSwashCap + (f3OutPosition.z - fSwashCap) * fShoreTaper;
-				}
-			}
-			f3OutPosition.z = max(f3OutPosition.z, min(0.0f, 0.85f * fDisplacedTerrainElevation));
-		}
-		else
-		{
-			if (fDisplacedTerrainElevation >= -globalLayout.water.fWaterTerrainHeight)
-			{
-				f3OutPosition.z *= clamp(-fDisplacedTerrainElevation / globalLayout.water.fWaterTerrainHeight, 0.0f, 1.0f);
-			}
-			f3OutPosition.z = max(f3OutPosition.z, min(0.0f, 0.85f * fDisplacedTerrainElevation));
-		}
-	}
-	else if (fTerrainElevation >= -globalLayout.water.fWaterTerrainHeight)
-	{
-		f3OutPosition.z *= -fTerrainElevation / globalLayout.water.fWaterTerrainHeight;
-	}
 
 	gl_Position = Transform(vec4(f3OutPosition, 1.0f), mainLayout.f4x4ViewProjection);
 }

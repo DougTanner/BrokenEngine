@@ -39,7 +39,7 @@ struct MainLayout
 	// compression coefficient (steepness * wavenumber * Nyquist-filtered amplitude).
 	float fWaterLowAmplitudeScale INIT;
 	float fWaterMediumAmplitudeScale INIT;
-	float fWaterBeachAmplitudeScale INIT; // Framing/quality/Nyquist amplitude scale for beach displacement (WaterDisplacement.comp, Water.vert)
+	float fWaterBeachAmplitudeScale INIT; // Framing/quality/Nyquist amplitude scale for beach waves (WaterDisplacement.comp, Water.vert)
 	float fWaterActiveQuadWavenumber INIT; // 2*pi / max(dx, dy) for WaterDisplacement.comp beach Nyquist filtering (0 when inactive)
 	vec2 f2WaterBeachNormalHalfStepUv INIT; // (0.5 / iWaterActiveQuadX, 0.5 / iWaterActiveQuadY): half of a 1-quad UV span for WaterDisplacement.comp beach finite differences
 	vec2 f2WaterBeachNormalSpanInverse INIT; // (1 / dx, 1 / dy): reciprocal 1-quad world span for WaterDisplacement.comp beach normal derivatives

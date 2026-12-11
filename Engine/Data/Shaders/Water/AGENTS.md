@@ -22,19 +22,19 @@ command-buffer recording belongs to
   `WaterFftActiveCascadeCount` selects which cascades of the medium-frequency
   FFT band are recorded, with presets applied by `ApplyWaterLevel`.
   `WaterDisplacement.comp` owns the beach-to-open-ocean handoff, beach normal
-  stencil, surf-zone foam compression, and the beach slide.
+  stencil, surf-zone foam compression, the beach slide, and the shore taper.
   `fWaterBeachSteepness` bounds only the slope the slide's component phase
   gradients contribute; the position-varying component weights add slope it
   does not bound (`EvaluateBeachDisplacement` owns the per-component horizontal
   amplitude). The slide fades to zero at the mesh border ring, so the beach
   slide never pulls the border inward (the low-frequency Gerstner and
   medium-frequency FFT bands still move it).
-  `Water.vert` owns the multi-band displacement fetch gate and
-  displaced-vertex terrain clamp.
+  `Water.vert` owns only the dry-land gate and the multi-band displacement
+  fetch gate.
 - Low-frequency Gerstner amplitudes come directly from the base values in
   `MainLayout.pf4LowWavesTwo[i].y`; displacement applies no depth-based
   Green's-law shoaling multiplier.
-- The low-frequency Gerstner band's final weight (`fLowWeight` in
+- The low-frequency Gerstner band's shore weight (`fLowWeight` in
   `WaterDisplacement.comp`) scales both its displacement and its foam
   compression. Water outside the beach-wave shore area (`BeachShoreAreaWeight`
   in `WaterBeach.h`, zero where the offshore fade or crop weight is zero) keeps
@@ -45,22 +45,25 @@ command-buffer recording belongs to
 - The medium-frequency FFT band starts at weight `1` across the ocean and is
   multiplied by one smooth shore envelope that reaches zero as depth approaches
   zero over physical depth `[0, Water Medium Shore Softness]` (`0` bypasses the
-  envelope). The two fades are independent and neither reads beach amplitude:
-  low waves fade only by their final weight and medium waves only by that shore
-  envelope, and beach displacement is added separately. The shallow-reef wave
-  response fades over composite (undersea-compressed) depth, independent of the
-  break depths, and the combined beach envelope is capped at the waterline fade
-  (`kfBeachReefDepthMeters` and `EvaluateBeachDisplacement` own the ramp and
-  envelope). Both weights remain bounded. When swash is active
-  (`fWaterBeachSwashRunupHeight > 0`), `EvaluateBeachShoaling` extends
-  C1-continuously inland, `WaterDisplacement.comp` transitions from the
-  waterline-faded rolling beach waves into a terrain-conforming swash sheet
-  over inland shore SDF up to `fWaterBeachSwashMaxInland` (keeping `fLowWeight`
-  and `fMediumWeight` zero on land), and `Water.vert` keeps displaced Z
-  continuous across Z=0 by tapering only excess height above the swash cap. Dry
-  land outside the active swash band stays flat, and `Water.frag` discards where
+  envelope). The two shore weights are independent and neither reads beach
+  amplitude: the low band's is `fLowWeight` alone and the medium band's
+  (`fMediumWeight`) only that shore envelope; visual displacement multiplies
+  each by its band's camera amplitude scale (`fWaterLowAmplitudeScale`,
+  `fWaterMediumAmplitudeScale`), and beach displacement is added separately.
+  The shallow-reef wave response fades over composite (undersea-compressed)
+  depth, independent of the break depths, and the combined beach envelope is
+  capped at the waterline fade (`kfBeachReefDepthMeters` and
+  `EvaluateBeachDisplacement` own the ramp and envelope). Both weights remain
+  bounded. After those band weights, `WaterDisplacement.comp` tapers toward the
+  shore at the undisplaced position over `Water Terrain Height` (`ShoreTaper`):
+  the summed Z of every band, followed by a trough clamp against the terrain
+  elevation, and each beach normal stencil tap's Z at that tap's own elevation,
+  so the beach normal follows the tapered beach height but not the trough
+  clamp, which applies only to the summed Z. The surf foam crest stays
+  untapered. Dry land stays flat, and `Water.frag` discards where
   `fWaterDepth <= 0` while driving depth color, specular, and alpha from
-  `fWaterDepth` with swash-edge foam alpha feathering.
+  `fWaterDepth`; the alpha also feathers foam opacity by that depth across the
+  thin waterline edge.
 - Compute accumulates tangent and bitangent derivatives and uses their cross
   product for the wave normal. Do not replace that full cross-product form with
   the simplified first-order normal: as a band's summed steepness x frequency x
@@ -105,10 +108,10 @@ command-buffer recording belongs to
   through its own camera-faded emission, independent of the beach displacement
   fade (`EvaluateBeachDisplacement` and `fBeachFoamCompress` in
   `WaterDisplacement.comp` own the crest and compression, and
-  `PopulateWaterParameters` owns the emission fade). Dry land outside the
-  active swash band emits no foam source, while land inside it uses the
-  computed Jacobian (the dry-land write in `WaterDisplacement.comp` owns the
-  mechanism). When emission is enabled, native
+  `PopulateWaterParameters` owns the emission fade), while dry land writes a
+  neutral Jacobian that yields zero source (the dry-land write in
+  `WaterDisplacement.comp` and the `gWaterFoamJStart` bound in
+  `WaterWrappersBase.h` own the mechanism). When emission is enabled, native
   source sampling is restricted to the visible area (`WaterFoam.comp`), so
   margin texels outside it emit zero and their retained coverage decays when
   foam time advances. Visual displacement and normals additionally apply the
@@ -123,12 +126,9 @@ command-buffer recording belongs to
   `WaterFoamUniforms.cpp`, clamped to the history mip chain by the sampled
   `VkImageView` and sampler `maxLod`), rejecting beyond the previous
   footprint's base-mip (mip 0) half-texel border before sampling at any LOD
-  (`WaterFoam.comp` `main`). Inside the visible swash band when beach waves and
-  swash are active, `WaterFoam.comp` blends decay toward CPU-folded
-  `fWaterBeachSwashFoamInlandDecayRate`, gated on and scaled by
-  `mainLayout.fWaterBeachAmplitudeScale`. Integrate emission toward saturation
-  and half-life decay with the exact exponential update when foam time advances,
-  then write the whole allocation. Reset skips history. Inactive retained foam
+  (`WaterFoam.comp` `main`). Integrate emission toward saturation and half-life
+  decay with the exact exponential update when foam time advances, then write
+  the whole allocation. Reset skips history. Inactive retained foam
   skips the coverage pass and its fragment history read. Beach foam exists only
   as retained foam; `WaterFoamPresentation.h` owns fragment foam presentation
   while `Water.frag` retains pre-discard derivative capture and downstream

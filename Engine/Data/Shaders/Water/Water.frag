@@ -232,7 +232,7 @@ void main()
 	// brighter lighting/highlights, while fAmbientShadowApplied keeps Affect Ambient control.
 	f4OutColor.xyz = max(f4OutColor.xyz, 0.5f * fAmbientShadowApplied * globalLayout.f4AmbientColor.xyz * f3SkyboxColor);
 
-	// Water depth transparency combined with foam opacity feathered over the thin swash edge.
+	// Water depth transparency combined with foam opacity feathered over the thin waterline edge.
 	float fWaterAlpha = clamp(fWaterDepth * globalLayout.water.fWaterTerrainFadeInverse, 0.0f, 1.0f);
 	f4OutColor.w = clamp(max(fWaterAlpha, fFoamShade * smoothstep(0.0f, 0.02f, fWaterDepth)), 0.0f, 1.0f);
 
