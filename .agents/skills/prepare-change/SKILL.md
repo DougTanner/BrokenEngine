@@ -170,8 +170,9 @@ inventory, or report the estimate as unvalidated (dispatch expectation, not a
 `/next-plan` step 4 Done gate).
 
 Cite the new `Temp/` snapshot path under `Evidence` with one `##` selector per
-section (a card update cites the sections `## Handoff` above selects), and
-report `Invoke-PlanCitationsCheck.ps1`'s `headings.inScopePresent`,
+section, describing each only as `new` (a card update instead cites and
+describes sections as `## Handoff` above states), and report
+`Invoke-PlanCitationsCheck.ps1`'s `headings.inScopePresent`,
 `headings.outOfScopePresent`, and `card.missingFields` values as one
 `Decisive checks` row.
 
