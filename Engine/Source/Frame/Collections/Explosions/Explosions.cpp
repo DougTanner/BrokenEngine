@@ -1,15 +1,12 @@
 #include "Explosions.h"
 
 #if defined(BT_CLIENT)
-#include "Frame/Collections/PointLights/PointLights.h"
 #include "Frame/Collections/Puffs/Puffs.h"
 #include "Frame/Collections/SmokeTrails/SmokeTrails.h"
 #include "Frame/Collections/WindRadials/WindRadials.h"
 #include "Graphics/Managers/ParticleManager.h"
-#include "Ui/LightingWrappersBase.h"
 #include "Ui/WrapperBase.h"
 
-#include "Ui/LightingWrappers.h"
 #include "Ui/SmokeWrappers.h"
 
 namespace engine
@@ -20,67 +17,16 @@ template struct Collection<ExplosionsPostRender>;
 
 constexpr std::chrono::duration<float> kWindDepositDuration = std::chrono::duration<float>(0.3f);
 
-constexpr std::chrono::duration<float> kPrimaryTime = std::chrono::duration<float>(0.06f);
-
 constexpr std::chrono::duration<float> kPrimaryPuffStartTime = std::chrono::duration<float>::zero();
 constexpr std::chrono::duration<float> kPrimaryPuffEndTime = std::chrono::duration<float>(0.2f);
 constexpr std::chrono::duration<float> kSecondaryPuffTimes = 0.4f * (kPrimaryPuffEndTime - kPrimaryPuffStartTime);
 
 constexpr float kfExplosionTrailWidth = 1.0f;
 
-static int64_t siExplosionPointLightTypeIndex = kiInvalidControllerType;
 static int64_t siExplosionPuffTypeIndex = kiInvalidControllerType;
 
 void ExplosionsInterpolate::Register()
 {
-	PointLightsInterpolate::RegisterType(siExplosionPointLightTypeIndex,
-	{
-		.uiCrc = TextureManager::kpExplosionLightCrcs[gExplosionLightTexture.GetIndex()],
-		.uiColor = 0xFFFFFFFF,
-		.fVisibleIntensity = 0.0f,
-		.fLightingArea = game::gExplosionPrimaryLightingAreaOne.mfCurrent,
-		.fLightingIntensity = game::gExplosionPrimaryLightingIntensityOne.mfCurrent,
-		.textureCrcs = TextureManager::kpExplosionLightCrcs,
-		.pTextureIndexWrapper = &gExplosionLightTexture,
-	});
-
-	// Keyframes are normalized; wrappers supply their magnitudes.
-	PointLightsInterpolate::RegisterControllerType(giExplosionPrimaryLightControllerTypeIndex,
-	{
-		.iBaseTypeIndex = siExplosionPointLightTypeIndex,
-		.iKeyframeCount = 3,
-		.pTimes = {std::chrono::duration<float>(0.0f), 0.4f * kPrimaryTime, 3.0f * kPrimaryTime, std::chrono::duration<float>(0.0f)},
-		.pKeyframes =
-		{
-			{.fVisibleArea = 0.0f, .fVisibleIntensity = 0.0f, .fLightingArea = 0.6f, .fLightingIntensity = 0.25f, .fRotation = 0.0f},
-			{.fVisibleArea = 0.0f, .fVisibleIntensity = 0.0f, .fLightingArea = 1.5f, .fLightingIntensity = 1.0f, .fRotation = 0.0f},
-			{.fVisibleArea = 0.0f, .fVisibleIntensity = 0.0f, .fLightingArea = 1.2f, .fLightingIntensity = 1.0f, .fRotation = 0.0f},
-			{},
-		},
-		.ppVisibleAreaScales = {},
-		.ppVisibleIntensityScales = {},
-		.ppLightingAreaScales = {&game::gExplosionPrimaryLightingAreaOne, &game::gExplosionPrimaryLightingAreaTwo, &game::gExplosionPrimaryLightingAreaThree, nullptr},
-		.ppLightingIntensityScales = {&game::gExplosionPrimaryLightingIntensityOne, &game::gExplosionPrimaryLightingIntensityTwo, &game::gExplosionPrimaryLightingIntensityThree, nullptr},
-	});
-
-	PointLightsInterpolate::RegisterControllerType(giExplosionSecondaryLightControllerTypeIndex,
-	{
-		.iBaseTypeIndex = siExplosionPointLightTypeIndex,
-		.iKeyframeCount = 3,
-		.pTimes = {std::chrono::duration<float>(0.0f), 1.0f * kPrimaryTime, 3.0f * kPrimaryTime, std::chrono::duration<float>(0.0f)},
-		.pKeyframes =
-		{
-			{.fVisibleArea = 0.0f, .fVisibleIntensity = 0.0f, .fLightingArea = 1.0f, .fLightingIntensity = 1.0f, .fRotation = 0.0f},
-			{.fVisibleArea = 0.0f, .fVisibleIntensity = 0.0f, .fLightingArea = 2.0f, .fLightingIntensity = 1.0f, .fRotation = 0.0f},
-			{.fVisibleArea = 0.0f, .fVisibleIntensity = 0.0f, .fLightingArea = 1.0f, .fLightingIntensity = 1.0f, .fRotation = 0.0f},
-			{},
-		},
-		.ppVisibleAreaScales = {},
-		.ppVisibleIntensityScales = {},
-		.ppLightingAreaScales = {&game::gExplosionSecondaryLightingAreaOne, &game::gExplosionSecondaryLightingAreaTwo, &game::gExplosionSecondaryLightingAreaThree, nullptr},
-		.ppLightingIntensityScales = {&game::gExplosionSecondaryLightingIntensityOne, &game::gExplosionSecondaryLightingIntensityTwo, &game::gExplosionSecondaryLightingIntensityThree, nullptr},
-	});
-
 	PuffsInterpolate::RegisterType(siExplosionPuffTypeIndex,
 	{
 		.uiColor = 0xFFFFFFFF,

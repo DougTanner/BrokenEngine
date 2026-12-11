@@ -459,6 +459,8 @@ void RenderFrameGlobal(int64_t iCommandBuffer, std::chrono::duration<double> cur
 	rGlobalLayout.fExplosionFlipbookBrightness = gExplosionFlipbookBrightness.mfCurrent;
 	rGlobalLayout.fExplosionFlipbookOpacity = gExplosionFlipbookOpacity.mfCurrent;
 	rGlobalLayout.fExplosionFlipbookSoftFade = gExplosionFlipbookSoftFade.mfCurrent;
+	rGlobalLayout.fExplosionFlipbookLightingArea = gExplosionFlipbookLightingArea.mfCurrent;
+	rGlobalLayout.fExplosionFlipbookLightingIntensity = gExplosionFlipbookLightingIntensity.mfCurrent;
 
 	float fSeaFloorElevation = gpIslandTerrain->mfSeaFloorElevation;
 	rGlobalLayout.fSeaFloorElevation = fSeaFloorElevation;

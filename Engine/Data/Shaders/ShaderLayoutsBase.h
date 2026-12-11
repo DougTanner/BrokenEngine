@@ -433,9 +433,6 @@ struct ParticlesLayout
 #endif
 };
 
-CONSTEXPR int kiMaxFlipbookParticlesSpawn = 1024;
-CONSTEXPR int kiMaxFlipbookParticles = 4096;
-
 struct FlipbookParticleLayout
 {
 	vec4 f4Position INIT;
@@ -447,29 +444,6 @@ struct FlipbookParticleLayout
 #if defined(BT_ENGINE)
 static_assert(sizeof(FlipbookParticleLayout) == 32, "FlipbookParticleLayout stride no longer matches the scalar-layout shader buffer");
 #endif
-
-struct FlipbookParticlesSpawnLayout
-{
-	int32_t iCount INIT;
-	int32_t iReset INIT;
-	FlipbookParticleLayout pParticles[kiMaxFlipbookParticlesSpawn] INIT;
-};
-
-struct FlipbookParticlesLayout
-{
-	int32_t iLastCount INIT;
-	int32_t iMinFreeIndex INIT;
-
-	float fLastUpdateTime INIT;
-	float fDeltaTime INIT;
-
-	FlipbookParticleLayout pParticles[kiMaxFlipbookParticles] INIT;
-#if defined(ENABLE_32_BIT_BOOL)
-	uint32_t puiAllocated[kiMaxFlipbookParticles / 32 + 1] INIT;
-#else
-	uint16_t pbAllocated[kiMaxFlipbookParticles] INIT;
-#endif
-};
 
 #if defined(BT_ENGINE)
 

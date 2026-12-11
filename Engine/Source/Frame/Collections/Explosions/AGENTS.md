@@ -1,8 +1,8 @@
 # Explosions - Composite Effects
 
-Explosions coordinate point lights, puffs, smoke trails, wind radials, and GPU
+Explosions coordinate puffs, smoke trails, wind radials, and flipbook and GPU
 particles. The collection is client-only visual state (`../../AGENTS.md`
-`## Simulation and Visual State`): it compiles only under `BT_CLIENT`.
+`## Simulation and Visual State`).
 
 ## Invariants
 
@@ -22,10 +22,9 @@ particles. The collection is client-only visual state (`../../AGENTS.md`
   `GlobalUniforms.cpp` (compiled by every client program, including ModelViewer)
   publishes them live into `GlobalLayout` each frame and games share one
   definition.
-- Primary explosions spawn one GPU flipbook particle via
-  `ParticleManager::SpawnFlipbook` for the visible fireball; primary and
-  secondary explosion point lights keep zero visible area and intensity so they
-  emit lighting deposits only without a static visible sprite.
+- Primary explosions spawn one flipbook particle via
+  `ParticleManager::SpawnFlipbook` for both the visible fireball and its
+  lighting deposit; explosions spawn no point lights.
 - Trail duration tuning scales both travel distance and elapsed trail time so
   head speed remains constant. Cleanup intentionally uses unmultiplied trail
   time, keeping child removal aligned with parent destruction.

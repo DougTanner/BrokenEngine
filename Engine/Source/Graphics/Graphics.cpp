@@ -333,7 +333,7 @@ void Graphics::RenderGlobal(std::span<const CellStaticData* const> activeIslandC
 
 	gpProfileManager->CpuStart(kCpuTimerRenderGlobal);
 	RenderFrameGlobal(iCommandBuffer, currentTime);
-	gpParticleManager->RenderGlobal(iCommandBuffer);
+	gpParticleManager->RenderGlobal(iCommandBuffer, currentTime);
 	gpProfileManager->CpuStop(kCpuTimerRenderGlobal);
 
 	gpProfileManager->GpuSubmitted(iCommandBuffer, true, gpTextureManager->mFlags & TextureManagerFlags::kPendingAcquireBarriers);

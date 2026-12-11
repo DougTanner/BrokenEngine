@@ -108,9 +108,6 @@ public:
 	std::vector<Buffer> mSquareParticlesSpawnStorageBuffers;
 	Buffer mSquareParticlesStorageBuffer;
 
-	std::vector<Buffer> mFlipbookParticlesSpawnStorageBuffers;
-	Buffer mFlipbookParticlesStorageBuffer;
-
 	std::vector<Buffer> mMeshDataStorageBuffers;
 	std::vector<Buffer> mJointMatrixStorageBuffers;
 

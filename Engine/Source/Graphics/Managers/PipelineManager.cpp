@@ -422,49 +422,7 @@ void PipelineManager::CreateParticlePipelines()
 		mppExplosionFlipbookTextures[i] = &gpTextureManager->mTextureMap.at(TextureManager::kpExplosionFlipbookStyles[i].crc);
 	}
 
-	mpPipelines[kPipelineFlipbookParticlesUpdate].Create(
-	{
-		.name = "FlipbookParticlesUpdate",
-		.flags = {PipelineFlags::kCompute, PipelineFlags::kIndirectDeviceLocal},
-		.ppShaders = {&mShaders.at(data::kShadersParticlesFlipbookParticlesUpdatecompCrc)},
-		.descriptorInfos =
-		{
-			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
-			{.flags = DescriptorFlags::kStorageBuffer, .pBuffers = &gpBufferManager->mFlipbookParticlesStorageBuffer},
-		},
-	});
-
-	mpPipelines[kPipelineFlipbookParticlesRender].Create(
-	{
-		.name = "FlipbookParticlesRender",
-		.flags = {PipelineFlags::kIndirectDeviceLocal, PipelineFlags::kPremultipliedAlpha, PipelineFlags::kUpdateAfterBind},
-		.ppShaders = {&mShaders.at(data::kShadersParticlesFlipbookParticlesRendervertCrc), &mShaders.at(data::kShadersParticlesFlipbookParticlesRenderfragCrc)},
-		.pVertexBuffer = &gpBufferManager->mQuadsVertexBuffer,
-		.descriptorInfos =
-		{
-			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
-			{.flags = DescriptorFlags::kMainLayoutUniformBuffers},
-			{.flags = DescriptorFlags::kStorageBuffer, .iExplicitBinding = shaders::kiFlipbookRenderBindingParticles, .pBuffers = &gpBufferManager->mFlipbookParticlesStorageBuffer},
-			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerSmoke}, .iExplicitBinding = shaders::kiFlipbookRenderBindingSmoke, .pTexture = &gpTextureManager->mRenderTargetTextures.mSmokeTextureOne},
-			{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiFlipbookRenderBindingElevation, .pTexture = &gpTextureManager->mRenderTargetTextures.mTerrainElevationTexture},
-			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerBorder}, .iCount = shaders::kiExplosionFlipbookCount, .iExplicitBinding = shaders::kiFlipbookRenderBindingTextures, .ppTextures = mppExplosionFlipbookTextures},
-		},
-	});
-
-	mpPipelines[kPipelineFlipbookParticlesSpawn].Create(
-	{
-		.name = "FlipbookParticlesSpawn",
-		.flags = {PipelineFlags::kCompute},
-		.ppShaders = {&mShaders.at(data::kShadersParticlesFlipbookParticlesSpawncompCrc)},
-		.descriptorInfos =
-		{
-			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
-			{.flags = DescriptorFlags::kPerCommandBufferStorageBuffers, .pBuffers = gpBufferManager->mFlipbookParticlesSpawnStorageBuffers.data()},
-			{.flags = DescriptorFlags::kStorageBuffer, .pBuffers = &gpBufferManager->mFlipbookParticlesStorageBuffer},
-			{.flags = DescriptorFlags::kStorageBuffer, .pVkBuffers = &mpPipelines[kPipelineFlipbookParticlesUpdate].mIndirectVkBuffer},
-			{.flags = DescriptorFlags::kStorageBuffer, .pVkBuffers = &mpPipelines[kPipelineFlipbookParticlesRender].mIndirectVkBuffer},
-		},
-	});
+	mDynamicPipelines.CreateFlipbookParticlePipelines(ParticleManager::kuiFlipbookCrc, ParticleManager::kpcFlipbookName, ParticleManager::kiMaxFlipbookParticles, mppExplosionFlipbookTextures);
 }
 
 void PipelineManager::CreateDebugRenderPipelines()

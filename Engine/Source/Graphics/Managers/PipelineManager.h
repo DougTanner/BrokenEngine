@@ -45,9 +45,6 @@ enum Pipelines
 	kPipelineSquareParticlesSpawn,
 	kPipelineSquareParticlesUpdate,
 	kPipelineSquareParticlesRender,
-	kPipelineFlipbookParticlesSpawn,
-	kPipelineFlipbookParticlesUpdate,
-	kPipelineFlipbookParticlesRender,
 
 	kPipelineLightingBlurH,
 	kPipelineLightingBlurV,

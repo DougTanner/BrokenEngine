@@ -34,34 +34,6 @@ struct LightingEffectDescriptor
 constexpr LightingEffectDescriptor kpLightingEffects[] =
 {
 	{
-		.pcName = "Explosions - Primary",
-		.pIsolateKey = &gExplosionPrimaryLightingIntensityOne,
-		.iLightingCount = 6,
-		.pLightingSliders =
-		{
-			{.label = "Explosion Primary Lighting Area One", .pWrapper = &gExplosionPrimaryLightingAreaOne},
-			{.label = "Explosion Primary Lighting Area Two", .pWrapper = &gExplosionPrimaryLightingAreaTwo},
-			{.label = "Explosion Primary Lighting Area Three", .pWrapper = &gExplosionPrimaryLightingAreaThree},
-			{.label = "Explosion Primary Lighting Intensity One", .pWrapper = &gExplosionPrimaryLightingIntensityOne},
-			{.label = "Explosion Primary Lighting Intensity Two", .pWrapper = &gExplosionPrimaryLightingIntensityTwo},
-			{.label = "Explosion Primary Lighting Intensity Three", .pWrapper = &gExplosionPrimaryLightingIntensityThree},
-		},
-	},
-	{
-		.pcName = "Explosions - Secondary",
-		.pIsolateKey = &gExplosionSecondaryLightingIntensityOne,
-		.iLightingCount = 6,
-		.pLightingSliders =
-		{
-			{.label = "Explosion Secondary Lighting Area One", .pWrapper = &gExplosionSecondaryLightingAreaOne},
-			{.label = "Explosion Secondary Lighting Area Two", .pWrapper = &gExplosionSecondaryLightingAreaTwo},
-			{.label = "Explosion Secondary Lighting Area Three", .pWrapper = &gExplosionSecondaryLightingAreaThree},
-			{.label = "Explosion Secondary Lighting Intensity One", .pWrapper = &gExplosionSecondaryLightingIntensityOne},
-			{.label = "Explosion Secondary Lighting Intensity Two", .pWrapper = &gExplosionSecondaryLightingIntensityTwo},
-			{.label = "Explosion Secondary Lighting Intensity Three", .pWrapper = &gExplosionSecondaryLightingIntensityThree},
-		},
-	},
-	{
 		.pcName = "Blasters - Terrain Crater",
 		.pIsolateKey = &gCraterLightingIntensityOne,
 		.iVisibleCount = 8,

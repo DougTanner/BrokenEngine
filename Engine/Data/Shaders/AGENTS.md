@@ -65,7 +65,8 @@ terminology.
   weights, so slot 0 fills when the light source lies east of the receiving
   texel (each deposit shader owns its degenerate-direction fallback).
   Offset-based depositors (`Lighting/AreaLight.frag`,
-  `Lighting/PointLight.frag`) pack the light-center-to-fragment offset as
+  `Lighting/PointLight.frag`, `Particles/FlipbookParticlesLighting.frag`) pack
+  the light-center-to-fragment offset through `LightingDepositDirectionEwns` as
   `(-x, +x, -y, +y)`; the surface-normal depositor
   (`Objects/HexShieldLighting.frag`) packs its projected blended normal the same
   way. `Lighting/LightCombine.comp` relies on this `cos^2` encoding for

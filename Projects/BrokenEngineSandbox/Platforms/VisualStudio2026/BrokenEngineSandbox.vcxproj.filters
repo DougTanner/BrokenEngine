@@ -1877,10 +1877,7 @@
     <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesRender.vert">
       <Filter>Engine\Data\Shaders\Particles</Filter>
     </None>
-    <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesSpawn.comp">
-      <Filter>Engine\Data\Shaders\Particles</Filter>
-    </None>
-    <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesUpdate.comp">
+    <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesLighting.frag">
       <Filter>Engine\Data\Shaders\Particles</Filter>
     </None>
   </ItemGroup>

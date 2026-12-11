@@ -32,8 +32,6 @@ enum class ExplosionFlags : uint8_t
 using ExplosionFlags_t = common::Flags<ExplosionFlags>;
 
 // Engine effect controllers. ExplosionsInterpolate::Register sets them before the game registers any ExplosionType.
-inline int64_t giExplosionPrimaryLightControllerTypeIndex = kiInvalidControllerType;
-inline int64_t giExplosionSecondaryLightControllerTypeIndex = kiInvalidControllerType;
 inline int64_t giExplosionPrimaryPuffControllerTypeIndex = kiInvalidControllerType;
 inline int64_t giExplosionSecondaryPuffControllerTypeIndex = kiInvalidControllerType;
 inline int64_t giExplosionWindRadialControllerTypeIndex = kiInvalidControllerType;
@@ -41,8 +39,6 @@ inline int64_t giExplosionWindRadialControllerTypeIndex = kiInvalidControllerTyp
 struct ExplosionType
 {
 	// Controller type indices for fire-and-forget effects; kiInvalidControllerType disables that effect.
-	int64_t iPrimaryLightControllerTypeIndex = giExplosionPrimaryLightControllerTypeIndex;
-	int64_t iSecondaryLightControllerTypeIndex = giExplosionSecondaryLightControllerTypeIndex;
 	int64_t iPrimaryPuffControllerTypeIndex = giExplosionPrimaryPuffControllerTypeIndex;
 	int64_t iSecondaryPuffControllerTypeIndex = giExplosionSecondaryPuffControllerTypeIndex;
 	int64_t iWindRadialControllerTypeIndex = giExplosionWindRadialControllerTypeIndex;
@@ -77,7 +73,7 @@ struct ExplosionType
 	float fTrailLengthRandom = 4.5f;
 	float fTrailGravity = 2.0f;
 
-	// Secondary explosion count (lights and puffs)
+	// Secondary explosion count (puffs)
 	int64_t iSecondaryExplosionCount = 4;
 
 	float fSecondaryPositionMinimum = 0.25f;

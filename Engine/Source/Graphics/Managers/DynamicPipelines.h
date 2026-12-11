@@ -26,6 +26,8 @@ enum DynamicPipelineType
 	kDynamicPipelineWindDepositAxisAlignedB,
 	kDynamicPipelineHexShields,
 	kDynamicPipelineHexShieldsLighting,
+	kDynamicPipelineFlipbookParticles,
+	kDynamicPipelineFlipbookParticlesLighting,
 
 	kDynamicPipelineCount,
 };
@@ -74,6 +76,7 @@ public:
 	void CreatePipelineBillboards(common::crc_t crc, std::string_view name);
 	void CreatePipelineHexShields(common::crc_t crc, std::string_view name);
 	void CreatePipelineHexShieldsLighting(common::crc_t crc, std::string_view name);
+	void CreateFlipbookParticlePipelines(common::crc_t crc, std::string_view name, int64_t iInitialCapacity, Texture** ppTextures);
 	void UpdateAllModelPipelineDescriptors(int64_t iCommandBuffer, int64_t iBinding, Buffer* pBuffer);
 	bool HasLightingDeposits() const;
 
@@ -82,6 +85,7 @@ public:
 		kDynamicPipelineLighting,
 		kDynamicPipelineAxisAlignedLighting,
 		kDynamicPipelineHexShieldsLighting,
+		kDynamicPipelineFlipbookParticlesLighting,
 	};
 
 	std::vector<std::unique_ptr<Pipeline>> mPipelines;
@@ -95,7 +99,7 @@ public:
 
 private:
 
-	void AddPipeline(DynamicPipelineType eType, common::crc_t crc, const PipelineInfo& rPipelineInfo);
+	Pipeline* AddPipeline(DynamicPipelineType eType, common::crc_t crc, const PipelineInfo& rPipelineInfo);
 	void CreateMainModelPipeline(common::crc_t crc, std::string_view name, common::crc_t sceneCrc, Buffer* pStorageBuffers);
 	void CreateShadowModelPipeline(common::crc_t crc, std::string_view name, common::crc_t sceneCrc, Buffer* pStorageBuffers);
 

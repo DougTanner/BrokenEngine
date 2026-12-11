@@ -633,8 +633,7 @@
     <None Include="..\..\..\..\Engine\Data\Shaders\Terrain\TerrainMaterial.h" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesRender.frag" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesRender.vert" />
-    <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesSpawn.comp" />
-    <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesUpdate.comp" />
+    <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesLighting.frag" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

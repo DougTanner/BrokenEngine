@@ -96,6 +96,8 @@ void RenderParticlesSection(engine::TweaksScreen& rScreen)
 			rScreen.WrapperSlider("Explosion Flipbook Brightness", engine::gExplosionFlipbookBrightness, iSection, 1.0f);
 			rScreen.WrapperSlider("Explosion Flipbook Opacity", engine::gExplosionFlipbookOpacity, iSection, 1.0f);
 			rScreen.WrapperSlider("Explosion Flipbook Soft Fade", engine::gExplosionFlipbookSoftFade, iSection, 1.0f);
+			rScreen.WrapperSlider("Explosion Flipbook Lighting Area", engine::gExplosionFlipbookLightingArea, iSection, 1.0f);
+			rScreen.WrapperSlider("Explosion Flipbook Lighting Intensity", engine::gExplosionFlipbookLightingIntensity, iSection, 1.0f);
 
 			ImGui::EndTabItem();
 		}

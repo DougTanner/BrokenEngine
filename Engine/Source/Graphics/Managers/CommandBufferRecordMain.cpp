@@ -692,7 +692,10 @@ void CommandBufferRecordMain::RecordImageRenderPass(VkCommandBuffer vkCommandBuf
 		gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerSquareParticlesRender);
 
 		gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerFlipbookParticlesRender);
-		pPipelines[kPipelineFlipbookParticlesRender].RecordDrawIndirect(iCommandBuffer, vkCommandBuffer);
+		for (const auto& [rCrc, pPipeline] : gpPipelineManager->mDynamicPipelines.mpPipelineMaps[kDynamicPipelineFlipbookParticles])
+		{
+			pPipeline->RecordDrawIndirect(iCommandBuffer, vkCommandBuffer, {static_cast<float>(shaders::kiAreaSelectorVisible), 0.0f, 0.0f, 0.0f});
+		}
 		gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerFlipbookParticlesRender);
 
 		gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerVisibleLights);

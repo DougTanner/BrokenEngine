@@ -253,6 +253,8 @@ struct GlobalLayout
 	float fExplosionFlipbookBrightness INIT;
 	float fExplosionFlipbookOpacity INIT;
 	float fExplosionFlipbookSoftFade INIT;
+	float fExplosionFlipbookLightingArea INIT;
+	float fExplosionFlipbookLightingIntensity INIT;
 
 	vec2 f2ShadowTextureSizeInverse INIT; // 1 / shadow texture extent (ShadowBlurH/V, ShadowTemporal).
 	vec2 f2ShadowElevationTextureSizeInverse INIT; // 1 / elevation texture extent (Shadow.comp).

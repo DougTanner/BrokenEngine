@@ -42,11 +42,12 @@ static void ResolveModelChunkShaders(common::crc_t sceneCrc, Buffer*& rpModelBuf
 	rVertexShaderCrc = rSceneHeader.bHasAnimation ? data::kShadersModelModelSkinnedvertCrc : data::kShadersModelModelStaticvertCrc;
 }
 
-void DynamicPipelines::AddPipeline(DynamicPipelineType eType, common::crc_t crc, const PipelineInfo& rPipelineInfo)
+Pipeline* DynamicPipelines::AddPipeline(DynamicPipelineType eType, common::crc_t crc, const PipelineInfo& rPipelineInfo)
 {
 	Pipeline* pPipeline = mPipelines.emplace_back(std::make_unique<Pipeline>()).get();
 	pPipeline->Create(rPipelineInfo);
 	mpPipelineMaps[eType].insert_or_assign(crc, pPipeline);
+	return pPipeline;
 }
 
 ModelPipeline* DynamicPipelines::CreateModelPipeline(const ModelPipelineSpec& rModelPipelineSpec)
@@ -335,6 +336,50 @@ void DynamicPipelines::CreatePipelineHexShieldsLighting(common::crc_t crc, std::
 			{.flags = DescriptorFlags::kPerCommandBufferStorageBuffers, .pBuffers = gpBufferManager->mpDynamicStorageBuffers[kBufferMain].at(crc).data()},
 		},
 	});
+}
+
+void DynamicPipelines::CreateFlipbookParticlePipelines(common::crc_t crc, std::string_view name, int64_t iInitialCapacity, Texture** ppTextures)
+{
+	Buffer* pStorageBuffers = gpBufferManager->CreateDynamicBuffer(crc, kBufferMain, name, sizeof(shaders::FlipbookParticleLayout), iInitialCapacity);
+
+	Pipeline* pPipeline = AddPipeline(kDynamicPipelineFlipbookParticles, crc,
+	{
+		.name = name,
+		.flags = {PipelineFlags::kIndirectHostVisible, PipelineFlags::kPushConstants, PipelineFlags::kPremultipliedAlpha, PipelineFlags::kUpdateAfterBind},
+		.ppShaders = {&mrShaders.at(data::kShadersParticlesFlipbookParticlesRendervertCrc), &mrShaders.at(data::kShadersParticlesFlipbookParticlesRenderfragCrc)},
+		.pVertexBuffer = &gpBufferManager->mQuadsVertexBuffer,
+		.descriptorInfos =
+		{
+			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
+			{.flags = DescriptorFlags::kMainLayoutUniformBuffers},
+			{.flags = DescriptorFlags::kPerCommandBufferStorageBuffers, .iExplicitBinding = shaders::kiFlipbookRenderBindingParticles, .pBuffers = pStorageBuffers},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerSmoke}, .iExplicitBinding = shaders::kiFlipbookRenderBindingSmoke, .pTexture = &gpTextureManager->mRenderTargetTextures.mSmokeTextureOne},
+			{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiFlipbookRenderBindingElevation, .pTexture = &gpTextureManager->mRenderTargetTextures.mTerrainElevationTexture},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerBorder}, .iCount = shaders::kiExplosionFlipbookCount, .iExplicitBinding = shaders::kiFlipbookRenderBindingTextures, .ppTextures = ppTextures},
+		},
+	});
+	// Keep descriptor registrations for lazy adoption/sampler updates while leaving chunk requests to the selected-style picker.
+	pPipeline->mTextureCrcs.clear();
+	pPipeline->mbTexturesRequested = true;
+
+	Pipeline* pLightingPipeline = AddPipeline(kDynamicPipelineFlipbookParticlesLighting, crc,
+	{
+		.name = name,
+		.flags = {PipelineFlags::kRenderTarget, PipelineFlags::kPushConstants, PipelineFlags::kMax, PipelineFlags::kIndirectHostVisible, PipelineFlags::kUpdateAfterBind},
+		.ppShaders = {&mrShaders.at(data::kShadersParticlesFlipbookParticlesRendervertCrc), &mrShaders.at(data::kShadersParticlesFlipbookParticlesLightingfragCrc)},
+		.pVertexBuffer = &gpBufferManager->mQuadsVertexBuffer,
+		.vkTargetRenderPass = gpTextureManager->mRenderTargetTextures.mLightingVkRenderPass,
+		.vkExtent3D = gpTextureManager->mRenderTargetTextures.mpLightingTextures[0].mInfo.vkExtent3D,
+		.descriptorInfos =
+		{
+			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
+			{.flags = DescriptorFlags::kMainLayoutUniformBuffers},
+			{.flags = DescriptorFlags::kPerCommandBufferStorageBuffers, .iExplicitBinding = shaders::kiFlipbookRenderBindingParticles, .pBuffers = pStorageBuffers},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerBorder}, .iCount = shaders::kiExplosionFlipbookCount, .iExplicitBinding = shaders::kiFlipbookRenderBindingTextures, .ppTextures = ppTextures},
+		},
+	});
+	pLightingPipeline->mTextureCrcs.clear();
+	pLightingPipeline->mbTexturesRequested = true;
 }
 
 void DynamicPipelines::UpdateAllModelPipelineDescriptors(int64_t iCommandBuffer, int64_t iBinding, Buffer* pBuffer)

@@ -274,6 +274,43 @@ float LightingDepositEdgeFade(vec2 f2FragCoord, vec2 f2SizeInverse)
 	return smoothstep(0.0f, 0.05f, fEdgeDist);
 }
 
+// Cosine-squared EWNS arrival weights for a unit light-center-to-fragment offset (-x, +x, -y, +y).
+vec4 LightingDepositDirectionEwns(vec2 f2NormDir)
+{
+	return vec4(f2NormDir.x * f2NormDir.x * step(0.0f, -f2NormDir.x),
+	            f2NormDir.x * f2NormDir.x * step(0.0f, f2NormDir.x),
+	            f2NormDir.y * f2NormDir.y * step(0.0f, -f2NormDir.y),
+	            f2NormDir.y * f2NormDir.y * step(0.0f, f2NormDir.y));
+}
+
+// Exact piecewise IEC 61966-2-1 sRGB-to-linear inverse of HdrResolve.frag's encoder.
+vec3 SrgbToLinear(vec3 f3Srgb)
+{
+	vec3 f3Clamped = max(f3Srgb, vec3(0.0f));
+	return mix(pow((f3Clamped + vec3(0.055f)) / 1.055f, vec3(2.4f)), f3Clamped / 12.92f, lessThanEqual(f3Clamped, vec3(0.04045f)));
+}
+
+vec4 SampleFlipbookParticle(sampler2DArray flipbookTexture, vec2 f2Texcoord, float fNormalizedAge, out float fFireWeight)
+{
+	int32_t iLayerCount = max(textureSize(flipbookTexture, 0).z, 1);
+	float fFramePosition = clamp(fNormalizedAge, 0.0f, 1.0f) * float(iLayerCount - 1);
+	float fFrame0 = floor(fFramePosition);
+	float fFrame1 = min(fFrame0 + 1.0f, float(iLayerCount - 1));
+	float fFrameFrac = fFramePosition - fFrame0;
+
+	vec4 f4Frame0 = texture(flipbookTexture, vec3(f2Texcoord, fFrame0));
+	vec4 f4Frame1 = texture(flipbookTexture, vec3(f2Texcoord, fFrame1));
+	vec4 f4Sample = mix(f4Frame0, f4Frame1, fFrameFrac);
+
+	// Flipbook layers are stored as premultiplied sRGB BC7; un-premultiply and clamp BC7 residuals before piecewise sRGB decode.
+	vec3 f3StraightSrgb = f4Sample.a > kfEpsilon ? clamp(f4Sample.rgb / f4Sample.a, 0.0f, 1.0f) : vec3(0.0f);
+	vec3 f3Linear = SrgbToLinear(f3StraightSrgb);
+
+	// Weight by linear fire intensity so dark late-stage smoke stays dark instead of glowing or depositing light.
+	fFireWeight = smoothstep(0.10f, 0.45f, max(f3Linear.r, max(f3Linear.g, f3Linear.b)));
+	return vec4(f3Linear, f4Sample.a);
+}
+
 // Piecewise Uchimura tone curve (toe, linear, exponential shoulder). Segment constants S0/S1/CP are precomputed on the
 // CPU; clamping the linear ceiling to S1 and anchoring the shoulder at S1 keeps the S0 join monotonic, and capping the
 // shoulder exponent at 0 keeps inactive vector lanes finite.

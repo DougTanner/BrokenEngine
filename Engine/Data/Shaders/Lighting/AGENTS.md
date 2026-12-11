@@ -4,7 +4,8 @@ Dynamic lights follow `deposit -> spread -> combine -> temporal`. Deposit
 shaders write three EWNS targets (EWNS is defined in the shader hub);
 visible-light billboards instead render directly into the main framebuffer. Hex
 shields provide an additional surface-normal depositor from Objects
-(`../Objects/AGENTS.md`).
+(`../Objects/AGENTS.md`), and flipbook particles provide an additional
+depositor from Particles (`../Particles/AGENTS.md`).
 
 ## Pipeline Contracts
 

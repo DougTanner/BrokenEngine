@@ -2,6 +2,9 @@
 
 #include "ParticleManager.h"
 
+#include "Ui/ExplosionWrappersBase.h"
+#include "Ui/LightingWrappersBase.h"
+
 namespace engine
 {
 
@@ -41,32 +44,27 @@ void ParticleManager::Spawn(shaders::ParticlesSpawnLayout& rParticlesSpawnLayout
 
 void ParticleManager::SpawnFlipbook(const shaders::FlipbookParticleLayout& rLayout)
 {
-	// Cull before locking: this check uses the layout and immutable camera rect, so culled spawns do not take mSpawnMutex during
-	// parallel dispatch.
-	if (rLayout.f4Position.x < engine::gpCamera->mf4RenderVisibleArea.x || rLayout.f4Position.x > engine::gpCamera->mf4RenderVisibleArea.z || rLayout.f4Position.y > engine::gpCamera->mf4RenderVisibleArea.y || rLayout.f4Position.y < engine::gpCamera->mf4RenderVisibleArea.w)
-	{
-		return;
-	}
-
 	std::lock_guard<std::mutex> lock(gpParticleManager->mSpawnMutex);
 
-	shaders::FlipbookParticlesSpawnLayout& rFlipbookParticlesSpawnLayout = gpParticleManager->mFlipbookParticlesSpawnLayout;
-	if (rFlipbookParticlesSpawnLayout.iCount == shaders::kiMaxFlipbookParticlesSpawn)
+	if (gpParticleManager->miStagedFlipbookCount == kiMaxFlipbookParticlesSpawn)
 	{
 		DEBUG_BREAK();
 		return;
 	}
 
-	rFlipbookParticlesSpawnLayout.pParticles[rFlipbookParticlesSpawnLayout.iCount] = rLayout;
-	++rFlipbookParticlesSpawnLayout.iCount;
+	gpParticleManager->mpStagedFlipbookParticles[gpParticleManager->miStagedFlipbookCount] =
+	{
+		.layout = rLayout,
+		.basisCoordinate = engine::gpCamera->mBasisCoordinate,
+	};
+	++gpParticleManager->miStagedFlipbookCount;
 }
 
-void ParticleManager::RenderGlobal(int64_t iCommandBuffer)
+void ParticleManager::RenderGlobal(int64_t iCommandBuffer, std::chrono::duration<double> currentTime)
 {
 	shaders::GlobalLayout& rGlobalLayout = *reinterpret_cast<shaders::GlobalLayout*>(&gpBufferManager->mGlobalLayoutUniformBuffers.at(iCommandBuffer).mpMappedMemory[0]);
 	shaders::ParticlesSpawnLayout& rLongParticlesSpawnLayout = *reinterpret_cast<shaders::ParticlesSpawnLayout*>(&gpBufferManager->mLongParticlesSpawnStorageBuffers.at(iCommandBuffer).mpMappedMemory[0]);
 	shaders::ParticlesSpawnLayout& rSquareParticlesSpawnLayout = *reinterpret_cast<shaders::ParticlesSpawnLayout*>(&gpBufferManager->mSquareParticlesSpawnStorageBuffers.at(iCommandBuffer).mpMappedMemory[0]);
-	shaders::FlipbookParticlesSpawnLayout& rFlipbookParticlesSpawnLayout = *reinterpret_cast<shaders::FlipbookParticlesSpawnLayout*>(&gpBufferManager->mFlipbookParticlesSpawnStorageBuffers.at(iCommandBuffer).mpMappedMemory[0]);
 
 	float fStretchVelocityStart = 1.0f;
 	float fStretchVelocityEnd = 10.0f;
@@ -83,10 +81,6 @@ void ParticleManager::RenderGlobal(int64_t iCommandBuffer)
 	std::memcpy(&rSquareParticlesSpawnLayout.pParticles[0], &mSquareParticlesSpawnLayout.pParticles[0], rSquareParticlesSpawnLayout.iCount * sizeof(shaders::ParticleLayout));
 	mSquareParticlesSpawnLayout.iCount = 0;
 
-	rFlipbookParticlesSpawnLayout.iCount = mFlipbookParticlesSpawnLayout.iCount;
-	std::copy(std::begin(mFlipbookParticlesSpawnLayout.pParticles), std::begin(mFlipbookParticlesSpawnLayout.pParticles) + rFlipbookParticlesSpawnLayout.iCount, std::begin(rFlipbookParticlesSpawnLayout.pParticles));
-	mFlipbookParticlesSpawnLayout.iCount = 0;
-
 	// Live particles and this iteration's staged spawns are in the previous camera cell's frame; a camera cell change
 	// shifts them in the update pass. Written every call because each command buffer has its own global uniform.
 	static RetainedAreaBasis sRetainedAreaBasis {};
@@ -96,15 +90,78 @@ void ParticleManager::RenderGlobal(int64_t iCommandBuffer)
 
 	rLongParticlesSpawnLayout.iReset = mbReset ? 1 : 0;
 	rSquareParticlesSpawnLayout.iReset = mbReset ? 1 : 0;
-	rFlipbookParticlesSpawnLayout.iReset = mbReset ? 1 : 0;
+
+	if (mbReset)
+	{
+		miActiveFlipbookCount = 0;
+		miStagedFlipbookCount = 0;
+		mLastFlipbookUpdateTime = currentTime;
+	}
+	else
+	{
+		float fDeltaTime = static_cast<float>(std::max(0.0, (currentTime - mLastFlipbookUpdateTime).count()));
+		mLastFlipbookUpdateTime = currentTime;
+
+		// Preserve relative draw order for overlapping premultiplied-alpha flipbooks via in-place compaction.
+		int64_t iWriteIndex = 0;
+		for (int64_t i = 0; i < miActiveFlipbookCount; ++i)
+		{
+			shaders::FlipbookParticleLayout& rParticle = mpActiveFlipbookParticles[i];
+			rParticle.f4Position.x += f2Shift.x;
+			rParticle.f4Position.y += f2Shift.y;
+			rParticle.fAge += fDeltaTime;
+
+			float fDuration = std::max(gExplosionFlipbookDuration.mfCurrent * rParticle.fTimePercent, 0.01f);
+			if (fDeltaTime > 0.0f && rParticle.fAge >= fDuration)
+			{
+				continue;
+			}
+
+			if (iWriteIndex != i)
+			{
+				mpActiveFlipbookParticles[iWriteIndex] = rParticle;
+			}
+			++iWriteIndex;
+		}
+		miActiveFlipbookCount = iWriteIndex;
+
+		for (int64_t i = 0; i < miStagedFlipbookCount && miActiveFlipbookCount < kiMaxFlipbookParticles; ++i)
+		{
+			const StagedFlipbookParticle& rStaged = mpStagedFlipbookParticles[i];
+			shaders::FlipbookParticleLayout particle = rStaged.layout;
+			XMFLOAT2 f2StagedShift = MakeRenderBasis(rStaged.basisCoordinate, engine::gpCamera->mBasisCoordinate).f2Offset;
+			particle.f4Position.x += f2StagedShift.x;
+			particle.f4Position.y += f2StagedShift.y;
+			particle.f4Position.w = 1.0f;
+			particle.fAge = 0.0f;
+			mpActiveFlipbookParticles[miActiveFlipbookCount] = particle;
+			++miActiveFlipbookCount;
+		}
+		miStagedFlipbookCount = 0;
+	}
 	mbReset = false;
+
+	if (miActiveFlipbookCount > 0)
+	{
+		auto [pBuffer, iCapacity] = gpBufferManager->GetDynamicStorageBuffer<shaders::FlipbookParticleLayout>(kuiFlipbookCrc, kBufferMain, iCommandBuffer);
+		ASSERT(miActiveFlipbookCount <= iCapacity);
+		std::copy(std::begin(mpActiveFlipbookParticles), std::begin(mpActiveFlipbookParticles) + miActiveFlipbookCount, pBuffer);
+	}
+
+	common::crc_t uiFlipbookCrc = TextureManager::kpExplosionFlipbookStyles[gExplosionFlipbookTextureIndex.GetIndex()].crc;
+	bool bFlipbookTextureReady = gpTextureManager->mTextureMap.at(uiFlipbookCrc).mVkImage != VK_NULL_HANDLE;
+	bool bDepositLighting = gbLightingRefreshFrame && gpIsolatedLightingDeposit == nullptr && bFlipbookTextureReady
+	                     && gExplosionFlipbookLightingArea.mfCurrent > 0.0f && gExplosionFlipbookLightingIntensity.mfCurrent > 0.0f;
+
+	gpPipelineManager->mDynamicPipelines.mpPipelineMaps[kDynamicPipelineFlipbookParticles].at(kuiFlipbookCrc)->WriteIndirectBuffer(iCommandBuffer, miActiveFlipbookCount);
+	gpPipelineManager->mDynamicPipelines.mpPipelineMaps[kDynamicPipelineFlipbookParticlesLighting].at(kuiFlipbookCrc)->WriteIndirectBuffer(iCommandBuffer, bDepositLighting ? miActiveFlipbookCount : 0);
 }
 
 void ParticleManager::DiscardStagedSpawns()
 {
 	mLongParticlesSpawnLayout.iCount = 0;
 	mSquareParticlesSpawnLayout.iCount = 0;
-	mFlipbookParticlesSpawnLayout.iCount = 0;
+	miStagedFlipbookCount = 0;
 }
 
 } // namespace engine

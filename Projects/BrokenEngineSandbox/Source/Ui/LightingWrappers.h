@@ -9,20 +9,6 @@ namespace game
 
 // Lighting wrappers control scene-light contributions; Visible wrappers control visual area and intensity.
 
-inline engine::Wrapper gExplosionPrimaryLightingAreaOne(16.0f, 0.0f, 32.0f);
-inline engine::Wrapper gExplosionPrimaryLightingAreaTwo(8.0f, 0.0f, 16.0f);
-inline engine::Wrapper gExplosionPrimaryLightingAreaThree(0.0f, 0.0f, 4.0f);
-inline engine::Wrapper gExplosionPrimaryLightingIntensityOne(0.6f, 0.0f, 1.0f);
-inline engine::Wrapper gExplosionPrimaryLightingIntensityTwo(0.15f, 0.0f, 1.0f);
-inline engine::Wrapper gExplosionPrimaryLightingIntensityThree(0.0f, 0.0f, 2.0f);
-
-inline engine::Wrapper gExplosionSecondaryLightingAreaOne(8.0f, 0.0f, 16.0f);
-inline engine::Wrapper gExplosionSecondaryLightingAreaTwo(2.0f, 0.0f, 4.0f);
-inline engine::Wrapper gExplosionSecondaryLightingAreaThree(0.0f, 0.0f, 4.0f);
-inline engine::Wrapper gExplosionSecondaryLightingIntensityOne(0.5f, 0.0f, 1.0f);
-inline engine::Wrapper gExplosionSecondaryLightingIntensityTwo(0.1f, 0.0f, 1.0f);
-inline engine::Wrapper gExplosionSecondaryLightingIntensityThree(0.0f, 0.0f, 2.0f);
-
 // Blasters - Terrain crater
 inline engine::Wrapper gCraterVisibleAreaOne(0.35f, 0.0f, 2.0f);
 inline engine::Wrapper gCraterVisibleAreaTwo(0.35f, 0.0f, 2.0f);

@@ -2,7 +2,6 @@
 
 #if defined(BT_CLIENT)
 
-#include "Frame/Collections/PointLights/PointLights.h"
 #include "Frame/Collections/Puffs/Puffs.h"
 #include "Frame/Collections/SmokeTrails/SmokeTrails.h"
 #include "Frame/Collections/WindRadials/WindRadials.h"
@@ -63,12 +62,6 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 
 	float fPrimaryRotation = common::Random<XM_2PI>(rRandomEngine);
 
-	// Fire-and-forget effects: Primary light
-	if (rType.iPrimaryLightControllerTypeIndex != kiInvalidControllerType)
-	{
-		PointLightsPostRender::AddControlled(rFrame, coordinate, currentTime, rType.iPrimaryLightControllerTypeIndex, rSpawnInformation.vecPosition, fPrimaryRotation);
-	}
-
 	// Fire-and-forget effects: Primary puff
 	if (rType.iPrimaryPuffControllerTypeIndex != kiInvalidControllerType)
 	{
@@ -84,13 +77,6 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 	{
 		XMVECTOR vecSecondaryOffset = XMVector3RotateSafe(XMVectorSet(rType.fSecondaryPositionMinimum + std::pow(rSpawnInformation.fSizePercent, 1.5f) * common::Random<1.0f>(rRandomEngine) * rType.fSecondaryPositionJitter, 0.0f, 0.0f, 0.0f), XMQuaternionRotationRollPitchYaw(0.0f, 0.0f, common::Random<XM_2PI>(rRandomEngine)));
 		XMVECTOR vecSecondaryPosition = XMVectorAdd(vecSecondaryOffset, rSpawnInformation.vecPosition);
-
-		float fSecondaryRotation = common::Random<XM_2PI>(rRandomEngine);
-
-		if (rType.iSecondaryLightControllerTypeIndex != kiInvalidControllerType)
-		{
-			PointLightsPostRender::AddControlled(rFrame, coordinate, currentTime + common::FloatSecondsToNanoseconds(durationDelay), rType.iSecondaryLightControllerTypeIndex, vecSecondaryPosition, fSecondaryRotation);
-		}
 
 		if (rType.iSecondaryPuffControllerTypeIndex != kiInvalidControllerType)
 		{

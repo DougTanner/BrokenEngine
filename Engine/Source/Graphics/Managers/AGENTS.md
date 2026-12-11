@@ -209,11 +209,14 @@ buffers are indexed by CRC.
   `CreateDynamicBuffer`, or for a model pipeline to `CreateModelPipelines`, as
   the buffer's starting element count. The `DebugRender` buffers take theirs
   from `PipelineManager.cpp` `CreateDebugRenderPipelines`; a grow warning names
-  `DebugRender`, whose own file holds no count. `CreateModelPipelines` creates
-  its pipeline pair's buffer; every other `DynamicPipelines` helper creates no
-  buffer, so its creator creates it before registering the pipeline. A buffer
-  that must grow doubles its own size until it fits, and each grow logs a
-  warning naming that constant and calls `DEBUG_BREAK()`.
+  `DebugRender`, whose own file holds no count. `CreateModelPipelines` and
+  `CreateFlipbookParticlePipelines` create their pipeline pairs' buffers
+  (`CreateFlipbookParticlePipelines` sizes its shared buffer to
+  `ParticleManager::kiMaxFlipbookParticles` to match the CPU pool); every other
+  `DynamicPipelines` helper creates no buffer, so its creator creates it before
+  registering the pipeline. A buffer that must grow doubles its own size until
+  it fits, and each grow logs a warning naming that constant and calls
+  `DEBUG_BREAK()`.
 - Skinning bump-allocates mesh data and joint matrices per frame with
   per-command-buffer offset tracking, auto-grows by doubling, and propagates
   descriptor updates to model pipelines. Joint matrices use a compact 3-row
@@ -396,21 +399,29 @@ stable shader map.
 ### ParticleManager
 
 Stages CPU particle spawns for fixed-capacity GPU compute allocation and
-simulation. Worker spawns first cull by the camera cell's visible area and
+simulation (Long and Square) and manages the Flipbook pool on the CPU. Worker
+spawns for Long and Square first cull by the camera cell's visible area and
 intensity, so callers pass camera-cell positions, then append under the spawn
 mutex during joined frame-tick work. `RenderGlobal` runs after the worker join,
-copies staged spawns into the current framebuffer's mapped storage, and clears
-CPU staging; when `GameBase::Render` skips `RenderGlobal` for a deferred
-swapchain or a world-hidden frame it clears staging with `DiscardStagedSpawns`
-instead, so ticks keep spawning without accumulating past the staging limit.
-Bindless texture-index assignment mutates descriptor bookkeeping while spawning;
-its safety relies on this tick/render phase exclusion. Keep that exclusion if
-spawn or descriptor work moves between phases. `SpawnFlipbook` stages into the
-separate flipbook pool under the same mutex without touching Set 0 bindless
-bookkeeping because flipbook rendering samples a fixed Set 1 `sampler2DArray`
-catalog. The pool follows the camera's cell through `RetainedAreaBasis`: a
-camera cell change of any distance shifts every allocated particle by the
-whole-cell offset in the update pass.
+copies staged Long and Square spawns into the current framebuffer's mapped
+storage, and clears CPU staging; when `GameBase::Render` skips `RenderGlobal`
+for a deferred swapchain or a world-hidden frame it clears staging with
+`DiscardStagedSpawns` instead, so ticks keep spawning without accumulating past
+the staging limit. Bindless texture-index assignment mutates descriptor
+bookkeeping while spawning; its safety relies on this tick/render phase
+exclusion. Keep that exclusion if spawn or descriptor work moves between phases.
+`SpawnFlipbook` expects positions in the spawn-time camera cell (as
+`ExplosionsSpawn.cpp` passes) and stages into a separate flipbook array with
+`mBasisCoordinate` under the same mutex without touching Set 0 bindless
+bookkeeping because flipbooks sample a fixed Set 1 `sampler2DArray` catalog. The
+GPU Long and Square pools and the CPU Flipbook pool all follow the camera's cell
+through `RetainedAreaBasis`: Long and Square shift in the GPU update pass, while
+`RenderGlobal` rebases staged flipbooks into the current camera cell, preserves
+relative draw order for overlapping premultiplied-alpha quads (see
+`RenderGlobal` for compaction), uploads active flipbooks to the per-framebuffer
+dynamic storage buffer, and writes both flipbook indirect draw counts every
+world frame — writing zero for the lighting-deposit pipeline when
+`bDepositLighting` in `RenderGlobal` is false.
 
 ### ImGuiManager
 
