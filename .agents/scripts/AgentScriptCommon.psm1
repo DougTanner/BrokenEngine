@@ -359,14 +359,12 @@ function Invoke-AgentBootstrapLock([string] $PrimaryCheckout, [scriptblock] $Act
 	}
 }
 
-# The record every successful /compile Client or Server build of Target and Configuration writes, selective builds
-# included: the format marker, the GameDataDirectory it passed to MSBuild, and, for a Shared build only, that
-# directory's listing. It sits under the gitignored per-worktree game Output.
+# The Shared data record sits under the gitignored per-worktree game Output.
 function Get-AgentSharedDataRecordPath([string] $Root, [string] $Project, [string] $Target, [string] $Configuration) {
 	return Join-Path $Root "Projects\$Project\Platforms\VisualStudio2026\Output\SharedDataRecord.$Target.$Configuration.txt"
 }
 
-# A record written before the marker existed starts with a listing line instead, so it reads as missing.
+# A record written before the format marker existed starts with a listing line instead, so it reads as missing.
 $SharedDataRecordFormat = 'broken-engine-shared-data-record/v2'
 
 function Write-AgentSharedDataRecord([string] $Path, [string] $GameDataDirectory, [string[]] $Listing) {
