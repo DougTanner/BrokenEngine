@@ -2,21 +2,19 @@
 # fresh shell: identities, data mode, directories, and tool paths are re-derived per call, and no
 # state persists between calls.
 #
-# Stdout contract: each WorktreeCli build writes one newline-terminated
-# `broken-engine-build-result/v1` object, and those objects are the only thing on stdout - one per
-# build run, two for ClientServer with Client first, or only the Client one when a post-build
-# failure, which names the build target it failed, stops the call before the Server envelope.
-# This script captures each one only to read it and forwards it unchanged as soon as its build exits, never rewriting or
+# Stdout contract: each call builds one target, whose WorktreeCli build writes one newline-terminated
+# `broken-engine-build-result/v1` object, and that object is the only thing on stdout.
+# This script captures it only to read it and forwards it unchanged as soon as its build exits, never rewriting or
 # impersonating one; a linked worktree's Local game build first runs a DataPacker Release build
-# whose envelope goes to stderr, or to stdout in place of the game builds' when it fails. When no
+# whose envelope goes to stderr, or to stdout in place of the game build's when it fails. When no
 # build runs, stdout carries exactly one
 # `broken-engine-compile-invoke-result/v1` object instead; the schema name, not the exit code, is
 # what distinguishes the two.
-# Exit codes: once a build ran, the first nonzero WorktreeCli build code, else 1 after a post-build
+# Exit codes: once a build ran, its nonzero WorktreeCli build code, else 1 after a post-build
 # failure, else 0; 2 for a structured pre-invocation block, 1 for an internal error.
 [CmdletBinding()]
 param(
-	[Parameter(Mandatory)][ValidateSet('ThirdParty', 'DataPacker', 'Client', 'Server', 'ClientServer', 'ModelViewer', 'ServerMonitor', 'WorktreeCli', 'AgentHarness')][string] $Target,
+	[Parameter(Mandatory)][ValidateSet('ThirdParty', 'DataPacker', 'Client', 'Server', 'ModelViewer', 'ServerMonitor', 'WorktreeCli', 'AgentHarness')][string] $Target,
 	[ValidateSet('Debug', 'Profile', 'Release')][string] $Configuration,
 	[string[]] $Files,
 	[switch] $AllowGaeaExport,
@@ -48,9 +46,7 @@ foreach ($parameterName in @('Target', 'Configuration')) {
 	Set-Variable -Name $parameterName -Value @($declared | Where-Object { $_ -eq $boundValue })[0]
 }
 
-$script:GameTargets = @('Client', 'Server', 'ClientServer', 'ModelViewer')
-# ClientServer builds a game's Client then Server on one resolved context, so both carry one data mode.
-$script:BuildTargets = if ($Target -ceq 'ClientServer') { @('Client', 'Server') } else { @($Target) }
+$script:GameTargets = @('Client', 'Server', 'ModelViewer')
 $script:ReleaseOnlyTargets = @('DataPacker', 'WorktreeCli', 'AgentHarness', 'ServerMonitor')
 $script:AgentToolsTargets = @('WorktreeCli', 'AgentHarness')
 $script:GaeaGuardVariable = 'BT_DATAPACKER_FORBID_GAEA_EXPORT'
@@ -74,9 +70,7 @@ $script:BlockedCode = $null
 # Set the moment a WorktreeCli envelope is forwarded to stdout: after that, this script itself may
 # write no stdout object, so every later failure is stderr plus an exit code.
 $script:BuildStreamed = $false
-# The build target in progress, which a post-build failure names; each game build loop sets it.
-$script:ActiveBuildTarget = $Target
-# The first nonzero build exit code, kept when a later build of the same call succeeds.
+# The forwarded build's exit code.
 $script:BuildExitCode = 0
 $script:Summary = [Collections.Generic.List[string]]::new()
 # The running pwsh image is the interpreter for every child script invocation.
@@ -213,7 +207,7 @@ function Invoke-WorktreeCliBuild([string] $TargetPath, [string[]] $DataPropertie
 	$build = Start-CompileChild $script:WorktreeCliPath $arguments.ToArray() -Utf8Bytes
 	$script:BuildStreamed = $true
 	Write-BuildEnvelope $build.Bytes
-	if ($script:BuildExitCode -eq 0) { $script:BuildExitCode = $build.ExitCode }
+	$script:BuildExitCode = $build.ExitCode
 	return $build
 }
 
@@ -292,11 +286,10 @@ try {
 			@{ Set = [bool]$AllowGaeaExport; Name = '-AllowGaeaExport' },
 			@{ Set = [bool]$ForbidExpensiveExport; Name = '-ForbidExpensiveExport' },
 			@{ Set = -not [string]::IsNullOrWhiteSpace($Project); Name = '-Project' })) {
-			if ($pair.Set) { Stop-CompileInvoke 'parameter.game-only' "$($pair.Name) applies to Client, Server, ClientServer or ModelViewer builds only." }
+			if ($pair.Set) { Stop-CompileInvoke 'parameter.game-only' "$($pair.Name) applies to Client, Server or ModelViewer builds only." }
 		}
 	}
 	if ($null -ne $Files) {
-		if ($Target -ceq 'ClientServer') { Stop-CompileInvoke 'parameter.files-invalid' '-Files selects one project; ClientServer builds the full Client and Server pair only.' }
 		# Elements split on ',' so the single-argument -File form carries a whole list.
 		$script:SelectedFiles = @($Files | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_.Length -gt 0 })
 		if ($script:SelectedFiles.Count -eq 0) { Stop-CompileInvoke 'parameter.files-invalid' '-Files was supplied without any source path.' }
@@ -323,7 +316,7 @@ try {
 	$script:ThirdPartyCandidateDirectory = "$($script:Root)\Temp\ThirdPartyCandidate"
 	# Resolve-CompileContext.ps1 emits the ThirdParty row only when this linked worktree's consumers
 	# link the session candidate.
-	if ($Target -cin @('Client', 'Server', 'ClientServer', 'ModelViewer', 'DataPacker') -and @($context.recommendedTargets | Where-Object { $_.project -ceq 'ThirdParty' }).Count -gt 0) {
+	if ($Target -cin @('Client', 'Server', 'ModelViewer', 'DataPacker') -and @($context.recommendedTargets | Where-Object { $_.project -ceq 'ThirdParty' }).Count -gt 0) {
 		# An environment variable, not a /p: switch, so the -LocalDataPacker build, which passes no
 		# data properties, inherits and links the same candidate.
 		[Environment]::SetEnvironmentVariable('ThirdPartyLibraryDirectory', $script:ThirdPartyCandidateDirectory)
@@ -363,13 +356,10 @@ try {
 		}
 	}
 
-	$targetPaths = @{}
-	foreach ($buildTarget in $script:BuildTargets) {
-		$relativeTarget = if ($script:SelectedFiles.Count -gt 0) { $script:SelectiveTargetFiles[$buildTarget] } else { $script:TargetFiles[$buildTarget] }
-		$targetPaths[$buildTarget] = Get-AgentCanonicalPath (Join-Path $script:Root $relativeTarget)
-		if (-not (Test-Path -LiteralPath $targetPaths[$buildTarget] -PathType Leaf)) {
-			Stop-CompileInvoke 'target.missing' "Build target does not exist: '$($targetPaths[$buildTarget])'."
-		}
+	$relativeTarget = if ($script:SelectedFiles.Count -gt 0) { $script:SelectiveTargetFiles[$Target] } else { $script:TargetFiles[$Target] }
+	$targetPath = Get-AgentCanonicalPath (Join-Path $script:Root $relativeTarget)
+	if (-not (Test-Path -LiteralPath $targetPath -PathType Leaf)) {
+		Stop-CompileInvoke 'target.missing' "Build target does not exist: '$targetPath'."
 	}
 	$resolvedFiles = [Collections.Generic.List[string]]::new()
 	foreach ($file in $script:SelectedFiles) {
@@ -395,8 +385,8 @@ try {
 	}
 
 	if (-not $isGameTarget) {
-		$script:Summary.Add("Target $Target ($($script:ResolvedConfiguration)) at $($targetPaths[$Target]); no runtime data mode applies.")
-		Complete-CompileBuild (Invoke-WorktreeCliBuild $targetPaths[$Target] @()).ExitCode
+		$script:Summary.Add("Target $Target ($($script:ResolvedConfiguration)) at $targetPath; no runtime data mode applies.")
+		Complete-CompileBuild (Invoke-WorktreeCliBuild $targetPath @()).ExitCode
 	}
 
 	# Game target: the data mode is already resolved, so this runs the mode's directories.
@@ -438,43 +428,40 @@ try {
 		$sharedDataCheck = Test-SharedDataUnchanged $writesRecord
 		if (-not $sharedDataCheck.Unchanged) { Stop-SharedDataOverlap 'No build ran.' }
 		[string[]] $sharedDataListing = @($sharedDataCheck.Listing)
-		foreach ($buildTarget in $script:BuildTargets) {
-			$script:ActiveBuildTarget = $buildTarget
-			$build = Invoke-WorktreeCliBuild $targetPaths[$buildTarget] $dataProperties
-			$envelope = $build.Stdout | ConvertFrom-Json
-			if ($null -ne $envelope -and $envelope.msbuild.exitCode -eq 0) {
-				$recordPath = Get-AgentSharedDataRecordPath $script:Root $gameProject $buildTarget $script:ResolvedConfiguration
-				$unchanged = $false
-				try { $unchanged = (Test-SharedDataUnchanged $false).Unchanged }
-				catch {
-					[void](Remove-SharedDataRecord $recordPath)
-					throw
-				}
-				if (-not $unchanged) {
-					$removed = if (Remove-SharedDataRecord $recordPath) { ", so its Shared data record '$recordPath' was removed" } else { '' }
-					Stop-SharedDataOverlap "The $buildTarget build may have compiled the newly published data$removed."
-				}
+		$build = Invoke-WorktreeCliBuild $targetPath $dataProperties
+		$envelope = $build.Stdout | ConvertFrom-Json
+		if ($null -ne $envelope -and $envelope.msbuild.exitCode -eq 0) {
+			$recordPath = Get-AgentSharedDataRecordPath $script:Root $gameProject $Target $script:ResolvedConfiguration
+			$unchanged = $false
+			try { $unchanged = (Test-SharedDataUnchanged $false).Unchanged }
+			catch {
+				[void](Remove-SharedDataRecord $recordPath)
+				throw
 			}
-			if ($build.ExitCode -eq 0 -and $writesRecord) {
-				Write-AgentSharedDataRecord $script:Root $gameProject $buildTarget $script:ResolvedConfiguration $gameDataDirectory $sharedDataListing
-				if ($script:IsLinkedWorktree) {
-					# Visual Studio launches without --data-directory, so the executables read the Data beside
-					# them; a real directory an earlier Local build left there would be stale. DataPacker
-					# recognizes this link and replaces it for a Local build.
-					$dataOutput = Join-Path $script:Root $script:DataOutputSuffix
-					$dataItem = Get-Item -LiteralPath $dataOutput -Force -ErrorAction SilentlyContinue
-					if ($null -ne $dataItem -and ($dataItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) {
-						Remove-Item -LiteralPath $dataOutput -Recurse -Force
-						$dataItem = $null
-					}
-					if ($null -eq $dataItem) { New-Item -ItemType SymbolicLink -Path $dataOutput -Target $gameDataDirectory | Out-Null }
+			if (-not $unchanged) {
+				$removed = if (Remove-SharedDataRecord $recordPath) { ", so its Shared data record '$recordPath' was removed" } else { '' }
+				Stop-SharedDataOverlap "The $Target build may have compiled the newly published data$removed."
+			}
+		}
+		if ($build.ExitCode -eq 0 -and $writesRecord) {
+			Write-AgentSharedDataRecord $script:Root $gameProject $Target $script:ResolvedConfiguration $gameDataDirectory $sharedDataListing
+			if ($script:IsLinkedWorktree) {
+				# Visual Studio launches without --data-directory, so the executables read the Data beside
+				# them; a real directory an earlier Local build left there would be stale. DataPacker
+				# recognizes this link and replaces it for a Local build.
+				$dataOutput = Join-Path $script:Root $script:DataOutputSuffix
+				$dataItem = Get-Item -LiteralPath $dataOutput -Force -ErrorAction SilentlyContinue
+				if ($null -ne $dataItem -and ($dataItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) {
+					Remove-Item -LiteralPath $dataOutput -Recurse -Force
+					$dataItem = $null
 				}
+				if ($null -eq $dataItem) { New-Item -ItemType SymbolicLink -Path $dataOutput -Target $gameDataDirectory | Out-Null }
 			}
 		}
 		Complete-CompileBuild $script:BuildExitCode
 	}
 
-	# Local generation: materialize once, then run each build target's RunDataPacker=true build under
+	# Local generation: materialize, then run the build target's RunDataPacker=true build under
 	# the Gaea guard unless -AllowGaeaExport is passed, and under the expensive-export guard when
 	# -ForbidExpensiveExport is passed.
 	# Session worktrees are created with the two large Engine/Data art subtrees skipped by sparse
@@ -546,13 +533,10 @@ try {
 			[Environment]::SetEnvironmentVariable($script:ExpensiveExportGuardVariable, '1')
 			$script:Summary.Add("Expensive-export guard applied: $($script:ExpensiveExportGuardVariable)=1 for the generation build.")
 		}
-		foreach ($buildTarget in $script:BuildTargets) {
-			$script:ActiveBuildTarget = $buildTarget
-			$buildExitCode = (Invoke-WorktreeCliBuild $targetPaths[$buildTarget] $dataProperties).ExitCode
-			# Local output needs no listing: the comparison skips data directories under the worktree root.
-			if ($buildExitCode -eq 0 -and $script:SelectedFiles.Count -eq 0 -and $Target -cne 'ModelViewer') {
-				Write-AgentSharedDataRecord $script:Root $gameProject $buildTarget $script:ResolvedConfiguration $gameDataDirectory @()
-			}
+		$buildExitCode = (Invoke-WorktreeCliBuild $targetPath $dataProperties).ExitCode
+		# Local output needs no listing: the comparison skips data directories under the worktree root.
+		if ($buildExitCode -eq 0 -and $script:SelectedFiles.Count -eq 0 -and $Target -cne 'ModelViewer') {
+			Write-AgentSharedDataRecord $script:Root $gameProject $Target $script:ResolvedConfiguration $gameDataDirectory @()
 		}
 	}
 	finally {
@@ -580,8 +564,8 @@ catch {
 	$code = if ($null -ne $script:BlockedCode) { $script:BlockedCode } else { 'internal.error' }
 	if ($script:BuildStreamed) {
 		# The build envelope already owns stdout, so this failure is stderr
-		# only: the first nonzero build code, otherwise the internal-error code.
-		Write-CompileDiagnostic "post-build failure $($script:ActiveBuildTarget) $code - $($_.Exception.Message)"
+		# only: the build's nonzero code, otherwise the internal-error code.
+		Write-CompileDiagnostic "post-build failure $Target $code - $($_.Exception.Message)"
 		if ($script:BuildExitCode -ne 0) { exit $script:BuildExitCode }
 		exit 1
 	}

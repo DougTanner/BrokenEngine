@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "prepare-change card-update handoffs describe changed card content inline instead of citing the snapshot selector",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/95cff309-b325-436b-8bce-e0ac49c106e8",
+  "evidence": "/prepare-change Plan-review write-in handoffs (two) — Evidence rows described the new AC-6 command and expected result inline; bounding: mark each Evidence section changed or unchanged and cite ## Execution card AC-6"
+}

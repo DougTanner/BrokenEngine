@@ -14,7 +14,7 @@ param(
 	[string] $Baseline,
 	[string] $PrimaryCheckout,
 	[string] $Project,
-	[ValidateSet('ThirdParty', 'DataPacker', 'Client', 'Server', 'ClientServer', 'ModelViewer', 'ServerMonitor', 'WorktreeCli', 'AgentHarness')][string] $Target
+	[ValidateSet('ThirdParty', 'DataPacker', 'Client', 'Server', 'ModelViewer', 'ServerMonitor', 'WorktreeCli', 'AgentHarness')][string] $Target
 )
 
 $ErrorActionPreference = 'Stop'
@@ -362,7 +362,7 @@ try {
 	$script:Result.changedPaths = @(@($changed) | Select-Object -First $script:MaximumReportedPaths)
 	$recommendedTargets = @(Get-ContextRecommendedTargets @($changed) $script:Result.project $script:Result.isLinkedWorktree $root)
 
-	$needsDataMode = [string]::IsNullOrWhiteSpace($Target) -or $Target -in @('Client', 'Server', 'ClientServer', 'ModelViewer')
+	$needsDataMode = [string]::IsNullOrWhiteSpace($Target) -or $Target -in @('Client', 'Server', 'ModelViewer')
 	if ($needsDataMode -and $null -ne $script:Result.project) {
 		# The stamp vouches for the Shared data only as exported from its own commit and only while its
 		# publish identity is the current one, so Shared needs both and this worktree's data inputs to equal

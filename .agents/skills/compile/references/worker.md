@@ -70,10 +70,9 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Resolve-Com
      in any configuration; otherwise build it in the row's configuration. With
      `<project>` the step 2 `project`, a `<project>` row is `-Target Client`, a
      `<project>Server` row is `-Target Server`, and a `ModelViewer` row is
-     `-Target ModelViewer`; the `<project>` and `<project>Server` rows left to
-     build in one configuration form one pair per step 7. A `DataPacker` row is
-     `-Target DataPacker` and a `ServerMonitor` row is `-Target ServerMonitor`,
-     both without `-Configuration`. Build ModelViewer once, with its fixed
+     `-Target ModelViewer`. A `DataPacker` row is `-Target DataPacker` and a
+     `ServerMonitor` row is `-Target ServerMonitor`, both without
+     `-Configuration`. Build ModelViewer once, with its fixed
      BrokenEngineSandbox data owner, separately from any multi-game loop. A
      `ThirdParty` row follows the ThirdParty bullet below.
    - Game selection: when the caller named a game, pass `-Project <Name>` to
@@ -95,9 +94,9 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Resolve-Com
      envelopes.
    - If the session's approved plan or acceptance table includes an
      agent-harness scenario, build both client and server in the same request,
-     paired per step 7, in each configuration a harness run launches (the
-     configurations the request names for a game Client or Server target),
-     regardless of changed-file affinity — a harness run launches its
+     in each configuration a harness run launches (the configurations the
+     request names for a game Client or Server target), regardless of
+     changed-file affinity — a harness run launches its
      executables in one configuration
      ([`/agent-harness`](../../agent-harness/SKILL.md) `## Inputs`) and
      hard-stops when one it needs is missing.
@@ -156,11 +155,6 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Resolve-Com
 
    - Each call is independently valid in a fresh shell because it re-derives
      identities, data mode, directories, and tool paths itself.
-   - Build a game's full Client and Server pair in one configuration as one
-     `-Target ClientServer` call, never two calls, so both builds share one
-     data mode. A `-Prefast` or `-ClangTidy` pair stays two calls, because
-     analysis output is never run, so a mode split there is harmless, and one
-     call would run two forced rebuilds under one host timeout.
 
 ```powershell
 # ThirdParty: as step 3 fixes; a linked worktree builds the session candidate.
@@ -169,8 +163,9 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
 # DataPacker: Release only, and Release is the default.
 pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target DataPacker
 
-# Game client, then server, in one call; add -Project <Name> per step 3. Substitute Profile/Release only when requested.
-pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target ClientServer -Configuration Debug
+# Game client, then server; add -Project <Name> per step 3. Substitute Profile/Release only when requested.
+pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Client -Configuration Debug
+pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Server -Configuration Debug
 
 # ModelViewer: Debug or Release, always using BrokenEngineSandbox data.
 pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target ModelViewer -Configuration Debug
@@ -183,16 +178,14 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
    Parameters:
 
    - `-Target` — `ThirdParty`, `DataPacker`, `Client`, `Server`,
-     `ClientServer`, `ModelViewer`, `WorktreeCli`, `AgentHarness`, or
-     `ServerMonitor`.
+     `ModelViewer`, `WorktreeCli`, `AgentHarness`, or `ServerMonitor`.
    - `-Configuration` — `Debug`, `Profile`, or `Release`; required for
-     ThirdParty, Client, Server, ClientServer, and ModelViewer (Debug/Release
-     only). Omit it for the Release-only targets [`../SKILL.md`](../SKILL.md)
-     `## Inputs` names; an explicit non-Release value on those targets is a
-     typed block.
+     ThirdParty, Client, Server, and ModelViewer (Debug/Release only). Omit it
+     for the Release-only targets [`../SKILL.md`](../SKILL.md) `## Inputs`
+     names; an explicit non-Release value on those targets is a typed block.
    - `-Files` — selective compile, Client/Server/ModelViewer only; see step 8.
    - `-AllowGaeaExport`, `-ForbidExpensiveExport` —
-     Client/Server/ClientServer/ModelViewer only;
+     Client/Server/ModelViewer only;
      [runtime-data-mode.md](runtime-data-mode.md) `## Local generation` owns
      when each applies.
    - `-Project` — the game project per step 3; ModelViewer permits only
@@ -214,8 +207,6 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
 ```
 
    - Each path is repo-relative or absolute.
-   - A selective Client and Server pair stays two calls, one `-Target Client`
-     and one `-Target Server`; `-Files` never combines with `ClientServer`.
    - Only `.cpp` inputs already present in the target project are valid.
    - After a header edit, list the affected project-member `.cpp` files.
    - Add new files to the vcxproj/filters before compiling.
@@ -251,7 +242,7 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
      call's fenced blocks after the script returns:
 
 ```powershell
-pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 <arguments> | Tee-Object -Variable buildOutput; Add-Content -LiteralPath '<path>' -Value (@($buildOutput) | ForEach-Object { '', '```json', "$_", '```' })
+pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 <arguments> | Tee-Object -Variable buildOutput; $exitCode = $LASTEXITCODE; Add-Content -LiteralPath '<path>' -Value (@($buildOutput) | ForEach-Object { '', '```json', "$_", '```' }); exit $exitCode
 ```
 
    - Each stdout line, whichever schema it carries
@@ -279,26 +270,24 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
    - When a blocking call is unavailable, poll the same invocation to completion
      in-turn.
 
-10. Read the outcome from the schema name on stdout, never from the exit code
-    alone. Done when each invocation is classified as a build result or a
-    block.
+10. Take each call's verdict from its exit code, `0` success and any other
+    value failure, and its cause from its one stdout object, classified by
+    schema name, and any `post-build failure` stderr line, as the bullets
+    below state. Done when each invocation has its verdict and cause.
 
     - `broken-engine-build-result/v1` — WorktreeCli ran and its envelope is
       passed through byte-verbatim. When the DataPacker Release build a Local
       generation build runs first
       ([`runtime-data-mode.md`](runtime-data-mode.md) `## Local generation`)
       fails, the envelope's `target` names the DataPacker solution: report it
-      as each requested build's failing-build row citing that envelope, and
+      as the requested build's failing-build row citing that envelope, and
       record it as not reached in the [`../SKILL.md`](../SKILL.md) `## Handoff`
       row for a game build, ModelViewer included, that names the game and the
       envelope's switch values. Its fields:
       - `status` (`success`/`fail`), `failureKind` (`none`/`tool`/`msbuild`),
         and `exitCode` — the build's exit code keeps its existing meaning
         (MSBuild's exit code once launched; `1` for tool failures including a
-        retained-log failure after a successful build). The call exits with
-        the first nonzero build code, else `1` after a `post-build failure`
-        stderr line, else `0`; each envelope's own `exitCode`, not the process
-        exit code, belongs to its build.
+        retained-log failure after a successful build).
       - `target`/`worktreeRoot` normalized identities, `arguments`,
         `selectedFiles`, and `invalidatedObjects` — the object paths
         invalidated for a `-Files` selection before MSBuild ran, empty without
@@ -323,18 +312,10 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
       is an internal error. Report the exact `code` and `message` and stop —
       inside step 3's several-games loop, stop only that game's invocations;
       never present it as a build result.
-    - A `-Target ClientServer` call prints one
-      `broken-engine-build-result/v1` per build it ran, Client first, one per
-      line, or one `broken-engine-compile-invoke-result/v1` when neither ran.
-      Classify each build-result envelope as its own Client or Server build,
-      named by its `target`, except a failed DataPacker Release build's
-      envelope, reported per the DataPacker sentence above.
-    - A `post-build failure <target> <code> - <message>` stderr line fails the
-      named build target, even when its envelope reports `status: success`,
-      and each pair target left without an envelope: report each as a
-      failing-build row carrying that target's own envelope fields unchanged,
-      or none for a target without an envelope, plus the call's exit code and
-      that stderr line.
+    - A `post-build failure` stderr line is the failure's cause even when the
+      envelope reports `status: success`: report it as the failing-build row
+      carrying that envelope's fields unchanged, the call's exit code, and that
+      line.
 
     - Both envelopes are guaranteed only from successful parameter binding
       onward.
