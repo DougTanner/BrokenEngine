@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "Claimed-Plan preparation returns Candidate zero as a snapshot selector instead of inline rows",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/0f7008fb-eee9-45e2-828d-0fc52567d187",
+  "evidence": "Step-4 planner handoff gave Candidate zero only as a snapshot ## Candidate zero selector; main had to read snapshot lines 157-197 to build the /plan-alternatives candidate-zero brief line and score it; bounding: return the Mechanism through Pays off when rows inline in the handoff"
+}

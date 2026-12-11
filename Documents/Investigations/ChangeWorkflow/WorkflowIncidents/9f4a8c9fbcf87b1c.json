@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "Fork-point repair advance leaves pre-edit acceptance baselines stale without rerunning them",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/0f7008fb-eee9-45e2-828d-0fc52567d187",
+  "evidence": "Repair row advanced the baseline 7bcf5b514 to 7efd9aa31 after AC-1..AC-4 pre-edit runs; the advance changed Water.vert, so the first post-change AC-4 zero-argument DataPacker run logged Exported: 1 and materialized the Sandbox Output/Data link into a 2.9 GB directory; cost: a warm-cache AC-4 rerun and manual attribution of the miss"
+}
