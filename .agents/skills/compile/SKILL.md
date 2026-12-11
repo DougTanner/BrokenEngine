@@ -112,7 +112,7 @@ the execution and result discipline in
   executed, the de-duplicated warning count, and the `clang-diagnostic-error`
   parse-error count with the first unparsable file.
 - `Evidence` — one row for this dispatch's envelope file as path plus `##`
-  selector; that file holds each build's envelope block and its `retainedLog`.
+  selector.
 - `Residuals` — one row per failed or skipped required build, counting
   `complete: false` as a failure; `none` when absent.
 

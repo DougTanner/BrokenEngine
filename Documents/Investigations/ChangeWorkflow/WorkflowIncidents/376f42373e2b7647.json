@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/implement-plan",
+  "symptom": "Implementer handoff restates planned wording per changed region instead of citing snapshot items",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/78733314-cf84-43b7-9c8b-675e16a43331",
+  "evidence": "implement-plan slice S-1 handoff, chars unmeasured; repeated M-1 edit and AC-1; bounding: cite snapshot ## Mechanism M-1 and ## Acceptance criteria AC-1, keep only changed region and audit verdict inline"
+}

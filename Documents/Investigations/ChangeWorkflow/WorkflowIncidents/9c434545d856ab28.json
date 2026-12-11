@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/coherence-review",
+  "symptom": "combined-mode brief assembly pulls carried skills Inputs with a fixed-tail read that includes Handoff text",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/78733314-cf84-43b7-9c8b-675e16a43331",
+  "evidence": "Grep ^## Inputs with -A 25 over external-skill-creator and progressive-disclosure-review SKILL.md, 5097 chars; bounding: stop at the end of each ## Inputs section"
+}
