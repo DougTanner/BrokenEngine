@@ -71,8 +71,7 @@ this skill — purpose, triggers, brief fields, and the handoff form — is
     knowledge, or an independent role. Done when each of those items appears in
     the handoff.
 13. Re-run any focused check whose inputs the audit changed. Evidence whose
-    inputs are unchanged may be reused. Done when those checks pass and each
-    is a shared `Decisive checks` row.
+    inputs are unchanged may be reused. Done when those checks pass.
 
 ## Rules
 

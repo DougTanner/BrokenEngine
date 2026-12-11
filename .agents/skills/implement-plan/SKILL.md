@@ -65,7 +65,14 @@ handoff past the shared character cap, only the per-file attribution — which
 selected project-member `.cpp` belongs to which target, and which targets
 consume a changed header — moves with the overflow below. Each shared
 `Residuals` row names a contradiction, incomplete item, or blocker with
-evidence, using `none` when absent.
+evidence, using `none` when absent. Shared `Decisive checks` rows carry
+recorded build, static-check, or test command output, one verdict row per
+brief `Acceptance` item when no plan or card is cited, and one
+`same-context audit: <n> risks checked, <m> open` row, never a row per other
+focused read, search, or trace, even one run as a shell command; a successful
+command row carries its verdict and decisive count or value, not matched lines
+or symbols. Each open risk also appears as a `Residuals` or
+`Reviewer focus areas` row.
 
 In each shared `Changed files` row, give as its region the changed functions,
 types, or sections (or `whole file` for a file the slice adds or deletes), and
