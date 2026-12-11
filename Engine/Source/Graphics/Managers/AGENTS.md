@@ -407,9 +407,14 @@ copies staged Long and Square spawns into the current framebuffer's mapped
 storage, and clears CPU staging; when `GameBase::Render` skips `RenderGlobal`
 for a deferred swapchain or a world-hidden frame it clears staging with
 `DiscardStagedSpawns` instead, so ticks keep spawning without accumulating past
-the staging limit. Bindless texture-index assignment mutates descriptor
-bookkeeping while spawning; its safety relies on this tick/render phase
-exclusion. Keep that exclusion if spawn or descriptor work moves between phases.
+the staging limit. A skip leaves `RenderGlobal`'s `RetainedAreaBasis`
+unadvanced, so Long and Square spawns staged after a skipped render during which
+the camera changed rendered cell appear offset by the camera's rendered-cell
+change since the last `RenderGlobal`; this rare, purely visual error is
+accepted, whereas `RenderGlobal` rebases staged flipbooks from their spawn-time
+cell. Bindless texture-index assignment mutates descriptor bookkeeping while
+spawning; its safety relies on this tick/render phase exclusion. Keep that
+exclusion if spawn or descriptor work moves between phases.
 `SpawnFlipbook` expects positions in the spawn-time camera cell (as
 `ExplosionsSpawn.cpp` passes) and stages into a separate flipbook array with
 `mBasisCoordinate` under the same mutex without touching Set 0 bindless
