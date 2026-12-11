@@ -3,5 +3,5 @@
   "symptom": "prepare-change card-update handoffs describe changed card content inline instead of citing the snapshot selector",
   "date": "2026-12-11",
   "sessionBranch": "claude/b6869fdf-75c3-4d85-a8d9-23107f8481b6",
-  "evidence": "Agent write accepted refinements into snapshot delivery, chars unmeasured; bounding: give new snapshot and affected sections in Changed files, cite ## Decision rows, keep only the added-sentence rationale inline"
+  "evidence": "Agent write accepted refinements into snapshot delivery, chars unmeasured; bounding: give new snapshot and affected sections in Changed files, cite ## Decision rows, keep only the added-sentence rationale inline; Alternatives-redraft handoff (4634 chars) repeated the 18-day dry-run match counts and disk total already in the snapshot ## Investigation results; bounding: keep the citation verdict inline and cite the snapshot section; Plan-review write-in handoff Evidence rows repeated report behavior, verification steps, and token budget already in the snapshot; bounding: return changed criterion and finding IDs with snapshot selectors"
 }

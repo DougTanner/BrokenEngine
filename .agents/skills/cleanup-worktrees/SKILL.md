@@ -6,9 +6,10 @@ description: >-
   its folder creation time passes the script's age cutoff, regardless of dirty
   or unlanded state, reporting any it retains; delete repository-root `Temp/`
   files and Codex CLI session logs under `~/.codex/sessions` whose last-write
-  time passes the script's age cutoffs. Use this skill manually each morning
-  before creating new sessions, once per primary checkout; it leaves younger
-  worktrees untouched and reports saved Codex refs without deleting them.
+  time passes the script's age cutoffs, and aged Antigravity CLI conversations.
+  Use this skill manually each morning before creating new sessions, once per
+  primary checkout; it leaves younger worktrees untouched and reports saved
+  Codex refs without deleting them.
 argument-hint: [preview]
 allowed-tools: [Read, Bash, PowerShell]
 disable-model-invocation: true
@@ -19,8 +20,8 @@ disable-model-invocation: true
 ## Purpose
 
 Clean eligible worktrees registered to the repository (except the primary
-checkout), repository-root `Temp/` items, and Codex session logs using
-`scripts/cleanup-worktrees.ps1`.
+checkout), repository-root `Temp/` items, Codex session logs, and Antigravity
+CLI history using `scripts/cleanup-worktrees.ps1`.
 
 ## When to use
 
@@ -67,8 +68,9 @@ Return the complete report emitted by `Write-Report` in
   `BLOCKED` report, return the complete report and stop instead of working
   around the block so the user can act on any recovery command it contains.
 - Do not recreate failed commands with broader Git or filesystem operations.
-- The script owns the eligibility cutoffs (`$cutoff`, `Remove-AgedFiles`) and
-  target path boundaries (`$tempRoot`, `$codexRoot`).
+- The script owns the eligibility cutoffs (`$cutoff`, `Remove-AgedFiles`, the
+  `--older-than` argument of its `agy conversations clean` call) and target
+  path boundaries (`$tempRoot`, `$codexRoot`).
 - The script deliberately refuses saved-ref deletion and global pruning, and
   never removes a worktree folder Git has not registered. It deliberately
   force-removes eligible worktrees and force-deletes their eligible session

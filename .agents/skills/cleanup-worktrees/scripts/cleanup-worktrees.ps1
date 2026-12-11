@@ -125,6 +125,7 @@ function Write-Report {
 		[Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[object]] $Retained,
 		[Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[string]] $TempRemoved,
 		[Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.List[object]] $CodexLogsRemoved,
+		[Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]] $AntigravityHistoryRemoved,
 		[Parameter(Mandatory = $true)][AllowEmptyCollection()][object[]] $SnapshotRefs,
 		[Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]] $Residuals,
 		[bool] $IsPrimaryCheckout = $true,
@@ -163,6 +164,11 @@ function Write-Report {
 	else {
 		foreach ($item in $codexLines) { Write-Output "- $item" }
 	}
+	Write-Output 'Antigravity history removed:'
+	if ($AntigravityHistoryRemoved.Count -eq 0) { Write-Output '- none' }
+	else {
+		foreach ($item in $AntigravityHistoryRemoved) { Write-Output "- $item" }
+	}
 	Write-Output 'Snapshot refs:'
 	if ($SnapshotRefs.Count -eq 0) { Write-Output '- none' }
 	else {
@@ -178,6 +184,7 @@ $tempRemoved = [Collections.Generic.List[string]]::new()
 $codexLogsRemoved = [Collections.Generic.List[object]]::new()
 $residuals = [Collections.Generic.List[string]]::new()
 $snapshotRefs = @()
+$antigravityHistoryRemoved = @()
 $repositoryRoot = ''
 $isPrimaryCheckout = $false
 $primaryBranch = '<unproven>'
@@ -283,16 +290,28 @@ try {
 		}
 	}
 
+	$agy = Get-Command agy -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+	if ($null -eq $agy) { $residuals.Add('agy was not found on PATH; Antigravity history skipped') }
+	else {
+		$agyArguments = @('conversations', 'clean', '--older-than', '30d', '--yes')
+		if ($Preview) { $agyArguments += '--dry-run' }
+		# The CLI prints one indented table row per conversation; keep only its
+		# non-indented summary lines.
+		$agyOutput = @(& $agy.Source @agyArguments 2>&1 | ForEach-Object { $_.ToString() } | Where-Object { $_ -match '^\S' })
+		if ($LASTEXITCODE -eq 0) { $antigravityHistoryRemoved = $agyOutput }
+		else { $residuals.Add("agy conversations clean failed with exit code ${LASTEXITCODE}: $($agyOutput -join '; ')") }
+	}
+
 	$unexpectedRetained = @($retained | Where-Object { -not $_.Expected })
 	if ($Preview) { $cleanupStatus = 'PREVIEW' }
 	elseif ($residuals.Count -ne 0 -or $unexpectedRetained.Count -ne 0) { $cleanupStatus = 'PARTIAL' }
 	else { $cleanupStatus = 'COMPLETED' }
 	if ($unexpectedRetained.Count -ne 0) { $residuals.Add("$($unexpectedRetained.Count) worktree(s) retained for safety; see Retained") }
-	Write-Report -Status $cleanupStatus -RepositoryRoot $repositoryRoot -PrimaryBranch $primaryBranch -PrimaryHead $primaryHead -Removed $removed -Retained $retained -TempRemoved $tempRemoved -CodexLogsRemoved $codexLogsRemoved -SnapshotRefs $snapshotRefs -Residuals $residuals.ToArray() -Preview:$Preview
+	Write-Report -Status $cleanupStatus -RepositoryRoot $repositoryRoot -PrimaryBranch $primaryBranch -PrimaryHead $primaryHead -Removed $removed -Retained $retained -TempRemoved $tempRemoved -CodexLogsRemoved $codexLogsRemoved -AntigravityHistoryRemoved $antigravityHistoryRemoved -SnapshotRefs $snapshotRefs -Residuals $residuals.ToArray() -Preview:$Preview
 	if ($cleanupStatus -eq 'PARTIAL') { exit 2 }
 }
 catch {
 	$residuals.Add($_.Exception.Message)
-	Write-Report -Status 'BLOCKED' -RepositoryRoot $(if ($repositoryRoot) { $repositoryRoot } else { '<unproven>' }) -PrimaryBranch $(if ($primaryBranch) { $primaryBranch } else { '<unproven>' }) -PrimaryHead $(if ($primaryHead) { $primaryHead } else { '<unproven>' }) -Removed $removed -Retained $retained -TempRemoved $tempRemoved -CodexLogsRemoved $codexLogsRemoved -SnapshotRefs $snapshotRefs -Residuals $residuals.ToArray() -IsPrimaryCheckout $isPrimaryCheckout -Preview:$Preview
+	Write-Report -Status 'BLOCKED' -RepositoryRoot $(if ($repositoryRoot) { $repositoryRoot } else { '<unproven>' }) -PrimaryBranch $(if ($primaryBranch) { $primaryBranch } else { '<unproven>' }) -PrimaryHead $(if ($primaryHead) { $primaryHead } else { '<unproven>' }) -Removed $removed -Retained $retained -TempRemoved $tempRemoved -CodexLogsRemoved $codexLogsRemoved -AntigravityHistoryRemoved $antigravityHistoryRemoved -SnapshotRefs $snapshotRefs -Residuals $residuals.ToArray() -IsPrimaryCheckout $isPrimaryCheckout -Preview:$Preview
 	exit 1
 }
