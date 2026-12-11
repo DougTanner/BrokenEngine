@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Invoke-Codex.ps1",
+  "symptom": "Bridge receipt findings section shows only the verdict line, not the handoff rows",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/ddf5955a-927e-4945-a074-f29097927039",
+  "evidence": "external-skill-creator validate run: receipt --- findings --- printed only \"Status: PASS\" and \"PASS\" while Temp/round1-skill-out.md held the full 22-line handoff with Decisive checks; main read the out file to confirm the mechanical-run rows; bounding: print the handoff body (or its Decisive checks rows) in the receipt findings section"
+}

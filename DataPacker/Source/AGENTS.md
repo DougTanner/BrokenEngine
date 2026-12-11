@@ -196,9 +196,10 @@ exact emitted chunk bytes. DataPacker also generates `DataTypes.h`, aggregate
 Before a run's first changing output write, after that writer's `EnsureLocal`,
 `RecordPublishIdentity` writes a fresh random token to `SharedDataPublish.txt`
 beside the output directory (`GetPublishIdentityPath` resolves the path);
-`BT_DATAPACKER_PUBLISH_IDENTITY`, when set, supplies the token instead. A run
-also writes one when the file is absent or empty, even when it changes no
-output; a run that finds no output to change leaves an existing nonempty
+`BT_DATAPACKER_PUBLISH_IDENTITY`, when set, supplies the token instead.
+`RecordPublishIdentity` publishes the token by a replace-if-exists rename, so a
+reader shares delete. A run also writes one when the file is absent, even when
+it changes no output; a run that finds no output to change leaves an existing
 identity untouched, while a recorded identity stays even when the output write
 after it fails. A failed identity read or write fails the run before any output
 write; when that writer's `EnsureLocal` has already materialized a linked

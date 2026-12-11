@@ -279,7 +279,7 @@ try {
 					$publishedIdentity = (Get-AgentSharedDataStamp $root $gameProject).CurrentPublishIdentity
 					[string[]] $dataInputChanges = @(Get-AgentDataInputChanges $root $stampCommit $gameProject)
 					if ($null -eq $publishedIdentity -or ($publishedIdentity -cne $exportPublishIdentity -and $publishedIdentity -cne $priorPublishIdentity)) {
-						Write-Warning ("The primary Shared data publish identity '$(Get-AgentSharedDataPublishPath $root $gameProject)' is absent, empty, unreadable, or names neither this refresh's export nor the identity before it, " +
+						Write-Warning ("The primary Shared data publish identity '$(Get-AgentSharedDataPublishPath $root $gameProject)' is absent, unreadable, or names neither this refresh's export nor the identity before it, " +
 							'so this refresh could not verify the published data as its own export, the Shared data stamp was not written, and worktree game builds resolve Local until a clean refresh.')
 					}
 					elseif ($dataInputChanges.Count -eq 0) {

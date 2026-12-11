@@ -43,8 +43,8 @@ The build resolves the mode by one rule, from the data inputs and the context's
     owns `shared-data.refresh-timeout`): Local.
   - `stamp-unresolvable` — the stamp is not two well-formed lines or its
     commit does not resolve: Local.
-  - `stamp-stale` — the current `SharedDataPublish.txt` is unavailable (absent,
-    empty, or unreadable) or holds an identity other than the stamp's: Local.
+  - `stamp-stale` — the current `SharedDataPublish.txt` is unavailable (absent
+    or unreadable) or holds an identity other than the stamp's: Local.
   - `thirdparty-candidate` — no data input differs but the context's
     `thirdparty-candidate` row in `recommendedTargets` fires (the rule is
     `Get-ContextRecommendedTargets` in
@@ -166,11 +166,12 @@ ModelViewer's precompile target requires this inventory to exist and reports the
 exact missing path before compiling. In a linked worktree that imports saved
 Shared properties it also requires `SharedDataPublishIdentity` to equal the
 current `SharedDataPublish.txt` (`## Mode selection`), and otherwise fails with
-an error naming both, or with an MSBuild evaluation error when the file cannot
-be read, such as during a DataPacker write; a `/compile` build passes the
-identity it selected as a global property, and a Visual Studio build reads the
-saved one. Pack contents still pass through the engine's ordinary runtime
-validation.
+an error naming both, or with the build step's own failure when its read, taken
+under the bootstrap mutex, cannot complete, such as a mutex timeout during a
+Shared-data refresh (`## Wrapper bootstrap Shared-data refresh`); a `/compile`
+build passes the identity it selected as a global property, and a Visual Studio
+build reads the saved one. Pack contents still pass through the engine's
+ordinary runtime validation.
 
 ## Wrapper bootstrap Shared-data refresh
 

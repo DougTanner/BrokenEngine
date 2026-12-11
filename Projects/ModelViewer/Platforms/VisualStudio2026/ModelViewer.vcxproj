@@ -364,8 +364,10 @@
   <Target Name="PrepareModelViewerData" BeforeTargets="ClCompile" DependsOnTargets="CustomBuildStep">
     <PropertyGroup Condition="'$(DataBuildMode)'=='Shared' and $([System.IO.File]::Exists('$(ProjectDir)..\..\..\..\.git')) and exists('$(ProjectDir)Build\ResolvedData.props')">
       <SharedDataPublishPath>$([System.IO.Path]::GetFullPath('$(GameDataDirectory)\..\SharedDataPublish.txt'))</SharedDataPublishPath>
-      <CurrentSharedDataPublishIdentity Condition="Exists('$(SharedDataPublishPath)')">$([System.IO.File]::ReadAllText('$(SharedDataPublishPath)').Trim())</CurrentSharedDataPublishIdentity>
     </PropertyGroup>
+    <Exec Condition="'$(SharedDataPublishPath)'!=''" ConsoleToMSBuild="true" EnvironmentVariables="BT_AGENT_SCRIPT_MODULE=$(DataRepositoryRoot)\.agents\scripts\AgentScriptCommon.psm1;BT_GAME_DATA_DIRECTORY=$(GameDataDirectory)" Command="pwsh.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command &quot;Import-Module $env:BT_AGENT_SCRIPT_MODULE; $project = $env:BT_GAME_DATA_DIRECTORY; foreach ($i in 1..4) { $project = [IO.Path]::GetDirectoryName($project) }; $root = [IO.Path]::GetDirectoryName([IO.Path]::GetDirectoryName($project)); $name = [IO.Path]::GetFileName($project); (Invoke-AgentBootstrapLock -PrimaryCheckout $root -Action { Get-AgentSharedDataStamp $root $name }).CurrentPublishIdentity&quot;">
+      <Output TaskParameter="ConsoleOutput" PropertyName="CurrentSharedDataPublishIdentity" />
+    </Exec>
     <Error Condition="'$(SharedDataPublishPath)'!='' and ('$(SharedDataPublishIdentity)'=='' or '$(CurrentSharedDataPublishIdentity)'!='$(SharedDataPublishIdentity)')" Text="ModelViewer Shared data publish identity '$(SharedDataPublishIdentity)' is missing or does not equal the current identity '$(CurrentSharedDataPublishIdentity)' in '$(SharedDataPublishPath)', so the Shared data is not verified as the data /compile selected. /compile -Target ModelViewer rewrites the saved properties in Build\ResolvedData.props." />
     <ItemGroup>
       <RequiredViewerData Include="$(GameDataDirectory)\Data.h;$(GameDataDirectory)\DataTypes.h;$(GameDataDirectory)\TuningConstants.h" />

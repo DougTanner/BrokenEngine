@@ -297,9 +297,9 @@ function Get-AgentSharedDataPublishPath([string] $Root, [string] $Project) {
 
 # The Project's data stamp and current publish identity under Root, read independently. Commit and PublishIdentity are
 # null when the stamp is absent or is not exactly a 40-hex commit line and a nonempty identity line; whether Commit
-# resolves is the caller's check. CurrentPublishIdentity is null when the identity file is absent, empty, or unreadable.
-# DataPacker writes the identity outside the bootstrap mutex, so the read shares writes and deletes; a read during that
-# write may still fail or see a truncated token, which as no or a mismatched identity only resolves Local.
+# resolves is the caller's check. CurrentPublishIdentity is null when the identity file is absent or unreadable.
+# DataPacker publishes the identity by rename outside the bootstrap mutex, so the read shares writes and deletes and
+# sees a complete token.
 function Get-AgentSharedDataStamp([string] $Root, [string] $Project) {
 	$stamp = [pscustomobject] @{ StampPresent = $false; Commit = $null; PublishIdentity = $null; CurrentPublishIdentity = $null }
 	$stampText = $null
@@ -318,7 +318,7 @@ function Get-AgentSharedDataStamp([string] $Root, [string] $Project) {
 		$identityReader = [IO.StreamReader]::new($identityStream)
 		try { $identity = $identityReader.ReadToEnd().Trim() }
 		finally { $identityReader.Dispose() }
-		if ($identity.Length -gt 0) { $stamp.CurrentPublishIdentity = $identity }
+		$stamp.CurrentPublishIdentity = $identity
 	}
 	catch [IO.IOException], [UnauthorizedAccessException] { }
 	return $stamp

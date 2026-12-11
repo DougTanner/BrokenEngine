@@ -51,6 +51,15 @@ build passes its own data properties and already checks the identity itself;
 the new check must not fail it. The primary checkout's Local Visual Studio
 behavior stays unchanged.
 
+DataPacker publishes `SharedDataPublish.txt` by rename (`RecordPublishIdentity`
+in `DataPacker/Source/Main.cpp`), so the `Engine.props` read of the current
+identity goes through `Get-AgentSharedDataStamp`
+(`.agents/scripts/AgentScriptCommon.psm1`) inside `Invoke-AgentBootstrapLock`
+for the primary checkout, in a `pwsh` `Exec` given its paths as environment
+values, as `PrepareModelViewerData`'s `Exec` does. That function opens the file
+sharing read, write, and delete; a `ReadAllText` property function shares read
+only and would fail the rename while it holds the file.
+
 ## Unresolved decisions
 
 1. What the Visual Studio build compares the current identity against.
@@ -82,8 +91,8 @@ behavior stays unchanged.
 ## In scope
 
 - `Engine/Platforms/VisualStudio2026/Engine.props`: one identity check before
-  `ClCompile` for linked-worktree builds with a saved identity, plus the
-  property reads it needs.
+  `ClCompile` for linked-worktree builds with a saved identity, plus the saved
+  identity's read and the current identity's `Exec` (`## Design`) it needs.
 - `.agents/skills/compile/scripts/Invoke-CompileBuild.ps1`: the linked
   `Output\Data` block after `Write-AgentSharedDataRecord`, saving the selected
   `sharedDataPublishIdentity` (decision 1(a)); and removing the saved identity
@@ -114,15 +123,6 @@ behavior stays unchanged.
 - Invariant: `/compile` Shared and Local builds, and every primary-checkout
   build, behave as before.
 - No determinism, CRC, wire, `.pack`, or `kiVersion` exposure.
-
-## Coordination
-
-`Documents/Plans/Engine/SharedDataPublishIdentityRename.md` publishes
-`SharedDataPublish.txt` by rename and makes every reader share delete. Whichever
-of the two lands second makes any `SharedDataPublish.txt` reader this Plan adds
-open the file sharing read, write, and delete, as that Plan's ModelViewer
-reader does; a `ReadAllText` property-function read shares read only and would
-make that rename fail while it holds the file.
 
 ## Acceptance criteria
 

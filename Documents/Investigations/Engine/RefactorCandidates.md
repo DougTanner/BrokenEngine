@@ -19,6 +19,9 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-11 claude/ddf5955a-927e-4945-a074-f29097927039 —
+  DataPacker/Source/Main.cpp - 16492/10000 bt-token-v1 - pack lock preflight
+  and pending pack publication form a cohesive extraction.
 - 2026-12-11 claude/5349d1f1-947a-4c77-9800-7ea741dc7c42 —
   DataPacker/Source/Main.cpp - 16,486/10,000 bt-token-v1 - ReadTuningConstants
   and its private schema checks form a cohesive split.

@@ -52,6 +52,20 @@ static std::filesystem::path GetPublishIdentityPath()
 	return (gpFileManager->mOutputDirectory / "../SharedDataPublish.txt").lexically_normal();
 }
 
+// The FileRenameInfoEx buffer for one POSIX replace-if-exists rename of a handle's file onto the full path rTargetFile
+static std::vector<uint8_t> BuildReplaceRenameInfo(const std::filesystem::path& rTargetFile)
+{
+	int64_t iFileNameBytes = std::ssize(rTargetFile.native()) * static_cast<int64_t>(sizeof(wchar_t));
+	// The zeroed buffer leaves RootDirectory null and NUL-terminates the full-path FileName
+	std::vector<uint8_t> renameInfoBytes(sizeof(FILE_RENAME_INFO) + static_cast<size_t>(iFileNameBytes));
+	FILE_RENAME_INFO* pRenameInfo = reinterpret_cast<FILE_RENAME_INFO*>(renameInfoBytes.data());
+	pRenameInfo->Flags = FILE_RENAME_FLAG_POSIX_SEMANTICS | FILE_RENAME_FLAG_REPLACE_IF_EXISTS;
+	pRenameInfo->FileNameLength = static_cast<DWORD>(iFileNameBytes);
+	// Written through the byte buffer because FileName is declared with one element
+	std::memcpy(renameInfoBytes.data() + offsetof(FILE_RENAME_INFO, FileName), rTargetFile.native().data(), static_cast<size_t>(iFileNameBytes));
+	return renameInfoBytes;
+}
+
 // Writes this run's publish identity beside the output directory before the run's first output change, so a Shared data
 // stamp naming an earlier identity stops vouching for the output (.agents/skills/compile/references/runtime-data-mode.md
 // `## Mode selection`). Throws before any output write when the identity cannot be written.
@@ -85,24 +99,18 @@ static void RecordPublishIdentity()
 		}
 	}
 
-	// ModelViewer's build reads the identity through a share-read-only handle held for one small read, so a write open
-	// meanwhile fails with a sharing violation; retry that briefly and fail on any other error
-	static constexpr int64_t kiSharingViolationRetries = 100;
-	static constexpr std::chrono::milliseconds kSharingViolationRetryInterval = 10ms;
+	// Written to a temporary file and renamed over the identity, so a reader sees the previous or the new whole token
 	std::filesystem::path identityPath = GetPublishIdentityPath();
-	auto OpenIdentity = [&identityPath]()
-	{
-		return CreateFileW(identityPath.native().c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-	};
-	HANDLE handleIdentity = OpenIdentity();
-	for (int64_t i = 0; i < kiSharingViolationRetries && handleIdentity == INVALID_HANDLE_VALUE && GetLastError() == ERROR_SHARING_VIOLATION; ++i)
-	{
-		Sleep(static_cast<DWORD>(kSharingViolationRetryInterval.count()));
-		handleIdentity = OpenIdentity();
-	}
+	std::filesystem::path temporaryIdentityPath = identityPath;
+	temporaryIdentityPath += ".tmp";
+	std::vector<uint8_t> renameInfoBytes = BuildReplaceRenameInfo(identityPath);
+	HANDLE handleIdentity = CreateFileW(temporaryIdentityPath.native().c_str(), GENERIC_WRITE | DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 	common::ScopedHandle pIdentity(handleIdentity != INVALID_HANDLE_VALUE ? handleIdentity : nullptr);
 	DWORD uiWritten = 0;
-	if (pIdentity == nullptr || WriteFile(pIdentity.get(), identity.data(), static_cast<DWORD>(std::ssize(identity)), &uiWritten, nullptr) == FALSE || static_cast<int64_t>(uiWritten) != std::ssize(identity))
+	if (pIdentity == nullptr
+	 || WriteFile(pIdentity.get(), identity.data(), static_cast<DWORD>(std::ssize(identity)), &uiWritten, nullptr) == FALSE
+	 || static_cast<int64_t>(uiWritten) != std::ssize(identity)
+	 || SetFileInformationByHandle(pIdentity.get(), FileRenameInfoEx, renameInfoBytes.data(), static_cast<DWORD>(std::ssize(renameInfoBytes))) == FALSE)
 	{
 		throw std::runtime_error(std::format("Failed to write the publish identity \"{}\": {}", identityPath, common::Utf8ToWide(common::LastErrorString())));
 	}
@@ -252,13 +260,7 @@ static bool PublishManifestAndPack(const std::filesystem::path& rTemporaryManife
 {
 	std::string lockedFailure = std::format("\"{}\" is locked by a process that does not share delete.", rPackFile);
 
-	int64_t iFileNameBytes = std::ssize(rPackFile.native()) * static_cast<int64_t>(sizeof(wchar_t));
-	// The zeroed buffer leaves RootDirectory null and NUL-terminates the full-path FileName
-	std::vector<uint8_t> renameInfoBytes(sizeof(FILE_RENAME_INFO) + static_cast<size_t>(iFileNameBytes));
-	FILE_RENAME_INFO* pRenameInfo = reinterpret_cast<FILE_RENAME_INFO*>(renameInfoBytes.data());
-	pRenameInfo->Flags = FILE_RENAME_FLAG_POSIX_SEMANTICS | FILE_RENAME_FLAG_REPLACE_IF_EXISTS;
-	pRenameInfo->FileNameLength = static_cast<DWORD>(iFileNameBytes);
-	std::ranges::copy(rPackFile.native(), pRenameInfo->FileName);
+	std::vector<uint8_t> renameInfoBytes = BuildReplaceRenameInfo(rPackFile);
 
 	bool bManifestPublished = false;
 	// Empty means no prompt is pending; otherwise it is the sentence describing why publishing failed
@@ -298,7 +300,7 @@ static bool PublishManifestAndPack(const std::filesystem::path& rTemporaryManife
 
 		HANDLE handleOpened = CreateFileW(rTemporaryPackFile.native().c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
 		common::ScopedHandle pTemporaryPack(handleOpened != INVALID_HANDLE_VALUE ? handleOpened : nullptr);
-		bool bRenamed = pTemporaryPack != nullptr && SetFileInformationByHandle(pTemporaryPack.get(), FileRenameInfoEx, pRenameInfo, static_cast<DWORD>(std::ssize(renameInfoBytes))) != FALSE;
+		bool bRenamed = pTemporaryPack != nullptr && SetFileInformationByHandle(pTemporaryPack.get(), FileRenameInfoEx, renameInfoBytes.data(), static_cast<DWORD>(std::ssize(renameInfoBytes))) != FALSE;
 		int64_t iError = GetLastError();
 		if (bRenamed)
 		{
@@ -1140,10 +1142,9 @@ bool MainThread(int64_t iArgumentCount, char* ppcArguments[], DataPackerRunSumma
 		return false;
 	}
 
-	// An absent identity validates no stamp, so recording one only lets the next refresh stamp unchanged data. An empty
-	// file, left by an interrupted write, counts as absent.
+	// An absent identity validates no stamp, so recording one only lets the next refresh stamp unchanged data
 	std::filesystem::path identityPath = GetPublishIdentityPath();
-	if (!std::filesystem::exists(identityPath) || std::filesystem::file_size(identityPath) == 0)
+	if (!std::filesystem::exists(identityPath))
 	{
 		RecordPublishIdentity();
 	}
