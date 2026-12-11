@@ -4,7 +4,7 @@
 ## Context
 Workflow-incident key: owner `.agents/skills/prepare-change`, symptom
 "prepare-change card-update handoffs describe changed card content inline
-instead of citing the snapshot selector". Three entries, each from a different
+instead of citing the snapshot selector". Four entries, each from a different
 session:
 
 - 2026-12-11, `claude/95cff309-b325-436b-8bce-e0ac49c106e8` — selector: two
@@ -31,6 +31,12 @@ session:
   mechanism: cite the snapshot's `## Mechanism` and `## Execution card` with
   finding and criterion IDs only. The run checkpoint review accepted this as
   tooling friction.
+- 2026-12-11, `claude/ddf5955a-927e-4945-a074-f29097927039` — selector: a
+  Plan-review write-in `planner` handoff (size not measured). It repeated the
+  user's pick and an acceptance check's method from the dispatch brief.
+  Bounding mechanism: cite the updated snapshot's `## Source` and
+  `## Execution card` under `Evidence`, and keep only the approval summary and
+  new check results inline.
 
 Current text the investigation starts from:
 - `.agents/skills/prepare-change/SKILL.md` `## Inputs`: the Plan-review write-in

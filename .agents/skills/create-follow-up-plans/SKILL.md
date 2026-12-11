@@ -72,14 +72,18 @@ Return the shared handoff (`.agents/references/subagent-handoff.md`
 are `none`. `Changed files` carries only path and disposition: created Plan
 path, updated Plan path with each changed region (`prose`, `dependsOn`,
 `tier`), support-folder file with its Plan path, or each deleted
-`WorkflowIncidents/<id>.json` entry path with its key.
-`Decisive checks` carries one proposal-to-Plan mapping row per filed or
-duplicate proposal (Plan path, disposition — created, extended, or mapped
-unchanged — and the original criterion when applicable), each Plan's metadata
-`tier` (a created Plan's from the writer result, an extended Plan's as its
-validated marker carries it), trigger, and dependency paths, the machine-checked
-`plan validate` verdict, and verification/finalization route. `Residuals` names
-unrecorded items, conflicts, or blockers with reason, or `none`.
+`WorkflowIncidents/<id>.json` entry path with its key. `Decisive checks`
+carries only the machine-checked `plan validate` verdict, or `not run` when no
+Plan was created or extended, and the verification/finalization route.
+`Residuals` names unrecorded items, conflicts, or blockers with reason, or
+`none`. One declared extension field above `Findings` carries one row per filed
+or duplicate-mapped proposal, taking a created Plan's tier from the writer
+result and any other Plan's from its metadata marker:
+
+```text
+Plan mapping:
+<proposal ID, else its path:line in a cited list, else the brief's name for it> — <Plan path> ## <each section holding its evidence> — created | extended | mapped unchanged — Tier <n> — <original criterion ID, else its position in the approved request or brief, or none when no criterion applies>
+```
 
 ## References
 
