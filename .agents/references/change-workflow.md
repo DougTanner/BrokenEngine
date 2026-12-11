@@ -319,9 +319,10 @@ Step 3 review dispatch.
 - main runs `/verify-external-claims`, dispatching one `locator` as its evidence
   worker — Tier 2+, for the external claims a `/plan-audit` handoff raises, and
   at Tier 3 also for the claims a grill round raises.
-- only the fresh `planner` with a preparation continuation capsule writes
-  accepted Plan review findings into a new plan snapshot — Tier 2, after main
-  accepts a finding; Tier 3 follows
+- only the fresh `planner` with a preparation continuation capsule in the
+  `/prepare-change` `## Inputs` Plan-review write-in form writes accepted Plan
+  review findings into a new plan snapshot — Tier 2, after main accepts a
+  finding; Tier 3 follows
   `.agents/skills/next-plan/references/tier3-workflow.md` `## Plan review`.
 - fresh `reviewer` runs `/plan-simplicity-review` over only the difference
   between the pre-write-in and updated plan snapshots — Tier 2+, once per Plan
