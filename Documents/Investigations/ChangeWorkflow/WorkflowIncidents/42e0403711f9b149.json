@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/create-follow-up-plans",
+  "symptom": "brief carries inline finding text when the review handoff is not file-backed",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/e906c07a-55e1-4312-8be9-736ee93549ea",
+  "evidence": "selector: round-2 /create-follow-up-plans brief; result: main restated comment-review finding text inline because the mechanic handoff was not file-backed; bounding: pass accepted finding IDs, dispositions and source ranges, using a file-backed review handoff when exact replacement text is needed"
+}

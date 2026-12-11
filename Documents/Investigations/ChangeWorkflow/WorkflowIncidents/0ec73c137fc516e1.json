@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main briefs inline content a cited file already holds",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/e906c07a-55e1-4312-8be9-736ee93549ea",
+  "evidence": "selector: plan-audit write-in planner brief and post-edit harness runner brief; result: briefs restated audit dispositions with remedy text and copied pre-edit spans and reset result instead of citing finding IDs and the receipt section; bounding: cite audit by finding ID and the harness receipt by section"
+}

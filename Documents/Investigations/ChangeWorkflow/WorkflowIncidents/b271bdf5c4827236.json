@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1",
+  "symptom": "sync.overlapPaths matches unrelated files under a broad directory the snapshot mentions",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/e906c07a-55e1-4312-8be9-736ee93549ea",
+  "evidence": "selector: Invoke-NextPlanClaim.ps1 -SnapshotPath final refresh; result: overlapPaths matched DataPacker/Source/ExportJobs/ExportShader.cpp through a DataPacker/ prefix the snapshot cited only to explain the build input filter; cost: one extra sync-overlap planner dispatch returned unchanged"
+}

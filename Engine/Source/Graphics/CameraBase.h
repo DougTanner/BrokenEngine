@@ -253,10 +253,8 @@ private:
 	void UpdateFramingOverride();
 	void RestartOverrideEase(bool bReversing, float fPreviousEnd, float fBlendDuration);
 
-	XMFLOAT2 mf2LatchedQuadSize {};
-	// Zero is below every real framing bucket, forcing the first update while keeping adjacent-bucket hysteresis arithmetic in range.
+	// Zero is below every real framing bucket and keeps adjacent-bucket hysteresis arithmetic in range.
 	int64_t miVisibleAreaZoomBucket = 0;
-	uint32_t muiVisibleAreaLatchKey = 0;
 };
 
 inline CameraBase* gpCamera = nullptr;

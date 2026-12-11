@@ -797,7 +797,7 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 
 	// Each level of detail halves mesh quads per dimension, coupling mesh density to the visible-area snap grid.
 	// The integer framing bucket latches quad size within a level of detail to prevent sub-pixel framing drift from jittering snapped edges.
-	// floor(area / quadSize) amplifies quad-size jitter by approximately area / quadSize, so quad size must stay stable while the latch key is unchanged.
+	// floor(area / quadSize) amplifies quad-size jitter by approximately area / quadSize, so quad size must stay stable while the bucket and the other sizing inputs are unchanged.
 	int64_t iLevelOfDetail = VisibleAreaLevelOfDetail(fRenderFraming);
 	if (iLevelOfDetail == miVisibleAreaLevelOfDetail - 1)
 	{
@@ -832,25 +832,19 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 		iZoomBucket = miVisibleAreaZoomBucket;
 	}
 
+	miVisibleAreaZoomBucket = iZoomBucket;
+	miVisibleAreaLevelOfDetail = iLevelOfDetail;
+
 	// Field of view, projection, tilt, and look-at height move the ground area at a fixed framing without moving the
-	// bucket, so they re-latch the quad size through the key; otherwise the snapped span could fall short of the raw area.
-	uint32_t uiLatchKey = static_cast<uint32_t>(rLevelOfDetailMesh.iQuadCountX) ^ (static_cast<uint32_t>(rLevelOfDetailMesh.iQuadCountY) << 16) ^ gpGraphics->mFramebufferVkExtent2D.width ^ (gpGraphics->mFramebufferVkExtent2D.height << 16) ^ std::bit_cast<uint32_t>(gFieldOfView.mfCurrent) ^ std::bit_cast<uint32_t>(fTiltDegrees) ^ std::bit_cast<uint32_t>(fLookAtHeight) ^ (static_cast<uint32_t>(mbOrthographicProjection) << 31);
+	// bucket, so the quad size follows them on every update; otherwise the snapped span could fall short of the raw area.
+	// Size the span for the largest padded area the held bucket's hysteresis admits, plus one quad per axis because the
+	// west and north edges snap outward by up to one quad, which the east and south edges lose; every side then keeps
+	// its full padding.
+	XMFLOAT4 f4BucketArea = FootprintAtFraming(static_cast<float>(iZoomBucket + 1) + kfZoomBucketHysteresis, fLookAtHeight, fTilt, mbOrthographicProjection, fEyeFieldOfView, fTangentHalfFieldOfView, fAspectRatio);
+	PadVisibleArea(f4BucketArea);
+	mf2VisibleAreaQuadSize.x = (f4BucketArea.z - f4BucketArea.x) / (fQuadsX - 1.0f);
+	mf2VisibleAreaQuadSize.y = (f4BucketArea.y - f4BucketArea.w) / (fQuadsY - 1.0f);
 
-	if (iZoomBucket != miVisibleAreaZoomBucket || uiLatchKey != muiVisibleAreaLatchKey || iLevelOfDetail != miVisibleAreaLevelOfDetail)
-	{
-		miVisibleAreaZoomBucket = iZoomBucket;
-		muiVisibleAreaLatchKey = uiLatchKey;
-		miVisibleAreaLevelOfDetail = iLevelOfDetail;
-		// Size the span for the largest padded area the bucket's hysteresis admits, plus one quad per axis because the
-		// west and north edges snap outward by up to one quad, which the east and south edges lose; every side then
-		// keeps its full padding until the next latch.
-		XMFLOAT4 f4BucketArea = FootprintAtFraming(static_cast<float>(iZoomBucket + 1) + kfZoomBucketHysteresis, fLookAtHeight, fTilt, mbOrthographicProjection, fEyeFieldOfView, fTangentHalfFieldOfView, fAspectRatio);
-		PadVisibleArea(f4BucketArea);
-		mf2LatchedQuadSize.x = (f4BucketArea.z - f4BucketArea.x) / (fQuadsX - 1.0f);
-		mf2LatchedQuadSize.y = (f4BucketArea.y - f4BucketArea.w) / (fQuadsY - 1.0f);
-	}
-
-	mf2VisibleAreaQuadSize = mf2LatchedQuadSize;
 	mf4RenderVisibleArea.x = common::RoundDown(mf4RenderVisibleArea.x, mf2VisibleAreaQuadSize.x);
 	mf4RenderVisibleArea.y = common::RoundDown(mf4RenderVisibleArea.y + mf2VisibleAreaQuadSize.y, mf2VisibleAreaQuadSize.y);
 	mf4RenderVisibleArea.z = mf4RenderVisibleArea.x + fQuadsX * mf2VisibleAreaQuadSize.x;

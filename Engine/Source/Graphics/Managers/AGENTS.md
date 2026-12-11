@@ -319,18 +319,13 @@ unbound probe image (`Texture::MemorySize`). When the device rejects a
 multi-layer probe with `VK_ERROR_OUT_OF_DEVICE_MEMORY`, as for an image above
 `maxResourceSize`, creation halves the layer limit and refits the tile grid to
 it; a rejected one-layer probe is fatal. Pan and zoom leave the allocation size
-fixed; only the recreations listed below replace it. A combined tilt and
-field-of-view change that leaves the visible-area latch key unchanged keeps the
-stale latched quad size, so the snapped span, the mesh quad count times that
-size around the current origin, can need more tiles than that until the next
-re-latch; [Retained Foam](../../../Data/Shaders/Water/AGENTS.md#retained-foam)
-owns presentation at the clamped edge. The image is recreated with water
-targets and with screen-dependent targets, which every swapchain rebuild
-recreates even at an unchanged extent (a multisampling toggle, for example),
-and on the setting changes `### CommandBufferManager` lists, under the drained
-Graphics lifecycle; replacement re-arms the foam reset before descriptors
-rebuild, so every recreation clears retained coverage. The image and pipelines
-remain resident while foam is inactive. The foam recording belongs to
+fixed; only the recreations listed below replace it. The image is recreated
+with water targets and with screen-dependent targets, which every swapchain
+rebuild recreates even at an unchanged extent (a multisampling toggle, for
+example), and on the setting changes `### CommandBufferManager` lists, under
+the drained Graphics lifecycle; replacement re-arms the foam reset before
+descriptors rebuild, so every recreation clears retained coverage. The image and
+pipelines remain resident while foam is inactive. The foam recording belongs to
 [CommandBufferManager](#commandbuffermanager).
 
 Water FFT (`RenderTargetTextures::CreateWaterFftTextures`) owns per-cascade

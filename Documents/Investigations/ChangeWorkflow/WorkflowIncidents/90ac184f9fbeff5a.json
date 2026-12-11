@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/comment-review",
+  "symptom": "handoff reproduces whole comment blocks for term-only findings",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/e906c07a-55e1-4312-8be9-736ee93549ea",
+  "evidence": "selector: /comment-review F3 term finding; result: evidence slot reproduced the full five-line comment for a one-term change; bounding: quote the affected term and cite its source range and terminology reference"
+}
