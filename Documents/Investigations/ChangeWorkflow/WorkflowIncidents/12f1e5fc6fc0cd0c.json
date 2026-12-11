@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "main-session ran verification script and read target script directly instead of delegating",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/78733314-cf84-43b7-9c8b-675e16a43331",
+  "evidence": "selector: two Read calls on .agents/skills/prepare-change/SKILL.md (:96-106 and :171-175) to decide PD001; result: decision reached, but exceeds the one-read-per-path allowance; bounding: a locator returns one PD001 row with both cited ranges and a duplication verdict"
+}

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Plan-review write-in briefs restate accepted findings proposed remedies inline instead of citing the saved review output by path and finding ID",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/78733314-cf84-43b7-9c8b-675e16a43331",
+  "evidence": "selector: three /prepare-change Plan-review write-in dispatches; result: dispositions repeated remedies already in Temp review outputs; bounding: cite saved review outputs by path and finding ID, keeping only the disposition and any manager change to the remedy inline"
+}

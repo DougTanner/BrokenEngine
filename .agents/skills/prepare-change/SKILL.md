@@ -95,7 +95,13 @@ Ordinary preparation (omitted `mode:`) adds:
 
 A card update returns any issue the assigned update itself raises for main to
 act on, a tier change included, judged from that update and its brief alone, as
-a `Status: NEEDS_ACTION` `Residuals` row and no count row. Every handoff extends
+a `Status: NEEDS_ACTION` `Residuals` row and no count row. A card update's
+`Evidence` cites, of the new snapshot's `##` sections, exactly those the update
+changed, describing each only as
+`changed — <all applicable finding, criterion, or decision IDs>` (bare
+`changed` for a user approval answer that has none); an update that only
+removes a section records the removal and its finding ID in the snapshot's
+corrections section and cites that section. Every handoff extends
 [`subagent-handoff.md`](../../references/subagent-handoff.md) with the fields
 below that `## Inputs` selects:
 
@@ -164,7 +170,8 @@ inventory, or report the estimate as unvalidated (dispatch expectation, not a
 `/next-plan` step 4 Done gate).
 
 Cite the new `Temp/` snapshot path under `Evidence` with one `##` selector per
-section, and report `Invoke-PlanCitationsCheck.ps1`'s `headings.inScopePresent`,
+section (a card update cites the sections `## Handoff` above selects), and
+report `Invoke-PlanCitationsCheck.ps1`'s `headings.inScopePresent`,
 `headings.outOfScopePresent`, and `card.missingFields` values as one
 `Decisive checks` row.
 
