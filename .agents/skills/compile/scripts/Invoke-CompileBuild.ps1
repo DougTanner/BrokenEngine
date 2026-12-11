@@ -217,9 +217,10 @@ function Complete-CompileBuild([int] $BuildExitCode) {
 }
 
 # Under the bootstrap mutex, which excludes an in-flight refresh, takes the Shared data listing when TakeListing is set
-# and only then compares the stamp's commit and publish identity and the current publish identity with the context's, so
-# a DataPacker publish since data mode selection, including one during the enumeration, differs. Returns the listing
-# and whether nothing differed.
+# and only then compares the stamp's publish identity and the current publish identity with the context's, so a
+# DataPacker publish since data mode selection, including one during the enumeration, differs. The stamp's commit is not
+# compared, because a refresh that changes no output keeps the identity and rewrites only the commit. Returns the
+# listing and whether nothing differed.
 function Test-SharedDataUnchanged([bool] $TakeListing) {
 	try {
 		return Invoke-AgentBootstrapLock -PrimaryCheckout $primary -Action {
@@ -228,7 +229,7 @@ function Test-SharedDataUnchanged([bool] $TakeListing) {
 			$stamp = Get-AgentSharedDataStamp $primary $gameProject
 			$selectedIdentity = [string]$context.sharedDataPublishIdentity
 			return [pscustomobject] @{
-				Unchanged = $stamp.Commit -ceq [string]$context.sharedDataStamp -and $stamp.PublishIdentity -ceq $selectedIdentity -and $stamp.CurrentPublishIdentity -ceq $selectedIdentity
+				Unchanged = $stamp.PublishIdentity -ceq $selectedIdentity -and $stamp.CurrentPublishIdentity -ceq $selectedIdentity
 				Listing = $listing
 			}
 		}

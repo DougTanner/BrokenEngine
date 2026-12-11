@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Main Tier-3 grill and adversarial briefs restate accepted audit-finding remedies and rejection rationale inline instead of citing the audit output and decision rows",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/b6869fdf-75c3-4d85-a8d9-23107f8481b6",
+  "evidence": "Agent grill round 1 dispatch and Temp/review-r1-adversarial-prompt.md write, chars unmeasured; bounding: send accepted IDs and cite remedies in Temp/plan-review-r1-audit-out.md and grill ## Decision rows, keeping only manager changes inline"
+}

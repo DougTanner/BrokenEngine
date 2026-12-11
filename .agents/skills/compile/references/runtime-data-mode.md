@@ -212,22 +212,21 @@ Each game's refresh also writes the data stamp (`## Mode selection`). The
 repository AgentTools bootstrap mutex serializes `Bootstrap-AgentTools.ps1`
 from stamp deletion through export and stamp publish, and game-target context
 resolution and the Shared stamp checks, which block with
-`shared-data.refresh-timeout` on timeout. Before its export a refresh reads and
-deletes any existing stamp, aborting if the delete fails, and records `HEAD`.
-The refresh passes its DataPacker a fresh token to record as the publish
-identity. After a successful export it writes the stamp only when a current
-identity is available and is that token or the identity before the export, so
-it can verify the export as its own, and data inputs (`## Mode selection`) have
-no committed or uncommitted difference from that recorded `HEAD` (a mid-export
-landing leaves it unwritten). The stamp's commit is the prior stamp's commit
-when that still resolves in primary with zero data-input difference, else the
-recorded `HEAD`; its identity is always the current one. Otherwise, or when
-recording `HEAD` or either check fails, the stamp stays unwritten, worktree game
-builds resolve Local until a clean refresh, and `Bootstrap-AgentTools.ps1`
-selects the warning. An export can itself rewrite tracked data inputs, such as
-island BC textures and scene `.PreExport` markers; the stamp then stays
-unwritten until those files are committed in the primary, which restores Shared
-at the next refresh. A skipped refresh leaves the stamp alone.
+`shared-data.refresh-timeout` on timeout. Before its export a refresh deletes
+any existing stamp, aborting if the delete fails, and records `HEAD`. The
+refresh passes its DataPacker a fresh token to record as the publish identity.
+After a successful export it writes the stamp only when a current identity is
+available and is that token or the identity before the export, so it can verify
+the export as its own, and data inputs (`## Mode selection`) have no committed
+or uncommitted difference from that recorded `HEAD` (a mid-export landing
+leaves it unwritten). The stamp's commit is the recorded `HEAD`; its identity
+is always the current one. Otherwise, or when recording `HEAD` or either check
+fails, the stamp stays unwritten, worktree game builds resolve Local until a
+clean refresh, and `Bootstrap-AgentTools.ps1` selects the warning. An export
+can itself rewrite tracked data inputs, such as island BC textures and scene
+`.PreExport` markers; the stamp then stays unwritten until those files are
+committed in the primary, which restores Shared at the next refresh. A skipped
+refresh leaves the stamp alone.
 
 Ordinary Shared work otherwise remains unchanged: primary Data, no
 `RunDataPacker`, and no materialization or export.
