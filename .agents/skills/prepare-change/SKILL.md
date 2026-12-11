@@ -37,8 +37,11 @@ Supply [`subagent-reporting.md`](../../references/subagent-reporting.md)
   `mode:` for ordinary preparation;
 - triggered Change Workflow step, as main states it;
 - session baseline;
-- Plan-review write-in: cite readable review outputs in `Continuation capsule:`
-  per `## Task brief` above;
+- Plan-review write-in: in `Continuation capsule:`, the prior snapshot path,
+  citing the sections to change by `##` selector and each accepted finding by
+  review output path and finding ID per `## Task brief` above, with only each
+  finding's disposition and the user's decisions inline, apart from that
+  section's compact inline evidence exception;
 - `Required sections`: `all fields`, which the worker expands to every
   extension field `## Handoff` declares for the brief's mode, less
   `Candidate zero` in any preparation dispatched after the

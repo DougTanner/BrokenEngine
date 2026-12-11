@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "card-update handoff Evidence annotates every snapshot section including unchanged ones",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/b6869fdf-75c3-4d85-a8d9-23107f8481b6",
+  "evidence": "Plan-review write-in card-update handoff Evidence field: 4674 chars, one annotated row per snapshot section including unchanged sections; bounding: cite only the changed sections with the applied finding IDs and leave decisions to the Approval summary and Verification rows"
+}

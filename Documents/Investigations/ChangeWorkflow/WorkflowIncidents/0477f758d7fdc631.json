@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/SessionChangeInventory.psm1",
+  "symptom": "skill validation row re-emitted for a package unchanged since the last review round",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/b6869fdf-75c3-4d85-a8d9-23107f8481b6",
+  "evidence": "Get-ChangeWorkflowSteps.ps1 -StartRound round 2 emitted an /external-skill-creator validate row for .agents/skills/next-plan although the round-1 fix changed only .agents/skills/prepare-change/SKILL.md; cost: one redundant bridged reviewer run repeating the package validation and inbound-reference sweep; bounding: scope validate rows with -SinceLastRound like the coherence and progressive-disclosure rows"
+}
