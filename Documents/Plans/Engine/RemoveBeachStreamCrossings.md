@@ -46,8 +46,9 @@ may revise it):
    byte-identical.
 3. Remove `ExportIsland.cpp` includes or `BeachPass.h` declarations that
    become unused only because of this removal (check `SampleFieldBilinear`,
-   `kfBeachMaxHeightMeters`, and `kfBeachHeightFadeStartMeters` uses in
-   `ExportIsland.cpp`; a declaration other code still reads stays).
+   `kBeachTuning.fBeachMaxHeightMeters`, and
+   `kBeachTuning.fBeachHeightFadeStartMeters` uses in `ExportIsland.cpp`; a
+   declaration other code still reads stays).
 4. Version bumps: removing the layer changes Color bytes through an exporter
    behavior that `GetTextureFingerprint` does not cover, so bump the version
    or versions the `## Island Outputs` and `## Versioning` rules of

@@ -109,17 +109,17 @@ weights (bilinearly for the full-resolution textures), and re-samples
 damp band, and darkened stream crossings from the pass's shore-distance and
 exposure fields, the crossings reading the route flow mask inside the encode,
 and back-beach dune clumps hand sand back to Gaea's colour and drop it from
-`Masks`. `BeachPass.h` owns the fingerprinted tuning constants; the strandline,
-damp-band, stream-crossing, dune, and exposure constants are file-local to
-`BeachPass.cpp` and `SyncBeachColor`, outside `GetBeachPassFingerprint()`, so
-changing one bumps both `ExportIsland::kiTextureVersion` and the `ExportIsland`
-constructor's `Version(...)` (`## Versioning`) rather than the `BeachPass.h`
-route. To tune any of these constants in the primary checkout on published
-routes, build and run DataPacker from Visual Studio in the Release
-configuration with `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1` so authoring mode can
-invalidate and republish `BakedIsland.json` and re-encode tracked BC textures
-(the next game build overwrites a Debug run's chunks; `PreBuildEvent` and
-`CustomBuildStep` in
+`Masks`. `kBeachTuning` in `BeachPass.h` owns the fingerprinted tuning
+constants; the strandline, damp-band, stream-crossing, dune, and exposure
+constants are file-local to `BeachPass.cpp` and `SyncBeachColor`, outside
+`GetBeachPassFingerprint()`, so changing one bumps both
+`ExportIsland::kiTextureVersion` and the `ExportIsland` constructor's
+`Version(...)` (`## Versioning`) rather than the `BeachPass.h` route. To tune
+any of these constants in the primary checkout on published routes, build and
+run DataPacker from Visual Studio in the Release configuration with
+`BT_DATAPACKER_ALLOW_GAEA_EXPORT=1` so authoring mode can invalidate and
+republish `BakedIsland.json` and re-encode tracked BC textures (game builds run
+the Release DataPacker; `PreBuildEvent` and `CustomBuildStep` in
 `../../../../Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md`
 own the mechanics).
 
@@ -162,7 +162,7 @@ changing it takes no manual bump here.
 frame-version rules for the scale and for a change to the island set placement
 picks from, which no version here reaches.
 `GetBeachPassFingerprint()` joins the chunk, texture, and publication
-identities, so changing a `BeachPass.h` constant on published routes requires
+identities, so changing a `kBeachTuning` member on published routes requires
 `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1` to invalidate and republish
 `BakedIsland.json`, re-encode tracked BC textures, and re-pack chunks without a
 manual version bump; landing such a change still bumps `Frame::kiVersion`

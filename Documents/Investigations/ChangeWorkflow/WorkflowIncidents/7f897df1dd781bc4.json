@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/codex-bridge.md",
+  "symptom": "Shared bridge prompt restates plan mechanism and check details instead of citing snapshot selectors",
+  "date": "2026-12-10",
+  "sessionBranch": "claude/c127c108-dad2-49f1-a720-594c77854adc",
+  "evidence": "selector: review-round shared prompt files for rounds 1 and 2; result: implementation and acceptance details repeated inline in each round; bounding: cite the plan snapshot ## Mechanism and ## Execution card selectors, keeping user-approved changes, check verdicts, and envelope selectors inline"
+}

@@ -8,31 +8,6 @@ struct BeachLeaf
 	float fMetersPerTexel = 0.0f;
 };
 
-constexpr float kfCoveEmbaymentRadiusMeters = 12.0f;
-constexpr float kfBayEmbaymentRadiusMeters = 36.0f;
-constexpr float kfEmbaymentHeadland = 0.35f;
-constexpr float kfEmbaymentBay = 0.70f;
-constexpr float kfEmbaymentAdvanceHeadland = 0.30f;
-constexpr float kfEmbaymentAdvanceBay = 1.50f;
-constexpr float kfEmbaymentOffshoreHeadland = 0.65f;
-constexpr float kfEmbaymentOffshoreBay = 1.25f;
-
-constexpr float kfAdvanceVariation = 0.50f;
-constexpr float kfOffshoreVariation = 0.12f;
-constexpr float kfSlopeVariation = 0.25f;
-constexpr float kfBermVariation = 0.15f;
-
-constexpr float kfForeshoreDropMeters = 0.5f;
-constexpr float kfBackshoreRiseMeters = 0.4f;
-constexpr float kfBackshoreCeilingRoundMeters = 0.25f;
-
-constexpr float kfSandbarBayMin = 0.5f;
-constexpr float kfSandbarHalfWidthMeters = 6.0f;
-constexpr float kfSandbarMinDepthMeters = 0.25f;
-
-constexpr float kfSmoothBlendRadiusMeters = 0.20f;
-constexpr float kfEdgeFadeMarginMeters = 4.0f;
-
 // Colour-only exposure and dune tuning: distances are in raw meters unless named in texels; gains, counts, and strengths
 // are unitless, pushed toward visible over subtle so they read from the RTS camera. BeachNoise's fBM rarely leaves +-0.5,
 // so the gain stretches it toward the -1..1 range the layers expect.
@@ -50,21 +25,21 @@ constexpr float kfDuneSpeckleWavelengthMeters = 1.5f;
 constexpr float kfDunePatchWavelengthMeters = 30.0f;
 constexpr float kfDuneStrength = 0.9f;
 
-static_assert(kfBeachCloseRadiusMeters >= 0.0f);
-static_assert(kfBeachEnvelopeSmoothMeters >= 0.0f);
-static_assert(kfBeachAdvanceMeters >= 0.0f);
-static_assert(kfBeachForeshoreSlope > 0.0f);
-static_assert(kfBeachBermHeightMeters > 0.0f);
-static_assert(kfBeachBackshoreSlope > 0.0f);
-static_assert(kfBeachDeanScale > 0.0f);
-static_assert(kfBeachOffshoreFadeStartMeters >= 0.0f);
-static_assert(kfBeachOffshoreFadeEndMeters > kfBeachOffshoreFadeStartMeters);
-static_assert(kfBeachHeightFadeStartMeters > kfBackshoreCeilingRoundMeters);
-static_assert(kfBeachMaxHeightMeters > kfBeachHeightFadeStartMeters);
-static_assert(kfBeachMaxHeightMeters > kfBeachBermHeightMeters * (1.0f + kfBermVariation));
-static_assert(kfBeachBermHeightMeters * (1.0f - kfBermVariation) > kfBackshoreCeilingRoundMeters);
-static_assert(kfBeachSandbarHeightMeters >= 0.0f);
-static_assert(kfBeachSandbarDistanceMeters > 0.0f);
+static_assert(kBeachTuning.fBeachCloseRadiusMeters >= 0.0f);
+static_assert(kBeachTuning.fBeachEnvelopeSmoothMeters >= 0.0f);
+static_assert(kBeachTuning.fBeachAdvanceMeters >= 0.0f);
+static_assert(kBeachTuning.fBeachForeshoreSlope > 0.0f);
+static_assert(kBeachTuning.fBeachBermHeightMeters > 0.0f);
+static_assert(kBeachTuning.fBeachBackshoreSlope > 0.0f);
+static_assert(kBeachTuning.fBeachDeanScale > 0.0f);
+static_assert(kBeachTuning.fBeachOffshoreFadeStartMeters >= 0.0f);
+static_assert(kBeachTuning.fBeachOffshoreFadeEndMeters > kBeachTuning.fBeachOffshoreFadeStartMeters);
+static_assert(kBeachTuning.fBeachHeightFadeStartMeters > kBeachTuning.fBackshoreCeilingRoundMeters);
+static_assert(kBeachTuning.fBeachMaxHeightMeters > kBeachTuning.fBeachHeightFadeStartMeters);
+static_assert(kBeachTuning.fBeachMaxHeightMeters > kBeachTuning.fBeachBermHeightMeters * (1.0f + kBeachTuning.fBermVariation));
+static_assert(kBeachTuning.fBeachBermHeightMeters * (1.0f - kBeachTuning.fBermVariation) > kBeachTuning.fBackshoreCeilingRoundMeters);
+static_assert(kBeachTuning.fBeachSandbarHeightMeters >= 0.0f);
+static_assert(kBeachTuning.fBeachSandbarDistanceMeters > 0.0f);
 
 static std::vector<float> ComputeSignedShoreDistanceRange(std::span<const float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel, float fMinInlandMeters, float fMaxOffshoreMeters);
 
@@ -357,8 +332,8 @@ static std::vector<float> SmoothField(std::span<const float> source, const Beach
 
 static std::vector<float> ComputeEmbayment(std::span<const float> landMask, const BeachLeaf& rLeaf)
 {
-	std::vector<float> coveMask = SmoothField(landMask, rLeaf, kfCoveEmbaymentRadiusMeters);
-	std::vector<float> bayMask = SmoothField(landMask, rLeaf, kfBayEmbaymentRadiusMeters);
+	std::vector<float> coveMask = SmoothField(landMask, rLeaf, kBeachTuning.fCoveEmbaymentRadiusMeters);
+	std::vector<float> bayMask = SmoothField(landMask, rLeaf, kBeachTuning.fBayEmbaymentRadiusMeters);
 	for (int64_t i = 0; i < std::ssize(coveMask); ++i)
 	{
 		coveMask.at(i) = 0.5f * (coveMask.at(i) + bayMask.at(i));
@@ -416,7 +391,7 @@ static float EvaluateBeachProfile(float fEffectiveDistance, float fForeshoreSlop
 {
 	if (fEffectiveDistance > 0.0f)
 	{
-		float fJoinMeters = kfForeshoreDropMeters / fForeshoreSlope;
+		float fJoinMeters = kBeachTuning.fForeshoreDropMeters / fForeshoreSlope;
 		if (fEffectiveDistance <= fJoinMeters)
 		{
 			return -fForeshoreSlope * fEffectiveDistance;
@@ -424,18 +399,18 @@ static float EvaluateBeachProfile(float fEffectiveDistance, float fForeshoreSlop
 		// Setting fDeanOrigin = fDeanOffset^3 matches the Dean curve's slope at fJoinMeters to -fForeshoreSlope, making the join C1 tangent.
 		float fDeanOffset = 2.0f * fDeanScale / (3.0f * fForeshoreSlope);
 		float fDeanOrigin = fDeanOffset * fDeanOffset * fDeanOffset;
-		return -kfForeshoreDropMeters - fDeanScale * (std::pow(fEffectiveDistance - fJoinMeters + fDeanOrigin, 2.0f / 3.0f) - fDeanOffset * fDeanOffset);
+		return -kBeachTuning.fForeshoreDropMeters - fDeanScale * (std::pow(fEffectiveDistance - fJoinMeters + fDeanOrigin, 2.0f / 3.0f) - fDeanOffset * fDeanOffset);
 	}
 
 	float fInlandDistance = -fEffectiveDistance;
 	float fCrestDistance = fBermHeight / fForeshoreSlope;
 	// Keeping fBackshoreSlope well below fForeshoreSlope ensures the crest rounding radius stays strictly inside the berm so Z=0 keeps exact slope fForeshoreSlope.
-	float fBackshoreSlope = std::min(kfBeachBackshoreSlope, 0.4f * fForeshoreSlope);
+	float fBackshoreSlope = std::min(kBeachTuning.fBeachBackshoreSlope, 0.4f * fForeshoreSlope);
 	float fForeshore = fForeshoreSlope * fInlandDistance;
 	float fBackshore = fBermHeight + fBackshoreSlope * (fInlandDistance - fCrestDistance);
 	float fRoundedBerm = SmoothMin(fForeshore, fBackshore, 0.35f * fBermHeight);
-	float fBackshoreCeiling = std::min(fBermHeight + kfBackshoreRiseMeters, kfBeachHeightFadeStartMeters);
-	return SmoothMin(fRoundedBerm, fBackshoreCeiling, kfBackshoreCeilingRoundMeters);
+	float fBackshoreCeiling = std::min(fBermHeight + kBeachTuning.fBackshoreRiseMeters, kBeachTuning.fBeachHeightFadeStartMeters);
+	return SmoothMin(fRoundedBerm, fBackshoreCeiling, kBeachTuning.fBackshoreCeilingRoundMeters);
 }
 
 static float EvaluateSandbarLift(float fSignedDistance, float fBayFactor, float fNoise)
@@ -444,20 +419,20 @@ static float EvaluateSandbarLift(float fSignedDistance, float fBayFactor, float 
 	{
 		return 0.0f;
 	}
-	if (fBayFactor <= kfSandbarBayMin)
+	if (fBayFactor <= kBeachTuning.fSandbarBayMin)
 	{
 		return 0.0f;
 	}
-	float fBarCenter = kfBeachSandbarDistanceMeters * (1.0f + 0.15f * fNoise);
-	float fOffset = (fSignedDistance - fBarCenter) / kfSandbarHalfWidthMeters;
+	float fBarCenter = kBeachTuning.fBeachSandbarDistanceMeters * (1.0f + 0.15f * fNoise);
+	float fOffset = (fSignedDistance - fBarCenter) / kBeachTuning.fSandbarHalfWidthMeters;
 	if (std::abs(fOffset) >= 1.0f)
 	{
 		return 0.0f;
 	}
 	float fShape = 1.0f - fOffset * fOffset;
-	float fBayWeight = Smoothstep(kfSandbarBayMin, 1.0f, fBayFactor);
+	float fBayWeight = Smoothstep(kBeachTuning.fSandbarBayMin, 1.0f, fBayFactor);
 	float fPatchWeight = Smoothstep(-0.3f, 0.5f, fNoise);
-	return kfBeachSandbarHeightMeters * fBayWeight * fPatchWeight * fShape * fShape;
+	return kBeachTuning.fBeachSandbarHeightMeters * fBayWeight * fPatchWeight * fShape * fShape;
 }
 
 static float LeafMetersX(const BeachLeaf& rLeaf, int64_t iX)
@@ -621,8 +596,8 @@ BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_
 		landMask.at(i) = source.at(i) >= 0.0f ? 1 : 0;
 	}
 
-	std::vector<float> closedMask = MorphologicalClose(landMask, leaf, kfBeachCloseRadiusMeters);
-	std::vector<float> envelopeField = SmoothField(closedMask, leaf, kfBeachEnvelopeSmoothMeters);
+	std::vector<float> closedMask = MorphologicalClose(landMask, leaf, kBeachTuning.fBeachCloseRadiusMeters);
+	std::vector<float> envelopeField = SmoothField(closedMask, leaf, kBeachTuning.fBeachEnvelopeSmoothMeters);
 
 	bool bHasEnvelopeLand = false;
 	bool bHasEnvelopeWater = false;
@@ -650,12 +625,12 @@ BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_
 		return masks;
 	}
 
-	float fMaxAdvanceMeters = kfBeachAdvanceMeters * kfEmbaymentAdvanceBay * (1.0f + kfAdvanceVariation);
-	float fMaxBermHeight = kfBeachBermHeightMeters * (1.0f + kfBermVariation);
-	float fMinForeshoreSlope = kfBeachForeshoreSlope * (1.0f - kfSlopeVariation);
-	float fMinBackshoreSlope = std::min(kfBeachBackshoreSlope, 0.4f * fMinForeshoreSlope);
-	float fMaxInlandDistanceMeters = fMaxBermHeight / fMinForeshoreSlope + (kfBackshoreRiseMeters + kfBackshoreCeilingRoundMeters) / fMinBackshoreSlope + fMaxAdvanceMeters;
-	float fMaxOffshoreDistanceMeters = fMaxAdvanceMeters + kfBeachOffshoreFadeEndMeters * kfEmbaymentOffshoreBay * (1.0f + kfOffshoreVariation);
+	float fMaxAdvanceMeters = kBeachTuning.fBeachAdvanceMeters * kBeachTuning.fEmbaymentAdvanceBay * (1.0f + kBeachTuning.fAdvanceVariation);
+	float fMaxBermHeight = kBeachTuning.fBeachBermHeightMeters * (1.0f + kBeachTuning.fBermVariation);
+	float fMinForeshoreSlope = kBeachTuning.fBeachForeshoreSlope * (1.0f - kBeachTuning.fSlopeVariation);
+	float fMinBackshoreSlope = std::min(kBeachTuning.fBeachBackshoreSlope, 0.4f * fMinForeshoreSlope);
+	float fMaxInlandDistanceMeters = fMaxBermHeight / fMinForeshoreSlope + (kBeachTuning.fBackshoreRiseMeters + kBeachTuning.fBackshoreCeilingRoundMeters) / fMinBackshoreSlope + fMaxAdvanceMeters;
+	float fMaxOffshoreDistanceMeters = fMaxAdvanceMeters + kBeachTuning.fBeachOffshoreFadeEndMeters * kBeachTuning.fEmbaymentOffshoreBay * (1.0f + kBeachTuning.fOffshoreVariation);
 
 	std::vector<float> shoreDistances = ComputeSignedShoreDistanceRange(envelopeField, iWidth, iHeight, fMetersPerTexel, -fMaxInlandDistanceMeters, fMaxOffshoreDistanceMeters);
 	std::vector<float> embayment = ComputeEmbayment(closedMask, leaf);
@@ -675,54 +650,54 @@ BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_
 		{
 			int64_t i = iRowStart + iX;
 			float fSourceHeight = source.at(i);
-			if (fSourceHeight >= kfBeachMaxHeightMeters)
+			if (fSourceHeight >= kBeachTuning.fBeachMaxHeightMeters)
 			{
 				continue;
 			}
 
 			float fNoise = noise.at(i);
-			float fBayFactor = Smoothstep(kfEmbaymentHeadland, kfEmbaymentBay, embayment.at(i));
-			float fEmbaymentAdvanceScale = std::lerp(kfEmbaymentAdvanceHeadland, kfEmbaymentAdvanceBay, fBayFactor);
-			float fAdvance = kfBeachAdvanceMeters * fEmbaymentAdvanceScale * (1.0f + kfAdvanceVariation * fNoise);
+			float fBayFactor = Smoothstep(kBeachTuning.fEmbaymentHeadland, kBeachTuning.fEmbaymentBay, embayment.at(i));
+			float fEmbaymentAdvanceScale = std::lerp(kBeachTuning.fEmbaymentAdvanceHeadland, kBeachTuning.fEmbaymentAdvanceBay, fBayFactor);
+			float fAdvance = kBeachTuning.fBeachAdvanceMeters * fEmbaymentAdvanceScale * (1.0f + kBeachTuning.fAdvanceVariation * fNoise);
 			float fEffectiveDistance = shoreDistances.at(i) - fAdvance;
 			if (bEncodeTextures)
 			{
 				masks.shoreDistance.at(i) = fEffectiveDistance;
 			}
-			float fOffshoreScale = std::lerp(kfEmbaymentOffshoreHeadland, kfEmbaymentOffshoreBay, fBayFactor) * (1.0f + kfOffshoreVariation * fNoise);
-			float fOffshoreFadeStart = kfBeachOffshoreFadeStartMeters * fOffshoreScale;
-			float fOffshoreFadeEnd = kfBeachOffshoreFadeEndMeters * fOffshoreScale;
+			float fOffshoreScale = std::lerp(kBeachTuning.fEmbaymentOffshoreHeadland, kBeachTuning.fEmbaymentOffshoreBay, fBayFactor) * (1.0f + kBeachTuning.fOffshoreVariation * fNoise);
+			float fOffshoreFadeStart = kBeachTuning.fBeachOffshoreFadeStartMeters * fOffshoreScale;
+			float fOffshoreFadeEnd = kBeachTuning.fBeachOffshoreFadeEndMeters * fOffshoreScale;
 			if (fEffectiveDistance >= fOffshoreFadeEnd)
 			{
 				continue;
 			}
 
 			int64_t iEdgeTexels = std::min(iVerticalEdgeTexels, std::min(iX, iWidth - 1 - iX));
-			float fEdgeFade = Smoothstep(0.0f, kfEdgeFadeMarginMeters, static_cast<float>(iEdgeTexels) * fMetersPerTexel);
+			float fEdgeFade = Smoothstep(0.0f, kBeachTuning.fEdgeFadeMarginMeters, static_cast<float>(iEdgeTexels) * fMetersPerTexel);
 			if (fEdgeFade <= 0.0f)
 			{
 				continue;
 			}
 
 			float fOffshoreFade = fEffectiveDistance > 0.0f ? Smoothstep(fOffshoreFadeEnd, fOffshoreFadeStart, fEffectiveDistance) : 1.0f;
-			float fHeightFade = Smoothstep(kfBeachMaxHeightMeters, kfBeachHeightFadeStartMeters, fSourceHeight);
+			float fHeightFade = Smoothstep(kBeachTuning.fBeachMaxHeightMeters, kBeachTuning.fBeachHeightFadeStartMeters, fSourceHeight);
 			float fWeight = fOffshoreFade * fHeightFade * fEdgeFade;
 			if (fWeight <= 0.0f)
 			{
 				continue;
 			}
 
-			float fForeshoreSlope = kfBeachForeshoreSlope * (1.0f + kfSlopeVariation * fNoise);
-			float fBermHeight = kfBeachBermHeightMeters * (1.0f + kfBermVariation * fNoise);
-			float fProfile = EvaluateBeachProfile(fEffectiveDistance, fForeshoreSlope, kfBeachDeanScale, fBermHeight);
+			float fForeshoreSlope = kBeachTuning.fBeachForeshoreSlope * (1.0f + kBeachTuning.fSlopeVariation * fNoise);
+			float fBermHeight = kBeachTuning.fBeachBermHeightMeters * (1.0f + kBeachTuning.fBermVariation * fNoise);
+			float fProfile = EvaluateBeachProfile(fEffectiveDistance, fForeshoreSlope, kBeachTuning.fBeachDeanScale, fBermHeight);
 
-			float fTargetHeight = SmoothMax(fSourceHeight, fProfile, kfSmoothBlendRadiusMeters);
+			float fTargetHeight = SmoothMax(fSourceHeight, fProfile, kBeachTuning.fSmoothBlendRadiusMeters);
 			float fResult = std::lerp(fSourceHeight, fTargetHeight, fWeight);
 
 			float fSandbarLift = EvaluateSandbarLift(fEffectiveDistance, fBayFactor, fNoise);
-			if (fSandbarLift > 0.0f && fResult < -kfSandbarMinDepthMeters)
+			if (fSandbarLift > 0.0f && fResult < -kBeachTuning.fSandbarMinDepthMeters)
 			{
-				fResult = std::min(fResult + fSandbarLift * fWeight, -kfSandbarMinDepthMeters);
+				fResult = std::min(fResult + fSandbarLift * fWeight, -kBeachTuning.fSandbarMinDepthMeters);
 			}
 
 			elevation[i] = std::max(fResult, common::kfSeaBottomMeters);
@@ -737,7 +712,7 @@ BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_
 			}
 			else
 			{
-				float fShoreBlend = Smoothstep(kfBeachHeightFadeStartMeters, 0.0f, fSourceHeight) * fOffshoreFade * fEdgeFade;
+				float fShoreBlend = Smoothstep(kBeachTuning.fBeachHeightFadeStartMeters, 0.0f, fSourceHeight) * fOffshoreFade * fEdgeFade;
 				masks.geometryWeight.at(i) = std::clamp(std::max(fDepositFactor, fShoreBlend * 0.85f), 0.0f, 1.0f);
 				masks.colorWeight.at(i) = std::clamp(std::max(fDepositFactor, fShoreBlend), 0.0f, 1.0f);
 			}
@@ -1273,24 +1248,9 @@ std::vector<float> ComputeSignedShoreDistance(std::span<const float> elevation, 
 
 std::string GetBeachPassFingerprint()
 {
-	std::array<uint32_t, 13> constants
-	{
-		std::bit_cast<uint32_t>(kfBeachCloseRadiusMeters),
-		std::bit_cast<uint32_t>(kfBeachEnvelopeSmoothMeters),
-		std::bit_cast<uint32_t>(kfBeachAdvanceMeters),
-		std::bit_cast<uint32_t>(kfBeachForeshoreSlope),
-		std::bit_cast<uint32_t>(kfBeachBermHeightMeters),
-		std::bit_cast<uint32_t>(kfBeachBackshoreSlope),
-		std::bit_cast<uint32_t>(kfBeachDeanScale),
-		std::bit_cast<uint32_t>(kfBeachOffshoreFadeStartMeters),
-		std::bit_cast<uint32_t>(kfBeachOffshoreFadeEndMeters),
-		std::bit_cast<uint32_t>(kfBeachHeightFadeStartMeters),
-		std::bit_cast<uint32_t>(kfBeachMaxHeightMeters),
-		std::bit_cast<uint32_t>(kfBeachSandbarHeightMeters),
-		std::bit_cast<uint32_t>(kfBeachSandbarDistanceMeters),
-	};
+	BeachTuning tuning = kBeachTuning;
 	common::Sha256Hasher hasher;
-	hasher.Update(std::as_writable_bytes(std::span(constants)));
+	hasher.Update(std::as_writable_bytes(std::span(&tuning, 1)));
 	std::array<uint8_t, 32> digest {};
 	if (!hasher.Finish(digest))
 	{

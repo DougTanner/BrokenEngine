@@ -213,7 +213,7 @@ static void SyncBeachColor(Texture& rColor, std::span<const float> unscaledHeigh
 	static constexpr float kfDampDarken = 0.13f;
 
 	// Swash run-up height over the foreshore slope: the berm-face distance inland of the advanced shoreline.
-	static constexpr float kfRunUpDistanceMeters = 0.35f / kfBeachForeshoreSlope;
+	static constexpr float kfRunUpDistanceMeters = 0.35f / kBeachTuning.fBeachForeshoreSlope;
 	static constexpr float kpfStrandline[3] = {92.0f, 82.0f, 58.0f};
 
 	ASSERT(std::ssize(rColor.mData) == 1);
@@ -288,7 +288,7 @@ static void SyncBeachColor(Texture& rColor, std::span<const float> unscaledHeigh
 			if (fZone > 0.0f)
 			{
 				float fRawHeight = SampleFieldBilinear(unscaledHeightmap, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-				fZone *= Smoothstep(kfBeachMaxHeightMeters, kfBeachHeightFadeStartMeters, fRawHeight);
+				fZone *= Smoothstep(kBeachTuning.fBeachMaxHeightMeters, kBeachTuning.fBeachHeightFadeStartMeters, fRawHeight);
 			}
 			if (fZone > 0.0f)
 			{

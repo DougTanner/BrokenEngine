@@ -126,6 +126,3 @@ chunk payload are unchanged.
 - The visible change is limited to shoreline and shallow-water texels the
   beach weight touches; a visual check of a shoreline, if wanted, follows
   `.agents/references/visual-verification.md`.
-- `Documents/Plans/Engine/BeachPassFingerprintCppConstants.md` also republishes
-  every route; the two are independent, and whichever lands second republishes
-  on top of the first.

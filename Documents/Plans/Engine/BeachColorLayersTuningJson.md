@@ -109,13 +109,14 @@ may revise it), written for decision 1 option (a):
    `ExportIsland::siIslandScalePermille`; `ComputeWaveExposure`, the dune code
    in `ApplyBeachPass`, and `SyncBeachColor` read it in place of the removed
    constants and literals. Remove the replaced constants.
-4. Invalidation. Append every struct value to the hashed array in
-   `GetBeachPassFingerprint()`, so a JSON edit changes the chunk input
-   fingerprint, the BC texture marker, and every route's publication identity
-   with no manual version bump. Editing a value on published routes then needs
-   `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1`, the existing route for a `BeachPass.h`
-   constant; without it an ordinary run, including the game build's
-   pre-build DataPacker run, fails with an invalid published route.
+4. Invalidation. Feed every struct value to the hasher in
+   `GetBeachPassFingerprint()` after the bytes of `kBeachTuning`, so a JSON
+   edit changes the chunk input fingerprint, the BC texture marker, and every
+   route's publication identity with no manual version bump. Editing a value
+   on published routes then needs `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1`, the
+   existing route for a `BeachPass.h` constant; without it an ordinary run,
+   including the game build's pre-build DataPacker run, fails with an invalid
+   published route.
 5. Republish. Changing the hashed set changes the fingerprint with no value
    changed, so every tracked `BakedIsland.json` becomes invalid. Before any
    code edit, run `git sparse-checkout disable`, run a `/compile` Local
@@ -167,7 +168,7 @@ determinism/CRC, replay, wire, shader, or runtime change is expected.
   the required-key check, the new `kpTuningRules` rows, and filling the
   struct in `MainThread`.
 - The tuning struct in `BeachPass.h`; the replaced constants and literals in
-  `BeachPass.cpp` and `SyncBeachColor`; the hashed array in
+  `BeachPass.cpp` and `SyncBeachColor`; the hash input of
   `GetBeachPassFingerprint()`.
 - The republished `BakedIsland.json` files, with only their `beachPass` value
   changed.
@@ -177,8 +178,8 @@ determinism/CRC, replay, wire, shader, or runtime change is expected.
 ## Out of scope
 
 - Any change to a tuning value, or to beach heights, geometry constants, and
-  the `BeachPass.cpp` constants that
-  `Documents/Plans/Engine/BeachPassFingerprintCppConstants.md` covers.
+  the `kBeachTuning` members
+  (`DataPacker/Source/ExportJobs/Island/BeachPass.h`).
 - The Stream Crossings layer
   (`Documents/Plans/Engine/RemoveBeachStreamCrossings.md`).
 - `BuildTuningConstantsHeader`, `kiSimulationTuningFingerprint`, and any
@@ -210,7 +211,3 @@ determinism/CRC, replay, wire, shader, or runtime change is expected.
   change alters the validated format of `TuningConstants.json` and rewrites
   every tracked route's publication identity, which every DataPacker run
   validates.
-- `Documents/Plans/Engine/BeachPassFingerprintCppConstants.md` also extends
-  `GetBeachPassFingerprint()` and republishes every `BakedIsland.json`; the
-  overlap is minor and either may land first, the second rebasing its hashed
-  array and republishing again.
