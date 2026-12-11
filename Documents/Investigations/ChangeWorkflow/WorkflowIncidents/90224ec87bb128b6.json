@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/next-plan",
-  "symptom": "task-brief-restates-cited-review-remedies",
-  "date": "2026-12-11",
-  "sessionBranch": "claude/78733314-cf84-43b7-9c8b-675e16a43331",
-  "evidence": "selector: Plan-review write-in planner dispatch continuation capsule; result: each PA-F/PSR-F disposition carried a paraphrase of the finding fix beside the cited review output; bounding: cite review output path plus finding ID and keep only disposition and user decisions inline"
-}

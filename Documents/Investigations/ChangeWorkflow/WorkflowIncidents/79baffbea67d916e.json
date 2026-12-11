@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/create-follow-up-plans",
+  "symptom": "Dispatch brief inlines root-cause code citations already held in a readable Temp/ snapshot section",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/b6869fdf-75c3-4d85-a8d9-23107f8481b6",
+  "evidence": "selector: /create-follow-up-plans fingerprint-cache brief; result: Scope restated the logged diagnostic text already held in the cited AC-2 observation file; bounding: keep affected file and disposition inline and cite the observation section"
+}

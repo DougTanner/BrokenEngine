@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main-reads-file-instead-of-bounded-read-or-locator",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/b6869fdf-75c3-4d85-a8d9-23107f8481b6",
+  "evidence": "selector: two bounded Reads of the claimed-Plan snapshot (Verified context, Out of scope) during the alternatives comparison; result: two reads of one path where one bounded read or one locator row was allowed; cost: extra main-context reads"
+}

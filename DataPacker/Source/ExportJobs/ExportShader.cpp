@@ -123,7 +123,7 @@ std::filesystem::path ExportShader::RunVulkanTool(const std::filesystem::path& r
 
 	if (!bThrowOnAnyOutput && !optionalResult->output.empty())
 	{
-		LOG(kDefault, kWarning, "{} output: {}", toolName, optionalResult->output);
+		LOG(kDefault, kWarning, "{} output: {}", toolName, common::ToString(common::Utf8ToWide(optionalResult->output)));
 	}
 
 	mIntermediateFiles.push_back(rOutputFile);
