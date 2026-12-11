@@ -1,7 +1,7 @@
 # Read the game data directory from the project's build records, require the project executables,
 # provision the checkout, resolve AgentHarness, take the caller's -Owner token or mint one, and claim
 # the harness lock. Provisioning runs once and only the wait repeats. While a project server started
-# without --agent-port is running no claim is made: that server holds the machine-wide single-instance
+# without --agent-port is running no claim is made: that server holds the per-Windows-session single-instance
 # mutex, so no harness server can start beside it. A claim that succeeds while such a server has
 # appeared meanwhile is released with this invocation's own owner token and the wait goes on. A lock
 # already held under this invocation's own owner token, taken by an earlier invocation with the same
