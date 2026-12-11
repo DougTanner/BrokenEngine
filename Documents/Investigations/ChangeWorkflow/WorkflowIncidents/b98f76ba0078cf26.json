@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Edit-interleaved acceptance-check dispatch briefs carry full build and claim rows back into main",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/d46ea26a-8534-4e3f-8b90-4a513fb16d79",
+  "evidence": "selector: AC-2/AC-3 implementer verification dispatches (two runs); result: handoffs returned full switch, claim and release rows inline into main; bounding: cite the execution card by criterion ID, keep build targets, verdicts, criterion counts and the directory identity check inline, and leave full switch and claim/release rows in the per-run handoff files"
+}

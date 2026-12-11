@@ -64,13 +64,14 @@ Local never falls back to Shared data.
 - An absent worktree `Data` output is not missing setup. A linked worktree
   that has never built its game has no `Output\Data` directory at all; that is
   the legitimate expected starting state. A successful Shared Client or Server
-  build that is not a selective `-Files` compile replaces an absent
-  `Output\Data`, or a real one an earlier Local build left, with a directory
-  symbolic link to the Shared `GameDataDirectory` and leaves an existing
-  reparse point alone, so an executable launched without `--data-directory`
-  finds its data beside it. A Local generation build has DataPacker seed it
-  from the primary checkout itself — `## Local generation`
-  states the exact mechanism and its conditions. Never ask the user to
+  build that is not a selective `-Files` compile creates a directory symbolic
+  link to the Shared `GameDataDirectory` only where `Output\Data` is absent,
+  leaving an existing directory or reparse point alone, under a per-worktree,
+  per-game lock shared with Local `--materialize-data`; an executable launched
+  without `--data-directory` reads Shared data through the link, or earlier
+  Local data until deleted. A Local generation build has DataPacker seed it
+  from the primary checkout itself — `## Local generation` states the exact
+  mechanism and its conditions. Never ask the user to
   pre-stage output or hand-run an export because the directory is absent; the
   genuine blockers are validation and environment failures DataPacker reports
   itself — an unrecognized reparse point or insufficient disk — never a

@@ -26,6 +26,28 @@ finding ID, keeping only dispositions and user decisions inline.
   checkpoint review classified it as a fixable defect emitted by
   `.agents/skills/next-plan/SKILL.md`.
 
+A second key under the same owner, "Main Tier-3 grill and adversarial briefs
+restate accepted audit-finding remedies and rejection rationale inline instead
+of citing the audit output and decision rows", reached four entries with the
+same symptom at later dispatch points:
+
+- 2026-12-11, `claude/0f7008fb-eee9-45e2-828d-0fc52567d187`: round-1
+  adversarial and round-2 shared review briefs carried prior findings'
+  rejection reasons and fix descriptions inline instead of each prior review
+  output path, finding ID, and disposition.
+- 2026-12-11, `claude/b6869fdf-75c3-4d85-a8d9-23107f8481b6`: the grill round 1
+  dispatch and its adversarial review prompt restated accepted remedies instead
+  of sending accepted IDs and citing the plan-audit output and the grill
+  `## Decision` rows.
+- 2026-12-11, `claude/d46ea26a-8534-4e3f-8b90-4a513fb16d79`: the
+  `references/tier3-workflow.md` `## Plan review` grill round 1 brief restated
+  an external-claim verdict's implications and repository applicability
+  instead of passing the exact claim, verdict, and disposition with citations
+  for the planner to check.
+- 2026-12-11, `claude/e906c07a-55e1-4312-8be9-736ee93549ea`: a
+  `/resolve-findings` dispatch for a round-1 coherence finding paraphrased the
+  finding although the saved review output held it.
+
 The cost is duplicated context in main and the worker, and a paraphrase that
 can drift from the reviewer's finding. The rule text exists, so the open
 question is why main does not follow it at the `/next-plan` dispatch points.
@@ -85,7 +107,7 @@ instead of expanding scope.
 - The smallest resulting fix, confined to the files named above: the
   `.agents/skills/next-plan/SKILL.md` step 5 Plan-review dispatch text and the
   `.agents/skills/next-plan/references/tier3-workflow.md` `## Plan review`
-  write-in dispatch text
+  grill-round and write-in dispatch text
 
 ## Out of scope
 - The landed change the session produced
@@ -102,9 +124,10 @@ build/bootstrap coordination. Never embed transcript paths or home paths.
 
 ## Acceptance criteria
 - The recorded symptom no longer reproduces under the documented invocation:
-  a `/next-plan` Plan-review write-in brief cites each accepted finding by
-  review output path and finding ID with only its disposition and user
-  decisions inline
+  a `/next-plan` Plan-review write-in brief or grill-round capsule cites each
+  accepted finding by review output path and finding ID, and each grill
+  decision by its `## Decision` row, with only its disposition, external-claim
+  verdict, and user decisions inline
 - The static-checks runner, invoked as the Run targeted pre-review checks step
   in `.agents/references/change-workflow.md` documents it, reports every row
   the change triggers passing

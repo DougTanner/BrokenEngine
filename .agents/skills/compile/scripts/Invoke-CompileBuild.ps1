@@ -251,6 +251,23 @@ function Stop-SharedDataOverlap([string] $Consequence) {
 		"$Consequence Rerun /compile, which resolves the data mode again; while the stamp is missing or stale that is a full Local generation build.")
 }
 
+# Runs Action under a per-worktree, per-game mutex that a linked worktree's Shared Output\Data link creation and Local
+# --materialize-data step take. Neither step holds a WorktreeCli build lock or the bootstrap mutex while acquiring, and
+# no DataPacker or WorktreeCli process takes this mutex, so no wait cycle forms. The wait is untimed: it lasts until the
+# holder finishes its step or exits.
+function Invoke-CompileDataOutputLock([scriptblock] $Action) {
+	$lockMutex = [Threading.Mutex]::new($false, "$((Get-AgentWorktreeCliRepositoryIdentity $script:Root).MutexName)_CompileDataOutput_$gameProject")
+	$lockHeld = $false
+	try {
+		try { $lockHeld = $lockMutex.WaitOne() } catch [Threading.AbandonedMutexException] { $lockHeld = $true }
+		return & $Action
+	}
+	finally {
+		if ($lockHeld) { $lockMutex.ReleaseMutex() }
+		$lockMutex.Dispose()
+	}
+}
+
 # Returns whether a Shared data record existed to remove.
 function Remove-SharedDataRecord([string] $RecordPath) {
 	if (-not (Test-Path -LiteralPath $RecordPath -PathType Leaf)) { return $false }
@@ -465,15 +482,16 @@ try {
 		if ($build.ExitCode -eq 0 -and $writesRecord -and $script:SelectedFiles.Count -eq 0) {
 			if ($script:IsLinkedWorktree) {
 				# Visual Studio launches without --data-directory, so the executables read the Data beside
-				# them; a real directory an earlier Local build left there would be stale. DataPacker
-				# recognizes this link and replaces it for a Local build.
+				# them. An existing directory stays, because another invocation in this worktree may be
+				# materializing or generating into it. The lock keeps this link creation from interleaving
+				# with materialization's own link handling or with another Shared build's link creation.
+				# DataPacker recognizes this link and replaces it for a Local build.
 				$dataOutput = Join-Path $script:Root $script:DataOutputSuffix
-				$dataItem = Get-Item -LiteralPath $dataOutput -Force -ErrorAction SilentlyContinue
-				if ($null -ne $dataItem -and ($dataItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) {
-					Remove-Item -LiteralPath $dataOutput -Recurse -Force
-					$dataItem = $null
-				}
-				if ($null -eq $dataItem) { New-Item -ItemType SymbolicLink -Path $dataOutput -Target $gameDataDirectory | Out-Null }
+				[void] (Invoke-CompileDataOutputLock {
+					if ($null -eq (Get-Item -LiteralPath $dataOutput -Force -ErrorAction SilentlyContinue)) {
+						New-Item -ItemType SymbolicLink -Path $dataOutput -Target $gameDataDirectory | Out-Null
+					}
+				})
 			}
 		}
 		Complete-CompileBuild $script:BuildExitCode
@@ -515,12 +533,16 @@ try {
 		Stop-CompileInvoke 'datapacker.missing' "The worktree DataPacker is missing: '$dataPacker'. Build -Target DataPacker first."
 	}
 	# DataPacker writes progress and mutex-wait notices to stdout, which is reserved for the JSON
-	# envelopes, so its output is captured and forwarded as a diagnostic instead.
-	$materialize = Start-CompileChild $dataPacker @(
-		'--materialize-data',
-		(Join-Path $script:Root 'Engine\Data'),
-		(Join-Path $script:Root "Projects\$gameProject\Data"),
-		$gameDataDirectory)
+	# envelopes, so its output is captured and forwarded as a diagnostic instead. In a linked worktree it can
+	# create or replace the Output\Data link, so it runs under the lock the Shared build's link creation takes.
+	$materializeStep = {
+		Start-CompileChild $dataPacker @(
+			'--materialize-data',
+			(Join-Path $script:Root 'Engine\Data'),
+			(Join-Path $script:Root "Projects\$gameProject\Data"),
+			$gameDataDirectory)
+	}
+	$materialize = if ($script:IsLinkedWorktree) { Invoke-CompileDataOutputLock $materializeStep } else { & $materializeStep }
 	if (-not [string]::IsNullOrWhiteSpace($materialize.Stdout)) { Write-CompileDiagnostic $materialize.Stdout.Trim() }
 	if ($materialize.ExitCode -ne 0) {
 		# DataPacker prints its failure reason last, and only to stdout; one bounded line keeps the

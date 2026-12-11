@@ -3,12 +3,13 @@
 
 ## Context
 
-In a linked session worktree, a successful Shared `/compile` game build replaces
-the game's `Output\Data` with a symbolic link to the primary's
-`Output\Data` (the `if ($script:IsLinkedWorktree)` block after
-`Write-AgentSharedDataRecord` in
-`.agents/skills/compile/scripts/Invoke-CompileBuild.ps1`), so Visual Studio
-launches, which pass no `--data-directory`, read the primary data.
+In a linked session worktree, a successful Shared `/compile` game build creates
+a symbolic link from the game's `Output\Data` to the primary's `Output\Data`
+when `Output\Data` is absent, and leaves an existing directory or link in place
+(the `if ($script:IsLinkedWorktree)` block after `Write-AgentSharedDataRecord`
+in `.agents/skills/compile/scripts/Invoke-CompileBuild.ps1`), so Visual Studio
+launches, which pass no `--data-directory`, read the primary data through that
+link.
 
 A later Visual Studio Client or Server build in that worktree passes none of
 `/compile`'s data properties. `Engine/Platforms/VisualStudio2026/Engine.props`
