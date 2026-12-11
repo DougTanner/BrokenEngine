@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main-reads-file-instead-of-bounded-read-or-locator",
+  "date": "2026-12-11",
+  "sessionBranch": "agy/09a8e4cc-177e-4a29-8eb1-1e7d0e5f7778",
+  "evidence": "read_file on slice overflow file whole (6583 chars) instead of cited summary section, and on audit markdown 171-line range (18803 chars) instead of locator row extraction"
+}

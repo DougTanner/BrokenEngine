@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "task-brief-restates-cited-review-remedies",
+  "date": "2026-12-11",
+  "sessionBranch": "agy/09a8e4cc-177e-4a29-8eb1-1e7d0e5f7778",
+  "evidence": "invoke_subagent briefs for plan-review write-in and 5 resolve-findings rounds restated remedies from cited Temp/ review outputs instead of passing only finding IDs, assigned files, dispositions, and overrides"
+}
