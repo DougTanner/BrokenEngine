@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Main Tier-3 grill and adversarial briefs restate accepted audit-finding remedies and rejection rationale inline instead of citing the audit output and decision rows",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/0f7008fb-eee9-45e2-828d-0fc52567d187",
+  "evidence": "selector: round-1 adversarial and round-2 shared review briefs (Temp r1-adv, r2-shared); result: briefs carried prior findings rejection reasons and fix descriptions inline; bounding: give each prior -out.md path, finding ID, and disposition only"
+}

@@ -73,6 +73,8 @@ $script:BuildStreamed = $false
 # The forwarded build's exit code.
 $script:BuildExitCode = 0
 $script:Summary = [Collections.Generic.List[string]]::new()
+# The staged Shared data record a game build's MSBuild run copies onto its record path; exit attempts its deletion.
+$script:SharedDataRecordSource = $null
 # The running pwsh image is the interpreter for every child script invocation.
 $script:PowerShellPath = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
 
@@ -191,6 +193,10 @@ function Invoke-WorktreeCliBuild([string] $TargetPath, [string[]] $DataPropertie
 		$arguments.Add("/p:OutDir=$($script:ThirdPartyCandidateDirectory)\")
 	}
 	foreach ($property in $DataProperties) { $arguments.Add($property) }
+	if ($null -ne $script:SharedDataRecordSource -and -not $LocalDataPacker) {
+		$arguments.Add("/p:SharedDataRecordSource=$($script:SharedDataRecordSource)")
+		$arguments.Add("/p:SharedDataRecordPath=$(Get-AgentSharedDataRecordPath $script:Root $gameProject $Target $script:ResolvedConfiguration)")
+	}
 	foreach ($argument in (Get-AnalysisArguments (-not $LocalDataPacker))) { $arguments.Add($argument) }
 	if (($Prefast -or $ClangTidy) -and $script:SelectedFiles.Count -eq 0 -and -not $LocalDataPacker) {
 		# RunNativeCodeAnalysis and ClangTidy are incremental, so an up-to-date full build would report green without analyzing.
@@ -417,18 +423,30 @@ try {
 		if (-not $runGeneration) { $dataProperties += "/p:SharedDataPublishIdentity=$([string]$context.sharedDataPublishIdentity)" }
 	}
 
+	# The harness claim reads its data directory from the Shared data record, and the claim and launch compare the
+	# Shared data directory against its listing. Each game build but ModelViewer stages its record here for the
+	# Engine.props PublishSharedDataRecord target to copy; a failed copy can leave no record, which the claim refuses
+	# as missing. Every Shared build checks before MSBuild that nothing published since mode selection, and again
+	# after a target whose MSBuild succeeded, which may have compiled a later publish: when that check differs or
+	# fails, the target's record is removed, so the claim refuses the replaced executable. MSBuild's own exit code
+	# decides, because WorktreeCli exits 1 after a successful MSBuild whose retained log is incomplete.
+	$writesRecord = $Target -cne 'ModelViewer'
 	if (-not $runGeneration) {
-		# The harness claim reads its data directory from this record, and the claim and launch compare the
-		# Shared data directory against its listing. Every Shared build checks before MSBuild that nothing
-		# published since mode selection, and again after each target whose MSBuild succeeded, which may have
-		# compiled a later publish: when that check differs or fails, the target writes no record and its
-		# existing record is removed, so the claim refuses the replaced executable. MSBuild's own exit code
-		# decides, because WorktreeCli exits 1 after a successful MSBuild whose retained log is incomplete.
-		# A failed MSBuild keeps the previous record.
-		$writesRecord = $script:SelectedFiles.Count -eq 0 -and $Target -cne 'ModelViewer'
 		$sharedDataCheck = Test-SharedDataUnchanged $writesRecord
 		if (-not $sharedDataCheck.Unchanged) { Stop-SharedDataOverlap 'No build ran.' }
-		[string[]] $sharedDataListing = @($sharedDataCheck.Listing)
+		[string[]] $recordListing = @($sharedDataCheck.Listing)
+	}
+	else {
+		# Local output needs no listing: the comparison skips data directories under the worktree root.
+		[string[]] $recordListing = @()
+	}
+	if ($writesRecord) {
+		[void] [IO.Directory]::CreateDirectory("$($script:Root)\Temp")
+		$script:SharedDataRecordSource = "$($script:Root)\Temp\SharedDataRecordSource.$([guid]::NewGuid().ToString('N')).txt"
+		Write-AgentSharedDataRecord $script:SharedDataRecordSource $gameDataDirectory $recordListing
+	}
+
+	if (-not $runGeneration) {
 		$build = Invoke-WorktreeCliBuild $targetPath $dataProperties
 		$envelope = $build.Stdout | ConvertFrom-Json
 		if ($null -ne $envelope -and $envelope.msbuild.exitCode -eq 0) {
@@ -444,8 +462,7 @@ try {
 				Stop-SharedDataOverlap "The $Target build may have compiled the newly published data$removed."
 			}
 		}
-		if ($build.ExitCode -eq 0 -and $writesRecord) {
-			Write-AgentSharedDataRecord $script:Root $gameProject $Target $script:ResolvedConfiguration $gameDataDirectory $sharedDataListing
+		if ($build.ExitCode -eq 0 -and $writesRecord -and $script:SelectedFiles.Count -eq 0) {
 			if ($script:IsLinkedWorktree) {
 				# Visual Studio launches without --data-directory, so the executables read the Data beside
 				# them; a real directory an earlier Local build left there would be stale. DataPacker
@@ -534,11 +551,7 @@ try {
 			[Environment]::SetEnvironmentVariable($script:ExpensiveExportGuardVariable, '1')
 			$script:Summary.Add("Expensive-export guard applied: $($script:ExpensiveExportGuardVariable)=1 for the generation build.")
 		}
-		$buildExitCode = (Invoke-WorktreeCliBuild $targetPath $dataProperties).ExitCode
-		# Local output needs no listing: the comparison skips data directories under the worktree root.
-		if ($buildExitCode -eq 0 -and $script:SelectedFiles.Count -eq 0 -and $Target -cne 'ModelViewer') {
-			Write-AgentSharedDataRecord $script:Root $gameProject $Target $script:ResolvedConfiguration $gameDataDirectory @()
-		}
+		[void] (Invoke-WorktreeCliBuild $targetPath $dataProperties)
 	}
 	finally {
 		if (-not $AllowGaeaExport) {
@@ -572,4 +585,11 @@ catch {
 	}
 	if ($null -ne $script:BlockedCode) { Complete-CompileInvoke 2 'blocked' $code $_.Exception.Message }
 	Complete-CompileInvoke 1 'error' $code $_.Exception.Message
+}
+finally {
+	# A throw here would replace the exit code the script already selected.
+	if ($null -ne $script:SharedDataRecordSource) {
+		try { [IO.File]::Delete($script:SharedDataRecordSource) }
+		catch { Write-CompileDiagnostic "staged record source not deleted: $($_.Exception.Message)" }
+	}
 }

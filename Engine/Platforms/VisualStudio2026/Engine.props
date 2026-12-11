@@ -183,4 +183,8 @@ if /I "$(DataBuildMode)"=="Local" if /I "$(RunDataPacker)"=="true" if /I "$(Data
     <Error Condition="'$(DataBuildMode)'=='Shared' and '$(GameDataDirectory)'==''" Text="Shared DataBuildMode requires an explicit absolute GameDataDirectory." />
     <Error Condition="'$(DataBuildMode)'=='Shared' and '$(GameDataDirectoryIsAbsolute)'!='True'" Text="Shared GameDataDirectory must be an absolute path; received '$(GameDataDirectory)'." />
   </Target>
+  <!-- /compile stages the harness Shared data record and passes both properties. -->
+  <Target Name="PublishSharedDataRecord" AfterTargets="Build" Condition="'$(SharedDataRecordSource)'!='' and '$(SharedDataRecordPath)'!=''">
+    <Copy SourceFiles="$(SharedDataRecordSource)" DestinationFiles="$(SharedDataRecordPath)" />
+  </Target>
 </Project>
