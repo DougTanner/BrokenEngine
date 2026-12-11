@@ -161,7 +161,7 @@ static void RemoveOrphanedOutput(const std::filesystem::path& rOutputPath, const
 	{
 		if (outputStatus.type() != std::filesystem::file_type::regular)
 		{
-			throw std::runtime_error(std::format("Orphaned IBL cubemap intermediate \"{}\" is not a regular file.", rOutputPath.string()));
+			throw std::runtime_error(std::format("Orphaned IBL cubemap intermediate \"{}\" is not a regular file.", rOutputPath));
 		}
 		std::filesystem::remove(rOutputPath);
 		LOG(kDefault, kDebug, "Removed orphaned IBL cubemap intermediate: \"{}\"", rOutputPath.native());
@@ -332,13 +332,13 @@ static void LoadCubemapSourceImage(const CubemapSource& rSource, cmft::Image& rS
 		std::u8string facePathUtf8 = facePath.u8string();
 		if (!cmft::imageLoadStb(pFaceImages[i], reinterpret_cast<const char*>(facePathUtf8.c_str()), cmft::TextureFormat::RGBA32F))
 		{
-			throw std::runtime_error(std::format("Failed to decode cubemap face \"{}\".", facePath.string()));
+			throw std::runtime_error(std::format("Failed to decode cubemap face \"{}\".", facePath));
 		}
 	}
 
 	if (!cmft::imageCubemapFromFaceList(rSourceImage, pFaceImages))
 	{
-		throw std::runtime_error(std::format("Failed to assemble cubemap from 6 faces in \"{}\".", rSource.path.string()));
+		throw std::runtime_error(std::format("Failed to assemble cubemap from 6 faces in \"{}\".", rSource.path));
 	}
 }
 
@@ -353,7 +353,7 @@ static const char* const* ResolveCubemapFaceNames(const std::filesystem::path& r
 	{
 		return kpcJpgFaceNames;
 	}
-	throw std::runtime_error(std::format("Cubemap directory \"{}\" is missing face images (expected \"{}\" or \"{}\").", rDirectoryPath.string(), kpcPngFaceNames[0], kpcJpgFaceNames[0]));
+	throw std::runtime_error(std::format("Cubemap directory \"{}\" is missing face images (expected \"{}\" or \"{}\").", rDirectoryPath, kpcPngFaceNames[0], kpcJpgFaceNames[0]));
 }
 
 static float SrgbToLinear(float fSrgb)
@@ -418,7 +418,7 @@ static bool RunIblCubemapPass(std::string_view passName, std::string_view operat
 	{
 		if (outputKeyCounts.at(rPlanned.outputKey) > 1)
 		{
-			failures.push_back({.optionalAssetPath = rPlanned.source.path, .message = std::format("Multiple cubemap sources map to the same {} output \"{}\".", passName, rPlanned.outputPath.string())});
+			failures.push_back({.optionalAssetPath = rPlanned.source.path, .message = std::format("Multiple cubemap sources map to the same {} output \"{}\".", passName, rPlanned.outputPath)});
 			continue;
 		}
 
@@ -437,7 +437,7 @@ static bool RunIblCubemapPass(std::string_view passName, std::string_view operat
 			}
 			BeginOutputUpdate(metadataPath);
 
-			LOG(kDefault, kDebug, "Generating {} cubemap for \"{}\"", passName, rPlanned.source.path.filename().string());
+			LOG(kDefault, kDebug, "Generating {} cubemap for \"{}\"", passName, rPlanned.source.path.filename());
 
 			cmft::Image sourceImage;
 			cmft::Image destinationImage;
@@ -485,7 +485,7 @@ bool GenerateIrradianceCubemaps()
 		static constexpr int64_t kiIrradianceFaceSize = 128;
 		if (!cmft::imageIrradianceFilterSh(rDestinationImage, static_cast<uint32_t>(kiIrradianceFaceSize), rSourceImage))
 		{
-			throw std::runtime_error(std::format("Failed to generate irradiance cubemap for \"{}\".", rSource.path.string()));
+			throw std::runtime_error(std::format("Failed to generate irradiance cubemap for \"{}\".", rSource.path));
 		}
 
 		int64_t iIrradiancePixelsPerFace = kiIrradianceFaceSize * kiIrradianceFaceSize;
@@ -584,7 +584,7 @@ bool GeneratePreFilteredCubemaps()
 	{
 		if (!cmft::imageRadianceFilter(rDestinationImage, static_cast<uint32_t>(kiPreFilteredFaceSize), cmft::LightingModel::BlinnBrdf, false, static_cast<uint8_t>(kiPreFilteredMipCount), 14, 4, rSourceImage, cmft::EdgeFixup::None, static_cast<uint8_t>(siCpuThreads), pClContext))
 		{
-			throw std::runtime_error(std::format("Failed to generate pre-filtered cubemap for \"{}\".", rSource.path.string()));
+			throw std::runtime_error(std::format("Failed to generate pre-filtered cubemap for \"{}\".", rSource.path));
 		}
 
 		WriteFilteredCubemap(rDestinationImage, rOutputPath);

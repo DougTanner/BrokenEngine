@@ -245,7 +245,7 @@ static void CheckExrResult(int64_t iExrResult, const std::filesystem::path& rPat
 {
 	if (iExrResult != EXR_ERR_SUCCESS)
 	{
-		throw std::runtime_error(std::format("{} failed for EXR \"{}\": {}", call, rPath.string(), exr_get_default_error_message(static_cast<exr_result_t>(iExrResult))));
+		throw std::runtime_error(std::format("{} failed for EXR \"{}\": {}", call, rPath, exr_get_default_error_message(static_cast<exr_result_t>(iExrResult))));
 	}
 }
 
@@ -285,7 +285,7 @@ void Texture::LoadExr(const std::filesystem::path& rPath)
 		if (decoder.channel_count != 3)
 		{
 			exr_decoding_destroy(pExrContext, &decoder);
-			throw std::runtime_error(std::format("EXR \"{}\" expected 3 channels, found {}.", rPath.string(), decoder.channel_count));
+			throw std::runtime_error(std::format("EXR \"{}\" expected 3 channels, found {}.", rPath, decoder.channel_count));
 		}
 
 		decoder.channels[0].user_data_type = EXR_PIXEL_FLOAT;

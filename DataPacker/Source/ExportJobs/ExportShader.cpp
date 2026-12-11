@@ -16,7 +16,7 @@ static const std::filesystem::path& GetVulkanSdkBinariesDirectory()
 		std::filesystem::path path(pcDirectory);
 		VERIFY_SUCCESS(std::filesystem::exists(path));
 		path.append("Bin");
-		LOG(kDefault, kDebug, "Vulkan binaries directory: \"{}\"", path.string());
+		LOG(kDefault, kDebug, "Vulkan binaries directory: \"{}\"", path);
 		return path;
 	}();
 	return sPath;
@@ -118,7 +118,7 @@ std::filesystem::path ExportShader::RunVulkanTool(const std::filesystem::path& r
 
 	if (!std::filesystem::exists(rOutputFile))
 	{
-		throw std::runtime_error(std::format("{} did not produce \"{}\"", toolName, rOutputFile.string()));
+		throw std::runtime_error(std::format("{} did not produce \"{}\"", toolName, rOutputFile));
 	}
 
 	if (!bThrowOnAnyOutput && !optionalResult->output.empty())
@@ -456,7 +456,7 @@ static std::string ReadAndValidateDependencyFile(const std::filesystem::path& rD
 	std::string content((std::istreambuf_iterator<char>(fileStream)), std::istreambuf_iterator<char>());
 	if (!fileStream && !fileStream.eof())
 	{
-		throw std::runtime_error(std::format("Failed to read shader dependency file \"{}\"", rDependencyFilePath.string()));
+		throw std::runtime_error(std::format("Failed to read shader dependency file \"{}\"", rDependencyFilePath));
 	}
 
 	// shaderc emits the target separator literally as ": ". A Windows drive colon is followed by a
@@ -464,7 +464,7 @@ static std::string ReadAndValidateDependencyFile(const std::filesystem::path& rD
 	int64_t iTargetSeparator = static_cast<int64_t>(content.find(": "));
 	if (iTargetSeparator == static_cast<int64_t>(std::string::npos))
 	{
-		throw std::runtime_error(std::format("Shader dependency file \"{}\" has no ': ' target separator", rDependencyFilePath.string()));
+		throw std::runtime_error(std::format("Shader dependency file \"{}\" has no ': ' target separator", rDependencyFilePath));
 	}
 	content.erase(0, static_cast<size_t>(iTargetSeparator + 2));
 	while (!content.empty() && (content.back() == '\r' || content.back() == '\n'))
@@ -473,11 +473,11 @@ static std::string ReadAndValidateDependencyFile(const std::filesystem::path& rD
 	}
 	if (content.empty())
 	{
-		throw std::runtime_error(std::format("Shader dependency file \"{}\" is empty or contains an unsupported continuation", rDependencyFilePath.string()));
+		throw std::runtime_error(std::format("Shader dependency file \"{}\" is empty or contains an unsupported continuation", rDependencyFilePath));
 	}
 	if (content.find_first_of("\r\n") != std::string::npos)
 	{
-		throw std::runtime_error(std::format("Shader dependency file \"{}\" is empty or contains an unsupported continuation", rDependencyFilePath.string()));
+		throw std::runtime_error(std::format("Shader dependency file \"{}\" is empty or contains an unsupported continuation", rDependencyFilePath));
 	}
 	return content;
 }
@@ -541,7 +541,7 @@ static std::vector<std::filesystem::path> ParseRootDelimitedDependencies(std::st
 		std::filesystem::path dependency(content.substr(static_cast<size_t>(iDependencyStart), static_cast<size_t>(iDependencyEnd - iDependencyStart)));
 		if (!IsDependencyInInputRoot(dependency))
 		{
-			throw std::runtime_error(std::format("Shader dependency \"{}\" is ambiguous, missing, or outside DataPacker input roots", dependency.string()));
+			throw std::runtime_error(std::format("Shader dependency \"{}\" is ambiguous, missing, or outside DataPacker input roots", dependency));
 		}
 		dependencies.push_back(std::move(dependency));
 		iDependencyStart = iDependencyEnd == std::ssize(content) ? std::ssize(content) : iDependencyEnd + 1;
@@ -560,7 +560,7 @@ static std::vector<std::filesystem::path> ParseWhitespaceDependencies(const std:
 		std::filesystem::path dependency(token);
 		if (!IsDependencyInInputRoot(dependency))
 		{
-			throw std::runtime_error(std::format("Shader dependency file \"{}\" cannot unambiguously delimit \"{}\" using DataPacker input roots", rDependencyFilePath.string(), content));
+			throw std::runtime_error(std::format("Shader dependency file \"{}\" cannot unambiguously delimit \"{}\" using DataPacker input roots", rDependencyFilePath, common::ToString(common::Utf8ToWide(content))));
 		}
 		dependencies.push_back(std::move(dependency));
 	}
@@ -606,7 +606,7 @@ bool ExportShader::CheckDirty(const std::filesystem::path& rPackFile)
 		}
 		if (gpFileManager->mpInputFingerprintCache->Get(dependencyPath) != rDependency.fingerprint)
 		{
-			LOG(kDefault, kDebug, "Shader dependency changed: \"{}\"", dependencyPath.string());
+			LOG(kDefault, kDebug, "Shader dependency changed: \"{}\"", dependencyPath);
 			mbDirty = true;
 			return mbDirty;
 		}
@@ -621,7 +621,7 @@ void ExportShader::CaptureDependencies()
 	std::vector<std::filesystem::path> dependencies = ParseDependencyFile(mDependencyFile);
 	if (dependencies.empty())
 	{
-		throw std::runtime_error(std::format("Shader dependency file \"{}\" is empty or invalid", mDependencyFile.string()));
+		throw std::runtime_error(std::format("Shader dependency file \"{}\" is empty or invalid", mDependencyFile));
 	}
 	for (const std::filesystem::path& rDependency : dependencies)
 	{

@@ -237,7 +237,7 @@ static void CropAndRepackMesh(std::vector<float>& rMeshPositions, std::vector<ui
 	// Reject an empty cropped mesh after the pixel-bbox check so no invisible island chunk is written.
 	if (rMeshIndices.empty())
 	{
-		throw std::runtime_error(std::format("Island chunk \"{}\" region [{}..{}, {}..{}] has zero surviving triangles after mesh crop ({} discarded): the Route subdivision produced no mesh inside this chunk's bbox. Check the archetype's Mesher resolution or Route shape.", rLeafDirectory.string(), rRegion.iStartX, rRegion.iEndX - 1, rRegion.iStartY, rRegion.iEndY - 1, iDiscardedTriangles));
+		throw std::runtime_error(std::format("Island chunk \"{}\" region [{}..{}, {}..{}] has zero surviving triangles after mesh crop ({} discarded): the Route subdivision produced no mesh inside this chunk's bbox. Check the archetype's Mesher resolution or Route shape.", rLeafDirectory, rRegion.iStartX, rRegion.iEndX - 1, rRegion.iStartY, rRegion.iEndY - 1, iDiscardedTriangles));
 	}
 
 	// Compact + cache-optimize the vertex buffer: meshopt_optimizeVertexFetch reorders surviving
@@ -256,7 +256,7 @@ static void CropAndRepackMesh(std::vector<float>& rMeshPositions, std::vector<ui
 		rMeshPositions[i * 3 + 0] -= fCropCenterXMeters;
 		rMeshPositions[i * 3 + 1] -= fCropCenterYMeters;
 	}
-	LOG(kDefault, kDebug, "Mesh chunk \"{}\": cropped {} triangles outside bbox, re-centered XY by ({:.2f}, {:.2f})m, {} -> {} vertices", rLeafDirectory.string(), iDiscardedTriangles, fCropCenterXMeters, fCropCenterYMeters, iOldVertexCount, std::ssize(rMeshPositions) / 3);
+	LOG(kDefault, kDebug, "Mesh chunk \"{}\": cropped {} triangles outside bbox, re-centered XY by ({:.2f}, {:.2f})m, {} -> {} vertices", rLeafDirectory, iDiscardedTriangles, fCropCenterXMeters, fCropCenterYMeters, iOldVertexCount, std::ssize(rMeshPositions) / 3);
 }
 
 static void WriteMeshProcessed(const std::filesystem::path& rLeafIntermediatesDirectory, const std::vector<float>& rMeshPositions, const std::vector<uint32_t>& rMeshIndices)
@@ -309,13 +309,13 @@ bool ProcessBakedRegion(const IslandBakeContext& rContext, const BakeOutput& rBa
 		std::filesystem::remove_all(rCacheLeafDirectory);
 		std::filesystem::remove_all(GetIslandDiagnosticsPath(rSourceLeafDirectory));
 		float fCropCutLineMeters = -rBakeOutput.fBeachOffsetMeters + kfCropEpsilonAboveSeaFloorMeters;
-		LOG(kDefault, kDebug, "Rejected island leaf \"{}\": no pixels above sea-floor cut line {}m", rSourceLeafDirectory.string(), common::Wb(fCropCutLineMeters, 2));
+		LOG(kDefault, kDebug, "Rejected island leaf \"{}\": no pixels above sea-floor cut line {}m", rSourceLeafDirectory, common::Wb(fCropCutLineMeters, 2));
 		return false;
 	}
 
 	// Align and expand the bbox to the crop rect (multiple of kiCropAlignment per axis).
 	CropRect crop = ComputeCropRect(boundingBox, rContext.iTexturePixels);
-	LOG(kDefault, kDebug, "Cropping island chunk \"{}\": bbox ({}..{},{}..{}) -> ({}+{},{}+{}) [aligned to {}]", rSourceLeafDirectory.string(), boundingBox.iMinX, boundingBox.iMaxX, boundingBox.iMinY, boundingBox.iMaxY, crop.iX, crop.iWidth, crop.iY, crop.iHeight, kiCropAlignment);
+	LOG(kDefault, kDebug, "Cropping island chunk \"{}\": bbox ({}..{},{}..{}) -> ({}+{},{}+{}) [aligned to {}]", rSourceLeafDirectory, boundingBox.iMinX, boundingBox.iMaxX, boundingBox.iMinY, boundingBox.iMaxY, crop.iX, crop.iWidth, crop.iY, crop.iHeight, kiCropAlignment);
 
 	// Crop + box-filter downsample elevation, then reject very low / underwater leaves: the peak is
 	// measured on the downsampled elevation this leaf would ship, not the full bake. Below the
@@ -330,7 +330,7 @@ bool ProcessBakedRegion(const IslandBakeContext& rContext, const BakeOutput& rBa
 		std::filesystem::remove_all(rSourceLeafDirectory);
 		std::filesystem::remove_all(rCacheLeafDirectory);
 		std::filesystem::remove_all(GetIslandDiagnosticsPath(rSourceLeafDirectory));
-		LOG(kDefault, kDebug, "Rejected island leaf \"{}\": max height {}m below minimum {}m", rSourceLeafDirectory.string(), common::Wb(fMaxHeightMeters, 2), common::Wb(kfMinIslandMaxHeightMeters, 2));
+		LOG(kDefault, kDebug, "Rejected island leaf \"{}\": max height {}m below minimum {}m", rSourceLeafDirectory, common::Wb(fMaxHeightMeters, 2), common::Wb(kfMinIslandMaxHeightMeters, 2));
 		return false;
 	}
 

@@ -182,7 +182,7 @@ std::string BlenderExportContentKeyInput(const std::filesystem::path& rSource)
 	}
 	catch (const std::exception& rException)
 	{
-		LOG(kDefault, kWarning, "Could not fingerprint the candidate images of \"{}\": {}", rSource.string(), rException.what());
+		LOG(kDefault, kWarning, "Could not fingerprint the candidate images of \"{}\": {}", rSource, common::Utf8ToWide(rException.what()));
 	}
 	return keyInput;
 }
@@ -259,15 +259,15 @@ std::string ExportBlenderScene(const std::filesystem::path& rSource, const std::
 		std::filesystem::remove(stage);
 		std::filesystem::remove(dependencies);
 		std::wstring commandLine = L"\"" + executable.native() + L"\" --background --factory-startup --disable-autoexec --python-exit-code 1 --python \"" + BlenderScript().native() + L"\" -- \"" + rSource.native() + L"\" \"" + stage.native() + L"\" \"" + dependencies.native() + L"\"";
-		LOG(kDefault, kInfo, "Exporting Blender scene: \"{}\"", rSource.string());
+		LOG(kDefault, kInfo, "Exporting Blender scene: \"{}\"", rSource);
 		std::optional<common::ExecutableResult> optionalResult = common::RunExecutable(executable, commandLine);
 		if (!optionalResult.has_value())
 		{
-			throw std::runtime_error(std::format("Unable to launch Blender for \"{}\"", rSource.string()));
+			throw std::runtime_error(std::format("Unable to launch Blender for \"{}\"", rSource));
 		}
 		if (optionalResult->iExitCode != 0)
 		{
-			throw std::runtime_error(std::format("Blender failed for \"{}\" (exit {}): {}", rSource.string(), optionalResult->iExitCode, optionalResult->output));
+			throw std::runtime_error(std::format("Blender failed for \"{}\" (exit {}): {}", rSource, optionalResult->iExitCode, common::ToString(common::Utf8ToWide(optionalResult->output))));
 		}
 		std::ifstream stream(dependencies, std::ios::binary);
 		nlohmann::json report = nlohmann::json::parse(stream);
@@ -290,7 +290,7 @@ std::string ExportBlenderScene(const std::filesystem::path& rSource, const std::
 		rInvalidate();
 		if (!MoveFileExW(stage.c_str(), rOutput.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
 		{
-			throw std::runtime_error(std::format("Unable to publish Blender scene \"{}\": {}", rOutput.string(), common::LastErrorString()));
+			throw std::runtime_error(std::format("Unable to publish Blender scene \"{}\": {}", rOutput, common::Utf8ToWide(common::LastErrorString())));
 		}
 		std::filesystem::remove(dependencies);
 		return marker.dump();

@@ -531,7 +531,7 @@ static void ReadProcessedMesh(const std::filesystem::path& rIntermediatesDir, st
 	std::ifstream meshStream(meshFile, std::ios::binary);
 	if (!meshStream)
 	{
-		throw std::runtime_error(std::format("Failed to open processed mesh file \"{}\".", meshFile.string()));
+		throw std::runtime_error(std::format("Failed to open processed mesh file \"{}\".", meshFile));
 	}
 
 	static constexpr int64_t kiMeshHeaderBytes = static_cast<int64_t>(sizeof(int32_t)) * 2;
@@ -544,23 +544,23 @@ static void ReadProcessedMesh(const std::filesystem::path& rIntermediatesDir, st
 	 || !meshStream.read(reinterpret_cast<char*>(&iMeshIndexCount), sizeof(iMeshIndexCount))
 	 || meshStream.gcount() != static_cast<std::streamsize>(sizeof(iMeshIndexCount)))
 	{
-		throw std::runtime_error(std::format("Failed to read the processed mesh header from \"{}\".", meshFile.string()));
+		throw std::runtime_error(std::format("Failed to read the processed mesh header from \"{}\".", meshFile));
 	}
 	if (iMeshVertexCount < 0 || iMeshIndexCount < 0)
 	{
-		throw std::runtime_error(std::format("Processed mesh file \"{}\" declares negative counts (vertices {}, indices {}).", meshFile.string(), iMeshVertexCount, iMeshIndexCount));
+		throw std::runtime_error(std::format("Processed mesh file \"{}\" declares negative counts (vertices {}, indices {}).", meshFile, iMeshVertexCount, iMeshIndexCount));
 	}
 	if (iMeshVertexCount == 0)
 	{
-		throw std::runtime_error(std::format("Processed mesh file \"{}\" declares empty mesh data (vertices {}, indices {}).", meshFile.string(), iMeshVertexCount, iMeshIndexCount));
+		throw std::runtime_error(std::format("Processed mesh file \"{}\" declares empty mesh data (vertices {}, indices {}).", meshFile, iMeshVertexCount, iMeshIndexCount));
 	}
 	if (iMeshIndexCount == 0)
 	{
-		throw std::runtime_error(std::format("Processed mesh file \"{}\" declares empty mesh data (vertices {}, indices {}).", meshFile.string(), iMeshVertexCount, iMeshIndexCount));
+		throw std::runtime_error(std::format("Processed mesh file \"{}\" declares empty mesh data (vertices {}, indices {}).", meshFile, iMeshVertexCount, iMeshIndexCount));
 	}
 	if (iMeshIndexCount % 3 != 0)
 	{
-		throw std::runtime_error(std::format("Processed mesh file \"{}\" declares {} indices, which does not form complete triangles.", meshFile.string(), iMeshIndexCount));
+		throw std::runtime_error(std::format("Processed mesh file \"{}\" declares {} indices, which does not form complete triangles.", meshFile, iMeshIndexCount));
 	}
 
 	int64_t iVertexCount = iMeshVertexCount;
@@ -571,40 +571,40 @@ static void ReadProcessedMesh(const std::filesystem::path& rIntermediatesDir, st
 	int64_t iExpectedFileBytes = kiMeshHeaderBytes + iPositionBytes + iIndexBytes;
 	if (uiMeshFileBytes != static_cast<uintmax_t>(iExpectedFileBytes))
 	{
-		throw std::runtime_error(std::format("Processed mesh file \"{}\" is {} bytes; expected {} bytes for {} vertices and {} indices.", meshFile.string(), uiMeshFileBytes, iExpectedFileBytes, iMeshVertexCount, iMeshIndexCount));
+		throw std::runtime_error(std::format("Processed mesh file \"{}\" is {} bytes; expected {} bytes for {} vertices and {} indices.", meshFile, uiMeshFileBytes, iExpectedFileBytes, iMeshVertexCount, iMeshIndexCount));
 	}
 
 	std::vector<float> meshPositionsXYZ(static_cast<size_t>(iPositionElementCount));
 	std::vector<uint32_t> meshIndices(static_cast<size_t>(iIndexCount));
 	if (!meshStream.read(reinterpret_cast<char*>(meshPositionsXYZ.data()), static_cast<std::streamsize>(iPositionBytes)) || meshStream.gcount() != static_cast<std::streamsize>(iPositionBytes))
 	{
-		throw std::runtime_error(std::format("Failed to read processed mesh positions from \"{}\".", meshFile.string()));
+		throw std::runtime_error(std::format("Failed to read processed mesh positions from \"{}\".", meshFile));
 	}
 	if (!meshStream.read(reinterpret_cast<char*>(meshIndices.data()), static_cast<std::streamsize>(iIndexBytes)) || meshStream.gcount() != static_cast<std::streamsize>(iIndexBytes))
 	{
-		throw std::runtime_error(std::format("Failed to read processed mesh indices from \"{}\".", meshFile.string()));
+		throw std::runtime_error(std::format("Failed to read processed mesh indices from \"{}\".", meshFile));
 	}
 	for (int64_t i = 0; i < iVertexCount; ++i)
 	{
 		const float* pfPosition = meshPositionsXYZ.data() + i * 3;
 		if (!std::isfinite(pfPosition[0]))
 		{
-			throw std::runtime_error(std::format("Processed mesh file \"{}\" vertex {} has a non-finite position ({}, {}, {}).", meshFile.string(), i, pfPosition[0], pfPosition[1], pfPosition[2]));
+			throw std::runtime_error(std::format("Processed mesh file \"{}\" vertex {} has a non-finite position ({}, {}, {}).", meshFile, i, pfPosition[0], pfPosition[1], pfPosition[2]));
 		}
 		if (!std::isfinite(pfPosition[1]))
 		{
-			throw std::runtime_error(std::format("Processed mesh file \"{}\" vertex {} has a non-finite position ({}, {}, {}).", meshFile.string(), i, pfPosition[0], pfPosition[1], pfPosition[2]));
+			throw std::runtime_error(std::format("Processed mesh file \"{}\" vertex {} has a non-finite position ({}, {}, {}).", meshFile, i, pfPosition[0], pfPosition[1], pfPosition[2]));
 		}
 		if (!std::isfinite(pfPosition[2]))
 		{
-			throw std::runtime_error(std::format("Processed mesh file \"{}\" vertex {} has a non-finite position ({}, {}, {}).", meshFile.string(), i, pfPosition[0], pfPosition[1], pfPosition[2]));
+			throw std::runtime_error(std::format("Processed mesh file \"{}\" vertex {} has a non-finite position ({}, {}, {}).", meshFile, i, pfPosition[0], pfPosition[1], pfPosition[2]));
 		}
 	}
 	for (int64_t i = 0; i < iIndexCount; ++i)
 	{
 		if (meshIndices.at(static_cast<size_t>(i)) >= iVertexCount)
 		{
-			throw std::runtime_error(std::format("Processed mesh file \"{}\" index {} references vertex {}, but the vertex count is {}.", meshFile.string(), i, meshIndices.at(static_cast<size_t>(i)), iVertexCount));
+			throw std::runtime_error(std::format("Processed mesh file \"{}\" index {} references vertex {}, but the vertex count is {}.", meshFile, i, meshIndices.at(static_cast<size_t>(i)), iVertexCount));
 		}
 	}
 
@@ -630,7 +630,7 @@ static void ReadProcessedMesh(const std::filesystem::path& rIntermediatesDir, st
 	SubdivideBeachBand(meshFile, meshPositionsXYZ, meshIndices, subdivisionConfig, iDepthCapHits);
 	if (iDepthCapHits > 0)
 	{
-		LOG(kDefault, kWarning, "Mesh \"{}\": post-beach subdivision hit depth cap ({}) on {} triangle(s)", meshFile.string(), subdivisionConfig.iMaximumDepth, iDepthCapHits);
+		LOG(kDefault, kWarning, "Mesh \"{}\": post-beach subdivision hit depth cap ({}) on {} triangle(s)", meshFile, subdivisionConfig.iMaximumDepth, iDepthCapHits);
 	}
 
 	iVertexCount = std::ssize(meshPositionsXYZ) / 3;
@@ -659,21 +659,21 @@ static std::vector<uint8_t> DecodeIslandTextureMip2(const std::filesystem::path&
 	if (!header.bHadMagic || std::ssize(fileBytes) <= header.iPayloadOffset || header.iWidth != iHeightmapWidth * kiElevationDivisor
 	 || header.iHeight != iHeightmapHeight * kiElevationDivisor || header.iMipCount < 3 || header.iMipCount > 15)
 	{
-		throw std::runtime_error(std::format("Island texture \"{}\" declares {}x{} with {} mips; expected a magic-prefixed {}x{} intermediate with 3 to 15 mips.", rFile.string(), header.iWidth, header.iHeight, header.iMipCount, iHeightmapWidth * kiElevationDivisor, iHeightmapHeight * kiElevationDivisor));
+		throw std::runtime_error(std::format("Island texture \"{}\" declares {}x{} with {} mips; expected a magic-prefixed {}x{} intermediate with 3 to 15 mips.", rFile, header.iWidth, header.iHeight, header.iMipCount, iHeightmapWidth * kiElevationDivisor, iHeightmapHeight * kiElevationDivisor));
 	}
 
 	int64_t iInflatedSize = common::ComputeImageByteSize(vkFormat, header.iWidth, header.iHeight, header.iMipCount, 1, 1);
 	int64_t iPayloadSize = std::ssize(fileBytes) - header.iPayloadOffset;
 	if (!std::in_range<uLong>(iInflatedSize) || !std::in_range<uLong>(iPayloadSize))
 	{
-		throw std::runtime_error(std::format("Island texture \"{}\" has a {}-byte payload inflating to {} bytes, beyond zlib's size range.", rFile.string(), iPayloadSize, iInflatedSize));
+		throw std::runtime_error(std::format("Island texture \"{}\" has a {}-byte payload inflating to {} bytes, beyond zlib's size range.", rFile, iPayloadSize, iInflatedSize));
 	}
 	std::vector<std::byte> inflated(static_cast<size_t>(iInflatedSize));
 	uLongf uiInflatedSize = static_cast<uLongf>(iInflatedSize);
 	int64_t iZlibResult = uncompress(reinterpret_cast<Bytef*>(inflated.data()), &uiInflatedSize, reinterpret_cast<const Bytef*>(fileBytes.data() + header.iPayloadOffset), static_cast<uLong>(iPayloadSize));
 	if (iZlibResult != Z_OK || static_cast<int64_t>(uiInflatedSize) != iInflatedSize)
 	{
-		throw std::runtime_error(std::format("Island texture \"{}\" failed to inflate to its {}-byte mip chain (zlib result {}, {} bytes).", rFile.string(), iInflatedSize, iZlibResult, uiInflatedSize));
+		throw std::runtime_error(std::format("Island texture \"{}\" failed to inflate to its {}-byte mip chain (zlib result {}, {} bytes).", rFile, iInflatedSize, iZlibResult, uiInflatedSize));
 	}
 
 	// The exact fill of a chain of at least three mips keeps mip 2 inside the inflated bytes.
@@ -694,7 +694,7 @@ static void BuildIslandThumbnail(const std::filesystem::path& rInputPath, const 
 	int64_t iHeightmapHeight = rOut.iHeightmapHeight;
 	if (iHeightmapWidth < rOut.iThumbnailWidth || iHeightmapHeight < rOut.iThumbnailHeight)
 	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" heightmap {}x{} is smaller than its {}x{} thumbnail.", rInputPath.string(), iHeightmapWidth, iHeightmapHeight, rOut.iThumbnailWidth, rOut.iThumbnailHeight));
+		throw std::runtime_error(std::format("Island leaf \"{}\" heightmap {}x{} is smaller than its {}x{} thumbnail.", rInputPath, iHeightmapWidth, iHeightmapHeight, rOut.iThumbnailWidth, rOut.iThumbnailHeight));
 	}
 
 	std::vector<uint8_t> color = DecodeIslandTextureMip2(rInputPath / kpcIslandColor, VK_FORMAT_BC7_UNORM_BLOCK, iHeightmapWidth, iHeightmapHeight);
@@ -758,18 +758,18 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 	 || baked.iCropY > std::numeric_limits<int64_t>::max() - baked.iCropHeight || baked.iCropX + baked.iCropWidth > baked.iFullTexturePixels
 	 || baked.iCropY + baked.iCropHeight > baked.iFullTexturePixels)
 	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid crop dimensions: crop ({},{} + {}x{}) in full texture {}.", rInputPath.string(), baked.iCropX, baked.iCropY, baked.iCropWidth, baked.iCropHeight, baked.iFullTexturePixels));
+		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid crop dimensions: crop ({},{} + {}x{}) in full texture {}.", rInputPath, baked.iCropX, baked.iCropY, baked.iCropWidth, baked.iCropHeight, baked.iFullTexturePixels));
 	}
 	if (!std::isfinite(baked.fWidthMeters) || baked.fWidthMeters <= 0.0f || !std::isfinite(baked.fHeightMeters)
 	 || baked.fHeightMeters <= 0.0f || !std::isfinite(baked.fElevationMeters) || baked.fElevationMeters <= 0.0f)
 	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid world dimensions: {}x{} m footprint, {} m elevation.", rInputPath.string(), baked.fWidthMeters, baked.fHeightMeters, baked.fElevationMeters));
+		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid world dimensions: {}x{} m footprint, {} m elevation.", rInputPath, baked.fWidthMeters, baked.fHeightMeters, baked.fElevationMeters));
 	}
 
 	int64_t iCropPixelCount = baked.iCropWidth * baked.iCropHeight;
 	if (iCropPixelCount > std::numeric_limits<int64_t>::max() / 4)
 	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" crop dimensions are too large for texture pixels.", rInputPath.string()));
+		throw std::runtime_error(std::format("Island leaf \"{}\" crop dimensions are too large for texture pixels.", rInputPath));
 	}
 	std::filesystem::path intermediatesDirectory = GetIslandCachePath(rInputPath);
 	std::filesystem::path textureSourceDirectory = intermediatesDirectory.parent_path();
@@ -789,7 +789,7 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 	 || std::abs(fMetersPerTexelX - fMetersPerTexelY) > fPitchTolerance || !std::isfinite(rOut.fWorldFootprintXMeters)
 	 || !std::isfinite(rOut.fWorldFootprintYMeters) || !std::isfinite(fScaledMetersPerTexel) || fScaledMetersPerTexel <= 0.0f)
 	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid or unequal texel pitch: {}x{} m/texel (scaled {} m/texel).", rInputPath.string(), fMetersPerTexelX, fMetersPerTexelY, fScaledMetersPerTexel));
+		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid or unequal texel pitch: {}x{} m/texel (scaled {} m/texel).", rInputPath, fMetersPerTexelX, fMetersPerTexelY, fScaledMetersPerTexel));
 	}
 	int64_t iElevationPixelCount = iElevationWidth * iElevationHeight;
 	int64_t iElevationBytes = iElevationPixelCount * static_cast<int64_t>(sizeof(float));
@@ -801,17 +801,17 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 	std::ifstream rawStream(elevationFile, std::ios::in | std::ios::binary);
 	if (!rawStream)
 	{
-		throw std::runtime_error(std::format("Failed to open island elevation file \"{}\".", elevationFile.string()));
+		throw std::runtime_error(std::format("Failed to open island elevation file \"{}\".", elevationFile));
 	}
 	uintmax_t uiActualElevationBytes = std::filesystem::file_size(elevationFile);
 	if (uiActualElevationBytes != static_cast<uintmax_t>(iElevationBytes))
 	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" elevation file is {} bytes; expected {} bytes for {}x{} float32.", elevationFile.string(), uiActualElevationBytes, iElevationBytes, iElevationWidth, iElevationHeight));
+		throw std::runtime_error(std::format("Island leaf \"{}\" elevation file is {} bytes; expected {} bytes for {}x{} float32.", elevationFile, uiActualElevationBytes, iElevationBytes, iElevationWidth, iElevationHeight));
 	}
 	rOut.cpuHeightmapData.resize(static_cast<size_t>(iElevationPixelCount));
 	if (!rawStream.read(reinterpret_cast<char*>(rOut.cpuHeightmapData.data()), static_cast<std::streamsize>(iElevationBytes)) || rawStream.gcount() != static_cast<std::streamsize>(iElevationBytes))
 	{
-		throw std::runtime_error(std::format("Failed to read complete island elevation file \"{}\".", elevationFile.string()));
+		throw std::runtime_error(std::format("Failed to read complete island elevation file \"{}\".", elevationFile));
 	}
 	rOut.iHeightmapWidth = iElevationWidth;
 	rOut.iHeightmapHeight = iElevationHeight;
@@ -819,7 +819,7 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 	{
 		if (!std::isfinite(rfSample))
 		{
-			throw std::runtime_error(std::format("Island leaf \"{}\" elevation sample {} at texel ({}, {}) is not finite.", elevationFile.string(), rfSample, i % iElevationWidth, i / iElevationWidth));
+			throw std::runtime_error(std::format("Island leaf \"{}\" elevation sample {} at texel ({}, {}) is not finite.", elevationFile, rfSample, i % iElevationWidth, i / iElevationWidth));
 		}
 	}
 
@@ -841,7 +841,7 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 	// The samples were read finite, so this catches a sample the island scale overflowed.
 	if (!std::isfinite(rOut.fPeakHeightMeters))
 	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" elevation peak {} is not finite.", rInputPath.string(), rOut.fPeakHeightMeters));
+		throw std::runtime_error(std::format("Island leaf \"{}\" elevation peak {} is not finite.", rInputPath, rOut.fPeakHeightMeters));
 	}
 
 	rOut.cpuNegatedShoreDistanceData = ComputeSignedShoreDistance(rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, fScaledMetersPerTexel);
@@ -852,7 +852,7 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 	BuildValidAreaHull(rOut);
 	if (rOut.iValidAreaVertexCount < 3)
 	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" has a valid-area hull with {} vertices; at least 3 are required.", rInputPath.string(), rOut.iValidAreaVertexCount));
+		throw std::runtime_error(std::format("Island leaf \"{}\" has a valid-area hull with {} vertices; at least 3 are required.", rInputPath, rOut.iValidAreaVertexCount));
 	}
 
 	VerifyHullCcwConvex(rOut);
@@ -1085,7 +1085,7 @@ void ExportIsland::Export()
 	bool bTexturesFresh = AreTexturesFresh();
 	if (bTexturesFresh)
 	{
-		LOG(kDefault, kDebug, "Reusing island textures for \"{}\": BC encode inputs and texture version unchanged", mInputPath.string());
+		LOG(kDefault, kDebug, "Reusing island textures for \"{}\": BC encode inputs and texture version unchanged", mInputPath);
 	}
 	else
 	{

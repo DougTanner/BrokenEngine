@@ -55,12 +55,12 @@ static std::unordered_set<int64_t> NumericLeaves(const std::filesystem::path& rR
 		}
 		if (!rEntry.is_directory() || std::cmp_greater(name.size(), 18))
 		{
-			throw std::runtime_error("Invalid numeric island leaf: " + rEntry.path().string());
+			throw std::runtime_error(std::format("Invalid numeric island leaf: {}", rEntry.path()));
 		}
 		int64_t iIndex = std::stoll(name);
 		if (iIndex >= iLeafCount || name != std::to_string(iIndex))
 		{
-			throw std::runtime_error("Unexpected numeric island leaf: " + rEntry.path().string());
+			throw std::runtime_error(std::format("Unexpected numeric island leaf: {}", rEntry.path()));
 		}
 		leaves.insert(iIndex);
 	}
@@ -74,7 +74,7 @@ static nlohmann::json DeliveredHashes(const std::filesystem::path& rLeaf)
 	{
 		if (!std::filesystem::is_regular_file(rLeaf / pcFile))
 		{
-			throw std::runtime_error("Missing delivered island file: " + (rLeaf / pcFile).string());
+			throw std::runtime_error(std::format("Missing delivered island file: {}", rLeaf / pcFile));
 		}
 		hashes[pcFile] = std::string_view(pcFile) == kpcBakedDimensionsFile ? GetBakedDimensionsFingerprint(rLeaf) : gpFileManager->mpInputFingerprintCache->Get(rLeaf / pcFile);
 	}
@@ -129,7 +129,7 @@ bool UsePublishedIslandBake(const IslandBakeContext& rContext, const RouteSubdiv
 		{
 			if (!(gpFileManager->mExportFlags & FileManager::ExportFlags::kAllowGaeaExport))
 			{
-				throw std::runtime_error(std::format("Invalid published island route \"{}\": {}. Restore its delivered assets or explicitly authorize authoring with BT_DATAPACKER_ALLOW_GAEA_EXPORT=1.", route.string(), rException.what()));
+				throw std::runtime_error(std::format("Invalid published island route \"{}\": {}. Restore its delivered assets or explicitly authorize authoring with BT_DATAPACKER_ALLOW_GAEA_EXPORT=1.", route, common::Utf8ToWide(rException.what())));
 			}
 			std::filesystem::remove(publicationFile);
 		}
@@ -144,7 +144,7 @@ void CopyIslandBakeGeometry(const std::filesystem::path& rRouteDirectory, int64_
 	std::unordered_set<int64_t> indices = NumericLeaves(cacheRoute, iLeafCount);
 	if (indices.empty() || NumericLeaves(rRouteDirectory, iLeafCount) != indices)
 	{
-		throw std::runtime_error("Incomplete accepted island leaf set: " + rRouteDirectory.string());
+		throw std::runtime_error(std::format("Incomplete accepted island leaf set: {}", rRouteDirectory));
 	}
 	std::filesystem::remove(rRouteDirectory / kpcPublicationFile);
 	for (int64_t iIndex : indices)
@@ -175,14 +175,14 @@ static void WritePublication(const std::filesystem::path& rRoute, nlohmann::json
 	std::ranges::sort(sortedIndices);
 	if (indices.empty())
 	{
-		throw std::runtime_error("No accepted island leaves: " + rRoute.string());
+		throw std::runtime_error(std::format("No accepted island leaves: {}", rRoute));
 	}
 	for (int64_t iIndex : sortedIndices)
 	{
 		std::filesystem::path leaf = rRoute / std::to_string(iIndex);
 		if (!ExportIsland::HasAuthorTextureProof(leaf))
 		{
-			throw std::runtime_error("Missing current author texture proof: " + leaf.string());
+			throw std::runtime_error(std::format("Missing current author texture proof: {}", leaf));
 		}
 		identity["leaves"].push_back({{"index", iIndex}, {"files", DeliveredHashes(leaf)}});
 	}

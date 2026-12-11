@@ -208,7 +208,7 @@ void BeachSubdivider::Run()
 			int64_t iV = piCorners[(j + 1) % 3];
 			if (!EdgeAdd(EdgeKey(iU, iV), i))
 			{
-				throw std::runtime_error(std::format("Gaea Mesher output \"{}\" triangle {} adds a third triangle to edge ({}, {}).", rMesherGltfFile.string(), i, iU, iV));
+				throw std::runtime_error(std::format("Gaea Mesher output \"{}\" triangle {} adds a third triangle to edge ({}, {}).", rMesherGltfFile, i, iU, iV));
 			}
 		}
 	}

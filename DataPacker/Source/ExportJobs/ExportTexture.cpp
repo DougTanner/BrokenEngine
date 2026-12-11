@@ -29,20 +29,20 @@ static std::optional<std::pair<int64_t, int64_t>> ParseArrayTag(std::wstring_vie
 	}
 	if (filename.find(L"[A", uiStart + 2) != std::wstring_view::npos)
 	{
-		throw std::runtime_error(std::format("Array texture \"{}\" declares multiple [A<cols>x<rows>] tags.", rInputPath.string()));
+		throw std::runtime_error(std::format("Array texture \"{}\" declares multiple [A<cols>x<rows>] tags.", rInputPath));
 	}
 
 	size_t uiEnd = filename.find(L']', uiStart + 2);
 	if (uiEnd == std::wstring_view::npos)
 	{
-		throw std::runtime_error(std::format("Array texture \"{}\" has an unterminated [A<cols>x<rows>] tag.", rInputPath.string()));
+		throw std::runtime_error(std::format("Array texture \"{}\" has an unterminated [A<cols>x<rows>] tag.", rInputPath));
 	}
 
 	std::wstring_view body = filename.substr(uiStart + 2, uiEnd - (uiStart + 2));
 	size_t uiSeparator = body.find(L'x');
 	if (uiSeparator == std::wstring_view::npos)
 	{
-		throw std::runtime_error(std::format("Array texture \"{}\" has an invalid [A<cols>x<rows>] tag.", rInputPath.string()));
+		throw std::runtime_error(std::format("Array texture \"{}\" has an invalid [A<cols>x<rows>] tag.", rInputPath));
 	}
 
 	static constexpr int64_t kiMaxGridDimension = 16'384;
@@ -50,7 +50,7 @@ static std::optional<std::pair<int64_t, int64_t>> ParseArrayTag(std::wstring_vie
 	{
 		if (text.empty())
 		{
-			throw std::runtime_error(std::format("Array texture \"{}\" has an empty dimension in [A<cols>x<rows>].", rInputPath.string()));
+			throw std::runtime_error(std::format("Array texture \"{}\" has an empty dimension in [A<cols>x<rows>].", rInputPath));
 		}
 
 		int64_t iValue = 0;
@@ -58,12 +58,12 @@ static std::optional<std::pair<int64_t, int64_t>> ParseArrayTag(std::wstring_vie
 		{
 			if (cDigit < L'0' || cDigit > L'9')
 			{
-				throw std::runtime_error(std::format("Array texture \"{}\" has a non-numeric dimension in [A<cols>x<rows>].", rInputPath.string()));
+				throw std::runtime_error(std::format("Array texture \"{}\" has a non-numeric dimension in [A<cols>x<rows>].", rInputPath));
 			}
 			iValue = iValue * 10 + (cDigit - L'0');
 			if (iValue > kiMaxGridDimension)
 			{
-				throw std::runtime_error(std::format("Array texture \"{}\" exceeds the maximum {} grid dimension in [A<cols>x<rows>].", rInputPath.string(), kiMaxGridDimension));
+				throw std::runtime_error(std::format("Array texture \"{}\" exceeds the maximum {} grid dimension in [A<cols>x<rows>].", rInputPath, kiMaxGridDimension));
 			}
 		}
 		return iValue;
@@ -73,7 +73,7 @@ static std::optional<std::pair<int64_t, int64_t>> ParseArrayTag(std::wstring_vie
 	int64_t iRows = ParseGridDimension(body.substr(uiSeparator + 1));
 	if (iColumns <= 0 || iRows <= 0 || iColumns * iRows <= 1)
 	{
-		throw std::runtime_error(std::format("Array texture \"{}\" declares invalid {}x{} grid dimensions (expected positive dimensions with at least 2 layers).", rInputPath.string(), iColumns, iRows));
+		throw std::runtime_error(std::format("Array texture \"{}\" declares invalid {}x{} grid dimensions (expected positive dimensions with at least 2 layers).", rInputPath, iColumns, iRows));
 	}
 
 	return std::pair<int64_t, int64_t>(iColumns, iRows);
@@ -135,7 +135,7 @@ void ExportTexture::Export()
 	{
 		if (extension == L".ktx" || bRawTexture || (mChunkFlags & common::ChunkFlags::kCubemap))
 		{
-			throw std::runtime_error(std::format("Texture \"{}\" combines [A<cols>x<rows>] with an incompatible .ktx, raw-intermediate, or [C] cubemap input.", mInputPath.string()));
+			throw std::runtime_error(std::format("Texture \"{}\" combines [A<cols>x<rows>] with an incompatible .ktx, raw-intermediate, or [C] cubemap input.", mInputPath));
 		}
 		ProcessArrayTexture(vkFormat, optionalArrayGrid->first, optionalArrayGrid->second);
 		return;
@@ -197,7 +197,7 @@ void ExportTexture::ProcessRawTexture(VkFormat vkFormat)
 	// iterators below, ComputeImageByteSize's per-mip loop, and the inflate buffer allocation.
 	if (iFileSize <= header.iPayloadOffset)
 	{
-		throw std::runtime_error(std::format("Texture intermediate \"{}\" is {} bytes; expected more than its {}-byte header.", mInputPath.string(), iFileSize, header.iPayloadOffset));
+		throw std::runtime_error(std::format("Texture intermediate \"{}\" is {} bytes; expected more than its {}-byte header.", mInputPath, iFileSize, header.iPayloadOffset));
 	}
 
 	// 16384 / 15 match TextureUploadManager::ValidateTextureDimensions' fixed pack ceilings. Runtime also
@@ -205,7 +205,7 @@ void ExportTexture::ProcessRawTexture(VkFormat vkFormat)
 	// chain inside uLongf.
 	if (iWidth <= 0 || iHeight <= 0 || iMipMaps <= 0 || iWidth > 16'384 || iHeight > 16'384 || iMipMaps > 15)
 	{
-		throw std::runtime_error(std::format("Texture intermediate \"{}\" declares invalid dimensions {}x{} with {} mips.", mInputPath.string(), iWidth, iHeight, iMipMaps));
+		throw std::runtime_error(std::format("Texture intermediate \"{}\" declares invalid dimensions {}x{} with {} mips.", mInputPath, iWidth, iHeight, iMipMaps));
 	}
 
 	std::vector<std::byte> data(fileBytes.begin() + header.iPayloadOffset, fileBytes.end());
@@ -227,7 +227,7 @@ void ExportTexture::ProcessRawTexture(VkFormat vkFormat)
 	// and the LZ4 call never see a size outside LZ4's input domain.
 	if (iUncompressedSize > LZ4_MAX_INPUT_SIZE)
 	{
-		throw std::runtime_error(std::format("Texture intermediate \"{}\" derives a {}-byte payload; LZ4 accepts at most {} bytes.", mInputPath.string(), iUncompressedSize, LZ4_MAX_INPUT_SIZE));
+		throw std::runtime_error(std::format("Texture intermediate \"{}\" derives a {}-byte payload; LZ4 accepts at most {} bytes.", mInputPath, iUncompressedSize, LZ4_MAX_INPUT_SIZE));
 	}
 
 	if (bRawHalfFloat)
@@ -237,7 +237,7 @@ void ExportTexture::ProcessRawTexture(VkFormat vkFormat)
 		int64_t iExpectedSize = common::ComputeImageByteSize(vkFormat, iWidth, iHeight, iMipMaps, 6, 1);
 		if (iUncompressedSize != iExpectedSize)
 		{
-			throw std::runtime_error(std::format("Texture intermediate \"{}\" payload is {} bytes; expected {} bytes for {}x{} with {} mips across 6 faces.", mInputPath.string(), iUncompressedSize, iExpectedSize, iWidth, iHeight, iMipMaps));
+			throw std::runtime_error(std::format("Texture intermediate \"{}\" payload is {} bytes; expected {} bytes for {}x{} with {} mips across 6 faces.", mInputPath, iUncompressedSize, iExpectedSize, iWidth, iHeight, iMipMaps));
 		}
 	}
 
@@ -286,12 +286,12 @@ void ExportTexture::ProcessLiveCubemap(VkFormat vkFormat)
 				iHeight = texture.miHeight;
 				if (iWidth != iHeight)
 				{
-					throw std::runtime_error(std::format("Live cubemap \"{}\" face \"{}\" has dimensions {}x{}; required a square face.", mInputPath.string(), pFaceNames[i], iWidth, iHeight));
+					throw std::runtime_error(std::format("Live cubemap \"{}\" face \"{}\" has dimensions {}x{}; required a square face.", mInputPath, pFaceNames[i], iWidth, iHeight));
 				}
 			}
 			else if (texture.miWidth != iWidth || texture.miHeight != iHeight)
 			{
-				throw std::runtime_error(std::format("Live cubemap \"{}\" face \"{}\" has dimensions {}x{}; required {}x{} to match face \"{}\".", mInputPath.string(), pFaceNames[i], texture.miWidth, texture.miHeight, iWidth, iHeight, pFaceNames[0]));
+				throw std::runtime_error(std::format("Live cubemap \"{}\" face \"{}\" has dimensions {}x{}; required {}x{} to match face \"{}\".", mInputPath, pFaceNames[i], texture.miWidth, texture.miHeight, iWidth, iHeight, pFaceNames[0]));
 			}
 			texture.Export(data, vkFormat, TextureOptions::kVerifyNoAlpha);
 		}
@@ -322,7 +322,7 @@ void ExportTexture::ProcessArrayTexture(VkFormat vkFormat, int64_t iColumns, int
 		Texture sheet(mInputPath, FileType::kImage);
 		if (sheet.miWidth % iColumns != 0 || sheet.miHeight % iRows != 0)
 		{
-			throw std::runtime_error(std::format("Array texture \"{}\" dimensions {}x{} are not evenly divisible by {}x{} grid.", mInputPath.string(), sheet.miWidth, sheet.miHeight, iColumns, iRows));
+			throw std::runtime_error(std::format("Array texture \"{}\" dimensions {}x{} are not evenly divisible by {}x{} grid.", mInputPath, sheet.miWidth, sheet.miHeight, iColumns, iRows));
 		}
 
 		iCellWidth = sheet.miWidth / iColumns;

@@ -142,7 +142,7 @@ bool ExportJob::CheckDirty([[maybe_unused]] const std::filesystem::path& rPackFi
 	}
 	catch (const std::exception& rException)
 	{
-		LOG(kDefault, kWarning, "Could not fingerprint \"{}\": {}", mInputPath.string(), rException.what());
+		LOG(kDefault, kWarning, "Could not fingerprint \"{}\": {}", mInputPath, common::Utf8ToWide(rException.what()));
 		mbDirty = true;
 		return mbDirty;
 	}
@@ -150,14 +150,14 @@ bool ExportJob::CheckDirty([[maybe_unused]] const std::filesystem::path& rPackFi
 
 	if (!std::filesystem::exists(mChunkFile))
 	{
-		LOG(kDefault, kDebug, "Chunk file \"{}\" does not exist", mChunkFile.string());
+		LOG(kDefault, kDebug, "Chunk file \"{}\" does not exist", mChunkFile);
 		mbDirty = true;
 		return mbDirty;
 	}
 
 	if (std::filesystem::file_size(mChunkFile) < sizeof(kiMagic) + sizeof(int64_t) + common::kiChunkDataOffset)
 	{
-		LOG(kDefault, kWarning, "Chunk file \"{}\" is truncated", mChunkFile.string());
+		LOG(kDefault, kWarning, "Chunk file \"{}\" is truncated", mChunkFile);
 		mbDirty = true;
 		return mbDirty;
 	}
@@ -169,7 +169,7 @@ bool ExportJob::CheckDirty([[maybe_unused]] const std::filesystem::path& rPackFi
 
 	if (!chunkFileStream || piMagicAndVersion[0] != kiMagic || piMagicAndVersion[1] != miVersion)
 	{
-		LOG(kDefault, kWarning, "Chunk file \"{}\" has invalid magic {:#018x} or version {}", mChunkFile.string(), piMagicAndVersion[0], piMagicAndVersion[1]);
+		LOG(kDefault, kWarning, "Chunk file \"{}\" has invalid magic {:#018x} or version {}", mChunkFile, piMagicAndVersion[0], piMagicAndVersion[1]);
 		mbDirty = true;
 		return mbDirty;
 	}
@@ -177,7 +177,7 @@ bool ExportJob::CheckDirty([[maybe_unused]] const std::filesystem::path& rPackFi
 	std::optional<std::string> optionalCachedFingerprint = ReadFingerprintMetadata(mCacheMetadataFile, muiCachedChunkCrc);
 	if (!optionalCachedFingerprint.has_value() || optionalCachedFingerprint.value() != inputFingerprint)
 	{
-		LOG(kDefault, kDebug, "Input fingerprint changed for \"{}\"", mInputPath.string());
+		LOG(kDefault, kDebug, "Input fingerprint changed for \"{}\"", mInputPath);
 		mbDirty = true;
 		return mbDirty;
 	}
@@ -201,7 +201,7 @@ bool ExportJob::ReadCachedChunk(std::vector<std::byte>& rHeaderAndData) const
 	// the caller discards the cache and takes a full dirty re-export rather than shipping the zeroed bytes.
 	if (!fileStream.good() || fileStream.gcount() != std::ssize(rHeaderAndData))
 	{
-		LOG(kDefault, kWarning, "Cached chunk file \"{}\" is truncated ({} of {} bytes read); re-exporting", mChunkFile.string(), fileStream.gcount(), std::ssize(rHeaderAndData));
+		LOG(kDefault, kWarning, "Cached chunk file \"{}\" is truncated ({} of {} bytes read); re-exporting", mChunkFile, fileStream.gcount(), std::ssize(rHeaderAndData));
 		return false;
 	}
 	return true;
@@ -225,12 +225,12 @@ std::vector<std::byte>& ExportJob::RunExport()
 		}
 		else if (common::Crc(std::span<const std::byte>(mHeaderAndData)) != muiCachedChunkCrc)
 		{
-			LOG(kDefault, kWarning, "Cached chunk file \"{}\" failed validation (body CRC mismatch); re-exporting", mChunkFile.string());
+			LOG(kDefault, kWarning, "Cached chunk file \"{}\" failed validation (body CRC mismatch); re-exporting", mChunkFile);
 			mbDirty = true;
 		}
 		else if (reinterpret_cast<const common::ChunkHeader*>(mHeaderAndData.data())->crc != mCrc)
 		{
-			LOG(kDefault, kWarning, "Cached chunk file \"{}\" failed validation (chunk header CRC mismatch); re-exporting", mChunkFile.string());
+			LOG(kDefault, kWarning, "Cached chunk file \"{}\" failed validation (chunk header CRC mismatch); re-exporting", mChunkFile);
 			mbDirty = true;
 		}
 		else
@@ -260,7 +260,7 @@ std::vector<std::byte>& ExportJob::RunExport()
 	common::ChunkHeader* pChunkHeader = reinterpret_cast<common::ChunkHeader*>(mHeaderAndData.data());
 	pChunkHeader->iMagic = common::ChunkHeader::kiMagic;
 	pChunkHeader->crc = common::Crc(relativeFile.string());
-	LOG(kDefault, kDebug, "\"{}\" -> {:#018x}", relativeFile.string(), pChunkHeader->crc);
+	LOG(kDefault, kDebug, "\"{}\" -> {:#018x}", relativeFile, pChunkHeader->crc);
 	pChunkHeader->flags = mChunkFlags;
 	std::string relativeFileString = common::ToString(relativeFile.native());
 	ASSERT(relativeFileString.length() < MAX_PATH);

@@ -22,6 +22,18 @@ top of the file. A session reviewing the log removes each row it handles.
 - 2026-12-11 claude/ddf5955a-927e-4945-a074-f29097927039 —
   DataPacker/Source/Main.cpp - 16492/10000 bt-token-v1 - pack lock preflight
   and pending pack publication form a cohesive extraction.
+- 2026-12-11 claude/d46ea26a-8534-4e3f-8b90-4a513fb16d79 —
+  DataPacker/Source/Main.cpp — 16498/10000 bt-token-v1 — manifest and pack
+  publication with retry and lock handling.
+- 2026-12-11 claude/d46ea26a-8534-4e3f-8b90-4a513fb16d79 —
+  DataPacker/Source/ExportJobs/ExportIsland.cpp — 15269/10000 bt-token-v1 —
+  island texture encoding and beach material processing.
+- 2026-12-11 claude/d46ea26a-8534-4e3f-8b90-4a513fb16d79 —
+  DataPacker/Source/ExportJobs/ExportScene.cpp — 11013/10000 bt-token-v1 —
+  scene pre-export processing and generated-output publication.
+- 2026-12-11 claude/d46ea26a-8534-4e3f-8b90-4a513fb16d79 —
+  DataPacker/Source/ExportJobs/Island/BakeRoute.cpp — 10091/10000 bt-token-v1
+  — raw Gaea elevation and ambient-occlusion readers.
 - 2026-12-11 claude/5349d1f1-947a-4c77-9800-7ea741dc7c42 —
   DataPacker/Source/Main.cpp - 16,486/10,000 bt-token-v1 - ReadTuningConstants
   and its private schema checks form a cohesive split.

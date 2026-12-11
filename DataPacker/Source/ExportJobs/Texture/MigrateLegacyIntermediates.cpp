@@ -144,7 +144,7 @@ static void MigrateLegacyIntermediate(const std::filesystem::path& rPath)
 		std::chrono::steady_clock::time_point tMigrateEnd = std::chrono::steady_clock::now();
 		double fMigrateSeconds = std::chrono::duration<double>(tMigrateEnd - tMigrateStart).count();
 		int64_t iSizeAfter = std::filesystem::file_size(rPath);
-		LOG(kDefault, kInfo, "Migrated R16 (zlib + magic): \"{}\" ({} -> {} bytes raw; {} -> {} bytes on-disk; {:.2f}s)", rPath.string(), iExpectedRawSize, std::ssize(compressed), iSizeBefore, iSizeAfter, fMigrateSeconds);
+		LOG(kDefault, kInfo, "Migrated R16 (zlib + magic): \"{}\" ({} -> {} bytes raw; {} -> {} bytes on-disk; {:.2f}s)", rPath, iExpectedRawSize, std::ssize(compressed), iSizeBefore, iSizeAfter, fMigrateSeconds);
 		return;
 	}
 
@@ -160,7 +160,7 @@ static void MigrateLegacyIntermediate(const std::filesystem::path& rPath)
 	std::chrono::steady_clock::time_point tMigrateEnd = std::chrono::steady_clock::now();
 	double fMigrateSeconds = std::chrono::duration<double>(tMigrateEnd - tMigrateStart).count();
 	int64_t iSizeAfter = std::filesystem::file_size(rPath);
-	LOG(kDefault, kInfo, "Migrated BCn (decode + direct re-encode + magic): \"{}\" ({}x{}; {} -> {} bytes on-disk; {:.2f}s)", rPath.string(), iWidth, iHeight, iSizeBefore, iSizeAfter, fMigrateSeconds);
+	LOG(kDefault, kInfo, "Migrated BCn (decode + direct re-encode + magic): \"{}\" ({}x{}; {} -> {} bytes on-disk; {:.2f}s)", rPath, iWidth, iHeight, iSizeBefore, iSizeAfter, fMigrateSeconds);
 }
 
 void MigrateLegacyIntermediates()

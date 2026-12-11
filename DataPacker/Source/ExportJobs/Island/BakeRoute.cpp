@@ -54,13 +54,13 @@ static size_t CheckedTexturePixelCount(const std::filesystem::path& rTextureFile
 {
 	if (iTexturePixels <= 0)
 	{
-		throw std::runtime_error(std::format("Gaea output \"{}\" has invalid texture dimensions {}x{}.", rTextureFile.string(), iTexturePixels, iTexturePixels));
+		throw std::runtime_error(std::format("Gaea output \"{}\" has invalid texture dimensions {}x{}.", rTextureFile, iTexturePixels, iTexturePixels));
 	}
 
 	size_t uiTexturePixels = static_cast<size_t>(iTexturePixels);
 	if (uiTexturePixels > std::numeric_limits<size_t>::max() / uiTexturePixels)
 	{
-		throw std::runtime_error(std::format("Gaea output \"{}\" has texture dimensions whose pixel count overflows size_t ({}x{}).", rTextureFile.string(), iTexturePixels, iTexturePixels));
+		throw std::runtime_error(std::format("Gaea output \"{}\" has texture dimensions whose pixel count overflows size_t ({}x{}).", rTextureFile, iTexturePixels, iTexturePixels));
 	}
 	return uiTexturePixels * uiTexturePixels;
 }
@@ -209,7 +209,7 @@ static void RemoveOrphanedLeafFolders(const std::filesystem::path& rRouteDirecto
 	for (const std::filesystem::path& rOrphanedLeafFolder : orphanedLeafFolders)
 	{
 		std::filesystem::remove_all(rOrphanedLeafFolder);
-		LOG(kDefault, kDebug, "Removed orphaned island leaf folder: \"{}\"", rOrphanedLeafFolder.string());
+		LOG(kDefault, kDebug, "Removed orphaned island leaf folder: \"{}\"", rOrphanedLeafFolder);
 	}
 }
 
@@ -219,7 +219,7 @@ static void RemoveOrphanedLeafFolders(const std::filesystem::path& rRouteDirecto
 // IsGaeaRawDirty.
 static void RunGaeaExport(const IslandBakeContext& rContext, const RouteSubdivision& rRoute, const std::filesystem::path& rGaeaExecutable, const std::filesystem::path& rRouteDirectory, const std::filesystem::path& rStagingDirectory, const std::filesystem::path& rPatchedArchetypeFile)
 {
-	LOG(kDefault, kDebug, "Baking island route \"{}\" (Gaea export; archetype: \"{}\", seed: {}, texturePixels: {}, Route Choice: {})", rRouteDirectory.string(), rContext.rArchetypeFile.string(), rContext.iSeed, rContext.iTexturePixels, rRoute.iGaeaChoice);
+	LOG(kDefault, kDebug, "Baking island route \"{}\" (Gaea export; archetype: \"{}\", seed: {}, texturePixels: {}, Route Choice: {})", rRouteDirectory, rContext.rArchetypeFile, rContext.iSeed, rContext.iTexturePixels, rRoute.iGaeaChoice);
 
 	// Strip DataPacker-owned keys; remaining keys become Gaea graph variables. routes /
 	// widthMeters / elevationMeters / seed / texturePixels are DataPacker-consumed: Gaea's
@@ -286,14 +286,14 @@ static void RunGaeaExport(const IslandBakeContext& rContext, const RouteSubdivis
 
 	if (result.iExitCode != 0)
 	{
-		throw std::runtime_error(std::format("Gaea.Swarm.exe exited with code {} for \"{}\". Use /gaea2-diagnose to examine the log file for failures.", result.iExitCode, rRouteDirectory.string()));
+		throw std::runtime_error(std::format("Gaea.Swarm.exe exited with code {} for \"{}\". Use /gaea2-diagnose to examine the log file for failures.", result.iExitCode, rRouteDirectory));
 	}
 
 	for (const char* pcFile : kpcIntermediateFiles)
 	{
 		if (!std::filesystem::exists(rStagingDirectory / pcFile))
 		{
-			throw std::runtime_error(std::format("Gaea bake for \"{}\" did not produce \"{}\". Verify the archetype graph has an Export node named \"{}\" writing to Build Folder, and that the Elevation Export node uses FloatRaw32, AmbientOcclusion uses UshortRaw16, Color uses PNG8, and Normals uses Exr.", rRouteDirectory.string(), pcFile, std::filesystem::path(pcFile).stem().string()));
+			throw std::runtime_error(std::format("Gaea bake for \"{}\" did not produce \"{}\". Verify the archetype graph has an Export node named \"{}\" writing to Build Folder, and that the Elevation Export node uses FloatRaw32, AmbientOcclusion uses UshortRaw16, Color uses PNG8, and Normals uses Exr.", rRouteDirectory, pcFile, std::filesystem::path(pcFile).stem()));
 		}
 	}
 
@@ -311,33 +311,33 @@ static std::vector<float> LoadElevationMeters(const std::filesystem::path& rInte
 	size_t uiPixelCount = CheckedTexturePixelCount(elevationFile, iTexturePixels);
 	if (uiPixelCount > std::numeric_limits<size_t>::max() / sizeof(float))
 	{
-		throw std::runtime_error(std::format("Gaea output \"{}\" has an elevation extent that overflows size_t ({}x{} float32).", elevationFile.string(), iTexturePixels, iTexturePixels));
+		throw std::runtime_error(std::format("Gaea output \"{}\" has an elevation extent that overflows size_t ({}x{} float32).", elevationFile, iTexturePixels, iTexturePixels));
 	}
 	size_t uiExpectedBytes = uiPixelCount * sizeof(float);
 	if (!std::in_range<std::streamsize>(uiExpectedBytes))
 	{
-		throw std::runtime_error(std::format("Gaea output \"{}\" has an elevation extent too large for stream reads ({}x{} float32).", elevationFile.string(), iTexturePixels, iTexturePixels));
+		throw std::runtime_error(std::format("Gaea output \"{}\" has an elevation extent too large for stream reads ({}x{} float32).", elevationFile, iTexturePixels, iTexturePixels));
 	}
 	std::ifstream readStream(elevationFile, std::ios::binary);
 	if (!readStream)
 	{
-		throw std::runtime_error(std::format("Failed to open Gaea elevation output \"{}\".", elevationFile.string()));
+		throw std::runtime_error(std::format("Failed to open Gaea elevation output \"{}\".", elevationFile));
 	}
 	uintmax_t uiActualBytes = std::filesystem::file_size(elevationFile);
 	if (uiActualBytes != static_cast<uintmax_t>(uiExpectedBytes))
 	{
-		throw std::runtime_error(std::format("Gaea produced \"{}\" at {} bytes; expected {} bytes ({}x{} float32). Verify the archetype's Elevation Export node uses FloatRaw32 format and is unconstrained by an internal resolution override.", elevationFile.string(), uiActualBytes, uiExpectedBytes, iTexturePixels, iTexturePixels));
+		throw std::runtime_error(std::format("Gaea produced \"{}\" at {} bytes; expected {} bytes ({}x{} float32). Verify the archetype's Elevation Export node uses FloatRaw32 format and is unconstrained by an internal resolution override.", elevationFile, uiActualBytes, uiExpectedBytes, iTexturePixels, iTexturePixels));
 	}
 	std::vector<float> fullElevationMeters(uiPixelCount);
 	if (!readStream.read(reinterpret_cast<char*>(fullElevationMeters.data()), static_cast<std::streamsize>(uiExpectedBytes)) || readStream.gcount() != static_cast<std::streamsize>(uiExpectedBytes))
 	{
-		throw std::runtime_error(std::format("Failed to read complete Gaea elevation output \"{}\".", elevationFile.string()));
+		throw std::runtime_error(std::format("Failed to read complete Gaea elevation output \"{}\".", elevationFile));
 	}
 	for (const auto& [i, rfRaw] : std::views::enumerate(fullElevationMeters))
 	{
 		if (!std::isfinite(rfRaw) || rfRaw < 0.0f || rfRaw > 1.0f)
 		{
-			throw std::runtime_error(std::format("Gaea produced \"{}\" with elevation pixel {} at {}, outside the normalized [0, 1] range. Verify the archetype's Elevation Export node uses FloatRaw32 format and that the graph feeding it is clamped to [0, 1].", elevationFile.string(), i, rfRaw));
+			throw std::runtime_error(std::format("Gaea produced \"{}\" with elevation pixel {} at {}, outside the normalized [0, 1] range. Verify the archetype's Elevation Export node uses FloatRaw32 format and that the graph feeding it is clamped to [0, 1].", elevationFile, i, rfRaw));
 		}
 		rfRaw = (rfRaw - fSeaLevelNormalized) * fElevationMeters;
 	}
@@ -352,27 +352,27 @@ static std::vector<uint16_t> LoadAmbientOcclusion(const std::filesystem::path& r
 	std::vector<uint16_t> fullAmbientOcclusion;
 	if (uiPixelCount > std::numeric_limits<size_t>::max() / sizeof(uint16_t))
 	{
-		throw std::runtime_error(std::format("Gaea output \"{}\" has an ambient-occlusion extent that overflows size_t ({}x{} uint16).", ambientOcclusionFile.string(), iTexturePixels, iTexturePixels));
+		throw std::runtime_error(std::format("Gaea output \"{}\" has an ambient-occlusion extent that overflows size_t ({}x{} uint16).", ambientOcclusionFile, iTexturePixels, iTexturePixels));
 	}
 	size_t uiExpectedAmbientOcclusionBytes = uiPixelCount * sizeof(uint16_t);
 	if (!std::in_range<std::streamsize>(uiExpectedAmbientOcclusionBytes))
 	{
-		throw std::runtime_error(std::format("Gaea output \"{}\" has an ambient-occlusion extent too large for stream reads ({}x{} uint16).", ambientOcclusionFile.string(), iTexturePixels, iTexturePixels));
+		throw std::runtime_error(std::format("Gaea output \"{}\" has an ambient-occlusion extent too large for stream reads ({}x{} uint16).", ambientOcclusionFile, iTexturePixels, iTexturePixels));
 	}
 	std::ifstream readStream(ambientOcclusionFile, std::ios::binary);
 	if (!readStream)
 	{
-		throw std::runtime_error(std::format("Failed to open Gaea ambient-occlusion output \"{}\".", ambientOcclusionFile.string()));
+		throw std::runtime_error(std::format("Failed to open Gaea ambient-occlusion output \"{}\".", ambientOcclusionFile));
 	}
 	uintmax_t uiActualAmbientOcclusionBytes = std::filesystem::file_size(ambientOcclusionFile);
 	if (uiActualAmbientOcclusionBytes != static_cast<uintmax_t>(uiExpectedAmbientOcclusionBytes))
 	{
-		throw std::runtime_error(std::format("Gaea produced \"{}\" at {} bytes; expected {} bytes ({}x{} uint16). Verify the archetype's AmbientOcclusion Export node uses UshortRaw16 format.", ambientOcclusionFile.string(), uiActualAmbientOcclusionBytes, uiExpectedAmbientOcclusionBytes, iTexturePixels, iTexturePixels));
+		throw std::runtime_error(std::format("Gaea produced \"{}\" at {} bytes; expected {} bytes ({}x{} uint16). Verify the archetype's AmbientOcclusion Export node uses UshortRaw16 format.", ambientOcclusionFile, uiActualAmbientOcclusionBytes, uiExpectedAmbientOcclusionBytes, iTexturePixels, iTexturePixels));
 	}
 	fullAmbientOcclusion.resize(uiPixelCount);
 	if (!readStream.read(reinterpret_cast<char*>(fullAmbientOcclusion.data()), static_cast<std::streamsize>(uiExpectedAmbientOcclusionBytes)) || readStream.gcount() != static_cast<std::streamsize>(uiExpectedAmbientOcclusionBytes))
 	{
-		throw std::runtime_error(std::format("Failed to read complete Gaea ambient-occlusion output \"{}\".", ambientOcclusionFile.string()));
+		throw std::runtime_error(std::format("Failed to read complete Gaea ambient-occlusion output \"{}\".", ambientOcclusionFile));
 	}
 	readStream.close();
 	return fullAmbientOcclusion;
@@ -613,7 +613,7 @@ void BakeRoute(const IslandBakeContext& rContext, const RouteSubdivision& rRoute
 	}
 	if (!(gpFileManager->mExportFlags & FileManager::ExportFlags::kAllowGaeaExport) && (bGaeaDirty || bLeavesDirty || !bTextureProof))
 	{
-		throw std::runtime_error(std::format("Cannot publish island route \"{}\": author bake provenance {}, split completion {}, texture proof {}. Restore the complete original cache or explicitly authorize authoring with BT_DATAPACKER_ALLOW_GAEA_EXPORT=1.", routeDirectory.string(), !bGaeaDirty, !bLeavesDirty, bTextureProof));
+		throw std::runtime_error(std::format("Cannot publish island route \"{}\": author bake provenance {}, split completion {}, texture proof {}. Restore the complete original cache or explicitly authorize authoring with BT_DATAPACKER_ALLOW_GAEA_EXPORT=1.", routeDirectory, !bGaeaDirty, !bLeavesDirty, bTextureProof));
 	}
 	if (!bGaeaDirty && !bLeavesDirty)
 	{
@@ -665,7 +665,7 @@ void BakeRoute(const IslandBakeContext& rContext, const RouteSubdivision& rRoute
 	}
 	else
 	{
-		LOG(kDefault, kDebug, "Reusing Gaea bake for route \"{}\"; re-splitting only (no Gaea export)", routeDirectory.string());
+		LOG(kDefault, kDebug, "Reusing Gaea bake for route \"{}\"; re-splitting only (no Gaea export)", routeDirectory);
 	}
 
 	// STAGE 2 — split (fast). Raw outputs are present here (just baked, or reused fresh).
@@ -682,7 +682,7 @@ void BakeRoute(const IslandBakeContext& rContext, const RouteSubdivision& rRoute
 	// halo-less island.
 	if (fBeachOffsetMeters <= kfCropEpsilonAboveSeaFloorMeters)
 	{
-		throw std::runtime_error(std::format("Island \"{}\" beach offset ({:.2f} m, = Sea Level {:.4f} × elevationMeters {:.2f} m) is at or below the crop epsilon ({:.2f} m): the auto-crop would land at or above sea level and strip the shoreline halo. Raise elevationMeters, raise the archetype Sea node's Level, or lower kfCropEpsilonAboveSeaFloorMeters.", rContext.rIslandFolder.string(), fBeachOffsetMeters, fSeaLevelNormalized, rContext.rDimensions.fElevationMeters, kfCropEpsilonAboveSeaFloorMeters));
+		throw std::runtime_error(std::format("Island \"{}\" beach offset ({:.2f} m, = Sea Level {:.4f} × elevationMeters {:.2f} m) is at or below the crop epsilon ({:.2f} m): the auto-crop would land at or above sea level and strip the shoreline halo. Raise elevationMeters, raise the archetype Sea node's Level, or lower kfCropEpsilonAboveSeaFloorMeters.", rContext.rIslandFolder, fBeachOffsetMeters, fSeaLevelNormalized, rContext.rDimensions.fElevationMeters, kfCropEpsilonAboveSeaFloorMeters));
 	}
 
 	// Per-island sea floor must match the engine-wide kfSeaBottomMeters so the elevation RTT clear
@@ -727,7 +727,7 @@ void BakeRoute(const IslandBakeContext& rContext, const RouteSubdivision& rRoute
 
 	if (iWrittenLeaves == 0)
 	{
-		throw std::runtime_error(std::format("Island route \"{}\": every one of {} chunk(s) was rejected as too low (peak < {:.2f} m). Raise Island.json's elevationMeters, lower kfMinIslandMaxHeightMeters, or remove this route from Island.json.", routeDirectory.string(), iLeafCount, kfMinIslandMaxHeightMeters));
+		throw std::runtime_error(std::format("Island route \"{}\": every one of {} chunk(s) was rejected as too low (peak < {:.2f} m). Raise Island.json's elevationMeters, lower kfMinIslandMaxHeightMeters, or remove this route from Island.json.", routeDirectory, iLeafCount, kfMinIslandMaxHeightMeters));
 	}
 
 	// Stamp the split sentinel last, after every leaf is written. A crash mid-split leaves it absent
@@ -737,6 +737,6 @@ void BakeRoute(const IslandBakeContext& rContext, const RouteSubdivision& rRoute
 		WriteEntireFile(intermediatesDirectory / kpcSplitVersionFile, splitFingerprint);
 	}
 
-	LOG(kDefault, kDebug, "Island route \"{}\" ready ({} of {} chunk(s) written, {} rejected as too low{})", routeDirectory.string(), iWrittenLeaves, iLeafCount, iLeafCount - iWrittenLeaves, bGaeaDirty ? ", Gaea re-baked" : ", split-only reuse");
+	LOG(kDefault, kDebug, "Island route \"{}\" ready ({} of {} chunk(s) written, {} rejected as too low{})", routeDirectory, iWrittenLeaves, iLeafCount, iLeafCount - iWrittenLeaves, bGaeaDirty ? ", Gaea re-baked" : ", split-only reuse");
 	CopyIslandBakeGeometry(routeDirectory, iLeafCount);
 }

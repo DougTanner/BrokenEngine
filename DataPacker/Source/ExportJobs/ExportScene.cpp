@@ -90,7 +90,7 @@ bool ExportScene::CheckDirty(const std::filesystem::path& rPackFile)
 		std::optional<std::string> optionalSidecarFingerprint = ReadMarkerFile(GetPreExportSidecarPath());
 		if (!optionalCurrentFingerprint.has_value() || optionalStoredFingerprint != optionalCurrentFingerprint || optionalSidecarFingerprint != optionalCurrentFingerprint)
 		{
-			LOG(kDefault, kDebug, "Pre-export outputs stale for \"{}\", forcing pre-export", mInputPath.string());
+			LOG(kDefault, kDebug, "Pre-export outputs stale for \"{}\", forcing pre-export", mInputPath);
 			mbDirty = true;
 			bDirty = true;
 			mbNeedsPreExport = true;
@@ -507,7 +507,7 @@ void ExportScene::Export()
 
 void ExportScene::PreExport(const GltfSceneDecoder& rDecoder, SceneExportData& rData)
 {
-	LOG(kDefault, kDebug, "PreExport Gltf: {}", mInputPath.string());
+	LOG(kDefault, kDebug, "PreExport Gltf: {}", mInputPath);
 
 	ASSERT(std::ssize(rData.textures) <= common::SceneHeader::kiMaxTextures);
 	LOG(kDefault, kDebug, "Pre-processing {} textures", std::ssize(rData.textures));
@@ -1023,7 +1023,7 @@ void ExportScene::UpdateCacheMetadata()
 	std::optional<std::string> optionalFingerprint = GetPreExportFingerprint();
 	if (!optionalFingerprint.has_value())
 	{
-		LOG(kDefault, kWarning, "Could not read generated outputs for \"{}\"; leaving no pre-export marker, so the next run re-runs pre-export", mInputPath.string());
+		LOG(kDefault, kWarning, "Could not read generated outputs for \"{}\"; leaving no pre-export marker, so the next run re-runs pre-export", mInputPath);
 		return;
 	}
 	WriteMarkerFile(GetPreExportMarkerPath(), optionalFingerprint.value());

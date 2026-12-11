@@ -99,7 +99,7 @@ static void EstablishOutputDestinationParent(const std::filesystem::path& rDesti
 	std::filesystem::create_directories(rParent);
 	if (!IsOrdinaryDirectory(rParent))
 	{
-		throw std::runtime_error(std::format("Output destination parent must be an ordinary non-reparse directory: {} (destination {})", rParent.string(), rDestination.string()));
+		throw std::runtime_error(std::format("Output destination parent must be an ordinary non-reparse directory: {} (destination {})", rParent, rDestination));
 	}
 }
 
@@ -197,7 +197,7 @@ static std::optional<LinkedWorktreeIdentity> DiscoverLinkedWorktreeIdentity(cons
 	if (!PathEqual(expected, rOutputDirectory))
 	{
 		// The canonical output root anchors the ThirdParty and attribution paths validated below.
-		throw std::runtime_error(std::format("Linked worktree must export into its canonical output directory: supplied {}, expected {}", rOutputDirectory.string(), expected.string()));
+		throw std::runtime_error(std::format("Linked worktree must export into its canonical output directory: supplied {}, expected {}", rOutputDirectory, expected));
 	}
 	return LinkedWorktreeIdentity {.primaryRoot = std::move(primaryRoot), .expectedOutput = std::move(expected)};
 }
@@ -226,7 +226,7 @@ static MaterializationInventory BuildMaterializationInventory(const std::filesys
 		DWORD uiAttributes = GetFileAttributesW(rEntry.path().native().c_str());
 		if (uiAttributes == INVALID_FILE_ATTRIBUTES || (uiAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
 		{
-			throw std::runtime_error(std::format("Nested output reparse point rejected: {}", rEntry.path().string()));
+			throw std::runtime_error(std::format("Nested output reparse point rejected: {}", rEntry.path()));
 		}
 		if (rEntry.is_regular_file())
 		{
@@ -236,7 +236,7 @@ static MaterializationInventory BuildMaterializationInventory(const std::filesys
 		}
 		else if (!rEntry.is_directory())
 		{
-			throw std::runtime_error(std::format("Unsupported output entry: {}", rEntry.path().string()));
+			throw std::runtime_error(std::format("Unsupported output entry: {}", rEntry.path()));
 		}
 	}
 	inventory.order.resize(static_cast<size_t>(std::ssize(inventory.files)));
@@ -290,7 +290,7 @@ static void PublishMaterializedOutput(const std::filesystem::path& rSource, cons
 			if (CreateSymbolicLinkW(rDestination.native().c_str(), rSource.native().c_str(), SYMBOLIC_LINK_FLAG_DIRECTORY | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) == FALSE)
 			{
 				bPreserveStaging = true;
-				LOG(kDefault, kError, "Failed to restore output link \"{}\"; complete recovery copy retained at \"{}\" (Win32 {})", rDestination.string(), rStaging.string(), GetLastError());
+				LOG(kDefault, kError, "Failed to restore output link \"{}\"; complete recovery copy retained at \"{}\" (Win32 {})", rDestination, rStaging, GetLastError());
 			}
 		}
 		if (!bPreserveStaging && std::filesystem::exists(rStaging))
@@ -409,7 +409,7 @@ FileManager::EnsureLocalResult FileManager::InitializeWorktreeOutputs(Initializa
 		{
 			if (pRoot->eState == OutputRootState::kUnvalidatedReparse)
 			{
-				throw std::runtime_error(std::format("Cannot validate output reparse point: {}", pRoot->destination.string()));
+				throw std::runtime_error(std::format("Cannot validate output reparse point: {}", pRoot->destination));
 			}
 		}
 	};
@@ -424,7 +424,7 @@ FileManager::EnsureLocalResult FileManager::InitializeWorktreeOutputs(Initializa
 	std::filesystem::path primaryThirdPartyDirectory = optionalIdentity->primaryRoot / "ThirdParty";
 	if (!IsOrdinaryDirectory(primaryThirdPartyDirectory))
 	{
-		throw std::runtime_error(std::format("Primary ThirdParty source must be an ordinary non-reparse directory: {}", primaryThirdPartyDirectory.string()));
+		throw std::runtime_error(std::format("Primary ThirdParty source must be an ordinary non-reparse directory: {}", primaryThirdPartyDirectory));
 	}
 	mThirdPartyDirectory = std::move(primaryThirdPartyDirectory);
 	mDataOutput.source = optionalIdentity->primaryRoot / optionalIdentity->expectedOutput.lexically_relative(repositoryRoot);
@@ -454,13 +454,13 @@ FileManager::EnsureLocalResult FileManager::ReconcileWorktreeOutput(OutputRootIn
 	EstablishOutputDestinationParent(rRoot.destination);
 	if (rRoot.eState == OutputRootState::kAbsent && IsReparsePoint(rRoot.source))
 	{
-		throw std::runtime_error(std::format("Primary output source is a reparse point: {}", rRoot.source.string()));
+		throw std::runtime_error(std::format("Primary output source is a reparse point: {}", rRoot.source));
 	}
 	if (rRoot.eState == OutputRootState::kUnvalidatedReparse)
 	{
 		if (!IsRecognizedLinkRaw(rRoot.destination, rRoot.source))
 		{
-			throw std::runtime_error(std::format("Unexpected output reparse point: {}", rRoot.destination.string()));
+			throw std::runtime_error(std::format("Unexpected output reparse point: {}", rRoot.destination));
 		}
 		rRoot.eState = OutputRootState::kRecognizedPrimaryLink;
 	}
@@ -469,14 +469,14 @@ FileManager::EnsureLocalResult FileManager::ReconcileWorktreeOutput(OutputRootIn
 		if (CreateSymbolicLinkW(rRoot.destination.native().c_str(), rRoot.source.native().c_str(), SYMBOLIC_LINK_FLAG_DIRECTORY | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) != FALSE)
 		{
 			rRoot.eState = OutputRootState::kRecognizedPrimaryLink;
-			LOG(kDefault, kDebug, "Linked worktree output \"{}\" to \"{}\"", rRoot.destination.string(), rRoot.source.string());
+			LOG(kDefault, kDebug, "Linked worktree output \"{}\" to \"{}\"", rRoot.destination, rRoot.source);
 		}
 		else
 		{
 			int64_t iError = GetLastError();
 			if (iError != ERROR_PRIVILEGE_NOT_HELD && iError != ERROR_INVALID_PARAMETER && iError != ERROR_NOT_SUPPORTED)
 			{
-				throw std::runtime_error(std::format("CreateSymbolicLinkW failed for destination {} from source {} (Win32 {})", rRoot.destination.string(), rRoot.source.string(), iError));
+				throw std::runtime_error(std::format("CreateSymbolicLinkW failed for destination {} from source {} (Win32 {})", rRoot.destination, rRoot.source, iError));
 			}
 			return MaterializeOutput(rRoot);
 		}
@@ -499,7 +499,7 @@ FileManager::EnsureLocalResult FileManager::MaterializeOutput(OutputRootInfo& rR
 	EstablishOutputDestinationParent(rRoot.destination);
 	if (!rRoot.source.empty() && IsReparsePoint(rRoot.source))
 	{
-		throw std::runtime_error(std::format("Primary output source is a reparse point: {}", rRoot.source.string()));
+		throw std::runtime_error(std::format("Primary output source is a reparse point: {}", rRoot.source));
 	}
 	if (rRoot.source.empty() || !IsOrdinaryDirectory(rRoot.source))
 	{
@@ -516,7 +516,7 @@ FileManager::EnsureLocalResult FileManager::MaterializeOutput(OutputRootInfo& rR
 		{
 			.eSeverity = diagnostic::Severity::kError,
 			.title = "Data Packer - std::exception",
-			.message = std::format("GetDiskFreeSpaceExW failed for \"{}\" (Win32 {})", rRoot.destination.string(), iError),
+			.message = std::format("GetDiskFreeSpaceExW failed for \"{}\" (Win32 {})", rRoot.destination, iError),
 			.eButtons = diagnostic::ButtonContract::kOk,
 			.eIcon = diagnostic::ModalIcon::kNone,
 		};
@@ -535,6 +535,6 @@ FileManager::EnsureLocalResult FileManager::MaterializeOutput(OutputRootInfo& rR
 	std::filesystem::path staging = AcquireMaterializationStaging(rRoot.destination);
 	PublishMaterializedOutput(rRoot.source, rRoot.destination, inventory.files, inventory.order, staging, rRoot.eState == OutputRootState::kRecognizedPrimaryLink);
 	rRoot.eState = OutputRootState::kLocal;
-	LOG(kDefault, kDebug, "Materialized worktree output \"{}\" from \"{}\" ({} bytes)", rRoot.destination.string(), rRoot.source.string(), inventory.uiAllocation);
+	LOG(kDefault, kDebug, "Materialized worktree output \"{}\" from \"{}\" ({} bytes)", rRoot.destination, rRoot.source, inventory.uiAllocation);
 	return EnsureLocalResult::kMaterialized;
 }

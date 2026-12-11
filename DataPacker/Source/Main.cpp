@@ -286,7 +286,7 @@ static bool PublishManifestAndPack(const std::filesystem::path& rTemporaryManife
 			{
 				if (!IsFileLockedError(renameError))
 				{
-					throw std::filesystem::filesystem_error("Failed to publish manifest", rTemporaryManifestFile, rManifestFile, renameError);
+					throw std::runtime_error(std::format("Failed to publish manifest: {}: \"{}\", \"{}\"", common::Utf8ToWide(renameError.message()), rTemporaryManifestFile, rManifestFile));
 				}
 				pendingFailure = lockedFailure;
 				continue;

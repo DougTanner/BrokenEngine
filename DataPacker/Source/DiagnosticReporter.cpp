@@ -110,7 +110,7 @@ DiskSpaceDecision ReportMaterializationDiskSpace(uint64_t uiAllocation, uint64_t
 		{
 			.eSeverity = Severity::kError,
 			.title = "DataPacker - Insufficient Disk Space",
-			.message = std::format("Insufficient disk space copying \"{}\" to \"{}\". Required: {} bytes. Available: {} bytes.", rSource.string(), rDestination.string(), uiRequired, uiAvailable),
+			.message = std::format("Insufficient disk space copying \"{}\" to \"{}\". Required: {} bytes. Available: {} bytes.", rSource, rDestination, uiRequired, uiAvailable),
 			.eButtons = ButtonContract::kOk,
 			.eIcon = ModalIcon::kError,
 		};
@@ -126,7 +126,7 @@ DiskSpaceDecision ReportMaterializationDiskSpace(uint64_t uiAllocation, uint64_t
 		{
 			.eSeverity = Severity::kWarning,
 			.title = "DataPacker - Low Disk Space",
-			.message = std::format("Copy-on-write of \"{}\" to \"{}\" needs approximately {} bytes. Available: {} bytes. Projected remaining: {} bytes.", rSource.string(), rDestination.string(), uiAllocation, uiAvailable, uiProjected),
+			.message = std::format("Copy-on-write of \"{}\" to \"{}\" needs approximately {} bytes. Available: {} bytes. Projected remaining: {} bytes.", rSource, rDestination, uiAllocation, uiAvailable, uiProjected),
 			.eButtons = ButtonContract::kOkCancel,
 			.eIcon = ModalIcon::kWarning,
 		};

@@ -39,11 +39,11 @@ static void ValidateAttributionDestination(const std::filesystem::path& rAttribu
 			{
 				return;
 			}
-			throw std::runtime_error(std::format("Cannot validate attribution destination: {} (Win32 {})", currentPath.string(), iError));
+			throw std::runtime_error(std::format("Cannot validate attribution destination: {} (Win32 {})", currentPath, iError));
 		}
 		if ((uiAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0)
 		{
-			throw std::runtime_error(std::format("Unsupported attribution destination reparse point: {}", currentPath.string()));
+			throw std::runtime_error(std::format("Unsupported attribution destination reparse point: {}", currentPath));
 		}
 	}
 }
@@ -55,11 +55,11 @@ static std::vector<std::filesystem::directory_entry> DiscoverLibraries(const std
 	{
 		if (IsReparsePoint(rEntry.path()))
 		{
-			throw std::runtime_error(std::format("Unsupported ThirdParty reparse point: {}", rEntry.path().string()));
+			throw std::runtime_error(std::format("Unsupported ThirdParty reparse point: {}", rEntry.path()));
 		}
 		if (rEntry.symlink_status().type() == std::filesystem::file_type::symlink)
 		{
-			throw std::runtime_error(std::format("Unsupported ThirdParty reparse point: {}", rEntry.path().string()));
+			throw std::runtime_error(std::format("Unsupported ThirdParty reparse point: {}", rEntry.path()));
 		}
 		libraries.push_back(rEntry);
 	}
@@ -78,11 +78,11 @@ static std::vector<std::filesystem::directory_entry> EnumerateLibraryFiles(const
 		std::filesystem::file_status fileStatus = rFile.symlink_status();
 		if (IsReparsePoint(rFile.path()))
 		{
-			throw std::runtime_error(std::format("Unsupported attribution reparse point: {}", rFile.path().string()));
+			throw std::runtime_error(std::format("Unsupported attribution reparse point: {}", rFile.path()));
 		}
 		if (fileStatus.type() == std::filesystem::file_type::symlink)
 		{
-			throw std::runtime_error(std::format("Unsupported attribution reparse point: {}", rFile.path().string()));
+			throw std::runtime_error(std::format("Unsupported attribution reparse point: {}", rFile.path()));
 		}
 		if (std::filesystem::is_directory(fileStatus))
 		{
@@ -90,7 +90,7 @@ static std::vector<std::filesystem::directory_entry> EnumerateLibraryFiles(const
 		}
 		if (!std::filesystem::is_regular_file(fileStatus))
 		{
-			throw std::runtime_error(std::format("Unsupported attribution entry: {}", rFile.path().string()));
+			throw std::runtime_error(std::format("Unsupported attribution entry: {}", rFile.path()));
 		}
 		files.push_back(rFile);
 	}
@@ -163,7 +163,7 @@ static std::vector<PendingCopy> BuildPendingCopies(const std::filesystem::path& 
 		{
 			if (!std::filesystem::is_regular_file(directoryStatus))
 			{
-				throw std::runtime_error(std::format("Unsupported ThirdParty entry: {}", rDirectoryEntry.path().string()));
+				throw std::runtime_error(std::format("Unsupported ThirdParty entry: {}", rDirectoryEntry.path()));
 			}
 			continue;
 		}
@@ -200,7 +200,7 @@ static void PublishPendingCopies(const std::vector<PendingCopy>& rPendingCopies)
 	{
 		std::filesystem::create_directories(rPending.destination.parent_path());
 		std::filesystem::copy_file(rPending.source, rPending.destination, std::filesystem::copy_options::overwrite_existing);
-		LOG(kDefault, kDebug, "Copied: {}/{}", rPending.libraryName, rPending.source.filename().string());
+		LOG(kDefault, kDebug, "Copied: {}/{}", std::filesystem::path(rPending.libraryName), rPending.source.filename());
 	}
 }
 

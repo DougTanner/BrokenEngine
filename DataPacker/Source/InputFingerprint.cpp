@@ -72,7 +72,7 @@ static std::string HashFileContents(const std::filesystem::path& rPath, InputFin
 	}
 	if (!stream.eof())
 	{
-		throw std::runtime_error(std::format("Failed to fingerprint \"{}\"", rPath.string()));
+		throw std::runtime_error(std::format("Failed to fingerprint \"{}\"", rPath));
 	}
 	if (bPendingCarriageReturn)
 	{
@@ -113,7 +113,7 @@ InputFingerprintCache::~InputFingerprintCache()
 	}
 	catch (const std::exception& rException)
 	{
-		LOG(kDefault, kWarning, "Failed to save fingerprint cache \"{}\": {}", mCacheFile.string(), rException.what());
+		LOG(kDefault, kWarning, "Failed to save fingerprint cache \"{}\": {}", mCacheFile, common::Utf8ToWide(rException.what()));
 	}
 }
 
@@ -351,7 +351,8 @@ InputFingerprintCache::FileSnapshot InputFingerprintCache::Snapshot(const std::f
 	HANDLE handleFile = CreateFileW(rPath.native().c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
 	if (handleFile == INVALID_HANDLE_VALUE)
 	{
-		throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), std::format("Failed to open \"{}\" for fingerprinting", rPath.string()));
+		int64_t iError = GetLastError();
+		throw std::runtime_error(std::format("Failed to open \"{}\" for fingerprinting: {}", rPath, common::Utf8ToWide(std::system_category().message(static_cast<int>(iError)))));
 	}
 	common::ScopedHandle pFileHandle(handleFile);
 	FILE_BASIC_INFO basicInfo {};
@@ -359,7 +360,8 @@ InputFingerprintCache::FileSnapshot InputFingerprintCache::Snapshot(const std::f
 	if (GetFileInformationByHandleEx(pFileHandle.get(), FileBasicInfo, &basicInfo, sizeof(basicInfo)) == FALSE
 	 || GetFileInformationByHandle(pFileHandle.get(), &fileInfo) == FALSE)
 	{
-		throw std::system_error(static_cast<int>(GetLastError()), std::system_category(), std::format("Failed to inspect \"{}\" for fingerprinting", rPath.string()));
+		int64_t iError = GetLastError();
+		throw std::runtime_error(std::format("Failed to inspect \"{}\" for fingerprinting: {}", rPath, common::Utf8ToWide(std::system_category().message(static_cast<int>(iError)))));
 	}
 	return
 	{

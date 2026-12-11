@@ -33,9 +33,9 @@ static std::filesystem::path IslandRelativePath(const std::filesystem::path& rSo
 	}
 	if (bUnderInputRoot)
 	{
-		throw std::runtime_error(std::format("Island path \"{}\" is not under an input root's Islands directory", rSourcePath.string()));
+		throw std::runtime_error(std::format("Island path \"{}\" is not under an input root's Islands directory", rSourcePath));
 	}
-	throw std::runtime_error(std::format("Island path \"{}\" is outside DataPacker input roots", rSourcePath.string()));
+	throw std::runtime_error(std::format("Island path \"{}\" is outside DataPacker input roots", rSourcePath));
 }
 
 // pcLabel is both the Island.json route and cache subfolder; iGaeaChoice is the zero-based Gaea Route
@@ -78,7 +78,7 @@ static const RouteSubdivision& LookupRouteSubdivision(std::string_view label, co
 		}
 		validLabels += rRoute.pcLabel;
 	}
-	throw std::runtime_error(std::format("\"{}\" lists unknown route \"{}\". Valid routes: {}.", rIslandJsonFile.string(), label, validLabels));
+	throw std::runtime_error(std::format("\"{}\" lists unknown route \"{}\". Valid routes: {}.", rIslandJsonFile, label, validLabels));
 }
 
 static std::filesystem::path ResolveTerrain(const std::filesystem::path& rIslandFolder, const nlohmann::json& rIslandJson)
@@ -103,7 +103,7 @@ static std::filesystem::path ResolveTerrain(const std::filesystem::path& rIsland
 		return siblingPath;
 	}
 
-	throw std::runtime_error(std::format("Archetype '{}' not found in any input directory's Islands/ folder or as a sibling of \"{}\".", archetype, rIslandFolder.string()));
+	throw std::runtime_error(std::format("Archetype '{}' not found in any input directory's Islands/ folder or as a sibling of \"{}\".", archetype, rIslandFolder));
 }
 
 // Prune stale source sub-folders: any directory whose name isn't a current route label. This
@@ -134,7 +134,7 @@ static void RemoveNonRouteSubFolders(const std::filesystem::path& rIslandFolder,
 	for (const std::filesystem::path& rStaleSubFolder : staleSubFolders)
 	{
 		std::filesystem::remove_all(rStaleSubFolder);
-		LOG(kDefault, kDebug, "Removed stale island sub-folder: \"{}\"", rStaleSubFolder.string());
+		LOG(kDefault, kDebug, "Removed stale island sub-folder: \"{}\"", rStaleSubFolder);
 	}
 }
 
@@ -148,7 +148,7 @@ static void BakeOne(const std::filesystem::path& rIslandFolder)
 
 	if (!islandJson.is_object())
 	{
-		throw std::runtime_error(std::format("\"{}\" must be a JSON object", islandJsonFile.string()));
+		throw std::runtime_error(std::format("\"{}\" must be a JSON object", islandJsonFile));
 	}
 
 	// All schema fields are strictly required. Catches stale configs (e.g., legacy "mips" key) and
@@ -157,30 +157,30 @@ static void BakeOne(const std::filesystem::path& rIslandFolder)
 	{
 		if (!islandJson.contains(pcRequired))
 		{
-			throw std::runtime_error(std::format("\"{}\" is missing required key \"{}\". Schema is: archetype (string), seed (int), widthMeters (float), elevationMeters (float), texturePixels (int), routes (array of label strings, e.g. [\"1x1\", \"2x1\"]).", islandJsonFile.string(), pcRequired));
+			throw std::runtime_error(std::format("\"{}\" is missing required key \"{}\". Schema is: archetype (string), seed (int), widthMeters (float), elevationMeters (float), texturePixels (int), routes (array of label strings, e.g. [\"1x1\", \"2x1\"]).", islandJsonFile, pcRequired));
 		}
 	}
 
 	if (islandJson.contains("mips"))
 	{
-		throw std::runtime_error(std::format("\"{}\" has legacy \"mips\" key. Islands no longer use mip chains: remove \"mips\" and use \"texturePixels\" instead (single resolution; elevation auto-downsamples to texturePixels / {}).", islandJsonFile.string(), kiElevationDivisor));
+		throw std::runtime_error(std::format("\"{}\" has legacy \"mips\" key. Islands no longer use mip chains: remove \"mips\" and use \"texturePixels\" instead (single resolution; elevation auto-downsamples to texturePixels / {}).", islandJsonFile, kiElevationDivisor));
 	}
 
 	const nlohmann::json& rSeedJson = islandJson.at("seed");
 	if (!rSeedJson.is_number_integer())
 	{
-		throw std::runtime_error(std::format("\"{}\" seed must be an integer", islandJsonFile.string()));
+		throw std::runtime_error(std::format("\"{}\" seed must be an integer", islandJsonFile));
 	}
 	if (rSeedJson.is_number_unsigned())
 	{
 		if (!std::in_range<int32_t>(rSeedJson.get<uint64_t>()))
 		{
-			throw std::runtime_error(std::format("\"{}\" seed must fit in a signed 32-bit integer", islandJsonFile.string()));
+			throw std::runtime_error(std::format("\"{}\" seed must fit in a signed 32-bit integer", islandJsonFile));
 		}
 	}
 	else if (!std::in_range<int32_t>(rSeedJson.get<int64_t>()))
 	{
-		throw std::runtime_error(std::format("\"{}\" seed must fit in a signed 32-bit integer", islandJsonFile.string()));
+		throw std::runtime_error(std::format("\"{}\" seed must fit in a signed 32-bit integer", islandJsonFile));
 	}
 	int64_t iSeed = rSeedJson.get<int64_t>();
 	int64_t iTexturePixels = islandJson.at("texturePixels").get<int64_t>();
@@ -204,7 +204,7 @@ static void BakeOne(const std::filesystem::path& rIslandFolder)
 	// compressed formats) on every BC + elevation upload. See kiCropAlignment's definition.
 	if (iTexturePixels < kiCropAlignment || (iTexturePixels % kiCropAlignment) != 0)
 	{
-		throw std::runtime_error(std::format("\"{}\" texturePixels {} is invalid: must be >= {} and a multiple of {} so the auto-crop dims stay BC-block- and Vulkan-transfer-granularity-aligned.", islandJsonFile.string(), iTexturePixels, kiCropAlignment, kiCropAlignment));
+		throw std::runtime_error(std::format("\"{}\" texturePixels {} is invalid: must be >= {} and a multiple of {} so the auto-crop dims stay BC-block- and Vulkan-transfer-granularity-aligned.", islandJsonFile, iTexturePixels, kiCropAlignment, kiCropAlignment));
 	}
 
 	// Resolve the routes list (one or many labels). Each must exist in kpRouteSubdivisions; a split
@@ -212,7 +212,7 @@ static void BakeOne(const std::filesystem::path& rIslandFolder)
 	const nlohmann::json& rRoutesJson = islandJson.at("routes");
 	if (!rRoutesJson.is_array() || rRoutesJson.empty())
 	{
-		throw std::runtime_error(std::format("\"{}\" \"routes\" must be a non-empty array of label strings (e.g. [\"1x1\", \"2x1\"]).", islandJsonFile.string()));
+		throw std::runtime_error(std::format("\"{}\" \"routes\" must be a non-empty array of label strings (e.g. [\"1x1\", \"2x1\"]).", islandJsonFile));
 	}
 	std::vector<const RouteSubdivision*> routes;
 	routes.reserve(static_cast<size_t>(std::ssize(rRoutesJson)));
@@ -220,7 +220,7 @@ static void BakeOne(const std::filesystem::path& rIslandFolder)
 	{
 		if (!rRouteJson.is_string())
 		{
-			throw std::runtime_error(std::format("\"{}\" \"routes\" entries must be label strings (e.g. \"1x1\").", islandJsonFile.string()));
+			throw std::runtime_error(std::format("\"{}\" \"routes\" entries must be label strings (e.g. \"1x1\").", islandJsonFile));
 		}
 		const RouteSubdivision& rRoute = LookupRouteSubdivision(rRouteJson.get<std::string>(), islandJsonFile);
 		// Splits need not divide texturePixels evenly: ProcessBakedRegion searches each natural
@@ -230,7 +230,7 @@ static void BakeOne(const std::filesystem::path& rIslandFolder)
 		// aligned crop (texturePixels is already a multiple of kiCropAlignment, so 1x1 always passes).
 		if ((iTexturePixels / rRoute.iColumns) < kiCropAlignment || (iTexturePixels / rRoute.iRows) < kiCropAlignment)
 		{
-			throw std::runtime_error(std::format("\"{}\" route \"{}\" splits texturePixels {} into {}x{} chunks, but a per-chunk pixel span ({}x{}) would be smaller than the {}-pixel crop alignment. Lower the subdivision or raise texturePixels.", islandJsonFile.string(), rRoute.pcLabel, iTexturePixels, rRoute.iColumns, rRoute.iRows, iTexturePixels / rRoute.iColumns, iTexturePixels / rRoute.iRows, kiCropAlignment));
+			throw std::runtime_error(std::format("\"{}\" route \"{}\" splits texturePixels {} into {}x{} chunks, but a per-chunk pixel span ({}x{}) would be smaller than the {}-pixel crop alignment. Lower the subdivision or raise texturePixels.", islandJsonFile, rRoute.pcLabel, iTexturePixels, rRoute.iColumns, rRoute.iRows, iTexturePixels / rRoute.iColumns, iTexturePixels / rRoute.iRows, kiCropAlignment));
 		}
 		routes.push_back(&rRoute);
 	}
@@ -265,7 +265,7 @@ static void BakeOne(const std::filesystem::path& rIslandFolder)
 		for (const std::filesystem::path& rStaleCacheRoute : staleCacheRoutes)
 		{
 			std::filesystem::remove_all(rStaleCacheRoute);
-			LOG(kDefault, kDebug, "Removed stale Gaea cache route: \"{}\"", rStaleCacheRoute.string());
+			LOG(kDefault, kDebug, "Removed stale Gaea cache route: \"{}\"", rStaleCacheRoute);
 		}
 	};
 	PruneStaleCacheRoutes(cacheIslandFolder);

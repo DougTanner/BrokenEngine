@@ -122,7 +122,7 @@ std::filesystem::path ResolveGaeaExecutable()
 		return defaultPath;
 	}
 
-	throw std::runtime_error(std::format("Gaea.Swarm.exe not found. Set {} env var or install Gaea 2 to the default location ({}).", kpcGaeaEnvVar, std::filesystem::path(kpwcGaeaDefaultPath).string()));
+	throw std::runtime_error(std::format("Gaea.Swarm.exe not found. Set {} env var or install Gaea 2 to the default location ({}).", kpcGaeaEnvVar, defaultPath));
 }
 
 float ReadArchetypeSeaLevel(const std::filesystem::path& rTerrainFile)
@@ -162,7 +162,7 @@ static nlohmann::json PatchedArchetype(const std::filesystem::path& rTerrainFile
 	PatchArchetypeRoute(terrainJson, iGaeaRouteChoice, iRouteNodeCount);
 	if (iRouteNodeCount != 1)
 	{
-		throw std::runtime_error(std::format("Archetype \"{}\" has {} Gaea Route node(s); DataPacker expects exactly 1 to set the per-route subdivision Choice. Add a Route node to the graph (Choice 0 = 1x1, 1 = 2x1) or extend BakeIslandIntermediates for multi-Route archetypes.", rTerrainFile.string(), iRouteNodeCount));
+		throw std::runtime_error(std::format("Archetype \"{}\" has {} Gaea Route node(s); DataPacker expects exactly 1 to set the per-route subdivision Choice. Add a Route node to the graph (Choice 0 = 1x1, 1 = 2x1) or extend BakeIslandIntermediates for multi-Route archetypes.", rTerrainFile, iRouteNodeCount));
 	}
 
 	if (iSeed != 0)

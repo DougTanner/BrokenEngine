@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "CloseRound accepts a round result while a review handoff still has a pending API verification request",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/d46ea26a-8534-4e3f-8b90-4a513fb16d79",
+  "evidence": "selector: -CloseRound -Results /repo-code-review=none after a repo-code-review handoff listed API001 under API verification requests; result: round closed done with no /verify-external-claims verdict; cost: the required verification step was skipped silently; bounding: refuse -CloseRound, or print a /verify-external-claims row, while the round's review outputs carry non-none API verification requests"
+}
