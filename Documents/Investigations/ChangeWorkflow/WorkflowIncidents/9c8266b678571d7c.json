@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/subagent-reporting.md",
+  "symptom": "main read a background worker output file to check progress instead of waiting for the completion notification",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/e906c07a-55e1-4312-8be9-736ee93549ea",
+  "evidence": "selector: Read of the background /prepare-change task output; result: empty-file warning; cost: one wasted tool call, main still waited for native completion"
+}

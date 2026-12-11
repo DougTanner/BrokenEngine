@@ -10,8 +10,8 @@ session:
 - 2026-12-11, `claude/95cff309-b325-436b-8bce-e0ac49c106e8` — selector: two
   `/prepare-change` Plan-review write-in handoffs. Their `Evidence` rows
   described the new AC-6 check command and its expected result inline. Bounding
-  mechanism: mark each `Evidence` section changed or unchanged and cite the
-  snapshot's `## Execution card` AC-6.
+  mechanism: cite only the changed snapshot section, `## Execution card` AC-6,
+  and leave unchanged sections out of `Evidence`.
 - 2026-12-11, `claude/b6869fdf-75c3-4d85-a8d9-23107f8481b6` — selector: the
   write of accepted Plan-review refinements into the snapshot. The handoff
   delivered the changes inline (size not measured). Bounding mechanism: give the
@@ -37,6 +37,28 @@ session:
   Bounding mechanism: cite the updated snapshot's `## Source` and
   `## Execution card` under `Evidence`, and keep only the approval summary and
   new check results inline.
+
+A second key shares this fix: owner `.agents/skills/prepare-change`, symptom
+"card-update handoff Evidence annotates every snapshot section including
+unchanged ones". Three entries, each from a different session:
+
+- 2026-12-11, `claude/b6869fdf-75c3-4d85-a8d9-23107f8481b6` — selector: the
+  `Evidence` field of a Plan-review write-in card-update handoff (4674
+  characters), one annotated row per snapshot section including unchanged
+  sections. Bounding mechanism: cite only the changed sections with the applied
+  finding IDs, and leave decisions to the `Approval summary` and
+  `Verification` rows.
+- 2026-12-11, `claude/d46ea26a-8534-4e3f-8b90-4a513fb16d79` — selector: a
+  Plan-review write-in card update that returned revised wording and per-case
+  detail inline. Bounding mechanism: cite the snapshot's `## Mechanism` and
+  `## Execution card`, and return only changed scope, dispatch fields, and the
+  citation verdict.
+- 2026-12-11, `claude/e906c07a-55e1-4312-8be9-736ee93549ea` — selector: a
+  `/prepare-change` Plan-review write-in handoff in a `/next-plan` claimed-Plan
+  run (size not measured). Bounding mechanism: cite the snapshot's `## Design`
+  and `## Execution card` with the accepted finding IDs, and leave the check
+  requirements in the snapshot. The run checkpoint review accepted this as
+  tooling friction.
 
 Current text the investigation starts from:
 - `.agents/skills/prepare-change/SKILL.md` `## Inputs`: the Plan-review write-in
@@ -121,6 +143,8 @@ build/bootstrap coordination. Never embed transcript paths or home paths.
   a `/prepare-change` card-update handoff (Plan-review write-in or approval
   update) cites changed snapshot content by `##` selector and finding or
   criterion ID rather than describing it inline
+- A `/prepare-change` card-update handoff's `Evidence` cites only the changed
+  snapshot sections and leaves unchanged sections unannotated
 - The static-checks runner, invoked as the Run targeted pre-review checks step
   in `.agents/references/change-workflow.md` documents it, reports every row
   the change triggers passing

@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/prepare-change",
-  "symptom": "card-update handoff Evidence annotates every snapshot section including unchanged ones",
-  "date": "2026-12-11",
-  "sessionBranch": "claude/d46ea26a-8534-4e3f-8b90-4a513fb16d79",
-  "evidence": "Plan-review write-in card update returned revised wording and per-case detail inline; bounding: cite the snapshot ## Mechanism and ## Execution card and return only changed scope, dispatch fields, and the citation verdict"
-}

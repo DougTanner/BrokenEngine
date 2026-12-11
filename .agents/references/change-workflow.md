@@ -159,20 +159,20 @@ model and effort settings. Skills name a role and describe the work.
 - Questions a build, an existing harness command, or a code read settles: run
   builds and harness commands through their owning role. To settle a finding,
   residual, ambiguity, or check result that no handoff answers inline, read a
-  cited or search-located line range outside a saved diff file directly when
-  one bounded read per path per checkpoint span meets
-  `Get-TranscriptProjection.ps1`'s small-read eligibility
-  (`$script:SmallReadMaxLines`/`$script:SmallReadMaxChars`); otherwise delegate
-  judgment to a `researcher` and each read, search, diff, or comparison of
-  repository source or check output files to a `locator`. Ask the `locator` for
-  one single-line row per finding ID or fact under its role's evidence rules,
-  plus a verdict only when its quote needs interpretation. Main never reads a
-  whole ledger, log, transcript, review output, saved diff file, or source
-  file, a ledger's or log's row table counting as the whole file even as its
-  one `##` section; outside that delegation it reads a cited `##` section under
-  root `AGENTS.md` Bounded reading, or a line range a search located, or has a
-  script or `locator` return the rows it needs. A skill step that explicitly
-  directs main to read a file whole governs over this rule.
+  cited line range outside a saved diff file directly when one bounded read per
+  path per checkpoint span meets `Get-TranscriptProjection.ps1`'s small-read
+  eligibility (`$script:SmallReadMaxLines`/`$script:SmallReadMaxChars`);
+  delegate judgment to a `researcher` and other reads and every search, diff
+  (`git show` too), or comparison of repository source or check output files
+  to a `locator`. Ask the `locator` for one single-line row per finding ID or
+  fact under its role's evidence rules, plus a verdict only when its quote
+  needs interpretation. Main never reads a whole ledger, log, transcript,
+  review output, saved diff file, or source file, a ledger's or log's row table
+  counting as the whole file even as its one `##` section; outside that
+  delegation it reads a cited `##` section under root `AGENTS.md` Bounded
+  reading, or a line range a search located, or has a script or `locator`
+  return the rows it needs. A skill step that explicitly directs main to read a
+  file whole governs over this rule.
 
 ## IMPORTANT: Change Workflow (YOU MUST follow this when changing anything tracked in this repository)
 
