@@ -214,8 +214,9 @@ Definitions:
   `.agents/scripts/Start-AgentWorktreeSession.ps1`, owning an isolated
   worktree. A retained wrapper session reattaches only through its
   `-ReattachWorktree` input, whose command `/eod` gives. If the user opens a
-  session directly on main, work in that checkout and do not use the worktree
-  flow.
+  session directly on main, work in that checkout without the worktree flow,
+  and land each finished stage by committing its changed paths on main wherever
+  this workflow calls for the landing gate or `/finalize-changes`.
 - Primary — the shared main checkout and its main branch that finished session
   work lands into.
 - Step and stage — a step is one of the nine numbered Change Workflow steps
