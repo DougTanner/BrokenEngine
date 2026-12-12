@@ -110,7 +110,7 @@ param(
 	[switch] $NoRetry,                                    # spend no in-process retry: exactly one Codex attempt
 
 	[Parameter(Mandatory, ParameterSetName = 'InternalRun')]
-	[ValidateSet('sol', 'astra')]
+	[ValidateSet('plan', 'regular')]
 	[string] $Agent,                                      # $presets entry resolved from $routes; internal only
 
 	[Parameter(Mandatory, ParameterSetName = 'Wait')]
@@ -155,29 +155,29 @@ handoff or lens output, including any required `Status`.
 
 # The only presets: $routes maps each routed skill/mode to one, and -CheckModels checks their models.
 $presets = @{
-	sol = @{ Model = 'gpt-6.2-sol'; Effort = 'xhigh' }
-	astra = @{ Model = 'gpt-6.2-astra'; Effort = 'xhigh' }
+	plan = @{ Model = 'gpt-6.3-astra'; Effort = 'xhigh' }
+	regular = @{ Model = 'gpt-6.3-astra'; Effort = 'medium' }
 }
 
 # Exact case-sensitive (Skill[:Mode]) -> $presets agent routing table for non-Codex review dispatch.
 $routes = [Collections.Hashtable]::new([StringComparer]::Ordinal)
-# Astra (gpt-6.2-astra, xhigh): plan reviews
-$routes['plan-audit'] = 'astra'
-$routes['plan-simplicity-review'] = 'astra'
-# Sol (gpt-6.2-sol, xhigh): code and every other review
-$routes['repo-code-review'] = 'sol'
-$routes['glsl-review'] = 'sol'
-$routes['adversarial-review'] = 'sol'
-$routes['external-architecture-review'] = 'sol'
-$routes['external-deep-analysis'] = 'sol'
-$routes['external-refactor-clean'] = 'sol'
-$routes['coherence-review:coherence'] = 'sol'
-$routes['progressive-disclosure-review'] = 'sol'
-$routes['external-skill-creator:validate'] = 'sol'
-$routes['verify-acceptance'] = 'sol'
-$routes['next-plan-review'] = 'sol'
-$routes['next-plan-checkpoint-review'] = 'sol'
-$routes['session-audit'] = 'sol'
+# Plan reviews
+$routes['plan-audit'] = 'plan'
+$routes['plan-simplicity-review'] = 'plan'
+# Code and every other review
+$routes['repo-code-review'] = 'regular'
+$routes['glsl-review'] = 'regular'
+$routes['adversarial-review'] = 'regular'
+$routes['external-architecture-review'] = 'regular'
+$routes['external-deep-analysis'] = 'regular'
+$routes['external-refactor-clean'] = 'regular'
+$routes['coherence-review:coherence'] = 'regular'
+$routes['progressive-disclosure-review'] = 'regular'
+$routes['external-skill-creator:validate'] = 'regular'
+$routes['verify-acceptance'] = 'regular'
+$routes['next-plan-review'] = 'regular'
+$routes['next-plan-checkpoint-review'] = 'regular'
+$routes['session-audit'] = 'regular'
 
 if ($PSCmdlet.ParameterSetName -ceq 'ListRoutes')
 {
