@@ -19,6 +19,16 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-11 claude/5349d1f1-947a-4c77-9800-7ea741dc7c42 —
+  DataPacker/Source/ExportJobs/ExportShader.cpp:680 — have
+  UpdateCacheMetadata write each dependency path's UTF-16 bytes
+  (generic_wstring) instead of its UTF-8 bytes (generic_string), and have
+  ReadDependencyMetadata build the path from a std::wstring, which does no
+  code-page conversion and cannot throw; this also removes the throw
+  generic_string raises on an unpaired surrogate, and the record format change
+  needs no second bump because this change already moves
+  kiDependencyMetadataVersion to 3 — makes unnecessary:
+  DataPacker/Source/ExportJobs/ExportShader.cpp:434-442
 - 2026-12-11 claude/95cff309-b325-436b-8bce-e0ac49c106e8 —
   DataPacker/Source/ExportJobs/ExportShader.cpp:612 — decode the whole
   dependency text from the system ANSI code page to wide text once in

@@ -16,6 +16,17 @@ std::string ToString(std::wstring_view wideChars)
 	return result;
 }
 
+int64_t GetSystemAnsiCodePage()
+{
+	static int64_t siCodePage = []()
+	{
+		DWORD uiCodePage = 0;
+		VERIFY_SUCCESS(GetLocaleInfoEx(LOCALE_NAME_SYSTEM_DEFAULT, LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER, reinterpret_cast<LPWSTR>(&uiCodePage), sizeof(uiCodePage) / sizeof(wchar_t)) != 0);
+		return static_cast<int64_t>(uiCodePage);
+	}();
+	return siCodePage;
+}
+
 std::wstring Utf8ToWide(std::string_view value)
 {
 	if (value.empty())
@@ -25,9 +36,10 @@ std::wstring Utf8ToWide(std::string_view value)
 	int64_t iCharacters = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, value.data(), static_cast<int>(value.size()), nullptr, 0);
 	if (iCharacters == 0)
 	{
-		iCharacters = MultiByteToWideChar(CP_ACP, 0, value.data(), static_cast<int>(value.size()), nullptr, 0);
+		int64_t iCodePage = GetSystemAnsiCodePage();
+		iCharacters = MultiByteToWideChar(static_cast<UINT>(iCodePage), 0, value.data(), static_cast<int>(value.size()), nullptr, 0);
 		std::wstring wideValue(static_cast<size_t>(iCharacters), L'\0');
-		MultiByteToWideChar(CP_ACP, 0, value.data(), static_cast<int>(value.size()), wideValue.data(), static_cast<int>(iCharacters));
+		MultiByteToWideChar(static_cast<UINT>(iCodePage), 0, value.data(), static_cast<int>(value.size()), wideValue.data(), static_cast<int>(iCharacters));
 		return wideValue;
 	}
 	std::wstring wideValue(static_cast<size_t>(iCharacters), L'\0');

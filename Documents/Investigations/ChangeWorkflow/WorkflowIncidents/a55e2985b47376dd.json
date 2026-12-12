@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Plan-review write-in briefs restate accepted findings proposed remedies inline instead of citing the saved review output by path and finding ID",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/5349d1f1-947a-4c77-9800-7ea741dc7c42",
+  "evidence": "selector: resolve round-1 findings and revise follow-up Plan for rounds 6 and 7 briefs; result: briefs repeated remedies from the cited review outputs; bounding: pass accepted finding IDs, dispositions, and assigned scope, citing the saved review outputs for the remedies"
+}

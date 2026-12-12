@@ -25,7 +25,10 @@ char* ToHex(std::span<char, N> pcBuffer, T uiValue)
 // Converts UTF-16 text to UTF-8 with Win32 WideCharToMultiByte.
 std::string ToString(std::wstring_view wideChars);
 
-// Converts UTF-8 text to UTF-16, decoding the whole text with the ANSI code page instead when it is not valid UTF-8.
+// Returns the system default locale's ANSI code page, which CP_ACP does not name in a process whose manifest sets a UTF-8 active code page.
+int64_t GetSystemAnsiCodePage();
+
+// Converts UTF-8 text to UTF-16, decoding the whole text with the system ANSI code page instead when it is not valid UTF-8.
 std::wstring Utf8ToWide(std::string_view value);
 
 // Splits rString at each rDelimiter and appends the remaining suffix.

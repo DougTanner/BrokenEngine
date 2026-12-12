@@ -347,7 +347,7 @@ void ExportShader::CleanupOnFailure()
 }
 
 constexpr int64_t kiDependencyMetadataMagic = 0x53484445504D5431;
-constexpr int64_t kiDependencyMetadataVersion = 2;
+constexpr int64_t kiDependencyMetadataVersion = 3;
 constexpr int64_t kiFingerprintCharacters = 64;
 
 struct CachedDependencyFingerprint
@@ -430,7 +430,16 @@ static std::optional<std::vector<CachedDependencyFingerprint>> ReadDependencyMet
 		{
 			return std::nullopt;
 		}
-		std::filesystem::path relativeDependencyPath = std::filesystem::path(relativePath).lexically_normal();
+		std::filesystem::path relativeDependencyPath;
+		try
+		{
+			// Under DataPacker's application manifest, path bytes that are not valid UTF-8 throw.
+			relativeDependencyPath = std::filesystem::path(relativePath).lexically_normal();
+		}
+		catch (const std::system_error&)
+		{
+			return std::nullopt;
+		}
 		if (relativeDependencyPath.is_absolute())
 		{
 			return std::nullopt;
@@ -484,20 +493,9 @@ static std::string ReadAndValidateDependencyFile(const std::filesystem::path& rD
 
 // The Vulkan SDK tools run without DataPacker's application manifest, so they receive their path arguments, and glslc writes its
 // -MD file, in the system ANSI code page; a shader path holding a character outside that page fails its export in the tool.
-static int64_t GetSystemAnsiCodePage()
-{
-	static int64_t siCodePage = []()
-	{
-		DWORD uiCodePage = 0;
-		VERIFY_SUCCESS(GetLocaleInfoEx(LOCALE_NAME_SYSTEM_DEFAULT, LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER, reinterpret_cast<LPWSTR>(&uiCodePage), sizeof(uiCodePage) / sizeof(wchar_t)) != 0);
-		return static_cast<int64_t>(uiCodePage);
-	}();
-	return siCodePage;
-}
-
 static std::string EncodeSystemAnsi(std::wstring_view text)
 {
-	int64_t iCodePage = GetSystemAnsiCodePage();
+	int64_t iCodePage = common::GetSystemAnsiCodePage();
 	int64_t iSize = WideCharToMultiByte(static_cast<UINT>(iCodePage), 0, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
 	VERIFY_SUCCESS(iSize > 0);
 	std::string result(static_cast<size_t>(iSize), '\0');
@@ -507,7 +505,7 @@ static std::string EncodeSystemAnsi(std::wstring_view text)
 
 static std::filesystem::path DecodeSystemAnsiPath(std::string_view text)
 {
-	int64_t iCodePage = GetSystemAnsiCodePage();
+	int64_t iCodePage = common::GetSystemAnsiCodePage();
 	if (!std::in_range<int>(text.size()))
 	{
 		throw std::runtime_error(std::format("Shader dependency path is {} bytes, longer than Win32 text conversion accepts", text.size()));

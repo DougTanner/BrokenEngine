@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main briefs inline content a cited file already holds",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/5349d1f1-947a-4c77-9800-7ea741dc7c42",
+  "evidence": "selector: grill round 1 decision brief, Common fallback pivot redraft, and pivot-review write-in briefs; result: briefs paraphrased audit remedies the cited review outputs already held; bounding: pass findings by saved output path and ID with disposition, retaining separately approved decisions; selector: grill-refinement write-in brief (tier3-workflow.md); result: brief repeated the AC-3 baseline diagnostic already held in its cited log; bounding: pass the AC-3 reuse disposition and the log line citation to the planner; selector: redraft-after-primary-overlap brief; result: brief repeated the locator commit and worktree inspection; bounding: pass the approved scope, the primary commit with affected paths, and the current scoped diff for the planner to inspect"
+}

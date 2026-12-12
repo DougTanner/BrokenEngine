@@ -61,7 +61,6 @@ std::vector<std::byte> ZlibCompress(std::span<const std::byte> source);
 std::vector<std::byte> Lz4Compress(std::span<const std::byte> source);
 
 // Loads gli containers by reading through a filesystem path and passing the bytes to gli's memory overload.
-// gli::load(path) uses ANSI fopen_s and can fail for non-ASCII paths.
 gli::texture LoadGliFromPath(const std::filesystem::path& rPath);
 
 // Publishes an intermediate at `rPath`: opens a private, untagged sibling stage, lets `rWriteBody` emit the

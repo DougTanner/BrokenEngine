@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Repair-SessionForkPoint.ps1",
+  "symptom": "Restore of an untracked session path that primary now tracks refuses the advance after rebasing",
+  "date": "2026-12-11",
+  "sessionBranch": "claude/5349d1f1-947a-4c77-9800-7ea741dc7c42",
+  "evidence": "selector: Repair-SessionForkPoint.ps1 -Advance during /next-plan claim sync; result: exit 2 fork-point.repair-refused with rebased=true because the stashed untracked DataPacker.manifest could not be restored over the copy primary now tracks; cost: implementer compared pre- and post-sync diffs to confirm tracked edits survived and primary manifest was retained"
+}
