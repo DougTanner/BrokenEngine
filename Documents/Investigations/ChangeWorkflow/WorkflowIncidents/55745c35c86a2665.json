@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/StaticChecks.psm1",
+  "symptom": "file-hygiene flags DataPacker .PreExport markers in repos without binary .gitattributes",
+  "date": "2026-12-11",
+  "sessionBranch": "agy/09a8e4cc-177e-4a29-8eb1-1e7d0e5f7778",
+  "evidence": "selector: .agents/scripts/Invoke-StaticChecks.ps1 -IncludeUntracked; observed: exit 1 flagged three DataPacker .PreExport markers in a private project repo lacking .gitattributes for missing trailing newlines, even though DataPacker compares .PreExport byte-for-byte without a trailing newline; cost: required an extra implementer pass to add .gitattributes and repack"
+}
