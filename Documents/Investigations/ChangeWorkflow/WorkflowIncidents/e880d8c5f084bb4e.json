@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/scope-authorization.md",
+  "symptom": "Main reads whole scope-authorization.md for Authorization source definition and matches reviewer briefs because it is outside MainOwnedReferenceDocs",
+  "date": "2026-12-13",
+  "sessionBranch": "agy/b5debd65-315f-4505-996f-e49e6e00b3a0",
+  "evidence": "Checkpoint review flagged read_file .agents/references/scope-authorization.md (read-at 90, matched four reviewer briefs at 92/112/132): coherence-review/SKILL.md:41 and external-skill-creator/SKILL.md:46 direct main to its Authorization source definition, while lines 13-35 are reviewer procedure and Get-TranscriptProjection.ps1:134 MainOwnedReferenceDocs omits it (reclassified from active-change-blocker because Step 6 was untouched and MainOwnedReferenceDocs is explicitly out of scope per Temp/plan-NextPlanMainBoundedReadOrLocator-v3.md:73)."
+}

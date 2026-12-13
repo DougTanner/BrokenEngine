@@ -46,12 +46,8 @@ replacement; without all three it is not a finding.
    than once, and a re-read of content main already held.
 
 Not findings: user-pasted or asked-to-display content; a Plan body, execution
-card, or user-facing text main must approve/present; a decision-settling read
-meeting `Get-TranscriptProjection.ps1`'s small-read eligibility
-(`$script:SmallReadMaxLines`/`$script:SmallReadMaxChars`, only when the
-transcript exposes its full eligibility evidence, not read bounds alone); a
-compliant handoff whose rows main acted on; and a narrow change without
-unnecessary subagents.
+card, or user-facing text main must approve/present; a compliant handoff whose
+rows main acted on; and a narrow change without unnecessary subagents.
 
 ## Report observed usage
 

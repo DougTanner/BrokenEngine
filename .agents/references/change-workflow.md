@@ -156,23 +156,22 @@ model and effort settings. Skills name a role and describe the work.
   and are settled without asking the user. Trust-boundary validation
   (`.agents/references/cpp-conventions.md`) still applies to such a file.
 </important>
-- Questions a build, an existing harness command, or a code read settles: run
-  builds and harness commands through their owning role. To settle a finding,
-  residual, ambiguity, or check result that no handoff answers inline, read a
-  cited line range outside a saved diff file directly when one bounded read per
-  path per checkpoint span meets `Get-TranscriptProjection.ps1`'s small-read
-  eligibility (`$script:SmallReadMaxLines`/`$script:SmallReadMaxChars`);
-  delegate judgment to a `researcher` and other reads and every search, diff
-  (`git show` too), or comparison of repository source or check output files
-  to a `locator`. Ask the `locator` for one single-line row per finding ID or
-  fact under its role's evidence rules, plus a verdict only when its quote
-  needs interpretation. Main never reads a whole ledger, log, transcript,
-  review output, saved diff file, or source file, a ledger's or log's row table
-  counting as the whole file even as its one `##` section; outside that
-  delegation it reads a cited `##` section under root `AGENTS.md` Bounded
-  reading, or a line range a search located, or has a script or `locator`
-  return the rows it needs. A skill step that explicitly directs main to read a
-  file whole governs over this rule.
+- Questions a build, harness command, or code read settles: run builds and
+  harness commands through their owning role; delegate judgment to a
+  `researcher`. Main reads directly only allowlisted workflow docs
+  (`subagent-reporting.md` `## Pre-dispatch inventory and bounded reading`),
+  ancestor `AGENTS.md` files (root `AGENTS.md` Bounded reading), main-session
+  `SKILL.md` files (`.agents/references/skill-skeleton.md`), and files or
+  bounded sections an active skill step or workflow-reference directive (such
+  as `codex-bridge.md`'s missing-receipt/result background task-output read)
+  explicitly directs main to read. Route every other read — settling a
+  finding, residual, ambiguity, or check result not answered inline,
+  extracting moved `Evidence` sections, and any search, diff (`git show`
+  too), or file comparison — to a `locator` (or bundled script). Ask
+  `locator` for one single-line row per finding ID or fact under its role's
+  evidence rules (for moved `Evidence`, pass its `##` selector and ask for
+  each needed item as a fact), plus a verdict only when its quote needs
+  interpretation.
 
 ## IMPORTANT: Change Workflow (YOU MUST follow this when changing anything tracked in this repository)
 
@@ -263,8 +262,8 @@ records the answers before Step 3.
   - Brief fields: each shared task brief carries `Skill: /plan-alternatives`,
     objective, `Governing paths:` evidence, tier, fixed user decisions, axis,
     and one candidate-zero line naming the drafted mechanism. For non-`none`
-    preparation `Candidate zero`, take that line from its `Mechanism` row
-    (inline or `Evidence` section) and read nothing else in the snapshot/plan.
+    `Candidate zero`, take its inline `Mechanism` row (or extract it from
+    `Evidence` via `locator`) and read nothing else in the snapshot/plan.
   - Blindness: omit plan rationale, `## In scope`/`## Out of scope`, and plan
     path from every field (positive or negative). Exclude `Temp/`,
     `Documents/Plans/`, `Documents/Features/`, and `Documents/Investigations/`
@@ -294,10 +293,10 @@ Step 3 review dispatch.
 - fresh `reviewer` runs `/plan-simplicity-review` on the same plan snapshot —
   Tier 2+; Tier 1 skips it. For initial or difference rerun, supply the common
   fields plus the applicable mode bullet.
-- for eligible `before the first edit` checks on the unedited tree: read
-  `Pre-edit checks` from the latest card-emitting `planner` handoff (or its
-  `## Pre-edit checks` overflow under `Evidence`), never opening
-  `## Execution card`.
+- for eligible `before the first edit` checks on the unedited tree: take
+  `Pre-edit checks` from the latest card-emitting `planner` handoff (or extract
+  its `## Pre-edit checks` `Evidence` section via `locator`, one fact row per
+  check), never opening `## Execution card`.
   - Defer `defer-implement` rows to Step 4: checks interleaving edits with
     builds per `/compile` `## Purpose`, needing unauthorized flags
     `-AllowGaeaExport`, PREfast, or clang-tidy per `/compile` `## Inputs`, or
@@ -338,7 +337,7 @@ handoffs, then presents the resolved plan for approval per `/next-plan`
 
 #### Step 4 — Implement and propagate
 
-Order: after Step 3's pre-edit join, read `Pre-edit checks` (Step 3) and run
+Order: after Step 3's pre-edit join, take `Pre-edit checks` (Step 3) and run
 (or rerun) on the unedited tree any `before the first edit` check that is
 deferred, unstarted (e.g., Tier 1), invalidated, or baseline-stale (the engine
 baseline SHA or any private project `HEAD` changed before Step 4). Reuse the

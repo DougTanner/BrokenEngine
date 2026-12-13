@@ -304,8 +304,8 @@ function Get-RoundLines([object] $Plan, [string] $Snapshot, [object[]] $PrivateP
 			'from the PASS or NEEDS_ACTION handoffs at this -Head for its key, or none when main accepted none. ' +
 			'The handoff of a /adversarial-review main added at this -Head is one of them: ' +
 			'wait for it, and append ,/adversarial-review=<severity> to the quoted value when it lacks that key. ' +
-			'Decide each finding from its returned row and the text or check output it cites (never running git diff or reading a saved diff file whole in main), ' +
-			'delegating any git diff or saved diff file check still needed to a locator per .agents/references/change-workflow.md ### Resolving Ambiguity.' })
+			'Decide each finding from its returned row without reading cited source, check-output, or diff files directly, ' +
+			'delegating any source, check-output, or diff verification still needed to a locator per .agents/references/change-workflow.md ### Resolving Ambiguity.' })
 	return Format-Rows ([object[]] $table.ToArray()) $Dispatch
 }
 

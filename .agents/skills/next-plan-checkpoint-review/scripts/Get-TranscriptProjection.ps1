@@ -13,29 +13,29 @@
 #   `PLANNER_RESPONSE` tool call whose string input field carries a `Role:` line and carries a `Governing paths:`
 #   line; `Governing paths:` and `Scope:` values (including continuation lines up to the next column-0 1-3 word
 #   key-colon header) are the brief paths, compared case- and separator-insensitively against the read path (resolving
-#   relative paths against the transcript's recorded worktree root when available). Two exemptions suppress `match`
-#   rows: (1) a single finite bounded `Read`/`read_file` call per path in its checkpoint span whose requested line count
-#   is `<= 60` (`$script:SmallReadMaxLines`) and whose paired successful text result length is `<= 4,000` chars
-#   (`$script:SmallReadMaxChars`), and (2) one or more `Read`/`read_file` calls for the same canonical path in its
-#   checkpoint span whose 1-based inclusive line intervals are pairwise disjoint (`offset`-only `Read` and
-#   `StartLine`-only `read_file` tail reads count as `[start, +Inf]`, and whole-file/`pages`/non-zero `ByteOffset`/
-#   invalid-range reads count as `[1, +Inf]`), where every peer in the group has a paired successful non-empty text
-#   result and their cumulative length is `<= 20,000` chars (`$script:WorkflowRefMaxChars`), for a path ending in a
-#   main-owned `.agents/references/<doc>` in `$script:MainOwnedReferenceDocs`, in a public subagent `SKILL.md`
-#   (`.agents/skills/<skill>/SKILL.md` or `.claude/skills/<skill>/SKILL.md` when both `.agents/skills/<skill>/SKILL.md`
-#   and `.agents/skills/<skill>/references/worker.md` exist), or in a main-session skill reference
+#   relative paths against the transcript's recorded worktree root when available). One exemption suppresses `match`
+#   rows: one or more `Read`/`read_file` calls for the same canonical path in its checkpoint span whose 1-based
+#   inclusive line intervals are pairwise disjoint (`offset`-only `Read` and `StartLine`-only `read_file` tail reads
+#   count as `[start, +Inf]`, and whole-file/`pages`/non-zero `ByteOffset`/invalid-range reads count as `[1, +Inf]`),
+#   where every peer in the group has a paired successful non-empty text result and their cumulative length is
+#   `<= 20,000` chars (`$script:WorkflowRefMaxChars`), for a path ending in a main-owned `.agents/references/<doc>` in
+#   `$script:MainOwnedReferenceDocs`, in a public subagent `SKILL.md` (`.agents/skills/<skill>/SKILL.md` or
+#   `.claude/skills/<skill>/SKILL.md` when both `.agents/skills/<skill>/SKILL.md` and
+#   `.agents/skills/<skill>/references/worker.md` exist), or in a main-session skill reference
 #   `.agents/skills/<skill>/references/<file>.md` or `.claude/skills/<skill>/references/<file>.md` when
 #   `.agents/skills/<skill>/SKILL.md` exists and `.agents/skills/<skill>/references/worker.md` does not, with or without
 #   a resolved worktree root (that repository-relative ending is the canonical peer identity, so the `.agents/skills/`
-#   and `.claude/skills/` spellings and every checkout's copy of the same file are peers). Non-exempt paths (including
-#   `references/worker.md`, references under skills with `references/worker.md`, shared non-skill references without an
-#   owning `SKILL.md`, main-session `SKILL.md` files without `references/worker.md`, worker-only `.agents/references/`
-#   docs, `change-workflow.md`, Plans, and source files; a `Temp/` or other-checkout location does not decide exemption
-#   (2), which identifies its file by path ending wherever the file is) still emit `match` rows outside exemption (1),
-#   as do over-cap reads (including workflow-reference groups whose cumulative length exceeds `$script:WorkflowRefMaxChars`),
-#   overlapping or repeat line reads of the same canonical workflow-reference peer (touching endpoints, whole-file +
-#   bounded, two whole-file, or two tail reads), repeat reads of a non-workflow path in the same checkpoint span,
-#   allowlisted shell reads, failed/unpaired/non-text/missing/empty results in the group, and checkpoint-dispatch reads.
+#   and `.claude/skills/` spellings and every checkout's copy of the same file are peers). On recognized brief path
+#   matches (`Test-PathKeyMatch` against `Governing paths:`/`Scope:` tokens, where a brief token carrying a
+#   `:line-range` suffix such as `path:start-end` retains its suffix and does not match the bare read path) and public
+#   subagent `SKILL.md` matches, non-exempt paths (including `references/worker.md`, references under skills with
+#   `references/worker.md`, shared non-skill references without an owning `SKILL.md`, main-session `SKILL.md` files
+#   without `references/worker.md`, worker-only `.agents/references/` docs, `change-workflow.md`, Plans, and source
+#   files; a `Temp/` or other-checkout location does not decide the workflow-reference exemption, which identifies its
+#   file by path ending wherever the file is) emit `match` rows, as do workflow-reference groups whose cumulative length
+#   exceeds `$script:WorkflowRefMaxChars`, overlapping or repeat line reads of the same canonical workflow-reference peer
+#   (touching endpoints, whole-file + bounded, two whole-file, or two tail reads), allowlisted shell reads,
+#   failed/unpaired/non-text/missing/empty results in the group, and checkpoint-dispatch reads.
 #   Eligible `match` rows are emitted with their original `<line>` and `<read line>` immediately before
 #   `checkpoint-span`, while all ordinary rows stream unchanged and `checkpoint-span` and `context-envelope` formats
 #   stay unchanged.
@@ -129,9 +129,6 @@ $script:BridgeReceiptOrSeparatorPattern = '(?m)(?:^|content=|<(?:result|output|s
 $script:ValidReceiptStatuses = @('completed', 'malformed', 'failed', 'running')
 # Cap breach rows so the trailing context-envelope stays bounded even when a session breaches constantly.
 $script:BreachRowCap = 25
-# Small-read floor: a single bounded Read/read_file call per path in a checkpoint span at or below both limits emits no `match` row.
-$script:SmallReadMaxLines = 60
-$script:SmallReadMaxChars = 4000
 # Small main-readable workflow-reference floor and allowlisted main-owned `.agents/references/` docs.
 $script:WorkflowRefMaxChars = 20000
 $script:MainOwnedReferenceDocs = @('authority-order.md', 'execution-card.md', 'plan-alternatives.md', 'subagent-handoff.md', 'subagent-reporting.md')
@@ -350,34 +347,12 @@ function Get-MainWorkflowRefKey([string] $Key) {
 }
 
 function Test-ReadMatchExempt($Read, $Reads, [string] $WorktreeRoot) {
-	if ($null -ne $Read.IsSmallReadExempt) { return $Read.IsSmallReadExempt }
+	if ($null -ne $Read.IsWorkflowRefExempt) { return $Read.IsWorkflowRefExempt }
 	if ($Read.SpanIndex -lt 0) {
-		$Read.IsSmallReadExempt = $false
+		$Read.IsWorkflowRefExempt = $false
 		return $false
 	}
 	$workflowRefKey = Get-MainWorkflowRefKey $Read.Key
-	$isSmallBounded = ($null -ne $Read.RangeStart -and
-		$null -ne $Read.RangeEnd -and
-		[double]::IsFinite($Read.RangeEnd) -and
-		($Read.RangeEnd - $Read.RangeStart + 1) -le $script:SmallReadMaxLines -and
-		$null -ne $Read.ResultChars -and
-		$Read.ResultChars -le $script:SmallReadMaxChars)
-	if ($isSmallBounded) {
-		$hasPeer = $false
-		foreach ($other in $Reads) {
-			if ($other.SpanIndex -eq $Read.SpanIndex -and
-				$other.Index -ne $Read.Index -and
-				((Test-PathKeyMatch $Read.Key $other.Key $WorktreeRoot) -or
-				($null -ne $workflowRefKey -and $workflowRefKey -ceq (Get-MainWorkflowRefKey $other.Key)))) {
-				$hasPeer = $true
-				break
-			}
-		}
-		if (-not $hasPeer) {
-			$Read.IsSmallReadExempt = $true
-			return $true
-		}
-	}
 	if ($null -ne $workflowRefKey) {
 		[long] $totalChars = 0
 		$intervals = [Collections.Generic.List[object]]::new()
@@ -411,10 +386,10 @@ function Test-ReadMatchExempt($Read, $Reads, [string] $WorktreeRoot) {
 				}
 			}
 		}
-		$Read.IsSmallReadExempt = $groupValid
-		return $Read.IsSmallReadExempt
+		$Read.IsWorkflowRefExempt = $groupValid
+		return $Read.IsWorkflowRefExempt
 	}
-	$Read.IsSmallReadExempt = $false
+	$Read.IsWorkflowRefExempt = $false
 	return $false
 }
 
@@ -1016,7 +991,7 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 			RangeEnd = $rangeEnd
 			ResultChars = $null
 			SpanIndex = -1
-			IsSmallReadExempt = $null
+			IsWorkflowRefExempt = $null
 		}
 		$Reads.Add($readRecord)
 		if ($null -eq $shellKind -and -not [string]::IsNullOrEmpty($ToolUseId)) {
@@ -1173,7 +1148,7 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 }
 
 # Each entry tracks one `Read`/`read_file` record or allowlisted read-only shell command, its normalized path key,
-# requested line range, paired text result length, checkpoint span index, and cached small-read exemption verdict.
+# requested line range, paired text result length, checkpoint span index, and cached workflow-reference exemption verdict.
 $reads = [Collections.Generic.List[object]]::new()
 $state = @{
 	LastWriteByPath = @{}
