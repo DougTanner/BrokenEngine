@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/resolve-findings",
+  "symptom": "resolve-findings brief paraphrases review findings inline instead of citing the review output file and IDs",
+  "date": "2026-12-13",
+  "sessionBranch": "agy/61a45a98-761d-4142-a41f-373f4fed2366",
+  "evidence": "invoke_subagent Round 1 resolve-findings implementer; inlined proposed fixes for F1 and F2; bounding: cite Temp/coherence-r1-out.txt F1 and F2 with accepted dispositions only"
+}
