@@ -44,15 +44,11 @@ Supply [`subagent-reporting.md`](../../references/subagent-reporting.md)
   section's compact inline evidence exception;
 - `Required sections`: `all fields`, which the worker expands to every
   extension field `## Handoff` declares for the brief's mode, less
-  `Candidate zero` in any preparation dispatched after the
-  `/plan-alternatives` pick; instead, a classify-only dispatch with no plan or
-  card names `Classification` alone, a card update (Plan-review write-in or
-  approval update) names `Pre-edit checks`, `Harness checks`, and
-  `Approval summary`, plus, for a claimed Plan, `Slices`, whether or not the
-  brief sets `mode:`, and a `sync-overlap check` names `Sync overlap`, plus on
-  `updated` the card-update fields (applying the card-update `— changed`,
-  `unchanged`, and tier-change `Residuals` rules) and `Verification` for any
-  new contradiction, widened scope, or dropped criterion.
+  `Candidate zero` in any preparation dispatched after `/plan-alternatives` has
+  run; instead, a classify-only dispatch with no plan or card names
+  `Classification` alone, and a card update (Plan-review write-in or approval
+  update) names `Pre-edit checks`, `Harness checks`, and `Approval summary`,
+  plus, for a claimed Plan, `Slices`, whether or not the brief sets `mode:`.
 
 Ordinary preparation (omitted `mode:`) adds:
 
@@ -84,9 +80,10 @@ Ordinary preparation (omitted `mode:`) adds:
   `Fixed decisions`; the pick replaces the parts of the claimed Plan's
   `## In scope` and `## Out of scope` it supersedes, and the `Decisive checks`
   `headings` values need only both headings present;
-- sync-overlap check (`/next-plan` step 6): the existing `Temp/` snapshot (with
-  `##` selectors) as source, raw or merged `sync`, `sync.overlapPaths`, and (on
-  `claim.plan-moved`) `moved.from`/`moved.to`;
+- step-6 re-entry (per [`/next-plan`](../next-plan/SKILL.md#steps) step 6): the
+  refreshed ordinary claim inputs plus the latest `Temp/` snapshot by path and
+  `##` selectors, preserving any earlier `/plan-alternatives` pick through the
+  supplied snapshot and its recorded decisions;
 - evidence bounds: the card's verification evidence carries no verbatim source
   text except an acceptance item proposing replacement text; bound handoff
   verification to `Verification` rows without enumerating unaffected results.
@@ -157,10 +154,6 @@ inlining plan or card text in the handoff.
   disjoint; `none` for an empty realized change; with a stage split, at least
   one row per in-scope stage naming its stage. Accepted Plan review or grill
   refinements write into the snapshot.
-- `Sync overlap` — sync-overlap check only:
-  `unchanged | updated — <affected sections or none>`. On `unchanged`, return
-  `Status: PASS`, `Changed files: none`, the existing snapshot under `Evidence`,
-  and no other extension fields.
 
 `Candidate zero` also returns `none` for an empty realized change.
 

@@ -1,11 +1,11 @@
 [CmdletBinding()]
-param([string] $Plan,[string] $Tier,[string] $SnapshotPath,[switch] $ResumeRetained,[switch] $UserAuthorizedTakeover,[switch] $AllowAgentCliMismatch)
+param([string] $Plan,[string] $Tier,[switch] $ResumeRetained,[switch] $UserAuthorizedTakeover,[switch] $AllowAgentCliMismatch)
 $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
 $landingWaitClock=[Diagnostics.Stopwatch]::StartNew()
 $landingWaitBudgetMs=300000
 $landingPollMs=500
 $phaseMs=[ordered]@{}
-$result=[ordered]@{schemaVersion='broken-engine-next-plan-claim-result/v15';status='error';code='internal.error';message='Claim did not run.';nextAction='stop-report-to-user';claim=$null}
+$result=[ordered]@{schemaVersion='broken-engine-next-plan-claim-result/v16';status='error';code='internal.error';message='Claim did not run.';nextAction='stop-report-to-user';claim=$null}
 $liveClaim=$null
 $liveClaimExpiresAt=$null
 $releasedHolder=$null
@@ -20,7 +20,7 @@ function Complete-PhaseTiming([string]$Phase,[Diagnostics.Stopwatch]$PhaseClock,
 	if($phaseMs.Contains($Phase)){$phaseMs[$Phase]=[long]$phaseMs[$Phase]+$elapsedMs}else{$phaseMs[$Phase]=$elapsedMs}
 	if($elapsedMs -ge $SlowPhaseMs){[Console]::Error.WriteLine("NextPlanClaim: phase=$Phase elapsedMs=$elapsedMs totalMs=$($landingWaitClock.ElapsedMilliseconds)")}
 }
-function Complete-Claim([int]$ExitCode,[string]$Status,[string]$Code,[string]$Message,[string]$NextAction){
+function Complete-Claim([int]$ExitCode,[string]$Status,[string]$Code,[string]$Message,[string]$NextAction,[Nullable[bool]]$PlanChanged=$null){
 	if($Status -cne 'pass'){Sync-LiveClaimLiveness}
 	if($null -ne $script:releasedHolder -and -not $result.Contains('holder')){$result.holder=$script:releasedHolder}
 	$result.status=$Status;$result.code=$Code;$result.message=$Message
@@ -31,6 +31,11 @@ function Complete-Claim([int]$ExitCode,[string]$Status,[string]$Code,[string]$Me
 		$phaseSummary=(@($phaseMs.GetEnumerator()|ForEach-Object{"$($_.Key)=$($_.Value)"}) -join ' ')
 		if([string]::IsNullOrEmpty($phaseSummary)){$phaseSummary='none'}
 		[Console]::Error.WriteLine("NextPlanClaim: exit status=$Status code=$Code totalMs=$totalMs phases=$phaseSummary")
+	}
+	if($result.Contains('sync')){
+		$projectedSync=[ordered]@{to=[string]$result.sync.to}
+		if($Status -ceq 'pass' -and $NextAction -ceq 'prepare' -and $null -ne $PlanChanged){$projectedSync.planChanged=[bool]$PlanChanged}
+		$result.sync=$projectedSync
 	}
 	[Console]::Out.Write(($result|ConvertTo-Json -Depth 100 -Compress))
 	exit $ExitCode
@@ -58,59 +63,45 @@ function Test-CarryableOverlap([string]$Repository,[string]$Name,[string]$Head,[
 	return $merge.ExitCode -eq 0
 }
 function Test-CanonicalPlanPath([string]$Path){if([string]::IsNullOrEmpty($Path) -or $Path.IndexOf("`0",[StringComparison]::Ordinal) -ge 0 -or $Path.IndexOf("`r",[StringComparison]::Ordinal) -ge 0 -or $Path.IndexOf("`n",[StringComparison]::Ordinal) -ge 0){return $false};$relative=$null;if($Path.StartsWith('Documents/Plans/',[StringComparison]::Ordinal)){$relative=$Path.Substring('Documents/Plans/'.Length)}elseif($Path -cmatch '^Projects/[^/]+/Documents/Plans/(.+)$'){$relative=$Matches[1]};if($null -eq $relative){return $false};$segments=@($relative.Split('/'));if($segments.Count -ne 2){return $false};$area=$segments[0];$name=$segments[1];if([string]::IsNullOrWhiteSpace($area) -or $area -ceq '.' -or $area -ceq '..'){return $false};if(-not $name.EndsWith('.md',[StringComparison]::Ordinal) -or $name.Length -le 3 -or $name -ceq 'AGENTS.md' -or [string]::IsNullOrWhiteSpace($name.Substring(0,$name.Length-3))){return $false};return $true}
-# Bare directory-prefix matching requires at least two path segments (while explicit wildcard prefixes like Engine/**
-# still match) so prose mentions of top-level directories do not match every file beneath them.
-function Get-SyncOverlapPath([string]$SnapshotText,[string[]]$ChangedPaths,[string]$ClaimedPlan){
-	if($null -eq $ChangedPaths -or $ChangedPaths.Count -eq 0){return [string[]]@()}
-	$text=if($null -eq $SnapshotText){''}else{$SnapshotText}
-	$normClaimed=if([string]::IsNullOrEmpty($ClaimedPlan)){''}else{($ClaimedPlan.Replace('\','/') -replace '^(?:\./)+','')}
-	$dirPrefixes=[Collections.Generic.List[string]]::new()
-	$seenPrefixes=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-	if($text.Length -gt 0){
-		$dirMatches=[regex]::Matches($text,'(?<![A-Za-z0-9_.\-/\\])(?:\.[/\\])?([A-Za-z0-9_.\-]+(?:[/\\][A-Za-z0-9_.\-]+)*[/\\])(?:\*{1,2})?(?![A-Za-z0-9_\-/\\*]|\.[A-Za-z0-9_\-])')
-		foreach($m in $dirMatches){
-			$prefix=$m.Groups[1].Value.Replace('\','/')
-			if($prefix.StartsWith('./',[StringComparison]::Ordinal) -or $prefix.StartsWith('../',[StringComparison]::Ordinal) -or $prefix.Contains('/../',[StringComparison]::Ordinal) -or $prefix.Contains('/./',[StringComparison]::Ordinal)){continue}
-			if(-not $m.Value.EndsWith('*',[StringComparison]::Ordinal) -and $prefix.TrimEnd('/').IndexOf('/') -lt 0){continue}
-			if($seenPrefixes.Add($prefix)){$dirPrefixes.Add($prefix)}
-		}
-	}
-	$overlapSet=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-	foreach($rawPath in $ChangedPaths){
-		if([string]::IsNullOrEmpty($rawPath)){continue}
-		$p=($rawPath.Replace('\','/') -replace '^(?:\./)+','')
-		if([string]::IsNullOrEmpty($p)){continue}
-		$matched=$false
-		if(-not [string]::IsNullOrEmpty($normClaimed) -and $p -ieq $normClaimed){$matched=$true}
-		if(-not $matched -and $text.Length -gt 0){
-			$escapedPath=(@($p.Split('/'))|ForEach-Object{[regex]::Escape($_)}) -join '[/\\]'
-			if([regex]::IsMatch($text,"(?<![A-Za-z0-9_.\-/\\])(?:\.[/\\])?$escapedPath(?![A-Za-z0-9_\-/\\]|\.[A-Za-z0-9_\-])",[Text.RegularExpressions.RegexOptions]::IgnoreCase)){$matched=$true}
-		}
-		if(-not $matched -and $text.Length -gt 0 -and $p -imatch '^\.agents/skills/([^/]+)/(.+)$'){
-			$skill=$Matches[1]
-			$relPath=$Matches[2]
-			$escapedSkill=[regex]::Escape($skill)
-			$escapedRel=(@($relPath.Split('/'))|ForEach-Object{[regex]::Escape($_)}) -join '[/\\]'
-			if([regex]::IsMatch($text,"(?<![A-Za-z0-9_.\-/\\])(?:\.[/\\])?$escapedRel(?![A-Za-z0-9_\-/\\]|\.[A-Za-z0-9_\-])",[Text.RegularExpressions.RegexOptions]::IgnoreCase)){$matched=$true}
-			elseif([regex]::IsMatch($text,"(?<![A-Za-z0-9_.\-/\\])/$escapedSkill(?![A-Za-z0-9_\-/\\])",[Text.RegularExpressions.RegexOptions]::IgnoreCase)){$matched=$true}
-			elseif([regex]::IsMatch($text,"(?<![A-Za-z0-9_\-])$escapedSkill(?![A-Za-z0-9_\-])",[Text.RegularExpressions.RegexOptions]::IgnoreCase)){
-				$fileName=[IO.Path]::GetFileName($relPath)
-				if(-not [string]::IsNullOrEmpty($fileName)){
-					$escapedFile=[regex]::Escape($fileName)
-					if([regex]::IsMatch($text,"(?<![A-Za-z0-9_.\-])$escapedFile(?![A-Za-z0-9_\-/\\]|\.[A-Za-z0-9_\-])",[Text.RegularExpressions.RegexOptions]::IgnoreCase)){$matched=$true}
-				}
+function Resolve-PlanSyncTarget($Context,$Sync,$PrivateStates,[string]$PlanPath){
+	if($null -eq $Sync){return $null}
+	$repository=$null;$prefix='';$relativePath=$PlanPath;$targetSync=$null;$matchedPrivate=$false
+	if($null -ne $PrivateStates){
+		foreach($ps in @($PrivateStates)){
+			if($null -ne $ps -and $PlanPath.StartsWith($ps.Prefix,[StringComparison]::Ordinal)){
+				$repository=$ps.Root;$prefix=$ps.Prefix;$relativePath=$PlanPath.Substring($ps.Prefix.Length);$targetSync=$ps.Sync;$matchedPrivate=$true;break
 			}
 		}
-		if(-not $matched -and $dirPrefixes.Count -gt 0){
-			foreach($prefix in $dirPrefixes){
-				if($p.StartsWith($prefix,[StringComparison]::OrdinalIgnoreCase)){$matched=$true;break}
-			}
-		}
-		if($matched){[void]$overlapSet.Add($p)}
 	}
-	$overlaps=[Collections.Generic.List[string]]::new($overlapSet)
-	$overlaps.Sort([StringComparer]::Ordinal)
-	return [string[]]@($overlaps)
+	if(-not $matchedPrivate){
+		if($PlanPath -cmatch '^Projects/([^/]+)/(.+)$'){
+			$repository=$null;$prefix="Projects/$($Matches[1])/";$relativePath=$Matches[2]
+			$targetSync=if($Sync.Contains('privateProjects') -and $null -ne $Sync.privateProjects -and $Sync.privateProjects.Contains($Matches[1])){$Sync.privateProjects[$Matches[1]]}else{$null}
+		}else{
+			$repository=$Context.Worktree;$prefix='';$relativePath=$PlanPath;$targetSync=$Sync
+		}
+	}
+	if($null -eq $targetSync){return $null}
+	$from=[string]$targetSync['from'];$to=[string]$targetSync['to']
+	if([string]::IsNullOrEmpty($from) -or [string]::IsNullOrEmpty($to) -or $from -ceq $to){return $null}
+	return [ordered]@{Repository=$repository;Prefix=$prefix;RelativePath=$relativePath;Sync=$targetSync}
+}
+function Test-ClaimedPlanChanged($Context,$Sync,$PrivateStates,[string]$ClaimedPlan){
+	$target=Resolve-PlanSyncTarget $Context $Sync $PrivateStates $ClaimedPlan
+	if($null -eq $target){return $false}
+	if([string]::IsNullOrEmpty($target.Repository) -or -not [IO.Directory]::Exists($target.Repository)){
+		Complete-Claim 1 'error' 'claim.session-sync-failed' "Checking whether claimed Plan '$ClaimedPlan' changed across the fast-forward failed: owning repository directory is unavailable." 'stop-report-to-user'
+	}
+	$pathspecs=[Collections.Generic.List[string]]::new()
+	$pathspecs.Add($target.RelativePath)
+	if($target.RelativePath.EndsWith('.md',[StringComparison]::Ordinal) -and $target.RelativePath.Length -gt 3){
+		$pathspecs.Add($target.RelativePath.Substring(0,$target.RelativePath.Length-3))
+	}
+	$diffArgs=@('--literal-pathspecs','-C',$target.Repository,'diff','--quiet','--no-renames',[string]$target.Sync.from,[string]$target.Sync.to,'--')+$pathspecs.ToArray()
+	$diff=Invoke-NextPlanProcess 'git.exe' $diffArgs $target.Repository
+	if($diff.ExitCode -eq 0){return $false}
+	if($diff.ExitCode -eq 1){return $true}
+	Complete-Claim 1 'error' 'claim.session-sync-failed' "Checking whether claimed Plan '$ClaimedPlan' changed across the fast-forward failed: git diff --quiet exited $($diff.ExitCode). git reported: $($diff.Stderr.Trim())" 'stop-report-to-user'
 }
 function Get-PlanSectionMetadata([string]$WorktreeRoot,[string]$PlanPath){
 	$fullPath=Join-Path $WorktreeRoot $PlanPath
@@ -173,17 +164,17 @@ function Get-TargetedNoneMessage($Context,[string]$RequestedPlan){
 		if($matchingDiagnostics.Count -eq 1 -and $matchingDiagnostics[0].PSObject.Properties.Name -ccontains 'message' -and -not [string]::IsNullOrWhiteSpace([string]$matchingDiagnostics[0].message)){return "The requested Plan '$RequestedPlan' is excluded from selection: $([string]$matchingDiagnostics[0].message)."}
 		if($matchingDiagnostics.Count -gt 0){return $fallback}
 		# A private project Plan moves only with its session clone's fast-forward, whose paths lack the Projects/<Name>/ prefix.
-		$repository=$Context.Worktree;$prefix='';$sync=if($result.Contains('sync')){$result.sync}else{$null}
-		foreach($ps in @($privateStates)){if($RequestedPlan.StartsWith($ps.Prefix,[StringComparison]::Ordinal)){$repository=$ps.Root;$prefix=$ps.Prefix;$sync=$ps.Sync;break}}
-		if($null -ne $sync){
+		$target=Resolve-PlanSyncTarget $Context $(if($result.Contains('sync')){$result.sync}else{$null}) $privateStates $RequestedPlan
+		if($null -ne $target){
+			if([string]::IsNullOrEmpty($target.Repository)){return $fallback}
 			# Each NUL-delimited rename record is three fields: status with similarity score, source path, destination path.
-			$renames=Invoke-NextPlanProcess 'git.exe' @('-C',$repository,'diff','--name-status','-z','-M','--diff-filter=R',$sync.from,$sync.to,'--','Documents/Plans') $repository
+			$renames=Invoke-NextPlanProcess 'git.exe' @('-C',$target.Repository,'diff','--name-status','-z','-M','--diff-filter=R',[string]$target.Sync.from,[string]$target.Sync.to,'--','Documents/Plans') $target.Repository
 			if($renames.ExitCode -ne 0){return $fallback}
 			$fields=@($renames.Stdout -split "`0")
 			for($index=0;$index+2 -lt $fields.Count;$index+=3){
-				if($prefix+$fields[$index+1] -ceq $RequestedPlan){
-					$result.moved=[ordered]@{from=$RequestedPlan;to=$prefix+$fields[$index+2]}
-					return "The requested Plan '$RequestedPlan' was renamed to '$($result.moved.to)' by the fast-forward $($sync.from)..$($sync.to); no Plan was claimed. Report this to the user, who decides whether to claim the Plan at its new path by rerunning this command with -Plan '$($result.moved.to)'."
+				if($target.Prefix+$fields[$index+1] -ceq $RequestedPlan){
+					$result.moved=[ordered]@{from=$RequestedPlan;to=$target.Prefix+$fields[$index+2]}
+					return "The requested Plan '$RequestedPlan' was renamed to '$($result.moved.to)' by the fast-forward; no Plan was claimed. Report this to the user, who decides whether to claim the Plan at its new path by rerunning this command with -Plan '$($result.moved.to)'."
 				}
 			}
 		}
@@ -361,17 +352,6 @@ try {
  $phaseClock=[Diagnostics.Stopwatch]::StartNew()
  $context=Get-NextPlanContext
  Complete-PhaseTiming 'context' $phaseClock
- $hasSnapshot=$PSBoundParameters.ContainsKey('SnapshotPath')
- $snapshotText=$null
- if($hasSnapshot){
-  if([string]::IsNullOrWhiteSpace($SnapshotPath)){Complete-Claim 2 'blocked' 'claim.snapshot-unreadable' 'SnapshotPath must be a non-empty path to an existing UTF-8 file; no Plan claim or worktree state was modified.' 'stop-report-to-user'}
-  try{
-   $resolvedSnapshot=if([IO.Path]::IsPathRooted($SnapshotPath)){$SnapshotPath}else{Join-Path $context.Worktree $SnapshotPath}
-   $resolvedSnapshot=[IO.Path]::GetFullPath($resolvedSnapshot)
-   if(-not [IO.File]::Exists($resolvedSnapshot)){Complete-Claim 2 'blocked' 'claim.snapshot-unreadable' "Snapshot '$SnapshotPath' does not exist as a regular file; no Plan claim or worktree state was modified." 'stop-report-to-user'}
-   $snapshotText=[IO.File]::ReadAllText($resolvedSnapshot,[Text.UTF8Encoding]::new($false,$true))
-  }catch{Complete-Claim 2 'blocked' 'claim.snapshot-unreadable' "Snapshot '$SnapshotPath' could not be read as UTF-8 text: $($_.Exception.Message) No Plan claim or worktree state was modified." 'stop-report-to-user'}
- }
  # A bare or exact request reports an authoritative different-Plan mismatch before the gates below. A held claim is
  # reused without git/tree gates or scheduler mutation only when the session is at the primary tip (still reading
  # claim.lineCount, claim.sections, and claim.tier from the working-copy Plan file, or 0/[]/null when locally absent); off it, the request
@@ -421,35 +401,6 @@ try {
   $privateSync[$State.Name]=$State.Sync
   if(-not $result.Contains('sync')){$result.sync=[ordered]@{fastForwarded=$true;from=$context.SessionHead;to=$context.PrimaryTip}}
   $result.sync.privateProjects=$privateSync
- }
- function Add-SyncOverlapPaths([string]$ClaimedPlan){
-  if(-not $hasSnapshot -or -not $result.Contains('sync')){return}
-  $changedSet=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-  $engineFrom=[string]$result.sync.from
-  $engineTo=[string]$result.sync.to
-  if(-not [string]::IsNullOrEmpty($engineFrom) -and -not [string]::IsNullOrEmpty($engineTo) -and $engineFrom -cne $engineTo){
-   $diff=Invoke-NextPlanProcess 'git.exe' @('-C',$context.Worktree,'diff','--name-only','--no-renames','-z',$engineFrom,$engineTo) $context.Worktree
-   if($diff.ExitCode -ne 0){Complete-Claim 1 'error' 'claim.session-sync-failed' "Computing sync overlap paths failed: git diff --name-only $engineFrom..$engineTo exited $($diff.ExitCode). git reported: $($diff.Stderr.Trim())" 'stop-report-to-user'}
-   foreach($path in @($diff.Stdout -split "`0")){if(-not [string]::IsNullOrEmpty($path)){[void]$changedSet.Add($path)}}
-  }
-  if($result.sync.Contains('privateProjects') -and $null -ne $result.sync.privateProjects){
-   foreach($projName in @($result.sync.privateProjects.Keys)){
-    $pRange=$result.sync.privateProjects[$projName]
-    $pFrom=[string]$pRange.from
-    $pTo=[string]$pRange.to
-    if([string]::IsNullOrEmpty($pFrom) -or [string]::IsNullOrEmpty($pTo) -or $pFrom -ceq $pTo){continue}
-    $psMatch=@($privateStates|Where-Object{$_.Name -ceq $projName})
-    $pRoot=if($psMatch.Count -gt 0){$psMatch[0].Root}else{Join-Path (Join-Path $context.Worktree 'Projects') $projName}
-    $pPrefix=if($psMatch.Count -gt 0){$psMatch[0].Prefix}else{"Projects/$projName/"}
-    if(-not [IO.Directory]::Exists($pRoot)){Complete-Claim 1 'error' 'claim.session-sync-failed' "Computing sync overlap paths failed in private project '$projName': repository directory '$pRoot' does not exist." 'stop-report-to-user'}
-    $pDiff=Invoke-NextPlanProcess 'git.exe' @('-C',$pRoot,'diff','--name-only','--no-renames','-z',$pFrom,$pTo) $pRoot
-    if($pDiff.ExitCode -ne 0){Complete-Claim 1 'error' 'claim.session-sync-failed' "Computing sync overlap paths failed in private project '$projName': git diff --name-only $pFrom..$pTo exited $($pDiff.ExitCode). git reported: $($pDiff.Stderr.Trim())" 'stop-report-to-user'}
-    foreach($path in @($pDiff.Stdout -split "`0")){if(-not [string]::IsNullOrEmpty($path)){[void]$changedSet.Add("$pPrefix$path")}}
-   }
-  }
-  $changedList=[Collections.Generic.List[string]]::new($changedSet)
-  $changedList.Sort([StringComparer]::Ordinal)
-  $result.sync.overlapPaths=[string[]]@(Get-SyncOverlapPath $snapshotText $changedList.ToArray() $ClaimedPlan)
  }
  $requestedPlan=$Plan
  # claim-next reports claim-plan-mismatch before none, so reaching the none branch proves this session holds no other
@@ -628,7 +579,7 @@ try {
    if($candidates.Count -eq 0){
     if($null -ne $pinnedPlan){
      $movedMessage=Get-TargetedNoneMessage $context $pinnedPlan
-     if($result.Contains('moved')){Clear-LiveClaim;Add-SyncOverlapPaths ([string]$result.moved.from);Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-moved' $movedMessage 'stop-report-to-user'}
+     if($result.Contains('moved')){Clear-LiveClaim;Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-moved' $movedMessage 'stop-report-to-user'}
      $result.Remove('holder')
     }
     Clear-PartialSync;Complete-Claim 2 'blocked' 'plan-name-not-found' "Pattern '$pattern' matched no validated executable Plan." 'stop-report-to-user'
@@ -646,7 +597,7 @@ try {
     if($mismatchCode -ceq 'claimed'){Clear-LiveClaim;$result.conflict=[ordered]@{requestedPlan=$candidates[0];heldPlan=$pinnedPlan};Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-mismatch' 'This session already holds a different Plan claim.' 'stop-report-to-user'}
     Clear-LiveClaim
     $pinnedMessage=Get-TargetedNoneMessage $context $pinnedPlan
-    if($result.Contains('moved')){Add-SyncOverlapPaths ([string]$result.moved.from);Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-moved' $pinnedMessage 'stop-report-to-user'}
+    if($result.Contains('moved')){Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-moved' $pinnedMessage 'stop-report-to-user'}
     Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' $pinnedMessage 'stop-no-checkpoint'
    }
    $Plan=$candidates[0]
@@ -686,7 +637,7 @@ try {
    $diagnosticPlan=if($Plan){$Plan}elseif($null -ne $pinnedPlan){$pinnedPlan}else{''}
    if($claim.PSObject.Properties.Name -ccontains 'agentCliLock' -and -not [string]::IsNullOrWhiteSpace([string]$claim.agentCliLock)){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;$result.agentCliLock=[string]$claim.agentCliLock;Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' "The requested Plan '$diagnosticPlan' is locked to agent CLI '$($result.agentCliLock)'." 'stop-no-checkpoint'}
    $message=if($diagnosticPlan){Get-TargetedNoneMessage $context $diagnosticPlan}elseif($hasTier){"No eligible Tier $Tier Plan is available."}else{'No eligible Plan is available.'}
-   if($result.Contains('moved')){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;Add-SyncOverlapPaths ([string]$result.moved.from);Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-moved' $message 'stop-report-to-user'}
+   if($result.Contains('moved')){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-moved' $message 'stop-report-to-user'}
    if(-not $takeover -or -not $result.Contains('holder') -or [string]$result.holder.session -ceq $context.Session){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' $message 'stop-no-checkpoint'}
    if(-not $AllowAgentCliMismatch -and -not [string]::IsNullOrWhiteSpace($script:targetedAgentCliMismatch)){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;$result.agentCliLock=$script:targetedAgentCliMismatch;Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' "The requested Plan '$diagnosticPlan' is claimed by session $($result.holder.session) in worktree '$($result.holder.worktree)' and is also locked to agent CLI '$($result.agentCliLock)'; the existing claim was left intact until both takeover and CLI override are authorized." 'stop-no-checkpoint'}
    $takeover=$false
@@ -736,8 +687,8 @@ try {
  Set-LiveClaim ([string]$claim.plan) $finalClaimState $finalClaimExpiry
  $planMeta=Get-PlanSectionMetadata $context.Worktree $result.claim.plan
  $result.claim.lineCount=$planMeta.lineCount;$result.claim.sections=$planMeta.sections;$result.claim.tier=$planMeta.tier
- Add-SyncOverlapPaths ([string]$result.claim.plan)
+ $planChanged=if($result.Contains('sync')){Test-ClaimedPlanChanged $context $result.sync $privateStates ([string]$result.claim.plan)}else{$null}
  Clear-PartialSync
- if($finalClaimState -ceq 'existing'){Complete-Claim 0 'pass' 'reused' 'Existing Plan claim remains live for this session.' 'prepare'}
- Complete-Claim 0 'pass' 'ok' 'Plan claimed for this session.' 'prepare'
+ if($finalClaimState -ceq 'existing'){Complete-Claim 0 'pass' 'reused' 'Existing Plan claim remains live for this session.' 'prepare' $planChanged}
+ Complete-Claim 0 'pass' 'ok' 'Plan claimed for this session.' 'prepare' $planChanged
 } catch {if(Get-Command Test-NextPlanStateBlocker -ErrorAction SilentlyContinue){if(Test-NextPlanStateBlocker $_){Complete-Claim 2 'blocked' 'claim.context-conflict' $_.Exception.Message 'stop-report-to-user'}};Complete-Claim 1 'error' 'claim.failed' $_.Exception.Message 'stop-report-to-user'}

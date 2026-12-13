@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/coherence-review",
+  "symptom": "Main reads whole scope-authorization.md instead of only the Authorization source paragraph",
+  "date": "2026-12-13",
+  "sessionBranch": "agy/61a45a98-761d-4142-a41f-373f4fed2366",
+  "evidence": "selector: .agents/references/scope-authorization.md whole-file read before reviewer briefs; result: chars unmeasured (35-line file including reviewer checks); bounding: Read only the Authorization source paragraph for the brief and leave the three scope checks to the reviewer."
+}

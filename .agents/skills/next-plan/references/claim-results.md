@@ -9,10 +9,11 @@ the workflow that runs those scripts stays in [`/next-plan`](../SKILL.md).
 
 `Get-NextPlanContext`, exported by the bundled `NextPlanWorkflowCommon.psm1`
 module, resolves the authoritative primary, owner, and provisioned WorktreeCli
-path, and its baseline is provisional until a claim runs. After a claim result
-carrying the `sync` object, set the session baseline to that result's
-`sync.to`; after a claim result without `sync`, keep the current session
-baseline. The shared
+path, and its baseline is provisional until a claim runs. When a claim result
+carries `sync`, set the session baseline to `sync.to`; otherwise keep the
+current baseline. On held-claim `prepare` results, `sync` also carries
+`planChanged` (boolean: whether the claimed Plan or its support folder changed
+in its owning repository's fast-forward range). The shared
 [baseline rule](../../../references/subagent-reporting.md#session-baseline)
 owns its later use and storage.
 
@@ -92,24 +93,19 @@ the first few as `rule`/`path` items, and `truncated`. Any violation, or any
 `nextAction: stop-report-to-user`, before any Plan is claimed. Main reports
 each listed item and diagnostic to the user in its next message.
 
-## Final-refresh sync brief
+## Final-refresh plan move
 
 On `claim.plan-moved` at [the `/next-plan` steps](../SKILL.md#steps) step 6,
-ask the user whether to claim `moved.to`; yes reruns step 3's claim with
-`-Plan '<moved.to>' -SnapshotPath '<latest Temp/ snapshot path>'` (now the
-claimed Plan path) and continues below; no ends the run per
-[`## nextAction`](#nextaction) as no claim held.
+ask whether to claim `moved.to`. No ends the run per
+[`## nextAction`](#nextaction) as no claim held. Yes reruns step 3's claim with
+`-Plan '<moved.to>'`, applying
+[Session baseline and the sync object](#session-baseline-and-the-sync-object)
+and routing non-`prepare` results per step 3; once held, re-enter step 4 per
+step 6's re-entry rule.
 
-After that rerun, merge `claim.plan-moved`'s `sync` with any rerun `sync` —
-engine earliest `from` to latest `to`, each `privateProjects.<Name>` earliest
-`from` to latest `to`, and the union of `overlapPaths` (a repeated refresh uses
-only its own `sync`) — and set baseline to merged `sync.to`. Dispatch one
-bounded `/prepare-change` (`mode: claimed-plan`, sync-overlap check) `planner`
-with the snapshot path and `##` selectors, merged `sync`, any `overlapPaths`,
-and `moved.from`/`moved.to`, following step 6's `Sync overlap` handling.
-
-From step 8 on, the step script's sync row takes primary advances before each
-review round and `/finalize-changes` reconciles one at landing.
+From step 8 on, `/implement-plan` pre-edit verification, the step script's
+pre-round sync row, and `/finalize-changes` landing reconciliation handle
+non-Plan drift and later primary advances.
 
 ## Reading the queue listing
 

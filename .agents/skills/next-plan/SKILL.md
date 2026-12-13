@@ -111,28 +111,28 @@ The `argument-hint` value selects the Plan:
    `## Changes requested at landing`), after step 5's pre-claim join (or
    directly after step 4 on an empty realized change or problem gone, skipping
    step 5 at any tier), invoke step 3's `Invoke-NextPlanClaim.ps1` idempotently
-   with
-   `-Plan '<claimed Plan path>' -SnapshotPath '<latest Temp/ snapshot path>'`,
-   never bare (keeping step 3's timeout rule; another session can release a
-   claim and a bare run could claim another Plan).
+   with `-Plan '<claimed Plan path>'`, never bare (keeping step 3's timeout
+   rule; another session can release a claim and a bare run could claim another
+   Plan).
 
-   On `claim.plan-moved`, open
-   [claim-results.md](references/claim-results.md)
-   `## Final-refresh sync brief`. On the held claim: with no `sync`, keep the
-   session baseline and finish with zero subagents; with `sync`, set baseline
-   to `sync.to`, and finish with zero subagents when `sync.overlapPaths` is
-   empty. With non-empty `sync.overlapPaths`, dispatch one bounded
-   `/prepare-change` (`mode: claimed-plan`, sync-overlap check) `planner`
-   carrying the snapshot path and `##` selectors, raw `sync`, and
-   `sync.overlapPaths`. `Sync overlap: unchanged` finishes step 6 with no
-   step-5 rerun; `Sync overlap: updated` reruns only affected step-5 Plan
-   review checks (reusing unaffected evidence) and repeats step 6 before
-   approval. Repeat step 6 for any later primary advance learned of before
-   step 8.
+   On `claim.plan-moved`, set baseline to `sync.to` if `sync` is present and
+   follow [claim-results.md](references/claim-results.md)
+   `## Final-refresh plan move`; route other non-`prepare` results per step 3.
+   On the held claim (`nextAction: prepare`): without `sync`, keep the baseline
+   and finish with zero subagents; with `sync`, set baseline to `sync.to`, then
+   finish with zero subagents when `sync.planChanged` is `false` and
+   preparation did not report an empty realized change or problem gone;
+   otherwise re-enter step 4 passing the refreshed `claim.plan` and
+   `claim.sections` plus the latest `Temp/` snapshot (path and `##` selectors)
+   to reconcile prior accepted Plan-review fixes and recorded user decisions,
+   preserving any earlier `/plan-alternatives` pick through that snapshot
+   without re-presenting; run step 5 unless the step-5 skip exception above
+   still applies, then repeat step 6 before step 7 approval. Repeat step 6 for
+   any later primary advance learned of before step 8.
 
-   Done when the result holds the claim and `sync` is absent,
-   `sync.overlapPaths` is empty, or the `planner` returns
-   `Sync overlap: unchanged`.
+   Done when the result holds the claim and either `sync` is absent, or
+   `sync.planChanged` is `false` and preparation did not report an empty
+   realized change or problem gone.
 7. Present for approval per this file's `### Implementation approval`, unless
    that section sends the run to implementation on an earlier user choice. Done
    when the user's decision arrives or that earlier choice stands.
