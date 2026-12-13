@@ -58,6 +58,8 @@ function Test-CarryableOverlap([string]$Repository,[string]$Name,[string]$Head,[
 	return $merge.ExitCode -eq 0
 }
 function Test-CanonicalPlanPath([string]$Path){if([string]::IsNullOrEmpty($Path) -or $Path.IndexOf("`0",[StringComparison]::Ordinal) -ge 0 -or $Path.IndexOf("`r",[StringComparison]::Ordinal) -ge 0 -or $Path.IndexOf("`n",[StringComparison]::Ordinal) -ge 0){return $false};$relative=$null;if($Path.StartsWith('Documents/Plans/',[StringComparison]::Ordinal)){$relative=$Path.Substring('Documents/Plans/'.Length)}elseif($Path -cmatch '^Projects/[^/]+/Documents/Plans/(.+)$'){$relative=$Matches[1]};if($null -eq $relative){return $false};$segments=@($relative.Split('/'));if($segments.Count -ne 2){return $false};$area=$segments[0];$name=$segments[1];if([string]::IsNullOrWhiteSpace($area) -or $area -ceq '.' -or $area -ceq '..'){return $false};if(-not $name.EndsWith('.md',[StringComparison]::Ordinal) -or $name.Length -le 3 -or $name -ceq 'AGENTS.md' -or [string]::IsNullOrWhiteSpace($name.Substring(0,$name.Length-3))){return $false};return $true}
+# Bare directory-prefix matching requires at least two path segments (while explicit wildcard prefixes like Engine/**
+# still match) so prose mentions of top-level directories do not match every file beneath them.
 function Get-SyncOverlapPath([string]$SnapshotText,[string[]]$ChangedPaths,[string]$ClaimedPlan){
 	if($null -eq $ChangedPaths -or $ChangedPaths.Count -eq 0){return [string[]]@()}
 	$text=if($null -eq $SnapshotText){''}else{$SnapshotText}
@@ -68,7 +70,8 @@ function Get-SyncOverlapPath([string]$SnapshotText,[string[]]$ChangedPaths,[stri
 		$dirMatches=[regex]::Matches($text,'(?<![A-Za-z0-9_.\-/\\])(?:\.[/\\])?([A-Za-z0-9_.\-]+(?:[/\\][A-Za-z0-9_.\-]+)*[/\\])(?:\*{1,2})?(?![A-Za-z0-9_\-/\\*]|\.[A-Za-z0-9_\-])')
 		foreach($m in $dirMatches){
 			$prefix=$m.Groups[1].Value.Replace('\','/')
-			if($prefix -ceq './' -or $prefix -ceq '../' -or $prefix.StartsWith('../',[StringComparison]::Ordinal) -or $prefix.Contains('/../',[StringComparison]::Ordinal) -or $prefix.Contains('/./',[StringComparison]::Ordinal)){continue}
+			if($prefix.StartsWith('./',[StringComparison]::Ordinal) -or $prefix.StartsWith('../',[StringComparison]::Ordinal) -or $prefix.Contains('/../',[StringComparison]::Ordinal) -or $prefix.Contains('/./',[StringComparison]::Ordinal)){continue}
+			if(-not $m.Value.EndsWith('*',[StringComparison]::Ordinal) -and $prefix.TrimEnd('/').IndexOf('/') -lt 0){continue}
 			if($seenPrefixes.Add($prefix)){$dirPrefixes.Add($prefix)}
 		}
 	}
