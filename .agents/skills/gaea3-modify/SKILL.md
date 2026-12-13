@@ -11,7 +11,8 @@ disable-model-invocation: true
 ## Purpose
 
 Edit `Temp/<name>.md` for a loaded Gaea 3 terrain (only the invoking session
-edits it; the only script run is the read-only validator in steps 2–3).
+edits it; the only scripts run are the read-only validator in steps 2–3 and,
+when verifying newly added nodes in step 5, `Invoke-Gaea3InspectNodes.ps1`).
 
 ## When to use
 
@@ -84,7 +85,7 @@ Target name or path: bare name (`Island.3.0`), `.md` filename, or full path.
      catalogues (`edge-port-invalid`) to the user; keep affected edges pending
      until an updated `.passthrough.json` passes steps 3–4 with those port
      entries cleared (matching port/direction).
-   - For newly added nodes, verify the node type against `Nodes.json` per
+   - For newly added nodes, verify the node type per
      [node-conventions.md](../gaea3-shared/references/node-conventions.md).
 
 ## Handoff

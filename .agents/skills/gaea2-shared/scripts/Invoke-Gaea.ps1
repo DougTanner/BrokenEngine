@@ -219,36 +219,6 @@ function Test-EmptyVarsJson([string] $Path) {
 	return $false
 }
 
-function Get-Gaea3BetaNotice([string] $InstallDir, [string] $LogTail) {
-	$matchedLog = $false
-	if (-not [string]::IsNullOrWhiteSpace($LogTail) -and $LogTail -imatch 'Export temporarily disabled|public beta|export.*disabled') {
-		$matchedLog = $true
-	}
-	$guidePath = Join-Path $InstallDir 'Resources\Documentation\guide.html'
-	$matchedGuide = $false
-	$guideSnippet = ''
-	if (Test-Path -LiteralPath $guidePath -PathType Leaf) {
-		$guideContent = Get-Content -LiteralPath $guidePath -Raw -ErrorAction SilentlyContinue
-		if (-not [string]::IsNullOrWhiteSpace($guideContent)) {
-			if ($guideContent -imatch 'id="public-beta-notice"' -or $guideContent -imatch 'Export temporarily disabled') {
-				$matchedGuide = $true
-				if ($guideContent -imatch 'Export temporarily disabled[^<]*') {
-					$guideSnippet = $Matches[0].Trim()
-				}
-				else {
-					$guideSnippet = 'public-beta-notice present in guide.html'
-				}
-			}
-		}
-	}
-	return [ordered]@{
-		guidePath = $guidePath
-		matchedGuide = $matchedGuide
-		matchedLog = $matchedLog
-		snippet = $guideSnippet
-	}
-}
-
 function Ensure-WindowCaptureType {
 	if (-not ('GaeaWindowNative' -as [type])) {
 		Add-Type -AssemblyName System.Drawing
@@ -754,22 +724,74 @@ try {
 		$timeout = if ($TimeoutSeconds -gt 0) { $TimeoutSeconds } else { 300 }
 		$beforeLogs = Get-LogSnapshot $logRoot
 
-		# Launch in a hidden new console without redirected stdio so Gaea.Swarm.exe
-		# gets a valid console handle (matching CREATE_NEW_CONSOLE + SW_HIDE).
-		$quotedArgLine = ($rawArgs | ForEach-Object { Format-CliArg $_ }) -join ' '
-		$proc = Start-Process -FilePath $install.Executable -ArgumentList $quotedArgLine -WindowStyle Hidden -PassThru
-		$result.pid = $proc.Id
 		$timedOut = $false
-		try {
-			if (-not $proc.WaitForExit($timeout * 1000)) {
-				$timedOut = $true
-				Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-				[void] $proc.WaitForExit(5000)
+		$exitCode = $null
+		$cliOutput = ''
+
+		if ($Version -eq 2) {
+			# Launch in a hidden new console without redirected stdio so Gaea.Swarm.exe
+			# gets a valid console handle (matching CREATE_NEW_CONSOLE + SW_HIDE).
+			$quotedArgLine = ($rawArgs | ForEach-Object { Format-CliArg $_ }) -join ' '
+			$proc = Start-Process -FilePath $install.Executable -ArgumentList $quotedArgLine -WindowStyle Hidden -PassThru
+			$result.pid = $proc.Id
+			try {
+				if (-not $proc.WaitForExit($timeout * 1000)) {
+					$timedOut = $true
+					Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+					[void] $proc.WaitForExit(5000)
+				}
+				$exitCode = if ($timedOut) { $null } else { $proc.ExitCode }
 			}
-			$exitCode = if ($timedOut) { $null } else { $proc.ExitCode }
+			finally {
+				$proc.Dispose()
+			}
 		}
-		finally {
-			$proc.Dispose()
+		else {
+			$utf8 = [Text.UTF8Encoding]::new($false)
+			$psi = [System.Diagnostics.ProcessStartInfo]::new()
+			$psi.FileName = $install.Executable
+			$psi.UseShellExecute = $false
+			$psi.CreateNoWindow = $true
+			$psi.RedirectStandardOutput = $true
+			$psi.RedirectStandardError = $true
+			$psi.StandardOutputEncoding = $utf8
+			$psi.StandardErrorEncoding = $utf8
+			foreach ($arg in $rawArgs) { [void] $psi.ArgumentList.Add($arg) }
+
+			$proc = [System.Diagnostics.Process]::new()
+			$proc.StartInfo = $psi
+			try {
+				if (-not $proc.Start()) {
+					throw "Could not start '$($install.Executable)'."
+				}
+				$result.pid = $proc.Id
+				$stdoutTask = $proc.StandardOutput.ReadToEndAsync()
+				$stderrTask = $proc.StandardError.ReadToEndAsync()
+				if (-not $proc.WaitForExit($timeout * 1000)) {
+					$timedOut = $true
+					Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+					[void] $proc.WaitForExit(5000)
+				}
+				$exitCode = if ($timedOut) { $null } else { $proc.ExitCode }
+				try {
+					[void] [System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]]@($stdoutTask, $stderrTask), 5000)
+				}
+				catch {
+				}
+				$cliParts = [Collections.Generic.List[string]]::new()
+				if ($stdoutTask.IsCompletedSuccessfully -and -not [string]::IsNullOrWhiteSpace($stdoutTask.Result)) {
+					$cliParts.Add($stdoutTask.Result.Trim())
+				}
+				if ($stderrTask.IsCompletedSuccessfully -and -not [string]::IsNullOrWhiteSpace($stderrTask.Result)) {
+					$cliParts.Add($stderrTask.Result.Trim())
+				}
+				if ($cliParts.Count -gt 0) {
+					$cliOutput = $cliParts -join "`n"
+				}
+			}
+			finally {
+				$proc.Dispose()
+			}
 		}
 
 		$result.timedOut = $timedOut
@@ -799,18 +821,26 @@ try {
 			Complete-GaeaRun 1 'error' 'swarm.timeout' "Gaea $Version Swarm timed out after $timeout seconds."
 		}
 
-		if ($Version -eq 3 -and ($produced.Count -eq 0 -or $exitCode -ne 0)) {
-			$betaNotice = Get-Gaea3BetaNotice $install.InstallDir $logTail
-			if ($betaNotice.matchedLog -or ($produced.Count -eq 0 -and $betaNotice.matchedGuide)) {
-				$result.betaNotice = $betaNotice
-				Complete-GaeaRun 2 'blocked' 'beta-export-disabled' "Gaea 3 export is disabled in Public Beta ($($betaNotice.snippet))."
+		if ($Version -eq 3 -and $exitCode -eq 45) {
+			$detail = Get-CappedText $cliOutput
+			$editionMessage = if (-not [string]::IsNullOrWhiteSpace($detail)) {
+				"Gaea 3 Swarm exited with code 45 (edition-gated): $detail"
 			}
+			else {
+				'Gaea 3 Swarm exited with code 45 (CLI export requires Professional Edition).'
+			}
+			Complete-GaeaRun 2 'blocked' 'swarm.edition-gated' $editionMessage
 		}
 
 		if ($exitCode -eq 0) {
 			Complete-GaeaRun 0 'pass' 'ok' "Gaea $Version Swarm completed with $($produced.Count) produced file(s)."
 		}
-		Complete-GaeaRun 1 'error' 'swarm.failed' "Gaea $Version Swarm exited with code $exitCode."
+
+		$failMessage = "Gaea $Version Swarm exited with code $exitCode."
+		if ($Version -eq 3 -and -not [string]::IsNullOrWhiteSpace($cliOutput)) {
+			$failMessage = "$failMessage $(Get-CappedText $cliOutput)"
+		}
+		Complete-GaeaRun 1 'error' 'swarm.failed' $failMessage
 	}
 
 	if ($Mode -ceq 'Gui') {

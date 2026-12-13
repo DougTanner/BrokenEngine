@@ -4,10 +4,11 @@ Gaea 3 `.terrain` files extend the Gaea 2 JSON graph format with V3 node
 namespaces, per-node directives, per-port display names, and restructured asset
 blocks. Follow these rules when inspecting or authoring Gaea 3 nodes.
 
-## Node IDs must be `>= 100`
+## Minimum node ID
 
-Every node `Id` must be `>= 100` (observed range `100`–`990` in Gaea 3 graphs).
-IDs below `100` load as deactivated and do not compute.
+Every node `Id` must meet `$script:MinimumNodeId` in
+[`../scripts/Gaea3Common.psm1`](../scripts/Gaea3Common.psm1); lower IDs load as
+deactivated and do not compute.
 
 ## `$type` namespace forms
 
@@ -39,12 +40,17 @@ Gaea 3 ports include a `DisplayName` string alongside `Name` and `Type`.
 `Ports.$values` entries verbatim under `gaea3-passthrough-v2`, retaining
 `DisplayName` losslessly across in-place saves.
 
-## Node catalog reference (`Nodes.json`)
+## Node catalog and reference terrains
 
-Gaea 3 does not ship an `Examples\` directory. Verify available node names and
-descriptions against the installed catalog at:
+Verify available node names and descriptions against the installed catalog at:
 
 `C:\Program Files\QuadSpinner\Gaea 3\Resources\Documentation\Nodes.json`
+
+For V3 or new nodes absent from `Nodes.json` (such as `Colorize`, `Dunes`, and
+`Gradient`), verify schemas via `Invoke-Gaea3InspectNodes.ps1 -TerrainPath`
+against the shipping reference terrains under
+`C:\Program Files\QuadSpinner\Gaea 3\Resources\Examples\` and
+`C:\Program Files\QuadSpinner\Gaea 3\Resources\Houdini\Dunes.terrain`.
 
 Never execute `Gaea.exe` or `Gaea.Swarm.exe` to probe node types or versions.
 

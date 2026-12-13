@@ -77,9 +77,9 @@ Verified engine and asset facts:
 1. Run `git sparse-checkout disable` in the session worktree to materialize
    `Engine/Data/Islands/`.
 2. Preflight Gaea 3 CLI Swarm via `Invoke-Gaea.ps1 -Mode Swarm -Version 3`
-   (updated by prerequisite
-   `Documents/Plans/ChangeWorkflow/Gaea3FullReleaseSkillAudit.md`). If Swarm is
-   still edition-gated, pause and resolve with the user per
+   (capturing Gaea 3 `Gaea.Swarm.exe` CLI diagnostics in `message` and
+   classifying edition-gated exit `45` as `blocked`). If Swarm is still
+   edition-gated, pause and resolve with the user per
    `## Unresolved decisions`.
 3. Using the audited `/gaea3-load`, `/gaea3-modify`, `/gaea3-save`, and
    `/gaea3-diagnose` skills, author a worktree-local Gaea 3 `.terrain` matching

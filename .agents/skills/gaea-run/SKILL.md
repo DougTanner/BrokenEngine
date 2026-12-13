@@ -47,8 +47,8 @@ Mode (`Swarm`, `Gui`, or `Compare`), `-Version` (`2` or `3`, required for
    - `ok` — report produced files, screenshot path and `mainWindowTitle`, or
      comparison `summary`, plus `decodedErrors` (or `logTail` and
      `logDecodeError` if Python decoding degraded).
-   - `beta-export-disabled` (`blocked`, exit `2`) — report `betaNotice` and
-     `logTail` as a Gaea 3 Public Beta limitation; do not retry Swarm export.
+   - `swarm.edition-gated` (`blocked`, exit `2`) — report `message` and
+     `logTail`; do not retry Swarm export.
    - Other `blocked` or `error` codes — report `code`, `message`, and any
      `logTail`/`decodedErrors` and stop.
    Done when the outcome is reported.

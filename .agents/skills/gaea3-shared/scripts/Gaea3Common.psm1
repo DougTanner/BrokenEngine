@@ -12,15 +12,6 @@ $script:NodeStructuralKeys = [System.Collections.Generic.HashSet[string]]::new(
 	[System.StringComparer]::Ordinal
 )
 
-$script:Gaea3RequiredInputTypes = [System.Collections.Generic.HashSet[string]]::new(
-	[string[]]@(
-		'Slope', 'Height', 'SatMap', 'TextureBase', 'HSL', 'Tint', 'Curve', 'Clamp',
-		'Autolevel', 'Adjust', 'Combine', 'Mixer', 'Transform', 'Erosion2', 'Thermal2',
-		'Sea', 'Snowfield', 'Snow', 'Warp', 'LightX', 'Sandstone'
-	),
-	[System.StringComparer]::Ordinal
-)
-
 $script:MinimumNodeId = 100
 $script:MaximumValidationEntries = 64
 $script:MaximumValidationMessageLength = 256
@@ -1416,11 +1407,6 @@ function Test-Gaea3MarkdownView {
 							if (-not [string]::IsNullOrEmpty($pName)) { $reqPorts.Add($pName) }
 						}
 					}
-				}
-			}
-			else {
-				if ($script:Gaea3RequiredInputTypes.Contains($sec.Type)) {
-					$reqPorts.Add('In')
 				}
 			}
 			foreach ($port in $reqPorts) {

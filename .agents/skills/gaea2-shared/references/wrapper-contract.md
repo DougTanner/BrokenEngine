@@ -148,9 +148,12 @@ clipped).
 - `-Mode Swarm`: maps `-TerrainPath`, `-BuildPath`, `-NodeId`, `-Resolution`,
   `-VarsPath` (omitted if empty `{}` JSON), `-Seed`, and `-Silent` to
   version-specific `Gaea.Swarm.exe` flags in `../scripts/Invoke-Gaea.ps1`,
-  with runner-enforced `-TimeoutSeconds`. Launches `Gaea.Swarm.exe` in a
-  hidden console without piped stdio, returning `producedFiles`, `exitCode`,
-  `logPath`, `logTail`, `decodedErrors`, and `logDecodeError`.
+  with runner-enforced `-TimeoutSeconds`. Launches Gaea 2 `Gaea.Swarm.exe` in
+  a hidden console without piped stdio; captures Gaea 3 `Gaea.Swarm.exe`
+  stdout/stderr locally in memory and surfaces capped CLI diagnostics in
+  `message` on `swarm.edition-gated` and `swarm.failed` without adding
+  top-level fields. Returns `producedFiles`, `exitCode`, `logPath`, `logTail`,
+  `decodedErrors`, and `logDecodeError`.
 - `-Mode Gui`: accepts `-Version`, `-TerrainPath`, `-OutputDir`,
   `-TimeoutSeconds`, and `-KeepOpen`. Launches `Gaea.exe`, captures a window
   PNG into `Temp/`, records `mainWindowTitle` and post-launch log fields, and
@@ -162,7 +165,7 @@ clipped).
   (without `-MirrorStderr`) on `decode_gaea_err.py --version <2|3> --log`. On
   `python.missing`/`python.stale` or decode failure, preserves pure-PowerShell
   `logTail` and reports `logDecodeError` without failing the run.
-- `code`: `ok`; `beta-export-disabled` (`blocked`, exit `2`, with `betaNotice`
-  from Gaea 3 Swarm log / `guide.html`); `install.not-found` (`blocked`);
-  `path.outside-temp`, `input.invalid`, `input.not-found`, `swarm.timeout`,
-  `swarm.failed`, `gui.timeout`, `gui.capture-failed`, `internal.error`.
+- `code`: `ok`; `swarm.edition-gated` (`blocked`, exit `2`); `install.not-found`
+  (`blocked`); `path.outside-temp`, `input.invalid`, `input.not-found`,
+  `swarm.timeout`, `swarm.failed`, `gui.timeout`, `gui.capture-failed`,
+  `internal.error`.

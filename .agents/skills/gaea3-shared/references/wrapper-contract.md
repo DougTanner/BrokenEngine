@@ -15,8 +15,9 @@ runtime is used, and `Gaea.exe` / `Gaea.Swarm.exe` are never executed.
 - Quoting: single-quote path arguments so `$` stays literal; double ASCII `'`
   as `''` (or Unicode quotes), or pass values via `$env:`.
 - Exit codes: `0` (`pass`), `1` (`error`), `2` (`blocked`).
-- Stdout: one compact UTF-8 JSON object per invocation; do not reconstruct
-  validation or save logic inline.
+- Stdout: one compact UTF-8 JSON object per invocation for the load, validate,
+  and save wrappers; `Invoke-Gaea3InspectNodes.ps1` emits plain text instead of
+  a JSON envelope. Do not reconstruct validation or save logic inline.
 - Path resolution: directory-qualified relative paths resolve from the
   repository root. Bare names or `.md` filenames resolve via `Temp/<arg>.md` or
   `Temp/<arg>`. Relative `-Output` paths resolve from the repository root;
