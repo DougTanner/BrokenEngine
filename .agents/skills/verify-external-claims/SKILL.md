@@ -47,7 +47,7 @@ Each `Decisive checks` row is one line on this form:
 Each `Per-proposition verdicts` row is one line on this form:
 
 ```text
-<claim ID> — VERIFIED | REFUTED | UNRESOLVED[ — <exact proposition, only when brief did not supply ID>] — <direct implication for dependent item, without deciding it>[ — missing: <exact primary evidence a found source leaves undecided, UNRESOLVED only>]
+<claim ID> — <exact proposition> — VERIFIED | REFUTED | UNRESOLVED[ — missing: <exact primary evidence a found source leaves undecided, UNRESOLVED only>]
 ```
 
 Complete the report with the remaining shared handoff lines

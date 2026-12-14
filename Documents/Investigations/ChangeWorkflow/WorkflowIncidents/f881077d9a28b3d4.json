@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main reads Documents/Plans/AGENTS.md to identify investigation ranges before /external-diagnose-bug",
+  "date": "2026-12-14",
+  "sessionBranch": "agy/b5debd65-315f-4505-996f-e49e6e00b3a0",
+  "evidence": "selector: Documents/Plans/AGENTS.md StartLine 72; result: read_file in main after claim-exceptions.md cited ## Plan files for investigation ranges; bounding: pass claim investigation ranges to diagnosis implementer and leave ## Plan files to implementer"
+}

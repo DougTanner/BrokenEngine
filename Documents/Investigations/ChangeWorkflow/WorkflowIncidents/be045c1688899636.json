@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "main reads scope-authorization.md directly before dispatching reviewers",
+  "date": "2026-12-14",
+  "sessionBranch": "agy/b5debd65-315f-4505-996f-e49e6e00b3a0",
+  "evidence": "selector: .agents/references/scope-authorization.md; result: read_file in main before Round 1 briefs; bounding: delegate authorization checks to coherence reviewer with approved snapshot ## In scope, ## Out of scope, and ## Execution card selectors"
+}

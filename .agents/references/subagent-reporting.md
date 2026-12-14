@@ -75,14 +75,14 @@ Use `none` for empty fields; add only skill-required fields. In every brief,
 cite each readable source — review outputs (`Temp/`, Codex `<out>`),
 diagnostic/measurement/harness files, file-backed handoffs, committed `Head`,
 and plan snapshots/cards — once in the skill's named field (else `Scope`) by
-worktree-relative path + selector (line, finding ID, `##` heading) or SHA; keep
-only IDs/locators, dispositions, assigned items, scope, trigger, and required
-fields inline. Never paste or paraphrase claims, evidence, rationale, proposed
-fixes, measurements, planned mechanism, check/fixture text, root docs, skill
-bodies, full Plans, transcripts, unrelated handoffs, or raw XML/logs (deleted
-Plan: approved text or Git-history path); pass compact inline evidence only when
-no readable file holds it. Pass each `/verify-external-claims` claim only as one
-inline `<claim ID> — <exact proposition> — <verdict> — <main's disposition>` row
+worktree-relative path + selector (line, finding ID, `##` heading) or SHA.
+Keep brief framing (IDs/locators, dispositions, scope, trigger, short notes,
+and required fields) concise beside the citation; never paste verbatim blocks
+from cited sources, root docs, skill bodies, full Plans, transcripts, unrelated
+handoffs, or raw XML/logs (deleted Plan: approved text or Git-history path);
+pass compact inline evidence only when no readable file holds it. Pass each
+`/verify-external-claims` claim only as one inline
+`<claim ID> — <exact proposition> — <verdict> — <main's disposition>` row
 (plus, for `/create-follow-up-plans`, the `Sources` row of each claim the
 follow-up rests on).
 

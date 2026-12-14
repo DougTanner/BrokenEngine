@@ -65,7 +65,10 @@ or verification change is meaningful.
 - `API Verification Requests` — one row per external-claim request in the
   [`library-gate.md`](references/library-gate.md) (`EGP-EXT-###`) form, or
   `none`.
-- `External claim verdicts` — one row per claim, on the row form below.
+- `External claim verdicts` — one row per claim on the
+  `/verify-external-claims` inline row form in
+  [`subagent-reporting.md`](../../references/subagent-reporting.md)
+  `## Task brief`, or `none`.
 - `Decision detail file` — the `Temp/` path, its decision-rows selector, and
   its execution-card-rows selector.
 - `Required next step` — `none`, `incorporate refinements`, `incorporate
@@ -75,12 +78,6 @@ or verification change is meaningful.
 
 Each shared `Residuals` row names an unresolved decision or missing input; use
 `none` when absent.
-
-Each `External claim verdicts` row is one line on this form:
-
-```text
-<stable claim ID> — VERIFIED | REFUTED | UNRESOLVED — <direct implication>
-```
 
 `Changed files` and `Build required` are `none` because this review changes no
 file.

@@ -9,9 +9,9 @@ alternatives exploration, review, and plan authoring — a plan-internal decisio
 binds only when the user's own words choose it: the user's message itself, or a
 card or brief quoting it. Approving a presentation or picking an option chooses
 every decision its text stated, including accepted recommendations. Cards, and
-briefs not citing a snapshot embodying those decisions (e.g., Step 2
-`/prepare-change` redrafts), quote both the reply and presented text; briefs
-citing such a snapshot omit the presented text
+briefs not citing a snapshot or grill `Decision detail file` embodying those
+decisions (e.g., Step 2 `/prepare-change` redrafts), quote both the reply and
+presented text; briefs citing such a file omit the presented text
 ([`subagent-reporting.md`](subagent-reporting.md) `## Task brief`). Unstated
 details, unquoted card or brief claims, and unquoted plan prose bind nothing
 (including for reviewers); main enforces recorded user choices when deciding
