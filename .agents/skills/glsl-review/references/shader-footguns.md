@@ -142,9 +142,8 @@ The repository's dual-language path is:
    C++ representations.
 3. Shader entry points include shared shader headers; the GLSL branch enables
    the scalar-layout extension and establishes the uniform default.
-4. DataPacker preprocesses each shader with `glslc -MD -MF`, parses the
-   generated dependency file, fingerprints dependencies below the engine/project
-   input roots, and dirties the shader when a recorded dependency changes.
+4. DataPacker tracks shader header changes via
+   `DataPacker/Source/ExportJobs/AGENTS.md` `## Shader Dependencies`.
 
 Therefore review a shared-header edit as a graph change, not merely a
 declaration diff:
@@ -155,8 +154,8 @@ declaration diff:
 - compare exact CPU and GLSL scalar widths, field order, arrays, and block
   qualifiers;
 - trace C++ descriptor layouts, writes, upload sizes, and static assertions;
-- ensure each affected shader's include path lets preprocessing record the
-  header as its dependency.
+- verify every shader `#include` targets a `.h` file under the engine or
+  project `Shaders` directory.
 
 Under the repository contract, uniform blocks inherit scalar layout and storage
 blocks acquire scalar layout explicitly. Plain scalar arrays in scalar-layout

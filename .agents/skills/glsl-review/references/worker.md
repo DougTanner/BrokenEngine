@@ -24,8 +24,8 @@ triggers, inputs, and the handoff form — lives in [`../SKILL.md`](../SKILL.md)
    - shader entry points that transitively `#include` it;
    - C++ consumers, including the project `ShaderLayouts.h` wrapper and PCH
      inclusion path;
-   - DataPacker dependency capture from preprocessing (`-MD`/`-MF`) through
-     dependency fingerprinting.
+   - DataPacker shader-header tracking
+     (`DataPacker/Source/ExportJobs/AGENTS.md` `## Shader Dependencies`).
 
    Done when every changed shader-facing header has both directions traced.
 7. Review changed dual-language declarations against the actual block qualifier
@@ -112,9 +112,8 @@ triggers, inputs, and the handoff form — lives in [`../SKILL.md`](../SKILL.md)
 - Require `nonuniformEXT(index)` when a descriptor-array index may vary between
   invocations. Prove compile-time or dynamically uniform indices before
   exempting them.
-- Treat changes to shader-facing shared headers as both C++ and GLSL changes.
-  Verify that every affected shader entry point reaches the header through the
-  include graph so DataPacker records it in that shader's dependency file.
+- Treat changes to shader-facing shared headers as both C++ and GLSL changes,
+  enforcing `DataPacker/Source/ExportJobs/AGENTS.md` `## Shader Dependencies`.
 
 ### Performance Review
 

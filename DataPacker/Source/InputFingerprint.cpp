@@ -3,7 +3,7 @@
 #include "FileManager.h"
 
 
-static std::string FinishFingerprint(common::Sha256Hasher& rHasher)
+std::string FinishFingerprint(common::Sha256Hasher& rHasher)
 {
 	std::array<uint8_t, 32> digest {};
 	if (!rHasher.Finish(digest))

@@ -16,34 +16,20 @@ public:
 
 	~ExportShader() override = default;
 
-	bool CheckDirty(const std::filesystem::path& rPackFile) override;
-
 protected:
 
 	void Export() override;
 	void CleanupOnFailure() override;
 	std::string GetInputFingerprint() const override;
-	void UpdateCacheMetadata() override;
 
 	std::vector<std::filesystem::path> mIntermediateFiles;
 
 private:
-	struct DependencyFingerprint
-	{
-		int64_t iInputRoot = 0;
-		std::filesystem::path relativePath;
-		std::string fingerprint;
-	};
 
 	std::filesystem::path RunVulkanTool(const std::filesystem::path& rExecutable, std::wstring& rParameters, const std::filesystem::path& rOutputFile, bool bThrowOnAnyOutput);
-	void CaptureDependencies();
 
 	std::filesystem::path PreprocessShader();
 	std::filesystem::path CompileShader(const std::filesystem::path& rPreProcessedFile);
 	std::filesystem::path OptimizeShader(const std::filesystem::path& rSpirvFile);
 	void ReflectAndWriteShader(const std::filesystem::path& rSpirvFile);
-	std::filesystem::path GetDependencyMetadataPath() const;
-
-	std::filesystem::path mDependencyFile;
-	std::vector<DependencyFingerprint> mDependencyFingerprints;
 };

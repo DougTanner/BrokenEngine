@@ -8,16 +8,15 @@ its output.
 
 - `ExportJob` owns content-fingerprint dirty checks, cache metadata, chunk I/O,
   and failure cleanup. `%LOCALAPPDATA%/BrokenEngine/DataPackerCache/<project>`
-  holds chunks and fingerprints; a job's chunk, fingerprint metadata, and shader
-  dependency sidecar names carry that job's export-format version. Every job's
-  entry names also carry a content key from `ExportJob::SetContentKey`, built
-  from content fingerprints only, so trees with equal key inputs share one entry
-  and trees with different key inputs keep separate entries.
-  `ExportJob::CheckDirty` keys every job from `GetInputFingerprint`. The Shader
-  key covers its source and every `.h` under both input roots' `Shaders`
-  directories. Checkout-local packs and manifests can be rebuilt from clean
-  shared chunks without re-exporting sources. The `.meta` also records the chunk
-  body's CRC, so comparing a clean job with the manifest reads no chunk body.
+  holds chunks and fingerprints; a job's chunk and fingerprint metadata names
+  carry that job's export-format version. Every job's entry names also carry a
+  content key from `ExportJob::SetContentKey`, built from content fingerprints
+  only, so trees with equal key inputs share one entry and trees with different
+  key inputs keep separate entries. `ExportJob::CheckDirty` keys every job from
+  `GetInputFingerprint` (`## Shader Dependencies` owns the shader fingerprint
+  rule). Checkout-local packs and manifests can be rebuilt from clean shared
+  chunks without re-exporting sources. The `.meta` also records the chunk body's
+  CRC, so comparing a clean job with the manifest reads no chunk body.
 - Before a clean cached chunk body is republished, its CRC is checked against
   the `.meta` record and its chunk-header CRC against the job's path CRC; a
   failed read or a mismatch logs a warning and falls back to a full re-export.
@@ -377,10 +376,23 @@ output key fails the conflicting inputs and preserves the existing output.
 
 ## Shader Dependencies
 
-Shader export records every dependency from `glslc -MD` as an input-root index,
-root-relative path, and content fingerprint. Never persist absolute worktree
-paths. Missing or changed dependencies recompile the shader; Vulkan SDK
-header-version changes also invalidate shader chunks.
+Every shader `#include` must target a `.h` file under one of the two input
+roots' `Shaders` directories. This contract and `/glsl-review` own that rule;
+DataPacker performs no export-time `#include` scan and writes no `glslc -MD` or
+`.deps.meta` sidecar.
+
+`ExportShader::GetInputFingerprint` hashes the source shader's input-root index
+and source hash together with each regular `.h` file's input-root index, UTF-8
+generic relative path, and content hash across both input roots' `Shaders`
+directories — sorted and without absolute worktree paths — into a fixed-size
+SHA-256 digest. `ExportJob::CheckDirty` compares that fingerprint alone: any
+`.h` edit, addition, deletion, rename, or cross-root move — or moving a shader
+between input roots — changes the fingerprint and content key, recompiling
+shaders when no valid cached entry exists for that key and reusing valid
+matching cached chunks when returning to an earlier state (pack republication
+follows `DataPacker/Source/AGENTS.md` `## Design Patterns`). Vulkan SDK
+header-version changes still invalidate shader chunks
+(`ExportShader::kiVersion`).
 
 ## Audio Policy
 

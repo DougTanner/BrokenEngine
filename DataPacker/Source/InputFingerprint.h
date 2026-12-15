@@ -51,3 +51,5 @@ private:
 	std::mutex mMutex;
 	std::unordered_map<std::string, CachedFingerprint> mCachedFingerprints;
 };
+
+std::string FinishFingerprint(common::Sha256Hasher& rHasher);
