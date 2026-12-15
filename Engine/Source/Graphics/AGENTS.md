@@ -189,16 +189,15 @@ contracts, while Objects (`Objects/AGENTS.md`) own individual RAII handles.
   LOD, zoom buckets, texel references, height-lerped render tunables — read
   `RenderFraming()`, the override while one is active and otherwise the world
   framing `mfCameraFraming`; audio blends, the saved zoom, and the cell loaded
-  area (`mf4CellLoadedArea`) read the world framing. The cell
-  loaded area, not the visible areas, decides which cells load. Camera tilt
-  orbits the eye about the look-at around world X, tilt 0 straight down and
-  positive tilt moving the eye south so the view looks north. Perspective uses
-  the stored Camera Tilt; orthographic uses zero tilt and disables its control
-  without changing the stored value. The water eye stays at framing straight
-  above the look-at at any tilt, which water shading relies on. Every side of
-  the snapped visible area keeps its padding: `CalculateMatricesAndVisibleArea`
-  holds the zoom bucket and level of detail and sizes the quads from them and
-  the current inputs on every update.
+  area (`mf4CellLoadedArea`) read the world framing. The cell loaded area, not
+  the visible areas, decides which cells load. Camera tilt orbits the eye about
+  the look-at around world X, tilt 0 straight down and positive tilt moving the
+  eye south so the view looks north. Perspective uses the stored Camera Tilt;
+  orthographic uses zero tilt and disables its control without changing the
+  stored value. The water eye stays at framing straight above the look-at at
+  any tilt, which water shading relies on. Every side of the snapped visible
+  area keeps its padding across the held zoom bucket and level of detail
+  (`CalculateMatricesAndVisibleArea`).
 - Shadow and lighting texel sizes track independent framing references that
   expand immediately with outward zoom and contract at their existing rates
   inward. The references never fall below rendered framing times

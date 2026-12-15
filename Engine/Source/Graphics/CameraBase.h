@@ -210,7 +210,7 @@ public:
 	}
 
 	// Snapped visible-area span (width, height) of the widest zoom bucket gameplay framing reaches, sized as
-	// CalculateMatricesAndVisibleArea latches it, for the current framebuffer extent, tilt, field of view, and projection
+	// CalculateMatricesAndVisibleArea sizes it, for the current framebuffer extent, tilt, field of view, and projection
 	// with the look-at at sea level.
 	static XMFLOAT2 GameplayCeilingVisibleSpan();
 
@@ -253,7 +253,7 @@ private:
 	void UpdateFramingOverride();
 	void RestartOverrideEase(bool bReversing, float fPreviousEnd, float fBlendDuration);
 
-	// Zero is below every real framing bucket and keeps adjacent-bucket hysteresis arithmetic in range.
+	// Zero is below every real zoom bucket and keeps adjacent-bucket hysteresis arithmetic in range.
 	int64_t miVisibleAreaZoomBucket = 0;
 };
 

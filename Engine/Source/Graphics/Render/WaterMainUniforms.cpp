@@ -91,7 +91,7 @@ static void PopulateGerstnerBand(const WaveBandTunables& rTunables, shaders::Mai
 	float fFoamWeightSum = 0.0f;
 	for (int64_t i = 0; i < iCount; ++i)
 	{
-		// A wave shorter than two grid quads aliases on the vertex grid and flickers as the quad size re-latches.
+		// A wave shorter than two grid quads aliases on the vertex grid and flickers as the quad size changes.
 		float fQuads = XM_2PI / (sLowWaveStaging.pf4WavesTwo[i].x * fQuadSize);
 		float fAlias = std::clamp((fQuads - 2.0f) * 0.5f, 0.0f, 1.0f);
 		float fAliasWeight = fAlias * fAlias * (3.0f - 2.0f * fAlias);

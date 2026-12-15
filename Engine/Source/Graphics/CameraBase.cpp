@@ -122,7 +122,7 @@ XMFLOAT2 CameraBase::GameplayCeilingVisibleSpan()
 	float fEyeFieldOfView = bOrthographic ? gFieldOfView.mfDefault : gFieldOfView.mfCurrent;
 	float fTangentHalfFieldOfView = std::tan(0.5f * XMConvertToRadians(gFieldOfView.mfCurrent));
 	float fAspectRatio = static_cast<float>(gpGraphics->mFramebufferVkExtent2D.width) / static_cast<float>(gpGraphics->mFramebufferVkExtent2D.height);
-	// The highest zoom bucket and level of detail the hysteresis admits at the ceiling, sized as the latch sizes them.
+	// The highest zoom bucket and level of detail the hysteresis admits at the ceiling, sized as CalculateMatricesAndVisibleArea sizes them.
 	float fBucket = std::floor(game::kfFramingMaximum + kfZoomBucketHysteresis);
 	XMFLOAT4 f4Area = FootprintAtFraming(fBucket + 1.0f + kfZoomBucketHysteresis, 0.0f, fTilt, bOrthographic, fEyeFieldOfView, fTangentHalfFieldOfView, fAspectRatio);
 	PadVisibleArea(f4Area);
@@ -796,7 +796,7 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 	PadVisibleArea(mf4RenderVisibleArea);
 
 	// Each level of detail halves mesh quads per dimension, coupling mesh density to the visible-area snap grid.
-	// The integer framing bucket latches quad size within a level of detail to prevent sub-pixel framing drift from jittering snapped edges.
+	// The held zoom bucket keeps sub-pixel framing drift from jittering snapped edges.
 	// floor(area / quadSize) amplifies quad-size jitter by approximately area / quadSize, so quad size must stay stable while the bucket and the other sizing inputs are unchanged.
 	int64_t iLevelOfDetail = VisibleAreaLevelOfDetail(fRenderFraming);
 	if (iLevelOfDetail == miVisibleAreaLevelOfDetail - 1)
@@ -835,7 +835,7 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 	miVisibleAreaZoomBucket = iZoomBucket;
 	miVisibleAreaLevelOfDetail = iLevelOfDetail;
 
-	// Field of view, projection, tilt, and look-at height move the ground area at a fixed framing without moving the
+	// Field of view, projection, tilt, and look-at height move the ground footprint at a fixed framing without moving the
 	// bucket, so the quad size follows them on every update; otherwise the snapped span could fall short of the raw area.
 	// Size the span for the largest padded area the held bucket's hysteresis admits, plus one quad per axis because the
 	// west and north edges snap outward by up to one quad, which the east and south edges lose; every side then keeps
