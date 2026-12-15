@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Locator finding-verification prompt requests multi-block verbatim quotes exceeding handoff cap",
+  "date": "2026-12-14",
+  "sessionBranch": "agy/cfb969ec-eb5a-40ac-b55a-5c8b8e446e4a",
+  "evidence": "selector: locator verification of PA-F-001 through PA-F-003; result: 6519 chars returned including separate verbatim quote block beyond finding rows; bounding: request one decisive quote and file:line per finding from locator and leave remaining snapshot and source excerpts at cited selectors"
+}

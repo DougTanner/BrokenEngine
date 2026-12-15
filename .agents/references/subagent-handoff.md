@@ -145,9 +145,11 @@ finding, recovery), dispatch a fresh same-role worker with the task brief plus
 `Continuation capsule:` carrying only what the step consumes:
 
 - objective and scope;
-- prior artifacts (commits, paths, receipts, tokens) by path + selector when
-  file-backed; saved review outputs per `subagent-reporting.md` `## Task brief`;
-- unblocking decision or answers;
+- readable prior artifacts (commits, paths, snapshots by each affected `##`
+  section, receipts, tokens) and saved review outputs (by output path and
+  each finding ID), under `subagent-reporting.md` `## Task brief` for
+  citations, inline framing, no-paste, and external-claim rules;
+- each finding's disposition and any unblocking decisions or user answers;
 - unresolved issues;
 - next action and skill to run.
 

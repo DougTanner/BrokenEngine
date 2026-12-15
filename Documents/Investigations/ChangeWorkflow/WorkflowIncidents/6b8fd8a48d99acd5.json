@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/coherence-review",
+  "symptom": "Main reads whole scope-authorization.md instead of only the Authorization source paragraph",
+  "date": "2026-12-14",
+  "sessionBranch": "agy/cfb969ec-eb5a-40ac-b55a-5c8b8e446e4a",
+  "evidence": "selector: .agents/references/scope-authorization.md; result: main read whole 35-line file including reviewer-only 3-pass body to check Authorization source definition cited by coherence-review/SKILL.md and external-skill-creator/SKILL.md; bounding: supply approved snapshot scope and execution-card selectors plus approved follow-up scope without pulling reviewer passes into main"
+}

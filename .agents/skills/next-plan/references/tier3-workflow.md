@@ -20,10 +20,10 @@ identity, semantics, layout, guard scope, or named invariant.
 
 ## Plan review
 
-Main sends accepted findings to the preparation `planner`, citing them and the
-snapshot sections as the Plan-review write-in bullet of
-[`/prepare-change`](../../prepare-change/SKILL.md) `## Inputs` does. That
-worker performs every repository read and search
+Main sends accepted findings and affected snapshot sections to the preparation
+`planner` in a continuation capsule per
+[`subagent-handoff.md`](../../../references/subagent-handoff.md)
+`## Continuation capsule`. That worker performs every repository read and search
 `/external-grill-plan` requires and returns an immutable decision brief in the
 shape that skill's `## Handoff` defines; it never interviews, chooses, or
 delegates. Main routes external-claim requests to a `locator` through
