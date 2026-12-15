@@ -250,8 +250,9 @@ Release through WorktreeCli before invoking it (the `-LocalDataPacker` call in
 `.agents/skills/compile/scripts/Invoke-CompileBuild.ps1`). Materialization
 performs no exports and never creates, inspects, or materializes Attribution.
 In a validated linked worktree, dirty output uses copy-on-write
-materialization, staging primary files and atomically replacing only the
-affected recognized link.
+materialization, staging primary files, then removing only the affected
+recognized link and renaming the staging directory into its place, recreating
+the link if that fails.
 
 The data mode and the Local generation build are per game: a request that
 builds several games resolves each game's mode separately and runs a
