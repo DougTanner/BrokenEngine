@@ -73,7 +73,12 @@
 #     -Landing (the stage lands in this session; never the inventory's own -Landing mode), -HarnessChecks (latest
 #     card-emitting planner handoff reports Harness checks: yes: at least one active-stage /agent-harness check
 #     that /agent-harness ## Inputs takes — excluding edit-interleaved checks — remains in card Acceptance checks;
-#     or a -CloseRound rerun row added it for a harness-check remedy).
+#     or a -CloseRound rerun row added it for a non-edit-interleaved harness-check remedy), and
+#     -EditInterleavedChecks (latest card-emitting planner handoff reports non-none Edit-interleaved checks:
+#     active-stage acceptance checks with an edited-tree portion that interleave file edits with builds anywhere
+#     in the criterion per /compile ## Purpose and /agent-harness ## Inputs, including after a /prepare-change
+#     card update records an accepted edit-interleaved review remedy as an execution-card criterion per
+#     /compile ## Purpose).
 #     A default run writes no object or ref. With L open it prints L's rows; with a round owed on a session branch that
 #     lacks the primary tip, or whose private project clone lacks its upstream's advertised tip (read by git ls-remote), it
 #     prints only the sync row: an implementer runs Repair-SessionForkPoint.ps1 -Advance -Baseline <this -Baseline> and
@@ -104,8 +109,9 @@
 #   - <role> <skill>[ <mode>]: <scope>[; after <active rows it waits for>][; Head <sha>[, <Project> head <sha>...] | the
 #     close row's -Results fill rule]
 # Review rows carry the Head clause, and /adversarial-review waits for the round's other review rows; the round's close
-# row waits for every review row. A done loop prints the static-checks, /compile, /agent-harness, and
-# visual-verification pause rows and "Review rounds: done at round <n>" ("Review rounds: none owed" with no round).
+# row waits for every review row. A done loop prints the edit-interleaved checks, static-checks, /compile,
+# /agent-harness, and visual-verification pause rows and "Review rounds: done at round <n>" ("Review rounds: none
+# owed" with no round).
 # -CloseRound prints "round <n> closed: <next>", then rows giving each accepted finding one remedy and filing
 # round-proven follow-up Plans: the /external-diagnose-bug row naming every key not carried in the round whose result
 # there is Critical or High and its third or later in a row (a round with no result for the key neither adds nor breaks
@@ -139,6 +145,7 @@ param(
 	[Parameter(Mandatory, ParameterSetName = 'Rows')][Parameter(Mandatory, ParameterSetName = 'Start')][ValidateSet(1, 2, 3)][int] $Tier,
 	[Parameter(ParameterSetName = 'Rows')][Parameter(ParameterSetName = 'Start')][switch] $Landing,
 	[Parameter(ParameterSetName = 'Rows')][Parameter(ParameterSetName = 'Start')][switch] $HarnessChecks,
+	[Parameter(ParameterSetName = 'Rows')][Parameter(ParameterSetName = 'Start')][switch] $EditInterleavedChecks,
 	[Parameter(Mandatory, ParameterSetName = 'Start')][switch] $StartRound,
 	[Parameter(Mandatory, ParameterSetName = 'Close')][switch] $CloseRound,
 	[Parameter(Mandatory, ParameterSetName = 'Close')][string] $Head,
@@ -311,12 +318,13 @@ function Get-RoundLines([object] $Plan, [string] $Snapshot, [object[]] $PrivateP
 
 $staticChecksSkipSuffix = '; skipped when a passing Invoke-StaticChecks.ps1 -IncludeUntracked run at the current -Baseline and each private project baseline already covers the current working tree (no tracked or untracked file changed since, including in any private project clone)'
 
-# The rows of a finished loop: the final static checks, builds, harness checks, and visual-verification pause, and the done line.
+# The rows of a finished loop: the final edit-interleaved checks, static checks, builds, harness checks, and visual-verification pause, and the done line.
 function Get-DoneLines([object] $State) {
 	$lines = Format-Rows @(
-		@{ Step = $preReview; When = $true; Role = 'main'; Name = 'Invoke-StaticChecks.ps1'; Mode = ''; Scope = "-IncludeUntracked$staticChecksSkipSuffix"; After = @('/compile') }
-		@{ Step = $preReview; When = $true; Role = 'builder'; Name = '/compile'; Mode = ''; Scope = $compileScope; After = @() }
-		@{ Step = $acceptance; When = [bool] $HarnessChecks; Role = 'runner'; Name = '/agent-harness'; Mode = ''; Scope = $runnerScope; After = @('/compile') }
+		$editInterleavedRow
+		@{ Step = $preReview; When = $true; Role = 'main'; Name = 'Invoke-StaticChecks.ps1'; Mode = ''; Scope = "-IncludeUntracked$staticChecksSkipSuffix"; After = @('edit-interleaved checks', '/compile') }
+		@{ Step = $preReview; When = $true; Role = 'builder'; Name = '/compile'; Mode = ''; Scope = $compileScope; After = @('edit-interleaved checks') }
+		@{ Step = $acceptance; When = [bool] $HarnessChecks; Role = 'runner'; Name = '/agent-harness'; Mode = ''; Scope = $runnerScope; After = @('edit-interleaved checks', '/compile') }
 		@{ Step = $acceptance; When = $true; Role = 'main'; Name = 'visual-verification pause'; Mode = ''; Scope = 'pause before /finalize-changes preparation and follow .agents/references/visual-verification.md ## Verification loop steps 3-6 when the change has visual/rendering acceptance criteria per ## When to use; skipped otherwise or once signed off on the current edited tree'; After = @('Invoke-StaticChecks.ps1', '/compile', '/agent-harness') }
 	) $prepareDispatch
 	$lines.Add($(if ($null -ne $State.Last) { "Review rounds: done at round $($State.Last.Number)" } else { 'Review rounds: none owed' }))
@@ -528,8 +536,10 @@ try {
 			@{ Step = $review; When = $true; Role = 'implementer'; Name = '/create-follow-up-plans'; Mode = ''; Scope = $fileScope; After = @($diagnosisRow.Name, $wrapUpRow.Name) }
 			@{ Step = $review; When = $true; Role = 'main'; Name = 'Get-ChangeWorkflowSteps.ps1'; Mode = ''; After = @($diagnosisRow.Name, $wrapUpRow.Name, '/resolve-findings', '/create-follow-up-plans')
 				Scope = "rerun this script's default run with the current -Baseline, -Tier, and switches, adding -HarnessChecks when an accepted finding's " +
-					"remedy is a harness check; a finding whose remedy is a build, the static checks, or a harness check goes to that run's /compile, " +
-					'Invoke-StaticChecks.ps1, or /agent-harness row' }
+					"remedy is a non-edit-interleaved harness check, and, when an accepted finding's remedy is an edit-interleaved check, first recording " +
+					'it as an execution-card criterion via a /prepare-change card update (per /compile ## Purpose) and passing -EditInterleavedChecks; ' +
+					"a finding whose remedy is a build, the static checks, an edit-interleaved check, or a harness check goes to that run's /compile, " +
+					'Invoke-StaticChecks.ps1, edit-interleaved checks, or /agent-harness row' }
 		)))
 		Exit-Printed ([string[]] $lines.ToArray())
 	}
@@ -543,13 +553,22 @@ try {
 			'(.agents/skills/compile/references/runtime-data-mode.md ## Mode selection, never a stale pre-edit build), ' +
 			'dispatching a build when none exists even when no handoff names one'
 	}
-	$runnerScope = 'every non-deferred /agent-harness check on the execution card on the edited tree, cited in the card form ' +
-		"/agent-harness ## Inputs defines with no step sequence of the brief's own, main reading no card check: a check marked before " +
-		'the first edit runs only its edited-tree part, taking its unedited-tree result from the brief, where main supplies the ' +
-		'pre-edit observed value or a readable evidence path and selector, keyed by its Pre-edit checks criterion ID, and one ' +
-		'observing only the unedited tree (a pre-change red run or baseline run) does not run again; ' +
-		'plus each harness check an accepted review finding names as its remedy that the card lacks, on the ' +
-		'edited tree, briefed as the numbered step sequence /agent-harness ## Inputs defines, written from that finding'
+	$editInterleavedScope = "each active-stage check named in the latest card-emitting planner handoff's Edit-interleaved checks on the " +
+		'edited tree (execution-card criteria only per /compile ## Purpose), cited by <snapshot path> ## Execution card and criterion ID with ' +
+		'main reading no card check (a check marked before the first edit runs only its edited-tree part, taking its unedited-tree result from ' +
+		'the brief keyed by its Pre-edit checks criterion ID); brief supplies /compile ## Inputs for inline builds, and implementer runs those ' +
+		'builds (/compile ## Purpose and ## Handoff run-as-evidence) and any /agent-harness steps inline per /agent-harness ## Handoff ' +
+		'run-as-evidence, restores temporary edits before returning, and reports Build required for any target whose build or pack output a ' +
+		'temporary edit left stale'
+	$editInterleavedRow = @{ Step = $preReview; When = [bool] $EditInterleavedChecks; Role = 'implementer'; Name = 'edit-interleaved checks'; Mode = ''; Scope = $editInterleavedScope; After = @('/update-affected-code', '/update-vcxproj', '/code-style-review') }
+	$runnerScope = 'every non-deferred /agent-harness check on the execution card that /agent-harness ## Inputs takes ' +
+		'(excluding edit-interleaved checks, which route to implementer via -EditInterleavedChecks per /compile ## Purpose) on the ' +
+		"edited tree, cited in the card form /agent-harness ## Inputs defines with no step sequence of the brief's own, main reading " +
+		'no card check: a check marked before the first edit runs only its edited-tree part, taking its unedited-tree result from ' +
+		'the brief, where main supplies the pre-edit observed value or a readable evidence path and selector, keyed by its ' +
+		'Pre-edit checks criterion ID, and one observing only the unedited tree (a pre-change red run or baseline run) does not run ' +
+		'again; plus each non-edit-interleaved harness check an accepted review finding names as its remedy that the card lacks, on ' +
+		'the edited tree, briefed as the numbered step sequence /agent-harness ## Inputs defines, written from that finding'
 	if ($Landing) { $runnerScope += '; before /finalize-changes' }
 
 	if ($StartRound) {
@@ -622,26 +641,28 @@ try {
 	}
 	$waitsForWorktreeCliBuild = Test-WorktreeCliStaticCheckWait $sessionEntries
 	$staticChecksScope = if ($waitsForWorktreeCliBuild) { "-IncludeUntracked; wait only for the WorktreeCli candidate /compile (other target builds run in parallel)$staticChecksSkipSuffix" } else { "-IncludeUntracked$staticChecksSkipSuffix" }
-	$staticChecksAfter = if ($waitsForWorktreeCliBuild) { @('/update-affected-code', '/code-style-review', '/update-vcxproj', '/compile') } else { @('/update-affected-code', '/code-style-review', '/update-vcxproj') }
+	$staticChecksAfter = if ($waitsForWorktreeCliBuild) { @('/update-affected-code', '/code-style-review', '/update-vcxproj', 'edit-interleaved checks', '/compile') } else { @('/update-affected-code', '/code-style-review', '/update-vcxproj', 'edit-interleaved checks') }
 
 	# The prepare rows in strict topological order (every declared edge points from an earlier row to a later row).
 	$table = @(
 		@{ Step = $implement; When = $t.updateAffectedCode -and $afterDone; Role = 'implementer'; Name = '/update-affected-code'; Mode = ''; Scope = "the slices' changed C++ and GLSL"; After = @() }
 		@{ Step = $preReview; When = $t.updateVcxproj; Role = 'mechanic'; Name = '/update-vcxproj'; Mode = ''; Scope = $vcxprojScope; After = @('/update-affected-code') }
 		@{ Step = $preReview; When = $t.codeStyleReview; Role = 'mechanic'; Name = '/code-style-review'; Mode = ''; Scope = 'changed C++'; After = @('/update-affected-code', '/update-vcxproj') }
-		@{ Step = $preReview; When = $true; Role = 'builder'; Name = '/compile'; Mode = ''; Scope = $compileScope; After = @('/update-affected-code', '/code-style-review', '/update-vcxproj') }
+		$editInterleavedRow
+		@{ Step = $preReview; When = $true; Role = 'builder'; Name = '/compile'; Mode = ''; Scope = $compileScope; After = @('/update-affected-code', '/code-style-review', '/update-vcxproj', 'edit-interleaved checks') }
 		@{ Step = $preReview; When = $true; Role = 'main'; Name = 'Invoke-StaticChecks.ps1'; Mode = ''; Scope = $staticChecksScope; After = $staticChecksAfter }
 		@{ Step = $review; When = $t.overEngineeringReview; Role = 'fresh reviewer'; Name = '/over-engineering-review finder'; Mode = ''; Scope = 'changed cpp-class files'; After = @('/compile') }
 		@{ Step = $review; When = $t.overEngineeringReview; Role = 'fresh implementer'; Name = '/over-engineering-review validator'; Mode = ''
 			Scope = "the finder's removal candidates; skipped when it returns none"; After = @('Invoke-StaticChecks.ps1', '/over-engineering-review finder') }
 		@{ Step = $cleanup; When = $plan.Phase -ceq 'words' -and $plan.DW.triggers.updateClaudeDocs; Role = 'implementer'; Name = '/update-claude-docs'; Mode = ''; Scope = 'changed C++ and GLSL'; After = @('review') }
-		@{ Step = $acceptance; When = [bool] $HarnessChecks; Role = 'runner'; Name = '/agent-harness'; Mode = ''; Scope = $runnerScope; After = @('/compile') }
+		@{ Step = $acceptance; When = [bool] $HarnessChecks; Role = 'runner'; Name = '/agent-harness'; Mode = ''; Scope = $runnerScope; After = @('edit-interleaved checks', '/compile') }
 	)
 	$runsAcceptance = $plan.Phase -ceq 'acceptance' -or $plan.Carried -ccontains '/verify-acceptance'
 	$waitKeys = @($table | Where-Object { $_.When -and ($_.Name -cne '/agent-harness' -or $runsAcceptance) } | ForEach-Object { $_.Name })
 	$command = "pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-ChangeWorkflowSteps.ps1 -RepositoryRoot . -Baseline $Baseline -Tier $Tier"
 	if ($Landing) { $command += ' -Landing' }
 	if ($HarnessChecks) { $command += ' -HarnessChecks' }
+	if ($EditInterleavedChecks) { $command += ' -EditInterleavedChecks' }
 	$table += @{ Step = $review; When = $true; Role = 'main'; Name = '-StartRound'; Mode = ''; Scope = "$command -StartRound"; After = [string[]] $waitKeys; Final = $true }
 	Exit-Printed ([string[]] (Format-Rows $table $prepareDispatch).ToArray())
 }

@@ -350,8 +350,9 @@ remaining Step 3 results, then run slices in parallel.
 
 When the slices return, main runs
 `pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-ChangeWorkflowSteps.ps1 -RepositoryRoot '<worktree root>' -Baseline <baseline SHA> -Tier <tier>`,
-adding `-Landing` when the stage lands in this session and `-HarnessChecks`
-when the latest card-emitting `planner` handoff reports `Harness checks: yes`.
+adding `-Landing` when the stage lands in this session, `-HarnessChecks` when
+the latest card-emitting `planner` handoff reports `Harness checks: yes`, and
+`-EditInterleavedChecks` when it reports non-`none` `Edit-interleaved checks`.
 Main dispatches rows as the line printed before them states. A zero-dispatch
 row satisfies non-harness dependents immediately, never a script-emitted
 `runner /agent-harness`, which requires the emitted `/compile` row's
@@ -376,8 +377,9 @@ Each `Build required` handoff compiles as it arrives, waiting only for its
 row's `after` clause.
 
 Full landing-gate builds and acceptance sign-off remain acceptance-table work
-(the step script schedules post-edit `/agent-harness`; visual and rendering
-features use `.agents/references/visual-verification.md` instead).
+(the step script schedules post-edit `/agent-harness` and edit-interleaved
+checks; visual and rendering features use
+`.agents/references/visual-verification.md` instead).
 
 A path nothing reaches today (a rejection, ASSERT, or recovery path no existing
 harness command or ordinary save file triggers) is verified by code reading,

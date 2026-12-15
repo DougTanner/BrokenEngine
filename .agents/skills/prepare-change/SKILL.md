@@ -42,8 +42,9 @@ Supply [`subagent-reporting.md`](../../references/subagent-reporting.md)
   `Candidate zero` in any preparation dispatched after `/plan-alternatives` has
   run; instead, a classify-only dispatch with no plan or card names
   `Classification` alone, and a card update (Plan-review write-in or approval
-  update) names `Pre-edit checks`, `Harness checks`, and `Approval summary`,
-  plus, for a claimed Plan, `Slices`, whether or not the brief sets `mode:`.
+  update) names `Pre-edit checks`, `Harness checks`, `Edit-interleaved checks`,
+  and `Approval summary`, plus, for a claimed Plan, `Slices`, whether or not
+  the brief sets `mode:`.
 
 Ordinary preparation (omitted `mode:`) adds:
 
@@ -102,6 +103,7 @@ Classification: Tier 1 | Tier 2 | Tier 3 — trigger, with repository-path:line 
 Candidate zero: <`Mechanism` through `Pays off when` rows per `.agents/skills/plan-alternatives/SKILL.md` `## Handoff`; `Mechanism` obeys the `/plan-alternatives` brief exclusions in the Prepare and explore alternatives step of `.agents/references/change-workflow.md` and names neither the plan file nor its `Temp/` snapshot; `none` at Tier 1 or when no plan was prepared>
 Pre-edit checks: <criterion-id> — <executor> — <build and Local form, or none> — <plan-review | defer-implement (<reason>)> [— changed] | none
 Harness checks: no | yes — <required /compile targets, configurations, and game project when relevant>
+Edit-interleaved checks: <comma-separated criterion IDs> | none
 Approval summary: <`unchanged` from a card update that changed neither section; otherwise two single-line rows (`What does this plan do: <text>` and `Why this is good for the codebase: <text>`); `none` when no plan was prepared>
 ```
 
@@ -115,9 +117,16 @@ observation, or `Local` form changed. If those rows would overflow
 `Evidence` (never pointing main to `## Execution card`). `Harness checks` is
 `yes` with the `/compile` targets, configurations, and game project needed by
 the card's active-stage [/agent-harness](../agent-harness/SKILL.md) checks
-(`## Inputs`) when at least one such check remains in card `Acceptance checks`,
-else `no`. `Approval summary`'s two rows carry the current card's
-`### What does this plan do?` and `### Why this is good for the codebase` text.
+(`## Inputs`, excluding unedited-tree-only checks) when at least one remains in
+card `Acceptance checks`, else `no`. `Edit-interleaved checks` applies that
+same whole-criterion classification (`/agent-harness` `## Inputs` and
+[`/compile`](../compile/SKILL.md) `## Purpose`): comma-separated criterion IDs
+of active-stage card `Acceptance checks` (excluding deferred-stage and
+unedited-tree-only checks) that interleave file edits with builds anywhere —
+including only during a pre-edit phase when an edited-tree portion remains — or
+`none` (also `none` with no plan). `Approval summary`'s two rows carry the
+current card's `### What does this plan do?` and
+`### Why this is good for the codebase` text.
 
 ### Ordinary preparation (omitted `mode:`)
 
