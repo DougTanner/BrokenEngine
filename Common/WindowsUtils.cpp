@@ -126,7 +126,7 @@ std::tuple<std::string, std::string> FileTimeString(const std::filesystem::file_
 	return std::make_tuple(std::string(pcDate), std::string(pcTime));
 }
 
-std::optional<ExecutableResult> RunExecutable(const std::filesystem::path& rExecutableFile, std::wstring& rCommandLine)
+std::optional<ExecutableResult> RunExecutable(const std::filesystem::path& rExecutableFile, std::wstring& rCommandLine, const std::filesystem::path& rWorkingDirectory)
 {
 	SECURITY_ATTRIBUTES securityAttributes
 	{
@@ -166,7 +166,7 @@ std::optional<ExecutableResult> RunExecutable(const std::filesystem::path& rExec
 
 	// STARTUPINFOEX + PROC_THREAD_ATTRIBUTE_HANDLE_LIST whitelists exactly the two pipe ends the child needs.
 	// Without this, the child inherits every HANDLE_FLAG_INHERIT=1 handle in the parent (log files, random
-	// framework handles, etc.) — harmless for native C children like glslc, but .NET children like Gaea.Swarm
+	// framework handles, etc.) — harmless for native C children like glslangValidator, but .NET children like Gaea.Swarm
 	// inspect inherited stdio handles during runtime startup and FailFast when they find unexpected extras.
 	SIZE_T uiAttributeListSize = 0;
 	InitializeProcThreadAttributeList(nullptr, 1, 0, &uiAttributeListSize);
@@ -197,7 +197,7 @@ std::optional<ExecutableResult> RunExecutable(const std::filesystem::path& rExec
 	extendedStartupInfo.lpAttributeList = pAttributeList;
 
 	PROCESS_INFORMATION processInformation {};
-	if (CreateProcessW(rExecutableFile.native().c_str(), rCommandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr, &extendedStartupInfo.StartupInfo, &processInformation) == FALSE)
+	if (CreateProcessW(rExecutableFile.native().c_str(), rCommandLine.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, rWorkingDirectory.empty() ? nullptr : rWorkingDirectory.native().c_str(), &extendedStartupInfo.StartupInfo, &processInformation) == FALSE)
 	{
 		return std::nullopt;
 	}

@@ -378,8 +378,7 @@ output key fails the conflicting inputs and preserves the existing output.
 
 Every shader `#include` must target a `.h` file under one of the two input
 roots' `Shaders` directories. This contract and `/glsl-review` own that rule;
-DataPacker performs no export-time `#include` scan and writes no `glslc -MD` or
-`.deps.meta` sidecar.
+DataPacker writes no dependency sidecar.
 
 `ExportShader::GetInputFingerprint` hashes the source shader's input-root index
 and source hash together with each regular `.h` file's input-root index, UTF-8
@@ -393,6 +392,9 @@ matching cached chunks when returning to an earlier state (pack republication
 follows `DataPacker/Source/AGENTS.md` `## Design Patterns`). Vulkan SDK
 header-version changes still invalidate shader chunks
 (`ExportShader::kiVersion`).
+
+`glslangValidator` and `spirv-opt` invocations must not narrow Unicode paths
+through the ANSI code page (`ExportShader::PreprocessShader` holds the reason).
 
 ## Audio Policy
 

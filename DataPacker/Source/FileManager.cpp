@@ -16,7 +16,13 @@ struct SymbolicLinkReparseDataBuffer
 	WCHAR pcPathBuffer[1];
 };
 
-static std::filesystem::path PathFromUtf8(std::string_view utf8Value)
+std::string PathToUtf8(const std::filesystem::path& rPath)
+{
+	std::u8string value = rPath.generic_u8string();
+	return std::string(value.begin(), value.end());
+}
+
+std::filesystem::path PathFromUtf8(std::string_view utf8Value)
 {
 	std::u8string value(utf8Value.begin(), utf8Value.end());
 	return std::filesystem::path(value);

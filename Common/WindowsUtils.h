@@ -28,7 +28,7 @@ struct ExecutableResult
 
 // CreateProcessW writes into rCommandLine, so it cannot be const. The result is empty when the child
 // process could not be started.
-std::optional<ExecutableResult> RunExecutable(const std::filesystem::path& rExecutableFile, std::wstring& rCommandLine);
+std::optional<ExecutableResult> RunExecutable(const std::filesystem::path& rExecutableFile, std::wstring& rCommandLine, const std::filesystem::path& rWorkingDirectory = {});
 
 // Gaea.Swarm.exe requires real console handles, so the child runs synchronously with
 // CREATE_NEW_CONSOLE; output is not captured and `output` remains empty. CreateProcessW mutates

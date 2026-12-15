@@ -26,7 +26,7 @@ protected:
 
 private:
 
-	std::filesystem::path RunVulkanTool(const std::filesystem::path& rExecutable, std::wstring& rParameters, const std::filesystem::path& rOutputFile, bool bThrowOnAnyOutput);
+	std::filesystem::path RunVulkanTool(const std::filesystem::path& rExecutable, std::wstring& rParameters, const std::filesystem::path& rOutputFile);
 
 	std::filesystem::path PreprocessShader();
 	std::filesystem::path CompileShader(const std::filesystem::path& rPreProcessedFile);

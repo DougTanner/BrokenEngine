@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Main reads delegated worker reference before sync dispatch",
+  "date": "2026-12-15",
+  "sessionBranch": "agy/23856179-283d-46db-bbba-2715c5cb510e",
+  "evidence": "read_file .agents/references/session-fork-point-repair.md; main read repair reference instead of letting the repair implementer consume it and return baseline and conflict disposition."
+}

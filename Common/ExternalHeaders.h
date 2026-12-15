@@ -218,6 +218,7 @@ inline constexpr bool XmIsInf(float fValue)
 		#include <vma/vk_mem_alloc.h>
 	#elif defined(BT_DATA_PACKER)
 		#include <vulkan/vulkan_core.h>
+		#include <shaderc/shaderc.h>
 	#endif
 	#include <vulkan/vk_enum_string_helper.h> // Generated enum-to-string helpers, ships with the LunarG SDK
 #endif

@@ -72,5 +72,7 @@ private:
 };
 
 void WriteEntireFile(const std::filesystem::path& rPath, std::string_view contents);
+std::string PathToUtf8(const std::filesystem::path& rPath);
+std::filesystem::path PathFromUtf8(std::string_view utf8Value);
 
 inline FileManager* gpFileManager = nullptr;

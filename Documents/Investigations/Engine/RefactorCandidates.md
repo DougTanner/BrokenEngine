@@ -19,6 +19,9 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-15 agy/23856179-283d-46db-bbba-2715c5cb510e — Size observation
+  DataPacker/Source/ExportJobs/ExportShader.cpp:26–298 — The shaderc loader and
+  include callbacks form a cohesive extraction candidate for separate follow-up.
 - 2026-12-11 claude/5349d1f1-947a-4c77-9800-7ea741dc7c42 —
   DataPacker/Source/ExportJobs/ExportShader.cpp:680 — have
   UpdateCacheMetadata write each dependency path's UTF-16 bytes

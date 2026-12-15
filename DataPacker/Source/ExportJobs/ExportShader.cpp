@@ -23,6 +23,280 @@ static const std::filesystem::path& GetVulkanSdkBinariesDirectory()
 	return sPath;
 }
 
+template <typename T>
+static T ResolveShadercSymbol(HMODULE hmodule, const std::filesystem::path& rLibraryPath, const char* pcSymbolName)
+{
+	FARPROC pProcedure = GetProcAddress(hmodule, pcSymbolName);
+	if (pProcedure == nullptr)
+	{
+		throw std::runtime_error(std::format("Failed to resolve {} from \"{}\": {}", pcSymbolName, rLibraryPath, common::LastErrorString()));
+	}
+	return reinterpret_cast<T>(pProcedure);
+}
+
+struct ShadercApi
+{
+	HMODULE hmodule = nullptr;
+	shaderc_compiler_t pCompiler = nullptr;
+
+	decltype(&shaderc_compiler_initialize) pCompilerInitialize = nullptr;
+	decltype(&shaderc_compiler_release) pCompilerRelease = nullptr;
+	decltype(&shaderc_compile_options_initialize) pCompileOptionsInitialize = nullptr;
+	decltype(&shaderc_compile_options_release) pCompileOptionsRelease = nullptr;
+	decltype(&shaderc_compile_options_set_optimization_level) pCompileOptionsSetOptimizationLevel = nullptr;
+	decltype(&shaderc_compile_options_set_warnings_as_errors) pCompileOptionsSetWarningsAsErrors = nullptr;
+	decltype(&shaderc_compile_options_set_include_callbacks) pCompileOptionsSetIncludeCallbacks = nullptr;
+	decltype(&shaderc_compile_into_preprocessed_text) pCompileIntoPreprocessedText = nullptr;
+	decltype(&shaderc_result_release) pResultRelease = nullptr;
+	decltype(&shaderc_result_get_compilation_status) pResultGetCompilationStatus = nullptr;
+	decltype(&shaderc_result_get_bytes) pResultGetBytes = nullptr;
+	decltype(&shaderc_result_get_length) pResultGetLength = nullptr;
+	decltype(&shaderc_result_get_error_message) pResultGetErrorMessage = nullptr;
+	decltype(&shaderc_result_get_num_errors) pResultGetErrorCount = nullptr;
+	decltype(&shaderc_result_get_num_warnings) pResultGetWarningCount = nullptr;
+
+	ShadercApi()
+	{
+		std::filesystem::path libraryPath = GetVulkanSdkBinariesDirectory() / "shaderc_shared.dll";
+		hmodule = LoadLibraryW(libraryPath.native().c_str());
+		if (hmodule == nullptr)
+		{
+			throw std::runtime_error(std::format("Failed to load \"{}\": {}", libraryPath, common::LastErrorString()));
+		}
+
+		try
+		{
+			pCompilerInitialize = ResolveShadercSymbol<decltype(&shaderc_compiler_initialize)>(hmodule, libraryPath, "shaderc_compiler_initialize");
+			pCompilerRelease = ResolveShadercSymbol<decltype(&shaderc_compiler_release)>(hmodule, libraryPath, "shaderc_compiler_release");
+			pCompileOptionsInitialize = ResolveShadercSymbol<decltype(&shaderc_compile_options_initialize)>(hmodule, libraryPath, "shaderc_compile_options_initialize");
+			pCompileOptionsRelease = ResolveShadercSymbol<decltype(&shaderc_compile_options_release)>(hmodule, libraryPath, "shaderc_compile_options_release");
+			pCompileOptionsSetOptimizationLevel = ResolveShadercSymbol<decltype(&shaderc_compile_options_set_optimization_level)>(hmodule, libraryPath, "shaderc_compile_options_set_optimization_level");
+			pCompileOptionsSetWarningsAsErrors = ResolveShadercSymbol<decltype(&shaderc_compile_options_set_warnings_as_errors)>(hmodule, libraryPath, "shaderc_compile_options_set_warnings_as_errors");
+			pCompileOptionsSetIncludeCallbacks = ResolveShadercSymbol<decltype(&shaderc_compile_options_set_include_callbacks)>(hmodule, libraryPath, "shaderc_compile_options_set_include_callbacks");
+			pCompileIntoPreprocessedText = ResolveShadercSymbol<decltype(&shaderc_compile_into_preprocessed_text)>(hmodule, libraryPath, "shaderc_compile_into_preprocessed_text");
+			pResultRelease = ResolveShadercSymbol<decltype(&shaderc_result_release)>(hmodule, libraryPath, "shaderc_result_release");
+			pResultGetCompilationStatus = ResolveShadercSymbol<decltype(&shaderc_result_get_compilation_status)>(hmodule, libraryPath, "shaderc_result_get_compilation_status");
+			pResultGetBytes = ResolveShadercSymbol<decltype(&shaderc_result_get_bytes)>(hmodule, libraryPath, "shaderc_result_get_bytes");
+			pResultGetLength = ResolveShadercSymbol<decltype(&shaderc_result_get_length)>(hmodule, libraryPath, "shaderc_result_get_length");
+			pResultGetErrorMessage = ResolveShadercSymbol<decltype(&shaderc_result_get_error_message)>(hmodule, libraryPath, "shaderc_result_get_error_message");
+			pResultGetErrorCount = ResolveShadercSymbol<decltype(&shaderc_result_get_num_errors)>(hmodule, libraryPath, "shaderc_result_get_num_errors");
+			pResultGetWarningCount = ResolveShadercSymbol<decltype(&shaderc_result_get_num_warnings)>(hmodule, libraryPath, "shaderc_result_get_num_warnings");
+
+			pCompiler = pCompilerInitialize();
+			if (pCompiler == nullptr)
+			{
+				throw std::runtime_error(std::format("shaderc_compiler_initialize failed for \"{}\"", libraryPath));
+			}
+		}
+		catch (...)
+		{
+			FreeLibrary(hmodule);
+			hmodule = nullptr;
+			throw;
+		}
+	}
+
+	~ShadercApi()
+	{
+		// Release the compiler while shaderc_shared.dll is still loaded.
+		pCompilerRelease(pCompiler);
+		FreeLibrary(hmodule);
+	}
+
+	ShadercApi(const ShadercApi&) = delete;
+	ShadercApi& operator=(const ShadercApi&) = delete;
+};
+
+static const ShadercApi& GetShadercApi()
+{
+	static const ShadercApi sShadercApi;
+	return sShadercApi;
+}
+
+struct ShaderIncludeContext
+{
+	std::array<std::filesystem::path, 2> searchDirectories;
+	// glslang retries includeLocal errors via includeSystem; keep terminal include failures sticky without allocating.
+	bool bFatalError = false;
+	std::string fatalError;
+};
+
+struct ShaderIncludeRecord
+{
+	shaderc_include_result result {};
+	std::string sourceName;
+	std::string content;
+};
+
+// Fallback returned by ResolveShaderInclude on allocation failure; libshaderc requires a non-null include result.
+constexpr std::string_view kAllocationFailureMessage = "Out of memory allocating shader include result";
+static shaderc_include_result sAllocationFailureIncludeResult
+{
+	.source_name = "",
+	.source_name_length = 0,
+	.content = kAllocationFailureMessage.data(),
+	.content_length = kAllocationFailureMessage.size(),
+	.user_data = nullptr,
+};
+
+static shaderc_include_result* MakeShaderIncludeError(ShaderIncludeContext& rContext, std::string_view message) noexcept
+{
+	try
+	{
+		std::unique_ptr<ShaderIncludeRecord> pRecord = std::make_unique<ShaderIncludeRecord>();
+		pRecord->content.assign(message);
+		pRecord->result = shaderc_include_result
+		{
+			.source_name = "",
+			.source_name_length = 0,
+			.content = pRecord->content.c_str(),
+			.content_length = pRecord->content.size(),
+			.user_data = pRecord.get(),
+		};
+		return &pRecord.release()->result;
+	}
+	catch (...)
+	{
+		rContext.bFatalError = true;
+		return &sAllocationFailureIncludeResult;
+	}
+}
+
+constexpr std::string_view kFallbackFatalIncludeError = "Fatal error resolving shader #include";
+
+static shaderc_include_result* RecordFatalShaderIncludeError(ShaderIncludeContext& rContext, std::string_view message) noexcept
+{
+	rContext.bFatalError = true;
+	try
+	{
+		rContext.fatalError.assign(message);
+	}
+	catch (...)
+	{
+	}
+	return MakeShaderIncludeError(rContext, message);
+}
+
+static bool IsPathInInputRoot(const std::filesystem::path& rCanonicalPath)
+{
+	return std::ranges::any_of(gpFileManager->mpInputDirectories, [&rCanonicalPath](const std::filesystem::path& rInputRoot)
+	{
+		std::filesystem::path relativePath = rCanonicalPath.lexically_relative(rInputRoot);
+		return !relativePath.empty() && *relativePath.begin() != "..";
+	});
+}
+
+extern "C"
+{
+
+// Traps all exceptions so none cross the shaderc_shared.dll C boundary.
+static shaderc_include_result* ResolveShaderInclude(void* pUserData, const char* pcRequestedSource, int iType, const char* pcRequestingSource, [[maybe_unused]] size_t uiIncludeDepth) noexcept
+{
+	ShaderIncludeContext* pContext = static_cast<ShaderIncludeContext*>(pUserData);
+	if (pContext->bFatalError)
+	{
+		return MakeShaderIncludeError(*pContext, pContext->fatalError.empty() ? kFallbackFatalIncludeError : std::string_view(pContext->fatalError));
+	}
+
+	try
+	{
+		if (pcRequestedSource == nullptr || pcRequestedSource[0] == '\0')
+		{
+			return MakeShaderIncludeError(*pContext, "Shader #include path is empty");
+		}
+		std::filesystem::path requestedPath = PathFromUtf8(pcRequestedSource);
+
+		std::filesystem::path resolvedPath;
+		auto TryCandidate = [&resolvedPath](const std::filesystem::path& rCandidate) -> bool
+		{
+			std::error_code error;
+			if (std::filesystem::is_regular_file(rCandidate, error) && !error)
+			{
+				resolvedPath = rCandidate;
+				return true;
+			}
+			return false;
+		};
+
+		bool bFound = false;
+		if (requestedPath.is_absolute())
+		{
+			bFound = TryCandidate(requestedPath);
+		}
+		else
+		{
+			if (iType == shaderc_include_type_relative)
+			{
+				if (pcRequestingSource == nullptr || pcRequestingSource[0] == '\0')
+				{
+					return MakeShaderIncludeError(*pContext, std::format("Missing requesting source for relative shader #include \"{}\"", pcRequestedSource));
+				}
+				std::filesystem::path requestingPath = PathFromUtf8(pcRequestingSource);
+				bFound = TryCandidate(requestingPath.parent_path() / requestedPath);
+			}
+
+			if (!bFound)
+			{
+				for (const std::filesystem::path& rSearchDirectory : pContext->searchDirectories)
+				{
+					if (TryCandidate(rSearchDirectory / requestedPath))
+					{
+						bFound = true;
+						break;
+					}
+				}
+			}
+		}
+
+		if (!bFound)
+		{
+			return MakeShaderIncludeError(*pContext, std::format("Shader #include file not found: \"{}\"", pcRequestedSource));
+		}
+
+		std::filesystem::path canonicalPath = std::filesystem::canonical(resolvedPath);
+		if (!IsPathInInputRoot(canonicalPath))
+		{
+			return RecordFatalShaderIncludeError(*pContext, std::format("Shader #include \"{}\" is outside DataPacker input roots", PathToUtf8(canonicalPath)));
+		}
+
+		std::vector<std::byte> fileBytes = common::ReadEntireFile(canonicalPath);
+		std::unique_ptr<ShaderIncludeRecord> pRecord = std::make_unique<ShaderIncludeRecord>();
+		pRecord->sourceName = PathToUtf8(canonicalPath);
+		if (!fileBytes.empty())
+		{
+			pRecord->content.assign(reinterpret_cast<const char*>(fileBytes.data()), static_cast<size_t>(std::ssize(fileBytes)));
+		}
+		pRecord->result = shaderc_include_result
+		{
+			.source_name = pRecord->sourceName.c_str(),
+			.source_name_length = pRecord->sourceName.size(),
+			.content = pRecord->content.c_str(),
+			.content_length = pRecord->content.size(),
+			.user_data = pRecord.get(),
+		};
+		return &pRecord.release()->result;
+	}
+	catch (const std::exception& rException)
+	{
+		return RecordFatalShaderIncludeError(*pContext, rException.what());
+	}
+	catch (...)
+	{
+		return RecordFatalShaderIncludeError(*pContext, "Unknown error resolving shader #include");
+	}
+}
+
+static void ReleaseShaderInclude([[maybe_unused]] void* pUserData, shaderc_include_result* pResult) noexcept
+{
+	if (pResult == nullptr || pResult->user_data == nullptr)
+	{
+		return;
+	}
+	delete static_cast<ShaderIncludeRecord*>(pResult->user_data);
+}
+
+}
+
 std::optional<common::ChunkFlags_t> ExportShader::Handles(const std::filesystem::directory_entry& rDirectoryEntry)
 {
 	std::filesystem::path extension = rDirectoryEntry.path().extension();
@@ -85,17 +359,20 @@ static void CollectBindings(const spirv_cross::SmallVector<spirv_cross::Resource
 
 void ExportShader::Export()
 {
+	mIntermediateFiles.reserve(3);
 	std::filesystem::path preProcessedFile = PreprocessShader();
 	std::filesystem::path spirvFile = CompileShader(preProcessedFile);
 	spirvFile = OptimizeShader(spirvFile);
 	ReflectAndWriteShader(spirvFile);
 }
 
-std::filesystem::path ExportShader::RunVulkanTool(const std::filesystem::path& rExecutable, std::wstring& rParameters, const std::filesystem::path& rOutputFile, bool bThrowOnAnyOutput)
+std::filesystem::path ExportShader::RunVulkanTool(const std::filesystem::path& rExecutable, std::wstring& rParameters, const std::filesystem::path& rOutputFile)
 {
 	LOG(kDefault, kVerbose, "{}: {}{}", common::gpThreadLocal->mOptionalThreadId.value_or(0), rExecutable, rParameters);
 
-	std::optional<common::ExecutableResult> optionalResult = common::RunExecutable(rExecutable, rParameters);
+	// Register before launching so CleanupOnFailure removes partial output if the child fails.
+	mIntermediateFiles.push_back(rOutputFile);
+	std::optional<common::ExecutableResult> optionalResult = common::RunExecutable(rExecutable, rParameters, rOutputFile.parent_path());
 
 	std::string toolName = rExecutable.filename().string();
 	if (!optionalResult)
@@ -103,18 +380,9 @@ std::filesystem::path ExportShader::RunVulkanTool(const std::filesystem::path& r
 		throw std::runtime_error(std::format("{} could not be started", toolName));
 	}
 
-	// glslc fails silently on compile errors (empty stdout + success exit code), so the preprocess caller treats any
-	// stdout as fatal; glslangValidator / spirv-opt key on the exit code and only warn on non-empty stdout.
-	if (bThrowOnAnyOutput)
+	if (optionalResult->iExitCode != 0)
 	{
-		if (!optionalResult->output.empty())
-		{
-			throw std::runtime_error(std::format("{} error: {}", toolName, optionalResult->output));
-		}
-	}
-	else if (optionalResult->iExitCode != 0)
-	{
-		throw std::runtime_error(std::format("{} error: {}", toolName, optionalResult->output));
+		throw std::runtime_error(std::format("{} error: {}", toolName, common::ToString(common::Utf8ToWide(optionalResult->output))));
 	}
 
 	if (!std::filesystem::exists(rOutputFile))
@@ -122,45 +390,109 @@ std::filesystem::path ExportShader::RunVulkanTool(const std::filesystem::path& r
 		throw std::runtime_error(std::format("{} did not produce \"{}\"", toolName, rOutputFile));
 	}
 
-	if (!bThrowOnAnyOutput && !optionalResult->output.empty())
+	if (!optionalResult->output.empty())
 	{
 		LOG(kDefault, kWarning, "{} output: {}", toolName, common::ToString(common::Utf8ToWide(optionalResult->output)));
 	}
-
-	mIntermediateFiles.push_back(rOutputFile);
 
 	return rOutputFile;
 }
 
 std::filesystem::path ExportShader::PreprocessShader()
 {
-	// glslc preprocesses shaders with #include support; glslangValidator compiles them because glslc can
-	// return success with compile errors.
-	std::filesystem::path glslcExecutable(GetVulkanSdkBinariesDirectory());
-	glslcExecutable.append("glslc.exe");
+	std::vector<std::byte> sourceBytes = common::ReadEntireFile(mInputPath);
+	std::filesystem::path canonicalInputPath = std::filesystem::canonical(mInputPath);
 
-	std::filesystem::path preProcessedFile(gpFileManager->mCacheDirectory);
-	preProcessedFile /= mRelativeDirectory;
-	preProcessedFile /= mInputPath.filename();
-	std::filesystem::remove(preProcessedFile);
+	ShaderIncludeContext includerContext
+	{
+		.searchDirectories = std::array<std::filesystem::path, 2> {gpFileManager->mpInputDirectories[0] / "Shaders", gpFileManager->mpInputDirectories[1] / "Shaders"},
+		.bFatalError = false,
+		.fatalError = {},
+	};
 
-	std::wstring commandLineParameters(L"");
-	commandLineParameters += L" -O";      // Enable optimization
-	commandLineParameters += L" -E";      // Pre-process only
-	commandLineParameters += L" -Werror"; // Treat warnings as errors
-	commandLineParameters += L" -I \"" + gpFileManager->mpInputDirectories[0].native() + L"/Shaders\"";
-	commandLineParameters += L" -I \"" + gpFileManager->mpInputDirectories[1].native() + L"/Shaders\"";
-	commandLineParameters += L" -o \"" + preProcessedFile.native() + L"\"";
-	commandLineParameters += L" \"" + mInputPath.native() + L"\"";
+	shaderc_shader_kind eShaderKind = shaderc_glsl_vertex_shader;
+	if (mChunkFlags & common::ChunkFlags::kCompute)
+	{
+		eShaderKind = shaderc_glsl_compute_shader;
+	}
+	else if (mChunkFlags & common::ChunkFlags::kFragment)
+	{
+		eShaderKind = shaderc_glsl_fragment_shader;
+	}
+	else if (mChunkFlags & common::ChunkFlags::kVertex)
+	{
+		eShaderKind = shaderc_glsl_vertex_shader;
+	}
+	else
+	{
+		ASSERT(false);
+		std::unreachable();
+	}
 
-	return RunVulkanTool(glslcExecutable, commandLineParameters, preProcessedFile, /*bThrowOnAnyOutput*/ true);
+	const ShadercApi& rApi = GetShadercApi();
+	shaderc_compile_options_t pOptions = rApi.pCompileOptionsInitialize();
+	if (pOptions == nullptr)
+	{
+		throw std::runtime_error(std::format("shaderc_compile_options_initialize failed for \"{}\"", mInputPath));
+	}
+	common::ScopedLambda optionsGuard([&rApi, pOptions]()
+	{
+		rApi.pCompileOptionsRelease(pOptions);
+	});
+	rApi.pCompileOptionsSetOptimizationLevel(pOptions, shaderc_optimization_level_performance);
+	rApi.pCompileOptionsSetWarningsAsErrors(pOptions);
+	rApi.pCompileOptionsSetIncludeCallbacks(pOptions, ResolveShaderInclude, ReleaseShaderInclude, &includerContext);
+
+	std::string inputFileNameUtf8 = PathToUtf8(canonicalInputPath);
+	const char* pcSource = sourceBytes.empty() ? "" : reinterpret_cast<const char*>(sourceBytes.data());
+	shaderc_compilation_result_t pResult = rApi.pCompileIntoPreprocessedText(rApi.pCompiler, pcSource, static_cast<size_t>(std::ssize(sourceBytes)), eShaderKind, inputFileNameUtf8.c_str(), "main", pOptions);
+	if (pResult == nullptr)
+	{
+		throw std::runtime_error(std::format("shaderc_compile_into_preprocessed_text returned null for \"{}\"", mInputPath));
+	}
+	common::ScopedLambda resultGuard([&rApi, pResult]()
+	{
+		rApi.pResultRelease(pResult);
+	});
+
+	if (includerContext.bFatalError)
+	{
+		std::string_view errorMessage = includerContext.fatalError.empty() ? kFallbackFatalIncludeError : std::string_view(includerContext.fatalError);
+		throw std::runtime_error(std::format("shaderc preprocessing failed for \"{}\": {}", mInputPath, errorMessage));
+	}
+
+	shaderc_compilation_status eStatus = rApi.pResultGetCompilationStatus(pResult);
+	int64_t iErrorCount = static_cast<int64_t>(rApi.pResultGetErrorCount(pResult));
+	int64_t iWarningCount = static_cast<int64_t>(rApi.pResultGetWarningCount(pResult));
+	if (eStatus != shaderc_compilation_status_success || iErrorCount > 0 || iWarningCount > 0)
+	{
+		const char* pcErrorMessage = rApi.pResultGetErrorMessage(pResult);
+		std::string_view errorMessage = pcErrorMessage != nullptr && pcErrorMessage[0] != '\0' ? std::string_view(pcErrorMessage) : std::string_view("unknown error");
+		throw std::runtime_error(std::format("shaderc preprocessing failed for \"{}\": {}", mInputPath, errorMessage));
+	}
+
+	const char* pcBytes = rApi.pResultGetBytes(pResult);
+	size_t uiLength = rApi.pResultGetLength(pResult);
+	if (uiLength > 0 && pcBytes == nullptr)
+	{
+		throw std::runtime_error(std::format("shaderc preprocessing returned null bytes for \"{}\"", mInputPath));
+	}
+	std::string_view preprocessedText = uiLength > 0 ? std::string_view(pcBytes, uiLength) : std::string_view("");
+
+	// Pure-ASCII name so glslangValidator and spirv-opt receive only ASCII arguments relative to the UTF-16 working directory.
+	std::filesystem::path preProcessedFile = gpFileManager->mCacheDirectory / mRelativeDirectory / std::format("{:016x}{}", mCrc, mInputPath.extension().string());
+	// Register before writing so CleanupOnFailure removes partial output if writing throws.
+	mIntermediateFiles.push_back(preProcessedFile);
+	WriteEntireFile(preProcessedFile, preprocessedText);
+
+	return preProcessedFile;
 }
 
 // Shader #include targets are .h files under the two input roots' Shaders directories, so ExportJob::CheckDirty tracks
 // header dependencies through this fingerprint alone. Recording iSourceRoot distinguishes shaders moved between roots
-// (glslc -E resolves quoted sibling includes beside the shader); sorting root-relative header records keeps the key
-// portable across worktrees and independent of directory order, and hashing the ordered records into a SHA-256 digest
-// bounds stored metadata size below ReadFingerprintMetadata's ceiling.
+// (PreprocessShader resolves quoted sibling includes beside the shader); sorting root-relative header records keeps the
+// key portable across worktrees and independent of directory order, and hashing the ordered records into a SHA-256
+// digest bounds stored metadata size below ReadFingerprintMetadata's ceiling.
 std::string ExportShader::GetInputFingerprint() const
 {
 	int64_t iSourceRoot = -1;
@@ -231,10 +563,10 @@ std::filesystem::path ExportShader::CompileShader(const std::filesystem::path& r
 	commandLineParameters += L" -g0"; // Strip debug info
 	commandLineParameters += L" -V";      // Generate binary
 	commandLineParameters += L" --target-env vulkan1.2"; // Also update VK_API_VERSION_1_2 in engine
-	commandLineParameters += L" -o \"" + spirvFile.native() + L"\"";
-	commandLineParameters += L" \"" + rPreProcessedFile.native() + L"\"";
+	commandLineParameters += L" -o \"" + spirvFile.filename().native() + L"\"";
+	commandLineParameters += L" \"" + rPreProcessedFile.filename().native() + L"\"";
 
-	return RunVulkanTool(glslangValidatorExecutable, commandLineParameters, spirvFile, /*bThrowOnAnyOutput*/ false);
+	return RunVulkanTool(glslangValidatorExecutable, commandLineParameters, spirvFile);
 }
 
 std::filesystem::path ExportShader::OptimizeShader(const std::filesystem::path& rSpirvFile)
@@ -252,10 +584,10 @@ std::filesystem::path ExportShader::OptimizeShader(const std::filesystem::path& 
 	spirvOptCommandLineParameters += L" --preserve-interface";
 	spirvOptCommandLineParameters += L" --target-env=vulkan1.2";
 	spirvOptCommandLineParameters += L" --scalar-block-layout";
-	spirvOptCommandLineParameters += L" -o \"" + optimizedSpirvFile.native() + L"\"";
-	spirvOptCommandLineParameters += L" \"" + rSpirvFile.native() + L"\"";
+	spirvOptCommandLineParameters += L" -o \"" + optimizedSpirvFile.filename().native() + L"\"";
+	spirvOptCommandLineParameters += L" \"" + rSpirvFile.filename().native() + L"\"";
 
-	return RunVulkanTool(spirvOptExecutable, spirvOptCommandLineParameters, optimizedSpirvFile, /*bThrowOnAnyOutput*/ false);
+	return RunVulkanTool(spirvOptExecutable, spirvOptCommandLineParameters, optimizedSpirvFile);
 }
 
 void ExportShader::ReflectAndWriteShader(const std::filesystem::path& rSpirvFile)

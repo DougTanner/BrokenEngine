@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Main locator returns full acceptance-check details instead of targets and order",
+  "date": "2026-12-15",
+  "sessionBranch": "agy/23856179-283d-46db-bbba-2715c5cb510e",
+  "evidence": "invoke_subagent locator for AC-1..AC-5; returned fixture details and expected observations to main instead of build targets and ordering constraints only."
+}

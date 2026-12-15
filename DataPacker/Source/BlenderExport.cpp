@@ -3,17 +3,6 @@
 #include "FileManager.h"
 
 
-static std::string BlenderPathText(const std::filesystem::path& rPath)
-{
-	std::u8string text = rPath.generic_u8string();
-	return std::string(text.begin(), text.end());
-}
-
-static std::filesystem::path BlenderPathFromText(std::string_view text)
-{
-	return std::filesystem::path(std::u8string(text.begin(), text.end()));
-}
-
 static bool IsBlender52(const std::filesystem::path& rExecutable)
 {
 	HMODULE hmodule = LoadLibraryW(L"version.dll");
@@ -113,7 +102,7 @@ static nlohmann::json BlenderRecipe(const std::filesystem::path& rSource, const 
 	{
 		{"version", kiBlenderExportVersion},
 		{"blenderVersion", "5.2"},
-		{"tool", BlenderPathText(rExecutable)},
+		{"tool", PathToUtf8(rExecutable)},
 		{"toolHash", gpFileManager->mpInputFingerprintCache->Get(rExecutable)},
 		{"scriptHash", gpFileManager->mpInputFingerprintCache->Get(BlenderScript())},
 		{"sourceHash", gpFileManager->mpInputFingerprintCache->Get(rSource)},
@@ -128,11 +117,11 @@ static nlohmann::json BlenderDependency(const std::filesystem::path& rSource, co
 		std::filesystem::path relative = dependency.lexically_relative(gpFileManager->mpInputDirectories[i]);
 		if (!relative.empty() && *relative.begin() != "..")
 		{
-			return nlohmann::json {{"root", i}, {"path", BlenderPathText(relative)}, {"hash", gpFileManager->mpInputFingerprintCache->Get(dependency)}};
+			return nlohmann::json {{"root", i}, {"path", PathToUtf8(relative)}, {"hash", gpFileManager->mpInputFingerprintCache->Get(dependency)}};
 		}
 	}
 	std::filesystem::path relative = dependency.lexically_relative(std::filesystem::canonical(rSource).parent_path());
-	return nlohmann::json {{"root", -1}, {"path", BlenderPathText(relative.empty() ? dependency : relative)}, {"hash", gpFileManager->mpInputFingerprintCache->Get(dependency)}};
+	return nlohmann::json {{"root", -1}, {"path", PathToUtf8(relative.empty() ? dependency : relative)}, {"hash", gpFileManager->mpInputFingerprintCache->Get(dependency)}};
 }
 
 // Mirrors ExportBlenderScene.py's source and sibling textures roots.
@@ -150,7 +139,7 @@ static std::vector<std::filesystem::path> FindBlenderCandidateImages(const std::
 	{
 		for (const std::filesystem::directory_entry& rEntry : std::filesystem::recursive_directory_iterator(rRoot))
 		{
-			if (rEntry.is_regular_file() && std::ranges::contains(kpCandidateImageExtensions, common::ToLower(BlenderPathText(rEntry.path().extension()))))
+			if (rEntry.is_regular_file() && std::ranges::contains(kpCandidateImageExtensions, common::ToLower(PathToUtf8(rEntry.path().extension()))))
 			{
 				images.push_back(rEntry.path());
 			}
@@ -211,7 +200,7 @@ bool BlenderExportDirty(const std::filesystem::path& rSource, const std::filesys
 		for (const nlohmann::json& rDependency : marker.at("dependencies"))
 		{
 			int64_t iRoot = rDependency.at("root").get<int64_t>();
-			std::filesystem::path relative = BlenderPathFromText(rDependency.at("path").get<std::string>());
+			std::filesystem::path relative = PathFromUtf8(rDependency.at("path").get<std::string>());
 			if (relative.empty())
 			{
 				return true;
@@ -279,7 +268,7 @@ std::string ExportBlenderScene(const std::filesystem::path& rSource, const std::
 		nlohmann::json marker {{"recipe", recipe}, {"dependencies", nlohmann::json::array()}};
 		for (const nlohmann::json& rDependency : report)
 		{
-			marker.at("dependencies").push_back(BlenderDependency(rSource, BlenderPathFromText(rDependency.get<std::string>())));
+			marker.at("dependencies").push_back(BlenderDependency(rSource, PathFromUtf8(rDependency.get<std::string>())));
 		}
 		if (recipe != BlenderRecipe(rSource, executable))
 		{
