@@ -118,7 +118,7 @@ void ResolveCrashReportPaths()
 	if (SUCCEEDED(static_cast<HRESULT>(iUserProfileHresult)) && pcUserProfile != nullptr)
 	{
 		StoreUserProfilePath(CP_UTF8, pcUserProfile, spcUserProfileUtf8);
-		StoreUserProfilePath(CP_ACP, pcUserProfile, spcUserProfileAnsi);
+		StoreUserProfilePath(common::GetSystemAnsiCodePage(), pcUserProfile, spcUserProfileAnsi);
 	}
 	CoTaskMemFree(pcUserProfile);
 

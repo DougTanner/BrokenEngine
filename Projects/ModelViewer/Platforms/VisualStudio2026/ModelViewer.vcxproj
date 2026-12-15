@@ -354,6 +354,9 @@
     <ClInclude Include="..\..\Source\ModelViewerApplication.h" />
     <ClInclude Include="..\..\Source\Profile\ProfileRows.h" />
   </ItemGroup>
+  <ItemGroup>
+    <Manifest Include="ModelViewer.manifest" />
+  </ItemGroup>
   <Target Name="ValidateDataBuildProperties" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(Configuration)|$(Platform)'!='Debug|x64' and '$(Configuration)|$(Platform)'!='Release|x64'" Text="ModelViewer supports Debug|x64 or Release|x64." />
     <Error Condition="'$(DataBuildMode)'!='Local' and '$(DataBuildMode)'!='Shared'" Text="DataBuildMode must be Local or Shared." />

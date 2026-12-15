@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/implement-plan",
+  "symptom": "Reviewer focus areas repeats execution-card checks",
+  "date": "2026-12-15",
+  "sessionBranch": "agy/8f9aca25-379e-4ac2-976a-07933a6c3008",
+  "evidence": "selector: /implement-plan Slice 1 Reviewer focus areas; observed: repeated AC-1..AC-4 build/manifest/fixture checks despite citation-only rule; bounding: cite ## Execution card with criterion IDs and keep only new risks"
+}

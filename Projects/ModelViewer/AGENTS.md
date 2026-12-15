@@ -337,3 +337,9 @@ ThirdParty warning policy of
 `Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md`
 `## Build Configuration`. Its per-source `MI_DEFAULT_RESERVE_OS_MEMORY`
 definition, in KiB, selects 10 GiB in every configuration.
+
+`ModelViewer` embeds an application manifest
+(`Projects/ModelViewer/Platforms/VisualStudio2026/ModelViewer.manifest`) making
+its process code page UTF-8 on Windows 10 version 1903 and later, so its narrow
+path text, `argv`, and A-suffixed Win32 text use UTF-8; earlier Windows builds
+ignore its `activeCodePage` setting and keep the ANSI code page.
