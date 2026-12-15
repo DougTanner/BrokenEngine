@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/coherence-review",
+  "symptom": "main reads scope-authorization.md whole when preparing Tier-2+ review briefs",
+  "date": "2026-12-15",
+  "sessionBranch": "agy/b1550d10-1163-4c66-831f-2b515b58c2a3",
+  "evidence": "Checkpoint review (Temp/checkpoint-review-out.txt) flagged main read_file on .agents/references/scope-authorization.md (not in MainOwnedReferenceDocs) when preparing Round 1 /coherence-review and /external-skill-creator briefs."
+}

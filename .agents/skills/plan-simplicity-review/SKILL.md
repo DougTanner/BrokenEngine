@@ -37,10 +37,8 @@ Supply `../../references/subagent-reporting.md` `## Task brief` fields plus:
 
 - Change Workflow preparation: final complete plan snapshot path (with execution
   card and resolved refinements), cited per `## Task brief`.
-- Difference rerun: pre-write-in and updated plan snapshot paths, citing changed
-  sections and accepted findings by selector and finding ID per `## Task brief`,
-  with only review trigger and new focus inline; review only the diff between
-  snapshots, using the updated snapshot as context.
+- Difference rerun: pre-write-in and updated plan snapshot paths; review only
+  the diff between snapshots, using the updated snapshot as context.
 - User intent and known residuals.
 
 ## Handoff
