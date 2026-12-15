@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main-read-scope-authorization-reference",
+  "date": "2026-12-15",
+  "sessionBranch": "agy/80dd11b2-414f-4937-9351-9b27c7b6bc7a",
+  "evidence": "read_file .agents/references/scope-authorization.md before building shared and fallback review briefs (unmeasured chars); bounding: pass .agents/references/scope-authorization.md via Governing paths and authorization selectors without loading the reference into main."
+}

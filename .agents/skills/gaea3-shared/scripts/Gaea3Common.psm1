@@ -874,7 +874,6 @@ function ConvertFrom-Gaea3NodeSections {
 
 		$bodyText = if ($i + 2 -lt $chunks.Length) { $chunks[$i + 2] } else { '' }
 		$props = [ordered]@{}
-		$rawProps = [ordered]@{}
 		$hasName = $false
 		$nameVal = $null
 		$hasPosition = $false
@@ -912,7 +911,6 @@ function ConvertFrom-Gaea3NodeSections {
 					$directivesNode = ConvertFrom-Gaea3Scalar -Text $valText
 				}
 				else {
-					$rawProps[$key] = $valText
 					$props[$key] = ConvertFrom-Gaea3Scalar -Text $valText
 				}
 			}
@@ -928,7 +926,6 @@ function ConvertFrom-Gaea3NodeSections {
 			HasDirectives = $hasDirectives
 			DirectivesRaw = $directivesRaw
 			Directives = $directivesNode
-			RawProperties = $rawProps
 			Properties = $props
 		}
 	}
@@ -1437,54 +1434,7 @@ function Test-Gaea3MarkdownView {
 			}
 		}
 
-		# 7. no-path-to-output
-		$anchors = [System.Collections.Generic.HashSet[int]]::new()
-		foreach ($nidKey in $sections.Keys) {
-			$sec = $sections[$nidKey]
-			if ($sec.Type -ceq 'Export' -or $sec.RawProperties.Contains('SaveDefinition')) {
-				[void]$anchors.Add($sec.Id)
-			}
-		}
-		if ($anchors.Count -gt 0) {
-			$downstream = @{}
-			foreach ($e in $edges) {
-				if (-not $downstream.ContainsKey($e.FromId)) {
-					$downstream[$e.FromId] = [System.Collections.Generic.List[int]]::new()
-				}
-				$downstream[$e.FromId].Add($e.ToId)
-			}
-			foreach ($nidKey in $sections.Keys) {
-				$sec = $sections[$nidKey]
-				$nid = $sec.Id
-				if ($sec.RawProperties.Contains('Marked') -and $sec.RawProperties['Marked'] -ceq 'true') {
-					continue
-				}
-				$reached = $false
-				$seen = [System.Collections.Generic.HashSet[int]]::new()
-				[void]$seen.Add($nid)
-				$stack = [System.Collections.Generic.Stack[int]]::new()
-				$stack.Push($nid)
-				while ($stack.Count -gt 0 -and -not $reached) {
-					$curr = $stack.Pop()
-					if ($anchors.Contains($curr)) {
-						$reached = $true
-						break
-					}
-					if ($downstream.ContainsKey($curr)) {
-						foreach ($nxt in $downstream[$curr]) {
-							if ($seen.Add($nxt)) {
-								$stack.Push($nxt)
-							}
-						}
-					}
-				}
-				if (-not $reached) {
-					$entries.Add((New-Gaea3ValidationEntry -NodeId $nid -Rule 'no-path-to-output' -Message "Node n$nid has no downstream path to an Export or SaveDefinition node and is not Marked; it will not bake."))
-				}
-			}
-		}
-
-		# 8. passthrough-type-mismatch
+		# 7. passthrough-type-mismatch
 		foreach ($h in $sectionHeadings) {
 			$nid = $h.Id
 			$actual = $h.Type
@@ -1497,7 +1447,7 @@ function Test-Gaea3MarkdownView {
 			}
 		}
 
-		# 9. directives-passthrough-mismatch
+		# 8. directives-passthrough-mismatch
 		foreach ($nidKey in $sections.Keys) {
 			$sec = $sections[$nidKey]
 			$nid = $sec.Id

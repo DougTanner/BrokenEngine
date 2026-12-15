@@ -108,6 +108,3 @@ save-time behavior lives in [gaea3-save](../gaea3-save/SKILL.md#failure-modes).)
   `/gaea3-load`.
 - Wrapper contract:
   [wrapper-contract.md](../gaea3-shared/references/wrapper-contract.md#shared-invocation-rules).
-- `no-path-to-output` is skipped when the graph has no output anchor (`Export`
-  node or `SaveDefinition`), so dead-end chains in graphs without an output
-  anchor go unreported.
