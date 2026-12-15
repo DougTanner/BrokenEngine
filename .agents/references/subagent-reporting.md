@@ -89,7 +89,10 @@ follow-up rests on).
 Authorization source: the approved plan's `## In scope` and `## Out of scope`
 sections, or the explicit user-instruction list for unplanned work, plus the
 execution card when one exists, and scope recorded as approved under
-[`risk-tiers.md`](risk-tiers.md) or the Change Workflow Leftovers rule.
+[`risk-tiers.md`](risk-tiers.md) or the Change Workflow Leftovers rule. Supply
+it at Tier 2+ for `/repo-code-review`, `/glsl-review`, and `/coherence-review`,
+or at any tier when a skill's `## Inputs` requires it for the dispatched case;
+omit it otherwise.
 
 ## Session baseline
 

@@ -29,9 +29,7 @@ From the task brief (`../../references/subagent-reporting.md`, `## Task brief`):
 `Baseline` for the repository root, the full 40-character SHA, and a committed
 head when one applies; `Scope` for any untracked shader files to include; and
 `Fixed decisions` for the change's risk tier, which decides whether the scope
-authorization pass runs. Also require the authorization source: either the
-approved plan's exact in-scope and out-of-scope text or an explicit list of the
-authorizing user instructions, plus the execution card when one exists.
+authorization pass runs.
 
 The reviewer runs this region inventory, reviewing no `plan`-class entry
 whatever the brief names, on native and bridge runs (`-Head` for a committed

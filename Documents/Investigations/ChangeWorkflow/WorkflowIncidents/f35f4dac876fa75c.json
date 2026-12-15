@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Main reads session-fork-point-repair.md before dispatching sync implementer",
+  "date": "2026-12-15",
+  "sessionBranch": "agy/80dd11b2-414f-4937-9351-9b27c7b6bc7a",
+  "evidence": "read_file .agents/references/session-fork-point-repair.md (unmeasured); bounding: dispatch sync row directly to implementer, who reads the repair reference and returns the resulting baseline"
+}
