@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "Main reads whole session-fork-point-repair.md before dispatching printed advance row",
+  "date": "2026-12-14",
+  "sessionBranch": "agy/9eefb6cc-1abb-43ae-a1b5-cb870a09837a",
+  "evidence": "selector: .agents/references/session-fork-point-repair.md; result: read whole file before fork-point repair dispatch; bounding: dispatch printed advance command and governing reference directly to implementer"
+}
