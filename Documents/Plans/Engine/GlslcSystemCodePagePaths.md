@@ -115,8 +115,7 @@ calls, and stays Tier 2.
   `FindMatchingDependencyRoot`, `ParseRootDelimitedDependencies`,
   `ParseWhitespaceDependencies`, `ParseDependencyFile`).
 - `common::GetSystemAnsiCodePage` and `common::Utf8ToWide`.
-- The code page chosen when Windows' beta UTF-8 option is on
-  (`Documents/Plans/Engine/ShaderDependencyCodePageBetaUtf8.md`).
+- The code page chosen when Windows' beta UTF-8 option is on.
 - DataPacker's manifest and process code page.
 - `RunVulkanTool`'s output decoding, log, and throw text.
 - Replacing glslc with an in-process shaderc or glslang library.
@@ -163,7 +162,6 @@ page is not 65001 and cannot represent `漢`.
   directed this interaction to a follow-up Plan rather than widening that
   change. Commits `f85a8b0f9` and `bc13613db` then fixed the representable
   non-ASCII case and tool-output decoding, leaving only this gap.
-- `ShaderDependencyCodePageBetaUtf8.md` leaves unrepresentable paths out of
-  its scope as a documented limitation; this Plan is that limitation's owner.
+- Unrepresentable paths stay a documented limitation owned by this Plan.
 - `DataPacker/Source/ExportJobs/AGENTS.md` `## Shader Dependencies` states the
   dependency-record contract this Plan preserves.
