@@ -4,11 +4,8 @@ The Review and resolve correctness step's review of each changed artifact type
 also checks its own changed regions for scope authorization, diff-observable
 minimality, and diff-observable simplicity. It applies to Tier-2+ changes only.
 
-Authorization source: the approved plan's `## In scope` and `## Out of scope`
-sections, or the explicit user-instruction list for unplanned work, plus the
-execution card when one exists, and scope recorded as approved under
-`.agents/references/risk-tiers.md` or the Change Workflow Leftovers rule.
-Without it, report `Scope: not supplied` rather than guessing.
+Authorization source: see [`subagent-reporting.md`](subagent-reporting.md)
+`## Task brief`. Without it, report `Scope: not supplied` rather than guessing.
 
 1. Authorization pass: map each changed region to the `## In scope` entry or
    user instruction that authorizes it, counting the mechanical necessities the
@@ -17,7 +14,8 @@ Without it, report `Scope: not supplied` rather than guessing.
    `line-length` rewraps). An unmapped region, or one contradicting an
    invariant the execution card's `Interfaces and invariants` field lists, is
    an `unauthorized` finding; a region matching an `## Out of scope` entry is
-   likewise `unauthorized`, unless scope recorded under either rule above
+   likewise `unauthorized`, unless scope recorded under
+   [`risk-tiers.md`](risk-tiers.md) or the Change Workflow Leftovers rule
    covers it.
 2. Minimality pass over added bytes only: flag an unused option, a speculative
    path with no current consumer, one-use indirection with no required

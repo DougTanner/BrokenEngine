@@ -37,9 +37,9 @@ carries the Apply the triggered cleanup and Verify the acceptance table steps.
 
 ## Inputs
 
-- Tier 2+ only: the authorization source for the scope checks, as
-  [`scope-authorization.md`](../../references/scope-authorization.md)
-  "Authorization source:" defines it.
+- Tier 2+ only: the authorization source for the scope checks
+  ([`subagent-reporting.md`](../../references/subagent-reporting.md)
+  `## Task brief`).
 - `Baseline` — full baseline Git SHA, repo toplevel, and committed head if any.
 - `Scope` — untracked paths.
 - The tier and the mode; in combined mode, the carried checks the printed row's

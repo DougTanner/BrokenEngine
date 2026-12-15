@@ -86,6 +86,11 @@ pass compact inline evidence only when no readable file holds it. Pass each
 (plus, for `/create-follow-up-plans`, the `Sources` row of each claim the
 follow-up rests on).
 
+Authorization source: the approved plan's `## In scope` and `## Out of scope`
+sections, or the explicit user-instruction list for unplanned work, plus the
+execution card when one exists, and scope recorded as approved under
+[`risk-tiers.md`](risk-tiers.md) or the Change Workflow Leftovers rule.
+
 ## Session baseline
 
 The session baseline is the attribution and delegation fork point for the

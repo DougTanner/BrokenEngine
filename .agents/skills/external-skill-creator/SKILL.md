@@ -42,10 +42,8 @@ session-scoped validation in a review round, also supply `Baseline` (the full
 ([`subagent-reporting.md`](../../references/subagent-reporting.md)
 `## Task brief`, under
 [`authority-order.md`](../../references/authority-order.md)), and at Tier 2+
-the authorization source
-([`scope-authorization.md`](../../references/scope-authorization.md)
-"Authorization source:" definition only; `/coherence-review` owns
-unauthorized-diff enforcement and `Scope:` reporting).
+the authorization source per that `## Task brief` section (`/coherence-review`
+owns unauthorized-diff enforcement and `Scope:` reporting).
 
 ## Handoff
 

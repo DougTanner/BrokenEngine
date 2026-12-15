@@ -46,9 +46,9 @@ validator as one fresh `implementer`.
     holds its candidate rows.
   - `Inventory` — the finder's inventory output file, cited by its `Evidence`;
     the validator reuses it instead of re-running the inventory.
-  - `Authorization` — the approved plan's `## In scope` and `## Out of scope`
-    and the execution card, or the user-instruction list for unplanned work
-    ([`../../references/scope-authorization.md`](../../references/scope-authorization.md)).
+  - `Authorization` — the authorization source per
+    [`subagent-reporting.md`](../../references/subagent-reporting.md)
+    `## Task brief`.
 
 ## Handoff
 
