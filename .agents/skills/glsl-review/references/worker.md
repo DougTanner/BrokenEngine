@@ -68,18 +68,15 @@ triggers, inputs, and the handoff form — lives in [`../SKILL.md`](../SKILL.md)
     `/repo-code-review` as required whenever a changed file is a shader-facing
     shared header.
 17. Report a changed shader over ~5,000 `bt-token-v1` (measure every changed
-    shader in one batched run:
-    `pwsh -NoProfile -Command "& '.agents/scripts/Measure-Tokens.ps1' -Path 'a','b','c' -Json"`
-    — use `-Command`, not `-File`, because under `-File` the comma-separated
-    list binds as one filename and the run fails; the single-path
-    `-File ... -Path <path>` form still works for one file) as a size
+    shader in one batched run: `pwsh -NoProfile -NonInteractive -File
+    .agents/scripts/Measure-Tokens.ps1 -Json <path> [<path> ...]`) as a size
     observation in `Residuals`; splitting it via `ShaderFunctions.h`/`*Common.h`
-    is follow-up work, not part of this findings-only review. Record a
-    refactor observation in `Residuals` only for a design shape in code the
-    review already traced that a refactor would improve;
-    never read further code to find one. Done when every changed shader over
-    that size has a `Residuals` size observation and every refactor
-    observation cites code the review already traced.
+    is follow-up work, not part of this findings-only review. Record a refactor
+    observation in `Residuals` only for a design shape in code the review
+    already traced that a refactor would improve; never read further code to
+    find one. Done when every changed shader over that size has a `Residuals`
+    size observation and every refactor observation cites code the review
+    already traced.
 
 ## Rules
 

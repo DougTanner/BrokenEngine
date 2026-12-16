@@ -1,7 +1,9 @@
-[CmdletBinding()]
+[CmdletBinding(PositionalBinding = $false)]
 param(
-	[Parameter(Mandatory = $true, Position = 0)]
-	[ValidateNotNullOrEmpty()]
+	# ValueFromRemainingArguments enables space-separated paths under pwsh -File; non-mandatory binding routes
+	# missing paths into try/catch without prompting stdin, while ValidateNotNullOrWhiteSpace rejects blanks before file access.
+	[Parameter(ValueFromRemainingArguments)]
+	[ValidateNotNullOrWhiteSpace()]
 	[string[]] $Path,
 
 	[ValidateRange(1, [int]::MaxValue)]
@@ -18,6 +20,11 @@ $ErrorActionPreference = 'Stop'
 try
 {
 	Import-Module (Join-Path $PSScriptRoot 'AgentScriptCommon.psm1') -Force
+	if ($null -eq $Path -or $Path.Count -eq 0)
+	{
+		throw 'At least one file path is required.'
+	}
+
 	$hasStartLine = $PSBoundParameters.ContainsKey('StartLine')
 	$hasEndLine = $PSBoundParameters.ContainsKey('EndLine')
 	if (($hasStartLine -or $hasEndLine) -and $Path.Count -ne 1)

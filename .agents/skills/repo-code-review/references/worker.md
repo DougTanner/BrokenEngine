@@ -36,10 +36,9 @@ report template live in [`../SKILL.md`](../SKILL.md).
    confirmed. Done when the review is `NEEDS_ACTION` while any verdict is
    pending.
 9. Measure the changed `.cpp` files in one batched run:
-   `pwsh -NoProfile -Command "& '.agents/scripts/Measure-Tokens.ps1' -Path
-   'a','b','c' -Json"`. Use `-Command`, not `-File`: under `-File` the
-   comma-separated list binds as one filename and the run fails. Done when
-   every changed `.cpp` file has one measurement.
+   `pwsh -NoProfile -NonInteractive -File .agents/scripts/Measure-Tokens.ps1
+   -Json <path> [<path> ...]`. Done when every changed `.cpp` file has one
+   measurement.
 10. Record a size observation only when the changed region exposes a concrete
     cohesive split. Return it as a manager follow-up candidate; never reduce the
     file or prescribe an inline reduction during review. Record a refactor
