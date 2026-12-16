@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/AgentScriptCommon.psm1",
+  "symptom": "Get-AgentSharedDataStamp silently accepts unknown parameter names and returns StampPresent=false",
+  "date": "2026-12-16",
+  "sessionBranch": "agy/9522e382-1b3c-4a49-b2f8-9e5198eebf64",
+  "evidence": "selector: Get-AgentSharedDataStamp -RepositoryRoot/-PrimaryRoot -GameProject BrokenEngineSandbox; result: exited 0 with empty-path Join-Path errors and StampPresent=false instead of rejecting unknown parameter names (AgentScriptCommon.psm1:303 lacks CmdletBinding); cost: two failed probes followed by Resolve-CompileContext.ps1"
+}

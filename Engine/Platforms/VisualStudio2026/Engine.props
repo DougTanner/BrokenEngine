@@ -183,6 +183,18 @@ if /I "$(DataBuildMode)"=="Local" if /I "$(RunDataPacker)"=="true" if /I "$(Data
     <Error Condition="'$(DataBuildMode)'=='Shared' and '$(GameDataDirectory)'==''" Text="Shared DataBuildMode requires an explicit absolute GameDataDirectory." />
     <Error Condition="'$(DataBuildMode)'=='Shared' and '$(GameDataDirectoryIsAbsolute)'!='True'" Text="Shared GameDataDirectory must be an absolute path; received '$(GameDataDirectory)'." />
   </Target>
+  <Target Name="CheckLinkedWorktreeSharedData" BeforeTargets="ClCompile" Condition="'$(DataRepositoryIsLinkedWorktree)'=='True' and '$(DataBuildMode)'=='Local' and '$(RunDataPacker)'=='false' and '$(ProjectName)'!='ModelViewer'">
+    <PropertyGroup Condition="'$(GameDataDirectory)'!='' and $([System.IO.Directory]::Exists('$(GameDataDirectory)'))">
+      <_GameDataAttributes>$([System.IO.File]::GetAttributes('$(GameDataDirectory)'))</_GameDataAttributes>
+    </PropertyGroup>
+    <Error Condition="'$(_GameDataAttributes)'==''" Text="Linked-worktree Shared data check failed (data-missing): '$(GameDataDirectory)' does not exist as a directory. Run /compile (or build with RunDataPacker=true) so Shared data is linked or Local data is materialized before compiling in Visual Studio." />
+    <Exec Condition="'$(_GameDataAttributes)'!='' and $(_GameDataAttributes.Contains('ReparsePoint'))" ConsoleToMSBuild="true" StandardOutputImportance="Low" EnvironmentVariables="BT_AGENT_SCRIPT_MODULE=$(DataRepositoryRoot)\.agents\scripts\AgentScriptCommon.psm1;BT_DATA_REPOSITORY_ROOT=$(DataRepositoryRoot);BT_GAME_DATA_DIRECTORY=$(GameDataDirectory)" Command="pwsh.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command &quot;$ErrorActionPreference = 'Stop'; Import-Module $env:BT_AGENT_SCRIPT_MODULE; Invoke-AgentLinkedWorktreeSharedDataCheck -WorktreeRoot $env:BT_DATA_REPOSITORY_ROOT -GameDataDirectory $env:BT_GAME_DATA_DIRECTORY&quot;">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_LinkedSharedDataPublishIdentity" />
+    </Exec>
+  </Target>
+  <Target Name="VerifyLinkedWorktreeSharedDataUnchanged" AfterTargets="ClCompile" BeforeTargets="Link" Condition="'$(_LinkedSharedDataPublishIdentity)'!=''">
+    <Exec EnvironmentVariables="BT_AGENT_SCRIPT_MODULE=$(DataRepositoryRoot)\.agents\scripts\AgentScriptCommon.psm1;BT_DATA_REPOSITORY_ROOT=$(DataRepositoryRoot);BT_GAME_DATA_DIRECTORY=$(GameDataDirectory);BT_EXPECTED_PUBLISH_IDENTITY=$(_LinkedSharedDataPublishIdentity)" Command="pwsh.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command &quot;$ErrorActionPreference = 'Stop'; Import-Module $env:BT_AGENT_SCRIPT_MODULE; Invoke-AgentLinkedWorktreeSharedDataCheck -WorktreeRoot $env:BT_DATA_REPOSITORY_ROOT -GameDataDirectory $env:BT_GAME_DATA_DIRECTORY -ExpectedPublishIdentity $env:BT_EXPECTED_PUBLISH_IDENTITY&quot;" />
+  </Target>
   <!-- /compile stages the harness Shared data record and passes both properties. -->
   <Target Name="PublishSharedDataRecord" AfterTargets="Build" Condition="'$(SharedDataRecordSource)'!='' and '$(SharedDataRecordPath)'!=''">
     <Copy SourceFiles="$(SharedDataRecordSource)" DestinationFiles="$(SharedDataRecordPath)" />

@@ -57,7 +57,12 @@ physics binary.
   `#include "Data/..."`. Agent builds pass all four properties identically;
   the values they pass are in
   `.agents/skills/compile/references/runtime-data-mode.md`
-  `## Build invocation and derived properties`.
+  `## Build invocation and derived properties`. Linked-worktree Visual Studio
+  game builds reading primary Shared data through `Output\Data` require a valid
+  symlink, a matching primary Shared data stamp and publish identity, and
+  worktree data inputs matching the stamped commit, checked by `Engine.props`
+  (`.agents/skills/compile/references/runtime-data-mode.md`
+  `## Generated Data directory inventory`).
 - PreBuildEvent: Every configuration first provisions ThirdParty and requires
   its prebuilt configuration library; consumers never build ThirdParty
   recursively. Linked worktrees never rebuild DataPacker in PreBuildEvent

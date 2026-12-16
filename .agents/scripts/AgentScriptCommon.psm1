@@ -324,6 +324,164 @@ function Get-AgentSharedDataStamp([string] $Root, [string] $Project) {
 	return $stamp
 }
 
+# Evaluates whether PrimaryCheckout's Shared data stamp for Project matches WorktreeRoot's data inputs, with a
+# post-scan locked recheck so a publish during the input scan cannot slip past. Returns { Reason, Commit,
+# PublishIdentity, CurrentPublishIdentity, DataInputChanges } with Reason in
+# stamp-match|stamp-missing|stamp-unresolvable|stamp-stale|inputs-differ.
+function Resolve-AgentSharedDataStatus([string] $WorktreeRoot, [string] $PrimaryCheckout, [string] $Project) {
+	function New-SharedDataStatus {
+		param(
+			[string] $Reason,
+			$Stamp,
+			[string[]] $DataInputChanges = [string[]]@(),
+			$CurrentPublishIdentity
+		)
+		return [pscustomobject] @{
+			Reason = $Reason
+			Commit = $Stamp.Commit
+			PublishIdentity = $Stamp.PublishIdentity
+			CurrentPublishIdentity = if ($PSBoundParameters.ContainsKey('CurrentPublishIdentity')) { $CurrentPublishIdentity } else { $Stamp.CurrentPublishIdentity }
+			DataInputChanges = $DataInputChanges
+		}
+	}
+
+	$stamp = Invoke-AgentBootstrapLock -PrimaryCheckout $PrimaryCheckout -Action { return Get-AgentSharedDataStamp $PrimaryCheckout $Project }
+	try {
+		if (-not $stamp.StampPresent) { return New-SharedDataStatus 'stamp-missing' $stamp }
+		if ($null -eq $stamp.Commit) { return New-SharedDataStatus 'stamp-unresolvable' $stamp }
+		$stampResponse = Invoke-AgentProcess 'git' @('-C', $WorktreeRoot, 'rev-parse', '--verify', '--quiet', '--end-of-options', "$($stamp.Commit)^{commit}") $WorktreeRoot
+		$stampCommit = $stampResponse.Stdout.Trim()
+		if ($stampResponse.ExitCode -ne 0 -or $stampCommit -cnotmatch '^[0-9a-f]{40}$') {
+			return New-SharedDataStatus 'stamp-unresolvable' $stamp
+		}
+		if ($null -eq $stamp.CurrentPublishIdentity -or $stamp.PublishIdentity -cne $stamp.CurrentPublishIdentity) {
+			return New-SharedDataStatus 'stamp-stale' $stamp
+		}
+
+		[string[]] $dataInputChanges = @(Get-AgentDataInputChanges $WorktreeRoot $stampCommit $Project)
+		if ($dataInputChanges.Count -gt 0) {
+			return New-SharedDataStatus 'inputs-differ' $stamp $dataInputChanges
+		}
+
+		$recheck = Invoke-AgentBootstrapLock -PrimaryCheckout $PrimaryCheckout -Action { return Get-AgentSharedDataStamp $PrimaryCheckout $Project }
+		if (-not $recheck.StampPresent) { return New-SharedDataStatus 'stamp-missing' $recheck }
+		if ($null -eq $recheck.Commit -or $null -eq $recheck.PublishIdentity) {
+			return New-SharedDataStatus 'stamp-unresolvable' $recheck
+		}
+		if ($null -eq $recheck.CurrentPublishIdentity -or $recheck.CurrentPublishIdentity -cne $stamp.PublishIdentity) {
+			return New-SharedDataStatus 'stamp-stale' $stamp -CurrentPublishIdentity $recheck.CurrentPublishIdentity
+		}
+		if ($recheck.PublishIdentity -cne $stamp.PublishIdentity) {
+			return New-SharedDataStatus 'stamp-stale' $recheck
+		}
+		return New-SharedDataStatus 'stamp-match' $stamp -CurrentPublishIdentity $recheck.CurrentPublishIdentity
+	}
+	catch {
+		if ($null -ne $_.Exception -and $null -ne $_.Exception.Data -and -not $_.Exception.Data.IsReadOnly) {
+			$_.Exception.Data['SharedDataStamp'] = $stamp.Commit
+			$_.Exception.Data['SharedDataPublishIdentity'] = $stamp.PublishIdentity
+		}
+		throw
+	}
+}
+
+# Guards linked-worktree default Local Visual Studio game builds whose Output\Data is a reparse point.
+# Pre-ClCompile (ExpectedPublishIdentity empty) validates the symlink target and live Shared data status,
+# writing only the verified PublishIdentity to stdout; post-ClCompile / pre-Link re-validates the symlink
+# and requires primary SharedDataStamp.txt and SharedDataPublish.txt to still match ExpectedPublishIdentity.
+function Invoke-AgentLinkedWorktreeSharedDataCheck([string] $WorktreeRoot, [string] $GameDataDirectory, [string] $ExpectedPublishIdentity = '') {
+	$worktree = Get-AgentCanonicalPath $WorktreeRoot
+	$dataDir = Get-AgentCanonicalPath $GameDataDirectory
+
+	$project = $null
+	$matchedSuffix = $null
+	foreach ($candidate in @(Get-AgentGameProjects $worktree)) {
+		$suffix = "Projects\$candidate\Platforms\VisualStudio2026\Output\Data"
+		if ($dataDir.Equals((Get-AgentCanonicalPath (Join-Path $worktree $suffix)), [StringComparison]::OrdinalIgnoreCase)) {
+			$project = $candidate
+			$matchedSuffix = $suffix
+			break
+		}
+	}
+	if ($null -eq $project) {
+		throw "Linked-worktree Shared data check failed (invalid-link): '$dataDir' does not match any game project's Projects\<Name>\Platforms\VisualStudio2026\Output\Data under '$worktree'. Remove or correct the link before rerunning /compile."
+	}
+
+	$commonDirRun = Invoke-AgentProcess 'git' @('-C', $worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir') $worktree
+	$commonDirText = $commonDirRun.Stdout.Trim()
+	if ($commonDirRun.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($commonDirText)) {
+		throw "Linked-worktree Shared data check failed: could not resolve Git common directory for '$worktree' (git exit $($commonDirRun.ExitCode)): $($commonDirRun.Stderr.Trim())"
+	}
+	$commonDir = Get-AgentCanonicalPath $commonDirText
+	$primaryDir = [IO.Path]::GetDirectoryName($commonDir)
+	if ([string]::IsNullOrWhiteSpace($primaryDir)) {
+		throw "Linked-worktree Shared data check failed: Git common directory '$commonDir' for '$worktree' has no parent checkout directory."
+	}
+	$primary = Get-AgentCanonicalPath $primaryDir
+	$primaryGit = Get-Item -LiteralPath (Join-Path $primary '.git') -Force -ErrorAction SilentlyContinue
+	if ($null -eq $primaryGit -or -not $primaryGit.PSIsContainer -or [bool]($primaryGit.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+		throw "Linked-worktree Shared data check failed: resolved primary checkout '$primary' for worktree '$worktree' does not contain an ordinary '.git' directory."
+	}
+
+	$expectedTarget = Get-AgentCanonicalPath (Join-Path $primary $matchedSuffix)
+	function Confirm-LinkedSharedDataDirectory {
+		$item = Get-Item -LiteralPath $dataDir -Force -ErrorAction SilentlyContinue
+		if ($null -eq $item -or -not $item.PSIsContainer -or $item.LinkType -cne 'SymbolicLink' -or [string]::IsNullOrWhiteSpace($item.LinkTarget)) {
+			$state = if ($null -eq $item) {
+				'missing'
+			}
+			else {
+				$linkTypeText = if ([string]::IsNullOrWhiteSpace($item.LinkType)) { 'none' } else { $item.LinkType }
+				"container=$($item.PSIsContainer), attributes=$($item.Attributes), linkType=$linkTypeText"
+			}
+			throw "Linked-worktree Shared data check failed (invalid-link): '$dataDir' must be a directory SymbolicLink (observed: $state). Remove or correct the link before rerunning /compile."
+		}
+
+		$resolvedTarget = Get-AgentCanonicalPath ([IO.Path]::GetFullPath($item.LinkTarget, $item.Parent.FullName))
+		if (-not $resolvedTarget.Equals($expectedTarget, [StringComparison]::OrdinalIgnoreCase) -or -not [IO.Directory]::Exists($resolvedTarget)) {
+			$existsText = if ([IO.Directory]::Exists($resolvedTarget)) { 'exists' } else { 'missing' }
+			throw "Linked-worktree Shared data check failed (invalid-link): '$dataDir' targets '$resolvedTarget' ($existsText), expected existing primary directory '$expectedTarget'. Remove or correct the link before rerunning /compile."
+		}
+	}
+
+	Confirm-LinkedSharedDataDirectory
+
+	if ([string]::IsNullOrEmpty($ExpectedPublishIdentity)) {
+		$status = Resolve-AgentSharedDataStatus $worktree $primary $project
+		if ($status.Reason -ceq 'stamp-match') {
+			Confirm-LinkedSharedDataDirectory
+			return $status.PublishIdentity
+		}
+		switch -CaseSensitive ($status.Reason) {
+			'stamp-stale' {
+				$publishPath = Get-AgentSharedDataPublishPath $primary $project
+				$currentIdentity = if ([string]::IsNullOrEmpty($status.CurrentPublishIdentity)) { '<missing>' } else { $status.CurrentPublishIdentity }
+				throw "Linked-worktree Shared data check failed (stamp-stale): primary SharedDataStamp.txt publish identity '$($status.PublishIdentity)' does not match current publish identity '$currentIdentity' in '$publishPath'. Run /compile to rebuild with current data."
+			}
+			'inputs-differ' {
+				$reportedPaths = @($status.DataInputChanges | Select-Object -First 5) -join ', '
+				throw "Linked-worktree Shared data check failed (inputs-differ): $($status.DataInputChanges.Count) data input(s) differ from primary Shared data stamp commit $($status.Commit) ($reportedPaths). Run /compile to build with Local data."
+			}
+			default {
+				$stampPath = Get-AgentSharedDataStampPath $primary $project
+				$commitDetail = if ([string]::IsNullOrEmpty($status.Commit)) { '' } else { " (commit '$($status.Commit)')" }
+				throw "Linked-worktree Shared data check failed ($($status.Reason)): primary Shared data stamp '$stampPath'$commitDetail is not usable in '$worktree'. Run /compile to refresh Shared data or build Local data."
+			}
+		}
+	}
+
+	$stamp = Invoke-AgentBootstrapLock -PrimaryCheckout $primary -Action { return Get-AgentSharedDataStamp $primary $project }
+	Confirm-LinkedSharedDataDirectory
+	if ($stamp.StampPresent -and $stamp.PublishIdentity -ceq $ExpectedPublishIdentity -and $stamp.CurrentPublishIdentity -ceq $ExpectedPublishIdentity) {
+		return
+	}
+	$stampIdentity = if ($stamp.StampPresent -and -not [string]::IsNullOrEmpty($stamp.PublishIdentity)) { $stamp.PublishIdentity } else { '<missing>' }
+	$currentIdentity = if ([string]::IsNullOrEmpty($stamp.CurrentPublishIdentity)) { '<missing>' } else { $stamp.CurrentPublishIdentity }
+	$stampPath = Get-AgentSharedDataStampPath $primary $project
+	$publishPath = Get-AgentSharedDataPublishPath $primary $project
+	throw "Linked-worktree Shared data check failed (publish-changed): primary Shared data changed during compilation; expected publish identity '$ExpectedPublishIdentity', observed stamp '$stampIdentity' in '$stampPath' and current '$currentIdentity' in '$publishPath'. Run /compile to rebuild cleanly."
+}
+
 function Get-AgentWorktreeCliRepositoryIdentity([string] $GitCommonDir) {
 	$common = Get-AgentCanonicalPath $GitCommonDir
 	$sha256 = [Security.Cryptography.SHA256]::Create()
@@ -994,4 +1152,4 @@ function Test-AgentNamedMutexExists([string] $Name) {
 # The single-instance mutex key Projects/ModelViewer/Source/Main.cpp creates, shared with the Sandbox client.
 function Get-AgentModelViewerMutexName { return 'Broken Engine Sandbox' }
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Get-AgentModelViewerMutexName
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Get-AgentModelViewerMutexName

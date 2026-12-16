@@ -368,29 +368,25 @@ try {
 		# publish identity is the current one, so Shared needs both and this worktree's data inputs to equal
 		# that commit's, and a thirdparty-candidate row resolves Local so DataPacker exports with the session
 		# ThirdParty candidate; every other case resolves Local.
-		$stamp = $null
+		$status = $null
 		try {
-			$stamp = Invoke-AgentBootstrapLock -PrimaryCheckout $primary -Action { return Get-AgentSharedDataStamp $primary $script:Result.project }
+			$status = Resolve-AgentSharedDataStatus $root $primary $script:Result.project
 		}
-		catch [TimeoutException] {
-			Stop-CompileContext 'shared-data.refresh-timeout' 'Timed out waiting for the AgentTools bootstrap mutex before reading SharedDataStamp.txt.'
-		}
-		$script:Result.sharedDataStamp = $stamp.Commit
-		$script:Result.sharedDataPublishIdentity = $stamp.PublishIdentity
-		if (-not $stamp.StampPresent) { $reason = 'stamp-missing' }
-		elseif ($null -eq $stamp.Commit) { $reason = 'stamp-unresolvable' }
-		else {
-			$stampResponse = Invoke-ContextGit @('-C', $root, 'rev-parse', '--verify', '--quiet', '--end-of-options', "$($stamp.Commit)^{commit}")
-			$stampCommit = $stampResponse.Stdout.Trim()
-			if ($stampResponse.ExitCode -ne 0 -or $stampCommit -cnotmatch '^[0-9a-f]{40}$') { $reason = 'stamp-unresolvable' }
-			elseif ($null -eq $stamp.CurrentPublishIdentity -or $stamp.PublishIdentity -cne $stamp.CurrentPublishIdentity) { $reason = 'stamp-stale' }
-			else {
-				[string[]] $dataInputChanges = @(Get-AgentDataInputChanges $root $stampCommit $script:Result.project)
-				$script:Result.dataInputChangeCount = $dataInputChanges.Count
-				$script:Result.dataInputChanges = @($dataInputChanges | Select-Object -First $script:MaximumReportedDataInputChanges)
-				$reason = if ($dataInputChanges.Count -eq 0) { 'stamp-match' } else { 'inputs-differ' }
+		catch {
+			if ($null -ne $_.Exception -and $null -ne $_.Exception.Data) {
+				if ($_.Exception.Data.Contains('SharedDataStamp')) { $script:Result.sharedDataStamp = $_.Exception.Data['SharedDataStamp'] }
+				if ($_.Exception.Data.Contains('SharedDataPublishIdentity')) { $script:Result.sharedDataPublishIdentity = $_.Exception.Data['SharedDataPublishIdentity'] }
 			}
+			if ($_.Exception -is [TimeoutException]) {
+				Stop-CompileContext 'shared-data.refresh-timeout' 'Timed out waiting for the AgentTools bootstrap mutex before reading SharedDataStamp.txt.'
+			}
+			throw
 		}
+		$script:Result.sharedDataStamp = $status.Commit
+		$script:Result.sharedDataPublishIdentity = $status.PublishIdentity
+		$script:Result.dataInputChangeCount = $status.DataInputChanges.Count
+		$script:Result.dataInputChanges = @($status.DataInputChanges | Select-Object -First $script:MaximumReportedDataInputChanges)
+		$reason = $status.Reason
 		if ($reason -ceq 'stamp-match' -and @($recommendedTargets | Where-Object { $_.project -ceq 'ThirdParty' }).Count -gt 0) {
 			$reason = 'thirdparty-candidate'
 		}

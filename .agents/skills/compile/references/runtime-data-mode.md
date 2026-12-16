@@ -30,26 +30,25 @@ The build resolves the mode by one rule, from the data inputs and the context's
   `## Output Structure`). A stamp from the updated watcher-gated refresh vouches
   for clean inputs with no watched mid-export mutation; any preserved earlier
   stamp keeps its prior diff-only provenance until replaced by a clean refresh.
-- The build compares the worktree — committed, staged, unstaged, and untracked
-  — with that commit over the data inputs and reports the outcome as
-  `dataBuildModeReason`:
-  - `stamp-match` — no data input differs and no `thirdparty-candidate` row
-    fires: Shared.
-  - `inputs-differ` — a data input differs: Local, with the differing paths
-    reported.
-  - `stamp-missing` — the stamp does not exist after any active refresh releases
-    the bootstrap mutex (`## Wrapper bootstrap Shared-data refresh`, which also
-    owns `shared-data.refresh-timeout`): Local.
-  - `stamp-unresolvable` — the stamp is not two well-formed lines or its
-    commit does not resolve: Local.
-  - `stamp-stale` — the current `SharedDataPublish.txt` is unavailable (absent
-    or unreadable) or holds an identity other than the stamp's: Local.
-  - `thirdparty-candidate` — no data input differs but the context's
-    `thirdparty-candidate` row in `recommendedTargets` fires (the rule is
-    `Get-ContextRecommendedTargets` in
-    [Resolve-CompileContext.ps1](../scripts/Resolve-CompileContext.ps1)):
-    Local, so the export runs with the DataPacker that links the session
-    ThirdParty candidate.
+- `Resolve-AgentSharedDataStatus` in `.agents/scripts/AgentScriptCommon.psm1`
+  ([Resolve-CompileContext.ps1](../scripts/Resolve-CompileContext.ps1),
+  `Engine.props`) locks the stamp read and post-scan recheck separately under
+  the bootstrap mutex around an unlocked worktree
+  committed/staged/unstaged/untracked data-input scan against the stamped
+  commit. `dataBuildModeReason` reports:
+  - `stamp-match` — inputs and post-scan recheck match, no
+    `thirdparty-candidate`: Shared.
+  - `inputs-differ` — a data input differs: Local (lists differing paths).
+  - `stamp-missing` — absent under the bootstrap mutex
+    (`## Wrapper bootstrap Shared-data refresh` owns
+    `shared-data.refresh-timeout`): Local.
+  - `stamp-unresolvable` — not two well-formed lines or unresolved commit:
+    Local.
+  - `stamp-stale` — `SharedDataPublish.txt` absent, unreadable, or mismatched:
+    Local.
+  - `thirdparty-candidate` — `Get-ContextRecommendedTargets` reports
+    `thirdparty-candidate` in `recommendedTargets` despite matching inputs:
+    Local, exporting with the session ThirdParty DataPacker.
 
 Local never falls back to Shared data.
 
@@ -147,31 +146,34 @@ Every Local game build sets `RunDataPacker=true`; every other build is `false`.
 
 A correctly generated Data directory holds `Data.h`, `DataTypes.h`,
 `TuningConstants.h`, and one nonempty header, manifest, and pack for each of
-`Audio`, `Scene`, `Islands`, `Model`, `Shader`, `Texture`, and `Raw`. The
-build does not validate the selected sandbox Data directory's inventory or
-contents, so a malformed, partial, or stale directory is not detected as such —
-it surfaces only as an ordinary compile or runtime failure. One exception covers
-Shared data provenance: the `/agent-harness` claim and launch scripts compare a
-Shared directory with the listing in its build's record. Every successful
-`/compile` Client or Server build, selective included, writes it from
-`Engine.props` target `PublishSharedDataRecord` inside WorktreeCli's per-target
-build lock as `SharedDataRecord.<Target>.<Configuration>.txt` beside its
-executables: a format marker, its MSBuild `GameDataDirectory`, and, for a
-Shared build only, that directory's listing, whose fields
-`Get-AgentDataListing` owns. The `/agent-harness` claim reads its data
-directory from that record; `/agent-harness` worker steps 7 and 21 own the
-refusal codes and their routing.
+`Audio`, `Scene`, `Islands`, `Model`, `Shader`, `Texture`, and `Raw`. The build
+does not validate a game Data directory's inventory or contents (malformed,
+partial, or unguarded stale materialized directories may fail at compile time or
+runtime, or pass if consistent). Two guards cover Shared data provenance:
 
-ModelViewer's precompile target requires this inventory to exist and reports the
-exact missing path before compiling. In a linked worktree that imports saved
-Shared properties it also requires `SharedDataPublishIdentity` to equal the
-current `SharedDataPublish.txt` (`## Mode selection`), and otherwise fails with
-an error naming both, or with the build step's own failure when its read, taken
-under the bootstrap mutex, cannot complete, such as a mutex timeout during a
-Shared-data refresh (`## Wrapper bootstrap Shared-data refresh`); a `/compile`
-build passes the identity it selected as a global property, and a Visual Studio
-build reads the saved one. Pack contents still pass through the engine's
-ordinary runtime validation.
+- Harness records: successful `/compile` Client/Server builds (selective
+  included) write `SharedDataRecord.<Target>.<Configuration>.txt` beside
+  executables via `Engine.props` `PublishSharedDataRecord` under WorktreeCli's
+  per-target lock (format marker, `GameDataDirectory`, and Shared
+  `Get-AgentDataListing` listing). `/agent-harness` reads it and checks Shared
+  listings on claim/launch (worker steps 7, 21 own refusals).
+- Linked-worktree Visual Studio default Local game builds
+  (`RunDataPacker=false`, excluding `ModelViewer`): `Engine.props`
+  `CheckLinkedWorktreeSharedData` (pre-`ClCompile`: rejects an absent
+  `GameDataDirectory`, and on a reparse point checks outside the mutex that
+  `Output\Data` symlinks to primary's, then `Resolve-AgentSharedDataStatus`,
+  `## Mode selection`) and `VerifyLinkedWorktreeSharedDataUnchanged`
+  (post-`ClCompile`/pre-`Link` after a verified link: re-checks the symlink
+  outside and `SharedDataStamp.txt`/`SharedDataPublish.txt` under the bootstrap
+  mutex; no sidecar).
+
+ModelViewer's precompile target requires this inventory (reporting missing
+paths) and, in linked worktrees importing saved Shared properties, requires
+`SharedDataPublishIdentity` (`/compile` global property or saved Visual Studio
+property) to match `SharedDataPublish.txt` (`## Mode selection`), failing with
+both identities or any bootstrap-mutex read/timeout failure
+(`## Wrapper bootstrap Shared-data refresh`). Pack contents still use ordinary
+engine runtime validation.
 
 ## Wrapper bootstrap Shared-data refresh
 
