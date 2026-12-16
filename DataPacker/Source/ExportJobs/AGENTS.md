@@ -8,15 +8,17 @@ its output.
 
 - `ExportJob` owns content-fingerprint dirty checks, cache metadata, chunk I/O,
   and failure cleanup. `%LOCALAPPDATA%/BrokenEngine/DataPackerCache/<project>`
-  holds chunks and fingerprints; a job's chunk and fingerprint metadata names
-  carry that job's export-format version. Every job's entry names also carry a
-  content key from `ExportJob::SetContentKey`, built from content fingerprints
-  only, so trees with equal key inputs share one entry and trees with different
-  key inputs keep separate entries. `ExportJob::CheckDirty` keys every job from
-  `GetInputFingerprint` (`## Shader Dependencies` owns the shader fingerprint
-  rule). Checkout-local packs and manifests can be rebuilt from clean shared
-  chunks without re-exporting sources. The `.meta` also records the chunk body's
-  CRC, so comparing a clean job with the manifest reads no chunk body.
+  holds chunks and fingerprints; a job's chunk and fingerprint metadata
+  filenames are derived on demand from its export-format version (`miVersion`)
+  and content key (`mContentKey`) by `GetChunkFile()` and
+  `GetCacheMetadataFile()`. `ExportJob::CaptureInputFingerprint` keys every
+  job from `GetInputFingerprint` (`## Shader Dependencies` owns the shader
+  fingerprint rule) in `CheckDirty` and before `Export()` in `RunExport`, using
+  content fingerprints only so trees with equal key inputs share one entry and
+  trees with different key inputs keep separate entries. Checkout-local packs
+  and manifests can be rebuilt from clean shared chunks without re-exporting
+  sources. The `.meta` also records the chunk body's CRC, so comparing a clean
+  job with the manifest reads no chunk body.
 - Before a clean cached chunk body is republished, its CRC is checked against
   the `.meta` record and its chunk-header CRC against the job's path CRC; a
   failed read or a mismatch logs a warning and falls back to a full re-export.

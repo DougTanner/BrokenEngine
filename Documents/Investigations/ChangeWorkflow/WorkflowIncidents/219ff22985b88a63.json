@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/update-affected-code",
+  "symptom": "handoff repeats execution-card checks in reviewer focus areas",
+  "date": "2026-12-16",
+  "sessionBranch": "agy/9522e382-1b3c-4a49-b2f8-9e5198eebf64",
+  "evidence": "selector: step-77-0 /update-affected-code handoff; result: restated AC-2 and AC-3 checks in Reviewer focus areas; bounding: cite plan snapshot ## Execution card AC-2 and AC-3 for existing checks and retain only new guard locations and trigger outcomes"
+}

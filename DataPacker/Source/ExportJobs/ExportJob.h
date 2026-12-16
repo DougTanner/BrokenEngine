@@ -23,6 +23,10 @@ public:
 	std::vector<std::byte>& RunExport();
 	bool ReadCachedChunk(std::vector<std::byte>& rHeaderAndData) const;
 
+	std::filesystem::path GetCacheDirectory() const;
+	std::filesystem::path GetChunkFile() const;
+	std::filesystem::path GetCacheMetadataFile() const;
+
 	int64_t miId = 0;
 	int64_t miVersion = 0;
 	bool mbDirty = false;
@@ -31,9 +35,7 @@ public:
 	std::filesystem::path mInputPath;
 	std::filesystem::path mRelativeDirectory;
 	std::string mRelativeFile;
-	std::filesystem::path mChunkFile;
-	std::filesystem::path mCacheMetadataFile;
-	// Set by SetContentKey; empty until CheckDirty, and after a failed fingerprint.
+	// Set by CaptureInputFingerprint() in CheckDirty and RunExport; empty until fingerprinting succeeds.
 	std::string mContentKey;
 
 	std::future<std::vector<std::byte>&> mFuture;
@@ -49,10 +51,6 @@ protected:
 	virtual std::string GetInputFingerprint() const;
 	virtual void UpdateCacheMetadata() {}
 
-	// Called from CheckDirty, before any cache entry is touched. The key holds content fingerprints only, so trees with
-	// equal inputs resolve to one entry and trees with different inputs keep separate entries.
-	void SetContentKey(common::crc_t uiContentKey);
-
 	// Output-freshness marker sidecar, shared by the jobs whose generated outputs are tracked in the checkout.
 	// Plain text (no magic / version prefix): the stored bytes are the whole comparison, and the caller puts its
 	// own version inside the fingerprint string, so a stale marker can never compare equal.
@@ -62,6 +60,12 @@ protected:
 	std::tuple<common::ChunkHeader*, std::span<std::byte>> AllocateHeaderAndData(int64_t iDataSize);
 
 	std::vector<std::byte> mHeaderAndData;
+
+private:
+
+	// Computes the input fingerprint and updates mContentKey from content fingerprints only, so trees with
+	// equal inputs resolve to one cache entry and trees with different inputs keep separate entries.
+	std::string CaptureInputFingerprint();
 };
 
 template <typename T>

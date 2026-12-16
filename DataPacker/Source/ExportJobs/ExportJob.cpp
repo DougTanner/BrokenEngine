@@ -91,29 +91,41 @@ ExportJob::ExportJob(common::ChunkFlags_t rChunkFlags, const std::filesystem::pa
 	}
 	mRelativeDirectory.remove_filename();
 
-	// The cache directory is shared across worktrees, so the exporter version is part of the entry name:
-	// exporters built from different sources then keep separate entries instead of invalidating each other's.
-	// SetContentKey does the same for inputs that differ between worktrees.
-	mChunkFile = gpFileManager->mCacheDirectory;
-	mChunkFile /= mRelativeDirectory;
-	std::filesystem::create_directories(mChunkFile);
-	mChunkFile /= mInputPath.filename();
-	mChunkFile += std::format(".v{}.chunk", miVersion);
-
-	mCacheMetadataFile = gpFileManager->mCacheDirectory;
-	mCacheMetadataFile /= mRelativeDirectory;
-	mCacheMetadataFile /= mInputPath.filename();
-	mCacheMetadataFile += std::format(".v{}.meta", miVersion);
+	std::filesystem::create_directories(GetCacheDirectory());
 
 	mRelativeFile = mRelativeDirectory.string() + mInputPath.filename().string();
 	mCrc = common::Crc(mRelativeFile);
 }
 
-void ExportJob::SetContentKey(common::crc_t uiContentKey)
+std::filesystem::path ExportJob::GetCacheDirectory() const
 {
-	mContentKey = std::format("{:016x}", uiContentKey);
-	mChunkFile.replace_extension(std::format("{}.chunk", mContentKey));
-	mCacheMetadataFile.replace_extension(std::format("{}.meta", mContentKey));
+	return gpFileManager->mCacheDirectory / mRelativeDirectory;
+}
+
+// The cache directory is shared across worktrees, so both the exporter version and the content key are part of
+// the entry name: exporters built from different sources or trees with differing inputs keep separate entries
+// instead of invalidating each other's.
+std::filesystem::path ExportJob::GetChunkFile() const
+{
+	ASSERT(!mContentKey.empty());
+	std::filesystem::path chunkFile = GetCacheDirectory() / mInputPath.filename();
+	chunkFile += std::format(".v{}.{}.chunk", miVersion, mContentKey);
+	return chunkFile;
+}
+
+std::filesystem::path ExportJob::GetCacheMetadataFile() const
+{
+	ASSERT(!mContentKey.empty());
+	std::filesystem::path cacheMetadataFile = GetCacheDirectory() / mInputPath.filename();
+	cacheMetadataFile += std::format(".v{}.{}.meta", miVersion, mContentKey);
+	return cacheMetadataFile;
+}
+
+std::string ExportJob::CaptureInputFingerprint()
+{
+	std::string inputFingerprint = GetInputFingerprint();
+	mContentKey = std::format("{:016x}", common::Crc(inputFingerprint));
+	return inputFingerprint;
 }
 
 std::tuple<common::ChunkHeader*, std::span<std::byte>> ExportJob::AllocateHeaderAndData(int64_t iDataSize)
@@ -138,7 +150,7 @@ bool ExportJob::CheckDirty([[maybe_unused]] const std::filesystem::path& rPackFi
 	std::string inputFingerprint;
 	try
 	{
-		inputFingerprint = GetInputFingerprint();
+		inputFingerprint = CaptureInputFingerprint();
 	}
 	catch (const std::exception& rException)
 	{
@@ -146,22 +158,22 @@ bool ExportJob::CheckDirty([[maybe_unused]] const std::filesystem::path& rPackFi
 		mbDirty = true;
 		return mbDirty;
 	}
-	SetContentKey(common::Crc(inputFingerprint));
 
-	if (!std::filesystem::exists(mChunkFile))
+	std::filesystem::path chunkFile = GetChunkFile();
+	if (!std::filesystem::exists(chunkFile))
 	{
-		LOG(kDefault, kDebug, "Chunk file \"{}\" does not exist", mChunkFile);
+		LOG(kDefault, kDebug, "Chunk file \"{}\" does not exist", chunkFile);
 		mbDirty = true;
 		return mbDirty;
 	}
 
-	if (std::filesystem::file_size(mChunkFile) < sizeof(kiMagic) + sizeof(int64_t) + common::kiChunkDataOffset)
+	if (std::filesystem::file_size(chunkFile) < sizeof(kiMagic) + sizeof(int64_t) + common::kiChunkDataOffset)
 	{
-		LOG(kDefault, kWarning, "Chunk file \"{}\" is truncated", mChunkFile);
+		LOG(kDefault, kWarning, "Chunk file \"{}\" is truncated", chunkFile);
 		mbDirty = true;
 		return mbDirty;
 	}
-	std::fstream chunkFileStream(mChunkFile, std::ios::in | std::ios::binary);
+	std::fstream chunkFileStream(chunkFile, std::ios::in | std::ios::binary);
 
 	int64_t piMagicAndVersion[2] = {};
 	chunkFileStream.read(reinterpret_cast<char*>(piMagicAndVersion), sizeof(piMagicAndVersion));
@@ -169,12 +181,12 @@ bool ExportJob::CheckDirty([[maybe_unused]] const std::filesystem::path& rPackFi
 
 	if (!chunkFileStream || piMagicAndVersion[0] != kiMagic || piMagicAndVersion[1] != miVersion)
 	{
-		LOG(kDefault, kWarning, "Chunk file \"{}\" has invalid magic {:#018x} or version {}", mChunkFile, piMagicAndVersion[0], piMagicAndVersion[1]);
+		LOG(kDefault, kWarning, "Chunk file \"{}\" has invalid magic {:#018x} or version {}", chunkFile, piMagicAndVersion[0], piMagicAndVersion[1]);
 		mbDirty = true;
 		return mbDirty;
 	}
 
-	std::optional<std::string> optionalCachedFingerprint = ReadFingerprintMetadata(mCacheMetadataFile, muiCachedChunkCrc);
+	std::optional<std::string> optionalCachedFingerprint = ReadFingerprintMetadata(GetCacheMetadataFile(), muiCachedChunkCrc);
 	if (!optionalCachedFingerprint.has_value() || optionalCachedFingerprint.value() != inputFingerprint)
 	{
 		LOG(kDefault, kDebug, "Input fingerprint changed for \"{}\"", mInputPath);
@@ -188,11 +200,12 @@ bool ExportJob::CheckDirty([[maybe_unused]] const std::filesystem::path& rPackFi
 
 bool ExportJob::ReadCachedChunk(std::vector<std::byte>& rHeaderAndData) const
 {
-	int64_t iChunkFileSize = std::filesystem::file_size(mChunkFile);
+	std::filesystem::path chunkFile = GetChunkFile();
+	int64_t iChunkFileSize = std::filesystem::file_size(chunkFile);
 	int64_t iHeaderAndDataSize = iChunkFileSize - sizeof(kiMagic) - sizeof(int64_t);
 	rHeaderAndData.resize(iHeaderAndDataSize);
 
-	std::fstream fileStream(mChunkFile, std::ios::in | std::ios::binary);
+	std::fstream fileStream(chunkFile, std::ios::in | std::ios::binary);
 	fileStream.seekg(sizeof(kiMagic) + sizeof(int64_t)); // Skip magic and version
 	fileStream.read(reinterpret_cast<char*>(rHeaderAndData.data()), static_cast<std::streamsize>(std::ssize(rHeaderAndData)));
 
@@ -201,7 +214,7 @@ bool ExportJob::ReadCachedChunk(std::vector<std::byte>& rHeaderAndData) const
 	// the caller discards the cache and takes a full dirty re-export rather than shipping the zeroed bytes.
 	if (!fileStream.good() || fileStream.gcount() != std::ssize(rHeaderAndData))
 	{
-		LOG(kDefault, kWarning, "Cached chunk file \"{}\" is truncated ({} of {} bytes read); re-exporting", mChunkFile, fileStream.gcount(), std::ssize(rHeaderAndData));
+		LOG(kDefault, kWarning, "Cached chunk file \"{}\" is truncated ({} of {} bytes read); re-exporting", chunkFile, fileStream.gcount(), std::ssize(rHeaderAndData));
 		return false;
 	}
 	return true;
@@ -225,12 +238,12 @@ std::vector<std::byte>& ExportJob::RunExport()
 		}
 		else if (common::Crc(std::span<const std::byte>(mHeaderAndData)) != muiCachedChunkCrc)
 		{
-			LOG(kDefault, kWarning, "Cached chunk file \"{}\" failed validation (body CRC mismatch); re-exporting", mChunkFile);
+			LOG(kDefault, kWarning, "Cached chunk file \"{}\" failed validation (body CRC mismatch); re-exporting", GetChunkFile());
 			mbDirty = true;
 		}
 		else if (reinterpret_cast<const common::ChunkHeader*>(mHeaderAndData.data())->crc != mCrc)
 		{
-			LOG(kDefault, kWarning, "Cached chunk file \"{}\" failed validation (chunk header CRC mismatch); re-exporting", mChunkFile);
+			LOG(kDefault, kWarning, "Cached chunk file \"{}\" failed validation (chunk header CRC mismatch); re-exporting", GetChunkFile());
 			mbDirty = true;
 		}
 		else
@@ -243,7 +256,7 @@ std::vector<std::byte>& ExportJob::RunExport()
 		mHeaderAndData.clear();
 	}
 
-	std::string inputFingerprint = GetInputFingerprint();
+	std::string inputFingerprint = CaptureInputFingerprint();
 	try
 	{
 		Export();
@@ -268,9 +281,10 @@ std::vector<std::byte>& ExportJob::RunExport()
 
 	// The fingerprint is the cache completion marker. Remove it before mutating the chunk so any write
 	// or derived-metadata failure leaves the job unambiguously dirty.
-	std::filesystem::remove(mCacheMetadataFile);
+	std::filesystem::path cacheMetadataFile = GetCacheMetadataFile();
+	std::filesystem::remove(cacheMetadataFile);
 
-	std::fstream fileStream(mChunkFile, std::ios::out | std::ios::binary);
+	std::fstream fileStream(GetChunkFile(), std::ios::out | std::ios::binary);
 	int64_t piMagicAndVersion[2] = {kiMagic, miVersion};
 	fileStream.write(reinterpret_cast<char*>(piMagicAndVersion), sizeof(piMagicAndVersion));
 	fileStream.write(reinterpret_cast<char*>(mHeaderAndData.data()), static_cast<std::streamsize>(std::ssize(mHeaderAndData)));
@@ -278,7 +292,7 @@ std::vector<std::byte>& ExportJob::RunExport()
 	VERIFY_SUCCESS(fileStream.good());
 
 	UpdateCacheMetadata();
-	WriteFingerprintMetadata(mCacheMetadataFile, inputFingerprint, common::Crc(std::span<const std::byte>(mHeaderAndData)));
+	WriteFingerprintMetadata(cacheMetadataFile, inputFingerprint, common::Crc(std::span<const std::byte>(mHeaderAndData)));
 
 	return mHeaderAndData;
 }

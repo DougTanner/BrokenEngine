@@ -65,7 +65,7 @@ bool ExportScene::CheckDirty(const std::filesystem::path& rPackFile)
 		return true;
 	}
 
-	if (IsAssimpScene(mInputPath) && SceneDependenciesDirty())
+	if (!bDirty && IsAssimpScene(mInputPath) && SceneDependenciesDirty())
 	{
 		mbDirty = true;
 		bDirty = true;
@@ -229,7 +229,7 @@ std::string ExportScene::GetInputFingerprint() const
 
 std::filesystem::path ExportScene::GetSceneDependencyMarkerPath() const
 {
-	std::filesystem::path path = mCacheMetadataFile;
+	std::filesystem::path path = GetCacheMetadataFile();
 	path += ".scene-dependencies";
 	return path;
 }
@@ -351,8 +351,8 @@ void ExportScene::CaptureSceneDependencies(const std::vector<std::filesystem::pa
 
 std::filesystem::path ExportScene::GetBlenderExportMarkerPath() const
 {
-	std::filesystem::path markerPath = mCacheMetadataFile.parent_path();
-	markerPath /= mInputPath.filename();
+	ASSERT(!mContentKey.empty());
+	std::filesystem::path markerPath = GetCacheDirectory() / mInputPath.filename();
 	markerPath += std::format(".b{}.{}.blender", kiBlenderExportVersion, mContentKey);
 	return markerPath;
 }
@@ -366,7 +366,7 @@ std::filesystem::path ExportScene::GetPreExportMarkerPath() const
 
 std::filesystem::path ExportScene::GetPreExportSidecarPath() const
 {
-	std::filesystem::path path = mCacheMetadataFile;
+	std::filesystem::path path = GetCacheMetadataFile();
 	path += ".pre-export";
 	return path;
 }
@@ -1040,7 +1040,7 @@ void ExportScene::CleanupOnFailure()
 	if (IsAssimpScene(mInputPath))
 	{
 		std::filesystem::remove(GetSceneDependencyMarkerPath(), errorCode);
-		std::filesystem::remove(mCacheMetadataFile, errorCode);
+		std::filesystem::remove(GetCacheMetadataFile(), errorCode);
 	}
 	for (const std::filesystem::path& rPath : mPublishedTextureFiles)
 	{

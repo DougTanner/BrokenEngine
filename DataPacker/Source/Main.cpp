@@ -443,11 +443,12 @@ static ExportJobList<T> DiscoverExportJobsAndAggregateDirty(const std::filesyste
 		std::filesystem::file_time_type packTime = std::filesystem::last_write_time(rPackFile, packError);
 		for (const std::unique_ptr<T>& rpExportJob : exportJobs)
 		{
+			std::filesystem::path cacheMetadataFile = rpExportJob->GetCacheMetadataFile();
 			std::error_code metadataError;
-			std::filesystem::file_time_type metadataTime = std::filesystem::last_write_time(rpExportJob->mCacheMetadataFile, metadataError);
+			std::filesystem::file_time_type metadataTime = std::filesystem::last_write_time(cacheMetadataFile, metadataError);
 			if (packError || metadataError || packTime < metadataTime)
 			{
-				LOG(kDefault, kDebug, "Pack file \"{}\" is older than fingerprint \"{}\"", rPackFile, rpExportJob->mCacheMetadataFile);
+				LOG(kDefault, kDebug, "Pack file \"{}\" is older than fingerprint \"{}\"", rPackFile, cacheMetadataFile);
 				rbDirty = true;
 				break;
 			}
@@ -465,7 +466,7 @@ static ExportJobList<T> DiscoverExportJobsAndAggregateDirty(const std::filesyste
 			auto locationIterator = std::ranges::find(rManifestChunkLocations, rpExportJob->mCrc, &common::ChunkLocation::crc);
 			if (rpExportJob->muiCachedChunkCrc != locationIterator->contentCrc)
 			{
-				LOG(kDefault, kDebug, "Cached chunk \"{}\" differs from the published manifest", rpExportJob->mChunkFile);
+				LOG(kDefault, kDebug, "Cached chunk \"{}\" differs from the published manifest", rpExportJob->GetChunkFile());
 				rbDirty = true;
 				break;
 			}

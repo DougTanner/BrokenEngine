@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/repo-code-review",
+  "symptom": "review brief repeats execution-card checks in focus areas",
+  "date": "2026-12-16",
+  "sessionBranch": "agy/9522e382-1b3c-4a49-b2f8-9e5198eebf64",
+  "evidence": "selector: step-99 /repo-code-review Round 1 brief; result: repeated three documented AC-2/AC-3 checks inline in prompt file; bounding: direct reviewer to plan snapshot ## Execution card AC-2 and AC-3 instead of repeating documented checks"
+}

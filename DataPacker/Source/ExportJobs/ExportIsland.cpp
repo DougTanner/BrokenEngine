@@ -982,8 +982,7 @@ std::filesystem::path ExportIsland::GetTextureMarkerPath() const
 {
 	// Keyed by kiTextureVersion alone, never the chunk version: a chunk-payload bump must keep reusing the
 	// tracked BC textures. The marker sits beside the job's other cache entries so a cache wipe discards them together.
-	std::filesystem::path markerPath = mCacheMetadataFile.parent_path();
-	markerPath /= mInputPath.filename();
+	std::filesystem::path markerPath = GetCacheDirectory() / mInputPath.filename();
 	markerPath += std::format(".t{}.textures", kiTextureVersion);
 	return markerPath;
 }
@@ -1077,7 +1076,7 @@ void ExportIsland::CleanupOnFailure()
 	// primary metadata alongside it keeps the whole job unambiguously dirty (RunExport removes that file
 	// only after Export returns, so a throw inside Export leaves it behind).
 	std::filesystem::remove(GetTextureMarkerPath());
-	std::filesystem::remove(mCacheMetadataFile);
+	std::filesystem::remove(GetCacheMetadataFile());
 }
 
 void ExportIsland::Export()

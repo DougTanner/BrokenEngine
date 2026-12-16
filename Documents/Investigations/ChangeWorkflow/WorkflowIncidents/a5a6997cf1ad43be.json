@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/implement-plan",
+  "symptom": "Reviewer focus areas repeats execution-card checks",
+  "date": "2026-12-16",
+  "sessionBranch": "agy/9522e382-1b3c-4a49-b2f8-9e5198eebf64",
+  "evidence": "selector: step-64-1 /implement-plan handoff; result: repeated AC-1 through AC-4 focus and acceptance details already in execution card; bounding: cite plan snapshot ## Execution card AC-1 through AC-4 and retain only new reviewer focus or missing acceptance details"
+}
