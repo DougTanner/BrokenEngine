@@ -22,9 +22,9 @@ delivered at session start.
 - While workers run, continue useful independent work when available; avoid
   unnecessary status checks, duplicating their investigation or implementation,
   and context-heavy work unless it advances a useful independent task.
-- Cite readable sources (including review outputs) in every brief per
-  `.agents/references/subagent-reporting.md` `## Task brief`, which also owns
-  the inline `/verify-external-claims` row exception.
+- Cite readable sources (review outputs, receipts, evidence files) in every
+  brief without repeating stored values, per `subagent-reporting.md`
+  `## Task brief` (and its `/verify-external-claims` inline exception).
 
 ### Delegation roles
 
@@ -353,12 +353,13 @@ When the slices return, main runs
 adding `-Landing` when the stage lands in this session, `-HarnessChecks` when
 the latest card-emitting `planner` handoff reports `Harness checks: yes`, and
 `-EditInterleavedChecks` when it reports non-`none` `Edit-interleaved checks`.
-Main dispatches rows as the line printed before them states. A zero-dispatch
-row satisfies non-harness dependents immediately, never a script-emitted
-`runner /agent-harness`, which requires the emitted `/compile` row's
-matching-build condition. Main reruns the script as the Review and resolve
-correctness step states. The script owns triggered dispatches, roles, scopes,
-and order, and each brief carries its skill's `## Inputs`.
+Dispatch each row as its header line states; each brief carries its skill's
+`## Inputs` and cites prior evidence per `subagent-reporting.md`
+`## Task brief`. A zero-dispatch row satisfies non-harness dependents
+immediately, never a script-emitted `runner /agent-harness`, which requires
+the emitted `/compile` row's matching-build condition. The script owns
+triggered dispatches, roles, scopes, and order; rerun it per the Review and
+resolve correctness step.
 
 Main splits implementation and review-fix work into disjoint slices where
 possible.

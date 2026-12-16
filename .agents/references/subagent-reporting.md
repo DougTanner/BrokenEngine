@@ -76,15 +76,15 @@ cite each readable source — review outputs (`Temp/`, Codex `<out>`),
 diagnostic/measurement/harness files, file-backed handoffs, committed `Head`,
 and plan snapshots/cards — once in the skill's named field (else `Scope`) by
 worktree-relative path + selector (line, finding ID, `##` heading) or SHA.
-Keep brief framing (IDs/locators, dispositions, scope, trigger, short notes,
-and required fields) concise beside the citation; never paste verbatim blocks
-from cited sources, root docs, skill bodies, full Plans, transcripts, unrelated
-handoffs, or raw XML/logs (deleted Plan: approved text or Git-history path);
-pass compact inline evidence only when no readable file holds it. Pass each
-`/verify-external-claims` claim only as one inline
+Keep framing (IDs/locators, dispositions, scope, trigger, short notes, and
+required fields) concise beside the citation; omit values cited sources hold
+(hashes, spans, diagnostics, remedies) and never paste blocks from them, docs,
+skills, Plans, transcripts, unrelated handoffs, or raw XML/logs (deleted Plan:
+approved text or Git-history path); pass compact inline evidence only when no
+readable file holds it. Exception: pass each `/verify-external-claims` claim
+(even if a cited file holds it) only as one inline
 `<claim ID> — <exact proposition> — <verdict> — <main's disposition>` row
-(plus, for `/create-follow-up-plans`, the `Sources` row of each claim the
-follow-up rests on).
+(plus its `Sources` row when `/create-follow-up-plans` relies on it).
 
 Authorization source: the approved plan's `## In scope` and `## Out of scope`
 sections, or the explicit user-instruction list for unplanned work, plus the
@@ -163,7 +163,7 @@ What main does with each field:
 | `Changed files` | Marks a file-changing dispatch, which [the Review and resolve correctness step in change-workflow.md](change-workflow.md#step-6--review-and-resolve-correctness) routes. |
 | `Decisive checks` | Feed the acceptance table. |
 | `Build required` | Goes to a `builder`. |
-| `Evidence` | Passed to later workers as path plus selector; to act on moved rows (dispatching or presenting), extract them via `locator` per [`change-workflow.md`](change-workflow.md#resolving-ambiguity) `### Resolving Ambiguity`. |
+| `Evidence` | Cite to later workers per `## Task brief`; to act on moved rows (dispatching or presenting), extract via `locator` per [`change-workflow.md`](change-workflow.md#resolving-ambiguity) `### Resolving Ambiguity`. |
 | `Residuals` | Go into the message that reports the task, or to `/create-follow-up-plans`. A contradiction main must decide before work continues, and that a code read settles, is settled per [change-workflow.md `### Resolving Ambiguity`](change-workflow.md#resolving-ambiguity). |
 
 ## Whether a worker is still running, and interruption
