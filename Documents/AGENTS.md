@@ -11,9 +11,9 @@ artifacts, no code.
   `/reset-worktree` rebuilds the shared AgentTools and ThirdParty binaries
   incrementally and prebuilds DataPacker Release so new worktrees can be
   pre-loaded with the built binaries instead of rebuilding them, then, unless
-  that prebuild did not complete cleanly, runs that DataPacker to re-export the
-  primary game data from the primary checkout's current assets). Human-facing
-  counterpart to the wrapper scripts under `.agents/scripts/`.
+  that prebuild did not complete cleanly, runs that DataPacker to re-export
+  primary game data from clean inputs). Human-facing counterpart to the wrapper
+  scripts under `.agents/scripts/`.
 - `C++StyleGuide.txt` — numbered style rules (Hungarian notation, Allman braces,
   `auto` restrictions, DirectXMath conventions). Source of truth for the
   `code-style-review`, `comment-review`, and `repo-code-review` skills.

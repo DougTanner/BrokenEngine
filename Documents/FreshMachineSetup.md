@@ -93,13 +93,16 @@ it once by building
 `Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/BrokenEngineSandbox.sln`
 (x64, any configuration) in the primary checkout; its pre-build events build
 DataPacker and export the data. Later refreshes are usually automatic: session
-setup (step 6) re-runs this export in the primary from its current asset files
-at each worktree creation or `/reset-worktree`, but skips it when the primary
-has uncommitted `Tools/`, `ThirdParty/`, `DataPacker/`, or `Common/` changes,
-or when the DataPacker prebuild that setup runs first does not finish cleanly.
-A running `BrokenEngineSandbox` client or server, or a running ModelViewer,
-neither delays the export nor sees the new data until it restarts. Re-run the
-build above yourself after a skip.
+setup (step 6) re-runs this export in the primary at each worktree creation or
+`/reset-worktree`, but skips it when the primary has uncommitted `Tools/`,
+`ThirdParty/`, `DataPacker/`, `Common/`, or data-input (`Engine/Data/`,
+`Projects/<Name>/Data/`) changes, or when the DataPacker prebuild that setup
+runs first does not finish cleanly. A running `BrokenEngineSandbox` client or
+server, or a running ModelViewer, neither delays the export nor sees the new
+data until it restarts. After a skip, commit, stash, or clean those uncommitted
+primary changes before re-running the refresh (avoid a manual primary export
+over dirty inputs: it can overwrite `SharedDataPublish.txt` when outputs change
+or write one if absent, invalidating `SharedDataStamp.txt`).
 
 ## 6. First wrapper run
 

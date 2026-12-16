@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "external-grill-plan brief repeated cited plan-audit evidence",
+  "date": "2026-12-15",
+  "sessionBranch": "agy/b5f10e50-7c0a-4706-b746-21d9d83fabf8",
+  "evidence": "selector: /external-grill-plan Round 1 PA-F-002 and PA-F-003; cost: unmeasured redundant evidence in grill brief; bounding: pass plan-audit output path plus finding IDs and acceptance decisions without repeating evidence already in the cited file"
+}
