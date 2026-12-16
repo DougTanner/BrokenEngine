@@ -1,8 +1,8 @@
 # Gaea 3 node conventions
 
-Gaea 3 `.terrain` files extend the Gaea 2 JSON graph format with V3 node
-namespaces, per-node directives, per-port display names, and restructured asset
-blocks. Follow these rules when inspecting or authoring Gaea 3 nodes.
+Gaea 3 `.terrain` files use a JSON graph format with V3 node namespaces,
+per-node directives, per-port display names, and asset blocks. Follow these
+rules when inspecting or authoring Gaea 3 nodes.
 
 ## Minimum node ID
 

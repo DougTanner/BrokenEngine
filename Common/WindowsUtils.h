@@ -30,11 +30,6 @@ struct ExecutableResult
 // process could not be started.
 std::optional<ExecutableResult> RunExecutable(const std::filesystem::path& rExecutableFile, std::wstring& rCommandLine, const std::filesystem::path& rWorkingDirectory = {});
 
-// Gaea.Swarm.exe requires real console handles, so the child runs synchronously with
-// CREATE_NEW_CONSOLE; output is not captured and `output` remains empty. CreateProcessW mutates
-// rCommandLine, so it must stay mutable.
-ExecutableResult RunExecutableInNewConsole(const std::filesystem::path& rExecutableFile, std::wstring& rCommandLine);
-
 // Falls back to 1 when std::thread::hardware_concurrency() reports 0.
 int64_t LogicalCoreCount();
 

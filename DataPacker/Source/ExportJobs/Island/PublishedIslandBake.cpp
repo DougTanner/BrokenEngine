@@ -27,7 +27,7 @@ static nlohmann::json PublicationIdentity(const IslandBakeContext& rContext, con
 	identity["textureVersion"] = ExportIsland::kiTextureVersion;
 	identity["beachPass"] = GetBeachPassFingerprint();
 	identity["island"] = gpFileManager->mpInputFingerprintCache->Get(rContext.rIslandJsonFile, InputFingerprintMode::kTextCrLf);
-	identity["archetype"] = GetArchetypeIdentity(rContext.rArchetypeFile, rContext.rDimensions, rContext.iSeed, rContext.optionalMeshResolution, rRoute.iGaeaChoice);
+	identity["archetype"] = GetArchetypeIdentity(rContext.rArchetypeFile, rContext.rDimensions, rContext.iSeed, rRoute.iGaeaChoice);
 	identity["route"] = rRoute.pcLabel;
 	identity["choice"] = rRoute.iGaeaChoice;
 	identity["columns"] = rRoute.iColumns;

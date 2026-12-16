@@ -817,7 +817,7 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 	}
 
 	// Visible-area snapping uses the water LOD table's concatenated quad grid. The composite G-buffer render targets use that snapped area even
-	// though terrain uses per-island Gaea2 meshes.
+	// though terrain uses per-island Gaea 3 meshes.
 	const BufferManager::VisibleAreaMeshLod& rLevelOfDetailMesh = gpBufferManager->mpWaterMeshLods[iLevelOfDetail];
 	float fQuadsX = static_cast<float>(rLevelOfDetailMesh.iQuadCountX);
 	float fQuadsY = static_cast<float>(rLevelOfDetailMesh.iQuadCountY);

@@ -91,9 +91,8 @@ omitted, infer the log stream from the user's report, defaulting to `-Latest`.
   `Invoke-Gaea3InspectNodes.ps1`, and report fixes for the user to apply in
   Gaea 3 instead of editing `.terrain`, `Temp/`, or log files, writing to
   `%LOCALAPPDATA%`, or invoking `Gaea.exe` or `Gaea.Swarm.exe`.
-- Confusable locations: Gaea 3 logs live under Local AppData (default root
-  owned by `Invoke-Gaea3DecodeErr.ps1`), not Gaea 2's Roaming AppData
-  (`%APPDATA%\QuadSpinner\Gaea\2.0\Logs`).
+- Log location: Gaea 3 logs live under Local AppData (default root owned by
+  `Invoke-Gaea3DecodeErr.ps1`), not Roaming AppData (`%APPDATA%`).
 
 ### Common error patterns
 

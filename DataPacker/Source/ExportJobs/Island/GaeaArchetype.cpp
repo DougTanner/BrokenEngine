@@ -3,18 +3,16 @@
 #include "FileManager.h"
 
 
-constexpr const wchar_t* kpwcGaeaDefaultPath = LR"(C:\Program Files\QuadSpinner\Gaea 2\Gaea.Swarm.exe)";
-constexpr const char* kpcGaeaEnvVar = "GAEA2_PATH";
+constexpr const wchar_t* kpwcGaeaDefaultPath = LR"(C:\Program Files\QuadSpinner\Gaea 3\Gaea.Swarm.exe)";
+constexpr const char* kpcGaeaEnvVar = "GAEA3_PATH";
 
 // Fallback normalized sea level used when a Sea node omits its Level field or when an archetype
 // has no Sea node. Read per route in BakeRoute via ReadArchetypeSeaLevel and multiplied by
 // fElevationMeters to derive the per-island beach offset.
 constexpr float kfGaeaSeaLevelDefault = 0.1f;
 
-// Recursive walker: every object whose key is exactly "Seed" with a numeric value is overwritten
-// with iSeed. Gaea's `--seed` CLI flag only mixes a global seed into per-node randomness; it
-// doesn't override the per-node "Seed" fields baked into the .terrain JSON. Patching them
-// directly is the only way to make Island.json's seed value fully determine the bake.
+// Overwrites every numeric "Seed" field in the archetype JSON with iSeed so Island.json's seed
+// controls per-node randomness deterministically.
 static void PatchArchetypeSeeds(nlohmann::json& rJson, int64_t iSeed)
 {
 	if (rJson.is_object())
@@ -36,32 +34,6 @@ static void PatchArchetypeSeeds(nlohmann::json& rJson, int64_t iSeed)
 		for (nlohmann::json& rChild : rJson)
 		{
 			PatchArchetypeSeeds(rChild, iSeed);
-		}
-	}
-}
-
-// Recursive walker: every node whose $type contains "Mesher" gets its VerticesPerSide set. Gaea's
-// default Mesher resolution is implicit (inherits BakeResolution) so the property may be absent
-// from the JSON — we create the key when missing. Restored via the standard archetype-bytes rollback.
-static void PatchArchetypeMesherResolution(nlohmann::json& rJson, int64_t iVerticesPerSide)
-{
-	if (rJson.is_object())
-	{
-		auto it = rJson.find("$type");
-		if (it != rJson.end() && it->is_string() && it->get<std::string>().contains("Mesher"))
-		{
-			rJson["VerticesPerSide"] = iVerticesPerSide;
-		}
-		for (auto& [rKey, rValue] : rJson.items())
-		{
-			PatchArchetypeMesherResolution(rValue, iVerticesPerSide);
-		}
-	}
-	else if (rJson.is_array())
-	{
-		for (nlohmann::json& rChild : rJson)
-		{
-			PatchArchetypeMesherResolution(rChild, iVerticesPerSide);
 		}
 	}
 }
@@ -122,7 +94,7 @@ std::filesystem::path ResolveGaeaExecutable()
 		return defaultPath;
 	}
 
-	throw std::runtime_error(std::format("Gaea.Swarm.exe not found. Set {} env var or install Gaea 2 to the default location ({}).", kpcGaeaEnvVar, defaultPath));
+	throw std::runtime_error(std::format("Gaea.Swarm.exe not found. Set {} env var or install Gaea 3 to the default location ({}).", kpcGaeaEnvVar, defaultPath));
 }
 
 float ReadArchetypeSeaLevel(const std::filesystem::path& rTerrainFile)
@@ -147,13 +119,12 @@ float ReadArchetypeSeaLevel(const std::filesystem::path& rTerrainFile)
 	return kfGaeaSeaLevelDefault;
 }
 
-static nlohmann::json PatchedArchetype(const std::filesystem::path& rTerrainFile, const WorldDimensions& rDimensions, int64_t iSeed, std::optional<int64_t> optionalMeshResolution, int64_t iGaeaRouteChoice)
+static nlohmann::json PatchedArchetype(const std::filesystem::path& rTerrainFile, const WorldDimensions& rDimensions, int64_t iSeed, int64_t iGaeaRouteChoice)
 {
 	std::ifstream readStream(rTerrainFile);
 	nlohmann::json terrainJson = nlohmann::json::parse(readStream);
 	readStream.close();
 
-	// Layout: Assets["$values"][0].Terrain.{Width, Height}. Verified against Island-1x1.terrain.
 	nlohmann::json& rTerrain = terrainJson.at("Assets").at("$values").at(0).at("Terrain");
 	rTerrain.at("Width") = rDimensions.fFootprintMeters;
 	rTerrain.at("Height") = rDimensions.fElevationMeters;
@@ -170,17 +141,16 @@ static nlohmann::json PatchedArchetype(const std::filesystem::path& rTerrainFile
 		PatchArchetypeSeeds(terrainJson, iSeed);
 	}
 
-	if (optionalMeshResolution.has_value())
-	{
-		PatchArchetypeMesherResolution(terrainJson, *optionalMeshResolution);
-	}
-
 	return terrainJson;
 }
 
-void PatchArchetype(const std::filesystem::path& rTerrainFile, const WorldDimensions& rDimensions, int64_t iSeed, std::optional<int64_t> optionalMeshResolution, int64_t iGaeaRouteChoice)
+void PatchArchetype(const std::filesystem::path& rTerrainFile, const WorldDimensions& rDimensions, int64_t iSeed, int64_t iGaeaRouteChoice)
 {
-	WriteEntireFile(rTerrainFile, PatchedArchetype(rTerrainFile, rDimensions, iSeed, optionalMeshResolution, iGaeaRouteChoice).dump(2));
+	nlohmann::json terrainJson = PatchedArchetype(rTerrainFile, rDimensions, iSeed, iGaeaRouteChoice);
+	// Gaea 3 Swarm ignores --BuildPath whenever BuildDefinition.Output.Destination is authored in
+	// the .terrain file; point it at the staged copy's parent directory so outputs land in staging.
+	terrainJson.at("Assets").at("$values").at(0).at("BuildDefinition").at("Output")["Destination"] = common::ToString(rTerrainFile.parent_path().native());
+	WriteEntireFile(rTerrainFile, terrainJson.dump(2));
 }
 
 static std::string ArchetypeIdentity(nlohmann::json terrainJson)
@@ -196,9 +166,15 @@ static std::string ArchetypeIdentity(nlohmann::json terrainJson)
 	if (rAsset.contains("State"))
 	{
 		rAsset.at("State").erase("SelectedNode");
+		rAsset.at("State").erase("Viewport");
+	}
+	if (rAsset.contains("BuildDefinition") && rAsset.at("BuildDefinition").contains("Output"))
+	{
+		rAsset.at("BuildDefinition").at("Output").erase("Destination");
 	}
 	if (terrainJson.contains("Metadata"))
 	{
+		terrainJson.at("Metadata").erase("DateLastBuilt");
 		terrainJson.at("Metadata").erase("DateLastSaved");
 		terrainJson.at("Metadata").erase("ModifiedVersion");
 	}
@@ -218,9 +194,9 @@ static std::string ArchetypeIdentity(nlohmann::json terrainJson)
 	return identity;
 }
 
-std::string GetArchetypeIdentity(const std::filesystem::path& rTerrainFile, const WorldDimensions& rDimensions, int64_t iSeed, std::optional<int64_t> optionalMeshResolution, int64_t iGaeaRouteChoice)
+std::string GetArchetypeIdentity(const std::filesystem::path& rTerrainFile, const WorldDimensions& rDimensions, int64_t iSeed, int64_t iGaeaRouteChoice)
 {
-	return ArchetypeIdentity(PatchedArchetype(rTerrainFile, rDimensions, iSeed, optionalMeshResolution, iGaeaRouteChoice));
+	return ArchetypeIdentity(PatchedArchetype(rTerrainFile, rDimensions, iSeed, iGaeaRouteChoice));
 }
 
 std::string GetArchetypeIdentity(const std::filesystem::path& rPatchedTerrainFile)

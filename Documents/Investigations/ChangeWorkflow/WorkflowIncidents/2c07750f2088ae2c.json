@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/resolve-findings",
+  "symptom": "resolve-findings brief paraphrases review findings inline instead of citing the review output file and IDs",
+  "date": "2026-12-15",
+  "sessionBranch": "agy/9f75e510-43ed-41e7-afd9-294762704e17",
+  "evidence": "/resolve-findings dispatch restated PD001 and PD002 text instead of citing Temp/codex-r2-progressive-disclosure-out.md by finding ID alone"
+}

@@ -31,11 +31,11 @@ constexpr const char* kpcIntermediateFiles[] =
 // exists in each chunk folder.
 
 // Route-level BakeVersion.meta tracks slow raw Gaea output; bump kiBakeVersion for archetype
-// dimensions, seed, Route Choice, Mesher resolution, or invocation changes, and IsGaeaRawDirty reruns
-// Gaea. SplitVersion.meta tracks fast post-Gaea splitting; bump kiSplitVersion for ProcessBakedRegion
+// dimensions, seed, Route Choice, or invocation changes, and IsGaeaRawDirty reruns Gaea.
+// SplitVersion.meta tracks fast post-Gaea splitting; bump kiSplitVersion for ProcessBakedRegion
 // crop/edge-taper or route column/row changes. AreLeavesDirty reruns only the split from existing raw
 // output.
-constexpr int64_t kiBakeVersion = 28;
+constexpr int64_t kiBakeVersion = 29;
 constexpr int64_t kiSplitVersion = 8;
 
 // The band straddles beach Z=0 independently of elevationMeters; its lower and upper bounds
@@ -123,8 +123,7 @@ static bool IsGaeaRawDirty(const std::filesystem::path& rIntermediatesDirectory,
 		nlohmann::json expected = nlohmann::json::parse(expectedFingerprint);
 		metadata.at("archetype") = expected.at("archetype");
 		return metadata != expected
-		 || GetArchetypeIdentity(rIntermediatesDirectory / kpcPatchedArchetypeFile)
-		 != GetArchetypeIdentity(rContext.rArchetypeFile, rContext.rDimensions, rContext.iSeed, rContext.optionalMeshResolution, rRoute.iGaeaChoice);
+		    || GetArchetypeIdentity(rIntermediatesDirectory / kpcPatchedArchetypeFile) != GetArchetypeIdentity(rContext.rArchetypeFile, rContext.rDimensions, rContext.iSeed, rRoute.iGaeaChoice);
 	}
 	catch (const std::exception&)
 	{
@@ -213,65 +212,27 @@ static void RemoveOrphanedLeafFolders(const std::filesystem::path& rRouteDirecto
 	}
 }
 
-// STAGE 1 — Gaea raw export (slow). Strips DataPacker-owned keys to vars, copies + patches the
-// archetype, runs Gaea.Swarm once at full texturePixels into a staging directory, then verifies the
-// staged raw outputs exist. The caller publishes them and stamps the sentinel. Called only when
-// IsGaeaRawDirty.
+// STAGE 1 — Gaea raw export (slow). Copies and patches the archetype, runs Gaea.Swarm once at full
+// texturePixels into a staging directory, then verifies the staged raw outputs exist. The caller
+// publishes them and stamps the sentinel. Called only when IsGaeaRawDirty.
 static void RunGaeaExport(const IslandBakeContext& rContext, const RouteSubdivision& rRoute, const std::filesystem::path& rGaeaExecutable, const std::filesystem::path& rRouteDirectory, const std::filesystem::path& rStagingDirectory, const std::filesystem::path& rPatchedArchetypeFile)
 {
 	LOG(kDefault, kDebug, "Baking island route \"{}\" (Gaea export; archetype: \"{}\", seed: {}, texturePixels: {}, Route Choice: {})", rRouteDirectory, rContext.rArchetypeFile, rContext.iSeed, rContext.iTexturePixels, rRoute.iGaeaChoice);
 
-	// Strip DataPacker-owned keys; remaining keys become Gaea graph variables. routes /
-	// widthMeters / elevationMeters / seed / texturePixels are DataPacker-consumed: Gaea's
-	// --vars can't reach Terrain.{Width,Height}, the Route Choice, or per-node Seed fields.
-	nlohmann::json variablesJson = rContext.rIslandJson;
-	for (const char* pcKey : kpcRequiredIslandJsonKeys)
-	{
-		variablesJson.erase(pcKey);
-	}
-	variablesJson.erase("meshResolution");  // DataPacker-consumed; patched into the Mesher node directly.
-
-	// Gaea.Swarm.exe trips on `--vars` pointing to an empty JSON object ("{}") with an opaque
-	// "System.IO.IOException: The handle is invalid" during variable load. Only emit the vars
-	// file and pass --vars when there are user variables left. Per-route temp name so concurrent
-	// routes / islands don't collide.
-	bool bHasVariables = !variablesJson.empty();
-	std::filesystem::path variablesFile = gpFileManager->mCacheDirectory / std::format("{}-{}.gaea-vars.json", rContext.rIslandFolder.filename().string(), rRoute.pcLabel);
-	common::ScopedLambda variablesFileCleanup([&variablesFile, bHasVariables]()
-	{
-		if (bHasVariables)
-		{
-			std::filesystem::remove(variablesFile);
-		}
-	});
-	if (bHasVariables)
-	{
-		std::ofstream variablesStream(variablesFile);
-		variablesStream << variablesJson.dump();
-		variablesStream.close();
-		VERIFY_SUCCESS(variablesStream.good());
-	}
-
-	// Copy the source archetype into this route's cache and patch the copy — the on-disk
+	// Copy the source archetype into this route's staging directory and patch the copy — the on-disk
 	// source .terrain is never mutated. PatchArchetype sets this route's Route Choice along with
-	// dims / seeds / Mesher resolution. PatchedArchetype.terrain doubles as a debug artifact (open
-	// in Gaea to inspect exactly what was baked, including the patched Route Choice).
+	// dims, seeds, and staging Destination. PatchedArchetype.terrain doubles as a debug artifact
+	// (open in Gaea to inspect exactly what was baked, including the patched Route Choice).
 	std::filesystem::copy_file(rContext.rArchetypeFile, rPatchedArchetypeFile, std::filesystem::copy_options::overwrite_existing);
-	PatchArchetype(rPatchedArchetypeFile, rContext.rDimensions, rContext.iSeed, rContext.optionalMeshResolution, rRoute.iGaeaChoice);
+	PatchArchetype(rPatchedArchetypeFile, rContext.rDimensions, rContext.iSeed, rRoute.iGaeaChoice);
 
-	// Gaea.Swarm.exe requires a real console for stdin/stdout/stderr — invoke via the new-console
-	// helper. argv[0] is the executable's own path. --seed is dropped (per-node seeds were patched
-	// into the archetype). Gaea bakes the patched copy in this route's staging directory.
+	// argv[0] is the executable's own path. Gaea bakes the patched copy in this route's staging directory.
 	std::wstring commandLine;
 	commandLine += L"\"" + rGaeaExecutable.native() + L"\"";
-	commandLine += L" --silent";
+	commandLine += L" --Silent";
 	commandLine += L" --Filename \"" + rPatchedArchetypeFile.native() + L"\"";
-	commandLine += L" --buildpath \"" + rStagingDirectory.native() + L"\"";
-	commandLine += std::format(L" --resolution {}", rContext.iTexturePixels);
-	if (bHasVariables)
-	{
-		commandLine += L" --vars \"" + variablesFile.native() + L"\"";
-	}
+	commandLine += L" --BuildPath \"" + rStagingDirectory.native() + L"\"";
+	commandLine += std::format(L" --Resolution {}", rContext.iTexturePixels);
 
 	LOG(kDefault, kDebug, "Running: {}", commandLine);
 	if (gpFileManager->mbForbidExpensiveExport)
@@ -282,18 +243,26 @@ static void RunGaeaExport(const IslandBakeContext& rContext, const RouteSubdivis
 	{
 		throw std::runtime_error("Gaea.Swarm export blocked by BT_DATAPACKER_FORBID_GAEA_EXPORT=1");
 	}
-	common::ExecutableResult result = common::RunExecutableInNewConsole(rGaeaExecutable, commandLine);
-
-	if (result.iExitCode != 0)
+	std::optional<common::ExecutableResult> optionalResult = common::RunExecutable(rGaeaExecutable, commandLine);
+	if (!optionalResult.has_value())
 	{
-		throw std::runtime_error(std::format("Gaea.Swarm.exe exited with code {} for \"{}\". Use /gaea2-diagnose to examine the log file for failures.", result.iExitCode, rRouteDirectory));
+		throw std::runtime_error(std::format("Unable to launch Gaea.Swarm.exe for \"{}\"", rRouteDirectory));
+	}
+	if (optionalResult->iExitCode != 0)
+	{
+		std::string diagnostic = std::format("Gaea.Swarm.exe exited with code {} for \"{}\". Use /gaea3-diagnose to examine the log file for failures.", optionalResult->iExitCode, rRouteDirectory);
+		if (!optionalResult->output.empty())
+		{
+			diagnostic += std::format(" Output: {}", common::ToString(common::Utf8ToWide(optionalResult->output)));
+		}
+		throw std::runtime_error(diagnostic);
 	}
 
 	for (const char* pcFile : kpcIntermediateFiles)
 	{
 		if (!std::filesystem::exists(rStagingDirectory / pcFile))
 		{
-			throw std::runtime_error(std::format("Gaea bake for \"{}\" did not produce \"{}\". Verify the archetype graph has an Export node named \"{}\" writing to Build Folder, and that the Elevation Export node uses FloatRaw32, AmbientOcclusion uses UshortRaw16, Color uses PNG8, and Normals uses Exr.", rRouteDirectory, pcFile, std::filesystem::path(pcFile).stem()));
+			throw std::runtime_error(std::format("Gaea bake for \"{}\" did not produce \"{}\". Verify the archetype graph has an Export node named \"{}\" writing to Build Folder, and that the Elevation Export node uses FloatRaw32, AmbientOcclusion uses UshortRaw16, Color uses PNG8, and Normals uses EXR.", rRouteDirectory, pcFile, std::filesystem::path(pcFile).stem()));
 		}
 	}
 

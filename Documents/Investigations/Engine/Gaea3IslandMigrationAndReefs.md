@@ -1,19 +1,12 @@
 # Gaea 3 Island Migration and Reefs
 
-## Status and Unblock Trigger
+## Status
 
-Deferred from active `/next-plan` execution because Gaea 3 Public Beta
-(`3.0.0.2820`) disables command-line Swarm export (`Invoke-Gaea.ps1 -Mode Swarm
--Version 3` returns `status: blocked`, `code: beta-export-disabled`,
-`exitCode: 1`, empty `CRASH_SWARM_*.txt`; `guide.html` states `Export
-temporarily disabled`). Programmatic beach work proceeds on Gaea 2 in
-`Documents/Plans/Engine/Gaea2AlgorithmicBeaches.md` in the meantime.
-
-**Unblock trigger**: Once a Gaea 3 release enables CLI Swarm export
-(`Invoke-Gaea.ps1 -Mode Swarm -Version 3` succeeds), promote this investigation
-into one or two executable Plans under `Documents/Plans/Engine/` via
-`.agents/scripts/New-PlanFile.ps1` (graph repair + reef iteration, and
-DataPacker Gaea 3 cutover).
+Completed: Gaea 3 Professional Edition (`3.0.0.3000`) enabled CLI Swarm export
+(resolving the Public Beta `3.0.0.2820` `Export temporarily disabled` block).
+`Engine/Data/Islands/Island.terrain` and `DataPacker` have cut over exclusively
+to Gaea 3, and all retired Gaea 2 / runner skill packages have been removed.
+The migration diagnosis below is retained as historical reference.
 
 ## Context
 
@@ -135,26 +128,22 @@ contract:
 
 - `Invoke-Gaea3Load.ps1` on `Island.3.0.terrain`: `status: pass`, `code: ok`,
   `versionDrift: unchanged (3.0.0.2820)`, `warnings: []`.
-- `Invoke-Gaea2Load.ps1` on `Island.2.0.terrain`: `status: pass`, `code: ok`,
-  `Nodes: 150 Edges: 190 Notes: 0`.
-- `Invoke-Gaea.ps1 -Mode Swarm -Version 3`: `status: blocked`,
-  `code: beta-export-disabled` (`exitCode: 1`).
-- `Invoke-Gaea.ps1 -Mode Gui -Version 3`: returned `status: pass`, `code: ok`,
-  0 node cook errors in `%LOCALAPPDATA%\QuadSpinner\Gaea\3.0\Logs` (only 2
-  startup `Viewport is not initialized.` lines on `New file` before opening
-  `Island.3.0.terrain`; prior 18-minute user session log also had 0 node cook
-  errors). However, the captured `gaea-v3-window.png` (`2575x1455`) was 100%
-  pure black (`nonBlack=0` of 4160 sampled pixels) because
-  `.agents/skills/gaea2-shared/scripts/Invoke-Gaea.ps1` captures after a fixed
-  5 s settle via `PrintWindow(..., PW_RENDERFULLCONTENT)` on Gaea 3's
-  hardware-accelerated window before viewport/graph cook completes.
-- `Invoke-Gaea.ps1 -Mode Gui -Version 2`: returned `status: pass`, `code: ok`,
-  capturing an un-cooked flat grey viewport plane with black WPF chrome.
+- Historical Public Beta (`3.0.0.2820`) CLI Swarm probe: blocked with exit code
+  `1`, empty `CRASH_SWARM_*.txt`, and `guide.html` stating `Export temporarily
+  disabled`.
+- Historical Public Beta (`3.0.0.2820`) GUI probe: 0 node cook errors in
+  `%LOCALAPPDATA%\QuadSpinner\Gaea\3.0\Logs` (only 2 startup `Viewport is not
+  initialized.` lines on `New file` before opening `Island.3.0.terrain`; prior
+  18-minute user session log also had 0 node cook errors). However, the
+  captured `gaea-v3-window.png` (`2575x1455`) was 100% pure black (`nonBlack=0`
+  of 4,160 sampled pixels) because the probe captured after a fixed 5 s settle
+  via `PrintWindow(..., PW_RENDERFULLCONTENT)` on Gaea 3's hardware-accelerated
+  window before viewport/graph cook completed.
 
 ## Repair Design and Export Invariants
 
-When unblocked, execute Gaea 3 graph repair using `/gaea3-load`,
-`/gaea3-modify`, `/gaea3-save`, `/gaea3-diagnose`, and `/gaea-run`:
+Historical Gaea 3 graph repair checklist using `/gaea3-load`, `/gaea3-modify`,
+`/gaea3-save`, and `/gaea3-diagnose` (with `DataPacker` executing Gaea 3 Swarm):
 
 1. **Repair `#382` and `#835` (`Edge -> Mask`)**:
    - Rewire all 8 downstream edges from `:Shape` back to `:Out` (`382:Out ->
@@ -169,9 +158,8 @@ When unblocked, execute Gaea 3 graph repair using `/gaea3-load`,
      confirm `Colorize`, `Wizard`, `Adjust`, `Gradient`, `Mountain`, `Combine`,
      and `Swirl #203` do not diverge visually.
 3. **Align coastline shaping with algorithmic beaches**:
-   - Carry forward the coastline elevation bypass from
-     `Documents/Plans/Engine/Gaea2AlgorithmicBeaches.md` (bypass `#205` and
-     `#867`, preserve `Sea #941` or update the sea-level contract in
+   - Carry forward the algorithmic beach coastline elevation bypass (bypass
+     `#205` and `#867`, preserve `Sea #941` or update the sea-level contract in
      DataPacker, preserve the `Sand.png` / `Color.png` mask chain).
 4. **Iterate reefs with Gaea 3 `Dunes`**:
    - Decide whether `#449` (`Dunes`) should be wired into the live reef branch
@@ -185,33 +173,34 @@ When unblocked, execute Gaea 3 graph repair using `/gaea3-load`,
    - Gaea 3 must open and cook the repaired `.terrain` with zero errors in
      `%LOCALAPPDATA%\QuadSpinner\Gaea\3.0\Logs`.
 
-## Deferred Gaea 3 DataPacker Cutover Requirements
+## Gaea 3 DataPacker Cutover Summary
 
-Once the repaired Gaea 3 `.terrain` is verified with CLI Swarm export, cut
-`DataPacker` over to Gaea 3 cleanly (zero Gaea 2 backward-compatibility paths
-per root `AGENTS.md`):
+`DataPacker` source cutover to Gaea 3 is complete (zero backward-compatibility
+paths per root `AGENTS.md`), while route re-bake and visual sign-off remain
+pending explicit user authorization to run Gaea 3 Swarm:
 
 - **Executable resolution
-  (`DataPacker/Source/ExportJobs/Island/GaeaArchetype.cpp`)**: Replace
-  `GAEA2_PATH` and the Gaea 2 default path with `GAEA3_PATH` and
-  `C:\Program Files\QuadSpinner\Gaea 3\Gaea.Swarm.exe`; remove all Gaea 2
-  fallback paths.
-- **CLI flags (`DataPacker/Source/ExportJobs/Island/BakeRoute.cpp`)**:
-  Switch from Gaea 2 lowercase flags (`--buildpath`, `--resolution`,
-  `--silent`, `--vars`) to Gaea 3 PascalCase flags (`--Silent`, `--Filename`,
-  `--BuildPath`, `--Resolution`, `--Vars`).
+  (`DataPacker/Source/ExportJobs/Island/GaeaArchetype.cpp`)**: Resolves
+  `GAEA3_PATH` first, then `C:\Program Files\QuadSpinner\Gaea 3\Gaea.Swarm.exe`
+  with no legacy fallback.
+- **CLI flags (`DataPacker/Source/ExportJobs/Island/BakeRoute.cpp`)**: Invokes
+  Gaea 3 Swarm via `common::RunExecutable` with PascalCase flags (`--Silent`,
+  `--Filename`, `--BuildPath`, `--Resolution`).
 - **Archetype patching
-  (`DataPacker/Source/ExportJobs/Island/GaeaArchetype.cpp`)**: Update
-  `PatchedArchetype.terrain` patching for Gaea 3's nested `BuildDefinition`
-  structure (`Mode`, `Scope`, `Sizing`, `Tiles`, `Output`, `Runtime`) and the
-  finalized Gaea 3 sea-level/waterline contract (no longer assuming a Gaea 2
-  `Sea` node if removed from the graph).
-- **Authorization guards**: Keep `BT_DATAPACKER_ALLOW_GAEA_EXPORT`,
+  (`DataPacker/Source/ExportJobs/Island/GaeaArchetype.cpp`)**: Stages
+  `BuildDefinition.Output.Destination` on temporary copies without mutating
+  source `.terrain` files, strips `Destination` and editor-only fields in
+  `ArchetypeIdentity`, and falls back to `kfGaeaSeaLevelDefault` when no `Sea`
+  node is present.
+- **Authorization guards**: Keeps `BT_DATAPACKER_ALLOW_GAEA_EXPORT`,
   `BT_DATAPACKER_FORBID_EXPENSIVE_EXPORT`, and
   `BT_DATAPACKER_FORBID_GAEA_EXPORT` intact.
-- **Asset cutover and verification**: Run `git sparse-checkout disable` before
-  replacing `Engine/Data/Islands/Island.terrain`, update
-  `DataPacker/Source/ExportJobs/Island/AGENTS.md`, bump `kiBakeVersion` in
-  `BakeRoute.cpp`, re-bake `Engine/Data/Islands/01/`, `02/`, and `03/` via
-  `/compile` with `-AllowGaeaExport` (user-authorized), and verify rendered
-  islands in-engine per `.agents/references/visual-verification.md`.
+- **Source asset cutover (completed)**: Replaced
+  `Engine/Data/Islands/Island.terrain`, updated
+  `DataPacker/Source/ExportJobs/Island/AGENTS.md`, and bumped `kiBakeVersion`
+  in `BakeRoute.cpp`.
+- **Route re-bake and visual sign-off (pending)**: Re-baking the 13 routes
+  under `Engine/Data/Islands/01/`, `02/`, and `03/` via `/compile` with
+  `-AllowGaeaExport` and verifying rendered islands in-engine per
+  `.agents/references/visual-verification.md` remain pending explicit user
+  authorization to run Gaea 3 Swarm.

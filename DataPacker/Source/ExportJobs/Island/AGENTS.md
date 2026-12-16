@@ -66,6 +66,15 @@ Published packing, cache adoption and authorized split-only work succeed with
 Gaea uninstalled. An authorized dirty raw bake resolves Gaea before its
 dirty-stage work begins.
 
+`ResolveGaeaExecutable` and `PatchArchetype` (`GaeaArchetype.h`) own Gaea 3
+executable resolution and staged `PatchedArchetype.terrain` patching;
+`ArchetypeIdentity` strips `Destination` alongside its editor-only fields so
+both `GetArchetypeIdentity` overloads hash identically across paths.
+`RunGaeaExport` (`BakeRoute.cpp`) launches Gaea 3 Swarm through
+`common::RunExecutable` with PascalCase flags and no graph-variable forwarding;
+`Mesher` density is owned by the archetype `.terrain` file rather than
+`Island.json`.
+
 ## Island Outputs
 
 Each complete leaf produces a `kIsland` chunk plus independently routed BC

@@ -226,29 +226,4 @@ std::optional<ExecutableResult> RunExecutable(const std::filesystem::path& rExec
 	return ExecutableResult {.output = std::move(output), .iExitCode = static_cast<int64_t>(uiExitCode)};
 }
 
-ExecutableResult RunExecutableInNewConsole(const std::filesystem::path& rExecutableFile, std::wstring& rCommandLine)
-{
-	// CREATE_NEW_CONSOLE gives the child real console handles for stdin/stdout/stderr — required
-	// for tools like Gaea.Swarm.exe that throw IOException("The handle is invalid") when their
-	// console is a pipe or file. SW_HIDE keeps the new window off-screen so the bake doesn't
-	// flash UI during a build.
-	STARTUPINFOW wideStartupInfo {};
-	wideStartupInfo.cb = sizeof(STARTUPINFOW);
-	wideStartupInfo.dwFlags = STARTF_USESHOWWINDOW;
-	wideStartupInfo.wShowWindow = SW_HIDE;
-
-	PROCESS_INFORMATION processInformation {};
-	VERIFY_SUCCESS(CreateProcessW(rExecutableFile.native().c_str(), rCommandLine.data(), nullptr, nullptr, FALSE, CREATE_NEW_CONSOLE, nullptr, nullptr, &wideStartupInfo, &processInformation));
-
-	WaitForSingleObject(processInformation.hProcess, INFINITE);
-
-	DWORD uiExitCode = 0;
-	GetExitCodeProcess(processInformation.hProcess, &uiExitCode);
-
-	CloseHandle(processInformation.hThread);
-	CloseHandle(processInformation.hProcess);
-
-	return {.output = std::string {}, .iExitCode = static_cast<int64_t>(uiExitCode)};
-}
-
 } // namespace common

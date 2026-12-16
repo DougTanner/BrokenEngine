@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Main reads delegated worker reference before sync dispatch",
+  "date": "2026-12-15",
+  "sessionBranch": "agy/9f75e510-43ed-41e7-afd9-294762704e17",
+  "evidence": "main called read_file on .agents/skills/compile/references/runtime-data-mode.md (18971 chars) and .agents/references/session-fork-point-repair.md; delegate runtime data mode inspection to builder and fork-point repair procedure to implementer"
+}

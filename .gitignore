@@ -14,8 +14,6 @@ DiagnosticLogs/
 Output
 Temp
 Plans/Temp
-# Gaea 2 agent cache is local-only; independent of DataPacker's Gaea cache.
-.agents/skills/gaea2-shared/cache/
 .claude/worktrees/
 
 # Games

@@ -1,6 +1,6 @@
 {
-  "archetype": "7a416823e70a31f1fb1dafd425135fbd07389103a574d6ebc6c2a480057c5385",
-  "bakeVersion": 28,
+  "archetype": "8d07a12cfb0656fa5a50eda1eb3218a747b77441223226678e59c7ed79f9b19f",
+  "bakeVersion": 29,
   "beachPass": "6d25872e1d266235ce3c563a1c481700b7e2d2e1127056092594cbcc7583639f",
   "choice": 0,
   "columns": 1,
@@ -8,13 +8,13 @@
   "leaves": [
     {
       "files": {
-        "AmbientOcclusion.BC4_UNORM_BLOCK": "c857cab250be45a24b938246301b5d512ad15588cbe78758db46557eeb9fe5c7",
-        "BakedDimensions.json": "a26ee0558b689d3906cedd1dc0d83cd264c727948d091e750077e1260047be87",
-        "Color.BC7_UNORM_BLOCK": "4a42cf3e8ebdfe55d74115b7ab0d8f8495a241f77688d23ef4778fbcd4d22ccc",
-        "Elevation.r32": "bb739fada3988f6b18a039af5d7dd3d3ef96502263766dbcd2c48b43359de719",
-        "Masks.BC7_UNORM_BLOCK": "0d4ea984ace1b858e14fb69243eebd3fc9a159905b69169f8bcdfaf11bfc6559",
-        "MeshProcessed.bin": "aa710624098ffe9b7c0cb070796d28ab08f895f72a5e53a2c5331f3e796defcd",
-        "Normals.BC5_UNORM_BLOCK": "1dbcfcdffdf8fd917dadee2f36447c3fa400f9f5f64a0c95cce6ef80ad099d87"
+        "AmbientOcclusion.BC4_UNORM_BLOCK": "2a21d2400cc0274227ef623105b296ec8eb92d14353a56d1d7c28ec6508ddf33",
+        "BakedDimensions.json": "711a04146b88ab595ffe11ab491ce86dbe4d67a82cef8c8a2006e08e8d22a1d3",
+        "Color.BC7_UNORM_BLOCK": "84ca947c43b244ac10ad603a9cc47a6d2551b208381eb30dcd605b47836a542f",
+        "Elevation.r32": "592a28143f5782c7ad3c8958962ec8c23f154edeb97c213edbaf23e18ad510a8",
+        "Masks.BC7_UNORM_BLOCK": "227615a57a3086b6d47aafcdf2b5edbc7a520d90e8c06d5d5a4b9396ffcd7672",
+        "MeshProcessed.bin": "71d37626d857cbc5f023ba6d17e6e0cbdbf554e8a012f31c2f420eb854e6a320",
+        "Normals.BC5_UNORM_BLOCK": "dbc63dfa0e64130a1a8624db2207fc5cd12ee9d4e1425481b41f324c3fe2bd97"
       },
       "index": 0
     }

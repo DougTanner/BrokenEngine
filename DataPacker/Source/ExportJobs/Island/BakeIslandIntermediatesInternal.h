@@ -35,9 +35,7 @@ inline constexpr int64_t kiBcBlockSize = 4;
 inline constexpr int64_t kiTransferGranularityBlocks = 16;
 inline constexpr int64_t kiCropAlignment = (kiBcBlockSize > kiElevationDivisor ? kiBcBlockSize : kiElevationDivisor) * kiTransferGranularityBlocks;
 
-// Single source of truth for required Island.json keys. Drives both the strict-presence check in
-// BakeOne and the variablesJson strip pass in BakeRoute (remaining keys forward to Gaea as graph
-// variables). Adding a new DataPacker-owned key means appending here only.
+// Required Island.json keys enforced in BakeOne.
 inline constexpr const char* kpcRequiredIslandJsonKeys[] = {"archetype", "seed", "widthMeters", "elevationMeters", "texturePixels", "routes"};
 
 // Route subdivision descriptor. `pcLabel` is BOTH the Island.json "routes" value AND the per-route
@@ -61,11 +59,9 @@ struct IslandBakeContext
 	const std::filesystem::path& rCacheIslandFolder;
 	const std::filesystem::path& rArchetypeFile;
 	const std::filesystem::path& rIslandJsonFile;
-	const nlohmann::json& rIslandJson;
 	const WorldDimensions& rDimensions;
 	int64_t iSeed = 0;
 	int64_t iTexturePixels = 0;
-	std::optional<int64_t> optionalMeshResolution;
 };
 
 // Per-region bounds passed to ProcessBakedRegion. Half-open ranges in full-bake pixel coords.

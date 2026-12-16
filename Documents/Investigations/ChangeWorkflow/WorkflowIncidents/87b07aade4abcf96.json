@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "step-6 refresh misses referenced-plan or target-file drift when planChanged is false",
+  "date": "2026-12-15",
+  "sessionBranch": "agy/9f75e510-43ed-41e7-afd9-294762704e17",
+  "evidence": "Invoke-NextPlanClaim.ps1 -Plan returned reused with sync.planChanged=false after primary commit 421b05820 removed Gaea3Common.psm1 rule 7 and retired referenced Plan Gaea3ValidateMesherOutputAnchor.md; Slices 1 and 3 hit stale assumptions and had to reconcile AC-2/AC-3/AC-7"
+}

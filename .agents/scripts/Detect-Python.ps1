@@ -10,9 +10,8 @@
 #   0 - found, prints "OK <python.exe-path> Python <major>.<minor>"
 #   1 - missing or unsuitable, prints reason
 #
-# Shared bootstrap for the skills that need host Python (gaea2-* and
-# analyze-diagsession); each passes the detected exe path explicitly to its own
-# Python scripts.
+# Shared bootstrap for skills that need host Python (analyze-diagsession);
+# each passes the detected exe path explicitly to its own Python scripts.
 
 $minVersion = [Version]'3.12.0'
 

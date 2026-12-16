@@ -83,13 +83,12 @@ The authoring steps, repository conventions, and writing guidance selected by
   `/progressive-disclosure-review` owns the measurement command and the body and
   reference size thresholds.
 - Write `scripts/` in PowerShell 7. Use Python only when a Python-only runtime
-  or library forces it (RenderDoc, Gaea 2 terrain tooling, the
-  code-quality-metrics analyzer). Host Python is located through
-  `.agents/scripts/Detect-Python.ps1` (x64 CPython 3.12+, the repository-wide
-  floor) or the skill's own pinned bootstrap; an external tool's embedded or
-  version-matched interpreter (RenderDoc, per the agent-harness renderdoc
-  reference) follows that tool's rules instead. A new Python script requires
-  explicit justification.
+  or library forces it (RenderDoc, the code-quality-metrics analyzer). Host
+  Python is located through `.agents/scripts/Detect-Python.ps1` (x64 CPython
+  3.12+, the repository-wide floor) or the skill's own pinned bootstrap; an
+  external tool's embedded or version-matched interpreter (RenderDoc, per the
+  agent-harness renderdoc reference) follows that tool's rules instead. A new
+  Python script requires explicit justification.
 - `../../../references/skill-skeleton.md` owns consumption shapes, section order
   and placement, and the subagent private marker line; steps 5 and 6 apply it,
   and its reviewer checklist is the shape check before validation.

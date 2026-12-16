@@ -190,15 +190,6 @@ static void BakeOne(const std::filesystem::path& rIslandFolder)
 		.fElevationMeters = islandJson.at("elevationMeters").get<float>(),
 	};
 
-	// Optional: override the Mesher's VerticesPerSide (per-island mesh density). When absent, leave
-	// whatever value the archetype's Mesher node already has. Stripped from variablesJson so it doesn't
-	// reach Gaea as a graph variable.
-	std::optional<int64_t> optionalMeshResolution;
-	if (islandJson.contains("meshResolution"))
-	{
-		optionalMeshResolution = islandJson.at("meshResolution").get<int64_t>();
-	}
-
 	// texturePixels must be >= and a multiple of kiCropAlignment so the per-axis auto-crop dims
 	// satisfy both BC block alignment and Vulkan transfer-queue granularity (block-relative for
 	// compressed formats) on every BC + elevation upload. See kiCropAlignment's definition.
@@ -277,11 +268,9 @@ static void BakeOne(const std::filesystem::path& rIslandFolder)
 		.rCacheIslandFolder = cacheIslandFolder,
 		.rArchetypeFile = archetypeFile,
 		.rIslandJsonFile = islandJsonFile,
-		.rIslandJson = islandJson,
 		.rDimensions = dimensions,
 		.iSeed = iSeed,
 		.iTexturePixels = iTexturePixels,
-		.optionalMeshResolution = optionalMeshResolution,
 	};
 	for (const RouteSubdivision* pRoute : routes)
 	{

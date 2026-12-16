@@ -22,17 +22,17 @@ terminal, then run `git config core.symlinks true` followed by
 Per [README.md](../README.md): Visual Studio 2026 Community (Desktop development
 with C++, Game development with C++, Windows 11 SDK), the Vulkan SDK, Git for
 Windows, PowerShell 7 (`pwsh`), Windows Terminal, x64 CPython 3.12 or newer,
-Gaea 2 (session setup may bake island terrain), and the agent CLIs (Claude
+Gaea 3 (session setup may bake island terrain), and the agent CLIs (Claude
 Code, Codex CLI, and/or Antigravity CLI). Codex CLI — signed in with a ChatGPT
 login and without `OPENAI_API_KEY` set — is required alongside any non-Codex
 agent CLI so automated bridged reviews can run.
 
 Every skill that needs host Python requires x64 CPython 3.12 or newer.
 `code-quality-metrics` selects the first `python` Application resolved through
-normal PATH precedence per its metric contract; the `gaea2-*` and
-`analyze-diagsession` skills locate an interpreter through
-`.agents/scripts/Detect-Python.ps1`, which also probes well-known install
-directories. Neither route uses the `py` launcher as a fallback.
+normal PATH precedence per its metric contract; `analyze-diagsession` locates an
+interpreter through `.agents/scripts/Detect-Python.ps1`, which also probes
+well-known install directories. Neither route uses the `py` launcher as a
+fallback.
 
 ## 3. Clone with symlinks and submodules
 
