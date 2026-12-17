@@ -6,7 +6,7 @@
 #include "FileManager.h"
 
 
-constexpr int64_t kiCubemapIblFingerprintVersion = 2;
+constexpr int64_t kiCubemapIblFingerprintVersion = 3;
 
 constexpr const char* kpcPngFaceNames[6] =
 {
@@ -457,9 +457,8 @@ bool GenerateIrradianceCubemaps()
 {
 	return RunIblCubemapPass("irradiance", "irradiance", kIrradianceOutputStem, true, [](const CubemapSource& rSource, const cmft::Image& rSourceImage, cmft::Image& rDestinationImage, const std::filesystem::path& rOutputPath)
 	{
-		// Generates square kiIrradianceFaceSize irradiance faces through serial CPU double-precision
-		// spherical harmonics, without OpenCL or a thread-count input. DataPacker is not /fp:strict,
-		// so FMA contraction and the FP environment can affect output across hosts.
+		// Serial CPU double-precision spherical harmonics without OpenCL or a thread-count input;
+		// CRT math still ties R16G16B16A16_SFLOAT intermediates to one authoritative bake host.
 		static constexpr int64_t kiIrradianceFaceSize = 128;
 		if (!cmft::imageIrradianceFilterSh(rDestinationImage, static_cast<uint32_t>(kiIrradianceFaceSize), rSourceImage))
 		{
@@ -540,27 +539,12 @@ bool GeneratePreFilteredCubemaps()
 	// cmft takes the CPU thread count as uint8_t
 	static int64_t siCpuThreads = std::min(common::LogicalCoreCount(), static_cast<int64_t>(std::numeric_limits<uint8_t>::max()));
 
-	// OpenCL radiance convolution produces GPU/driver-dependent half-float output; the CPU fallback
-	// depends on siCpuThreads. R16G16B16A16_SFLOAT intermediates rely on a single canonical bake host
-	// for reproducibility.
-	cmft::ClContext* pClContext = nullptr;
-	bool bClLoaded = cmft::clLoad() != 0;
-	common::ScopedLambda openClCleanup([&]()
+	// CPU-only radiance convolution without OpenCL (cmft's OpenCL path races CPU threads and leaves
+	// stale singleton state across passes); output is independent of siCpuThreads, while CRT math
+	// still ties R16G16B16A16_SFLOAT intermediates to one authoritative bake host.
+	return RunIblCubemapPass("pre-filtered", "prefiltered", kPrefilteredOutputStem, false, [](const CubemapSource& rSource, const cmft::Image& rSourceImage, cmft::Image& rDestinationImage, const std::filesystem::path& rOutputPath)
 	{
-		if (bClLoaded)
-		{
-			cmft::clDestroy(pClContext);
-			cmft::clUnload();
-		}
-	});
-	if (bClLoaded)
-	{
-		pClContext = cmft::clInit(CMFT_CL_VENDOR_ANY_GPU, CMFT_CL_DEVICE_TYPE_GPU);
-	}
-
-	return RunIblCubemapPass("pre-filtered", "prefiltered", kPrefilteredOutputStem, false, [&](const CubemapSource& rSource, const cmft::Image& rSourceImage, cmft::Image& rDestinationImage, const std::filesystem::path& rOutputPath)
-	{
-		if (!cmft::imageRadianceFilter(rDestinationImage, static_cast<uint32_t>(kiPreFilteredFaceSize), cmft::LightingModel::BlinnBrdf, false, static_cast<uint8_t>(kiPreFilteredMipCount), 14, 4, rSourceImage, cmft::EdgeFixup::None, static_cast<uint8_t>(siCpuThreads), pClContext))
+		if (!cmft::imageRadianceFilter(rDestinationImage, static_cast<uint32_t>(kiPreFilteredFaceSize), cmft::LightingModel::BlinnBrdf, false, static_cast<uint8_t>(kiPreFilteredMipCount), 14, 4, rSourceImage, cmft::EdgeFixup::None, static_cast<uint8_t>(siCpuThreads), nullptr))
 		{
 			throw std::runtime_error(std::format("Failed to generate pre-filtered cubemap for \"{}\".", rSource.path));
 		}

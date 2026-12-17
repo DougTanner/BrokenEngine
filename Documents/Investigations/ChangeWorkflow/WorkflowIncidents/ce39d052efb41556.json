@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "Card-update brief restates cited plan-audit remedies inline instead of citing finding IDs alone",
+  "date": "2026-12-17",
+  "sessionBranch": "agy/cd48aa4a-c12f-41cc-9954-153466699f35",
+  "evidence": "invoke_subagent /prepare-change card update; restated PA-F-001 through PA-F-007 remedies inline instead of citing Temp/step3-plan-audit-out.md by finding ID with dispositions alone"
+}

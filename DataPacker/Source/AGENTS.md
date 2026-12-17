@@ -198,9 +198,10 @@ restriction does not apply here. `Pch.h` log categories default to `kVerbose`.
   an unreplaced or missing pack, and a changed header stays missing, until the
   next run re-dirties the type and republishes it.
 - Reproducibility: Chunk ordering and direct base BC encoding are
-  machine-independent, but OpenCL IBL convolution and GPU-accelerated Gaea bytes
-  assume one authoritative bake host; island chunk heights, which `BeachPass`
-  computes with `std::sin` and `std::pow`, also assume one authoritative host.
+  machine-independent, but CPU-only IBL convolution and GPU-accelerated Gaea
+  bytes assume one authoritative bake host; island chunk heights, which
+  `BeachPass` computes with `std::sin` and `std::pow`, also assume one
+  authoritative host.
 
 ## Output Structure
 
