@@ -251,6 +251,30 @@ function Get-AgentPrivateProjectRepositories([string] $Root) {
 	return [object[]]@($repos)
 }
 
+# Dirty tracked or untracked entries from git status --porcelain=v1 -z --untracked-files=all,
+# ignoring specified untracked directory prefixes or one exact untracked path.
+function Get-AgentDirtyPaths([string] $RepoRoot, [string] $RepoLabel, [Collections.Generic.HashSet[string]] $IgnoreUntrackedPrefixes = $null, [string] $IgnoreUntrackedPath = '') {
+	$statusRun = Invoke-AgentProcess 'git' @('-C', $RepoRoot, 'status', '--porcelain=v1', '-z', '--untracked-files=all') $RepoRoot
+	if ($statusRun.ExitCode -ne 0) { throw "Failed to check working tree status in $RepoLabel (git status exited $($statusRun.ExitCode)): $($statusRun.Stderr.Trim())" }
+	$dirtyList = [Collections.Generic.List[string]]::new()
+	$fields = @($statusRun.Stdout -split "`0")
+	$index = 0
+	while ($index -lt $fields.Count) {
+		$record = $fields[$index]
+		$index++
+		if ($record.Length -lt 4) { continue }
+		$state = $record.Substring(0, 2)
+		$path = $record.Substring(3)
+		if ($state.Contains('R') -or $state.Contains('C')) {
+			if ($index -lt $fields.Count) { $index++ }
+		}
+		if ($state -ceq '??' -and $null -ne $IgnoreUntrackedPrefixes -and $IgnoreUntrackedPrefixes.Contains($path)) { continue }
+		if ($state -ceq '??' -and $IgnoreUntrackedPath -and [string]::Equals($path, $IgnoreUntrackedPath, [StringComparison]::OrdinalIgnoreCase)) { continue }
+		$dirtyList.Add("$state $path")
+	}
+	return [string[]]@($dirtyList)
+}
+
 # True when the '/'-separated repository-relative Path is a data input of game Project: a path under DataPacker,
 # Engine/Data, or Projects/<Project>/Data, or Common/DataFile.h, matched case-sensitively as a Git pathspec matches.
 # Repository agent documentation is never a data-pipeline input, so an AGENTS.md leaf is dropped. The Raw carve-out
@@ -1152,4 +1176,4 @@ function Test-AgentNamedMutexExists([string] $Name) {
 # The single-instance mutex key Projects/ModelViewer/Source/Main.cpp creates, shared with the Sandbox client.
 function Get-AgentModelViewerMutexName { return 'Broken Engine Sandbox' }
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Get-AgentModelViewerMutexName
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Get-AgentModelViewerMutexName

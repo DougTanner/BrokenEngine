@@ -129,3 +129,18 @@ Write-Host ''
 & (Join-Path $root '.agents\scripts\Build-WorktreeTarget.ps1') -Target DataPacker -Worktree $Worktree -WorktreeCliExecutable $worktreeCli -PrimaryCheckout $root -Baseline $Baseline
 Write-Host ''
 & (Join-Path $root '.agents\scripts\Build-WorktreeTarget.ps1') -Target ModelViewer -Worktree $Worktree -WorktreeCliExecutable $worktreeCli -PrimaryCheckout $root -Baseline $Baseline
+$privateRepos = @(Get-AgentPrivateProjectRepositories $Worktree)
+$privatePrefixes = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($repo in $privateRepos) { [void]$privatePrefixes.Add($repo.Prefix) }
+$dirtyFailures = [Collections.Generic.List[string]]::new()
+$dirty = @(Get-AgentDirtyPaths $Worktree "'$Worktree'" $privatePrefixes)
+if ($dirty.Count -ne 0) {
+	$dirtyFailures.Add("The worktree has uncommitted or untracked changes after session setup: $($dirty -join '; ')")
+}
+foreach ($repo in $privateRepos) {
+	$repoDirty = @(Get-AgentDirtyPaths $repo.Root "private project '$($repo.Name)'")
+	if ($repoDirty.Count -ne 0) {
+		$dirtyFailures.Add("The private project clone '$($repo.Name)' has uncommitted or untracked changes after session setup: $($repoDirty -join '; ')")
+	}
+}
+if ($dirtyFailures.Count -ne 0) { throw ($dirtyFailures -join ' | ') }

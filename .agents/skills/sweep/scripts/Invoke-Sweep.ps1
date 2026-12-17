@@ -291,32 +291,6 @@ function Get-SweepDeferredRelPath
 	return ($deferredPath -replace '\\', '/') -replace '^\./', ''
 }
 
-# Dirty tracked or untracked entries from git status --porcelain=v1 -z --untracked-files=all, ignoring specified untracked directory prefixes or one exact untracked path.
-function Get-SweepDirtyPaths([string] $RepoRoot, [string] $RepoLabel, [Collections.Generic.HashSet[string]] $IgnoreUntrackedPrefixes = $null, [string] $IgnoreUntrackedPath = '')
-{
-	$statusRun = Invoke-AgentProcess 'git' @('-C', $RepoRoot, 'status', '--porcelain=v1', '-z', '--untracked-files=all') $RepoRoot
-	if ($statusRun.ExitCode -ne 0) { throw "Failed to check working tree status in $RepoLabel (git status exited $($statusRun.ExitCode)): $($statusRun.Stderr.Trim())" }
-	$dirtyList = [Collections.Generic.List[string]]::new()
-	$fields = @($statusRun.Stdout -split "`0")
-	$index = 0
-	while ($index -lt $fields.Count)
-	{
-		$record = $fields[$index]
-		$index++
-		if ($record.Length -lt 4) { continue }
-		$state = $record.Substring(0, 2)
-		$path = $record.Substring(3)
-		if ($state.Contains('R') -or $state.Contains('C'))
-		{
-			if ($index -lt $fields.Count) { $index++ }
-		}
-		if ($state -ceq '??' -and $null -ne $IgnoreUntrackedPrefixes -and $IgnoreUntrackedPrefixes.Contains($path)) { continue }
-		if ($state -ceq '??' -and $IgnoreUntrackedPath -and [string]::Equals($path, $IgnoreUntrackedPath, [StringComparison]::OrdinalIgnoreCase)) { continue }
-		$dirtyList.Add("$state $path")
-	}
-	return $dirtyList
-}
-
 # Refuses unless HEAD is the sweep baseline, or with -Descendant descends from it.
 function Assert-SweepHead([string] $Baseline, [switch] $Descendant)
 {
@@ -1044,7 +1018,7 @@ else
 	$privatePrefixes = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 	foreach ($repo in $privateRepos) { [void]$privatePrefixes.Add($repo.Prefix) }
 	$engineIgnoreSpec = if ($null -eq $specOwnerRepo) { $specRel } else { '' }
-	$dirty = @(Get-SweepDirtyPaths $root "'$root'" $privatePrefixes $engineIgnoreSpec)
+	$dirty = @(Get-AgentDirtyPaths $root "'$root'" $privatePrefixes $engineIgnoreSpec)
 	if ($dirty.Count -gt 0) { throw "Cannot start a new sweep with uncommitted or untracked changes: $($dirty -join '; '); commit, stash, or revert them first" }
 	$headRaw = git -C $root rev-parse HEAD
 	if ($LASTEXITCODE -ne 0) { throw "Failed to resolve HEAD in '$root' (git rev-parse HEAD exited $LASTEXITCODE)" }
@@ -1056,7 +1030,7 @@ else
 	foreach ($repo in $privateRepos)
 	{
 		$repoIgnoreSpec = if ($null -ne $specOwnerRepo -and $repo.Name -ceq $specOwnerRepo.Name) { [IO.Path]::GetRelativePath($specOwnerRepo.Root, $specFull) -replace '\\', '/' } else { '' }
-		$repoDirty = @(Get-SweepDirtyPaths $repo.Root "private project '$($repo.Name)'" $null $repoIgnoreSpec)
+		$repoDirty = @(Get-AgentDirtyPaths $repo.Root "private project '$($repo.Name)'" $null $repoIgnoreSpec)
 		if ($repoDirty.Count -gt 0) { throw "Cannot start a new sweep with uncommitted or untracked changes in private project '$($repo.Name)': $($repoDirty -join '; '); commit, stash, or revert them first" }
 		$repoHeadRaw = git -C $repo.Root rev-parse --verify --quiet 'HEAD^{commit}'
 		if ($LASTEXITCODE -eq 0 -and $repoHeadRaw)

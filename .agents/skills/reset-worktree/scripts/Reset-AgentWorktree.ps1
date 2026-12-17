@@ -47,23 +47,7 @@ try {
 	$privateRepos = @(Get-AgentPrivateProjectRepositories $worktree)
 	$privatePrefixes = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 	foreach ($repo in $privateRepos) { [void]$privatePrefixes.Add($repo.Prefix) }
-	$statusRun = Invoke-AgentProcess 'git' @('-C', $worktree, 'status', '--porcelain=v1', '-z', '--untracked-files=all') $worktree
-	if ($statusRun.ExitCode -ne 0) { throw "git status failed in '$worktree': $($statusRun.Stderr.Trim())" }
-	$dirty = [Collections.Generic.List[string]]::new()
-	$fields = @($statusRun.Stdout -split "`0")
-	$index = 0
-	while ($index -lt $fields.Count) {
-		$record = $fields[$index]
-		$index++
-		if ($record.Length -lt 4) { continue }
-		$state = $record.Substring(0, 2)
-		$path = $record.Substring(3)
-		if ($state.Contains('R') -or $state.Contains('C')) {
-			if ($index -lt $fields.Count) { $index++ }
-		}
-		if ($state -ceq '??' -and $privatePrefixes.Contains($path)) { continue }
-		$dirty.Add("$state $path")
-	}
+	$dirty = @(Get-AgentDirtyPaths $worktree "'$worktree'" $privatePrefixes)
 	if ($dirty.Count -ne 0) { throw "The worktree has uncommitted or untracked changes, so nothing was changed: $($dirty -join '; ')" }
 	& git -C $worktree merge-base --is-ancestor HEAD $tip
 	if ($LASTEXITCODE -gt 1) { throw "git merge-base --is-ancestor HEAD $tip failed." }
@@ -73,7 +57,7 @@ try {
 	}
 	foreach ($repo in $privateRepos) {
 		Test-AgentWorktreeNoGitOperation $repo.Root
-		$repoDirty = @(Invoke-AgentGit @('-C', $repo.Root, 'status', '--porcelain', '--untracked-files=all'))
+		$repoDirty = @(Get-AgentDirtyPaths $repo.Root "private project '$($repo.Name)'")
 		if ($repoDirty.Count -ne 0) { throw "The private project clone '$($repo.Name)' has uncommitted or untracked changes, so nothing was changed: $($repoDirty -join '; ')" }
 		& git -C $repo.Root rev-parse --verify --quiet 'HEAD^{commit}' *> $null
 		if ($LASTEXITCODE -ne 0) { throw "The private project clone '$($repo.Name)' at '$($repo.Root)' has no initial commit (unborn HEAD), so nothing was changed." }
