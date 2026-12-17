@@ -1,6 +1,11 @@
 ---
 name: compile
-description: Builds Broken Engine projects through WorktreeCli's serialized MSBuild driver and governs immutable prebuilt AgentTools bootstrap/maintenance policy. Use whenever you need to build, rebuild, compile, or check for compile/link errors in ThirdParty, DataPacker, AgentHarness, WorktreeCli, ModelViewer, ServerMonitor, or a game project such as BrokenEngineSandbox (client or server).
+description: >-
+  Builds Broken Engine projects through WorktreeCli's serialized MSBuild driver.
+  Use whenever you need to build, rebuild, compile, or check for compile/link
+  errors in ThirdParty, DataPacker, AgentHarness, WorktreeCli, ModelViewer,
+  ServerMonitor, or a game project such as BrokenEngineSandbox (client or
+  server).
 allowed-tools: [PowerShell]
 ---
 
