@@ -135,10 +135,12 @@ if ($hasLandingInventory) {
 	}
 }
 
+$useDefaultWorktreeCli = [string]::IsNullOrWhiteSpace($WorktreeCliExecutable)
+$bootstrapHint = 'Wrappers own AgentTools bootstrap (worktree creation or /reset-worktree); /compile does not provision it.'
 $worktreeCli = $WorktreeCliExecutable
 $worktreeCliExists = $false
 try {
-	$worktreeCli = if ([string]::IsNullOrWhiteSpace($WorktreeCliExecutable)) {
+	$worktreeCli = if ($useDefaultWorktreeCli) {
 		Join-Path $RepositoryRoot 'Tools\WorktreeCli\Platforms\VisualStudio2026\Output\WorktreeCli.exe'
 	}
 	else {
@@ -147,9 +149,15 @@ try {
 	$worktreeCliExists = Test-Path -LiteralPath $worktreeCli -PathType Leaf
 }
 catch {
-	Complete-SchedulerState 2 'blocked' 'worktree-cli.missing' "The provisioned WorktreeCli could not be accessed: '$worktreeCli' ($($_.Exception.Message))"
+	$accessMessage = "The provisioned WorktreeCli could not be accessed: '$worktreeCli' ($($_.Exception.Message))"
+	if ($useDefaultWorktreeCli) { $accessMessage = "$accessMessage. $bootstrapHint" }
+	Complete-SchedulerState 2 'blocked' 'worktree-cli.missing' $accessMessage
 }
-if (-not $worktreeCliExists) { Complete-SchedulerState 2 'blocked' 'worktree-cli.missing' "The provisioned WorktreeCli is missing: '$worktreeCli'." }
+if (-not $worktreeCliExists) {
+	$missingMessage = "The provisioned WorktreeCli is missing: '$worktreeCli'."
+	if ($useDefaultWorktreeCli) { $missingMessage = "$missingMessage $bootstrapHint" }
+	Complete-SchedulerState 2 'blocked' 'worktree-cli.missing' $missingMessage
+}
 
 $commonLines = @(& git -C $RepositoryRoot rev-parse --path-format=absolute --git-common-dir 2>$null)
 if ($LASTEXITCODE -ne 0 -or $commonLines.Count -eq 0 -or [string]::IsNullOrWhiteSpace([string]$commonLines[0])) { Complete-SchedulerState 1 'error' 'git.no-common-directory' "The Git common directory could not be resolved for '$RepositoryRoot'." }

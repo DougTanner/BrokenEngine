@@ -50,8 +50,7 @@ The `argument-hint` value selects the Plan:
    shell call from its root:
 `Import-Module ./.agents/skills/next-plan/scripts/NextPlanWorkflowCommon.psm1; Get-NextPlanContext`
    Done when it reports the authoritative primary, owner, and provisioned
-   WorktreeCli; missing tooling first needs explicitly authorized primary
-   maintenance through `/compile`.
+   WorktreeCli.
 2. Only when the user asks to see the queue, see it before selecting:
    `pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Get-NextPlanList.ps1`
    Its only write is fetching session private project clones, and it reports a

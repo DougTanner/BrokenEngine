@@ -96,10 +96,8 @@ this step's opening requires one.
 
 After editing an existing tracked Plan, run the scheduler-state check as
 [`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md) documents
-it. If it reports `worktree-cli.missing`, stop and report that authorized
-primary maintenance through `/compile` is required. Require `status: valid` and
-`code: ok`; record its `notices` and `healedClaims`. Never inspect machine-local
-claims.
+it. Require `status: valid` and `code: ok`; record its `notices` and
+`healedClaims`. Never inspect machine-local claims.
 
 Never create a request file, row, score, claim, or a commit that publishes a
 row.

@@ -33,18 +33,24 @@ function Get-NextPlanContext {
 
 		# The session runs the primary checkout's WorktreeCli through a directory link, so a wrong link
 		# target or a placeholder executable would silently run a foreign binary.
+		$bootstrapHint = 'Wrappers own AgentTools bootstrap (worktree creation or /reset-worktree); /compile does not provision it.'
 		$relativeOutput = 'Tools\WorktreeCli\Platforms\VisualStudio2026\Output'
 		$sessionOutput = Join-Path $worktree.Worktree $relativeOutput; $primaryOutput = Join-Path $primary.Worktree $relativeOutput
-		if (-not (Test-Path -LiteralPath $sessionOutput) -or -not (Test-Path -LiteralPath $primaryOutput)) { throw (New-NextPlanStateBlocker 'The session or primary WorktreeCli Output is missing.') }
+		if (-not (Test-Path -LiteralPath $sessionOutput) -or -not (Test-Path -LiteralPath $primaryOutput)) { throw (New-NextPlanStateBlocker "The session or primary WorktreeCli Output is missing. $bootstrapHint") }
 		$sessionOutputItem = Get-Item -LiteralPath $sessionOutput -Force -ErrorAction Stop; $primaryOutputItem = Get-Item -LiteralPath $primaryOutput -Force -ErrorAction Stop
 		if (-not $sessionOutputItem.PSIsContainer -or ($sessionOutputItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) { throw (New-NextPlanStateBlocker "Session WorktreeCli Output is not a directory reparse point: '$sessionOutput'.") }
 		if (-not $primaryOutputItem.PSIsContainer -or ($primaryOutputItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw (New-NextPlanStateBlocker "Primary WorktreeCli Output is not an ordinary directory: '$primaryOutput'.") }
 		$resolvedSessionOutput = Get-FinalizeExistingWindowsIdentity $sessionOutput 'Session WorktreeCli Output'; $resolvedPrimaryOutput = Get-FinalizeExistingWindowsIdentity $primaryOutput 'Primary WorktreeCli Output'
 		if (-not $resolvedSessionOutput.Equals($resolvedPrimaryOutput,[StringComparison]::OrdinalIgnoreCase)) { throw (New-NextPlanStateBlocker 'Session WorktreeCli Output target is not primary Output.') }
-		$worktreeCli = Join-Path $sessionOutput 'WorktreeCli.exe'; $worktreeCliItem = Get-Item -LiteralPath $worktreeCli -Force -ErrorAction Stop
+		$worktreeCli = Join-Path $sessionOutput 'WorktreeCli.exe'
+		try {
+			$worktreeCliItem = Get-Item -LiteralPath $worktreeCli -Force -ErrorAction Stop
+		} catch [System.Management.Automation.ItemNotFoundException] {
+			throw (New-NextPlanStateBlocker "The provisioned WorktreeCli is missing. $bootstrapHint")
+		}
 		if ($worktreeCliItem.PSIsContainer -or ($worktreeCliItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or $worktreeCliItem.Length -eq 0) { throw (New-NextPlanStateBlocker 'Provisioned WorktreeCli must be a nonempty ordinary file.') }
 
-		return [pscustomobject]@{ Worktree=$worktree.Worktree; Primary=$primary.Worktree; CommonDirectory=$worktree.CommonDirectory; SessionBranch=$session.Branch; TargetBranch=$session.PrimaryBranch; SessionHead=$worktree.Head; PrimaryTip=$session.PrimaryTip; Baseline=$session.Baseline; Owner=$session.SessionId; Session=$session.SessionId; WorktreeCli=(Get-Item -LiteralPath $worktreeCli -Force).FullName }
+		return [pscustomobject]@{ Worktree=$worktree.Worktree; Primary=$primary.Worktree; CommonDirectory=$worktree.CommonDirectory; SessionBranch=$session.Branch; TargetBranch=$session.PrimaryBranch; SessionHead=$worktree.Head; PrimaryTip=$session.PrimaryTip; Baseline=$session.Baseline; Owner=$session.SessionId; Session=$session.SessionId; WorktreeCli=$worktreeCliItem.FullName }
 	} catch { if (Test-NextPlanStateBlocker $_) { throw $_.Exception }; throw (New-NextPlanStateBlocker $_.Exception.Message) }
 }
 function Invoke-NextPlanProcess([string] $Executable,[string[]] $Arguments,[string] $WorkingDirectory) { return Invoke-FinalizeNativeText -Executable $Executable -Arguments $Arguments -WorkingDirectory $WorkingDirectory }

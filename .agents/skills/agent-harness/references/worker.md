@@ -817,9 +817,8 @@ apply. Any other holder is foreign and left untouched.
   `pwsh -NoProfile -NonInteractive -File '<absolute adopted worktree>\Temp\<driver filename>.ps1'`
   shell call.
 - Never build AgentHarness or write through shared Output links during routine
-  harness work; `/compile` owns AgentTools newly-built-binary production and
-  promotion. The claim step itself verifies that the selected project's server
-  and client executables exist — the server executable alone under
+  harness work. The claim step itself verifies that the selected project's
+  server and client executables exist — the server executable alone under
   `-ServerOnly` — so a missing required one blocks the claim instead of
   surfacing later.
 - Never infer an identity, switch data mode, fall back to Shared data, or run
