@@ -41,8 +41,8 @@ vec3 EvaluateBeachDisplacement(vec2 f2Texcoord, vec2 f2WorldPosition, vec4 f4Ele
 		return vec3(0.0f);
 	}
 
-	// Horizontal amplitude H_i = w_i * fSteepness * g_i / k_eff,i, so sum(k_eff,i * H_i) <= fSteepness; converging coves
-	// damp fSteepness by the uncurved summed amplitude.
+	// Horizontal amplitude H_i = w_i * fSteepness * g_i / k_eff,i, which keeps the summed slide slope within the bound
+	// kf4BeachAmplitudeWeights owns; converging coves damp fSteepness by the uncurved summed amplitude.
 	vec4 f4SlidePerSteepness = crest.f4ComponentWeight / crest.f4EffectiveWavenumber;
 	float fUncurvedSlide = globalLayout.water.fWaterBeachSteepness * dot(f4SlidePerSteepness, vec4(1.0f));
 	float fCurvatureScale = 1.0f / (1.0f + max(crest.fCurvature, 0.0f) * fUncurvedSlide);
