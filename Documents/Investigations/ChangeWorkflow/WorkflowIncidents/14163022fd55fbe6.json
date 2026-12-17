@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/next-plan",
-  "symptom": "card-update brief restates saved plan-audit recommendations",
-  "date": "2026-12-16",
-  "sessionBranch": "agy/9522e382-1b3c-4a49-b2f8-9e5198eebf64",
-  "evidence": "selector: step-58-0 /prepare-change card update; result: restated PA-F-001 through PA-F-004 recommendations inline in Fixed decisions; bounding: cite saved plan-audit output by finding ID with acceptance dispositions and only additional manager decisions"
-}

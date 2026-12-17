@@ -3,32 +3,29 @@
 namespace common
 {
 
-// FormatMessage(FORMAT_MESSAGE_FROM_SYSTEM, ...) appends a trailing "\r\n" (often with a '.') and reports a
-// length that includes it; trimming keeps single-line log output clean. Also NUL-terminates at the trim point.
-static std::string_view TrimSystemMessage(std::span<char> buffer)
+// FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM, ...) appends a trailing "\r\n" (often with a '.') and reports a
+// length that includes it; trimming keeps single-line log output clean.
+static std::string FormatSystemMessage(DWORD uiMessageId, DWORD uiLanguageId)
 {
-	int64_t iLength = std::ssize(buffer) - 1;
-	while (iLength > 0 && (buffer[static_cast<size_t>(iLength - 1)] == '\r' || buffer[static_cast<size_t>(iLength - 1)] == '\n' || buffer[static_cast<size_t>(iLength - 1)] == '.' || buffer[static_cast<size_t>(iLength - 1)] == ' '))
+	wchar_t pcReturn[MAX_PATH] {};
+	int64_t iLength = FormatMessageW(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, uiMessageId, uiLanguageId, pcReturn, static_cast<DWORD>(std::size(pcReturn) - 1), nullptr);
+	std::wstring_view message(pcReturn, static_cast<size_t>(iLength));
+	while (!message.empty() && (message.back() == L'\r' || message.back() == L'\n' || message.back() == L'.' || message.back() == L' '))
 	{
-		--iLength;
+		message.remove_suffix(1);
 	}
 
-	buffer[static_cast<size_t>(iLength)] = 0;
-	return std::string_view(buffer.data(), static_cast<size_t>(iLength));
+	return ToString(message);
 }
 
 std::string LastErrorString()
 {
-	char pcReturn[MAX_PATH] {};
-	int64_t iLength = FormatMessage(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, GetLastError(), MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), pcReturn, static_cast<DWORD>(std::size(pcReturn)) - 1, nullptr);
-	return std::string(TrimSystemMessage(std::span<char>(pcReturn, static_cast<size_t>(iLength + 1))));
+	return FormatSystemMessage(GetLastError(), MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT));
 }
 
 std::string HresultToString(HRESULT hresult)
 {
-	char pcReturn[MAX_PATH] {};
-	int64_t iLength = FormatMessage(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, nullptr, static_cast<DWORD>(hresult), 0, pcReturn, static_cast<DWORD>(std::size(pcReturn) - 1), nullptr);
-	return std::string(TrimSystemMessage(std::span<char>(pcReturn, static_cast<size_t>(iLength + 1))));
+	return FormatSystemMessage(static_cast<DWORD>(hresult), 0);
 }
 
 int64_t LogicalCoreCount()

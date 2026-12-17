@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/next-plan",
-  "symptom": "card-update brief restates saved plan-audit recommendations",
-  "date": "2026-12-17",
-  "sessionBranch": "agy/49908692-a8a8-4d31-9e82-17e5e51f7dac",
-  "evidence": "invoke_subagent /prepare-change claimed-plan card update — chars: unmeasured — bounding: Cite Temp/out-plan-simplicity.md PSR-F-001 and Temp/out-plan-audit.md PA-F-002, PA-F-003 once with acceptance dispositions, omitting repeated remedies already held in those outputs."
-}
