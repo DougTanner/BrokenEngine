@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "Card-update brief restates cited plan-audit remedies inline instead of citing finding IDs alone",
+  "date": "2026-12-17",
+  "sessionBranch": "agy/637bfe2f-8214-46d2-8963-9f5977c91b5e",
+  "evidence": "selector: planner card update brief; result: unmeasured isolation finding (fixable-defect); bounding: cite Temp/plan-audit-out.md finding ID and retain only disposition and manager decisions while letting planner read remedy from saved file"
+}

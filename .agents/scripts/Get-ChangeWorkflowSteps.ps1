@@ -547,11 +547,8 @@ try {
 	$compileScope = 'one dispatch per Build required handoff that names a target, plus one per target an accepted finding names as its build ' +
 		'remedy that no later build has covered, even when no handoff names it; none when neither names one'
 	if ($HarnessChecks) {
-		$compileScope += '; brief states the /agent-harness trigger of /compile ## Inputs — reuse only a latest successful build handoff ' +
-			"already covering the scenario's project, executables, and configuration per /agent-harness ## Inputs that still applies to " +
-			'the current edited inputs and resolved Local vs Shared runtime-data mode ' +
-			'(.agents/skills/compile/references/runtime-data-mode.md ## Mode selection, never a stale pre-edit build), ' +
-			'dispatching a build when none exists even when no handoff names one'
+		$compileScope += '; plus a post-edit build covering the scenario''s project, executables, and configuration per ' +
+			'/agent-harness ## Inputs (brief states the /agent-harness trigger of /compile ## Inputs), even when no handoff names a target'
 	}
 	$editInterleavedScope = "each active-stage check named in the latest card-emitting planner handoff's Edit-interleaved checks on the " +
 		'edited tree (execution-card criteria only per /compile ## Purpose), cited by <snapshot path> ## Execution card and criterion ID with ' +
