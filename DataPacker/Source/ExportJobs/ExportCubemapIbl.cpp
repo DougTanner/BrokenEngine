@@ -49,7 +49,6 @@ static std::filesystem::path GetIblProofPath(const std::filesystem::path& rOutpu
 	return proofPath;
 }
 
-// ASCII-folded normalized path key used by outputKeyCounts to detect multiple sources targeting the same output.
 static std::string GetExpectedOutputKey(const std::filesystem::path& rOutputPath)
 {
 	return common::ToLower(rOutputPath.lexically_normal().generic_string());
