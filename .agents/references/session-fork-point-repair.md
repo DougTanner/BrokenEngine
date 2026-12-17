@@ -26,9 +26,9 @@ failure; a failed write blocks, leaving the recorded baseline unchanged and,
 without `-Advance`, `baseline` null. `pass` with `rebased` false returns the
 pre-sync baseline.
 
-It emits one compressed JSON line whose schema version is
-`broken-engine-fork-point-repair/v1`, carrying exactly `schemaVersion`,
-`status`, `code`, `message`, `exitCode`, `forkPoint`, `primaryTip`, `branch`,
+It emits one compressed JSON line (`broken-engine-fork-point-repair/v1`) with
+exactly `schemaVersion`, `status`, `code`, `message` (prefixed with this file's
+path on non-zero exits), `exitCode`, `forkPoint`, `primaryTip`, `branch`,
 `baseline`, and `rebased`:
 
 | Exit | Status | Codes | Caller action |

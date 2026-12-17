@@ -615,7 +615,7 @@ try {
 		Exit-Printed ([string[]] (Format-Rows @(
 			@{ Step = $review; When = $true; Role = 'implementer'; Name = 'Repair-SessionForkPoint.ps1'; Mode = ''; After = @()
 				Scope = "pwsh -NoProfile -NonInteractive -File .agents/scripts/Repair-SessionForkPoint.ps1 -Advance -Baseline $Baseline from the session worktree root, because $($behind.Reasons -join '; '); " +
-					'resolve any conflict and report baseline under .agents/references/session-fork-point-repair.md; ' +
+					'follow any recovery guidance named in script output on non-zero exit, and report baseline; ' +
 					'then main reruns this script with that baseline as -Baseline' }
 		)).ToArray())
 	}

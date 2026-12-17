@@ -12,6 +12,9 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 function Complete-ForkPointRepair([int] $ExitCode, [string] $Status, [string] $Code, [string] $Message, $Context = $null, $ForkPoint = $null, $Baseline = $null, [bool] $Rebased = $false) {
+	if ($ExitCode -ne 0) {
+		$Message = "Recovery guidance: .agents/references/session-fork-point-repair.md. $Message"
+	}
 	[ordered]@{
 		schemaVersion = 'broken-engine-fork-point-repair/v1'
 		status = $Status

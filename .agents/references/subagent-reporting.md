@@ -105,12 +105,10 @@ in the running workflow context; do not create a second session-config or
 baseline store. Two synchronizations report one: a `/next-plan` claim receipt,
 whose update
 [`claim-results.md`](../skills/next-plan/references/claim-results.md#session-baseline-and-the-sync-object)
-owns, and the fork-point repair's `baseline`, including the step script's sync
-row before a review round
-([`session-fork-point-repair.md`](session-fork-point-repair.md)). Every other
-machine-derivable identity value in a brief remains copied from
-`Get-AgentWorktreeSessionContext` output, never retyped from memory or
-scrollback. From the session worktree root:
+owns, and `Repair-SessionForkPoint.ps1`'s `baseline` (including `-Advance`
+before a review round). Every other machine-derivable identity value in a brief
+remains copied from `Get-AgentWorktreeSessionContext` output, never retyped from
+memory or scrollback. From the session worktree root:
 
 ```powershell
 Import-Module ./.agents/scripts/AgentWorktreeSession.psm1
@@ -142,8 +140,9 @@ or subsection is needed, honor any dispatch recipe's no-read rules, and cite
 `.agents/skills/next-plan-checkpoint-review/scripts/Get-TranscriptProjection.ps1`
 owns the whole-read allowlist, canonical peer identity, and cap
 (`$script:MainOwnedReferenceDocs`, `Get-MainWorkflowRefKey`,
-`$script:WorkflowRefMaxChars`). Main never opens `references/worker.md` or
-worker-only references; other main-permitted files
+`$script:WorkflowRefMaxChars`). Pass `references/worker.md` and worker-only
+references by path in `Governing paths:` instead of opening them in main;
+other main-permitted files
 ([`change-workflow.md`](change-workflow.md#resolving-ambiguity)
 `### Resolving Ambiguity`) stay section-bounded per `AGENTS.md`
 `## Directives` Bounded reading. Each skill's `## Inputs` owns command form

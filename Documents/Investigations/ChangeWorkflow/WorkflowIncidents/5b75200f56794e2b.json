@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Step 3 pre-edit implementer returns raw command output and fixture details instead of a concise verdict",
+  "date": "2026-12-17",
+  "sessionBranch": "agy/637bfe2f-8214-46d2-8963-9f5977c91b5e",
+  "evidence": "selector: Pre-Edit Check Implementer (AC-1, AC-2); result: unmeasured raw sync row, fixture hashes, and recovery messages returned in main handoff; bounding: compare raw command output against ## Execution card inside the implementer and return only baseline, criterion IDs, exit codes, decisive field matches, and cleanup verdict."
+}
