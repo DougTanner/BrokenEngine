@@ -161,15 +161,17 @@ Island job version, which the `ExportIsland` constructor computes, covers the
 `common::IslandHeader` chunk payload and layout. The chunk fingerprint,
 `ExportIsland::GetInputFingerprint`, covers the three source geometry inputs,
 so editing them dirties the chunk with no bump; a payload layout change, or an
-exporter behavior change that fingerprint misses, bumps that constructor's
-`Version(...)` and may also require the shared data-format version. The chunk
-fingerprint also covers a published leaf's Color and AO, which the map
-thumbnail derives from. The project's `kiIslandScalePermille` joins the Island
-job and Islands manifest versions through `common::IslandBakeContractHash`, so
-changing it takes no manual bump here.
-`../../../../Engine/Source/Frame/AGENTS.md` `## Terrain and Navigation` owns the
-frame-version rules for the scale and for a change to the island set placement
-picks from, which no version here reaches.
+exporter behavior change the fingerprints miss, bumps the `ExportIsland`
+constructor's `Version(...)` and may also require the shared data-format
+version. When such a behavior change can alter texture bytes — including any
+`BeachPass` behavior change, because `BeachPass` output feeds the BC encode —
+bump `ExportIsland::kiTextureVersion` as well. The chunk fingerprint also covers
+a published leaf's Color and AO, which the map thumbnail derives from. The
+project's `kiIslandScalePermille` joins the Island job and Islands manifest
+versions through `common::IslandBakeContractHash`, so changing it takes no
+manual bump here. `../../../../Engine/Source/Frame/AGENTS.md`
+`## Terrain and Navigation` owns the frame-version rules for the scale and for a
+change to the island set placement picks from, which no version here reaches.
 `GetBeachPassFingerprint()` joins the chunk, texture, and publication
 identities, so changing a `kBeachTuning` member on published routes requires
 `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1` to invalidate and republish
