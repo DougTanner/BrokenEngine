@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/codex-bridge.md",
+  "symptom": "Compact PASS stdout omits Decisive checks by design, causing main to misclassify completed results as malformed",
+  "date": "2026-12-17",
+  "sessionBranch": "agy/7d510055-568c-4ced-affd-1a6e3fb7986a",
+  "evidence": "Invoke-Codex.ps1 -Skill external-skill-creator -Mode validate; three completed PASS receipts omitted Decisive checks from compact stdout while OutFile held them at line 4, causing three unnecessary native reviewer fallbacks; bounding: inspect OutFile or document compact-PASS stdout in codex-bridge.md"
+}

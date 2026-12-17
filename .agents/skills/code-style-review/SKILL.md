@@ -39,7 +39,7 @@ Dispatch one `mechanic` with these fields:
 The scanner also has a whole-file mode that lists the `style-rule-<n>`
 candidates on every line of named tracked `*.h`/`*.cpp` files, each a path
 relative to the repository root with no `./` prefix:
-`pwsh -NoProfile -Command "& '.agents/scripts/Find-SessionCandidates.ps1' -RepositoryRoot '<absolute repository toplevel>' -Path '<file>','<file>'"`.
+`pwsh -NoProfile -NonInteractive -Command "& '.agents/scripts/Find-SessionCandidates.ps1' -RepositoryRoot '<absolute repository toplevel>' -Path '<file>','<file>'"`.
 A review never runs it; a caller passes one directory's files per run.
 For a focused single-line brace-list cleanup, add `-OutputPath
 Temp/single-line-comma-candidates.json` and consume only
