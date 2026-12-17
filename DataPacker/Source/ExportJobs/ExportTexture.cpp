@@ -5,14 +5,15 @@
 
 std::optional<common::ChunkFlags_t> ExportTexture::Handles(const std::filesystem::directory_entry& rDirectoryEntry)
 {
-	if (HasCubemapTag(rDirectoryEntry.path()))
-	{
-		return common::ChunkFlags_t({common::ChunkFlags::kTexture, common::ChunkFlags::kCubemap});
-	}
-
 	static constexpr std::string_view kpExtensions[] = {".png", ".tga", ".jpg", ".ktx", TextureIntermediateSuffix(VK_FORMAT_BC4_UNORM_BLOCK), TextureIntermediateSuffix(VK_FORMAT_BC5_UNORM_BLOCK), TextureIntermediateSuffix(VK_FORMAT_BC7_UNORM_BLOCK), TextureIntermediateSuffix(VK_FORMAT_R16_UNORM), TextureIntermediateSuffix(VK_FORMAT_R16G16B16A16_SFLOAT)};
 	std::string extension = rDirectoryEntry.path().extension().string();
-	return std::ranges::contains(kpExtensions, extension) ? std::optional<common::ChunkFlags_t>(common::ChunkFlags::kTexture) : std::nullopt;
+	bool bHasSupportedExtension = std::ranges::contains(kpExtensions, extension);
+	if (HasCubemapTag(rDirectoryEntry.path()))
+	{
+		return (rDirectoryEntry.is_directory() || bHasSupportedExtension) ? std::optional<common::ChunkFlags_t>(common::ChunkFlags_t({common::ChunkFlags::kTexture, common::ChunkFlags::kCubemap})) : std::nullopt;
+	}
+
+	return bHasSupportedExtension ? std::optional<common::ChunkFlags_t>(common::ChunkFlags::kTexture) : std::nullopt;
 }
 
 static int64_t ComputeUncompressedTextureSize(VkFormat vkFormat, int64_t iWidth, int64_t iHeight, int64_t iMipLevels)
@@ -279,7 +280,9 @@ void ExportTexture::ProcessLiveCubemap(VkFormat vkFormat)
 		std::lock_guard<std::mutex> lock(Texture::sEncodeMutex);
 		for (int64_t i = 0; i < 6; ++i)
 		{
-			Texture texture(mInputPath / pFaceNames[i], FileType::kImage);
+			std::filesystem::path facePath = mInputPath / pFaceNames[i];
+			gpFileManager->mpInputFingerprintCache->RequirePinned(facePath);
+			Texture texture(facePath, FileType::kImage);
 			if (i == 0)
 			{
 				iWidth = texture.miWidth;

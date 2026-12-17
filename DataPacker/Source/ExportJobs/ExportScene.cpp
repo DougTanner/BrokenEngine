@@ -55,49 +55,30 @@ std::optional<common::ChunkFlags_t> ExportScene::Handles(const std::filesystem::
 
 bool ExportScene::CheckDirty(const std::filesystem::path& rPackFile)
 {
-	bool bDirty = ExportJob::CheckDirty(rPackFile);
-	// The marker is named by the content key, which a failed fingerprint leaves unset; a dirty job forces pre-export,
-	// and Export checks the marker again.
-	if (!bDirty && !mBlenderSourcePath.empty() && BlenderExportDirty(mBlenderSourcePath, mInputPath, ReadMarkerFile(GetBlenderExportMarkerPath())))
+	if (ExportJob::CheckDirty(rPackFile))
 	{
-		mbDirty = true;
-		mbNeedsPreExport = true;
 		return true;
 	}
 
-	if (!bDirty && IsAssimpScene(mInputPath) && SceneDependenciesDirty())
+	if (!mBlenderSourcePath.empty() && BlenderExportDirty(mBlenderSourcePath, mInputPath, ReadMarkerFile(GetBlenderExportMarkerPath())))
 	{
 		mbDirty = true;
-		bDirty = true;
+		return true;
 	}
 
-	if (bDirty)
+	// Main file is clean, but generated .MODEL and texture intermediates are tracked in the checkout. A matching
+	// kiPreExportMarkerVersion proof proves the tracked outputs match the current inputs, and a matching cache
+	// sidecar proves those outputs belong to this cache entry (preventing cross-checkout sharing of stale chunks
+	// when key inputs match but converted GLB or Assimp external dependencies differ).
+	std::optional<ValidatedPreExport> optionalPreExport = ValidatePreExportProof();
+	if (!optionalPreExport.has_value() || ReadMarkerFile(GetPreExportSidecarPath()) != optionalPreExport->proofJson)
 	{
-		// The pre-export flag defers marker deletion until Export, immediately before generated outputs are written.
-		LOG(kDefault, kDebug, "Main file dirty, forcing pre-export");
-		mbNeedsPreExport = true;
-	}
-	else
-	{
-		// Main file is clean, but the generated .MODEL and texture intermediates are tracked in the checkout, so a
-		// deleted, reverted, or edited one leaves the chunk cache clean while the scene's published path CRCs name
-		// files that no longer exist or no longer match. A matching marker proves the outputs are the last set written,
-		// and a matching sidecar proves they are this entry's: a restored source returns to a clean entry while the tree
-		// still holds the outputs of the edit. Any difference - including a missing or unreadable marker or sidecar -
-		// re-runs pre-export before the scene is published again.
-		std::optional<std::string> optionalStoredFingerprint = ReadMarkerFile(GetPreExportMarkerPath());
-		std::optional<std::string> optionalCurrentFingerprint = GetPreExportFingerprint();
-		std::optional<std::string> optionalSidecarFingerprint = ReadMarkerFile(GetPreExportSidecarPath());
-		if (!optionalCurrentFingerprint.has_value() || optionalStoredFingerprint != optionalCurrentFingerprint || optionalSidecarFingerprint != optionalCurrentFingerprint)
-		{
-			LOG(kDefault, kDebug, "Pre-export outputs stale for \"{}\", forcing pre-export", mInputPath);
-			mbDirty = true;
-			bDirty = true;
-			mbNeedsPreExport = true;
-		}
+		LOG(kDefault, kDebug, "Pre-export outputs stale for \"{}\", marking dirty", mInputPath);
+		mbDirty = true;
+		return true;
 	}
 
-	return bDirty;
+	return false;
 }
 
 
@@ -166,37 +147,50 @@ static std::vector<std::string> ReadExternalUris(const std::filesystem::path& rG
 	return uris;
 }
 
-// A generated scene texture intermediate is a "<scene>.Texture<imageIndex>.<BCn>" sibling of the source glTF.
-// One definition serves both the orphan sweep and the pre-export marker's output membership, so what the sweep
-// leaves on disk and what the marker records can never disagree.
-static bool IsSceneTextureIntermediate(std::string_view name, std::string_view intermediatePrefix)
+// A generated scene texture intermediate is a "<scene>.Texture<imageIndex>.<BCn>" sibling of the source scene.
+// Ownership folds ASCII case with common::ToLower to match SortAndCheckDuplicateExportJobs, while callers check
+// exact spelling for expected outputs so case-only renames still sweep old-case orphans and reject stale-case proofs.
+static bool IsSceneTextureIntermediate(std::string_view name, std::string_view intermediatePrefix, bool* pbExactSpelling = nullptr)
 {
-	if (!name.starts_with(intermediatePrefix))
+	if (name.size() < intermediatePrefix.size() || common::ToLower(name.substr(0, intermediatePrefix.size())) != common::ToLower(intermediatePrefix))
 	{
 		return false;
 	}
 
-	std::string_view indexAndSuffix(name);
-	indexAndSuffix.remove_prefix(intermediatePrefix.size());
+	std::string_view indexAndSuffix = name.substr(intermediatePrefix.size());
 	int64_t iSuffixStart = static_cast<int64_t>(indexAndSuffix.find('.'));
-	if (iSuffixStart == -1)
+	if (iSuffixStart <= 0)
 	{
 		return false;
 	}
-	if (iSuffixStart == 0)
+	if (std::ranges::any_of(indexAndSuffix.substr(0, static_cast<size_t>(iSuffixStart)), [](char cCharacter)
 	{
-		return false;
-	}
-	if (std::ranges::any_of(indexAndSuffix.substr(0, static_cast<size_t>(iSuffixStart)), [](const char& rcCharacter)
-	{
-		return rcCharacter < '0' || rcCharacter > '9';
+		return cCharacter < '0' || cCharacter > '9';
 	}))
 	{
 		return false;
 	}
 
+	static constexpr std::string_view kpSuffixes[] =
+	{
+		TextureIntermediateSuffix(VK_FORMAT_BC4_UNORM_BLOCK),
+		TextureIntermediateSuffix(VK_FORMAT_BC5_UNORM_BLOCK),
+		TextureIntermediateSuffix(VK_FORMAT_BC7_UNORM_BLOCK),
+	};
 	std::string_view suffix = indexAndSuffix.substr(static_cast<size_t>(iSuffixStart));
-	return suffix == TextureIntermediateSuffix(VK_FORMAT_BC4_UNORM_BLOCK) || suffix == TextureIntermediateSuffix(VK_FORMAT_BC5_UNORM_BLOCK) || suffix == TextureIntermediateSuffix(VK_FORMAT_BC7_UNORM_BLOCK);
+	std::string lowerSuffix = common::ToLower(suffix);
+	for (std::string_view expectedSuffix : kpSuffixes)
+	{
+		if (lowerSuffix == common::ToLower(expectedSuffix))
+		{
+			if (pbExactSpelling != nullptr)
+			{
+				*pbExactSpelling = name.starts_with(intermediatePrefix) && suffix == expectedSuffix;
+			}
+			return true;
+		}
+	}
+	return false;
 }
 
 
@@ -227,110 +221,29 @@ std::string ExportScene::GetInputFingerprint() const
 	return fingerprint.dump();
 }
 
-std::filesystem::path ExportScene::GetSceneDependencyMarkerPath() const
+static std::optional<nlohmann::json> BuildGltfPreExportInputs(const std::filesystem::path& rGltfPath, bool bPin)
 {
-	std::filesystem::path path = GetCacheMetadataFile();
-	path += ".scene-dependencies";
-	return path;
-}
-
-bool ExportScene::SceneDependenciesDirty() const
-{
-	std::optional<std::string> optionalMarker = ReadMarkerFile(GetSceneDependencyMarkerPath());
-	if (!optionalMarker.has_value())
+	nlohmann::json inputs;
+	inputs["gltf"] = bPin ? gpFileManager->mpInputFingerprintCache->Get(rGltfPath) : gpFileManager->mpInputFingerprintCache->GetUnpinned(rGltfPath);
+	for (const std::string& rUri : ReadExternalUris(rGltfPath))
 	{
-		return true;
-	}
-	nlohmann::json metadata = nlohmann::json::parse(optionalMarker.value(), nullptr, false);
-	if (!metadata.is_object())
-	{
-		return true;
-	}
-	if (metadata.value("version", nlohmann::json()) != 1)
-	{
-		return true;
-	}
-	if (!metadata.contains("dependencies"))
-	{
-		return true;
-	}
-	if (!metadata["dependencies"].is_array())
-	{
-		return true;
-	}
-	try
-	{
-		for (const nlohmann::json& rDependency : metadata["dependencies"])
+		std::string decodedUri;
+		tinygltf::URIDecode(rUri, &decodedUri, nullptr);
+		std::filesystem::path dependencyPath = rGltfPath.parent_path() / decodedUri;
+		std::error_code errorCode;
+		if (!std::filesystem::is_regular_file(dependencyPath, errorCode) || errorCode)
 		{
-			if (!rDependency.is_object())
-			{
-				return true;
-			}
-			if (!rDependency.contains("root"))
-			{
-				return true;
-			}
-			if (!rDependency["root"].is_number_integer())
-			{
-				return true;
-			}
-			if (!rDependency.contains("path"))
-			{
-				return true;
-			}
-			if (!rDependency["path"].is_string())
-			{
-				return true;
-			}
-			if (!rDependency.contains("hash"))
-			{
-				return true;
-			}
-			if (!rDependency["hash"].is_string())
-			{
-				return true;
-			}
-			int64_t iRoot = rDependency["root"].get<int64_t>();
-			std::filesystem::path relativePath(rDependency["path"].get<std::string>());
-			if (iRoot < 0 || iRoot >= std::ssize(gpFileManager->mpInputDirectories))
-			{
-				return true;
-			}
-			if (relativePath.empty())
-			{
-				return true;
-			}
-			if (relativePath.is_absolute())
-			{
-				return true;
-			}
-			if (std::ranges::contains(relativePath, std::filesystem::path("..")))
-			{
-				return true;
-			}
-			std::filesystem::path dependencyPath = gpFileManager->mpInputDirectories[iRoot] / relativePath;
-			if (!std::filesystem::is_regular_file(dependencyPath))
-			{
-				return true;
-			}
-			if (gpFileManager->mpInputFingerprintCache->Get(dependencyPath) != rDependency["hash"].get<std::string>())
-			{
-				return true;
-			}
+			return std::nullopt;
 		}
+		inputs["uris"][rUri] = bPin ? gpFileManager->mpInputFingerprintCache->Get(dependencyPath) : gpFileManager->mpInputFingerprintCache->GetUnpinned(dependencyPath);
 	}
-	catch (const std::exception&)
-	{
-		return true;
-	}
-	return false;
+	return inputs;
 }
 
-void ExportScene::CaptureSceneDependencies(const std::vector<std::filesystem::path>& rDependencies)
+static nlohmann::json BuildAssimpDependenciesJson(const std::vector<std::filesystem::path>& rDependencies)
 {
-	nlohmann::json metadata;
-	metadata["version"] = 1;
-	metadata["dependencies"] = nlohmann::json::array();
+	std::vector<nlohmann::json> entries;
+	entries.reserve(static_cast<size_t>(std::ssize(rDependencies)));
 	for (const std::filesystem::path& rDependency : rDependencies)
 	{
 		bool bFound = false;
@@ -339,21 +252,21 @@ void ExportScene::CaptureSceneDependencies(const std::vector<std::filesystem::pa
 			std::filesystem::path relativePath = std::filesystem::relative(rDependency, gpFileManager->mpInputDirectories[i]);
 			if (!relativePath.empty() && *relativePath.begin() != "..")
 			{
-				metadata["dependencies"].push_back({{"root", i}, {"path", relativePath.generic_string()}, {"hash", gpFileManager->mpInputFingerprintCache->Get(rDependency)}});
+				entries.push_back(nlohmann::json {{"root", i}, {"path", PathToUtf8(relativePath)}, {"hash", gpFileManager->mpInputFingerprintCache->Get(rDependency)}});
 				bFound = true;
 				break;
 			}
 		}
 		ASSERT(bFound);
 	}
-	mSceneDependencyMetadata = metadata.dump();
+	SortAndDeduplicateDependencies(entries);
+	return nlohmann::json(std::move(entries));
 }
 
 std::filesystem::path ExportScene::GetBlenderExportMarkerPath() const
 {
-	ASSERT(!mContentKey.empty());
-	std::filesystem::path markerPath = GetCacheDirectory() / mInputPath.filename();
-	markerPath += std::format(".b{}.{}.blender", kiBlenderExportVersion, mContentKey);
+	std::filesystem::path markerPath = mInputPath;
+	markerPath += ".BlenderExport";
 	return markerPath;
 }
 
@@ -371,74 +284,232 @@ std::filesystem::path ExportScene::GetPreExportSidecarPath() const
 	return path;
 }
 
-// The content of every generated output pre-export owns: the .MODEL file and each scene texture intermediate on
-// disk. Entries are keyed by bare filename, the same key the orphan sweep compares, so the marker is independent
-// of where the checkout lives; nlohmann's object keys sort, so the dumped string is deterministic. Those filenames
-// are also the text MainExport builds its texture and model path CRCs from. A matching marker proves the files are the
-// last set written, and a matching sidecar proves they are this entry's, so every CRC its chunk publishes still names a
-// file with the contents it was published for.
-// Returns nullopt on any filesystem error so CheckDirty treats an unreadable scene directory as dirty.
-std::optional<std::string> ExportScene::GetPreExportFingerprint() const
+// Validates the tracked kiPreExportMarkerVersion <scene>.PreExport proof against current source inputs (plus
+// Assimp dependencies when applicable) and every generated output on disk without pinning outputs, so a stale
+// pre-export can replace them. Returns nullopt on any missing file, schema mismatch, or filesystem error.
+std::optional<ExportScene::ValidatedPreExport> ExportScene::ValidatePreExportProof() const
 {
-	nlohmann::json fingerprint;
-	fingerprint["version"] = miVersion;
-
-	// A missing output records null rather than looking up the fingerprint cache, which throws on a missing file and would
-	// kill the run from CheckDirty. Null never equals a stored hash, so the scene stays dirty.
-	std::filesystem::path modelPath(mInputPath);
-	modelPath += ".MODEL";
-	std::error_code modelErrorCode;
-	bool bModelExists = std::filesystem::exists(modelPath, modelErrorCode);
-	if (modelErrorCode)
+	try
 	{
-		return std::nullopt;
-	}
-	fingerprint["outputs"][modelPath.filename().string()] = bModelExists ? nlohmann::json(gpFileManager->mpInputFingerprintCache->Get(modelPath)) : nlohmann::json();
-
-	std::string intermediatePrefix = mInputPath.filename().string() + ".Texture";
-	std::error_code iterateErrorCode;
-	std::filesystem::directory_iterator iterator(mInputPath.parent_path(), iterateErrorCode);
-	if (iterateErrorCode)
-	{
-		return std::nullopt;
-	}
-	for (; iterator != std::filesystem::directory_iterator(); iterator.increment(iterateErrorCode))
-	{
-		if (iterateErrorCode)
+		std::filesystem::path markerPath = GetPreExportMarkerPath();
+		if (!HasExactFilename(markerPath))
+		{
+			return std::nullopt;
+		}
+		std::optional<std::string> optionalMarker = ReadMarkerFile(markerPath);
+		if (!optionalMarker.has_value())
+		{
+			return std::nullopt;
+		}
+		nlohmann::json proof = nlohmann::json::parse(*optionalMarker);
+		if (!proof.is_object())
+		{
+			return std::nullopt;
+		}
+		if (!proof.contains("markerVersion") || !proof.at("markerVersion").is_number_integer() || proof.at("markerVersion").get<int64_t>() != kiPreExportMarkerVersion)
+		{
+			return std::nullopt;
+		}
+		if (!proof.contains("version") || !proof.at("version").is_number_integer() || proof.at("version").get<int64_t>() != miVersion)
 		{
 			return std::nullopt;
 		}
 
-		std::string name = iterator->path().filename().string();
+		nlohmann::json expectedInputs;
+		nlohmann::json validatedAssimpDependencies;
+		if (IsAssimpScene(mInputPath))
+		{
+			const nlohmann::json& rProofInputs = proof.at("inputs");
+			if (!rProofInputs.is_object() || rProofInputs.size() != 2)
+			{
+				return std::nullopt;
+			}
+			if (!rProofInputs.at("source").is_string())
+			{
+				return std::nullopt;
+			}
+			if (!rProofInputs.at("dependencies").is_array())
+			{
+				return std::nullopt;
+			}
+			nlohmann::json expectedDependencies = nlohmann::json::array();
+			bool bHasPrevious = false;
+			int64_t iPreviousRoot = 0;
+			std::string previousPath;
+			for (const nlohmann::json& rDependency : rProofInputs.at("dependencies"))
+			{
+				if (!rDependency.is_object() || rDependency.size() != 3)
+				{
+					return std::nullopt;
+				}
+				if (!rDependency.at("root").is_number_integer())
+				{
+					return std::nullopt;
+				}
+				if (!rDependency.at("path").is_string())
+				{
+					return std::nullopt;
+				}
+				if (!rDependency.at("hash").is_string())
+				{
+					return std::nullopt;
+				}
+				int64_t iRoot = rDependency.at("root").get<int64_t>();
+				std::string pathString = rDependency.at("path").get<std::string>();
+				std::filesystem::path relativePath = PathFromUtf8(pathString);
+				if (iRoot < 0 || iRoot >= std::ssize(gpFileManager->mpInputDirectories))
+				{
+					return std::nullopt;
+				}
+				if (relativePath.empty())
+				{
+					return std::nullopt;
+				}
+				if (relativePath.is_absolute())
+				{
+					return std::nullopt;
+				}
+				if (std::ranges::contains(relativePath, std::filesystem::path("..")))
+				{
+					return std::nullopt;
+				}
+				if (bHasPrevious && (iRoot < iPreviousRoot || (iRoot == iPreviousRoot && pathString <= previousPath)))
+				{
+					return std::nullopt;
+				}
+				bHasPrevious = true;
+				iPreviousRoot = iRoot;
+				previousPath = pathString;
+
+				std::filesystem::path dependencyPath = gpFileManager->mpInputDirectories[iRoot] / relativePath;
+				if (!std::filesystem::is_regular_file(dependencyPath))
+				{
+					return std::nullopt;
+				}
+				std::string actualHash = gpFileManager->mpInputFingerprintCache->GetUnpinned(dependencyPath);
+				if (actualHash != rDependency.at("hash").get_ref<const std::string&>())
+				{
+					return std::nullopt;
+				}
+				expectedDependencies.push_back(nlohmann::json {{"root", iRoot}, {"path", PathToUtf8(relativePath)}, {"hash", std::move(actualHash)}});
+			}
+			validatedAssimpDependencies = expectedDependencies;
+			expectedInputs = nlohmann::json
+			{
+				{"source", gpFileManager->mpInputFingerprintCache->GetUnpinned(mInputPath)},
+				{"dependencies", std::move(expectedDependencies)},
+			};
+		}
+		else
+		{
+			std::optional<nlohmann::json> optionalInputs = BuildGltfPreExportInputs(mInputPath, false);
+			if (!optionalInputs.has_value())
+			{
+				return std::nullopt;
+			}
+			expectedInputs = std::move(*optionalInputs);
+		}
+
+		std::filesystem::path modelPath(mInputPath);
+		modelPath += ".MODEL";
+		if (!std::filesystem::is_regular_file(modelPath))
+		{
+			return std::nullopt;
+		}
+		if (!HasExactFilename(modelPath))
+		{
+			return std::nullopt;
+		}
+		std::string modelHash = gpFileManager->mpInputFingerprintCache->GetUnpinned(modelPath);
+		nlohmann::json currentOutputs;
+		currentOutputs[modelPath.filename().string()] = modelHash;
+
+		std::unordered_map<std::string, std::string> textureHashes;
+		std::string intermediatePrefix = mInputPath.filename().string() + ".Texture";
+		for (const std::filesystem::directory_entry& rEntry : std::filesystem::directory_iterator(mInputPath.parent_path()))
+		{
+			if (!rEntry.is_regular_file())
+			{
+				continue;
+			}
+			std::string name = rEntry.path().filename().string();
+			bool bExactSpelling = false;
+			if (!IsSceneTextureIntermediate(name, intermediatePrefix, &bExactSpelling))
+			{
+				continue;
+			}
+			if (!bExactSpelling)
+			{
+				return std::nullopt;
+			}
+			std::string textureHash = gpFileManager->mpInputFingerprintCache->GetUnpinned(rEntry.path());
+			textureHashes.insert_or_assign(name, textureHash);
+			currentOutputs[name] = std::move(textureHash);
+		}
+
+		nlohmann::json expectedProof
+		{
+			{"markerVersion", kiPreExportMarkerVersion},
+			{"version", miVersion},
+			{"inputs", std::move(expectedInputs)},
+			{"outputs", std::move(currentOutputs)},
+		};
+		if (proof != expectedProof)
+		{
+			return std::nullopt;
+		}
+
+		return ValidatedPreExport
+		{
+			.proofJson = expectedProof.dump(),
+			.modelHash = std::move(modelHash),
+			.textureHashes = std::move(textureHashes),
+			.assimpDependencies = std::move(validatedAssimpDependencies),
+		};
+	}
+	catch (const std::exception&)
+	{
+		return std::nullopt;
+	}
+}
+
+nlohmann::json ExportScene::PinAndVerifyPreExportOutputs() const
+{
+	std::filesystem::path modelPath(mInputPath);
+	modelPath += ".MODEL";
+	std::string actualModelHash = gpFileManager->mpInputFingerprintCache->Get(modelPath);
+	if (!HasExactFilename(modelPath) || actualModelHash != mExpectedModelHash)
+	{
+		throw std::runtime_error(std::format("Scene model intermediate \"{}\" changed before MainExport", modelPath));
+	}
+
+	nlohmann::json outputs;
+	outputs[modelPath.filename().string()] = actualModelHash;
+
+	std::string intermediatePrefix = mInputPath.filename().string() + ".Texture";
+	std::unordered_map<std::string, std::string> actualTextureHashes;
+	for (const std::filesystem::directory_entry& rEntry : std::filesystem::directory_iterator(mInputPath.parent_path()))
+	{
+		if (!rEntry.is_regular_file())
+		{
+			continue;
+		}
+		std::string name = rEntry.path().filename().string();
 		if (!IsSceneTextureIntermediate(name, intermediatePrefix))
 		{
 			continue;
 		}
-
-		std::error_code entryErrorCode;
-		bool bRegularFile = iterator->is_regular_file(entryErrorCode);
-		if (entryErrorCode)
-		{
-			return std::nullopt;
-		}
-		if (!bRegularFile)
-		{
-			continue;
-		}
-
-		// An entry that vanished between the listing and here drops out of membership, which is itself a difference.
-		bool bExists = std::filesystem::exists(iterator->path(), entryErrorCode);
-		if (entryErrorCode)
-		{
-			return std::nullopt;
-		}
-		if (bExists)
-		{
-			fingerprint["outputs"][name] = gpFileManager->mpInputFingerprintCache->Get(iterator->path());
-		}
+		std::string hash = gpFileManager->mpInputFingerprintCache->Get(rEntry.path());
+		actualTextureHashes.insert_or_assign(name, hash);
+		outputs[name] = std::move(hash);
 	}
 
-	return fingerprint.dump();
+	if (actualTextureHashes != mExpectedTextureHashes)
+	{
+		throw std::runtime_error(std::format("Scene texture intermediates for \"{}\" changed before MainExport", mInputPath));
+	}
+
+	return outputs;
 }
 
 std::filesystem::path ExportScene::GetTextureIntermediatePath(int64_t iTextureIndex, VkFormat vkFormat) const
@@ -452,67 +523,136 @@ std::filesystem::path ExportScene::GetTextureIntermediatePath(int64_t iTextureIn
 
 std::filesystem::path ExportScene::GetTextureIntermediateStagePath(int64_t iStageIndex) const
 {
-	std::filesystem::path path = mInputPath.parent_path();
-	// Keep outer stages out of tag-first texture routing until they are published under the final name.
-	path /= L".TextureStage." + std::to_wstring(miId) + L"." + std::to_wstring(iStageIndex) + L".tmp";
-	return path;
+	// Stage outside tracked Data/ so identical regenerations produce zero Data/ filesystem events.
+	return GetStagingDirectory() / (L"SceneTextureStage." + std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(miId) + L"." + std::to_wstring(iStageIndex) + L".tmp");
 }
 
 void ExportScene::Export()
 {
-	if (!mBlenderSourcePath.empty() && BlenderExportDirty(mBlenderSourcePath, mInputPath, ReadMarkerFile(GetBlenderExportMarkerPath())))
+	if (!mBlenderSourcePath.empty())
 	{
-		std::string marker = ExportBlenderScene(mBlenderSourcePath, mInputPath, [](const std::filesystem::path& rStagePath)
+		std::optional<std::string> optionalBlenderMarker = ReadMarkerFile(GetBlenderExportMarkerPath());
+		if (BlenderExportDirty(mBlenderSourcePath, mInputPath, optionalBlenderMarker))
 		{
-			GltfSceneDecoder::ValidateSource(rStagePath, true);
-		}, [this]()
+			std::string marker = ExportBlenderScene(mBlenderSourcePath, mInputPath, [](const std::filesystem::path& rStagePath)
+			{
+				GltfSceneDecoder::ValidateSource(rStagePath, true);
+			}, [this]()
+			{
+				std::filesystem::remove(GetBlenderExportMarkerPath());
+				std::filesystem::remove(GetPreExportMarkerPath());
+			});
+			WriteMarkerFile(GetBlenderExportMarkerPath(), marker);
+		}
+		else
 		{
-			std::filesystem::remove(GetBlenderExportMarkerPath());
-			std::filesystem::remove(GetPreExportMarkerPath());
-		});
-		WriteMarkerFile(GetBlenderExportMarkerPath(), marker);
-		mbNeedsPreExport = true;
+			std::string expectedOutputHash = nlohmann::json::parse(optionalBlenderMarker.value()).at("outputHash").get<std::string>();
+			if (gpFileManager->mpInputFingerprintCache->Get(mInputPath) != expectedOutputHash)
+			{
+				throw std::runtime_error(std::format("Blender converted scene \"{}\" changed after freshness validation", mInputPath));
+			}
+		}
 	}
+
+	if (mBlenderSourcePath.empty() && !IsAssimpScene(mInputPath))
+	{
+		for (const std::string& rUri : ReadExternalUris(mInputPath))
+		{
+			std::string decodedUri;
+			tinygltf::URIDecode(rUri, &decodedUri, nullptr);
+			std::filesystem::path dependencyPath = mInputPath.parent_path() / decodedUri;
+			gpFileManager->mpInputFingerprintCache->RequirePinned(dependencyPath);
+		}
+	}
+
+	bool bPreExportRemoved = false;
+	auto InvalidatePreExport = [this, &bPreExportRemoved]()
+	{
+		if (!bPreExportRemoved)
+		{
+			// Drop the marker before the first Data/ mutation so a mid-export kill never leaves a half-written
+			// set vouched for as current.
+			std::filesystem::remove(GetPreExportMarkerPath());
+			bPreExportRemoved = true;
+		}
+	};
+
+	std::optional<ValidatedPreExport> optionalPreExport = ValidatePreExportProof();
+	bool bNeedsPreExport = !optionalPreExport.has_value();
 
 	SceneExportData sceneData;
 	if (IsAssimpScene(mInputPath))
 	{
-		std::filesystem::remove(GetSceneDependencyMarkerPath());
 		AssimpSceneDecoder decoder(mInputPath, sceneData);
-		CaptureSceneDependencies(decoder.mDependencies);
-		if (mbNeedsPreExport)
+		nlohmann::json assimpDependencies = BuildAssimpDependenciesJson(decoder.mDependencies);
+		if (!bNeedsPreExport && optionalPreExport->assimpDependencies != assimpDependencies)
 		{
-			std::filesystem::remove(GetPreExportMarkerPath());
-			ProcessTextures(sceneData);
+			bNeedsPreExport = true;
+		}
+		if (bNeedsPreExport)
+		{
+			ProcessTextures(sceneData, InvalidatePreExport);
 			GenerateTangents(sceneData, decoder.GetNormalTextureSets());
 			OptimizeMeshes(sceneData.materials, sceneData.vertices);
-			WriteModelFile(sceneData.materials, sceneData.materialInfos, sceneData.vertices);
+			WriteModelFile(sceneData.materials, sceneData.materialInfos, sceneData.vertices, InvalidatePreExport);
 		}
+		else
+		{
+			mExpectedModelHash = optionalPreExport->modelHash;
+			mExpectedTextureHashes = optionalPreExport->textureHashes;
+		}
+
+		nlohmann::json pinnedOutputs = PinAndVerifyPreExportOutputs();
+		nlohmann::json proof
+		{
+			{"markerVersion", kiPreExportMarkerVersion},
+			{"version", miVersion},
+			{"inputs", nlohmann::json {{"source", gpFileManager->mpInputFingerprintCache->Get(mInputPath)}, {"dependencies", std::move(assimpDependencies)}}},
+			{"outputs", std::move(pinnedOutputs)},
+		};
+		mValidatedPreExportProof = proof.dump();
 		MainExport(nullptr, &decoder, sceneData);
 		return;
 	}
+
 	GltfSceneDecoder decoder(mInputPath, mInputPath.extension() == ".glb", sceneData);
 
-	if (mbNeedsPreExport)
+	if (bNeedsPreExport)
 	{
-		// Model and texture writes are not transactional, and a kill (rather than a throw) mid-export never reaches
-		// CleanupOnFailure. Dropping the marker before the first output is touched keeps a half-written set from being
-		// vouched for as current by a marker that still matches - the next run would skip pre-export and ship it.
-		std::filesystem::remove(GetPreExportMarkerPath());
-		PreExport(decoder, sceneData);
+		PreExport(decoder, sceneData, InvalidatePreExport);
 	}
+	else
+	{
+		mExpectedModelHash = optionalPreExport->modelHash;
+		mExpectedTextureHashes = optionalPreExport->textureHashes;
+	}
+
+	nlohmann::json pinnedOutputs = PinAndVerifyPreExportOutputs();
+	std::optional<nlohmann::json> optionalPinnedInputs = BuildGltfPreExportInputs(mInputPath, true);
+	if (!optionalPinnedInputs.has_value())
+	{
+		throw std::runtime_error(std::format("Scene inputs for \"{}\" became unreadable before MainExport", mInputPath));
+	}
+	nlohmann::json proof
+	{
+		{"markerVersion", kiPreExportMarkerVersion},
+		{"version", miVersion},
+		{"inputs", std::move(*optionalPinnedInputs)},
+		{"outputs", std::move(pinnedOutputs)},
+	};
+	mValidatedPreExportProof = proof.dump();
 
 	MainExport(&decoder, nullptr, sceneData);
 }
 
-void ExportScene::PreExport(const GltfSceneDecoder& rDecoder, SceneExportData& rData)
+void ExportScene::PreExport(const GltfSceneDecoder& rDecoder, SceneExportData& rData, const std::function<void()>& rBeforeMutate)
 {
 	LOG(kDefault, kDebug, "PreExport Gltf: {}", mInputPath);
 
 	ASSERT(std::ssize(rData.textures) <= common::SceneHeader::kiMaxTextures);
 	LOG(kDefault, kDebug, "Pre-processing {} textures", std::ssize(rData.textures));
 	rDecoder.DecodeTextureFormats(rData);
-	ProcessTextures(rData);
+	ProcessTextures(rData, rBeforeMutate);
 
 	LOG(kDefault, kDebug, "Loading {} materials", rData.iSourceMaterialCount);
 	rData.materials.resize(static_cast<size_t>(rData.iSourceMaterialCount));
@@ -523,11 +663,11 @@ void ExportScene::PreExport(const GltfSceneDecoder& rDecoder, SceneExportData& r
 	GenerateTangents(rData, rDecoder.GetNormalTextureSets());
 	OptimizeMeshes(rData.materials, rData.vertices);
 	rDecoder.DecodeMaterialInfos(bHasSkeleton, rData);
-	WriteModelFile(rData.materials, rData.materialInfos, rData.vertices);
+	WriteModelFile(rData.materials, rData.materialInfos, rData.vertices, rBeforeMutate);
 	rDecoder.ValidateSamplers();
 }
 
-void ExportScene::ProcessTextures(const SceneExportData& rData)
+void ExportScene::ProcessTextures(const SceneExportData& rData, const std::function<void()>& rBeforeMutate)
 {
 	struct TextureAttempt
 	{
@@ -577,14 +717,20 @@ void ExportScene::ProcessTextures(const SceneExportData& rData)
 		texture.Save(rAttempt.stagingPath, rAttempt.vkFormat, {});
 	}
 
-	// Publish every completed outer stage only after all unique workers succeeded. Record each final as soon as it
-	// is published, so a mid-loop failure's CleanupOnFailure removes the replaced prefix instead of leaving a mixed
-	// generation for the texture pass to pack.
+	// Publish staged textures only after all textureAttempts succeed. Record only actually mutated finals so
+	// CleanupOnFailure removes newly written finals without deleting untouched pre-existing files.
 	mPublishedTextureFiles.reserve(static_cast<size_t>(std::ssize(textureAttempts)));
-	for (const TextureAttempt& rAttempt : textureAttempts)
+	for (int64_t i = 0; i < std::ssize(textureAttempts); ++i)
 	{
-		VERIFY_SUCCESS(MoveFileExW(rAttempt.stagingPath.native().c_str(), rAttempt.finalPath.native().c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH));
-		mPublishedTextureFiles.push_back(rAttempt.finalPath);
+		const TextureAttempt& rAttempt = textureAttempts.at(static_cast<size_t>(i));
+		// Keep sibling publish temp untagged so ExportTexture::Handles never claims an interrupted publish.
+		std::filesystem::path siblingTemp = rAttempt.finalPath.parent_path() / (L".TexturePublish." + std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(miId) + L"." + std::to_wstring(i) + L".tmp");
+		PublishFileResult publishResult = PublishFileIfChanged(rAttempt.stagingPath, rAttempt.finalPath, siblingTemp, rBeforeMutate);
+		if (publishResult.bChanged)
+		{
+			mPublishedTextureFiles.push_back(rAttempt.finalPath);
+		}
+		mExpectedTextureHashes.insert_or_assign(rAttempt.finalPath.filename().string(), std::move(publishResult.hash));
 	}
 	mTextureAttemptFiles.clear();
 
@@ -599,11 +745,8 @@ void ExportScene::ProcessTextures(const SceneExportData& rData)
 	}
 
 	// Sweep texture intermediates orphaned by a texture being removed, renumbered, or re-formatted in the
-	// source glTF; the recursive ExportTexture scan (Main.cpp) claims any .BCn_UNORM_BLOCK file, so a stale
-	// leftover would ship as a live texture chunk that no longer matches the scene. textureAttempts is exactly
-	// the current unique write set (same directory, full filename incl. format), so any matching sibling not
-	// in it is orphaned. Runs whenever PreExport runs, which a source texture edit reliably triggers via the
-	// glTF mtime (CheckDirty).
+	// source scene; recursive ExportTexture discovery claims any .BCn_UNORM_BLOCK file, so a stale leftover
+	// would ship as a live texture chunk that no longer matches the scene.
 	std::unordered_set<std::string> currentIntermediateNames;
 	for (const TextureAttempt& rAttempt : textureAttempts)
 	{
@@ -619,15 +762,23 @@ void ExportScene::ProcessTextures(const SceneExportData& rData)
 			continue;
 		}
 		std::string name = rEntry.path().filename().string();
-		if (IsSceneTextureIntermediate(name, intermediatePrefix) && !currentIntermediateNames.contains(name))
+		if (!IsSceneTextureIntermediate(name, intermediatePrefix))
+		{
+			continue;
+		}
+		if (!currentIntermediateNames.contains(name))
 		{
 			orphanedIntermediates.push_back(rEntry.path());
 		}
 	}
-	for (const std::filesystem::path& rOrphanedIntermediate : orphanedIntermediates)
+	if (!orphanedIntermediates.empty())
 	{
-		std::filesystem::remove(rOrphanedIntermediate);
-		LOG(kDefault, kDebug, "Removed orphaned scene texture intermediate: \"{}\"", rOrphanedIntermediate.filename().native());
+		rBeforeMutate();
+		for (const std::filesystem::path& rOrphanedIntermediate : orphanedIntermediates)
+		{
+			std::filesystem::remove(rOrphanedIntermediate);
+			LOG(kDefault, kDebug, "Removed orphaned scene texture intermediate: \"{}\"", rOrphanedIntermediate.filename().native());
+		}
 	}
 }
 
@@ -725,7 +876,7 @@ void ExportScene::OptimizeMeshes(std::vector<Material>& rMaterials, std::vector<
 	}
 }
 
-void ExportScene::WriteModelFile(const std::vector<Material>& rMaterials, const std::vector<common::MaterialInfo>& rMaterialInfos, std::vector<common::ModelVertex>& rVertices)
+void ExportScene::WriteModelFile(const std::vector<Material>& rMaterials, const std::vector<common::MaterialInfo>& rMaterialInfos, std::vector<common::ModelVertex>& rVertices, const std::function<void()>& rBeforeMutate)
 {
 	std::filesystem::path path(mInputPath);
 	path += ".MODEL";
@@ -777,28 +928,44 @@ void ExportScene::WriteModelFile(const std::vector<Material>& rMaterials, const 
 		}
 	}
 
-	std::filesystem::remove(path);
-	std::fstream fileStreamOut(path, std::ios::out | std::ios::binary);
-	size_t uiMaterialCount = rMaterials.size();
-	size_t uiIndexCount = indices32.size();
-	size_t uiVertexCount = rVertices.size();
-	fileStreamOut.write(reinterpret_cast<const char*>(&uiMaterialCount), sizeof(uiMaterialCount));
-	fileStreamOut.write(reinterpret_cast<const char*>(materialIndexPositions.data()), common::VectorByteSize(materialIndexPositions));
-	fileStreamOut.write(reinterpret_cast<const char*>(rMaterialInfos.data()), common::VectorByteSize(rMaterialInfos));
-	fileStreamOut.write(reinterpret_cast<const char*>(&uiIndexCount), sizeof(uiIndexCount));
-	fileStreamOut.write(reinterpret_cast<const char*>(&uiVertexCount), sizeof(uiVertexCount));
-	if (std::ssize(indices16) > 0)
+	std::filesystem::path stagePath = GetStagingDirectory() / (L"SceneModelStage." + std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(miId) + L".tmp");
+	try
 	{
-		fileStreamOut.write(reinterpret_cast<const char*>(indices16.data()), common::VectorByteSize(indices16));
+		std::fstream fileStreamOut(stagePath, std::ios::out | std::ios::binary | std::ios::trunc);
+		size_t uiMaterialCount = static_cast<size_t>(std::ssize(rMaterials));
+		size_t uiIndexCount = static_cast<size_t>(std::ssize(indices32));
+		size_t uiVertexCount = static_cast<size_t>(std::ssize(rVertices));
+		fileStreamOut.write(reinterpret_cast<const char*>(&uiMaterialCount), sizeof(uiMaterialCount));
+		fileStreamOut.write(reinterpret_cast<const char*>(materialIndexPositions.data()), common::VectorByteSize(materialIndexPositions));
+		fileStreamOut.write(reinterpret_cast<const char*>(rMaterialInfos.data()), common::VectorByteSize(rMaterialInfos));
+		fileStreamOut.write(reinterpret_cast<const char*>(&uiIndexCount), sizeof(uiIndexCount));
+		fileStreamOut.write(reinterpret_cast<const char*>(&uiVertexCount), sizeof(uiVertexCount));
+		if (std::ssize(indices16) > 0)
+		{
+			fileStreamOut.write(reinterpret_cast<const char*>(indices16.data()), common::VectorByteSize(indices16));
+		}
+		else
+		{
+			fileStreamOut.write(reinterpret_cast<const char*>(indices32.data()), common::VectorByteSize(indices32));
+		}
+		fileStreamOut.write(reinterpret_cast<const char*>(rVertices.data()), common::VectorByteSize(rVertices));
+		fileStreamOut.close();
+		VERIFY_SUCCESS(fileStreamOut.good());
 	}
-	else
+	catch (...)
 	{
-		fileStreamOut.write(reinterpret_cast<const char*>(indices32.data()), common::VectorByteSize(indices32));
+		std::error_code removeError;
+		std::filesystem::remove(stagePath, removeError);
+		throw;
 	}
-	fileStreamOut.write(reinterpret_cast<const char*>(rVertices.data()), common::VectorByteSize(rVertices));
-	fileStreamOut.close();
-	VERIFY_SUCCESS(fileStreamOut.good());
-	mIntermediateFiles.push_back(std::move(path));
+
+	std::filesystem::path siblingTemp = path.parent_path() / (L".ModelPublish." + std::to_wstring(GetCurrentProcessId()) + L"." + std::to_wstring(miId) + L".tmp");
+	PublishFileResult publishResult = PublishFileIfChanged(stagePath, path, siblingTemp, rBeforeMutate);
+	mExpectedModelHash = std::move(publishResult.hash);
+	if (publishResult.bChanged)
+	{
+		mIntermediateFiles.push_back(std::move(path));
+	}
 }
 
 void ExportScene::MainExport(const GltfSceneDecoder* pGltfDecoder, const AssimpSceneDecoder* pAssimpDecoder, SceneExportData& rData)
@@ -1014,32 +1181,21 @@ void ExportScene::CleanupTextureAttemptFiles()
 
 void ExportScene::UpdateCacheMetadata()
 {
-	if (IsAssimpScene(mInputPath))
-	{
-		WriteMarkerFile(GetSceneDependencyMarkerPath(), mSceneDependencyMetadata);
-	}
-	// RunExport calls this only after Export() and the chunk write both succeeded, so the marker can only ever
-	// record a complete generated set. A run that reused the existing outputs rewrites the same fingerprint.
-	std::optional<std::string> optionalFingerprint = GetPreExportFingerprint();
-	if (!optionalFingerprint.has_value())
-	{
-		LOG(kDefault, kWarning, "Could not read generated outputs for \"{}\"; leaving no pre-export marker, so the next run re-runs pre-export", mInputPath);
-		return;
-	}
-	WriteMarkerFile(GetPreExportMarkerPath(), optionalFingerprint.value());
-	// No removal pairs with this write: a clean result also needs the marker, whose removal keeps an interrupted set dirty.
-	WriteMarkerFile(GetPreExportSidecarPath(), optionalFingerprint.value());
+	// RunExport calls this only after Export() and the chunk write both succeeded while inputs and generated
+	// outputs stay pinned, so both the tracked proof and the cache sidecar record the exact verified
+	// kiPreExportMarkerVersion proof.
+	ASSERT(!mValidatedPreExportProof.empty());
+	WriteMarkerFile(GetPreExportMarkerPath(), mValidatedPreExportProof);
+	// No removal pairs with this write: a clean result also needs the tracked marker, whose lazy removal keeps an interrupted set dirty.
+	WriteMarkerFile(GetPreExportSidecarPath(), mValidatedPreExportProof);
 }
 
 void ExportScene::CleanupOnFailure()
 {
 	CleanupTextureAttemptFiles();
 	std::error_code errorCode;
-	// A partially written output set must never be adopted as fresh by a later run.
-	std::filesystem::remove(GetPreExportMarkerPath(), errorCode);
 	if (IsAssimpScene(mInputPath))
 	{
-		std::filesystem::remove(GetSceneDependencyMarkerPath(), errorCode);
 		std::filesystem::remove(GetCacheMetadataFile(), errorCode);
 	}
 	for (const std::filesystem::path& rPath : mPublishedTextureFiles)

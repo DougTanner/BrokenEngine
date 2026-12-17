@@ -27,6 +27,8 @@ public:
 		+ sizeof(common::AnimationKeyframeCubic)
 		+ sizeof(common::ModelVertex));
 
+	static constexpr int64_t kiPreExportMarkerVersion = 2;
+
 	ExportScene(common::ChunkFlags_t rChunkFlags, const std::filesystem::path& rFile);
 
 	~ExportScene() override = default;
@@ -41,24 +43,30 @@ protected:
 
 private:
 
+	struct ValidatedPreExport
+	{
+		std::string proofJson;
+		std::string modelHash;
+		std::unordered_map<std::string, std::string> textureHashes;
+		nlohmann::json assimpDependencies;
+	};
+
 	std::filesystem::path GetBlenderExportMarkerPath() const;
-	std::filesystem::path GetSceneDependencyMarkerPath() const;
-	bool SceneDependenciesDirty() const;
-	void CaptureSceneDependencies(const std::vector<std::filesystem::path>& rDependencies);
 	std::filesystem::path GetPreExportMarkerPath() const;
 	std::filesystem::path GetPreExportSidecarPath() const;
-	std::optional<std::string> GetPreExportFingerprint() const;
+	std::optional<ValidatedPreExport> ValidatePreExportProof() const;
+	nlohmann::json PinAndVerifyPreExportOutputs() const;
 	std::filesystem::path GetTextureIntermediatePath(int64_t iTextureIndex, VkFormat vkFormat) const;
 	std::filesystem::path GetTextureIntermediateStagePath(int64_t iStageIndex) const;
 
-	void PreExport(const GltfSceneDecoder& rDecoder, SceneExportData& rData);
+	void PreExport(const GltfSceneDecoder& rDecoder, SceneExportData& rData, const std::function<void()>& rBeforeMutate);
 	void MainExport(const GltfSceneDecoder* pGltfDecoder, const AssimpSceneDecoder* pAssimpDecoder, SceneExportData& rData);
 
-	void ProcessTextures(const SceneExportData& rData);
+	void ProcessTextures(const SceneExportData& rData, const std::function<void()>& rBeforeMutate);
 	void CleanupTextureAttemptFiles();
 	void GenerateTangents(SceneExportData& rData, std::span<const int64_t> sourceNormalTextureSets);
 	void OptimizeMeshes(std::vector<Material>& rMaterials, std::vector<common::ModelVertex>& rVertices);
-	void WriteModelFile(const std::vector<Material>& rMaterials, const std::vector<common::MaterialInfo>& rMaterialInfos, std::vector<common::ModelVertex>& rVertices);
+	void WriteModelFile(const std::vector<Material>& rMaterials, const std::vector<common::MaterialInfo>& rMaterialInfos, std::vector<common::ModelVertex>& rVertices, const std::function<void()>& rBeforeMutate);
 
 	void ReadMaterialInfosFromModel(const std::filesystem::path& rModelPath, std::span<uint32_t> indexStarts, std::vector<common::MaterialInfo>& rMaterialInfos);
 	void WriteAnimationSection(const SceneExportData& rData, common::ChunkHeader* pHeader);
@@ -66,9 +74,10 @@ private:
 	void CleanupOnFailure() override;
 
 	std::filesystem::path mBlenderSourcePath;
-	std::string mSceneDependencyMetadata;
+	std::string mExpectedModelHash;
+	std::unordered_map<std::string, std::string> mExpectedTextureHashes;
+	std::string mValidatedPreExportProof;
 	std::vector<std::filesystem::path> mIntermediateFiles;
 	std::vector<std::filesystem::path> mTextureAttemptFiles;
 	std::vector<std::filesystem::path> mPublishedTextureFiles;
-	bool mbNeedsPreExport = false;
 };

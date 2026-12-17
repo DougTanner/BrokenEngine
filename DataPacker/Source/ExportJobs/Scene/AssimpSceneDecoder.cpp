@@ -1,6 +1,7 @@
 #include "AssimpSceneDecoder.h"
 
 #include "ExportJobs/SourceReadValidation.h"
+#include "FileManager.h"
 #include "SceneAnimationLoader.h"
 #include "SceneVerticesLoader.h"
 
@@ -22,10 +23,26 @@ public:
 	}
 	Assimp::IOStream* Open(const char* pcFile, const char* pcMode) override
 	{
+		if (pcFile == nullptr || pcFile[0] == '\0')
+		{
+			return nullptr;
+		}
+		try
+		{
+			gpFileManager->mpInputFingerprintCache->Pin(PathFromUtf8(pcFile));
+		}
+		catch (const std::exception&)
+		{
+			if (mFailedRead.empty())
+			{
+				mFailedRead = pcFile;
+			}
+			return nullptr;
+		}
 		Assimp::IOStream* pStream = mDefault.Open(pcFile, pcMode);
 		if (pStream != nullptr)
 		{
-			mrDependencies.push_back(std::filesystem::weakly_canonical(pcFile));
+			mrDependencies.push_back(std::filesystem::weakly_canonical(PathFromUtf8(pcFile)));
 		}
 		else if (mFailedRead.empty())
 		{
@@ -100,7 +117,8 @@ static SceneImage LoadAssimpImage(const aiScene& rScene, const std::filesystem::
 	}
 	else
 	{
-		std::filesystem::path imagePath = std::filesystem::weakly_canonical(rSource.parent_path() / std::filesystem::path(rName.C_Str()));
+		std::filesystem::path imagePath = std::filesystem::weakly_canonical(rSource.parent_path() / PathFromUtf8(rName.C_Str()));
+		gpFileManager->mpInputFingerprintCache->Pin(imagePath);
 		puiPixels = stbi_load(reinterpret_cast<const char*>(imagePath.u8string().c_str()), &iWidth, &iHeight, &iComponents, STBI_rgb_alpha);
 		if (puiPixels != nullptr)
 		{

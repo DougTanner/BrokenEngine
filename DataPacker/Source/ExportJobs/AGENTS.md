@@ -15,10 +15,14 @@ its output.
   job from `GetInputFingerprint` (`## Shader Dependencies` owns the shader
   fingerprint rule) in `CheckDirty` and before `Export()` in `RunExport`, using
   content fingerprints only so trees with equal key inputs share one entry and
-  trees with different key inputs keep separate entries. Checkout-local packs
-  and manifests can be rebuilt from clean shared chunks without re-exporting
-  sources. The `.meta` also records the chunk body's CRC, so comparing a clean
-  job with the manifest reads no chunk body.
+  trees with different key inputs keep separate entries. `ExportJob::RunExport`
+  guards dirty execution with `InputFingerprintCache::ScopedInputPins`, rejects
+  key drift when `mContentKey` is set, calls `ReleaseAll()` before
+  `CleanupOnFailure()`, and rechecks `GetInputFingerprint` after `Export()`
+  before committing `.chunk`, `UpdateCacheMetadata()`, and `.meta`.
+  Checkout-local packs and manifests can be rebuilt from clean shared chunks
+  without re-exporting sources. The `.meta` also records the chunk body's CRC,
+  so comparing a clean job with the manifest reads no chunk body.
 - Before a clean cached chunk body is republished, its CRC is checked against
   the `.meta` record and its chunk-header CRC against the job's path CRC; a
   failed read or a mismatch logs a warning and falls back to a full re-export.
@@ -40,21 +44,30 @@ its output.
   side used.
 - A job may version an expensive sub-stage independently of its chunk payload
   when that stage's outputs are tracked in the checkout, giving the stage its
-  own marker and a fingerprint covering only its own inputs. Name and key that
-  marker by the stage's own version alone, keep that version outside
-  `Version(...)`, and bump whichever version owns the behavior that changed.
-  Island texture encoding uses this pattern; the scene `.PreExport` marker
-  also guards tracked outputs but departs from all three: its filename carries
-  no version, its version is the scene's own `Version(...)` export version, and
-  it fingerprints the stage's generated outputs instead of its inputs. The
-  Blender conversion marker departs from the name rule: its filename also
-  carries the job's content key, because a marker named by version alone is one
-  slot that trees with different inputs overwrite. Every such marker goes
-  through `ExportJob::ReadMarkerFile`/`WriteMarkerFile` and is removed before
-  the first output write. The scene `.pre-export` sidecar uses the same two
-  functions and is exempt from the removal rule
-  (`ExportScene::UpdateCacheMetadata` holds the reason). Root `.gitattributes`
-  marks which of these tracked outputs carry `export-output`.
+  own marker. Name and key a cache-resident marker by the stage's own version
+  alone, keep that version outside `Version(...)`, fingerprint only the stage's
+  inputs while checking output presence separately, remove it before writing
+  outputs so interrupted writes cannot be accepted as fresh, and bump whichever
+  version owns the behavior that changed. Island texture encoding uses this
+  cache-resident marker pattern for non-published leaves, pinning all author
+  texture inputs before encoding and committing that same pinned fingerprint to
+  the marker while pins remain held (`ExportIsland::Export`,
+  `ExportIsland::UpdateCacheMetadata`). Scene `.PreExport`
+  (`kiPreExportMarkerVersion` plus scene `Version(...)`), Blender
+  `.BlenderExport` (`kiBlenderExportVersion`), and IBL `.IblExport`
+  (`kiCubemapIblFingerprintVersion`) are instead tracked source+output proofs
+  beside their outputs so cold-cache runs converge without rewriting tracked
+  `Data/` files. Every marker goes through `public static`
+  `ExportJob::ReadMarkerFile`/`WriteMarkerFile`; `WriteMarkerFile` skips writing
+  only when the file has exact filename spelling (`HasExactFilename`) and
+  `common::ContentsEqual` matches. Tracked proofs invalidate lazily only before
+  an actual `Data/` mutation (`.IblExport` writes a pending ownership marker
+  instead of deleting itself). The keyed cache
+  `<GetCacheMetadataFile()>.pre-export` sidecar binds each shared scene chunk
+  entry to its validated `.PreExport` proof JSON and is exempt from the
+  cache-marker removal rule (`ExportScene::UpdateCacheMetadata` holds the
+  reason). Root `.gitattributes` marks which of these tracked outputs carry
+  `export-output`.
 - Each job's `std::async` launch wraps `RunExport` in
   `common::ThreadLocal::Entry`, so the job runs with its own worker's
   `ThreadLocal` and workbuffer. Keep job output and scratch isolated from other
@@ -70,19 +83,22 @@ its output.
 ## Matching and Routing
 
 `Handles()` determines both ownership and initial chunk flags. Filename tags and
-path components are inputs the output actually depends on: `[C]` marks cubemaps,
-`[A<cols>x<rows>]` marks 2D texture-array sprite sheets, `[BC4]`/`[BC5]`/`[BC7]`
-select block formats, and a `Raw` component marks raw assets. Shader stage flags
-are added by the shader job. No chunk carries a compression flag: the chunk type
-alone says whether a chunk is compressed (`engine::IsCompressed`), so the
-texture and island jobs LZ4-compress exactly those types and no other job
-compresses. Scene discovery ignores `Intermediates` paths so generated Gaea
-meshes do not become standalone scenes.
+path components are inputs the output actually depends on: `[C]` marks cubemaps
+(`ExportTexture::Handles` accepts `[C]` only on directories or files whose
+extension is in `kpExtensions`, so tracked `[C]*.IblExport` proofs are never
+claimed as textures), `[A<cols>x<rows>]` marks 2D texture-array sprite sheets,
+`[BC4]`/`[BC5]`/`[BC7]` select block formats, and a `Raw` component marks raw
+assets. Shader stage flags are added by the shader job. No chunk carries a
+compression flag: the chunk type alone says whether a chunk is compressed
+(`engine::IsCompressed`), so the texture and island jobs LZ4-compress exactly
+those types and no other job compresses. Scene discovery ignores `Intermediates`
+paths so generated Gaea meshes do not become standalone scenes.
 
 Regular images generate a full mip chain; raw BCn/R16 and half-float
 intermediates preserve their supplied mip/face layout; KTX and live six-face
-cubemaps preserve cubemap ordering. Before encoding each live-cubemap face, the
-exporter requires the first face to be square and later faces to match its
+cubemaps preserve cubemap ordering. For each live-cubemap face, the exporter
+calls `RequirePinned` on that face immediately before constructing its texture,
+and requires the first face to be square and later faces to match its
 dimensions. `[A<cols>x<rows>]` is incompatible with `.ktx`, `Raw`, and `[C]`
 inputs and requires at least two layers and sheet dimensions evenly divisible by
 `cols` and `rows`; it slices cells in row-major order, builds each cell's mip
@@ -112,54 +128,62 @@ author source, and DataPacker never performs Git operations.
 Authored scenes convert before the ordinary two-phase scene export. Only
 installed Blender 5.2 LTS is supported, selected from Windows installation
 directories or `PATH`; no installer or converter configuration is provided.
-Freshness checks inspect executable version resources without launching
-Blender. Only dirty conversion launches it, within the scene's existing
-asynchronous job; simultaneous dirty scenes retain separate processes and
-scratch outputs. DataPacker's C++ code launches `blender.exe` through
-`common::RunExecutable`; Blender executes the runtime input
-`DataPacker/Scripts/ExportBlenderScene.py` with its bundled Python, outside
-Visual Studio project membership. DataPacker does not launch `python.exe`,
-require a separate Python installation, or embed Python. The script opens a
-`.blend`, and imports an FBX or OBJ into an empty scene with Blender's bundled
-importer. For an FBX source, the script overrides material alpha from the FBX
-file's own transparency properties; `DataPacker/Source/AGENTS.md`
-`## Architecture` owns when such an override is allowed. Before export, the
-script drops animation actions that move nothing.
+Clean tracked `.BlenderExport` hits skip `FindBlender` completely; only dirty
+conversions invoke `FindBlender` and run within the scene's asynchronous job,
+with simultaneous dirty scenes keeping separate processes and scratch outputs.
+DataPacker's C++ code launches `blender.exe` through `common::RunExecutable`;
+Blender executes the runtime input `DataPacker/Scripts/ExportBlenderScene.py`
+with its bundled Python, outside Visual Studio project membership. DataPacker
+does not launch `python.exe`, require a separate Python installation, or embed
+Python. The script opens a `.blend`, and imports an FBX or OBJ into an empty
+scene with Blender's bundled importer. For an FBX source, the script overrides
+material alpha from the FBX file's own transparency properties;
+`DataPacker/Source/AGENTS.md` `## Architecture` owns when such an override is
+allowed. Before export, the script drops animation actions that move nothing.
 
 The authored scene's primary fingerprint, and so its key, covers its Blender
 source, script, and candidate image fingerprints
-(`BlenderExportContentKeyInput`), not the GLB that conversion replaces after
-the fingerprint is captured. A separate shared cache marker uses the
-converter's own version, independent of scene payload and `.PreExport`
-versions. It records source, tool identity/content, script and recipe, consumed
-external dependency hashes, and published GLB content.
-The key leaves out the tool and every dependency conversion alone discovers, so
-trees differing only in those still convert in turn.
-Dependencies include transitive linked Blender data and unpacked images used
-by exported content, excluding unrelated datablocks, plus each existing file an
-OBJ's `mtllib` statements name, the `.mtl` file sharing the OBJ's stem (`X.mtl`
-for `X.obj`) when it exists whether or not a statement names it, and every
-candidate image in the resolved source file's folder tree and its exact sibling
-`textures` tree when present, searching a shared root only once (extensions
-`CANDIDATE_EXTENSIONS` in the script, mirrored by `kpCandidateImageExtensions`
-in `BlenderExport.cpp`), from which conversion relinks missing images and fills
-empty material inputs. The `BaseColorAlpha` suffix supplies base color through
-the existing color input; it does not supply the alpha input. A normal image
-wired into a Normal Map node raises a Strength of 0 to 1.
-In-root dependencies use input-root-relative
-identities; external dependencies use source-relative identities where
-possible. Missing or unreadable dependencies, tool or marker,
-changed inputs or output, and a candidate image with no recorded dependency
-force conversion before any clean return.
+(`BlenderExportContentKeyInput`), not the GLB that conversion replaces after the
+fingerprint is captured. A tracked `<source>.glb.BlenderExport` proof beside the
+GLB (`## Shared Pipeline` owns its independent versioning) stores a portable
+recipe (`BlenderRecipe` owns the schema, omitting machine-local tool paths and
+executable hashes), sorted/deduplicated consumed external dependency hashes, and
+the published GLB hash. The key leaves out dependencies conversion alone
+discovers: each checkout validates its tracked proof independently so trees with
+matching local proofs skip Blender conversion, though differing converted
+outputs can still force scene chunk rebuilds through the keyed `.pre-export`
+sidecar. Dependencies include transitive linked Blender data and unpacked images
+used by exported content, excluding unrelated datablocks, plus each existing
+file an OBJ's `mtllib` statements name, the `.mtl` file sharing the OBJ's stem
+(`X.mtl` for `X.obj`) when it exists whether or not a statement names it, and
+every candidate image in the resolved source file's folder tree and its exact
+sibling `textures` tree when present, searching a shared root only once
+(extensions `CANDIDATE_EXTENSIONS` in the script, mirrored by
+`kpCandidateImageExtensions` in `BlenderExport.cpp`), from which conversion
+relinks missing images and fills empty material inputs. The `BaseColorAlpha`
+suffix supplies base color through the existing color input; it does not supply
+the alpha input. A normal image wired into a Normal Map node raises a Strength
+of 0 to 1. In-root dependencies use input-root-relative identities; external
+dependencies use source-relative identities where possible. Missing or
+unreadable dependencies or proof, changed inputs, a changed or differently cased
+GLB output, and any candidate image or OBJ material library
+(`FindBlenderObjMaterialLibraries`) with no matching recorded dependency force
+conversion before any clean return.
 
-Conversion validates a private sibling GLB stage before replacing the output
-on the same volume. Process or validation failure preserves the previous GLB
+`ExportBlenderScene` runs under `RunExport`'s active `ScopedInputPins`, pinning
+the source, script, candidate images, and OBJ material libraries before
+launching Blender, staging outputs under `GetStagingDirectory`, and reconverting
+in a bounded loop (`kiMaxBlenderDiscoveryPasses`) if Blender reports any
+dependency not already pinned before launch so the published GLB comes solely
+from pinned inputs. After rechecking inputs and validating the stage, it
+publishes through `PublishFileIfChanged` and pins and verifies the published GLB
+(clean hits pin and verify the existing GLB against the proof in
+`ExportScene::Export`). Process or validation failure preserves the previous GLB
 and fails that scene through the existing aggregate, preventing scene pack
-publication while unrelated exports continue. The conversion marker is
-invalidated before replacement and committed after successful publication;
-an incomplete publication stays dirty. Later scene packing failure does not
-invalidate a successful conversion, so repairs can reuse it. Dirty conversion
-also forces normal pre-export from the newly published GLB.
+publication while unrelated exports continue. Later scene packing failure does
+not invalidate a successful conversion, so repairs can reuse it. Replacing the
+GLB invalidates `.PreExport`, forcing normal pre-export from the newly published
+GLB.
 
 `GltfSceneDecoder` owns glTF/GLB loading and decoding into `SceneExportData`,
 which owns the consumed image, texture-slot, mesh, material, skeleton and
@@ -205,36 +229,54 @@ DAE and 3DS UVs flip V exactly once into the engine's top-origin image
 convention. PLY UVs pass through unchanged despite its undefined format origin;
 STL has no UVs. Absent UV channels stay zero.
 
-Assimp scenes keep a source-only primary fingerprint and an independently
-versioned scene dependency sidecar. Successful auxiliary opens and external
-image reads record input-root-relative identities and content hashes, including
-an empty dependency set. Warm checks read that sidecar without loading Assimp;
-missing or changed dependencies force pre-export. Failed opens fail the asset
-even if Assimp would substitute a default. Export failure removes both markers.
+Assimp scenes keep a source-only primary fingerprint and record consumed
+external dependencies inside the tracked `.PreExport` proof
+(`BuildAssimpDependenciesJson` and `ExportScene::Export` own the schema).
+`AssimpSceneDecoder` requires `InputFingerprintCache::Pin` before every
+auxiliary `mDefault.Open` (catching errors into `mFailedRead` and returning
+`nullptr`) and before `stbi_load`. Warm and cold-cache checks read `.PreExport`
+without loading Assimp; missing or changed dependencies force pre-export, and a
+clean pre-export hit verifies Assimp's opened pinned dependencies match the
+validated proof. Failed opens fail the asset even if Assimp would substitute a
+default.
 
-The ordinary two-phase export's `.PreExport` marker covers the scene's generated
-outputs — the `<scene>.MODEL` file and every matched texture intermediate — not
-just the source scene, so a deleted, reverted, or edited output re-runs
-pre-export. A clean scene also needs its keyed `.pre-export` sidecar, which
-records the same fingerprint for that entry, to match, so a restored source
-re-runs pre-export when the tree still holds another entry's outputs. The main
-phase writes scene metadata and optional animation data. Pre-export also removes
-orphaned scene texture intermediates so recursive texture discovery cannot ship
-stale assets. Generated assets are referenced by relative-path CRC. An
-export-only glTF scene's dirty check covers the source plus every external file
-it references, so editing a referenced texture or buffer re-runs pre-export; a
-reference the scene names but disk does not have keeps the scene dirty, leaving
-that failure to the per-asset export rather than aborting the whole run.
-Dependency enumeration parses text glTF JSON or the bounded first JSON chunk of
-a GLB without loading binary buffers or decoding images. Invalid GLB framing
-contributes no dependencies and leaves failure to the export-time loader. The
-source fingerprint covers embedded bytes.
+The ordinary two-phase export's tracked `.PreExport` proof (`## Shared Pipeline`
+owns its versioning and keyed `.pre-export` sidecar binding;
+`ExportScene::Export` owns its JSON layout) covers the scene source, external
+dependencies, `<scene>.MODEL`, and every matched texture intermediate, so a
+deleted, reverted, or edited input or output re-runs pre-export while cold-cache
+runs with matching proofs skip it. A clean scene also requires its keyed
+`.pre-export` sidecar to match the validated proof so a restored source or
+distinct checkout cannot reuse another entry's chunk or outputs.
+`ExportScene::CheckDirty` returns dirty immediately when `ExportJob::CheckDirty`
+is dirty and checks Blender, `.PreExport`, and `.pre-export` only when the base
+check is clean; `ExportScene::Export` determines pre-export freshness directly
+under `ScopedInputPins`. Non-Blender glTF/GLB scenes call `RequirePinned` on
+every decoded external URI before constructing `GltfSceneDecoder`. Before
+`MainExport`, the scene pins and verifies exact filename and hash for
+`<scene>.MODEL` and every `IsSceneTextureIntermediate` sibling against the
+expected hashes and sibling set through `UpdateCacheMetadata()` and `.meta`
+commit. The main phase writes scene metadata and optional animation data.
+Pre-export also removes orphaned scene texture intermediates so recursive
+texture discovery cannot ship stale assets. Generated assets are referenced by
+relative-path CRC. An export-only glTF scene's dirty check covers the source
+plus every external file it references, so editing a referenced texture or
+buffer re-runs pre-export; a reference the scene names but disk does not have
+keeps the scene dirty, leaving that failure to the per-asset export rather than
+aborting the whole run. Dependency enumeration parses text glTF JSON or the
+bounded first JSON chunk of a GLB without loading binary buffers or decoding
+images. Invalid GLB framing contributes no dependencies and leaves failure to
+the export-time loader. The source fingerprint covers embedded bytes.
 
 Scene texture pre-export deduplicates attempts by source and output format. Each
-attempt writes a private, untagged stage; all attempts must finish before any
-final intermediate is published. Keep cleanup ownership separate for stages from
-this attempt and final paths published by it, because a failure during encoding
-or publication must not classify one kind of path as the other.
+attempt stages under `GetStagingDirectory`; all attempts finish before
+publishing via `PublishFileIfChanged`, and `WriteModelFile` stages into the same
+cache directory. `<scene>.PreExport` is removed lazily immediately before the
+first actual `Data/` mutation (changed/missing texture, orphaned texture
+removal, or changed/missing `.MODEL`) and is omitted from `CleanupOnFailure()`.
+Keep cleanup ownership separate for stages from this attempt and actually
+changed final paths published by it, because a failure during encoding or
+publication must not classify one kind of path as the other.
 
 A scene pack supports one node-referenced skin, and a scene whose nodes
 reference more than one skin is rejected. A vertex joint index is bounded by
@@ -353,22 +395,33 @@ sections stay outside the GPU payload size; their shared offsets live in
 
 The model job fingerprints both `.MODEL` content and metadata content or
 explicit absence, so metadata addition, editing, or removal dirties model
-packing without forcing scene pre-export. Runtime admission follows
+packing without forcing scene pre-export. When `.model.json` exists,
+`ExportModel::Export` calls `RequirePinned` before `common::ReadModelMetadata`.
+Runtime admission follows
 [Packed Assets](../../../Engine/Source/File/AGENTS.md#packed-assets).
 
 ## Cubemap Pre-pass
 
 Irradiance and prefiltered cubemaps are generated before ordinary export jobs.
-Their cache fingerprints cover the source KTX or all six faces, and incomplete
-writes remain dirty. A pass contains each input's failure, reports one aggregate
-diagnostic, and returns failure without aborting the run, so the other pass and
-all later work still run. Each pass then removes its own intermediates that
-current inputs no longer expect, so texture discovery cannot ship a deleted or
-renamed source's stale chunk; a pass whose input discovery fails skips that
-removal. A mirrored cache sidecar is the only proof of ownership, so a pass
-never removes another producer's files. Prefiltered radiance is ordered by face
-first, then by mip level within each face, to match runtime upload order. The
-resulting half-float intermediates are consumed through texture raw routing.
+Each half-float intermediate has a tracked `<output>.IblExport` proof beside it
+(`## Shared Pipeline`; `GetCubemapSourceProof` owns the source proof schema, and
+`IsOutputCurrent` checks output freshness and rejects pending markers or
+filename-casing mismatches). Dirty passes guard convolution with
+`ScopedInputPins`, re-resolve faces and recheck source fingerprints after
+filtering, stage under `GetStagingDirectory`, publish through
+`PublishFileIfChanged` after marking `<output>.IblExport` pending so an
+interrupted write stays owned yet stale, pin and verify the published file, and
+commit the final proof via `ExportJob::WriteMarkerFile`. A pass contains each
+input's failure, reports one aggregate diagnostic, and returns failure without
+aborting the run, so the other pass and all later work still run.
+`DiscoverCubemapSources` collects `<output>.IblExport` paths during its single
+input-root walk and passes them to `ReconcileIblOutputs`, which removes
+producer-owned intermediates that current inputs no longer expect; a pass whose
+input discovery fails skips that removal. A tracked `<output>.IblExport` proof
+(complete or pending) is the sole proof of ownership, so a pass never removes
+another producer's files. Prefiltered radiance is ordered by face first, then by
+mip level within each face, to match runtime upload order. The resulting
+half-float intermediates are consumed through texture raw routing.
 
 Raw and IBL exports select the same faces from a six-face directory
 (`ExportTexture::ProcessLiveCubemap` owns precedence). Directory-face color
@@ -379,8 +432,9 @@ output key fails the conflicting inputs and preserves the existing output.
 ## Shader Dependencies
 
 Every shader `#include` must target a `.h` file under one of the two input
-roots' `Shaders` directories. This contract and `/glsl-review` own that rule;
-DataPacker writes no dependency sidecar.
+roots' `Shaders` directories, and `ResolveShaderInclude` enforces
+`RequirePinned` on each resolved header before reading it. This contract and
+`/glsl-review` own that rule; DataPacker writes no dependency sidecar.
 
 `ExportShader::GetInputFingerprint` hashes the source shader's input-root index
 and source hash together with each regular `.h` file's input-root index, UTF-8

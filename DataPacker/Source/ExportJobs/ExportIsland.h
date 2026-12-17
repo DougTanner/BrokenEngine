@@ -57,4 +57,6 @@ private:
 	std::string GetTextureFingerprint() const;
 	bool AreTextureOutputsPresent() const;
 	bool AreTexturesFresh() const;
+
+	std::string mExportedTextureFingerprint;
 };

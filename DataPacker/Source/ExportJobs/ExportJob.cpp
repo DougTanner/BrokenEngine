@@ -66,6 +66,10 @@ std::optional<std::string> ExportJob::ReadMarkerFile(const std::filesystem::path
 // Writing to a temporary file keeps a partial fingerprint from replacing the marker.
 void ExportJob::WriteMarkerFile(const std::filesystem::path& rPath, std::string_view fingerprint)
 {
+	if (HasExactFilename(rPath) && common::ContentsEqual(std::string(fingerprint), rPath))
+	{
+		return;
+	}
 	std::filesystem::path temporaryPath = rPath;
 	temporaryPath += ".tmp";
 	std::ofstream stream(temporaryPath, std::ios::binary | std::ios::trunc);
@@ -256,15 +260,30 @@ std::vector<std::byte>& ExportJob::RunExport()
 		mHeaderAndData.clear();
 	}
 
+	InputFingerprintCache::ScopedInputPins inputPins;
+	std::string previousContentKey = mContentKey;
 	std::string inputFingerprint = CaptureInputFingerprint();
+	if (!previousContentKey.empty() && mContentKey != previousContentKey)
+	{
+		throw std::runtime_error(std::format("Input fingerprint changed before export for \"{}\"", mInputPath));
+	}
+	bool bInputChanged = false;
 	try
 	{
 		Export();
+		bInputChanged = GetInputFingerprint() != inputFingerprint;
 	}
 	catch (...)
 	{
+		inputPins.ReleaseAll();
 		CleanupOnFailure();
 		throw;
+	}
+	if (bInputChanged)
+	{
+		inputPins.ReleaseAll();
+		CleanupOnFailure();
+		throw std::runtime_error(std::format("Input fingerprint changed during export for \"{}\"", mInputPath));
 	}
 
 	std::filesystem::path relativeFile = mRelativeDirectory;

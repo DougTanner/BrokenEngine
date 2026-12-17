@@ -80,6 +80,7 @@ void ExportModel::Export()
 	std::filesystem::path metadataPath = GetModelMetadataPath(mInputPath);
 	if (std::filesystem::exists(metadataPath))
 	{
+		gpFileManager->mpInputFingerprintCache->RequirePinned(metadataPath);
 		common::ModelMetadata metadata = common::ReadModelMetadata(metadataPath);
 		modelHeader.f3RotationRadians = XMFLOAT3(XMConvertToRadians(metadata.f3RotationDegrees.x), XMConvertToRadians(metadata.f3RotationDegrees.y), XMConvertToRadians(metadata.f3RotationDegrees.z));
 		modelHeader.f3Scale = metadata.f3Scale;

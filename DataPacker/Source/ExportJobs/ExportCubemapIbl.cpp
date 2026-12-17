@@ -2,10 +2,11 @@
 
 #include "Texture/Texture.h"
 #include "DiagnosticReporter.h"
+#include "ExportJob.h"
 #include "FileManager.h"
 
 
-constexpr int64_t kiCubemapIblFingerprintVersion = 1;
+constexpr int64_t kiCubemapIblFingerprintVersion = 2;
 
 constexpr const char* kpcPngFaceNames[6] =
 {
@@ -30,25 +31,15 @@ constexpr const char* kpcJpgFaceNames[6] =
 struct CubemapSource
 {
 	std::filesystem::path path;
-	int64_t iInputRoot = 0;
 	const char* const* ppFaceNames = nullptr; // nullptr for .ktx; resolved to 6 face filenames for a directory source
 	bool bIsDirectory = false;
 };
 
-static std::filesystem::path GetFingerprintMetadataPath(const std::filesystem::path& rOutputPath, int64_t iInputRoot)
+static std::filesystem::path GetIblProofPath(const std::filesystem::path& rOutputPath)
 {
-	std::filesystem::path metadataPath = gpFileManager->mCacheDirectory / "CubemapIbl" / std::to_string(iInputRoot);
-	metadataPath /= std::filesystem::relative(rOutputPath, gpFileManager->mpInputDirectories[iInputRoot]);
-	metadataPath += ".meta";
-	std::filesystem::create_directories(metadataPath.parent_path());
-	return metadataPath;
-}
-
-static std::filesystem::path GetDirtyMarkerPath(const std::filesystem::path& rMetadataPath)
-{
-	std::filesystem::path dirtyMarkerPath = rMetadataPath;
-	dirtyMarkerPath += ".dirty";
-	return dirtyMarkerPath;
+	std::filesystem::path proofPath = rOutputPath;
+	proofPath += ".IblExport";
+	return proofPath;
 }
 
 using ExpectedIblOutputs = std::unordered_set<std::string>;
@@ -68,7 +59,7 @@ static std::filesystem::path GetCubemapOutputPath(const CubemapSource& rSource, 
 	return outputPath;
 }
 
-static std::string GetCubemapFingerprint(std::string_view operation, const CubemapSource& rSource, bool bLinearizeSrgbFaces)
+static nlohmann::json GetCubemapSourceProof(std::string_view operation, const CubemapSource& rSource, bool bLinearizeSrgbFaces)
 {
 	nlohmann::json metadata;
 	metadata["version"] = kiCubemapIblFingerprintVersion;
@@ -88,73 +79,45 @@ static std::string GetCubemapFingerprint(std::string_view operation, const Cubem
 			metadata["faces"][rSource.ppFaceNames[i]] = gpFileManager->mpInputFingerprintCache->Get(rSource.path / rSource.ppFaceNames[i]);
 		}
 	}
-	return metadata.dump();
+	return metadata;
 }
 
-static bool IsOutputCurrent(const CubemapSource& rSource, const std::filesystem::path& rOutputPath, const std::filesystem::path& rMetadataPath, std::string_view fingerprint)
+static bool IsOutputCurrent(const std::filesystem::path& rOutputPath, const std::filesystem::path& rProofPath, const nlohmann::json& rExpectedSourceProof)
 {
-	if (std::filesystem::exists(GetDirtyMarkerPath(rMetadataPath)))
+	if (!std::filesystem::is_regular_file(rOutputPath))
+	{
+		return false;
+	}
+	if (!HasExactFilename(rOutputPath) || !HasExactFilename(rProofPath))
 	{
 		return false;
 	}
 
-	if (!std::filesystem::exists(rOutputPath))
+	std::optional<std::string> optionalProof = ExportJob::ReadMarkerFile(rProofPath);
+	if (!optionalProof.has_value())
 	{
 		return false;
 	}
 
-	if (std::filesystem::exists(rMetadataPath))
+	nlohmann::json proof = nlohmann::json::parse(*optionalProof, nullptr, false);
+	if (!proof.is_object())
 	{
-		std::ifstream stream(rMetadataPath, std::ios::binary);
-		std::string cachedFingerprint = std::string(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
-		return !stream.bad() && cachedFingerprint == fingerprint;
+		return false;
+	}
+	if (proof.contains("pending"))
+	{
+		return false;
 	}
 
-	std::filesystem::file_time_type outputTime = std::filesystem::last_write_time(rOutputPath);
-	if (rSource.ppFaceNames == nullptr)
-	{
-		if (std::filesystem::last_write_time(rSource.path) > outputTime)
-		{
-			return false;
-		}
-	}
-	else
-	{
-		for (int64_t i = 0; i < 6; ++i)
-		{
-			if (std::filesystem::last_write_time(rSource.path / rSource.ppFaceNames[i]) > outputTime)
-			{
-				return false;
-			}
-		}
-	}
-	WriteEntireFile(rMetadataPath, fingerprint);
-	return true;
-}
-
-static void BeginOutputUpdate(const std::filesystem::path& rMetadataPath)
-{
-	if (gpFileManager->mbForbidExpensiveExport)
-	{
-		throw std::runtime_error("IBL cubemap convolution blocked by BT_DATAPACKER_FORBID_EXPENSIVE_EXPORT=1");
-	}
-
-	std::ofstream stream(GetDirtyMarkerPath(rMetadataPath), std::ios::binary | std::ios::trunc);
-	stream.close();
-	VERIFY_SUCCESS(stream.good());
-	std::filesystem::remove(rMetadataPath);
-}
-
-static void CompleteOutputUpdate(const std::filesystem::path& rMetadataPath, std::string_view fingerprint)
-{
-	WriteEntireFile(rMetadataPath, fingerprint);
-	VERIFY_SUCCESS(std::filesystem::remove(GetDirtyMarkerPath(rMetadataPath)));
+	nlohmann::json expectedProof = rExpectedSourceProof;
+	expectedProof["outputHash"] = gpFileManager->mpInputFingerprintCache->GetUnpinned(rOutputPath);
+	return proof == expectedProof;
 }
 
 constexpr std::string_view kIrradianceOutputStem = "_Irradiance";
 constexpr std::string_view kPrefilteredOutputStem = "_Prefiltered";
 
-static void RemoveOrphanedOutput(const std::filesystem::path& rOutputPath, const std::filesystem::path& rSidecarPath)
+static void RemoveOrphanedOutput(const std::filesystem::path& rOutputPath, const std::filesystem::path& rProofPath)
 {
 	std::filesystem::file_status outputStatus = std::filesystem::symlink_status(rOutputPath);
 	if (outputStatus.type() != std::filesystem::file_type::not_found)
@@ -166,73 +129,22 @@ static void RemoveOrphanedOutput(const std::filesystem::path& rOutputPath, const
 		std::filesystem::remove(rOutputPath);
 		LOG(kDefault, kDebug, "Removed orphaned IBL cubemap intermediate: \"{}\"", rOutputPath.native());
 	}
-	std::filesystem::remove(rSidecarPath);
+	std::filesystem::remove(rProofPath);
 }
 
 // Removes every producer-owned output that current inputs no longer expect, so a deleted or renamed source
-// cannot keep publishing a texture chunk. Only a mirrored cache sidecar (.meta or .meta.dirty, complete or
-// not) proves this pre-pass wrote the output; a half-float file without one
-// may belong to another producer, so it is never removed here. A sidecar whose output is already gone is
-// still cleaned up.
-static void ReconcileIblOutputs(const ExpectedIblOutputs& rExpectedOutputs, std::string_view outputStem)
+// cannot keep publishing a texture chunk. Only a tracked regular <output>.IblExport proof (complete or pending)
+// proves this pre-pass wrote the output; a half-float file without one may belong to another producer, so it is
+// never removed here. A proof whose output is already gone is still cleaned up.
+static void ReconcileIblOutputs(const ExpectedIblOutputs& rExpectedOutputs, const std::vector<std::filesystem::path>& rProofPaths)
 {
-	std::string outputTail = common::ToLower(std::string(outputStem) + TextureIntermediateSuffix(VK_FORMAT_R16G16B16A16_SFLOAT));
-
-	for (int64_t i = 0; i < static_cast<int64_t>(std::size(gpFileManager->mpInputDirectories)); ++i)
+	for (const std::filesystem::path& rProofPath : rProofPaths)
 	{
-		std::filesystem::path cacheRoot = gpFileManager->mCacheDirectory / "CubemapIbl" / std::to_string(i);
-		if (!std::filesystem::exists(cacheRoot))
+		std::filesystem::path outputPath = rProofPath;
+		outputPath.replace_extension();
+		if (!rExpectedOutputs.contains(GetExpectedOutputKey(outputPath)))
 		{
-			continue;
-		}
-
-		// Removal is deferred until the sweep finishes because erasing entries under an active
-		// recursive_directory_iterator is unspecified.
-		std::vector<std::pair<std::filesystem::path, std::filesystem::path>> orphans;
-		for (const std::filesystem::directory_entry& rSidecar : std::filesystem::recursive_directory_iterator(cacheRoot))
-		{
-			// Only a real file is ownership proof: a directory or symlink named like a sidecar would
-			// otherwise derive and delete a sibling output this pre-pass never wrote.
-			if (std::filesystem::symlink_status(rSidecar.path()).type() != std::filesystem::file_type::regular)
-			{
-				continue;
-			}
-
-			std::string sidecarName = rSidecar.path().filename().string();
-			std::string_view outputName = sidecarName;
-			if (outputName.ends_with(".meta.dirty"))
-			{
-				outputName.remove_suffix(std::string_view(".meta.dirty").size());
-			}
-			else if (outputName.ends_with(".meta"))
-			{
-				outputName.remove_suffix(std::string_view(".meta").size());
-			}
-			else
-			{
-				continue;
-			}
-
-			if (!common::ToLower(outputName).ends_with(outputTail))
-			{
-				continue;
-			}
-
-			std::filesystem::path relativePath = rSidecar.path().lexically_relative(cacheRoot);
-			ASSERT(!relativePath.empty() && relativePath.is_relative() && relativePath.begin()->string() != "..");
-
-			relativePath.replace_filename(outputName);
-
-			std::filesystem::path outputPath = gpFileManager->mpInputDirectories[i] / relativePath;
-			if (!rExpectedOutputs.contains(GetExpectedOutputKey(outputPath)))
-			{
-				orphans.emplace_back(std::move(outputPath), rSidecar.path());
-			}
-		}
-
-		for (const std::pair<std::filesystem::path, std::filesystem::path>& rOrphan : orphans)
-		{
-			RemoveOrphanedOutput(rOrphan.first, rOrphan.second);
+			RemoveOrphanedOutput(outputPath, rProofPath);
 		}
 	}
 }
@@ -261,15 +173,27 @@ static bool ReportIblFailures(std::string_view passName, std::vector<diagnostic:
 }
 
 
-static bool DiscoverCubemapSources(std::string_view passName, std::vector<CubemapSource>& rSources, std::vector<diagnostic::ExportFailure>& rFailures)
+static bool DiscoverCubemapSources(std::string_view passName, std::string_view outputStem, std::vector<CubemapSource>& rSources, std::vector<std::filesystem::path>& rProofPaths, std::vector<diagnostic::ExportFailure>& rFailures)
 {
+	std::string proofTail = common::ToLower(std::string(outputStem) + TextureIntermediateSuffix(VK_FORMAT_R16G16B16A16_SFLOAT) + ".IblExport");
 	try
 	{
-		for (int64_t i = 0; i < static_cast<int64_t>(std::size(gpFileManager->mpInputDirectories)); ++i)
+		for (const std::filesystem::path& rBaseDirectory : gpFileManager->mpInputDirectories)
 		{
-			const std::filesystem::path& rBaseDirectory = gpFileManager->mpInputDirectories[i];
 			for (const std::filesystem::directory_entry& rDirectoryEntry : std::filesystem::recursive_directory_iterator(rBaseDirectory))
 			{
+				std::string filenameLower = common::ToLower(rDirectoryEntry.path().filename().string());
+				if (filenameLower.ends_with(proofTail))
+				{
+					// Only a real file is ownership proof: a directory or symlink named like a proof would
+					// otherwise derive and delete a sibling output this pre-pass never wrote.
+					if (std::filesystem::symlink_status(rDirectoryEntry.path()).type() == std::filesystem::file_type::regular)
+					{
+						rProofPaths.push_back(rDirectoryEntry.path());
+					}
+					continue;
+				}
+
 				if (!HasCubemapTag(rDirectoryEntry.path()))
 				{
 					continue;
@@ -277,11 +201,11 @@ static bool DiscoverCubemapSources(std::string_view passName, std::vector<Cubema
 
 				if (rDirectoryEntry.is_directory())
 				{
-					rSources.push_back({.path = rDirectoryEntry.path(), .iInputRoot = i, .bIsDirectory = true});
+					rSources.push_back({.path = rDirectoryEntry.path(), .bIsDirectory = true});
 				}
 				else if (rDirectoryEntry.path().extension() == ".ktx")
 				{
-					rSources.push_back({.path = rDirectoryEntry.path(), .iInputRoot = i, .bIsDirectory = false});
+					rSources.push_back({.path = rDirectoryEntry.path(), .bIsDirectory = false});
 				}
 			}
 		}
@@ -390,7 +314,8 @@ static bool RunIblCubemapPass(std::string_view passName, std::string_view operat
 	ExpectedIblOutputs expectedOutputs;
 	std::vector<diagnostic::ExportFailure> failures;
 	std::vector<CubemapSource> sources;
-	bool bCanReconcile = DiscoverCubemapSources(passName, sources, failures);
+	std::vector<std::filesystem::path> proofPaths;
+	bool bCanReconcile = DiscoverCubemapSources(passName, outputStem, sources, proofPaths, failures);
 
 	std::vector<PlannedCubemapSource> plannedSources;
 	plannedSources.reserve(static_cast<size_t>(std::ssize(sources)));
@@ -414,6 +339,7 @@ static bool RunIblCubemapPass(std::string_view passName, std::string_view operat
 		}
 	}
 
+	static std::atomic<uint64_t> suiIblStageSequence = 0;
 	for (PlannedCubemapSource& rPlanned : plannedSources)
 	{
 		if (outputKeyCounts.at(rPlanned.outputKey) > 1)
@@ -429,15 +355,25 @@ static bool RunIblCubemapPass(std::string_view passName, std::string_view operat
 				rPlanned.source.ppFaceNames = ResolveCubemapFaceNames(rPlanned.source.path);
 			}
 
-			std::string fingerprint = GetCubemapFingerprint(operation, rPlanned.source, bLinearizeSrgbFaces);
-			std::filesystem::path metadataPath = GetFingerprintMetadataPath(rPlanned.outputPath, rPlanned.source.iInputRoot);
-			if (IsOutputCurrent(rPlanned.source, rPlanned.outputPath, metadataPath, fingerprint))
+			nlohmann::json initialSourceProof = GetCubemapSourceProof(operation, rPlanned.source, bLinearizeSrgbFaces);
+			std::filesystem::path proofPath = GetIblProofPath(rPlanned.outputPath);
+			if (IsOutputCurrent(rPlanned.outputPath, proofPath, initialSourceProof))
 			{
 				continue;
 			}
-			BeginOutputUpdate(metadataPath);
+			if (gpFileManager->mbForbidExpensiveExport)
+			{
+				throw std::runtime_error("IBL cubemap convolution blocked by BT_DATAPACKER_FORBID_EXPENSIVE_EXPORT=1");
+			}
 
 			LOG(kDefault, kDebug, "Generating {} cubemap for \"{}\"", passName, rPlanned.source.path.filename());
+
+			InputFingerprintCache::ScopedInputPins inputPins;
+			if (rPlanned.source.bIsDirectory)
+			{
+				rPlanned.source.ppFaceNames = ResolveCubemapFaceNames(rPlanned.source.path);
+			}
+			nlohmann::json pinnedSourceProof = GetCubemapSourceProof(operation, rPlanned.source, bLinearizeSrgbFaces);
 
 			cmft::Image sourceImage;
 			cmft::Image destinationImage;
@@ -451,8 +387,50 @@ static bool RunIblCubemapPass(std::string_view passName, std::string_view operat
 			{
 				LinearizeSrgbRgba32f(sourceImage);
 			}
-			rFilterAndWrite(rPlanned.source, sourceImage, destinationImage, rPlanned.outputPath);
-			CompleteOutputUpdate(metadataPath, fingerprint);
+
+			uint64_t uiSequence = ++suiIblStageSequence;
+			std::filesystem::path stagePath = GetStagingDirectory() / std::format("IblStage.{}.{}.tmp", GetCurrentProcessId(), uiSequence);
+			common::ScopedLambda stageCleanup([&stagePath]()
+			{
+				std::error_code removeError;
+				std::filesystem::remove(stagePath, removeError);
+			});
+			rFilterAndWrite(rPlanned.source, sourceImage, destinationImage, stagePath);
+
+			if (rPlanned.source.bIsDirectory)
+			{
+				const char* const* ppPostFaceNames = ResolveCubemapFaceNames(rPlanned.source.path);
+				if (ppPostFaceNames != rPlanned.source.ppFaceNames)
+				{
+					throw std::runtime_error(std::format("Cubemap face set changed during {} export for \"{}\".", passName, rPlanned.source.path));
+				}
+			}
+			if (GetCubemapSourceProof(operation, rPlanned.source, bLinearizeSrgbFaces) != pinnedSourceProof)
+			{
+				throw std::runtime_error(std::format("Cubemap inputs changed during {} export for \"{}\".", passName, rPlanned.source.path));
+			}
+
+			// Keep sibling publish temp untagged so ExportTexture::Handles never claims an interrupted publish.
+			std::filesystem::path siblingTemp = rPlanned.outputPath.parent_path() / std::format(".IblPublish.{}.{}.tmp", GetCurrentProcessId(), uiSequence);
+			PublishFileResult publishResult = PublishFileIfChanged(stagePath, rPlanned.outputPath, siblingTemp, [&proofPath]()
+			{
+				// Record pending ownership before mutating the output so a mid-write kill remains sweepable by
+				// ReconcileIblOutputs while IsOutputCurrent rejects it as stale.
+				nlohmann::json pendingProof
+				{
+					{"pending", true},
+					{"version", kiCubemapIblFingerprintVersion},
+				};
+				ExportJob::WriteMarkerFile(proofPath, pendingProof.dump());
+			});
+
+			if (gpFileManager->mpInputFingerprintCache->Get(rPlanned.outputPath) != publishResult.hash)
+			{
+				throw std::runtime_error(std::format("Published {} cubemap \"{}\" changed immediately after publish.", passName, rPlanned.outputPath));
+			}
+
+			pinnedSourceProof["outputHash"] = std::move(publishResult.hash);
+			ExportJob::WriteMarkerFile(proofPath, pinnedSourceProof.dump());
 		}
 		catch (const std::exception& rException)
 		{
@@ -464,7 +442,7 @@ static bool RunIblCubemapPass(std::string_view passName, std::string_view operat
 	{
 		try
 		{
-			ReconcileIblOutputs(expectedOutputs, outputStem);
+			ReconcileIblOutputs(expectedOutputs, proofPaths);
 		}
 		catch (const std::exception& rException)
 		{

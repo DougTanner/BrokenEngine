@@ -259,6 +259,7 @@ static shaderc_include_result* ResolveShaderInclude(void* pUserData, const char*
 			return RecordFatalShaderIncludeError(*pContext, std::format("Shader #include \"{}\" is outside DataPacker input roots", PathToUtf8(canonicalPath)));
 		}
 
+		gpFileManager->mpInputFingerprintCache->RequirePinned(canonicalPath);
 		std::vector<std::byte> fileBytes = common::ReadEntireFile(canonicalPath);
 		std::unique_ptr<ShaderIncludeRecord> pRecord = std::make_unique<ShaderIncludeRecord>();
 		pRecord->sourceName = PathToUtf8(canonicalPath);

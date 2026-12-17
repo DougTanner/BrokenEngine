@@ -16,8 +16,10 @@
 *.otf       binary
 *.bin       binary
 *.docx      binary
-*.MODEL     binary export-output
-*.PreExport binary export-output
+*.MODEL         binary export-output
+*.PreExport     binary export-output
+*.BlenderExport binary export-output
+*.IblExport     binary export-output
 # Data-packer intermediate texture/model assets (uppercase, underscored).
 *.BC4_UNORM_BLOCK     binary export-output
 *.BC5_UNORM_BLOCK     binary export-output

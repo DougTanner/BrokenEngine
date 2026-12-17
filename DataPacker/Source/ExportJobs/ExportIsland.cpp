@@ -1062,11 +1062,12 @@ bool ExportIsland::CheckDirty(const std::filesystem::path& rPackFile)
 
 void ExportIsland::UpdateCacheMetadata()
 {
-	// RunExport calls this only after Export() and the chunk write both succeeded, so the marker can only
-	// ever record a complete encode. A run that reused the textures rewrites the same fingerprint.
+	// RunExport calls this only after Export() and the chunk write both succeeded while RunExport's pins remain held,
+	// so writing the pre-encode fingerprint binds the texture marker directly to the pinned inputs consumed by Export.
 	if (!IsPublishedIslandLeaf(mInputPath))
 	{
-		WriteMarkerFile(GetTextureMarkerPath(), GetTextureFingerprint());
+		ASSERT(!mExportedTextureFingerprint.empty());
+		WriteMarkerFile(GetTextureMarkerPath(), mExportedTextureFingerprint);
 	}
 }
 
@@ -1081,7 +1082,16 @@ void ExportIsland::CleanupOnFailure()
 
 void ExportIsland::Export()
 {
-	bool bTexturesFresh = AreTexturesFresh();
+	mExportedTextureFingerprint.clear();
+	bool bTexturesFresh = true;
+	if (!IsPublishedIslandLeaf(mInputPath))
+	{
+		// Pin all author texture inputs (including BakedDimensions.json) in RunExport's active ScopedInputPins
+		// before checking outputs or reading them inside ExportIslandData.
+		mExportedTextureFingerprint = GetTextureFingerprint();
+		std::optional<std::string> optionalMarkerFingerprint = ReadMarkerFile(GetTextureMarkerPath());
+		bTexturesFresh = AreTextureOutputsPresent() && optionalMarkerFingerprint.has_value() && optionalMarkerFingerprint.value() == mExportedTextureFingerprint;
+	}
 	if (bTexturesFresh)
 	{
 		LOG(kDefault, kDebug, "Reusing island textures for \"{}\": BC encode inputs and texture version unchanged", mInputPath);

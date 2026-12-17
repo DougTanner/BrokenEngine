@@ -19,10 +19,9 @@ std::string FinishFingerprint(common::Sha256Hasher& rHasher)
 	return result;
 }
 
-static std::string HashFileContents(const std::filesystem::path& rPath, InputFingerprintMode eMode)
+static std::string HashHandleContents(HANDLE handleFile, const std::filesystem::path& rPath, InputFingerprintMode eMode, uintmax_t uiExpectedSize)
 {
 	common::Sha256Hasher hasher;
-	std::fstream stream(rPath, std::ios::in | std::ios::binary);
 	std::vector<std::byte> buffer(64 * 1'024);
 	std::vector<std::byte> normalizedBuffer;
 	if (eMode == InputFingerprintMode::kTextCrLf)
@@ -30,10 +29,21 @@ static std::string HashFileContents(const std::filesystem::path& rPath, InputFin
 		normalizedBuffer.resize(static_cast<size_t>(std::ssize(buffer) * 2 + 2));
 	}
 	bool bPendingCarriageReturn = false;
-	while (stream)
+	uintmax_t uiTotalBytesRead = 0;
+	while (true)
 	{
-		stream.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(std::ssize(buffer)));
-		int64_t iByteCount = stream.gcount();
+		DWORD uiBytesRead = 0;
+		if (ReadFile(handleFile, buffer.data(), static_cast<DWORD>(std::ssize(buffer)), &uiBytesRead, nullptr) == FALSE)
+		{
+			int64_t iError = GetLastError();
+			throw std::runtime_error(std::format("Failed to fingerprint \"{}\": {}", rPath, common::Utf8ToWide(std::system_category().message(static_cast<int>(iError)))));
+		}
+		if (uiBytesRead == 0)
+		{
+			break;
+		}
+		int64_t iByteCount = static_cast<int64_t>(uiBytesRead);
+		uiTotalBytesRead += uiBytesRead;
 		if (eMode == InputFingerprintMode::kRaw)
 		{
 			hasher.Update(std::span(buffer).first(static_cast<size_t>(iByteCount)));
@@ -70,9 +80,9 @@ static std::string HashFileContents(const std::filesystem::path& rPath, InputFin
 		}
 		hasher.Update(std::span(normalizedBuffer).first(static_cast<size_t>(iNormalizedByteCount)));
 	}
-	if (!stream.eof())
+	if (uiTotalBytesRead != uiExpectedSize)
 	{
-		throw std::runtime_error(std::format("Failed to fingerprint \"{}\"", rPath));
+		throw std::runtime_error(std::format("Failed to fingerprint \"{}\": read {} bytes, expected {}", rPath, uiTotalBytesRead, uiExpectedSize));
 	}
 	if (bPendingCarriageReturn)
 	{
@@ -98,6 +108,32 @@ static bool IsSha256(std::string_view fingerprint)
 	});
 }
 
+
+InputFingerprintCache::ScopedInputPins::ScopedInputPins()
+{
+	ASSERT(spActiveInputPins == nullptr);
+	spActiveInputPins = this;
+}
+
+InputFingerprintCache::ScopedInputPins::~ScopedInputPins()
+{
+	spActiveInputPins = nullptr;
+}
+
+void InputFingerprintCache::ScopedInputPins::ReleaseAll()
+{
+	mPinnedHandles.clear();
+}
+
+void InputFingerprintCache::ScopedInputPins::Retain(const FileIdentity& rIdentity, common::ScopedHandle&& rHandle)
+{
+	mPinnedHandles.try_emplace(rIdentity, std::move(rHandle));
+}
+
+bool InputFingerprintCache::ScopedInputPins::Contains(const FileIdentity& rIdentity) const
+{
+	return mPinnedHandles.contains(rIdentity);
+}
 
 InputFingerprintCache::InputFingerprintCache(const std::filesystem::path& rCacheFile)
 : mCacheFile(rCacheFile)
@@ -214,7 +250,17 @@ void InputFingerprintCache::Save()
 std::string InputFingerprintCache::Get(const std::filesystem::path& rPath, InputFingerprintMode eMode)
 {
 	std::scoped_lock lock(mMutex);
-	return GetUnlocked(rPath, eMode);
+	return GetUnlocked(rPath, eMode, {GetFlags::kPin, GetFlags::kUpdateCache});
+}
+
+std::string InputFingerprintCache::GetUnpinned(const std::filesystem::path& rPath, InputFingerprintMode eMode, bool bUpdateCache)
+{
+	if (!bUpdateCache)
+	{
+		return GetUnlocked(rPath, eMode, {});
+	}
+	std::scoped_lock lock(mMutex);
+	return GetUnlocked(rPath, eMode, GetFlags::kUpdateCache);
 }
 
 std::string InputFingerprintCache::GetPersistent(const std::filesystem::path& rPath)
@@ -223,28 +269,87 @@ std::string InputFingerprintCache::GetPersistent(const std::filesystem::path& rP
 	return GetPersistentFile(rPath);
 }
 
-std::string InputFingerprintCache::GetUnlocked(const std::filesystem::path& rPath, InputFingerprintMode eMode)
+void InputFingerprintCache::Pin(const std::filesystem::path& rPath)
+{
+	if (spActiveInputPins == nullptr)
+	{
+		return;
+	}
+	OpenedFile opened = OpenAndSnapshot(rPath);
+	spActiveInputPins->Retain(FileIdentity {.uiVolumeSerialNumber = opened.snapshot.uiVolumeSerialNumber, .uiFileId = opened.snapshot.uiFileId}, std::move(opened.pHandle));
+}
+
+bool InputFingerprintCache::IsPinned(const std::filesystem::path& rPath) const
+{
+	if (spActiveInputPins == nullptr)
+	{
+		return false;
+	}
+	HANDLE handleFile = CreateFileW(rPath.native().c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (handleFile == INVALID_HANDLE_VALUE)
+	{
+		return false;
+	}
+	common::ScopedHandle pFileHandle(handleFile);
+	BY_HANDLE_FILE_INFORMATION fileInfo {};
+	if (GetFileInformationByHandle(pFileHandle.get(), &fileInfo) == FALSE)
+	{
+		return false;
+	}
+	FileIdentity identity
+	{
+		.uiVolumeSerialNumber = fileInfo.dwVolumeSerialNumber,
+		.uiFileId = (static_cast<uint64_t>(fileInfo.nFileIndexHigh) << 32) | fileInfo.nFileIndexLow,
+	};
+	return spActiveInputPins->Contains(identity);
+}
+
+void InputFingerprintCache::RequirePinned(const std::filesystem::path& rPath) const
+{
+	if (!IsPinned(rPath))
+	{
+		throw std::runtime_error(std::format("Input \"{}\" is not pinned in the active export scope", rPath));
+	}
+}
+
+std::string InputFingerprintCache::GetUnlocked(const std::filesystem::path& rPath, InputFingerprintMode eMode, common::Flags<GetFlags> flags)
 {
 	if (std::filesystem::is_directory(rPath))
 	{
-		return GetDirectory(rPath);
+		return GetDirectory(rPath, flags);
 	}
-	return GetFile(rPath, eMode);
+	return GetFile(rPath, eMode, flags);
 }
 
-std::string InputFingerprintCache::GetFile(const std::filesystem::path& rPath, InputFingerprintMode eMode)
+std::string InputFingerprintCache::GetFile(const std::filesystem::path& rPath, InputFingerprintMode eMode, common::Flags<GetFlags> flags)
 {
-	std::string key = PathKey(rPath, eMode);
-	FileSnapshot snapshot = Snapshot(rPath);
-	auto it = mCachedFingerprints.find(key);
-	if (it != mCachedFingerprints.end() && it->second.snapshot == snapshot)
+	OpenedFile opened = OpenAndSnapshot(rPath);
+	FileIdentity identity {.uiVolumeSerialNumber = opened.snapshot.uiVolumeSerialNumber, .uiFileId = opened.snapshot.uiFileId};
+	std::string key;
+	if (flags & GetFlags::kUpdateCache)
 	{
-		return it->second.fingerprint;
+		key = PathKey(rPath, eMode);
+		auto it = mCachedFingerprints.find(key);
+		if (it != mCachedFingerprints.end() && it->second.snapshot == opened.snapshot)
+		{
+			if ((flags & GetFlags::kPin) && spActiveInputPins != nullptr)
+			{
+				spActiveInputPins->Retain(identity, std::move(opened.pHandle));
+			}
+			return it->second.fingerprint;
+		}
 	}
 
-	std::string fingerprint = HashFileContents(rPath, eMode);
-	mCachedFingerprints.insert_or_assign(std::move(key), CachedFingerprint {.snapshot = snapshot, .fingerprint = fingerprint});
-	mbDirty = true;
+	std::string fingerprint = HashHandleContents(opened.pHandle.get(), rPath, eMode, opened.snapshot.uiSize);
+	if (flags & GetFlags::kUpdateCache)
+	{
+		mCachedFingerprints.insert_or_assign(std::move(key), CachedFingerprint {.snapshot = opened.snapshot, .fingerprint = fingerprint});
+		mbDirty = true;
+	}
+	if ((flags & GetFlags::kPin) && spActiveInputPins != nullptr)
+	{
+		spActiveInputPins->Retain(identity, std::move(opened.pHandle));
+	}
 	return fingerprint;
 }
 
@@ -253,10 +358,15 @@ std::string InputFingerprintCache::GetPersistentFile(const std::filesystem::path
 	std::filesystem::path metadataPath = rPath;
 	metadataPath += ".fingerprint.meta";
 	std::string key = PathKey(rPath, InputFingerprintMode::kRaw);
-	FileSnapshot snapshot = Snapshot(rPath);
+	OpenedFile opened = OpenAndSnapshot(rPath);
+	FileIdentity identity {.uiVolumeSerialNumber = opened.snapshot.uiVolumeSerialNumber, .uiFileId = opened.snapshot.uiFileId};
 	auto it = mCachedFingerprints.find(key);
-	if (it != mCachedFingerprints.end() && it->second.snapshot == snapshot)
+	if (it != mCachedFingerprints.end() && it->second.snapshot == opened.snapshot)
 	{
+		if (spActiveInputPins != nullptr)
+		{
+			spActiveInputPins->Retain(identity, std::move(opened.pHandle));
+		}
 		return it->second.fingerprint;
 	}
 
@@ -286,10 +396,14 @@ std::string InputFingerprintCache::GetPersistentFile(const std::filesystem::path
 		};
 		std::string fingerprint = metadata.at("fingerprint").get<std::string>();
 		if (metadata.at("magic") == kpcPersistentFingerprintMagic && metadata.at("version") == kiPersistentFingerprintVersion
-		 && IsSha256(fingerprint) && recordedSnapshot == snapshot)
+		 && IsSha256(fingerprint) && recordedSnapshot == opened.snapshot)
 		{
-			mCachedFingerprints.insert_or_assign(key, CachedFingerprint {.snapshot = snapshot, .fingerprint = fingerprint});
+			mCachedFingerprints.insert_or_assign(key, CachedFingerprint {.snapshot = opened.snapshot, .fingerprint = fingerprint});
 			mbDirty = true;
+			if (spActiveInputPins != nullptr)
+			{
+				spActiveInputPins->Retain(identity, std::move(opened.pHandle));
+			}
 			return fingerprint;
 		}
 	}
@@ -298,26 +412,30 @@ std::string InputFingerprintCache::GetPersistentFile(const std::filesystem::path
 		// Missing and malformed metadata both fall through to content hashing.
 	}
 
-	std::string fingerprint = HashFileContents(rPath, InputFingerprintMode::kRaw);
+	std::string fingerprint = HashHandleContents(opened.pHandle.get(), rPath, InputFingerprintMode::kRaw, opened.snapshot.uiSize);
 	nlohmann::json metadata
 	{
 		{"magic", kpcPersistentFingerprintMagic},
 		{"version", kiPersistentFingerprintVersion},
-		{"size", snapshot.uiSize},
-		{"lastWriteTime", snapshot.iLastWriteTime},
-		{"creationTime", snapshot.iCreationTime},
-		{"changeTime", snapshot.iChangeTime},
-		{"fileId", snapshot.uiFileId},
-		{"volumeSerialNumber", snapshot.uiVolumeSerialNumber},
+		{"size", opened.snapshot.uiSize},
+		{"lastWriteTime", opened.snapshot.iLastWriteTime},
+		{"creationTime", opened.snapshot.iCreationTime},
+		{"changeTime", opened.snapshot.iChangeTime},
+		{"fileId", opened.snapshot.uiFileId},
+		{"volumeSerialNumber", opened.snapshot.uiVolumeSerialNumber},
 		{"fingerprint", fingerprint},
 	};
 	WriteEntireFile(metadataPath, metadata.dump());
-	mCachedFingerprints.insert_or_assign(std::move(key), CachedFingerprint {.snapshot = snapshot, .fingerprint = fingerprint});
+	mCachedFingerprints.insert_or_assign(std::move(key), CachedFingerprint {.snapshot = opened.snapshot, .fingerprint = fingerprint});
 	mbDirty = true;
+	if (spActiveInputPins != nullptr)
+	{
+		spActiveInputPins->Retain(identity, std::move(opened.pHandle));
+	}
 	return fingerprint;
 }
 
-std::string InputFingerprintCache::GetDirectory(const std::filesystem::path& rPath)
+std::string InputFingerprintCache::GetDirectory(const std::filesystem::path& rPath, common::Flags<GetFlags> flags)
 {
 	std::vector<std::filesystem::path> files;
 	for (const std::filesystem::directory_entry& rEntry : std::filesystem::recursive_directory_iterator(rPath))
@@ -339,16 +457,18 @@ std::string InputFingerprintCache::GetDirectory(const std::filesystem::path& rPa
 		std::string relativePath = std::filesystem::relative(rFile, rPath).generic_string();
 		hasher.Update(std::as_writable_bytes(std::span(relativePath)));
 		hasher.Update(separator);
-		std::string fingerprint = GetFile(rFile);
+		std::string fingerprint = GetFile(rFile, InputFingerprintMode::kRaw, flags);
 		hasher.Update(std::as_writable_bytes(std::span(fingerprint)));
 		hasher.Update(separator);
 	}
 	return FinishFingerprint(hasher);
 }
 
-InputFingerprintCache::FileSnapshot InputFingerprintCache::Snapshot(const std::filesystem::path& rPath)
+InputFingerprintCache::OpenedFile InputFingerprintCache::OpenAndSnapshot(const std::filesystem::path& rPath)
 {
-	HANDLE handleFile = CreateFileW(rPath.native().c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+	// Omitting FILE_SHARE_WRITE and FILE_SHARE_DELETE prevents concurrent in-place edits, deletes, and
+	// atomic rename-over-path replacements while the handle is open or pinned.
+	HANDLE handleFile = CreateFileW(rPath.native().c_str(), FILE_READ_DATA | FILE_READ_ATTRIBUTES, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
 	if (handleFile == INVALID_HANDLE_VALUE)
 	{
 		int64_t iError = GetLastError();
@@ -363,14 +483,18 @@ InputFingerprintCache::FileSnapshot InputFingerprintCache::Snapshot(const std::f
 		int64_t iError = GetLastError();
 		throw std::runtime_error(std::format("Failed to inspect \"{}\" for fingerprinting: {}", rPath, common::Utf8ToWide(std::system_category().message(static_cast<int>(iError)))));
 	}
-	return
+	return OpenedFile
 	{
-		.uiSize = (static_cast<uintmax_t>(fileInfo.nFileSizeHigh) << 32) | fileInfo.nFileSizeLow,
-		.iLastWriteTime = basicInfo.LastWriteTime.QuadPart,
-		.iCreationTime = basicInfo.CreationTime.QuadPart,
-		.iChangeTime = basicInfo.ChangeTime.QuadPart,
-		.uiFileId = (static_cast<uint64_t>(fileInfo.nFileIndexHigh) << 32) | fileInfo.nFileIndexLow,
-		.uiVolumeSerialNumber = fileInfo.dwVolumeSerialNumber,
+		.pHandle = std::move(pFileHandle),
+		.snapshot = FileSnapshot
+		{
+			.uiSize = (static_cast<uintmax_t>(fileInfo.nFileSizeHigh) << 32) | fileInfo.nFileSizeLow,
+			.iLastWriteTime = basicInfo.LastWriteTime.QuadPart,
+			.iCreationTime = basicInfo.CreationTime.QuadPart,
+			.iChangeTime = basicInfo.ChangeTime.QuadPart,
+			.uiFileId = (static_cast<uint64_t>(fileInfo.nFileIndexHigh) << 32) | fileInfo.nFileIndexLow,
+			.uiVolumeSerialNumber = fileInfo.dwVolumeSerialNumber,
+		},
 	};
 }
 

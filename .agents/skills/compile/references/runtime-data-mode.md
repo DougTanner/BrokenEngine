@@ -221,13 +221,12 @@ if the identity matches the token or prior one, inputs match recorded `HEAD`
 any post-export failure or error, it warns, leaves the stamp unwritten (builds
 use Local until a clean refresh), and best-effort clears
 `InputFingerprints.cache` and all non-`Gaea` `.chunk`/`.meta` entries under
-`BrokenEngineDataPacker` (timeout or delete errors warn); after a cold-cache
-rewrite or failed refresh clears non-`Gaea` entries (and rewritten inputs are
-committed), one non-bootstrap DataPacker warm-up is needed before warm bootstrap
-refreshes stamp again. The watcher catches completed mutations (handle-close
-writes, creates, deletes, renames), not deferred `WriteFile`/`DeleteFileW`
-notifies on handles held open across refresh; un-reverted open-handle edits stay
-caught by post-export Git diff.
+`BrokenEngineDataPacker` (timeout or delete errors warn); clean tracked proofs
+let the next refresh converge with zero watched `Data/` writes and no manual
+warm-up. The watcher catches completed mutations (handle-close writes, creates,
+deletes, renames), not deferred `WriteFile`/`DeleteFileW` notifies on handles
+held open across refresh; un-reverted open-handle edits stay caught by
+post-export Git diff.
 
 Ordinary Shared work otherwise remains unchanged: primary Data, no
 `RunDataPacker`, and no materialization or export.

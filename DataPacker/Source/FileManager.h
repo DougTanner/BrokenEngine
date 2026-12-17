@@ -71,7 +71,17 @@ private:
 
 };
 
+struct PublishFileResult
+{
+	bool bChanged = false;
+	std::string hash;
+};
+
 void WriteEntireFile(const std::filesystem::path& rPath, std::string_view contents);
+bool HasExactFilename(const std::filesystem::path& rPath);
+void SortAndDeduplicateDependencies(std::vector<nlohmann::json>& rDependencies);
+std::filesystem::path GetStagingDirectory();
+PublishFileResult PublishFileIfChanged(const std::filesystem::path& rStagedSource, const std::filesystem::path& rDestination, const std::filesystem::path& rSiblingTempPath, const std::function<void()>& rBeforeMutate);
 std::string PathToUtf8(const std::filesystem::path& rPath);
 std::filesystem::path PathFromUtf8(std::string_view utf8Value);
 

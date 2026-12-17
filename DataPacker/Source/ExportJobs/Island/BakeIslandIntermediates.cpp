@@ -311,6 +311,7 @@ BakedDimensions ReadBakedDimensions(const std::filesystem::path& rLeafFolder)
 
 std::string GetBakedDimensionsFingerprint(const std::filesystem::path& rLeafFolder)
 {
+	gpFileManager->mpInputFingerprintCache->Pin(rLeafFolder / kpcBakedDimensionsFile);
 	BakedDimensions dimensions = ReadBakedDimensions(rLeafFolder);
 	nlohmann::json dimensionsJson;
 	dimensionsJson["widthMeters"] = dimensions.fWidthMeters;

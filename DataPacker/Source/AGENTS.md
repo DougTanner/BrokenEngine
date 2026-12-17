@@ -115,12 +115,17 @@ combine sorted relative child paths. Gaea `BakeFingerprint` hashes `Island.json`
 and its resolved `.terrain` in a line-ending-stable text mode that normalizes
 CRLF, lone LF, and lone CR to CRLF while preserving every other byte, including
 a BOM and final-newline presence. The fingerprint-cache identity includes the
-hash mode, so stable-text and raw hashes never alias. A persistent
-snapshot-validated fingerprint cache keeps warm runs sub-second by rehashing
-only changed files; large shared-cache files additionally use adjacent
-fingerprint metadata so unchanged snapshots avoid rehashing. Its entries are
-written sorted by path, so rewriting unchanged content produces byte-identical
-output.
+hash mode, so stable-text and raw hashes never alias. During a dirty export, a
+single non-nested thread-local `InputFingerprintCache::ScopedInputPins` pins
+each fingerprinted input so concurrent mutations cannot alter it before
+consumption (it and `InputFingerprint.cpp` own the handle-sharing and hashing
+mechanics), and failed reads never populate the cache or `.fingerprint.meta`;
+`IsPinned` and `RequirePinned` enforce active pins at read sites, while
+`GetUnpinned` hashes without pinning. A persistent snapshot-validated
+fingerprint cache keeps warm runs sub-second by rehashing only changed files;
+large shared-cache files additionally use adjacent fingerprint metadata so
+unchanged snapshots avoid rehashing. Its entries are written sorted by path, so
+rewriting unchanged content produces byte-identical output.
 
 When a DataPacker change alters only fingerprint or cache-metadata formats, not
 exported bytes, do not verify by letting the format mismatch trigger a full
@@ -170,23 +175,28 @@ restriction does not apply here. `Pch.h` log categories default to `kVerbose`.
   are explicitly queued through the same destination validation and copy path.
 - Atomic output: Jobs write temporary files and rename only on complete success,
   discarding a failed temporary output without replacing the prior one;
-  generated headers update only when content differs. A dirty export stages its
-  manifest, pack, and header beside their finals in the output tree, so each
-  publish rename stays on one volume, and every dirty type stages first and
-  publishes only after the last export. Every existing pack this run replaces
-  is locked, unless it fails to open for another cause, before any rename; when
-  any is held by a process that does not share delete (lazy-pack holders share
-  it, per [File](../../Engine/Source/File/AGENTS.md) `## Packed Assets`), one
-  retry-or-cancel prompt names every locked pack, and Cancel there fails the
-  run with nothing replaced. Each type then publishes its manifest, deletes a
+  generated headers update only when content differs. Scene, Blender, and IBL
+  intermediate publication stages candidate outputs outside `Data/` under
+  `GetStagingDirectory` and publishes atomically through `PublishFileIfChanged`,
+  which leaves `Data/` untouched and skips the caller's invalidation hook when
+  the destination already has matching bytes and exact filename spelling
+  (`HasExactFilename`). A dirty export stages its manifest, pack, and header
+  beside their finals in the output tree, so each publish rename stays on one
+  volume, and every dirty type stages first and publishes only after the last
+  export. Every existing pack this run replaces is locked, unless it fails to
+  open for another cause, before any rename; when any is held by a process that
+  does not share delete (lazy-pack holders share it, per
+  [File](../../Engine/Source/File/AGENTS.md) `## Packed Assets`), one
+  retry-or-cancel prompt names every locked pack, and Cancel there fails the run
+  with nothing replaced. Each type then publishes its manifest, deletes a
   changed header's old file, swaps its pack, and only then renames the changed
   header in; the pack swap is one POSIX replace-if-exists rename that leaves
   holders reading the old file. A sharing or lock violation at the manifest
   rename, or any pack rename failure, prompts to retry or cancel rather than
-  failing unannounced. Cancelling discards that type's temporary manifest,
-  pack, and header and fails the type; an already-published manifest then
-  stays beside an unreplaced or missing pack, and a changed header stays
-  missing, until the next run re-dirties the type and republishes it.
+  failing unannounced. Cancelling discards that type's temporary manifest, pack,
+  and header and fails the type; an already-published manifest then stays beside
+  an unreplaced or missing pack, and a changed header stays missing, until the
+  next run re-dirties the type and republishes it.
 - Reproducibility: Chunk ordering and direct base BC encoding are
   machine-independent, but OpenCL IBL convolution and GPU-accelerated Gaea bytes
   assume one authoritative bake host; island chunk heights, which `BeachPass`

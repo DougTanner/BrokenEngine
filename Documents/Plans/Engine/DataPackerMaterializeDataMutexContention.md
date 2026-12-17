@@ -198,5 +198,4 @@ materialization concurrency only; no determinism/CRC, serialization, `.pack`,
   where `--materialize-data` waited 10 minutes 41 seconds on
   `"BrokenEngineDataPacker"` behind another worktree's unrelated Local
   `DataPacker.exe` export.
-- Independent of `Documents/Plans/Engine/DataPackerColdCacheConvergenceAndProvenance.md`
-  and the companion IBL and worktree-cleanliness Plans.
+- Independent of the companion IBL and worktree-cleanliness Plans.

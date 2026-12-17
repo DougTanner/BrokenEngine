@@ -328,8 +328,6 @@ try {
 		$canonicalCache = Get-AgentCanonicalPath $CacheDirectory
 		$gaeaDirectory = Get-AgentCanonicalPath (Join-Path $canonicalCache 'Gaea')
 		$gaeaPrefix = "$gaeaDirectory\"
-		$cubemapIblDirectory = Get-AgentCanonicalPath (Join-Path $canonicalCache 'CubemapIbl')
-		$cubemapIblPrefix = "$cubemapIblDirectory\"
 
 		# Strict lock order: caller already holds AgentToolsBootstrap before acquiring DataPacker's
 		# per-Windows-session BrokenEngineDataPacker mutex.
@@ -360,8 +358,6 @@ try {
 			$stack.Push($canonicalCache)
 			while ($stack.Count -gt 0) {
 				$dir = $stack.Pop()
-				$inCubemapIbl = $dir.Equals($cubemapIblDirectory, [StringComparison]::OrdinalIgnoreCase) -or
-					$dir.StartsWith($cubemapIblPrefix, [StringComparison]::OrdinalIgnoreCase)
 				try {
 					foreach ($file in [IO.Directory]::EnumerateFiles($dir)) {
 						if ($file.EndsWith('.chunk', [StringComparison]::OrdinalIgnoreCase)) {
@@ -374,25 +370,6 @@ try {
 						elseif ($file.EndsWith('.meta', [StringComparison]::OrdinalIgnoreCase)) {
 							try {
 								if (([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
-								if ($inCubemapIbl) {
-									# Convert IBL sidecars to .meta.dirty before removing .meta (matching
-									# ExportCubemapIbl::BeginOutputUpdate) so ReconcileIblOutputs retains
-									# orphan-removal ownership while IsOutputCurrent forces regeneration.
-									$dirtyMarker = "$file.dirty"
-									if ([IO.Directory]::Exists($dirtyMarker)) {
-										Write-Warning "Could not mark DataPacker IBL metadata '$file' dirty because '$dirtyMarker' is a directory."
-										continue
-									}
-									if ([IO.File]::Exists($dirtyMarker)) {
-										if (([IO.File]::GetAttributes($dirtyMarker) -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-											Write-Warning "Could not mark DataPacker IBL metadata '$file' dirty because '$dirtyMarker' is a reparse point."
-											continue
-										}
-									}
-									else {
-										[IO.File]::Open($dirtyMarker, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None).Dispose()
-									}
-								}
 								[IO.File]::Delete($file)
 							}
 							catch { Write-Warning "Could not invalidate DataPacker cache metadata '$file': $($_.Exception.Message)" }
@@ -457,13 +434,12 @@ try {
 			if ($dataInputChanges.Count -ne 0) {
 				Clear-BootstrapDataPackerCache -GameProject $GameProject -WaitSeconds $WaitSeconds -CacheDirectory $CacheDirectory
 				Write-Warning ("Primary data inputs differ from commit $StampCommit after the data refresh, so the Shared data stamp was not written and worktree game builds resolve Local until a clean refresh: $($dataInputChanges -join '; '). " +
-					'When the export itself rewrote tracked data inputs (island BC textures, scene .PreExport markers), commit them in the primary and warm the DataPacker cache with a non-bootstrap build before retrying the refresh.')
+					'When the export itself rewrote tracked data inputs (island BC textures or tracked proof markers), commit them in the primary before retrying the refresh.')
 				return $false
 			}
 			if ($watchedInputChanges.Count -gt 0) {
 				Clear-BootstrapDataPackerCache -GameProject $GameProject -WaitSeconds $WaitSeconds -CacheDirectory $CacheDirectory
-				Write-Warning ("Primary data inputs were modified during the $GameProject data refresh (even if reverted to identical bytes), so the Shared data stamp was not written and worktree game builds resolve Local until a clean refresh: $($watchedInputChanges -join '; '). " +
-					'Because failed refreshes clear non-Gaea DataPacker cache entries, run a non-bootstrap DataPacker build to warm the cache before retrying the refresh.')
+				Write-Warning "Primary data inputs were modified during the $GameProject data refresh (even if reverted to identical bytes), so the Shared data stamp was not written and worktree game builds resolve Local until a clean refresh: $($watchedInputChanges -join '; ')."
 				return $false
 			}
 			[IO.File]::WriteAllText($DataStampPath, "$StampCommit`n$publishedIdentity`n")

@@ -315,6 +315,82 @@ void WriteEntireFile(const std::filesystem::path& rPath, std::string_view conten
 	VERIFY_SUCCESS(stream.good());
 }
 
+bool HasExactFilename(const std::filesystem::path& rPath)
+{
+	using ScopedFindHandle = std::unique_ptr<void, decltype([](HANDLE handle) noexcept
+	{
+		FindClose(handle);
+	})>;
+	WIN32_FIND_DATAW findData {};
+	HANDLE handleFind = FindFirstFileW(rPath.native().c_str(), &findData);
+	if (handleFind == INVALID_HANDLE_VALUE)
+	{
+		return false;
+	}
+	ScopedFindHandle pFindHandle(handleFind);
+	return rPath.filename().native() == findData.cFileName;
+}
+
+void SortAndDeduplicateDependencies(std::vector<nlohmann::json>& rDependencies)
+{
+	std::ranges::sort(rDependencies, [](const nlohmann::json& rLeft, const nlohmann::json& rRight)
+	{
+		int64_t iLeftRoot = rLeft.at("root").get<int64_t>();
+		int64_t iRightRoot = rRight.at("root").get<int64_t>();
+		if (iLeftRoot != iRightRoot)
+		{
+			return iLeftRoot < iRightRoot;
+		}
+		return rLeft.at("path").get_ref<const std::string&>() < rRight.at("path").get_ref<const std::string&>();
+	});
+	std::ranges::subrange<std::vector<nlohmann::json>::iterator> duplicateRange = std::ranges::unique(rDependencies);
+	rDependencies.erase(duplicateRange.begin(), duplicateRange.end());
+}
+
+std::filesystem::path GetStagingDirectory()
+{
+	std::filesystem::path stagingDirectory = gpFileManager->mCacheDirectory / "Staging";
+	std::filesystem::create_directories(stagingDirectory);
+	return stagingDirectory;
+}
+
+PublishFileResult PublishFileIfChanged(const std::filesystem::path& rStagedSource, const std::filesystem::path& rDestination, const std::filesystem::path& rSiblingTempPath, const std::function<void()>& rBeforeMutate)
+{
+	try
+	{
+		std::string stagedHash = gpFileManager->mpInputFingerprintCache->GetUnpinned(rStagedSource, InputFingerprintMode::kRaw, false);
+		if (std::filesystem::exists(rDestination) && HasExactFilename(rDestination))
+		{
+			std::string destinationHash = gpFileManager->mpInputFingerprintCache->GetUnpinned(rDestination);
+			if (destinationHash == stagedHash)
+			{
+				std::error_code removeError;
+				std::filesystem::remove(rStagedSource, removeError);
+				return PublishFileResult {.bChanged = false, .hash = std::move(stagedHash)};
+			}
+		}
+
+		rBeforeMutate();
+
+		std::filesystem::copy_file(rStagedSource, rSiblingTempPath, std::filesystem::copy_options::overwrite_existing);
+		if (MoveFileExW(rSiblingTempPath.native().c_str(), rDestination.native().c_str(), MOVEFILE_REPLACE_EXISTING) == FALSE)
+		{
+			throw std::runtime_error(std::format("Unable to publish \"{}\" from \"{}\": {}", rDestination, rSiblingTempPath, common::Utf8ToWide(common::LastErrorString())));
+		}
+
+		std::error_code removeError;
+		std::filesystem::remove(rStagedSource, removeError);
+		return PublishFileResult {.bChanged = true, .hash = std::move(stagedHash)};
+	}
+	catch (...)
+	{
+		std::error_code removeError;
+		std::filesystem::remove(rStagedSource, removeError);
+		std::filesystem::remove(rSiblingTempPath, removeError);
+		throw;
+	}
+}
+
 
 FileManager::FileManager(std::span<char*> argvSpan, EnsureLocalResult& reInitializationResult, InitializationMode eMode)
 : common::Singleton<FileManager>(gpFileManager, this)

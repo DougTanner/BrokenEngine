@@ -96,32 +96,60 @@ static std::filesystem::path BlenderScript()
 	return gpFileManager->mpInputDirectories[0].parent_path().parent_path() / "DataPacker" / "Scripts" / "ExportBlenderScene.py";
 }
 
-static nlohmann::json BlenderRecipe(const std::filesystem::path& rSource, const std::filesystem::path& rExecutable)
+struct InputRootPath
 {
+	int64_t iRoot = -1;
+	std::string path;
+};
+
+static std::optional<InputRootPath> FindInputRootPath(const std::filesystem::path& rCanonicalPath)
+{
+	for (int64_t i = 0; i < std::ssize(gpFileManager->mpInputDirectories); ++i)
+	{
+		std::filesystem::path relative = rCanonicalPath.lexically_relative(gpFileManager->mpInputDirectories[i]);
+		if (!relative.empty() && *relative.begin() != "..")
+		{
+			return InputRootPath {.iRoot = i, .path = PathToUtf8(relative)};
+		}
+	}
+	return std::nullopt;
+}
+
+static InputRootPath PortableSourceLocation(const std::filesystem::path& rSource)
+{
+	std::optional<InputRootPath> optionalLocation = FindInputRootPath(std::filesystem::canonical(rSource));
+	if (!optionalLocation.has_value())
+	{
+		throw std::runtime_error(std::format("Blender source \"{}\" is outside input roots", rSource));
+	}
+	return std::move(*optionalLocation);
+}
+
+static nlohmann::json BlenderRecipe(const std::filesystem::path& rSource)
+{
+	InputRootPath sourceLocation = PortableSourceLocation(rSource);
 	return nlohmann::json
 	{
 		{"version", kiBlenderExportVersion},
 		{"blenderVersion", "5.2"},
-		{"tool", PathToUtf8(rExecutable)},
-		{"toolHash", gpFileManager->mpInputFingerprintCache->Get(rExecutable)},
 		{"scriptHash", gpFileManager->mpInputFingerprintCache->Get(BlenderScript())},
+		{"sourceRoot", sourceLocation.iRoot},
+		{"sourcePath", std::move(sourceLocation.path)},
 		{"sourceHash", gpFileManager->mpInputFingerprintCache->Get(rSource)},
 	};
 }
 
-static nlohmann::json BlenderDependency(const std::filesystem::path& rSource, const std::filesystem::path& rDependency)
+static nlohmann::json BlenderDependency(const std::filesystem::path& rSource, const std::filesystem::path& rDependency, bool bPin)
 {
 	std::filesystem::path dependency = std::filesystem::canonical(rDependency);
-	for (int64_t i = 0; i < std::ssize(gpFileManager->mpInputDirectories); ++i)
+	std::string hash = bPin ? gpFileManager->mpInputFingerprintCache->Get(dependency) : gpFileManager->mpInputFingerprintCache->GetUnpinned(dependency);
+	std::optional<InputRootPath> optionalLocation = FindInputRootPath(dependency);
+	if (optionalLocation.has_value())
 	{
-		std::filesystem::path relative = dependency.lexically_relative(gpFileManager->mpInputDirectories[i]);
-		if (!relative.empty() && *relative.begin() != "..")
-		{
-			return nlohmann::json {{"root", i}, {"path", PathToUtf8(relative)}, {"hash", gpFileManager->mpInputFingerprintCache->Get(dependency)}};
-		}
+		return nlohmann::json {{"root", optionalLocation->iRoot}, {"path", std::move(optionalLocation->path)}, {"hash", std::move(hash)}};
 	}
 	std::filesystem::path relative = dependency.lexically_relative(std::filesystem::canonical(rSource).parent_path());
-	return nlohmann::json {{"root", -1}, {"path", PathToUtf8(relative.empty() ? dependency : relative)}, {"hash", gpFileManager->mpInputFingerprintCache->Get(dependency)}};
+	return nlohmann::json {{"root", -1}, {"path", PathToUtf8(relative.empty() ? dependency : relative)}, {"hash", std::move(hash)}};
 }
 
 // Mirrors ExportBlenderScene.py's source and sibling textures roots.
@@ -146,6 +174,114 @@ static std::vector<std::filesystem::path> FindBlenderCandidateImages(const std::
 		}
 	}
 	return images;
+}
+
+static bool IsAsciiWhitespace(char cCharacter)
+{
+	return cCharacter == ' ' || cCharacter == '\t' || cCharacter == '\n' || cCharacter == '\r' || cCharacter == '\v' || cCharacter == '\f';
+}
+
+// Mirrors ExportBlenderScene.py's record_material_libraries.
+static std::vector<std::filesystem::path> FindBlenderObjMaterialLibraries(const std::filesystem::path& rSource)
+{
+	std::vector<std::filesystem::path> libraries;
+	if (common::ToLower(rSource.extension().string()) != ".obj")
+	{
+		return libraries;
+	}
+
+	std::filesystem::path canonicalSource = std::filesystem::canonical(rSource);
+	std::filesystem::path sourceDirectory = canonicalSource.parent_path();
+	std::ifstream stream(canonicalSource, std::ios::binary);
+	if (!stream)
+	{
+		throw std::runtime_error(std::format("Failed to open OBJ source \"{}\" for material library discovery", rSource));
+	}
+
+	std::string line;
+	while (std::getline(stream, line))
+	{
+		int64_t iSize = std::ssize(line);
+		int64_t iTokenStart = 0;
+		while (iTokenStart < iSize && IsAsciiWhitespace(line.at(iTokenStart)))
+		{
+			++iTokenStart;
+		}
+		int64_t iTokenEnd = iTokenStart;
+		while (iTokenEnd < iSize && !IsAsciiWhitespace(line.at(iTokenEnd)))
+		{
+			++iTokenEnd;
+		}
+		if (iTokenEnd == iSize)
+		{
+			continue;
+		}
+		if (std::string_view(line).substr(static_cast<size_t>(iTokenStart), static_cast<size_t>(iTokenEnd - iTokenStart)) != "mtllib")
+		{
+			continue;
+		}
+
+		int64_t iNameStart = iTokenEnd;
+		while (iNameStart < iSize && IsAsciiWhitespace(line.at(iNameStart)))
+		{
+			++iNameStart;
+		}
+		int64_t iNameEnd = iSize;
+		while (iNameEnd > iNameStart && IsAsciiWhitespace(line.at(iNameEnd - 1)))
+		{
+			--iNameEnd;
+		}
+		if (iNameStart >= iNameEnd)
+		{
+			continue;
+		}
+
+		std::string_view name = std::string_view(line).substr(static_cast<size_t>(iNameStart), static_cast<size_t>(iNameEnd - iNameStart));
+		if (name.size() > 2 && name.front() == '"' && name.back() == '"')
+		{
+			name = name.substr(1, name.size() - 2);
+		}
+
+		std::filesystem::path candidate = sourceDirectory / PathFromUtf8(name);
+		std::error_code statusError;
+		if (std::filesystem::is_regular_file(candidate, statusError) && !statusError)
+		{
+			libraries.push_back(std::filesystem::canonical(candidate));
+		}
+	}
+	if (stream.bad())
+	{
+		throw std::runtime_error(std::format("Failed to read OBJ source \"{}\" for material library discovery", rSource));
+	}
+
+	// Blender also reads the same-stem .mtl whether or not an mtllib line names it.
+	std::filesystem::path sameStem = canonicalSource;
+	sameStem.replace_extension(".mtl");
+	std::error_code statusError;
+	if (std::filesystem::is_regular_file(sameStem, statusError) && !statusError)
+	{
+		libraries.push_back(std::filesystem::canonical(sameStem));
+	}
+
+	std::ranges::sort(libraries);
+	std::ranges::subrange<std::vector<std::filesystem::path>::iterator> duplicateRange = std::ranges::unique(libraries);
+	libraries.erase(duplicateRange.begin(), duplicateRange.end());
+	return libraries;
+}
+
+static std::vector<std::pair<std::string, std::string>> CollectPathFingerprints(const std::vector<std::filesystem::path>& rPaths)
+{
+	std::vector<std::pair<std::string, std::string>> fingerprints;
+	fingerprints.reserve(static_cast<size_t>(std::ssize(rPaths)));
+	for (const std::filesystem::path& rPath : rPaths)
+	{
+		std::filesystem::path canonicalPath = std::filesystem::canonical(rPath);
+		fingerprints.emplace_back(PathToUtf8(canonicalPath), gpFileManager->mpInputFingerprintCache->Get(canonicalPath));
+	}
+	std::ranges::sort(fingerprints);
+	std::ranges::subrange<std::vector<std::pair<std::string, std::string>>::iterator> duplicateRange = std::ranges::unique(fingerprints);
+	fingerprints.erase(duplicateRange.begin(), duplicateRange.end());
+	return fingerprints;
 }
 
 // The tool stays out of the key: it does not vary by tree, and FindBlender throws. A failed image walk leaves the images
@@ -185,11 +321,19 @@ bool BlenderExportDirty(const std::filesystem::path& rSource, const std::filesys
 			return true;
 		}
 		nlohmann::json marker = nlohmann::json::parse(*rOptionalMarker);
-		if (marker.at("recipe") != BlenderRecipe(rSource, FindBlender()))
+		if (!marker.is_object() || marker.size() != 3)
 		{
 			return true;
 		}
-		if (marker.at("outputHash") != gpFileManager->mpInputFingerprintCache->Get(rOutput))
+		if (marker.at("recipe") != BlenderRecipe(rSource))
+		{
+			return true;
+		}
+		if (!HasExactFilename(rOutput))
+		{
+			return true;
+		}
+		if (marker.at("outputHash") != gpFileManager->mpInputFingerprintCache->GetUnpinned(rOutput))
 		{
 			return true;
 		}
@@ -199,6 +343,22 @@ bool BlenderExportDirty(const std::filesystem::path& rSource, const std::filesys
 		}
 		for (const nlohmann::json& rDependency : marker.at("dependencies"))
 		{
+			if (!rDependency.is_object() || rDependency.size() != 3)
+			{
+				return true;
+			}
+			if (!rDependency.at("root").is_number_integer())
+			{
+				return true;
+			}
+			if (!rDependency.at("path").is_string())
+			{
+				return true;
+			}
+			if (!rDependency.at("hash").is_string())
+			{
+				return true;
+			}
 			int64_t iRoot = rDependency.at("root").get<int64_t>();
 			std::filesystem::path relative = PathFromUtf8(rDependency.at("path").get<std::string>());
 			if (relative.empty())
@@ -214,15 +374,22 @@ bool BlenderExportDirty(const std::filesystem::path& rSource, const std::filesys
 				return true;
 			}
 			std::filesystem::path dependency = iRoot == -1 ? rSource.parent_path() / relative : gpFileManager->mpInputDirectories[iRoot] / relative;
-			if (rDependency.at("hash") != gpFileManager->mpInputFingerprintCache->Get(dependency))
+			if (rDependency.at("hash") != gpFileManager->mpInputFingerprintCache->GetUnpinned(dependency))
 			{
 				return true;
 			}
 		}
-		// An added candidate has no recorded dependency.
+		// An added candidate image or OBJ material library has no recorded dependency.
 		for (const std::filesystem::path& rImage : FindBlenderCandidateImages(rSource))
 		{
-			if (!std::ranges::contains(marker.at("dependencies"), BlenderDependency(rSource, rImage)))
+			if (!std::ranges::contains(marker.at("dependencies"), BlenderDependency(rSource, rImage, false)))
+			{
+				return true;
+			}
+		}
+		for (const std::filesystem::path& rLibrary : FindBlenderObjMaterialLibraries(rSource))
+		{
+			if (!std::ranges::contains(marker.at("dependencies"), BlenderDependency(rSource, rLibrary, false)))
 			{
 				return true;
 			}
@@ -237,51 +404,103 @@ bool BlenderExportDirty(const std::filesystem::path& rSource, const std::filesys
 
 std::string ExportBlenderScene(const std::filesystem::path& rSource, const std::filesystem::path& rOutput, const std::function<void(const std::filesystem::path&)>& rValidate, const std::function<void()>& rInvalidate)
 {
+	static constexpr int64_t kiMaxBlenderDiscoveryPasses = 4;
+	static std::atomic<uint64_t> suiStageSequence = 0;
+
 	std::filesystem::path executable = FindBlender();
-	nlohmann::json recipe = BlenderRecipe(rSource, executable);
-	std::filesystem::path stage = rOutput;
-	stage += ".blender-stage";
-	std::filesystem::path dependencies = rOutput;
-	dependencies += ".blender-dependencies";
+	nlohmann::json recipe = BlenderRecipe(rSource);
+	std::vector<std::pair<std::string, std::string>> preLaunchCandidates = CollectPathFingerprints(FindBlenderCandidateImages(rSource));
+	std::vector<std::pair<std::string, std::string>> preLaunchMaterialLibraries = CollectPathFingerprints(FindBlenderObjMaterialLibraries(rSource));
+
+	uint64_t uiSequence = ++suiStageSequence;
+	std::filesystem::path stagingDirectory = GetStagingDirectory();
+	std::filesystem::path stage = stagingDirectory / std::format("BlenderStage.{}.{}.glb", GetCurrentProcessId(), uiSequence);
+	std::filesystem::path dependencies = stagingDirectory / std::format("BlenderDependencies.{}.{}.json", GetCurrentProcessId(), uiSequence);
 	try
 	{
-		std::filesystem::remove(stage);
-		std::filesystem::remove(dependencies);
-		std::wstring commandLine = L"\"" + executable.native() + L"\" --background --factory-startup --disable-autoexec --python-exit-code 1 --python \"" + BlenderScript().native() + L"\" -- \"" + rSource.native() + L"\" \"" + stage.native() + L"\" \"" + dependencies.native() + L"\"";
-		LOG(kDefault, kInfo, "Exporting Blender scene: \"{}\"", rSource);
-		std::optional<common::ExecutableResult> optionalResult = common::RunExecutable(executable, commandLine);
-		if (!optionalResult.has_value())
+		std::vector<nlohmann::json> dependencyEntries;
+		bool bConverged = false;
+		for (int64_t i = 0; i < kiMaxBlenderDiscoveryPasses; ++i)
 		{
-			throw std::runtime_error(std::format("Unable to launch Blender for \"{}\"", rSource));
+			std::error_code removeError;
+			std::filesystem::remove(stage, removeError);
+			std::filesystem::remove(dependencies, removeError);
+			std::wstring commandLine = L"\"" + executable.native() + L"\" --background --factory-startup --disable-autoexec --python-exit-code 1 --python \"" + BlenderScript().native() + L"\" -- \"" + rSource.native() + L"\" \"" + stage.native() + L"\" \"" + dependencies.native() + L"\"";
+			LOG(kDefault, kInfo, "Exporting Blender scene: \"{}\"", rSource);
+			std::optional<common::ExecutableResult> optionalResult = common::RunExecutable(executable, commandLine);
+			if (!optionalResult.has_value())
+			{
+				throw std::runtime_error(std::format("Unable to launch Blender for \"{}\"", rSource));
+			}
+			if (optionalResult->iExitCode != 0)
+			{
+				throw std::runtime_error(std::format("Blender failed for \"{}\" (exit {}): {}", rSource, optionalResult->iExitCode, common::ToString(common::Utf8ToWide(optionalResult->output))));
+			}
+			std::ifstream stream(dependencies, std::ios::binary);
+			nlohmann::json report = nlohmann::json::parse(stream);
+			stream.close();
+			if (!report.is_array())
+			{
+				throw std::runtime_error("Blender dependency report is not an array");
+			}
+
+			// Re-run Blender after pinning any dependency it discovered that was not already pinned before launch,
+			// so the published GLB is guaranteed to come from pinned inputs only.
+			std::vector<std::filesystem::path> unpinnedDependencies;
+			for (const nlohmann::json& rDependency : report)
+			{
+				std::filesystem::path dependencyPath = PathFromUtf8(rDependency.get<std::string>());
+				if (!gpFileManager->mpInputFingerprintCache->IsPinned(dependencyPath))
+				{
+					unpinnedDependencies.push_back(std::move(dependencyPath));
+				}
+			}
+			if (!unpinnedDependencies.empty())
+			{
+				for (const std::filesystem::path& rUnpinned : unpinnedDependencies)
+				{
+					gpFileManager->mpInputFingerprintCache->Pin(rUnpinned);
+				}
+				std::filesystem::remove(stage, removeError);
+				std::filesystem::remove(dependencies, removeError);
+				continue;
+			}
+
+			dependencyEntries.reserve(report.size());
+			for (const nlohmann::json& rDependency : report)
+			{
+				dependencyEntries.push_back(BlenderDependency(rSource, PathFromUtf8(rDependency.get<std::string>()), true));
+			}
+			SortAndDeduplicateDependencies(dependencyEntries);
+			bConverged = true;
+			break;
 		}
-		if (optionalResult->iExitCode != 0)
+		if (!bConverged)
 		{
-			throw std::runtime_error(std::format("Blender failed for \"{}\" (exit {}): {}", rSource, optionalResult->iExitCode, common::ToString(common::Utf8ToWide(optionalResult->output))));
+			throw std::runtime_error(std::format("Blender dependency discovery for \"{}\" did not converge within {} passes", rSource, kiMaxBlenderDiscoveryPasses));
 		}
-		std::ifstream stream(dependencies, std::ios::binary);
-		nlohmann::json report = nlohmann::json::parse(stream);
-		stream.close();
-		if (!report.is_array())
-		{
-			throw std::runtime_error("Blender dependency report is not an array");
-		}
-		nlohmann::json marker {{"recipe", recipe}, {"dependencies", nlohmann::json::array()}};
-		for (const nlohmann::json& rDependency : report)
-		{
-			marker.at("dependencies").push_back(BlenderDependency(rSource, PathFromUtf8(rDependency.get<std::string>())));
-		}
-		if (recipe != BlenderRecipe(rSource, executable))
+		if (recipe != BlenderRecipe(rSource) || preLaunchCandidates != CollectPathFingerprints(FindBlenderCandidateImages(rSource))
+		 || preLaunchMaterialLibraries != CollectPathFingerprints(FindBlenderObjMaterialLibraries(rSource)))
 		{
 			throw std::runtime_error("Blender conversion inputs changed during export");
 		}
 		rValidate(stage);
-		marker["outputHash"] = gpFileManager->mpInputFingerprintCache->Get(stage);
-		rInvalidate();
-		if (!MoveFileExW(stage.c_str(), rOutput.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+		std::error_code removeError;
+		std::filesystem::remove(dependencies, removeError);
+
+		std::filesystem::path siblingTemp = rOutput.parent_path() / std::format(".BlenderPublish.{}.{}.tmp", GetCurrentProcessId(), uiSequence);
+		PublishFileResult publishResult = PublishFileIfChanged(stage, rOutput, siblingTemp, rInvalidate);
+		if (gpFileManager->mpInputFingerprintCache->Get(rOutput) != publishResult.hash)
 		{
-			throw std::runtime_error(std::format("Unable to publish Blender scene \"{}\": {}", rOutput, common::Utf8ToWide(common::LastErrorString())));
+			throw std::runtime_error(std::format("Published Blender scene \"{}\" changed immediately after publish", rOutput));
 		}
-		std::filesystem::remove(dependencies);
+
+		nlohmann::json marker
+		{
+			{"recipe", std::move(recipe)},
+			{"dependencies", std::move(dependencyEntries)},
+			{"outputHash", std::move(publishResult.hash)},
+		};
 		return marker.dump();
 	}
 	catch (...)
