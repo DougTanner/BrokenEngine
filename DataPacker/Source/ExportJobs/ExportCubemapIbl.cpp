@@ -35,6 +35,13 @@ struct CubemapSource
 	bool bIsDirectory = false;
 };
 
+struct PlannedCubemapSource
+{
+	CubemapSource source;
+	std::filesystem::path outputPath;
+	std::string outputKey;
+};
+
 static std::filesystem::path GetIblProofPath(const std::filesystem::path& rOutputPath)
 {
 	std::filesystem::path proofPath = rOutputPath;
@@ -42,10 +49,7 @@ static std::filesystem::path GetIblProofPath(const std::filesystem::path& rOutpu
 	return proofPath;
 }
 
-using ExpectedIblOutputs = std::unordered_set<std::string>;
-
-// Expected outputs and swept outputs are both built from the same input roots, so a lowered normalized
-// generic string is a sufficient identity for membership.
+// ASCII-folded normalized path key used by outputKeyCounts to detect multiple sources targeting the same output.
 static std::string GetExpectedOutputKey(const std::filesystem::path& rOutputPath)
 {
 	return common::ToLower(rOutputPath.lexically_normal().generic_string());
@@ -132,20 +136,56 @@ static void RemoveOrphanedOutput(const std::filesystem::path& rOutputPath, const
 	std::filesystem::remove(rProofPath);
 }
 
-// Removes every producer-owned output that current inputs no longer expect, so a deleted or renamed source
-// cannot keep publishing a texture chunk. Only a tracked regular <output>.IblExport proof (complete or pending)
-// proves this pre-pass wrote the output; a half-float file without one may belong to another producer, so it is
-// never removed here. A proof whose output is already gone is still cleaned up.
-static void ReconcileIblOutputs(const ExpectedIblOutputs& rExpectedOutputs, const std::vector<std::filesystem::path>& rProofPaths)
+static std::optional<std::wstring> TryResolveOnDiskPath(const std::filesystem::path& rPath)
 {
-	for (const std::filesystem::path& rProofPath : rProofPaths)
+	std::optional<std::wstring> optionalOnDiskFilename = TryGetOnDiskFilename(rPath);
+	if (!optionalOnDiskFilename.has_value())
+	{
+		return std::nullopt;
+	}
+	return (rPath.parent_path() / *optionalOnDiskFilename).native();
+}
+
+// Removes every producer-owned output that current inputs no longer expect, so a deleted or renamed source
+// cannot keep publishing a texture chunk. Membership uses resolved on-disk paths so case-only Unicode or ASCII
+// renames match the same directory entry while distinct hard links and stale case-sensitive entries do not.
+// Only a tracked regular <output>.IblExport proof (complete or pending) proves this pre-pass wrote the output;
+// a half-float file without one may belong to another producer, so it is never removed here. A proof whose
+// output is already gone is still cleaned up.
+static void ReconcileIblOutputs(std::span<const PlannedCubemapSource> plannedSources, std::span<const std::filesystem::path> proofPaths)
+{
+	std::unordered_set<std::wstring> expectedOnDiskPaths;
+	expectedOnDiskPaths.reserve(static_cast<size_t>(std::ssize(plannedSources) * 2));
+	for (const PlannedCubemapSource& rPlanned : plannedSources)
+	{
+		std::optional<std::wstring> optionalOutputOnDisk = TryResolveOnDiskPath(rPlanned.outputPath);
+		if (optionalOutputOnDisk.has_value())
+		{
+			expectedOnDiskPaths.insert(std::move(*optionalOutputOnDisk));
+		}
+		std::optional<std::wstring> optionalProofOnDisk = TryResolveOnDiskPath(GetIblProofPath(rPlanned.outputPath));
+		if (optionalProofOnDisk.has_value())
+		{
+			expectedOnDiskPaths.insert(std::move(*optionalProofOnDisk));
+		}
+	}
+
+	for (const std::filesystem::path& rProofPath : proofPaths)
 	{
 		std::filesystem::path outputPath = rProofPath;
 		outputPath.replace_extension();
-		if (!rExpectedOutputs.contains(GetExpectedOutputKey(outputPath)))
+
+		std::optional<std::wstring> optionalOutputOnDisk = TryResolveOnDiskPath(outputPath);
+		if (optionalOutputOnDisk.has_value() && expectedOnDiskPaths.contains(*optionalOutputOnDisk))
 		{
-			RemoveOrphanedOutput(outputPath, rProofPath);
+			continue;
 		}
+		std::optional<std::wstring> optionalProofOnDisk = TryResolveOnDiskPath(rProofPath);
+		if (optionalProofOnDisk.has_value() && expectedOnDiskPaths.contains(*optionalProofOnDisk))
+		{
+			continue;
+		}
+		RemoveOrphanedOutput(outputPath, rProofPath);
 	}
 }
 
@@ -301,17 +341,9 @@ static void LinearizeSrgbRgba32f(cmft::Image& rImage)
 	}
 }
 
-struct PlannedCubemapSource
-{
-	CubemapSource source;
-	std::filesystem::path outputPath;
-	std::string outputKey;
-};
-
 template <typename TFILTERANDWRITE>
 static bool RunIblCubemapPass(std::string_view passName, std::string_view operation, std::string_view outputStem, bool bLinearizeSrgbFaces, const TFILTERANDWRITE& rFilterAndWrite)
 {
-	ExpectedIblOutputs expectedOutputs;
 	std::vector<diagnostic::ExportFailure> failures;
 	std::vector<CubemapSource> sources;
 	std::vector<std::filesystem::path> proofPaths;
@@ -328,7 +360,6 @@ static bool RunIblCubemapPass(std::string_view passName, std::string_view operat
 			// Recorded before face validation or any work that can fail, so a per-input failure or
 			// duplicate-output conflict still leaves this output expected and reconciliation cannot delete it.
 			std::string outputKey = GetExpectedOutputKey(outputPath);
-			expectedOutputs.insert(outputKey);
 			++outputKeyCounts.try_emplace(outputKey).first->second;
 			plannedSources.push_back({.source = rSource, .outputPath = std::move(outputPath), .outputKey = std::move(outputKey)});
 		}
@@ -442,7 +473,7 @@ static bool RunIblCubemapPass(std::string_view passName, std::string_view operat
 	{
 		try
 		{
-			ReconcileIblOutputs(expectedOutputs, proofPaths);
+			ReconcileIblOutputs(plannedSources, proofPaths);
 		}
 		catch (const std::exception& rException)
 		{

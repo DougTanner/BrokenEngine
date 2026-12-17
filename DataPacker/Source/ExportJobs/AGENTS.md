@@ -414,14 +414,23 @@ interrupted write stays owned yet stale, pin and verify the published file, and
 commit the final proof via `ExportJob::WriteMarkerFile`. A pass contains each
 input's failure, reports one aggregate diagnostic, and returns failure without
 aborting the run, so the other pass and all later work still run.
-`DiscoverCubemapSources` collects `<output>.IblExport` paths during its single
-input-root walk and passes them to `ReconcileIblOutputs`, which removes
-producer-owned intermediates that current inputs no longer expect; a pass whose
-input discovery fails skips that removal. A tracked `<output>.IblExport` proof
-(complete or pending) is the sole proof of ownership, so a pass never removes
-another producer's files. Prefiltered radiance is ordered by face first, then by
-mip level within each face, to match runtime upload order. The resulting
-half-float intermediates are consumed through texture raw routing.
+`RunIblCubemapPass` collects `<output>.IblExport` paths through
+`DiscoverCubemapSources` during its single input-root walk before planning and
+passes them to `ReconcileIblOutputs` after export. `ReconcileIblOutputs` builds
+one set of planned on-disk paths resolved via `TryGetOnDiskFilename` and checks
+each discovered pair's resolved output and proof paths against it, so matching
+either resolved on-disk path (output or proof) protects the pair. Matching
+resolved on-disk paths preserves planned outputs and proofs across case-only
+renames on both passing and partial-failure passes while continuing, when
+reconciliation succeeds, to remove unrelated orphans, distinct hard links, and
+stale entries in case-sensitive directories. A pass whose discovery or planning
+fails skips reconciliation, and a non-missing OS lookup error fails closed
+through the pass failure aggregate, aborting remaining orphan removal for that
+pass. A tracked `<output>.IblExport` proof (complete or pending) is the sole
+proof of ownership, so a pass never removes another producer's files.
+Prefiltered radiance is ordered by face first, then by mip level within each
+face, to match runtime upload order. The resulting half-float intermediates are
+consumed through texture raw routing.
 
 Raw and IBL exports select the same faces from a six-face directory
 (`ExportTexture::ProcessLiveCubemap` owns precedence). Both irradiance and

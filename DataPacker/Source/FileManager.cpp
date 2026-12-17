@@ -315,7 +315,7 @@ void WriteEntireFile(const std::filesystem::path& rPath, std::string_view conten
 	VERIFY_SUCCESS(stream.good());
 }
 
-bool HasExactFilename(const std::filesystem::path& rPath)
+static std::expected<std::wstring, int64_t> FindOnDiskFilename(const std::filesystem::path& rPath)
 {
 	using ScopedFindHandle = std::unique_ptr<void, decltype([](HANDLE handle) noexcept
 	{
@@ -325,10 +325,33 @@ bool HasExactFilename(const std::filesystem::path& rPath)
 	HANDLE handleFind = FindFirstFileW(rPath.native().c_str(), &findData);
 	if (handleFind == INVALID_HANDLE_VALUE)
 	{
-		return false;
+		return std::unexpected(static_cast<int64_t>(GetLastError()));
 	}
 	ScopedFindHandle pFindHandle(handleFind);
-	return rPath.filename().native() == findData.cFileName;
+	return std::wstring(findData.cFileName);
+}
+
+std::optional<std::wstring> TryGetOnDiskFilename(const std::filesystem::path& rPath)
+{
+	std::expected<std::wstring, int64_t> result = FindOnDiskFilename(rPath);
+	if (result.has_value())
+	{
+		return std::move(*result);
+	}
+
+	int64_t iError = result.error();
+	if (iError == ERROR_FILE_NOT_FOUND || iError == ERROR_PATH_NOT_FOUND)
+	{
+		return std::nullopt;
+	}
+
+	throw std::runtime_error(std::format("FindFirstFileW failed for \"{}\" (Win32 {})", rPath, iError));
+}
+
+bool HasExactFilename(const std::filesystem::path& rPath)
+{
+	std::expected<std::wstring, int64_t> result = FindOnDiskFilename(rPath);
+	return result.has_value() && *result == rPath.filename().native();
 }
 
 void SortAndDeduplicateDependencies(std::vector<nlohmann::json>& rDependencies)

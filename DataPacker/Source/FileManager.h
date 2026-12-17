@@ -78,6 +78,7 @@ struct PublishFileResult
 };
 
 void WriteEntireFile(const std::filesystem::path& rPath, std::string_view contents);
+std::optional<std::wstring> TryGetOnDiskFilename(const std::filesystem::path& rPath);
 bool HasExactFilename(const std::filesystem::path& rPath);
 void SortAndDeduplicateDependencies(std::vector<nlohmann::json>& rDependencies);
 std::filesystem::path GetStagingDirectory();

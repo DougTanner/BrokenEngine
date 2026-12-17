@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "env-var-lookup-double-quoted-dollar-denied",
+  "date": "2026-12-17",
+  "sessionBranch": "agy/7fc6eecc-8994-4674-893a-748a85abfaad",
+  "evidence": "selector: pwsh -NoProfile -NonInteractive -Command (ANTIGRAVITY_CONVERSATION_ID lookup); observed: Invoke-PreToolUseHook denied double-quoted -Command containing unescaped $env:ANTIGRAVITY_CONVERSATION_ID; cost: repeated lookup with single-quoted command, exit 0"
+}
