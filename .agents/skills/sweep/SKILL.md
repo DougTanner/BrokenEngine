@@ -82,7 +82,7 @@ commit before landing.
    - Detached hosts (Claude Code, >2h limit) — record `<pid>`:
 
      ```powershell
-     (Start-Process pwsh -WindowStyle Hidden -PassThru -RedirectStandardError 'Temp/sweep-stderr.txt' -WorkingDirectory '<worktree root>' -ArgumentList '-NoProfile','-File','.agents/skills/sweep/scripts/Invoke-Sweep.ps1','-Spec','"<spec>"','-Model','<slug>','-Batch','<batch>').Id
+     (Start-Process pwsh -WindowStyle Hidden -PassThru -RedirectStandardError 'Temp/sweep-stderr.txt' -WorkingDirectory '<worktree root>' -ArgumentList '-NoProfile','-NonInteractive','-File','.agents/skills/sweep/scripts/Invoke-Sweep.ps1','-Spec','"<spec>"','-Model','<slug>','-Batch','<batch>').Id
      ```
 
    - Async-task hosts (Antigravity CLI; kills detached children) — run async:
