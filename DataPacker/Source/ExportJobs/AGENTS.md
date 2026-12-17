@@ -142,42 +142,67 @@ material alpha from the FBX file's own transparency properties;
 allowed. Before export, the script drops animation actions that move nothing.
 
 The authored scene's primary fingerprint, and so its key, covers its Blender
-source, script, and candidate image fingerprints
-(`BlenderExportContentKeyInput`), not the GLB that conversion replaces after the
-fingerprint is captured. A tracked `<source>.glb.BlenderExport` proof beside the
-GLB (`## Shared Pipeline` owns its independent versioning) stores a portable
-recipe (`BlenderRecipe` owns the schema, omitting machine-local tool paths and
-executable hashes), sorted/deduplicated consumed external dependency hashes, and
-the published GLB hash. The key leaves out dependencies conversion alone
-discovers: each checkout validates its tracked proof independently so trees with
-matching local proofs skip Blender conversion, though differing converted
-outputs can still force scene chunk rebuilds through the keyed `.pre-export`
-sidecar. Dependencies include transitive linked Blender data and unpacked images
-used by exported content, excluding unrelated datablocks, plus each existing
-file an OBJ's `mtllib` statements name, the `.mtl` file sharing the OBJ's stem
-(`X.mtl` for `X.obj`) when it exists whether or not a statement names it, and
-every candidate image in the resolved source file's folder tree and its exact
-sibling `textures` tree when present, searching a shared root only once
+source, script, and candidate fingerprints (`BlenderExportContentKeyInput`,
+calling `FindBlenderCandidateImages`), not the GLB that conversion replaces
+after the fingerprint is captured. A tracked `<source>.glb.BlenderExport` proof
+beside the GLB (`## Shared Pipeline` owns `kiBlenderExportVersion`) stores a
+portable recipe (`BlenderRecipe` owns the schema, omitting machine-local tool
+paths and executable hashes), sorted/deduplicated consumed external dependency
+hashes, and the published GLB hash. The key leaves out dependencies conversion
+alone discovers: each checkout validates its tracked proof independently so
+trees with matching local proofs skip Blender conversion, though differing
+converted outputs can still force scene chunk rebuilds through the keyed
+`.pre-export` sidecar. Every consumed external dependency must resolve
+canonically inside `mpInputDirectories` (`Engine/Data` or
+`Projects/<Project>/Data`) and is recorded as an input-root-relative
+`{root, path, hash}` entry with no out-of-root fallback. Dependencies include
+transitive linked Blender data and unpacked images used by exported content,
+excluding unrelated datablocks, plus every canonical in-root candidate
+discovered by `FindBlenderCandidateImages` (mirrored by
+`ExportBlenderScene.py`'s `find_candidates`): regular candidate images in the
+resolved source directory tree and its exact sibling `textures` tree when that
+sibling lies inside `mpInputDirectories`, searching a shared root once
 (extensions `CANDIDATE_EXTENSIONS` in the script, mirrored by
-`kpCandidateImageExtensions` in `BlenderExport.cpp`), from which conversion
-relinks missing images and fills empty material inputs. The `BaseColorAlpha`
-suffix supplies base color through the existing color input; it does not supply
-the alpha input. A normal image wired into a Normal Map node raises a Strength
-of 0 to 1. In-root dependencies use input-root-relative identities; external
-dependencies use source-relative identities where possible. Missing or
-unreadable dependencies or proof, changed inputs, a changed or differently cased
-GLB output, and any candidate image or OBJ material library
-(`FindBlenderObjMaterialLibraries`) with no matching recorded dependency force
-conversion before any clean return.
+`kpCandidateImageExtensions` in `BlenderExport.cpp`), plus regular `.mtl` files
+recursively under the resolved source directory for `.obj` sources. Candidate
+discovery uniformly rejects symlinks and junctions on the sibling `textures`
+directory, on subdirectories under either candidate root, and on candidate image
+or `.obj` `.mtl` files, plus any candidate whose canonical path differs from its
+walked entry path. Packed and `GENERATED` images export without external image
+dependencies, while unpacked images whose `image.source` is outside
+`{"FILE", "TILED", "GENERATED"}` are rejected. For `.blend` sources, consumed
+linked libraries and unpacked `FILE`/`TILED` images require `//` relative paths,
+except unpacked `FILE` images whose canonical path is in `candidate_set` (such
+as relinked images or candidate images loaded by `wire_material`); non-`//`
+`FILE` images are unconditionally matched and relinked from candidates
+(`relink_images`), and missing `//` images outside candidate scope or extensions
+are not relinked so consumed ones fail. For `.fbx` and `.obj` sources, every
+unpacked `FILE` image undergoes unconditional candidate matching
+(`match_candidates`, rejecting ambiguous ties identically across checkouts; FBX
+also resolves unique candidates during import before alpha wiring), and every
+consumed unpacked image must be in `candidate_set`. For `.obj` sources, `mtllib`
+directives and any existing implicit same-stem `.mtl` beside the `.obj` must be
+non-aliased `.mtl` paths resolving inside the resolved source directory (empty,
+absolute, anchored, out-of-tree, non-`.mtl`, and symlink or junction alias
+libraries are rejected before import). Conversion also fills empty material
+inputs from candidates: `BaseColorAlpha` supplies base color rather than alpha,
+and `wire_material` owns the Normal Map Strength adjustment when wiring a normal
+image. Missing or unreadable dependencies or proof, changed inputs, a changed or
+differently cased GLB output, and any `FindBlenderCandidateImages` entry with no
+matching recorded dependency force conversion before any clean return.
 
 `ExportBlenderScene` runs under `RunExport`'s active `ScopedInputPins`, pinning
-the source, script, candidate images, and OBJ material libraries before
-launching Blender, staging outputs under `GetStagingDirectory`, and reconverting
-in a bounded loop (`kiMaxBlenderDiscoveryPasses`) if Blender reports any
-dependency not already pinned before launch so the published GLB comes solely
-from pinned inputs. After rechecking inputs and validating the stage, it
-publishes through `PublishFileIfChanged` and pins and verifies the published GLB
-(clean hits pin and verify the existing GLB against the proof in
+the source, script, and `FindBlenderCandidateImages` entries (candidate images
+and `.obj` `.mtl` files) before launching Blender, passing the canonical source,
+staged output, dependency report, and trailing `mpInputDirectories` input roots
+to `ExportBlenderScene.py` (which resolves the source and input roots before
+discovery, validation, and import), staging outputs under `GetStagingDirectory`,
+validating every reported dependency as a canonical in-root path before pinning,
+and reconverting in a bounded loop (`kiMaxBlenderDiscoveryPasses`) if Blender
+reports any dependency not already pinned before launch so the published GLB
+comes solely from pinned inputs. After rechecking inputs and validating the
+stage, it publishes through `PublishFileIfChanged` and pins and verifies the
+published GLB (clean hits pin and verify the existing GLB against the proof in
 `ExportScene::Export`). Process or validation failure preserves the previous GLB
 and fails that scene through the existing aggregate, preventing scene pack
 publication while unrelated exports continue. Later scene packing failure does

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "locator returned full function block instead of disputed lines",
+  "date": "2026-12-17",
+  "sessionBranch": "agy/73d20e79-0c5e-4818-b91c-0149ae96e9b7",
+  "evidence": "invoke_subagent (Round 4 locator, C05/ADV006, ExportBlenderScene.py:85-120); bounding: have the locator return only the disputed prefix check at lines 94-96 and the applicable containment clause, leaving the full function and adjacent importer code to the diagnosis implementer"
+}

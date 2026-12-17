@@ -107,7 +107,7 @@ static std::optional<InputRootPath> FindInputRootPath(const std::filesystem::pat
 	for (int64_t i = 0; i < std::ssize(gpFileManager->mpInputDirectories); ++i)
 	{
 		std::filesystem::path relative = rCanonicalPath.lexically_relative(gpFileManager->mpInputDirectories[i]);
-		if (!relative.empty() && *relative.begin() != "..")
+		if (!relative.empty() && *relative.begin() != ".." && relative != ".")
 		{
 			return InputRootPath {.iRoot = i, .path = PathToUtf8(relative)};
 		}
@@ -115,19 +115,20 @@ static std::optional<InputRootPath> FindInputRootPath(const std::filesystem::pat
 	return std::nullopt;
 }
 
-static InputRootPath PortableSourceLocation(const std::filesystem::path& rSource)
+static InputRootPath RequireInputRootPath(const std::filesystem::path& rCanonicalPath)
 {
-	std::optional<InputRootPath> optionalLocation = FindInputRootPath(std::filesystem::canonical(rSource));
+	std::optional<InputRootPath> optionalLocation = FindInputRootPath(rCanonicalPath);
 	if (!optionalLocation.has_value())
 	{
-		throw std::runtime_error(std::format("Blender source \"{}\" is outside input roots", rSource));
+		throw std::runtime_error(std::format("Blender path \"{}\" is outside input roots", rCanonicalPath));
 	}
 	return std::move(*optionalLocation);
 }
 
 static nlohmann::json BlenderRecipe(const std::filesystem::path& rSource)
 {
-	InputRootPath sourceLocation = PortableSourceLocation(rSource);
+	std::filesystem::path canonicalSource = std::filesystem::canonical(rSource);
+	InputRootPath sourceLocation = RequireInputRootPath(canonicalSource);
 	return nlohmann::json
 	{
 		{"version", kiBlenderExportVersion},
@@ -135,138 +136,88 @@ static nlohmann::json BlenderRecipe(const std::filesystem::path& rSource)
 		{"scriptHash", gpFileManager->mpInputFingerprintCache->Get(BlenderScript())},
 		{"sourceRoot", sourceLocation.iRoot},
 		{"sourcePath", std::move(sourceLocation.path)},
-		{"sourceHash", gpFileManager->mpInputFingerprintCache->Get(rSource)},
+		{"sourceHash", gpFileManager->mpInputFingerprintCache->Get(canonicalSource)},
 	};
 }
 
-static nlohmann::json BlenderDependency(const std::filesystem::path& rSource, const std::filesystem::path& rDependency, bool bPin)
+static nlohmann::json BlenderDependency(const std::filesystem::path& rDependency, bool bPin)
 {
 	std::filesystem::path dependency = std::filesystem::canonical(rDependency);
+	InputRootPath location = RequireInputRootPath(dependency);
 	std::string hash = bPin ? gpFileManager->mpInputFingerprintCache->Get(dependency) : gpFileManager->mpInputFingerprintCache->GetUnpinned(dependency);
-	std::optional<InputRootPath> optionalLocation = FindInputRootPath(dependency);
-	if (optionalLocation.has_value())
-	{
-		return nlohmann::json {{"root", optionalLocation->iRoot}, {"path", std::move(optionalLocation->path)}, {"hash", std::move(hash)}};
-	}
-	std::filesystem::path relative = dependency.lexically_relative(std::filesystem::canonical(rSource).parent_path());
-	return nlohmann::json {{"root", -1}, {"path", PathToUtf8(relative.empty() ? dependency : relative)}, {"hash", std::move(hash)}};
+	return nlohmann::json {{"root", location.iRoot}, {"path", std::move(location.path)}, {"hash", std::move(hash)}};
 }
 
-// Mirrors ExportBlenderScene.py's source and sibling textures roots.
+// Mirrors ExportBlenderScene.py's canonical in-root candidate walk, rejecting symlink/junction aliases
+// across candidate roots, subdirectories, candidate images, and .obj .mtl files.
 static std::vector<std::filesystem::path> FindBlenderCandidateImages(const std::filesystem::path& rSource)
 {
-	std::vector<std::filesystem::path> images;
-	std::vector<std::filesystem::path> roots {std::filesystem::canonical(rSource).parent_path()};
+	std::filesystem::path canonicalSource = std::filesystem::canonical(rSource);
+	std::vector<std::filesystem::path> candidates;
+	std::vector<std::filesystem::path> roots {canonicalSource.parent_path()};
 	std::filesystem::path textures = roots.at(0).parent_path() / "textures";
-	if (std::filesystem::is_directory(textures) && !std::filesystem::equivalent(textures, roots.at(0)))
+	if (FindInputRootPath(textures).has_value())
 	{
-		roots.push_back(std::filesystem::canonical(textures));
+		std::filesystem::file_type eTexturesType = std::filesystem::symlink_status(textures).type();
+		if (eTexturesType == std::filesystem::file_type::junction || eTexturesType == std::filesystem::file_type::symlink)
+		{
+			throw std::runtime_error(std::format("Blender candidate alias is not allowed: \"{}\"", textures));
+		}
+		if (eTexturesType == std::filesystem::file_type::directory && !std::filesystem::equivalent(textures, roots.at(0)))
+		{
+			std::filesystem::path canonicalTextures = std::filesystem::canonical(textures);
+			if (canonicalTextures.parent_path() != roots.at(0).parent_path() || common::ToLower(PathToUtf8(canonicalTextures.filename())) != "textures")
+			{
+				throw std::runtime_error(std::format("Blender candidate alias is not allowed: \"{}\"", textures));
+			}
+			roots.push_back(std::move(canonicalTextures));
+		}
 	}
+	bool bIncludeMaterialLibraries = common::ToLower(PathToUtf8(canonicalSource.extension())) == ".obj";
 	static constexpr std::string_view kpCandidateImageExtensions[] = {".png", ".jpg", ".jpeg", ".tga"};
-	for (const std::filesystem::path& rRoot : roots)
+	for (const auto& [iRoot, rRoot] : std::views::enumerate(std::as_const(roots)))
 	{
 		for (const std::filesystem::directory_entry& rEntry : std::filesystem::recursive_directory_iterator(rRoot))
 		{
-			if (rEntry.is_regular_file() && std::ranges::contains(kpCandidateImageExtensions, common::ToLower(PathToUtf8(rEntry.path().extension()))))
+			std::filesystem::file_type eEntryType = rEntry.symlink_status().type();
+			if (eEntryType == std::filesystem::file_type::junction)
 			{
-				images.push_back(rEntry.path());
+				throw std::runtime_error(std::format("Blender candidate alias is not allowed: \"{}\"", rEntry.path()));
+			}
+			std::string extension = common::ToLower(PathToUtf8(rEntry.path().extension()));
+			bool bCandidateImage = std::ranges::contains(kpCandidateImageExtensions, extension);
+			bool bMaterialLibrary = bIncludeMaterialLibraries && iRoot == 0 && extension == ".mtl";
+			if (eEntryType == std::filesystem::file_type::symlink)
+			{
+				std::error_code statusError;
+				DWORD uiAttributes = GetFileAttributesW(rEntry.path().c_str());
+				bool bDirectorySymlink = rEntry.is_directory(statusError) || (uiAttributes != INVALID_FILE_ATTRIBUTES && (uiAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0);
+				if (bDirectorySymlink || bCandidateImage || bMaterialLibrary)
+				{
+					throw std::runtime_error(std::format("Blender candidate alias is not allowed: \"{}\"", rEntry.path()));
+				}
+				continue;
+			}
+			if (!bCandidateImage && !bMaterialLibrary)
+			{
+				continue;
+			}
+			if (!rEntry.is_regular_file())
+			{
+				continue;
+			}
+			std::filesystem::path canonicalEntry = std::filesystem::canonical(rEntry.path());
+			if (canonicalEntry != rEntry.path())
+			{
+				throw std::runtime_error(std::format("Blender candidate alias is not allowed: \"{}\"", rEntry.path()));
+			}
+			if (FindInputRootPath(canonicalEntry).has_value())
+			{
+				candidates.push_back(std::move(canonicalEntry));
 			}
 		}
 	}
-	return images;
-}
-
-static bool IsAsciiWhitespace(char cCharacter)
-{
-	return cCharacter == ' ' || cCharacter == '\t' || cCharacter == '\n' || cCharacter == '\r' || cCharacter == '\v' || cCharacter == '\f';
-}
-
-// Mirrors ExportBlenderScene.py's record_material_libraries.
-static std::vector<std::filesystem::path> FindBlenderObjMaterialLibraries(const std::filesystem::path& rSource)
-{
-	std::vector<std::filesystem::path> libraries;
-	if (common::ToLower(rSource.extension().string()) != ".obj")
-	{
-		return libraries;
-	}
-
-	std::filesystem::path canonicalSource = std::filesystem::canonical(rSource);
-	std::filesystem::path sourceDirectory = canonicalSource.parent_path();
-	std::ifstream stream(canonicalSource, std::ios::binary);
-	if (!stream)
-	{
-		throw std::runtime_error(std::format("Failed to open OBJ source \"{}\" for material library discovery", rSource));
-	}
-
-	std::string line;
-	while (std::getline(stream, line))
-	{
-		int64_t iSize = std::ssize(line);
-		int64_t iTokenStart = 0;
-		while (iTokenStart < iSize && IsAsciiWhitespace(line.at(iTokenStart)))
-		{
-			++iTokenStart;
-		}
-		int64_t iTokenEnd = iTokenStart;
-		while (iTokenEnd < iSize && !IsAsciiWhitespace(line.at(iTokenEnd)))
-		{
-			++iTokenEnd;
-		}
-		if (iTokenEnd == iSize)
-		{
-			continue;
-		}
-		if (std::string_view(line).substr(static_cast<size_t>(iTokenStart), static_cast<size_t>(iTokenEnd - iTokenStart)) != "mtllib")
-		{
-			continue;
-		}
-
-		int64_t iNameStart = iTokenEnd;
-		while (iNameStart < iSize && IsAsciiWhitespace(line.at(iNameStart)))
-		{
-			++iNameStart;
-		}
-		int64_t iNameEnd = iSize;
-		while (iNameEnd > iNameStart && IsAsciiWhitespace(line.at(iNameEnd - 1)))
-		{
-			--iNameEnd;
-		}
-		if (iNameStart >= iNameEnd)
-		{
-			continue;
-		}
-
-		std::string_view name = std::string_view(line).substr(static_cast<size_t>(iNameStart), static_cast<size_t>(iNameEnd - iNameStart));
-		if (name.size() > 2 && name.front() == '"' && name.back() == '"')
-		{
-			name = name.substr(1, name.size() - 2);
-		}
-
-		std::filesystem::path candidate = sourceDirectory / PathFromUtf8(name);
-		std::error_code statusError;
-		if (std::filesystem::is_regular_file(candidate, statusError) && !statusError)
-		{
-			libraries.push_back(std::filesystem::canonical(candidate));
-		}
-	}
-	if (stream.bad())
-	{
-		throw std::runtime_error(std::format("Failed to read OBJ source \"{}\" for material library discovery", rSource));
-	}
-
-	// Blender also reads the same-stem .mtl whether or not an mtllib line names it.
-	std::filesystem::path sameStem = canonicalSource;
-	sameStem.replace_extension(".mtl");
-	std::error_code statusError;
-	if (std::filesystem::is_regular_file(sameStem, statusError) && !statusError)
-	{
-		libraries.push_back(std::filesystem::canonical(sameStem));
-	}
-
-	std::ranges::sort(libraries);
-	std::ranges::subrange<std::vector<std::filesystem::path>::iterator> duplicateRange = std::ranges::unique(libraries);
-	libraries.erase(duplicateRange.begin(), duplicateRange.end());
-	return libraries;
+	return candidates;
 }
 
 static std::vector<std::pair<std::string, std::string>> CollectPathFingerprints(const std::vector<std::filesystem::path>& rPaths)
@@ -275,8 +226,7 @@ static std::vector<std::pair<std::string, std::string>> CollectPathFingerprints(
 	fingerprints.reserve(static_cast<size_t>(std::ssize(rPaths)));
 	for (const std::filesystem::path& rPath : rPaths)
 	{
-		std::filesystem::path canonicalPath = std::filesystem::canonical(rPath);
-		fingerprints.emplace_back(PathToUtf8(canonicalPath), gpFileManager->mpInputFingerprintCache->Get(canonicalPath));
+		fingerprints.emplace_back(PathToUtf8(rPath), gpFileManager->mpInputFingerprintCache->Get(rPath));
 	}
 	std::ranges::sort(fingerprints);
 	std::ranges::subrange<std::vector<std::pair<std::string, std::string>>::iterator> duplicateRange = std::ranges::unique(fingerprints);
@@ -361,35 +311,36 @@ bool BlenderExportDirty(const std::filesystem::path& rSource, const std::filesys
 			}
 			int64_t iRoot = rDependency.at("root").get<int64_t>();
 			std::filesystem::path relative = PathFromUtf8(rDependency.at("path").get<std::string>());
+			if (iRoot < 0 || iRoot >= std::ssize(gpFileManager->mpInputDirectories))
+			{
+				return true;
+			}
 			if (relative.empty())
 			{
 				return true;
 			}
-			if (iRoot < -1 || iRoot >= std::ssize(gpFileManager->mpInputDirectories))
+			if (relative.has_root_path())
 			{
 				return true;
 			}
-			if (iRoot >= 0 && (relative.is_absolute() || *relative.begin() == ".."))
+			if (std::ranges::contains(relative, std::filesystem::path(".")))
 			{
 				return true;
 			}
-			std::filesystem::path dependency = iRoot == -1 ? rSource.parent_path() / relative : gpFileManager->mpInputDirectories[iRoot] / relative;
+			if (std::ranges::contains(relative, std::filesystem::path("..")))
+			{
+				return true;
+			}
+			std::filesystem::path dependency = gpFileManager->mpInputDirectories[iRoot] / relative;
 			if (rDependency.at("hash") != gpFileManager->mpInputFingerprintCache->GetUnpinned(dependency))
 			{
 				return true;
 			}
 		}
 		// An added candidate image or OBJ material library has no recorded dependency.
-		for (const std::filesystem::path& rImage : FindBlenderCandidateImages(rSource))
+		for (const std::filesystem::path& rCandidate : FindBlenderCandidateImages(rSource))
 		{
-			if (!std::ranges::contains(marker.at("dependencies"), BlenderDependency(rSource, rImage, false)))
-			{
-				return true;
-			}
-		}
-		for (const std::filesystem::path& rLibrary : FindBlenderObjMaterialLibraries(rSource))
-		{
-			if (!std::ranges::contains(marker.at("dependencies"), BlenderDependency(rSource, rLibrary, false)))
+			if (!std::ranges::contains(marker.at("dependencies"), BlenderDependency(rCandidate, false)))
 			{
 				return true;
 			}
@@ -408,9 +359,9 @@ std::string ExportBlenderScene(const std::filesystem::path& rSource, const std::
 	static std::atomic<uint64_t> suiStageSequence = 0;
 
 	std::filesystem::path executable = FindBlender();
-	nlohmann::json recipe = BlenderRecipe(rSource);
-	std::vector<std::pair<std::string, std::string>> preLaunchCandidates = CollectPathFingerprints(FindBlenderCandidateImages(rSource));
-	std::vector<std::pair<std::string, std::string>> preLaunchMaterialLibraries = CollectPathFingerprints(FindBlenderObjMaterialLibraries(rSource));
+	std::filesystem::path canonicalSource = std::filesystem::canonical(rSource);
+	nlohmann::json recipe = BlenderRecipe(canonicalSource);
+	std::vector<std::pair<std::string, std::string>> preLaunchCandidates = CollectPathFingerprints(FindBlenderCandidateImages(canonicalSource));
 
 	uint64_t uiSequence = ++suiStageSequence;
 	std::filesystem::path stagingDirectory = GetStagingDirectory();
@@ -425,7 +376,7 @@ std::string ExportBlenderScene(const std::filesystem::path& rSource, const std::
 			std::error_code removeError;
 			std::filesystem::remove(stage, removeError);
 			std::filesystem::remove(dependencies, removeError);
-			std::wstring commandLine = L"\"" + executable.native() + L"\" --background --factory-startup --disable-autoexec --python-exit-code 1 --python \"" + BlenderScript().native() + L"\" -- \"" + rSource.native() + L"\" \"" + stage.native() + L"\" \"" + dependencies.native() + L"\"";
+			std::wstring commandLine = L"\"" + executable.native() + L"\" --background --factory-startup --disable-autoexec --python-exit-code 1 --python \"" + BlenderScript().native() + L"\" -- \"" + canonicalSource.native() + L"\" \"" + stage.native() + L"\" \"" + dependencies.native() + L"\" \"" + gpFileManager->mpInputDirectories[0].native() + L"\" \"" + gpFileManager->mpInputDirectories[1].native() + L"\"";
 			LOG(kDefault, kInfo, "Exporting Blender scene: \"{}\"", rSource);
 			std::optional<common::ExecutableResult> optionalResult = common::RunExecutable(executable, commandLine);
 			if (!optionalResult.has_value())
@@ -449,10 +400,20 @@ std::string ExportBlenderScene(const std::filesystem::path& rSource, const std::
 			std::vector<std::filesystem::path> unpinnedDependencies;
 			for (const nlohmann::json& rDependency : report)
 			{
-				std::filesystem::path dependencyPath = PathFromUtf8(rDependency.get<std::string>());
-				if (!gpFileManager->mpInputFingerprintCache->IsPinned(dependencyPath))
+				if (!rDependency.is_string())
 				{
-					unpinnedDependencies.push_back(std::move(dependencyPath));
+					throw std::runtime_error("Blender dependency report entry is not a string");
+				}
+				const std::string& rDependencyString = rDependency.get_ref<const std::string&>();
+				if (rDependencyString.empty())
+				{
+					throw std::runtime_error("Blender dependency report contains an empty path");
+				}
+				std::filesystem::path canonicalDependency = std::filesystem::canonical(PathFromUtf8(rDependencyString));
+				std::ignore = RequireInputRootPath(canonicalDependency);
+				if (!gpFileManager->mpInputFingerprintCache->IsPinned(canonicalDependency))
+				{
+					unpinnedDependencies.push_back(std::move(canonicalDependency));
 				}
 			}
 			if (!unpinnedDependencies.empty())
@@ -469,7 +430,7 @@ std::string ExportBlenderScene(const std::filesystem::path& rSource, const std::
 			dependencyEntries.reserve(report.size());
 			for (const nlohmann::json& rDependency : report)
 			{
-				dependencyEntries.push_back(BlenderDependency(rSource, PathFromUtf8(rDependency.get<std::string>()), true));
+				dependencyEntries.push_back(BlenderDependency(PathFromUtf8(rDependency.get<std::string>()), true));
 			}
 			SortAndDeduplicateDependencies(dependencyEntries);
 			bConverged = true;
@@ -479,8 +440,7 @@ std::string ExportBlenderScene(const std::filesystem::path& rSource, const std::
 		{
 			throw std::runtime_error(std::format("Blender dependency discovery for \"{}\" did not converge within {} passes", rSource, kiMaxBlenderDiscoveryPasses));
 		}
-		if (recipe != BlenderRecipe(rSource) || preLaunchCandidates != CollectPathFingerprints(FindBlenderCandidateImages(rSource))
-		 || preLaunchMaterialLibraries != CollectPathFingerprints(FindBlenderObjMaterialLibraries(rSource)))
+		if (recipe != BlenderRecipe(rSource) || preLaunchCandidates != CollectPathFingerprints(FindBlenderCandidateImages(rSource)))
 		{
 			throw std::runtime_error("Blender conversion inputs changed during export");
 		}

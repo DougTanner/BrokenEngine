@@ -1,6 +1,6 @@
 #pragma once
 
-inline constexpr int64_t kiBlenderExportVersion = 2;
+inline constexpr int64_t kiBlenderExportVersion = 3;
 
 std::string BlenderExportContentKeyInput(const std::filesystem::path& rSource);
 bool BlenderExportDirty(const std::filesystem::path& rSource, const std::filesystem::path& rOutput, const std::optional<std::string>& rOptionalMarker) noexcept;

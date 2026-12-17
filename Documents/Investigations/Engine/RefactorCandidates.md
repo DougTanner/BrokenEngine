@@ -19,6 +19,13 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-17 agy/73d20e79-0c5e-4818-b91c-0149ae96e9b7 —
+  DataPacker/Source/BlenderExport.cpp:155 — validate the canonical source
+  against the input roots with `RequireInputRootPath(canonicalSource)` at the
+  start of `FindBlenderCandidateImages` (matching `ExportBlenderScene.py`'s
+  `main()` and preventing an out-of-root symlinked source from walking an
+  external directory tree during `BlenderExportContentKeyInput`) — makes
+  unnecessary: DataPacker/Source/BlenderExport.cpp:217
 - 2026-12-15 agy/23856179-283d-46db-bbba-2715c5cb510e — Size observation
   DataPacker/Source/ExportJobs/ExportShader.cpp:26–298 — The shaderc loader and
   include callbacks form a cohesive extraction candidate for separate follow-up.

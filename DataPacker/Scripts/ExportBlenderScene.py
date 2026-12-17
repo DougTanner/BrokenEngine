@@ -5,6 +5,7 @@ import math
 import os
 from pathlib import Path
 import re
+import stat
 import struct
 import sys
 import types
@@ -41,9 +42,21 @@ IDENTITY_TRANSFORM = {
 }
 
 
+def is_strict_descendant(path, root):
+    root_parts = root.parts
+    path_parts = path.parts
+    return len(path_parts) > len(root_parts) and path_parts[:len(root_parts)] == root_parts
+
+
+def is_in_roots(path, roots):
+    return any(is_strict_descendant(path, root) for root in roots)
+
+
 def record_library(datablock):
     library = getattr(datablock, "library", None)
     while library is not None:
+        if not library.filepath.startswith("//"):
+            raise RuntimeError(f"Non-relative consumed Blender library: {library.filepath}")
         path = Path(bpy.path.abspath(library.filepath, library=library.parent)).resolve()
         if not path.is_file():
             raise RuntimeError(f"Missing consumed Blender library: {path}")
@@ -51,39 +64,85 @@ def record_library(datablock):
         library = library.parent
 
 
-def record_image(image):
+def record_image(image, is_blend, candidate_set):
     record_library(image)
+    if image.packed_file or image.packed_files or image.source == "GENERATED":
+        if not all(image.size):
+            raise RuntimeError(f"Unreadable consumed Blender image: {image.filepath}")
+        return
+    if image.source not in {"FILE", "TILED"}:
+        raise RuntimeError(f"Unsupported unpacked Blender image source {image.source!r}: {image.filepath}")
+    path = Path(bpy.path.abspath(image.filepath, library=image.library)).resolve()
+    paths = [Path(str(path).replace("<UDIM>", str(tile.number))).resolve() for tile in image.tiles] if image.source == "TILED" else [path]
+    if is_blend and not image.filepath.startswith("//") and not (image.source == "FILE" and str(path) in candidate_set):
+        raise RuntimeError(f"Non-relative consumed Blender image: {image.filepath}")
+    for resolved_path in paths:
+        if not is_blend and str(resolved_path) not in candidate_set:
+            raise RuntimeError(f"Consumed image outside candidate folders: {resolved_path}")
+        if not resolved_path.is_file():
+            raise RuntimeError(f"Missing consumed Blender image: {resolved_path}")
     if not all(image.size):
         raise RuntimeError(f"Unreadable consumed Blender image: {image.filepath}")
-    if image.source not in {"FILE", "TILED"} or image.packed_file or image.packed_files:
-        return
-    path = Path(bpy.path.abspath(image.filepath, library=image.library)).resolve()
-    paths = [Path(str(path).replace("<UDIM>", str(tile.number))) for tile in image.tiles] if image.source == "TILED" else [path]
-    for path in paths:
-        if not path.is_file():
-            raise RuntimeError(f"Missing consumed Blender image: {path}")
-        dependencies.add(str(path))
+    dependencies.update(map(str, paths))
 
 
-def record_material_libraries(source):
-    with source.open("rb") as stream:
-        for line in stream:
+def validate_material_libraries(source):
+    resolved_source = source.resolve()
+    source_dir = resolved_source.parent
+
+    def validate_target(target_path, label):
+        expected = Path(os.path.normpath(target_path))
+        expected_parts = expected.parts
+        source_parts = source_dir.parts
+        if len(expected_parts) <= len(source_parts):
+            raise RuntimeError(f"OBJ material library resolves outside source directory in {source}: {label}")
+        try:
+            same_source_dir = os.path.samefile(Path(*expected_parts[:len(source_parts)]), source_dir)
+        except OSError:
+            same_source_dir = False
+        if not same_source_dir:
+            raise RuntimeError(f"OBJ material library resolves outside source directory in {source}: {label}")
+        first_diff = next(
+            (index for index, (left, right) in enumerate(zip(expected_parts, source_parts)) if left != right),
+            len(source_parts),
+        )
+        for end in range(first_diff + 1, len(expected_parts) + 1):
+            current = Path(*expected_parts[:end])
+            if current.is_symlink() or current.is_junction():
+                raise RuntimeError(f"OBJ material library alias is not allowed in {source}: {label}")
+        resolved = expected.resolve()
+        if not is_strict_descendant(resolved, source_dir):
+            raise RuntimeError(f"OBJ material library resolves outside source directory in {source}: {label}")
+        if os.path.normcase(str(resolved)) != os.path.normcase(str(expected)):
+            raise RuntimeError(f"OBJ material library alias is not allowed in {source}: {label}")
+        if resolved.suffix.lower() != ".mtl":
+            raise RuntimeError(f"OBJ material library must name a .mtl file in {source}: {label}")
+
+    implicit = resolved_source.with_suffix(".mtl")
+    if implicit.is_symlink() or implicit.is_junction() or implicit.exists():
+        validate_target(implicit, implicit.name)
+
+    with resolved_source.open("rb") as stream:
+        for index, line in enumerate(stream):
+            if index == 0 and line.startswith(b"\xef\xbb\xbf"):
+                line = line[3:]
             words = line.split(None, 1)
-            if len(words) == 2 and words[0] == b"mtllib":
-                # Blender reads the rest of the line as one path, dropping enclosing quotes.
-                name = words[1].strip().decode("utf-8", "replace")
-                if len(name) > 2 and name.startswith('"') and name.endswith('"'):
-                    name = name[1:-1]
-                path = (source.parent / name).resolve()
-                if path.is_file():
-                    dependencies.add(str(path))
-    # Blender also reads the same-stem .mtl whether or not an mtllib line names it.
-    path = source.with_suffix(".mtl").resolve()
-    if path.is_file():
-        dependencies.add(str(path))
+            if not words or words[0] != b"mtllib":
+                continue
+            # Blender reads the rest of the line as one path, dropping enclosing quotes.
+            name = words[1].strip().decode("utf-8", "replace") if len(words) == 2 else ""
+            if len(name) >= 2 and name.startswith('"') and name.endswith('"'):
+                name = name[1:-1]
+            if not name:
+                raise RuntimeError(f"Empty OBJ mtllib directive in {source}")
+            target = Path(name)
+            if target.is_absolute() or target.anchor:
+                raise RuntimeError(f"Absolute or anchored OBJ mtllib directive in {source}: {name}")
+            validate_target(source_dir / target, name)
 
 
-def load_source(source):
+def load_source(source, candidates):
+    source = source.resolve()
     extension = source.suffix.lower()
     if extension == ".blend":
         bpy.ops.wm.open_mainfile(filepath=str(source), load_ui=False, use_scripts=False)
@@ -92,9 +151,12 @@ def load_source(source):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     alphas = []
     if extension == ".fbx":
+        from bpy_extras import image_utils
         from io_scene_fbx import import_fbx
 
         original_read_material = import_fbx.blen_read_material
+        original_read_texture_image = import_fbx.blen_read_texture_image
+        original_load_image = image_utils.load_image
 
         def read_material(fbx_tmpl, fbx_obj, settings):
             material = original_read_material(fbx_tmpl, fbx_obj, settings)
@@ -110,12 +172,42 @@ def load_source(source):
             alphas.append((settings.nodal_material_wrap_map[material], alpha))
             return material
 
+        # Resolve unpacked FBX images to unique candidates before import inspects image depth/channels for alpha wiring.
+        def read_texture_image(fbx_tmpl, fbx_obj, basedir, settings):
+            has_content = bool(import_fbx.elem_find_first_bytes(fbx_obj, b"Content"))
+
+            def load_image(imagepath, dirname="", place_holder=False, recursive=False, **kwargs):
+                matches = [] if has_content else match_candidates(imagepath, candidates)
+                if len(matches) == 1:
+                    return original_load_image(
+                        str(matches[0]), dirname="", place_holder=place_holder, recursive=False, **kwargs
+                    )
+                if place_holder:
+                    image = bpy.data.images.new(os.path.basename(imagepath), 128, 128)
+                    image.filepath = imagepath
+                    image.source = "FILE"
+                    return image
+                return None
+
+            image_utils.load_image = load_image
+            try:
+                return original_read_texture_image(fbx_tmpl, fbx_obj, basedir, settings)
+            finally:
+                image_utils.load_image = original_load_image
+
         import_fbx.blen_read_material = read_material
-        # The importer's image search takes the first same-named file in walk order, hiding ties.
-        result = bpy.ops.import_scene.fbx(filepath=str(source), use_image_search=False)
-    else:
+        import_fbx.blen_read_texture_image = read_texture_image
+        try:
+            # The importer's image search takes the first same-named file in walk order, hiding ties.
+            result = bpy.ops.import_scene.fbx(filepath=str(source), use_image_search=False)
+        finally:
+            import_fbx.blen_read_material = original_read_material
+            import_fbx.blen_read_texture_image = original_read_texture_image
+    elif extension == ".obj":
+        validate_material_libraries(source)
         result = bpy.ops.wm.obj_import(filepath=str(source))
-        record_material_libraries(source)
+    else:
+        raise RuntimeError(f"Unsupported Blender source extension: {source}")
     if result != {"FINISHED"}:
         raise RuntimeError(f"Blender import failed: {result}")
     for wrapper, alpha in alphas:
@@ -123,43 +215,90 @@ def load_source(source):
             wrapper.alpha = alpha
 
 
-def find_candidates(source):
-    def fail(error):
-        raise error
-
-    roots = [source.resolve().parent]
-    textures = (roots[0].parent / "textures").resolve()
-    if textures.is_dir() and textures != roots[0]:
-        roots.append(textures)
-    candidates = []
-    for root in roots:
-        for directory, _, names in os.walk(root, onerror=fail):
-            candidates += [Path(directory, name) for name in names if Path(name).suffix.lower() in CANDIDATE_EXTENSIONS]
-    return sorted(path for path in candidates if path.is_file())
+def find_candidates(source, input_roots):
+    resolved_source = source.resolve()
+    roots = [resolved_source.parent]
+    textures_entry = roots[0].parent / "textures"
+    if is_in_roots(textures_entry, input_roots):
+        if textures_entry.is_symlink() or textures_entry.is_junction():
+            raise RuntimeError(f"Blender candidate alias is not allowed: {textures_entry}")
+        if textures_entry.is_dir():
+            textures = textures_entry.resolve()
+            if str(textures.parent) != str(roots[0].parent) or textures.name.lower() != "textures":
+                raise RuntimeError(f"Blender candidate alias is not allowed: {textures_entry}")
+            if not os.path.samefile(textures, roots[0]) and is_in_roots(textures, input_roots):
+                roots.append(textures)
+    is_obj = resolved_source.suffix.lower() == ".obj"
+    candidate_set = set()
+    for root_index, root in enumerate(roots):
+        pending = [root]
+        while pending:
+            with os.scandir(pending.pop()) as entries:
+                for entry in entries:
+                    entry_path = Path(entry.path)
+                    if entry.is_junction():
+                        raise RuntimeError(f"Blender candidate alias is not allowed: {entry_path}")
+                    suffix = entry_path.suffix.lower()
+                    is_candidate_image = suffix in CANDIDATE_EXTENSIONS
+                    is_obj_mtl = is_obj and root_index == 0 and suffix == ".mtl"
+                    if entry.is_symlink():
+                        is_dir_symlink = entry.is_dir(follow_symlinks=True) or bool(
+                            entry.stat(follow_symlinks=False).st_file_attributes & stat.FILE_ATTRIBUTE_DIRECTORY
+                        )
+                        if is_dir_symlink or is_candidate_image or is_obj_mtl:
+                            raise RuntimeError(f"Blender candidate alias is not allowed: {entry_path}")
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        pending.append(entry_path)
+                        continue
+                    if not (is_candidate_image or is_obj_mtl):
+                        continue
+                    if not entry.is_file(follow_symlinks=False):
+                        continue
+                    resolved = entry_path.resolve()
+                    if str(resolved) != str(entry_path):
+                        raise RuntimeError(f"Blender candidate alias is not allowed: {entry_path}")
+                    if not is_in_roots(resolved, input_roots):
+                        continue
+                    if is_candidate_image:
+                        candidate_set.add(str(resolved))
+                    else:
+                        dependencies.add(str(resolved))
+    return roots, candidate_set
 
 
 def file_stem(filepath):
     return os.path.splitext(re.split(r"[\\/]", filepath)[-1])[0]
 
 
-def relink_missing_images(candidates):
+def match_candidates(filepath, candidates):
+    name = re.split(r"[\\/]", filepath)[-1].lower()
+    stem = file_stem(name)
+    tiers = (
+        [path for path in candidates if path.name.lower() == name],
+        [path for path in candidates if path.stem.lower() == stem],
+        # Sketchfab truncates file stems to 42 characters.
+        [path for path in candidates if len(path.stem) == 42 and path.stem.lower() == stem[:42]],
+    )
+    return next((tier for tier in tiers if tier), [])
+
+
+def relink_images(candidates, candidate_roots, is_blend):
     for image in bpy.data.images:
-        if image.packed_file or image.source != "FILE" or Path(bpy.path.abspath(image.filepath, library=image.library)).is_file():
+        if image.packed_file or image.packed_files or image.source != "FILE" or not image.filepath:
             continue
-        name = re.split(r"[\\/]", image.filepath)[-1].lower()
-        stem = file_stem(name)
-        tiers = (
-            [path for path in candidates if path.name.lower() == name],
-            [path for path in candidates if path.stem.lower() == stem],
-            # Sketchfab truncates file stems to 42 characters.
-            [path for path in candidates if len(path.stem) == 42 and path.stem.lower() == stem[:42]],
-        )
-        matches = next((tier for tier in tiers if tier), [])
+        resolved = Path(bpy.path.abspath(image.filepath, library=image.library)).resolve()
+        if is_blend and image.filepath.startswith("//"):
+            if resolved.is_file():
+                continue
+            if not (is_in_roots(resolved, candidate_roots) and resolved.suffix.lower() in CANDIDATE_EXTENSIONS):
+                continue
+        matches = match_candidates(image.filepath, candidates)
         if len(matches) > 1:
-            raise RuntimeError(f"Several candidates for missing image {image.filepath}: {', '.join(map(str, matches))}")
-        if matches:
-            # Assigning the path loads the new file's size and pixels.
+            raise RuntimeError(f"Several candidates for image {image.filepath}: {', '.join(map(str, matches))}")
+        if matches and (str(resolved) != str(matches[0]) or not all(image.size)):
             image.filepath = str(matches[0])
+            image.reload()
 
 
 def classify(stem):
@@ -392,12 +531,21 @@ class DependencyExtension:
 def main():
     if bpy.app.version[:2] != (5, 2):
         raise RuntimeError("Only Blender 5.2 LTS is supported")
-    source, output, report = map(Path, sys.argv[sys.argv.index("--") + 1:])
-    load_source(source)
-    candidates = find_candidates(source)
+    args = [Path(arg) for arg in sys.argv[sys.argv.index("--") + 1:]]
+    if len(args) < 4:
+        raise RuntimeError("Expected source, output, report, and at least one input root argument")
+    source = args[0].resolve()
+    output, report = args[1:3]
+    input_roots = [root.resolve() for root in args[3:]]
+    if not is_in_roots(source, input_roots):
+        raise RuntimeError(f"Blender source is outside input roots: {source}")
+    is_blend = source.suffix.lower() == ".blend"
+    candidate_roots, candidate_set = find_candidates(source, input_roots)
+    candidates = [Path(path) for path in sorted(candidate_set)]
     # Listing every candidate lets an edited, added or removed image dirty the conversion.
-    dependencies.update(map(str, candidates))
-    relink_missing_images(candidates)
+    dependencies.update(candidate_set)
+    load_source(source, candidates)
+    relink_images(candidates, candidate_roots, is_blend)
     wire_texture_sets(candidates)
     invert_directx_normals()
     drop_static_actions()
@@ -470,7 +618,7 @@ def main():
         result = original_lookup(socket, settings)
         if result is not None:
             # Validate before the exporter drops images with unreadable pixels.
-            record_image(result.shader_node.image)
+            record_image(result.shader_node.image, is_blend, candidate_set)
             record_library(result.shader_node.id_data)
             for node in result.group_path:
                 record_library(node.id_data)
