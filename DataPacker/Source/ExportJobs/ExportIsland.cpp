@@ -956,7 +956,7 @@ std::string ExportIsland::GetInputFingerprint() const
 			fingerprint[pcFile] = gpFileManager->mpInputFingerprintCache->Get(mInputPath / pcFile);
 		}
 	}
-	fingerprint["beachPass"] = GetBeachPassFingerprint();
+	fingerprint["textureVersion"] = kiTextureVersion;
 	return fingerprint.dump();
 }
 
@@ -1008,7 +1008,6 @@ std::string ExportIsland::GetTextureFingerprint() const
 	{
 		fingerprint["route"][pcFile] = gpFileManager->mpInputFingerprintCache->GetPersistent(cacheRouteDirectory / pcFile);
 	}
-	fingerprint["beachPass"] = GetBeachPassFingerprint();
 	return fingerprint.dump();
 }
 
@@ -1041,10 +1040,10 @@ bool ExportIsland::AreTexturesFresh() const
 
 bool ExportIsland::CheckDirty(const std::filesystem::path& rPackFile)
 {
-	// The base check compares only the chunk payload version and its input fingerprint, neither of which
-	// moves when kiTextureVersion is bumped or a committed BC output is deleted. Without the texture stage
-	// dirtying the job itself, RunExport would serve the cached chunk, Export would never run, and stale
-	// textures would keep shipping forever.
+	// The base check compares the chunk payload version and input fingerprint (including kiTextureVersion),
+	// which misses an unpublished leaf whose texture-only inputs changed or whose committed BC output was
+	// deleted. Without the texture stage dirtying the job itself, RunExport would serve the cached chunk
+	// and skip Export, leaving stale or missing BC textures unencoded.
 	if (ExportJob::CheckDirty(rPackFile))
 	{
 		return true;

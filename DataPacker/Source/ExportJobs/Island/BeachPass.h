@@ -66,7 +66,6 @@ struct BeachTuning
 	float fSmoothBlendRadiusMeters = 0.20f;
 	float fEdgeFadeMarginMeters = 4.0f;
 };
-static_assert(sizeof(BeachTuning) == 33 * sizeof(float));
 
 inline constexpr BeachTuning kBeachTuning {};
 
@@ -109,6 +108,3 @@ BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_
 // Signed Euclidean distance in meters to the interpolated elevation == 0 shoreline: positive offshore, zero at shoreline,
 // negative inland, clamped to [common::kfShoreSdfMinInlandMeters, common::kfShoreSdfMaxMeters].
 std::vector<float> ComputeSignedShoreDistance(std::span<const float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel);
-
-// Deterministic lowercase hex SHA-256 fingerprint over the bytes of kBeachTuning.
-std::string GetBeachPassFingerprint();

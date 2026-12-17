@@ -1245,22 +1245,3 @@ std::vector<float> ComputeSignedShoreDistance(std::span<const float> elevation, 
 {
 	return ComputeSignedShoreDistanceRange(elevation, iWidth, iHeight, fMetersPerTexel, common::kfShoreSdfMinInlandMeters, common::kfShoreSdfMaxMeters);
 }
-
-std::string GetBeachPassFingerprint()
-{
-	BeachTuning tuning = kBeachTuning;
-	common::Sha256Hasher hasher;
-	hasher.Update(std::as_writable_bytes(std::span(&tuning, 1)));
-	std::array<uint8_t, 32> digest {};
-	if (!hasher.Finish(digest))
-	{
-		throw std::runtime_error("Unable to hash beach pass constants");
-	}
-	std::string fingerprint;
-	fingerprint.reserve(digest.size() * 2);
-	for (uint8_t uiByte : digest)
-	{
-		fingerprint += std::format("{:02x}", uiByte);
-	}
-	return fingerprint;
-}

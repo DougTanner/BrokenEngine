@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main-prints-temp-evidence-file-contents",
+  "date": "2026-12-17",
+  "sessionBranch": "agy/7fc6eecc-8994-4674-893a-748a85abfaad",
+  "evidence": "run_command | selector: Get-Content Temp/ac3-baseline-hashes.txt | chars: unmeasured | bounding: return file path and count only because the AC-3 implementer reads the Temp/ file directly"
+}

@@ -9,15 +9,15 @@ rules.
 
 Each delivered route owns `BakedIsland.json`, a versioned completion declaration
 binding the current island configuration, effective patched terrain, stage
-versions, `BeachPass` fingerprint, and complete accepted leaf set to seven
-identities per leaf: a hash of the eight parsed `BakedDimensions.json` values
-and exact-byte hashes of the six binary files. Publication validation, chunk
-caching and author texture-input proofs share the parsed dimensions identity, so
-JSON formatting and key order do not affect it. The three source geometry inputs
-(`BakedDimensions.json`, `Elevation.r32`, `MeshProcessed.bin`) sit beside the
-four BC textures and are canonical for discovery and chunk export. A validated
-publication needs neither Gaea nor raw cache files. Invalid publications fail
-ordinary runs rather than silently regenerating.
+versions, and complete accepted leaf set to seven identities per leaf: a hash of
+the eight parsed `BakedDimensions.json` values and exact-byte hashes of the six
+binary files. Publication validation, chunk caching and author texture-input
+proofs share the parsed dimensions identity, so JSON formatting and key order do
+not affect it. The three source geometry inputs (`BakedDimensions.json`,
+`Elevation.r32`, `MeshProcessed.bin`) sit beside the four BC textures and are
+canonical for discovery and chunk export. A validated publication needs neither
+Gaea nor raw cache files. Invalid publications fail ordinary runs rather than
+silently regenerating.
 
 Without a declaration, an ordinary run may adopt the known-good original author
 cache only when bake provenance, normalized patched terrain, complete split
@@ -118,14 +118,13 @@ weights (bilinearly for the full-resolution textures), and re-samples
 damp band, and darkened stream crossings from the pass's shore-distance and
 exposure fields, the crossings reading the route flow mask inside the encode,
 and back-beach dune clumps hand sand back to Gaea's colour and drop it from
-`Masks`. `kBeachTuning` in `BeachPass.h` owns the fingerprinted tuning
-constants; the strandline, damp-band, stream-crossing, dune, and exposure
-constants are file-local to `BeachPass.cpp` and `SyncBeachColor`, outside
-`GetBeachPassFingerprint()`, so changing one bumps both
-`ExportIsland::kiTextureVersion` and the `ExportIsland` constructor's
-`Version(...)` (`## Versioning`) rather than the `BeachPass.h` route. To tune
-any of these constants in the primary checkout on published routes, build and
-run DataPacker from Visual Studio in the Release configuration with
+`Masks`. `kBeachTuning` in `BeachPass.h` holds the shared beach-geometry tuning
+constants, while the strandline, damp-band, stream-crossing, dune, and exposure
+constants stay file-local to `BeachPass.cpp` and `SyncBeachColor`; any
+`BeachPass` constant, wave-table, colour, or formula edit uses the single
+`ExportIsland::kiTextureVersion` bump workflow in `## Versioning`. To tune any
+of these constants in the primary checkout on published routes, build and run
+DataPacker from Visual Studio in the Release configuration with
 `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1` so authoring mode can invalidate and
 republish `BakedIsland.json` and re-encode tracked BC textures (game builds run
 the Release DataPacker; `PreBuildEvent` and `CustomBuildStep` in
@@ -156,29 +155,29 @@ The publication schema owns delivered file identity rules and has its own
 version, independent of the four calculated stages; bump only the owner of
 changed bytes or contracts. The bake version covers raw Gaea output; the split
 version covers post-bake crop, split, leaf-output, or completion rules.
-`ExportIsland::kiTextureVersion` covers the BC texture encode alone, and the
-Island job version, which the `ExportIsland` constructor computes, covers the
-`common::IslandHeader` chunk payload and layout. The chunk fingerprint,
-`ExportIsland::GetInputFingerprint`, covers the three source geometry inputs,
-so editing them dirties the chunk with no bump; a payload layout change, or an
-exporter behavior change the fingerprints miss, bumps the `ExportIsland`
-constructor's `Version(...)` and may also require the shared data-format
-version. When such a behavior change can alter texture bytes — including any
-`BeachPass` behavior change, because `BeachPass` output feeds the BC encode —
-bump `ExportIsland::kiTextureVersion` as well. The chunk fingerprint also covers
-a published leaf's Color and AO, which the map thumbnail derives from. The
-project's `kiIslandScalePermille` joins the Island job and Islands manifest
-versions through `common::IslandBakeContractHash`, so changing it takes no
-manual bump here. `../../../../Engine/Source/Frame/AGENTS.md`
-`## Terrain and Navigation` owns the frame-version rules for the scale and for a
-change to the island set placement picks from, which no version here reaches.
-`GetBeachPassFingerprint()` joins the chunk, texture, and publication
-identities, so changing a `kBeachTuning` member on published routes requires
-`BT_DATAPACKER_ALLOW_GAEA_EXPORT=1` to invalidate and republish
-`BakedIsland.json`, re-encode tracked BC textures, and re-pack chunks without a
-manual version bump; landing such a change still bumps `Frame::kiVersion`
+`ExportIsland::kiTextureVersion` (`ExportIsland.h` owns its consumer list)
+governs both the BC texture encode and `BeachPass`, while the Island job
+version, which the `ExportIsland` constructor computes, covers only the
+`common::IslandHeader` chunk payload and layout. Editing the three source
+geometry inputs or a published leaf's Color and AO (which the map thumbnail
+derives from) dirties the chunk through `ExportIsland::GetInputFingerprint`
+with no bump, while a chunk-only payload layout or behavior change bumps the
+`ExportIsland` constructor's `Version(...)` alone (skipping BC re-encodes) and
+may also require the shared data-format version. Bumping
+`ExportIsland::kiTextureVersion` causes ordinary runs to fail closed with
+`Invalid published island route`; under `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1`,
+bumping to a previously unused value invalidates `BakedIsland.json`, re-encodes
+tracked BC textures, re-packs chunks, and republishes `BakedIsland.json`,
+whereas reusing a version whose shared cache already holds matching texture
+proofs and keyed chunks adopts existing BC files and reuses those clean chunks.
+Landing a `BeachPass` geometry edit still bumps `Frame::kiVersion`
 (`../../../../Projects/BrokenEngineSandbox/Source/Frame/AGENTS.md`
-`## Invariants`), while a local try does not.
+`## Invariants`), while a local try does not. The project's
+`kiIslandScalePermille` joins the Island job and Islands manifest versions
+through `common::IslandBakeContractHash`, so changing it takes no manual bump
+here. `../../../../Engine/Source/Frame/AGENTS.md` `## Terrain and Navigation`
+owns the frame-version rules for the scale and for a change to the island set
+placement picks from, which no version here reaches.
 
 The BC outputs are tracked in the checkout, which shapes the texture stage: its
 version stays a plain `int64_t` outside `ExportJob::Version(...)`, so a

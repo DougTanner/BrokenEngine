@@ -1,7 +1,6 @@
 {
   "archetype": "7aaef5bb4aece8717743463b435f03f6e5a9f0c1659833f8b828a475ea746b7f",
   "bakeVersion": 29,
-  "beachPass": "6d25872e1d266235ce3c563a1c481700b7e2d2e1127056092594cbcc7583639f",
   "choice": 0,
   "columns": 1,
   "island": "2ef27aa3246a50257ee65cea1a25acfe89a8bb39ee4d384816e252f5a037bbd6",
@@ -24,5 +23,5 @@
   "rows": 1,
   "splitVersion": 8,
   "textureVersion": 7,
-  "version": 3
+  "version": 4
 }

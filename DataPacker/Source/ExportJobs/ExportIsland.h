@@ -33,7 +33,8 @@ public:
 
 	~ExportIsland() override = default;
 
-	// Governs the four BC encodes (AmbientOcclusion / Color / Normals / Masks) only. Deliberately a
+	// Governs both the four BC encodes (AmbientOcclusion / Color / Normals / Masks) and BeachPass,
+	// joining publication identity, GetTextureFingerprint(), and GetInputFingerprint(). Deliberately a
 	// plain int64_t rather than Version(...): folding in sizeof(common::ChunkHeader) would retie the
 	// encode to every unrelated chunk-header layout change, re-encoding and rewriting every
 	// Git-tracked island texture for a change that cannot alter a single texel. Changing
