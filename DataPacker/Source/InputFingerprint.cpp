@@ -36,7 +36,7 @@ static std::string HashHandleContents(HANDLE handleFile, const std::filesystem::
 		if (ReadFile(handleFile, buffer.data(), static_cast<DWORD>(std::ssize(buffer)), &uiBytesRead, nullptr) == FALSE)
 		{
 			int64_t iError = GetLastError();
-			throw std::runtime_error(std::format("Failed to fingerprint \"{}\": {}", rPath, common::Utf8ToWide(std::system_category().message(static_cast<int>(iError)))));
+			throw std::runtime_error(std::format("Failed to fingerprint \"{}\": {}", rPath, common::ErrorMessage(std::error_code(static_cast<int>(iError), std::system_category()))));
 		}
 		if (uiBytesRead == 0)
 		{
@@ -472,7 +472,7 @@ InputFingerprintCache::OpenedFile InputFingerprintCache::OpenAndSnapshot(const s
 	if (handleFile == INVALID_HANDLE_VALUE)
 	{
 		int64_t iError = GetLastError();
-		throw std::runtime_error(std::format("Failed to open \"{}\" for fingerprinting: {}", rPath, common::Utf8ToWide(std::system_category().message(static_cast<int>(iError)))));
+		throw std::runtime_error(std::format("Failed to open \"{}\" for fingerprinting: {}", rPath, common::ErrorMessage(std::error_code(static_cast<int>(iError), std::system_category()))));
 	}
 	common::ScopedHandle pFileHandle(handleFile);
 	FILE_BASIC_INFO basicInfo {};
@@ -481,7 +481,7 @@ InputFingerprintCache::OpenedFile InputFingerprintCache::OpenAndSnapshot(const s
 	 || GetFileInformationByHandle(pFileHandle.get(), &fileInfo) == FALSE)
 	{
 		int64_t iError = GetLastError();
-		throw std::runtime_error(std::format("Failed to inspect \"{}\" for fingerprinting: {}", rPath, common::Utf8ToWide(std::system_category().message(static_cast<int>(iError)))));
+		throw std::runtime_error(std::format("Failed to inspect \"{}\" for fingerprinting: {}", rPath, common::ErrorMessage(std::error_code(static_cast<int>(iError), std::system_category()))));
 	}
 	return OpenedFile
 	{

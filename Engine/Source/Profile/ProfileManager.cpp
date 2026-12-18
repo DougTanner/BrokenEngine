@@ -65,7 +65,7 @@ void ProfileManager::Create()
 					std::filesystem::path filename(pcDirectory);
 					filename /= game::kGameName;
 					filename /= "ProfileDump.csv";
-					mpDumpLog = std::make_unique<common::DiagnosticLog>(3, filename.string().c_str());
+					mpDumpLog = std::make_unique<common::DiagnosticLog>(3, filename);
 					mpDumpLog->Write("ms,type,index,name,current,average,max,allocations");
 
 					mDumpStartTime = std::chrono::steady_clock::now();

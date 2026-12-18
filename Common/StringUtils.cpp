@@ -47,6 +47,11 @@ std::wstring Utf8ToWide(std::string_view value)
 	return wideValue;
 }
 
+std::string ErrorMessage(const std::error_code& rError)
+{
+	return ToString(Utf8ToWide(rError.message()));
+}
+
 std::string ToLower(std::string_view chars)
 {
 	std::string output(chars);

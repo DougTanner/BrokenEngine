@@ -338,7 +338,7 @@ static void AddDataSet(std::filesystem::path projectName, const std::filesystem:
 	std::filesystem::path canonicalDirectory = std::filesystem::canonical(rDirectory, errorCode);
 	if (errorCode)
 	{
-		LOG(kLoading, kWarning, "ModelViewer data set \"{}\" not listed: {}", rDirectory, errorCode.message());
+		LOG(kLoading, kWarning, "ModelViewer data set \"{}\" not listed: {}", rDirectory, common::ErrorMessage(errorCode));
 		return;
 	}
 	for (const char* pcDataTypeName : data::kpcDataTypeNames)
@@ -348,7 +348,7 @@ static void AddDataSet(std::filesystem::path projectName, const std::filesystem:
 		{
 			if (errorCode)
 			{
-				LOG(kLoading, kWarning, "ModelViewer data set \"{}\" not listed: \"{}\": {}", rDirectory, packPath, errorCode.message());
+				LOG(kLoading, kWarning, "ModelViewer data set \"{}\" not listed: \"{}\": {}", rDirectory, packPath, common::ErrorMessage(errorCode));
 			}
 			else
 			{
@@ -391,7 +391,7 @@ static std::vector<std::filesystem::path> FindDataSets()
 			}
 			else if (status.type() == std::filesystem::file_type::none)
 			{
-				LOG(kLoading, kWarning, "ModelViewer data set \"{}\" not listed: {}", directory, errorCode.message());
+				LOG(kLoading, kWarning, "ModelViewer data set \"{}\" not listed: {}", directory, common::ErrorMessage(errorCode));
 			}
 		}
 	}

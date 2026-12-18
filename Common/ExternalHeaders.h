@@ -100,6 +100,7 @@ using namespace std::chrono_literals;
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <tuple>
 #include <type_traits>

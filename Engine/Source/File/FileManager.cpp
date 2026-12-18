@@ -26,15 +26,9 @@ void ChunkReadRequest::Reset()
 
 [[noreturn]] static void FailCreateDirectory(std::string_view directoryKind, const std::filesystem::path& rDirectoryPath, const std::error_code& rError)
 {
-	LOG(kLoading, kError, "Failed to create {} directory \"{}\" (error {}: {})", directoryKind, rDirectoryPath.string(), rError.value(), rError.message());
-	std::string message = "Failed to create the ";
-	message += directoryKind;
-	message += " directory:\n\n";
-	message += rDirectoryPath.string();
-	message += "\n\nError ";
-	message += std::to_string(rError.value());
-	message += ": ";
-	message += rError.message();
+	std::string errorMessage = common::ErrorMessage(rError);
+	LOG(kLoading, kError, "Failed to create {} directory \"{}\" (error {}: {})", directoryKind, rDirectoryPath, rError.value(), errorMessage);
+	std::string message = std::format("Failed to create the {} directory:\n\n{}\n\nError {}: {}", directoryKind, rDirectoryPath, rError.value(), errorMessage);
 	common::ScopedExpectedThrows scopedExpectedThrows;
 	throw std::runtime_error(message);
 }
@@ -72,7 +66,7 @@ FileManager::FileManager()
 	{
 		FailCreateDirectory("AppData", mAppDataDirectory, appDataDirectoryError);
 	}
-	LOG(kLoading, kDebug, "AppData directory: \"{}\"", mAppDataDirectory.string());
+	LOG(kLoading, kDebug, "AppData directory: \"{}\"", mAppDataDirectory);
 
 	std::filesystem::path dataDirectory = ResolveDataDirectory();
 	if (!gLaunchOptions.dataDirectory.empty())
@@ -81,7 +75,7 @@ FileManager::FileManager()
 	}
 	else
 	{
-		LOG(kLoading, kDebug, "Data directory: \"{}\"", dataDirectory.string());
+		LOG(kLoading, kDebug, "Data directory: \"{}\"", dataDirectory);
 	}
 
 	mpPackChunks = std::make_unique<PackChunks>(dataDirectory);
@@ -148,7 +142,7 @@ std::fstream FileManager::OpenFile(const FileFlags_t& rFlags, const std::filesys
 
 	std::filesystem::path file = GetFilePath(rFilename);
 	std::fstream fileStream(file, (rFlags & kRead ? std::ios::in : std::ios::out) | std::ios::binary);
-	LOG(kLoading, kDebug, "{} \"{}\" at \"{}\"", fileStream.is_open() ? (rFlags & kRead ? "Reading" : "Writing") : "Failed to open", rFilename.string(), file.string());
+	LOG(kLoading, kDebug, "{} \"{}\" at \"{}\"", fileStream.is_open() ? (rFlags & kRead ? "Reading" : "Writing") : "Failed to open", rFilename, file);
 	return fileStream;
 }
 
@@ -192,7 +186,7 @@ void FileManager::BackupExistingFile(const FileFlags_t& rFlags, const std::files
 void FileManager::RemoveFile(const std::filesystem::path& rFilename)
 {
 	std::filesystem::path file = GetFilePath(rFilename);
-	LOG(kLoading, kDebug, "Remove \"{}\" at \"{}\"", rFilename.string(), file.string());
+	LOG(kLoading, kDebug, "Remove \"{}\" at \"{}\"", rFilename, file);
 	std::filesystem::remove(file);
 }
 
@@ -259,7 +253,7 @@ bool FileManager::CommitAtomicWrite(const std::filesystem::path& rFilename, bool
 
 	if (!bWriteSucceeded)
 	{
-		LOG(kLoading, kError, "WriteFileAtomically stream bad after lambda for \"{}\"", rFilename.string());
+		LOG(kLoading, kError, "WriteFileAtomically stream bad after lambda for \"{}\"", rFilename);
 		std::error_code removeErrorCode;
 		std::filesystem::remove(temporaryPath, removeErrorCode);
 		return false;
@@ -269,13 +263,13 @@ bool FileManager::CommitAtomicWrite(const std::filesystem::path& rFilename, bool
 	std::filesystem::rename(temporaryPath, destinationPath, renameErrorCode);
 	if (renameErrorCode)
 	{
-		LOG(kLoading, kError, "WriteFileAtomically rename failed for \"{}\": {}", rFilename.string(), renameErrorCode.message());
+		LOG(kLoading, kError, "WriteFileAtomically rename failed for \"{}\": {}", rFilename, common::ErrorMessage(renameErrorCode));
 		std::error_code removeErrorCode;
 		std::filesystem::remove(temporaryPath, removeErrorCode);
 		return false;
 	}
 
-	LOG(kLoading, kDebug, "WriteFileAtomically committed \"{}\"", rFilename.string());
+	LOG(kLoading, kDebug, "WriteFileAtomically committed \"{}\"", rFilename);
 	return true;
 }
 

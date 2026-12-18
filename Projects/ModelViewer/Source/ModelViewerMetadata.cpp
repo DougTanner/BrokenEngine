@@ -307,7 +307,7 @@ void SaveModelMetadata(ModelViewerApplication& rApplication)
 	{
 		std::error_code removeErrorCode;
 		std::filesystem::remove(stagingPath, removeErrorCode);
-		rApplication.mModelMetadataStatus = std::format("Save failed: {}", errorCode ? errorCode.message() : "cannot write staging file");
+		rApplication.mModelMetadataStatus = std::format("Save failed: {}", errorCode ? common::ErrorMessage(errorCode) : "cannot write staging file");
 		return;
 	}
 	rApplication.mModelMetadataStatus = "Saved source metadata. Game packs update on the next data build.";

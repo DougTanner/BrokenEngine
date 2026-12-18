@@ -286,7 +286,7 @@ static bool PublishManifestAndPack(const std::filesystem::path& rTemporaryManife
 			{
 				if (!IsFileLockedError(renameError))
 				{
-					throw std::runtime_error(std::format("Failed to publish manifest: {}: \"{}\", \"{}\"", common::Utf8ToWide(renameError.message()), rTemporaryManifestFile, rManifestFile));
+					throw std::runtime_error(std::format("Failed to publish manifest: {}: \"{}\", \"{}\"", common::ErrorMessage(renameError), rTemporaryManifestFile, rManifestFile));
 				}
 				pendingFailure = lockedFailure;
 				continue;
@@ -307,7 +307,7 @@ static bool PublishManifestAndPack(const std::filesystem::path& rTemporaryManife
 			return true;
 		}
 		// The manifest is already published, so every cause must prompt rather than throw and strand a torn publish
-		pendingFailure = std::format("Failed to publish \"{}\": {}", rPackFile, common::Utf8ToWide(std::system_category().message(static_cast<int>(iError))));
+		pendingFailure = std::format("Failed to publish \"{}\": {}", rPackFile, common::ErrorMessage(std::error_code(static_cast<int>(iError), std::system_category())));
 	}
 }
 

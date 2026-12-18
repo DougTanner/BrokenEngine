@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main-reads-subdirectory-agents-md-during-plan-review",
+  "date": "2026-12-17",
+  "sessionBranch": "agy/49908692-a8a8-4d31-9e82-17e5e51f7dac",
+  "evidence": "read_file Common/Log/AGENTS.md during Tier-3 Plan review instead of delegating to the /external-grill-plan planner and passing Common/Log/AGENTS.md ## Contracts by path in briefs"
+}

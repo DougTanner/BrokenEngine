@@ -131,7 +131,7 @@ bool DifferenceStreamWriter::Save(FileFlags_t fileFlags, const std::filesystem::
 	// Any in-process write failure leaves a torn recording; delete the whole sibling set so a partial replay isn't loaded.
 	if (!failedFilename.empty())
 	{
-		LOG(kDefault, kError, "DifferenceStreamWriter save failed writing \"{}\"; deleting partial replay set", failedFilename.string());
+		LOG(kDefault, kError, "DifferenceStreamWriter save failed writing \"{}\"; deleting partial replay set", failedFilename);
 		CleanupFiles(rFilename);
 	}
 
@@ -148,7 +148,7 @@ void DifferenceStreamWriter::CleanupFiles(const std::filesystem::path& rFilename
 		}
 		catch (const std::filesystem::filesystem_error& rException)
 		{
-			LOG(kDefault, kError, "DifferenceStreamWriter cleanup failed removing \"{}\": {}", rPartialFilename.string(), rException.what());
+			LOG(kDefault, kError, "DifferenceStreamWriter cleanup failed removing \"{}\": {}", rPartialFilename, rException.what());
 		}
 	};
 

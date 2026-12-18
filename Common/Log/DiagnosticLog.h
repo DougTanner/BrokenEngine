@@ -9,7 +9,7 @@ class DiagnosticLog : public common::Singleton<DiagnosticLog>
 {
 public:
 
-	DiagnosticLog(int64_t iIndex, std::string_view filename);
+	DiagnosticLog(int64_t iIndex, const std::filesystem::path& rFilename);
 
 	DiagnosticLog(const DiagnosticLog&) = delete;
 	DiagnosticLog& operator=(const DiagnosticLog&) = delete;

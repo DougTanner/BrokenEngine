@@ -110,6 +110,12 @@ reviewed heap work and retain the root-required `// Heap:` rationale.
   formatters/workbuffer wrappers rather than temporary strings. New formatters
   for Common-visible types belong in `Log/LogFormatters.h`; higher-layer
   formatters stay with their owning hub.
+- On threads with a live `ThreadLocal` (`Log/AGENTS.md` `## Contracts`), format
+  `std::filesystem::path` directly through `Log/LogFormatters.h` instead of
+  `.string()`, which narrows through the active code page and throws
+  `std::system_error` when characters cannot map to it. Format `std::error_code`
+  text through `common::ErrorMessage` (`StringUtils.h`) instead of raw
+  `.message()`; it allocates, so keep it out of allocation-tracked call sites.
 - `kTemp` is reserved for transient diagnostics. Durable messages use the owning
   category and the root log-level meanings. Temporary code, including `kTemp`
   logs, never lands, so never review or style-check it beyond removing it.

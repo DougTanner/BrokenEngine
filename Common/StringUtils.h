@@ -31,6 +31,9 @@ int64_t GetSystemAnsiCodePage();
 // Converts UTF-8 text to UTF-16, decoding the whole text with the system ANSI code page instead when it is not valid UTF-8.
 std::wstring Utf8ToWide(std::string_view value);
 
+// Returns rError.message() as UTF-8, decoding non-UTF-8 text with the system ANSI code page.
+std::string ErrorMessage(const std::error_code& rError);
+
 // Splits rString at each rDelimiter and appends the remaining suffix.
 template<typename T>
 std::vector<T> Split(const T& rString, const T& rDelimiter)

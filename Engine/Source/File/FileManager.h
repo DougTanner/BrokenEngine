@@ -211,7 +211,7 @@ bool FileManager::WriteFileAtomically(const FileFlags_t& rFlags, const std::file
 	std::fstream stream = OpenFile(openFlags, temporaryFilename);
 	if (!stream.is_open())
 	{
-		LOG(kLoading, kError, "WriteFileAtomically failed to open \"{}.tmp\"", rFilename.string());
+		LOG(kLoading, kError, "WriteFileAtomically failed to open \"{}.tmp\"", rFilename);
 		return false;
 	}
 

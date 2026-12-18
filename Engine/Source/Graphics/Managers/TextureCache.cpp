@@ -203,7 +203,7 @@ bool TextureCache::TryLoadCachedTexture(const std::filesystem::path& rCachePath,
 	if (!bVersionHeaderValid || !fileStream || header.vkFormat != rTextureInfo.vkFormat || header.iWidth != rTextureInfo.vkExtent3D.width || header.iHeight != rTextureInfo.vkExtent3D.height || header.iMipmapLevels != rTextureInfo.iMipLevels || header.iArrayLayers != rTextureInfo.iArrayLayers)
 	{
 		fileStream.close();
-		LOG(kGraphics, kWarning, "Invalid cache file {} (header validation failed), regenerating", rCachePath.string());
+		LOG(kGraphics, kWarning, "Invalid cache file {} (header validation failed), regenerating", rCachePath);
 		return false;
 	}
 
@@ -213,7 +213,7 @@ bool TextureCache::TryLoadCachedTexture(const std::filesystem::path& rCachePath,
 	if (!fileStream)
 	{
 		fileStream.close();
-		LOG(kGraphics, kWarning, "Invalid cache file {} (truncated payload), regenerating", rCachePath.string());
+		LOG(kGraphics, kWarning, "Invalid cache file {} (truncated payload), regenerating", rCachePath);
 		return false;
 	}
 	fileStream.close();
@@ -224,7 +224,7 @@ bool TextureCache::TryLoadCachedTexture(const std::filesystem::path& rCachePath,
 		std::memcpy(destinationData.data(), data.data(), static_cast<size_t>(std::ssize(data)));
 	});
 
-	LOG(kLoading, kDebug, "Loaded cached texture from {}", rCachePath.string());
+	LOG(kLoading, kDebug, "Loaded cached texture from {}", rCachePath);
 	return true;
 }
 
@@ -247,7 +247,7 @@ void TextureCache::SaveTextureToCache(const std::filesystem::path& rCachePath, c
 		common::Write(rStream, data);
 	}))
 	{
-		LOG(kGraphics, kDebug, "Saved texture cache to {}", rCachePath.string());
+		LOG(kGraphics, kDebug, "Saved texture cache to {}", rCachePath);
 	}
 }
 
