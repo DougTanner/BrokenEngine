@@ -221,14 +221,11 @@ static void SyncBeachAmbientOcclusion(Texture& rAmbientOcclusion, std::span<cons
 // Blends in the leaf's shallow-water sand colour, shades braided-delta stream crossings, draws the strandline, and
 // darkens the damp band, in that order. Widths and strengths exceed physical values so each reads from the RTS camera.
 // Callers hold Texture::sEncodeMutex so the row dispatch below cannot overlap Texture.cpp's block-encode dispatch.
-static void SyncBeachColor(Texture& rColor, std::span<const float> unscaledHeightmap, const BeachPassMasks& rMasks, std::span<const float> flow, int64_t iElevationWidth, int64_t iElevationHeight, int64_t iDivisor, float fMetersPerTexel)
+static void SyncBeachColor(Texture& rColor, std::span<const float> unscaledHeightmap, const BeachPassMasks& rMasks, std::span<const float> flow, int64_t iElevationWidth, int64_t iElevationHeight, int64_t iDivisor, float fMetersPerTexel, const BeachColorTuning& rColorTuning)
 {
-	static constexpr float kfDampReach = 0.85f;
-	static constexpr float kfDampDarken = 0.13f;
-
 	// Swash run-up height over the foreshore slope: the berm-face distance inland of the advanced shoreline.
-	static constexpr float kfRunUpDistanceMeters = 0.35f / kBeachTuning.fBeachForeshoreSlope;
-	static constexpr float kpfStrandline[3] = {92.0f, 82.0f, 58.0f};
+	float fRunUpDistanceMeters = rColorTuning.fRunUpHeightMeters / kBeachTuning.fBeachForeshoreSlope;
+	float pfStrandline[3] = {rColorTuning.fStrandlineColorRed, rColorTuning.fStrandlineColorGreen, rColorTuning.fStrandlineColorBlue};
 
 	ASSERT(std::ssize(rColor.mData) == 1);
 	std::vector<float>& rPixels = rColor.mData.at(0);
@@ -315,23 +312,23 @@ static void SyncBeachColor(Texture& rColor, std::span<const float> unscaledHeigh
 				float fXMeters = (fSampleX + 0.5f - 0.5f * static_cast<float>(iElevationWidth)) * fMetersPerTexel;
 				float fDistance = SampleFieldBilinear(rMasks.shoreDistance, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
 				float fExposure = SampleFieldBilinear(rMasks.exposure, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-				float fRunUp = kfRunUpDistanceMeters * std::lerp(0.6f, 1.6f, fExposure);
+				float fRunUp = fRunUpDistanceMeters * std::lerp(rColorTuning.fRunUpExposureMinimum, rColorTuning.fRunUpExposureMaximum, fExposure);
 
 				// Strandline: a wrack line at the run-up limit and a fainter one further inland.
-				float fPrimaryOffset = (fDistance + fRunUp + 0.3f) / 0.7f;
-				float fSecondaryOffset = (fDistance + fRunUp + 2.8f) / 0.7f;
-				float fLine = std::exp(-fPrimaryOffset * fPrimaryOffset) + 0.5f * std::exp(-fSecondaryOffset * fSecondaryOffset);
-				float fBreak = Smoothstep(-0.2f, 0.3f, BeachNoise(fXMeters, fYMeters, 15.0f, 1'001ui32));
-				float fStrandline = 0.75f * std::min(fLine, 1.0f) * fBreak * fBeachPresence;
+				float fPrimaryOffset = (fDistance + fRunUp + rColorTuning.fStrandlinePrimaryOffsetMeters) / rColorTuning.fStrandlineWidthMeters;
+				float fSecondaryOffset = (fDistance + fRunUp + rColorTuning.fStrandlineSecondaryOffsetMeters) / rColorTuning.fStrandlineWidthMeters;
+				float fLine = std::exp(-fPrimaryOffset * fPrimaryOffset) + rColorTuning.fStrandlineSecondaryStrength * std::exp(-fSecondaryOffset * fSecondaryOffset);
+				float fBreak = Smoothstep(-0.2f, 0.3f, BeachNoise(fXMeters, fYMeters, rColorTuning.fStrandlineBreakWavelengthMeters, 1'001ui32));
+				float fStrandline = rColorTuning.fStrandlineStrength * std::min(fLine, 1.0f) * fBreak * fBeachPresence;
 				for (int64_t iChannel = 0; iChannel < 3; ++iChannel)
 				{
-					pfPixel[iChannel] = std::lerp(pfPixel[iChannel], kpfStrandline[iChannel], fStrandline);
+					pfPixel[iChannel] = std::lerp(pfPixel[iChannel], pfStrandline[iChannel], fStrandline);
 				}
 
 				// Soft damp: darkened sand seaward of a broken edge inside the run-up.
-				float fEdge = -fRunUp * (kfDampReach + 0.35f * WarpedNoise(fXMeters, fYMeters, 30.0f, 8.0f, 10.0f, 1'801ui32));
-				float fDamp = Smoothstep(fEdge - 1.2f, fEdge + 1.2f, fDistance) * Smoothstep(-0.6f, 0.3f, Noise(fXMeters, fYMeters, 18.0f, 1'802ui32));
-				float fDampScale = 1.0f - kfDampDarken * fDamp * fBeachOrSeabed;
+				float fEdge = -fRunUp * (rColorTuning.fDampReach + rColorTuning.fDampEdgeNoiseAmplitude * WarpedNoise(fXMeters, fYMeters, 30.0f, 8.0f, rColorTuning.fDampEdgeNoiseWavelengthMeters, 1'801ui32));
+				float fDamp = Smoothstep(fEdge - rColorTuning.fDampEdgeSoftnessMeters, fEdge + rColorTuning.fDampEdgeSoftnessMeters, fDistance) * Smoothstep(-0.6f, 0.3f, Noise(fXMeters, fYMeters, rColorTuning.fDampNoiseWavelengthMeters, 1'802ui32));
+				float fDampScale = 1.0f - rColorTuning.fDampDarken * fDamp * fBeachOrSeabed;
 				for (int64_t iChannel = 0; iChannel < 3; ++iChannel)
 				{
 					pfPixel[iChannel] *= fDampScale;
@@ -835,7 +832,11 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 		}
 	}
 
-	BeachPassMasks beachMasks = ApplyBeachPass(rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, fMetersPerTexelX, bEncodeTextures);
+	std::filesystem::path beachColorTuningFile = GetBeachColorTuningPath();
+	gpFileManager->mpInputFingerprintCache->RequirePinned(beachColorTuningFile);
+	BeachColorTuning beachColorTuning = ReadBeachColorTuning(beachColorTuningFile);
+
+	BeachPassMasks beachMasks = ApplyBeachPass(rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, fMetersPerTexelX, bEncodeTextures, beachColorTuning);
 	std::vector<float> unscaledHeightmap = rOut.cpuHeightmapData;
 
 	// Only land scales: the sea floor and underwater mask threshold are constants at or below 0, so
@@ -914,7 +915,7 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 			std::lock_guard<std::mutex> lock(Texture::sEncodeMutex);
 			Texture texture(textureSourceDirectory / "Color.png", FileType::kImage);
 			texture.Crop(baked.iCropX, baked.iCropY, baked.iCropWidth, baked.iCropHeight);
-			SyncBeachColor(texture, unscaledHeightmap, beachMasks, flow, iElevationWidth, iElevationHeight, kiElevationDivisor, fMetersPerTexelX);
+			SyncBeachColor(texture, unscaledHeightmap, beachMasks, flow, iElevationWidth, iElevationHeight, kiElevationDivisor, fMetersPerTexelX, beachColorTuning);
 			// Flat alpha stays 255 so BC7 keeps its alpha-free mode and the kVerifyNoAlpha assert
 			// at Save still passes — RGB carries the underwater zero, alpha is invariant.
 			const float pfFlatColor[4] = {0.0f, 0.0f, 0.0f, 255.0f};
@@ -980,6 +981,7 @@ std::string ExportIsland::GetInputFingerprint() const
 			fingerprint[pcFile] = gpFileManager->mpInputFingerprintCache->Get(mInputPath / pcFile);
 		}
 	}
+	fingerprint["beachColorTuning"] = RequirePublishedBeachColorTuningFingerprint();
 	fingerprint["textureVersion"] = kiTextureVersion;
 	return fingerprint.dump();
 }

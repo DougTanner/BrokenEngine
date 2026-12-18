@@ -1,5 +1,7 @@
 #include "BeachPass.h"
 
+#include "FileManager.h"
+
 
 struct BeachLeaf
 {
@@ -8,22 +10,52 @@ struct BeachLeaf
 	float fMetersPerTexel = 0.0f;
 };
 
-// Colour-only exposure and dune tuning: distances are in raw meters unless named in texels; gains, counts, and strengths
-// are unitless, pushed toward visible over subtle so they read from the RTS camera. BeachNoise's fBM rarely leaves +-0.5,
-// so the gain stretches it toward the -1..1 range the layers expect.
+struct BeachColorTuningField
+{
+	const char* pcKey = nullptr;
+	float BeachColorTuning::* pMember = nullptr;
+	float fMinimum = 0.0f;
+	float fMaximum = 0.0f;
+};
+
+constexpr BeachColorTuningField kpBeachColorTuningFields[] =
+{
+	{.pcKey = "exposureFetchMeters", .pMember = &BeachColorTuning::fExposureFetchMeters, .fMinimum = 1.0e-3f, .fMaximum = 10'000.0f},
+	{.pcKey = "exposureLandFillMeters", .pMember = &BeachColorTuning::fExposureLandFillMeters, .fMinimum = 1.0e-3f, .fMaximum = 10'000.0f},
+	{.pcKey = "exposureSmoothMeters", .pMember = &BeachColorTuning::fExposureSmoothMeters, .fMinimum = 1.0e-3f, .fMaximum = 10'000.0f},
+	{.pcKey = "runUpExposureMinimum", .pMember = &BeachColorTuning::fRunUpExposureMinimum, .fMinimum = 0.0f, .fMaximum = 100.0f},
+	{.pcKey = "runUpExposureMaximum", .pMember = &BeachColorTuning::fRunUpExposureMaximum, .fMinimum = 0.0f, .fMaximum = 100.0f},
+
+	{.pcKey = "runUpHeightMeters", .pMember = &BeachColorTuning::fRunUpHeightMeters, .fMinimum = 0.0f, .fMaximum = 1'000.0f},
+	{.pcKey = "strandlineStrength", .pMember = &BeachColorTuning::fStrandlineStrength, .fMinimum = 0.0f, .fMaximum = 1.0f},
+	{.pcKey = "strandlinePrimaryOffsetMeters", .pMember = &BeachColorTuning::fStrandlinePrimaryOffsetMeters, .fMinimum = -10'000.0f, .fMaximum = 10'000.0f},
+	{.pcKey = "strandlineSecondaryOffsetMeters", .pMember = &BeachColorTuning::fStrandlineSecondaryOffsetMeters, .fMinimum = -10'000.0f, .fMaximum = 10'000.0f},
+	{.pcKey = "strandlineWidthMeters", .pMember = &BeachColorTuning::fStrandlineWidthMeters, .fMinimum = 1.0e-3f, .fMaximum = 10'000.0f},
+	{.pcKey = "strandlineSecondaryStrength", .pMember = &BeachColorTuning::fStrandlineSecondaryStrength, .fMinimum = 0.0f, .fMaximum = 10.0f},
+	{.pcKey = "strandlineBreakWavelengthMeters", .pMember = &BeachColorTuning::fStrandlineBreakWavelengthMeters, .fMinimum = 1.0e-3f, .fMaximum = 100'000.0f},
+	{.pcKey = "strandlineColorRed", .pMember = &BeachColorTuning::fStrandlineColorRed, .fMinimum = 0.0f, .fMaximum = 255.0f},
+	{.pcKey = "strandlineColorGreen", .pMember = &BeachColorTuning::fStrandlineColorGreen, .fMinimum = 0.0f, .fMaximum = 255.0f},
+	{.pcKey = "strandlineColorBlue", .pMember = &BeachColorTuning::fStrandlineColorBlue, .fMinimum = 0.0f, .fMaximum = 255.0f},
+
+	{.pcKey = "dampReach", .pMember = &BeachColorTuning::fDampReach, .fMinimum = 0.0f, .fMaximum = 100.0f},
+	{.pcKey = "dampDarken", .pMember = &BeachColorTuning::fDampDarken, .fMinimum = 0.0f, .fMaximum = 1.0f},
+	{.pcKey = "dampEdgeNoiseAmplitude", .pMember = &BeachColorTuning::fDampEdgeNoiseAmplitude, .fMinimum = 0.0f, .fMaximum = 100.0f},
+	{.pcKey = "dampEdgeSoftnessMeters", .pMember = &BeachColorTuning::fDampEdgeSoftnessMeters, .fMinimum = 1.0e-3f, .fMaximum = 10'000.0f},
+	{.pcKey = "dampEdgeNoiseWavelengthMeters", .pMember = &BeachColorTuning::fDampEdgeNoiseWavelengthMeters, .fMinimum = 1.0e-3f, .fMaximum = 100'000.0f},
+	{.pcKey = "dampNoiseWavelengthMeters", .pMember = &BeachColorTuning::fDampNoiseWavelengthMeters, .fMinimum = 1.0e-3f, .fMaximum = 100'000.0f},
+
+	{.pcKey = "duneInlandStartMeters", .pMember = &BeachColorTuning::fDuneInlandStartMeters, .fMinimum = -10'000.0f, .fMaximum = 10'000.0f},
+	{.pcKey = "duneInlandFullMeters", .pMember = &BeachColorTuning::fDuneInlandFullMeters, .fMinimum = -10'000.0f, .fMaximum = 10'000.0f},
+	{.pcKey = "duneStrength", .pMember = &BeachColorTuning::fDuneStrength, .fMinimum = 0.0f, .fMaximum = 1.0f},
+	{.pcKey = "duneClumpWavelengthMeters", .pMember = &BeachColorTuning::fDuneClumpWavelengthMeters, .fMinimum = 1.0e-3f, .fMaximum = 100'000.0f},
+	{.pcKey = "duneSpeckleWavelengthMeters", .pMember = &BeachColorTuning::fDuneSpeckleWavelengthMeters, .fMinimum = 1.0e-3f, .fMaximum = 100'000.0f},
+	{.pcKey = "dunePatchWavelengthMeters", .pMember = &BeachColorTuning::fDunePatchWavelengthMeters, .fMinimum = 1.0e-3f, .fMaximum = 100'000.0f},
+};
+
+// BeachNoise's fBM rarely leaves +-0.5, so kfNoiseGain stretches it toward the -1..1 range the colour layers expect.
 constexpr float kfNoiseGain = 2.0f;
 constexpr int64_t kiExposureCellTexels = 4;
 constexpr int64_t kiExposureRayCount = 24;
-constexpr float kfExposureFetchMeters = 150.0f;
-constexpr float kfExposureLandFillMeters = 12.0f;
-constexpr float kfExposureSmoothMeters = 4.0f;
-
-constexpr float kfDuneInlandStartMeters = 3.0f;
-constexpr float kfDuneInlandFullMeters = 6.0f;
-constexpr float kfDuneClumpWavelengthMeters = 5.0f;
-constexpr float kfDuneSpeckleWavelengthMeters = 1.5f;
-constexpr float kfDunePatchWavelengthMeters = 30.0f;
-constexpr float kfDuneStrength = 0.9f;
 
 static_assert(kBeachTuning.fBeachCloseRadiusMeters >= 0.0f);
 static_assert(kBeachTuning.fBeachEnvelopeSmoothMeters >= 0.0f);
@@ -42,6 +74,122 @@ static_assert(kBeachTuning.fBeachSandbarHeightMeters >= 0.0f);
 static_assert(kBeachTuning.fBeachSandbarDistanceMeters > 0.0f);
 
 static std::vector<float> ComputeSignedShoreDistanceRange(std::span<const float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel, float fMinInlandMeters, float fMaxOffshoreMeters);
+
+std::filesystem::path GetBeachColorTuningPath()
+{
+	return gpFileManager->mpInputDirectories[0] / "Islands" / kpcBeachColorTuningFile;
+}
+
+// Trust boundary: BeachColorTuning.json is an authored file. Throws std::runtime_error naming the file, key,
+// value, and bound on the first invalid entry.
+BeachColorTuning ReadBeachColorTuning(const std::filesystem::path& rTuningFile)
+{
+	if (!std::filesystem::is_regular_file(rTuningFile))
+	{
+		throw std::runtime_error(std::format("\"{}\" is missing", rTuningFile));
+	}
+	std::vector<std::byte> bytes;
+	try
+	{
+		bytes = common::ReadEntireFile(rTuningFile);
+	}
+	catch (const std::exception& rException)
+	{
+		throw std::runtime_error(std::format("\"{}\" could not be read: {}", rTuningFile, common::Utf8ToWide(rException.what())));
+	}
+	// nlohmann::json's iterator-range parse stops at a raw NUL byte under default JSON_STRICT_NUL_HANDLING.
+	if (std::ranges::contains(bytes, std::byte {0}))
+	{
+		throw std::runtime_error(std::format("\"{}\" is not valid JSON (embedded NUL byte)", rTuningFile));
+	}
+	const char* pcText = reinterpret_cast<const char*>(bytes.data());
+	nlohmann::json parsed = nlohmann::json::parse(pcText, pcText + std::ssize(bytes), nullptr, false);
+	if (parsed.is_discarded())
+	{
+		throw std::runtime_error(std::format("\"{}\" is not valid JSON", rTuningFile));
+	}
+	if (!parsed.is_object())
+	{
+		throw std::runtime_error(std::format("\"{}\" must be a JSON object", rTuningFile));
+	}
+
+	BeachColorTuning tuning {};
+	for (const BeachColorTuningField& rField : kpBeachColorTuningFields)
+	{
+		auto it = parsed.find(rField.pcKey);
+		if (it == parsed.end())
+		{
+			throw std::runtime_error(std::format("\"{}\" is missing \"{}\"", rTuningFile, rField.pcKey));
+		}
+		const nlohmann::json& rValue = *it;
+		if (!rValue.is_number())
+		{
+			throw std::runtime_error(std::format("\"{}\" \"{}\" is {}; it must be a number in [{}, {}]", rTuningFile, rField.pcKey, rValue.dump(), rField.fMinimum, rField.fMaximum));
+		}
+		double fRead = rValue.get<double>();
+		if (!std::isfinite(fRead) || std::abs(fRead) > std::numeric_limits<float>::max())
+		{
+			throw std::runtime_error(std::format("\"{}\" \"{}\" is {}; it must fit in a finite float in [{}, {}]", rTuningFile, rField.pcKey, fRead, rField.fMinimum, rField.fMaximum));
+		}
+		float fValue = static_cast<float>(fRead);
+		if (fValue == 0.0f)
+		{
+			fValue = 0.0f;
+		}
+		if (fValue < rField.fMinimum || fValue > rField.fMaximum)
+		{
+			throw std::runtime_error(std::format("\"{}\" \"{}\" is {}; it must be in [{}, {}]", rTuningFile, rField.pcKey, fValue, rField.fMinimum, rField.fMaximum));
+		}
+		tuning.*rField.pMember = fValue;
+	}
+
+	if (parsed.size() != std::size(kpBeachColorTuningFields))
+	{
+		for ([[maybe_unused]] const auto& [rKey, rValue] : parsed.items())
+		{
+			bool bKnown = std::ranges::any_of(kpBeachColorTuningFields, [&rKey](const BeachColorTuningField& rField)
+			{
+				return rKey == rField.pcKey;
+			});
+			if (!bKnown)
+			{
+				throw std::runtime_error(std::format("\"{}\" has unexpected key \"{}\"", rTuningFile, rKey));
+			}
+		}
+	}
+
+	if (tuning.fDuneInlandStartMeters >= tuning.fDuneInlandFullMeters)
+	{
+		throw std::runtime_error(std::format("\"{}\" \"duneInlandStartMeters\" is {}; it must be less than \"duneInlandFullMeters\" ({})", rTuningFile, tuning.fDuneInlandStartMeters, tuning.fDuneInlandFullMeters));
+	}
+
+	float fMaximumRunUp = (tuning.fRunUpHeightMeters / kBeachTuning.fBeachForeshoreSlope) * std::max(tuning.fRunUpExposureMinimum, tuning.fRunUpExposureMaximum);
+	// ComputeWaveExposure can round slightly above 1.0f, and round-to-nearest-even collapses fEdge +- softness at even significands when softness <= half the ULP.
+	float fMaximumEdge = fMaximumRunUp * (tuning.fDampReach + tuning.fDampEdgeNoiseAmplitude) * (1.0f + 16.0f * std::numeric_limits<float>::epsilon());
+	float fHalfMaximumEdgeSpacing = 0.5f * (std::nextafter(fMaximumEdge, std::numeric_limits<float>::infinity()) - fMaximumEdge);
+	if (tuning.fDampEdgeSoftnessMeters <= fHalfMaximumEdgeSpacing)
+	{
+		throw std::runtime_error(std::format("\"{}\" \"dampEdgeSoftnessMeters\" is {}; it must be greater than {} to keep damp ramp edges distinct up to {}", rTuningFile, tuning.fDampEdgeSoftnessMeters, fHalfMaximumEdgeSpacing, fMaximumEdge));
+	}
+
+	return tuning;
+}
+
+std::string GetBeachColorTuningFingerprint()
+{
+	std::filesystem::path tuningFile = GetBeachColorTuningPath();
+	gpFileManager->mpInputFingerprintCache->Pin(tuningFile);
+	BeachColorTuning tuning = ReadBeachColorTuning(tuningFile);
+	nlohmann::json canonical;
+	for (const BeachColorTuningField& rField : kpBeachColorTuningFields)
+	{
+		canonical[rField.pcKey] = tuning.*rField.pMember;
+	}
+	std::string canonicalText = canonical.dump();
+	common::Sha256Hasher hasher;
+	hasher.Update(std::as_writable_bytes(std::span(canonicalText)));
+	return FinishFingerprint(hasher);
+}
 
 // fEdgeZero may exceed fEdgeOne, which reverses the ramp.
 float Smoothstep(float fEdgeZero, float fEdgeOne, float fValue)
@@ -475,7 +623,7 @@ float SampleFieldBilinear(std::span<const float> field, int64_t iWidth, int64_t 
 
 // Fetch-weighted openness to a south-west swell, 0 sheltered to 1 exposed. Rays run on a coarse grid of the closed land
 // mask; land texels take the exposure of nearby water so the whole beach band reads the coast it faces.
-static std::vector<float> ComputeWaveExposure(std::span<const float> closedMask, const BeachLeaf& rLeaf)
+static std::vector<float> ComputeWaveExposure(std::span<const float> closedMask, const BeachLeaf& rLeaf, const BeachColorTuning& rColorTuning)
 {
 	int64_t iCoarseWidth = (rLeaf.iWidth + kiExposureCellTexels - 1) / kiExposureCellTexels;
 	int64_t iCoarseHeight = (rLeaf.iHeight + kiExposureCellTexels - 1) / kiExposureCellTexels;
@@ -518,7 +666,7 @@ static std::vector<float> ComputeWaveExposure(std::span<const float> closedMask,
 		rays.at(iRay) = {.fDirectionX = std::cos(fSourceAngle + fOffset), .fDirectionY = std::sin(fSourceAngle + fOffset), .fWeight = fCosine * fCosine};
 		fTotalWeight += fCosine * fCosine;
 	}
-	int64_t iMaximumSteps = std::max(static_cast<int64_t>(std::lround(kfExposureFetchMeters / coarseLeaf.fMetersPerTexel)), 1i64);
+	int64_t iMaximumSteps = std::max(static_cast<int64_t>(std::lround(rColorTuning.fExposureFetchMeters / coarseLeaf.fMetersPerTexel)), 1i64);
 
 	std::vector<float> coarseExposure(static_cast<size_t>(iCoarseCount), 0.0f);
 	std::vector<float> coarseWater(static_cast<size_t>(iCoarseCount), 0.0f);
@@ -557,8 +705,8 @@ static std::vector<float> ComputeWaveExposure(std::span<const float> closedMask,
 		}
 	}
 
-	std::vector<float> spreadExposure = SmoothField(coarseExposure, coarseLeaf, kfExposureLandFillMeters);
-	std::vector<float> spreadWater = SmoothField(coarseWater, coarseLeaf, kfExposureLandFillMeters);
+	std::vector<float> spreadExposure = SmoothField(coarseExposure, coarseLeaf, rColorTuning.fExposureLandFillMeters);
+	std::vector<float> spreadWater = SmoothField(coarseWater, coarseLeaf, rColorTuning.fExposureLandFillMeters);
 	for (int64_t iCell = 0; iCell < iCoarseCount; ++iCell)
 	{
 		if (coarseLand.at(iCell) != 0)
@@ -578,10 +726,10 @@ static std::vector<float> ComputeWaveExposure(std::span<const float> closedMask,
 			exposure.at(iY * rLeaf.iWidth + iX) = SampleFieldBilinear(coarseExposure, iCoarseWidth, iCoarseHeight, fCoarseX, fCoarseY);
 		}
 	}
-	return SmoothField(exposure, rLeaf, kfExposureSmoothMeters);
+	return SmoothField(exposure, rLeaf, rColorTuning.fExposureSmoothMeters);
 }
 
-BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel, bool bEncodeTextures)
+BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel, bool bEncodeTextures, const BeachColorTuning& rColorTuning)
 {
 	BeachLeaf leaf {.iWidth = iWidth, .iHeight = iHeight, .fMetersPerTexel = fMetersPerTexel};
 
@@ -638,7 +786,7 @@ BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_
 	if (bEncodeTextures)
 	{
 		masks.shoreDistance = shoreDistances;
-		masks.exposure = ComputeWaveExposure(closedMask, leaf);
+		masks.exposure = ComputeWaveExposure(closedMask, leaf, rColorTuning);
 		masks.duneWeight.resize(static_cast<size_t>(std::ssize(source)), 0.0f);
 	}
 
@@ -720,12 +868,12 @@ BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_
 			{
 				// Back-beach clumps hand the texel back to Gaea's own colour and vegetation.
 				float fColorWeight = masks.colorWeight.at(i);
-				float fBack = Smoothstep(0.05f, 0.25f, fColorWeight) * Smoothstep(0.95f, 0.6f, fColorWeight) * Smoothstep(-kfDuneInlandStartMeters, -kfDuneInlandFullMeters, fEffectiveDistance);
+				float fBack = Smoothstep(0.05f, 0.25f, fColorWeight) * Smoothstep(0.95f, 0.6f, fColorWeight) * Smoothstep(-rColorTuning.fDuneInlandStartMeters, -rColorTuning.fDuneInlandFullMeters, fEffectiveDistance);
 				float fXMeters = LeafMetersX(leaf, iX);
 				float fYMeters = LeafMetersY(leaf, iY);
-				float fClumps = Smoothstep(0.0f, 0.4f, Noise(fXMeters, fYMeters, kfDuneClumpWavelengthMeters, 51ui32)) * Smoothstep(-0.3f, 0.3f, Noise(fXMeters, fYMeters, kfDuneSpeckleWavelengthMeters, 52ui32));
-				float fPatch = Smoothstep(-0.5f, 0.1f, Noise(fXMeters, fYMeters, kfDunePatchWavelengthMeters, 53ui32));
-				float fDune = kfDuneStrength * fBack * fClumps * fPatch;
+				float fClumps = Smoothstep(0.0f, 0.4f, Noise(fXMeters, fYMeters, rColorTuning.fDuneClumpWavelengthMeters, 51ui32)) * Smoothstep(-0.3f, 0.3f, Noise(fXMeters, fYMeters, rColorTuning.fDuneSpeckleWavelengthMeters, 52ui32));
+				float fPatch = Smoothstep(-0.5f, 0.1f, Noise(fXMeters, fYMeters, rColorTuning.fDunePatchWavelengthMeters, 53ui32));
+				float fDune = rColorTuning.fDuneStrength * fBack * fClumps * fPatch;
 				masks.duneWeight.at(i) = fDune;
 				masks.colorWeight.at(i) = fColorWeight * (1.0f - fDune);
 			}

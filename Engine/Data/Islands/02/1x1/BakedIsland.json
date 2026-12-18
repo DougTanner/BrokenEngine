@@ -1,6 +1,7 @@
 {
   "archetype": "8d07a12cfb0656fa5a50eda1eb3218a747b77441223226678e59c7ed79f9b19f",
   "bakeVersion": 29,
+  "beachColorTuning": "81141e2985fe7820e49dd2c734566a6f13040d33f7934659df518d84e792150a",
   "choice": 0,
   "columns": 1,
   "island": "d4cc908b12dcb5859f663cd1d8b5a2f466c84f7a44da225ee021772b982489c1",
@@ -23,5 +24,5 @@
   "rows": 1,
   "splitVersion": 8,
   "textureVersion": 8,
-  "version": 4
+  "version": 5
 }

@@ -19,6 +19,19 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-18 agy/1914e456-77ef-4352-9577-619226b7ffc0 —
+  DataPacker/Source/ExportJobs/ExportIsland.cpp:985 — Load, validate, and hash
+  BeachColorTuning.json once into memory during BakeIslandIntermediates
+  (matching how Main.cpp loads TuningConstants.json once before exports) and
+  read that immutable in-memory tuning struct and fingerprint in
+  PublishedIslandBake and ExportIsland instead of re-reading
+  BeachColorTuning.json from disk on every fingerprint and leaf export — makes
+  unnecessary: DataPacker/Source/ExportJobs/ExportIsland.cpp:985,
+  DataPacker/Source/ExportJobs/ExportIsland.cpp:836
+- 2026-12-18 agy/1914e456-77ef-4352-9577-619226b7ffc0 — Size observation
+  DataPacker/Source/ExportJobs/Island/BeachPass.cpp:13 — The field descriptors,
+  authored JSON reader and fingerprint form a cohesive extraction candidate
+  separate from beach processing.
 - 2026-12-18 agy/3adbab00-30a8-4f12-94a0-60843cb9a0df —
   Common/StringUtils.cpp:59 — Bound Utf8CutSize's backward continuation-byte
   scan to at most 3 bytes (matching UTF-8's 4-byte maximum code-point length)

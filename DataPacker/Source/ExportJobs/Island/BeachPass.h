@@ -69,6 +69,46 @@ struct BeachTuning
 
 inline constexpr BeachTuning kBeachTuning {};
 
+inline constexpr char kpcBeachColorTuningFile[] = "BeachColorTuning.json";
+
+struct BeachColorTuning
+{
+	float fExposureFetchMeters = 0.0f;
+	float fExposureLandFillMeters = 0.0f;
+	float fExposureSmoothMeters = 0.0f;
+	float fRunUpExposureMinimum = 0.0f;
+	float fRunUpExposureMaximum = 0.0f;
+
+	float fRunUpHeightMeters = 0.0f;
+	float fStrandlineStrength = 0.0f;
+	float fStrandlinePrimaryOffsetMeters = 0.0f;
+	float fStrandlineSecondaryOffsetMeters = 0.0f;
+	float fStrandlineWidthMeters = 0.0f;
+	float fStrandlineSecondaryStrength = 0.0f;
+	float fStrandlineBreakWavelengthMeters = 0.0f;
+	float fStrandlineColorRed = 0.0f;
+	float fStrandlineColorGreen = 0.0f;
+	float fStrandlineColorBlue = 0.0f;
+
+	float fDampReach = 0.0f;
+	float fDampDarken = 0.0f;
+	float fDampEdgeNoiseAmplitude = 0.0f;
+	float fDampEdgeSoftnessMeters = 0.0f;
+	float fDampEdgeNoiseWavelengthMeters = 0.0f;
+	float fDampNoiseWavelengthMeters = 0.0f;
+
+	float fDuneInlandStartMeters = 0.0f;
+	float fDuneInlandFullMeters = 0.0f;
+	float fDuneStrength = 0.0f;
+	float fDuneClumpWavelengthMeters = 0.0f;
+	float fDuneSpeckleWavelengthMeters = 0.0f;
+	float fDunePatchWavelengthMeters = 0.0f;
+};
+
+std::filesystem::path GetBeachColorTuningPath();
+BeachColorTuning ReadBeachColorTuning(const std::filesystem::path& rTuningFile);
+std::string GetBeachColorTuningFingerprint();
+
 struct BeachPassMasks
 {
 	std::vector<float> geometryWeight;
@@ -103,7 +143,7 @@ float SampleFieldBilinear(std::span<const float> field, int64_t iWidth, int64_t 
 // kBeachTuning.fBeachMaxHeightMeters are untouched, raw land is never lowered, and raised seabed stays at or above
 // common::kfSeaBottomMeters. The pass is single-threaded with fixed iteration counts so output bytes are reproducible.
 // bEncodeTextures also fills shoreDistance, exposure, and duneWeight, which no height reads.
-BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel, bool bEncodeTextures);
+BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel, bool bEncodeTextures, const BeachColorTuning& rColorTuning);
 
 // Signed Euclidean distance in meters to the interpolated elevation == 0 shoreline: positive offshore, zero at shoreline,
 // negative inland, clamped to [common::kfShoreSdfMinInlandMeters, common::kfShoreSdfMaxMeters].

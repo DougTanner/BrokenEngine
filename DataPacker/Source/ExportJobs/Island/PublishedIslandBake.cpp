@@ -1,6 +1,7 @@
 #include "PublishedIslandBake.h"
 
 #include "BakeIslandIntermediatesInternal.h"
+#include "BeachPass.h"
 #include "FileManager.h"
 #include "GaeaArchetype.h"
 
@@ -21,15 +22,21 @@ struct PendingPublication
 
 static std::map<std::filesystem::path, PendingPublication> sPendingPublications;
 static std::unordered_set<std::filesystem::path> sPublishedLeaves;
+static std::string sBeachColorTuningFingerprint;
 
 static nlohmann::json PublicationIdentity(const IslandBakeContext& rContext, const RouteSubdivision& rRoute, int64_t iBakeVersion, int64_t iSplitVersion)
 {
+	if (sBeachColorTuningFingerprint.empty())
+	{
+		sBeachColorTuningFingerprint = GetBeachColorTuningFingerprint();
+	}
 	nlohmann::json identity;
 	identity["magic"] = "BrokenEngineIslandBake";
-	identity["version"] = 4;
+	identity["version"] = 5;
 	identity["bakeVersion"] = iBakeVersion;
 	identity["splitVersion"] = iSplitVersion;
 	identity["textureVersion"] = ExportIsland::kiTextureVersion;
+	identity["beachColorTuning"] = sBeachColorTuningFingerprint;
 	identity["island"] = gpFileManager->mpInputFingerprintCache->Get(rContext.rIslandJsonFile, InputFingerprintMode::kTextCrLf);
 	identity["archetype"] = GetArchetypeIdentity(rContext.rArchetypeFile, rContext.rDimensions, rContext.iSeed, rRoute.iGaeaChoice);
 	identity["route"] = rRoute.pcLabel;
@@ -170,6 +177,7 @@ void ResetPublishedIslandBakes()
 {
 	sPendingPublications.clear();
 	sPublishedLeaves.clear();
+	sBeachColorTuningFingerprint.clear();
 }
 
 static void WritePublication(const std::filesystem::path& rRoute, const PendingPublication& rPending)
@@ -209,4 +217,14 @@ void FinalizePublishedIslandBakes()
 bool IsPublishedIslandLeaf(const std::filesystem::path& rLeaf)
 {
 	return sPublishedLeaves.contains(rLeaf);
+}
+
+std::string RequirePublishedBeachColorTuningFingerprint()
+{
+	std::string beachColorTuning = GetBeachColorTuningFingerprint();
+	if (beachColorTuning != sBeachColorTuningFingerprint)
+	{
+		throw std::runtime_error(std::format("\"{}\" changed after island prepass validation", GetBeachColorTuningPath()));
+	}
+	return beachColorTuning;
 }

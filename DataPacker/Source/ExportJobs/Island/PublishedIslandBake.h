@@ -7,5 +7,6 @@ bool UsePublishedIslandBake(const IslandBakeContext& rContext, const RouteSubdiv
 void CopyIslandBakeGeometry(const std::filesystem::path& rRouteDirectory, int64_t iLeafCount);
 void FinalizePublishedIslandBakes();
 bool IsPublishedIslandLeaf(const std::filesystem::path& rLeaf);
+std::string RequirePublishedBeachColorTuningFingerprint();
 
 void ResetPublishedIslandBakes();
