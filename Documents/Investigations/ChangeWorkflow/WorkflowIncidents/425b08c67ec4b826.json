@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/subagent-reporting.md",
+  "symptom": "main repeats remedies or values from cited review and diagnostic files in task briefs",
+  "date": "2026-12-18",
+  "sessionBranch": "agy/c5c9ab9d-a73d-4476-b2f6-faef2cfbf25f",
+  "evidence": "invoke_subagent (/prepare-change, /resolve-findings, /create-follow-up-plans): repeated cited finding remedies and diagnostic values in brief fields; bounding: cite Temp/ path, finding ID or ## selector, and disposition only"
+}
