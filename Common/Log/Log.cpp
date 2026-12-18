@@ -12,12 +12,24 @@ namespace common
 constexpr int64_t kiAsyncLogBufferCapacity = 1 * 1'024 * 1'024;
 static_assert(kiLogBufferSize <= kiAsyncLogBufferCapacity);
 
+constexpr int64_t kiRingBufferLineCount = 128;
+constexpr int64_t kiGlobalBufferLineCount = 1'024;
+
 enum class AsyncLogState
 {
 	kInactive,
 	kActive,
 	kDraining,
 };
+
+enum class LogSlotState : uint8_t
+{
+	kEmpty = 0,
+	kBusy  = 1,
+	kReady = 2,
+};
+static_assert(std::atomic<LogSlotState>::is_always_lock_free);
+static_assert(std::atomic<int64_t>::is_always_lock_free);
 
 static std::mutex sLogMutex;
 static std::condition_variable sLogDataAvailable;
@@ -29,8 +41,16 @@ static int64_t siLogEnqueuedGeneration = 0;
 static int64_t siLogFlushedGeneration = 0;
 static AsyncLogState seAsyncLogState = AsyncLogState::kInactive;
 
-static constinit char spcLogGlobalLines[kiGlobalBufferLineCount][kiLogBufferSize] {}; // Non-wrapping; freezes after kiGlobalBufferLineCount lines — feeds the crash-dump path (do not repurpose).
+// Private crash-dump buffers read solely by LogDumpBuffers; constinit and lock-free so logging and exception-path dumps
+// stay safe across static init/teardown and heap corruption. spiLogRingSlotPositions is non-atomic and accessed only
+// while holding kBusy ownership of its slot via speLogRingSlotStates.
+static constinit char spcLogRingLines[kiLogCategoryCount][kiRingBufferLineCount][kiLogBufferSize] {};
+static constinit std::atomic<int64_t> spiLogRingWritePositions[kiLogCategoryCount] {};
+static constinit std::atomic<LogSlotState> speLogRingSlotStates[kiLogCategoryCount][kiRingBufferLineCount] {};
+static constinit int64_t spiLogRingSlotPositions[kiLogCategoryCount][kiRingBufferLineCount] {};
+static constinit char spcLogGlobalLines[kiGlobalBufferLineCount][kiLogBufferSize] {}; // Non-wrapping; freezes after kiGlobalBufferLineCount lines.
 static constinit std::atomic<int64_t> siLogGlobalWritePosition = 0;
+static constinit std::atomic<LogSlotState> speLogGlobalSlotStates[kiGlobalBufferLineCount] {};
 
 // Constant-initialized, so it reads false before this TU's dynamic initialization and after its destruction.
 static constinit std::atomic<bool> sbLogAlive = false;
@@ -398,27 +418,94 @@ void LogWrite(std::string_view logBuffer)
 	}
 }
 
-void LogWriteRingBuffers(std::string_view logBuffer, LogCategory eCategory)
+// Bounded nonblocking probe: a stalled/crashed writer or active LogDump holds kBusy, so advance to a fresh position
+// instead of spinning; reject a lapped writer before overwriting a newer line.
+static void LogWriteLine(char (&rpcLines)[kiRingBufferLineCount][kiLogBufferSize], std::atomic<int64_t>& riWritePosition, std::atomic<LogSlotState> (&rpeSlotStates)[kiRingBufferLineCount], int64_t (&rpiSlotPositions)[kiRingBufferLineCount], std::string_view logBuffer)
 {
-	auto CopyToLine = [logBuffer](char* pLine)
+	for (int64_t i = 0; i < kiRingBufferLineCount; ++i)
 	{
-		if (pLine == nullptr)
+		int64_t iPosition = riWritePosition.fetch_add(1, std::memory_order_relaxed);
+		int64_t iSlot = iPosition % kiRingBufferLineCount;
+		LogSlotState ePreviousState = rpeSlotStates[iSlot].exchange(LogSlotState::kBusy, std::memory_order_acquire);
+		if (ePreviousState == LogSlotState::kBusy)
 		{
+			continue;
+		}
+
+		if (ePreviousState == LogSlotState::kReady && rpiSlotPositions[iSlot] >= iPosition)
+		{
+			rpeSlotStates[iSlot].store(LogSlotState::kReady, std::memory_order_release);
 			return;
 		}
-		std::memcpy(pLine, logBuffer.data(), logBuffer.size());
-	};
 
+		std::memcpy(rpcLines[iSlot], logBuffer.data(), logBuffer.size());
+		rpiSlotPositions[iSlot] = iPosition;
+		rpeSlotStates[iSlot].store(LogSlotState::kReady, std::memory_order_release);
+		return;
+	}
+}
+
+static void LogWriteLine(char (&rpcLines)[kiGlobalBufferLineCount][kiLogBufferSize], std::atomic<int64_t>& riWritePosition, std::atomic<LogSlotState> (&rpeSlotStates)[kiGlobalBufferLineCount], std::string_view logBuffer)
+{
+	int64_t iPosition = riWritePosition.fetch_add(1, std::memory_order_relaxed);
+	if (iPosition >= kiGlobalBufferLineCount)
+	{
+		return;
+	}
+
+	std::memcpy(rpcLines[iPosition], logBuffer.data(), logBuffer.size());
+	rpeSlotStates[iPosition].store(LogSlotState::kReady, std::memory_order_release);
+}
+
+// Single nonblocking CAS per slot: skips busy slots without waiting on stalled writers and skips positions overwritten
+// since iCurrentWritePosition was sampled.
+static void LogDump(const char (&rpcLines)[kiRingBufferLineCount][kiLogBufferSize], const std::atomic<int64_t>& riWritePosition, std::atomic<LogSlotState> (&rpeSlotStates)[kiRingBufferLineCount], const int64_t (&rpiSlotPositions)[kiRingBufferLineCount], CrashFileWriter& rWriter)
+{
+	int64_t iCurrentWritePosition = riWritePosition.load(std::memory_order_relaxed);
+	int64_t iCount = std::min(iCurrentWritePosition, kiRingBufferLineCount);
+	int64_t iFirstPosition = iCurrentWritePosition - iCount;
+	for (int64_t i = 0; i < iCount; ++i)
+	{
+		int64_t iExpectedPosition = iFirstPosition + i;
+		int64_t iSlot = iExpectedPosition % kiRingBufferLineCount;
+		LogSlotState eExpected = LogSlotState::kReady;
+		if (!rpeSlotStates[iSlot].compare_exchange_strong(eExpected, LogSlotState::kBusy, std::memory_order_acquire, std::memory_order_relaxed))
+		{
+			continue;
+		}
+
+		if (rpiSlotPositions[iSlot] == iExpectedPosition)
+		{
+			rWriter.Write(rpcLines[iSlot]);
+		}
+		rpeSlotStates[iSlot].store(LogSlotState::kReady, std::memory_order_release);
+	}
+}
+
+static void LogDump(const char (&rpcLines)[kiGlobalBufferLineCount][kiLogBufferSize], const std::atomic<int64_t>& riWritePosition, const std::atomic<LogSlotState> (&rpeSlotStates)[kiGlobalBufferLineCount], CrashFileWriter& rWriter)
+{
+	int64_t iCurrentWritePosition = riWritePosition.load(std::memory_order_relaxed);
+	int64_t iCount = std::min(iCurrentWritePosition, kiGlobalBufferLineCount);
+	for (int64_t i = 0; i < iCount; ++i)
+	{
+		if (rpeSlotStates[i].load(std::memory_order_acquire) == LogSlotState::kReady)
+		{
+			rWriter.Write(rpcLines[i]);
+		}
+	}
+}
+
+void LogWriteRingBuffers(std::string_view logBuffer, LogCategory eCategory)
+{
 	int64_t iCategory = static_cast<int64_t>(eCategory);
-	CopyToLine(LogAcquireLine<true>(gpcLogRingLines[iCategory], gpiLogRingWritePositions[iCategory]));
-	CopyToLine(LogAcquireLine<false>(spcLogGlobalLines, siLogGlobalWritePosition));
-	CopyToLine(LogAcquireLine<true>(gpcLogAgentLines, giLogAgentWritePosition));
+	LogWriteLine(spcLogRingLines[iCategory], spiLogRingWritePositions[iCategory], speLogRingSlotStates[iCategory], spiLogRingSlotPositions[iCategory], logBuffer);
+	LogWriteLine(spcLogGlobalLines, siLogGlobalWritePosition, speLogGlobalSlotStates, logBuffer);
 }
 
 void LogDumpBuffers(CrashFileWriter& rWriter)
 {
 	rWriter.Write("\n\n\n<Begin Global Log>\n");
-	LogDump<false>(spcLogGlobalLines, siLogGlobalWritePosition, rWriter);
+	LogDump(spcLogGlobalLines, siLogGlobalWritePosition, speLogGlobalSlotStates, rWriter);
 	rWriter.Write("<End Global Log>\n");
 
 	for (int64_t i = 0; i < kiLogCategoryCount; ++i)
@@ -426,7 +513,7 @@ void LogDumpBuffers(CrashFileWriter& rWriter)
 		rWriter.Write("\n\n\n<Begin ");
 		rWriter.Write(kpcLogCategoryNames[i]);
 		rWriter.Write(" Log>\n");
-		LogDump<true>(gpcLogRingLines[i], gpiLogRingWritePositions[i], rWriter);
+		LogDump(spcLogRingLines[i], spiLogRingWritePositions[i], speLogRingSlotStates[i], spiLogRingSlotPositions[i], rWriter);
 		rWriter.Write("<End ");
 		rWriter.Write(kpcLogCategoryNames[i]);
 		rWriter.Write(" Log>\n");

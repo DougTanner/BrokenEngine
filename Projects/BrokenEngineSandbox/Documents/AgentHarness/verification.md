@@ -47,7 +47,7 @@ Command contracts: the engine
 [server](../../../../.agents/skills/agent-harness/references/command-reference.md#server-commands),
 [client](../../../../.agents/skills/agent-harness/references/command-reference.md#client-commands),
 and shared
-[`get_logs`/`set_log_level`](../../../../.agents/skills/agent-harness/references/command-reference.md#shared-commands)
+[`flush_logs`/`set_log_level`](../../../../.agents/skills/agent-harness/references/command-reference.md#shared-commands)
 commands, and this project's [server](commands-server.md#server-commands) and
 [client](commands-client.md#client-commands) additions.
 
@@ -61,12 +61,15 @@ commands, and this project's [server](commands-server.md#server-commands) and
    `status.tick`) and that `[0,0]` is in the server's `status.activeCoords`. If
    the precondition is not met, unpause with `pause {"paused":false}`, restore
    1/1 with `timescale {"faster":true}`, record that the check was not
-   exercised, and stop (do not continue to step 4).
+   exercised, and stop (do not continue to step 4). Otherwise send client
+   `flush_logs` and record the client `--log-file` baseline line count.
 4. Server `inject_payload {"entries":[{"coord":[0,0],"type":"SpawnOmni"}]}`;
    require `deferred:true`.
 5. Server `pause {"paused":false}`.
-6. Client `get_logs {"pattern":"resimulation completed","category":"Network"}`;
-   require a line with `Replayed: true` and `DesyncTick: -1`.
+6. Poll client `flush_logs` and newly appended lines in the client's
+   `--log-file` past the step 3 baseline with a bounded timeout until a
+   `resimulation completed` line matches `Coord: (0,0)`, `Replayed: true`,
+   and `DesyncTick: -1`.
 7. Restore 1/1 with server `timescale {"faster":true}` before release.
 
 The client suppresses that line when a CRC mismatch on the same coord falls

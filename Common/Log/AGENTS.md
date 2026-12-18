@@ -17,10 +17,16 @@ Common hub.
 - The log core formats into the thread's `ThreadLocal` log buffer, or a
   thread-local fallback line buffer on a thread with none — a foreign thread, a
   crash handler, or static initialization/destruction. Workbuffer-backed
-  formatters have no fallback and ASSERT a live `ThreadLocal`. Emission is
-  serialized; the crash snapshot ring does not wrap, while the ring that agent
-  queries read — one shared ring buffer spanning all categories — does. Keep
-  formatting allocation-free before entering either ring.
+  formatters have no fallback and ASSERT a live `ThreadLocal`. Sink emission is
+  serialized; the non-wrapping global crash buffer and wrapping per-category
+  crash rings are private to `Log.cpp` and read solely by `LogDumpBuffers`
+  (invoked by `HandleException` on crashes and live `crash_report_harness_rig`
+  calls, with no other live reader). Crash-dump ring writes and dumps stay
+  lock-free, bounded, and allocation-free via `LogSlotState` per-slot atomic
+  ownership and per-slot positions so writers never collide on wraparound or
+  overwrite newer entries and `LogDumpBuffers` skips busy or mismatched slots
+  without waiting. Keep formatting allocation-free before entering either
+  buffer.
 - Tick scopes, and scopes that set their indent level directly rather than by
   nesting, propagate simulation context across worker dispatch.
   `ScopedLogIndent` is the separate delta-based scope for ordinary nesting.
@@ -43,7 +49,10 @@ Common hub.
   pending records on destruction; outside its lifetime, `LogWrite` emits
   synchronously. Call `FlushLogSink` when enqueued records must reach the file
   and debugger sinks before continuing (for example, before breaking into an
-  attached debugger or returning from session shutdown).
+  attached debugger or returning from session shutdown). The agent `flush_logs`
+  command calls `FlushLogSink` so previously enqueued records reach `--log-file`
+  when the file sink opened and writes succeed, without reporting open or write
+  failures.
 
 ## Failure and Concurrency Rules
 

@@ -59,42 +59,6 @@ static common::LogCategory ParseLogCategory(std::string_view name)
 	throw std::runtime_error("unknown log category");
 }
 
-// Collects up to iCount log lines from rpcLines into rLines. When bPattern, the whole buffer is scanned and the
-// regex is applied per line before the count limit, so the last iCount *matching* lines are returned (chronological).
-template <int64_t LINE_COUNT>
-static void CollectLogLines(const char (&rpcLines)[LINE_COUNT][common::kiLogBufferSize], const std::atomic<int64_t>& riWritePosition, int64_t iCount, bool bPattern, const std::regex& rPattern, nlohmann::json& rLines)
-{
-	_Analysis_assume_(iCount >= 0);
-	const char* pcLines[LINE_COUNT] {};
-	int64_t iScan = bPattern ? LINE_COUNT : iCount;
-	int64_t iFilled = common::LogTail(rpcLines, riWritePosition, pcLines, iScan);
-	_Analysis_assume_(iFilled >= 0 && iFilled <= LINE_COUNT);
-
-	const char* pcMatching[LINE_COUNT] {};
-	int64_t iMatchCount = 0;
-	for (int64_t i = 0; i < iFilled; ++i)
-	{
-		_Analysis_assume_(pcLines[i] != nullptr);
-		if (!bPattern || std::regex_search(pcLines[i], rPattern))
-		{
-			pcMatching[iMatchCount++] = pcLines[i];
-		}
-	}
-
-	int64_t iStart = std::max<int64_t>(0, iMatchCount - iCount);
-	_Analysis_assume_(iStart >= 0 && iStart <= iMatchCount && iMatchCount <= LINE_COUNT);
-	for (int64_t i = iStart; i < iMatchCount; ++i)
-	{
-		_Analysis_assume_(pcMatching[i] != nullptr);
-		std::string_view line(pcMatching[i]);
-		if (!line.empty() && line.back() == '\n')
-		{
-			line.remove_suffix(1);
-		}
-		rLines.push_back(std::string(line));
-	}
-}
-
 static void CommandPing([[maybe_unused]] const nlohmann::json& rParameters, nlohmann::json& rResult, int64_t iGameTick)
 {
 #if defined(BT_CLIENT)
@@ -111,42 +75,10 @@ static void CommandQuit([[maybe_unused]] const nlohmann::json& rParameters, nloh
 	engine::gbQuit.store(true, std::memory_order_relaxed);
 }
 
-static void CommandGetLogs(const nlohmann::json& rParameters, nlohmann::json& rResult)
+static void CommandFlushLogs([[maybe_unused]] const nlohmann::json& rParameters, nlohmann::json& rResult)
 {
-	int64_t iCount = rParameters.contains("count") ? rParameters.at("count").get<int64_t>() : 64;
-	if (iCount < 0)
-	{
-		iCount = 0;
-	}
-
-	bool bPattern = rParameters.contains("pattern");
-	std::regex pattern;
-	if (bPattern)
-	{
-		try
-		{
-			pattern.assign(rParameters.at("pattern").get<std::string>(), std::regex::ECMAScript);
-		}
-		catch (const std::regex_error&)
-		{
-			throw std::runtime_error("invalid regex pattern");
-		}
-	}
-
-	nlohmann::json lines = nlohmann::json::array();
-	if (rParameters.contains("category"))
-	{
-		common::LogCategory eCategory = ParseLogCategory(rParameters.at("category").get<std::string>());
-		int64_t iCategory = static_cast<int64_t>(eCategory);
-		CollectLogLines(common::gpcLogRingLines[iCategory], common::gpiLogRingWritePositions[iCategory], iCount, bPattern, pattern, lines);
-	}
-	else
-	{
-		// The wrapping cross-category ring always holds the most recent lines; the crash-dump global buffer freezes after its capacity, so it is unsuitable for a live tail.
-		CollectLogLines(common::gpcLogAgentLines, common::giLogAgentWritePosition, iCount, bPattern, pattern, lines);
-	}
-
-	rResult["lines"] = std::move(lines);
+	common::FlushLogSink();
+	rResult = nlohmann::json::object();
 }
 
 static void CommandSetLogLevel(const nlohmann::json& rParameters, nlohmann::json& rResult)
@@ -257,9 +189,9 @@ bool ExecuteSharedAgentCommand(std::string_view command, const nlohmann::json& r
 	{
 		CommandQuit(rParameters, rResult);
 	}
-	else if (command == "get_logs")
+	else if (command == "flush_logs")
 	{
-		CommandGetLogs(rParameters, rResult);
+		CommandFlushLogs(rParameters, rResult);
 	}
 	else if (command == "set_log_level")
 	{

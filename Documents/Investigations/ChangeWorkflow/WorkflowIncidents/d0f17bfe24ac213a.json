@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Fork-point repair implementer returns full Repair-SessionForkPoint.ps1 text and JSON receipt to main",
+  "date": "2026-12-18",
+  "sessionBranch": "agy/c5c9ab9d-a73d-4476-b2f6-faef2cfbf25f",
+  "evidence": "selector: implementer fork-point repair; observed: full text and JSON receipt returned to main; bounding: return exit status, authoritative baseline, and actionable recovery details only"
+}

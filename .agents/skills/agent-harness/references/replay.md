@@ -6,45 +6,38 @@ recipes and the launch values the checks below use.
 
 ### Replay determinism acceptance
 
-Run replay acceptance only on a `kbDebugInput` build. It must prove transitions
-and a completed playback loop, not merely the absence of old errors:
+Run only on a `kbDebugInput` build. Prove transitions and one full loop, not
+merely no old errors:
 
-1. Set the server `Default` log level to `Debug`. Capture server and client
-   relevant-log baselines with
-   `get_logs {"count":512,"pattern":"[Rr]eplay|CRC|[Cc]hecksum|[Dd]esync"}`.
-   Preserve the ordered arrays so later checks can identify only appended lines.
-2. To compare literal per-tick CRC values instead of only the absence of
-   failures, also send `set_log_level {"category":"Replay","level":"Verbose"}`
-   and run a single-coordinate replay: a freshly `reset` server with
-   `status.activeCoords` length 1, no `inject_payload` spawn entry, and no cell
-   crossing. Scrape
-   `get_logs {"category":"Replay"}` incrementally through recording and playback
-   — that category ring holds 128 lines — then diff the
-   `Checksum DifferenceStreamWriter Update` sequence against the
-   `Checksum DifferenceStreamReader` sequence tick by tick. More than one
-   coordinate invalidates the diff: the line text carries no coordinate, and
-   emission order across coordinates is not stable between record and playback.
+1. Set server `Default` log level to `Debug`. Verify both roles' log-file
+   provenance per [`launch.md`](launch.md#log-file-provenance), then record each
+   `--log-file` baseline offset.
+2. For literal per-tick CRC diffs, also send
+   `set_log_level {"category":"Replay","level":"Verbose"}` on a freshly `reset`
+   single-coord server (`status.activeCoords` length 1, no `inject_payload`
+   spawn, no cell crossing). After step 6, read appended server `--log-file`
+   lines through the first `End replay [0-9]+, looping` (excluding later loops)
+   and diff initial (`Checksum DifferenceStreamWriter <tick>:`) and update
+   (`Checksum DifferenceStreamWriter Update <tick>:`) writer records against
+   `Checksum DifferenceStreamReader <tick>:` by tick; multiple coords invalidate
+   the diff (lines omit coords and cross-coord order varies).
 3. Send `pause {"paused":false}` and require `status.paused:false`,
    `recording:false`, and `replaying:false`.
 4. Send `replay_record {"start":true}` and require a later status with
    `recording:true` and `paused:false`. Let multiple ticks complete.
 5. Send `replay_record {"start":false}` and require a later status with
    `recording:false` and `paused:false`.
-6. Send `replay_play`; require `replaying:true` and `paused:false`. Wait for a
-   newly appended server line matching `End replay [0-9]+, looping`. This
-   current runtime marker proves every reader reached its recorded endpoint and
-   the first playback loop completed.
-7. Compare post-run relevant logs with both ordered baselines. Require no newly
-   appended replay-persistence/read failure, `LogDifferences CRC Client`,
-   checksum-mismatch, `CONFIRMED DESYNC`, or unresolved-CRC error line. Do not
-   count pre-baseline lines as new evidence, and do not treat speculative
-   reconciliation messages alone as a replay failure.
+6. Send `replay_play`; require `replaying:true` and `paused:false`. Call server
+   `flush_logs` while checking appended server `--log-file` lines for
+   `End replay [0-9]+, looping` (proves every reader finished the first loop).
+7. Send `flush_logs` to both roles and check appended `--log-file` lines past
+   both verified baselines (`[Rr]eplay|CRC|[Cc]hecksum|[Dd]esync`; `BLOCKED` if
+   either log is unavailable). Require no new replay-persistence/read failure,
+   `LogDifferences CRC Client`, checksum-mismatch, `CONFIRMED DESYNC`, or
+   unresolved-CRC error; never treat silence as pass, count pre-baseline lines,
+   or fail on speculative reconciliation alone.
 8. Send `replay_play` again to cancel. Require a later status with
    `replaying:false`, `recording:false`, and `paused:false`.
-
-If the 512-line relevant-log window cannot retain the baseline through this
-bounded scenario, rerun with file-offset evidence from the configured
-per-process logs; never downgrade to “silence = pass.”
 
 #### Replay manifest v6 integrity and generation matrix
 

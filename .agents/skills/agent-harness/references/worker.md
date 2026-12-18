@@ -658,9 +658,9 @@ and the handoff this run returns.
     - Verify with the narrowest observable combination of the project's scene,
       UI, screenshot, server-query, and log commands. Read supported numeric
       control values from `describe_ui` before using a capture. `describe_ui`,
-      scene/server queries, and `get_logs` close a criterion more cheaply than
-      pixels; reach for a capture only when the criterion is genuinely about
-      what was rendered.
+      scene/server queries, and `flush_logs` + `--log-file` reads close a
+      criterion more cheaply than pixels; reach for a capture only when the
+      criterion is genuinely about what was rendered.
     - Stable counts such as omnis should agree exactly; allow bounded tick
       drift for collections whose entries are being added and removed rapidly.
     - Release through the lifecycle and release steps below.

@@ -26,11 +26,10 @@ checks on a plain launch and capture checks on a separate `--renderdoc` launch.
 
 ## Launch, capture, analyze
 
-Launch with the [`launch.md`](launch.md) recipe and the selected project's
-launch values, adding the launch script's `-RenderDoc` switch, which passes
-`--renderdoc`, to the client call only. Confirm the API attached with
-`get_logs {"pattern":"renderDocHmodule|RenderDoc API"}` — expect a nonzero
-`renderDocHmodule` and a nonzero `RenderDoc API` pointer.
+Launch per [`launch.md`](launch.md) with `-RenderDoc` (`--renderdoc`) on the
+client only. Verify client log-file provenance per
+[`launch.md`](launch.md#log-file-provenance), then confirm nonzero
+`renderDocHmodule` and `RenderDoc API` pointers in the client `--log-file`.
 
 Capture with `renderdoc_capture` (schema in the
 [command reference](command-reference.md#client-commands)). Size `--timeout-ms`

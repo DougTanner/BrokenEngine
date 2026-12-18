@@ -283,6 +283,15 @@ This is a criterion-specific gate, not general launch readiness. It holds the
 client visible and proves a ready client tick plus two stable complete footprint
 samples.
 
+### Log-file provenance
+
+For live log-marker checks on a role's `--log-file`, pass a fresh nonexistent
+`-LogFile` on `-ReuseAppData`. Before reading live markers or recording a
+baseline offset, send `flush_logs` to that role and confirm its `--log-file` is
+readable and has `Using explicit AppData directory` matching `appDataRoot`
+(else `BLOCKED`). Post-exit checks (such as `DEBUG_BREAK at` after release or
+early crash) read `--log-file` directly without `flush_logs` or this gate.
+
 ## Normal launch
 
 For a user request to launch the game for their own play or testing, claim

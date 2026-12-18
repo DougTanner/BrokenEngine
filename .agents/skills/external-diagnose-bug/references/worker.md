@@ -33,8 +33,9 @@ keys before step 20 and handoff.
 
    1. `/agent-harness` — a scenario driving the sim, UI, or scene queries; its
       replay determinism sequence for desync and CRC mismatch.
-   2. `get_logs` at a lower log-level threshold (`set_log_level`), so the
-      failing transition is visible without unrelated noise.
+   2. `flush_logs` + `--log-file` reads at a lower log-level threshold
+      (`set_log_level`), so the failing transition is visible without unrelated
+      noise.
    3. For build, link, and static failures without temporary instrumentation,
       name the targets under your shared `Build required` field for main to
       build through a `builder` before diagnosis continues; every rerun of

@@ -31,17 +31,16 @@ when that window must be observed or clicked.
 - `ping`: no params. Returns `{"build":"server"|"client","tick":int}`; tick is
   `-1` before game creation.
 - `quit`: no params. Requests clean shutdown; server autosaves. Returns `{}`.
-- `get_logs`:
-  `{"count"?:64,"pattern"?:"ECMAScript regex","category"?:"Default|Temp|Audio|Graphics|Loading|NavData|Network|Input|Replay"}`.
-  Pattern scans the whole selected wrapping ring (512 cross-category lines when
-  category is omitted; 128 lines for one category), then returns the last
-  `count` matching lines chronologically as `{"lines":[...]}`. Matching is
-  case-sensitive; use character classes rather than `(?i)`.
+- `flush_logs`: no params. Calls `common::FlushLogSink()` and returns `{}` so
+  previously enqueued lines reach an open, functioning `--log-file` before
+  reading or filtering that file on disk; does not detect open or write
+  failures.
 - `set_log_level`:
-  `{"level":"Verbose|Debug|Info|Warning|Error","category"?:name}`. Returns one
-  effective level or a category map. Each category has a compile-time floor, set
-  by the `keLogLevel*` constants in `Engine/Source/EngineSwitches.h` (the
-  `kpeLogLevels` table in `Common/Log/Log.h`; mechanism:
+  `{"level":"Verbose|Debug|Info|Warning|Error","category"?:"Default|Temp|Audio|Graphics|Loading|NavData|Network|Input|Replay"}`.
+  Returns one effective level or a category map. Each category has a
+  compile-time floor, set by the `keLogLevel*` constants in
+  `Engine/Source/EngineSwitches.h` (the `kpeLogLevels` table in
+  `Common/Log/Log.h`; mechanism:
   [`Common/Log/AGENTS.md`](../../../../Common/Log/AGENTS.md)); a request below
   that floor clamps up to it. An effective level above the requested one
   therefore means the lines below it are compiled out of that build, not
