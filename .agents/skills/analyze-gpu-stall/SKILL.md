@@ -48,8 +48,8 @@ Dispatch one `implementer` with the shared task-brief fields from
   stall time.
 
 A continuation after a build or a user capture carries the
-[`../../references/subagent-handoff.md`](../../references/subagent-handoff.md)
-`## Continuation capsule`.
+[`../../references/subagent-reporting.md`](../../references/subagent-reporting.md)
+`### Continuation capsule`.
 
 ## Handoff
 

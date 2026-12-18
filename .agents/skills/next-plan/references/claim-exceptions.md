@@ -134,8 +134,8 @@ When preparation at [the `/next-plan` steps](../SKILL.md#steps) step 4 returns
   unread `claim.sections` investigation ranges (`Documents/Plans/AGENTS.md`
   `## Plan files`);
 - route a proven root cause to a fresh `/prepare-change`
-  (`mode: claimed-plan`) `planner` whose `subagent-handoff.md`
-  `## Continuation capsule` carries inline only `Root cause` and the
+  (`mode: claimed-plan`) `planner` whose `subagent-reporting.md`
+  `### Continuation capsule` carries inline only `Root cause` and the
   `Reproducing signal:` row from `Decisive checks` (`/external-diagnose-bug`
   `## Handoff`) plus `Evidence` references; its handoff feeds step 4;
 - else follow the retained-claim blocker route in

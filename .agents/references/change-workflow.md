@@ -22,9 +22,8 @@ delivered at session start.
 - While workers run, continue useful independent work when available; avoid
   unnecessary status checks, duplicating their investigation or implementation,
   and context-heavy work unless it advances a useful independent task.
-- Cite readable sources (review outputs, receipts, evidence files) in every
-  brief without repeating stored values, per `subagent-reporting.md`
-  `## Task brief` (and its `/verify-external-claims` inline exception).
+- Cite readable sources (review outputs, receipts, evidence files) across every
+  brief field per `subagent-reporting.md` `## Task brief`.
 
 ### Delegation roles
 
@@ -320,7 +319,8 @@ Step 3 review dispatch.
   worker — Tier 2+, for the external claims a `/plan-audit` handoff raises, and
   at Tier 3 also for the claims a grill round raises.
 - only the fresh `planner` running `/prepare-change` with a continuation capsule
-  (`.agents/references/subagent-handoff.md` `## Continuation capsule`) and
+  (affected snapshot `##` sections and saved review outputs per
+  `subagent-reporting.md` `## Task brief` and `### Continuation capsule`) and
   card-update `Required sections` (`/prepare-change` `## Inputs`) writes
   accepted Plan review findings into a new plan snapshot — Tier 2, after main
   accepts a finding; Tier 3 follows

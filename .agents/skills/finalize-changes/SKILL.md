@@ -195,8 +195,8 @@ authorizes primary change. Plan or implementation approval or reconciliation
 consent is not a substitute. After confirmation main dispatches a fresh landing
 `implementer` whose brief carries the ordinary fields plus the continuation
 capsule below
-([`subagent-handoff.md`](../../references/subagent-handoff.md)
-`## Continuation capsule`):
+([`subagent-reporting.md`](../../references/subagent-reporting.md)
+`### Continuation capsule`):
 
 - when an engine commit lands, `Temp/finalize-approval-preparation-result.json`
   and `Temp/finalize-primary-movement-result.json`, each as path plus selector

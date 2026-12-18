@@ -102,11 +102,12 @@ result and decisive evidence, that placement waives this `Temp/` file.
 
 A worker ends its turn with the handoff as its final answer and never enters an
 open-ended wait after delivering it; whatever comes next is a fresh dispatch
-carrying a continuation capsule (`## Continuation capsule` below). Any wait a
-worker issues mid-task carries a bounded timeout well under the host tool cap.
-Ending a turn to await one's own background child is that prohibited open-ended
-wait: a completion notification cannot resume a worker whose turn has ended, so
-capture the child's result in-turn before delivering the handoff.
+carrying a continuation capsule
+([`subagent-reporting.md`](subagent-reporting.md) `### Continuation capsule`).
+Any wait a worker issues mid-task carries a bounded timeout well under the host
+tool cap. Ending a turn to await one's own background child is that prohibited
+open-ended wait: a completion notification cannot resume a worker whose turn has
+ended, so capture the child's result in-turn before delivering the handoff.
 
 Main consumes each dispatched worker's handoff once, from the host's own
 delivery of it; the no-progress and terminal-failure route in
@@ -137,20 +138,3 @@ plan review grades the consequence of the change the plan would make.
 
 The step script's `-CloseRound` run prints what the round's highest level
 triggers.
-
-## Continuation capsule
-
-After a pause (confirmation, external verdicts, interview answers, accepted
-finding, recovery), dispatch a fresh same-role worker with the task brief plus
-`Continuation capsule:` carrying only what the step consumes:
-
-- objective and scope;
-- readable prior artifacts (commits, paths, snapshots by each affected `##`
-  section, receipts, tokens) and saved review outputs (by output path and
-  each finding ID), under `subagent-reporting.md` `## Task brief` for
-  citations, inline framing, no-paste, and external-claim rules;
-- each finding's disposition and any unblocking decisions or user answers;
-- unresolved issues;
-- next action and skill to run.
-
-Never the prior worker's transcript or reasoning.

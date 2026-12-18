@@ -76,14 +76,17 @@ cite each readable source — review outputs (`Temp/`, Codex `<out>`),
 diagnostic/measurement/harness files, file-backed handoffs, committed `Head`,
 and plan snapshots/cards — once in the skill's named field (else `Scope`) by
 worktree-relative path + selector (line, finding ID, `##` heading) or SHA.
-Keep framing (IDs/locators, dispositions, scope, trigger, short notes, and
-required fields) concise beside the citation; omit values cited sources hold
-(hashes, spans, diagnostics, remedies) and never paste blocks from them, docs,
-skills, Plans, transcripts, unrelated handoffs, or raw XML/logs (deleted Plan:
-approved text or Git-history path); pass compact inline evidence only when no
-readable file holds it. Exception: pass each `/verify-external-claims` claim
-(even if a cited file holds it) only as one inline
-`<claim ID> — <exact proposition> — <verdict> — <main's disposition>` row
+In all fields (`Scope`, `Fixed decisions`, `Continuation capsule:`), keep
+framing (IDs/locators, dispositions, scope, trigger, short notes, required
+fields) concise; never repeat or paraphrase values cited sources hold (hashes,
+spans, diagnostics, problems, remedies) or paste blocks from them, docs, skills,
+Plans, transcripts, unrelated handoffs, or raw XML/logs (deleted Plan: approved
+text or Git-history path). Saved review findings pass only path, finding ID,
+disposition, and added manager/user decisions not in that output; non-finding
+review outputs keep their skill-required path + selector. Pass compact inline
+evidence only when no readable file holds it. Exception: pass each
+`/verify-external-claims` claim (even if a cited file holds it) only as one
+inline `<claim ID> — <exact proposition> — <verdict> — <main's disposition>` row
 (plus its `Sources` row when `/create-follow-up-plans` relies on it).
 
 Authorization source: the approved plan's `## In scope` and `## Out of scope`
@@ -93,6 +96,20 @@ execution card when one exists, and scope recorded as approved under
 it at Tier 2+ for `/repo-code-review`, `/glsl-review`, and `/coherence-review`,
 or at any tier when a skill's `## Inputs` requires it for the dispatched case;
 omit it otherwise.
+
+### Continuation capsule
+
+After a pause (confirmation, external verdicts, interview answers, accepted
+finding, recovery), add `Continuation capsule:` to the fresh same-role brief
+with only what the step consumes per `## Task brief` above:
+
+- objective and scope;
+- prior artifacts (commits, paths, affected snapshot `##` sections, receipts,
+  tokens, non-finding review outputs) and saved review findings;
+- unblocking user answers and unresolved issues;
+- next action and skill.
+
+Never the prior worker's transcript or reasoning.
 
 ## Session baseline
 
@@ -201,9 +218,8 @@ documented no-progress/loop evidence exists:
 1. inspect host status and available partial evidence;
 2. interrupt the worker with the host's stop; and
 3. dispatch a fresh worker of the same role whose continuation capsule
-   ([`subagent-handoff.md`](subagent-handoff.md) `## Continuation capsule`) is
-   built from the partial evidence available, so completed exploration is not
-   repeated.
+   (`### Continuation capsule` above) is built from the partial evidence
+   available, so completed exploration is not repeated.
 
 On Antigravity CLI, if a role-pinned subagent fails with HTTP 429
 (`RESOURCE_EXHAUSTED`), dispatch the replacement with `TypeName="self"` and

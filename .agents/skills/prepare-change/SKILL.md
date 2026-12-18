@@ -44,7 +44,9 @@ Supply [`subagent-reporting.md`](../../references/subagent-reporting.md)
   `Classification` alone, and a card update (Plan-review write-in or approval
   update) names `Pre-edit checks`, `Harness checks`, `Edit-interleaved checks`,
   and `Approval summary`, plus, for a claimed Plan, `Slices`, whether or not
-  the brief sets `mode:`.
+  the brief sets `mode:`, citing affected snapshot sections and saved review
+  outputs in `Continuation capsule:` per `subagent-reporting.md`
+  `## Task brief` and `### Continuation capsule`.
 
 Ordinary preparation (omitted `mode:`) adds:
 

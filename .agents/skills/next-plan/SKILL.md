@@ -242,8 +242,8 @@ Delivery and user-choice rules:
 - When the approved presentation differs from the execution card, main
   dispatches, before step 8, one fresh preparation `planner` whose continuation
   capsule
-  ([`../../references/subagent-handoff.md`](../../references/subagent-handoff.md)
-  `## Continuation capsule`) carries the snapshot step 8 cites as the approved
+  ([`../../references/subagent-reporting.md`](../../references/subagent-reporting.md)
+  `### Continuation capsule`) carries the snapshot step 8 cites as the approved
   plan with its `##` selectors and the user's approval answers. That worker
   updates the card's affected fields to the approved scope, and the dispatch
   names the card-update `Required sections` in

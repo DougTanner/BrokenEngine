@@ -136,7 +136,7 @@ client-only visuals are not, and stay out of the CRC, split as
   to main.
 - A finished subagent is never resumed or messaged again; every next step is a
   fresh dispatch carrying a continuation capsule, defined in
-  `.agents/references/subagent-handoff.md` `## Continuation capsule`.
+  `.agents/references/subagent-reporting.md` `### Continuation capsule`.
 
 ### Diagnosis Discipline
 
