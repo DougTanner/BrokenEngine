@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/implement-plan",
+  "symptom": "stale-datapacker-binary-after-sync",
+  "date": "2026-12-17",
+  "sessionBranch": "agy/7fc6eecc-8994-4674-893a-748a85abfaad",
+  "evidence": "selector: DataPacker.exe (BT_DATAPACKER_NONINTERACTIVE=1); observed: exit 1 Invalid published island route Engine/Data/Islands/01/1x1 after 3 scene exports using a stale prebuilt binary after baseline sync; cost: rebuild DataPacker Release|x64 and repeat packing"
+}

@@ -1,0 +1,7 @@
+{
+  "owner": "Projects/ModelViewer/AGENTS.md",
+  "symptom": "oversized-agents-md-read-in-main",
+  "date": "2026-12-17",
+  "sessionBranch": "agy/7fc6eecc-8994-4674-893a-748a85abfaad",
+  "evidence": "selector: read_file Projects/ModelViewer/AGENTS.md; chars: 23644; bounding: delegate visual sign-off control lookup to a locator returning the data selector and camera, flight, and lighting controls from ## Application contracts"
+}
