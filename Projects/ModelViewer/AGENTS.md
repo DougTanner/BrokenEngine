@@ -101,29 +101,30 @@ Bare F4 uses the ordinary window-close path, restoring comparison and releasing
 owners. Modified F4 adds no viewer close binding; Alt-F4 keeps native window
 handling.
 
-F9 permits one outstanding PNG capture, logged as successful only from the
-matching engine capture result after the PNG write; queued requests survive
-Graphics replacement. Once per loaded data set, after a completed render, the
-viewer logs `ModelViewer initial streaming done` when no texture chunk is
-between load request and adoption and every referenced island template and its
-mesh are GPU resident.
+Outside agent launches, F9 permits one outstanding PNG capture, logged as
+successful only from the matching engine capture result after the PNG write;
+queued requests survive Graphics replacement. Once per loaded data set, after a
+completed render, the viewer logs `ModelViewer initial streaming done` when no
+texture chunk is between load request and adoption and every referenced island
+template and its mesh are GPU resident.
 
 Startup lists the data sets once, never rescanning: the compiled default root,
 then each `Projects/<Name>/Platforms/VisualStudio2026/Output/Data` under the
 executable's checkout, each only with every pack present and its manifests
 passing, kept as the path found, and dropped when it resolves to an earlier
-entry's directory. An explicit `--data-directory` wins, even with no set
-listed, reads no pick and is never remembered. Without it, with no set listed,
-no pick is read and the compiled default is used; otherwise the remembered pick
-applies when `ModelViewerDataDirectory.txt` in the AppData root equals one
-listed path in UTF-8 exactly; no file gives the compiled default silently, and
-an unreadable file or any other content gives it with one warning. Picking
-another set in the `Data directory` header switches after the next completed
-render with no swapchain recreation deferred, so a pending pick waits as long
-as swapchain recreation stays deferred, such as while the window is minimized.
-The window, its size, F3 Tweaks visibility, held Q and the screenshot sequence
-survive a switch; a window minimized after the switch begins is restored before
-the switched set's Graphics is built; `FileManager` is replaced under
+entry's directory. An explicit `--data-directory` wins at startup, even with no
+set listed, reads no pick and does not write one (a later UI switch still writes
+its switched pick). Without it, with no set listed, no pick is read and the
+compiled default is used; otherwise the remembered pick applies when
+`ModelViewerDataDirectory.txt` in the AppData root equals one listed path in
+UTF-8 exactly; no file gives the compiled default silently, and an unreadable
+file or any other content gives it with one warning. Picking another set in the
+`Data directory` header switches after the next completed render with no
+swapchain recreation deferred, so a pending pick waits as long as swapchain
+recreation stays deferred, such as while the window is minimized. The window,
+its size, F3 Tweaks visibility, held Q and the screenshot sequence survive a
+switch; a window minimized after the switch begins is restored before the
+switched set's Graphics is built; `FileManager` is replaced under
 [File contracts](../../Engine/Source/File/AGENTS.md#file-contracts), with
 `TextureUploadManager` destroyed after it and all rebuilt in startup order; and
 everything the application and camera own restarts as at startup, discarding
@@ -160,14 +161,23 @@ owns the gesture until release or cancellation; another button, or dragging
 after UI cancellation, needs a fresh click.
 
 With `--agent-port`, the viewer stays hidden, suppresses startup error dialogs
-and starts no generic agent transport. Optional `--scene-path` selects an exact
-packed catalog path of the startup data set before the first render; an empty,
-missing or unknown identity fails startup, and omission keeps the first sorted
-entry. A data-set switch selects the first sorted entry when the new catalog
-has one. Programmatic pointer positions and left/right-button transitions enter
-ImGui's public input queue through viewer-private messages without physical
-mouse-leave tracking or native mouse capture; ordinary native input forwarding
-stays.
+and `VK_F9` captures (`engine::PhysicalInputSuppressed()`), initializes Winsock
+locally around `engine::AgentCommandServer` so the listener thread joins before
+`WSACleanup`, and serves loopback JSON commands (`status`, `flight`, `capture`,
+`quit`) drained before rendering. `capture` accepts a required output `path`, an
+optional orbit view preset (`ParseOrbitView` in
+`Projects/ModelViewer/Source/Agent/AgentCommands.cpp`, refused in flight) that
+resets arcball orientation and zoom deterministically, and an optional animation
+clip (exact name before 0-based index, or Rest pose) plus `animationTime` or
+`animationFraction` evaluated paused without setting `ViewerFlags::kPaused`,
+latching rendered camera basis and evaluated pose metadata on the captured
+frame. Optional `--scene-path` selects an exact packed catalog path of the
+startup data set before the first render; an empty, missing or unknown identity
+fails startup, and omission keeps the first sorted entry. A data-set switch
+selects the first sorted entry when the new catalog has one. Programmatic
+pointer positions and left/right-button transitions enter ImGui's public input
+queue through viewer-private messages without physical mouse-leave tracking or
+native mouse capture; ordinary native input forwarding stays.
 
 Agent testing shares the PC with an active human: automated verification must
 not activate or raise the viewer, steal focus or mouse capture, move the

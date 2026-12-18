@@ -80,6 +80,7 @@
     <ClCompile Include="..\..\..\..\Common\Threading\ThreadLocal.cpp"><Filter>Common\Threading</Filter></ClCompile>
     <ClCompile Include="..\..\..\..\Common\WindowsUtils.cpp"><Filter>Common</Filter></ClCompile>
     <ClCompile Include="..\..\..\..\Common\Workbuffer.cpp"><Filter>Common</Filter></ClCompile>
+    <ClCompile Include="..\..\..\..\Engine\Source\Agent\AgentCommandServer.cpp"><Filter>Engine\Agent</Filter></ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\Agent\AgentInput.cpp"><Filter>Engine\Agent</Filter></ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\Agent\AgentUiRegistry.cpp"><Filter>Engine\Agent</Filter></ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\CrashReport.cpp"><Filter>Engine</Filter></ClCompile>
@@ -158,6 +159,7 @@
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\TweaksScreen\TweaksScreenWater.cpp"><Filter>Engine\Ui\Screens\TweaksScreen</Filter></ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\TweaksScreen\TweaksScreenWind.cpp"><Filter>Engine\Ui\Screens\TweaksScreen</Filter></ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\TweaksSettings.cpp"><Filter>Engine\Ui</Filter></ClCompile>
+    <ClCompile Include="..\..\Source\Agent\AgentCommands.cpp"><Filter>Viewer</Filter></ClCompile>
     <ClCompile Include="..\..\Source\Graphics\Camera.cpp"><Filter>Viewer</Filter></ClCompile>
     <ClCompile Include="..\..\Source\Main.cpp"><Filter>Viewer</Filter></ClCompile>
     <ClCompile Include="..\..\Source\ModelViewerApplication.cpp"><Filter>Viewer</Filter></ClCompile>
@@ -333,6 +335,7 @@
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\WaterWrappersBase.h"><Filter>Engine\Ui</Filter></ClInclude>
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\WindWrappersBase.h"><Filter>Engine\Ui</Filter></ClInclude>
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\WrapperBase.h"><Filter>Engine\Ui</Filter></ClInclude>
+    <ClInclude Include="..\..\Source\Agent\AgentCommands.h"><Filter>Viewer</Filter></ClInclude>
     <ClInclude Include="..\..\Source\Frame\Frame.h"><Filter>Viewer</Filter></ClInclude>
     <ClInclude Include="..\..\Source\Game.h"><Filter>Viewer</Filter></ClInclude>
     <ClInclude Include="..\..\Source\Graphics\Camera.h"><Filter>Viewer</Filter></ClInclude>

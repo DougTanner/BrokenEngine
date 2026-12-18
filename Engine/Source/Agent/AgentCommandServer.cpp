@@ -20,7 +20,7 @@ constexpr std::chrono::seconds kResponseFlushTimeout = 3s;
 AgentCommandServer::AgentCommandServer(int64_t iPort)
 : common::Singleton<AgentCommandServer>(gpAgentCommandServer, nullptr)
 {
-	// WSAStartup is guaranteed by NetworkManager (enet_initialize), constructed before this.
+	// Host initializes Winsock before constructing AgentCommandServer (NetworkManager via enet_initialize in game executables; WSAStartup/WSACleanup in ModelViewer agent mode).
 
 	// Loopback only — never bind a routable interface.
 	sockaddr_in address {};
@@ -69,11 +69,19 @@ AgentCommandServer::AgentCommandServer(int64_t iPort)
 		Sleep(static_cast<DWORD>(kBindRetryInterval.count()));
 	}
 
+	// ListenerLoop closes muiListenSocket once mListenerThread is joinable; unwind here if setup fails before handoff.
+	common::ScopedLambda closeListenSocket([this]()
+	{
+		if (!mListenerThread.joinable())
+		{
+			closesocket(muiListenSocket);
+			muiListenSocket = INVALID_SOCKET;
+		}
+	});
+
 	if (listen(muiListenSocket, 1) == SOCKET_ERROR) // backlog 1 — a single connection at a time
 	{
 		LOG(kNetwork, kError, "AgentCommandServer listen on 127.0.0.1:{} failed: {}", iPort, WSAGetLastError());
-		closesocket(muiListenSocket);
-		muiListenSocket = INVALID_SOCKET;
 		throw std::runtime_error("agent listen failed");
 	}
 
@@ -81,8 +89,6 @@ AgentCommandServer::AgentCommandServer(int64_t iPort)
 	if (ioctlsocket(muiListenSocket, FIONBIO, &uiNonBlocking) == SOCKET_ERROR)
 	{
 		LOG(kNetwork, kError, "AgentCommandServer listener non-blocking configuration failed: {}", WSAGetLastError());
-		closesocket(muiListenSocket);
-		muiListenSocket = INVALID_SOCKET;
 		throw std::runtime_error("agent listener non-blocking configuration failed");
 	}
 
@@ -94,8 +100,11 @@ AgentCommandServer::AgentCommandServer(int64_t iPort)
 		ListenerLoop(std::move(stopToken));
 	}, 64 * 1'024));
 #if defined(BT_CLIENT) && defined(BT_DEBUG)
-	mpAudioStreamingHarnessRig = std::make_unique<AudioStreamingHarnessRig>();
-	AudioStreamingHarnessRig::Attach(*mpAudioStreamingHarnessRig);
+	if constexpr (kbAudioStreamingHarnessRig)
+	{
+		mpAudioStreamingHarnessRig = std::make_unique<AudioStreamingHarnessRig>();
+		AudioStreamingHarnessRig::Attach(*mpAudioStreamingHarnessRig);
+	}
 #endif
 	Register(this);
 }
@@ -104,9 +113,12 @@ AgentCommandServer::~AgentCommandServer()
 {
 	ClearDeferredResponse();
 #if defined(BT_CLIENT) && defined(BT_DEBUG)
-	mpAudioStreamingHarnessRig->Shutdown();
-	AudioStreamingHarnessRig::Detach(*mpAudioStreamingHarnessRig);
-	mpAudioStreamingHarnessRig.reset();
+	if constexpr (kbAudioStreamingHarnessRig)
+	{
+		mpAudioStreamingHarnessRig->Shutdown();
+		AudioStreamingHarnessRig::Detach(*mpAudioStreamingHarnessRig);
+		mpAudioStreamingHarnessRig.reset();
+	}
 #endif
 	// Teardown only requests stop under the lock and wakes the listener; the listener closes both sockets itself
 	// before the jthread joins.

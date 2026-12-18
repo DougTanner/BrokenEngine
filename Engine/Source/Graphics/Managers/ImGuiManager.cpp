@@ -90,10 +90,10 @@ ImGuiManager::ImGuiManager(HWND hwnd)
 	ImPlot::CreateContext();
 
 	// Enable the vendored imgui's test-engine ItemAdd/ItemInfo hooks so engine::AgentUiRegistry captures widget
-	// rects/labels each frame. Only worth the per-item hook cost when the agent layer is live; defaults false otherwise.
+	// rects/labels each frame. Gate on gpAgentUiRegistry liveness because the hooks dereference it; defaults false otherwise.
 	// ItemUnclipByLog turns off ItemAdd's clip early-out, so offscreen items still report their labels and the harness
 	// can list and activate them. Only ImGui's log finish clears it, and the engine never starts an ImGui log.
-	if (gpAgentCommandServer != nullptr)
+	if (gpAgentUiRegistry != nullptr)
 	{
 		ImGui::GetCurrentContext()->TestEngineHookItems = true;
 		ImGui::GetCurrentContext()->ItemUnclipByLog = true;

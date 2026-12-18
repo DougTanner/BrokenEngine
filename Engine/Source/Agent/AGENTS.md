@@ -64,15 +64,16 @@ whose purpose is to execute a scripted pass/fail scenario itself.
   their schemas. It exports `RefuseDuringReplay`, which `create_cell` and the
   game `edit_frame` share.
 - `AudioStreamingHarnessRig` owns the client Debug audio/File harness rig state,
-  snapshots, controls, and subsystem hooks; `AgentCommandServer` owns its
-  instance, while `Commands/AgentCommandsAudioStreaming.cpp` owns the command's
-  validation, action dispatch, and deferred replies.
-  Loader-thread hooks discover it through a separately published atomic
-  attachment rather than through the command-server global. Teardown clears the
-  deferred response while captured dependencies are live, releases the read hold
-  and the loader stall, drains accepted loader jobs, and detaches under the
-  loader queue lock before destroying the harness rig, so neither an active job
-  nor the idle-loader lookup can retain it across destruction.
+  snapshots, controls, and subsystem hooks; `AgentCommandServer` owns and
+  attaches its instance only when `kbAudioStreamingHarnessRig` is enabled, while
+  `Commands/AgentCommandsAudioStreaming.cpp` owns the command's validation,
+  action dispatch, and deferred replies. Loader-thread hooks discover it through
+  a separately published atomic attachment rather than through the
+  command-server global. Teardown clears the deferred response while captured
+  dependencies are live, releases the read hold and the loader stall, drains
+  accepted loader jobs, and detaches under the loader queue lock before
+  destroying the harness rig, so neither an active job nor the idle-loader
+  lookup can retain it across destruction.
 - `ReplayHarnessRigs` owns one server slot bound to live `Replay` for controls
   and replay observations. The slot keeps a per-event list of the recording's
   captured transfer events and never drops a captured event. It carries
@@ -80,16 +81,20 @@ whose purpose is to execute a scripted pass/fail scenario itself.
   provides (`## Game contract`). The
   [File Replay contract](../File/AGENTS.md#replay-streams) owns production
   replay state and storage.
-- Construction binds on the startup thread with `SO_REUSEADDR` and retries a
-  `WSAEADDRINUSE` bind (port still in TIME_WAIT after a rapid relaunch) across
-  up to `kiMaximumBindAttempts` attempts, `kBindRetryInterval` apart, before
-  throwing `std::runtime_error`. Only the constructor call has
-  the fatal agent-startup handler, and it rethrows `std::system_error`; after a
-  handled listener failure, startup drains the eager asset future while its
-  managers are still alive and returns nonzero. The same socket setting also
-  lets a duplicate launch on the same port bind silently instead of failing
-  fast; the harness's quit-and-wait-for-exact-PID relaunch rule is the guard
-  against that misuse, not a bind-time check.
+- Hosts initialize Winsock before constructing `AgentCommandServer`
+  (`NetworkManager` in game executables; `WSAStartup` in `ModelViewer`) and keep
+  it live until after destruction. Construction binds on the startup thread with
+  `SO_REUSEADDR`, retries a `WSAEADDRINUSE` bind (port still in TIME_WAIT after
+  a rapid relaunch) across up to `kiMaximumBindAttempts` attempts,
+  `kBindRetryInterval` apart, before throwing `std::runtime_error`, and closes
+  the listen socket on unwind if post-bind setup fails before `mListenerThread`
+  takes ownership. Only the constructor call has the fatal agent-startup
+  handler, and it rethrows `std::system_error`; after a handled listener
+  failure, game startup drains the eager asset future while its managers are
+  still alive and returns nonzero. The same socket setting also lets a duplicate
+  launch on the same port bind silently instead of failing fast; the harness's
+  quit-and-wait-for-exact-PID relaunch rule is the guard against that misuse,
+  not a bind-time check.
 - Keep listener accept nonblocking: the listener thread retries accept between
   `kListenerRetryInterval` condition-variable waits, so it observes a stop
   request without another thread closing its socket. The listener thread owns
@@ -122,8 +127,9 @@ whose purpose is to execute a scripted pass/fail scenario itself.
   `set_slider` activates an enabled one by the ImGui ID behind its label, the
   way ImGui's own navigation does. Label naming is owned by
   [Ui/Screens/AGENTS.md](../Ui/Screens/AGENTS.md) `## Shared Authoring Rules`.
-  With the agent layer live, `ImGuiManager` turns off ImGui's per-item clipping
-  so offscreen items stay listed and activatable
+  When `AgentUiRegistry` is live, `ImGuiManager` enables ImGui's test-engine
+  item hooks and turns off per-item clipping so offscreen items stay listed and
+  activatable
   (`../../../.agents/skills/agent-harness/references/command-reference.md`
   `### Client command behavior`). Clicks on the 3D world area, such as picking
   an individual ship, may be allowed in future; programmatic picking through a

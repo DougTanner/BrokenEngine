@@ -22,6 +22,18 @@ public:
 		kResetHardpointTab = 0x80,
 		// Not editable; Save writes back the loaded tag.
 		kNavigationObstacle = 0x100,
+		kInitialStreamingDone = 0x200,
+	};
+	struct CapturedFrameMetadata
+	{
+		glm::vec3 cameraRight {};
+		glm::vec3 cameraUp {};
+		glm::vec3 cameraToEye {};
+		int64_t iAnimationIndex = -1;
+		// Aliases eager pack memory in engine::gAnimationDataMap, which outlives ModelViewerApplication.
+		const char* pcAnimationName = nullptr;
+		float fAnimationTime = 0.0f;
+		float fAnimationDuration = 0.0f;
 	};
 	struct Preview
 	{
@@ -36,6 +48,7 @@ public:
 
 	ModelViewerApplication();
 	void ToggleFlight();
+	void SetFlight(bool bEnabled);
 	void TogglePause();
 	void SelectModel(int64_t iStep);
 	bool WorldVisible() const;
@@ -77,6 +90,7 @@ public:
 	std::string mModelAlignmentError;
 	engine::GridCoord mIslandSeed = engine::kOriginCoordinate;
 	common::RandomEngine mSeedRandomEngine;
+	CapturedFrameMetadata mCapturedFrameMetadata {};
 
 private:
 	struct FlightBody

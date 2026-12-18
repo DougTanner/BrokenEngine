@@ -39,6 +39,14 @@ void ModelViewerApplication::ToggleFlight()
 	ResetDisplayTime();
 }
 
+void ModelViewerApplication::SetFlight(bool bEnabled)
+{
+	if ((mFlags & ViewerFlags::kFlying) != bEnabled)
+	{
+		ToggleFlight();
+	}
+}
+
 void ModelViewerApplication::TogglePause()
 {
 	mFlags.Toggle(ViewerFlags::kPaused);
@@ -311,7 +319,16 @@ void ModelViewerApplication::RenderModel(int64_t iCommandBuffer)
 				engine::SkinningReservation reservation = rAnimation.ReserveSkinning(iCommandBuffer, 1);
 				if (miSelectedAnimation >= 0)
 				{
-					rAnimation.EvaluateAnimation(miSelectedAnimation, mAnimationTime.count(), std::span(reservation.pMeshData + reservation.iMeshDataBase, static_cast<size_t>(reservation.iMaterialCount)), reservation.pJointMatrices, reservation.iJointBase);
+					float fAnimationTime = mAnimationTime.count();
+					rAnimation.EvaluateAnimation(miSelectedAnimation, fAnimationTime, std::span(reservation.pMeshData + reservation.iMeshDataBase, static_cast<size_t>(reservation.iMaterialCount)), reservation.pJointMatrices, reservation.iJointBase);
+					if (engine::gpGraphics->mOptionalScreenshotRequest.has_value())
+					{
+						const common::AnimationClip& rClip = rAnimation.mpAnimations[miSelectedAnimation];
+						mCapturedFrameMetadata.iAnimationIndex = miSelectedAnimation;
+						mCapturedFrameMetadata.pcAnimationName = rClip.pcName;
+						mCapturedFrameMetadata.fAnimationTime = fAnimationTime;
+						mCapturedFrameMetadata.fAnimationDuration = rClip.fDuration;
+					}
 				}
 				else
 				{
@@ -416,6 +433,16 @@ bool ModelViewerApplication::Render()
 		float fDuration = rAnimation.mpAnimations[miSelectedAnimation].fDuration;
 		std::chrono::duration<float> deltaTime(engine::gpGraphics->mRenderFrameDeltaNanoseconds);
 		mAnimationTime = fDuration > 0.0f ? std::chrono::duration<float>(std::fmod((mAnimationTime + deltaTime).count(), fDuration)) : 0s;
+	}
+	if (engine::gpGraphics->mOptionalScreenshotRequest.has_value())
+	{
+		glm::mat3 cameraBasis = pCamera->ModelViewBasis();
+		mCapturedFrameMetadata = CapturedFrameMetadata
+		{
+			.cameraRight = cameraBasis[0],
+			.cameraUp = cameraBasis[1],
+			.cameraToEye = cameraBasis[2],
+		};
 	}
 	engine::gpGraphics->RenderMainPresentAcquire(engine::gpSwapchainManager->miFramebufferIndex, mRenderInterpolates, mActiveCoordinates, engine::kOriginCoordinate, elapsedTime);
 	if (engine::gpGraphics->mFlags & engine::GraphicsFlags::kRecreated)

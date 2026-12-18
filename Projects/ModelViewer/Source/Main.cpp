@@ -12,7 +12,6 @@
 namespace game
 {
 
-static bool sbQuit = false;
 static bool sbComparisonHeld = false;
 static bool sbScreenshotRequested = false;
 static int64_t siScreenshotToken = 0;
@@ -83,7 +82,7 @@ static LRESULT CALLBACK WindowProcedure(HWND hwnd, UINT uiMessage, WPARAM uiWord
 			}
 			if (uiWordParameter == VK_F4 && (GetKeyState(VK_SHIFT) & 0x8000) == 0 && (GetKeyState(VK_CONTROL) & 0x8000) == 0 && (GetKeyState(VK_MENU) & 0x8000) == 0 && (GetKeyState(VK_LWIN) & 0x8000) == 0 && (GetKeyState(VK_RWIN) & 0x8000) == 0)
 			{
-				sbQuit = true;
+				engine::gbQuit.store(true, std::memory_order_relaxed);
 				return 0;
 			}
 			if (uiWordParameter == 'Q' && (ImGui::GetCurrentContext() == nullptr || !ImGui::GetIO().WantCaptureKeyboard))
@@ -103,7 +102,7 @@ static LRESULT CALLBACK WindowProcedure(HWND hwnd, UINT uiMessage, WPARAM uiWord
 				}
 				return 0;
 			}
-			if (uiWordParameter == VK_F9 && (iLongParameter & (1i64 << 30)) == 0)
+			if (!engine::PhysicalInputSuppressed() && uiWordParameter == VK_F9 && (iLongParameter & (1i64 << 30)) == 0)
 			{
 				if (sbScreenshotRequested || siScreenshotToken != 0)
 				{
@@ -129,10 +128,10 @@ static LRESULT CALLBACK WindowProcedure(HWND hwnd, UINT uiMessage, WPARAM uiWord
 			engine::gVkWantedFramebufferExtent2D = {.width = LOWORD(iLongParameter), .height = HIWORD(iLongParameter)};
 			break;
 		case WM_CLOSE:
-			sbQuit = true;
+			engine::gbQuit.store(true, std::memory_order_relaxed);
 			return 0;
 		case WM_DESTROY:
-			sbQuit = true;
+			engine::gbQuit.store(true, std::memory_order_relaxed);
 			break;
 		case WM_SYSCOMMAND:
 			if ((uiWordParameter & 0xFFF0) == SC_KEYMENU)
@@ -204,6 +203,40 @@ int RunModelViewer(HINSTANCE hinstance, HWND hwnd, bool bSwitched)
 	{
 		pApplication->Render();
 	}
+	// Destroy pAgentCommandServer (joining its listener thread and closing sockets) before WSACleanup and before
+	// viewer globals tear down.
+	std::optional<common::ScopedLambda> optionalCleanupWsa;
+	std::unique_ptr<engine::AgentCommandServer> pAgentCommandServer;
+	if constexpr (kbAgent)
+	{
+		if (engine::gLaunchOptions.iAgentPort != 0)
+		{
+			WSADATA wsaData {};
+			int64_t iWsaResult = WSAStartup(MAKEWORD(2, 2), &wsaData);
+			if (iWsaResult != 0)
+			{
+				LOG(kNetwork, kError, "ModelViewer WSAStartup failed: {}", iWsaResult);
+				return 1;
+			}
+			optionalCleanupWsa.emplace([]()
+			{
+				WSACleanup();
+			});
+			try
+			{
+				pAgentCommandServer = std::make_unique<engine::AgentCommandServer>(engine::gLaunchOptions.iAgentPort);
+			}
+			catch (const std::system_error&)
+			{
+				throw;
+			}
+			catch (const std::runtime_error& rException)
+			{
+				LOG(kNetwork, kError, "ModelViewer AgentCommandServer failed: {}", rException.what());
+				return 1;
+			}
+		}
+	}
 	if (engine::gLaunchOptions.iAgentPort == 0 && !bSwitched)
 	{
 		std::ignore = ShowWindow(hwnd, engine::gLaunchOptions.vkWindowedExtent.width != 0 ? SW_SHOWNORMAL : SW_SHOWMAXIMIZED);
@@ -217,9 +250,8 @@ int RunModelViewer(HINSTANCE hinstance, HWND hwnd, bool bSwitched)
 		gbAllocationTrackingReady.store(false, std::memory_order_relaxed);
 	});
 	gbAllocationTrackingReady.store(true, std::memory_order_relaxed);
-	bool bInitialStreamingLogged = false;
 	bool bSwitchPending = false;
-	while (!sbQuit && !bSwitchPending)
+	while (!engine::gbQuit.load(std::memory_order_relaxed) && !bSwitchPending)
 	{
 		MSG message {};
 		while (PeekMessage(&message, nullptr, 0, 0, PM_REMOVE))
@@ -227,11 +259,19 @@ int RunModelViewer(HINSTANCE hinstance, HWND hwnd, bool bSwitched)
 			TranslateMessage(&message);
 			DispatchMessage(&message);
 		}
-		if (sbQuit)
+		if (engine::gbQuit.load(std::memory_order_relaxed))
 		{
 			break;
 		}
 		UpdateDefaultComparison(*pApplication, sbComparisonHeld);
+		if (pAgentCommandServer != nullptr)
+		{
+			pAgentCommandServer->Drain();
+			if (engine::gbQuit.load(std::memory_order_relaxed))
+			{
+				break;
+			}
+		}
 		try
 		{
 			if (sbScreenshotRequested)
@@ -269,9 +309,9 @@ int RunModelViewer(HINSTANCE hinstance, HWND hwnd, bool bSwitched)
 			}
 			else
 			{
-				if (!bInitialStreamingLogged && IsInitialStreamingDone())
+				if (!(pApplication->mFlags & ModelViewerApplication::ViewerFlags::kInitialStreamingDone) && IsInitialStreamingDone())
 				{
-					bInitialStreamingLogged = true;
+					pApplication->mFlags.Set(ModelViewerApplication::ViewerFlags::kInitialStreamingDone);
 					LOG(kGraphics, kInfo, "ModelViewer initial streaming done");
 					// Only a switched set that has finished loading and is not already superseded is remembered, so a
 					// failed switch never is.

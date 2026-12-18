@@ -1,35 +1,41 @@
-# Capture one ModelViewer PNG without showing or activating the viewer: start the Debug viewer hidden in its
-# agent mode on a fresh app-data directory, wait for its initial streaming done line in its log, with -Flight
-# post TAB to its own window and let it fly, post F9 to its own window, read the completion line from its log,
-# and close it by exact PID on every exit path after the start.
-# The viewer binds no port, so the capture takes no harness lock and runs no process check.
+# Capture one or more ModelViewer PNGs without showing or activating the viewer: start the Debug viewer hidden
+# in agent mode on loopback port 27103 with a fresh app-data directory, verify PID ownership and wait for
+# initial streaming via status, optionally enter autonomous flight, capture requested orbit/animation frames
+# over the length-prefixed JSON channel, and close cleanly via quit with exact-PID fallback.
+# The viewer binds loopback port 27103 and takes no harness lock, but shares the Sandbox client's native mutex.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory)][string] $RepositoryRoot,
 	# Absolute and must not exist; the script creates it, so the viewer starts from compiled defaults.
 	[Parameter(Mandatory)][string] $AppDataDirectory,
 	[ValidateNotNullOrEmpty()][string] $ModelPath,
-	[switch] $Flight
+	[switch] $Flight,
+	[ValidateNotNullOrEmpty()][string] $DataDirectory,
+	[ValidateSet('top-down', 'three-quarter', 'side', 'front')][string[]] $Views,
+	[ValidateNotNullOrEmpty()][string] $OutputDirectory,
+	[ValidateNotNullOrEmpty()][string] $Animation,
+	[double[]] $AnimationTimes,
+	[double[]] $AnimationFractions
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $MaximumMessageLength = 256
-# Launch through the capture, sized for a Debug cold start on a fresh app-data directory.
+# Matches AgentCommandServer::kiMaximumRequestBytes (1 MiB) and kiMaximumResponseBytes (16 MiB).
+$MaximumRequestBytes = 1048576
+$MaximumResponseBytes = 16777216
+# Launch through capture completion, sized for a Debug cold start on a fresh app-data directory.
 $CaptureTimeoutSeconds = 180
 # Covers the longest leg across one cell at the body's cruise speed.
 $FlightSeconds = 60
 if ($Flight) { $CaptureTimeoutSeconds += $FlightSeconds }
 $CloseTimeoutSeconds = 60
 $PollMilliseconds = 250
-# The viewer never binds it; the value only selects its agent mode and stays clear of the harness ports.
+# Dedicated loopback port for ModelViewer agent mode, clear of game harness ports 27100..27102.
 $AgentPort = 27103
 $WindowClass = 'Broken Engine Model Viewer'
-$WmClose = 0x0010
-$WmKeyDown = 0x0100
-$VkTab = 0x09
-$VkF9 = 0x78
+$Utf8NoBom = [Text.UTF8Encoding]::new($false)
 $CodeExits = @{
 	'ok' = 0
 	'capture.failed' = 1
@@ -42,12 +48,14 @@ $CodeExits = @{
 }
 
 $result = [ordered]@{
-	schemaVersion = 'broken-engine-model-viewer-capture/v2'
+	schemaVersion = 'broken-engine-model-viewer-capture/v3'
 	status = 'error'
 	code = 'internal.error'
 	message = 'ModelViewer capture did not run.'
 	pid = $null
 	exitCode = $null
+	dataDirectory = $null
+	modelPath = $null
 	captures = [Collections.Generic.List[object]]::new()
 	windowVisible = $false
 	logFile = $null
@@ -73,6 +81,19 @@ function New-Outcome([string] $Code, [string] $Message) {
 	return [pscustomobject]@{ Code = $Code; Message = $Message }
 }
 
+function Test-JsonProperty($Object, [string] $Name) {
+	return $null -ne $Object -and $null -ne $Object.PSObject.Properties[$Name]
+}
+
+function Get-JsonField($Object, [string] $Name) {
+	if (Test-JsonProperty $Object $Name) { return $Object.PSObject.Properties[$Name].Value }
+	return $null
+}
+
+function Format-QuotedArgument([string] $Value) {
+	return '"' + ($Value -replace '(\\+)$', '$1$1') + '"'
+}
+
 function Find-ViewerWindow([int] $ProcessId) {
 	$candidate = [IntPtr]::Zero
 	while ($true) {
@@ -85,18 +106,13 @@ function Find-ViewerWindow([int] $ProcessId) {
 	}
 }
 
-# The viewer holds its log open for writing for its whole life, so the read shares write access, and only
-# newline-terminated text is returned so a line still being written is never parsed.
-function Read-ViewerLog([string] $Path) {
-	if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
-	$stream = [IO.FileStream]::new($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
-	try {
-		$text = [IO.StreamReader]::new($stream, [Text.Encoding]::UTF8).ReadToEnd()
+function Update-WindowVisibility([int] $ProcessId) {
+	if ($script:Window -eq [IntPtr]::Zero) {
+		$script:Window = Find-ViewerWindow $ProcessId
 	}
-	finally {
-		$stream.Dispose()
+	if ($script:Window -ne [IntPtr]::Zero -and [BrokenEngineHarness.ModelViewerWindow]::IsWindowVisible($script:Window)) {
+		$result.windowVisible = $true
 	}
-	return $text.Substring(0, $text.LastIndexOf("`n") + 1)
 }
 
 function Get-DeadlineOutcome {
@@ -107,55 +123,319 @@ function Get-ExitOutcome($Process) {
 	return New-Outcome 'process.unexpected-exit' "The viewer exited with code $($Process.ExitCode) before the capture finished."
 }
 
-function Invoke-ViewerCapture($Process, [string] $LogPath, [Diagnostics.Stopwatch] $Clock) {
-	$deadline = [TimeSpan]::FromSeconds($CaptureTimeoutSeconds)
-	while ($script:Window -eq [IntPtr]::Zero) {
-		$script:Window = Find-ViewerWindow $Process.Id
-		if ($script:Window -ne [IntPtr]::Zero) { break }
-		if ($Process.HasExited) { return Get-ExitOutcome $Process }
-		if ($Clock.Elapsed -ge $deadline) { return Get-DeadlineOutcome }
-		Start-Sleep -Milliseconds $PollMilliseconds
-	}
+function Get-SanitizedClipSegment([string] $ClipName) {
+	$safe = [regex]::Replace($ClipName, '[^A-Za-z0-9._-]+', '_')
+	$safe = $safe.Trim('_', '.')
+	if ($safe.Length -gt 64) { $safe = $safe.Substring(0, 64).TrimEnd('_', '.') }
+	if ([string]::IsNullOrEmpty($safe)) { return 'clip' }
+	return $safe
+}
 
-	while (-not [regex]::IsMatch((Read-ViewerLog $LogPath), 'ModelViewer initial streaming done\r?$', [Text.RegularExpressions.RegexOptions]::Multiline)) {
-		if ($Process.HasExited) { return Get-ExitOutcome $Process }
-		if ($Clock.Elapsed -ge $deadline) { return New-Outcome 'capture.timeout' "The viewer did not report initial streaming done within $CaptureTimeoutSeconds s." }
-		Start-Sleep -Milliseconds $PollMilliseconds
-	}
-
-	# lParam 1 on both posts: repeat count 1 with the previous-key-state bit clear, so the viewer does not treat it
-	# as a repeat.
-	if ($Flight) {
-		if (-not [BrokenEngineHarness.ModelViewerWindow]::PostMessage($script:Window, $WmKeyDown, [IntPtr]$VkTab, [IntPtr]1)) {
-			throw "PostMessage TAB to the viewer window failed with Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())."
+function Get-CaptureEntries(
+	[string] $TargetOutputDirectory,
+	[bool] $UseDefaultFilename,
+	[object[]] $CaptureViews,
+	[object[]] $AnimationSamples,
+	[bool] $HasAnimation,
+	[string] $AnimationName
+) {
+	$entries = [Collections.Generic.List[object]]::new()
+	$usedPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+	$safeClip = if ($HasAnimation) { Get-SanitizedClipSegment $AnimationName } else { '' }
+	foreach ($view in $CaptureViews) {
+		$viewLabel = if ($null -eq $view) { 'flight' } else { [string]$view }
+		foreach ($sample in $AnimationSamples) {
+			if ($UseDefaultFilename) {
+				$baseName = 'viewer_1'
+			}
+			elseif (-not $HasAnimation) {
+				$baseName = $viewLabel
+			}
+			elseif ($sample.Mode -ceq 'time') {
+				$msValue = [Math]::Round($sample.Value * 1000.0)
+				if ([double]::IsFinite($msValue) -and $msValue -lt [double][int64]::MaxValue) {
+					$ms = [int64]$msValue
+					$baseName = "${viewLabel}_${safeClip}_t${ms}ms"
+				}
+				else {
+					$secLabel = $sample.Value.ToString('G17', [Globalization.CultureInfo]::InvariantCulture).Replace('+', '').ToLowerInvariant()
+					$baseName = "${viewLabel}_${safeClip}_t${secLabel}s"
+				}
+			}
+			else {
+				$permille = [int64][Math]::Round($sample.Value * 1000.0)
+				$baseName = "${viewLabel}_${safeClip}_f${permille}"
+			}
+			$candidatePath = Join-Path $TargetOutputDirectory "$baseName.png"
+			$suffix = 2
+			while ((Test-Path -LiteralPath $candidatePath) -or (-not $usedPaths.Add($candidatePath))) {
+				$candidatePath = Join-Path $TargetOutputDirectory "${baseName}_${suffix}.png"
+				$suffix++
+			}
+			$params = [ordered]@{ path = $candidatePath }
+			if ($null -ne $view) { $params['view'] = [string]$view }
+			if ($HasAnimation) {
+				$params['animation'] = $AnimationName
+				if ($sample.Mode -ceq 'time') { $params['animationTime'] = $sample.Value }
+				elseif ($sample.Mode -ceq 'fraction') { $params['animationFraction'] = $sample.Value }
+			}
+			$entries.Add($params)
 		}
+	}
+	return $entries
+}
+
+function Connect-ViewerAgent([Diagnostics.Process] $Process, [Diagnostics.Stopwatch] $Clock, [TimeSpan] $Deadline) {
+	while ($true) {
+		if ($Process.HasExited) { return [pscustomobject]@{ Client = $null; Outcome = (Get-ExitOutcome $Process) } }
+		$remainingMs = [int][Math]::Floor(($Deadline - $Clock.Elapsed).TotalMilliseconds)
+		if ($remainingMs -le 0) {
+			return [pscustomobject]@{ Client = $null; Outcome = (New-Outcome 'capture.timeout' "Could not connect to ModelViewer agent port $AgentPort within $CaptureTimeoutSeconds s.") }
+		}
+		$client = [Net.Sockets.TcpClient]::new()
+		$client.NoDelay = $true
+		$cts = [Threading.CancellationTokenSource]::new()
+		try {
+			$cts.CancelAfter([Math]::Min($remainingMs, 1000))
+			[void]$client.ConnectAsync([Net.IPAddress]::Loopback, $AgentPort, $cts.Token).GetAwaiter().GetResult()
+			return [pscustomobject]@{ Client = $client; Outcome = $null }
+		}
+		catch {
+			$client.Dispose()
+			if ($Process.HasExited) { return [pscustomobject]@{ Client = $null; Outcome = (Get-ExitOutcome $Process) } }
+			$remainingAfter = [int][Math]::Floor(($Deadline - $Clock.Elapsed).TotalMilliseconds)
+			if ($remainingAfter -le 0) {
+				return [pscustomobject]@{ Client = $null; Outcome = (New-Outcome 'capture.timeout' "Could not connect to ModelViewer agent port $AgentPort within $CaptureTimeoutSeconds s.") }
+			}
+			Start-Sleep -Milliseconds ([Math]::Min($PollMilliseconds, $remainingAfter))
+		}
+		finally {
+			$cts.Dispose()
+		}
+	}
+}
+
+function Write-ExactBytes([Net.Sockets.NetworkStream] $Stream, [byte[]] $Buffer, [Diagnostics.Stopwatch] $Clock, [TimeSpan] $Deadline) {
+	$remainingMs = [int][Math]::Floor(($Deadline - $Clock.Elapsed).TotalMilliseconds)
+	if ($remainingMs -le 0) {
+		return [pscustomobject]@{ Ok = $false; TimedOut = $true; Error = 'Timed out writing request frame.' }
+	}
+	$cts = [Threading.CancellationTokenSource]::new()
+	try {
+		$cts.CancelAfter($remainingMs)
+		[void]$Stream.WriteAsync($Buffer, 0, $Buffer.Length, $cts.Token).GetAwaiter().GetResult()
+		return [pscustomobject]@{ Ok = $true; TimedOut = $false; Error = $null }
+	}
+	catch [OperationCanceledException] {
+		return [pscustomobject]@{ Ok = $false; TimedOut = $true; Error = 'Timed out writing request frame.' }
+	}
+	catch {
+		if ($cts.IsCancellationRequested -or $Clock.Elapsed -ge $Deadline) {
+			return [pscustomobject]@{ Ok = $false; TimedOut = $true; Error = 'Timed out writing request frame.' }
+		}
+		return [pscustomobject]@{ Ok = $false; TimedOut = $false; Error = $_.Exception.Message }
+	}
+	finally {
+		$cts.Dispose()
+	}
+}
+
+function Read-ExactBytes([Net.Sockets.NetworkStream] $Stream, [byte[]] $Buffer, [Diagnostics.Stopwatch] $Clock, [TimeSpan] $Deadline) {
+	$offset = 0
+	while ($offset -lt $Buffer.Length) {
+		$remainingMs = [int][Math]::Floor(($Deadline - $Clock.Elapsed).TotalMilliseconds)
+		if ($remainingMs -le 0) {
+			return [pscustomobject]@{ Ok = $false; TimedOut = $true; Error = 'Timed out reading response frame.' }
+		}
+		$cts = [Threading.CancellationTokenSource]::new()
+		try {
+			$cts.CancelAfter($remainingMs)
+			$read = $Stream.ReadAsync($Buffer, $offset, $Buffer.Length - $offset, $cts.Token).GetAwaiter().GetResult()
+			if ($read -le 0) {
+				return [pscustomobject]@{ Ok = $false; TimedOut = $false; Error = 'Connection closed before response completed.' }
+			}
+			$offset += $read
+		}
+		catch [OperationCanceledException] {
+			return [pscustomobject]@{ Ok = $false; TimedOut = $true; Error = 'Timed out reading response frame.' }
+		}
+		catch {
+			if ($cts.IsCancellationRequested -or $Clock.Elapsed -ge $Deadline) {
+				return [pscustomobject]@{ Ok = $false; TimedOut = $true; Error = 'Timed out reading response frame.' }
+			}
+			return [pscustomobject]@{ Ok = $false; TimedOut = $false; Error = $_.Exception.Message }
+		}
+		finally {
+			$cts.Dispose()
+		}
+	}
+	return [pscustomobject]@{ Ok = $true; TimedOut = $false; Error = $null }
+}
+
+function Resolve-TransportFailure([string] $Command, $IoResult, [Diagnostics.Stopwatch] $Clock, [TimeSpan] $Deadline, [Diagnostics.Process] $Process) {
+	if ($IoResult.TimedOut) { return Get-DeadlineOutcome }
+	if ($Command -cne 'quit' -and -not $Process.HasExited) {
+		$remainingMs = [int][Math]::Floor(($Deadline - $Clock.Elapsed).TotalMilliseconds)
+		if ($remainingMs -gt 0) { [void]$Process.WaitForExit([Math]::Min(250, $remainingMs)) }
+	}
+	if ($Process.HasExited) { return Get-ExitOutcome $Process }
+	return New-Outcome 'capture.failed' "Agent transport failed during '$Command': $($IoResult.Error)"
+}
+
+function Invoke-AgentCommand(
+	[string] $Command,
+	[Collections.IDictionary] $Params,
+	[Diagnostics.Stopwatch] $Clock,
+	[TimeSpan] $Deadline,
+	[Diagnostics.Process] $Process
+) {
+	$script:NextRequestId++
+	$requestId = $script:NextRequestId
+	$requestJson = [ordered]@{ id = $requestId; cmd = $Command; params = $Params } | ConvertTo-Json -Depth 8 -Compress
+	$payloadBytes = $Utf8NoBom.GetBytes($requestJson)
+	if ($payloadBytes.Length -gt $MaximumRequestBytes) {
+		return [pscustomobject]@{ Ok = $false; Result = $null; Outcome = (New-Outcome 'capture.failed' "Request '$Command' exceeded $MaximumRequestBytes bytes.") }
+	}
+	$lengthBytes = [BitConverter]::GetBytes([uint32]$payloadBytes.Length)
+	if (-not [BitConverter]::IsLittleEndian) { [Array]::Reverse($lengthBytes) }
+	$frame = [byte[]]::new(4 + $payloadBytes.Length)
+	[Buffer]::BlockCopy($lengthBytes, 0, $frame, 0, 4)
+	[Buffer]::BlockCopy($payloadBytes, 0, $frame, 4, $payloadBytes.Length)
+
+	$stream = $script:TcpClient.GetStream()
+	$writeIo = Write-ExactBytes $stream $frame $Clock $Deadline
+	if (-not $writeIo.Ok) {
+		return [pscustomobject]@{ Ok = $false; Result = $null; Outcome = (Resolve-TransportFailure $Command $writeIo $Clock $Deadline $Process) }
+	}
+
+	$headerBytes = [byte[]]::new(4)
+	$headerIo = Read-ExactBytes $stream $headerBytes $Clock $Deadline
+	if (-not $headerIo.Ok) {
+		return [pscustomobject]@{ Ok = $false; Result = $null; Outcome = (Resolve-TransportFailure $Command $headerIo $Clock $Deadline $Process) }
+	}
+	if (-not [BitConverter]::IsLittleEndian) { [Array]::Reverse($headerBytes) }
+	$responseLength = [BitConverter]::ToUInt32($headerBytes, 0)
+	if ($responseLength -eq 0 -or $responseLength -gt $MaximumResponseBytes) {
+		return [pscustomobject]@{ Ok = $false; Result = $null; Outcome = (New-Outcome 'capture.failed' "Agent response length $responseLength is out of range (1..$MaximumResponseBytes).") }
+	}
+
+	$responseBytes = [byte[]]::new($responseLength)
+	$bodyIo = Read-ExactBytes $stream $responseBytes $Clock $Deadline
+	if (-not $bodyIo.Ok) {
+		return [pscustomobject]@{ Ok = $false; Result = $null; Outcome = (Resolve-TransportFailure $Command $bodyIo $Clock $Deadline $Process) }
+	}
+
+	$response = $null
+	try {
+		$response = $Utf8NoBom.GetString($responseBytes) | ConvertFrom-Json -Depth 16 -DateKind String
+	}
+	catch {
+		return [pscustomobject]@{ Ok = $false; Result = $null; Outcome = (New-Outcome 'capture.failed' "Agent response for '$Command' was not valid JSON: $($_.Exception.Message)") }
+	}
+
+	$responseId = Get-JsonField $response 'id'
+	if (($responseId -isnot [int] -and $responseId -isnot [long]) -or [int64]$responseId -ne $requestId) {
+		return [pscustomobject]@{ Ok = $false; Result = $null; Outcome = (New-Outcome 'capture.failed' "Agent response id mismatch for '$Command': expected $requestId, got '$responseId'.") }
+	}
+	$okValue = Get-JsonField $response 'ok'
+	if ($okValue -isnot [bool]) {
+		return [pscustomobject]@{ Ok = $false; Result = $null; Outcome = (New-Outcome 'capture.failed' "Agent response for '$Command' did not include a boolean ok field.") }
+	}
+	if (-not $okValue) {
+		$errorText = [string](Get-JsonField $response 'error')
+		if ([string]::IsNullOrWhiteSpace($errorText)) { $errorText = 'unknown error' }
+		$prefix = if ($Command -ceq 'capture') { 'Capture failed' } else { "Command '$Command' failed" }
+		return [pscustomobject]@{ Ok = $false; Result = $null; Outcome = (New-Outcome 'capture.failed' "${prefix}: $errorText") }
+	}
+	return [pscustomobject]@{ Ok = $true; Result = (Get-JsonField $response 'result'); Outcome = $null }
+}
+
+function Invoke-ViewerCapture([Diagnostics.Process] $Process, [Diagnostics.Stopwatch] $Clock, [object[]] $CaptureEntries) {
+	$deadline = [TimeSpan]::FromSeconds($CaptureTimeoutSeconds)
+	$connect = Connect-ViewerAgent $Process $Clock $deadline
+	if ($null -ne $connect.Outcome) { return $connect.Outcome }
+	$script:TcpClient = $connect.Client
+
+	while ($true) {
+		$statusReply = Invoke-AgentCommand -Command 'status' -Params ([ordered]@{}) -Clock $Clock -Deadline $deadline -Process $Process
+		if (-not $statusReply.Ok) { return $statusReply.Outcome }
+		$statusResult = $statusReply.Result
+		if (-not $script:PidVerified) {
+			$reportedPid = Get-JsonField $statusResult 'pid'
+			if (($reportedPid -isnot [int] -and $reportedPid -isnot [long]) -or [int64]$reportedPid -ne [int64]$Process.Id) {
+				# Do not send quit to a port owned by a different process; close socket and clean up only our PID.
+				try { $script:TcpClient.Dispose() } catch { }
+				$script:TcpClient = $null
+				return New-Outcome 'capture.failed' "Agent port $AgentPort answered with PID '$reportedPid' instead of launched PID $($Process.Id)."
+			}
+			$script:PidVerified = $true
+		}
+		$initialStreamingDone = Get-JsonField $statusResult 'initialStreamingDone'
+		if ($initialStreamingDone -is [bool] -and $initialStreamingDone) {
+			$result.dataDirectory = Get-JsonField $statusResult 'dataDirectory'
+			$result.modelPath = Get-JsonField $statusResult 'modelPath'
+			Update-WindowVisibility $Process.Id
+			break
+		}
+		if ($Process.HasExited) { return Get-ExitOutcome $Process }
+		$remainingMs = [int][Math]::Floor(($deadline - $Clock.Elapsed).TotalMilliseconds)
+		if ($remainingMs -le 0) {
+			return New-Outcome 'capture.timeout' "The viewer did not report initial streaming done within $CaptureTimeoutSeconds s."
+		}
+		Start-Sleep -Milliseconds ([Math]::Min($PollMilliseconds, $remainingMs))
+	}
+
+	if ($Flight) {
+		$flightReply = Invoke-AgentCommand -Command 'flight' -Params ([ordered]@{ enabled = $true }) -Clock $Clock -Deadline $deadline -Process $Process
+		if (-not $flightReply.Ok) { return $flightReply.Outcome }
 		$flightEnd = $Clock.Elapsed + [TimeSpan]::FromSeconds($FlightSeconds)
 		while ($Clock.Elapsed -lt $flightEnd) {
 			if ($Process.HasExited) { return Get-ExitOutcome $Process }
-			if ($Clock.Elapsed -ge $deadline) { return Get-DeadlineOutcome }
-			Start-Sleep -Milliseconds $PollMilliseconds
+			$remainingFlightMs = ($flightEnd - $Clock.Elapsed).TotalMilliseconds
+			$remainingDeadlineMs = ($deadline - $Clock.Elapsed).TotalMilliseconds
+			if ($remainingDeadlineMs -le 0) { return Get-DeadlineOutcome }
+			$sleepMs = [int][Math]::Min($PollMilliseconds, [Math]::Max(1, [Math]::Ceiling([Math]::Min($remainingFlightMs, $remainingDeadlineMs))))
+			Start-Sleep -Milliseconds $sleepMs
 		}
 		if ($Process.HasExited) { return Get-ExitOutcome $Process }
 	}
-	if (-not [BrokenEngineHarness.ModelViewerWindow]::PostMessage($script:Window, $WmKeyDown, [IntPtr]$VkF9, [IntPtr]1)) {
-		throw "PostMessage F9 to the viewer window failed with Win32 error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())."
+
+	foreach ($entry in $CaptureEntries) {
+		$captureReply = Invoke-AgentCommand -Command 'capture' -Params $entry -Clock $Clock -Deadline $deadline -Process $Process
+		if (-not $captureReply.Ok) { return $captureReply.Outcome }
+		$cap = $captureReply.Result
+		$capturedPath = [string](Get-JsonField $cap 'path')
+		if ([string]::IsNullOrWhiteSpace($capturedPath) -or -not (Test-Path -LiteralPath $capturedPath -PathType Leaf)) {
+			return New-Outcome 'capture.failed' "Capture succeeded without creating PNG '$capturedPath'."
+		}
+		$hash = (Get-FileHash -LiteralPath $capturedPath -Algorithm SHA256).Hash
+		$cameraField = Get-JsonField $cap 'camera'
+		$cameraObj = $null
+		if ($null -ne $cameraField) {
+			$cameraObj = [ordered]@{
+				right = @(Get-JsonField $cameraField 'right')
+				up = @(Get-JsonField $cameraField 'up')
+				toEye = @(Get-JsonField $cameraField 'toEye')
+			}
+		}
+		$result.captures.Add([ordered]@{
+			path = $capturedPath
+			width = Get-JsonField $cap 'width'
+			height = Get-JsonField $cap 'height'
+			sha256 = $hash
+			view = Get-JsonField $cap 'view'
+			camera = $cameraObj
+			animation = Get-JsonField $cap 'animation'
+			animationIndex = Get-JsonField $cap 'animationIndex'
+			animationTime = Get-JsonField $cap 'animationTime'
+			animationDuration = Get-JsonField $cap 'animationDuration'
+		})
+		Update-WindowVisibility $Process.Id
 	}
-	$pattern = 'ModelViewer screenshot complete sequence=1 token=-?\d+ result=(\{.*\})\r?$'
-	while ($true) {
-		$completion = [regex]::Match((Read-ViewerLog $LogPath), $pattern, [Text.RegularExpressions.RegexOptions]::Multiline)
-		if ($completion.Success) { break }
-		if ($Process.HasExited) { return Get-ExitOutcome $Process }
-		if ($Clock.Elapsed -ge $deadline) { return Get-DeadlineOutcome }
-		Start-Sleep -Milliseconds $PollMilliseconds
-	}
-	$capture = $completion.Groups[1].Value | ConvertFrom-Json
-	if ($capture.PSObject.Properties.Name -contains 'error') {
-		return New-Outcome 'capture.failed' "Capture failed: $($capture.error)"
-	}
-	$hash = (Get-FileHash -LiteralPath $capture.path -Algorithm SHA256).Hash
-	$result.captures.Add([ordered]@{ path = $capture.path; width = $capture.width; height = $capture.height; sha256 = $hash })
-	if ([BrokenEngineHarness.ModelViewerWindow]::IsWindowVisible($script:Window)) { $result.windowVisible = $true }
-	return New-Outcome 'ok' "Captured 1 PNG from PID $($Process.Id)."
+
+	$count = $result.captures.Count
+	$noun = if ($count -eq 1) { 'PNG' } else { 'PNGs' }
+	return New-Outcome 'ok' "Captured $count $noun from PID $($Process.Id)."
 }
 
 try {
@@ -166,6 +446,79 @@ try {
 		$sharedScripts = Join-Path $PSScriptRoot '..\..\..\..\.agents\scripts'
 	}
 	Import-Module (Join-Path $sharedScripts 'AgentScriptCommon.psm1') -Force
+
+	$hasDataDirectory = $PSBoundParameters.ContainsKey('DataDirectory')
+	$hasViews = $PSBoundParameters.ContainsKey('Views')
+	$hasOutputDirectory = $PSBoundParameters.ContainsKey('OutputDirectory')
+	$hasAnimation = $PSBoundParameters.ContainsKey('Animation')
+	$hasAnimationTimes = $PSBoundParameters.ContainsKey('AnimationTimes')
+	$hasAnimationFractions = $PSBoundParameters.ContainsKey('AnimationFractions')
+
+	# Upfront parameter validation fails fast before launching ModelViewer.
+	$dataRoot = $null
+	if ($hasDataDirectory) {
+		$dataRoot = Get-AgentCanonicalPath $DataDirectory
+		if (-not (Test-Path -LiteralPath $dataRoot -PathType Container)) {
+			Complete-ModelViewerCapture 'capture.failed' "DataDirectory does not exist: '$dataRoot'."
+		}
+	}
+	if ($Flight -and $hasViews) {
+		Complete-ModelViewerCapture 'capture.failed' '-Flight and -Views cannot be combined.'
+	}
+	$normalizedViews = @()
+	if ($hasViews) {
+		if ($Views.Count -eq 0) {
+			Complete-ModelViewerCapture 'capture.failed' '-Views must contain at least one view preset.'
+		}
+		$normalizedViews = @($Views | ForEach-Object { $_.ToLowerInvariant() })
+	}
+	if ($hasAnimationTimes -and $hasAnimationFractions) {
+		Complete-ModelViewerCapture 'capture.failed' '-AnimationTimes and -AnimationFractions are mutually exclusive.'
+	}
+	if (($hasAnimationTimes -or $hasAnimationFractions) -and -not $hasAnimation) {
+		Complete-ModelViewerCapture 'capture.failed' '-AnimationTimes and -AnimationFractions require -Animation.'
+	}
+	$animationSamples = [Collections.Generic.List[object]]::new()
+	if (-not $hasAnimation) {
+		$animationSamples.Add([pscustomobject]@{ Mode = 'rest'; Value = $null })
+	}
+	elseif ($hasAnimationTimes) {
+		if ($AnimationTimes.Count -eq 0) {
+			Complete-ModelViewerCapture 'capture.failed' '-AnimationTimes must contain at least one finite non-negative time.'
+		}
+		foreach ($timeValue in $AnimationTimes) {
+			if (-not [double]::IsFinite($timeValue) -or $timeValue -lt 0.0) {
+				Complete-ModelViewerCapture 'capture.failed' "Invalid -AnimationTimes value '$timeValue': must be finite and >= 0."
+			}
+			$animationSamples.Add([pscustomobject]@{ Mode = 'time'; Value = [double]$timeValue })
+		}
+	}
+	elseif ($hasAnimationFractions) {
+		if ($AnimationFractions.Count -eq 0) {
+			Complete-ModelViewerCapture 'capture.failed' '-AnimationFractions must contain at least one value in [0, 1].'
+		}
+		foreach ($fractionValue in $AnimationFractions) {
+			if (-not [double]::IsFinite($fractionValue) -or $fractionValue -lt 0.0 -or $fractionValue -gt 1.0) {
+				Complete-ModelViewerCapture 'capture.failed' "Invalid -AnimationFractions value '$fractionValue': must be finite and in [0, 1]."
+			}
+			$animationSamples.Add([pscustomobject]@{ Mode = 'fraction'; Value = [double]$fractionValue })
+		}
+	}
+	else {
+		$animationSamples.Add([pscustomobject]@{ Mode = 'time'; Value = 0.0 })
+	}
+
+	$outputRoot = $null
+	if ($hasOutputDirectory) {
+		if (-not [IO.Path]::IsPathFullyQualified($OutputDirectory)) {
+			Complete-ModelViewerCapture 'capture.failed' "OutputDirectory must be absolute: '$OutputDirectory'."
+		}
+		$outputRoot = Get-AgentCanonicalPath $OutputDirectory
+		if (Test-Path -LiteralPath $outputRoot -PathType Leaf) {
+			Complete-ModelViewerCapture 'capture.failed' "OutputDirectory points to an existing file: '$outputRoot'."
+		}
+	}
+
 	$root = Get-AgentCanonicalPath $RepositoryRoot
 	$executable = Join-Path $root 'Projects\ModelViewer\Platforms\VisualStudio2026\Output\ModelViewer.Debug.exe'
 	if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
@@ -177,20 +530,15 @@ try {
 public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr childAfter, string className, string windowName);
 [DllImport("user32.dll")]
 public static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
-[DllImport("user32.dll", SetLastError = true)]
-[return: MarshalAs(UnmanagedType.Bool)]
-public static extern bool PostMessage(IntPtr window, uint message, IntPtr wordParameter, IntPtr longParameter);
 [DllImport("user32.dll")]
 [return: MarshalAs(UnmanagedType.Bool)]
 public static extern bool IsWindowVisible(IntPtr window);
 '@
 
-	# Canonical paths carry no trailing separator, which would otherwise escape the closing quote of a
-	# quoted viewer argument.
+	# Canonical paths carry no trailing separator except drive roots, which Format-QuotedArgument escapes.
 	$appDataRoot = Get-AgentCanonicalPath $AppDataDirectory
 	$logPath = Join-Path $appDataRoot 'ModelViewer.log'
-	# No -Force: an existing directory throws here, before any process starts, so the log cannot hold an
-	# earlier run's completion line.
+	# No -Force: an existing directory throws here, before any process starts, so the run starts from clean defaults.
 	[void](New-Item -ItemType Directory -Path $appDataRoot)
 
 	# The viewer refuses to run beside a holder of its single-instance mutex, another viewer or a client.
@@ -199,16 +547,38 @@ public static extern bool IsWindowVisible(IntPtr window);
 		Complete-ModelViewerCapture 'capture.mutex-held' "The '$mutexName' single-instance mutex exists, so the viewer would not start."
 	}
 
-	$Window = [IntPtr]::Zero
+	$targetOutputDirectory = if ($null -ne $outputRoot) { $outputRoot } else { Join-Path $appDataRoot 'Screenshots' }
+	[void](New-Item -ItemType Directory -Path $targetOutputDirectory -Force)
+
+	# Assign inside each branch; capturing an if-expression unwraps 1-element @($null) to scalar $null.
+	if ($hasViews) {
+		$captureViews = [object[]]@($normalizedViews)
+	}
+	elseif ($Flight) {
+		$captureViews = [object[]]@($null)
+	}
+	else {
+		$captureViews = [object[]]@('top-down')
+	}
+	$useDefaultFilename = (-not $hasOutputDirectory) -and (-not $hasViews) -and (-not $hasAnimation)
+	$captureEntries = @(Get-CaptureEntries $targetOutputDirectory $useDefaultFilename $captureViews @($animationSamples) $hasAnimation $(if ($hasAnimation) { $Animation } else { '' }))
+
+	$script:Window = [IntPtr]::Zero
+	$script:TcpClient = $null
+	$script:PidVerified = $false
+	$script:NextRequestId = 0
 	$outcome = $null
 	$clock = [Diagnostics.Stopwatch]::StartNew()
 	# Start-Process joins ArgumentList items, so every path-valued argument is quoted.
 	$viewerArguments = @(
 		'--agent-port', "$AgentPort",
-		'--log-file', ('"' + $logPath + '"'),
-		'--app-data-directory', ('"' + $appDataRoot + '"')
+		'--log-file', (Format-QuotedArgument $logPath),
+		'--app-data-directory', (Format-QuotedArgument $appDataRoot)
+		if ($null -ne $dataRoot) {
+			'--data-directory', (Format-QuotedArgument $dataRoot)
+		}
 		if ($PSBoundParameters.ContainsKey('ModelPath')) {
-			'--scene-path', ('"' + $ModelPath + '"')
+			'--scene-path', (Format-QuotedArgument $ModelPath)
 		})
 	$process = Start-Process -FilePath $executable -ArgumentList $viewerArguments -WorkingDirectory $appDataRoot -WindowStyle Hidden -PassThru
 	try {
@@ -217,32 +587,53 @@ public static extern bool IsWindowVisible(IntPtr window);
 		$result.logFile = $logPath
 		# Holding the handle from the start keeps the exit code readable after the process ends.
 		[void]$process.Handle
-		$outcome = Invoke-ViewerCapture $process $logPath $clock
+		$outcome = Invoke-ViewerCapture $process $clock $captureEntries
 	}
 	catch {
 		$outcome = New-Outcome 'internal.error' $_.Exception.Message
 	}
 	finally {
-		if (-not $process.HasExited) {
-			$closed = $false
-			if ($Window -ne [IntPtr]::Zero -and [BrokenEngineHarness.ModelViewerWindow]::PostMessage($Window, $WmClose, [IntPtr]::Zero, [IntPtr]::Zero)) {
-				$closed = $process.WaitForExit($CloseTimeoutSeconds * 1000)
-			}
-			if (-not $closed) {
-				# The viewer can exit between the wait and the stop; the held handle keeps its PID from reuse.
-				try {
-					Stop-Process -Id $process.Id
-				}
-				catch {
-					if (-not $process.HasExited) { throw }
-				}
-				$process.WaitForExit()
-				if ($null -ne $outcome -and $outcome.Code -ceq 'ok') {
-					$outcome = New-Outcome 'close.forced' "The viewer did not close within $CloseTimeoutSeconds s of WM_CLOSE, or no window was found; stopped PID $($process.Id)."
+		$closed = $false
+		try {
+			if (-not $process.HasExited -and $script:PidVerified -and $null -ne $script:TcpClient -and $script:TcpClient.Connected) {
+				$closeClock = [Diagnostics.Stopwatch]::StartNew()
+				$closeDeadline = [TimeSpan]::FromSeconds($CloseTimeoutSeconds)
+				$quitReply = Invoke-AgentCommand -Command 'quit' -Params ([ordered]@{}) -Clock $closeClock -Deadline $closeDeadline -Process $process
+				try { $script:TcpClient.Dispose() } catch { }
+				$script:TcpClient = $null
+				if ($quitReply.Ok) {
+					$remainingCloseMs = [int][Math]::Max(1, [Math]::Floor(($closeDeadline - $closeClock.Elapsed).TotalMilliseconds))
+					$closed = $process.WaitForExit($remainingCloseMs)
 				}
 			}
 		}
+		catch {
+			# Fall through to exact-PID Stop-Process below.
+		}
+		finally {
+			if ($null -ne $script:TcpClient) {
+				try { $script:TcpClient.Dispose() } catch { }
+				$script:TcpClient = $null
+			}
+		}
+		if (-not $closed -and -not $process.HasExited) {
+			# The viewer can exit between the wait and the stop; the held handle keeps its PID from reuse.
+			try {
+				Stop-Process -Id $process.Id
+			}
+			catch {
+				if (-not $process.HasExited) { throw }
+			}
+			$process.WaitForExit()
+			if ($null -ne $outcome -and $outcome.Code -ceq 'ok') {
+				$outcome = New-Outcome 'close.forced' "The viewer did not close within $CloseTimeoutSeconds s of quit; stopped PID $($process.Id)."
+			}
+		}
+		elseif (-not $closed -and $null -ne $outcome -and $outcome.Code -ceq 'ok') {
+			$outcome = New-Outcome 'process.unexpected-exit' "The viewer exited with code $($process.ExitCode) before quit completed."
+		}
 		$result.exitCode = $process.ExitCode
+		$process.Dispose()
 	}
 
 	$result.crashReports = @(

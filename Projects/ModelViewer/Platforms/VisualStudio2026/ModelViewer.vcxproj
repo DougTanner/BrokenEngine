@@ -91,6 +91,7 @@
     <ClCompile Include="..\..\..\..\Common\Threading\ThreadLocal.cpp" />
     <ClCompile Include="..\..\..\..\Common\WindowsUtils.cpp" />
     <ClCompile Include="..\..\..\..\Common\Workbuffer.cpp" />
+    <ClCompile Include="..\..\..\..\Engine\Source\Agent\AgentCommandServer.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Agent\AgentInput.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Agent\AgentUiRegistry.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\CrashReport.cpp" />
@@ -173,6 +174,7 @@
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\TweaksScreen\TweaksScreenWater.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\TweaksScreen\TweaksScreenWind.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\TweaksSettings.cpp" />
+    <ClCompile Include="..\..\Source\Agent\AgentCommands.cpp" />
     <ClCompile Include="..\..\Source\Graphics\Camera.cpp" />
     <ClCompile Include="..\..\Source\Main.cpp" />
     <ClCompile Include="..\..\Source\ModelViewerApplication.cpp" />
@@ -348,6 +350,7 @@
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\WaterWrappersBase.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\WindWrappersBase.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\WrapperBase.h" />
+    <ClInclude Include="..\..\Source\Agent\AgentCommands.h" />
     <ClInclude Include="..\..\Source\Frame\Frame.h" />
     <ClInclude Include="..\..\Source\Game.h" />
     <ClInclude Include="..\..\Source\Graphics\Camera.h" />

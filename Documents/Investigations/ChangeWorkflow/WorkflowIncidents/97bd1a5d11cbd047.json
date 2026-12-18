@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main-session briefs restated saved finding diagnostics instead of citing path and finding ID",
+  "date": "2026-12-18",
+  "sessionBranch": "agy/3adbab00-30a8-4f12-94a0-60843cb9a0df",
+  "evidence": "invoke_subagent briefs for /resolve-findings and /create-follow-up-plans restated problem and remedy prose already in Temp/ review and harness files; bounding: pass only file path, finding ID, disposition, and added decisions per subagent-reporting.md"
+}
