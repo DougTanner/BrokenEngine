@@ -1,8 +1,10 @@
 #include "BakeIslandIntermediates.h"
 
 #include "BakeIslandIntermediatesInternal.h"
+#include "BeachPass.h"
 #include "FileManager.h"
 #include "PublishedIslandBake.h"
+#include "SubdivideBeachBand.h"
 
 
 static std::filesystem::path IslandRelativePath(const std::filesystem::path& rSourcePath)
@@ -141,10 +143,14 @@ static void RemoveNonRouteSubFolders(const std::filesystem::path& rIslandFolder,
 static void BakeOne(const std::filesystem::path& rIslandFolder)
 {
 	std::filesystem::path islandJsonFile = rIslandFolder / "Island.json";
-
-	std::ifstream islandStream(islandJsonFile);
-	nlohmann::json islandJson = nlohmann::json::parse(islandStream);
-	islandStream.close();
+	std::string islandJsonFingerprint;
+	nlohmann::json islandJson;
+	{
+		InputFingerprintCache::ScopedInputPins parsePins;
+		islandJsonFingerprint = gpFileManager->mpInputFingerprintCache->Get(islandJsonFile, InputFingerprintMode::kTextCrLf);
+		std::ifstream islandStream(islandJsonFile);
+		islandJson = nlohmann::json::parse(islandStream);
+	}
 
 	if (!islandJson.is_object())
 	{
@@ -268,6 +274,7 @@ static void BakeOne(const std::filesystem::path& rIslandFolder)
 		.rCacheIslandFolder = cacheIslandFolder,
 		.rArchetypeFile = archetypeFile,
 		.rIslandJsonFile = islandJsonFile,
+		.rIslandJsonFingerprint = islandJsonFingerprint,
 		.rDimensions = dimensions,
 		.iSeed = iSeed,
 		.iTexturePixels = iTexturePixels,
@@ -276,6 +283,16 @@ static void BakeOne(const std::filesystem::path& rIslandFolder)
 	{
 		BakeRoute(context, *pRoute);
 	}
+}
+
+std::string VerifiedIslandJsonFingerprint(const IslandBakeContext& rContext)
+{
+	std::string fingerprint = gpFileManager->mpInputFingerprintCache->Get(rContext.rIslandJsonFile, InputFingerprintMode::kTextCrLf);
+	if (fingerprint != rContext.rIslandJsonFingerprint)
+	{
+		throw std::runtime_error(std::format("Island configuration \"{}\" changed after parsing", rContext.rIslandJsonFile));
+	}
+	return fingerprint;
 }
 
 
@@ -336,6 +353,325 @@ std::string GetBakedDimensionsFingerprint(const std::filesystem::path& rLeafFold
 		fingerprint += std::format("{:02x}", uiByte);
 	}
 	return fingerprint;
+}
+
+UnscaledIslandLeaf LoadUnscaledIslandLeaf(const std::filesystem::path& rLeafFolder)
+{
+	BakedDimensions baked = ReadBakedDimensions(rLeafFolder);
+	if (baked.iFullTexturePixels <= 0 || !std::in_range<int32_t>(baked.iFullTexturePixels) || baked.iCropX < 0 || baked.iCropY < 0
+	 || baked.iCropWidth < 2 * kiElevationDivisor || baked.iCropHeight < 2 * kiElevationDivisor || !std::in_range<int32_t>(baked.iCropWidth)
+	 || !std::in_range<int32_t>(baked.iCropHeight) || baked.iCropWidth % kiElevationDivisor != 0
+	 || baked.iCropHeight % kiElevationDivisor != 0 || baked.iCropX > std::numeric_limits<int64_t>::max() - baked.iCropWidth
+	 || baked.iCropY > std::numeric_limits<int64_t>::max() - baked.iCropHeight || baked.iCropX + baked.iCropWidth > baked.iFullTexturePixels
+	 || baked.iCropY + baked.iCropHeight > baked.iFullTexturePixels)
+	{
+		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid crop dimensions: crop ({},{} + {}x{}) in full texture {}.", rLeafFolder, baked.iCropX, baked.iCropY, baked.iCropWidth, baked.iCropHeight, baked.iFullTexturePixels));
+	}
+	if (!std::isfinite(baked.fWidthMeters) || baked.fWidthMeters <= 0.0f || !std::isfinite(baked.fHeightMeters)
+	 || baked.fHeightMeters <= 0.0f || !std::isfinite(baked.fElevationMeters) || baked.fElevationMeters <= 0.0f)
+	{
+		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid world dimensions: {}x{} m footprint, {} m elevation.", rLeafFolder, baked.fWidthMeters, baked.fHeightMeters, baked.fElevationMeters));
+	}
+
+	int64_t iCropPixelCount = baked.iCropWidth * baked.iCropHeight;
+	if (iCropPixelCount > std::numeric_limits<int64_t>::max() / 4)
+	{
+		throw std::runtime_error(std::format("Island leaf \"{}\" crop dimensions are too large for texture pixels.", rLeafFolder));
+	}
+
+	int64_t iElevationWidth = baked.iCropWidth / kiElevationDivisor;
+	int64_t iElevationHeight = baked.iCropHeight / kiElevationDivisor;
+	// The leaf's share of the route picture on each axis: integer ceiling, rounded up to a multiple of 4.
+	int64_t iThumbnailWidth = common::RoundUp<int64_t, 4>((baked.iCropWidth * common::kiIslandThumbnailRouteSize + baked.iFullTexturePixels - 1) / baked.iFullTexturePixels);
+	int64_t iThumbnailHeight = common::RoundUp<int64_t, 4>((baked.iCropHeight * common::kiIslandThumbnailRouteSize + baked.iFullTexturePixels - 1) / baked.iFullTexturePixels);
+	if (iElevationWidth < iThumbnailWidth || iElevationHeight < iThumbnailHeight)
+	{
+		throw std::runtime_error(std::format("Island leaf \"{}\" heightmap {}x{} is smaller than its {}x{} thumbnail.", rLeafFolder, iElevationWidth, iElevationHeight, iThumbnailWidth, iThumbnailHeight));
+	}
+	float fMetersPerTexelX = baked.fWidthMeters / static_cast<float>(iElevationWidth);
+	float fMetersPerTexelY = baked.fHeightMeters / static_cast<float>(iElevationHeight);
+	float fPitchTolerance = 1.0e-5f * std::max(fMetersPerTexelX, fMetersPerTexelY);
+	if (!std::isfinite(fMetersPerTexelX) || fMetersPerTexelX <= 0.0f || !std::isfinite(fMetersPerTexelY) || fMetersPerTexelY <= 0.0f
+	 || std::abs(fMetersPerTexelX - fMetersPerTexelY) > fPitchTolerance)
+	{
+		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid or unequal texel pitch: {}x{} m/texel.", rLeafFolder, fMetersPerTexelX, fMetersPerTexelY));
+	}
+
+	int64_t iElevationPixelCount = iElevationWidth * iElevationHeight;
+	int64_t iElevationBytes = iElevationPixelCount * static_cast<int64_t>(sizeof(float));
+	std::filesystem::path elevationFile = rLeafFolder / "Elevation.r32";
+	std::ifstream rawStream(elevationFile, std::ios::in | std::ios::binary);
+	if (!rawStream)
+	{
+		throw std::runtime_error(std::format("Failed to open island elevation file \"{}\".", elevationFile));
+	}
+	uintmax_t uiActualElevationBytes = std::filesystem::file_size(elevationFile);
+	if (std::cmp_not_equal(uiActualElevationBytes, iElevationBytes))
+	{
+		throw std::runtime_error(std::format("Island leaf \"{}\" elevation file is {} bytes; expected {} bytes for {}x{} float32.", elevationFile, uiActualElevationBytes, iElevationBytes, iElevationWidth, iElevationHeight));
+	}
+
+	std::vector<float> elevationMeters(static_cast<size_t>(iElevationPixelCount));
+	if (!rawStream.read(reinterpret_cast<char*>(elevationMeters.data()), static_cast<std::streamsize>(iElevationBytes)) || rawStream.gcount() != static_cast<std::streamsize>(iElevationBytes))
+	{
+		throw std::runtime_error(std::format("Failed to read complete island elevation file \"{}\".", elevationFile));
+	}
+	for (const auto& [i, rfSample] : std::views::enumerate(std::as_const(elevationMeters)))
+	{
+		if (!std::isfinite(rfSample))
+		{
+			throw std::runtime_error(std::format("Island leaf \"{}\" elevation sample {} at texel ({}, {}) is not finite.", elevationFile, rfSample, i % iElevationWidth, i / iElevationWidth));
+		}
+	}
+
+	return UnscaledIslandLeaf
+	{
+		.baked = baked,
+		.iElevationWidth = iElevationWidth,
+		.iElevationHeight = iElevationHeight,
+		.iThumbnailWidth = iThumbnailWidth,
+		.iThumbnailHeight = iThumbnailHeight,
+		.fMetersPerTexelX = fMetersPerTexelX,
+		.fMetersPerTexelY = fMetersPerTexelY,
+		.elevationMeters = std::move(elevationMeters),
+	};
+}
+
+void ValidateDistinctTriangleVertices(std::span<const uint32_t> indices, std::string_view sourceLabel, const std::filesystem::path& rMeshFile)
+{
+	int64_t iIndexCount = std::ssize(indices);
+	ASSERT(iIndexCount % 3 == 0);
+	for (int64_t i = 0; i < iIndexCount; i += 3)
+	{
+		uint32_t uiA = indices[static_cast<size_t>(i + 0)];
+		uint32_t uiB = indices[static_cast<size_t>(i + 1)];
+		uint32_t uiC = indices[static_cast<size_t>(i + 2)];
+		if (uiA == uiB || uiB == uiC || uiC == uiA)
+		{
+			throw std::runtime_error(std::format("{} \"{}\" triangle {} repeats a vertex ({}, {}, {}).", sourceLabel, rMeshFile, i / 3, uiA, uiB, uiC));
+		}
+	}
+}
+
+static ProcessedMesh ReadProcessedMeshData(const std::filesystem::path& rLeafFolder)
+{
+	std::filesystem::path meshFile = rLeafFolder / "MeshProcessed.bin";
+	std::ifstream meshStream(meshFile, std::ios::binary);
+	if (!meshStream)
+	{
+		throw std::runtime_error(std::format("Failed to open processed mesh file \"{}\".", meshFile));
+	}
+
+	static constexpr int64_t kiMeshHeaderBytes = static_cast<int64_t>(sizeof(int32_t)) * 2;
+	uintmax_t uiMeshFileBytes = std::filesystem::file_size(meshFile);
+
+	int32_t iMeshVertexCount = 0;
+	int32_t iMeshIndexCount = 0;
+	if (!meshStream.read(reinterpret_cast<char*>(&iMeshVertexCount), sizeof(iMeshVertexCount))
+	 || meshStream.gcount() != static_cast<std::streamsize>(sizeof(iMeshVertexCount))
+	 || !meshStream.read(reinterpret_cast<char*>(&iMeshIndexCount), sizeof(iMeshIndexCount))
+	 || meshStream.gcount() != static_cast<std::streamsize>(sizeof(iMeshIndexCount)))
+	{
+		throw std::runtime_error(std::format("Failed to read the processed mesh header from \"{}\".", meshFile));
+	}
+	if (iMeshVertexCount < 0 || iMeshIndexCount < 0)
+	{
+		throw std::runtime_error(std::format("Processed mesh file \"{}\" declares negative counts (vertices {}, indices {}).", meshFile, iMeshVertexCount, iMeshIndexCount));
+	}
+	if (iMeshVertexCount == 0 || iMeshIndexCount == 0)
+	{
+		throw std::runtime_error(std::format("Processed mesh file \"{}\" declares empty mesh data (vertices {}, indices {}).", meshFile, iMeshVertexCount, iMeshIndexCount));
+	}
+	if (iMeshIndexCount % 3 != 0)
+	{
+		throw std::runtime_error(std::format("Processed mesh file \"{}\" declares {} indices, which does not form complete triangles.", meshFile, iMeshIndexCount));
+	}
+
+	int64_t iVertexCount = iMeshVertexCount;
+	int64_t iIndexCount = iMeshIndexCount;
+	int64_t iPositionElementCount = iVertexCount * 3;
+	int64_t iPositionBytes = iPositionElementCount * static_cast<int64_t>(sizeof(float));
+	int64_t iIndexBytes = iIndexCount * static_cast<int64_t>(sizeof(uint32_t));
+	int64_t iExpectedFileBytes = kiMeshHeaderBytes + iPositionBytes + iIndexBytes;
+	if (std::cmp_not_equal(uiMeshFileBytes, iExpectedFileBytes))
+	{
+		throw std::runtime_error(std::format("Processed mesh file \"{}\" is {} bytes; expected {} bytes for {} vertices and {} indices.", meshFile, uiMeshFileBytes, iExpectedFileBytes, iMeshVertexCount, iMeshIndexCount));
+	}
+
+	ProcessedMesh mesh;
+	mesh.positionsXYZ.resize(static_cast<size_t>(iPositionElementCount));
+	mesh.indices.resize(static_cast<size_t>(iIndexCount));
+	if (!meshStream.read(reinterpret_cast<char*>(mesh.positionsXYZ.data()), static_cast<std::streamsize>(iPositionBytes)) || meshStream.gcount() != static_cast<std::streamsize>(iPositionBytes))
+	{
+		throw std::runtime_error(std::format("Failed to read processed mesh positions from \"{}\".", meshFile));
+	}
+	if (!meshStream.read(reinterpret_cast<char*>(mesh.indices.data()), static_cast<std::streamsize>(iIndexBytes)) || meshStream.gcount() != static_cast<std::streamsize>(iIndexBytes))
+	{
+		throw std::runtime_error(std::format("Failed to read processed mesh indices from \"{}\".", meshFile));
+	}
+	for (int64_t i = 0; i < iVertexCount; ++i)
+	{
+		const float* pfPosition = mesh.positionsXYZ.data() + i * 3;
+		if (!std::isfinite(pfPosition[0]) || !std::isfinite(pfPosition[1]) || !std::isfinite(pfPosition[2]))
+		{
+			throw std::runtime_error(std::format("Processed mesh file \"{}\" vertex {} has a non-finite position ({}, {}, {}).", meshFile, i, pfPosition[0], pfPosition[1], pfPosition[2]));
+		}
+	}
+	for (const auto& [i, ruiIndex] : std::views::enumerate(std::as_const(mesh.indices)))
+	{
+		if (std::cmp_greater_equal(ruiIndex, iVertexCount))
+		{
+			throw std::runtime_error(std::format("Processed mesh file \"{}\" index {} references vertex {}, but the vertex count is {}.", meshFile, i, ruiIndex, iVertexCount));
+		}
+	}
+	ValidateDistinctTriangleVertices(mesh.indices, "Processed mesh file", meshFile);
+	return mesh;
+}
+
+ProcessedMesh BuildPostBeachProcessedMesh(const std::filesystem::path& rLeafFolder, std::span<const float> unscaledHeightmap, int64_t iElevationWidth, int64_t iElevationHeight, float fWidthMeters, float fHeightMeters)
+{
+	std::filesystem::path meshFile = rLeafFolder / "MeshProcessed.bin";
+	ProcessedMesh mesh = ReadProcessedMeshData(rLeafFolder);
+	int64_t iVertexCount = std::ssize(mesh.positionsXYZ) / 3;
+	for (int64_t i = 0; i < iVertexCount; ++i)
+	{
+		float fX = mesh.positionsXYZ.at(static_cast<size_t>(i * 3));
+		float fY = mesh.positionsXYZ.at(static_cast<size_t>(i * 3 + 1));
+		float fU = std::clamp(0.5f + fX / fWidthMeters, 0.0f, 1.0f);
+		float fV = std::clamp(0.5f - fY / fHeightMeters, 0.0f, 1.0f);
+		float fSampleX = fU * static_cast<float>(iElevationWidth) - 0.5f;
+		float fSampleY = fV * static_cast<float>(iElevationHeight) - 0.5f;
+		mesh.positionsXYZ.at(static_cast<size_t>(i * 3 + 2)) = SampleFieldBilinear(unscaledHeightmap, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
+	}
+
+	SubdivisionConfig subdivisionConfig
+	{
+		.fBandMinimumMeters = common::kfUnderwaterMaskThresholdMeters - 0.25f,
+		.fBandMaximumMeters = 0.5f,
+		.fMaximumEdgeMeters = 1.5f,
+		.iMaximumDepth = 8,
+	};
+	int64_t iDepthCapHits = 0;
+	SubdivideBeachBand(meshFile, mesh.positionsXYZ, mesh.indices, subdivisionConfig, iDepthCapHits);
+	if (iDepthCapHits > 0)
+	{
+		LOG(kDefault, kWarning, "Mesh \"{}\": post-beach subdivision hit depth cap ({}) on {} triangle(s)", meshFile, subdivisionConfig.iMaximumDepth, iDepthCapHits);
+	}
+	return mesh;
+}
+
+std::vector<XMFLOAT2> BuildIslandValidAreaHull(const std::filesystem::path& rLeafFolder, std::span<const float> heightmapData, int64_t iWidth, int64_t iHeight, float fFootprintXMeters, float fFootprintYMeters)
+{
+	auto PixelToLocal = [&](int64_t iX, int64_t iY)
+	{
+		float fLocalX = (static_cast<float>(iX) / static_cast<float>(iWidth - 1) - 0.5f) * fFootprintXMeters;
+		float fLocalY = (0.5f - static_cast<float>(iY) / static_cast<float>(iHeight - 1)) * fFootprintYMeters;
+		return XMFLOAT2(fLocalX, fLocalY);
+	};
+
+	// Exact grid collinearity check keeps diagonal degenerate pixel sets from passing at one scale
+	// and failing at another due to float rounding in PixelToLocal.
+	int64_t iAnchorCount = 0;
+	int64_t iFirstX = 0;
+	int64_t iFirstY = 0;
+	int64_t iSecondX = 0;
+	int64_t iSecondY = 0;
+	auto TrackGridCollinearity = [&](int64_t iX, int64_t iY)
+	{
+		if (iAnchorCount == 3)
+		{
+			return;
+		}
+		if (iAnchorCount == 0)
+		{
+			iFirstX = iX;
+			iFirstY = iY;
+			iAnchorCount = 1;
+		}
+		else if (iAnchorCount == 1)
+		{
+			iSecondX = iX;
+			iSecondY = iY;
+			iAnchorCount = 2;
+		}
+		else if ((iX - iFirstX) * (iSecondY - iFirstY) != (iY - iFirstY) * (iSecondX - iFirstX))
+		{
+			iAnchorCount = 3;
+		}
+	};
+
+	// Per heightmap row keep only the leftmost and rightmost qualifying pixel: any interior same-row
+	// pixel is a convex combination of its two extremes, so candidates stay O(H) rather than O(W*H).
+	std::vector<XMFLOAT2> candidates;
+	candidates.reserve(static_cast<size_t>(iHeight) * 2);
+	for (int64_t i = 0; i < iHeight; ++i)
+	{
+		int64_t iLeft = -1;
+		int64_t iRight = -1;
+		for (int64_t j = 0; j < iWidth; ++j)
+		{
+			if (heightmapData[static_cast<size_t>(i) * static_cast<size_t>(iWidth) + static_cast<size_t>(j)] >= common::kfUnderwaterMaskThresholdMeters)
+			{
+				if (iLeft < 0)
+				{
+					iLeft = j;
+				}
+				iRight = j;
+			}
+		}
+		if (iLeft < 0)
+		{
+			continue;
+		}
+		TrackGridCollinearity(iLeft, i);
+		candidates.push_back(PixelToLocal(iLeft, i));
+		if (iRight != iLeft)
+		{
+			TrackGridCollinearity(iRight, i);
+			candidates.push_back(PixelToLocal(iRight, i));
+		}
+	}
+
+	if (iAnchorCount < 3)
+	{
+		throw std::runtime_error(std::format("Island leaf \"{}\" has fewer than 3 non-collinear valid-area pixels; at least 3 hull vertices are required.", rLeafFolder));
+	}
+
+	std::vector<XMFLOAT2> hull = common::BuildConvexHull(candidates);
+	if (std::ssize(hull) < 3)
+	{
+		throw std::runtime_error(std::format("Island leaf \"{}\" has a valid-area hull with {} vertices; at least 3 are required.", rLeafFolder, std::ssize(hull)));
+	}
+	return hull;
+}
+
+int64_t ValidateIslandTextureInflatedByteSize(const std::filesystem::path& rFile, VkFormat vkFormat, int64_t iWidth, int64_t iHeight, int64_t iMipCount)
+{
+	int64_t iInflatedSize = common::ComputeImageByteSize(vkFormat, iWidth, iHeight, iMipCount, 1, 1);
+	if (!std::in_range<uLong>(iInflatedSize) || compressBound(static_cast<uLong>(iInflatedSize)) == std::numeric_limits<uLong>::max())
+	{
+		throw std::runtime_error(std::format("Island texture \"{}\" inflates to {} bytes, beyond zlib's size range.", rFile, iInflatedSize));
+	}
+	return iInflatedSize;
+}
+
+IslandChunkPayloadSizes ComputeValidatedIslandChunkPayloadSizes(const std::filesystem::path& rLeafFolder, int64_t iHeightmapWidth, int64_t iHeightmapHeight, int64_t iMeshVertexCount, int64_t iMeshIndexCount, int64_t iThumbnailWidth, int64_t iThumbnailHeight, int64_t iValidAreaVertexCount)
+{
+	IslandChunkPayloadSizes sizes
+	{
+		.iHeightmapBytes = iHeightmapWidth * iHeightmapHeight * 2 * static_cast<int64_t>(sizeof(uint16_t)),
+		.iMeshPositionBytes = iMeshVertexCount * 2 * static_cast<int64_t>(sizeof(float)),
+		.iMeshIndexBytes = iMeshIndexCount * static_cast<int64_t>(sizeof(uint32_t)),
+		.iThumbnailDimensionBytes = 2 * static_cast<int64_t>(sizeof(int32_t)),
+		.iThumbnailPixelBytes = iThumbnailWidth * iThumbnailHeight * 4,
+		.iValidAreaBytes = iValidAreaVertexCount * 2 * static_cast<int64_t>(sizeof(float)),
+	};
+	sizes.iTotalBytes = sizes.iHeightmapBytes + sizes.iMeshPositionBytes + sizes.iMeshIndexBytes + sizes.iThumbnailDimensionBytes + sizes.iThumbnailPixelBytes + sizes.iValidAreaBytes;
+	if (sizes.iTotalBytes > LZ4_MAX_INPUT_SIZE)
+	{
+		throw std::runtime_error(std::format("Island leaf \"{}\" chunk payload is {} bytes; LZ4 accepts at most {} bytes.", rLeafFolder, sizes.iTotalBytes, LZ4_MAX_INPUT_SIZE));
+	}
+	return sizes;
 }
 
 void BakeIslandIntermediates()

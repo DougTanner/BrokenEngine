@@ -40,9 +40,7 @@ public:
 	// texture for a change that cannot alter a single texel. Changing
 	// common::kfUnderwaterMaskThresholdMeters still requires manually bumping this version when
 	// re-encoding tracked BC textures.
-	static constexpr int64_t kiTextureVersion = 8;
-
-	bool CheckDirty(const std::filesystem::path& rPackFile) override;
+	static constexpr int64_t kiTextureVersion = 9;
 
 protected:
 

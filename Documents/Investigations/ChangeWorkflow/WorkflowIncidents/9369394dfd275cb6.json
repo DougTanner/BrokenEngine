@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main-reads-subdirectory-agents-md-during-plan-review",
+  "date": "2026-12-18",
+  "sessionBranch": "agy/f78392c8-b6f1-44cc-8ab9-138f8b1debd7",
+  "evidence": "selector: read_file DataPacker/Source/ExportJobs/Island/AGENTS.md; chars: 12372; bounding: delegate constraint lookup to locator per plan-alternatives.md instead of reading whole subdirectory AGENTS.md in main"
+}

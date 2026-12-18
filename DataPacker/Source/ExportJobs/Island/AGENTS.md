@@ -16,9 +16,10 @@ files. Publication validation and chunk caching share the parsed dimensions and
 beach-colour tuning identities, so JSON formatting and key order do not affect
 either. The three source geometry inputs (`BakedDimensions.json`,
 `Elevation.r32`, `MeshProcessed.bin`) sit beside the four BC textures and are
-canonical for discovery and chunk export. A validated publication needs neither
-Gaea nor raw cache files. Missing or invalid `BakedIsland.json` fails ordinary
-runs rather than silently regenerating.
+canonical for chunk export; `ExportIsland::Handles` discovers only leaves
+accepted by `IsPublishedIslandLeaf`. A validated publication needs neither Gaea
+nor raw cache files. Missing or invalid `BakedIsland.json` fails ordinary runs
+rather than silently regenerating.
 
 Raw Gaea and split outputs remain under
 `%LOCALAPPDATA%/BrokenEngine/DataPackerCache/<project>/Gaea/Islands/`.
@@ -29,10 +30,17 @@ completion. `ReadArchetypeSeaLevel` (`GaeaArchetype.cpp`) falls back to
 — including empty open-ocean split cells in `ProcessBakedRegion`, leaving
 `BakeRoute`'s zero-written-leaves check to catch misconfigured routes — retain
 no completion marker. Explicit authoring invalidates a route publication before
-changing delivered inputs, prunes stale numeric leaves, copies geometry through
-staged sibling renames, and publishes `BakedIsland.json` last, only after all
-island jobs succeed. Source routes for removed island configurations are pruned
-by the prepass.
+changing delivered inputs, prunes stale numeric leaves, and runs
+`PublishIslandRoute` inside `BakeRoute` under `ScopedInputPins`: it validates
+each cache leaf's usability (unscaled load, `ApplyBeachPass`, hull, post-beach
+mesh, and chunk payload bounds) before mutating the source leaf, copies geometry
+via staged sibling renames, encodes all four tracked BC textures unscaled,
+publishes `BakedIsland.json` atomically, and registers the leaves in
+`IsPublishedIslandLeaf` before `ExportIsland` runs.
+`VerifiedIslandJsonFingerprint` rejects `Island.json` drift during the prepass,
+while `RequirePublishedBeachColorTuningFingerprint` rejects
+`BeachColorTuning.json` drift across prepass and chunk export. Source routes for
+removed island configurations are pruned by the prepass.
 
 Splitting also densifies the mesh: after the raw Gaea Mesher output is loaded,
 `SubdivideBeachBand` recursively splits triangles whose height range overlaps
@@ -52,9 +60,10 @@ water is preserved almost unchanged so the taper cannot amputate a leaf's
 visible sand apron. It is a split-stage step in `ProcessBakedRegion`, so a
 change here bumps the split version.
 
-Both forbid guards still stop a dirty Gaea export. Published BC intermediates
-pass through packing under the expensive-export guard because they require no
-encoding.
+The expensive-export and Gaea-launch forbid guards (`../AGENTS.md`
+`## Shared Pipeline`, `../../AGENTS.md` `## Architecture`) govern invalid routes
+and dirty bakes; published BC intermediates still pass through packing under the
+expensive-export guard because they need no encoding.
 
 Published packing and authorized split-only work succeed with Gaea uninstalled.
 An authorized dirty raw bake resolves Gaea before its dirty-stage work begins.
@@ -73,11 +82,11 @@ both `GetArchetypeIdentity` overloads hash identically across paths.
 Each complete leaf produces a `kIsland` chunk plus independently routed BC
 texture intermediates for color, normals, ambient occlusion, and the RGBA
 material mask. The mask channels are rock, sand, snow, and flow. Raw `Flow.png`
-is pinned alongside the other raw mask inputs during unpublished encoding, and
-Flow is packed into the delivered `Masks` BC7 output whose hash
-`BakedIsland.json` records; `Documents/Features/Graphics/IslandFlowMaskUsage.md`
-owns why it is kept. Texture filenames and formats are producer/consumer
-contracts; update the runtime shader and upload expectations with any change.
+is pinned alongside the other raw mask inputs during route publication, and Flow
+is packed into the delivered `Masks` BC7 output whose hash `BakedIsland.json`
+records; `Documents/Features/Graphics/IslandFlowMaskUsage.md` owns why it is
+kept. Texture filenames and formats are producer/consumer contracts; update the
+runtime shader and upload expectations with any change.
 
 Masking occurs before mip generation. Underwater texels use format-specific flat
 values so constant regions survive through mipmaps and compression, while
@@ -89,40 +98,45 @@ introduce a second local threshold — nothing would catch baked textures drifti
 out of step with the shader.
 
 `common::IslandHeader` in `Common/DataFile.h` owns the island chunk payload
-layout, channel mapping, and thumbnail format, while `BuildIslandThumbnail` in
-`ExportIsland.cpp` owns the thumbnail size rule. The hull must have at least
-three vertices and remain convex and counter-clockwise because deterministic
-client/server island placement consumes it through `common::ConvexHullsOverlap`
-with no substitute shape; producer checks enforce those properties before
-serialization, so a leaf whose hull has fewer than three vertices fails its
-export.
+layout, channel mapping, and thumbnail format, while `LoadUnscaledIslandLeaf`
+in `BakeIslandIntermediates.cpp` owns the thumbnail size rule. The hull must
+have at least three vertices and remain convex and counter-clockwise because
+deterministic client/server island placement consumes it through
+`common::ConvexHullsOverlap` with no substitute shape;
+`BuildIslandValidAreaHull` rejects hulls with fewer than three vertices before
+publication and serialization, and `VerifyHullCcwConvex` asserts convexity and
+counter-clockwise winding before serialization.
 
 `IslandHeader` also carries the leaf's peak height, defined in its
 `Common/DataFile.h` field comment.
 
-The chunk stage edits each leaf's heights through `BeachPass` before the island
-scale, while `Elevation.r32` stays the pre-edit canonical input. `BeachPass`
-lifts seabed above `common::kfUnderwaterMaskThresholdMeters` before texture
-masking, leaving raw land unlowered and raised seabed at or above
-`common::kfSeaBottomMeters`. `ExportIsland` synchronizes `Normals`,
-`AmbientOcclusion`, `Color`, and `Masks` to the `BeachPass` heightmap and
-weights (bilinearly for the full-resolution textures), and re-samples
-`MeshProcessed.bin` vertex Z from the post-`BeachPass` heights to run
-`SubdivideBeachBand` before stripping Z. `Color` also carries a strandline and
-damp band from the pass's shore-distance and exposure fields, stream crossings
-built by `BuildBeachStreamField` and shaded by `ShadeBeachStreamPixel`
-(`BeachStreams.{h,cpp}`) using the flow mask `EncodeMaterialMasks` returns, and
-back-beach dune clumps that hand sand back to Gaea's colour and drop it from
-`Masks`. `Engine/Data/Islands/BeachColorTuning.json` holds the strandline,
-damp-band, dune, and wave-exposure tuning values (`BeachPass.{h,cpp}` owns
-parsing, validation, and fingerprinting), while `kBeachTuning` in `BeachPass.h`
-and the stream-crossing constants in `BeachStreams.cpp` stay in C++
-(`## Versioning` owns the version-bump and authoring-invalidation rules for
-both). To tune any of them on published routes in the primary checkout, run the
-Release DataPacker with `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1` — rebuilding
-DataPacker from Visual Studio in Release after C++ edits, while
-`BeachColorTuning.json` edits need no C++ edit or DataPacker rebuild (game
-builds run the Release DataPacker; `PreBuildEvent` and `CustomBuildStep` in
+`PublishedIslandBake` (unscaled, during publication) and `ExportIsland` (before
+scaling) both run `BeachPass` on each leaf while `Elevation.r32` stays the
+pre-edit canonical input. `BeachPass` lifts seabed above
+`common::kfUnderwaterMaskThresholdMeters` before texture masking, leaving raw
+land unlowered and raised seabed at or above `common::kfSeaBottomMeters`.
+`PublishedIslandBake` synchronizes `Normals`, `AmbientOcclusion`, `Color`, and
+`Masks` to the unscaled `BeachPass` heightmap, weights, and texel pitch
+(bilinearly for the full-resolution textures), keeping the tracked BC textures
+independent of `kiIslandScalePermille`. `BuildPostBeachProcessedMesh`
+(`BakeIslandIntermediates.cpp`) re-samples `MeshProcessed.bin` vertex Z from
+the post-`BeachPass` heights and runs `SubdivideBeachBand` for publication
+validation and before `ExportIsland` strips Z and scales XY. `Color` also
+carries a strandline and damp band from the pass's shore-distance and exposure
+fields, stream crossings built by `BuildBeachStreamField` and shaded by
+`ShadeBeachStreamPixel` (`BeachStreams.{h,cpp}`) using the flow mask
+`EncodeMaterialMasks` returns, and back-beach dune clumps that hand sand back
+to Gaea's colour and drop it from `Masks`.
+`Engine/Data/Islands/BeachColorTuning.json` holds the strandline, damp-band,
+dune, and wave-exposure tuning values (`BeachPass.{h,cpp}` owns parsing,
+validation, and fingerprinting), while `kBeachTuning` in `BeachPass.h` and the
+stream-crossing constants in `BeachStreams.cpp` stay in C++ (`## Versioning`
+owns the version-bump and authoring-invalidation rules for both). To tune any
+of them on published routes in the primary checkout, run the Release DataPacker
+with `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1` — rebuilding DataPacker from Visual
+Studio in Release after C++ edits, while `BeachColorTuning.json` edits need no
+C++ edit or DataPacker rebuild (game builds run the Release DataPacker;
+`PreBuildEvent` and `CustomBuildStep` in
 `../../../../Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md`
 own the mechanics).
 
@@ -165,11 +179,10 @@ missing or invalid file fails before publication validation without removing
 `BakedIsland.json`, even under `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1`. Bumping
 `ExportIsland::kiTextureVersion` or changing validated parsed values in
 `BeachColorTuning.json` causes ordinary runs to fail closed with
-`Invalid published island route`; under `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1`,
-either change invalidates `BakedIsland.json`, dirties unpublished leaves,
-re-encodes tracked BC textures, re-packs chunks, and republishes
-`BakedIsland.json`. Landing a `BeachPass` geometry edit still bumps
-`Frame::kiVersion`
+`Invalid published island route`; authorized authoring invalidates
+`BakedIsland.json`, re-encodes BC textures and republishes `BakedIsland.json`
+inside `BakeRoute`, and then re-packs chunks. Landing a `BeachPass` geometry
+edit still bumps `Frame::kiVersion`
 (`../../../../Projects/BrokenEngineSandbox/Source/Frame/AGENTS.md`
 `## Invariants`), while a local try does not. The project's
 `kiIslandScalePermille` joins the Island job and Islands manifest versions
@@ -182,18 +195,11 @@ The BC outputs are tracked in the checkout, which shapes the texture stage: its
 version stays a plain `int64_t` outside `ExportJob::Version(...)`, so a
 chunk-header layout change cannot rewrite hundreds of megabytes of tracked
 textures for byte-identical output. `BakedIsland.json` is the sole owner of
-island texture freshness. Published leaves skip BC encoding, fingerprint and
-pin `kpcIslandColor` and `kpcIslandAmbientOcclusion` in
-`ExportIsland::GetInputFingerprint` under `ScopedInputPins`, and read them for
-`BuildIslandThumbnail` through `DecodeIslandTextureMip2`, which enforces
-`RequirePinned` before `common::ReadEntireFile`. Unpublished leaves always
-dirty `ExportIsland::CheckDirty`, pin their raw cache texture inputs
-(`ExportIslandData` via `ExportIsland::Export`) under `ScopedInputPins`,
-re-encode the delivered BC textures (`kpcDeliveredFiles` in
-`PublishedIslandBake.cpp`) unconditionally, and pass the freshly encoded
-in-memory Color and AO BC slices into `BuildIslandThumbnail` for
-`DecodeIslandTextureMip2` without reading those written outputs back from disk
-or pinning them.
+island texture freshness. `ExportIsland` uses base `ExportJob::CheckDirty`,
+pinning `kpcIslandColor`, `kpcIslandAmbientOcclusion`, and
+`BeachColorTuning.json` in `ExportIsland::GetInputFingerprint` and decoding
+Color and AO via `DecodeIslandTextureMip2` (`RequirePinned` before
+`common::ReadEntireFile`).
 
 ## See Also
 

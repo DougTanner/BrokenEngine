@@ -75,7 +75,7 @@ static std::string BakeFingerprint(const IslandBakeContext& rContext, const Rout
 {
 	nlohmann::json metadata;
 	metadata["version"] = kiBakeVersion;
-	metadata["island"] = gpFileManager->mpInputFingerprintCache->Get(rContext.rIslandJsonFile, InputFingerprintMode::kTextCrLf);
+	metadata["island"] = VerifiedIslandJsonFingerprint(rContext);
 	metadata["archetype"] = gpFileManager->mpInputFingerprintCache->Get(rContext.rArchetypeFile, InputFingerprintMode::kTextCrLf);
 	metadata["route"] = rRoute.pcLabel;
 	metadata["choice"] = rRoute.iGaeaChoice;
@@ -171,8 +171,8 @@ static bool AreLeavesDirty(const std::filesystem::path& rRouteDirectory, const s
 }
 
 // Remove numeric leaves with index >= iLeafCount before the dirty early return: neither the split loop
-// nor AreLeavesDirty revisits them, so stale BakedDimensions.json becomes extra kIsland chunks through
-// ExportIsland::Handles. A split-version bump only rewrites retained leaves. As in BakeOne's whole-route
+// nor AreLeavesDirty revisits them, so stale numeric leaves would fail PublishedIslandBake's leaf check.
+// A split-version bump only rewrites retained leaves. As in BakeOne's whole-route
 // prune, collect paths before remove_all to avoid directory-iterator invalidation; preserve nonnumeric
 // metadata and indices below iLeafCount.
 static void RemoveOrphanedLeafFolders(const std::filesystem::path& rRouteDirectory, int64_t iLeafCount)
@@ -235,10 +235,6 @@ static void RunGaeaExport(const IslandBakeContext& rContext, const RouteSubdivis
 	commandLine += std::format(L" --Resolution {}", rContext.iTexturePixels);
 
 	LOG(kDefault, kDebug, "Running: {}", commandLine);
-	if (gpFileManager->mbForbidExpensiveExport)
-	{
-		throw std::runtime_error("Gaea.Swarm export blocked by BT_DATAPACKER_FORBID_EXPENSIVE_EXPORT=1");
-	}
 	if (gpFileManager->mbForbidGaeaExport)
 	{
 		throw std::runtime_error("Gaea.Swarm export blocked by BT_DATAPACKER_FORBID_GAEA_EXPORT=1");
@@ -509,16 +505,7 @@ static void LoadMesherMesh(const std::filesystem::path& rIntermediatesDirectory,
 			throw std::runtime_error(std::format("Gaea Mesher output \"{}\" index {} references vertex {}, past the {} vertices in the mesh.", meshGltfFile.string(), i, ruiIndex, iVertexCount));
 		}
 	}
-	for (int64_t i = 0; i < iIndexCount; i += 3)
-	{
-		uint32_t uiA = rMeshIndices.at(static_cast<size_t>(i + 0));
-		uint32_t uiB = rMeshIndices.at(static_cast<size_t>(i + 1));
-		uint32_t uiC = rMeshIndices.at(static_cast<size_t>(i + 2));
-		if (uiA == uiB || uiB == uiC || uiC == uiA)
-		{
-			throw std::runtime_error(std::format("Gaea Mesher output \"{}\" triangle {} repeats a vertex ({}, {}, {}).", meshGltfFile.string(), i / 3, uiA, uiB, uiC));
-		}
-	}
+	ValidateDistinctTriangleVertices(rMeshIndices, "Gaea Mesher output", meshGltfFile);
 
 	int64_t iInitialVertexCount = iVertexCount;
 	int64_t iInitialTriangleCount = iIndexCount / 3;
@@ -554,14 +541,15 @@ void BakeRoute(const IslandBakeContext& rContext, const RouteSubdivision& rRoute
 	std::filesystem::path routeDirectory = rContext.rIslandFolder / rRoute.pcLabel;
 	std::filesystem::path intermediatesDirectory = rContext.rCacheIslandFolder / rRoute.pcLabel;
 	int64_t iLeafCount = rRoute.iColumns * rRoute.iRows;
-	std::string bakeFingerprint = BakeFingerprint(rContext, rRoute);
-	std::string splitFingerprint = SplitFingerprint(rRoute);
 	if (UsePublishedIslandBake(rContext, rRoute, kiBakeVersion, kiSplitVersion))
 	{
 		return;
 	}
 
 	ASSERT(gpFileManager->mExportFlags & FileManager::ExportFlags::kAllowGaeaExport);
+	InputFingerprintCache::ScopedInputPins inputPins;
+	std::string bakeFingerprint = BakeFingerprint(rContext, rRoute);
+	std::string splitFingerprint = SplitFingerprint(rRoute);
 	RemoveOrphanedLeafFolders(routeDirectory, iLeafCount);
 	RemoveOrphanedLeafFolders(intermediatesDirectory, iLeafCount);
 	RemoveOrphanedLeafFolders(GetIslandDiagnosticsPath(routeDirectory), iLeafCount);
@@ -570,7 +558,7 @@ void BakeRoute(const IslandBakeContext& rContext, const RouteSubdivision& rRoute
 	bool bLeavesDirty = AreLeavesDirty(routeDirectory, intermediatesDirectory, iLeafCount, splitFingerprint);
 	if (!bGaeaDirty && !bLeavesDirty)
 	{
-		CopyIslandBakeGeometry(routeDirectory, iLeafCount);
+		PublishIslandRoute(rContext, rRoute, kiBakeVersion, kiSplitVersion);
 		return;
 	}
 
@@ -687,5 +675,5 @@ void BakeRoute(const IslandBakeContext& rContext, const RouteSubdivision& rRoute
 	}
 
 	LOG(kDefault, kDebug, "Island route \"{}\" ready ({} of {} chunk(s) written, {} rejected as too low{})", routeDirectory, iWrittenLeaves, iLeafCount, iLeafCount - iWrittenLeaves, bGaeaDirty ? ", Gaea re-baked" : ", split-only reuse");
-	CopyIslandBakeGeometry(routeDirectory, iLeafCount);
+	PublishIslandRoute(rContext, rRoute, kiBakeVersion, kiSplitVersion);
 }

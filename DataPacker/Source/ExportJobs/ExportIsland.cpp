@@ -2,19 +2,9 @@
 
 #include "Island/BakeIslandIntermediates.h"
 #include "Island/BeachPass.h"
-#include "Island/BeachStreams.h"
 #include "Island/PublishedIslandBake.h"
-#include "Island/SubdivideBeachBand.h"
 #include "Texture/Texture.h"
 #include "FileManager.h"
-
-// Compile-time guard: each island texture-intermediate filename constant (ExportIsland.h) must end
-// with the canonical suffix for the VkFormat its Save call / CRC build pairs it with, so the constant
-// and the format can't silently drift (a mismatch would dangle the island-header texture CRC).
-static_assert(std::string_view(kpcIslandAmbientOcclusion).ends_with(TextureIntermediateSuffix(VK_FORMAT_BC4_UNORM_BLOCK)));
-static_assert(std::string_view(kpcIslandColor).ends_with(TextureIntermediateSuffix(VK_FORMAT_BC7_UNORM_BLOCK)));
-static_assert(std::string_view(kpcIslandMasks).ends_with(TextureIntermediateSuffix(VK_FORMAT_BC7_UNORM_BLOCK)));
-static_assert(std::string_view(kpcIslandNormals).ends_with(TextureIntermediateSuffix(VK_FORMAT_BC5_UNORM_BLOCK)));
 
 
 struct ExportedIsland
@@ -37,8 +27,6 @@ struct ExportedIsland
 	float fWorldElevationMeters = 0.0f;
 	float fPeakHeightMeters = 0.0f;
 };
-
-constexpr int64_t kiJpegSidecarQuality = 90;
 
 // Negates shoreSdf for VK_BLEND_OP_MAX compositing and tapers offshore texels (shoreSdf > 0) toward
 // -common::kfShoreSdfMaxMeters over an outer border margin so crop edges match the render-target clear.
@@ -67,70 +55,6 @@ static void NegateAndTaperShoreDistanceEdges(std::span<float> shoreDistance, int
 }
 
 
-// Convex hull (Andrew's monotone chain) of the island's valid area — the pixels at or above
-// common::kfUnderwaterMaskThresholdMeters, the same cut line the texture masking uses. Per heightmap
-// row we keep only the leftmost and rightmost qualifying pixel: the hull of those row extremes equals
-// the hull of all qualifying pixels (any interior same-row pixel is a convex combination of its two
-// extremes), so candidates stay O(H) rather than O(W·H). Pixels map to island-local meters via
-// GlobalElevation's UV convention (origin at center, +Y north), matching cpuMeshPositions' frame.
-// Output (rOut.cpuValidAreaVertices) is a CCW hull as flat float XY pairs; fewer than 3 hull vertices
-// yields an empty hull.
-static void BuildValidAreaHull(ExportedIsland& rOut)
-{
-	int64_t iWidth = rOut.iHeightmapWidth;
-	int64_t iHeight = rOut.iHeightmapHeight;
-	float fFootprintX = rOut.fWorldFootprintXMeters;
-	float fFootprintY = rOut.fWorldFootprintYMeters;
-
-	auto PixelToLocal = [&](int64_t iX, int64_t iY)
-	{
-		float fLocalX = (static_cast<float>(iX) / static_cast<float>(iWidth - 1) - 0.5f) * fFootprintX;
-		float fLocalY = (0.5f - static_cast<float>(iY) / static_cast<float>(iHeight - 1)) * fFootprintY;
-		return XMFLOAT2 {fLocalX, fLocalY};
-	};
-
-	std::vector<XMFLOAT2> candidates;
-	candidates.reserve(static_cast<size_t>(iHeight) * 2);
-	for (int64_t i = 0; i < iHeight; ++i)
-	{
-		int64_t iLeft = -1;
-		int64_t iRight = -1;
-		for (int64_t j = 0; j < iWidth; ++j)
-		{
-			if (rOut.cpuHeightmapData.at(static_cast<size_t>(i) * static_cast<size_t>(iWidth) + static_cast<size_t>(j)) >= common::kfUnderwaterMaskThresholdMeters)
-			{
-				if (iLeft < 0)
-				{
-					iLeft = j;
-				}
-				iRight = j;
-			}
-		}
-		if (iLeft < 0)
-		{
-			continue;
-		}
-		candidates.push_back(PixelToLocal(iLeft, i));
-		if (iRight != iLeft)
-		{
-			candidates.push_back(PixelToLocal(iRight, i));
-		}
-	}
-
-	std::vector<XMFLOAT2> hull = common::BuildConvexHull(candidates);
-	if (std::ssize(hull) < 3)
-	{
-		return;
-	}
-
-	rOut.iValidAreaVertexCount = std::ssize(hull);
-	rOut.cpuValidAreaVertices.reserve(static_cast<size_t>(std::ssize(hull) * 2));
-	for (const XMFLOAT2& rVert : hull)
-	{
-		rOut.cpuValidAreaVertices.insert(rOut.cpuValidAreaVertices.end(), {rVert.x, rVert.y});
-	}
-}
-
 // Runtime SAT (common::ConvexHullsOverlap) requires convex CCW hulls; verify the hull before
 // serialization so invalid winding/convexity cannot let islands overlap at the waterline.
 static void VerifyHullCcwConvex(const ExportedIsland& rOut)
@@ -140,540 +64,44 @@ static void VerifyHullCcwConvex(const ExportedIsland& rOut)
 	ASSERT(common::IsPolygonStrictlyConvexCcw(std::span<const XMFLOAT2>(reinterpret_cast<const XMFLOAT2*>(rOut.cpuValidAreaVertices.data()), static_cast<size_t>(rOut.iValidAreaVertexCount))));
 }
 
-// Shared encode tail: mask invisible underwater texels flat, build the BC mip chain, write the
-// committed intermediate, then the debug JPEG sidecar. Each caller still constructs / crops / packs
-// its own Texture and holds Texture::sEncodeMutex; only this trailing sequence is shared.
-static void MaskMipSaveTexture(Texture& rTexture, const std::vector<float>& rHeightmapData, int64_t iElevationWidth, int64_t iElevationHeight, int64_t iMaskDivisor, const float (&rFlatValues)[4], VkFormat vkFormat, const std::filesystem::path& rSavePath, TextureOptions_t saveOptions, const std::filesystem::path& rJpegPath, TextureOptions_t jpegOptions, std::vector<std::byte>* pMip2Output = nullptr)
-{
-	rTexture.MaskByHeightmap(rHeightmapData, iElevationWidth, iElevationHeight, iMaskDivisor, common::kfUnderwaterMaskThresholdMeters, rFlatValues);
-	rTexture.MakeMipmaps(vkFormat);
-	if (pMip2Output != nullptr)
-	{
-		ASSERT(iMaskDivisor == kiElevationDivisor);
-		int64_t iMipCount = std::ssize(rTexture.mData);
-		if (iMipCount < 3 || iMipCount > 15)
-		{
-			throw std::runtime_error(std::format("Island texture \"{}\" produced {}x{} with {} mips; expected 3 to 15 mips.", rSavePath, rTexture.miWidth, rTexture.miHeight, iMipCount));
-		}
-	}
-
-	// Scope the full encoded mip chain so it frees before SaveJpegSidecar allocates its RGB buffer.
-	{
-		std::vector<std::byte> encoded = rTexture.Save(rSavePath, vkFormat, saveOptions);
-		if (pMip2Output != nullptr)
-		{
-			int64_t iMip2Offset = common::ComputeImageByteSize(vkFormat, rTexture.miWidth, rTexture.miHeight, 2, 1, 1);
-			int64_t iMip2Size = common::SizeInBytes(vkFormat, iElevationWidth, iElevationHeight);
-			pMip2Output->assign(encoded.begin() + iMip2Offset, encoded.begin() + iMip2Offset + iMip2Size);
-		}
-	}
-
-	rTexture.SaveJpegSidecar(rJpegPath, kiJpegSidecarQuality, jpegOptions);
-}
-
-static XMFLOAT3 SampleVectorBilinear(std::span<const XMFLOAT3> field, int64_t iWidth, int64_t iHeight, float fSampleX, float fSampleY)
-{
-	float fClampedX = std::clamp(fSampleX, 0.0f, static_cast<float>(iWidth - 1));
-	float fClampedY = std::clamp(fSampleY, 0.0f, static_cast<float>(iHeight - 1));
-	int64_t iX0 = static_cast<int64_t>(fClampedX);
-	int64_t iY0 = static_cast<int64_t>(fClampedY);
-	int64_t iX1 = std::min(iX0 + 1, iWidth - 1);
-	int64_t iY1 = std::min(iY0 + 1, iHeight - 1);
-	float fFractionX = fClampedX - static_cast<float>(iX0);
-	float fFractionY = fClampedY - static_cast<float>(iY0);
-
-	const XMFLOAT3& rf3Sample00 = field[iY0 * iWidth + iX0];
-	const XMFLOAT3& rf3Sample10 = field[iY0 * iWidth + iX1];
-	const XMFLOAT3& rf3Sample01 = field[iY1 * iWidth + iX0];
-	const XMFLOAT3& rf3Sample11 = field[iY1 * iWidth + iX1];
-
-	float fTopX = std::lerp(rf3Sample00.x, rf3Sample10.x, fFractionX);
-	float fBottomX = std::lerp(rf3Sample01.x, rf3Sample11.x, fFractionX);
-	float fTopY = std::lerp(rf3Sample00.y, rf3Sample10.y, fFractionX);
-	float fBottomY = std::lerp(rf3Sample01.y, rf3Sample11.y, fFractionX);
-	float fTopZ = std::lerp(rf3Sample00.z, rf3Sample10.z, fFractionX);
-	float fBottomZ = std::lerp(rf3Sample01.z, rf3Sample11.z, fFractionX);
-	return XMFLOAT3 {std::lerp(fTopX, fBottomX, fFractionY), std::lerp(fTopY, fBottomY, fFractionY), std::lerp(fTopZ, fBottomZ, fFractionY)};
-}
-
-static void SyncBeachAmbientOcclusion(Texture& rAmbientOcclusion, std::span<const float> geometryWeight, int64_t iElevationWidth, int64_t iElevationHeight, int64_t iDivisor)
-{
-	ASSERT(std::ssize(rAmbientOcclusion.mData) == 1);
-	std::vector<float>& rPixels = rAmbientOcclusion.mData.at(0);
-	float fInverseDivisor = 1.0f / static_cast<float>(iDivisor);
-	for (int64_t iY = 0; iY < rAmbientOcclusion.miHeight; ++iY)
-	{
-		float fSampleY = (static_cast<float>(iY) + 0.5f) * fInverseDivisor - 0.5f;
-		int64_t iRowStart = iY * rAmbientOcclusion.miWidth;
-		for (int64_t iX = 0; iX < rAmbientOcclusion.miWidth; ++iX)
-		{
-			float fSampleX = (static_cast<float>(iX) + 0.5f) * fInverseDivisor - 0.5f;
-			float fWeight = SampleFieldBilinear(geometryWeight, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-			if (fWeight > 0.0f)
-			{
-				float* pfPixel = rPixels.data() + (iRowStart + iX) * 4;
-				pfPixel[0] = std::lerp(pfPixel[0], 255.0f, fWeight);
-			}
-		}
-	}
-}
-
-// Blends in the leaf's shallow-water sand colour, shades braided-delta stream crossings, draws the strandline, and
-// darkens the damp band, in that order. Widths and strengths exceed physical values so each reads from the RTS camera.
-// Callers hold Texture::sEncodeMutex so the row dispatch below cannot overlap Texture.cpp's block-encode dispatch.
-static void SyncBeachColor(Texture& rColor, std::span<const float> unscaledHeightmap, const BeachPassMasks& rMasks, std::span<const float> flow, int64_t iElevationWidth, int64_t iElevationHeight, int64_t iDivisor, float fMetersPerTexel, const BeachColorTuning& rColorTuning)
-{
-	// Swash run-up height over the foreshore slope: the berm-face distance inland of the advanced shoreline.
-	float fRunUpDistanceMeters = rColorTuning.fRunUpHeightMeters / kBeachTuning.fBeachForeshoreSlope;
-	float pfStrandline[3] = {rColorTuning.fStrandlineColorRed, rColorTuning.fStrandlineColorGreen, rColorTuning.fStrandlineColorBlue};
-
-	ASSERT(std::ssize(rColor.mData) == 1);
-	std::vector<float>& rPixels = rColor.mData.at(0);
-
-	double pfSandSums[3] = {};
-	int64_t iSandCount = 0;
-	for (int64_t iY = 0; iY < rColor.miHeight; ++iY)
-	{
-		int64_t iElevationRow = (iY / iDivisor) * iElevationWidth;
-		int64_t iRowStart = iY * rColor.miWidth;
-		for (int64_t iX = 0; iX < rColor.miWidth; ++iX)
-		{
-			float fHeight = unscaledHeightmap[iElevationRow + (iX / iDivisor)];
-			if (fHeight >= common::kfUnderwaterMaskThresholdMeters && fHeight < -0.25f)
-			{
-				const float* pfPixel = rPixels.data() + (iRowStart + iX) * 4;
-				pfSandSums[0] += pfPixel[0];
-				pfSandSums[1] += pfPixel[1];
-				pfSandSums[2] += pfPixel[2];
-				++iSandCount;
-			}
-		}
-	}
-
-	float pfSandColor[3] = {232.0f, 195.0f, 141.0f};
-	if (iSandCount > 0)
-	{
-		double fInverseCount = 1.0 / static_cast<double>(iSandCount);
-		pfSandColor[0] = static_cast<float>(pfSandSums[0] * fInverseCount);
-		pfSandColor[1] = static_cast<float>(pfSandSums[1] * fInverseCount);
-		pfSandColor[2] = static_cast<float>(pfSandSums[2] * fInverseCount);
-	}
-
-	BeachStreamField streamField = BuildBeachStreamField(unscaledHeightmap, rMasks, flow, iElevationWidth, iElevationHeight, fMetersPerTexel);
-	bool bHasStreams = !streamField.polylines.empty();
-
-	float fInverseDivisor = 1.0f / static_cast<float>(iDivisor);
-	auto ShadeRows = [&](int64_t iStartY, int64_t iEndY)
-	{
-		for (int64_t iY = iStartY; iY < iEndY; ++iY)
-		{
-			float fSampleY = (static_cast<float>(iY) + 0.5f) * fInverseDivisor - 0.5f;
-			float fPositionYMeters = fSampleY * fMetersPerTexel;
-			float fYMeters = (0.5f * static_cast<float>(iElevationHeight) - fSampleY - 0.5f) * fMetersPerTexel;
-			int64_t iRowStart = iY * rColor.miWidth;
-			for (int64_t iX = 0; iX < rColor.miWidth; ++iX)
-			{
-				float fSampleX = (static_cast<float>(iX) + 0.5f) * fInverseDivisor - 0.5f;
-				float fWeight = SampleFieldBilinear(rMasks.colorWeight, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-				float fGeometryWeight = SampleFieldBilinear(rMasks.geometryWeight, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-				float fRawHeight = SampleFieldBilinear(unscaledHeightmap, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-
-				bool bBeachTouched = fWeight > 0.0f || fGeometryWeight > 0.0f;
-				bool bCanStream = bHasStreams && fRawHeight >= common::kfUnderwaterMaskThresholdMeters && fRawHeight < kBeachTuning.fBeachMaxHeightMeters;
-				if (!bBeachTouched && !bCanStream)
-				{
-					continue;
-				}
-
-				float* pfPixel = rPixels.data() + (iRowStart + iX) * 4;
-				if (fWeight > 0.0f)
-				{
-					pfPixel[0] = std::lerp(pfPixel[0], pfSandColor[0], fWeight);
-					pfPixel[1] = std::lerp(pfPixel[1], pfSandColor[1], fWeight);
-					pfPixel[2] = std::lerp(pfPixel[2], pfSandColor[2], fWeight);
-				}
-
-				float fBeachPresence = Smoothstep(0.0f, 0.25f, fWeight);
-				float fBeachOrSeabed = std::max(fBeachPresence, Smoothstep(0.0f, 0.25f, fGeometryWeight));
-
-				if (bCanStream)
-				{
-					float fPositionXMeters = fSampleX * fMetersPerTexel;
-					ShadeBeachStreamPixel(streamField, fPositionXMeters, fPositionYMeters, fRawHeight, fWeight, fBeachOrSeabed, std::span<float, 3>(pfPixel, 3));
-				}
-
-				// Both weights are zero wherever ApplyBeachPass left the texel alone, including when it returned early
-				// and left shoreDistance and exposure empty.
-				if (!bBeachTouched)
-				{
-					continue;
-				}
-
-				float fXMeters = (fSampleX + 0.5f - 0.5f * static_cast<float>(iElevationWidth)) * fMetersPerTexel;
-				float fDistance = SampleFieldBilinear(rMasks.shoreDistance, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-				float fExposure = SampleFieldBilinear(rMasks.exposure, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-				float fRunUp = fRunUpDistanceMeters * std::lerp(rColorTuning.fRunUpExposureMinimum, rColorTuning.fRunUpExposureMaximum, fExposure);
-
-				// Strandline: a wrack line at the run-up limit and a fainter one further inland.
-				float fPrimaryOffset = (fDistance + fRunUp + rColorTuning.fStrandlinePrimaryOffsetMeters) / rColorTuning.fStrandlineWidthMeters;
-				float fSecondaryOffset = (fDistance + fRunUp + rColorTuning.fStrandlineSecondaryOffsetMeters) / rColorTuning.fStrandlineWidthMeters;
-				float fLine = std::exp(-fPrimaryOffset * fPrimaryOffset) + rColorTuning.fStrandlineSecondaryStrength * std::exp(-fSecondaryOffset * fSecondaryOffset);
-				float fBreak = Smoothstep(-0.2f, 0.3f, BeachNoise(fXMeters, fYMeters, rColorTuning.fStrandlineBreakWavelengthMeters, 1'001ui32));
-				float fStrandline = rColorTuning.fStrandlineStrength * std::min(fLine, 1.0f) * fBreak * fBeachPresence;
-				for (int64_t iChannel = 0; iChannel < 3; ++iChannel)
-				{
-					pfPixel[iChannel] = std::lerp(pfPixel[iChannel], pfStrandline[iChannel], fStrandline);
-				}
-
-				// Soft damp: darkened sand seaward of a broken edge inside the run-up.
-				float fEdge = -fRunUp * (rColorTuning.fDampReach + rColorTuning.fDampEdgeNoiseAmplitude * WarpedNoise(fXMeters, fYMeters, 30.0f, 8.0f, rColorTuning.fDampEdgeNoiseWavelengthMeters, 1'801ui32));
-				float fDamp = Smoothstep(fEdge - rColorTuning.fDampEdgeSoftnessMeters, fEdge + rColorTuning.fDampEdgeSoftnessMeters, fDistance) * Smoothstep(-0.6f, 0.3f, Noise(fXMeters, fYMeters, rColorTuning.fDampNoiseWavelengthMeters, 1'802ui32));
-				float fDampScale = 1.0f - rColorTuning.fDampDarken * fDamp * fBeachOrSeabed;
-				for (int64_t iChannel = 0; iChannel < 3; ++iChannel)
-				{
-					pfPixel[iChannel] *= fDampScale;
-				}
-			}
-		}
-	};
-	common::gpMultithreading->Dispatch(rColor.miHeight, ShadeRows);
-}
-
-static void SyncBeachNormals(Texture& rNormals, std::span<const float> heightmapData, std::span<const float> geometryWeight, int64_t iElevationWidth, int64_t iElevationHeight, int64_t iDivisor, float fScaledMetersPerTexelX, float fScaledMetersPerTexelY)
-{
-	ASSERT(std::ssize(rNormals.mData) == 1);
-	std::vector<XMFLOAT3> beachNormals(static_cast<size_t>(iElevationWidth * iElevationHeight));
-	for (int64_t iY = 0; iY < iElevationHeight; ++iY)
-	{
-		int64_t iUpY = std::max(iY - 1, 0i64);
-		int64_t iDownY = std::min(iY + 1, iElevationHeight - 1);
-		float fSpanY = static_cast<float>(iDownY - iUpY) * fScaledMetersPerTexelY;
-		int64_t iRowStart = iY * iElevationWidth;
-		for (int64_t iX = 0; iX < iElevationWidth; ++iX)
-		{
-			int64_t iLeftX = std::max(iX - 1, 0i64);
-			int64_t iRightX = std::min(iX + 1, iElevationWidth - 1);
-			float fSpanX = static_cast<float>(iRightX - iLeftX) * fScaledMetersPerTexelX;
-			float fSlopeX = (heightmapData[iRowStart + iRightX] - heightmapData[iRowStart + iLeftX]) / fSpanX;
-			// Row 0 is north (+Y), so north-minus-south matches Normals.exr's +Y north convention.
-			float fSlopeY = (heightmapData[iUpY * iElevationWidth + iX] - heightmapData[iDownY * iElevationWidth + iX]) / fSpanY;
-			float fNormalX = -fSlopeX;
-			float fNormalY = -fSlopeY;
-			float fInverseLength = 1.0f / std::sqrt(fNormalX * fNormalX + fNormalY * fNormalY + 1.0f);
-			beachNormals.at(iRowStart + iX) = XMFLOAT3 {fNormalX * fInverseLength, fNormalY * fInverseLength, fInverseLength};
-		}
-	}
-
-	std::vector<float>& rPixels = rNormals.mData.at(0);
-	float fInverseDivisor = 1.0f / static_cast<float>(iDivisor);
-	for (int64_t iY = 0; iY < rNormals.miHeight; ++iY)
-	{
-		float fSampleY = (static_cast<float>(iY) + 0.5f) * fInverseDivisor - 0.5f;
-		int64_t iRowStart = iY * rNormals.miWidth;
-		for (int64_t iX = 0; iX < rNormals.miWidth; ++iX)
-		{
-			float fSampleX = (static_cast<float>(iX) + 0.5f) * fInverseDivisor - 0.5f;
-			float fWeight = SampleFieldBilinear(geometryWeight, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-			if (fWeight > 0.0f)
-			{
-				XMFLOAT3 f3BeachNormal = SampleVectorBilinear(beachNormals, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-				float* pfPixel = rPixels.data() + (iRowStart + iX) * 4;
-				float fExistingX = 2.0f * (pfPixel[0] / 255.0f) - 1.0f;
-				float fExistingY = 2.0f * (pfPixel[1] / 255.0f) - 1.0f;
-				float fExistingZ = 2.0f * (pfPixel[2] / 255.0f) - 1.0f;
-				float fBlendedX = std::lerp(fExistingX, f3BeachNormal.x, fWeight);
-				float fBlendedY = std::lerp(fExistingY, f3BeachNormal.y, fWeight);
-				float fBlendedZ = std::lerp(fExistingZ, f3BeachNormal.z, fWeight);
-				float fLength = std::sqrt(fBlendedX * fBlendedX + fBlendedY * fBlendedY + fBlendedZ * fBlendedZ);
-				if (fLength > 1.0e-6f)
-				{
-					float fInverseLength = 1.0f / fLength;
-					fBlendedX *= fInverseLength;
-					fBlendedY *= fInverseLength;
-					fBlendedZ *= fInverseLength;
-				}
-				else
-				{
-					fBlendedX = 0.0f;
-					fBlendedY = 0.0f;
-					fBlendedZ = 1.0f;
-				}
-				pfPixel[0] = std::clamp((fBlendedX * 0.5f + 0.5f) * 255.0f, 0.0f, 255.0f);
-				pfPixel[1] = std::clamp((fBlendedY * 0.5f + 0.5f) * 255.0f, 0.0f, 255.0f);
-				pfPixel[2] = std::clamp((fBlendedZ * 0.5f + 0.5f) * 255.0f, 0.0f, 255.0f);
-			}
-		}
-	}
-}
-
-static void SyncBeachMasks(Texture& rMasks, const BeachPassMasks& rBeachMasks)
-{
-	ASSERT(std::ssize(rMasks.mData) == 1);
-	std::vector<float>& rPixels = rMasks.mData.at(0);
-	int64_t iPixelCount = rMasks.miWidth * rMasks.miHeight;
-	std::span<const float> colorWeight = rBeachMasks.colorWeight;
-	ASSERT(std::ssize(colorWeight) == iPixelCount);
-	for (int64_t i = 0; i < iPixelCount; ++i)
-	{
-		float fWeight = colorWeight[i];
-		if (fWeight > 0.0f)
-		{
-			float* pfPixel = rPixels.data() + i * 4;
-			float fInverseWeight = 1.0f - fWeight;
-			pfPixel[0] *= fInverseWeight;
-			pfPixel[1] = std::lerp(pfPixel[1], 255.0f, fWeight);
-			pfPixel[2] *= fInverseWeight;
-		}
-	}
-
-	// Dune clumps drop sand so the runtime draws vegetation there.
-	if (!rBeachMasks.duneWeight.empty())
-	{
-		for (int64_t i = 0; i < iPixelCount; ++i)
-		{
-			rPixels[i * 4 + 1] *= 1.0f - rBeachMasks.duneWeight[i];
-		}
-	}
-}
-
-// Loads the four grayscale material-mask PNGs (Rock/Sand/Snow/Flow), packs them into one BC7 RGBA texture
-// cropped and downsampled by kiElevationDivisor to match the heightmap footprint, and saves it. Serialized behind
-// Texture::sEncodeMutex like the other island textures. Returns the cropped Flow channel box-averaged to
-// elevation resolution, 0..1, for the Color encode's stream crossings.
-static std::vector<float> EncodeMaterialMasks(const std::filesystem::path& rInputPath, const std::filesystem::path& rTextureSourceDirectory, const std::filesystem::path& rDiagnosticsDirectory, const BakedDimensions& rBaked, const std::vector<float>& rHeightmapData, const BeachPassMasks& rBeachMasks, int64_t iElevationWidth, int64_t iElevationHeight)
-{
-	std::lock_guard<std::mutex> lock(Texture::sEncodeMutex);
-
-	const char* pcMaskNames[4] = {"Rock.png", "Sand.png", "Snow.png", "Flow.png"};
-	stbi_uc* ppMaskPixels[4] = {};
-	int64_t iMaskWidth = 0;
-	int64_t iMaskHeight = 0;
-	common::ScopedLambda freeMaskPixels([&]()
-	{
-		for (stbi_uc* pPixels : ppMaskPixels)
-		{
-			if (pPixels != nullptr)
-			{
-				stbi_image_free(pPixels);
-			}
-		}
-	});
-
-	for (int64_t i = 0; i < 4; ++i)
-	{
-		int iWidth = 0;
-		int iHeight = 0;
-		int iChannelsInFile = 0;
-		ppMaskPixels[i] = stbi_load(reinterpret_cast<const char*>((rTextureSourceDirectory / pcMaskNames[i]).u8string().c_str()), &iWidth, &iHeight, &iChannelsInFile, STBI_grey);
-		ASSERT(ppMaskPixels[i] != nullptr);
-		if (i == 0)
-		{
-			iMaskWidth = iWidth;
-			iMaskHeight = iHeight;
-		}
-		else
-		{
-			ASSERT(iWidth == iMaskWidth && iHeight == iMaskHeight);
-		}
-	}
-
-	std::vector<std::byte> packedRgba(static_cast<size_t>(iMaskWidth) * static_cast<size_t>(iMaskHeight) * 4);
-	int64_t iPixelCount = static_cast<int64_t>(iMaskWidth) * static_cast<int64_t>(iMaskHeight);
-	for (int64_t i = 0; i < iPixelCount; ++i)
-	{
-		packedRgba.at(i * 4 + 0) = std::byte {ppMaskPixels[0][i]};
-		packedRgba.at(i * 4 + 1) = std::byte {ppMaskPixels[1][i]};
-		packedRgba.at(i * 4 + 2) = std::byte {ppMaskPixels[2][i]};
-		packedRgba.at(i * 4 + 3) = std::byte {ppMaskPixels[3][i]};
-	}
-
-	Texture texture(packedRgba.data(), iMaskWidth, iMaskHeight, 4);
-	texture.Crop(rBaked.iCropX, rBaked.iCropY, rBaked.iCropWidth, rBaked.iCropHeight);
-
-	// The 8-bit decode stores each Flow (A) sample as an exact integer, so the box sum is exact before scaling.
-	std::vector<float> flow(static_cast<size_t>(iElevationWidth * iElevationHeight));
-	const std::vector<float>& rCroppedPixels = texture.mData.at(0);
-	float fInverseSum = 1.0f / (255.0f * static_cast<float>(kiElevationDivisor * kiElevationDivisor));
-	for (int64_t iY = 0; iY < iElevationHeight; ++iY)
-	{
-		for (int64_t iX = 0; iX < iElevationWidth; ++iX)
-		{
-			int64_t iSum = 0;
-			for (int64_t iSubY = 0; iSubY < kiElevationDivisor; ++iSubY)
-			{
-				int64_t iRowStart = (iY * kiElevationDivisor + iSubY) * texture.miWidth + iX * kiElevationDivisor;
-				for (int64_t iSubX = 0; iSubX < kiElevationDivisor; ++iSubX)
-				{
-					iSum += static_cast<int64_t>(rCroppedPixels[(iRowStart + iSubX) * 4 + 3]);
-				}
-			}
-			flow.at(iY * iElevationWidth + iX) = static_cast<float>(iSum) * fInverseSum;
-		}
-	}
-
-	// Downsize matches the elevation reduction set by kiElevationDivisor. The bake's kiCropAlignment keeps
-	// the downsized mask BC-block aligned.
-	texture.Downsize(2);
-	SyncBeachMasks(texture, rBeachMasks);
-	// Post-Downsize dims (cropW/4 × cropH/4) match the heightmap exactly, so divisor = 1. All four
-	// mask channels go to zero underwater (no rock/sand/snow/flow override below the cut line).
-	const float pfFlatMasks[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-	// kVerifyNoAlpha omitted: A channel carries real data (Flow mask).
-	MaskMipSaveTexture(texture, rHeightmapData, iElevationWidth, iElevationHeight, 1, pfFlatMasks, VK_FORMAT_BC7_UNORM_BLOCK, rInputPath / kpcIslandMasks, {}, rDiagnosticsDirectory / "Masks.jpg", {});
-	return flow;
-}
-
-// Reads MeshProcessed.bin ([int32 vertexCount, int32 indexCount, float3 positions, uint32 indices]),
-// re-samples vertex Z from the post-BeachPass unscaled heightmap and subdivides triangles overlapping
-// the underwater-mask-to-beach band so raised beach geometry cannot straddle Terrain.vert's sink
-// threshold, then strips Z so only float2 XY pairs are kept.
+// Strips Z from the post-beach subdivided mesh so only scaled float2 XY pairs are packed into the
+// chunk payload — Terrain.vert re-derives Z from the elevation sampler.
 static void ReadProcessedMesh(const std::filesystem::path& rIntermediatesDir, std::span<const float> unscaledHeightmap, int64_t iElevationWidth, int64_t iElevationHeight, float fWidthMeters, float fHeightMeters, ExportedIsland& rOut)
 {
-	std::filesystem::path meshFile = rIntermediatesDir / "MeshProcessed.bin";
-	std::ifstream meshStream(meshFile, std::ios::binary);
-	if (!meshStream)
-	{
-		throw std::runtime_error(std::format("Failed to open processed mesh file \"{}\".", meshFile));
-	}
-
-	static constexpr int64_t kiMeshHeaderBytes = static_cast<int64_t>(sizeof(int32_t)) * 2;
-	uintmax_t uiMeshFileBytes = std::filesystem::file_size(meshFile);
-
-	int32_t iMeshVertexCount = 0;
-	int32_t iMeshIndexCount = 0;
-	if (!meshStream.read(reinterpret_cast<char*>(&iMeshVertexCount), sizeof(iMeshVertexCount))
-	 || meshStream.gcount() != static_cast<std::streamsize>(sizeof(iMeshVertexCount))
-	 || !meshStream.read(reinterpret_cast<char*>(&iMeshIndexCount), sizeof(iMeshIndexCount))
-	 || meshStream.gcount() != static_cast<std::streamsize>(sizeof(iMeshIndexCount)))
-	{
-		throw std::runtime_error(std::format("Failed to read the processed mesh header from \"{}\".", meshFile));
-	}
-	if (iMeshVertexCount < 0 || iMeshIndexCount < 0)
-	{
-		throw std::runtime_error(std::format("Processed mesh file \"{}\" declares negative counts (vertices {}, indices {}).", meshFile, iMeshVertexCount, iMeshIndexCount));
-	}
-	if (iMeshVertexCount == 0)
-	{
-		throw std::runtime_error(std::format("Processed mesh file \"{}\" declares empty mesh data (vertices {}, indices {}).", meshFile, iMeshVertexCount, iMeshIndexCount));
-	}
-	if (iMeshIndexCount == 0)
-	{
-		throw std::runtime_error(std::format("Processed mesh file \"{}\" declares empty mesh data (vertices {}, indices {}).", meshFile, iMeshVertexCount, iMeshIndexCount));
-	}
-	if (iMeshIndexCount % 3 != 0)
-	{
-		throw std::runtime_error(std::format("Processed mesh file \"{}\" declares {} indices, which does not form complete triangles.", meshFile, iMeshIndexCount));
-	}
-
-	int64_t iVertexCount = iMeshVertexCount;
-	int64_t iIndexCount = iMeshIndexCount;
-	int64_t iPositionElementCount = iVertexCount * 3;
-	int64_t iPositionBytes = iPositionElementCount * static_cast<int64_t>(sizeof(float));
-	int64_t iIndexBytes = iIndexCount * static_cast<int64_t>(sizeof(uint32_t));
-	int64_t iExpectedFileBytes = kiMeshHeaderBytes + iPositionBytes + iIndexBytes;
-	if (uiMeshFileBytes != static_cast<uintmax_t>(iExpectedFileBytes))
-	{
-		throw std::runtime_error(std::format("Processed mesh file \"{}\" is {} bytes; expected {} bytes for {} vertices and {} indices.", meshFile, uiMeshFileBytes, iExpectedFileBytes, iMeshVertexCount, iMeshIndexCount));
-	}
-
-	std::vector<float> meshPositionsXYZ(static_cast<size_t>(iPositionElementCount));
-	std::vector<uint32_t> meshIndices(static_cast<size_t>(iIndexCount));
-	if (!meshStream.read(reinterpret_cast<char*>(meshPositionsXYZ.data()), static_cast<std::streamsize>(iPositionBytes)) || meshStream.gcount() != static_cast<std::streamsize>(iPositionBytes))
-	{
-		throw std::runtime_error(std::format("Failed to read processed mesh positions from \"{}\".", meshFile));
-	}
-	if (!meshStream.read(reinterpret_cast<char*>(meshIndices.data()), static_cast<std::streamsize>(iIndexBytes)) || meshStream.gcount() != static_cast<std::streamsize>(iIndexBytes))
-	{
-		throw std::runtime_error(std::format("Failed to read processed mesh indices from \"{}\".", meshFile));
-	}
-	for (int64_t i = 0; i < iVertexCount; ++i)
-	{
-		const float* pfPosition = meshPositionsXYZ.data() + i * 3;
-		if (!std::isfinite(pfPosition[0]))
-		{
-			throw std::runtime_error(std::format("Processed mesh file \"{}\" vertex {} has a non-finite position ({}, {}, {}).", meshFile, i, pfPosition[0], pfPosition[1], pfPosition[2]));
-		}
-		if (!std::isfinite(pfPosition[1]))
-		{
-			throw std::runtime_error(std::format("Processed mesh file \"{}\" vertex {} has a non-finite position ({}, {}, {}).", meshFile, i, pfPosition[0], pfPosition[1], pfPosition[2]));
-		}
-		if (!std::isfinite(pfPosition[2]))
-		{
-			throw std::runtime_error(std::format("Processed mesh file \"{}\" vertex {} has a non-finite position ({}, {}, {}).", meshFile, i, pfPosition[0], pfPosition[1], pfPosition[2]));
-		}
-	}
-	for (int64_t i = 0; i < iIndexCount; ++i)
-	{
-		if (meshIndices.at(static_cast<size_t>(i)) >= iVertexCount)
-		{
-			throw std::runtime_error(std::format("Processed mesh file \"{}\" index {} references vertex {}, but the vertex count is {}.", meshFile, i, meshIndices.at(static_cast<size_t>(i)), iVertexCount));
-		}
-	}
-
-	for (int64_t i = 0; i < iVertexCount; ++i)
-	{
-		float fX = meshPositionsXYZ.at(static_cast<size_t>(i * 3));
-		float fY = meshPositionsXYZ.at(static_cast<size_t>(i * 3 + 1));
-		float fU = std::clamp(0.5f + fX / fWidthMeters, 0.0f, 1.0f);
-		float fV = std::clamp(0.5f - fY / fHeightMeters, 0.0f, 1.0f);
-		float fSampleX = fU * static_cast<float>(iElevationWidth) - 0.5f;
-		float fSampleY = fV * static_cast<float>(iElevationHeight) - 0.5f;
-		meshPositionsXYZ.at(static_cast<size_t>(i * 3 + 2)) = SampleFieldBilinear(unscaledHeightmap, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-	}
-
-	SubdivisionConfig subdivisionConfig
-	{
-		.fBandMinimumMeters = common::kfUnderwaterMaskThresholdMeters - 0.25f,
-		.fBandMaximumMeters = 0.5f,
-		.fMaximumEdgeMeters = 1.5f,
-		.iMaximumDepth = 8,
-	};
-	int64_t iDepthCapHits = 0;
-	SubdivideBeachBand(meshFile, meshPositionsXYZ, meshIndices, subdivisionConfig, iDepthCapHits);
-	if (iDepthCapHits > 0)
-	{
-		LOG(kDefault, kWarning, "Mesh \"{}\": post-beach subdivision hit depth cap ({}) on {} triangle(s)", meshFile, subdivisionConfig.iMaximumDepth, iDepthCapHits);
-	}
-
-	iVertexCount = std::ssize(meshPositionsXYZ) / 3;
-	iIndexCount = std::ssize(meshIndices);
+	ProcessedMesh mesh = BuildPostBeachProcessedMesh(rIntermediatesDir, unscaledHeightmap, iElevationWidth, iElevationHeight, fWidthMeters, fHeightMeters);
+	int64_t iVertexCount = std::ssize(mesh.positionsXYZ) / 3;
+	int64_t iIndexCount = std::ssize(mesh.indices);
 	std::vector<float> meshPositions(static_cast<size_t>(iVertexCount * 2));
 
 	rOut.iMeshVertexCount = iVertexCount;
 	rOut.iMeshIndexCount = iIndexCount;
 	rOut.cpuMeshPositions = std::move(meshPositions);
-	rOut.cpuMeshIndices = std::move(meshIndices);
+	rOut.cpuMeshIndices = std::move(mesh.indices);
 	float fIslandScale = common::IslandScale(ExportIsland::siIslandScalePermille);
 	for (int64_t i = 0; i < iVertexCount; ++i)
 	{
-		rOut.cpuMeshPositions.at(static_cast<size_t>(i * 2))     = meshPositionsXYZ.at(static_cast<size_t>(i * 3)) * fIslandScale;
-		rOut.cpuMeshPositions.at(static_cast<size_t>(i * 2 + 1)) = meshPositionsXYZ.at(static_cast<size_t>(i * 3 + 1)) * fIslandScale;
+		rOut.cpuMeshPositions.at(static_cast<size_t>(i * 2))     = mesh.positionsXYZ.at(static_cast<size_t>(i * 3)) * fIslandScale;
+		rOut.cpuMeshPositions.at(static_cast<size_t>(i * 2 + 1)) = mesh.positionsXYZ.at(static_cast<size_t>(i * 3 + 1)) * fIslandScale;
 	}
 }
 
 // Decodes mip 2 of a leaf's BC texture intermediate: the texture is encoded from the crop, kiElevationDivisor
 // times the heightmap, so mip 2 matches the heightmap sample for sample.
-static std::vector<uint8_t> DecodeIslandTextureMip2(const std::filesystem::path& rFile, VkFormat vkFormat, int64_t iHeightmapWidth, int64_t iHeightmapHeight, std::span<const std::byte> encodedMip2)
+static std::vector<uint8_t> DecodeIslandTextureMip2(const std::filesystem::path& rFile, VkFormat vkFormat, int64_t iHeightmapWidth, int64_t iHeightmapHeight)
 {
-	if (!encodedMip2.empty())
-	{
-		ASSERT(std::ssize(encodedMip2) == common::SizeInBytes(vkFormat, iHeightmapWidth, iHeightmapHeight));
-		return DecodeBcnToRgba8(encodedMip2.data(), iHeightmapWidth, iHeightmapHeight, vkFormat);
-	}
-
 	gpFileManager->mpInputFingerprintCache->RequirePinned(rFile);
 	std::vector<std::byte> fileBytes = common::ReadEntireFile(rFile);
 	TextureIntermediateHeader header = ReadTextureIntermediateHeader(fileBytes);
-	// 15 is the mip ceiling ExportTexture enforces on the same intermediate.
 	if (!header.bHadMagic || std::ssize(fileBytes) <= header.iPayloadOffset || header.iWidth != iHeightmapWidth * kiElevationDivisor
-	 || header.iHeight != iHeightmapHeight * kiElevationDivisor || header.iMipCount < 3 || header.iMipCount > 15)
+	 || header.iHeight != iHeightmapHeight * kiElevationDivisor || header.iMipCount < kiIslandThumbnailMinimumMipCount
+	 || header.iMipCount > kiIslandThumbnailMaximumMipCount)
 	{
-		throw std::runtime_error(std::format("Island texture \"{}\" declares {}x{} with {} mips; expected a magic-prefixed {}x{} intermediate with 3 to 15 mips.", rFile, header.iWidth, header.iHeight, header.iMipCount, iHeightmapWidth * kiElevationDivisor, iHeightmapHeight * kiElevationDivisor));
+		throw std::runtime_error(std::format("Island texture \"{}\" declares {}x{} with {} mips; expected a magic-prefixed {}x{} intermediate with {} to {} mips.", rFile, header.iWidth, header.iHeight, header.iMipCount, iHeightmapWidth * kiElevationDivisor, iHeightmapHeight * kiElevationDivisor, kiIslandThumbnailMinimumMipCount, kiIslandThumbnailMaximumMipCount));
 	}
 
-	int64_t iInflatedSize = common::ComputeImageByteSize(vkFormat, header.iWidth, header.iHeight, header.iMipCount, 1, 1);
+	int64_t iInflatedSize = ValidateIslandTextureInflatedByteSize(rFile, vkFormat, header.iWidth, header.iHeight, header.iMipCount);
 	int64_t iPayloadSize = std::ssize(fileBytes) - header.iPayloadOffset;
-	if (!std::in_range<uLong>(iInflatedSize) || !std::in_range<uLong>(iPayloadSize))
+	if (!std::in_range<uLong>(iPayloadSize))
 	{
 		throw std::runtime_error(std::format("Island texture \"{}\" has a {}-byte payload inflating to {} bytes, beyond zlib's size range.", rFile, iPayloadSize, iInflatedSize));
 	}
@@ -694,20 +122,13 @@ static std::vector<uint8_t> DecodeIslandTextureMip2(const std::filesystem::path&
 // samples: alpha is the fraction at or above the underwater mask threshold, and RGB the mean of Color times AO
 // over only those samples, because underwater texels are already masked to black and straight-alpha blending
 // would darken the coastline a second time.
-static void BuildIslandThumbnail(const std::filesystem::path& rInputPath, const BakedDimensions& rBaked, std::span<const std::byte> colorMip2, std::span<const std::byte> ambientOcclusionMip2, ExportedIsland& rOut)
+static void BuildIslandThumbnail(const std::filesystem::path& rInputPath, ExportedIsland& rOut)
 {
-	// The leaf's share of the route picture on each axis: integer ceiling, rounded up to a multiple of 4.
-	rOut.iThumbnailWidth = common::RoundUp<int64_t, 4>((rBaked.iCropWidth * common::kiIslandThumbnailRouteSize + rBaked.iFullTexturePixels - 1) / rBaked.iFullTexturePixels);
-	rOut.iThumbnailHeight = common::RoundUp<int64_t, 4>((rBaked.iCropHeight * common::kiIslandThumbnailRouteSize + rBaked.iFullTexturePixels - 1) / rBaked.iFullTexturePixels);
 	int64_t iHeightmapWidth = rOut.iHeightmapWidth;
 	int64_t iHeightmapHeight = rOut.iHeightmapHeight;
-	if (iHeightmapWidth < rOut.iThumbnailWidth || iHeightmapHeight < rOut.iThumbnailHeight)
-	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" heightmap {}x{} is smaller than its {}x{} thumbnail.", rInputPath, iHeightmapWidth, iHeightmapHeight, rOut.iThumbnailWidth, rOut.iThumbnailHeight));
-	}
 
-	std::vector<uint8_t> color = DecodeIslandTextureMip2(rInputPath / kpcIslandColor, VK_FORMAT_BC7_UNORM_BLOCK, iHeightmapWidth, iHeightmapHeight, colorMip2);
-	std::vector<uint8_t> ambientOcclusion = DecodeIslandTextureMip2(rInputPath / kpcIslandAmbientOcclusion, VK_FORMAT_BC4_UNORM_BLOCK, iHeightmapWidth, iHeightmapHeight, ambientOcclusionMip2);
+	std::vector<uint8_t> color = DecodeIslandTextureMip2(rInputPath / kpcIslandColor, VK_FORMAT_BC7_UNORM_BLOCK, iHeightmapWidth, iHeightmapHeight);
+	std::vector<uint8_t> ambientOcclusion = DecodeIslandTextureMip2(rInputPath / kpcIslandAmbientOcclusion, VK_FORMAT_BC4_UNORM_BLOCK, iHeightmapWidth, iHeightmapHeight);
 
 	rOut.thumbnailPixels.resize(static_cast<size_t>(rOut.iThumbnailWidth * rOut.iThumbnailHeight * 4));
 	for (int64_t iY = 0; iY < rOut.iThumbnailHeight; ++iY)
@@ -753,90 +174,30 @@ static void BuildIslandThumbnail(const std::filesystem::path& rInputPath, const 
 	}
 }
 
-// Published leaves reuse their delivered BC textures and skip the beach-pass fields only the
-// encodes read. Everything else here feeds the chunk payload and runs unconditionally.
 static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIsland& rOut)
 {
-	bool bEncodeTextures = !IsPublishedIslandLeaf(rInputPath);
-	// Source geometry is canonical; raw cache textures are read only for an authorized encode.
-	BakedDimensions baked = ReadBakedDimensions(rInputPath);
-	if (baked.iFullTexturePixels <= 0 || !std::in_range<int32_t>(baked.iFullTexturePixels) || baked.iCropX < 0 || baked.iCropY < 0
-	 || baked.iCropWidth < 2 * kiElevationDivisor || baked.iCropHeight < 2 * kiElevationDivisor || !std::in_range<int32_t>(baked.iCropWidth)
-	 || !std::in_range<int32_t>(baked.iCropHeight) || baked.iCropWidth % kiElevationDivisor != 0
-	 || baked.iCropHeight % kiElevationDivisor != 0 || baked.iCropX > std::numeric_limits<int64_t>::max() - baked.iCropWidth
-	 || baked.iCropY > std::numeric_limits<int64_t>::max() - baked.iCropHeight || baked.iCropX + baked.iCropWidth > baked.iFullTexturePixels
-	 || baked.iCropY + baked.iCropHeight > baked.iFullTexturePixels)
-	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid crop dimensions: crop ({},{} + {}x{}) in full texture {}.", rInputPath, baked.iCropX, baked.iCropY, baked.iCropWidth, baked.iCropHeight, baked.iFullTexturePixels));
-	}
-	if (!std::isfinite(baked.fWidthMeters) || baked.fWidthMeters <= 0.0f || !std::isfinite(baked.fHeightMeters)
-	 || baked.fHeightMeters <= 0.0f || !std::isfinite(baked.fElevationMeters) || baked.fElevationMeters <= 0.0f)
-	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid world dimensions: {}x{} m footprint, {} m elevation.", rInputPath, baked.fWidthMeters, baked.fHeightMeters, baked.fElevationMeters));
-	}
-
-	int64_t iCropPixelCount = baked.iCropWidth * baked.iCropHeight;
-	if (iCropPixelCount > std::numeric_limits<int64_t>::max() / 4)
-	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" crop dimensions are too large for texture pixels.", rInputPath));
-	}
-	std::filesystem::path intermediatesDirectory = GetIslandCachePath(rInputPath);
-	std::filesystem::path textureSourceDirectory = intermediatesDirectory.parent_path();
-	std::filesystem::path diagnosticsDirectory = GetIslandDiagnosticsPath(rInputPath);
+	UnscaledIslandLeaf leaf = LoadUnscaledIslandLeaf(rInputPath);
 	float fIslandScale = common::IslandScale(ExportIsland::siIslandScalePermille);
-	rOut.fWorldFootprintXMeters = baked.fWidthMeters * fIslandScale;
-	rOut.fWorldFootprintYMeters = baked.fHeightMeters * fIslandScale;
-	rOut.fWorldElevationMeters = baked.fElevationMeters;
-	int64_t iElevationWidth = baked.iCropWidth / kiElevationDivisor;
-	int64_t iElevationHeight = baked.iCropHeight / kiElevationDivisor;
-	float fMetersPerTexelX = baked.fWidthMeters / static_cast<float>(iElevationWidth);
-	float fMetersPerTexelY = baked.fHeightMeters / static_cast<float>(iElevationHeight);
-	float fScaledMetersPerTexel = rOut.fWorldFootprintXMeters / static_cast<float>(iElevationWidth);
-	float fScaledMetersPerTexelY = rOut.fWorldFootprintYMeters / static_cast<float>(iElevationHeight);
-	float fPitchTolerance = 1.0e-5f * std::max(fMetersPerTexelX, fMetersPerTexelY);
-	if (!std::isfinite(fMetersPerTexelX) || fMetersPerTexelX <= 0.0f || !std::isfinite(fMetersPerTexelY) || fMetersPerTexelY <= 0.0f
-	 || std::abs(fMetersPerTexelX - fMetersPerTexelY) > fPitchTolerance || !std::isfinite(rOut.fWorldFootprintXMeters)
-	 || !std::isfinite(rOut.fWorldFootprintYMeters) || !std::isfinite(fScaledMetersPerTexel) || fScaledMetersPerTexel <= 0.0f)
+	rOut.fWorldFootprintXMeters = leaf.baked.fWidthMeters * fIslandScale;
+	rOut.fWorldFootprintYMeters = leaf.baked.fHeightMeters * fIslandScale;
+	rOut.fWorldElevationMeters = leaf.baked.fElevationMeters;
+	rOut.iHeightmapWidth = leaf.iElevationWidth;
+	rOut.iHeightmapHeight = leaf.iElevationHeight;
+	rOut.iThumbnailWidth = leaf.iThumbnailWidth;
+	rOut.iThumbnailHeight = leaf.iThumbnailHeight;
+	rOut.cpuHeightmapData = std::move(leaf.elevationMeters);
+	float fScaledMetersPerTexel = rOut.fWorldFootprintXMeters / static_cast<float>(leaf.iElevationWidth);
+	if (!std::isfinite(rOut.fWorldFootprintXMeters) || !std::isfinite(rOut.fWorldFootprintYMeters) || !std::isfinite(fScaledMetersPerTexel)
+	 || fScaledMetersPerTexel <= 0.0f)
 	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid or unequal texel pitch: {}x{} m/texel (scaled {} m/texel).", rInputPath, fMetersPerTexelX, fMetersPerTexelY, fScaledMetersPerTexel));
-	}
-	int64_t iElevationPixelCount = iElevationWidth * iElevationHeight;
-	int64_t iElevationBytes = iElevationPixelCount * static_cast<int64_t>(sizeof(float));
-
-	// Read the downsampled engine-meter elevation up front so it can drive both the per-texture
-	// underwater mask (below) and the chunk payload heightmap (further down). Same buffer, single
-	// read.
-	std::filesystem::path elevationFile = rInputPath / "Elevation.r32";
-	std::ifstream rawStream(elevationFile, std::ios::in | std::ios::binary);
-	if (!rawStream)
-	{
-		throw std::runtime_error(std::format("Failed to open island elevation file \"{}\".", elevationFile));
-	}
-	uintmax_t uiActualElevationBytes = std::filesystem::file_size(elevationFile);
-	if (uiActualElevationBytes != static_cast<uintmax_t>(iElevationBytes))
-	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" elevation file is {} bytes; expected {} bytes for {}x{} float32.", elevationFile, uiActualElevationBytes, iElevationBytes, iElevationWidth, iElevationHeight));
-	}
-	rOut.cpuHeightmapData.resize(static_cast<size_t>(iElevationPixelCount));
-	if (!rawStream.read(reinterpret_cast<char*>(rOut.cpuHeightmapData.data()), static_cast<std::streamsize>(iElevationBytes)) || rawStream.gcount() != static_cast<std::streamsize>(iElevationBytes))
-	{
-		throw std::runtime_error(std::format("Failed to read complete island elevation file \"{}\".", elevationFile));
-	}
-	rOut.iHeightmapWidth = iElevationWidth;
-	rOut.iHeightmapHeight = iElevationHeight;
-	for (const auto& [i, rfSample] : std::views::enumerate(std::as_const(rOut.cpuHeightmapData)))
-	{
-		if (!std::isfinite(rfSample))
-		{
-			throw std::runtime_error(std::format("Island leaf \"{}\" elevation sample {} at texel ({}, {}) is not finite.", elevationFile, rfSample, i % iElevationWidth, i / iElevationWidth));
-		}
+		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid scaled footprint or texel pitch: {}x{} m ({} m/texel).", rInputPath, rOut.fWorldFootprintXMeters, rOut.fWorldFootprintYMeters, fScaledMetersPerTexel));
 	}
 
 	std::filesystem::path beachColorTuningFile = GetBeachColorTuningPath();
 	gpFileManager->mpInputFingerprintCache->RequirePinned(beachColorTuningFile);
 	BeachColorTuning beachColorTuning = ReadBeachColorTuning(beachColorTuningFile);
 
-	BeachPassMasks beachMasks = ApplyBeachPass(rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, fMetersPerTexelX, bEncodeTextures, beachColorTuning);
+	ApplyBeachPass(rOut.cpuHeightmapData, leaf.iElevationWidth, leaf.iElevationHeight, leaf.fMetersPerTexelX, false, beachColorTuning);
 	std::vector<float> unscaledHeightmap = rOut.cpuHeightmapData;
 
 	// Only land scales: the sea floor and underwater mask threshold are constants at or below 0, so
@@ -857,15 +218,17 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 		throw std::runtime_error(std::format("Island leaf \"{}\" elevation peak {} is not finite.", rInputPath, rOut.fPeakHeightMeters));
 	}
 
-	rOut.cpuNegatedShoreDistanceData = ComputeSignedShoreDistance(rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, fScaledMetersPerTexel);
-	NegateAndTaperShoreDistanceEdges(rOut.cpuNegatedShoreDistanceData, iElevationWidth, iElevationHeight, fScaledMetersPerTexel);
+	rOut.cpuNegatedShoreDistanceData = ComputeSignedShoreDistance(rOut.cpuHeightmapData, leaf.iElevationWidth, leaf.iElevationHeight, fScaledMetersPerTexel);
+	NegateAndTaperShoreDistanceEdges(rOut.cpuNegatedShoreDistanceData, leaf.iElevationWidth, leaf.iElevationHeight, fScaledMetersPerTexel);
 
 	// Convex hull of the valid (above-threshold) region — same heightmap + threshold as the texture
 	// masking. Packed into the chunk payload after the mesh (see Export()); debug render draws it.
-	BuildValidAreaHull(rOut);
-	if (rOut.iValidAreaVertexCount < 3)
+	std::vector<XMFLOAT2> validAreaHull = BuildIslandValidAreaHull(rInputPath, rOut.cpuHeightmapData, rOut.iHeightmapWidth, rOut.iHeightmapHeight, rOut.fWorldFootprintXMeters, rOut.fWorldFootprintYMeters);
+	rOut.iValidAreaVertexCount = std::ssize(validAreaHull);
+	rOut.cpuValidAreaVertices.reserve(static_cast<size_t>(rOut.iValidAreaVertexCount * 2));
+	for (const XMFLOAT2& rf2Vertex : validAreaHull)
 	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" has a valid-area hull with {} vertices; at least 3 are required.", rInputPath, rOut.iValidAreaVertexCount));
+		rOut.cpuValidAreaVertices.insert(rOut.cpuValidAreaVertices.end(), {rf2Vertex.x, rf2Vertex.y});
 	}
 
 	VerifyHullCcwConvex(rOut);
@@ -873,95 +236,24 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 	// Per-island mesh: BakeIslandIntermediates wrote MeshProcessed.bin with [int32 vertexCount,
 	// int32 indexCount, float3 positions, uint32 indices]. Strip Z here — Terrain.vert re-derives
 	// it from the elevation sampler — and pack float2 XY pairs into the chunk payload after the
-	// heightmap halfs (see Export() and IslandHeader in DataFile.h). Read it before any texture encode
-	// writes a derived intermediate, so a malformed mesh cannot leave new BC outputs behind while the
-	// owning job is failing.
-	ReadProcessedMesh(rInputPath, unscaledHeightmap, iElevationWidth, iElevationHeight, baked.fWidthMeters, baked.fHeightMeters, rOut);
-	std::filesystem::create_directories(diagnosticsDirectory);
+	// heightmap halfs (see Export() and IslandHeader in DataFile.h).
+	ReadProcessedMesh(rInputPath, unscaledHeightmap, leaf.iElevationWidth, leaf.iElevationHeight, leaf.baked.fWidthMeters, leaf.baked.fHeightMeters, rOut);
 
-	// Encode each intermediate as a BC-compressed mip chain in turn (MakeMipmaps walks down to the
-	// BC 4-divisibility floor). sEncodeMutex serializes the BC encoder across textures while each encode
-	// uses the shared bounded worker pool; the mutex also bounds source-pixel memory. A JPEG sidecar is written next to each
-	// output for visual diagnosis of the bake input (mip 0 only). MaskByHeightmap runs before
-	// MakeMipmaps on each so the flat-value underwater regions propagate down the mip chain via
-	// the box / linear downsample naturally — the BC encoder then sees long constant runs at every
-	// mip, and zlib catches the across-block repetition for free.
-	std::vector<std::byte> ambientOcclusionMip2;
-	std::vector<std::byte> colorMip2;
-	if (bEncodeTextures)
-	{
-		gpFileManager->mpInputFingerprintCache->Pin(intermediatesDirectory / "AmbientOcclusion.r16");
-		for (const char* pcFile : {"Color.png", "Flow.png", "Normals.exr", "Rock.png", "Sand.png", "Snow.png"})
-		{
-			gpFileManager->mpInputFingerprintCache->Pin(textureSourceDirectory / pcFile);
-		}
-
-		{
-			std::lock_guard<std::mutex> lock(Texture::sEncodeMutex);
-			Texture texture(intermediatesDirectory / "AmbientOcclusion.r16", FileType::kUint16Raw, baked.iCropWidth, baked.iCropHeight);
-			SyncBeachAmbientOcclusion(texture, beachMasks.geometryWeight, iElevationWidth, iElevationHeight, kiElevationDivisor);
-			const float pfFlatAmbientOcclusion[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-			MaskMipSaveTexture(texture, rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, kiElevationDivisor, pfFlatAmbientOcclusion, VK_FORMAT_BC4_UNORM_BLOCK, rInputPath / kpcIslandAmbientOcclusion, {}, diagnosticsDirectory / "AmbientOcclusion.jpg", TextureOptions::kGrayscale, &ambientOcclusionMip2);
-		}
-
-		// Material masks: pack Rock / Sand / Snow / Flow PNGs into a single BC7 RGBA texture cropped to
-		// match Color / Normals UVs, then downsampled by kiElevationDivisor per axis. R=Rock, G=Sand,
-		// B=Snow, A=Flow (Flow channel reserved; Terrain.frag ignores it today). Source PNGs are 8-bit
-		// palette grayscale at the same dimensions as Color.png (stb decodes the palette to luminance).
-		// Runs before Color, whose stream crossings read the returned flow.
-		std::vector<float> flow = EncodeMaterialMasks(rInputPath, textureSourceDirectory, diagnosticsDirectory, baked, rOut.cpuHeightmapData, beachMasks, iElevationWidth, iElevationHeight);
-
-		{
-			std::lock_guard<std::mutex> lock(Texture::sEncodeMutex);
-			Texture texture(textureSourceDirectory / "Color.png", FileType::kImage);
-			texture.Crop(baked.iCropX, baked.iCropY, baked.iCropWidth, baked.iCropHeight);
-			SyncBeachColor(texture, unscaledHeightmap, beachMasks, flow, iElevationWidth, iElevationHeight, kiElevationDivisor, fMetersPerTexelX, beachColorTuning);
-			// Flat alpha stays 255 so BC7 keeps its alpha-free mode and the kVerifyNoAlpha assert
-			// at Save still passes — RGB carries the underwater zero, alpha is invariant.
-			const float pfFlatColor[4] = {0.0f, 0.0f, 0.0f, 255.0f};
-			MaskMipSaveTexture(texture, rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, kiElevationDivisor, pfFlatColor, VK_FORMAT_BC7_UNORM_BLOCK, rInputPath / kpcIslandColor, TextureOptions::kVerifyNoAlpha, diagnosticsDirectory / "Color.jpg", {}, &colorMip2);
-		}
-
-		{
-			std::lock_guard<std::mutex> lock(Texture::sEncodeMutex);
-			Texture texture(textureSourceDirectory / "Normals.exr", FileType::kExr);
-			texture.Crop(baked.iCropX, baked.iCropY, baked.iCropWidth, baked.iCropHeight);
-			SyncBeachNormals(texture, rOut.cpuHeightmapData, beachMasks.geometryWeight, iElevationWidth, iElevationHeight, kiElevationDivisor, fScaledMetersPerTexel, fScaledMetersPerTexelY);
-			// Flat (127.5, 127.5) → shader 2x-1 → (0, 0) → reconstructed Z=1 → flat tangent normal (0,0,1).
-			const float pfFlatNormals[4] = {127.5f, 127.5f, 0.0f, 0.0f};
-			MaskMipSaveTexture(texture, rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, kiElevationDivisor, pfFlatNormals, VK_FORMAT_BC5_UNORM_BLOCK, rInputPath / kpcIslandNormals, {}, diagnosticsDirectory / "Normals.jpg", {});
-		}
-	}
-	else
-	{
-		LOG(kDefault, kDebug, "Reusing published island textures for \"{}\"", rInputPath);
-	}
-
-	// After the encode, so a re-encode's Color and AO feed the picture.
-	BuildIslandThumbnail(rInputPath, baked, colorMip2, ambientOcclusionMip2, rOut);
+	BuildIslandThumbnail(rInputPath, rOut);
 }
 
 std::optional<common::ChunkFlags_t> ExportIsland::Handles(const std::filesystem::directory_entry& rDirectoryEntry)
 {
-	// The prepass validates each route before source dimensions can identify its accepted leaves.
 	if (!rDirectoryEntry.is_directory())
 	{
 		return std::nullopt;
 	}
 
-	// Ancestors only (parent_path) — a leaf directory itself named "Islands" must not match.
-	bool bUnderIslands = std::ranges::any_of(rDirectoryEntry.path().parent_path(), [](const std::filesystem::path& rPart)
-	{
-		return rPart == "Islands";
-	});
-	if (!bUnderIslands)
+	if (!IsPublishedIslandLeaf(rDirectoryEntry.path()))
 	{
 		return std::nullopt;
 	}
-	if (!std::filesystem::exists(rDirectoryEntry.path() / kpcBakedDimensionsFile))
-	{
-		return std::nullopt;
-	}
+
 	return std::optional<common::ChunkFlags_t>(common::ChunkFlags::kIsland);
 }
 
@@ -972,31 +264,13 @@ std::string ExportIsland::GetInputFingerprint() const
 	{
 		fingerprint[pcFile] = std::string_view(pcFile) == kpcBakedDimensionsFile ? GetBakedDimensionsFingerprint(mInputPath) : gpFileManager->mpInputFingerprintCache->Get(mInputPath / pcFile);
 	}
-	// The map thumbnail reads Color and AO. A published leaf never re-encodes them, so new bytes arriving
-	// through Git must dirty the chunk here; an unpublished leaf's texture stage already re-runs Export.
-	if (IsPublishedIslandLeaf(mInputPath))
+	for (const char* pcFile : {kpcIslandColor, kpcIslandAmbientOcclusion})
 	{
-		for (const char* pcFile : {kpcIslandColor, kpcIslandAmbientOcclusion})
-		{
-			fingerprint[pcFile] = gpFileManager->mpInputFingerprintCache->Get(mInputPath / pcFile);
-		}
+		fingerprint[pcFile] = gpFileManager->mpInputFingerprintCache->Get(mInputPath / pcFile);
 	}
 	fingerprint["beachColorTuning"] = RequirePublishedBeachColorTuningFingerprint();
 	fingerprint["textureVersion"] = kiTextureVersion;
 	return fingerprint.dump();
-}
-
-bool ExportIsland::CheckDirty(const std::filesystem::path& rPackFile)
-{
-	// Run the base check first so mContentKey is captured for RunExport's drift check. An unpublished
-	// leaf always dirties so RunExport re-encodes its BC textures before FinalizePublishedIslandBakes.
-	if (ExportJob::CheckDirty(rPackFile))
-	{
-		return true;
-	}
-
-	mbDirty = !IsPublishedIslandLeaf(mInputPath);
-	return mbDirty;
 }
 
 void ExportIsland::CleanupOnFailure()
@@ -1014,6 +288,8 @@ void ExportIsland::Export()
 	std::filesystem::path relativeFile = mRelativeDirectory;
 	relativeFile /= mInputPath.filename();
 
+	IslandChunkPayloadSizes payloadSizes = ComputeValidatedIslandChunkPayloadSizes(mInputPath, exported.iHeightmapWidth, exported.iHeightmapHeight, exported.iMeshVertexCount, exported.iMeshIndexCount, exported.iThumbnailWidth, exported.iThumbnailHeight, exported.iValidAreaVertexCount);
+
 	// Quantize elevation and -shoreSdf to interleaved IEEE half-floats (RG16: R = elevation, G = -shoreSdf)
 	// for the resident payload. Sample 0 is beach/sea level, so elevation precision is sub-mm near the
 	// waterline (nav/gameplay) and ~0.25 m worst-case at the highest peaks. The runtime dequantizes R via
@@ -1022,36 +298,29 @@ void ExportIsland::Export()
 	std::vector<uint16_t> heightmapHalf(static_cast<size_t>(iSampleCount * 2));
 	DirectX::PackedVector::XMConvertFloatToHalfStream(heightmapHalf.data(), 2 * sizeof(uint16_t), exported.cpuHeightmapData.data(), sizeof(float), static_cast<size_t>(iSampleCount));
 	DirectX::PackedVector::XMConvertFloatToHalfStream(heightmapHalf.data() + 1, 2 * sizeof(uint16_t), exported.cpuNegatedShoreDistanceData.data(), sizeof(float), static_cast<size_t>(iSampleCount));
-	int64_t iHeightmapDataSize = std::ssize(heightmapHalf) * static_cast<int64_t>(sizeof(uint16_t));
-	int64_t iMeshPositionBytes = std::ssize(exported.cpuMeshPositions) * static_cast<int64_t>(sizeof(float));
-	int64_t iMeshIndexBytes = std::ssize(exported.cpuMeshIndices) * static_cast<int64_t>(sizeof(uint32_t));
-	int64_t iThumbnailDimensionBytes = 2 * static_cast<int64_t>(sizeof(int32_t));
-	int64_t iThumbnailPixelBytes = std::ssize(exported.thumbnailPixels);
-	int64_t iValidAreaBytes = std::ssize(exported.cpuValidAreaVertices) * static_cast<int64_t>(sizeof(float));
-	int64_t iUncompressedSize = iHeightmapDataSize + iMeshPositionBytes + iMeshIndexBytes + iThumbnailDimensionBytes + iThumbnailPixelBytes + iValidAreaBytes;
 
 	// Chunk payload: [heightmap RG16 halfs][mesh positions][mesh indices][int32 thumbnail width, height]
 	// [RGBA8 thumbnail][valid-area hull verts]. Runtime IslandTerrain slices these contiguously using
 	// IslandHeader's count fields and the thumbnail's own dimensions.
-	std::vector<std::byte> payload(static_cast<size_t>(iUncompressedSize));
+	std::vector<std::byte> payload(static_cast<size_t>(payloadSizes.iTotalBytes));
 	int32_t piThumbnailDimensions[2] = {static_cast<int32_t>(exported.iThumbnailWidth), static_cast<int32_t>(exported.iThumbnailHeight)};
 	std::byte* pData = payload.data();
-	std::memcpy(pData, heightmapHalf.data(), static_cast<size_t>(iHeightmapDataSize));
-	pData += iHeightmapDataSize;
-	std::memcpy(pData, exported.cpuMeshPositions.data(), static_cast<size_t>(iMeshPositionBytes));
-	pData += iMeshPositionBytes;
-	std::memcpy(pData, exported.cpuMeshIndices.data(), static_cast<size_t>(iMeshIndexBytes));
-	pData += iMeshIndexBytes;
-	std::memcpy(pData, piThumbnailDimensions, static_cast<size_t>(iThumbnailDimensionBytes));
-	pData += iThumbnailDimensionBytes;
-	std::memcpy(pData, exported.thumbnailPixels.data(), static_cast<size_t>(iThumbnailPixelBytes));
-	pData += iThumbnailPixelBytes;
-	std::memcpy(pData, exported.cpuValidAreaVertices.data(), static_cast<size_t>(iValidAreaBytes));
+	std::memcpy(pData, heightmapHalf.data(), static_cast<size_t>(payloadSizes.iHeightmapBytes));
+	pData += payloadSizes.iHeightmapBytes;
+	std::memcpy(pData, exported.cpuMeshPositions.data(), static_cast<size_t>(payloadSizes.iMeshPositionBytes));
+	pData += payloadSizes.iMeshPositionBytes;
+	std::memcpy(pData, exported.cpuMeshIndices.data(), static_cast<size_t>(payloadSizes.iMeshIndexBytes));
+	pData += payloadSizes.iMeshIndexBytes;
+	std::memcpy(pData, piThumbnailDimensions, static_cast<size_t>(payloadSizes.iThumbnailDimensionBytes));
+	pData += payloadSizes.iThumbnailDimensionBytes;
+	std::memcpy(pData, exported.thumbnailPixels.data(), static_cast<size_t>(payloadSizes.iThumbnailPixelBytes));
+	pData += payloadSizes.iThumbnailPixelBytes;
+	std::memcpy(pData, exported.cpuValidAreaVertices.data(), static_cast<size_t>(payloadSizes.iValidAreaBytes));
 
 	std::vector<std::byte> compressed = Lz4Compress(payload);
 
 	auto [pHeader, dataSpan] = AllocateHeaderAndData(std::ssize(compressed));
-	pHeader->iUncompressedSize = iUncompressedSize;
+	pHeader->iUncompressedSize = payloadSizes.iTotalBytes;
 
 	std::filesystem::path ambientOcclusionFile(relativeFile);
 	ambientOcclusionFile /= kpcIslandAmbientOcclusion;

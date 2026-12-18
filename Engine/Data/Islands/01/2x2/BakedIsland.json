@@ -14,7 +14,7 @@
         "Elevation.r32": "747373616168f5ef60e1d849b9a60a6ebe5f6cdb1839001dcac8d58089c8a4ad",
         "Masks.BC7_UNORM_BLOCK": "fad6b6c837b2be143ea9a73831f8de61c3da1fe96a8fe9953df45390c74c98a4",
         "MeshProcessed.bin": "76aaf7c0f7945c397135de096403103eaf708189122ad49d4482e9d7f04296b3",
-        "Normals.BC5_UNORM_BLOCK": "5ca58c7d21e70f945c0ddcb77d71f4700723ca03c43800c2580f9177a29c9305"
+        "Normals.BC5_UNORM_BLOCK": "990bc047dfc628d742c847a9c52c59095cdb7f02ab4101daa42885a11d1bea24"
       },
       "index": 0
     },
@@ -26,7 +26,7 @@
         "Elevation.r32": "e75006d9380688b2f082b8936663ef3518dea3d547a07f9e38b3d096e1b0a6d9",
         "Masks.BC7_UNORM_BLOCK": "620cb1022d5d179151224d1cd96e9508ea07c9d30b61a25d5431285fc1d2a865",
         "MeshProcessed.bin": "ab831cd5c79090296a9cec3fc56e348ddee1e8b5e170f0e90d9ec7972d0a97ca",
-        "Normals.BC5_UNORM_BLOCK": "0bad9bbcf18cde8fb336b8712693b09aff14edd65eee62cd5234d87321abade2"
+        "Normals.BC5_UNORM_BLOCK": "7fef70ae20b1a606f0b5cdd4cba2d7b8265e568da9df47fea8d4a906d5367119"
       },
       "index": 1
     },
@@ -38,7 +38,7 @@
         "Elevation.r32": "cc291a22b12b42c0799fa9509c251f3e274bad64bb6605e3d81ed48db983a696",
         "Masks.BC7_UNORM_BLOCK": "198fc4a9034b49eb2c685e75d919323f4aad4f6e936b88e8d3d3e9919d9d9b88",
         "MeshProcessed.bin": "08076e97e43027359b7d7879faf0879a3afd7e26880414344ca24b9ab1e0a288",
-        "Normals.BC5_UNORM_BLOCK": "951eda157350f6b9b15a7a1a00a52d6793db01d873775c1027073460a4a60e4b"
+        "Normals.BC5_UNORM_BLOCK": "d8f4bcd35db5b08fb5f2214f3ce86f47895f3f9dbe2eb09ec3d617f67b617187"
       },
       "index": 2
     },
@@ -50,7 +50,7 @@
         "Elevation.r32": "faf4e353a1993f5ce9b4e9dc653e62fb665c85acfc1d4ec6f12cdf33653fb2a0",
         "Masks.BC7_UNORM_BLOCK": "040a20637f759149ab89e94f9e2b2f42646c56e4b341a9f7e792fb685f02c0ce",
         "MeshProcessed.bin": "a82b98d3d5d894ef045eb0435d6be613dd933c7630cf01db749c84787dd2eb87",
-        "Normals.BC5_UNORM_BLOCK": "c89a4255fce272ca5ac664122a9f1bb61019b5d20e7a8fef3ec05094728e4ff6"
+        "Normals.BC5_UNORM_BLOCK": "aa1f86856cdd77ba993f9d45ae1c32ba5de4835173376125642b680e2fa1c6ac"
       },
       "index": 3
     }
@@ -59,6 +59,6 @@
   "route": "2x2",
   "rows": 2,
   "splitVersion": 8,
-  "textureVersion": 8,
+  "textureVersion": 9,
   "version": 5
 }

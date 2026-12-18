@@ -55,8 +55,9 @@ its output.
   lazily only before an actual `Data/` mutation (`.IblExport` writes a pending
   ownership marker instead of deleting itself), whereas `UsePublishedIslandBake`
   removes an invalid `BakedIsland.json` eagerly on authorized validation
-  failure. The keyed cache `<GetCacheMetadataFile()>.pre-export` sidecar binds
-  each shared scene chunk entry to its validated `.PreExport` proof JSON
+  failure unless `BT_DATAPACKER_FORBID_EXPENSIVE_EXPORT=1` vetoes authoring.
+  The keyed cache `<GetCacheMetadataFile()>.pre-export` sidecar binds each
+  shared scene chunk entry to its validated `.PreExport` proof JSON
   (`ExportScene::UpdateCacheMetadata` owns writing it). Root `.gitattributes`
   marks which of these tracked outputs carry `export-output`.
 - Each job's `std::async` launch wraps `RunExport` in

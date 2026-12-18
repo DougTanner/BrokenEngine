@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/code-style-review",
+  "symptom": "main-reads-raw-inventory-json-on-blocked-sha",
+  "date": "2026-12-18",
+  "sessionBranch": "agy/f78392c8-b6f1-44cc-8ab9-138f8b1debd7",
+  "evidence": "selector: run_command Get-Content Temp/code-style-review-inventory.json -Raw; chars: unmeasured; bounding: diagnose blocked inventory.baseline-unresolved from mechanic handoff or via locator instead of reading raw inventory JSON in main"
+}

@@ -2,10 +2,10 @@
 
 // Crop the half-open route region into per-leaf Elevation.r32, AmbientOcclusion.r16, MeshProcessed.bin,
 // and BakedDimensions.json in the Gaea cache. The source leaf owns tracked BC outputs and ExportIsland's
-// stable chunk path; the recorded crop rect lets ExportIsland crop shared full-resolution
+// stable chunk path; the recorded crop rect lets PublishedIslandBake crop shared full-resolution
 // color/normal/mask images in memory. A 1x1 route supplies the whole texture, 2x1 each Y half, and 2x2
-// each quadrant, with auto-crop and underwater recoloring once per chunk. Each call mutates its own
-// post-subdivision mesh copy. Return true when written, false below kfMinIslandMaxHeightMeters.
+// each quadrant, with auto-crop and underwater edge tapering once per chunk. Each call mutates its own
+// post-subdivision mesh copy. Return true when written, false when open-ocean or below kfMinIslandMaxHeightMeters.
 
 
 // Widest edge-taper band: about one sixteenth of a 400 m island footprint (Island.json widthMeters). The
@@ -176,7 +176,7 @@ static void WriteElevation(const std::filesystem::path& rLeafIntermediatesDirect
 
 // Crop AmbientOcclusion to the same bbox and write the leaf AmbientOcclusion.r16. Color.png and
 // Normals.exr stay full-res in the route cache (no writer in Texture.cpp for either
-// format); ExportIsland crops their pixel data in-memory via this leaf's crop rect.
+// format); PublishedIslandBake crops their pixel data in-memory via this leaf's crop rect.
 static void CropAndWriteAmbientOcclusion(const std::filesystem::path& rLeafIntermediatesDirectory, const std::vector<uint16_t>& rFullAmbientOcclusion, int64_t iTexturePixels, const CropRect& rCrop)
 {
 	std::vector<uint16_t> ambientOcclusionCropped(static_cast<size_t>(rCrop.iWidth) * static_cast<size_t>(rCrop.iHeight));
@@ -272,10 +272,10 @@ static void WriteMeshProcessed(const std::filesystem::path& rLeafIntermediatesDi
 	VERIFY_SUCCESS(meshOutput.good());
 }
 
-// BakedDimensions.json is written last in the leaf; ExportIsland::Handles treats its presence as the
-// leaf-complete marker. The post-crop world width and height use the global meters-per-pixel scale,
-// and the crop rect maps the leaf into the full bake. The shared texture source path follows the
-// cache layout.
+// BakedDimensions.json is written last in the cache leaf; AreLeavesDirty checks it alongside the other
+// split files, and ExportIsland::Handles discovers only leaves PublishedIslandBake accepts. The post-crop
+// world width and height use the global meters-per-pixel scale, and the crop rect maps the leaf into the
+// full bake. The shared texture source path follows the cache layout.
 static void WriteBakedDimensions(const std::filesystem::path& rLeafIntermediatesDirectory, const WorldDimensions& rDimensions, int64_t iTexturePixels, const CropRect& rCrop)
 {
 	nlohmann::json bakedJson;
@@ -320,7 +320,7 @@ bool ProcessBakedRegion(const IslandBakeContext& rContext, const BakeOutput& rBa
 	// Crop + box-filter downsample elevation, then reject very low / underwater leaves: the peak is
 	// measured on the downsampled elevation this leaf would ship, not the full bake. Below the
 	// threshold, delete any prior committed leaf (intermediates AND BC outputs) and write nothing, so
-	// no BakedDimensions.json is created -- ExportIsland::Handles never claims it, producing no kIsland
+	// PublishedIslandBake never publishes it and ExportIsland::Handles never claims it, producing no kIsland
 	// chunk and no orphan texture chunks. AreLeavesDirty treats the now-absent leaf folder as
 	// intentionally skipped.
 	std::vector<float> downsampledPixels = CropAndDownsampleElevation(rBakeOutput.rFullElevationMeters, rContext.iTexturePixels, crop);

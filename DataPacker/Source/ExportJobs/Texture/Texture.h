@@ -130,7 +130,7 @@ public:
 	void Downsize(int64_t iLevels);
 
 	// Reduce mData[0] to the sub-rect [iX, iX+iWidth) × [iY, iY+iHeight) and update miWidth/miHeight.
-	// Single-mip only (must be called before MakeMipmaps). Used by ExportIsland to crop full-res
+	// Single-mip only (must be called before MakeMipmaps). Used by PublishedIslandBake to crop full-res
 	// Color.png / Normals.exr in-memory to the bake-time auto-crop bbox before BC encoding, since
 	// no PNG / EXR writer is wired up in Texture.cpp (load-only paths).
 	void Crop(int64_t iX, int64_t iY, int64_t iWidth, int64_t iHeight);
@@ -140,11 +140,9 @@ public:
 	Texture Slice(int64_t iX, int64_t iY, int64_t iWidth, int64_t iHeight) const;
 
 	// Replace every mip-0 pixel whose corresponding heightmap sample is < fThresholdMeters with
-	// rFlatValue. Heightmap is at miWidth/iHeightmapDivisor × miHeight/iHeightmapDivisor (the
-	// 4×-downsampled engine-meter elevation), so each heightmap sample governs an iHeightmapDivisor²
-	// block of texture pixels. Single-mip only — call before MakeMipmaps so mips inherit the
-	// flattened regions naturally. Used by ExportIsland to zero out invisible underwater pixels
-	// before BC encoding, giving the base codecs and zlib large constant runs to compress.
+	// pfFlatValue. Heightmap is at miWidth/iHeightmapDivisor × miHeight/iHeightmapDivisor, so each
+	// sample governs an iHeightmapDivisor² pixel block. Single-mip only — call before MakeMipmaps so
+	// mips inherit flattened regions, giving BC codecs and zlib constant runs underwater.
 	void MaskByHeightmap(const std::vector<float>& rHeightmap, int64_t iHeightmapWidth, int64_t iHeightmapHeight, int64_t iHeightmapDivisor, float fThresholdMeters, const float pfFlatValue[4]);
 
 	static void ToBc4(std::byte* puiOutput, const std::vector<float>& rInput, int64_t iWidth, int64_t iHeight);

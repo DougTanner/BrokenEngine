@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/comment-review",
+  "symptom": "inline-replacements-repeated-in-resolve-findings-brief",
+  "date": "2026-12-18",
+  "sessionBranch": "agy/f78392c8-b6f1-44cc-8ab9-138f8b1debd7",
+  "evidence": "selector: invoke_subagent Round 6 /resolve-findings comment fixes F1-F3; chars: unmeasured; bounding: save replacement text in a Temp/ comment-review output file so main cites path and finding IDs instead of repeating replacements inline"
+}

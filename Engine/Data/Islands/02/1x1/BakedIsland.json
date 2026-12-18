@@ -14,7 +14,7 @@
         "Elevation.r32": "592a28143f5782c7ad3c8958962ec8c23f154edeb97c213edbaf23e18ad510a8",
         "Masks.BC7_UNORM_BLOCK": "227615a57a3086b6d47aafcdf2b5edbc7a520d90e8c06d5d5a4b9396ffcd7672",
         "MeshProcessed.bin": "71d37626d857cbc5f023ba6d17e6e0cbdbf554e8a012f31c2f420eb854e6a320",
-        "Normals.BC5_UNORM_BLOCK": "dbc63dfa0e64130a1a8624db2207fc5cd12ee9d4e1425481b41f324c3fe2bd97"
+        "Normals.BC5_UNORM_BLOCK": "e75953efe5045e92a26ae16abbdaab60fbf0f714445fca8e718391de99471fd0"
       },
       "index": 0
     }
@@ -23,6 +23,6 @@
   "route": "1x1",
   "rows": 1,
   "splitVersion": 8,
-  "textureVersion": 8,
+  "textureVersion": 9,
   "version": 5
 }

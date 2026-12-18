@@ -59,6 +59,7 @@ struct IslandBakeContext
 	const std::filesystem::path& rCacheIslandFolder;
 	const std::filesystem::path& rArchetypeFile;
 	const std::filesystem::path& rIslandJsonFile;
+	const std::string& rIslandJsonFingerprint;
 	const WorldDimensions& rDimensions;
 	int64_t iSeed = 0;
 	int64_t iTexturePixels = 0;
@@ -94,6 +95,12 @@ struct BakeOutput
 // the leaf's Gaea cache folder; returns false if the chunk is rejected as too low. Defined in
 // ProcessBakedRegion.cpp; full contract documented at that definition.
 bool ProcessBakedRegion(const IslandBakeContext& rContext, const BakeOutput& rBakeOutput, const RegionBounds& rRegion, std::vector<float> meshPositions, std::vector<uint32_t> meshIndices, const LeafTarget& rLeaf);
+
+// Re-reads Island.json through the fingerprint cache (pinning it when ScopedInputPins is active)
+// and throws if it drifted from the configuration parsed by BakeOne.
+std::string VerifiedIslandJsonFingerprint(const IslandBakeContext& rContext);
+
+void ValidateDistinctTriangleVertices(std::span<const uint32_t> indices, std::string_view sourceLabel, const std::filesystem::path& rMeshFile);
 
 // Bakes one route of one island in two stages (Gaea raw export, then split into chunk leaves via
 // ProcessBakedRegion). Defined in BakeRoute.cpp; full contract documented at that definition.
