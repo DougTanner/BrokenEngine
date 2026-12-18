@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Runs one routed review brief on Codex headless in a worktree from a non-Codex
-host and returns its result and out-file path without its work entering this
-session. A bridge run is the assigned role's delegated execution context
+Runs one routed review brief or opt-in write-capable worker brief
+(`## Write-capable workers`) on Codex headless in a worktree from a non-Codex
+host, returning its result and out-file path without entering this session. A
+bridge run is a delegated context
 ([`subagent-reporting.md`](subagent-reporting.md)
-`## Delegated execution context`), not an inline run; `Invoke-Codex.ps1`
-(`.NOTES`) passes reviewer instructions to `codex exec`.
+`## Delegated execution context`), not an inline run.
 
 ## When to use
 
@@ -137,8 +137,19 @@ Dispatched per the Codex-bridge rule in
   $p = $env:PATH; try { $env:PATH = "<stub dir>;$p"; <step 3 launch command> } finally { $env:PATH = $p }
   ```
 
+## Write-capable workers
+
+Opt-in for authoring, asset, or worker workflows only; keep Change Workflow
+`implementer` slices native (`change-workflow.md` `### Delegation roles`).
+Launch via step 3 with `-Skill implementer` (`$workerRoutes`, omitted from
+`-ListRoutes`), reusing steps 1, 3, 4, and `## Rules`'s stub-`codex` command;
+`Invoke-Codex.ps1` `.NOTES` owns its sandbox, role instructions, single attempt,
+output checks, and verbatim stdout. On failure or `malformed`, use `## Rules`'s
+diagnostics and brief-refusal relaunch only — skip the native `reviewer`
+fallback and return the result for caller reconciliation of partial edits.
+
 ## References
 
 - [../scripts/Invoke-Codex.ps1](../scripts/Invoke-Codex.ps1) — launcher
-  (`.NOTES` for diagnosing receipts, exit codes, verdict check, retry, and
-  `-CheckModels`).
+  (`.NOTES` owns routes, role instructions, sandbox, retries, receipts, exit
+  codes, and `-CheckModels`).

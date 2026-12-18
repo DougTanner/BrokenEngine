@@ -27,7 +27,7 @@ Residuals: <actionable blocker or none>
 
 That fenced form is the whole return — nothing precedes or follows it except the
 extension fields, row forms, and typed blocks the assigned skill's `## Handoff`
-declares, and the final verdict line a Codex bridge run places after the
+declares, and the final verdict line a Codex bridge review run places after the
 complete handoff ([`codex-bridge.md`](codex-bridge.md) step 2) —
 and `Status` carries exactly one of the three tokens alone on its line. Every
 row is one line. Do not quote code, repeat a field, or restate a plan

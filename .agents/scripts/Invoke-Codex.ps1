@@ -1,11 +1,14 @@
 <#
 .SYNOPSIS
-	Run one routed review task on Codex headless in a read-only sandbox in a worktree from a non-Codex
-	host and capture its result.
+	Run one routed review task ($routes, read-only sandbox) or opt-in write-capable worker task
+	($workerRoutes, workspace-write sandbox) on Codex headless in a worktree from a non-Codex host
+	and capture its result.
 
-	-Skill and optional -Mode select one of the $routes entries, which fixes the $presets model/effort
-	pair. Unrouted skills or modes fail before spawning Codex. -CheckModels checks the presets' models
-	instead of launching; -ListRoutes prints each routed <skill>[:<mode>] without launching.
+	-Skill and optional -Mode select one entry from $routes (review precedence) or $workerRoutes
+	(implementer -> regular), which fixes the $presets model/effort pair. Unrouted skills or modes
+	fail before spawning Codex. -CheckModels checks the presets' models instead of launching;
+	-ListRoutes prints each routed review <skill>[:<mode>] from $routes ($workerRoutes excluded)
+	without launching.
 
 .NOTES
 	Auth/billing: Codex uses ChatGPT sign-in by default -> ChatGPT subscription quota, NOT metered
@@ -16,24 +19,29 @@
 	Codex warns and runs standard.
 
 	One-call contract: a launch call (-Skill [-Mode]/-Worktree/-PromptFile/-OutFile, optional
-	-SharedPromptFile) validates .codex/agents/reviewer.toml's developer_instructions, starts Codex
-	detached (passing developer_instructions to codex exec via -c developer_instructions=<toml-value>),
-	then waits up to -WaitBudgetSeconds (default 540; 0 waits without a deadline until the run exits)
-	and returns a single-line JSON receipt naming the run identifier and its status. With
-	-SharedPromptFile the prompt is that file's bytes, two line feeds, then -PromptFile's bytes,
-	joined once at launch. A completed receipt is followed by the line `--- findings ---` and then
-	one of two forms. An unambiguous shared-handoff run that passes (`PASS` verdict, `Status` `PASS`)
-	or requests changes (`CHANGES-REQUIRED` verdict, `Status` `NEEDS_ACTION`) gets compact decision
-	fields: `PASS` replaces empty `Findings` and `Residuals`, and `Decisive checks` is kept for
-	`next-plan-review`, non-`pass` `next-plan-checkpoint-review`, and deferred `verify-acceptance`.
-	The full handoff always stays verbatim at `outFile` to consult or forward; read a dropped section
-	there, such as a `Decisive checks` row, when a kept row cites it. Every other run (blocked,
-	incomplete, not a shared handoff, or whose verdict and `Status` disagree) gets the out-file's
-	bytes verbatim. Completed stdout always ends with a trailing newline (appended on stdout when
-	`outFile` lacks one) while `outFile` itself stays verbatim on disk. If a non-zero budget
-	expires with the run still alive the receipt reports running, and one further -Wait <run
-	identifier> call resumes the wait after the launching call exits. Both calls must be in a host
-	context where the worker survives the launching call and the run records are visible.
+	-SharedPromptFile) resolves the route via Resolve-CodexRoute ($routes takes precedence over
+	$workerRoutes), validates the resolved role's .codex/agents/<role>.toml developer_instructions
+	(reviewer.toml for $routes, implementer.toml for $workerRoutes), starts Codex detached (passing
+	--sandbox read-only for $routes or --sandbox workspace-write for $workerRoutes and -c
+	developer_instructions=<toml-value>), then waits up to -WaitBudgetSeconds (default 540; 0 waits
+	without a deadline until the run exits) and returns a single-line JSON receipt naming the run
+	identifier and its status. With -SharedPromptFile the prompt is that file's bytes, two line
+	feeds, then -PromptFile's bytes, joined once at launch. Review routes ($routes) append
+	$promptEnding to stdin; worker routes ($workerRoutes) send the prompt bytes unmodified. A
+	completed receipt is followed by the line `--- findings ---` and then the output body. Worker
+	routes emit outFile bytes verbatim; review routes compact unambiguous shared-handoff results
+	that pass (`PASS` verdict, `Status` `PASS`) or request changes (`CHANGES-REQUIRED` verdict,
+	`Status` `NEEDS_ACTION`) via Format-CodexStdout: `PASS` replaces empty `Findings` and
+	`Residuals`, and `Decisive checks` is kept for `next-plan-review`, non-`pass`
+	`next-plan-checkpoint-review`, and deferred `verify-acceptance`. The full handoff always stays
+	verbatim at `outFile` to consult or forward; read a dropped section there, such as a `Decisive
+	checks` row, when a kept row cites it. Every other review run (blocked, incomplete, not a shared
+	handoff, or whose verdict and `Status` disagree) gets the out-file's bytes verbatim. Completed
+	review stdout always ends with a trailing newline (appended on stdout when `outFile` lacks one)
+	while `outFile` itself stays verbatim on disk. If a non-zero budget expires with the run still alive
+	the receipt reports running, and one further -Wait <run identifier> call resumes the wait after
+	the launching call exits. Both calls must be in a host context where the worker survives the
+	launching call and the run records are visible.
 
 	Stall timeout: each codex exec attempt enforces a stderr-inactivity bound ($stallTimeoutSeconds,
 	600 s). If stderr produces no bytes for that duration, Invoke-CodexAttempt terminates the codex
@@ -43,17 +51,23 @@
 	Receipt fields: schemaVersion (broken-engine-codex-run/v2); status (completed, malformed,
 	failed, or running); runId; skill (routed skill name, null when unavailable or incompatible);
 	mode (optional sub-mode, null when omitted, unavailable, or incompatible); noRetry (true when
-	launched with -NoRetry); outFile (absolute out-file path, null when unavailable or
-	incompatible); exitCode (Codex's exit code, null while running, unavailable, or incompatible);
-	retried (true when a second attempt ran); reason (null, or the malformed or failed cause).
+	launched with -NoRetry or on a $workerRoutes route); outFile (absolute out-file path, null when
+	unavailable or incompatible); exitCode (Codex's exit code, null while running, unavailable, or
+	incompatible); retried (true when a second attempt ran); reason (null, or the malformed or
+	failed cause).
 
-	Shape check and retry: a Codex exit of 0 whose result does not end in the verdict line
-	$promptEnding mandates is malformed. The detached
-	run then feeds the same unchanged prompt to Codex a second time, publishing the first attempt's
-	bytes to the <out> sibling ending in -attempt1. Only the final attempt's bytes reach <out>. A
-	receipt reports retried, and status malformed when the final attempt still lacks that line; a
-	malformed receipt carries no separator and no result, so drafting notes never reach the caller.
-	-NoRetry makes the run perform exactly one attempt.
+	Shape check and retry: for review routes ($routes), a Codex exit of 0 whose result does not end
+	in the verdict line $promptEnding mandates is malformed. The detached run then feeds the same
+	unchanged prompt to Codex a second time, publishing the first attempt's bytes to the <out>
+	sibling ending in -attempt1. Only the final attempt's bytes reach <out>. A receipt reports
+	retried, and status malformed when the final attempt still lacks that line; a malformed receipt
+	carries no separator and no result, so drafting notes never reach the caller. -NoRetry makes a
+	review run perform exactly one attempt. Worker routes ($workerRoutes) always run a single
+	attempt (noRetry: true) and skip $promptEnding and verdict checking; on exit 0, InternalRun
+	reads the staging file once and marks the run malformed if the file is missing/unreadable,
+	empty/whitespace-only, or fails to publish. Before emitting a completed receipt, Wait-Run reads
+	outFile once and instead emits a failed receipt (without `--- findings ---`) if outFile is
+	missing/unreadable (any route) or empty/whitespace-only (worker routes).
 
 	Exit codes (launch and -Wait calls; -ListRoutes and -CheckModels below): 0 for every wait whatever
 	its status; 126 if an inherited OPENAI_API_KEY is refused, 127 if the codex CLI is not found, 1 for
@@ -65,10 +79,11 @@
 	capped at 200 characters, with the full stderr retained as <runId>.stderr.txt beside the run
 	records; when stderr is empty it stays `codex exited <n>` or `detached run ended without
 	publishing a result; exit code unavailable`. How the caller reports a non-zero exit or a failed or
-	malformed status is `.agents/references/codex-bridge.md`, `## Rules`.
+	malformed status is `.agents/references/codex-bridge.md`, `## Rules` (or `## Write-capable workers`
+	for worker routes).
 
-	-ListRoutes prints one `<skill>[:<mode>]` line per $routes entry sorted ordinally and
-	exits 0 in any environment.
+	-ListRoutes prints one `<skill>[:<mode>]` line per $routes entry sorted ordinally ($workerRoutes
+	excluded) and exits 0 in any environment.
 
 	-CheckModels runs one bounded-timeout `codex app-server --stdio` JSON-RPC session querying
 	`model/list` (`includeHidden: true`, paging `nextCursor`, treating `hidden: false` as listed)
@@ -84,11 +99,11 @@
 param(
 	[Parameter(Mandatory, ParameterSetName = 'Launch')]
 	[Parameter(Mandatory, ParameterSetName = 'InternalRun')]
-	[string] $Skill,                                      # routed review skill name from $routes
+	[string] $Skill,                                      # routed review skill from $routes or worker route from $workerRoutes
 
 	[Parameter(ParameterSetName = 'Launch')]
 	[Parameter(ParameterSetName = 'InternalRun')]
-	[string] $Mode = '',                                  # optional sub-mode for multi-mode skills in $routes
+	[string] $Mode = '',                                  # optional sub-mode for multi-mode entries in $routes or $workerRoutes
 
 	[Parameter(Mandatory, ParameterSetName = 'Launch')]
 	[Parameter(Mandatory, ParameterSetName = 'InternalRun')]
@@ -111,7 +126,7 @@ param(
 
 	[Parameter(Mandatory, ParameterSetName = 'InternalRun')]
 	[ValidateSet('plan', 'regular')]
-	[string] $Agent,                                      # $presets entry resolved from $routes; internal only
+	[string] $Agent,                                      # $presets entry resolved from $routes or $workerRoutes; internal only
 
 	[Parameter(Mandatory, ParameterSetName = 'Wait')]
 	[string] $Wait,                                       # run identifier from a running receipt
@@ -143,8 +158,9 @@ $stallTimeoutSeconds = 600
 # 'default' or 'fast'. Fast is disabled for now; set 'fast' to re-enable it (see .NOTES for the cost).
 $serviceTier = 'default'
 
-# Appended to every launch's prompt, so the caller's brief never carries it and a native
-# fallback reviewer, which can write Temp/, gets that brief unchanged.
+# Appended to every review launch's prompt ($routes only; skipped for $workerRoutes), so the
+# caller's brief never carries it and a native fallback reviewer, which can write Temp/, gets that
+# brief unchanged.
 $promptEnding = @'
 This run is `read-only` and cannot write the worktree's `Temp/` or `$env:TEMP`, so keep your
 handoff within the `.agents/references/subagent-handoff.md` `## Handoffs` shared character cap
@@ -153,7 +169,7 @@ without `Temp/` overflow writes; the launcher captures your full output. End wit
 handoff or lens output, including any required `Status`.
 '@
 
-# The only presets: $routes maps each routed skill/mode to one, and -CheckModels checks their models.
+# The only presets: $routes and $workerRoutes map each routed skill/mode to one, and -CheckModels checks their models.
 $presets = @{
 	plan = @{ Model = 'gpt-6.3-astra'; Effort = 'xhigh' }
 	regular = @{ Model = 'gpt-6.3-astra'; Effort = 'medium' }
@@ -179,6 +195,10 @@ $routes['next-plan-review'] = 'regular'
 $routes['next-plan-checkpoint-review'] = 'regular'
 $routes['session-audit'] = 'regular'
 
+# Exact case-sensitive (Skill[:Mode]) -> $presets agent routing table for opt-in write-capable workers (excluded from -ListRoutes).
+$workerRoutes = [Collections.Hashtable]::new([StringComparer]::Ordinal)
+$workerRoutes['implementer'] = 'regular'
+
 if ($PSCmdlet.ParameterSetName -ceq 'ListRoutes')
 {
 	[string[]] $keys = @($routes.Keys)
@@ -188,6 +208,28 @@ if ($PSCmdlet.ParameterSetName -ceq 'ListRoutes')
 		Write-Output $key
 	}
 	exit 0
+}
+
+function Resolve-CodexRoute([string] $SkillName, [string] $ModeName)
+{
+	$routeKey = if ([string]::IsNullOrWhiteSpace($ModeName)) { $SkillName } else { "${SkillName}:${ModeName}" }
+	if ((-not $routes.ContainsKey($routeKey)) -and $workerRoutes.ContainsKey($routeKey))
+	{
+		return @{
+			Key = $routeKey
+			IsWorkerRoute = $true
+			Agent = $workerRoutes[$routeKey]
+			Sandbox = 'workspace-write'
+			Role = 'implementer'
+		}
+	}
+	return @{
+		Key = $routeKey
+		IsWorkerRoute = $false
+		Agent = $routes[$routeKey]
+		Sandbox = 'read-only'
+		Role = 'reviewer'
+	}
 }
 
 # Run records outlive the launching shell, so they live outside the repository.
@@ -597,14 +639,17 @@ function Publish-OutputFile([string] $StagingPath, [string] $DestinationPath, [s
 	Move-Item -LiteralPath $PendingPath -Destination $DestinationPath -Force
 }
 
-# Reads developer_instructions from <Worktree>/.codex/agents/reviewer.toml as a TOML basic string token
+# Reads developer_instructions from <Worktree>/.codex/agents/<Role>.toml as a TOML basic string token
 # (including surrounding double quotes) suitable for codex exec -c developer_instructions=<toml-value>.
-function Get-ReviewerDeveloperInstructions([string] $WorktreePath)
+function Get-RoleDeveloperInstructions(
+	[string] $WorktreePath,
+	[ValidateSet('reviewer', 'implementer')][string] $Role = 'reviewer'
+)
 {
-	$rolePath = Join-Path $WorktreePath '.codex\agents\reviewer.toml'
+	$rolePath = Join-Path $WorktreePath ".codex\agents\$Role.toml"
 	if (-not [System.IO.File]::Exists($rolePath))
 	{
-		throw "reviewer role file not found: $rolePath"
+		throw "$Role role file not found: $rolePath"
 	}
 
 	if (-not (Get-Command ConvertFrom-AgentTomlBasicStrings -ErrorAction SilentlyContinue))
@@ -628,16 +673,20 @@ function Get-ReviewerDeveloperInstructions([string] $WorktreePath)
 	return $entry.Raw
 }
 
-# Both attempts are this same call on the same unchanged prompt file; only the staging path differs.
-# Codex's own console chatter is discarded, because anything this function writes to the pipeline
-# would be captured by the caller's assignment alongside the exit code it actually returns; its
-# stderr instead streams to the run's retained stderr file so a failure or stall reason can quote it.
+# For review routes, both attempts are this same call on the same unchanged prompt file; only the
+# staging path differs. Codex's own console chatter is discarded, because anything this function
+# writes to the pipeline would be captured by the caller's assignment alongside the exit code it
+# actually returns; its stderr instead streams to the run's retained stderr file so a failure or
+# stall reason can quote it.
 function Invoke-CodexAttempt([string] $StagingPath)
 {
-	$reviewerDeveloperInstructions = Get-ReviewerDeveloperInstructions $Worktree
+	$roleDeveloperInstructions = Get-RoleDeveloperInstructions $Worktree $route.Role
 	$promptBytes = [System.IO.File]::ReadAllBytes($PromptFile)
 	$utf8 = [System.Text.UTF8Encoding]::new($false)
-	$promptBytes = [byte[]] ($promptBytes + $utf8.GetBytes("`n`n$promptEnding`n"))
+	if (-not $route.IsWorkerRoute)
+	{
+		$promptBytes = [byte[]] ($promptBytes + $utf8.GetBytes("`n`n$promptEnding`n"))
+	}
 
 	$start = [System.Diagnostics.ProcessStartInfo]::new()
 	$start.FileName = $codex.Source
@@ -649,14 +698,15 @@ function Invoke-CodexAttempt([string] $StagingPath)
 	$start.StandardInputEncoding = $utf8
 	$start.StandardOutputEncoding = $utf8
 	$start.StandardErrorEncoding = $utf8
+	$sandbox = $route.Sandbox
 	$arguments = Get-AgentCodexExecArguments `
-		-Sandbox 'read-only' `
+		-Sandbox $sandbox `
 		-Worktree $Worktree `
 		-Model $presets[$Agent].Model `
 		-Effort $presets[$Agent].Effort `
 		-OutFile $StagingPath `
 		-ServiceTier $serviceTier `
-		-ConfigOverrides @("developer_instructions=$reviewerDeveloperInstructions")
+		-ConfigOverrides @("developer_instructions=$roleDeveloperInstructions")
 	foreach ($argument in $arguments)
 	{
 		[void] $start.ArgumentList.Add($argument)
@@ -928,17 +978,39 @@ function Wait-Run([string] $RunId)
 				}
 				else
 				{
+					$doneRoute = Resolve-CodexRoute ([string] $done.skill) ([string] $done.mode)
+					$content = $null
+					try
+					{
+						$content = [System.IO.File]::ReadAllText([string] $done.outFile, [System.Text.UTF8Encoding]::new($false))
+					}
+					catch
+					{
+						Write-Receipt @{ status = 'failed'; runId = $RunId; skill = $done.skill; mode = $done.mode; noRetry = [bool] $done.noRetry; outFile = $done.outFile; exitCode = 0; retried = $retried; reason = "output file unreadable or missing: $($done.outFile)" }
+						return
+					}
+					if ($doneRoute.IsWorkerRoute -and [string]::IsNullOrWhiteSpace($content))
+					{
+						Write-Receipt @{ status = 'failed'; runId = $RunId; skill = $done.skill; mode = $done.mode; noRetry = [bool] $done.noRetry; outFile = $done.outFile; exitCode = 0; retried = $retried; reason = "worker output file is empty: $($done.outFile)" }
+						return
+					}
 					Write-Receipt @{ status = 'completed'; runId = $RunId; skill = $done.skill; mode = $done.mode; noRetry = [bool] $done.noRetry; outFile = $done.outFile; exitCode = 0; retried = $retried; reason = $null }
 					# The result rides this call's own stdout, so a successful run needs no separate read.
 					Write-Output '--- findings ---'
-					# Guarantee a single trailing newline on stdout without doubling one or altering outFile on disk.
-					$content = [string](Get-Content -LiteralPath $done.outFile -Raw -ErrorAction SilentlyContinue)
-					$formatted = Format-CodexStdout $content ([string] $done.skill)
-					if (($formatted.Length -gt 0) -and (-not $formatted.EndsWith("`n")))
+					if ($doneRoute.IsWorkerRoute)
 					{
-						$formatted += if ($formatted.Contains("`r`n")) { "`r`n" } else { "`n" }
+						[Console]::Out.Write($content)
 					}
-					[Console]::Out.Write($formatted)
+					else
+					{
+						# Guarantee a single trailing newline on review stdout without doubling one or altering outFile on disk.
+						$formatted = Format-CodexStdout $content ([string] $done.skill)
+						if (($formatted.Length -gt 0) -and (-not $formatted.EndsWith("`n")))
+						{
+							$formatted += if ($formatted.Contains("`r`n")) { "`r`n" } else { "`n" }
+						}
+						[Console]::Out.Write($formatted)
+					}
 				}
 			}
 			else
@@ -1396,16 +1468,18 @@ if ($PSCmdlet.ParameterSetName -ceq 'CheckModels')
 	exit $exitCode
 }
 
+$route = Resolve-CodexRoute $Skill $Mode
+$effectiveNoRetry = $route.IsWorkerRoute -or [bool] $NoRetry
+
 if ($PSCmdlet.ParameterSetName -ceq 'Launch')
 {
-	$routeKey = if ([string]::IsNullOrWhiteSpace($Mode)) { $Skill } else { "${Skill}:${Mode}" }
-	if ($Skill.Contains(':') -or ($PSBoundParameters.ContainsKey('Mode') -and [string]::IsNullOrWhiteSpace($Mode)) -or (-not $routes.ContainsKey($routeKey)))
+	if ($Skill.Contains(':') -or ($PSBoundParameters.ContainsKey('Mode') -and [string]::IsNullOrWhiteSpace($Mode)) -or ($null -eq $route.Agent))
 	{
-		Write-Error "unrouted skill or mode '$routeKey'; run -ListRoutes on $PSCommandPath" -ErrorAction Continue
+		Write-Error "unrouted skill or mode '$($route.Key)'; run -ListRoutes on $PSCommandPath" -ErrorAction Continue
 		exit 1
 	}
 
-	$Agent = $routes[$routeKey]
+	$Agent = $route.Agent
 }
 
 # Only the modes that start Codex refuse the key; a wait, route listing, or model check runs in any environment.
@@ -1432,7 +1506,7 @@ if ($PSCmdlet.ParameterSetName -ceq 'Launch')
 	$absoluteOutput = [System.IO.Path]::GetFullPath($OutFile)
 	try
 	{
-		$null = Get-ReviewerDeveloperInstructions $absoluteWorktree
+		$null = Get-RoleDeveloperInstructions $absoluteWorktree $route.Role
 	}
 	catch
 	{
@@ -1501,7 +1575,7 @@ if ($PSCmdlet.ParameterSetName -ceq 'Launch')
 			outFile = $absoluteOutput
 			skill = $Skill
 			mode = $modeValue
-			noRetry = [bool] $NoRetry
+			noRetry = $effectiveNoRetry
 		} | ConvertTo-Json -Depth 4 -Compress | Set-Content -LiteralPath (Get-RunRecordPath $runId) -Encoding utf8NoBOM
 	}
 	finally
@@ -1533,58 +1607,96 @@ try
 	$finalStaging = $stagingOutput
 	if ($exitCode -eq 0)
 	{
-		$malformed = -not (Get-CodexVerdictLine ([string](Get-Content -LiteralPath $stagingOutput -Raw -ErrorAction SilentlyContinue)))
-		if ($malformed -and (-not $NoRetry))
+		if ($route.IsWorkerRoute)
 		{
-			# The first attempt's bytes are the only evidence of what went wrong, so they are kept
-			# beside the result before the second attempt takes over the caller's out-file. An
-			# attempt whose file cannot be read or copied is malformed with no evidence to keep,
-			# and losing that evidence must never cost the retry the malformed result has earned.
-			if (Test-Path -LiteralPath $stagingOutput -PathType Leaf)
-			{
-				try
-				{
-					$firstAttemptOutFile = Get-FirstAttemptOutFilePath $OutFile
-					Publish-OutputFile $stagingOutput $firstAttemptOutFile $pendingOutput
-				}
-				catch
-				{
-					$firstAttemptOutFile = $null
-				}
-			}
-
-			$retried = $true
-			# $PromptFile is untouched between the attempts, which is what makes the retry identical.
-			$exitCode = Invoke-CodexAttempt $retryStagingOutput
-			$finalStaging = $retryStagingOutput
-			$malformed = ($exitCode -eq 0) -and (-not (Get-CodexVerdictLine ([string](Get-Content -LiteralPath $retryStagingOutput -Raw -ErrorAction SilentlyContinue))))
-		}
-	}
-
-	if ($exitCode -eq 0)
-	{
-		# A final attempt that wrote no file is already malformed, and has no bytes to publish.
-		if (Test-Path -LiteralPath $finalStaging -PathType Leaf)
-		{
+			$stagingReadable = $false
+			$stagingContent = $null
 			try
 			{
-				Publish-OutputFile $finalStaging $OutFile $pendingOutput
+				$stagingContent = [System.IO.File]::ReadAllText($finalStaging, [System.Text.UTF8Encoding]::new($false))
+				$stagingReadable = $true
 			}
 			catch
 			{
-				# Bytes that cannot reach the out-file leave it carrying no verdict line either way,
-				# so an unpublishable result is the same malformed answer as one never written.
 				$malformed = $true
+				$reason = 'malformed: codex exited 0 without writing an output file'
+			}
+
+			if ($stagingReadable)
+			{
+				if ([string]::IsNullOrWhiteSpace($stagingContent))
+				{
+					$malformed = $true
+					$reason = 'malformed: worker produced empty output'
+				}
+
+				try
+				{
+					Publish-OutputFile $finalStaging $OutFile $pendingOutput
+				}
+				catch
+				{
+					$malformed = $true
+					$reason = 'malformed: failed to publish worker output file'
+				}
 			}
 		}
-
-		if ($malformed)
+		else
 		{
-			# The evidence path is named only when a first-attempt file was actually retained.
-			$reason = if ($null -ne $firstAttemptOutFile) { "malformed: no final verdict line after one identical retry; the first attempt's result is at $firstAttemptOutFile" } else { 'malformed: the result carries no final verdict line' }
+			$malformed = -not (Get-CodexVerdictLine ([string](Get-Content -LiteralPath $stagingOutput -Raw -ErrorAction SilentlyContinue)))
+			if ($malformed -and (-not $effectiveNoRetry))
+			{
+				# The first attempt's bytes are the only evidence of what went wrong, so they are kept
+				# beside the result before the second attempt takes over the caller's out-file. An
+				# attempt whose file cannot be read or copied is malformed with no evidence to keep,
+				# and losing that evidence must never cost the retry the malformed result has earned.
+				if (Test-Path -LiteralPath $stagingOutput -PathType Leaf)
+				{
+					try
+					{
+						$firstAttemptOutFile = Get-FirstAttemptOutFilePath $OutFile
+						Publish-OutputFile $stagingOutput $firstAttemptOutFile $pendingOutput
+					}
+					catch
+					{
+						$firstAttemptOutFile = $null
+					}
+				}
+
+				$retried = $true
+				# $PromptFile is untouched between the attempts, which is what makes the retry identical.
+				$exitCode = Invoke-CodexAttempt $retryStagingOutput
+				$finalStaging = $retryStagingOutput
+				$malformed = ($exitCode -eq 0) -and (-not (Get-CodexVerdictLine ([string](Get-Content -LiteralPath $retryStagingOutput -Raw -ErrorAction SilentlyContinue))))
+			}
+
+			if ($exitCode -eq 0)
+			{
+				# A final attempt that wrote no file is already malformed, and has no bytes to publish.
+				if (Test-Path -LiteralPath $finalStaging -PathType Leaf)
+				{
+					try
+					{
+						Publish-OutputFile $finalStaging $OutFile $pendingOutput
+					}
+					catch
+					{
+						# Bytes that cannot reach the out-file leave it carrying no verdict line either way,
+						# so an unpublishable result is the same malformed answer as one never written.
+						$malformed = $true
+					}
+				}
+
+				if ($malformed)
+				{
+					# The evidence path is named only when a first-attempt file was actually retained.
+					$reason = if ($null -ne $firstAttemptOutFile) { "malformed: no final verdict line after one identical retry; the first attempt's result is at $firstAttemptOutFile" } else { 'malformed: the result carries no final verdict line' }
+				}
+			}
 		}
 	}
-	else
+
+	if ($exitCode -ne 0)
 	{
 		# The CLI's own error text is the only diagnosis a caller gets, but the receipt is read into
 		# a parent session's context, so only the last ERROR: line (or last non-empty line) survives,
@@ -1612,7 +1724,7 @@ finally
 		schemaVersion = $runSchemaVersion
 		skill = $Skill
 		mode = $modeValue
-		noRetry = [bool] $NoRetry
+		noRetry = $effectiveNoRetry
 		exitCode = $exitCode
 		reason = $reason
 		outFile = $OutFile

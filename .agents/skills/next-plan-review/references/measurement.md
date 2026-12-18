@@ -99,9 +99,9 @@ repeated operation.
 For every headless Codex launch through the bridge launcher in the routing
 inventory, evaluate actual model and effort against what the commit-time
 launcher applies for the launched route (`-Skill`/optional `-Mode` via
-`$routes`/`$presets`, or the commit-time selector on earlier commits), not
-`.codex/agents/` role definitions. When that route's model and effort cannot be
-established, do not infer compliance.
+`$routes`/`$workerRoutes`/`$presets`, or the commit-time selector on earlier
+commits), not `.codex/agents/` role definitions. When that route's model and
+effort cannot be established, do not infer compliance.
 
 Use only this allowed evidence chain from claim to conclusion: a headless
 launch is compliant only with its parent launcher invocation/result, the

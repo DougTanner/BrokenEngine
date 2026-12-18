@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan/SKILL.md",
+  "symptom": "Main reads codex-bridge.md whole instead of only ## Inputs and ## Steps",
+  "date": "2026-12-18",
+  "sessionBranch": "agy/57365f98-fa16-4433-bd35-761d6856935a",
+  "evidence": "Main read .agents/references/codex-bridge.md whole (8542 chars, read 38) instead of only ## Inputs and ## Steps per change-workflow.md:56-57; file is outside Get-TranscriptProjection.ps1:134 MainOwnedReferenceDocs."
+}
