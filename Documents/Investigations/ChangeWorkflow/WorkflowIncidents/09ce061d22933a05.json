@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "inline-researcher-edit-details-forwarded-through-main",
+  "date": "2026-12-18",
+  "sessionBranch": "agy/bc75f221-c235-4205-8972-52fdd7da44cf",
+  "evidence": "selector: researcher merge checklist and citation-rewrite table forwarded in implementer brief; chars: 7320; bounding: save detailed edits under Temp/ with ## Merge checklist and ## Citation rewrites and pass selectors to implementer"
+}

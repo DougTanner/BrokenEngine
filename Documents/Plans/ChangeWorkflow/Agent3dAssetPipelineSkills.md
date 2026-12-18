@@ -68,23 +68,29 @@ private game names, faction lore, or game-specific style rules):
    - Scoped explicitly to **organic creatures** (explicitly noting that rigid
      vehicles and mechanical units use separate moving sub-assemblies with
      clean local pivots rather than skeletal rigging).
-   - Guides an agent to author a single-skin armature, weight painting, and
-     deformation verification in Blender obeying Broken Engine's skinning
-     contract: exactly one node-referenced skin per scene, at most 4 normalized
-     nonzero bone weights per vertex, near-rigid joint transforms (no arbitrary
-     non-uniform joint scale), clean bone naming within
-     `AnimationClip::kiMaxNameLength`, and clean rest-pose skinning checked
-     through DataPacker and multi-angle ModelViewer captures.
+   - Guides an agent to author a single-skin armature natively in Blender 5.2
+     (`ARMATURE_AUTO` weighting with nearest-bone fallback for detached shells,
+     `limit_total(4)` and weight normalization), strip stray helper meshes, and
+     verify deformation obeying Broken Engine's skinning contract: exactly one
+     node-referenced skin per scene with all skin joints inside the default
+     scene, at most 4 normalized nonzero bone weights per vertex, valid
+     `JOINTS_0` bounds (`< len(skin.joints)`), near-rigid joint transforms (no
+     arbitrary non-uniform joint scale), clean bone naming (noting
+     `AnimationClip::kiMaxNameLength` in `Common/DataFile.h` bounds clip names
+     only, not bone names), and clean rest-pose skinning checked through
+     DataPacker and multi-angle ModelViewer captures.
 4. **Organic creature per-animation authoring skill** (e.g.,
    `.agents/skills/asset-creature-animation/`):
    - Scoped explicitly to **organic creatures**, authoring one named animation
      clip per invocation/pass (e.g., idle, locomotion, attack) so each clip
      gets focused iteration.
-   - Guides an agent to author TRS keyframes (`STEP`, `LINEAR`, or
-     `CUBICSPLINE`) within `AnimationHeader::kiMaxAnimations` and
-     `AnimationClip::kiMaxNameLength` (`Common/DataFile.h`), pack via
-     DataPacker, capture multi-frame poses through
-     `Invoke-ModelViewerCapture.ps1`'s animation-frame support, inspect
+   - Guides an agent to author distinct non-static Action datablocks with
+     nonzero scale and TRS keyframes (`STEP`, `LINEAR`, or `CUBICSPLINE`) within
+     `AnimationHeader::kiMaxAnimations` and `AnimationClip::kiMaxNameLength`
+     (`Common/DataFile.h`) — noting `ExportBlenderScene.py` exports in
+     `ACTIONS` mode (`export_frame_range=True`) and drops static actions via
+     `drop_static_actions()` — pack via DataPacker, capture multi-frame poses
+     through `Invoke-ModelViewerCapture.ps1`'s animation-frame support, inspect
      silhouette readability and skinning deformation across frames, and iterate
      until clips loop or transition cleanly without mesh collapse or tears.
 
