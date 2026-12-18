@@ -11,21 +11,13 @@ Each delivered route owns `BakedIsland.json`, a versioned completion declaration
 binding the current island configuration, effective patched terrain, stage
 versions, and complete accepted leaf set to seven identities per leaf: a hash of
 the eight parsed `BakedDimensions.json` values and exact-byte hashes of the six
-binary files. Publication validation, chunk caching and author texture-input
-proofs share the parsed dimensions identity, so JSON formatting and key order do
-not affect it. The three source geometry inputs (`BakedDimensions.json`,
-`Elevation.r32`, `MeshProcessed.bin`) sit beside the four BC textures and are
-canonical for discovery and chunk export. A validated publication needs neither
-Gaea nor raw cache files. Invalid publications fail ordinary runs rather than
-silently regenerating.
-
-Without a declaration, an ordinary run may adopt the known-good original author
-cache only when bake provenance, normalized patched terrain, complete split
-outputs and existing texture-input freshness markers all agree. The legacy
-texture marker has no historical BC output hashes: initial adoption trusts those
-known-good bytes and records these identities for later mismatch detection.
-Geometry copies use staged sibling renames; the declaration is published last.
-Normal adoption never rewrites BC files or invokes Git.
+binary files. Publication validation and chunk caching share the parsed
+dimensions identity, so JSON formatting and key order do not affect it. The
+three source geometry inputs (`BakedDimensions.json`, `Elevation.r32`,
+`MeshProcessed.bin`) sit beside the four BC textures and are canonical for
+discovery and chunk export. A validated publication needs neither Gaea nor raw
+cache files. Missing or invalid `BakedIsland.json` fails ordinary runs rather
+than silently regenerating.
 
 Raw Gaea and split outputs remain under
 `%LOCALAPPDATA%/BrokenEngine/DataPackerCache/<project>/Gaea/Islands/`.
@@ -36,9 +28,10 @@ completion. `ReadArchetypeSeaLevel` (`GaeaArchetype.cpp`) falls back to
 — including empty open-ocean split cells in `ProcessBakedRegion`, leaving
 `BakeRoute`'s zero-written-leaves check to catch misconfigured routes — retain
 no completion marker. Explicit authoring invalidates a route publication before
-changing delivered inputs, prunes stale numeric leaves, and publishes a new
-declaration only after all island jobs succeed. Source routes for removed island
-configurations are pruned by the prepass.
+changing delivered inputs, prunes stale numeric leaves, copies geometry through
+staged sibling renames, and publishes `BakedIsland.json` last, only after all
+island jobs succeed. Source routes for removed island configurations are pruned
+by the prepass.
 
 Splitting also densifies the mesh: after the raw Gaea Mesher output is loaded,
 `SubdivideBeachBand` recursively splits triangles whose height range overlaps
@@ -62,9 +55,8 @@ Both forbid guards still stop a dirty Gaea export. Published BC intermediates
 pass through packing under the expensive-export guard because they require no
 encoding.
 
-Published packing, cache adoption and authorized split-only work succeed with
-Gaea uninstalled. An authorized dirty raw bake resolves Gaea before its
-dirty-stage work begins.
+Published packing and authorized split-only work succeed with Gaea uninstalled.
+An authorized dirty raw bake resolves Gaea before its dirty-stage work begins.
 
 `ResolveGaeaExecutable` and `PatchArchetype` (`GaeaArchetype.h`) own Gaea 3
 executable resolution and staged `PatchedArchetype.terrain` patching;
@@ -79,11 +71,12 @@ both `GetArchetypeIdentity` overloads hash identically across paths.
 
 Each complete leaf produces a `kIsland` chunk plus independently routed BC
 texture intermediates for color, normals, ambient occlusion, and the RGBA
-material mask. The mask channels are rock, sand, snow, and flow. Flow is packed
-and fingerprinted like the others;
-`Documents/Features/Graphics/IslandFlowMaskUsage.md` owns why it is kept.
-Texture filenames and formats are producer/consumer contracts; update the
-runtime shader and upload expectations with any change.
+material mask. The mask channels are rock, sand, snow, and flow. Raw `Flow.png`
+is pinned alongside the other raw mask inputs during unpublished encoding, and
+Flow is packed into the delivered `Masks` BC7 output whose hash
+`BakedIsland.json` records; `Documents/Features/Graphics/IslandFlowMaskUsage.md`
+owns why it is kept. Texture filenames and formats are producer/consumer
+contracts; update the runtime shader and upload expectations with any change.
 
 Masking occurs before mip generation. Underwater texels use format-specific flat
 values so constant regions survive through mipmaps and compression, while
@@ -146,8 +139,7 @@ elevation render-target clear (`NegateAndTaperShoreDistanceEdges` in
 below 0 stay, so the sea floor, the underwater threshold, the masks, and the
 tracked BC textures do not change with the scale.
 
-Large shared route inputs use persistent fingerprints rather than repeated
-content reads. JPEG diagnostics belong only in the parallel
+JPEG diagnostics belong only in the parallel
 `%LOCALAPPDATA%/BrokenEngine/DataPackerCache/.../Gaea/Diagnostics/` tree, never
 the source checkout.
 
@@ -168,11 +160,10 @@ with no bump, while a chunk-only payload layout or behavior change bumps the
 may also require the shared data-format version. Bumping
 `ExportIsland::kiTextureVersion` causes ordinary runs to fail closed with
 `Invalid published island route`; under `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1`,
-bumping to a previously unused value invalidates `BakedIsland.json`, re-encodes
-tracked BC textures, re-packs chunks, and republishes `BakedIsland.json`,
-whereas reusing a version whose shared cache already holds matching texture
-proofs and keyed chunks adopts existing BC files and reuses those clean chunks.
-Landing a `BeachPass` geometry edit still bumps `Frame::kiVersion`
+changing `ExportIsland::kiTextureVersion` invalidates `BakedIsland.json`,
+dirties unpublished leaves, re-encodes tracked BC textures, re-packs chunks,
+and republishes `BakedIsland.json`. Landing a `BeachPass` geometry edit still
+bumps `Frame::kiVersion`
 (`../../../../Projects/BrokenEngineSandbox/Source/Frame/AGENTS.md`
 `## Invariants`), while a local try does not. The project's
 `kiIslandScalePermille` joins the Island job and Islands manifest versions
@@ -184,9 +175,12 @@ placement picks from, which no version here reaches.
 The BC outputs are tracked in the checkout, which shapes the texture stage: its
 version stays a plain `int64_t` outside `ExportJob::Version(...)`, so a
 chunk-header layout change cannot rewrite hundreds of megabytes of tracked
-textures for byte-identical output. Its marker fingerprints only the encode's
-own inputs; the processed mesh is deliberately excluded so a mesh-only rebake
-re-packs the chunk without touching the textures.
+textures for byte-identical output. `BakedIsland.json` is the sole owner of
+island texture freshness: published leaves skip BC encoding, while unpublished
+leaves always dirty `ExportIsland::CheckDirty`, pin their raw cache texture
+inputs (`ExportIslandData` via `ExportIsland::Export`) under `ScopedInputPins`,
+and re-encode the delivered BC textures (`kpcDeliveredFiles` in
+`PublishedIslandBake.cpp`) unconditionally.
 
 ## See Also
 

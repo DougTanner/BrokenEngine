@@ -13,7 +13,13 @@ constexpr const char* kpcDeliveredFiles[] =
 	kpcIslandAmbientOcclusion, kpcIslandColor, kpcIslandMasks, kpcIslandNormals,
 };
 
-static std::map<std::filesystem::path, nlohmann::json> sPendingPublications;
+struct PendingPublication
+{
+	nlohmann::json identity;
+	std::unordered_set<int64_t> acceptedLeaves;
+};
+
+static std::map<std::filesystem::path, PendingPublication> sPendingPublications;
 static std::unordered_set<std::filesystem::path> sPublishedLeaves;
 
 static nlohmann::json PublicationIdentity(const IslandBakeContext& rContext, const RouteSubdivision& rRoute, int64_t iBakeVersion, int64_t iSplitVersion)
@@ -84,55 +90,56 @@ bool UsePublishedIslandBake(const IslandBakeContext& rContext, const RouteSubdiv
 	std::filesystem::path route = rContext.rIslandFolder / rRoute.pcLabel;
 	nlohmann::json identity = PublicationIdentity(rContext, rRoute, iBakeVersion, iSplitVersion);
 	std::filesystem::path publicationFile = route / kpcPublicationFile;
-	if (std::filesystem::exists(publicationFile))
+	try
 	{
-		try
+		if (!std::filesystem::is_regular_file(publicationFile))
 		{
-			std::ifstream stream(publicationFile);
-			nlohmann::json publication = nlohmann::json::parse(stream);
-			nlohmann::json leaves = publication.at("leaves");
-			publication.erase("leaves");
-			if (publication != identity || !leaves.is_array() || leaves.empty())
-			{
-				throw std::runtime_error("source identity, stage version, or accepted leaf set differs");
-			}
-			std::unordered_set<int64_t> indices;
-			for (const nlohmann::json& rLeaf : leaves)
-			{
-				if (!rLeaf.at("index").is_number_integer())
-				{
-					throw std::runtime_error("leaf index is not an integer");
-				}
-				int64_t iIndex = rLeaf.at("index").get<int64_t>();
-				if (iIndex < 0 || iIndex >= rRoute.iColumns * rRoute.iRows || !indices.insert(iIndex).second)
-				{
-					throw std::runtime_error("duplicate or out-of-range leaf index");
-				}
-				if (rLeaf.at("files") != DeliveredHashes(route / std::to_string(iIndex)))
-				{
-					throw std::runtime_error("delivered file hash mismatch for leaf " + std::to_string(iIndex));
-				}
-			}
-			if (NumericLeaves(route, rRoute.iColumns * rRoute.iRows) != indices)
-			{
-				throw std::runtime_error("unexpected numeric source leaves");
-			}
-			for (int64_t iIndex : indices)
-			{
-				sPublishedLeaves.insert(route / std::to_string(iIndex));
-			}
-			return true;
+			throw std::runtime_error(std::format("missing {}", kpcPublicationFile));
 		}
-		catch (const std::exception& rException)
+		std::ifstream stream(publicationFile);
+		nlohmann::json publication = nlohmann::json::parse(stream);
+		nlohmann::json leaves = publication.at("leaves");
+		publication.erase("leaves");
+		if (publication != identity || !leaves.is_array() || leaves.empty())
 		{
-			if (!(gpFileManager->mExportFlags & FileManager::ExportFlags::kAllowGaeaExport))
-			{
-				throw std::runtime_error(std::format("Invalid published island route \"{}\": {}. Restore its delivered assets or explicitly authorize authoring with BT_DATAPACKER_ALLOW_GAEA_EXPORT=1.", route, common::Utf8ToWide(rException.what())));
-			}
-			std::filesystem::remove(publicationFile);
+			throw std::runtime_error("source identity, stage version, or accepted leaf set differs");
 		}
+		std::unordered_set<int64_t> indices;
+		for (const nlohmann::json& rLeaf : leaves)
+		{
+			if (!rLeaf.at("index").is_number_integer())
+			{
+				throw std::runtime_error("leaf index is not an integer");
+			}
+			int64_t iIndex = rLeaf.at("index").get<int64_t>();
+			if (iIndex < 0 || iIndex >= rRoute.iColumns * rRoute.iRows || !indices.insert(iIndex).second)
+			{
+				throw std::runtime_error("duplicate or out-of-range leaf index");
+			}
+			if (rLeaf.at("files") != DeliveredHashes(route / std::to_string(iIndex)))
+			{
+				throw std::runtime_error("delivered file hash mismatch for leaf " + std::to_string(iIndex));
+			}
+		}
+		if (NumericLeaves(route, rRoute.iColumns * rRoute.iRows) != indices)
+		{
+			throw std::runtime_error("unexpected numeric source leaves");
+		}
+		for (int64_t iIndex : indices)
+		{
+			sPublishedLeaves.insert(route / std::to_string(iIndex));
+		}
+		return true;
 	}
-	sPendingPublications.insert_or_assign(route, std::move(identity));
+	catch (const std::exception& rException)
+	{
+		if (!(gpFileManager->mExportFlags & FileManager::ExportFlags::kAllowGaeaExport))
+		{
+			throw std::runtime_error(std::format("Invalid published island route \"{}\": {}. Restore its delivered assets or explicitly authorize authoring with BT_DATAPACKER_ALLOW_GAEA_EXPORT=1.", route, common::Utf8ToWide(rException.what())));
+		}
+		std::filesystem::remove(publicationFile);
+	}
+	sPendingPublications.insert_or_assign(route, PendingPublication {.identity = std::move(identity)});
 	return false;
 }
 
@@ -156,6 +163,7 @@ void CopyIslandBakeGeometry(const std::filesystem::path& rRouteDirectory, int64_
 			VERIFY_SUCCESS(MoveFileExW(temporary.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING));
 		}
 	}
+	sPendingPublications.at(rRouteDirectory).acceptedLeaves = std::move(indices);
 }
 
 void ResetPublishedIslandBakes()
@@ -164,24 +172,22 @@ void ResetPublishedIslandBakes()
 	sPublishedLeaves.clear();
 }
 
-static void WritePublication(const std::filesystem::path& rRoute, nlohmann::json identity)
+static void WritePublication(const std::filesystem::path& rRoute, const PendingPublication& rPending)
 {
+	ASSERT(!rPending.acceptedLeaves.empty());
+	nlohmann::json identity = rPending.identity;
 	int64_t iLeafCount = identity.at("columns").get<int64_t>() * identity.at("rows").get<int64_t>();
 	identity["leaves"] = nlohmann::json::array();
 	std::unordered_set<int64_t> indices = NumericLeaves(rRoute, iLeafCount);
+	if (indices != rPending.acceptedLeaves)
+	{
+		throw std::runtime_error(std::format("Accepted island leaf set changed before publication: {}", rRoute));
+	}
 	std::vector<int64_t> sortedIndices(indices.begin(), indices.end());
 	std::ranges::sort(sortedIndices);
-	if (indices.empty())
-	{
-		throw std::runtime_error(std::format("No accepted island leaves: {}", rRoute));
-	}
 	for (int64_t iIndex : sortedIndices)
 	{
 		std::filesystem::path leaf = rRoute / std::to_string(iIndex);
-		if (!ExportIsland::HasAuthorTextureProof(leaf))
-		{
-			throw std::runtime_error(std::format("Missing current author texture proof: {}", leaf));
-		}
 		identity["leaves"].push_back({{"index", iIndex}, {"files", DeliveredHashes(leaf)}});
 	}
 	std::filesystem::path publicationFile = rRoute / kpcPublicationFile;
@@ -189,27 +195,15 @@ static void WritePublication(const std::filesystem::path& rRoute, nlohmann::json
 	temporary += ".tmp";
 	WriteEntireFile(temporary, identity.dump(2));
 	VERIFY_SUCCESS(MoveFileExW(temporary.c_str(), publicationFile.c_str(), MOVEFILE_REPLACE_EXISTING));
-	for (int64_t iIndex : sortedIndices)
-	{
-		sPublishedLeaves.insert(rRoute / std::to_string(iIndex));
-	}
-}
-
-void PublishIslandBake(const IslandBakeContext& rContext, const RouteSubdivision& rRoute, int64_t iBakeVersion, int64_t iSplitVersion)
-{
-	std::filesystem::path route = rContext.rIslandFolder / rRoute.pcLabel;
-	WritePublication(route, PublicationIdentity(rContext, rRoute, iBakeVersion, iSplitVersion));
-	sPendingPublications.erase(route);
 }
 
 void FinalizePublishedIslandBakes()
 {
-	for (const auto& [rRoute, rIdentity] : sPendingPublications)
+	for (const auto& [rRoute, rPending] : sPendingPublications)
 	{
-		WritePublication(rRoute, rIdentity);
+		WritePublication(rRoute, rPending);
 	}
-	sPendingPublications.clear();
-	sPublishedLeaves.clear();
+	ResetPublishedIslandBakes();
 }
 
 bool IsPublishedIslandLeaf(const std::filesystem::path& rLeaf)

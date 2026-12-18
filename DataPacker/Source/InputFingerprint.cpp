@@ -92,10 +92,6 @@ static std::string HashHandleContents(HANDLE handleFile, const std::filesystem::
 	return FinishFingerprint(hasher);
 }
 
-constexpr const char* kpcPersistentFingerprintMagic = "DataPackerInputFingerprint";
-constexpr int64_t kiPersistentFingerprintVersion = 2;
-constexpr int64_t kiMaximumPersistentFingerprintBytes = 4 * 1'024;
-
 constexpr const char* kpcFingerprintCacheMagic = "DataPackerFingerprintCache";
 constexpr int64_t kiFingerprintCacheVersion = 1;
 constexpr int64_t kiMaximumFingerprintCacheBytes = 64 * 1'024 * 1'024;
@@ -263,12 +259,6 @@ std::string InputFingerprintCache::GetUnpinned(const std::filesystem::path& rPat
 	return GetUnlocked(rPath, eMode, GetFlags::kUpdateCache);
 }
 
-std::string InputFingerprintCache::GetPersistent(const std::filesystem::path& rPath)
-{
-	std::scoped_lock lock(mMutex);
-	return GetPersistentFile(rPath);
-}
-
 void InputFingerprintCache::Pin(const std::filesystem::path& rPath)
 {
 	if (spActiveInputPins == nullptr)
@@ -347,88 +337,6 @@ std::string InputFingerprintCache::GetFile(const std::filesystem::path& rPath, I
 		mbDirty = true;
 	}
 	if ((flags & GetFlags::kPin) && spActiveInputPins != nullptr)
-	{
-		spActiveInputPins->Retain(identity, std::move(opened.pHandle));
-	}
-	return fingerprint;
-}
-
-std::string InputFingerprintCache::GetPersistentFile(const std::filesystem::path& rPath)
-{
-	std::filesystem::path metadataPath = rPath;
-	metadataPath += ".fingerprint.meta";
-	std::string key = PathKey(rPath, InputFingerprintMode::kRaw);
-	OpenedFile opened = OpenAndSnapshot(rPath);
-	FileIdentity identity {.uiVolumeSerialNumber = opened.snapshot.uiVolumeSerialNumber, .uiFileId = opened.snapshot.uiFileId};
-	auto it = mCachedFingerprints.find(key);
-	if (it != mCachedFingerprints.end() && it->second.snapshot == opened.snapshot)
-	{
-		if (spActiveInputPins != nullptr)
-		{
-			spActiveInputPins->Retain(identity, std::move(opened.pHandle));
-		}
-		return it->second.fingerprint;
-	}
-
-	try
-	{
-		std::error_code metadataSizeError;
-		uintmax_t uiMetadataSize = std::filesystem::file_size(metadataPath, metadataSizeError);
-		if (metadataSizeError)
-		{
-			throw std::runtime_error("Invalid fingerprint metadata size");
-		}
-		if (uiMetadataSize > kiMaximumPersistentFingerprintBytes)
-		{
-			throw std::runtime_error("Invalid fingerprint metadata size");
-		}
-		std::ifstream metadataStream(metadataPath);
-		nlohmann::json metadata;
-		metadataStream >> metadata;
-		FileSnapshot recordedSnapshot
-		{
-			.uiSize = metadata.at("size").get<uintmax_t>(),
-			.iLastWriteTime = metadata.at("lastWriteTime").get<int64_t>(),
-			.iCreationTime = metadata.at("creationTime").get<int64_t>(),
-			.iChangeTime = metadata.at("changeTime").get<int64_t>(),
-			.uiFileId = metadata.at("fileId").get<uint64_t>(),
-			.uiVolumeSerialNumber = metadata.at("volumeSerialNumber").get<uint32_t>(),
-		};
-		std::string fingerprint = metadata.at("fingerprint").get<std::string>();
-		if (metadata.at("magic") == kpcPersistentFingerprintMagic && metadata.at("version") == kiPersistentFingerprintVersion
-		 && IsSha256(fingerprint) && recordedSnapshot == opened.snapshot)
-		{
-			mCachedFingerprints.insert_or_assign(key, CachedFingerprint {.snapshot = opened.snapshot, .fingerprint = fingerprint});
-			mbDirty = true;
-			if (spActiveInputPins != nullptr)
-			{
-				spActiveInputPins->Retain(identity, std::move(opened.pHandle));
-			}
-			return fingerprint;
-		}
-	}
-	catch (const std::exception&)
-	{
-		// Missing and malformed metadata both fall through to content hashing.
-	}
-
-	std::string fingerprint = HashHandleContents(opened.pHandle.get(), rPath, InputFingerprintMode::kRaw, opened.snapshot.uiSize);
-	nlohmann::json metadata
-	{
-		{"magic", kpcPersistentFingerprintMagic},
-		{"version", kiPersistentFingerprintVersion},
-		{"size", opened.snapshot.uiSize},
-		{"lastWriteTime", opened.snapshot.iLastWriteTime},
-		{"creationTime", opened.snapshot.iCreationTime},
-		{"changeTime", opened.snapshot.iChangeTime},
-		{"fileId", opened.snapshot.uiFileId},
-		{"volumeSerialNumber", opened.snapshot.uiVolumeSerialNumber},
-		{"fingerprint", fingerprint},
-	};
-	WriteEntireFile(metadataPath, metadata.dump());
-	mCachedFingerprints.insert_or_assign(std::move(key), CachedFingerprint {.snapshot = opened.snapshot, .fingerprint = fingerprint});
-	mbDirty = true;
-	if (spActiveInputPins != nullptr)
 	{
 		spActiveInputPins->Retain(identity, std::move(opened.pHandle));
 	}

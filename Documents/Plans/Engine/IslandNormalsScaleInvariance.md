@@ -27,10 +27,13 @@ that partly scaled heightmap divided by the scaled texel pitch
 `BeachPassMasks::geometryWeight` (`ApplyBeachPass` in
 `DataPacker/Source/ExportJobs/Island/BeachPass.cpp`) is nonzero on both sides
 of sea level, so the blended normals reach texels that are encoded (above
-`common::kfUnderwaterMaskThresholdMeters`). `GetTextureFingerprint` omits the
-scale, so a scale change also leaves the tracked Normals encoded at whichever
-scale last encoded them. BrokenEngineSandbox currently sets
-`kiIslandScalePermille` to a value other than 1000 in
+`common::kfUnderwaterMaskThresholdMeters`). `PublicationIdentity`
+(`BakedIsland.json`,
+`DataPacker/Source/ExportJobs/Island/PublishedIslandBake.cpp`) omits
+`kiIslandScalePermille`, so a scale change does not invalidate
+`BakedIsland.json` and leaves the tracked Normals encoded at whichever scale
+last encoded them. BrokenEngineSandbox currently sets `kiIslandScalePermille`
+to a value other than 1000 in
 `Projects/BrokenEngineSandbox/Data/TuningConstants.json`, so the tracked
 Normals already carry the scale.
 
@@ -56,8 +59,9 @@ Re-encode and republish:
    `ExportIsland::kiTextureVersion` to a value no earlier build used (the
    version-collision note in `DataPacker/Source/ExportJobs/AGENTS.md`
    `## Shared Pipeline`). The chunk payload is unchanged, so the `ExportIsland`
-   constructor's `Version(...)` stays. This relies on a `kiTextureVersion`
-   bump alone forcing the encode, which the dependency Plan provides.
+   constructor's `Version(...)` stays. Bumping `ExportIsland::kiTextureVersion`
+   alone invalidates `BakedIsland.json` and forces unpublished leaves to dirty
+   `ExportIsland::CheckDirty` and re-encode unconditionally.
 3. Republish every route with a `/compile` Local generation build of the
    BrokenEngineSandbox client passing `-AllowGaeaExport`; acceptance criterion
    3 is the island re-bake authorization `/compile` requires for that flag.
@@ -93,8 +97,11 @@ chunk payload are unchanged.
 - Adding the island scale to any fingerprint or version.
 - The `## Island Outputs` scale sentence, which already states the target
   behavior.
-- Texture marker seeding in `ExportIsland::CheckDirty`
-  (`Documents/Plans/Engine/IslandTextureMarkerSeeding.md`).
+- Texture freshness logic in `ExportIsland::CheckDirty`
+  (`DataPacker/Source/ExportJobs/ExportIsland.cpp`) and `PublishedIslandBake`
+  (`DataPacker/Source/ExportJobs/Island/PublishedIslandBake.cpp`); the texture
+  marker machinery is gone and unpublished leaves re-encode unconditionally on
+  a `kiTextureVersion` bump.
 
 ## Acceptance criteria
 

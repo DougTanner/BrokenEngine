@@ -561,36 +561,16 @@ void BakeRoute(const IslandBakeContext& rContext, const RouteSubdivision& rRoute
 		return;
 	}
 
-	// Authoring prunes leaves before checking stage dirtiness; ordinary publication rejects unexpected leaves.
-	if (gpFileManager->mExportFlags & FileManager::ExportFlags::kAllowGaeaExport)
-	{
-		RemoveOrphanedLeafFolders(routeDirectory, iLeafCount);
-		RemoveOrphanedLeafFolders(intermediatesDirectory, iLeafCount);
-		RemoveOrphanedLeafFolders(GetIslandDiagnosticsPath(routeDirectory), iLeafCount);
-	}
+	ASSERT(gpFileManager->mExportFlags & FileManager::ExportFlags::kAllowGaeaExport);
+	RemoveOrphanedLeafFolders(routeDirectory, iLeafCount);
+	RemoveOrphanedLeafFolders(intermediatesDirectory, iLeafCount);
+	RemoveOrphanedLeafFolders(GetIslandDiagnosticsPath(routeDirectory), iLeafCount);
 
 	bool bGaeaDirty = IsGaeaRawDirty(intermediatesDirectory, rContext, rRoute, bakeFingerprint);
 	bool bLeavesDirty = AreLeavesDirty(routeDirectory, intermediatesDirectory, iLeafCount, splitFingerprint);
-	bool bTextureProof = true;
-	for (int64_t i = 0; i < iLeafCount; ++i)
-	{
-		std::filesystem::path leaf = routeDirectory / std::to_string(i);
-		if (std::filesystem::exists(leaf))
-		{
-			bTextureProof &= ExportIsland::HasAuthorTextureProof(leaf);
-		}
-	}
-	if (!(gpFileManager->mExportFlags & FileManager::ExportFlags::kAllowGaeaExport) && (bGaeaDirty || bLeavesDirty || !bTextureProof))
-	{
-		throw std::runtime_error(std::format("Cannot publish island route \"{}\": author bake provenance {}, split completion {}, texture proof {}. Restore the complete original cache or explicitly authorize authoring with BT_DATAPACKER_ALLOW_GAEA_EXPORT=1.", routeDirectory, !bGaeaDirty, !bLeavesDirty, bTextureProof));
-	}
 	if (!bGaeaDirty && !bLeavesDirty)
 	{
 		CopyIslandBakeGeometry(routeDirectory, iLeafCount);
-		if (bTextureProof)
-		{
-			PublishIslandBake(rContext, rRoute, kiBakeVersion, kiSplitVersion);
-		}
 		return;
 	}
 

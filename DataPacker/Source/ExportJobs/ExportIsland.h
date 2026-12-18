@@ -34,30 +34,19 @@ public:
 	~ExportIsland() override = default;
 
 	// Governs both the four BC encodes (AmbientOcclusion / Color / Normals / Masks) and BeachPass,
-	// joining publication identity, GetTextureFingerprint(), and GetInputFingerprint(). Deliberately a
-	// plain int64_t rather than Version(...): folding in sizeof(common::ChunkHeader) would retie the
-	// encode to every unrelated chunk-header layout change, re-encoding and rewriting every
-	// Git-tracked island texture for a change that cannot alter a single texel. Changing
+	// joining publication identity and GetInputFingerprint(). Deliberately a plain int64_t rather
+	// than Version(...): folding in sizeof(common::ChunkHeader) would retie the encode to every
+	// unrelated chunk-header layout change, re-encoding and rewriting every Git-tracked island
+	// texture for a change that cannot alter a single texel. Changing
 	// common::kfUnderwaterMaskThresholdMeters still requires manually bumping this version when
 	// re-encoding tracked BC textures.
 	static constexpr int64_t kiTextureVersion = 8;
 
 	bool CheckDirty(const std::filesystem::path& rPackFile) override;
-	static bool HasAuthorTextureProof(const std::filesystem::path& rLeaf);
 
 protected:
 
 	std::string GetInputFingerprint() const override;
 	void Export() override;
-	void UpdateCacheMetadata() override;
 	void CleanupOnFailure() override;
-
-private:
-
-	std::filesystem::path GetTextureMarkerPath() const;
-	std::string GetTextureFingerprint() const;
-	bool AreTextureOutputsPresent() const;
-	bool AreTexturesFresh() const;
-
-	std::string mExportedTextureFingerprint;
 };

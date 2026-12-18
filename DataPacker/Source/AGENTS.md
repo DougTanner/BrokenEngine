@@ -86,11 +86,11 @@ output changes.
 Set `BT_DATAPACKER_FORBID_EXPENSIVE_EXPORT=1` for verification runs that must
 stop before expensive export work; `ExportJobs/AGENTS.md` owns where the guard
 stops each job. `BT_DATAPACKER_FORBID_GAEA_EXPORT=1` independently blocks only
-immediately before a Gaea process launch. Gaea authoring additionally requires
-`BT_DATAPACKER_ALLOW_GAEA_EXPORT=1`; absence of a forbid guard grants no
-authoring permission. Caller-provided forbid guards remain stronger vetoes.
-Normal island publication and packing use the portable inputs described in
-`ExportJobs/Island/AGENTS.md`.
+immediately before a Gaea process launch. Gaea authoring and island publication
+additionally require `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1`; absence of a forbid
+guard grants no authoring permission. Caller-provided forbid guards remain
+stronger vetoes. Ordinary island packing uses the published portable inputs
+described in `ExportJobs/Island/AGENTS.md`.
 
 `FileManager` (`gpFileManager`) owns input/output/cache paths, ThirdParty
 resolution, CLI parsing, and worktree output copy-on-write. An eligible linked
@@ -119,13 +119,11 @@ hash mode, so stable-text and raw hashes never alias. During a dirty export, a
 single non-nested thread-local `InputFingerprintCache::ScopedInputPins` pins
 each fingerprinted input so concurrent mutations cannot alter it before
 consumption (it and `InputFingerprint.cpp` own the handle-sharing and hashing
-mechanics), and failed reads never populate the cache or `.fingerprint.meta`;
-`IsPinned` and `RequirePinned` enforce active pins at read sites, while
-`GetUnpinned` hashes without pinning. A persistent snapshot-validated
-fingerprint cache keeps warm runs sub-second by rehashing only changed files;
-large shared-cache files additionally use adjacent fingerprint metadata so
-unchanged snapshots avoid rehashing. Its entries are written sorted by path, so
-rewriting unchanged content produces byte-identical output.
+mechanics), and failed reads never populate the cache; `IsPinned` and
+`RequirePinned` enforce active pins at read sites, while `GetUnpinned` hashes
+without pinning. A persistent snapshot-validated fingerprint cache keeps warm
+runs sub-second by rehashing only changed files. Its entries are written sorted
+by path, so rewriting unchanged content produces byte-identical output.
 
 When a DataPacker change alters only fingerprint or cache-metadata formats, not
 exported bytes, do not verify by letting the format mismatch trigger a full

@@ -729,11 +729,11 @@ static void BuildIslandThumbnail(const std::filesystem::path& rInputPath, const 
 	}
 }
 
-// bEncodeTextures gates only the four BC encodes below and the beach-pass fields only they read.
-// Everything else here feeds the chunk payload and runs unconditionally, so a texture reuse still
-// produces a complete ExportedIsland.
-static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIsland& rOut, bool bEncodeTextures)
+// Published leaves reuse their delivered BC textures and skip the beach-pass fields only the
+// encodes read. Everything else here feeds the chunk payload and runs unconditionally.
+static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIsland& rOut)
 {
+	bool bEncodeTextures = !IsPublishedIslandLeaf(rInputPath);
 	// Source geometry is canonical; raw cache textures are read only for an authorized encode.
 	BakedDimensions baked = ReadBakedDimensions(rInputPath);
 	if (baked.iFullTexturePixels <= 0 || !std::in_range<int32_t>(baked.iFullTexturePixels) || baked.iCropX < 0 || baked.iCropY < 0
@@ -860,6 +860,12 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 	// mip, and zlib catches the across-block repetition for free.
 	if (bEncodeTextures)
 	{
+		gpFileManager->mpInputFingerprintCache->Pin(intermediatesDirectory / "AmbientOcclusion.r16");
+		for (const char* pcFile : {"Color.png", "Flow.png", "Normals.exr", "Rock.png", "Sand.png", "Snow.png"})
+		{
+			gpFileManager->mpInputFingerprintCache->Pin(textureSourceDirectory / pcFile);
+		}
+
 		{
 			std::lock_guard<std::mutex> lock(Texture::sEncodeMutex);
 			Texture texture(intermediatesDirectory / "AmbientOcclusion.r16", FileType::kUint16Raw, baked.iCropWidth, baked.iCropHeight);
@@ -895,6 +901,10 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 			const float pfFlatNormals[4] = {127.5f, 127.5f, 0.0f, 0.0f};
 			MaskMipSaveTexture(texture, rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, kiElevationDivisor, pfFlatNormals, VK_FORMAT_BC5_UNORM_BLOCK, rInputPath / kpcIslandNormals, {}, diagnosticsDirectory / "Normals.jpg", {});
 		}
+	}
+	else
+	{
+		LOG(kDefault, kDebug, "Reusing published island textures for \"{}\"", rInputPath);
 	}
 
 	// After the encode, so a re-encode's Color and AO feed the picture.
@@ -945,152 +955,30 @@ std::string ExportIsland::GetInputFingerprint() const
 	return fingerprint.dump();
 }
 
-bool ExportIsland::HasAuthorTextureProof(const std::filesystem::path& rLeaf)
-{
-	try
-	{
-		ExportIsland island(common::ChunkFlags::kIsland, rLeaf);
-		if (!island.AreTextureOutputsPresent())
-		{
-			return false;
-		}
-		std::optional<std::string> marker = ReadMarkerFile(island.GetTextureMarkerPath());
-		return marker && *marker == island.GetTextureFingerprint();
-	}
-	catch (const std::exception&)
-	{
-		return false;
-	}
-}
-
-std::filesystem::path ExportIsland::GetTextureMarkerPath() const
-{
-	// Keyed by kiTextureVersion alone, never the chunk version: a chunk-payload bump must keep reusing the
-	// tracked BC textures. The marker sits beside the job's other cache entries so a cache wipe discards them together.
-	std::filesystem::path markerPath = GetCacheDirectory() / mInputPath.filename();
-	markerPath += std::format(".t{}.textures", kiTextureVersion);
-	return markerPath;
-}
-
-std::string ExportIsland::GetTextureFingerprint() const
-{
-	std::filesystem::path cacheLeafDirectory = GetIslandCachePath(mInputPath);
-	std::filesystem::path cacheRouteDirectory = cacheLeafDirectory.parent_path();
-	// Every input the BC encode reads, and nothing else. Elevation.r32 and BakedDimensions.json belong
-	// here even though they look payload-only: the underwater mask cut line samples the leaf heightmap
-	// and every crop rect comes from the dimensions JSON, so either one changing must re-encode.
-	// MeshProcessed.bin is deliberately absent — the mesh reaches the chunk payload alone, so a mesh-only
-	// rebake re-packs the chunk without rewriting the tracked textures.
-	static constexpr const char* kpcLeafInputs[] = {"AmbientOcclusion.r16", "BakedDimensions.json", "Elevation.r32"};
-	static constexpr const char* kpcRouteInputs[] = {"Color.png", "Flow.png", "Normals.exr", "Rock.png", "Sand.png", "Snow.png"};
-	nlohmann::json fingerprint;
-	fingerprint["textureVersion"] = kiTextureVersion;
-	for (const char* pcFile : kpcLeafInputs)
-	{
-		fingerprint["leaf"][pcFile] = std::string_view(pcFile) == kpcBakedDimensionsFile ? GetBakedDimensionsFingerprint(cacheLeafDirectory) : gpFileManager->mpInputFingerprintCache->GetPersistent(cacheLeafDirectory / pcFile);
-	}
-	for (const char* pcFile : kpcRouteInputs)
-	{
-		fingerprint["route"][pcFile] = gpFileManager->mpInputFingerprintCache->GetPersistent(cacheRouteDirectory / pcFile);
-	}
-	return fingerprint.dump();
-}
-
-bool ExportIsland::AreTextureOutputsPresent() const
-{
-	static constexpr const char* kpcOutputs[] = {kpcIslandAmbientOcclusion, kpcIslandColor, kpcIslandMasks, kpcIslandNormals};
-	return std::ranges::all_of(kpcOutputs, [this](std::string_view output)
-	{
-		return std::filesystem::is_regular_file(mInputPath / output);
-	});
-}
-
-bool ExportIsland::AreTexturesFresh() const
-{
-	if (IsPublishedIslandLeaf(mInputPath))
-	{
-		return true;
-	}
-
-	// The BC outputs are tracked in Git, but a deleted or restored-from-elsewhere one leaves the marker
-	// intact, so existence is checked independently of the fingerprint.
-	if (!AreTextureOutputsPresent())
-	{
-		return false;
-	}
-
-	std::optional<std::string> optionalMarkerFingerprint = ReadMarkerFile(GetTextureMarkerPath());
-	return optionalMarkerFingerprint.has_value() && optionalMarkerFingerprint.value() == GetTextureFingerprint();
-}
-
 bool ExportIsland::CheckDirty(const std::filesystem::path& rPackFile)
 {
-	// The base check compares the chunk payload version and input fingerprint (including kiTextureVersion),
-	// which misses an unpublished leaf whose texture-only inputs changed or whose committed BC output was
-	// deleted. Without the texture stage dirtying the job itself, RunExport would serve the cached chunk
-	// and skip Export, leaving stale or missing BC textures unencoded.
+	// Run the base check first so mContentKey is captured for RunExport's drift check. An unpublished
+	// leaf always dirties so RunExport re-encodes its BC textures before FinalizePublishedIslandBakes.
 	if (ExportJob::CheckDirty(rPackFile))
 	{
 		return true;
 	}
 
-	// A clean chunk cache proves these committed textures match the current inputs, so seeding the marker avoids a byte-identical rewrite.
-	if (!IsPublishedIslandLeaf(mInputPath) && !std::filesystem::exists(GetTextureMarkerPath()) && AreTextureOutputsPresent())
-	{
-		WriteMarkerFile(GetTextureMarkerPath(), GetTextureFingerprint());
-	}
-
-	mbDirty = !AreTexturesFresh();
+	mbDirty = !IsPublishedIslandLeaf(mInputPath);
 	return mbDirty;
-}
-
-void ExportIsland::UpdateCacheMetadata()
-{
-	// RunExport calls this only after Export() and the chunk write both succeeded while RunExport's pins remain held,
-	// so writing the pre-encode fingerprint binds the texture marker directly to the pinned inputs consumed by Export.
-	if (!IsPublishedIslandLeaf(mInputPath))
-	{
-		ASSERT(!mExportedTextureFingerprint.empty());
-		WriteMarkerFile(GetTextureMarkerPath(), mExportedTextureFingerprint);
-	}
 }
 
 void ExportIsland::CleanupOnFailure()
 {
-	// A partially written BC output must never be adopted as fresh by a later run, and dropping the
-	// primary metadata alongside it keeps the whole job unambiguously dirty (RunExport removes that file
-	// only after Export returns, so a throw inside Export leaves it behind).
-	std::filesystem::remove(GetTextureMarkerPath());
+	// RunExport removes the primary metadata only after Export returns, so a throw inside Export
+	// leaves it behind; removing it here keeps the job dirty on the next run.
 	std::filesystem::remove(GetCacheMetadataFile());
 }
 
 void ExportIsland::Export()
 {
-	mExportedTextureFingerprint.clear();
-	bool bTexturesFresh = true;
-	if (!IsPublishedIslandLeaf(mInputPath))
-	{
-		// Pin all author texture inputs (including BakedDimensions.json) in RunExport's active ScopedInputPins
-		// before checking outputs or reading them inside ExportIslandData.
-		mExportedTextureFingerprint = GetTextureFingerprint();
-		std::optional<std::string> optionalMarkerFingerprint = ReadMarkerFile(GetTextureMarkerPath());
-		bTexturesFresh = AreTextureOutputsPresent() && optionalMarkerFingerprint.has_value() && optionalMarkerFingerprint.value() == mExportedTextureFingerprint;
-	}
-	if (bTexturesFresh)
-	{
-		LOG(kDefault, kDebug, "Reusing island textures for \"{}\": BC encode inputs and texture version unchanged", mInputPath);
-	}
-	else
-	{
-		// Texture writes are not transactional, and a kill (rather than a throw) mid-encode never reaches
-		// CleanupOnFailure. Dropping the marker before the first output is touched keeps a half-written set
-		// from being vouched for as current by a marker that still matches — the next run would skip the
-		// encode and ship the truncated texture.
-		std::filesystem::remove(GetTextureMarkerPath());
-	}
-
 	ExportedIsland exported;
-	ExportIslandData(mInputPath, exported, !bTexturesFresh);
+	ExportIslandData(mInputPath, exported);
 
 	std::filesystem::path relativeFile = mRelativeDirectory;
 	relativeFile /= mInputPath.filename();

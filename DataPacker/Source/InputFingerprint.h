@@ -59,7 +59,6 @@ public:
 
 	std::string Get(const std::filesystem::path& rPath, InputFingerprintMode eMode = InputFingerprintMode::kRaw);
 	std::string GetUnpinned(const std::filesystem::path& rPath, InputFingerprintMode eMode = InputFingerprintMode::kRaw, bool bUpdateCache = true);
-	std::string GetPersistent(const std::filesystem::path& rPath);
 	void Pin(const std::filesystem::path& rPath);
 	bool IsPinned(const std::filesystem::path& rPath) const;
 	void RequirePinned(const std::filesystem::path& rPath) const;
@@ -98,7 +97,6 @@ private:
 
 	std::string GetUnlocked(const std::filesystem::path& rPath, InputFingerprintMode eMode, common::Flags<GetFlags> flags);
 	std::string GetFile(const std::filesystem::path& rPath, InputFingerprintMode eMode, common::Flags<GetFlags> flags);
-	std::string GetPersistentFile(const std::filesystem::path& rPath);
 	std::string GetDirectory(const std::filesystem::path& rPath, common::Flags<GetFlags> flags);
 	void Load();
 	void Save();

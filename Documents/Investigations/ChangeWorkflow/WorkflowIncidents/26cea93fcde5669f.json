@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Repair-SessionForkPoint.ps1",
+  "symptom": "Restore conflict on a Plan primary deleted refuses the advance and keeps the session copy",
+  "date": "2026-12-17",
+  "sessionBranch": "agy/931ec3fe-a3c7-46b6-b713-21c5f76f51fd",
+  "evidence": "selector: .agents/scripts/Repair-SessionForkPoint.ps1 -Advance; result: exit 2 fork-point.repair-refused with rebased=true after modify/delete conflict on RemoveBeachStreamCrossings.md; cost: implementer manually resolved conflict, restored index, and reran repair"
+}

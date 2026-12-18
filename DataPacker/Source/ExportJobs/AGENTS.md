@@ -42,32 +42,23 @@ its output.
   LZ4 decode assert). Watch for it when rebasing over another change that bumps
   the same job's version or after reverting a bump, and bump to a value neither
   side used.
-- A job may version an expensive sub-stage independently of its chunk payload
-  when that stage's outputs are tracked in the checkout, giving the stage its
-  own marker. Name and key a cache-resident marker by the stage's own version
-  alone, keep that version outside `Version(...)`, fingerprint only the stage's
-  inputs while checking output presence separately, remove it before writing
-  outputs so interrupted writes cannot be accepted as fresh, and bump whichever
-  version owns the behavior that changed. Island texture encoding uses this
-  cache-resident marker pattern for non-published leaves, pinning all author
-  texture inputs before encoding and committing that same pinned fingerprint to
-  the marker while pins remain held (`ExportIsland::Export`,
-  `ExportIsland::UpdateCacheMetadata`). Scene `.PreExport`
+- Tracked source+output proofs beside their outputs let cold-cache runs
+  converge without rewriting tracked `Data/` files: Scene `.PreExport`
   (`kiPreExportMarkerVersion` plus scene `Version(...)`), Blender
-  `.BlenderExport` (`kiBlenderExportVersion`), and IBL `.IblExport`
-  (`kiCubemapIblFingerprintVersion`) are instead tracked source+output proofs
-  beside their outputs so cold-cache runs converge without rewriting tracked
-  `Data/` files. Every marker goes through `public static`
+  `.BlenderExport` (`kiBlenderExportVersion`), IBL `.IblExport`
+  (`kiCubemapIblFingerprintVersion`), and Island `BakedIsland.json`
+  (`Island/AGENTS.md` owns island publication and texture freshness). Scene,
+  Blender, and IBL markers go through `public static`
   `ExportJob::ReadMarkerFile`/`WriteMarkerFile`; `WriteMarkerFile` skips writing
   only when the file has exact filename spelling (`HasExactFilename`) and
-  `common::ContentsEqual` matches. Tracked proofs invalidate lazily only before
-  an actual `Data/` mutation (`.IblExport` writes a pending ownership marker
-  instead of deleting itself). The keyed cache
-  `<GetCacheMetadataFile()>.pre-export` sidecar binds each shared scene chunk
-  entry to its validated `.PreExport` proof JSON and is exempt from the
-  cache-marker removal rule (`ExportScene::UpdateCacheMetadata` holds the
-  reason). Root `.gitattributes` marks which of these tracked outputs carry
-  `export-output`.
+  `common::ContentsEqual` matches. Scene, Blender, and IBL proofs invalidate
+  lazily only before an actual `Data/` mutation (`.IblExport` writes a pending
+  ownership marker instead of deleting itself), whereas `UsePublishedIslandBake`
+  removes an invalid `BakedIsland.json` eagerly on authorized validation
+  failure. The keyed cache `<GetCacheMetadataFile()>.pre-export` sidecar binds
+  each shared scene chunk entry to its validated `.PreExport` proof JSON
+  (`ExportScene::UpdateCacheMetadata` owns writing it). Root `.gitattributes`
+  marks which of these tracked outputs carry `export-output`.
 - Each job's `std::async` launch wraps `RunExport` in
   `common::ThreadLocal::Entry`, so the job runs with its own worker's
   `ThreadLocal` and workbuffer. Keep job output and scratch isolated from other
