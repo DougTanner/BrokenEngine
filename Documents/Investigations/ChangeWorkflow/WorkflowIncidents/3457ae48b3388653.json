@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "external-grill-plan brief repeated cited plan-audit evidence",
+  "date": "2026-12-18",
+  "sessionBranch": "agy/1914e456-77ef-4352-9577-619226b7ffc0",
+  "evidence": "invoke_subagent /external-grill-plan Round 1 (Temp/plan-audit-out.txt PA-F-001..PA-F-006); repeated saved recommendations in Fixed decisions instead of passing only path, finding ID, accepted disposition, and open ownership decision; bounding: pass only path + finding ID + disposition + open decision"
+}

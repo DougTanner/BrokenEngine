@@ -50,15 +50,15 @@ settling evidence and never restates it. A `NOTE` may be informational; only a
 
 ```text
 Membership outcomes: <settled>/<total> settled
-<path> — <client|server|both|DataPacker|ModelViewer|ServerMonitor|AgentHarness|WorktreeCli|AgentTools|non-member> — <project> — filter <path|none> — NOTE <detail>|FAIL <detail> — <path-plus-selector | Decisive checks row | Residuals row>
+<path> — <client|server|both|DataPacker|ModelViewer|ServerMonitor|ThirdParty|AgentHarness|WorktreeCli|AgentTools|non-member> — <project> — filter <path|none> — NOTE <detail>|FAIL <detail> — <path-plus-selector | Decisive checks row | Residuals row>
 ```
 
-Use `Debug|x64` for game client/server unless approved otherwise, `Release|x64`
-for DataPacker and ServerMonitor, and the AgentTools promotion route for tool
-source membership. A run that adds or removes a ModelViewer `ClCompile` item
-uses `Debug|x64` for ModelViewer. Verify-only/`None`-only membership requires
-no build, and neither does game client/server membership whose only added or
-removed items are `ClInclude` or `None`
+Use `Debug|x64` for game client/server and ModelViewer `ClCompile` changes
+(unless approved otherwise), `Release|x64` for DataPacker and ServerMonitor,
+`Debug|x64` and `Release|x64` for `ThirdParty` `ClCompile` changes, and the
+AgentTools promotion route for tool source membership. Verify-only, `None`-only,
+and game/ModelViewer/`ThirdParty` changes adding or removing only `ClInclude` or
+`None` require no build
 ([VisualStudio2026 `AGENTS.md`](../../../Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md)
 `## vcxproj File Inclusion Rules`). Never claim a build ran.
 

@@ -11,18 +11,20 @@ approval and license review.
   source-level warning boundaries. The executable-owned mimalloc wrapper lives
   in `Engine/Source/Memory/Mimalloc.cpp`.
 - A wrapper routes its library's assert hook to the engine `ASSERT` from
-  `Common/ErrorUtils.h`, so library checks fire in every configuration. A hook
-  that a header also expands in PCH units, such as `IM_ASSERT` or
-  `JSON_ASSERT`, is defined in `Common/ExternalHeaders.h` too, token for token
-  identical, so the header's inline functions keep one definition.
+  `Common/ErrorUtils.h`, so library checks fire in every configuration. When a
+  header also expands that hook in PCH units, share it through a
+  `Prebuilts/Source/` adapter header (as `Json.h` does for `JSON_ASSERT`), or
+  define it token for token identically in the wrapper and
+  `Common/ExternalHeaders.h` (as `ImGui.cpp` does for `IM_ASSERT`), so the
+  header's inline functions keep one definition.
 - PCH-backed consumption defines, suppressions, and includes belong in
   `Common/ExternalHeaders.h`, gated by `BT_CLIENT`, `BT_ENGINE`, `BT_SERVER`,
   or `BT_DATA_PACKER` as appropriate.
 - PCH-less AgentTools centralize shared consumption in
   `Tools/ToolCommon/ToolCliCommon.h`.
 - Outside those two headers that gather each library's includes, third-party
-  headers appear only in implementation wrappers that must include upstream
-  sources directly.
+  headers appear only in shared `Prebuilts/Source/` adapters and implementation
+  wrappers that must include upstream sources directly.
 
 Compiled units link through the shared ThirdParty static library.
 `Prebuilts/Platforms/VisualStudio2026/AGENTS.md` owns build configuration,
@@ -54,6 +56,11 @@ the `glm::float_t = float` alias, and namespace `arc_ball` before upstream
 header consumption. Both the wrapper and client exposure use this adapter and
 the existing `ThirdParty/glm` include root; keep their GLM configuration
 identical.
+
+`Prebuilts/Source/Engine/Json.h` is the shared `nlohmann::json` adapter owning
+`JSON_ASSERT`, `JSON_STRICT_NUL_HANDLING`, and the `nlohmann/json.hpp` include
+so consumers keep one definition and matching inline ABI tags; see that header
+for its consumers and prerequisite include contract.
 
 ## License Policy
 

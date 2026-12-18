@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Main paraphrases saved review findings in resolve-findings task briefs",
+  "date": "2026-12-18",
+  "sessionBranch": "agy/1914e456-77ef-4352-9577-619226b7ffc0",
+  "evidence": "invoke_subagent /resolve-findings Round 2 ThirdParty/AGENTS.md (Temp/round2-progressive-disclosure-out.txt PD002); repeated saved recommendation in Objective and Fixed decisions; bounding: pass Temp/round2-progressive-disclosure-out.txt PD002 and accepted disposition once"
+}

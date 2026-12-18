@@ -97,11 +97,6 @@ BeachColorTuning ReadBeachColorTuning(const std::filesystem::path& rTuningFile)
 	{
 		throw std::runtime_error(std::format("\"{}\" could not be read: {}", rTuningFile, common::Utf8ToWide(rException.what())));
 	}
-	// nlohmann::json's iterator-range parse stops at a raw NUL byte under default JSON_STRICT_NUL_HANDLING.
-	if (std::ranges::contains(bytes, std::byte {0}))
-	{
-		throw std::runtime_error(std::format("\"{}\" is not valid JSON (embedded NUL byte)", rTuningFile));
-	}
 	const char* pcText = reinterpret_cast<const char*>(bytes.data());
 	nlohmann::json parsed = nlohmann::json::parse(pcText, pcText + std::ssize(bytes), nullptr, false);
 	if (parsed.is_discarded())

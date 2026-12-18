@@ -127,8 +127,8 @@ function Get-AffinityProjects
 	return @()
 }
 
-# Mirrors the SKILL.md ownership table in its stated precedence: special cases first,
-# generic extension rules last. Never guesses a project for a path no row covers.
+# Sole owner of deterministic path-to-project/item/filter rules in stated precedence:
+# special cases first, generic extension rules last. Never guesses for an unmapped path.
 function Resolve-PathMapping
 {
 	param([string] $RelativePath, [string] $Affinity)
@@ -273,6 +273,31 @@ function Resolve-PathMapping
 			itemType = $itemType
 			filter = (Get-FilterPath 'ServerMonitor' $RelativePath 2)
 			detail = 'ServerMonitor owns its own source tree.'
+		}
+	}
+
+	if ($RelativePath -imatch '^ThirdParty/Prebuilts/Source/(Engine|DataPacker)/')
+	{
+		$thirdPartyFilter = if ($Matches[1] -ieq 'Engine') { 'Engine' } else { 'DataPacker' }
+		if ($RelativePath -imatch '^ThirdParty/Prebuilts/Source/(Engine|DataPacker)/[^/]+$')
+		{
+			return [ordered]@{
+				mapping = 'resolved'
+				code = 'mapping.thirdparty-source'
+				projects = @('ThirdParty')
+				itemType = $itemType
+				filter = $thirdPartyFilter
+				detail = 'ThirdParty owns direct source wrappers and adapters under Prebuilts/Source/{Engine,DataPacker}.'
+			}
+		}
+
+		return [ordered]@{
+			mapping = 'conditional'
+			code = 'mapping.thirdparty-nested-conditional'
+			projects = @()
+			itemType = $itemType
+			filter = $thirdPartyFilter
+			detail = 'Nested ThirdParty Prebuilts source membership follows ThirdParty/Prebuilts/Platforms/VisualStudio2026/AGENTS.md scoped authority.'
 		}
 	}
 

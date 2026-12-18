@@ -719,6 +719,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\Source\Engine\ArcBall.h" />
+    <ClInclude Include="..\..\Source\Engine\Json.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

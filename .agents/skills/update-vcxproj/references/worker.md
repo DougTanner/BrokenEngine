@@ -6,28 +6,11 @@ Use targeted searches near same-directory/type anchors; never load or echo whole
 XML. Preserve relative path form. For a new filter, add missing ancestors and a
 unique lowercase-hex `{8-4-4-4-12}` GUID.
 
-1. Classify special cases before generic extension rules:
-
-   | Path | Project ownership | Item/filter |
-   | --- | --- | --- |
-   | GLSL stages/includes under engine/game `Data/Shaders` | game client | `None`; mirrored `Engine\\Data\\Shaders` or `Game\\Data\\Shaders` |
-   | generated `$(GameDataDirectory)\\*.h` | scoped game targets; omit client-only `Shader.h` from server | `ClInclude`; `DataFiles` |
-   | `.h` under shader trees | scoped game affinity if C++ consumed; otherwise client | `ClInclude` or `None`; owning shader filter |
-   | `Tools/ToolCommon/**` | AgentHarness and WorktreeCli | source item; `ToolCommon[...]` |
-   | `Tools/AgentHarness/**` | AgentHarness | source item; `AgentHarness[...]` |
-   | `Tools/WorktreeCli/**` | WorktreeCli | source item; `WorktreeCli[...]` |
-   | `DataPacker/Source/**` | DataPacker | source item; `DataPacker[...]` |
-   | `Projects/ModelViewer/Source/**` | ModelViewer | source item; `Viewer` |
-   | `Tools/ServerMonitor/**` | ServerMonitor | source item; `ServerMonitor[...]` |
-   | `Engine/Source/**` | client/server/both by structural affinity; ModelViewer only by scoped authority | source item; `Engine[...]` |
-   | game `Source/**` | client/server/both by structural affinity | source item; `Game[...]` |
-   | `Common/**` | game client/server; DataPacker and ModelViewer only by scoped authority | source item; `Common[...]` |
-
-   Resolve whole-file affinity and the owning row with one run over every
+1. Resolve whole-file affinity and path ownership with one run over every
    affected path that exists on disk — additions, new names, affinity changes;
-   never reconstruct the prologue scan or this table's lookup inline. A removal
-   or an old rename name needs no record: the authorized change itself says the
-   item goes.
+   `Resolve-VcxprojMembership.ps1` owns the deterministic rules, so never
+   reconstruct the prologue scan or path lookup inline. A removal or an old
+   rename name needs no record: the authorized change itself says the item goes.
 
    ```powershell
    pwsh -NoProfile -NonInteractive -File .agents/skills/update-vcxproj/scripts/Resolve-VcxprojMembership.ps1 <path> [<path> ...]
@@ -36,28 +19,35 @@ unique lowercase-hex `{8-4-4-4-12}` GUID.
    Each record carries `affinity` (`client`, `server`, `shared`, `unprovable`)
    with its `affinityCode`, and `mapping` (`resolved`, `conditional`,
    `unresolved`, `non-member`) with its `mappingCode`, `projects`, `itemType`,
-   and `filter`. `resolved` is authoritative. `conditional` settles everything
-   except its named questions — generated `$(GameDataDirectory)` headers, `.h`
-   under a shader tree, DataPacker membership for `Common/**`, ModelViewer
-   membership for a client or shared `Engine/Source/**` or `Common/**` path —
-   which scoped authority decides. `non-member` is a path deliberately never
-   carried as a project item, a routine result and not a blocker. Stop and
-   report the path, never guess, when `affinity` is `unprovable`, when
-   `mapping` is `unresolved`, or when the run omits a record; on
-   `files.truncated`, reinvoke in smaller batches until every path has a
-   record. Preserve a documented forced-include exception and report `NOTE`.
-   Done when every affected path on disk has a record whose `affinity` and
-   `mapping` are read, or the blocking path is reported.
+   `filter`, and `mappingDetail`. `resolved` is authoritative. On a
+   `conditional` record, `mappingDetail` names the conditional question(s) to
+   settle, which the listed authority decides without overriding
+   non-conditional resolver fields (such as `filter` or `itemType`); when
+   `AGENTS.md` leaves a file open, settle it from the supplied ownership
+   snapshot or consuming project:
+
+   | Conditional path | Authority |
+   | --- | --- |
+   | generated `$(GameDataDirectory)\*.h` | `Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md` |
+   | `.h` under shader trees | `Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md` |
+   | nested `ThirdParty/Prebuilts/Source/{Engine,DataPacker}/**` | `ThirdParty/Prebuilts/Platforms/VisualStudio2026/AGENTS.md`, or supplied ownership snapshot |
+   | client/shared `Engine/Source/**` | `Projects/ModelViewer/AGENTS.md` `## Build and data ownership` |
+   | `Common/**` | DataPacker: supplied ownership snapshot or consuming project; ModelViewer: `Projects/ModelViewer/AGENTS.md` `## Build and data ownership` |
+
+   `non-member` is a path deliberately never carried as a project item, a
+   routine result and not a blocker. Stop and report the path, never guess, when
+   `affinity` is `unprovable`, when `mapping` is `unresolved`, or when the run
+   omits a record; on `files.truncated`, reinvoke in smaller batches until every
+   path has a record. Preserve a documented forced-include exception and report
+   `NOTE`. Done when every affected path on disk has a record whose `affinity`
+   and `mapping` are read, or the blocking path is reported.
 
 For each affected project pair:
 
 2. Take a `resolved` record's ownership and logical filter as given. On a
-   `conditional` record, answer only its named questions from scoped authority
-   (`Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md`; for
-   ModelViewer membership, `Projects/ModelViewer/AGENTS.md`
-   `## Build and data ownership`) and take the rest of the record as given;
-   re-derive nothing by hand. In fix mode, require each intended item once and
-   forbidden/stale old-name items zero times.
+   `conditional` record, apply the Step 1 conditional answer and take the rest
+   of the record as given; re-derive nothing by hand. In fix mode, require each
+   intended item once and forbidden/stale old-name items zero times.
 
    In fix mode, an `Engine/**` or `Common/**` path that gains membership — an
    addition, a rename's new name, or the added side of an affinity change —
@@ -83,13 +73,12 @@ For each affected project pair:
    pwsh -NoProfile -NonInteractive -File .agents/skills/update-vcxproj/scripts/Update-EngineVcxprojItem.ps1 -Remove <path> [<path> ...]
    ```
 
-   The removed side of an affinity change, game, tool, and DataPacker paths,
-   generated `$(GameDataDirectory)` headers, DataPacker membership of
-   `Common/**`, and ModelViewer membership of `Engine/Source/**` and
-   `Common/**` stay hand edits; a ModelViewer hand edit uses the record's item
-   type and filter in that pair's existing item form. Done when every affected
-   item's ownership and filter come from its record and those counts hold in
-   the pair.
+   The removed side of an affinity change and any edit outside
+   `Update-EngineVcxprojItem.ps1`'s game-pair scope (game, tool, DataPacker,
+   ThirdParty, generated-header, and ModelViewer edits) stay hand edits; a
+   ModelViewer hand edit uses the record's item type and filter in that pair's
+   existing item form. Done when every affected item's ownership and filter come
+   from its record and those counts hold in the pair.
 3. Run once after inspection or hand repair:
 
    ```powershell

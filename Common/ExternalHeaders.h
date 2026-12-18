@@ -310,13 +310,10 @@ inline constexpr bool XmIsInf(float fValue)
 	#include "clipper2/clipper.offset.h"
 #endif
 
-// nlohmann::json (ThirdParty/json submodule) - runtime agent command channel (BT_ENGINE) and offline island
-// bake archetype/route loaders (BT_DATA_PACKER).
+// nlohmann::json (ThirdParty/json submodule) - shares the Prebuilts adapter with
+// ThirdParty/Prebuilts/Source/DataPacker/tinygltf.cpp so both sites use identical macros and ABI tags.
 #if defined(BT_ENGINE) || defined(BT_DATA_PACKER)
-	// Must match ThirdParty/Prebuilts/Source/DataPacker/tinygltf.cpp token for token (one-definition rule). The
-	// explicit conversion accepts json's smart-pointer asserts, which ASSERT's bool copy-initialization rejects.
-	#define JSON_ASSERT(x) ASSERT(static_cast<bool>(x))
-	#include "json/single_include/nlohmann/json.hpp"
+	#include "Prebuilts/Source/Engine/Json.h"
 #endif
 
 // DataPacker-only third-party consumption headers (offline asset tooling). Centralized here, gated by

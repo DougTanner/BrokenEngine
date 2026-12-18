@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "plan-review-write-in-brief-repeats-saved-finding-remedies",
+  "date": "2026-12-18",
+  "sessionBranch": "agy/1914e456-77ef-4352-9577-619226b7ffc0",
+  "evidence": "invoke_subagent /prepare-change difference review write-in (Temp/plan-simplicity-diff-out.txt PSR-F-001); repeated saved recommendation in Fixed decisions alongside added manager decision; bounding: pass only path + finding ID + accepted disposition + added manager decision"
+}

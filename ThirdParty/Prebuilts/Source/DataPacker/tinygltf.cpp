@@ -9,9 +9,8 @@
 
 #define TINYGLTF_IMPLEMENTATION
 #define TINYGLTF_NO_INCLUDE_JSON
-#define JSON_ASSERT(x) ASSERT(static_cast<bool>(x))
 
-#include "json/single_include/nlohmann/json.hpp"
+#include "Prebuilts/Source/Engine/Json.h"
 #include "tinygltf/attic/tiny_gltf.h"
 
 #pragma warning(pop)
