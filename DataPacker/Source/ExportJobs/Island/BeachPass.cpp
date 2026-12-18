@@ -158,15 +158,6 @@ BeachColorTuning ReadBeachColorTuning(const std::filesystem::path& rTuningFile)
 		throw std::runtime_error(std::format("\"{}\" \"duneInlandStartMeters\" is {}; it must be less than \"duneInlandFullMeters\" ({})", rTuningFile, tuning.fDuneInlandStartMeters, tuning.fDuneInlandFullMeters));
 	}
 
-	float fMaximumRunUp = (tuning.fRunUpHeightMeters / kBeachTuning.fBeachForeshoreSlope) * std::max(tuning.fRunUpExposureMinimum, tuning.fRunUpExposureMaximum);
-	// ComputeWaveExposure can round slightly above 1.0f, and round-to-nearest-even collapses fEdge +- softness at even significands when softness <= half the ULP.
-	float fMaximumEdge = fMaximumRunUp * (tuning.fDampReach + tuning.fDampEdgeNoiseAmplitude) * (1.0f + 16.0f * std::numeric_limits<float>::epsilon());
-	float fHalfMaximumEdgeSpacing = 0.5f * (std::nextafter(fMaximumEdge, std::numeric_limits<float>::infinity()) - fMaximumEdge);
-	if (tuning.fDampEdgeSoftnessMeters <= fHalfMaximumEdgeSpacing)
-	{
-		throw std::runtime_error(std::format("\"{}\" \"dampEdgeSoftnessMeters\" is {}; it must be greater than {} to keep damp ramp edges distinct up to {}", rTuningFile, tuning.fDampEdgeSoftnessMeters, fHalfMaximumEdgeSpacing, fMaximumEdge));
-	}
-
 	return tuning;
 }
 

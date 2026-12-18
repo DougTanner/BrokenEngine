@@ -267,7 +267,7 @@ static void SyncBeachColor(Texture& rColor, std::span<const float> unscaledHeigh
 
 				// Soft damp: darkened sand seaward of a broken edge inside the run-up.
 				float fEdge = -fRunUp * (rColorTuning.fDampReach + rColorTuning.fDampEdgeNoiseAmplitude * WarpedNoise(fXMeters, fYMeters, 30.0f, 8.0f, rColorTuning.fDampEdgeNoiseWavelengthMeters, 1'801ui32));
-				float fDamp = Smoothstep(fEdge - rColorTuning.fDampEdgeSoftnessMeters, fEdge + rColorTuning.fDampEdgeSoftnessMeters, fDistance) * Smoothstep(-0.6f, 0.3f, Noise(fXMeters, fYMeters, rColorTuning.fDampNoiseWavelengthMeters, 1'802ui32));
+				float fDamp = Smoothstep(-rColorTuning.fDampEdgeSoftnessMeters, rColorTuning.fDampEdgeSoftnessMeters, fDistance - fEdge) * Smoothstep(-0.6f, 0.3f, Noise(fXMeters, fYMeters, rColorTuning.fDampNoiseWavelengthMeters, 1'802ui32));
 				float fDampScale = 1.0f - rColorTuning.fDampDarken * fDamp * fBeachOrSeabed;
 				for (int64_t iChannel = 0; iChannel < 3; ++iChannel)
 				{

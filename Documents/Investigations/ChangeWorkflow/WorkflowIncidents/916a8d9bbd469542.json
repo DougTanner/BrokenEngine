@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Invoke-Codex.ps1",
+  "symptom": "Exit 0 completion notification and task log truncated mid-receipt at outFile omitting findings",
+  "date": "2026-12-18",
+  "sessionBranch": "agy/bc75f221-c235-4205-8972-52fdd7da44cf",
+  "evidence": "selector: .agents/scripts/Invoke-Codex.ps1 -Skill coherence-review -Mode coherence; result: exit 0 with stdout and task log truncated mid-JSON receipt at outFile, omitting findings; cost: main read task log and Temp/codex-round1-coherence-out.md to recover PASS verdict"
+}
