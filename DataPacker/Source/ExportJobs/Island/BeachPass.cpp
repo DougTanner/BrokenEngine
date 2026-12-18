@@ -715,7 +715,7 @@ static std::vector<float> ComputeWaveExposure(std::span<const float> closedMask,
 	return SmoothField(exposure, rLeaf, rColorTuning.fExposureSmoothMeters);
 }
 
-BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel, bool bEncodeTextures, const BeachColorTuning& rColorTuning)
+BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel, const BeachColorTuning& rColorTuning)
 {
 	BeachLeaf leaf {.iWidth = iWidth, .iHeight = iHeight, .fMetersPerTexel = fMetersPerTexel};
 
@@ -766,15 +766,11 @@ BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_
 	float fMaxInlandDistanceMeters = fMaxBermHeight / fMinForeshoreSlope + (kBeachTuning.fBackshoreRiseMeters + kBeachTuning.fBackshoreCeilingRoundMeters) / fMinBackshoreSlope + fMaxAdvanceMeters;
 	float fMaxOffshoreDistanceMeters = fMaxAdvanceMeters + kBeachTuning.fBeachOffshoreFadeEndMeters * kBeachTuning.fEmbaymentOffshoreBay * (1.0f + kBeachTuning.fOffshoreVariation);
 
-	std::vector<float> shoreDistances = ComputeSignedShoreDistanceRange(envelopeField, iWidth, iHeight, fMetersPerTexel, -fMaxInlandDistanceMeters, fMaxOffshoreDistanceMeters);
+	masks.shoreDistance = ComputeSignedShoreDistanceRange(envelopeField, iWidth, iHeight, fMetersPerTexel, -fMaxInlandDistanceMeters, fMaxOffshoreDistanceMeters);
 	std::vector<float> embayment = ComputeEmbayment(closedMask, leaf);
 	std::vector<float> noise = PatchField(leaf);
-	if (bEncodeTextures)
-	{
-		masks.shoreDistance = shoreDistances;
-		masks.exposure = ComputeWaveExposure(closedMask, leaf, rColorTuning);
-		masks.duneWeight.resize(static_cast<size_t>(std::ssize(source)), 0.0f);
-	}
+	masks.exposure = ComputeWaveExposure(closedMask, leaf, rColorTuning);
+	masks.duneWeight.resize(static_cast<size_t>(std::ssize(source)), 0.0f);
 
 	for (int64_t iY = 0; iY < iHeight; ++iY)
 	{
@@ -793,11 +789,8 @@ BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_
 			float fBayFactor = Smoothstep(kBeachTuning.fEmbaymentHeadland, kBeachTuning.fEmbaymentBay, embayment.at(i));
 			float fEmbaymentAdvanceScale = std::lerp(kBeachTuning.fEmbaymentAdvanceHeadland, kBeachTuning.fEmbaymentAdvanceBay, fBayFactor);
 			float fAdvance = kBeachTuning.fBeachAdvanceMeters * fEmbaymentAdvanceScale * (1.0f + kBeachTuning.fAdvanceVariation * fNoise);
-			float fEffectiveDistance = shoreDistances.at(i) - fAdvance;
-			if (bEncodeTextures)
-			{
-				masks.shoreDistance.at(i) = fEffectiveDistance;
-			}
+			float fEffectiveDistance = masks.shoreDistance.at(i) - fAdvance;
+			masks.shoreDistance.at(i) = fEffectiveDistance;
 			float fOffshoreScale = std::lerp(kBeachTuning.fEmbaymentOffshoreHeadland, kBeachTuning.fEmbaymentOffshoreBay, fBayFactor) * (1.0f + kBeachTuning.fOffshoreVariation * fNoise);
 			float fOffshoreFadeStart = kBeachTuning.fBeachOffshoreFadeStartMeters * fOffshoreScale;
 			float fOffshoreFadeEnd = kBeachTuning.fBeachOffshoreFadeEndMeters * fOffshoreScale;
@@ -848,12 +841,9 @@ BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_
 			{
 				float fShoreBlend = Smoothstep(kBeachTuning.fBeachHeightFadeStartMeters, 0.0f, fSourceHeight) * fOffshoreFade * fEdgeFade;
 				masks.geometryWeight.at(i) = std::clamp(std::max(fDepositFactor, fShoreBlend * 0.85f), 0.0f, 1.0f);
-				masks.colorWeight.at(i) = std::clamp(std::max(fDepositFactor, fShoreBlend), 0.0f, 1.0f);
-			}
-			if (bEncodeTextures && fSourceHeight >= 0.0f)
-			{
+				float fColorWeight = std::clamp(std::max(fDepositFactor, fShoreBlend), 0.0f, 1.0f);
+
 				// Back-beach clumps hand the texel back to Gaea's own colour and vegetation.
-				float fColorWeight = masks.colorWeight.at(i);
 				float fBack = Smoothstep(0.05f, 0.25f, fColorWeight) * Smoothstep(0.95f, 0.6f, fColorWeight) * Smoothstep(-rColorTuning.fDuneInlandStartMeters, -rColorTuning.fDuneInlandFullMeters, fEffectiveDistance);
 				float fXMeters = LeafMetersX(leaf, iX);
 				float fYMeters = LeafMetersY(leaf, iY);

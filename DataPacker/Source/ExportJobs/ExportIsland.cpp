@@ -193,11 +193,6 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid scaled footprint or texel pitch: {}x{} m ({} m/texel).", rInputPath, rOut.fWorldFootprintXMeters, rOut.fWorldFootprintYMeters, fScaledMetersPerTexel));
 	}
 
-	std::filesystem::path beachColorTuningFile = GetBeachColorTuningPath();
-	gpFileManager->mpInputFingerprintCache->RequirePinned(beachColorTuningFile);
-	BeachColorTuning beachColorTuning = ReadBeachColorTuning(beachColorTuningFile);
-
-	ApplyBeachPass(rOut.cpuHeightmapData, leaf.iElevationWidth, leaf.iElevationHeight, leaf.fMetersPerTexelX, false, beachColorTuning);
 	std::vector<float> unscaledHeightmap = rOut.cpuHeightmapData;
 
 	// Only land scales: the sea floor and underwater mask threshold are constants at or below 0, so
@@ -268,8 +263,6 @@ std::string ExportIsland::GetInputFingerprint() const
 	{
 		fingerprint[pcFile] = gpFileManager->mpInputFingerprintCache->Get(mInputPath / pcFile);
 	}
-	fingerprint["beachColorTuning"] = RequirePublishedBeachColorTuningFingerprint();
-	fingerprint["textureVersion"] = kiTextureVersion;
 	return fingerprint.dump();
 }
 

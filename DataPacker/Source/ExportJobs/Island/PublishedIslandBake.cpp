@@ -36,7 +36,7 @@ static nlohmann::json PublicationIdentity(const IslandBakeContext& rContext, con
 	}
 	nlohmann::json identity;
 	identity["magic"] = "BrokenEngineIslandBake";
-	identity["version"] = 5;
+	identity["version"] = 6;
 	identity["bakeVersion"] = iBakeVersion;
 	identity["splitVersion"] = iSplitVersion;
 	identity["textureVersion"] = ExportIsland::kiTextureVersion;
@@ -557,6 +557,14 @@ bool UsePublishedIslandBake(const IslandBakeContext& rContext, const RouteSubdiv
 	return false;
 }
 
+static void RequirePublishedBeachColorTuningFingerprint()
+{
+	if (GetBeachColorTuningFingerprint() != sBeachColorTuningFingerprint)
+	{
+		throw std::runtime_error(std::format("\"{}\" changed after island prepass validation", GetBeachColorTuningPath()));
+	}
+}
+
 void PublishIslandRoute(const IslandBakeContext& rContext, const RouteSubdivision& rRoute, int64_t iBakeVersion, int64_t iSplitVersion)
 {
 	gpFileManager->mpInputFingerprintCache->RequirePinned(rContext.rIslandJsonFile);
@@ -609,7 +617,7 @@ void PublishIslandRoute(const IslandBakeContext& rContext, const RouteSubdivisio
 		{
 			throw std::runtime_error(std::format("Island leaf \"{}\" fullTexturePixels {} does not match route texturePixels {}.", cacheLeaf, unscaledLeaf.baked.iFullTexturePixels, rContext.iTexturePixels));
 		}
-		BeachPassMasks beachMasks = ApplyBeachPass(unscaledLeaf.elevationMeters, unscaledLeaf.iElevationWidth, unscaledLeaf.iElevationHeight, unscaledLeaf.fMetersPerTexelX, true, beachColorTuning);
+		BeachPassMasks beachMasks = ApplyBeachPass(unscaledLeaf.elevationMeters, unscaledLeaf.iElevationWidth, unscaledLeaf.iElevationHeight, unscaledLeaf.fMetersPerTexelX, beachColorTuning);
 		BuildIslandValidAreaHull(cacheLeaf, unscaledLeaf.elevationMeters, unscaledLeaf.iElevationWidth, unscaledLeaf.iElevationHeight, unscaledLeaf.baked.fWidthMeters, unscaledLeaf.baked.fHeightMeters);
 		{
 			ProcessedMesh subdividedMesh = BuildPostBeachProcessedMesh(cacheLeaf, unscaledLeaf.elevationMeters, unscaledLeaf.iElevationWidth, unscaledLeaf.iElevationHeight, unscaledLeaf.baked.fWidthMeters, unscaledLeaf.baked.fHeightMeters);
@@ -634,7 +642,23 @@ void PublishIslandRoute(const IslandBakeContext& rContext, const RouteSubdivisio
 			std::filesystem::path destination = leaf / pcFile;
 			std::filesystem::path temporary = destination;
 			temporary += ".tmp";
-			PublishFileResult publishResult = PublishFileIfChanged(cacheLeaf / pcFile, destination, temporary, []() {}, PublishSourceMode::kPreserveSource);
+			PublishFileResult publishResult;
+			if (std::string_view(pcFile) == "Elevation.r32")
+			{
+				// Delivered Elevation.r32 carries post-BeachPass heights while cacheLeaf stays pre-BeachPass.
+				std::filesystem::path stagePath = GetStagingDirectory() / std::format("IslandElevationStage.{}.{}.tmp", GetCurrentProcessId(), rValidatedLeaf.iIndex);
+				common::ScopedLambda stageCleanup([&stagePath]()
+				{
+					std::error_code removeError;
+					std::filesystem::remove(stagePath, removeError);
+				});
+				WriteEntireFile(stagePath, std::string_view(reinterpret_cast<const char*>(rValidatedLeaf.unscaledLeaf.elevationMeters.data()), static_cast<size_t>(std::ssize(rValidatedLeaf.unscaledLeaf.elevationMeters)) * sizeof(float)));
+				publishResult = PublishFileIfChanged(stagePath, destination, temporary, []() {});
+			}
+			else
+			{
+				publishResult = PublishFileIfChanged(cacheLeaf / pcFile, destination, temporary, []() {}, PublishSourceMode::kPreserveSource);
+			}
 			if (gpFileManager->mpInputFingerprintCache->Get(destination) != publishResult.hash)
 			{
 				throw std::runtime_error(std::format("Published island geometry file \"{}\" changed immediately after publish", destination));
@@ -671,14 +695,4 @@ void ResetPublishedIslandBakes()
 bool IsPublishedIslandLeaf(const std::filesystem::path& rLeaf)
 {
 	return sPublishedLeaves.contains(rLeaf);
-}
-
-std::string RequirePublishedBeachColorTuningFingerprint()
-{
-	std::string beachColorTuning = GetBeachColorTuningFingerprint();
-	if (beachColorTuning != sBeachColorTuningFingerprint)
-	{
-		throw std::runtime_error(std::format("\"{}\" changed after island prepass validation", GetBeachColorTuningPath()));
-	}
-	return beachColorTuning;
 }

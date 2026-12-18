@@ -200,9 +200,9 @@ restriction does not apply here. `Pch.h` log categories default to `kVerbose`.
   next run re-dirties the type and republishes it.
 - Reproducibility: Chunk ordering and direct base BC encoding are
   machine-independent, but CPU-only IBL convolution and GPU-accelerated Gaea
-  bytes assume one authoritative bake host; island chunk heights, which
-  `BeachPass` computes with `std::sin` and `std::pow`, also assume one
-  authoritative host.
+  bytes assume one authoritative bake host; published island `Elevation.r32`
+  heights, which `BeachPass` computes with `std::sin` and `std::pow`, also
+  assume one authoritative host.
 
 ## Output Structure
 

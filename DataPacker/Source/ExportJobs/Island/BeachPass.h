@@ -113,9 +113,8 @@ struct BeachPassMasks
 {
 	std::vector<float> geometryWeight;
 	std::vector<float> colorWeight;
-	// The three fields below are filled only when ApplyBeachPass runs with bEncodeTextures and does not return early, and
-	// are empty otherwise. shoreDistance is raw meters, positive offshore, from the advanced shoreline where the beach
-	// profile ran.
+	// The three fields below are empty when ApplyBeachPass returns early. shoreDistance is raw meters, positive offshore,
+	// from the advanced shoreline where the beach profile ran.
 	std::vector<float> shoreDistance;
 	// 0 sheltered to 1 exposed to the south-west swell.
 	std::vector<float> exposure;
@@ -142,8 +141,7 @@ float SampleFieldBilinear(std::span<const float> field, int64_t iWidth, int64_t 
 // seaward advance, foreshore and tangent Dean shoreface profile, and subtle submerged sandbars. Texels at or above
 // kBeachTuning.fBeachMaxHeightMeters are untouched, raw land is never lowered, and raised seabed stays at or above
 // common::kfSeaBottomMeters. The pass is single-threaded with fixed iteration counts so output bytes are reproducible.
-// bEncodeTextures also fills shoreDistance, exposure, and duneWeight, which no height reads.
-BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel, bool bEncodeTextures, const BeachColorTuning& rColorTuning);
+BeachPassMasks ApplyBeachPass(std::span<float> elevation, int64_t iWidth, int64_t iHeight, float fMetersPerTexel, const BeachColorTuning& rColorTuning);
 
 // Signed Euclidean distance in meters to the interpolated elevation == 0 shoreline: positive offshore, zero at shoreline,
 // negative inland, clamped to [common::kfShoreSdfMinInlandMeters, common::kfShoreSdfMaxMeters].

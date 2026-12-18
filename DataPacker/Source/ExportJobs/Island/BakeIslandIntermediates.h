@@ -1,7 +1,8 @@
 #pragma once
 
 // Prepass validates published island routes; explicit authoring may run dirty Gaea/split stages,
-// copy geometry, encode BC textures, and publish BakedIsland.json. Throws on failure.
+// publish geometry (including post-BeachPass Elevation.r32), encode BC textures, and publish
+// BakedIsland.json. Throws on failure.
 void BakeIslandIntermediates();
 
 struct WorldDimensions

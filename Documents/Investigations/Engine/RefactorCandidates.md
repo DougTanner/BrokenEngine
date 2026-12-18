@@ -19,6 +19,10 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-18 agy/848a2576-486b-41e3-bb45-721164659197 — Size observation —
+  DataPacker/Source/ExportJobs/Island/BeachPass.cpp:877 — the shoreline segment
+  and signed-distance implementation forms a cohesive potential follow-up split
+  from beach profile processing.
 - 2026-12-18 agy/1914e456-77ef-4352-9577-619226b7ffc0 —
   DataPacker/Source/ExportJobs/ExportIsland.cpp:985 — Load, validate, and hash
   BeachColorTuning.json once into memory during BakeIslandIntermediates
