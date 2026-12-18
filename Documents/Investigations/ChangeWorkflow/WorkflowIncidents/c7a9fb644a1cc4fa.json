@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "plan-review-write-in-brief-repeats-saved-finding-remedies",
+  "date": "2026-12-18",
+  "sessionBranch": "agy/bc75f221-c235-4205-8972-52fdd7da44cf",
+  "evidence": "selector: invoke_subagent /prepare-change card update; result: repeated remedies from Temp/out-plan-simplicity.txt (PSR-F-001/002) and Temp/out-plan-audit.txt (PA-F-002/003) instead of passing path, finding ID, and disposition only; bounding: pass saved review output paths with finding IDs and dispositions only, omitting repeated remedies and keeping only new manager decisions"
+}

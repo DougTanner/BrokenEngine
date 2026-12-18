@@ -143,11 +143,31 @@ static void VerifyHullCcwConvex(const ExportedIsland& rOut)
 // Shared encode tail: mask invisible underwater texels flat, build the BC mip chain, write the
 // committed intermediate, then the debug JPEG sidecar. Each caller still constructs / crops / packs
 // its own Texture and holds Texture::sEncodeMutex; only this trailing sequence is shared.
-static void MaskMipSaveTexture(Texture& rTexture, const std::vector<float>& rHeightmapData, int64_t iElevationWidth, int64_t iElevationHeight, int64_t iMaskDivisor, const float (&rFlatValues)[4], VkFormat vkFormat, const std::filesystem::path& rSavePath, TextureOptions_t saveOptions, const std::filesystem::path& rJpegPath, TextureOptions_t jpegOptions)
+static void MaskMipSaveTexture(Texture& rTexture, const std::vector<float>& rHeightmapData, int64_t iElevationWidth, int64_t iElevationHeight, int64_t iMaskDivisor, const float (&rFlatValues)[4], VkFormat vkFormat, const std::filesystem::path& rSavePath, TextureOptions_t saveOptions, const std::filesystem::path& rJpegPath, TextureOptions_t jpegOptions, std::vector<std::byte>* pMip2Output = nullptr)
 {
 	rTexture.MaskByHeightmap(rHeightmapData, iElevationWidth, iElevationHeight, iMaskDivisor, common::kfUnderwaterMaskThresholdMeters, rFlatValues);
 	rTexture.MakeMipmaps(vkFormat);
-	rTexture.Save(rSavePath, vkFormat, saveOptions);
+	if (pMip2Output != nullptr)
+	{
+		ASSERT(iMaskDivisor == kiElevationDivisor);
+		int64_t iMipCount = std::ssize(rTexture.mData);
+		if (iMipCount < 3 || iMipCount > 15)
+		{
+			throw std::runtime_error(std::format("Island texture \"{}\" produced {}x{} with {} mips; expected 3 to 15 mips.", rSavePath, rTexture.miWidth, rTexture.miHeight, iMipCount));
+		}
+	}
+
+	// Scope the full encoded mip chain so it frees before SaveJpegSidecar allocates its RGB buffer.
+	{
+		std::vector<std::byte> encoded = rTexture.Save(rSavePath, vkFormat, saveOptions);
+		if (pMip2Output != nullptr)
+		{
+			int64_t iMip2Offset = common::ComputeImageByteSize(vkFormat, rTexture.miWidth, rTexture.miHeight, 2, 1, 1);
+			int64_t iMip2Size = common::SizeInBytes(vkFormat, iElevationWidth, iElevationHeight);
+			pMip2Output->assign(encoded.begin() + iMip2Offset, encoded.begin() + iMip2Offset + iMip2Size);
+		}
+	}
+
 	rTexture.SaveJpegSidecar(rJpegPath, kiJpegSidecarQuality, jpegOptions);
 }
 
@@ -636,8 +656,15 @@ static void ReadProcessedMesh(const std::filesystem::path& rIntermediatesDir, st
 
 // Decodes mip 2 of a leaf's BC texture intermediate: the texture is encoded from the crop, kiElevationDivisor
 // times the heightmap, so mip 2 matches the heightmap sample for sample.
-static std::vector<uint8_t> DecodeIslandTextureMip2(const std::filesystem::path& rFile, VkFormat vkFormat, int64_t iHeightmapWidth, int64_t iHeightmapHeight)
+static std::vector<uint8_t> DecodeIslandTextureMip2(const std::filesystem::path& rFile, VkFormat vkFormat, int64_t iHeightmapWidth, int64_t iHeightmapHeight, std::span<const std::byte> encodedMip2)
 {
+	if (!encodedMip2.empty())
+	{
+		ASSERT(std::ssize(encodedMip2) == common::SizeInBytes(vkFormat, iHeightmapWidth, iHeightmapHeight));
+		return DecodeBcnToRgba8(encodedMip2.data(), iHeightmapWidth, iHeightmapHeight, vkFormat);
+	}
+
+	gpFileManager->mpInputFingerprintCache->RequirePinned(rFile);
 	std::vector<std::byte> fileBytes = common::ReadEntireFile(rFile);
 	TextureIntermediateHeader header = ReadTextureIntermediateHeader(fileBytes);
 	// 15 is the mip ceiling ExportTexture enforces on the same intermediate.
@@ -670,7 +697,7 @@ static std::vector<uint8_t> DecodeIslandTextureMip2(const std::filesystem::path&
 // samples: alpha is the fraction at or above the underwater mask threshold, and RGB the mean of Color times AO
 // over only those samples, because underwater texels are already masked to black and straight-alpha blending
 // would darken the coastline a second time.
-static void BuildIslandThumbnail(const std::filesystem::path& rInputPath, const BakedDimensions& rBaked, ExportedIsland& rOut)
+static void BuildIslandThumbnail(const std::filesystem::path& rInputPath, const BakedDimensions& rBaked, std::span<const std::byte> colorMip2, std::span<const std::byte> ambientOcclusionMip2, ExportedIsland& rOut)
 {
 	// The leaf's share of the route picture on each axis: integer ceiling, rounded up to a multiple of 4.
 	rOut.iThumbnailWidth = common::RoundUp<int64_t, 4>((rBaked.iCropWidth * common::kiIslandThumbnailRouteSize + rBaked.iFullTexturePixels - 1) / rBaked.iFullTexturePixels);
@@ -682,8 +709,8 @@ static void BuildIslandThumbnail(const std::filesystem::path& rInputPath, const 
 		throw std::runtime_error(std::format("Island leaf \"{}\" heightmap {}x{} is smaller than its {}x{} thumbnail.", rInputPath, iHeightmapWidth, iHeightmapHeight, rOut.iThumbnailWidth, rOut.iThumbnailHeight));
 	}
 
-	std::vector<uint8_t> color = DecodeIslandTextureMip2(rInputPath / kpcIslandColor, VK_FORMAT_BC7_UNORM_BLOCK, iHeightmapWidth, iHeightmapHeight);
-	std::vector<uint8_t> ambientOcclusion = DecodeIslandTextureMip2(rInputPath / kpcIslandAmbientOcclusion, VK_FORMAT_BC4_UNORM_BLOCK, iHeightmapWidth, iHeightmapHeight);
+	std::vector<uint8_t> color = DecodeIslandTextureMip2(rInputPath / kpcIslandColor, VK_FORMAT_BC7_UNORM_BLOCK, iHeightmapWidth, iHeightmapHeight, colorMip2);
+	std::vector<uint8_t> ambientOcclusion = DecodeIslandTextureMip2(rInputPath / kpcIslandAmbientOcclusion, VK_FORMAT_BC4_UNORM_BLOCK, iHeightmapWidth, iHeightmapHeight, ambientOcclusionMip2);
 
 	rOut.thumbnailPixels.resize(static_cast<size_t>(rOut.iThumbnailWidth * rOut.iThumbnailHeight * 4));
 	for (int64_t iY = 0; iY < rOut.iThumbnailHeight; ++iY)
@@ -858,6 +885,8 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 	// MakeMipmaps on each so the flat-value underwater regions propagate down the mip chain via
 	// the box / linear downsample naturally — the BC encoder then sees long constant runs at every
 	// mip, and zlib catches the across-block repetition for free.
+	std::vector<std::byte> ambientOcclusionMip2;
+	std::vector<std::byte> colorMip2;
 	if (bEncodeTextures)
 	{
 		gpFileManager->mpInputFingerprintCache->Pin(intermediatesDirectory / "AmbientOcclusion.r16");
@@ -871,7 +900,7 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 			Texture texture(intermediatesDirectory / "AmbientOcclusion.r16", FileType::kUint16Raw, baked.iCropWidth, baked.iCropHeight);
 			SyncBeachAmbientOcclusion(texture, beachMasks.geometryWeight, iElevationWidth, iElevationHeight, kiElevationDivisor);
 			const float pfFlatAmbientOcclusion[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-			MaskMipSaveTexture(texture, rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, kiElevationDivisor, pfFlatAmbientOcclusion, VK_FORMAT_BC4_UNORM_BLOCK, rInputPath / kpcIslandAmbientOcclusion, {}, diagnosticsDirectory / "AmbientOcclusion.jpg", TextureOptions::kGrayscale);
+			MaskMipSaveTexture(texture, rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, kiElevationDivisor, pfFlatAmbientOcclusion, VK_FORMAT_BC4_UNORM_BLOCK, rInputPath / kpcIslandAmbientOcclusion, {}, diagnosticsDirectory / "AmbientOcclusion.jpg", TextureOptions::kGrayscale, &ambientOcclusionMip2);
 		}
 
 		// Material masks: pack Rock / Sand / Snow / Flow PNGs into a single BC7 RGBA texture cropped to
@@ -889,7 +918,7 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 			// Flat alpha stays 255 so BC7 keeps its alpha-free mode and the kVerifyNoAlpha assert
 			// at Save still passes — RGB carries the underwater zero, alpha is invariant.
 			const float pfFlatColor[4] = {0.0f, 0.0f, 0.0f, 255.0f};
-			MaskMipSaveTexture(texture, rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, kiElevationDivisor, pfFlatColor, VK_FORMAT_BC7_UNORM_BLOCK, rInputPath / kpcIslandColor, TextureOptions::kVerifyNoAlpha, diagnosticsDirectory / "Color.jpg", {});
+			MaskMipSaveTexture(texture, rOut.cpuHeightmapData, iElevationWidth, iElevationHeight, kiElevationDivisor, pfFlatColor, VK_FORMAT_BC7_UNORM_BLOCK, rInputPath / kpcIslandColor, TextureOptions::kVerifyNoAlpha, diagnosticsDirectory / "Color.jpg", {}, &colorMip2);
 		}
 
 		{
@@ -908,7 +937,7 @@ static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIs
 	}
 
 	// After the encode, so a re-encode's Color and AO feed the picture.
-	BuildIslandThumbnail(rInputPath, baked, rOut);
+	BuildIslandThumbnail(rInputPath, baked, colorMip2, ambientOcclusionMip2, rOut);
 }
 
 std::optional<common::ChunkFlags_t> ExportIsland::Handles(const std::filesystem::directory_entry& rDirectoryEntry)

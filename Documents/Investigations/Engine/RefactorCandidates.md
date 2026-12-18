@@ -19,6 +19,10 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-18 agy/bc75f221-c235-4205-8972-52fdd7da44cf — Size observation —
+  DataPacker/Source/ExportJobs/ExportIsland.cpp:659-759 contains a cohesive
+  thumbnail decoding and averaging pair suitable for a separate manager
+  follow-up.
 - 2026-12-17 agy/73d20e79-0c5e-4818-b91c-0149ae96e9b7 —
   DataPacker/Source/BlenderExport.cpp:155 — validate the canonical source
   against the input roots with `RequireInputRootPath(canonicalSource)` at the

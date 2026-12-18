@@ -176,11 +176,18 @@ The BC outputs are tracked in the checkout, which shapes the texture stage: its
 version stays a plain `int64_t` outside `ExportJob::Version(...)`, so a
 chunk-header layout change cannot rewrite hundreds of megabytes of tracked
 textures for byte-identical output. `BakedIsland.json` is the sole owner of
-island texture freshness: published leaves skip BC encoding, while unpublished
-leaves always dirty `ExportIsland::CheckDirty`, pin their raw cache texture
-inputs (`ExportIslandData` via `ExportIsland::Export`) under `ScopedInputPins`,
-and re-encode the delivered BC textures (`kpcDeliveredFiles` in
-`PublishedIslandBake.cpp`) unconditionally.
+island texture freshness. Published leaves skip BC encoding, fingerprint and
+pin `kpcIslandColor` and `kpcIslandAmbientOcclusion` in
+`ExportIsland::GetInputFingerprint` under `ScopedInputPins`, and read them for
+`BuildIslandThumbnail` through `DecodeIslandTextureMip2`, which enforces
+`RequirePinned` before `common::ReadEntireFile`. Unpublished leaves always
+dirty `ExportIsland::CheckDirty`, pin their raw cache texture inputs
+(`ExportIslandData` via `ExportIsland::Export`) under `ScopedInputPins`,
+re-encode the delivered BC textures (`kpcDeliveredFiles` in
+`PublishedIslandBake.cpp`) unconditionally, and pass the freshly encoded
+in-memory Color and AO BC slices into `BuildIslandThumbnail` for
+`DecodeIslandTextureMip2` without reading those written outputs back from disk
+or pinning them.
 
 ## See Also
 
