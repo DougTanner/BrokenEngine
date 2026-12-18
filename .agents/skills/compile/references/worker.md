@@ -358,19 +358,19 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
   primary checkout, or baseline. A blocked result is a stop, not a cue to redo
   its work by hand.
 - Session setup at each worktree creation or `/reset-worktree` seeds the
-  worktree's DataPacker and ModelViewer Release Output by verified copy from the
-  primary bootstrap prebuilds, and otherwise builds each locally, so
-  `DataPacker.exe` and `ModelViewer.exe` are already present when the session
-  begins. The seed conditions and local-build fallbacks are in
-  `.agents/scripts/Build-WorktreeTarget.ps1`. A session that changes either
-  target's sources performs a full local rebuild on its first build of that
-  target. Bootstrap also refreshes primary Shared data per game
+  worktree's DataPacker Release Output by verified copy from the primary
+  bootstrap prebuild, and otherwise builds it locally, so `DataPacker.exe` is
+  already present when the session begins; ModelViewer is built on demand
+  through `/compile`. The seed conditions and local-build fallback are in
+  `.agents/scripts/Build-WorktreeTarget.ps1`. A session that changes DataPacker
+  sources performs a full local rebuild on its first DataPacker build. Bootstrap
+  also refreshes primary Shared data per game
   ([Wrapper bootstrap Shared-data refresh](runtime-data-mode.md#wrapper-bootstrap-shared-data-refresh)),
   and a nonzero DataPacker exit fails session setup. DataPacker's
   per-Windows-session `"BrokenEngineDataPacker"` mutex and the PC-global
   AgentTools bootstrap mutex are the two cross-worktree build coordination
-  points; add no others (the seed copies reuse the bootstrap mutex for their
-  prebuilds). They now nest: bootstrap holds its own mutex while that refresh
+  points; add no others (the seed copy reuses the bootstrap mutex for its
+  prebuild). They now nest: bootstrap holds its own mutex while that refresh
   waits for `"BrokenEngineDataPacker"`, and that wait is deliberately unbounded,
   so a peer DataPacker run or a rare island bake can block session setup long
   enough to time other bootstrap runs out.
@@ -388,8 +388,8 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
   only exceptions to worktree-local build artifacts.
 - Keep existing build serialization and the gated AgentTools promotion path; do
   not share mutable build output between checkouts (the session-setup DataPacker
-  and ModelViewer seeds are one-time verified copies the worktree then owns and
-  may rebuild over, not shared output).
+  seed is a one-time verified copy the worktree then owns and may rebuild over,
+  not shared output).
 - The AgentTools targets build into a session-local `OutDir` because the default
   Output is the shared immutable primary Output held by the running WorktreeCli
   driver; a default-output WorktreeCli build therefore fails with a structural

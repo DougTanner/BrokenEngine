@@ -363,6 +363,7 @@
     <Error Condition="'$(RunDataPacker)'!='true' and '$(RunDataPacker)'!='false'" Text="RunDataPacker must be true or false." />
     <Error Condition="'$(DataBuildMode)'=='Shared' and '$(RunDataPacker)'!='false'" Text="Shared DataBuildMode requires RunDataPacker=false." />
     <Error Condition="'$(GameDataDirectoryIsAbsolute)'!='True'" Text="ModelViewer requires an absolute GameDataDirectory; configure data through /compile." />
+    <Error Condition="'$(DataRepositoryIsLinkedWorktree)'=='True' and '$(DataBuildMode)'=='Local' and '$(RunDataPacker)'=='false'" Text="ModelViewer data properties are not configured in this linked worktree; run /compile -Target ModelViewer before building in Visual Studio." />
   </Target>
   <Target Name="PrepareModelViewerData" BeforeTargets="ClCompile" DependsOnTargets="CustomBuildStep">
     <PropertyGroup Condition="'$(DataBuildMode)'=='Shared' and $([System.IO.File]::Exists('$(ProjectDir)..\..\..\..\.git')) and exists('$(ProjectDir)Build\ResolvedData.props')">

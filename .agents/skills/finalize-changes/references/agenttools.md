@@ -41,10 +41,10 @@ consumed by every linked worktree and names changed CLI contracts.
 Wrapper bootstrap is the only in-place shared-Output build path. It runs in
 session setup at each worktree creation or `/reset-worktree` under its global
 mutex, incrementally rebuilds WorktreeCli, AgentHarness, and ThirdParty, and
-best-effort prebuilds DataPacker and ModelViewer Release for worktree seeds; it
-also runs on demand with `-SharedDataOnly`, which builds only the DataPacker
-prebuild and refreshes Shared data. Routine builds consume immutable primary
-outputs and never promote or copy tools.
+best-effort prebuilds DataPacker Release for worktree seeding; it also runs on
+demand with `-SharedDataOnly`, which builds only the DataPacker prebuild and
+refreshes Shared data. Routine builds consume immutable primary outputs and
+never promote or copy tools.
 
 ## Post-landing AgentTools promotion
 

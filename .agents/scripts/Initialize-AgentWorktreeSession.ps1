@@ -126,9 +126,7 @@ Write-Host ''
 & (Join-Path $root '.agents\scripts\Provision-WorktreeThirdParty.ps1') -RepositoryRoot $Worktree -WaitSeconds $WaitSeconds
 Assert-AgentWorktreeSkillsLink $Worktree
 Write-Host ''
-& (Join-Path $root '.agents\scripts\Build-WorktreeTarget.ps1') -Target DataPacker -Worktree $Worktree -WorktreeCliExecutable $worktreeCli -PrimaryCheckout $root -Baseline $Baseline
-Write-Host ''
-& (Join-Path $root '.agents\scripts\Build-WorktreeTarget.ps1') -Target ModelViewer -Worktree $Worktree -WorktreeCliExecutable $worktreeCli -PrimaryCheckout $root -Baseline $Baseline
+& (Join-Path $root '.agents\scripts\Build-WorktreeTarget.ps1') -Worktree $Worktree -WorktreeCliExecutable $worktreeCli -PrimaryCheckout $root
 $privateRepos = @(Get-AgentPrivateProjectRepositories $Worktree)
 $privatePrefixes = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($repo in $privateRepos) { [void]$privatePrefixes.Add($repo.Prefix) }

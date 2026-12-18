@@ -120,11 +120,13 @@ Do not bypass the wrapper. When a worktree is created, or reset with
 it, rebuilds the shared primary binaries incrementally — the AgentTools
 executables (WorktreeCli, AgentHarness) and ThirdParty in Debug/Profile/Release
 — so they always match primary HEAD, re-exports the primary game data with the
-rebuilt DataPacker, prebuilds ModelViewer Release in the primary against that
-data, provisions links to the primary ThirdParty/tool outputs, verifies the
-worktree's skills are available (the `.claude/skills` link for Claude Code,
-Codex, and Antigravity CLI), and seeds or builds the worktree's DataPacker and
-ModelViewer. Reattaching runs none of this setup.
+rebuilt DataPacker, provisions links to the primary ThirdParty/tool outputs,
+verifies the worktree's skills are available (the `.claude/skills` link for
+Claude Code, Codex, and Antigravity CLI), and seeds or builds the worktree's
+DataPacker. ModelViewer is built on demand through
+`/compile -Target ModelViewer`, which writes `Build\ResolvedData.props` and
+configures the worktree before its first Visual Studio ModelViewer build.
+Reattaching runs none of this setup.
 
 A newly created worktree skips the `Engine/Data/Islands` and
 `Engine/Data/Textures` source trees (~989 MB) through Git sparse checkout, so

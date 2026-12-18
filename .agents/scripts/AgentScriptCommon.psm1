@@ -603,7 +603,7 @@ function Compare-AgentSharedDataRecord([string] $Root, [string] $DataDirectory, 
 }
 
 # The ModelViewer Build\ResolvedData.props under Root, which Visual Studio imports so it builds with the same resolved data
-# properties as the last /compile or session-setup seed of ModelViewer. A Shared build saves the publish identity its
+# properties as the last /compile of ModelViewer. A Shared build saves the publish identity its
 # stamp vouched for, which the project's precompile target requires to equal the current one; Local saves it empty.
 function Write-AgentModelViewerResolvedData([string] $Root, [string] $DataBuildMode, [string] $RunDataPacker, [string] $GameDataDirectory, [string] $GeneratedDataIncludeRoot, [string] $SharedDataPublishIdentity) {
 	$viewerBuildDirectory = Join-Path $Root 'Projects\ModelViewer\Platforms\VisualStudio2026\Build'

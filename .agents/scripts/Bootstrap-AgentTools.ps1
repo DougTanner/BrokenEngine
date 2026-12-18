@@ -77,23 +77,18 @@ try {
 	foreach ($solution in @($worktreeCliSolution, $agentHarnessSolution, $thirdPartySolution)) {
 		if (-not (Test-Path -LiteralPath $solution -PathType Leaf)) { throw "Bootstrap solution is missing: '$solution'." }
 	}
-	# DataPacker and ModelViewer are intentionally kept out of the hard-fail existence check above: their
-	# prebuilds are best-effort, so a missing solution warns and skips rather than failing the bootstrap run.
-	# Each tree list holds every tracked tree its target's build reads, in stamp order; Build-WorktreeTarget.ps1 keeps
-	# the same lists.
+	# DataPacker is intentionally kept out of the hard-fail existence check above: its prebuild is
+	# best-effort, so a missing solution warns and skips rather than failing the bootstrap run.
+	# The tree list holds every tracked tree DataPacker's build reads, in stamp order; Build-WorktreeTarget.ps1 keeps
+	# the same list.
 	$dataPackerSolution = Join-Path $root 'DataPacker\Platforms\VisualStudio2026\DataPacker.sln'
 	$dataPackerOutput = Join-Path $root 'DataPacker\Platforms\VisualStudio2026\Output'
 	$dataPackerExe = Join-Path $dataPackerOutput 'DataPacker.exe'
 	$dataPackerStampPath = Join-Path $dataPackerOutput 'DataPackerPrebuildStamp.txt'
 	$dataPackerTrees = @('DataPacker', 'Common', 'ThirdParty')
-	$modelViewerSolution = Join-Path $root 'Projects\ModelViewer\Platforms\VisualStudio2026\ModelViewer.sln'
-	$modelViewerOutput = Join-Path $root 'Projects\ModelViewer\Platforms\VisualStudio2026\Output'
-	$modelViewerExe = Join-Path $modelViewerOutput 'ModelViewer.exe'
-	$modelViewerStampPath = Join-Path $modelViewerOutput 'ModelViewerPrebuildStamp.txt'
-	$modelViewerTrees = @('Projects/ModelViewer', 'Common', 'Engine', 'ThirdParty', 'DataPacker', 'Projects/BrokenEngineSandbox/Data')
 
 	$commonBuildArguments = @('/p:Platform=x64', '/p:EnableClangTidyCodeAnalysis=false', '/p:RunCodeAnalysis=false', '/verbosity:minimal')
-	function Invoke-BootstrapBuild([string] $Solution, [string] $Configuration, [string] $Executable, [string[]] $ExtraArguments = @()) {
+	function Invoke-BootstrapBuild([string] $Solution, [string] $Configuration, [string] $Executable) {
 		# Blank line so each build's MSBuild output reads as its own block in the bootstrap run's transcript.
 		Write-Host ''
 		# A link in place fails while another session runs $Executable, so the original is renamed aside
@@ -112,7 +107,7 @@ try {
 		}
 		try {
 			if ($null -ne $aside) { [IO.File]::Move("$aside.staging", $Executable) }
-			$exitCode = Invoke-WorktreeCliTrackedProcess -Executable $msBuild -ArgumentList (@($Solution, "/p:Configuration=$Configuration") + $commonBuildArguments + $ExtraArguments) -WorkingDirectory $root
+			$exitCode = Invoke-WorktreeCliTrackedProcess -Executable $msBuild -ArgumentList (@($Solution, "/p:Configuration=$Configuration") + $commonBuildArguments) -WorkingDirectory $root
 		}
 		finally {
 			if ($null -ne $aside -and -not (Test-Path -LiteralPath $Executable)) { [IO.File]::Move($aside, $Executable) }
@@ -136,7 +131,7 @@ try {
 	# it covers every input the target consumes, and the post-build snapshot hold identical tree hashes
 	# and a clean state. Returns $true only when it wrote the stamp; a null pre-snapshot was already
 	# warned about and skips silently.
-	function Invoke-StampedPrebuild([string] $Name, [object] $PreSnapshot, [string] $Solution, [string] $Executable, [string] $StampPath, [string[]] $Trees, [string[]] $ExtraArguments = @()) {
+	function Invoke-StampedPrebuild([string] $Name, [object] $PreSnapshot, [string] $Solution, [string] $Executable, [string] $StampPath, [string[]] $Trees) {
 		if ($null -eq $PreSnapshot) { return $false }
 		$treeNames = ($Trees | ForEach-Object { "$_/" }) -join ', '
 		try {
@@ -144,7 +139,7 @@ try {
 				Write-Warning "Primary has uncommitted changes under $($treeNames), so the $Name Release prebuild was skipped: $($PreSnapshot.Dirty -join '; ')."
 				return $false
 			}
-			Invoke-BootstrapBuild $Solution 'Release' $Executable $ExtraArguments
+			Invoke-BootstrapBuild $Solution 'Release' $Executable
 			if (-not (Test-Path -LiteralPath $Executable -PathType Leaf)) { throw "$Name executable is missing after the prebuild: '$Executable'." }
 			$bytes = [IO.File]::ReadAllBytes($Executable)
 			$hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
@@ -424,31 +419,29 @@ try {
 				Clear-BootstrapDataPackerCache -GameProject $GameProject -WaitSeconds $WaitSeconds -CacheDirectory $CacheDirectory
 				Write-Warning ("The primary Shared data publish identity '$(Get-AgentSharedDataPublishPath $Root $GameProject)' is absent, unreadable, or names neither this refresh's export nor the identity before it, " +
 					'so this refresh could not verify the published data as its own export, the Shared data stamp was not written, and worktree game builds resolve Local until a clean refresh.')
-				return $false
+				return
 			}
 			if ($null -ne $watcherSnapshot.Error) {
 				Clear-BootstrapDataPackerCache -GameProject $GameProject -WaitSeconds $WaitSeconds -CacheDirectory $CacheDirectory
 				Write-Warning "Primary data-input watcher reported an error or overflow during the $GameProject data refresh, so the Shared data stamp was not written and worktree game builds resolve Local until a clean refresh: $($watcherSnapshot.Error)"
-				return $false
+				return
 			}
 			if ($dataInputChanges.Count -ne 0) {
 				Clear-BootstrapDataPackerCache -GameProject $GameProject -WaitSeconds $WaitSeconds -CacheDirectory $CacheDirectory
 				Write-Warning ("Primary data inputs differ from commit $StampCommit after the data refresh, so the Shared data stamp was not written and worktree game builds resolve Local until a clean refresh: $($dataInputChanges -join '; '). " +
 					'When the export itself rewrote tracked data inputs (island BC textures or tracked proof markers), commit them in the primary before retrying the refresh.')
-				return $false
+				return
 			}
 			if ($watchedInputChanges.Count -gt 0) {
 				Clear-BootstrapDataPackerCache -GameProject $GameProject -WaitSeconds $WaitSeconds -CacheDirectory $CacheDirectory
 				Write-Warning "Primary data inputs were modified during the $GameProject data refresh (even if reverted to identical bytes), so the Shared data stamp was not written and worktree game builds resolve Local until a clean refresh: $($watchedInputChanges -join '; ')."
-				return $false
+				return
 			}
 			[IO.File]::WriteAllText($DataStampPath, "$StampCommit`n$publishedIdentity`n")
-			return $true
 		}
 		catch {
 			Write-Warning "Could not check the primary publish identity and data inputs after the data refresh, so the Shared data stamp was not written and worktree game builds resolve Local until a clean refresh: $($_.Exception.Message)"
 			Clear-BootstrapDataPackerCache -GameProject $GameProject -WaitSeconds $WaitSeconds -CacheDirectory $CacheDirectory
-			return $false
 		}
 	}
 
@@ -466,20 +459,13 @@ try {
 			$builtStamp = Get-AgentToolsSourceStamp
 			if ($null -ne $builtStamp) { [IO.File]::WriteAllText($stampPath, $builtStamp + "`n") }
 		}
-		# Snapshot each prebuild's inputs before the ThirdParty Release lib it links is (re)built just below
-		# (skipped under -SharedDataOnly, where the DataPacker stamp's ThirdParty tree must match instead), so
-		# the post-build re-check in Invoke-StampedPrebuild covers a landing or user VS build that advances
-		# any consumed input in between, including one landing between the lib build and the later
-		# ModelViewer prebuild. -SharedDataOnly runs no ModelViewer prebuild. Best-effort like the prebuilds:
-		# a snapshot failure disables that prebuild.
+		# Snapshot DataPacker's prebuild inputs before the ThirdParty Release lib it links is (re)built just
+		# below (skipped under -SharedDataOnly, where the DataPacker stamp's ThirdParty tree must match instead),
+		# so the post-build re-check in Invoke-StampedPrebuild covers a landing or user VS build that advances
+		# any consumed input in between. Best-effort like the prebuild: a snapshot failure disables the prebuild.
 		$dataPackerPreSnapshot = $null
 		try { $dataPackerPreSnapshot = Get-PrebuildSnapshot $dataPackerTrees }
 		catch { Write-Warning "Could not snapshot DataPacker prebuild inputs, so the prebuild was skipped: $($_.Exception.Message)" }
-		$modelViewerPreSnapshot = $null
-		if (-not $SharedDataOnly) {
-			try { $modelViewerPreSnapshot = Get-PrebuildSnapshot $modelViewerTrees }
-			catch { Write-Warning "Could not snapshot ModelViewer prebuild inputs, so the prebuild was skipped: $($_.Exception.Message)" }
-		}
 		if ($SharedDataOnly -and $null -ne $dataPackerPreSnapshot) {
 			# The prebuild links the existing ThirdParty Release lib, built from the existing stamp's ThirdParty tree (third line) and
 			# its Common tree's force-included DebugDefines.h and included ErrorUtils.h, so a new stamp must not record a
@@ -510,7 +496,6 @@ try {
 		# whose own $WaitSeconds bootstrap-mutex deadline expires during that refresh fails with the existing
 		# mutex-timeout error, which is the expected outcome there rather than a defect.
 		$refreshedDataDirectories = [Collections.Generic.List[string]]::new()
-		$stampedDataProjects = [Collections.Generic.List[string]]::new()
 		$gameProjects = @()
 		if ($dataPackerPrebuiltClean) {
 			# Only game projects whose client project is committed at HEAD are refreshed, so a project still
@@ -1203,27 +1188,11 @@ namespace BrokenEngine {
 				}
 				if ($dataPackerExitCode -ne 0) { throw "The primary DataPacker run failed with exit code $dataPackerExitCode, so '$gameDataDirectory' may be incomplete. Fix the offending asset in the primary checkout outside an agent session (or run DataPacker there directly), then retry." }
 				$refreshedDataDirectories.Add($gameDataDirectory)
-				if (Invoke-BootstrapPostExportGate -Root $root -GameProject $gameProject -StampCommit $stampCommit -ExportPublishIdentity $exportPublishIdentity -PriorPublishIdentity $priorPublishIdentity -DataStampPath $dataStampPath -Watcher $watcher -WaitSeconds $WaitSeconds) {
-					$stampedDataProjects.Add($gameProject)
-				}
+				Invoke-BootstrapPostExportGate -Root $root -GameProject $gameProject -StampCommit $stampCommit -ExportPublishIdentity $exportPublishIdentity -PriorPublishIdentity $priorPublishIdentity -DataStampPath $dataStampPath -Watcher $watcher -WaitSeconds $WaitSeconds
 			}
 			finally {
 				$watcher.Dispose()
 			}
-		}
-		# ModelViewer compiles the generated BrokenEngineSandbox data headers and embeds the data path, so it
-		# is prebuilt only against data this run exported and stamped, with the four data properties a Shared
-		# worktree build passes (derived as Resolve-CompileContext.ps1 derives them). Every path that leaves
-		# that data stamp unwritten has already warned.
-		if (-not $SharedDataOnly -and 'BrokenEngineSandbox' -cin $stampedDataProjects) {
-			$modelViewerDataDirectory = Get-AgentCanonicalPath (Join-Path $root 'Projects\BrokenEngineSandbox\Platforms\VisualStudio2026\Output\Data')
-			$modelViewerDataProperties = @(
-				'/p:DataBuildMode=Shared',
-				'/p:RunDataPacker=false',
-				"/p:GameDataDirectory=$modelViewerDataDirectory",
-				"/p:GeneratedDataIncludeRoot=$(Get-AgentCanonicalPath ([IO.Path]::GetDirectoryName($modelViewerDataDirectory)))"
-			)
-			[void] (Invoke-StampedPrebuild 'ModelViewer' $modelViewerPreSnapshot $modelViewerSolution $modelViewerExe $modelViewerStampPath $modelViewerTrees $modelViewerDataProperties)
 		}
 		Write-Host ''
 		if (-not $SharedDataOnly) { Write-Host "Built primary AgentTools and ThirdParty at '$worktreeCliOutput', '$agentHarnessOutput', and '$thirdPartyOutput'." }

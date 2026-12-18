@@ -187,24 +187,23 @@ or `/reset-worktree` can move primary Data here and force header recompiles.
 
 The same refresh also runs on demand, from the session worktree root, as
 `pwsh -NoProfile -NonInteractive -File .agents/scripts/Bootstrap-AgentTools.ps1 -RepositoryRoot '<primary checkout>' -SharedDataOnly`.
-It skips the AgentTools and ThirdParty builds and the ModelViewer prebuild,
-keeps the DataPacker prebuild, the bootstrap mutex, and the DataPacker prebuild
-stamp and data stamp rules, and skips the DataPacker prebuild and the refresh,
-with a warning naming worktree creation, `/reset-worktree`, or explicit primary
-maintenance (a full run without `-SharedDataOnly`), when primary ThirdParty,
-its force-included `Common/DebugDefines.h`, or the `Common/ErrorUtils.h` its
-wrapper sources include changed since the last prebuild or the DataPacker
-prebuild stamp is missing or unreadable. Every skip exits 0, so its
-`Refreshed primary data at` line is the only sign the refresh ran. It runs this
-worktree's copies of the bootstrap scripts against the primary checkout, so a
-session runs it without asking the user unless this worktree's own committed or
-uncommitted changes, measured from its merge base with primary main, touch
-`.agents/scripts/`; then it asks the user first. One run can outlast a tool-call
-timeout, up to `-WaitSeconds` for the bootstrap mutex, then the DataPacker
-prebuild and the export, so it runs where a tool-call timeout cannot kill it,
-for example with the host's background-execution parameter such as
-`run_in_background`; a killed shell stops the export midway and leaves the
-primary data unstamped.
+It skips the AgentTools and ThirdParty builds, keeps the DataPacker prebuild,
+the bootstrap mutex, and the DataPacker prebuild stamp and data stamp rules,
+and skips the DataPacker prebuild and the refresh, with a warning naming
+worktree creation, `/reset-worktree`, or explicit primary maintenance (a full
+run without `-SharedDataOnly`), when primary ThirdParty, its force-included
+`Common/DebugDefines.h`, or the `Common/ErrorUtils.h` its wrapper sources
+include changed since the last prebuild or the DataPacker prebuild stamp is
+missing or unreadable. Every skip exits 0, so its `Refreshed primary data at`
+line is the only sign the refresh ran. It runs this worktree's copies of the
+bootstrap scripts against the primary checkout, so a session runs it without
+asking the user unless this worktree's own committed or uncommitted changes,
+measured from its merge base with primary main, touch `.agents/scripts/`; then
+it asks the user first. One run can outlast a tool-call timeout, up to
+`-WaitSeconds` for the bootstrap mutex, then the DataPacker prebuild and the
+export, so it runs where a tool-call timeout cannot kill it, for example with
+the host's background-execution parameter such as `run_in_background`; a killed
+shell stops the export midway and leaves the primary data unstamped.
 
 The bootstrap mutex serializes each game's refresh with context resolution and
 Shared stamp checks (`shared-data.refresh-timeout` on timeout). Before export,
