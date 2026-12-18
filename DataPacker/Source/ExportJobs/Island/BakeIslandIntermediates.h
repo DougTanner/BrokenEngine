@@ -1,7 +1,7 @@
 #pragma once
 
-// Prepass validates published source geometry or publishes a proven author cache.
-// Explicit authoring may run dirty Gaea/split stages. Throws on failure.
+// Prepass validates published island routes; explicit authoring may run dirty Gaea/split stages
+// and copy geometry (publication defers to FinalizePublishedIslandBakes). Throws on failure.
 void BakeIslandIntermediates();
 
 struct WorldDimensions
