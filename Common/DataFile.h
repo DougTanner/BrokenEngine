@@ -463,11 +463,19 @@ static_assert(sizeof(ShaderHeader) == 24, "ShaderHeader layout changed — bump 
 
 struct TextureHeader
 {
+	static constexpr int64_t kiMaxTextureDimension = 16'384;
+	static constexpr int64_t kiMaxMipLevels = 15;
+
 	int64_t iTextureWidth = 0;
 	int64_t iTextureHeight = 0;
 	int64_t iMipLevels = 0;
 	VkFormat vkFormat = VK_FORMAT_UNDEFINED;
 	uint32_t uiArrayLayers = 1;
+
+	static constexpr bool AreDimensionsValid(int64_t iWidth, int64_t iHeight, int64_t iMipLevels)
+	{
+		return iWidth > 0 && iHeight > 0 && iMipLevels > 0 && iWidth <= kiMaxTextureDimension && iHeight <= kiMaxTextureDimension && iMipLevels <= kiMaxMipLevels;
+	}
 };
 static_assert(sizeof(TextureHeader) == 32, "TextureHeader layout changed — bump DataHeader::kiVersion; unless sizeof(ChunkHeader) also changed, bump ExportTexture::kiVersion's raw version too (cached chunk headers aren't otherwise re-exported)");
 static_assert(BT_OFFSETOF(TextureHeader, uiArrayLayers) == 28, "TextureHeader::uiArrayLayers offset changed — bump DataHeader::kiVersion and ExportTexture::kiVersion's raw version");

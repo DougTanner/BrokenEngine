@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Invoke-Codex.ps1",
+  "symptom": "plan-audit policy refusal on bridge launch",
+  "date": "2026-12-18",
+  "sessionBranch": "agy/c6047cb1-70f5-4781-b4f1-c6ea7afffcb8",
+  "evidence": "Invoke-Codex.ps1 -Skill plan-audit returned failed receipt (exitCode=1, policy refusal after 4m43s); repeated audit through native reviewer fallback"
+}

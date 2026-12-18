@@ -30,9 +30,8 @@ struct BakedDimensions
 };
 
 inline constexpr char kpcBakedDimensionsFile[] = "BakedDimensions.json";
-// ExportTexture enforces the mip ceiling; thumbnail generation reads mip 2, setting the minimum.
+// common::TextureHeader::kiMaxMipLevels owns the mip ceiling; thumbnail generation reads mip 2, setting the minimum.
 inline constexpr int64_t kiIslandThumbnailMinimumMipCount = 3;
-inline constexpr int64_t kiIslandThumbnailMaximumMipCount = 15;
 
 // Reads the canonical source leaf dimensions after route validation; throws if missing or malformed.
 BakedDimensions ReadBakedDimensions(const std::filesystem::path& rLeafFolder);
@@ -63,9 +62,6 @@ ProcessedMesh BuildPostBeachProcessedMesh(const std::filesystem::path& rLeafFold
 // CCW convex hull of pixels at or above common::kfUnderwaterMaskThresholdMeters in island-local meters
 // (origin at center, +Y north). Throws if fewer than 3 vertices survive.
 std::vector<XMFLOAT2> BuildIslandValidAreaHull(const std::filesystem::path& rLeafFolder, std::span<const float> heightmapData, int64_t iWidth, int64_t iHeight, float fFootprintXMeters, float fFootprintYMeters);
-
-// Computes the inflated BC mip-chain byte size and throws if it or its zlib compressBound exceeds uLong.
-int64_t ValidateIslandTextureInflatedByteSize(const std::filesystem::path& rFile, VkFormat vkFormat, int64_t iWidth, int64_t iHeight, int64_t iMipCount);
 
 struct IslandChunkPayloadSizes
 {

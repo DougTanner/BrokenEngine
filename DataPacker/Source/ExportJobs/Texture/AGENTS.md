@@ -6,10 +6,12 @@ final chunk routing.
 
 ## Intermediate Contract
 
-`Texture::Save` writes a magic marker, dimensions, mip count, then the encoded
-payload. BCn and R16 intermediates are zlib-compressed on disk; half-float
-cubemap pre-pass output remains raw. Readers must use the shared parser and its
-returned payload offset rather than duplicating header math.
+`Texture::Save` validates dimensions and mip count through
+`ValidateTextureIntermediateDimensions` before encoding, then writes a magic
+marker, dimensions, mip count, and the encoded payload. BCn and R16
+intermediates are zlib-compressed on disk; half-float cubemap pre-pass output
+remains raw. Readers must use the shared parser and its returned payload offset
+rather than duplicating header math.
 
 Intermediates written by `Texture::Save` and by both IBL cubemap pre-pass
 writers in `ExportJobs/ExportCubemapIbl.cpp` are published through the shared

@@ -783,6 +783,14 @@ TextureIntermediateHeader ReadTextureIntermediateHeader(std::span<const std::byt
 	return header;
 }
 
+void ValidateTextureIntermediateDimensions(const std::filesystem::path& rPath, int64_t iWidth, int64_t iHeight, int64_t iMipCount)
+{
+	if (!common::TextureHeader::AreDimensionsValid(iWidth, iHeight, iMipCount))
+	{
+		throw std::runtime_error(std::format("Texture intermediate \"{}\" declares invalid dimensions {}x{} with {} mips (valid ranges: 1..{} per axis, 1..{} mips).", rPath, iWidth, iHeight, iMipCount, common::TextureHeader::kiMaxTextureDimension, common::TextureHeader::kiMaxMipLevels));
+	}
+}
+
 std::vector<uint8_t> DecodeBcnToRgba8(const std::byte* puiEncoded, int64_t iWidth, int64_t iHeight, VkFormat vkFormat)
 {
 	int64_t iBlocksX = (iWidth + 3) / 4;
@@ -904,6 +912,9 @@ void WriteStagedIntermediate(const std::filesystem::path& rPath, const std::func
 
 std::vector<std::byte> Texture::Save(const std::filesystem::path& rPath, VkFormat vkFormat, TextureOptions_t options)
 {
+	int64_t iMipMaps = std::ssize(mData);
+	ValidateTextureIntermediateDimensions(rPath, miWidth, miHeight, iMipMaps);
+
 	std::vector<std::byte> data = Export(vkFormat, options);
 
 	std::vector<std::byte> compressed = ZlibCompress(data);
@@ -914,7 +925,6 @@ std::vector<std::byte> Texture::Save(const std::filesystem::path& rPath, VkForma
 		rStream.write(reinterpret_cast<const char*>(&iMagic), sizeof(iMagic));
 		rStream.write(reinterpret_cast<const char*>(&miWidth), sizeof(miWidth));
 		rStream.write(reinterpret_cast<const char*>(&miHeight), sizeof(miHeight));
-		int64_t iMipMaps = std::ssize(mData);
 		rStream.write(reinterpret_cast<const char*>(&iMipMaps), sizeof(iMipMaps));
 		rStream.write(reinterpret_cast<const char*>(compressed.data()), static_cast<std::streamsize>(std::ssize(compressed)));
 	});

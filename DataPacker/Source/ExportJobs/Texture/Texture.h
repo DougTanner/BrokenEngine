@@ -93,6 +93,9 @@ struct TextureIntermediateHeader
 // check). Out-of-range qwords read as 0 rather than overrunning the buffer.
 TextureIntermediateHeader ReadTextureIntermediateHeader(std::span<const std::byte> data);
 
+// Throws std::runtime_error when dimensions or mip count fail common::TextureHeader::AreDimensionsValid.
+void ValidateTextureIntermediateDimensions(const std::filesystem::path& rPath, int64_t iWidth, int64_t iHeight, int64_t iMipCount);
+
 // Decodes one BC4/BC5/BC7 mip level of iWidth x iHeight, the level puiEncoded starts at, into RGBA8.
 std::vector<uint8_t> DecodeBcnToRgba8(const std::byte* puiEncoded, int64_t iWidth, int64_t iHeight, VkFormat vkFormat);
 

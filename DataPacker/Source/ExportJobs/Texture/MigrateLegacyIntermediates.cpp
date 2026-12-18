@@ -75,7 +75,7 @@ static void MigrateLegacyIntermediate(const std::filesystem::path& rPath)
 	int64_t iHeight = header.iHeight;
 	int64_t iMipMaps = header.iMipCount;
 
-	if (iWidth <= 0 || iHeight <= 0 || iMipMaps <= 0 || iWidth > 32'768 || iHeight > 32'768 || iMipMaps > 32)
+	if (!common::TextureHeader::AreDimensionsValid(iWidth, iHeight, iMipMaps))
 	{
 		return;
 	}

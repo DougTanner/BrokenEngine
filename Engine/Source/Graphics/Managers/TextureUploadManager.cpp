@@ -363,17 +363,9 @@ bool TextureUploadManager::HandleUploadEarlyOut(LazyChunk& rLazyChunk)
 
 void TextureUploadManager::ValidateTextureDimensions(const LazyChunk& rLazyChunk)
 {
-	static constexpr int64_t kiMaxTextureDimension = 16'384;
-	static constexpr int64_t kiMaxMipLevels = 15;
-
 	const common::TextureHeader& rTextureHeader = rLazyChunk.header.textureHeader;
-	ASSERT(rTextureHeader.iTextureWidth > 0);
-	ASSERT(rTextureHeader.iTextureHeight > 0);
-	ASSERT(rTextureHeader.iMipLevels > 0);
+	ASSERT(common::TextureHeader::AreDimensionsValid(rTextureHeader.iTextureWidth, rTextureHeader.iTextureHeight, rTextureHeader.iMipLevels));
 	ASSERT(rTextureHeader.uiArrayLayers > 0);
-	ASSERT(rTextureHeader.iTextureWidth <= kiMaxTextureDimension);
-	ASSERT(rTextureHeader.iTextureHeight <= kiMaxTextureDimension);
-	ASSERT(rTextureHeader.iMipLevels <= kiMaxMipLevels);
 
 	uint64_t uiMaxDimension = static_cast<uint64_t>(std::max(rTextureHeader.iTextureWidth, rTextureHeader.iTextureHeight));
 	ASSERT(rTextureHeader.iMipLevels <= static_cast<int64_t>(std::bit_width(uiMaxDimension)));

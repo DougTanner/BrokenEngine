@@ -140,6 +140,16 @@ static void RemoveNonRouteSubFolders(const std::filesystem::path& rIslandFolder,
 	}
 }
 
+static int64_t ReadJsonInt64(const nlohmann::json& rJson, std::string_view key, const std::filesystem::path& rFile)
+{
+	const nlohmann::json& rValue = rJson.at(key);
+	if (!rValue.is_number_integer() || (rValue.is_number_unsigned() && !std::in_range<int64_t>(rValue.get<uint64_t>())))
+	{
+		throw std::runtime_error(std::format("\"{}\" {} must be an integer within int64_t", rFile, key));
+	}
+	return rValue.get<int64_t>();
+}
+
 static void BakeOne(const std::filesystem::path& rIslandFolder)
 {
 	std::filesystem::path islandJsonFile = rIslandFolder / "Island.json";
@@ -189,19 +199,19 @@ static void BakeOne(const std::filesystem::path& rIslandFolder)
 		throw std::runtime_error(std::format("\"{}\" seed must fit in a signed 32-bit integer", islandJsonFile));
 	}
 	int64_t iSeed = rSeedJson.get<int64_t>();
-	int64_t iTexturePixels = islandJson.at("texturePixels").get<int64_t>();
+	int64_t iTexturePixels = ReadJsonInt64(islandJson, "texturePixels", islandJsonFile);
 	WorldDimensions dimensions
 	{
 		.fFootprintMeters = islandJson.at("widthMeters").get<float>(),
 		.fElevationMeters = islandJson.at("elevationMeters").get<float>(),
 	};
 
-	// texturePixels must be >= and a multiple of kiCropAlignment so the per-axis auto-crop dims
-	// satisfy both BC block alignment and Vulkan transfer-queue granularity (block-relative for
-	// compressed formats) on every BC + elevation upload. See kiCropAlignment's definition.
-	if (iTexturePixels < kiCropAlignment || (iTexturePixels % kiCropAlignment) != 0)
+	// texturePixels must be a multiple of kiCropAlignment within common::TextureHeader::kiMaxTextureDimension
+	// so the per-axis auto-crop dims satisfy BC block alignment, Vulkan transfer-queue granularity, and the
+	// fixed texture pack ceiling on every BC + elevation upload.
+	if (iTexturePixels < kiCropAlignment || iTexturePixels > common::TextureHeader::kiMaxTextureDimension || (iTexturePixels % kiCropAlignment) != 0)
 	{
-		throw std::runtime_error(std::format("\"{}\" texturePixels {} is invalid: must be >= {} and a multiple of {} so the auto-crop dims stay BC-block- and Vulkan-transfer-granularity-aligned.", islandJsonFile, iTexturePixels, kiCropAlignment, kiCropAlignment));
+		throw std::runtime_error(std::format("\"{}\" texturePixels {} is invalid: must be in [{}, {}] and a multiple of {} so the auto-crop dims stay within the pack ceiling and BC-block-/Vulkan-transfer-granularity-aligned.", islandJsonFile, iTexturePixels, kiCropAlignment, common::TextureHeader::kiMaxTextureDimension, kiCropAlignment));
 	}
 
 	// Resolve the routes list (one or many labels). Each must exist in kpRouteSubdivisions; a split
@@ -318,11 +328,11 @@ BakedDimensions ReadBakedDimensions(const std::filesystem::path& rLeafFolder)
 		.fWidthMeters = bakedJson.at("widthMeters").get<float>(),
 		.fHeightMeters = bakedJson.at("heightMeters").get<float>(),
 		.fElevationMeters = bakedJson.at("elevationMeters").get<float>(),
-		.iCropX = bakedJson.at("cropX").get<int64_t>(),
-		.iCropY = bakedJson.at("cropY").get<int64_t>(),
-		.iCropWidth = bakedJson.at("cropWidth").get<int64_t>(),
-		.iCropHeight = bakedJson.at("cropHeight").get<int64_t>(),
-		.iFullTexturePixels = bakedJson.at("fullTexturePixels").get<int64_t>(),
+		.iCropX = ReadJsonInt64(bakedJson, "cropX", bakedJsonFile),
+		.iCropY = ReadJsonInt64(bakedJson, "cropY", bakedJsonFile),
+		.iCropWidth = ReadJsonInt64(bakedJson, "cropWidth", bakedJsonFile),
+		.iCropHeight = ReadJsonInt64(bakedJson, "cropHeight", bakedJsonFile),
+		.iFullTexturePixels = ReadJsonInt64(bakedJson, "fullTexturePixels", bakedJsonFile),
 	};
 }
 
@@ -357,13 +367,16 @@ std::string GetBakedDimensionsFingerprint(const std::filesystem::path& rLeafFold
 
 UnscaledIslandLeaf LoadUnscaledIslandLeaf(const std::filesystem::path& rLeafFolder)
 {
+	// BC block alignment after kiElevationDivisor downsampling requires multiples of kiBcBlockSize * kiElevationDivisor,
+	// which also guarantees full-res BC chains produce at least kiIslandThumbnailMinimumMipCount mips.
+	static constexpr int64_t kiMinimumCropAlignment = kiBcBlockSize * kiElevationDivisor;
+
 	BakedDimensions baked = ReadBakedDimensions(rLeafFolder);
-	if (baked.iFullTexturePixels <= 0 || !std::in_range<int32_t>(baked.iFullTexturePixels) || baked.iCropX < 0 || baked.iCropY < 0
-	 || baked.iCropWidth < 2 * kiElevationDivisor || baked.iCropHeight < 2 * kiElevationDivisor || !std::in_range<int32_t>(baked.iCropWidth)
-	 || !std::in_range<int32_t>(baked.iCropHeight) || baked.iCropWidth % kiElevationDivisor != 0
-	 || baked.iCropHeight % kiElevationDivisor != 0 || baked.iCropX > std::numeric_limits<int64_t>::max() - baked.iCropWidth
-	 || baked.iCropY > std::numeric_limits<int64_t>::max() - baked.iCropHeight || baked.iCropX + baked.iCropWidth > baked.iFullTexturePixels
-	 || baked.iCropY + baked.iCropHeight > baked.iFullTexturePixels)
+	if (baked.iFullTexturePixels <= 0 || baked.iFullTexturePixels > common::TextureHeader::kiMaxTextureDimension
+	 || baked.iCropWidth < kiMinimumCropAlignment || baked.iCropHeight < kiMinimumCropAlignment
+	 || baked.iCropWidth % kiMinimumCropAlignment != 0 || baked.iCropHeight % kiMinimumCropAlignment != 0 || baked.iCropX < 0
+	 || baked.iCropY < 0 || baked.iCropX > baked.iFullTexturePixels - baked.iCropWidth
+	 || baked.iCropY > baked.iFullTexturePixels - baked.iCropHeight)
 	{
 		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid crop dimensions: crop ({},{} + {}x{}) in full texture {}.", rLeafFolder, baked.iCropX, baked.iCropY, baked.iCropWidth, baked.iCropHeight, baked.iFullTexturePixels));
 	}
@@ -371,12 +384,6 @@ UnscaledIslandLeaf LoadUnscaledIslandLeaf(const std::filesystem::path& rLeafFold
 	 || baked.fHeightMeters <= 0.0f || !std::isfinite(baked.fElevationMeters) || baked.fElevationMeters <= 0.0f)
 	{
 		throw std::runtime_error(std::format("Island leaf \"{}\" has invalid world dimensions: {}x{} m footprint, {} m elevation.", rLeafFolder, baked.fWidthMeters, baked.fHeightMeters, baked.fElevationMeters));
-	}
-
-	int64_t iCropPixelCount = baked.iCropWidth * baked.iCropHeight;
-	if (iCropPixelCount > std::numeric_limits<int64_t>::max() / 4)
-	{
-		throw std::runtime_error(std::format("Island leaf \"{}\" crop dimensions are too large for texture pixels.", rLeafFolder));
 	}
 
 	int64_t iElevationWidth = baked.iCropWidth / kiElevationDivisor;
@@ -643,16 +650,6 @@ std::vector<XMFLOAT2> BuildIslandValidAreaHull(const std::filesystem::path& rLea
 		throw std::runtime_error(std::format("Island leaf \"{}\" has a valid-area hull with {} vertices; at least 3 are required.", rLeafFolder, std::ssize(hull)));
 	}
 	return hull;
-}
-
-int64_t ValidateIslandTextureInflatedByteSize(const std::filesystem::path& rFile, VkFormat vkFormat, int64_t iWidth, int64_t iHeight, int64_t iMipCount)
-{
-	int64_t iInflatedSize = common::ComputeImageByteSize(vkFormat, iWidth, iHeight, iMipCount, 1, 1);
-	if (!std::in_range<uLong>(iInflatedSize) || compressBound(static_cast<uLong>(iInflatedSize)) == std::numeric_limits<uLong>::max())
-	{
-		throw std::runtime_error(std::format("Island texture \"{}\" inflates to {} bytes, beyond zlib's size range.", rFile, iInflatedSize));
-	}
-	return iInflatedSize;
 }
 
 IslandChunkPayloadSizes ComputeValidatedIslandChunkPayloadSizes(const std::filesystem::path& rLeafFolder, int64_t iHeightmapWidth, int64_t iHeightmapHeight, int64_t iMeshVertexCount, int64_t iMeshIndexCount, int64_t iThumbnailWidth, int64_t iThumbnailHeight, int64_t iValidAreaVertexCount)

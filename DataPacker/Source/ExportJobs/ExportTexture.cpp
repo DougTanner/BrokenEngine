@@ -201,13 +201,9 @@ void ExportTexture::ProcessRawTexture(VkFormat vkFormat)
 		throw std::runtime_error(std::format("Texture intermediate \"{}\" is {} bytes; expected more than its {}-byte header.", mInputPath, iFileSize, header.iPayloadOffset));
 	}
 
-	// 16384 / 15 match TextureUploadManager::ValidateTextureDimensions' fixed pack ceilings. Runtime also
-	// validates the actual mip chain and selected device capabilities; these bounds keep every zlib-path mip
-	// chain inside uLongf.
-	if (iWidth <= 0 || iHeight <= 0 || iMipMaps <= 0 || iWidth > 16'384 || iHeight > 16'384 || iMipMaps > 15)
-	{
-		throw std::runtime_error(std::format("Texture intermediate \"{}\" declares invalid dimensions {}x{} with {} mips.", mInputPath, iWidth, iHeight, iMipMaps));
-	}
+	// Enforce common::TextureHeader's fixed pack ceilings; runtime also validates the actual mip chain and
+	// selected device capabilities, and these bounds keep every zlib-path mip chain inside uLongf.
+	ValidateTextureIntermediateDimensions(mInputPath, iWidth, iHeight, iMipMaps);
 
 	std::vector<std::byte> data(fileBytes.begin() + header.iPayloadOffset, fileBytes.end());
 

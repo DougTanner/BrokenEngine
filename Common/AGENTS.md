@@ -65,8 +65,9 @@ their cross-codebase usage rules.
 - `Flags<EnumType>` is the serializable and CRC-hashable bitfield wrapper for
   unsigned enum types.
 - Texture sizing uses `SizeInBytes` for one mip and `ComputeImageByteSize` for a
-  complete mip chain. Do not duplicate the format/extent math in producers or
-  consumers.
+  complete mip chain, and `TextureHeader::AreDimensionsValid` owns the fixed
+  pack dimension and mip ceilings; do not duplicate that math or those ceilings
+  in producers or consumers.
 
 ## Allocation-Free Scratch
 

@@ -99,16 +99,10 @@ static nlohmann::json DeliveredHashes(const std::filesystem::path& rLeaf)
 // Shared encode tail: mask invisible underwater texels flat, build the BC mip chain, write the
 // committed intermediate, then the debug JPEG sidecar. Each caller still constructs / crops / packs
 // its own Texture and holds Texture::sEncodeMutex; only this trailing sequence is shared.
-static void MaskMipSaveTexture(Texture& rTexture, const std::vector<float>& rHeightmapData, int64_t iElevationWidth, int64_t iElevationHeight, int64_t iMaskDivisor, const float (&rFlatValues)[4], VkFormat vkFormat, const std::filesystem::path& rSavePath, TextureOptions_t saveOptions, const std::filesystem::path& rJpegPath, TextureOptions_t jpegOptions, bool bRequireThumbnailMips = false)
+static void MaskMipSaveTexture(Texture& rTexture, const std::vector<float>& rHeightmapData, int64_t iElevationWidth, int64_t iElevationHeight, int64_t iMaskDivisor, const float (&rFlatValues)[4], VkFormat vkFormat, const std::filesystem::path& rSavePath, TextureOptions_t saveOptions, const std::filesystem::path& rJpegPath, TextureOptions_t jpegOptions)
 {
 	rTexture.MaskByHeightmap(rHeightmapData, iElevationWidth, iElevationHeight, iMaskDivisor, common::kfUnderwaterMaskThresholdMeters, rFlatValues);
 	rTexture.MakeMipmaps(vkFormat);
-	int64_t iMipCount = std::ssize(rTexture.mData);
-	if (bRequireThumbnailMips && (iMipCount < kiIslandThumbnailMinimumMipCount || iMipCount > kiIslandThumbnailMaximumMipCount))
-	{
-		throw std::runtime_error(std::format("Island texture \"{}\" produced {}x{} with {} mips; expected {} to {} mips.", rSavePath, rTexture.miWidth, rTexture.miHeight, iMipCount, kiIslandThumbnailMinimumMipCount, kiIslandThumbnailMaximumMipCount));
-	}
-	ValidateIslandTextureInflatedByteSize(rSavePath, vkFormat, rTexture.miWidth, rTexture.miHeight, iMipCount);
 	rTexture.Save(rSavePath, vkFormat, saveOptions);
 	rTexture.SaveJpegSidecar(rJpegPath, kiJpegSidecarQuality, jpegOptions);
 }
@@ -470,7 +464,7 @@ static void EncodeLeafTextures(const std::filesystem::path& rLeaf, const std::fi
 		Texture texture(rCacheLeaf / "AmbientOcclusion.r16", FileType::kUint16Raw, rUnscaledLeaf.baked.iCropWidth, rUnscaledLeaf.baked.iCropHeight);
 		SyncBeachAmbientOcclusion(texture, rBeachMasks.geometryWeight, rUnscaledLeaf.iElevationWidth, rUnscaledLeaf.iElevationHeight, kiElevationDivisor);
 		static constexpr float kpfFlatAmbientOcclusion[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-		MaskMipSaveTexture(texture, rUnscaledLeaf.elevationMeters, rUnscaledLeaf.iElevationWidth, rUnscaledLeaf.iElevationHeight, kiElevationDivisor, kpfFlatAmbientOcclusion, VK_FORMAT_BC4_UNORM_BLOCK, rLeaf / kpcIslandAmbientOcclusion, {}, diagnosticsDirectory / "AmbientOcclusion.jpg", TextureOptions::kGrayscale, true);
+		MaskMipSaveTexture(texture, rUnscaledLeaf.elevationMeters, rUnscaledLeaf.iElevationWidth, rUnscaledLeaf.iElevationHeight, kiElevationDivisor, kpfFlatAmbientOcclusion, VK_FORMAT_BC4_UNORM_BLOCK, rLeaf / kpcIslandAmbientOcclusion, {}, diagnosticsDirectory / "AmbientOcclusion.jpg", TextureOptions::kGrayscale);
 	}
 
 	// Material masks: pack Rock / Sand / Snow / Flow PNGs into a single BC7 RGBA texture cropped to
@@ -488,7 +482,7 @@ static void EncodeLeafTextures(const std::filesystem::path& rLeaf, const std::fi
 		// Flat alpha stays 255 so BC7 keeps its alpha-free mode and the kVerifyNoAlpha assert
 		// at Save still passes — RGB carries the underwater zero, alpha is invariant.
 		static constexpr float kpfFlatColor[4] = {0.0f, 0.0f, 0.0f, 255.0f};
-		MaskMipSaveTexture(texture, rUnscaledLeaf.elevationMeters, rUnscaledLeaf.iElevationWidth, rUnscaledLeaf.iElevationHeight, kiElevationDivisor, kpfFlatColor, VK_FORMAT_BC7_UNORM_BLOCK, rLeaf / kpcIslandColor, TextureOptions::kVerifyNoAlpha, diagnosticsDirectory / "Color.jpg", {}, true);
+		MaskMipSaveTexture(texture, rUnscaledLeaf.elevationMeters, rUnscaledLeaf.iElevationWidth, rUnscaledLeaf.iElevationHeight, kiElevationDivisor, kpfFlatColor, VK_FORMAT_BC7_UNORM_BLOCK, rLeaf / kpcIslandColor, TextureOptions::kVerifyNoAlpha, diagnosticsDirectory / "Color.jpg", {});
 	}
 
 	{
@@ -593,9 +587,16 @@ void PublishIslandRoute(const IslandBakeContext& rContext, const RouteSubdivisio
 		gpFileManager->mpInputFingerprintCache->Pin(cacheRoute / pcFile);
 	}
 
+	struct ValidatedLeaf
+	{
+		int64_t iIndex = 0;
+		UnscaledIslandLeaf unscaledLeaf;
+		BeachPassMasks beachMasks;
+	};
+	std::vector<ValidatedLeaf> validatedLeaves;
+	validatedLeaves.reserve(static_cast<size_t>(std::ssize(sortedIndices)));
 	for (int64_t iIndex : sortedIndices)
 	{
-		std::filesystem::path leaf = routeDirectory / std::to_string(iIndex);
 		std::filesystem::path cacheLeaf = cacheRoute / std::to_string(iIndex);
 		for (const char* pcFile : kpcGeometryFiles)
 		{
@@ -604,6 +605,10 @@ void PublishIslandRoute(const IslandBakeContext& rContext, const RouteSubdivisio
 		gpFileManager->mpInputFingerprintCache->Pin(cacheLeaf / "AmbientOcclusion.r16");
 
 		UnscaledIslandLeaf unscaledLeaf = LoadUnscaledIslandLeaf(cacheLeaf);
+		if (unscaledLeaf.baked.iFullTexturePixels != rContext.iTexturePixels)
+		{
+			throw std::runtime_error(std::format("Island leaf \"{}\" fullTexturePixels {} does not match route texturePixels {}.", cacheLeaf, unscaledLeaf.baked.iFullTexturePixels, rContext.iTexturePixels));
+		}
 		BeachPassMasks beachMasks = ApplyBeachPass(unscaledLeaf.elevationMeters, unscaledLeaf.iElevationWidth, unscaledLeaf.iElevationHeight, unscaledLeaf.fMetersPerTexelX, true, beachColorTuning);
 		BuildIslandValidAreaHull(cacheLeaf, unscaledLeaf.elevationMeters, unscaledLeaf.iElevationWidth, unscaledLeaf.iElevationHeight, unscaledLeaf.baked.fWidthMeters, unscaledLeaf.baked.fHeightMeters);
 		{
@@ -612,6 +617,18 @@ void PublishIslandRoute(const IslandBakeContext& rContext, const RouteSubdivisio
 			ComputeValidatedIslandChunkPayloadSizes(cacheLeaf, unscaledLeaf.iElevationWidth, unscaledLeaf.iElevationHeight, std::ssize(subdividedMesh.positionsXYZ) / 3, std::ssize(subdividedMesh.indices), unscaledLeaf.iThumbnailWidth, unscaledLeaf.iThumbnailHeight, 2 * unscaledLeaf.iElevationHeight);
 		}
 
+		validatedLeaves.push_back(ValidatedLeaf
+		{
+			.iIndex = iIndex,
+			.unscaledLeaf = std::move(unscaledLeaf),
+			.beachMasks = std::move(beachMasks),
+		});
+	}
+
+	for (const ValidatedLeaf& rValidatedLeaf : validatedLeaves)
+	{
+		std::filesystem::path leaf = routeDirectory / std::to_string(rValidatedLeaf.iIndex);
+		std::filesystem::path cacheLeaf = cacheRoute / std::to_string(rValidatedLeaf.iIndex);
 		for (const char* pcFile : kpcGeometryFiles)
 		{
 			std::filesystem::path destination = leaf / pcFile;
@@ -624,8 +641,8 @@ void PublishIslandRoute(const IslandBakeContext& rContext, const RouteSubdivisio
 			}
 		}
 
-		EncodeLeafTextures(leaf, cacheLeaf, cacheRoute, unscaledLeaf, beachMasks, beachColorTuning);
-		identity["leaves"].push_back({{"index", iIndex}, {"files", DeliveredHashes(leaf)}});
+		EncodeLeafTextures(leaf, cacheLeaf, cacheRoute, rValidatedLeaf.unscaledLeaf, rValidatedLeaf.beachMasks, beachColorTuning);
+		identity["leaves"].push_back({{"index", rValidatedLeaf.iIndex}, {"files", DeliveredHashes(leaf)}});
 	}
 
 	if (NumericLeaves(routeDirectory, iLeafCount) != indices)

@@ -94,12 +94,12 @@ static std::vector<uint8_t> DecodeIslandTextureMip2(const std::filesystem::path&
 	TextureIntermediateHeader header = ReadTextureIntermediateHeader(fileBytes);
 	if (!header.bHadMagic || std::ssize(fileBytes) <= header.iPayloadOffset || header.iWidth != iHeightmapWidth * kiElevationDivisor
 	 || header.iHeight != iHeightmapHeight * kiElevationDivisor || header.iMipCount < kiIslandThumbnailMinimumMipCount
-	 || header.iMipCount > kiIslandThumbnailMaximumMipCount)
+	 || header.iMipCount > common::TextureHeader::kiMaxMipLevels)
 	{
-		throw std::runtime_error(std::format("Island texture \"{}\" declares {}x{} with {} mips; expected a magic-prefixed {}x{} intermediate with {} to {} mips.", rFile, header.iWidth, header.iHeight, header.iMipCount, iHeightmapWidth * kiElevationDivisor, iHeightmapHeight * kiElevationDivisor, kiIslandThumbnailMinimumMipCount, kiIslandThumbnailMaximumMipCount));
+		throw std::runtime_error(std::format("Island texture \"{}\" declares {}x{} with {} mips; expected a magic-prefixed {}x{} intermediate with {} to {} mips.", rFile, header.iWidth, header.iHeight, header.iMipCount, iHeightmapWidth * kiElevationDivisor, iHeightmapHeight * kiElevationDivisor, kiIslandThumbnailMinimumMipCount, common::TextureHeader::kiMaxMipLevels));
 	}
 
-	int64_t iInflatedSize = ValidateIslandTextureInflatedByteSize(rFile, vkFormat, header.iWidth, header.iHeight, header.iMipCount);
+	int64_t iInflatedSize = common::ComputeImageByteSize(vkFormat, header.iWidth, header.iHeight, header.iMipCount, 1, 1);
 	int64_t iPayloadSize = std::ssize(fileBytes) - header.iPayloadOffset;
 	if (!std::in_range<uLong>(iPayloadSize))
 	{

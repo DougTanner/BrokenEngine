@@ -32,12 +32,13 @@ completion. `ReadArchetypeSeaLevel` (`GaeaArchetype.cpp`) falls back to
 no completion marker. Explicit authoring invalidates a route publication before
 changing delivered inputs, prunes stale numeric leaves, and runs
 `PublishIslandRoute` inside `BakeRoute` under `ScopedInputPins`: it validates
-each cache leaf's usability (unscaled load, `ApplyBeachPass`, hull, post-beach
-mesh, and chunk payload bounds) before mutating the source leaf, publishes
+every accepted cache leaf's usability (unscaled load, route `texturePixels`
+match, `ApplyBeachPass`, hull, post-beach mesh, and chunk payload bounds) before
+mutating any source leaf in the route, then for each validated leaf publishes
 geometry from the cache leaf via `PublishFileIfChanged` (preserving the cache
-source) and pins and verifies each published file, encodes all four tracked BC
-textures unscaled, publishes `BakedIsland.json` atomically, and registers the
-leaves in `IsPublishedIslandLeaf` before `ExportIsland` runs.
+source), pins and verifies each published file, and encodes all four tracked BC
+textures unscaled, before publishing `BakedIsland.json` atomically and
+registering the leaves in `IsPublishedIslandLeaf` before `ExportIsland` runs.
 `VerifiedIslandJsonFingerprint` rejects `Island.json` drift during the prepass,
 while `RequirePublishedBeachColorTuningFingerprint` rejects
 `BeachColorTuning.json` drift across prepass and chunk export. Source routes for
