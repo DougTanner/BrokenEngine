@@ -71,6 +71,12 @@ private:
 
 };
 
+enum class PublishSourceMode
+{
+	kRemoveSource,
+	kPreserveSource,
+};
+
 struct PublishFileResult
 {
 	bool bChanged = false;
@@ -82,7 +88,7 @@ std::optional<std::wstring> TryGetOnDiskFilename(const std::filesystem::path& rP
 bool HasExactFilename(const std::filesystem::path& rPath);
 void SortAndDeduplicateDependencies(std::vector<nlohmann::json>& rDependencies);
 std::filesystem::path GetStagingDirectory();
-PublishFileResult PublishFileIfChanged(const std::filesystem::path& rStagedSource, const std::filesystem::path& rDestination, const std::filesystem::path& rSiblingTempPath, const std::function<void()>& rBeforeMutate);
+PublishFileResult PublishFileIfChanged(const std::filesystem::path& rSource, const std::filesystem::path& rDestination, const std::filesystem::path& rSiblingTempPath, const std::function<void()>& rBeforeMutate, PublishSourceMode eSourceMode = PublishSourceMode::kRemoveSource);
 std::string PathToUtf8(const std::filesystem::path& rPath);
 std::filesystem::path PathFromUtf8(std::string_view utf8Value);
 

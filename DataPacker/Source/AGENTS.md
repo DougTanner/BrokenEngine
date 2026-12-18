@@ -175,9 +175,12 @@ restriction does not apply here. `Pch.h` log categories default to `kVerbose`.
   discarding a failed temporary output without replacing the prior one;
   generated headers update only when content differs. Scene, Blender, and IBL
   intermediate publication stages candidate outputs outside `Data/` under
-  `GetStagingDirectory` and publishes atomically through `PublishFileIfChanged`,
-  which leaves `Data/` untouched and skips the caller's invalidation hook when
-  the destination already has matching bytes and exact filename spelling
+  `GetStagingDirectory` and publishes atomically through `PublishFileIfChanged`
+  ([ExportJobs/Island/AGENTS.md](ExportJobs/Island/AGENTS.md)
+  `## Cache Lifecycle` owns island geometry publication). `PublishFileIfChanged`
+  handles source disposal per `PublishSourceMode` (`FileManager.h`), and leaves
+  `Data/` untouched and skips the caller's invalidation hook when a regular-file
+  destination already has matching bytes and exact filename spelling
   (`HasExactFilename`). A dirty export stages its manifest, pack, and header
   beside their finals in the output tree, so each publish rename stays on one
   volume, and every dirty type stages first and publishes only after the last

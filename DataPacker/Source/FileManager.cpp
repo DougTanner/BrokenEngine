@@ -377,38 +377,46 @@ std::filesystem::path GetStagingDirectory()
 	return stagingDirectory;
 }
 
-PublishFileResult PublishFileIfChanged(const std::filesystem::path& rStagedSource, const std::filesystem::path& rDestination, const std::filesystem::path& rSiblingTempPath, const std::function<void()>& rBeforeMutate)
+PublishFileResult PublishFileIfChanged(const std::filesystem::path& rSource, const std::filesystem::path& rDestination, const std::filesystem::path& rSiblingTempPath, const std::function<void()>& rBeforeMutate, PublishSourceMode eSourceMode)
 {
+	bool bPreserveSource = eSourceMode == PublishSourceMode::kPreserveSource;
+	auto RemoveSourceIfStaged = [&rSource, bPreserveSource]()
+	{
+		if (!bPreserveSource)
+		{
+			std::error_code removeError;
+			std::filesystem::remove(rSource, removeError);
+		}
+	};
+
 	try
 	{
-		std::string stagedHash = gpFileManager->mpInputFingerprintCache->GetUnpinned(rStagedSource, InputFingerprintMode::kRaw, false);
-		if (std::filesystem::exists(rDestination) && HasExactFilename(rDestination))
+		std::string sourceHash = gpFileManager->mpInputFingerprintCache->GetUnpinned(rSource, InputFingerprintMode::kRaw, bPreserveSource);
+		if (std::filesystem::is_regular_file(rDestination) && HasExactFilename(rDestination))
 		{
 			std::string destinationHash = gpFileManager->mpInputFingerprintCache->GetUnpinned(rDestination);
-			if (destinationHash == stagedHash)
+			if (destinationHash == sourceHash)
 			{
-				std::error_code removeError;
-				std::filesystem::remove(rStagedSource, removeError);
-				return PublishFileResult {.bChanged = false, .hash = std::move(stagedHash)};
+				RemoveSourceIfStaged();
+				return PublishFileResult {.bChanged = false, .hash = std::move(sourceHash)};
 			}
 		}
 
 		rBeforeMutate();
 
-		std::filesystem::copy_file(rStagedSource, rSiblingTempPath, std::filesystem::copy_options::overwrite_existing);
+		std::filesystem::copy_file(rSource, rSiblingTempPath, std::filesystem::copy_options::overwrite_existing);
 		if (MoveFileExW(rSiblingTempPath.native().c_str(), rDestination.native().c_str(), MOVEFILE_REPLACE_EXISTING) == FALSE)
 		{
 			throw std::runtime_error(std::format("Unable to publish \"{}\" from \"{}\": {}", rDestination, rSiblingTempPath, common::Utf8ToWide(common::LastErrorString())));
 		}
 
-		std::error_code removeError;
-		std::filesystem::remove(rStagedSource, removeError);
-		return PublishFileResult {.bChanged = true, .hash = std::move(stagedHash)};
+		RemoveSourceIfStaged();
+		return PublishFileResult {.bChanged = true, .hash = std::move(sourceHash)};
 	}
 	catch (...)
 	{
+		RemoveSourceIfStaged();
 		std::error_code removeError;
-		std::filesystem::remove(rStagedSource, removeError);
 		std::filesystem::remove(rSiblingTempPath, removeError);
 		throw;
 	}

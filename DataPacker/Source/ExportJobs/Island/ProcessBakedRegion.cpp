@@ -1,4 +1,5 @@
 #include "BakeIslandIntermediatesInternal.h"
+#include "FileManager.h"
 
 // Crop the half-open route region into per-leaf Elevation.r32, AmbientOcclusion.r16, MeshProcessed.bin,
 // and BakedDimensions.json in the Gaea cache. The source leaf owns tracked BC outputs and ExportIsland's
@@ -287,10 +288,7 @@ static void WriteBakedDimensions(const std::filesystem::path& rLeafIntermediates
 	bakedJson["cropWidth"] = rCrop.iWidth;
 	bakedJson["cropHeight"] = rCrop.iHeight;
 	bakedJson["fullTexturePixels"] = iTexturePixels;
-	std::ofstream bakedStream(rLeafIntermediatesDirectory / kpcBakedDimensionsFile, std::ios::binary | std::ios::trunc);
-	bakedStream << bakedJson.dump(4);
-	bakedStream.close();
-	VERIFY_SUCCESS(bakedStream.good());
+	WriteEntireFile(rLeafIntermediatesDirectory / kpcBakedDimensionsFile, bakedJson.dump(4) + '\n');
 }
 
 

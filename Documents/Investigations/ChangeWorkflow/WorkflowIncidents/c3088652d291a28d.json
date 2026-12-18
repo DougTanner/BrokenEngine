@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "step-6 refresh misses referenced-plan or target-file drift when planChanged is false",
+  "date": "2026-12-18",
+  "sessionBranch": "agy/57365f98-fa16-4433-bd35-761d6856935a",
+  "evidence": "selector: .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1 -Plan Documents/Plans/Engine/IslandBakedDimensionsTrailingNewline.md; result: sync.planChanged=false at 944ab7a4f skipped step 6 snapshot reconciliation even though 944ab7a4f replaced CopyIslandBakeGeometry and WritePublication with PublishIslandRoute; cost: Slice 1 stopped after four file edits, requiring a fresh planner reconciliation and a third implementation slice"
+}

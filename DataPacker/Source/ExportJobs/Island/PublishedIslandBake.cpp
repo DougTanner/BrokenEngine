@@ -617,9 +617,11 @@ void PublishIslandRoute(const IslandBakeContext& rContext, const RouteSubdivisio
 			std::filesystem::path destination = leaf / pcFile;
 			std::filesystem::path temporary = destination;
 			temporary += ".tmp";
-			std::filesystem::copy_file(cacheLeaf / pcFile, temporary, std::filesystem::copy_options::overwrite_existing);
-			VERIFY_SUCCESS(MoveFileExW(temporary.c_str(), destination.c_str(), MOVEFILE_REPLACE_EXISTING));
-			gpFileManager->mpInputFingerprintCache->Pin(destination);
+			PublishFileResult publishResult = PublishFileIfChanged(cacheLeaf / pcFile, destination, temporary, []() {}, PublishSourceMode::kPreserveSource);
+			if (gpFileManager->mpInputFingerprintCache->Get(destination) != publishResult.hash)
+			{
+				throw std::runtime_error(std::format("Published island geometry file \"{}\" changed immediately after publish", destination));
+			}
 		}
 
 		EncodeLeafTextures(leaf, cacheLeaf, cacheRoute, unscaledLeaf, beachMasks, beachColorTuning);
@@ -634,7 +636,7 @@ void PublishIslandRoute(const IslandBakeContext& rContext, const RouteSubdivisio
 	std::filesystem::path publicationFile = routeDirectory / kpcPublicationFile;
 	std::filesystem::path temporary = publicationFile;
 	temporary += ".tmp";
-	WriteEntireFile(temporary, identity.dump(2));
+	WriteEntireFile(temporary, identity.dump(2) + '\n');
 	VERIFY_SUCCESS(MoveFileExW(temporary.c_str(), publicationFile.c_str(), MOVEFILE_REPLACE_EXISTING));
 
 	for (int64_t iIndex : sortedIndices)

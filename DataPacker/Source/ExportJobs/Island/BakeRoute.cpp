@@ -36,7 +36,7 @@ constexpr const char* kpcIntermediateFiles[] =
 // crop/edge-taper or route column/row changes. AreLeavesDirty reruns only the split from existing raw
 // output.
 constexpr int64_t kiBakeVersion = 29;
-constexpr int64_t kiSplitVersion = 8;
+constexpr int64_t kiSplitVersion = 9;
 
 // The band straddles beach Z=0 independently of elevationMeters; its lower and upper bounds
 // separately control underwater and above-water coverage.
