@@ -31,6 +31,9 @@ int64_t GetSystemAnsiCodePage();
 // Converts UTF-8 text to UTF-16, decoding the whole text with the system ANSI code page instead when it is not valid UTF-8.
 std::wstring Utf8ToWide(std::string_view value);
 
+// Returns the largest byte count up to iMaximumSize that does not end inside a UTF-8 multi-byte sequence.
+int64_t Utf8CutSize(std::string_view text, int64_t iMaximumSize);
+
 // Returns rError.message() as UTF-8, decoding non-UTF-8 text with the system ANSI code page.
 std::string ErrorMessage(const std::error_code& rError);
 

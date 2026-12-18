@@ -429,23 +429,6 @@ void CrashReportPoster::PostAsync(std::filesystem::path reportPath)
 	}, common::kiMinWorkbufferSize)));
 }
 
-// The largest size up to iMaximumSize that does not end inside a UTF-8 multi-byte sequence.
-static int64_t Utf8CutSize(std::string_view text, int64_t iMaximumSize)
-{
-	if (std::ssize(text) <= iMaximumSize)
-	{
-		return std::ssize(text);
-	}
-
-	int64_t iSize = iMaximumSize;
-	// A continuation byte (10xxxxxx) at the cut belongs to the code point before it.
-	while (iSize > 0 && (static_cast<uint8_t>(text[static_cast<size_t>(iSize)]) & 0xC0) == 0x80)
-	{
-		--iSize;
-	}
-	return iSize;
-}
-
 // Server::ClientCrashReport stores a client report as CrashReport-<UTC>-<count>-<32 hex player GUID>.txt.
 static std::optional<std::string_view> StoredCrashReportPlayerId(std::string_view fileName)
 {
@@ -498,7 +481,7 @@ bool CrashReportPoster::Post(const std::filesystem::path& rReportPath) const
 		}
 
 		std::string title = std::format("{} {}: {}", optionalHeader->gameName, optionalHeader->gameVersion, optionalHeader->exceptionLine);
-		title.resize(static_cast<size_t>(Utf8CutSize(title, kiIssueTitleMaximumSize)));
+		title.resize(static_cast<size_t>(common::Utf8CutSize(title, kiIssueTitleMaximumSize)));
 
 		// The fence is longer than every backtick run in the shown report, so report text cannot close it. The shown
 		// report grows while it and both fences fit the budget; the fence only grows with it, so the first byte that
@@ -518,7 +501,7 @@ bool CrashReportPoster::Post(const std::filesystem::path& rReportPath) const
 			iFenceSize = iNextFenceSize;
 		}
 		// Cutting back to a code-point boundary only shortens the shown report, so the fence stays longer than its runs.
-		iShownSize = Utf8CutSize(report, iShownSize);
+		iShownSize = common::Utf8CutSize(report, iShownSize);
 		std::string_view shownReport = std::string_view(report).substr(0, static_cast<size_t>(iShownSize));
 		std::string fence(static_cast<size_t>(iFenceSize), '`');
 

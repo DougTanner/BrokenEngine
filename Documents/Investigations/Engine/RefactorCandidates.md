@@ -19,6 +19,11 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-18 agy/3adbab00-30a8-4f12-94a0-60843cb9a0df —
+  Common/StringUtils.cpp:59 — Bound Utf8CutSize's backward continuation-byte
+  scan to at most 3 bytes (matching UTF-8's 4-byte maximum code-point length)
+  so it always returns at least iMaximumSize - 3 on malformed runs instead of
+  walking back to 0 — makes unnecessary: Common/Log/Log.cpp:76
 - 2026-12-18 agy/bc75f221-c235-4205-8972-52fdd7da44cf — Size observation —
   DataPacker/Source/ExportJobs/ExportIsland.cpp:659-759 contains a cohesive
   thumbnail decoding and averaging pair suitable for a separate manager

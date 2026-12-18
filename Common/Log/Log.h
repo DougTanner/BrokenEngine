@@ -3,6 +3,7 @@
 #include "Threading/ThreadLocal.h"
 #include "LogFormatters.h"
 #include "LogTypes.h"
+#include "StringUtils.h"
 
 namespace common
 {
@@ -170,8 +171,18 @@ void Log(LogCategory eCategory, std::format_string<const TUV&...> format, const 
 		pWrite += iTempLength;
 	}
 
-	std::format_to_n_result<char*> formatResult = std::format_to_n(pWrite, pEnd - pWrite, format, parameters...);
-	pWrite = formatResult.out;
+	char* pFormatStart = pWrite;
+	int64_t iAvailable = pEnd - pWrite;
+	// Format one byte into the reserved newline slot at pEnd[0] so Utf8CutSize can inspect the first dropped byte on truncation.
+	std::format_to_n_result<char*> formatResult = std::format_to_n(pWrite, iAvailable + 1, format, parameters...);
+	if (formatResult.size <= iAvailable)
+	{
+		pWrite = formatResult.out;
+	}
+	else
+	{
+		pWrite = pFormatStart + Utf8CutSize(std::string_view(pFormatStart, static_cast<size_t>(iAvailable + 1)), iAvailable);
+	}
 
 	*(pWrite++) = '\n';
 	*(pWrite++) = 0;

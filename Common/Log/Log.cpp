@@ -71,8 +71,14 @@ static void EmitDebugString(std::string_view logBuffer)
 	int64_t iOffset = 0;
 	while (iOffset < iLength)
 	{
-		int64_t iChunkLength = std::min(kiMaxDebugStringChunk, iLength - iOffset);
-		std::memcpy(pcChunk, logBuffer.data() + iOffset, static_cast<size_t>(iChunkLength));
+		std::string_view remaining = logBuffer.substr(static_cast<size_t>(iOffset));
+		int64_t iChunkLength = Utf8CutSize(remaining, kiMaxDebugStringChunk);
+		if (iChunkLength == 0)
+		{
+			// Utf8CutSize returns 0 when malformed continuation bytes fill indices 1..kiMaxDebugStringChunk.
+			iChunkLength = kiMaxDebugStringChunk;
+		}
+		std::memcpy(pcChunk, remaining.data(), static_cast<size_t>(iChunkLength));
 		pcChunk[iChunkLength] = '\0';
 		OutputDebugString(pcChunk);
 		iOffset += iChunkLength;

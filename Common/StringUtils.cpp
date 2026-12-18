@@ -47,6 +47,22 @@ std::wstring Utf8ToWide(std::string_view value)
 	return wideValue;
 }
 
+int64_t Utf8CutSize(std::string_view text, int64_t iMaximumSize)
+{
+	if (std::ssize(text) <= iMaximumSize)
+	{
+		return std::ssize(text);
+	}
+
+	int64_t iSize = iMaximumSize;
+	// A continuation byte (10xxxxxx) at the cut belongs to the code point before it.
+	while (iSize > 0 && (static_cast<uint8_t>(text[static_cast<size_t>(iSize)]) & 0xC0) == 0x80)
+	{
+		--iSize;
+	}
+	return iSize;
+}
+
 std::string ErrorMessage(const std::error_code& rError)
 {
 	return ToString(Utf8ToWide(rError.message()));

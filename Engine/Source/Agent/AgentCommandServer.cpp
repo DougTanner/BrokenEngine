@@ -420,7 +420,7 @@ void AgentCommandServer::DeferResponse(std::move_only_function<std::optional<nlo
 
 void AgentCommandServer::PublishResponse(nlohmann::json response)
 {
-	std::string responseString = response.dump();
+	std::string responseString = response.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 	if (static_cast<int64_t>(responseString.size()) > kiMaximumResponseBytes)
 	{
 		LOG(kNetwork, kError, "AgentCommandServer response exceeds cap ({} bytes), replacing with error", responseString.size());
