@@ -114,20 +114,22 @@ masking, leaving raw land unlowered and raised seabed at or above
 `AmbientOcclusion`, `Color`, and `Masks` to the `BeachPass` heightmap and
 weights (bilinearly for the full-resolution textures), and re-samples
 `MeshProcessed.bin` vertex Z from the post-`BeachPass` heights to run
-`SubdivideBeachBand` before stripping Z. `Color` also carries a strandline, a
-damp band, and darkened stream crossings from the pass's shore-distance and
-exposure fields, the crossings reading the route flow mask inside the encode,
-and back-beach dune clumps hand sand back to Gaea's colour and drop it from
+`SubdivideBeachBand` before stripping Z. `Color` also carries a strandline and
+damp band from the pass's shore-distance and exposure fields, stream crossings
+built by `BuildBeachStreamField` and shaded by `ShadeBeachStreamPixel`
+(`BeachStreams.{h,cpp}`) using the flow mask `EncodeMaterialMasks` returns, and
+back-beach dune clumps that hand sand back to Gaea's colour and drop it from
 `Masks`. `kBeachTuning` in `BeachPass.h` holds the shared beach-geometry tuning
 constants, while the strandline, damp-band, stream-crossing, dune, and exposure
-constants stay file-local to `BeachPass.cpp` and `SyncBeachColor`; any
-`BeachPass` constant, wave-table, colour, or formula edit uses the single
-`ExportIsland::kiTextureVersion` bump workflow in `## Versioning`. To tune any
-of these constants in the primary checkout on published routes, build and run
-DataPacker from Visual Studio in the Release configuration with
-`BT_DATAPACKER_ALLOW_GAEA_EXPORT=1` so authoring mode can invalidate and
-republish `BakedIsland.json` and re-encode tracked BC textures (game builds run
-the Release DataPacker; `PreBuildEvent` and `CustomBuildStep` in
+constants stay file-local to `BeachPass.cpp`, `BeachStreams.cpp`, and
+`SyncBeachColor`; any `BeachPass` constant, wave-table, colour, or formula edit
+uses the single `ExportIsland::kiTextureVersion` bump workflow in
+`## Versioning`. To tune any of these constants in the primary checkout on
+published routes, build and run DataPacker from Visual Studio in the Release
+configuration with `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1` so authoring mode can
+invalidate and republish `BakedIsland.json` and re-encode tracked BC textures
+(game builds run the Release DataPacker; `PreBuildEvent` and
+`CustomBuildStep` in
 `../../../../Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md`
 own the mechanics).
 

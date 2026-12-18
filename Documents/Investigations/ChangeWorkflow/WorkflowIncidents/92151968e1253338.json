@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main reads preview screenshots directly instead of delegating screenshot inspection",
+  "date": "2026-12-17",
+  "sessionBranch": "agy/cd48aa4a-c12f-41cc-9954-153466699f35",
+  "evidence": "read_file Temp/stream_preview_v0.png and Temp/stream_preview_v5.png read in main before delegating visual refinements; bounding: have runner verify initial label visibility and implementer inspect variant screenshots directly and return verdicts with screenshot paths."
+}

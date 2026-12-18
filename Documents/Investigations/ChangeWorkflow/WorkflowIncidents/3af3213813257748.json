@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main pulls verbatim diagnostic log lines via locator instead of compact summary plus log path",
+  "date": "2026-12-17",
+  "sessionBranch": "agy/cd48aa4a-c12f-41cc-9954-153466699f35",
+  "evidence": "invoke_subagent locator for TempStreamPreview build diagnostics across three preview passes returned full verbatim log lines into main; bounding: return compact per-variant counts/verdicts plus repo-relative build log line ranges."
+}

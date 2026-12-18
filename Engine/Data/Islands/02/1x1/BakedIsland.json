@@ -9,7 +9,7 @@
       "files": {
         "AmbientOcclusion.BC4_UNORM_BLOCK": "2a21d2400cc0274227ef623105b296ec8eb92d14353a56d1d7c28ec6508ddf33",
         "BakedDimensions.json": "711a04146b88ab595ffe11ab491ce86dbe4d67a82cef8c8a2006e08e8d22a1d3",
-        "Color.BC7_UNORM_BLOCK": "84ca947c43b244ac10ad603a9cc47a6d2551b208381eb30dcd605b47836a542f",
+        "Color.BC7_UNORM_BLOCK": "c0926e9c2292785a04d6a404514773529a025a9344e07142a4529b93c03c8f5d",
         "Elevation.r32": "592a28143f5782c7ad3c8958962ec8c23f154edeb97c213edbaf23e18ad510a8",
         "Masks.BC7_UNORM_BLOCK": "227615a57a3086b6d47aafcdf2b5edbc7a520d90e8c06d5d5a4b9396ffcd7672",
         "MeshProcessed.bin": "71d37626d857cbc5f023ba6d17e6e0cbdbf554e8a012f31c2f420eb854e6a320",
@@ -22,6 +22,6 @@
   "route": "1x1",
   "rows": 1,
   "splitVersion": 8,
-  "textureVersion": 7,
+  "textureVersion": 8,
   "version": 4
 }

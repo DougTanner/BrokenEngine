@@ -3,15 +3,16 @@
 
 ## Context
 
-The island beach bake draws three colour layers that remain once
-`Documents/Plans/Engine/RemoveBeachStreamCrossings.md` removes Stream
-Crossings: the strandline and the soft damp band in `SyncBeachColor`
-(`DataPacker/Source/ExportJobs/ExportIsland.cpp`), and dune grass clumps that
-`ApplyBeachPass` (`DataPacker/Source/ExportJobs/Island/BeachPass.cpp`) writes
-to `BeachPassMasks::duneWeight` and removes from `colorWeight`, which also
-drops sand from `Masks` in `SyncBeachMasks`. Both colour layers place
-themselves against a run-up distance that `SyncBeachColor` scales by the wave
-exposure field `ComputeWaveExposure` produces.
+The island beach bake draws four colour layers; this Plan exposes tuning for
+the strandline and soft damp band in `SyncBeachColor`
+(`DataPacker/Source/ExportJobs/ExportIsland.cpp`) and the dune grass clumps
+that `ApplyBeachPass` (`DataPacker/Source/ExportJobs/Island/BeachPass.cpp`)
+writes to `BeachPassMasks::duneWeight` and removes from `colorWeight` (also
+dropping sand from `Masks` in `SyncBeachMasks`), leaving the braided-delta
+stream-crossings layer (`DataPacker/Source/ExportJobs/Island/BeachStreams.cpp`)
+out of scope. The strandline and soft damp band place themselves against a
+run-up distance that `SyncBeachColor` scales by the wave exposure field
+`ComputeWaveExposure` produces.
 
 Their strength and positioning values are compiled in:
 
@@ -180,8 +181,8 @@ determinism/CRC, replay, wire, shader, or runtime change is expected.
 - Any change to a tuning value, or to beach heights, geometry constants, and
   the `kBeachTuning` members
   (`DataPacker/Source/ExportJobs/Island/BeachPass.h`).
-- The Stream Crossings layer
-  (`Documents/Plans/Engine/RemoveBeachStreamCrossings.md`).
+- The braided-delta stream-crossings layer
+  (`DataPacker/Source/ExportJobs/Island/BeachStreams.cpp`).
 - `BuildTuningConstantsHeader`, `kiSimulationTuningFingerprint`, and any
   runtime, shader, or in-game Tweaks change.
 - Version bumps and any delivered leaf file other than `BakedIsland.json`.

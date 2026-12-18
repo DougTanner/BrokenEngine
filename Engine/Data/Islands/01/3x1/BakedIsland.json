@@ -9,7 +9,7 @@
       "files": {
         "AmbientOcclusion.BC4_UNORM_BLOCK": "ef13d1af89335ad8cdee419a54dd7288ac40eca72174b30029a72bed40634d31",
         "BakedDimensions.json": "f9cc7fc78f436bad056dd868045883fc17de0c88cca9ee48bda875abca2beca6",
-        "Color.BC7_UNORM_BLOCK": "49c7090deed3c28a72dcc68617ddae48256160bc09a64ce38e06b61991e325b6",
+        "Color.BC7_UNORM_BLOCK": "8ab7276e8f281f26a306c670a83d576634ca7b8f24bce31944d0e030b060b638",
         "Elevation.r32": "918c86a6033ba6caf7a3acaee3f17de69c654baba4ad827c8df98f7d16624f9c",
         "Masks.BC7_UNORM_BLOCK": "410444dfa4401ce26ec227c5a9314fda55ab1529ddc094307580cc57a0fe5169",
         "MeshProcessed.bin": "b38e06e10adca1943fac051ff76b8c50128b5900b4f32d18f77294dbad7451b1",
@@ -21,7 +21,7 @@
       "files": {
         "AmbientOcclusion.BC4_UNORM_BLOCK": "d9fbf8a16aef1be2f38d5167bec344a3f6bc0b98e8232f87606563b91595296d",
         "BakedDimensions.json": "9c78cabb9c89e0fe9cdabe34914e44fcb551cd07abbeac6d17800be076059637",
-        "Color.BC7_UNORM_BLOCK": "f9852c2ed51c83d6374ce2b4c1b016d68c5031f8664ee8b2314a257a4378e9d5",
+        "Color.BC7_UNORM_BLOCK": "5693b143c7939201ce9d6046b5cc2901098ddf32575e33ce1b1aaba4d0173867",
         "Elevation.r32": "c45349ec198d6673d50a350b7f134883d021be81effb8233782a7492a50ee0d6",
         "Masks.BC7_UNORM_BLOCK": "d9892bae4aac58031fd1d6668f73f21d0657053dffe24cb383eb912a2b3c90fa",
         "MeshProcessed.bin": "77c5c78b504baa5a773d152fae41a44b5c11c8ae80f245685f374f36716d56bd",
@@ -33,7 +33,7 @@
       "files": {
         "AmbientOcclusion.BC4_UNORM_BLOCK": "89f0b58547920383de9b0c132c5170555b8049dbf361a7c3a5a73d91c2c04eb9",
         "BakedDimensions.json": "8c292f323e507f9aeeb09081eb5116623b4b4944810135a90b575f372423f437",
-        "Color.BC7_UNORM_BLOCK": "097c9fe1c3ab6e53fb53e4ee2e438af141ee897839a9207d32d946784d5b672e",
+        "Color.BC7_UNORM_BLOCK": "8513a912f48482b3ec6d0a6d080e657bcac7b25b369ae64ac80d3ed538d8795b",
         "Elevation.r32": "b282f8decdd9557f4e9adea5425920e28c0b85f5e9f9f74b930a003ce4e8e59a",
         "Masks.BC7_UNORM_BLOCK": "4c233243d438a6aa9d4237466ce0853d55acabebb935bee1e69277a7d36ffb01",
         "MeshProcessed.bin": "133f98212935cf4f19811c273cdbee606223296c4b8c6f4e46afaa54d4b65d54",
@@ -46,6 +46,6 @@
   "route": "3x1",
   "rows": 3,
   "splitVersion": 8,
-  "textureVersion": 7,
+  "textureVersion": 8,
   "version": 4
 }

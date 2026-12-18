@@ -2,6 +2,7 @@
 
 #include "Island/BakeIslandIntermediates.h"
 #include "Island/BeachPass.h"
+#include "Island/BeachStreams.h"
 #include "Island/PublishedIslandBake.h"
 #include "Island/SubdivideBeachBand.h"
 #include "Texture/Texture.h"
@@ -197,18 +198,11 @@ static void SyncBeachAmbientOcclusion(Texture& rAmbientOcclusion, std::span<cons
 	}
 }
 
-// Blends in the leaf's shallow-water sand colour, then darkens stream crossings, draws the strandline, and darkens the
-// damp band, in that order. Widths and strengths exceed physical values so each reads from the RTS camera.
+// Blends in the leaf's shallow-water sand colour, shades braided-delta stream crossings, draws the strandline, and
+// darkens the damp band, in that order. Widths and strengths exceed physical values so each reads from the RTS camera.
+// Callers hold Texture::sEncodeMutex so the row dispatch below cannot overlap Texture.cpp's block-encode dispatch.
 static void SyncBeachColor(Texture& rColor, std::span<const float> unscaledHeightmap, const BeachPassMasks& rMasks, std::span<const float> flow, int64_t iElevationWidth, int64_t iElevationHeight, int64_t iDivisor, float fMetersPerTexel)
 {
-	static constexpr float kpfStreamScale[3] = {0.60f, 0.62f, 0.66f};
-	static constexpr float kfStreamFlowLow = 0.12f;
-	static constexpr float kfStreamFlowHigh = 0.30f;
-	static constexpr float kfStreamStepMeters = 2.0f;
-	static constexpr float kfStreamStrength = 0.75f;
-	// How far an inland channel is carried seaward across the beach, in raw meters.
-	static constexpr float kfStreamCarryMeters = 30.0f;
-
 	static constexpr float kfDampReach = 0.85f;
 	static constexpr float kfDampDarken = 0.13f;
 
@@ -248,93 +242,84 @@ static void SyncBeachColor(Texture& rColor, std::span<const float> unscaledHeigh
 		pfSandColor[2] = static_cast<float>(pfSandSums[2] * fInverseCount);
 	}
 
+	BeachStreamField streamField = BuildBeachStreamField(unscaledHeightmap, rMasks, flow, iElevationWidth, iElevationHeight, fMetersPerTexel);
+	bool bHasStreams = !streamField.polylines.empty();
+
 	float fInverseDivisor = 1.0f / static_cast<float>(iDivisor);
-	float fInverseMetersPerTexel = 1.0f / fMetersPerTexel;
-	for (int64_t iY = 0; iY < rColor.miHeight; ++iY)
+	auto ShadeRows = [&](int64_t iStartY, int64_t iEndY)
 	{
-		float fSampleY = (static_cast<float>(iY) + 0.5f) * fInverseDivisor - 0.5f;
-		float fYMeters = (0.5f * static_cast<float>(iElevationHeight) - fSampleY - 0.5f) * fMetersPerTexel;
-		int64_t iRowStart = iY * rColor.miWidth;
-		for (int64_t iX = 0; iX < rColor.miWidth; ++iX)
+		for (int64_t iY = iStartY; iY < iEndY; ++iY)
 		{
-			float fSampleX = (static_cast<float>(iX) + 0.5f) * fInverseDivisor - 0.5f;
-			float fWeight = SampleFieldBilinear(rMasks.colorWeight, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-			float fGeometryWeight = SampleFieldBilinear(rMasks.geometryWeight, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-			// Both weights are zero wherever the pass left the texel alone, which is every texel when it returned early and
-			// left shoreDistance and exposure empty.
-			if (fWeight <= 0.0f && fGeometryWeight <= 0.0f)
+			float fSampleY = (static_cast<float>(iY) + 0.5f) * fInverseDivisor - 0.5f;
+			float fPositionYMeters = fSampleY * fMetersPerTexel;
+			float fYMeters = (0.5f * static_cast<float>(iElevationHeight) - fSampleY - 0.5f) * fMetersPerTexel;
+			int64_t iRowStart = iY * rColor.miWidth;
+			for (int64_t iX = 0; iX < rColor.miWidth; ++iX)
 			{
-				continue;
-			}
-
-			float* pfPixel = rPixels.data() + (iRowStart + iX) * 4;
-			if (fWeight > 0.0f)
-			{
-				pfPixel[0] = std::lerp(pfPixel[0], pfSandColor[0], fWeight);
-				pfPixel[1] = std::lerp(pfPixel[1], pfSandColor[1], fWeight);
-				pfPixel[2] = std::lerp(pfPixel[2], pfSandColor[2], fWeight);
-			}
-
-			float fXMeters = (fSampleX + 0.5f - 0.5f * static_cast<float>(iElevationWidth)) * fMetersPerTexel;
-			float fDistance = SampleFieldBilinear(rMasks.shoreDistance, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-			float fExposure = SampleFieldBilinear(rMasks.exposure, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-			float fRunUp = kfRunUpDistanceMeters * std::lerp(0.6f, 1.6f, fExposure);
-			float fBeachPresence = Smoothstep(0.0f, 0.25f, fWeight);
-			float fBeachOrSeabed = std::max(fBeachPresence, Smoothstep(0.0f, 0.25f, fGeometryWeight));
-
-			// Stream crossings: the seabed presence carries lines over the advanced beach to the waterline; the raw-height
-			// gate keeps them off texels at or above the beach ceiling.
-			float fZone = Smoothstep(-fRunUp - kfStreamCarryMeters, -fRunUp - 0.5f * kfStreamCarryMeters, fDistance) * Smoothstep(1.0f, 0.0f, fDistance) * fBeachOrSeabed;
-			if (fZone > 0.0f)
-			{
+				float fSampleX = (static_cast<float>(iX) + 0.5f) * fInverseDivisor - 0.5f;
+				float fWeight = SampleFieldBilinear(rMasks.colorWeight, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
+				float fGeometryWeight = SampleFieldBilinear(rMasks.geometryWeight, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
 				float fRawHeight = SampleFieldBilinear(unscaledHeightmap, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-				fZone *= Smoothstep(kBeachTuning.fBeachMaxHeightMeters, kBeachTuning.fBeachHeightFadeStartMeters, fRawHeight);
-			}
-			if (fZone > 0.0f)
-			{
-				// Carry each inland channel seaward across the beach along the shore normal (texel space, offshore).
-				float fGradientX = SampleFieldBilinear(rMasks.shoreDistance, iElevationWidth, iElevationHeight, fSampleX + 1.0f, fSampleY) - SampleFieldBilinear(rMasks.shoreDistance, iElevationWidth, iElevationHeight, fSampleX - 1.0f, fSampleY);
-				float fGradientY = SampleFieldBilinear(rMasks.shoreDistance, iElevationWidth, iElevationHeight, fSampleX, fSampleY + 1.0f) - SampleFieldBilinear(rMasks.shoreDistance, iElevationWidth, iElevationHeight, fSampleX, fSampleY - 1.0f);
-				float fLength = std::sqrt(fGradientX * fGradientX + fGradientY * fGradientY);
-				float fFlow = SampleFieldBilinear(flow, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
-				if (fLength > 1.0e-4f)
+
+				bool bBeachTouched = fWeight > 0.0f || fGeometryWeight > 0.0f;
+				bool bCanStream = bHasStreams && fRawHeight >= common::kfUnderwaterMaskThresholdMeters && fRawHeight < kBeachTuning.fBeachMaxHeightMeters;
+				if (!bBeachTouched && !bCanStream)
 				{
-					float fNormalX = fGradientX / fLength;
-					float fNormalY = fGradientY / fLength;
-					for (float fStepMeters = kfStreamStepMeters; fStepMeters <= kfStreamCarryMeters; fStepMeters += kfStreamStepMeters)
-					{
-						float fStepTexels = fStepMeters * fInverseMetersPerTexel;
-						fFlow = std::max(fFlow, SampleFieldBilinear(flow, iElevationWidth, iElevationHeight, fSampleX - fNormalX * fStepTexels, fSampleY - fNormalY * fStepTexels));
-					}
+					continue;
 				}
-				float fAmount = kfStreamStrength * Smoothstep(kfStreamFlowLow, kfStreamFlowHigh, fFlow) * fZone;
+
+				float* pfPixel = rPixels.data() + (iRowStart + iX) * 4;
+				if (fWeight > 0.0f)
+				{
+					pfPixel[0] = std::lerp(pfPixel[0], pfSandColor[0], fWeight);
+					pfPixel[1] = std::lerp(pfPixel[1], pfSandColor[1], fWeight);
+					pfPixel[2] = std::lerp(pfPixel[2], pfSandColor[2], fWeight);
+				}
+
+				float fBeachPresence = Smoothstep(0.0f, 0.25f, fWeight);
+				float fBeachOrSeabed = std::max(fBeachPresence, Smoothstep(0.0f, 0.25f, fGeometryWeight));
+
+				if (bCanStream)
+				{
+					float fPositionXMeters = fSampleX * fMetersPerTexel;
+					ShadeBeachStreamPixel(streamField, fPositionXMeters, fPositionYMeters, fRawHeight, fWeight, fBeachOrSeabed, std::span<float, 3>(pfPixel, 3));
+				}
+
+				// Both weights are zero wherever ApplyBeachPass left the texel alone, including when it returned early
+				// and left shoreDistance and exposure empty.
+				if (!bBeachTouched)
+				{
+					continue;
+				}
+
+				float fXMeters = (fSampleX + 0.5f - 0.5f * static_cast<float>(iElevationWidth)) * fMetersPerTexel;
+				float fDistance = SampleFieldBilinear(rMasks.shoreDistance, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
+				float fExposure = SampleFieldBilinear(rMasks.exposure, iElevationWidth, iElevationHeight, fSampleX, fSampleY);
+				float fRunUp = kfRunUpDistanceMeters * std::lerp(0.6f, 1.6f, fExposure);
+
+				// Strandline: a wrack line at the run-up limit and a fainter one further inland.
+				float fPrimaryOffset = (fDistance + fRunUp + 0.3f) / 0.7f;
+				float fSecondaryOffset = (fDistance + fRunUp + 2.8f) / 0.7f;
+				float fLine = std::exp(-fPrimaryOffset * fPrimaryOffset) + 0.5f * std::exp(-fSecondaryOffset * fSecondaryOffset);
+				float fBreak = Smoothstep(-0.2f, 0.3f, BeachNoise(fXMeters, fYMeters, 15.0f, 1'001ui32));
+				float fStrandline = 0.75f * std::min(fLine, 1.0f) * fBreak * fBeachPresence;
 				for (int64_t iChannel = 0; iChannel < 3; ++iChannel)
 				{
-					pfPixel[iChannel] *= std::lerp(1.0f, kpfStreamScale[iChannel], fAmount);
+					pfPixel[iChannel] = std::lerp(pfPixel[iChannel], kpfStrandline[iChannel], fStrandline);
+				}
+
+				// Soft damp: darkened sand seaward of a broken edge inside the run-up.
+				float fEdge = -fRunUp * (kfDampReach + 0.35f * WarpedNoise(fXMeters, fYMeters, 30.0f, 8.0f, 10.0f, 1'801ui32));
+				float fDamp = Smoothstep(fEdge - 1.2f, fEdge + 1.2f, fDistance) * Smoothstep(-0.6f, 0.3f, Noise(fXMeters, fYMeters, 18.0f, 1'802ui32));
+				float fDampScale = 1.0f - kfDampDarken * fDamp * fBeachOrSeabed;
+				for (int64_t iChannel = 0; iChannel < 3; ++iChannel)
+				{
+					pfPixel[iChannel] *= fDampScale;
 				}
 			}
-
-			// Strandline: a wrack line at the run-up limit and a fainter one further inland.
-			float fPrimaryOffset = (fDistance + fRunUp + 0.3f) / 0.7f;
-			float fSecondaryOffset = (fDistance + fRunUp + 2.8f) / 0.7f;
-			float fLine = std::exp(-fPrimaryOffset * fPrimaryOffset) + 0.5f * std::exp(-fSecondaryOffset * fSecondaryOffset);
-			float fBreak = Smoothstep(-0.2f, 0.3f, BeachNoise(fXMeters, fYMeters, 15.0f, 1'001ui32));
-			float fStrandline = 0.75f * std::min(fLine, 1.0f) * fBreak * fBeachPresence;
-			for (int64_t iChannel = 0; iChannel < 3; ++iChannel)
-			{
-				pfPixel[iChannel] = std::lerp(pfPixel[iChannel], kpfStrandline[iChannel], fStrandline);
-			}
-
-			// Soft damp: darkened sand seaward of a broken edge inside the run-up.
-			float fEdge = -fRunUp * (kfDampReach + 0.35f * WarpedNoise(fXMeters, fYMeters, 30.0f, 8.0f, 10.0f, 1'801ui32));
-			float fDamp = Smoothstep(fEdge - 1.2f, fEdge + 1.2f, fDistance) * Smoothstep(-0.6f, 0.3f, Noise(fXMeters, fYMeters, 18.0f, 1'802ui32));
-			float fDampScale = 1.0f - kfDampDarken * fDamp * fBeachOrSeabed;
-			for (int64_t iChannel = 0; iChannel < 3; ++iChannel)
-			{
-				pfPixel[iChannel] *= fDampScale;
-			}
 		}
-	}
+	};
+	common::gpMultithreading->Dispatch(rColor.miHeight, ShadeRows);
 }
 
 static void SyncBeachNormals(Texture& rNormals, std::span<const float> heightmapData, std::span<const float> geometryWeight, int64_t iElevationWidth, int64_t iElevationHeight, int64_t iDivisor, float fScaledMetersPerTexelX, float fScaledMetersPerTexelY)
