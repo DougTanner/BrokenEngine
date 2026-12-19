@@ -51,10 +51,12 @@ pwsh -NoProfile -NonInteractive -Command "& '.agents/skills/agent-harness/script
   (such as 600000 ms). Never use `Start-Job`, a trailing `&`, or a host
   background parameter (`run_in_background`), and never end a delegated turn
   while running.
-- On host timeout, re-invoke in the foreground with a new stamped app-data path
-  (reusing the old one fails as `internal.error`). If backgrounded by the host,
-  wait in-turn without stopping it (stopping leaks the viewer); polled
-  still-running calls (such as Codex `exec_command`) stay in-turn.
+- On a host timeout or a call the host returns unfinished, follow the lost-claim
+  recovery in [`worker.md`](worker.md) step 5 for this capture, except its
+  `-LostClaim` retry and claim-result routing: only when the host left no way to
+  obtain the result, re-invoke with a new stamped app-data path (reusing the old
+  one fails as `internal.error`), even where that step forbids re-invoking
+  because the background task has exited.
 
 Prints one compact `broken-engine-model-viewer-capture/v3` JSON object:
 `status`, `code`, `message`, `pid`, `exitCode`, `dataDirectory`, `modelPath`,
