@@ -168,6 +168,8 @@ void SaveScreenshot(int64_t iFramebufferIndex, const ScreenshotRequest& rRequest
 			}
 			LOG(kGraphics, kDebug, "  {}", filename);
 
+			// stbi_write_png and stbi_write_jpg ignore fwrite and fclose results, so a capture in this file whose image
+			// write fails after the file opens still reports success; that is accepted.
 			if (rRequest.bPng)
 			{
 				if (stbi_write_png(reinterpret_cast<const char*>(filename.u8string().c_str()), static_cast<int>(iWidth), static_cast<int>(iHeight), 4, pPixels, static_cast<int>(iWidth * 4)) == 0)
