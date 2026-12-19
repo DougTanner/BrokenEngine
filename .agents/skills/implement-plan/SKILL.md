@@ -31,10 +31,8 @@ That worker performs both implementation and its same-context assumption audit.
 
 Supply the task-brief fields
 ([`../../references/subagent-reporting.md`](../../references/subagent-reporting.md)
-`## Task brief`): set `Acceptance` to the assigned items' focused self-checks
-when no plan/card is cited (`none` otherwise), and `Fixed decisions` on
-snapshot-backed dispatches to un-snapshotted post-plan user changes (`none`
-otherwise), plus:
+`## Task brief`): set `Fixed decisions` on snapshot-backed dispatches to
+un-snapshotted post-plan user changes (`none` otherwise), plus:
 
 - `Scope`: final approved plan/card (cited once per `## Task brief` when
   present), assigned items (section and label/bullet), and allowed file scope;
@@ -67,7 +65,7 @@ consume a changed header — moves with the overflow below. Each shared
 `Residuals` row names a contradiction, incomplete item, or blocker with
 evidence, using `none` when absent. Shared `Decisive checks` rows carry
 recorded build, static-check, or test command output, one verdict row per
-brief `Acceptance` item when no plan or card is cited, and one
+brief `Acceptance` item, and one
 `same-context audit: <n> risks checked, <m> open` row, never a row per other
 focused read, search, or trace, even one run as a shell command; a successful
 command row carries its verdict and decisive count or value, not matched lines

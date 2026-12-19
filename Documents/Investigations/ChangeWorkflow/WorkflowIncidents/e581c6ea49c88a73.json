@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "alternatives-redraft inputs do not ask main for the verbatim user reply and presented option text the card must quote",
+  "date": "2026-12-19",
+  "sessionBranch": "claude/1a3a1c02-94bb-42f3-9c3c-6146c2dea095",
+  "evidence": "selector: /prepare-change alternatives redraft brief; result: Fixed decisions carried the pick in the words of main, so the snapshot lacked the quotation .agents/references/authority-order.md requires and /plan-audit raised PA-F-003; cost: the reply and presented text were supplied in the later card update"
+}

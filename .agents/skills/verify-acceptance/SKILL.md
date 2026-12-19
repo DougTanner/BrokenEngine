@@ -37,10 +37,10 @@ that did not produce the work.
 
 ## Inputs
 
-- The approved acceptance criteria and invariants, verbatim — from the execution
-  card where one exists, otherwise from the approved request — plus every
-  deferral claim and its Plan mapping recorded on the execution card (or in the
-  acceptance brief when there is no card) under
+- The approved acceptance criteria and invariants — by citation of the execution
+  card where one exists, otherwise verbatim from the approved request — plus
+  every deferral claim and its Plan mapping recorded on the execution card (or
+  in the acceptance brief when there is no card) under
   [`change-workflow.md`](../../references/change-workflow.md) Review and resolve
   correctness (the reviewer determines eligibility).
 - The approved tier, which fixes the evidence ceiling. At Tier 1 that ceiling

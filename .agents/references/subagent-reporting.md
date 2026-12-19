@@ -46,7 +46,7 @@ Exclusions: <what this worker must not touch>
 Fixed decisions: <user/manager decisions, or none>
 Governing paths: <explicit non-AGENTS.md binding paths, or none>
 Baseline: <full SHA and worktree/branch from Get-AgentWorktreeSessionContext>
-Acceptance: <checks and expected observations>
+Acceptance: <checks and expected observations no cited source holds, or none>
 Prohibitions: <task-specific bans, or none>
 Return: <the shared handoff plus the named skill's declared extension fields, or the typed report that skill's `## Handoff` requires>
 ```
@@ -76,16 +76,15 @@ cite each readable source — review outputs (`Temp/`, Codex `<out>`),
 diagnostic/measurement/harness files, file-backed handoffs, committed `Head`,
 and plan snapshots/cards — once in the skill's named field (else `Scope`) by
 worktree-relative path + selector (line, finding ID, `##` heading) or SHA.
-In all fields (`Scope`, `Fixed decisions`, `Continuation capsule:`), keep
-framing (IDs/locators, dispositions, scope, trigger, short notes, required
-fields) concise; never repeat or paraphrase values cited sources hold (hashes,
-spans, diagnostics, problems, remedies) or paste blocks from them, docs, skills,
-Plans, transcripts, unrelated handoffs, or raw XML/logs (deleted Plan: approved
-text or Git-history path). Saved review findings pass only path, finding ID,
-disposition, and added manager/user decisions not in that output; non-finding
-review outputs keep their skill-required path + selector. Pass compact inline
-evidence only when no readable file holds it. Exception: pass each
-`/verify-external-claims` claim (even if a cited file holds it) only as one
+In every field, keep framing (IDs/locators, dispositions, scope, trigger, short
+notes, required fields) concise; never repeat or paraphrase values cited sources
+hold (hashes, spans, diagnostics, problems, remedies) or paste blocks from them,
+docs, skills, Plans, transcripts, unrelated handoffs, or raw XML/logs (deleted
+Plan: approved text or Git-history path). Saved review findings pass only path,
+finding ID, disposition, and added manager/user decisions not in that output;
+non-finding review outputs keep their skill-required path + selector. Pass
+compact inline evidence only when no readable file holds it. Exception: pass
+each `/verify-external-claims` claim (even if a cited file holds it) only as one
 inline `<claim ID> — <exact proposition> — <verdict> — <main's disposition>` row
 (plus its `Sources` row when `/create-follow-up-plans` relies on it).
 
