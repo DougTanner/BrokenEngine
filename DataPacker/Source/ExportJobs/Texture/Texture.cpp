@@ -922,14 +922,12 @@ void WriteStagedIntermediate(const std::filesystem::path& rPath, const std::func
 	}
 }
 
-std::vector<std::byte> Texture::Save(const std::filesystem::path& rPath, VkFormat vkFormat, TextureOptions_t options)
+void Texture::Save(const std::filesystem::path& rPath, VkFormat vkFormat, TextureOptions_t options)
 {
 	int64_t iMipMaps = std::ssize(mData);
 	ValidateTextureIntermediateDimensions(rPath, miWidth, miHeight, iMipMaps);
 
-	std::vector<std::byte> data = Export(vkFormat, options);
-
-	std::vector<std::byte> compressed = ZlibCompress(data);
+	std::vector<std::byte> compressed = ZlibCompress(Export(vkFormat, options));
 
 	WriteStagedIntermediate(rPath, [&](std::ostream& rStream)
 	{
@@ -940,6 +938,4 @@ std::vector<std::byte> Texture::Save(const std::filesystem::path& rPath, VkForma
 		rStream.write(reinterpret_cast<const char*>(&iMipMaps), sizeof(iMipMaps));
 		rStream.write(reinterpret_cast<const char*>(compressed.data()), static_cast<std::streamsize>(std::ssize(compressed)));
 	});
-
-	return data;
 }

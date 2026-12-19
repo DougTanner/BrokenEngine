@@ -162,7 +162,7 @@ public:
 		return data;
 	}
 
-	std::vector<std::byte> Save(const std::filesystem::path& rPath, VkFormat vkFormat, TextureOptions_t options);
+	void Save(const std::filesystem::path& rPath, VkFormat vkFormat, TextureOptions_t options);
 
 	// Debug visualizer: writes mData[0] to `rPath` as a JPEG so the bake input can be eyeballed
 	// alongside the BC-compressed output. `kGrayscale` replicates R to G/B (set for single-channel
