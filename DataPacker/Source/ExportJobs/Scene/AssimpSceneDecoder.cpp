@@ -653,7 +653,7 @@ static void LoadAssimpNode(const aiScene& rScene, const aiNode& rNode, const XMM
 			for (int64_t j = 0; j < rMesh.mNumVertices; ++j)
 			{
 				common::ModelVertex& rVertex = rData.vertices.at(iStart + j);
-				ASSERT(std::abs(XMVectorGetX(XMVector4Dot(XMLoadFloat4(&rVertex.f4Weight0), XMVectorReplicate(1.0f))) - 1.0f) <= 1.0e-5f);
+				ASSERT(std::abs(XMVectorGetX(XMVector4Dot(XMLoadFloat4(&rVertex.f4Weight0), XMVectorReplicate(1.0f))) - 1.0f) <= kfWeightSumTolerance);
 				rVertex.fJoint = rVertex.f4Joint0.x;
 			}
 		}

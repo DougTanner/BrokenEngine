@@ -84,17 +84,6 @@ static const float* AccessorFloats(const tinygltf::Model& rModel, int64_t iAcces
 	return reinterpret_cast<const float*>(rBuffer.data.data() + uiBufferOffset);
 }
 
-static bool KeepAnimationChannel(const tinygltf::Model& rModel, const tinygltf::AnimationChannel& rGltfChannel)
-{
-	if (!IsValidIndex(rGltfChannel.target_node, std::ssize(rModel.nodes)))
-	{
-		LOG(kDefault, kVerbose, "  FILTERED: channel targeting node {} out of range (node count {})", rGltfChannel.target_node, std::ssize(rModel.nodes));
-		return false;
-	}
-	LOG(kDefault, kVerbose, "  KEPT: channel targeting node {} (\"{}\") -> node index {}", rGltfChannel.target_node, rModel.nodes.at(rGltfChannel.target_node).name, rGltfChannel.target_node);
-	return true;
-}
-
 static bool MapAnimationChannel(const tinygltf::AnimationChannel& rGltfChannel, const tinygltf::AnimationSampler& rSampler, common::AnimationChannel& rChannel)
 {
 	rChannel.uiNodeIndex = static_cast<uint16_t>(rGltfChannel.target_node);
@@ -210,10 +199,13 @@ bool DetermineAnimationPath(const tinygltf::Model& rGltfModel)
 
 common::AnimationClip BeginAnimationClip(std::string_view name, int64_t iChannelStart)
 {
+	if (std::ssize(name) >= common::AnimationClip::kiMaxNameLength)
+	{
+		throw std::runtime_error(std::format("Animation \"{}\" has a name of {} bytes, which exceeds the limit of {} bytes.", name, std::ssize(name), common::AnimationClip::kiMaxNameLength - 1));
+	}
+
 	common::AnimationClip animation {};
-	int64_t iNameLength = std::min(std::ssize(name), common::AnimationClip::kiMaxNameLength - 1);
-	std::memcpy(animation.pcName, name.data(), static_cast<size_t>(iNameLength));
-	animation.pcName[iNameLength] = '\0';
+	std::memcpy(animation.pcName, name.data(), name.size());
 	animation.uiChannelStart = static_cast<uint32_t>(iChannelStart);
 	animation.uiChannelCount = 0;
 	animation.fDuration = 0.0f;
@@ -249,24 +241,27 @@ void LoadAnimations(const tinygltf::Model& rModel, AnimationOutput& rOutput)
 
 		for (const tinygltf::AnimationChannel& rGltfChannel : rAnimation.channels)
 		{
-			if (!KeepAnimationChannel(rModel, rGltfChannel))
+			// InsertNormalizationRootNode prepends one node and raises every nonnegative reference by one, so errors take it off
+			// again to name the source file's node
+			int64_t iSourceNode = rGltfChannel.target_node < 0 ? rGltfChannel.target_node : rGltfChannel.target_node - 1;
+			if (!IsValidIndex(rGltfChannel.target_node, std::ssize(rModel.nodes)))
 			{
-				continue;
+				throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\") targets a node outside the model (node count {}).", rAnimation.name, iSourceNode, rGltfChannel.target_path, std::ssize(rModel.nodes) - 1));
 			}
 
 			if (!IsValidIndex(rGltfChannel.sampler, std::ssize(rAnimation.samplers)))
 			{
-				throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\") references sampler {} out of range (sampler count {}).", rAnimation.name, rGltfChannel.target_node, rGltfChannel.target_path, rGltfChannel.sampler, std::ssize(rAnimation.samplers)));
+				throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\") references sampler {} out of range (sampler count {}).", rAnimation.name, iSourceNode, rGltfChannel.target_path, rGltfChannel.sampler, std::ssize(rAnimation.samplers)));
 			}
 			const tinygltf::AnimationSampler& rSampler = rAnimation.samplers.at(static_cast<size_t>(rGltfChannel.sampler));
 
 			common::AnimationChannel channel {};
 			if (!MapAnimationChannel(rGltfChannel, rSampler, channel))
 			{
-				continue;
+				throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\") has an unsupported target path; only translation, rotation, and scale are supported.", rAnimation.name, iSourceNode, rGltfChannel.target_path));
 			}
 
-			std::string context = std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {})", rAnimation.name, rGltfChannel.target_node, rGltfChannel.target_path, rGltfChannel.sampler);
+			std::string context = std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {})", rAnimation.name, iSourceNode, rGltfChannel.target_path, rGltfChannel.sampler);
 			if (!IsValidIndex(rSampler.input, std::ssize(rModel.accessors)))
 			{
 				throw std::runtime_error(std::format("{} references input accessor {} out of range (accessor count {}).", context, rSampler.input, std::ssize(rModel.accessors)));
@@ -280,29 +275,29 @@ void LoadAnimations(const tinygltf::Model& rModel, AnimationOutput& rOutput)
 			const tinygltf::Accessor& rOutputAccessor = rModel.accessors.at(static_cast<size_t>(rSampler.output));
 			if (!std::in_range<uint32_t>(rInputAccessor.count))
 			{
-				throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {}) input keyframe count {} exceeds the supported limit {}.", rAnimation.name, rGltfChannel.target_node, rGltfChannel.target_path, rGltfChannel.sampler, rInputAccessor.count, std::numeric_limits<uint32_t>::max()));
+				throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {}) input keyframe count {} exceeds the supported limit {}.", rAnimation.name, iSourceNode, rGltfChannel.target_path, rGltfChannel.sampler, rInputAccessor.count, std::numeric_limits<uint32_t>::max()));
 			}
 			if (rInputAccessor.type != TINYGLTF_TYPE_SCALAR)
 			{
-				throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {}) input accessor {} is not SCALAR.", rAnimation.name, rGltfChannel.target_node, rGltfChannel.target_path, rGltfChannel.sampler, rSampler.input));
+				throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {}) input accessor {} is not SCALAR.", rAnimation.name, iSourceNode, rGltfChannel.target_path, rGltfChannel.sampler, rSampler.input));
 			}
 
 			int64_t iRequiredOutputType = channel.uiTargetPath == common::AnimationChannel::kiTargetPathRotation ? TINYGLTF_TYPE_VEC4 : TINYGLTF_TYPE_VEC3;
 			if (rOutputAccessor.type != iRequiredOutputType)
 			{
-				throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {}) output accessor {} has an incompatible element type.", rAnimation.name, rGltfChannel.target_node, rGltfChannel.target_path, rGltfChannel.sampler, rSampler.output));
+				throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {}) output accessor {} has an incompatible element type.", rAnimation.name, iSourceNode, rGltfChannel.target_path, rGltfChannel.sampler, rSampler.output));
 			}
 
 			if (channel.uiInterpolation == common::AnimationChannel::kiInterpolationCubicSpline)
 			{
 				if (rOutputAccessor.count % 3 != 0 || rOutputAccessor.count / 3 != rInputAccessor.count)
 				{
-					throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {}) CUBICSPLINE output count {} is not three times its input count {}.", rAnimation.name, rGltfChannel.target_node, rGltfChannel.target_path, rGltfChannel.sampler, rOutputAccessor.count, rInputAccessor.count));
+					throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {}) CUBICSPLINE output count {} is not three times its input count {}.", rAnimation.name, iSourceNode, rGltfChannel.target_path, rGltfChannel.sampler, rOutputAccessor.count, rInputAccessor.count));
 				}
 			}
 			else if (rOutputAccessor.count != rInputAccessor.count)
 			{
-				throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {}) output count {} does not match its input count {}.", rAnimation.name, rGltfChannel.target_node, rGltfChannel.target_path, rGltfChannel.sampler, rOutputAccessor.count, rInputAccessor.count));
+				throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {}) output count {} does not match its input count {}.", rAnimation.name, iSourceNode, rGltfChannel.target_path, rGltfChannel.sampler, rOutputAccessor.count, rInputAccessor.count));
 			}
 
 			int64_t iValueStride = (channel.uiTargetPath == common::AnimationChannel::kiTargetPathRotation) ? 4 : 3; // Rotation is vec4, others vec3
@@ -320,7 +315,7 @@ void LoadAnimations(const tinygltf::Model& rModel, AnimationOutput& rOutput)
 			{
 				if (!std::isfinite(pfTimes[i]) || (i > 0 && pfTimes[i] <= pfTimes[i - 1]))
 				{
-					throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {}) input times are not finite and strictly increasing.", rAnimation.name, rGltfChannel.target_node, rGltfChannel.target_path, rGltfChannel.sampler));
+					throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {}) input times are not finite and strictly increasing.", rAnimation.name, iSourceNode, rGltfChannel.target_path, rGltfChannel.sampler));
 				}
 			}
 			const float* pfValues = AccessorFloats(rModel, rSampler.output, uiOutputBytes, context + " output");

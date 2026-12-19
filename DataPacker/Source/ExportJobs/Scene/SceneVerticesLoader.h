@@ -22,6 +22,9 @@ struct Parent
 	int64_t iNodeIndex = -1;
 };
 
+// Largest distance from 1 that the summed ModelVertex::f4Weight0 of a skinned vertex may have
+inline constexpr float kfWeightSumTolerance = 1.0e-5f;
+
 XMMATRIX ComputeNodeWorldTransform(int64_t iNodeIndex, const tinygltf::Model& rModel, const std::unordered_map<int64_t, int64_t>& rNodeParentMap);
 
 // Per-scene state threaded through every recursive LoadVertices call.

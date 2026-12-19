@@ -92,31 +92,7 @@ static std::vector<VkFormat> ComputeTextureFormats(const tinygltf::Model& rModel
 	return textureFormats;
 }
 
-// Diagnostic dump (warning level) for the case where every animation channel was filtered out: logs the
-// node count and the first ten source channel targets so a mis-targeted glTF animation can be debugged.
-static void LogFilteredChannelDiagnostics(const tinygltf::Model& rGltfModel)
-{
-	LOG(kDefault, kWarning, "WARNING: All animation channels were filtered out!");
-	LOG(kDefault, kWarning, "  Node count: {}", std::ssize(rGltfModel.nodes));
-	int64_t iCount = 0;
-	for (const tinygltf::Animation& rAnimation : rGltfModel.animations)
-	{
-		for (const tinygltf::AnimationChannel& rChannel : rAnimation.channels)
-		{
-			LOG(kDefault, kWarning, "    Animation channel targets node {} (\"{}\")", rChannel.target_node, rChannel.target_node >= 0 && rChannel.target_node < std::ssize(rGltfModel.nodes) ? rGltfModel.nodes.at(rChannel.target_node).name : "invalid");
-			if (++iCount >= 10)
-			{
-				break;
-			}
-		}
-		if (iCount >= 10)
-		{
-			break;
-		}
-	}
-}
-
-// Uses the same loader as DecodeAnimationSection to detect whether a clip survives filtering.
+// Uses the same loader as DecodeAnimationSection, which emits no clip for an animation without channels.
 static bool HasSurvivingAnimationClip(const tinygltf::Model& rGltfModel)
 {
 	std::vector<common::AnimationClip> animations;
@@ -353,11 +329,11 @@ void GltfSceneDecoder::DecodeTextureFormats(SceneExportData& rData) const
 bool GltfSceneDecoder::SetupSkeletonAndMaterials() const
 {
 	const tinygltf::Model& rGltfModel = *mpGltfModel;
-	// Skeleton data loads whenever a skin exists (skeletal) or at least one channel survives
-	// SceneAnimationLoader filtering (node-based); the test must match what WriteAnimationSection emits, or
-	// vertices stay unbaked with no skeleton section to interpret them. When neither holds the model is
-	// static and bHasSkeleton stays false (load-bearing for the static-model vertex transform in
-	// LoadVertices). DetermineAnimationPath's result here only selects the log label.
+	// Skeleton data loads whenever a skin exists or at least one animation has a channel; the test must
+	// match what WriteAnimationSection emits, or vertices stay mesh-local with no skeleton section to
+	// interpret them. When neither holds the model is static and bHasSkeleton stays false (load-bearing
+	// for the static-model vertex transform in LoadVertices). DetermineAnimationPath's result here only
+	// selects the log label.
 	bool bHasSkeleton = !rGltfModel.skins.empty() || HasSurvivingAnimationClip(rGltfModel);
 	if (bHasSkeleton)
 	{
@@ -590,11 +566,4 @@ void GltfSceneDecoder::DecodeAnimationSection(SceneExportData& rData) const
 	AnimationOutput animationOutput {.rAnimations = animations, .rChannels = channels, .rKeyframes = keyframes, .rCubicKeyframes = cubicKeyframes};
 	LoadAnimations(rGltfModel, animationOutput);
 	LOG(kDefault, kDebug, "  {} animations, {} channels, {} keyframes, {} cubic keyframes", std::ssize(animations), std::ssize(channels), std::ssize(keyframes), std::ssize(cubicKeyframes));
-
-	// Every animation channel was filtered out: export as a static scene rather than an empty clip section
-	if (animations.empty())
-	{
-		LogFilteredChannelDiagnostics(rGltfModel);
-		return;
-	}
 }

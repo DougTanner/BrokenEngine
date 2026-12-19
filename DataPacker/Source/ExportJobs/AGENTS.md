@@ -295,12 +295,19 @@ changed final paths published by it, because a failure during encoding or
 publication must not classify one kind of path as the other.
 
 A scene pack supports one node-referenced skin, and a scene whose nodes
-reference more than one skin is rejected. A vertex joint index is bounded by
-that skin's full joint count: a scene whose exported primitive has a weighted
-joint index at or above that count, or any joint index at or above it when the
-primitive carries no weights, is rejected; a zero-weight slot is not checked.
-CPU and GPU consumers must skip zero-weight slots before dereferencing their
-unused joint indices.
+reference more than one skin is rejected. A glTF primitive is skinned when its
+node references a skin and it has `JOINTS_0`. An exported skinned primitive is
+rejected when it has `JOINTS_1`, when a vertex's packed weights do not sum to 1
+within `kfWeightSumTolerance` (so missing `WEIGHTS_0` is rejected too), or when
+a weighted joint index is at or above that skin's full joint count; a
+zero-weight slot's joint index is not checked. CPU and GPU consumers must skip
+zero-weight slots before dereferencing their unused joint indices.
+
+A glTF animation is rejected when its clip name does not fit
+`AnimationClip::kiMaxNameLength` with its terminator, which Assimp clips must
+also meet, or when a channel targets a node outside the model or a path other
+than translation, rotation, or scale. Channel errors name the source file's
+node index.
 
 Exported default-pose geometry is centered at the origin with its longest
 extent spanning -1..1, so game render scales are plain sizes. For glTF,
@@ -333,15 +340,15 @@ attribute without modifying the source.
 the direction with the mesh-world matrix, and `f3Normal` is packed normalized.
 A non-finite `NORMAL`, `TANGENT`, or packed `TEXCOORD_n` component, or a
 non-finite `WEIGHTS_0` component on a primitive with `JOINTS_0`, fails the
-export, as does an attribute `BuildVertices` reads whose accessor component
-count differs from the attribute's or whose element count differs from
-`POSITION`'s. Every Assimp scene decodes no tangents, and
-`ExportBlenderScene.py` exports none, so an authored scene has none. For both
-decoders, `ExportScene::GenerateTangents` then fills every all-zero tangent of a
-material with a normal texture, from the UV set the model shader's `getUV`
-selects for that texture, with `w` set so the bitangent runs along -V of those
-UVs, the glTF normal map convention, and never changes an authored tangent. Any
-other vertex without `TANGENT` packs none. The
+export, as do morph targets on an exported glTF primitive and an attribute
+`BuildVertices` reads whose accessor component count differs from the
+attribute's or whose element count differs from `POSITION`'s. Every Assimp scene
+decodes no tangents, and `ExportBlenderScene.py` exports none, so an authored
+scene has none. For both decoders, `ExportScene::GenerateTangents` then fills
+every all-zero tangent of a material with a normal texture, from the UV set the
+model shader's `getUV` selects for that texture, with `w` set so the bitangent
+runs along -V of those UVs, the glTF normal map convention, and never changes an
+authored tangent. Any other vertex without `TANGENT` packs none. The
 [model shaders](../../../Engine/Data/Shaders/Model/AGENTS.md#architecture-notes)
 own what the frame does with a tangent and with none.
 

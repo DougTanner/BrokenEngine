@@ -253,6 +253,16 @@ static void BuildVertices(std::vector<common::ModelVertex>& rVertices, std::vect
 			{
 				rVertex.f4Weight0 = XMFLOAT4(pfWeights[j * iWeightsStride + 0], pfWeights[j * iWeightsStride + 1], pfWeights[j * iWeightsStride + 2], pfWeights[j * iWeightsStride + 3]);
 			}
+
+			if (iSkinJointCount > 0)
+			{
+				float fWeightSum = XMVectorGetX(XMVector4Dot(XMLoadFloat4(&rVertex.f4Weight0), XMVectorReplicate(1.0f)));
+				// Huge finite weights can sum to NaN, which only the negated comparison rejects
+				if (!(std::abs(fWeightSum - 1.0f) <= kfWeightSumTolerance))
+				{
+					throw std::runtime_error(std::format("Scene primitive {} vertex {} has skin weights that sum to {} instead of 1", iPrimitive, j, fWeightSum));
+				}
+			}
 		}
 		else
 		{
@@ -435,6 +445,11 @@ void LoadVertices(const Parent* pParent, int64_t iCurrentNodeIndex, const tinygl
 			continue;
 		}
 
+		if (!rPrimitive.targets.empty())
+		{
+			throw std::runtime_error(std::format("Scene primitive {} has {} morph targets; morph targets are unsupported.", i, std::ssize(rPrimitive.targets)));
+		}
+
 		ASSERT(rPrimitive.attributes.find("POSITION") != rPrimitive.attributes.end());
 		if (rPrimitive.attributes.contains("COLOR_0"))
 		{
@@ -450,6 +465,10 @@ void LoadVertices(const Parent* pParent, int64_t iCurrentNodeIndex, const tinygl
 		// Joint indices only mean anything when the owning node actually references a skin; without one there is no
 		// joint/inverse-bind mapping to apply, so the primitive ships as a mesh-matrix draw and the shader ignores its joint attributes
 		bool bHasSkinning = rNode.skin >= 0 && rPrimitive.attributes.find("JOINTS_0") != rPrimitive.attributes.end();
+		if (bHasSkinning && rPrimitive.attributes.contains("JOINTS_1"))
+		{
+			throw std::runtime_error(std::format("Scene primitive {} has a second skin weight set (JOINTS_1); only JOINTS_0 and WEIGHTS_0 are supported.", i));
+		}
 
 		int64_t iEffectiveMaterial = ResolveEffectiveMaterial(rContext.rMaterials, rContext.rMaterialNodeInfos, rContext.rMaterialNodeMap, iOriginalMaterial, iCurrentNodeIndex, bHasSkinning, matMeshWorld);
 		Material& rMaterial = rMaterials.at(static_cast<size_t>(iEffectiveMaterial));
