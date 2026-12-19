@@ -14,7 +14,7 @@ struct WorldDimensions
 // Post-crop dimensions written into each chunk leaf's BakedDimensions.json by the Gaea bake.
 // `fWidthMeters` / `fHeightMeters` are anisotropic (cropped chunk extent in world meters);
 // `iCropX/Y/Width/Height` describe the sub-rect of the original `iFullTexturePixels`-square
-// Gaea bake that this chunk kept (for a 2x1 route, the left/right half's crop). Used by
+// Gaea bake that this chunk kept (for a 2x1 route, the top/bottom Y half's crop). Used by
 // PublishedIslandBake to size AmbientOcclusion.r16 and crop Color, Normals, and Masks before BC
 // encoding, and by ExportIsland to build chunks. The route's shared full-resolution texture sources
 // are derived from the leaf's location in the Gaea cache.

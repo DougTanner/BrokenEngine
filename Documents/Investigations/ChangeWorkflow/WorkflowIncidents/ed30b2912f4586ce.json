@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/references/codex-bridge.md",
-  "symptom": "Compact PASS stdout omits Decisive checks by design, causing main to misclassify completed results as malformed",
-  "date": "2026-12-13",
-  "sessionBranch": "agy/b5debd65-315f-4505-996f-e49e6e00b3a0",
-  "evidence": "Invoke-Codex.ps1 -Skill external-skill-creator -Mode validate: both completed PASS receipts omitted Decisive checks from stdout by design (saved handoffs had them at line 4); main misclassified them as malformed and redispatched two native reviewers."
-}
