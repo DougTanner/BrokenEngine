@@ -43,6 +43,11 @@ void OmnisInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict rFra
 	const OmnisPostRender& rPreviousPostRender = *rPreviousFrame.postRender.pOmnis;
 	std::chrono::duration<float> deltaTime(rFrameInterpolate.fDeltaTime);
 
+#if defined(BT_CLIENT)
+	// Indexed by ShipController: each row's clock advances through its own model's animation.
+	std::array<const engine::AnimationData*, std::to_underlying(ShipController::kCount)> animationDatas {engine::FindAnimationData(kuiOmniFleetModel), engine::FindAnimationData(kuiOmniRandomModel)};
+#endif
+
 	for (int64_t i = 0; i < rCurrent.iCount; ++i)
 	{
 		XMVECTOR vecPosition = rPrevious.pVecPositions[i];
@@ -95,12 +100,11 @@ void OmnisInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict rFra
 		rCurrent.pfShieldRotations[i] = fShieldRotation;
 		rCurrent.pfShieldShrinks[i] = fShieldShrink;
 
-		// Each row's clock advances through its own controller's model.
 		std::chrono::duration<float> animationTime = rPrevious.pAnimationTimes[i];
-		common::crc_t uiModel = rPreviousPostRender.pController[i] == ShipController::kFleet ? kuiOmniFleetModel : kuiOmniRandomModel;
-		if (engine::gAnimationDataMap.contains(uiModel))
+		const engine::AnimationData* pAnimationData = animationDatas[std::to_underlying(rPreviousPostRender.pController[i])];
+		if (pAnimationData != nullptr)
 		{
-			animationTime = engine::gAnimationDataMap.at(uiModel).AdvanceLoopingTime(animationTime, deltaTime);
+			animationTime = pAnimationData->AdvanceLoopingTime(animationTime, deltaTime);
 		}
 		rCurrent.pAnimationTimes[i] = animationTime;
 

@@ -61,6 +61,8 @@ private:
 inline std::unordered_map<common::crc_t, AnimationData> gAnimationDataMap;
 
 void LoadAnimationDataFromEagerChunks();
+// Null when the model has no animation.
+const AnimationData* FindAnimationData(common::crc_t uiCrc);
 
 } // namespace engine
 

@@ -226,6 +226,12 @@ int64_t AnimationData::EvaluateInstance(const SkinningReservation& rReservation,
 std::chrono::duration<float> AnimationData::AdvanceLoopingTime(std::chrono::duration<float> time, std::chrono::duration<float> deltaTime) const
 {
 	std::chrono::duration<float> animationDuration(mpAnimations[0].fDuration);
+	// std::fmod by zero gives NaN, which would persist in the caller's clock.
+	if (animationDuration == std::chrono::duration<float>::zero())
+	{
+		return time;
+	}
+
 	time += deltaTime;
 	if (time.count() >= animationDuration.count())
 	{
@@ -491,6 +497,12 @@ void LoadAnimationDataFromEagerChunks()
 			LOG(kLoading, kDebug, "Loaded animation data for GLTF CRC {}: {} nodes, {} skin joints, {} animations", rCrc, rAnimationData.mHeader.skeleton.uiNodeCount, rAnimationData.mHeader.skeleton.uiSkinJointCount, rAnimationData.mHeader.uiAnimationCount);
 		}
 	}
+}
+
+const AnimationData* FindAnimationData(common::crc_t uiCrc)
+{
+	auto it = gAnimationDataMap.find(uiCrc);
+	return it != gAnimationDataMap.end() ? &it->second : nullptr;
 }
 
 } // namespace engine

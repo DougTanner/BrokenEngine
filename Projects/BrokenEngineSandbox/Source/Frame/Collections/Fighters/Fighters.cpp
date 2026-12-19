@@ -229,20 +229,6 @@ void SpawnFighterExplosion(Frame& __restrict rFrame, engine::GridCoord emitterCo
 		.fTimePercent = fPercent,
 	}, randomEngine);
 }
-
-// Null unless the model's first animation has a positive duration.
-static const engine::AnimationData* LoopingAnimationData(common::crc_t uiModel)
-{
-	if (engine::gAnimationDataMap.contains(uiModel))
-	{
-		const engine::AnimationData& rAnimationData = engine::gAnimationDataMap.at(uiModel);
-		if (rAnimationData.mpAnimations[0].fDuration > 0.0f)
-		{
-			return &rAnimationData;
-		}
-	}
-	return nullptr;
-}
 #endif
 
 void FightersInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict rCurrentFrameInterpolate, [[maybe_unused]] const Frame& __restrict rPreviousFrame, const engine::CellStaticData& rStaticData)
@@ -257,7 +243,7 @@ void FightersInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict r
 
 #if defined(BT_CLIENT)
 	// Indexed by ShipController: each row's clock advances through its own model's animation.
-	std::array<const engine::AnimationData*, std::to_underlying(ShipController::kCount)> animationDatas {LoopingAnimationData(kuiFighterFleetModel), LoopingAnimationData(kuiFighterRandomModel)};
+	std::array<const engine::AnimationData*, std::to_underlying(ShipController::kCount)> animationDatas {engine::FindAnimationData(kuiFighterFleetModel), engine::FindAnimationData(kuiFighterRandomModel)};
 #endif
 
 	for (int64_t i = 0; i < rCurrent.iCount; ++i)

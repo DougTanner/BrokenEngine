@@ -127,20 +127,6 @@ static void RegisterBattleshipHitFlashEffect()
 		.ppLightingIntensityScales = {&gHitFlashLightingIntensityOne, &gHitFlashLightingIntensityTwo, nullptr, nullptr},
 	});
 }
-
-// Null unless the model's first animation has a positive duration.
-static const engine::AnimationData* LoopingAnimationData(common::crc_t uiModel)
-{
-	if (engine::gAnimationDataMap.contains(uiModel))
-	{
-		const engine::AnimationData& rAnimationData = engine::gAnimationDataMap.at(uiModel);
-		if (rAnimationData.mpAnimations[0].fDuration > 0.0f)
-		{
-			return &rAnimationData;
-		}
-	}
-	return nullptr;
-}
 #endif
 
 void BattleshipsInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict rCurrentFrameInterpolate, [[maybe_unused]] const Frame& __restrict rPreviousFrame, [[maybe_unused]] const engine::CellStaticData& rStaticData)
@@ -154,7 +140,7 @@ void BattleshipsInterpolate::Update([[maybe_unused]] FrameInterpolate& __restric
 
 #if defined(BT_CLIENT)
 	// Indexed by ShipController: each row's clock advances through its own model's animation.
-	std::array<const engine::AnimationData*, std::to_underlying(ShipController::kCount)> animationDatas {LoopingAnimationData(kuiBattleshipFleetModel), LoopingAnimationData(kuiBattleshipRandomModel)};
+	std::array<const engine::AnimationData*, std::to_underlying(ShipController::kCount)> animationDatas {engine::FindAnimationData(kuiBattleshipFleetModel), engine::FindAnimationData(kuiBattleshipRandomModel)};
 #endif
 
 	for (int64_t i = 0; i < rCurrent.iCount; ++i)

@@ -19,6 +19,31 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-19 claude/a855f087-b0ce-4d18-9972-41739560c1d2 —
+  `Engine/Source/Graphics/AnimationData.cpp:149` — require every clip to be
+  longer than zero, failing the export in the glTF path as the Assimp path
+  already does (`AssimpSceneDecoder.cpp:530`) and rejecting `0.0f` in
+  `AnimationData::Load`; the cost is that a single-pose glTF clip could no
+  longer be packed, which commit fc1b02879 deliberately kept valid and the Plan
+  puts out of scope; the only two animated Sandbox `scene.gltf` files last
+  2.04 s and 6.67 s — makes unnecessary:
+  `Engine/Source/Graphics/AnimationData.cpp:229-233` and the zero test at
+  `Projects/ModelViewer/Source/ModelViewerApplication.cpp:435`
+- 2026-12-19 claude/a855f087-b0ce-4d18-9972-41739560c1d2 —
+  `Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/ShipModels.h:11`
+  — remove the ship animation clocks (`pAnimationTimes` in Omnis, Fighters,
+  Battleships, and Wrecks) until a ship model has an animation, because no
+  current ship model does and the clocks never advance; this changes Collection
+  layout, so it needs its own change with any version bump that layout requires
+  — makes unnecessary: `Engine/Source/Graphics/AnimationData.cpp:229-233`,
+  `Engine/Source/Graphics/AnimationData.cpp:502-506`,
+  `Projects/BrokenEngineSandbox/Source/Frame/Collections/Omnis/OmnisUpdate.cpp:46-49,103-109`,
+  and the matching Battleships and Fighters lookups
+- 2026-12-19 claude/a855f087-b0ce-4d18-9972-41739560c1d2 —
+  `Projects/BrokenEngineSandbox/Source/Frame/Collections/Battleships/BattleshipsRender.cpp:66`
+  — this file, `FightersRender.cpp:55`, and `OmnisRender.cpp:104` each repeat
+  the find-or-null animation lookup that `engine::FindAnimationData` provides —
+  call `engine::FindAnimationData` in all three
 - 2026-12-19 claude/cc52800f-17aa-4634-bd9f-5976f4add189 —
   DataPacker/Source/ExportJobs/Texture/Texture.cpp:767 — have both IBL cubemap
   writers (`ExportCubemapIbl.cpp:510,558`) write the same magic-prefixed header
