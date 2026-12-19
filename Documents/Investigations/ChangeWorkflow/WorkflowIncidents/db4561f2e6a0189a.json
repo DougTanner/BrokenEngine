@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/comment-review",
+  "symptom": "handoff reproduces whole comment blocks for term-only findings",
+  "date": "2026-12-19",
+  "sessionBranch": "claude/1a3a1c02-94bb-42f3-9c3c-6146c2dea095",
+  "evidence": "One term finding on DataPacker/Source/ExportJobs/Texture/Texture.h:67-73 returned the full current block and the full replacement block though one phrase changed; cost: both copies entered main context; bounding: return the path and lines, the offending phrase, the reason, and only the changed sentence."
+}

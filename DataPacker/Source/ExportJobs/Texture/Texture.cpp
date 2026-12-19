@@ -611,8 +611,16 @@ void Texture::SaveJpegSidecar(const std::filesystem::path& rPath, int64_t iQuali
 		pfSource += 4;
 		puiDestination += 3;
 	}
-	int64_t iResult = stbi_write_jpg(reinterpret_cast<const char*>(rPath.u8string().c_str()), static_cast<int>(miWidth), static_cast<int>(miHeight), 3, bytes.data(), static_cast<int>(iQuality));
-	ASSERT(iResult != 0);
+
+	WriteStagedIntermediate(rPath, [&](std::ostream& rStream)
+	{
+		auto WriteBlock = [](void* pContext, void* pData, int iSize)
+		{
+			static_cast<std::ostream*>(pContext)->write(static_cast<const char*>(pData), static_cast<std::streamsize>(iSize));
+		};
+		int64_t iResult = stbi_write_jpg_to_func(WriteBlock, &rStream, static_cast<int>(miWidth), static_cast<int>(miHeight), 3, bytes.data(), static_cast<int>(iQuality));
+		ASSERT(iResult != 0);
+	});
 }
 
 std::vector<std::byte> ZlibCompress(std::span<const std::byte> source)
