@@ -42,10 +42,7 @@ and the handoff this run returns.
    - A brief that targets only the ModelViewer runs
      [`model-viewer.md`](model-viewer.md) `## Capture` in place of steps 3-46,
      then returns the handoff. A brief with both ModelViewer and game criteria
-     runs that capture in addition to steps 3-46, strictly sequentially: the
-     viewer binds `$AgentPort` in `../scripts/Invoke-ModelViewerCapture.ps1`
-     with no harness lock, but shares the Sandbox client's native mutex so
-     neither runs alongside the other.
+     runs that capture in addition to steps 3-46, strictly sequentially.
 
 4. Read the selected project's `Projects/<Project>/Documents/AgentHarness.md`
    hub before launching. Done when that hub has been read.

@@ -1,12 +1,8 @@
 # ModelViewer Capture
 
 Read only for ModelViewer scenarios. Owns one-call use of
-`../scripts/Invoke-ModelViewerCapture.ps1`, which starts the ModelViewer Debug
-executable hidden in agent mode on its `$AgentPort` loopback port, polls
-`status` until initial streaming finishes, optionally enters autonomous flight,
-captures one or more PNGs over loopback JSON, and closes via `quit` with
-exact-PID fallback; the script owns that sequence, port, result codes, and
-timeouts.
+`../scripts/Invoke-ModelViewerCapture.ps1`; the script owns the launch, capture,
+and shutdown sequence, port, result codes, and timeouts.
 
 ## Capture
 
