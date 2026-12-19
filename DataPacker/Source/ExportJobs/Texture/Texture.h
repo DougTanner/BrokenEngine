@@ -56,6 +56,11 @@ constexpr const char* TextureIntermediateSuffix(VkFormat vkFormat)
 // raw-passthrough path.
 std::vector<std::byte> ZlibCompress(std::span<const std::byte> source);
 
+// Inflates the zlib payload of the texture intermediate at `rPath`. Throws std::runtime_error when zlib
+// rejects the payload or it does not inflate to exactly `iUncompressedSize` bytes. Uses uncompress_z
+// because uLong, the length type of uncompress, is 32-bit on Windows.
+std::vector<std::byte> ZlibDecompress(std::span<const std::byte> source, int64_t iUncompressedSize, const std::filesystem::path& rPath);
+
 // LZ4HC-compresses a byte buffer at LZ4HC_CLEVEL_MAX and returns a size-trimmed vector.
 // .pack texture chunks use this format; runtime FileManager LZ4-decompresses them.
 std::vector<std::byte> Lz4Compress(std::span<const std::byte> source);

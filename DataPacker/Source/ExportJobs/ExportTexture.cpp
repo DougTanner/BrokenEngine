@@ -195,17 +195,17 @@ void ExportTexture::ProcessRawTexture(VkFormat vkFormat)
 
 	// Trust boundary: the intermediate is an opaque file and the shared parser locates the payload
 	// without judging it, so bound the header and the declared extents here — before the payload
-	// iterators below, ComputeImageByteSize's per-mip loop, and the inflate buffer allocation.
+	// view below, ComputeImageByteSize's per-mip loop, and the inflate buffer allocation.
 	if (iFileSize <= header.iPayloadOffset)
 	{
 		throw std::runtime_error(std::format("Texture intermediate \"{}\" is {} bytes; expected more than its {}-byte header.", mInputPath, iFileSize, header.iPayloadOffset));
 	}
 
 	// Enforce common::TextureHeader's fixed pack ceilings; runtime also validates the actual mip chain and
-	// selected device capabilities, and these bounds keep every zlib-path mip chain inside uLongf.
+	// selected device capabilities.
 	ValidateTextureIntermediateDimensions(mInputPath, iWidth, iHeight, iMipMaps);
 
-	std::vector<std::byte> data(fileBytes.begin() + header.iPayloadOffset, fileBytes.end());
+	std::span<const std::byte> payload = std::span<const std::byte>(fileBytes).subspan(static_cast<size_t>(header.iPayloadOffset));
 
 	// Texture .pack chunks are LZ4-compressed (the runtime FileManager LZ4-decompresses them). Neither
 	// raw-passthrough intermediate is LZ4 on disk, so both transcode into an LZ4 chunk here:
@@ -216,9 +216,7 @@ void ExportTexture::ProcessRawTexture(VkFormat vkFormat)
 	//     raw half-float pixels with 6 cube faces packed in — LZ4-compress directly, using the on-disk
 	//     payload size (already 6 faces) instead of the 2D-only ComputeUncompressedTextureSize math.
 	bool bRawHalfFloat = vkFormat == VK_FORMAT_R16G16B16A16_SFLOAT;
-	int64_t iUncompressedSize = bRawHalfFloat
-		? std::ssize(data)
-		: ComputeUncompressedTextureSize(vkFormat, iWidth, iHeight, iMipMaps);
+	int64_t iUncompressedSize = bRawHalfFloat ? std::ssize(payload) : ComputeUncompressedTextureSize(vkFormat, iWidth, iHeight, iMipMaps);
 
 	// Lz4Compress narrows the source size to int, so bound the derived size here: the inflate buffer
 	// and the LZ4 call never see a size outside LZ4's input domain.
@@ -239,18 +237,14 @@ void ExportTexture::ProcessRawTexture(VkFormat vkFormat)
 	}
 
 	std::vector<std::byte> inflated;
+	std::span<const std::byte> rawBytes = payload;
 	if (!bRawHalfFloat)
 	{
-		// zlib intermediate payload is opaque input; inflate into a fixed-size buffer and assert an exact
-		// fill (DataPacker has no soft-fail path — a mismatch is a producer bug, not corrupt shipped data).
-		inflated.resize(static_cast<size_t>(iUncompressedSize));
-		uLongf uiInflatedSize = static_cast<uLongf>(iUncompressedSize);
-		int64_t iZlibResult = uncompress(reinterpret_cast<Bytef*>(inflated.data()), &uiInflatedSize, reinterpret_cast<const Bytef*>(data.data()), static_cast<uLong>(std::ssize(data)));
-		ASSERT(iZlibResult == Z_OK && static_cast<int64_t>(uiInflatedSize) == iUncompressedSize);
+		inflated = ZlibDecompress(payload, iUncompressedSize, mInputPath);
+		rawBytes = inflated;
 	}
-	const std::vector<std::byte>& rRawBytes = bRawHalfFloat ? data : inflated;
 
-	std::vector<std::byte> compressed = Lz4Compress(rRawBytes);
+	std::vector<std::byte> compressed = Lz4Compress(rawBytes);
 
 	auto [pHeader, dataSpan] = AllocateHeaderAndData(std::ssize(compressed));
 	pHeader->iUncompressedSize = iUncompressedSize;

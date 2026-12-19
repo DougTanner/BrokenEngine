@@ -724,6 +724,18 @@ std::vector<std::byte> ZlibCompress(std::span<const std::byte> source)
 	return compressed;
 }
 
+std::vector<std::byte> ZlibDecompress(std::span<const std::byte> source, int64_t iUncompressedSize, const std::filesystem::path& rPath)
+{
+	std::vector<std::byte> uncompressed(static_cast<size_t>(iUncompressedSize));
+	z_size_t uiReturnedLength = static_cast<z_size_t>(iUncompressedSize);
+	int64_t iZlibResult = uncompress_z(reinterpret_cast<Bytef*>(uncompressed.data()), &uiReturnedLength, reinterpret_cast<const Bytef*>(source.data()), source.size());
+	if (iZlibResult != Z_OK || !std::cmp_equal(uiReturnedLength, iUncompressedSize))
+	{
+		throw std::runtime_error(std::format("Texture intermediate \"{}\" has a {}-byte zlib payload that did not inflate to the expected {} bytes (zlib result {}, returned length {}).", rPath, source.size(), iUncompressedSize, iZlibResult, uiReturnedLength));
+	}
+	return uncompressed;
+}
+
 std::vector<std::byte> Lz4Compress(std::span<const std::byte> source)
 {
 	if (source.size() > static_cast<size_t>(LZ4_MAX_INPUT_SIZE))

@@ -100,18 +100,7 @@ static std::vector<uint8_t> DecodeIslandTextureMip2(const std::filesystem::path&
 	}
 
 	int64_t iInflatedSize = common::ComputeImageByteSize(vkFormat, header.iWidth, header.iHeight, header.iMipCount, 1, 1);
-	int64_t iPayloadSize = std::ssize(fileBytes) - header.iPayloadOffset;
-	if (!std::in_range<uLong>(iPayloadSize))
-	{
-		throw std::runtime_error(std::format("Island texture \"{}\" has a {}-byte payload inflating to {} bytes, beyond zlib's size range.", rFile, iPayloadSize, iInflatedSize));
-	}
-	std::vector<std::byte> inflated(static_cast<size_t>(iInflatedSize));
-	uLongf uiInflatedSize = static_cast<uLongf>(iInflatedSize);
-	int64_t iZlibResult = uncompress(reinterpret_cast<Bytef*>(inflated.data()), &uiInflatedSize, reinterpret_cast<const Bytef*>(fileBytes.data() + header.iPayloadOffset), static_cast<uLong>(iPayloadSize));
-	if (iZlibResult != Z_OK || static_cast<int64_t>(uiInflatedSize) != iInflatedSize)
-	{
-		throw std::runtime_error(std::format("Island texture \"{}\" failed to inflate to its {}-byte mip chain (zlib result {}, {} bytes).", rFile, iInflatedSize, iZlibResult, uiInflatedSize));
-	}
+	std::vector<std::byte> inflated = ZlibDecompress(std::span<const std::byte>(fileBytes).subspan(static_cast<size_t>(header.iPayloadOffset)), iInflatedSize, rFile);
 
 	// The exact fill of a chain of at least three mips keeps mip 2 inside the inflated bytes.
 	int64_t iMip2Offset = common::ComputeImageByteSize(vkFormat, header.iWidth, header.iHeight, 2, 1, 1);
