@@ -224,8 +224,7 @@ static void CommandCapture(const nlohmann::json& rParameters, [[maybe_unused]] n
 		{
 			throw std::runtime_error("capture 'animationTime' requires a selected animation clip");
 		}
-		float fDuration = std::max(0.0f, resolvedAnimation.pClip->fDuration);
-		fAnimationTime = static_cast<float>(std::min(fRequestedTime, static_cast<double>(fDuration)));
+		fAnimationTime = static_cast<float>(std::min(fRequestedTime, static_cast<double>(resolvedAnimation.pClip->fDuration)));
 	}
 	else if (bHasAnimationFraction)
 	{
@@ -238,8 +237,7 @@ static void CommandCapture(const nlohmann::json& rParameters, [[maybe_unused]] n
 		{
 			throw std::runtime_error("capture 'animationFraction' requires a selected animation clip");
 		}
-		float fDuration = std::max(0.0f, resolvedAnimation.pClip->fDuration);
-		fAnimationTime = static_cast<float>(fFraction * static_cast<double>(fDuration));
+		fAnimationTime = static_cast<float>(fFraction * static_cast<double>(resolvedAnimation.pClip->fDuration));
 	}
 
 	// Mutate viewer state only after every parameter and precondition check has passed.

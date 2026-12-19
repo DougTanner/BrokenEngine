@@ -144,7 +144,9 @@ void AnimationData::Load(std::span<const std::byte> animationData, int64_t iMate
 	for (int64_t i = 0; i < mHeader.uiAnimationCount; ++i)
 	{
 		const common::AnimationClip& rClip = mpAnimations[i];
-		if (rClip.uiChannelStart > mHeader.uiChannelCount || rClip.uiChannelCount > mHeader.uiChannelCount - rClip.uiChannelStart)
+		// Consumers read pcName as a C string and rely on fDuration being a finite, non-negative length; 0.0f is valid.
+		if (rClip.uiChannelStart > mHeader.uiChannelCount || rClip.uiChannelCount > mHeader.uiChannelCount - rClip.uiChannelStart
+		 || std::memchr(rClip.pcName, 0, std::size(rClip.pcName)) == nullptr || !std::isfinite(rClip.fDuration) || rClip.fDuration < 0.0f)
 		{
 			throw std::ios_base::failure("AnimationData::Load");
 		}
