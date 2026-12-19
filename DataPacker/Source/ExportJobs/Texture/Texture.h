@@ -7,7 +7,7 @@ enum class FileType
 	kUint16Raw,
 };
 
-// Per-call options for Texture loading, encoding, and debug output. Callers pass `{}` for no flags
+// Per-call options for Texture encoding and debug output. Callers pass `{}` for no flags
 // or e.g. `TextureOptions::kVerifyNoAlpha` to opt in.
 enum class TextureOptions : uint8_t
 {

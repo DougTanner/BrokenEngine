@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/create-follow-up-plans",
+  "symptom": "worker handoff carries evidence beyond the plan validate verdict and route",
+  "date": "2026-12-19",
+  "sessionBranch": "claude/a855f087-b0ce-4d18-9972-41739560c1d2",
+  "evidence": "Selector: /create-follow-up-plans dispatch for an AGENTS.md size-budget leftover. Result: Decisive checks repeated the field three times and restated the budget figures from the brief plus duplicate-search details. Bounding mechanism: return only the plan validate verdict, the route, and the disposition."
+}

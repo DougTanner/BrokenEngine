@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/create-follow-up-plans",
+  "symptom": "Main reading only the dispatch Inputs section has no bounded command, so a trailing-context search pulls in Handoff and References",
+  "date": "2026-12-19",
+  "sessionBranch": "claude/a855f087-b0ce-4d18-9972-41739560c1d2",
+  "evidence": "Selector: Grep for the Inputs section of .agents/skills/create-follow-up-plans/SKILL.md. Result: a multiline look-ahead pattern was rejected by ripgrep, and the repeated search with 50 trailing lines also returned Handoff and References. Cost: one failed call, one repeated search, and two unneeded sections."
+}
