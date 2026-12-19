@@ -31,11 +31,13 @@
 	completed receipt is followed by the line `--- findings ---` and then the output body. Worker
 	routes emit outFile bytes verbatim; review routes compact unambiguous shared-handoff results
 	that pass (`PASS` verdict, `Status` `PASS`) or request changes (`CHANGES-REQUIRED` verdict,
-	`Status` `NEEDS_ACTION`) via Format-CodexStdout: `PASS` replaces empty `Findings` and
-	`Residuals`, and `Decisive checks` is kept for `next-plan-review`, non-`pass`
-	`next-plan-checkpoint-review`, and deferred `verify-acceptance`. The full handoff always stays
-	verbatim at `outFile` to consult or forward; read a dropped section there, such as a `Decisive
-	checks` row, when a kept row cites it. Every other review run (blocked, incomplete, not a shared
+	`Status` `NEEDS_ACTION`) via Format-CodexStdout: a `Launcher note:` line opens the body and
+	names the sections left out, empty ones marked; `Findings` and `Residuals` are left out for
+	either verdict, only when both are empty; and `Decisive checks` is kept for `next-plan-review`,
+	non-`pass` `next-plan-checkpoint-review`, and deferred `verify-acceptance`. The full handoff
+	always stays verbatim at `outFile` to consult or forward; read a dropped section there, such as a
+	`Decisive checks` row, when a kept row cites it.
+	Every other review run (blocked, incomplete, not a shared
 	handoff, or whose verdict and `Status` disagree) gets the out-file's bytes verbatim. Completed
 	review stdout always ends with a trailing newline (appended on stdout when `outFile` lacks one)
 	while `outFile` itself stays verbatim on disk. If a non-zero budget expires with the run still alive
@@ -572,6 +574,7 @@ function Format-CodexStdout([string] $Content, [string] $Skill)
 	$omitFindingsAndResiduals = (Test-CodexSectionEmpty $sharedByName['Findings']) -and (Test-CodexSectionEmpty $sharedByName['Residuals'])
 
 	$keepSection = [bool[]]::new($sections.Count)
+	$droppedNames = [System.Collections.Generic.List[string]]::new()
 	for ($s = 0; $s -lt $sections.Count; $s++)
 	{
 		$section = $sections[$s]
@@ -592,9 +595,14 @@ function Format-CodexStdout([string] $Content, [string] $Skill)
 			}
 		}
 		$keepSection[$s] = $keep
+		if (-not $keep)
+		{
+			$droppedNames.Add($section.Name + $(if (Test-CodexSectionEmpty $section) { ' (empty)' } else { '' }))
+		}
 	}
 
 	$keptLines = [System.Collections.Generic.List[string]]::new()
+	$keptLines.Add("Launcher note: this review run is complete. Sections left out here: $($droppedNames -join ', '). The full result is in the receipt's outFile.")
 	for ($s = 0; $s -lt $sections.Count; $s++)
 	{
 		if (-not $keepSection[$s])

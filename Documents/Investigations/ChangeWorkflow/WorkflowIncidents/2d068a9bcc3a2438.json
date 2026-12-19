@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/subagent-reporting.md",
+  "symptom": "Main reads a section-cited reference whole because the whole-read wording does not name the allowlist",
+  "date": "2026-12-19",
+  "sessionBranch": "claude/cc52800f-17aa-4634-bd9f-5976f4add189",
+  "evidence": "Read of .agents/references/codex-bridge.md, 8947 chars, whole instead of the Inputs and Steps sections change-workflow.md Delegation roles cites; the file is not in $script:MainOwnedReferenceDocs; bounding: section-bounded read"
+}
