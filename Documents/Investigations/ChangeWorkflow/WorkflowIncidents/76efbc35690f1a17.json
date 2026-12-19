@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/code-style-review",
+  "symptom": "handoff-scope-echoes-brief-inputs",
+  "date": "2026-12-19",
+  "sessionBranch": "claude/5d761472-733c-4631-9578-2b480d308329",
+  "evidence": "selector: /code-style-review mechanic handoff Scope; result: restated the baseline SHA, repository toplevel, untracked-path and Paths inputs main had supplied; cost: unmeasured main-session characters; bounding: return only the scope type and any unavailable ranges or scan"
+}

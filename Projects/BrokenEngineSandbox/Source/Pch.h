@@ -18,7 +18,7 @@ inline constexpr bool kbDrawModelsOverWorld = false;
 #include "EngineSwitches.h"
 
 // Include order is load-bearing: ExternalHeaders.h (top of this file) supplies the DirectXMath/Vulkan/std symbols ShaderLayouts.h uses (the shared layout-header
-// chain has no external includes of its own), and Shaders/ShaderLayouts.h must precede Engine.h — this is the repo's sole C++ include site for shaders:: constants; engine TUs consume them only via this PCH
+// chain has no external includes of its own), and Shaders/ShaderLayouts.h must precede Engine.h because engine sources use its shaders:: constants without including it
 #include "Common.h"
 #include "Shaders/ShaderLayouts.h"
 #include "Data/TuningConstants.h"
