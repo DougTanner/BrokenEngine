@@ -497,6 +497,5 @@ repair-order, or export-rate changes require an `ExportAudio` version bump.
 ## See Also
 
 - `Island/AGENTS.md` - Gaea route caches, split lifecycle, and island payloads
-- `Texture/AGENTS.md` - texture intermediates, encoding, migration, and chunk
-  formats
+- `Texture/AGENTS.md` - texture intermediates, encoding, and chunk formats
 - `../../../Common/AGENTS.md` - shared chunk and serialization contracts

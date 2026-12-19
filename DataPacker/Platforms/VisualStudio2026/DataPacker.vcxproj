@@ -51,7 +51,6 @@
     <ClCompile Include="..\..\Source\ExportJobs\Island\GaeaArchetype.cpp" />
     <ClCompile Include="..\..\Source\ExportJobs\Island\PublishedIslandBake.cpp" />
     <ClCompile Include="..\..\Source\Main.cpp" />
-    <ClCompile Include="..\..\Source\ExportJobs\Texture\MigrateLegacyIntermediates.cpp" />
     <ClCompile Include="..\..\Source\ExportJobs\Island\SubdivideBeachBand.cpp" />
     <ClCompile Include="..\..\Source\Pch.cpp">
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
@@ -119,7 +118,6 @@
     <ClInclude Include="..\..\Source\FileManager.h" />
     <ClInclude Include="..\..\Source\ExportJobs\Island\GaeaArchetype.h" />
     <ClInclude Include="..\..\Source\ExportJobs\Island\PublishedIslandBake.h" />
-    <ClInclude Include="..\..\Source\ExportJobs\Texture\MigrateLegacyIntermediates.h" />
     <ClInclude Include="..\..\Source\Pch.h" />
     <ClInclude Include="..\..\Source\ExportJobs\Island\SubdivideBeachBand.h" />
     <ClInclude Include="..\..\Source\ExportJobs\Texture\Texture.h" />

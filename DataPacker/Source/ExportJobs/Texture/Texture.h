@@ -18,17 +18,15 @@ enum class TextureOptions : uint8_t
 };
 using TextureOptions_t = common::Flags<TextureOptions>;
 
-// Sentinel placed at byte 0 of every Texture::Save'd intermediate file. Reads as "BC7E DA7A"
-// in a hex dump. A file lacking this magic is legacy-format and must be migrated through
-// MigrateLegacyIntermediates() before any reader touches it.
+// Sentinel placed at byte 0 of every Texture::Save'd intermediate file.
 inline constexpr int64_t kiTextureIntermediateMagic = 0x00000000BC7EDA7A;
 
 // Maps a texture-intermediate VkFormat to its filename suffix -- the extension carried by the emitted
 // intermediate and re-matched by ExportTexture's raw-passthrough routing. Single source for every
-// producer (scene texture paths, island texture constants, the IBL writers), the consumer routing,
-// and the inverse migration map, so the suffix can't drift between the site that builds a chunk's
-// texture-CRC path and the site that emits the file (drift silently dangles the CRC against a missing
-// intermediate). constexpr so callers can static_assert the embedded-suffix island filename constants.
+// producer (scene texture paths, island texture constants, the IBL writers) and the consumer routing,
+// so the suffix can't drift between the site that builds a chunk's texture-CRC path and the site that
+// emits the file (drift silently dangles the CRC against a missing intermediate). constexpr so callers
+// can static_assert the island texture-intermediate filename constants.
 constexpr const char* TextureIntermediateSuffix(VkFormat vkFormat)
 {
 	switch (vkFormat)
@@ -49,11 +47,9 @@ constexpr const char* TextureIntermediateSuffix(VkFormat vkFormat)
 	}
 }
 
-// zlib-DEFLATE a byte buffer at Z_BEST_COMPRESSION; returns a size-trimmed vector. Shared by the
-// texture-intermediate writers (Texture::Save / MigrateLegacyIntermediates) so the compression level
-// and Z_OK handling can't drift between them. The on-disk texture intermediates stay zlib; the .pack
-// texture chunks themselves are LZ4 (see Lz4Compress) and transcoded from zlib in ExportTexture's
-// raw-passthrough path.
+// zlib-DEFLATE a byte buffer at Z_BEST_COMPRESSION; returns a size-trimmed vector. BCn and R16
+// intermediates are zlib on disk; their .pack texture chunks are LZ4 (see Lz4Compress), transcoded
+// from zlib in ExportTexture's raw-passthrough path.
 std::vector<std::byte> ZlibCompress(std::span<const std::byte> source);
 
 // Inflates the zlib payload of the texture intermediate at `rPath`. Throws std::runtime_error when zlib
@@ -77,9 +73,10 @@ gli::texture LoadGliFromPath(const std::filesystem::path& rPath);
 // its header and payload into a single contiguous range.
 void WriteStagedIntermediate(const std::filesystem::path& rPath, const std::function<void(std::ostream&)>& rWriteBody);
 
-// Parsed header of a Texture::Save'd texture intermediate plus the offset where its payload begins.
-// Texture::Save writes [magic][width][height][mipCount][payload]; legacy files omit the magic (a
-// 3-qword header). bHadMagic distinguishes the two; the payload occupies [iPayloadOffset, buffer end).
+// Parsed header of a texture intermediate plus the offset where its payload begins. Texture::Save
+// writes [magic][width][height][mipCount][payload]; the half-float IBL cubemap intermediates omit the
+// magic (a 3-qword header). bHadMagic distinguishes the two; the payload occupies
+// [iPayloadOffset, buffer end).
 struct TextureIntermediateHeader
 {
 	int64_t iWidth = 0;
@@ -89,13 +86,9 @@ struct TextureIntermediateHeader
 	bool bHadMagic = false;
 };
 
-// Parse the magic-vs-legacy header from the front of a texture-intermediate byte buffer and locate
-// the payload. PARSE/locate only -- imposes no validation policy, so each reader validates on its own
-// terms and fails its own way (ExportTexture bounds the header and declared extents and throws an export
-// error, while MigrateLegacyIntermediates branches on bHadMagic to skip already-migrated files then
-// plausibility-checks the legacy header and skips a bad one). For a magic-prefixed buffer `iDataSize` must cover
-// >= 4 qwords; legacy needs >= 3 (callers that can't guarantee that gate the call with their own size
-// check). Out-of-range qwords read as 0 rather than overrunning the buffer.
+// Parses the header at the front of a texture-intermediate byte buffer and locates the payload, without
+// validating either: each reader validates for itself and throws. Out-of-range qwords read as 0 rather
+// than overrunning the buffer, so a reader must reject a buffer no longer than iPayloadOffset.
 TextureIntermediateHeader ReadTextureIntermediateHeader(std::span<const std::byte> data);
 
 // Throws std::runtime_error when dimensions or mip count fail common::TextureHeader::AreDimensionsValid.

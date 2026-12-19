@@ -1,17 +1,17 @@
 # Texture Export Helpers
 
-Texture transforms, intermediate-file I/O, block encoding, and
-legacy-intermediate migration. The parent ExportJobs hub owns asset matching and
-final chunk routing.
+Texture transforms, intermediate-file I/O, and block encoding. The parent
+ExportJobs hub owns asset matching and final chunk routing.
 
 ## Intermediate Contract
 
 `Texture::Save` validates dimensions and mip count through
-`ValidateTextureIntermediateDimensions` before encoding, then writes a magic
-marker, dimensions, mip count, and the encoded payload. BCn and R16
+`ValidateTextureIntermediateDimensions` before encoding. The comment on
+`TextureIntermediateHeader` in `Texture.h` owns the header layout. BCn and R16
 intermediates are zlib-compressed on disk; half-float cubemap pre-pass output
-remains raw. Readers must use the shared parser and its returned payload offset
-rather than duplicating header math.
+remains raw. DataPacker never converts an intermediate: a BCn or R16 file whose
+payload is not zlib fails its texture export. Readers must use the shared parser
+and its returned payload offset rather than duplicating header math.
 
 Intermediates written by `Texture::Save` and by both IBL cubemap pre-pass
 writers in `ExportJobs/ExportCubemapIbl.cpp` are published through the shared
@@ -36,25 +36,6 @@ ranges, and whole encode chains remain serialized by the caller-held
 [Common threading](../../../../Common/Threading/AGENTS.md) owns `Dispatch`
 participation and reentrancy. `BT_DATAPACKER_FORBID_EXPENSIVE_EXPORT=1` fails
 before encoding in both the job entry point and shared encoding path.
-
-## Migration
-
-`MigrateLegacyIntermediates()` runs before readers consume cached intermediates.
-It walks the tracked asset input directories
-(`gpFileManager->mpInputDirectories`), not the `%LOCALAPPDATA%` cache, and
-rewrites qualifying files in place. It is idempotent: files already carrying the
-magic marker are skipped. Migration validates the legacy shape and payload
-before that rewrite; preserve the ordering, because the write is not
-transactional and it is changing tracked files. Dimensions, mip count, texture
-format, and payload meaning must survive migration.
-
-Eligibility is deliberately narrow: the inverse format map recognizes only the
-BC4, BC5, BC7, and R16 intermediate extensions, and everything else is skipped.
-The IBL (image-based lighting) `.R16G16B16A16_SFLOAT` cubemap intermediates are
-excluded on purpose — they are legacy-shaped by design and carry no magic
-marker, so they look exactly like unmarked files awaiting migration. Widening
-the format map would zlib-wrap and re-header raw half-float cube faces and
-silently break IBL.
 
 ## See Also
 

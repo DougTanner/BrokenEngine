@@ -12,8 +12,6 @@ Zero callers consume that return value:
 
 - `DataPacker/Source/ExportJobs/Island/PublishedIslandBake.cpp:112`:
   `rTexture.Save(rSavePath, vkFormat, saveOptions);`
-- `DataPacker/Source/ExportJobs/Texture/MigrateLegacyIntermediates.cpp:157`:
-  `texture.Save(rPath, vkFormat, {});`
 - `DataPacker/Source/ExportJobs/ExportScene.cpp:717`:
   `texture.Save(rAttempt.stagingPath, rAttempt.vkFormat, {});`
 
@@ -54,8 +52,6 @@ serialization, save/replay, threading, or trust-boundary exposure.
   definition (lines 905-923)
 - `DataPacker/Source/ExportJobs/Island/PublishedIslandBake.cpp` — caller
   (line 112, verification only)
-- `DataPacker/Source/ExportJobs/Texture/MigrateLegacyIntermediates.cpp` —
-  caller (line 157, verification only)
 - `DataPacker/Source/ExportJobs/ExportScene.cpp` — caller (line 717,
   verification only)
 

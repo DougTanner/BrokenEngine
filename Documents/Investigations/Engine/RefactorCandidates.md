@@ -19,6 +19,14 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-19 claude/cc52800f-17aa-4634-bd9f-5976f4add189 —
+  DataPacker/Source/ExportJobs/Texture/Texture.cpp:767 — have both IBL cubemap
+  writers (`ExportCubemapIbl.cpp:510,558`) write the same magic-prefixed header
+  as `Texture::Save`, so one header layout exists; this changes an on-disk
+  format, needs a `kiCubemapIblFingerprintVersion` bump, and means regenerating
+  the tracked `.R16G16B16A16_SFLOAT` files and their `.IblExport` proofs — makes
+  unnecessary: the magic-less header branch at `Texture.cpp:773-778` and the
+  two-layout `bHadMagic` distinction at `Texture.h:81`
 - 2026-12-18 agy/848a2576-486b-41e3-bb45-721164659197 — Size observation —
   DataPacker/Source/ExportJobs/Island/BeachPass.cpp:877 — the shoreline segment
   and signed-distance implementation forms a cohesive potential follow-up split

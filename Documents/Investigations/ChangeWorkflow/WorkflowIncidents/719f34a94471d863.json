@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/execution-card.md",
+  "symptom": "bug-fix red-run rule names no satisfying form for a path nothing reaches today",
+  "date": "2026-12-19",
+  "sessionBranch": "claude/cc52800f-17aa-4634-bd9f-5976f4add189",
+  "evidence": "Selector: execution-card.md bug-fix criterion (pre-change red run) against change-workflow.md Run targeted pre-review checks (code reading, no hand-edited file). Result: a claimed bug-fix Plan whose defect no existing file or command triggers had no allowed red-run form, so preparation substituted a baseline read and reported the conflict as a residual. Cost: one residual, one locator dispatch to settle it. Bounding: let the red-run bullet point to the code reading its agent-harness bullet already uses for an unreached path."
+}

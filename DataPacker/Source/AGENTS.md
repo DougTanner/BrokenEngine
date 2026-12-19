@@ -10,12 +10,11 @@ build.
 
 ## Architecture
 
-`Main.cpp` orchestrates legacy-intermediate migration, Scene and Island
-pre-export (including explicitly authorized Gaea baking), IBL cubemap
-convolution, the remaining asset exports, generated headers, and ThirdParty
-attribution collection. Every asset type and each IBL cubemap pre-pass runs even
-after an earlier failure, and each type's job failures become one structured
-aggregate diagnostic.
+`Main.cpp` orchestrates Scene and Island pre-export (including explicitly
+authorized Gaea baking), IBL cubemap convolution, the remaining asset exports,
+generated headers, and ThirdParty attribution collection. Every asset type and
+each IBL cubemap pre-pass runs even after an earlier failure, and each type's
+job failures become one structured aggregate diagnostic.
 
 Scene ingestion, including direct exchange-format decoding, belongs to
 the asynchronous scene job.
@@ -36,8 +35,8 @@ rejected cached body has re-exported, and counts each caught job exception once
 as failed; a wholly clean type counts nothing. Setup, type-level stream,
 publish, and contained IBL pre-pass failures affect the aggregate result without
 becoming failed jobs, and an exceptional exit reports the partial counts before
-rethrowing. Migration, Gaea baking, IBL generation, and `--materialize-data` are
-not countable export jobs.
+rethrowing. Gaea baking, IBL generation, and `--materialize-data` are not
+countable export jobs.
 
 Opaque source and intermediate files are trust-boundary inputs. A
 validation-only reader change must bound and completely read each fixed-size
@@ -46,8 +45,8 @@ values, derived arithmetic, and exact payload byte bounds — representability
 only where the destination type can actually be exceeded — before allocation or
 other use, leaving valid serialized formats and payloads unchanged. Preserve
 each reader's established failure path: export jobs fail through their
-aggregate, legacy migration skips malformed candidates. Versioned format or
-payload changes follow the owning detail documentation.
+aggregate. Versioned format or payload changes follow the owning detail
+documentation.
 
 The Gaea bake is separate from `ExportJob`: version-specific archetype handling
 stays in `ExportJobs/Island/GaeaArchetype.{h,cpp}`, while route orchestration,

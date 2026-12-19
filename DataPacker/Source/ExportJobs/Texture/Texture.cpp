@@ -772,9 +772,9 @@ TextureIntermediateHeader ReadTextureIntermediateHeader(std::span<const std::byt
 	TextureIntermediateHeader header;
 	int64_t iFirstQword = ReadQword(0);
 
-	// Magic-prefixed files carry a 4-qword header (magic, then width/height/mipCount); legacy files
-	// omit the magic, so the first qword is width and the header is 3 qwords. Width sits one qword past
-	// the magic in the former, at qword 0 in the latter.
+	// Magic-prefixed files carry a 4-qword header (magic, then width/height/mipCount); the half-float IBL
+	// cubemap intermediates omit the magic, so the first qword is width and the header is 3 qwords. Width
+	// sits one qword past the magic in the former, at qword 0 in the latter.
 	int64_t iWidthOffset = 0;
 	if (iFirstQword == kiTextureIntermediateMagic)
 	{

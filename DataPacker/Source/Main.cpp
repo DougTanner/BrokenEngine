@@ -1,5 +1,4 @@
 #include "ExportJobs/Island/BakeIslandIntermediates.h"
-#include "ExportJobs/Texture/MigrateLegacyIntermediates.h"
 #include "ExportJobs/Texture/Texture.h"
 #include "ExportJobs/ExportAudio.h"
 #include "ExportJobs/ExportCubemapIbl.h"
@@ -1153,8 +1152,6 @@ bool MainThread(int64_t iArgumentCount, char* ppcArguments[], DataPackerRunSumma
 	nlohmann::json tuningConstants = ReadTuningConstants(gpFileManager->mpInputDirectories[1] / "TuningConstants.json");
 	ExportIsland::siIslandScalePermille = tuningConstants.at("simulation").at("kiIslandScalePermille").get<int64_t>();
 	std::string tuningConstantsHeader = BuildTuningConstantsHeader(tuningConstants);
-
-	MigrateLegacyIntermediates();
 
 	bool bSuccess = true;
 
