@@ -37,11 +37,11 @@ every accepted cache leaf's usability (unscaled load, route `texturePixels`
 match, `ApplyBeachPass`, hull, post-beach mesh, and chunk payload bounds) before
 mutating any source leaf in the route, then for each validated leaf publishes
 `BakedDimensions.json` and `MeshProcessed.bin` from the cache leaf (preserving
-the cache source) and stages post-`BeachPass` `Elevation.r32` under
-`GetStagingDirectory` before publishing it (leaving the cache leaf's
-`Elevation.r32` pre-`BeachPass`), all via `PublishFileIfChanged`, pins and
-verifies each published file, and encodes all four tracked BC textures unscaled,
-before publishing `BakedIsland.json` atomically and registering the leaves in
+the cache source) and stages `Elevation.r32` (`## Island Outputs` owns its
+cached and delivered heights) under `GetStagingDirectory` before publishing it,
+all via `PublishFileIfChanged`, pins and verifies each published file, and
+encodes all four tracked BC textures unscaled, before publishing
+`BakedIsland.json` atomically and registering the leaves in
 `IsPublishedIslandLeaf` before `ExportIsland` runs.
 `VerifiedIslandJsonFingerprint` rejects `Island.json` drift during the prepass,
 while `RequirePublishedBeachColorTuningFingerprint` rejects
@@ -171,24 +171,23 @@ the source checkout.
 The publication schema owns delivered file identity rules and has its own
 version, independent of the four calculated stages; bump only the owner of
 changed bytes or contracts. The bake version covers raw Gaea output; the split
-version covers post-bake crop, split, leaf-output, or completion rules.
-`ExportIsland::kiTextureVersion` (`ExportIsland.h` owns its consumer list)
-joins `BakedIsland.json` publication identity and governs both the BC texture
-encode and `BeachPass`, while the Island job version, which the `ExportIsland`
-constructor computes, covers only the `common::IslandHeader` chunk payload and
-layout. Editing the three source geometry inputs or a published leaf's Color
-and AO (which the map thumbnail derives from) dirties the chunk through
-`ExportIsland::GetInputFingerprint` with no bump, while a chunk-only payload
-layout or behavior change bumps the `ExportIsland` constructor's `Version(...)`
-alone (skipping BC re-encodes) and may also require the shared data-format
-version. Changing validated parsed values in
-`Engine/Data/Islands/BeachColorTuning.json` invalidates published routes
-through `BakedIsland.json` with no manual version bump (chunk cache keys follow
-the republished delivered files), whereas a missing or invalid file fails
+version covers post-bake crop, split, leaf-output, or completion rules. The
+`ExportIsland::kiTextureVersion` comment in `ExportIsland.h` owns what that
+version governs and the publication identity it joins, while the Island job
+version, which the `ExportIsland` constructor computes, covers only the
+`common::IslandHeader` chunk payload and layout. Editing the three source
+geometry inputs or a published leaf's Color and AO (which the map thumbnail
+derives from) dirties the chunk through `ExportIsland::GetInputFingerprint` with
+no bump, while a chunk-only payload layout or behavior change bumps the
+`ExportIsland` constructor's `Version(...)` alone (skipping BC re-encodes) and
+may also require the shared data-format version. Changing validated parsed
+values in `Engine/Data/Islands/BeachColorTuning.json` invalidates published
+routes through `BakedIsland.json` with no manual version bump (chunk cache keys
+follow the republished delivered files), whereas a missing or invalid file fails
 before publication validation without removing `BakedIsland.json`, even under
-`BT_DATAPACKER_ALLOW_GAEA_EXPORT=1`. Bumping `ExportIsland::kiTextureVersion`
-or changing validated parsed values in `BeachColorTuning.json` causes ordinary
-runs to fail closed with `Invalid published island route`; authorized authoring
+`BT_DATAPACKER_ALLOW_GAEA_EXPORT=1`. Bumping `ExportIsland::kiTextureVersion` or
+changing validated parsed values in `BeachColorTuning.json` causes ordinary runs
+to fail closed with `Invalid published island route`; authorized authoring
 invalidates `BakedIsland.json`, republishes delivered geometry and BC textures
 with `BakedIsland.json` inside `BakeRoute`, and then re-packs chunks only when
 dirty checks mark them dirty (reusing clean chunks when republished inputs are
@@ -201,15 +200,13 @@ here. `../../../../Engine/Source/Frame/AGENTS.md` `## Terrain and Navigation`
 owns the frame-version rules for the scale and for a change to the island set
 placement picks from, which no version here reaches.
 
-The BC outputs are tracked in the checkout, which shapes the texture stage: its
-version stays a plain `int64_t` outside `ExportJob::Version(...)`, so a
-chunk-header layout change cannot rewrite hundreds of megabytes of tracked
-textures for byte-identical output. `BakedIsland.json` is the sole owner of
+The tracked BC outputs total hundreds of megabytes; the
+`ExportIsland::kiTextureVersion` comment in `ExportIsland.h` owns why the
+texture version is a plain `int64_t`. `BakedIsland.json` is the sole owner of
 island texture freshness. `ExportIsland` uses base `ExportJob::CheckDirty`,
-pinning `BakedDimensions.json`, `Elevation.r32`, `MeshProcessed.bin`,
-`kpcIslandColor`, and `kpcIslandAmbientOcclusion` in
-`ExportIsland::GetInputFingerprint` and decoding Color and AO via
-`DecodeIslandTextureMip2` (`RequirePinned` before `common::ReadEntireFile`).
+pinning the inputs `ExportIsland::GetInputFingerprint` lists and decoding Color
+and AO via `DecodeIslandTextureMip2` (`RequirePinned` before
+`common::ReadEntireFile`).
 
 ## See Also
 
