@@ -130,10 +130,6 @@ Texture::Texture(const std::filesystem::path& rPath, FileType eFileType, int64_t
 	{
 		LoadImage(rPath);
 	}
-	else if (eFileType == FileType::kFloat32)
-	{
-		LoadFloat32(rPath);
-	}
 	else if (eFileType == FileType::kUint16Raw)
 	{
 		LoadUint16Raw(rPath);
@@ -176,34 +172,10 @@ void Texture::LoadImage(const std::filesystem::path& rPath)
 	}
 }
 
-void Texture::LoadFloat32(const std::filesystem::path& rPath)
-{
-	ASSERT(miWidth > 0 && miHeight > 0);
-
-	std::vector<std::byte> data = common::ReadEntireFile(rPath);
-
-	float* pfSourceRed = reinterpret_cast<float*>(data.data());
-	std::vector<float>& rPixels = mData.emplace_back(4 * miWidth * miHeight);
-	float* pfDestination = rPixels.data();
-	for (int64_t j = 0; j < miHeight; ++j)
-	{
-		for (int64_t i = 0; i < miWidth; ++i)
-		{
-			pfDestination[0] = 255.0f * pfSourceRed[0];
-			pfDestination[1] = 0.0f;
-			pfDestination[2] = 0.0f;
-			pfDestination[3] = 0.0f;
-
-			++pfSourceRed;
-			pfDestination += 4;
-		}
-	}
-}
-
 void Texture::LoadUint16Raw(const std::filesystem::path& rPath)
 {
 	// Headerless linear unorm-16. Gaea's UshortRaw16 format. No gamma applies — source is
-	// already linear. Single-channel; R is populated, GBA left at 0 (matches kFloat32).
+	// already linear. Single-channel; R is populated, GBA left at 0.
 	ASSERT(miWidth > 0 && miHeight > 0);
 
 	uintmax_t uiExpectedBytes = static_cast<uintmax_t>(miWidth) * static_cast<uintmax_t>(miHeight) * sizeof(uint16_t);
@@ -570,50 +542,6 @@ void Texture::ToR8G8B8A8(std::byte* puiOutput, const std::vector<float>& rInput,
 	}
 }
 
-void Texture::ToR16(std::byte* puiOutput, const std::vector<float>& rInput, int64_t iWidth, int64_t iHeight)
-{
-	for (int64_t j = 0; j < iHeight; ++j)
-	{
-		for (int64_t i = 0; i < iWidth; ++i)
-		{
-			float fPixel = rInput.at(4 * (j * iWidth + i)) / 255.0f;
-
-			if (fPixel > 1.0f) [[unlikely]]
-			{
-				if (fPixel > 1.01f) [[unlikely]]
-				{
-					LOG(kDefault, kWarning, "{} > 1.01f", fPixel);
-				}
-				fPixel = 1.0f;
-			}
-			if (fPixel < 0.0f) [[unlikely]]
-			{
-				if (fPixel < -0.01f) [[unlikely]]
-				{
-					LOG(kDefault, kWarning, "{} < -0.01f", fPixel);
-				}
-				fPixel = 0.0f;
-			}
-
-			reinterpret_cast<uint16_t*>(puiOutput)[j * iWidth + i] = common::FloatToUnsignedNormalizedInteger<uint16_t>(fPixel);
-		}
-	}
-}
-
-// R32_SFLOAT carries raw float meters (elevation), not RGB color. The kFloat32 / kUint16Raw
-// constructors store source values scaled by 255 in the R channel; divide back here so the
-// emitted bytes are the original meters (e.g., 50.0m source → 12750.0 internal → 50.0 emitted).
-void Texture::ToR32Sfloat(std::byte* puiOutput, const std::vector<float>& rInput, int64_t iWidth, int64_t iHeight)
-{
-	for (int64_t j = 0; j < iHeight; ++j)
-	{
-		for (int64_t i = 0; i < iWidth; ++i)
-		{
-			reinterpret_cast<float*>(puiOutput)[j * iWidth + i] = rInput.at(4 * (j * iWidth + i)) / 255.0f;
-		}
-	}
-}
-
 void Texture::Export(std::vector<std::byte>& rData, VkFormat vkFormat, TextureOptions_t options)
 {
 	int64_t iSize = common::ComputeImageByteSize(vkFormat, miWidth, miHeight, std::ssize(mData), 1, 1);
@@ -642,14 +570,6 @@ void Texture::Export(std::vector<std::byte>& rData, VkFormat vkFormat, TextureOp
 				ToR8G8B8A8(puiCurrentPosition, rMipLevel, iMipWidth, iMipHeight);
 				break;
 
-			case VK_FORMAT_R16_UNORM:
-				ToR16(puiCurrentPosition, rMipLevel, iMipWidth, iMipHeight);
-				break;
-
-			case VK_FORMAT_R32_SFLOAT:
-				ToR32Sfloat(puiCurrentPosition, rMipLevel, iMipWidth, iMipHeight);
-				break;
-
 			default:
 				ASSERT(false);
 				std::unreachable();
@@ -666,33 +586,16 @@ void Texture::Export(std::vector<std::byte>& rData, VkFormat vkFormat, TextureOp
 void Texture::SaveJpegSidecar(const std::filesystem::path& rPath, int64_t iQuality, TextureOptions_t options)
 {
 	bool bGrayscale = options & TextureOptions::kGrayscale;
-	bool bAutoNormalize = options & TextureOptions::kAutoNormalize;
 	ASSERT(!mData.empty());
 	const std::vector<float>& rPixels = mData.at(0);
 	int64_t iPixelCount = miWidth * miHeight;
-
-	// First pass (auto-normalize only): scan R for min/max so meters/HDR/etc. fit [0, 255].
-	float fMin = 0.0f;
-	float fRange = 255.0f;
-	if (bAutoNormalize)
-	{
-		fMin = std::numeric_limits<float>::infinity();
-		float fMax = -std::numeric_limits<float>::infinity();
-		for (float fRed : rPixels | std::views::stride(4))
-		{
-			fMin = std::min(fMin, fRed);
-			fMax = std::max(fMax, fRed);
-		}
-		fRange = (fMax > fMin) ? (fMax - fMin) : 1.0f;
-	}
-	float fScale = 255.0f / fRange;
 
 	std::vector<uint8_t> bytes(static_cast<size_t>(3 * miWidth * miHeight));
 	const float* pfSource = rPixels.data();
 	uint8_t* puiDestination = bytes.data();
 	for (int64_t i = 0; i < iPixelCount; ++i)
 	{
-		int64_t iR = static_cast<int64_t>(std::clamp((pfSource[0] - fMin) * fScale, 0.0f, 255.0f));
+		int64_t iR = static_cast<int64_t>(std::clamp(pfSource[0], 0.0f, 255.0f));
 		if (bGrayscale)
 		{
 			puiDestination[0] = static_cast<uint8_t>(iR);
@@ -838,16 +741,6 @@ std::vector<uint8_t> DecodeBcnToRgba8(const std::byte* puiEncoded, int64_t iWidt
 				case VK_FORMAT_BC4_UNORM_BLOCK:
 				{
 					DecodeBc4Channel(puiBlock, piBlockRgba);
-					for (int64_t i = 0; i < 16; ++i)
-					{
-						piBlockRgba[i * 4 + 3] = 255;
-					}
-					break;
-				}
-				case VK_FORMAT_BC5_UNORM_BLOCK:
-				{
-					DecodeBc4Channel(puiBlock, piBlockRgba);
-					DecodeBc4Channel(puiBlock + 8, piBlockRgba + 1);
 					for (int64_t i = 0; i < 16; ++i)
 					{
 						piBlockRgba[i * 4 + 3] = 255;

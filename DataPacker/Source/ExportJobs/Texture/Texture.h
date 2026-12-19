@@ -3,7 +3,6 @@
 enum class FileType
 {
 	kExr,
-	kFloat32,
 	kImage,
 	kUint16Raw,
 };
@@ -14,7 +13,6 @@ enum class TextureOptions : uint8_t
 {
 	kVerifyNoAlpha = 0x02, // Encode/Export/Save BC7: assert the encoder didn't produce an alpha mode
 	kGrayscale     = 0x08, // SaveJpegSidecar: replicate R into G/B (single-channel data)
-	kAutoNormalize = 0x10, // SaveJpegSidecar: rescale R from observed [min,max] to byte [0,255]
 };
 using TextureOptions_t = common::Flags<TextureOptions>;
 
@@ -37,8 +35,6 @@ constexpr const char* TextureIntermediateSuffix(VkFormat vkFormat)
 			return ".BC5_UNORM_BLOCK";
 		case VK_FORMAT_BC7_UNORM_BLOCK:
 			return ".BC7_UNORM_BLOCK";
-		case VK_FORMAT_R16_UNORM:
-			return ".R16_UNORM";
 		case VK_FORMAT_R16G16B16A16_SFLOAT:
 			return ".R16G16B16A16_SFLOAT";
 		default:
@@ -47,7 +43,7 @@ constexpr const char* TextureIntermediateSuffix(VkFormat vkFormat)
 	}
 }
 
-// zlib-DEFLATE a byte buffer at Z_BEST_COMPRESSION; returns a size-trimmed vector. BCn and R16
+// zlib-DEFLATE a byte buffer at Z_BEST_COMPRESSION; returns a size-trimmed vector. BCn
 // intermediates are zlib on disk; their .pack texture chunks are LZ4 (see Lz4Compress), transcoded
 // from zlib in ExportTexture's raw-passthrough path.
 std::vector<std::byte> ZlibCompress(std::span<const std::byte> source);
@@ -94,7 +90,7 @@ TextureIntermediateHeader ReadTextureIntermediateHeader(std::span<const std::byt
 // Throws std::runtime_error when dimensions or mip count fail common::TextureHeader::AreDimensionsValid.
 void ValidateTextureIntermediateDimensions(const std::filesystem::path& rPath, int64_t iWidth, int64_t iHeight, int64_t iMipCount);
 
-// Decodes one BC4/BC5/BC7 mip level of iWidth x iHeight, the level puiEncoded starts at, into RGBA8.
+// Decodes one BC4/BC7 mip level of iWidth x iHeight, the level puiEncoded starts at, into RGBA8.
 std::vector<uint8_t> DecodeBcnToRgba8(const std::byte* puiEncoded, int64_t iWidth, int64_t iHeight, VkFormat vkFormat);
 
 // True when the filename carries the `[C]` cubemap tag — the convention marking a .ktx or
@@ -150,8 +146,6 @@ public:
 	static void ToBc5(std::byte* puiOutput, const std::vector<float>& rInput, int64_t iWidth, int64_t iHeight);
 	static void ToBc7(std::byte* puiOutput, const std::vector<float>& rInput, int64_t iWidth, int64_t iHeight, TextureOptions_t options);
 	static void ToR8G8B8A8(std::byte* puiOutput, const std::vector<float>& rInput, int64_t iWidth, int64_t iHeight);
-	static void ToR16(std::byte* puiOutput, const std::vector<float>& rInput, int64_t iWidth, int64_t iHeight);
-	static void ToR32Sfloat(std::byte* puiOutput, const std::vector<float>& rInput, int64_t iWidth, int64_t iHeight);
 
 	void Export(std::vector<std::byte>& rData, VkFormat vkFormat, TextureOptions_t options);
 
@@ -166,10 +160,7 @@ public:
 
 	// Debug visualizer: writes mData[0] to `rPath` as a JPEG so the bake input can be eyeballed
 	// alongside the BC-compressed output. `kGrayscale` replicates R to G/B (set for single-channel
-	// data like AO/elevation where G/B are zero); otherwise the RGB channels are used as-is.
-	// `kAutoNormalize` rescales the R channel from its actual [min, max] range to byte [0, 255]
-	// — required for elevation (raw internal = meters × 255 would saturate at 1 m). Color/normals/AO
-	// already live in [0, 255], so leave it off for those.
+	// data like AO where G/B are zero); otherwise the RGB channels are used as-is.
 	void SaveJpegSidecar(const std::filesystem::path& rPath, int64_t iQuality, TextureOptions_t options);
 
 	int64_t miWidth = 0;
@@ -184,10 +175,9 @@ private:
 	static void EncodeBlocks(std::byte* puiOutput, const std::vector<float>& rInput, int64_t iWidth, int64_t iHeight, VkFormat vkFormat, TextureOptions_t options);
 
 	// The file-loading constructor dispatches to one loader per FileType; each fills mData and (for the
-	// image / EXR paths that don't receive dimensions) miWidth / miHeight. kFloat32 / kUint16Raw require
+	// image / EXR paths that don't receive dimensions) miWidth / miHeight. kUint16Raw requires
 	// caller-supplied miWidth / miHeight.
 	void LoadImage(const std::filesystem::path& rPath);
-	void LoadFloat32(const std::filesystem::path& rPath);
 	void LoadUint16Raw(const std::filesystem::path& rPath);
 	void LoadExr(const std::filesystem::path& rPath);
 };

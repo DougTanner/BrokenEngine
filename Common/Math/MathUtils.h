@@ -156,22 +156,6 @@ constexpr inline T RoundDown(T fToRound, T fMultiple)
 }
 
 template <std::unsigned_integral T>
-inline T FloatToUnsignedNormalizedInteger(float fValue)
-{
-	ASSERT(fValue >= 0.0f && fValue <= 1.0f);
-	if constexpr (sizeof(T) <= 2)
-	{
-		// float represents max() exactly for 8/16-bit; preserves existing baked output bit-for-bit
-		return static_cast<T>(static_cast<float>(std::numeric_limits<T>::max()) * fValue);
-	}
-	else
-	{
-		// 32/64-bit: static_cast<float>(max()) rounds up to 2^N and overflows the int cast at fValue == 1.0; scale in double
-		return static_cast<T>(static_cast<double>(std::numeric_limits<T>::max()) * static_cast<double>(fValue));
-	}
-}
-
-template <std::unsigned_integral T>
 inline float UnsignedNormalizedIntegerToFloat(T uiValue)
 {
 	if constexpr (sizeof(T) <= 2)

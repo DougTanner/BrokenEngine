@@ -5,7 +5,7 @@
 
 std::optional<common::ChunkFlags_t> ExportTexture::Handles(const std::filesystem::directory_entry& rDirectoryEntry)
 {
-	static constexpr std::string_view kpExtensions[] = {".png", ".tga", ".jpg", ".ktx", TextureIntermediateSuffix(VK_FORMAT_BC4_UNORM_BLOCK), TextureIntermediateSuffix(VK_FORMAT_BC5_UNORM_BLOCK), TextureIntermediateSuffix(VK_FORMAT_BC7_UNORM_BLOCK), TextureIntermediateSuffix(VK_FORMAT_R16_UNORM), TextureIntermediateSuffix(VK_FORMAT_R16G16B16A16_SFLOAT)};
+	static constexpr std::string_view kpExtensions[] = {".png", ".tga", ".jpg", ".ktx", TextureIntermediateSuffix(VK_FORMAT_BC4_UNORM_BLOCK), TextureIntermediateSuffix(VK_FORMAT_BC5_UNORM_BLOCK), TextureIntermediateSuffix(VK_FORMAT_BC7_UNORM_BLOCK), TextureIntermediateSuffix(VK_FORMAT_R16G16B16A16_SFLOAT)};
 	std::string extension = rDirectoryEntry.path().extension().string();
 	bool bHasSupportedExtension = std::ranges::contains(kpExtensions, extension);
 	if (HasCubemapTag(rDirectoryEntry.path()))
@@ -107,14 +107,10 @@ void ExportTexture::Export()
 	// bRawTexture covers only the explicit-extension formats (the already-encoded intermediates that
 	// pass straight through). A [BC4]-tagged source resolves the BC4 format below but must still take
 	// the encode path, so it is deliberately excluded here.
-	bool bRawTexture = narrowExtension == TextureIntermediateSuffix(VK_FORMAT_R16_UNORM) || narrowExtension == TextureIntermediateSuffix(VK_FORMAT_BC4_UNORM_BLOCK) || narrowExtension == TextureIntermediateSuffix(VK_FORMAT_BC5_UNORM_BLOCK) || narrowExtension == TextureIntermediateSuffix(VK_FORMAT_BC7_UNORM_BLOCK) || narrowExtension == TextureIntermediateSuffix(VK_FORMAT_R16G16B16A16_SFLOAT);
+	bool bRawTexture = narrowExtension == TextureIntermediateSuffix(VK_FORMAT_BC4_UNORM_BLOCK) || narrowExtension == TextureIntermediateSuffix(VK_FORMAT_BC5_UNORM_BLOCK) || narrowExtension == TextureIntermediateSuffix(VK_FORMAT_BC7_UNORM_BLOCK) || narrowExtension == TextureIntermediateSuffix(VK_FORMAT_R16G16B16A16_SFLOAT);
 
 	VkFormat vkFormat = VK_FORMAT_R8G8B8A8_UNORM;
-	if (narrowExtension == TextureIntermediateSuffix(VK_FORMAT_R16_UNORM))
-	{
-		vkFormat = VK_FORMAT_R16_UNORM;
-	}
-	else if (narrowExtension == TextureIntermediateSuffix(VK_FORMAT_BC4_UNORM_BLOCK) || filename.contains(L"[BC4]"))
+	if (narrowExtension == TextureIntermediateSuffix(VK_FORMAT_BC4_UNORM_BLOCK) || filename.contains(L"[BC4]"))
 	{
 		vkFormat = VK_FORMAT_BC4_UNORM_BLOCK;
 	}
@@ -209,7 +205,7 @@ void ExportTexture::ProcessRawTexture(VkFormat vkFormat)
 
 	// Texture .pack chunks are LZ4-compressed (the runtime FileManager LZ4-decompresses them). Neither
 	// raw-passthrough intermediate is LZ4 on disk, so both transcode into an LZ4 chunk here:
-	//   * BCn / R16 intermediates from Texture::Save are zlib streams on disk —
+	//   * BCn intermediates from Texture::Save are zlib streams on disk —
 	//     zlib-inflate to raw bytes, then LZ4-compress. Uncompressed size is the 2D
 	//     mip-chain byte count derived from the intermediate dims.
 	//   * .R16G16B16A16_SFLOAT cubemap intermediates from Generate{Irradiance,PreFiltered}Cubemaps are

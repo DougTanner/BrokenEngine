@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/next-plan",
-  "symptom": "brief-restates-execution-card-steps",
-  "date": "2026-12-17",
-  "sessionBranch": "agy/7d510055-568c-4ced-affd-1a6e3fb7986a",
-  "evidence": "selector: /coherence-review combined dispatch Reviewer focus areas; result: repeated acceptance checks already held in the cited plan card; bounding: cite the plan snapshot ## Execution card criterion IDs and forward only new reviewer focus"
-}

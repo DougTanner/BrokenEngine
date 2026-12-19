@@ -44,6 +44,12 @@ top of the file. A session reviewing the log removes each row it handles.
   — this file, `FightersRender.cpp:55`, and `OmnisRender.cpp:104` each repeat
   the find-or-null animation lookup that `engine::FindAnimationData` provides —
   call `engine::FindAnimationData` in all three
+- 2026-12-19 claude/5d761472-733c-4631-9578-2b480d308329 —
+  DataPacker/Source/ExportJobs/ExportTexture.cpp:8 — `ExportTexture::Handles`
+  and `ExportTexture::Export` repeat the intermediate texture suffixes in
+  several hand-kept lists — keep one list of intermediate formats beside
+  `TextureIntermediateSuffix` with a lookup from extension to format, and have
+  matching, raw routing, and format selection all read it
 - 2026-12-19 claude/cc52800f-17aa-4634-bd9f-5976f4add189 —
   DataPacker/Source/ExportJobs/Texture/Texture.cpp:767 — have both IBL cubemap
   writers (`ExportCubemapIbl.cpp:510,558`) write the same magic-prefixed header
