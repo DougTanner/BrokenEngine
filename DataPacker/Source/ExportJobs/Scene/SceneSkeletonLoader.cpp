@@ -74,7 +74,8 @@ SkeletonData LoadSkeletonData(const tinygltf::Model& rModel)
 	{
 		const tinygltf::Skin& rSkin = rModel.skins.at(0);
 		skeletonData.skeleton.uiSkinJointCount = static_cast<uint16_t>(std::ssize(rSkin.joints));
-		ASSERT(std::ssize(rSkin.joints) <= skeletonData.skeleton.uiNodeCount);
+		// The node count includes the node InsertNormalizationRootNode prepends, which no joint names
+		ASSERT(std::cmp_less(std::ssize(rSkin.joints), skeletonData.skeleton.uiNodeCount));
 
 		skeletonData.skinJointToNode.resize(static_cast<size_t>(std::ssize(rSkin.joints)));
 		for (int64_t i = 0; i < std::ssize(rSkin.joints); ++i)
@@ -208,7 +209,8 @@ SkeletonData LoadSkeletonData(const tinygltf::Model& rModel)
 			// that follows its child would only be caught at load (AnimationData::Load, std::ios_base::failure).
 			if (parentIt->second >= i)
 			{
-				throw std::runtime_error(std::format("ExportScene node {} (\"{}\") has parent node {} (\"{}\"), which does not precede it; glTF nodes must be ordered parent-before-child", i, rGltfNode.name, parentIt->second, rModel.nodes.at(parentIt->second).name));
+				// InsertNormalizationRootNode prepends one node, so the error takes one off to name the source file's nodes
+				throw std::runtime_error(std::format("ExportScene node {} (\"{}\") has parent node {} (\"{}\"), which does not precede it; glTF nodes must be ordered parent-before-child", i - 1, rGltfNode.name, parentIt->second - 1, rModel.nodes.at(parentIt->second).name));
 			}
 
 			rNode.iParentIndex = static_cast<int16_t>(parentIt->second);

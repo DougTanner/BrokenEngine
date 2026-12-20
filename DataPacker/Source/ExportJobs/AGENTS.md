@@ -306,9 +306,10 @@ zero-weight slots before dereferencing their unused joint indices.
 
 A glTF animation is rejected when its clip name does not fit
 `AnimationClip::kiMaxNameLength` with its terminator, which Assimp clips must
-also meet, or when a channel targets a node outside the model or a path other
-than translation, rotation, or scale. Channel errors name the source file's
-node index.
+also meet, or when a channel's path is not translation, rotation, or scale.
+Every glTF error and warning that names a node uses the source file's node
+index, and a child, scene root, joint, skin skeleton, or channel target that
+names no node in the file fails the export, as does an unset channel target.
 
 Exported default-pose geometry is centered at the origin with its longest
 extent spanning -1..1, so game render scales are plain sizes. For glTF,

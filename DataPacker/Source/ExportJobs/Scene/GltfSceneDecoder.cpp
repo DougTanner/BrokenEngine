@@ -165,10 +165,71 @@ static void AssignDefaultMaterial(tinygltf::Model& rGltfModel)
 
 // Inserts node 0 as the default scene's only root, translating and uniformly scaling the default-pose bounds of every
 // drawn vertex to center (0, 0, 0) with longest extent 2. Node 0 is unanimated: a static export bakes it into its
-// vertices and a skeleton export ships it in its hierarchy. Every existing node reference shifts by one.
+// vertices and a skeleton export ships it in its hierarchy. Every existing node reference shifts by one, and one that
+// names no node in the file throws.
 static void InsertNormalizationRootNode(tinygltf::Model& rGltfModel, std::string_view sourcePath)
 {
 	tinygltf::Scene& rDefaultScene = rGltfModel.scenes.at(static_cast<size_t>(rGltfModel.defaultScene > -1 ? rGltfModel.defaultScene : 0));
+
+	// tinygltf parses node references without range checking, and the glTF file is untrusted input
+	int64_t iSourceNodeCount = std::ssize(rGltfModel.nodes);
+	auto ShiftNodeReference = [iSourceNodeCount](int& riNodeIndex, std::string_view referrer)
+	{
+		if (riNodeIndex < 0 || riNodeIndex >= iSourceNodeCount)
+		{
+			throw std::runtime_error(std::format("ExportScene {} references node {}, but the model declares only {} nodes", referrer, riNodeIndex, iSourceNodeCount));
+		}
+		++riNodeIndex;
+	};
+	for (const auto& [i, rNode] : std::views::enumerate(rGltfModel.nodes))
+	{
+		std::string referrer = std::format("node {} child", i);
+		for (int& riChild : rNode.children)
+		{
+			ShiftNodeReference(riChild, referrer);
+		}
+	}
+	for (const auto& [i, rScene] : std::views::enumerate(rGltfModel.scenes))
+	{
+		std::string referrer = std::format("scene {} root", i);
+		for (int& riRoot : rScene.nodes)
+		{
+			ShiftNodeReference(riRoot, referrer);
+		}
+	}
+	for (tinygltf::Skin& rSkin : rGltfModel.skins)
+	{
+		// CanonicalizeSceneSkin may have swapped the skins, so only the name identifies one in the source file
+		std::string referrer = std::format("skin \"{}\" joint", rSkin.name);
+		for (int& riJoint : rSkin.joints)
+		{
+			ShiftNodeReference(riJoint, referrer);
+		}
+		if (rSkin.skeleton != -1)
+		{
+			ShiftNodeReference(rSkin.skeleton, std::format("skin \"{}\" skeleton", rSkin.name));
+		}
+	}
+	for (tinygltf::Animation& rAnimation : rGltfModel.animations)
+	{
+		std::string referrer = std::format("animation \"{}\" channel", rAnimation.name);
+		for (tinygltf::AnimationChannel& rChannel : rAnimation.channels)
+		{
+			// LoadAnimations rejects an unset target
+			if (rChannel.target_node != -1)
+			{
+				ShiftNodeReference(rChannel.target_node, referrer);
+			}
+		}
+	}
+
+	// Node 0 goes in before the first loader call so every loader call sees one node numbering, the source index plus one.
+	// It stays an identity transform while the bounds are measured.
+	tinygltf::Node insertedNode;
+	insertedNode.children = rDefaultScene.nodes;
+	rDefaultScene.nodes = {0};
+	rGltfModel.nodes.insert(rGltfModel.nodes.begin(), std::move(insertedNode));
+	tinygltf::Node& rNormalizationNode = rGltfModel.nodes.at(0);
 
 	// With a skeleton, LoadVertices leaves every vertex mesh-local and records each material's mesh world, so the
 	// default pose below is evaluated the way the runtime draws it.
@@ -177,11 +238,7 @@ static void InsertNormalizationRootNode(tinygltf::Model& rGltfModel, std::string
 	std::vector<MaterialNodeInfo> materialNodeInfos = SourceMaterialNodeInfos(std::ssize(rGltfModel.materials));
 	MaterialNodeMap materialNodeMap;
 	LoadVerticesContext loadContext {.rVertices = vertices, .rMaterials = materials, .rMaterialNodeInfos = materialNodeInfos, .rMaterialNodeMap = materialNodeMap, .sourcePath = sourcePath, .bHasSkeleton = true};
-	for (int64_t iNodeIndex : rDefaultScene.nodes)
-	{
-		Parent parent {.pParent = nullptr, .matNode = XMMatrixIdentity(), .iNodeIndex = -1};
-		LoadVertices(&parent, iNodeIndex, rGltfModel.nodes.at(static_cast<size_t>(iNodeIndex)), rGltfModel, loadContext);
-	}
+	LoadVertices(nullptr, 0, rNormalizationNode, rGltfModel, loadContext);
 
 	// The runtime cancels a skinned material's mesh world (AnimationData::EvaluateMaterial), so a skinned vertex
 	// lands at its weighted inverse-bind × joint-world blend.
@@ -227,42 +284,9 @@ static void InsertNormalizationRootNode(tinygltf::Model& rGltfModel, std::string
 	XMStoreFloat3A(&f3Center, BoundsCenter(vecMin, vecMax));
 	double fScale = 2.0 / fLongestExtent;
 
-	// Negative references remain negative, and out-of-range references remain out of range after the node shift.
-	auto ShiftNodeReference = [](int& riNodeIndex)
-	{
-		if (riNodeIndex >= 0)
-		{
-			++riNodeIndex;
-		}
-	};
-	for (tinygltf::Node& rNode : rGltfModel.nodes)
-	{
-		std::ranges::for_each(rNode.children, ShiftNodeReference);
-	}
-	for (tinygltf::Scene& rScene : rGltfModel.scenes)
-	{
-		std::ranges::for_each(rScene.nodes, ShiftNodeReference);
-	}
-	for (tinygltf::Skin& rSkin : rGltfModel.skins)
-	{
-		std::ranges::for_each(rSkin.joints, ShiftNodeReference);
-		ShiftNodeReference(rSkin.skeleton);
-	}
-	for (tinygltf::Animation& rAnimation : rGltfModel.animations)
-	{
-		for (tinygltf::AnimationChannel& rChannel : rAnimation.channels)
-		{
-			ShiftNodeReference(rChannel.target_node);
-		}
-	}
-
 	// NodeLocalMatrix composes scale before translation, so node 0 maps v to (v - center) * scale.
-	tinygltf::Node normalizationNode;
-	normalizationNode.scale = {fScale, fScale, fScale};
-	normalizationNode.translation = {-f3Center.x * fScale, -f3Center.y * fScale, -f3Center.z * fScale};
-	normalizationNode.children = rDefaultScene.nodes;
-	rDefaultScene.nodes = {0};
-	rGltfModel.nodes.insert(rGltfModel.nodes.begin(), std::move(normalizationNode));
+	rNormalizationNode.scale = {fScale, fScale, fScale};
+	rNormalizationNode.translation = {-f3Center.x * fScale, -f3Center.y * fScale, -f3Center.z * fScale};
 }
 
 GltfSceneDecoder::GltfSceneDecoder(const std::filesystem::path& rPath, bool bBinary, SceneExportData& rData)

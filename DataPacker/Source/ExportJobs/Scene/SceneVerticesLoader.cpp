@@ -453,7 +453,8 @@ void LoadVertices(const Parent* pParent, int64_t iCurrentNodeIndex, const tinygl
 		ASSERT(rPrimitive.attributes.find("POSITION") != rPrimitive.attributes.end());
 		if (rPrimitive.attributes.contains("COLOR_0"))
 		{
-			LOG(kDefault, kWarning, "{}: node {}, mesh {}, primitive {}: unsupported COLOR_0 vertex colors are ignored in packed appearance", rContext.sourcePath, iCurrentNodeIndex, rNode.mesh, i);
+			// InsertNormalizationRootNode prepends one node, so the warning takes one off to name the source file's node
+			LOG(kDefault, kWarning, "{}: node {}, mesh {}, primitive {}: unsupported COLOR_0 vertex colors are ignored in packed appearance", rContext.sourcePath, iCurrentNodeIndex - 1, rNode.mesh, i);
 		}
 		if (rPrimitive.attributes.find("TEXCOORD_6") != rPrimitive.attributes.end())
 		{

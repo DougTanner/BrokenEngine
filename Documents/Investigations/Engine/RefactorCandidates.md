@@ -19,6 +19,13 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-19 claude/5d761472-733c-4631-9578-2b480d308329 —
+  `DataPacker/Source/ExportJobs/Scene/GltfSceneDecoder.cpp:219` — have
+  `InsertNormalizationRootNode` reject an animation channel with no target node
+  along with the out-of-range ones, so one place checks every channel target;
+  such a model still fails, but with the "references node -1" error — makes
+  unnecessary: `GltfSceneDecoder.cpp:219`, `SceneAnimationLoader.cpp:246` (the
+  negative-target case), `SceneAnimationLoader.cpp:247-250`
 - 2026-12-19 claude/a855f087-b0ce-4d18-9972-41739560c1d2 —
   `Engine/Source/Graphics/AnimationData.cpp:149` — require every clip to be
   longer than zero, failing the export in the glTF path as the Assimp path
