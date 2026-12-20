@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main-reads-whole-project-script-before-launching-it",
+  "date": "2026-12-20",
+  "sessionBranch": "claude/44ea605d-6a76-4227-bd73-f4d17c6ee46d",
+  "evidence": "Read of one whole private project script (43 lines) before main launched it; main needed only its invocation parameters. Bounding: a locator returns the parameters and run location only."
+}
