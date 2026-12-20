@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "main-composed /plan-alternatives brief names a Governing paths entry that does not exist",
+  "date": "2026-12-20",
+  "sessionBranch": "claude/44ea605d-6a76-4227-bd73-f4d17c6ee46d",
+  "evidence": "selector: Agent /plan-alternatives Reuse and Remove the need briefs, Governing paths field; result: both named a private project reference folder at a path that does not exist (the real folder sits under that project's design documents); cost: each researcher located the real folder independently; bounding: check that every Governing paths entry exists before dispatch"
+}
