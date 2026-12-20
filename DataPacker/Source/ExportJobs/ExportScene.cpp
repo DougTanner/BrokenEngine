@@ -616,6 +616,12 @@ void ExportScene::Export()
 	}
 
 	GltfSceneDecoder decoder(mInputPath, mInputPath.extension() == ".glb", sceneData);
+	// A model that declares no animation and no skin needs no skeleton, and LoadSkeletonData would reject one that lists
+	// a child node before its parent, which a static export accepts.
+	if (sceneData.iSourceAnimationCount > 0)
+	{
+		decoder.DecodeAnimationSection(sceneData);
+	}
 
 	if (bNeedsPreExport)
 	{
@@ -657,8 +663,7 @@ void ExportScene::PreExport(const GltfSceneDecoder& rDecoder, SceneExportData& r
 	LOG(kDefault, kDebug, "Loading {} materials", rData.iSourceMaterialCount);
 	rData.materials.resize(static_cast<size_t>(rData.iSourceMaterialCount));
 	rData.materialNodeInfos = SourceMaterialNodeInfos(rData.iSourceMaterialCount);
-	bool bHasSkeleton = rDecoder.SetupSkeletonAndMaterials();
-	rDecoder.ValidateSkinAnimation();
+	bool bHasSkeleton = rDecoder.SetupSkeletonAndMaterials(rData);
 	rDecoder.DecodeVertices(bHasSkeleton, rData);
 	GenerateTangents(rData, rDecoder.GetNormalTextureSets());
 	OptimizeMeshes(rData.materials, rData.vertices);
@@ -1039,15 +1044,7 @@ void ExportScene::MainExport(const GltfSceneDecoder* pGltfDecoder, const AssimpS
 	}
 	std::copy(rData.materialShaderDatas.begin(), rData.materialShaderDatas.end(), pMaterialShaderDatas);
 
-	if (pGltfDecoder != nullptr && rData.iSourceAnimationCount > 0)
-	{
-		pGltfDecoder->DecodeAnimationSection(rData);
-		WriteAnimationSection(rData, pHeader);
-	}
-	else if (pAssimpDecoder != nullptr && !rData.animations.empty())
-	{
-		WriteAnimationSection(rData, pHeader);
-	}
+	WriteAnimationSection(rData, pHeader);
 }
 
 void ExportScene::ReadMaterialInfosFromModel(const std::filesystem::path& rModelPath, std::span<uint32_t> indexStarts, std::vector<common::MaterialInfo>& rMaterialInfos)

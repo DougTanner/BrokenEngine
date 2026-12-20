@@ -188,7 +188,7 @@ bool DetermineAnimationPath(const tinygltf::Model& rGltfModel)
 	{
 		if (std::ranges::any_of(rAnimation.channels, [&skinJoints](const tinygltf::AnimationChannel& rChannel)
 		{
-			return rChannel.target_node >= 0 && skinJoints.count(rChannel.target_node) == 0;
+			return !skinJoints.contains(rChannel.target_node);
 		}))
 		{
 			return false;

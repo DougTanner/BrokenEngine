@@ -14,8 +14,7 @@ public:
 
 	static void ValidateSource(const std::filesystem::path& rPath, bool bBinary);
 	void DecodeTextureFormats(SceneExportData& rData) const;
-	bool SetupSkeletonAndMaterials() const;
-	void ValidateSkinAnimation() const;
+	bool SetupSkeletonAndMaterials(const SceneExportData& rData) const;
 	void DecodeVertices(bool bHasSkeleton, SceneExportData& rData) const;
 	std::vector<int64_t> GetNormalTextureSets() const;
 	void DecodeMaterialInfos(bool bHasSkeleton, SceneExportData& rData) const;

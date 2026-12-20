@@ -231,22 +231,6 @@ static void BuildVertices(std::vector<common::ModelVertex>& rVertices, std::vect
 				RequireFiniteComponents(std::span(&pfWeights[j * iWeightsStride], 4), "WEIGHTS_0", iPrimitive, j);
 			}
 
-			// An index at or above the skin's joint count reads the next material's or instance's joint-matrix stride at runtime.
-			// A zero-weight slot influences nothing and routinely holds an arbitrary index, so it goes unchecked; without
-			// WEIGHTS_0 nothing marks a slot unused, so all four count as used
-			for (int64_t k = 0; k < 4 && iSkinJointCount > 0; ++k)
-			{
-				if (pfWeights != nullptr && pfWeights[j * iWeightsStride + k] == 0.0f)
-				{
-					continue;
-				}
-
-				if (puiJoints[j * iJointsStride + k] >= iSkinJointCount)
-				{
-					throw std::runtime_error(std::format("Scene primitive {} vertex {} joint component {} references joint {}, but the skin declares only {} joints", iPrimitive, j, k, puiJoints[j * iJointsStride + k], iSkinJointCount));
-				}
-			}
-
 			rVertex.fJoint = static_cast<float>(puiJoints[j * iJointsStride]);
 			rVertex.f4Joint0 = XMFLOAT4(static_cast<float>(puiJoints[j * iJointsStride + 0]), static_cast<float>(puiJoints[j * iJointsStride + 1]), static_cast<float>(puiJoints[j * iJointsStride + 2]), static_cast<float>(puiJoints[j * iJointsStride + 3]));
 			if (pfWeights != nullptr)
@@ -261,6 +245,22 @@ static void BuildVertices(std::vector<common::ModelVertex>& rVertices, std::vect
 				if (!(std::abs(fWeightSum - 1.0f) <= kfWeightSumTolerance))
 				{
 					throw std::runtime_error(std::format("Scene primitive {} vertex {} has skin weights that sum to {} instead of 1", iPrimitive, j, fWeightSum));
+				}
+
+				// An index at or above the skin's joint count reads the next material's or instance's joint-matrix stride at runtime.
+				// A zero-weight slot influences nothing and routinely holds an arbitrary index, so it goes unchecked
+				float pfPackedWeights[] = {rVertex.f4Weight0.x, rVertex.f4Weight0.y, rVertex.f4Weight0.z, rVertex.f4Weight0.w};
+				for (int64_t k = 0; k < 4; ++k)
+				{
+					if (pfPackedWeights[k] == 0.0f)
+					{
+						continue;
+					}
+
+					if (puiJoints[j * iJointsStride + k] >= iSkinJointCount)
+					{
+						throw std::runtime_error(std::format("Scene primitive {} vertex {} joint component {} references joint {}, but the skin declares only {} joints", iPrimitive, j, k, puiJoints[j * iJointsStride + k], iSkinJointCount));
+					}
 				}
 			}
 		}

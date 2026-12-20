@@ -92,18 +92,6 @@ static std::vector<VkFormat> ComputeTextureFormats(const tinygltf::Model& rModel
 	return textureFormats;
 }
 
-// Uses the same loader as DecodeAnimationSection, which emits no clip for an animation without channels.
-static bool HasSurvivingAnimationClip(const tinygltf::Model& rGltfModel)
-{
-	std::vector<common::AnimationClip> animations;
-	std::vector<common::AnimationChannel> channels;
-	std::vector<common::AnimationKeyframe> keyframes;
-	std::vector<common::AnimationKeyframeCubic> cubicKeyframes;
-	AnimationOutput animationOutput {.rAnimations = animations, .rChannels = channels, .rKeyframes = keyframes, .rCubicKeyframes = cubicKeyframes};
-	LoadAnimations(rGltfModel, animationOutput);
-	return !animations.empty();
-}
-
 std::optional<std::string> ReadGlbJson(const std::filesystem::path& rPath)
 {
 	try
@@ -326,40 +314,16 @@ void GltfSceneDecoder::DecodeTextureFormats(SceneExportData& rData) const
 	}
 }
 
-bool GltfSceneDecoder::SetupSkeletonAndMaterials() const
+bool GltfSceneDecoder::SetupSkeletonAndMaterials(const SceneExportData& rData) const
 {
-	const tinygltf::Model& rGltfModel = *mpGltfModel;
-	// Skeleton data loads whenever a skin exists or at least one animation has a channel; the test must
-	// match what WriteAnimationSection emits, or vertices stay mesh-local with no skeleton section to
-	// interpret them. When neither holds the model is static and bHasSkeleton stays false (load-bearing
-	// for the static-model vertex transform in LoadVertices). DetermineAnimationPath's result here only
-	// selects the log label.
-	bool bHasSkeleton = !rGltfModel.skins.empty() || HasSurvivingAnimationClip(rGltfModel);
-	if (bHasSkeleton)
-	{
-		SkeletonData skeletonData = LoadSkeletonData(rGltfModel);
-		if (DetermineAnimationPath(rGltfModel))
-		{
-			LOG(kDefault, kDebug, "  Skeletal animation detected: {} skin joints, {} total nodes", std::ssize(rGltfModel.skins.at(0).joints), std::ssize(rGltfModel.nodes));
-		}
-		else
-		{
-			LOG(kDefault, kDebug, "  Node-based animation detected: {} nodes in skeleton", skeletonData.skeleton.uiNodeCount);
-		}
-	}
-	return bHasSkeleton;
-}
-
-void GltfSceneDecoder::ValidateSkinAnimation() const
-{
-	const tinygltf::Model& rGltfModel = *mpGltfModel;
-	// A skin alone makes bHasSkeleton true, but MainExport emits the skeleton only inside WriteAnimationSection,
-	// which runs only for a surviving clip. Without one the vertices stay mesh-local and the material transforms
-	// node-relative with no node matrices at runtime, so the model would render mispositioned in silence.
-	if (!rGltfModel.skins.empty() && !HasSurvivingAnimationClip(rGltfModel))
+	// The result must match what WriteAnimationSection writes, which is nothing without a clip: true leaves vertices
+	// mesh-local for the written skeleton to place, and false makes LoadVertices bake the mesh-world matrix. A skinned
+	// model without a clip would render in the wrong place with no error, so it is rejected.
+	if (!mpGltfModel->skins.empty() && rData.animations.empty())
 	{
 		throw std::runtime_error("ExportScene model declares a skin but no animation clip survives export");
 	}
+	return !rData.animations.empty();
 }
 
 void GltfSceneDecoder::DecodeVertices(bool bHasSkeleton, SceneExportData& rData) const
@@ -550,10 +514,6 @@ void GltfSceneDecoder::DecodeAnimationSection(SceneExportData& rData) const
 	}
 	LOG(kDefault, kDebug, "  Total animation channels in glTF: {}", iTotalChannels);
 
-	bool bUseSkeletalAnimation = DetermineAnimationPath(rGltfModel);
-
-	LOG(kDefault, kDebug, "  Using {} animation path", bUseSkeletalAnimation ? "SKELETAL" : "NODE-BASED");
-
 	rData.skeletonData = LoadSkeletonData(rGltfModel);
 	const SkeletonData& skeletonData = rData.skeletonData;
 
@@ -566,4 +526,8 @@ void GltfSceneDecoder::DecodeAnimationSection(SceneExportData& rData) const
 	AnimationOutput animationOutput {.rAnimations = animations, .rChannels = channels, .rKeyframes = keyframes, .rCubicKeyframes = cubicKeyframes};
 	LoadAnimations(rGltfModel, animationOutput);
 	LOG(kDefault, kDebug, "  {} animations, {} channels, {} keyframes, {} cubic keyframes", std::ssize(animations), std::ssize(channels), std::ssize(keyframes), std::ssize(cubicKeyframes));
+
+	bool bUseSkeletalAnimation = DetermineAnimationPath(rGltfModel);
+
+	LOG(kDefault, kDebug, "  Using {} animation path", bUseSkeletalAnimation ? "SKELETAL" : "NODE-BASED");
 }
