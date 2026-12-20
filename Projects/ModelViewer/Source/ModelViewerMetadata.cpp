@@ -78,8 +78,8 @@ static void ForEachRestPosition(const ModelViewerApplication::Preview& rPreview,
 				const common::MeshData& rMesh = rPreview.meshData.at(i);
 				if (rMesh.uiJointCount > 0)
 				{
-					const float* pfJoints = &vertex.f4Joint0.x;
-					const float* pfWeights = &vertex.f4Weight0.x;
+					float pfJoints[] = {vertex.f4Joint0.x, vertex.f4Joint0.y, vertex.f4Joint0.z, vertex.f4Joint0.w};
+					float pfWeights[] = {vertex.f4Weight0.x, vertex.f4Weight0.y, vertex.f4Weight0.z, vertex.f4Weight0.w};
 					XMVECTOR pVecRows[3] = {XMVectorZero(), XMVectorZero(), XMVectorZero()};
 					for (int64_t k = 0; k < 4; ++k)
 					{
