@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main consumes bulk image-generator specs and fallback CLI output instead of delegating",
+  "date": "2026-12-19",
+  "sessionBranch": "claude/24e3835f-b5f2-43f3-8341-ecfb8600534b",
+  "evidence": "selector: whole-file Read, four edits and a rerun of a 52-line worker-written batch preparation script under Temp/; result: the script text and its full generated prompts entered main context; bounding: one implementer gets the script path and the approved input, and returns validation counts and the output path"
+}
