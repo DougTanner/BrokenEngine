@@ -8,6 +8,7 @@ description: >-
   explicitly requests a deep or full code analysis; never select it for routine
   changes or general code questions. Security auditing is excluded.
 disable-model-invocation: true
+argument-hint: "<path> [--recursively]"
 allowed-tools: [Read, Write, Edit, Grep, Glob, Agent, Bash, PowerShell]
 ---
 
@@ -27,24 +28,65 @@ plan-authoring and finalization workflows.
 
 ## Inputs
 
-Require a target path. For a directory, default to files directly within it;
-include descendants only when the user explicitly requests recursion. State the
-resolved mode and exact target in every phase invocation. An exact-file target
-remains exact-file scope.
+Require a target path, plus `--recursively` when the user wants child folders
+read too. State the exact target, the scope mode, and that mode's finding
+boundary in every phase invocation:
+
+- `Exact`, a file target: findings rooted in that file.
+- `Directory`, a directory target: findings rooted in the files directly in it.
+- `Recursive`, a directory target with `--recursively`: permission, not a duty,
+  to read any file beneath the target that helps give a complete view. The
+  target stays the files directly in it; findings may also be rooted in how
+  those files and the child folders fit together. Leave out a defect wholly
+  inside one child folder: a run on that folder owns it.
+
+### Dispatch
+
+Give each Phase 1 and Phase 2 reviewer its assigned file names, any step 2 list
+file for lookup only, and a citation of these rules, which address it:
+
+- Build your own manifest, never with `-Recurse`, by running this on each folder
+  you read files from:
+
+  ```powershell
+  pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-AnalysisManifest.ps1 -Path <folder>
+  ```
+
+  In Phase 2, run it on the target alone with `-Extension .h,.cpp`, in place of
+  the worker's steps 1 and 2.
+- Keep only your assigned files' rows before you route or inspect anything; use
+  any other row only to look up evidence files. Read a row's `authorityChain`
+  before its file.
+- The script's file limit bounds one call, never this skill's total: read every
+  file the work needs. When a call is blocked or fails, call the script on each
+  file you need instead.
+- Your assignment bounds what you must cover, not what you may read or report: a
+  defect between your files and the rest of the target is a finding.
 
 ## Steps
 
 ### Execution context
 
-1. Run from the main invoking context. Done when the run holds a context that
-   may dispatch.
-2. Invoke every skill and dispatch every role from the main context. Give each
-   role a scoped manifest or report slice and forbid child delegation; schedule
-   rounds within the host's available concurrency. Done when every dispatch
-   carries its slice and that prohibition.
-3. Read root and target-applicable `AGENTS.md` files before dispatch. Plan
-   authoring needs the checkout for `create-follow-up-plans`. Done when those
-   files are read.
+1. Invoke every skill and dispatch every role from the main invoking context, in
+   rounds within the host's available concurrency. Give each role its slice or
+   report and forbid child delegation. Done when every dispatch carries both.
+2. Read the root and target-applicable `AGENTS.md` files, then list a directory
+   target's text files, dropping `--max-depth 0` only under `Recursive`:
+
+   ```powershell
+   git -C <target> grep -Il --untracked --max-depth 0 -e . -- . | Tee-Object -FilePath Temp/<names>.txt
+   ```
+
+   The names are relative to the target. Leave file contents, sizes, and child
+   `AGENTS.md` files to the reviewers. Done when the target's `AGENTS.md` files
+   are read and the names are in hand.
+3. Group the names into cohesive slices: files that do one job together, each
+   header with its `.cpp`. Split wherever two groups could stand apart, in a
+   flat directory too. An `Exact` target's path is its one slice.
+
+   Under `Recursive`, add the child files a slice needs, and give child folders
+   slices of their own where how they fit together matters. Done when each of
+   the target's own files but `AGENTS.md` is in exactly one slice.
 
 ### Phase 0: Scoped Metric Evidence
 
@@ -83,15 +125,18 @@ remains exact-file scope.
 
 12. Read
     [.agents/skills/external-architecture-review/SKILL.md](../external-architecture-review/SKILL.md)
-    directly and run its workflow with the resolved target and scope mode. Do
-    not open a client-specific skill installation or reproduce its workflow
-    here. Done when that review has returned.
+    directly and run its workflow with the resolved target and scope mode;
+    `### Dispatch` replaces its manifest and authority steps. Do not open a
+    client-specific skill installation or reproduce its workflow here.
+
+    Dispatch Lenses B, C, and D once per slice, and Lenses A and E once each,
+    assigned every slice's files, because include graphs and replaceable
+    clusters cross slices. Done when that review has returned.
 13. Include the Phase-0 scoped hints as investigation evidence without expanding
     the target. Done when those hints reached that review and the target is
     unchanged.
-14. Retain its scoped manifest, authorities, verified findings, external-claim
-    residuals, and handoff note for Phase 2. Done when each of those results is
-    retained.
+14. Retain its verified findings, external-claim residuals, and handoff note for
+    Phase 2. Done when each of those results is retained.
 15. Do not choose plan locations, filenames, groups, collisions, dependencies,
     or duplicate decisions at this stage. Done when no such choice has been made
     at this stage.
@@ -100,8 +145,12 @@ remains exact-file scope.
 
 16. Read
     [.agents/skills/external-refactor-clean/SKILL.md](../external-refactor-clean/SKILL.md)
-    directly and run its workflow with the same target and scope mode. Done when
-    that analysis has returned.
+    directly and run its workflow on the same target, always non-recursive.
+
+    In place of its manifest hand-out and size-based split, dispatch one
+    `reviewer` under `### Dispatch` per slice that holds any of the target's own
+    `.h` or `.cpp` files, assigned only those. Done when that analysis has
+    returned.
 17. Include the Phase-0 scoped hints and Phase-1 investigation paths as evidence
     to inspect, without expanding the original finding boundary. Done when that
     evidence reached the analysis and the boundary is unchanged.
@@ -145,9 +194,10 @@ remains exact-file scope.
 
 ### Phase 3: Findings Verification
 
-22. After both reports complete, have the main context dispatch fresh `reviewer`
-    roles in scoped slices. Done when every slice has been dispatched and has
-    returned.
+22. After both reports complete, dispatch one fresh `reviewer` per slice that
+    has candidates, plus one for candidates spanning slices. Each runs the
+    `### Dispatch` command on every file its candidates cite, for its
+    authorities. Done when every one has returned.
 23. Keep reviewers findings-only: they may read the scoped source, authorities,
     and reports supplied by the main context, but must not write, rewrite,
     delete, score, or relocate a plan and must not delegate. Done when no
@@ -187,7 +237,7 @@ remains exact-file scope.
 After successful verification and the applicable finalization outcome,
 report:
 
-- exact target, scope mode, file count, and applicable authorities;
+- exact target, scope mode, slices, file count, and applicable authorities;
 - metric profile, target and corpus coverage, the target's and corpus's
   `verbosity` and `excessDecisions` values, scoped-hint total/emitted counts,
   and every metric residual, so successive runs over the same target show the
