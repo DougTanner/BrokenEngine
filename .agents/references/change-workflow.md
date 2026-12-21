@@ -88,6 +88,10 @@ model and effort settings. Skills name a role and describe the work.
 - Avoid jargon: the user is not a domain expert. Use everyday words and short
   sentences. Define an unavoidable technical term in one clause the first time
   it appears.
+- Give every Visual Studio solution (`.sln`) path as an absolute path in the
+  checkout the session works in (the session worktree when there is one), also
+  when relaying a worker's steps; a repo-relative path or bare file name leaves
+  the user guessing which checkout to open.
 - Explain fully when asked; use headings and bullet points so a longer
   explanation stays skimmable.
 - Use `/external-show-me` for a complex flow or structurally different options

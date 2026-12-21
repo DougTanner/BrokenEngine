@@ -18,18 +18,19 @@ decides acceptance.
    as `## Boundary with /agent-harness` allows.
 3. Pause before `/finalize-changes` preparation, once the review rounds and
    their final static checks and builds are done.
-4. End that message, and every later turn of the session, with the absolute
-   session worktree paths of the active project's Visual Studio solution files
-   listed below in a single fenced `text` block, one path per line, and leave
-   them unopened; the user runs the game only from these solutions with F5 in
-   Visual Studio, never by a command-line launch:
+4. End that message, and every later turn of the session, with the paths of
+   the active project's Visual Studio solution files listed below in a single
+   fenced `text` block, one path per line, and leave them unopened; the user
+   runs the game only from these solutions with F5 in Visual Studio, never by a
+   command-line launch:
    - Game project:
-     `Projects/<Project>/Platforms/VisualStudio2026/<Project>.sln` and
-     `Projects/<Project>/Platforms/VisualStudio2026/<Project>Server.sln`
+     `<absolute session worktree>/Projects/<Project>/Platforms/VisualStudio2026/<Project>.sln`
+     and
+     `<absolute session worktree>/Projects/<Project>/Platforms/VisualStudio2026/<Project>Server.sln`
      (for example, `BrokenEngineSandbox.sln` and
      `BrokenEngineSandboxServer.sln`).
    - ModelViewer:
-     `Projects/ModelViewer/Platforms/VisualStudio2026/ModelViewer.sln`.
+     `<absolute session worktree>/Projects/ModelViewer/Platforms/VisualStudio2026/ModelViewer.sln`.
 5. Concisely explain which system changed and how to examine it: what to look
    at and which camera view shows it, and each relevant Tweaks slider with the
    Tweaks section that holds it.
