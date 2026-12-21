@@ -138,7 +138,9 @@ selects a listed set that fails to load; when the remembered pick selected it,
 deleting `ModelViewerDataDirectory.txt` from the AppData root and relaunching
 returns to the compiled default.
 
-The catalog holds every packed scene with materials, sorted by packed path.
+The catalog holds every packed scene with materials, sorted by packed path; the
+left window lists each without its leading `Models\`, hovering shows the packed
+path, and a right-click copies the packed path, the form `--scene-path` takes.
 Left/Right selects the adjacent model, stopping at the catalog endpoints; mouse
 selection uses the same transition. The viewer owns clip selection, playback
 time and play/pause state; selected clips use the engine's indexed pose

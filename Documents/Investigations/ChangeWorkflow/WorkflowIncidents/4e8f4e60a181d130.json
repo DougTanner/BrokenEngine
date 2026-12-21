@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Invoke-PreToolUseHook.ps1",
+  "symptom": "sed -i on a Temp file named through a shell variable is refused as an edit outside Temp",
+  "date": "2026-12-21",
+  "sessionBranch": "claude/49d7965d-c796-4aad-a8d3-3e7c82351f6b",
+  "evidence": "Checkpoint selector line 3351: the command assigned a Temp fixture path to a variable and ran sed -i on it; the hook refused it as outside Temp; cost: a separate Read, Edit, and test rerun."
+}

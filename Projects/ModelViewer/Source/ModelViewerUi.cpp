@@ -321,11 +321,20 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 			{
 				ImGui::TextWrapped("No selectable model. No renderable scenes were found.");
 			}
+			static constexpr std::string_view kModelsDirectory = "Models\\";
 			for (int64_t i = 0; i < std::ssize(rApplication.mPreviews); ++i)
 			{
-				if (ImGui::Selectable(rApplication.mPreviews.at(i).pcPath, i == rApplication.miSelected))
+				const char* pcPath = rApplication.mPreviews.at(i).pcPath;
+				// DataPacker packs scenes from any Data directory, so a path can lack the prefix.
+				const char* pcName = std::string_view(pcPath).starts_with(kModelsDirectory) ? pcPath + kModelsDirectory.size() : pcPath;
+				if (ImGui::Selectable(pcName, i == rApplication.miSelected))
 				{
 					rApplication.SelectModel(i - rApplication.miSelected);
+				}
+				ImGui::SetItemTooltip("%s", pcPath);
+				if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+				{
+					ImGui::SetClipboardText(pcPath);
 				}
 			}
 			engine::gpImGuiManager->RegisterOpaqueRectangle(ImGui::GetWindowPos(), ImGui::GetWindowSize());
