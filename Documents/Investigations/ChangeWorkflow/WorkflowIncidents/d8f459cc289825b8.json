@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/improve-model-shape",
+  "symptom": "the Blender MCP machine setup the skill requires has no recorded steps, so main improvises the installer commands",
+  "date": "2026-12-20",
+  "sessionBranch": "claude/cbd023d0-8cc4-44ba-9529-7cfc175e3be7",
+  "evidence": "selector: uvx mcp-for-blender setup, first as a dry run and then with a client choice piped in | result: uvx not found until the WinGet Links folder was put on PATH after the uv install; the piped choice configured all five detected agent clients instead of Codex only | cost: a repeated dry run, then inspecting and reverting four unintended client configurations | bounding: record the setup steps (uv install, add-on install, Codex-only server entry) where the skill's setup check can cite them"
+}
