@@ -26,7 +26,8 @@ inside one delegated `implementer` that does not delegate.
 
 Supply `../../references/subagent-reporting.md` `## Task brief` fields plus:
 
-- accepted review findings (per `## Task brief` above) or failure evidence, and
+- accepted review findings (per `## Task brief` above; saved ones a
+  `-CloseRound` row assigns, in the form it prints) or failure evidence, and
   the focused prescribed check (`Invoke-StaticChecks.ps1` is main-owned);
 - classification: intent `conformance` or `plan_delta`, and scope
   `non_structural` or `structural`;

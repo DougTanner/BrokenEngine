@@ -119,10 +119,11 @@
 # diagnosis trigger count (preserved across clean closes and sweep rounds; trigger #1 signals assess deferrals, #2 favor
 # wrap-up; from $escalationTrigger a main user escalation row prints in its place), main's context wrap-up row when the
 # measured context is at or above $wrapUpContextTokens, whatever Next is (it states the count and carries "(favor wrap-up)";
-# no measurement prints none), /resolve-findings on repeat or check (when earlier rounds closed repeat or check in an
-# unbroken run, which a done close or a change of the engine or a shared private project's Baseline ends, adding the
-# git diff range from the run's earliest round snapshot to this one, each shared private clone's snapshot pair, and
-# the instruction to undo or rework an earlier fix holding an item's site as conformance or return PLAN DELTA
+# no measurement prints none), /resolve-findings on repeat or check, with the rule to brief each accepted finding a saved
+# review output holds by that path, its finding ID, disposition, and added decision alone (when earlier rounds closed
+# repeat or check in an unbroken run, which a done close or a change of the engine or a shared private project's Baseline
+# ends, adding the git diff range from the run's earliest round snapshot to this one, each shared private clone's snapshot
+# pair, and the instruction to undo or rework an earlier fix holding an item's site as conformance or return PLAN DELTA
 # REQUIRED: yes), /create-follow-up-plans for what the round's review handoffs report under Verify the acceptance table
 # Leftovers (adding diagnosis, user-chosen, or wrap-up deferrals and waiting for the diagnosis, escalation, or wrap-up
 # row that prints, plus accepted Medium findings that need a change when a check round's highest is Medium, as Review
@@ -462,6 +463,8 @@ try {
 					'other than earlier fixes, so only when an item''s site is in an earlier fix in these ranges, undo or rework that fix as conformance, ' +
 					'or return PLAN DELTA REQUIRED: yes (defer)'
 			}
+			$fixScope += '; brief each accepted finding a saved review output holds only as <review output path> — <finding ID> — ' +
+				'<disposition> — <added decision, or none>, with none of its claim, evidence, or remedy text'
 		}
 		$postCloseState = Get-ReviewRoundState -RepositoryRoot $root -ChainOnly
 		# Main's context at which a close favors wrap-up: sessions past it kept fixing until the user stopped them.
