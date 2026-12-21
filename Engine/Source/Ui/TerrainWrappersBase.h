@@ -22,7 +22,7 @@ inline Wrapper gTerrainMaskHeightSharpness(1.0f, 0.0f, 1.0f);
 inline Wrapper gTerrainSnowBlend(0.202487f, 0.0f, 2.0f);
 inline Wrapper gTerrainSnowAmbientOcclusionExclusion(1.0f, 0.0f, 1.0f);
 inline Wrapper gTerrainBeachTexture(6i64, TextureIndices(TextureManager::kiTerrainBeachTextureCount));
-inline Wrapper gTerrainBeachSandSize(0.202090f, 0.01f, 0.4f);
+inline Wrapper gTerrainBeachSandSize(0.4f, 0.1f, 1.0f);
 inline Wrapper gTerrainBeachSandBlend(1.0f, 0.0f, 1.0f);
 inline Wrapper gTerrainBeachNormalsSizeOne(0.102325f, 0.001f, 0.2f);
 inline Wrapper gTerrainBeachNormalsSizeTwo(0.04f, 0.005f, 0.04f);
@@ -37,13 +37,13 @@ inline Wrapper gTerrainRockNormalsSizeTwo(0.03f, 0.005f, 0.5f);
 inline Wrapper gTerrainRockNormalsSizeThree(0.25f, 0.01f, 0.5f);
 inline Wrapper gTerrainRockNormalsBlend(0.794527f, 0.0f, 2.0f);
 
-inline Wrapper gTerrainVegetationGreennessThreshold(0.009329f, -0.1f, 0.2f);
+inline Wrapper gTerrainVegetationGreennessThreshold(0.08f, -0.1f, 0.2f);
 inline Wrapper gTerrainVegetationSlopeCutoff(0.676618f, 0.0f, 1.0f);
 inline Wrapper gTerrainGrassTexture(7i64, TextureIndices(TextureManager::kiTerrainGrassTextureCount));
 inline Wrapper gTerrainGrassDetailBlend(0.99005f, 0.0f, 1.0f);
 inline Wrapper gTerrainGrassNormalBlend(0.606965f, 0.0f, 1.0f);
-inline Wrapper gTerrainGrassDetailScale(0.055447f, 0.01f, 1.0f);
-inline Wrapper gTerrainSoilTexture(7i64, TextureIndices(TextureManager::kiTerrainSoilTextureCount));
+inline Wrapper gTerrainGrassDetailScale(0.2f, 0.01f, 1.0f);
+inline Wrapper gTerrainSoilTexture(6i64, TextureIndices(TextureManager::kiTerrainSoilTextureCount));
 inline Wrapper gTerrainSoilDetailBlend(1.0f, 0.0f, 1.0f);
 inline Wrapper gTerrainSoilNormalBlend(1.0f, 0.0f, 1.0f);
 inline Wrapper gTerrainSoilDetailScale(0.273507f, 0.01f, 1.0f);
@@ -62,7 +62,7 @@ inline HeightLerpWrapperQuartet gTerrainCanopyNormalMultiplier
 {
 	.startHeight = Wrapper(150.0f, 150.0f, 2'000.0f),
 	.endHeight = Wrapper(1'305.0995f, 150.0f, 2'000.0f),
-	.low = Wrapper(0.104477f, 0.0f, 1.0f),
+	.low = Wrapper(0.2f, 0.0f, 1.0f),
 	.high = Wrapper(0.0f, 0.0f, 1.0f),
 };
 inline Wrapper gTerrainCanopyNormalBlend(2.034826f, 0.0f, 4.0f);

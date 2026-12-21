@@ -503,7 +503,7 @@ static int64_t ExpectedManifestVersion()
 {
 	if constexpr (std::is_same_v<T, ExportIsland>)
 	{
-		return common::ExpectedIslandManifestVersion(ExportIsland::siIslandScalePermille);
+		return common::ExpectedIslandManifestVersion(ExportIsland::sfIslandScale);
 	}
 	else if constexpr (std::is_same_v<T, ExportShader>)
 	{
@@ -900,7 +900,7 @@ constexpr TuningRule kpTuningRules[] =
 	{.key = "kfCellApothem", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                               // NavQuery divides
 	{.key = "kfCellLandMarginMeters", .eComparison = TuningComparison::kAtLeast, .fBound = 0.0},                          // the elevation grid must cover the cell
 	{.key = "kiElevationGridDimension", .eComparison = TuningComparison::kAtLeast, .fBound = 1.0},                        // GridCoord divides
-	{.key = "kiIslandScalePermille", .eComparison = TuningComparison::kAtLeast, .fBound = 1.0},                           // ExportIsland's scale
+	{.key = "kfIslandScale", .eComparison = TuningComparison::kGreaterThan, .fBound = 0.0},                               // ExportIsland's scale
 	{.key = "kiRegionSideCells", .eComparison = TuningComparison::kAtLeast, .fBound = 1.0},                               // IslandChainPlacement divides
 	{.key = "kiMaximumIslandsPerCell", .eComparison = TuningComparison::kAtLeast, .fBound = 108.0},                       // IslandChainPlacement asserts; the shipped ceiling is the only bound known to cover a listing
 	{.key = "kiTickRate", .eComparison = TuningComparison::kAtLeast, .fBound = 1.0},                                      // TimeStep divides
@@ -1044,9 +1044,9 @@ static nlohmann::json ReadTuningConstants(const std::filesystem::path& rTuningPa
 		}
 	}
 
-	if (!tuning.at("simulation").contains("kiIslandScalePermille"))
+	if (!tuning.at("simulation").contains("kfIslandScale"))
 	{
-		throw std::runtime_error(std::format("\"{}\" simulation must hold kiIslandScalePermille", rTuningPath));
+		throw std::runtime_error(std::format("\"{}\" simulation must hold kfIslandScale", rTuningPath));
 	}
 
 	for (const TuningRule& rRule : kpTuningRules)
@@ -1150,7 +1150,7 @@ bool MainThread(int64_t iArgumentCount, char* ppcArguments[], DataPackerRunSumma
 
 	// Before any job, because the Island job version and scale fold the island scale this reads
 	nlohmann::json tuningConstants = ReadTuningConstants(gpFileManager->mpInputDirectories[1] / "TuningConstants.json");
-	ExportIsland::siIslandScalePermille = tuningConstants.at("simulation").at("kiIslandScalePermille").get<int64_t>();
+	ExportIsland::sfIslandScale = static_cast<float>(tuningConstants.at("simulation").at("kfIslandScale").get<double>());
 	std::string tuningConstantsHeader = BuildTuningConstantsHeader(tuningConstants);
 
 	bool bSuccess = true;

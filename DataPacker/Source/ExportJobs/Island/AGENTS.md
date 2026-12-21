@@ -127,7 +127,7 @@ raw land unlowered and raised seabed at or above `common::kfSeaBottomMeters`.
 `PublishedIslandBake` synchronizes `Normals`, `AmbientOcclusion`, `Color`, and
 `Masks` to the unscaled `BeachPass` heightmap, weights, and texel pitch
 (bilinearly for the full-resolution textures), keeping the tracked BC textures
-independent of `kiIslandScalePermille`. `BuildPostBeachProcessedMesh`
+independent of `kfIslandScale`. `BuildPostBeachProcessedMesh`
 (`BakeIslandIntermediates.cpp`) re-samples `MeshProcessed.bin` vertex Z from
 the post-`BeachPass` heights and runs `SubdivideBeachBand` for publication
 validation and before `ExportIsland` strips Z and scales XY. `Color` also
@@ -149,18 +149,17 @@ C++ edit or DataPacker rebuild (game builds run the Release DataPacker;
 `../../../../Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md`
 own the mechanics).
 
-Export multiplies the footprint, mesh XY, and elevation samples above 0 by
-`common::IslandScale` of the project's `kiIslandScalePermille`
-(`../../AGENTS.md` `## Output Structure`), so the runtime and shaders only ever
-see scaled values. The shore distance, hull, and peak are derived after that
-and carry the scale with no other step; `fWorldElevationMeters` stays baked
-because only a debug range reads it. Export must match offshore crop borders
-on the negated shore-distance (G) channel to its `-common::kfShoreSdfMaxMeters`
-elevation render-target clear (`NegateAndTaperShoreDistanceEdges` in
-`ExportIsland.cpp` owns the negation and taper mechanics;
-`RenderTargetTextures::CreateTerrainTextures` owns the clear). Samples at or
-below 0 stay, so the sea floor, the underwater threshold, the masks, and the
-tracked BC textures do not change with the scale.
+Export multiplies the footprint, mesh XY, and elevation samples above 0 by the
+project's `kfIslandScale` (`../../AGENTS.md` `## Output Structure`), so the
+runtime and shaders only ever see scaled values. The shore distance, hull, and
+peak are derived after that and carry the scale with no other step;
+`fWorldElevationMeters` stays baked because only a debug range reads it. Export
+must match offshore crop borders on the negated shore-distance (G) channel to
+its `-common::kfShoreSdfMaxMeters` elevation render-target clear
+(`NegateAndTaperShoreDistanceEdges` in `ExportIsland.cpp` owns the negation and
+taper mechanics; `RenderTargetTextures::CreateTerrainTextures` owns the clear).
+Samples at or below 0 stay, so the sea floor, the underwater threshold, the
+masks, and the tracked BC textures do not change with the scale.
 
 JPEG diagnostics belong only in the parallel
 `%LOCALAPPDATA%/BrokenEngine/DataPackerCache/.../Gaea/Diagnostics/` tree, never
@@ -194,7 +193,7 @@ dirty checks mark them dirty (reusing clean chunks when republished inputs are
 unchanged). Landing a `BeachPass` geometry edit still bumps `Frame::kiVersion`
 (`../../../../Projects/BrokenEngineSandbox/Source/Frame/AGENTS.md`
 `## Invariants`), while a local try does not. The project's
-`kiIslandScalePermille` joins the Island job and Islands manifest versions
+`kfIslandScale` joins the Island job and Islands manifest versions
 through `common::IslandBakeContractHash`, so changing it takes no manual bump
 here. `../../../../Engine/Source/Frame/AGENTS.md` `## Terrain and Navigation`
 owns the frame-version rules for the scale and for a change to the island set

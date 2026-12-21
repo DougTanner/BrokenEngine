@@ -18,14 +18,6 @@ inline constexpr int64_t kiAnimationSectionAlignment = 4;
 // matches so divergence is caught at bake time.
 inline constexpr float kfSeaBottomMeters = -10.0f;
 
-// Island scale DataPacker applies at export to the footprint, mesh XY, and heightmap samples above sea level,
-// so island geometry reaches the runtime and shaders already scaled. The project's TuningConstants.json holds it
-// as the integer kiIslandScalePermille so it can join IslandBakeContractHash.
-constexpr float IslandScale(int64_t iIslandScalePermille)
-{
-	return static_cast<float>(iIslandScalePermille) / 1'000.0f;
-}
-
 // Heightmap depth (engine-meters) below which island textures are zeroed out at bake time and
 // above which a pixel counts toward the island's valid-area convex polygon. Beach = 0, deeper =
 // negative. Shared by DataPacker (texture masking + valid-area hull + map thumbnail alpha) and the engine debug render.
@@ -615,11 +607,11 @@ constexpr crc_t FoldLittleEndianBytes(crc_t uiCrc, uint64_t uiValue, int64_t iBy
 	return uiCrc;
 }
 
-constexpr crc_t IslandBakeContractHash(int64_t iIslandScalePermille)
+constexpr crc_t IslandBakeContractHash(float fIslandScale)
 {
 	crc_t uiCrc = kCrcSeed;
 	uiCrc = FoldLittleEndianBytes(uiCrc, std::bit_cast<uint32_t>(kfSeaBottomMeters), sizeof(uint32_t));
-	uiCrc = FoldLittleEndianBytes(uiCrc, static_cast<uint64_t>(iIslandScalePermille), sizeof(iIslandScalePermille));
+	uiCrc = FoldLittleEndianBytes(uiCrc, std::bit_cast<uint32_t>(fIslandScale), sizeof(uint32_t));
 	uiCrc = FoldLittleEndianBytes(uiCrc, std::bit_cast<uint32_t>(kfUnderwaterMaskThresholdMeters), sizeof(uint32_t));
 	uiCrc = FoldLittleEndianBytes(uiCrc, std::bit_cast<uint32_t>(kfShoreSdfMaxMeters), sizeof(uint32_t));
 	uiCrc = FoldLittleEndianBytes(uiCrc, std::bit_cast<uint32_t>(kfShoreSdfMinInlandMeters), sizeof(uint32_t));
@@ -635,9 +627,9 @@ constexpr int64_t FoldContractVersion(int64_t iBaseVersion, crc_t uiContractHash
 	return static_cast<int64_t>(uiVersion & 0x7fff'ffff'ffff'ffffui64);
 }
 
-constexpr int64_t ExpectedIslandManifestVersion(int64_t iIslandScalePermille)
+constexpr int64_t ExpectedIslandManifestVersion(float fIslandScale)
 {
-	return FoldContractVersion(DataHeader::kiVersion, IslandBakeContractHash(iIslandScalePermille));
+	return FoldContractVersion(DataHeader::kiVersion, IslandBakeContractHash(fIslandScale));
 }
 
 constexpr int64_t ExpectedShaderManifestVersion(crc_t uiShaderGlobalLayoutHash)

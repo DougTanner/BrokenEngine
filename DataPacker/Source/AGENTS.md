@@ -231,7 +231,7 @@ reads it). The file holds exactly two objects, `simulation` and `client`, of
 `"<name>": <number>` members named by their C++ constant, which `IsTuningName`
 checks: `kf` (a number that fits a finite `float`) or `ki` (a JSON integer
 within `int64_t`), then an uppercase letter, then only letters and digits.
-`simulation` must hold `kiIslandScalePermille`, and the tuning rule table
+`simulation` must hold `kfIslandScale`, and the tuning rule table
 `kpTuningRules` in `Main.cpp` bounds keys whose consumer fails outside a range;
 a bound a consumer checks at compile time stays a `static_assert` there, such
 as `kfBaseHeightMeters` in `Engine/Source/Engine.h`. A missing, unreadable, or
@@ -241,7 +241,7 @@ bound; every such failure fails the run. `BuildTuningConstantsHeader` emits
 each value as a `game::` `inline constexpr`, plus
 `kiSimulationTuningFingerprint`, which covers only the `simulation` section and
 which `engine::kiFrameBaseVersion` folds; the `client` values compile only
-under `BT_CLIENT`. `kiIslandScalePermille` also reaches the Islands export
+under `BT_CLIENT`. `kfIslandScale` also reaches the Islands export
 (`ExportJobs/Island/AGENTS.md` `## Versioning`), so `MainThread` writes the
 header only after any required Islands export and publication succeed; the
 comment on that guard owns the reason.

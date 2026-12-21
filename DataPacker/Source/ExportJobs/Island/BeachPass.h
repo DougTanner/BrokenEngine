@@ -2,7 +2,7 @@
 
 struct BeachTuning
 {
-	// Morphological closing radius that bridges coves and lagoons without eroding islets or headlands, in raw meters before common::IslandScale.
+	// Morphological closing radius that bridges coves and lagoons without eroding islets or headlands, in raw meters before the island scale.
 	float fBeachCloseRadiusMeters = 6.0f;
 
 	// Separable smoothing radius applied to the closed land mask to round shoreline corners, in raw meters.
@@ -137,7 +137,7 @@ float WarpedNoise(float fXMeters, float fYMeters, float fWarpWavelengthMeters, f
 // Bilinear sample of a row-major field at texel coordinates, clamped to the field's edges.
 float SampleFieldBilinear(std::span<const float> field, int64_t iWidth, int64_t iHeight, float fSampleX, float fSampleY);
 
-// Reshapes one leaf's heights, before common::IslandScale, using a morphological-closing beach envelope,
+// Reshapes one leaf's heights, before the island scale, using a morphological-closing beach envelope,
 // seaward advance, foreshore and tangent Dean shoreface profile, and subtle submerged sandbars. Texels at or above
 // kBeachTuning.fBeachMaxHeightMeters are untouched, raw land is never lowered, and raised seabed stays at or above
 // common::kfSeaBottomMeters. The pass is single-threaded with fixed iteration counts so output bytes are reproducible.

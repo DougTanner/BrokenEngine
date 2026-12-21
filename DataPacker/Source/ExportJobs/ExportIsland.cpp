@@ -77,7 +77,7 @@ static void ReadProcessedMesh(const std::filesystem::path& rIntermediatesDir, st
 	rOut.iMeshIndexCount = iIndexCount;
 	rOut.cpuMeshPositions = std::move(meshPositions);
 	rOut.cpuMeshIndices = std::move(mesh.indices);
-	float fIslandScale = common::IslandScale(ExportIsland::siIslandScalePermille);
+	float fIslandScale = ExportIsland::sfIslandScale;
 	for (int64_t i = 0; i < iVertexCount; ++i)
 	{
 		rOut.cpuMeshPositions.at(static_cast<size_t>(i * 2))     = mesh.positionsXYZ.at(static_cast<size_t>(i * 3)) * fIslandScale;
@@ -166,7 +166,7 @@ static void BuildIslandThumbnail(const std::filesystem::path& rInputPath, Export
 static void ExportIslandData(const std::filesystem::path& rInputPath, ExportedIsland& rOut)
 {
 	UnscaledIslandLeaf leaf = LoadUnscaledIslandLeaf(rInputPath);
-	float fIslandScale = common::IslandScale(ExportIsland::siIslandScalePermille);
+	float fIslandScale = ExportIsland::sfIslandScale;
 	rOut.fWorldFootprintXMeters = leaf.baked.fWidthMeters * fIslandScale;
 	rOut.fWorldFootprintYMeters = leaf.baked.fHeightMeters * fIslandScale;
 	rOut.fWorldElevationMeters = leaf.baked.fElevationMeters;

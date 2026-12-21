@@ -42,9 +42,9 @@ constexpr int64_t kiCurveSamplesPerSpan = 24;
 constexpr float kfRouteStepMeters = 10.0f;
 constexpr float kfTangentReachMeters = 15.0f;
 
-// The anchor jitter and surround spacing scale with the footprints and hulls, which carry kfIslandScale.
-constexpr float kfAnchorJitterMeters = 25.0f * kfIslandScale;
-constexpr float kfSurroundSpacingMeters = 110.0f * kfIslandScale;
+// The anchor jitter and surround spacing scale with the footprints and hulls, which carry game::kfIslandScale.
+constexpr float kfAnchorJitterMeters = 25.0f * game::kfIslandScale;
+constexpr float kfSurroundSpacingMeters = 110.0f * game::kfIslandScale;
 
 constexpr float kfTouchGapMeters = 5.0f;
 constexpr float kfGroupGapMeters = 60.0f;

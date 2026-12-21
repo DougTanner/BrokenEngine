@@ -27,9 +27,9 @@ their cross-codebase usage rules.
   texture-size metadata, and shared elevation thresholds.
   `DataHeader::kiVersion` incorporates `sizeof(ChunkHeader)` as the base
   manifest version; Islands manifests fold `IslandBakeContractHash` (taking the
-  game's island scale permille as a parameter because Common cannot read it)
-  into it, Shader manifests fold a shared shader-layout header hash that must
-  stay identical between `ExpectedManifestVersion<ExportShader>` in
+  game's island scale as a parameter because Common cannot read it) into it,
+  Shader manifests fold a shared shader-layout header hash that must stay
+  identical between `ExpectedManifestVersion<ExportShader>` in
   `DataPacker/Source/Main.cpp` and `GenerateShaderGlobalLayoutHash` in
   `Engine/Platforms/VisualStudio2026/Engine.props` (`HashLfNormalizedText`,
   using `Crc.h`'s constants), and payload sizes fold into owning export-job

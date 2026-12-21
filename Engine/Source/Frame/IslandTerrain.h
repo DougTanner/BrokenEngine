@@ -13,9 +13,6 @@ namespace engine
 
 struct CellStaticData;
 
-// The island scale DataPacker multiplied into every footprint, hull, and above-sea-level heightmap sample.
-inline constexpr float kfIslandScale = common::IslandScale(game::kiIslandScalePermille);
-
 #if defined(BT_CLIENT)
 enum class IslandMeshResidency : uint8_t
 {

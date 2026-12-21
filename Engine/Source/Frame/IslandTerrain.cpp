@@ -7,14 +7,14 @@
 namespace engine
 {
 
-// Footprint-AREA thresholds (engine m^2) for the IslandChainPlacement size buckets. The multi-island
-// export tiles a ~400 m master into 1x1 (400x400 Huge), 2x1/3x1 strips (Large), mid tiles (Medium), and
+// Footprint-AREA thresholds (engine m^2) for the IslandChainPlacement size buckets. The island
+// export tiles a ~400 m island into 1x1 (400x400 Huge), 2x1/3x1 strips (Large), mid tiles (Medium), and
 // 4x4 (100x100 Small). Area separates them where the larger dimension cannot — a 2x1 strip (200x400) and
-// the 1x1 master (400x400) share the same long edge. Those sizes are baked meters; the footprints these
-// thresholds read carry kfIslandScale on both axes, so each threshold carries it squared.
-constexpr float kfHugeIslandAreaMeters = 100'000.0f * kfIslandScale * kfIslandScale;   // 1x1 full tiles    = 115k-160k
-constexpr float kfLargeIslandAreaMeters = 48'000.0f * kfIslandScale * kfIslandScale;   // 2x1/3x1 strips    = 53k-80k
-constexpr float kfMediumIslandAreaMeters = 16'000.0f * kfIslandScale * kfIslandScale;  // mid tiles; 4x4 (10k) falls below -> Small
+// the 1x1 full tile (400x400) share the same long edge. Those sizes are baked meters; the footprints these
+// thresholds read carry game::kfIslandScale on both axes, so each threshold carries it squared.
+constexpr float kfHugeIslandAreaMeters = 100'000.0f * game::kfIslandScale * game::kfIslandScale;   // 1x1 full tiles    = 115k-160k
+constexpr float kfLargeIslandAreaMeters = 48'000.0f * game::kfIslandScale * game::kfIslandScale;   // 2x1/3x1 strips    = 53k-80k
+constexpr float kfMediumIslandAreaMeters = 16'000.0f * game::kfIslandScale * game::kfIslandScale;  // mid tiles; 4x4 (10k) falls below -> Small
 
 IslandTerrain::IslandTerrain()
 : common::Singleton<IslandTerrain>(gpIslandTerrain, this)
