@@ -19,6 +19,11 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-21 claude/ea1d0af6-49a7-4a47-b58b-b9d6732e1332 —
+  `DataPacker/Source/ExportJobs/ExportHitShape.cpp:131` — `if (!strips.empty())`
+  guards the covered/uncovered block, but every triangle now pushes a strip, so
+  `strips` is empty only when there is no triangle and the block then does
+  nothing — drop the guard and run the block unconditionally
 - 2026-12-19 claude/5d761472-733c-4631-9578-2b480d308329 —
   `DataPacker/Source/ExportJobs/Scene/GltfSceneDecoder.cpp:219` — have
   `InsertNormalizationRootNode` reject an animation channel with no target node

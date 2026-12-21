@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/update-affected-code",
+  "symptom": "handoff restates the approved plan mechanism and already-supplied changes instead of citing the snapshot sections",
+  "date": "2026-12-21",
+  "sessionBranch": "claude/ea1d0af6-49a7-4a47-b58b-b9d6732e1332",
+  "evidence": "selector: /update-affected-code handoffs (initial pass and post-rebase rerun); result: Decisive checks and Reviewer focus rows restated the strip, rebuild and kiVersion changes the brief already cited from the Plan snapshot ## Design and ## Corrections; cost: extra main-context characters on two handoffs; bounding: cite the snapshot ## Design / ## Corrections selectors and keep only newly verified consumer, cache and overlap results inline"
+}

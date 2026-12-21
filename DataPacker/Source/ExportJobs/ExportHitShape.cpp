@@ -68,8 +68,11 @@ static std::optional<Clipper2Lib::PathD> BuildSilhouette(std::span<const XMFLOAT
 {
 	// One step at kiClipperPrecision.
 	static constexpr double kfJoinStepMeters = 0.0001;
-	// Every triangle kiClipperPrecision's rounding can flatten, or Clipper2's small-triangle filter can drop, lies within
-	// three steps of its longest edge, so a strip this far around that edge covers it and survives the rounding.
+	// A whole thin triangle kiClipperPrecision's rounding can flatten or Clipper2's small-triangle filter can drop, and a
+	// narrow tip the rounding cuts off that reaches beyond covered, each lie within three steps of their triangle's
+	// longest edge, so a strip this far around that edge covers them and survives the rounding. Such a tip is under one
+	// step wide where it leaves the union, so its vertex angle is a few degrees; the vertex opposite the longest edge has
+	// the largest angle, at least 60 degrees, so the tip's vertex ends the longest edge and the tip hugs that edge.
 	static constexpr double kfStripHalfWidthMeters = 0.0003;
 
 	auto IndexedPoint = [&](int64_t i) -> XMFLOAT2
@@ -80,8 +83,9 @@ static std::optional<Clipper2Lib::PathD> BuildSilhouette(std::span<const XMFLOAT
 	int64_t iIndexCount = std::ssize(indices16) + std::ssize(indices32);
 	Clipper2Lib::PathsD triangles;
 	triangles.reserve(static_cast<size_t>(iIndexCount / 3));
-	// A strip around each triangle too thin for the union to keep, such as an edge-on fin.
+	// A strip around every triangle's longest edge.
 	Clipper2Lib::PathsD strips;
+	strips.reserve(static_cast<size_t>(iIndexCount / 3));
 	for (int64_t i = 0; i + 2 < iIndexCount; i += 3)
 	{
 		XMFLOAT2 f2A = IndexedPoint(i);
@@ -103,18 +107,14 @@ static std::optional<Clipper2Lib::PathD> BuildSilhouette(std::span<const XMFLOAT
 				fLongest = fLength;
 			}
 		}
-		// The triangle's height over its longest edge is |fCross| / fLongest.
-		if (std::abs(fCross) <= kfStripHalfWidthMeters * fLongest)
-		{
-			const Clipper2Lib::PointD& rStart = triangle.at(static_cast<size_t>(iLongest));
-			const Clipper2Lib::PointD& rEnd = triangle.at(static_cast<size_t>((iLongest + 1) % 3));
-			// Along the edge and to its left, each kfStripHalfWidthMeters long; a point's strip is a square.
-			double fAlongX = fLongest == 0.0 ? kfStripHalfWidthMeters : kfStripHalfWidthMeters * (rEnd.x - rStart.x) / fLongest;
-			double fAlongY = fLongest == 0.0 ? 0.0 : kfStripHalfWidthMeters * (rEnd.y - rStart.y) / fLongest;
-			double fLeftX = -fAlongY;
-			double fLeftY = fAlongX;
-			strips.push_back({Clipper2Lib::PointD(rStart.x - fAlongX - fLeftX, rStart.y - fAlongY - fLeftY), Clipper2Lib::PointD(rEnd.x + fAlongX - fLeftX, rEnd.y + fAlongY - fLeftY), Clipper2Lib::PointD(rEnd.x + fAlongX + fLeftX, rEnd.y + fAlongY + fLeftY), Clipper2Lib::PointD(rStart.x - fAlongX + fLeftX, rStart.y - fAlongY + fLeftY)});
-		}
+		const Clipper2Lib::PointD& rStart = triangle.at(static_cast<size_t>(iLongest));
+		const Clipper2Lib::PointD& rEnd = triangle.at(static_cast<size_t>((iLongest + 1) % 3));
+		// Along the edge and to its left, each kfStripHalfWidthMeters long; a point's strip is a square.
+		double fAlongX = fLongest == 0.0 ? kfStripHalfWidthMeters : kfStripHalfWidthMeters * (rEnd.x - rStart.x) / fLongest;
+		double fAlongY = fLongest == 0.0 ? 0.0 : kfStripHalfWidthMeters * (rEnd.y - rStart.y) / fLongest;
+		double fLeftX = -fAlongY;
+		double fLeftY = fAlongX;
+		strips.push_back({Clipper2Lib::PointD(rStart.x - fAlongX - fLeftX, rStart.y - fAlongY - fLeftY), Clipper2Lib::PointD(rEnd.x + fAlongX - fLeftX, rEnd.y + fAlongY - fLeftY), Clipper2Lib::PointD(rEnd.x + fAlongX + fLeftX, rEnd.y + fAlongY + fLeftY), Clipper2Lib::PointD(rStart.x - fAlongX + fLeftX, rStart.y - fAlongY + fLeftY)});
 		if (fCross == 0.0)
 		{
 			continue;
@@ -130,12 +130,16 @@ static std::optional<Clipper2Lib::PathD> BuildSilhouette(std::span<const XMFLOAT
 	Clipper2Lib::PathsD unioned = Clipper2Lib::Union(triangles, Clipper2Lib::FillRule::NonZero, static_cast<int>(kiClipperPrecision));
 	if (!strips.empty())
 	{
-		// Only strip parts more than twice the half width outside the union join it, so a thin triangle along the
-		// union's edge leaves the union unchanged and one outside it may sit up to that far outside the silhouette.
+		// Only strip parts more than twice the half width outside the union join it, so the strip of a triangle the union
+		// kept adds nothing, and a part the union lost within twice the half width of it may sit up to that far outside
+		// the silhouette.
 		Clipper2Lib::PathsD covered = Clipper2Lib::InflatePaths(unioned, 2.0 * kfStripHalfWidthMeters, Clipper2Lib::JoinType::Round, Clipper2Lib::EndType::Polygon, 2.0, static_cast<int>(kiClipperPrecision));
 		Clipper2Lib::PathsD uncovered = Clipper2Lib::Difference(strips, covered, Clipper2Lib::FillRule::NonZero, static_cast<int>(kiClipperPrecision));
 		if (!uncovered.empty())
 		{
+			// The join starts from the union, so a narrow tip the union cut off cannot reconnect to the rest of the union
+			// through a crossing rounded to zero width and leave a contour with a doubled zero-width edge.
+			triangles = unioned;
 			triangles.append_range(uncovered);
 			unioned = Clipper2Lib::Union(triangles, Clipper2Lib::FillRule::NonZero, static_cast<int>(kiClipperPrecision));
 		}
