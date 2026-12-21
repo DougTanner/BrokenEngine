@@ -145,10 +145,10 @@ Every Local game build sets `RunDataPacker=true`; every other build is `false`.
 ## Generated Data directory inventory
 
 The Data directory holds `Data.h`, `DataTypes.h`, `TuningConstants.h`, and one
-nonempty header, manifest, and pack for each of `Audio`, `Scene`, `Islands`,
-`Model`, `Shader`, `Texture`, `Raw`, and `HitShape`. The build does not validate
-a game Data directory's inventory or contents (malformed, partial, or unguarded
-stale materialized directories may fail at compile time or runtime, or pass if
+nonempty header, manifest, and pack for each data type in `kpDataTypes`
+(`DataPacker/Source/Main.cpp`). The build does not validate a game Data
+directory's inventory or contents (malformed, partial, or unguarded stale
+materialized directories may fail at compile time or runtime, or pass if
 consistent). Two guards cover Shared data provenance:
 
 - Harness records: successful `/compile` Client/Server builds (selective

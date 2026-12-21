@@ -651,9 +651,9 @@ static void TestAndCollectPair(const CollisionPairContext& rPairContext, int64_t
 
 	}
 
-	// An outline row narrows the sphere hit to its box prism, then moves the contact to where the path is first inside
-	// the outline. The box clip supplies the Z range. The hitbox holds the ship's end pose, so the
-	// projectile point's path is taken relative to the ship's motion.
+	// An outline row narrows the row radius hit to its box prism, then moves the contact to where the path is first
+	// inside the outline. The box prism supplies the Z range. The hitbox holds the ship's end pose, so the other row's
+	// path, as a point, is taken relative to the ship's motion.
 	const CollisionHitbox* pHitbox = rLayerA.pHitboxes != nullptr ? &rLayerA.pHitboxes[i] : (rLayerB.pHitboxes != nullptr ? &rLayerB.pHitboxes[j] : nullptr);
 	bool bHitboxContact = pHitbox != nullptr && pHitbox->eHitboxLevel != common::ModelHitboxLevel::kSphere;
 	XMVECTOR vecContactPoint = vecImpactA;

@@ -397,15 +397,12 @@ per sidecar, after the Model type, so a bad `hitbox` value fails only the
 HitShape type. Its fingerprint is the model job's; it throws when this run's
 Model discovery (`ExportModel::CheckDirty`) recorded no content key for that
 `.MODEL` or a different one, so a hit shape never pairs with a hull from other
-input bytes, cache hits included. `"sphere"` bakes no vertices and reads no
-`.MODEL`; a count N re-reads and aligns the sibling `.MODEL` through the same
-static `ExportModel` helpers and bakes the model's top-down silhouette, the
-outer contour of the union of its aligned top-down triangles with separate
-pieces first joined into one, when it has at most N corners, and otherwise the
-N corners the outward reduction in `ExportHitShape.cpp` leaves. No reduction
-step removes area from the shape and none lets it cross itself, so the result
-contains the silhouette, and so every top-down triangle, and may extend past
-the hull; a count the reduction cannot reach, or pieces the bake cannot join,
+input bytes, cache hits included. `"sphere"` bakes no vertices, so
+`ExportHitShape::Export` never reads its `.MODEL`; a count N re-reads and
+aligns the sibling `.MODEL` through the same static `ExportModel` helpers and
+bakes a hit shape of at most N corners that contains every aligned top-down
+triangle and may extend past the hull; `ExportHitShape.cpp` owns how. A count
+the outward reduction cannot reach, or top-down pieces the bake cannot join,
 fails the HitShape type, as does a hit shape that crosses or touches itself or
 is not counter-clockwise. The game and ModelViewer find a model's hit shape
 through `common::HitShapeCrc` and derive its runtime level from the count. The

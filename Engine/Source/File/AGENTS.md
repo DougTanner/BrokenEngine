@@ -75,9 +75,10 @@ types it consumes.
   accepted whole-chunk and streaming-audio range work before resetting texture
   state; island eviction drains the renderer's Vulkan descriptor window. Keep
   the two in step, and settle exclusion before adding a third.
-- Sorting, filtering, or re-emitting the ordered Islands, Model, or HitShape
-  chunk table changes the client's handshake pack integrity token
-  ([Network](../../../Documents/Architecture/Network.md)): every client fails to
+- Sorting, filtering, or re-emitting the chunk table of any manifest the
+  `kClientHello` row of the
+  [Network](../../../Documents/Architecture/Network.md) contract table lists
+  changes the client's handshake pack integrity token: every client fails to
   connect, with an error misleadingly blaming the data build.
 - `EagerChunk.iDataSize` is the chunk table's raw on-disk extent, not the chunk
   header size, which excludes a scene chunk's appended animation section and a

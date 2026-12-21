@@ -48,7 +48,7 @@ static void UnionTree(const Clipper2Lib::PathsD& rSubjects, const Clipper2Lib::P
 }
 
 // Grows the union outward by fAmount and shrinks the result back by the same amount, which fills gaps narrower than
-// twice the amount, then unites it with the union so no triangle the shrink-back trimmed falls outside. Returns the
+// twice the amount, then unites it with the union so no triangle trimmed by the shrinking falls outside. Returns the
 // result's outer contour when it is one piece.
 static std::optional<Clipper2Lib::PathD> JoinTrial(const Clipper2Lib::PathsD& rUnion, double fAmount)
 {
@@ -429,7 +429,7 @@ void ExportHitShape::Export()
 	common::ModelMetadata metadata = common::ReadModelMetadata(metadataJson, mInputPath);
 	int64_t iCornerCount = common::ReadModelHitboxCornerCount(metadataJson, mInputPath);
 
-	// A sphere bakes no vertices, so its .MODEL is never read.
+	// A sphere bakes no vertices, so Export never reads its .MODEL.
 	common::ModelHitShape hitShape {};
 	if (iCornerCount != 0)
 	{
