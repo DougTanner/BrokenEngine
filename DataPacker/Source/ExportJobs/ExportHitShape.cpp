@@ -59,11 +59,11 @@ static std::optional<Clipper2Lib::PathD> JoinTrial(const Clipper2Lib::PathsD& rU
 	return tree.Count() == 1 ? std::optional<Clipper2Lib::PathD>(tree.Child(0)->Polygon()) : std::nullopt;
 }
 
-// The outer contour of the model's top-down triangles: the largest path of their union when that union is one piece,
-// so holes drop out. Several pieces are first joined by the smallest JoinTrial amount found, within one precision step,
-// that leaves one piece, and the silhouette is that piece's outer contour. Reads whichever index vector ReadModelFile
-// filled; the other is empty. Empty when the model has no triangle; nullopt when no amount up to the union's
-// bounding-box diagonal joins the pieces.
+// The outer contour of the model's top-down triangles and the uncovered strip parts: the largest path of their union
+// when that union is one piece, so holes drop out. Several pieces are first joined by the smallest JoinTrial amount
+// found, within kfJoinStepMeters, that leaves one piece, and the silhouette is that piece's outer contour. Reads
+// whichever index vector ReadModelFile filled; the other is empty. Empty when the model has no triangle; nullopt when
+// no amount up to the union's bounding-box diagonal joins the pieces.
 static std::optional<Clipper2Lib::PathD> BuildSilhouette(std::span<const XMFLOAT2> points, std::span<const uint16_t> indices16, std::span<const uint32_t> indices32)
 {
 	// One step at kiClipperPrecision.

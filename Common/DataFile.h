@@ -386,7 +386,7 @@ static_assert(sizeof(ModelOutline) == 1'040, "ModelOutline layout changed — bu
 
 // A model's hit shape, the whole payload of its HitShape chunk, baked by DataPacker from the model's sidecar "hitbox"
 // value: no vertices for a sphere, otherwise a CCW polygon of iVertexCount (3 to kiModelOutlineVertexMaximum) corners
-// that does not cross itself and contains the model's top-down silhouette.
+// that does not cross itself, built from the model's top-down silhouette.
 struct ModelHitShape
 {
 	int32_t iVertexCount = 0;
