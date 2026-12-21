@@ -495,6 +495,9 @@
     <ClInclude Include="$(GameDataDirectory)\Model.h">
       <Filter>DataFiles</Filter>
     </ClInclude>
+    <ClInclude Include="$(GameDataDirectory)\HitShape.h">
+      <Filter>DataFiles</Filter>
+    </ClInclude>
     <ClInclude Include="$(GameDataDirectory)\Data.h">
       <Filter>DataFiles</Filter>
     </ClInclude>

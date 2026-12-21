@@ -283,40 +283,4 @@ inline bool ClipSegmentToPrism(const XMFLOAT3A& rf3Start, const XMFLOAT3A& rf3De
 	return true;
 }
 
-// Moves a polygon's edges outward by fOffsetMeters, inward when negative, then simplifies the result within
-// fSimplifyEpsilonMeters. Returns the largest resulting path, or nothing when none survives. For offline bakes and
-// explicit UI edits: it allocates.
-inline std::vector<XMFLOAT2> OffsetPolygon(std::span<const XMFLOAT2> vertices, float fOffsetMeters, float fSimplifyEpsilonMeters)
-{
-	static constexpr double kfMiterLimit = 2.0;
-	static constexpr int64_t kiClipperPrecision = 4;
-
-	Clipper2Lib::PathsD polygon(1);
-	polygon.at(0).reserve(vertices.size());
-	for (const XMFLOAT2& rVertex : vertices)
-	{
-		polygon.at(0).emplace_back(rVertex.x, rVertex.y);
-	}
-
-	Clipper2Lib::PathsD offset = Clipper2Lib::InflatePaths(polygon, static_cast<double>(fOffsetMeters), Clipper2Lib::JoinType::Miter, Clipper2Lib::EndType::Polygon, kfMiterLimit, static_cast<int>(kiClipperPrecision));
-	// The offset keeps the input's direction, so the largest path is the one of greatest absolute area.
-	auto it = std::ranges::max_element(offset, {}, [](const Clipper2Lib::PathD& rPath)
-	{
-		return std::abs(Clipper2Lib::Area(rPath));
-	});
-	if (it == offset.end())
-	{
-		return {};
-	}
-
-	Clipper2Lib::PathD simplified = Clipper2Lib::SimplifyPath(*it, static_cast<double>(fSimplifyEpsilonMeters));
-	std::vector<XMFLOAT2> result;
-	result.reserve(simplified.size());
-	for (const Clipper2Lib::PointD& rPoint : simplified)
-	{
-		result.emplace_back(static_cast<float>(rPoint.x), static_cast<float>(rPoint.y));
-	}
-	return result;
-}
-
 } // namespace common

@@ -189,14 +189,15 @@ stay maximized and foreground.
 ## Source metadata authoring
 
 The right window's Flight tab edits XYZ scale, rotation in degrees and offset,
-the Edit Hardpoints tab edits hardpoints, and the Collision tab edits the
-outline offset; each offers the same explicit Save to the selected source's
-adjacent `.model.json`, whose format and alignment matrix
+and the Edit Hardpoints tab edits hardpoints; each, and the Collision tab,
+offers the same explicit Save to the selected source's adjacent `.model.json`,
+whose format and alignment matrix
 [the exporter owns](../../DataPacker/Source/ExportJobs/AGENTS.md#model-alignment).
 No control edits the hitbox setting or the navigation obstacle tag, so Save
-writes back the loaded values. Geometry and animation come from packs;
-alignment, outline offset and hardpoints always come from this checkout's source
-metadata on startup and actual model selection, with no packed fallback.
+writes back the loaded values. Geometry, animation and hit shapes come from
+packs; alignment, the hitbox setting and hardpoints always come from this
+checkout's source metadata on startup and actual model selection, with no
+packed fallback.
 Selection discards unsaved edits; reselecting or restarting reloads saved values
 without packing. Mode changes, Reroll and Graphics recreation keep active edits.
 There is no source watcher.
@@ -213,18 +214,14 @@ checkbox disabled. The markers draw both kinds as dots at their positions with
 short lines along their directions, through one shared projection applying the
 accepted alignment, over the scene and under the panels with no depth test.
 
-The Collision tab, present in both modes, previews the outline offset on a model
-whose pack holds the `outline` hitbox setting; on any other model it says a data
-build applies a hitbox change, its Offset (m) slider stays disabled and nothing
-draws. The slider and overlay are active only while Collision is selected in the
-shown right window, in orbit with Rest pose. Two closed lines draw at the
-outline's mid height, over the scene and under the panels with no depth test:
-magenta, the packed outline the game holds, and on top green, that outline moved
-by the difference between the slider and its baked offset. The viewer reads no
-mesh and builds no silhouette, so green only approximates the next bake, and
-magenta changes only after a data build and the next load of that pack set, at
-launch or by a switch to it. An edit failing the bake's vertex-count or origin
-check keeps the last valid green line, shows the reason and disables Save.
+The Collision tab, present in both modes, states the selected model's packed
+hit shape, found through `common::HitShapeCrc`: a sphere, its corner count, or
+none when the HitShape pack holds no chunk for the model; a data build applies
+a hitbox change. Only for a hit shape with corners, while Collision is selected
+in the shown right window, in orbit with Rest pose, one magenta closed line
+draws that polygon at the hull's mid height, over the scene and under the
+panels with no depth test. It changes only after a data build and the next load
+of that pack set, at launch or by a switch to it.
 
 The executable's containing checkout owns source reads and Save, in main
 checkouts and linked worktrees alike, independently of working directory and

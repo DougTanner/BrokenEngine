@@ -296,6 +296,7 @@
     <ClInclude Include="$(GameDataDirectory)\Scene.h" />
     <ClInclude Include="$(GameDataDirectory)\Islands.h" />
     <ClInclude Include="$(GameDataDirectory)\Model.h" />
+    <ClInclude Include="$(GameDataDirectory)\HitShape.h" />
     <ClInclude Include="$(GameDataDirectory)\Shader.h" />
     <ClInclude Include="$(GameDataDirectory)\Texture.h" />
     <ClInclude Include="$(GameDataDirectory)\TuningConstants.h" />

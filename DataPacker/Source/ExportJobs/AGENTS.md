@@ -361,45 +361,56 @@ remove only the generated final `.MODEL` extension before appending
 `.model.json`, so `scene.gltf.MODEL` uses `scene.gltf.model.json`.
 Present metadata requires the integer `version` `common::ReadModelMetadata`
 accepts, complete `rotationDegrees`, `scale`, and `offset` arrays, each with
-exactly three numeric components that fit finite floats, a `hitbox` string of
-`sphere`, `box`, or `outline`, a numeric `outlineOffset` that fits a finite
-float, a boolean `navigationObstacle`, and a `hardpoints` array, possibly empty,
-of objects; every scale component must remain strictly positive after
-conversion. Each hardpoint requires a string `kind`, exactly `missileTube` or
+exactly three numeric components that fit finite floats, a boolean
+`navigationObstacle`, and a `hardpoints` array, possibly empty, of objects;
+every scale component must remain strictly positive after conversion. Each
+hardpoint requires a string `kind`, exactly `missileTube` or
 `fighterLaunchBay`, and `position` and `direction` arrays under the same
 three-component rule, both in pre-alignment rest model coordinates (the space of
 `offset`). Other keys are ignored; `direction` must have nonzero length, which
 is its whole contract: ModelViewer writes unit vectors and the reader stores the
 value without normalizing it. Invalid present metadata fails through the export
-aggregate; absence alone supplies zero rotation and offset with unit scale, the
-`sphere` hitbox setting, a false navigation obstacle tag and no hardpoints.
+aggregate; absence alone supplies zero rotation and offset with unit scale, a
+false navigation obstacle tag and no hardpoints.
 `common::ReadModelMetadata` (`Common/ModelMetadata.h`) is the one reader and
-validator, shared with ModelViewer authoring.
+validator, shared with ModelViewer authoring. The sidecar's `hitbox` key, which
+`ReadModelMetadata` and model export never read, has its own reader,
+`common::ReadModelHitboxCornerCount`, which owns its accepted values and is
+called only by the hit-shape job and ModelViewer.
 
 Export converts degrees to radians once and stores rotation, scale, and offset
 separately in `ModelHeader`, leaving geometry and animation unchanged.
 `common::GetModelAlignment` owns the complete matrix
 `(offset translation * authored XYZ scale) * XYZ pre-rotation` in exported model
 coordinates, with rotation ordered X, then Y, then Z. Apply it once in the
-outline and hardpoint bakes, ModelViewer and game rendering; metadata alone sets
+hull and hardpoint bakes, ModelViewer and game rendering; metadata alone sets
 static model scale after source normalization. Dynamic render transforms and
 independent gameplay dimensions remain consumer-owned.
 
-Every model chunk, whatever its hitbox setting, appends a `common::ModelOutline`
-section: the top-down convex hull and z range of the vertices after alignment,
-the setting, the navigation obstacle tag, the outline weapons test, and the
-offset it was baked with. An `outline` model's outline is the outer contour of
-its top-down triangles offset by `outlineOffset` (positive outward, negative
-inward) and simplified; every other model's outline is its hull. The outline is
-a simple polygon of either winding and may extend outside the hull when
-`outlineOffset` is positive; the game's `ShipHitboxes.cpp` builds a ship's row
-radius and box to enclose both
-(`../../../Engine/Source/Frame/AGENTS.md` `## Architecture`). The outline holds
-the model origin because the Fighter beam contact's center-directed ray relies
-on that. The bake owns the outline's value checks — a hull or outline outside 3
-to `kiModelOutlineVertexMaximum` vertices, a non-finite value, a failed hull
-convexity check, or an outline without the origin fails the export — so runtime
-readers check only memory safety.
+Every model chunk appends a `common::ModelOutline` section: the top-down convex
+hull and z range of the vertices after alignment, and the navigation obstacle
+tag. A hull vertex count, non-finite aligned vertex, or failed convexity check
+that `ExportModel::BuildHull` rejects fails the export.
+
+The `HitShape` type (`ExportHitShape`) bakes one `common::ModelHitShape` chunk
+per sidecar, after the Model type, so a bad `hitbox` value fails only the
+HitShape type. Its fingerprint is the model job's; it throws when this run's
+Model discovery (`ExportModel::CheckDirty`) recorded no content key for that
+`.MODEL` or a different one, so a hit shape never pairs with a hull from other
+input bytes, cache hits included. `"sphere"` bakes no vertices and reads no
+`.MODEL`; a count N re-reads and aligns the sibling `.MODEL` through the same
+static `ExportModel` helpers and bakes the model's top-down silhouette, the
+outer contour of the union of its aligned top-down triangles with separate
+pieces first joined into one, when it has at most N corners, and otherwise the
+N corners the outward reduction in `ExportHitShape.cpp` leaves. No reduction
+step removes area from the shape and none lets it cross itself, so the result
+contains the silhouette, and so every top-down triangle, and may extend past
+the hull; a count the reduction cannot reach, or pieces the bake cannot join,
+fails the HitShape type, as does a hit shape that crosses or touches itself or
+is not counter-clockwise. The game and ModelViewer find a model's hit shape
+through `common::HitShapeCrc` and derive its runtime level from the count. The
+bakes own these value checks, so runtime readers check only memory safety and
+the count range.
 
 The generated model header writes each model's hull reach, the largest
 horizontal origin distance over its hull vertices, and hull bottom, its lowest
@@ -421,9 +432,9 @@ sections stay outside the GPU payload size; their shared offsets live in
 The model job fingerprints both `.MODEL` content and metadata content or
 explicit absence, so metadata addition, editing, or removal dirties model
 packing without forcing scene pre-export. When `.model.json` exists,
-`ExportModel::Export` calls `RequirePinned` before `common::ReadModelMetadata`.
-Runtime admission follows
-[Packed Assets](../../../Engine/Source/File/AGENTS.md#packed-assets).
+`ExportModel::Export` calls `RequirePinned` before `common::ReadModelMetadata`;
+`ExportHitShape::Export` pins each file before reading it. Runtime admission
+follows [Packed Assets](../../../Engine/Source/File/AGENTS.md#packed-assets).
 
 ## Cubemap Pre-pass
 

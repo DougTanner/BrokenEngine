@@ -5,7 +5,7 @@ of the eager packs becomes a measured problem.
 
 ## Context
 
-Scene, Model, Shader, and Raw are the eager types (`IsEagerChunk`,
+Scene, Model, Shader, Raw, and HitShape are the eager types (`IsEagerChunk`,
 `Engine/Source/File/FileManager.h`). `PackChunks::LoadPackFiles` loads each
 eager pack whole at startup on the eager-load task: it reads the file through
 `std::fstream`, so through the Windows file cache, validates every chunk, and
@@ -74,7 +74,8 @@ needs a cold-cache launch.
 
 - The chosen types export compressed and load through the eager decode path;
   the other eager types are unchanged.
-- The ship hitbox outlines the server reads from the Model pack at boot and
-  every scene animation section read the same values as before.
+- The ship hulls and hit shapes the server reads from the Model and HitShape
+  packs at boot and every scene animation section read the same values as
+  before.
 - The measurement, its method, and its cache caveat are reported, and the user
   decides whether to keep the change.

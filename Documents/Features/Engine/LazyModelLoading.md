@@ -40,7 +40,7 @@ stays resident for the process, and lands in a stable mesh arena whose
 residency is published through indirect records rather than a re-record.
 
 The server eager-loads the Model pack for ship hitboxes: its accepted set in
-`PackChunks::LoadPackFiles` holds Islands and Model. On both builds,
+`PackChunks::LoadPackFiles` holds Islands, Model, and HitShape. On both builds,
 `InitializeShipHitboxes`
 (`Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/ShipHitboxes.cpp`,
 called from the `Game` constructor) reads each ship model's outline from

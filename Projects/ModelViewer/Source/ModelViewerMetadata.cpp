@@ -177,11 +177,8 @@ void LoadModelMetadata(ModelViewerApplication& rApplication)
 	rApplication.mf3ModelScale = {1.0f, 1.0f, 1.0f};
 	rApplication.mf3ModelRotation = {};
 	rApplication.mf3ModelOffset = {};
-	rApplication.meModelHitboxLevel = common::ModelHitboxLevel::kSphere;
-	rApplication.mfOutlineOffset = common::ModelMetadata {}.fOutlineOffsetMeters;
+	rApplication.miModelHitboxCornerCount = 0;
 	rApplication.mFlags.Set(ModelViewerApplication::ViewerFlags::kNavigationObstacle, false);
-	rApplication.mOutlineVertices.clear();
-	rApplication.mModelOutlineError.clear();
 	rApplication.mHardpoints.clear();
 	rApplication.meSelectedHardpointKind = common::ModelHardpointKind::kMissileTube;
 	rApplication.mFlags.Set(ModelViewerApplication::ViewerFlags::kResetHardpointTab);
@@ -214,12 +211,12 @@ void LoadModelMetadata(ModelViewerApplication& rApplication)
 		rApplication.mModelMetadataPath += ".model.json";
 		if (std::filesystem::exists(rApplication.mModelMetadataPath))
 		{
-			common::ModelMetadata metadata = common::ReadModelMetadata(rApplication.mModelMetadataPath);
+			nlohmann::json metadataJson = common::ReadModelMetadataJson(rApplication.mModelMetadataPath);
+			common::ModelMetadata metadata = common::ReadModelMetadata(metadataJson, rApplication.mModelMetadataPath);
 			rApplication.mf3ModelScale = metadata.f3Scale;
 			rApplication.mf3ModelRotation = metadata.f3RotationDegrees;
 			rApplication.mf3ModelOffset = metadata.f3Offset;
-			rApplication.meModelHitboxLevel = metadata.eHitboxLevel;
-			rApplication.mfOutlineOffset = metadata.fOutlineOffsetMeters;
+			rApplication.miModelHitboxCornerCount = common::ReadModelHitboxCornerCount(metadataJson, rApplication.mModelMetadataPath);
 			rApplication.mFlags.Set(ModelViewerApplication::ViewerFlags::kNavigationObstacle, metadata.bNavigationObstacle);
 			rApplication.mHardpoints = std::move(metadata.hardpoints);
 			ValidateModelAlignment(rApplication);
@@ -240,14 +237,12 @@ void LoadModelMetadata(ModelViewerApplication& rApplication)
 		rApplication.mf3ModelScale = {1.0f, 1.0f, 1.0f};
 		rApplication.mf3ModelRotation = {};
 		rApplication.mf3ModelOffset = {};
-		rApplication.meModelHitboxLevel = common::ModelHitboxLevel::kSphere;
-		rApplication.mfOutlineOffset = common::ModelMetadata {}.fOutlineOffsetMeters;
+		rApplication.miModelHitboxCornerCount = 0;
 		rApplication.mFlags.Set(ModelViewerApplication::ViewerFlags::kNavigationObstacle, false);
 		rApplication.mHardpoints.clear();
 		ValidateModelAlignment(rApplication);
 		rApplication.mModelMetadataStatus = std::format("Load failed: {}", rException.what());
 	}
-	UpdateModelOutline(rApplication);
 }
 
 const common::ModelOutline& GetSelectedModelOutline(const ModelViewerApplication& rApplication)
@@ -258,28 +253,12 @@ const common::ModelOutline& GetSelectedModelOutline(const ModelViewerApplication
 	return *reinterpret_cast<const common::ModelOutline*>(rModelChunk.pData + common::ModelHeader::OutlineOffset(rModelChunk.pHeader->iSize));
 }
 
-void UpdateModelOutline(ModelViewerApplication& rApplication)
+const common::ModelHitShape* FindSelectedModelHitShape(const ModelViewerApplication& rApplication)
 {
-	const common::ModelOutline& rOutline = GetSelectedModelOutline(rApplication);
-	// A pack that is not kOutline holds the convex hull in its outline array, so a preview from it would look real.
-	if (rOutline.eHitboxLevel != common::ModelHitboxLevel::kOutline)
-	{
-		return;
-	}
-	ASSERT(rOutline.iOutlineVertexCount >= 3 && rOutline.iOutlineVertexCount <= common::kiModelOutlineVertexMaximum);
-	std::vector<XMFLOAT2> vertices = common::OffsetPolygon(std::span<const XMFLOAT2>(rOutline.pf2OutlineVertices, static_cast<size_t>(rOutline.iOutlineVertexCount)), rApplication.mfOutlineOffset - rOutline.fOutlineOffsetMeters, common::kfModelOutlineSimplifyEpsilonMeters);
-	if (std::ssize(vertices) < 3 || std::ssize(vertices) > common::kiModelOutlineVertexMaximum)
-	{
-		rApplication.mModelOutlineError = std::format("Outline has {} vertices; it needs 3 to {}", std::ssize(vertices), common::kiModelOutlineVertexMaximum);
-		return;
-	}
-	if (!common::PointInPolygon({0.0f, 0.0f}, vertices))
-	{
-		rApplication.mModelOutlineError = "Outline does not contain the model origin";
-		return;
-	}
-	rApplication.mOutlineVertices = std::move(vertices);
-	rApplication.mModelOutlineError.clear();
+	const std::unordered_map<common::crc_t, engine::EagerChunk>& rChunkMap = engine::gpFileManager->mpPackChunks->GetEagerChunkMap();
+	const common::SceneHeader& rSceneHeader = rChunkMap.at(rApplication.mPreviews.at(rApplication.miSelected).crc).pHeader->sceneHeader;
+	auto it = rChunkMap.find(common::HitShapeCrc(rChunkMap.at(rSceneHeader.modelCrc).pHeader->pcPath));
+	return it != rChunkMap.end() ? reinterpret_cast<const common::ModelHitShape*>(it->second.pData) : nullptr;
 }
 
 void SaveModelMetadata(ModelViewerApplication& rApplication)
@@ -287,7 +266,8 @@ void SaveModelMetadata(ModelViewerApplication& rApplication)
 	// Heap: explicit source Save formats and writes the sidecar.
 	ScopedSuppressAllocationTracking suppress;
 	// The tracked sidecars' layout: fixed key order, tab indentation and shortest round-trip floats.
-	std::string content = std::format("{{\n\t\"version\": 7,\n\t\"rotationDegrees\": [{}, {}, {}],\n\t\"scale\": [{}, {}, {}],\n\t\"offset\": [{}, {}, {}],\n\t\"hitbox\": \"{}\",\n\t\"outlineOffset\": {},\n\t\"navigationObstacle\": {},\n\t\"hardpoints\": [", rApplication.mf3ModelRotation.x, rApplication.mf3ModelRotation.y, rApplication.mf3ModelRotation.z, rApplication.mf3ModelScale.x, rApplication.mf3ModelScale.y, rApplication.mf3ModelScale.z, rApplication.mf3ModelOffset.x, rApplication.mf3ModelOffset.y, rApplication.mf3ModelOffset.z, common::kpcModelHitboxLevelNames[static_cast<size_t>(rApplication.meModelHitboxLevel)], rApplication.mfOutlineOffset, rApplication.mFlags & ModelViewerApplication::ViewerFlags::kNavigationObstacle);
+	std::string hitbox = rApplication.miModelHitboxCornerCount == 0 ? std::string("\"sphere\"") : std::format("{}", rApplication.miModelHitboxCornerCount);
+	std::string content = std::format("{{\n\t\"version\": 8,\n\t\"rotationDegrees\": [{}, {}, {}],\n\t\"scale\": [{}, {}, {}],\n\t\"offset\": [{}, {}, {}],\n\t\"hitbox\": {},\n\t\"navigationObstacle\": {},\n\t\"hardpoints\": [", rApplication.mf3ModelRotation.x, rApplication.mf3ModelRotation.y, rApplication.mf3ModelRotation.z, rApplication.mf3ModelScale.x, rApplication.mf3ModelScale.y, rApplication.mf3ModelScale.z, rApplication.mf3ModelOffset.x, rApplication.mf3ModelOffset.y, rApplication.mf3ModelOffset.z, hitbox, rApplication.mFlags & ModelViewerApplication::ViewerFlags::kNavigationObstacle);
 	for (const auto& [i, rHardpoint] : std::views::enumerate(std::as_const(rApplication.mHardpoints)))
 	{
 		std::format_to(std::back_inserter(content), "{}\n\t\t{{\"kind\": \"{}\", \"position\": [{}, {}, {}], \"direction\": [{}, {}, {}]}}", i == 0 ? "" : ",", common::kpcModelHardpointKindNames[static_cast<size_t>(rHardpoint.eKind)], rHardpoint.f3Position.x, rHardpoint.f3Position.y, rHardpoint.f3Position.z, rHardpoint.f3Direction.x, rHardpoint.f3Direction.y, rHardpoint.f3Direction.z);

@@ -2,6 +2,7 @@
 #include "ExportJobs/Texture/Texture.h"
 #include "ExportJobs/ExportAudio.h"
 #include "ExportJobs/ExportCubemapIbl.h"
+#include "ExportJobs/ExportHitShape.h"
 #include "ExportJobs/ExportIsland.h"
 #include "ExportJobs/ExportJob.h"
 #include "ExportJobs/ExportModel.h"
@@ -38,6 +39,7 @@ static constexpr DataTypeEntry kpDataTypes[] =
 	{.enumSuffix = "Shader",  .displayName = "Shader",  .headerFile = "Shader.h"},
 	{.enumSuffix = "Texture", .displayName = "Texture", .headerFile = "Texture.h"},
 	{.enumSuffix = "Raw",     .displayName = "Raw",     .headerFile = "Raw.h"},
+	{.enumSuffix = "HitShape", .displayName = "HitShape", .headerFile = "HitShape.h"},
 };
 static constexpr int64_t kiDataTypeCount = std::ssize(kpDataTypes);
 
@@ -1123,6 +1125,7 @@ bool MainThread(int64_t iArgumentCount, char* ppcArguments[], DataPackerRunSumma
 {
 	common::Multithreading multithreading(std::max<int64_t>(0, common::HardwareCoreCount() - 3));
 	sGeneratedCrcNames.clear();
+	ExportModel::sContentKeys.clear();
 	sPendingPublishes.clear();
 	sbPublishIdentityRecorded = false;
 
@@ -1177,7 +1180,9 @@ bool MainThread(int64_t iArgumentCount, char* ppcArguments[], DataPackerRunSumma
 	bSuccess &= GenerateIrradianceCubemaps();
 	bSuccess &= GeneratePreFilteredCubemaps();
 
-	exportResult = RunAllMainExports<ExportAudio, ExportModel, ExportShader, ExportTexture, ExportRaw>(rRunSummary);
+	// HitShape follows Model directly: its jobs check the content keys Model discovery records, after every model job
+	// has finished.
+	exportResult = RunAllMainExports<ExportAudio, ExportModel, ExportHitShape, ExportShader, ExportTexture, ExportRaw>(rRunSummary);
 	if (!exportResult)
 	{
 		return false;

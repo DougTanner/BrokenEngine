@@ -36,7 +36,7 @@ inline constexpr std::array<ShipHitboxType, kiShipTypeCount> kShipHitboxTypes
 struct ShipHitboxShape
 {
 	engine::CollisionHitbox hitbox {};
-	// The row radius: it encloses the hull for a kSphere or kOutline model and the box for a kBox model.
+	// The row radius: it encloses the hull and the outline.
 	float fRadius = 0.0f;
 	float fPusherRadius = 0.0f;
 	// Cached upright water clearance floor for spawn and per-tick height targets.
@@ -52,8 +52,8 @@ struct ShipHitboxShape
 inline std::array<std::array<ShipHitboxShape, kiShipControllerCount>, kiShipTypeCount> gShipHitboxShapes {};
 inline float gfLargestShipPusherRadius = 0.0f;
 
-// Builds each ship controller's hitbox shape at gameplay size from its model's baked outline. Runs once at boot, after the
-// eager packs load and before the first frame.
+// Builds each ship controller's hitbox shape at gameplay size from its model's baked hull and hit shape. Runs once at
+// boot, after the eager packs load and before the first frame.
 void InitializeShipHitboxes();
 
 // Poses the (type, controller) shape at vecPosition, yawed by the horizontal unit vecDirection, writing the setting and,

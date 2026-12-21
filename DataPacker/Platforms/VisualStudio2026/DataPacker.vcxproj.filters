@@ -87,6 +87,9 @@
     <ClCompile Include="..\..\Source\ExportJobs\ExportModel.cpp">
       <Filter>DataPacker\ExportJobs</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Source\ExportJobs\ExportHitShape.cpp">
+      <Filter>DataPacker\ExportJobs</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Source\ExportJobs\ExportIsland.cpp">
       <Filter>DataPacker\ExportJobs</Filter>
     </ClCompile>
@@ -298,6 +301,9 @@
     </ClInclude>
     <ClInclude Include="..\..\..\Common\ModelMetadata.h">
       <Filter>Common</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\Source\ExportJobs\ExportHitShape.h">
+      <Filter>DataPacker\ExportJobs</Filter>
     </ClInclude>
     <ClInclude Include="..\..\Source\ExportJobs\ExportIsland.h">
       <Filter>DataPacker\ExportJobs</Filter>

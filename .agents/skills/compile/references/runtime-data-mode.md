@@ -144,12 +144,12 @@ Every Local game build sets `RunDataPacker=true`; every other build is `false`.
 
 ## Generated Data directory inventory
 
-A correctly generated Data directory holds `Data.h`, `DataTypes.h`,
-`TuningConstants.h`, and one nonempty header, manifest, and pack for each of
-`Audio`, `Scene`, `Islands`, `Model`, `Shader`, `Texture`, and `Raw`. The build
-does not validate a game Data directory's inventory or contents (malformed,
-partial, or unguarded stale materialized directories may fail at compile time or
-runtime, or pass if consistent). Two guards cover Shared data provenance:
+The Data directory holds `Data.h`, `DataTypes.h`, `TuningConstants.h`, and one
+nonempty header, manifest, and pack for each of `Audio`, `Scene`, `Islands`,
+`Model`, `Shader`, `Texture`, `Raw`, and `HitShape`. The build does not validate
+a game Data directory's inventory or contents (malformed, partial, or unguarded
+stale materialized directories may fail at compile time or runtime, or pass if
+consistent). Two guards cover Shared data provenance:
 
 - Harness records: successful `/compile` Client/Server builds (selective
   included) write `SharedDataRecord.<Target>.<Configuration>.txt` beside

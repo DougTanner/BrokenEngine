@@ -57,8 +57,8 @@ struct ChunkLocation
 	uint64_t uiSize = 0;
 	// Hash of the chunk's stored bytes [uiOffset, uiOffset + uiSize), written by DataPacker. The runtime
 	// deliberately never re-hashes payloads to check it — that would slow startup. It exists so the
-	// Islands and Model location tables folded into mPackIntegrityToken track island and model content
-	// rather than only names, offsets, and sizes, letting the client/server handshake reject differing data.
+	// Islands, Model, and HitShape location tables folded into mPackIntegrityToken track island, model, and hit-shape
+	// content rather than only names, offsets, and sizes, letting the client/server handshake reject differing data.
 	crc_t contentCrc = 0;
 };
 static_assert(sizeof(ChunkLocation) == 32, "ChunkLocation layout changed — bump DataHeader::kiVersion");
@@ -86,6 +86,8 @@ enum class ChunkFlags : uint64_t
 
 	kChunkAudio      = 0x00020000,
 	kRaw             = 0x00040000,
+
+	kHitShape        = 0x00080000,
 };
 using ChunkFlags_t = Flags<ChunkFlags>;
 
@@ -359,35 +361,52 @@ static_assert(BT_OFFSETOF(ModelHeader, uiMissileTubeCount) == 60, "ModelHeader t
 static_assert(BT_OFFSETOF(ModelHeader, uiFighterLaunchBayCount) == 64, "ModelHeader fighter count offset changed — bump DataHeader::kiVersion and ExportModel::kiVersion's raw version");
 static_assert(BT_OFFSETOF(ModelHeader, uiPad) == 68, "ModelHeader pad offset changed — bump DataHeader::kiVersion and ExportModel::kiVersion's raw version");
 
-// A model's hitbox levels, named by its `.model.json` "hitbox" key. Ordered, so a level at or above kBox has a box.
+// A model's runtime hitbox level. The game derives it from the model's ModelHitShape: kSphere for a zero corner count,
+// kOutline for any other.
 enum class ModelHitboxLevel : uint32_t
 {
 	kSphere,
-	kBox,
 	kOutline,
 };
 
-inline constexpr int64_t kiModelOutlineVertexMaximum = 96;
-inline constexpr float kfModelOutlineSimplifyEpsilonMeters = 0.1f;
+inline constexpr int64_t kiModelOutlineVertexMaximum = 128;
 
 // The top-down CCW convex hull of a model's vertices after its alignment (offset, scale, pre-rotation), their z range,
-// the sidecar's hitbox setting and navigation obstacle tag (0 or 1), and the outline weapons test, in aligned model
-// units. DataPacker bakes one for every model. The hull encloses the mesh. The outline is a simple polygon of either
-// winding that holds the origin: a kOutline model's silhouette offset by fOutlineOffsetMeters (positive outward,
-// negative inward, so it may extend outside the hull), or any other model's hull.
+// and the sidecar's navigation obstacle tag (0 or 1), in aligned model units. DataPacker bakes one for every model. The
+// hull encloses the mesh.
 struct ModelOutline
 {
 	XMFLOAT2 pf2HullVertices[kiModelOutlineVertexMaximum] {};
 	float fMinimumZ = 0.0f;
 	float fMaximumZ = 0.0f;
 	int32_t iHullVertexCount = 0;
-	ModelHitboxLevel eHitboxLevel = ModelHitboxLevel::kSphere;
-	XMFLOAT2 pf2OutlineVertices[kiModelOutlineVertexMaximum] {};
-	int32_t iOutlineVertexCount = 0;
-	float fOutlineOffsetMeters = 0.0f;
 	uint32_t uiNavigationObstacle = 0;
 };
-static_assert(sizeof(ModelOutline) == 1'564, "ModelOutline layout changed — bump DataHeader::kiVersion; same-size reorder also bumps ExportModel::kiVersion's raw version (sizeof fold catches size changes only)");
+static_assert(sizeof(ModelOutline) == 1'040, "ModelOutline layout changed — bump DataHeader::kiVersion; same-size reorder also bumps ExportModel::kiVersion's raw version (sizeof fold catches size changes only)");
+
+// A model's hit shape, the whole payload of its HitShape chunk, baked by DataPacker from the model's sidecar "hitbox"
+// value: no vertices for a sphere, otherwise a CCW polygon of iVertexCount (3 to kiModelOutlineVertexMaximum) corners
+// that does not cross itself and contains the model's top-down silhouette.
+struct ModelHitShape
+{
+	int32_t iVertexCount = 0;
+	XMFLOAT2 pf2Vertices[kiModelOutlineVertexMaximum] {};
+};
+static_assert(sizeof(ModelHitShape) == 1'028, "ModelHitShape layout changed — bump DataHeader::kiVersion; same-size reorder also bumps ExportHitShape::kiVersion's raw version (sizeof fold catches size changes only)");
+static_assert(BT_OFFSETOF(ModelHitShape, pf2Vertices) == 4, "ModelHitShape padding changed — bump DataHeader::kiVersion and ExportHitShape::kiVersion's raw version");
+
+// The path CRC of the HitShape chunk baked for a model chunk, from that chunk's packed path: the sidecar path, which is
+// the model path with its final ".MODEL" replaced by ".model.json". The game and ModelViewer both find hit shapes here.
+inline crc_t HitShapeCrc(std::string_view modelPath)
+{
+	static constexpr std::string_view kModelExtension = ".MODEL";
+	static constexpr std::string_view kSidecarExtension = ".model.json";
+	std::string_view stem = modelPath.substr(0, modelPath.size() - kModelExtension.size());
+	char pcSidecarPath[MAX_PATH + kSidecarExtension.size()] {};
+	std::ranges::copy(stem, pcSidecarPath);
+	std::ranges::copy(kSidecarExtension, pcSidecarPath + stem.size());
+	return Crc(std::string_view(pcSidecarPath, stem.size() + kSidecarExtension.size()));
+}
 
 // Full authored alignment is baked into both vectors; directions exclude offset translation and remain unnormalized.
 struct PackedModelHardpoint
@@ -583,12 +602,12 @@ struct DataHeader
 
 	// Changes to sizeof(ChunkHeader) auto-bump this version; other header/payload layout or
 	// generated-header edits require manually bumping its constant so every type republishes its header
-	// (per-header sizeof/offsetof asserts identify guarded layouts). Audio, Scene, Model, Texture, and Raw
+	// (per-header sizeof/offsetof asserts identify guarded layouts). Audio, Scene, Model, Texture, Raw, and HitShape
 	// manifests carry this base version; Islands and Shader fold bake/layout contract hashes via
 	// ExpectedIslandManifestVersion() and ExpectedShaderManifestVersion(). Mismatch forces full re-export
 	// and engine manifest rejection. Per-job caches are separate: sizeof folds invalidate size changes;
 	// same-size layout or semantic changes need the owning job's raw-version bump.
-	static constexpr int64_t kiVersion = 73 + sizeof(ChunkHeader);
+	static constexpr int64_t kiVersion = 74 + sizeof(ChunkHeader);
 	int64_t iVersion = kiVersion;
 
 	int64_t iChunkCount = 0;

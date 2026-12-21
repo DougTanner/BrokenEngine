@@ -57,10 +57,10 @@ SAT and `ClipSegmentToPrism` assume convex, counter-clockwise polygons;
 producers must preserve those properties and validate them before serialization.
 `ClipSegmentToPrism` is the one segment clip for weapon hitboxes and navigation
 rectangles. `BuildWorldHull` keeps its input's winding, so it also poses ship
-outlines, which are simple polygons of either winding and need neither property.
-`PointInPolygon` tests such a polygon and is the one rule for navigation
-obstacles and outline hit tests. Placement math that feeds CRC state uses
-deterministic trig.
+hitbox outlines, which `engine::CollisionHitbox` allows to be simple polygons
+of either winding. `PointInPolygon` tests such a polygon and is the one rule
+for navigation obstacles and outline hit tests. Placement math that feeds CRC
+state uses deterministic trig.
 
 ## See Also
 

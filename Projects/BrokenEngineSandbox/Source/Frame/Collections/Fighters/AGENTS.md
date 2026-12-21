@@ -171,9 +171,9 @@ client skeletal rendering. Battleships mirror this collection
   handle once the fade ends, before the next shot. A transfer arrival draws no
   line until its next shot.
 - Target qualification and aim use the target center. The client captures the
-  current yawed baked outline contact before damage, using the model's outline
-  and Z slab even for simpler projectile hitbox settings. An inside start uses
-  the center-directed ray's exit surface.
+  current yawed baked contact before damage, on the model's hit shape, or its
+  hull for a sphere, and Z slab. An inside start uses the center-directed ray's
+  exit surface.
   The stored endpoint stays
   fixed during the fade. A separate self-destroying impact point light places
   a rotating particle-library star and local illumination at that contact.

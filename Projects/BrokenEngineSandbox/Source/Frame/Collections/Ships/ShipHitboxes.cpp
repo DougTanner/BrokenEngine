@@ -8,10 +8,9 @@
 namespace game
 {
 
-// Building an engine::CollisionHitbox from a model's baked common::ModelOutline, here and in BuildShipHitbox, is
-// game-agnostic apart from the kShipHitboxTypes table and the missile tube and Fighter launch bay spans: a future
-// project may want it moved into shared engine code, depending on its requirements. The hitboxes and radii feed
-// collision and pushers, so they are CRC-visible and must stay identical if it moves.
+// Building an engine::CollisionHitbox from a model's baked common::ModelOutline and common::ModelHitShape here, and
+// posing it in BuildShipHitbox, is game-agnostic apart from the kShipHitboxTypes table and the missile tube and Fighter
+// launch bay spans. The hitboxes and radii feed collision and pushers, so they are CRC-visible.
 void InitializeShipHitboxes()
 {
 	const std::unordered_map<common::crc_t, engine::EagerChunk>& rChunkMap = engine::gpFileManager->mpPackChunks->GetEagerChunkMap();
@@ -28,7 +27,10 @@ void InitializeShipHitboxes()
 			int64_t iOutlineOffset = common::ModelHeader::OutlineOffset(rChunk.pHeader->iSize);
 			const common::ModelOutline& rOutline = *reinterpret_cast<const common::ModelOutline*>(rChunk.pData + iOutlineOffset);
 			ASSERT(rOutline.iHullVertexCount >= 3 && rOutline.iHullVertexCount <= common::kiModelOutlineVertexMaximum);
-			ASSERT(rOutline.iOutlineVertexCount >= 3 && rOutline.iOutlineVertexCount <= common::kiModelOutlineVertexMaximum);
+			std::span<const XMFLOAT2> hullVertices(rOutline.pf2HullVertices, static_cast<size_t>(rOutline.iHullVertexCount));
+			auto it = rChunkMap.find(common::HitShapeCrc(rChunk.pHeader->pcPath));
+			ASSERT(it != rChunkMap.end());
+			const common::ModelHitShape& rHitShape = *reinterpret_cast<const common::ModelHitShape*>(it->second.pData);
 
 			ShipHitboxShape& rShape = gShipHitboxShapes[i][j];
 			rShape.fMinimumOriginZ = 1.0f - rOutline.fMinimumZ;
@@ -42,18 +44,23 @@ void InitializeShipHitboxes()
 			int64_t iBaysOffset = common::ModelHeader::FighterLaunchBaysOffset(rChunk.pHeader->iSize, rModelHeader.uiMissileTubeCount);
 			rShape.fighterLaunchBays = std::span<const common::PackedModelHardpoint>(reinterpret_cast<const common::PackedModelHardpoint*>(rChunk.pData + iBaysOffset), rModelHeader.uiFighterLaunchBayCount);
 
+			// A zero-count hit shape is a sphere, whose polygon holds the hull for ShipHullContact; any other count is the
+			// outline the hit shape gives.
+			bool bSphere = rHitShape.iVertexCount == 0;
+			std::span<const XMFLOAT2> shapeVertices = bSphere ? hullVertices : std::span<const XMFLOAT2>(rHitShape.pf2Vertices, static_cast<size_t>(rHitShape.iVertexCount));
 			engine::CollisionHitbox& rHitbox = rShape.hitbox;
-			rHitbox.eHitboxLevel = rOutline.eHitboxLevel;
+			rHitbox.eHitboxLevel = bSphere ? common::ModelHitboxLevel::kSphere : common::ModelHitboxLevel::kOutline;
 			rHitbox.fMinimumZ = rOutline.fMinimumZ;
 			rHitbox.fMaximumZ = rOutline.fMaximumZ;
-			rHitbox.iOutlineVertexCount = rOutline.iOutlineVertexCount;
-			std::copy_n(rOutline.pf2OutlineVertices, rOutline.iOutlineVertexCount, rHitbox.pf2OutlineVertices);
+			rHitbox.iOutlineVertexCount = std::ssize(shapeVertices);
+			std::ranges::copy(shapeVertices, rHitbox.pf2OutlineVertices);
 
-			// The box and radius enclose the hull, and for kOutline also the outline when a positive offset expands it past the hull.
+			// The box and radius enclose the hull and the hit shape, whose corners can sit past the hull; a sphere's shape
+			// polygon is the hull itself.
 			XMFLOAT2 f2BoxMinimum {std::numeric_limits<float>::max(), std::numeric_limits<float>::max()};
 			XMFLOAT2 f2BoxMaximum {std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest()};
 			float fHullLengthSquared = 0.0f;
-			auto AccumulateVertices = [&](std::span<const XMFLOAT2> vertices)
+			for (std::span<const XMFLOAT2> vertices : {hullVertices, shapeVertices})
 			{
 				for (XMFLOAT2 f2Vertex : vertices)
 				{
@@ -63,11 +70,6 @@ void InitializeShipHitboxes()
 					f2BoxMaximum.y = std::max(f2BoxMaximum.y, f2Vertex.y);
 					fHullLengthSquared = std::max(fHullLengthSquared, f2Vertex.x * f2Vertex.x + f2Vertex.y * f2Vertex.y);
 				}
-			};
-			AccumulateVertices(std::span<const XMFLOAT2>(rOutline.pf2HullVertices, static_cast<size_t>(rOutline.iHullVertexCount)));
-			if (rHitbox.eHitboxLevel == common::ModelHitboxLevel::kOutline)
-			{
-				AccumulateVertices(std::span<const XMFLOAT2>(rOutline.pf2OutlineVertices, static_cast<size_t>(rOutline.iOutlineVertexCount)));
 			}
 
 			rHitbox.pf2BoxVertices[0] = {f2BoxMinimum.x, f2BoxMinimum.y};
@@ -75,18 +77,8 @@ void InitializeShipHitboxes()
 			rHitbox.pf2BoxVertices[2] = {f2BoxMaximum.x, f2BoxMaximum.y};
 			rHitbox.pf2BoxVertices[3] = {f2BoxMinimum.x, f2BoxMaximum.y};
 
-			// The sphere encloses the box corners for kBox and the hull (plus outline for kOutline) otherwise.
-			float fHorizontalLengthSquared = fHullLengthSquared;
-			if (rHitbox.eHitboxLevel == common::ModelHitboxLevel::kBox)
-			{
-				fHorizontalLengthSquared = 0.0f;
-				for (const XMFLOAT2& rf2Corner : rHitbox.pf2BoxVertices)
-				{
-					fHorizontalLengthSquared = std::max(fHorizontalLengthSquared, rf2Corner.x * rf2Corner.x + rf2Corner.y * rf2Corner.y);
-				}
-			}
 			float fHeightSquared = std::max(rHitbox.fMinimumZ * rHitbox.fMinimumZ, rHitbox.fMaximumZ * rHitbox.fMaximumZ);
-			rShape.fRadius = std::sqrt(fHorizontalLengthSquared + fHeightSquared);
+			rShape.fRadius = std::sqrt(fHullLengthSquared + fHeightSquared);
 			rShape.fPusherRadius = rShape.fRadius * rType.fPusherRadiusScale;
 			gfLargestShipPusherRadius = std::max(gfLargestShipPusherRadius, rShape.fPusherRadius);
 		}
@@ -150,18 +142,6 @@ XMVECTOR SampleShipHitboxOffset(ShipType eType, ShipController eController, comm
 				}
 			}
 			return XMVectorZero();
-		}
-		case common::ModelHitboxLevel::kBox:
-		{
-			XMFLOAT2 f2Minimum = rHitbox.pf2BoxVertices[0];
-			XMFLOAT2 f2Maximum = rHitbox.pf2BoxVertices[2];
-			float fCenterX = 0.5f * (f2Minimum.x + f2Maximum.x);
-			float fCenterY = 0.5f * (f2Minimum.y + f2Maximum.y);
-			float fX = f2Minimum.x + common::Random(rRandomEngine) * (f2Maximum.x - f2Minimum.x);
-			float fY = f2Minimum.y + common::Random(rRandomEngine) * (f2Maximum.y - f2Minimum.y);
-			fX = fCenterX + (fX - fCenterX) * kfHitboxAimInsetScale;
-			fY = fCenterY + (fY - fCenterY) * kfHitboxAimInsetScale;
-			return XMVectorSet(fX, fY, 0.0f, 0.0f);
 		}
 		case common::ModelHitboxLevel::kSphere:
 		{
@@ -242,12 +222,9 @@ void XM_CALLCONV DebugRenderShipHitbox(const engine::RenderBasis& rBasis, ShipTy
 	XMStoreFloat3A(&f3Center, engine::Rebase(rBasis, vecPosition));
 	engine::DebugRender::Sphere(f3Center, gShipHitboxShapes[std::to_underlying(eType)][std::to_underlying(eController)].fRadius, {1.0f, 1.0f, 1.0f, 1.0f});
 
-	if (hitbox.eHitboxLevel >= common::ModelHitboxLevel::kBox)
-	{
-		DebugRenderPrism(rBasis, hitbox.pf2BoxVertices, hitbox.fMinimumZ, hitbox.fMaximumZ, {1.0f, 1.0f, 0.0f, 1.0f});
-	}
 	if (hitbox.eHitboxLevel == common::ModelHitboxLevel::kOutline)
 	{
+		DebugRenderPrism(rBasis, hitbox.pf2BoxVertices, hitbox.fMinimumZ, hitbox.fMaximumZ, {1.0f, 1.0f, 0.0f, 1.0f});
 		DebugRenderPrism(rBasis, std::span<const XMFLOAT2>(hitbox.pf2OutlineVertices, static_cast<size_t>(hitbox.iOutlineVertexCount)), hitbox.fMinimumZ, hitbox.fMaximumZ, {0.0f, 1.0f, 1.0f, 1.0f});
 	}
 }

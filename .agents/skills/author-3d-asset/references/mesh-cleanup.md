@@ -66,10 +66,6 @@ bounds and normalizes its size (`## Scene and Model` in the same document).
   bounds center, in the exported Y-up axes, times the export's normalizing
   scale. It is in those axes because offset applies before scale and rotation
   (`common::GetModelAlignment`).
-- Keep the pivot inside the model's top-down outline, or packing fails. A part
-  hinged at its edge therefore cannot put its pivot at the hinge this way. Use
-  an animated node for it, as below, or leave the pivot inside and report the
-  hinge position for the game code to apply.
 
 ### Moving rigid parts
 

@@ -110,7 +110,7 @@ void WrecksPostRender::Spawn(Frame& __restrict rFrame, const engine::CellStaticD
 		XMVECTOR vecPosition = rBattleships.pVecPositions[i];
 		engine::CollisionHitbox hitbox {};
 		BuildShipHitbox(ShipType::kBattleship, rBattleshipsPostRender.pController[i], vecPosition, rBattleships.pVecDirections[i], hitbox);
-		ASSERT(hitbox.eHitboxLevel >= common::ModelHitboxLevel::kBox);
+		ASSERT(hitbox.eHitboxLevel == common::ModelHitboxLevel::kOutline);
 
 		// The box rests on the highest terrain or seafloor under its center and four corners.
 		engine::CellElevationSampler sampler = engine::gpIslandTerrain->MakeCellElevationSampler(rStaticData);

@@ -103,14 +103,13 @@ collision, terrain sampling, navigation, and generic collections.
   `Collision::GetOutcome` in `Collision.h`). Per-pair collision masks must be
   bi-directional and same-layer collision is unsupported; both are asserted.
 - In a `CollisionLayerFlags::kHitboxes` layer, the row radius is the first
-  level, so it must enclose the row's box or outline prism, and the box must
-  enclose the outline; for a box or outline row, a pair it accepts is narrowed
-  by clipping the other row's path, as a point, against the box prism, which
-  also supplies an outline row's Z range. An outline can be concave, so an
-  outline row then moves the contact to where the path is first inside the
-  outline rather than clipping against it. That pair must be swept with only one
-  hitbox side, and the other layer's radius should be 0. `AreaDamage::Get` also
-  reads the hitbox.
+  level, so it must enclose the row's outline prism, and the box must enclose
+  the outline; for an outline row, a pair it accepts is narrowed by clipping the
+  other row's path, as a point, against the box prism, which also supplies the
+  row's Z range. An outline can be concave, so the row then moves the contact to
+  where the path is first inside the outline rather than clipping against it.
+  That pair must be swept with only one hitbox side, and the other layer's
+  radius should be 0. `AreaDamage::Get` also reads the hitbox.
 - Large terrain/nav allocations are lazy. Do not make frame constructors
   allocate proportional to world or mesh size.
 - Each game project's `Data/TuningConstants.json` defines

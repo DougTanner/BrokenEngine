@@ -121,14 +121,15 @@ not exist on the VM.
 | Path on the VM | Holds | Writable by `beserver` |
 | --- | --- | --- |
 | `C:\BrokenEngine\Server\BrokenEngineSandboxServer.exe` | Release server | no |
-| `C:\BrokenEngine\Server\Data\Islands.manifest`, `Islands.pack`, `Model.manifest`, `Model.pack` | the only data the server opens (`Engine/Source/File/PackChunks.cpp:104-108,274-285`) | no |
+| `C:\BrokenEngine\Server\Data\Islands.manifest`, `Islands.pack`, `Model.manifest`, `Model.pack`, `HitShape.manifest`, `HitShape.pack` | the only data the server opens (`Engine/Source/File/PackChunks.cpp:89-98,312-330`) | no |
 | `C:\BrokenEngine\State\` | `--app-data-directory`. The server appends `Broken Engine Sandbox Server\`, giving `ServerAutosave.save`, its timestamped backups, crash reports, and `GitHubCrashReportToken.txt` | yes (Modify), except the token file, which `beserver` can only read |
 | `C:\BrokenEngine\Logs\` | one log per launch, `server-<yyyyMMdd-HHmmss UTC>.log` | yes (Modify) |
 | `C:\BrokenEngine\Scripts\` | the VM-side scripts | no |
 
 The deploy set is the exe plus `Data\Islands.manifest`, `Data\Islands.pack`,
-`Data\Model.manifest`, and `Data\Model.pack`, nothing else, because those four
-are the only data files the server opens. The launch pins `--app-data-directory`
+`Data\Model.manifest`, `Data\Model.pack`, `Data\HitShape.manifest`, and
+`Data\HitShape.pack`, nothing else, because those six are the only data files
+the server opens. The launch pins `--app-data-directory`
 to a fixed VM path, because by default the server writes its saves and crash
 reports under the launching account's roaming AppData (gap G5,
 `Engine/Source/File/FileManager.cpp:132-152`).
@@ -267,8 +268,8 @@ Each prints one JSON result object in the repository's script result envelope
   1. Require the VM to be running.
   2. Resolve `BrokenEngineSandboxServer.exe` from the session worktree's
      `Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/Output/`. Resolve
-     `Islands.manifest`, `Islands.pack`, `Model.manifest`, and `Model.pack` from
-     the primary checkout's
+     `Islands.manifest`, `Islands.pack`, `Model.manifest`, `Model.pack`,
+     `HitShape.manifest`, and `HitShape.pack` from the primary checkout's
      `Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/Output/Data/`,
      which is the Shared data both Release builds consume
      (`.agents/skills/compile/references/runtime-data-mode.md`
@@ -277,7 +278,7 @@ Each prints one JSON result object in the repository's script result envelope
   3. If `BrokenEngineSandboxServer` is running on the VM, run `Stop-Server.ps1`
      over SSH and fail if it fails.
   4. `scp` the VM-side scripts to `C:\BrokenEngine\Scripts\`, the exe to
-     `C:\BrokenEngine\Server\`, and the four data files to
+     `C:\BrokenEngine\Server\`, and the six data files to
      `C:\BrokenEngine\Server\Data\`.
   5. Copy the GitHub token. This mirrors the `admin-password.txt` handling in
      `/deploy-server` `SKILL.md` `## Inputs`. The token file is
@@ -418,7 +419,8 @@ remain unchanged.
    - `Get-NetUDPEndpoint -LocalPort 27015` is owned by
      `BrokenEngineSandboxServer`;
    - `C:\BrokenEngine\Server` holds exactly the exe and `Data\Islands.manifest`,
-     `Data\Islands.pack`, `Data\Model.manifest`, and `Data\Model.pack`;
+     `Data\Islands.pack`, `Data\Model.manifest`, `Data\Model.pack`,
+     `Data\HitShape.manifest`, and `Data\HitShape.pack`;
    - `Get-NetFirewallRule -Name BrokenEngine-Game-UDP` is enabled with action
      Allow;
    - `Get-NetFirewallRule -Name BrokenEngine-Monitor-TCP` is enabled with action

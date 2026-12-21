@@ -141,17 +141,16 @@ void ResetLightingPreset(ModelViewerApplication& rApplication)
 
 void RenderModelViewerUi(ModelViewerApplication& rApplication)
 {
-	// Heap: ImGui retains window and draw storage between frames and rebuilds it after recreation, and an outline offset
-	// edit rebuilds the previewed outline.
+	// Heap: ImGui retains window and draw storage between frames and rebuilds it after recreation.
 	ScopedSuppressAllocationTracking suppress;
 	const ImGuiViewport* pViewport = ImGui::GetMainViewport();
 	Camera* pCamera = static_cast<Camera*>(engine::gpCamera);
 	// True only on a frame whose drawn right window selects the Edit Hardpoints tab in orbit with Rest pose: the one
 	// gate for picking and hardpoint markers, whose entries are rest-pose coordinates drawn through the accepted alignment.
 	bool bHardpointsActive = false;
-	// True only on a frame whose drawn right window selects the Collision tab in orbit with Rest pose on a model with a
-	// packed outline: the one gate for the offset slider and the outline overlay, whose lines are in the rest model's
-	// aligned space.
+	// True only on a frame whose drawn right window selects the Collision tab in orbit with Rest pose on a model whose
+	// packed hit shape has corners: the one gate for the hit-shape overlay, whose lines are in the rest model's aligned
+	// space.
 	bool bOutlineActive = false;
 	if (!engine::gbShowImGui)
 	{
@@ -380,7 +379,7 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 				rWorkbuffer.Append(rApplication.mModelMetadataPath.native());
 				rWorkbuffer.PushBack('\0');
 				ImGui::TextWrapped("%s", rWorkbuffer.View().data());
-				ImGui::BeginDisabled(!(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kMetadataLoaded) || !(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kMetadataValid) || !rApplication.mModelOutlineError.empty());
+				ImGui::BeginDisabled(!(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kMetadataLoaded) || !(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kMetadataValid));
 				if (ImGui::Button("Save"))
 				{
 					SaveModelMetadata(rApplication);
@@ -391,10 +390,6 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 				if (!rApplication.mModelAlignmentError.empty())
 				{
 					ImGui::TextWrapped("%s", rApplication.mModelAlignmentError.c_str());
-				}
-				if (!rApplication.mModelOutlineError.empty())
-				{
-					ImGui::TextWrapped("%s", rApplication.mModelOutlineError.c_str());
 				}
 				ImGui::TextWrapped("Save changes this checkout's source. Games use it after their next data build.");
 			};
@@ -544,29 +539,21 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 				}
 				if (ImGui::BeginTabItem("Collision"))
 				{
-					bool bPackedOutline = !rApplication.mPreviews.empty() && GetSelectedModelOutline(rApplication).eHitboxLevel == common::ModelHitboxLevel::kOutline;
-					bOutlineActive = bPackedOutline && !(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kFlying) && rApplication.miSelectedAnimation < 0;
-					ImGui::BeginDisabled(!bOutlineActive);
-					// ImGui parses inf and nan; keep the last value.
-					float fOutlineOffset = rApplication.mfOutlineOffset;
-					if (ImGui::SliderFloat("Offset (m)", &fOutlineOffset, -2.0f, 2.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp) && std::isfinite(fOutlineOffset))
+					const common::ModelHitShape* pHitShape = rApplication.mPreviews.empty() ? nullptr : FindSelectedModelHitShape(rApplication);
+					bOutlineActive = pHitShape != nullptr && pHitShape->iVertexCount > 0 && !(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kFlying) && rApplication.miSelectedAnimation < 0;
+					if (pHitShape == nullptr)
 					{
-						rApplication.mfOutlineOffset = fOutlineOffset;
-						if (rApplication.mFlags & ModelViewerApplication::ViewerFlags::kMetadataLoaded)
-						{
-							rApplication.mModelMetadataStatus = "Unsaved source edits";
-						}
-						UpdateModelOutline(rApplication);
+						ImGui::TextWrapped("Hit shape: none packed");
 					}
-					ImGui::EndDisabled();
-					if (bPackedOutline)
+					else if (pHitShape->iVertexCount == 0)
 					{
-						ImGui::Text("Outline vertices: %lld", static_cast<long long>(std::ssize(rApplication.mOutlineVertices)));
+						ImGui::TextWrapped("Hit shape: sphere");
 					}
 					else
 					{
-						ImGui::TextWrapped("This model has no packed outline. A data build applies a hitbox change.");
+						ImGui::Text("Hit shape: %d corners", pHitShape->iVertexCount);
 					}
+					ImGui::TextWrapped("A data build applies a hitbox change.");
 					SourceMetadataControls();
 					ImGui::EndTabItem();
 				}
@@ -596,9 +583,10 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 		}
 		if (bOutlineActive)
 		{
-			// Packed outline vertices keep their packed alignment, so alignment edits or outward miter offsets can leave them
-			// behind the orbit camera near plane; clip edges in clip space before projecting.
+			// Packed hit-shape vertices keep their packed alignment, so alignment edits can leave them behind the orbit camera
+			// near plane; clip edges in clip space before projecting.
 			const common::ModelOutline& rOutline = GetSelectedModelOutline(rApplication);
+			const common::ModelHitShape& rHitShape = *FindSelectedModelHitShape(rApplication);
 			float fOutlineZ = 0.5f * (rOutline.fMinimumZ + rOutline.fMaximumZ);
 			ImDrawList* pDrawList = ImGui::GetBackgroundDrawList();
 			XMMATRIX matViewProjection = XMMatrixMultiply(pCamera->mMatModelView, pCamera->mMatModelPerspective);
@@ -645,9 +633,7 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 					pDrawList->AddLine(ProjectClipPoint(f4Start), ProjectClipPoint(f4End), uiColor, fThickness);
 				}
 			};
-			// Magenta is what the game holds; green is the slider's approximation of the next bake, drawn on top.
-			DrawOutline(std::span<const XMFLOAT2>(rOutline.pf2OutlineVertices, static_cast<size_t>(rOutline.iOutlineVertexCount)), IM_COL32(255, 0, 255, 255), 4.0f * fScale);
-			DrawOutline(rApplication.mOutlineVertices, IM_COL32(0, 255, 0, 255), 1.5f * fScale);
+			DrawOutline(std::span<const XMFLOAT2>(rHitShape.pf2Vertices, static_cast<size_t>(rHitShape.iVertexCount)), IM_COL32(255, 0, 255, 255), 4.0f * fScale);
 		}
 	}
 	// Rewritten every frame because a surface-tier recreation replaces the manager and its text areas.

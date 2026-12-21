@@ -89,9 +89,9 @@ PackChunks::~PackChunks()
 static bool ShouldLoadDataType([[maybe_unused]] data::DataTypes eDataType)
 {
 #if defined(BT_SERVER)
-	// The server reads terrain from Islands and ship hitboxes from Model outlines, so it skips opening (and
+	// The server reads terrain from Islands and ship hitboxes from Model hulls and HitShape, so it skips opening (and
 	// locking) the other packs; Audio and Texture are client-only.
-	return eDataType == data::kDataTypeIslands || eDataType == data::kDataTypeModel;
+	return eDataType == data::kDataTypeIslands || eDataType == data::kDataTypeModel || eDataType == data::kDataTypeHitShape;
 #else
 	return true;
 #endif
@@ -176,6 +176,10 @@ data::DataTypes DataTypeFromFlags(const common::ChunkFlags_t& rFlags)
 	{
 		return data::kDataTypeRaw;
 	}
+	if (rFlags & common::ChunkFlags::kHitShape)
+	{
+		return data::kDataTypeHitShape;
+	}
 	// No type flag means a corrupt pack; ValidateChunkHeader rejects that at load, so lazy-map callers
 	// index with the result.
 	return data::kDataTypeCount;
@@ -230,7 +234,7 @@ static const char* ValidateChunkHeader(data::DataTypes eExpectedDataType, const 
 	// against eExpectedDataType's pack, so a mismatched (or flagless) type would address a different file. Lazy
 	// consumers also route chunks by the raw type bits, so the flags must name only the validated type.
 	if (DataTypeFromFlags(rChunkHeader.flags) != eExpectedDataType
-	 || !std::has_single_bit(rChunkHeader.flags.Mask({common::ChunkFlags::kScene, common::ChunkFlags::kIsland, common::ChunkFlags::kModel, common::ChunkFlags::kShader, common::ChunkFlags::kTexture, common::ChunkFlags::kChunkAudio, common::ChunkFlags::kRaw})))
+	 || !std::has_single_bit(rChunkHeader.flags.Mask({common::ChunkFlags::kScene, common::ChunkFlags::kIsland, common::ChunkFlags::kModel, common::ChunkFlags::kShader, common::ChunkFlags::kTexture, common::ChunkFlags::kChunkAudio, common::ChunkFlags::kRaw, common::ChunkFlags::kHitShape})))
 	{
 		return "chunk header data type mismatch";
 	}
@@ -273,6 +277,11 @@ static const char* ValidateChunkHeader(data::DataTypes eExpectedDataType, const 
 	if (IsCompressed(eExpectedDataType) && !std::in_range<int>(rChunkHeader.iSize))
 	{
 		return "chunk header size outside chunk";
+	}
+	// Readers take a hit-shape chunk's whole payload as one ModelHitShape.
+	if (eExpectedDataType == data::kDataTypeHitShape && rChunkHeader.iSize != static_cast<int64_t>(sizeof(common::ModelHitShape)))
+	{
+		return "hit shape chunk size mismatch";
 	}
 	// Readers address the outline and hardpoint sections past iSize without bounds checks. The bounded iSize above keeps
 	// this end offset from overflowing.
@@ -394,13 +403,14 @@ void PackChunks::LoadPackFiles()
 		}
 	}
 
-	// The handshake token folds the Islands then the Model location table CRC, each kCrcSeed when its table is empty.
+	// The handshake token folds the Islands, Model, then HitShape location table CRC, each kCrcSeed when its table is
+	// empty.
 	auto LocationTableCrc = [this](data::DataTypes eDataType)
 	{
 		const std::vector<common::ChunkLocation>& rChunkLocations = mpChunkLocations[eDataType];
 		return rChunkLocations.empty() ? common::kCrcSeed : common::Crc(std::span<const common::ChunkLocation>(rChunkLocations.data(), rChunkLocations.size()));
 	};
-	common::crc_t pTableCrcs[] = {LocationTableCrc(data::kDataTypeIslands), LocationTableCrc(data::kDataTypeModel)};
+	common::crc_t pTableCrcs[] = {LocationTableCrc(data::kDataTypeIslands), LocationTableCrc(data::kDataTypeModel), LocationTableCrc(data::kDataTypeHitShape)};
 	mPackIntegrityToken = common::Crc(std::span<const common::crc_t>(pTableCrcs));
 
 	// Per-thread decompress scratch (sized to largest compressed chunk on disk; only allocated if any chunks are
@@ -465,6 +475,11 @@ void PackChunks::LoadPackFiles()
 					FailMissingRequiredAsset(mpPackFilePaths[i], pcReason);
 				}
 				int64_t iDataOffset = static_cast<int64_t>(rChunkLocation.uiOffset + common::kiChunkDataOffset);
+				if (i == data::kDataTypeHitShape)
+				{
+					int32_t iVertexCount = reinterpret_cast<const common::ModelHitShape*>(rPackBytes.data() + iDataOffset)->iVertexCount;
+					ASSERT(iVertexCount == 0 || (iVertexCount >= 3 && iVertexCount <= common::kiModelOutlineVertexMaximum));
+				}
 
 				mEagerChunkMap.try_emplace(rChunkLocation.crc, EagerChunk {.pHeader = pChunkHeader, .pData = rPackBytes.data() + iDataOffset, .iDataSize = static_cast<int64_t>(rChunkLocation.uiSize - common::kiChunkDataOffset)});
 

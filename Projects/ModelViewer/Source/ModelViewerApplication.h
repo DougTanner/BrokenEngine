@@ -74,13 +74,9 @@ public:
 	XMFLOAT3A mf3ModelScale {1.0f, 1.0f, 1.0f};
 	XMFLOAT3A mf3ModelRotation {};
 	XMFLOAT3A mf3ModelOffset {};
-	// Not editable; Save writes back the loaded setting.
-	common::ModelHitboxLevel meModelHitboxLevel = common::ModelHitboxLevel::kSphere;
-	float mfOutlineOffset = 0.0f;
-	// The packed outline adjusted to mfOutlineOffset, an approximation of the next bake. Invalid edits retain the last
-	// valid line and leave their reason in mModelOutlineError.
-	std::vector<XMFLOAT2> mOutlineVertices;
-	std::string mModelOutlineError;
+	// The sidecar "hitbox" value as common::ReadModelHitboxCornerCount reads it, 0 for "sphere". Not editable; Save writes
+	// back the loaded value.
+	int64_t miModelHitboxCornerCount = 0;
 	std::vector<common::ModelHardpoint> mHardpoints;
 	common::ModelHardpointKind meSelectedHardpointKind = common::ModelHardpointKind::kMissileTube;
 	// Invalid edits retain the last complete renderable authored alignment.
@@ -151,7 +147,8 @@ void PickHardpoint(ModelViewerApplication& rApplication);
 void LoadModelMetadata(ModelViewerApplication& rApplication);
 void SaveModelMetadata(ModelViewerApplication& rApplication);
 const common::ModelOutline& GetSelectedModelOutline(const ModelViewerApplication& rApplication);
-void UpdateModelOutline(ModelViewerApplication& rApplication);
+// The selected model's packed hit shape, or null when the HitShape pack holds none for it.
+const common::ModelHitShape* FindSelectedModelHitShape(const ModelViewerApplication& rApplication);
 void GetAlignedPreviewBounds(const ModelViewerApplication& rApplication, FXMMATRIX matAlignment, XMFLOAT3A& rf3Center, float& rfRadius);
 void ValidateModelAlignment(ModelViewerApplication& rApplication);
 

@@ -1,10 +1,9 @@
 {
-	"version": 7,
+	"version": 8,
 	"rotationDegrees": [90, 0, 90],
 	"scale": [16, 16, 16],
 	"offset": [0, 0, 0],
-	"hitbox": "outline",
-	"outlineOffset": 0.09,
+	"hitbox": 32,
 	"navigationObstacle": true,
 	"hardpoints": [
 		{"kind": "missileTube", "position": [-7.114373e-06, -0.042966384, 0.86751014], "direction": [0, 0, 1]},

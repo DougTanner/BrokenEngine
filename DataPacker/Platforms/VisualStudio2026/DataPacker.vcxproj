@@ -32,6 +32,7 @@
     <ClCompile Include="..\..\Source\ExportJobs\Scene\SceneVerticesLoader.cpp" />
     <ClCompile Include="..\..\Source\ExportJobs\Scene\SceneSkeletonLoader.cpp" />
     <ClCompile Include="..\..\Source\ExportJobs\Scene\SceneAnimationLoader.cpp" />
+    <ClCompile Include="..\..\Source\ExportJobs\ExportHitShape.cpp" />
     <ClCompile Include="..\..\Source\ExportJobs\ExportIsland.cpp" />
     <ClCompile Include="..\..\Source\ExportJobs\ExportJob.cpp" />
     <ClCompile Include="..\..\Source\ExportJobs\ExportModel.cpp" />
@@ -103,6 +104,7 @@
     <ClInclude Include="..\..\Source\ExportJobs\Scene\SceneVerticesLoader.h" />
     <ClInclude Include="..\..\Source\ExportJobs\Scene\SceneSkeletonLoader.h" />
     <ClInclude Include="..\..\Source\ExportJobs\Scene\SceneAnimationLoader.h" />
+    <ClInclude Include="..\..\Source\ExportJobs\ExportHitShape.h" />
     <ClInclude Include="..\..\Source\ExportJobs\ExportIsland.h" />
     <ClInclude Include="..\..\Source\ExportJobs\ExportJob.h" />
     <ClInclude Include="..\..\Source\ExportJobs\ExportModel.h" />

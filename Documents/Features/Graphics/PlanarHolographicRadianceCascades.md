@@ -429,11 +429,12 @@ are unavailable there.
 
 ## Feasibility estimate
 
-Derived arithmetic, unmeasured: transport scratch is about 7 MiB at N=256 and about 31 MiB at N=512
-(at commit 075d7a45's defaults these were the 1440p and 2160p domains); Reference accumulators add
-48*W*H bytes; Stage 2's blocker buffer is about 848 bytes per ship instance per framebuffer
-(transform, 96 hull vertices, count and Z bounds, padded to 16). GPU cost has
-no estimate; the Cost check settles it.
+Derived arithmetic, unmeasured: transport scratch is about 7 MiB at N=256 and
+about 31 MiB at N=512 (at commit 075d7a45's defaults these were the 1440p and
+2160p domains); Reference accumulators add 48*W*H bytes; Stage 2's blocker
+buffer is about 1,104 bytes per ship instance per framebuffer (transform, 128
+hull vertices, count and Z bounds, padded to 16). GPU cost has no estimate; the
+Cost check settles it.
 
 ## Source reuse and provenance
 

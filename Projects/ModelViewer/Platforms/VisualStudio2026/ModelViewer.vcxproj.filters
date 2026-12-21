@@ -24,6 +24,7 @@
     <ClInclude Include="$(GameDataDirectory)\Scene.h"><Filter>DataFiles</Filter></ClInclude>
     <ClInclude Include="$(GameDataDirectory)\Islands.h"><Filter>DataFiles</Filter></ClInclude>
     <ClInclude Include="$(GameDataDirectory)\Model.h"><Filter>DataFiles</Filter></ClInclude>
+    <ClInclude Include="$(GameDataDirectory)\HitShape.h"><Filter>DataFiles</Filter></ClInclude>
     <ClInclude Include="$(GameDataDirectory)\Shader.h"><Filter>DataFiles</Filter></ClInclude>
     <ClInclude Include="$(GameDataDirectory)\Texture.h"><Filter>DataFiles</Filter></ClInclude>
     <ClInclude Include="$(GameDataDirectory)\Raw.h"><Filter>DataFiles</Filter></ClInclude>

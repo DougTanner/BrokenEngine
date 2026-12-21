@@ -135,7 +135,7 @@ private:
 
 constexpr bool IsEagerChunk(data::DataTypes eDataType)
 {
-	return eDataType == data::kDataTypeScene || eDataType == data::kDataTypeModel || eDataType == data::kDataTypeShader || eDataType == data::kDataTypeRaw;
+	return eDataType == data::kDataTypeScene || eDataType == data::kDataTypeModel || eDataType == data::kDataTypeShader || eDataType == data::kDataTypeRaw || eDataType == data::kDataTypeHitShape;
 }
 
 // DataPacker LZ4-compresses every chunk of exactly these types; the loader decompresses them into the lazy chunk buffer.

@@ -117,7 +117,7 @@ public:
 	common::crc_t mPackIntegrityToken = common::kCrcSeed;
 private:
 
-	std::unordered_map<common::crc_t, EagerChunk> mEagerChunkMap;  // Scene, Model, Shader, Raw
+	std::unordered_map<common::crc_t, EagerChunk> mEagerChunkMap;  // Scene, Model, Shader, Raw, HitShape
 public:
 	std::unordered_map<common::crc_t, LazyChunk> mLazyChunkMap;  // Audio, Islands, Texture
 private:

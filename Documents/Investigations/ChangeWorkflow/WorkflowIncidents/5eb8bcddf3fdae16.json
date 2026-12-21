@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/create-follow-up-plans",
+  "symptom": "Main brief restates saved review findings instead of citing path, ID, and disposition",
+  "date": "2026-12-21",
+  "sessionBranch": "claude/4175ff28-811f-422e-93c1-9941417e070e",
+  "evidence": "Selector: /create-follow-up-plans dispatches deferring round-7 ADV003 and round-8 ADV004/PD004-PD006. Result: briefs paraphrased saved findings and example details although the saved review outputs held them. Cost: extra main-context characters per brief. Bounding: cite the review output path, finding ID, disposition, and added decisions only; keep unsaved findings and required external-verdict rows inline."
+}

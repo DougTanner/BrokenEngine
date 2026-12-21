@@ -20,22 +20,23 @@ struct ModelHardpoint
 	XMFLOAT3A f3Direction {};
 };
 
-// An adjacent `.model.json` sidecar holding alignment, the hitbox setting, the outline offset, the navigation obstacle
-// tag and hardpoints, read by DataPacker export and ModelViewer authoring. The offset is in aligned model units, the
-// outline's own space: positive expands outward, negative shrinks inward.
+// An adjacent `.model.json` sidecar's alignment, navigation obstacle tag and hardpoints, read by DataPacker export and
+// ModelViewer authoring. Its "hitbox" key has its own reader, ReadModelHitboxCornerCount.
 struct ModelMetadata
 {
 	XMFLOAT3A f3RotationDegrees {};
 	XMFLOAT3A f3Scale {1.0f, 1.0f, 1.0f};
 	XMFLOAT3A f3Offset {};
-	ModelHitboxLevel eHitboxLevel = ModelHitboxLevel::kSphere;
-	float fOutlineOffsetMeters = -0.1f;
 	bool bNavigationObstacle = false;
 	std::vector<ModelHardpoint> hardpoints;
 };
 
-// The sidecar "hitbox" values, indexed by ModelHitboxLevel.
-inline constexpr const char* kpcModelHitboxLevelNames[] = {"sphere", "box", "outline"};
+inline nlohmann::json ReadModelMetadataJson(const std::filesystem::path& rMetadataPath)
+{
+	std::vector<std::byte> metadataBytes = ReadEntireFile(rMetadataPath);
+	const char* pcMetadata = reinterpret_cast<const char*>(metadataBytes.data());
+	return nlohmann::json::parse(pcMetadata, pcMetadata + std::ssize(metadataBytes));
+}
 
 inline XMFLOAT3A ReadModelMetadataVector(const nlohmann::json& rMetadata, std::string_view name, const std::filesystem::path& rMetadataPath)
 {
@@ -61,50 +62,31 @@ inline XMFLOAT3A ReadModelMetadataVector(const nlohmann::json& rMetadata, std::s
 	return XMFLOAT3A(pfValues[0], pfValues[1], pfValues[2]);
 }
 
-// Trust boundary: the sidecar is an authored source file. Throws std::exception on any unreadable or invalid record.
-inline ModelMetadata ReadModelMetadata(const std::filesystem::path& rMetadataPath)
+// Trust boundary: the sidecar is an authored source file, parsed by ReadModelMetadataJson. Throws std::exception on any
+// invalid record.
+inline ModelMetadata ReadModelMetadata(const nlohmann::json& rMetadata, const std::filesystem::path& rMetadataPath)
 {
-	std::vector<std::byte> metadataBytes = ReadEntireFile(rMetadataPath);
-	const char* pcMetadata = reinterpret_cast<const char*>(metadataBytes.data());
-	nlohmann::json metadata = nlohmann::json::parse(pcMetadata, pcMetadata + metadataBytes.size());
-	if (!metadata.is_object() || !metadata.at("version").is_number_integer() || metadata.at("version") != 7)
+	if (!rMetadata.is_object() || !rMetadata.at("version").is_number_integer() || rMetadata.at("version") != 8)
 	{
-		throw std::runtime_error(std::format("\"{}\" must contain model metadata version 7", rMetadataPath.string()));
+		throw std::runtime_error(std::format("\"{}\" must contain model metadata version 8", rMetadataPath.string()));
 	}
-	const char* const* ppcHitboxLevelName = std::find(std::begin(kpcModelHitboxLevelNames), std::end(kpcModelHitboxLevelNames), metadata.at("hitbox"));
-	if (ppcHitboxLevelName == std::end(kpcModelHitboxLevelNames))
-	{
-		throw std::runtime_error(std::format(R"("{}" hitbox must be "sphere", "box", or "outline")", rMetadataPath.string()));
-	}
-	const nlohmann::json& rOutlineOffset = metadata.at("outlineOffset");
-	if (!rOutlineOffset.is_number())
-	{
-		throw std::runtime_error(std::format("\"{}\" outlineOffset must be numeric", rMetadataPath.string()));
-	}
-	double fOutlineOffset = rOutlineOffset.get<double>();
-	if (!std::isfinite(fOutlineOffset) || std::abs(fOutlineOffset) > std::numeric_limits<float>::max())
-	{
-		throw std::runtime_error(std::format("\"{}\" outlineOffset must fit in a finite float", rMetadataPath.string()));
-	}
-	const nlohmann::json& rNavigationObstacle = metadata.at("navigationObstacle");
+	const nlohmann::json& rNavigationObstacle = rMetadata.at("navigationObstacle");
 	if (!rNavigationObstacle.is_boolean())
 	{
 		throw std::runtime_error(std::format("\"{}\" navigationObstacle must be true or false", rMetadataPath.string()));
 	}
 	ModelMetadata modelMetadata
 	{
-		.f3RotationDegrees = ReadModelMetadataVector(metadata, "rotationDegrees", rMetadataPath),
-		.f3Scale = ReadModelMetadataVector(metadata, "scale", rMetadataPath),
-		.f3Offset = ReadModelMetadataVector(metadata, "offset", rMetadataPath),
-		.eHitboxLevel = static_cast<ModelHitboxLevel>(ppcHitboxLevelName - std::begin(kpcModelHitboxLevelNames)),
-		.fOutlineOffsetMeters = static_cast<float>(fOutlineOffset),
+		.f3RotationDegrees = ReadModelMetadataVector(rMetadata, "rotationDegrees", rMetadataPath),
+		.f3Scale = ReadModelMetadataVector(rMetadata, "scale", rMetadataPath),
+		.f3Offset = ReadModelMetadataVector(rMetadata, "offset", rMetadataPath),
 		.bNavigationObstacle = rNavigationObstacle.get<bool>(),
 	};
 	if (modelMetadata.f3Scale.x <= 0.0f || modelMetadata.f3Scale.y <= 0.0f || modelMetadata.f3Scale.z <= 0.0f)
 	{
 		throw std::runtime_error(std::format("\"{}\" scale components must be positive", rMetadataPath.string()));
 	}
-	const nlohmann::json& rHardpoints = metadata.at("hardpoints");
+	const nlohmann::json& rHardpoints = rMetadata.at("hardpoints");
 	if (!rHardpoints.is_array())
 	{
 		throw std::runtime_error(std::format("\"{}\" hardpoints must be an array", rMetadataPath.string()));
@@ -134,6 +116,26 @@ inline ModelMetadata ReadModelMetadata(const std::filesystem::path& rMetadataPat
 		}
 	}
 	return modelMetadata;
+}
+
+// The sidecar's "hitbox" value as a hit-shape corner count: 0 for "sphere", otherwise a whole number from 3 to
+// kiModelOutlineVertexMaximum. Only the hit-shape bake and ModelViewer read it, so model export never depends on it.
+// Trust boundary: throws std::exception on any other value, including a missing key.
+inline int64_t ReadModelHitboxCornerCount(const nlohmann::json& rMetadata, const std::filesystem::path& rMetadataPath)
+{
+	if (rMetadata.contains("hitbox"))
+	{
+		const nlohmann::json& rHitbox = rMetadata.at("hitbox");
+		if (rHitbox == "sphere")
+		{
+			return 0;
+		}
+		if (rHitbox.is_number_integer() && rHitbox >= 3 && rHitbox <= kiModelOutlineVertexMaximum)
+		{
+			return rHitbox.get<int64_t>();
+		}
+	}
+	throw std::runtime_error(std::format(R"("{}" hitbox must be "sphere" or a whole number from 3 to {})", rMetadataPath.string(), kiModelOutlineVertexMaximum));
 }
 
 } // namespace common

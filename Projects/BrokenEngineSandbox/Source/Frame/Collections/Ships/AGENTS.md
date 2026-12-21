@@ -38,12 +38,11 @@ heading turn in `ShipBehaviours` follows the
   [fleet health rule](../Battleships/AGENTS.md#fleet-health-invariants) and
   fleet Omnis theirs (`../Omnis/AGENTS.md`).
 - A ship's collision and missile-damage shape uses its model's already aligned
-  baked `common::ModelOutline` directly, at the depth its sidecar hitbox setting
-  names: the box and radius enclose its convex hull and, for `kOutline`, its
-  outline polygon too, so a positive outline offset that extends past the hull
-  expands the box, radius, and pusher while a negative offset moves none of
-  them. Ship models require uniform authored scale. `kShipHitboxTypes` must name
-  each controller's Render model. Each ship PreCollision writes every row's
+  baked `common::ModelOutline` hull and `common::ModelHitShape` directly, found
+  through `common::HitShapeCrc`, at its `common::ModelHitboxLevel`
+  (`ShipHitboxes.cpp`); the box and radius enclose the hull and the hit
+  shape. Ship models require uniform authored scale. `kShipHitboxTypes` must
+  name each controller's Render model. Each ship PreCollision writes every row's
   radius and posed hitbox from its current pose
   (`../../../../../../Engine/Source/Frame/AGENTS.md` `## Architecture`), and
   each type's Render draws it in debug rendering; the hitbox ignores roll,
@@ -51,11 +50,9 @@ heading turn in `ShipBehaviours` follows the
   hull part past the cell edge is never hit from the neighbour cell; this is
   accepted by design. A row's pusher radius is its hitbox sphere radius times
   its type's `kShipHitboxTypes` pusher radius scale. Each `kShipHitboxTypes`
-  model's Z range also contains its local origin, which the bake keeps inside
-  its outline and so its box: `ShipHullContact`'s center-directed ray asserts
-  that it meets that prism, and the bake tests the origin against the outline
-  only (`../../../../../../DataPacker/Source/ExportJobs/AGENTS.md`
-  `## Model Alignment`), so a sidecar `offset` must not move the Z range off it.
+  model's box and Z range contain its local origin, because `ShipHullContact`'s
+  center-directed ray asserts that it meets that prism; no bake checks this, so
+  a sidecar `offset` must not move the origin out of them.
 - Shared startup caches each controller model's minimum origin height from its
   aligned upright geometry, keeping the hull at least 1 meter above water. A
   ship's effective flight height (`EffectiveShipFlightHeight`) is the maximum
