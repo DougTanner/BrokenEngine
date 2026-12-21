@@ -180,10 +180,8 @@ subsystems (DataPacker and the game) in `.agents/references/risk-tiers.md`.
   from the shooter position.
 - Missile homing after launch, beyond the launch offset it receives.
 - Any ModelViewer display of target points.
-- Removing `common::ModelHitboxLevel` branches (a separate Plan,
-  `Documents/Plans/Engine/RemoveDeadHitboxLevelBranches.md`, edits
-  `SampleShipHitboxOffset`'s switch; whichever lands second drops or keeps that
-  switch to match).
+- Removing other `common::ModelHitboxLevel` branches; `SampleShipHitboxOffset`'s
+  switch goes with the body `## In scope` replaces.
 
 ## Unresolved decisions
 

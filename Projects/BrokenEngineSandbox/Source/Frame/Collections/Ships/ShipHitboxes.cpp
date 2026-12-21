@@ -102,12 +102,8 @@ void XM_CALLCONV BuildShipHitbox(ShipType eType, ShipController eController, FXM
 	rHitbox.fMinimumZ = fHeight + rShapeHitbox.fMinimumZ;
 	rHitbox.fMaximumZ = fHeight + rShapeHitbox.fMaximumZ;
 	common::BuildWorldHull(rShapeHitbox.pf2BoxVertices, f2Position, fCos, fSin, rHitbox.pf2BoxVertices);
-
-	if (rShapeHitbox.eHitboxLevel == common::ModelHitboxLevel::kOutline)
-	{
-		rHitbox.iOutlineVertexCount = rShapeHitbox.iOutlineVertexCount;
-		common::BuildWorldHull(std::span<const XMFLOAT2>(rShapeHitbox.pf2OutlineVertices, static_cast<size_t>(rShapeHitbox.iOutlineVertexCount)), f2Position, fCos, fSin, rHitbox.pf2OutlineVertices);
-	}
+	rHitbox.iOutlineVertexCount = rShapeHitbox.iOutlineVertexCount;
+	common::BuildWorldHull(std::span<const XMFLOAT2>(rShapeHitbox.pf2OutlineVertices, static_cast<size_t>(rShapeHitbox.iOutlineVertexCount)), f2Position, fCos, fSin, rHitbox.pf2OutlineVertices);
 }
 
 XMVECTOR SampleShipHitboxOffset(ShipType eType, ShipController eController, common::RandomEngine& rRandomEngine)

@@ -675,17 +675,14 @@ static void TestAndCollectPair(const CollisionPairContext& rPairContext, int64_t
 		{
 			return;
 		}
-		if (pHitbox->eHitboxLevel == common::ModelHitboxLevel::kOutline)
+		std::span<const XMFLOAT2> outlineVertices(pHitbox->pf2OutlineVertices, static_cast<size_t>(pHitbox->iOutlineVertexCount));
+		if (!common::PointInPolygon({f3PathStart.x + fEnter * f3PathDelta.x, f3PathStart.y + fEnter * f3PathDelta.y}, outlineVertices))
 		{
-			std::span<const XMFLOAT2> outlineVertices(pHitbox->pf2OutlineVertices, static_cast<size_t>(pHitbox->iOutlineVertexCount));
-			if (!common::PointInPolygon({f3PathStart.x + fEnter * f3PathDelta.x, f3PathStart.y + fEnter * f3PathDelta.y}, outlineVertices))
+			// A crossing lost to rounding at a vertex is caught next tick, when the path starts inside.
+			fEnter = FirstOutlineCrossing(f3PathStart, f3PathDelta, outlineVertices, fEnter, fExit);
+			if (!std::isfinite(fEnter))
 			{
-				// A crossing lost to rounding at a vertex is caught next tick, when the path starts inside.
-				fEnter = FirstOutlineCrossing(f3PathStart, f3PathDelta, outlineVertices, fEnter, fExit);
-				if (!std::isfinite(fEnter))
-				{
-					return;
-				}
+				return;
 			}
 		}
 

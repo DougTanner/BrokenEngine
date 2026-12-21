@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/update-affected-code",
+  "symptom": "Propagation handoff restates the slice diff and existing guard conditions instead of returning Changed files none and citing the plan snapshot",
+  "date": "2026-12-21",
+  "sessionBranch": "claude/20016e29-7643-4f5d-8abd-317047f1aaf6",
+  "evidence": "selector: /update-affected-code handoff Changed files and Reviewer focus areas rows; result: a no-edit run listed the four slice files with regions already in its brief and restated guard conditions held by the snapshot ## Mechanism; bounding: return Changed files none and cite ## Mechanism for existing guard conditions"
+}

@@ -50,7 +50,7 @@ float AreaDamage::Get(FXMVECTOR vecPosition, const CollisionHitbox& rHitbox, uin
 	float fTotalDamage = 0.0f;
 	float fClosestDistance = std::numeric_limits<float>::max();
 	rvecClosestSource = vecPosition;
-	std::span<const XMFLOAT2> shapeVertices = rHitbox.eHitboxLevel == common::ModelHitboxLevel::kOutline ? std::span<const XMFLOAT2>(rHitbox.pf2OutlineVertices, static_cast<size_t>(rHitbox.iOutlineVertexCount)) : std::span<const XMFLOAT2>(rHitbox.pf2BoxVertices);
+	std::span<const XMFLOAT2> shapeVertices(rHitbox.pf2OutlineVertices, static_cast<size_t>(rHitbox.iOutlineVertexCount));
 
 	for (int64_t i = 0; i < siAreaDamageSourceCount; ++i)
 	{

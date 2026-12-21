@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/repo-code-review",
+  "symptom": "review brief repeats execution-card checks in focus areas",
+  "date": "2026-12-21",
+  "sessionBranch": "claude/20016e29-7643-4f5d-8abd-317047f1aaf6",
+  "evidence": "selector: /repo-code-review bridge prompt Scope affected-site notes; result: main inlined two reviewer focus conditions already documented in the snapshot ## Mechanism; bounding: cite ## Mechanism for documented conditions and keep only new reviewer focus inline"
+}
