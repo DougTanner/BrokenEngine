@@ -167,13 +167,12 @@ consistent). Two guards cover Shared data provenance:
   outside and `SharedDataStamp.txt`/`SharedDataPublish.txt` under the bootstrap
   mutex; no sidecar).
 
-ModelViewer's precompile target requires this inventory (reporting missing
-paths) and, in linked worktrees importing saved Shared properties, requires
-`SharedDataPublishIdentity` (`/compile` global property or saved Visual Studio
-property) to match `SharedDataPublish.txt` (`## Mode selection`), failing with
-both identities or any bootstrap-mutex read/timeout failure
-(`## Wrapper bootstrap Shared-data refresh`). Pack contents still use ordinary
-engine runtime validation.
+In linked worktrees importing saved Shared properties, ModelViewer's
+precompile target requires `SharedDataPublishIdentity` (`/compile` global
+property or saved Visual Studio property) to match `SharedDataPublish.txt`
+(`## Mode selection`), failing with both identities or any bootstrap-mutex
+read/timeout failure (`## Wrapper bootstrap Shared-data refresh`). Pack
+contents still use ordinary engine runtime validation.
 
 ## Wrapper bootstrap Shared-data refresh
 

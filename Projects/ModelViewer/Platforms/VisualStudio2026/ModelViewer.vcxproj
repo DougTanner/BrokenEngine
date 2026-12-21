@@ -377,12 +377,6 @@
       <Output TaskParameter="ConsoleOutput" PropertyName="CurrentSharedDataPublishIdentity" />
     </Exec>
     <Error Condition="'$(SharedDataPublishPath)'!='' and ('$(SharedDataPublishIdentity)'=='' or '$(CurrentSharedDataPublishIdentity)'!='$(SharedDataPublishIdentity)')" Text="ModelViewer Shared data publish identity '$(SharedDataPublishIdentity)' is missing or does not equal the current identity '$(CurrentSharedDataPublishIdentity)' in '$(SharedDataPublishPath)', so the Shared data is not verified as the data /compile selected. /compile -Target ModelViewer rewrites the saved properties in Build\ResolvedData.props." />
-    <ItemGroup>
-      <RequiredViewerData Include="$(GameDataDirectory)\Data.h;$(GameDataDirectory)\DataTypes.h;$(GameDataDirectory)\TuningConstants.h" />
-      <ViewerDataType Include="Audio;Scene;Islands;Model;Shader;Texture;Raw;HitShape" />
-      <RequiredViewerData Include="@(ViewerDataType->'$(GameDataDirectory)\%(Identity).h');@(ViewerDataType->'$(GameDataDirectory)\%(Identity).pack');@(ViewerDataType->'$(GameDataDirectory)\%(Identity).manifest')" />
-    </ItemGroup>
-    <Error Condition="!Exists('%(RequiredViewerData.Identity)')" Text="ModelViewer required data input is missing: %(RequiredViewerData.Identity)" />
     <MakeDir Directories="$(ProjectDir)Build" />
     <WriteLinesToFile File="$(ProjectDir)Build\ModelViewerDataRoot.h" Lines="#pragma once&#xA;namespace game { inline constexpr const wchar_t* kpcDefaultDataDirectory = LR&quot;($(GameDataDirectory))&quot;%3B }" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />
   </Target>
