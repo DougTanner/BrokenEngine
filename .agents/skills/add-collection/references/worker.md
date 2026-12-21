@@ -169,10 +169,6 @@ runner applies. The purpose and the triggers live in
     without rediscovery wherever that detail sits. Main schedules `/compile`
     after the C++ and project-membership stages are complete. Done when every
     affected target is present in that request.
-19. Return each runtime-observable acceptance criterion as an exact runtime
-    request naming the setup, action, observation, and required evidence. Main
-    schedules `/agent-harness` at the owning verification stage. Done when all
-    required runtime acceptance is present in the handoff, or none is required.
 
 ## Rules
 

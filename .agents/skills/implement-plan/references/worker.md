@@ -25,9 +25,9 @@ this skill — purpose, triggers, brief fields, and the handoff form — is
      each unit of an approved repeated sweep or migration has passed the
      focused check its plan defines before any unit depending on it starts.
 4. Stop any item where plan and repository reality meaningfully conflict, and
-   quote the plan assumption and the repository evidence as a residual. Done
-   when each conflicting item is stopped with its residual recorded and the
-   independent valid items continue.
+   record a residual that cites the plan assumption and states the repository
+   evidence against it. Done when each conflicting item is stopped with its
+   residual recorded and the independent valid items continue.
 5. Apply compatible specialist instructions in this same context. Done when
    each applicable specialist instruction is applied, or its requirement for
    another role is recorded for return to the manager.
@@ -36,8 +36,8 @@ this skill — purpose, triggers, brief fields, and the handoff form — is
    completed before slices per the Plan review and Implement and propagate steps
    of [`change-workflow.md`](../../../references/change-workflow.md)). The Run
    targeted pre-review checks step owns the full static pass after propagation.
-   Done when focused post-edit checks pass and slices return only post-edit full
-   static, build, runtime, harness, and review checks.
+   Done when focused post-edit checks pass and every other post-edit check is
+   left to its owning step.
 7. Record each changed file in the `Changed files` row form
    [`../SKILL.md`](../SKILL.md) `## Handoff` states, and for code emit an
    affected-site note naming the symbol/pattern and search scope for each

@@ -33,12 +33,10 @@ and whether a save/replay version bump applies.
 
 This specialist returns no envelope of its own; its results fold into the
 enclosing [`/implement-plan`](../implement-plan/SKILL.md) handoff. Name every
-consuming client/server target under `Build required`, the runtime
-acceptance criteria in the `Runtime acceptance requests` form
-[`/implement-plan`](../implement-plan/SKILL.md) `## Handoff` declares, the
-tuple-position, carry-forward, initialization, transfer, hydration, and
-identity invariants under `Reviewer focus areas`, and a stale exemplar or
-unresolved CRC/version decision under `Residuals`.
+consuming client/server target under `Build required`, the tuple-position,
+carry-forward, initialization, transfer, hydration, and identity invariants
+under `Reviewer focus areas`, and a stale exemplar or unresolved CRC/version
+decision under `Residuals`.
 
 ## References
 

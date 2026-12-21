@@ -44,42 +44,39 @@ un-snapshotted post-plan user changes (`none` otherwise), plus:
 
 Return the shared handoff form in
 [`../../references/subagent-handoff.md`](../../references/subagent-handoff.md)
-(`## Handoffs`), extended with the fields below; a field naming a plan or card
-check also gives its criterion ID:
+(`## Handoffs`), extended with the fields below; a row that refers to an item,
+check, or assumption the plan, card, or brief holds cites it by ID, or by
+section and bullet when it has none, in place of its wording:
 
 - `Affected-site triggers` — one row each: kind, symbol/pattern, and search
   scope; or `none found`.
-- `Reviewer focus areas` — verify X holds when Y, or for a check the plan or
-  card holds, its citation plus only the new focus; or none.
-- `Runtime acceptance requests` — cite the plan/card path plus needed `##`
-  selector per `subagent-handoff.md` `## Handoffs`, then add one row per
-  criterion missing setup, action, observation, or required evidence there
-  (only the missing parts); give all four parts when no cited home exists; or
-  none.
+- `Reviewer focus areas` — one row per open risk not under `Residuals`: verify X
+  holds when Y, or the criterion ID alone when a plan or card check settles it;
+  an area a specialist skill names gets a row only for such a risk; or none.
 
 Each shared `Build required` row names its distinct target and that target's
 configuration/platform inline in every case; when the field would push the
 handoff past the shared character cap, only the per-file attribution — which
 selected project-member `.cpp` belongs to which target, and which targets
-consume a changed header — moves with the overflow below. Each shared
-`Residuals` row names a contradiction, incomplete item, or blocker with
-evidence, using `none` when absent. Shared `Decisive checks` rows carry
-recorded build, static-check, or test command output, one verdict row per
-brief `Acceptance` item, and one
-`same-context audit: <n> risks checked, <m> open` row, never a row per other
-focused read, search, or trace, even one run as a shell command; a successful
-command row carries its verdict and decisive count or value, not matched lines
-or symbols. Each open risk also appears as a `Residuals` or
-`Reviewer focus areas` row.
+consume a changed header — moves with the overflow below. Shared `Residuals`
+carries one row, with evidence, for each blocker; each assigned item, and each
+check the slice ran or the brief's `Acceptance` lists, that is unfinished,
+contradicted, or failed; and each runtime check whose setup, action,
+observation, or required evidence no cited source holds, naming the missing
+part. `Status: PASS` with `Residuals: none` means every assigned item was
+implemented. A shared `Decisive checks` row is
+`<check> — <verdict> — <decisive count or value, if any>`: one per recorded
+build, static-check, or test command, and one
+`same-context audit: <n> risks checked, <m> open` row; any other focused read,
+search, or trace gets no row there, even one run as a shell command.
 
-In each shared `Changed files` row, give as its region the changed functions,
-types, or sections (or `whole file` for a file the slice adds or deletes), and
-the assigned item (section and label/bullet) each one realizes, and only those.
-Past the shared character cap, the overflow file cited under `Evidence` follows
-`../../references/subagent-handoff.md` `## Handoffs`. Build requests must be
-executable without rediscovery wherever the per-`.cpp` detail sits, inline or
-in that cited file: it names the exact target, configuration/platform, and
-selected project-member path, and each changed header names every consuming
+In each shared `Changed files` row, give as its region only the changed
+functions, types, or sections, or `whole file` for a file the slice adds or
+deletes. Past the shared character cap, the overflow file cited under `Evidence`
+follows `../../references/subagent-handoff.md` `## Handoffs`. Build requests
+must be executable without rediscovery wherever the per-`.cpp` detail sits,
+inline or in that cited file: it names the exact target, configuration/platform,
+and selected project-member path, and each changed header names every consuming
 target and configuration/platform. The manager dispatches the assigned
 build/runtime role and routes its concise result or later fix work.
 

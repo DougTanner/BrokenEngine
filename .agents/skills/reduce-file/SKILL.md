@@ -94,18 +94,17 @@ implementer to decide.
 - `Reduction result` — the original and final `bt-token-v1` sizes, and the
   approved moves completed.
 
-Each shared `Residuals` row names a plan contradiction or a file still above
-the threshold, using `none` when absent.
+Each shared `Residuals` row names a file still above the threshold or a case
+[`../implement-plan/SKILL.md`](../implement-plan/SKILL.md) `## Handoff` lists,
+using `none` when absent.
 
-Return the `/implement-plan` extension fields with it, including
-`Runtime acceptance requests` —
-[`../implement-plan/SKILL.md`](../implement-plan/SKILL.md) `## Handoff` — with
-`Reviewer focus areas` naming the approved boundary, ownership, includes,
-affinity, and behavior preservation.
+Return the extension fields that section declares, with `Reviewer focus areas`
+naming the approved boundary, ownership, includes, affinity, and behavior
+preservation.
 
 Main schedules `/compile` and any runtime verification at their owning Change
-Workflow stages; approved execution returns those exact requests and does not
-claim they ran inline.
+Workflow stages; approved execution returns the exact `Build required` rows and
+does not claim that either ran inline.
 
 ## References
 
