@@ -267,9 +267,6 @@ void ExportIsland::Export()
 	ExportedIsland exported;
 	ExportIslandData(mInputPath, exported);
 
-	std::filesystem::path relativeFile = mRelativeDirectory;
-	relativeFile /= mInputPath.filename();
-
 	IslandChunkPayloadSizes payloadSizes = ComputeValidatedIslandChunkPayloadSizes(mInputPath, exported.iHeightmapWidth, exported.iHeightmapHeight, exported.iMeshVertexCount, exported.iMeshIndexCount, exported.iThumbnailWidth, exported.iThumbnailHeight, exported.iValidAreaVertexCount);
 
 	// Quantize elevation and -shoreSdf to interleaved IEEE half-floats (RG16: R = elevation, G = -shoreSdf)
@@ -304,21 +301,10 @@ void ExportIsland::Export()
 	auto [pHeader, dataSpan] = AllocateHeaderAndData(std::ssize(compressed));
 	pHeader->iUncompressedSize = payloadSizes.iTotalBytes;
 
-	std::filesystem::path ambientOcclusionFile(relativeFile);
-	ambientOcclusionFile /= kpcIslandAmbientOcclusion;
-	pHeader->islandHeader.ambientOcclusionCrc = common::Crc(ambientOcclusionFile.string());
-
-	std::filesystem::path colorsFile(relativeFile);
-	colorsFile /= kpcIslandColor;
-	pHeader->islandHeader.colorsCrc = common::Crc(colorsFile.string());
-
-	std::filesystem::path normalsFile(relativeFile);
-	normalsFile /= kpcIslandNormals;
-	pHeader->islandHeader.normalsCrc = common::Crc(normalsFile.string());
-
-	std::filesystem::path masksFile(relativeFile);
-	masksFile /= kpcIslandMasks;
-	pHeader->islandHeader.masksCrc = common::Crc(masksFile.string());
+	pHeader->islandHeader.ambientOcclusionCrc = common::Crc(mRelativeFile + "\\" + kpcIslandAmbientOcclusion);
+	pHeader->islandHeader.colorsCrc = common::Crc(mRelativeFile + "\\" + kpcIslandColor);
+	pHeader->islandHeader.normalsCrc = common::Crc(mRelativeFile + "\\" + kpcIslandNormals);
+	pHeader->islandHeader.masksCrc = common::Crc(mRelativeFile + "\\" + kpcIslandMasks);
 
 	pHeader->islandHeader.iHeightmapWidth = static_cast<int32_t>(exported.iHeightmapWidth);
 	pHeader->islandHeader.iHeightmapHeight = static_cast<int32_t>(exported.iHeightmapHeight);

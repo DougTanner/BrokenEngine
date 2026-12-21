@@ -1016,12 +1016,7 @@ void ExportScene::MainExport(const GltfSceneDecoder* pGltfDecoder, const AssimpS
 	for (int64_t i = 0; i < std::ssize(rData.textures); ++i)
 	{
 		const SceneTexture& rTexture = rData.textures.at(static_cast<size_t>(i));
-		std::filesystem::path relativeFile = mRelativeDirectory;
-		relativeFile /= mInputPath.filename();
-		relativeFile += ".Texture";
-		relativeFile += std::to_string(rTexture.iSource);
-		relativeFile += TextureIntermediateSuffix(rData.textures.at(static_cast<size_t>(i)).vkFormat);
-		pTextureCrcs[pHeader->sceneHeader.uiTextureCount++] = common::Crc(relativeFile.string());
+		pTextureCrcs[pHeader->sceneHeader.uiTextureCount++] = common::Crc(mRelativeFile + ".Texture" + std::to_string(rTexture.iSource) + TextureIntermediateSuffix(rData.textures.at(static_cast<size_t>(i)).vkFormat));
 	}
 
 	LOG(kDefault, kDebug, "Materials: {} (original), {} (after splitting)", rData.iSourceMaterialCount, uiMaterialCount);

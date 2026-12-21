@@ -93,12 +93,11 @@ ExportJob::ExportJob(common::ChunkFlags_t rChunkFlags, const std::filesystem::pa
 	{
 		mRelativeDirectory = mInputPath.native().substr(gpFileManager->mpInputDirectories[1].native().size() + 1);
 	}
+	mRelativeFile = common::ToString(mRelativeDirectory.native());
+	mCrc = common::Crc(mRelativeFile);
 	mRelativeDirectory.remove_filename();
 
 	std::filesystem::create_directories(GetCacheDirectory());
-
-	mRelativeFile = mRelativeDirectory.string() + mInputPath.filename().string();
-	mCrc = common::Crc(mRelativeFile);
 }
 
 std::filesystem::path ExportJob::GetCacheDirectory() const
@@ -286,17 +285,13 @@ std::vector<std::byte>& ExportJob::RunExport()
 		throw std::runtime_error(std::format("Input fingerprint changed during export for \"{}\"", mInputPath));
 	}
 
-	std::filesystem::path relativeFile = mRelativeDirectory;
-	relativeFile /= mInputPath.filename();
-
 	common::ChunkHeader* pChunkHeader = reinterpret_cast<common::ChunkHeader*>(mHeaderAndData.data());
 	pChunkHeader->iMagic = common::ChunkHeader::kiMagic;
-	pChunkHeader->crc = common::Crc(relativeFile.string());
-	LOG(kDefault, kDebug, "\"{}\" -> {:#018x}", relativeFile, pChunkHeader->crc);
+	pChunkHeader->crc = mCrc;
+	LOG(kDefault, kDebug, "\"{}\" -> {:#018x}", mRelativeFile, pChunkHeader->crc);
 	pChunkHeader->flags = mChunkFlags;
-	std::string relativeFileString = common::ToString(relativeFile.native());
-	ASSERT(relativeFileString.length() < MAX_PATH);
-	std::memcpy(pChunkHeader->pcPath, relativeFileString.c_str(), sizeof(*relativeFileString.c_str()) * relativeFileString.length());
+	ASSERT(std::cmp_less(mRelativeFile.length(), MAX_PATH));
+	std::memcpy(pChunkHeader->pcPath, mRelativeFile.c_str(), sizeof(*mRelativeFile.c_str()) * mRelativeFile.length());
 
 	// The fingerprint is the cache completion marker. Remove it before mutating the chunk so any write
 	// or derived-metadata failure leaves the job unambiguously dirty.

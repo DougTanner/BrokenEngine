@@ -26,6 +26,12 @@ its output.
 - Before a clean cached chunk body is republished, its CRC is checked against
   the `.meta` record and its chunk-header CRC against the job's path CRC; a
   failed read or a mismatch logs a warning and falls back to a full re-export.
+- A job's path CRC and its chunk header's `pcPath` come from one UTF-8
+  input-root-relative path string, `ExportJob::mRelativeFile`. A CRC by which
+  one chunk references another generated chunk must equal that chunk's header
+  CRC, so build its text by appending to `mRelativeFile`, never through
+  `std::filesystem::path::string()`, whose narrow text follows the process code
+  page (`DataPacker/Source/AGENTS.md` `## Architecture`).
 - A successful export writes derived metadata before the primary fingerprint.
   Interrupted or failed work therefore remains dirty, and jobs remove incomplete
   sidecars in `CleanupOnFailure()`.
