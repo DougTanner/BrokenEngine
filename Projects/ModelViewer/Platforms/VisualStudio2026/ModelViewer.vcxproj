@@ -66,13 +66,8 @@
     <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderWaterLayout.h" />
     <ClInclude Include="..\..\..\..\Projects\BrokenEngineSandbox\Data\Shaders\ShaderLayouts.h" />
     <ClInclude Include="$(ProjectDir)Build\ModelViewerDataRoot.h" />
-    <ClInclude Include="$(GameDataDirectory)\Data.h" />
     <ClInclude Include="$(GameDataDirectory)\DataTypes.h" />
-    <ClInclude Include="$(GameDataDirectory)\Audio.h" />
-    <ClInclude Include="$(GameDataDirectory)\Scene.h" />
-    <ClInclude Include="$(GameDataDirectory)\Islands.h" />
     <ClInclude Include="$(GameDataDirectory)\Model.h" />
-    <ClInclude Include="$(GameDataDirectory)\HitShape.h" />
     <ClInclude Include="$(GameDataDirectory)\Shader.h" />
     <ClInclude Include="$(GameDataDirectory)\Texture.h" />
     <ClInclude Include="$(GameDataDirectory)\Raw.h" />

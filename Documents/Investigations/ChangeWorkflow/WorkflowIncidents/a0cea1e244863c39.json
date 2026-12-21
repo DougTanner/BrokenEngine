@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "Preparation runs the vcxproj membership resolver for removals that need no membership record",
+  "date": "2026-12-21",
+  "sessionBranch": "claude/952a186f-2859-44f6-9289-67dfbd434981",
+  "evidence": "Selector: .agents/skills/update-vcxproj/scripts/Resolve-VcxprojMembership.ps1 on generated headers. Result: exit 1, input.file-unreadable, because a linked worktree has no generated headers on disk. Cost: the planner read the resolver by hand, although a membership removal needs no record under .agents/skills/update-vcxproj/references/worker.md Step 1."
+}

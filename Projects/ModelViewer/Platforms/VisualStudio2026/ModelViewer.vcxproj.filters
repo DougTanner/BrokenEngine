@@ -18,13 +18,8 @@
     <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderWaterLayout.h"><Filter>Engine\Data\Shaders</Filter></ClInclude>
     <ClInclude Include="..\..\..\..\Projects\BrokenEngineSandbox\Data\Shaders\ShaderLayouts.h"><Filter>Game\Data\Shaders</Filter></ClInclude>
     <ClInclude Include="$(ProjectDir)Build\ModelViewerDataRoot.h"><Filter>DataFiles</Filter></ClInclude>
-    <ClInclude Include="$(GameDataDirectory)\Data.h"><Filter>DataFiles</Filter></ClInclude>
     <ClInclude Include="$(GameDataDirectory)\DataTypes.h"><Filter>DataFiles</Filter></ClInclude>
-    <ClInclude Include="$(GameDataDirectory)\Audio.h"><Filter>DataFiles</Filter></ClInclude>
-    <ClInclude Include="$(GameDataDirectory)\Scene.h"><Filter>DataFiles</Filter></ClInclude>
-    <ClInclude Include="$(GameDataDirectory)\Islands.h"><Filter>DataFiles</Filter></ClInclude>
     <ClInclude Include="$(GameDataDirectory)\Model.h"><Filter>DataFiles</Filter></ClInclude>
-    <ClInclude Include="$(GameDataDirectory)\HitShape.h"><Filter>DataFiles</Filter></ClInclude>
     <ClInclude Include="$(GameDataDirectory)\Shader.h"><Filter>DataFiles</Filter></ClInclude>
     <ClInclude Include="$(GameDataDirectory)\Texture.h"><Filter>DataFiles</Filter></ClInclude>
     <ClInclude Include="$(GameDataDirectory)\Raw.h"><Filter>DataFiles</Filter></ClInclude>
