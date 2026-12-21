@@ -31,8 +31,8 @@ unique lowercase-hex `{8-4-4-4-12}` GUID.
    | generated `$(GameDataDirectory)\*.h` | `Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md` |
    | `.h` under shader trees | `Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md` |
    | nested `ThirdParty/Prebuilts/Source/{Engine,DataPacker}/**` | `ThirdParty/Prebuilts/Platforms/VisualStudio2026/AGENTS.md`, or supplied ownership snapshot |
-   | client/shared `Engine/Source/**` | `Projects/ModelViewer/AGENTS.md` `## Build and data ownership` |
-   | `Common/**` | DataPacker: supplied ownership snapshot or consuming project; ModelViewer: `Projects/ModelViewer/AGENTS.md` `## Build and data ownership` |
+   | `Common/**` | DataPacker: supplied ownership snapshot or consuming project |
+   | any conditional path, when its question covers ModelViewer membership | `Projects/ModelViewer/AGENTS.md` `## Build and data ownership` |
 
    `non-member` is a path deliberately never carried as a project item, a
    routine result and not a blocker. Stop and report the path, never guess, when

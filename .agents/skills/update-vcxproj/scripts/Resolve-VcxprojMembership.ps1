@@ -199,7 +199,7 @@ function Resolve-PathMapping
 			projects = @()
 			itemType = 'ClInclude'
 			filter = 'DataFiles'
-			detail = 'Scoped game targets, but the client-only generated Shader.h is omitted from the server.'
+			detail = 'Scoped game targets, but the client-only generated Shader.h is omitted from the server; ModelViewer membership is per-file scoped authority.'
 		}
 	}
 
