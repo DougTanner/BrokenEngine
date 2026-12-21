@@ -19,6 +19,12 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-21 claude/4175ff28-811f-422e-93c1-9941417e070e —
+  `DataPacker/Source/ExportJobs/ExportHitShape.cpp:127` — the
+  `!stripEdges.empty()` guard around the strip `InflatePaths` call and the
+  covered `Difference` no longer changes behavior, because every triangle now
+  pushes its longest edge and both Clipper2 calls return empty on empty input —
+  drop the guard and the indentation it adds
 - 2026-12-21 claude/ea1d0af6-49a7-4a47-b58b-b9d6732e1332 —
   `DataPacker/Source/ExportJobs/ExportHitShape.cpp:131` — `if (!strips.empty())`
   guards the covered/uncovered block, but every triangle now pushes a strip, so

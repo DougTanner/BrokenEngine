@@ -16,7 +16,7 @@ public:
 	// The payload size folds in so a size-changing layout edit auto-dirties cached chunks; a same-size reorder, a change
 	// to the silhouette or the outward steps that grow it, or a change to ExportModel's shared helpers needs the raw
 	// version bumped
-	static constexpr int64_t kiVersion = Version(6 + sizeof(common::ModelHitShape));
+	static constexpr int64_t kiVersion = Version(10 + sizeof(common::ModelHitShape));
 
 	ExportHitShape(common::ChunkFlags_t rChunkFlags, const std::filesystem::path& rFile)
 	: ExportJob(rChunkFlags, rFile, kiVersion)

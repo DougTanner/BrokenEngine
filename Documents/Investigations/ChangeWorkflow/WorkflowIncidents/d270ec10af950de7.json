@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Main reads RefactorCandidates.md entries when only the header filing rules are needed",
+  "date": "2026-12-21",
+  "sessionBranch": "claude/4175ff28-811f-422e-93c1-9941417e070e",
+  "evidence": "selector: Get-Content Documents/Investigations/Engine/RefactorCandidates.md -TotalCount 40 at the Verify and land step; result: about 20 unrelated entry lines past the ## Entries heading entered main context; bounding: read only through the ## Entries heading (line 20), which holds the filing rules"
+}
