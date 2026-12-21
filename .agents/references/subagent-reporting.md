@@ -80,13 +80,15 @@ In every field, keep framing (IDs/locators, dispositions, scope, trigger, short
 notes, required fields) concise; never repeat or paraphrase values cited sources
 hold (hashes, spans, diagnostics, problems, remedies) or paste blocks from them,
 docs, skills, Plans, transcripts, unrelated handoffs, or raw XML/logs (deleted
-Plan: approved text or Git-history path). Saved review findings pass only path,
-finding ID, disposition, and added manager/user decisions not in that output;
-non-finding review outputs keep their skill-required path + selector. Pass
-compact inline evidence only when no readable file holds it. Exception: pass
-each `/verify-external-claims` claim (even if a cited file holds it) only as one
-inline `<claim ID> — <exact proposition> — <verdict> — <main's disposition>` row
-(plus its `Sources` row when `/create-follow-up-plans` relies on it).
+Plan: approved text or Git-history path). Pass each saved review finding only as
+one `<review output path> — <finding ID> — <disposition> — <added decision, or none>`
+row, each path and finding ID pair counting as one citation (added decision: a
+manager/user decision not in that output); non-finding review outputs keep their
+skill-required path + selector. Pass compact inline evidence only when no
+readable file holds it. Exception: pass each `/verify-external-claims` claim
+(even if a cited file holds it) only as one inline
+`<claim ID> — <exact proposition> — <verdict> — <main's disposition>` row (plus
+its `Sources` row when `/create-follow-up-plans` relies on it).
 
 Authorization source: the approved plan's `## In scope` and `## Out of scope`
 sections, or the explicit user-instruction list for unplanned work, plus the
