@@ -5,6 +5,8 @@
 #include "Graphics/Debug/DebugRender.h"
 #endif
 
+#include "Frame/Collections/Ships/ShipBehaviours.h"
+
 namespace game
 {
 
@@ -43,9 +45,10 @@ void InitializeShipHitboxes()
 			rShape.missileTubes = std::span<const common::PackedModelHardpoint>(reinterpret_cast<const common::PackedModelHardpoint*>(rChunk.pData + iTubesOffset), rModelHeader.uiMissileTubeCount);
 			int64_t iBaysOffset = common::ModelHeader::FighterLaunchBaysOffset(rChunk.pHeader->iSize, rModelHeader.uiMissileTubeCount);
 			rShape.fighterLaunchBays = std::span<const common::PackedModelHardpoint>(reinterpret_cast<const common::PackedModelHardpoint*>(rChunk.pData + iBaysOffset), rModelHeader.uiFighterLaunchBayCount);
+			rShape.targetPoints = std::span<const XMFLOAT2>(rHitShape.pf2TargetPoints, static_cast<size_t>(rType.iTargetPointCount));
 
-			// A zero-count hit shape is a sphere, whose polygon holds the hull for ShipHullContact; any other count is the
-			// outline the hit shape gives.
+			// A zero-count hit shape is a sphere, whose polygon holds the hull; any other count is the outline the hit shape
+			// gives.
 			bool bSphere = rHitShape.iVertexCount == 0;
 			std::span<const XMFLOAT2> shapeVertices = bSphere ? hullVertices : std::span<const XMFLOAT2>(rHitShape.pf2Vertices, static_cast<size_t>(rHitShape.iVertexCount));
 			engine::CollisionHitbox& rHitbox = rShape.hitbox;
@@ -108,85 +111,48 @@ void XM_CALLCONV BuildShipHitbox(ShipType eType, ShipController eController, FXM
 
 XMVECTOR SampleShipHitboxOffset(ShipType eType, ShipController eController, common::RandomEngine& rRandomEngine)
 {
-	// Pull aimed points slightly inward so homing missiles strike the hull instead of grazing an edge.
-	static constexpr float kfHitboxAimInsetScale = 0.85f;
-	static constexpr int64_t kiHitboxSampleAttempts = 16;
+	std::span<const XMFLOAT2> targetPoints = gShipHitboxShapes[std::to_underlying(eType)][std::to_underlying(eController)].targetPoints;
+	XMFLOAT2 f2Point = targetPoints[common::Random(std::ssize(targetPoints) - 1, rRandomEngine)];
+	return XMVectorSet(f2Point.x, f2Point.y, 0.0f, 0.0f);
+}
 
-	const ShipHitboxShape& rShape = gShipHitboxShapes[std::to_underlying(eType)][std::to_underlying(eController)];
-	const engine::CollisionHitbox& rHitbox = rShape.hitbox;
-
-	switch (rHitbox.eHitboxLevel)
-	{
-		case common::ModelHitboxLevel::kOutline:
-		{
-			std::span<const XMFLOAT2> outlineVertices(rHitbox.pf2OutlineVertices, static_cast<size_t>(rHitbox.iOutlineVertexCount));
-			XMFLOAT2 f2Minimum = rHitbox.pf2BoxVertices[0];
-			float fSpanX = rHitbox.pf2BoxVertices[2].x - f2Minimum.x;
-			float fSpanY = rHitbox.pf2BoxVertices[2].y - f2Minimum.y;
-			for (int64_t i = 0; i < kiHitboxSampleAttempts; ++i)
-			{
-				float fX = f2Minimum.x + common::Random(rRandomEngine) * fSpanX;
-				float fY = f2Minimum.y + common::Random(rRandomEngine) * fSpanY;
-				if (common::PointInPolygon({fX, fY}, outlineVertices))
-				{
-					XMFLOAT2 f2Scaled {fX * kfHitboxAimInsetScale, fY * kfHitboxAimInsetScale};
-					if (common::PointInPolygon(f2Scaled, outlineVertices))
-					{
-						return XMVectorSet(f2Scaled.x, f2Scaled.y, 0.0f, 0.0f);
-					}
-					return XMVectorSet(fX, fY, 0.0f, 0.0f);
-				}
-			}
-			return XMVectorZero();
-		}
-		case common::ModelHitboxLevel::kSphere:
-		{
-			float fRadius = rShape.fRadius;
-			float fRadiusSquared = fRadius * fRadius;
-			for (int64_t i = 0; i < kiHitboxSampleAttempts; ++i)
-			{
-				float fX = (2.0f * common::Random(rRandomEngine) - 1.0f) * fRadius;
-				float fY = (2.0f * common::Random(rRandomEngine) - 1.0f) * fRadius;
-				if (fX * fX + fY * fY <= fRadiusSquared)
-				{
-					return XMVectorSet(fX * kfHitboxAimInsetScale, fY * kfHitboxAimInsetScale, 0.0f, 0.0f);
-				}
-			}
-			return XMVectorZero();
-		}
-	}
-	ASSERT(false);
-	std::unreachable();
+XMVECTOR ShipTargetPoint(ShipType eType, ShipController eController, engine::registry_id_t shooterId, engine::registry_id_t targetId)
+{
+	std::span<const XMFLOAT2> targetPoints = gShipHitboxShapes[std::to_underlying(eType)][std::to_underlying(eController)].targetPoints;
+	// Scales the hash's high half: its low k bits depend only on each input byte's low k bits.
+	common::crc_t uiHash = common::Crc(std::array {shooterId.uuid.iValue, targetId.uuid.iValue});
+	uint64_t uiIndex = ((uiHash >> 32) * static_cast<uint64_t>(targetPoints.size())) >> 32;
+	XMFLOAT2 f2Point = targetPoints[static_cast<size_t>(uiIndex)];
+	return XMVectorSet(f2Point.x, f2Point.y, 0.0f, 0.0f);
 }
 
 #if defined(BT_CLIENT)
-XMVECTOR XM_CALLCONV ShipHullContact(ShipType eType, ShipController eController, FXMVECTOR vecPosition, FXMVECTOR vecDirection, FXMVECTOR vecShooterPosition)
+XMVECTOR XM_CALLCONV ShipHullContact(ShipType eType, ShipController eController, FXMVECTOR vecPosition, FXMVECTOR vecDirection, FXMVECTOR vecStart, GXMVECTOR vecPoint)
 {
 	const engine::CollisionHitbox& rHitbox = gShipHitboxShapes[std::to_underlying(eType)][std::to_underlying(eController)].hitbox;
-	XMVECTOR vecOffset = XMVectorSubtract(vecShooterPosition, vecPosition);
+	XMVECTOR vecOffset = XMVectorSubtract(vecStart, vecPosition);
 	float fX = XMVectorGetX(vecOffset);
 	float fY = XMVectorGetY(vecOffset);
 	float fCosine = XMVectorGetX(vecDirection);
 	float fSine = XMVectorGetY(vecDirection);
 	XMFLOAT3A f3Start {fCosine * fX + fSine * fY, -fSine * fX + fCosine * fY, XMVectorGetZ(vecOffset)};
-	XMFLOAT3A f3Delta {-f3Start.x, -f3Start.y, -f3Start.z};
+	XMFLOAT3A f3Delta {XMVectorGetX(vecPoint) - f3Start.x, XMVectorGetY(vecPoint) - f3Start.y, -f3Start.z};
 	float fEnter = 0.0f;
 	float fExit = std::numeric_limits<float>::max();
 	bool bHit = common::ClipSegmentToPrism(f3Start, f3Delta, rHitbox.pf2BoxVertices, rHitbox.fMinimumZ, rHitbox.fMaximumZ, fEnter, fExit);
 	ASSERT(bHit);
 	std::span<const XMFLOAT2> outlineVertices(rHitbox.pf2OutlineVertices, static_cast<size_t>(rHitbox.iOutlineVertexCount));
 	float fContact = fEnter;
-	if (fEnter <= 0.0f || !common::PointInPolygon({f3Start.x + fEnter * f3Delta.x, f3Start.y + fEnter * f3Delta.y}, outlineVertices))
+	if (!common::PointInPolygon({f3Start.x + fEnter * f3Delta.x, f3Start.y + fEnter * f3Delta.y}, outlineVertices))
 	{
-		// The first crossing ahead is the entry from outside, or the exit surface when overlapping ships put the shooter
-		// inside. A path that leaves the prism through its top or bottom first ends there, at fExit.
-		// An outline edge lying on a box face can round to a crossing just below fEnter, so a search from that face starts
-		// slightly earlier. A search from the shooter itself takes no tolerance, because a crossing behind it is no contact.
+		// The first outline crossing after the box entry; a path that leaves the prism through its top or bottom first
+		// ends there, at fExit. An outline edge lying on a box face can round to a crossing just below fEnter, so the
+		// search starts slightly earlier.
 		static constexpr float kfEnterTolerance = 1.0e-5f;
-		float fSearchStart = fEnter > 0.0f ? fEnter - kfEnterTolerance : 0.0f;
-		fContact = std::min(engine::FirstOutlineCrossing(f3Start, f3Delta, outlineVertices, fSearchStart, fExit), fExit);
+		fContact = std::min(engine::FirstOutlineCrossing(f3Start, f3Delta, outlineVertices, fEnter - kfEnterTolerance, fExit), fExit);
 	}
-	return XMVectorSetW(XMVectorMultiplyAdd(XMVectorReplicate(fContact), XMVectorSubtract(vecPosition, vecShooterPosition), vecShooterPosition), 1.0f);
+	XMVECTOR vecEnd = XMVectorSetZ(RotateByHeading(vecDirection, vecPoint, vecPosition), XMVectorGetZ(vecPosition));
+	return XMVectorSetW(XMVectorMultiplyAdd(XMVectorReplicate(fContact), XMVectorSubtract(vecEnd, vecStart), vecStart), 1.0f);
 }
 
 static void DebugRenderPrism(const engine::RenderBasis& rBasis, std::span<const XMFLOAT2> vertices, float fMinimumZ, float fMaximumZ, const XMFLOAT4A& rf4Color)

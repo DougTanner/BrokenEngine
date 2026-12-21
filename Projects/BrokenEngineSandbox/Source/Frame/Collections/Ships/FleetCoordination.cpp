@@ -74,34 +74,34 @@ static ShipTactic XM_CALLCONV AttackTactic(FXMVECTOR vecEnemyPosition)
 	};
 }
 
-// Starts a veer-off from an enemy within kfVeerOffStartDistanceSquared in x/y, else attacks it. The
-// veer-off point is the enemy position, moved kfVeerOffStartDistance toward the blocked side when exactly one side of
+// Starts a veer-off from the attacked enemy's aim point within kfVeerOffStartDistanceSquared in x/y, else attacks it.
+// The veer-off point is the aim point, moved kfVeerOffStartDistance toward the blocked side when exactly one side of
 // the away direction is blocked within kfVeerOffSideProbeDistance, so the Fighter turns to the clear side. A side is
 // tested against the rectangles the board selects and, unsnapped, the terrain of the graph the veer-off route reads.
-static ShipTactic XM_CALLCONV AttackOrStartVeerOff(const engine::CellStaticData& rStaticData, int64_t iClearanceTier, FXMVECTOR vecPosition, FXMVECTOR vecEnemyPosition, NavRectangleBoard& rNavRectangleBoard, ShipFlags_t& rFlags, XMVECTOR& rVecVeerOffPoint)
+static ShipTactic XM_CALLCONV AttackOrStartVeerOff(const engine::CellStaticData& rStaticData, int64_t iClearanceTier, FXMVECTOR vecPosition, FXMVECTOR vecAimPoint, NavRectangleBoard& rNavRectangleBoard, ShipFlags_t& rFlags, XMVECTOR& rVecVeerOffPoint)
 {
-	if (HorizontalDistanceSquared(vecPosition, vecEnemyPosition) <= kfVeerOffStartDistanceSquared)
+	if (HorizontalDistanceSquared(vecPosition, vecAimPoint) <= kfVeerOffStartDistanceSquared)
 	{
 		rFlags.Set(ShipFlags::kVeerOff);
 
 		// The span is valid only until the next Select, which VeerOffTactic's route makes.
-		std::span<const engine::NavRectangle> rectangles = rNavRectangleBoard.Select(vecPosition, vecEnemyPosition);
+		std::span<const engine::NavRectangle> rectangles = rNavRectangleBoard.Select(vecPosition, vecAimPoint);
 		const engine::NavData& rNavData = NavigationTierData(rStaticData, iClearanceTier);
-		XMVECTOR vecLeftNormal = XMVector2Orthogonal(HorizontalNormal(XMVectorSubtract(vecPosition, vecEnemyPosition)));
+		XMVECTOR vecLeftNormal = XMVector2Orthogonal(HorizontalNormal(XMVectorSubtract(vecPosition, vecAimPoint)));
 		XMVECTOR vecProbeOffset = XMVectorScale(vecLeftNormal, kfVeerOffSideProbeDistance);
 		bool bLeftBlocked = IsSegmentBlocked(rNavData, rectangles, vecPosition, XMVectorAdd(vecPosition, vecProbeOffset));
 		bool bRightBlocked = IsSegmentBlocked(rNavData, rectangles, vecPosition, XMVectorSubtract(vecPosition, vecProbeOffset));
 
-		rVecVeerOffPoint = vecEnemyPosition;
+		rVecVeerOffPoint = vecAimPoint;
 		if (bLeftBlocked != bRightBlocked)
 		{
 			float fShift = bLeftBlocked ? kfVeerOffStartDistance : -kfVeerOffStartDistance;
-			rVecVeerOffPoint = XMVectorAdd(vecEnemyPosition, XMVectorScale(vecLeftNormal, fShift));
+			rVecVeerOffPoint = XMVectorAdd(vecAimPoint, XMVectorScale(vecLeftNormal, fShift));
 		}
 		return VeerOffTactic(rStaticData, iClearanceTier, vecPosition, rVecVeerOffPoint, rNavRectangleBoard);
 	}
 
-	return AttackTactic(vecEnemyPosition);
+	return AttackTactic(vecAimPoint);
 }
 
 // For a target hidden from the ship: the next route waypoint toward it.
@@ -153,9 +153,9 @@ static XMVECTOR XM_CALLCONV EscortSlotPoint(const Frame& rPreviousFrame, const F
 // ShipOrders::kSquadron1 bit is bSquadron1: the lowest-global-ID row's kept target among those holding one, kept
 // while it qualifies, else the enemy nearest the leader, the lowest-global-ID row, in x/y, ignoring line of sight. A
 // leader just launched or arrived holds no kept target, so the kept target does not come from the leader alone. Every
-// input is a previous-frame row, so every squadron row in the cell gets the same target. The calling row is one of the
-// rows. Writes the target into rRegistryTarget; returns false when the cell holds no enemy.
-static bool XM_CALLCONV FindSquadronTarget(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, engine::GlobalId flagshipGlobalId, bool bSquadron1, engine::AlignmentIdentifier alignment, engine::registry_id_t& rRegistryTarget, XMVECTOR& rVecResult)
+// squadron row in the cell gets that same target. The calling row is one of the rows. Writes the target into
+// rRegistryTarget, its position into rVecResult, and its row into rLocator; returns false when the cell holds no enemy.
+static bool XM_CALLCONV FindSquadronTarget(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, engine::GlobalId flagshipGlobalId, bool bSquadron1, engine::AlignmentIdentifier alignment, engine::registry_id_t& rRegistryTarget, XMVECTOR& rVecResult, ShipLocator& rLocator)
 {
 	const FightersInterpolate& rInterpolate = *rPreviousFrame.interpolate.pFighters;
 	const FightersPostRender& rPostRender = *rPreviousFrame.postRender.pFighters;
@@ -186,7 +186,7 @@ static bool XM_CALLCONV FindSquadronTarget(const Frame& rPreviousFrame, const en
 	rRegistryTarget = iKeptHolder >= 0 ? rPostRender.pRegistryTargets[iKeptHolder] : engine::registry_id_t {};
 	XMVECTOR vecLeaderPosition = rInterpolate.pVecPositions[iLeader];
 	bool bInLineOfSight = false;
-	return FindAttackTarget(rPreviousFrame, rStaticData, vecLeaderPosition, vecLeaderPosition, {AttackTargetFlags::kHorizontal, AttackTargetFlags::kIgnoreLineOfSight}, alignment, rRegistryTarget, rVecResult, bInLineOfSight);
+	return FindAttackTarget(rPreviousFrame, rStaticData, vecLeaderPosition, vecLeaderPosition, {AttackTargetFlags::kHorizontal, AttackTargetFlags::kIgnoreLineOfSight}, alignment, rRegistryTarget, rVecResult, rLocator, bInLineOfSight);
 }
 
 FleetBoard::FleetBoard(const Frame& rPreviousFrame)
@@ -242,8 +242,9 @@ ShipTactic XM_CALLCONV ChooseFleetTactic(ShipType eType, const Frame& rPreviousF
 	if (rView.eStance == FleetStance::kWeaponsFree)
 	{
 		XMVECTOR vecTargetPosition = XMVectorZero();
+		ShipLocator targetLocator {};
 		bool bInLineOfSight = false;
-		if (FindAttackTarget(rPreviousFrame, rStaticData, vecPosition, rView.vecFlagshipPosition, AttackTargetFlags::kHorizontal, alignment, rRegistryTarget, vecTargetPosition, bInLineOfSight))
+		if (FindAttackTarget(rPreviousFrame, rStaticData, vecPosition, rView.vecFlagshipPosition, AttackTargetFlags::kHorizontal, alignment, rRegistryTarget, vecTargetPosition, targetLocator, bInLineOfSight))
 		{
 			// The pick tests sight on kiFiringClearanceTier; flying at the target also needs sight on the type's own tier,
 			// which is the pick's when the two match.
@@ -252,7 +253,9 @@ ShipTactic XM_CALLCONV ChooseFleetTactic(ShipType eType, const Frame& rPreviousF
 			{
 				return RouteTactic(rStaticData, iClearanceTier, vecPosition, vecTargetPosition, rNavRectangleBoard);
 			}
-			return AttackTactic(vecTargetPosition);
+			ShipTactic tactic = AttackTactic(vecTargetPosition);
+			tactic.attackTarget = targetLocator;
+			return tactic;
 		}
 	}
 
@@ -272,13 +275,13 @@ ShipTactic XM_CALLCONV ChooseFleetTactic(ShipType eType, const Frame& rPreviousF
 	};
 }
 
-ShipTactic XM_CALLCONV ChooseFighterFleetTactic(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, const FleetView& rView, engine::GlobalId globalId, FXMVECTOR vecPosition, NavRectangleBoard& rNavRectangleBoard, engine::AlignmentIdentifier alignment, ShipOrders_t orders, ShipFlags_t& rFlags, XMVECTOR& rVecVeerOffPoint, engine::registry_id_t& rRegistryTarget)
+ShipTactic XM_CALLCONV ChooseFighterFleetTactic(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, const FleetView& rView, engine::GlobalId globalId, engine::registry_id_t registryId, FXMVECTOR vecPosition, NavRectangleBoard& rNavRectangleBoard, engine::AlignmentIdentifier alignment, ShipOrders_t orders, ShipFlags_t& rFlags, XMVECTOR& rVecVeerOffPoint, engine::registry_id_t& rRegistryTarget)
 {
 	static constexpr int64_t kiClearanceTier = ShipTypeClearanceTier(ShipType::kFighter);
 	if (rView.flagshipGlobalId.iValue != 0 && rView.eStance == FleetStance::kWeaponsFree)
 	{
 		ShipTactic tactic {};
-		if ((orders & ShipOrders::kSharedTarget) && ChooseAttackTactic(rPreviousFrame, rStaticData, vecPosition, rNavRectangleBoard, alignment, orders, rView.flagshipGlobalId, rFlags, rVecVeerOffPoint, rRegistryTarget, tactic))
+		if ((orders & ShipOrders::kSharedTarget) && ChooseAttackTactic(rPreviousFrame, rStaticData, vecPosition, registryId, rNavRectangleBoard, alignment, orders, rView.flagshipGlobalId, rFlags, rVecVeerOffPoint, rRegistryTarget, tactic))
 		{
 			return tactic;
 		}
@@ -291,27 +294,28 @@ ShipTactic XM_CALLCONV ChooseFighterFleetTactic(const Frame& rPreviousFrame, con
 	ShipTactic tactic = ChooseFleetTactic(ShipType::kFighter, rPreviousFrame, rStaticData, rView, globalId, vecPosition, rNavRectangleBoard, alignment, rRegistryTarget);
 	if (tactic.bAttacking)
 	{
-		return AttackOrStartVeerOff(rStaticData, kiClearanceTier, vecPosition, tactic.vecDestination, rNavRectangleBoard, rFlags, rVecVeerOffPoint);
+		return AttackOrStartVeerOff(rStaticData, kiClearanceTier, vecPosition, ShipAimPoint(rPreviousFrame, tactic.attackTarget, registryId), rNavRectangleBoard, rFlags, rVecVeerOffPoint);
 	}
 	rFlags.Set(ShipFlags::kVeerOff, false);
 	return tactic;
 }
 
-bool XM_CALLCONV ChooseAttackTactic(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition, NavRectangleBoard& rNavRectangleBoard, engine::AlignmentIdentifier alignment, ShipOrders_t orders, engine::GlobalId flagshipGlobalId, ShipFlags_t& rFlags, XMVECTOR& rVecVeerOffPoint, engine::registry_id_t& rRegistryTarget, ShipTactic& rTactic)
+bool XM_CALLCONV ChooseAttackTactic(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition, engine::registry_id_t registryId, NavRectangleBoard& rNavRectangleBoard, engine::AlignmentIdentifier alignment, ShipOrders_t orders, engine::GlobalId flagshipGlobalId, ShipFlags_t& rFlags, XMVECTOR& rVecVeerOffPoint, engine::registry_id_t& rRegistryTarget, ShipTactic& rTactic)
 {
 	static constexpr int64_t kiClearanceTier = ShipTypeClearanceTier(ShipType::kFighter);
 
 	// The sight-ignoring pick runs before a veer-off continues, so a veering row also stores the current target.
 	XMVECTOR vecTargetPosition = XMVectorZero();
+	ShipLocator targetLocator {};
 	bool bInLineOfSight = false;
 	bool bPicked = false;
 	if (orders & ShipOrders::kSharedTarget)
 	{
-		bPicked = FindSquadronTarget(rPreviousFrame, rStaticData, flagshipGlobalId, orders & ShipOrders::kSquadron1, alignment, rRegistryTarget, vecTargetPosition);
+		bPicked = FindSquadronTarget(rPreviousFrame, rStaticData, flagshipGlobalId, orders & ShipOrders::kSquadron1, alignment, rRegistryTarget, vecTargetPosition, targetLocator);
 	}
 	else if (orders & ShipOrders::kSeekAndDestroy)
 	{
-		bPicked = FindAttackTarget(rPreviousFrame, rStaticData, vecPosition, vecPosition, {AttackTargetFlags::kHorizontal, AttackTargetFlags::kIgnoreLineOfSight}, alignment, rRegistryTarget, vecTargetPosition, bInLineOfSight);
+		bPicked = FindAttackTarget(rPreviousFrame, rStaticData, vecPosition, vecPosition, {AttackTargetFlags::kHorizontal, AttackTargetFlags::kIgnoreLineOfSight}, alignment, rRegistryTarget, vecTargetPosition, targetLocator, bInLineOfSight);
 	}
 
 	if (ContinueVeerOff(rStaticData, kiClearanceTier, vecPosition, rVecVeerOffPoint, rNavRectangleBoard, rFlags, rTactic))
@@ -319,11 +323,11 @@ bool XM_CALLCONV ChooseAttackTactic(const Frame& rPreviousFrame, const engine::C
 		return true;
 	}
 
-	if (((orders & ShipOrders::kTargetFlagship) && FindNearestEnemyFlagship(rPreviousFrame, vecPosition, alignment, rRegistryTarget, vecTargetPosition)) || bPicked)
+	if (((orders & ShipOrders::kTargetFlagship) && FindNearestEnemyFlagship(rPreviousFrame, vecPosition, alignment, rRegistryTarget, vecTargetPosition, targetLocator)) || bPicked)
 	{
 		bInLineOfSight = HasShipLineOfSight(rPreviousFrame, rStaticData, kiClearanceTier, vecPosition, vecTargetPosition);
 	}
-	else if (!FindAttackTarget(rPreviousFrame, rStaticData, vecPosition, vecPosition, AttackTargetFlags::kHorizontal, alignment, rRegistryTarget, vecTargetPosition, bInLineOfSight))
+	else if (!FindAttackTarget(rPreviousFrame, rStaticData, vecPosition, vecPosition, AttackTargetFlags::kHorizontal, alignment, rRegistryTarget, vecTargetPosition, targetLocator, bInLineOfSight))
 	{
 		return false;
 	}
@@ -333,7 +337,7 @@ bool XM_CALLCONV ChooseAttackTactic(const Frame& rPreviousFrame, const engine::C
 		bInLineOfSight = HasLineOfSight(rStaticData, kiClearanceTier, vecPosition, vecTargetPosition);
 	}
 
-	rTactic = bInLineOfSight ? AttackOrStartVeerOff(rStaticData, kiClearanceTier, vecPosition, vecTargetPosition, rNavRectangleBoard, rFlags, rVecVeerOffPoint) : RouteTactic(rStaticData, kiClearanceTier, vecPosition, vecTargetPosition, rNavRectangleBoard);
+	rTactic = bInLineOfSight ? AttackOrStartVeerOff(rStaticData, kiClearanceTier, vecPosition, ShipAimPoint(rPreviousFrame, targetLocator, registryId), rNavRectangleBoard, rFlags, rVecVeerOffPoint) : RouteTactic(rStaticData, kiClearanceTier, vecPosition, vecTargetPosition, rNavRectangleBoard);
 	return true;
 }
 

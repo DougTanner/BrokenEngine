@@ -432,10 +432,12 @@ void BattleshipsPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[
 				else
 				{
 					XMVECTOR vecTarget = XMVectorZero();
+					// The chase keeps the target origin, so the picks' row goes unread.
+					ShipLocator targetLocator {};
 					bool bHasDestination = false;
 					XMVECTOR vecDestination = XMVectorZero();
 					bool bRouteToTarget = false;
-					if (FindNearestEnemyFlagship(rPreviousFrame, vecPosition, rPrevious.pAlignments[i], registryTarget, vecTarget))
+					if (FindNearestEnemyFlagship(rPreviousFrame, vecPosition, rPrevious.pAlignments[i], registryTarget, vecTarget, targetLocator))
 					{
 						// A flagship chase never returns to an island.
 						flags.Set(ShipFlags::kReturnToIslandCenter, false);
@@ -446,7 +448,7 @@ void BattleshipsPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[
 					else
 					{
 						bool bInLineOfSight = false;
-						bool bEnemyFound = FindAttackTarget(rPreviousFrame, rStaticData, vecPosition, vecPosition, {}, rPrevious.pAlignments[i], registryTarget, vecTarget, bInLineOfSight);
+						bool bEnemyFound = FindAttackTarget(rPreviousFrame, rStaticData, vecPosition, vecPosition, {}, rPrevious.pAlignments[i], registryTarget, vecTarget, targetLocator, bInLineOfSight);
 						if (bEnemyFound)
 						{
 							// An attack never returns to an island.

@@ -1,6 +1,7 @@
 #include "ShipQueries.h"
 
 #include "Frame/Collections/Ships/ShipBehaviours.h"
+#include "Frame/Collections/Ships/ShipHitboxes.h"
 
 namespace game
 {
@@ -43,7 +44,7 @@ bool XM_CALLCONV FindNearestEnemyShip(const Frame& rFrame, FXMVECTOR vecFrom, en
 	return bFound;
 }
 
-bool XM_CALLCONV FindAttackTarget(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition, FXMVECTOR vecPickFrom, AttackTargetFlags_t flags, engine::AlignmentIdentifier alignment, engine::registry_id_t& rRegistryTarget, XMVECTOR& rVecResult, bool& rbInLineOfSight)
+bool XM_CALLCONV FindAttackTarget(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition, FXMVECTOR vecPickFrom, AttackTargetFlags_t flags, engine::AlignmentIdentifier alignment, engine::registry_id_t& rRegistryTarget, XMVECTOR& rVecResult, ShipLocator& rLocator, bool& rbInLineOfSight)
 {
 	auto PickDistanceSquared = [&](FXMVECTOR vecEnemyPosition)
 	{
@@ -53,16 +54,19 @@ bool XM_CALLCONV FindAttackTarget(const Frame& rPreviousFrame, const engine::Cel
 
 	bool bKept = false;
 	XMVECTOR vecKeptPosition = XMVectorZero();
+	ShipLocator keptLocator {};
 	bool bFound = false;
 	float fNearestDistanceSquared = std::numeric_limits<float>::max();
 	engine::registry_id_t nearestRegistryId {};
 	XMVECTOR vecNearestPosition = XMVectorZero();
-	ForEachEnemyShip(rPreviousFrame.interpolate, rPreviousFrame.postRender, alignment, [&]([[maybe_unused]] ShipLocator locator, engine::registry_id_t registryId, FXMVECTOR vecEnemyPosition, [[maybe_unused]] FXMVECTOR vecVelocity)
+	ShipLocator nearestLocator {};
+	ForEachEnemyShip(rPreviousFrame.interpolate, rPreviousFrame.postRender, alignment, [&](ShipLocator locator, engine::registry_id_t registryId, FXMVECTOR vecEnemyPosition, [[maybe_unused]] FXMVECTOR vecVelocity)
 	{
 		if (rRegistryTarget.uuid.iValue != 0 && registryId == rRegistryTarget)
 		{
 			bKept = true;
 			vecKeptPosition = vecEnemyPosition;
+			keptLocator = locator;
 		}
 		float fDistanceSquared = PickDistanceSquared(vecEnemyPosition);
 		if (fDistanceSquared < fNearestDistanceSquared)
@@ -70,6 +74,7 @@ bool XM_CALLCONV FindAttackTarget(const Frame& rPreviousFrame, const engine::Cel
 			fNearestDistanceSquared = fDistanceSquared;
 			nearestRegistryId = registryId;
 			vecNearestPosition = vecEnemyPosition;
+			nearestLocator = locator;
 			bFound = true;
 		}
 	});
@@ -83,11 +88,13 @@ bool XM_CALLCONV FindAttackTarget(const Frame& rPreviousFrame, const engine::Cel
 		if (bKept)
 		{
 			rVecResult = vecKeptPosition;
+			rLocator = keptLocator;
 		}
 		else
 		{
 			rRegistryTarget = nearestRegistryId;
 			rVecResult = vecNearestPosition;
+			rLocator = nearestLocator;
 		}
 		rbInLineOfSight = false;
 		return true;
@@ -96,6 +103,7 @@ bool XM_CALLCONV FindAttackTarget(const Frame& rPreviousFrame, const engine::Cel
 	if (bKept && HasShipLineOfSight(rPreviousFrame, rStaticData, kiFiringClearanceTier, vecPosition, vecKeptPosition))
 	{
 		rVecResult = vecKeptPosition;
+		rLocator = keptLocator;
 		rbInLineOfSight = true;
 		return true;
 	}
@@ -105,7 +113,8 @@ bool XM_CALLCONV FindAttackTarget(const Frame& rPreviousFrame, const engine::Cel
 	float fVisibleDistanceSquared = 0.0f;
 	engine::registry_id_t visibleRegistryId {};
 	XMVECTOR vecVisiblePosition = XMVectorZero();
-	ForEachEnemyShip(rPreviousFrame.interpolate, rPreviousFrame.postRender, alignment, [&]([[maybe_unused]] ShipLocator locator, engine::registry_id_t registryId, FXMVECTOR vecEnemyPosition, [[maybe_unused]] FXMVECTOR vecVelocity)
+	ShipLocator visibleLocator {};
+	ForEachEnemyShip(rPreviousFrame.interpolate, rPreviousFrame.postRender, alignment, [&](ShipLocator locator, engine::registry_id_t registryId, FXMVECTOR vecEnemyPosition, [[maybe_unused]] FXMVECTOR vecVelocity)
 	{
 		float fDistanceSquared = PickDistanceSquared(vecEnemyPosition);
 		if ((!bVisibleFound || fDistanceSquared < fVisibleDistanceSquared) && HasShipLineOfSight(rPreviousFrame, rStaticData, kiFiringClearanceTier, vecPosition, vecEnemyPosition))
@@ -114,6 +123,7 @@ bool XM_CALLCONV FindAttackTarget(const Frame& rPreviousFrame, const engine::Cel
 			fVisibleDistanceSquared = fDistanceSquared;
 			visibleRegistryId = registryId;
 			vecVisiblePosition = vecEnemyPosition;
+			visibleLocator = locator;
 		}
 	});
 
@@ -121,40 +131,43 @@ bool XM_CALLCONV FindAttackTarget(const Frame& rPreviousFrame, const engine::Cel
 	{
 		rRegistryTarget = visibleRegistryId;
 		rVecResult = vecVisiblePosition;
+		rLocator = visibleLocator;
 		rbInLineOfSight = true;
 	}
 	else if (bKept)
 	{
 		rVecResult = vecKeptPosition;
+		rLocator = keptLocator;
 		rbInLineOfSight = false;
 	}
 	else
 	{
 		rRegistryTarget = nearestRegistryId;
 		rVecResult = vecNearestPosition;
+		rLocator = nearestLocator;
 		rbInLineOfSight = false;
 	}
 	return true;
 }
 
-void XM_CALLCONV AcquireTarget(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition, engine::AlignmentIdentifier alignment, engine::registry_id_t registryTarget, float fBlasterSpeed, float fBlasterTargetRange, ShipFlags_t& rFlags, bool& rbLookTargetFound, XMVECTOR& rVecLookPosition)
+void XM_CALLCONV AcquireTarget(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition, engine::AlignmentIdentifier alignment, engine::registry_id_t registryId, engine::registry_id_t registryTarget, float fBlasterSpeed, float fBlasterTargetRange, ShipFlags_t& rFlags, bool& rbLookTargetFound, XMVECTOR& rVecLookPosition)
 {
 	bool bTargetInRange = false;
 	bool bKeptTargetInRange = false;
 	bool bTargetForLook = false;
-	XMVECTOR vecTargetInRangePosition = XMVectorZero();
+	ShipLocator targetInRangeLocator {};
 	XMVECTOR vecTargetInRangeVelocity = XMVectorZero();
-	XMVECTOR vecTargetForLookPosition = XMVectorZero();
+	ShipLocator targetForLookLocator {};
 	float fBestInRange = fBlasterTargetRange;
 	float fBestForLook = std::numeric_limits<float>::max();
 	// Firing and look targets require a visible enemy past arrival grace.
-	ForEachEnemyShip(rPreviousFrame.interpolate, rPreviousFrame.postRender, alignment, [&]([[maybe_unused]] ShipLocator locator, engine::registry_id_t registryId, FXMVECTOR vecTargetPosition, FXMVECTOR vecTargetVelocity)
+	ForEachEnemyShip(rPreviousFrame.interpolate, rPreviousFrame.postRender, alignment, [&](ShipLocator locator, engine::registry_id_t candidateRegistryId, FXMVECTOR vecTargetPosition, FXMVECTOR vecTargetVelocity)
 	{
 		if (!FrameInterpolate::IsVisible(vecPosition, vecTargetPosition))
 		{
 			return;
 		}
-		bool bKeptTarget = registryTarget.uuid.iValue != 0 && registryId == registryTarget;
+		bool bKeptTarget = registryTarget.uuid.iValue != 0 && candidateRegistryId == registryTarget;
 		float fDistance = common::Distance(vecPosition, vecTargetPosition);
 		// A kept target within range wins over every nearer candidate.
 		bool bInRangeCandidate = bKeptTarget ? fDistance < fBlasterTargetRange : (!bKeptTargetInRange && fDistance < fBestInRange);
@@ -170,7 +183,7 @@ void XM_CALLCONV AcquireTarget(const Frame& rPreviousFrame, const engine::CellSt
 		if (bInRangeCandidate)
 		{
 			fBestInRange = fDistance;
-			vecTargetInRangePosition = vecTargetPosition;
+			targetInRangeLocator = locator;
 			vecTargetInRangeVelocity = vecTargetVelocity;
 			bTargetInRange = true;
 			bKeptTargetInRange = bKeptTarget;
@@ -178,7 +191,7 @@ void XM_CALLCONV AcquireTarget(const Frame& rPreviousFrame, const engine::CellSt
 		if (bLookCandidate)
 		{
 			fBestForLook = fDistance;
-			vecTargetForLookPosition = vecTargetPosition;
+			targetForLookLocator = locator;
 			bTargetForLook = true;
 		}
 	});
@@ -187,12 +200,12 @@ void XM_CALLCONV AcquireTarget(const Frame& rPreviousFrame, const engine::CellSt
 	rVecLookPosition = XMVectorZero();
 	if (bTargetInRange)
 	{
-		rVecLookPosition = common::ComputeLeadPosition(vecPosition, vecTargetInRangePosition, vecTargetInRangeVelocity, fBlasterSpeed);
+		rVecLookPosition = common::ComputeLeadPosition(vecPosition, ShipAimPoint(rPreviousFrame, targetInRangeLocator, registryId), vecTargetInRangeVelocity, fBlasterSpeed);
 		rbLookTargetFound = true;
 	}
 	else if (bTargetForLook)
 	{
-		rVecLookPosition = vecTargetForLookPosition;
+		rVecLookPosition = ShipAimPoint(rPreviousFrame, targetForLookLocator, registryId);
 		rbLookTargetFound = true;
 	}
 
@@ -208,7 +221,7 @@ static bool IsFlagship(const FramePostRender& rPostRender, ShipLocator locator)
 	return locator.eType == ShipType::kBattleship && (rPostRender.pBattleships->pOrders[locator.iRow] & ShipOrders::kIsFlagship);
 }
 
-bool XM_CALLCONV FindNearestEnemyFlagship(const Frame& rFrame, FXMVECTOR vecFrom, engine::AlignmentIdentifier alignment, engine::registry_id_t& rRegistryId, XMVECTOR& rVecResult)
+bool XM_CALLCONV FindNearestEnemyFlagship(const Frame& rFrame, FXMVECTOR vecFrom, engine::AlignmentIdentifier alignment, engine::registry_id_t& rRegistryId, XMVECTOR& rVecResult, ShipLocator& rLocator)
 {
 	float fClosestDistanceSquared = std::numeric_limits<float>::max();
 	bool bFound = false;
@@ -224,6 +237,7 @@ bool XM_CALLCONV FindNearestEnemyFlagship(const Frame& rFrame, FXMVECTOR vecFrom
 			fClosestDistanceSquared = fDistanceSquared;
 			rRegistryId = registryId;
 			rVecResult = vecPosition;
+			rLocator = locator;
 			bFound = true;
 		}
 	});
@@ -258,6 +272,16 @@ XMVECTOR ShipPosition(const FrameInterpolate& rInterpolate, ShipLocator locator)
 	}
 	ASSERT(false);
 	std::unreachable();
+}
+
+XMVECTOR ShipAimPoint(const Frame& rFrame, ShipLocator target, engine::registry_id_t shooterId)
+{
+	return VisitShip(rFrame, target, [&](const auto& rInterpolate, const auto& rPostRender, int64_t iRow)
+	{
+		XMVECTOR vecPosition = rInterpolate.pVecPositions[iRow];
+		XMVECTOR vecPoint = ShipTargetPoint(target.eType, rPostRender.pController[iRow], shooterId, rInterpolate.pRegistryIds[iRow]);
+		return XMVectorSetZ(RotateByHeading(rInterpolate.pVecDirections[iRow], vecPoint, vecPosition), XMVectorGetZ(vecPosition));
+	});
 }
 
 float ShipHull(const Frame& rFrame, ShipLocator locator)

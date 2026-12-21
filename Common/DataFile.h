@@ -370,6 +370,7 @@ enum class ModelHitboxLevel : uint32_t
 };
 
 inline constexpr int64_t kiModelOutlineVertexMaximum = 128;
+inline constexpr int64_t kiModelTargetPointMaximum = 32;
 
 // The top-down CCW convex hull of a model's vertices after its alignment (offset, scale, pre-rotation), their z range,
 // and the sidecar's navigation obstacle tag (0 or 1), in aligned model units. DataPacker bakes one for every model. The
@@ -386,14 +387,18 @@ static_assert(sizeof(ModelOutline) == 1'040, "ModelOutline layout changed — bu
 
 // A model's hit shape, the whole payload of its HitShape chunk, baked by DataPacker from the model's sidecar "hitbox"
 // value: no vertices for a sphere, otherwise a CCW polygon of iVertexCount (3 to kiModelOutlineVertexMaximum) corners
-// that does not cross itself, built from the model's top-down silhouette.
+// that does not cross itself, built from the model's top-down silhouette. Every hit shape also carries
+// kiModelTargetPointMaximum target points, area-weighted uniform samples of its aligned top-down triangles, so any
+// prefix of them is itself such a sample.
 struct ModelHitShape
 {
 	int32_t iVertexCount = 0;
 	XMFLOAT2 pf2Vertices[kiModelOutlineVertexMaximum] {};
+	XMFLOAT2 pf2TargetPoints[kiModelTargetPointMaximum] {};
 };
-static_assert(sizeof(ModelHitShape) == 1'028, "ModelHitShape layout changed — bump DataHeader::kiVersion; same-size reorder also bumps ExportHitShape::kiVersion's raw version (sizeof fold catches size changes only)");
+static_assert(sizeof(ModelHitShape) == 1'284, "ModelHitShape layout changed — bump DataHeader::kiVersion; same-size reorder also bumps ExportHitShape::kiVersion's raw version (sizeof fold catches size changes only)");
 static_assert(BT_OFFSETOF(ModelHitShape, pf2Vertices) == 4, "ModelHitShape padding changed — bump DataHeader::kiVersion and ExportHitShape::kiVersion's raw version");
+static_assert(BT_OFFSETOF(ModelHitShape, pf2TargetPoints) == 1'028, "ModelHitShape target point offset changed — bump DataHeader::kiVersion and ExportHitShape::kiVersion's raw version");
 
 // The path CRC of the HitShape chunk baked for a model chunk, from that chunk's packed path: the sidecar path, which is
 // the model path with its final ".MODEL" replaced by ".model.json". The game and ModelViewer both find hit shapes here.
@@ -607,7 +612,7 @@ struct DataHeader
 	// ExpectedIslandManifestVersion() and ExpectedShaderManifestVersion(). Mismatch forces full re-export
 	// and engine manifest rejection. Per-job caches are separate: sizeof folds invalidate size changes;
 	// same-size layout or semantic changes need the owning job's raw-version bump.
-	static constexpr int64_t kiVersion = 74 + sizeof(ChunkHeader);
+	static constexpr int64_t kiVersion = 75 + sizeof(ChunkHeader);
 	int64_t iVersion = kiVersion;
 
 	int64_t iChunkCount = 0;

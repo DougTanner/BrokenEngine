@@ -22,15 +22,21 @@ struct ShipHitboxType
 	float fHullReach = 0.0f;
 	float fHullBottom = 0.0f;
 	float fPusherRadiusScale = 0.0f;
+	// How many of each model's baked target points the type aims at: a prefix, itself an area-weighted sample.
+	int64_t iTargetPointCount = 0;
 };
 
 // Indexed by ShipType; models by ShipController, matching each type's Render model table.
 inline constexpr std::array<ShipHitboxType, kiShipTypeCount> kShipHitboxTypes
 {
-	ShipHitboxType {.models = {data::kModelsRavenStarConflictV2scenegltfMODELCrc, data::kModelsSpaceshipscenegltfMODELCrc}, .fHullReach = std::max(data::kfModelsRavenStarConflictV2scenegltfMODELHullReach, data::kfModelsSpaceshipscenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsRavenStarConflictV2scenegltfMODELHullBottom, data::kfModelsSpaceshipscenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f},
-	ShipHitboxType {.models = {data::kModelsSpaceGliderGltfscenegltfMODELCrc, data::kModelsSpaceFighterscenegltfMODELCrc}, .fHullReach = std::max(data::kfModelsSpaceGliderGltfscenegltfMODELHullReach, data::kfModelsSpaceFighterscenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsSpaceGliderGltfscenegltfMODELHullBottom, data::kfModelsSpaceFighterscenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f},
-	ShipHitboxType {.models = {data::kModelsBattleshipJesterz86scenegltfMODELCrc, data::kModelsSpaceBattleshipAquamarinescenegltfMODELCrc}, .fHullReach = std::max(data::kfModelsBattleshipJesterz86scenegltfMODELHullReach, data::kfModelsSpaceBattleshipAquamarinescenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsBattleshipJesterz86scenegltfMODELHullBottom, data::kfModelsSpaceBattleshipAquamarinescenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f},
+	ShipHitboxType {.models = {data::kModelsRavenStarConflictV2scenegltfMODELCrc, data::kModelsSpaceshipscenegltfMODELCrc}, .fHullReach = std::max(data::kfModelsRavenStarConflictV2scenegltfMODELHullReach, data::kfModelsSpaceshipscenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsRavenStarConflictV2scenegltfMODELHullBottom, data::kfModelsSpaceshipscenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f, .iTargetPointCount = 8},
+	ShipHitboxType {.models = {data::kModelsSpaceGliderGltfscenegltfMODELCrc, data::kModelsSpaceFighterscenegltfMODELCrc}, .fHullReach = std::max(data::kfModelsSpaceGliderGltfscenegltfMODELHullReach, data::kfModelsSpaceFighterscenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsSpaceGliderGltfscenegltfMODELHullBottom, data::kfModelsSpaceFighterscenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f, .iTargetPointCount = 16},
+	ShipHitboxType {.models = {data::kModelsBattleshipJesterz86scenegltfMODELCrc, data::kModelsSpaceBattleshipAquamarinescenegltfMODELCrc}, .fHullReach = std::max(data::kfModelsBattleshipJesterz86scenegltfMODELHullReach, data::kfModelsSpaceBattleshipAquamarinescenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsBattleshipJesterz86scenegltfMODELHullBottom, data::kfModelsSpaceBattleshipAquamarinescenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f, .iTargetPointCount = 32},
 };
+static_assert(std::ranges::all_of(kShipHitboxTypes, [](const ShipHitboxType& rType)
+{
+	return rType.iTargetPointCount >= 1 && rType.iTargetPointCount <= common::kiModelTargetPointMaximum;
+}));
 
 // One controller's shape at gameplay size, facing +X, centered on the ship, with z relative to its height.
 struct ShipHitboxShape
@@ -45,6 +51,8 @@ struct ShipHitboxShape
 	// The model's packed hardpoints, borrowed from its eager chunk; only Battleship models hold any.
 	std::span<const common::PackedModelHardpoint> missileTubes;
 	std::span<const common::PackedModelHardpoint> fighterLaunchBays;
+	// The type's prefix of the model's baked target points, borrowed from its eager HitShape chunk.
+	std::span<const XMFLOAT2> targetPoints;
 };
 
 // Indexed by ShipType, then ShipController. Written once by InitializeShipHitboxes before the first frame; read-only
@@ -60,8 +68,13 @@ void InitializeShipHitboxes();
 // as far as it reaches, the box and outline.
 void XM_CALLCONV BuildShipHitbox(ShipType eType, ShipController eController, FXMVECTOR vecPosition, FXMVECTOR vecDirection, engine::CollisionHitbox& rHitbox);
 
-// Deterministically samples a model-local horizontal offset (z = 0, w = 0) inside the (type, controller) hitbox.
+// One of the (type, controller) target points, drawn with one rRandomEngine draw, as a model-local horizontal offset
+// (z = 0, w = 0).
 [[nodiscard]] XMVECTOR SampleShipHitboxOffset(ShipType eType, ShipController eController, common::RandomEngine& rRandomEngine);
+
+// The target point shooterId aims at on targetId's (type, controller) model, a model-local horizontal offset (z = 0,
+// w = 0): a pure function of its inputs, so a pair's point holds while both rows keep their registry ids.
+[[nodiscard]] XMVECTOR ShipTargetPoint(ShipType eType, ShipController eController, engine::registry_id_t shooterId, engine::registry_id_t targetId);
 
 // The ship PreCollision body: adds the type's hitbox collision layer, marks dying rows already collided, and writes every
 // row's radius and posed hitbox. Returns the layer index.
@@ -97,8 +110,9 @@ int64_t AddShipCollisionLayer(const INTERPOLATE& rCurrentInterpolate, const POST
 }
 
 #if defined(BT_CLIENT)
-// Returns the center-directed ray's outline contact in the cell-local frame; an inside start uses the exit surface.
-XMVECTOR XM_CALLCONV ShipHullContact(ShipType eType, ShipController eController, FXMVECTOR vecPosition, FXMVECTOR vecDirection, FXMVECTOR vecShooterPosition);
+// Returns, in the cell-local frame, the outline contact of the ray from vecStart, which lies outside the prism, toward
+// the model-local point vecPoint, yawed by vecDirection at vecPosition's height.
+XMVECTOR XM_CALLCONV ShipHullContact(ShipType eType, ShipController eController, FXMVECTOR vecPosition, FXMVECTOR vecDirection, FXMVECTOR vecStart, GXMVECTOR vecPoint);
 
 // Draws the row's sphere and, as far as its setting reaches, the box and outline prisms; vecPosition and vecDirection are
 // the interpolated pose, local to rBasis's cell.

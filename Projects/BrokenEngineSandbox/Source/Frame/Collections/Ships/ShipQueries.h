@@ -84,21 +84,21 @@ enum class AttackTargetFlags : uint8_t
 using AttackTargetFlags_t = common::Flags<AttackTargetFlags>;
 
 // The kept attack target rRegistryTarget in line of sight from vecPosition, else the enemy nearest vecPickFrom in line
-// of sight, else the kept target hidden, else the nearest enemy hidden. Nearest is x/y with kHorizontal, else 3D, ties
-// keeping the first row in ForEachShipType order. Returns false when the previous frame holds no enemy, leaving every
-// output unchanged. With kIgnoreLineOfSight it tests no sight: the kept target, else the nearest enemy, with
-// rbInLineOfSight false.
-[[nodiscard]] bool XM_CALLCONV FindAttackTarget(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition, FXMVECTOR vecPickFrom, AttackTargetFlags_t flags, engine::AlignmentIdentifier alignment, engine::registry_id_t& rRegistryTarget, XMVECTOR& rVecResult, bool& rbInLineOfSight);
+// of sight, else the kept target hidden, else the nearest enemy hidden, with its position and row. Nearest is x/y with
+// kHorizontal, else 3D, ties keeping the first row in ForEachShipType order. Returns false when the previous frame holds
+// no enemy, leaving every output unchanged. With kIgnoreLineOfSight it tests no sight: the kept target, else the nearest
+// enemy, with rbInLineOfSight false.
+[[nodiscard]] bool XM_CALLCONV FindAttackTarget(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition, FXMVECTOR vecPickFrom, AttackTargetFlags_t flags, engine::AlignmentIdentifier alignment, engine::registry_id_t& rRegistryTarget, XMVECTOR& rVecResult, ShipLocator& rLocator, bool& rbInLineOfSight);
 
-// Firing and look targets from previous-frame data, testing only visible enemies (FrameInterpolate::IsVisible): sets
-// kFireBlaster for an enemy within fBlasterTargetRange with clear line of sight. The look position leads the nearest
-// such target, preferring the kept attack target registryTarget when it qualifies, else is the nearest visible enemy
-// in line of sight.
-void XM_CALLCONV AcquireTarget(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition, engine::AlignmentIdentifier alignment, engine::registry_id_t registryTarget, float fBlasterSpeed, float fBlasterTargetRange, ShipFlags_t& rFlags, bool& rbLookTargetFound, XMVECTOR& rVecLookPosition);
+// Firing and look targets from previous-frame data, testing only visible enemies (FrameInterpolate::IsVisible) at their
+// origins: sets kFireBlaster for an enemy within fBlasterTargetRange with clear line of sight. The look position leads
+// the nearest such target, preferring the kept attack target registryTarget when it qualifies, else is the nearest
+// visible enemy in line of sight; either way it aims at the target's ShipAimPoint for the Omni's registryId.
+void XM_CALLCONV AcquireTarget(const Frame& rPreviousFrame, const engine::CellStaticData& rStaticData, FXMVECTOR vecPosition, engine::AlignmentIdentifier alignment, engine::registry_id_t registryId, engine::registry_id_t registryTarget, float fBlasterSpeed, float fBlasterTargetRange, ShipFlags_t& rFlags, bool& rbLookTargetFound, XMVECTOR& rVecLookPosition);
 
-// The enemy kIsFlagship Battleship row nearest vecFrom, with its registry id; returns false, leaving both outputs
-// unchanged, when none qualifies; ties keep the first row.
-[[nodiscard]] bool XM_CALLCONV FindNearestEnemyFlagship(const Frame& rFrame, FXMVECTOR vecFrom, engine::AlignmentIdentifier alignment, engine::registry_id_t& rRegistryId, XMVECTOR& rVecResult);
+// The enemy kIsFlagship Battleship row nearest vecFrom, with its registry id, position, and row; returns false, leaving
+// every output unchanged, when none qualifies; ties keep the first row.
+[[nodiscard]] bool XM_CALLCONV FindNearestEnemyFlagship(const Frame& rFrame, FXMVECTOR vecFrom, engine::AlignmentIdentifier alignment, engine::registry_id_t& rRegistryId, XMVECTOR& rVecResult, ShipLocator& rLocator);
 
 struct ShipUuid
 {
@@ -109,6 +109,9 @@ struct ShipUuid
 [[nodiscard]] ShipUuid ShipUuidByGlobalId(const Frame& rFrame, engine::GlobalId globalId);
 
 [[nodiscard]] XMVECTOR ShipPosition(const FrameInterpolate& rInterpolate, ShipLocator locator);
+// The point shooterId aims at on the located row: the row's ShipTargetPoint yawed by its heading at its position and
+// height.
+[[nodiscard]] XMVECTOR ShipAimPoint(const Frame& rFrame, ShipLocator target, engine::registry_id_t shooterId);
 // Armor for Omnis, health otherwise.
 [[nodiscard]] float ShipHull(const Frame& rFrame, ShipLocator locator);
 

@@ -39,9 +39,8 @@ its death explosions (`## Wreck Invariants`).
   every missile targeting that enemy, other Battleships' missiles included, and
   every launch made earlier in the same tick, so a later shooter sees an earlier
   shooter's launches. Each missile receives that enemy as its target at launch
-  together with a deterministic model-local horizontal offset sampled inside the
-  target's hitbox (`SampleShipHitboxOffset`, `../Ships/ShipHitboxes.h`) from
-  `rFrame.postRender.randomEngine`, with no registry acquisition
+  together with an offset `SampleShipHitboxOffset` (`../Ships/ShipHitboxes.h`)
+  draws from `rFrame.postRender.randomEngine`, with no registry acquisition
   (`../Missiles/AGENTS.md`).
 - Tubes are the controller model's packed missile tubes
   ([exporter](../../../../../../DataPacker/Source/ExportJobs/AGENTS.md#model-alignment));
@@ -68,9 +67,11 @@ its death explosions (`## Wreck Invariants`).
   none.
 - After capture, the same Spawn emits one Battleship death explosion per tick
   from every wreck whose `pFallTimes` is below `kWreckExplosionDuration`. Its
-  anchor is the upright hull's `ShipHullContact` point along a random
-  upper-hemisphere direction, and the anchor and direction turn with the
-  wreck's current tilt, from the `Wrecks.h` helper the wreck draw also uses.
+  anchor is the upright hull's `ShipHullContact` point on the ray from a start
+  outside the hull, along a random upper-hemisphere direction, to one of its
+  baked target points (`SampleShipHitboxOffset`), both drawn from the wreck's
+  visual random engine, and the anchor and direction turn with the wreck's
+  current tilt, from the `Wrecks.h` helper the wreck draw also uses.
   An anchor `ExplosionsPostRender::Spawn` refuses, by the rules
   `../../../../../../Engine/Source/Frame/AGENTS.md` `## Architecture` and
   `## Simulation and Visual State` give, is not retried, so that tick emits

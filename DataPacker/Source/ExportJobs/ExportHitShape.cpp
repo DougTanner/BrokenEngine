@@ -378,6 +378,62 @@ static bool ReduceOutward(Clipper2Lib::PathD& rPath, int64_t iCornerCount)
 	return true;
 }
 
+// Fills targetPoints with area-weighted uniform samples of the triangles with positive top-down area, reading whichever
+// index vector ReadModelFile filled. Per point one draw picks the first triangle whose cumulative area lies strictly
+// above the draw's share of the total, so a zero-area triangle is never picked, and two draws place a uniform point in
+// it. Returns false when no triangle has positive area.
+static bool SampleTargetPoints(std::span<const XMFLOAT2> points, std::span<const uint16_t> indices16, std::span<const uint32_t> indices32, common::RandomEngine& rRandomEngine, std::span<XMFLOAT2> targetPoints)
+{
+	auto IndexedPoint = [&](int64_t i) -> Clipper2Lib::PointD
+	{
+		XMFLOAT2 f2Point = points[indices16.empty() ? indices32[i] : indices16[i]];
+		return Clipper2Lib::PointD(f2Point.x, f2Point.y);
+	};
+
+	int64_t iIndexCount = std::ssize(indices16) + std::ssize(indices32);
+	// The first index of each triangle with positive area, and the running sum of those triangles' doubled areas.
+	std::vector<int64_t> triangleStarts;
+	std::vector<double> cumulativeAreas;
+	triangleStarts.reserve(static_cast<size_t>(iIndexCount / 3));
+	cumulativeAreas.reserve(static_cast<size_t>(iIndexCount / 3));
+	double fTotalArea = 0.0;
+	for (int64_t i = 0; i + 2 < iIndexCount; i += 3)
+	{
+		double fDoubledArea = std::abs(Cross(IndexedPoint(i), IndexedPoint(i + 1), IndexedPoint(i + 2)));
+		if (fDoubledArea == 0.0)
+		{
+			continue;
+		}
+		fTotalArea += fDoubledArea;
+		triangleStarts.push_back(i);
+		cumulativeAreas.push_back(fTotalArea);
+	}
+	if (triangleStarts.empty())
+	{
+		return false;
+	}
+
+	for (XMFLOAT2& rf2Point : targetPoints)
+	{
+		// The draw is below 1, so the product stays below the last cumulative area and the search always finds one.
+		double fDraw = static_cast<double>(common::RandomUnitFloat(rRandomEngine)) * fTotalArea;
+		int64_t iStart = triangleStarts.at(static_cast<size_t>(std::ranges::upper_bound(cumulativeAreas, fDraw) - cumulativeAreas.begin()));
+		Clipper2Lib::PointD pointA = IndexedPoint(iStart);
+		Clipper2Lib::PointD pointB = IndexedPoint(iStart + 1);
+		Clipper2Lib::PointD pointC = IndexedPoint(iStart + 2);
+		double fU = static_cast<double>(common::RandomUnitFloat(rRandomEngine));
+		double fV = static_cast<double>(common::RandomUnitFloat(rRandomEngine));
+		// A point past the diagonal of the parallelogram the two edges span reflects back into the triangle.
+		if (fU + fV > 1.0)
+		{
+			fU = 1.0 - fU;
+			fV = 1.0 - fV;
+		}
+		rf2Point = XMFLOAT2(static_cast<float>(pointA.x + fU * (pointB.x - pointA.x) + fV * (pointC.x - pointA.x)), static_cast<float>(pointA.y + fU * (pointB.y - pointA.y) + fV * (pointC.y - pointA.y)));
+	}
+	return true;
+}
+
 // Whether two edges of the polygon that share no corner touch or cross.
 static bool PolygonTouchesItself(std::span<const XMFLOAT2> polygon)
 {
@@ -420,9 +476,10 @@ std::string ExportHitShape::GetInputFingerprint() const
 	return fingerprint;
 }
 
-// A count N model's hit shape is its top-down silhouette when that has at most N corners, and otherwise the silhouette
-// grown outward by ReduceOutward's steps until N corners remain. Every step adds area outside the ring and none lets it
-// cross itself, so the hit shape contains the whole silhouette and may extend past the hull.
+// Every model bakes its target points from a stream seeded by the job's path CRC, so identical inputs bake identical
+// bytes. A count N model's hit shape is its top-down silhouette when that has at most N corners, and otherwise the
+// silhouette grown outward by ReduceOutward's steps until N corners remain. Every step adds area outside the ring and
+// none lets it cross itself, so the hit shape contains the whole silhouette and may extend past the hull.
 void ExportHitShape::Export()
 {
 	gpFileManager->mpInputFingerprintCache->RequirePinned(mInputPath);
@@ -430,16 +487,23 @@ void ExportHitShape::Export()
 	common::ModelMetadata metadata = common::ReadModelMetadata(metadataJson, mInputPath);
 	int64_t iCornerCount = common::ReadModelHitboxCornerCount(metadataJson, mInputPath);
 
-	// A sphere bakes no vertices, so Export never reads its .MODEL.
+	std::filesystem::path modelPath = GetModelPath(mInputPath);
+	gpFileManager->mpInputFingerprintCache->RequirePinned(modelPath);
+	common::ModelHeader modelHeader {};
+	ExportModel::SetAlignment(modelHeader, metadata);
+	ExportModel::ModelFile modelFile = ExportModel::ReadModelFile(modelPath);
+	ExportModel::AlignedPositions alignedPositions = ExportModel::AlignPositions(modelFile.vertices, modelHeader);
+
 	common::ModelHitShape hitShape {};
+	common::RandomEngine randomEngine(mCrc);
+	if (!SampleTargetPoints(alignedPositions.topDown, modelFile.indices16, modelFile.indices32, randomEngine, hitShape.pf2TargetPoints))
+	{
+		throw std::runtime_error(std::format("\"{}\" model has no top-down triangle with area", mInputPath));
+	}
+
+	// A sphere bakes no vertices.
 	if (iCornerCount != 0)
 	{
-		std::filesystem::path modelPath = GetModelPath(mInputPath);
-		gpFileManager->mpInputFingerprintCache->RequirePinned(modelPath);
-		common::ModelHeader modelHeader {};
-		ExportModel::SetAlignment(modelHeader, metadata);
-		ExportModel::ModelFile modelFile = ExportModel::ReadModelFile(modelPath);
-		ExportModel::AlignedPositions alignedPositions = ExportModel::AlignPositions(modelFile.vertices, modelHeader);
 		std::optional<Clipper2Lib::PathD> optionalSilhouette = BuildSilhouette(alignedPositions.topDown, modelFile.indices16, modelFile.indices32);
 		if (!optionalSilhouette)
 		{

@@ -60,9 +60,10 @@ void XM_CALLCONV FightersPostRender::BeginExplosion(Frame& rFrame, [[maybe_unuse
 #endif
 }
 
-// Hits the kept attack target when it qualifies, else the nearest enemy ship that is inside the cell, within beam
-// range, lined up with the heading, and in clear line of sight. Only a strictly nearer row replaces the best, so an
-// exact distance tie keeps the first row in ForEachShipType order. Returns false when no ship qualifies.
+// Hits the kept attack target when it qualifies, else the nearest enemy ship that is inside the cell and whose aim point
+// for this shooter is within beam range, lined up with the heading, and in clear line of sight. Apart from the kept
+// target, only a strictly nearer row replaces the best, so an exact distance tie keeps the first row in ForEachShipType
+// order. Returns false when no ship qualifies.
 static bool FireBeam(Frame& rFrame, const engine::CellStaticData& rStaticData, int64_t i)
 {
 	static constexpr float kfBeamRangeSquared = kfFighterBeamRange * kfFighterBeamRange;
@@ -71,10 +72,12 @@ static bool FireBeam(Frame& rFrame, const engine::CellStaticData& rStaticData, i
 	const FightersPostRender& rCurrentPostRender = *rFrame.postRender.pFighters;
 	XMVECTOR vecShooterPosition = rCurrentInterpolate.pVecPositions[i];
 	XMVECTOR vecShooterDirection = rCurrentInterpolate.pVecDirections[i];
+	engine::registry_id_t shooterId = rCurrentInterpolate.pRegistryIds[i];
 	engine::AlignmentIdentifier alignment = rCurrentPostRender.pAlignments[i];
 	engine::registry_id_t registryTarget = rCurrentPostRender.pRegistryTargets[i];
 
 	std::optional<ShipLocator> optionalTarget;
+	XMVECTOR vecTargetAimPoint = XMVectorZero();
 	bool bKeptTargetChosen = false;
 	float fNearestDistanceSquared = 0.0f;
 	ForEachEnemyShip(rFrame.interpolate, rFrame.postRender, alignment, [&](ShipLocator locator, engine::registry_id_t registryId, FXMVECTOR vecPosition, [[maybe_unused]] FXMVECTOR vecVelocity)
@@ -84,22 +87,24 @@ static bool FireBeam(Frame& rFrame, const engine::CellStaticData& rStaticData, i
 		{
 			return;
 		}
-		float fDistanceSquared = XMVectorGetX(XMVector3LengthSq(XMVectorSubtract(vecPosition, vecShooterPosition)));
+		XMVECTOR vecAimPoint = ShipAimPoint(rFrame, locator, shooterId);
+		float fDistanceSquared = XMVectorGetX(XMVector3LengthSq(XMVectorSubtract(vecAimPoint, vecShooterPosition)));
 		if (fDistanceSquared > kfBeamRangeSquared)
 		{
 			return;
 		}
 		// Horizontal offset: the beam fires along the flat heading, so only the heading-plane angle decides a hit.
-		XMVECTOR vecToEnemyNormal = XMVector3Normalize(XMVectorSetZ(XMVectorSubtract(vecPosition, vecShooterPosition), 0.0f));
+		XMVECTOR vecToEnemyNormal = XMVector3Normalize(XMVectorSetZ(XMVectorSubtract(vecAimPoint, vecShooterPosition), 0.0f));
 		float fAngleToEnemy = XMVectorGetX(XMVector3AngleBetweenNormals(vecShooterDirection, vecToEnemyNormal));
 		if (!(fAngleToEnemy <= kfFighterBeamAimAngle))
 		{
 			return;
 		}
 		bool bKeptTarget = registryTarget.uuid.iValue != 0 && registryId == registryTarget;
-		if ((!optionalTarget || bKeptTarget || (!bKeptTargetChosen && fDistanceSquared < fNearestDistanceSquared)) && HasShipLineOfSight(rFrame, rStaticData, kiFiringClearanceTier, vecShooterPosition, vecPosition))
+		if ((!optionalTarget || bKeptTarget || (!bKeptTargetChosen && fDistanceSquared < fNearestDistanceSquared)) && HasShipLineOfSight(rFrame, rStaticData, kiFiringClearanceTier, vecShooterPosition, vecAimPoint))
 		{
 			optionalTarget = locator;
+			vecTargetAimPoint = vecAimPoint;
 			bKeptTargetChosen = bKeptTarget;
 			fNearestDistanceSquared = fDistanceSquared;
 		}
@@ -110,12 +115,6 @@ static bool FireBeam(Frame& rFrame, const engine::CellStaticData& rStaticData, i
 		return false;
 	}
 
-#if defined(BT_CLIENT)
-	XMVECTOR vecEnd = VisitShip(rFrame, *optionalTarget, [&, eTargetType = optionalTarget->eType](const auto& rInterpolate, const auto& rPostRender, int64_t iRow)
-	{
-		return ShipHullContact(eTargetType, rPostRender.pController[iRow], rInterpolate.pVecPositions[iRow], rInterpolate.pVecDirections[iRow], vecShooterPosition);
-	});
-#endif
 	VisitShip(rFrame, *optionalTarget, [&]([[maybe_unused]] const auto& rInterpolate, const auto& rPostRender, int64_t iRow)
 	{
 		std::remove_cvref_t<decltype(rPostRender)>::ApplyBeamDamage(rFrame, rStaticData.coordinate, iRow, vecShooterPosition, kfFighterBeamDamage);
@@ -123,10 +122,10 @@ static bool FireBeam(Frame& rFrame, const engine::CellStaticData& rStaticData, i
 
 #if defined(BT_CLIENT)
 	engine::AreaLightsPostRender::Add(rFrame, rCurrentInterpolate.pBeamAreaLights[i], giFighterBeamAreaLightTypeIndex);
-	rCurrentInterpolate.pVecBeamEnds[i] = vecEnd;
-	SyncFighterBeam(rFrame.interpolate, rCurrentInterpolate.pBeamAreaLights[i], giFighterBeamAreaLightTypeIndex, vecShooterPosition, vecEnd, 0.5f * gFighterBeamWidth.mfCurrent, 1.0f);
+	rCurrentInterpolate.pVecBeamEnds[i] = vecTargetAimPoint;
+	SyncFighterBeam(rFrame.interpolate, rCurrentInterpolate.pBeamAreaLights[i], giFighterBeamAreaLightTypeIndex, vecShooterPosition, vecTargetAimPoint, 0.5f * gFighterBeamWidth.mfCurrent, 1.0f);
 	engine::gpAudioManager->PlayOneShot3d(rFrame, data::kAudioBlaster514039__newlocknew__blastershot6sytrusrsmplmultiprcsngsinglewavCrc, rStaticData.coordinate, vecShooterPosition, gFighterBlasterVolume.mfCurrent, gFighterBlasterPitchMinimum.mfCurrent, gFighterBlasterPitchRandom.mfCurrent);
-	engine::PointLightsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), giFighterBeamImpactControllerTypeIndex, vecEnd, 0.0f);
+	engine::PointLightsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), giFighterBeamImpactControllerTypeIndex, vecTargetAimPoint, 0.0f);
 #endif
 	return true;
 }

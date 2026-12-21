@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "The edit-interleaved checks row requires restoring temporary edits before the implementer returns, even when the execution-card check needs the user to sign off visually on the temporary edit",
+  "date": "2026-12-21",
+  "sessionBranch": "claude/f2c29059-a686-4d66-b15e-08bb2a443422",
+  "evidence": "selector: Get-ChangeWorkflowSteps.ps1 -EditInterleavedChecks implementer row (AC-10, a user F5 sign-off on a temporary sidecar hitbox edit); result: the first executor restored the edit before return and came back BLOCKED for want of sign-off; cost: main redid the temporary edit and client/server builds in a second dispatch, paused for sign-off, then dispatched the restore and rebuild separately"
+}

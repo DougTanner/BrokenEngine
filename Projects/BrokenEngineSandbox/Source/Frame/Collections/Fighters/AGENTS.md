@@ -37,18 +37,22 @@ client skeletal rendering. Battleships mirror this collection
   free; Seek and Destroy with Same Target off picks from the row itself. Both
   picks run before a veer-off continues, so a veering row also stores the
   current target.
-- Attack heads for its target. Its target is its kept attack target
-  (`../Ships/AGENTS.md` `## Ship Invariants`), picked from itself in x/y for a
-  random-spawn fighter, by the squadron settings above, or the enemy flagship
-  for a `kTargetFlagship` row. Within the `kfVeerOffStartDistanceSquared` x/y
-  distance it sets `ShipFlags::kVeerOff`, stores the enemy position, shifted so
-  the fighter turns to the clear side when only one side is blocked
-  (`AttackOrStartVeerOff`), in `pVecVeerOffPoints`, and routes away from that
-  veer-off point (`FleeRouteWaypoint`) until the `kfVeerOffEndDistanceSquared`
-  x/y distance from it, then attacks again while an enemy remains. A fleet
-  fighter's attack, veer-off, or escort tick leaves the row roaming (navigation
-  direction -1). `kVeerOff` clears in escort, for a Patrol fighter outside the
-  flagship's cell, and on spawn and transfer arrival.
+- Attack heads for its target's aim point, the target's `ShipAimPoint` for
+  the fighter's registry id (`../Ships/AGENTS.md` `## Ship Invariants`), while
+  the target is in sight; a hidden target's route still leads to its origin.
+  Its target is its kept attack target (`../Ships/AGENTS.md`
+  `## Ship Invariants`), picked from itself in x/y for a random-spawn fighter,
+  by the squadron settings above, or the enemy flagship for a
+  `kTargetFlagship` row. Within the `kfVeerOffStartDistanceSquared` x/y
+  distance of the aim point it sets `ShipFlags::kVeerOff`, stores the aim
+  point, shifted so the fighter turns to the clear side when only one side is
+  blocked (`AttackOrStartVeerOff`), in `pVecVeerOffPoints`, and routes away
+  from that veer-off point (`FleeRouteWaypoint`) until the
+  `kfVeerOffEndDistanceSquared` x/y distance from it, then attacks again while
+  an enemy remains. A fleet fighter's attack, veer-off, or escort tick leaves
+  the row roaming (navigation direction -1). `kVeerOff` clears in escort, for
+  a Patrol fighter outside the flagship's cell, and on spawn and transfer
+  arrival.
 - Steering turn rate crosses cell boundaries with the ship rather than
   restarting on arrival.
 - Direct blaster hits arrive through collision; missile splash damage arrives
@@ -155,9 +159,10 @@ client skeletal rendering. Battleships mirror this collection
   simulation keeps the cooldown finite and at most `kFighterBeamCooldown`, with
   no lower clamp; `PostRead` rejects any other row on every Frame read.
 - The beam hits the shooter's kept attack target when it qualifies, else the
-  nearest qualifying enemy ship by 3D distance. A qualifying ship is inside the
-  cell, is in line of sight (`../Ships/AGENTS.md` `## Ship Invariants`), is
-  within `kfFighterBeamRange`, and its horizontal offset is within
+  nearest qualifying enemy ship by the 3D distance of its `ShipAimPoint`. A
+  qualifying ship lies inside the cell, and its `ShipAimPoint` is in line of
+  sight (`../Ships/AGENTS.md` `## Ship Invariants`), within
+  `kfFighterBeamRange`, and at a horizontal offset within
   `kfFighterBeamAimAngle` of the heading; with none the beam holds fire. A
   `kTargetFlagship` shooter's kept attack target is the enemy flagship. An
   exact distance tie keeps the first row in `ForEachShipType` order, and a
@@ -170,13 +175,10 @@ client skeletal rendering. Battleships mirror this collection
   shared cooldown alone. PostRender Update releases that light and clears its
   handle once the fade ends, before the next shot. A transfer arrival draws no
   line until its next shot.
-- Target qualification and aim use the target center. The client captures the
-  current yawed baked contact before damage, on the model's hit shape, or its
-  hull for a sphere, and Z slab. An inside start uses the center-directed ray's
-  exit surface.
-  The stored endpoint stays
+- The client beam end is the `ShipAimPoint` the chosen target's qualification
+  read, captured before damage; no contact ray runs. The stored endpoint stays
   fixed during the fade. A separate self-destroying impact point light places
-  a rotating particle-library star and local illumination at that contact.
+  a rotating particle-library star and local illumination at that point.
 
 ## Rendering Invariants
 

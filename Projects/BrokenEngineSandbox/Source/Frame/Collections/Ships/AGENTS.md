@@ -49,10 +49,18 @@ heading turn in `ShipBehaviours` follows the
   climb tilt, and death shrink. Only the row's own cell tests its hitbox, so a
   hull part past the cell edge is never hit from the neighbour cell; this is
   accepted by design. A row's pusher radius is its hitbox sphere radius times
-  its type's `kShipHitboxTypes` pusher radius scale. Each `kShipHitboxTypes`
-  model's box and Z range contain its local origin, because `ShipHullContact`'s
-  center-directed ray asserts that it meets that prism; no bake checks this, so
-  a sidecar `offset` must not move the origin out of them.
+  its type's `kShipHitboxTypes` pusher radius scale. Each Battleship model's Z
+  range contains its origin's height, because `ShipHullContact`, called only
+  for wreck anchors, asserts that its ray to a baked target point at that
+  height meets the prism. Each navigation-obstacle model's box contains its XY
+  origin, because `HasShipLineOfSight` skips a Battleship box only when it
+  holds the shooter or target point, and the picks and Omni sight tests aim at
+  the origin. No bake checks either, so a sidecar `offset` must not move the
+  origin out of them. A target is aimed at only among its type's target points
+  (`ShipHitboxType::iTargetPointCount`). A Fighter or Omni shooter aims at
+  `ShipTargetPoint`, so a transfer arrival of either row, which regenerates
+  that row's registry id, may move its aim point; a Battleship missile draws
+  its point at random (`../Battleships/AGENTS.md` `## Weapon Invariants`).
 - Shared startup caches each controller model's minimum origin height from its
   aligned upright geometry, keeping the hull at least 1 meter above water. A
   ship's effective flight height (`EffectiveShipFlightHeight`) is the maximum

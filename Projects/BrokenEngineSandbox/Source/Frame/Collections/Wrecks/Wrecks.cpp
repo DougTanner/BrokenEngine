@@ -161,12 +161,14 @@ void WrecksPostRender::Spawn(Frame& __restrict rFrame, const engine::CellStaticD
 		float fHorizontal = std::sqrt(1.0f - fZ * fZ);
 		XMVECTOR vecDirection = XMVectorSet(fHorizontal * fCos, fHorizontal * fSin, fZ, 0.0f);
 
-		// The start lies outside the radius enclosing the hull, and the contact is on the upright outline prism.
+		// The start lies outside the radius enclosing the hull, and the contact is on the upright outline prism, along the
+		// ray toward one of the hull's target points.
 		ShipController eController = rPostRender.pController[i];
 		XMVECTOR vecPosition = rInterpolate.pVecPositions[i];
 		float fRadius = gShipHitboxShapes[std::to_underlying(ShipType::kBattleship)][std::to_underlying(eController)].fRadius;
 		XMVECTOR vecStart = XMVectorMultiplyAdd(vecDirection, XMVectorReplicate(2.0f * fRadius), vecPosition);
-		XMVECTOR vecContact = ShipHullContact(ShipType::kBattleship, eController, vecPosition, rInterpolate.pVecDirections[i], vecStart);
+		XMVECTOR vecTargetPoint = SampleShipHitboxOffset(ShipType::kBattleship, eController, randomEngine);
+		XMVECTOR vecContact = ShipHullContact(ShipType::kBattleship, eController, vecPosition, rInterpolate.pVecDirections[i], vecStart, vecTargetPoint);
 
 		// The tilt applies after the yaw, as the wreck draw applies it.
 		XMVECTOR vecTilt = WreckTilt(rInterpolate, rPostRender, i);

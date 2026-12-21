@@ -403,17 +403,18 @@ per sidecar, after the Model type, so a bad `hitbox` value fails only the
 HitShape type. Its fingerprint is the model job's; it throws when this run's
 Model discovery (`ExportModel::CheckDirty`) recorded no content key for that
 `.MODEL` or a different one, so a hit shape never pairs with a hull from other
-input bytes, cache hits included. `"sphere"` bakes no vertices, so
-`ExportHitShape::Export` never reads its `.MODEL`; a count N re-reads and
-aligns the sibling `.MODEL` through the same static `ExportModel` helpers and
-bakes from its aligned top-down triangles a hit shape of at most N corners that
-may extend past the hull; `ExportHitShape.cpp` owns how. A count the outward
-reduction cannot reach, or top-down pieces the bake cannot join, fails the
-HitShape type, as does a hit shape that crosses or touches itself or is not
-counter-clockwise. The game and ModelViewer find a model's hit shape through
-`common::HitShapeCrc` and derive its runtime level from the count. The bakes own
-these value checks, so runtime readers check only memory safety and the count
-range.
+input bytes, cache hits included. Every sidecar re-reads and aligns its sibling
+`.MODEL` through the same static `ExportModel` helpers and bakes
+`common::kiModelTargetPointMaximum` target points on its aligned top-down
+triangles. `"sphere"` bakes no vertices; a count N also bakes from those
+triangles a hit shape of at most N corners that may extend past the hull;
+`ExportHitShape::Export` owns how it bakes both. A model with no top-down
+triangle of positive area, a count the outward reduction cannot reach, or
+top-down pieces the bake cannot join, fails the HitShape type, as does a hit
+shape that crosses or touches itself or is not counter-clockwise. The game and
+ModelViewer find a model's hit shape through `common::HitShapeCrc` and derive
+its runtime level from the count. The bakes own these value checks, so runtime
+readers check only memory safety and the count range.
 
 The generated model header writes each model's hull reach, the largest
 horizontal origin distance over its hull vertices, and hull bottom, its lowest

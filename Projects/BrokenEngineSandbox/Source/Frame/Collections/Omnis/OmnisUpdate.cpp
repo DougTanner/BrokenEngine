@@ -276,6 +276,8 @@ void OmnisPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[maybe_
 		}
 		else
 		{
+			// The random-spawn chase keeps the target origin, so the picks' row goes unread.
+			ShipLocator targetLocator {};
 			if (rPrevious.pController[i] == ShipController::kFleet)
 			{
 				// A healing omni patrols whatever its fleet's stance.
@@ -307,7 +309,7 @@ void OmnisPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[maybe_
 				flags.Set(ShipFlags::kNoAiDirection, false);
 				bWithinPatrolRadius = view.flagshipGlobalId.iValue != 0 && XMVectorGetX(XMVector2LengthSq(XMVectorSubtract(vecPosition, view.vecFlagshipPosition))) <= kfOmniPatrolRadius * kfOmniPatrolRadius;
 			}
-			else if (XMVECTOR vecFlagship = XMVectorZero(); (orders & ShipOrders::kTargetFlagship) && FindNearestEnemyFlagship(rPreviousFrame, vecPosition, rPrevious.pAlignments[i], registryTarget, vecFlagship))
+			else if (XMVECTOR vecFlagship = XMVectorZero(); (orders & ShipOrders::kTargetFlagship) && FindNearestEnemyFlagship(rPreviousFrame, vecPosition, rPrevious.pAlignments[i], registryTarget, vecFlagship, targetLocator))
 			{
 				// A flagship chase never returns to an island.
 				flags.Set(ShipFlags::kReturnToIslandCenter, false);
@@ -319,7 +321,7 @@ void OmnisPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[maybe_
 			{
 				XMVECTOR vecTarget = XMVectorZero();
 				bool bInLineOfSight = false;
-				bool bEnemyFound = FindAttackTarget(rPreviousFrame, rStaticData, vecPosition, vecPosition, {}, rPrevious.pAlignments[i], registryTarget, vecTarget, bInLineOfSight);
+				bool bEnemyFound = FindAttackTarget(rPreviousFrame, rStaticData, vecPosition, vecPosition, {}, rPrevious.pAlignments[i], registryTarget, vecTarget, targetLocator, bInLineOfSight);
 				bool bHasDestination = false;
 				XMVECTOR vecDestination = ComputeReturnDestination(rStaticData, ShipTypeClearanceTier(ShipType::kOmni), vecPosition, bEnemyFound, vecTarget, navRectangleBoard, flags, bHasDestination);
 				if (bEnemyFound && !(flags & ShipFlags::kReturnToIslandCenter))
@@ -337,7 +339,7 @@ void OmnisPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[maybe_
 
 			bool bLookTargetFound = false;
 			XMVECTOR vecLookPosition = XMVectorZero();
-			AcquireTarget(rPreviousFrame, rStaticData, vecPosition, rPrevious.pAlignments[i], registryTarget, kfOmniBlastersSpeed, kfBlasterTargetRange, flags, bLookTargetFound, vecLookPosition);
+			AcquireTarget(rPreviousFrame, rStaticData, vecPosition, rPrevious.pAlignments[i], rPreviousInterpolate.pRegistryIds[i], registryTarget, kfOmniBlastersSpeed, kfBlasterTargetRange, flags, bLookTargetFound, vecLookPosition);
 
 			float fAccelerationMultiplier = (1.0f - kfOmniJitterRange * 0.5f) + common::Random<kfOmniJitterRange>(rFrame.postRender.randomEngine);
 			float fDecayMultiplier = (1.0f - kfOmniJitterRange * 0.5f) + common::Random<kfOmniJitterRange>(rFrame.postRender.randomEngine);

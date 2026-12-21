@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Main locator returns full acceptance-check details instead of targets and order",
+  "date": "2026-12-21",
+  "sessionBranch": "claude/f2c29059-a686-4d66-b15e-08bb2a443422",
+  "evidence": "selector: locator dispatch extracting AC-10 plus one row per other acceptance check before the visual-verification pause; result: rows for AC-1 to AC-9 and AC-11 entered main context unused; bounding: request only the visual check's setup, action, and expected observation, leaving the other checks cited by snapshot ## Execution card and criterion ID"
+}

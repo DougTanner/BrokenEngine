@@ -599,7 +599,7 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 				{
 					// Patrol. A Seek and Destroy tick may have set kNoAiDirection.
 					flags.Set(ShipFlags::kNoAiDirection, false);
-					ShipTactic tactic = ChooseFighterFleetTactic(rPreviousFrame, rStaticData, fleetBoard.Find(rPrevious.pFlagshipGlobalIds[i]), rPrevious.pGlobalIds[i], vecPosition, navRectangleBoard, rPrevious.pAlignments[i], rPrevious.pOrders[i], flags, vecVeerOffPoint, registryTarget);
+					ShipTactic tactic = ChooseFighterFleetTactic(rPreviousFrame, rStaticData, fleetBoard.Find(rPrevious.pFlagshipGlobalIds[i]), rPrevious.pGlobalIds[i], rPreviousInterpolate.pRegistryIds[i], vecPosition, navRectangleBoard, rPrevious.pAlignments[i], rPrevious.pOrders[i], flags, vecVeerOffPoint, registryTarget);
 					if (tactic.bHasDestination)
 					{
 						// A tactic tick leaves the row roaming, so the next navigation tick re-steers by roaming or changes
@@ -625,7 +625,7 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 					// Seek and Destroy, in any cell: attack, or with no enemy idle in place under drag, ignoring the flagship
 					// and the fleet's wanted cell. The row stays roaming, so a switch back to Patrol recomputes its path.
 					ShipTactic tactic {};
-					bool bHasTactic = ChooseAttackTactic(rPreviousFrame, rStaticData, vecPosition, navRectangleBoard, rPrevious.pAlignments[i], rPrevious.pOrders[i], rPrevious.pFlagshipGlobalIds[i], flags, vecVeerOffPoint, registryTarget, tactic);
+					bool bHasTactic = ChooseAttackTactic(rPreviousFrame, rStaticData, vecPosition, rPreviousInterpolate.pRegistryIds[i], navRectangleBoard, rPrevious.pAlignments[i], rPrevious.pOrders[i], rPrevious.pFlagshipGlobalIds[i], flags, vecVeerOffPoint, registryTarget, tactic);
 					iNavigationDirection = -1;
 					// The stored wanted heading feeds the heading capture, which kNoAiDirection gates while idle, and the fleet
 					// cone test in AvoidTerrain, which reads it ungated.
@@ -643,7 +643,7 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 				else
 				{
 					ShipTactic tactic {};
-					if (!ChooseAttackTactic(rPreviousFrame, rStaticData, vecPosition, navRectangleBoard, rPrevious.pAlignments[i], rPrevious.pOrders[i], rPrevious.pFlagshipGlobalIds[i], flags, vecVeerOffPoint, registryTarget, tactic))
+					if (!ChooseAttackTactic(rPreviousFrame, rStaticData, vecPosition, rPreviousInterpolate.pRegistryIds[i], navRectangleBoard, rPrevious.pAlignments[i], rPrevious.pOrders[i], rPrevious.pFlagshipGlobalIds[i], flags, vecVeerOffPoint, registryTarget, tactic))
 					{
 						// No enemy in the cell: return to an island.
 						tactic.vecDestination = ComputeReturnDestination(rStaticData, ShipTypeClearanceTier(ShipType::kFighter), vecPosition, false, XMVectorZero(), navRectangleBoard, flags, tactic.bHasDestination);
