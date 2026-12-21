@@ -19,6 +19,13 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-21 claude/856b219c-d4fd-4265-a6f4-d5204098772d —
+  `Common/Log/DiagnosticLog.h:42` — `FILE_LOG`, `FILE_LOG_INIT`,
+  `gpDiagnosticLogs`, `kDiagnosticLogCount`, the `Singleton` base, and the
+  constructor's index have no consumer, because `ProfileManager` owns the only
+  `DiagnosticLog` and writes to it directly — remove them, drop the index
+  argument at `Engine/Source/Profile/ProfileManager.cpp:68`, and correct the
+  `FILE_LOG` mention at `Common/Log/Log.h:38`
 - 2026-12-21 claude/4175ff28-811f-422e-93c1-9941417e070e —
   `DataPacker/Source/ExportJobs/ExportHitShape.cpp:127` — the
   `!stripEdges.empty()` guard around the strip `InflatePaths` call and the
