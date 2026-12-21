@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/coherence-review",
+  "symptom": "handoff Decisive checks enumerate source facts instead of citing path:line",
+  "date": "2026-12-21",
+  "sessionBranch": "claude/20016e29-7643-4f5d-8abd-317047f1aaf6",
+  "evidence": "selector: /coherence-review combined round 1 handoff; result: Decisive checks repeated the before/after wording comparison the implementer handoff already carried; bounding: keep coherence verdict and owner citations, cite the reviewed line range instead of quoting the change"
+}

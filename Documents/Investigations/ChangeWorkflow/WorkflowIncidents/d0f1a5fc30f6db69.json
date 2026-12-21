@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/implement-plan",
+  "symptom": "implementer handoff carries content outside the shared form, such as per-risk audit detail",
+  "date": "2026-12-21",
+  "sessionBranch": "claude/20016e29-7643-4f5d-8abd-317047f1aaf6",
+  "evidence": "selector: /implement-plan slice S1 handoff; result: 3108 chars, with per-risk audit list and private HEAD line appended after Residuals instead of one same-context audit count row; bounding: keep changed region, assigned item, check verdicts and audit counts"
+}
