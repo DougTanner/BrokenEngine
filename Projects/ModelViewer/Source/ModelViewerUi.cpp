@@ -197,6 +197,25 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 		}
 		if (ImGui::Begin("Model Viewer", nullptr, iPanelWindowFlags))
 		{
+			if (ImGui::BeginCombo("Project", gDataSets.pActive == nullptr ? gDataSets.launchName.c_str() : gDataSets.pActive->projectName.c_str()))
+			{
+				for (const DataSet& rDataSet : gDataSets.entries)
+				{
+					ImGui::PushID(&rDataSet);
+					// The switch waits for the main loop: this pass runs inside Graphics rendering.
+					if (ImGui::Selectable(rDataSet.projectName.c_str(), &rDataSet == gDataSets.pActive) && &rDataSet != gDataSets.pActive)
+					{
+						gDataSets.pPending = &rDataSet;
+					}
+					ImGui::PopID();
+				}
+				ImGui::EndCombo();
+			}
+			if (!gDataSets.saveError.empty())
+			{
+				ImGui::TextWrapped("%s", gDataSets.saveError.c_str());
+			}
+			ImGui::Separator();
 			ImGui::BeginDisabled(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kFlying);
 			ImGui::Checkbox("World background", &rApplication.mbWorldBackground);
 			ImGui::EndDisabled();
@@ -307,57 +326,6 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 				if (ImGui::Selectable(rApplication.mPreviews.at(i).pcPath, i == rApplication.miSelected))
 				{
 					rApplication.SelectModel(i - rApplication.miSelected);
-				}
-			}
-			ImGui::Spacing();
-			if (ImGui::CollapsingHeader("Data directory"))
-			{
-				common::Workbuffer& rWorkbuffer = common::gpThreadLocal->mWorkbuffer;
-				// Paths show as wrapped text: ImGui hides a label's text after "##" and clips a combo preview.
-				auto AppendDataSetText = [&rWorkbuffer](const DataSet& rDataSet)
-				{
-					rWorkbuffer.Append(rDataSet.projectName.native());
-					rWorkbuffer.Append(": ");
-					rWorkbuffer.Append(rDataSet.directory.native());
-					rWorkbuffer.PushBack('\0');
-				};
-				// The popup otherwise takes its width from its rows alone: unwrapped text is clipped at the viewport
-				// and wrapped text stays at the arrow's width.
-				ImGui::SetNextWindowSize(ImVec2(ImGui::GetContentRegionAvail().x, 0.0f));
-				if (ImGui::BeginCombo("##Data directory", nullptr, ImGuiComboFlags_NoPreview))
-				{
-					for (const DataSet& rDataSet : gDataSets.entries)
-					{
-						[[maybe_unused]] common::ScopedWorkbufferArena arena = rWorkbuffer.Push();
-						AppendDataSetText(rDataSet);
-						const char* pcText = rWorkbuffer.View().data();
-						ImGui::PushID(&rDataSet);
-						// The switch waits for the main loop: this pass runs inside Graphics rendering.
-						if (ImGui::Selectable("##Data set", &rDataSet == gDataSets.pActive, ImGuiSelectableFlags_None, ImVec2(0.0f, ImGui::CalcTextSize(pcText, nullptr, false, ImGui::GetContentRegionAvail().x).y)) && &rDataSet != gDataSets.pActive)
-						{
-							gDataSets.pPending = &rDataSet;
-						}
-						ImGui::PopID();
-						ImGui::SameLine(0.0f, 0.0f);
-						ImGui::TextWrapped("%s", pcText);
-					}
-					ImGui::EndCombo();
-				}
-				ImGui::SameLine();
-				[[maybe_unused]] common::ScopedWorkbufferArena arena = rWorkbuffer.Push();
-				if (gDataSets.pActive == nullptr)
-				{
-					rWorkbuffer.Append(engine::gLaunchOptions.dataDirectory.native());
-					rWorkbuffer.PushBack('\0');
-				}
-				else
-				{
-					AppendDataSetText(*gDataSets.pActive);
-				}
-				ImGui::TextWrapped("%s", rWorkbuffer.View().data());
-				if (!gDataSets.saveError.empty())
-				{
-					ImGui::TextWrapped("%s", gDataSets.saveError.c_str());
 				}
 			}
 			engine::gpImGuiManager->RegisterOpaqueRectangle(ImGui::GetWindowPos(), ImGui::GetWindowSize());

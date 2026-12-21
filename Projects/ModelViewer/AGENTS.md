@@ -119,23 +119,24 @@ compiled default is used; otherwise the remembered pick applies when
 `ModelViewerDataDirectory.txt` in the AppData root equals one listed path in
 UTF-8 exactly; no file gives the compiled default silently, and an unreadable
 file or any other content gives it with one warning. Picking another set in the
-`Data directory` header switches after the next completed render with no
-swapchain recreation deferred, so a pending pick waits as long as swapchain
-recreation stays deferred, such as while the window is minimized. The window,
-its size, F3 Tweaks visibility, held Q and the screenshot sequence survive a
-switch; a window minimized after the switch begins is restored before the
-switched set's Graphics is built; `FileManager` is replaced under
+`Project` drop-down, first in the left window, which names each listed set by
+its project (`DataSet::projectName`), switches after the next completed render
+with no swapchain recreation deferred, so a pending pick waits as long as
+swapchain recreation stays deferred, such as while the window is minimized. The
+window, its size, F3 Tweaks visibility, held Q and the screenshot sequence
+survive a switch; a window minimized after the switch begins is restored before
+the switched set's Graphics is built; `FileManager` is replaced under
 [File contracts](../../Engine/Source/File/AGENTS.md#file-contracts), with
 `TextureUploadManager` destroyed after it and all rebuilt in startup order; and
 everything the application and camera own restarts as at startup, discarding
 unsaved metadata edits. A switched set's first
 `ModelViewer initial streaming done` frame writes the pick, unless another pick
-is already pending; a failed write keeps the switch and the header says it was
-not remembered. A switched set that fails to load exits as a failed launch and
-remembers nothing. Startup fails while it selects a listed set that fails to
-load; when the remembered pick selected it, deleting
-`ModelViewerDataDirectory.txt` from the AppData root and relaunching returns to
-the compiled default.
+is already pending; a failed write keeps the switch and a notice under the
+`Project` drop-down says it was not remembered. A switched set that fails to
+load exits as a failed launch and remembers nothing. Startup fails while it
+selects a listed set that fails to load; when the remembered pick selected it,
+deleting `ModelViewerDataDirectory.txt` from the AppData root and relaunching
+returns to the compiled default.
 
 The catalog holds every packed scene with materials, sorted by packed path.
 Left/Right selects the adjacent model, stopping at the catalog endpoints; mouse

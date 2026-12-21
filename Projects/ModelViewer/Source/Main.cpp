@@ -372,7 +372,7 @@ int RunModelViewer(HINSTANCE hinstance, HWND hwnd, bool bSwitched)
 
 // Lists the set only with every pack present and its manifests passing, so a remembered set whose data went missing
 // falls back to the compiled default instead of failing every launch.
-static void AddDataSet(std::filesystem::path projectName, const std::filesystem::path& rDirectory, std::vector<std::filesystem::path>& rCanonicalDirectories)
+static void AddDataSet(const std::filesystem::path& rProjectName, const std::filesystem::path& rDirectory, std::vector<std::filesystem::path>& rCanonicalDirectories)
 {
 	std::error_code errorCode;
 	std::filesystem::path canonicalDirectory = std::filesystem::canonical(rDirectory, errorCode);
@@ -408,7 +408,7 @@ static void AddDataSet(std::filesystem::path projectName, const std::filesystem:
 		return;
 	}
 	rCanonicalDirectories.push_back(std::move(canonicalDirectory));
-	gDataSets.entries.push_back({.projectName = std::move(projectName), .directory = rDirectory});
+	gDataSets.entries.push_back({.projectName = common::ToString(rProjectName.native()), .directory = rDirectory});
 }
 
 // Returns the canonical directories, parallel to the entries.
@@ -524,6 +524,17 @@ static int ProcessMain(HINSTANCE hinstance)
 			gDataSets.pActive = gDataSets.entries.empty() ? nullptr : ReadRememberedDataSet();
 			engine::gLaunchOptions.dataDirectory = gDataSets.pActive == nullptr ? std::filesystem::path(kpcDefaultDataDirectory) : gDataSets.pActive->directory;
 		}
+		const std::filesystem::path& rDataDirectory = engine::gLaunchOptions.dataDirectory;
+		std::filesystem::path launchName = rDataDirectory;
+		// A Projects component followed by at least two others is a Projects\<Name>\ prefix.
+		for (auto it = rDataDirectory.begin(); std::distance(it, rDataDirectory.end()) > 2; ++it)
+		{
+			if (*it == "Projects")
+			{
+				launchName = *std::next(it);
+			}
+		}
+		gDataSets.launchName = common::ToString(launchName.native());
 		if (!XMVerifyCPUSupport())
 		{
 			throw std::runtime_error("ModelViewer requires SSE4.1 and disabled FMA3");

@@ -193,7 +193,7 @@ void LoadModelMetadata(ModelViewerApplication& rApplication)
 		sourceRelativePath.replace_extension();
 		int64_t iMatches = 0;
 		std::filesystem::path sourcePath;
-		std::filesystem::path project = gDataSets.pActive == nullptr ? std::filesystem::path(kDefaultDataProject) : gDataSets.pActive->projectName;
+		std::filesystem::path project = common::Utf8ToWide(gDataSets.pActive == nullptr ? kDefaultDataProject : gDataSets.pActive->projectName);
 		for (const std::filesystem::path& rData : {checkoutPath / "Engine/Data", checkoutPath / "Projects" / project / "Data"})
 		{
 			std::filesystem::path candidatePath = rData / sourceRelativePath;

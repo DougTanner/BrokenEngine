@@ -123,7 +123,8 @@ inline constexpr std::string_view kDefaultDataProject = "BrokenEngineSandbox";
 
 struct DataSet
 {
-	std::filesystem::path projectName;
+	// UTF-8.
+	std::string projectName;
 	// As found at startup, never canonicalized: the remembered pick must equal it exactly.
 	std::filesystem::path directory;
 };
@@ -138,6 +139,9 @@ struct DataSets
 	// The pending pick the main loop switches to after a completed render, or null.
 	const DataSet* pPending = nullptr;
 	std::string saveError;
+	// The Project combo's preview while pActive is null, as UTF-8: the <Name> of the startup data directory's last
+	// Projects\<Name>\, or the whole directory outside that layout.
+	std::string launchName;
 };
 
 inline DataSets gDataSets {};
