@@ -55,10 +55,7 @@ void main()
 	vec2 f2CenterXY = f3InCenterNormal.xy;
 	float fCenterLen = length(f2CenterXY);
 	vec2 f2Direction = fCenterLen > kfEpsilon ? f2CenterXY / fCenterLen : vec2(0.0f);
-	vec4 f4Direction = vec4(f2Direction.x * f2Direction.x * step(0.0f, -f2Direction.x),
-	                        f2Direction.x * f2Direction.x * step(0.0f, f2Direction.x),
-	                        f2Direction.y * f2Direction.y * step(0.0f, -f2Direction.y),
-	                        f2Direction.y * f2Direction.y * step(0.0f, f2Direction.y));
+	vec4 f4Direction = LightingDepositDirectionEwns(f2Direction);
 
 	// Compute all color channels simultaneously
 	float fEdgeFade = LightingDepositEdgeFade(gl_FragCoord.xy, globalLayout.f2LightingDepositSizeInverse);

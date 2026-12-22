@@ -274,7 +274,7 @@ float LightingDepositEdgeFade(vec2 f2FragCoord, vec2 f2SizeInverse)
 	return smoothstep(0.0f, 0.05f, fEdgeDist);
 }
 
-// Cosine-squared EWNS arrival weights for a unit light-center-to-fragment offset (-x, +x, -y, +y).
+// Cosine-squared EWNS arrival weights (-x, +x, -y, +y) for a light-center-to-fragment offset or projected blended normal, unit or zero.
 vec4 LightingDepositDirectionEwns(vec2 f2NormDir)
 {
 	return vec4(f2NormDir.x * f2NormDir.x * step(0.0f, -f2NormDir.x),
