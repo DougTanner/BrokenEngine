@@ -234,8 +234,9 @@ struct OmnisPostRender : public engine::Collection<OmnisPostRender>
 
 	static void BeginExplosion(Frame& rFrame, OmnisInterpolate& rCurrentInterpolate, OmnisPostRender& rCurrentPostRender, int64_t i);
 
-	// A beam hit of fDamage from vecShooterPosition, applied during PostCollision. Defined in OmnisCombat.cpp.
-	static void XM_CALLCONV ApplyBeamDamage(Frame& rFrame, engine::GridCoord emitterCoordinate, int64_t i, FXMVECTOR vecShooterPosition, float fDamage);
+	// A hit of fDamage from vecHitOrigin: a Fighter beam during PostCollision, or blast damage during AreaDamage. Defined in
+	// OmnisCombat.cpp.
+	static void XM_CALLCONV ApplyHitDamage(Frame& rFrame, engine::GridCoord emitterCoordinate, int64_t i, FXMVECTOR vecHitOrigin, float fDamage);
 
 private:
 	// Weapon and death-explosion spawn helpers (called from OmnisPostRender::Spawn). Defined in OmnisCombat.cpp.

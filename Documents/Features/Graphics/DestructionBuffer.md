@@ -14,11 +14,11 @@ entities. Spaceships and omnis look pristine until they explode.
 The only damage feedback is f4ColorAdd (a brief red/white freeze
 flash on hit) which fades instantly.
 
-Spaceships have pfHealths in SpaceshipsPostRender (deterministic,
-CRC-validated). Omnis have pfArmors and pfShields in
-OmnisPostRender. The Interpolate phase reads from the previous
-PostRender to produce render-visible data. The render phase fills
-ModelLayout storage buffers from Interpolate collections.
+Fighters and Battleships have pfHealths in FightersPostRender and
+BattleshipsPostRender (deterministic, CRC-validated). Omnis have pfArmors and
+pfShields in OmnisPostRender. The Interpolate phase reads from the previous
+PostRender to produce render-visible data. The render phase fills ModelLayout
+storage buffers from Interpolate collections.
 
 Reference: https://youtu.be/0x_lIq3FEQE?t=2011
 
@@ -37,8 +37,8 @@ Why
 - Visual damage rendering is client-only; the server computes the
   same damage fraction but never renders it
 
-Changes (8 files)
------------------
+Changes (10 files)
+------------------
 
 1. Engine/Data/Shaders/ShaderLayoutsBase.h
    Add a damage fraction field to ModelLayout after f4ColorAdd:
@@ -145,32 +145,32 @@ Changes (8 files)
    solid (low visual impact).
 
 5. Projects/BrokenEngineSandbox/Source/Frame/Collections/
-   Spaceships/SpaceshipsRender.cpp
-   In the ProcessRange lambda, after setting f4ColorAdd, compute
-   and write fDamageFraction from the previous frame's health:
+   Fighters/FightersRender.cpp and Battleships/BattleshipsRender.cpp
+   In each file's RenderPipeline function, in the ProcessRange lambda, after
+   FillModelLayout sets f4ColorAdd (a Battleship calls it through
+   WriteModelLayout), compute and write fDamageFraction from the previous
+   frame's health (shown for a Fighter; a Battleship uses kfBattleshipHealth):
 
-     float fMaxHealth = kfSpaceshipHealth; float fHealth =
-     rPreviousPostRender.pfHealths[i]; rModelLayout.fDamageFraction =
+     float fMaxHealth = kfFighterHealth; float fHealth =
+     rPostRender.pfHealths[i]; pLayouts[j].fDamageFraction =
      std::clamp(1.0f - (fHealth / fMaxHealth), 0.0f, 1.0f);
 
-   This requires passing rPreviousPostRender into the lambda.
-   In SpaceshipsInterpolate::Render, capture the previous
-   PostRender from the FrameInterpolate (which already provides
-   access to the previous frame's PostRender data for
-   interpolation). Alternatively, add a client-only
-   pfDamageFractions array to SpaceshipsInterpolate, computed
-   during SpaceshipsInterpolate::Update from the previous
-   PostRender health, keeping the render function a pure layout
-   writer.
+   No new parameter is needed: FightersInterpolate::BeginRender and
+   BattleshipsInterpolate::BeginRender already pass RenderPipeline the previous
+   PostRender from GameBase::RenderFrame as rPostRender, and ProcessRange
+   captures it by reference. Alternatively, add a client-only pfDamageFractions
+   array to FightersInterpolate and BattleshipsInterpolate, computed during each
+   one's Update from the previous PostRender health, keeping the render function
+   a pure layout writer.
 
-   Preferred approach: Add pfDamageFractions to
-   SpaceshipsInterpolate as a client-only member (in
-   ClientMembers), compute it in Update, and read it in Render.
+   Preferred approach: Add pfDamageFractions to FightersInterpolate and
+   BattleshipsInterpolate as a client-only member (in ClientMembers), compute it
+   in Update, and read it in RenderPipeline's ProcessRange lambda.
 
 6. Projects/BrokenEngineSandbox/Source/Frame/Collections/
-   Spaceships/Spaceships.h
-   Add to SpaceshipsInterpolate, inside the #if defined(BT_CLIENT)
-   block alongside pAnimationTimes:
+   Fighters/Fighters.h and Battleships/Battleships.h
+   Add to FightersInterpolate and BattleshipsInterpolate, inside the
+   #if defined(BT_CLIENT) block alongside pAnimationTimes:
 
      float* __restrict pfDamageFractions = nullptr;
 
@@ -201,11 +201,10 @@ Changes (8 files)
 
 Notes
 -----
-- The game-side SOA member names referenced above (pfHealths,
-  kfSpaceshipHealth, pfArmors, ClientMembers()) must be verified
-  against the current game code at execution time; the new
-  pfDamageFractions members require the add-collection-member
-  checklist
+- The game-side SOA member names referenced above (pfHealths, kfFighterHealth,
+  kfBattleshipHealth, pfArmors, ClientMembers()) must be verified against the
+  current game code at execution time; the new pfDamageFractions members require
+  the add-collection-member checklist
 - The Hash3D function produces deterministic noise from world
   position, so the peeling pattern is stable as the camera moves
   and consistent across frames (no shimmer)

@@ -6,6 +6,7 @@
 #include "Frame/Collections/Fighters/Fighters.h"
 #include "Frame/Collections/Omnis/Omnis.h"
 #include "Frame/Collections/Ships/ShipTypes.h"
+#include "Frame/HealthDamage.h"
 
 namespace game
 {
@@ -107,6 +108,36 @@ int64_t AddShipCollisionLayer(const INTERPOLATE& rCurrentInterpolate, const POST
 		BuildShipHitbox(eType, rCurrentPostRender.pController[i], rCurrentInterpolate.pVecPositions[i], rCurrentInterpolate.pVecDirections[i], hitboxes[static_cast<size_t>(i)]);
 	}
 	return iLayerIndex;
+}
+
+// The ship AreaDamage body: delivers each row's opposing blast damage as one hit from the closest blast, skipping dying
+// and transferring rows. The layer lookup stays inside the row loop because a type without rows adds no layer, which
+// leaves its iLayerIndex stale.
+template <typename INTERPOLATE, typename POST_RENDER>
+void ApplyShipBlastDamage(Frame& rFrame, engine::GridCoord emitterCoordinate, const INTERPOLATE& rCurrentInterpolate, const POST_RENDER& rCurrentPostRender, int64_t iLayerIndex)
+{
+	for (int64_t i = 0; i < rCurrentInterpolate.iCount; ++i)
+	{
+		if (rCurrentPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kDying)
+		{
+			continue;
+		}
+
+		if (rCurrentPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kTransfer)
+		{
+			continue;
+		}
+
+		XMVECTOR vecClosestSource {};
+		float fDamage = engine::AreaDamage::Get(rCurrentInterpolate.pVecPositions[i], engine::Collision::GetLayerHitboxes(iLayerIndex)[static_cast<size_t>(i)], OpposingBlastCategory(rCurrentPostRender.pAlignments[i], rFrame.postRender.fleetAlignment), vecClosestSource);
+
+		if (fDamage <= 0.0f)
+		{
+			continue;
+		}
+
+		POST_RENDER::ApplyHitDamage(rFrame, emitterCoordinate, i, vecClosestSource, fDamage);
+	}
 }
 
 #if defined(BT_CLIENT)

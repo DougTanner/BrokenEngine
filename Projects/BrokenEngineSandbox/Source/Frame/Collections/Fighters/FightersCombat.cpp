@@ -117,7 +117,7 @@ static bool FireBeam(Frame& rFrame, const engine::CellStaticData& rStaticData, i
 
 	VisitShip(rFrame, *optionalTarget, [&]([[maybe_unused]] const auto& rInterpolate, const auto& rPostRender, int64_t iRow)
 	{
-		std::remove_cvref_t<decltype(rPostRender)>::ApplyBeamDamage(rFrame, rStaticData.coordinate, iRow, vecShooterPosition, kfFighterBeamDamage);
+		std::remove_cvref_t<decltype(rPostRender)>::ApplyHitDamage(rFrame, rStaticData.coordinate, iRow, vecShooterPosition, kfFighterBeamDamage);
 	});
 
 #if defined(BT_CLIENT)
@@ -218,7 +218,7 @@ void FightersPostRender::PostCollision([[maybe_unused]] Frame& __restrict rFrame
 	}
 }
 
-void XM_CALLCONV FightersPostRender::ApplyBeamDamage(Frame& rFrame, engine::GridCoord emitterCoordinate, int64_t i, FXMVECTOR vecShooterPosition, float fDamage)
+void XM_CALLCONV FightersPostRender::ApplyHitDamage(Frame& rFrame, engine::GridCoord emitterCoordinate, int64_t i, FXMVECTOR vecHitOrigin, float fDamage)
 {
 	FightersInterpolate& rCurrentInterpolate = *rFrame.interpolate.pFighters;
 	FightersPostRender& rCurrentPostRender = *rFrame.postRender.pFighters;
@@ -227,44 +227,14 @@ void XM_CALLCONV FightersPostRender::ApplyBeamDamage(Frame& rFrame, engine::Grid
 
 	if (rCurrentPostRender.pfHealths[i] <= 0.0f)
 	{
-		XMVECTOR vecDamageDirection = XMVector3Normalize(XMVectorSubtract(vecShooterPosition, rCurrentInterpolate.pVecPositions[i]));
+		XMVECTOR vecDamageDirection = XMVector3Normalize(XMVectorSubtract(vecHitOrigin, rCurrentInterpolate.pVecPositions[i]));
 		BeginExplosion(rFrame, emitterCoordinate, i, vecDamageDirection);
 	}
 }
 
 void FightersPostRender::AreaDamage([[maybe_unused]] Frame& __restrict rFrame, [[maybe_unused]] const Frame& __restrict rPreviousFrame, [[maybe_unused]] const engine::CellStaticData& rStaticData)
 {
-	FightersInterpolate& rCurrentInterpolate = *rFrame.interpolate.pFighters;
-	FightersPostRender& rCurrentPostRender = *rFrame.postRender.pFighters;
-
-	for (int64_t i = 0; i < rCurrentInterpolate.iCount; ++i)
-	{
-		if (rCurrentPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kDying)
-		{
-			continue;
-		}
-
-		if (rCurrentPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kTransfer)
-		{
-			continue;
-		}
-
-		XMVECTOR vecClosestSource {};
-		float fDamage = engine::AreaDamage::Get(rCurrentInterpolate.pVecPositions[i], engine::Collision::GetLayerHitboxes(siCollisionLayerIndex)[static_cast<size_t>(i)], OpposingBlastCategory(rCurrentPostRender.pAlignments[i], rFrame.postRender.fleetAlignment), vecClosestSource);
-
-		if (fDamage <= 0.0f)
-		{
-			continue;
-		}
-
-		rCurrentPostRender.pfHealths[i] -= fDamage;
-
-		if (rCurrentPostRender.pfHealths[i] <= 0.0f)
-		{
-			XMVECTOR vecDamageDirection = XMVector3Normalize(XMVectorSubtract(vecClosestSource, rCurrentInterpolate.pVecPositions[i]));
-			BeginExplosion(rFrame, rStaticData.coordinate, i, vecDamageDirection);
-		}
-	}
+	ApplyShipBlastDamage(rFrame, rStaticData.coordinate, *rFrame.interpolate.pFighters, *rFrame.postRender.pFighters, siCollisionLayerIndex);
 }
 
 } // namespace game

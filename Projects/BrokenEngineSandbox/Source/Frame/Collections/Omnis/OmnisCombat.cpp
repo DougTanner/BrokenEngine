@@ -5,6 +5,7 @@
 #include "Frame/CellStaticData.h"
 
 #include "Frame/Collections/Blasters/Blasters.h"
+#include "Frame/Collections/Ships/ShipHitboxes.h"
 #include "Frame/HealthDamage.h"
 
 #if defined(BT_CLIENT)
@@ -156,12 +157,12 @@ void OmnisPostRender::PostCollision([[maybe_unused]] Frame& __restrict rFrame, [
 	}
 }
 
-void XM_CALLCONV OmnisPostRender::ApplyBeamDamage(Frame& rFrame, engine::GridCoord emitterCoordinate, int64_t i, FXMVECTOR vecShooterPosition, float fDamage)
+void XM_CALLCONV OmnisPostRender::ApplyHitDamage(Frame& rFrame, engine::GridCoord emitterCoordinate, int64_t i, FXMVECTOR vecHitOrigin, float fDamage)
 {
 	OmnisInterpolate& rCurrentInterpolate = *rFrame.interpolate.pOmnis;
 	OmnisPostRender& rCurrentPostRender = *rFrame.postRender.pOmnis;
 
-	ApplyDamage(rFrame, emitterCoordinate, rCurrentInterpolate, rCurrentPostRender, i, fDamage, vecShooterPosition);
+	ApplyDamage(rFrame, emitterCoordinate, rCurrentInterpolate, rCurrentPostRender, i, fDamage, vecHitOrigin);
 
 	if (rCurrentPostRender.pfArmors[i] <= 0.0f)
 	{
@@ -171,36 +172,7 @@ void XM_CALLCONV OmnisPostRender::ApplyBeamDamage(Frame& rFrame, engine::GridCoo
 
 void OmnisPostRender::AreaDamage([[maybe_unused]] Frame& __restrict rFrame, [[maybe_unused]] const Frame& __restrict rPreviousFrame, [[maybe_unused]] const engine::CellStaticData& rStaticData)
 {
-	OmnisInterpolate& rCurrentInterpolate = *rFrame.interpolate.pOmnis;
-	OmnisPostRender& rCurrentPostRender = *rFrame.postRender.pOmnis;
-
-	for (int64_t i = 0; i < rCurrentInterpolate.iCount; ++i)
-	{
-		if (rCurrentPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kDying)
-		{
-			continue;
-		}
-
-		if (rCurrentPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kTransfer)
-		{
-			continue;
-		}
-
-		XMVECTOR vecClosestSource {};
-		float fDamage = engine::AreaDamage::Get(rCurrentInterpolate.pVecPositions[i], engine::Collision::GetLayerHitboxes(siCollisionLayerIndex)[static_cast<size_t>(i)], OpposingBlastCategory(rCurrentPostRender.pAlignments[i], rFrame.postRender.fleetAlignment), vecClosestSource);
-
-		if (fDamage <= 0.0f)
-		{
-			continue;
-		}
-
-		ApplyDamage(rFrame, rStaticData.coordinate, rCurrentInterpolate, rCurrentPostRender, i, fDamage, vecClosestSource);
-
-		if (rCurrentPostRender.pfArmors[i] <= 0.0f)
-		{
-			HandleArmorDepleted(rFrame, rCurrentInterpolate, rCurrentPostRender, i);
-		}
-	}
+	ApplyShipBlastDamage(rFrame, rStaticData.coordinate, *rFrame.interpolate.pOmnis, *rFrame.postRender.pOmnis, siCollisionLayerIndex);
 }
 
 

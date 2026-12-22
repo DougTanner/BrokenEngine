@@ -6,8 +6,8 @@ Context
 The engine renders terrain islands with elevation, color, normal, and AO
 textures but has no vegetation.  Trees and bushes would add visual depth
 and break up terrain flatness.  The existing ModelPipeline/DynamicPipelines
-pattern (used by Spaceships, Omnis, Missiles) supports instanced model
-rendering with per-instance storage buffers and indirect draw.  Islands
+pattern (used by Fighters, Battleships, Omnis, Missiles) supports instanced
+model rendering with per-instance storage buffers and indirect draw.  Islands
 already provide CPU heightmap data via IslandTerrain for elevation queries.
 
 Tree positions should be pre-baked by the DataPacker during island export
@@ -42,7 +42,7 @@ Why
   server build unaffected (trees are purely visual)
 - Reusing ModelPipeline and DynamicPipelines means no new rendering
   infrastructure -- TreeRenderer drives the same instanced-model path
-  Spaceships uses, plus a billboard pipeline
+  Fighters uses, plus a billboard pipeline
 - Billboard impostors at distance keep draw call and vertex counts low
   while maintaining visual coverage
 - The DataPacker already processes islands and can embed placement data
@@ -103,7 +103,7 @@ Changes (15 files)
 
 6. Engine/Data/Shaders/ShaderLayoutsBase.h
    TreeLayout is not needed -- trees use the existing ModelLayout struct
-   (same as Spaceships: position, 3x4 transform, normal transform,
+   (same as Fighters: position, 3x4 transform, normal transform,
    color add, mesh data base).
 
    For billboard impostors, add a TreeBillboardLayout after ModelLayout:
@@ -158,7 +158,7 @@ Changes (15 files)
 
 10. Engine/Source/Graphics/Trees/TreeRenderer.cpp  (new file)
     Constructor/destructor, LoadPlacements, and the render
-    implementation, reusing the Spaceships instanced-model machinery:
+    implementation, reusing the Fighters instanced-model machinery:
 
     GraphicsResources():
     - CreateDynamicBuffer for model LOD (sizeof ModelLayout)
@@ -225,7 +225,7 @@ Notes
   state, no serialization, no CRC.  This keeps the server build
   completely unaffected
 - The TreeRenderer singleton pattern matches Islands (gpIslands) rather
-  than the collection pattern (Spaceships, Omnis) because trees are
+  than the collection pattern (Fighters, Omnis) because trees are
   static world decoration, not dynamic game entities
 - The DataPacker placement phase uses a fixed random seed per island
   so tree positions are deterministic across builds

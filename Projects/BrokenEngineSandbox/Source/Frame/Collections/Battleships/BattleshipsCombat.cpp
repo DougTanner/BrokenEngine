@@ -69,8 +69,9 @@ static bool ApplyDamage(Frame& rFrame, engine::GridCoord emitterCoordinate, int6
 	return false;
 }
 
-// The Fighters beam calls every ship type's ApplyBeamDamage through one generic call, so the shooter position stays in the signature.
-void XM_CALLCONV BattleshipsPostRender::ApplyBeamDamage(Frame& rFrame, engine::GridCoord emitterCoordinate, int64_t i, [[maybe_unused]] FXMVECTOR vecShooterPosition, float fDamage)
+// The Fighters beam and ApplyShipBlastDamage each call every ship type's ApplyHitDamage through one generic call, so the
+// hit origin stays in the signature.
+void XM_CALLCONV BattleshipsPostRender::ApplyHitDamage(Frame& rFrame, engine::GridCoord emitterCoordinate, int64_t i, [[maybe_unused]] FXMVECTOR vecHitOrigin, float fDamage)
 {
 	ApplyDamage(rFrame, emitterCoordinate, i, fDamage);
 }
@@ -131,31 +132,7 @@ void BattleshipsPostRender::PostCollision([[maybe_unused]] Frame& __restrict rFr
 
 void BattleshipsPostRender::AreaDamage([[maybe_unused]] Frame& __restrict rFrame, [[maybe_unused]] const Frame& __restrict rPreviousFrame, [[maybe_unused]] const engine::CellStaticData& rStaticData)
 {
-	BattleshipsInterpolate& rCurrentInterpolate = *rFrame.interpolate.pBattleships;
-	BattleshipsPostRender& rCurrentPostRender = *rFrame.postRender.pBattleships;
-
-	for (int64_t i = 0; i < rCurrentInterpolate.iCount; ++i)
-	{
-		if (rCurrentPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kDying)
-		{
-			continue;
-		}
-
-		if (rCurrentPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kTransfer)
-		{
-			continue;
-		}
-
-		XMVECTOR vecClosestSource {};
-		float fDamage = engine::AreaDamage::Get(rCurrentInterpolate.pVecPositions[i], engine::Collision::GetLayerHitboxes(siCollisionLayerIndex)[static_cast<size_t>(i)], OpposingBlastCategory(rCurrentPostRender.pAlignments[i], rFrame.postRender.fleetAlignment), vecClosestSource);
-
-		if (fDamage <= 0.0f)
-		{
-			continue;
-		}
-
-		ApplyDamage(rFrame, rStaticData.coordinate, i, fDamage);
-	}
+	ApplyShipBlastDamage(rFrame, rStaticData.coordinate, *rFrame.interpolate.pBattleships, *rFrame.postRender.pBattleships, siCollisionLayerIndex);
 }
 
 void BattleshipsPostRender::SpawnMissiles(Frame& __restrict rFrame, const engine::CellStaticData& rStaticData)

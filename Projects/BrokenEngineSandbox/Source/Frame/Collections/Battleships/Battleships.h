@@ -187,8 +187,8 @@ struct BattleshipsPostRender : public engine::Collection<BattleshipsPostRender>
 	// Called from the Spawn hook. Defined in BattleshipsCombat.cpp.
 	static void SpawnMissiles(Frame& __restrict rFrame, const engine::CellStaticData& rStaticData);
 
-	// A beam hit of fDamage from vecShooterPosition, applied during PostCollision.
-	static void XM_CALLCONV ApplyBeamDamage(Frame& rFrame, engine::GridCoord emitterCoordinate, int64_t i, FXMVECTOR vecShooterPosition, float fDamage);
+	// A hit of fDamage from vecHitOrigin: a Fighter beam during PostCollision, or blast damage during AreaDamage.
+	static void XM_CALLCONV ApplyHitDamage(Frame& rFrame, engine::GridCoord emitterCoordinate, int64_t i, FXMVECTOR vecHitOrigin, float fDamage);
 
 	battleship_t* __restrict pIds = nullptr;
 	engine::LifecycleFlags_t* __restrict pLifecycleFlags = nullptr;

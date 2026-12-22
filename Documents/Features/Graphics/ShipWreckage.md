@@ -9,18 +9,23 @@ wreckage a sea to splash into.
 A destroyed spaceship explodes in place and vanishes; nothing outlives it except
 a Battleship, whose model stays as a client-only wreck:
 
-- A lethal blaster hit (collision) or missile splash (area damage) calls
-  `BeginExplosion`
-  (`Projects/BrokenEngineSandbox/Source/Frame/Collections/Spaceships/SpaceshipsCombat.cpp`).
-  It sets `kDying`, starts `pDestroyedTimes` at `kSpaceshipDestroyTime`
-  (`Spaceships.h`), plays the death sound, and spawns the first explosion.
-- While the ship explodes, `SpaceshipsPostRender::Update` (`Spaceships.cpp`)
+- A lethal blaster hit (collision) or missile splash (area damage) calls the
+  ship type's `BeginExplosion` (`Fighters/FightersCombat.cpp`,
+  `Battleships/BattleshipsCombat.cpp`, and `Omnis/OmnisCombat.cpp` under
+  `Projects/BrokenEngineSandbox/Source/Frame/Collections/`). It sets `kDying`
+  and starts `pDestroyedTimes` at `kFighterDestroyTime` (`Fighters.h`),
+  `kBattleshipDestroyTime` (`Battleships.h`), or an Omni's `kDestroyTime`
+  (`Omnis.h`). A Fighter or Battleship also plays the death sound, and a Fighter
+  spawns its first explosion.
+- While the ship explodes, `FightersPostRender::Update` (`Fighters.cpp`)
   replaces a Fighter's velocity with a knockback away from the damage direction
   at `kfDeathKnockbackSpeed`. The `Spawn` phase hook emits a smaller explosion
-  every `kSpaceshipDestroyExplosionInterval`, and `SpaceshipsRender.cpp` shrinks
-  a Fighter or Omni model by the remaining destroy fraction. A dying Battleship
-  holds still and is not shrunk.
-- `SpaceshipsPostRender::Destroy` marks the row `kDestroy` once
+  every `kFighterDestroyExplosionInterval` for a Fighter and every
+  `kDestroyExplosionInterval` for an Omni; a Battleship's explosions come from
+  its wreck (`WrecksPostRender::Spawn`). `FightersRender.cpp` and
+  `OmnisRender.cpp` shrink the model by the remaining destroy fraction. A dying
+  Battleship holds still and is not shrunk.
+- The ship type's `Destroy` phase hook marks the row `kDestroy` once
   `pDestroyedTimes` reaches zero, and the compaction ending the same Destroy
   phase removes it.
 
@@ -29,10 +34,10 @@ deterministic tick itself, then rolls back and replays a cell whose CRC
 mismatches the server's (`Documents/Architecture/GameReconciliation.md`),
 marking replayed ticks with `FrameFlags::kRecalculated`
 (`Engine/Source/Frame/FrameBase.h`). At both `BeginExplosion` and `Destroy` the
-client has the ship's position and `SpaceshipsPostRender::pVecVelocities`, which
-is shared PostRender state. By `Destroy` a Fighter's velocity is the knockback
-and a Battleship's is zero; the ship's flight velocity was overwritten on the
-first exploding tick.
+client has the ship's position and its ship type's PostRender `pVecVelocities`,
+which is shared PostRender state. By `Destroy` a Fighter's velocity is the
+knockback and a Battleship's is zero; the ship's flight velocity was overwritten
+on the first exploding tick.
 
 Client-only effect collections (`Puffs`, `PointLights`, `SmokeTrails`, and
 others) live in the frame under `BT_CLIENT`, so they roll back and replay with

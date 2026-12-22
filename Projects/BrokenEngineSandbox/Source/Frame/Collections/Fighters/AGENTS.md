@@ -168,7 +168,7 @@ client skeletal rendering. Battleships mirror this collection
   exact distance tie keeps the first row in `ForEachShipType` order, and a
   later shooter sees an earlier shooter's kill.
 - A hit deals `kfFighterBeamDamage` at once through the target type's
-  `ApplyBeamDamage` death path, and a Fighter's death knockback pushes it away
+  `ApplyHitDamage` death path, and a Fighter's death knockback pushes it away
   from the shooter.
 - The beam line is client-only: the shot syncs the `pBeamAreaLights` area light
   toward the stored `pVecBeamEnds`, and Interpolate Update fades it from the
