@@ -1,8 +1,8 @@
 # Puffs - Controlled Smoke Sprites
 
 Client-only stationary smoke puffs are fire-and-forget controlled quads.
-Consumers register puff types and controllers; this collection has no
-owner-driven sync path.
+Consumers register puff controllers; this collection has no owner-driven sync
+path.
 
 ## Invariants
 
@@ -11,9 +11,9 @@ owner-driven sync path.
   compatibility, and expires controlled rows.
 - Area and intensity wrappers are read during every controller update, so
   wrapper changes affect existing puffs. Rotation is not wrapper-scaled.
-- `PersistentMembers()` copies type/controller/start-time metadata between
-  frames, while animated values are derived again and position is carried
-  forward unchanged.
+- `PersistentMembers()` copies controller/start-time metadata between frames,
+  while animated values are derived again and position is carried forward
+  unchanged.
 - A future start time holds the puff at its first keyframe, supporting delayed
   secondary effects.
 - Rendered puffs are culled and projected through `ProjectToBaseHeight` before

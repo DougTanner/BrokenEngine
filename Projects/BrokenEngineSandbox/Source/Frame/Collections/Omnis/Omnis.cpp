@@ -129,14 +129,8 @@ void OmnisInterpolate::Register()
 	});
 
 	// Hits trigger the impact puff controller.
-	int64_t iImpactPuffTypeIndex = 0xFF;
-	engine::PuffsInterpolate::RegisterType(iImpactPuffTypeIndex,
-	{
-		.uiColor = 0xFFFFFFFF,
-	});
 	engine::PuffsInterpolate::RegisterControllerType(siImpactPuffControllerTypeIndex,
 	{
-		.iBaseTypeIndex = iImpactPuffTypeIndex,
 		.iKeyframeCount = 2,
 		.pTimes = {std::chrono::duration<float>::zero(), kImpactPuffDuration, std::chrono::duration<float>::zero(), std::chrono::duration<float>::zero()},
 		.pKeyframes =

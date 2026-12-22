@@ -41,7 +41,8 @@ bool IsPointVisible(XMVECTOR vecPosition, XMFLOAT4A& rf4OutPosition);
 // ray at the base height or the terrain below the position, whichever is higher.
 XMVECTOR ProjectToBaseHeight(XMVECTOR vecLocalPosition, const RenderBasis& rBasis);
 // rf4Position is the deposit position in the camera cell's frame, projected onto the base height or higher terrain.
-void BuildAxisAlignedQuad(shaders::AxisAlignedQuadLayout& rLayout, const XMFLOAT4A& rf4Position, float fArea, const XMFLOAT4A& rf4Parameters, uint32_t uiColor);
+// rLayout.uiColor is left unset; a caller whose shader reads it writes it.
+void BuildAxisAlignedQuad(shaders::AxisAlignedQuadLayout& rLayout, const XMFLOAT4A& rf4Position, float fArea, const XMFLOAT4A& rf4Parameters);
 
 bool SupportsStorageImage(VkFormat vkFormat);
 bool SupportsColorAttachmentBlend(VkFormat vkFormat);

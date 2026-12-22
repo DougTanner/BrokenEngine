@@ -30,7 +30,6 @@ constexpr float kfTerrainImpactJitter = 0.25f;
 #if defined(BT_CLIENT)
 static int64_t siTerrainCraterTypeIndex = 0xFF;
 static int64_t siTerrainCraterControllerIndex = 0xFF;
-static int64_t siTerrainPuffTypeIndex = 0xFF;
 static int64_t siTerrainPuffControllerIndex = 0xFF;
 
 constexpr std::chrono::duration<float> kTerrainCraterTimeOne = 0.1s;
@@ -66,14 +65,8 @@ void BlastersInterpolate::Register()
 		.ppLightingIntensityScales = {&gCraterLightingIntensityOne, &gCraterLightingIntensityTwo, &gCraterLightingIntensityThree, &gCraterLightingIntensityFour},
 	});
 
-	engine::PuffsInterpolate::RegisterType(siTerrainPuffTypeIndex,
-	{
-		.uiColor = 0xFFFFFFFF,
-	});
-
 	engine::PuffsInterpolate::RegisterControllerType(siTerrainPuffControllerIndex,
 	{
-		.iBaseTypeIndex = siTerrainPuffTypeIndex,
 		.iKeyframeCount = 2,
 		.pTimes = {0s, kTerrainPuffTime, 0s, 0s},
 		.pKeyframes =

@@ -165,7 +165,8 @@ void PointLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolat
 			f4Parameters.x = fBlurredTextureIndex;
 			f4Parameters.y = fLightingIntensity;
 			f4Parameters.z = fRotation;
-			BuildAxisAlignedQuad(pPointLightsLayouts[siDepositsRendered], f4ProjectedPosition, fLightingArea, f4Parameters, rType.uiColor);
+			BuildAxisAlignedQuad(pPointLightsLayouts[siDepositsRendered], f4ProjectedPosition, fLightingArea, f4Parameters);
+			pPointLightsLayouts[siDepositsRendered].uiColor = rType.uiColor;
 			++siDepositsRendered;
 		}
 	}

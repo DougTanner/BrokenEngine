@@ -10,11 +10,6 @@ namespace engine
 
 struct CellStaticData;
 
-struct PuffsType
-{
-	uint32_t uiColor = 0xFFFFFFFF;
-};
-
 struct PuffKeyframe
 {
 	float fArea = 0.0f;       // Puff size/radius
@@ -34,7 +29,6 @@ struct PuffKeyframe
 
 struct PuffControllerType
 {
-	int64_t iBaseTypeIndex = 0;
 	int64_t iKeyframeCount = 2;
 	std::chrono::duration<float> pTimes[kiMaximumControllerKeyframes] {};
 	PuffKeyframe pKeyframes[kiMaximumControllerKeyframes] {};
@@ -45,7 +39,6 @@ struct PuffControllerType
 };
 
 struct PuffsInterpolate : public Collection<PuffsInterpolate>,
-	public TypeRegistry<PuffsType>,
 	public ControllerTypeRegistry<PuffsInterpolate, PuffControllerType>
 {
 	static constexpr const char* kpcName = "Puffs";
@@ -53,7 +46,6 @@ struct PuffsInterpolate : public Collection<PuffsInterpolate>,
 
 	static void Update(game::FrameInterpolate& __restrict rFrameInterpolate, const game::Frame& __restrict rPreviousFrame);
 
-	uint8_t* __restrict puiTypeIndices = nullptr;
 	XMVECTOR* __restrict pVecPositions = nullptr;
 
 	float* __restrict pfIntensities = nullptr;
@@ -66,11 +58,11 @@ struct PuffsInterpolate : public Collection<PuffsInterpolate>,
 
 	auto Members(this auto&& rSelf)
 	{
-		return std::tie(rSelf.puiTypeIndices, rSelf.pVecPositions, rSelf.pfIntensities, rSelf.pfAreas, rSelf.pfRotations, rSelf.puiControllerTypeIndices, rSelf.pStartTimes);
+		return std::tie(rSelf.pVecPositions, rSelf.pfIntensities, rSelf.pfAreas, rSelf.pfRotations, rSelf.puiControllerTypeIndices, rSelf.pStartTimes);
 	}
 	auto PersistentMembers(this auto&& rSelf)
 	{
-		return std::tie(rSelf.puiTypeIndices, rSelf.puiControllerTypeIndices, rSelf.pStartTimes);
+		return std::tie(rSelf.puiControllerTypeIndices, rSelf.pStartTimes);
 	}
 
 	static void GraphicsResources();

@@ -85,7 +85,7 @@ void WindRadialsInterpolate::Render([[maybe_unused]] const game::FrameInterpolat
 
 		// WindDeposit.frag interprets .w = 1.0 as radial wind.
 		XMFLOAT4A f4Parameters = {fIntensity, 0.0f, 0.0f, 1.0f};
-		BuildAxisAlignedQuad(pLayouts[siRendered], f4Position, fSize, f4Parameters, 0xFFFFFFFF);
+		BuildAxisAlignedQuad(pLayouts[siRendered], f4Position, fSize, f4Parameters);
 
 		++siRendered;
 	}

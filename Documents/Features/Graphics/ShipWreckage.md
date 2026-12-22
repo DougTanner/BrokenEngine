@@ -50,9 +50,7 @@ collection in `Projects/BrokenEngineSandbox/Source/Frame/Collections/Wrecks/`.
   each with the ship's velocity plus a small random spread and spin. Chunks fall
   under gravity, tumble, and render through the model path the spaceship uses.
 - **Smoke.** Each chunk owns a `SmokeTrails` trail synced to its position, the
-  way a missile owns its trail (`SynchronizeMissileTrail`), using the dark wreck
-  shade from `Documents/Features/Graphics/SmokeColorBySource.md` once that
-  exists.
+  way a missile owns its trail (`SynchronizeMissileTrail`).
 - **Secondary bursts.** A few small delayed bursts along the chunks' paths,
   built from the client-only explosion children (puffs, point lights, GPU
   particles). Puffs already hold a future start time for delayed effects.

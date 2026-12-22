@@ -19,6 +19,17 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-21 claude/92933b68-cb14-42cc-b53f-f4b47e8fd00b —
+  `Engine/Source/Frame/Collections/Puffs/PuffsUpdate.cpp:66` — make a scale
+  wrapper required for every used keyframe of a puff or point-light controller,
+  as all 9 registrations already do, and change both collections together so
+  they stay parallel; this code predates the session and lies outside its
+  changed regions — makes unnecessary: the null checks at PuffsUpdate.cpp:28,
+  32, 66, 67 and PointLightsUpdate.cpp:43, 47, 51, 55, 130-133
+- 2026-12-21 claude/92933b68-cb14-42cc-b53f-f4b47e8fd00b —
+  `Engine/Source/Frame/Collections/WindTrails/WindTrailsRender.cpp:148` — writes
+  white to the quad's `uiColor`, which no shader on the wind trail pipelines
+  reads — delete the write
 - 2026-12-21 claude/856b219c-d4fd-4265-a6f4-d5204098772d —
   `Common/Log/DiagnosticLog.h:42` — `FILE_LOG`, `FILE_LOG_INIT`,
   `gpDiagnosticLogs`, `kDiagnosticLogCount`, the `Singleton` base, and the

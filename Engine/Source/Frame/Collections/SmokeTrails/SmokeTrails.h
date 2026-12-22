@@ -12,7 +12,6 @@ struct CellStaticData;
 
 struct SmokeTrailsType
 {
-	int64_t iColor = 0xFFFFFFFF;
 	float fWidth = 1.0f;
 };
 

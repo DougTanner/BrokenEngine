@@ -58,7 +58,6 @@ void PuffsInterpolate::Render([[maybe_unused]] const game::FrameInterpolate& __r
 	{
 		// Positions are local to the rendered cell; the basis converts them into the camera cell's frame.
 		XMVECTOR vecLocalPosition = rCurrent.pVecPositions[i];
-		const PuffsType& rType = PuffsInterpolate::sTypes.at(rCurrent.puiTypeIndices[i]);
 		float fIntensity = rCurrent.pfIntensities[i];
 		float fArea = rCurrent.pfAreas[i];
 		float fRotation = rCurrent.pfRotations[i];
@@ -75,7 +74,7 @@ void PuffsInterpolate::Render([[maybe_unused]] const game::FrameInterpolate& __r
 		f4Parameters.x = fIntensity; // Smoke.frag uses this as intensity multiplier
 		f4Parameters.y = fIntensity; // Smoke.frag uses pow(max(0.0f, f4InParams.y), globalLayout.fSmokeIntensityFalloff).
 		f4Parameters.w = fRotation;  // Smoke.frag uses this for Rotate()
-		BuildAxisAlignedQuad(pPuffsLayouts[siRendered], f4Position, fArea, f4Parameters, rType.uiColor);
+		BuildAxisAlignedQuad(pPuffsLayouts[siRendered], f4Position, fArea, f4Parameters);
 
 		++siRendered;
 	}

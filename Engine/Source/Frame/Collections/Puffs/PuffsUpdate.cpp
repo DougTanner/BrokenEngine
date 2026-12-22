@@ -63,7 +63,6 @@ void XM_CALLCONV PuffsPostRender::AddControlled(game::Frame& __restrict rFrame, 
 		return AddElement(rInterpolate, rPostRender);
 	}, [&rInterpolate, &rController](int64_t iSpawnIndex)
 	{
-		rInterpolate.puiTypeIndices[iSpawnIndex] = static_cast<uint8_t>(rController.iBaseTypeIndex);
 		rInterpolate.pfAreas[iSpawnIndex] = rController.pKeyframes[0].fArea * (rController.ppAreaScales[0] != nullptr ? rController.ppAreaScales[0]->mfCurrent : 1.0f);
 		rInterpolate.pfIntensities[iSpawnIndex] = rController.pKeyframes[0].fIntensity * (rController.ppIntensityScales[0] != nullptr ? rController.ppIntensityScales[0]->mfCurrent : 1.0f);
 		rInterpolate.pfRotations[iSpawnIndex] = rController.pKeyframes[0].fRotation;

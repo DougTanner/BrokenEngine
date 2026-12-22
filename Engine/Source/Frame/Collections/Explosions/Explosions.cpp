@@ -23,18 +23,10 @@ constexpr std::chrono::duration<float> kSecondaryPuffTimes = 0.4f * (kPrimaryPuf
 
 constexpr float kfExplosionTrailWidth = 1.0f;
 
-static int64_t siExplosionPuffTypeIndex = kiInvalidControllerType;
-
 void ExplosionsInterpolate::Register()
 {
-	PuffsInterpolate::RegisterType(siExplosionPuffTypeIndex,
-	{
-		.uiColor = 0xFFFFFFFF,
-	});
-
 	PuffsInterpolate::RegisterControllerType(giExplosionPrimaryPuffControllerTypeIndex,
 	{
-		.iBaseTypeIndex = siExplosionPuffTypeIndex,
 		.iKeyframeCount = 2,
 		.pTimes = {kPrimaryPuffStartTime, kPrimaryPuffEndTime, std::chrono::duration<float>(0.0f), std::chrono::duration<float>(0.0f)},
 		.pKeyframes =
@@ -50,7 +42,6 @@ void ExplosionsInterpolate::Register()
 
 	PuffsInterpolate::RegisterControllerType(giExplosionSecondaryPuffControllerTypeIndex,
 	{
-		.iBaseTypeIndex = siExplosionPuffTypeIndex,
 		.iKeyframeCount = 2,
 		.pTimes = {std::chrono::duration<float>(0.0f), kSecondaryPuffTimes, std::chrono::duration<float>(0.0f), std::chrono::duration<float>(0.0f)},
 		.pKeyframes =
@@ -66,7 +57,6 @@ void ExplosionsInterpolate::Register()
 
 	SmokeTrailsInterpolate::RegisterType(siExplosionTrailTypeIndex,
 	{
-		.iColor = 0xFFFFFFFF,
 		.fWidth = kfExplosionTrailWidth,
 	});
 

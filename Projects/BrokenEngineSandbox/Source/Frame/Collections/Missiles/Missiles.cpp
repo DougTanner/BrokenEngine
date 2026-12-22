@@ -193,7 +193,6 @@ void MissilesInterpolate::Register()
 
 	engine::SmokeTrailsInterpolate::RegisterType(siSmokeTrailTypeIndex,
 	{
-		.iColor = 0xFFFFFFFF,
 		.fWidth = kfTrailWidth,
 	});
 
