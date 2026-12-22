@@ -148,19 +148,6 @@ static bool RefreshHeartbeatIfDue(std::wstring_view owner, std::chrono::steady_c
 	return true;
 }
 
-static SocketOperationResult CheckDeadlineAndRefreshHeartbeatAfterNoProgress(const std::chrono::steady_clock::time_point& rOperationDeadline, std::wstring_view owner, std::chrono::steady_clock::time_point& rNextHeartbeatDue)
-{
-	if (std::chrono::steady_clock::now() >= rOperationDeadline)
-	{
-		return SocketOperationResult::kTransportFailure;
-	}
-	if (!RefreshHeartbeatIfDue(owner, rNextHeartbeatDue, rOperationDeadline))
-	{
-		return SocketOperationResult::kOwnershipLoss;
-	}
-	return SocketOperationResult::kSuccess;
-}
-
 static SocketOperationResult WaitForSocketReadiness(SOCKET socket, bool bWrite, const std::chrono::steady_clock::time_point& rOperationDeadline, std::wstring_view owner, std::chrono::steady_clock::time_point& rNextHeartbeatDue)
 {
 	for (;;)
@@ -241,19 +228,13 @@ static SocketOperationResult SendAll(SOCKET socket, std::span<const char> data, 
 			return eWaitResult;
 		}
 		int64_t iChunk = ::send(socket, data.data(), static_cast<int>(data.size()), 0);
-		int64_t iSocketError = iChunk == SOCKET_ERROR ? ::WSAGetLastError() : 0;
 		if (iChunk > 0)
 		{
 			data = data.subspan(static_cast<size_t>(iChunk));
 			operationDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(iTimeoutMilliseconds);
 			continue;
 		}
-		SocketOperationResult ePostOperationResult = CheckDeadlineAndRefreshHeartbeatAfterNoProgress(operationDeadline, owner, rNextHeartbeatDue);
-		if (ePostOperationResult != SocketOperationResult::kSuccess)
-		{
-			return ePostOperationResult;
-		}
-		if (iChunk == SOCKET_ERROR && iSocketError == WSAEWOULDBLOCK)
+		if (iChunk == SOCKET_ERROR && ::WSAGetLastError() == WSAEWOULDBLOCK)
 		{
 			continue;
 		}
@@ -273,19 +254,13 @@ static SocketOperationResult ReceiveAll(SOCKET socket, std::span<char> data, int
 			return eWaitResult;
 		}
 		int64_t iChunk = ::recv(socket, data.data(), static_cast<int>(data.size()), 0);
-		int64_t iSocketError = iChunk == SOCKET_ERROR ? ::WSAGetLastError() : 0;
 		if (iChunk > 0)
 		{
 			data = data.subspan(static_cast<size_t>(iChunk));
 			operationDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(iTimeoutMilliseconds);
 			continue;
 		}
-		SocketOperationResult ePostOperationResult = CheckDeadlineAndRefreshHeartbeatAfterNoProgress(operationDeadline, owner, rNextHeartbeatDue);
-		if (ePostOperationResult != SocketOperationResult::kSuccess)
-		{
-			return ePostOperationResult;
-		}
-		if (iChunk == SOCKET_ERROR && iSocketError == WSAEWOULDBLOCK)
+		if (iChunk == SOCKET_ERROR && ::WSAGetLastError() == WSAEWOULDBLOCK)
 		{
 			continue;
 		}
@@ -347,8 +322,7 @@ static bool ConnectWithTimeout(SOCKET socket, const sockaddr_in& rAddress, int64
 		}
 	}
 
-	u_long uiBlocking = 0;
-	return ::ioctlsocket(socket, FIONBIO, &uiBlocking) == 0;
+	return true;
 }
 
 static bool ParseSocketCommandArguments(int64_t iArgumentCount, wchar_t* const pArgumentValues[], SocketCommandArguments& rArguments)
@@ -537,12 +511,6 @@ static std::optional<std::string> ExchangeFramedSocketCommand(ScopedSocket& rSoc
 			int64_t iElapsedMilliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - startTime).count();
 			Fail("connect to 127.0.0.1 failed or timed out after " + std::to_string(iElapsedMilliseconds) + " ms");
 		}
-		return std::nullopt;
-	}
-	u_long uiNonBlocking = 1;
-	if (::ioctlsocket(rSocket.mSocket, FIONBIO, &uiNonBlocking) != 0)
-	{
-		Fail("could not configure connected socket for non-blocking I/O");
 		return std::nullopt;
 	}
 
