@@ -27,6 +27,13 @@ top of the file. A session reviewing the log removes each row it handles.
   for every command but `claim`, and share the replacement write between `claim`
   and `steal`, keeping their separate failure messages
 - 2026-12-22 claude/a6849d2f-f079-4566-a054-c5be99a1d043 —
+  `Engine/Source/Graphics/Render/ShadowUniforms.cpp:84` — `PopulateShadowArea`
+  and `PopulateLightingParameters` each publish the area blend in both their
+  refresh and skip branches, although `TemporalAreaLatch::Update` returns the
+  blend it also stores; behavior is correct today and a merge saves about seven
+  lines — guard only the `Update` call, publish the latch's fields once after
+  it, and make `Update` return nothing
+- 2026-12-22 claude/a6849d2f-f079-4566-a054-c5be99a1d043 —
   `Engine/Source/Graphics/Objects/Pipeline.cpp:174` — `RecordDraw` and
   `RecordDrawIndirect` each hold their own copy of the push-constant, pipeline,
   and descriptor bind sequence `RecordBindPipelineAndDescriptors` owns, the
