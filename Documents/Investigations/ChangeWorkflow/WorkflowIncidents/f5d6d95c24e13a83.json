@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/code-style-review",
+  "symptom": "Style review handoff lists rejected scanner candidates inline that its evidence file already holds",
+  "date": "2026-12-22",
+  "sessionBranch": "claude/ff6ee0c2-a8d8-4ead-bb2f-21346688850f",
+  "evidence": "Selector: code-style-review handoff, Decisive checks. Result: all 15 rejected style-rule-27 locations were listed inline although Temp/code-style-review-candidates.json hits holds them. Bounding: return the rejection count and reason, and cite the candidate file for the locations."
+}

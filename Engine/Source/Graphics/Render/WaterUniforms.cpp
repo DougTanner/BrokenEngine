@@ -82,9 +82,9 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 	gPresentationContinuity.cameraBasisCoordinate = engine::gpCamera->mBasisCoordinate;
 	gPresentationContinuity.f2WaterOrigin = {f4CameraPosition.x, f4CameraPosition.y};
 
-	double fSizeBaseOne = static_cast<double>(gLightingSampledNormalsOneSize.mfCurrent);
-	double fSizeBaseTwo = static_cast<double>(gLightingSampledNormalsTwoSize.mfCurrent);
-	double fSizeBaseThree = static_cast<double>(gLightingSampledNormalsThreeSize.mfCurrent);
+	float fSizeBaseOne = gLightingSampledNormalsOneSize.mfCurrent;
+	float fSizeBaseTwo = gLightingSampledNormalsTwoSize.mfCurrent;
+	float fSizeBaseThree = gLightingSampledNormalsThreeSize.mfCurrent;
 	// Camera-height-driven speed lerp — single-sourced fade endpoint shared with LightingUniforms.cpp.
 	float fCameraHeightZoomFactor = engine::LerpAtHeight(engine::gpCamera->RenderFraming(), game::kfCameraFramingDefault, engine::CameraBase::kfWaveFadeEndFraming, 0.0f, 1.0f);
 	double fSpeedOne = static_cast<double>(std::lerp(gLightingSampledNormalsSpeedOneMinimum.mfCurrent, gLightingSampledNormalsSpeedOneMaximum.mfCurrent, fCameraHeightZoomFactor));
@@ -108,45 +108,37 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 	static double sfReducedTimeThreeY = 0.0;
 	HighWaterClockStep clockStep = AdvanceHighWaterClock(sbNormalScrollClockInitialized, sNormalScrollHighWaterElapsedTime, elapsedTime);
 	double fPreciseDeltaTime = clockStep.fDeltaSeconds;
-	double fDeltaOne = fSizeBaseOne * fSpeedOne * fPreciseDeltaTime;
+	auto IntegrateScroll = [&](double fSizeBase, double fSpeed, float fRotation, float fSpeedDirection, double& rfReducedTimeX, double& rfReducedTimeY)
+	{
+		if (gbGraphicsPinned)
+		{
+			rfReducedTimeX = 0.0;
+			rfReducedTimeY = 0.0;
+			return;
+		}
+
+		double fDelta = fSizeBase * fSpeed * fPreciseDeltaTime;
+		double fScrollGamma = static_cast<double>(fSpeedDirection) - static_cast<double>(fRotation);
+		double fScrollCosine = std::cos(fScrollGamma);
+		double fScrollSine = std::sin(fScrollGamma);
+		rfReducedTimeX = std::fmod(rfReducedTimeX + fDelta * (fScrollCosine - fScrollSine), 10.0);
+		rfReducedTimeY = std::fmod(rfReducedTimeY + fDelta * (fScrollCosine + fScrollSine), 10.0);
+	};
+	IntegrateScroll(fSizeBaseOne, fSpeedOne, fRotationOne, fSpeedDirectionOne, sfReducedTimeOneX, sfReducedTimeOneY);
+	IntegrateScroll(fSizeBaseTwo, fSpeedTwo, fRotationTwo, fSpeedDirectionTwo, sfReducedTimeTwoX, sfReducedTimeTwoY);
+	IntegrateScroll(fSizeBaseThree, fSpeedThree, fRotationThree, fSpeedDirectionThree, sfReducedTimeThreeX, sfReducedTimeThreeY);
 	double fCosineOne = static_cast<double>(std::cos(fRotationOne));
 	double fSineOne = static_cast<double>(std::sin(fRotationOne));
-	double fScrollGammaOne = static_cast<double>(fSpeedDirectionOne) - static_cast<double>(fRotationOne);
-	double fScrollCosineOne = std::cos(fScrollGammaOne);
-	double fScrollSineOne = std::sin(fScrollGammaOne);
-	sfReducedTimeOneX = std::fmod(sfReducedTimeOneX + fDeltaOne * (fScrollCosineOne - fScrollSineOne), 10.0);
-	sfReducedTimeOneY = std::fmod(sfReducedTimeOneY + fDeltaOne * (fScrollCosineOne + fScrollSineOne), 10.0);
-	double fDeltaTwo = fSizeBaseTwo * fSpeedTwo * fPreciseDeltaTime;
 	double fCosineTwo = static_cast<double>(std::cos(fRotationTwo));
 	double fSineTwo = static_cast<double>(std::sin(fRotationTwo));
-	double fScrollGammaTwo = static_cast<double>(fSpeedDirectionTwo) - static_cast<double>(fRotationTwo);
-	double fScrollCosineTwo = std::cos(fScrollGammaTwo);
-	double fScrollSineTwo = std::sin(fScrollGammaTwo);
-	sfReducedTimeTwoX = std::fmod(sfReducedTimeTwoX + fDeltaTwo * (fScrollCosineTwo - fScrollSineTwo), 10.0);
-	sfReducedTimeTwoY = std::fmod(sfReducedTimeTwoY + fDeltaTwo * (fScrollCosineTwo + fScrollSineTwo), 10.0);
-	double fDeltaThree = fSizeBaseThree * fSpeedThree * fPreciseDeltaTime;
 	double fCosineThree = static_cast<double>(std::cos(fRotationThree));
 	double fSineThree = static_cast<double>(std::sin(fRotationThree));
-	double fScrollGammaThree = static_cast<double>(fSpeedDirectionThree) - static_cast<double>(fRotationThree);
-	double fScrollCosineThree = std::cos(fScrollGammaThree);
-	double fScrollSineThree = std::sin(fScrollGammaThree);
-	sfReducedTimeThreeX = std::fmod(sfReducedTimeThreeX + fDeltaThree * (fScrollCosineThree - fScrollSineThree), 10.0);
-	sfReducedTimeThreeY = std::fmod(sfReducedTimeThreeY + fDeltaThree * (fScrollCosineThree + fScrollSineThree), 10.0);
 
 	if (!sbBeachClockAdvancedThisFrame)
 	{
 		AdvanceWaterBeachTime(elapsedTime);
 	}
 	sbBeachClockAdvancedThisFrame = false;
-	if (gbGraphicsPinned)
-	{
-		sfReducedTimeOneX = 0.0;
-		sfReducedTimeOneY = 0.0;
-		sfReducedTimeTwoX = 0.0;
-		sfReducedTimeTwoY = 0.0;
-		sfReducedTimeThreeX = 0.0;
-		sfReducedTimeThreeY = 0.0;
-	}
 	AdvanceWaterFftTime(elapsedTime);
 	rGlobalLayout.water.f4WaterBeachWavePhases = {static_cast<float>(spfBeachWavePhases[0]), static_cast<float>(spfBeachWavePhases[1]), static_cast<float>(spfBeachWavePhases[2]), static_cast<float>(spfBeachWavePhases[3])};
 	rGlobalLayout.water.fWaterBeachSetPhase = static_cast<float>(sfBeachSetPhase);
@@ -180,26 +172,26 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 
 	// Reduce normal-map origins modulo 10.0: the shader's noninteger octave multipliers turn these wraps
 	// into integer UV shifts absorbed by fract(); modulo 1.0 produces visible UV jumps.
-	rGlobalLayout.water.fWaterReducedNormalOriginX = static_cast<float>(std::fmod(fSizeBaseOne * fRotatedCameraXOne, 10.0));
-	rGlobalLayout.water.fWaterReducedNormalOriginY = static_cast<float>(std::fmod(fSizeBaseOne * fRotatedCameraYOne, 10.0));
+	rGlobalLayout.water.fWaterReducedNormalOriginX = ReduceWaterOrigin(fSizeBaseOne, fRotatedCameraXOne, 10.0);
+	rGlobalLayout.water.fWaterReducedNormalOriginY = ReduceWaterOrigin(fSizeBaseOne, fRotatedCameraYOne, 10.0);
 	rGlobalLayout.water.fWaterReducedNormalTimeX = static_cast<float>(sfReducedTimeOneX);
 	rGlobalLayout.water.fWaterReducedNormalTimeY = static_cast<float>(sfReducedTimeOneY);
-	rGlobalLayout.water.fWaterReducedNormalOriginTwoX = static_cast<float>(std::fmod(fSizeBaseTwo * fRotatedCameraXTwo, 10.0));
-	rGlobalLayout.water.fWaterReducedNormalOriginTwoY = static_cast<float>(std::fmod(fSizeBaseTwo * fRotatedCameraYTwo, 10.0));
+	rGlobalLayout.water.fWaterReducedNormalOriginTwoX = ReduceWaterOrigin(fSizeBaseTwo, fRotatedCameraXTwo, 10.0);
+	rGlobalLayout.water.fWaterReducedNormalOriginTwoY = ReduceWaterOrigin(fSizeBaseTwo, fRotatedCameraYTwo, 10.0);
 	rGlobalLayout.water.fWaterReducedNormalTimeTwoX = static_cast<float>(sfReducedTimeTwoX);
 	rGlobalLayout.water.fWaterReducedNormalTimeTwoY = static_cast<float>(sfReducedTimeTwoY);
-	rGlobalLayout.water.fWaterReducedNormalOriginThreeX = static_cast<float>(std::fmod(fSizeBaseThree * fRotatedCameraXThree, 10.0));
-	rGlobalLayout.water.fWaterReducedNormalOriginThreeY = static_cast<float>(std::fmod(fSizeBaseThree * fRotatedCameraYThree, 10.0));
+	rGlobalLayout.water.fWaterReducedNormalOriginThreeX = ReduceWaterOrigin(fSizeBaseThree, fRotatedCameraXThree, 10.0);
+	rGlobalLayout.water.fWaterReducedNormalOriginThreeY = ReduceWaterOrigin(fSizeBaseThree, fRotatedCameraYThree, 10.0);
 	rGlobalLayout.water.fWaterReducedNormalTimeThreeX = static_cast<float>(sfReducedTimeThreeX);
 	rGlobalLayout.water.fWaterReducedNormalTimeThreeY = static_cast<float>(sfReducedTimeThreeY);
 
 	// Modulo 10.0 requires noise and normal-map octave multipliers in tenths for seamless fract() wraps.
-	double fNoiseFrequency = static_cast<double>(gWaterColorNoiseFrequency.mfCurrent);
-	XMFLOAT2 f2ReducedNoiseOrigin {static_cast<float>(std::fmod(fNoiseFrequency * fCameraX, 10.0)), static_cast<float>(std::fmod(fNoiseFrequency * fCameraY, 10.0))};
+	float fNoiseFrequency = gWaterColorNoiseFrequency.mfCurrent;
+	XMFLOAT2 f2ReducedNoiseOrigin {ReduceWaterOrigin(fNoiseFrequency, fCameraX, 10.0), ReduceWaterOrigin(fNoiseFrequency, fCameraY, 10.0)};
 	rGlobalLayout.fWaterReducedNoiseOriginX = f2ReducedNoiseOrigin.x;
 	rGlobalLayout.fWaterReducedNoiseOriginY = f2ReducedNoiseOrigin.y;
 	gPresentationContinuity.f2ReducedNoiseOrigin = f2ReducedNoiseOrigin;
-	gPresentationContinuity.fNoiseFrequency = static_cast<float>(fNoiseFrequency);
+	gPresentationContinuity.fNoiseFrequency = fNoiseFrequency;
 
 	// Reduce each axial cell basis term independently modulo kiWaterBeachNoiseWrapPeriod in double precision and
 	// split into integer base + fractional offset so distant camera-cell crossings stay continuous without float32 ULP jumps.
@@ -278,8 +270,8 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 		auto ReduceFoamOrigin = [&](float fTileSize, shaders::vec2& rf2ReducedOrigin)
 		{
 			float fInverseTileSize = static_cast<float>(1.0 / static_cast<double>(fTileSize));
-			rf2ReducedOrigin.x = static_cast<float>(std::fmod(static_cast<double>(fInverseTileSize) * fCameraX, 2.0));
-			rf2ReducedOrigin.y = static_cast<float>(std::fmod(static_cast<double>(fInverseTileSize) * fCameraY, 2.0));
+			rf2ReducedOrigin.x = ReduceWaterOrigin(fInverseTileSize, fCameraX, 2.0);
+			rf2ReducedOrigin.y = ReduceWaterOrigin(fInverseTileSize, fCameraY, 2.0);
 			return fInverseTileSize;
 		};
 

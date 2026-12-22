@@ -124,28 +124,28 @@ static void PopulateGerstnerBand(const WaveBandTunables& rTunables, shaders::Mai
 	rMainLayout.fWaterLowAmplitudeScale = rTunables.fSlope > 0.0f && fAliasWeightSum > 0.0f ? fAmplitudeScale : 0.0f;
 }
 
+static void WriteZeroWaves(int64_t iCommandBuffer, shaders::MainLayout& rMainLayout)
+{
+	gpPipelineManager->mpPipelines[kPipelineWaterDisplacement].WriteIndirectComputeBuffer(iCommandBuffer, 0, 0, 0);
+	rMainLayout.iWaterLowCount = 0;
+	rMainLayout.fWaterLowAmplitudeScale = 0.0f;
+	rMainLayout.fWaterMediumAmplitudeScale = 0.0f;
+	rMainLayout.fWaterBeachAmplitudeScale = 0.0f;
+	rMainLayout.fWaterBeachSurfFoamScale = 0.0f;
+	rMainLayout.fWaterActiveQuadWavenumber = 0.0f;
+	rMainLayout.f2WaterBeachNormalHalfStepUv.x = 0.0f;
+	rMainLayout.f2WaterBeachNormalHalfStepUv.y = 0.0f;
+	rMainLayout.f2WaterBeachNormalSpanInverse.x = 0.0f;
+	rMainLayout.f2WaterBeachNormalSpanInverse.y = 0.0f;
+	WriteZeroWaterFftDispatches(iCommandBuffer);
+}
+
 // Wave phase reduction uses the same elapsed time as RenderFrameGlobal. PopulateGerstnerBand publishes a zero
 // count when no wave survives the mesh-quad filter and, while foam generation is active, none survives the foam
 // tile-texel filter either, or when framing fully fades the low band while foam generation is inactive, so
 // WaterDisplacement.comp and WaterFoam.comp skip that band's Gerstner loop.
-static void PopulateWaves(int64_t iCommandBuffer, shaders::MainLayout& rMainLayout, double fCurrentTime, GraphicsQualityLevel eWaterLevel, int64_t iActiveQuadX, int64_t iActiveQuadY)
+static void PopulateWaves(int64_t iCommandBuffer, shaders::MainLayout& rMainLayout, double fCurrentTime, int64_t iActiveQuadX, int64_t iActiveQuadY)
 {
-	if (eWaterLevel == GraphicsQualityLevel::kLow)
-	{
-		rMainLayout.iWaterLowCount = 0;
-		rMainLayout.fWaterLowAmplitudeScale = 0.0f;
-		rMainLayout.fWaterMediumAmplitudeScale = 0.0f;
-		rMainLayout.fWaterBeachAmplitudeScale = 0.0f;
-		rMainLayout.fWaterBeachSurfFoamScale = 0.0f;
-		rMainLayout.fWaterActiveQuadWavenumber = 0.0f;
-		rMainLayout.f2WaterBeachNormalHalfStepUv.x = 0.0f;
-		rMainLayout.f2WaterBeachNormalHalfStepUv.y = 0.0f;
-		rMainLayout.f2WaterBeachNormalSpanInverse.x = 0.0f;
-		rMainLayout.f2WaterBeachNormalSpanInverse.y = 0.0f;
-		WriteZeroWaterFftDispatches(iCommandBuffer);
-		return;
-	}
-
 	double fWaveTime = fCurrentTime;
 	XMFLOAT4A f4WaveCameraPosition {};
 	XMStoreFloat4A(&f4WaveCameraPosition, engine::gpCamera->mVecPosition);
@@ -210,21 +210,10 @@ void ClearWaterMain(int64_t iCommandBuffer)
 {
 	shaders::MainLayout& rMainLayout = *reinterpret_cast<shaders::MainLayout*>(&gpBufferManager->mMainLayoutUniformBuffers.at(iCommandBuffer).mpMappedMemory[0]);
 	gpPipelineManager->mpPipelines[kPipelineWater].WriteIndirectBuffer(iCommandBuffer, 0);
-	gpPipelineManager->mpPipelines[kPipelineWaterDisplacement].WriteIndirectComputeBuffer(iCommandBuffer, 0, 0, 0);
-	WriteZeroWaterFftDispatches(iCommandBuffer);
+	WriteZeroWaves(iCommandBuffer, rMainLayout);
 	WriteWaterFoamDispatch(iCommandBuffer);
-	rMainLayout.iWaterLowCount = 0;
 	rMainLayout.iWaterActiveQuadX = 0;
 	rMainLayout.iWaterActiveQuadY = 0;
-	rMainLayout.fWaterLowAmplitudeScale = 0.0f;
-	rMainLayout.fWaterMediumAmplitudeScale = 0.0f;
-	rMainLayout.fWaterBeachAmplitudeScale = 0.0f;
-	rMainLayout.fWaterBeachSurfFoamScale = 0.0f;
-	rMainLayout.fWaterActiveQuadWavenumber = 0.0f;
-	rMainLayout.f2WaterBeachNormalHalfStepUv.x = 0.0f;
-	rMainLayout.f2WaterBeachNormalHalfStepUv.y = 0.0f;
-	rMainLayout.f2WaterBeachNormalSpanInverse.x = 0.0f;
-	rMainLayout.f2WaterBeachNormalSpanInverse.y = 0.0f;
 }
 
 void RenderWaterMain(int64_t iCommandBuffer, std::chrono::duration<double> currentTime)
@@ -253,15 +242,14 @@ void RenderWaterMain(int64_t iCommandBuffer, std::chrono::duration<double> curre
 	// RecordComputeIndirect's slot indexing.
 	if (eWaterLevel == GraphicsQualityLevel::kLow)
 	{
-		gpPipelineManager->mpPipelines[kPipelineWaterDisplacement].WriteIndirectComputeBuffer(iCommandBuffer, 0, 0, 0);
+		WriteZeroWaves(iCommandBuffer, rMainLayout);
 	}
 	else
 	{
 		gpPipelineManager->mpPipelines[kPipelineWaterDisplacement].WriteIndirectComputeBuffer(iCommandBuffer, TileCount(rWaterLevelOfDetail.iQuadCountX + 1), TileCount(rWaterLevelOfDetail.iQuadCountY + 1), 1);
+		PopulateWaves(iCommandBuffer, rMainLayout, currentTime.count(), rWaterLevelOfDetail.iQuadCountX, rWaterLevelOfDetail.iQuadCountY);
 	}
 	WriteWaterFoamDispatch(iCommandBuffer);
-
-	PopulateWaves(iCommandBuffer, rMainLayout, currentTime.count(), eWaterLevel, rWaterLevelOfDetail.iQuadCountX, rWaterLevelOfDetail.iQuadCountY);
 }
 
 } // namespace engine

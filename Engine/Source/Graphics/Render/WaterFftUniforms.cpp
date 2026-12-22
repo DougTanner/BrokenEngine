@@ -3,6 +3,7 @@
 #include "Ui/GraphicsQualityWrappersBase.h"
 #include "Ui/WaterWrappersBase.h"
 #include "Render.h"
+#include "WaterUniformsInternal.h"
 
 namespace engine
 {
@@ -169,10 +170,10 @@ void PopulateWaterFft(int64_t iCommandBuffer, shaders::MainLayout& rMainLayout, 
 
 	for (int64_t i = 0; i < shaders::kiWaterFftCascadeCount; ++i)
 	{
-		double fInverseLength = pfCascadeInverseLength[i];
-		rMainLayout.pf2WaterFftCascadeOriginUv[i].x = static_cast<float>(std::fmod(fWaveCameraX * fInverseLength, 1.0));
-		rMainLayout.pf2WaterFftCascadeOriginUv[i].y = static_cast<float>(std::fmod(fWaveCameraY * fInverseLength, 1.0));
-		rMainLayout.pfWaterFftCascadeInverseLength[i] = static_cast<float>(fInverseLength);
+		float fInverseLength = static_cast<float>(pfCascadeInverseLength[i]);
+		rMainLayout.pf2WaterFftCascadeOriginUv[i].x = ReduceWaterOrigin(fInverseLength, fWaveCameraX, 1.0);
+		rMainLayout.pf2WaterFftCascadeOriginUv[i].y = ReduceWaterOrigin(fInverseLength, fWaveCameraY, 1.0);
+		rMainLayout.pfWaterFftCascadeInverseLength[i] = fInverseLength;
 		rMainLayout.pfWaterFftCascadeDeltaK[i] = pfCascadeDeltaK[i];
 		rMainLayout.piWaterFftCascadeBinSquaredMin[i] = CyclesToBinSquaredCutoff(pfCascadeCyclesMin[i], pfCascadeLength[i]);
 		rMainLayout.piWaterFftCascadeBinSquaredMax[i] = CyclesToBinSquaredCutoff(pfCascadeCyclesMax[i], pfCascadeLength[i]);

@@ -18,7 +18,6 @@ bool WaterFoamActive()
 void PopulateWaterFoam(shaders::GlobalLayout& rGlobalLayout, std::chrono::duration<double> elapsedTime)
 {
 	static bool sbInitialized = false;
-	static bool sbPreviousBeachEnabled = true;
 	static bool sbHistoryMayContainBeachFoam = false;
 	// Previous kept rectangle as inclusive lattice keys (min x, min y, max x, max y).
 	static int64_t spiPreviousKept[4] {};
@@ -39,7 +38,7 @@ void PopulateWaterFoam(shaders::GlobalLayout& rGlobalLayout, std::chrono::durati
 
 	std::chrono::steady_clock::time_point updateTime = std::chrono::steady_clock::now();
 	bool bBeachEnabled = !gWaterDisableBeachWaves.Get<bool>();
-	bool bBeachDisabledEdge = sbInitialized && sbPreviousBeachEnabled && !bBeachEnabled && sbHistoryMayContainBeachFoam;
+	bool bBeachDisabledEdge = !bBeachEnabled && sbHistoryMayContainBeachFoam;
 	bool bClockReset = sbInitialized && (sPreviousElapsedTime - elapsedTime) > kWaterFoamRewindThreshold;
 	bool bReset = !sbInitialized || gbWaterFoamReset || bClockReset || bBeachDisabledEdge;
 	// Wave elapsedTime follows simulation time; foam lifetime uses wall time across render gaps and holds while gameplay is paused.
@@ -168,7 +167,6 @@ void PopulateWaterFoam(shaders::GlobalLayout& rGlobalLayout, std::chrono::durati
 	spiPreviousKept[3] = iMaxY;
 	sPreviousElapsedTime = bReset ? elapsedTime : std::max(sPreviousElapsedTime, elapsedTime);
 	sPreviousUpdate = updateTime;
-	sbPreviousBeachEnabled = bBeachEnabled;
 	if (bReset)
 	{
 		sbHistoryMayContainBeachFoam = false;

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/implement-plan",
+  "symptom": "Implementer runs Invoke-IncludeOrderCheck.ps1 without its mandatory RepositoryRoot",
+  "date": "2026-12-22",
+  "sessionBranch": "claude/ff6ee0c2-a8d8-4ead-bb2f-21346688850f",
+  "evidence": "Selector: .agents/scripts/Invoke-IncludeOrderCheck.ps1 run by an implement-plan worker. Result: the call failed on the missing mandatory RepositoryRoot and was not rerun. Cost: the slice returned with its include-order check open until the later style review ran it."
+}

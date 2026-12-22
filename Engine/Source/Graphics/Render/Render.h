@@ -72,9 +72,7 @@ struct WorldSizedTexelArea
 {
 	XMFLOAT4 f4Area {};
 	float fWorldTexelX = 0.0f;
-	float fWorldTexelY = 0.0f;
 	float fFullWidth = 0.0f;
-	float fFullHeight = 0.0f;
 };
 
 // The footprint is the framing's straight-down frustum at the reference angle, so field of view and projection never
@@ -96,9 +94,7 @@ inline WorldSizedTexelArea XM_CALLCONV ComputeWorldSizedTexelArea(float fExtraAr
 	{
 		.f4Area = {fLeft, fTop, fLeft + fFullWidth, fTop - fFullHeight},
 		.fWorldTexelX = fWorldTexelX,
-		.fWorldTexelY = fWorldTexelY,
 		.fFullWidth = fFullWidth,
-		.fFullHeight = fFullHeight,
 	};
 }
 
