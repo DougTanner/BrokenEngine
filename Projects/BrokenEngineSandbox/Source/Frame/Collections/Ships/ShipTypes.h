@@ -73,7 +73,7 @@ inline constexpr ShipOrders_t kSquadronOrderBits {ShipOrders::kSeekAndDestroy, S
 enum class ShipFlags : uint16_t
 {
 	kVeerOff              = 0x0001,
-	// A fleet Omni at zero armor: it holds no fire and patrols until healed back to full armor.
+	// A fleet Omni at zero armor: it holds no fire and patrols until a heal step leaves its armor and shield both full.
 	kHealing              = 0x0002,
 	kFireBlaster          = 0x0004,
 	kBlasterSpawnLeft     = 0x0008,

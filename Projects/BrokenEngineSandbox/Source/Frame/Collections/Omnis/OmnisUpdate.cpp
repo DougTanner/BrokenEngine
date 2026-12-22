@@ -352,6 +352,9 @@ void OmnisPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[maybe_
 			}
 		}
 
+		// Shield regeneration also runs while transfer-locked. It comes before the heal step so the test that clears kHealing counts it.
+		RegenerateShield(deltaTime, shieldCooldown, kfOmniShield, kfOmniShieldRegeneration, fShield);
+
 		bool bHealing = bWithinPatrolRadius && (flags & ShipFlags::kHealing);
 		if (bHealing)
 		{
@@ -378,9 +381,8 @@ void OmnisPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[maybe_
 		}
 #endif // BT_CLIENT
 
-		// Shield regeneration and pushes also run while transfer-locked. Terrain push and contact use the sweep end's keel.
+		// The pushes also run while transfer-locked. Terrain push and contact use the sweep end's keel.
 		float fHeight = XMVectorGetZ(rFrame.interpolate.pOmnis->pVecPositions[i]);
-		RegenerateShield(deltaTime, shieldCooldown, kfOmniShield, kfOmniShieldRegeneration, fShield);
 		ApplyTerrainPush(rStaticData, vecPosition, fHeight + kShipHitboxTypes[std::to_underlying(ShipType::kOmni)].fHullBottom, kfPushMargin, vecVelocity);
 		float fPositionCorrectionX = 0.0f;
 		ApplyPusherPush(rFrame, rFrame.interpolate.pOmnis->pPushers[i], fHeight, kfOmniMaximumPusherPushVelocity, vecVelocity, fPositionCorrectionX);
