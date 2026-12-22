@@ -19,6 +19,13 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-22 claude/a6849d2f-f079-4566-a054-c5be99a1d043 —
+  `Engine/Source/Input/Input.h:134` — both public `Input::RebindSlot` overloads
+  are called only from `Input.cpp`, where four capture-completion branches each
+  copy the capture slot, cancel the capture, and pass the slot back; behavior is
+  correct today — make both overloads private and have them finish the capture
+  from the stored slot, keeping the full-poll suppression and the separate
+  cancellation
 - 2026-12-22 claude/9077a0b4-0378-4a18-9d4f-c820702eb77f —
   `Tools/AgentHarness/HarnessLockCommands.cpp:189` — `RunHarnessLockCommand`
   reports an absent lock through two identical branches, and `claim` and `steal`
