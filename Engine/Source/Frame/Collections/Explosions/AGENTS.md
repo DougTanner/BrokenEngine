@@ -11,9 +11,10 @@ particles. The collection is client-only visual state (`../../AGENTS.md`
 - Explosion state lives in Interpolate; the paired PostRender collection holds
   only the standard lifecycle column and hosts phase operations and the public
   spawn API.
-- `PersistentMembers()` carries the fixed `pTrails[]` child-handle arrays
-  through `AllocateAndCopyMembers()`; `Update` repopulates the remaining
-  columns.
+- Every Interpolate column is fixed at spawn except the `pTrails[]` child
+  handles, which clear as their trails expire. The default full-member copy
+  in `AllocateAndCopyMembers()` carries all of them, and `Update` writes
+  none.
 - Tuning values are game content: the engine reads the game's tuning wrapper
   globals directly and stores their addresses in controller scale arrays. These
   reads and controller registrations are client-only; the server never reads the
@@ -28,10 +29,12 @@ particles. The collection is client-only visual state (`../../AGENTS.md`
 - Trail duration tuning scales both travel distance and elapsed trail time so
   head speed remains constant. Cleanup intentionally uses unmultiplied trail
   time, keeping child removal aligned with parent destruction.
-- Fixed trail slots are cleared when inactive so row reuse cannot expose stale
-  state. A `kDying` explosion marks its row `kDestroy` once its last trail
-  ends; any other row stays until something marks it `kDestroy`, and its
-  remaining trails leave with it.
+- `Spawn` zeroes the whole Interpolate row before filling it, so an unused trail
+  slot never holds the handle of the row that used that storage before; removing
+  a row releases every handle it still holds, used slot or not. A `kDying`
+  explosion marks its row `kDestroy` once its last trail ends; any other row
+  stays until something marks it `kDestroy`, and its remaining trails leave with
+  it.
 - Expiry compares whole nanoseconds: the trail cleanup converts each trail end
   once with `common::FloatSecondsToNanoseconds` and the row destruction reuses
   those values, so cleanup and destruction agree on every row; the

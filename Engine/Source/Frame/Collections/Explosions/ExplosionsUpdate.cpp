@@ -12,50 +12,19 @@ namespace engine
 void ExplosionsInterpolate::Update(game::FrameInterpolate& __restrict rCurrentFrameInterpolate, const game::Frame& __restrict rPreviousFrame)
 {
 	ExplosionsInterpolate& rCurrent = rCurrentFrameInterpolate.explosions;
-	const ExplosionsInterpolate& rPrevious = rPreviousFrame.interpolate.explosions;
 
 	SimulationTime currentTime = TickToSimulationTime(rPreviousFrame.interpolate.iTick) + common::FloatSecondsToNanoseconds(std::chrono::duration<float>(rCurrentFrameInterpolate.fDeltaTime));
 
 	for (int64_t i = 0; i < rCurrent.iCount; ++i)
 	{
-		int64_t iTypeIndex = rPrevious.puiTypeIndices[i];
-		XMVECTOR vecPosition = rPrevious.pVecPositions[i];
-		XMVECTOR vecDirection = rPrevious.pVecDirections[i];
+		int64_t iTypeIndex = rCurrent.puiTypeIndices[i];
 
-		float fTimePercent = rPrevious.pfTimePercents[i];
+		float fTimePercent = rCurrent.pfTimePercents[i];
 
-		int64_t iTrailCount = rPrevious.piTrailCounts[i];
-
-		rCurrent.puiTypeIndices[i] = static_cast<uint8_t>(iTypeIndex);
-		rCurrent.pStartTimes[i] = rPrevious.pStartTimes[i];
-		rCurrent.pVecPositions[i] = vecPosition;
-		rCurrent.pVecDirections[i] = vecDirection;
-
-		rCurrent.pfTimePercents[i] = fTimePercent;
-
-		rCurrent.piTrailCounts[i] = static_cast<int32_t>(iTrailCount);
-
-		// Copy trail data (not IDs - those are copied in AllocateAndCopy)
-		for (int64_t j = 0; j < kiMaxExplosionTrails; ++j)
-		{
-			if (j < iTrailCount)
-			{
-				rCurrent.pTrailTimes[j][i] = rPrevious.pTrailTimes[j][i];
-				rCurrent.pfTrailIntensities[j][i] = rPrevious.pfTrailIntensities[j][i];
-				rCurrent.pVecTrailStartPositions[j][i] = rPrevious.pVecTrailStartPositions[j][i];
-				rCurrent.pVecTrailEndPositions[j][i] = rPrevious.pVecTrailEndPositions[j][i];
-			}
-			else
-			{
-				rCurrent.pTrailTimes[j][i] = std::chrono::duration<float>::zero();
-				rCurrent.pfTrailIntensities[j][i] = 0.0f;
-				rCurrent.pVecTrailStartPositions[j][i] = XMVectorZero();
-				rCurrent.pVecTrailEndPositions[j][i] = XMVectorZero();
-			}
-		}
+		int64_t iTrailCount = rCurrent.piTrailCounts[i];
 
 		const ExplosionType& rType = sTypes.at(static_cast<size_t>(iTypeIndex));
-		std::chrono::nanoseconds explosionTime = currentTime - rPrevious.pStartTimes[i];
+		std::chrono::nanoseconds explosionTime = currentTime - rCurrent.pStartTimes[i];
 
 		for (int64_t j = 0; j < iTrailCount; ++j)
 		{

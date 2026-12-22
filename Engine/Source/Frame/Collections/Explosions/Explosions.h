@@ -110,8 +110,6 @@ struct ExplosionsInterpolate : public Collection<ExplosionsInterpolate>,
 
 	uint8_t* __restrict puiTypeIndices = nullptr;
 	SimulationTime* __restrict pStartTimes = nullptr;
-	XMVECTOR* __restrict pVecPositions = nullptr;
-	XMVECTOR* __restrict pVecDirections = nullptr;
 
 	float* __restrict pfTimePercents = nullptr;
 
@@ -125,11 +123,7 @@ struct ExplosionsInterpolate : public Collection<ExplosionsInterpolate>,
 
 	auto Members(this auto&& rSelf)
 	{
-		return std::tie(rSelf.puiTypeIndices, rSelf.pStartTimes, rSelf.pVecPositions, rSelf.pVecDirections, rSelf.pfTimePercents, rSelf.piTrailCounts, rSelf.pTrailTimes, rSelf.pTrails, rSelf.pfTrailIntensities, rSelf.pVecTrailStartPositions, rSelf.pVecTrailEndPositions);
-	}
-	auto PersistentMembers(this auto&& rSelf)
-	{
-		return std::tie(rSelf.pTrails);
+		return std::tie(rSelf.puiTypeIndices, rSelf.pStartTimes, rSelf.pfTimePercents, rSelf.piTrailCounts, rSelf.pTrailTimes, rSelf.pTrails, rSelf.pfTrailIntensities, rSelf.pVecTrailStartPositions, rSelf.pVecTrailEndPositions);
 	}
 	auto OwnedHandles(this auto&& rSelf)
 	{

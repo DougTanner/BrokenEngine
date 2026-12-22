@@ -25,7 +25,7 @@ Why
   add immediate impact feedback and heat distortion adds lingering
   atmospheric presence
 - Both effects reuse the existing explosion collection data
-  (positions, start times, type percents) with no new collections
+  (start times, time percents) with no new collections
 - A single fullscreen distortion pass handles both effects,
   sampling a copy of the scene texture with UV offsets computed per
   pixel from all active explosion sources
@@ -44,11 +44,11 @@ Dependencies
 Changes (12 files)
 ------------------
 
-0. PREREQUISITE: re-add ExplosionsInterpolate::pfSizePercents
-   pfSizePercents was removed as dead SOA state after this plan was
-   written. Step 9 reads it, so it must be re-added first -- this
-   requires the full add-collection-member checklist and a
-   kiVersion/CRC bump, making it a determinism-affecting change.
+0. PREREQUISITE: re-add ExplosionsInterpolate::pfSizePercents and
+   ExplosionsInterpolate::pVecPositions
+   Both were removed as dead SOA state after this plan was written.
+   Step 9 reads them, so they must be re-added first, through the
+   full add-collection-member checklist.
    Complete this step before any other change.
 
 1. Engine/Data/Shaders/ShaderLayoutsBase.h

@@ -39,26 +39,15 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 
 	GrowPairedCollections(rInterpolate, rPostRender, rInterpolate.Members(), rPostRender.Members());
 	int64_t iSpawnIndex = AddElement(rInterpolate, rPostRender);
+	ZeroMemberRow(iSpawnIndex, rInterpolate.Members());
 	rPostRender.pLifecycleFlags[iSpawnIndex] = rSpawnInformation.lifecycleFlags;
 
 	rInterpolate.puiTypeIndices[iSpawnIndex] = static_cast<uint8_t>(rSpawnInformation.iTypeIndex);
 	rInterpolate.pStartTimes[iSpawnIndex] = currentTime;
-	rInterpolate.pVecPositions[iSpawnIndex] = rSpawnInformation.vecPosition;
-	rInterpolate.pVecDirections[iSpawnIndex] = rSpawnInformation.vecDirection;
 
 	rInterpolate.pfTimePercents[iSpawnIndex] = rSpawnInformation.fTimePercent;
 
 	rInterpolate.piTrailCounts[iSpawnIndex] = static_cast<int32_t>(std::min(rSpawnInformation.iTrailCount, kiMaxExplosionTrails));
-
-	// Initialize trail arrays to invalid
-	for (int64_t j = 0; j < kiMaxExplosionTrails; ++j)
-	{
-		rInterpolate.pTrailTimes[j][iSpawnIndex] = std::chrono::duration<float>::zero();
-		rInterpolate.pTrails[j][iSpawnIndex] = smoke_trails_t {};
-		rInterpolate.pfTrailIntensities[j][iSpawnIndex] = 0.0f;
-		rInterpolate.pVecTrailStartPositions[j][iSpawnIndex] = XMVectorZero();
-		rInterpolate.pVecTrailEndPositions[j][iSpawnIndex] = XMVectorZero();
-	}
 
 	float fPrimaryRotation = common::Random<XM_2PI>(rRandomEngine);
 

@@ -20,6 +20,13 @@ top of the file. A session reviewing the log removes each row it handles.
 ## Entries
 
 - 2026-12-22 claude/ee096387-0342-4bbd-9613-d95c00c4b7dd —
+  `Engine/Source/Frame/Collections/Explosions/Explosions.h:126` — explosion
+  rows never change after spawn except for released trail handles, yet they live
+  in the Interpolate half and are copied again on every rendered frame; the
+  result is correct today and the cost is unmeasured — if a client CPU profile
+  shows the copy matters, move the columns to `ExplosionsPostRender`, as
+  missiles do, and let `Update` read the previous frame's PostRender rows
+- 2026-12-22 claude/ee096387-0342-4bbd-9613-d95c00c4b7dd —
   `Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/FleetCoordination.cpp:266`
   — `ChooseFleetTactic` calls `EscortSlotPoint` twice per escorting Fighter per
   tick, and each call scans the previous frame's Fighters for the same count and
