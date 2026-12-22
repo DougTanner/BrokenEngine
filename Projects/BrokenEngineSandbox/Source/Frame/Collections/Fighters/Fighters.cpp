@@ -659,7 +659,7 @@ void FightersPostRender::Update([[maybe_unused]] Frame& __restrict rFrame, [[may
 					ApplyHeadingMovement(vecDirection, flags, true, deltaTime, kFighterMovement, vecVelocity);
 				}
 			}
-			ApplyPusherPush(rFrame, rCurrentInterpolate.pPushers[i], XMVectorGetZ(vecPosition), kfFighterMaxPusherPushVelocity, vecVelocity, fPositionCorrectionX, {engine::PusherFlags::kTypeMines, engine::PusherFlags::kTypeObstacle});
+			ApplyPusherPush(rFrame, rCurrentInterpolate.pPushers[i], XMVectorGetZ(vecPosition), kfFighterMaxPusherPushVelocity, vecVelocity, fPositionCorrectionX, engine::PusherFlags::kTypeObstacle);
 		}
 		else
 		{

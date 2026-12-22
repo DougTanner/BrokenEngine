@@ -24,7 +24,6 @@ enum class PusherFlags : uint8_t
 {
 	kTypeNone     = 0x00,
 	kTypeDefault  = 0x01,
-	kTypeMines    = 0x02,
 	kTypeObstacle = 0x04,
 };
 using PusherFlags_t = common::Flags<PusherFlags>;
@@ -72,7 +71,7 @@ struct PushersInterpolate : public Collection<PushersInterpolate, CollectionFlag
 	// Query spherical falloff with horizontal force once per eligible peer in the query's XY zone (passing flag masks
 	// and 3D radius check). Eligible peers near-coincident in XY add X separation to rfPositionCorrectionX, which the
 	// caller initializes, instead of force.
-	static XMVECTOR XM_CALLCONV ApplyPush(const game::FrameInterpolate& rFrameInterpolate, id_t selfPusher, float& rfPositionCorrectionX, PusherFlags_t includeFlags = PusherFlags::kTypeDefault, PusherFlags_t excludeFlags = PusherFlags::kTypeMines);
+	static XMVECTOR XM_CALLCONV ApplyPush(const game::FrameInterpolate& rFrameInterpolate, id_t selfPusher, float& rfPositionCorrectionX, PusherFlags_t includeFlags, PusherFlags_t excludeFlags);
 
 	XMVECTOR* __restrict pVecPositions = nullptr;
 	float* __restrict pfRadii = nullptr;

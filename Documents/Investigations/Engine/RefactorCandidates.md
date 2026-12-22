@@ -19,6 +19,13 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-22 claude/ff6ee0c2-a8d8-4ead-bb2f-21346688850f —
+  `Engine/Source/Frame/Collections/Pushers/Pushers.h:74` — every synced pusher
+  carries `kTypeDefault` and the only `ApplyPush` caller always includes it, so
+  the include mask never rejects a row; behavior is correct today — delete
+  `kTypeDefault` and the include mask and keep only the exclude mask, bumping
+  `PushersInterpolate::kiVersion` because the stored flag bytes change, which
+  rejects older saves and replays
 - 2026-12-22 claude/ee096387-0342-4bbd-9613-d95c00c4b7dd —
   `Engine/Source/Frame/Collections/Explosions/Explosions.h:126` — explosion
   rows never change after spawn except for released trail handles, yet they live

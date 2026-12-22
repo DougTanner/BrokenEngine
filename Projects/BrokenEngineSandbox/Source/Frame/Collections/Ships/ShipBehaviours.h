@@ -131,7 +131,7 @@ void XM_CALLCONV ApplyTerrainBounce(const engine::CellStaticData& rStaticData, S
 // Pusher flags for a ship row: always kTypeDefault, plus kTypeObstacle when its controller model is a navigation obstacle.
 [[nodiscard]] engine::PusherFlags_t ShipPusherFlags(ShipType eType, ShipController eController);
 // Pass the row's own pusher and current Interpolate height; adds to the caller-initialized rfPositionCorrectionX, applied after terrain resolution.
-void XM_CALLCONV ApplyPusherPush(const Frame& rFrame, engine::pusher_t pusher, float fHeight, float fMaximumPushVelocity, XMVECTOR& rVecVelocity, float& rfPositionCorrectionX, engine::PusherFlags_t excludeFlags = engine::PusherFlags::kTypeMines, float fAboveBaseHeightScale = engine::kfPusherAboveBaseHeightScale, float fAboveBaseHeightRampMeters = engine::kfPusherAboveBaseHeightRampMeters);
+void XM_CALLCONV ApplyPusherPush(const Frame& rFrame, engine::pusher_t pusher, float fHeight, float fMaximumPushVelocity, XMVECTOR& rVecVelocity, float& rfPositionCorrectionX, engine::PusherFlags_t excludeFlags = engine::PusherFlags::kTypeNone, float fAboveBaseHeightScale = engine::kfPusherAboveBaseHeightScale, float fAboveBaseHeightRampMeters = engine::kfPusherAboveBaseHeightRampMeters);
 
 // No terrain on clearance tier iClearanceTier's graph crosses the segment between the two positions, each first snapped
 // clear of terrain as a route destination is.
