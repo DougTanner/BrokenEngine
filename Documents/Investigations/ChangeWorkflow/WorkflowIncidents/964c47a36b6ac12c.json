@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Invoke-Codex.ps1",
+  "symptom": "detached run ends without publishing a result and leaves no exit code or cause",
+  "date": "2026-12-22",
+  "sessionBranch": "claude/efa1885e-24e9-4996-b8e2-30d1e32873e8",
+  "evidence": "Invoke-Codex.ps1 -Skill implementer launched with -WaitBudgetSeconds 1, then -Wait: status failed, exitCode null, reason \"detached run ended without publishing a result\", stderr record ends mid-work with no error; cost: read the run records and process list, checked file integrity, relaunched the worker with fresh output paths and a foreground wait, which completed"
+}
