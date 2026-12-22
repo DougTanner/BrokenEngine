@@ -19,6 +19,11 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-22 claude/ff6ee0c2-a8d8-4ead-bb2f-21346688850f —
+  `Engine/Source/Agent/Commands/AudioStreamingHarnessRig.cpp:16` — the hold
+  token stores an owner that every caller sets to the one non-empty value, so it
+  only repeats whether the hold is idle — delete the owner bits, arguments, and
+  comparison, and derive the reported `holdOwner` from the hold state
 - 2026-12-22 claude/a6849d2f-f079-4566-a054-c5be99a1d043 —
   `Engine/Data/Shaders/Wind/WindSpreadCommon.h:88` — `WindSpread` multiplies the
   time scale by a literal, and the `WindMagnitudeFactor` it calls divides by the
