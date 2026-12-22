@@ -20,6 +20,13 @@ top of the file. A session reviewing the log removes each row it handles.
 ## Entries
 
 - 2026-12-22 claude/6a016ffa-0030-4941-a0f7-a043048ca0b6 —
+  `Engine/Source/Frame/Collections/AreaLights/AreaLightsUpdate.cpp:17` — `Sync`
+  rewrites the light's type every frame although `Add` already set it, the
+  column is copied from frame to frame, and no caller changes it, so all four
+  owners name the type twice; no mismatch or measured cost was found — delete
+  `SyncData::iTypeIndex`, its three initializers, and the `SyncFighterBeam` type
+  parameter, as `PointLights` and `HexShields` already do without
+- 2026-12-22 claude/6a016ffa-0030-4941-a0f7-a043048ca0b6 —
   `Engine/Data/Shaders/Lighting/LightingSpread.frag:144` — interpolates
   directionality and distance falloff per fragment, although
   `LightingUniforms.cpp` already interpolates both from the same pass fraction
