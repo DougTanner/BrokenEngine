@@ -38,11 +38,12 @@ The `argument-hint` value selects the Plan:
   back to another tier; step 3 reports its claim, and
   [`### Implementation approval`](#implementation-approval) lists a tier
   mismatch.
-- A normalized `Documents/Plans/...` or `Projects/<Project>/Documents/Plans/...`
-  argument selects that Plan.
-- Any other argument is a case-sensitive partial match against executable Plan
-  paths visible to the current CLI (relative to each discovered Plans root);
-  one match selects it, and zero or multiple matches block.
+- A full `Documents/Plans/...` or `Projects/<Project>/Documents/Plans/...` path
+  selects that Plan.
+- Any other argument, or a `Documents/Plans/...` path that names no Plan, is a
+  case-sensitive partial match on the executable Plan paths visible to the
+  current CLI, below each Plans root unless it starts with `Documents/Plans/`;
+  one match selects it; zero or multiple select nothing.
 
 ## Steps
 
@@ -110,9 +111,8 @@ The `argument-hint` value selects the Plan:
    `## Changes requested at landing`), after step 5's pre-claim join (or
    directly after step 4 on an empty realized change or problem gone, skipping
    step 5 at any tier), invoke step 3's `Invoke-NextPlanClaim.ps1` idempotently
-   with `-Plan '<claimed Plan path>'`, never bare (keeping step 3's timeout
-   rule; another session can release a claim and a bare run could claim another
-   Plan).
+   with `-Plan '<claim.plan>'`, never bare (keeping step 3's timeout rule;
+   another session can release a claim and a bare run could claim another Plan).
 
    On `claim.plan-moved`, set baseline to `sync.to` if `sync` is present and
    follow [claim-results.md](references/claim-results.md)

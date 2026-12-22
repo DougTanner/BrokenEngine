@@ -88,7 +88,7 @@ read-only check whether its HEAD is already on the primary branch, never a
 plain `git status`. Taking the Plan over, on the user instruction
 [`../SKILL.md`](../SKILL.md) `## Rules` requires, uses the targeted claim with
 `-UserAuthorizedTakeover` appended:
-`pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1 -Plan '<path>' -UserAuthorizedTakeover`
+`pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1 -Plan '<Plan path in message>' -UserAuthorizedTakeover`
 That switch is valid only with `-Plan`; nothing else releases another session's
 claim.
 

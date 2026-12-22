@@ -121,6 +121,33 @@ function Get-PlanSectionMetadata([string]$WorktreeRoot,[string]$PlanPath){
 	}
 	return [ordered]@{lineCount=$lines.Length;sections=[object[]]@($sections);tier=$tier}
 }
+# Lists the executable Plans a partial pattern selects, from the plan validate and plan list results, in ordinal order. A
+# Plan that arrives at exactly the typed path during the run is the only match, whatever its state.
+function Get-PartialPlanMatch($Validation,$Listing,[string]$Pattern){
+	$hiddenPlans=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+	if($Listing.PSObject.Properties.Name -ccontains 'plans' -and $null -ne $Listing.plans){
+		foreach($row in @($Listing.plans)){
+			if([string]$row.path -ceq $Pattern){return $Pattern}
+			if($row.PSObject.Properties.Name -ccontains 'agentCliMismatch' -and -not [string]::IsNullOrWhiteSpace([string]$row.agentCliMismatch)){[void]$hiddenPlans.Add([string]$row.path)}
+		}
+	}
+	$candidates=[Collections.Generic.List[string]]::new()
+	foreach($executablePlan in @($Validation.plans)){
+		if($executablePlan.PSObject.Properties.Name -ccontains 'path'){
+			$candidate=[string]$executablePlan.path
+			if($hiddenPlans.Contains($candidate)){continue}
+			# Match below whichever Plans root prefixes the candidate, so a pattern naming a root cannot match every Plan. Only
+			# the whole candidate path can contain a pattern that itself starts with Documents/Plans/.
+			$relative=$candidate
+			if($candidate.StartsWith('Documents/Plans/',[StringComparison]::Ordinal)){$relative=$candidate.Substring('Documents/Plans/'.Length)}
+			elseif($candidate -cmatch '^Projects/[^/]+/Documents/Plans/(.+)$'){$relative=$Matches[1]}
+			if($Pattern.StartsWith('Documents/Plans/',[StringComparison]::Ordinal)){$relative=$candidate}
+			if($relative.Contains($Pattern,[StringComparison]::Ordinal)){$candidates.Add($candidate)}
+		}
+	}
+	$candidates.Sort([StringComparer]::Ordinal)
+	return $candidates
+}
 function Get-TargetedNoneMessage($Context,[string]$RequestedPlan){
 	$fallback="The requested Plan '$RequestedPlan' could not be classified after the claim attempt; retry the targeted claim."
 	try {
@@ -178,6 +205,7 @@ function Get-TargetedNoneMessage($Context,[string]$RequestedPlan){
 				}
 			}
 		}
+		$script:absentPlanHasPartialMatch=@(Get-PartialPlanMatch $validation $listing $RequestedPlan).Count -ne 0
 		return "The requested Plan '$RequestedPlan' is absent from the session tree."
 	} catch {return $fallback}
 }
@@ -342,8 +370,9 @@ try {
  if ($Plan) {
   $Plan=$Plan.Replace('\','/')
   Assert-NextPlanGitPath $Plan
-  if ($Plan.StartsWith('Documents/Plans/',[StringComparison]::Ordinal) -or $Plan -cmatch '^Projects/[^/]+/Documents/Plans/') {
-   # WorktreeCli owns canonical path validation; preserve its exact-path contract.
+  if (($Plan.StartsWith('Documents/Plans/',[StringComparison]::Ordinal) -and $Plan.EndsWith('.md',[StringComparison]::Ordinal)) -or $Plan -cmatch '^Projects/[^/]+/Documents/Plans/') {
+   # WorktreeCli owns canonical path validation; preserve its exact-path contract. A Documents/Plans/ path without .md can
+   # name no Plan, so it is a partial pattern.
   } else {
    $pattern=$Plan
    $Plan=$null
@@ -554,27 +583,7 @@ try {
    $listResponse=Invoke-NextPlanProcess $context.WorktreeCli @('plan','list','--repo',$context.CommonDirectory,'--worktree',$context.Worktree) $context.Worktree
    $listing=ConvertFrom-NextPlanProcessJson $listResponse 'plan list'
    if($listResponse.ExitCode -ne 0){$downstreamCode=if($listing.PSObject.Properties.Name -ccontains 'code'){[string]$listing.code}else{'unknown'};$exit=if($listResponse.ExitCode -eq 2){2}else{1};Complete-Claim $exit $(if($exit -eq 2){'blocked'}else{'error'}) $downstreamCode "WorktreeCli plan list failed during partial-name resolution: $downstreamCode." 'stop-report-to-user'}
-   $hiddenPlans=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-   if($listing.PSObject.Properties.Name -ccontains 'plans' -and $null -ne $listing.plans){
-    foreach($row in @($listing.plans)){
-     if($row.PSObject.Properties.Name -ccontains 'path' -and $row.PSObject.Properties.Name -ccontains 'agentCliMismatch' -and -not [string]::IsNullOrWhiteSpace([string]$row.agentCliMismatch)){
-      [void]$hiddenPlans.Add([string]$row.path)
-     }
-    }
-   }
-   $candidates=[Collections.Generic.List[string]]::new()
-   foreach($executablePlan in @($validation.plans)){
-    if($executablePlan.PSObject.Properties.Name -ccontains 'path'){
-     $candidate=[string]$executablePlan.path
-     if($hiddenPlans.Contains($candidate)){continue}
-     # Match below whichever Plans root prefixes the candidate, so a pattern naming a root cannot match every Plan.
-     $relative=$candidate
-     if($candidate.StartsWith('Documents/Plans/',[StringComparison]::Ordinal)){$relative=$candidate.Substring('Documents/Plans/'.Length)}
-     elseif($candidate -cmatch '^Projects/[^/]+/Documents/Plans/(.+)$'){$relative=$Matches[1]}
-     if($relative.Contains($pattern,[StringComparison]::Ordinal)){$candidates.Add($candidate)}
-    }
-   }
-   $candidates.Sort([StringComparer]::Ordinal)
+   $candidates=@(Get-PartialPlanMatch $validation $listing $pattern)
    if($candidates.Count -ne 1 -and (Test-TipsAdvancedSinceSync $context $privateStates)){continue retryLoop}
    if($candidates.Count -eq 0){
     if($null -ne $pinnedPlan){
@@ -584,7 +593,7 @@ try {
     }
     Clear-PartialSync;Complete-Claim 2 'blocked' 'plan-name-not-found' "Pattern '$pattern' matched no validated executable Plan." 'stop-report-to-user'
    }
-   if($candidates.Count -gt 1){$result.candidates=@($candidates);Clear-PartialSync;Complete-Claim 2 'blocked' 'plan-name-ambiguous' "Pattern '$pattern' matched multiple validated executable Plans; use a canonical Documents/Plans path." 'stop-report-to-user'}
+   if($candidates.Count -gt 1){$result.candidates=@($candidates);Clear-PartialSync;Complete-Claim 2 'blocked' 'plan-name-ambiguous' "Pattern '$pattern' matched multiple validated executable Plans; pass the full path of one from candidates." 'stop-report-to-user'}
    if($null -ne $pinnedPlan -and $candidates[0] -cne $pinnedPlan){
     if(Test-TipsAdvancedSinceSync $context $privateStates){continue retryLoop}
     $phaseClock=[Diagnostics.Stopwatch]::StartNew()
@@ -608,6 +617,7 @@ try {
   $claimNextPhaseClock=[Diagnostics.Stopwatch]::StartNew()
   while($true){
    $script:targetedAgentCliMismatch=$null
+   $script:absentPlanHasPartialMatch=$false
    $response=Invoke-NextPlanProcess $context.WorktreeCli $claimArguments $context.Worktree;$claim=ConvertFrom-NextPlanProcessJson $response 'plan claim-next'
    $claimErrorCode=if($claim.PSObject.Properties.Name -ccontains 'code'){[string]$claim.code}else{''}
    if($response.ExitCode -eq 2 -and $claimErrorCode -ceq 'claim-plan-mismatch'){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;Clear-LiveClaim;$result.conflict=[ordered]@{requestedPlan=[string]$claim.requestedPlan;heldPlan=[string]$claim.heldPlan};Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-mismatch' 'This session already holds a different Plan claim.' 'stop-report-to-user'}
@@ -638,6 +648,9 @@ try {
    if($claim.PSObject.Properties.Name -ccontains 'agentCliLock' -and -not [string]::IsNullOrWhiteSpace([string]$claim.agentCliLock)){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;$result.agentCliLock=[string]$claim.agentCliLock;Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' "The requested Plan '$diagnosticPlan' is locked to agent CLI '$($result.agentCliLock)'." 'stop-no-checkpoint'}
    $message=if($diagnosticPlan){Get-TargetedNoneMessage $context $diagnosticPlan}elseif($hasTier){"No eligible Tier $Tier Plan is available."}else{'No eligible Plan is available.'}
    if($result.Contains('moved')){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-moved' $message 'stop-report-to-user'}
+   # The rerun as a partial pattern passes the gates above again, because the dirty gate let uncommitted Plans-root paths
+   # through only for an exact request. A takeover or an agent CLI override applies only to the Plan it names.
+   if($targeted -and $null -eq $pattern -and -not $UserAuthorizedTakeover -and -not $AllowAgentCliMismatch -and $script:absentPlanHasPartialMatch){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;$pattern=$Plan;continue retryLoop}
    if(-not $takeover -or -not $result.Contains('holder') -or [string]$result.holder.session -ceq $context.Session){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' $message 'stop-no-checkpoint'}
    if(-not $AllowAgentCliMismatch -and -not [string]::IsNullOrWhiteSpace($script:targetedAgentCliMismatch)){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;$result.agentCliLock=$script:targetedAgentCliMismatch;Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' "The requested Plan '$diagnosticPlan' is claimed by session $($result.holder.session) in worktree '$($result.holder.worktree)' and is also locked to agent CLI '$($result.agentCliLock)'; the existing claim was left intact until both takeover and CLI override are authorized." 'stop-no-checkpoint'}
    $takeover=$false

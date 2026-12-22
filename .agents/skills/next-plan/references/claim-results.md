@@ -44,12 +44,13 @@ Two exceptions proceed and report those uncommitted paths as `retained`:
 - That off-tip run when the early lookup reports the held claim, whatever its
   uncommitted paths. It targets the held Plan, so a claim no longer live at the
   primary tip ends in `none-available`, in `claim.plan-moved` when the
-  fast-forward renamed the held Plan, or in a fresh claim on that same Plan
-  while it is still eligible — never in a claim on a different Plan. A refusal
-  of the held-claim run before Plan validation runs carries the held claim the
-  early lookup found (with `state: existing` and `message` ending by saying
-  that claim remains held) only while that claim remains live when the result
-  is emitted.
+  fast-forward renamed the held Plan, in `plan-name-ambiguous` when it removed
+  that Plan and several others contain the typed path, in `plan-name-not-found`
+  when the last Plan containing that path disappears during the run, or in a
+  fresh claim on that same Plan while it is still eligible — never in a claim on
+  a different Plan. A refusal before Plan validation carries the held claim the
+  early lookup found (with `state: existing` and `message` ending by saying that
+  claim remains held) only while that claim is still live.
 - An exact `-Plan` request whose every uncommitted path is under a Plans root
   and none is the requested Plan.
 
@@ -125,18 +126,19 @@ a selection defect, and the claim result does not name the passed-over Plans.
 
 An exact `Documents/Plans/...` or `Projects/<Project>/Documents/Plans/...` path
 that is absent, blocked, excluded, or claimed by another session yields
-`none-available`. Its message names that current cause: blocked results list at
-most 10 sorted prerequisite paths and an omitted count, excluded results carry
-the matching row or Plan diagnostic (plus `agentCliLock` when CLI-locked),
-claimed results name the holder's session, worktree, and claim expiry and carry
-them as the `holder` object (`session`, `worktree`, `expiresAt`), and absent
-results say the path is absent from the session tree. An exact or held Plan
-that the run's own fast-forward renamed instead yields `claim.plan-moved`, exit
-2, with `status: blocked` and `nextAction: stop-report-to-user`, carrying the
-`moved` object (`from`, `to`) and a `message` naming the new path; no Plan is
-claimed. Reaching that result proves no claim is held. A
-`-UserAuthorizedTakeover` rerun of a claimed result releases that holder's
-claim and claims the Plan (unless also CLI-locked — see
+`none-available`, but an absent `Documents/Plans/...` path first gets the
+partial match of [`../SKILL.md`](../SKILL.md#inputs) `## Inputs` unless
+`-UserAuthorizedTakeover` or `-AllowAgentCliMismatch` is passed. The message
+names the cause: blocked results list at most 10 sorted prerequisite paths and
+an omitted count, excluded results carry the matching row or Plan diagnostic
+(plus `agentCliLock` when CLI-locked), claimed results name the holder and carry
+it as the `holder` object (`session`, `worktree`, `expiresAt`), and absent
+results say so. An exact or held Plan that the run's own fast-forward renamed
+instead yields `claim.plan-moved`, exit 2, with `status: blocked` and
+`nextAction: stop-report-to-user`, carrying the `moved` object (`from`, `to`)
+and a `message` naming the new path, and proves no claim is held. A
+`-UserAuthorizedTakeover` rerun of a claimed result releases that holder's claim
+and claims the Plan (unless also CLI-locked — see
 [claim-exceptions.md](claim-exceptions.md) `## Agent CLI override`), returning
 the ordinary claim result with `holder` naming the released session; a release
 WorktreeCli refuses stops with `claim.takeover-failed` and
@@ -145,8 +147,7 @@ unguarded later snapshot, an eligible or otherwise unclassifiable result
 instead directs a retry. A bare `none-available` result skips this diagnosis
 unless the run targeted its held Plan, which it diagnoses the same way. A
 partial pattern matching several validated executable Plans yields
-`plan-name-ambiguous`, whose `message` names no match; the matching Plan paths
-are in the result's `candidates` array.
+`plan-name-ambiguous`; the matching Plan paths are in its `candidates` array.
 
 If an exact or resolved request differs from the Plan the session already holds,
 the claim result is `claim.plan-mismatch` (exit 2, `status: blocked`,
