@@ -191,19 +191,21 @@ stay maximized and foreground.
 
 ## Source metadata authoring
 
-The right window's Flight tab edits XYZ scale, rotation in degrees and offset,
-and the Edit Hardpoints tab edits hardpoints; each, and the Collision tab,
-offers the same explicit Save to the selected source's adjacent `.model.json`,
-whose format and alignment matrix
+The right window's Flight tab edits an overall size, XYZ proportions, rotation
+in degrees and offset, and the Edit Hardpoints tab edits hardpoints; each, and
+the Collision tab, offers the same explicit Save to the selected source's
+adjacent `.model.json`, whose format and alignment matrix
 [the exporter owns](../../DataPacker/Source/ExportJobs/AGENTS.md#model-alignment).
-No control edits the hitbox setting or the navigation obstacle tag, so Save
-writes back the loaded values. Geometry, animation and hit shapes come from
-packs; alignment, the hitbox setting and hardpoints always come from this
-checkout's source metadata on startup and actual model selection, with no
-packed fallback.
-Selection discards unsaved edits; reselecting or restarting reloads saved values
-without packing. Mode changes, Reroll and Graphics recreation keep active edits.
-There is no source watcher.
+The saved scale on each axis is the overall size times that axis's proportion;
+a load takes the largest scale component as the overall size and divides each
+component by it for the proportions. No control edits the hitbox setting or the
+navigation obstacle tag, so Save writes back the loaded values. Geometry,
+animation and hit shapes come from packs; alignment, the hitbox setting and
+hardpoints always come from this checkout's source metadata on startup and
+actual model selection, with no packed fallback. Selection discards unsaved
+edits; reselecting or restarting reloads saved values without packing. Mode
+changes, Reroll and Graphics recreation keep active edits. There is no source
+watcher.
 
 One ordered hardpoint list is edited through per-kind tabs; X deletes the
 original entry and Save preserves list order. Pick appends the selected kind at

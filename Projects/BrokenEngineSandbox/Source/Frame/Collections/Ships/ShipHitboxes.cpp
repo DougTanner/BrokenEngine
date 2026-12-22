@@ -23,8 +23,6 @@ void InitializeShipHitboxes()
 		{
 			const engine::EagerChunk& rChunk = rChunkMap.at(rType.models[j]);
 			const common::ModelHeader& rModelHeader = rChunk.pHeader->modelHeader;
-			// Ship models require uniform authored scale.
-			ASSERT(rModelHeader.f3Scale.x == rModelHeader.f3Scale.y && rModelHeader.f3Scale.x == rModelHeader.f3Scale.z);
 
 			int64_t iOutlineOffset = common::ModelHeader::OutlineOffset(rChunk.pHeader->iSize);
 			const common::ModelOutline& rOutline = *reinterpret_cast<const common::ModelOutline*>(rChunk.pData + iOutlineOffset);

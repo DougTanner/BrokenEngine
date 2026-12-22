@@ -438,7 +438,12 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 						return bChanged;
 					};
 					const char* ppcAxes[] {"X", "Y", "Z"};
-					bool bAlignmentChanged = SliderRows("Scale", std::array {&rApplication.mf3ModelScale.x, &rApplication.mf3ModelScale.y, &rApplication.mf3ModelScale.z}, ppcAxes, 0.01f, 10.0f);
+					bool bAlignmentChanged = SliderRows("Overall size", std::array {&rApplication.mfModelSize}, std::array {"Size"}, 0.01f, 32.0f);
+					bAlignmentChanged |= SliderRows("Proportions", std::array {&rApplication.mf3ModelProportions.x, &rApplication.mf3ModelProportions.y, &rApplication.mf3ModelProportions.z}, ppcAxes, 0.0f, 1.0f);
+					if (bAlignmentChanged)
+					{
+						XMStoreFloat3A(&rApplication.mf3ModelScale, XMVectorScale(XMLoadFloat3A(&rApplication.mf3ModelProportions), rApplication.mfModelSize));
+					}
 					bAlignmentChanged |= SliderRows("Rotation (degrees)", std::array {&rApplication.mf3ModelRotation.x, &rApplication.mf3ModelRotation.y, &rApplication.mf3ModelRotation.z}, ppcAxes, -180.0f, 180.0f);
 					bAlignmentChanged |= SliderRows("Offset", std::array {&rApplication.mf3ModelOffset.x, &rApplication.mf3ModelOffset.y, &rApplication.mf3ModelOffset.z}, ppcAxes, -1.0f, 1.0f);
 					if (bAlignmentChanged)

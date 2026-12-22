@@ -136,9 +136,9 @@ void ValidateModelAlignment(ModelViewerApplication& rApplication)
 			return;
 		}
 	}
-	if (rApplication.mf3ModelScale.x <= 0.0f || rApplication.mf3ModelScale.y <= 0.0f || rApplication.mf3ModelScale.z <= 0.0f)
+	if (rApplication.mfModelSize <= 0.0f || rApplication.mf3ModelProportions.x <= 0.0f || rApplication.mf3ModelProportions.y <= 0.0f || rApplication.mf3ModelProportions.z <= 0.0f)
 	{
-		rApplication.mModelAlignmentError = "Scale XYZ must be positive";
+		rApplication.mModelAlignmentError = "Overall size and proportions XYZ must be above 0";
 		return;
 	}
 	common::ModelHeader modelHeader
@@ -175,6 +175,8 @@ void LoadModelMetadata(ModelViewerApplication& rApplication)
 	ScopedSuppressAllocationTracking suppress;
 	rApplication.mFlags.Set(ModelViewerApplication::ViewerFlags::kMetadataLoaded, false);
 	rApplication.mf3ModelScale = {1.0f, 1.0f, 1.0f};
+	rApplication.mfModelSize = 1.0f;
+	rApplication.mf3ModelProportions = {1.0f, 1.0f, 1.0f};
 	rApplication.mf3ModelRotation = {};
 	rApplication.mf3ModelOffset = {};
 	rApplication.miModelHitboxCornerCount = 0;
@@ -214,6 +216,8 @@ void LoadModelMetadata(ModelViewerApplication& rApplication)
 			nlohmann::json metadataJson = common::ReadModelMetadataJson(rApplication.mModelMetadataPath);
 			common::ModelMetadata metadata = common::ReadModelMetadata(metadataJson, rApplication.mModelMetadataPath);
 			rApplication.mf3ModelScale = metadata.f3Scale;
+			rApplication.mfModelSize = std::max({metadata.f3Scale.x, metadata.f3Scale.y, metadata.f3Scale.z});
+			XMStoreFloat3A(&rApplication.mf3ModelProportions, XMVectorDivide(XMLoadFloat3A(&metadata.f3Scale), XMVectorReplicate(rApplication.mfModelSize)));
 			rApplication.mf3ModelRotation = metadata.f3RotationDegrees;
 			rApplication.mf3ModelOffset = metadata.f3Offset;
 			rApplication.miModelHitboxCornerCount = common::ReadModelHitboxCornerCount(metadataJson, rApplication.mModelMetadataPath);
@@ -235,6 +239,8 @@ void LoadModelMetadata(ModelViewerApplication& rApplication)
 	catch (const std::exception& rException)
 	{
 		rApplication.mf3ModelScale = {1.0f, 1.0f, 1.0f};
+		rApplication.mfModelSize = 1.0f;
+		rApplication.mf3ModelProportions = {1.0f, 1.0f, 1.0f};
 		rApplication.mf3ModelRotation = {};
 		rApplication.mf3ModelOffset = {};
 		rApplication.miModelHitboxCornerCount = 0;

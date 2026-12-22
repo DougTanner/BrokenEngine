@@ -71,7 +71,11 @@ public:
 	uint32_t muiLightingRevision = 0;
 	int64_t miDragButton = -1;
 	glm::vec2 mPreviousMousePosition {};
+	// The sidecar "scale" value, which Save writes. Stored beside the size and proportions derived from it on load, because
+	// multiplying those again can change a last digit, and a Save without an edit must keep the sidecar's bytes.
 	XMFLOAT3A mf3ModelScale {1.0f, 1.0f, 1.0f};
+	float mfModelSize = 1.0f;
+	XMFLOAT3A mf3ModelProportions {1.0f, 1.0f, 1.0f};
 	XMFLOAT3A mf3ModelRotation {};
 	XMFLOAT3A mf3ModelOffset {};
 	// The sidecar "hitbox" value as common::ReadModelHitboxCornerCount reads it, 0 for "sphere". Not editable; Save writes

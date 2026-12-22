@@ -41,9 +41,8 @@ heading turn in `ShipBehaviours` follows the
   baked `common::ModelOutline` hull and `common::ModelHitShape` directly, found
   through `common::HitShapeCrc`, at its `common::ModelHitboxLevel`
   (`ShipHitboxes.cpp`); the box and radius enclose the hull and the hit
-  shape. Ship models require uniform authored scale. `kShipHitboxTypes` must
-  name each controller's Render model. Each ship PreCollision writes every row's
-  radius and posed hitbox from its current pose
+  shape. `kShipHitboxTypes` must name each controller's Render model. Each ship
+  PreCollision writes every row's radius and posed hitbox from its current pose
   (`../../../../../../Engine/Source/Frame/AGENTS.md` `## Architecture`), and
   each type's Render draws it in debug rendering; the hitbox ignores roll,
   climb tilt, and death shrink. Only the row's own cell tests its hitbox, so a
