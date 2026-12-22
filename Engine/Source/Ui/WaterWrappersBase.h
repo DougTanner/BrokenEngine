@@ -50,33 +50,34 @@ inline Wrapper gWaterWaveNormalBlend(0.8f, 0.0f, 1.0f);
 
 // Specular - Skybox
 inline Wrapper gWaterSkyboxTexture(1i64, TextureIndices(TextureManager::kiCubemapEnvironmentCount));
-inline Wrapper gLightingWaterSkyboxSunBiasSunrise(1.5f, 0.0f, 4.0f);
-inline Wrapper gLightingWaterSkyboxSunBiasNoon(2.0f, 0.0f, 4.0f);
-inline Wrapper gLightingWaterSkyboxNormalBlendWave(0.1f, 0.0f, 1.0f);
-inline Wrapper gLightingWaterSkyboxIntensity(0.000220f, 0.0001f, 0.0005f);
-inline Wrapper gLightingWaterSkyboxAdd(1.0f, 0.0f, 4.0f);
+inline Wrapper gLightingWaterSkyboxSunBiasSunrise(1.388316f, 0.0f, 4.0f);
+inline Wrapper gLightingWaterSkyboxSunBiasNoon(1.972509f, 0.0f, 4.0f);
+inline Wrapper gLightingWaterSkyboxNormalBlendWave(0.100515f, 0.0f, 1.0f);
+inline Wrapper gLightingWaterSkyboxIntensity(0.000310f, 0.0001f, 0.0005f);
+inline Wrapper gLightingWaterSkyboxAdd(1.927835f, 0.0f, 4.0f);
+inline Wrapper gWaterAmbientFloor(0.0f, 0.0f, 2.0f);
 
-inline Wrapper gLightingWaterSkyboxOne(4'000.0f, 0.0f, 10'000.0f);
-inline Wrapper gLightingWaterSkyboxOneSunrise(5'000.0f, 0.0f, 10'000.0f);
+inline Wrapper gLightingWaterSkyboxOne(4'664.9487f, 0.0f, 10'000.0f);
+inline Wrapper gLightingWaterSkyboxOneSunrise(6'469.0723f, 0.0f, 10'000.0f);
 inline Wrapper gLightingWaterSkyboxOneNight(550.0f, 0.0f, 10'000.0f);
-inline Wrapper gLightingWaterSkyboxOnePower(200.0f, 50.0f, 400.0f);
-inline Wrapper gLightingWaterSkyboxOneNormalSoftenSunrise(0.55f, 0.0f, 1.0f);
-inline Wrapper gLightingWaterSkyboxOneNormalSoftenNoon(0.55f, 0.0f, 1.0f);
+inline Wrapper gLightingWaterSkyboxOnePower(308.29034f, 50.0f, 400.0f);
+inline Wrapper gLightingWaterSkyboxOneNormalSoftenSunrise(0.505155f, 0.0f, 1.0f);
+inline Wrapper gLightingWaterSkyboxOneNormalSoftenNoon(0.393643f, 0.0f, 1.0f);
 
-inline Wrapper gLightingWaterSkyboxTwo(900.0f, 0.0f, 5'000.0f);
-inline Wrapper gLightingWaterSkyboxTwoSunrise(2'000.0f, 0.0f, 5'000.0f);
+inline Wrapper gLightingWaterSkyboxTwo(1'449.8282f, 0.0f, 5'000.0f);
+inline Wrapper gLightingWaterSkyboxTwoSunrise(2'296.392f, 0.0f, 5'000.0f);
 inline Wrapper gLightingWaterSkyboxTwoNight(500.0f, 0.0f, 5'000.0f);
-inline Wrapper gLightingWaterSkyboxTwoPower(40.0f, 1.0f, 100.0f);
+inline Wrapper gLightingWaterSkyboxTwoPower(47.948452f, 1.0f, 100.0f);
 inline Wrapper gLightingWaterSkyboxTwoNormalSoftenSunrise(0.5f, 0.0f, 1.0f);
-inline Wrapper gLightingWaterSkyboxTwoNormalSoftenNoon(1.0f, 0.0f, 1.0f);
+inline Wrapper gLightingWaterSkyboxTwoNormalSoftenNoon(0.799828f, 0.0f, 1.0f);
 
-inline Wrapper gLightingWaterSkyboxThree(400.0f, 1.0f, 800.0f);
-inline Wrapper gLightingWaterSkyboxThreeSunrise(1'000.0f, 1.0f, 1'600.0f);
+inline Wrapper gLightingWaterSkyboxThree(556.3187f, 1.0f, 800.0f);
+inline Wrapper gLightingWaterSkyboxThreeSunrise(1'256.8842f, 1.0f, 1'600.0f);
 inline Wrapper gLightingWaterSkyboxThreeNight(1'600.0f, 1.0f, 1'600.0f);
 inline Wrapper gLightingWaterSkyboxThreePower(2.0f, 0.6f, 2.0f);
 inline Wrapper gLightingWaterSkyboxThreeNormalSoftenSunrise(0.4f, 0.0f, 1.0f);
-inline Wrapper gLightingWaterSkyboxThreeNormalSoftenNoon(0.5f, 0.0f, 1.0f);
-inline Wrapper gLightingWaterSkyboxLevelOfDetail(3.0f, 0.0f, 10.0f);
+inline Wrapper gLightingWaterSkyboxThreeNormalSoftenNoon(1.0f, 0.0f, 1.0f);
+inline Wrapper gLightingWaterSkyboxLevelOfDetail(7.517182f, 0.0f, 10.0f);
 
 // Specular - Skybox One Sampling
 inline Wrapper gWaterSkyboxOneSampleCount(2, std::ranges::to<std::vector<int32_t>>(std::views::iota(1, shaders::kiMaxWaterSkyboxOneSampleOffsets + 2)));
@@ -85,9 +86,9 @@ inline Wrapper gWaterSkyboxOneSampleBlend(1.0f, 0.0f, 1.0f);
 
 // Specular - Height Darken
 inline Wrapper gWaterHeightDarkenTop(0.05f, -0.1f, 0.05f);
-inline Wrapper gWaterHeightDarkenBottom(-0.1f, -0.5f, 0.0f);
-inline Wrapper gWaterHeightDarkenTarget(1.0f, 0.0f, 2.0f);
-inline Wrapper gWaterHeightDarkenLighting(0.0f, 0.0f, 1.0f);
+inline Wrapper gWaterHeightDarkenBottom(-0.006357f, -0.5f, 0.0f);
+inline Wrapper gWaterHeightDarkenTarget(0.876289f, 0.0f, 2.0f);
+inline Wrapper gWaterHeightDarkenLighting(0.450172f, 0.0f, 1.0f);
 
 // Low frequency waves
 inline Wrapper gWaterLowCount(31i64, std::vector<int64_t> {15, 31, 63, 127, 255});

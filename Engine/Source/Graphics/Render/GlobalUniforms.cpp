@@ -152,6 +152,7 @@ static XMVECTOR XM_CALLCONV PopulateDayCycleColors(shaders::GlobalLayout& rGloba
 	float fAmbientMultiplier = std::lerp(gSunMoonNightAmbientMultiplier.mfCurrent, gSunMoonDayAmbientMultiplier.mfCurrent, fDayPercent);
 	vecAmbient = XMVectorSetW(XMVectorScale(vecAmbient, fAmbientMultiplier), 1.0f);
 	XMStoreFloat4(&rGlobalLayout.f4AmbientColor, vecAmbient);
+	XMStoreFloat4(&rGlobalLayout.f4WaterAmbientFloor, XMVectorScale(vecAmbient, gWaterAmbientFloor.mfCurrent));
 
 	// Terrain, smoke, and water shaders consume these day-cycle products; all operands are uniform across a draw.
 	XMVECTOR vecRecommendation601 = XMVectorSet(0.299f, 0.587f, 0.114f, 0.0f);

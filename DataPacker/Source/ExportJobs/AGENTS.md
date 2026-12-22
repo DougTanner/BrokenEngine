@@ -474,10 +474,10 @@ consumed through texture raw routing.
 
 Raw and IBL exports select the same faces from a six-face directory
 (`ExportTexture::ProcessLiveCubemap` owns precedence). Both irradiance and
-prefiltered passes run CPU-only without OpenCL. Directory-face color handling
-lives in `GenerateIrradianceCubemaps` (which treats decoded RGB as sRGB,
-preserving alpha) and `GeneratePreFilteredCubemaps`. A duplicate derived output
-key fails the conflicting inputs and preserves the existing output.
+prefiltered passes run CPU-only without OpenCL. `LoadCubemapSourceImage` returns
+linear light for every source, decoding a directory's RGB from sRGB and
+preserving alpha. A duplicate derived output key fails the conflicting inputs
+and preserves the existing output.
 
 ## Shader Dependencies
 

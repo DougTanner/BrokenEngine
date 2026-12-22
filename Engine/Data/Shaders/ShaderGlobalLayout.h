@@ -86,6 +86,7 @@ struct GlobalLayout
 	vec4 f4WaterBiasedSunNormal INIT; // LerpDirection(f4SunMoonNormal, +Z, b / (1 + b)) where b is the fNoonPercent blend of gLightingWaterSkyboxSunBiasSunrise and gLightingWaterSkyboxSunBiasNoon (PopulateSunMoonDirection; WaterSpecular.h skybox specular); w unused
 	vec4 f4SmokeBaseLighting INIT;    // max(fSunIntensitySmoke*vecSunMoon, fMoonIntensitySmoke*vecMoon) + f4AmbientColor (AddSmoke); w unused
 	vec4 f4WaterSunOrMoon INIT;       // max(fSunIntensityWater*vecSunMoon, fMoonIntensityWater*vecMoon) (Water.frag skybox sun tint); w unused
+	vec4 f4WaterAmbientFloor INIT;    // gWaterAmbientFloor * f4AmbientColor (Water.frag ambient floor); w unused
 	vec4 f4AmbientUnshadowed INIT;    // (1 - fShadowAffectAmbient) * f4AmbientColor (SunLighting ambient, unshadowed half); w unused
 	vec4 f4AmbientShadowed INIT;      // fShadowAffectAmbient * f4AmbientColor (SunLighting ambient, shadowed half); w unused
 	float fSunMagnitudeTerrain INIT;        // Rec.601 luma of f4SunColorTerrain (SunLighting ambient-shadow blend)

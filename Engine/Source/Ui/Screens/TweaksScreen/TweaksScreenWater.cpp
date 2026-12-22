@@ -71,6 +71,7 @@ void RenderWaterSection(TweaksScreen& rScreen)
 				rScreen.WrapperSlider("Lighting Water Skybox Normal Blend Wave", gLightingWaterSkyboxNormalBlendWave, iSection, 1.0f);
 				rScreen.WrapperSlider("Lighting Water Skybox Intensity", gLightingWaterSkyboxIntensity, iSection, 1.0f);
 				rScreen.WrapperSlider("Lighting Water Skybox Add", gLightingWaterSkyboxAdd, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Ambient Floor", gWaterAmbientFloor, iSection, 1.0f);
 
 				ImGui::Spacing();
 				rScreen.WrapperSlider("Lighting Water Skybox One", gLightingWaterSkyboxOne, iSection, 1.0f);

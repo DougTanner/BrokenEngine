@@ -62,7 +62,7 @@ static std::filesystem::path GetCubemapOutputPath(const CubemapSource& rSource, 
 	return outputPath;
 }
 
-static nlohmann::json GetCubemapSourceProof(std::string_view operation, const CubemapSource& rSource, bool bLinearizeSrgbFaces)
+static nlohmann::json GetCubemapSourceProof(std::string_view operation, const CubemapSource& rSource)
 {
 	nlohmann::json metadata;
 	metadata["version"] = kiCubemapIblFingerprintVersion;
@@ -73,10 +73,7 @@ static nlohmann::json GetCubemapSourceProof(std::string_view operation, const Cu
 	}
 	else
 	{
-		if (bLinearizeSrgbFaces)
-		{
-			metadata["inputColorSpace"] = "srgb";
-		}
+		metadata["inputColorSpace"] = "srgb";
 		for (int64_t i = 0; i < 6; ++i)
 		{
 			metadata["faces"][rSource.ppFaceNames[i]] = gpFileManager->mpInputFingerprintCache->Get(rSource.path / rSource.ppFaceNames[i]);
@@ -260,6 +257,26 @@ static bool DiscoverCubemapSources(std::string_view passName, std::string_view o
 	return true;
 }
 
+static float SrgbToLinear(float fSrgb)
+{
+	return fSrgb <= 0.04045f ? fSrgb / 12.92f : std::pow((fSrgb + 0.055f) / 1.055f, 2.4f);
+}
+
+// cmft::imageLoadStb scales 8-bit face images into RGBA32F but leaves the values sRGB-encoded. Alpha is not
+// sRGB-encoded, so it stays untouched.
+static void LinearizeSrgbRgba32f(cmft::Image& rImage)
+{
+	float* pPixels = static_cast<float*>(rImage.m_data);
+	int64_t iPixelCount = static_cast<int64_t>(rImage.m_dataSize / (4 * sizeof(float)));
+	for (int64_t i = 0; i < iPixelCount; ++i)
+	{
+		float* pPixel = pPixels + i * 4;
+		pPixel[0] = SrgbToLinear(pPixel[0]);
+		pPixel[1] = SrgbToLinear(pPixel[1]);
+		pPixel[2] = SrgbToLinear(pPixel[2]);
+	}
+}
+
 static void LoadCubemapSourceImage(const CubemapSource& rSource, cmft::Image& rSourceImage)
 {
 	if (rSource.ppFaceNames == nullptr)
@@ -303,6 +320,7 @@ static void LoadCubemapSourceImage(const CubemapSource& rSource, cmft::Image& rS
 	{
 		throw std::runtime_error(std::format("Failed to assemble cubemap from 6 faces in \"{}\".", rSource.path));
 	}
+	LinearizeSrgbRgba32f(rSourceImage);
 }
 
 // Matches ExportTexture::ProcessLiveCubemap's PNG-first face selection so raw and IBL exports read the same faces.
@@ -319,29 +337,8 @@ static const char* const* ResolveCubemapFaceNames(const std::filesystem::path& r
 	throw std::runtime_error(std::format("Cubemap directory \"{}\" is missing face images (expected \"{}\" or \"{}\").", rDirectoryPath, kpcPngFaceNames[0], kpcJpgFaceNames[0]));
 }
 
-static float SrgbToLinear(float fSrgb)
-{
-	return fSrgb <= 0.04045f ? fSrgb / 12.92f : std::pow((fSrgb + 0.055f) / 1.055f, 2.4f);
-}
-
-// cmft::imageLoadStb normalizes 8-bit sRGB face images into RGBA32F without decoding the transfer function,
-// so irradiance convolution linearizes RGB first while leaving alpha untouched.
-static void LinearizeSrgbRgba32f(cmft::Image& rImage)
-{
-	ASSERT(rImage.m_format == cmft::TextureFormat::RGBA32F);
-	float* pPixels = static_cast<float*>(rImage.m_data);
-	int64_t iPixelCount = static_cast<int64_t>(rImage.m_dataSize / (4 * sizeof(float)));
-	for (int64_t i = 0; i < iPixelCount; ++i)
-	{
-		float* pPixel = pPixels + i * 4;
-		pPixel[0] = SrgbToLinear(pPixel[0]);
-		pPixel[1] = SrgbToLinear(pPixel[1]);
-		pPixel[2] = SrgbToLinear(pPixel[2]);
-	}
-}
-
 template <typename TFILTERANDWRITE>
-static bool RunIblCubemapPass(std::string_view passName, std::string_view operation, std::string_view outputStem, bool bLinearizeSrgbFaces, const TFILTERANDWRITE& rFilterAndWrite)
+static bool RunIblCubemapPass(std::string_view passName, std::string_view operation, std::string_view outputStem, const TFILTERANDWRITE& rFilterAndWrite)
 {
 	std::vector<diagnostic::ExportFailure> failures;
 	std::vector<CubemapSource> sources;
@@ -385,7 +382,7 @@ static bool RunIblCubemapPass(std::string_view passName, std::string_view operat
 				rPlanned.source.ppFaceNames = ResolveCubemapFaceNames(rPlanned.source.path);
 			}
 
-			nlohmann::json initialSourceProof = GetCubemapSourceProof(operation, rPlanned.source, bLinearizeSrgbFaces);
+			nlohmann::json initialSourceProof = GetCubemapSourceProof(operation, rPlanned.source);
 			std::filesystem::path proofPath = GetIblProofPath(rPlanned.outputPath);
 			if (IsOutputCurrent(rPlanned.outputPath, proofPath, initialSourceProof))
 			{
@@ -403,7 +400,7 @@ static bool RunIblCubemapPass(std::string_view passName, std::string_view operat
 			{
 				rPlanned.source.ppFaceNames = ResolveCubemapFaceNames(rPlanned.source.path);
 			}
-			nlohmann::json pinnedSourceProof = GetCubemapSourceProof(operation, rPlanned.source, bLinearizeSrgbFaces);
+			nlohmann::json pinnedSourceProof = GetCubemapSourceProof(operation, rPlanned.source);
 
 			cmft::Image sourceImage;
 			cmft::Image destinationImage;
@@ -413,10 +410,6 @@ static bool RunIblCubemapPass(std::string_view passName, std::string_view operat
 				cmft::imageUnload(destinationImage);
 			});
 			LoadCubemapSourceImage(rPlanned.source, sourceImage);
-			if (bLinearizeSrgbFaces && rPlanned.source.ppFaceNames != nullptr)
-			{
-				LinearizeSrgbRgba32f(sourceImage);
-			}
 
 			uint64_t uiSequence = ++suiIblStageSequence;
 			std::filesystem::path stagePath = GetStagingDirectory() / std::format("IblStage.{}.{}.tmp", GetCurrentProcessId(), uiSequence);
@@ -435,7 +428,7 @@ static bool RunIblCubemapPass(std::string_view passName, std::string_view operat
 					throw std::runtime_error(std::format("Cubemap face set changed during {} export for \"{}\".", passName, rPlanned.source.path));
 				}
 			}
-			if (GetCubemapSourceProof(operation, rPlanned.source, bLinearizeSrgbFaces) != pinnedSourceProof)
+			if (GetCubemapSourceProof(operation, rPlanned.source) != pinnedSourceProof)
 			{
 				throw std::runtime_error(std::format("Cubemap inputs changed during {} export for \"{}\".", passName, rPlanned.source.path));
 			}
@@ -485,7 +478,7 @@ static bool RunIblCubemapPass(std::string_view passName, std::string_view operat
 
 bool GenerateIrradianceCubemaps()
 {
-	return RunIblCubemapPass("irradiance", "irradiance", kIrradianceOutputStem, true, [](const CubemapSource& rSource, const cmft::Image& rSourceImage, cmft::Image& rDestinationImage, const std::filesystem::path& rOutputPath)
+	return RunIblCubemapPass("irradiance", "irradiance", kIrradianceOutputStem, [](const CubemapSource& rSource, const cmft::Image& rSourceImage, cmft::Image& rDestinationImage, const std::filesystem::path& rOutputPath)
 	{
 		// Serial CPU double-precision spherical harmonics without OpenCL or a thread-count input;
 		// CRT math still ties R16G16B16A16_SFLOAT intermediates to one authoritative bake host.
@@ -572,7 +565,7 @@ bool GeneratePreFilteredCubemaps()
 	// CPU-only radiance convolution without OpenCL (cmft's OpenCL path races CPU threads and leaves
 	// stale singleton state across passes); output is independent of siCpuThreads, while CRT math
 	// still ties R16G16B16A16_SFLOAT intermediates to one authoritative bake host.
-	return RunIblCubemapPass("pre-filtered", "prefiltered", kPrefilteredOutputStem, false, [](const CubemapSource& rSource, const cmft::Image& rSourceImage, cmft::Image& rDestinationImage, const std::filesystem::path& rOutputPath)
+	return RunIblCubemapPass("pre-filtered", "prefiltered", kPrefilteredOutputStem, [](const CubemapSource& rSource, const cmft::Image& rSourceImage, cmft::Image& rDestinationImage, const std::filesystem::path& rOutputPath)
 	{
 		if (!cmft::imageRadianceFilter(rDestinationImage, static_cast<uint32_t>(kiPreFilteredFaceSize), cmft::LightingModel::BlinnBrdf, false, static_cast<uint8_t>(kiPreFilteredMipCount), 14, 4, rSourceImage, cmft::EdgeFixup::None, static_cast<uint8_t>(siCpuThreads), nullptr))
 		{

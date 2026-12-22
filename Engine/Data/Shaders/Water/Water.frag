@@ -228,9 +228,9 @@ void main()
 	vec3 f3SunContribution     = fEffectiveShadow      * (f3SunLightingColor + f3SkyboxSpecularDarkened);
 	vec3 f3AmbientContribution = fAmbientShadowApplied *  f3AmbientLightingColor;
 	f4OutColor.xyz = f3SunContribution + f3AmbientContribution;
-	// Cubemap-colored 0.5 ambient floor lifts only darker shadowed water; componentwise max preserves
+	// Cubemap-colored ambient floor lifts only darker water; componentwise max preserves
 	// brighter lighting/highlights, while fAmbientShadowApplied keeps Affect Ambient control.
-	f4OutColor.xyz = max(f4OutColor.xyz, 0.5f * fAmbientShadowApplied * globalLayout.f4AmbientColor.xyz * f3SkyboxColor);
+	f4OutColor.xyz = max(f4OutColor.xyz, fAmbientShadowApplied * globalLayout.f4WaterAmbientFloor.xyz * f3SkyboxColor);
 
 	float fWaterAlpha = clamp(fWaterDepth * globalLayout.water.fWaterTerrainFadeInverse, 0.0f, 1.0f);
 	f4OutColor.w = clamp(max(fWaterAlpha, fFoamShade * smoothstep(0.0f, 0.02f, fWaterDepth)), 0.0f, 1.0f);
