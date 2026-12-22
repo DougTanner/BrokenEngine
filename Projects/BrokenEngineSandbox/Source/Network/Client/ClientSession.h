@@ -55,7 +55,7 @@ private:
 
 	void OnServerLoad();
 	void ProcessReceivedGamePackets();
-	void HydrateReceivedFullState(Frame& rReceived, const Frame* pRingTail);
+	void HydrateReceivedFullState(Frame& rReceived);
 
 	// engine::ClientSessionBase calls this by name
 	void ApplyOwnedEntityEvent(const engine::ReceivedOwnedEntityEvent& rEvent);

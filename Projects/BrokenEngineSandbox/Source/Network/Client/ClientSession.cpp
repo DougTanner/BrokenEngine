@@ -242,25 +242,12 @@ void ClientSession::SendFleetNavigationRequest(const FleetGuid& rFleetGuid, floa
 	}, GameMessages::FleetNavigationRequestMessage {.fleetGuid = rFleetGuid, .fNavigationDelay = fDelay, .uiBehaviour = std::to_underlying(eBehaviour), .iHoldQ = holdCoordinate.iQ, .iHoldR = holdCoordinate.iR});
 }
 
-void ClientSession::HydrateReceivedFullState(Frame& rReceived, const Frame* pRingTail)
+void ClientSession::HydrateReceivedFullState(Frame& rReceived)
 {
 	BlastersInterpolate::ClientInitializeAll(rReceived);
 	MissilesInterpolate::ClientInitializeAll(rReceived);
 	FightersInterpolate::ClientInitializeAll(rReceived);
 	BattleshipsInterpolate::ClientInitializeAll(rReceived);
-
-	// Copy smoke trail smoothed positions from the most recent ring frame to preserve
-	// rendering continuity across reconciliation.
-	if (pRingTail != nullptr)
-	{
-		const engine::SmokeTrailsInterpolate& rOldSmokeTrails = pRingTail->interpolate.smokeTrails;
-		engine::SmokeTrailsInterpolate& rNewSmokeTrails = rReceived.interpolate.smokeTrails;
-		int64_t iCopyCount = std::min(rOldSmokeTrails.iCount, rNewSmokeTrails.iCount);
-		if (iCopyCount > 0)
-		{
-			std::memcpy(rNewSmokeTrails.pVecSmoothedPositions, rOldSmokeTrails.pVecSmoothedPositions, iCopyCount * sizeof(XMVECTOR));
-		}
-	}
 }
 
 } // namespace game

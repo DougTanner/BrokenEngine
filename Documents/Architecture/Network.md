@@ -568,7 +568,7 @@ no virtual function or runtime type erasure is involved.
   application, owned-entity event application, `Reconcile`, and the resync,
   disconnect, and server-load session resets. `game::ClientSession` owns the
   reconciler, each owned-entity event's gameplay effect, per-frame gameplay
-  hydration and smoke continuity, and UI transitions.
+  hydration, and UI transitions.
 - `ServerSessionRuntime` owns host/discovery/pacing lifetime and enforces poll,
   tick, paused, resend, and flush order. `ServerSessionBase` owns the
   owned-entity rebuild from the Frame ownership layers into each client

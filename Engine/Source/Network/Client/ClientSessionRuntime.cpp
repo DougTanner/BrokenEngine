@@ -513,7 +513,7 @@ void ClientSessionRuntime::AdoptFullState(ReceivedCoordFullState& rFullState)
 
 	Cell& rCell = game::gpGame->mCells.try_emplace(coordinate).first->second;
 
-	game::gpClientSession->HydrateReceivedFullState(*rFullState.pFrame, rCell.TailFrame());
+	game::gpClientSession->HydrateReceivedFullState(*rFullState.pFrame);
 
 	if (rCell.iConfirmedTick < 0)
 	{

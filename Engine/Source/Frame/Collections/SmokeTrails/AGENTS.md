@@ -6,9 +6,7 @@ and lifetimes.
 
 ## Invariants
 
-- Smoothed tail positions persist across frame copies. Full-state reception
-  patches them from the previous ring frame so reconciliation does not visibly
-  reset trails.
+- Smoothed tail positions persist across frame copies.
 - Rendering divides deposit quantity by the current segment length. Do not
   strengthen this implementation fact into a general frame-rate or
   speed-independence guarantee.
