@@ -392,7 +392,7 @@ std::optional<ProcessResult> RunGitWithOptions(const std::vector<std::wstring>& 
 std::optional<std::string> RunGit(const std::vector<std::wstring>& rArguments)
 {
 	RunProcessOptions options;
-	options.uiFlags = kuiRunProcessMergeStandardError | kuiRunProcessNoWindow;
+	options.uiFlags = kuiRunProcessNoWindow;
 	std::optional<ProcessResult> optionalResult = RunGitWithOptions(rArguments, options);
 	if (!optionalResult)
 	{
