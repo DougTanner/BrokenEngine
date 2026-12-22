@@ -92,12 +92,13 @@ modes reach the screen through identical code.
 
 ### Medium preparation (`HrcPrepare.comp`, one dispatch over N x N)
 
-- Emission: the box average of every deposit texel (`mpLightingTextures[0..2]`) whose centre lies in
-  the transport texel, each reduced to its EWNS channel sum. Point and area deposits weight EWNS by
-  a cos^2 lobe summing to 1 (`PointLight.frag`, `AreaLight.frag`), so the sum recovers scalar
-  emission; shield deposits use |x|,|y| weights
-  (`Engine/Data/Shaders/Objects/HexShieldLighting.frag`) and enter as their sum. No deposit compress
-  (the spread's pass-0 compress stays Baseline-only).
+- Emission: the box average of every deposit texel (`mpLightingTextures[0..2]`)
+  whose centre lies in the transport texel, each reduced to its EWNS channel
+  sum. Point, area and shield deposits (`PointLight.frag`, `AreaLight.frag`,
+  `HexShieldLighting.frag`) use EWNS weights that sum to 1, so the sum recovers
+  scalar emission; where a shield's center normal is vertical or nearly so, its
+  weights are all zero and it deposits nothing. No deposit compress (the
+  spread's pass-0 compress stays Baseline-only).
 - Output: one N x N RGBA16F medium, rgb = j, a = sigma. Stage 2 adds ship occupancy.
 
 ### HRC transport
@@ -213,9 +214,11 @@ What the code allows:
 
 - Light-source height does not survive into the transport. Deposit textures
   discard source height: all four channels of the three RGBA16F deposit targets
-  already hold EWNS per color (`PointLight.frag:89-93`), and overlapping
-  deposits combine by per-channel MAX blending (`DynamicPipelines.cpp:189`,
-  `PipelineCreator.cpp:449-450`), so a texel cannot carry per-source heights.
+  already hold EWNS per color (`f4OutColorRed`, `f4OutColorGreen` and
+  `f4OutColorBlue` in `PointLight.frag`), and overlapping deposits combine by
+  per-channel MAX blending (`PipelineFlags::kMax` in `DynamicPipelines.cpp`,
+  `VK_BLEND_OP_MAX` in `PipelineCreator.cpp`), so a texel cannot carry
+  per-source heights.
 - HRC composes intervals over one planar medium: a texel's transmittance is
   shared by every source and direction, so a blocking fraction that differs per
   source cannot be represented. Adding a deposit height channel (a fourth

@@ -51,30 +51,19 @@ void main()
 	vec4 f4Texture = texture(sampler2D(pTextures[nonuniformEXT(int32_t(f4InParams.x + 0.4f))], texturesSampler), f2InTexcoord);
 	float fAlpha = f4Color.a * f4Texture.a;
 
-#if 1 // defined(ENABLE_DIRECTIONAL_DEPOSIT)
-	// Calculate EWNS directional weights from world-space direction (interpolated varyings)
+	// Calculate EWNS directional weights from world-space direction
 	vec2 f2WorldDir = f2InWorldPosition - f2InWorldCenter;
 	float fDist = length(f2WorldDir);
 	vec4 f4Direction;
 	if (fDist > 1e-4f)
 	{
 		vec2 f2NormDir = f2WorldDir / fDist;
-#if 0 // Omnidirectional: equal deposit, spread handles directionality
-		f4Direction = vec4(0.25f);
-#elif 1 // Cosine-lobe: smooth cos^2 falloff at axis boundaries
 		f4Direction = LightingDepositDirectionEwns(f2NormDir);
-#else // Hard clamp: binary split at EWNS axes
-		f4Direction = vec4(max(-f2NormDir.x, 0.0f), max(f2NormDir.x, 0.0f), max(-f2NormDir.y, 0.0f), max(f2NormDir.y, 0.0f));
-#endif
 	}
 	else
 	{
 		f4Direction = vec4(0.25f);
 	}
-
-#else
-	vec4 f4Direction = vec4(0.25f);
-#endif
 
 	if (fAlpha < 0.001f)
 		discard;
