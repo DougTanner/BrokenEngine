@@ -37,9 +37,12 @@ float EvaluateFoamSource(vec2 f2Relative, vec2 f2WorldPosition, vec2 f2VisibleUv
 		bool bBeachFoamActive = globalLayout.water.iWaterBeachEnabled != 0 && mainLayout.fWaterBeachSurfFoamScale > 0.0f;
 		if (bBeachFoamActive && globalLayout.water.fWaterBeachSurfFoamEmission > 0.0f && globalLayout.water.fWaterBeachWaveAmplitude > 0.0f && HasBeachTapSupport(globalLayout, f4ElevationSdf))
 		{
-			float fSurfCrest = EvaluateBeachCrest(globalLayout, elevationTextureSampler, f2VisibleUv, f2WorldPosition, f4ElevationSdf, globalLayout.water.fWaterFoamTexelWavenumber, mainLayout.fWaterBeachSurfFoamScale).fSurfCrest;
 			float fSurfZone = 1.0f - smoothstep(0.0f, 1.0f, max(-f4ElevationSdf.z, 0.0f) * globalLayout.water.fWaterBeachBreakerOffshoreEndInverse);
-			fSurfCompress = globalLayout.water.fWaterBeachSurfFoamEmission * fSurfZone * fSurfCrest;
+			if (fSurfZone > 0.0f)
+			{
+				float fSurfCrest = EvaluateBeachCrest(globalLayout, elevationTextureSampler, f2VisibleUv, f2WorldPosition, f4ElevationSdf, globalLayout.water.fWaterFoamTexelWavenumber, mainLayout.fWaterBeachSurfFoamScale).fSurfCrest;
+				fSurfCompress = globalLayout.water.fWaterBeachSurfFoamEmission * fSurfZone * fSurfCrest;
+			}
 		}
 	}
 

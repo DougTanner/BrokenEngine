@@ -48,8 +48,6 @@ const vec4 kf4BeachAmplitudeWeights = vec4(0.22f, 0.26f, 0.28f, 0.24f);
 
 struct BeachShoalingState
 {
-	float fEnvelope;
-	float fWaterlineFade;
 	float fWavenumber; // Base wavenumber; component i uses kf4BeachWavenumberRatios[i] times it
 	vec4 f4Phase;
 	float fSetEnvelope;
@@ -61,14 +59,6 @@ struct BeachShoalingState
 BeachShoalingState EvaluateBeachShoaling(GlobalLayout globalLayout, float fShoreSdf, vec2 f2WorldPosition)
 {
 	BeachShoalingState state;
-	float fNormDist = clamp(fShoreSdf * globalLayout.water.fWaterBeachShoreSdfMaxInverse, 0.0f, 1.0f);
-	float fOffshoreT = clamp((fNormDist - 0.55f) * (1.0f / 0.45f), 0.0f, 1.0f);
-	float fOffshoreFade = 1.0f - fOffshoreT * fOffshoreT * (3.0f - 2.0f * fOffshoreT);
-	float fWaterlineT = clamp(fShoreSdf * 0.4f, 0.0f, 1.0f);
-	float fWaterlineFade = fWaterlineT * fWaterlineT * (3.0f - 2.0f * fWaterlineT);
-	state.fEnvelope = fOffshoreFade * fWaterlineFade;
-	state.fWaterlineFade = fWaterlineFade;
-
 	float fExpTerm = exp(-fShoreSdf * globalLayout.water.fWaterBeachShoalDecayInverse);
 	state.fWavenumber = globalLayout.water.fWaterBeachWavenumberOffshore + globalLayout.water.fWaterBeachWavenumberDelta * fExpTerm;
 	float fPhaseIntegral = globalLayout.water.fWaterBeachWavenumberOffshore * fShoreSdf + globalLayout.water.fWaterBeachPhaseIntegralDecayScale * (1.0f - fExpTerm);
@@ -131,7 +121,7 @@ const float kfBeachReefDepthMeters = 3.0f;
 
 struct BeachCrest
 {
-	BeachShoalingState shoal;
+	BeachShoalingState shoal; // Unset when the beach envelope is zero; f4ComponentWeight is then all zero
 	vec2 f2OffshoreDir;
 	float fCurvature;
 	vec4 f4EffectiveWavenumber;
@@ -157,20 +147,27 @@ BeachCrest EvaluateBeachCrest(GlobalLayout globalLayout, sampler2D elevationSamp
 	float fCropShoreSdf = -f4ElevationSdf.z;
 	float fCropWeight = f4ElevationSdf.w;
 
-	crest.shoal = EvaluateBeachShoaling(globalLayout, fCropShoreSdf, f2WorldPosition);
-	float fWaveEnvelope = BeachOffshoreFade(globalLayout, fCropShoreSdf) * crest.shoal.fWaterlineFade;
+	float fNormDist = clamp(fCropShoreSdf * globalLayout.water.fWaterBeachShoreSdfMaxInverse, 0.0f, 1.0f);
+	float fShoreRangeT = clamp((fNormDist - 0.55f) * (1.0f / 0.45f), 0.0f, 1.0f);
+	float fShoreRangeFade = 1.0f - fShoreRangeT * fShoreRangeT * (3.0f - 2.0f * fShoreRangeT);
+	float fWaterlineT = clamp(fCropShoreSdf * 0.4f, 0.0f, 1.0f);
+	float fWaterlineFade = fWaterlineT * fWaterlineT * (3.0f - 2.0f * fWaterlineT);
+	float fShoreRangeEnvelope = fShoreRangeFade * fWaterlineFade;
+
+	float fWaveEnvelope = BeachOffshoreFade(globalLayout, fCropShoreSdf) * fWaterlineFade;
 	float fReefEnvelope = 0.0f;
 	if (globalLayout.water.fWaterBeachReefBoost > 0.0f)
 	{
 		float fTapDepth = max(-fTerrainZ, 0.0f);
 		float fShallowSignal = 1.0f - smoothstep(0.0f, kfBeachReefDepthMeters, fTapDepth);
-		fReefEnvelope = fShallowSignal * globalLayout.water.fWaterBeachReefBoost * crest.shoal.fEnvelope;
+		fReefEnvelope = fShallowSignal * globalLayout.water.fWaterBeachReefBoost * fShoreRangeEnvelope;
 	}
-	float fEnvelope = min(fWaveEnvelope + fReefEnvelope, crest.shoal.fWaterlineFade);
+	float fEnvelope = min(fWaveEnvelope + fReefEnvelope, fWaterlineFade);
 	if (fEnvelope <= 0.0f)
 	{
 		return crest;
 	}
+	crest.shoal = EvaluateBeachShoaling(globalLayout, fCropShoreSdf, f2WorldPosition);
 
 	float fSdfPosX = -textureLodOffset(elevationSampler, f2Texcoord, 0.0f, ivec2(1, 0)).z;
 	float fSdfNegX = -textureLodOffset(elevationSampler, f2Texcoord, 0.0f, ivec2(-1, 0)).z;
