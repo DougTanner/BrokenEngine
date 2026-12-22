@@ -2,12 +2,12 @@
 
 Confirmation binds the reviewed diff, not commit hashes. A clean byte-identical
 post-confirmation rebase lands with no re-asking, re-review, or rebuild unless
-landing refuses it with the `review-round` `disposition`: route recovery by the
-script that returned it (`worker.md` `## Recovery`) — for
-`Invoke-FinalizeLanding.ps1`, dispatch a fresh preparation worker entering at
-step 4 first so it reproduces the rebase and returns the changed bytes; for
-`Invoke-FinalizePrivateProject.ps1 -Land`, follow its private-project recovery
-bullet to rebase blocked project(s) onto `@{upstream}` and re-run `-Prepare`.
+landing refuses it, and `worker.md` `## Recovery` routes both refusals. For
+`plans.outdated-dependency`, dispatch a fresh preparation worker under that
+code's bullet. For the `review-round` `disposition`, after
+`Invoke-FinalizeLanding.ps1` dispatch one entering at step 4 first so it
+reproduces the rebase and returns the changed bytes; after
+`Invoke-FinalizePrivateProject.ps1 -Land`, follow its private-project bullet.
 Main then reruns the step script so a round covers them (a `/sweep` run:
 [`/sweep`](../../sweep/SKILL.md) step 11) before redispatching fresh
 preparation to regenerate the applicable step-3 acceptance table and receipts

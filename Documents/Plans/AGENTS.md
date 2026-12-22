@@ -66,8 +66,11 @@ self-healing releases an expired or orphaned claim automatically. Deferral is
 
 Completion uses `plan complete`; explicit rejection uses
 `plan reject --user-authorized-rejection`. Preparation deletes only the target
-in the Git worktree, leaving child Plans' `dependsOn` entries as satisfied stale
-edges. After landing succeeds, the claim is deleted.
+in the Git worktree, and the landing gate then removes its name from every other
+Plan's `dependsOn`, or puts in the new path when Git shows the Plan moved with
+its `createdUtc` unchanged
+(`.agents/skills/finalize-changes/references/landing-acceptance-table.md`
+`## Executable Plan check`). After landing succeeds, the claim is deleted.
 
 ## Plan files
 

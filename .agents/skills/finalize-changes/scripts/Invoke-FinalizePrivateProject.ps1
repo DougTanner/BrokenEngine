@@ -1,12 +1,13 @@
 # Lands session private project clones' changes with Git porcelain only. -Prepare commits every change in one
 # -Project clone and squashes the commits its upstream lacks into one commit on their merge base under
 # -CommitMessageFile, then fetches it into that project's primary checkout for approval review. -Land, under the
-# landing lease the caller already holds, validates the lease, approval receipts, and combined review-round coverage
-# across an ordered batch of -ProjectSpec entries ('<Name>|<ApprovedCommit>|<ApprovalReviewResultFile>'), rebases onto
-# moved upstreams only for identical patches, and fast-forwards each primary checkout from its clone; already-landed
-# projects are skipped idempotently on retry via ancestry, and the Plan claim and review-round chains are released only
-# after every project in the batch has landed. It never pushes and changes no primary configuration. Result schema
-# broken-engine-finalize-private-project/v1; exit 0 for pass, none, or landed, 2 for blocked, 1 for error.
+# landing lease the caller already holds, validates the lease and approval receipts across an ordered batch of
+# -ProjectSpec entries ('<Name>|<ApprovedCommit>|<ApprovalReviewResultFile>'), rebases onto moved upstreams only for
+# identical patches, checks combined review-round coverage and that no Plan would keep naming a deleted or moved one, and
+# fast-forwards each primary checkout from its clone; already-landed projects are skipped idempotently on retry via
+# ancestry, and the Plan claim and review-round chains are released only after every project in the batch has landed. It
+# never pushes and changes no primary configuration. Result schema broken-engine-finalize-private-project/v1; exit 0 for
+# pass, none, or landed, 2 for blocked, 1 for error.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory, ParameterSetName = 'Prepare')][switch] $Prepare,
@@ -471,7 +472,8 @@ try {
 		}
 	}
 
-	# Combined review-round coverage check across all projects in the batch (and engine commit if present).
+	# Combined review-round coverage and Plan dependency checks across all projects in the batch (and engine commit if
+	# present), so a refusal comes before the first project lands.
 	$privateCandidates = @($batch | ForEach-Object { "$($_.Name)=$($_.LandCommit)" })
 	$landedBases = [Collections.Generic.List[string]]::new()
 	foreach ($entry in $batch) {
@@ -481,6 +483,7 @@ try {
 		}
 	}
 	$coverageParameters = @{ RepositoryRoot = $session.Worktree; PrivateProjectCandidate = $privateCandidates; PrimaryWorktree = $PrimaryWorktree }
+	$dependencyParameters = @{ SessionWorktree = $session.Worktree; PrivateProjectCandidate = $privateCandidates; PrimaryWorktree = $PrimaryWorktree }
 	if ($PSBoundParameters.ContainsKey('SavePlanPaths') -and $null -ne $SavePlanPaths -and @($SavePlanPaths).Count -gt 0) { $coverageParameters.SavePlanPaths = $SavePlanPaths }
 	if ($PSBoundParameters.ContainsKey('MappedDeferralPlanPaths') -and $null -ne $MappedDeferralPlanPaths -and @($MappedDeferralPlanPaths).Count -gt 0) { $coverageParameters.MappedDeferralPlanPaths = $MappedDeferralPlanPaths }
 	if ($landedBases.Count -gt 0) { $coverageParameters.LandedPrivateProjectBase = [string[]]$landedBases.ToArray() }
@@ -488,15 +491,17 @@ try {
 		$engineCommit = Resolve-FinalizeCommit $session.Worktree $ApprovedEngineCommit
 		$coverageParameters.EngineBase = Resolve-FinalizeCommit $session.Worktree "$engineCommit^"
 		$coverageParameters.EngineCandidate = $engineCommit
+		$dependencyParameters.EngineCandidate = $engineCommit
 	}
-	$coverage = Test-ReviewRoundCoverage @coverageParameters
-	if ($null -ne $coverage) {
+	$refusal = Test-ReviewRoundCoverage @coverageParameters
+	if ($null -eq $refusal) { $refusal = Test-FinalizePlanDependencies @dependencyParameters }
+	if ($null -ne $refusal) {
 		$restoreErrors = @(Restore-RebasedProjects $rebasedEntries)
 		if ($restoreErrors.Count -gt 0) {
-			Complete-FinalizePrivateProject 2 'blocked' 'rebase.abort-failed' "$($coverage.Message) Restore failures: $($restoreErrors -join '; ')"
+			Complete-FinalizePrivateProject 2 'blocked' 'rebase.abort-failed' "$($refusal.Message) Restore failures: $($restoreErrors -join '; ')"
 		}
-		$disposition = if ($coverage.Code.StartsWith('inventory.review-round-')) { 'review-round' } elseif ($coverage.Code -ceq 'inventory.mapped-deferral-plan-missing') { 'recovery' } else { 'terminal' }
-		Complete-FinalizePrivateProject 2 'blocked' $coverage.Code $coverage.Message $disposition
+		$disposition = if ($refusal.Code.StartsWith('inventory.review-round-')) { 'review-round' } elseif ($refusal.Code -cin @('inventory.mapped-deferral-plan-missing', 'plans.outdated-dependency', 'rebase.conflicted')) { 'recovery' } else { 'terminal' }
+		Complete-FinalizePrivateProject 2 'blocked' $refusal.Code $refusal.Message $disposition
 	}
 
 	# Shared incomplete-batch marker with WorktreeCli: created exclusively right before any primary checkout repair or

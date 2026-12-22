@@ -858,4 +858,165 @@ function Invoke-FinalizeVerifiedRebase {
 	}
 }
 
-Export-ModuleMember -Function Get-FinalizeRootPreservingFullPath, Get-FinalizeExistingWindowsIdentity, Test-FinalizeExistingIdentityEqual, Invoke-FinalizeNativeText, Invoke-FinalizeGit, Test-FinalizeGitSuccess, Get-FinalizeGitIdentity, Assert-FinalizeGitPath, Get-FinalizeWorktreeRecords, Test-FinalizeWorktreeRegistration, Test-FinalizeAllWorktreesClear, Test-FinalizeLandingSanity, Test-FinalizeLandingLockClaimIdentity, Get-FinalizeLandingLockState, Invoke-FinalizeLandingLockClaim, Test-FinalizeApprovalReviewReceipt, Get-FinalizeAttributePaths, Get-FinalizePatchId, Get-FinalizeReviewIdentity, Split-FinalizePlanBytes, Get-FinalizeChangeGuard, Restore-FinalizeBranch, Invoke-FinalizeVerifiedRebase
+function Test-FinalizePlanPath([string] $Path) {
+	return $Path -cmatch '^Documents/Plans/[^/]+/[^/]+\.md\z' -and -not $Path.EndsWith('/AGENTS.md', [StringComparison]::Ordinal)
+}
+
+# Plan rows of one range as { Status, OldPath, Path }, with repository-relative paths. Git's move detection also pairs
+# different Plans, so a rename stays 'R' only when both sides carry the same createdUtc, and is otherwise 'D' plus 'A'.
+function Get-FinalizePlanChanges([string] $Repository, [string] $Base, [string] $Head) {
+	if ($Base -ceq $Head) { return }
+	$tokens = (Invoke-FinalizeGit $Repository @('diff-tree', '-r', '-M', '--name-status', '-z', $Base, $Head, '--', 'Documents/Plans')).Split([char] 0, [StringSplitOptions]::RemoveEmptyEntries)
+	$index = 0
+	while ($index -lt $tokens.Count) {
+		$status = $tokens[$index].Substring(0, 1)
+		$path = $tokens[$index + 1]
+		if ($status -cne 'R') {
+			$index += 2
+			if (Test-FinalizePlanPath $path) { [pscustomobject]@{ Status = $status; OldPath = $null; Path = $path } }
+			continue
+		}
+		$newPath = $tokens[$index + 2]
+		$index += 3
+		$oldIsPlan = Test-FinalizePlanPath $path
+		$newIsPlan = Test-FinalizePlanPath $newPath
+		if ($oldIsPlan -and $newIsPlan) {
+			$oldPlan = Split-FinalizePlanBytes (Get-FinalizeGitBlobBytes $Repository "${Base}:$path")
+			$newPlan = Split-FinalizePlanBytes (Get-FinalizeGitBlobBytes $Repository "${Head}:$newPath")
+			if ($null -ne $oldPlan -and $null -ne $newPlan -and $oldPlan.CreatedUtc -ceq $newPlan.CreatedUtc) {
+				[pscustomobject]@{ Status = 'R'; OldPath = $path; Path = $newPath }
+				continue
+			}
+		}
+		if ($oldIsPlan) { [pscustomobject]@{ Status = 'D'; OldPath = $null; Path = $path } }
+		if ($newIsPlan) { [pscustomobject]@{ Status = 'A'; OldPath = $null; Path = $newPath } }
+	}
+}
+
+# Where a Plan name that is not live went: $null when neither this landing nor the history shows the Plan was ever
+# there, else MovedTo is the live path it was moved to, or $null when it was deleted.
+function Resolve-FinalizeMissingPlan([string] $Name, $LivePlans, $RemovedPlans, [object[]] $Records) {
+	if ($RemovedPlans.ContainsKey($Name)) { $movedTo = $RemovedPlans[$Name] }
+	else {
+		$prefix = if ($Name -cmatch '^Projects/[^/]+/') { $Matches[0] } else { '' }
+		$record = $Records | Where-Object { $_.Prefix -ceq $prefix } | Select-Object -First 1
+		if ($null -eq $record) { return $null }
+		$path = $Name.Substring($prefix.Length)
+		$commit = (Invoke-FinalizeGit $record.Repository @('log', '-1', '--no-show-signature', '--format=%H', '--no-renames', '--diff-filter=D', $record.Base, '--', ":(literal)$path")).Trim()
+		if ($commit.Length -eq 0) { return $null }
+		$move = Get-FinalizePlanChanges $record.Repository "$commit^" $commit | Where-Object { $_.Status -ceq 'R' -and $_.OldPath -ceq $path } | Select-Object -First 1
+		$movedTo = if ($null -ne $move) { $prefix + $move.Path } else { $null }
+	}
+	if ($null -ne $movedTo -and -not $LivePlans.ContainsKey($movedTo)) { return Resolve-FinalizeMissingPlan $movedTo $LivePlans $RemovedPlans $Records }
+	return [pscustomobject]@{ MovedTo = $movedTo }
+}
+
+# The one rule for dependency names a landing leaves behind. Each record is one repository: Prefix ('' or
+# 'Projects/<Name>/'), Repository, Base (the commit the landing builds on), and Head (the commit or tree to check, equal
+# to Base when the landing does not change that repository). Outdated holds { plan, dependency, movedTo } rows: names of
+# Plans this landing deletes or moves, and, in each Plan it adds, modifies, or already has such a row for, names of Plans
+# an earlier commit deleted or moved. A name that never landed belongs to a Plan another session still holds and is left
+# alone. Updated holds the same rows for names Base has and Head already dropped or replaced. Unblocked holds a
+# '<path> — Tier <n>' row for each Plan on both sides whose dependsOn goes from some to none.
+function Get-FinalizePlanDependencyState([object[]] $Records) {
+	$outdated = [Collections.Generic.List[object]]::new()
+	$updated = [Collections.Generic.List[object]]::new()
+	$unblocked = [Collections.Generic.List[string]]::new()
+	$removedPlans = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+	$changedPlans = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+	foreach ($record in $Records) {
+		foreach ($change in @(Get-FinalizePlanChanges $record.Repository $record.Base $record.Head)) {
+			$fullPath = $record.Prefix + $change.Path
+			if ($change.Status -ceq 'D') { $removedPlans[$fullPath] = $null; continue }
+			if ($change.Status -ceq 'R') { $removedPlans[$record.Prefix + $change.OldPath] = $fullPath }
+			$basePath = if ($change.Status -ceq 'A') { $null } elseif ($change.Status -ceq 'R') { $change.OldPath } else { $change.Path }
+			$changedPlans[$fullPath] = [pscustomobject]@{ Record = $record; BasePath = $basePath }
+		}
+	}
+	if ($removedPlans.Count + $changedPlans.Count -gt 0) {
+		$livePlans = [Collections.Generic.SortedDictionary[string, object]]::new([StringComparer]::Ordinal)
+		foreach ($record in $Records) {
+			foreach ($path in (Invoke-FinalizeGit $record.Repository @('ls-tree', '-r', '-z', '--name-only', $record.Head, '--', 'Documents/Plans')).Split([char] 0, [StringSplitOptions]::RemoveEmptyEntries)) {
+				if (Test-FinalizePlanPath $path) { $livePlans[$record.Prefix + $path] = Split-FinalizePlanBytes (Get-FinalizeGitBlobBytes $record.Repository "$($record.Head):$path") }
+			}
+		}
+		foreach ($entry in $livePlans.GetEnumerator()) {
+			# `plan validate` reports a Plan whose line 1 does not parse.
+			if ($null -eq $entry.Value) { continue }
+			$missing = @($entry.Value.DependsOn | Where-Object { -not $livePlans.ContainsKey($_) })
+			if (-not $changedPlans.ContainsKey($entry.Key) -and @($missing | Where-Object { $removedPlans.ContainsKey($_) }).Count -eq 0) { continue }
+			foreach ($name in $missing) {
+				$resolved = Resolve-FinalizeMissingPlan $name $livePlans $removedPlans $Records
+				if ($null -ne $resolved) { $outdated.Add([pscustomobject][ordered]@{ plan = $entry.Key; dependency = $name; movedTo = $resolved.MovedTo }) }
+			}
+		}
+		foreach ($path in $changedPlans.get_Keys()) {
+			$change = $changedPlans[$path]
+			$headPlan = $livePlans[$path]
+			if ($null -eq $change.BasePath -or $null -eq $headPlan) { continue }
+			$basePlan = Split-FinalizePlanBytes (Get-FinalizeGitBlobBytes $change.Record.Repository "$($change.Record.Base):$($change.BasePath)")
+			if ($null -eq $basePlan) { continue }
+			if ($basePlan.DependsOn.Count -gt 0 -and $headPlan.DependsOn.Count -eq 0) { $unblocked.Add("$path — Tier $($headPlan.Tier)") }
+			foreach ($name in $basePlan.DependsOn) {
+				if ($headPlan.DependsOn -ccontains $name -or $livePlans.ContainsKey($name)) { continue }
+				$resolved = Resolve-FinalizeMissingPlan $name $livePlans $removedPlans $Records
+				if ($null -ne $resolved -and ($null -eq $resolved.MovedTo -or $headPlan.DependsOn -ccontains $resolved.MovedTo)) { $updated.Add([pscustomobject][ordered]@{ plan = $path; dependency = $name; movedTo = $resolved.MovedTo }) }
+			}
+		}
+		$unblocked.Sort([StringComparer]::Ordinal)
+	}
+	return [pscustomobject]@{ Outdated = $outdated.ToArray(); Updated = $updated.ToArray(); Unblocked = $unblocked.ToArray() }
+}
+
+# Get-FinalizePlanDependencyState for use under the landing lock, against the live primary tips. -EngineCandidate is the
+# single-parent engine commit about to land; -PrivateProjectCandidate holds the '<Name>=<commit>' entries of the batch,
+# each already on, or one commit ahead of, its primary checkout. Every other private project in the primary checkout is
+# read as it stands; one without a commit yet holds no Plan. Returns $null when the landing may proceed, otherwise Code
+# and Message.
+# Requires AgentScriptCommon.psm1 imported by the caller (Get-AgentPrivateProjectRepositories).
+function Test-FinalizePlanDependencies([string] $SessionWorktree, [string] $PrimaryWorktree, [string] $EngineCandidate, [string[]] $PrivateProjectCandidate) {
+	$engineTip = (Invoke-FinalizeGit $PrimaryWorktree @('rev-parse', 'HEAD')).Trim()
+	$engineHead = $engineTip
+	if (-not [string]::IsNullOrWhiteSpace($EngineCandidate)) {
+		# Builds the tree a rebase onto the primary tip would produce without touching a branch or checkout.
+		$merge = Invoke-FinalizeNativeText 'git.exe' @('-C', $SessionWorktree, 'merge-tree', '--write-tree', '--name-only', '--no-messages', "--merge-base=$EngineCandidate^", $engineTip, $EngineCandidate) $SessionWorktree
+		$mergeLines = @($merge.Stdout.Split("`n", [StringSplitOptions]::RemoveEmptyEntries))
+		if ($merge.ExitCode -eq 1) {
+			return [pscustomobject]@{ Code = 'rebase.conflicted'; Message = "Engine commit '$EngineCandidate' does not apply cleanly onto primary tip '$engineTip': $(@($mergeLines | Select-Object -Skip 1) -join ', ')" }
+		}
+		if ($merge.ExitCode -ne 0) { throw "git merge-tree failed for engine commit '$EngineCandidate': $($merge.Stderr.Trim())" }
+		$engineHead = $mergeLines[0]
+	}
+	$records = [Collections.Generic.List[object]]::new()
+	$records.Add([pscustomobject]@{ Prefix = ''; Repository = $SessionWorktree; Base = $engineTip; Head = $engineHead })
+	$candidates = @{}
+	foreach ($entry in @($PrivateProjectCandidate | Where-Object { $_ })) {
+		$name, $commit = $entry.Split('=', 2)
+		$candidates[$name] = $commit
+	}
+	foreach ($project in @(Get-AgentPrivateProjectRepositories $PrimaryWorktree)) {
+		if ($candidates.ContainsKey($project.Name)) {
+			$clone = Join-Path $SessionWorktree "Projects\$($project.Name)"
+			$head = $candidates[$project.Name]
+			$base = (Invoke-FinalizeGit $clone @('rev-parse', "$head^")).Trim()
+			$records.Add([pscustomobject]@{ Prefix = $project.Prefix; Repository = $clone; Base = $base; Head = $head })
+		}
+		else {
+			$tipRun = Invoke-FinalizeNativeText 'git.exe' @('-C', $project.Root, 'rev-parse', 'HEAD') $project.Root
+			if ($tipRun.ExitCode -ne 0) {
+				# `show-ref --exists` exits 2 only for a branch that does not exist, and 1 for one that cannot be read.
+				$branchRun = Invoke-FinalizeNativeText 'git.exe' @('-C', $project.Root, 'symbolic-ref', 'HEAD') $project.Root
+				if ($branchRun.ExitCode -eq 0 -and (Invoke-FinalizeNativeText 'git.exe' @('-C', $project.Root, 'show-ref', '--exists', $branchRun.Stdout.Trim()) $project.Root).ExitCode -eq 2) { continue }
+				throw "git rev-parse HEAD failed in '$($project.Root)': $($tipRun.Stderr.Trim())"
+			}
+			$tip = $tipRun.Stdout.Trim()
+			$records.Add([pscustomobject]@{ Prefix = $project.Prefix; Repository = $project.Root; Base = $tip; Head = $tip })
+		}
+	}
+	$outdated = @((Get-FinalizePlanDependencyState $records.ToArray()).Outdated)
+	if ($outdated.Count -eq 0) { return $null }
+	$named = @($outdated | Select-Object -First 3 | ForEach-Object { "'$($_.plan)' names '$($_.dependency)'" }) -join '; '
+	return [pscustomobject]@{ Code = 'plans.outdated-dependency'; Message = "$($outdated.Count) dependsOn name(s) of deleted or moved Plans would remain after this landing, first: $named." }
+}
+
+Export-ModuleMember -Function Get-FinalizeRootPreservingFullPath, Get-FinalizeExistingWindowsIdentity, Test-FinalizeExistingIdentityEqual, Invoke-FinalizeNativeText, Invoke-FinalizeGit, Test-FinalizeGitSuccess, Get-FinalizeGitIdentity, Assert-FinalizeGitPath, Get-FinalizeWorktreeRecords, Test-FinalizeWorktreeRegistration, Test-FinalizeAllWorktreesClear, Test-FinalizeLandingSanity, Test-FinalizeLandingLockClaimIdentity, Get-FinalizeLandingLockState, Invoke-FinalizeLandingLockClaim, Test-FinalizeApprovalReviewReceipt, Get-FinalizeAttributePaths, Get-FinalizePatchId, Get-FinalizeReviewIdentity, Split-FinalizePlanBytes, Get-FinalizeChangeGuard, Restore-FinalizeBranch, Invoke-FinalizeVerifiedRebase, Get-FinalizePlanDependencyState, Test-FinalizePlanDependencies

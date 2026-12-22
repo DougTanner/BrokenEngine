@@ -30,7 +30,9 @@ diff, before main asks the confirmation.
    `/plan-alternatives` pick, an `/external-grill-plan` decision ID, or an
    approved user delta) that prompted or chose the change, read from the
    records the brief carries. A finding ID or decision alone authorizes
-   nothing. Extra, missing without a recorded no-change decision, or
+   nothing. In a Plan the `## Executable Plan check` result lists in
+   `updatedPlans`, that result authorizes the listed `dependsOn` names and no
+   other byte. Extra, missing without a recorded no-change decision, or
    unauthorized bytes block.
 3. Confirm every handoff still applies to this diff. The review-round check of
    the `-Landing` run decides whether review handoffs still apply; a later
@@ -150,13 +152,18 @@ For the `Executable Plan check` row the landing receipt's `acceptanceSkeleton`
 emits, run `pwsh -NoProfile -NonInteractive -File
 .agents/scripts/Invoke-PlanSchedulerStateCheck.ps1 -RepositoryRoot '<adopted
 checkout>' -LandingInventoryPath Temp/finalize-landing-inventory.json`,
-requiring JSON `status: valid` and recording `notices`. When the landing updates
-`WorktreeCli`'s Plan metadata schema before promotion, pass
+requiring JSON `status: valid` and recording `notices` and `updatedPlans`. When
+the landing updates `WorktreeCli`'s Plan metadata schema before promotion, pass
 `-WorktreeCliExecutable Temp/AgentToolsCandidate/WorktreeCli.exe` to run the
 verified candidate instead, and record the row `BLOCKED` if that candidate is
-unavailable. A run that fails to execute the script or tool at all is a blocker:
-record the row `BLOCKED` with the exact failure, and never substitute other
-evidence for the missing run.
+unavailable. A run that cannot execute the script or tool records the row
+`BLOCKED` with the exact failure; no other evidence replaces it.
+
+Run this check before filling the other rows. `plans.outdated-dependency` means
+it removed or renamed the names `updatedPlans` lists, in the worktree and the
+session clones: add those Plans to the landing set and repeat
+[`worker.md`](worker.md#steps) steps 2 and 3. `plans.worktree-dirty` means it
+changed nothing: return its message as a blocker.
 
 That check also produces the `Plan files unblocked now:` handoff field: one row
 per entry of the passing run's `unblockedPlans`, copied verbatim, or `none`

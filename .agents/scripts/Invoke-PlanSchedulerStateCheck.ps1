@@ -1,7 +1,18 @@
 # Compact scheduler health and landing Executable Plan check: runs WorktreeCli `plan validate`
 # (adding `--lint-only` when `-LandingInventoryPath` is supplied) and reports only the decision
-# fields plus `unblockedPlans`. The full plan inventory never reaches the caller, so a session
-# context stays small no matter how many Plans exist; run this instead of a raw `plan validate`.
+# fields. The full plan inventory never reaches the caller, so a session context stays small no
+# matter how many Plans exist; run this instead of a raw `plan validate`.
+#
+# With `-LandingInventoryPath` it first judges the inventoried commits, never the working files, by
+# Get-FinalizePlanDependencyState (FinalizeWorkflowCommon.psm1). For each `dependsOn` name of a
+# deleted or moved Plan, it drops or replaces that name in line 1 of the Plan in the session
+# worktree or clone, and exits 2 with `plans.outdated-dependency` and the rows in `updatedPlans`.
+# A run past that point lists there every such name the inventoried commits dropped or replaced, so
+# a later worker needs no earlier result.
+# `plans.worktree-dirty`, exit 2, means a repository to edit held another uncommitted change and
+# nothing was written.
+# `unblockedPlans` holds exactly the Plans that existed before the landing and whose `dependsOn`
+# line it takes from at least one name to none.
 [CmdletBinding()]
 param(
 	[string] $RepositoryRoot,
@@ -12,9 +23,11 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-function Complete-SchedulerState([int] $ExitCode, [string] $Status, [string] $Code, [string] $Message, $Validation = $null, [string[]] $UnblockedPlans = @()) {
+Import-Module (Join-Path $PSScriptRoot 'FinalizeWorkflowCommon.psm1') -Force
+
+function Complete-SchedulerState([int] $ExitCode, [string] $Status, [string] $Code, [string] $Message, $Validation = $null, [string[]] $UnblockedPlans = @(), [object[]] $UpdatedPlans = @()) {
 	$result = [ordered]@{
-		schemaVersion = 'broken-engine-plan-scheduler-state/v3'
+		schemaVersion = 'broken-engine-plan-scheduler-state/v4'
 		status = $Status
 		code = $Code
 		message = $Message
@@ -24,6 +37,7 @@ function Complete-SchedulerState([int] $ExitCode, [string] $Status, [string] $Co
 		notices = @()
 		healedClaims = @()
 		unblockedPlans = @($UnblockedPlans)
+		updatedPlans = @($UpdatedPlans)
 	}
 	if ($null -ne $Validation) {
 		$properties = Get-PropertyNames $Validation
@@ -49,15 +63,69 @@ function Resolve-RepoRelativePath([string] $Root, [string] $Candidate) {
 	return [IO.Path]::GetFullPath((Join-Path $Root $Candidate))
 }
 
-function Test-ExecutablePlanPath([string] $Path, [Collections.Generic.HashSet[string]] $PrivateProjects) {
-	if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
-	if ($Path -cmatch '^Documents/Plans/[^/]+/([^/]+\.md)$') {
-		return $Matches[1] -cne 'AGENTS.md'
+# The landing's repositories as Get-FinalizePlanDependencyState records, over the ranges `landing.reviewed` reports.
+function Get-LandingPlanRecords($Inventory) {
+	$base = (Invoke-FinalizeGit $RepositoryRoot @('merge-base', $Inventory.baselineSha, $Inventory.headSha)).Trim()
+	$head = $Inventory.headSha
+	# Without an engine commit the live primary tip stands in, so a private-only landing sees a peer's deletion.
+	if ($base -ceq $head) { $base = $head = $Inventory.baselineSha }
+	[pscustomobject]@{ Prefix = ''; Repository = $RepositoryRoot; Base = $base; Head = $head }
+	foreach ($project in $Inventory.privateProjects.PSObject.Properties) {
+		[pscustomobject]@{ Prefix = "Projects/$($project.Name)/"; Repository = Join-Path $RepositoryRoot "Projects\$($project.Name)"; Base = $project.Value.baselineSha; Head = $project.Value.headSha }
 	}
-	if ($Path -cmatch '^Projects/([^/]+)/Documents/Plans/[^/]+/([^/]+\.md)$') {
-		return $Matches[2] -cne 'AGENTS.md' -and $PrivateProjects.Contains($Matches[1])
+}
+
+function Set-DependencyArray([string] $Text, $Match, [string] $Array) {
+	return $Text.Substring(0, $Match.Groups[1].Index) + $Array + $Text.Substring($Match.Groups[1].Index + $Match.Groups[1].Length)
+}
+
+# Applies the Outdated rows to line 1 of the Plans in the session worktree and clones. Returns the uncommitted paths that
+# stop it, in which case nothing is written. An edit left by an earlier run is not one of them: the file holds the
+# computed array and, with the committed array put back, hashes to the committed blob.
+function Update-OutdatedDependencies([object[]] $Records, [object[]] $Outdated) {
+	$arrayPattern = [regex] '"dependsOn"\s*:\s*(\[(?:\s*"(?:[^"\\]|\\.)*"\s*,?)*\s*\])'
+	$utf8 = [Text.UTF8Encoding]::new($false, $true)
+	$writes = [ordered]@{}
+	$foreignPaths = [Collections.Generic.List[string]]::new()
+	$rowsByPlan = @($Outdated | Group-Object -Property plan -CaseSensitive)
+	foreach ($record in $Records) {
+		$groups = @($rowsByPlan | Where-Object { $(if ($_.Name -cmatch '^Projects/[^/]+/') { $Matches[0] } else { '' }) -ceq $record.Prefix })
+		if ($groups.Count -eq 0) { continue }
+		$dirty = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+		foreach ($row in (Invoke-FinalizeGit $record.Repository @('status', '--porcelain', '-z', '--no-renames', '--untracked-files=all')).Split([char] 0, [StringSplitOptions]::RemoveEmptyEntries)) { [void]$dirty.Add($row.Substring(3)) }
+		foreach ($group in $groups) {
+			$path = $group.Name.Substring($record.Prefix.Length)
+			$file = Join-Path $record.Repository $path
+			$committedArray = $arrayPattern.Match((Invoke-FinalizeGit $record.Repository @('show', "$($record.Head):$path"))).Groups[1].Value
+			$names = [Collections.Generic.SortedSet[string]]::new([string[]]@($committedArray | ConvertFrom-Json), [StringComparer]::Ordinal)
+			foreach ($row in $group.Group) {
+				[void]$names.Remove($row.dependency)
+				if ($null -ne $row.movedTo) { [void]$names.Add($row.movedTo) }
+			}
+			$array = "[$(@($names | ForEach-Object { ConvertTo-Json $_ -Compress }) -join ',')]"
+			if ($dirty.Contains($path) -and -not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+			$text = $utf8.GetString([IO.File]::ReadAllBytes($file))
+			$match = $arrayPattern.Match($text)
+			if (-not $dirty.Contains($path)) {
+				if (-not $match.Success) { throw "'$($group.Name)' in the session worktree has no dependsOn array." }
+				$writes[$file] = Set-DependencyArray $text $match $array
+				continue
+			}
+			if ($match.Groups[1].Value -cne $array) { continue }
+			$restoredFile = Join-Path ([IO.Path]::GetTempPath()) ('be-plan-restored-' + [guid]::NewGuid().ToString('N'))
+			try {
+				[IO.File]::WriteAllBytes($restoredFile, $utf8.GetBytes((Set-DependencyArray $text $match $committedArray)))
+				$restoredBlob = (Invoke-FinalizeGit $record.Repository @('hash-object', "--path=$path", '--', $restoredFile)).Trim()
+			}
+			finally { [IO.File]::Delete($restoredFile) }
+			if ($restoredBlob -ceq (Invoke-FinalizeGit $record.Repository @('rev-parse', "$($record.Head):$path")).Trim()) { [void]$dirty.Remove($path) }
+		}
+		foreach ($path in $dirty) { $foreignPaths.Add($record.Prefix + $path) }
 	}
-	return $false
+	if ($foreignPaths.Count -eq 0) {
+		foreach ($write in $writes.GetEnumerator()) { [IO.File]::WriteAllBytes($write.Key, $utf8.GetBytes($write.Value)) }
+	}
+	return $foreignPaths.ToArray()
 }
 
 if ([string]::IsNullOrWhiteSpace($RepositoryRoot)) {
@@ -68,8 +136,8 @@ if ([string]::IsNullOrWhiteSpace($RepositoryRoot)) {
 $RepositoryRoot = [IO.Path]::GetFullPath($RepositoryRoot)
 
 $hasLandingInventory = $PSBoundParameters.ContainsKey('LandingInventoryPath')
-$deletedPlans = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-$addedOrRenamedInPlans = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+$unblockedPlans = @()
+$updatedPlans = @()
 
 if ($hasLandingInventory) {
 	if ([string]::IsNullOrWhiteSpace($LandingInventoryPath)) {
@@ -104,34 +172,25 @@ if ($hasLandingInventory) {
 	if (-not ($invProps -ccontains 'landing') -or $null -eq $inventory.landing -or -not ($inventory.landing -is [pscustomobject])) {
 		Complete-SchedulerState 1 'error' 'landing-inventory.invalid' "Landing inventory is missing the 'landing' object."
 	}
-	$landingProps = Get-PropertyNames $inventory.landing
-	if (-not ($landingProps -ccontains 'reviewed') -or $null -eq $inventory.landing.reviewed -or -not ($inventory.landing.reviewed -is [object[]])) {
-		Complete-SchedulerState 1 'error' 'landing-inventory.invalid' "Landing inventory is missing a 'landing.reviewed' array."
-	}
 
-	$privateProjects = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-	if ($invProps -ccontains 'privateProjects' -and $null -ne $inventory.privateProjects -and $inventory.privateProjects -is [pscustomobject]) {
-		foreach ($prop in $inventory.privateProjects.PSObject.Properties) {
-			[void]$privateProjects.Add($prop.Name)
-		}
+	$outdated = @()
+	$foreignPaths = @()
+	try {
+		$records = @(Get-LandingPlanRecords $inventory)
+		$state = Get-FinalizePlanDependencyState $records
+		$outdated = @($state.Outdated)
+		$unblockedPlans = $state.Unblocked
+		$updatedPlans = $state.Updated
+		if ($outdated.Count -gt 0) { $foreignPaths = @(Update-OutdatedDependencies $records $outdated) }
 	}
-
-	foreach ($row in $inventory.landing.reviewed) {
-		if ($null -eq $row -or -not ($row -is [pscustomobject])) { continue }
-		$rowProps = Get-PropertyNames $row
-		$rowStatus = if ($rowProps -ccontains 'status' -and $null -ne $row.status) { [string]$row.status } else { '' }
-		$rowPath = if ($rowProps -ccontains 'path' -and $null -ne $row.path) { [string]$row.path } else { '' }
-		$rowOldPath = if ($rowProps -ccontains 'oldPath' -and $null -ne $row.oldPath) { [string]$row.oldPath } else { '' }
-		if ($rowStatus -ceq 'D') {
-			if (Test-ExecutablePlanPath $rowPath $privateProjects) { [void]$deletedPlans.Add($rowPath) }
-		}
-		elseif ($rowStatus -ceq 'A') {
-			if (Test-ExecutablePlanPath $rowPath $privateProjects) { [void]$addedOrRenamedInPlans.Add($rowPath) }
-		}
-		elseif ($rowStatus -cmatch '^R') {
-			if (Test-ExecutablePlanPath $rowPath $privateProjects) { [void]$addedOrRenamedInPlans.Add($rowPath) }
-			if ($rowOldPath -cne $rowPath -and (Test-ExecutablePlanPath $rowOldPath $privateProjects)) { [void]$deletedPlans.Add($rowOldPath) }
-		}
+	catch {
+		Complete-SchedulerState 1 'error' 'plans.dependency-check-failed' "Plan dependency check failed: $($_.Exception.Message)"
+	}
+	if ($foreignPaths.Count -gt 0) {
+		Complete-SchedulerState 2 'blocked' 'plans.worktree-dirty' "Outdated Plan dependencies were found, but nothing was edited because these paths hold other uncommitted changes: $($foreignPaths -join ', ')."
+	}
+	if ($outdated.Count -gt 0) {
+		Complete-SchedulerState 2 'blocked' 'plans.outdated-dependency' "The inventoried commits leave $($outdated.Count) dependsOn name(s) of deleted or moved Plans; the Plans in updatedPlans now hold the corrected line 1 in the session worktree and clones. Commit them and repeat the check." -UpdatedPlans $outdated
 	}
 }
 
@@ -185,40 +244,4 @@ $status = if ($properties -ccontains 'status') { [string]$validation.status } el
 $code = if ($properties -ccontains 'code') { [string]$validation.code } else { 'missing' }
 $message = if ($properties -ccontains 'message') { [string]$validation.message } else { '' }
 
-$unblockedPlans = [Collections.Generic.List[string]]::new()
-if ($hasLandingInventory -and $deletedPlans.Count -gt 0) {
-	$staleDependencies = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-	if ($properties -ccontains 'notices' -and $null -ne $validation.notices) {
-		foreach ($notice in @($validation.notices)) {
-			if ($null -eq $notice -or -not ($notice -is [pscustomobject])) { continue }
-			$noticeProps = Get-PropertyNames $notice
-			if ($noticeProps -ccontains 'code' -and [string]$notice.code -ceq 'stale-dependency' -and $noticeProps -ccontains 'dependency' -and $null -ne $notice.dependency) {
-				[void]$staleDependencies.Add([string]$notice.dependency)
-			}
-		}
-	}
-	if ($properties -ccontains 'plans' -and $null -ne $validation.plans) {
-		foreach ($plan in @($validation.plans)) {
-			if ($null -eq $plan -or -not ($plan -is [pscustomobject])) { continue }
-			$planProps = Get-PropertyNames $plan
-			if (-not ($planProps -ccontains 'path') -or $null -eq $plan.path) { continue }
-			$planPath = [string]$plan.path
-			if ($addedOrRenamedInPlans.Contains($planPath)) { continue }
-			if (-not ($planProps -ccontains 'dependsOn') -or $null -eq $plan.dependsOn) { continue }
-			$dependsOn = @($plan.dependsOn)
-			if ($dependsOn.Count -eq 0) { continue }
-			$hasDeletedDep = $false
-			$allStale = $true
-			foreach ($dep in $dependsOn) {
-				$depPath = [string]$dep
-				if ($deletedPlans.Contains($depPath)) { $hasDeletedDep = $true }
-				if (-not $staleDependencies.Contains($depPath)) { $allStale = $false; break }
-			}
-			if ($hasDeletedDep -and $allStale) {
-				$unblockedPlans.Add("$planPath — Tier $($plan.tier)")
-			}
-		}
-	}
-}
-
-Complete-SchedulerState $exitCode $status $code $message $validation $unblockedPlans.ToArray()
+Complete-SchedulerState $exitCode $status $code $message $validation $unblockedPlans $updatedPlans

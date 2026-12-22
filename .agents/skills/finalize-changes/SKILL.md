@@ -42,10 +42,10 @@ step-10 `Complete-NextPlan.ps1` result verbatim. Once private projects land,
 preparation and recovery briefs also carry the
 [step-9 proven landing results](references/worker.md#steps). After a blocked
 landing passes [`references/worker.md`](references/worker.md#recovery)'s
-recovery gate, main's recovery continuation capsule carries that disposition as
-its unresolved issue, whether standing confirmation is held, and (for engine)
-`Temp/finalize-approval-preparation-result.json` as path plus selector
-(`candidate.commit`, `candidate.tree`, `candidate.parent`,
+recovery gate, main's recovery continuation capsule carries that result's `code`
+and disposition as its unresolved issue, whether standing confirmation is held,
+and (for engine) `Temp/finalize-approval-preparation-result.json` as path plus
+selector (`candidate.commit`, `candidate.tree`, `candidate.parent`,
 `verifiedCandidate.supplied`, never retyped).
 
 The brief also carries the typed review and hygiene handoffs the dispatching
@@ -235,10 +235,10 @@ without asking the user.
 Confirmation scope and continuation rules:
 
 - Standalone user-authorized Plan rejection stays scoped to
-  `Complete-NextPlan.ps1 -Reject` paths and a passing table, with no companion
-  files. Any byte or path drift — even within a `-Reject` path — requires
-  refreshed preparation, SmartGit launch, summary, and separate confirmation
-  instead of automatic filing or landing.
+  `Complete-NextPlan.ps1 -Reject` paths, the Plans in `updatedPlans`, and a
+  passing table, with no companion files. Any byte or path drift — even within a
+  `-Reject` path — requires refreshed preparation, SmartGit launch, summary, and
+  separate confirmation instead of automatic filing or landing.
 - Pre-summary authorization skips only the question (never initial SmartGit
   launch or summary), dispatching landing same-turn unless `(d)` or an
   unacknowledged `(e)` pause warning pauses.

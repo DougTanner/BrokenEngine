@@ -158,13 +158,12 @@ remains unchanged.
 ## Claim-exit result fields
 
 `Complete-NextPlan.ps1` success deletes only the selected Plan and its support
-folder in the worktree, leaving child Plans' `dependsOn` entries as satisfied
-stale edges; which deleted entries are exempt from review before the landing
-gate is governed by the
+folder in the worktree, leaving child Plans to the landing gate. The
 [landing acceptance table](../../finalize-changes/references/landing-acceptance-table.md)
-`## Acceptance table`. While another live Plan still names the held Plan's file
-name after its metadata line, the script changes nothing and refuses with
-`completion.plan-cited`.
+owns removing its name from them (`## Executable Plan check`) and which deleted
+entries are exempt from review (`## Acceptance table`). While another live Plan
+still names the held Plan's file name after its metadata line, the script
+changes nothing and refuses with `completion.plan-cited`.
 
 `Complete-NextPlan.ps1` writes every changed path the landing commit must
 contain, one per line, to the `Temp/` file its result names as

@@ -39,12 +39,11 @@ Ordinary preparation runs steps 1-8; post-confirmation engine-landing recovery
 (`## Recovery`) enters at step 4;
 landing runs steps 9-15 from `SKILL.md` `### Landing confirmation`'s capsule.
 A blocked result that needs recovery returns a handoff: main dispatches a fresh
-preparation worker whose capsule carries that blocked disposition as its
-unresolved issue and, for an overlap-recovery blocker (original
-`primary.path-overlap` or step-5 `needs-review`),
-`Temp/finalize-primary-movement-result.json` as path plus selector. Every
-preparation dispatch recovers `primary.path-overlap` itself under
-`## Recovery`.
+preparation worker with the recovery capsule `SKILL.md` `## Inputs` defines and,
+for an overlap-recovery blocker (original `primary.path-overlap` or step-5
+`needs-review`), `Temp/finalize-primary-movement-result.json` as path plus
+selector. Every preparation dispatch recovers `primary.path-overlap` itself
+under `## Recovery`.
 
 1. Take the claim-exit result first when a claimed Plan finished.
    - Take the `/next-plan` step-10 `Complete-NextPlan.ps1` result the brief
@@ -319,10 +318,8 @@ preparation dispatch recovers `primary.path-overlap` itself under
 
 - A `blocked` `Invoke-FinalizePrivateProject.ps1 -Land` stops before engine
   landing with an engine-landing `disposition`
-  ([`scripts.md`](scripts.md#landing-and-recovery)). Preserve the full ordered
-  batch specs (`Project`, `ApprovedCommit`, and `<Project> SmartGit launch:`
-  receipt path for every project, plus engine commit and receipt when mixed)
-  and step-9 proven `<Name>=<commit>` entries on every blocked return. On
+  ([`scripts.md`](scripts.md#landing-and-recovery)). Every blocked return
+  preserves the batch specs and `<Name>=<commit>` entries step 9 lists. On
   `recovery` or `review-round`, release the lease
   (`Invoke-FinalizeLockClaim.ps1 -Release`) and return to rebase every pending
   project in the batch whose upstream moved onto `@{upstream}`, re-run
@@ -332,14 +329,14 @@ preparation dispatch recovers `primary.path-overlap` itself under
   already-landed project's `<Project>|<LandedCommit>|<Receipt>` spec forward
   alongside the re-prepared pending project's new spec so the resumed `-Land`
   still passes the complete ordered batch. If `-Prepare` returns
-  `private-project.no-changes` after a recovery rebase, stop, release any
-  lease, and report without auto-releasing the Plan claim or auto-completing.
-  Other dispositions (such as `primary.dirty` or `primary.advance-failed`)
-  return a user blocker, retaining the lease only on `rebase.abort-failed`;
-  once the obstruction clears, re-verify or acquire the landing lease and
-  re-invoke `Invoke-FinalizePrivateProject.ps1 -Land` with the full original
-  ordered `-ProjectSpec` list and receipts (never a subset; already-landed
-  projects skip and pending projects finish).
+  `private-project.no-changes` for a pending project after a recovery rebase,
+  stop, release any lease, and report without auto-releasing the Plan claim or
+  auto-completing. Other dispositions (such as `primary.dirty` or
+  `primary.advance-failed`) return a user blocker, retaining the lease only on
+  `rebase.abort-failed`; once the obstruction clears, re-verify or acquire the
+  landing lease and re-invoke `Invoke-FinalizePrivateProject.ps1 -Land` with the
+  full original ordered `-ProjectSpec` list and receipts (never a subset;
+  already-landed projects skip and pending projects finish).
 - Postconfirmation engine `Invoke-FinalizeLanding.ps1` `recovery` or
   `review-round` result: prior landing arguments, baseline, expected tips, and
   acceptance table are invalid; confirmation authority, drift routing, and
@@ -352,6 +349,15 @@ preparation dispatch recovers `primary.path-overlap` itself under
   stop. Never change primary before a fresh landing acceptance table and
   `SKILL.md` `### Landing confirmation` complete, or reuse prior landing
   arguments.
+- `plans.outdated-dependency` from either script: primary holds Plan content
+  this session lacks. After a private-project refusal, release the lease; after
+  an engine refusal, the bullet above's `lock.released` rule applies. If the
+  message names a Plan in a private project this session has no clone of, stop
+  and return the missing clone as a blocker. Otherwise `git fetch` in every
+  session clone, in the batch or not, and rebase each whose upstream moved onto
+  `@{upstream}`. When an engine commit lands, enter at step 4 as the bullet
+  above states, also after a private-project refusal; without one, continue at
+  step 2's `-Prepare`. Step 3's check then edits the Plans.
 - Reconciliation conflict: resolve under the approved invariants and the
   hunk-resolution, export-output, binary-conflict, and abort rules in
   [`session-fork-point-repair.md`](../../../references/session-fork-point-repair.md#conflict-resolution),

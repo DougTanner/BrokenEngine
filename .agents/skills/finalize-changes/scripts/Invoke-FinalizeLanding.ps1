@@ -737,8 +737,9 @@ function Find-LandedCommit([string] $PrimaryHead) {
 }
 
 # Refuses, before any primary change, the commit this attempt advances when the session's review rounds do not
-# cover it (Test-ReviewRoundCoverage); a refused rebased commit first puts the branch back on the confirmed one.
-function Assert-LandingReviewRoundCoverage {
+# cover it (Test-ReviewRoundCoverage) or it would leave a Plan naming a deleted or moved one
+# (Test-FinalizePlanDependencies); a refused rebased commit first puts the branch back on the confirmed one.
+function Assert-LandingCandidateGates {
 	$coverageParameters = @{
 		RepositoryRoot = $script:CurrentIdentity.Worktree
 		EngineBase = $script:LandingPrimaryTip
@@ -751,14 +752,15 @@ function Assert-LandingReviewRoundCoverage {
 	if ($null -ne $MappedDeferralPlanPaths -and @($MappedDeferralPlanPaths).Count -gt 0) {
 		$coverageParameters.MappedDeferralPlanPaths = $MappedDeferralPlanPaths
 	}
-	$coverage = Test-ReviewRoundCoverage @coverageParameters
-	if ($null -eq $coverage) { return }
+	$refusal = Test-ReviewRoundCoverage @coverageParameters
+	if ($null -eq $refusal) { $refusal = Test-FinalizePlanDependencies -SessionWorktree $script:CurrentIdentity.Worktree -PrimaryWorktree $script:PrimaryIdentity.Worktree -EngineCandidate $script:LandingCommit }
+	if ($null -eq $refusal) { return }
 	if ($script:LandingCommit -cne $ApprovedSessionCommit) {
 		$restore = Restore-FinalizeBranch $script:CurrentIdentity.Worktree $CurrentBranch $ApprovedSessionCommit
-		if (-not $restore.Restored) { Throw-LandingRestorationUnproven "$($coverage.Message) $($restore.Message)" }
+		if (-not $restore.Restored) { Throw-LandingRestorationUnproven "$($refusal.Message) $($restore.Message)" }
 	}
-	$disposition = if ($coverage.Code.StartsWith('inventory.review-round-')) { 'review-round' } elseif ($coverage.Code -ceq 'inventory.mapped-deferral-plan-missing') { 'recovery' } else { 'terminal' }
-	Throw-Landing 2 $coverage.Code $coverage.Message $disposition
+	$disposition = if ($refusal.Code.StartsWith('inventory.review-round-')) { 'review-round' } elseif ($refusal.Code -cin @('inventory.mapped-deferral-plan-missing', 'plans.outdated-dependency', 'rebase.conflicted')) { 'recovery' } else { 'terminal' }
+	Throw-Landing 2 $refusal.Code $refusal.Message $disposition
 }
 
 # Returns $false when primary moved under the held lease, either before the attempt or between the
@@ -766,7 +768,7 @@ function Assert-LandingReviewRoundCoverage {
 function Invoke-LandingAdvanceAttempt {
 	if ((Invoke-FinalizeGit $script:PrimaryIdentity.Worktree @('rev-parse', "refs/heads/$PrimaryBranch")).Trim() -cne $script:LandingPrimaryTip) { return $false }
 	Assert-PrimaryAdvanceState
-	Assert-LandingReviewRoundCoverage
+	Assert-LandingCandidateGates
 	Refresh-LandingOwner
 	return (Advance-PrimaryExactCandidate)
 }
