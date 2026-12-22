@@ -20,6 +20,13 @@ top of the file. A session reviewing the log removes each row it handles.
 ## Entries
 
 - 2026-12-22 claude/ff6ee0c2-a8d8-4ead-bb2f-21346688850f —
+  `Engine/Source/Audio/AudioManager.cpp:125` — `ConfigureLiveGraph` and
+  `AttemptSilentEngineRecovery` each hold their own copy of the live-graph
+  sequence that skips a native-rate graph, tries the pinned format, and falls
+  back to the device default, differing only in endpoint, reset-notification
+  flag, and log text — share that sequence in one private function taking the
+  endpoint, and keep the pinned-first device-loss reset separate
+- 2026-12-22 claude/ff6ee0c2-a8d8-4ead-bb2f-21346688850f —
   `Engine/Source/Agent/Commands/AudioStreamingHarnessRig.cpp:16` — the hold
   token stores an owner that every caller sets to the one non-empty value, so it
   only repeats whether the hold is idle — delete the owner bits, arguments, and
