@@ -7,24 +7,6 @@ namespace engine
 
 void HexShieldsInterpolate::Update([[maybe_unused]] game::FrameInterpolate& __restrict rFrameInterpolate, [[maybe_unused]] const game::Frame& __restrict rPreviousFrame)
 {
-	HexShieldsInterpolate& __restrict rCurrent = rFrameInterpolate.hexShields;
-	const HexShieldsInterpolate& rPrevious = rPreviousFrame.interpolate.hexShields;
-
-	for (int64_t i = 0; i < rCurrent.iCount; ++i)
-	{
-		rCurrent.pf4Transforms[0][i] = rPrevious.pf4Transforms[0][i];
-		rCurrent.pf4Transforms[1][i] = rPrevious.pf4Transforms[1][i];
-		rCurrent.pf4Transforms[2][i] = rPrevious.pf4Transforms[2][i];
-		rCurrent.pf4TransformNormals[0][i] = rPrevious.pf4TransformNormals[0][i];
-		rCurrent.pf4TransformNormals[1][i] = rPrevious.pf4TransformNormals[1][i];
-		rCurrent.pf4TransformNormals[2][i] = rPrevious.pf4TransformNormals[2][i];
-		for (int64_t j = 0; j < shaders::kiHexShieldDirections; ++j)
-		{
-			rCurrent.pf4Directions[j][i] = rPrevious.pf4Directions[j][i];
-			rCurrent.pfVertexIntensities[j][i] = rPrevious.pfVertexIntensities[j][i];
-			rCurrent.pfFragmentIntensities[j][i] = rPrevious.pfFragmentIntensities[j][i];
-		}
-	}
 }
 
 void HexShieldsInterpolate::Sync(game::FrameInterpolate& rFrameInterpolate, id_t id, const SyncData& rData)

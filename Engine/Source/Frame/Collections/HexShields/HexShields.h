@@ -62,10 +62,6 @@ struct HexShieldsInterpolate : public Collection<HexShieldsInterpolate, Collecti
 	{
 		return std::tie(rSelf.pVecPositions, rSelf.pf4Transforms, rSelf.pf4TransformNormals, rSelf.puiTypeIndices, rSelf.pf4Directions, rSelf.pfVertexIntensities, rSelf.pfFragmentIntensities, rSelf.pfLightingIntensities, rSelf.pfSizes, rSelf.pfColorMixes);
 	}
-	auto PersistentMembers(this auto&& rSelf)
-	{
-		return std::tie(rSelf.pVecPositions, rSelf.puiTypeIndices, rSelf.pfLightingIntensities, rSelf.pfSizes, rSelf.pfColorMixes);
-	}
 
 	static void GraphicsResources();
 

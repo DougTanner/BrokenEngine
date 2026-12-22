@@ -7,19 +7,12 @@ policy).
 
 ## Unique Aspects
 
-- Interpolate `Update` is not a stub: unlike a typical owner-driven collection
-  (all PostRender hooks empty per the hub Sync pattern), the Interpolate-phase
-  `Update` here carries transforms and directional intensities forward — see
-  asymmetric propagation below.
 - Directional damage channels: pointer-array count matches the shader-side
   direction constant — keep header in sync. Independent vertex-stage and
   fragment-stage intensities per direction.
-- Asymmetric propagation: `PersistentMembers()` carries owner-driven scalar
-  fields (position, type index, lighting/size/color-mix) through
-  `AllocateAndCopyMembers()`; transforms and directional intensities instead
-  carry forward via the Interpolate `Update`'s previous-frame copy (no lerp)
-  then get overwritten by `Sync`. Last values persist on frames where sync has
-  not yet run.
+- Full carry-forward: every column carries to the next frame, then `Sync`
+  overwrites all but the type index. A shield whose owner skips `Sync` keeps
+  its last values.
 - Dual pipeline, shared buffer: the main and lighting pipelines (`kuiCrc`) share
   one dynamic storage buffer and both rebind on resize. `EndRender` always
   publishes the main count so shield geometry stays visible, and publishes the
