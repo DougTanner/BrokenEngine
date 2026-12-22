@@ -40,11 +40,12 @@ operator overloads only; shared by client and server.
 - RAII suppression is thread-local — other threads still trip. The suppression
   counter and RAII type live in `../../../Common/AllocationTracking.h` so
   common-layer code can use them; only the allocator here reads the counter.
-- Only threads with an initialized `common::gpThreadLocal` participate in
-  tracking; engine worker threads construct one and participate, while threads
-  that never do (OS/third-party) are naturally excluded. `std::async` tasks are
-  not inherently excluded — the engine's DxDiag task gets a `ThreadLocal` from
-  its launch in `Main.cpp` and participates.
+- With `kbProfiling`, the per-frame counter includes every hooked `new` on any
+  thread, whatever the enable flag, `common::gpThreadLocal`, or suppression;
+  `../Profile/AGENTS.md` owns what its samples mean. Only the `DEBUG_BREAK`
+  tripwire needs an initialized `gpThreadLocal`, so engine threads,
+  `std::async` tasks included, can trip it, while OS and third-party threads,
+  which never construct one, cannot.
 - Debug builds route mimalloc output to VS Output; all builds hook `SIGABRT`
   into `engine::HandleException` so an `abort()` — including a terminate from a
   thread outside `MainThread`'s try/catch — still writes a crash report.
