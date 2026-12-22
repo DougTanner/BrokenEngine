@@ -113,7 +113,7 @@ struct ExplosionsInterpolate : public Collection<ExplosionsInterpolate>,
 
 	float* __restrict pfTimePercents = nullptr;
 
-	// Trail state (8 separate arrays - pTrails[j] is array of all explosions' j-th trail)
+	// Trail state (separate arrays - pTrails[j] is array of all explosions' j-th trail)
 	int32_t* __restrict piTrailCounts = nullptr;
 	smoke_trails_t* pTrails[kiMaxExplosionTrails] = {};
 	std::chrono::duration<float>* pTrailTimes[kiMaxExplosionTrails] = {};

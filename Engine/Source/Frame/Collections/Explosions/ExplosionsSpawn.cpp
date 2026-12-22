@@ -34,6 +34,7 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 
 	common::ValidateVector<true >(rSpawnInformation.vecPosition);
 	common::ValidateVector<false>(rSpawnInformation.vecDirection);
+	ASSERT(rSpawnInformation.iTrailCount <= kiMaxExplosionTrails);
 
 	const ExplosionType& rType = ExplosionsInterpolate::sTypes.at(static_cast<size_t>(rSpawnInformation.iTypeIndex));
 
@@ -47,7 +48,7 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 
 	rInterpolate.pfTimePercents[iSpawnIndex] = rSpawnInformation.fTimePercent;
 
-	rInterpolate.piTrailCounts[iSpawnIndex] = static_cast<int32_t>(std::min(rSpawnInformation.iTrailCount, kiMaxExplosionTrails));
+	rInterpolate.piTrailCounts[iSpawnIndex] = static_cast<int32_t>(rSpawnInformation.iTrailCount);
 
 	float fPrimaryRotation = common::Random<XM_2PI>(rRandomEngine);
 
@@ -104,9 +105,8 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 		float fLengthMultiplier = bPrimary ? game::gExplosionPrimaryTrailLength.mfCurrent : game::gExplosionSecondaryTrailLength.mfCurrent;
 		float fDurationMultiplier = bPrimary ? game::gExplosionPrimaryTrailDuration.mfCurrent : game::gExplosionSecondaryTrailDuration.mfCurrent;
 		fTrailIntensity *= bPrimary ? game::gExplosionPrimaryTrailIntensity.mfCurrent : game::gExplosionSecondaryTrailIntensity.mfCurrent;
-		// Scaling the head's travel distance by Duration keeps head speed constant when Update later scales
-		// pTrailTimes by the same Duration multiplier — so increasing Duration extends both space and time
-		// in lockstep rather than slowing the head into the engine's smoke-decay window.
+		// Update scales pTrailTimes by the same fDurationMultiplier, so scaling fTrailLength by it here keeps a
+		// larger multiplier from slowing the trail's head along vecTrailDirection.
 		fTrailLength *= fLengthMultiplier * fDurationMultiplier;
 
 		XMVECTOR vecTrailEnd = XMVectorMultiplyAdd(vecTrailDirection, XMVectorReplicate(fTrailLength), rSpawnInformation.vecPosition);

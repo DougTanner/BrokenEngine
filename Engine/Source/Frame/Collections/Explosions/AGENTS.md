@@ -26,15 +26,15 @@ particles. The collection is client-only visual state (`../../AGENTS.md`
 - Primary explosions spawn one flipbook particle via
   `ParticleManager::SpawnFlipbook` for both the visible fireball and its
   lighting deposit; explosions spawn no point lights.
-- Trail duration tuning scales both travel distance and elapsed trail time so
-  head speed remains constant. Cleanup intentionally uses unmultiplied trail
-  time, keeping child removal aligned with parent destruction.
+- Trail duration tuning scales travel distance at spawn and the trail time
+  `Update` uses, so head speed stays roughly constant, not exactly, because
+  `fTrailStart` is not scaled. Cleanup intentionally uses unscaled trail time,
+  keeping child removal aligned with parent destruction.
 - `Spawn` zeroes the whole Interpolate row before filling it, so an unused trail
-  slot never holds the handle of the row that used that storage before; removing
-  a row releases every handle it still holds, used slot or not. A `kDying`
-  explosion marks its row `kDestroy` once its last trail ends; any other row
-  stays until something marks it `kDestroy`, and its remaining trails leave with
-  it.
+  slot, which `OwnedHandles()` includes, never holds the handle of the row that
+  used that storage before. A `kDying` explosion marks its row `kDestroy` once
+  its last trail ends; any other row stays until something marks it `kDestroy`,
+  and its remaining trails leave with it.
 - Expiry compares whole nanoseconds: the trail cleanup converts each trail end
   once with `common::FloatSecondsToNanoseconds` and the row destruction reuses
   those values, so cleanup and destruction agree on every row; the
