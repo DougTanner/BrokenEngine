@@ -19,6 +19,13 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-22 claude/9077a0b4-0378-4a18-9d4f-c820702eb77f —
+  `Tools/AgentHarness/HarnessLockCommands.cpp:189` — `RunHarnessLockCommand`
+  reports an absent lock through two identical branches, and `claim` and `steal`
+  build, write, and print the same replacement record separately; behavior is
+  correct today and a merge saves about 16 lines — reject an absent lock once
+  for every command but `claim`, and share the replacement write between `claim`
+  and `steal`, keeping their separate failure messages
 - 2026-12-22 claude/a6849d2f-f079-4566-a054-c5be99a1d043 —
   `Engine/Source/Graphics/Objects/Pipeline.cpp:174` — `RecordDraw` and
   `RecordDrawIndirect` each hold their own copy of the push-constant, pipeline,
