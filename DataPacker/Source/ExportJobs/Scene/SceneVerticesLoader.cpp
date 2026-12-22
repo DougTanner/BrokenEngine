@@ -294,11 +294,6 @@ static void BuildVertices(std::vector<common::ModelVertex>& rVertices, std::vect
 
 static void AppendIndices(std::vector<uint32_t>& rIndexBuffer, const tinygltf::Primitive& rPrimitive, const tinygltf::Model& rModel, const std::vector<int64_t>& rIndexRemap, bool bMirrored)
 {
-	if (rPrimitive.indices <= -1)
-	{
-		return;
-	}
-
 	int64_t iIndexStart = std::ssize(rIndexBuffer);
 	const tinygltf::Accessor& rIndicesAccessor = rModel.accessors.at(rPrimitive.indices);
 	const tinygltf::BufferView& rIndiciesBufferView = rModel.bufferViews.at(rIndicesAccessor.bufferView);
@@ -395,7 +390,7 @@ void LoadVertices(const Parent* pParent, int64_t iCurrentNodeIndex, const tinygl
 
 	for (int64_t iChild : rNode.children)
 	{
-		Parent parent {.pParent = pParent, .matNode = matNode, .iNodeIndex = iCurrentNodeIndex};
+		Parent parent {.pParent = pParent, .matNode = matNode};
 		LoadVertices(&parent, iChild, rModel.nodes.at(static_cast<size_t>(iChild)), rModel, rContext);
 	}
 
@@ -461,7 +456,6 @@ void LoadVertices(const Parent* pParent, int64_t iCurrentNodeIndex, const tinygl
 			LOG(kDefault, kWarning, "WARNING: Found TEXCOORD_6");
 		}
 
-		ASSERT(rPrimitive.material >= 0);
 		int64_t iOriginalMaterial = rPrimitive.material;
 		// Joint indices only mean anything when the owning node actually references a skin; without one there is no
 		// joint/inverse-bind mapping to apply, so the primitive ships as a mesh-matrix draw and the shader ignores its joint attributes
@@ -483,37 +477,6 @@ void LoadVertices(const Parent* pParent, int64_t iCurrentNodeIndex, const tinygl
 
 		AppendIndices(rMaterial.indexBuffer, rPrimitive, rModel, indexRemap, bMirrored);
 	}
-}
-
-
-static bool UsesTexture(const tinygltf::ParameterMap& rParameters, std::string_view textureName, int64_t iIndex)
-{
-	auto it = rParameters.find(std::string {textureName});
-	return it != rParameters.end() && it->second.TextureIndex() == iIndex;
-}
-
-
-bool IsNonOcclusionUse(int64_t iIndex, const tinygltf::Material& rMaterial)
-{
-	return UsesTexture(rMaterial.values, "baseColorTexture", iIndex) || UsesTexture(rMaterial.additionalValues, "normalTexture", iIndex) || UsesTexture(rMaterial.values, "metallicRoughnessTexture", iIndex) || UsesTexture(rMaterial.additionalValues, "emissiveTexture", iIndex);
-}
-
-bool IsOcclusion(int64_t iIndex, const tinygltf::Material& rMaterial)
-{
-	bool bOcclusion = UsesTexture(rMaterial.additionalValues, "occlusionTexture", iIndex);
-
-	// Check if occlusion texture is shared with another texture type (if so, treat as non-occlusion)
-	if (bOcclusion && IsNonOcclusionUse(iIndex, rMaterial))
-	{
-		bOcclusion = false;
-	}
-
-	return bOcclusion;
-}
-
-bool IsNormal(int64_t iIndex, const tinygltf::Material& rMaterial)
-{
-	return UsesTexture(rMaterial.additionalValues, "normalTexture", iIndex);
 }
 
 void AccumulateDrawnBounds(const std::vector<common::ModelVertex>& rVertices, const std::vector<Material>& rMaterials, const std::vector<MaterialNodeInfo>& rMaterialNodeInfos, const std::vector<XMMATRIX>& rJointMatrices, bool bMeshLocal, XMVECTOR& rVecMin, XMVECTOR& rVecMax)

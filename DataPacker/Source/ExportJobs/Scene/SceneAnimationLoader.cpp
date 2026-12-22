@@ -174,29 +174,6 @@ void EmitKeyframes(std::span<const float> times, std::span<const float> values, 
 }
 
 
-bool DetermineAnimationPath(const tinygltf::Model& rGltfModel)
-{
-	if (rGltfModel.skins.empty())
-	{
-		return false;
-	}
-
-	const tinygltf::Skin& rSkin = rGltfModel.skins.at(0);
-	std::unordered_set<int64_t> skinJoints(rSkin.joints.begin(), rSkin.joints.end());
-
-	for (const tinygltf::Animation& rAnimation : rGltfModel.animations)
-	{
-		if (std::ranges::any_of(rAnimation.channels, [&skinJoints](const tinygltf::AnimationChannel& rChannel)
-		{
-			return !skinJoints.contains(rChannel.target_node);
-		}))
-		{
-			return false;
-		}
-	}
-	return true;
-}
-
 common::AnimationClip BeginAnimationClip(std::string_view name, int64_t iChannelStart)
 {
 	if (std::ssize(name) >= common::AnimationClip::kiMaxNameLength)

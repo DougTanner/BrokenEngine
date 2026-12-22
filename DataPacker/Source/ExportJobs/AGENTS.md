@@ -217,12 +217,13 @@ source images, and scalar/alpha values. Material decoding preserves RGB emissive
 factors, glTF occlusion strength and glTF normal texture scale; formats without
 those values keep the neutral defaults. A glTF primitive with no material gets
 the glTF 2.0 default material. glTF decoding stays phased: source loading,
-canonical skin selection, normalization, and skeleton and animation decoding
-precede the ordinary pre-export's first `Data/` mutation; texture publication
-and orphan sweeping precede the pre-export check for a skin without a surviving
-clip and the mesh/material checks. Main-only export runs the same first phase,
-then retains its own consumed-data predicates and validation order. Blender
-staging validation loads the source without decoding export payloads.
+canonical skin selection, normalization (which already validates every drawn
+vertex), and skeleton and animation decoding precede the ordinary pre-export's
+first `Data/` mutation; texture publication and orphan sweeping precede the
+pre-export check for a skin without a surviving clip and the remaining
+mesh/material checks. Main-only export runs the same first phase, then retains
+its own consumed-data predicates and validation order. Blender staging
+validation loads the source without decoding export payloads.
 
 `AssimpSceneDecoder` decodes the four exchange formats directly into the same
 owned payload, including representable skeletal and node TRS clips. Fidelity

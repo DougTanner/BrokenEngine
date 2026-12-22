@@ -49,6 +49,12 @@ static VkSamplerAddressMode ToVkSamplerAddressMode(int64_t iWrapMode)
 	}
 }
 
+static bool UsesTexture(const tinygltf::ParameterMap& rParameters, std::string_view textureName, int64_t iIndex)
+{
+	auto it = rParameters.find(std::string {textureName});
+	return it != rParameters.end() && it->second.TextureIndex() == iIndex;
+}
+
 static std::vector<VkFormat> ComputeTextureFormats(const tinygltf::Model& rModel)
 {
 	std::vector<VkFormat> textureFormats;
@@ -60,7 +66,7 @@ static std::vector<VkFormat> ComputeTextureFormats(const tinygltf::Model& rModel
 		// format likewise requires that no texture in the group carries a use needing more channels.
 		bool bNormal = false;
 		bool bOcclusion = false;
-		bool bNonOcclusionUse = false;
+		bool bOtherUse = false;
 		for (int64_t j = 0; j < std::ssize(rModel.textures); ++j)
 		{
 			if (rModel.textures.at(static_cast<size_t>(j)).source != rTexture.source)
@@ -70,9 +76,9 @@ static std::vector<VkFormat> ComputeTextureFormats(const tinygltf::Model& rModel
 
 			for (const tinygltf::Material& rMaterial : rModel.materials)
 			{
-				bNormal |= IsNormal(j, rMaterial);
-				bOcclusion |= IsOcclusion(j, rMaterial);
-				bNonOcclusionUse |= IsNonOcclusionUse(j, rMaterial);
+				bNormal |= UsesTexture(rMaterial.additionalValues, "normalTexture", j);
+				bOcclusion |= UsesTexture(rMaterial.additionalValues, "occlusionTexture", j);
+				bOtherUse |= UsesTexture(rMaterial.values, "baseColorTexture", j) || UsesTexture(rMaterial.values, "metallicRoughnessTexture", j) || UsesTexture(rMaterial.additionalValues, "emissiveTexture", j);
 			}
 		}
 
@@ -80,7 +86,7 @@ static std::vector<VkFormat> ComputeTextureFormats(const tinygltf::Model& rModel
 		{
 			textureFormats.push_back(VK_FORMAT_BC5_UNORM_BLOCK);
 		}
-		else if (bOcclusion && !bNonOcclusionUse)
+		else if (bOcclusion && !bOtherUse)
 		{
 			textureFormats.push_back(VK_FORMAT_BC4_UNORM_BLOCK);
 		}
@@ -362,7 +368,7 @@ void GltfSceneDecoder::DecodeVertices(bool bHasSkeleton, SceneExportData& rData)
 	for (int64_t iNodeIndex : rScene.nodes)
 	{
 		const tinygltf::Node& rNode = rGltfModel.nodes.at(static_cast<size_t>(iNodeIndex));
-		Parent parent {.pParent = nullptr, .matNode = XMMatrixIdentity(), .iNodeIndex = -1};
+		Parent parent {.pParent = nullptr, .matNode = XMMatrixIdentity()};
 		LoadVertices(&parent, iNodeIndex, rNode, rGltfModel, loadContext);
 	}
 	if (std::ssize(rMaterials) > std::ssize(rGltfModel.materials))
@@ -390,7 +396,7 @@ void GltfSceneDecoder::DecodeMaterialInfos(bool bHasSkeleton, SceneExportData& r
 	const std::vector<MaterialNodeInfo>& rMaterialNodeInfos = rData.materialNodeInfos;
 	rData.materialInfos.resize(static_cast<size_t>(std::ssize(rMaterials)));
 	std::vector<common::MaterialInfo>& rMaterialInfos = rData.materialInfos;
-	// Build parent map for node hierarchy traversal (used for both skeletal and node-based)
+	// Build parent map for node hierarchy traversal
 	std::unordered_map<int64_t, int64_t> nodeParentMap = BuildNodeParentMap(rGltfModel);
 
 	for (int64_t i = 0; i < std::ssize(rMaterialNodeInfos); ++i)
@@ -550,8 +556,4 @@ void GltfSceneDecoder::DecodeAnimationSection(SceneExportData& rData) const
 	AnimationOutput animationOutput {.rAnimations = animations, .rChannels = channels, .rKeyframes = keyframes, .rCubicKeyframes = cubicKeyframes};
 	LoadAnimations(rGltfModel, animationOutput);
 	LOG(kDefault, kDebug, "  {} animations, {} channels, {} keyframes, {} cubic keyframes", std::ssize(animations), std::ssize(channels), std::ssize(keyframes), std::ssize(cubicKeyframes));
-
-	bool bUseSkeletalAnimation = DetermineAnimationPath(rGltfModel);
-
-	LOG(kDefault, kDebug, "  Using {} animation path", bUseSkeletalAnimation ? "SKELETAL" : "NODE-BASED");
 }

@@ -2,7 +2,13 @@
 
 #include "SceneExportData.h"
 
-namespace tinygltf { class Model; class Node; struct Material; }
+namespace tinygltf
+{
+
+class Model;
+class Node;
+
+} // namespace tinygltf
 
 // Hash function for the (originalMaterial, nodeIndex, hasSkinning) effective-material key
 struct MaterialNodeKeyHash
@@ -19,7 +25,6 @@ struct Parent
 {
 	const Parent* pParent = nullptr;
 	XMMATRIX matNode {};
-	int64_t iNodeIndex = -1;
 };
 
 // Largest distance from 1 that the summed ModelVertex::f4Weight0 of a skinned vertex may have
@@ -41,10 +46,6 @@ struct LoadVerticesContext
 };
 
 void LoadVertices(const Parent* pParent, int64_t iCurrentNodeIndex, const tinygltf::Node& rNode, const tinygltf::Model& rModel, LoadVerticesContext& rContext);
-
-bool IsNonOcclusionUse(int64_t iIndex, const tinygltf::Material& rMaterial);
-bool IsOcclusion(int64_t iIndex, const tinygltf::Material& rMaterial);
-bool IsNormal(int64_t iIndex, const tinygltf::Material& rMaterial);
 
 int64_t ResolveEffectiveMaterial(std::vector<Material>& rMaterials, std::vector<MaterialNodeInfo>& rMaterialNodeInfos, MaterialNodeMap& rMaterialNodeMap, int64_t iOriginalMaterial, int64_t iCurrentNodeIndex, bool bHasSkinning, const XMMATRIX& rMatMeshWorld);
 void AccumulateDrawnBounds(const std::vector<common::ModelVertex>& rVertices, const std::vector<Material>& rMaterials, const std::vector<MaterialNodeInfo>& rMaterialNodeInfos, const std::vector<XMMATRIX>& rJointMatrices, bool bMeshLocal, XMVECTOR& rVecMin, XMVECTOR& rVecMax);

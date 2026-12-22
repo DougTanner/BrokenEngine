@@ -7,10 +7,6 @@ class Model;
 
 } // namespace tinygltf
 
-// Determine whether to use skeletal or node-based animation.
-// Returns true for skeletal (all channels target skin joints), false for node-based.
-bool DetermineAnimationPath(const tinygltf::Model& rGltfModel);
-
 // Bundle of LoadAnimations output buffers — appended to in place.
 struct AnimationOutput
 {
