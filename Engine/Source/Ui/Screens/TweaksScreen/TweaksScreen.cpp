@@ -81,11 +81,10 @@ static void CopyTweakChangesToClipboard()
 	ImGui::SetClipboardText(rWorkbuffer.View().data());
 }
 
-void TweaksScreen::RegisterSection(int64_t& riSection, const TweakSectionDescription& rDescription)
+void TweaksScreen::RegisterSection(const TweakSectionDescription& rDescription)
 {
-	ASSERT(riSection == kiInvalidTweakSection);
+	ASSERT(!std::ranges::contains(mspSectionDescriptions, rDescription.stableKey, &TweakSectionDescription::stableKey));
 	ASSERT(msiSectionCount < kiMaxTweakSections);
-	riSection = msiSectionCount;
 	mspSectionDescriptions[msiSectionCount] = rDescription;
 	++msiSectionCount;
 }
@@ -97,17 +96,17 @@ common::Flags<TweakSectionFlags> TweaksScreen::AllSectionFlags()
 
 void RegisterEngineTweakSections()
 {
-	TweaksScreen::RegisterSection(giTweakSectionPbr, {.displayName = "Pbr", .stableKey = "Pbr", .pRender = RenderPhysicallyBasedRenderingSection});
-	TweaksScreen::RegisterSection(giTweakSectionTerrain, {.displayName = "Terrain", .stableKey = "Terrain", .pRender = RenderTerrainSection});
-	TweaksScreen::RegisterSection(giTweakSectionWater, {.displayName = "Water", .stableKey = "Water", .pRender = RenderWaterSection});
-	TweaksScreen::RegisterSection(giTweakSectionLighting, {.displayName = "Lighting", .stableKey = "Lighting", .pRender = RenderLightingSection});
-	TweaksScreen::RegisterSection(giTweakSectionShadow, {.displayName = "Shadow", .stableKey = "Shadow", .pRender = RenderShadowSection});
-	TweaksScreen::RegisterSection(giTweakSectionSunMoon, {.displayName = "Sun/Moon", .stableKey = "SunMoon", .pRender = RenderSunMoonSection});
-	TweaksScreen::RegisterSection(giTweakSectionMiscellaneous, {.displayName = "Misc", .stableKey = "Misc", .pRender = RenderMiscellaneousSection});
-	TweaksScreen::RegisterSection(giTweakSectionSound, {.displayName = "Sound", .stableKey = "Sound", .pRender = RenderSoundSection});
-	TweaksScreen::RegisterSection(giTweakSectionSmoke, {.displayName = "Smoke", .stableKey = "Smoke", .pRender = RenderSmokeSection});
-	TweaksScreen::RegisterSection(giTweakSectionWind, {.displayName = "Wind", .stableKey = "Wind", .pRender = RenderWindSection});
-	TweaksScreen::RegisterSection(giTweakSectionHexShield, {.displayName = "Hex Shield", .stableKey = "HexShield", .pRender = RenderHexShieldSection});
+	TweaksScreen::RegisterSection({.displayName = "Pbr", .stableKey = "Pbr", .pRender = RenderPhysicallyBasedRenderingSection});
+	TweaksScreen::RegisterSection({.displayName = "Terrain", .stableKey = "Terrain", .pRender = RenderTerrainSection});
+	TweaksScreen::RegisterSection({.displayName = "Water", .stableKey = "Water", .pRender = RenderWaterSection});
+	TweaksScreen::RegisterSection({.displayName = "Lighting", .stableKey = "Lighting", .pRender = RenderLightingSection});
+	TweaksScreen::RegisterSection({.displayName = "Shadow", .stableKey = "Shadow", .pRender = RenderShadowSection});
+	TweaksScreen::RegisterSection({.displayName = "Sun/Moon", .stableKey = "SunMoon", .pRender = RenderSunMoonSection});
+	TweaksScreen::RegisterSection({.displayName = "Misc", .stableKey = "Misc", .pRender = RenderMiscellaneousSection});
+	TweaksScreen::RegisterSection({.displayName = "Sound", .stableKey = "Sound", .pRender = RenderSoundSection});
+	TweaksScreen::RegisterSection({.displayName = "Smoke", .stableKey = "Smoke", .pRender = RenderSmokeSection});
+	TweaksScreen::RegisterSection({.displayName = "Wind", .stableKey = "Wind", .pRender = RenderWindSection});
+	TweaksScreen::RegisterSection({.displayName = "Hex Shield", .stableKey = "HexShield", .pRender = RenderHexShieldSection});
 }
 
 TweaksScreen::TweaksScreen()
@@ -164,9 +163,9 @@ void TweaksScreen::ChevronIndexSelector(std::string_view label, Wrapper& rWrappe
 	}
 }
 
-bool TweaksScreen::BeginSubtab(const char* pcLabel, int64_t iSection, int64_t iTab)
+bool TweaksScreen::BeginSubtab(const char* pcLabel, int64_t iTab)
 {
-	bool bApplySavedSubtab = (mApplySubtab & SectionFlag(iSection)) && mpiActiveSubtab[iSection] == iTab;
+	bool bApplySavedSubtab = (mApplySubtab & SectionFlag(siDrawingSection)) && mpiActiveSubtab[siDrawingSection] == iTab;
 	if (!ImGui::BeginTabItem(pcLabel, nullptr, bApplySavedSubtab ? ImGuiTabItemFlags_SetSelected : 0))
 	{
 		return false;
@@ -174,16 +173,16 @@ bool TweaksScreen::BeginSubtab(const char* pcLabel, int64_t iSection, int64_t iT
 
 	if (bApplySavedSubtab)
 	{
-		mApplySubtab.Set(SectionFlag(iSection), false);
+		mApplySubtab.Set(SectionFlag(siDrawingSection), false);
 	}
-	if (!(mApplySubtab & SectionFlag(iSection)))
+	if (!(mApplySubtab & SectionFlag(siDrawingSection)))
 	{
-		mpiActiveSubtab[iSection] = static_cast<int8_t>(iTab);
+		mpiActiveSubtab[siDrawingSection] = static_cast<int8_t>(iTab);
 	}
 	return true;
 }
 
-void TweaksScreen::WrapperSlider(std::string_view label, Wrapper& rWrapper, int64_t iSection, float fWidthMultiplier)
+void TweaksScreen::WrapperSlider(std::string_view label, Wrapper& rWrapper, float fWidthMultiplier)
 {
 	// Render non-active sliders with alpha=0 to preserve layout
 	bool bIsActiveSlider = (mActiveSlider.empty() || label == mActiveSlider);
@@ -220,7 +219,6 @@ void TweaksScreen::WrapperSlider(std::string_view label, Wrapper& rWrapper, int6
 	if (ImGui::IsItemActive() && ImGui::GetIO().MouseDown[0])
 	{
 		mActiveSlider = label;
-		miActiveSliderSection = iSection;
 	}
 
 	if (gpAgentUiRegistry != nullptr)
@@ -459,6 +457,10 @@ void TweaksScreen::RenderSectionWindow(int64_t iSection)
 	siDrawingSection = iSection;
 	mspSectionDescriptions[iSection].pRender(*this);
 	siDrawingSection = kiInvalidTweakSection;
+	if (!mActiveSlider.empty())
+	{
+		miActiveSliderSection = iSection;
+	}
 
 	ImGui::PopFont();
 	ImGui::End();

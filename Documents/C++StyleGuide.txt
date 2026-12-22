@@ -304,7 +304,7 @@ binding of rule 8 enumeration or rule 38 associative-container iteration
     "const wchar_t*" parameter stays when a caller can pass null or when its
     value reaches an API that needs a null-terminated string: void
     UpdateTextArea(TextAreas eTextArea, std::string_view pcCharacters); bool
-    BeginSubtab(const char* pcLabel, int64_t iSection, int64_t iTab);
+    BeginSubtab(const char* pcLabel, int64_t iTab);
 
 41. Explicitly use std:: namespace, do not `using namespace std;`: std::vector,
     std::string, std::unordered_map NOTE: The following global namespaces are

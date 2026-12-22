@@ -11,18 +11,16 @@ namespace engine
 
 void RenderWaterSection(TweaksScreen& rScreen)
 {
-	int64_t iSection = giTweakSectionWater;
-
 	rScreen.WrapperSeparatorText("Isolation");
 	WrapperToggle("Water Disable Low Waves", &gWaterDisableLowWaves);
 	WrapperToggle("Water Disable Medium Waves", &gWaterDisableMediumWaves);
 	WrapperToggle("Water Disable Beach Waves", &gWaterDisableBeachWaves);
 	WrapperToggle("Water Disable Normal Textures", &gWaterDisableNormalTextures);
-	rScreen.WrapperSlider("Water Medium Normal Blend", gWaterMediumNormalBlend, iSection);
+	rScreen.WrapperSlider("Water Medium Normal Blend", gWaterMediumNormalBlend);
 
 	if (ImGui::BeginTabBar("WaterTabs"))
 	{
-		if (rScreen.BeginSubtab("Specular", iSection, 0))
+		if (rScreen.BeginSubtab("Specular", 0))
 		{
 			if (ImGui::BeginTable("WaterSpecularColumns", 2))
 			{
@@ -30,239 +28,239 @@ void RenderWaterSection(TweaksScreen& rScreen)
 
 				rScreen.WrapperSeparatorText("Normals");
 				rScreen.ChevronIndexSelector("Water Normal Index One", gWaterNormalIndexOne, TextureManager::kpWaterNormalNames);
-				rScreen.WrapperSlider("Lighting Sampled Normals One Size", gLightingSampledNormalsOneSize, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Sampled Normals Weight One Minimum", gLightingSampledNormalsWeightOneMinimum, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Sampled Normals Weight One Maximum", gLightingSampledNormalsWeightOneMaximum, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Normal Rotation One", gWaterNormalRotationOne, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Sampled Normals Speed One Minimum", gLightingSampledNormalsSpeedOneMinimum, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Sampled Normals Speed One Maximum", gLightingSampledNormalsSpeedOneMaximum, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Normal Speed Direction One", gWaterNormalSpeedDirectionOne, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Normal Patch Blend One", gWaterNormalPatchBlendOne, iSection, 1.0f);
+				rScreen.WrapperSlider("Lighting Sampled Normals One Size", gLightingSampledNormalsOneSize, 1.0f);
+				rScreen.WrapperSlider("Lighting Sampled Normals Weight One Minimum", gLightingSampledNormalsWeightOneMinimum, 1.0f);
+				rScreen.WrapperSlider("Lighting Sampled Normals Weight One Maximum", gLightingSampledNormalsWeightOneMaximum, 1.0f);
+				rScreen.WrapperSlider("Water Normal Rotation One", gWaterNormalRotationOne, 1.0f);
+				rScreen.WrapperSlider("Lighting Sampled Normals Speed One Minimum", gLightingSampledNormalsSpeedOneMinimum, 1.0f);
+				rScreen.WrapperSlider("Lighting Sampled Normals Speed One Maximum", gLightingSampledNormalsSpeedOneMaximum, 1.0f);
+				rScreen.WrapperSlider("Water Normal Speed Direction One", gWaterNormalSpeedDirectionOne, 1.0f);
+				rScreen.WrapperSlider("Water Normal Patch Blend One", gWaterNormalPatchBlendOne, 1.0f);
 
 				rScreen.ChevronIndexSelector("Water Normal Index Two", gWaterNormalIndexTwo, TextureManager::kpWaterNormalNames);
-				rScreen.WrapperSlider("Lighting Sampled Normals Two Size", gLightingSampledNormalsTwoSize, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Sampled Normals Weight Two Minimum", gLightingSampledNormalsWeightTwoMinimum, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Sampled Normals Weight Two Maximum", gLightingSampledNormalsWeightTwoMaximum, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Normal Rotation Two", gWaterNormalRotationTwo, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Sampled Normals Speed Two Minimum", gLightingSampledNormalsSpeedTwoMinimum, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Sampled Normals Speed Two Maximum", gLightingSampledNormalsSpeedTwoMaximum, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Normal Speed Direction Two", gWaterNormalSpeedDirectionTwo, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Normal Patch Blend Two", gWaterNormalPatchBlendTwo, iSection, 1.0f);
+				rScreen.WrapperSlider("Lighting Sampled Normals Two Size", gLightingSampledNormalsTwoSize, 1.0f);
+				rScreen.WrapperSlider("Lighting Sampled Normals Weight Two Minimum", gLightingSampledNormalsWeightTwoMinimum, 1.0f);
+				rScreen.WrapperSlider("Lighting Sampled Normals Weight Two Maximum", gLightingSampledNormalsWeightTwoMaximum, 1.0f);
+				rScreen.WrapperSlider("Water Normal Rotation Two", gWaterNormalRotationTwo, 1.0f);
+				rScreen.WrapperSlider("Lighting Sampled Normals Speed Two Minimum", gLightingSampledNormalsSpeedTwoMinimum, 1.0f);
+				rScreen.WrapperSlider("Lighting Sampled Normals Speed Two Maximum", gLightingSampledNormalsSpeedTwoMaximum, 1.0f);
+				rScreen.WrapperSlider("Water Normal Speed Direction Two", gWaterNormalSpeedDirectionTwo, 1.0f);
+				rScreen.WrapperSlider("Water Normal Patch Blend Two", gWaterNormalPatchBlendTwo, 1.0f);
 
 				rScreen.ChevronIndexSelector("Water Normal Index Three", gWaterNormalIndexThree, TextureManager::kpWaterNormalNames);
-				rScreen.WrapperSlider("Lighting Sampled Normals Three Size", gLightingSampledNormalsThreeSize, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Sampled Normals Weight Three Minimum", gLightingSampledNormalsWeightThreeMinimum, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Sampled Normals Weight Three Maximum", gLightingSampledNormalsWeightThreeMaximum, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Normal Rotation Three", gWaterNormalRotationThree, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Sampled Normals Speed Three Minimum", gLightingSampledNormalsSpeedThreeMinimum, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Sampled Normals Speed Three Maximum", gLightingSampledNormalsSpeedThreeMaximum, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Normal Speed Direction Three", gWaterNormalSpeedDirectionThree, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Normal Patch Blend Three", gWaterNormalPatchBlendThree, iSection, 1.0f);
+				rScreen.WrapperSlider("Lighting Sampled Normals Three Size", gLightingSampledNormalsThreeSize, 1.0f);
+				rScreen.WrapperSlider("Lighting Sampled Normals Weight Three Minimum", gLightingSampledNormalsWeightThreeMinimum, 1.0f);
+				rScreen.WrapperSlider("Lighting Sampled Normals Weight Three Maximum", gLightingSampledNormalsWeightThreeMaximum, 1.0f);
+				rScreen.WrapperSlider("Water Normal Rotation Three", gWaterNormalRotationThree, 1.0f);
+				rScreen.WrapperSlider("Lighting Sampled Normals Speed Three Minimum", gLightingSampledNormalsSpeedThreeMinimum, 1.0f);
+				rScreen.WrapperSlider("Lighting Sampled Normals Speed Three Maximum", gLightingSampledNormalsSpeedThreeMaximum, 1.0f);
+				rScreen.WrapperSlider("Water Normal Speed Direction Three", gWaterNormalSpeedDirectionThree, 1.0f);
+				rScreen.WrapperSlider("Water Normal Patch Blend Three", gWaterNormalPatchBlendThree, 1.0f);
 
-				rScreen.WrapperSlider("Water Depth Reflection Feather", gWaterDepthReflectionFeather, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Wave Normal Blend", gWaterWaveNormalBlend, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Depth Reflection Feather", gWaterDepthReflectionFeather, 1.0f);
+				rScreen.WrapperSlider("Water Wave Normal Blend", gWaterWaveNormalBlend, 1.0f);
 
 				ImGui::TableNextColumn();
 
 				rScreen.WrapperSeparatorText("Skybox");
 				rScreen.ChevronIndexSelector("Water Skybox Texture", gWaterSkyboxTexture, TextureManager::kCubemapEnvironmentNames);
-				rScreen.WrapperSlider("Lighting Water Skybox Sun Bias Sunrise", gLightingWaterSkyboxSunBiasSunrise, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox Sun Bias Noon", gLightingWaterSkyboxSunBiasNoon, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox Normal Blend Wave", gLightingWaterSkyboxNormalBlendWave, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox Intensity", gLightingWaterSkyboxIntensity, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox Add", gLightingWaterSkyboxAdd, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Ambient Floor", gWaterAmbientFloor, iSection, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Sun Bias Sunrise", gLightingWaterSkyboxSunBiasSunrise, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Sun Bias Noon", gLightingWaterSkyboxSunBiasNoon, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Normal Blend Wave", gLightingWaterSkyboxNormalBlendWave, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Intensity", gLightingWaterSkyboxIntensity, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Add", gLightingWaterSkyboxAdd, 1.0f);
+				rScreen.WrapperSlider("Water Ambient Floor", gWaterAmbientFloor, 1.0f);
 
 				ImGui::Spacing();
-				rScreen.WrapperSlider("Lighting Water Skybox One", gLightingWaterSkyboxOne, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox One Sunrise", gLightingWaterSkyboxOneSunrise, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox One Night", gLightingWaterSkyboxOneNight, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox One Power", gLightingWaterSkyboxOnePower, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox One Normal Soften Sunrise", gLightingWaterSkyboxOneNormalSoftenSunrise, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox One Normal Soften Noon", gLightingWaterSkyboxOneNormalSoftenNoon, iSection, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox One", gLightingWaterSkyboxOne, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox One Sunrise", gLightingWaterSkyboxOneSunrise, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox One Night", gLightingWaterSkyboxOneNight, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox One Power", gLightingWaterSkyboxOnePower, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox One Normal Soften Sunrise", gLightingWaterSkyboxOneNormalSoftenSunrise, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox One Normal Soften Noon", gLightingWaterSkyboxOneNormalSoftenNoon, 1.0f);
 
 				ImGui::Spacing();
-				rScreen.WrapperSlider("Lighting Water Skybox Two", gLightingWaterSkyboxTwo, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox Two Sunrise", gLightingWaterSkyboxTwoSunrise, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox Two Night", gLightingWaterSkyboxTwoNight, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox Two Power", gLightingWaterSkyboxTwoPower, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox Two Normal Soften Sunrise", gLightingWaterSkyboxTwoNormalSoftenSunrise, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox Two Normal Soften Noon", gLightingWaterSkyboxTwoNormalSoftenNoon, iSection, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Two", gLightingWaterSkyboxTwo, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Two Sunrise", gLightingWaterSkyboxTwoSunrise, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Two Night", gLightingWaterSkyboxTwoNight, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Two Power", gLightingWaterSkyboxTwoPower, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Two Normal Soften Sunrise", gLightingWaterSkyboxTwoNormalSoftenSunrise, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Two Normal Soften Noon", gLightingWaterSkyboxTwoNormalSoftenNoon, 1.0f);
 
 				ImGui::Spacing();
-				rScreen.WrapperSlider("Lighting Water Skybox Three", gLightingWaterSkyboxThree, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox Three Sunrise", gLightingWaterSkyboxThreeSunrise, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox Three Night", gLightingWaterSkyboxThreeNight, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox Three Power", gLightingWaterSkyboxThreePower, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox Three Normal Soften Sunrise", gLightingWaterSkyboxThreeNormalSoftenSunrise, iSection, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Skybox Three Normal Soften Noon", gLightingWaterSkyboxThreeNormalSoftenNoon, iSection, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Three", gLightingWaterSkyboxThree, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Three Sunrise", gLightingWaterSkyboxThreeSunrise, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Three Night", gLightingWaterSkyboxThreeNight, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Three Power", gLightingWaterSkyboxThreePower, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Three Normal Soften Sunrise", gLightingWaterSkyboxThreeNormalSoftenSunrise, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Three Normal Soften Noon", gLightingWaterSkyboxThreeNormalSoftenNoon, 1.0f);
 
 				ImGui::Spacing();
-				rScreen.WrapperSlider("Lighting Water Skybox Level Of Detail", gLightingWaterSkyboxLevelOfDetail, iSection, 1.0f);
+				rScreen.WrapperSlider("Lighting Water Skybox Level Of Detail", gLightingWaterSkyboxLevelOfDetail, 1.0f);
 
 				rScreen.WrapperSeparatorText("Skybox One Sampling");
-				rScreen.WrapperSlider("Water Skybox One Sample Count", gWaterSkyboxOneSampleCount, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Skybox One Sample Radius", gWaterSkyboxOneSampleRadius, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Skybox One Sample Blend", gWaterSkyboxOneSampleBlend, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Skybox One Sample Count", gWaterSkyboxOneSampleCount, 1.0f);
+				rScreen.WrapperSlider("Water Skybox One Sample Radius", gWaterSkyboxOneSampleRadius, 1.0f);
+				rScreen.WrapperSlider("Water Skybox One Sample Blend", gWaterSkyboxOneSampleBlend, 1.0f);
 
 				rScreen.WrapperSeparatorText("Height Darken");
-				rScreen.WrapperSlider("Water Height Darken Top", gWaterHeightDarkenTop, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Height Darken Bottom", gWaterHeightDarkenBottom, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Height Darken Target", gWaterHeightDarkenTarget, iSection, 1.0f);
-				rScreen.WrapperSlider("Water Height Darken Lighting", gWaterHeightDarkenLighting, iSection, 1.0f);
+				rScreen.WrapperSlider("Water Height Darken Top", gWaterHeightDarkenTop, 1.0f);
+				rScreen.WrapperSlider("Water Height Darken Bottom", gWaterHeightDarkenBottom, 1.0f);
+				rScreen.WrapperSlider("Water Height Darken Target", gWaterHeightDarkenTarget, 1.0f);
+				rScreen.WrapperSlider("Water Height Darken Lighting", gWaterHeightDarkenLighting, 1.0f);
 
 				ImGui::EndTable();
 			}
 			ImGui::EndTabItem();
 		}
-		if (rScreen.BeginSubtab("Low", iSection, 1))
+		if (rScreen.BeginSubtab("Low", 1))
 		{
-			rScreen.WrapperSlider("Water Low Count", gWaterLowCount, iSection);
+			rScreen.WrapperSlider("Water Low Count", gWaterLowCount);
 
 			rScreen.WrapperSeparatorText("Wave");
-			rScreen.WrapperSlider("Water Low Direction Degrees", gWaterLowDirectionDegrees, iSection);
-			rScreen.WrapperSlider("Water Low Spread Degrees", gWaterLowSpreadDegrees, iSection);
-			rScreen.WrapperSlider("Water Low Wavelength Shortest", gWaterLowWavelengthShortest, iSection);
-			rScreen.WrapperSlider("Water Low Wavelength Longest", gWaterLowWavelengthLongest, iSection);
-			rScreen.WrapperSlider("Water Low Slope", gWaterLowSlope, iSection);
-			rScreen.WrapperSlider("Water Low Choppiness", gWaterLowChoppiness, iSection);
-			rScreen.WrapperSlider("Water Low Time Scale", gWaterLowTimeScale, iSection);
+			rScreen.WrapperSlider("Water Low Direction Degrees", gWaterLowDirectionDegrees);
+			rScreen.WrapperSlider("Water Low Spread Degrees", gWaterLowSpreadDegrees);
+			rScreen.WrapperSlider("Water Low Wavelength Shortest", gWaterLowWavelengthShortest);
+			rScreen.WrapperSlider("Water Low Wavelength Longest", gWaterLowWavelengthLongest);
+			rScreen.WrapperSlider("Water Low Slope", gWaterLowSlope);
+			rScreen.WrapperSlider("Water Low Choppiness", gWaterLowChoppiness);
+			rScreen.WrapperSlider("Water Low Time Scale", gWaterLowTimeScale);
 
 			rScreen.WrapperSeparatorText("Camera Fade");
-			rScreen.WrapperSlider("Water Low Amplitude Fade Start", gWaterLowAmplitudeFadeStart, iSection);
-			rScreen.WrapperSlider("Water Low Amplitude Fade End", gWaterLowAmplitudeFadeEnd, iSection);
+			rScreen.WrapperSlider("Water Low Amplitude Fade Start", gWaterLowAmplitudeFadeStart);
+			rScreen.WrapperSlider("Water Low Amplitude Fade End", gWaterLowAmplitudeFadeEnd);
 
 			ImGui::EndTabItem();
 		}
-		if (rScreen.BeginSubtab("Medium", iSection, 2))
+		if (rScreen.BeginSubtab("Medium", 2))
 		{
 			rScreen.WrapperSeparatorText("Spectrum");
-			rScreen.WrapperSlider("Water Medium Wind Speed", gWaterMediumWindSpeed, iSection);
-			rScreen.WrapperSlider("Water Medium Wind Direction Degrees", gWaterMediumWindDirectionDegrees, iSection);
-			rScreen.WrapperSlider("Water Medium Fetch", gWaterMediumFetch, iSection);
-			rScreen.WrapperSlider("Water Medium Water Depth", gWaterMediumWaterDepth, iSection);
-			rScreen.WrapperSlider("Water Medium Swell", gWaterMediumSwell, iSection);
-			rScreen.WrapperSlider("Water Medium Directional Spread", gWaterMediumDirectionalSpread, iSection);
-			rScreen.WrapperSlider("Water Medium Short Wave Damping", gWaterMediumShortWaveDamping, iSection);
+			rScreen.WrapperSlider("Water Medium Wind Speed", gWaterMediumWindSpeed);
+			rScreen.WrapperSlider("Water Medium Wind Direction Degrees", gWaterMediumWindDirectionDegrees);
+			rScreen.WrapperSlider("Water Medium Fetch", gWaterMediumFetch);
+			rScreen.WrapperSlider("Water Medium Water Depth", gWaterMediumWaterDepth);
+			rScreen.WrapperSlider("Water Medium Swell", gWaterMediumSwell);
+			rScreen.WrapperSlider("Water Medium Directional Spread", gWaterMediumDirectionalSpread);
+			rScreen.WrapperSlider("Water Medium Short Wave Damping", gWaterMediumShortWaveDamping);
 
 			rScreen.WrapperSeparatorText("Wave");
-			rScreen.WrapperSlider("Water Medium Time Scale", gWaterMediumTimeScale, iSection);
-			rScreen.WrapperSlider("Water Medium Choppiness", gWaterMediumChoppiness, iSection);
-			rScreen.WrapperSlider("Water Medium Asymmetry Skew", gWaterMediumAsymmetrySkew, iSection);
-			rScreen.WrapperSlider("Water Medium Amplitude Scale", gWaterMediumAmplitudeScale, iSection);
+			rScreen.WrapperSlider("Water Medium Time Scale", gWaterMediumTimeScale);
+			rScreen.WrapperSlider("Water Medium Choppiness", gWaterMediumChoppiness);
+			rScreen.WrapperSlider("Water Medium Asymmetry Skew", gWaterMediumAsymmetrySkew);
+			rScreen.WrapperSlider("Water Medium Amplitude Scale", gWaterMediumAmplitudeScale);
 
 			rScreen.WrapperSeparatorText("Cascades");
 			WrapperToggle("Water Medium Cascade Two Enabled", &gWaterMediumCascadeTwoEnabled);
-			rScreen.WrapperSlider("Water Medium Cascade Zero Resolution", gWaterMediumCascadeZeroResolution, iSection);
-			rScreen.WrapperSlider("Water Medium Cascade One Resolution", gWaterMediumCascadeOneResolution, iSection);
-			rScreen.WrapperSlider("Water Medium Cascade Two Resolution", gWaterMediumCascadeTwoResolution, iSection);
-			rScreen.WrapperSlider("Water Medium Cascade Zero Size", gWaterMediumCascadeZeroSize, iSection);
-			rScreen.WrapperSlider("Water Medium Cascade One Size", gWaterMediumCascadeOneSize, iSection);
-			rScreen.WrapperSlider("Water Medium Cascade Two Size", gWaterMediumCascadeTwoSize, iSection);
-			rScreen.WrapperSlider("Water Medium Cascade Zero Weight", gWaterMediumCascadeZeroWeight, iSection);
-			rScreen.WrapperSlider("Water Medium Cascade One Weight", gWaterMediumCascadeOneWeight, iSection);
-			rScreen.WrapperSlider("Water Medium Cascade Two Weight", gWaterMediumCascadeTwoWeight, iSection);
+			rScreen.WrapperSlider("Water Medium Cascade Zero Resolution", gWaterMediumCascadeZeroResolution);
+			rScreen.WrapperSlider("Water Medium Cascade One Resolution", gWaterMediumCascadeOneResolution);
+			rScreen.WrapperSlider("Water Medium Cascade Two Resolution", gWaterMediumCascadeTwoResolution);
+			rScreen.WrapperSlider("Water Medium Cascade Zero Size", gWaterMediumCascadeZeroSize);
+			rScreen.WrapperSlider("Water Medium Cascade One Size", gWaterMediumCascadeOneSize);
+			rScreen.WrapperSlider("Water Medium Cascade Two Size", gWaterMediumCascadeTwoSize);
+			rScreen.WrapperSlider("Water Medium Cascade Zero Weight", gWaterMediumCascadeZeroWeight);
+			rScreen.WrapperSlider("Water Medium Cascade One Weight", gWaterMediumCascadeOneWeight);
+			rScreen.WrapperSlider("Water Medium Cascade Two Weight", gWaterMediumCascadeTwoWeight);
 
 			rScreen.WrapperSeparatorText("Camera Fade");
-			rScreen.WrapperSlider("Water Medium Amplitude Fade Start", gWaterMediumAmplitudeFadeStart, iSection);
-			rScreen.WrapperSlider("Water Medium Amplitude Fade End", gWaterMediumAmplitudeFadeEnd, iSection);
+			rScreen.WrapperSlider("Water Medium Amplitude Fade Start", gWaterMediumAmplitudeFadeStart);
+			rScreen.WrapperSlider("Water Medium Amplitude Fade End", gWaterMediumAmplitudeFadeEnd);
 
 			ImGui::EndTabItem();
 		}
-		if (rScreen.BeginSubtab("Depth", iSection, 3))
+		if (rScreen.BeginSubtab("Depth", 3))
 		{
 			rScreen.WrapperSeparatorText("Terrain Fade");
-			rScreen.WrapperSlider("Water Terrain Height##Depth", gWaterTerrainHeight, iSection);
-			rScreen.WrapperSlider("Water Terrain Fade", gWaterTerrainFade, iSection);
+			rScreen.WrapperSlider("Water Terrain Height##Depth", gWaterTerrainHeight);
+			rScreen.WrapperSlider("Water Terrain Fade", gWaterTerrainFade);
 
 			rScreen.WrapperSeparatorText("Depth Color");
 			rScreen.ChevronIndexSelector("Water Depth Lookup Table Texture", gWaterDepthLookupTableTexture, TextureManager::kpWaterDepthLutNames);
-			rScreen.WrapperSlider("Water Depth Lookup Table Feather", gWaterDepthLookupTableFeather, iSection);
-			rScreen.WrapperSlider("Water Depth Lookup Table Sunset Fade Power", gWaterDepthLookupTableSunsetFadePower, iSection);
-			rScreen.WrapperSlider("Water Depth Lookup Table Sunset Fade Intensity", gWaterDepthLookupTableSunsetFadeIntensity, iSection);
-			rScreen.WrapperSlider("Water Depth Color Feather", gWaterDepthColorFeather, iSection);
-			rScreen.WrapperSlider("Water Depth Color Floor", gWaterDepthColorFloor, iSection);
-			rScreen.WrapperSlider("Water Undersea Compression", gWaterUnderseaCompression, iSection);
-			rScreen.WrapperSlider("Water Color Bottom", gWaterColorBottom, iSection);
-			rScreen.WrapperSlider("Water Color Height", gWaterColorHeight, iSection);
+			rScreen.WrapperSlider("Water Depth Lookup Table Feather", gWaterDepthLookupTableFeather);
+			rScreen.WrapperSlider("Water Depth Lookup Table Sunset Fade Power", gWaterDepthLookupTableSunsetFadePower);
+			rScreen.WrapperSlider("Water Depth Lookup Table Sunset Fade Intensity", gWaterDepthLookupTableSunsetFadeIntensity);
+			rScreen.WrapperSlider("Water Depth Color Feather", gWaterDepthColorFeather);
+			rScreen.WrapperSlider("Water Depth Color Floor", gWaterDepthColorFloor);
+			rScreen.WrapperSlider("Water Undersea Compression", gWaterUnderseaCompression);
+			rScreen.WrapperSlider("Water Color Bottom", gWaterColorBottom);
+			rScreen.WrapperSlider("Water Color Height", gWaterColorHeight);
 
 			rScreen.WrapperSeparatorText("Fresnel");
-			rScreen.WrapperSlider("Water Fresnel", gWaterFresnel, iSection);
+			rScreen.WrapperSlider("Water Fresnel", gWaterFresnel);
 
 			rScreen.WrapperSeparatorText("Color Noise");
 			rScreen.ChevronIndexSelector("Water Color Noise Texture", gWaterColorNoiseTexture, TextureManager::kpNoiseTextureNames);
-			rScreen.WrapperSlider("Water Color Noise Frequency", gWaterColorNoiseFrequency, iSection);
-			rScreen.WrapperSlider("Water Color Noise Amount", gWaterColorNoiseAmount, iSection);
-			rScreen.WrapperSlider("Water Color Noise Weight One", gWaterColorNoiseWeightOne, iSection);
-			rScreen.WrapperSlider("Water Color Noise Multiplier One", gWaterColorNoiseMultiplierOne, iSection);
-			rScreen.WrapperSlider("Water Color Noise Weight Two", gWaterColorNoiseWeightTwo, iSection);
-			rScreen.WrapperSlider("Water Color Noise Multiplier Two", gWaterColorNoiseMultiplierTwo, iSection);
-			rScreen.WrapperSlider("Water Color Noise Patch Blend", gWaterColorNoisePatchBlend, iSection);
+			rScreen.WrapperSlider("Water Color Noise Frequency", gWaterColorNoiseFrequency);
+			rScreen.WrapperSlider("Water Color Noise Amount", gWaterColorNoiseAmount);
+			rScreen.WrapperSlider("Water Color Noise Weight One", gWaterColorNoiseWeightOne);
+			rScreen.WrapperSlider("Water Color Noise Multiplier One", gWaterColorNoiseMultiplierOne);
+			rScreen.WrapperSlider("Water Color Noise Weight Two", gWaterColorNoiseWeightTwo);
+			rScreen.WrapperSlider("Water Color Noise Multiplier Two", gWaterColorNoiseMultiplierTwo);
+			rScreen.WrapperSlider("Water Color Noise Patch Blend", gWaterColorNoisePatchBlend);
 
 			ImGui::EndTabItem();
 		}
-		if (rScreen.BeginSubtab("Beach", iSection, 4))
+		if (rScreen.BeginSubtab("Beach", 4))
 		{
 			rScreen.WrapperSeparatorText("Breaking");
-			rScreen.WrapperSlider("Water Break Start Depth", gWaterBreakStartDepth, iSection);
-			rScreen.WrapperSlider("Water Break End Depth", gWaterBreakEndDepth, iSection);
-			rScreen.WrapperSlider("Water Break Blend Curve", gWaterBreakBlendCurve, iSection);
-			rScreen.WrapperSlider("Water Medium Shore Softness", gWaterMediumShoreSoftness, iSection);
+			rScreen.WrapperSlider("Water Break Start Depth", gWaterBreakStartDepth);
+			rScreen.WrapperSlider("Water Break End Depth", gWaterBreakEndDepth);
+			rScreen.WrapperSlider("Water Break Blend Curve", gWaterBreakBlendCurve);
+			rScreen.WrapperSlider("Water Medium Shore Softness", gWaterMediumShoreSoftness);
 
 			rScreen.WrapperSeparatorText("Skybox Lobe Reduction");
-			rScreen.WrapperSlider("Lighting Water Skybox One Beach Reduction", gLightingWaterSkyboxOneBeachReduction, iSection);
-			rScreen.WrapperSlider("Lighting Water Skybox Two Beach Reduction", gLightingWaterSkyboxTwoBeachReduction, iSection);
-			rScreen.WrapperSlider("Lighting Water Skybox Three Beach Reduction", gLightingWaterSkyboxThreeBeachReduction, iSection);
+			rScreen.WrapperSlider("Lighting Water Skybox One Beach Reduction", gLightingWaterSkyboxOneBeachReduction);
+			rScreen.WrapperSlider("Lighting Water Skybox Two Beach Reduction", gLightingWaterSkyboxTwoBeachReduction);
+			rScreen.WrapperSlider("Lighting Water Skybox Three Beach Reduction", gLightingWaterSkyboxThreeBeachReduction);
 
 			rScreen.WrapperSeparatorText("Shore Waves");
-			rScreen.WrapperSlider("Water Beach Wave Amplitude", gWaterBeachWaveAmplitude, iSection);
-			rScreen.WrapperSlider("Water Terrain Height##Beach", gWaterTerrainHeight, iSection);
-			rScreen.WrapperSlider("Water Beach Wavelength Offshore", gWaterBeachWavelengthOffshore, iSection);
-			rScreen.WrapperSlider("Water Beach Wavelength Nearshore", gWaterBeachWavelengthNearshore, iSection);
-			rScreen.WrapperSlider("Water Beach Shoal Decay", gWaterBeachShoalDecay, iSection);
-			rScreen.WrapperSlider("Water Beach Offshore Fade Start", gWaterBeachOffshoreFadeStart, iSection);
-			rScreen.WrapperSlider("Water Beach Offshore Fade End", gWaterBeachOffshoreFadeEnd, iSection);
-			rScreen.WrapperSlider("Water Beach Steepness", gWaterBeachSteepness, iSection);
-			rScreen.WrapperSlider("Water Beach Crest Sharpness", gWaterBeachCrestSharpness, iSection);
-			rScreen.WrapperSlider("Water Beach Wave Speed", gWaterBeachWaveSpeed, iSection);
-			rScreen.WrapperSlider("Water Beach Set Speed", gWaterBeachSetSpeed, iSection);
-			rScreen.WrapperSlider("Water Beach Noise Frequency", gWaterBeachNoiseFrequency, iSection);
-			rScreen.WrapperSlider("Water Beach Phase Jitter", gWaterBeachPhaseJitter, iSection);
-			rScreen.WrapperSlider("Water Beach Reef Boost", gWaterBeachReefBoost, iSection);
+			rScreen.WrapperSlider("Water Beach Wave Amplitude", gWaterBeachWaveAmplitude);
+			rScreen.WrapperSlider("Water Terrain Height##Beach", gWaterTerrainHeight);
+			rScreen.WrapperSlider("Water Beach Wavelength Offshore", gWaterBeachWavelengthOffshore);
+			rScreen.WrapperSlider("Water Beach Wavelength Nearshore", gWaterBeachWavelengthNearshore);
+			rScreen.WrapperSlider("Water Beach Shoal Decay", gWaterBeachShoalDecay);
+			rScreen.WrapperSlider("Water Beach Offshore Fade Start", gWaterBeachOffshoreFadeStart);
+			rScreen.WrapperSlider("Water Beach Offshore Fade End", gWaterBeachOffshoreFadeEnd);
+			rScreen.WrapperSlider("Water Beach Steepness", gWaterBeachSteepness);
+			rScreen.WrapperSlider("Water Beach Crest Sharpness", gWaterBeachCrestSharpness);
+			rScreen.WrapperSlider("Water Beach Wave Speed", gWaterBeachWaveSpeed);
+			rScreen.WrapperSlider("Water Beach Set Speed", gWaterBeachSetSpeed);
+			rScreen.WrapperSlider("Water Beach Noise Frequency", gWaterBeachNoiseFrequency);
+			rScreen.WrapperSlider("Water Beach Phase Jitter", gWaterBeachPhaseJitter);
+			rScreen.WrapperSlider("Water Beach Reef Boost", gWaterBeachReefBoost);
 
 			rScreen.WrapperSeparatorText("Surf Foam");
-			rScreen.WrapperSlider("Water Beach Breaker Offshore End", gWaterBeachBreakerOffshoreEnd, iSection);
-			rScreen.WrapperSlider("Water Beach Surf Foam Emission", gWaterBeachSurfFoamEmission, iSection);
-			rScreen.WrapperSlider("Water Beach Surf Foam Fade Start", gWaterBeachSurfFoamFadeStart, iSection);
-			rScreen.WrapperSlider("Water Beach Surf Foam Fade End", gWaterBeachSurfFoamFadeEnd, iSection);
+			rScreen.WrapperSlider("Water Beach Breaker Offshore End", gWaterBeachBreakerOffshoreEnd);
+			rScreen.WrapperSlider("Water Beach Surf Foam Emission", gWaterBeachSurfFoamEmission);
+			rScreen.WrapperSlider("Water Beach Surf Foam Fade Start", gWaterBeachSurfFoamFadeStart);
+			rScreen.WrapperSlider("Water Beach Surf Foam Fade End", gWaterBeachSurfFoamFadeEnd);
 
 			ImGui::EndTabItem();
 		}
-		if (rScreen.BeginSubtab("Foam", iSection, 5))
+		if (rScreen.BeginSubtab("Foam", 5))
 		{
 			WrapperToggle("Water Foam Enabled", &gWaterFoamEnabled);
-			rScreen.WrapperSlider("Water Foam Tile Size", gWaterFoamTileSize, iSection);
-			rScreen.WrapperSlider("Water Foam Tile Texture Density", gWaterFoamTileTextureDensity, iSection);
-			rScreen.WrapperSlider("Water Foam Emission Rate", gWaterFoamEmissionRate, iSection);
-			rScreen.WrapperSlider("Water Foam J Start", gWaterFoamJStart, iSection);
-			rScreen.WrapperSlider("Water Foam J Full", gWaterFoamJFull, iSection);
-			rScreen.WrapperSlider("Water Foam Half Life", gWaterFoamHalfLife, iSection);
+			rScreen.WrapperSlider("Water Foam Tile Size", gWaterFoamTileSize);
+			rScreen.WrapperSlider("Water Foam Tile Texture Density", gWaterFoamTileTextureDensity);
+			rScreen.WrapperSlider("Water Foam Emission Rate", gWaterFoamEmissionRate);
+			rScreen.WrapperSlider("Water Foam J Start", gWaterFoamJStart);
+			rScreen.WrapperSlider("Water Foam J Full", gWaterFoamJFull);
+			rScreen.WrapperSlider("Water Foam Half Life", gWaterFoamHalfLife);
 			rScreen.ChevronIndexSelector("Water Foam Texture Index", gWaterFoamTextureIndex, TextureManager::kpWaterFoamNames);
-			rScreen.WrapperSlider("Water Foam Texture Tile Size", gWaterFoamTextureTileSize, iSection);
-			rScreen.WrapperSlider("Water Foam Texture Strength", gWaterFoamTextureStrength, iSection);
-			rScreen.WrapperSlider("Water Foam Texture Patch Blend", gWaterFoamTexturePatchBlend, iSection);
-			rScreen.WrapperSlider("Water Foam Edge Softness", gWaterFoamEdgeSoftness, iSection);
-			rScreen.WrapperSlider("Water Foam Erosion Curve", gWaterFoamErosionCurve, iSection);
-			rScreen.WrapperSlider("Water Foam Distance Soften", gWaterFoamDistanceSoften, iSection);
+			rScreen.WrapperSlider("Water Foam Texture Tile Size", gWaterFoamTextureTileSize);
+			rScreen.WrapperSlider("Water Foam Texture Strength", gWaterFoamTextureStrength);
+			rScreen.WrapperSlider("Water Foam Texture Patch Blend", gWaterFoamTexturePatchBlend);
+			rScreen.WrapperSlider("Water Foam Edge Softness", gWaterFoamEdgeSoftness);
+			rScreen.WrapperSlider("Water Foam Erosion Curve", gWaterFoamErosionCurve);
+			rScreen.WrapperSlider("Water Foam Distance Soften", gWaterFoamDistanceSoften);
 			rScreen.ChevronIndexSelector("Water Foam Breakup Texture Index", gWaterFoamBreakupTextureIndex, TextureManager::kpNoiseTextureNames);
-			rScreen.WrapperSlider("Water Foam Breakup Tile Size", gWaterFoamBreakupTileSize, iSection);
-			rScreen.WrapperSlider("Water Foam Breakup Amount", gWaterFoamBreakupAmount, iSection);
-			rScreen.WrapperSlider("Water Foam Breakup Patch Blend", gWaterFoamBreakupPatchBlend, iSection);
+			rScreen.WrapperSlider("Water Foam Breakup Tile Size", gWaterFoamBreakupTileSize);
+			rScreen.WrapperSlider("Water Foam Breakup Amount", gWaterFoamBreakupAmount);
+			rScreen.WrapperSlider("Water Foam Breakup Patch Blend", gWaterFoamBreakupPatchBlend);
 			ImGui::EndTabItem();
 		}
-		if (rScreen.BeginSubtab("Break Repetition", iSection, 6))
+		if (rScreen.BeginSubtab("Break Repetition", 6))
 		{
-			rScreen.WrapperSlider("Patch Weight Threshold", gPatchWeightThreshold, iSection);
+			rScreen.WrapperSlider("Patch Weight Threshold", gPatchWeightThreshold);
 			WrapperToggle("Water Normal Patch Blend One Enabled", &gWaterNormalPatchBlendOneEnabled);
 			WrapperToggle("Water Normal Patch Blend Two Enabled", &gWaterNormalPatchBlendTwoEnabled);
 			WrapperToggle("Water Normal Patch Blend Three Enabled", &gWaterNormalPatchBlendThreeEnabled);

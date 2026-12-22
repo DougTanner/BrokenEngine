@@ -12,24 +12,22 @@ namespace engine
 
 void RenderMiscellaneousSection(TweaksScreen& rScreen)
 {
-	int64_t iSection = giTweakSectionMiscellaneous;
-
 	rScreen.WrapperSeparatorText("Misc");
-	rScreen.WrapperSlider("Misc Debug Texture Linear Range", gMiscDebugTextureLinearRange, iSection);
-	rScreen.WrapperSlider("Extra Area", gExtraArea, iSection);
+	rScreen.WrapperSlider("Misc Debug Texture Linear Range", gMiscDebugTextureLinearRange);
+	rScreen.WrapperSlider("Extra Area", gExtraArea);
 
 	WrapperToggle("Orthographic Projection", &gOrthographicProjection);
 	ImGui::BeginDisabled(gOrthographicProjection.Get<bool>());
-	rScreen.WrapperSlider("Field of View", gFieldOfView, iSection);
-	rScreen.WrapperSlider("Camera Tilt", gCameraTilt, iSection);
+	rScreen.WrapperSlider("Field of View", gFieldOfView);
+	rScreen.WrapperSlider("Camera Tilt", gCameraTilt);
 	ImGui::EndDisabled();
 
 	rScreen.WrapperSeparatorText("Observer Camera");
-	rScreen.WrapperSlider("Observer Pan Speed", gObserverPanSpeed, iSection);
-	rScreen.WrapperSlider("Observer Pan Acceleration", gObserverPanAcceleration, iSection);
-	rScreen.WrapperSlider("Observer Pan Deceleration", gObserverPanDeceleration, iSection);
-	rScreen.WrapperSlider("Observer Edge Scroll Margin", gObserverEdgeScrollMargin, iSection);
-	rScreen.WrapperSlider("Observer Zoom Speed Scaling", gObserverZoomSpeedScaling, iSection);
+	rScreen.WrapperSlider("Observer Pan Speed", gObserverPanSpeed);
+	rScreen.WrapperSlider("Observer Pan Acceleration", gObserverPanAcceleration);
+	rScreen.WrapperSlider("Observer Pan Deceleration", gObserverPanDeceleration);
+	rScreen.WrapperSlider("Observer Edge Scroll Margin", gObserverEdgeScrollMargin);
+	rScreen.WrapperSlider("Observer Zoom Speed Scaling", gObserverZoomSpeedScaling);
 
 	rScreen.WrapperSeparatorText("Particles");
 	rScreen.ChevronIndexSelector("Explosion Particle Texture", gExplosionParticleTexture, TextureManager::kpParticleLongNames);

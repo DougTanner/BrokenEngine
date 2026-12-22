@@ -337,31 +337,18 @@ Changes (12 files)
     rMainLayout.fDistortionShockwaveFalloff =
     gDistortionShockwaveFalloff.mfCurrent;
 
-11. Engine/Source/Ui/Screens/TweaksScreen/TweaksSliderMap.cpp
-    and Engine/Source/Ui/Screens/TweaksScreen/TweaksScreenPbr.cpp
-    Add distortion sliders to the PBR tweaks screen.
-
-    In TweaksSliderMap.cpp, add after the Wind entries (line 221):
-      // Distortion
-      {"Heat Strength", &gDistortionHeatStrength},
-      {"Heat Speed", &gDistortionHeatSpeed},
-      {"Heat Scale", &gDistortionHeatScale},
-      {"Shockwave Strength", &gDistortionShockwaveStrength},
-      {"Shockwave Speed", &gDistortionShockwaveSpeed},
-      {"Shockwave Width", &gDistortionShockwaveWidth},
-      {"Shockwave Falloff", &gDistortionShockwaveFalloff},
-
-    In TweaksScreenPbr.cpp, add after the Emissive section
-    (line 53):
-      WrapperSeparatorText("Distortion - Heat");
-      WrapperSlider("Heat Strength", kiSection, 1.0f);
-      WrapperSlider("Heat Speed", kiSection, 1.0f);
-      WrapperSlider("Heat Scale", kiSection, 1.0f);
-      WrapperSeparatorText("Distortion - Shockwave");
-      WrapperSlider("Shockwave Strength", kiSection, 1.0f);
-      WrapperSlider("Shockwave Speed", kiSection, 1.0f);
-      WrapperSlider("Shockwave Width", kiSection, 1.0f);
-      WrapperSlider("Shockwave Falloff", kiSection, 1.0f);
+11. Engine/Source/Ui/Screens/TweaksScreen/TweaksScreenPbr.cpp
+    Add distortion sliders to the PBR tweaks screen, after the Emissive
+    section:
+      rScreen.WrapperSeparatorText("Distortion - Heat");
+      rScreen.WrapperSlider("Distortion Heat Strength", gDistortionHeatStrength, 1.0f);
+      rScreen.WrapperSlider("Distortion Heat Speed", gDistortionHeatSpeed, 1.0f);
+      rScreen.WrapperSlider("Distortion Heat Scale", gDistortionHeatScale, 1.0f);
+      rScreen.WrapperSeparatorText("Distortion - Shockwave");
+      rScreen.WrapperSlider("Distortion Shockwave Strength", gDistortionShockwaveStrength, 1.0f);
+      rScreen.WrapperSlider("Distortion Shockwave Speed", gDistortionShockwaveSpeed, 1.0f);
+      rScreen.WrapperSlider("Distortion Shockwave Width", gDistortionShockwaveWidth, 1.0f);
+      rScreen.WrapperSlider("Distortion Shockwave Falloff", gDistortionShockwaveFalloff, 1.0f);
 
 12. Engine/Source/Profile/ProfileManagerBase.h
     Add a GPU timer for the distortion pass.

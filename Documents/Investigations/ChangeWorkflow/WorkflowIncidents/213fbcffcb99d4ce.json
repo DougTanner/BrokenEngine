@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness",
+  "symptom": "Runner handoff inlines heartbeat timestamps and release or UI telemetry",
+  "date": "2026-12-22",
+  "sessionBranch": "claude/ee096387-0342-4bbd-9613-d95c00c4b7dd",
+  "evidence": "Two AC-7 runner handoffs returned lock heartbeat timestamps and step telemetry inline; bounding: keep them in the Temp/AgentHarnessEnvelopes file and return only the refusal or criterion verdict"
+}

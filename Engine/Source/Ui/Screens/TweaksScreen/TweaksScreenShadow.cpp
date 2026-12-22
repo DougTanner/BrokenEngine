@@ -10,40 +10,38 @@ namespace engine
 
 void RenderShadowSection(TweaksScreen& rScreen)
 {
-	int64_t iSection = giTweakSectionShadow;
-
 	rScreen.WrapperSeparatorText("Quality / Perf");
-	rScreen.WrapperSlider("Shadow Render Multiplier", gShadowRenderMultiplier, iSection);
-	rScreen.WrapperSlider("Shadow Texel Ramp Meters Per Second", gShadowTexelRampMetersPerSecond, iSection);
-	rScreen.WrapperSlider("Shadow Temporal Blend", gShadowTemporalBlend, iSection);
-	rScreen.WrapperSlider("Shadow Update Cadence", gShadowUpdateCadence, iSection);
+	rScreen.WrapperSlider("Shadow Render Multiplier", gShadowRenderMultiplier);
+	rScreen.WrapperSlider("Shadow Texel Ramp Meters Per Second", gShadowTexelRampMetersPerSecond);
+	rScreen.WrapperSlider("Shadow Temporal Blend", gShadowTemporalBlend);
+	rScreen.WrapperSlider("Shadow Update Cadence", gShadowUpdateCadence);
 
 	rScreen.WrapperSeparatorText("Feather");
-	rScreen.WrapperSlider("Shadow Feather Noon", gShadowFeatherNoon, iSection);
-	rScreen.WrapperSlider("Shadow Feather Noon Offset", gShadowFeatherNoonOffset, iSection);
-	rScreen.WrapperSlider("Shadow Feather Sunset", gShadowFeatherSunset, iSection);
-	rScreen.WrapperSlider("Shadow Feather Sunset Offset", gShadowFeatherSunsetOffset, iSection);
-	rScreen.WrapperSlider("Shadow Feather Power", gShadowFeatherPower, iSection);
-	rScreen.WrapperSlider("Shadow Distance Falloff", gShadowDistanceFalloff, iSection);
-	rScreen.WrapperSlider("Shadow Blur Sigma", gShadowBlurSigma, iSection);
-	rScreen.WrapperSlider("Shadow Affect Ambient", gShadowAffectAmbient, iSection);
-	rScreen.WrapperSlider("Shadow Height Fade Top", gShadowHeightFadeTop, iSection);
-	rScreen.WrapperSlider("Shadow Height Fade Bottom", gShadowHeightFadeBottom, iSection);
+	rScreen.WrapperSlider("Shadow Feather Noon", gShadowFeatherNoon);
+	rScreen.WrapperSlider("Shadow Feather Noon Offset", gShadowFeatherNoonOffset);
+	rScreen.WrapperSlider("Shadow Feather Sunset", gShadowFeatherSunset);
+	rScreen.WrapperSlider("Shadow Feather Sunset Offset", gShadowFeatherSunsetOffset);
+	rScreen.WrapperSlider("Shadow Feather Power", gShadowFeatherPower);
+	rScreen.WrapperSlider("Shadow Distance Falloff", gShadowDistanceFalloff);
+	rScreen.WrapperSlider("Shadow Blur Sigma", gShadowBlurSigma);
+	rScreen.WrapperSlider("Shadow Affect Ambient", gShadowAffectAmbient);
+	rScreen.WrapperSlider("Shadow Height Fade Top", gShadowHeightFadeTop);
+	rScreen.WrapperSlider("Shadow Height Fade Bottom", gShadowHeightFadeBottom);
 
 	rScreen.WrapperSeparatorText("Object Shadows");
-	rScreen.WrapperSlider("Object Shadows Render Multiplier", gObjectShadowsRenderMultiplier, iSection);
-	rScreen.WrapperSlider("Object Shadows Blur Multiplier", gObjectShadowsBlurMultiplier, iSection);
-	rScreen.WrapperSlider("Object Shadow Cadence", gObjectShadowCadence, iSection);
-	rScreen.WrapperSlider("Object Shadows Noon", gObjectShadowsNoon, iSection);
-	rScreen.WrapperSlider("Object Shadows Sunset", gObjectShadowsSunset, iSection);
-	rScreen.WrapperSlider("Object Shadows Sunset Stretch", gObjectShadowsSunsetStretch, iSection);
-	rScreen.WrapperSlider("Object Shadows Stretch Power", gObjectShadowsStretchPower, iSection);
-	rScreen.WrapperSlider("Object Shadows Blur Sigma", gObjectShadowsBlurSigma, iSection);
-	rScreen.WrapperSlider("Object Shadows Blur Radius Noon", gObjectShadowsBlurRadiusNoon, iSection);
-	rScreen.WrapperSlider("Object Shadows Blur Radius Sunset", gObjectShadowsBlurRadiusSunset, iSection);
-	rScreen.WrapperSlider("Object Shadows Terrain Shadow Fade", gObjectShadowsTerrainShadowFade, iSection);
-	rScreen.WrapperSlider("Object Shadows Underwater Fade", gObjectShadowsUnderwaterFade, iSection);
-	rScreen.WrapperSlider("Smoke Shadow Intensity", gSmokeShadowIntensity, iSection);
+	rScreen.WrapperSlider("Object Shadows Render Multiplier", gObjectShadowsRenderMultiplier);
+	rScreen.WrapperSlider("Object Shadows Blur Multiplier", gObjectShadowsBlurMultiplier);
+	rScreen.WrapperSlider("Object Shadow Cadence", gObjectShadowCadence);
+	rScreen.WrapperSlider("Object Shadows Noon", gObjectShadowsNoon);
+	rScreen.WrapperSlider("Object Shadows Sunset", gObjectShadowsSunset);
+	rScreen.WrapperSlider("Object Shadows Sunset Stretch", gObjectShadowsSunsetStretch);
+	rScreen.WrapperSlider("Object Shadows Stretch Power", gObjectShadowsStretchPower);
+	rScreen.WrapperSlider("Object Shadows Blur Sigma", gObjectShadowsBlurSigma);
+	rScreen.WrapperSlider("Object Shadows Blur Radius Noon", gObjectShadowsBlurRadiusNoon);
+	rScreen.WrapperSlider("Object Shadows Blur Radius Sunset", gObjectShadowsBlurRadiusSunset);
+	rScreen.WrapperSlider("Object Shadows Terrain Shadow Fade", gObjectShadowsTerrainShadowFade);
+	rScreen.WrapperSlider("Object Shadows Underwater Fade", gObjectShadowsUnderwaterFade);
+	rScreen.WrapperSlider("Smoke Shadow Intensity", gSmokeShadowIntensity);
 }
 
 } // namespace engine

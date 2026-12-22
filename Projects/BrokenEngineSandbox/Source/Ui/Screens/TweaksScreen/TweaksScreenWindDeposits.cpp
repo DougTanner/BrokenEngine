@@ -9,26 +9,24 @@ namespace game
 
 void RenderWindDepositsTab(engine::TweaksScreen& rScreen)
 {
-	int64_t iSection = engine::giTweakSectionWind;
-
 	rScreen.WrapperSeparatorText("Omni");
-	rScreen.WrapperSlider("Wind Deposit Omni Width", gWindDepositOmniWidth, iSection);
-	rScreen.WrapperSlider("Wind Deposit Omni Intensity", gWindDepositOmniIntensity, iSection);
-	rScreen.WrapperSlider("Wind Deposit Omni Length Multiplier", gWindDepositOmniLengthMultiplier, iSection);
+	rScreen.WrapperSlider("Wind Deposit Omni Width", gWindDepositOmniWidth);
+	rScreen.WrapperSlider("Wind Deposit Omni Intensity", gWindDepositOmniIntensity);
+	rScreen.WrapperSlider("Wind Deposit Omni Length Multiplier", gWindDepositOmniLengthMultiplier);
 
 	rScreen.WrapperSeparatorText("Fighters");
-	rScreen.WrapperSlider("Wind Deposit Fighters Width", gWindDepositFightersWidth, iSection);
-	rScreen.WrapperSlider("Wind Deposit Fighters Intensity", gWindDepositFightersIntensity, iSection);
-	rScreen.WrapperSlider("Wind Deposit Fighters Length Multiplier", gWindDepositFightersLengthMultiplier, iSection);
+	rScreen.WrapperSlider("Wind Deposit Fighters Width", gWindDepositFightersWidth);
+	rScreen.WrapperSlider("Wind Deposit Fighters Intensity", gWindDepositFightersIntensity);
+	rScreen.WrapperSlider("Wind Deposit Fighters Length Multiplier", gWindDepositFightersLengthMultiplier);
 
 	rScreen.WrapperSeparatorText("Omni Blasters");
-	rScreen.WrapperSlider("Wind Deposit Omni Blasters Width", gWindDepositOmniBlastersWidth, iSection);
-	rScreen.WrapperSlider("Wind Deposit Omni Blasters Intensity", gWindDepositOmniBlastersIntensity, iSection);
-	rScreen.WrapperSlider("Wind Deposit Omni Blasters Length Multiplier", gWindDepositOmniBlastersLengthMultiplier, iSection);
+	rScreen.WrapperSlider("Wind Deposit Omni Blasters Width", gWindDepositOmniBlastersWidth);
+	rScreen.WrapperSlider("Wind Deposit Omni Blasters Intensity", gWindDepositOmniBlastersIntensity);
+	rScreen.WrapperSlider("Wind Deposit Omni Blasters Length Multiplier", gWindDepositOmniBlastersLengthMultiplier);
 
 	rScreen.WrapperSeparatorText("Explosions");
-	rScreen.WrapperSlider("Wind Deposit Explosions Width", gWindDepositExplosionsWidth, iSection);
-	rScreen.WrapperSlider("Wind Deposit Explosions Intensity", gWindDepositExplosionsIntensity, iSection);
+	rScreen.WrapperSlider("Wind Deposit Explosions Width", gWindDepositExplosionsWidth);
+	rScreen.WrapperSlider("Wind Deposit Explosions Intensity", gWindDepositExplosionsIntensity);
 }
 
 } // namespace game

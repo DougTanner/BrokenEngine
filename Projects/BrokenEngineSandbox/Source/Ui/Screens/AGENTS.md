@@ -1,6 +1,6 @@
 # Game UI Screens
 
-The HUD, the map screen, and the game extension of engine TweaksScreen. The six
+The HUD, the map screen, and the game extension of engine TweaksScreen. The
 standard player-facing menus are engine-owned
 (`../../../../../Engine/Source/Ui/Screens/AGENTS.md`), which also owns the
 shared authoring rules every screen follows — `game::kfUiReferenceHeight`

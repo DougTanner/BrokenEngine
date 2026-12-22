@@ -9,11 +9,9 @@ namespace game
 
 void RenderMapSection(engine::TweaksScreen& rScreen)
 {
-	int64_t iSection = giTweakSectionMap;
-
-	rScreen.WrapperSlider("Map Framing", gMapFraming, iSection);
-	rScreen.WrapperSlider("Map Opaque Framing", gMapOpaqueFraming, iSection);
-	rScreen.WrapperSlider("Map Blend Seconds", gMapBlendSeconds, iSection);
+	rScreen.WrapperSlider("Map Framing", gMapFraming);
+	rScreen.WrapperSlider("Map Opaque Framing", gMapOpaqueFraming);
+	rScreen.WrapperSlider("Map Blend Seconds", gMapBlendSeconds);
 }
 
 } // namespace game

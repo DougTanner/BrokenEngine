@@ -31,8 +31,8 @@ Why
   means every subsequent draw (terrain, water, objects) naturally
   occludes it with no extra work
 
-Changes (10 files)
-------------------
+Changes (9 files)
+-----------------
 
 1. Engine/Data/Shaders/Skybox/Skybox.frag  (new file)
    Create a new fragment shader that samples the pre-filtered cubemap
@@ -186,18 +186,11 @@ Changes (10 files)
      inline Wrapper gSkyboxExposure(1.0f, 0.1f, 5.0f);
 
 9. Engine/Source/Ui/Screens/TweaksScreen/TweaksScreenMisc.cpp
-    Add the skybox slider to the Misc section.  After line 15
-    (WrapperSlider("Misc0", kiSection);), before the closing brace,
-    add:
+    Add the skybox slider to the Misc section.  Before the closing brace
+    of RenderMiscellaneousSection, add:
 
-      WrapperSeparatorText("Skybox");
-      WrapperSlider("Skybox Exposure", kiSection);
-
-10. Engine/Source/Ui/Screens/TweaksScreen/TweaksSliderMap.cpp
-    Register the skybox slider in the map.  After line 170
-    ({"Misc Depth Reflection Feather", ...}), add:
-
-      {"Skybox Exposure", &gSkyboxExposure},
+      rScreen.WrapperSeparatorText("Skybox");
+      rScreen.WrapperSlider("Skybox Exposure", gSkyboxExposure);
 
 Notes
 -----
@@ -226,7 +219,7 @@ HDR resolve landed (HdrResolveAndColorGrading)
   ACESFilm(...) + pow(fPbrGammaInverse); that per-material tone-map/gamma
   code no longer exists in Model.frag (the resolve pass owns final
   tone mapping).
-- This plan's CommandBufferManager.cpp / WrapperBase / TweaksSliderMap
-  / mpGpuTimers citations carry the same line-number drift corrected in
+- This plan's CommandBufferManager.cpp / WrapperBase / mpGpuTimers
+  citations carry the same line-number drift corrected in
   HdrResolveAndColorGrading.txt; re-verify anchors against current code
   before editing.

@@ -205,7 +205,6 @@ constexpr LightingEffectDescriptor kpLightingEffects[] =
 
 void RenderLightingEffectsTab(engine::TweaksScreen& rScreen)
 {
-	int64_t iSection = engine::giTweakSectionLighting;
 	static int64_t siSelectedEffect = 0;
 	static bool sbIsolateVisible = false;
 	static bool sbIsolateLighting = false;
@@ -269,14 +268,14 @@ void RenderLightingEffectsTab(engine::TweaksScreen& rScreen)
 		}
 		for (int64_t i = 0; i < rEffect.iVisibleCount; ++i)
 		{
-			rScreen.WrapperSlider(rEffect.pVisibleSliders[i].label, *rEffect.pVisibleSliders[i].pWrapper, iSection, 1.0f);
+			rScreen.WrapperSlider(rEffect.pVisibleSliders[i].label, *rEffect.pVisibleSliders[i].pWrapper, 1.0f);
 		}
 
 		ImGui::TableNextColumn();
 		rScreen.WrapperSeparatorText("Lighting Deposit");
 		for (int64_t i = 0; i < rEffect.iLightingCount; ++i)
 		{
-			rScreen.WrapperSlider(rEffect.pLightingSliders[i].label, *rEffect.pLightingSliders[i].pWrapper, iSection, 1.0f);
+			rScreen.WrapperSlider(rEffect.pLightingSliders[i].label, *rEffect.pLightingSliders[i].pWrapper, 1.0f);
 		}
 
 		ImGui::EndTable();

@@ -452,15 +452,15 @@ bool ModelViewerApplication::Render()
 	return true;
 }
 
-void RenderLightingTweakExtensions([[maybe_unused]] engine::TweaksScreen& rScreen, [[maybe_unused]] int64_t iSection, [[maybe_unused]] int64_t iFirstSubtab)
+void RenderLightingTweakExtensions([[maybe_unused]] engine::TweaksScreen& rScreen, [[maybe_unused]] int64_t iFirstSubtab)
 {
 }
 
-void RenderSmokeTweakExtensions([[maybe_unused]] engine::TweaksScreen& rScreen, [[maybe_unused]] int64_t iSection, [[maybe_unused]] int64_t iFirstSubtab)
+void RenderSmokeTweakExtensions([[maybe_unused]] engine::TweaksScreen& rScreen, [[maybe_unused]] int64_t iFirstSubtab)
 {
 }
 
-void RenderWindTweakExtensions([[maybe_unused]] engine::TweaksScreen& rScreen, [[maybe_unused]] int64_t iSection, [[maybe_unused]] int64_t iFirstSubtab)
+void RenderWindTweakExtensions([[maybe_unused]] engine::TweaksScreen& rScreen, [[maybe_unused]] int64_t iFirstSubtab)
 {
 }
 

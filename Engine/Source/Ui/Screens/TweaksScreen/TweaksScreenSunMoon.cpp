@@ -9,49 +9,47 @@ namespace engine
 
 void RenderSunMoonSection(TweaksScreen& rScreen)
 {
-	int64_t iSection = giTweakSectionSunMoon;
-
 	rScreen.WrapperSeparatorText("Color Phase Boundaries (radians)");
-	rScreen.WrapperSlider("Sun Moon Morning", gSunMoonMorning, iSection);
-	rScreen.WrapperSlider("Sun Moon Noon Start", gSunMoonNoonStart, iSection);
-	rScreen.WrapperSlider("Sun Moon Noon End", gSunMoonNoonEnd, iSection);
-	rScreen.WrapperSlider("Sun Moon Evening", gSunMoonEvening, iSection);
-	rScreen.WrapperSlider("Sun Moon Night Start", gSunMoonNightStart, iSection);
+	rScreen.WrapperSlider("Sun Moon Morning", gSunMoonMorning);
+	rScreen.WrapperSlider("Sun Moon Noon Start", gSunMoonNoonStart);
+	rScreen.WrapperSlider("Sun Moon Noon End", gSunMoonNoonEnd);
+	rScreen.WrapperSlider("Sun Moon Evening", gSunMoonEvening);
+	rScreen.WrapperSlider("Sun Moon Night Start", gSunMoonNightStart);
 
 	rScreen.WrapperSeparatorText("Sun Intensity");
-	rScreen.WrapperSlider("Sun Moon Sun Intensity Terrain", gSunMoonSunIntensityTerrain, iSection);
-	rScreen.WrapperSlider("Sun Moon Sun Intensity Water", gSunMoonSunIntensityWater, iSection);
-	rScreen.WrapperSlider("Sun Moon Sun Intensity Objects", gSunMoonSunIntensityObjects, iSection);
-	rScreen.WrapperSlider("Sun Moon Sun Intensity Smoke", gSunMoonSunIntensitySmoke, iSection);
+	rScreen.WrapperSlider("Sun Moon Sun Intensity Terrain", gSunMoonSunIntensityTerrain);
+	rScreen.WrapperSlider("Sun Moon Sun Intensity Water", gSunMoonSunIntensityWater);
+	rScreen.WrapperSlider("Sun Moon Sun Intensity Objects", gSunMoonSunIntensityObjects);
+	rScreen.WrapperSlider("Sun Moon Sun Intensity Smoke", gSunMoonSunIntensitySmoke);
 
 	rScreen.WrapperSeparatorText("Moon Intensity");
-	rScreen.WrapperSlider("Sun Moon Moon Intensity Terrain", gSunMoonMoonIntensityTerrain, iSection);
-	rScreen.WrapperSlider("Sun Moon Moon Intensity Water", gSunMoonMoonIntensityWater, iSection);
-	rScreen.WrapperSlider("Sun Moon Moon Intensity Objects", gSunMoonMoonIntensityObjects, iSection);
-	rScreen.WrapperSlider("Sun Moon Moon Intensity Smoke", gSunMoonMoonIntensitySmoke, iSection);
-	rScreen.WrapperSlider("Sun Moon Moon Blue Tint", gSunMoonMoonBlueTint, iSection);
+	rScreen.WrapperSlider("Sun Moon Moon Intensity Terrain", gSunMoonMoonIntensityTerrain);
+	rScreen.WrapperSlider("Sun Moon Moon Intensity Water", gSunMoonMoonIntensityWater);
+	rScreen.WrapperSlider("Sun Moon Moon Intensity Objects", gSunMoonMoonIntensityObjects);
+	rScreen.WrapperSlider("Sun Moon Moon Intensity Smoke", gSunMoonMoonIntensitySmoke);
+	rScreen.WrapperSlider("Sun Moon Moon Blue Tint", gSunMoonMoonBlueTint);
 
 	rScreen.WrapperSeparatorText("Moon Timing (radians)");
-	rScreen.WrapperSlider("Sun Moon Moonrise Start", gSunMoonMoonriseStart, iSection);
-	rScreen.WrapperSlider("Sun Moon Moonrise End", gSunMoonMoonriseEnd, iSection);
-	rScreen.WrapperSlider("Sun Moon Moonset Start", gSunMoonMoonsetStart, iSection);
-	rScreen.WrapperSlider("Sun Moon Moonset End", gSunMoonMoonsetEnd, iSection);
+	rScreen.WrapperSlider("Sun Moon Moonrise Start", gSunMoonMoonriseStart);
+	rScreen.WrapperSlider("Sun Moon Moonrise End", gSunMoonMoonriseEnd);
+	rScreen.WrapperSlider("Sun Moon Moonset Start", gSunMoonMoonsetStart);
+	rScreen.WrapperSlider("Sun Moon Moonset End", gSunMoonMoonsetEnd);
 
 	rScreen.WrapperSeparatorText("Ambient");
-	rScreen.WrapperSlider("Sun Moon Day Minimum Ambient", gSunMoonDayMinimumAmbient, iSection);
-	rScreen.WrapperSlider("Sun Moon Night Minimum Ambient", gSunMoonNightMinimumAmbient, iSection);
-	rScreen.WrapperSlider("Sun Moon Day Ambient Multiplier", gSunMoonDayAmbientMultiplier, iSection);
-	rScreen.WrapperSlider("Sun Moon Night Ambient Multiplier", gSunMoonNightAmbientMultiplier, iSection);
+	rScreen.WrapperSlider("Sun Moon Day Minimum Ambient", gSunMoonDayMinimumAmbient);
+	rScreen.WrapperSlider("Sun Moon Night Minimum Ambient", gSunMoonNightMinimumAmbient);
+	rScreen.WrapperSlider("Sun Moon Day Ambient Multiplier", gSunMoonDayAmbientMultiplier);
+	rScreen.WrapperSlider("Sun Moon Night Ambient Multiplier", gSunMoonNightAmbientMultiplier);
 
 	rScreen.WrapperSeparatorText("Normal Tilt (radians)");
-	rScreen.WrapperSlider("Sun Moon Normal Tilt", gSunMoonNormalTilt, iSection);
+	rScreen.WrapperSlider("Sun Moon Normal Tilt", gSunMoonNormalTilt);
 
 	rScreen.WrapperSeparatorText("Shadow Night-Gate (radians)");
-	rScreen.WrapperSlider("Sun Moon Shadow Night Multiplier", gSunMoonShadowNightMultiplier, iSection);
-	rScreen.WrapperSlider("Sun Moon Shadow Sunset Start", gSunMoonShadowSunsetStart, iSection);
-	rScreen.WrapperSlider("Sun Moon Shadow Sunset End", gSunMoonShadowSunsetEnd, iSection);
-	rScreen.WrapperSlider("Sun Moon Shadow Sunrise Start", gSunMoonShadowSunriseStart, iSection);
-	rScreen.WrapperSlider("Sun Moon Shadow Sunrise End", gSunMoonShadowSunriseEnd, iSection);
+	rScreen.WrapperSlider("Sun Moon Shadow Night Multiplier", gSunMoonShadowNightMultiplier);
+	rScreen.WrapperSlider("Sun Moon Shadow Sunset Start", gSunMoonShadowSunsetStart);
+	rScreen.WrapperSlider("Sun Moon Shadow Sunset End", gSunMoonShadowSunsetEnd);
+	rScreen.WrapperSlider("Sun Moon Shadow Sunrise Start", gSunMoonShadowSunriseStart);
+	rScreen.WrapperSlider("Sun Moon Shadow Sunrise End", gSunMoonShadowSunriseEnd);
 }
 
 } // namespace engine

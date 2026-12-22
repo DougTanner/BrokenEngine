@@ -62,7 +62,7 @@ public:
 	TweaksScreen();
 
 	// RegisterEngineTweakSections and game::RegisterGameTweakSections register sections on one thread before the first UI frame; the registry is immutable during rendering.
-	static void RegisterSection(int64_t& riSection, const TweakSectionDescription& rDescription);
+	static void RegisterSection(const TweakSectionDescription& rDescription);
 	static common::Flags<TweakSectionFlags> AllSectionFlags();
 
 	void SaveState(TweakSectionState& rState) const;
@@ -73,8 +73,8 @@ public:
 	void RenderToggleBar();
 	void RenderSectionWindow(int64_t iSection);
 
-	bool BeginSubtab(const char* pcLabel, int64_t iSection, int64_t iTab);
-	void WrapperSlider(std::string_view label, Wrapper& rWrapper, int64_t iSection, float fWidthMultiplier = 2.0f);
+	bool BeginSubtab(const char* pcLabel, int64_t iTab);
+	void WrapperSlider(std::string_view label, Wrapper& rWrapper, float fWidthMultiplier = 2.0f);
 	void WrapperSeparatorText(std::string_view label);
 	// Chevron selection wraps; names must contain exactly the wrapper's allowed values.
 	void ChevronIndexSelector(std::string_view label, Wrapper& rWrapper, std::span<const std::string_view> names);
@@ -89,19 +89,6 @@ public:
 	common::Flags<TweakSectionFlags> mSectionCollapsed {};
 	float mfToggleBarBottom = 0.0f;
 };
-
-// Startup-assigned dense section indices, written by RegisterEngineTweakSections(). kiInvalidTweakSection until then.
-inline int64_t giTweakSectionPbr = kiInvalidTweakSection;
-inline int64_t giTweakSectionTerrain = kiInvalidTweakSection;
-inline int64_t giTweakSectionWater = kiInvalidTweakSection;
-inline int64_t giTweakSectionLighting = kiInvalidTweakSection;
-inline int64_t giTweakSectionShadow = kiInvalidTweakSection;
-inline int64_t giTweakSectionSunMoon = kiInvalidTweakSection;
-inline int64_t giTweakSectionMiscellaneous = kiInvalidTweakSection;
-inline int64_t giTweakSectionSound = kiInvalidTweakSection;
-inline int64_t giTweakSectionSmoke = kiInvalidTweakSection;
-inline int64_t giTweakSectionWind = kiInvalidTweakSection;
-inline int64_t giTweakSectionHexShield = kiInvalidTweakSection;
 
 void RenderPhysicallyBasedRenderingSection(TweaksScreen& rScreen);
 void RenderTerrainSection(TweaksScreen& rScreen);
@@ -133,9 +120,9 @@ namespace game
 
 // Defined by every client program and called by name from the engine Lighting, Smoke, Wind, and Sound sections.
 // Sub-tabs are numbered from iFirstSubtab in the order drawn; Sound draws inline in the engine Volumes sub-tab.
-void RenderLightingTweakExtensions(engine::TweaksScreen& rScreen, int64_t iSection, int64_t iFirstSubtab);
-void RenderSmokeTweakExtensions(engine::TweaksScreen& rScreen, int64_t iSection, int64_t iFirstSubtab);
-void RenderWindTweakExtensions(engine::TweaksScreen& rScreen, int64_t iSection, int64_t iFirstSubtab);
+void RenderLightingTweakExtensions(engine::TweaksScreen& rScreen, int64_t iFirstSubtab);
+void RenderSmokeTweakExtensions(engine::TweaksScreen& rScreen, int64_t iFirstSubtab);
+void RenderWindTweakExtensions(engine::TweaksScreen& rScreen, int64_t iFirstSubtab);
 void RenderSoundTweakExtensions(engine::TweaksScreen& rScreen);
 
 } // namespace game
