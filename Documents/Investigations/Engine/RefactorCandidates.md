@@ -19,6 +19,12 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-22 claude/a6849d2f-f079-4566-a054-c5be99a1d043 —
+  `Engine/Data/Shaders/Water/Water.frag:271` — recomputes the clamped depth
+  factor that `ComposeWaterSpecular` already returned and line 181 already read,
+  so the depth curve has two owners — use `fReflectionTerrainMultiplier` in
+  place of `fDepthAttenuation` and keep both multiplications, which preserves
+  the current pixels
 - 2026-12-21 claude/92933b68-cb14-42cc-b53f-f4b47e8fd00b —
   `Engine/Source/Frame/Collections/Puffs/PuffsUpdate.cpp:66` — make a scale
   wrapper required for every used keyframe of a puff or point-light controller,
