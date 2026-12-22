@@ -153,13 +153,13 @@ heading turn in `ShipBehaviours` follows the
   Fighters, see `../Fighters/AGENTS.md`). A stored destination is never snapped
   out of a box, because a point left beside a ship that moves on might never be
   reached.
-- Only path queries (`ComputeNavigation`, `NextRouteWaypoint`) and the veer-off
-  side test (`AttackOrStartVeerOff`, `../Fighters/AGENTS.md`) read the type's
+- Only path queries (`ComputeNavigation`, `NextRouteWaypoint`) read the type's
   `NavRectangleBoard`. Veer-off (`FleeRouteWaypoint`) and return to an island
   (`ComputeReturnDestination`) steer at a `NextRouteWaypoint` every tick, as a
   hidden target's route does. In-sight attack, chase, and Omni circling
-  steering, roaming, escort, and terrain snaps all ignore rectangles, and a ship
-  in a neighbouring cell makes none.
+  steering, roaming, escort, terrain snaps, and the veer-off side test
+  (`AttackOrStartVeerOff`, `../Fighters/AGENTS.md`) all ignore rectangles, and a
+  ship in a neighbouring cell makes none.
 - Line of sight reads no rectangle. `HasShipLineOfSight` tests the unmodified
   model box of every `IsNavRectangleRow` Battleship in the frame its caller
   reads. For the same frame snapshot, that Battleship-only walk matches the rows

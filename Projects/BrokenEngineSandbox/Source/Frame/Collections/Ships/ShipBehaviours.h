@@ -139,8 +139,6 @@ void XM_CALLCONV ApplyPusherPush(const Frame& rFrame, engine::pusher_t pusher, f
 // HasLineOfSight, and no model box of a live rFrame Battleship crosses the unsnapped segment. A box holding either
 // position does not block, which spares the shooter's and the target's own.
 [[nodiscard]] bool XM_CALLCONV HasShipLineOfSight(const Frame& rFrame, const engine::CellStaticData& rStaticData, int64_t iClearanceTier, FXMVECTOR vecShooterPosition, FXMVECTOR vecTargetPosition);
-// The unsnapped segment crosses a polygon edge of rNavData or the box of one of the rectangles, boundary included.
-[[nodiscard]] bool XM_CALLCONV IsSegmentBlocked(const engine::NavData& rNavData, std::span<const engine::NavRectangle> rectangles, FXMVECTOR vecStart, FXMVECTOR vecEnd);
 
 void RegenerateShield(std::chrono::duration<float> deltaTime, std::chrono::duration<float> shieldCooldown, float fMaximumShield, float fRegeneration, float& rfShield);
 

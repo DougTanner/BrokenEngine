@@ -77,20 +77,18 @@ static ShipTactic XM_CALLCONV AttackTactic(FXMVECTOR vecEnemyPosition)
 // Starts a veer-off from the attacked enemy's aim point within kfVeerOffStartDistanceSquared in x/y, else attacks it.
 // The veer-off point is the aim point, moved kfVeerOffStartDistance toward the blocked side when exactly one side of
 // the away direction is blocked within kfVeerOffSideProbeDistance, so the Fighter turns to the clear side. A side is
-// tested against the rectangles the board selects and, unsnapped, the terrain of the graph the veer-off route reads.
+// tested, unsnapped, against only the terrain of the graph the veer-off route reads.
 static ShipTactic XM_CALLCONV AttackOrStartVeerOff(const engine::CellStaticData& rStaticData, int64_t iClearanceTier, FXMVECTOR vecPosition, FXMVECTOR vecAimPoint, NavRectangleBoard& rNavRectangleBoard, ShipFlags_t& rFlags, XMVECTOR& rVecVeerOffPoint)
 {
 	if (HorizontalDistanceSquared(vecPosition, vecAimPoint) <= kfVeerOffStartDistanceSquared)
 	{
 		rFlags.Set(ShipFlags::kVeerOff);
 
-		// The span is valid only until the next Select, which VeerOffTactic's route makes.
-		std::span<const engine::NavRectangle> rectangles = rNavRectangleBoard.Select(vecPosition, vecAimPoint);
 		const engine::NavData& rNavData = NavigationTierData(rStaticData, iClearanceTier);
 		XMVECTOR vecLeftNormal = XMVector2Orthogonal(HorizontalNormal(XMVectorSubtract(vecPosition, vecAimPoint)));
 		XMVECTOR vecProbeOffset = XMVectorScale(vecLeftNormal, kfVeerOffSideProbeDistance);
-		bool bLeftBlocked = IsSegmentBlocked(rNavData, rectangles, vecPosition, XMVectorAdd(vecPosition, vecProbeOffset));
-		bool bRightBlocked = IsSegmentBlocked(rNavData, rectangles, vecPosition, XMVectorSubtract(vecPosition, vecProbeOffset));
+		bool bLeftBlocked = engine::NavQuerySegmentBlocked(vecPosition, XMVectorAdd(vecPosition, vecProbeOffset), rNavData);
+		bool bRightBlocked = engine::NavQuerySegmentBlocked(vecPosition, XMVectorSubtract(vecPosition, vecProbeOffset), rNavData);
 
 		rVecVeerOffPoint = vecAimPoint;
 		if (bLeftBlocked != bRightBlocked)

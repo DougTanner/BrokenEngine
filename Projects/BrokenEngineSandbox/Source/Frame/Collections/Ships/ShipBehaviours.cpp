@@ -646,28 +646,6 @@ bool XM_CALLCONV HasShipLineOfSight(const Frame& rFrame, const engine::CellStati
 	return true;
 }
 
-bool XM_CALLCONV IsSegmentBlocked(const engine::NavData& rNavData, std::span<const engine::NavRectangle> rectangles, FXMVECTOR vecStart, FXMVECTOR vecEnd)
-{
-	if (engine::NavQuerySegmentBlocked(vecStart, vecEnd, rNavData))
-	{
-		return true;
-	}
-
-	// A zero Z range at Z 0 makes the prism clip 2D.
-	XMFLOAT3A f3Start {XMVectorGetX(vecStart), XMVectorGetY(vecStart), 0.0f};
-	XMFLOAT3A f3Delta {XMVectorGetX(vecEnd) - f3Start.x, XMVectorGetY(vecEnd) - f3Start.y, 0.0f};
-	for (const engine::NavRectangle& rRectangle : rectangles)
-	{
-		float fEnter = 0.0f;
-		float fExit = 1.0f;
-		if (common::ClipSegmentToPrism(f3Start, f3Delta, rRectangle.pf2Box, 0.0f, 0.0f, fEnter, fExit))
-		{
-			return true;
-		}
-	}
-	return false;
-}
-
 void RegenerateShield(std::chrono::duration<float> deltaTime, std::chrono::duration<float> shieldCooldown, float fMaximumShield, float fRegeneration, float& rfShield)
 {
 	if (shieldCooldown.count() <= 0.0f)
