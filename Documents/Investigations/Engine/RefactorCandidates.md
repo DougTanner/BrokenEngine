@@ -26,6 +26,14 @@ top of the file. A session reviewing the log removes each row it handles.
   `kTypeDefault` and the include mask and keep only the exclude mask, bumping
   `PushersInterpolate::kiVersion` because the stored flag bytes change, which
   rejects older saves and replays
+- 2026-12-22 claude/9077a0b4-0378-4a18-9d4f-c820702eb77f —
+  `Engine/Source/Graphics/Managers/TextureDescriptors.h:49` —
+  `TextureBindingInfo` repeats fields that `DescriptorInfo` and
+  `BindlessArrayConsumer` already hold, and its six callers copy them across one
+  by one; the results are correct today — register from those two records and
+  delete `TextureBindingInfo`, taking the binding number from the parameter and
+  never from `DescriptorInfo::iExplicitBinding`, which is -1 for sequential
+  descriptors
 - 2026-12-22 claude/ee096387-0342-4bbd-9613-d95c00c4b7dd —
   `Engine/Source/Frame/Collections/Explosions/Explosions.h:126` — explosion
   rows never change after spawn except for released trail handles, yet they live

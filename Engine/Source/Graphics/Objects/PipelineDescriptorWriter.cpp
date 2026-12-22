@@ -123,12 +123,12 @@ static void RegisterCombinedSamplerBindings(Pipeline& rPipeline, const Descripto
 	if (rDescriptorInfo.textureCrc != 0)
 	{
 		Texture* pTexture = &gpTextureManager->mTextureMap.at(rDescriptorInfo.textureCrc);
-		gpTextureManager->mTextureDescriptors.RegisterTextureBinding({.crc = rDescriptorInfo.textureCrc, .pPipeline = &rPipeline, .iBinding = iRegisterBinding, .samplerFlags = rDescriptorInfo.flags, .pTexture = pTexture, .ePickerSlot = rDescriptorInfo.ePickerSlot});
+		gpTextureManager->mTextureDescriptors.RegisterTextureBinding(iRegisterBinding, {.crc = rDescriptorInfo.textureCrc, .pPipeline = &rPipeline, .samplerFlags = rDescriptorInfo.flags, .pTexture = pTexture, .ePickerSlot = rDescriptorInfo.ePickerSlot});
 		rPipeline.mTextureCrcs.push_back(rDescriptorInfo.textureCrc);
 	}
 	else if (rDescriptorInfo.iCount == 1 && rDescriptorInfo.pTexture != nullptr)
 	{
-		gpTextureManager->mTextureDescriptors.RegisterTextureBinding({.crc = 0, .pPipeline = &rPipeline, .iBinding = iRegisterBinding, .samplerFlags = rDescriptorInfo.flags, .pTexture = rDescriptorInfo.pTexture});
+		gpTextureManager->mTextureDescriptors.RegisterTextureBinding(iRegisterBinding, {.crc = 0, .pPipeline = &rPipeline, .samplerFlags = rDescriptorInfo.flags, .pTexture = rDescriptorInfo.pTexture});
 	}
 	else
 	{
@@ -147,12 +147,12 @@ static void RegisterCombinedSamplerBindings(Pipeline& rPipeline, const Descripto
 				common::crc_t arrayCrc = rDescriptorInfo.ppTextures[k]->mInfo.uiCrc;
 				if (arrayCrc != 0 && gpTextureManager->mTextureMap.contains(arrayCrc))
 				{
-					gpTextureManager->mTextureDescriptors.RegisterTextureBinding({.crc = arrayCrc, .pPipeline = &rPipeline, .iBinding = iRegisterBinding, .samplerFlags = rDescriptorInfo.flags, .ppTextures = rDescriptorInfo.ppTextures, .iCount = rDescriptorInfo.iCount});
+					gpTextureManager->mTextureDescriptors.RegisterTextureBinding(iRegisterBinding, {.crc = arrayCrc, .pPipeline = &rPipeline, .samplerFlags = rDescriptorInfo.flags, .ppTextures = rDescriptorInfo.ppTextures, .iCount = rDescriptorInfo.iCount});
 					rPipeline.mTextureCrcs.push_back(arrayCrc);
 				}
 			}
 			// Register under CRC 0 for sampler recreation coverage (texture array is copied into TextureBinding)
-			gpTextureManager->mTextureDescriptors.RegisterTextureBinding({.crc = 0, .pPipeline = &rPipeline, .iBinding = iRegisterBinding, .samplerFlags = rDescriptorInfo.flags, .ppTextures = rDescriptorInfo.ppTextures, .iCount = rDescriptorInfo.iCount});
+			gpTextureManager->mTextureDescriptors.RegisterTextureBinding(iRegisterBinding, {.crc = 0, .pPipeline = &rPipeline, .samplerFlags = rDescriptorInfo.flags, .ppTextures = rDescriptorInfo.ppTextures, .iCount = rDescriptorInfo.iCount});
 		}
 	}
 }
@@ -294,9 +294,6 @@ void PipelineDescriptorWriter::Write(Pipeline& rPipeline)
 
 void PipelineDescriptorWriter::UpdateStorageBuffer(const Pipeline& rPipeline, int64_t iFramebuffer, int64_t iBinding, const Buffer* pBuffer)
 {
-	// Guards against deferred-update callers (TextureDescriptors::Rewrite*) passing a binding
-	// that the per-pipeline layout doesn't declare (e.g. confusing sequential descriptor index
-	// with the explicit binding number). Pops the debugger before Vulkan validation fires.
 	ASSERT(BindingExistsInShaderLayout(rPipeline, iBinding));
 
 	VkDescriptorBufferInfo vkDescriptorBufferInfo

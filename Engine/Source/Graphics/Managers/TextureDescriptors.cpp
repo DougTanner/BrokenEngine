@@ -424,7 +424,7 @@ void TextureDescriptors::RegisterBindlessArrayConsumer(std::span<Texture*> textu
 		{
 			continue;
 		}
-		RegisterTextureBinding({.crc = bindingKey, .pPipeline = pPipeline, .iBinding = iBinding, .samplerFlags = samplerFlags, .ppTextures = textures.data(), .iCount = std::ssize(textures), .iArrayIndex = iSlot});
+		RegisterTextureBinding(iBinding, {.crc = bindingKey, .pPipeline = pPipeline, .samplerFlags = samplerFlags, .ppTextures = textures.data(), .iCount = std::ssize(textures), .iArrayIndex = iSlot});
 	}
 }
 
@@ -434,7 +434,7 @@ void TextureDescriptors::RegisterIslandSlotBindings(common::crc_t bindingKey, Te
 	ASSERT(it != mBindlessArrayConsumers.end());
 	for (const BindlessArrayConsumer& rConsumer : it->second)
 	{
-		RegisterTextureBinding({.crc = bindingKey, .pPipeline = rConsumer.pPipeline, .iBinding = rConsumer.iBinding, .samplerFlags = rConsumer.samplerFlags, .ppTextures = ppTextures, .iCount = rConsumer.iCount, .iArrayIndex = iSlot});
+		RegisterTextureBinding(rConsumer.iBinding, {.crc = bindingKey, .pPipeline = rConsumer.pPipeline, .samplerFlags = rConsumer.samplerFlags, .ppTextures = ppTextures, .iCount = rConsumer.iCount, .iArrayIndex = iSlot});
 	}
 }
 
@@ -519,10 +519,10 @@ void TextureDescriptors::RestoreIslandSlot(common::crc_t islandCrc)
 	ASSERT(false);
 }
 
-void TextureDescriptors::RegisterTextureBinding(const TextureBindingInfo& rInfo)
+void TextureDescriptors::RegisterTextureBinding(int64_t iBinding, const TextureBindingInfo& rInfo)
 {
 	// Validate binding existence at pipeline creation to prevent VUID-00316 during sampler recreation.
-	ASSERT(PipelineDescriptorWriter::BindingExistsInShaderLayout(*rInfo.pPipeline, rInfo.iBinding));
+	ASSERT(PipelineDescriptorWriter::BindingExistsInShaderLayout(*rInfo.pPipeline, iBinding));
 
 	std::vector<Texture*> textures;
 	std::vector<int64_t> iTextureGenerations;
@@ -543,7 +543,7 @@ void TextureDescriptors::RegisterTextureBinding(const TextureBindingInfo& rInfo)
 	}
 	int64_t iTextureGeneration = pTexture != nullptr ? pTexture->miGeneration : 0;
 	bool bTextureUsesPlaceholder = rInfo.iArrayIndex >= 0 && (pTexture == nullptr || pTexture->mVkImageView == VK_NULL_HANDLE);
-	mTextureBindings.try_emplace(rInfo.crc).first->second.push_back({.pPipeline = rInfo.pPipeline, .iBinding = rInfo.iBinding, .samplerFlags = rInfo.samplerFlags, .pTexture = pTexture, .textures = std::move(textures), .iTextureGeneration = iTextureGeneration, .iTextureGenerations = std::move(iTextureGenerations), .bTextureUsesPlaceholder = bTextureUsesPlaceholder, .iArrayIndex = rInfo.iArrayIndex, .ePickerSlot = rInfo.ePickerSlot});
+	mTextureBindings.try_emplace(rInfo.crc).first->second.push_back({.pPipeline = rInfo.pPipeline, .iBinding = iBinding, .samplerFlags = rInfo.samplerFlags, .pTexture = pTexture, .textures = std::move(textures), .iTextureGeneration = iTextureGeneration, .iTextureGenerations = std::move(iTextureGenerations), .bTextureUsesPlaceholder = bTextureUsesPlaceholder, .iArrayIndex = rInfo.iArrayIndex, .ePickerSlot = rInfo.ePickerSlot});
 }
 
 void TextureDescriptors::UnregisterPipeline(const Pipeline* pPipeline)

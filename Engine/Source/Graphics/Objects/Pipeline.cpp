@@ -51,12 +51,6 @@ static void BindDescriptorSets(VkCommandBuffer vkCommandBuffer, VkPipelineBindPo
 
 int64_t Pipeline::ResolveBindingSetIndex(const PipelineInfo& rPipelineInfo, int64_t iBinding)
 {
-	// TextureBindingInfo::iBinding defaults to a negative value, which the RegisterTextureBinding ASSERT reports as undeclared.
-	if (iBinding < 0)
-	{
-		return -1;
-	}
-
 	// A compute pipeline sets only the first shader.
 	int64_t iShaderCount = rPipelineInfo.flags & kCompute ? 1 : std::ssize(rPipelineInfo.ppShaders);
 	for (int64_t i = 0; i < iShaderCount; ++i)

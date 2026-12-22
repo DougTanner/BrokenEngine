@@ -52,7 +52,6 @@ public:
 	{
 		common::crc_t crc = 0;
 		Pipeline* pPipeline = nullptr;
-		int64_t iBinding = -1;
 		DescriptorFlags_t samplerFlags;
 		Texture* pTexture = nullptr;
 		Texture** ppTextures = nullptr;
@@ -60,7 +59,7 @@ public:
 		int64_t iArrayIndex = -1;
 		TexturePickerSlot ePickerSlot = TexturePickerSlot::kNone;
 	};
-	void RegisterTextureBinding(const TextureBindingInfo& rInfo);
+	void RegisterTextureBinding(int64_t iBinding, const TextureBindingInfo& rInfo);
 	void RegisterBindlessArrayConsumer(std::span<Texture*> textures, Pipeline* pPipeline, int64_t iBinding, DescriptorFlags_t samplerFlags);
 	void UnregisterPipeline(const Pipeline* pPipeline);
 	void UpdateDescriptorsForTexture(common::crc_t crc, const Texture& rTexture);
