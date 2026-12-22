@@ -19,6 +19,13 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-22 claude/ee096387-0342-4bbd-9613-d95c00c4b7dd —
+  `Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/FleetCoordination.cpp:266`
+  — `ChooseFleetTactic` calls `EscortSlotPoint` twice per escorting Fighter per
+  tick, and each call scans the previous frame's Fighters for the same count and
+  slot; the results are correct today and the scans are short — count once and
+  pass the count and slot to both point calculations, keeping the phase and
+  sine/cosine arithmetic unchanged
 - 2026-12-22 claude/6a016ffa-0030-4941-a0f7-a043048ca0b6 —
   `Engine/Data/Shaders/Particles/SquareParticlesRender.vert:49` — Square
   particles and the visible path of `FlipbookParticlesRender.vert:55` each
