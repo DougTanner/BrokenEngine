@@ -73,7 +73,7 @@ public:
 	explicit ServerBufferedFrames(Server& rServer);
 
 	void BufferFrame(int64_t iTick, std::span<const std::pair<GridCoord, GridUpdateData>> gridUpdates);
-	void BufferFullFrame(int64_t iTick, std::span<const std::pair<GridCoord, const game::Frame*>> frames);
+	void BufferFullFrame(int64_t iTick, std::span<const std::pair<GridCoord, GridUpdateData>> gridUpdates);
 	void ClearBufferedFrames();
 	void SendUpdate(ClientConnection& rClient, int64_t iTick);
 	void SendResends(ClientConnection& rClient, int64_t iTick);

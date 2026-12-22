@@ -260,8 +260,7 @@ void ServerSessionRuntime::CompleteTick(int64_t iTick)
 	game::gpServerSession->FinalizeTickClients();
 	{
 		ScopedResumeAllocationTracking resume;
-		common::ScopedWorkbufferArena publicationArena = common::gpThreadLocal->mWorkbuffer.Push();
-		game::gpServerSession->mpBroadcaster->BuildTickPublication(iTick, *this, publicationArena);
+		game::gpServerSession->mpBroadcaster->BuildTickPublication(iTick, *this);
 	}
 	SendNewSubscriptionFullStates();
 	mpServer->Flush();
@@ -295,12 +294,15 @@ void ServerSessionRuntime::ResetTransportForLoad()
 	mpServer->Flush();
 }
 
-void ServerSessionRuntime::PublishTick(int64_t iTick, std::span<const std::pair<GridCoord, GridUpdateData>> gridUpdates, std::span<const std::pair<GridCoord, const game::Frame*>> fullFrames)
+void ServerSessionRuntime::PublishTick(int64_t iTick, std::span<const std::pair<GridCoord, GridUpdateData>> gridUpdates)
 {
 	mpServer->mBufferedFrames.BufferFrame(iTick, gridUpdates);
-	if (!fullFrames.empty())
+	if constexpr (kbDesynchronizationDebugFrames)
 	{
-		mpServer->mBufferedFrames.BufferFullFrame(iTick, fullFrames);
+		if (!gridUpdates.empty())
+		{
+			mpServer->mBufferedFrames.BufferFullFrame(iTick, gridUpdates);
+		}
 	}
 	for (ClientConnection& rClient : mpServer->mClients)
 	{

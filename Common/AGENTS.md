@@ -77,8 +77,8 @@ views inside the owning frame. `PushBack<T>()` requires a trivially copyable
 element type because it appends the object's bytes. Frames begin 16-byte
 aligned, so typed SIMD scratch is safe. Its storage is a `StableVector`
 (`StableVector.h`), so handles, pointers, spans, and views stay valid across a
-grow, while `DEBUG_BREAK()` and a `kError` log remain the under-sizing signal:
-size the buffer before the hot path instead of relying on growth.
+grow. Size the buffer before the hot path instead of relying on growth, which
+`Workbuffer::Grow` reports as under-sizing.
 
 Allocation tracking is switched off by the `ScopedSuppressAllocationTracking`
 guard. It lives in the global namespace (not `common::`), but its counter is

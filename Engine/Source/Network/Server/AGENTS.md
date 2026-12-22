@@ -172,13 +172,7 @@ gameplay functions the engine calls by name.
   applies, records, and publishes, and the per-coordinate publication
   `ServerSessionRuntime` hands to the delta resend ring at tick completion.
 - Keep every workbuffer-backed publication view valid until synchronous delta
-  and optional full-frame buffering have consumed it. Preflight capacity for the
-  complete publication block before forming any view, including the codec's
-  nested compression scratch bound, `kiMaxCompressStatusChangeWorkbufferBytes`,
-  which is sized at `kiMaximumStatusChangesPerCell`; a batch above that constant
-  grows the workbuffer in place through `Workbuffer::Grow`, which keeps every
-  view valid. Update that bound whenever status compression adds or enlarges
-  workbuffer reservations.
+  and optional full-frame buffering have consumed it.
 - A transfer destination is the edge neighbour its request's direction index
   names in `kCellDirections` (`../../Frame/GridCoord.h`), formed through
   `TryAddGridCoordinate`, so no transfer can skip a cell. A non-owned transfer

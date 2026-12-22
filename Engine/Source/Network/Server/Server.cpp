@@ -481,18 +481,6 @@ ClientConnection* Server::FindClient(int64_t iClientId)
 	return nullptr;
 }
 
-const ClientConnection* Server::FindClient(int64_t iClientId) const
-{
-	for (const ClientConnection& rClient : mClients)
-	{
-		if (rClient.iClientId == iClientId)
-		{
-			return &rClient;
-		}
-	}
-	return nullptr;
-}
-
 void Server::RecordContractViolation(ClientConnection& rClient, ContractViolationKind eKind, std::string_view reason, int64_t iPacketType, int64_t iSize)
 {
 	ASSERT(rClient.pPeer->state == ENET_PEER_STATE_CONNECTED);

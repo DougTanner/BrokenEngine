@@ -70,14 +70,14 @@ void ServerBufferedFrames::BufferFrame(int64_t iTick, std::span<const std::pair<
 		}
 	}
 
-	// Prune ring buffers for coords no longer in the active set
+	// Prune ring buffers for coords not supplied to this tick's BufferFrame.
 	std::erase_if(mPerCoordinateBufferedFrames, [iTick](const std::pair<const GridCoord, std::deque<PerCoordBufferedFrame>>& rEntry)
 	{
 		return rEntry.second.back().iTick != iTick;
 	});
 }
 
-void ServerBufferedFrames::BufferFullFrame(int64_t iTick, std::span<const std::pair<GridCoord, const game::Frame*>> frames)
+void ServerBufferedFrames::BufferFullFrame(int64_t iTick, std::span<const std::pair<GridCoord, GridUpdateData>> gridUpdates)
 {
 	ScopedSuppressAllocationTracking suppress;
 
@@ -96,7 +96,7 @@ void ServerBufferedFrames::BufferFullFrame(int64_t iTick, std::span<const std::p
 	BufferedFullFrame buffered {};
 	buffered.iTick = iTick;
 
-	for (const std::pair<GridCoord, const game::Frame*>& rFrame : frames)
+	for (const std::pair<GridCoord, GridUpdateData>& rGridUpdate : gridUpdates)
 	{
 		std::string serialized;
 		if (!mFullFramePool.empty())
@@ -107,9 +107,9 @@ void ServerBufferedFrames::BufferFullFrame(int64_t iTick, std::span<const std::p
 		serialized.clear();
 
 		mFrameStreamBuffer.mpTarget = &serialized;
-		mFrameStream << *rFrame.second;
+		mFrameStream << *game::gpGame->mCells.at(rGridUpdate.first).pCurrent;
 
-		buffered.serializedFrames.insert_or_assign(rFrame.first, std::move(serialized));
+		buffered.serializedFrames.insert_or_assign(rGridUpdate.first, std::move(serialized));
 	}
 
 	mBufferedFullFrames.push_back(std::move(buffered));
@@ -514,25 +514,15 @@ void ServerBufferedFrames::ApplyAckStream(ClientConnection& rClient, const Netwo
 
 	if (iFloorAdvanceCount > 0)
 	{
-		if (rClient.bFloorStalled)
+		if (rClient.iConsecutiveZeroAdvanceAcks >= kiFloorStallLogThreshold)
 		{
-			if (rClient.iPeakConsecutiveStallAcks >= kiFloorStallLogThreshold)
-			{
-				LOG(kNetwork, kVerbose, "Server::ClientAckStream FloorStallResolved Client: {} PeakStalledAcks: {} Slots: {}", rClient.iClientId, rClient.iPeakConsecutiveStallAcks, rMessage.uiSlotCount);
-			}
-			rClient.bFloorStalled = false;
-			rClient.iPeakConsecutiveStallAcks = 0;
+			LOG(kNetwork, kVerbose, "Server::ClientAckStream FloorStallResolved Client: {} PeakStalledAcks: {} Slots: {}", rClient.iClientId, rClient.iConsecutiveZeroAdvanceAcks, rMessage.uiSlotCount);
 		}
 		rClient.iConsecutiveZeroAdvanceAcks = 0;
 	}
 	else if (rMessage.uiSlotCount > 0)
 	{
 		++rClient.iConsecutiveZeroAdvanceAcks;
-		rClient.iPeakConsecutiveStallAcks = std::max(rClient.iPeakConsecutiveStallAcks, rClient.iConsecutiveZeroAdvanceAcks);
-		if (rClient.iConsecutiveZeroAdvanceAcks >= 3)
-		{
-			rClient.bFloorStalled = true;
-		}
 	}
 
 	// Pipeline RTT: store client timestamp for echo in SendUpdate (monotonically increasing to guard against out-of-order packets)

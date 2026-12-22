@@ -5,13 +5,6 @@
 #include "Frame/CellStaticData.h"
 #include "Network/Server/Server.h"
 
-namespace game
-{
-
-struct Frame;
-
-} // namespace game
-
 namespace engine
 {
 
@@ -31,7 +24,7 @@ public:
 	void CompleteUpdate(int64_t iFullTicks, int64_t iTick);
 	void SendNewSubscriptionFullStates();
 	void ResetTransportForLoad();
-	void PublishTick(int64_t iTick, std::span<const std::pair<GridCoord, GridUpdateData>> gridUpdates, std::span<const std::pair<GridCoord, const game::Frame*>> fullFrames);
+	void PublishTick(int64_t iTick, std::span<const std::pair<GridCoord, GridUpdateData>> gridUpdates);
 	void ComputeActiveSet();
 
 	std::unique_ptr<Server> mpServer;

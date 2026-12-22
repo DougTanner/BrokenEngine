@@ -1,7 +1,5 @@
 #pragma once
 
-#include "Network/NetworkProtocol.h" // kiMaximumStatusChangesPerCell for the shared batch-size bounds below
-
 // The engine owns the batch codec (NetworkSerialization.cpp): the tagged [type][count] group envelope, ascending type
 // order, and LZ4 framing. The game owns the StatusChangeType enum and each type's payload bytes, which the codec writes
 // and reads through game::WriteStatusChangePayload and game::ReadStatusChangePayload. The game type is forward-declared
@@ -28,10 +26,6 @@ constexpr int64_t MaxSerializedStatusChangeBatchBytes(int64_t iStatusChangeCount
 {
 	return iStatusChangeCount * (kiMaxStatusChangeBytesPerItem + 3);
 }
-
-// Maximum nested Workbuffer high-water while CompressStatusChangeBatch consumes a kiMaximumStatusChangesPerCell batch:
-// serialized bytes, worst-case alignment before the sorted-index reservation, and one int64_t index per status change.
-inline constexpr int64_t kiMaxCompressStatusChangeWorkbufferBytes = MaxSerializedStatusChangeBatchBytes(kiMaximumStatusChangesPerCell) + 15 + kiMaximumStatusChangesPerCell * static_cast<int64_t>(sizeof(int64_t));
 
 // Worst-case bytes CompressStatusChangeBatch can emit for a batch of that many status changes (4-byte
 // uncompressed-size prefix + LZ4 payload). Sizes the server's reused compression scratch so the batch always fits;

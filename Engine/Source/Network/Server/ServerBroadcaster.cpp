@@ -58,7 +58,7 @@ void ServerBroadcaster::PrepareTickStatusChanges()
 	}
 }
 
-void ServerBroadcaster::BuildTickPublication(int64_t iTick, engine::ServerSessionRuntime& rRuntime, [[maybe_unused]] const common::ScopedWorkbufferArena& rPublicationArena)
+void ServerBroadcaster::BuildTickPublication(int64_t iTick, engine::ServerSessionRuntime& rRuntime)
 {
 	const std::unordered_map<engine::GridCoord, std::vector<game::StatusChange>>& rTransfers = game::gpServerSession->mpTransferManager->mTransfers;
 	const std::unordered_map<engine::GridCoord, game::FrameInput>& rFrameInputs = game::gpGame->mFrameInputs;
@@ -109,37 +109,14 @@ void ServerBroadcaster::BuildTickPublication(int64_t iTick, engine::ServerSessio
 		}
 	});
 
-	int64_t iPublicationCoordsBytes = iPublicationCoordCount * static_cast<int64_t>(sizeof(engine::GridCoord));
-	int64_t iGridUpdatesOffset = common::RoundUp(iPublicationCoordsBytes, 16i64);
-	int64_t iGridUpdatesBytes = iPublicationCoordCount * static_cast<int64_t>(sizeof(std::pair<engine::GridCoord, engine::GridUpdateData>));
-	int64_t iStatusChangesOffset = common::RoundUp(iGridUpdatesOffset + iGridUpdatesBytes, 16i64);
-	int64_t iStatusChangesBytes = iStatusChangeCount * static_cast<int64_t>(sizeof(game::StatusChange));
-	int64_t iFullFramesOffset = common::RoundUp(iStatusChangesOffset + iStatusChangesBytes, 16i64);
-	int64_t iFullFramesBytes = kbDesynchronizationDebugFrames ? iPublicationCoordCount * static_cast<int64_t>(sizeof(std::pair<engine::GridCoord, const game::Frame*>)) : 0;
-	int64_t iPublicationBytes = kbDesynchronizationDebugFrames ? iFullFramesOffset + iFullFramesBytes : iStatusChangesOffset + iStatusChangesBytes;
-	int64_t iPublicationHighWaterBytes = common::RoundUp(iPublicationBytes, 16i64) + engine::kiMaxCompressStatusChangeWorkbufferBytes;
-	// Grow before any publication pointer exists, then retain that capacity for nested status compression.
-	{
-		[[maybe_unused]] auto highWaterAllocation = rWorkbuffer.PushBuffer<std::byte*>(iPublicationHighWaterBytes);
-	}
-
-	// One allocation keeps every publication view stable until PublishTick finishes consuming it.
-	auto publicationAllocation = rWorkbuffer.PushBuffer<std::byte*>(iPublicationBytes);
-	std::byte* pPublicationBytes = publicationAllocation.mpData;
-	engine::GridCoord* pPublicationCoords = reinterpret_cast<engine::GridCoord*>(pPublicationBytes);
-	std::pair<engine::GridCoord, engine::GridUpdateData>* pGridUpdates = reinterpret_cast<std::pair<engine::GridCoord, engine::GridUpdateData>*>(pPublicationBytes + iGridUpdatesOffset);
-	game::StatusChange* pStatusChanges = reinterpret_cast<game::StatusChange*>(pPublicationBytes + iStatusChangesOffset);
-
-	int64_t iPublicationCoordIndex = 0;
-	ForEachPublicationCoord([&](const engine::GridCoord& rCoord)
-	{
-		pPublicationCoords[iPublicationCoordIndex++] = rCoord;
-	});
-	std::span<const engine::GridCoord> publicationCoords(pPublicationCoords, static_cast<size_t>(iPublicationCoordCount));
+	auto gridUpdatesAllocation = rWorkbuffer.PushBuffer<std::pair<engine::GridCoord, engine::GridUpdateData>*>(iPublicationCoordCount * static_cast<int64_t>(sizeof(std::pair<engine::GridCoord, engine::GridUpdateData>)));
+	auto statusChangesAllocation = rWorkbuffer.PushBuffer<game::StatusChange*>(iStatusChangeCount * static_cast<int64_t>(sizeof(game::StatusChange)));
+	std::pair<engine::GridCoord, engine::GridUpdateData>* pGridUpdates = gridUpdatesAllocation.mpData;
+	game::StatusChange* pStatusChanges = statusChangesAllocation.mpData;
 
 	int64_t iStatusChangeIndex = 0;
 	int64_t iGridUpdateIndex = 0;
-	for (const engine::GridCoord& rCoord : publicationCoords)
+	ForEachPublicationCoord([&](const engine::GridCoord& rCoord)
 	{
 		engine::GridUpdateData updateData {};
 		updateData.uiSharedCrc = (*game::gpGame->mCells.at(rCoord).pCurrent).postRender.uiSharedCrc;
@@ -161,29 +138,15 @@ void ServerBroadcaster::BuildTickPublication(int64_t iTick, engine::ServerSessio
 		int64_t iRunCount = iStatusChangeIndex - iRunStart;
 		if (iRunCount > 0)
 		{
-			updateData.statusChanges = {pStatusChanges + iRunStart, static_cast<size_t>(iRunCount)};
+			updateData.statusChanges = std::span<const game::StatusChange>(pStatusChanges + iRunStart, static_cast<size_t>(iRunCount));
 			LOG(kNetwork, kVerbose, "ServerBroadcaster::BuildTickPublication Coord: ({},{}) Tick: {} StatusChanges: {}", rCoord.iQ, rCoord.iR, iTick, iRunCount);
 		}
 		pGridUpdates[iGridUpdateIndex++] = {rCoord, updateData};
-	}
+	});
 
-	if constexpr (kbDesynchronizationDebugFrames)
-	{
-		std::pair<engine::GridCoord, const game::Frame*>* pFullFrames = reinterpret_cast<std::pair<engine::GridCoord, const game::Frame*>*>(pPublicationBytes + iFullFramesOffset);
-		int64_t iFullFrameCount = 0;
-		for (const engine::GridCoord& rCoord : publicationCoords)
-		{
-			pFullFrames[iFullFrameCount++] = {rCoord, &(*game::gpGame->mCells.at(rCoord).pCurrent)};
-		}
-		rRuntime.PublishTick(iTick, {pGridUpdates, static_cast<size_t>(iGridUpdateIndex)}, {pFullFrames, static_cast<size_t>(iFullFrameCount)});
-	}
-	else
-	{
-		rRuntime.PublishTick(iTick, {pGridUpdates, static_cast<size_t>(iGridUpdateIndex)}, {});
-	}
+	rRuntime.PublishTick(iTick, std::span<const std::pair<engine::GridCoord, engine::GridUpdateData>>(pGridUpdates, static_cast<size_t>(iGridUpdateIndex)));
 
-	// Keep replay/live transfer state alive through PublishTick so the publication can consume it, then retire
-	// this tick's transfer batch before the next replay peek or live harvest builds a new one.
+	// Retire this tick's transfer batch after publication, before the next replay playback or transfer harvest builds a new one.
 	game::gpServerSession->mpTransferManager->mTransfers.clear();
 }
 

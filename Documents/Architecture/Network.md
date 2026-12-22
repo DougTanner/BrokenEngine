@@ -579,8 +579,8 @@ no virtual function or runtime type erasure is involved.
   reset. Hello acceptance always sends the engine-owned `kServerTimespeedUpdate`
   synchronously, and every later pause or time-scale change broadcasts it; it
   carries the server's current time ratio and pause state, which the client
-  adopts. Tick publication workbuffer-backed views are consumed synchronously
-  by the runtime before the owning outer arena exits.
+  adopts. Tick publication view lifetime:
+  [Transfers and Publication](../../Engine/Source/Network/Server/AGENTS.md#transfers-and-publication).
 - `gpClient`/`gpServer` expose safe queries and ordinary sends. Polling, receive
   drains, ACK/flush, buffering, resend, and persistent queue drains are
   runtime-only operations surfaced through the session bases or game session

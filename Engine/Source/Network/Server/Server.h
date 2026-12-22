@@ -79,8 +79,6 @@ struct ClientConnection
 
 	// Delta-only floor advance logging: consecutive zero-advance ACK count
 	int64_t iConsecutiveZeroAdvanceAcks = 0;
-	bool bFloorStalled = false;
-	int64_t iPeakConsecutiveStallAcks = 0;
 
 	// Independent wall-clock limits for expensive desync diagnostics
 	std::chrono::steady_clock::time_point desynchronizationReportDeadline {};
@@ -163,7 +161,6 @@ public:
 	~Server();
 
 	ClientConnection* FindClient(int64_t iClientId);
-	const ClientConnection* FindClient(int64_t iClientId) const;
 	void AdvanceLoadGeneration();
 	void BroadcastLoadNotification();
 	// Sends when TimeStep recorded an applied time-scale change since the last call (consume-once) or GameFlags::kPaused

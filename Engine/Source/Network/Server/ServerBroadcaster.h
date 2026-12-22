@@ -19,7 +19,7 @@ public:
 
 	void BuildFrameInputs();
 	void PrepareTickStatusChanges();
-	void BuildTickPublication(int64_t iTick, engine::ServerSessionRuntime& rRuntime, const common::ScopedWorkbufferArena& rPublicationArena);
+	void BuildTickPublication(int64_t iTick, engine::ServerSessionRuntime& rRuntime);
 
 	void ResetState();
 };
