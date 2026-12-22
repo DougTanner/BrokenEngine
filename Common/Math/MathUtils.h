@@ -55,15 +55,6 @@ inline void XM_CALLCONV ValidateVector(FXMVECTOR vec)
 	ASSERT(IsValidVector<IS_POSITION>(vec));
 }
 
-// Converts 0xRRGGBBAA to normalized RGBA components.
-XMVECTOR XM_CALLCONV ColorToVector(uint32_t uiColor);
-
-// Clamps normalized components to [0, 1] and packs them as 0xRRGGBBAA.
-uint32_t XM_CALLCONV ColorToUint(FXMVECTOR vecColor);
-
-// Interpolates packed RGBA colors with fPercent in [0, 1].
-uint32_t InterpolatePackedColor(uint32_t uiFirstColor, uint32_t uiSecondColor, float fPercent);
-
 XMVECTOR XM_CALLCONV ToBaseHeight(FXMVECTOR vecPosition, FXMVECTOR vecEyePosition, float fBaseHeight);
 float RotationFromPosition(FXMVECTOR vecPosition);
 XMVECTOR XM_CALLCONV QuaternionFromDirection(FXMVECTOR vecDirection, FXMVECTOR vecOriginNormal, FXMVECTOR vecUp = XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f));

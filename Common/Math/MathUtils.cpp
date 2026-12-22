@@ -285,26 +285,4 @@ bool XM_CALLCONV RectangleOverlapsHex(XMFLOAT4 f4Rectangle, FXMVECTOR vecHexCent
 	return true;
 }
 
-XMVECTOR XM_CALLCONV ColorToVector(uint32_t uiColor)
-{
-	static constexpr float kfMultiplier = 1.0f / 255.0f;
-	return XMVectorSet(kfMultiplier * static_cast<float>(uiColor >> 24), kfMultiplier * static_cast<float>((uiColor & 0x00FF0000) >> 16), kfMultiplier * static_cast<float>((uiColor & 0x0000FF00) >> 8), kfMultiplier * static_cast<float>(uiColor & 0x000000FF));
-}
-
-uint32_t XM_CALLCONV ColorToUint(FXMVECTOR vecColor)
-{
-	// Saturate to [0,1] so out-of-range lanes can't overflow an 8-bit field and bleed into the adjacent channel,
-	// and round-to-nearest (+0.5f, lanes non-negative after saturate) so ColorToUint(ColorToVector(c)) == c
-	XMFLOAT4A f4Color {};
-	XMStoreFloat4A(&f4Color, XMVectorSaturate(vecColor));
-
-	static constexpr float kfMultiplier = 255.0f;
-	return static_cast<uint32_t>(kfMultiplier * f4Color.x + 0.5f) << 24 | static_cast<uint32_t>(kfMultiplier * f4Color.y + 0.5f) << 16 | static_cast<uint32_t>(kfMultiplier * f4Color.z + 0.5f) << 8 | static_cast<uint32_t>(kfMultiplier * f4Color.w + 0.5f);
-}
-
-uint32_t InterpolatePackedColor(uint32_t uiFirstColor, uint32_t uiSecondColor, float fPercent)
-{
-	return ColorToUint(XMVectorLerp(ColorToVector(uiFirstColor), ColorToVector(uiSecondColor), fPercent));
-}
-
 } // namespace common
