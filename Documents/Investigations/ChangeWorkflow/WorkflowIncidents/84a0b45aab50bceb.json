@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "Close-round command fails when run from Git Bash",
+  "date": "2026-12-22",
+  "sessionBranch": "claude/f4be5d6f-02b6-4ad9-a50f-2124de4d1dbe",
+  "evidence": "The printed CloseRound command, whose Results value starts with a slash, run from the Bash tool: exit 2, Git Bash rewrote the key to a Windows path. Cost: one failed close and one retry."
+}
