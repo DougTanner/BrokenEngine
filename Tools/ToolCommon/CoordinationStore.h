@@ -52,7 +52,10 @@ std::optional<Locator> MakeLocator(std::wstring_view domain, std::wstring_view l
 bool EnsureParentDirectory(const std::filesystem::path& rPath);
 bool ReadMetadata(const std::filesystem::path& rPath, nlohmann::json& rMetadata);
 // Atomic byte replacement for small coordination artifacts, including paths beyond MAX_PATH.
-// A failed write after file creation and a failed rename both attempt to remove the temporary file.
+// The replace succeeds while a reader that shares delete has the target open, and fails with the target unchanged when
+// one that does not share delete has it open.
+// A failed write after file creation and a failed rename both attempt to remove the temporary file, and after any
+// failure GetLastError still holds the failing call's error.
 bool WriteBytesAtomic(const std::filesystem::path& rPath, std::string_view contents);
 bool WriteMetadataAtomic(const std::filesystem::path& rPath, const nlohmann::json& rMetadata);
 void PrintMetadata(const nlohmann::json& rMetadata);

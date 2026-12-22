@@ -1,7 +1,8 @@
 #pragma once
 
 // The PCH-less AgentTools compile this header by path, so it includes no header: its includer supplies
-// <windows.h>, plus <cstddef>, <cstdint>, <optional>, and <vector>, through Pch.h or ToolCliCommon.h.
+// <windows.h>, plus <cstddef>, <cstdint>, <cstring>, <filesystem>, <optional>, and <vector>, through Pch.h or
+// ToolCliCommon.h.
 
 namespace common
 {
@@ -95,5 +96,19 @@ public:
 
 	const bool mbActive = false;
 };
+
+// The FileRenameInfoEx buffer for one POSIX replace-if-exists rename of a handle's file onto the full path rTargetFile
+inline std::vector<uint8_t> BuildReplaceRenameInfo(const std::filesystem::path& rTargetFile)
+{
+	int64_t iFileNameBytes = std::ssize(rTargetFile.native()) * static_cast<int64_t>(sizeof(wchar_t));
+	// The zeroed buffer leaves RootDirectory null and NUL-terminates the full-path FileName
+	std::vector<uint8_t> renameInfoBytes(sizeof(FILE_RENAME_INFO) + static_cast<size_t>(iFileNameBytes));
+	FILE_RENAME_INFO* pRenameInfo = reinterpret_cast<FILE_RENAME_INFO*>(renameInfoBytes.data());
+	pRenameInfo->Flags = FILE_RENAME_FLAG_POSIX_SEMANTICS | FILE_RENAME_FLAG_REPLACE_IF_EXISTS;
+	pRenameInfo->FileNameLength = static_cast<DWORD>(iFileNameBytes);
+	// Written through the byte buffer because FileName is declared with one element
+	std::memcpy(renameInfoBytes.data() + offsetof(FILE_RENAME_INFO, FileName), rTargetFile.native().data(), static_cast<size_t>(iFileNameBytes));
+	return renameInfoBytes;
+}
 
 } // namespace common

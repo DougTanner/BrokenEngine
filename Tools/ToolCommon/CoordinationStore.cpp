@@ -1,12 +1,12 @@
 #include "CoordinationStore.h"
 
+#include "../../Common/ProcessPriority.h"
 #include "../../Common/Sha256Hasher.h"
 #include "ToolCliCommon.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
-#include <fstream>
 #include <iostream>
 #include <thread>
 
@@ -280,14 +280,14 @@ bool EnsureParentDirectory(const std::filesystem::path& rPath)
 
 bool ReadMetadata(const std::filesystem::path& rPath, nlohmann::json& rMetadata)
 {
-	std::ifstream input(ExtendedLengthPath(rPath), std::ios::binary);
-	if (!input)
+	std::string bytes;
+	if (!ReadBinaryFile(rPath, bytes).Succeeded())
 	{
 		return false;
 	}
 	try
 	{
-		input >> rMetadata;
+		rMetadata = nlohmann::json::parse(bytes);
 		return rMetadata.is_object();
 	}
 	catch (const std::exception&)
@@ -306,7 +306,9 @@ bool WriteBytesAtomic(const std::filesystem::path& rPath, std::string_view conte
 	std::filesystem::path targetPath = ExtendedLengthPath(rPath);
 	std::filesystem::path temporaryPath = targetPath;
 	temporaryPath += L".tmp." + std::to_wstring(::GetCurrentProcessId());
-	Handle handleFile(::CreateFileW(temporaryPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_TEMPORARY, nullptr));
+	std::vector<uint8_t> renameInfoBytes = common::BuildReplaceRenameInfo(targetPath);
+	// The handle stays open across the rename, so it shares read access for readers that open the new target before it closes.
+	Handle handleFile(::CreateFileW(temporaryPath.c_str(), GENERIC_WRITE | DELETE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_TEMPORARY, nullptr));
 	if (!handleFile.IsValid())
 	{
 		return false;
@@ -315,13 +317,15 @@ bool WriteBytesAtomic(const std::filesystem::path& rPath, std::string_view conte
 	bool bSucceeded = ::WriteFile(handleFile.Get(), contents.data(), static_cast<DWORD>(contents.size()), &uiWritten, nullptr) != FALSE;
 	int64_t iWritten = uiWritten;
 	bSucceeded = bSucceeded && std::cmp_equal(iWritten, contents.size());
-	handleFile.Reset();
-	if (bSucceeded && ::MoveFileExW(temporaryPath.c_str(), targetPath.c_str(), MOVEFILE_REPLACE_EXISTING) != FALSE)
+	if (bSucceeded && ::SetFileInformationByHandle(handleFile.Get(), FileRenameInfoEx, renameInfoBytes.data(), static_cast<DWORD>(std::ssize(renameInfoBytes))) != FALSE)
 	{
 		return true;
 	}
+	int64_t iLastError = ::GetLastError();
+	handleFile.Reset();
 	std::error_code error;
 	std::filesystem::remove(temporaryPath, error);
+	::SetLastError(static_cast<DWORD>(iLastError));
 	return false;
 }
 

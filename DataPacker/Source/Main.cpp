@@ -52,20 +52,6 @@ static std::filesystem::path GetPublishIdentityPath()
 	return (gpFileManager->mOutputDirectory / "../SharedDataPublish.txt").lexically_normal();
 }
 
-// The FileRenameInfoEx buffer for one POSIX replace-if-exists rename of a handle's file onto the full path rTargetFile
-static std::vector<uint8_t> BuildReplaceRenameInfo(const std::filesystem::path& rTargetFile)
-{
-	int64_t iFileNameBytes = std::ssize(rTargetFile.native()) * static_cast<int64_t>(sizeof(wchar_t));
-	// The zeroed buffer leaves RootDirectory null and NUL-terminates the full-path FileName
-	std::vector<uint8_t> renameInfoBytes(sizeof(FILE_RENAME_INFO) + static_cast<size_t>(iFileNameBytes));
-	FILE_RENAME_INFO* pRenameInfo = reinterpret_cast<FILE_RENAME_INFO*>(renameInfoBytes.data());
-	pRenameInfo->Flags = FILE_RENAME_FLAG_POSIX_SEMANTICS | FILE_RENAME_FLAG_REPLACE_IF_EXISTS;
-	pRenameInfo->FileNameLength = static_cast<DWORD>(iFileNameBytes);
-	// Written through the byte buffer because FileName is declared with one element
-	std::memcpy(renameInfoBytes.data() + offsetof(FILE_RENAME_INFO, FileName), rTargetFile.native().data(), static_cast<size_t>(iFileNameBytes));
-	return renameInfoBytes;
-}
-
 // Writes this run's publish identity beside the output directory before the run's first output change, so a Shared data
 // stamp naming an earlier identity stops vouching for the output (.agents/skills/compile/references/runtime-data-mode.md
 // `## Mode selection`). Throws before any output write when the identity cannot be written.
@@ -103,7 +89,7 @@ static void RecordPublishIdentity()
 	std::filesystem::path identityPath = GetPublishIdentityPath();
 	std::filesystem::path temporaryIdentityPath = identityPath;
 	temporaryIdentityPath += ".tmp";
-	std::vector<uint8_t> renameInfoBytes = BuildReplaceRenameInfo(identityPath);
+	std::vector<uint8_t> renameInfoBytes = common::BuildReplaceRenameInfo(identityPath);
 	HANDLE handleIdentity = CreateFileW(temporaryIdentityPath.native().c_str(), GENERIC_WRITE | DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
 	common::ScopedHandle pIdentity(handleIdentity != INVALID_HANDLE_VALUE ? handleIdentity : nullptr);
 	DWORD uiWritten = 0;
@@ -260,7 +246,7 @@ static bool PublishManifestAndPack(const std::filesystem::path& rTemporaryManife
 {
 	std::string lockedFailure = std::format("\"{}\" is locked by a process that does not share delete.", rPackFile);
 
-	std::vector<uint8_t> renameInfoBytes = BuildReplaceRenameInfo(rPackFile);
+	std::vector<uint8_t> renameInfoBytes = common::BuildReplaceRenameInfo(rPackFile);
 
 	bool bManifestPublished = false;
 	// Empty means no prompt is pending; otherwise it is the sentence describing why publishing failed

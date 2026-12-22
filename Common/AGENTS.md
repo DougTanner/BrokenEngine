@@ -159,10 +159,11 @@ reviewed heap work and retain the root-required `// Heap:` rationale.
 - `WindowsUtils.h` is the shared Win32 wrapper surface. Prefer its error,
   file-time, processor-topology, and child-process helpers and its
   `ScopedHandle` `HANDLE` owner over parallel wrappers. `ProcessPriority.h`
-  provides header-only physical-core count (`TryPhysicalCoreCount`) and
+  provides header-only physical-core count (`TryPhysicalCoreCount`),
   low-resource process/thread priority helpers
-  (`ApplyLowResourcePriorityToCurrentProcess`, `ScopedBackgroundThreadPriority`)
-  shared with the PCH-less AgentTools.
+  (`ApplyLowResourcePriorityToCurrentProcess`,
+  `ScopedBackgroundThreadPriority`), and the replace-rename buffer
+  (`BuildReplaceRenameInfo`), shared with the PCH-less AgentTools.
 
 ## See Also
 
