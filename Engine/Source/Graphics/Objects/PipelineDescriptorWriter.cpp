@@ -7,14 +7,6 @@
 namespace engine
 {
 
-// Check if a binding belongs to global Set 0 (must not register for per-pipeline descriptor updates)
-static bool BindingIsInSet0(const Pipeline& rPipeline, int64_t iBinding)
-{
-	// Callers gate every BindingIsInSet0 with BindingExistsInShaderLayout (short-circuit), so the binding
-	// is always declared by some shader here — ResolveBindingSetIndex's default-0 fallback never decides.
-	return Pipeline::ResolveBindingSetIndex(rPipeline.mInfo, iBinding) == 0;
-}
-
 // Non-owning pointers: image infos live in the workbuffer; descriptor writes and buffer infos live on Write()'s stack.
 struct DescriptorWriteCursor
 {
@@ -30,7 +22,7 @@ struct DescriptorWriteCursor
 // The framebuffer-0-only gate for a binding that takes a deferred per-pipeline registration.
 static bool ShouldRegisterBinding(const Pipeline& rPipeline, int64_t iFramebuffer, int64_t iBinding)
 {
-	return iFramebuffer == 0 && PipelineDescriptorWriter::BindingExistsInShaderLayout(rPipeline, iBinding) && !BindingIsInSet0(rPipeline, iBinding);
+	return iFramebuffer == 0 && Pipeline::ResolveBindingSetIndex(rPipeline.mInfo, iBinding) > 0;
 }
 
 static void WriteBufferDescriptor(const DescriptorInfo& rDescriptorInfo, int64_t iFramebuffer, VkWriteDescriptorSet& rVkWriteDescriptorSet, DescriptorWriteCursor& rCursor)
@@ -165,19 +157,9 @@ static void RegisterCombinedSamplerBindings(Pipeline& rPipeline, const Descripto
 	}
 }
 
-static int64_t FilterWritesByShaderLayout(const Pipeline& rPipeline, std::span<VkWriteDescriptorSet> writeDescriptorSets)
-{
-	int64_t iValidCount = 0;
-	for (const VkWriteDescriptorSet& rVkWriteDescriptorSet : writeDescriptorSets)
-	{
-		if (PipelineDescriptorWriter::BindingExistsInShaderLayout(rPipeline, static_cast<int64_t>(rVkWriteDescriptorSet.dstBinding)))
-		{
-			writeDescriptorSets[iValidCount++] = rVkWriteDescriptorSet;
-		}
-	}
-	return iValidCount;
-}
-
+// Drops Set 0 writes, which the global descriptor set holds, and writes to bindings no shader declares:
+// ModelPipeline::Create adds the same shared model descriptors to main and shadow pipelines, and the shadow shaders do
+// not declare all of them.
 static int64_t RouteWritesBySet(const PipelineInfo& rPipelineInfo, std::span<VkWriteDescriptorSet> writeDescriptorSets)
 {
 	int64_t iValidCount = 0;
@@ -190,24 +172,13 @@ static int64_t RouteWritesBySet(const PipelineInfo& rPipelineInfo, std::span<VkW
 		{
 			writeDescriptorSets[iValidCount++] = rVkWriteDescriptorSet;
 		}
-		// Set 0 writes are dropped (handled by global descriptor set)
 	}
 	return iValidCount;
 }
 
 bool PipelineDescriptorWriter::BindingExistsInShaderLayout(const Pipeline& rPipeline, int64_t iBinding)
 {
-	if (iBinding < 0 || iBinding >= common::ShaderHeader::kiMaxDescriptorSetLayoutBindings)
-	{
-		return false;
-	}
-	const VkDescriptorSetLayoutBinding& rVkFirstBinding = iBinding < rPipeline.mInfo.ppShaders[0]->mInformation.pChunkHeader->shaderHeader.iDescriptorSetLayoutBindings ? rPipeline.mInfo.ppShaders[0]->mInformation.pVkDescriptorBindings[iBinding] : Pipeline::kEmptyVkDescriptorSetLayoutBinding;
-	if (rPipeline.mInfo.flags & PipelineFlags::kCompute)
-	{
-		return rVkFirstBinding.descriptorCount > 0;
-	}
-	const VkDescriptorSetLayoutBinding& rVkSecondBinding = iBinding < rPipeline.mInfo.ppShaders[1]->mInformation.pChunkHeader->shaderHeader.iDescriptorSetLayoutBindings ? rPipeline.mInfo.ppShaders[1]->mInformation.pVkDescriptorBindings[iBinding] : Pipeline::kEmptyVkDescriptorSetLayoutBinding;
-	return rVkFirstBinding.descriptorCount > 0 || rVkSecondBinding.descriptorCount > 0;
+	return Pipeline::ResolveBindingSetIndex(rPipeline.mInfo, iBinding) >= 0;
 }
 
 void PipelineDescriptorWriter::Write(Pipeline& rPipeline)
@@ -314,9 +285,6 @@ void PipelineDescriptorWriter::Write(Pipeline& rPipeline)
 			}
 
 		}
-
-		// Reflected layouts can be sparse (e.g. GLTF shadow bindings 0, 1, 2, 15).
-		cursor.iDescriptorCount = FilterWritesByShaderLayout(rPipeline, std::span<VkWriteDescriptorSet>(cursor.pVkWriteDescriptorSets, static_cast<size_t>(cursor.iDescriptorCount)));
 
 		cursor.iDescriptorCount = RouteWritesBySet(rPipeline.mInfo, std::span<VkWriteDescriptorSet>(cursor.pVkWriteDescriptorSets, static_cast<size_t>(cursor.iDescriptorCount)));
 

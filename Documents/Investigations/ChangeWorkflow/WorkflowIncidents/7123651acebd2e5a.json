@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Main reads the whole Plan queue when the user asks for a kind of Plan, such as a cleanup",
+  "date": "2026-12-22",
+  "sessionBranch": "claude/9077a0b4-0378-4a18-9d4f-c820702eb77f",
+  "evidence": "Get-NextPlanList.ps1 -Top 76 with a header read per Plan returned 10197 characters to pick one refactor Plan; bounding: the listing returns tier and title per row, or a locator returns only the eligible matches in queue order"
+}

@@ -51,21 +51,23 @@ static void BindDescriptorSets(VkCommandBuffer vkCommandBuffer, VkPipelineBindPo
 
 int64_t Pipeline::ResolveBindingSetIndex(const PipelineInfo& rPipelineInfo, int64_t iBinding)
 {
-	const Shader* pFirstShader = rPipelineInfo.ppShaders[0];
-	if (iBinding < pFirstShader->mInformation.pChunkHeader->shaderHeader.iDescriptorSetLayoutBindings && pFirstShader->mInformation.pVkDescriptorBindings[iBinding].descriptorCount > 0)
+	// TextureBindingInfo::iBinding defaults to a negative value, which the RegisterTextureBinding ASSERT reports as undeclared.
+	if (iBinding < 0)
 	{
-		return pFirstShader->mInformation.puiDescriptorSetIndices[iBinding];
+		return -1;
 	}
-	if (rPipelineInfo.flags & kCompute)
+
+	// A compute pipeline sets only the first shader.
+	int64_t iShaderCount = rPipelineInfo.flags & kCompute ? 1 : std::ssize(rPipelineInfo.ppShaders);
+	for (int64_t i = 0; i < iShaderCount; ++i)
 	{
-		return 0;
+		const ShaderInfo& rInformation = rPipelineInfo.ppShaders[i]->mInformation;
+		if (iBinding < rInformation.pChunkHeader->shaderHeader.iDescriptorSetLayoutBindings && rInformation.pVkDescriptorBindings[iBinding].descriptorCount > 0)
+		{
+			return rInformation.puiDescriptorSetIndices[iBinding];
+		}
 	}
-	const Shader* pSecondShader = rPipelineInfo.ppShaders[1];
-	if (iBinding < pSecondShader->mInformation.pChunkHeader->shaderHeader.iDescriptorSetLayoutBindings && pSecondShader->mInformation.pVkDescriptorBindings[iBinding].descriptorCount > 0)
-	{
-		return pSecondShader->mInformation.puiDescriptorSetIndices[iBinding];
-	}
-	return 0;
+	return -1;
 }
 
 Pipeline::Pipeline(const PipelineInfo& rInfo)

@@ -135,9 +135,7 @@ public:
 	// Fallback for out-of-bounds binding lookups when vertex/fragment shaders have different binding counts
 	static constexpr VkDescriptorSetLayoutBinding kEmptyVkDescriptorSetLayoutBinding {};
 
-	// Resolve which descriptor set a binding belongs to from shader reflection (puiDescriptorSetIndices),
-	// defaulting to set 0 when neither shader declares it. Single source for the set-partition /
-	// set-routing sites in PipelineCreator / PipelineDescriptorWriter.
+	// Returns the descriptor set given by the first shader that declares iBinding, or -1 when no shader declares it.
 	static int64_t ResolveBindingSetIndex(const PipelineInfo& rPipelineInfo, int64_t iBinding);
 
 	Pipeline() = default;
