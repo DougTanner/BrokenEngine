@@ -114,7 +114,6 @@ enum EngineCpuTimers : int64_t
 {
 	kCpuTimerAcquireToGlobal,
 	kCpuTimerRenderGlobal,
-	kCpuTimerReduceInputLagFence,
 	kCpuTimerAudio,
 	kCpuTimerMessagesAndInput,
 	kCpuTimerWaitFence,
@@ -132,12 +131,11 @@ enum EngineCpuTimers : int64_t
 	kEngineCpuTimerCount
 };
 
-// One entry per EngineCpuTimers enumerator, in order; static_assert guards against drift (see kpEngineCpuCounterNames).
+// One entry per EngineCpuTimers enumerator, in order; static_assert guards against drift.
 inline constexpr std::string_view kpEngineCpuTimerNames[]
 {
 	"Acquire to global",
 	"Render global",
-	"Reduce input lag fence",
 	"Audio",
 	"Messages and input",
 	"Wait fence",
@@ -233,7 +231,7 @@ enum GpuTimers : int64_t
 	kGpuTimerCount
 };
 
-// One entry per GpuTimers enumerator, in order; static_assert guards against drift (see kpEngineCpuCounterNames).
+// One entry per GpuTimers enumerator, in order; static_assert guards against drift.
 inline constexpr std::string_view kpGpuTimerNames[]
 {
 	"Global render",
@@ -301,7 +299,6 @@ enum BootTimers : int64_t
 		kBootTimerIslands,
 #endif // BT_SERVER
 #if defined(BT_CLIENT)
-		kBootTimerWaitForTexturesFile,
 		kBootTimerWaitForIslands,
 		kBootTimerVulkan,
 			kBootTimerInstanceManager,
@@ -313,7 +310,6 @@ enum BootTimers : int64_t
 			kBootTimerBufferManager,
 			kBootTimerTextureManager,
 				kBootTimerTextureUpload,
-			kModelTexturesGeneration,
 			kBootTimerWaitForPriorityTextures,
 			kBootTimerRecordCommandBuffers,
 		kBootTimerRenderPresent,
@@ -322,7 +318,7 @@ enum BootTimers : int64_t
 	kBootTimerCount
 };
 
-// One entry per BootTimers enumerator, in order; static_assert guards against drift (see kpEngineCpuCounterNames).
+// One entry per BootTimers enumerator, in order; static_assert guards against drift.
 inline constexpr std::string_view kpBootTimerNames[]
 {
 	"Total",
@@ -331,7 +327,6 @@ inline constexpr std::string_view kpBootTimerNames[]
 	"    Islands",
 #endif // BT_SERVER
 #if defined(BT_CLIENT)
-	"    Wait for textures file",
 	"    Wait for priority islands",
 	"    Vulkan",
 	"      InstanceManager",
@@ -343,7 +338,6 @@ inline constexpr std::string_view kpBootTimerNames[]
 	"      BufferManager",
 	"      TextureManager",
 	"          TextureUpload",
-	"      Pbr textures",
 	"      Wait for priority textures",
 	"      Record command buffers",
 	"    Render present",

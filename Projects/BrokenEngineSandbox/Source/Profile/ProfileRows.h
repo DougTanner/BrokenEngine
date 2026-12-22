@@ -48,7 +48,6 @@ enum GameCpuTimers : int64_t
 	kCpuTimerRender,
 		kCpuTimerRenderOmnis,
 		kCpuTimerRenderFighters,
-			kCpuTimerRenderFightersAnimate,
 		kCpuTimerRenderBattleships,
 
 	kGameCpuTimerCount
@@ -96,7 +95,6 @@ inline constexpr std::string_view kpGameCpuTimerNames[]
 	"Render",
 	"    Omnis",
 	"    Fighters",
-	"        Animate",
 	"    Battleships",
 };
 static_assert(std::size(kpGameCpuTimerNames) == static_cast<size_t>(kGameCpuTimerCount) - static_cast<size_t>(engine::kEngineCpuTimerCount));

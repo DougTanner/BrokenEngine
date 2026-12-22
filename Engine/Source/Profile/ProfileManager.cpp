@@ -214,14 +214,7 @@ void ProfileManager::CpuStop(int64_t iCpuTimer, CpuStopFlags_t flags)
 		}
 		else
 		{
-			std::vector<CpuTimerThreadState>& rThreadStates = mPerThreadTimerStates.try_emplace(std::this_thread::get_id()).first->second;
-			if (std::ssize(rThreadStates) < miCpuTimerCount)
-			{
-				// Exclude timer-state resizing from allocation measurements.
-				ScopedSuppressAllocationTracking suppress;
-				rThreadStates.resize(static_cast<size_t>(miCpuTimerCount));
-			}
-			pState = &rThreadStates.at(static_cast<size_t>(iCpuTimer));
+			pState = &mPerThreadTimerStates.at(std::this_thread::get_id()).at(static_cast<size_t>(iCpuTimer));
 			ASSERT(pState->startTimePoint != std::chrono::steady_clock::time_point());
 		}
 
