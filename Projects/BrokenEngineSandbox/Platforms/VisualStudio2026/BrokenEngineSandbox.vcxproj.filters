@@ -1730,9 +1730,6 @@
     <None Include="..\..\..\..\Engine\Data\Shaders\Quads\QuadsFullscreen.vert">
       <Filter>Engine\Data\Shaders\Quads</Filter>
     </None>
-    <None Include="..\..\..\..\Engine\Data\Shaders\Quads\QuadsAxisAligned.vert">
-      <Filter>Engine\Data\Shaders\Quads</Filter>
-    </None>
     <None Include="..\..\..\..\Engine\Data\Shaders\Quads\QuadsAxisAlignedVisibleArea.vert">
       <Filter>Engine\Data\Shaders\Quads</Filter>
     </None>

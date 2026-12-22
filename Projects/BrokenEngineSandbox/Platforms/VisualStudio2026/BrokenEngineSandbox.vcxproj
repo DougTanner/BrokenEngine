@@ -583,7 +583,6 @@
     <None Include="..\..\..\..\Engine\Data\Shaders\Ui\UiDepthPrepass.frag" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Quads\QuadsVisibleArea.vert" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Quads\QuadsFullscreen.vert" />
-    <None Include="..\..\..\..\Engine\Data\Shaders\Quads\QuadsAxisAligned.vert" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Quads\QuadsAxisAlignedVisibleArea.vert" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Shadow\Shadow.comp" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Shadow\ShadowBlurH.comp" />
