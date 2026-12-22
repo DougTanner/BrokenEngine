@@ -16,8 +16,6 @@ enum Threads
 	kThreadSubmitGlobal,
 	kThreadPresent,
 	kThreadScreenshot,
-	kThreadStreamingVoiceFill,
-	kThreadMultithreading,
 
 	kThreadCount
 };
