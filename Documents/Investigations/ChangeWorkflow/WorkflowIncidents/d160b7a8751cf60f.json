@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/next-plan",
-  "symptom": "Main loads whole workflow documents through shell cat, several per call, instead of one capped Read per document when its step needs it",
-  "date": "2026-12-21",
-  "sessionBranch": "claude/49d7965d-c796-4aad-a8d3-3e7c82351f6b",
-  "evidence": "Checkpoint selector line 4457: finalize-changes SKILL.md and run-checkpoint.md in one shell call, 20780 characters; bounding: read run-checkpoint.md Dispatch at the checkpoint and finalize-changes at landing preparation."
-}

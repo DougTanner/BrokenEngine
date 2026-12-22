@@ -1880,5 +1880,8 @@
     <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesLighting.frag">
       <Filter>Engine\Data\Shaders\Particles</Filter>
     </None>
+    <None Include="..\..\..\..\Engine\Data\Shaders\Smoke\SmokeOccupancyDilateCommon.h">
+      <Filter>Engine\Data\Shaders\Smoke</Filter>
+    </None>
   </ItemGroup>
 </Project>

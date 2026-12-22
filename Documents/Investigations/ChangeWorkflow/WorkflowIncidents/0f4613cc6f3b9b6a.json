@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/next-plan",
-  "symptom": "Main loads whole workflow documents through shell cat, several per call, instead of one capped Read per document when its step needs it",
-  "date": "2026-12-19",
-  "sessionBranch": "claude/c033379a-bbc2-4de3-b1a0-a4cf68565888",
-  "evidence": "cat of claim-results.md plus prepare-change/SKILL.md: 25824 chars; subagent-reporting.md plus subagent-handoff.md: 21798 chars; run-checkpoint.md plus finalize-changes/SKILL.md: 21356 chars; five single-file cat reads of skill files, unmeasured. Bounding: one Read per document at the step that needs it."
-}

@@ -634,6 +634,7 @@
     <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesRender.frag" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesRender.vert" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesLighting.frag" />
+    <None Include="..\..\..\..\Engine\Data\Shaders\Smoke\SmokeOccupancyDilateCommon.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

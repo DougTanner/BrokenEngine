@@ -41,9 +41,10 @@ runtime, and no reproducing setup is recorded.
 
 Smoke has the same two-texture design without the gap. Its dilate passes also
 bind the output texture's own occupancy, atomically clear the tile's bit, and
-activate the tile when that bit was set
-(`Engine/Data/Shaders/Smoke/SmokeOccupancyDilateRemap.comp:28-31,61-62`), and no
-fill clears the buffers.
+activate the tile when that bit was set (the `ownOccupancyBuffer` block and
+`SmokeOccupancyDilate` in
+`Engine/Data/Shaders/Smoke/SmokeOccupancyDilateCommon.h`), and no fill clears
+the buffers.
 
 ## Design
 
@@ -55,9 +56,9 @@ So only the dilate for the texture being written may run.
 
 1. In `WindOccupancyDilate.comp`, add the destination occupancy buffer at
    binding 3 and start `bActive` from an atomic read-and-clear of this tile's
-   own bit, as `SmokeOccupancyDilateRemap.comp` does. Keep the neighbor scan.
-   The own bit uses the output tile index with no remap, because it describes
-   texture storage, not a world position.
+   own bit, as `SmokeOccupancyDilate` in `SmokeOccupancyDilateCommon.h` does.
+   Keep the neighbor scan. The own bit uses the output tile index with no remap,
+   because it describes texture storage, not a world position.
 2. In `PipelineManager.cpp`, bind that buffer for both wind dilate pipelines
    (A: occupancy 0, B: occupancy 1) and add `kIndirectHostVisible`.
 3. In `RenderWindGlobal`, after `giWindTextureIndex` flips, write each dilate's

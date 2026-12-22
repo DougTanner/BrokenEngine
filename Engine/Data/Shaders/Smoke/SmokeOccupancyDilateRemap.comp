@@ -2,6 +2,7 @@
 
 #include "ShaderLayouts.h"
 #include "ShaderFunctions.h"
+#include "SmokeOccupancyDilateCommon.h"
 
 layout (local_size_x = kiOccupancyDilateGroupSize) in;
 
@@ -11,30 +12,8 @@ layout (set = 0, binding = kiGlobalBindingGlobalUniform) uniform globalUniform
 	GlobalLayout globalLayout;
 };
 
-layout (set = 1, binding = 1) readonly buffer occupancyBuffer
-{
-	uint occupancy[];
-};
-
-// Active tile list: [VkDispatchIndirectCommand (3 uint32s)] [packed tile indices...]
-layout (set = 1, binding = 2) buffer activeTileBuffer
-{
-	uint uiDispatchX;
-	uint uiDispatchY;
-	uint uiDispatchZ;
-	uint activeTiles[];
-};
-
-layout (scalar, set = 1, binding = 3) buffer ownOccupancyBuffer
-{
-	uint ownOccupancy[];
-};
-
-// Before SmokeSpreadComputeA, map the current output tile center through world space into the previous TextureTwo
-// grid, then test the Chebyshev neighborhood of radius 2 at every step count at
-// floor(prev_uv * tileCount). Zoom can move that index beyond a direct dilation radius and otherwise drop edge smoke.
-// Union TextureOne's own occupancy at the output index to rewrite stale storage, clearing it so the spread re-marks
-// only nonzero output.
+// Runs before SmokeSpreadComputeA, which samples TextureTwo in the previous area. Zoom can move the remapped lookup
+// center farther from the output tile than the dilate radius, where a direct lookup would drop edge smoke.
 void main()
 {
 	uint uiTilesX = globalLayout.uiSmokeTilesX;
@@ -58,32 +37,5 @@ void main()
 	int iPrevTileX = int(floor(f2PrevUV.x * float(uiTilesX)));
 	int iPrevTileY = int(floor(f2PrevUV.y * float(uiTilesY)));
 
-	uint uiOwnBit = 1u << (uiTileIndex & 31);
-	bool bActive = (atomicAnd(ownOccupancy[uiTileIndex >> 5], ~uiOwnBit) & uiOwnBit) != 0;
-	// Each neighbor row's grid-clamped [x - r, x + r] span is one contiguous run of row-major occupancy bits, so it is
-	// tested with word masks. Its at most 2r + 1 bits span at most 2 words only while r <= 16. A mapped center far
-	// enough outside the grid leaves an empty span.
-	const int iRadius = 2;
-	int iMinX = max(iPrevTileX - iRadius, 0);
-	int iMaxX = min(iPrevTileX + iRadius, int(uiTilesX) - 1);
-	int iMinY = max(iPrevTileY - iRadius, 0);
-	int iMaxY = min(iPrevTileY + iRadius, int(uiTilesY) - 1);
-	for (int iNy = iMinY; iNy <= iMaxY && iMinX <= iMaxX && !bActive; ++iNy)
-	{
-		uint uiRowStart = uint(iNy) * uiTilesX;
-		uint uiLo = uiRowStart + uint(iMinX);
-		uint uiHi = uiRowStart + uint(iMaxX);
-		uint uiLoMask = ~0u << (uiLo & 31u);
-		uint uiHiMask = ~0u >> (31u - (uiHi & 31u));
-		if ((uiLo >> 5) == (uiHi >> 5))
-			bActive = (occupancy[uiLo >> 5] & uiLoMask & uiHiMask) != 0;
-		else
-			bActive = ((occupancy[uiLo >> 5] & uiLoMask) | (occupancy[uiHi >> 5] & uiHiMask)) != 0;
-	}
-
-	if (bActive)
-	{
-		uint uiSlot = atomicAdd(uiDispatchX, 1u);
-		activeTiles[uiSlot] = uiTileIndex;
-	}
+	SmokeOccupancyDilate(uiTileIndex, iPrevTileX, iPrevTileY, uiTilesX, uiTilesY);
 }
