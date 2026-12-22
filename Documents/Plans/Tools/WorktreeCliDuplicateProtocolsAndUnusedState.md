@@ -4,11 +4,11 @@
 ## Context
 
 A review of `Tools/WorktreeCli` found two protocols written out several times
-and three pieces of state that nothing needs. All five are confirmed in the
-source at commit `90a062e4d`. The unmet criteria are KISS and DRY in root
-`AGENTS.md` `## Directives` and the reuse bullet of
-`.agents/references/cpp-conventions.md`. None of them produces a wrong result
-today.
+and three pieces of state that nothing needs, confirmed in the source at commit
+`90a062e4d`. A review of `Tools/ToolCommon` added one unused function, confirmed
+at commit `32bacf3af`. The unmet criteria are KISS and DRY in root `AGENTS.md`
+`## Directives` and the reuse bullet of `.agents/references/cpp-conventions.md`.
+None of them produces a wrong result today.
 
 ### 1. Five copies of scheduler guard acquisition
 
@@ -58,6 +58,12 @@ a field nobody reads; `ValidateMetadataEnvelope` already parsed it and checked
 its order (`CoordinationStore.cpp:375-377`). `LandingStatus` takes its
 timestamps from the JSON record, not from the lease.
 
+### 6. A path function nothing calls
+
+`NormalizeRepositoryRelativeKey` (`CoordinationStore.cpp:237-252`, declared at
+`CoordinationStore.h:50`) has no caller in the repository. It wraps
+`NormalizeRelativeKey`.
+
 ## Design
 
 Recommended, reusing what exists in each case:
@@ -76,6 +82,7 @@ Recommended, reusing what exists in each case:
    `BuildItem`, and keep the intermediate directory as a local variable.
 5. Remove the four `LandingLease` fields and parse the heartbeat and expiry
    times straight from the metadata.
+6. Delete `NormalizeRepositoryRelativeKey` and its declaration.
 
 Risk trigger: Tier 2. Behavior is preserved, but the change alters shared
 function signatures and the code that takes the scheduler lock, which Tier 1
@@ -93,6 +100,8 @@ excludes. Lock names, wait limits, record formats, and results do not change.
 - `Tools/WorktreeCli/SelfTestRunner.cpp`
 - `Tools/ToolCommon/ToolCliCommon.h`
 - `Tools/ToolCommon/ToolCliCommon.cpp`
+- `Tools/ToolCommon/CoordinationStore.h`
+- `Tools/ToolCommon/CoordinationStore.cpp`
 
 ## In scope
 
@@ -107,6 +116,7 @@ excludes. Lock names, wait limits, record formats, and results do not change.
   `EvaluateProjectCompileItems` and `InvalidateSelectedObjects`.
 - The four `LandingLease` fields and the lines of `ValidateLandingLease` that
   fill or read them, with their comment.
+- `NormalizeRepositoryRelativeKey`: its declaration and definition.
 - Includes these edits add or leave unused.
 
 ## Out of scope
@@ -128,8 +138,8 @@ excludes. Lock names, wait limits, record formats, and results do not change.
 - `GetEnvironmentVariableW` is called from one function under `Tools/`. An
   invalid `BROKEN_ENGINE_MSBUILD_PATH` still fails discovery, and the order of
   the fallbacks is unchanged.
-- `SelfTestResetProbeState`, `BuildItem`, and the four `LandingLease` fields no
-  longer exist.
+- `SelfTestResetProbeState`, `BuildItem`, the four `LandingLease` fields, and
+  `NormalizeRepositoryRelativeKey` no longer exist.
 - `WorktreeCli.exe self-test` passes with default workers, with `--workers 1`,
   and with `--filter Git_FixtureVerifyResetState`. With one worker, the verify
   case still compares the identity recorded by the mutate case.
@@ -141,4 +151,4 @@ excludes. Lock names, wait limits, record formats, and results do not change.
 
 - Build and test a candidate through `/compile`; a linked worktree never writes
   the provisioned WorktreeCli output.
-- The five parts do not depend on each other.
+- The six parts do not depend on each other.
