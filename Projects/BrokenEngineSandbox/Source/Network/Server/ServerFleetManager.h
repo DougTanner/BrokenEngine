@@ -2,7 +2,6 @@
 
 #if defined(BT_SERVER)
 
-#include "Network/Server/FleetNavigationController.h"
 #include "Network/Server/ServerFleetSerialization.h"
 #include "Fleet.h"
 
@@ -89,9 +88,14 @@ public:
 	// Connected client mapping: ClientGuid -> client id (0 = disconnected) and last sent FleetSync CRC
 	std::unordered_map<engine::ClientGuid, ConnectedOwner> mGuidToClientId;
 
-	FleetNavigationController mNavigation;
-
 	common::RandomEngine mRandomEngine;
+
+	// The fleet Omni and Battleship spawn candidates of the origin cell in search order, built once from its generated
+	// islands, which never change.
+	std::vector<XMFLOAT2> mFleetSpawnCandidates;
+	// Set by a fleet spawn search that found every candidate crowded and cleared by one that succeeds, so a blocked
+	// episode logs one warning.
+	bool mbFleetSpawnBlocked = false;
 
 	ReplayFleetLog mReplayLog;
 
@@ -99,6 +103,9 @@ private:
 
 	void CreateFleet(const engine::ClientGuid& rClientGuid);
 	FleetMember& AddFleetMember(const engine::ClientGuid& rClientGuid, Fleet& rFleet, ShipType eType, uint8_t uiSquadron);
+	// The spawn's cell, or nullopt when the member stays dead. rTakenSpawnPoints is the open workbuffer frame holding, as
+	// XMFLOAT2s, the points earlier Omni and Battleship spawns of the same TickRespawnTimers pass took.
+	std::optional<engine::GridCoord> SpawnFleetMember(const engine::ClientGuid& rClientGuid, const Fleet& rFleet, const FleetMember& rMember, int64_t& riNextFighterLaunchBay, common::ScopedWorkbufferArena& rTakenSpawnPoints);
 
 public:
 

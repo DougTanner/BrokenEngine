@@ -19,6 +19,13 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-22 claude/24200b19-5ac7-4690-a4da-55a7912582d3 —
+  `Projects/BrokenEngineSandbox/Source/Network/Server/ServerClientManager.h:8` —
+  with fleet spawning moved out, `ServerClientManager` holds only the set of
+  processed clients and calls that forward to `ServerFleetManager`; behavior is
+  correct today — move that set and the connect, disconnect, and load-reset
+  steps into `ServerFleetManager` and delete the class, which also changes the
+  disconnect call in `Engine/Source/Network/Server/Server.cpp`
 - 2026-12-22 claude/ff6ee0c2-a8d8-4ead-bb2f-21346688850f —
   `Engine/Source/Frame/Collections/Pushers/Pushers.h:74` — every synced pusher
   carries `kTypeDefault` and the only `ApplyPush` caller always includes it, so

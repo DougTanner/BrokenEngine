@@ -165,9 +165,6 @@
     <ClInclude Include="..\..\Source\Network\Server\ServerFleetSerialization.h">
       <Filter>Game\Network\Server</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\Source\Network\Server\FleetNavigationController.h">
-      <Filter>Game\Network\Server</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\Source\Network\Server\FleetRows.h">
       <Filter>Game\Network\Server</Filter>
     </ClInclude>
@@ -594,9 +591,6 @@
       <Filter>Game\Network\Server</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Source\Network\Server\ServerFleetSerialization.cpp">
-      <Filter>Game\Network\Server</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\Source\Network\Server\FleetNavigationController.cpp">
       <Filter>Game\Network\Server</Filter>
     </ClCompile>
     <ClCompile Include="..\..\Source\Network\Server\FleetRows.cpp">

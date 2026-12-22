@@ -150,8 +150,8 @@ static void ReadFleet(std::fstream& rFileStream, Fleet& rFleet)
 	common::Read(rFileStream, fCellChangeTimer);
 	rFleet.cellChangeTimerSeconds = std::chrono::duration<float>(fCellChangeTimer);
 	// Trust boundary (save / replay file): finite-check only — cellChangeTimerSeconds legitimately goes/stays
-	// negative in cross-cell mode (FleetNavigationController fires without resetting), so a range test would
-	// reject valid data. A saved +Inf would freeze fleet nav forever.
+	// negative in cross-cell mode (TickFleetTimers keeps draining it, and the pick waits until that mode ends), so a
+	// range test would reject valid data.
 	if (!std::isfinite(rFleet.cellChangeTimerSeconds.count()))
 	{
 		throw std::ios_base::failure("Fleet cell change timer");

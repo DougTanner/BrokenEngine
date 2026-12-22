@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/repo-code-review",
+  "symptom": "Review brief inputs do not ask for the recorded result of a non-source check that a read-settled card criterion depends on",
+  "date": "2026-12-22",
+  "sessionBranch": "claude/24200b19-5ac7-4690-a4da-55a7912582d3",
+  "evidence": "Selector: Invoke-Codex.ps1 -Skill repo-code-review. Result: BLOCKED on AC-4 because the brief cited no project-pair validation, though /update-vcxproj had already passed it. Cost: the pair check was rerun and saved, and the whole review ran twice."
+}

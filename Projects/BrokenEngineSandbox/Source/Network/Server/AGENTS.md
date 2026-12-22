@@ -107,14 +107,14 @@ game state around the deterministic Frame tick.
   function of the candidates, the origin's committed frame, and the pass's taken
   points, so replay playback reaches the recording's spawn-or-wait decision, as
   the fleet checksum (`../../Save/AGENTS.md`) requires. With none clear the
-  member stays dead and is retried on the next tick. `ServerClientManager.cpp`
+  member stays dead and is retried on the next tick. `ServerFleetManager.cpp`
   owns the candidate set, the clearance, and the blocked-episode logging. A
   Fighter launches in its fleet Battleship's cell from a packed bay of that
-  row's model, yawed by its heading, inheriting velocity. The
-  fleet step calls `CellStaticData::BuildNavigationDataIfUnbuilt` on the
-  Battleship's cell before the bay terrain admission. A wholly refused batch
-  leaves `Fleet::iNextFighterLaunchTick` unchanged and retries next tick; every
-  load reset clears it.
+  row's model, yawed by its heading, inheriting velocity. The fleet step calls
+  `CellStaticData::BuildNavigationDataIfUnbuilt` on the Battleship's cell before
+  the bay terrain admission. A wholly refused batch leaves
+  `Fleet::iNextFighterLaunchTick` unchanged and retries next tick; every load
+  reset clears it.
 - `ServerSession::BuildAdvancingFrameInputs`, which the engine
   `ServerBroadcaster::BuildFrameInputs` calls after its frame-input reset on
   advancing updates, drains destroy-member requests into the first advancing
