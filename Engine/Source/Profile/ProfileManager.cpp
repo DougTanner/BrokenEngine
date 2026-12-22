@@ -172,7 +172,7 @@ void ProfileManager::CpuStart(int64_t iCpuTimer, int64_t iThreads)
 
 		std::lock_guard lock(mCpuTimerMutex);
 
-		// Exclude timer-state insertion and resizing from allocation measurements.
+		// Heap: a thread's first timer may insert and size its timer states; giAllocationsThisFrame counts these allocations despite the suppression.
 		ScopedSuppressAllocationTracking suppress;
 
 		std::vector<CpuTimerThreadState>& rThreadStates = mPerThreadTimerStates.try_emplace(std::this_thread::get_id()).first->second;
