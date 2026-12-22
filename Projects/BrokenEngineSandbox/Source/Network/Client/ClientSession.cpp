@@ -137,20 +137,19 @@ void ClientSession::ProcessReceivedGamePackets()
 	}, GameMessages::MapFleetMarkersRequestMessage {});
 }
 
-// A spawn can fulfill pending fleet focus. An assignment for the focused flagship moves the client cell. A flagship
-// change clears the camera subscription anchor and cached neighbor count, and losing the flagship resets the client
-// cell to origin.
+// Unless the harness viewer pin holds it, the client cell moves on an assignment for the focused flagship and resets to
+// origin when the flagship is lost. Losing the flagship clears the camera subscription anchor and
+// miVisibleNeighborCount, pinned or not. The assignment path relies on both staying clear while there is no live
+// flagship.
 void ClientSession::ApplyOwnedEntityEvent(const engine::ReceivedOwnedEntityEvent& rEvent)
 {
-	engine::GlobalId previousFlagshipIdentifier = gpGame->ClientFlagshipIdentifier();
 	if (rEvent.eState == engine::OwnedEntityState::kDied)
 	{
+		engine::GlobalId previousFlagshipIdentifier = gpGame->ClientFlagshipIdentifier();
 		gpGame->RemoveClientOwnedEntity(rEvent.globalId);
-		if (gpGame->ClientFlagshipIdentifier() != previousFlagshipIdentifier)
+		if (InvalidateFlagshipSubscriptionIfChanged(previousFlagshipIdentifier))
 		{
 			gpGame->SetClientGridCoordinate(engine::kOriginCoordinate);
-			static_cast<Camera&>(*engine::gpCamera).ClearSubscriptionAnchor();
-			mpRuntime->miVisibleNeighborCount = 0;
 		}
 		mpRuntime->UpdateDesiredCoordinates(ToString(SubscriptionChangeReason::kDied));
 		return;
@@ -166,11 +165,6 @@ void ClientSession::ApplyOwnedEntityEvent(const engine::ReceivedOwnedEntityEvent
 	else
 	{
 		it->coord = rEvent.coordinate;
-	}
-	if (gpGame->ClientFlagshipIdentifier() != previousFlagshipIdentifier)
-	{
-		static_cast<Camera&>(*engine::gpCamera).ClearSubscriptionAnchor();
-		mpRuntime->miVisibleNeighborCount = 0;
 	}
 	mpRuntime->UpdateDesiredCoordinates(ToString(SubscriptionChangeReason::kAssigned));
 

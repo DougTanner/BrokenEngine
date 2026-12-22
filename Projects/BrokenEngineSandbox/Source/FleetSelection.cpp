@@ -9,13 +9,15 @@
 namespace game
 {
 
-static void InvalidateFlagshipSubscriptionIfChanged(engine::GlobalId previousFlagshipIdentifier)
+bool InvalidateFlagshipSubscriptionIfChanged(engine::GlobalId previousFlagshipIdentifier)
 {
 	if (gpGame->ClientFlagshipIdentifier() != previousFlagshipIdentifier)
 	{
 		static_cast<Camera&>(*engine::gpCamera).ClearSubscriptionAnchor();
 		gpClientSession->mpRuntime->miVisibleNeighborCount = 0;
+		return true;
 	}
+	return false;
 }
 
 static void AnchorClientGridCoordinateToFlagship()

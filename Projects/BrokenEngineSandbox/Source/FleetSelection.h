@@ -54,6 +54,8 @@ public:
 	bool mbRevealFleetPanel = false;
 };
 
+bool InvalidateFlagshipSubscriptionIfChanged(engine::GlobalId previousFlagshipIdentifier);
+
 } // namespace game
 
 #endif // BT_CLIENT
