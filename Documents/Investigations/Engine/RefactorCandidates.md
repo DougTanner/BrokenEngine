@@ -19,6 +19,13 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-22 claude/a6849d2f-f079-4566-a054-c5be99a1d043 —
+  `Engine/Source/Graphics/Objects/Pipeline.cpp:174` — `RecordDraw` and
+  `RecordDrawIndirect` each hold their own copy of the push-constant, pipeline,
+  and descriptor bind sequence `RecordBindPipelineAndDescriptors` owns, the
+  indirect copy assuming one Set 1 per framebuffer; every current caller binds
+  correctly — call `RecordBindPipelineAndDescriptors` from both, keeping their
+  asserts, vertex binding, and draw commands
 - 2026-12-22 claude/6a016ffa-0030-4941-a0f7-a043048ca0b6 —
   `Engine/Source/Frame/Collections/AreaLights/AreaLightsUpdate.cpp:17` — `Sync`
   rewrites the light's type every frame although `Add` already set it, the
