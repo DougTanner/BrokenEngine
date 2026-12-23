@@ -106,8 +106,9 @@ struct GlobalLayout
 	vec4 f4PhysicallyBasedRenderingMoonColorObjectsImageBasedLighting INIT; // (dot(vecMoon.rgb, kRec709) / fPbrDayBrightness) * f4PhysicallyBasedRenderingMoonColorObjects (Model.frag IBL specular moon term)
 
 	vec4 f4SmokeArea INIT; // The world area the smoke texture lies in this frame; wind shares it
-	vec4 f4PreviousSmokeArea INIT; // The area held before this frame's refresh, equal to f4SmokeArea on a skip; wind shares it
-	vec2 f2PreviousSmokeAreaSizeInverse INIT; // (1/(z-x), 1/(w-y)) of f4PreviousSmokeArea (Smoke/Wind OccupancyDilate previous-area remap)
+	AreaToUvLayout smokeAreaToUv INIT; // f4SmokeArea's world-to-UV mapping
+	vec4 f4PreviousSmokeArea INIT; // The held area before a refresh, equal to f4SmokeArea on a skip, clear, or disabled frame
+	vec4 f4SmokeUvToPreviousUv INIT; // f4SmokeArea UV to f4PreviousSmokeArea UV of the same world point: xy is the scale, zw the offset; smoke and wind share it; exactly the identity when the two areas are equal (SmokeUvToPreviousUv)
 	float fSmokeMax INIT;
 	float fSmokePower INIT;
 	float fSmokeDecay INIT; // gSmokeDecay^fSmokeStepCount: one refresh decays for every frame since the previous refresh

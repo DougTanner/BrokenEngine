@@ -210,10 +210,9 @@ vec3 AmbientLighting(vec4 pf4Lighting[3], float fIntensity, float fPower, float 
 	return AmbientLightingPrecomputed(f3Result, fIntensity, fPower, fPowerMode);
 }
 
-vec2 WorldToSmokeTexcoord(vec4 f4SmokeArea, vec2 f2Position)
+vec2 SmokeUvToPreviousUv(GlobalLayout globalLayout, vec2 f2Uv)
 {
-	return vec2((f2Position.x - f4SmokeArea.x) / (f4SmokeArea.z - f4SmokeArea.x),
-		        (f2Position.y - f4SmokeArea.y) / (f4SmokeArea.w - f4SmokeArea.y));
+	return fma(f2Uv, globalLayout.f4SmokeUvToPreviousUv.xy, globalLayout.f4SmokeUvToPreviousUv.zw);
 }
 
 // The border-white sampler returns unshadowed outside the footprint, so this is a plain read.
@@ -225,7 +224,7 @@ float SampleTerrainShadow(sampler2D shadowTextureSampler, vec2 f2Uv)
 // Model.frag uses the smoke amount to gate AddSmoke.
 float ReadSmoke(GlobalLayout globalLayout, vec2 f2InPosition, sampler2D smokeSampler)
 {
-	vec2 f2SmokeTexcoord = WorldToSmokeTexcoord(globalLayout.f4SmokeArea, f2InPosition);
+	vec2 f2SmokeTexcoord = WorldToVisibleArea(vec3(f2InPosition, 0.0f), globalLayout.smokeAreaToUv);
 	float fSmoke = globalLayout.fSmokeMax * texture(smokeSampler, f2SmokeTexcoord).x;
 	return clamp(pow(fSmoke, globalLayout.fSmokePower), 0.0f, 1.0f);
 }

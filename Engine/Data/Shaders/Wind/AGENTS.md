@@ -31,9 +31,9 @@ thresholds also changes smoke swirl.
 - A zero-time spread copies the exact source texel without filtering or field
   evolution, returning zero outside the source image. It still rebuilds output
   occupancy, preserving the retained field through ping-pong copies.
-- Camera movement and zoom require world-position remapping. Dilation remaps
-  tile centers into the previous grid, and both spread variants remap samples
-  through the previous area.
+- Camera movement and zoom move the smoke area, so dilation remaps tile centers,
+  and both spread variants remap samples, from current-area UV to previous-area
+  UV through `SmokeUvToPreviousUv`.
 - Occupancy is rebuilt from nonzero output, so decay must reach exact zero.
   Residual values prevent active tiles from retiring and turn sparse work into
   persistent work.
@@ -41,7 +41,8 @@ thresholds also changes smoke swirl.
   world velocity and texture UV flips Y, including advection and radial
   deposits.
 
-Smoke populates its current and previous areas before wind reads them.
+Render owns the publication order of the smoke values wind reads
+([Ordering and Publication](../../../Source/Graphics/Render/AGENTS.md#ordering-and-publication)).
 Record-once command buffers submit both ping-pong variants; runtime texture
 selection, occupancy, and GPU-written active lists determine which work
 executes.

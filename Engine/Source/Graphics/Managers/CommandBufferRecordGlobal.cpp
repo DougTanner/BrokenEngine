@@ -203,9 +203,9 @@ void CommandBufferRecordGlobal::RecordSmokeSpreadPipeline(VkCommandBuffer vkComm
 	};
 	vkCmdPipelineBarrier(vkCommandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, static_cast<uint32_t>(std::size(pVkSpreadBBarriers)), pVkSpreadBBarriers, 0, nullptr);
 
-	// SpreadA: dilate with the scale-aware remap (current-area UV -> world -> previous-area UV, so zoomed smoke
-	// whose remapped sample-tile lies more than ~2 tiles from the output tile stays in the active list), then
-	// indirect-spread into TextureOne.
+	// SpreadA: dilate with the scale-aware remap (current-area UV -> previous-area UV, so zoomed smoke
+	// whose remapped sample-tile lies more than the dilate radius from the output tile stays in the active list),
+	// then indirect-spread into TextureOne.
 	RecordSmokeSpreadHalf(vkCommandBuffer, iCommandBuffer, pPipelines[kPipelineSmokeOccupancyDilateRemap], gpBufferManager->mpSmokeOccupancyVkBuffers[0], gpTextureManager->mRenderTargetTextures.mSmokeTextureOne, pPipelines[kPipelineSmokeSpreadComputeA]);
 
 	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerSmokeSpread);

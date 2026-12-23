@@ -90,8 +90,9 @@ Changes (13 files)
    - Apply blade shape: bottom vertices at terrain height, top
      vertices offset upward by blade height
    - Sample wind texture at blade XY position (using same
-     WorldToSmokeTexcoord mapping as smoke/wind systems), apply
-     wind displacement to top vertices only (grass bends from base)
+     WorldToVisibleArea mapping, with smokeAreaToUv, as smoke/wind
+     systems), apply wind displacement to top vertices only (grass
+     bends from base)
    - Add subtle per-blade variation using rotation for phase offset
      in wind sway
    - Transform through view * projection
@@ -184,8 +185,8 @@ Notes
 - Alpha-to-coverage requires MSAA to be enabled (the engine already
   uses sample shading via kSampleShading)
 - Wind displacement uses the same texcoord mapping as the smoke/wind
-  systems (WorldToSmokeTexcoord) so grass sway matches particle and
-  smoke movement
+  systems (WorldToVisibleArea with smokeAreaToUv) so grass sway
+  matches particle and smoke movement
 - Grass density and blade dimensions should be exposed in the UI
   settings (UiManager) for runtime tuning
 - Distance-based LOD (fade out grass beyond a threshold) can be

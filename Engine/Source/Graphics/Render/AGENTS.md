@@ -18,8 +18,8 @@ may feed simulation state.
   thread, before `RenderFrameMain` runs, so nothing in Main's call tree writes
   GlobalLayout: a value Main produces for a shader, such as the water band
   counts and active quad dimensions, is published in MainLayout. Within Global,
-  Smoke precedes Wind because wind consumes smoke's current and previous world
-  areas.
+  Smoke precedes Wind because wind consumes smoke's current world area and its
+  remap to the previous one.
 - Gameplay main rendering runs collection `BeginRender` and per-coord `Render`
   over the `renderInterpolates` span (`RenderInterpolation::mRenderInterpolates`
   in `../../RenderInterpolation.h` owns its order), then collection `EndRender`

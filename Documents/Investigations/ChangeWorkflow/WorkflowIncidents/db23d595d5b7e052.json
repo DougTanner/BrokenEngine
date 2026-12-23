@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness",
+  "symptom": "Release role name for a Debug executable omits the .Debug suffix so the server PID is not passed",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/ff6ee0c2-a8d8-4ead-bb2f-21346688850f",
+  "evidence": "Invoke-HarnessRelease.ps1 returned pass/ok with processes empty and processCheckNote null although a server and a client had been launched; the runner had named the roles by hub prefix, not the Debug process name; cost separate PID and port checks to establish shutdown"
+}

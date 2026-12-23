@@ -3,12 +3,13 @@
 
 ## Context
 
-Wind has no world rectangle of its own. Its dilate and spread shaders read the
-old wind texture through `f4PreviousSmokeArea` and write the new one through
-`f4SmokeArea` (`Engine/Data/Shaders/Wind/WindOccupancyDilate.comp:46-51`,
-`WindSpreadOne.comp:55-56`, `WindSpreadTwo.comp:56-57`). The previous rectangle
-must therefore say where the old wind texture lies in the world, as
-`Engine/Data/Shaders/Wind/AGENTS.md` `## Sparse Dispatch Invariants` requires.
+Wind has no world rectangle of its own. Its dilate and spread shaders
+(`WindOccupancyDilate.comp`, `WindSpreadOne.comp`, and `WindSpreadTwo.comp`
+under `Engine/Data/Shaders/Wind/`) find the old wind texture through
+`f4SmokeUvToPreviousUv`, which `PublishSmoke` composes from the current and
+previous rectangles. The previous rectangle must therefore say where the old
+wind texture lies in the world, as `Engine/Data/Shaders/Wind/AGENTS.md`
+`## Sparse Dispatch Invariants` requires.
 
 The clear exit of `RenderSmokeGlobal`
 (`Engine/Source/Graphics/Render/SmokeUniforms.cpp:125-137`) breaks this. It
@@ -38,10 +39,10 @@ is recorded.
 Recommended: in the clear exit, publish the held rectangle, already shifted to
 the current camera cell at line 115, as the previous one. On first use there is
 no held rectangle and its extents are zero, which would divide by zero in
-`PopulatePreviousSmokeAreaSizeInverse`, so publish the current rectangle as both
-in that case, as today. The held rectangle still becomes the current one
-afterwards. When wind was cleared too, the mapping has no effect because the
-wind textures are empty, so no wind-specific condition is needed.
+`PublishSmoke`, so publish the current rectangle as both in that case, as today.
+The held rectangle still becomes the current one afterwards. When wind was
+cleared too, the mapping has no effect because the wind textures are empty, so
+no wind-specific condition is needed.
 
 ## Critical files
 
@@ -65,11 +66,12 @@ wind textures are empty, so no wind-specific condition is needed.
 
 ## Acceptance criteria
 
-- On a smoke clear with a held rectangle, `f4PreviousSmokeArea` and its inverse
-  size describe that rectangle in the current camera cell's frame, and
-  `f4SmokeArea` is the current rectangle.
-- On first use, both rectangles are the current one and the inverse size is
-  finite.
+- On a smoke clear with a held rectangle, `f4PreviousSmokeArea` is that
+  rectangle in the current camera cell's frame, `f4SmokeArea` is the current
+  rectangle, and `f4SmokeUvToPreviousUv` maps from the current one to the held
+  one.
+- On first use, both rectangles are the current one and `f4SmokeUvToPreviousUv`
+  is the identity.
 - Clear draw counts, step count, dilate dispatch, and the frame counter reset
   are unchanged on the clear exit.
 - The client builds.

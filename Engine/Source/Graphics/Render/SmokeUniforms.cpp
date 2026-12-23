@@ -8,14 +8,6 @@
 namespace engine
 {
 
-// Reciprocal of the previous smoke area's signed extents (Smoke/Wind OccupancyDilate remap divisor). Preserves
-// the shader's component order exactly: X = 1/(z-x) (width), Y = 1/(w-y) (negative — max-Y is .y, min-Y is .w).
-static void PopulatePreviousSmokeAreaSizeInverse(shaders::GlobalLayout& rGlobalLayout, const XMFLOAT4& rf4Area)
-{
-	rGlobalLayout.f2PreviousSmokeAreaSizeInverse.x = 1.0f / (rf4Area.z - rf4Area.x);
-	rGlobalLayout.f2PreviousSmokeAreaSizeInverse.y = 1.0f / (rf4Area.w - rf4Area.y);
-}
-
 // Repeated multiplication preserves gSmokeDecay exactly for a single step.
 static void PublishSmokeStep(shaders::GlobalLayout& rGlobalLayout, int64_t iStepCount)
 {
@@ -43,7 +35,12 @@ static void PublishSmoke(shaders::GlobalLayout& rGlobalLayout, int64_t iCommandB
 {
 	rGlobalLayout.f4SmokeArea = rf4CurrentArea;
 	rGlobalLayout.f4PreviousSmokeArea = rf4PreviousArea;
-	PopulatePreviousSmokeAreaSizeInverse(rGlobalLayout, rf4PreviousArea);
+	PopulateAreaToUv(rGlobalLayout.smokeAreaToUv, rf4CurrentArea);
+	// Each term is divided, never multiplied by a shared reciprocal: equal areas must give exactly scale 1 and offset 0,
+	// so a paused wind step copies every texel onto itself.
+	float fPreviousExtentX = rf4PreviousArea.z - rf4PreviousArea.x;
+	float fPreviousExtentY = rf4PreviousArea.w - rf4PreviousArea.y;
+	rGlobalLayout.f4SmokeUvToPreviousUv = {(rf4CurrentArea.z - rf4CurrentArea.x) / fPreviousExtentX, (rf4CurrentArea.w - rf4CurrentArea.y) / fPreviousExtentY, (rf4CurrentArea.x - rf4PreviousArea.x) / fPreviousExtentX, (rf4CurrentArea.y - rf4PreviousArea.y) / fPreviousExtentY};
 	gPresentationContinuity.smoke.f4CurrentArea = rf4CurrentArea;
 	gPresentationContinuity.smoke.f4PreviousArea = rf4PreviousArea;
 	PublishSmokeStep(rGlobalLayout, iStepCount);
@@ -107,11 +104,11 @@ void RenderSmokeGlobal(int64_t iCommandBuffer)
 		gbSmokeClear = true;
 	}
 
-	// Held smoke area, first written by the clear exit: gbSmokeClear starts true, so the first call always takes
-	// that exit, before a zero-sized initial area can reach PopulatePreviousSmokeAreaSizeInverse.
+	// Held smoke area, zero-sized until the clear exit assigns it: gbSmokeClear starts true, so the first call always
+	// takes that exit, before that zero-sized area can reach PublishSmoke, which would divide by zero.
 	static XMFLOAT4 sf4PreviousSmokeArea {};
 
-	// The retained area — which wind also consumes through f4PreviousSmokeArea — is in the camera cell's frame,
+	// The retained area — which wind also uses through f4SmokeUvToPreviousUv — is in the camera cell's frame,
 	// so follow a camera cell change before it is published beside this frame's area; the shift keeps the smoke
 	// and wind textures usable.
 	static RetainedAreaBasis sRetainedAreaBasis {};
