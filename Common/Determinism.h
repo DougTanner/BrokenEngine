@@ -8,9 +8,9 @@
 
 // Deterministic exact (non-epsilon) IEEE equality for DirectXMath types. This is value equality, not
 // bitwise identity: -0.0f equals +0.0f and NaNs never compare equal. Consumers requiring byte identity
-// use byte comparison (for example, LogDifference). Included from ExternalHeaders.h immediately after
-// the DirectXMath includes so these operators are globally visible wherever the types are used. The
-// SSE4-only build knob, the PI subdivisions, kfEpsilon, and XmIsNan/XmIsInf remain in ExternalHeaders.h.
+// use byte comparison (for example, LogDifference). Included from ExternalHeaders.h after the
+// DirectXMath includes so these operators are globally visible wherever the types are used. The
+// SSE4-only build knob, the PI subdivisions, and kfEpsilon remain in ExternalHeaders.h.
 inline bool XM_CALLCONV operator==(FXMVECTOR rOne, FXMVECTOR rTwo)
 {
 	return XMVector4Equal(rOne, rTwo);

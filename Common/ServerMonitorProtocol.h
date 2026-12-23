@@ -8,7 +8,6 @@ namespace common
 inline constexpr int kiServerMonitorPort = 27'017;
 inline constexpr uint32_t kuiServerMonitorMagic = 0x4E4D5442;
 inline constexpr uint32_t kuiServerMonitorProtocolVersion = 1;
-inline constexpr int kiServerMonitorNonceSize = 32;
 inline constexpr int kiServerMonitorResponseSize = 32;
 inline constexpr uint32_t kuiServerMonitorMaximumFrameSize = 4 * 1'024 * 1'024;
 inline constexpr uint32_t kuiServerMonitorCellActive = 1;

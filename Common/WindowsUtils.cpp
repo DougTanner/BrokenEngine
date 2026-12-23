@@ -88,41 +88,6 @@ int64_t HardwareCoreCount()
 	}
 }
 
-std::tuple<std::string, std::string> FileTimeString(const std::filesystem::file_time_type& rFileTime)
-{
-	// file_time_type's clock has no standard layout/epoch relationship to FILETIME — aliasing one through the
-	// other is UB that only works by MSVC-STL coincidence. Convert through system_clock (leap-second-naive, like
-	// FileTimeToSystemTime) and rebuild the FILETIME from its 100ns tick count since the 1601 epoch.
-	std::chrono::system_clock::time_point systemClockTime = std::chrono::clock_cast<std::chrono::system_clock>(rFileTime);
-	uint64_t uiHundredNanosecondsSince1601 = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::duration<int64_t, std::ratio<1, 10'000'000>>>(systemClockTime.time_since_epoch()).count() + 116'444'736'000'000'000);
-	FILETIME fileTime
-	{
-		.dwLowDateTime = static_cast<DWORD>(uiHundredNanosecondsSince1601 & 0xFFFFFFFF),
-		.dwHighDateTime = static_cast<DWORD>(uiHundredNanosecondsSince1601 >> 32),
-	};
-	SYSTEMTIME systemTime {};
-	VERIFY_SUCCESS(FileTimeToSystemTime(&fileTime, &systemTime));
-	SYSTEMTIME localSystemTime {};
-	VERIFY_SUCCESS(SystemTimeToTzSpecificLocalTime(nullptr, &systemTime, &localSystemTime));
-
-	// Format failures leave the display strings empty.
-	char pcDate[MAX_PATH] {};
-	int64_t iWritten = GetDateFormat(LOCALE_USER_DEFAULT, 0, &localSystemTime, "yyyy-MM-dd", pcDate, static_cast<DWORD>(std::size(pcDate) - 1));
-	if (iWritten == 0)
-	{
-		LOG(kDefault, kWarning, "GetDateFormat failed: {}", GetLastError());
-	}
-
-	char pcTime[MAX_PATH] {};
-	iWritten = GetTimeFormat(LOCALE_USER_DEFAULT, 0, &localSystemTime, "h:mm tt", pcTime, static_cast<DWORD>(std::size(pcTime) - 1));
-	if (iWritten == 0)
-	{
-		LOG(kDefault, kWarning, "GetTimeFormat failed: {}", GetLastError());
-	}
-
-	return std::make_tuple(std::string(pcDate), std::string(pcTime));
-}
-
 std::optional<ExecutableResult> RunExecutable(const std::filesystem::path& rExecutableFile, std::wstring& rCommandLine, const std::filesystem::path& rWorkingDirectory)
 {
 	SECURITY_ATTRIBUTES securityAttributes

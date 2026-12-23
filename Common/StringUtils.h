@@ -37,26 +37,6 @@ int64_t Utf8CutSize(std::string_view text, int64_t iMaximumSize);
 // Returns rError.message() as UTF-8, decoding non-UTF-8 text with the system ANSI code page.
 std::string ErrorMessage(const std::error_code& rError);
 
-// Splits rString at each rDelimiter and appends the remaining suffix.
-template<typename T>
-std::vector<T> Split(const T& rString, const T& rDelimiter)
-{
-	int64_t iStart = 0;
-	int64_t iEnd = 0;
-	int64_t iDelimiterLength = rDelimiter.length();
-	T token;
-
-	std::vector<T> splits;
-	while ((iEnd = rString.find(rDelimiter, iStart)) != T::npos)
-	{
-		token = rString.substr(iStart, iEnd - iStart);
-		iStart = iEnd + iDelimiterLength;
-		splits.push_back(std::move(token));
-	}
-	splits.push_back(rString.substr(iStart));
-	return splits;
-}
-
 // Locale-independent: converts ASCII uppercase letters to lowercase and leaves other bytes unchanged.
 std::string ToLower(std::string_view chars);
 

@@ -17,9 +17,6 @@ std::string LastErrorString();
 
 std::string HresultToString(HRESULT hresult);
 
-// Converts the file time to the user's local timezone and formats it as yyyy-MM-dd and h:mm tt.
-std::tuple<std::string, std::string> FileTimeString(const std::filesystem::file_time_type& rFileTime);
-
 struct ExecutableResult
 {
 	std::string output;

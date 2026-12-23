@@ -21,25 +21,8 @@ struct FixedString
 	}
 };
 
-// Generates decimal suffixes for compile-time CRC arrays; input must be nonnegative.
-constexpr std::string IntToString(int64_t i)
-{
-	std::string string;
-
-	do
-	{
-		int64_t iDigit = i % 10;
-		i = i / 10;
-		string.push_back(static_cast<char>(iDigit) + '0');
-	}
-	while (i > 0);
-
-	std::reverse(string.begin(), string.end());
-	return string;
-}
-
-// Single definition of the hash core's magic constants, shared by the runtime constexpr Crc and the
-// consteval CrcConsteval wrapper so the two evaluation paths can never diverge.
+// kCrcSeed and kCrcMultiplier are defined here and shared by the runtime constexpr Crc and the
+// consteval CrcConsteval wrapper, so the two evaluation paths can never diverge.
 inline constexpr crc_t kCrcSeed = 0xabcdef123456789a;
 inline constexpr crc_t kCrcMultiplier = 0x123456789abcdef1;
 // Changing these constants or the mixing fold below alters every persisted/replicated CRC — bump the
@@ -110,25 +93,5 @@ inline crc_t XM_CALLCONV Crc(FXMVECTOR vecIn)
 	XMStoreFloat4(&f4Temp, vecIn);
 	return Crc(f4Temp);
 }
-
-template<int64_t SIZE>
-struct ConstexprCrcArray
-{
-	int64_t iCount = SIZE;
-	crc_t pArray[SIZE] {};
-
-	consteval ConstexprCrcArray(std::string_view prefix, std::string_view suffix)
-	{
-		for (int64_t i = 0; i < SIZE; ++i)
-		{
-			pArray[i] = CrcConsteval(std::string(prefix) + IntToString(i) + std::string(suffix));
-		}
-	}
-
-	crc_t operator[](int64_t i) const
-	{
-		return pArray[i];
-	}
-};
 
 } // namespace common

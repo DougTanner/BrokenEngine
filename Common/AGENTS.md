@@ -157,11 +157,10 @@ reviewed heap work and retain the root-required `// Heap:` rationale.
   `ScopedExpectedThrows` suppresses designed C++-throw diagnostics, not the
   handling of Windows structured exceptions — crashes such as access violations.
 - `WindowsUtils.h` is the shared Win32 wrapper surface. Prefer its error,
-  file-time, processor-topology, and child-process helpers and its
-  `ScopedHandle` `HANDLE` owner over parallel wrappers. `ProcessPriority.h`
-  provides header-only physical-core count (`TryPhysicalCoreCount`),
-  low-resource process/thread priority helpers
-  (`ApplyLowResourcePriorityToCurrentProcess`,
+  processor-topology, and child-process helpers and its `ScopedHandle` `HANDLE`
+  owner over parallel wrappers. `ProcessPriority.h` provides header-only
+  physical-core count (`TryPhysicalCoreCount`), low-resource process/thread
+  priority helpers (`ApplyLowResourcePriorityToCurrentProcess`,
   `ScopedBackgroundThreadPriority`), and the replace-rename buffer
   (`BuildReplaceRenameInfo`), shared with the PCH-less AgentTools.
 

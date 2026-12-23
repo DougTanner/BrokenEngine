@@ -156,7 +156,6 @@ namespace DirectX
 inline constexpr float XM_PIDIV8  = XM_PI / 8.0f;
 inline constexpr float XM_PIDIV16 = XM_PI / 16.0f;
 inline constexpr float XM_PIDIV32 = XM_PI / 32.0f;
-inline constexpr float XM_PIDIV64 = XM_PI / 64.0f;
 inline constexpr float XM_PIDIV128 = XM_PI / 128.0f;
 
 // The SDK rotate functions return the raw quaternion product, so W is a rounding residue that only cancels
@@ -177,23 +176,9 @@ using namespace DirectX;
 
 inline constexpr float kfEpsilon = 1.192092896e-7f; // g_XMEpsilon
 
-// NaN/Inf bit tests. Free functions (not macros) for single-evaluation and no strict-aliasing UB: std::bit_cast
-// (constexpr, <bit>) avoids type-punning. Named XmIsNan/XmIsInf to avoid colliding with
-// DirectXMath's own XMISNAN/XMISINF macros. Owned by ExternalHeaders.h by design.
-inline constexpr bool XmIsNan(float fValue)
-{
-	uint32_t uiBits = std::bit_cast<uint32_t>(fValue);
-	return (uiBits & 0x7F800000ui32) == 0x7F800000ui32 && (uiBits & 0x007FFFFFui32) != 0ui32;
-}
-
-inline constexpr bool XmIsInf(float fValue)
-{
-	return (std::bit_cast<uint32_t>(fValue) & 0x7FFFFFFFui32) == 0x7F800000ui32;
-}
-
 // Deterministic exact (non-epsilon) IEEE operator== for XMVECTOR / XMFLOAT2/3/4 lives in Determinism.h
 // (kept out of this header so it can sit alongside the MXCSR + exception-handler setup). This is value
-// equality rather than byte identity. Included here, right after the DirectXMath includes, so the
+// equality rather than byte identity. Included here, after the DirectXMath includes, so the
 // operators stay globally visible for all downstream code.
 #include "Determinism.h"
 
