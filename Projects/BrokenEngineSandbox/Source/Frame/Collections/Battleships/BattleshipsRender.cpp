@@ -36,10 +36,14 @@ void BattleshipsInterpolate::RequestTextures(std::span<const game::FrameInterpol
 	for (const game::FrameInterpolate& rFrameInterpolate : renderInterpolates)
 	{
 		// The interpolated rows align with the snapshot they were interpolated from, which holds each row's controller.
-		const BattleshipsPostRender& rPostRender = *gpGame->RenderFrame(rFrameInterpolate.renderBasis.coordinate).postRender.pBattleships;
+		const FramePostRender& rPostRender = gpGame->RenderFrame(rFrameInterpolate.renderBasis.coordinate).postRender;
 		for (int64_t i = 0; i < rFrameInterpolate.pBattleships->iCount; ++i)
 		{
-			bPresent[std::to_underlying(rPostRender.pController[i])] = true;
+			bPresent[std::to_underlying(rPostRender.pBattleships->pController[i])] = true;
+		}
+		for (int64_t i = 0; i < rFrameInterpolate.pWrecks->iCount; ++i)
+		{
+			bPresent[std::to_underlying(rPostRender.pWrecks->pController[i])] = true;
 		}
 	}
 
