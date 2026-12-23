@@ -120,32 +120,20 @@ void CommandBufferRecordGlobal::RecordWindSpreadPipeline(VkCommandBuffer vkComma
 	};
 	vkCmdPipelineBarrier(vkCommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, static_cast<uint32_t>(std::size(pVkWindActiveTileResetBarriers)), pVkWindActiveTileResetBarriers, 0, nullptr);
 
-	// Both dilates (read different occupancy buffers, write different active tile buffers)
-	VkExtent3D vkWindExtent3D = gpTextureManager->mRenderTargetTextures.mWindTextureOne.mInfo.vkExtent3D;
-	int64_t iWindDilateGroups = (TileCount(vkWindExtent3D.width) * TileCount(vkWindExtent3D.height) + shaders::kiOccupancyDilateGroupSize - 1) / shaders::kiOccupancyDilateGroupSize;
-	pPipelines[kPipelineWindOccupancyDilateB].RecordCompute(iCommandBuffer, vkCommandBuffer, iWindDilateGroups);
-	pPipelines[kPipelineWindOccupancyDilateA].RecordCompute(iCommandBuffer, vkCommandBuffer, iWindDilateGroups);
+	// Dilate: read input occupancy, read and clear output occupancy, write active tile list. RenderWindGlobal's indirect
+	// dispatches give groups to only one of the two, so they need no barrier between them.
+	pPipelines[kPipelineWindOccupancyDilateB].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer);
+	pPipelines[kPipelineWindOccupancyDilateA].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer);
 
-	// Barrier: compute read/write -> transfer write (occupancy), compute read/write -> indirect+compute (active tiles)
+	// Barrier: dilate compute -> indirect read + compute read (active tiles), output occupancy clear -> spread re-mark
 	VkBufferMemoryBarrier pVkWindDilateBarriers[]
 	{
 		Buffer::WholeBufferBarrier(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_SHADER_READ_BIT, gpBufferManager->mpWindActiveTileVkBuffers[0]),
 		Buffer::WholeBufferBarrier(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_SHADER_READ_BIT, gpBufferManager->mpWindActiveTileVkBuffers[1]),
-		Buffer::WholeBufferBarrier(VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, gpBufferManager->mpWindOccupancyVkBuffers[0]),
-		Buffer::WholeBufferBarrier(VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, gpBufferManager->mpWindOccupancyVkBuffers[1]),
+		Buffer::WholeBufferBarrier(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, gpBufferManager->mpWindOccupancyVkBuffers[0]),
+		Buffer::WholeBufferBarrier(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, gpBufferManager->mpWindOccupancyVkBuffers[1]),
 	};
-	vkCmdPipelineBarrier(vkCommandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, static_cast<uint32_t>(std::size(pVkWindDilateBarriers)), pVkWindDilateBarriers, 0, nullptr);
-
-	vkCmdFillBuffer(vkCommandBuffer, gpBufferManager->mpWindOccupancyVkBuffers[0], 0, static_cast<VkDeviceSize>(gpBufferManager->miWindOccupancyBufferSize), 0);
-	vkCmdFillBuffer(vkCommandBuffer, gpBufferManager->mpWindOccupancyVkBuffers[1], 0, static_cast<VkDeviceSize>(gpBufferManager->miWindOccupancyBufferSize), 0);
-
-	// Barrier: transfer -> compute (both occupancy buffers)
-	VkBufferMemoryBarrier pVkWindOccupancyClearBarriers[]
-	{
-		Buffer::WholeBufferBarrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, gpBufferManager->mpWindOccupancyVkBuffers[0]),
-		Buffer::WholeBufferBarrier(VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, gpBufferManager->mpWindOccupancyVkBuffers[1]),
-	};
-	vkCmdPipelineBarrier(vkCommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, static_cast<uint32_t>(std::size(pVkWindOccupancyClearBarriers)), pVkWindOccupancyClearBarriers, 0, nullptr);
+	vkCmdPipelineBarrier(vkCommandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, static_cast<uint32_t>(std::size(pVkWindDilateBarriers)), pVkWindDilateBarriers, 0, nullptr);
 
 	// SpreadB: dispatch from ActiveTileB (reads TextureOne, writes TextureTwo)
 	gpTextureManager->mRenderTargetTextures.mWindTextureTwo.TransitionImageLayout(vkCommandBuffer, TextureLayout::kShaderReadOnly, TextureLayout::kComputeReadWrite);

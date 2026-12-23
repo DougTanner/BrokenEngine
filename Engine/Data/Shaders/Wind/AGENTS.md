@@ -28,6 +28,10 @@ thresholds also changes smoke swirl.
 - Each texture has matching occupancy storage. Each spread variant reads the
   other texture's occupancy, while dilation writes the active list for its own
   output variant. Crossing those indices produces stale dispatch coverage.
+- Dilation also visits every tile set in its output texture's own occupancy, and
+  clears that bit, so wind left behind by camera movement is rewritten. Only the
+  dilate for the texture being written dispatches; the other texture's occupancy
+  must survive until that texture is written.
 - A zero-time spread copies the exact source texel without filtering or field
   evolution, returning zero outside the source image. It still rebuilds output
   occupancy, preserving the retained field through ping-pong copies.

@@ -2,6 +2,7 @@
 
 #include "ShaderLayouts.h"
 #include "ShaderFunctions.h"
+#include "Smoke/SmokeOccupancyDilateCommon.h"
 
 layout (local_size_x = kiOccupancyDilateGroupSize) in;
 
@@ -9,20 +10,6 @@ layout (local_size_x = kiOccupancyDilateGroupSize) in;
 layout (set = 0, binding = kiGlobalBindingGlobalUniform) uniform globalUniform
 {
 	GlobalLayout globalLayout;
-};
-
-layout (set = 1, binding = 1) readonly buffer occupancyBuffer
-{
-	uint occupancy[];
-};
-
-// Active tile list: [VkDispatchIndirectCommand (3 uint32s)] [packed tile indices...]
-layout (set = 1, binding = 2) buffer activeTileBuffer
-{
-	uint uiDispatchX;
-	uint uiDispatchY;
-	uint uiDispatchZ;
-	uint activeTiles[];
 };
 
 void main()
@@ -46,26 +33,5 @@ void main()
 	int iPrevTileX = int(floor(f2PrevUV.x * float(uiTilesX)));
 	int iPrevTileY = int(floor(f2PrevUV.y * float(uiTilesY)));
 
-	// Check the corresponding previous-frame tile and its 5x5 box of neighbors (Chebyshev radius 2)
-	bool bActive = false;
-	for (int iDy = -2; iDy <= 2 && !bActive; ++iDy)
-	{
-		for (int iDx = -2; iDx <= 2 && !bActive; ++iDx)
-		{
-			int iNx = iPrevTileX + iDx;
-			int iNy = iPrevTileY + iDy;
-			if (iNx < 0 || iNy < 0 || uint(iNx) >= uiTilesX || uint(iNy) >= uiTilesY)
-				continue;
-
-			uint uiNeighborIndex = uint(iNy) * uiTilesX + uint(iNx);
-			if ((occupancy[uiNeighborIndex >> 5] & (1u << (uiNeighborIndex & 31))) != 0)
-				bActive = true;
-		}
-	}
-
-	if (bActive)
-	{
-		uint uiSlot = atomicAdd(uiDispatchX, 1u);
-		activeTiles[uiSlot] = uiTileIndex;
-	}
+	SmokeOccupancyDilate(uiTileIndex, iPrevTileX, iPrevTileY, uiTilesX, uiTilesY);
 }

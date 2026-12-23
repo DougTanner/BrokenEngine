@@ -58,6 +58,12 @@ void RenderWindGlobal(int64_t iCommandBuffer)
 	giWindTextureIndex = 1 - giWindTextureIndex;
 
 	rGlobalLayout.fWindTextureIndex = static_cast<float>(giWindTextureIndex);
+
+	// Only the dilate for the texture being written runs, so the other texture's occupancy keeps marking its stored wind
+	// until that texture is written.
+	int64_t iDilateGroups = (iWindTilesX * iWindTilesY + shaders::kiOccupancyDilateGroupSize - 1) / shaders::kiOccupancyDilateGroupSize;
+	gpPipelineManager->mpPipelines[kPipelineWindOccupancyDilateA].WriteIndirectComputeBuffer(iCommandBuffer, iDilateGroups, 1, giWindTextureIndex == 0 ? 1 : 0);
+	gpPipelineManager->mpPipelines[kPipelineWindOccupancyDilateB].WriteIndirectComputeBuffer(iCommandBuffer, iDilateGroups, 1, giWindTextureIndex == 1 ? 1 : 0);
 }
 
 } // namespace engine

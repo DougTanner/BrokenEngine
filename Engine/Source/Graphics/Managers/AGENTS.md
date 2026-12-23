@@ -236,8 +236,9 @@ buffers are indexed by CRC.
   occupancy as a stale-storage union term, then the spread re-marks nonzero
   output. Smoke dilates dispatch through per-framebuffer host-visible indirect
   commands so a skipped frame dispatches nothing and leaves occupancy intact;
-  wind still resets its occupancy with a fill. Wind keeps a separate occupancy
-  and active-tile-list pair per ping-pong texture, with both spread variants
+  wind dilates use the same commands (`../../../Data/Shaders/Wind/AGENTS.md`
+  `## Sparse Dispatch Invariants`). Wind keeps a separate occupancy and
+  active-tile-list pair per ping-pong texture, with both spread variants
   recorded and runtime state plus indirect dispatch selecting useful work.
   Occupancy describes persistent texture contents, so every occupancy buffer
   starts at zero. Wind hierarchy storage is created with the wind textures,

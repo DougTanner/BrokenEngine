@@ -221,20 +221,23 @@ void PipelineManager::CreateSmokeWindPipelines()
 
 	gpBufferManager->CreateSmokeHierarchicalBuffers();
 
-	struct SmokeOccupancyPipelineDescription
+	struct OccupancyPipelineDescription
 	{
 		Pipelines ePipeline;
 		std::string_view name;
 		common::crc_t shaderCrc;
 		VkBuffer* pVkSourceOccupancyBuffer = nullptr;
+		VkBuffer* pVkActiveTileBuffer = nullptr;
 		VkBuffer* pVkDestinationOccupancyBuffer = nullptr;
 	};
-	SmokeOccupancyPipelineDescription pSmokeOccupancyPipelineDescriptions[]
+	OccupancyPipelineDescription pOccupancyPipelineDescriptions[]
 	{
-		{.ePipeline = kPipelineSmokeOccupancyDilate, .name = "SmokeOccupancyDilate", .shaderCrc = data::kShadersSmokeSmokeOccupancyDilatecompCrc, .pVkSourceOccupancyBuffer = &gpBufferManager->mpSmokeOccupancyVkBuffers[0], .pVkDestinationOccupancyBuffer = &gpBufferManager->mpSmokeOccupancyVkBuffers[1]},
-		{.ePipeline = kPipelineSmokeOccupancyDilateRemap, .name = "SmokeOccupancyDilateRemap", .shaderCrc = data::kShadersSmokeSmokeOccupancyDilateRemapcompCrc, .pVkSourceOccupancyBuffer = &gpBufferManager->mpSmokeOccupancyVkBuffers[1], .pVkDestinationOccupancyBuffer = &gpBufferManager->mpSmokeOccupancyVkBuffers[0]},
+		{.ePipeline = kPipelineSmokeOccupancyDilate, .name = "SmokeOccupancyDilate", .shaderCrc = data::kShadersSmokeSmokeOccupancyDilatecompCrc, .pVkSourceOccupancyBuffer = &gpBufferManager->mpSmokeOccupancyVkBuffers[0], .pVkActiveTileBuffer = &gpBufferManager->mSmokeActiveTileVkBuffer, .pVkDestinationOccupancyBuffer = &gpBufferManager->mpSmokeOccupancyVkBuffers[1]},
+		{.ePipeline = kPipelineSmokeOccupancyDilateRemap, .name = "SmokeOccupancyDilateRemap", .shaderCrc = data::kShadersSmokeSmokeOccupancyDilateRemapcompCrc, .pVkSourceOccupancyBuffer = &gpBufferManager->mpSmokeOccupancyVkBuffers[1], .pVkActiveTileBuffer = &gpBufferManager->mSmokeActiveTileVkBuffer, .pVkDestinationOccupancyBuffer = &gpBufferManager->mpSmokeOccupancyVkBuffers[0]},
+		{.ePipeline = kPipelineWindOccupancyDilateA, .name = "WindOccupancyDilateA", .shaderCrc = data::kShadersWindWindOccupancyDilatecompCrc, .pVkSourceOccupancyBuffer = &gpBufferManager->mpWindOccupancyVkBuffers[1], .pVkActiveTileBuffer = &gpBufferManager->mpWindActiveTileVkBuffers[0], .pVkDestinationOccupancyBuffer = &gpBufferManager->mpWindOccupancyVkBuffers[0]},
+		{.ePipeline = kPipelineWindOccupancyDilateB, .name = "WindOccupancyDilateB", .shaderCrc = data::kShadersWindWindOccupancyDilatecompCrc, .pVkSourceOccupancyBuffer = &gpBufferManager->mpWindOccupancyVkBuffers[0], .pVkActiveTileBuffer = &gpBufferManager->mpWindActiveTileVkBuffers[1], .pVkDestinationOccupancyBuffer = &gpBufferManager->mpWindOccupancyVkBuffers[1]},
 	};
-	for (const SmokeOccupancyPipelineDescription& rDescription : pSmokeOccupancyPipelineDescriptions)
+	for (const OccupancyPipelineDescription& rDescription : pOccupancyPipelineDescriptions)
 	{
 		mpPipelines[rDescription.ePipeline].Create(
 		{
@@ -245,7 +248,7 @@ void PipelineManager::CreateSmokeWindPipelines()
 			{
 				{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
 				{.flags = DescriptorFlags::kStorageBuffer, .pVkBuffers = rDescription.pVkSourceOccupancyBuffer},
-				{.flags = DescriptorFlags::kStorageBuffer, .pVkBuffers = &gpBufferManager->mSmokeActiveTileVkBuffer},
+				{.flags = DescriptorFlags::kStorageBuffer, .pVkBuffers = rDescription.pVkActiveTileBuffer},
 				{.flags = DescriptorFlags::kStorageBuffer, .pVkBuffers = rDescription.pVkDestinationOccupancyBuffer},
 			},
 		});
@@ -287,34 +290,6 @@ void PipelineManager::CreateSmokeWindPipelines()
 			{.flags = DescriptorFlags::kStorageBuffer, .pVkBuffers = &gpBufferManager->mpSmokeOccupancyVkBuffers[0]},
 		},
 	});
-
-	struct WindOccupancyPipelineDescription
-	{
-		Pipelines ePipeline;
-		std::string_view name;
-		VkBuffer* pVkSourceOccupancyBuffer = nullptr;
-		VkBuffer* pVkActiveTileBuffer = nullptr;
-	};
-	WindOccupancyPipelineDescription pWindOccupancyPipelineDescriptions[]
-	{
-		{.ePipeline = kPipelineWindOccupancyDilateA, .name = "WindOccupancyDilateA", .pVkSourceOccupancyBuffer = &gpBufferManager->mpWindOccupancyVkBuffers[1], .pVkActiveTileBuffer = &gpBufferManager->mpWindActiveTileVkBuffers[0]},
-		{.ePipeline = kPipelineWindOccupancyDilateB, .name = "WindOccupancyDilateB", .pVkSourceOccupancyBuffer = &gpBufferManager->mpWindOccupancyVkBuffers[0], .pVkActiveTileBuffer = &gpBufferManager->mpWindActiveTileVkBuffers[1]},
-	};
-	for (const WindOccupancyPipelineDescription& rDescription : pWindOccupancyPipelineDescriptions)
-	{
-		mpPipelines[rDescription.ePipeline].Create(
-		{
-			.name = rDescription.name,
-			.flags = {PipelineFlags::kCompute},
-			.ppShaders = {&mShaders.at(data::kShadersWindWindOccupancyDilatecompCrc)},
-			.descriptorInfos =
-			{
-				{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
-				{.flags = DescriptorFlags::kStorageBuffer, .pVkBuffers = rDescription.pVkSourceOccupancyBuffer},
-				{.flags = DescriptorFlags::kStorageBuffer, .pVkBuffers = rDescription.pVkActiveTileBuffer},
-			},
-		});
-	}
 
 	struct WindSpreadPipelineDescription
 	{

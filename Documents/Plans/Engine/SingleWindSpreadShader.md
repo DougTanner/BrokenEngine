@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-22T14:31:49.581Z","dependsOn":["Documents/Plans/Engine/RewriteStaleWindTiles.md"],"tier":2} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-22T14:31:49.581Z","dependsOn":[],"tier":2} -->
 # Use one shader file for both wind spread pipelines
 
 ## Context

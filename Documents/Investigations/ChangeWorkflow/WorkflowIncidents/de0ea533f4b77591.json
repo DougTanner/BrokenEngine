@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness",
+  "symptom": "Harness claim wait outlasts the host foreground limit, so the runner ends its turn while the claim is still live",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/1efa2570-3c4c-4d2b-a827-2ada4d9f41ac",
+  "evidence": "Invoke-HarnessClaim.ps1 -Project BrokenEngineSandbox: the host moved both foreground claims to the background after 180 s; the first returned claim.wait-timeout after 484.8 s. Cost: two interim BLOCKED handoffs before the check could start."
+}
