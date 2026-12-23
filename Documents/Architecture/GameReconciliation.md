@@ -74,8 +74,9 @@ flowchart TD
 Full states arrive during initial subscription and active-slot resync flows. A
 state ahead of the current target remains pending. Once due, it is injected at a
 reachable matching tick or adopted directly as the authoritative ring base when
-a gap prevents replay from reaching that tick. A state below the confirmed tick
-is stale and discarded:
+a gap prevents replay from reaching that tick.
+`ClientSessionRuntime::AdoptFullState` rejects a state at or below the confirmed
+tick on arrival, before it is queued, so a queued state is always past it:
 
 ```mermaid
 %%{init: {'theme': 'default'}}%%
@@ -84,15 +85,11 @@ flowchart LR
 
     PFS["Cell::optionalPendingFullState"]
 
-    PRE["ReconcileRollbackCoord()<br/>at confirmed frame"]:::injection
     MAIN["ReconcileReplayCoord()<br/>at matching replay tick"]:::injection
     GAP["ReconcileCoord()<br/>direct adoption past<br/>uncapped update gap"]:::injection
-    STALE["Discard below-confirmed<br/>stale state"]
 
-    PFS -->|"inject at confirmed"| PRE
     PFS -->|"inject at matching tick"| MAIN
     PFS -->|"becomes ring base in"| GAP
-    PFS -->|"discard when stale"| STALE
 ```
 
 ## Extrapolation Mode

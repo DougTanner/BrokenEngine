@@ -122,22 +122,9 @@ static void RunReplay(CoordWork& rWork, const ReconcileInputs& rInputs, int64_t 
 
 	ReconcileRollbackCoord(rWork, iRollbackOffset);
 
-	// Inject a due pending full state at the confirmed frame. Future states remain queued.
-	engine::Cell::PendingFullState* pDuePendingFullState = FindDuePendingFullState(rCell, rInputs.iTargetTick);
-	if (pDuePendingFullState != nullptr && pDuePendingFullState->iTick == rCell.iConfirmedTick)
-	{
-		ReconcileInjectPendingFullState(rWork, *pDuePendingFullState);
-		LOG(kNetwork, kVerbose, "ReconcileCoord Injected pending full state Coord: ({},{}) AtTick: {}", rWork.coord.iQ, rWork.coord.iR, rCell.iConfirmedTick);
-	}
-	else if (pDuePendingFullState != nullptr && pDuePendingFullState->iTick < rCell.iConfirmedTick)
-	{
-		LOG(kNetwork, kVerbose, "ReconcileCoord Discarded stale pending full state Coord: ({},{}) FullStateTick: {} ConfirmedTick: {}", rWork.coord.iQ, rWork.coord.iR, pDuePendingFullState->iTick, rCell.iConfirmedTick);
-		rCell.optionalPendingFullState.reset();
-	}
-
 	int64_t iReplayStart = rCell.iConfirmedTick + 1;
 	int64_t iUncappedMaximumConsecutive = ReconcileFindReplayRangeCoord(rWork, iReplayStart);
-	pDuePendingFullState = FindDuePendingFullState(rCell, rInputs.iTargetTick);
+	engine::Cell::PendingFullState* pDuePendingFullState = FindDuePendingFullState(rCell, rInputs.iTargetTick);
 	if (pDuePendingFullState != nullptr && pDuePendingFullState->iTick > iUncappedMaximumConsecutive)
 	{
 		AdoptUnreachablePendingFullState(rWork, *pDuePendingFullState);

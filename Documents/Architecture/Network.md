@@ -260,7 +260,9 @@ generating/consuming StatusChange events.
   unreachable, the authoritative state becomes the logical ring base with
   confirmed offset zero, confirmed/high-water/last-full-state ticks reset to its
   tick, obsolete updates through that tick erased, and normal catch-up
-  continuing from it. States already behind confirmed are discarded as stale
+  continuing from it. Some full states are rejected on arrival;
+  [Game Reconciliation](GameReconciliation.md#pending-full-state-injection)
+  says which
 - **`kRecalculated` frame flag**: set on each re-simulated tick (at or before
   the pre-reconcile ring tail) and cleared on first-time ticks, so that tick's
   PostRender audio and GPU-particle spawning are suppressed instead of repeated;
