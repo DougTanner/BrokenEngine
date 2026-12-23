@@ -12,6 +12,7 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot '..\..\..\..\.agents\scripts\AgentScriptCommon.psm1') -Force
 
 $script:HistoryRelativePath = '.agents/skills/code-quality-metrics/references/history/CodeQualityMetricsHistory.jsonl'
 $script:GeneratorRelativePath = '.agents/skills/code-quality-metrics/scripts/Invoke-CodeQualityMetricsHistory.ps1'
@@ -55,15 +56,6 @@ function Assert-OrdinaryDirectory([string]$Path, [string]$Description) {
     $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
     if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw "$Description must be an ordinary directory." }
 }
-function Invoke-Git([string]$Repository, [string[]]$Arguments) {
-    $lines = @(& git -C $Repository @Arguments 2>&1)
-    if ($LASTEXITCODE -ne 0) {
-        $detail = ($lines -join "`n").Trim()
-        if (-not $detail) { $detail = 'git command failed.' }
-        throw $detail
-    }
-    return $lines
-}
 function Invoke-GitBytes([string]$Repository, [string[]]$Arguments) {
     $start = [Diagnostics.ProcessStartInfo]::new()
     $start.FileName = 'git.exe'
@@ -94,7 +86,7 @@ function Invoke-GitBytes([string]$Repository, [string[]]$Arguments) {
     }
 }
 function Get-GitSha([string]$Repository, [string]$Revision) {
-    $value = ((Invoke-Git $Repository @('rev-parse', '--verify', "$Revision^{commit}") | Select-Object -First 1).ToString()).Trim()
+    $value = ((Invoke-AgentGit @('-C', $Repository, 'rev-parse', '--verify', "$Revision^{commit}") | Select-Object -First 1).ToString()).Trim()
     if ($value -notmatch '^[0-9a-f]{40}$') { throw "Git returned an invalid commit identity for '$Revision'." }
     return $value
 }
@@ -183,7 +175,7 @@ function Read-CommitHistory([string]$Repository, [string]$Commit) {
 }
 function Get-NameStatusRecords([string]$Repository, [string]$Base, [string]$Tip) {
     $records = [Collections.Generic.List[object]]::new()
-    foreach ($line in @(Invoke-Git $Repository @('diff', '--name-status', '--find-renames=50%', '--no-ext-diff', $Base, $Tip, '--'))) {
+    foreach ($line in @(Invoke-AgentGit @('-C', $Repository, 'diff', '--name-status', '--find-renames=50%', '--no-ext-diff', $Base, $Tip, '--'))) {
         $text = [string]$line
         if (-not $text.Trim()) { continue }
         $parts = $text -split "`t"
@@ -221,10 +213,10 @@ function Get-SourceRoot([string]$Repository) {
 }
 function Get-CaptureManifest([string]$Repository) {
     $source = Get-SourceRoot $Repository
-    $externalRoot = Get-CanonicalPath ((Invoke-Git $source.Root @('rev-parse', '--show-toplevel') | Select-Object -First 1).ToString().Trim())
-    $resolvedHead = (Invoke-Git $externalRoot @('rev-parse', 'HEAD') | Select-Object -First 1).ToString().Trim().ToLowerInvariant()
+    $externalRoot = Get-CanonicalPath ((Invoke-AgentGit @('-C', $source.Root, 'rev-parse', '--show-toplevel') | Select-Object -First 1).ToString().Trim())
+    $resolvedHead = (Invoke-AgentGit @('-C', $externalRoot, 'rev-parse', 'HEAD') | Select-Object -First 1).ToString().Trim().ToLowerInvariant()
     Assert-CommitObject $resolvedHead 'Resolved scb-check HEAD'
-    $gitlinkLine = @(Invoke-Git $Repository @('ls-tree', 'HEAD', 'ThirdParty/scb-check')) | Select-Object -First 1
+    $gitlinkLine = @(Invoke-AgentGit @('-C', $Repository, 'ls-tree', 'HEAD', 'ThirdParty/scb-check')) | Select-Object -First 1
     if (-not $gitlinkLine) { throw 'Repository HEAD has no ThirdParty/scb-check gitlink.' }
     $gitlinkParts = ([string]$gitlinkLine) -split "`t"
     $gitlinkMeta = $gitlinkParts[0] -split ' '
@@ -235,7 +227,7 @@ function Get-CaptureManifest([string]$Repository) {
 
     $tracked = [Collections.Generic.List[object]]::new()
     $trackedNames = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-    foreach ($line in @(Invoke-Git $externalRoot @('ls-files', '--stage', '--', 'requirements.lock', 'src'))) {
+    foreach ($line in @(Invoke-AgentGit @('-C', $externalRoot, 'ls-files', '--stage', '--', 'requirements.lock', 'src'))) {
         $text = [string]$line
         if (-not $text.Trim()) { continue }
         $parts = $text -split "`t", 2
@@ -270,7 +262,7 @@ function Get-CaptureManifest([string]$Repository) {
     }
     foreach ($name in $observed) { if (-not $trackedNames.Contains($name)) { throw "Untracked or ignored scb-check source extra: $name" } }
     foreach ($name in $trackedNames) { if ($name -ne 'requirements.lock' -and -not $observed.Contains($name)) { throw "Tracked scb-check source entry is missing: $name" } }
-    foreach ($statusLine in @(Invoke-Git $externalRoot @('status', '--porcelain=v1', '--ignored=matching', '--untracked-files=all'))) {
+    foreach ($statusLine in @(Invoke-AgentGit @('-C', $externalRoot, 'status', '--porcelain=v1', '--ignored=matching', '--untracked-files=all'))) {
         $statusText = [string]$statusLine
         if (-not $statusText.Trim()) { continue }
         $statusPath = if ($statusText.Length -gt 3) { $statusText.Substring(3) -replace '\\', '/' } else { '' }
@@ -504,7 +496,7 @@ function Assert-UniqueOutput([string]$Repository, [string]$Path) {
 # One row per landing, Base's, compared with the newest row's commit because carry-forward copies that row. Archive
 # rows and commits squashed off main do not resolve here; the empty tree is then the comparison, so the row is measured.
 function Get-GeneratePlans([string]$Repository, [object]$History, [string]$Base) {
-    $date = (Invoke-Git $Repository @('log', '-1', '--format=%cI', $Base) | Select-Object -First 1).ToString().Trim()
+    $date = (Invoke-AgentGit @('-C', $Repository, 'log', '-1', '--format=%cI', $Base) | Select-Object -First 1).ToString().Trim()
     Assert-CommitDate $date "Committer date of $Base"
     $comparison = [string]$History.Rows[-1].sha
     & git -C $Repository cat-file -e "$comparison^{commit}" 2>$null

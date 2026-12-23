@@ -14,7 +14,8 @@ function Get-CanonicalPath {
 function Invoke-Git {
 	param([Parameter(Mandatory = $true)][string[]] $Arguments)
 
-	$output = @(& git @Arguments 2>&1 | ForEach-Object { $_.ToString() })
+	$output = @(& git @Arguments 2>&1)
+	if ($LASTEXITCODE -eq 0) { $output = @($output | Where-Object { $_ -is [string] }) }
 	return [pscustomobject] @{
 		ExitCode = $LASTEXITCODE
 		Output = $output

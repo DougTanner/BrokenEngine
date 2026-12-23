@@ -18,6 +18,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $sharedScripts 'AgentTranscriptCommo
 	$sharedScripts = Join-Path $PSScriptRoot '..\..\..\..\.agents\scripts'
 }
 Import-Module (Join-Path $sharedScripts 'AgentTranscriptCommon.psm1') -Force
+Import-Module (Join-Path $sharedScripts 'AgentScriptCommon.psm1') -Force
 
 function ConvertTo-UtcTimestamp([string] $Value) {
 	if ([string]::IsNullOrWhiteSpace($Value)) { return $null }
@@ -38,12 +39,6 @@ function Get-CanonicalMetadataCwd([string] $Path) {
 		if ($segment -eq '.' -or $segment -eq '..') { return $null }
 	}
 	return ConvertTo-AgentLexicalCanonicalPath $Path
-}
-
-function Invoke-Git([string[]] $Arguments) {
-	$output = @(& git -C $RepositoryRoot @Arguments 2>&1)
-	if ($LASTEXITCODE -ne 0) { throw 'Git metadata query failed.' }
-	return $output
 }
 
 function Invoke-GitRaw([string[]] $Arguments) {
@@ -402,14 +397,14 @@ function Write-Result($Result, [int] $ExitCode) {
 try {
 	$RepositoryRoot = ConvertTo-AgentLexicalCanonicalPath $RepositoryRoot
 	if ($null -eq $RepositoryRoot) { throw 'RepositoryRoot is invalid.' }
-	$actualRoot = ConvertTo-AgentLexicalCanonicalPath (@(Invoke-Git @('rev-parse', '--show-toplevel'))[0].Trim())
+	$actualRoot = ConvertTo-AgentLexicalCanonicalPath (@(Invoke-AgentGit @('-C', $RepositoryRoot, 'rev-parse', '--show-toplevel'))[0].Trim())
 	if ($null -eq $actualRoot -or -not $actualRoot.Equals($RepositoryRoot, [StringComparison]::OrdinalIgnoreCase)) {
 		throw 'RepositoryRoot is not the selected Git worktree root.'
 	}
-	$commonDirectory = ConvertTo-AgentLexicalCanonicalPath (@(Invoke-Git @('rev-parse', '--path-format=absolute', '--git-common-dir'))[0].Trim())
+	$commonDirectory = ConvertTo-AgentLexicalCanonicalPath (@(Invoke-AgentGit @('-C', $RepositoryRoot, 'rev-parse', '--path-format=absolute', '--git-common-dir'))[0].Trim())
 	if ($null -eq $commonDirectory) { throw 'Git common directory is invalid.' }
-	$commitHash = @(Invoke-Git @('rev-parse', "$Commit^{commit}"))[0].Trim()
-	$commitDates = @(Invoke-Git @('show', '-s', '--format=%aI%n%cI', $commitHash))
+	$commitHash = @(Invoke-AgentGit @('-C', $RepositoryRoot, 'rev-parse', "$Commit^{commit}"))[0].Trim()
+	$commitDates = @(Invoke-AgentGit @('-C', $RepositoryRoot, 'show', '-s', '--format=%aI%n%cI', $commitHash))
 	$authorTimestamp = ConvertTo-UtcTimestamp $commitDates[0].Trim()
 	$commitTimestamp = ConvertTo-UtcTimestamp $commitDates[1].Trim()
 	if ($null -eq $authorTimestamp -or $null -eq $commitTimestamp) { throw 'Commit timestamp is invalid.' }
