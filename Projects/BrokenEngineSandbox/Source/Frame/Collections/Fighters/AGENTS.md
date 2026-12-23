@@ -133,9 +133,11 @@ client skeletal rendering. Battleships mirror this collection
 - The PostRender Spawn phase hook never creates fighters, despite the name: it
   only emits the staggered death explosions. Creation is the separate
   `SpawnInfo` overload of `Spawn`, called from the frame's random-spawn waves
-  and from the post-tick batch's spawn and transfer status changes. Creation
-  logic belongs in that overload, not in the phase hook, which runs per tick per
-  ship.
+  and from the post-tick batch's spawn and transfer status changes. It is an
+  asserting overload of the engine bounds rule
+  (`../../../../../../Engine/Source/Frame/AGENTS.md` `## Architecture`).
+  Creation logic belongs in that overload, not in the phase hook, which runs per
+  tick per ship.
 - Cross-phase field ownership: the steering delta rotation (this tick's turn
   amount) lives in the Interpolate struct and is read by Interpolate Update and
   by Render, but it is ramped and written from PostRender Update. That crossing

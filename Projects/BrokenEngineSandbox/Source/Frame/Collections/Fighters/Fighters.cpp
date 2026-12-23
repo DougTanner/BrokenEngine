@@ -446,10 +446,8 @@ void FightersInterpolate::ClientInitializeAll(Frame& rFrame)
 
 bool FightersPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rInfo)
 {
-	if (!engine::IsInsideCell(rInfo.vecPosition))
-	{
-		return false;
-	}
+	// A fighter outside its own cell is a bug, not gameplay.
+	ASSERT(engine::IsInsideCell(rInfo.vecPosition));
 
 	FightersInterpolate& rCurrentInterpolate = *rFrame.interpolate.pFighters;
 	FightersPostRender& rCurrentPostRender = *rFrame.postRender.pFighters;

@@ -317,8 +317,8 @@ static std::pair<engine::GridCoord, ScheduledStatusChange> BuildInjectedEntry(co
 		{
 			OmnisPostRender::SpawnInfo& rData = ParseSpawnEntry<OmnisPostRender::SpawnInfo>(rEntry, scheduled.change, coordinate);
 			// An omni coasts under a transfer lock the entry may set. A velocity that crosses a whole cell in one tick
-			// outruns the one-cell transfer delta and asserts at the destination's Spawn, so cap it at the speed
-			// navigation never exceeds.
+			// outruns the neighbor's center offset and asserts in the source cell's PrepareTransferRequest, so cap it at
+			// the speed navigation never exceeds.
 			if (!(XMVectorGetX(XMVector2LengthSq(rData.vecVelocity)) <= kfOmniMaximumSpeed * kfOmniMaximumSpeed))
 			{
 				throw std::runtime_error(std::format("SpawnOmni '{}' must not exceed the maximum omni speed", FRAME_COLUMN(OmnisPostRender::SpawnInfo, vecVelocity)::kName));

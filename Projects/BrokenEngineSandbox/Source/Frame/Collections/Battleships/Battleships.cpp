@@ -304,10 +304,8 @@ void BattleshipsInterpolate::ClientInitializeAll(Frame& rFrame)
 
 bool BattleshipsPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rInfo)
 {
-	if (!engine::IsInsideCell(rInfo.vecPosition))
-	{
-		return false;
-	}
+	// A battleship outside its own cell is a bug, not gameplay.
+	ASSERT(engine::IsInsideCell(rInfo.vecPosition));
 
 	BattleshipsInterpolate& rCurrentInterpolate = *rFrame.interpolate.pBattleships;
 	BattleshipsPostRender& rCurrentPostRender = *rFrame.postRender.pBattleships;

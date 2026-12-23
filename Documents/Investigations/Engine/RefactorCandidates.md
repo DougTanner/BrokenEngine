@@ -23,6 +23,14 @@ top of the file. A session reviewing the log removes each row it handles.
   `Tools/WorktreeCli/PlanMetadata.cpp:103` — `ParsePlanBytes` returns a `bool`
   that repeats `Plan::bValid`, and both callers ignore it; behavior is correct
   today — return nothing and let `bValid` be the one result
+- 2026-12-23 claude/1a1a423d-5816-4c5b-ba06-e9bac80e35be —
+  `Projects/BrokenEngineSandbox/Source/Frame/StatusChange.cpp:156` — each ship
+  and missile `Spawn(SpawnInfo)` asserts its own position, while a Blaster that
+  arrives outside its cell is still dropped silently — optional: assert once in
+  `ApplySpawnStatusChange` and delete the per-type assertions. Costs the check
+  on direct `Spawn` callers and a rewrite of the position rule in
+  `Engine/Source/Frame/AGENTS.md`; the Blaster refusal must stay, because Omni
+  muzzle shots reach it
 - 2026-12-23 claude/f78a6450-0a31-41e9-8221-45fe2cd7cb99 —
   `Engine/Source/Agent/AgentUiRegistry.h:83` — the item and window buffers,
   their counts and the read index are public, so `AgentInput` and
