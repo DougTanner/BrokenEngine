@@ -136,9 +136,9 @@ adding the fields below; the other entries are its own commands. For the engine
 
   | Collection | Writes that remove the row at the next tick | Normal staged death instead |
   |---|---|---|
-  | `omnis` | `pLifecycleFlags:2` (`kDestroy`) | on a `RandomSpawn` row, `pfArmors:0`: PostCollision starts the 0.7 s death sequence with its explosions; a `Fleet` row holds its armor at 0 and heals instead ([fleet health](../../Source/Frame/Collections/Omnis/AGENTS.md#fleet-health-invariants)) |
-  | `fighters`, `battleships` | `pLifecycleFlags:2` (`kDestroy`) | Use a killing blaster hit or missile blast to start natural staged death. Directly setting `kDying` fails the ship pusher ownership check because identity and handle columns cannot be edited. `pfHealths:0` alone changes nothing until the next hit |
-  | `missiles` | `pLifecycleFlags:2` (`kDestroy`) | none: `pLifecycleFlags:4` (`kDying`), `pDestroyedTimes:0.35` only holds the missile still and shrinks it for 0.35 s before removal; its explosion and area damage come only from a hit |
+  | `omnis` | `pLifecycleFlags:2` (`kDestroy`), or `pLifecycleFlags:6` (`kDestroy` with `kDying`) if already dying | on a `RandomSpawn` row, `pfArmors:0`: PostCollision starts the 0.7 s death sequence with its explosions; a `Fleet` row holds its armor at 0 and heals instead ([fleet health](../../Source/Frame/Collections/Omnis/AGENTS.md#fleet-health-invariants)) |
+  | `fighters`, `battleships` | as `omnis` | Use a killing blaster hit or missile blast to start natural staged death. Directly setting `kDying` on a living ship fails the ship pusher ownership check because identity and handle columns cannot be edited. `pfHealths:0` alone changes nothing until the next hit |
+  | `missiles` | `pLifecycleFlags:2` (`kDestroy`), or `pLifecycleFlags:6` (`kDestroy` with `kDying`) if already dying | none: `pLifecycleFlags:4` (`kDying`), `pDestroyedTimes:0.35` only holds the missile still and shrinks it for 0.35 s before removal; its explosion and area damage come only from a hit |
   | `blasters` | `pLifecycleFlags:2` (`kDestroy`) | none |
   | `pushers` | removed when their owning ship releases them or is removed | |
 

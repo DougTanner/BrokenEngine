@@ -127,9 +127,11 @@ static void ValidatePushers(const Frame& rFrame)
 	});
 }
 
-// Dying missiles stay frozen at their open-edge terrain impact point inside the padded elevation grid; flying
+// Dying missiles stay frozen at their entity or terrain contact position inside the padded elevation grid; flying
 // missile height returns by position stepping while propulsion remains horizontal. Missile velocity and acceleration
-// stay bounded so squared-speed and velocity integration math remain finite.
+// stay bounded so squared-speed and velocity integration math remain finite. A dying missile never rests at a zero
+// destroyed time, because the Destroy phase removes it in the tick its countdown reaches zero; a time that is NaN,
+// positive infinity, or too large for one tick to change would keep it in its cell for good.
 static void ValidateProjectileKinematics(const Frame& rFrame)
 {
 	const BlastersInterpolate& rBlastersInterpolate = *rFrame.interpolate.pBlasters;
@@ -194,6 +196,12 @@ static void ValidateProjectileKinematics(const Frame& rFrame)
 		if (!common::IsValidVector<false>(vecTargetOffset) || XMVectorGetZ(vecTargetOffset) != 0.0f || !std::isfinite(4.0f * XMVectorGetX(XMVector2LengthSq(vecTargetOffset))))
 		{
 			throw std::ios_base::failure("Frame missile target offset");
+		}
+		std::chrono::duration<float> destroyedTime = rMissilesInterpolate.pDestroyedTimes[i];
+		bool bDestroyedTimeValid = bDying ? (destroyedTime.count() > 0.0f && destroyedTime.count() <= kMissileDestroyTime.count()) : destroyedTime == std::chrono::duration<float>(-1.0f);
+		if (!bDestroyedTimeValid)
+		{
+			throw std::ios_base::failure("Frame missile destroyed time");
 		}
 	}
 }

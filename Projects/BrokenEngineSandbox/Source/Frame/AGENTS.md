@@ -76,10 +76,13 @@ order or participation changes.
   falling, or dying) must satisfy the squared-magnitude bound shared with
   `ValidateShipPostRenderPostRead` (`Collections/Ships/ShipBehaviours.h`) on
   `pVecVelocities` and `pfAccelerations`, its `pVecDestinations` entry must be
-  either `XMVectorZero()` or a `common::IsValidVector<true>` position, and its
+  either `XMVectorZero()` or a `common::IsValidVector<true>` position, its
   `pVecTargetOffsets` entry must pass `common::IsValidVector<false>` with zero Z
-  and a finite squared-magnitude bound. They also reject any row of a
-  `GameServerPostRenderCollections` collection with `kTransfer` set.
+  and a finite squared-magnitude bound, and its `pDestroyedTimes` entry must be
+  exactly the live sentinel `MissilesPostRender::Spawn` sets when not dying, or
+  a positive countdown of at most `kMissileDestroyTime` when dying. They also
+  reject any row of a `GameServerPostRenderCollections` collection with
+  `kTransfer` set.
 - Navigation and elevation are deterministic derived data excluded from both the
   CRC and persisted frame payload. The game derives the clearance tiers and each
   tier's `engine::NavigationGraphSpec` entry (`TerrainUtils.h`) and hands them
