@@ -3,14 +3,29 @@
 #include "Texture/Texture.h"
 #include "FileManager.h"
 
+constexpr std::string_view kpEncodedExtensions[] = {TextureIntermediateSuffix(VK_FORMAT_BC4_UNORM_BLOCK), TextureIntermediateSuffix(VK_FORMAT_BC5_UNORM_BLOCK), TextureIntermediateSuffix(VK_FORMAT_BC7_UNORM_BLOCK), TextureIntermediateSuffix(VK_FORMAT_R16G16B16A16_SFLOAT)};
+
 std::optional<common::ChunkFlags_t> ExportTexture::Handles(const std::filesystem::directory_entry& rDirectoryEntry)
 {
-	static constexpr std::string_view kpExtensions[] = {".png", ".tga", ".jpg", ".ktx", TextureIntermediateSuffix(VK_FORMAT_BC4_UNORM_BLOCK), TextureIntermediateSuffix(VK_FORMAT_BC5_UNORM_BLOCK), TextureIntermediateSuffix(VK_FORMAT_BC7_UNORM_BLOCK), TextureIntermediateSuffix(VK_FORMAT_R16G16B16A16_SFLOAT)};
+	static constexpr std::string_view kpPictureExtensions[] = {".png", ".tga", ".jpg", ".ktx"};
 	std::string extension = rDirectoryEntry.path().extension().string();
-	bool bHasSupportedExtension = std::ranges::contains(kpExtensions, extension);
+	bool bPictureExtension = std::ranges::contains(kpPictureExtensions, extension);
+	bool bHasSupportedExtension = bPictureExtension || std::ranges::contains(kpEncodedExtensions, extension);
 	if (HasCubemapTag(rDirectoryEntry.path()))
 	{
 		return (rDirectoryEntry.is_directory() || bHasSupportedExtension) ? std::optional<common::ChunkFlags_t>(common::ChunkFlags_t({common::ChunkFlags::kTexture, common::ChunkFlags::kCubemap})) : std::nullopt;
+	}
+
+	if (bPictureExtension)
+	{
+		// ExportScene packs the pictures a scene uses as encoded textures, so a non-cubemap picture under Models is never a standalone texture.
+		for (std::filesystem::path directory = rDirectoryEntry.path().parent_path(); !std::ranges::contains(gpFileManager->mpInputDirectories, directory); directory = directory.parent_path())
+		{
+			if (directory.filename() == "Models")
+			{
+				return std::nullopt;
+			}
+		}
 	}
 
 	// An untagged file directly inside a [C] directory is never a standalone texture: ProcessLiveCubemap picks that cubemap's faces.
@@ -108,7 +123,7 @@ void ExportTexture::Export()
 	// bRawTexture covers only the explicit-extension formats (the already-encoded intermediates that
 	// pass straight through). A [BC4]-tagged source resolves the BC4 format below but must still take
 	// the encode path, so it is deliberately excluded here.
-	bool bRawTexture = narrowExtension == TextureIntermediateSuffix(VK_FORMAT_BC4_UNORM_BLOCK) || narrowExtension == TextureIntermediateSuffix(VK_FORMAT_BC5_UNORM_BLOCK) || narrowExtension == TextureIntermediateSuffix(VK_FORMAT_BC7_UNORM_BLOCK) || narrowExtension == TextureIntermediateSuffix(VK_FORMAT_R16G16B16A16_SFLOAT);
+	bool bRawTexture = std::ranges::contains(kpEncodedExtensions, narrowExtension);
 
 	VkFormat vkFormat = VK_FORMAT_R8G8B8A8_UNORM;
 	if (narrowExtension == TextureIntermediateSuffix(VK_FORMAT_BC4_UNORM_BLOCK) || filename.contains(L"[BC4]"))
