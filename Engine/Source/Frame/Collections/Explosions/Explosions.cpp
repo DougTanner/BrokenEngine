@@ -94,11 +94,6 @@ void ExplosionsPostRender::Destroy(game::Frame& __restrict rFrame, [[maybe_unuse
 			endTime = std::max(endTime, trailEndTime);
 		}
 
-		if (!(rPostRender.pLifecycleFlags[i] & LifecycleFlags::kDying))
-		{
-			continue;
-		}
-
 		if (explosionTime < endTime)
 		{
 			continue;

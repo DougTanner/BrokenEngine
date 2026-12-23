@@ -277,7 +277,6 @@ void OmnisPostRender::SpawnDeathExplosions([[maybe_unused]] Frame& __restrict rF
 			.vecPosition = vecJitteredPosition,
 			.vecDirection = vecJitteredDirection,
 			.flags = {engine::ExplosionFlags::kYellow},
-			.lifecycleFlags = {engine::LifecycleFlags::kDying},
 			.iTrailCount = kiDeathTrailCount,
 			.fTrailAngle = fPercent * XM_PIDIV2,
 			.iParticleCount = static_cast<int64_t>(fPercent * kfExplosionParticleCount),

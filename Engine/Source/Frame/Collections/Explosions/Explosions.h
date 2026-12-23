@@ -146,7 +146,6 @@ struct ExplosionsPostRender : public Collection<ExplosionsPostRender>
 		XMVECTOR vecPosition = XMVectorSet(0.0f, 0.0f, 0.0f, 1.0f);
 		XMVECTOR vecDirection = XMVectorSet(1.0f, 0.0f, 0.0f, 0.0f);
 		ExplosionFlags_t flags {};
-		LifecycleFlags_t lifecycleFlags {};
 		int64_t iTrailCount = 0;
 		float fTrailAngle = XM_2PI;
 		int64_t iParticleCount = 0;

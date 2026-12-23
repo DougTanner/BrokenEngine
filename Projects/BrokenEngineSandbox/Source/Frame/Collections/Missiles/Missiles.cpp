@@ -242,7 +242,6 @@ static void SpawnMissileExplosion(Frame& __restrict rFrame, engine::GridCoord em
 				.vecPosition = vecExplosionPosition,
 				.vecDirection = vecDirection,
 				.flags = {engine::ExplosionFlags::kYellow},
-				.lifecycleFlags = {engine::LifecycleFlags::kDying},
 				.iTrailCount = static_cast<int64_t>(2.0f * fSizeMultiplier * (bDirectional ? 0.6f : 1.0f) * kfExplosionTrailCountMinimum + kfExplosionTrailCountRandom * common::Random(randomEngine)),
 				.fTrailAngle = bDirectional ? XM_PI : XM_2PI,
 				.iParticleCount = static_cast<int64_t>(2.0f * fSizeMultiplier * kfExplosionParticleCount),

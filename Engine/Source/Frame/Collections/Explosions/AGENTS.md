@@ -31,9 +31,8 @@ particles. The collection is client-only visual state (`../../AGENTS.md`
   duration tunings, because `fTrailStart` is not scaled.
 - `Spawn` zeroes the whole Interpolate row before filling it, so an unused trail
   slot, which `OwnedHandles()` includes, never holds the handle of the row that
-  used that storage before. A `kDying` explosion marks its row `kDestroy` once
-  its last trail ends; any other row stays until something marks it `kDestroy`,
-  and its remaining trails leave with it.
+  used that storage before. An explosion marks its row `kDestroy` once its last
+  trail ends.
 - Expiry compares whole nanoseconds: the trail cleanup converts each trail end
   once with `common::FloatSecondsToNanoseconds` and the row destruction reuses
   those values, so cleanup and destruction agree on every row; the

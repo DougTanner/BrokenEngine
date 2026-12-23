@@ -182,7 +182,6 @@ void WrecksPostRender::Spawn(Frame& __restrict rFrame, const engine::CellStaticD
 			.vecPosition = vecAnchor,
 			.vecDirection = common::RandomDirectionJitter<kfBattleshipExplosionDirectionJitter>(vecTiltedDirection, randomEngine),
 			.flags = {engine::ExplosionFlags::kRed},
-			.lifecycleFlags = {engine::LifecycleFlags::kDying},
 			.iTrailCount = kiBattleshipExplosionTrailCount,
 			.fTrailAngle = fPercent * XM_PI,
 			.iParticleCount = static_cast<int64_t>(fPercent * kfBattleshipExplosionParticleCount),

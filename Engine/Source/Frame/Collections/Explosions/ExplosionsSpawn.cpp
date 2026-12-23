@@ -41,7 +41,6 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 	GrowPairedCollections(rInterpolate, rPostRender, rInterpolate.Members(), rPostRender.Members());
 	int64_t iSpawnIndex = AddElement(rInterpolate, rPostRender);
 	ZeroMemberRow(iSpawnIndex, rInterpolate.Members());
-	rPostRender.pLifecycleFlags[iSpawnIndex] = rSpawnInformation.lifecycleFlags;
 
 	rInterpolate.puiTypeIndices[iSpawnIndex] = static_cast<uint8_t>(rSpawnInformation.iTypeIndex);
 	rInterpolate.pStartTimes[iSpawnIndex] = currentTime;

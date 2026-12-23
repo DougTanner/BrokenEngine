@@ -219,7 +219,6 @@ void SpawnFighterExplosion(Frame& __restrict rFrame, engine::GridCoord emitterCo
 		.vecPosition = vecJitteredPosition,
 		.vecDirection = vecJitteredDirection,
 		.flags = {engine::ExplosionFlags::kRed},
-		.lifecycleFlags = {engine::LifecycleFlags::kDying},
 		.iTrailCount = kiFighterExplosionTrailCount,
 		.fTrailAngle = fPercent * XM_PI,
 		.iParticleCount = static_cast<int64_t>(fPercent * kfFighterExplosionParticleCount),
