@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/compile/scripts/Invoke-CompileBuild.ps1",
+  "symptom": "Build fails once with C1083 because a Tracker.exe response file is missing from the temp directory, and an identical rerun succeeds",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/237f78e2-c3b3-473f-b474-de05b6de36d3",
+  "evidence": "BrokenEngineSandbox Client Release|x64 exited 1 with C1083 and Tracker.exe \"Response file ... not found\" while other MSBuild, link and mspdbsrv processes ran; cost: one repeated build; cause not verified"
+}

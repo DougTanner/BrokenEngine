@@ -1105,6 +1105,7 @@ void GameBase::ResetSession()
 #if defined(BT_SERVER)
 	gpReplay->ResetStreams();
 	mGameFlags.Set(GameFlags::kSaveReplay, false);
+	mGameFlags.Set(GameFlags::kLoadReplay, false);
 #endif // BT_SERVER
 
 #if defined(BT_CLIENT)
