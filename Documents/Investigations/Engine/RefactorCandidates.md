@@ -19,6 +19,13 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-23 claude/f78a6450-0a31-41e9-8221-45fe2cd7cb99 —
+  `Projects/BrokenEngineSandbox/Source/Network/Client/ClientSession.cpp:184` —
+  `ClientSession::OnServerLoad` and `Game::ResetGameState` each keep their own
+  list of client state to clear, and the map fleet markers were once missing
+  from the first; behavior is correct today — have the server load call
+  `Game::ResetGameState` in place of its duplicate clears, moving the line that
+  closes the map to `CameraBase::ResetForSession` so an open map stays open
 - 2026-12-23 claude/cb787bdd-bb7a-46d9-a69b-98329db7c2ed —
   `Engine/Source/Profile/ProfileManager.cpp:330` — the list of root GPU timers
   is written out separately in the capture label colors, `RootMicroseconds` and

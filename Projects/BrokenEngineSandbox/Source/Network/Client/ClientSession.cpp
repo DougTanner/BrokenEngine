@@ -194,6 +194,7 @@ void ClientSession::OnServerLoad()
 
 	// Clear fleet state — server will re-sync
 	gpGame->mFleetSelection.Clear();
+	gpGame->mMapFleetMarkers.clear();
 }
 
 void ClientSession::SendCreateFleetRequest()
