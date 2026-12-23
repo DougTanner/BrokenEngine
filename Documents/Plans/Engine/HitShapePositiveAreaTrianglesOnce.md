@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-21T20:57:27.515Z","dependsOn":["Documents/Plans/Engine/HitShapeNoTriangleErrorText.md"],"tier":2} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-21T20:57:27.515Z","dependsOn":[],"tier":2} -->
 # Collect the hit-shape bake's positive-area top-down triangles once
 
 ## Context
@@ -55,13 +55,10 @@ Recommended shape, the author's recommendation:
    its header comment drops the empty-path case. `Export` drops the
    `rRing.empty()` throw.
 
-`Documents/Plans/Engine/HitShapeNoTriangleErrorText.md` runs first (this Plan
-depends on it) and rewords the `rRing.empty()` throw to name a model with no
-triangles. Removing that throw here moves its case to the single check this
+Removing the `rRing.empty()` throw moves its case to the single check this
 Plan keeps in `Export`, which fires for a model with no triangles as well as
-for one whose triangles all have zero top-down area. Read the throw's current
-message before removing it, and keep the kept check's message true for both
-cases; "no top-down triangle with area" already is.
+for one whose triangles all have zero top-down area. Keep the kept check's
+message true for both cases; "no top-down triangle with area" already is.
 
 Keep a strip for every triangle, zero-area ones included: the commit
 `aec9687d0` ("Give every projected triangle a hit-shape strip") made that a
