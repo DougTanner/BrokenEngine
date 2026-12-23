@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/implement-plan",
+  "symptom": "Temporary probe source of a pre-edit check is not saved for the post-edit run",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f557aeb3-484b-4192-8843-d82f6c696923",
+  "evidence": "AC-1 pre-edit and post-edit parts ran in two implementer dispatches; the second found no probe source under Temp/ and rebuilt it from the execution card and logged format; cost: rebuilt probe, and identical setup across both runs is inferred, not compared"
+}

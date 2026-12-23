@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Queue listing shows no eligible Plan while a landing is in progress, and the skill gives no way to wait",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f557aeb3-484b-4192-8843-d82f6c696923",
+  "evidence": "Get-NextPlanList.ps1 -Top 500 returned zero eligible rows with unclaimed Plans excluded as landing in progress; a re-listing loop with Start-Sleep was refused by Invoke-PreToolUseHook.ps1; cost: one refused call and one repeated listing past the documented stop"
+}
