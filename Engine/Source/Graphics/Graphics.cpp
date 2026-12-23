@@ -406,12 +406,9 @@ void Graphics::PresentAcquire(int64_t iCommandBuffer)
 
 	if constexpr (kbRenderThread)
 	{
-		gpProfileManager->CpuStart(kCpuTimerWaitPresentFuture);
-		{
-			ScopedSlowOperation scopedSlowOperation(kGraphics, "Presentation worker wait");
-			gpSwapchainManager->mPresent.Wait();
-		}
-		gpProfileManager->CpuStop(kCpuTimerWaitPresentFuture);
+		ScopedCpuProfile scopedCpuProfile(kCpuTimerWaitPresentFuture);
+		ScopedSlowOperation scopedSlowOperation(kGraphics, "Presentation worker wait");
+		gpSwapchainManager->mPresent.Wait();
 	}
 
 	Create();

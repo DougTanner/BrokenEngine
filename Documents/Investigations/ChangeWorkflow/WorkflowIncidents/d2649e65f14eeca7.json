@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "No route for a Plan picked by kind that another session claims before step 3",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/ff6ee0c2-a8d8-4ead-bb2f-21346688850f",
+  "evidence": "Two consecutive picks by kind returned none-available because another session claimed each between the listing and the claim; cost: two extra claim runs and main choosing a later Plan without a documented route."
+}

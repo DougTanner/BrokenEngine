@@ -21,7 +21,10 @@ the same contiguous index space.
 
 - Per-thread timer state is mutex-protected; worker threads may contribute, and
   text formatting takes the same lock. Cross-thread scopes require the explicit
-  cross-thread mode.
+  cross-thread mode. This state survives graphics recreation, and starting a
+  timer its thread left running asserts, so time a call that can throw surface
+  or device loss with `ScopedCpuProfile`, or stop the timer before checking the
+  Vulkan result.
 - Allocation counts are process-wide samples over a timer's wall-clock window,
   not thread-local counts.
 - Normal CPU timers latch into smoothing rings once per render frame. Timers

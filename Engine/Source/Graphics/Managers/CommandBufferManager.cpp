@@ -104,9 +104,8 @@ void CommandBufferManager::SubmitGlobalToQueue(int64_t iFramebufferIndex)
 
 	gpProfileManager->CpuStop(kCpuTimerAcquireToGlobal, {CpuStopFlags::kSmoothNow, CpuStopFlags::kCrossThread});
 
-	gpProfileManager->CpuStart(kCpuTimerSubmitGlobal);
+	ScopedCpuProfile scopedCpuProfile(kCpuTimerSubmitGlobal);
 	CHECK_VK(vkQueueSubmit(gpDeviceManager->mGraphicsVkQueue, 1, &vkSubmitInfo, VK_NULL_HANDLE));
-	gpProfileManager->CpuStop(kCpuTimerSubmitGlobal);
 }
 
 void CommandBufferManager::SubmitGlobalCommandBuffer(int64_t iFramebufferIndex)
@@ -149,12 +148,13 @@ void CommandBufferManager::SubmitMainToQueue(int64_t iFramebufferIndex)
 		.signalSemaphoreCount = static_cast<uint32_t>(std::size(pVkSignalSemaphores)),
 		.pSignalSemaphores = pVkSignalSemaphores,
 	};
-	gpProfileManager->CpuStart(kCpuTimerSubmitImage);
-	// SubmitMainCommandBuffer resets mVkFence without signaling it; Graphics.cpp must follow it with
-	// SubmitUiCommandBuffer so ImGuiManager::Submit signals the fence.
-	CHECK_VK(vkResetFences(gpDeviceManager->mVkDevice, 1, &rCommandBuffers.mVkFence));
-	CHECK_VK(vkQueueSubmit(gpDeviceManager->mGraphicsVkQueue, 1, &vkSubmitInfo, VK_NULL_HANDLE));
-	gpProfileManager->CpuStop(kCpuTimerSubmitImage);
+	{
+		ScopedCpuProfile scopedCpuProfile(kCpuTimerSubmitImage);
+		// SubmitMainCommandBuffer resets mVkFence without signaling it; Graphics.cpp must follow it with
+		// SubmitUiCommandBuffer so ImGuiManager::Submit signals the fence.
+		CHECK_VK(vkResetFences(gpDeviceManager->mVkDevice, 1, &rCommandBuffers.mVkFence));
+		CHECK_VK(vkQueueSubmit(gpDeviceManager->mGraphicsVkQueue, 1, &vkSubmitInfo, VK_NULL_HANDLE));
+	}
 
 	// mParticleSyncVkSemaphore (signaled above via pVkSignalSemaphores) is waited by the NEXT frame's
 	// SubmitGlobalToQueue, gated on mbParticleSemaphoreSignaled — a cross-frame, cross-method pairing that
