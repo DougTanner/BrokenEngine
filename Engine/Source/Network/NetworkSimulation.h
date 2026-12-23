@@ -76,7 +76,6 @@ struct NetworkSimulationState
 	static constexpr uint32_t kuiSeed = 0x9E3779B9ui32; // Constant seed keeps simulated latency and loss reproducible across runs.
 	uint32_t uiRandomState = kuiSeed;
 	int64_t piConsecutiveDrops[NetworkManager::kiChannelCount] {};
-	std::chrono::steady_clock::time_point pChannelReleaseTimes[NetworkManager::kiChannelCount] {};
 	int64_t piCoordinateDropCounts[NetworkManager::kiMaximumEnetCoordinateSlots] {};
 	int64_t iControlDropCount = 0;
 };
@@ -124,7 +123,7 @@ inline DropResult ShouldDrop(NetworkSimulationState& rState, const NetworkSimula
 }
 
 // upper_bound (not lower_bound) inserts after equal-key elements, keeping same-channel FIFO stable
-// when the reliable monotonic-release clamp produces identical release times.
+// when EnqueueOrDrop gives a packet the release time of the last queued packet of its peer and channel.
 inline void EnqueueDelayed(std::deque<DelayedPacket>& rDelayedPackets, const ENetEvent& rEvent, std::chrono::steady_clock::time_point releaseTime)
 {
 	ScopedSuppressAllocationTracking suppress;
@@ -142,7 +141,8 @@ inline void EnqueueDelayed(std::deque<DelayedPacket>& rDelayedPackets, const ENe
 	enet_packet_destroy(rEvent.packet);
 }
 
-// Unreliable packets may be dropped per the simulation configuration; reliable packets are never dropped and retain per-channel FIFO release order.
+// Only unreliable packets may be dropped. Every other packet releases no earlier than the last queued packet of the same
+// peer and channel. The queue alone decides this, because an earlier packet no longer in it was already delivered or discarded.
 inline void EnqueueOrDrop(std::deque<DelayedPacket>& rDelayedPackets, NetworkSimulationState& rState, const NetworkSimulationConfig& rSimulationConfiguration, const ENetEvent& rEvent)
 {
 	bool bUnreliable = NetworkManager::IsUnreliableChannel(rEvent.channelID);
@@ -165,14 +165,17 @@ inline void EnqueueOrDrop(std::deque<DelayedPacket>& rDelayedPackets, NetworkSim
 			enet_packet_destroy(rEvent.packet);
 			return;
 		}
-		EnqueueDelayed(rDelayedPackets, rEvent, std::chrono::steady_clock::now() + RandomOneWayDelay(rState, rSimulationConfiguration));
 	}
-	else
+
+	std::chrono::steady_clock::time_point releaseTime = std::chrono::steady_clock::now() + RandomOneWayDelay(rState, rSimulationConfiguration);
+	if (auto it = std::find_if(rDelayedPackets.rbegin(), rDelayedPackets.rend(), [&rEvent](const DelayedPacket& rPacket)
 	{
-		std::chrono::steady_clock::time_point releaseTime = std::max(std::chrono::steady_clock::now() + RandomOneWayDelay(rState, rSimulationConfiguration), rState.pChannelReleaseTimes[rEvent.channelID]);
-		rState.pChannelReleaseTimes[rEvent.channelID] = releaseTime;
-		EnqueueDelayed(rDelayedPackets, rEvent, releaseTime);
+		return rPacket.pPeer == rEvent.peer && rPacket.iChannelIdentifier == rEvent.channelID;
+	}); it != rDelayedPackets.rend())
+	{
+		releaseTime = std::max(releaseTime, it->releaseTime);
 	}
+	EnqueueDelayed(rDelayedPackets, rEvent, releaseTime);
 }
 
 // Fast-forward (time multiply > 1) skips the delay, but queues behind still-pending delayed packets so each

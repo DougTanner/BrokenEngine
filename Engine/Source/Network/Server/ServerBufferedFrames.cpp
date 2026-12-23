@@ -525,7 +525,8 @@ void ServerBufferedFrames::ApplyAckStream(ClientConnection& rClient, const Netwo
 		++rClient.iConsecutiveZeroAdvanceAcks;
 	}
 
-	// Pipeline RTT: store client timestamp for echo in SendUpdate (monotonically increasing to guard against out-of-order packets)
+	// Pipeline RTT: store the client timestamp for echo in SendUpdate. It only increases, because
+	// Client::ServerCoordinateUpdateOrResend uses an echo only when it is newer than the last one it used.
 	int64_t iClientTimestampNanoseconds = rMessage.iTimestampNanoseconds;
 	if (iClientTimestampNanoseconds > rClient.iClientTimestampNanoseconds)
 	{
