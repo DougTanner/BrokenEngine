@@ -20,8 +20,7 @@ additions.
   coord is renderable.
 - Pipelines and unit meshes are created by the graphics managers and recorded
   with the main pass. Transform packing must remain consistent with the debug
-  shaders (`../../../Data/Shaders/Debug/AGENTS.md`); circles rebuild their
-  camera-facing basis in the vertex shader.
+  shaders (`../../../Data/Shaders/Debug/AGENTS.md`).
 
 ## See Also
 

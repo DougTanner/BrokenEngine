@@ -37,11 +37,6 @@ void main()
 	vec3 right = mainLayout.f4BillboardRight.xyz;
 	vec3 up = mainLayout.f4BillboardUp.xyz;
 
-	vec4 f3x4Billboard[3];
-	f3x4Billboard[0] = vec4(right * scale, center.x);
-	f3x4Billboard[1] = vec4(up * scale, center.y);
-	f3x4Billboard[2] = vec4(forward * scale, center.z);
-
-	vec3 f3WorldPosition = Transform(vec4(f3InPosition, 1.0f), f3x4Billboard);
+	vec3 f3WorldPosition = center + scale * (f3InPosition.x * right + f3InPosition.y * up + f3InPosition.z * forward);
 	gl_Position = Transform(vec4(f3WorldPosition, 1.0f), mainLayout.f4x4ViewProjection);
 }

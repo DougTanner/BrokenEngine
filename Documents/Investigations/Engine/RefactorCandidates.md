@@ -19,6 +19,13 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-23 claude/cb787bdd-bb7a-46d9-a69b-98329db7c2ed —
+  `Engine/Data/Shaders/Debug/DebugRenderBillboard.vert:32` — debug circles have
+  their own vertex shader and their own camera basis in the main uniforms, while
+  debug boxes, spheres and lines share `DebugRender.vert`; behavior is correct
+  today — orient the circle's transform on the CPU from the view matrix, as
+  `DebugRender::Line` orients its own, then delete that shader and the two basis
+  uniforms
 - 2026-12-23 claude/f78a6450-0a31-41e9-8221-45fe2cd7cb99 — Size observation —
   Engine/Data/Shaders/ShaderGlobalLayout.h measures 5,048 bt-token-v1.
 - 2026-12-22 claude/a6849d2f-f079-4566-a054-c5be99a1d043 —
