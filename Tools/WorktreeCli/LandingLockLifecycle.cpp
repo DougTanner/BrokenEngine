@@ -58,14 +58,10 @@ std::optional<LandingLease> ValidateLandingLease(const nlohmann::json& rMetadata
 	}
 	LandingLease lease;
 	lease.owner = rMetadata["owner"].get<std::string>();
-	lease.claimedAt = rMetadata["claimedAt"].get<std::string>();
-	lease.heartbeatAt = rMetadata["heartbeatAt"].get<std::string>();
-	lease.expiresAt = rMetadata["expiresAt"].get<std::string>();
 	lease.duration = std::chrono::seconds(*optionalDurationSeconds);
-	// The envelope already proved claimedAt and heartbeatAt parse and are ordered; these calls exist to fill the lease ticks.
-	ParseUtcTimestamp(lease.claimedAt, lease.iClaimedTicks);
-	ParseUtcTimestamp(lease.heartbeatAt, lease.iHeartbeatTicks);
-	if (!ParseUtcTimestamp(lease.expiresAt, lease.iExpiresTicks))
+	// The envelope already proved heartbeatAt parses; this call exists to fill the lease ticks.
+	ParseUtcTimestamp(rMetadata["heartbeatAt"].get<std::string>(), lease.iHeartbeatTicks);
+	if (!ParseUtcTimestamp(rMetadata["expiresAt"].get<std::string>(), lease.iExpiresTicks))
 	{
 		return std::nullopt;
 	}
@@ -174,10 +170,7 @@ bool AllRegisteredWorktreesClear(const Locator& rLocator)
 		{
 			return false;
 		}
-		while (!optionalGitDirectoryText->empty() && (optionalGitDirectoryText->back() == '\r' || optionalGitDirectoryText->back() == '\n'))
-		{
-			optionalGitDirectoryText->pop_back();
-		}
+		*optionalGitDirectoryText = TrimLineEndings(std::move(*optionalGitDirectoryText));
 		std::filesystem::path gitDirectory = Utf8ToWide(*optionalGitDirectoryText);
 		std::filesystem::path extendedGitDirectory = ExtendedLengthPath(std::move(gitDirectory));
 		if (!std::filesystem::is_directory(extendedGitDirectory, error))

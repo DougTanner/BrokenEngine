@@ -531,22 +531,26 @@ std::wstring BuildCommandLine(const std::vector<std::wstring>& rArguments)
 	return commandLine;
 }
 
-std::filesystem::path GetLocalApplicationDataPath()
+std::optional<std::wstring> GetEnvironmentValue(const wchar_t* pName)
 {
-	int64_t iRequired = ::GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
+	int64_t iRequired = ::GetEnvironmentVariableW(pName, nullptr, 0);
 	if (iRequired == 0)
 	{
-		return {};
+		return std::nullopt;
 	}
-
 	std::wstring value(static_cast<size_t>(iRequired), L'\0');
-	int64_t iWritten = ::GetEnvironmentVariableW(L"LOCALAPPDATA", value.data(), static_cast<DWORD>(iRequired));
+	int64_t iWritten = ::GetEnvironmentVariableW(pName, value.data(), static_cast<DWORD>(iRequired));
 	if (iWritten == 0 || iWritten >= iRequired)
 	{
-		return {};
+		return std::nullopt;
 	}
 	value.resize(static_cast<size_t>(iWritten));
-	return std::filesystem::path(std::move(value));
+	return value;
+}
+
+std::filesystem::path GetLocalApplicationDataPath()
+{
+	return std::filesystem::path(GetEnvironmentValue(L"LOCALAPPDATA").value_or(std::wstring()));
 }
 
 std::filesystem::path ExtendedLengthPath(std::filesystem::path path)

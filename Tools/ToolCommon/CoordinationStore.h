@@ -47,7 +47,6 @@ std::string FormatUtcTimestamp(uint64_t uiTicks);
 std::optional<std::string> HashSha256(std::string value);
 std::optional<std::wstring> CanonicalizeDirectoryPath(std::wstring_view value);
 std::optional<std::wstring> NormalizeRelativeKey(std::wstring_view value);
-std::optional<std::wstring> NormalizeRepositoryRelativeKey(std::wstring_view value);
 std::optional<Locator> MakeLocator(std::wstring_view domain, std::wstring_view logicalKey);
 bool EnsureParentDirectory(const std::filesystem::path& rPath);
 bool ReadMetadata(const std::filesystem::path& rPath, nlohmann::json& rMetadata);

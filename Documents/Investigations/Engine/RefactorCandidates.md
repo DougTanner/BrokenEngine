@@ -19,6 +19,23 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-22 claude/a6849d2f-f079-4566-a054-c5be99a1d043 —
+  `Tools/WorktreeCli/GitTestFixture.cpp:897` — Remove the
+  `Git_FixtureMutateState` self-test case (function, declaration at
+  `SelfTestRunner.h:19`, table row at `SelfTestRunner.cpp:646`). It now only
+  dirties the fixture and records nothing, and `Git_FixtureVerifyResetState`
+  performs the same mutation itself before checking the reset. Cost: with one
+  worker, the runner's own between-case `Reset` no longer meets a fully mutated
+  fixture, though the verify case calls the same `Reset`. This is a user choice,
+  because the plan snapshot (`Temp/WorktreeCliCleanupSnapshot3.md:115`) keeps
+  the case and the table row is outside the session-changed regions — makes
+  unnecessary: `Tools/WorktreeCli/GitTestFixture.cpp:897-900`
+- 2026-12-22 claude/a6849d2f-f079-4566-a054-c5be99a1d043 —
+  `Tools/WorktreeCli/PlanScheduler.cpp:502` — the four locked Plan command
+  handlers each repeat the same opening steps: resolve the context, check the
+  owner and session, find the scheduler root, take the lock; behavior is correct
+  today — do those steps once at the command entry, as `RunLockCommand` does for
+  the landing lock, and pass the handlers the resolved values
 - 2026-12-22 claude/24200b19-5ac7-4690-a4da-55a7912582d3 —
   `Engine/Source/Frame/Collections/HexShields/HexShields.h:40` — every hex
   shield carries separate vertex-stage and fragment-stage hit intensities, but

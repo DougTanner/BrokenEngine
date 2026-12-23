@@ -16,11 +16,7 @@ inline constexpr int64_t kiLandingLeaseSchemaVersion = 3;
 struct LandingLease
 {
 	std::string owner;
-	std::string claimedAt;
-	std::string heartbeatAt;
-	std::string expiresAt;
 	std::chrono::seconds duration {};
-	int64_t iClaimedTicks = 0;
 	int64_t iHeartbeatTicks = 0;
 	int64_t iExpiresTicks = 0;
 };

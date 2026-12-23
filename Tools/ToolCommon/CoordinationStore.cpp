@@ -234,23 +234,6 @@ std::optional<std::wstring> NormalizeRelativeKey(std::wstring_view value)
 	return result.empty() ? std::nullopt : std::optional<std::wstring>(std::move(result));
 }
 
-std::optional<std::wstring> NormalizeRepositoryRelativeKey(std::wstring_view value)
-{
-	std::filesystem::path path(value);
-	if (value.empty() || path.has_root_name() || path.has_root_directory())
-	{
-		return std::nullopt;
-	}
-	for (const std::filesystem::path& rPart : path)
-	{
-		if (rPart == L"..")
-		{
-			return std::nullopt;
-		}
-	}
-	return NormalizeRelativeKey(value);
-}
-
 std::optional<Locator> MakeLocator(std::wstring_view domain, std::wstring_view logicalKey)
 {
 	std::optional<std::string> optionalHash = HashSha256(WideToUtf8(logicalKey));

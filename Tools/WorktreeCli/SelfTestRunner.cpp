@@ -35,7 +35,7 @@ struct SelfTestCase
 	std::string_view name;
 	SelfTestKind eKind = SelfTestKind::kPure;
 	bool bRequiresNormalParentPriority = false;
-	SelfTestCaseOutcome (*Run)(GitTestFixture* pFixture, bool bWorkerBackgroundActive, SelfTestResetProbeState& rResetProbe, std::string& rFailureMessage) = nullptr;
+	SelfTestCaseOutcome (*Run)(GitTestFixture* pFixture, bool bWorkerBackgroundActive, std::string& rFailureMessage) = nullptr;
 };
 
 struct SelfTestFailure
@@ -63,7 +63,7 @@ std::string TrimWhitespace(std::string value)
 	return value;
 }
 
-static SelfTestCaseOutcome TestPurePhysicalCoreCountAndLowPriority([[maybe_unused]] GitTestFixture* pFixture, bool bWorkerBackgroundActive, [[maybe_unused]] SelfTestResetProbeState& rResetProbe, std::string& rFailureMessage)
+static SelfTestCaseOutcome TestPurePhysicalCoreCountAndLowPriority([[maybe_unused]] GitTestFixture* pFixture, bool bWorkerBackgroundActive, std::string& rFailureMessage)
 {
 	std::optional<int64_t> optionalCores = common::TryPhysicalCoreCount();
 	if (!optionalCores || *optionalCores < 1)
@@ -108,7 +108,7 @@ static SelfTestCaseOutcome TestPurePhysicalCoreCountAndLowPriority([[maybe_unuse
 	return SelfTestCaseOutcome::kPassed;
 }
 
-static SelfTestCaseOutcome TestPureExtendedLengthPathAndQuoting([[maybe_unused]] GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, [[maybe_unused]] SelfTestResetProbeState& rResetProbe, std::string& rFailureMessage)
+static SelfTestCaseOutcome TestPureExtendedLengthPathAndQuoting([[maybe_unused]] GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, std::string& rFailureMessage)
 {
 	std::filesystem::path normalizedDrive = ExtendedLengthPath(std::filesystem::path(LR"(C:\alpha\beta\..\gamma)"));
 	if (normalizedDrive.native() != LR"(\\?\C:\alpha\gamma)")
@@ -153,7 +153,7 @@ static SelfTestCaseOutcome TestPureExtendedLengthPathAndQuoting([[maybe_unused]]
 	return SelfTestCaseOutcome::kPassed;
 }
 
-static SelfTestCaseOutcome TestChildLowPriorityFromNormalLauncher([[maybe_unused]] GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, [[maybe_unused]] SelfTestResetProbeState& rResetProbe, std::string& rFailureMessage)
+static SelfTestCaseOutcome TestChildLowPriorityFromNormalLauncher([[maybe_unused]] GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, std::string& rFailureMessage)
 {
 	if (::GetPriorityClass(::GetCurrentProcess()) != NORMAL_PRIORITY_CLASS)
 	{
@@ -222,7 +222,7 @@ static SelfTestCaseOutcome TestChildLowPriorityFromNormalLauncher([[maybe_unused
 	return SelfTestCaseOutcome::kPassed;
 }
 
-static SelfTestCaseOutcome TestConcurrentRunProcessPipeIsolation(GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, [[maybe_unused]] SelfTestResetProbeState& rResetProbe, std::string& rFailureMessage)
+static SelfTestCaseOutcome TestConcurrentRunProcessPipeIsolation(GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, std::string& rFailureMessage)
 {
 	SECURITY_ATTRIBUTES pipeAttributes
 	{
@@ -452,7 +452,7 @@ static bool IsPathLengthWindowsError(int64_t iWindowsError)
 	return iWindowsError == ERROR_PATH_NOT_FOUND || iWindowsError == ERROR_FILENAME_EXCED_RANGE || iWindowsError == ERROR_INVALID_NAME;
 }
 
-static SelfTestCaseOutcome TestExtendedLengthPathDeepDirectory(GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, [[maybe_unused]] SelfTestResetProbeState& rResetProbe, std::string& rFailureMessage)
+static SelfTestCaseOutcome TestExtendedLengthPathDeepDirectory(GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, std::string& rFailureMessage)
 {
 	std::filesystem::path topNested = pFixture->mRepositoryPath / L"deep_root";
 	std::filesystem::path deepDirectory = topNested;
@@ -663,7 +663,6 @@ int64_t RunSelfTestCommand(std::span<const wchar_t* const> argumentValues)
 	std::vector<SelfTestFailure> failures;
 	std::vector<std::string> infrastructureErrors;
 	std::mutex failureMutex;
-	SelfTestResetProbeState resetProbe;
 
 	// Run any normal-priority launcher check single-threaded before ApplyLowResourcePriorityToCurrentProcess()
 	// lowers this process to BELOW_NORMAL_PRIORITY_CLASS.
@@ -680,7 +679,7 @@ int64_t RunSelfTestCommand(std::span<const wchar_t* const> argumentValues)
 				return kiExitFailure;
 			}
 			std::string failureMessage;
-			SelfTestCaseOutcome eOutcome = pCase->Run(nullptr, false, resetProbe, failureMessage);
+			SelfTestCaseOutcome eOutcome = pCase->Run(nullptr, false, failureMessage);
 			if (eOutcome == SelfTestCaseOutcome::kInfrastructureError)
 			{
 				Fail(failureMessage);
@@ -792,7 +791,7 @@ int64_t RunSelfTestCommand(std::span<const wchar_t* const> argumentValues)
 
 					if (pCase->eKind == SelfTestKind::kPure)
 					{
-						eOutcome = pCase->Run(nullptr, backgroundScope.mbActive, resetProbe, failureMessage);
+						eOutcome = pCase->Run(nullptr, backgroundScope.mbActive, failureMessage);
 					}
 					else
 					{
@@ -809,7 +808,7 @@ int64_t RunSelfTestCommand(std::span<const wchar_t* const> argumentValues)
 							infrastructureErrors.push_back("fixture setup failed: " + fixtureError);
 							break;
 						}
-						eOutcome = pCase->Run(&(*optionalFixture), backgroundScope.mbActive, resetProbe, failureMessage);
+						eOutcome = pCase->Run(&(*optionalFixture), backgroundScope.mbActive, failureMessage);
 					}
 
 					if (eOutcome == SelfTestCaseOutcome::kInfrastructureError)

@@ -38,23 +38,6 @@ constexpr std::string_view kBuildResultSchema = "broken-engine-build-result/v1";
 
 static std::vector<std::string> sBuildMessages;
 
-static std::optional<std::wstring> GetEnvironmentValue(const wchar_t* pName)
-{
-	int64_t iRequired = ::GetEnvironmentVariableW(pName, nullptr, 0);
-	if (iRequired == 0)
-	{
-		return std::nullopt;
-	}
-	std::wstring value(static_cast<size_t>(iRequired), L'\0');
-	int64_t iWritten = ::GetEnvironmentVariableW(pName, value.data(), static_cast<DWORD>(iRequired));
-	if (iWritten == 0 || iWritten >= iRequired)
-	{
-		return std::nullopt;
-	}
-	value.resize(static_cast<size_t>(iWritten));
-	return value;
-}
-
 static void FailBuild(std::string_view message)
 {
 	Fail(message);
@@ -309,19 +292,12 @@ static std::optional<std::filesystem::path> FindMsBuild()
 		return defaultPath;
 	}
 
-	int64_t iRequired = ::GetEnvironmentVariableW(L"ProgramFiles(x86)", nullptr, 0);
-	if (iRequired == 0)
+	std::optional<std::wstring> optionalProgramFiles = GetEnvironmentValue(L"ProgramFiles(x86)");
+	if (!optionalProgramFiles)
 	{
 		return std::nullopt;
 	}
-	std::wstring programFiles(static_cast<size_t>(iRequired), L'\0');
-	int64_t iWritten = ::GetEnvironmentVariableW(L"ProgramFiles(x86)", programFiles.data(), static_cast<DWORD>(iRequired));
-	if (iWritten == 0 || iWritten >= iRequired)
-	{
-		return std::nullopt;
-	}
-	programFiles.resize(static_cast<size_t>(iWritten));
-	std::filesystem::path vswherePath = std::filesystem::path(programFiles) / L"Microsoft Visual Studio" / L"Installer" / L"vswhere.exe";
+	std::filesystem::path vswherePath = std::filesystem::path(*optionalProgramFiles) / L"Microsoft Visual Studio" / L"Installer" / L"vswhere.exe";
 	if (!std::filesystem::is_regular_file(vswherePath))
 	{
 		return std::nullopt;
@@ -445,17 +421,10 @@ static std::wstring ComparablePath(const std::filesystem::path& rPath)
 	return ToLowerInvariant(std::move(result));
 }
 
-struct BuildItem
-{
-	std::filesystem::path source;
-	std::filesystem::path object;
-};
-
 struct EvaluatedCompileItems
 {
-	std::filesystem::path intermediateDirectory;
 	std::wstring comparableIntermediateDirectory;
-	std::unordered_map<std::wstring, BuildItem> items;
+	std::unordered_map<std::wstring, std::filesystem::path> objectsByComparableSource;
 };
 
 static std::optional<EvaluatedCompileItems> EvaluateProjectCompileItems(const std::filesystem::path& rMsBuild, const std::filesystem::path& rProject, const std::vector<std::wstring>& rBuildArguments, RetainedLog& rLog)
@@ -489,15 +458,14 @@ static std::optional<EvaluatedCompileItems> EvaluateProjectCompileItems(const st
 			return std::nullopt;
 		}
 
-		std::wstring intermediateDirectoryValue = Utf8ToWide(evaluation["Properties"]["IntDir"].get<std::string>());
-		if (intermediateDirectoryValue.empty())
+		std::filesystem::path intermediateDirectory = Utf8ToWide(evaluation["Properties"]["IntDir"].get<std::string>());
+		if (intermediateDirectory.empty())
 		{
 			FailBuild("invalid evaluated IntDir");
 			return std::nullopt;
 		}
 		EvaluatedCompileItems result;
-		result.intermediateDirectory = intermediateDirectoryValue;
-		result.comparableIntermediateDirectory = ComparablePath(result.intermediateDirectory);
+		result.comparableIntermediateDirectory = ComparablePath(intermediateDirectory);
 		if (result.comparableIntermediateDirectory.empty())
 		{
 			FailBuild("invalid evaluated IntDir");
@@ -519,7 +487,7 @@ static std::optional<EvaluatedCompileItems> EvaluateProjectCompileItems(const st
 			{
 				source = rProject.parent_path() / source;
 			}
-			std::filesystem::path object = result.intermediateDirectory;
+			std::filesystem::path object = intermediateDirectory;
 			if (rItem.contains("ObjectFileName") && rItem["ObjectFileName"].is_string() && !rItem["ObjectFileName"].get<std::string>().empty())
 			{
 				object = Utf8ToWide(rItem["ObjectFileName"].get<std::string>());
@@ -532,11 +500,7 @@ static std::optional<EvaluatedCompileItems> EvaluateProjectCompileItems(const st
 			{
 				object /= source.stem().native() + L".obj";
 			}
-			result.items.emplace(ComparablePath(source), BuildItem
-			{
-				.source = source,
-				.object = std::move(object),
-			});
+			result.objectsByComparableSource.emplace(ComparablePath(source), std::move(object));
 		}
 		return result;
 	}
@@ -569,19 +533,19 @@ static bool InvalidateSelectedObjects(const std::filesystem::path& rMsBuild, con
 			return false;
 		}
 		std::wstring comparableSource = ComparablePath(rSelectedFile);
-		auto it = optionalEvaluation->items.find(comparableSource);
-		if (comparableSource.empty() || it == optionalEvaluation->items.end())
+		auto it = optionalEvaluation->objectsByComparableSource.find(comparableSource);
+		if (comparableSource.empty() || it == optionalEvaluation->objectsByComparableSource.end())
 		{
 			FailBuild("selected .cpp is not a ClCompile member: " + WideToUtf8(rSelectedFile.native()));
 			return false;
 		}
-		std::wstring comparableObject = ComparablePath(it->second.object);
+		std::wstring comparableObject = ComparablePath(it->second);
 		if (comparableObject.empty() || !comparableObject.starts_with(optionalEvaluation->comparableIntermediateDirectory))
 		{
 			FailBuild("evaluated object path escapes IntDir");
 			return false;
 		}
-		std::filesystem::path extendedObjectPath = ExtendedLengthPath(it->second.object);
+		std::filesystem::path extendedObjectPath = ExtendedLengthPath(it->second);
 		std::error_code error;
 		std::filesystem::remove(extendedObjectPath, error);
 		if (error)
@@ -589,8 +553,8 @@ static bool InvalidateSelectedObjects(const std::filesystem::path& rMsBuild, con
 			FailBuild("delete selected object failed (Windows error " + std::to_string(error.value()) + ")");
 			return false;
 		}
-		std::wcerr << L"WorktreeCli: invalidated " << it->second.object.native() << L'\n';
-		rInvalidatedObjects.push_back(WideToUtf8(it->second.object.native()));
+		std::wcerr << L"WorktreeCli: invalidated " << it->second.native() << L'\n';
+		rInvalidatedObjects.push_back(WideToUtf8(it->second.native()));
 	}
 	return true;
 }

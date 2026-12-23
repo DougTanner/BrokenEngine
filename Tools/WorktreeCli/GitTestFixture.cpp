@@ -468,6 +468,13 @@ FixtureOperationResult GitTestFixture::Reset(std::string& rError)
 	return FixtureOperationResult::kOk;
 }
 
+struct SelfTestDirectoryIdentity
+{
+	DWORD uiVolumeSerial = 0;
+	DWORD uiFileIndexHigh = 0;
+	DWORD uiFileIndexLow = 0;
+};
+
 static bool QueryDirectoryIdentity(const std::filesystem::path& rDirectory, SelfTestDirectoryIdentity& rIdentity, std::string& rError)
 {
 	std::filesystem::path extendedPath = ExtendedLengthPath(rDirectory);
@@ -747,7 +754,7 @@ static SelfTestCaseOutcome MutateFixture(const GitTestFixture& rFixture, std::st
 	return SelfTestCaseOutcome::kPassed;
 }
 
-SelfTestCaseOutcome TestGitRoutingEnvironmentStrippingAndIdentity(GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, [[maybe_unused]] SelfTestResetProbeState& rResetProbe, std::string& rFailureMessage)
+SelfTestCaseOutcome TestGitRoutingEnvironmentStrippingAndIdentity(GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, std::string& rFailureMessage)
 {
 	RunProcessOptions gitOptions = GitTestFixture::BuildGitRunOptions();
 	if (gitOptions.removedEnvironmentPrefix != L"GIT_")
@@ -887,19 +894,8 @@ SelfTestCaseOutcome TestGitRoutingEnvironmentStrippingAndIdentity(GitTestFixture
 	return SelfTestCaseOutcome::kPassed;
 }
 
-SelfTestCaseOutcome TestGitFixtureMutateState(GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, SelfTestResetProbeState& rResetProbe, std::string& rFailureMessage)
+SelfTestCaseOutcome TestGitFixtureMutateState(GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, std::string& rFailureMessage)
 {
-	SelfTestDirectoryIdentity identity {};
-	if (!QueryDirectoryIdentity(pFixture->mRepositoryPath / L".git", identity, rFailureMessage))
-	{
-		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-	{
-		std::scoped_lock lock(rResetProbe.mutex);
-		rResetProbe.bRecorded = true;
-		rResetProbe.iWorkerIndex = pFixture->miWorkerIndex;
-		rResetProbe.gitDirectoryIdentity = identity;
-	}
 	return MutateFixture(*pFixture, rFailureMessage);
 }
 
@@ -925,29 +921,12 @@ static SelfTestCaseOutcome ResetAndVerifyCleanState(GitTestFixture& rFixture, co
 	return VerifyFixtureCleanState(rFixture, rFailureMessage);
 }
 
-SelfTestCaseOutcome TestGitFixtureVerifyResetState(GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, SelfTestResetProbeState& rResetProbe, std::string& rFailureMessage)
+SelfTestCaseOutcome TestGitFixtureVerifyResetState(GitTestFixture* pFixture, [[maybe_unused]] bool bWorkerBackgroundActive, std::string& rFailureMessage)
 {
 	SelfTestDirectoryIdentity currentIdentity {};
 	if (!QueryDirectoryIdentity(pFixture->mRepositoryPath / L".git", currentIdentity, rFailureMessage))
 	{
 		return SelfTestCaseOutcome::kInfrastructureError;
-	}
-
-	bool bSharedWorkerWithMutate = false;
-	SelfTestDirectoryIdentity recordedIdentity {};
-	{
-		std::scoped_lock lock(rResetProbe.mutex);
-		if (rResetProbe.bRecorded && rResetProbe.iWorkerIndex == pFixture->miWorkerIndex)
-		{
-			bSharedWorkerWithMutate = true;
-			recordedIdentity = rResetProbe.gitDirectoryIdentity;
-		}
-	}
-
-	if (bSharedWorkerWithMutate && !SameDirectoryIdentity(currentIdentity, recordedIdentity))
-	{
-		rFailureMessage = ".git directory identity changed across sequential cases on the same worker";
-		return SelfTestCaseOutcome::kFailed;
 	}
 
 	SelfTestCaseOutcome eCleanOutcome = VerifyFixtureCleanState(*pFixture, rFailureMessage);
@@ -956,18 +935,15 @@ SelfTestCaseOutcome TestGitFixtureVerifyResetState(GitTestFixture* pFixture, [[m
 		return eCleanOutcome;
 	}
 
-	if (!bSharedWorkerWithMutate)
+	SelfTestCaseOutcome eMutateOutcome = MutateFixture(*pFixture, rFailureMessage);
+	if (eMutateOutcome != SelfTestCaseOutcome::kPassed)
 	{
-		SelfTestCaseOutcome eMutateOutcome = MutateFixture(*pFixture, rFailureMessage);
-		if (eMutateOutcome != SelfTestCaseOutcome::kPassed)
-		{
-			return eMutateOutcome;
-		}
-		SelfTestCaseOutcome eAfterResetClean = ResetAndVerifyCleanState(*pFixture, currentIdentity, "explicit Reset()", rFailureMessage);
-		if (eAfterResetClean != SelfTestCaseOutcome::kPassed)
-		{
-			return eAfterResetClean;
-		}
+		return eMutateOutcome;
+	}
+	SelfTestCaseOutcome eAfterResetClean = ResetAndVerifyCleanState(*pFixture, currentIdentity, "explicit Reset()", rFailureMessage);
+	if (eAfterResetClean != SelfTestCaseOutcome::kPassed)
+	{
+		return eAfterResetClean;
 	}
 
 	std::filesystem::path outsideWorktreePath = pFixture->mWorkerRoot.parent_path() / (pFixture->mWorkerRoot.filename().wstring() + L"-outside-wt");

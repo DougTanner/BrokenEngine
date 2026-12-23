@@ -137,6 +137,29 @@ static bool ParseArguments(std::span<wchar_t* const> argumentValues, int64_t iSt
 	return true;
 }
 
+static bool PlanSelectionLess(const Plan* pLeft, const Plan* pRight)
+{
+	return pLeft->createdUtc != pRight->createdUtc ? pLeft->createdUtc > pRight->createdUtc : Utf8PathLess(pLeft->path, pRight->path);
+}
+
+static int64_t AcquireSchedulerGuard(const std::filesystem::path& rSchedulerRoot, std::optional<coordination::Guard>& rOptionalGuard)
+{
+	std::filesystem::path guardPath = rSchedulerRoot / L"scheduler.guard";
+	if (!coordination::EnsureParentDirectory(guardPath))
+	{
+		return Failure("storage-failed");
+	}
+	bool bContentionObserved = false;
+	std::string failureReason;
+	rOptionalGuard.emplace(guardPath, bContentionObserved, failureReason, kiSchedulerGuardWaitSeconds * 1'000, 10'000);
+	if (!rOptionalGuard->mbValid)
+	{
+		// Only contention is a state conflict; anything else means the lock file itself is unusable.
+		return bContentionObserved ? Failure("busy", kiExitStateConflict) : Failure("guard-unavailable");
+	}
+	return kiExitOk;
+}
+
 static int64_t RunValidate(const Arguments& rArguments)
 {
 	std::wstring repository; std::filesystem::path worktree;
@@ -186,18 +209,11 @@ static int64_t RunValidate(const Arguments& rArguments)
 		{
 			return Failure("local-app-data-unavailable");
 		}
-		std::filesystem::path guardPath = *optionalSchedulerRoot / L"scheduler.guard";
-		if (!coordination::EnsureParentDirectory(guardPath))
+		std::optional<coordination::Guard> optionalGuard;
+		int64_t iGuardResult = AcquireSchedulerGuard(*optionalSchedulerRoot, optionalGuard);
+		if (iGuardResult != kiExitOk)
 		{
-			return Failure("storage-failed");
-		}
-		bool bContentionObserved = false;
-		std::string failureReason;
-		coordination::Guard guard(guardPath, bContentionObserved, failureReason, kiSchedulerGuardWaitSeconds * 1'000, 10'000);
-		if (!guard.mbValid)
-		{
-			// Only contention is a state conflict; anything else means the lock file itself is unusable.
-			return bContentionObserved ? Failure("busy", kiExitStateConflict) : Failure("guard-unavailable");
+			return iGuardResult;
 		}
 		bool bLandingBefore = false;
 		if (!IsLandingOrBatchActive(repository, bLandingBefore))
@@ -261,10 +277,7 @@ static int64_t RunValidate(const Arguments& rArguments)
 			outputPlans.push_back(&rPlan);
 		}
 	}
-	std::sort(outputPlans.begin(), outputPlans.end(), [](const Plan* pLeft, const Plan* pRight)
-	{
-		return pLeft->createdUtc != pRight->createdUtc ? pLeft->createdUtc > pRight->createdUtc : Utf8PathLess(pLeft->path, pRight->path);
-	});
+	std::sort(outputPlans.begin(), outputPlans.end(), PlanSelectionLess);
 	for (const Plan* pPlan : outputPlans)
 	{
 		nlohmann::json dependencies = nlohmann::json::array();
@@ -360,10 +373,7 @@ static int64_t RunList(const Arguments& rArguments)
 			rows.push_back(&rPlan);
 		}
 	}
-	std::sort(rows.begin(), rows.end(), [](const Plan* pLeft, const Plan* pRight)
-	{
-		return pLeft->createdUtc != pRight->createdUtc ? pLeft->createdUtc > pRight->createdUtc : Utf8PathLess(pLeft->path, pRight->path);
-	});
+	std::sort(rows.begin(), rows.end(), PlanSelectionLess);
 	std::optional<std::filesystem::path> optionalSchedulerRoot = SchedulerRoot(repository);
 	if (!optionalSchedulerRoot)
 	{
@@ -489,18 +499,11 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 		return Failure("local-app-data-unavailable");
 	}
 	const std::filesystem::path& root = *optionalSchedulerRoot;
-	std::filesystem::path guardPath = root / L"scheduler.guard";
-	if (!coordination::EnsureParentDirectory(guardPath))
+	std::optional<coordination::Guard> optionalGuard;
+	int64_t iGuardResult = AcquireSchedulerGuard(root, optionalGuard);
+	if (iGuardResult != kiExitOk)
 	{
-		return Failure("storage-failed");
-	}
-	bool bContentionObserved = false;
-	std::string failureReason;
-	coordination::Guard guard(guardPath, bContentionObserved, failureReason, kiSchedulerGuardWaitSeconds * 1'000, 10'000);
-	if (!guard.mbValid)
-	{
-		// Only contention is a state conflict; anything else means the lock file itself is unusable.
-		return bContentionObserved ? Failure("busy", kiExitStateConflict) : Failure("guard-unavailable");
+		return iGuardResult;
 	}
 	std::optional<std::wstring> optionalPrimaryWorktree = coordination::CanonicalizeDirectoryPath(rArguments.primaryWorktree);
 	std::optional<std::string> optionalWorktreeBranch = ResolveGitBranch(worktree);
@@ -673,10 +676,7 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 		}
 		candidates.push_back(&rPlan);
 	}
-	std::sort(candidates.begin(), candidates.end(), [](const Plan* pLeft, const Plan* pRight)
-	{
-		return pLeft->createdUtc != pRight->createdUtc ? pLeft->createdUtc > pRight->createdUtc : Utf8PathLess(pLeft->path, pRight->path);
-	});
+	std::sort(candidates.begin(), candidates.end(), PlanSelectionLess);
 	for (const Plan* pPlan : candidates)
 	{
 		std::optional<std::filesystem::path> optionalClaimPath = ClaimPath(root, pPlan->path);
@@ -755,18 +755,11 @@ static int64_t RunClaimStatus(const Arguments& rArguments)
 		return Failure("local-app-data-unavailable");
 	}
 	const std::filesystem::path& root = *optionalSchedulerRoot;
-	std::filesystem::path guardPath = root / L"scheduler.guard";
-	if (!coordination::EnsureParentDirectory(guardPath))
+	std::optional<coordination::Guard> optionalGuard;
+	int64_t iGuardResult = AcquireSchedulerGuard(root, optionalGuard);
+	if (iGuardResult != kiExitOk)
 	{
-		return Failure("storage-failed");
-	}
-	bool bContentionObserved = false;
-	std::string failureReason;
-	coordination::Guard guard(guardPath, bContentionObserved, failureReason, kiSchedulerGuardWaitSeconds * 1'000, 10'000);
-	if (!guard.mbValid)
-	{
-		// Only contention is a state conflict; anything else means the lock file itself is unusable.
-		return bContentionObserved ? Failure("busy", kiExitStateConflict) : Failure("guard-unavailable");
+		return iGuardResult;
 	}
 	std::wstring requestedPlan;
 	if (!rArguments.plan.empty() && !NormalizePlanPath(rArguments.plan, requestedPlan))
@@ -831,18 +824,11 @@ static int64_t RunUnclaim(const Arguments& rArguments)
 		return Failure("local-app-data-unavailable");
 	}
 	const std::filesystem::path& root = *optionalSchedulerRoot;
-	std::filesystem::path guardPath = root / L"scheduler.guard";
-	if (!coordination::EnsureParentDirectory(guardPath))
+	std::optional<coordination::Guard> optionalGuard;
+	int64_t iGuardResult = AcquireSchedulerGuard(root, optionalGuard);
+	if (iGuardResult != kiExitOk)
 	{
-		return Failure("storage-failed");
-	}
-	bool bContentionObserved = false;
-	std::string failureReason;
-	coordination::Guard guard(guardPath, bContentionObserved, failureReason, kiSchedulerGuardWaitSeconds * 1'000, 10'000);
-	if (!guard.mbValid)
-	{
-		// Only contention is a state conflict; anything else means the lock file itself is unusable.
-		return bContentionObserved ? Failure("busy", kiExitStateConflict) : Failure("guard-unavailable");
+		return iGuardResult;
 	}
 	std::wstring plan; Claim claim; bool bFound = false;
 	if (!FindSessionClaim(root, repository, rArguments, plan, claim, bFound))
@@ -886,18 +872,11 @@ static int64_t RunTerminal(std::wstring_view operation, const Arguments& rArgume
 		return Failure("local-app-data-unavailable");
 	}
 	const std::filesystem::path& root = *optionalSchedulerRoot;
-	std::filesystem::path guardPath = root / L"scheduler.guard";
-	if (!coordination::EnsureParentDirectory(guardPath))
+	std::optional<coordination::Guard> optionalGuard;
+	int64_t iGuardResult = AcquireSchedulerGuard(root, optionalGuard);
+	if (iGuardResult != kiExitOk)
 	{
-		return Failure("storage-failed");
-	}
-	bool bContentionObserved = false;
-	std::string failureReason;
-	coordination::Guard guard(guardPath, bContentionObserved, failureReason, kiSchedulerGuardWaitSeconds * 1'000, 10'000);
-	if (!guard.mbValid)
-	{
-		// Only contention is a state conflict; anything else means the lock file itself is unusable.
-		return bContentionObserved ? Failure("busy", kiExitStateConflict) : Failure("guard-unavailable");
+		return iGuardResult;
 	}
 	std::wstring target; Claim claim; bool bFound = false;
 	if (!FindSessionClaim(root, repository, rArguments, target, claim, bFound))

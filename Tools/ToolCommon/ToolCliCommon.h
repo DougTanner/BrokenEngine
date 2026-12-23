@@ -107,6 +107,7 @@ std::string WideToUtf8(std::wstring_view value);
 std::wstring Utf8ToWide(std::string_view value);
 std::wstring QuoteCommandLineArgument(std::wstring_view argument);
 std::wstring BuildCommandLine(const std::vector<std::wstring>& rArguments);
+std::optional<std::wstring> GetEnvironmentValue(const wchar_t* pName);
 std::filesystem::path GetLocalApplicationDataPath();
 // Prefixes an absolute drive path with the extended-length marker so raw Win32 file APIs and ifstream tolerate
 // paths past MAX_PATH; returns UNC, already-prefixed, and relative paths unchanged.
