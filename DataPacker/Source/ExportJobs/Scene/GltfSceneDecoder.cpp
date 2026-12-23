@@ -124,6 +124,16 @@ static tinygltf::Model LoadGltfModel(const std::filesystem::path& rPath, bool bB
 		throw std::runtime_error(std::format("Failed to load GLTF model '{}': {} (warning: {})", filename, error, warning));
 	}
 
+	// tinygltf stores a sparse accessor's replacement values without applying them, so every reader would take the
+	// accessor's values without the replacements.
+	for (const auto& [i, rAccessor] : std::views::enumerate(std::as_const(gltfModel.accessors)))
+	{
+		if (rAccessor.sparse.isSparse)
+		{
+			throw std::runtime_error(std::format("Failed to load GLTF model '{}': accessor {} is sparse, and sparse accessors are unsupported (Blender writes shape keys this way)", filename, i));
+		}
+	}
+
 	return gltfModel;
 }
 

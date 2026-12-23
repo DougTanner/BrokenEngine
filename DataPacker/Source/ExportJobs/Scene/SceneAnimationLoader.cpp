@@ -23,10 +23,6 @@ std::span<const float> AccessorFloats(const tinygltf::Model& rModel, int64_t iAc
 	}
 
 	const tinygltf::Accessor& rAccessor = rModel.accessors.at(static_cast<size_t>(iAccessor));
-	if (rAccessor.sparse.isSparse)
-	{
-		throw std::runtime_error(std::format("{} has sparse accessor {}.", context, iAccessor));
-	}
 	if (rAccessor.componentType != TINYGLTF_COMPONENT_TYPE_FLOAT)
 	{
 		throw std::runtime_error(std::format("{} accessor {} does not use FLOAT components.", context, iAccessor));

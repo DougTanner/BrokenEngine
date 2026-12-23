@@ -352,15 +352,16 @@ the direction with the mesh-world matrix, and `f3Normal` is packed normalized.
 A non-finite `POSITION`, `NORMAL`, `TANGENT`, or packed `TEXCOORD_n` component,
 a non-finite `WEIGHTS_0` component on a primitive with `JOINTS_0`, or a
 non-finite inverse-bind matrix component `LoadSkeletonData` reads fails the
-export, as do morph targets on an exported glTF primitive and an attribute
-`BuildVertices` reads whose accessor component count differs from the
-attribute's or whose element count differs from `POSITION`'s. Every Assimp scene
-decodes no tangents, and `ExportBlenderScene.py` exports none, so an authored
-scene has none. For both decoders, `ExportScene::GenerateTangents` then fills
-every all-zero tangent of a material with a normal texture, from the UV set the
-model shader's `getUV` selects for that texture, with `w` set so the bitangent
-runs along -V of those UVs, the glTF normal map convention, and never changes an
-authored tangent. Any other vertex without `TANGENT` packs none. The
+export, as do a sparse accessor anywhere in a glTF file, even one nothing reads,
+morph targets on an exported glTF primitive, and an attribute `BuildVertices`
+reads whose accessor component count differs from the attribute's or whose
+element count differs from `POSITION`'s. Every Assimp scene decodes no tangents,
+and `ExportBlenderScene.py` exports none, so an authored scene has none. For
+both decoders, `ExportScene::GenerateTangents` then fills every all-zero tangent
+of a material with a normal texture, from the UV set the model shader's `getUV`
+selects for that texture, with `w` set so the bitangent runs along -V of those
+UVs, the glTF normal map convention, and never changes an authored tangent. Any
+other vertex without `TANGENT` packs none. The
 [model shaders](../../../Engine/Data/Shaders/Model/AGENTS.md#architecture-notes)
 own what the frame does with a tangent and with none.
 
