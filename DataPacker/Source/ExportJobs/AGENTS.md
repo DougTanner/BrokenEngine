@@ -347,8 +347,9 @@ attribute without modifying the source.
 `BuildVertices` packs a glTF primitive's `TANGENT` into
 `ModelVertex::f4Tangent`, whose comment owns the encoding. A static export bakes
 the direction with the mesh-world matrix, and `f3Normal` is packed normalized.
-A non-finite `NORMAL`, `TANGENT`, or packed `TEXCOORD_n` component, or a
-non-finite `WEIGHTS_0` component on a primitive with `JOINTS_0`, fails the
+A non-finite `POSITION`, `NORMAL`, `TANGENT`, or packed `TEXCOORD_n` component,
+a non-finite `WEIGHTS_0` component on a primitive with `JOINTS_0`, or a
+non-finite inverse-bind matrix component `LoadSkeletonData` reads fails the
 export, as do morph targets on an exported glTF primitive and an attribute
 `BuildVertices` reads whose accessor component count differs from the
 attribute's or whose element count differs from `POSITION`'s. Every Assimp scene

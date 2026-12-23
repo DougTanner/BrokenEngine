@@ -16,6 +16,7 @@ struct AnimationOutput
 	std::vector<common::AnimationKeyframeCubic>& rCubicKeyframes;
 };
 
+std::span<const float> AccessorFloats(const tinygltf::Model& rModel, int64_t iAccessor, std::string_view context);
 void LoadAnimations(const tinygltf::Model& rModel, AnimationOutput& rOutput);
 
 common::AnimationClip BeginAnimationClip(std::string_view name, int64_t iChannelStart);

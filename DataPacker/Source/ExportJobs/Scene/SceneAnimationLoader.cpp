@@ -15,7 +15,7 @@ static size_t CheckedAnimationSize(size_t uiCount, size_t uiElementSize, std::st
 	return uiCount * uiElementSize;
 }
 
-static std::span<const float> AccessorFloats(const tinygltf::Model& rModel, int64_t iAccessor, std::string_view context)
+std::span<const float> AccessorFloats(const tinygltf::Model& rModel, int64_t iAccessor, std::string_view context)
 {
 	if (!IsValidIndex(iAccessor, std::ssize(rModel.accessors)))
 	{
@@ -59,7 +59,7 @@ static std::span<const float> AccessorFloats(const tinygltf::Model& rModel, int6
 	size_t uiElementSize = CheckedAnimationSize(static_cast<size_t>(iComponentSize), static_cast<size_t>(iComponentCount), context);
 	if (rBufferView.byteStride != 0 && rBufferView.byteStride != uiElementSize)
 	{
-		throw std::runtime_error(std::format("{} accessor {} buffer view {} has unsupported animation byte stride {}.", context, iAccessor, rAccessor.bufferView, rBufferView.byteStride));
+		throw std::runtime_error(std::format("{} accessor {} buffer view {} has unsupported byte stride {}.", context, iAccessor, rAccessor.bufferView, rBufferView.byteStride));
 	}
 	size_t uiAccessorBytes = CheckedAnimationSize(rAccessor.count, uiElementSize, context);
 	if (rAccessor.byteOffset > rBufferView.byteLength || uiAccessorBytes > rBufferView.byteLength - rAccessor.byteOffset)

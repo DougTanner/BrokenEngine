@@ -116,8 +116,9 @@ int64_t ResolveEffectiveMaterial(std::vector<Material>& rMaterials, std::vector<
 	return iEffectiveMaterial;
 }
 
-// NORMAL and TANGENT pass the packed value, not the source: a finite source whose squared length overflows also
-// normalizes to NaN, and NaN reaches the shaders. TEXCOORD_n and WEIGHTS_0 are packed unchanged, so they pass the source.
+// POSITION, NORMAL and TANGENT pass the packed value, not the source: a finite source POSITION can turn non-finite only
+// in the static mesh-world bake, while a finite NORMAL or TANGENT normalizes to NaN when the squared length of the vector
+// being normalized overflows, and NaN reaches the shaders. TEXCOORD_n and WEIGHTS_0 are packed unchanged, so they pass the source.
 static void RequireFiniteComponents(std::span<const float> components, std::string_view attributeName, int64_t iPrimitive, int64_t iVertex)
 {
 	for (const auto& [k, rfComponent] : std::views::enumerate(components))
@@ -177,6 +178,7 @@ static void BuildVertices(std::vector<common::ModelVertex>& rVertices, std::vect
 		}
 
 		XMStoreFloat3(&rVertex.f3Pos, vecPosition);
+		RequireFiniteComponents(std::array {rVertex.f3Pos.x, rVertex.f3Pos.y, rVertex.f3Pos.z}, "POSITION", iPrimitive, j);
 		XMStoreFloat3(&rVertex.f3Normal, vecNormal);
 		RequireFiniteComponents(std::array {rVertex.f3Normal.x, rVertex.f3Normal.y, rVertex.f3Normal.z}, "NORMAL", iPrimitive, j);
 
