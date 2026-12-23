@@ -43,15 +43,18 @@
 #   no `Role:` line or no `Governing paths:` line; a prompt that only names a brief file yields both rows. One row per
 #   unmet requirement; such a field yields no `match` rows. No other field is judged, because `Invoke-Codex.ps1` refuses
 #   a Codex launch brief that fails either requirement. Open the record to dismiss a row.
-# `<line> bridge-launch <tool_use_id> skill=<skill>[ mode=<mode>][ noretry][ prompt-write=<writeLine>]` — an unclipped
-#   `Invoke-Codex.ps1` launch call (`-Skill`, ignoring `-CheckModels`); `prompt-write=` names the latest matching
-#   `Write`/`write_file` line for `-PromptFile` (restricted after any prior distinct checkpoint group's final dispatch
-#   for `next-plan-checkpoint-review`).
-# `<line> bridge-wait <tool_use_id> runId=<runId>` — an unclipped `Invoke-Codex.ps1 -Wait <runId>` call.
+# `<line> bridge-launch <tool_use_id> skill=<skill>[ mode=<mode>][ noretry][ prompt-write=<writeLine>]` — one row per
+#   unclipped `Invoke-Codex.ps1` launch written in the command (`-Skill`, ignoring `-CheckModels`), so a launch in a loop
+#   prints once, and one the calling shell runs to build another `pwsh` command's text, as in
+#   `pwsh -Command "$(...)"`, prints twice; `prompt-write=` names the latest matching `Write`/`write_file` line for
+#   `-PromptFile` (restricted after any prior distinct checkpoint group's final dispatch for
+#   `next-plan-checkpoint-review`).
+# `<line> bridge-wait <tool_use_id> runId=<runId>` — one row per unclipped `Invoke-Codex.ps1 -Wait <runId>` call written
+#   in the command, counted as for `bridge-launch`.
 # `<line> bridge-stub <tool_use_id>` — a background launch stub (`agy` `GENERIC` with `LaunchedTaskId`, or non-error
 #   Claude `tool_result` matching a background-task stub, when no outer bridge receipt is present) for a tracked bridge call.
 # `<line> bridge-delivery <tool_use_id> status=<status> runId=<runId> skill=<skill|unknown>[ mode=<mode>][ noretry] findings=<yes|no>`
-#   — a delivery for a tracked bridge call carrying an outer compact single-line `broken-engine-codex-run/v2` JSON receipt
+#   — one row per outer compact single-line `broken-engine-codex-run/v2` JSON receipt delivered for a tracked bridge call
 #   (direct Claude `tool_result`, Claude background-task output `tool_result` read attributing each receipt to its tracked
 #   bridge call by `runId` or `outFile`, Claude `task-notification` `user` or `queued_command` `attachment` with
 #   `<tool-use-id>`, `agy` `GENERIC`, or `agy` `SYSTEM_MESSAGE`); `findings=yes` only when `status=completed` and
@@ -98,6 +101,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $sharedScripts 'AgentTranscriptCommo
 	$sharedScripts = Join-Path $PSScriptRoot '..\..\..\..\.agents\scripts'
 }
 Import-Module (Join-Path $sharedScripts 'AgentTranscriptCommon.psm1') -Force
+Import-Module (Join-Path $sharedScripts 'AgentShellLexer.psm1') -Force
 
 # A shell command counts as a read only from a fixed allowlist of print commands, with no token carrying `<`
 # or `>` so a redirection or heredoc write never qualifies, and `sed` only in its `-n` form without `-i`. The
@@ -416,137 +420,30 @@ function Push-CheckpointGroup([hashtable] $State, [hashtable] $Group) {
 	$State.Checkpoints.Add($Group)
 }
 
+# Returns one word list per command in the text, starting at the command name, quotes removed.
 function Split-ShellCommands([string] $Command, [string] $Shell = 'powershell') {
-	$isBash = $Shell -ceq 'bash'
-	$escapeChar = if ($isBash) { '\' } else { '`' }
 	$commands = [Collections.Generic.List[object]]::new()
-	$current = [Collections.Generic.List[string]]::new()
-	$i = 0
-	$len = $Command.Length
-	while ($i -lt $len) {
-		$ch = $Command[$i]
-		if ($ch -eq ' ' -or $ch -eq "`t") { $i++; continue }
-		if ($ch -eq $escapeChar -and ($i + 1) -lt $len -and ($Command[$i + 1] -eq "`r" -or $Command[$i + 1] -eq "`n")) {
-			$i++
-			if ($Command[$i] -eq "`r" -and ($i + 1) -lt $len -and $Command[$i + 1] -eq "`n") { $i += 2 }
-			else { $i++ }
-			continue
-		}
-		if ($ch -eq '#') {
-			while ($i -lt $len -and $Command[$i] -ne "`r" -and $Command[$i] -ne "`n") { $i++ }
-			continue
-		}
-		if ($ch -eq ';' -or $ch -eq '|' -or $ch -eq "`r" -or $ch -eq "`n" -or $ch -eq ')') {
-			if ($current.Count -gt 0) {
-				$commands.Add($current)
-				$current = [Collections.Generic.List[string]]::new()
-			}
-			$i++
-			continue
-		}
-		if ($ch -eq '(' -and $current.Count -eq 0) {
-			$i++
-			continue
-		}
-		if ($ch -eq '&') {
-			if (($i + 1) -lt $len -and $Command[$i + 1] -eq '&') {
-				if ($current.Count -gt 0) {
-					$commands.Add($current)
-					$current = [Collections.Generic.List[string]]::new()
+	if ($Shell -ceq 'bash') {
+		# The tokenizer throws on text it cannot read, such as an unterminated quote; that command has no readable launch.
+		try {
+			foreach ($tokenList in (Get-ShellTokenLists $Command $true).TokenLists) {
+				$elements = Get-ShellElements $tokenList $true
+				# An element holding only assignments has no command name, and its `CommandIndex` is negative.
+				foreach ($element in ($elements | Where-Object CommandIndex -GE 0)) {
+					$commands.Add([Collections.Generic.List[string]] [string[]] @($element.Words.Value | Select-Object -Skip $element.CommandIndex))
 				}
-				$i += 2
-				continue
 			}
-			if ($current.Count -eq 0) {
-				$current.Add('&')
-				$i++
-				continue
-			}
-			$commands.Add($current)
-			$current = [Collections.Generic.List[string]]::new()
-			$i++
-			continue
 		}
-		$sb = [Text.StringBuilder]::new()
-		while ($i -lt $len) {
-			$c = $Command[$i]
-			if ($c -eq ' ' -or $c -eq "`t" -or $c -eq ';' -or $c -eq '|' -or $c -eq "`r" -or $c -eq "`n" -or $c -eq ')') { break }
-			if ($c -eq '&' -and -not ($sb.Length -gt 0 -and $sb[$sb.Length - 1] -eq '>')) { break }
-			if ($c -eq '>' -and $sb.Length -gt 0 -and $sb.ToString() -notmatch '^[0-9*]+$') { break }
-			if ($c -eq $escapeChar -and ($i + 1) -lt $len) {
-				$next = $Command[$i + 1]
-				if ($next -eq "`r" -or $next -eq "`n") {
-					if (-not $isBash) { break }
-					$i++
-					if ($Command[$i] -eq "`r" -and ($i + 1) -lt $len -and $Command[$i + 1] -eq "`n") { $i += 2 }
-					else { $i++ }
-					continue
-				}
-				[void] $sb.Append($next)
-				$i += 2
-				continue
-			}
-			if ($c -eq "'") {
-				$i++
-				while ($i -lt $len) {
-					if ($Command[$i] -eq "'") {
-						if (-not $isBash -and ($i + 1) -lt $len -and $Command[$i + 1] -eq "'") {
-							[void] $sb.Append("'")
-							$i += 2
-							continue
-						}
-						$i++
-						break
-					}
-					[void] $sb.Append($Command[$i])
-					$i++
-				}
-				continue
-			}
-			if ($c -eq '"') {
-				$i++
-				while ($i -lt $len) {
-					if ($Command[$i] -eq '"') {
-						if (-not $isBash -and ($i + 1) -lt $len -and $Command[$i + 1] -eq '"') {
-							[void] $sb.Append('"')
-							$i += 2
-							continue
-						}
-						$i++
-						break
-					}
-					if ($isBash) {
-						if ($Command[$i] -eq '\' -and ($i + 1) -lt $len) {
-							$next = $Command[$i + 1]
-							if ($next -eq "`r" -or $next -eq "`n") {
-								$i++
-								if ($Command[$i] -eq "`r" -and ($i + 1) -lt $len -and $Command[$i + 1] -eq "`n") { $i += 2 }
-								else { $i++ }
-								continue
-							}
-							if ($next -eq '"' -or $next -eq '\' -or $next -eq '$' -or $next -eq '`') {
-								[void] $sb.Append($next)
-								$i += 2
-								continue
-							}
-						}
-					}
-					elseif ($Command[$i] -eq '`' -and ($i + 1) -lt $len) {
-						[void] $sb.Append($Command[$i + 1])
-						$i += 2
-						continue
-					}
-					[void] $sb.Append($Command[$i])
-					$i++
-				}
-				continue
-			}
-			[void] $sb.Append($c)
-			$i++
-		}
-		$current.Add($sb.ToString())
+		catch { $commands.Clear() }
+		return , $commands
 	}
-	if ($current.Count -gt 0) { $commands.Add($current) }
+	$ast = [Management.Automation.Language.Parser]::ParseInput($Command, [ref] $null, [ref] $null)
+	foreach ($node in $ast.FindAll({ $args[0] -is [Management.Automation.Language.CommandAst] }, $true)) {
+		# A quoted or bare string has a `Value`; every other element is read as written. A script block is left out,
+		# because `FindAll` already returns the commands inside it.
+		$words = $node.CommandElements | Where-Object { $_ -isnot [Management.Automation.Language.ScriptBlockExpressionAst] } | ForEach-Object { $_.Value ?? $_.Extent.Text }
+		$commands.Add([Collections.Generic.List[string]] [string[]] @($words))
+	}
 	return , $commands
 }
 
@@ -614,11 +511,11 @@ function Parse-BridgeArguments([string[]] $Tokens) {
 	return $null
 }
 
+# Emits one parsed call per launch or wait in the text.
 function Parse-BridgeCommand([string] $Command, [int] $Depth = 0, [string] $Shell = 'powershell') {
-	if ($Depth -gt 3 -or [string]::IsNullOrWhiteSpace($Command) -or $Command -notmatch 'Invoke-Codex\.ps1') { return $null }
+	if ($Depth -gt 3 -or [string]::IsNullOrWhiteSpace($Command) -or $Command -notmatch 'Invoke-Codex\.ps1') { return }
 	foreach ($tokens in (Split-ShellCommands $Command $Shell)) {
 		$cmdIdx = 0
-		while ($cmdIdx -lt $tokens.Count -and $tokens[$cmdIdx] -match '^[A-Za-z_][A-Za-z0-9_]*=') { $cmdIdx++ }
 		if ($cmdIdx -lt $tokens.Count -and $tokens[$cmdIdx] -ceq 'env') {
 			$cmdIdx++
 			while ($cmdIdx -lt $tokens.Count) {
@@ -628,19 +525,13 @@ function Parse-BridgeCommand([string] $Command, [int] $Depth = 0, [string] $Shel
 				break
 			}
 		}
-		if (($cmdIdx + 1) -lt $tokens.Count -and $tokens[$cmdIdx].StartsWith('$') -and $tokens[$cmdIdx + 1] -ceq '=') {
-			$cmdIdx += 2
-		}
-		if ($cmdIdx -lt $tokens.Count -and ($tokens[$cmdIdx] -ceq '&' -or $tokens[$cmdIdx] -ceq '.')) {
-			$cmdIdx++
-		}
 		if ($cmdIdx -ge $tokens.Count) { continue }
 
 		$head = $tokens[$cmdIdx]
 		if ($head -match '(?i)(?:^|[\\/])Invoke-Codex\.ps1$') {
 			$argTokens = if (($cmdIdx + 1) -lt $tokens.Count) { [string[]] $tokens.GetRange($cmdIdx + 1, $tokens.Count - $cmdIdx - 1).ToArray() } else { [string[]] @() }
 			$parsed = Parse-BridgeArguments $argTokens
-			if ($null -ne $parsed) { return $parsed }
+			if ($null -ne $parsed) { $parsed }
 			continue
 		}
 		if ($head -match '(?i)(?:^|[\\/])(?:pwsh|powershell)(?:\.exe)?$') {
@@ -651,7 +542,7 @@ function Parse-BridgeCommand([string] $Command, [int] $Depth = 0, [string] $Shel
 					if ($scriptPath -match '(?i)(?:^|[\\/])Invoke-Codex\.ps1$') {
 						$argTokens = if (($j + 1) -lt $tokens.Count) { [string[]] $tokens.GetRange($j + 1, $tokens.Count - $j - 1).ToArray() } else { [string[]] @() }
 						$parsed = Parse-BridgeArguments $argTokens
-						if ($null -ne $parsed) { return $parsed }
+						if ($null -ne $parsed) { $parsed }
 					}
 					break
 				}
@@ -671,7 +562,7 @@ function Parse-BridgeCommand([string] $Command, [int] $Depth = 0, [string] $Shel
 						for ($k = $j + 1; $k -lt $tokens.Count; $k++) { $parts.Add($tokens[$k]) }
 						$parsed = Parse-BridgeCommand ($parts -join ' ') ($Depth + 1) 'powershell'
 					}
-					if ($null -ne $parsed) { return $parsed }
+					if ($null -ne $parsed) { $parsed }
 					break
 				}
 				if ($arg -match '(?i)^-(?:ExecutionPolicy|ep|InputFormat|if|OutputFormat|of|WindowStyle|w|WorkingDirectory|wd|ConfigurationName|CustomPipeName|SettingsFile)$') {
@@ -687,12 +578,11 @@ function Parse-BridgeCommand([string] $Command, [int] $Depth = 0, [string] $Shel
 					$rest = [string[]] $tokens.GetRange($j, $tokens.Count - $j).ToArray()
 					$parsed = Parse-BridgeCommand ($rest -join ' ') ($Depth + 1) 'powershell'
 				}
-				if ($null -ne $parsed) { return $parsed }
+				if ($null -ne $parsed) { $parsed }
 				break
 			}
 		}
 	}
-	return $null
 }
 
 function Get-ClaudeResultPlainText($Content) {
@@ -735,11 +625,11 @@ function Test-ClaudeNativeAgentLaunchStub($Record, [int] $ToolResultCount, [stri
 
 function Find-BridgeOuterReceipt([string] $Text) {
 	if ([string]::IsNullOrEmpty($Text) -or (-not $Text.Contains('broken-engine-codex-run/') -and -not $Text.Contains('--- findings ---'))) {
-		return @{ Kind = 'none'; Receipt = $null; Receipts = @() }
+		return @{ Kind = 'none'; Receipts = @() }
 	}
 	$matches = [regex]::Matches($Text, $script:BridgeReceiptOrSeparatorPattern)
 	if ($matches.Count -eq 0) {
-		return @{ Kind = 'none'; Receipt = $null; Receipts = @() }
+		return @{ Kind = 'none'; Receipts = @() }
 	}
 	$receipts = [Collections.Generic.List[hashtable]]::new()
 	$currentReceipt = $null
@@ -803,14 +693,13 @@ function Find-BridgeOuterReceipt([string] $Text) {
 	if ($receipts.Count -gt 0) {
 		return @{
 			Kind = 'v2'
-			Receipt = $receipts[0]
 			Receipts = $receipts.ToArray()
 		}
 	}
 	if ($sawIncompatible) {
-		return @{ Kind = 'incompatible'; Receipt = $null; Receipts = @() }
+		return @{ Kind = 'incompatible'; Receipts = @() }
 	}
-	return @{ Kind = 'none'; Receipt = $null; Receipts = @() }
+	return @{ Kind = 'none'; Receipts = @() }
 }
 
 function Resolve-TrackedBridgeToolUseId([hashtable] $Receipt, [hashtable] $State) {
@@ -850,7 +739,6 @@ function Write-BridgeDeliveryProjection([int] $LineNumber, [string] $ToolUseId, 
 		if ($null -ne $group -and
 			$group.Kind -ceq 'bridged' -and
 			(Test-NormalizedPathMatch $group.LaunchOutFile $receiptOutKey) -and
-			$group.FirstLine -lt $waitLine -and
 			$waitLine -ge $group.FinalDispatchLine) {
 			$group.FinalDispatchLine = $waitLine
 			$group.FinalToolUseId = $ToolUseId
@@ -994,12 +882,11 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 	}
 
 	if ($null -ne $shellCommand) {
-		$bridgeCmd = Parse-BridgeCommand $shellCommand 0 $shellKind
-		if ($null -ne $bridgeCmd) {
+		foreach ($bridgeCmd in (Parse-BridgeCommand $shellCommand 0 $shellKind)) {
 			$idLabel = if (-not [string]::IsNullOrEmpty($ToolUseId)) { $ToolUseId } else { 'unknown' }
 			if ($bridgeCmd.Kind -ceq 'launch') {
 				if (-not [string]::IsNullOrEmpty($ToolUseId)) {
-					$State.BridgeCallByToolUseId[$ToolUseId] = $null
+					if (-not $State.BridgeCallByToolUseId.ContainsKey($ToolUseId)) { $State.BridgeCallByToolUseId[$ToolUseId] = $null }
 					$outFileKey = ConvertTo-NormalizedPathKey $bridgeCmd.OutFile
 					if (-not [string]::IsNullOrEmpty($outFileKey)) {
 						$State.BridgeLaunches.Add(@{ ToolUseId = $ToolUseId; OutFileKey = $outFileKey })
@@ -1195,8 +1082,8 @@ try {
 					}
 					if ($state.BridgeCallByToolUseId.ContainsKey($record.DeliveryToolUseId)) {
 						$receiptLookup = Find-BridgeOuterReceipt $record.Content
-						if ($receiptLookup.Kind -ceq 'v2') {
-							Write-BridgeDeliveryProjection $record.LineNumber $record.DeliveryToolUseId $receiptLookup.Receipt $state
+						foreach ($receipt in $receiptLookup.Receipts) {
+							Write-BridgeDeliveryProjection $record.LineNumber $record.DeliveryToolUseId $receipt $state
 						}
 					}
 					elseif (-not $record.IsIdleNotice) {
@@ -1237,10 +1124,10 @@ try {
 					}
 					if ($state.BridgeCallByToolUseId.ContainsKey($pairedId)) {
 						$receiptLookup = Find-BridgeOuterReceipt $record.Content
-						if ($receiptLookup.Kind -ceq 'v2') {
-							Write-BridgeDeliveryProjection $record.LineNumber $pairedId $receiptLookup.Receipt $state
+						foreach ($receipt in $receiptLookup.Receipts) {
+							Write-BridgeDeliveryProjection $record.LineNumber $pairedId $receipt $state
 						}
-						elseif ($receiptLookup.Kind -ceq 'none' -and $null -ne $record.PairedToolCall.LaunchedTaskId) {
+						if ($receiptLookup.Kind -ceq 'none' -and $null -ne $record.PairedToolCall.LaunchedTaskId) {
 							'{0} bridge-stub {1}' -f $record.LineNumber, $pairedId
 						}
 					}
@@ -1305,8 +1192,8 @@ try {
 					$deliveryToolUseId = $Matches[1]
 					if ($state.BridgeCallByToolUseId.ContainsKey($deliveryToolUseId)) {
 						$receiptLookup = Find-BridgeOuterReceipt $content
-						if ($receiptLookup.Kind -ceq 'v2') {
-							Write-BridgeDeliveryProjection $n $deliveryToolUseId $receiptLookup.Receipt $state
+						foreach ($receipt in $receiptLookup.Receipts) {
+							Write-BridgeDeliveryProjection $n $deliveryToolUseId $receipt $state
 						}
 					}
 					else {
@@ -1349,10 +1236,10 @@ try {
 						$plainText = Get-ClaudeResultPlainText $element.content
 						if ($state.BridgeCallByToolUseId.ContainsKey($resultToolUseId)) {
 							$receiptLookup = Find-BridgeOuterReceipt $plainText
-							if ($receiptLookup.Kind -ceq 'v2') {
-								Write-BridgeDeliveryProjection $n $resultToolUseId $receiptLookup.Receipt $state
+							foreach ($receipt in $receiptLookup.Receipts) {
+								Write-BridgeDeliveryProjection $n $resultToolUseId $receipt $state
 							}
-							elseif ($receiptLookup.Kind -ceq 'none' -and $element.is_error -ne $true -and (Test-ClaudeBridgeLaunchStub $record $toolResultCount $plainText)) {
+							if ($receiptLookup.Kind -ceq 'none' -and $element.is_error -ne $true -and (Test-ClaudeBridgeLaunchStub $record $toolResultCount $plainText)) {
 								'{0} bridge-stub {1}' -f $n, $resultToolUseId
 							}
 						}

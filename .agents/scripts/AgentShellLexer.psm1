@@ -1,7 +1,6 @@
 Set-StrictMode -Version Latest
 
-# Shared shell tokenizer and path comparison helpers used by
-# Invoke-PreToolUseHook.ps1 and Invoke-SubdirectoryAgentsHook.ps1.
+# Shared shell tokenizer and path comparison helpers.
 
 class ShellWord {
 	[string] $Raw = ''
