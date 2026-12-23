@@ -350,8 +350,7 @@ function Get-SessionBehind([string] $Root) {
 		$remote = @(Invoke-AgentGit @('-C', $clone, 'config', '--get', "branch.$cloneBranch.remote"))[0].Trim()
 		$merge = @(Invoke-AgentGit @('-C', $clone, 'config', '--get', "branch.$cloneBranch.merge"))[0].Trim()
 		$tracking = @(Invoke-AgentGit @('-C', $clone, 'rev-parse', '@{upstream}'))[0].Trim()
-		# Strings only: the transport's helper can write stderr lines, which Invoke-AgentGit merges in as ErrorRecords.
-		$advertised = "$(@(Invoke-AgentGit @('-C', $clone, 'ls-remote', $remote, $merge)) | Where-Object { $_ -is [string] } | Select-Object -First 1)".Split("`t")[0].Trim()
+		$advertised = "$(@(Invoke-AgentGit @('-C', $clone, 'ls-remote', $remote, $merge)) | Select-Object -First 1)".Split("`t")[0].Trim()
 		if ($advertised -cne $tracking) { $reasons.Add("the $($repo.Name) clone's upstream is at $advertised, past its tracking ref $tracking") }
 		else {
 			& git -C $clone merge-base --is-ancestor $tracking HEAD

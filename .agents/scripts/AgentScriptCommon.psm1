@@ -22,7 +22,7 @@ function Get-AgentCanonicalPath([string] $Path) {
 function Invoke-AgentGit([string[]] $Arguments) {
 	$output = @(& git @Arguments 2>&1)
 	if ($LASTEXITCODE -ne 0) { throw "git $($Arguments -join ' ') failed: $($output -join '; ')" }
-	return $output
+	return @($output | Where-Object { $_ -is [string] })
 }
 
 # Runs a child process with captured UTF-8 stdout/stderr and GIT_OPTIONAL_LOCKS=0; the other scripts keep
