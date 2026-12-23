@@ -23,10 +23,8 @@ projected (using view/projection matrices) rather than screen-space,
 and they sample the terrain elevation texture to drape onto the
 surface.
 
-CAVEAT: Billboards source files were NOT found under
-Engine/Source/Frame/Collections/ (only referenced from
-FrameBase.h:78,189) -- verify the Billboards source location before
-using it as a template.
+The Billboards sources are in
+Engine/Source/Frame/Collections/Billboards/.
 
 Reference: https://www.youtube.com/watch?v=wwLW6CjswxM&list=WL&index=2
 

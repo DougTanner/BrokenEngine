@@ -20,9 +20,7 @@ The engine already has two collection patterns to build on:
 Flipbooks combine the world-space rendering of Puffs with the bindless texture
 sampling of Billboards, adding UV sub-rect animation driven by elapsed time.
 
-CAVEAT: Billboards source files were NOT found under
-Engine/Source/Frame/Collections/ (only referenced from FrameBase.h:78,189) --
-verify the Billboards source location before using it as a pattern.
+The Billboards sources are in Engine/Source/Frame/Collections/Billboards/.
 
 Texture atlases are just regular textures loaded through the existing
 TextureDescriptors system -- no DataPacker changes are needed.
