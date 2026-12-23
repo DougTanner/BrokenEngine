@@ -96,7 +96,7 @@ struct GlobalLayout
 	float fWaterSunWeight INIT;       // Rec.601 luma of fSunIntensityWater*vecSunMoon (Water.frag effective-shadow blend)
 	float fWaterMoonWeight INIT;      // Rec.601 luma of fMoonIntensityWater*vecMoon (Water.frag effective-shadow blend)
 	float fWaterShadowWeightSumInverse INIT; // 1 / max(fWaterSunWeight + fWaterMoonWeight, 0.001)
-	float fSmokeLightingCombinedMultiplier INIT; // gCombineDirectionalEnabled ? gSmokeLightingMultiplier * fLightingTimeOfDayMultiplier : 0 (AddSmoke)
+	float fSmokeLightingCombinedMultiplier INIT; // gCombineDirectionalEnabled ? gSmokeLightingMultiplier * fLightingTimeOfDayMultiplier (CPU) : 0 (AddSmoke)
 
 	// Model.frag uses separate direct BRDF and IBL specular products. IBL stays linear in gPbrSun
 	// because its Rec.709 luminance uses the unscaled sun/moon color. w unused.
@@ -185,8 +185,8 @@ struct GlobalLayout
 	float fCombinePassTotalScale INIT;
 	float pfCombineCurvePoints[kiMaxSpreadPasses] INIT; // Per-pass combine curve weights: LightingSpread.frag indexes by pass index; entries at or past fSpreadPassCount are unused
 	SpreadPassNormalizationLayout pSpreadPassNormalizations[kiMaxSpreadPasses] INIT; // Per-pass spread loop counts and weight-sum reciprocal: LightingSpread.frag indexes by pass index; entries at or past fSpreadPassCount are unused
-	float fLightingTerrain INIT; // gLightingTerrain * fLightingTimeOfDayMultiplier (Terrain.frag)
-	float fLightingObjects INIT; // gLightingObjects * fLightingTimeOfDayMultiplier (Model.frag)
+	float fLightingTerrain INIT; // gLightingTerrain * fLightingTimeOfDayMultiplier (CPU) (Terrain.frag)
+	float fLightingObjects INIT; // gLightingObjects * fLightingTimeOfDayMultiplier (CPU) (Model.frag)
 
 	float fLightingAddTerrain INIT;
 	float fSpreadDirectionalityStart INIT;
@@ -267,7 +267,9 @@ struct GlobalLayout
 
 	float fTerrainSnowAmbientOcclusionExclusion INIT;
 
-	float fLightingTimeOfDayMultiplier INIT;
+	float fLightingWaterReflectedAmount INIT; // gCombineAmbientEnabled ? gLightingWaterReflectedAmount * fLightingTimeOfDayMultiplier (CPU) : 0 (ProjectWaterReflection)
+	float fLightingWaterIntensity INIT; // gCombineDirectionalEnabled ? gLightingWaterIntensity * fLightingTimeOfDayMultiplier (CPU) : 0 (Water.frag)
+	float fLightingWaterAmbientIntensity INIT; // gCombineAmbientEnabled ? gLightingWaterAmbientIntensity * fLightingTimeOfDayMultiplier (CPU) : 0 (Water.frag)
 	float fLightingWaterSkyboxOne INIT;
 	float fLightingWaterSkyboxOneNormalSoften INIT;
 	float fLightingWaterSkyboxTwoNormalSoften INIT;

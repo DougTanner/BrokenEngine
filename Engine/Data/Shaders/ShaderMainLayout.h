@@ -102,7 +102,6 @@ struct MainLayout
 	float fLightingWaterSkyboxThreeBeachReduction INIT;
 	float fLightingWaterSkyboxLevelOfDetail INIT;
 
-	float fLightingWaterReflectedAmount INIT;
 	float fLightingWaterReflectedDistortion INIT;
 	float fLightingWaterReflectedFalloffStart INIT;
 	float fLightingWaterReflectedFalloffPower INIT;
@@ -110,7 +109,6 @@ struct MainLayout
 
 	float fLightingWaterNormalSoften INIT;
 	float fLightingWaterNormalBlendWave INIT;
-	float fLightingWaterIntensity INIT;
 	float fLightingWaterAdd INIT;
 	float fLightingWaterOne INIT;
 	float fLightingWaterOnePower INIT;
@@ -128,7 +126,6 @@ struct MainLayout
 	float fLightingAmbientPowerMode INIT;
 	float fLightingWaterEastWestNorthSouthPower INIT;
 	float fLightingWaterEastWestNorthSouthPowerMode INIT;
-	float fLightingWaterAmbientIntensity INIT;
 	float fLightingWaterAmbientPower INIT;
 	float fLightingWaterAmbientPowerMode INIT;
 	float fLightingTerrainBelowBaseMultiplier INIT;

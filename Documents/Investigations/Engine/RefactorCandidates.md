@@ -19,6 +19,8 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-23 claude/f78a6450-0a31-41e9-8221-45fe2cd7cb99 — Size observation —
+  Engine/Data/Shaders/ShaderGlobalLayout.h measures 5,048 bt-token-v1.
 - 2026-12-22 claude/a6849d2f-f079-4566-a054-c5be99a1d043 —
   `Tools/WorktreeCli/GitTestFixture.cpp:897` — Remove the
   `Git_FixtureMutateState` self-test case (function, declaration at

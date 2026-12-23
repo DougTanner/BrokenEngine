@@ -17,7 +17,7 @@ float Fresnel(vec3 f3ToEyeNormal, vec3 f3InNormal)
 // tilt.
 vec3 ProjectWaterReflection(vec3 f3SkyboxWaveNormal, vec3 f3SurfacePosition)
 {
-	float fReflectedAmount = mainLayout.fLightingWaterReflectedAmount;
+	float fReflectedAmount = globalLayout.fLightingWaterReflectedAmount;
 	if (fReflectedAmount <= 0.0f)
 	{
 		return vec3(0.0f);
@@ -59,5 +59,5 @@ vec3 ProjectWaterReflection(vec3 f3SkyboxWaveNormal, vec3 f3SurfacePosition)
 		fReflectedFresnel = mix(1.0f, Fresnel(f3ToEyeNormal, f3ReflectedNormal), fFresnelWeight);
 	}
 	vec3 f3ReflectedLighting = ReadAmbientLighting(ambientLightingSampler, WorldToVisibleArea(vec3(f3SurfacePosition.xy + f2ReflectedOffset, 0.0f), globalLayout.lightingAreaToUv));
-	return globalLayout.fLightingTimeOfDayMultiplier * fReflectedAmount * fReflectedFresnel * f3ReflectedLighting;
+	return fReflectedAmount * fReflectedFresnel * f3ReflectedLighting;
 }

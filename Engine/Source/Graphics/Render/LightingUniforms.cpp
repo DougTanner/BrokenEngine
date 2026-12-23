@@ -258,7 +258,6 @@ void RenderLightingMain(int64_t iCommandBuffer)
 	bool bCombineDirectionalEnabled = gCombineDirectionalEnabled.Get<bool>();
 	bool bCombineAmbientEnabled = gCombineAmbientEnabled.Get<bool>();
 
-	rMainLayout.fLightingWaterReflectedAmount = bCombineAmbientEnabled ? gLightingWaterReflectedAmount.mfCurrent : 0.0f;
 	rMainLayout.fLightingWaterReflectedDistortion = gLightingWaterReflectedDistortion.mfCurrent;
 	rMainLayout.fLightingWaterReflectedFalloffStart = gLightingWaterReflectedFalloffStart.mfCurrent;
 	rMainLayout.fLightingWaterReflectedFalloffPower = gLightingWaterReflectedFalloffPower.mfCurrent;
@@ -266,7 +265,6 @@ void RenderLightingMain(int64_t iCommandBuffer)
 
 	rMainLayout.fLightingWaterNormalSoften = gLightingWaterNormalSoften.mfCurrent;
 	rMainLayout.fLightingWaterNormalBlendWave = bNoWaterNormals ? 1.0f : gLightingWaterNormalBlendWave.mfCurrent;
-	rMainLayout.fLightingWaterIntensity = bCombineDirectionalEnabled ? gLightingWaterIntensity.mfCurrent : 0.0f;
 	rMainLayout.fLightingWaterAdd = gLightingWaterAdd.mfCurrent;
 	rMainLayout.fLightingWaterOne = gLightingWaterOne.mfCurrent;
 	rMainLayout.fLightingWaterOnePower = gLightingWaterOnePower.mfCurrent;
@@ -284,7 +282,6 @@ void RenderLightingMain(int64_t iCommandBuffer)
 	rMainLayout.fLightingAmbientPowerMode = gLightingAmbientPowerMode.mfCurrent;
 	rMainLayout.fLightingWaterEastWestNorthSouthPower = gLightingWaterEastWestNorthSouthPower.mfCurrent;
 	rMainLayout.fLightingWaterEastWestNorthSouthPowerMode = gLightingWaterEastWestNorthSouthPowerMode.mfCurrent;
-	rMainLayout.fLightingWaterAmbientIntensity = bCombineAmbientEnabled ? gLightingWaterAmbientIntensity.mfCurrent : 0.0f;
 	rMainLayout.fLightingWaterAmbientPower = gLightingWaterAmbientPower.mfCurrent;
 	rMainLayout.fLightingWaterAmbientPowerMode = gLightingWaterAmbientPowerMode.mfCurrent;
 	rMainLayout.fLightingTerrainBelowBaseMultiplier = gLightingTerrainBelowBaseMultiplier.mfCurrent;
