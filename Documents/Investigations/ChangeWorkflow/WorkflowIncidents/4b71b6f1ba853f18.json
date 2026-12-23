@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/plan-audit",
+  "symptom": "Audit brief may exclude files the citation check reads, which blocks the audit",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f78a6450-0a31-41e9-8221-45fe2cd7cb99",
+  "evidence": "Invoke-PlanCitationsCheck.ps1 on the plan snapshot: the audit returned BLOCKED because the brief excluded the claimed Plan and an earlier snapshot that the check reads; the Inputs section does not say the brief must leave cited files readable; cost: the check was reassigned to the planner updating the snapshot"
+}

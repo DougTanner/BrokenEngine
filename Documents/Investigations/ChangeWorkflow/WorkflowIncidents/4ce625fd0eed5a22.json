@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/next-plan",
-  "symptom": "No route for a Plan picked by kind that another session claims before step 3",
-  "date": "2026-12-23",
-  "sessionBranch": "claude/3194c72b-b7ed-46f3-b61e-ea903f7e00b0",
-  "evidence": "Invoke-NextPlanClaim.ps1 -Plan on a Plan main picked by kind returned none-available with nextAction stop-no-checkpoint because another session claimed it after the listing; main repeated the queue listing and claimed the next fitting Plan despite the single-candidate rule for -Plan runs"
-}

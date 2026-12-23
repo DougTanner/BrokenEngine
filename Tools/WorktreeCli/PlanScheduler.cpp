@@ -307,11 +307,6 @@ static int64_t RunList(const Arguments& rArguments)
 	{
 		return Failure("invalid-context");
 	}
-	bool bLandingBefore = false;
-	if (!IsLandingOrBatchActive(repository, bLandingBefore))
-	{
-		return Failure("local-app-data-unavailable");
-	}
 	std::optional<std::string> optionalPrimaryReference = ResolvePrimaryReference(repository);
 	std::optional<std::string> optionalPrimaryCommit = optionalPrimaryReference ? ResolveRepositoryCommit(repository, Utf8ToWide(*optionalPrimaryReference)) : std::nullopt;
 	if (!optionalPrimaryCommit)
@@ -386,13 +381,6 @@ static int64_t RunList(const Arguments& rArguments)
 	{
 		return Failure("local-app-data-unavailable");
 	}
-	bool bLandingAfter = false;
-	if (!IsLandingOrBatchActive(repository, bLandingAfter))
-	{
-		return Failure("local-app-data-unavailable");
-	}
-	bool bPrimaryUnchanged = IsPrimaryTipUnchanged(repository, *optionalPrimaryCommit, primaryProjects);
-	bool bLandingInProgress = bLandingBefore || bLandingAfter || !bPrimaryUnchanged;
 	const std::filesystem::path& root = *optionalSchedulerRoot;
 	std::optional<std::string> optionalWorktreeBranch = ResolveGitBranch(worktree);
 	std::string_view sessionAgentCli = optionalWorktreeBranch ? ParseSessionAgentCli(*optionalWorktreeBranch) : std::string_view();
@@ -472,11 +460,6 @@ static int64_t RunList(const Arguments& rArguments)
 			else if (bClaimed)
 			{
 				row["state"] = "claimed";
-			}
-			else if (bLandingInProgress)
-			{
-				row["state"] = "excluded";
-				row["diagnostic"] = "landing in progress";
 			}
 			else
 			{
