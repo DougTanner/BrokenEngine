@@ -150,13 +150,15 @@ gameplay functions the engine calls by name.
 - After existing-client lookup, unsubscribe ACKs every syntactically valid
   request and frees only an in-range active slot whose epoch matches the
   request.
-- Clamp ACK floors to buffered history and otherwise require them to advance.
-  The one exception is the backward floor a client produces by adopting a coord
-  full state: sending that full state arms it per slot, and it is admitted only
-  down to that full state's own tick and only while the tick stays within a
-  bounded window of the latest buffered tick. Treat an all-zero ACK field as
-  latency, not a resend gap, and cap resends per slot per tick. The hold-release
-  burst (`## Buffered State`) is the exception to both.
+- Clamp an ACK floor to the later of the latest buffered tick and the slot's
+  current floor, merge an equal floor's received bitfield into the stored one,
+  and never let a floor go backward. The one exception is the backward floor a
+  client produces by adopting a coord full state: sending that full state arms
+  it per slot, and it is admitted only down to that full state's own tick and
+  only while the tick stays within a bounded window of the latest buffered tick.
+  Treat an all-zero ACK field as latency, not a resend gap, and cap resends per
+  slot per tick. The hold-release burst (`## Buffered State`) is the exception
+  to both.
 
 ## Transfers and Publication
 
@@ -231,8 +233,8 @@ gameplay functions the engine calls by name.
   full-state tick. That ACK triggers the hold-release burst
   ([Server](../../../../Documents/Architecture/Network.md#server)). A further
   restart while held supersedes the target with its newer tick; reuse an
-  existing same-tick full state instead of sending a duplicate. Initial
-  subscriptions, continuous rings, and ordinary explicit resync keep their
+  existing same-tick full state instead of sending a duplicate. Slots not yet
+  sent a full state, continuous rings, and ordinary explicit resync keep their
   existing ACK behavior.
 - Revalidate client, the slot's active flag, and coordinate immediately before
   sending a deferred full state because an unsubscribe or disconnect may have

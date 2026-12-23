@@ -42,11 +42,14 @@ generating/consuming StatusChange events.
   a returned coordinate has been transferred into current state and buffered for
   tick `E`, but before that slot serializes its delta, the server recognizes a
   restarted stream when the ring begins at `E`, the slot has a nonnegative ACK
-  floor, and `E` is more than one tick above that floor. It sends the existing
-  reliable coordinate full state from the authoritative current Frame at `E` and
-  holds both new updates and resends for that slot. Initial subscriptions retain
-  their negative-floor path, and a continuous ring retains its ordinary delta
-  path.
+  floor, and `E` is more than one tick above that floor. Sending a slot's first
+  full state while its ACK floor is still negative sets that floor to the full
+  state's tick, so a restart before the client's first ACK is recognized like
+  any other. The server sends the existing reliable coordinate full state from
+  the authoritative current Frame at `E` and holds both new updates and resends
+  for that slot. Only a slot whose floor is still negative, because no full
+  state has been sent on it, retains the ordinary path, and a continuous ring
+  retains its ordinary delta path.
 - The pending full-state tick is the hold target. A later restart detected while
   held sends its newer full state and supersedes that target. If an explicit
   resync already sent the same tick's full state earlier in the completion
@@ -410,7 +413,7 @@ sizes are the full packet including the type byte.
 | Packet | Min | Max | /tick | Handshake | Over-cap | Residual semantic validation |
 |--------|----|----|------|-----------|----------|------------------------------|
 | `kClientHello` | 37 | 101 | 4 | no | violation | `kiProtocolVersion` (every incompatible `StatusChange` payload (`SpawnInfo` `Fields()`) layout change requires its author to increment the then-current literal; no automatic signature) → `game::Frame::kiVersion` → ordered `Islands.manifest`, `Model.manifest`, then `HitShape.manifest` chunk-table integrity-token gates (any mismatch rejects+disconnects); idempotent re-Hello; duplicate live nonzero GUID rejects+disconnects |
-| `kClientAcknowledgmentStream` | 10 | 1738 | 128 | yes | **silent** | exact size `2 + count*27 + 8` (`BoundedCursor`); per-slot epoch match; floor clamped ≤ latest buffered tick; floor must advance, except the one backward floor a client's coord-full-state adoption produces, admitted no lower than that full state's own tick; timestamp echo monotonic |
+| `kClientAcknowledgmentStream` | 10 | 1738 | 128 | yes | **silent** | exact size `2 + count*27 + 8` (`BoundedCursor`); per-slot epoch match; floor clamped ≤ the later of the latest buffered tick and the slot's current floor; an equal floor merges its received bitfield into the stored one; floor must not go backward, except the one backward floor a client's coord-full-state adoption produces, admitted no lower than that full state's own tick; timestamp echo monotonic |
 | `kClientSubscribe` | 10 | 10 | 64 | yes | violation | load generation must match the server's current generation before mutation; a coord already holding an active slot is answered with that slot's accept and not queued again (every in-generation subscribe gets exactly one reliable answer); grid distance at most 1 (`GridDistance`) from an authorized coord, that coord or one of its six edge neighbours (`kOriginCoordinate` always allowed); slot clamped to `kiCoordinateSlots` |
 | `kClientUnsubscribe` | 4 | 4 | 64 | yes | violation | slot index + epoch; after existing-client lookup, ACK every syntactically valid request; free only an in-range active slot with matching epoch |
 | `kClientResynchronizationRequest` | 1 | 1 | 4 | yes | violation | — |

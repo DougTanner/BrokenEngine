@@ -163,6 +163,12 @@ void ServerBufferedFrames::SendCoordinateFullState(ClientConnection& rClient, in
 	ClientConnection::SlotState& rSlot = rClient.slots.at(iSlot);
 	LOG(kNetwork, kDebug, "Server::SendCoordFullState Client: {} Frame: {} Slot: {} Coord: ({},{}) AckFloor: {}", rClient.iClientId, iTick, iSlot, coordinate.iQ, coordinate.iR, rSlot.ack.iAcknowledgmentFloor);
 	rSlot.iPendingFullStateTick = iTick;
+	if (rSlot.ack.iAcknowledgmentFloor < 0)
+	{
+		// The slot's first full state is the lowest floor the client can acknowledge, so SendUpdate measures a ring
+		// restart that precedes the first ACK from it.
+		rSlot.ack.iAcknowledgmentFloor = iTick;
+	}
 	rSlot.ResetResendCooldown();
 
 	// Serialize frame into the reusable scratch (server main thread only - single-writer contract)
@@ -449,14 +455,16 @@ void ServerBufferedFrames::ApplyAckStream(ClientConnection& rClient, const Netwo
 		// Adopting a full state re-baselines the client's floor to that full state's tick, so the floor legitimately
 		// moves backward when the client had already received later ticks. Admit exactly that regression, never below
 		// the tick whose authoritative state the client now holds. The acks the client sent before it adopted still
-		// carry higher floors and satisfy the strict guard, so they cannot consume a backward target. A held restart
-		// target is consumed when an accepted ACK crosses it; a backward target is consumed by the bounded regression.
+		// carry higher floors and satisfy the monotonic floor guard, so they cannot consume a backward target. A held
+		// restart target is consumed when an accepted ACK crosses it; a backward target is consumed by the bounded
+		// regression.
 		bool bFullStateRebaseline = rSlot.iPendingFullStateTick >= 0 && miLatestBufferedTick - rSlot.iPendingFullStateTick <= kiPendingFullStateWindowTicks && iSlotAcknowledgementFloor < rSlot.ack.iAcknowledgmentFloor && iSlotAcknowledgementFloor >= rSlot.iPendingFullStateTick;
 
 		if (iSlotEpoch == rSlot.ack.uiEpoch && (iSlotAcknowledgementFloor >= rSlot.ack.iAcknowledgmentFloor || bFullStateRebaseline))
 		{
-			// Clamp to server's latest sent tick to prevent future ACK floors
-			iSlotAcknowledgementFloor = std::min(iSlotAcknowledgementFloor, miLatestBufferedTick);
+			// Prevent future ACK floors: clamp to the later of the latest buffered tick and the slot's own floor, which
+			// is its full state's tick when nothing has been buffered since a load
+			iSlotAcknowledgementFloor = std::min(iSlotAcknowledgementFloor, std::max(miLatestBufferedTick, rSlot.ack.iAcknowledgmentFloor));
 			AckState& rAcknowledgementState = rSlot.ack;
 			bool bFullStateAcknowledgement = bFullStateRebaseline || (rSlot.bHoldUpdatesUntilFullStateAck && rSlot.iPendingFullStateTick >= 0 && rAcknowledgementState.iAcknowledgmentFloor < rSlot.iPendingFullStateTick && iSlotAcknowledgementFloor >= rSlot.iPendingFullStateTick);
 			if (bFullStateRebaseline)
