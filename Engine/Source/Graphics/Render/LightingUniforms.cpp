@@ -292,8 +292,6 @@ void RenderLightingMain(int64_t iCommandBuffer)
 	rMainLayout.fColorGradingSaturation = gColorGradingSaturation.mfCurrent;
 	rMainLayout.fColorGradingContrast = gColorGradingContrast.mfCurrent;
 	rMainLayout.fColorGradingTemperature = gColorGradingTemperature.mfCurrent;
-	rMainLayout.fPbrDayBrightness = gPbrDayBrightness.mfCurrent;
-	rMainLayout.fPbrAmbient = gPbrIblAmbient.mfCurrent;
 
 	rMainLayout.fPbrMipmapCount = static_cast<float>(gpTextureManager->mTextureMap.at(TextureManager::kPrefilteredCubemapCrcs[gPbrIblPrefilteredTexture.GetIndex()]).mInfo.iMipLevels);
 	rMainLayout.fPbrSmoke = gPbrSmoke.mfCurrent;
@@ -302,11 +300,8 @@ void RenderLightingMain(int64_t iCommandBuffer)
 	rMainLayout.fPbrBrdfDiffusePower = gPbrBrdfDiffusePower.mfCurrent;
 	rMainLayout.fPbrBrdfSpecular = gPbrBrdfSpecular.mfCurrent;
 	rMainLayout.fPbrBrdfSpecularPower = gPbrBrdfSpecularPower.mfCurrent;
-	rMainLayout.fPbrIblDiffuse = gPbrIblDiffuse.mfCurrent;
 	rMainLayout.fPbrIblDiffusePower = gPbrIblDiffusePower.mfCurrent;
-	rMainLayout.fPbrIblSpecular = gPbrIblSpecular.mfCurrent;
 	rMainLayout.fPbrIblSpecularPower = gPbrIblSpecularPower.mfCurrent;
-	rMainLayout.fPbrLighting = gPbrLighting.mfCurrent;
 	rMainLayout.fPbrLightingPower = gPbrLightingPower.mfCurrent;
 	rMainLayout.fPbrLightingSpecular = bCombineDirectionalEnabled ? gPbrLightingSpecular.mfCurrent : 0.0f;
 	rMainLayout.fPbrLightingSpecularPower = gPbrLightingSpecularPower.mfCurrent;

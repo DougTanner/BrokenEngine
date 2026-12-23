@@ -499,7 +499,6 @@ void RenderFrameMain(int64_t iCommandBuffer, std::span<const game::FrameInterpol
 	rMainLayout.iRenderNumber = static_cast<int32_t>(engine::gpGraphics->miFrameCounter);
 	if (engine::gpGraphics->mFlags & engine::GraphicsFlags::kDrawModelsOverWorld)
 	{
-		rMainLayout.fPbrLighting = 0.0f;
 		rMainLayout.fPbrLightingSpecular = 0.0f;
 		rMainLayout.fPbrSmoke = 0.0f;
 		rMainLayout.fPbrShadowFloor = 1.0f;

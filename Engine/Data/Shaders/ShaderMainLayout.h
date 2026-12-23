@@ -136,8 +136,6 @@ struct MainLayout
 	float fColorGradingSaturation INIT;
 	float fColorGradingContrast INIT;
 	float fColorGradingTemperature INIT;
-	float fPbrDayBrightness INIT;
-	float fPbrAmbient INIT;
 
 	float fPbrMipmapCount INIT;
 	float fPbrSmoke INIT;
@@ -146,11 +144,8 @@ struct MainLayout
 	float fPbrBrdfDiffusePower INIT;
 	float fPbrBrdfSpecular INIT;
 	float fPbrBrdfSpecularPower INIT;
-	float fPbrIblDiffuse INIT;
 	float fPbrIblDiffusePower INIT;
-	float fPbrIblSpecular INIT;
 	float fPbrIblSpecularPower INIT;
-	float fPbrLighting INIT;
 	float fPbrLightingPower INIT;
 	float fPbrLightingSpecular INIT;
 	float fPbrLightingSpecularPower INIT;

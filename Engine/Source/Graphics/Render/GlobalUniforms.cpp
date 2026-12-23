@@ -187,17 +187,18 @@ static XMVECTOR XM_CALLCONV PopulateDayCycleColors(shaders::GlobalLayout& rGloba
 	rGlobalLayout.fWaterShadowWeightSumInverse = 1.0f / std::max(0.001f, fWaterSunWeight + fWaterMoonWeight);
 
 	// Fold Main-phase PBR tunables here while day-cycle colors are CPU-local; reading mapped write-combined uniforms back stalls. Direct BRDF
-	// products include Object intensity and gPbrSun. IBL uses separate unscaled Rec.709 luminance / fPbrDayBrightness so it stays linear in
-	// gPbrSun. The brightness reciprocal is intentionally unguarded.
+	// products include Object intensity and gPbrSun. IBL specular uses separate gPbrIblSpecular * unscaled Rec.709 luminance / gPbrDayBrightness
+	// so it stays linear in gPbrSun. The division by gPbrDayBrightness is intentionally unguarded.
 	XMVECTOR vecRecommendation709 = XMVectorSet(0.2126f, 0.7152f, 0.0722f, 0.0f);
 	float fPhysicallyBasedRenderingSun = gPbrSun.mfCurrent;
-	float fPhysicallyBasedRenderingDayBrightnessInverse = 1.0f / gPbrDayBrightness.mfCurrent;
+	float fPhysicallyBasedRenderingImageBasedLightingSpecular = gPbrIblSpecular.mfCurrent / gPbrDayBrightness.mfCurrent;
 	XMVECTOR vecPhysicallyBasedRenderingSunColorObjects = XMVectorScale(vecSunMoon, fSunIntensityObjects * fPhysicallyBasedRenderingSun);
 	XMVECTOR vecPhysicallyBasedRenderingMoonColorObjects = XMVectorScale(vecMoon, fMoonIntensityObjects * fPhysicallyBasedRenderingSun);
 	XMStoreFloat4(&rGlobalLayout.f4PhysicallyBasedRenderingSunColorObjects, vecPhysicallyBasedRenderingSunColorObjects);
 	XMStoreFloat4(&rGlobalLayout.f4PhysicallyBasedRenderingMoonColorObjects, vecPhysicallyBasedRenderingMoonColorObjects);
-	XMStoreFloat4(&rGlobalLayout.f4PhysicallyBasedRenderingSunColorObjectsImageBasedLighting, XMVectorScale(vecPhysicallyBasedRenderingSunColorObjects, XMVectorGetX(XMVector3Dot(vecSunMoon, vecRecommendation709)) * fPhysicallyBasedRenderingDayBrightnessInverse));
-	XMStoreFloat4(&rGlobalLayout.f4PhysicallyBasedRenderingMoonColorObjectsImageBasedLighting, XMVectorScale(vecPhysicallyBasedRenderingMoonColorObjects, XMVectorGetX(XMVector3Dot(vecMoon, vecRecommendation709)) * fPhysicallyBasedRenderingDayBrightnessInverse));
+	XMStoreFloat4(&rGlobalLayout.f4PhysicallyBasedRenderingSunColorObjectsImageBasedLighting, XMVectorScale(vecPhysicallyBasedRenderingSunColorObjects, XMVectorGetX(XMVector3Dot(vecSunMoon, vecRecommendation709)) * fPhysicallyBasedRenderingImageBasedLightingSpecular));
+	XMStoreFloat4(&rGlobalLayout.f4PhysicallyBasedRenderingMoonColorObjectsImageBasedLighting, XMVectorScale(vecPhysicallyBasedRenderingMoonColorObjects, XMVectorGetX(XMVector3Dot(vecMoon, vecRecommendation709)) * fPhysicallyBasedRenderingImageBasedLightingSpecular));
+	XMStoreFloat4(&rGlobalLayout.f4PhysicallyBasedRenderingAmbientColorObjectsImageBasedLighting, XMVectorScale(vecAmbient, gPbrIblDiffuse.mfCurrent * gPbrIblAmbient.mfCurrent));
 
 	return vecAmbient;
 }
@@ -241,7 +242,7 @@ static void PopulateSunAndLighting(shaders::GlobalLayout& rGlobalLayout, float f
 	// Smoke lighting multiplier folded with the time-of-day multiplier just above (AddSmoke).
 	rGlobalLayout.fSmokeLightingCombinedMultiplier = gCombineDirectionalEnabled.Get<bool>() ? fLightingTimeOfDayMultiplier * gSmokeLightingMultiplier.mfCurrent : 0.0f;
 	rGlobalLayout.fLightingTerrain = gLightingTerrain.mfCurrent * fLightingTimeOfDayMultiplier;
-	rGlobalLayout.fLightingObjects = gLightingObjects.mfCurrent * fLightingTimeOfDayMultiplier;
+	rGlobalLayout.fLightingObjects = gpGraphics->mFlags & GraphicsFlags::kDrawModelsOverWorld ? 0.0f : fLightingTimeOfDayMultiplier * gLightingObjects.mfCurrent * gPbrLighting.mfCurrent * gPbrDayBrightness.mfCurrent;
 	rGlobalLayout.fLightingWaterReflectedAmount = gCombineAmbientEnabled.Get<bool>() ? fLightingTimeOfDayMultiplier * gLightingWaterReflectedAmount.mfCurrent : 0.0f;
 	rGlobalLayout.fLightingWaterIntensity = gCombineDirectionalEnabled.Get<bool>() ? fLightingTimeOfDayMultiplier * gLightingWaterIntensity.mfCurrent : 0.0f;
 	rGlobalLayout.fLightingWaterAmbientIntensity = gCombineAmbientEnabled.Get<bool>() ? fLightingTimeOfDayMultiplier * gLightingWaterAmbientIntensity.mfCurrent : 0.0f;

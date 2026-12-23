@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness",
+  "symptom": "A harness check that needs a timed wait has no permitted way to wait",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f78a6450-0a31-41e9-8221-45fe2cd7cb99",
+  "evidence": "Client screenshot takes no settle-frame count, so a check that holds a slider value had no command to use. The first run blocked that criterion, and the second issued 120 screenshot calls per hold. Repeating screenshot only until publishedFrames advanced by 120 cut each hold to 7 and 10 calls; the skill does not describe that method."
+}

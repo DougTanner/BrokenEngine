@@ -98,12 +98,13 @@ struct GlobalLayout
 	float fWaterShadowWeightSumInverse INIT; // 1 / max(fWaterSunWeight + fWaterMoonWeight, 0.001)
 	float fSmokeLightingCombinedMultiplier INIT; // gCombineDirectionalEnabled ? gSmokeLightingMultiplier * fLightingTimeOfDayMultiplier (CPU) : 0 (AddSmoke)
 
-	// Model.frag uses separate direct BRDF and IBL specular products. IBL stays linear in gPbrSun
+	// Model.frag uses separate direct BRDF and IBL specular products. IBL specular stays linear in gPbrSun
 	// because its Rec.709 luminance uses the unscaled sun/moon color. w unused.
 	vec4 f4PhysicallyBasedRenderingSunColorObjects INIT;     // fSunIntensityObjects * gPbrSun * vecSunMoon (Model.frag direct BRDF sun term)
 	vec4 f4PhysicallyBasedRenderingMoonColorObjects INIT;    // fMoonIntensityObjects * gPbrSun * vecMoon (Model.frag direct BRDF moon term)
-	vec4 f4PhysicallyBasedRenderingSunColorObjectsImageBasedLighting INIT;  // (dot(vecSunMoon.rgb, kRec709) / fPbrDayBrightness) * f4PhysicallyBasedRenderingSunColorObjects (Model.frag IBL specular sun term)
-	vec4 f4PhysicallyBasedRenderingMoonColorObjectsImageBasedLighting INIT; // (dot(vecMoon.rgb, kRec709) / fPbrDayBrightness) * f4PhysicallyBasedRenderingMoonColorObjects (Model.frag IBL specular moon term)
+	vec4 f4PhysicallyBasedRenderingSunColorObjectsImageBasedLighting INIT;  // (gPbrIblSpecular * dot(vecSunMoon.rgb, kRec709) / gPbrDayBrightness) * f4PhysicallyBasedRenderingSunColorObjects (Model.frag IBL specular sun term)
+	vec4 f4PhysicallyBasedRenderingMoonColorObjectsImageBasedLighting INIT; // (gPbrIblSpecular * dot(vecMoon.rgb, kRec709) / gPbrDayBrightness) * f4PhysicallyBasedRenderingMoonColorObjects (Model.frag IBL specular moon term)
+	vec4 f4PhysicallyBasedRenderingAmbientColorObjectsImageBasedLighting INIT; // gPbrIblDiffuse * gPbrIblAmbient * f4AmbientColor (Model.frag IBL diffuse term)
 
 	vec4 f4SmokeArea INIT; // The world area the smoke texture lies in this frame; wind shares it
 	AreaToUvLayout smokeAreaToUv INIT; // f4SmokeArea's world-to-UV mapping
@@ -186,7 +187,7 @@ struct GlobalLayout
 	float pfCombineCurvePoints[kiMaxSpreadPasses] INIT; // Per-pass combine curve weights: LightingSpread.frag indexes by pass index; entries at or past fSpreadPassCount are unused
 	SpreadPassNormalizationLayout pSpreadPassNormalizations[kiMaxSpreadPasses] INIT; // Per-pass spread loop counts and weight-sum reciprocal: LightingSpread.frag indexes by pass index; entries at or past fSpreadPassCount are unused
 	float fLightingTerrain INIT; // gLightingTerrain * fLightingTimeOfDayMultiplier (CPU) (Terrain.frag)
-	float fLightingObjects INIT; // gLightingObjects * fLightingTimeOfDayMultiplier (CPU) (Model.frag)
+	float fLightingObjects INIT; // gLightingObjects * fLightingTimeOfDayMultiplier (CPU) * gPbrLighting * gPbrDayBrightness; 0 while GraphicsFlags::kDrawModelsOverWorld is set (Model.frag)
 
 	float fLightingAddTerrain INIT;
 	float fSpreadDirectionalityStart INIT;

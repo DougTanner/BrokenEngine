@@ -251,12 +251,9 @@ void main()
 	// Engine-specific lighting. Sun and moon split: the sun receives terrain and object shadow; the moon receives object shadow.
 	// The sun/moon color terms are precomputed CPU-side (GlobalUniforms.cpp PopulateDayCycleColors):
 	// the per-target Objects intensity and gPbrSun fold into f4PhysicallyBasedRenderingSun/MoonColorObjects, and the
-	// IBL specular path multiplies in the Rec.709 luminance / fPbrDayBrightness via the separate
-	// f4PhysicallyBasedRenderingSun/MoonColorObjectsImageBasedLighting. Kept as two fields so the IBL path stays
+	// IBL specular path multiplies in gPbrIblSpecular * the Rec.709 luminance / gPbrDayBrightness via the separate
+	// f4PhysicallyBasedRenderingSun/MoonColorObjectsImageBasedLighting. Kept as two fields so the IBL specular path stays
 	// linear in gPbrSun, because its luminance comes from the UNSCALED color.
-	vec3 f3AmbientColor = globalLayout.f4AmbientColor.rgb;
-
-	vec2 f2LightingPosition = WorldToVisibleArea(f3InWorldPosition, globalLayout.lightingAreaToUv);
 	vec2 f2ShadowPosition = WorldToVisibleArea(f3InWorldPosition, globalLayout.shadowAreaToUv);
 	float fShadow = max(mainLayout.fPbrShadowFloor, SampleTerrainShadow(shadowTextureSampler, f2ShadowPosition));
 	// The terrain shadow lies on the ground, so a ship climbing above base height fades out of it.
@@ -292,11 +289,11 @@ void main()
 	vec3 f3IblDiffuse;
 	vec3 f3IblSpecular;
 	GetIBLContribution(NdotV, perceptualRoughness, diffuseColor, specularColor, n, reflection, f3IblDiffuse, f3IblSpecular);
-	f3IblDiffuse *= mainLayout.fPbrAmbient * f3AmbientColor * mix(1.0, fShadow, mainLayout.fPbrIblShadowBlend);
+	f3IblDiffuse *= globalLayout.f4PhysicallyBasedRenderingAmbientColorObjectsImageBasedLighting.rgb * mix(1.0, fShadow, mainLayout.fPbrIblShadowBlend);
 	f3IblSpecular *= max(globalLayout.f4PhysicallyBasedRenderingSunColorObjectsImageBasedLighting.rgb  * fShadow,
 	                     globalLayout.f4PhysicallyBasedRenderingMoonColorObjectsImageBasedLighting.rgb * fShadowMoon);
-	vec3 f3IblDiffuseResult = pow(mainLayout.fPbrIblDiffuse * f3IblDiffuse, vec3(mainLayout.fPbrIblDiffusePower));
-	vec3 f3IblSpecularResult = pow(mainLayout.fPbrIblSpecular * f3IblSpecular, vec3(mainLayout.fPbrIblSpecularPower));
+	vec3 f3IblDiffuseResult = pow(f3IblDiffuse, vec3(mainLayout.fPbrIblDiffusePower));
+	vec3 f3IblSpecularResult = pow(f3IblSpecular, vec3(mainLayout.fPbrIblSpecularPower));
 	color += fEffectiveAo * (f3IblDiffuseResult + f3IblSpecularResult);
 #endif
 
@@ -337,7 +334,7 @@ void main()
 #endif
 
 #if ENABLE_DIRECTIONAL_LIGHTING
-	color += pow(mainLayout.fPbrLighting * mainLayout.fPbrDayBrightness * directionalLighting, vec3(mainLayout.fPbrLightingPower));
+	color += pow(directionalLighting, vec3(mainLayout.fPbrLightingPower));
 #endif
 
 	// Add emissive
