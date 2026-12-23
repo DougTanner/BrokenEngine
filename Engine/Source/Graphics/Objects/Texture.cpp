@@ -337,16 +337,28 @@ void Texture::CreateRenderTarget()
 		.preserveAttachmentCount = 0,
 		.pPreserveAttachments = nullptr,
 	};
-	// This VK_SUBPASS_EXTERNAL subpass dependency, combined with mInfo.vkRenderPassFinalImageLayout, will insert an implicit pipeline barrier at the end of the render pass
-	VkSubpassDependency vkSubpassDependency
+	VkSubpassDependency pVkSubpassDependencies[2]
 	{
-		.srcSubpass = 0,
-		.dstSubpass = VK_SUBPASS_EXTERNAL,
-		.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-		.dstStageMask = mInfo.vkRenderPassDestinationStageMask,
-		.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-		.dstAccessMask = mInfo.vkRenderPassDestinationAccessMask,
-		.dependencyFlags = 0,
+		// The initial layout transition and load or clear must wait for earlier shader reads of this texture, which frames in flight share
+		{
+			.srcSubpass = VK_SUBPASS_EXTERNAL,
+			.dstSubpass = 0,
+			.srcStageMask = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+			.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+			.srcAccessMask = 0, // Write-after-read needs execution ordering only
+			.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+			.dependencyFlags = 0,
+		},
+		// This VK_SUBPASS_EXTERNAL subpass dependency, combined with mInfo.vkRenderPassFinalImageLayout, will insert an implicit pipeline barrier at the end of the render pass
+		{
+			.srcSubpass = 0,
+			.dstSubpass = VK_SUBPASS_EXTERNAL,
+			.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+			.dstStageMask = mInfo.vkRenderPassDestinationStageMask,
+			.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+			.dstAccessMask = mInfo.vkRenderPassDestinationAccessMask,
+			.dependencyFlags = 0,
+		},
 	};
 	VkRenderPassCreateInfo vkRenderPassCreateInfo
 	{
@@ -357,8 +369,8 @@ void Texture::CreateRenderTarget()
 		.pAttachments = pVkAttachmentDescriptions,
 		.subpassCount = 1,
 		.pSubpasses = &vkSubpassDescription,
-		.dependencyCount = 1,
-		.pDependencies = &vkSubpassDependency,
+		.dependencyCount = static_cast<uint32_t>(std::size(pVkSubpassDependencies)),
+		.pDependencies = pVkSubpassDependencies,
 	};
 	CHECK_VK(vkCreateRenderPass(gpDeviceManager->mVkDevice, &vkRenderPassCreateInfo, nullptr, &mVkRenderPass));
 	VkName(VK_OBJECT_TYPE_RENDER_PASS, mVkRenderPass, mInfo.name.data());

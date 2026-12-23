@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness/scripts/Invoke-ModelViewerCapture.ps1",
+  "symptom": "Capture launches against Shared data republished after the ModelViewer build",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/6a016ffa-0030-4941-a0f7-a043048ca0b6",
+  "evidence": "Invoke-ModelViewerCapture.ps1 launched a viewer built before another landing republished Shared data; result process.unexpected-exit, exitCode 1, Shader.manifest header missing or version mismatch; cost one inconclusive acceptance run plus a sync, rebuild, and rerun."
+}

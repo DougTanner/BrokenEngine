@@ -258,8 +258,8 @@ collision, terrain sampling, navigation, and generic collections.
 - CPU and GPU terrain elevation deliberately disagree below sea level:
   `TerrainElevation.frag` applies a depth-compression curve to undersea samples
   that no CPU path mirrors, while the CPU folds raw max-blended samples from
-  packed height data. The texture feeds downstream shaders only and is never
-  read back, so the disagreement never reaches the simulation or the CRC. Do not
+  packed height data. Only downstream shaders and render-target capture read the
+  texture, so the disagreement never reaches the simulation or the CRC. Do not
   port the curve into `CellElevation`: it would change CRC'd sim positions for a
   purely visual effect. Do not assert stronger guarantees about the texture's
   sampling format here.

@@ -492,6 +492,7 @@ void RenderTargetTextures::CreateTerrainTextures()
 		.vkRenderPassFinalImageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
 		.vkRenderPassClearColorValue = {gpIslandTerrain->mfSeaFloorElevation, -common::kfShoreSdfMaxMeters, -common::kfShoreSdfMaxMeters, 0.0f},
 		.eTextureLayout = TextureLayout::kShaderReadOnly,
+		.vkRenderPassDestinationStageMask = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
 	});
 }
 
