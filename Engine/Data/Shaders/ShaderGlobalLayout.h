@@ -151,9 +151,10 @@ struct GlobalLayout
 	float fWindMomentumHigh INIT;
 	float fWindMomentumLow INIT;
 	float fWindThresholdLow INIT;
-	float fWindThresholdHigh INIT;
+	float fWindThresholdRangeInverse INIT; // Reciprocal of the wind threshold range, floored in RenderWindGlobal, uniform-only (WindMagnitudeFactor); fWindThresholdLow stays raw because it is subtracted from the per-invocation wind magnitude
 	float fWindToSmokeStrength INIT;
 	float fWindTimeScale INIT;
+	float fWindConstantDecay INIT; // fWindTimeScale times the constant decay rate in RenderWindGlobal, uniform-only (WindSpread); fWindTimeScale stays raw because it also scales per-invocation terms
 	float fWindTime INIT;
 	float fWindSmokeRetention INIT;
 	float fWindToSmokePower INIT;

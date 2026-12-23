@@ -151,13 +151,6 @@ top of the file. A session reviewing the log removes each row it handles.
   only repeats whether the hold is idle — delete the owner bits, arguments, and
   comparison, and derive the reported `holdOwner` from the hold state
 - 2026-12-22 claude/a6849d2f-f079-4566-a054-c5be99a1d043 —
-  `Engine/Data/Shaders/Wind/WindSpreadCommon.h:88` — `WindSpread` multiplies the
-  time scale by a literal, and the `WindMagnitudeFactor` it calls divides by the
-  clamped threshold span, per texel although every operand is uniform; no GPU
-  cost was measured — publish both finished terms from `RenderWindGlobal`, the
-  reciprocal span replacing the high threshold field, when `GlobalLayout` next
-  changes for wind
-- 2026-12-22 claude/a6849d2f-f079-4566-a054-c5be99a1d043 —
   `Engine/Data/Shaders/Water/Water.frag:271` — recomputes the clamped depth
   factor that `ComposeWaterSpecular` already returned and line 181 already read,
   so the depth curve has two owners — use `fReflectionTerrainMultiplier` in

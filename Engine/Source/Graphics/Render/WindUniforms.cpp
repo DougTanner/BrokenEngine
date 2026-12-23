@@ -31,11 +31,13 @@ void RenderWindGlobal(int64_t iCommandBuffer)
 	rGlobalLayout.fWindMomentumHigh = gWindMomentumHigh.mfCurrent;
 	rGlobalLayout.fWindMomentumLow = gWindMomentumLow.mfCurrent;
 	rGlobalLayout.fWindThresholdLow = gWindThresholdLow.mfCurrent;
-	rGlobalLayout.fWindThresholdHigh = gWindThresholdHigh.mfCurrent;
+	rGlobalLayout.fWindThresholdRangeInverse = 1.0f / std::max(gWindThresholdHigh.mfCurrent - gWindThresholdLow.mfCurrent, 0.001f);
 	rGlobalLayout.fWindToSmokeStrength = gWindToSmokeStrength.mfCurrent;
-	// Wind shader params are tuned against a 60 fps step — normalize the per-frame delta to that reference rate.
+	// Wind shader params are tuned against a kfWindReferenceFramesPerSecond step; normalize the per-frame delta to that reference rate.
 	static constexpr float kfWindReferenceFramesPerSecond = 60.0f;
-	rGlobalLayout.fWindTimeScale = fDeltaTime * kfWindReferenceFramesPerSecond * gWindTimeScale.mfCurrent;
+	float fTimeScale = fDeltaTime * kfWindReferenceFramesPerSecond * gWindTimeScale.mfCurrent;
+	rGlobalLayout.fWindTimeScale = fTimeScale;
+	rGlobalLayout.fWindConstantDecay = 1.0e-3f * fTimeScale;
 	rGlobalLayout.fWindTime = sfWindTime;
 	rGlobalLayout.fWindSmokeRetention = gWindSmokeRetention.mfCurrent;
 	rGlobalLayout.fWindToSmokePower = gWindToSmokePower.mfCurrent;

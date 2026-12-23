@@ -264,7 +264,7 @@ vec3 AddSmoke(GlobalLayout globalLayout, vec3 f3InColor, float fSmoke, float fIn
 // constants and the smoke curl strength share it so both agree on what counts as calm and strong wind.
 float WindMagnitudeFactor(GlobalLayout globalLayout, float fMagnitude)
 {
-	return clamp((fMagnitude - globalLayout.fWindThresholdLow) / max(globalLayout.fWindThresholdHigh - globalLayout.fWindThresholdLow, 0.001f), 0.0f, 1.0f);
+	return clamp((fMagnitude - globalLayout.fWindThresholdLow) * globalLayout.fWindThresholdRangeInverse, 0.0f, 1.0f);
 }
 
 float LightingDepositEdgeFade(vec2 f2FragCoord, vec2 f2SizeInverse)

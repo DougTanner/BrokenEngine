@@ -85,7 +85,7 @@ vec2 WindSpread(GlobalLayout globalLayout, sampler2D windTextureSampler, sampler
 	}
 
 	// Constant decay: subtract fixed amount so near-zero values converge to zero quickly
-	float fConstantDecay = 1.0e-3f * fTimeScale;
+	float fConstantDecay = globalLayout.fWindConstantDecay;
 	if (fWindMagnitude > fConstantDecay)
 	{
 		f2AdvectedWind *= (fWindMagnitude - fConstantDecay) / fWindMagnitude;
