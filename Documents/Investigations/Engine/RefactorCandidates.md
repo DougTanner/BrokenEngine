@@ -20,6 +20,14 @@ top of the file. A session reviewing the log removes each row it handles.
 ## Entries
 
 - 2026-12-22 claude/24200b19-5ac7-4690-a4da-55a7912582d3 —
+  `Engine/Source/Frame/Collections/HexShields/HexShields.h:40` — every hex
+  shield carries separate vertex-stage and fragment-stage hit intensities, but
+  the Omnis, its only producer, always send the same value for both; behavior
+  is correct today — keep one intensity array in `SyncData`, the collection,
+  and `HexShieldLayout`, and read it in all three hex shield shaders, which
+  drops the independent intensities that the `HexShields` `AGENTS.md` and
+  `Engine/Data/Shaders/Objects/AGENTS.md` document
+- 2026-12-22 claude/24200b19-5ac7-4690-a4da-55a7912582d3 —
   `Projects/BrokenEngineSandbox/Source/Network/Server/ServerClientManager.h:8` —
   with fleet spawning moved out, `ServerClientManager` holds only the set of
   processed clients and calls that forward to `ServerFleetManager`; behavior is

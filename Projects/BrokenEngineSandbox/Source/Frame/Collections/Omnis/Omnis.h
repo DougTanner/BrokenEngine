@@ -58,7 +58,7 @@ struct HexShieldIntensities
 
 struct OmnisInterpolate : public engine::Collection<OmnisInterpolate, engine::CollectionFlags::kIdToIndex>
 {
-	static constexpr int64_t kiVersion = 19;
+	static constexpr int64_t kiVersion = 20;
 
 	static void Register();
 
@@ -109,8 +109,7 @@ struct OmnisInterpolate : public engine::Collection<OmnisInterpolate, engine::Co
 	float* __restrict pfShieldRotations = nullptr;
 	float* __restrict pfShieldShrinks = nullptr;
 	HexShieldDirections* __restrict pHexShieldDirections = nullptr;
-	HexShieldIntensities* __restrict pHexShieldVertexIntensities = nullptr;
-	HexShieldIntensities* __restrict pHexShieldFragmentIntensities = nullptr;
+	HexShieldIntensities* __restrict pHexShieldIntensities = nullptr;
 #endif // BT_CLIENT
 
 	auto SharedMembers(this auto&& rSelf)
@@ -120,7 +119,7 @@ struct OmnisInterpolate : public engine::Collection<OmnisInterpolate, engine::Co
 #if defined(BT_CLIENT)
 	auto ClientMembers(this auto&& rSelf)
 	{
-		return std::tie(rSelf.pAnimationTimes, rSelf.pfRotationAccelerationXs, rSelf.pfRotationAccelerationYs, rSelf.pWindTrails, rSelf.pHexShields, rSelf.pHealBeamAreaLights, rSelf.pfShieldRotations, rSelf.pfShieldShrinks, rSelf.pHexShieldDirections, rSelf.pHexShieldVertexIntensities, rSelf.pHexShieldFragmentIntensities);
+		return std::tie(rSelf.pAnimationTimes, rSelf.pfRotationAccelerationXs, rSelf.pfRotationAccelerationYs, rSelf.pWindTrails, rSelf.pHexShields, rSelf.pHealBeamAreaLights, rSelf.pfShieldRotations, rSelf.pfShieldShrinks, rSelf.pHexShieldDirections, rSelf.pHexShieldIntensities);
 	}
 #endif // BT_CLIENT
 	auto Members(this auto&& rSelf)

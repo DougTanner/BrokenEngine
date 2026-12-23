@@ -262,8 +262,7 @@ bool OmnisPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rInfo)
 	rCurrentInterpolate.pfShieldRotations[iIndex] = 0.0f;
 	rCurrentInterpolate.pfShieldShrinks[iIndex] = 1.0f;
 	rCurrentInterpolate.pHexShieldDirections[iIndex] = {};
-	rCurrentInterpolate.pHexShieldVertexIntensities[iIndex] = {};
-	rCurrentInterpolate.pHexShieldFragmentIntensities[iIndex] = {};
+	rCurrentInterpolate.pHexShieldIntensities[iIndex] = {};
 #endif // BT_CLIENT
 
 	rCurrentPostRender.pIds[iIndex] = newId;

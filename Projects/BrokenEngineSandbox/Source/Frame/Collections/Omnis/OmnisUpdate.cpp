@@ -120,16 +120,13 @@ void OmnisInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict rFra
 		}
 
 		HexShieldDirections hexShieldDirections = rPrevious.pHexShieldDirections[i];
-		HexShieldIntensities hexShieldVertexIntensities {};
-		HexShieldIntensities hexShieldFragmentIntensities {};
+		HexShieldIntensities hexShieldIntensities {};
 		for (int64_t j = 0; j < shaders::kiHexShieldDirections; ++j)
 		{
-			hexShieldVertexIntensities.pfData[j] = std::max(rPrevious.pHexShieldVertexIntensities[i].pfData[j] - gHexShieldIntensityDecay.mfCurrent * deltaTime.count(), 0.0f);
-			hexShieldFragmentIntensities.pfData[j] = std::max(rPrevious.pHexShieldFragmentIntensities[i].pfData[j] - gHexShieldIntensityDecay.mfCurrent * deltaTime.count(), 0.0f);
+			hexShieldIntensities.pfData[j] = std::max(rPrevious.pHexShieldIntensities[i].pfData[j] - gHexShieldIntensityDecay.mfCurrent * deltaTime.count(), 0.0f);
 		}
 		rCurrent.pHexShieldDirections[i] = hexShieldDirections;
-		rCurrent.pHexShieldVertexIntensities[i] = hexShieldVertexIntensities;
-		rCurrent.pHexShieldFragmentIntensities[i] = hexShieldFragmentIntensities;
+		rCurrent.pHexShieldIntensities[i] = hexShieldIntensities;
 
 		if ((rCurrent.pHexShields[i].uuid.iValue != 0) && !(rPreviousPostRender.pLifecycleFlags[i] & engine::LifecycleFlags::kDying))
 		{
@@ -165,12 +162,13 @@ void OmnisInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict rFra
 			// Copy direction arrays (per-slot smoothstep tail so fade-out eases to zero)
 			for (int64_t j = 0; j < shaders::kiHexShieldDirections; ++j)
 			{
-				float fFragmentIntensity = rCurrent.pHexShieldFragmentIntensities[i].pfData[j];
-				float fFade = std::clamp(fFragmentIntensity / kfHexShieldFadeThreshold, 0.0f, 1.0f);
+				float fIntensity = rCurrent.pHexShieldIntensities[i].pfData[j];
+				float fFade = std::clamp(fIntensity / kfHexShieldFadeThreshold, 0.0f, 1.0f);
 				float fSmoothFade = fFade * fFade * (3.0f - 2.0f * fFade);
+				float fFadedIntensity = fIntensity * fSmoothFade;
 				syncData.pf4Directions[j] = rCurrent.pHexShieldDirections[i].pf4Data[j];
-				syncData.pfVertexIntensities[j] = rCurrent.pHexShieldVertexIntensities[i].pfData[j] * fSmoothFade;
-				syncData.pfFragmentIntensities[j] = fFragmentIntensity * fSmoothFade;
+				syncData.pfVertexIntensities[j] = fFadedIntensity;
+				syncData.pfFragmentIntensities[j] = fFadedIntensity;
 			}
 
 			engine::HexShieldsInterpolate::Sync(rFrameInterpolate, rCurrent.pHexShields[i], syncData);
