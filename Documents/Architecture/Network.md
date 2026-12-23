@@ -267,10 +267,12 @@ generating/consuming StatusChange events.
   the pre-reconcile ring tail) and cleared on first-time ticks, so that tick's
   PostRender audio and GPU-particle spawning are suppressed instead of repeated;
   replay CRC validation and catch-up clear it before render
-- **Visual error offset smoothing**: after a full replay, the flagship owned
-  entity's pre/post position delta is accumulated into the camera's visual-error
-  offset (`CameraBase::AddVisualErrorOffset`) so the correction is spread over
-  several render frames instead of snapping
+- **Visual error offset smoothing**: after a full replay of the cell holding the
+  focused owned entity (`Game::ClientOwnedEntityIdentifier`, the flagship or
+  another fleet member), that entity's pre/post position delta is accumulated
+  into the camera's visual-error offset (`CameraBase::AddVisualErrorOffset`)
+  when both positions are available, so the correction is spread over several
+  render frames instead of snapping
 - **Forward sim**: from the most recent Tick remaining, simulate empty-input
   ticks until the ring tail is less than one Tick behind the target time
   (`miTickCounter`, advanced by `TickRealtime()` before Reconcile runs).
