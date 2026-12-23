@@ -598,9 +598,9 @@ static void CommandWindowState(const nlohmann::json& rParameters, nlohmann::json
 	});
 }
 
-// audio_resume: resume client audio, which an agent launch boots suspended (Main.cpp) and which only a real OS focus
-// gain would otherwise resume — something the harness never produces. Runs on the client main thread via Drain(), the
-// thread AudioManager::Update runs on. Repeat calls re-apply the same state. No parameters; no result fields.
+// audio_resume: resume client audio, which an agent launch boots suspended (Main.cpp) and which a real OS focus gain
+// would otherwise resume — something the harness never produces. Runs on the client main thread via Drain(), the
+// thread AudioManager::Update runs on. Repeat calls slow a running fade. No parameters; no result fields.
 static void CommandAudioResume([[maybe_unused]] const nlohmann::json& rParameters, [[maybe_unused]] nlohmann::json& rResult)
 {
 	engine::gpAudioManager->Resume();

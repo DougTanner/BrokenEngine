@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/compile",
+  "symptom": "A builder blocked on Local data does not return the Shared-data refresh that avoids the copy",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/1a1a423d-5816-4c5b-ba06-e9bac80e35be",
+  "evidence": "Invoke-CompileBuild.ps1 exited 2 with data-materialize.failed on low disk space for three builds; main then read two runtime-data-mode.md sections (one 7297 chars) to find Bootstrap-AgentTools.ps1 -SharedDataOnly; bounding: builder returns mode, reason, disk blocker and applicable recovery"
+}

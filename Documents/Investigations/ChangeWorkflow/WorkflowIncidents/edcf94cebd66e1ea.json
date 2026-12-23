@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/compile",
+  "symptom": "A build brief prohibits the Local data mode that the build resolves by itself",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/1a1a423d-5816-4c5b-ba06-e9bac80e35be",
+  "evidence": "Resolve-CompileContext.ps1 returned Local (inputs-differ) after a branch sync while two builder briefs prohibited a Local build; three builds skipped and a replacement builder dispatched"
+}

@@ -277,6 +277,8 @@ void AudioManager::Resume()
 
 	mbSuspended.store(false, std::memory_order_release);
 	mpAudioEngine->Resume();
+	// The next audio delta must not span the suspended interval, because it advances a new voice's fade
+	mRealTime.Reset();
 	LOG(kAudio, kInfo, "Resume");
 }
 
@@ -318,6 +320,9 @@ void AudioManager::FinishDeviceReset()
 
 	// After Reset() is called, all XAudio2SourceVoices are destroyed internally to AudioEngine and their pointers must be set to nullptr
 	ClearVoices(true);
+
+	// The next audio delta must not span the device-absent interval, because it advances a new voice's fade
+	mRealTime.Reset();
 }
 
 void AudioManager::AttemptSilentEngineRecovery()
