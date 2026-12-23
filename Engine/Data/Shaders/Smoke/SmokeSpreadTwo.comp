@@ -76,7 +76,7 @@ void main()
 		// Extra decay over terrain
 		if (fElevation > 0.0f)
 		{
-			// gSmokeDecay slider min 0.990 keeps pow() base > 0 -> always defined.
+			// The gSmokeDecay slider minimum keeps pow() base > 0 -> always defined.
 			f4Result.x *= pow(globalLayout.fSmokeDecay, max(1.0f, fElevation - 5.0f));
 		}
 

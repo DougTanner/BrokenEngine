@@ -33,7 +33,7 @@ void main()
 	vec2 f2Center = vec2(0.5f, 0.5f);
 	float fTexture = texture(textureSampler, f2Center + Rotate(f2InTexcoord - f2Center, f4InParams.w)).x;
 
-	// Base fMiscY >= 0 and exponent > 0 (gSmokeIntensityFalloff slider min 0.1) keep pow() defined.
+	// Base fMiscY >= 0 and exponent > 0 (the gSmokeIntensityFalloff slider minimum) keep pow() defined.
 	fOutColor = fTexture * vec4(f4InParams.x * pow(fMiscY, globalLayout.fSmokeIntensityFalloff) * kfSmokeDepositNormPerFrame, 0.0f, 0.0f, 1.0f);
 
 	// Mark occupancy for deposited tiles (seeds hierarchical dispatch)
