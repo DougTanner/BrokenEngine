@@ -322,10 +322,7 @@ void FightersInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict r
 		if ((rCurrent.pBeamAreaLights[i].uuid.iValue != 0))
 		{
 			std::chrono::duration<float> fade = rPreviousPostRender.pNextBeamFireTimes[i] - deltaTime - (kFighterBeamCooldown - kFighterBeamFadeTime);
-			if (fade > std::chrono::duration<float>::zero())
-			{
-				SyncFighterBeam(rCurrentFrameInterpolate, rCurrent.pBeamAreaLights[i], giFighterBeamAreaLightTypeIndex, vecPosition, rCurrent.pVecBeamEnds[i], 0.5f * gFighterBeamWidth.mfCurrent, fade / kFighterBeamFadeTime);
-			}
+			SyncFighterBeam(rCurrentFrameInterpolate, rCurrent.pBeamAreaLights[i], giFighterBeamAreaLightTypeIndex, vecPosition, rCurrent.pVecBeamEnds[i], 0.5f * gFighterBeamWidth.mfCurrent, fade / kFighterBeamFadeTime);
 		}
 #endif // BT_CLIENT
 	}
