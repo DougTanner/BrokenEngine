@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "Harness checks field says yes when every harness criterion is edit-interleaved",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/cb787bdd-bb7a-46d9-a69b-98329db7c2ed",
+  "evidence": "Selector: planner card-update handoff, Harness checks field. Result: yes, although AC-1 to AC-3 were all listed under Edit-interleaved checks and no runner check remained. Cost: one extra locator dispatch to learn that no runner harness check was owed. Bounding mechanism: have the planner report the criterion IDs of runner-owned harness checks beside the build targets."
+}

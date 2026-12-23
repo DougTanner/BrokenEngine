@@ -407,6 +407,11 @@ void ProfileManager::GpuRead(int64_t iCommandBuffer)
 			return;
 		}
 		int64_t iStart = sample.submission.bWorld ? kGpuTimerGlobal : kGpuTimerUiRender;
+		// A UI-only submission does not reset the world queries, so reading them can return an earlier world submission's times.
+		for (int64_t i = 0; i < iStart; ++i)
+		{
+			mpGpuTimers[i].smoothedMicroseconds = 0;
+		}
 		for (int64_t i = iStart; i < kGpuTimerCount; ++i)
 		{
 			GpuTimers eGpuTimer = static_cast<GpuTimers>(i);

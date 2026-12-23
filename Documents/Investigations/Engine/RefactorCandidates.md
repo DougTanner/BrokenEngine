@@ -20,6 +20,11 @@ top of the file. A session reviewing the log removes each row it handles.
 ## Entries
 
 - 2026-12-23 claude/cb787bdd-bb7a-46d9-a69b-98329db7c2ed —
+  `Engine/Source/Profile/ProfileManager.cpp:330` — the list of root GPU timers
+  is written out separately in the capture label colors, `RootMicroseconds` and
+  the profile header's sum, and the capture label list lacks the UI root — keep
+  one list of root timers and have all three read it
+- 2026-12-23 claude/cb787bdd-bb7a-46d9-a69b-98329db7c2ed —
   `Engine/Data/Shaders/Debug/DebugRenderBillboard.vert:32` — debug circles have
   their own vertex shader and their own camera basis in the main uniforms, while
   debug boxes, spheres and lines share `DebugRender.vert`; behavior is correct

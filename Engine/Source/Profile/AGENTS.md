@@ -69,9 +69,10 @@ eligibility as the slow-operation diagnostics.
 
 ## GPU Timing
 
-- GPU queries and ImGui output are client-only. Query reads never stall; a
-  `VK_NOT_READY` query is one the submission did not write, and its row reads
-  zero. Devices without timestamp support leave the pool unused.
+- GPU queries and ImGui output are client-only. Query reads never stall. A row
+  the submission did not write reads zero: its query returns `VK_NOT_READY`,
+  or, for the world rows of a UI-only submission, is never read. Devices
+  without timestamp support leave the pool unused.
 - Each command buffer resets one contiguous timer range. Insert a timer into the
   range recorded by that command buffer and keep the enum and name table
   aligned.

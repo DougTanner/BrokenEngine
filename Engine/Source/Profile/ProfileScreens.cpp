@@ -222,21 +222,22 @@ void FormatFramesPerSecondHeader(common::Workbuffer& rWorkbuffer, std::chrono::m
 	{
 		rWorkbuffer.Append(" (Cpu: ");
 		rWorkbuffer.Append(1'000'000 / elapsedCpuTime.count());
-		rWorkbuffer.Append(" fps, ");
+		rWorkbuffer.Append(" fps");
 	}
 	else
 	{
-		rWorkbuffer.Append(" (Cpu: >9000 fps, ");
+		rWorkbuffer.Append(" (Cpu: >9000 fps");
 	}
 
 	GpuTimer* pGpuTimers = gpProfileManager->mpGpuTimers;
-	std::chrono::microseconds elapsedGpuTime(pGpuTimers[kGpuTimerGlobal].smoothedMicroseconds.mSmoothedValue + pGpuTimers[kGpuTimerMain].smoothedMicroseconds.mSmoothedValue + pGpuTimers[kGpuTimerImage].smoothedMicroseconds.mSmoothedValue);
+	std::chrono::microseconds elapsedGpuTime(pGpuTimers[kGpuTimerGlobal].smoothedMicroseconds.mSmoothedValue + pGpuTimers[kGpuTimerMain].smoothedMicroseconds.mSmoothedValue + pGpuTimers[kGpuTimerImage].smoothedMicroseconds.mSmoothedValue + pGpuTimers[kGpuTimerUiRender].smoothedMicroseconds.mSmoothedValue);
 	if (elapsedGpuTime > std::chrono::microseconds::zero())
 	{
-		rWorkbuffer.Append("Gpu: ");
+		rWorkbuffer.Append(", Gpu: ");
 		rWorkbuffer.Append(1'000'000 / elapsedGpuTime.count());
-		rWorkbuffer.Append(" fps)");
+		rWorkbuffer.Append(" fps");
 	}
+	rWorkbuffer.Append(")");
 
 	rWorkbuffer.Append("   Frame updates: ");
 	rWorkbuffer.Append(static_cast<int64_t>(gpProfileManager->mFullUpdatesInTheLastSecond.Get()));
