@@ -121,7 +121,7 @@ bool ValidateClaim(const nlohmann::json& rClaim, std::wstring_view repository, s
 bool ReadClaim(const std::filesystem::path& rPath, Claim& rClaim)
 {
 	std::string bytes;
-	if (!ReadBytes(rPath, bytes))
+	if (!ReadBinaryFile(rPath, bytes).Succeeded())
 	{
 		return false;
 	}

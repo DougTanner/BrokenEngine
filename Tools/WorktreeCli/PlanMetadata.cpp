@@ -3,7 +3,6 @@
 #include "CoordinationStore.h"
 
 #include <algorithm>
-#include <fstream>
 #include <functional>
 #include <iterator>
 #include <unordered_map>
@@ -40,25 +39,6 @@ bool Utf8PathLess(std::wstring_view left, std::wstring_view right)
 bool ParseCanonicalUtcTimestamp(std::string_view value, int64_t& rTicks)
 {
 	return coordination::ParseUtcTimestamp(std::string(value), rTicks) && coordination::FormatUtcTimestamp(static_cast<uint64_t>(rTicks)) == value;
-}
-
-bool ReadBytes(const std::filesystem::path& rPath, std::string& rBytes)
-{
-	std::ifstream input(ExtendedLengthPath(rPath), std::ios::binary);
-	if (!input)
-	{
-		return false;
-	}
-	input.seekg(0, std::ios::end);
-	int64_t iSize = static_cast<int64_t>(input.tellg());
-	if (iSize < 0 || iSize > 4 * 1'024 * 1'024)
-	{
-		return false;
-	}
-	input.seekg(0, std::ios::beg);
-	rBytes.assign(static_cast<size_t>(iSize), '\0');
-	input.read(rBytes.data(), static_cast<std::streamsize>(iSize));
-	return input.good() || input.eof();
 }
 
 static bool IsPrivateProjectPlanPath(std::wstring_view path)
@@ -216,16 +196,23 @@ static bool ParsePlanBytes(Plan& rPlan, std::string_view bytes)
 	}
 }
 
+// Returns false only when the file is gone.  The read's own error decides that, because another command can delete the
+// Plan between a separate existence query and the read.
 static bool ParsePlan(Plan& rPlan)
 {
 	std::string bytes;
-	if (!ReadBytes(rPlan.diskPath, bytes))
+	FileIoResult readResult = ReadBinaryFile(rPlan.diskPath, bytes);
+	if (readResult.eErrorPhase == FileIoErrorPhase::kOpen && (readResult.uiWindowsError == ERROR_FILE_NOT_FOUND || readResult.uiWindowsError == ERROR_PATH_NOT_FOUND))
 	{
-		std::error_code error;
-		rPlan.diagnostic = !std::filesystem::exists(ExtendedLengthPath(rPlan.diskPath), error) && !error ? "missing" : "could not read plan bytes";
 		return false;
 	}
-	return ParsePlanBytes(rPlan, bytes);
+	if (!readResult.Succeeded())
+	{
+		rPlan.diagnostic = "could not read plan bytes";
+		return true;
+	}
+	ParsePlanBytes(rPlan, bytes);
+	return true;
 }
 
 static bool IsDirectoryGuidance(std::wstring_view path)
@@ -279,17 +266,17 @@ bool BuildPlans(const std::filesystem::path& rRepository, std::wstring_view pref
 			std::error_code error;
 			if (!std::filesystem::exists(ExtendedLengthPath(plan.diskPath), error) && !error)
 			{
-				plan.diagnostic = "missing";
+				continue;
 			}
-			else
-			{
-				ClassifyDirectoryGuidance(plan);
-			}
+			ClassifyDirectoryGuidance(plan);
 		}
 		else
 		{
-			ParsePlan(plan);
-			if (!plan.bValid && plan.diagnostic != "missing")
+			if (!ParsePlan(plan))
+			{
+				continue;
+			}
+			if (!plan.bValid)
 			{
 				ReportInvalidMetadata(plan, rDiagnostics);
 			}

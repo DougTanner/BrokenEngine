@@ -19,6 +19,10 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-23 claude/f557aeb3-484b-4192-8843-d82f6c696923 —
+  `Tools/WorktreeCli/PlanMetadata.cpp:103` — `ParsePlanBytes` returns a `bool`
+  that repeats `Plan::bValid`, and both callers ignore it; behavior is correct
+  today — return nothing and let `bValid` be the one result
 - 2026-12-23 claude/f78a6450-0a31-41e9-8221-45fe2cd7cb99 —
   `Engine/Source/Agent/AgentUiRegistry.h:83` — the item and window buffers,
   their counts and the read index are public, so `AgentInput` and
