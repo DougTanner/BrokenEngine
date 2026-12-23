@@ -18,19 +18,6 @@ enum class BufferFlags : uint64_t
 };
 using BufferFlags_t = common::Flags<BufferFlags>;
 
-enum class BufferBarrier
-{
-	kComputeRead,
-	kStorageBufferRead,
-	kShaderIndirectRead,
-};
-
-struct BarrierInfo
-{
-	BufferBarrier eDestination = BufferBarrier::kComputeRead;
-	VkBuffer vkBarrierBuffer = VK_NULL_HANDLE;
-};
-
 struct BufferInfo
 {
 	std::string_view name;
@@ -60,7 +47,6 @@ public:
 	// Records the staged copies plus a transfer-to-vertex-input barrier (index/vertex buffer destinations) into vkCommandBuffer.
 	// The caller keeps the returned staging buffer alive until that command buffer's execution completes.
 	static std::unique_ptr<StagingBuffer> RecordUploadToDeviceLocal(VkCommandBuffer vkCommandBuffer, VkBuffer vkDeviceLocalBuffer, std::span<const DeviceLocalBufferUpload> uploads);
-	static void RecordBarriers(VkCommandBuffer vkCommandBuffer, std::span<const BarrierInfo> barriers);
 	static VkBufferMemoryBarrier WholeBufferBarrier(VkAccessFlags vkSourceAccessMask, VkAccessFlags vkDestinationAccessMask, VkBuffer vkBuffer);
 
 	Buffer() = default;

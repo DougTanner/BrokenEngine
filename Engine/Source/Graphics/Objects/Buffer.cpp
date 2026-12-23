@@ -101,53 +101,6 @@ StagingBuffer::~StagingBuffer()
 	vmaDestroyBuffer(gpDeviceManager->mpAllocator, vkStagingBuffer, vmaAllocation);
 }
 
-void Buffer::RecordBarriers(VkCommandBuffer vkCommandBuffer, std::span<const BarrierInfo> barriers)
-{
-	common::ScopedWorkbufferArena scopedWorkbufferArena = common::gpThreadLocal->mWorkbuffer.Push();
-	VkPipelineStageFlags vkCombinedDestinationStage = 0;
-
-	for (const BarrierInfo& rBarrier : barriers)
-	{
-		VkAccessFlags vkDestinationAccessMask = VK_ACCESS_NONE_KHR;
-		VkPipelineStageFlags vkDestinationStageMask = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-		switch (rBarrier.eDestination)
-		{
-			case BufferBarrier::kComputeRead:
-				vkDestinationAccessMask = VK_ACCESS_SHADER_READ_BIT;
-				vkDestinationStageMask = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
-				break;
-
-			case BufferBarrier::kStorageBufferRead:
-				vkDestinationAccessMask = VK_ACCESS_SHADER_READ_BIT;
-				vkDestinationStageMask = VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-				break;
-
-			case BufferBarrier::kShaderIndirectRead:
-				vkDestinationAccessMask = VK_ACCESS_INDIRECT_COMMAND_READ_BIT;
-				vkDestinationStageMask = VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT;
-				break;
-		}
-
-		vkCombinedDestinationStage |= vkDestinationStageMask;
-
-		common::gpThreadLocal->mWorkbuffer.PushBack<VkBufferMemoryBarrier>(
-		{
-			.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
-			.pNext = nullptr,
-			.srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
-			.dstAccessMask = vkDestinationAccessMask,
-			.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-			.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-			.buffer = rBarrier.vkBarrierBuffer,
-			.offset = 0,
-			.size = VK_WHOLE_SIZE,
-		});
-	}
-
-	auto bufferBarriers = common::gpThreadLocal->mWorkbuffer.Span<VkBufferMemoryBarrier>();
-	vkCmdPipelineBarrier(vkCommandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, vkCombinedDestinationStage, 0, 0, nullptr, static_cast<uint32_t>(bufferBarriers.size()), bufferBarriers.data(), 0, nullptr);
-}
-
 VkBufferMemoryBarrier Buffer::WholeBufferBarrier(VkAccessFlags vkSourceAccessMask, VkAccessFlags vkDestinationAccessMask, VkBuffer vkBuffer)
 {
 	return

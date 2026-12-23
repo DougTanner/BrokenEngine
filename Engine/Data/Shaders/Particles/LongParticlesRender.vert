@@ -44,27 +44,25 @@ void main()
 	vec4 f4Center = particles.pParticles[i].f4Position;
 	vec3 f3ToEyeNormal = normalize(mainLayout.f4EyePosition.xyz - f4Center.xyz);
 
-	// Direction from velocity; guard zero-velocity (newly-spawned / stalled) — fall back to eye-facing
+	vec3 f3LeftNormal;
+	vec3 f3UpNormal;
+	EyeFacingAxes(f3ToEyeNormal, f3LeftNormal, f3UpNormal);
+
+	// Length axis along the velocity; at zero velocity the up axis makes the quad face the eye
 	vec3 f3Velocity = particles.pParticles[i].f4Velocity.xyz;
 	float fVelocitySquared = dot(f3Velocity, f3Velocity);
 	float fVelocityLength = sqrt(fVelocitySquared);
-	vec3 f3Direction = (fVelocitySquared > kfEpsilon * kfEpsilon) ? f3Velocity / fVelocityLength : f3ToEyeNormal;
+	vec3 f3Direction = (fVelocitySquared > kfEpsilon * kfEpsilon) ? f3Velocity / fVelocityLength : f3UpNormal;
 
 	float fWidth = particles.pParticles[i].fSize;
 	float fLength = particles.pParticles[i].fLength;
 
-	// Cross product front direction and eye to get left direction; guard view-parallel-velocity singularity (top-down RTS)
+	// Width axis perpendicular to the eye and length directions; the eye-facing left axis stays when the velocity runs along the view
 	vec3 f3CrossCandidate = cross(f3ToEyeNormal, f3Direction);
 	float fCrossSquared = dot(f3CrossCandidate, f3CrossCandidate);
-	vec3 f3LeftNormal;
 	if (fCrossSquared > kfEpsilon * kfEpsilon)
 	{
 		f3LeftNormal = f3CrossCandidate * inversesqrt(fCrossSquared);
-	}
-	else
-	{
-		vec3 f3WorldUp = abs(f3ToEyeNormal.z) < 0.999f ? vec3(0.0f, 0.0f, 1.0f) : vec3(1.0f, 0.0f, 0.0f);
-		f3LeftNormal = normalize(cross(f3ToEyeNormal, f3WorldUp));
 	}
 
 	// Calculate length multiplier of particle based on velocity (stretch-range reciprocal folded CPU-side)

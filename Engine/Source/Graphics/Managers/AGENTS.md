@@ -437,8 +437,9 @@ through `RetainedAreaBasis`: Long and Square shift in the GPU update pass, while
 relative draw order for overlapping premultiplied-alpha quads (see
 `RenderGlobal` for compaction), uploads active flipbooks to the per-framebuffer
 dynamic storage buffer, and writes both flipbook indirect draw counts every
-world frame — writing zero for the lighting-deposit pipeline when
-`bDepositLighting` in `RenderGlobal` is false.
+world frame — writing zero for both while the selected atlas is unloaded, and
+for the lighting-deposit pipeline also whenever `bDepositLighting` in
+`RenderGlobal` is false.
 
 ### ImGuiManager
 

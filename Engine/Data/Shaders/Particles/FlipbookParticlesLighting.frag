@@ -23,12 +23,6 @@ layout (location = 2) out vec4 f4OutColorBlue;
 void main()
 {
 	int32_t iTextureIndex = clamp(globalLayout.iExplosionFlipbookTextureIndex, 0, kiExplosionFlipbookCount - 1);
-	// Real flipbook atlases have >= 2 layers; skip the 1-layer opaque white placeholder while an atlas loads.
-	if (textureSize(pFlipbookTextures[nonuniformEXT(iTextureIndex)], 0).z <= 1)
-	{
-		discard;
-	}
-
 	float fFireWeight = 0.0f;
 	vec4 f4Sample = SampleFlipbookParticle(pFlipbookTextures[nonuniformEXT(iTextureIndex)], f2InTexcoord, fInNormalizedAge, fFireWeight);
 	if (f4Sample.a < 0.001f)

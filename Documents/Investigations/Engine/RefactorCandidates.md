@@ -83,11 +83,10 @@ top of the file. A session reviewing the log removes each row it handles.
 - 2026-12-22 claude/6a016ffa-0030-4941-a0f7-a043048ca0b6 —
   `Engine/Data/Shaders/Particles/SquareParticlesRender.vert:49` — Square
   particles and the visible path of `FlipbookParticlesRender.vert:55` each
-  build the same camera-facing quad corner, with the same two guards for a
-  camera at the particle and a near-vertical view; both copies are correct today
-  — move only the world corner position into one `ShaderFunctions.h` helper,
-  keeping sizing, texture rotation, projection, and the flipbook lighting path
-  where they are
+  build the same camera-facing quad corner, with the same guard for a camera at
+  the particle; both copies are correct today — move only the world corner
+  position into one `ShaderFunctions.h` helper, keeping sizing, texture
+  rotation, projection, and the flipbook lighting path where they are
 - 2026-12-22 claude/a6849d2f-f079-4566-a054-c5be99a1d043 —
   `Engine/Source/Input/Input.h:134` — both public `Input::RebindSlot` overloads
   are called only from `Input.cpp`, where four capture-completion branches each

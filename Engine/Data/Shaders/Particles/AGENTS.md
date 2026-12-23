@@ -46,10 +46,11 @@ ownership.
   scene geometry, using fragment terrain soft-fade for ground intersection),
   applies `SmokeShadow`, and outputs premultiplied linear HDR RGB paired with
   effective alpha for `PipelineFlags::kPremultipliedAlpha`. Flipbook lighting
-  deposit (`FlipbookParticlesLighting.frag`) must contribute no light from an
-  unloaded atlas placeholder (see the fragment shader for the rejection test)
-  and emits fire-weighted, edge-faded EWNS light (see `../AGENTS.md`
-  `## Lighting and Vector Invariants` for directional encoding).
+  deposit (`FlipbookParticlesLighting.frag`) emits fire-weighted, edge-faded
+  EWNS light (see `../AGENTS.md` `## Lighting and Vector Invariants` for
+  directional encoding). `ParticleManager`
+  (`../../../Source/Graphics/Managers/AGENTS.md#particlemanager`) owns when
+  either pass draws nothing.
 
 The Billboards shaders in this directory are a separate screen-space,
 alpha-blended system without spawn, update, or allocation storage. Do not

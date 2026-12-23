@@ -213,33 +213,28 @@ void CommandBufferRecordGlobal::RecordSmokeSpreadPipeline(VkCommandBuffer vkComm
 
 void CommandBufferRecordGlobal::RecordParticleUpdatePasses(VkCommandBuffer vkCommandBuffer, int64_t iCommandBuffer, Pipeline* pPipelines)
 {
-	BarrierInfo pBarriers[]
+	// Barrier: spawn compute → update compute read/write (particles), indirect read (dispatch and draw commands)
+	VkBufferMemoryBarrier pVkParticleSpawnBarriers[]
 	{
-		{.eDestination = BufferBarrier::kComputeRead, .vkBarrierBuffer = gpBufferManager->mLongParticlesStorageBuffer.mDeviceLocalVkBuffer},
-		{.eDestination = BufferBarrier::kShaderIndirectRead, .vkBarrierBuffer = pPipelines[kPipelineLongParticlesUpdate].mIndirectVkBuffer},
-		{.eDestination = BufferBarrier::kShaderIndirectRead, .vkBarrierBuffer = pPipelines[kPipelineLongParticlesRender].mIndirectVkBuffer},
-		{.eDestination = BufferBarrier::kComputeRead, .vkBarrierBuffer = gpBufferManager->mSquareParticlesStorageBuffer.mDeviceLocalVkBuffer},
-		{.eDestination = BufferBarrier::kShaderIndirectRead, .vkBarrierBuffer = pPipelines[kPipelineSquareParticlesUpdate].mIndirectVkBuffer},
-		{.eDestination = BufferBarrier::kShaderIndirectRead, .vkBarrierBuffer = pPipelines[kPipelineSquareParticlesRender].mIndirectVkBuffer},
+		Buffer::WholeBufferBarrier(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, gpBufferManager->mLongParticlesStorageBuffer.mDeviceLocalVkBuffer),
+		Buffer::WholeBufferBarrier(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_INDIRECT_COMMAND_READ_BIT, pPipelines[kPipelineLongParticlesUpdate].mIndirectVkBuffer),
+		Buffer::WholeBufferBarrier(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_INDIRECT_COMMAND_READ_BIT, pPipelines[kPipelineLongParticlesRender].mIndirectVkBuffer),
+		Buffer::WholeBufferBarrier(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, gpBufferManager->mSquareParticlesStorageBuffer.mDeviceLocalVkBuffer),
+		Buffer::WholeBufferBarrier(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_INDIRECT_COMMAND_READ_BIT, pPipelines[kPipelineSquareParticlesUpdate].mIndirectVkBuffer),
+		Buffer::WholeBufferBarrier(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_INDIRECT_COMMAND_READ_BIT, pPipelines[kPipelineSquareParticlesRender].mIndirectVkBuffer),
 	};
-	Buffer::RecordBarriers(vkCommandBuffer, pBarriers);
+	vkCmdPipelineBarrier(vkCommandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, static_cast<uint32_t>(std::size(pVkParticleSpawnBarriers)), pVkParticleSpawnBarriers, 0, nullptr);
 
 	gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerLongParticlesUpdate);
 	pPipelines[kPipelineLongParticlesUpdate].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer);
-	BarrierInfo pLongParticleBarrier[]
-	{
-		{.eDestination = BufferBarrier::kStorageBufferRead, .vkBarrierBuffer = gpBufferManager->mLongParticlesStorageBuffer.mDeviceLocalVkBuffer},
-	};
-	Buffer::RecordBarriers(vkCommandBuffer, pLongParticleBarrier);
+	VkBufferMemoryBarrier vkLongParticlesBarrier = Buffer::WholeBufferBarrier(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, gpBufferManager->mLongParticlesStorageBuffer.mDeviceLocalVkBuffer);
+	vkCmdPipelineBarrier(vkCommandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 1, &vkLongParticlesBarrier, 0, nullptr);
 	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerLongParticlesUpdate);
 
 	gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerSquareParticlesUpdate);
 	pPipelines[kPipelineSquareParticlesUpdate].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer);
-	BarrierInfo pSquareParticleBarrier[]
-	{
-		{.eDestination = BufferBarrier::kStorageBufferRead, .vkBarrierBuffer = gpBufferManager->mSquareParticlesStorageBuffer.mDeviceLocalVkBuffer},
-	};
-	Buffer::RecordBarriers(vkCommandBuffer, pSquareParticleBarrier);
+	VkBufferMemoryBarrier vkSquareParticlesBarrier = Buffer::WholeBufferBarrier(VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, gpBufferManager->mSquareParticlesStorageBuffer.mDeviceLocalVkBuffer);
+	vkCmdPipelineBarrier(vkCommandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 1, &vkSquareParticlesBarrier, 0, nullptr);
 	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerSquareParticlesUpdate);
 }
 

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness",
+  "symptom": "capture.mutex-held gives no way to wait for the other game client to exit",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/efa1885e-24e9-4996-b8e2-30d1e32873e8",
+  "evidence": "selector: ModelViewer capture blocked with capture.mutex-held by another worktree's game client; result: main tried a shell polling loop, which Invoke-PreToolUseHook.ps1 rejected, then used a background Wait-Process on the holder's PID and redispatched the runner; cost: one rejected command, one replacement wait and one extra runner dispatch; bounding: the reference could name a background Wait-Process on the holder as the wait"
+}

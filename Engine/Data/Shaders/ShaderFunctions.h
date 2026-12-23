@@ -290,6 +290,16 @@ vec3 SrgbToLinear(vec3 f3Srgb)
 	return mix(pow((f3Clamped + vec3(0.055f)) / 1.055f, vec3(2.4f)), f3Clamped / 12.92f, lessThanEqual(f3Clamped, vec3(0.04045f)));
 }
 
+// Unit left and up axes of a quad facing the eye, for a unit f3ToEyeNormal. The reference axis switches from +Z to +X
+// near a vertical view, where +Z runs along the view.
+void EyeFacingAxes(vec3 f3ToEyeNormal, out vec3 f3LeftNormal, out vec3 f3UpNormal)
+{
+	vec3 f3WorldUp = abs(f3ToEyeNormal.z) < 0.999f ? vec3(0.0f, 0.0f, 1.0f) : vec3(1.0f, 0.0f, 0.0f);
+	f3LeftNormal = normalize(cross(f3ToEyeNormal, f3WorldUp));
+	// Cross of two perpendicular unit vectors is already unit; no outer normalize needed
+	f3UpNormal = cross(f3LeftNormal, f3ToEyeNormal);
+}
+
 vec4 SampleFlipbookParticle(sampler2DArray flipbookTexture, vec2 f2Texcoord, float fNormalizedAge, out float fFireWeight)
 {
 	int32_t iLayerCount = max(textureSize(flipbookTexture, 0).z, 1);

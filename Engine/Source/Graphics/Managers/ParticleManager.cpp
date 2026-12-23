@@ -153,7 +153,7 @@ void ParticleManager::RenderGlobal(int64_t iCommandBuffer, std::chrono::duration
 	bool bDepositLighting = gbLightingRefreshFrame && gpIsolatedLightingDeposit == nullptr && bFlipbookTextureReady
 	                     && gExplosionFlipbookLightingArea.mfCurrent > 0.0f && gExplosionFlipbookLightingIntensity.mfCurrent > 0.0f;
 
-	gpPipelineManager->mDynamicPipelines.mpPipelineMaps[kDynamicPipelineFlipbookParticles].at(kuiFlipbookCrc)->WriteIndirectBuffer(iCommandBuffer, miActiveFlipbookCount);
+	gpPipelineManager->mDynamicPipelines.mpPipelineMaps[kDynamicPipelineFlipbookParticles].at(kuiFlipbookCrc)->WriteIndirectBuffer(iCommandBuffer, bFlipbookTextureReady ? miActiveFlipbookCount : 0);
 	gpPipelineManager->mDynamicPipelines.mpPipelineMaps[kDynamicPipelineFlipbookParticlesLighting].at(kuiFlipbookCrc)->WriteIndirectBuffer(iCommandBuffer, bDepositLighting ? miActiveFlipbookCount : 0);
 }
 

@@ -57,11 +57,9 @@ void main()
 		float fEyeSquared = dot(f3EyeOffset, f3EyeOffset);
 		vec3 f3ToEyeNormal = (fEyeSquared > kfEpsilon * kfEpsilon) ? f3EyeOffset * inversesqrt(fEyeSquared) : vec3(0.0f, 0.0f, 1.0f);
 
-		// Perturb world up when view is near-vertical (top-down RTS camera).
-		vec3 f3WorldUp = abs(f3ToEyeNormal.z) < 0.999f ? vec3(0.0f, 0.0f, 1.0f) : vec3(1.0f, 0.0f, 0.0f);
-		vec3 f3LeftNormal = normalize(cross(f3ToEyeNormal, f3WorldUp));
-		// Cross of two perpendicular unit vectors is already unit; no outer normalize needed.
-		vec3 f3UpNormal = cross(f3LeftNormal, f3ToEyeNormal);
+		vec3 f3LeftNormal;
+		vec3 f3UpNormal;
+		EyeFacingAxes(f3ToEyeNormal, f3LeftNormal, f3UpNormal);
 
 		vec4 f4Position = f4Center;
 		f4Position.xyz += fQuadSize * -f3LeftNormal + f2InQuadVertex.x * 2.0f * fQuadSize * f3LeftNormal;
