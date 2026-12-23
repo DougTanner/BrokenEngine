@@ -46,7 +46,8 @@ its death explosions (`## Wreck Invariants`).
   ([exporter](../../../../../../DataPacker/Source/ExportJobs/AGENTS.md#model-alignment));
   these armed models require at least one. A launch uses the selected pair's
   yawed tube, its full aligned Z, and a flattened direction with zero Z. A
-  launch `MissilesPostRender::Spawn` refuses leaves the cooldown unchanged.
+  launch whose selected tube is outside the cell is skipped before any random
+  draw and leaves the cooldown unchanged.
 
 ## Fleet Health Invariants
 

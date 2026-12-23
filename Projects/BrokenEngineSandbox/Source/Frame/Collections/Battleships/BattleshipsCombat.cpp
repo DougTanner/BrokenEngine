@@ -229,6 +229,13 @@ void BattleshipsPostRender::SpawnMissiles(Frame& __restrict rFrame, const engine
 			continue;
 		}
 
+		// A tube can lie outside the cell its ship is in. The row is skipped before SampleShipHitboxOffset draws from
+		// randomEngine, because a draw cannot be undone, and its cooldown stays unchanged.
+		if (!engine::IsInsideCell(vecTubePosition))
+		{
+			continue;
+		}
+
 		float fCos = XMVectorGetX(vecHullDirection);
 		float fSin = XMVectorGetY(vecHullDirection);
 		XMVECTOR vecAlignedDirection = XMVector2Normalize(XMVectorSetZ(XMLoadFloat3(&tubes[static_cast<size_t>(iLaunchTube)].f3Direction), 0.0f));
@@ -240,7 +247,7 @@ void BattleshipsPostRender::SpawnMissiles(Frame& __restrict rFrame, const engine
 		});
 		XMVECTOR vecTargetOffset = SampleShipHitboxOffset(targetLocator.eType, eTargetController, rFrame.postRender.randomEngine);
 
-		bool bSpawned = MissilesPostRender::Spawn(rFrame,
+		MissilesPostRender::Spawn(rFrame,
 		{
 			.vecPosition = vecTubePosition,
 			.vecDirection = vecTubeDirection,
@@ -250,11 +257,6 @@ void BattleshipsPostRender::SpawnMissiles(Frame& __restrict rFrame, const engine
 			.fAcceleration = kfBattleshipMissileAcceleration,
 			.alignment = alignment,
 		});
-		// A refused launch leaves the cooldown unchanged.
-		if (!bSpawned)
-		{
-			continue;
-		}
 		rCurrentPostRender.pNextMissileFireTimes[i] = kBattleshipMissileCooldown;
 
 #if defined(BT_CLIENT)
