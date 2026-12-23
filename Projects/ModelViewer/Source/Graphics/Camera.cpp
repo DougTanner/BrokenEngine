@@ -25,9 +25,9 @@ void Camera::Update()
 
 	mVecPosition = XMVectorSetZ(mVecPosition, kfBaseHeightMeters);
 	mfCameraFraming = kfCameraFramingDefault;
-	mfShadowTexelFraming = mfCameraFraming;
-	mfLightingTexelFraming = mfCameraFraming;
 	CalculateMatricesAndVisibleArea();
+	mfShadowTexelFraming = mfCameraFraming * mfTexelCoverageRatio;
+	mfLightingTexelFraming = mfCameraFraming * mfTexelCoverageRatio;
 }
 
 void Camera::Fit(const XMFLOAT3A& rf3Center, float fRadius)

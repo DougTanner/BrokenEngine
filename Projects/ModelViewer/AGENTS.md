@@ -278,12 +278,13 @@ crash reporting without network upload.
 In orbit, the world camera follows the
 [shared camera contract](../../Engine/Source/Graphics/AGENTS.md#world-and-camera-contracts)
 at the default engine framing over the water anchor, with a separate model orbit
-pose used only for model draws. Flight uses the engine's tracked camera and
-world model matrices and eye position; orbit fitting and rotation survive
-toggles. The seed only selects the layout; its owning cell stays at the origin
-without a game session. Pass `RenderGlobal` one cell when the world is
-effectively visible and an empty span otherwise, once per acquired framebuffer
-after camera update.
+pose used only for model draws, except that orbit's shadow and lighting texel
+references take the minimum that contract sets at once on every update, with no
+contraction. Flight uses the engine's tracked camera and world model matrices
+and eye position; orbit fitting and rotation survive toggles. The seed only
+selects the layout; its owning cell stays at the origin without a game session.
+Pass `RenderGlobal` one cell when the world is effectively visible and an empty
+span otherwise, once per acquired framebuffer after camera update.
 
 The viewer supplies a presentation frame and sun input and writes the camera's
 model sun rotation (`mModelSunRotation`), whose reach the
