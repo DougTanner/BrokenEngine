@@ -20,6 +20,12 @@ top of the file. A session reviewing the log removes each row it handles.
 ## Entries
 
 - 2026-12-23 claude/f78a6450-0a31-41e9-8221-45fe2cd7cb99 —
+  `Engine/Source/Agent/AgentUiRegistry.h:83` — the item and window buffers,
+  their counts and the read index are public, so `AgentInput` and
+  `AgentCommandsClientGeneric.cpp` each pick the completed buffer themselves;
+  behavior is correct today — make that storage private and hand readers one
+  view of the completed items and one of the completed windows
+- 2026-12-23 claude/f78a6450-0a31-41e9-8221-45fe2cd7cb99 —
   `Projects/BrokenEngineSandbox/Source/Network/Client/ClientSession.cpp:184` —
   `ClientSession::OnServerLoad` and `Game::ResetGameState` each keep their own
   list of client state to clear, and the map fleet markers were once missing
