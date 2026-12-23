@@ -3,5 +3,5 @@
   "symptom": "Main reads the whole Plan queue when the user asks for a kind of Plan, such as a cleanup",
   "date": "2026-12-22",
   "sessionBranch": "claude/6a016ffa-0030-4941-a0f7-a043048ca0b6",
-  "evidence": "Get-NextPlanList.ps1 -Top 77 returned 9046 characters and a git grep listed the tier of every Plan, while the selected Plan was row 17 of 77; bounding: a locator returns only the newest eligible Plans of the requested kind with path, state, and tier"
+  "evidence": "Get-NextPlanList.ps1 -Top 77 returned 9046 characters and a git grep listed the tier of every Plan, while the selected Plan was row 17 of 77; bounding: a locator returns only the newest eligible Plans of the requested kind with path, state, and tier; selector: main read the opening lines of every Engine, Game and Tools Plan to find a cleanup Plan; result: 15759 characters in main context; bounding: a locator returns matching paths, tiers and one decisive excerpt each, or the listing carries tier and title"
 }

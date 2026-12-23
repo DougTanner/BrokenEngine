@@ -85,9 +85,7 @@ static void FormatNetworkPeerMetrics(common::Workbuffer& rWorkbuffer, const ENet
 	rWorkbuffer.Append(" ms\n");
 
 	gpProfileManager->mSmoothedRoundTripTime = iRtt;
-	gpProfileManager->mSmoothedRoundTripTime.Update();
 	gpProfileManager->mSmoothedJitter = engine::gpClient->mSmoothedJitterMicroseconds.mSmoothedValue / 1'000;
-	gpProfileManager->mSmoothedJitter.Update();
 }
 
 static void FormatNetworkTraffic(common::Workbuffer& rWorkbuffer)
@@ -133,9 +131,8 @@ static void FormatNetworkSynchronization(common::Workbuffer& rWorkbuffer)
 		gpProfileManager->mSmoothedReceived = iTotalReceived;
 	}
 	gpProfileManager->mSmoothedReceived.Update();
-	rWorkbuffer.Append("\nRecv: ");
+	rWorkbuffer.Append("\nRecv ahead: ");
 	rWorkbuffer.Append(gpProfileManager->mSmoothedReceived.mSmoothedValue);
-	rWorkbuffer.Append("/128");
 }
 
 static void FormatNetworkPrediction(common::Workbuffer& rWorkbuffer)

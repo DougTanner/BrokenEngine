@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/plan-alternatives.md",
+  "symptom": "main reads target source itself while comparing plan alternatives",
+  "date": "2026-12-22",
+  "sessionBranch": "claude/6a016ffa-0030-4941-a0f7-a043048ca0b6",
+  "evidence": "selector: Engine/Source/Profile/ProfileNetworkScreen.cpp lines 66-145 read by main before the alternatives pick; result: both researchers already agreed on the disputed fact, so the read changed nothing; bounding: pick from the researcher rows and leave verification to the redraft planner"
+}
