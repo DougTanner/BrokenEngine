@@ -77,11 +77,11 @@ void WrecksPostRender::Destroy(Frame& __restrict rFrame, const engine::CellStati
 	const WrecksInterpolate& rInterpolate = *rFrame.interpolate.pWrecks;
 	WrecksPostRender& rPostRender = *rFrame.postRender.pWrecks;
 
-	// Cell-subscription retention covers the primary subscribed cell and any cell overlapping the cell loaded area (or
-	// previous area when valid). Only the main thread writes those camera areas.
+	// bInLoadedArea holds for the cell at primaryCoordinate and for any cell overlapping the cell loaded area. Only the
+	// main thread writes that area.
 	engine::GridCoord primaryCoordinate = gpGame->HasFocusedClientEntity() ? gpGame->mClientGridCoordinate : engine::kOriginCoordinate;
 	XMVECTOR vecCellCenter = engine::CellCenterOffset(engine::gpCamera->mBasisCoordinate, rStaticData.coordinate);
-	bool bInLoadedArea = rStaticData.coordinate == primaryCoordinate || common::RectangleOverlapsHex(engine::gpCamera->mf4CellLoadedArea, vecCellCenter, engine::kCellDirections) || (engine::gpCamera->mbPreviousCellLoadedAreaValid && common::RectangleOverlapsHex(engine::gpCamera->mf4PreviousCellLoadedArea, vecCellCenter, engine::kCellDirections));
+	bool bInLoadedArea = rStaticData.coordinate == primaryCoordinate || common::RectangleOverlapsHex(engine::gpCamera->mf4CellLoadedArea, vecCellCenter, engine::kCellDirections);
 
 	engine::DestroySweep(rInterpolate, rPostRender, [&](int64_t i)
 	{

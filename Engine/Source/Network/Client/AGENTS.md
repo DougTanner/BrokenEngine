@@ -8,13 +8,11 @@ state, and receive buffers. The runtime owns connection and GUID persistence,
 connection outcomes (the modal message for a rejected, failed, or lost
 connection, and the frame transitions into a game on accept and back to the
 main menu on loss), discovery, the client active set and its visible-neighbor
-cache, the desired coordinates derived from them (also keeping confirmed cells
-under the camera's previous cell loaded area when
-`mbPreviousCellLoadedAreaValid` is set), the harness viewer pin, subscription
-and clock state, generic full-state and delta adoption, received-update
-buffering and confirmation, ordered receive draining, ACK/flush, resets, and
-live terrain preparation. `ClientSessionBase`, which the game client session
-inherits, holds the runtime and the desync core and owns static-data
+cache, the desired coordinates derived from them, the harness viewer pin,
+subscription and clock state, generic full-state and delta adoption,
+received-update buffering and confirmation, ordered receive draining, ACK/flush,
+resets, and live terrain preparation. `ClientSessionBase`, which the game client
+session inherits, holds the runtime and the desync core and owns static-data
 application, owned-entity event application, `Reconcile`, and the resync,
 disconnect, and server-load session resets. Like `GameBase::ResetSession`,
 `ClientSessionBase::ResetSessionForServerLoad` discards the camera tracking

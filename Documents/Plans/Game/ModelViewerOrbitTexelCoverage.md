@@ -47,11 +47,13 @@ This is pre-existing: the raw assignments are older than the coverage ratio.
 
 Recommended: share the engine's existing calculation instead of repeating it.
 
-1. Move the `CalculateMatricesAndVisibleArea()` call and the texel-reference
-   block that follows it in `CameraBase::Update` (`CameraBase.cpp:499-516`, with
-   its comments) unchanged into one protected `CameraBase` member taking the
-   display delta, for example `UpdateMatricesAndTexelFraming(float fDeltaTime)`.
-   `CameraBase::Update` calls it at the same place.
+1. Move the `CalculateMatricesAndVisibleArea` call and the texel-reference block
+   that follows it in `CameraBase::Update`, with its comments, unchanged into one
+   protected `CameraBase` member taking the display delta and the subscription
+   center that call passes on, for example
+   `UpdateMatricesAndTexelFraming(float fDeltaTime, std::optional<XMVECTOR>
+   optionalSubscriptionCenter = std::nullopt)`. `CameraBase::Update` calls it at
+   the same place with its own center; orbit passes none.
 2. `Camera::Update` takes `float fDeltaTime`, drops both raw assignments, and
    calls the shared member in place of `CalculateMatricesAndVisibleArea()`.
 3. `ModelViewerApplication::Render` passes its existing `fDeltaTime` at the

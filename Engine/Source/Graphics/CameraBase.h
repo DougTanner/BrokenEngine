@@ -92,12 +92,9 @@ public:
 	XMFLOAT2 mf2VisibleAreaQuadSize {};
 	XMFLOAT4 mf4RenderVisibleArea {};
 	XMFLOAT4 mf4LargeVisibleArea {};
-	// The cell loaded area: the world framing's ground footprint (minX, maxY, maxX, minY), evaluated relative to
-	// mOptionalSubscriptionCenter at its height when present, or empty otherwise.
+	// The cell loaded area: the world framing's ground footprint (minX, maxY, maxX, minY) around the subscription center
+	// at its height, or empty when no center is supplied.
 	XMFLOAT4 mf4CellLoadedArea {std::numeric_limits<float>::max(), std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest(), std::numeric_limits<float>::max()};
-	XMFLOAT4 mf4PreviousCellLoadedArea {};
-	bool mbPreviousCellLoadedAreaValid = false;
-	std::optional<XMVECTOR> mOptionalSubscriptionCenter;
 
 	enum class ObserverState : uint8_t
 	{
@@ -242,7 +239,7 @@ public:
 
 protected:
 
-	void CalculateMatricesAndVisibleArea();
+	void CalculateMatricesAndVisibleArea(std::optional<XMVECTOR> optionalSubscriptionCenter = std::nullopt);
 
 private:
 

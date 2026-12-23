@@ -165,8 +165,6 @@ CameraBase::CameraBase(const CameraSetup& rCameraSetup)
 void CameraBase::ClearCellLoadedArea()
 {
 	mf4CellLoadedArea = {std::numeric_limits<float>::max(), std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest(), std::numeric_limits<float>::max()};
-	mbPreviousCellLoadedAreaValid = false;
-	mOptionalSubscriptionCenter = std::nullopt;
 }
 
 void CameraBase::DiscardTrackingCaches()
@@ -395,11 +393,6 @@ void CameraBase::ShiftToRenderedCell(GridCoord cameraCoordinate)
 	mVecEyePosition = XMVectorAdd(mVecEyePosition, vecShift);
 	mVecWaterEyePosition = XMVectorAdd(mVecWaterEyePosition, vecShift);
 	mVecLastKnownTargetPosition = XMVectorAdd(mVecLastKnownTargetPosition, vecShift);
-	if (mOptionalSubscriptionCenter.has_value())
-	{
-		*mOptionalSubscriptionCenter = XMVectorAdd(*mOptionalSubscriptionCenter, vecShift);
-	}
-	ShiftArea(mf4PreviousCellLoadedArea, previousBasis.f2Offset);
 }
 
 void CameraBase::Update(const FrameInterpolateBase& rFrameInterpolate, float fDeltaTime, float fSunDeltaTime, bool bMainMenuFrame, const CameraTarget& rPulledTarget, std::optional<XMVECTOR> optionalSubscriptionCenter)
@@ -416,8 +409,6 @@ void CameraBase::Update(const FrameInterpolateBase& rFrameInterpolate, float fDe
 	{
 		ShiftToRenderedCell(rFrameInterpolate.renderBasis.coordinate);
 	}
-
-	mOptionalSubscriptionCenter = optionalSubscriptionCenter;
 
 	mfShake = std::max(mfShake - fDeltaTime * 2.0f, 0.0f);
 
@@ -496,7 +487,7 @@ void CameraBase::Update(const FrameInterpolateBase& rFrameInterpolate, float fDe
 	UpdateFraming();
 	UpdateFramingOverride();
 
-	CalculateMatricesAndVisibleArea();
+	CalculateMatricesAndVisibleArea(optionalSubscriptionCenter);
 
 	// Keep each world-texel reference at or above the rendered framing times the coverage ratio. Increases snap
 	// immediately for full viewport coverage; decreases contract at the existing independent rates so the density change
@@ -731,7 +722,7 @@ XMVECTOR XM_CALLCONV CameraBase::WorldToScreen(FXMVECTOR vecWorldPosition) const
 	return XMVectorSetW(XMVector3Project(vecWorldPosition, 0.0f, 0.0f, fViewportWidth, fViewportHeight, 0.0f, 1.0f, mMatProjection, mMatView, XMMatrixIdentity()), 1.0f);
 }
 
-void CameraBase::CalculateMatricesAndVisibleArea()
+void CameraBase::CalculateMatricesAndVisibleArea(std::optional<XMVECTOR> optionalSubscriptionCenter)
 {
 	// The eye derives from the framing: it sits on the view axis at the distance from the look-at where the projection
 	// shows the framing's half-height across the view-perpendicular plane through the look-at. Orthographic shows that
@@ -773,24 +764,23 @@ void CameraBase::CalculateMatricesAndVisibleArea()
 
 	// The cell loaded area uses the world framing's footprint at the subscription center's height so a framing override
 	// or camera height change loads no extra cells, and stays empty when no subscription center is supplied.
-	if (mOptionalSubscriptionCenter.has_value())
+	if (optionalSubscriptionCenter.has_value())
 	{
-		float fLoadedHeight = XMVectorGetZ(*mOptionalSubscriptionCenter);
+		float fLoadedHeight = XMVectorGetZ(*optionalSubscriptionCenter);
 		XMFLOAT4 f4LoadedFootprint = f4Footprint;
 		if (mbFramingOverride || fLoadedHeight != fLookAtHeight)
 		{
 			f4LoadedFootprint = FootprintAtFraming(mfCameraFraming, fLoadedHeight, fTilt, mbOrthographicProjection, fEyeFieldOfView, fTangentHalfFieldOfView, fAspectRatio);
 		}
 		XMFLOAT2 f2Center {};
-		XMStoreFloat2(&f2Center, *mOptionalSubscriptionCenter);
+		XMStoreFloat2(&f2Center, *optionalSubscriptionCenter);
 		ShiftArea(f4LoadedFootprint, f2Center);
 		mf4CellLoadedArea = f4LoadedFootprint;
 	}
 	else
 	{
-		mf4CellLoadedArea = XMFLOAT4 {std::numeric_limits<float>::max(), std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest(), std::numeric_limits<float>::max()};
+		ClearCellLoadedArea();
 	}
-	mbPreviousCellLoadedAreaValid = false;
 
 	mf4RenderVisibleArea = mf4LargeVisibleArea;
 	PadVisibleArea(mf4RenderVisibleArea);

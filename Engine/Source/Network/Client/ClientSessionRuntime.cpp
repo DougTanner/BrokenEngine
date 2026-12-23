@@ -769,19 +769,6 @@ void ClientSessionRuntime::UpdateDesiredCoordinates(std::string_view reason)
 		desiredArena.mBuffer.PushBack(kOriginCoordinate);
 	}
 
-	// During a camera jump the confirmed cells under the previous cell loaded area stay desired until the jump ends.
-	// They already hold their slots, so keeping them subscribes no new cell.
-	if (gpCamera->mbPreviousCellLoadedAreaValid)
-	{
-		for (const auto& [rCoordinate, rCell] : game::gpGame->mCells)
-		{
-			if (rCell.iConfirmedTick >= 0 && !ContainsCoordinate(desiredArena.mBuffer.Span<GridCoord>(), rCoordinate) && common::RectangleOverlapsHex(gpCamera->mf4PreviousCellLoadedArea, CellCenterOffset(gpCamera->mBasisCoordinate, rCoordinate), kCellDirections))
-			{
-				desiredArena.mBuffer.PushBack(rCoordinate);
-			}
-		}
-	}
-
 	SetDesiredCoordinates(desiredArena.mBuffer.Span<GridCoord>(), reason, game::gpGame->miTickCounter);
 }
 
@@ -936,7 +923,7 @@ void ClientSessionRuntime::ComputeActiveSet()
 		if (game::gpGame->HasFocusedClientEntity())
 		{
 			// The cell loaded area, packed (minX, maxY, maxX, minY): the world framing's footprint, so a framing
-			// override (the map) loads no extra cells, centred on the destination during a camera jump.
+			// override (the map) loads no extra cells, centered on the camera's subscription center.
 			const XMFLOAT4& rf4CellLoadedArea = gpCamera->mf4CellLoadedArea;
 			// The cell loaded area is in the camera basis cell's frame, which is not always the client cell: it lags a
 			// client-cell change and can be another coord entirely while render-camera selection falls back. Each

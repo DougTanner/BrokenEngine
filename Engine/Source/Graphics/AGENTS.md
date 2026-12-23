@@ -154,12 +154,11 @@ contracts, while Objects (`Objects/AGENTS.md`) own individual RAII handles.
   `CameraTarget::Tracked` target and a return from Observer mode each start a
   jump, whose offset decays onto the moving target
   (`CameraBase::UpdatePosition`). The cell loaded area (`mf4CellLoadedArea`)
-  evaluates the world framing's ground footprint around
-  `mOptionalSubscriptionCenter` at that center's height, and stays empty when
-  no subscription center is supplied; `mbPreviousCellLoadedAreaValid` stays
-  clear. After a session reset or a server load (`DiscardTrackingCaches`) the
-  position holds until a target ends the hold; `CameraBase::Update` owns which
-  targets end it and when a jump follows.
+  evaluates the world framing's ground footprint around the subscription center
+  passed to `CameraBase::Update`, at that center's height, and stays empty when
+  no subscription center is supplied. After a session reset or a server load
+  (`DiscardTrackingCaches`) the position holds until a target ends the hold;
+  `CameraBase::Update` owns which targets end it and when a jump follows.
   Mouse-wheel input updates a persisted, clamped framing target, with framing
   and velocity re-anchored while scrolling so repeated input stays smooth; the
   gameplay zoom ceiling is not a texel-grid boundary. A host may override the

@@ -10,9 +10,8 @@ removes every wreck of a cell that is outside the retained area. The primary
 subscribed cell is always retained: `mClientGridCoordinate` when a client entity
 is focused, otherwise the origin cell. The comment at lines 82-83 says so.
 
-Two descriptions leave that exception out, and say a cell loses its wrecks
-whenever it overlaps neither the camera's cell loaded area nor, during a camera
-jump, the previous one:
+Two descriptions leave that exception out, and say a cell can lose its unsunk
+wrecks only when it does not overlap the camera's cell loaded area:
 
 - the comment above the `WrecksPostRender::Destroy` declaration in `Wrecks.h`
   (lines 39-40);
@@ -58,7 +57,8 @@ signatures, or invariants.
 ## Acceptance criteria
 
 1. Both descriptions say the primary subscribed cell keeps its wrecks when it
-   overlaps neither loaded area, and that a sunk wreck is removed in any cell.
+   does not overlap the cell loaded area, and that a sunk wreck is removed in
+   any cell.
 2. No code changes.
 
 ## Notes
