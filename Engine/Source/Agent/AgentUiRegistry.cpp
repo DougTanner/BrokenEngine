@@ -182,7 +182,7 @@ void AgentUiRegistry::Swap()
 	riWindowCount = 0;
 	for (ImGuiWindow* pWindow : pContext->Windows)
 	{
-		if (!pWindow->WasActive)
+		if (!pWindow->Active)
 		{
 			continue;
 		}
@@ -271,7 +271,8 @@ void ImGuiTestEngineHook_ItemAdd(ImGuiContext* pContext, ImGuiID uiIdentifier, c
 {
 	const char* pcWindow = pContext->CurrentWindow->Name;
 	bool bDisabled = (pContext->CurrentItemFlags & ImGuiItemFlags_Disabled) != 0;
-	// ItemAdd invokes this hook before it sets LastItemData.Visible; use its exact rectangle/clip predicate here.
+	// ItemAdd passes the navigation rectangle, which excludes a slider's text label, and sets ImGuiItemStatusFlags_Visible
+	// from the full bounding box only after this hook. HookItemInfo merges that flag when ItemInfo follows ItemAdd.
 	bool bVisible = rBoundingBox.Overlaps(pContext->CurrentWindow->ClipRect);
 	engine::gpAgentUiRegistry->HookItemAdd(uiIdentifier, XMFLOAT4(rBoundingBox.Min.x, rBoundingBox.Min.y, rBoundingBox.Max.x, rBoundingBox.Max.y), pcWindow, bDisabled, bVisible);
 }
