@@ -12,16 +12,18 @@ public:
 	NetworkDiscoveryScanner();
 	~NetworkDiscoveryScanner();
 
-	void StartScan();
 	void Poll();
 
 	bool IsScanning();
 	enum class DiscoveryScannerFlags : uint8_t
 	{
-		kFound = 1 << 1,
+		kFound        = 1 << 1,
+		kLastPingSent = 1 << 2,
 	};
 
 private:
+
+	void SendPing(int64_t iAddress);
 
 	SOCKET muiSocket = INVALID_SOCKET;
 	common::Timer mTimer;

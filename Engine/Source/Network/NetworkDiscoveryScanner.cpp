@@ -24,6 +24,7 @@ NetworkDiscoveryScanner::NetworkDiscoveryScanner()
 		{
 			LOG(kNetwork, kError, "NetworkDiscoveryScanner bind failed: {}", WSAGetLastError());
 		}
+		mFlags.Set(DiscoveryScannerFlags::kLastPingSent);
 	}
 	else
 	{
@@ -39,6 +40,8 @@ NetworkDiscoveryScanner::NetworkDiscoveryScanner()
 	{
 		LOG(kNetwork, kError, "NetworkDiscoveryScanner ioctlsocket failed: {}", WSAGetLastError());
 	}
+
+	SendPing(INADDR_LOOPBACK);
 }
 
 NetworkDiscoveryScanner::~NetworkDiscoveryScanner()
@@ -46,24 +49,15 @@ NetworkDiscoveryScanner::~NetworkDiscoveryScanner()
 	closesocket(muiSocket);
 }
 
-void NetworkDiscoveryScanner::StartScan()
+void NetworkDiscoveryScanner::SendPing(int64_t iAddress)
 {
 	uint32_t uiMagic = static_cast<uint32_t>(kiDiscoveryMagic);
 
-	sockaddr_in localAddress {};
-	localAddress.sin_family = AF_INET;
-	localAddress.sin_port = htons(static_cast<uint16_t>(kiDiscoveryPort));
-	localAddress.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-	sendto(muiSocket, reinterpret_cast<const char*>(&uiMagic), sizeof(uiMagic), 0, reinterpret_cast<sockaddr*>(&localAddress), sizeof(localAddress));
-
-	if (!(gLaunchOptions.flags & LaunchOptionFlags::kLoopbackOnly))
-	{
-		sockaddr_in broadcastAddress {};
-		broadcastAddress.sin_family = AF_INET;
-		broadcastAddress.sin_port = htons(static_cast<uint16_t>(kiDiscoveryPort));
-		broadcastAddress.sin_addr.s_addr = htonl(INADDR_BROADCAST);
-		sendto(muiSocket, reinterpret_cast<const char*>(&uiMagic), sizeof(uiMagic), 0, reinterpret_cast<sockaddr*>(&broadcastAddress), sizeof(broadcastAddress));
-	}
+	sockaddr_in address {};
+	address.sin_family = AF_INET;
+	address.sin_port = htons(static_cast<uint16_t>(kiDiscoveryPort));
+	address.sin_addr.s_addr = htonl(static_cast<uint32_t>(iAddress));
+	sendto(muiSocket, reinterpret_cast<const char*>(&uiMagic), sizeof(uiMagic), 0, reinterpret_cast<sockaddr*>(&address), sizeof(address));
 
 	mTimer.Reset();
 }
@@ -82,12 +76,21 @@ void NetworkDiscoveryScanner::Poll()
 		uint8_t* pBytes = reinterpret_cast<uint8_t*>(&senderAddress.sin_addr);
 		std::snprintf(mpcFoundAddress, sizeof(mpcFoundAddress), "%u.%u.%u.%u", pBytes[0], pBytes[1], pBytes[2], pBytes[3]);
 		mFlags.Set(DiscoveryScannerFlags::kFound);
+		return;
+	}
+
+	// WSAECONNRESET reports that Windows refused the loopback ping because nothing on this computer listens on kiDiscoveryPort.
+	bool bRefused = iReceived == SOCKET_ERROR && WSAGetLastError() == WSAECONNRESET;
+	if (!(mFlags & DiscoveryScannerFlags::kLastPingSent) && (bRefused || mTimer.GetDeltaNs() >= kDiscoveryScanDuration))
+	{
+		mFlags.Set(DiscoveryScannerFlags::kLastPingSent);
+		SendPing(INADDR_BROADCAST);
 	}
 }
 
 bool NetworkDiscoveryScanner::IsScanning()
 {
-	return mTimer.GetDeltaNs() < kDiscoveryScanDuration;
+	return !(mFlags & DiscoveryScannerFlags::kLastPingSent) || mTimer.GetDeltaNs() < kDiscoveryScanDuration;
 }
 
 } // namespace engine

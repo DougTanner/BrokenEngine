@@ -19,6 +19,13 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-23 claude/20de312d-fa94-4680-b7a9-b589d0d1247c —
+  Engine/Source/Network/NetworkDiscoveryScanner.cpp:84 — let `Poll` read the
+  timer once and record the end of the scan in a flag that `PollDiscovery` reads
+  in place of `IsScanning`; the scan could then never end between two clock
+  reads, at the cost of one new flag replacing one function (optional; behavior
+  stays the same) — makes unnecessary:
+  Engine/Source/Network/NetworkDiscoveryScanner.cpp:93
 - 2026-12-23 claude/f557aeb3-484b-4192-8843-d82f6c696923 —
   `Tools/WorktreeCli/PlanMetadata.cpp:103` — `ParsePlanBytes` returns a `bool`
   that repeats `Plan::bValid`, and both callers ignore it; behavior is correct

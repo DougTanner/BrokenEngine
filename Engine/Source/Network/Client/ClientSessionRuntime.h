@@ -14,7 +14,6 @@ class NetworkDiscoveryScanner;
 enum class ClientSessionStateFlags : uint8_t
 {
 	kServerDiscovered           = 1 << 0,
-	kDiscoveryScanTimedOut      = 1 << 1,
 	kNoFreeSlotLogged           = 1 << 2,
 	kConnectionWasAccepted      = 1 << 3,
 	// Harness-only viewer pin: set by set_client_grid_coord, cleared by release_client_grid_coord or GameBase::ResetSession.

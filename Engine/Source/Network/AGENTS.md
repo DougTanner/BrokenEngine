@@ -119,9 +119,12 @@ are linked under `## See Also`.
   carrying nothing but the 4-byte magic number `kiDiscoveryMagic` ("BRKN") each
   way. The two halves must change together: the reply carries no payload, so the
   client takes the server's address from the reply's sender and connects on the
-  default game port. The scanner pings loopback before broadcasting to the LAN
-  so a same-machine server always wins the race, and `--loopback-only` stays
-  symmetric — responder bound to loopback, scanner skipping the broadcast.
+  default game port. The scanner asks this computer first: a scan opens with
+  only a loopback ping, and broadcasts to the LAN once, when Windows refuses
+  that ping because nothing here listens on the discovery port, or when a scan
+  window passes with no reply. The LAN then gets a full window of its own.
+  `--loopback-only` stays symmetric — responder bound to loopback, scanner
+  skipping the broadcast.
 - `NetworkMessages` owns engine packet field order, sizes, and paired
   encode/decode; evolve an engine packet through its shared layout rather than
   mirroring fields in client/server leaves. Numeric `OwnedEntityState` values

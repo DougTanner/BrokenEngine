@@ -51,8 +51,8 @@ Collection-slot hydration rules are in `../../Frame/Collections/AGENTS.md`.
   then every `kMapFleetMarkersRequestInterval` on a wall-clock timer, so the
   poll keeps its rate while the simulation is paused or time-scaled; it stops
   when the map closes, and the next open requests at once.
-- LAN discovery stops after recording a found address. A scan timeout records
-  the timeout, replaces the scanner, and immediately starts a fresh scan.
+- LAN discovery stops after recording a found address. A scan that finds no
+  server is replaced by a fresh scan at once.
 
 ## Reconciliation Invariants
 

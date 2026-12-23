@@ -318,7 +318,6 @@ void ClientSessionRuntime::ResetConnectionState()
 	ClearSubscriptionState();
 	mpDiscoveryScanner.reset();
 	mStateFlags.Set(ClientSessionStateFlags::kServerDiscovered, false);
-	mStateFlags.Set(ClientSessionStateFlags::kDiscoveryScanTimedOut, false);
 	mStateFlags.Set(ClientSessionStateFlags::kNoFreeSlotLogged, false);
 	mStateFlags.Set(ClientSessionStateFlags::kConnectionWasAccepted, false);
 }
@@ -359,7 +358,6 @@ void ClientSessionRuntime::StartDiscovery()
 	// Heap: discovery scanner and UDP socket construction
 	ScopedSuppressAllocationTracking suppress;
 	mpDiscoveryScanner = std::make_unique<NetworkDiscoveryScanner>();
-	mpDiscoveryScanner->StartScan();
 }
 
 void ClientSessionRuntime::PollDiscovery()
@@ -377,7 +375,6 @@ void ClientSessionRuntime::PollDiscovery()
 	}
 	else if (!mpDiscoveryScanner->IsScanning())
 	{
-		mStateFlags.Set(ClientSessionStateFlags::kDiscoveryScanTimedOut);
 		mpDiscoveryScanner.reset();
 		StartDiscovery();
 	}
