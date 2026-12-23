@@ -310,7 +310,7 @@ void main()
 
 	// Apply directional lighting
 	vec3 f3Directional = DirectionalLighting(pf4Lighting, n, mainLayout.fLightingDirectionalIntensity, mainLayout.fLightingDirectionalPower, mainLayout.fLightingDirectionalPowerMode);
-	vec3 f3Lighting = globalLayout.fLightingObjects * globalLayout.fLightingTimeOfDayMultiplier * f3Directional;
+	vec3 f3Lighting = globalLayout.fLightingObjects * f3Directional;
 	vec3 directionalLighting = f3Lighting * mix(baseColor.rgb, vec3(1.0f), globalLayout.fLightingObjectsAdd);
 
 	// Cook-Torrance specular from engine directional lights (EWNS cardinal directions)

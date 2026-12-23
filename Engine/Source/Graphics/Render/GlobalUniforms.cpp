@@ -241,6 +241,8 @@ static void PopulateSunAndLighting(shaders::GlobalLayout& rGlobalLayout, float f
 	rGlobalLayout.fLightingTimeOfDayMultiplier = fLightingTimeOfDayMultiplier;
 	// Smoke lighting multiplier folded with the time-of-day multiplier just above (AddSmoke).
 	rGlobalLayout.fSmokeLightingCombinedMultiplier = gCombineDirectionalEnabled.Get<bool>() ? fLightingTimeOfDayMultiplier * gSmokeLightingMultiplier.mfCurrent : 0.0f;
+	rGlobalLayout.fLightingTerrain = gLightingTerrain.mfCurrent * fLightingTimeOfDayMultiplier;
+	rGlobalLayout.fLightingObjects = gLightingObjects.mfCurrent * fLightingTimeOfDayMultiplier;
 	rGlobalLayout.fLightingWaterSkyboxOne = std::lerp(std::lerp(gLightingWaterSkyboxOneSunrise.mfCurrent, gLightingWaterSkyboxOne.mfCurrent, rfNoonPercent), gLightingWaterSkyboxOneNight.mfCurrent, MoonAmount(fSunAngle));
 	// Skybox normal soften blends a sunrise/sunset (low-sun) value toward a noon value by the noon feather (1 at solar noon, 0 toward both horizons / night).
 	rGlobalLayout.fLightingWaterSkyboxOneNormalSoften = std::lerp(gLightingWaterSkyboxOneNormalSoftenSunrise.mfCurrent, gLightingWaterSkyboxOneNormalSoftenNoon.mfCurrent, rfNoonPercent);

@@ -158,8 +158,6 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 		rPassNormalization.uiRingCount = uiRingCount;
 		rPassNormalization.uiDirectionCountBase = uiDirectionCountBase;
 	}
-	rGlobalLayout.fLightingTerrain = gLightingTerrain.mfCurrent;
-	rGlobalLayout.fLightingObjects = gLightingObjects.mfCurrent;
 	rGlobalLayout.fLightingAddTerrain = gLightingAddTerrain.mfCurrent;
 
 	rGlobalLayout.fSpreadDirectionalityStart = fSpreadDirectionalityStart;

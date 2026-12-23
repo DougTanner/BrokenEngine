@@ -184,8 +184,8 @@ struct GlobalLayout
 	float fCombinePassTotalScale INIT;
 	float pfCombineCurvePoints[kiMaxSpreadPasses] INIT; // Per-pass combine curve weights: LightingSpread.frag indexes by pass index; entries at or past fSpreadPassCount are unused
 	SpreadPassNormalizationLayout pSpreadPassNormalizations[kiMaxSpreadPasses] INIT; // Per-pass spread loop counts and weight-sum reciprocal: LightingSpread.frag indexes by pass index; entries at or past fSpreadPassCount are unused
-	float fLightingTerrain INIT;
-	float fLightingObjects INIT;
+	float fLightingTerrain INIT; // gLightingTerrain * fLightingTimeOfDayMultiplier (Terrain.frag)
+	float fLightingObjects INIT; // gLightingObjects * fLightingTimeOfDayMultiplier (Model.frag)
 
 	float fLightingAddTerrain INIT;
 	float fSpreadDirectionalityStart INIT;
