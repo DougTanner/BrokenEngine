@@ -32,7 +32,8 @@ static void AdmitMirrorFleetUuids(const FramePostRender& rPostRender)
 }
 
 // Living ships stay inside their cell while dying ships may drift out before removal. Omnis and Battleships stay at
-// their controller's effective flight height, while Fighters may rise above it over terrain.
+// their controller's effective flight height, while Fighters may rise above it over terrain. A living ship keeps the
+// destroyed time its type's Spawn sets; any other value can draw it shrunk or not at all.
 static void ValidateShipKinematics(const Frame& rFrame)
 {
 	ForEachShipType(rFrame, [](ShipType eType, const auto& rShipInterpolate, const auto& rShipPostRender)
@@ -57,6 +58,11 @@ static void ValidateShipKinematics(const Frame& rFrame)
 			else if (fHeight != fEffectiveHeight)
 			{
 				throw std::ios_base::failure("Frame ship height");
+			}
+			std::chrono::duration<float> livingDestroyedTime = eType == ShipType::kOmni ? std::chrono::duration<float>::zero() : std::chrono::duration<float>(-1.0f);
+			if (!bDying && rShipInterpolate.pDestroyedTimes[i] != livingDestroyedTime)
+			{
+				throw std::ios_base::failure("Frame ship destroyed time");
 			}
 		}
 	});

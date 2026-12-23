@@ -118,9 +118,10 @@ heading turn in `ShipBehaviours` follows the
   `pVecDamageDirections` failing `common::IsValidVector<false>` or its
   squared-length bound. On build-local `Frame` reads (`ValidateShipKinematics`,
   `Frame.cpp`), non-dying ship rows must lie inside the cell
-  (`engine::IsInsideCell`), Omni and Battleship heights must equal their
-  controller's `EffectiveShipFlightHeight`, and Fighter heights must be at or
-  above `EffectiveShipFlightHeight` (allowing terrain-raised Fighters).
+  (`engine::IsInsideCell`) and hold in `pDestroyedTimes` exactly the value their
+  type's `Spawn` sets, Omni and Battleship heights must equal their controller's
+  `EffectiveShipFlightHeight`, and Fighter heights must be at or above
+  `EffectiveShipFlightHeight` (allowing terrain-raised Fighters).
 - Path queries and the terrain-contact start snap use the ship type's clearance
   tier graph (`ShipTypeClearanceTier`, looked up via `NavigationTierData`),
   except that `ComputeNavigation` gives a fleet Battleship with escorting
