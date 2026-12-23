@@ -369,6 +369,9 @@ function Resolve-AgentSharedDataStatus([string] $WorktreeRoot, [string] $Primary
 		}
 	}
 
+	# A build that will use Local data waits here too, because this wait is bounded and fails with a TimeoutException.
+	# While the holder's Bootstrap-AgentTools.ps1 export runs, skipping this wait only moves that build, in the same
+	# Windows session, to its own DataPacker run's wait on the BrokenEngineDataPacker mutex, which has no timeout.
 	$stamp = Invoke-AgentBootstrapLock -PrimaryCheckout $PrimaryCheckout -Action { return Get-AgentSharedDataStamp $PrimaryCheckout $Project }
 	try {
 		if (-not $stamp.StampPresent) { return New-SharedDataStatus 'stamp-missing' $stamp }
