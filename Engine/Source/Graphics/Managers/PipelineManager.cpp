@@ -295,7 +295,6 @@ void PipelineManager::CreateSmokeWindPipelines()
 	{
 		Pipelines ePipeline;
 		std::string_view name;
-		common::crc_t shaderCrc;
 		Texture* pSourceTexture = nullptr;
 		Texture* pDestinationTexture = nullptr;
 		VkBuffer* pVkActiveTileBuffer = nullptr;
@@ -303,8 +302,8 @@ void PipelineManager::CreateSmokeWindPipelines()
 	};
 	WindSpreadPipelineDescription pWindSpreadPipelineDescriptions[]
 	{
-		{.ePipeline = kPipelineWindSpreadComputeA, .name = "WindSpreadComputeA", .shaderCrc = data::kShadersWindWindSpreadOnecompCrc, .pSourceTexture = &gpTextureManager->mRenderTargetTextures.mWindTextureTwo, .pDestinationTexture = &gpTextureManager->mRenderTargetTextures.mWindTextureOne, .pVkActiveTileBuffer = &gpBufferManager->mpWindActiveTileVkBuffers[0], .pVkOccupancyBuffer = &gpBufferManager->mpWindOccupancyVkBuffers[0]},
-		{.ePipeline = kPipelineWindSpreadComputeB, .name = "WindSpreadComputeB", .shaderCrc = data::kShadersWindWindSpreadTwocompCrc, .pSourceTexture = &gpTextureManager->mRenderTargetTextures.mWindTextureOne, .pDestinationTexture = &gpTextureManager->mRenderTargetTextures.mWindTextureTwo, .pVkActiveTileBuffer = &gpBufferManager->mpWindActiveTileVkBuffers[1], .pVkOccupancyBuffer = &gpBufferManager->mpWindOccupancyVkBuffers[1]},
+		{.ePipeline = kPipelineWindSpreadComputeA, .name = "WindSpreadComputeA", .pSourceTexture = &gpTextureManager->mRenderTargetTextures.mWindTextureTwo, .pDestinationTexture = &gpTextureManager->mRenderTargetTextures.mWindTextureOne, .pVkActiveTileBuffer = &gpBufferManager->mpWindActiveTileVkBuffers[0], .pVkOccupancyBuffer = &gpBufferManager->mpWindOccupancyVkBuffers[0]},
+		{.ePipeline = kPipelineWindSpreadComputeB, .name = "WindSpreadComputeB", .pSourceTexture = &gpTextureManager->mRenderTargetTextures.mWindTextureOne, .pDestinationTexture = &gpTextureManager->mRenderTargetTextures.mWindTextureTwo, .pVkActiveTileBuffer = &gpBufferManager->mpWindActiveTileVkBuffers[1], .pVkOccupancyBuffer = &gpBufferManager->mpWindOccupancyVkBuffers[1]},
 	};
 	for (const WindSpreadPipelineDescription& rDescription : pWindSpreadPipelineDescriptions)
 	{
@@ -312,7 +311,7 @@ void PipelineManager::CreateSmokeWindPipelines()
 		{
 			.name = rDescription.name,
 			.flags = {PipelineFlags::kCompute, PipelineFlags::kUpdateAfterBind},
-			.ppShaders = {&mShaders.at(rDescription.shaderCrc)},
+			.ppShaders = {&mShaders.at(data::kShadersWindWindSpreadcompCrc)},
 			.descriptorInfos =
 			{
 				{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},

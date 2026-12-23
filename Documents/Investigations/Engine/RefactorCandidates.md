@@ -31,6 +31,9 @@ top of the file. A session reviewing the log removes each row it handles.
   on direct `Spawn` callers and a rewrite of the position rule in
   `Engine/Source/Frame/AGENTS.md`; the Blaster refusal must stay, because Omni
   muzzle shots reach it
+- 2026-12-23 claude/1efa2570-3c4c-4d2b-a827-2ada4d9f41ac —
+  Engine/Data/Shaders/ShaderGlobalLayout.h — size observation, 5,098
+  bt-token-v1. The change affects only a comment.
 - 2026-12-23 claude/f78a6450-0a31-41e9-8221-45fe2cd7cb99 —
   `Engine/Source/Agent/AgentUiRegistry.h:83` — the item and window buffers,
   their counts and the read index are public, so `AgentInput` and

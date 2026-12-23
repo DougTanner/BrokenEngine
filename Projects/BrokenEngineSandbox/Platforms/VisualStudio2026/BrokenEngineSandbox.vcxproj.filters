@@ -1835,12 +1835,6 @@
     <None Include="..\..\..\..\Engine\Data\Shaders\Wind\WindSpreadCommon.h">
       <Filter>Engine\Data\Shaders\Wind</Filter>
     </None>
-    <None Include="..\..\..\..\Engine\Data\Shaders\Wind\WindSpreadOne.comp">
-      <Filter>Engine\Data\Shaders\Wind</Filter>
-    </None>
-    <None Include="..\..\..\..\Engine\Data\Shaders\Wind\WindSpreadTwo.comp">
-      <Filter>Engine\Data\Shaders\Wind</Filter>
-    </None>
     <None Include="..\..\..\..\Engine\Data\Shaders\Smoke\SmokeOccupancyDilate.comp">
       <Filter>Engine\Data\Shaders\Smoke</Filter>
     </None>
@@ -1879,6 +1873,9 @@
     </None>
     <None Include="..\..\..\..\Engine\Data\Shaders\Smoke\SmokeOccupancyDilateCommon.h">
       <Filter>Engine\Data\Shaders\Smoke</Filter>
+    </None>
+    <None Include="..\..\..\..\Engine\Data\Shaders\Wind\WindSpread.comp">
+      <Filter>Engine\Data\Shaders\Wind</Filter>
     </None>
   </ItemGroup>
 </Project>

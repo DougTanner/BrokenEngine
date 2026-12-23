@@ -25,9 +25,11 @@ thresholds also changes smoke swirl.
 
 ## Sparse Dispatch Invariants
 
-- Each texture has matching occupancy storage. Each spread variant reads the
-  other texture's occupancy, while dilation writes the active list for its own
-  output variant. Crossing those indices produces stale dispatch coverage.
+- Each texture has its own occupancy storage and active list. The dilate for a
+  texture reads the other texture's occupancy and writes its own texture's
+  active list; the spread for that texture reads the other texture's wind and
+  marks its own texture's occupancy. Crossing those indices produces stale
+  dispatch coverage.
 - Dilation also visits every tile set in its output texture's own occupancy, and
   clears that bit, so wind left behind by camera movement is rewritten. Only the
   dilate for the texture being written dispatches; the other texture's occupancy
@@ -38,9 +40,9 @@ thresholds also changes smoke swirl.
 - Camera movement and zoom move the smoke area, so dilation remaps tile centers,
   and both spread variants remap samples, from current-area UV to previous-area
   UV through `SmokeUvToPreviousUv`.
-- Occupancy is rebuilt from nonzero output, so decay must reach exact zero.
-  Residual values prevent active tiles from retiring and turn sparse work into
-  persistent work.
+- The spread marks a tile only when its output exceeds the cutoff in
+  `WindSpread.comp`, so decay must reach that cutoff or sparse work becomes
+  persistent. Values at or below it can stay in the texture.
 - Stored velocity is world-oriented with +Y north. Every conversion between
   world velocity and texture UV flips Y, including advection and radial
   deposits.

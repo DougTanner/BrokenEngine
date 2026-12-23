@@ -161,7 +161,7 @@ struct GlobalLayout
 	float fWindToSmokePower INIT;
 	float fWindDiffusionHigh INIT;
 	float fWindDiffusionLow INIT;
-	float fWindTextureIndex INIT; // Blend factor: 0.0 = TextureOne, 1.0 = TextureTwo (continuous for interpolation)
+	float fWindTextureIndex INIT; // Wind texture written this frame: 0.0 = TextureOne, 1.0 = TextureTwo
 	uint32_t uiWindTilesX INIT;
 	uint32_t uiWindTilesY INIT;
 	vec2 f2WindTilesInverse INIT; // (1/uiWindTilesX, 1/uiWindTilesY) (WindOccupancyDilate output-tile-center UV)

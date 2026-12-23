@@ -595,8 +595,6 @@
     <None Include="..\..\..\..\Engine\Data\Shaders\Wind\WindDeposit.frag" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Wind\WindOccupancyDilate.comp" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Wind\WindSpreadCommon.h" />
-    <None Include="..\..\..\..\Engine\Data\Shaders\Wind\WindSpreadOne.comp" />
-    <None Include="..\..\..\..\Engine\Data\Shaders\Wind\WindSpreadTwo.comp" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Particles\SquareParticlesRender.vert" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Terrain\Terrain.frag" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Terrain\Terrain.vert" />
@@ -634,6 +632,7 @@
     <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesRender.vert" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Particles\FlipbookParticlesLighting.frag" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Smoke\SmokeOccupancyDilateCommon.h" />
+    <None Include="..\..\..\..\Engine\Data\Shaders\Wind\WindSpread.comp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
