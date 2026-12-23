@@ -19,6 +19,12 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-23 claude/f4be5d6f-02b6-4ad9-a50f-2124de4d1dbe —
+  DataPacker/Source/ExportJobs/ExportTexture.cpp:268 — `ProcessLiveCubemap` and
+  `ResolveCubemapFaceNames` (`ExportCubemapIbl.cpp:327`) each keep both ordered
+  lists of six cubemap face filenames and the choice of PNG before JPG; they
+  agree today — move the resolver and its tables beside `HasCubemapTag` in
+  `Texture/Texture.h` and call it from both
 - 2026-12-23 claude/20de312d-fa94-4680-b7a9-b589d0d1247c —
   Engine/Source/Network/NetworkDiscoveryScanner.cpp:84 — let `Poll` read the
   timer once and record the end of the scan in a flag that `PollDiscovery` reads
