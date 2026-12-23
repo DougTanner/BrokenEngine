@@ -10,7 +10,7 @@
 namespace engine
 {
 
-int64_t FindSnapshotIndex(const engine::Cell& rCell, int64_t iTick)
+static int64_t FindSnapshotIndex(const engine::Cell& rCell, int64_t iTick)
 {
 	int64_t iHeadTick = rCell.ppSnapshots[rCell.iSnapshotHead]->interpolate.iTick;
 	ASSERT(iTick >= iHeadTick);
@@ -260,14 +260,13 @@ CrcFastPathCoordResult CrcFastPathProcessCoord(CoordWork& rWork, int64_t iTarget
 		rCell.iHighWaterValidatedTick = std::max(rCell.iHighWaterValidatedTick, validateResult.iHighestMatch);
 
 		// Advance iConfirmedTick/iConfirmedOffset so any subsequent rollback starts at the new
-		// confirmed point. Required by the Part 1 invariant (no re-simulation of validated ticks).
+		// confirmed frame: a tick whose CRC matched the server must never be re-simulated.
 		rCell.iConfirmedTick = validateResult.iHighestMatch;
 		rCell.iConfirmedOffset = validateResult.iHighestMatchIndex;
 
 		if (!validateResult.bMatch)
 		{
 			result.bHandled = false;
-			result.iLowestUnresolvedMismatch = validateResult.iLowestUnresolvedMismatch;
 			if (!(rWork.scratch.flags & ReconcileScratchFlags::kSuppressRepeatLogs))
 			{
 				LOG(kNetwork, kDebug, "CrcFastPathProcessCoord Later CRC match left an unresolved speculative mismatch; rollback/replay required Coord: ({},{}) HighestMatch: {} LowestMismatch: {}", rWork.coord.iQ, rWork.coord.iR, validateResult.iHighestMatch, validateResult.iLowestUnresolvedMismatch);
@@ -277,7 +276,6 @@ CrcFastPathCoordResult CrcFastPathProcessCoord(CoordWork& rWork, int64_t iTarget
 	else if (!validateResult.bMatch)
 	{
 		result.bHandled = false;
-		result.iLowestUnresolvedMismatch = validateResult.iLowestUnresolvedMismatch;
 		if (!(rWork.scratch.flags & ReconcileScratchFlags::kSuppressRepeatLogs))
 		{
 			LOG(kNetwork, kDebug, "CrcFastPathProcessCoord No snapshot CRC match; rollback/replay required Coord: ({},{}) FirstMismatchTick: {}", rWork.coord.iQ, rWork.coord.iR, validateResult.iLowestUnresolvedMismatch);

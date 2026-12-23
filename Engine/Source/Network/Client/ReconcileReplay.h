@@ -43,7 +43,6 @@ enum class ReconcileScratchFlags : uint8_t
 {
 	kCrcFastPath        = 0x01,
 	kReplayed           = 0x02,
-	kShrunkRollback     = 0x04,
 	kResimulationOccurred      = 0x08,
 	kSuppressRepeatLogs = 0x10,
 };
@@ -107,11 +106,6 @@ struct CrcFastPathCoordResult
 {
 	bool bHandled = true;
 	RingLayout preWritebackLayout;
-	// Set only when bHandled == false. The lowest tick > post-walk iConfirmedTick whose ring
-	// frame uiSharedCrc did not match its server update — used by ReconcileCoord to shrink the
-	// full-replay rollback window. -1 when no mismatch is pending (e.g., fast path was blocked
-	// by a missing snapshot rather than a CRC failure).
-	int64_t iLowestUnresolvedMismatch = -1;
 };
 
 inline engine::Cell::PendingFullState* FindDuePendingFullState(engine::Cell& rCell, int64_t iTargetTick)
@@ -123,7 +117,6 @@ inline engine::Cell::PendingFullState* FindDuePendingFullState(engine::Cell& rCe
 	return &*rCell.optionalPendingFullState;
 }
 
-int64_t FindSnapshotIndex(const engine::Cell& rCell, int64_t iTick);
 CrcFastPathCoordResult CrcFastPathProcessCoord(CoordWork& rWork, int64_t iTargetTick);
 
 void ReconcileInjectPendingFullState(CoordWork& rWork, engine::Cell::PendingFullState& rPending);

@@ -63,11 +63,10 @@ static void AdoptUnreachablePendingFullState(CoordWork& rWork, engine::Cell::Pen
 	LOG(kNetwork, kWarning, "ReconcileCoord Adopted authoritative full state past update gap Coord: ({},{}) AdoptedTick: {}", rWork.coord.iQ, rWork.coord.iR, iAdoptedTick);
 }
 
-// Aggressive CRC walk: finds the highest matching ring frame across all server updates
-// in range, advances iConfirmedTick/iConfirmedOffset to it, and reports the lowest
-// unresolved mismatch (if any) past the new confirmed point. Returns true if the fast
-// path fully resolved this coord (writeback + catch-up already done, caller should
-// return); false if the caller should continue to full replay using rOutputResult.
+// CRC fast path: walks all server updates in range for the highest matching ring frame
+// and advances iConfirmedTick/iConfirmedOffset to it. Returns true if the fast path
+// fully resolved this coord (writeback + catch-up already done, caller should return);
+// false if the caller should continue toward full replay using rOutputResult.
 static bool ApplyCrcFastPath(CoordWork& rWork, const ReconcileInputs& rInputs, CrcFastPathCoordResult& rOutputResult)
 {
 	engine::Cell& rCell = *rWork.pCell;
@@ -115,103 +114,38 @@ static bool EarlyReturnIfNoServerData(CoordWork& rWork, const ReconcileInputs& r
 	return true;
 }
 
-// Determine rollback base: prefer the shrunk target (one tick before the lowest unresolved
-// mismatch), using the speculative ring frame at that logical offset as the starting state.
-// Fall back to iConfirmedTick if the shrunk target is unavailable or the walk didn't find
-// a mismatch (e.g., due pending full state or gap-only path). Only attempt shrunk rollback
-// if the base frame was CRC-validated — speculative frames from catch-up are guaranteed
-// wrong when a gap caused the mismatch.
-static void DetermineRollbackBase(CoordWork& rWork, const ReconcileInputs& rInputs, const CrcFastPathCoordResult& rFastPathResult, int64_t& riRollbackTick, int64_t& riRollbackOffset, bool& rbShrunkRollback)
+// Roll back to the confirmed frame, then replay within the consecutive range of server updates.
+// Adopting a due pending full state past that range returns without replaying.
+static void RunReplay(CoordWork& rWork, const ReconcileInputs& rInputs, int64_t iRollbackOffset)
 {
 	engine::Cell& rCell = *rWork.pCell;
-	CoordScratch& rScratch = rWork.scratch;
 
-	riRollbackTick = rCell.iConfirmedTick;
-	riRollbackOffset = rFastPathResult.preWritebackLayout.iConfirmedInner;
-	rbShrunkRollback = false;
-
-	if (rFastPathResult.iLowestUnresolvedMismatch > rCell.iConfirmedTick + 1 && FindDuePendingFullState(rCell, rInputs.iTargetTick) == nullptr)
-	{
-		int64_t iShrunkTick = rFastPathResult.iLowestUnresolvedMismatch - 1;
-		if (iShrunkTick <= rCell.iHighWaterValidatedTick)
-		{
-			int64_t iShrunkIndex = FindSnapshotIndex(rCell, iShrunkTick);
-			if (iShrunkIndex >= 0)
-			{
-				riRollbackTick = iShrunkTick;
-				riRollbackOffset = iShrunkIndex;
-				rbShrunkRollback = true;
-				rScratch.flags.Set(ReconcileScratchFlags::kShrunkRollback);
-			}
-		}
-	}
-}
-
-// Roll back to the selected base, inject a reachable pending full state, and replay the consecutive
-// range. The fallback retries from the typed full-confirmed layout after a provisional shrunk-base
-// desync; its range always holds the update at the tick after the confirmed one.
-enum class ReplayMode
-{
-	kPrimary,
-	kFallback,
-};
-
-static void RunReplay(CoordWork& rWork, const ReconcileInputs& rInputs, const RingLayout& rPreWritebackLayout, int64_t& riRollbackTick, int64_t& riRollbackOffset, ReplayMode eMode, int64_t& riReplayStart)
-{
-	engine::Cell& rCell = *rWork.pCell;
-	CoordScratch& rScratch = rWork.scratch;
-
-	if (eMode == ReplayMode::kFallback)
-	{
-		if (!(rScratch.flags & ReconcileScratchFlags::kSuppressRepeatLogs))
-		{
-			LOG(kNetwork, kDebug, "ReconcileCoord Provisional shrunk-rollback mismatch; retrying from full rollback Coord: ({},{}) DesyncTick: {}", rWork.coord.iQ, rWork.coord.iR, rScratch.iDesyncTick);
-		}
-		rScratch.iDesyncTick = -1;
-		rScratch.desyncExpectedCrc = 0;
-		rScratch.desyncActualCrc = 0;
-		rScratch.pDesyncClientFrame.reset();
-		rScratch.iLastValidatedIndex = -1;
-
-		riRollbackTick = rCell.iConfirmedTick;
-		riRollbackOffset = rPreWritebackLayout.iConfirmedInner;
-		rScratch.flags.Set(ReconcileScratchFlags::kShrunkRollback, false);
-	}
-
-	ReconcileRollbackCoord(rWork, riRollbackOffset);
+	ReconcileRollbackCoord(rWork, iRollbackOffset);
 
 	// Inject a due pending full state at the confirmed frame. Future states remain queued.
 	engine::Cell::PendingFullState* pDuePendingFullState = FindDuePendingFullState(rCell, rInputs.iTargetTick);
 	if (pDuePendingFullState != nullptr && pDuePendingFullState->iTick == rCell.iConfirmedTick)
 	{
 		ReconcileInjectPendingFullState(rWork, *pDuePendingFullState);
-		if (eMode == ReplayMode::kPrimary)
-		{
-			LOG(kNetwork, kVerbose, "ReconcileCoord Injected pending full state Coord: ({},{}) AtTick: {}", rWork.coord.iQ, rWork.coord.iR, rCell.iConfirmedTick);
-		}
+		LOG(kNetwork, kVerbose, "ReconcileCoord Injected pending full state Coord: ({},{}) AtTick: {}", rWork.coord.iQ, rWork.coord.iR, rCell.iConfirmedTick);
 	}
-	else if (eMode == ReplayMode::kPrimary && pDuePendingFullState != nullptr && pDuePendingFullState->iTick < rCell.iConfirmedTick)
+	else if (pDuePendingFullState != nullptr && pDuePendingFullState->iTick < rCell.iConfirmedTick)
 	{
 		LOG(kNetwork, kVerbose, "ReconcileCoord Discarded stale pending full state Coord: ({},{}) FullStateTick: {} ConfirmedTick: {}", rWork.coord.iQ, rWork.coord.iR, pDuePendingFullState->iTick, rCell.iConfirmedTick);
 		rCell.optionalPendingFullState.reset();
 	}
 
-	riReplayStart = riRollbackTick + 1;
-	int64_t iUncappedMaximumConsecutive = ReconcileFindReplayRangeCoord(rWork, riReplayStart);
+	int64_t iReplayStart = rCell.iConfirmedTick + 1;
+	int64_t iUncappedMaximumConsecutive = ReconcileFindReplayRangeCoord(rWork, iReplayStart);
 	pDuePendingFullState = FindDuePendingFullState(rCell, rInputs.iTargetTick);
-	if (eMode == ReplayMode::kPrimary && pDuePendingFullState != nullptr && pDuePendingFullState->iTick > iUncappedMaximumConsecutive)
+	if (pDuePendingFullState != nullptr && pDuePendingFullState->iTick > iUncappedMaximumConsecutive)
 	{
 		AdoptUnreachablePendingFullState(rWork, *pDuePendingFullState);
 		return;
 	}
 	int64_t iMaximumConsecutive = std::min(iUncappedMaximumConsecutive, rInputs.iTargetTick);
 
-	if (eMode == ReplayMode::kFallback)
-	{
-		ASSERT(iMaximumConsecutive >= riReplayStart);
-	}
-
-	ReconcileReplayCoord(rWork, riReplayStart, iMaximumConsecutive);
+	ReconcileReplayCoord(rWork, iReplayStart, iMaximumConsecutive);
 }
 
 // Compute output layout: confirmed frame + remaining replay/catch-up frames, plus up to
@@ -312,18 +246,8 @@ static void ReconcileCoord(CoordWork& rWork, const ReconcileInputs& rInputs)
 	rCell.iLastReplayConfirmedTick = rCell.iConfirmedTick;
 	rCell.iLastReplayServerUpdateCount = iCurrentUpdateCount;
 
-	int64_t iRollbackTick = 0;
-	int64_t iRollbackOffset = 0;
-	bool bShrunkRollback = false;
-	DetermineRollbackBase(rWork, rInputs, fastPathResult, iRollbackTick, iRollbackOffset, bShrunkRollback);
-
-	int64_t iReplayStart = 0;
-	RunReplay(rWork, rInputs, fastPathResult.preWritebackLayout, iRollbackTick, iRollbackOffset, ReplayMode::kPrimary, iReplayStart);
-
-	if (rScratch.iDesyncTick >= 0 && bShrunkRollback && rScratch.iDesyncTick == iReplayStart)
-	{
-		RunReplay(rWork, rInputs, fastPathResult.preWritebackLayout, iRollbackTick, iRollbackOffset, ReplayMode::kFallback, iReplayStart);
-	}
+	int64_t iRollbackOffset = fastPathResult.preWritebackLayout.iConfirmedInner;
+	RunReplay(rWork, rInputs, iRollbackOffset);
 
 	if (rScratch.iDesyncTick >= 0)
 	{
@@ -448,11 +372,11 @@ ReconcileDispatchResult ReconcileDispatcher::Run(const ReconcileInputs& rInputs)
 			{
 				if (rScratch.iDesyncTick >= 0)
 				{
-					LOG(kNetwork, kDebug, "Reconcile post-replay Rollback/replay exhausted with unresolved CRC mismatch Coord: ({},{}) NewConfirmedTick: {} Validated: {}/{} CrcFastPath: {} Replayed: {} ShrunkRollback: {} DesyncTick: {}", rWork.coord.iQ, rWork.coord.iR, rScratch.iNewConfirmedTick, rScratch.iLastValidatedIndex + 1, rScratch.iReplayStackCount, static_cast<bool>(rScratch.flags & kCrcFastPath), static_cast<bool>(rScratch.flags & kReplayed), static_cast<bool>(rScratch.flags & kShrunkRollback), rScratch.iDesyncTick);
+					LOG(kNetwork, kDebug, "Reconcile post-replay Rollback/replay exhausted with unresolved CRC mismatch Coord: ({},{}) NewConfirmedTick: {} Validated: {}/{} CrcFastPath: {} Replayed: {} DesyncTick: {}", rWork.coord.iQ, rWork.coord.iR, rScratch.iNewConfirmedTick, rScratch.iLastValidatedIndex + 1, rScratch.iReplayStackCount, static_cast<bool>(rScratch.flags & kCrcFastPath), static_cast<bool>(rScratch.flags & kReplayed), rScratch.iDesyncTick);
 				}
 				else
 				{
-					LOG(kNetwork, kDebug, "Reconcile post-replay Reconciliation resimulation completed without an unresolved CRC mismatch Coord: ({},{}) NewConfirmedTick: {} Validated: {}/{} CrcFastPath: {} Replayed: {} ShrunkRollback: {} DesyncTick: {}", rWork.coord.iQ, rWork.coord.iR, rScratch.iNewConfirmedTick, rScratch.iLastValidatedIndex + 1, rScratch.iReplayStackCount, static_cast<bool>(rScratch.flags & kCrcFastPath), static_cast<bool>(rScratch.flags & kReplayed), static_cast<bool>(rScratch.flags & kShrunkRollback), rScratch.iDesyncTick);
+					LOG(kNetwork, kDebug, "Reconcile post-replay Reconciliation resimulation completed without an unresolved CRC mismatch Coord: ({},{}) NewConfirmedTick: {} Validated: {}/{} CrcFastPath: {} Replayed: {} DesyncTick: {}", rWork.coord.iQ, rWork.coord.iR, rScratch.iNewConfirmedTick, rScratch.iLastValidatedIndex + 1, rScratch.iReplayStackCount, static_cast<bool>(rScratch.flags & kCrcFastPath), static_cast<bool>(rScratch.flags & kReplayed), rScratch.iDesyncTick);
 				}
 			}
 		}

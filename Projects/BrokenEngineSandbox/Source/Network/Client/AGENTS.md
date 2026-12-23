@@ -76,12 +76,11 @@ Collection-slot hydration rules are in `../../Frame/Collections/AGENTS.md`.
   debug-frame wait, transport polling and receive-buffer drains continue while
   subscription updates, simulation, and reconciliation remain stalled.
 
-Speculative and provisional CRC mismatches log at `kDebug`. Only a mismatch that
-survives full rollback/replay is a confirmed desync: it logs at `kError` with
-the differing CRCs and triggers recovery policy. With
-`kbDesynchronizationDebugFrames` enabled, the client requests the server
-snapshot, stalls until a response matching the requested tick and coordinate or
-`kDesyncDebugTimeout`, compares it, then recovers or disconnects. Disabled, it
-never requests or stalls for a real desync and immediately follows
-`kbDesynchronizationRecovery`; repeated recoveries within the configured window
-escalate to disconnect.
+Speculative CRC mismatches log at `kDebug`. Only a mismatch that survives full
+rollback/replay is a confirmed desync: it logs at `kError` with the differing
+CRCs and triggers recovery policy. With `kbDesynchronizationDebugFrames`
+enabled, the client requests the server snapshot, stalls until a response
+matching the requested tick and coordinate or `kDesyncDebugTimeout`, compares
+it, then recovers or disconnects. Disabled, it never requests or stalls for a
+real desync and immediately follows `kbDesynchronizationRecovery`; repeated
+recoveries within the configured window escalate to disconnect.

@@ -229,30 +229,12 @@ generating/consuming StatusChange events.
   are consumed from their buffer in the same pass
 - **`iHighWaterValidatedTick`**: once a Tick's `sharedCrc` has matched the
   server, it is never re-simulated — even if a later rollback's target would
-  reach back past it. Enforced in `ReconcileReplay.cpp`
+  reach back past it. Enforced in `ReconcileReplayTick.cpp`
 - **Mismatch path (rollback + replay)**: when the oldest un-confirmed Tick's
   `sharedCrc` disagrees with the server's:
-  1. Rollback — by default to the tick *before* the mismatch (**shrunk
-     rollback**), not all the way to `iConfirmedTick`, to minimize re-sim cost.
-     Full rollback to `iConfirmedTick` is used instead when any of the following
-     hold (see `ReconcileReplay.cpp` rollback-base selection):
-     - `iLowestUnresolvedMismatch <= iConfirmedTick + 1` — the mismatch sits
-       immediately above the confirmed floor, so no intermediate speculative
-       frame exists to shrink to
-     - An `optionalPendingFullState` is due at or before `iTargetTick` —
-       matching-tick injection or authoritative gap adoption requires the
-       confirmed rollback base. A future pending state remains queued and does
-       not disable shrunk rollback for current work
-     - No speculative snapshot exists in the ring at `iShrunkTick` (pruned or
-       never captured)
-     - Shrunk rollback was attempted but desynced at its very first replay tick
-       — interpreted as the speculative starting state being bad. The two-tier
-       fallback clears desync state, resets replay, and retries from
-       `iConfirmedTick`
-     - Note: the `Replayed: true` field in `Reconcile post-replay` log lines
-       means "rollback-and-replay pipeline ran" (non-fast-path), *not* "full
-       rollback was used" — the `ShrunkRollback:` field distinguishes shrunk vs
-       full rollback
+  1. Rollback to `iConfirmedTick`. The `Replayed: true` field in
+     `Reconcile post-replay` log lines means the rollback-and-replay pipeline
+     ran (non-fast-path)
   2. Replay each buffered server update tick-by-tick. `RunFrameTick` completes
      first; spawn and transfer StatusChanges are then applied in the post-tick
      tail, removed from the replay input, and any frame changed by them has its
