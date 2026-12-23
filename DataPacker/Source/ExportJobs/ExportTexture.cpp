@@ -13,7 +13,8 @@ std::optional<common::ChunkFlags_t> ExportTexture::Handles(const std::filesystem
 		return (rDirectoryEntry.is_directory() || bHasSupportedExtension) ? std::optional<common::ChunkFlags_t>(common::ChunkFlags_t({common::ChunkFlags::kTexture, common::ChunkFlags::kCubemap})) : std::nullopt;
 	}
 
-	return bHasSupportedExtension ? std::optional<common::ChunkFlags_t>(common::ChunkFlags::kTexture) : std::nullopt;
+	// An untagged file directly inside a [C] directory is never a standalone texture: ProcessLiveCubemap picks that cubemap's faces.
+	return (bHasSupportedExtension && !HasCubemapTag(rDirectoryEntry.path().parent_path())) ? std::optional<common::ChunkFlags_t>(common::ChunkFlags::kTexture) : std::nullopt;
 }
 
 static int64_t ComputeUncompressedTextureSize(VkFormat vkFormat, int64_t iWidth, int64_t iHeight, int64_t iMipLevels)

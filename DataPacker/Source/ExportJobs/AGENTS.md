@@ -84,7 +84,9 @@ its output.
 path components are inputs the output actually depends on: `[C]` marks cubemaps
 (`ExportTexture::Handles` accepts `[C]` only on directories or files whose
 extension is in `kpExtensions`, so tracked `[C]*.IblExport` proofs are never
-claimed as textures), `[A<cols>x<rows>]` marks 2D texture-array sprite sheets,
+claimed as textures; an untagged file directly inside a `[C]` directory is never
+a standalone texture, and `ExportTexture::ProcessLiveCubemap` picks that
+cubemap's faces), `[A<cols>x<rows>]` marks 2D texture-array sprite sheets,
 `[BC4]`/`[BC5]`/`[BC7]` select block formats, and a `Raw` component marks raw
 assets. Shader stage flags are added by the shader job. No chunk carries a
 compression flag: the chunk type alone says whether a chunk is compressed
