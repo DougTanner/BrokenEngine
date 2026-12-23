@@ -46,8 +46,6 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 	rInterpolate.puiTypeIndices[iSpawnIndex] = static_cast<uint8_t>(rSpawnInformation.iTypeIndex);
 	rInterpolate.pStartTimes[iSpawnIndex] = currentTime;
 
-	rInterpolate.pfTimePercents[iSpawnIndex] = rSpawnInformation.fTimePercent;
-
 	rInterpolate.piTrailCounts[iSpawnIndex] = static_cast<int32_t>(rSpawnInformation.iTrailCount);
 
 	float fPrimaryRotation = common::Random<XM_2PI>(rRandomEngine);

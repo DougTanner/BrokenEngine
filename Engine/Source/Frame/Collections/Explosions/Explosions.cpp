@@ -77,12 +77,8 @@ void ExplosionsPostRender::Destroy(game::Frame& __restrict rFrame, [[maybe_unuse
 
 	for (int64_t i = 0; i < rInterpolate.iCount; ++i)
 	{
-		int64_t iTypeIndex = rInterpolate.puiTypeIndices[i];
-		const ExplosionType& rType = ExplosionsInterpolate::sTypes.at(static_cast<size_t>(iTypeIndex));
-
 		SimulationTime startTime = rInterpolate.pStartTimes[i];
 		std::chrono::nanoseconds explosionTime = currentTime - startTime;
-		float fTimePercent = rInterpolate.pfTimePercents[i];
 
 		int64_t iTrailCount = rInterpolate.piTrailCounts[i];
 		std::chrono::nanoseconds endTime = 0ns;
@@ -90,7 +86,7 @@ void ExplosionsPostRender::Destroy(game::Frame& __restrict rFrame, [[maybe_unuse
 		// Release expired trails (cleanup happens every frame, not just at explosion expiration).
 		for (int64_t j = 0; j < iTrailCount; ++j)
 		{
-			std::chrono::nanoseconds trailEndTime = common::FloatSecondsToNanoseconds(fTimePercent * rType.trailDelayTime + rInterpolate.pTrailTimes[j][i]);
+			std::chrono::nanoseconds trailEndTime = common::FloatSecondsToNanoseconds(rInterpolate.pTrailTimes[j][i]);
 			if (explosionTime >= trailEndTime)
 			{
 				ReleaseIndexableElementAndClearHandle(rFrame, rInterpolate.pTrails[j][i]);

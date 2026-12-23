@@ -24,8 +24,8 @@ Why
 - Explosions currently lack screen-space visual punch; shockwaves
   add immediate impact feedback and heat distortion adds lingering
   atmospheric presence
-- Both effects reuse the existing explosion collection data
-  (start times, time percents) with no new collections
+- Both effects reuse the existing explosion collection (its start
+  times, plus the columns step 0 re-adds) with no new collections
 - A single fullscreen distortion pass handles both effects,
   sampling a copy of the scene texture with UV offsets computed per
   pixel from all active explosion sources
@@ -44,11 +44,12 @@ Dependencies
 Changes (12 files)
 ------------------
 
-0. PREREQUISITE: re-add ExplosionsInterpolate::pfSizePercents and
-   ExplosionsInterpolate::pVecPositions
-   Both were removed as dead SOA state after this plan was written.
-   Step 9 reads them, so they must be re-added first, through the
-   full add-collection-member checklist.
+0. PREREQUISITE: re-add ExplosionsInterpolate::pfSizePercents,
+   ExplosionsInterpolate::pVecPositions, and
+   ExplosionsInterpolate::pfTimePercents
+   All three were removed as dead SOA state after this plan was
+   written. Step 9 reads them, so they must be re-added first,
+   through the full add-collection-member checklist.
    Complete this step before any other change.
 
 1. Engine/Data/Shaders/ShaderLayoutsBase.h

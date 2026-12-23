@@ -15,8 +15,6 @@ void ExplosionsInterpolate::Update(game::FrameInterpolate& __restrict rCurrentFr
 	{
 		int64_t iTypeIndex = rCurrent.puiTypeIndices[i];
 
-		float fTimePercent = rCurrent.pfTimePercents[i];
-
 		int64_t iTrailCount = rCurrent.piTrailCounts[i];
 
 		const ExplosionType& rType = sTypes.at(static_cast<size_t>(iTypeIndex));
@@ -30,7 +28,7 @@ void ExplosionsInterpolate::Update(game::FrameInterpolate& __restrict rCurrentFr
 				continue;
 			}
 
-			std::chrono::duration<float> trailEndTime = fTimePercent * rType.trailDelayTime + rCurrent.pTrailTimes[j][i];
+			std::chrono::duration<float> trailEndTime = rCurrent.pTrailTimes[j][i];
 
 			// For expired trails, sync with zero intensity (they'll be removed in Destroy phase)
 			if (explosionTime >= common::FloatSecondsToNanoseconds(trailEndTime))
@@ -44,7 +42,7 @@ void ExplosionsInterpolate::Update(game::FrameInterpolate& __restrict rCurrentFr
 				continue;
 			}
 
-			float fTrailPercent = (std::chrono::duration<float>(common::NanosecondsToFloatSeconds<float>(explosionTime)) - fTimePercent * rType.trailDelayTime) / rCurrent.pTrailTimes[j][i];
+			float fTrailPercent = std::chrono::duration<float>(common::NanosecondsToFloatSeconds<float>(explosionTime)) / rCurrent.pTrailTimes[j][i];
 			fTrailPercent = std::clamp(fTrailPercent, 0.0f, 1.0f);
 
 			XMVECTOR vecTrailStart = rCurrent.pVecTrailStartPositions[j][i];

@@ -63,7 +63,6 @@ struct ExplosionType
 
 	std::chrono::duration<float> primaryTime = std::chrono::duration<float>(0.075f);
 
-	std::chrono::duration<float> trailDelayTime = std::chrono::duration<float>::zero();
 	std::chrono::duration<float> trailTimeMinimum = std::chrono::duration<float>(0.2f);
 	std::chrono::duration<float> trailTimeRandom = std::chrono::duration<float>(0.2f);
 	float fTrailIntensityMinimum = 0.025f;
@@ -111,8 +110,6 @@ struct ExplosionsInterpolate : public Collection<ExplosionsInterpolate>,
 	uint8_t* __restrict puiTypeIndices = nullptr;
 	SimulationTime* __restrict pStartTimes = nullptr;
 
-	float* __restrict pfTimePercents = nullptr;
-
 	// Trail state (separate arrays - pTrails[j] is array of all explosions' j-th trail)
 	int32_t* __restrict piTrailCounts = nullptr;
 	smoke_trails_t* pTrails[kiMaxExplosionTrails] = {};
@@ -123,7 +120,7 @@ struct ExplosionsInterpolate : public Collection<ExplosionsInterpolate>,
 
 	auto Members(this auto&& rSelf)
 	{
-		return std::tie(rSelf.puiTypeIndices, rSelf.pStartTimes, rSelf.pfTimePercents, rSelf.piTrailCounts, rSelf.pTrailTimes, rSelf.pTrails, rSelf.pfTrailIntensities, rSelf.pVecTrailStartPositions, rSelf.pVecTrailEndPositions);
+		return std::tie(rSelf.puiTypeIndices, rSelf.pStartTimes, rSelf.piTrailCounts, rSelf.pTrailTimes, rSelf.pTrails, rSelf.pfTrailIntensities, rSelf.pVecTrailStartPositions, rSelf.pVecTrailEndPositions);
 	}
 	auto OwnedHandles(this auto&& rSelf)
 	{
