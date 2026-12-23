@@ -9,7 +9,7 @@ description: >-
   request explicitly asks to execute `/next-plan` or `$next-plan` and claim a
   Plan.
 disable-model-invocation: true
-argument-hint: "[tier1 | tier2 | tier3 | Documents/Plans/... | Projects/<Project>/Documents/Plans/... | partial pattern]"
+argument-hint: "[tier1 | tier2 | tier3 | Documents/Plans/... | Projects/<Project>/Documents/Plans/... | kind of Plan | partial pattern]"
 allowed-tools: [Read, Write, Grep, Glob, Agent, Edit, PowerShell, Skill, AskUserQuestion]
 ---
 
@@ -40,6 +40,7 @@ The `argument-hint` value selects the Plan:
   mismatch.
 - A full `Documents/Plans/...` or `Projects/<Project>/Documents/Plans/...` path
   selects that Plan.
+- A kind of Plan (e.g. `a cleanup`, `refactor`) goes to step 2.
 - Any other argument, or a `Documents/Plans/...` path that names no Plan, is a
   case-sensitive partial match on the executable Plan paths visible to the
   current CLI, below each Plans root unless it starts with `Documents/Plans/`;
@@ -52,11 +53,19 @@ The `argument-hint` value selects the Plan:
 `Import-Module ./.agents/skills/next-plan/scripts/NextPlanWorkflowCommon.psm1; Get-NextPlanContext`
    Done when it reports the authoritative primary, owner, and provisioned
    WorktreeCli.
-2. Only when the user asks to see the queue, see it before selecting:
+2. Only when the user asks to see the queue or for a kind of Plan, run:
    `pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Get-NextPlanList.ps1`
-   Its only write is fetching session private project clones, and it reports a
-   bounded point-in-time projection — widen with `-Top <n>` only when a
-   decision needs more. Done when the requested listing is shown.
+   Its only write is fetching session private project clones; widen with
+   `-Top <n>` only when a decision needs more. For a kind, main runs it once
+   with `-Top 500` and picks the first `eligible` row whose file name clearly
+   fits or, if none, whose title does in one run of this search, opening no Plan
+   file:
+`Select-String -Path 'Documents/Plans/*/*.md','Projects/*/Documents/Plans/*/*.md' -Pattern '^# ' -List`
+   Step 3 claims the picked `path` with `-Plan`. With no `eligible` row, skip
+   the search and report the listing's reason; with no fit, say so. Both claim
+   nothing and stop per `stop-no-checkpoint` in
+   [claim-results.md](references/claim-results.md) `## nextAction`. Done when
+   the listing is shown or the pick is settled.
 3. Claim the selection as its own shell call in the canonical invocation
    form — bare:
 `pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1`

@@ -114,8 +114,7 @@ non-Plan drift and later primary advances.
 rows, then — hiding other-CLI Plans — the first Plans in selection order
 (`-Top` default) as `path`/`state` rows, with optional `agentCli`, `blockedBy`
 on a blocked row, `diagnostic` on an excluded one, and `claim` (`session`,
-`worktree`, `expiresAt`) on any row with a live claim. It never emits the whole
-tree, so a large Plan queue cannot flood the session. It deliberately reads the
+`worktree`, `expiresAt`) on any row with a live claim. It deliberately reads the
 session worktree's own tree and never moves it, so a Plan landed on primary
 after this session started shows up only after the claim script fast-forwards
 the session. Its eligible and claimed states are likewise an unguarded snapshot
