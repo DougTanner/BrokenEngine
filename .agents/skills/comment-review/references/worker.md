@@ -44,9 +44,9 @@ contract main reads is [`../SKILL.md`](../SKILL.md).
    present constraint. Judge `dense` from `charCount` and from facts the block
    or its function already states elsewhere.
    - Done when every scanned block is accepted with one class or rejected.
-4. Write each finding's replacement: `delete`, or the shortest present-tense
-   text that keeps every preserved-class fact `comment-classes.md` lists and
-   itself fails no class there.
+4. Write the replacement for each finding's quote: `delete`, or the shortest
+   present-tense text that leaves the comment with every fact
+   `comment-classes.md` preserves and itself fails no class there.
    - Route the block instead of guessing whenever the surviving constraint is
      not evident from the comment and the surrounding code.
    - Done when every accepted finding carries a replacement or a route.
@@ -61,9 +61,9 @@ contract main reads is [`../SKILL.md`](../SKILL.md).
 - Review comment bytes only. Code, string literals, comment formatting, and
   comment placement stay outside this review.
 - For a comment whose constraint code could and should enforce, keep the
-  constraint sentence in the replacement text, drop only the process or
-  navigation wording, and report the missing enforcement as a separate row whose
-  replacement slot is `route: /resolve-findings`.
+  constraint sentence, drop only the process or navigation wording, and report
+  the missing enforcement as a separate row whose replacement slot is
+  `route: /resolve-findings`.
 - Raise fresh findings only on the blocks step 2 kept. Report a pre-existing
   comment outside them as a residual and never as a finding.
 - Give each finding the severity the `comment-classes.md` `severity` column

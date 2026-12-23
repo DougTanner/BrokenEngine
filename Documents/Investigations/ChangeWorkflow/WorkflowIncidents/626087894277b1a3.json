@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "A request for a kind of Plan stops with nothing claimed while another session is landing, because the listing reports every free Plan as excluded",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/6a016ffa-0030-4941-a0f7-a043048ca0b6",
+  "evidence": "Get-NextPlanList.ps1 -Top 500 run twice: zero eligible rows, 37 then 38 excluded, nearly all with diagnostic \"landing in progress\"; step 2 says to stop with no eligible row and gives no wait, while Invoke-NextPlanClaim.ps1 waits for a landing itself. Cost: a repeated listing, a rejected polling call, and a claim by exact path of a row listed as excluded, against step 2."
+}

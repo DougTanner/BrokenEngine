@@ -60,10 +60,11 @@ Each `Findings` row is one line on this form:
 <ID> Medium|Low path:start-end — class: boilerplate | history | speculative | navigation | false | term | copied | dense — evidence — replacement: delete | <present-tense text> | route: /resolve-findings
 ```
 
-The evidence slot opens with the flagged block's current comment text in
+`path:start-end` names the whole comment block. The evidence slot opens with
+only the whole sentences or non-sentence text the finding changes or routes, in
 double quotes, each line's comment text as `scripts/Find-CommentBlocks.ps1`
 defines it beside `CommentPrefixPattern`, joined by single spaces, then gives
-the reason.
+the reason. The replacement, `delete` included, covers exactly that quote.
 
 Example:
 
