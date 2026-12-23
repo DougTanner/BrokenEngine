@@ -7,8 +7,7 @@ description: >-
   animation clip. Use when the user or a project's own asset workflow asks to
   clean up, retopologize, UV-unwrap, texture, rig, skin, weight, or animate a
   model that DataPacker packs. Not for only capturing an existing model
-  (/agent-harness) or for the user's final visual sign-off
-  (visual-verification.md).
+  (/agent-harness).
 allowed-tools: [Read, Write, PowerShell]
 ---
 
@@ -36,6 +35,7 @@ the matching guide is met or the pass limit is reached.
   - creature animation, one named clip per invocation:
     [`creature-animation.md`](references/creature-animation.md).
 - Source asset: the `.blend`, or the model file the first pass imports into one.
+  With `Regions`, it already lies in the owning data root; no pass imports it.
 - Owning data root: `Engine/Data` or `Projects/<Project>/Data`.
 - Reference images.
 - Companion path, optional: the project's own style and budget document or
@@ -48,9 +48,13 @@ the matching guide is met or the pass limit is reached.
 
 ## Steps
 
-1. Resolve the inputs and pick the guide. Ask the user for a missing input that
-   neither the request nor the companion settles. Done when every input has a
-   value.
+1. Resolve the inputs and pick the guide. Return `BLOCKED` naming each one that
+   neither the request nor the companion settles, except `Regions`. Done when
+   every input has a value.
+   - When the guide lists `Regions`, the model has its maps, and the request
+     brings no list in the form of
+     [`finding-regions.md`](references/finding-regions.md), one fresh `reviewer`
+     makes it from that file, the request, and the other inputs.
 2. Dispatch one fresh `implementer` for one Blender pass, on the pass route.
    Done when its handoff is back. A `BLOCKED` pass ends the loop: return
    `BLOCKED` with its blocker.
@@ -76,7 +80,8 @@ the matching guide is met or the pass limit is reached.
    - An export error that names the asset is a defect for the next pass. Go to
      step 6 without a capture.
    - Any other failure is not a defect: handle it under `/compile` `## Handoff`,
-     then pack again. It uses no pass.
+     then pack again. It uses no pass, but a second one in a row returns
+     `BLOCKED`.
 5. Dispatch one `runner` with the ModelViewer capture recipe of
    [`/agent-harness`](../agent-harness/SKILL.md). Done when the captures, or the
    defect that stopped them, are recorded.
@@ -92,7 +97,7 @@ the matching guide is met or the pass limit is reached.
      pictures.
    - Any other failed or `BLOCKED` capture is not a defect: handle it under
      `/agent-harness` `## Handoff`, then capture the same pack again. It uses no
-     pass.
+     pass, but a second one in a row returns `BLOCKED`.
 6. Go back to step 2, for at most five passes. Done when a step has returned a
    result.
    - After the fifth pass's pack and capture, dispatch one fresh `reviewer` to
@@ -103,6 +108,29 @@ the matching guide is met or the pass limit is reached.
      `NEEDS_ACTION` with the open defects.
    - When a defect stopped the fifth pass's captures, return `NEEDS_ACTION` with
      that defect and dispatch no reviewer.
+
+### Regions
+
+With `Regions`, first pack and capture the unedited asset as steps 4 and 5 say.
+An export defect or `BLOCKED` here ends the run before any region, the defect
+with `NEEDS_ACTION`. Then run steps 2 to 6 for each region in the list's order,
+with these differences:
+
+- Each pass and the reviewer also get the region's entry,
+  [`repairing-regions.md`](references/repairing-regions.md), and the captures
+  from before its first edit: the whole model's last ones of the region accepted
+  before it, or else those of the unedited asset.
+- When a pass returns a batch of pictures for other agents to draw, run it and
+  repeat step 2 with the pictures, for a pass that starts at step 4 of
+  `repairing-regions.md`. This uses no pass.
+- Step 5 also captures the region's close copy, in a run of its own.
+- `accept`, `leave`, or the end of the fifth pass ends the region, not the loop.
+  Without `accept`, `BLOCKED` included, put back every file copied before the
+  region's first edit and delete each asset file the region added.
+- When the loop ends, delete the close copy's folder and, unless a pack's
+  `BLOCKED` ended it, pack once more. Return `BLOCKED` when the loop or this
+  pack ended so, `PASS` when every region was accepted and this pack succeeded,
+  otherwise `NEEDS_ACTION`, with this pack's defect if it has one.
 
 ### Packing another project
 
@@ -119,7 +147,7 @@ The `builder` runs these in order from the worktree root:
    when it exits. A non-zero exit returns the errors it logged.
 
 ```powershell
-$env:BT_DATAPACKER_NONINTERACTIVE = '1'; & '<worktree>\DataPacker\Platforms\VisualStudio2026\Output\DataPacker.exe' '<worktree>\Engine\Data' '<worktree>\Projects\<Project>\Data' '<worktree>\Projects\<Project>\Platforms\VisualStudio2026\Output\Data'
+(Get-Process -Id $PID).PriorityClass = 'BelowNormal'; $env:BT_DATAPACKER_NONINTERACTIVE = '1'; & '<worktree>\DataPacker\Platforms\VisualStudio2026\Output\DataPacker.exe' '<worktree>\Engine\Data' '<worktree>\Projects\<Project>\Data' '<worktree>\Projects\<Project>\Platforms\VisualStudio2026\Output\Data'
 ```
 
 ## Handoff
@@ -127,13 +155,17 @@ $env:BT_DATAPACKER_NONINTERACTIVE = '1'; & '<worktree>\DataPacker\Platforms\Visu
 Return the shared form in
 [`subagent-handoff.md`](../../references/subagent-handoff.md) `## Handoffs` with
 no extension field. `Status` is the loop's outcome, `Decisive checks` gives the
-number of passes used, and `Evidence` lists the last capture paths and the pass
-notes.
+number of passes used, and `Evidence` lists the last capture paths, the pass
+notes, and the region list. `Residuals` names each open defect, each region
+left, and each fault the work cannot repair, with its place.
 
 ## Rules
 
-- Captures are authoring feedback. Final visual acceptance stays with the user
-  under [`visual-verification.md`](../../references/visual-verification.md).
+- No step asks a person, shows one the work, or waits for one. What the inputs
+  leave open follows the guide, and `Residuals` names it.
+- One headless Blender runs at a time on the machine, packs included. The brief
+  of every dispatch that runs one, `builder` and `reviewer` included, cites
+  [`blender-pass.md`](references/blender-pass.md) `## Launch`.
 - DataPacker is the only checker of the converted file
   ([`ExportJobs/AGENTS.md`](../../../DataPacker/Source/ExportJobs/AGENTS.md)
   `## Scene and Model` states what it rejects). Rules it does not check are
@@ -146,6 +178,10 @@ notes.
 - [`references/mesh-cleanup.md`](references/mesh-cleanup.md) — the mesh guide,
   including orientation, pivots, and moving rigid parts.
 - [`references/pbr-texture.md`](references/pbr-texture.md) — the texture guide.
+- [`references/finding-regions.md`](references/finding-regions.md) — how one
+  worker finds the texture guide's `Regions`.
+- [`references/repairing-regions.md`](references/repairing-regions.md) — how a
+  region is repaired and judged.
 - [`references/creature-rigging.md`](references/creature-rigging.md) — the rig
   guide, for organic creatures only.
 - [`references/creature-animation.md`](references/creature-animation.md) — the

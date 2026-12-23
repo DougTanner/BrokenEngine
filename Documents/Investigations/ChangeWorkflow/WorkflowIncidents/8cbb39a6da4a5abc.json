@@ -3,5 +3,5 @@
   "symptom": "main-prints-temp-evidence-file-contents",
   "date": "2026-12-22",
   "sessionBranch": "claude/f4be5d6f-02b6-4ad9-a50f-2124de4d1dbe",
-  "evidence": "Two Temp/ evidence files read whole by main, where a user decision and a launch needed only named sections. Cost unmeasured. Bounding: read the named sections, or cite the file by path and heading to the worker."
+  "evidence": "Two Temp/ evidence files read whole by main, where a user decision and a launch needed only named sections. Cost unmeasured. Bounding: read the named sections, or cite the file by path and heading to the worker.; Checkpoint of this session's run: a search of a regions JSON file for three keys returned 13507 characters because each match carried nested camera records, and a hash listing of a data cache folder returned 12151 characters where equality of two scenes was the question; a picture batch listing, a list of recorded picks, and an enlarged verdict picture also entered main. Bounding: project only names and outcomes, compare only the current chunks, and return counts plus failures."
 }

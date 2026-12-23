@@ -14,12 +14,33 @@ Run the installed Blender that `FindBlender` in
 `DataPacker/Source/BlenderExport.cpp` selects, the version DataPacker converts
 with. Return `BLOCKED` when it is not installed.
 
-Write each pass script as a new file under `Temp/` and run it in the foreground
-with the host's maximum timeout, with the flags `ExportBlenderScene` in that
-same file uses:
+Only one headless Blender runs at a time on the whole machine, whichever session
+or document starts it. Right before each launch, run this command, which returns
+when every headless Blender it finds has ended:
 
 ```powershell
-& '<blender.exe>' --background --factory-startup --disable-autoexec --python-exit-code 1 --python '<worktree>\Temp\<pass script>.py' -- '<asset>.blend'
+Get-CimInstance Win32_Process -Filter "Name = 'blender.exe'" | Where-Object CommandLine -Match '\s(--background|-b)\s' | ForEach-Object { Wait-Process -Id $_.ProcessId -ErrorAction Ignore }
+```
+
+- Run it and each launch in the foreground with the host's maximum timeout. When
+  a command outlasts that, wait for the host's own notice that it ended; only
+  where the host stopped the wait, run the wait again.
+- Start the next Blender only after the last one ended, never two beside each
+  other in one tool call, in parallel calls, or in the background.
+- A DataPacker run counts as a headless Blender, because it starts one for each
+  changed Blender source. The main session therefore dispatches passes, packs,
+  and every other work that runs Blender one after another, across all assets.
+- The live Blender window of
+  [`/improve-model-shape`](../../improve-model-shape/SKILL.md) stays open, and
+  the command above does not wait for it. The main session dispatches no other
+  work that runs Blender while a shape pass works in it.
+
+Write each pass script as a new file under `Temp/` and run it with the flags
+`ExportBlenderScene` in that same `.cpp` file uses. Blender takes over the
+shell's priority class, so this starts it below normal priority:
+
+```powershell
+(Get-Process -Id $PID).PriorityClass = 'BelowNormal'; & '<blender.exe>' --background --factory-startup --disable-autoexec --python-exit-code 1 --python '<worktree>\Temp\<pass script>.py' -- '<asset>.blend'
 ```
 
 Open the file with

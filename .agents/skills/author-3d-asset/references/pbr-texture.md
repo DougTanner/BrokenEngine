@@ -5,6 +5,9 @@
 - Material intent: what each region is made of, how worn it is, and which parts
   emit light.
 - Turnaround references: images of the same subject from known directions.
+- `Regions`, for a model that already has its maps: the list that
+  [`finding-regions.md`](finding-regions.md) describes. A pass changes only its
+  one region.
 
 ## Captures
 
@@ -21,7 +24,8 @@ and
 channel means to the renderer.
 
 - Base color holds surface color only, with no painted light, shadow, or
-  reflection. The engine adds those.
+  reflection. The engine adds those. A region's repair keeps the soft sheen its
+  own paint already has, so that it matches the paint around it.
 - Metallic separates metal from non-metal cleanly, and roughness varies with the
   material and its wear.
 - Normal detail is tangent-space with green up, and raised parts look raised
@@ -57,8 +61,8 @@ channel means to the renderer.
 
 ### Image sources
 
-- Use an image-generation tool only when this host lists one. Otherwise project
-  the references and paint or bake in Blender.
+- Use an image-generation tool only when this host lists one or the companion
+  names one. Otherwise project the references and paint or bake in Blender.
 - Keep generated and working images under `Temp/`, and pack the final ones into
   the `.blend`. DataPacker matches loose images beside the source, or in a
   sibling `textures` folder, by name and wires them into inputs that are empty

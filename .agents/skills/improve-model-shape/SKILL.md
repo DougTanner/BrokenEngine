@@ -33,7 +33,10 @@ repository:
 
 - The Blender version `FindBlender` in `DataPacker/Source/BlenderExport.cpp`
   selects is running in a fresh window main opened for this pass alone, its
-  Blender MCP add-on enabled.
+  Blender MCP add-on enabled. Main opens it from a shell set to the priority
+  class in
+  [`blender-pass.md`](../author-3d-asset/references/blender-pass.md)
+  `## Launch`, which also says how it shares the machine with headless runs.
 - The Blender MCP server is in the user's own Codex configuration, its tools
   callable with no approval prompt, and every tool that reaches an outside
   service disabled.
