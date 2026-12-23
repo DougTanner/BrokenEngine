@@ -30,6 +30,8 @@ try {
 	$release=ConvertFrom-NextPlanProcessJson $response 'plan unclaim'
 	if($response.ExitCode -ne 0 -or [string]$release.code -notin @('released','already-absent')){Complete-Deferral $(if($response.ExitCode -eq 2){2}else{1}) $(if($response.ExitCode -eq 2){'blocked'}else{'error'}) 'defer.unclaim-failed' 'WorktreeCli did not release the Plan claim.' 'stop-report-to-user'}
 	$result.claim=[ordered]@{released=$true};$result.retained=[ordered]@{count=$retained.Count;truncated=($retained.Count -gt 10);paths=@($retained|Select-Object -First 10)}
+	$message='Plan claim deferred.'
+	if($release.PSObject.Properties.Name -ccontains 'remoteFailure'){$message+=" The remote claim was not released: $(([string]$release.remoteFailure).Trim().TrimEnd('.'))."}
 	# The release check above admits only 'released' and 'already-absent', and both take the deferral row's checkpoint route.
-	Complete-Deferral 0 'pass' ([string]$release.code) 'Plan claim deferred.' 'checkpoint-followup-gate'
+	Complete-Deferral 0 'pass' ([string]$release.code) $message 'checkpoint-followup-gate'
 } catch {if(Get-Command Test-NextPlanStateBlocker -ErrorAction SilentlyContinue){if(Test-NextPlanStateBlocker $_){Complete-Deferral 2 'blocked' 'defer.context-conflict' $_.Exception.Message 'stop-report-to-user'}};Complete-Deferral 1 'error' 'defer.failed' $_.Exception.Message 'stop-report-to-user'}

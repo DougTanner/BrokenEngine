@@ -11,6 +11,7 @@
     <ClCompile Include="..\..\LandingLockCommands.cpp" />
     <ClCompile Include="..\..\LandingLockLifecycle.cpp" />
     <ClCompile Include="..\..\PlanMetadata.cpp" />
+    <ClCompile Include="..\..\PlanRemoteClaims.cpp" />
     <ClCompile Include="..\..\PlanScheduler.cpp" />
     <ClCompile Include="..\..\PlanSchedulerClaims.cpp" />
     <ClCompile Include="..\..\SelfTestRunner.cpp" />
@@ -23,6 +24,7 @@
     <ClInclude Include="..\..\LandingLockCommands.h" />
     <ClInclude Include="..\..\LandingLockLifecycle.h" />
     <ClInclude Include="..\..\PlanMetadata.h" />
+    <ClInclude Include="..\..\PlanRemoteClaims.h" />
     <ClInclude Include="..\..\PlanScheduler.h" />
     <ClInclude Include="..\..\PlanSchedulerClaims.h" />
     <ClInclude Include="..\..\SelfTestRunner.h" />

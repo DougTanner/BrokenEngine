@@ -35,6 +35,8 @@ policy.
   `kuiRunProcessKillOnJobClose`, `kuiRunProcessNoWindow`, and
   `kuiRunProcessLowPriority` for `BELOW_NORMAL_PRIORITY_CLASS` on
   `CreateProcessW`, keeping the Job Object kill-on-close only),
-  `removedEnvironmentPrefix`, and `environmentOverrides` (present values
-  set/replace case-insensitively; `std::nullopt` removes inherited variables).
+  `removedEnvironmentPrefix`, `environmentOverrides` (present values set/replace
+  case-insensitively; `std::nullopt` removes inherited variables), and
+  `optionalDeadlineUtcTicks` (the wall-clock time at which the child's whole
+  process tree is ended; without it, `RunProcess` waits without limit).
   `RunGitWithOptions` forwards those options to `git.exe`.

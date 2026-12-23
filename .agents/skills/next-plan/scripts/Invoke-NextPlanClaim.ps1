@@ -9,6 +9,7 @@ $result=[ordered]@{schemaVersion='broken-engine-next-plan-claim-result/v16';stat
 $liveClaim=$null
 $liveClaimExpiresAt=$null
 $releasedHolder=$null
+$remoteReleaseFailures=[Collections.Generic.List[string]]::new()
 function ConvertTo-UtcDateTimeOffset($Value){if($null -eq $Value){return $null};if($Value -is [DateTimeOffset]){return $Value.ToUniversalTime()};if($Value -is [DateTime]){$utc=if($Value.Kind -eq [DateTimeKind]::Unspecified){[DateTime]::SpecifyKind($Value,[DateTimeKind]::Utc)}else{$Value.ToUniversalTime()};return [DateTimeOffset]::new($utc)};$parsed=[DateTimeOffset]::MinValue;if([DateTimeOffset]::TryParse([string]$Value,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeUniversal,[ref]$parsed)){return $parsed.ToUniversalTime()};return $null}
 function Set-LiveClaim([string]$PlanPath,[string]$State,$ExpiresAt=$null){$script:liveClaim=[ordered]@{claimed=$true;plan=$PlanPath;state=$State};$script:liveClaimExpiresAt=ConvertTo-UtcDateTimeOffset $ExpiresAt;$result.claim=$script:liveClaim}
 function Clear-LiveClaim{$script:liveClaim=$null;$script:liveClaimExpiresAt=$null;$result.claim=$null}
@@ -25,6 +26,7 @@ function Complete-Claim([int]$ExitCode,[string]$Status,[string]$Code,[string]$Me
 	if($null -ne $script:releasedHolder -and -not $result.Contains('holder')){$result.holder=$script:releasedHolder}
 	$result.status=$Status;$result.code=$Code;$result.message=$Message
 	if($null -ne $result.claim -and $Status -cne 'pass'){$result.message+=" This session's claim on '$($result.claim.plan)' remains held."}
+	foreach($failure in $remoteReleaseFailures){$result.message+=" $failure"}
 	$result.nextAction=$NextAction
 	$totalMs=$landingWaitClock.ElapsedMilliseconds
 	if($Status -cne 'pass' -or $totalMs -ge 15000){
@@ -39,6 +41,14 @@ function Complete-Claim([int]$ExitCode,[string]$Status,[string]$Code,[string]$Me
 	}
 	[Console]::Out.Write(($result|ConvertTo-Json -Depth 100 -Compress))
 	exit $ExitCode
+}
+# Returns the plan unclaim result code, or '' for unusable output, and keeps a remoteFailure for Complete-Claim to report.
+function Read-UnclaimCode($Response,[string]$PlanPath){
+	try{
+		$release=ConvertFrom-NextPlanProcessJson $Response 'plan unclaim'
+		if($release.PSObject.Properties.Name -ccontains 'remoteFailure'){$remoteReleaseFailures.Add("Removing the remote claim marker of '$PlanPath' failed earlier in this run: $(([string]$release.remoteFailure).Trim().TrimEnd('.')). This computer's next claim in that repository tries to remove a leftover marker.")}
+		return [string]$release.code
+	}catch{return ''}
 }
 # NUL-delimited porcelain v1 emits raw paths, so a path containing a space or a quotable character is never C-quoted;
 # a rename or copy record is followed by one extra field holding the original path, and both sides matter because both
@@ -613,7 +623,7 @@ try {
   }
   # A bare run holding a claim targets that Plan, so a claim healed away since the lookup ends in none or a fresh claim on
   # that same Plan, never in a claim on another Plan over this Plan's retained work.
-  $claimArguments=@('plan','claim-next','--repo',$context.CommonDirectory,'--primary-worktree',$context.Primary,'--worktree',$context.Worktree,'--branch',$context.SessionBranch,'--owner',$context.Owner,'--session',$context.Session);if($Plan){$claimArguments+=@('--plan',$Plan)}elseif($null -ne $pinnedPlan){$claimArguments+=@('--plan',$pinnedPlan)}elseif($hasTier){$claimArguments+=@('--tier',[string]$Tier)};if($AllowAgentCliMismatch){$claimArguments+='--allow-agent-cli-mismatch'}
+  $claimArguments=@('plan','claim-next','--repo',$context.CommonDirectory,'--primary-worktree',$context.Primary,'--worktree',$context.Worktree,'--branch',$context.SessionBranch,'--owner',$context.Owner,'--session',$context.Session);if($Plan){$claimArguments+=@('--plan',$Plan)}elseif($null -ne $pinnedPlan){$claimArguments+=@('--plan',$pinnedPlan)}elseif($hasTier){$claimArguments+=@('--tier',[string]$Tier)};if($AllowAgentCliMismatch){$claimArguments+='--allow-agent-cli-mismatch'};if($UserAuthorizedTakeover){$claimArguments+='--user-authorized-takeover'}
   $claimNextPhaseClock=[Diagnostics.Stopwatch]::StartNew()
   while($true){
    $script:targetedAgentCliMismatch=$null
@@ -637,8 +647,9 @@ try {
    }
    if($response.ExitCode -ne 0){
     Complete-PhaseTiming 'claim-next' $claimNextPhaseClock
-    if($claimErrorCode -cin @('local-app-data-unavailable','scan-failed','claim-scan-failed','storage-failed','guard-unavailable','claim-write-failed')){Clear-LiveClaim}
-    $detail=(($response.Stdout,$response.Stderr) -join "`n").Trim();$exit=if($response.ExitCode -eq 2){2}else{1};Complete-Claim $exit $(if($exit -eq 2){'blocked'}else{'error'}) 'claim.rejected' "WorktreeCli rejected the plan claim (exit $($response.ExitCode)). WorktreeCli reported: $detail" 'stop-report-to-user'
+    if($claimErrorCode -cin @('local-app-data-unavailable','scan-failed','claim-scan-failed','storage-failed','guard-unavailable','claim-write-failed','remote-claims-unavailable')){Clear-LiveClaim}
+    $noClaimSuffix=if($claimErrorCode -ceq 'remote-claims-unavailable'){"; $(Get-ClaimWaitOutcomePhrase)"}else{''}
+    $detail=(($response.Stdout,$response.Stderr) -join "`n").Trim();$exit=if($response.ExitCode -eq 2){2}else{1};Complete-Claim $exit $(if($exit -eq 2){'blocked'}else{'error'}) 'claim.rejected' "WorktreeCli rejected the plan claim (exit $($response.ExitCode))$noClaimSuffix. WorktreeCli reported: $detail" 'stop-report-to-user'
    }
    $code=$claimErrorCode
    if($code -cne 'none'){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;break}
@@ -646,6 +657,7 @@ try {
    if(Test-TipsAdvancedSinceSync $context $privateStates){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;continue retryLoop}
    $diagnosticPlan=if($Plan){$Plan}elseif($null -ne $pinnedPlan){$pinnedPlan}else{''}
    if($claim.PSObject.Properties.Name -ccontains 'agentCliLock' -and -not [string]::IsNullOrWhiteSpace([string]$claim.agentCliLock)){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;$result.agentCliLock=[string]$claim.agentCliLock;Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' "The requested Plan '$diagnosticPlan' is locked to agent CLI '$($result.agentCliLock)'." 'stop-no-checkpoint'}
+   if($claim.PSObject.Properties.Name -ccontains 'remoteHold'){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' "The requested Plan '$diagnosticPlan' cannot be claimed: $(([string]$claim.remoteHold).Trim().TrimEnd('.'))." 'stop-no-checkpoint'}
    $message=if($diagnosticPlan){Get-TargetedNoneMessage $context $diagnosticPlan}elseif($hasTier){"No eligible Tier $Tier Plan is available."}else{'No eligible Plan is available.'}
    if($result.Contains('moved')){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-moved' $message 'stop-report-to-user'}
    # The rerun as a partial pattern passes the gates above again, because the dirty gate let uncommitted Plans-root paths
@@ -657,7 +669,7 @@ try {
    # Every scheduler claim is created by this script with owner and session both set to the session ID, and plan unclaim
    # finds a claim by owner and session alone, using --worktree only to resolve the repository.
    $unclaim=Invoke-NextPlanProcess $context.WorktreeCli @('plan','unclaim','--repo',$context.CommonDirectory,'--worktree',$context.Worktree,'--owner',$result.holder.session,'--session',$result.holder.session) $context.Worktree
-   $releaseCode=try{[string](ConvertFrom-NextPlanProcessJson $unclaim 'plan unclaim').code}catch{''}
+   $releaseCode=Read-UnclaimCode $unclaim $diagnosticPlan
    if($unclaim.ExitCode -ne 0 -or $releaseCode -notin @('released','already-absent')){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;$exit=if($unclaim.ExitCode -eq 2){2}else{1};Complete-Claim $exit $(if($exit -eq 2){'blocked'}else{'error'}) 'claim.takeover-failed' "WorktreeCli did not release the claim session $($result.holder.session) holds on '$diagnosticPlan' (exit $($unclaim.ExitCode), code '$releaseCode'); no Plan was claimed." 'stop-report-to-user'}
    $script:releasedHolder=$result.holder
   }
@@ -678,7 +690,7 @@ try {
    if(Test-TipsAdvancedSinceSync $context $privateStates){
     if($freshProvisionalClaim){
      $unclaim=Invoke-NextPlanProcess $context.WorktreeCli @('plan','unclaim','--repo',$context.CommonDirectory,'--worktree',$context.Worktree,'--owner',$context.Owner,'--session',$context.Session) $context.Worktree
-     $releaseCode=try{[string](ConvertFrom-NextPlanProcessJson $unclaim 'plan unclaim').code}catch{''}
+     $releaseCode=Read-UnclaimCode $unclaim ([string]$claim.plan)
      if($unclaim.ExitCode -eq 0 -and $releaseCode -in @('released','already-absent')){
       Clear-LiveClaim;$pinnedPlan=$null;$claimedInThisRun=$false
       continue retryLoop

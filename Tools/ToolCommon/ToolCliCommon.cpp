@@ -182,9 +182,14 @@ static std::optional<std::vector<wchar_t>> BuildMergedEnvironmentBlock(std::wstr
 	return block;
 }
 
+static void CALLBACK TerminateJobAtDeadline([[maybe_unused]] PTP_CALLBACK_INSTANCE pInstance, void* pJob, [[maybe_unused]] PTP_TIMER pTimer)
+{
+	::TerminateJobObject(pJob, ERROR_TIMEOUT);
+}
+
 std::optional<ProcessResult> RunProcess(const std::filesystem::path* pExecutable, const std::vector<std::wstring>& rArguments, const RunProcessOptions& rOptions)
 {
-	bool bKillOnJobClose = (rOptions.uiFlags & kuiRunProcessKillOnJobClose) != 0;
+	bool bKillOnJobClose = (rOptions.uiFlags & kuiRunProcessKillOnJobClose) != 0 || rOptions.optionalDeadlineUtcTicks;
 	bool bMergeStandardError = (rOptions.uiFlags & kuiRunProcessMergeStandardError) != 0;
 	bool bNoWindow = (rOptions.uiFlags & kuiRunProcessNoWindow) != 0;
 	bool bLowPriority = (rOptions.uiFlags & kuiRunProcessLowPriority) != 0;
@@ -321,6 +326,14 @@ std::optional<ProcessResult> RunProcess(const std::filesystem::path* pExecutable
 	}
 	Handle handleProcess(processInformation.hProcess);
 	Handle handleThread(processInformation.hThread);
+	// The deleter waits for a running callback, which uses handleJob.
+	using ScopedDeadlineTimer = std::unique_ptr<TP_TIMER, decltype([](PTP_TIMER pTimer) noexcept
+	{
+		::SetThreadpoolTimer(pTimer, nullptr, 0, 0);
+		::WaitForThreadpoolTimerCallbacks(pTimer, TRUE);
+		::CloseThreadpoolTimer(pTimer);
+	})>;
+	ScopedDeadlineTimer pDeadlineTimer;
 	if (bKillOnJobClose)
 	{
 		if (::AssignProcessToJobObject(handleJob.Get(), handleProcess.Get()) == FALSE)
@@ -328,6 +341,25 @@ std::optional<ProcessResult> RunProcess(const std::filesystem::path* pExecutable
 			ReportProcessFailure(rOptions, "assign process to job");
 			::TerminateProcess(handleProcess.Get(), ERROR_PROCESS_ABORTED);
 			return std::nullopt;
+		}
+		// Terminating a job ends only the processes already in it, so the timer starts after the assignment.
+		if (rOptions.optionalDeadlineUtcTicks)
+		{
+			pDeadlineTimer.reset(::CreateThreadpoolTimer(TerminateJobAtDeadline, handleJob.Get(), nullptr));
+			if (pDeadlineTimer == nullptr)
+			{
+				ReportProcessFailure(rOptions, "create process deadline timer");
+				::TerminateProcess(handleProcess.Get(), ERROR_PROCESS_ABORTED);
+				return std::nullopt;
+			}
+			// A positive due time is absolute, so time the computer sleeps counts.
+			uint64_t uiDeadlineTicks = static_cast<uint64_t>(*rOptions.optionalDeadlineUtcTicks);
+			FILETIME dueTime
+			{
+				.dwLowDateTime = static_cast<DWORD>(uiDeadlineTicks),
+				.dwHighDateTime = static_cast<DWORD>(uiDeadlineTicks >> 32),
+			};
+			::SetThreadpoolTimer(pDeadlineTimer.get(), &dueTime, 0, 0);
 		}
 		if (::ResumeThread(handleThread.Get()) == static_cast<DWORD>(-1))
 		{
@@ -411,19 +443,29 @@ void SetToolName(std::string_view name)
 	sToolName = name;
 }
 
-int64_t PrintOwnerToken()
+std::optional<std::string> GenerateToken()
 {
 	unsigned char pBytes[16] {};
 	if (::BCryptGenRandom(nullptr, pBytes, static_cast<ULONG>(sizeof(pBytes)), BCRYPT_USE_SYSTEM_PREFERRED_RNG) < 0)
 	{
-		Fail("token generation failed");
-		return kiExitFailure;
+		return std::nullopt;
 	}
 	pBytes[6] = static_cast<unsigned char>((pBytes[6] & 0x0f) | 0x40);
 	pBytes[8] = static_cast<unsigned char>((pBytes[8] & 0x3f) | 0x80);
 	char pToken[37] {};
 	std::snprintf(pToken, sizeof(pToken), "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x", pBytes[0], pBytes[1], pBytes[2], pBytes[3], pBytes[4], pBytes[5], pBytes[6], pBytes[7], pBytes[8], pBytes[9], pBytes[10], pBytes[11], pBytes[12], pBytes[13], pBytes[14], pBytes[15]);
-	std::cout << pToken << '\n';
+	return pToken;
+}
+
+int64_t PrintOwnerToken()
+{
+	std::optional<std::string> optionalToken = GenerateToken();
+	if (!optionalToken)
+	{
+		Fail("token generation failed");
+		return kiExitFailure;
+	}
+	std::cout << *optionalToken << '\n';
 	return kiExitOk;
 }
 

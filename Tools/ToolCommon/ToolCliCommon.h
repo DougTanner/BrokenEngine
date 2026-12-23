@@ -70,6 +70,9 @@ struct RunProcessOptions
 	std::function<void(std::span<const char>)> OutputSink;
 	// When set, receives the composed failure text; null stays silent.
 	std::function<void(std::string_view)> FailureSink;
+	// Wall-clock time, in FILETIME ticks, at which the child's whole process tree is ended with exit code ERROR_TIMEOUT.
+	// Implies kuiRunProcessKillOnJobClose.
+	std::optional<int64_t> optionalDeadlineUtcTicks;
 };
 
 enum class FileIoErrorPhase
@@ -100,6 +103,7 @@ std::optional<ProcessResult> RunGitWithOptions(const std::vector<std::wstring>& 
 std::optional<std::string> RunGit(const std::vector<std::wstring>& rArguments);
 
 void SetToolName(std::string_view name);
+std::optional<std::string> GenerateToken();
 int64_t PrintOwnerToken();
 void Fail(std::string_view message);
 void FailWindows(std::string_view operation);

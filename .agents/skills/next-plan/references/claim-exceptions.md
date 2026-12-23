@@ -3,9 +3,9 @@
 Read this reference when a `/next-plan` run meets one of the rare branches
 below: a deferral, a runtime criterion only rendered pixels can settle, a
 retained-work resume, a targeted `none-available` result naming another
-session's claim or an `agentCliLock`, changes requested at the landing
-confirmation, or a preparation `BLOCKED` handoff with unconfirmed root cause.
-The workflow stays in [`/next-plan`](../SKILL.md).
+session's or computer's claim or an `agentCliLock`, changes requested at the
+landing confirmation, or a preparation `BLOCKED` handoff with unconfirmed root
+cause. The workflow stays in [`/next-plan`](../SKILL.md).
 
 ## Deferral
 
@@ -89,8 +89,11 @@ plain `git status`. Taking the Plan over, on the user instruction
 [`../SKILL.md`](../SKILL.md) `## Rules` requires, uses the targeted claim with
 `-UserAuthorizedTakeover` appended:
 `pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1 -Plan '<Plan path in message>' -UserAuthorizedTakeover`
-That switch is valid only with `-Plan`; nothing else releases another session's
-claim.
+Nothing else releases another session's claim.
+
+A Plan held on another computer has no `holder`. Offer or run its takeover only
+from the time the message names, first telling the user that the work may be
+unfinished there, or finished and not pushed.
 
 ## Agent CLI override
 

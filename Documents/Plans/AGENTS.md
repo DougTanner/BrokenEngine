@@ -58,11 +58,15 @@ still exits 0 with an empty `plans` array, an absent or untracked one exits 2
 with `plan-not-found`, and `status`, `code`, and `diagnostics` describe the
 whole tree.
 
-`/next-plan` validates then uses `plan claim-next`. Claims are PC-local, one per
-session, and last a fixed lifetime (`kiClaimLifetimeTicks`, in 100 ns ticks); a
-claim whose owning session or worktree no longer exists is orphaned, and
-self-healing releases an expired or orphaned claim automatically. Deferral is
-`plan unclaim`, which makes the plan immediately eligible again.
+`/next-plan` validates then uses `plan claim-next`. A claim is a local record,
+one per session, plus, in a repository with a Git remote, a hidden ref on that
+remote that shows the claim to other computers
+(`Tools/WorktreeCli/AGENTS.md` `### Remote claim refs`). The local record lasts
+a fixed lifetime (`kiClaimLifetimeTicks`, in 100 ns ticks); one whose owning
+session or worktree no longer exists is orphaned, and self-healing releases an
+expired or orphaned record automatically. Deferral is `plan unclaim`, which
+makes the plan immediately eligible again, on other computers once its ref is
+deleted.
 
 Completion uses `plan complete`; explicit rejection uses
 `plan reject --user-authorized-rejection`. Preparation deletes only the target
@@ -70,7 +74,9 @@ in the Git worktree, and the landing gate then removes its name from every other
 Plan's `dependsOn`, or puts in the new path when Git shows the Plan moved with
 its `createdUtc` unchanged
 (`.agents/skills/finalize-changes/references/landing-acceptance-table.md`
-`## Executable Plan check`). After landing succeeds, the claim is deleted.
+`## Executable Plan check`). After landing succeeds, the local claim record is
+deleted; the remote ref stays until primary is pushed, so no other computer
+starts the finished Plan again unasked.
 
 ## Plan files
 

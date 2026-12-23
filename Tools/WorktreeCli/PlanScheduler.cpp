@@ -2,6 +2,7 @@
 
 #include "CoordinationStore.h"
 #include "PlanMetadata.h"
+#include "PlanRemoteClaims.h"
 #include "PlanSchedulerClaims.h"
 #include "ToolCliCommon.h"
 
@@ -19,6 +20,7 @@ constexpr int64_t kiSchedulerGuardWaitSeconds = 500;
 constexpr uint32_t kuiArgumentUserAuthorizedRejection = 1ui32 << 0;
 constexpr uint32_t kuiArgumentLintOnly = 1ui32 << 1;
 constexpr uint32_t kuiArgumentAllowAgentCliMismatch = 1ui32 << 2;
+constexpr uint32_t kuiArgumentUserAuthorizedTakeover = 1ui32 << 3;
 
 static std::string_view ParseSessionAgentCli(std::string_view branch)
 {
@@ -79,6 +81,11 @@ static bool ParseArguments(std::span<wchar_t* const> argumentValues, int64_t iSt
 		if (option == L"--allow-agent-cli-mismatch")
 		{
 			rArguments.uiFlags |= kuiArgumentAllowAgentCliMismatch;
+			continue;
+		}
+		if (option == L"--user-authorized-takeover")
+		{
+			rArguments.uiFlags |= kuiArgumentUserAuthorizedTakeover;
 			continue;
 		}
 		if (option == L"--tier")
@@ -677,6 +684,9 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 		candidates.push_back(&rPlan);
 	}
 	std::sort(candidates.begin(), candidates.end(), PlanSelectionLess);
+	RemoteClaimRun remoteRun {.schedulerRoot = root};
+	std::unordered_map<std::wstring, RemoteClaimRepository> remoteRepositories;
+	std::string remoteHold;
 	for (const Plan* pPlan : candidates)
 	{
 		std::optional<std::filesystem::path> optionalClaimPath = ClaimPath(root, pPlan->path);
@@ -688,6 +698,30 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 		if (ReadClaim(*optionalClaimPath, occupied))
 		{
 			continue; // claimed by another session, or an unhealable record
+		}
+		// Network use must end before the landing guard below, which landings in other sessions wait for.
+		RemoteClaimRepository owningRepository {.directory = repository, .primaryCommit = Utf8ToWide(*optionalPrimaryCommit)};
+		for (const PrivateProjectHead& rPrimaryProject : primaryProjects)
+		{
+			if (pPlan->path.starts_with(rPrimaryProject.project.prefix))
+			{
+				owningRepository = {.directory = rPrimaryProject.project.repository.wstring(), .prefix = rPrimaryProject.project.prefix, .primaryCommit = Utf8ToWide(rPrimaryProject.commit)};
+			}
+		}
+		auto [remoteIt, bInserted] = remoteRepositories.try_emplace(owningRepository.directory, owningRepository);
+		if (bInserted && !PrepareRemoteClaims(remoteRun, remoteIt->second))
+		{
+			return Failure("remote-claims-unavailable", remoteRun.failure);
+		}
+		int64_t iClaimedAt = 0;
+		RemoteClaimOutcome eRemoteOutcome = ClaimRemotePlan(remoteRun, remoteIt->second, pPlan->path, optionalClaimPath->stem().wstring(), (rArguments.uiFlags & kuiArgumentUserAuthorizedTakeover) != 0, iClaimedAt, remoteHold);
+		if (eRemoteOutcome == RemoteClaimOutcome::kFailed)
+		{
+			return Failure("remote-claims-unavailable", remoteRun.failure);
+		}
+		if (eRemoteOutcome == RemoteClaimOutcome::kHeld)
+		{
+			continue;
 		}
 		std::optional<coordination::Locator> optionalLandingLocator = coordination::MakeLocator(L"landing", repository);
 		if (!optionalLandingLocator)
@@ -716,11 +750,15 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 		{
 			return Failure("landing-in-progress", "a landing or incomplete landing batch is active for this repository; retry after landing completes", kiExitStateConflict);
 		}
-		int64_t iClaimedAt = static_cast<int64_t>(coordination::CurrentUtcTicks());
 		nlohmann::json claim = {{"schemaVersion", 2}, {"repository", WideToUtf8(repository)}, {"plan", WideToUtf8(pPlan->path)}, {"owner", WideToUtf8(rArguments.owner)}, {"session", WideToUtf8(rArguments.session)}, {"worktree", WideToUtf8(worktree.wstring())}, {"branch", WideToUtf8(rArguments.branch)}, {"claimedAt", coordination::FormatUtcTimestamp(static_cast<uint64_t>(iClaimedAt))}, {"expiresAt", coordination::FormatUtcTimestamp(static_cast<uint64_t>(iClaimedAt + kiClaimLifetimeTicks))}};
 		if (!coordination::EnsureParentDirectory(*optionalClaimPath))
 		{
 			return Failure("claim-write-failed");
+		}
+		// A computer that slept after the push could write a local claim long after the claim time the ref records.
+		if (!CheckRemoteClaimDeadline(remoteRun, remoteIt->second))
+		{
+			return Failure("remote-claims-unavailable", remoteRun.failure);
 		}
 		if (!coordination::WriteMetadataAtomic(*optionalClaimPath, claim))
 		{
@@ -733,6 +771,10 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 	if (!targetedAgentCliLock.empty())
 	{
 		result["agentCliLock"] = targetedAgentCliLock;
+	}
+	if (!requestedPlan.empty() && !remoteHold.empty())
+	{
+		result["remoteHold"] = remoteHold;
 	}
 	PrintResult(std::move(result), 2);
 	return kiExitOk;
@@ -845,7 +887,13 @@ static int64_t RunUnclaim(const Arguments& rArguments)
 	{
 		return Failure("delete-failed");
 	}
-	PrintResult({{"status", "ok"}, {"code", "released"}}, 2);
+	nlohmann::json result = {{"status", "ok"}, {"code", "released"}};
+	std::string remoteFailure = ReleaseRemoteClaim(root, repository, plan, claim.path.stem().wstring());
+	if (!remoteFailure.empty())
+	{
+		result["remoteFailure"] = std::move(remoteFailure);
+	}
+	PrintResult(std::move(result), 2);
 	return kiExitOk;
 }
 
@@ -965,7 +1013,7 @@ int64_t RunPlanSchedulerCommand(std::span<wchar_t* const> argumentValues)
 	{
 		return Failure("usage");
 	}
-	if ((arguments.uiFlags & kuiArgumentAllowAgentCliMismatch) != 0 && (operation != L"claim-next" || arguments.plan.empty()))
+	if ((arguments.uiFlags & (kuiArgumentAllowAgentCliMismatch | kuiArgumentUserAuthorizedTakeover)) != 0 && (operation != L"claim-next" || arguments.plan.empty()))
 	{
 		return Failure("usage");
 	}

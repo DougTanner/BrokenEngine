@@ -291,7 +291,8 @@ claim state, or work still to land — prints neither line.
   retained-work resume, takeover, and agent CLI override each need an explicit
   current-session user instruction recorded in the handoff; follow
   [claim-exceptions.md](references/claim-exceptions.md) for them and targeted
-  `none-available` `holder`/`agentCliLock` results.
+  `none-available` results naming another session's or computer's claim or an
+  `agentCliLock`.
 
 ## References
 

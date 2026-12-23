@@ -31,10 +31,11 @@ never build or modify that output; source changes use the `/compile`
   [scheduler rules that document owns](../../Documents/Plans/AGENTS.md#git-backed-scheduler),
   also reading, as `Projects/<Project>/Documents/Plans` paths, the Plans of
   every nested private project repo in the primary checkout and session
-  worktree, and stores only short-lived machine-local claim records. `validate`
-  lints metadata and reports each valid Plan with its `tier`, plus excluded
-  plans, stale dependency edges, and healed claims; it evaluates no baseline and
-  compares no metadata across commits.
+  worktree, and stores only short-lived machine-local claim records and the
+  [remote claim refs](#remote-claim-refs), which only `claim-next` and `unclaim`
+  read or change. `validate` lints metadata and reports each valid Plan with its
+  `tier`, plus excluded plans, stale dependency edges, and healed claims; it
+  evaluates no baseline and compares no metadata across commits.
   `validate --lint-only` runs that lint alone: no scheduler guard, no storage,
   no healing, so `healedClaims` is an empty array; every other plan operation
   rejects the switch as a usage error. `list` previews the scheduler row states
@@ -62,14 +63,17 @@ never build or modify that output; source changes use the `/compile`
   claim unchanged. Targeted `claim-next --plan` accepts
   `--allow-agent-cli-mismatch` to override an `agentCli` lock under those
   scheduler rules (otherwise reporting `agentCliLock` on `none` only when the
-  CLI lock caused the refusal). Bare `claim-next --tier N` (N is 1, 2, or 3)
+  CLI lock caused the refusal), and `--user-authorized-takeover` to take a Plan
+  over from another computer; either switch without `--plan` or on another
+  operation is a usage error. Bare `claim-next --tier N` (N is 1, 2, or 3)
   names the `tier` those scheduler rules restrict selection to, returning
   `none` when none is eligible, and still returns a held claim whatever its
   tier; `--tier` with `--plan` or on another operation is a usage error.
-  `complete` and `reject` delete only the target Plan file (leaving any child
-  Plan's `dependsOn` list intact as a satisfied stale edge) and report the
-  deleted path in `changedPaths`; `reject` additionally requires
-  `--user-authorized-rejection`.
+  `unclaim` deletes the session's local claim and, unless the Plan is gone from
+  the local primary tip, its remote claim ref. `complete` and `reject` delete
+  only the target Plan file (leaving any child Plan's `dependsOn` list intact as
+  a satisfied stale edge) and report the deleted path in `changedPaths`;
+  `reject` additionally requires `--user-authorized-rejection`.
 - `build` prints one `broken-engine-build-result/v1` JSON object to stdout;
   human progress goes to stderr. It retains the combined MSBuild stream in the
   invoking worktree's ignored `Temp\AgentBuildLogs\` path and parses structured
@@ -104,13 +108,14 @@ are the
 document whose marker is absent or unparsable reports `invalid-metadata` naming
 the path.
 
-A claim records the Plan path, its owner, session, worktree, and branch, and its
-claim and expiry timestamps. It stores no baseline commit, digest, or lifecycle
-state, so a session that rebases or advances keeps the claim it holds. Healing
-deletes a record only when it is unreadable, schema-invalid, stored under the
-wrong claim filename, expired, bound to a worktree path that no longer resolves,
-or bound to a Plan that is absent or invalid at the primary tip, the rule that
-lets landing delete its own claim best-effort and heal a missed delete later.
+A local claim records the Plan path, its owner, session, worktree, and branch,
+and its claim and expiry timestamps. It stores no baseline commit, digest, or
+lifecycle state, so a session that rebases or advances keeps the claim it holds.
+Healing deletes a record only when it is unreadable, schema-invalid, stored
+under the wrong claim filename, expired, bound to a worktree path that no longer
+resolves, or bound to a Plan that is absent or invalid at the primary tip, the
+rule that lets landing delete its own claim best-effort and heal a missed delete
+later.
 
 Scheduler and claim paths require successful repository and Plan hash
 derivation; if either is unavailable, the command returns the existing
@@ -130,6 +135,51 @@ literal path in its owning repository's Git index and stop with a state conflict
 (`plan-untracked`) when the target file exists untracked; an already absent
 target is skipped idempotently, and a failed delete returns an OS-failure error
 (`delete-failed`). Never broadly delete coordination state.
+
+### Remote claim refs
+
+In a repository with a Git remote, `claim-next` writes the local claim only
+after the remote accepted the ref `refs/plan-claims/<hash>`, where `<hash>` also
+names the local claim file; a repository without a remote has local claims only.
+A private-project Plan's ref goes only to that project's own remote. Every push
+states the value it expects at the ref, so of two racing computers one wins.
+
+- **Record.** The ref points at a blob, because a commit or tag would carry the
+  Git user's name and e-mail. Its JSON holds only `schemaVersion`, `computer` (a
+  random id kept in the scheduler folder's `computer-id` file), and `claimedAt`,
+  equal to the local claim's. The refs are in no branch or tag list, but anyone
+  who can read the repository can list them, so add nothing that identifies a
+  person, computer, or Plan. A record this version cannot read counts as held by
+  another computer and is freed only by deleting its ref by hand.
+- **Fetch only.** A claim fetches the primary branch's upstream into its
+  tracking ref and the claim refs into local copies. It never moves local
+  primary or changes its index, working tree, or any other branch, tag, or
+  stash. Returning a claim the session already holds uses no network.
+- **Refusal.** A Plan whose ref another computer holds, or that the remote's
+  primary changed or deleted since its merge base with local primary, is
+  skipped; a targeted claim then returns `none` with the cause in `remoteHold`.
+- **Takeover.** `--user-authorized-takeover` replaces another computer's ref
+  once its `claimedAt` is at least `kiClaimLifetimeTicks` old, when that
+  computer's local claim has ended too. It overrides neither an unreadable
+  record nor a Plan the remote changed or deleted. When the other computer's ref
+  disappears during the takeover, the result is `none` without `remoteHold`, and
+  a rerun can claim the Plan.
+- **Lifetime.** A computer's ref stays while its Plan has a local claim file, or
+  is present at the fetched remote primary tip and absent at the local one:
+  finished or rejected here and not pushed yet. `claim-next` and `unclaim` try
+  to delete this computer's other refs in the Plan's repository, and never
+  another computer's, whatever its age. The `unclaim` of a landed Plan uses no
+  network, so later claims try to delete that ref once primary is pushed.
+- **Failure.** `claim-next` returns `remote-claims-unavailable`, exit
+  `kiExitFailure`, and claims nothing when the remote cannot be reached or
+  refuses the write, when the primary branch has no upstream on a remote or no
+  common history with it, or when the deadline its remote Git calls share
+  (`kiRemoteDeadlineSeconds`) passes during one of them or before the local
+  claim write starts. `unclaim` still returns `released` and adds the failure
+  text as `remoteFailure`.
+- **Waiting.** Remote Git calls run under the scheduler guard, never under the
+  landing guard, so a landing's `unclaim` can wait for another session's remote
+  calls while it holds the landing lock.
 
 ## Project Ownership
 

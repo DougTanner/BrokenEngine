@@ -118,36 +118,37 @@ on a blocked row, `diagnostic` on an excluded one, and `claim` (`session`,
 tree, so a large Plan queue cannot flood the session. It deliberately reads the
 session worktree's own tree and never moves it, so a Plan landed on primary
 after this session started shows up only after the claim script fast-forwards
-the session. Its eligible and claimed states are likewise an unguarded
-point-in-time snapshot of the machine-local claim store, so a bare claim run
-moments later can skip Plans the listing showed as eligible because concurrent
-sessions claimed them in between. That is normal scheduler behavior rather than
-a selection defect, and the claim result does not name the passed-over Plans.
+the session. Its eligible and claimed states are likewise an unguarded snapshot
+of this computer's claims only, so a bare claim run can skip Plans listed as
+eligible that another session or computer holds or the remote changed, and its
+result does not name them.
 
 An exact `Documents/Plans/...` or `Projects/<Project>/Documents/Plans/...` path
-that is absent, blocked, excluded, or claimed by another session yields
-`none-available`, but an absent `Documents/Plans/...` path first gets the
-partial match of [`../SKILL.md`](../SKILL.md#inputs) `## Inputs` unless
-`-UserAuthorizedTakeover` or `-AllowAgentCliMismatch` is passed. The message
-names the cause: blocked results list at most 10 sorted prerequisite paths and
-an omitted count, excluded results carry the matching row or Plan diagnostic
-(plus `agentCliLock` when CLI-locked), claimed results name the holder and carry
-it as the `holder` object (`session`, `worktree`, `expiresAt`), and absent
-results say so. An exact or held Plan that the run's own fast-forward renamed
-instead yields `claim.plan-moved`, exit 2, with `status: blocked` and
-`nextAction: stop-report-to-user`, carrying the `moved` object (`from`, `to`)
-and a `message` naming the new path, and proves no claim is held. A
-`-UserAuthorizedTakeover` rerun of a claimed result releases that holder's claim
-and claims the Plan (unless also CLI-locked — see
-[claim-exceptions.md](claim-exceptions.md) `## Agent CLI override`), returning
-the ordinary claim result with `holder` naming the released session; a release
+that is absent, blocked, excluded, claimed by another session or computer, or
+changed or deleted on the remote yields `none-available`, but an absent
+`Documents/Plans/...` path first gets the partial match of
+[`../SKILL.md`](../SKILL.md#inputs) `## Inputs` unless `-UserAuthorizedTakeover`
+or `-AllowAgentCliMismatch` is passed. The message names the cause: blocked
+results list at most 10 sorted prerequisite paths and an omitted count, excluded
+results carry the matching row or Plan diagnostic (plus `agentCliLock` when
+CLI-locked), and results claimed on this computer carry the `holder` object
+(`session`, `worktree`, `expiresAt`). An exact or held Plan that the run's own
+fast-forward renamed instead yields `claim.plan-moved`, exit 2, with
+`status: blocked` and `nextAction: stop-report-to-user`, carrying the `moved`
+object (`from`, `to`) and a `message` naming the new path, and proves no claim
+is held. A `-UserAuthorizedTakeover` rerun of a claimed result
+([claim-exceptions.md](claim-exceptions.md) `## Takeover`) claims the Plan
+unless it is also CLI-locked (`## Agent CLI override` there) or another
+computer's claim fails the **Takeover** rule in
+[`Tools/WorktreeCli/AGENTS.md`](../../../../Tools/WorktreeCli/AGENTS.md)
+`### Remote claim refs`. Its `holder` names any session it released; a release
 WorktreeCli refuses stops with `claim.takeover-failed` and
-`stop-report-to-user`, still carrying `holder`. Because the listing is an
-unguarded later snapshot, an eligible or otherwise unclassifiable result
-instead directs a retry. A bare `none-available` result skips this diagnosis
-unless the run targeted its held Plan, which it diagnoses the same way. A
-partial pattern matching several validated executable Plans yields
-`plan-name-ambiguous`; the matching Plan paths are in its `candidates` array.
+`stop-report-to-user`, still carrying `holder`. Because the listing is a later
+snapshot, an eligible or otherwise unclassifiable result instead directs a
+retry. A bare `none-available` result skips this diagnosis unless the run
+targeted its held Plan, which it diagnoses the same way. A partial pattern
+matching several validated executable Plans yields `plan-name-ambiguous`; the
+matching Plan paths are in its `candidates` array.
 
 If an exact or resolved request differs from the Plan the session already holds,
 the claim result is `claim.plan-mismatch` (exit 2, `status: blocked`,
@@ -207,9 +208,10 @@ one thing to do next, drawn from these seven values:
   [the `/next-plan` steps](../SKILL.md#steps) step 9 checkpoint once, then
   report the result and let the user decide what happens next, retaining a held
   claim per the first paragraph after this list.
-- `stop-no-checkpoint` — `none-available`: report the result (and any `holder`
-  worktree state per [claim-exceptions.md](claim-exceptions.md#takeover)) and
-  stop; run neither step 9 nor a landing gate.
+- `stop-no-checkpoint` — `none-available`: report the result, on another
+  session's or computer's claim per
+  [claim-exceptions.md](claim-exceptions.md#takeover), and stop; run neither
+  step 9 nor a landing gate.
 - `checkpoint-followup-gate` — claim deferred or absent; run
   [the `/next-plan` steps](../SKILL.md#steps) step 9 once, then use a
   followup-only landing gate (no Plan completion or rejection, no other held
