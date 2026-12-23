@@ -19,7 +19,7 @@ void ModelPipeline::Create(common::crc_t sceneCrc, const PipelineInfo& rPipeline
 		{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .iExplicitBinding = shaders::kiModelBindingPrefiltered, .textureCrc = TextureManager::kPrefilteredCubemapCrcs[gPbrIblPrefilteredTexture.GetIndex()], .ePickerSlot = TexturePickerSlot::kPbrIblPrefiltered},
 
 		// Generated at runtime, not packed, so it binds through pTexture rather than a texture CRC.
-		{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .iExplicitBinding = shaders::kiModelBindingBrdfLookupTable, .pTexture = &gpTextureManager->mTextureCache.mPhysicallyBasedRenderingBidirectionalReflectanceDistributionFunctionLookupTableTexture},
+		{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerClamp}, .iExplicitBinding = shaders::kiModelBindingBrdfLookupTable, .pTexture = &gpTextureManager->mTextureCache.mPhysicallyBasedRenderingBidirectionalReflectanceDistributionFunctionLookupTableTexture},
 
 		{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerBorder}, .iCount = static_cast<int64_t>(std::size(gpTextureManager->mRenderTargetTextures.mppLightingFinalTextures)), .iExplicitBinding = shaders::kiModelBindingLighting, .ppTextures = gpTextureManager->mRenderTargetTextures.mppLightingFinalTextures},
 		{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerBorderWhite}, .iExplicitBinding = shaders::kiModelBindingShadow, .pTexture = &gpTextureManager->mRenderTargetTextures.mShadowBlurTexture},
@@ -241,7 +241,7 @@ void ModelPipeline::UpdateStorageBufferDescriptors(int64_t iFramebuffer, int64_t
 {
 	if (mpPipelines.at(0).mInfo.flags & PipelineFlags::kMultiSet)
 	{
-		// Set 1 bindings (15, 16) are shared — only update the first pipeline's descriptor sets
+		// Set 1 bindings are shared — only update the first pipeline's descriptor sets
 		PipelineDescriptorWriter::UpdateStorageBuffer(mpPipelines.at(0), iFramebuffer, iBinding, pBuffer);
 	}
 	else

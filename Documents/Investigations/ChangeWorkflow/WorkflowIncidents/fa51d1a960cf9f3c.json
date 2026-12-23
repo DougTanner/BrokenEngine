@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/compile/scripts/Invoke-CompileBuild.ps1",
+  "symptom": "Another session publishing shared data during a build fails the finished build and forces a rebuild",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/11acb270-2d22-4f1d-a7c6-037236826402",
+  "evidence": "ModelViewer Debug: shared-data.refresh-overlap after the build returned exit 1 with envelope status success and failureKind none; cost: ModelViewer rerun and the finished Client build repeated under Local"
+}
