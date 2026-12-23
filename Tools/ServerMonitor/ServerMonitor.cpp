@@ -325,7 +325,7 @@ static void PaintMap(HDC hdcBuffer, std::span<char> buffer, int64_t iMapLeft, in
 	static constexpr double kfCircumradius = 2.0 / std::numbers::sqrt3;
 	double fGridWidth = std::numbers::sqrt3 * static_cast<double>(iMaximumQ - iMinimumQ) + 2.0 * kfCircumradius;
 	double fGridHeight = static_cast<double>(iMaximumCentreS - iMinimumCentreS) + 2.0;
-	double fApothem = std::min({30.0, static_cast<double>(iMapWidth) / fGridWidth, static_cast<double>(iMapHeight) / fGridHeight});
+	double fApothem = std::min({64.0, static_cast<double>(iMapWidth) / fGridWidth, static_cast<double>(iMapHeight) / fGridHeight});
 	double fCellHeight = 2.0 * fApothem;
 	if (fCellHeight < 4.0)
 	{
@@ -401,25 +401,35 @@ static void PaintMap(HDC hdcBuffer, std::span<char> buffer, int64_t iMapLeft, in
 				SelectObject(hdcBuffer, hpenOld2);
 			}
 
-			if (bIsActive && fCellHeight >= 24.0)
+			if (bIsActive)
 			{
-				int64_t iEntityCount = it->iEntityCount;
-				int64_t iLabelLeft = std::lround(fCentreX - kfCircumradius * fApothem / 2.0 + 2.0);
-				int64_t iCellTop = std::lround(fCentreY - fApothem);
+				// Draws the text in buffer on a row counted downward from the hex centre, only when it fits inside the subscribed-cell interior border, whether or not the cell has one.
+				auto DrawLabel = [&](int64_t iRow, int64_t iLineLength)
+				{
+					SIZE size {};
+					if (GetTextExtentPoint32A(hdcBuffer, buffer.data(), static_cast<int>(iLineLength), &size) == 0)
+					{
+						return;
+					}
+
+					double fWidth = static_cast<double>(size.cx);
+					double fHeight = static_cast<double>(size.cy);
+					double fLabelApothem = fApothem - 3.0;
+					double fVerticalReach = (std::abs(static_cast<double>(iRow)) + 0.5) * fHeight;
+					if (fVerticalReach <= fLabelApothem && fWidth / 2.0 <= (2.0 * fLabelApothem - fVerticalReach) / std::numbers::sqrt3)
+					{
+						TextOutA(hdcBuffer, static_cast<int>(std::lround(fCentreX - fWidth / 2.0)), static_cast<int>(std::lround(fCentreY + (static_cast<double>(iRow) - 0.5) * fHeight)), buffer.data(), static_cast<int>(iLineLength));
+					}
+				};
 
 				SetTextColor(hdcBuffer, RGB(220, 220, 220));
-
-				int64_t iLineLength = std::snprintf(buffer.data(), buffer.size(), "(%d,%d)", static_cast<int>(i), static_cast<int>(iR));
-				TextOutA(hdcBuffer, static_cast<int>(iLabelLeft), static_cast<int>(iCellTop + 2), buffer.data(), static_cast<int>(iLineLength));
-
-				iLineLength = std::snprintf(buffer.data(), buffer.size(), "%lld", iEntityCount);
-				TextOutA(hdcBuffer, static_cast<int>(iLabelLeft), static_cast<int>(iCellTop + 28), buffer.data(), static_cast<int>(iLineLength));
+				DrawLabel(0, std::snprintf(buffer.data(), buffer.size(), "(%d,%d)", static_cast<int>(i), static_cast<int>(iR)));
+				DrawLabel(1, std::snprintf(buffer.data(), buffer.size(), "%lld", it->iEntityCount));
 
 				if (iClientsInCell > 0)
 				{
 					SetTextColor(hdcBuffer, RGB(150, 200, 255));
-					iLineLength = std::snprintf(buffer.data(), buffer.size(), "%lld", iClientsInCell);
-					TextOutA(hdcBuffer, static_cast<int>(std::lround(fCentreX + kfCircumradius * fApothem / 2.0 - 20.0)), static_cast<int>(iCellTop + 2), buffer.data(), static_cast<int>(iLineLength));
+					DrawLabel(-1, std::snprintf(buffer.data(), buffer.size(), "%lld", iClientsInCell));
 				}
 			}
 		}
