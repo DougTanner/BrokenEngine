@@ -22,7 +22,6 @@ struct BillboardsType
 	common::crc_t uiCrc = 0;
 	float fSize = 1.0f;
 	float fAlpha = 1.0f;
-	int64_t iGameType = 0;
 };
 
 struct BillboardsInterpolate : public Collection<BillboardsInterpolate, CollectionFlags::kIdToIndex>,
