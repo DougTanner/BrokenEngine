@@ -443,12 +443,11 @@ static void SpawnRandomShipWave(Frame& __restrict rFrame, const engine::CellStat
 		pf2LocalOffsets[i].y = fOffset * fShipSideSpacing;
 	}
 
-	// Step 3: score every grid cell as a candidate anchor; keep the best-scoring one.
+	// Step 3: score each grid cell at least kfMinimumFleetDistance horizontally from the reference fleet ship as a
+	// candidate anchor; keep the best-scoring candidate's ship positions.
 	int64_t iBestScore = 0;
 	float fBestDistanceError = 0.0f;
-	int64_t iBestAnchorIndex = -1;
-	float fBestFacingCosine = 1.0f;
-	float fBestFacingSine = 0.0f;
+	std::array<XMFLOAT2, kiMaximumFleetSize> bestShipPositions {};
 	for (int64_t i = 0; i < kiGridDimension; ++i)
 	{
 		for (int64_t j = 0; j < kiGridDimension; ++j)
@@ -469,12 +468,14 @@ static void SpawnRandomShipWave(Frame& __restrict rFrame, const engine::CellStat
 
 			// Score: count chevron ships landing on valid grid cells
 			int64_t iScore = 0;
+			std::array<XMFLOAT2, kiMaximumFleetSize> shipPositions {};
 			for (int64_t k = 0; k < iShipCount; ++k)
 			{
 				float fLocalForward = pf2LocalOffsets[k].x;
 				float fLocalSide = pf2LocalOffsets[k].y;
 				float fWorldX = fAnchorX + fFacingCosine * fLocalForward - fFacingSine * fLocalSide;
 				float fWorldY = fAnchorY + fFacingSine * fLocalForward + fFacingCosine * fLocalSide;
+				shipPositions[k] = XMFLOAT2(fWorldX, fWorldY);
 				int64_t iShipGridX = static_cast<int64_t>(std::floor((fWorldX - fAreaMinimumX) / fPitchX));
 				int64_t iShipGridY = static_cast<int64_t>(std::floor((fWorldY - fAreaMinimumY) / fPitchY));
 				if (iShipGridX < 0 || iShipGridX >= kiGridDimension || iShipGridY < 0 || iShipGridY >= kiGridDimension)
@@ -496,29 +497,19 @@ static void SpawnRandomShipWave(Frame& __restrict rFrame, const engine::CellStat
 			{
 				iBestScore = iScore;
 				fBestDistanceError = fDistanceError;
-				iBestAnchorIndex = i * kiGridDimension + j;
-				fBestFacingCosine = fFacingCosine;
-				fBestFacingSine = fFacingSine;
+				bestShipPositions = shipPositions;
 			}
 		}
 	}
-	if (iBestAnchorIndex < 0)
+	if (iBestScore == 0)
 	{
 		return;
 	}
 
-	// Step 4: place ships at the chosen anchor (subset fallback — skip ships whose exact position fails the precise validity check)
-	int64_t iBestGridX = iBestAnchorIndex % kiGridDimension;
-	int64_t iBestGridY = iBestAnchorIndex / kiGridDimension;
-	float fBestAnchorX = fAreaMinimumX + (static_cast<float>(iBestGridX) + 0.5f) * fPitchX;
-	float fBestAnchorY = fAreaMinimumY + (static_cast<float>(iBestGridY) + 0.5f) * fPitchY;
+	// Step 4: place ships at the chosen anchor; skip ships whose exact position fails the precise validity check.
 	for (int64_t i = 0; i < iShipCount; ++i)
 	{
-		float fLocalForward = pf2LocalOffsets[i].x;
-		float fLocalSide = pf2LocalOffsets[i].y;
-		float fWorldX = fBestAnchorX + fBestFacingCosine * fLocalForward - fBestFacingSine * fLocalSide;
-		float fWorldY = fBestAnchorY + fBestFacingSine * fLocalForward + fBestFacingCosine * fLocalSide;
-		auto vecSpawnPosition = XMVectorSet(fWorldX, fWorldY, fWaveHeight, 1.0f);
+		auto vecSpawnPosition = XMVectorSet(bestShipPositions[i].x, bestShipPositions[i].y, fWaveHeight, 1.0f);
 		if (!IsSpawnPositionValid(vecSpawnPosition))
 		{
 			continue;

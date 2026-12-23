@@ -14,31 +14,14 @@ inline constexpr std::chrono::duration<float> kMissileLifetime(10.0f);
 namespace CollisionCategory
 {
 
-inline constexpr uint16_t kuiBlaster    = 0x0001;
-inline constexpr uint16_t kuiFighter    = 0x0002;
-inline constexpr uint16_t kuiOmni       = 0x0004;
-inline constexpr uint16_t kuiBattleship = 0x0008;
-inline constexpr uint16_t kuiMissile    = 0x0010;
+inline constexpr uint16_t kuiBlaster = 0x0001;
+inline constexpr uint16_t kuiShip    = 0x0002;
+inline constexpr uint16_t kuiMissile = 0x0004;
 
-inline constexpr uint16_t kuiShips = kuiFighter | kuiOmni | kuiBattleship;
+// Ship layers collide with projectiles and projectile layers with ships; alignment filters same-team collisions.
+inline constexpr uint16_t kuiProjectiles = kuiBlaster | kuiMissile;
 
 } // namespace CollisionCategory
-
-namespace CollidesWith
-{
-
-// Alignment filters same-team collisions.
-inline constexpr uint16_t kuiBlaster = CollisionCategory::kuiShips;
-
-inline constexpr uint16_t kuiMissile = CollisionCategory::kuiShips;
-
-inline constexpr uint16_t kuiFighter = CollisionCategory::kuiBlaster | CollisionCategory::kuiMissile;
-
-inline constexpr uint16_t kuiOmni = CollisionCategory::kuiBlaster | CollisionCategory::kuiMissile;
-
-inline constexpr uint16_t kuiBattleship = CollisionCategory::kuiBlaster | CollisionCategory::kuiMissile;
-
-} // namespace CollidesWith
 
 // engine::AreaDamage categories of a missile blast, tagged by the side that fired it. They share no space with
 // CollisionCategory: only the missile explosion registers a blast.

@@ -259,7 +259,7 @@ void MissilesPostRender::PreCollision([[maybe_unused]] Frame& __restrict rFrame,
 		.fDamage = 0.0f,  // Damage via area damage system
 		.layerFlags = engine::CollisionLayerFlags::kSweptTest,
 		.uiCategory = CollisionCategory::kuiMissile,
-		.uiCollidesWith = CollidesWith::kuiMissile,
+		.uiCollidesWith = CollisionCategory::kuiShip,
 		.pAlignments = rCurrentPostRender.pAlignments,
 		.pTerrainStaticData = &rStaticData,
 	});

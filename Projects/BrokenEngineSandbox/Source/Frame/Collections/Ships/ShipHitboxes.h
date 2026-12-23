@@ -80,7 +80,7 @@ void XM_CALLCONV BuildShipHitbox(ShipType eType, ShipController eController, FXM
 // The ship PreCollision body: adds the type's hitbox collision layer, marks dying rows already collided, and writes every
 // row's radius and posed hitbox. Returns the layer index.
 template <typename INTERPOLATE, typename POST_RENDER>
-int64_t AddShipCollisionLayer(const INTERPOLATE& rCurrentInterpolate, const POST_RENDER& rCurrentPostRender, const INTERPOLATE& rPreviousInterpolate, ShipType eType, uint16_t uiCategory, uint16_t uiCollidesWith)
+int64_t AddShipCollisionLayer(const INTERPOLATE& rCurrentInterpolate, const POST_RENDER& rCurrentPostRender, const INTERPOLATE& rPreviousInterpolate, ShipType eType)
 {
 	int64_t iLayerIndex = engine::Collision::AddLayer(
 	{
@@ -89,8 +89,8 @@ int64_t AddShipCollisionLayer(const INTERPOLATE& rCurrentInterpolate, const POST
 		.pVecVelocities = rCurrentPostRender.pVecVelocities,
 		.iCount = rCurrentInterpolate.iCount,
 		.layerFlags = engine::CollisionLayerFlags::kHitboxes,
-		.uiCategory = uiCategory,
-		.uiCollidesWith = uiCollidesWith,
+		.uiCategory = CollisionCategory::kuiShip,
+		.uiCollidesWith = CollisionCategory::kuiProjectiles,
 		.pAlignments = rCurrentPostRender.pAlignments,
 	});
 

@@ -86,7 +86,7 @@ void BattleshipsPostRender::PreCollision([[maybe_unused]] Frame& __restrict rFra
 		return;
 	}
 
-	siCollisionLayerIndex = AddShipCollisionLayer(rCurrentInterpolate, rCurrentPostRender, *rPreviousFrame.interpolate.pBattleships, ShipType::kBattleship, CollisionCategory::kuiBattleship, CollidesWith::kuiBattleship);
+	siCollisionLayerIndex = AddShipCollisionLayer(rCurrentInterpolate, rCurrentPostRender, *rPreviousFrame.interpolate.pBattleships, ShipType::kBattleship);
 }
 
 void BattleshipsPostRender::PostCollision([[maybe_unused]] Frame& __restrict rFrame, [[maybe_unused]] const Frame& __restrict rPreviousFrame, [[maybe_unused]] const engine::CellStaticData& rStaticData)

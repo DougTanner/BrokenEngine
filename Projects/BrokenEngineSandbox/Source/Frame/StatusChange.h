@@ -13,7 +13,7 @@
 namespace game
 {
 
-// Underlying values are serialized wire, replay, and save bytes: enumerator order is wire order, and any change to the
+// Underlying values are serialized wire and replay bytes: enumerator order is wire order, and any change to the
 // set or order is an incompatible wire change that takes the engine::kiProtocolVersion and FrameInput::kiVersion bumps.
 enum class StatusChangeType : uint8_t
 {
@@ -246,6 +246,9 @@ bool IsOwnedEntityTransfer(const StatusChange& rChange);
 // A ship spawn or transfer payload's owned-entity identity.
 engine::GlobalId OwnedSpawnGlobalId(const StatusChange& rChange);
 engine::ClientGuid OwnedSpawnClientGuid(const StatusChange& rChange);
+
+// True for a ship payload whose controller is the fleet, whatever its tag.
+bool IsFleetOwnedPayload(const StatusChange& rChange);
 
 // Checks the Blaster index used by client hydration, ship controller and type values, and Fighter and Battleship
 // spawn and transfer fire times against their PostRead ranges.

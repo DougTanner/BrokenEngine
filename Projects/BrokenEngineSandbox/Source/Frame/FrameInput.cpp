@@ -28,17 +28,7 @@ void AdmitFrameInputStatusChange(const StatusChange& rChange)
 		throw std::ios_base::failure("FrameInput StatusChange payload");
 	}
 	// Every legitimate fleet ship spawn carries a real global ID; a zero ID would create an unaddressable fleet row.
-	if (IsSpawnType(rChange.eType) && std::visit([](const auto& rData)
-	{
-		if constexpr (requires { rData.eController; })
-		{
-			return rData.eController == ShipController::kFleet && rData.globalId.iValue == 0;
-		}
-		else
-		{
-			return false;
-		}
-	}, rChange.data))
+	if (IsSpawnType(rChange.eType) && IsFleetOwnedPayload(rChange) && OwnedSpawnGlobalId(rChange).iValue == 0)
 	{
 		throw std::ios_base::failure("FrameInput ship spawn global ID");
 	}

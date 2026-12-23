@@ -67,9 +67,9 @@ void ValidateSpawnVectors(const StatusChange& rChange)
 	}, rChange.data);
 }
 
-bool IsOwnedEntityTransfer(const StatusChange& rChange)
+bool IsFleetOwnedPayload(const StatusChange& rChange)
 {
-	return IsTransferType(rChange.eType) && std::visit([](const auto& rData)
+	return std::visit([](const auto& rData)
 	{
 		if constexpr (IsShipSpawnInfo<std::remove_cvref_t<decltype(rData)>>)
 		{
@@ -80,6 +80,11 @@ bool IsOwnedEntityTransfer(const StatusChange& rChange)
 			return false;
 		}
 	}, rChange.data);
+}
+
+bool IsOwnedEntityTransfer(const StatusChange& rChange)
+{
+	return IsTransferType(rChange.eType) && IsFleetOwnedPayload(rChange);
 }
 
 // Only ship spawn and transfer tags carry an owned-entity identity; any other tag here is a caller bug.
@@ -126,17 +131,16 @@ bool IsAdoptableStatusChange(const StatusChange& rChange)
 		}
 		else if constexpr (IsShipSpawnInfo<Data>)
 		{
-			static constexpr ShipType keShipType = std::is_same_v<Data, FightersPostRender::SpawnInfo> ? ShipType::kFighter : std::is_same_v<Data, OmnisPostRender::SpawnInfo> ? ShipType::kOmni : ShipType::kBattleship;
 			bool bValid = true;
-			if constexpr (keShipType == ShipType::kFighter)
+			if constexpr (std::is_same_v<Data, FightersPostRender::SpawnInfo>)
 			{
 				bValid = FightersPostRender::IsBeamFireTimeInRange(rData.nextBeamFireTime.count()) && FightersPostRender::IsVerticalSpeedInRange(XMVectorGetZ(rData.vecVelocity));
 			}
-			else if constexpr (keShipType == ShipType::kOmni)
+			else if constexpr (std::is_same_v<Data, OmnisPostRender::SpawnInfo>)
 			{
 				bValid = !(rData.flags & ShipFlags::kLaunching);
 			}
-			else if constexpr (keShipType == ShipType::kBattleship)
+			else
 			{
 				bValid = BattleshipsPostRender::IsMissileFireTimeInRange(rData.nextMissileFireTime.count());
 			}

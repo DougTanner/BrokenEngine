@@ -318,7 +318,7 @@ void OmnisPostRender::PreCollision([[maybe_unused]] Frame& __restrict rFrame, [[
 		return;
 	}
 
-	siCollisionLayerIndex = AddShipCollisionLayer(rCurrentInterpolate, rCurrentPostRender, *rPreviousFrame.interpolate.pOmnis, ShipType::kOmni, CollisionCategory::kuiOmni, CollidesWith::kuiOmni);
+	siCollisionLayerIndex = AddShipCollisionLayer(rCurrentInterpolate, rCurrentPostRender, *rPreviousFrame.interpolate.pOmnis, ShipType::kOmni);
 }
 
 bool OmnisInterpolate::LogDifferences(const OmnisInterpolate& rOther) const

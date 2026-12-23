@@ -172,7 +172,7 @@ void BlastersPostRender::PreCollision([[maybe_unused]] Frame& __restrict rFrame,
 		.fDamage = kfBlasterDamage,
 		.layerFlags = engine::CollisionLayerFlags::kSweptTest,
 		.uiCategory = CollisionCategory::kuiBlaster,
-		.uiCollidesWith = CollidesWith::kuiBlaster,
+		.uiCollidesWith = CollisionCategory::kuiShip,
 		.pAlignments = rCurrentPostRender.pAlignments,
 		.pTerrainStaticData = &rStaticData,
 	});
