@@ -72,6 +72,32 @@ void AdvanceWaterBeachTime(std::chrono::duration<double> elapsedTime)
 	}
 }
 
+struct WaterNormalOctave
+{
+	float fSizeMultiplier = 0.0f;
+	float fSpeedMultiplier = 0.0f;
+	XMFLOAT2 f2Offset {};
+};
+
+// In WaterLayout::pfWaterNormalScales order. Speed multipliers stay in tenths, so a modulo-10 wrap of the band's scroll
+// is a whole UV shift.
+constexpr WaterNormalOctave kpWaterNormalOctaves[] =
+{
+	{.fSizeMultiplier = 0.2f, .fSpeedMultiplier = 1.1f, .f2Offset = {0.1f, 0.2f}},
+	{.fSizeMultiplier = 1.1f, .fSpeedMultiplier = 1.2f, .f2Offset = {0.2f, 0.3f}},
+	{.fSizeMultiplier = 2.5f, .fSpeedMultiplier = 1.3f, .f2Offset = {0.3f, 0.4f}},
+	{.fSizeMultiplier = 0.3f, .fSpeedMultiplier = 1.4f, .f2Offset = {0.4f, 0.5f}},
+	{.fSizeMultiplier = 1.2f, .fSpeedMultiplier = 1.5f, .f2Offset = {0.6f, 0.7f}},
+	{.fSizeMultiplier = 3.0f, .fSpeedMultiplier = 1.6f, .f2Offset = {0.8f, 0.9f}},
+	{.fSizeMultiplier = 0.4f, .fSpeedMultiplier = 1.7f, .f2Offset = {1.0f, 1.1f}},
+	{.fSizeMultiplier = 1.3f, .fSpeedMultiplier = 1.8f, .f2Offset = {1.2f, 1.3f}},
+	{.fSizeMultiplier = 3.5f, .fSpeedMultiplier = 1.9f, .f2Offset = {1.4f, 1.5f}},
+};
+static_assert(std::size(kpWaterNormalOctaves) == std::extent_v<decltype(shaders::WaterLayout::pfWaterNormalScales)>);
+static_assert(std::size(kpWaterNormalOctaves) == std::extent_v<decltype(shaders::WaterLayout::pf2WaterNormalPhases)>);
+constexpr int64_t kiWaterNormalBands = std::extent_v<decltype(shaders::WaterLayout::pWaterNormalPatchLattices)>;
+constexpr int64_t kiWaterNormalOctavesPerBand = std::ssize(kpWaterNormalOctaves) / kiWaterNormalBands;
+
 // Reduced-time accumulators require exactly one call per frame.
 static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::chrono::duration<double> elapsedTime)
 {
@@ -99,7 +125,7 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 	float fSpeedDirectionThree = gWaterNormalSpeedDirectionThree.mfCurrent;
 	// Integrate size * speed * dt in double precision to keep phase continuous as size or speed changes.
 	// CPU R(phi-theta) and shader R(theta) give world scroll R(phi)(1,1), with magnitude sqrt(2).
-	// Wrap each time component modulo 10.0 so the shader's speed multipliers give integral shifts absorbed by fract().
+	// Each time component wraps modulo 10.0, the period the kpWaterNormalOctaves speed multipliers depend on.
 	static double sfReducedTimeOneX = 0.0;
 	static double sfReducedTimeOneY = 0.0;
 	static double sfReducedTimeTwoX = 0.0;
@@ -152,9 +178,8 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 	double fCameraX = fCellX + static_cast<double>(f4CameraPosition.x);
 	double fCameraY = fCellY + static_cast<double>(f4CameraPosition.y);
 
-	// Rotate cameraXY by R(-theta) before fmod on the CPU: rotation is already encoded when shader fract() absorbs the integral sizeMult*10
-	// wrap. Rotating an already-reduced origin gives nonintegral wrap shifts except at multiples of pi/2, causing normal-pattern jumps at each
-	// wrap.
+	// Rotate cameraXY by R(-theta) before reduction: each octave then reduces by 1 in texture UV, and shader fract() absorbs that whole shift.
+	// Rotating an already-reduced origin gives nonintegral wrap shifts except at multiples of pi/2, causing normal-pattern jumps at each wrap.
 	auto RotatedCamera = [&](double fCosine, double fSine, double& rfOutputX, double& rfOutputY)
 	{
 		rfOutputX = fCosine * fCameraX + fSine * fCameraY;
@@ -170,20 +195,27 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 	RotatedCamera(fCosineTwo, fSineTwo, fRotatedCameraXTwo, fRotatedCameraYTwo);
 	RotatedCamera(fCosineThree, fSineThree, fRotatedCameraXThree, fRotatedCameraYThree);
 
-	// Reduce normal-map origins modulo 10.0: the shader's noninteger octave multipliers turn these wraps
-	// into integer UV shifts absorbed by fract(); modulo 1.0 produces visible UV jumps.
-	rGlobalLayout.water.fWaterReducedNormalOriginX = ReduceWaterOrigin(fSizeBaseOne, fRotatedCameraXOne, 10.0);
-	rGlobalLayout.water.fWaterReducedNormalOriginY = ReduceWaterOrigin(fSizeBaseOne, fRotatedCameraYOne, 10.0);
-	rGlobalLayout.water.fWaterReducedNormalTimeX = static_cast<float>(sfReducedTimeOneX);
-	rGlobalLayout.water.fWaterReducedNormalTimeY = static_cast<float>(sfReducedTimeOneY);
-	rGlobalLayout.water.fWaterReducedNormalOriginTwoX = ReduceWaterOrigin(fSizeBaseTwo, fRotatedCameraXTwo, 10.0);
-	rGlobalLayout.water.fWaterReducedNormalOriginTwoY = ReduceWaterOrigin(fSizeBaseTwo, fRotatedCameraYTwo, 10.0);
-	rGlobalLayout.water.fWaterReducedNormalTimeTwoX = static_cast<float>(sfReducedTimeTwoX);
-	rGlobalLayout.water.fWaterReducedNormalTimeTwoY = static_cast<float>(sfReducedTimeTwoY);
-	rGlobalLayout.water.fWaterReducedNormalOriginThreeX = ReduceWaterOrigin(fSizeBaseThree, fRotatedCameraXThree, 10.0);
-	rGlobalLayout.water.fWaterReducedNormalOriginThreeY = ReduceWaterOrigin(fSizeBaseThree, fRotatedCameraYThree, 10.0);
-	rGlobalLayout.water.fWaterReducedNormalTimeThreeX = static_cast<float>(sfReducedTimeThreeX);
-	rGlobalLayout.water.fWaterReducedNormalTimeThreeY = static_cast<float>(sfReducedTimeThreeY);
+	// Each normal octave reduces its origin with its own scale.
+	double pfSizeBases[kiWaterNormalBands] = {fSizeBaseOne, fSizeBaseTwo, fSizeBaseThree};
+	double pfRotatedCameras[kiWaterNormalBands][2] = {{fRotatedCameraXOne, fRotatedCameraYOne}, {fRotatedCameraXTwo, fRotatedCameraYTwo}, {fRotatedCameraXThree, fRotatedCameraYThree}};
+	double pfReducedTimes[kiWaterNormalBands][2] = {{sfReducedTimeOneX, sfReducedTimeOneY}, {sfReducedTimeTwoX, sfReducedTimeTwoY}, {sfReducedTimeThreeX, sfReducedTimeThreeY}};
+	for (int64_t i = 0; i < std::ssize(kpWaterNormalOctaves); ++i)
+	{
+		const WaterNormalOctave& rOctave = kpWaterNormalOctaves[i];
+		int64_t iBand = i / kiWaterNormalOctavesPerBand;
+		float fPublishedScale = static_cast<float>(static_cast<double>(rOctave.fSizeMultiplier) * pfSizeBases[iBand]);
+		auto ReducePhase = [&](double fRotatedCamera, float fOffset, double fReducedTime)
+		{
+			double fOrigin = static_cast<double>(ReduceWaterOrigin(fPublishedScale, fRotatedCamera, 1.0));
+			return static_cast<float>(std::fmod(fOrigin + static_cast<double>(fOffset) + static_cast<double>(rOctave.fSpeedMultiplier) * fReducedTime, 1.0));
+		};
+		XMFLOAT2 f2Phase {ReducePhase(pfRotatedCameras[iBand][0], rOctave.f2Offset.x, pfReducedTimes[iBand][0]), ReducePhase(pfRotatedCameras[iBand][1], rOctave.f2Offset.y, pfReducedTimes[iBand][1])};
+		rGlobalLayout.water.pfWaterNormalScales[i] = fPublishedScale;
+		rGlobalLayout.water.pf2WaterNormalPhases[i].x = f2Phase.x;
+		rGlobalLayout.water.pf2WaterNormalPhases[i].y = f2Phase.y;
+		gPresentationContinuity.pfNormalScales[i] = fPublishedScale;
+		gPresentationContinuity.pf2NormalPhases[i] = f2Phase;
+	}
 
 	// Each color noise octave's own frequency reduces its origin, so a wrap is a whole UV shift for any slider value.
 	double fNoiseFrequencyOne = static_cast<double>(gWaterColorNoiseMultiplierOne.mfCurrent) * gWaterColorNoiseFrequency.mfCurrent;
@@ -261,13 +293,10 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 	rGlobalLayout.water.fWaterNormalPatchBlendThree = bBreakRepetition && gWaterNormalPatchBlendThreeEnabled.Get<bool>() ? gWaterNormalPatchBlendThree.mfCurrent : 0.0f;
 	rGlobalLayout.water.fWaterColorNoisePatchBlend = bBreakRepetition && gWaterColorNoisePatchBlendEnabled.Get<bool>() ? gWaterColorNoisePatchBlend.mfCurrent : 0.0f;
 	rGlobalLayout.water.iWaterNormalExtraSamplePatchBlend = bBreakRepetition && gWaterNormalExtraSamplePatchBlendEnabled.Get<bool>() ? 1 : 0;
-	static constexpr float kpfNormalSizeMultipliers[] = {shaders::kfWaterNormalOneOctaveOneSizeMultiplier, shaders::kfWaterNormalTwoOctaveOneSizeMultiplier, shaders::kfWaterNormalThreeOctaveOneSizeMultiplier};
-	static_assert(std::size(kpfNormalSizeMultipliers) == std::extent_v<decltype(shaders::WaterLayout::pWaterNormalPatchLattices)>);
-	double pfSizeBases[] = {fSizeBaseOne, fSizeBaseTwo, fSizeBaseThree};
 	uint32_t uiSeed = 0;
-	for (int64_t i = 0; i < std::ssize(kpfNormalSizeMultipliers); ++i)
+	for (int64_t i = 0; i < kiWaterNormalBands; ++i)
 	{
-		gPresentationContinuity.pWaterNormalLattices[i] = PopulatePatchLattice(rGlobalLayout.water.pWaterNormalPatchLattices[i], static_cast<double>(kpfNormalSizeMultipliers[i]) * pfSizeBases[i], uiSeed++);
+		gPresentationContinuity.pWaterNormalLattices[i] = PopulatePatchLattice(rGlobalLayout.water.pWaterNormalPatchLattices[i], static_cast<double>(kpWaterNormalOctaves[i * kiWaterNormalOctavesPerBand].fSizeMultiplier) * pfSizeBases[i], uiSeed++);
 	}
 	gPresentationContinuity.pWaterColorNoiseLattices[0] = PopulatePatchLattice(rGlobalLayout.water.pWaterColorNoisePatchLattices[0], fNoiseFrequencyOne, uiSeed++);
 	gPresentationContinuity.pWaterColorNoiseLattices[1] = PopulatePatchLattice(rGlobalLayout.water.pWaterColorNoisePatchLattices[1], fNoiseFrequencyTwo, uiSeed++);

@@ -155,12 +155,12 @@ may feed simulation state.
   basis terms in `PopulateWaterReducedUv` (with integer/fraction split) while
   `WaterBeach.h` adds each shader sample's cell-local position.
 - Rotate normal-map camera origins into the shader's pattern space before
-  reduction, and preserve integral shader-side wrap multipliers.
+  reduction; `kpWaterNormalOctaves` owns the octave multipliers.
   `ReduceWaterOrigin` (`WaterUniformsInternal.h`) performs the normal-map, color
   noise, foam texture, and FFT cascade origin reductions. These CPU reductions
   are the precision owner for distant-world water sampling; each origin
-  reduction must use the exact published float components (size, frequency, or
-  inverse tile size), or the pattern drifts as the camera moves.
+  reduction must use the exact published float (scale, frequency, or inverse
+  tile size), or the pattern drifts as the camera moves.
 - Every retained world rectangle is expressed in the camera cell's frame and
   carries it through `RetainedAreaBasis` (`Render.h`), whose comment lists
   them. Water foam is the exception: it retains its previous kept rectangle as

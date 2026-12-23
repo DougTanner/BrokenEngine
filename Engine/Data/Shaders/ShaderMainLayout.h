@@ -72,9 +72,6 @@ struct MainLayout
 	float fWaterFftAsymmetrySkew INIT;
 
 	// Lighting — water normal maps (3 weighted samples)
-	float fLightingSampledNormalsOneSize INIT;
-	float fLightingSampledNormalsTwoSize INIT;
-	float fLightingSampledNormalsThreeSize INIT;
 	float fWaterNormalWeightOne INIT;
 	float fWaterNormalWeightTwo INIT;
 	float fWaterNormalWeightThree INIT;

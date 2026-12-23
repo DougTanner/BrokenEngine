@@ -178,13 +178,12 @@ command-buffer recording belongs to
   the mirrored sampler without `fract`, preserving odd-tile reflections.
   Derivatives come from camera-relative positions before scaling and wrapping
   so mip selection remains stable.
-- CPU code supplies reduced time offsets and pre-rotates normal origins before
-  reduction; do not rotate those origins again in the shader. Normal-map octave
-  multipliers must preserve the integer-product modulus contract documented by
-  Render (`../../../Source/Graphics/Render/AGENTS.md`). Beach noise consumes the
-  CPU-reduced cell-anchored lattice origin (`BeachLatticeHash` and
-  `BeachWrappedNoise` in `WaterBeach.h` own the wrap and split-origin
-  continuity).
+- CPU code publishes each normal-map octave's UV scale and rotated, reduced
+  phase; apply UV rotation only to camera-relative positions and derivatives.
+  Render (`../../../Source/Graphics/Render/AGENTS.md`) documents that reduction.
+  Beach noise consumes the CPU-reduced cell-anchored lattice origin
+  (`BeachLatticeHash` and `BeachWrappedNoise` in `WaterBeach.h` own the wrap and
+  split-origin continuity).
 - Independently rotated normal samples are transformed back into world
   orientation before weighted composition. Guard a zero weighted sum before
   normalization so fully faded samples cannot produce NaN.

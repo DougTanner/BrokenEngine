@@ -186,8 +186,8 @@ struct TemporalAreaLatch
 // in rendering reads it back. Every field is written on the client main loop thread inside RenderFrameGlobal, each by
 // its own owner: ShadowUniforms.cpp writes shadow and f4ObjectShadowArea, LightingUniforms.cpp writes lighting,
 // SmokeUniforms.cpp writes smoke, and WaterUniforms.cpp writes the camera basis, the water origins, pfNoiseFrequencies,
-// beach, the water lattices, and — because it is populated last — iPublishedFrames, so the counter advances only for a
-// frame whose whole snapshot is complete.
+// pfNormalScales, pf2NormalPhases, beach, the water lattices, and — because it is populated last — iPublishedFrames, so
+// the counter advances only for a frame whose whole snapshot is complete.
 struct RetainedAreaReport
 {
 	XMFLOAT4 f4CurrentArea {};
@@ -226,6 +226,8 @@ struct PresentationContinuitySnapshot
 	XMFLOAT2 f2WaterOrigin {};
 	XMFLOAT2 pf2ReducedNoiseOrigins[std::extent_v<decltype(shaders::WaterLayout::pWaterColorNoisePatchLattices)>] {}; // Color noise octaves One, Two
 	float pfNoiseFrequencies[std::extent_v<decltype(shaders::WaterLayout::pWaterColorNoisePatchLattices)>] {};
+	float pfNormalScales[std::extent_v<decltype(shaders::WaterLayout::pfWaterNormalScales)>] {}; // In WaterLayout order
+	XMFLOAT2 pf2NormalPhases[std::extent_v<decltype(shaders::WaterLayout::pf2WaterNormalPhases)>] {};
 	RetainedAreaReport shadow {};
 	XMFLOAT4 f4ObjectShadowArea {};
 	RetainedAreaReport lighting {};

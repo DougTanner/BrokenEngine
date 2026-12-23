@@ -37,12 +37,9 @@ struct WaterLayout
 	float fWaterFoamDeltaTime INIT;
 	int iWaterFoamReset INIT;
 	int iWaterFoamEnabled INIT;
-	float fWaterReducedNormalOriginX INIT;
-	float fWaterReducedNormalOriginY INIT;
-	float fWaterReducedNormalOriginTwoX INIT;
-	float fWaterReducedNormalOriginTwoY INIT;
-	float fWaterReducedNormalOriginThreeX INIT;
-	float fWaterReducedNormalOriginThreeY INIT;
+	// Normal map octaves, ordered band One's octaves One to Three, then band Two's, then band Three's.
+	float pfWaterNormalScales[9] INIT; // Octave size multiplier * gLightingSampledNormals<Band>Size; rotated position and derivatives remain per-fragment
+	vec2 pf2WaterNormalPhases[9] INIT; // Octave scale * absolute camera position rotated by the band + octave offset + octave speed multiplier * band scroll, reduced modulo 1 in double
 	vec4 f4WaterNormalRotationOne INIT;
 	vec4 f4WaterNormalRotationTwo INIT;
 	vec4 f4WaterNormalRotationThree INIT;
@@ -75,12 +72,6 @@ struct WaterLayout
 	float fWaterLowSteepness INIT;
 	float fWaterWaveNormalBlend INIT;
 	float fWaterLowAmplitude INIT;
-	float fWaterReducedNormalTimeX INIT;
-	float fWaterReducedNormalTimeY INIT;
-	float fWaterReducedNormalTimeTwoX INIT;
-	float fWaterReducedNormalTimeTwoY INIT;
-	float fWaterReducedNormalTimeThreeX INIT;
-	float fWaterReducedNormalTimeThreeY INIT;
 	// Randomized patch blend strengths in [0, 1]; 0 keeps the plain read. One lattice per blended texture read, at that
 	// read's own frequency.
 	float fWaterNormalPatchBlendOne INIT; // Band One's octave One read; octaves Two and Three stay plain

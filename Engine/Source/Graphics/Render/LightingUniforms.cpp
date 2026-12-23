@@ -187,11 +187,8 @@ void RenderLightingMain(int64_t iCommandBuffer)
 {
 	shaders::MainLayout& rMainLayout = *reinterpret_cast<shaders::MainLayout*>(&gpBufferManager->mMainLayoutUniformBuffers.at(iCommandBuffer).mpMappedMemory[0]);
 
-	rMainLayout.fLightingSampledNormalsOneSize = gLightingSampledNormalsOneSize.mfCurrent;
-	rMainLayout.fLightingSampledNormalsTwoSize = gLightingSampledNormalsTwoSize.mfCurrent;
-	rMainLayout.fLightingSampledNormalsThreeSize = gLightingSampledNormalsThreeSize.mfCurrent;
-	// Normal weights use a fixed fade band from the default framing to twice that framing, with no author controls.
-	// engine::CameraBase owns the fade endpoint; LerpAtHeight resolves the weights before upload.
+	// Normal weights use a fixed fade band from the default framing to engine::CameraBase::kfWaveFadeEndFraming, with no
+	// author controls on the band. LerpAtHeight resolves the weights before upload.
 	float fCameraFraming = engine::gpCamera->RenderFraming();
 	float fWaterNormalWeightOne = 0.0f;
 	float fWaterNormalWeightTwo = 0.0f;
