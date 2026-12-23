@@ -113,10 +113,12 @@ struct GlobalLayout
 	float fSmokePower INIT;
 	float fSmokeDecay INIT; // gSmokeDecay^fSmokeStepCount: one refresh decays for every frame since the previous refresh
 	float fSmokeStepCount INIT; // Frames since the previous smoke refresh; scales spread offsets and edge decay
+	float fSmokeWindDisplacementScale INIT; // fSmokeStepCount * gWindDisplacementNoiseScale, uniform-only (SmokeSpread); fSmokeStepCount stays raw because it also scales per-invocation offsets and bounds edge decay
 	float fSmokeColorMin INIT;
 	float fSmokeColorMultiplier INIT;
 	float fSmokeIntensityFalloff INIT;
-	float fSmokeWindNoiseScale INIT;
+	float fSmokeWindNoiseScaleOne INIT; // gSmokeWindNoiseScale * fSmokeNoiseScaleOne, uniform-only (SmokeSpreadOne.comp); fSmokeNoiseScaleOne stays raw because it also scales the swirl noise's per-invocation position
+	float fSmokeWindNoiseScaleTwo INIT; // gSmokeWindNoiseScale * fSmokeNoiseScaleTwo, uniform-only (SmokeSpreadTwo.comp); fSmokeNoiseScaleTwo stays raw for the same reason
 	float fSmokeWindNoiseQuantity INIT;
 	float fSmokeNoiseQuantity INIT;
 	float fSmokeNoiseScaleOne INIT;
@@ -133,7 +135,6 @@ struct GlobalLayout
 	float fSmokeEdgeDecayDistanceInverse INIT;
 	uint32_t uiSmokeTilesX INIT;
 	uint32_t uiSmokeTilesY INIT;
-	float fWindDisplacementNoiseScale INIT;
 	float fWindSmokeAdvection INIT;
 	float fWindAdvectionScaleHigh INIT;
 	float fWindAdvectionScaleLow INIT;

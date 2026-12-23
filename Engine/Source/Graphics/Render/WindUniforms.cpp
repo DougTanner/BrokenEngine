@@ -42,7 +42,6 @@ void RenderWindGlobal(int64_t iCommandBuffer)
 	rGlobalLayout.fWindDiffusionHigh = gWindDiffusionHigh.mfCurrent;
 	rGlobalLayout.fWindDiffusionLow = gWindDiffusionLow.mfCurrent;
 
-	rGlobalLayout.fWindDisplacementNoiseScale = gWindDisplacementNoiseScale.mfCurrent;
 	rGlobalLayout.fWindSmokeAdvection = gWindSmokeAdvection.mfCurrent;
 
 	int64_t iWindWidth = gpTextureManager->mRenderTargetTextures.mWindTextureOne.mInfo.vkExtent3D.width;

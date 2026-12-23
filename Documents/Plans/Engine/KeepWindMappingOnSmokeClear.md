@@ -58,9 +58,10 @@ wind textures are empty, so no wind-specific condition is needed.
 - The disabled, skipped, and refresh exits, the smoke clear draw counts, the
   step count, the dilate dispatch, and the smoke cadence.
 - When wind textures are cleared or recreated, and every shader.
-- `RewriteStaleWindTiles.md`, which fixes which wind tiles are rewritten, and
-  `SmokeSpreadUniformProducts.md`, which moves smoke products to the CPU.
-  Neither corrects the rectangle, and all three can land in any order.
+- `RewriteStaleWindTiles.md`, which fixes which wind tiles are rewritten. It
+  does not correct the rectangle, and both can land in any order.
+- The finished smoke products `RenderSmokeGlobal` and `PublishSmokeStep`
+  publish for the smoke spread shaders. They do not depend on the rectangle.
 
 ## Acceptance criteria
 

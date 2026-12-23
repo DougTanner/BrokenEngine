@@ -25,7 +25,9 @@ static void PublishSmokeStep(shaders::GlobalLayout& rGlobalLayout, int64_t iStep
 		fDecay *= gSmokeDecay.mfCurrent;
 	}
 	rGlobalLayout.fSmokeDecay = fDecay;
-	rGlobalLayout.fSmokeStepCount = static_cast<float>(iStepCount);
+	float fStepCount = static_cast<float>(iStepCount);
+	rGlobalLayout.fSmokeStepCount = fStepCount;
+	rGlobalLayout.fSmokeWindDisplacementScale = fStepCount * gWindDisplacementNoiseScale.mfCurrent;
 }
 
 // A zero Z group count skips both dilates and leaves the active-tile list at its reset, so neither spread runs.
@@ -58,7 +60,8 @@ void RenderSmokeGlobal(int64_t iCommandBuffer)
 	rGlobalLayout.fSmokeColorMin = gSmokeColorMinimum.mfCurrent;
 	rGlobalLayout.fSmokeColorMultiplier = gSmokeColorMultiplier.mfCurrent;
 	rGlobalLayout.fSmokeIntensityFalloff = gSmokeIntensityFalloff.mfCurrent;
-	rGlobalLayout.fSmokeWindNoiseScale = gSmokeWindNoiseScale.mfCurrent;
+	rGlobalLayout.fSmokeWindNoiseScaleOne = gSmokeWindNoiseScale.mfCurrent * gSmokeNoiseScaleOne.mfCurrent;
+	rGlobalLayout.fSmokeWindNoiseScaleTwo = gSmokeWindNoiseScale.mfCurrent * gSmokeNoiseScaleTwo.mfCurrent;
 	rGlobalLayout.fSmokeWindNoiseQuantity = gSmokeWindNoiseQuantity.mfCurrent;
 	rGlobalLayout.fSmokeNoiseQuantity = gSmokeNoiseQuantity.mfCurrent;
 

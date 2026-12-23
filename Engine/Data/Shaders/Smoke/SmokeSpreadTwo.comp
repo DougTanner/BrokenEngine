@@ -71,7 +71,7 @@ void main()
 		// The curl offset joins the swirl noise: SmokeSpread adds fSmokeStepCount * f2Noise to this same input coordinate
 		float fStepCount = globalLayout.fSmokeStepCount;
 		vec2 f2CurlOffset = SmokeCurlOffset(globalLayout, noiseTextureSampler, f2WorldPosition, length(f2WindSample));
-		f4Result = SmokeSpread(globalLayout, textureSampler, noiseTextureSampler, f2Texcoord + fStepCount * f2CurlOffset, f2WorldPosition, f2WindSample, globalLayout.fSmokeNoiseScaleTwo);
+		f4Result = SmokeSpread(globalLayout, textureSampler, noiseTextureSampler, f2Texcoord + fStepCount * f2CurlOffset, f2WorldPosition, f2WindSample, globalLayout.fSmokeNoiseScaleTwo, globalLayout.fSmokeWindNoiseScaleTwo);
 
 		// Extra decay over terrain
 		if (fElevation > 0.0f)

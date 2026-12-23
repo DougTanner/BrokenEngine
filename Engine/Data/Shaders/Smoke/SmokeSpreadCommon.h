@@ -9,11 +9,11 @@ vec2 SmokeWindSample(GlobalLayout globalLayout, sampler2D windTextureSamplerOne,
 // f2WorldPosition:  world position of this output texel (computed from the area the texel lies in + output UV).
 // f2WindSample:  current-frame wind velocity at this output texel (SmokeWindSample).
 // Decoupling the input UV, world position, and the wind sample's UV lets the smoke world-area shift AND scale between refreshes.
-vec4 SmokeSpread(GlobalLayout globalLayout, sampler2D textureSampler, sampler2D noiseTextureSampler, vec2 f2InputTextureCoordinate, vec2 f2WorldPosition, vec2 f2WindSample, float fNoiseScale)
+vec4 SmokeSpread(GlobalLayout globalLayout, sampler2D textureSampler, sampler2D noiseTextureSampler, vec2 f2InputTextureCoordinate, vec2 f2WorldPosition, vec2 f2WindSample, float fNoiseScale, float fWindNoiseScale)
 {
 	float fStepCount = globalLayout.fSmokeStepCount;
 	vec2 f2WindWorldPosition = f2WorldPosition + globalLayout.f2SmokeWindTimeOffset;
-	float fWindNoiseSample = -1.0f + 2.0f * textureLod(noiseTextureSampler, globalLayout.fSmokeWindNoiseScale * fNoiseScale * f2WindWorldPosition, 0.0f).x;
+	float fWindNoiseSample = -1.0f + 2.0f * textureLod(noiseTextureSampler, fWindNoiseScale * f2WindWorldPosition, 0.0f).x;
 	float fWindNoise = max(0.0f, globalLayout.fSmokeWindNoiseQuantity * fWindNoiseSample);
 
 	vec2 f2TimeNoise = globalLayout.f2SmokeSwirlTimeOffset;
@@ -34,7 +34,7 @@ vec4 SmokeSpread(GlobalLayout globalLayout, sampler2D textureSampler, sampler2D 
 	// Direct wind advection: shift base sampling in wind direction (works in uniform fields)
 	vec2 f2WindAdvection = fHasWind * globalLayout.fWindSmokeAdvection * f2WindRescaled;
 	// Noise-modulated displacement for visual variation (works in gradient fields)
-	vec2 f2WindDisplacement = fStepCount * globalLayout.fWindDisplacementNoiseScale * abs(fWindNoiseSample) * f2WindRescaled;
+	vec2 f2WindDisplacement = globalLayout.fSmokeWindDisplacementScale * abs(fWindNoiseSample) * f2WindRescaled;
 	// A normal refresh scales displacement by the unpaused frames since the preceding refresh. Clear and disabled passes use one step.
 	vec2 f2Base = f2InputTextureCoordinate + fStepCount * f2Noise + fStepCount * f2WindAdvection;
 	float fSmokeStayed = textureLod(textureSampler, f2Base, 0.0f).x;
