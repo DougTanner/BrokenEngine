@@ -129,9 +129,9 @@ void Client::Poll(const NetworkTimeState& rTimeState)
 						if (it != mDelayedPackets.end())
 						{
 							Receive(it->data);
-							mDelayedPackets.erase(it);
 						}
 					}
+					mDelayedPackets.clear();
 				}
 				mStateFlags.Set(ClientStateFlags::kConnected, false);
 				mStateFlags.Set(ClientStateFlags::kConnectionAccepted, false);
