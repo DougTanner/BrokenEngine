@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "A drafted timed measurement does not check its own validity threshold before the capture starts",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/6a016ffa-0030-4941-a0f7-a043048ca0b6",
+  "evidence": "AC-1 ordinary-play capture: the first frame rate query already read 54 fps against a 65 fps validity minimum, the full 180 s capture then averaged 56.45 fps and was discarded, and a second full capture was needed; bounding: check the initial frame rate against the threshold before starting the timed capture"
+}
