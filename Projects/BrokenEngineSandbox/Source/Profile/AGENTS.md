@@ -18,18 +18,19 @@ game counter and timer rows.
 ## Invariants
 
 - The engine compiles against these game symbols by name: the frame-phase
-  timers `kCpuTimerFrameUpdate`, `kCpuTimerFrameInterpolate`,
-  `kCpuTimerFramePostRender` (`GameBase.cpp` brackets the frame phases with
-  them; the FPS header reads the first for total frame time), the PostRender
-  timers `kCpuTimerPostRenderCollide` (`Collision.cpp` times
-  `Collision::Collide`) and `kCpuTimerPostRenderUpdateNavigationQuery`
-  (`NavQuery.cpp` times `NavQueryDirection` and the escort route query
-  `NavQueryRoute` and, on the server, adds their A* count),
-  `kGameCpuCounterFirst`, the anchor the engine's compile-time check
-  uses to pin the start of the game counter range, and `kGameCpuCounterCount`,
-  `kGameCpuTimerCount`, `kpGameCpuCounterNames`, and `kpGameCpuTimerNames`
-  (`ProfileManager.cpp` sizes the row arrays and reads the names). Renaming
-  or removing any of them breaks the engine build.
+  timers `kCpuTimerFrameUpdate` (`GameBase.cpp` and `RenderInterpolation.cpp`
+  time it; the FPS header derives its CPU fps estimate from it),
+  `kCpuTimerFrameInterpolate`, and `kCpuTimerFramePostRender` (`RunFrameTick`
+  times both per cell tick, and on the client `RenderInterpolation.cpp` also
+  adds to Interpolate), the PostRender timers `kCpuTimerPostRenderCollide`
+  (`Collision.cpp` times `Collision::Collide`) and
+  `kCpuTimerPostRenderUpdateNavigationQuery` (`NavQuery.cpp` times
+  `NavQueryDirection` and the escort route query `NavQueryRoute` and, on the
+  server, adds their A* count), `kGameCpuCounterFirst`, the anchor the engine's
+  compile-time check uses to pin the start of the game counter range, and
+  `kGameCpuCounterCount`, `kGameCpuTimerCount`, `kpGameCpuCounterNames`, and
+  `kpGameCpuTimerNames` (`ProfileManager.cpp` sizes the row arrays and reads the
+  names). Renaming or removing any of them breaks the engine build.
 - Display names live in `static_assert`-guarded name tables in `ProfileRows.h`
   (mirroring the engine convention; the struct rows carry only runtime state).
   Indented strings encode overlay hierarchy; preserve the leading-space

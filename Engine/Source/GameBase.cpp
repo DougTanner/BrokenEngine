@@ -599,9 +599,6 @@ void GameBase::BuildAndDispatchFrameTicks(const std::vector<GridCoord>& rActiveC
 	}
 	const std::vector<ActiveFrameReference>& rActiveFrameReferences = mActiveFrameReferences;
 
-	gpProfileManager->CpuStart(game::kCpuTimerFrameInterpolate);
-	gpProfileManager->CpuStart(game::kCpuTimerFramePostRender);
-
 	int64_t iFrameReferenceCount = std::ssize(rActiveFrameReferences);
 	auto ProcessRange = [&](int64_t iBegin, int64_t iEnd)
 	{
@@ -618,9 +615,6 @@ void GameBase::BuildAndDispatchFrameTicks(const std::vector<GridCoord>& rActiveC
 	{
 		ProcessRange(0, iFrameReferenceCount);
 	}
-
-	gpProfileManager->CpuStop(game::kCpuTimerFramePostRender);
-	gpProfileManager->CpuStop(game::kCpuTimerFrameInterpolate);
 }
 
 void GameBase::FinalizeFrameTick()

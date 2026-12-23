@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness",
+  "symptom": "No read-only query reports the current simulation timescale",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/20de312d-fa94-4680-b7a9-b589d0d1247c",
+  "evidence": "server status omits the timescale and the timescale command changes it before reporting it; two harness runs that required 1/1 rested on the fresh-launch default instead of an observed value"
+}

@@ -5,6 +5,7 @@
 #include "Frame/NavBuild.h"
 
 #include "Frame/Frame.h"
+#include "Profile/ProfileRows.h"
 #if defined(BT_CLIENT)
 #include "Game.h"
 #endif
@@ -291,13 +292,16 @@ void RunFrameTick(const ActiveFrameReference& rReference, int64_t iTickCounter)
 	RecordPhase(Phase::kCellSetup, phaseStartTime);
 #endif
 
+	gpProfileManager->CpuStart(game::kCpuTimerFrameInterpolate);
 	game::FrameInterpolate::AllocateAndCopy(rNext.interpolate, rCurrent.interpolate);
 	game::FrameInterpolate::Update(rNext.interpolate, rCurrent, kfDeltaTime, rStaticData);
 	rNext.interpolate.iTick = iTickCounter;
+	gpProfileManager->CpuStop(game::kCpuTimerFrameInterpolate);
 #if defined(BT_CLIENT)
 	RecordPhase(Phase::kInterpolateCopyUpdate, phaseStartTime);
 #endif
 
+	gpProfileManager->CpuStart(game::kCpuTimerFramePostRender);
 	game::FramePostRender::AllocateAndCopy(rNext.postRender, rCurrent.postRender);
 	game::FramePostRender::Update(rNext, rCurrent, *rReference.pFrameInput, rStaticData);
 #if defined(BT_CLIENT)
@@ -326,6 +330,7 @@ void RunFrameTick(const ActiveFrameReference& rReference, int64_t iTickCounter)
 	game::FramePostRender::Destroy(rNext, rStaticData);
 	ForEachPostRenderSpawn(PostRenderBaseTypes {}, rNext, rStaticData);
 	game::FramePostRender::Spawn(rNext, *rReference.pFrameInput, rStaticData);
+	gpProfileManager->CpuStop(game::kCpuTimerFramePostRender);
 #if defined(BT_CLIENT)
 	RecordPhase(Phase::kTransferDestroySpawn, phaseStartTime);
 #endif
