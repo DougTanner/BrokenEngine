@@ -223,7 +223,7 @@ static void ValidateInjectedPosition(FXMVECTOR vecPosition)
 }
 
 // Seats the spawn defaults, parses the entry over them, and rejects an outside position, which QueueSpawn asserts on,
-// and a ship heading the frame read would reject.
+// and a ship heading or arrival grace the frame read would reject.
 template <typename SPAWN_INFO>
 static SPAWN_INFO& ParseSpawnEntry(const nlohmann::json& rEntry, StatusChange& rChange, [[maybe_unused]] engine::GridCoord coordinate)
 {
@@ -260,6 +260,10 @@ static SPAWN_INFO& ParseSpawnEntry(const nlohmann::json& rEntry, StatusChange& r
 		if (!(XMVectorGetX(XMVector2LengthSq(rData.vecVelocity)) <= kfMaximumLiveShipHorizontalSpeedSquared))
 		{
 			throw std::runtime_error(std::format("'{}' is out of range", FRAME_COLUMN(SPAWN_INFO, vecVelocity)::kName));
+		}
+		if (!IsArrivalGracePeriodInRange(rData.arrivalGracePeriod.count()))
+		{
+			throw std::runtime_error(std::format("'{}' is out of range", FRAME_COLUMN(SPAWN_INFO, arrivalGracePeriod)::kName));
 		}
 	}
 	return rData;
@@ -322,6 +326,10 @@ static std::pair<engine::GridCoord, ScheduledStatusChange> BuildInjectedEntry(co
 			if (!OmnisPostRender::IsBlasterFireTimeInRange(rData.nextBlasterFireTime.count()))
 			{
 				throw std::runtime_error(std::format("'{}' is out of range", FRAME_COLUMN(OmnisPostRender::SpawnInfo, nextBlasterFireTime)::kName));
+			}
+			if (!OmnisPostRender::IsTransferLockTimerInRange(rData.transferLockTimer.count()))
+			{
+				throw std::runtime_error(std::format("'{}' is out of range", FRAME_COLUMN(OmnisPostRender::SpawnInfo, transferLockTimer)::kName));
 			}
 			// The controller parses as a token, so only flags can fail here.
 			if (!IsAdoptableStatusChange(scheduled.change))

@@ -292,8 +292,11 @@ adding the fields below; the other entries are its own commands. For the engine
   `kfShipHeadingUnitTolerance` (`IsShipHeadingUnit`, `ShipBehaviours.h`), on a
   `nextBlasterFireTime` outside `[0,kBlasterFireInterval]`, on a
   `nextBeamFireTime` above `kFighterBeamCooldown` or a `nextMissileFireTime`
-  above `kBattleshipMissileCooldown` (`'<field>' is out of range`), on an
-  `UpdateFleet` whose `fleetWantedCoordinate` is the origin
+  above `kBattleshipMissileCooldown` (`'<field>' is out of range`), on a ship
+  spawn's `arrivalGracePeriod` outside `[0,kArrivalGracePeriod]` or a
+  `SpawnOmni` `transferLockTimer` outside
+  `[-engine::kfDeltaTime,kTransferLockDuration]` (`'<field>' is out of range`),
+  on an `UpdateFleet` whose `fleetWantedCoordinate` is the origin
   (`'fleetWantedCoordinate' must not be the origin (0,0)`; reason in
   `Projects/BrokenEngineSandbox/Source/Network/Server/AGENTS.md`
   `## Deterministic Tick Contracts`), and on a `DestroyShip` whose `iUuid` names

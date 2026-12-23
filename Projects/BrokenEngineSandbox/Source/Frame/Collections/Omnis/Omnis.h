@@ -29,6 +29,7 @@ namespace game
 inline constexpr std::chrono::duration<float> kDestroyTime = std::chrono::duration<float>(0.7f);
 inline constexpr std::chrono::duration<float> kDestroyExplosionInterval = std::chrono::duration<float>(0.005f);
 inline constexpr std::chrono::duration<float> kBlasterFireInterval = std::chrono::duration<float>(0.2f);
+inline constexpr std::chrono::duration<float> kTransferLockDuration = std::chrono::duration<float>(1.0f);
 
 inline constexpr float kfPushMargin = kfOmniRadius * 0.6667f;
 
@@ -181,13 +182,23 @@ struct OmnisPostRender : public engine::Collection<OmnisPostRender>
 		return fTime >= 0.0f && fTime <= kBlasterFireInterval.count();
 	}
 
+	// Simulation keeps the transfer lock in [-engine::kfDeltaTime, kTransferLockDuration]: Update subtracts a tick without a
+	// clamp while the lock is above zero, so it can end up to one tick below zero. Written as one range test so NaN and both
+	// infinities fail it too.
+	static bool IsTransferLockTimerInRange(float fTime)
+	{
+		return fTime >= -engine::kfDeltaTime && fTime <= kTransferLockDuration.count();
+	}
+
 	// The Destroy sweep removes a row this holds for; render skips the same row.
 	static bool IsFinishedDying(engine::LifecycleFlags_t lifecycleFlags, std::chrono::duration<float> destroyedTime)
 	{
 		return (lifecycleFlags & engine::LifecycleFlags::kDying) && destroyedTime.count() <= 0.0f;
 	}
 
-	// Reject an out-of-range countdown as a corrupt stream: NaN or +inf never fires, and a large negative value never finishes the burst loop.
+	// Reject an out-of-range blaster countdown as a corrupt stream: NaN or +inf never fires, and a large negative value never finishes the
+	// while loop in SpawnBlasters.
+	// Reject an out-of-range transfer lock, since a huge or +inf value never counts down and the Omni never steers again.
 	// Reject a non-finite armor or shield, which no simulation write produces (NaN armor passes no death test and NaN in either never completes
 	// healing), any nonzero vertical velocity since Omnis stay at their spawn height, and ShipFlags::kLaunching, which is Fighter-only.
 	static void PostRead(const OmnisPostRender& rCurrent)
@@ -202,6 +213,10 @@ struct OmnisPostRender : public engine::Collection<OmnisPostRender>
 			if (!IsBlasterFireTimeInRange(rCurrent.pNextBlasterFireTimes[i].count()))
 			{
 				throw std::ios_base::failure("OmnisPostRender pNextBlasterFireTimes");
+			}
+			if (!IsTransferLockTimerInRange(rCurrent.pTransferLockTimers[i].count()))
+			{
+				throw std::ios_base::failure("OmnisPostRender pTransferLockTimers");
 			}
 			if (!std::isfinite(rCurrent.pfArmors[i]))
 			{

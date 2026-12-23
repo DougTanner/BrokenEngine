@@ -35,7 +35,7 @@ void OmnisPostRender::Transfer([[maybe_unused]] Frame& __restrict rFrame, [[mayb
 				.shieldCooldown = rCurrentPostRender.pShieldCooldowns[i],
 				.shieldDownSoundCooldown = rCurrentPostRender.pShieldDownSoundCooldowns[i],
 				.flags = rCurrentPostRender.pFlags[i],
-				.transferLockTimer = std::chrono::duration<float>(1.0f),
+				.transferLockTimer = kTransferLockDuration,
 				.arrivalGracePeriod = kArrivalGracePeriod,
 				.globalId = rCurrentPostRender.pGlobalIds[i],
 				.clientGuid = rCurrentPostRender.pClientGuids[i],

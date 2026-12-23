@@ -8,6 +8,7 @@
 #include "Frame/TimeStep.h"
 
 #include "Frame/Collections/Ships/ShipTypes.h"
+#include "Frame/HealthDamage.h"
 
 namespace engine
 {
@@ -158,6 +159,13 @@ inline constexpr float kfShipHeadingUnitTolerance = 4.0f * kfEpsilon;
 inline constexpr float kfMaximumLiveShipHorizontalSpeed = 0.5f * kfCellApothem * static_cast<float>(kiTickRate);
 inline constexpr float kfMaximumLiveShipHorizontalSpeedSquared = kfMaximumLiveShipHorizontalSpeed * kfMaximumLiveShipHorizontalSpeed;
 
+// Simulation keeps the arrival grace countdown in [0, kArrivalGracePeriod]. Written as one range test so NaN and both
+// infinities fail it too.
+[[nodiscard]] constexpr bool IsArrivalGracePeriodInRange(float fTime)
+{
+	return fTime >= 0.0f && fTime <= kArrivalGracePeriod.count();
+}
+
 // Reject a heading or position that no simulation write or ship spawn produces as a corrupt stream.
 template <typename INTERPOLATE>
 inline void ValidateShipInterpolatePostRead(const INTERPOLATE& rCurrent, int64_t i)
@@ -174,8 +182,9 @@ inline void ValidateShipInterpolatePostRead(const INTERPOLATE& rCurrent, int64_t
 
 // Reject shared ship PostRender state that no simulation write produces as a corrupt stream: an unknown controller, a
 // client GUID or global ID on a non-fleet row, an invalid AI direction, a non-canonical or unbounded velocity
-// (keeping squared-speed, terrain-bounce reflection, and single-tick live transfer math valid), or an island
-// destination that is neither the zero sentinel nor an in-cell position.
+// (keeping squared-speed, terrain-bounce reflection, and single-tick live transfer math valid), an island destination
+// that is neither the zero sentinel nor an in-cell position, or an out-of-range arrival grace (a huge or +inf value
+// never counts down, so enemies never target the ship).
 template <typename POST_RENDER>
 inline void ValidateShipPostRenderPostRead(const POST_RENDER& rCurrent, int64_t i)
 {
@@ -208,6 +217,10 @@ inline void ValidateShipPostRenderPostRead(const POST_RENDER& rCurrent, int64_t 
 	if (!XMVector4Equal(vecIslandDestination, XMVectorZero()) && (!common::IsValidVector<true>(vecIslandDestination) || !engine::IsInsideCell(vecIslandDestination)))
 	{
 		throw std::ios_base::failure("ShipPostRender pVecIslandDestinations");
+	}
+	if (!IsArrivalGracePeriodInRange(rCurrent.pArrivalGracePeriods[i].count()))
+	{
+		throw std::ios_base::failure("ShipPostRender pArrivalGracePeriods");
 	}
 }
 

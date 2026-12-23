@@ -15,16 +15,16 @@ behavior-specific invariants only.
   state arrives. Omnis instead recreate missing owned visuals in PostRender
   Spawn, except the heal beam, which PostRender Update recreates. Hydration is
   filling a newly allocated collection slot from transferred or loaded data.
-- Every ship type receives a fresh one-second arrival grace timer after
-  transfer. It suppresses targeting and behavior scans, not collision or damage.
+- Every ship type receives a fresh arrival grace timer (`kArrivalGracePeriod`,
+  `HealthDamage.h`) after transfer. It suppresses targeting and behavior scans,
+  not collision or damage.
 - A transfer arrival restores carried gameplay state verbatim except arrival
-  grace, which is an intentional fresh one-second arrival default, the Omni
-  transfer lock, which `OmnisPostRender::Transfer` sets fresh
-  (`SpawnInfo::transferLockTimer`), each ship's navigation state, which resets
-  to spawn defaults, every ship type's cell-change timer (`pCellChangeTimers`),
-  which is drawn fresh, Fighters' and Battleships' previous-frame reaction
-  flags, which restart from defaults, Fighter launch mode
-  (`ShipFlags::kLaunching`,
+  grace, which is an intentional fresh arrival default, the Omni transfer lock,
+  which `OmnisPostRender::Transfer` sets fresh (`SpawnInfo::transferLockTimer`),
+  each ship's navigation state, which resets to spawn defaults, every ship
+  type's cell-change timer (`pCellChangeTimers`), which is drawn fresh,
+  Fighters' and Battleships' previous-frame reaction flags, which restart from
+  defaults, Fighter launch mode (`ShipFlags::kLaunching`,
   [Fighter behavior](Fighters/AGENTS.md#behavior-invariants)), every ship
   type's kept attack target, which clears because registry ids are per cell,
   and client-only animation state, model animation time and Omni shield

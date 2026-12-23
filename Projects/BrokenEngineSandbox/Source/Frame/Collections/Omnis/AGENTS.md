@@ -90,6 +90,9 @@ Omni's keel.
 - The simulation keeps `pNextBlasterFireTimes` in [0, `kBlasterFireInterval`],
   which `SpawnBlasters` asserts. `PostRead` rejects out-of-range rows on every
   Frame read.
+- The simulation keeps `pTransferLockTimers` in [`-engine::kfDeltaTime`,
+  `kTransferLockDuration`]; its countdown can end up to one tick below zero.
+  `PostRead` rejects out-of-range rows on every Frame read.
 - The simulation writes only finite `pfArmors` and `pfShields`; `PostRead`
   rejects a non-finite one on every Frame read.
 - The simulation keeps the Interpolate `pDestroyedTimes` in [0, `kDestroyTime`].
