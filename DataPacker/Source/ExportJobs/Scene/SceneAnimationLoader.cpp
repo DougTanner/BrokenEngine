@@ -15,7 +15,7 @@ static size_t CheckedAnimationSize(size_t uiCount, size_t uiElementSize, std::st
 	return uiCount * uiElementSize;
 }
 
-static const float* AccessorFloats(const tinygltf::Model& rModel, int64_t iAccessor, size_t uiRequiredBytes, std::string_view context)
+static std::span<const float> AccessorFloats(const tinygltf::Model& rModel, int64_t iAccessor, std::string_view context)
 {
 	if (!IsValidIndex(iAccessor, std::ssize(rModel.accessors)))
 	{
@@ -66,10 +66,6 @@ static const float* AccessorFloats(const tinygltf::Model& rModel, int64_t iAcces
 	{
 		throw std::runtime_error(std::format("{} accessor {} lies outside buffer view {}.", context, iAccessor, rAccessor.bufferView));
 	}
-	if (uiRequiredBytes > uiAccessorBytes)
-	{
-		throw std::runtime_error(std::format("{} requires {} bytes but accessor {} declares only {} bytes.", context, uiRequiredBytes, iAccessor, uiAccessorBytes));
-	}
 
 	size_t uiBufferOffset = rBufferView.byteOffset + rAccessor.byteOffset;
 	if (rAccessor.byteOffset % alignof(float) != 0)
@@ -81,7 +77,15 @@ static const float* AccessorFloats(const tinygltf::Model& rModel, int64_t iAcces
 		throw std::runtime_error(std::format("{} accessor {} float data is misaligned.", context, iAccessor));
 	}
 
-	return reinterpret_cast<const float*>(rBuffer.data.data() + uiBufferOffset);
+	std::span<const float> floats(reinterpret_cast<const float*>(rBuffer.data.data() + uiBufferOffset), uiAccessorBytes / sizeof(float));
+	for (const auto& [i, rfValue] : std::views::enumerate(floats))
+	{
+		if (!std::isfinite(rfValue))
+		{
+			throw std::runtime_error(std::format("{} accessor {} float {} is not finite.", context, iAccessor, i));
+		}
+	}
+	return floats;
 }
 
 static bool MapAnimationChannel(const tinygltf::AnimationChannel& rGltfChannel, const tinygltf::AnimationSampler& rSampler, common::AnimationChannel& rChannel)
@@ -278,34 +282,26 @@ void LoadAnimations(const tinygltf::Model& rModel, AnimationOutput& rOutput)
 			}
 
 			int64_t iValueStride = (channel.uiTargetPath == common::AnimationChannel::kiTargetPathRotation) ? 4 : 3; // Rotation is vec4, others vec3
-			size_t uiInputBytes = CheckedAnimationSize(rInputAccessor.count, sizeof(float), context);
-			size_t uiOutputElementCount = rInputAccessor.count;
-			if (channel.uiInterpolation == common::AnimationChannel::kiInterpolationCubicSpline)
-			{
-				uiOutputElementCount = CheckedAnimationSize(uiOutputElementCount, 3, context);
-			}
-			size_t uiOutputFloatCount = CheckedAnimationSize(uiOutputElementCount, static_cast<size_t>(iValueStride), context);
-			size_t uiOutputBytes = CheckedAnimationSize(uiOutputFloatCount, sizeof(float), context);
 
-			const float* pfTimes = AccessorFloats(rModel, rSampler.input, uiInputBytes, context + " input");
-			for (int64_t i = 0; i < static_cast<int64_t>(rInputAccessor.count); ++i)
+			std::span<const float> times = AccessorFloats(rModel, rSampler.input, context + " input");
+			for (int64_t i = 1; i < std::ssize(times); ++i)
 			{
-				if (!std::isfinite(pfTimes[i]) || (i > 0 && pfTimes[i] <= pfTimes[i - 1]))
+				if (times[i] <= times[i - 1])
 				{
-					throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {}) input times are not finite and strictly increasing.", rAnimation.name, iSourceNode, rGltfChannel.target_path, rGltfChannel.sampler));
+					throw std::runtime_error(std::format("Animation \"{}\" channel (target node {}, path \"{}\", sampler {}) input times are not strictly increasing.", rAnimation.name, iSourceNode, rGltfChannel.target_path, rGltfChannel.sampler));
 				}
 			}
-			const float* pfValues = AccessorFloats(rModel, rSampler.output, uiOutputBytes, context + " output");
+			std::span<const float> values = AccessorFloats(rModel, rSampler.output, context + " output");
 
 			channel.uiKeyframeCount = static_cast<uint32_t>(rInputAccessor.count);
 
 			if (channel.uiInterpolation == common::AnimationChannel::kiInterpolationCubicSpline)
 			{
-				EmitCubicKeyframes(std::span<const float>(pfTimes, rInputAccessor.count), std::span<const float>(pfValues, uiOutputFloatCount), iValueStride, channel, animation.fDuration, rCubicKeyframes);
+				EmitCubicKeyframes(times, values, iValueStride, channel, animation.fDuration, rCubicKeyframes);
 			}
 			else // STEP or LINEAR
 			{
-				EmitKeyframes(std::span<const float>(pfTimes, rInputAccessor.count), std::span<const float>(pfValues, uiOutputFloatCount), iValueStride, channel, animation.fDuration, rKeyframes);
+				EmitKeyframes(times, values, iValueStride, channel, animation.fDuration, rKeyframes);
 			}
 
 			AppendAnimationChannel(channel, animation, rChannels);

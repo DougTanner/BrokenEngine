@@ -31,24 +31,6 @@ static VkFilter ToVkFilter(int64_t iFilterMode)
 	}
 }
 
-static VkSamplerAddressMode ToVkSamplerAddressMode(int64_t iWrapMode)
-{
-	switch (iWrapMode)
-	{
-		case TINYGLTF_TEXTURE_WRAP_REPEAT:
-			return VK_SAMPLER_ADDRESS_MODE_REPEAT;
-		case TINYGLTF_TEXTURE_WRAP_CLAMP_TO_EDGE:
-			return VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-		case TINYGLTF_TEXTURE_WRAP_MIRRORED_REPEAT:
-			return VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT;
-		case -1:
-			return VK_SAMPLER_ADDRESS_MODE_REPEAT;
-		default:
-			ASSERT(false);
-			std::unreachable();
-	}
-}
-
 static bool UsesTexture(const tinygltf::ParameterMap& rParameters, std::string_view textureName, int64_t iIndex)
 {
 	auto it = rParameters.find(std::string {textureName});
@@ -433,8 +415,9 @@ void GltfSceneDecoder::ValidateSamplers() const
 	LOG(kDefault, kDebug, "Samplers: {}", std::ssize(rGltfModel.samplers));
 	for (const tinygltf::Sampler& rSampler : rGltfModel.samplers)
 	{
-		LOG(kDefault, kVerbose, "  {} {} {} {}", ToVkFilter(rSampler.minFilter), ToVkFilter(rSampler.magFilter), ToVkSamplerAddressMode(rSampler.wrapS), ToVkSamplerAddressMode(rSampler.wrapT));
-		ASSERT(ToVkSamplerAddressMode(rSampler.wrapS) == VK_SAMPLER_ADDRESS_MODE_REPEAT);
+		LOG(kDefault, kVerbose, "  {} {} {} {}", ToVkFilter(rSampler.minFilter), ToVkFilter(rSampler.magFilter), rSampler.wrapS, rSampler.wrapT);
+		ASSERT(rSampler.wrapS == TINYGLTF_TEXTURE_WRAP_REPEAT);
+		ASSERT(rSampler.wrapT == TINYGLTF_TEXTURE_WRAP_REPEAT);
 	}
 }
 
