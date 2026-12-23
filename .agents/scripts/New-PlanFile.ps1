@@ -359,9 +359,9 @@ try {
 		if ($validate.ExitCode -eq 1 -and $validationCode -ceq 'guard-unavailable') {
 			Complete-PlanFile 1 'error' 'scheduler.guard-unavailable' 'The plan scheduler lock storage is unusable; the Plan file was written and left staged. Tell the user - this is not a Plan metadata problem and re-running will not help.'
 		}
-		# The written Plan stays staged and in place so the caller can fix its body instead of retyping the plan.
+		# The written Plan stays staged and in place so the caller never has to write its text again.
 		$exit = if ($validate.ExitCode -eq 2) { 2 } else { 1 }
-		Complete-PlanFile $exit $(if ($exit -eq 2) { 'blocked' } else { 'error' }) 'plan.validation-failed' "Plan file was written but 'plan validate' rejected the tree; fix the body and revalidate."
+		Complete-PlanFile $exit $(if ($exit -eq 2) { 'blocked' } else { 'error' }) 'plan.validation-failed' "Plan file was written and left staged, but 'plan validate' did not pass. For validation.code 'invalid-plans', fix only the metadata causing validation.diagnostics and revalidate; tell the user about a cause metadata edits cannot fix, or any other failure."
 	}
 	Complete-PlanFile 0 'pass' 'ok' 'Plan file written and validated.'
 }
