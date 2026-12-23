@@ -166,7 +166,7 @@ top of the file. A session reviewing the log removes each row it handles.
   changed regions — makes unnecessary: the null checks at PuffsUpdate.cpp:28,
   32, 66, 67 and PointLightsUpdate.cpp:43, 47, 51, 55, 130-133
 - 2026-12-21 claude/92933b68-cb14-42cc-b53f-f4b47e8fd00b —
-  `Engine/Source/Frame/Collections/WindTrails/WindTrailsRender.cpp:148` — writes
+  `Engine/Source/Frame/Collections/WindTrails/WindTrailsRender.cpp:149` — writes
   white to the quad's `uiColor`, which no shader on the wind trail pipelines
   reads — delete the write
 - 2026-12-21 claude/856b219c-d4fd-4265-a6f4-d5204098772d —

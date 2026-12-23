@@ -106,7 +106,8 @@ void WindTrailsInterpolate::Render([[maybe_unused]] const game::FrameInterpolate
 			XMVECTOR vecBasePosition = ProjectToBaseHeight(vecLocalPosition, rBasis);
 			XMVECTOR vecBasePreviousPosition = ProjectToBaseHeight(vecLocalPreviousPosition, rBasis);
 
-			XMVECTOR vecDisplacement = XMVectorSubtract(vecBasePosition, vecBasePreviousPosition);
+			// The two ends can project to different terrain heights; WindDeposit.frag reads the direction's X and Y as a unit vector.
+			XMVECTOR vecDisplacement = XMVectorSetZ(XMVectorSubtract(vecBasePosition, vecBasePreviousPosition), 0.0f);
 			vecDisplacement = XMVectorScale(vecDisplacement, fLengthMultiplier);
 			vecBasePreviousPosition = XMVectorSubtract(vecBasePosition, vecDisplacement);
 			float fDistance = XMVectorGetX(XMVector3Length(vecDisplacement));
@@ -117,7 +118,7 @@ void WindTrailsInterpolate::Render([[maybe_unused]] const game::FrameInterpolate
 
 			XMVECTOR vecDirectionNormal = XMVector3Normalize(vecDisplacement);
 
-			XMVECTOR vecPerpendicularNormal = XMVector3Normalize(XMVector3Cross(vecDirectionNormal, XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f)));
+			XMVECTOR vecPerpendicularNormal = XMVector3Cross(vecDirectionNormal, XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f));
 
 			XMVECTOR vecFrontLeft = XMVectorAdd(vecBasePosition, XMVectorScale(vecPerpendicularNormal, fWidth));
 			XMVECTOR vecFrontRight = XMVectorSubtract(vecBasePosition, XMVectorScale(vecPerpendicularNormal, fWidth));

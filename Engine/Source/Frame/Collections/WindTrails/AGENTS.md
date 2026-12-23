@@ -7,10 +7,10 @@ the ping-pong wind texture. Sync pattern (parent owns lifetime).
 
 ## Unique Aspects
 
-- Quads build at base height; width axis is `cross(dir, worldZ)`; the
-  previous→current vector scales by a per-trail length multiplier about the
-  current position. Trails with negligible motion or failing visibility culling
-  are skipped.
+- Both quad ends project through `ProjectToBaseHeight`; width axis is
+  `cross(dir, worldZ)`; the previous→current vector scales by a per-trail length
+  multiplier about the current position. Trails with negligible motion or
+  failing visibility culling are skipped.
 - When wind is enabled, the build loop snapshots every trail's current position
   — including culled and zero-motion trails — as next frame's previous position
   before its visibility test, so each quad spans exactly one render frame of
