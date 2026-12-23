@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/next-plan",
-  "symptom": "main shell command with a sleep is refused by the hook",
-  "date": "2026-12-20",
-  "sessionBranch": "claude/cbd023d0-8cc4-44ba-9529-7cfc175e3be7",
-  "evidence": "PowerShell image-viewer launch with Start-Sleep -Seconds 4 refused by Invoke-PreToolUseHook.ps1; cost: one repeated launch command without the delay"
-}

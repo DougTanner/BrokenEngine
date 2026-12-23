@@ -42,9 +42,8 @@ layout (set = 1, binding = kiTerrainBindingOwnHeightmap) uniform sampler2D ownHe
 // re-derived below from the composite elevation G-buffer (see fVertexZ below).
 layout (location = 0) in vec2 f2InPosition;
 
-// Output 0: visible-area UV for Terrain.frag to sample the composite elevation G-buffer plus
-//           the shadow / object-shadow / lighting / smoke / ambient samplers that all live in
-//           that coordinate space. Color / normal / AO instead sample location 1.
+// Output 0: visible-area UV that Terrain.frag uses to sample the composite elevation G-buffer
+//           and to recover the fragment's world XY.
 layout (location = 0) out vec2 f2OutTexcoord;
 
 // Output 1: per-island texture UV used by Terrain.frag to directly sample the per-island
@@ -95,14 +94,8 @@ void main()
 	f2OutIslandTexcoord = vec2(0.5f + f2InPosition.x / f4VertexRect.z,
 	                           0.5f + f2InPosition.y / f4VertexRect.w);
 
-	// Visible-area UV used by Terrain.frag to sample composite G-buffer textures
-	// (mTerrainElevationTexture etc., rendered earlier this frame by the per-island G-buffer prepass).
-	// Convention matches the original Terrain.vert: u in [0,1] maps to [minX, maxX]; v in [0,1] maps
-	// to [maxY, minY] (image-space Y down). f4VisibleArea = {minX, maxY, maxX, minY}.
-	f2OutTexcoord = vec2(
-		(fWorldX - globalLayout.f4VisibleArea.x) / (globalLayout.f4VisibleArea.z - globalLayout.f4VisibleArea.x),
-		(fWorldY - globalLayout.f4VisibleArea.y) / (globalLayout.f4VisibleArea.w - globalLayout.f4VisibleArea.y)
-	);
+	// Maps to mTerrainElevationTexture, which the per-island elevation prepass rendered earlier this frame.
+	f2OutTexcoord = WorldToVisibleArea(vec3(fWorldX, fWorldY, 0.0f), globalLayout.visibleAreaToUv);
 
 	// Vertex Z starts from the composite elevation G-buffer (the same composite Water.frag samples)
 	// for pixel-perfect shoreline alignment; the Gaea mesh supplies XY tessellation and triangulation
