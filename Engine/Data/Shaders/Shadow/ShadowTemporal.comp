@@ -17,7 +17,7 @@ layout (set = 1, binding = 2, r16) uniform image2D shadowBlurTexture; // kVkForm
 // Temporal accumulation: blend the freshly-blurred shadow (in place) with the last refresh's result,
 // reprojected into the current texel grid by world position. While the texel-ramp rescales the grid this
 // averages out the per-refresh resample jitter (an exponential moving average) so high-contrast edges
-// stop flickering; at a settled grid history == current so it is a no-op.
+// stop flickering; at a settled grid it still smooths source changes such as the moving sun.
 void main()
 {
 	// The dispatch rounds the texture extent up to whole tiles, so the tail threads guard against it.

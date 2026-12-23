@@ -21,9 +21,10 @@ outside the held area reads the clamped edge texels until the next refresh.
 
 ## Terrain Shadow Contract
 
-- Inverse coverage is load-bearing: terrain shadow stores `1 - shadow` (1.0 =
-  fully lit), so clamp-to-border-white sampling outside texture coverage
-  degrades to no shadow rather than an artifact.
+- Inverse coverage is load-bearing: terrain shadow stores `1 - shadow` times
+  `fShadowMoonMultiplier`, so an unoccluded texel is 1.0 only while that
+  multiplier is 1.0, and clamp-to-border-white sampling outside texture
+  coverage degrades to no shadow rather than an artifact.
 - Full-texture work: every terrain pass that runs processes its whole texture.
   Group counts are written to per-framebuffer indirect buffers every frame from
   the texture extent, and each invocation rejects the tile-rounding tail against
@@ -48,8 +49,9 @@ outside the held area reads the clamped edge texels until the next refresh.
   sunward-extended elevation raster admits off-screen occluders.
 - Shadow shaping: per-occluder shadow is feathered by sun-versus-terrain angle
   and distance falloff, then max-accumulated. An elevation height-fade band
-  limits low-beach noise at dawn and dusk, while the moon multiplier fades
-  terrain shadow with the lighting envelope.
+  limits low-beach noise at dawn and dusk, while `fShadowMoonMultiplier`
+  follows the shadow night-gate envelope, which is owned by Render
+  (`../../../Source/Graphics/Render/AGENTS.md` `## Ordering and Publication`).
 - Terrain and object blur differ: terrain radius is a compile-time constant,
   while object blur receives its runtime radius and `pfObjectShadowsBlurWeights`
   built from `gObjectShadowsBlurSigma`. Both object inputs remain linear,
