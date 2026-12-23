@@ -31,8 +31,9 @@ Common hub.
   nesting, propagate simulation context across worker dispatch.
   `ScopedLogIndent` is the separate delta-based scope for ordinary nesting.
 - `LogFormatters.h` owns formatters for Common-visible types. Paths, wide
-  strings, vectors, and precision-sensitive floats use workbuffer-backed
-  wrappers; higher-layer types stay with their owning aggregation hub.
+  strings, and the fixed-precision `Wb` and `WbV2` wrappers format through the
+  workbuffer; plain floats and vectors log directly, in allocation-free
+  round-trip form. Higher-layer types stay with their owning aggregation hub.
 - `DiagnosticLog` writes explicitly initialized per-file diagnostics with
   allocation tracking suppressed. `LogDifference` compares deterministic state
   under a scoped section label; add structured comparisons there instead of

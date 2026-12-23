@@ -37,20 +37,6 @@ inline std::string_view FormatVector(std::span<char> buffer, std::initializer_li
 	return std::string_view(buffer.data(), pWrite - buffer.data());
 }
 
-inline std::string_view FormatSuffixed(std::span<char> buffer, int64_t iValue, std::string_view suffix)
-{
-	char* pEnd = buffer.data() + buffer.size();
-	char* pWrite = std::to_chars(buffer.data(), pEnd, iValue).ptr;
-	for (char c : suffix)
-	{
-		if (pWrite < pEnd)
-		{
-			*(pWrite++) = c;
-		}
-	}
-	return std::string_view(buffer.data(), pWrite - buffer.data());
-}
-
 } // namespace common
 
 template<>
@@ -162,70 +148,6 @@ struct std::formatter<VkSamplerAddressMode> : std::formatter<std::string_view>
 #endif
 
 template<>
-struct std::formatter<std::chrono::nanoseconds> : std::formatter<std::string_view>
-{
-	template<typename CONTEXT>
-	typename CONTEXT::iterator format(const std::chrono::nanoseconds nanoseconds, CONTEXT& rContext) const
-	{
-		char pcBuffer[32];
-		return std::formatter<std::string_view>::format(common::FormatSuffixed(pcBuffer, nanoseconds.count(), "ns"), rContext);
-	}
-};
-
-template<>
-struct std::formatter<std::chrono::microseconds> : std::formatter<std::string_view>
-{
-	template<typename CONTEXT>
-	typename CONTEXT::iterator format(const std::chrono::microseconds microseconds, CONTEXT& rContext) const
-	{
-		char pcBuffer[32];
-		return std::formatter<std::string_view>::format(common::FormatSuffixed(pcBuffer, microseconds.count(), "us"), rContext);
-	}
-};
-
-template<>
-struct std::formatter<std::chrono::milliseconds> : std::formatter<std::string_view>
-{
-	template<typename CONTEXT>
-	typename CONTEXT::iterator format(const std::chrono::milliseconds milliseconds, CONTEXT& rContext) const
-	{
-		char pcBuffer[32];
-		return std::formatter<std::string_view>::format(common::FormatSuffixed(pcBuffer, milliseconds.count(), "ms"), rContext);
-	}
-};
-
-template<>
-struct std::formatter<std::chrono::seconds> : std::formatter<std::string_view>
-{
-	template<typename CONTEXT>
-	typename CONTEXT::iterator format(const std::chrono::seconds seconds, CONTEXT& rContext) const
-	{
-		char pcBuffer[32];
-		return std::formatter<std::string_view>::format(common::FormatSuffixed(pcBuffer, seconds.count(), "s"), rContext);
-	}
-};
-
-template<>
-struct std::formatter<int8_t> : std::formatter<int64_t>
-{
-	template<typename CONTEXT>
-	typename CONTEXT::iterator format(const int64_t iValue, CONTEXT& rContext) const
-	{
-		return std::formatter<int64_t>::format(iValue, rContext);
-	}
-};
-
-template<>
-struct std::formatter<uint8_t> : std::formatter<int64_t>
-{
-	template<typename CONTEXT>
-	typename CONTEXT::iterator format(const int64_t iValue, CONTEXT& rContext) const
-	{
-		return std::formatter<int64_t>::format(iValue, rContext);
-	}
-};
-
-template<>
 struct std::formatter<XMFLOAT2> : std::formatter<std::string_view>
 {
 	template<typename CONTEXT>
@@ -283,48 +205,6 @@ struct std::formatter<common::WbV2> : std::formatter<std::string_view>
 		arena.mBuffer.AppendFloat(DirectX::XMVectorGetX(rValue.vecValue), rValue.iPrecision);
 		arena.mBuffer.Append(std::string_view(","));
 		arena.mBuffer.AppendFloat(DirectX::XMVectorGetY(rValue.vecValue), rValue.iPrecision);
-		arena.mBuffer.Append(std::string_view(")"));
-		return std::formatter<std::string_view>::format(arena.mBuffer.View(), rContext);
-	}
-};
-
-template <>
-struct std::formatter<common::WbV3> : std::formatter<std::string_view>
-{
-	template <typename CONTEXT>
-	typename CONTEXT::iterator format(const common::WbV3& rValue, CONTEXT& rContext) const
-	{
-		ASSERT(common::gpThreadLocal != nullptr);
-		common::Workbuffer& rWorkbuffer = common::gpThreadLocal->mWorkbuffer;
-		common::ScopedWorkbufferArena arena = rWorkbuffer.Push();
-		arena.mBuffer.Append(std::string_view("("));
-		arena.mBuffer.AppendFloat(DirectX::XMVectorGetX(rValue.vecValue), rValue.iPrecision);
-		arena.mBuffer.Append(std::string_view(","));
-		arena.mBuffer.AppendFloat(DirectX::XMVectorGetY(rValue.vecValue), rValue.iPrecision);
-		arena.mBuffer.Append(std::string_view(","));
-		arena.mBuffer.AppendFloat(DirectX::XMVectorGetZ(rValue.vecValue), rValue.iPrecision);
-		arena.mBuffer.Append(std::string_view(")"));
-		return std::formatter<std::string_view>::format(arena.mBuffer.View(), rContext);
-	}
-};
-
-template <>
-struct std::formatter<common::WbV4> : std::formatter<std::string_view>
-{
-	template <typename CONTEXT>
-	typename CONTEXT::iterator format(const common::WbV4& rValue, CONTEXT& rContext) const
-	{
-		ASSERT(common::gpThreadLocal != nullptr);
-		common::Workbuffer& rWorkbuffer = common::gpThreadLocal->mWorkbuffer;
-		common::ScopedWorkbufferArena arena = rWorkbuffer.Push();
-		arena.mBuffer.Append(std::string_view("("));
-		arena.mBuffer.AppendFloat(DirectX::XMVectorGetX(rValue.vecValue), rValue.iPrecision);
-		arena.mBuffer.Append(std::string_view(","));
-		arena.mBuffer.AppendFloat(DirectX::XMVectorGetY(rValue.vecValue), rValue.iPrecision);
-		arena.mBuffer.Append(std::string_view(","));
-		arena.mBuffer.AppendFloat(DirectX::XMVectorGetZ(rValue.vecValue), rValue.iPrecision);
-		arena.mBuffer.Append(std::string_view(","));
-		arena.mBuffer.AppendFloat(DirectX::XMVectorGetW(rValue.vecValue), rValue.iPrecision);
 		arena.mBuffer.Append(std::string_view(")"));
 		return std::formatter<std::string_view>::format(arena.mBuffer.View(), rContext);
 	}

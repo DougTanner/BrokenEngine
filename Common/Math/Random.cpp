@@ -43,11 +43,6 @@ void RandomEngine::SetSerializedState(uint64_t uiValue)
 	uiState = uiValue;
 }
 
-bool RandomEngine::operator==(const RandomEngine& rOther) const
-{
-	return uiState == rOther.uiState;
-}
-
 crc_t RandomEngine::Crc() const
 {
 	return common::Crc(uiState);

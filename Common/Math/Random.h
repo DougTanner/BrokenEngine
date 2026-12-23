@@ -19,7 +19,6 @@ struct RandomEngine
 
 	// NOT deterministic — never seed a simulation engine from this without broadcasting/recording the resulting seed
 	void TimeSeed();
-	bool operator==(const RandomEngine& rOther) const;
 	crc_t Crc() const;
 
 	// Always non-zero — every write path enforces it, so a stream/log/CRC consumer never observes the dead state
@@ -40,7 +39,7 @@ private:
 	uint64_t uiState = 0xe220a8397b1dcdaf; // splitmix64(0)
 };
 
-static_assert(sizeof(RandomEngine) == sizeof(uint64_t), "Extend operator== / Crc() / serialization when adding RandomEngine state");
+static_assert(sizeof(RandomEngine) == sizeof(uint64_t), "Extend Crc() / serialization when adding RandomEngine state");
 
 // Outranks the generic Read<T> template, so a raw whole-object read is a compile error instead of an
 // unvalidated state install; read the value into a uint64_t and pass it to SetSerializedState

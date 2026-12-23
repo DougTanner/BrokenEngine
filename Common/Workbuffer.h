@@ -295,30 +295,6 @@ struct WbV2
 	int64_t               iPrecision = 0;
 };
 
-// 3D XMVECTOR formatted as "(x,y,z)" with shared precision.
-struct WbV3
-{
-	WbV3(DirectX::XMVECTOR vecValue, int64_t iPrecision)
-	: vecValue(vecValue), iPrecision(iPrecision)
-	{
-	}
-
-	DirectX::XMVECTOR vecValue;
-	int64_t               iPrecision = 0;
-};
-
-// 4D XMVECTOR formatted as "(x,y,z,w)" with shared precision.
-struct WbV4
-{
-	WbV4(DirectX::XMVECTOR vecValue, int64_t iPrecision)
-	: vecValue(vecValue), iPrecision(iPrecision)
-	{
-	}
-
-	DirectX::XMVECTOR vecValue;
-	int64_t               iPrecision = 0;
-};
-
 } // namespace common
 
 template <>
