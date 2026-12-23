@@ -605,10 +605,17 @@ void Input::BeginPoll(bool bLostFocus, bool bMenuVisible, MenuInput& rMenuInput,
 		rInputOutput.AddKeyEvent(ImGuiKey_GamepadR1, forwardedButtons & GamepadButtons::kGamepadRightShoulder);
 		rInputOutput.AddKeyEvent(ImGuiKey_GamepadStart, forwardedButtons & GamepadButtons::kGamepadMenu);
 
-		rInputOutput.AddKeyEvent(ImGuiKey_GamepadDpadUp, rRawInput.f2DirectionalPad.y > 0.5f);
-		rInputOutput.AddKeyEvent(ImGuiKey_GamepadDpadDown, rRawInput.f2DirectionalPad.y < -0.5f);
-		rInputOutput.AddKeyEvent(ImGuiKey_GamepadDpadLeft, rRawInput.f2DirectionalPad.x < -0.5f);
-		rInputOutput.AddKeyEvent(ImGuiKey_GamepadDpadRight, rRawInput.f2DirectionalPad.x > 0.5f);
+		// ImGui repeats a held key from its DownDuration, so a held direction needs no further key-down events.
+		if (bWasForwardingGamepad && rRawInput.f2DirectionalPad.y != mPreviousRawInput.f2DirectionalPad.y)
+		{
+			rInputOutput.AddKeyEvent(ImGuiKey_GamepadDpadUp, rRawInput.f2DirectionalPad.y > 0.5f);
+			rInputOutput.AddKeyEvent(ImGuiKey_GamepadDpadDown, rRawInput.f2DirectionalPad.y < -0.5f);
+		}
+		if (bWasForwardingGamepad && rRawInput.f2DirectionalPad.x != mPreviousRawInput.f2DirectionalPad.x)
+		{
+			rInputOutput.AddKeyEvent(ImGuiKey_GamepadDpadLeft, rRawInput.f2DirectionalPad.x < -0.5f);
+			rInputOutput.AddKeyEvent(ImGuiKey_GamepadDpadRight, rRawInput.f2DirectionalPad.x > 0.5f);
+		}
 
 		rInputOutput.AddKeyAnalogEvent(ImGuiKey_GamepadLStickUp, rRawInput.f2LeftThumbstick.y > kfGamepadThreshold, std::max(0.0f, rRawInput.f2LeftThumbstick.y));
 		rInputOutput.AddKeyAnalogEvent(ImGuiKey_GamepadLStickDown, rRawInput.f2LeftThumbstick.y < -kfGamepadThreshold, std::max(0.0f, -rRawInput.f2LeftThumbstick.y));
