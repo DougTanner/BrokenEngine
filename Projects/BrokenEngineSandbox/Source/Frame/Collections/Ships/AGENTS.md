@@ -180,11 +180,11 @@ heading turn in `ShipBehaviours` follows the
   the type's `fHullBottom`, and write the resolved position back to the current
   Interpolate row; the escort tier never sizes contact. Live Omnis take
   terrain push, pusher push, and `ApplyTerrainBounce`; dying Omnis take
-  terrain push, pusher push, and `ResolveTerrainContact` (sliding once); live
-  Battleships and dying Fighters bounce via `ApplyTerrainBounce`; dying
-  Battleships skip contact (`../Battleships/AGENTS.md`). A start already inside
-  terrain logs a warning; spawn sites test at most the body's center against
-  terrain, so a warning right after a spawn is expected.
+  terrain push and `ResolveTerrainContact` (sliding once); live Battleships and
+  dying Fighters bounce via `ApplyTerrainBounce`; dying Battleships skip contact
+  (`../Battleships/AGENTS.md`). A start already inside terrain logs a warning;
+  spawn sites test at most the body's center against terrain, so a warning right
+  after a spawn is expected.
 - Headings stay horizontal: a 3D direction, such as the Omni wanted direction or
   the random-wave heading, is flattened before it becomes or turns a ship's
   heading. Every simulation write and every ship spawn stores a horizontal unit
