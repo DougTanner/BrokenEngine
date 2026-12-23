@@ -75,7 +75,8 @@ static void FormatNetworkPeerMetrics(common::Workbuffer& rWorkbuffer, const ENet
 			++iActiveSlotCount;
 		}
 	}
-	int64_t iExpectedFrames = engine::gpClient->mTimeState.iExpectedUpdatesPerSecond * iActiveSlotCount;
+	bool bServerPaused = engine::gpClient->mStateFlags & engine::Client::ClientStateFlags::kServerPaused;
+	int64_t iExpectedFrames = bServerPaused ? 0 : engine::gpClient->mTimeState.iExpectedUpdatesPerSecond * iActiveSlotCount;
 	int64_t iLostFrames = iExpectedFrames - engine::gpClient->mFramesReceived.Get();
 	float fPacketLossPercent = iExpectedFrames > 0 && iLostFrames > 0 ? static_cast<float>(iLostFrames) * 100.0f / static_cast<float>(iExpectedFrames) : 0.0f;
 	rWorkbuffer.Append("Pkt Loss: ");

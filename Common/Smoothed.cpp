@@ -22,6 +22,17 @@ void InTheLastSecond::Set(int64_t iCount)
 
 int64_t InTheLastSecond::Get()
 {
+	if (miCount == 0)
+	{
+		return 0;
+	}
+
+	// Set expires samples only as it adds one, so a counter whose writer has stopped is judged by its newest sample
+	if (std::chrono::steady_clock::now() - mpFramesInTheLastSecond[(miHead + miCount - 1) % kiCapacity].first > 1'000'000'000ns)
+	{
+		return 0;
+	}
+
 	int64_t iTotal = 0;
 	for (int64_t i = 0; i < miCount; ++i)
 	{

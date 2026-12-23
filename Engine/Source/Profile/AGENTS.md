@@ -141,11 +141,10 @@ timeline without printing it.
   screen is selected and a client exists. The Network formatter itself samples
   most of their series, so the graphs only accumulate history while that screen
   is up; the clock series and the reconciliation rates instead arrive from the
-  client session runtime and the game reconciler. Those callers submit every
-  sample, including zero, so the one-second windows age old activity out instead
-  of leaving stale nonzero rates on screen. `NetworkGraphs.cpp` reads
-  `common::Smoothed` ring internals directly and relies on `miNext == miCount`
-  until the ring is full.
+  client session runtime and `ReconcileDispatcher`. Those callers submit every
+  sample, including zero; `common::InTheLastSecond::Set` and `Get` own how the
+  reconciliation rates expire. `NetworkGraphs.cpp` reads `common::Smoothed` ring
+  internals directly and relies on `miNext == miCount` until the ring is full.
 - When network simulation is enabled, Network-screen metrics append `"!"` when
   out of tolerance: RTT and loss compare against
   `GetNetworkSimulationConfiguration`, the reconciliation rates against

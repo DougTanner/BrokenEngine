@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/compile/scripts/Resolve-CompileContext.ps1",
-  "symptom": "shared-data.refresh-timeout waiting on AgentTools bootstrap mutex for Local builds",
-  "date": "2026-12-16",
-  "sessionBranch": "agy/5b3c6cb6-aa5b-4eba-bc6d-1689819e475d",
-  "evidence": "selector: Resolve-CompileContext.ps1 without -Target; result: exit 1 shared-data.refresh-timeout waiting for AgentTools bootstrap mutex before reading SharedDataStamp.txt; cost: 4 required builds skipped and builder redispatched, retry passed all 4"
-}

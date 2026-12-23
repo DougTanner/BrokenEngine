@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "claimed-plan preparation schedules a pre-edit build in a data mode the compile resolver does not select",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/49200d96-8e7a-4d93-90bf-840dd8a7fc71",
+  "evidence": "selector: /prepare-change Pre-edit checks AC-1 (BrokenEngineSandbox Client and Server Debug, no Local form); result: resolver returned Local inputs-differ because the shared data stamp was newer than the session baseline; cost: both builds skipped, one claim refresh, and one more builder dispatch."
+}

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "Acceptance check prescribes a fixed wall-clock wait that hooks block",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/49200d96-8e7a-4d93-90bf-840dd8a7fc71",
+  "evidence": "selector: execution card AC-1 waits of 3 s, 2 s, and 3 s; result: the PowerShell pre-tool hook rejected Start-Sleep, so both runners used Wait-Process timeouts on the live client process; cost: a workaround worked out twice."
+}
