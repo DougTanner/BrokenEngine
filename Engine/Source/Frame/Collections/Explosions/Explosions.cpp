@@ -88,9 +88,6 @@ void ExplosionsPostRender::Destroy(game::Frame& __restrict rFrame, [[maybe_unuse
 		std::chrono::nanoseconds endTime = 0ns;
 
 		// Release expired trails (cleanup happens every frame, not just at explosion expiration).
-		// Cleanup uses unmultiplied pTrailTimes so it fires in lockstep with the explosion-entry
-		// destruction below — applying the client-only Duration multiplier here would let the entry be
-		// destroyed first, and the compaction fold would then release its trails before they end.
 		for (int64_t j = 0; j < iTrailCount; ++j)
 		{
 			std::chrono::nanoseconds trailEndTime = common::FloatSecondsToNanoseconds(fTimePercent * rType.trailDelayTime + rInterpolate.pTrailTimes[j][i]);

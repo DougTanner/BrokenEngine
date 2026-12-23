@@ -98,15 +98,14 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 		XMVECTOR vecTrailStart = XMVectorMultiplyAdd(vecTrailDirection, XMVectorReplicate(rType.fTrailStart), rSpawnInformation.vecPosition);
 		float fTrailLength = rType.fTrailLengthMinimum + common::Random<1.0f>(rRandomEngine) * rType.fTrailLengthRandom;
 
-		rInterpolate.pTrailTimes[j][iSpawnIndex] = durationTrailTime;
-
 		// j == 0 is the central trail along the explosion direction; j > 0 are angle-jittered side trails
 		bool bPrimary = (j == 0);
 		float fLengthMultiplier = bPrimary ? game::gExplosionPrimaryTrailLength.mfCurrent : game::gExplosionSecondaryTrailLength.mfCurrent;
 		float fDurationMultiplier = bPrimary ? game::gExplosionPrimaryTrailDuration.mfCurrent : game::gExplosionSecondaryTrailDuration.mfCurrent;
 		fTrailIntensity *= bPrimary ? game::gExplosionPrimaryTrailIntensity.mfCurrent : game::gExplosionSecondaryTrailIntensity.mfCurrent;
-		// Update scales pTrailTimes by the same fDurationMultiplier, so scaling fTrailLength by it here keeps a
-		// larger multiplier from slowing the trail's head along vecTrailDirection.
+		// fDurationMultiplier scales both the trail's time and its length, so a larger multiplier does not slow
+		// the trail's head along vecTrailDirection.
+		rInterpolate.pTrailTimes[j][iSpawnIndex] = durationTrailTime * fDurationMultiplier;
 		fTrailLength *= fLengthMultiplier * fDurationMultiplier;
 
 		XMVECTOR vecTrailEnd = XMVectorMultiplyAdd(vecTrailDirection, XMVectorReplicate(fTrailLength), rSpawnInformation.vecPosition);

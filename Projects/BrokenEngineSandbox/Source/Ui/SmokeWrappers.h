@@ -17,9 +17,9 @@ inline engine::Wrapper gExplosionSecondaryPuffAreaTwo(0.5f, 0.06f, 3.0f);
 inline engine::Wrapper gExplosionSecondaryPuffIntensityOne(2.0f, 0.05f, 2.5f);
 inline engine::Wrapper gExplosionSecondaryPuffIntensityTwo(1.0f, 0.05f, 2.5f);
 
-inline engine::Wrapper gExplosionPrimaryTrailIntensity(20.0f, 0.05f, 50.0f);
+inline engine::Wrapper gExplosionPrimaryTrailIntensity(33.3f, 0.05f, 50.0f);
 inline engine::Wrapper gExplosionPrimaryTrailLength(1.5f, 0.1f, 4.0f);
-inline engine::Wrapper gExplosionPrimaryTrailDuration(3.0f, 0.1f, 4.0f);
+inline engine::Wrapper gExplosionPrimaryTrailDuration(1.0f, 0.1f, 4.0f);
 
 inline engine::Wrapper gExplosionSecondaryTrailIntensity(10.0f, 0.05f, 50.0f);
 inline engine::Wrapper gExplosionSecondaryTrailLength(1.0f, 0.1f, 4.0f);

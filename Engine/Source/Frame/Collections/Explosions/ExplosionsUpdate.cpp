@@ -2,10 +2,6 @@
 
 #if defined(BT_CLIENT)
 
-#include "Ui/WrapperBase.h"
-
-#include "Ui/SmokeWrappers.h"
-
 namespace engine
 {
 
@@ -34,10 +30,7 @@ void ExplosionsInterpolate::Update(game::FrameInterpolate& __restrict rCurrentFr
 				continue;
 			}
 
-			// j == 0 is the central trail along the explosion direction; j > 0 are angle-jittered side trails
-			float fDurationMultiplier = (j == 0) ? game::gExplosionPrimaryTrailDuration.mfCurrent : game::gExplosionSecondaryTrailDuration.mfCurrent;
-			std::chrono::duration<float> effectiveTrailTime = rCurrent.pTrailTimes[j][i] * fDurationMultiplier;
-			std::chrono::duration<float> trailEndTime = fTimePercent * rType.trailDelayTime + effectiveTrailTime;
+			std::chrono::duration<float> trailEndTime = fTimePercent * rType.trailDelayTime + rCurrent.pTrailTimes[j][i];
 
 			// For expired trails, sync with zero intensity (they'll be removed in Destroy phase)
 			if (explosionTime >= common::FloatSecondsToNanoseconds(trailEndTime))
@@ -51,7 +44,7 @@ void ExplosionsInterpolate::Update(game::FrameInterpolate& __restrict rCurrentFr
 				continue;
 			}
 
-			float fTrailPercent = (std::chrono::duration<float>(common::NanosecondsToFloatSeconds<float>(explosionTime)) - fTimePercent * rType.trailDelayTime) / effectiveTrailTime;
+			float fTrailPercent = (std::chrono::duration<float>(common::NanosecondsToFloatSeconds<float>(explosionTime)) - fTimePercent * rType.trailDelayTime) / rCurrent.pTrailTimes[j][i];
 			fTrailPercent = std::clamp(fTrailPercent, 0.0f, 1.0f);
 
 			XMVECTOR vecTrailStart = rCurrent.pVecTrailStartPositions[j][i];
