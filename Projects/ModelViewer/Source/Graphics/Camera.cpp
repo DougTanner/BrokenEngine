@@ -35,7 +35,6 @@ void Camera::Fit(const XMFLOAT3A& rf3Center, float fRadius)
 	mVecModelCenter = XMVectorSetW(XMLoadFloat3A(&rf3Center), 1.0f);
 	mfRadius = fRadius;
 	mfZoom = 1.0f;
-	mModelSunRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
 }
 
 void Camera::SetOrbitView(OrbitView eView)

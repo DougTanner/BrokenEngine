@@ -68,6 +68,7 @@ void ModelViewerApplication::SelectModel(int64_t iStep)
 	miSelectedAnimation = -1;
 	mAnimationTime = 0s;
 	mFlags.Set(ViewerFlags::kPlaying, false);
+	engine::gpCamera->mModelSunRotation = glm::quat(1.0f, 0.0f, 0.0f, 0.0f);
 	LoadModelMetadata(*this);
 }
 
