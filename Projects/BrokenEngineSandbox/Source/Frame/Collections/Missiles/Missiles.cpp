@@ -313,10 +313,8 @@ void MissilesPostRender::Destroy([[maybe_unused]] Frame& __restrict rFrame, [[ma
 
 bool MissilesPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rSpawnInformation)
 {
-	if (!engine::IsInsideCell(rSpawnInformation.vecPosition))
-	{
-		return false;
-	}
+	// A missile outside its own cell is a bug, not gameplay.
+	ASSERT(engine::IsInsideCell(rSpawnInformation.vecPosition));
 
 	MissilesInterpolate& rCurrentInterpolate = *rFrame.interpolate.pMissiles;
 	MissilesPostRender& rCurrentPostRender = *rFrame.postRender.pMissiles;

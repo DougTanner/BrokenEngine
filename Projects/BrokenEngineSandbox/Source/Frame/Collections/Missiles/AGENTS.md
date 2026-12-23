@@ -49,3 +49,5 @@ rather than direct collision damage.
 - Live transfer always receives a new smoke-trail identity on arrival;
   destination lights and sounds are recreated. Falling arrivals create no client
   effects.
+- `MissilesPostRender::Spawn` is an asserting overload of the engine bounds
+  rule (`../../../../../../Engine/Source/Frame/AGENTS.md` `## Architecture`).
