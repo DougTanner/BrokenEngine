@@ -25,6 +25,13 @@ top of the file. A session reviewing the log removes each row it handles.
   lists of six cubemap face filenames and the choice of PNG before JPG; they
   agree today — move the resolver and its tables beside `HasCubemapTag` in
   `Texture/Texture.h` and call it from both
+- 2026-12-23 claude/1df16273-68dc-4a69-a7f4-a60e7c517a98 —
+  `Engine/Source/Frame/Collections/CollectionController.h:42` — puffs and point
+  lights each write their keyframe-to-scale-wrapper pairs twice, once in the
+  interpolation callback and once at spawn (`PuffsUpdate.cpp:26` and `:66`,
+  `PointLightsUpdate.cpp:41` and `:130`), so the two lists must be kept in step
+  by hand — give each collection one function that returns a scaled keyframe,
+  used by both; do it together with the 2026-12-21 `PuffsUpdate.cpp:66` row
 - 2026-12-23 claude/20de312d-fa94-4680-b7a9-b589d0d1247c —
   Engine/Source/Network/NetworkDiscoveryScanner.cpp:84 — let `Poll` read the
   timer once and record the end of the scan in a flag that `PollDiscovery` reads
