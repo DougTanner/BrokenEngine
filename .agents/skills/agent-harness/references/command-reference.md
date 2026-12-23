@@ -213,20 +213,21 @@ when that window must be observed or clicked.
   the `kAudioMusic*Crc` constants of the generated `Data/Audio.h`; a snapshot's
   `current.crc` names the playing track. `clear`, `suspend`, and `resume` use
   the ordinary stop-music and audio suspend/resume paths. `clear_history`
-  releases the read hold and the loader stall, waits until no Audio read and no
-  record write is in flight, then empties `records`, zeroes `retryCount` and the
-  partition counters, and starts recording; nothing is recorded before the first
-  `clear_history`. `hold_read` `{"crc","offset","length"}` holds the next Audio
-  read of exactly that range a loader starts until `release_read`, and fails
-  unless the hold is idle; music reads are 16 KiB at 16 KiB-aligned offsets, a
-  track's last read shorter. `release_read` releases the hold and replies once
-  no read is held. `stall_loaders` stops both loader threads from starting any
-  job until `release_loaders`; a running job finishes. `stop_publication` stops
-  the current voice from starting new reads until `resume_publication`; reads
-  already started still complete. `load_chunk` `{"crc","priority"}` queues an
-  ordinary whole-chunk load at `"realtime"` or `"normal"` priority; a chunk
-  already requested or loaded is unchanged. A loader drain (device loss,
-  teardown) releases the hold and the stall.
+  releases the hold and the stall, waits until no Audio read is in flight and
+  neither loader is running a job (usually until every queued load finishes),
+  then empties `records`, zeroes `retryCount` and the partition counters, and
+  starts recording, which is off until the first one. `hold_read`
+  `{"crc","offset","length"}` holds the next Audio read of exactly that range a
+  loader starts until `release_read`, and fails unless the hold is idle and no
+  loader is reading that range; music reads are 16 KiB at 16 KiB-aligned
+  offsets, a track's last read shorter. `release_read` releases the hold and
+  replies once no read is held. `stall_loaders` stops both loader threads from
+  starting any job until `release_loaders`; a running job finishes.
+  `stop_publication` stops the current voice from starting new reads until
+  `resume_publication`; reads already started still complete. `load_chunk`
+  `{"crc","priority"}` queues an ordinary whole-chunk load at `"realtime"` or
+  `"normal"` priority; a chunk already requested or loaded is unchanged. A
+  loader drain (device loss, teardown) releases the hold and the stall.
 
   Snapshot fields: `scenarioGeneration` counts completed `clear_history` calls;
   `retryCount` counts the times a voice found all six read entries in use since

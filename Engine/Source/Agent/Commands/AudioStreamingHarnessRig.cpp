@@ -14,13 +14,10 @@ namespace engine
 
 constexpr uint64_t kuiHoldStateMask = 0x3;
 constexpr uint64_t kuiHoldOwnerMask = 0xc;
-constexpr uint64_t kuiHoldGenerationShift = 4;
 
-static constexpr uint64_t PackHoldToken(AudioStreamingHarnessRigHoldOwner eOwner, AudioStreamingHarnessRigHoldState eState, uint64_t uiGeneration)
+static constexpr uint64_t PackHoldToken(AudioStreamingHarnessRigHoldOwner eOwner, AudioStreamingHarnessRigHoldState eState)
 {
-	return (uiGeneration << kuiHoldGenerationShift)
-		| (static_cast<uint64_t>(eOwner) << 2)
-		| static_cast<uint64_t>(eState);
+	return (static_cast<uint64_t>(eOwner) << 2) | static_cast<uint64_t>(eState);
 }
 
 static constexpr AudioStreamingHarnessRigHoldOwner HoldOwner(uint64_t uiToken)
@@ -31,17 +28,6 @@ static constexpr AudioStreamingHarnessRigHoldOwner HoldOwner(uint64_t uiToken)
 static constexpr AudioStreamingHarnessRigHoldState HoldState(uint64_t uiToken)
 {
 	return static_cast<AudioStreamingHarnessRigHoldState>(uiToken & kuiHoldStateMask);
-}
-
-static constexpr uint64_t HoldGeneration(uint64_t uiToken)
-{
-	return uiToken >> kuiHoldGenerationShift;
-}
-
-static uint64_t NextHoldGeneration(uint64_t uiGeneration)
-{
-	ASSERT(uiGeneration != (std::numeric_limits<uint64_t>::max() >> kuiHoldGenerationShift));
-	return uiGeneration + 1;
 }
 
 static AudioStreamingHarnessRigVoiceSummary InspectVoice(const StreamingVoice& rVoice)
@@ -89,15 +75,6 @@ void AudioStreamingHarnessRig::Shutdown()
 	ReleaseLoaders();
 	gpAudioManager->mpStreamingVoices->Clear(false);
 	gpFileManager->mpPackChunks->mLoader.WaitForLoadersIdle();
-	uint64_t uiGate = muiScenarioGate.load(std::memory_order_seq_cst);
-	if ((uiGate & 1) != 0)
-	{
-		muiScenarioGate.store(uiGate + 1, std::memory_order_seq_cst);
-	}
-	while (miActiveWriters.load(std::memory_order_seq_cst) != 0)
-	{
-		SwitchToThread();
-	}
 }
 
 bool AudioStreamingHarnessRig::Play(common::crc_t crc)
@@ -167,15 +144,10 @@ void AudioStreamingHarnessRig::ResetHistory()
 bool AudioStreamingHarnessRig::BeginHistory()
 {
 	PackChunks* pPackChunks = gpFileManager->mpPackChunks.get();
-	if (!mbResetPending)
-	{
-		uint64_t uiGate = muiScenarioGate.load(std::memory_order_seq_cst);
-		muiScenarioGate.store((uiGate & 1) != 0 ? uiGate + 1 : uiGate + 2, std::memory_order_seq_cst);
-		ReleaseHold(AudioStreamingHarnessRigHoldOwner::kControlled);
-		ReleaseLoaders();
-		mbResetPending = true;
-	}
-	if (miActiveWriters.load(std::memory_order_seq_cst) != 0)
+	// Loaders record only inside a job that miActiveLoadJobs counts and need this lock to start one; every other writer
+	// runs on the main thread, as this does. So with no job running, nothing can record during the reset.
+	std::unique_lock lock(pPackChunks->mLoader.mQueueMutex);
+	if (pPackChunks->mLoader.miActiveLoadJobs != 0)
 	{
 		return false;
 	}
@@ -184,45 +156,48 @@ bool AudioStreamingHarnessRig::BeginHistory()
 		return false;
 	}
 	ResetHistory();
-	uint64_t uiDisabledGate = muiScenarioGate.load(std::memory_order_seq_cst);
-	ASSERT((uiDisabledGate & 1) == 0);
-	ASSERT(uiDisabledGate != std::numeric_limits<uint64_t>::max());
-	mbResetPending = false;
-	muiScenarioGate.store(uiDisabledGate + 1, std::memory_order_seq_cst);
+	muiScenarioGate.store((muiScenarioGate.load(std::memory_order_seq_cst) + 2) | 1, std::memory_order_seq_cst);
 	return true;
 }
 
 bool AudioStreamingHarnessRig::ArmHold(AudioStreamingHarnessRigHoldOwner eOwner, common::crc_t crc, int64_t iOffset, int64_t iLength)
 {
+	PackChunks* pPackChunks = gpFileManager->mpPackChunks.get();
+	std::unique_lock lock(pPackChunks->mLoader.mQueueMutex);
 	if (miHeldIndex.load(std::memory_order_seq_cst) != kiAudioStreamingHarnessRigNoPoolIndex)
 	{
 		return false;
 	}
-	uint64_t uiToken = muiHoldToken.load(std::memory_order_seq_cst);
-	if (HoldState(uiToken) != AudioStreamingHarnessRigHoldState::kIdle)
+	if (HoldState(muiHoldToken.load(std::memory_order_seq_cst)) != AudioStreamingHarnessRigHoldState::kIdle)
 	{
 		return false;
 	}
-	uint64_t uiGeneration = NextHoldGeneration(HoldGeneration(uiToken));
-	mHoldCrc.store(crc, std::memory_order_seq_cst);
-	miHoldOffset.store(iOffset, std::memory_order_seq_cst);
-	miHoldLength.store(iLength, std::memory_order_seq_cst);
-	uint64_t uiArmedToken = PackHoldToken(eOwner, AudioStreamingHarnessRigHoldState::kArmed, uiGeneration);
-	return muiHoldToken.compare_exchange_strong(uiToken, uiArmedToken, std::memory_order_seq_cst);
+	if (std::ranges::any_of(pPackChunks->mAudioReadEntries, [&](const AudioChunkReadEntry& rEntry)
+	{
+		return AudioReadState(rEntry.uiOwnership.load(std::memory_order_acquire)) == AudioChunkReadState::kLoading && rEntry.crc == crc && rEntry.iOffset == iOffset && rEntry.iLength == iLength;
+	}))
+	{
+		return false;
+	}
+	mHoldCrc = crc;
+	miHoldOffset = iOffset;
+	miHoldLength = iLength;
+	muiHoldToken.store(PackHoldToken(eOwner, AudioStreamingHarnessRigHoldState::kArmed), std::memory_order_seq_cst);
+	return true;
 }
 
 void AudioStreamingHarnessRig::ReleaseHold(AudioStreamingHarnessRigHoldOwner eOwner)
 {
-	uint64_t uiToken = muiHoldToken.load(std::memory_order_seq_cst);
-	while (HoldOwner(uiToken) == eOwner && HoldState(uiToken) != AudioStreamingHarnessRigHoldState::kIdle)
 	{
-		uint64_t uiIdleToken = PackHoldToken(AudioStreamingHarnessRigHoldOwner::kNone, AudioStreamingHarnessRigHoldState::kIdle, NextHoldGeneration(HoldGeneration(uiToken)));
-		if (muiHoldToken.compare_exchange_weak(uiToken, uiIdleToken, std::memory_order_seq_cst))
+		std::unique_lock lock(gpFileManager->mpPackChunks->mLoader.mQueueMutex);
+		uint64_t uiToken = muiHoldToken.load(std::memory_order_seq_cst);
+		if (HoldOwner(uiToken) != eOwner)
 		{
-			muiHoldToken.notify_all();
 			return;
 		}
+		muiHoldToken.store(PackHoldToken(AudioStreamingHarnessRigHoldOwner::kNone, AudioStreamingHarnessRigHoldState::kIdle), std::memory_order_seq_cst);
 	}
+	muiHoldToken.notify_all();
 }
 
 void AudioStreamingHarnessRig::StallLoaders()
@@ -266,11 +241,6 @@ void AudioStreamingHarnessRig::RecordEntry(AudioStreamingHarnessRigPartition ePa
 		return;
 	}
 	miActiveWriters.fetch_add(1, std::memory_order_seq_cst);
-	if (muiScenarioGate.load(std::memory_order_seq_cst) != uiGate)
-	{
-		miActiveWriters.fetch_sub(1, std::memory_order_seq_cst);
-		return;
-	}
 	auto Write = [&](auto& rHistory)
 	{
 		int64_t iIndex = rHistory.iHead.fetch_add(1, std::memory_order_seq_cst);
@@ -458,46 +428,32 @@ bool AudioStreamingHarnessRig::HoldAudioRead(common::crc_t crc, int64_t iOffset,
 	{
 		return false;
 	}
-	uint64_t uiHoldToken = pHarnessRig->muiHoldToken.load(std::memory_order_seq_cst);
-	if (HoldState(uiHoldToken) != AudioStreamingHarnessRigHoldState::kArmed)
+	uint64_t uiConsumedToken = 0;
 	{
-		return false;
+		std::unique_lock lock(gpFileManager->mpPackChunks->mLoader.mQueueMutex);
+		uint64_t uiHoldToken = pHarnessRig->muiHoldToken.load(std::memory_order_seq_cst);
+		if (HoldState(uiHoldToken) != AudioStreamingHarnessRigHoldState::kArmed)
+		{
+			return false;
+		}
+		if (pHarnessRig->mHoldCrc != crc)
+		{
+			return false;
+		}
+		if (pHarnessRig->miHoldOffset != iOffset)
+		{
+			return false;
+		}
+		if (pHarnessRig->miHoldLength != iLength)
+		{
+			return false;
+		}
+		pHarnessRig->miHeldIndex.store(iIndex, std::memory_order_seq_cst);
+		pHarnessRig->miHeldGeneration.store(iGeneration, std::memory_order_seq_cst);
+		uiConsumedToken = PackHoldToken(HoldOwner(uiHoldToken), AudioStreamingHarnessRigHoldState::kConsumed);
+		pHarnessRig->muiHoldToken.store(uiConsumedToken, std::memory_order_seq_cst);
 	}
-	if (pHarnessRig->mHoldCrc.load(std::memory_order_seq_cst) != crc)
-	{
-		return false;
-	}
-	if (pHarnessRig->miHoldOffset.load(std::memory_order_seq_cst) != iOffset)
-	{
-		return false;
-	}
-	if (pHarnessRig->miHoldLength.load(std::memory_order_seq_cst) != iLength)
-	{
-		return false;
-	}
-	if (pHarnessRig->muiHoldToken.load(std::memory_order_seq_cst) != uiHoldToken)
-	{
-		return false;
-	}
-	// Claiming the held index before consuming the token means only its claimant ever resets it, so a loader that loses the token to a re-armed hold cannot clear the winner's index.
-	int64_t iExpectedIndex = kiAudioStreamingHarnessRigNoPoolIndex;
-	if (!pHarnessRig->miHeldIndex.compare_exchange_strong(iExpectedIndex, iIndex, std::memory_order_seq_cst))
-	{
-		return false;
-	}
-	pHarnessRig->miHeldGeneration.store(iGeneration, std::memory_order_seq_cst);
-	uint64_t uiConsumedToken = PackHoldToken(HoldOwner(uiHoldToken), AudioStreamingHarnessRigHoldState::kConsumed, HoldGeneration(uiHoldToken));
-	if (!pHarnessRig->muiHoldToken.compare_exchange_strong(uiHoldToken, uiConsumedToken, std::memory_order_seq_cst))
-	{
-		pHarnessRig->miHeldGeneration.store(0, std::memory_order_seq_cst);
-		pHarnessRig->miHeldIndex.store(kiAudioStreamingHarnessRigNoPoolIndex, std::memory_order_seq_cst);
-		return false;
-	}
-	uiHoldToken = uiConsumedToken;
-	while (pHarnessRig->muiHoldToken.load(std::memory_order_seq_cst) == uiHoldToken)
-	{
-		pHarnessRig->muiHoldToken.wait(uiHoldToken, std::memory_order_seq_cst);
-	}
+	pHarnessRig->muiHoldToken.wait(uiConsumedToken, std::memory_order_seq_cst);
 	return true;
 }
 

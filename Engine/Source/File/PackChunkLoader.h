@@ -63,13 +63,13 @@ private:
 public:
 #endif
 	mutable std::mutex mQueueMutex;
+	// Jobs popped from mRequestQueue, or claimed as a client audio read, not yet finished, guarded by mQueueMutex.
+	// Queue-empty alone cannot say the loaders are idle, because these jobs run outside the lock;
+	// WaitForLoadersIdle needs both.
+	int64_t miActiveLoadJobs = 0;
 private:
 	std::priority_queue<LoadRequest> mRequestQueue;
 	std::atomic<bool> mShutdown = false;
-
-	// Jobs popped from mRequestQueue but not yet finished, guarded by mQueueMutex. Queue-empty alone cannot say the
-	// loaders are idle, because a popped job runs outside the lock; WaitForLoadersIdle needs both.
-	int64_t miActiveLoadJobs = 0;
 	bool mbPreferAudio = true;
 };
 

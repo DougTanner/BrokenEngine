@@ -280,7 +280,7 @@ void CommandAudioStreamingHarnessRig([[maybe_unused]] const nlohmann::json& rPar
 		RequireAudioStreamingHarnessRigFields(rParameters, {"crc", "offset", "length"});
 		if (!rHarnessRig.ArmHold(engine::AudioStreamingHarnessRigHoldOwner::kControlled, ReadAudioStreamingHarnessRigCrc(rParameters.at("crc")), ReadAudioStreamingHarnessRigInteger(rParameters.at("offset")), ReadAudioStreamingHarnessRigInteger(rParameters.at("length"))))
 		{
-			throw std::runtime_error("audio_streaming_harness_rig hold_read requires an idle hold");
+			throw std::runtime_error("audio_streaming_harness_rig hold_read requires an idle hold and no running read of that range");
 		}
 		rResult = BuildAudioStreamingHarnessRigSnapshot();
 		return;
@@ -319,6 +319,7 @@ void CommandAudioStreamingHarnessRig([[maybe_unused]] const nlohmann::json& rPar
 	}
 	if (action == "clear_history")
 	{
+		engine::AudioStreamingHarnessRig::PrepareLoaderDrain();
 		if (rHarnessRig.BeginHistory())
 		{
 			rResult = BuildAudioStreamingHarnessRigSnapshot();

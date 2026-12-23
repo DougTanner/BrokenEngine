@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main brief contradicts the called skill or script contract",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/6a016ffa-0030-4941-a0f7-a043048ca0b6",
+  "evidence": "Runner brief told the worker to return BLOCKED when harness claim waits ran out, although /agent-harness worker.md step 7 retries claim.wait-timeout without limit; AC-1P stayed unrun after 963 s of waiting and needed a corrected dispatch. Implementer brief for Repair-SessionForkPoint.ps1 -Advance required no stash left, although the script keeps its recovery stash by contract; the run exited 0 but returned NEEDS_ACTION for main to resolve."
+}

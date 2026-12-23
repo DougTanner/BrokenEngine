@@ -207,14 +207,13 @@ private:
 	std::atomic<int64_t> miNextSequence = 0;
 	std::atomic<int64_t> miRetryCount = 0;
 	int64_t miReservationStart = 0;
-	bool mbResetPending = false;
 	History<32> mMainHistory;
 	History<24> mLoader0History;
 	History<24> mLoader1History;
 	std::atomic<uint64_t> muiHoldToken = 0;
-	std::atomic<common::crc_t> mHoldCrc = 0;
-	std::atomic<int64_t> miHoldOffset = 0;
-	std::atomic<int64_t> miHoldLength = 0;
+	common::crc_t mHoldCrc = 0;
+	int64_t miHoldOffset = 0;
+	int64_t miHoldLength = 0;
 	std::atomic<int64_t> miHeldIndex = kiAudioStreamingHarnessRigNoPoolIndex;
 	std::atomic<int64_t> miHeldGeneration = 0;
 };
