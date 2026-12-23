@@ -18,7 +18,7 @@ bugs or limitations. Work through this document in two phases:
 
 | Item | Workaround area | Primary owning files | Status |
 | --- | --- | --- | --- |
-| 1 | Bypass-permissions shell file-edit prompt | `AGENTS.md` | Unverified |
+| 1 | Bypass-permissions shell file-edit and file-read prompt | `AGENTS.md` | Unverified |
 | 2 | Subagent `Write` refusal on report-like `.md` names | `AGENTS.md`, `.agents/references/subagent-handoff.md` | Unverified |
 | 3 | `SessionStart` hook stdout cap four-part split | `.agents/scripts/Write-SessionWorkflowContext.ps1`, `.claude/settings.json`, `.codex/config.toml`, `.agents/hooks.json` | Unverified |
 | 4 | `disallowed-tools` leaking to the invoking turn | `.agents/skills/external-skill-creator/references/frontmatter-schema.md`, `.agents/skills/external-skill-creator/references/client-compatibility.md`, `.agents/skills/external-skill-creator/scripts/Validate-Skill.ps1` | Unverified |
@@ -26,23 +26,23 @@ bugs or limitations. Work through this document in two phases:
 | 6 | Blocking shell command timeout ceiling | `.agents/scripts/Invoke-Codex.ps1`, `.agents/references/codex-bridge.md`, `.agents/skills/agent-harness/scripts/Invoke-HarnessClaim.ps1`, `.agents/skills/agent-harness/references/worker.md`, `.agents/skills/code-quality-metrics/references/worker.md`, `.agents/skills/sweep/SKILL.md` | Unverified |
 | 7 | Duplicate handoff delivery via `TaskOutput` | `.agents/references/subagent-reporting.md` | Unverified |
 
-## 1. Bypass-permissions prompt injecting shell file-edit preference
+## 1. Bypass-permissions prompt suggesting shell file edits and reads
 
 ### Current workaround
 
-- `AGENTS.md` (`## Environment`): explicitly directs Claude Code sessions to
-  ignore the bypass-permissions host instruction that prefers `Bash`, `sed`,
-  heredocs, or scripts for file edits, and instead use `Edit` for tracked
-  files and `Write` for new files so UTF-8 BOM, CRLF, and trailing newlines
-  remain intact.
+- `AGENTS.md` (`## Environment`): overrides the bypass-permissions host
+  suggestion to use the shell for file edits and reads. Every Claude Code
+  session uses `Edit` for tracked files and `Write` for new files so UTF-8 BOM,
+  CRLF, and trailing newlines remain intact; the main session also reads
+  `.agents/` Markdown with `Read`, one document per call.
 
 ### How to check if the issue still exists
 
-Start a current Claude Code CLI session in bypass-permissions mode, inspect
-the injected system prompt for any directive preferring shell tools (`Bash`,
-`sed`, heredocs, or scripts) over `Edit`/`Write`, and run a small scratch
-file modification without the `AGENTS.md` override to confirm whether the
-host still steers edits through shell commands.
+Start a current Claude Code CLI session in bypass-permissions mode and inspect
+the injected system prompt for either suggestion: file edits through the shell
+(`sed`, heredocs, or scripts) instead of `Edit`/`Write`, or file reads through
+the shell (`cat`, `head`, or `sed -n`) instead of `Read`. The issue is fixed
+only when neither is present.
 
 ### If fixed (cleanup)
 
@@ -53,9 +53,10 @@ line-ending checks in `.agents/scripts/Invoke-StaticChecks.ps1`.
 ### If still present (report and track)
 
 Search `anthropics/claude-code` for an existing issue on bypass-permissions
-mode injecting shell file-edit instructions; upvote or comment on an existing
-issue, or file a new report explaining the BOM/CRLF/newline corruption risk.
-Record the issue URL in this section.
+mode injecting the suggestion observed; upvote or comment on an existing issue,
+or file a new report. Report only an observed suggestion, with its own risk:
+BOM, CRLF, and newline corruption for shell edits; several workflow documents
+loaded at once for shell reads. Record the issue URL in this section.
 
 ## 2. Subagent `Write` refusal on report-like `.md` filenames
 

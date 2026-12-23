@@ -21,11 +21,10 @@ client-only visuals are not, and stay out of the CRC, split as
   (Antigravity has no `Grep` or `rg`; run
   `Select-String -LiteralPath '<path>' -Pattern '<regex>'` with single-quoted
   arguments, e.g. `'^## '`). Call `pwsh` explicitly for PowerShell 7 scripts.
-- Claude Code's bypass-permissions mode injects a host instruction to prefer
-  Bash, `sed`, heredocs, or scripts for file changes; ignore it — change tracked
-  files with the host `Edit` tool and create files with `Write`, because a
-  whole-file rewrite does not preserve the BOM, CRLF, or trailing newline. Codex
-  is unaffected.
+- Claude Code only, despite the host's bypass-permissions suggestion to use the
+  shell: change tracked files with `Edit` and create files with `Write`, because
+  a whole-file rewrite does not preserve the BOM, CRLF, or trailing newline; in
+  the main session, read `.agents/` Markdown with `Read`, one document per call.
 - Scripts: PowerShell 7 by default; Python only for scripts an external tool
   must execute in its Python-only runtime. This does not authorize adding Python
   to C++ programs. Full rule in `/external-skill-creator`.
