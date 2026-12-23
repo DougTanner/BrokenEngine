@@ -639,7 +639,7 @@ function Get-RegionTable([string] $BaselineSha, [string] $HeadSha, [object[]] $U
 		# extension rules, while a binary path emits no @@ header at all.
 		$regionPath = if ($null -ne $newPath) { $newPath } else { $oldPath }
 		$carriesSymbol = $script:SourceMembershipClasses -ccontains (Get-PathClass $regionPath '100644' $false)
-		$regions.Add([pscustomobject][ordered]@{
+		$region = [ordered]@{
 			path = $regionPath
 			kind = $kind
 			startLine = if ($newCount -eq 0) { $null } else { $newStart }
@@ -649,7 +649,10 @@ function Get-RegionTable([string] $BaselineSha, [string] $HeadSha, [object[]] $U
 			addedLines = $newCount
 			deletedLines = $oldCount
 			symbol = if ($carriesSymbol -and -not [string]::IsNullOrEmpty($symbol)) { $symbol } else { $null }
-		})
+		}
+		# For a pure deletion Git's new start is the new-file line the deleted text follows, 0 at the start of the file.
+		if ($newCount -eq 0) { $region.deletedAfterLine = $newStart }
+		$regions.Add([pscustomobject] $region)
 	}
 	# Wrap so a zero- or one-element table stays a collection instead of unrolling (see
 	# Find-SessionCandidates.ps1 Get-NewSideLine for the same pattern).
@@ -1690,7 +1693,7 @@ function Get-SessionChangeInventory {
 	$script:EngineSide = $null
 
 	$result = [pscustomobject][ordered]@{
-		schemaVersion = 'broken-engine-session-change-inventory/v6'
+		schemaVersion = 'broken-engine-session-change-inventory/v7'
 		status = 'error'
 		code = 'internal.error'
 		message = 'Session change inventory did not run.'

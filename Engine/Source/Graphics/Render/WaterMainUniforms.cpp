@@ -230,9 +230,10 @@ void RenderWaterMain(int64_t iCommandBuffer, std::chrono::duration<double> curre
 	const BufferManager::VisibleAreaMeshLod& rWaterLevelOfDetail = gpBufferManager->mpWaterMeshLods[iLevelOfDetail];
 	gpPipelineManager->mpPipelines[kPipelineWater].WriteIndirectBuffer(iCommandBuffer, 1, rWaterLevelOfDetail.iIndexCount, rWaterLevelOfDetail.iIndexOffset, rWaterLevelOfDetail.iVertexOffset);
 
-	// Active LOD's vertex-grid dims (iQuadCount* == iMeshX/Y - 1). Read by:
+	// Active LOD's quad counts (iQuadCount* == iMeshX/Y - 1). Read by:
 	//   1) WaterDisplacement.comp — bounds-checks each thread, only writes the top-left rectangle.
 	//   2) Water.vert — scales f2InTexcoord to the matching texel index via texelFetch.
+	//   3) WaterFoam.comp — clears foam coverage when either value is 0, which ClearWaterMain writes for hidden water.
 	// All consumers read the same values, including frames with no renderable camera cell.
 	rMainLayout.iWaterActiveQuadX = static_cast<int32_t>(rWaterLevelOfDetail.iQuadCountX);
 	rMainLayout.iWaterActiveQuadY = static_cast<int32_t>(rWaterLevelOfDetail.iQuadCountY);

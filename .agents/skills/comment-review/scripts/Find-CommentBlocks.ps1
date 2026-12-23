@@ -128,11 +128,14 @@ function Get-SessionFile([object] $Inventory, [string] $RepoRoot) {
 function Get-RegionIndex([object] $Inventory) {
 	$byPath = [Collections.Generic.Dictionary[string, Collections.Generic.List[object]]]::new([StringComparer]::Ordinal)
 	foreach ($region in $Inventory.regions) {
-		if ($null -eq $region.startLine -or $null -eq $region.endLine) { continue }
+		# A pure deletion is indexed as the two new-file lines it sits between.
+		$lineRange = if ($null -eq $region.startLine) {
+			[pscustomobject] @{ startLine = $region.deletedAfterLine; endLine = $region.deletedAfterLine + 1 }
+		} else { $region }
 		if (-not $byPath.ContainsKey($region.path)) {
 			$byPath[$region.path] = [Collections.Generic.List[object]]::new()
 		}
-		$byPath[$region.path].Add($region)
+		$byPath[$region.path].Add($lineRange)
 	}
 	return , $byPath
 }

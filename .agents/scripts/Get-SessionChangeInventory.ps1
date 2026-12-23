@@ -2,7 +2,7 @@
 # one read-only answer to "what changed between the session baseline and the head side, and
 # what artifact type is each change". The CLI requires either -OutputPath <path> or
 # -EmitManifest (omitting both or combining them exits 2 with empty stdout and one stderr
-# line). -OutputPath writes the full untruncated v5 inventory JSON (with exact
+# line). -OutputPath writes the full untruncated inventory JSON (with exact
 # truncation.outputBytes) to that file and emits one summary line naming its status, code,
 # and message on stdout; the script writes no other file and no repository metadata
 # (GIT_OPTIONAL_LOCKS=0 keeps Git from refreshing the index).
@@ -59,7 +59,7 @@ function Set-CliEnvelopeOutcome([pscustomobject] $Envelope, [string] $Status, [s
 
 function New-CliInventoryEnvelope([string] $Status, [string] $Code, [string] $Message) {
 	$envelope = [pscustomobject][ordered]@{
-		schemaVersion = 'broken-engine-session-change-inventory/v6'
+		schemaVersion = 'broken-engine-session-change-inventory/v7'
 		status = 'error'
 		code = 'internal.error'
 		message = ''
