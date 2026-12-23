@@ -209,25 +209,35 @@ class ShellLexer {
 		$value = [Text.StringBuilder]::new()
 		$view = [Text.StringBuilder]::new()
 		if (-not $this.Bash -and $this.S[$this.I] -eq '@') {
-			$quote = $this.Peek(1)
-			if (($quote -eq "'" -or $quote -eq '"') -and $this.IsHereStringStart($this.I + 2)) {
-				$open = $this.S.IndexOf("`n", $this.I)
-				$close = $this.S.IndexOf("`n$quote@", $open)
-				if ($close -lt 0) { throw 'unterminated here-string' }
-				$value.Append($this.S, $open + 1, $close - $open - 1)
-				$view.Append([char]1)
-				$this.I = $close + 3
-				$word.Raw = $this.S.Substring($start, $this.I - $start)
-				$word.Value = $value.ToString()
-				$word.View = $view.ToString()
-				return $word
-			}
-			if ([char]::IsLetterOrDigit($quote) -or $quote -eq '_') { $word.IsSplat = $true }
+			$next = $this.Peek(1)
+			if ([char]::IsLetterOrDigit($next) -or $next -eq '_') { $word.IsSplat = $true }
 		}
 		while ($this.I -lt $this.S.Length) {
 			$c = $this.S[$this.I]
 			if ($this.IsWordEnd($c)) { break }
-			if ($c -eq "'") { $this.ReadSingleQuoted($value, $view) }
+			# A PowerShell here-string can start inside a word, as in $x=@', and an empty
+			# one closes on the line break that opens it. Quotes in it are plain text. The
+			# word ends at its close, because a comment can start right there.
+			if (-not $this.Bash -and $c -eq '@' -and @("'", '"') -contains $this.Peek(1) -and $this.IsHereStringStart($this.I + 2)) {
+				$quote = $this.Peek(1)
+				$open = $this.S.IndexOf("`n", $this.I)
+				$this.I = $open
+				while ($true) {
+					$lineEnd = $this.LineEndLength($this.I)
+					if ($lineEnd -gt 0 -and $this.Peek($lineEnd) -eq $quote -and $this.Peek($lineEnd + 1) -eq '@') { $this.I += $lineEnd + 2; break }
+					if ($this.I -ge $this.S.Length) { throw 'unterminated here-string' }
+					if ($this.I -eq $open) { $this.I++ }
+					elseif ($quote -eq '"' -and $this.Peek(0) -eq '$') { $this.ReadDollar($word, $value, $view) }
+					else {
+						if ($quote -eq '"' -and $this.Peek(0) -eq $this.Escape) { $this.I++ }
+						$value.Append($this.Peek(0))
+						$view.Append([char]1)
+						$this.I++
+					}
+				}
+				break
+			}
+			elseif ($c -eq "'") { $this.ReadSingleQuoted($value, $view) }
 			elseif ($c -eq '"') { $this.ReadDoubleQuoted($word, $value, $view) }
 			elseif ($c -eq $this.Escape) {
 				$lineEnd = $this.LineEndLength($this.I + 1)

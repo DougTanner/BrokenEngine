@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main bundles several skill documents into one oversized shell read",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/ff6ee0c2-a8d8-4ead-bb2f-21346688850f",
+  "evidence": "selectors: cat of claim-results.md plus subagent-reporting.md (27863 chars), prepare-change/SKILL.md (11147), subagent-handoff.md (8784), plan-audit plus plan-simplicity-review SKILL.md (7772); result: one untruncated envelope threshold breach; bounding: one Read per document within the workflow-reference cap, or only the needed section"
+}
