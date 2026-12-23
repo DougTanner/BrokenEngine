@@ -39,15 +39,10 @@
 #   Eligible `match` rows are emitted with their original `<line>` and `<read line>` immediately before
 #   `checkpoint-span`, while all ordinary rows stream unchanged and `checkpoint-span` and `context-envelope` formats
 #   stay unchanged.
-# `<line> brief-missing <input field> <field label>` — a delegation-shaped input field fails a brief requirement: it
-#   carries no `Role:` line or no `Governing paths:` line. The prompt field of an `Agent`
-#   or `invoke_subagent` call is always delegation-shaped, since a native dispatch carries its brief inline, so a prompt
-#   that only names a brief file yields both rows; any other field is delegation-shaped when at least two
-#   `.agents/references/subagent-reporting.md` `## Task brief` field labels each start a line of it. One row per unmet
-#   requirement; such a field yields no `match` rows. Any string input field qualifies, including one carrying quoted or
-#   embedded brief text, except a field of a `Write`, `write_file`, `Edit`, or `edit_file` call, which yields no such
-#   row: `Invoke-Codex.ps1` refuses a Codex launch brief that fails either requirement, and a native dispatch is judged
-#   by its own prompt. Open the record to dismiss a row.
+# `<line> brief-missing <input field> <field label>` — the prompt field of an `Agent` or `invoke_subagent` call carries
+#   no `Role:` line or no `Governing paths:` line; a prompt that only names a brief file yields both rows. One row per
+#   unmet requirement; such a field yields no `match` rows. No other field is judged, because `Invoke-Codex.ps1` refuses
+#   a Codex launch brief that fails either requirement. Open the record to dismiss a row.
 # `<line> bridge-launch <tool_use_id> skill=<skill>[ mode=<mode>][ noretry][ prompt-write=<writeLine>]` — an unclipped
 #   `Invoke-Codex.ps1` launch call (`-Skill`, ignoring `-CheckModels`); `prompt-write=` names the latest matching
 #   `Write`/`write_file` line for `-PromptFile` (restricted after any prior distinct checkpoint group's final dispatch
@@ -121,7 +116,6 @@ function Get-AllowedShellReadPath([string] $Command) {
 	return $null
 }
 
-$script:BriefLabels = @('Role:', 'Skill:', 'Objective:', 'Required sections:', 'Scope:', 'Exclusions:', 'Fixed decisions:', 'Governing paths:', 'Baseline:', 'Acceptance:', 'Prohibitions:', 'Return:')
 $script:BriefHeaderPattern = '^[A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z0-9_-]+){0,2}:(?:\s|$)'
 $script:ClaudeBridgeStubPattern = '(?i)\b(?:running in (?:the )?background|background (?:task|command|shell)|async(?:hronous)?\s+(?:task|agent|command)|with task id:)'
 $script:ClaudeNativeAgentStubPattern = '(?i)\A\s*(?:async(?:hronous)?\s+agent\s+launched\s+successfully\.?\s*\z|(?:(?:async(?:hronous)?|background)\s+agent\s+(?:launched|started)|agent\s+(?:launched|started)\s+(?:asynchronously|in\s+(?:the\s+)?background)|(?:launched|started)\s+(?:(?:an?\s+)?(?:async(?:hronous)?|background)\s+agent|asynchronously|in\s+(?:the\s+)?background))[^\r\n]*(?:\r?\n[ \t]*)?(?:\bagentId:|\bwith\s+(?:task\s+)?id:))'
@@ -1068,7 +1062,6 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 
 	if ($InputObject -isnot [Management.Automation.PSCustomObject]) { return }
 	$isNativeAgentTool = $ToolName -ceq 'Agent' -or $ToolName -ceq 'invoke_subagent'
-	$isFileWriteTool = $ToolName -ceq 'Write' -or $ToolName -ceq 'write_file' -or $ToolName -ceq 'Edit' -or $ToolName -ceq 'edit_file'
 	$isNativeCheckpoint = $false
 	# Brief paths come from the unescaped field value, never the serialized JSON above, so a token is delimited by
 	# real whitespace, a real backtick, or the `,`/`;` a brief separates listed paths with, and loses the
@@ -1100,12 +1093,9 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 			}
 		}
 		if (-not ($hasRole -and $hasGoverningPaths)) {
-			if ($isFileWriteTool) { continue }
-			# A native dispatch prompt carries its brief inline, so it is always checked; in any other field, two distinct
-			# brief labels separate a malformed brief from prose that merely carries one such line.
+			# Only a native dispatch prompt is judged, because it carries its brief inline.
 			$isNativePrompt = ($ToolName -ceq 'Agent' -and $field.Name -ceq 'prompt') -or ($ToolName -ceq 'invoke_subagent' -and $field.Name -ceq 'Prompt')
-			$labelHits = @($script:BriefLabels | Where-Object { $label = $_; @($fieldLines | Where-Object { $_ -like "$label*" }).Count -gt 0 })
-			if ($isNativePrompt -or $labelHits.Count -ge 2) {
+			if ($isNativePrompt) {
 				if (-not $hasRole) { $briefMissing.Add(('{0} brief-missing {1} Role:' -f $LineNumber, $field.Name)) }
 				if (-not $hasGoverningPaths) { $briefMissing.Add(('{0} brief-missing {1} Governing paths:' -f $LineNumber, $field.Name)) }
 			}
