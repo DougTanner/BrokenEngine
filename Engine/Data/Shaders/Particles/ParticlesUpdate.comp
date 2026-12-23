@@ -21,22 +21,18 @@ void main()
 {
 	int i = int32_t(gl_GlobalInvocationID.x);
 
-	// Bounds check for parallelized dispatch (workgroup size = 32)
+	// Bounds check for parallelized dispatch (workgroup size is kiParticleUpdateGroupSize)
 	if (i >= particles.iLastCount)
 	{
 		return;
 	}
 
-#if defined(ENABLE_32_BIT_BOOL)
 	if ((particles.puiAllocated[i / 32] & (1u << (uint(i) % 32u))) == 0u)
-#else
-	if (particles.pbAllocated[i] == 0)
-#endif
 	{
 		return;
 	}
 
-	float fDeltaTime = particles.fDeltaTime;
+	float fDeltaTime = globalLayout.fParticlesDeltaTime;
 
 	const float fGravity = particles.pParticles[i].fGravity;
 	const float fVelocityDecay = particles.pParticles[i].fVelocityDecay;
@@ -107,13 +103,8 @@ void main()
 	    fSize < fSizeEpsilon ||
 		fVisibleIntensity < fIntensityEpsilon)
 	{
-	#if defined(ENABLE_32_BIT_BOOL)
 		// Atomic — 32 neighbouring threads share this word, concurrent deallocations would race without it
 		atomicAnd(particles.puiAllocated[i / 32], ~(1u << (uint(i) % 32u)));
-	#else
-		// Header declares pbAllocated as uint16_t; dead branch under ENABLE_32_BIT_BOOL but keep types reconciled
-		particles.pbAllocated[i] = uint16_t(0);
-	#endif
 
 		// Update the lowest free index
 		atomicMin(particles.iMinFreeIndex, i);

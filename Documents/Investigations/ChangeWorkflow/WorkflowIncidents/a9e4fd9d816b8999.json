@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/compile/scripts/Invoke-CompileBuild.ps1",
+  "symptom": "Build launch fails with internal.error because WorktreeCli.exe is in use by another process",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f557aeb3-484b-4192-8843-d82f6c696923",
+  "evidence": "Invoke-CompileBuild.ps1 -Target ModelViewer -Configuration Debug: internal.error, exit 1, WorktreeCli.exe in use at launch; cost: a second builder dispatch that built ModelViewer, Client and Server again. The process holding the file was not established."
+}

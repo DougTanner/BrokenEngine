@@ -407,7 +407,6 @@ void RenderFrameGlobal(int64_t iCommandBuffer, std::chrono::duration<double> cur
 	shaders::GlobalLayout& rGlobalLayout = *reinterpret_cast<shaders::GlobalLayout*>(&gpBufferManager->mGlobalLayoutUniformBuffers.at(iCommandBuffer).mpMappedMemory[0]);
 
 	float fElapsedTime = static_cast<float>(currentTime.count());
-	rGlobalLayout.fElapsedTime = fElapsedTime;
 	// Smoke swirl time offset (SmokeSpread): a circle of radius 4 noise UV at 0.01 rad/s, moving at 0.04 noise UV/s.
 	float fSmokeSwirlTime = 0.01f * fElapsedTime;
 	float fSmokeSwirlTimeOffsetX = 2.0f * (-1.0f + 2.0f * std::sin(fSmokeSwirlTime));

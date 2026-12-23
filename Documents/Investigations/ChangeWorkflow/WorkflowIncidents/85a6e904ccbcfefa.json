@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/compile",
+  "symptom": "Builder handoff appends prose that repeats results and prohibitions outside the shared handoff form",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f557aeb3-484b-4192-8843-d82f6c696923",
+  "evidence": "Two builder handoffs of the run carried prose after the shared form; size unmeasured; bounding: state the build count, target rows and launch result once and cite the build envelope for diagnostics."
+}

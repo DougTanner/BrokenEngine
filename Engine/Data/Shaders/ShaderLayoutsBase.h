@@ -415,22 +415,13 @@ struct ParticlesSpawnLayout
 	ParticleLayout pParticles[kiMaxParticlesSpawn] INIT;
 };
 
-#define ENABLE_32_BIT_BOOL
-
 struct ParticlesLayout
 {
 	int32_t iLastCount INIT;
 	int32_t iMinFreeIndex INIT;
 
-	float fLastUpdateTime INIT;
-	float fDeltaTime INIT;
-
 	ParticleLayout pParticles[kiMaxParticles] INIT;
-#if defined(ENABLE_32_BIT_BOOL)
 	uint32_t puiAllocated[kiMaxParticles / 32 + 1] INIT;
-#else
-	uint16_t pbAllocated[kiMaxParticles] INIT;
-#endif
 };
 
 struct FlipbookParticleLayout

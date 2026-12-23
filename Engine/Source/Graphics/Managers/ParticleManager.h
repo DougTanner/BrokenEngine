@@ -39,7 +39,7 @@ public:
 	int64_t miStagedFlipbookCount = 0;
 	shaders::FlipbookParticleLayout mpActiveFlipbookParticles[kiMaxFlipbookParticles] {};
 	int64_t miActiveFlipbookCount = 0;
-	std::chrono::duration<double> mLastFlipbookUpdateTime = std::chrono::duration<double>::zero();
+	std::chrono::duration<double> mLastUpdateTime = std::chrono::duration<double>::zero();
 
 };
 

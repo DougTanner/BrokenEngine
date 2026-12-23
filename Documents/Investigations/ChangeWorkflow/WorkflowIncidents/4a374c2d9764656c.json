@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness",
+  "symptom": "A harness check that needs a timed wait has no permitted way to wait",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f557aeb3-484b-4192-8843-d82f6c696923",
+  "evidence": "AC-5 asked for a three-second wait before the last read; the PreToolUse hook rejected Start-Sleep and poll loops, so the runner returned BLOCKED with every observation as expected; cost: one more worker dispatch to prove the elapsed time from tick counts and exit records."
+}

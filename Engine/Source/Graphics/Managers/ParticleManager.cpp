@@ -88,6 +88,10 @@ void ParticleManager::RenderGlobal(int64_t iCommandBuffer, std::chrono::duration
 	rGlobalLayout.f2ParticlesBasisShift.x = f2Shift.x;
 	rGlobalLayout.f2ParticlesBasisShift.y = f2Shift.y;
 
+	float fDeltaTime = mbReset ? 0.0f : static_cast<float>(std::max(0.0, (currentTime - mLastUpdateTime).count()));
+	mLastUpdateTime = currentTime;
+	rGlobalLayout.fParticlesDeltaTime = fDeltaTime;
+
 	rLongParticlesSpawnLayout.iReset = mbReset ? 1 : 0;
 	rSquareParticlesSpawnLayout.iReset = mbReset ? 1 : 0;
 
@@ -95,13 +99,9 @@ void ParticleManager::RenderGlobal(int64_t iCommandBuffer, std::chrono::duration
 	{
 		miActiveFlipbookCount = 0;
 		miStagedFlipbookCount = 0;
-		mLastFlipbookUpdateTime = currentTime;
 	}
 	else
 	{
-		float fDeltaTime = static_cast<float>(std::max(0.0, (currentTime - mLastFlipbookUpdateTime).count()));
-		mLastFlipbookUpdateTime = currentTime;
-
 		// Preserve relative draw order for overlapping premultiplied-alpha flipbooks via in-place compaction.
 		int64_t iWriteIndex = 0;
 		for (int64_t i = 0; i < miActiveFlipbookCount; ++i)

@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-23T04:08:30.892Z","dependsOn":["Documents/Plans/Engine/AdvanceParticlesByRealRenderTime.md"],"tier":2} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-23T04:08:30.892Z","dependsOn":[],"tier":2} -->
 # Order particle allocation reads in the update shader
 
 ## Context

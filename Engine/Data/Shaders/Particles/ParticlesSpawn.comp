@@ -38,16 +38,10 @@ void main()
 	{
 		particles.iLastCount = 0;
 		particles.iMinFreeIndex = 0;
-		particles.fLastUpdateTime = globalLayout.fElapsedTime;
 		// One reset invocation clears the full particle allocation buffer.
 		for (int i = 0; i < kiMaxParticles; ++i)
 		{
-		#if defined(ENABLE_32_BIT_BOOL)
 			particles.puiAllocated[i / 32] &= ~(1u << (uint(i) % 32u));
-		#else
-			// Header declares pbAllocated as uint16_t; dead branch under ENABLE_32_BIT_BOOL but keep types reconciled
-			particles.pbAllocated[i] = uint16_t(0);
-		#endif
 		}
 
 		vkDispatchIndirectCommand.x = 0;
@@ -72,19 +66,11 @@ void main()
 		int32_t iSpawnIndex = 0;
 		for (int32_t i = particles.iMinFreeIndex; i < kiMaxParticles; ++i)
 		{
-		#if defined(ENABLE_32_BIT_BOOL)
 			if ((particles.puiAllocated[i / 32] & (1u << (uint(i) % 32u))) == 0)
-		#else
-			if (particles.pbAllocated[i] == 0)
-		#endif
 			{
 				particles.iMinFreeIndex = i + 1;
 
-			#if defined(ENABLE_32_BIT_BOOL)
 				particles.puiAllocated[i / 32] |= 1u << (uint(i) % 32u);
-			#else
-				particles.pbAllocated[i] = uint16_t(1);
-			#endif
 				particles.pParticles[i] = spawn.pParticles[iSpawnIndex++];
 				particles.iLastCount = max(particles.iLastCount, i + 1);
 				if (iSpawnIndex == spawn.iCount)
@@ -99,20 +85,11 @@ void main()
 	debugPrintfEXT("Spawn: %d (%lu)", spawn.iCount, (uiEndTime - uiStartTime) / 1000);
 #endif
 
-	// Calculate the time since the last update, this value will be used by ParticlesUpdate
-	float fCurrentTime = globalLayout.fElapsedTime;
-	particles.fDeltaTime = max(0.0f, fCurrentTime - particles.fLastUpdateTime);
-	particles.fLastUpdateTime = fCurrentTime;
-
 	// Update 'count'
 	int32_t iCount = 0;
 	for (int32_t i = particles.iLastCount - 1; i >= 0; --i)
 	{
-	#if defined(ENABLE_32_BIT_BOOL)
 		if ((particles.puiAllocated[i / 32] & (1u << (uint(i) % 32u))) != 0)
-	#else
-		if (particles.pbAllocated[i] == 1)
-	#endif
 		{
 			iCount = i + 1;
 			break;

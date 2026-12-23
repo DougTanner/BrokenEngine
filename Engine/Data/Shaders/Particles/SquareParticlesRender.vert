@@ -31,11 +31,7 @@ void main()
 {
 	int32_t i = int32_t(gl_InstanceIndex);
 	iOutInstanceIndex = i;
-#if defined(ENABLE_32_BIT_BOOL)
 	if ((particles.puiAllocated[i / 32] & (1u << (uint(i) % 32u))) == 0u)
-#else
-	if (particles.pbAllocated[i] == 0)
-#endif
 	{
 		gl_Position = vec4(0.0f, 0.0f, 0.0f, 1.0f);
 		return;

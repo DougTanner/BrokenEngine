@@ -22,6 +22,9 @@ ownership.
 - Long and Square physics updates XYZ only, preserving Position W=1 and
   Velocity W=0. Terrain collision tests pre-snap height so water deaths are not
   hidden by the terrain bounce.
+- All three pools advance by the one time step that
+  `ParticleManager::RenderGlobal` computes; `fParticlesDeltaTime`
+  (`../ShaderGlobalLayout.h`) documents it.
 - Long particles fall back to an eye-facing quad for zero velocity and guard the
   view-parallel width-axis cross product. Square and Flipbook particles switch
   the reference up axis near a vertical view. These are normal top-down-camera
