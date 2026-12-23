@@ -27,7 +27,8 @@ void main()
 		return;
 	}
 
-	if ((particles.puiAllocated[i / 32] & (1u << (uint(i) % 32u))) == 0u)
+	// Atomic read — neighbouring invocations clear their own bits in this word during the same dispatch
+	if ((atomicOr(particles.puiAllocated[i / 32], 0u) & (1u << (uint(i) % 32u))) == 0u)
 	{
 		return;
 	}

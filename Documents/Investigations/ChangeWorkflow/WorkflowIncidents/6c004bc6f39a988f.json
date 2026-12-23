@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Main session reads a slice diff directly instead of using the handoff or a locator",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f557aeb3-484b-4192-8843-d82f6c696923",
+  "evidence": "Main ran git diff after the implementation slice returned; size unmeasured, a two-line shader change. Bounding: use the implementer changed-region handoff, or have a locator check the edit against the approved mechanism and return one verdict."
+}

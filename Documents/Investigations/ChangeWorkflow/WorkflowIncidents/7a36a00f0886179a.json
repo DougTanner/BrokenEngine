@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "Acceptance check prescribes a fixed wall-clock wait that hooks block",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f557aeb3-484b-4192-8843-d82f6c696923",
+  "evidence": "AC-4 on the prepared card required a fixed 5 s wait; the runner reported that the PreToolUse hook blocks Start-Sleep and shell polling, so the check returned BLOCKED. Cost: one card revision and a repeated harness dispatch. Bounding: write waits as tick or query conditions (pause_at_tick)."
+}
