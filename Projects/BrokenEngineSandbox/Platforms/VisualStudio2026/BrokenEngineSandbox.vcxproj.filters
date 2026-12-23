@@ -1016,9 +1016,6 @@
     <ClCompile Include="..\..\Source\Network\Client\ClientReconciler.cpp">
       <Filter>Game\Network\Client</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\Source\Network\Client\ReconcileReplayClientState.cpp">
-      <Filter>Game\Network\Client</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\Source\Network\StatusChangeCodec.cpp">
       <Filter>Game\Network</Filter>
     </ClCompile>

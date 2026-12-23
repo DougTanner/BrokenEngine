@@ -63,9 +63,7 @@ flowchart TD
 
     CATCHUP --> NEXTCOORD{"More coords?"}
     NEXTCOORD -->|"Yes"| COORD
-    NEXTCOORD -->|"No"| CLIENTSTATE["ReconcileUpdateClientState()<br/>track client<br/>migration"]:::state
-
-    CLIENTSTATE --> DONE["Writeback applied in-place<br/>on engine::Cell"]
+    NEXTCOORD -->|"No"| DONE["Writeback applied in-place<br/>on engine::Cell"]
     FASTDONE --> NEXTCOORD
 ```
 

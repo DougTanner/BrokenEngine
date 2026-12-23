@@ -27,8 +27,8 @@ Collection-slot hydration rules are in `../../Frame/Collections/AGENTS.md`.
   arrives.
 - `ClientReconciler` runs one engine reconcile dispatch per client update,
   returns the desync record the dispatch fills to the session base, and owns
-  what stays game-side: the visual-error aggregation and cross-coordinate
-  owned-entity transfer migration it computes from the dispatch result.
+  what stays game-side: the visual-error aggregation it computes from the
+  dispatch result.
 
 ## Session Policy
 

@@ -521,7 +521,6 @@
     <ClCompile Include="..\..\Source\FleetSelection.cpp" />
     <ClCompile Include="..\..\Source\Network\Client\ClientSession.cpp" />
     <ClCompile Include="..\..\Source\Network\Client\ClientReconciler.cpp" />
-    <ClCompile Include="..\..\Source\Network\Client\ReconcileReplayClientState.cpp" />
     <ClCompile Include="..\..\Source\Network\StatusChangeCodec.cpp" />
     <ClCompile Include="..\..\Source\Graphics\Camera.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\ChatScreen.cpp" />

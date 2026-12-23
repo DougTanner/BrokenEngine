@@ -10,8 +10,6 @@
 namespace game
 {
 
-// The visual-error smoothing in Run and the three position helpers below is game-agnostic apart from this function's
-// ship row read: a future project may want it moved into shared engine code, depending on its requirements.
 static bool GetClientOwnedEntityPosition(const Frame& rFrame, XMVECTOR& rVecPosition)
 {
 	std::optional<ShipLocator> optionalClientOwnedEntity = gpGame->ClientOwnedEntity(rFrame);
@@ -81,16 +79,14 @@ engine::ReconcileDesyncInfo ClientReconciler::Run()
 	// Heap: Frame allocation during replay, map operations on serverUpdates, and scratch resize
 	ScopedSuppressAllocationTracking suppress;
 
-	ConfirmedClientState confirmedClientState {.clientGlobalIdentifier = gpGame->ClientOwnedEntityIdentifier(), .fPreviousClientArmor = gpGame->mfPreviousClientArmor};
-
 	engine::ReconcileInputs inputs;
 	inputs.iTargetTick = gpGame->miTickCounter;
 	ASSERT(inputs.iTargetTick >= 0);
 	common::LogTickScope logTickScope(inputs.iTargetTick);
 
-	// Capture the client position at the render source tick for visual error smoothing, so the post-replay read
-	// compares the same tick and excludes the ticks this dispatch commits. Read before the dispatch, which is the
-	// single engine entry point; the value goes unused when no coord is eligible.
+	// Capture the client position at the RenderFrame tick for visual error smoothing, so the post-replay read
+	// compares the same tick. Read before the dispatch, which can overwrite that frame's ring slot and move the ring
+	// head; the value goes unused when no coord is eligible.
 	engine::GridCoord preWritebackCoordinate {};
 	XMVECTOR vecPreWritebackPosition {};
 	int64_t iPreWritebackTick = -1;
@@ -107,13 +103,6 @@ engine::ReconcileDesyncInfo ClientReconciler::Run()
 	{
 		return std::move(dispatch.desync);
 	}
-
-	// Owned-entity transfer migration updates previous client armor.
-	bool bAnyWorkReplayed = std::ranges::any_of(dispatch.activeWorks, [](const engine::CoordWork& rWork)
-	{
-		return static_cast<bool>(rWork.scratch.flags & engine::ReconcileScratchFlags::kReplayed);
-	});
-	ReconcileUpdateClientState(dispatch.activeWorks, bAnyWorkReplayed, confirmedClientState);
 
 	if (bCapturedPrePosition)
 	{
@@ -145,8 +134,6 @@ engine::ReconcileDesyncInfo ClientReconciler::Run()
 			}
 		}
 	}
-
-	gpGame->mfPreviousClientArmor = confirmedClientState.fPreviousClientArmor;
 
 	return {};
 }

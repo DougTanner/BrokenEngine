@@ -7,14 +7,6 @@
 namespace game
 {
 
-struct ConfirmedClientState
-{
-	engine::GlobalId clientGlobalIdentifier {};
-	float fPreviousClientArmor = 0.0f;
-};
-
-void ReconcileUpdateClientState(std::span<const engine::CoordWork> works, bool bAnyFullReplay, ConfirmedClientState& rInOutState);
-
 class ClientReconciler
 {
 public:
