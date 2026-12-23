@@ -255,6 +255,11 @@ void ExportTexture::ProcessRawTexture(VkFormat vkFormat)
 
 void ExportTexture::ProcessLiveCubemap(VkFormat vkFormat)
 {
+	if (vkFormat != VK_FORMAT_BC7_UNORM_BLOCK)
+	{
+		throw std::runtime_error(std::format("Live cubemap \"{}\" has a [BC4] or [BC5] tag; required BC7.", mInputPath));
+	}
+
 	int64_t iWidth = 0;
 	int64_t iHeight = 0;
 	std::vector<std::byte> data;
@@ -294,7 +299,8 @@ void ExportTexture::ProcessLiveCubemap(VkFormat vkFormat)
 	pHeader->textureHeader.iTextureWidth = iWidth;
 	pHeader->textureHeader.iTextureHeight = iHeight;
 	pHeader->textureHeader.iMipLevels = 1;
-	pHeader->textureHeader.vkFormat = vkFormat;
+	// The BC7 blocks hold the face images' sRGB-encoded colors, so the sRGB format makes sampling return linear light.
+	pHeader->textureHeader.vkFormat = VK_FORMAT_BC7_SRGB_BLOCK;
 	pHeader->textureHeader.uiArrayLayers = 6;
 	std::memcpy(dataSpan.data(), compressed.data(), static_cast<size_t>(std::ssize(compressed)));
 }

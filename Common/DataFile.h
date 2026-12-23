@@ -510,6 +510,7 @@ inline int64_t SizeInBytes(VkFormat vkFormat, int64_t iWidth, int64_t iHeight)
 
 		case VK_FORMAT_BC5_UNORM_BLOCK:
 		case VK_FORMAT_BC7_UNORM_BLOCK:
+		case VK_FORMAT_BC7_SRGB_BLOCK:
 			return ((iWidth + 3) / 4) * ((iHeight + 3) / 4) * 16;
 
 		case VK_FORMAT_R8_UNORM:

@@ -96,12 +96,14 @@ Regular images generate a full mip chain; raw BCn and half-float intermediates
 preserve their supplied mip/face layout; KTX and live six-face cubemaps preserve
 cubemap ordering. For each live-cubemap face, the exporter calls `RequirePinned`
 on that face immediately before constructing its texture, and requires the first
-face to be square and later faces to match its dimensions. `[A<cols>x<rows>]` is
-incompatible with `.ktx`, `Raw`, and `[C]` inputs and requires at least two
-layers and sheet dimensions evenly divisible by `cols` and `rows`; it slices
-cells in row-major order, builds each cell's mip chain in isolation so adjacent
-frames never bleed across mips, and packs layers layer-major/mip-minor with
-`TextureHeader::uiArrayLayers` set to the layer count.
+face to be square and later faces to match its dimensions. A live cubemap always
+encodes to BC7 and is packed as `VK_FORMAT_BC7_SRGB_BLOCK`; a `[BC4]` or `[BC5]`
+tag on it fails the export. `[A<cols>x<rows>]` is incompatible with `.ktx`,
+`Raw`, and `[C]` inputs and requires at least two layers and sheet dimensions
+evenly divisible by `cols` and `rows`; it slices cells in row-major order,
+builds each cell's mip chain in isolation so adjacent frames never bleed across
+mips, and packs layers layer-major/mip-minor with `TextureHeader::uiArrayLayers`
+set to the layer count.
 
 Texture encoding and chunk routing are described in `Texture/AGENTS.md`.
 Island/Gaea ingest is described in `Island/AGENTS.md`.

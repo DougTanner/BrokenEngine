@@ -241,7 +241,7 @@ void TextureUploadManager::UploadThread()
 			{
 				bool bCubemap = rLazyChunk.header.flags & common::ChunkFlags::kCubemap;
 				VkFormat vkFormat = rLazyChunk.header.textureHeader.vkFormat;
-				bool bCompressed = (vkFormat == VK_FORMAT_BC4_UNORM_BLOCK || vkFormat == VK_FORMAT_BC5_UNORM_BLOCK || vkFormat == VK_FORMAT_BC7_UNORM_BLOCK);
+				bool bCompressed = (vkFormat == VK_FORMAT_BC4_UNORM_BLOCK || vkFormat == VK_FORMAT_BC5_UNORM_BLOCK || vkFormat == VK_FORMAT_BC7_UNORM_BLOCK || vkFormat == VK_FORMAT_BC7_SRGB_BLOCK);
 				dimensions = ChunkDimensions
 				{
 					.bCubemap = bCubemap,
