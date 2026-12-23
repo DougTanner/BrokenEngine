@@ -221,15 +221,8 @@ void AgentCommandServer::ServeConnection(SOCKET uiClientSocket, const std::stop_
 		}
 
 		PendingRequest request;
-		try
-		{
-			request.request = nlohmann::json::parse(payload);
-			request.bParsed = true;
-		}
-		catch (const std::exception&)
-		{
-			request.bParsed = false;
-		}
+		// Non-throwing: the vectored exception handler logs crash diagnostics even for a caught throw.
+		request.request = nlohmann::json::parse(payload, nullptr, false);
 
 		{
 			std::unique_lock lock(mMutex);
@@ -354,7 +347,7 @@ void AgentCommandServer::Drain()
 	// Build the response envelope. Malformed JSON or a missing/invalid cmd answers with id:null; a handler
 	// exception echoes the request id. The lock is never held across game-state work.
 	nlohmann::json response;
-	if (!request.bParsed)
+	if (request.request.is_discarded())
 	{
 		response["id"] = nullptr;
 		response["ok"] = false;

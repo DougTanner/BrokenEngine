@@ -48,12 +48,11 @@ public:
 private:
 
 	// A request parsed off the listener thread and handed to the main thread, stamped with the connection generation
-	// it arrived on. bParsed == false means the frame was not valid JSON (Drain answers with an id:null error).
+	// it arrived on. A discarded request means the frame was not valid JSON (Drain answers with an id:null error).
 	struct PendingRequest
 	{
 		nlohmann::json request;
 		int64_t iGeneration = 0;
-		bool bParsed = false;
 	};
 
 	void ListenerLoop(std::stop_token stopToken);
