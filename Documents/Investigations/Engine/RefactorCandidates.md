@@ -47,6 +47,13 @@ top of the file. A session reviewing the log removes each row it handles.
   `ExportIsland` version need another bump if any build has already used 10 and
   47 — makes unnecessary: SubdivideBeachBand.cpp:138 and the marker write at
   SubdivideBeachBand.cpp:182
+- 2026-12-23 claude/49200d96-8e7a-4d93-90bf-840dd8a7fc71 —
+  `Engine/Source/Network/NetworkMessages.h:62` — the header measures 5,481
+  bt-token-v1, over the header size threshold, because the shared packet
+  encode/decode visitors sit in the same file as every concrete packet layout;
+  behavior is correct today — run
+  `/reduce-file Engine/Source/Network/NetworkMessages.h` and consider moving the
+  visitors to their own header
 - 2026-12-23 claude/cb787bdd-bb7a-46d9-a69b-98329db7c2ed —
   `Engine/Data/Shaders/Debug/DebugRenderBillboard.vert:32` — debug circles have
   their own vertex shader and their own camera basis in the main uniforms, while
