@@ -450,7 +450,11 @@ void GameBase::ServerUpdate()
 		                   && !(mGameFlags & GameFlags::kPaused) && !HasReplayTickWork();
 	}
 	gpServer->BroadcastTimespeedIfChanged();
-	if (mGameFlags & GameFlags::kPaused) [[unlikely]]
+	// A load-replay request that arrives during playback in the second poll is served by the next update's
+	// SaveLoadReplay, and no tick may run first: a tick that ends the recording sets the same kLoadReplay flag to ask
+	// for the loop, and a tick that aborts playback leaves the flag set, so either one turns that request into a new
+	// start.
+	if ((mGameFlags & GameFlags::kPaused) || (mbReplaying && (mGameFlags & GameFlags::kLoadReplay))) [[unlikely]]
 	{
 		mTimeStep.mTickRemainderNanoseconds = 0ns;
 		iFullTicks = 0;
@@ -560,9 +564,9 @@ void GameBase::ServerUpdate()
 	}
 	else
 	{
-		// Zero-tick update (paused, or an occasional clock/timescale remainder): service the persist-until-served
-		// subscription/resync queues so a client can connect to a paused server and receive full state (the per-tick
-		// CompleteTick consumers never run here).
+		// Zero-tick update (paused, a load-replay request pending during playback, or an occasional clock/timescale
+		// remainder): service the persist-until-served subscription/resync queues so a client can connect to a paused
+		// server and receive full state (the per-tick CompleteTick consumers never run here).
 		game::gpServerSession->mpRuntime->CompleteUpdate(0, miTickCounter);
 	}
 	gpProfileManager->CpuStop(game::kCpuTimerFrameUpdate, CpuStopFlags::kSmoothNow);
