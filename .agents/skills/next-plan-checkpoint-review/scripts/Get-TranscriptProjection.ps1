@@ -123,7 +123,7 @@ function Get-AllowedShellReadPath([string] $Command) {
 $script:BriefHeaderPattern = '^[A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z0-9_-]+){0,2}:(?:\s|$)'
 $script:ClaudeBridgeStubPattern = '(?i)\b(?:running in (?:the )?background|background (?:task|command|shell)|async(?:hronous)?\s+(?:task|agent|command)|with task id:)'
 $script:ClaudeNativeAgentStubPattern = '(?i)\A\s*(?:async(?:hronous)?\s+agent\s+launched\s+successfully\.?\s*\z|(?:(?:async(?:hronous)?|background)\s+agent\s+(?:launched|started)|agent\s+(?:launched|started)\s+(?:asynchronously|in\s+(?:the\s+)?background)|(?:launched|started)\s+(?:(?:an?\s+)?(?:async(?:hronous)?|background)\s+agent|asynchronously|in\s+(?:the\s+)?background))[^\r\n]*(?:\r?\n[ \t]*)?(?:\bagentId:|\bwith\s+(?:task\s+)?id:))'
-$script:BridgeReceiptOrSeparatorPattern = '(?m)(?:^|content=|<(?:result|output|stdout)>)[ \t]*(?:\d+(?:\u2192|\t))?[ \t]*(?:(?<sep>--- findings ---)|(?<json>\{"schemaVersion":"broken-engine-codex-run/[^\r\n]*?))(?:[ \t]*</(?:result|output|stdout)>)?[ \t]*\r?$'
+$script:BridgeReceiptOrSeparatorPattern = '(?m)(?:(?:^|content=|<(?:result|output|stdout)>)[ \t]*(?:\d+(?:\u2192|\t))?[ \t]*(?<sep>--- findings ---)|(?<json>\{"schemaVersion":"broken-engine-codex-run/[^\r\n]*?))(?:[ \t]*</(?:result|output|stdout)>)?[ \t]*\r?$'
 $script:ValidReceiptStatuses = @('completed', 'malformed', 'failed', 'running')
 # Cap breach rows so the trailing context-envelope stays bounded even when a session breaches constantly.
 $script:BreachRowCap = 25
