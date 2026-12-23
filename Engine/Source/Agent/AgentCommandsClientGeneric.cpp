@@ -45,39 +45,15 @@ struct CaptureCommandState
 	HWND hwnd = nullptr;
 	CaptureCommandPhase ePhase = CaptureCommandPhase::kAwaitResult;
 	bool bRestoreMinimized = false;
-	int64_t iCaptureToken = 0;
+	int64_t iStartValue = 0;
 	std::optional<nlohmann::json> optionalResult;
 };
 
-enum class RenderDocCapturePhase : uint8_t
-{
-	kAwaitRestore,
-	kAwaitCaptures,
-	kAwaitMinimize,
-	kDone,
-};
-
-struct RenderDocCaptureState
-{
-	~RenderDocCaptureState()
-	{
-		// Mirror CaptureCommandState: the deferred-response timeout/discard does not poll again, so restore the
-		// original minimized state on release, cleaning up before AgentCommandServer publishes or exits.
-		if (bRestoreMinimized && ePhase != RenderDocCapturePhase::kDone && IsWindow(hwnd) != FALSE && IsIconic(hwnd) == FALSE)
-		{
-			ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
-		}
-	}
-
-	HWND hwnd = nullptr;
-	RenderDocCapturePhase ePhase = RenderDocCapturePhase::kAwaitCaptures;
-	bool bRestoreMinimized = false;
-	int64_t iBaselineCaptures = 0;
-	int64_t iFrames = 1;
-};
-
-template <typename QUEUE_CAPTURE>
-static void BeginCaptureAndDefer(QUEUE_CAPTURE QueueCapture)
+// StartCapture() starts the capture and returns the int64_t that identifies it. TakeResult(that value) returns an empty
+// optional until the capture completes, then its result JSON; a failed capture must return {"error":...} rather than
+// throw, so an originally minimized window is iconic again before the error is reported.
+template <typename START_CAPTURE, typename TAKE_RESULT>
+static void BeginCaptureAndDefer(START_CAPTURE StartCapture, TAKE_RESULT TakeResult)
 {
 	HWND hwnd = engine::gpGraphics->mHwnd;
 	bool bRestoreMinimized = IsIconic(hwnd) != FALSE;
@@ -97,25 +73,23 @@ static void BeginCaptureAndDefer(QUEUE_CAPTURE QueueCapture)
 	}
 	else
 	{
-		pState->iCaptureToken = engine::ResetCaptureResult();
-		QueueCapture(pState->iCaptureToken);
+		pState->iStartValue = StartCapture();
 	}
 
-	engine::gpAgentCommandServer->DeferResponse([pState = std::move(pState), QueueCapture = std::move(QueueCapture)]() mutable -> std::optional<nlohmann::json>
+	engine::gpAgentCommandServer->DeferResponse([pState = std::move(pState), StartCapture = std::move(StartCapture), TakeResult = std::move(TakeResult)]() mutable -> std::optional<nlohmann::json>
 	{
 		if (pState->ePhase == CaptureCommandPhase::kAwaitRestore)
 		{
 			if (IsIconic(pState->hwnd) == FALSE && engine::gpGraphics->ExtentSettled())
 			{
-				pState->iCaptureToken = engine::ResetCaptureResult();
-				QueueCapture(pState->iCaptureToken);
+				pState->iStartValue = StartCapture();
 				pState->ePhase = CaptureCommandPhase::kAwaitResult;
 			}
 		}
 
 		if (pState->ePhase == CaptureCommandPhase::kAwaitResult)
 		{
-			pState->optionalResult = engine::TakeCaptureResult(pState->iCaptureToken);
+			pState->optionalResult = TakeResult(pState->iStartValue);
 			if (pState->optionalResult.has_value())
 			{
 				if (!pState->bRestoreMinimized)
@@ -146,8 +120,8 @@ static void BeginCaptureAndDefer(QUEUE_CAPTURE QueueCapture)
 
 		nlohmann::json result = std::move(*pState->optionalResult);
 		pState->optionalResult.reset();
-		// A failed async save publishes an {"error":...} result; rethrow it so Drain's poll-exception path emits a
-		// proper {"ok":false,"error"} envelope instead of wrapping the error JSON as ok:true.
+		// A failed capture yields an {"error":...} result; rethrow it so Drain's poll-exception path emits a proper
+		// {"ok":false,"error"} envelope instead of wrapping the error JSON as ok:true.
 		if (result.contains("error"))
 		{
 			throw std::runtime_error(result.at("error").get<std::string>());
@@ -209,17 +183,18 @@ static void CommandScreenshot(const nlohmann::json& rParameters, [[maybe_unused]
 		request.iQuality = iQuality;
 	}
 
-	BeginCaptureAndDefer([request = std::move(request)](int64_t iCaptureToken) mutable
+	BeginCaptureAndDefer([request = std::move(request)]() mutable -> int64_t
 	{
+		int64_t iCaptureToken = engine::ResetCaptureResult();
 		request.iCaptureToken = iCaptureToken;
 		engine::gpGraphics->mOptionalScreenshotRequest = std::move(request);
-	});
+		return iCaptureToken;
+	}, engine::TakeCaptureResult);
 }
 
 // renderdoc_capture: trigger RenderDoc capture(s) of the upcoming presented frame(s) and return the .rdc path(s).
-// Requires a --renderdoc launch (mpRenderDocApi non-null). Like BeginCaptureAndDefer, an iconic window is temporarily
-// restored for the live present, then re-minimized after RenderDoc serializes every capture. Completes via the
-// deferred-response mechanism once GetNumCaptures() reaches the pre-trigger baseline plus the requested frame count.
+// BeginCaptureAndDefer temporarily restores an iconic window for the live present, then re-minimizes it after
+// RenderDoc serializes every capture. Completes via the deferred-response mechanism.
 // Schema: {"frames"?:1 (1..8)} -> {"paths":[absolute .rdc paths]}.
 static void CommandRenderDocCapture(const nlohmann::json& rParameters, [[maybe_unused]] nlohmann::json& rResult)
 {
@@ -243,27 +218,9 @@ static void CommandRenderDocCapture(const nlohmann::json& rParameters, [[maybe_u
 		}
 	}
 
-	HWND hwnd = engine::gpGraphics->mHwnd;
-	bool bRestoreMinimized = IsIconic(hwnd) != FALSE;
-	if (!bRestoreMinimized && engine::gpGraphics->mbSwapchainRecreateDeferred)
+	BeginCaptureAndDefer([pRenderDocApi, iFrames]() -> int64_t
 	{
-		// Mirror BeginCaptureAndDefer's fast-fail: a deferred swapchain recreate skips present, so a trigger on a
-		// non-minimized window with no live target would only ever time out.
-		throw std::runtime_error("window is minimized or swapchain recreate is deferred");
-	}
-
-	std::unique_ptr<RenderDocCaptureState> pState = std::make_unique<RenderDocCaptureState>();
-	pState->hwnd = hwnd;
-	pState->bRestoreMinimized = bRestoreMinimized;
-	pState->iFrames = iFrames;
-	if (bRestoreMinimized)
-	{
-		pState->ePhase = RenderDocCapturePhase::kAwaitRestore;
-		ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-	}
-	else
-	{
-		pState->iBaselineCaptures = static_cast<int64_t>(pRenderDocApi->GetNumCaptures());
+		int64_t iBaselineCaptures = static_cast<int64_t>(pRenderDocApi->GetNumCaptures());
 		if (iFrames == 1)
 		{
 			pRenderDocApi->TriggerCapture();
@@ -272,68 +229,26 @@ static void CommandRenderDocCapture(const nlohmann::json& rParameters, [[maybe_u
 		{
 			pRenderDocApi->TriggerMultiFrameCapture(static_cast<uint32_t>(iFrames));
 		}
-	}
-
-	engine::gpAgentCommandServer->DeferResponse([pState = std::move(pState), pRenderDocApi]() -> std::optional<nlohmann::json>
+		return iBaselineCaptures;
+	}, [pRenderDocApi, iFrames](int64_t iBaselineCaptures) -> std::optional<nlohmann::json>
 	{
-		if (pState->ePhase == RenderDocCapturePhase::kAwaitRestore)
-		{
-			if (IsIconic(pState->hwnd) == FALSE && engine::gpGraphics->ExtentSettled())
-			{
-				pState->iBaselineCaptures = static_cast<int64_t>(pRenderDocApi->GetNumCaptures());
-				if (pState->iFrames == 1)
-				{
-					pRenderDocApi->TriggerCapture();
-				}
-				else
-				{
-					pRenderDocApi->TriggerMultiFrameCapture(static_cast<uint32_t>(pState->iFrames));
-				}
-				pState->ePhase = RenderDocCapturePhase::kAwaitCaptures;
-			}
-		}
-
-		if (pState->ePhase == RenderDocCapturePhase::kAwaitCaptures)
-		{
-			// RenderDoc increments GetNumCaptures() only after a capture is fully serialized; the Drain liveness
-			// timeout bounds a capture that never lands (the dtor re-minimizes on that path).
-			if (static_cast<int64_t>(pRenderDocApi->GetNumCaptures()) < pState->iBaselineCaptures + pState->iFrames)
-			{
-				return std::nullopt;
-			}
-			if (pState->bRestoreMinimized)
-			{
-				ShowWindow(pState->hwnd, SW_SHOWMINNOACTIVE);
-				pState->ePhase = RenderDocCapturePhase::kAwaitMinimize;
-			}
-			else
-			{
-				pState->ePhase = RenderDocCapturePhase::kDone;
-			}
-		}
-
-		if (pState->ePhase == RenderDocCapturePhase::kAwaitMinimize)
-		{
-			if (IsIconic(pState->hwnd) == FALSE)
-			{
-				return std::nullopt;
-			}
-			pState->ePhase = RenderDocCapturePhase::kDone;
-		}
-
-		if (pState->ePhase != RenderDocCapturePhase::kDone)
+		// RenderDoc increments GetNumCaptures() only after a capture is fully serialized; the Drain liveness
+		// timeout bounds a capture that never lands (the dtor re-minimizes on that path).
+		if (static_cast<int64_t>(pRenderDocApi->GetNumCaptures()) < iBaselineCaptures + iFrames)
 		{
 			return std::nullopt;
 		}
 
+		nlohmann::json result;
 		nlohmann::json paths = nlohmann::json::array();
-		for (int64_t i = pState->iBaselineCaptures; i < pState->iBaselineCaptures + pState->iFrames; ++i)
+		for (int64_t i = iBaselineCaptures; i < iBaselineCaptures + iFrames; ++i)
 		{
 			// Two-call GetCapture: first with a null buffer to size the path (length includes the NUL), then read it.
 			uint32_t uiPathLength = 0;
 			if (pRenderDocApi->GetCapture(static_cast<uint32_t>(i), nullptr, &uiPathLength, nullptr) == 0)
 			{
-				throw std::runtime_error("renderdoc_capture: capture index unavailable");
+				result["error"] = "renderdoc_capture: capture index unavailable";
+				return result;
 			}
 			std::string capturePath(uiPathLength, '\0');
 			pRenderDocApi->GetCapture(static_cast<uint32_t>(i), capturePath.data(), &uiPathLength, nullptr);
@@ -342,12 +257,12 @@ static void CommandRenderDocCapture(const nlohmann::json& rParameters, [[maybe_u
 			std::u8string capturePathUtf8(capturePath.begin(), capturePath.end());
 			if (!std::filesystem::exists(std::filesystem::path(capturePathUtf8)))
 			{
-				throw std::runtime_error("renderdoc_capture: capture file missing");
+				result["error"] = "renderdoc_capture: capture file missing";
+				return result;
 			}
 			paths.push_back(std::move(capturePath));
 		}
 
-		nlohmann::json result;
 		result["paths"] = std::move(paths);
 		return result;
 	});
@@ -644,11 +559,13 @@ static void CommandDumpRenderTarget(const nlohmann::json& rParameters, [[maybe_u
 	// Validate now (unknown name / bad index / non-encodable format) so errors report synchronously.
 	engine::ValidateDumpRenderTargetRequest(request);
 
-	BeginCaptureAndDefer([request = std::move(request)](int64_t iCaptureToken) mutable
+	BeginCaptureAndDefer([request = std::move(request)]() mutable -> int64_t
 	{
+		int64_t iCaptureToken = engine::ResetCaptureResult();
 		request.iCaptureToken = iCaptureToken;
 		engine::gpGraphics->mOptionalDumpRenderTargetRequest = std::move(request);
-	});
+		return iCaptureToken;
+	}, engine::TakeCaptureResult);
 }
 
 // Full structured dump of the last completed ImGui frame (registry read table) plus game UI state.
