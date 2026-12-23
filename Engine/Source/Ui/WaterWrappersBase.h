@@ -151,7 +151,6 @@ inline Wrapper gWaterColorNoiseTexture(0i64, TextureIndices(TextureManager::kiNo
 inline Wrapper gWaterColorNoiseFrequency(0.0013f, 0.0f, 0.01f);
 inline Wrapper gWaterColorNoiseAmount(0.1f, 0.0f, 0.2f);
 inline Wrapper gWaterColorNoiseWeightOne(-1.5f, -2.0f, 2.0f);
-// Step 0.1 keeps mult*10 integer for the Water.frag fract()-wrap precision contract (see Water.frag color-noise UV block).
 inline Wrapper gWaterColorNoiseMultiplierOne(0.2f, 0.0f, 1.0f, 0.1f);
 inline Wrapper gWaterColorNoiseWeightTwo(0.5f, -2.0f, 2.0f);
 inline Wrapper gWaterColorNoiseMultiplierTwo(1.0f, 0.0f, 4.0f, 0.1f);

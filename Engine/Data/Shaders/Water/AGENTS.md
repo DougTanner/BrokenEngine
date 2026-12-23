@@ -179,7 +179,7 @@ command-buffer recording belongs to
   Derivatives come from camera-relative positions before scaling and wrapping
   so mip selection remains stable.
 - CPU code supplies reduced time offsets and pre-rotates normal origins before
-  reduction; do not rotate those origins again in the shader. Sampling
+  reduction; do not rotate those origins again in the shader. Normal-map octave
   multipliers must preserve the integer-product modulus contract documented by
   Render (`../../../Source/Graphics/Render/AGENTS.md`). Beach noise consumes the
   CPU-reduced cell-anchored lattice origin (`BeachLatticeHash` and

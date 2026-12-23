@@ -234,11 +234,9 @@ struct GlobalLayout
 	float fObjectShadowsTerrainShadowFadeInverse INIT; // 1 / gObjectShadowsTerrainShadowFade (Model.frag terrain-shadow fade by height above fBaseHeight)
 	float fObjectShadowsUnderwaterFadeInverse INIT; // 1 / gObjectShadowsUnderwaterFade (1/meters); surface height remains per-fragment.
 	float fShadowAffectAmbient INIT;
-	float fWaterReducedNoiseOriginX INIT;
 	int32_t iShadowElevationSize INIT;
 	int32_t iShadowIncrement INIT;
 	int32_t iShadowStartOffset INIT;
-	float fWaterReducedNoiseOriginY INIT;
 	float fShadowTemporalBlend INIT; // ShadowTemporal.comp: weight of the current frame (1.0 = no history)
 
 	// Heightmap pixels carry heights in meters directly.

@@ -185,9 +185,9 @@ struct TemporalAreaLatch
 // What the last published frame actually sent, for the read-only presentation_continuity_probe agent command; nothing
 // in rendering reads it back. Every field is written on the client main loop thread inside RenderFrameGlobal, each by
 // its own owner: ShadowUniforms.cpp writes shadow and f4ObjectShadowArea, LightingUniforms.cpp writes lighting,
-// SmokeUniforms.cpp writes smoke, and WaterUniforms.cpp writes the camera basis, the water origins, fNoiseFrequency, the
-// water lattices, and — because it is populated last — iPublishedFrames, so the counter advances only for a frame whose
-// whole snapshot is complete.
+// SmokeUniforms.cpp writes smoke, and WaterUniforms.cpp writes the camera basis, the water origins, pfNoiseFrequencies,
+// beach, the water lattices, and — because it is populated last — iPublishedFrames, so the counter advances only for a
+// frame whose whole snapshot is complete.
 struct RetainedAreaReport
 {
 	XMFLOAT4 f4CurrentArea {};
@@ -224,8 +224,8 @@ struct PresentationContinuitySnapshot
 	int64_t iPublishedFrames = 0;
 	GridCoord cameraBasisCoordinate {};
 	XMFLOAT2 f2WaterOrigin {};
-	XMFLOAT2 f2ReducedNoiseOrigin {};
-	float fNoiseFrequency = 0.0f;
+	XMFLOAT2 pf2ReducedNoiseOrigins[std::extent_v<decltype(shaders::WaterLayout::pWaterColorNoisePatchLattices)>] {}; // Color noise octaves One, Two
+	float pfNoiseFrequencies[std::extent_v<decltype(shaders::WaterLayout::pWaterColorNoisePatchLattices)>] {};
 	RetainedAreaReport shadow {};
 	XMFLOAT4 f4ObjectShadowArea {};
 	RetainedAreaReport lighting {};

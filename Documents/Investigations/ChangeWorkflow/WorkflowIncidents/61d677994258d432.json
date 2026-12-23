@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main bundles several skill documents into one oversized shell read",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/1df16273-68dc-4a69-a7f4-a60e7c517a98",
+  "evidence": "One shell read combined the whole finalize-changes SKILL.md, two skills Inputs sections and the top of RefactorCandidates.md: 22269 characters, one threshold breach. Bounding: read each section separately when its step begins."
+}

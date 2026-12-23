@@ -53,8 +53,8 @@ void CommandPresentationContinuityProbe(const nlohmann::json& rParameters, nlohm
 	rResult["water"] =
 	{
 		{"origin", OriginJson(rSnapshot.f2WaterOrigin)},
-		{"reducedNoiseOrigin", OriginJson(rSnapshot.f2ReducedNoiseOrigin)},
-		{"noiseFrequency", rSnapshot.fNoiseFrequency},
+		{"reducedNoiseOrigins", nlohmann::json::array({OriginJson(rSnapshot.pf2ReducedNoiseOrigins[0]), OriginJson(rSnapshot.pf2ReducedNoiseOrigins[1])})},
+		{"noiseFrequencies", nlohmann::json::array({rSnapshot.pfNoiseFrequencies[0], rSnapshot.pfNoiseFrequencies[1]})},
 	};
 	rResult["shadow"] = RetainedAreaJson(rSnapshot.shadow);
 	rResult["objectShadowArea"] = AreaJson(rSnapshot.f4ObjectShadowArea);

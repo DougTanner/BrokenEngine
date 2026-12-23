@@ -366,7 +366,7 @@ when that window must be observed or clicked.
 - `presentation_continuity_probe`: no params (only an empty object is accepted).
   Read-only client query of the presentation state the most recently published
   render frame sent. Returns
-  `{"publishedFrames":int,"basisCoord":[q,r],"water":{"origin":[x,y],"reducedNoiseOrigin":[x,y],"noiseFrequency":float}}`
+  `{"publishedFrames":int,"basisCoord":[q,r],"water":{"origin":[x,y],"reducedNoiseOrigins":[[x,y],[x,y]],"noiseFrequencies":[float,float]}}`
   plus `shadow`, `smoke`, and `lighting` objects, each shaped
   `{"currentArea":[x,y,z,w],"previousArea":[x,y,z,w]}`; `smoke` reports the
   single smoke field's area pair. A top-level `objectShadowArea` `[x,y,z,w]`
@@ -377,11 +377,11 @@ when that window must be observed or clicked.
   the whole snapshot standing still. `publishedFrames` counts publications, so
   two samples carrying the same value describe the same rendered frame — re-take
   such a pair instead of reading it as continuity. `water.origin` is the
-  camera's cell-local position in the top-level `basisCoord`;
-  `reducedNoiseOrigin` is a unitless reduced phase value rather than a position,
-  and `noiseFrequency` is the multiplier the noise reduction applies to the
-  absolute camera position before reducing modulo 10. Each `currentArea`,
-  `previousArea`, and `objectShadowArea` is a cell-local rectangle in the
+  camera's cell-local position in `basisCoord`. Per color noise octave (One,
+  Two), `reducedNoiseOrigins` are unitless reduced phases, not positions, and
+  published `noiseFrequencies` multiply the absolute camera position before
+  reduction modulo 1. Each `currentArea`, `previousArea`, and
+  `objectShadowArea` is a cell-local rectangle in the
   top-level `basisCoord`, in the shared component order `x`=left, `y`=top,
   `z`=right, `w`=bottom. A `lattices` object holds the reported randomized patch
   blending lattices, keyed `waterNormalOneOctaveOne`, `waterNormalTwoOctaveOne`,

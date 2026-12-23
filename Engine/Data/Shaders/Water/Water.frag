@@ -131,31 +131,23 @@ void main()
 	normalResult.f3SampledNormal = TiltNormal(f3LowWaveNormal, f3DetailNormal);
 	WaterSpecularResult specularResult = ComposeWaterSpecular(normalResult, f3ToEyeNormal, f3LowWaveNormal, f3FftNormal, fMediumNormalBlend, globalLayout.f4WaterSunOrMoon.xyz, fWaterDepth, BeachShoreAreaWeight(globalLayout, f4ElevationSample), f2InInitialPosition, f2InitialDx, f2InitialDy, f3LowWaveNormalDx, f3LowWaveNormalDy, f3FftNormalDx, f3FftNormalDy, pWaterNormalPatchTriangles);
 
-	// Color (noise with precision-safe UV — same contract as SAMPLE_NORMAL_PRECISE above).
-	// CPU stores fmod(freq*camera, 10.0) so mult * 10 must be integer for fract() to absorb the wrap.
-	// gWaterColorNoiseMultiplierOne/Two sliders (WaterWrappersBase.h) snap to a 0.1 grid so the
-	// product stays integer for any tuning (0.0, 0.1, 0.2, ...). Derivatives taken from the un-scaled
-	// local position and scaled the same way as the UV keep mip selection stable across the wrap
-	// (plain texture() pops at the seam).
-	vec2 f2ReducedNoiseOrigin = vec2(globalLayout.fWaterReducedNoiseOriginX, globalLayout.fWaterReducedNoiseOriginY);
-	float fMultOne = globalLayout.water.fWaterColorNoiseMultiplierOne;
-	float fMultTwo = globalLayout.water.fWaterColorNoiseMultiplierTwo;
+	// The noise gradients come from the unwrapped local position, so mip selection stays stable across the fract() wrap.
 	// A noise weight is a uniform and may be negative; at zero the read contributes nothing, so it is skipped whole.
-	float fNoiseWeightOne = globalLayout.water.fWaterColorNoiseWeightOne * globalLayout.water.fWaterColorNoiseAmount;
+	float fNoiseWeightOne = globalLayout.water.fWaterColorNoiseWeightOne;
 	float fNoiseColorOne = 0.0f;
 	if (fNoiseWeightOne != 0.0f)
 	{
-		float fScaleOne = fMultOne * globalLayout.water.fWaterColorNoiseFrequency;
-		vec2 f2NoiseUvOne = fScaleOne * f2LocalDisplacedPos + fMultOne * f2ReducedNoiseOrigin;
-		fNoiseColorOne = clamp(fNoiseWeightOne * TextureGradPatched(globalLayout, noiseTextureSampler, f2NoiseUvOne, fScaleOne * f2NoiseLocalDx, fScaleOne * f2NoiseLocalDy, true, globalLayout.water.pWaterColorNoisePatchLattices[0], f3InPosition.xy, globalLayout.water.fWaterColorNoisePatchBlend).x, -1.0f, 1.0f);
+		float fNoiseFrequencyOne = globalLayout.water.fWaterColorNoiseFrequencyOne;
+		vec2 f2NoiseUvOne = fNoiseFrequencyOne * f2LocalDisplacedPos + globalLayout.water.f2WaterColorNoiseReducedOriginOne;
+		fNoiseColorOne = clamp(fNoiseWeightOne * TextureGradPatched(globalLayout, noiseTextureSampler, f2NoiseUvOne, fNoiseFrequencyOne * f2NoiseLocalDx, fNoiseFrequencyOne * f2NoiseLocalDy, true, globalLayout.water.pWaterColorNoisePatchLattices[0], f3InPosition.xy, globalLayout.water.fWaterColorNoisePatchBlend).x, -1.0f, 1.0f);
 	}
-	float fNoiseWeightTwo = globalLayout.water.fWaterColorNoiseWeightTwo * globalLayout.water.fWaterColorNoiseAmount;
+	float fNoiseWeightTwo = globalLayout.water.fWaterColorNoiseWeightTwo;
 	float fNoiseColorTwo = 0.0f;
 	if (fNoiseWeightTwo != 0.0f)
 	{
-		float fScaleTwo = fMultTwo * globalLayout.water.fWaterColorNoiseFrequency;
-		vec2 f2NoiseUvTwo = fScaleTwo * f2LocalDisplacedPos + fMultTwo * f2ReducedNoiseOrigin;
-		fNoiseColorTwo = clamp(fNoiseWeightTwo * TextureGradPatched(globalLayout, noiseTextureSampler, f2NoiseUvTwo, fScaleTwo * f2NoiseLocalDx, fScaleTwo * f2NoiseLocalDy, true, globalLayout.water.pWaterColorNoisePatchLattices[1], f3InPosition.xy, globalLayout.water.fWaterColorNoisePatchBlend).x, -1.0f, 1.0f);
+		float fNoiseFrequencyTwo = globalLayout.water.fWaterColorNoiseFrequencyTwo;
+		vec2 f2NoiseUvTwo = fNoiseFrequencyTwo * f2LocalDisplacedPos + globalLayout.water.f2WaterColorNoiseReducedOriginTwo;
+		fNoiseColorTwo = clamp(fNoiseWeightTwo * TextureGradPatched(globalLayout, noiseTextureSampler, f2NoiseUvTwo, fNoiseFrequencyTwo * f2NoiseLocalDx, fNoiseFrequencyTwo * f2NoiseLocalDy, true, globalLayout.water.pWaterColorNoisePatchLattices[1], f3InPosition.xy, globalLayout.water.fWaterColorNoisePatchBlend).x, -1.0f, 1.0f);
 	}
 	vec3 f3WaterColor = mix(1.0f * vec3(0.0f, 15.0f / 100.0f, 25.0f / 100.0f), 1.5f * vec3(15.0f / 100.0f, 30.0f / 100.0f, 50.0f / 100.0f), clamp(fNoiseColorOne + fNoiseColorTwo + (f3InPosition.z * globalLayout.water.fWaterColorHeightInverse + globalLayout.water.fWaterColorBottom), 0.0f, 1.0f));
 

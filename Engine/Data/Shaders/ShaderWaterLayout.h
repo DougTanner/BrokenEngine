@@ -56,16 +56,16 @@ struct WaterLayout
 	float fWaterDepthColorFloor INIT;
 	float fWaterUnderseaCompressionInverse INIT; // 1 / gWaterUnderseaCompression = TerrainElevation.frag undersea depth-curve pow() exponent
 	float fWaterDepthReflectionFeatherInverse INIT; // 1 / max(fDayPercent * gWaterDepthReflectionFeather, kfEpsilon); floored so fDayPercent == 0 stays finite
-	float fWaterColorNoiseFrequency INIT;
 	float fWaterDepthLookupTableSunsetFade INIT;
 	float fWaterFresnel INIT;
 	float fWaterColorBottom INIT;
 	float fWaterColorHeightInverse INIT;
-	float fWaterColorNoiseAmount INIT;
-	float fWaterColorNoiseWeightOne INIT;
-	float fWaterColorNoiseWeightTwo INIT;
-	float fWaterColorNoiseMultiplierOne INIT;
-	float fWaterColorNoiseMultiplierTwo INIT;
+	float fWaterColorNoiseWeightOne INIT; // gWaterColorNoiseWeightOne * gWaterColorNoiseAmount
+	float fWaterColorNoiseWeightTwo INIT; // gWaterColorNoiseWeightTwo * gWaterColorNoiseAmount
+	float fWaterColorNoiseFrequencyOne INIT; // gWaterColorNoiseMultiplierOne * gWaterColorNoiseFrequency
+	float fWaterColorNoiseFrequencyTwo INIT; // gWaterColorNoiseMultiplierTwo * gWaterColorNoiseFrequency
+	vec2 f2WaterColorNoiseReducedOriginOne INIT; // fWaterColorNoiseFrequencyOne * absolute camera position, reduced modulo 1 in double
+	vec2 f2WaterColorNoiseReducedOriginTwo INIT; // fWaterColorNoiseFrequencyTwo * absolute camera position, reduced modulo 1 in double
 	float fWaterDirectional INIT;
 	float fWaterBreakEndDepthInverse INIT; // 1 / gWaterBreakEndDepth, CPU-folded for WaterSpecular.h
 	float fWaterBreakBlendStart INIT; // min(gWaterBreakStartDepth, gWaterBreakEndDepth), CPU-folded for ComputeBreakWeight (WaterBeach.h)

@@ -185,13 +185,21 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 	rGlobalLayout.water.fWaterReducedNormalTimeThreeX = static_cast<float>(sfReducedTimeThreeX);
 	rGlobalLayout.water.fWaterReducedNormalTimeThreeY = static_cast<float>(sfReducedTimeThreeY);
 
-	// Modulo 10.0 requires noise and normal-map octave multipliers in tenths for seamless fract() wraps.
-	float fNoiseFrequency = gWaterColorNoiseFrequency.mfCurrent;
-	XMFLOAT2 f2ReducedNoiseOrigin {ReduceWaterOrigin(fNoiseFrequency, fCameraX, 10.0), ReduceWaterOrigin(fNoiseFrequency, fCameraY, 10.0)};
-	rGlobalLayout.fWaterReducedNoiseOriginX = f2ReducedNoiseOrigin.x;
-	rGlobalLayout.fWaterReducedNoiseOriginY = f2ReducedNoiseOrigin.y;
-	gPresentationContinuity.f2ReducedNoiseOrigin = f2ReducedNoiseOrigin;
-	gPresentationContinuity.fNoiseFrequency = fNoiseFrequency;
+	// Each color noise octave's own frequency reduces its origin, so a wrap is a whole UV shift for any slider value.
+	double fNoiseFrequencyOne = static_cast<double>(gWaterColorNoiseMultiplierOne.mfCurrent) * gWaterColorNoiseFrequency.mfCurrent;
+	double fNoiseFrequencyTwo = static_cast<double>(gWaterColorNoiseMultiplierTwo.mfCurrent) * gWaterColorNoiseFrequency.mfCurrent;
+	auto PublishNoiseOctave = [&](int64_t iOctave, double fFrequency, float& rfFrequency, shaders::vec2& rf2ReducedOrigin)
+	{
+		float fPublishedFrequency = static_cast<float>(fFrequency);
+		XMFLOAT2 f2ReducedOrigin {ReduceWaterOrigin(fPublishedFrequency, fCameraX, 1.0), ReduceWaterOrigin(fPublishedFrequency, fCameraY, 1.0)};
+		rfFrequency = fPublishedFrequency;
+		rf2ReducedOrigin.x = f2ReducedOrigin.x;
+		rf2ReducedOrigin.y = f2ReducedOrigin.y;
+		gPresentationContinuity.pf2ReducedNoiseOrigins[iOctave] = f2ReducedOrigin;
+		gPresentationContinuity.pfNoiseFrequencies[iOctave] = fPublishedFrequency;
+	};
+	PublishNoiseOctave(0, fNoiseFrequencyOne, rGlobalLayout.water.fWaterColorNoiseFrequencyOne, rGlobalLayout.water.f2WaterColorNoiseReducedOriginOne);
+	PublishNoiseOctave(1, fNoiseFrequencyTwo, rGlobalLayout.water.fWaterColorNoiseFrequencyTwo, rGlobalLayout.water.f2WaterColorNoiseReducedOriginTwo);
 
 	// Reduce each axial cell basis term independently modulo kiWaterBeachNoiseWrapPeriod in double precision and
 	// split into integer base + fractional offset so distant camera-cell crossings stay continuous without float32 ULP jumps.
@@ -261,8 +269,8 @@ static void PopulateWaterReducedUv(shaders::GlobalLayout& rGlobalLayout, std::ch
 	{
 		gPresentationContinuity.pWaterNormalLattices[i] = PopulatePatchLattice(rGlobalLayout.water.pWaterNormalPatchLattices[i], static_cast<double>(kpfNormalSizeMultipliers[i]) * pfSizeBases[i], uiSeed++);
 	}
-	gPresentationContinuity.pWaterColorNoiseLattices[0] = PopulatePatchLattice(rGlobalLayout.water.pWaterColorNoisePatchLattices[0], static_cast<double>(gWaterColorNoiseMultiplierOne.mfCurrent) * fNoiseFrequency, uiSeed++);
-	gPresentationContinuity.pWaterColorNoiseLattices[1] = PopulatePatchLattice(rGlobalLayout.water.pWaterColorNoisePatchLattices[1], static_cast<double>(gWaterColorNoiseMultiplierTwo.mfCurrent) * fNoiseFrequency, uiSeed++);
+	gPresentationContinuity.pWaterColorNoiseLattices[0] = PopulatePatchLattice(rGlobalLayout.water.pWaterColorNoisePatchLattices[0], fNoiseFrequencyOne, uiSeed++);
+	gPresentationContinuity.pWaterColorNoiseLattices[1] = PopulatePatchLattice(rGlobalLayout.water.pWaterColorNoisePatchLattices[1], fNoiseFrequencyTwo, uiSeed++);
 	bool bFoamVisible = gWaterFoamEnabled.Get<bool>() && !gbGraphicsPinned;
 	rGlobalLayout.water.fWaterFoamTextureStrength = bFoamVisible ? gWaterFoamTextureStrength.mfCurrent : 0.0f;
 	if (WaterFoamActive())
@@ -343,18 +351,14 @@ void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAng
 	rGlobalLayout.water.fWaterDepthColorFloor = gWaterDepthColorFloor.mfCurrent;
 	rGlobalLayout.water.fWaterUnderseaCompressionInverse = 1.0f / gWaterUnderseaCompression.mfCurrent; // TerrainElevation.frag undersea depth-curve exponent
 	rGlobalLayout.water.fWaterDepthReflectionFeatherInverse = 1.0f / std::max(fDayPercent * gWaterDepthReflectionFeather.mfCurrent, shaders::kfEpsilon); // Floor at kfEpsilon so fDayPercent == 0 stays finite and shoreline 0 elevation cannot produce NaN
-	rGlobalLayout.water.fWaterColorNoiseFrequency = gWaterColorNoiseFrequency.mfCurrent;
 
 	PopulateWaterSunsetFade(rGlobalLayout, fSunAngle);
 
 	rGlobalLayout.water.fWaterFresnel = std::pow(fDayPercent, 0.5f) * gWaterFresnel.mfCurrent;
 	rGlobalLayout.water.fWaterColorBottom = gWaterColorBottom.mfCurrent;
 	rGlobalLayout.water.fWaterColorHeightInverse = 1.0f / gWaterColorHeight.mfCurrent;
-	rGlobalLayout.water.fWaterColorNoiseAmount = gWaterColorNoiseAmount.mfCurrent;
-	rGlobalLayout.water.fWaterColorNoiseWeightOne = gWaterColorNoiseWeightOne.mfCurrent;
-	rGlobalLayout.water.fWaterColorNoiseWeightTwo = gWaterColorNoiseWeightTwo.mfCurrent;
-	rGlobalLayout.water.fWaterColorNoiseMultiplierOne = gWaterColorNoiseMultiplierOne.mfCurrent;
-	rGlobalLayout.water.fWaterColorNoiseMultiplierTwo = gWaterColorNoiseMultiplierTwo.mfCurrent;
+	rGlobalLayout.water.fWaterColorNoiseWeightOne = gWaterColorNoiseWeightOne.mfCurrent * gWaterColorNoiseAmount.mfCurrent;
+	rGlobalLayout.water.fWaterColorNoiseWeightTwo = gWaterColorNoiseWeightTwo.mfCurrent * gWaterColorNoiseAmount.mfCurrent;
 
 	rGlobalLayout.water.fWaterDirectional = std::pow(1.0f - fDayPercent, 2.0f);
 
