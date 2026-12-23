@@ -1,8 +1,8 @@
 #include "SubdivideBeachBand.h"
 
 
-// BeachSubdivider keeps caller-owned mesh/config references that outlive Run; worklist, per-triangle
-// state, and edge maps are internal. Run drives the worklist.
+// BeachSubdivider keeps references to the caller's path, mesh, and cap counter, which must outlive Run;
+// edgeMidpoints is internal.
 struct BeachSubdivider
 {
 	BeachSubdivider(const std::filesystem::path& rMesherGltfFile, std::vector<float>& rMeshPositions, std::vector<uint32_t>& rMeshIndices, const SubdivisionConfig& rConfig, int64_t& riDepthCapHits)
@@ -17,16 +17,9 @@ struct BeachSubdivider
 	{
 	}
 
-	// Edge -> the (up to) two triangles sharing it. -1 marks an empty slot.
-	struct EdgeSlots
-	{
-		int64_t iSlot0 = -1;
-		int64_t iSlot1 = -1;
-	};
-
 	void Run();
-	void SplitInBand(int64_t iTriangle, int64_t iA, int64_t iB, int64_t iC, int64_t iMidpointAB, int64_t iMidpointBC, int64_t iMidpointCA, int64_t iChildDepth);
-	void AbsorbMidpoints(int64_t iTriangle, int64_t iA, int64_t iB, int64_t iC, int64_t iMidpointAB, int64_t iMidpointBC, int64_t iMidpointCA, int64_t iExistingMidpoints, int64_t iChildDepth);
+	void SplitInBand(int64_t iTriangle, int64_t iA, int64_t iB, int64_t iC);
+	void AbsorbMidpoints(int64_t iA, int64_t iB, int64_t iC, int64_t iMidpointAB, int64_t iMidpointBC, int64_t iMidpointCA, int64_t iExistingMidpoints);
 
 	uint64_t EdgeKey(int64_t iA, int64_t iB) const
 	{
@@ -46,55 +39,6 @@ struct BeachSubdivider
 	float VertexZ(int64_t iV) const
 	{
 		return rMeshPositions.at(static_cast<size_t>(iV * 3 + 2));
-	}
-
-	// Returns false, leaving the slots unchanged, when both slots are already full.
-	bool EdgeAdd(uint64_t uiKey, int64_t iTriangle)
-	{
-		EdgeSlots& rSlots = edgeTriangles.try_emplace(uiKey, EdgeSlots {}).first->second;
-		if (rSlots.iSlot0 < 0)
-		{
-			rSlots.iSlot0 = iTriangle;
-			return true;
-		}
-		if (rSlots.iSlot1 < 0)
-		{
-			rSlots.iSlot1 = iTriangle;
-			return true;
-		}
-		return false;
-	}
-
-	void EdgeRemove(uint64_t uiKey, int64_t iTriangle)
-	{
-		auto it = edgeTriangles.find(uiKey);
-		ASSERT(it != edgeTriangles.end());
-		EdgeSlots& rSlots = it->second;
-		if (rSlots.iSlot0 == iTriangle)
-		{
-			rSlots.iSlot0 = -1;
-		}
-		if (rSlots.iSlot1 == iTriangle)
-		{
-			rSlots.iSlot1 = -1;
-		}
-		if (rSlots.iSlot0 < 0 && rSlots.iSlot1 < 0)
-		{
-			edgeTriangles.erase(it);
-		}
-	}
-
-	int64_t EdgeOther(uint64_t uiKey, int64_t iTriangle) const
-	{
-		auto it = edgeTriangles.find(uiKey);
-		ASSERT(it != edgeTriangles.end());
-		const EdgeSlots& rSlots = it->second;
-		if (rSlots.iSlot0 == iTriangle)
-		{
-			return rSlots.iSlot1;
-		}
-		ASSERT(rSlots.iSlot1 == iTriangle);
-		return rSlots.iSlot0;
 	}
 
 	bool IsBandEligible(int64_t iA, int64_t iB, int64_t iC) const
@@ -145,30 +89,9 @@ struct BeachSubdivider
 		return it != edgeMidpoints.end() ? it->second : UINT32_MAX;
 	}
 
-	int64_t AppendTriangle(int64_t iA, int64_t iB, int64_t iC, int64_t iDepth)
+	void AppendTriangle(int64_t iA, int64_t iB, int64_t iC)
 	{
-		int64_t iNewTriangle = std::ssize(rMeshIndices) / 3;
 		rMeshIndices.insert(rMeshIndices.end(), {static_cast<uint32_t>(iA), static_cast<uint32_t>(iB), static_cast<uint32_t>(iC)});
-		triangleAlive.push_back(1);
-		triangleDepth.push_back(iDepth);
-		VERIFY_SUCCESS(EdgeAdd(EdgeKey(iA, iB), iNewTriangle));
-		VERIFY_SUCCESS(EdgeAdd(EdgeKey(iB, iC), iNewTriangle));
-		VERIFY_SUCCESS(EdgeAdd(EdgeKey(iC, iA), iNewTriangle));
-		return iNewTriangle;
-	}
-
-	void KillTriangle(int64_t iTriangle)
-	{
-		int64_t iA = rMeshIndices.at(static_cast<size_t>(iTriangle * 3 + 0));
-		int64_t iB = rMeshIndices.at(static_cast<size_t>(iTriangle * 3 + 1));
-		int64_t iC = rMeshIndices.at(static_cast<size_t>(iTriangle * 3 + 2));
-		EdgeRemove(EdgeKey(iA, iB), iTriangle);
-		EdgeRemove(EdgeKey(iB, iC), iTriangle);
-		EdgeRemove(EdgeKey(iC, iA), iTriangle);
-		triangleAlive[static_cast<size_t>(iTriangle)] = 0;
-		rMeshIndices.at(static_cast<size_t>(iTriangle * 3 + 0)) = UINT32_MAX;
-		rMeshIndices.at(static_cast<size_t>(iTriangle * 3 + 1)) = UINT32_MAX;
-		rMeshIndices.at(static_cast<size_t>(iTriangle * 3 + 2)) = UINT32_MAX;
 	}
 
 	const std::filesystem::path& rMesherGltfFile;
@@ -181,172 +104,108 @@ struct BeachSubdivider
 	int64_t& riDepthCapHits;
 
 	std::unordered_map<uint64_t, int64_t> edgeMidpoints;
-	std::unordered_map<uint64_t, EdgeSlots> edgeTriangles;
-	std::deque<int64_t> worklist;
-	std::vector<int64_t> triangleAlive;
-	std::vector<int64_t> triangleDepth;
 };
 
 void BeachSubdivider::Run()
 {
-	int64_t iInitialTriangleCount = std::ssize(rMeshIndices) / 3;
-	triangleAlive.assign(static_cast<size_t>(iInitialTriangleCount), 1);
-	triangleDepth.assign(static_cast<size_t>(iInitialTriangleCount), 0);
-
-	// A third input triangle on one edge is bad Mesher output; reject it here, before any split changes the mesh.
-	for (int64_t i = 0; i < iInitialTriangleCount; ++i)
+	// SplitInBand appends its children, so the triangles of one depth are one unbroken run of rMeshIndices.
+	int64_t iDepthBegin = 0;
+	for (int64_t i = 0; i < iMaximumDepth; ++i)
 	{
-		int64_t piCorners[3] =
+		int64_t iDepthEnd = std::ssize(rMeshIndices) / 3;
+		for (int64_t j = iDepthBegin; j < iDepthEnd; ++j)
 		{
-			rMeshIndices.at(static_cast<int64_t>(i) * 3 + 0),
-			rMeshIndices.at(static_cast<int64_t>(i) * 3 + 1),
-			rMeshIndices.at(static_cast<int64_t>(i) * 3 + 2),
-		};
-		for (int64_t j = 0; j < 3; ++j)
-		{
-			int64_t iU = piCorners[j];
-			int64_t iV = piCorners[(j + 1) % 3];
-			if (!EdgeAdd(EdgeKey(iU, iV), i))
+			int64_t iA = rMeshIndices.at(static_cast<size_t>(j * 3 + 0));
+			int64_t iB = rMeshIndices.at(static_cast<size_t>(j * 3 + 1));
+			int64_t iC = rMeshIndices.at(static_cast<size_t>(j * 3 + 2));
+			if (IsBandEligible(iA, iB, iC) && LongestEdgeXY(iA, iB, iC) > fMaximumEdge)
 			{
-				throw std::runtime_error(std::format("Gaea Mesher output \"{}\" triangle {} adds a third triangle to edge ({}, {}).", rMesherGltfFile, i, iU, iV));
+				SplitInBand(j, iA, iB, iC);
 			}
 		}
+		iDepthBegin = iDepthEnd;
 	}
+	riDepthCapHits += std::ssize(rMeshIndices) / 3 - iDepthBegin;
 
-	for (int64_t i = 0; i < iInitialTriangleCount; ++i)
-	{
-		int64_t iA = rMeshIndices.at(static_cast<int64_t>(i) * 3 + 0);
-		int64_t iB = rMeshIndices.at(static_cast<int64_t>(i) * 3 + 1);
-		int64_t iC = rMeshIndices.at(static_cast<int64_t>(i) * 3 + 2);
-		if (IsBandEligible(iA, iB, iC) && LongestEdgeXY(iA, iB, iC) > fMaximumEdge)
-		{
-			worklist.push_back(i);
-		}
-	}
-
-	while (!worklist.empty())
-	{
-		int64_t iTriangle = worklist.front();
-		worklist.pop_front();
-		if (triangleAlive.at(static_cast<size_t>(iTriangle)) == 0)
-		{
-			continue;
-		}
-		if (triangleDepth.at(static_cast<size_t>(iTriangle)) >= iMaximumDepth)
-		{
-			++riDepthCapHits;
-			continue;
-		}
-
-		int64_t iA = rMeshIndices.at(static_cast<size_t>(iTriangle * 3 + 0));
-		int64_t iB = rMeshIndices.at(static_cast<size_t>(iTriangle * 3 + 1));
-		int64_t iC = rMeshIndices.at(static_cast<size_t>(iTriangle * 3 + 2));
-
-		bool bBandTrigger = IsBandEligible(iA, iB, iC) && LongestEdgeXY(iA, iB, iC) > fMaximumEdge;
-		int64_t iMidpointAB = LookupMidpoint(iA, iB);
-		int64_t iMidpointBC = LookupMidpoint(iB, iC);
-		int64_t iMidpointCA = LookupMidpoint(iC, iA);
-		int64_t iExistingMidpoints = (iMidpointAB != UINT32_MAX ? 1 : 0) + (iMidpointBC != UINT32_MAX ? 1 : 0) + (iMidpointCA != UINT32_MAX ? 1 : 0);
-
-		if (!bBandTrigger && iExistingMidpoints == 0)
-		{
-			continue;
-		}
-
-		int64_t iChildDepth = triangleDepth.at(static_cast<size_t>(iTriangle)) + 1;
-
-		if (bBandTrigger)
-		{
-			SplitInBand(iTriangle, iA, iB, iC, iMidpointAB, iMidpointBC, iMidpointCA, iChildDepth);
-			continue;
-		}
-
-		AbsorbMidpoints(iTriangle, iA, iB, iC, iMidpointAB, iMidpointBC, iMidpointCA, iExistingMidpoints, iChildDepth);
-	}
-
-	// UINT32_MAX marks dead triangles.
+	// One pass is enough: every midpoint exists by now, and AbsorbMidpoints appends its children to the end of the
+	// list being walked.
+	std::unordered_map<uint64_t, int64_t> edgeTriangleCounts;
 	std::vector<uint32_t> compactedIndices;
 	compactedIndices.reserve(static_cast<size_t>(std::ssize(rMeshIndices)));
 	for (int64_t i = 0; i < std::ssize(rMeshIndices); i += 3)
 	{
-		if (rMeshIndices.at(i) == UINT32_MAX)
+		// UINT32_MAX marks dead triangles.
+		if (rMeshIndices.at(static_cast<size_t>(i)) == UINT32_MAX)
 		{
 			continue;
 		}
-		compactedIndices.insert(compactedIndices.end(), {rMeshIndices.at(i + 0), rMeshIndices.at(i + 1), rMeshIndices.at(i + 2)});
+
+		int64_t piCorners[3] =
+		{
+			rMeshIndices.at(static_cast<size_t>(i + 0)),
+			rMeshIndices.at(static_cast<size_t>(i + 1)),
+			rMeshIndices.at(static_cast<size_t>(i + 2)),
+		};
+		int64_t iMidpointAB = LookupMidpoint(piCorners[0], piCorners[1]);
+		int64_t iMidpointBC = LookupMidpoint(piCorners[1], piCorners[2]);
+		int64_t iMidpointCA = LookupMidpoint(piCorners[2], piCorners[0]);
+		int64_t iExistingMidpoints = (iMidpointAB != UINT32_MAX ? 1 : 0) + (iMidpointBC != UINT32_MAX ? 1 : 0) + (iMidpointCA != UINT32_MAX ? 1 : 0);
+		if (iExistingMidpoints > 0)
+		{
+			AbsorbMidpoints(piCorners[0], piCorners[1], piCorners[2], iMidpointAB, iMidpointBC, iMidpointCA, iExistingMidpoints);
+			continue;
+		}
+
+		// A third triangle on one edge is bad Mesher output.
+		for (int64_t j = 0; j < 3; ++j)
+		{
+			int64_t iU = piCorners[j];
+			int64_t iV = piCorners[(j + 1) % 3];
+			int64_t& riTriangleCount = edgeTriangleCounts.try_emplace(EdgeKey(iU, iV), 0).first->second;
+			++riTriangleCount;
+			if (riTriangleCount > 2)
+			{
+				throw std::runtime_error(std::format("Mesh file \"{}\" has more than two triangles on the edge from ({}, {}) to ({}, {}).", rMesherGltfFile, VertexX(iU), VertexY(iU), VertexX(iV), VertexY(iV)));
+			}
+		}
+		compactedIndices.insert(compactedIndices.end(), {static_cast<uint32_t>(piCorners[0]), static_cast<uint32_t>(piCorners[1]), static_cast<uint32_t>(piCorners[2])});
 	}
 	rMeshIndices = std::move(compactedIndices);
 }
 
-void BeachSubdivider::SplitInBand(int64_t iTriangle, int64_t iA, int64_t iB, int64_t iC, int64_t iMidpointAB, int64_t iMidpointBC, int64_t iMidpointCA, int64_t iChildDepth)
+void BeachSubdivider::SplitInBand(int64_t iTriangle, int64_t iA, int64_t iB, int64_t iC)
 {
-	// In-band 1->4 split. Capture neighbors BEFORE mutating edge tables so we know
-	// who to notify on each parent edge. Create midpoints for any edges that don't
-	// already have one; those new midpoints are what neighbors will absorb.
-	int64_t iNeighborAB = EdgeOther(EdgeKey(iA, iB), iTriangle);
-	int64_t iNeighborBC = EdgeOther(EdgeKey(iB, iC), iTriangle);
-	int64_t iNeighborCA = EdgeOther(EdgeKey(iC, iA), iTriangle);
+	int64_t iMidpointAB = GetOrCreateMidpoint(iA, iB);
+	int64_t iMidpointBC = GetOrCreateMidpoint(iB, iC);
+	int64_t iMidpointCA = GetOrCreateMidpoint(iC, iA);
 
-	if (iMidpointAB == UINT32_MAX)
-	{
-		iMidpointAB = GetOrCreateMidpoint(iA, iB);
-	}
-	if (iMidpointBC == UINT32_MAX)
-	{
-		iMidpointBC = GetOrCreateMidpoint(iB, iC);
-	}
-	if (iMidpointCA == UINT32_MAX)
-	{
-		iMidpointCA = GetOrCreateMidpoint(iC, iA);
-	}
+	rMeshIndices.at(static_cast<size_t>(iTriangle * 3)) = UINT32_MAX;
 
-	KillTriangle(iTriangle);
-
-	int64_t iChild0 = AppendTriangle(iA, iMidpointAB, iMidpointCA, iChildDepth);
-	int64_t iChild1 = AppendTriangle(iMidpointAB, iB, iMidpointBC, iChildDepth);
-	int64_t iChild2 = AppendTriangle(iMidpointCA, iMidpointBC, iC, iChildDepth);
-	int64_t iChild3 = AppendTriangle(iMidpointAB, iMidpointBC, iMidpointCA, iChildDepth);
-
-	worklist.push_back(iChild0);
-	worklist.push_back(iChild1);
-	worklist.push_back(iChild2);
-	worklist.push_back(iChild3);
-
-	if (iNeighborAB >= 0)
-	{
-		worklist.push_back(iNeighborAB);
-	}
-	if (iNeighborBC >= 0)
-	{
-		worklist.push_back(iNeighborBC);
-	}
-	if (iNeighborCA >= 0)
-	{
-		worklist.push_back(iNeighborCA);
-	}
+	AppendTriangle(iA, iMidpointAB, iMidpointCA);
+	AppendTriangle(iMidpointAB, iB, iMidpointBC);
+	AppendTriangle(iMidpointCA, iMidpointBC, iC);
+	AppendTriangle(iMidpointAB, iMidpointBC, iMidpointCA);
 }
 
-void BeachSubdivider::AbsorbMidpoints(int64_t iTriangle, int64_t iA, int64_t iB, int64_t iC, int64_t iMidpointAB, int64_t iMidpointBC, int64_t iMidpointCA, int64_t iExistingMidpoints, int64_t iChildDepth)
+void BeachSubdivider::AbsorbMidpoints(int64_t iA, int64_t iB, int64_t iC, int64_t iMidpointAB, int64_t iMidpointBC, int64_t iMidpointCA, int64_t iExistingMidpoints)
 {
 	// Existing midpoints add no new T-junctions to adjacent triangles.
-	KillTriangle(iTriangle);
-
 	if (iExistingMidpoints == 1)
 	{
 		if (iMidpointAB != UINT32_MAX)
 		{
-			AppendTriangle(iA, iMidpointAB, iC, iChildDepth);
-			AppendTriangle(iMidpointAB, iB, iC, iChildDepth);
+			AppendTriangle(iA, iMidpointAB, iC);
+			AppendTriangle(iMidpointAB, iB, iC);
 		}
 		else if (iMidpointBC != UINT32_MAX)
 		{
-			AppendTriangle(iA, iB, iMidpointBC, iChildDepth);
-			AppendTriangle(iA, iMidpointBC, iC, iChildDepth);
+			AppendTriangle(iA, iB, iMidpointBC);
+			AppendTriangle(iA, iMidpointBC, iC);
 		}
 		else
 		{
-			AppendTriangle(iA, iB, iMidpointCA, iChildDepth);
-			AppendTriangle(iB, iC, iMidpointCA, iChildDepth);
+			AppendTriangle(iA, iB, iMidpointCA);
+			AppendTriangle(iB, iC, iMidpointCA);
 		}
 	}
 	else if (iExistingMidpoints == 2)
@@ -354,36 +213,32 @@ void BeachSubdivider::AbsorbMidpoints(int64_t iTriangle, int64_t iA, int64_t iB,
 		if (iMidpointAB != UINT32_MAX && iMidpointBC != UINT32_MAX)
 		{
 			// Midpoints on A-B and B-C. Corner B is between them.
-			AppendTriangle(iMidpointAB, iB, iMidpointBC, iChildDepth);
-			AppendTriangle(iA, iMidpointAB, iMidpointBC, iChildDepth);
-			AppendTriangle(iA, iMidpointBC, iC, iChildDepth);
+			AppendTriangle(iMidpointAB, iB, iMidpointBC);
+			AppendTriangle(iA, iMidpointAB, iMidpointBC);
+			AppendTriangle(iA, iMidpointBC, iC);
 		}
 		else if (iMidpointBC != UINT32_MAX && iMidpointCA != UINT32_MAX)
 		{
 			// Midpoints on B-C and C-A. Corner C is between them.
-			AppendTriangle(iMidpointBC, iC, iMidpointCA, iChildDepth);
-			AppendTriangle(iB, iMidpointBC, iMidpointCA, iChildDepth);
-			AppendTriangle(iA, iB, iMidpointCA, iChildDepth);
+			AppendTriangle(iMidpointBC, iC, iMidpointCA);
+			AppendTriangle(iB, iMidpointBC, iMidpointCA);
+			AppendTriangle(iA, iB, iMidpointCA);
 		}
 		else
 		{
 			// Midpoints on A-B and C-A. Corner A is between them.
-			AppendTriangle(iA, iMidpointAB, iMidpointCA, iChildDepth);
-			AppendTriangle(iMidpointAB, iB, iMidpointCA, iChildDepth);
-			AppendTriangle(iMidpointCA, iB, iC, iChildDepth);
+			AppendTriangle(iA, iMidpointAB, iMidpointCA);
+			AppendTriangle(iMidpointAB, iB, iMidpointCA);
+			AppendTriangle(iMidpointCA, iB, iC);
 		}
 	}
 	else
 	{
-		AppendTriangle(iA, iMidpointAB, iMidpointCA, iChildDepth);
-		AppendTriangle(iMidpointAB, iB, iMidpointBC, iChildDepth);
-		AppendTriangle(iMidpointCA, iMidpointBC, iC, iChildDepth);
-		AppendTriangle(iMidpointAB, iMidpointBC, iMidpointCA, iChildDepth);
+		AppendTriangle(iA, iMidpointAB, iMidpointCA);
+		AppendTriangle(iMidpointAB, iB, iMidpointBC);
+		AppendTriangle(iMidpointCA, iMidpointBC, iC);
+		AppendTriangle(iMidpointAB, iMidpointBC, iMidpointCA);
 	}
-	// Absorption children inherit the parent's out-of-band Z-range (Z-range of children
-	// is a subset of the parent's), so they cannot trigger a band split themselves --
-	// no need to push them. They will be re-pushed automatically if a future in-band
-	// split creates a new midpoint on one of their edges (via the iNeighbor* lookups).
 }
 
 

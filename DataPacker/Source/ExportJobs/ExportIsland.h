@@ -27,7 +27,7 @@ public:
 	// valid-area hull) — the BC texture encode is versioned separately by kiTextureVersion below, so a payload bump
 	// re-packs chunks without rewriting the tracked island textures.
 	ExportIsland(common::ChunkFlags_t rChunkFlags, const std::filesystem::path& rFile)
-	: ExportJob(rChunkFlags, rFile, common::FoldContractVersion(Version(46), common::IslandBakeContractHash(sfIslandScale)))
+	: ExportJob(rChunkFlags, rFile, common::FoldContractVersion(Version(47), common::IslandBakeContractHash(sfIslandScale)))
 	{
 	}
 

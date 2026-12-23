@@ -13,7 +13,7 @@
         "Color.BC7_UNORM_BLOCK": "a5233be15ca68b1e202b66a0b40f5156d2b2c11dc5835525207a023007d4bc27",
         "Elevation.r32": "ea5e827879c4ec70c0175c78bf75e3fa45bf7fde84764daa96f18b12244363fb",
         "Masks.BC7_UNORM_BLOCK": "6367dc260b56fa18c87168b32373a2393c2055379003138e6181772f367779a9",
-        "MeshProcessed.bin": "816e5c12d55ca2065a39e48ff817877ae44e986e6e024d722aeaa6970ae63d77",
+        "MeshProcessed.bin": "43e250c3bb4a9a3408791e029e6550199545d66403af2b376c2bdccaf4ddd31d",
         "Normals.BC5_UNORM_BLOCK": "5ac691a800889231373551b6ddc4f56dbb1342c8267806ee1173f3e20281d9d2"
       },
       "index": 0
@@ -22,7 +22,7 @@
   "magic": "BrokenEngineIslandBake",
   "route": "1x1",
   "rows": 1,
-  "splitVersion": 9,
+  "splitVersion": 10,
   "textureVersion": 10,
   "version": 6
 }

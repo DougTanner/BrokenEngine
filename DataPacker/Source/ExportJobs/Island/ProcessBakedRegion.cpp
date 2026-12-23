@@ -196,11 +196,9 @@ static void CropAndWriteAmbientOcclusion(const std::filesystem::path& rLeafInter
 // Crop the (already beach-subdivided) mesh to this chunk's bbox and re-center its local origin
 // on the post-crop center. iCropX/iCropWidth map to engine X (Gaea X-east, no flip);
 // iCropY/iCropHeight map to engine Y with a sign flip (engine Y north-positive, heightmap row 0
-// = north edge). Discard triangles fully outside the bbox; keep partial-cross triangles for
-// silhouette quality (for a 2x1 split, a triangle straddling the seam is kept by both halves —
-// the same partial-cross behavior the single-island crop already uses at every edge). After the
-// index buffer is compacted, repack the vertex buffer to drop orphans, then re-center. Mutates the
-// caller's by-value mesh copies in place.
+// = north edge). Discard a triangle when its bounding box misses the bbox; keep triangles that
+// straddle the crop edge for silhouette quality (for a 2x1 split, a triangle straddling the seam is
+// kept by both halves, as at every crop edge). Mutates the caller's by-value mesh copies in place.
 static void CropAndRepackMesh(std::vector<float>& rMeshPositions, std::vector<uint32_t>& rMeshIndices, const WorldDimensions& rDimensions, int64_t iTexturePixels, const CropRect& rCrop, const RegionBounds& rRegion, const std::filesystem::path& rLeafDirectory)
 {
 	int64_t iDiscardedTriangles = 0;
@@ -212,11 +210,11 @@ static void CropAndRepackMesh(std::vector<float>& rMeshPositions, std::vector<ui
 	float fCropCenterXMeters = 0.5f * (fCropMinXMeters + fCropMaxXMeters);
 	float fCropCenterYMeters = 0.5f * (fCropMinYMeters + fCropMaxYMeters);
 
-	auto VertexOutside = [&rMeshPositions, fCropMinXMeters, fCropMaxXMeters, fCropMinYMeters, fCropMaxYMeters](int64_t iVertexIndex) -> bool
+	XMFLOAT4A f4CropArea {fCropMinXMeters, fCropMaxYMeters, fCropMaxXMeters, fCropMinYMeters};
+
+	auto VertexPosition = [&rMeshPositions](int64_t iVertexIndex) -> XMVECTOR
 	{
-		float fX = rMeshPositions[iVertexIndex * 3 + 0];
-		float fY = rMeshPositions[iVertexIndex * 3 + 1];
-		return fX < fCropMinXMeters || fX > fCropMaxXMeters || fY < fCropMinYMeters || fY > fCropMaxYMeters;
+		return XMVectorSet(rMeshPositions.at(static_cast<size_t>(iVertexIndex * 3 + 0)), rMeshPositions.at(static_cast<size_t>(iVertexIndex * 3 + 1)), rMeshPositions.at(static_cast<size_t>(iVertexIndex * 3 + 2)), 1.0f);
 	};
 
 	std::vector<uint32_t> survivingIndices;
@@ -226,7 +224,8 @@ static void CropAndRepackMesh(std::vector<float>& rMeshPositions, std::vector<ui
 		int64_t iA = rMeshIndices[i + 0];
 		int64_t iB = rMeshIndices[i + 1];
 		int64_t iC = rMeshIndices[i + 2];
-		if (VertexOutside(iA) && VertexOutside(iB) && VertexOutside(iC))
+		auto [vecMinimum, vecMaximum] = common::ComputeAxisAlignedBoundingBox(VertexPosition(iA), VertexPosition(iB), VertexPosition(iC));
+		if (!common::AxisAlignedBoundingBoxIntersectsArea(f4CropArea, vecMinimum, vecMaximum))
 		{
 			++iDiscardedTriangles;
 			continue;

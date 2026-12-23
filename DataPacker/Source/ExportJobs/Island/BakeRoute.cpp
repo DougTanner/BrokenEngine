@@ -36,7 +36,7 @@ constexpr const char* kpcIntermediateFiles[] =
 // crop/edge-taper or route column/row changes. AreLeavesDirty reruns only the split from existing raw
 // output.
 constexpr int64_t kiBakeVersion = 29;
-constexpr int64_t kiSplitVersion = 9;
+constexpr int64_t kiSplitVersion = 10;
 
 // The band straddles beach Z=0 independently of elevationMeters; its lower and upper bounds
 // separately control underwater and above-water coverage.
@@ -511,10 +511,11 @@ static void LoadMesherMesh(const std::filesystem::path& rIntermediatesDirectory,
 	int64_t iInitialTriangleCount = iIndexCount / 3;
 
 	// Beach-band subdivision gives shore silhouettes and material blends enough vertices. In-band
-	// triangles split 1-to-4 to the XY edge limit; out-of-band neighbors absorb existing midpoints with
-	// minimal 1-to-2/3/4 splits, adding no midpoints beyond one ring. Interpolated midpoint Z stays within
-	// the parent's range and serves only the band test; Terrain.vert derives rendered Z from the
-	// heightmap. Subdivide once over the full mesh and reuse it for chunk crops.
+	// triangles split 1-to-4 to the XY edge limit; remaining triangles that share an edge with a split
+	// triangle absorb existing midpoints with minimal 1-to-2/3/4 splits, adding no midpoints beyond one
+	// ring. Interpolated midpoint Z stays within the parent's range and serves only the band test;
+	// Terrain.vert derives rendered Z from the heightmap. Subdivide once over the full mesh and reuse it
+	// for chunk crops.
 	SubdivisionConfig subdivisionConfig
 	{
 		.fBandMinimumMeters = kfBeachSubdivisionMinMeters,
@@ -529,7 +530,7 @@ static void LoadMesherMesh(const std::filesystem::path& rIntermediatesDirectory,
 
 	if (iDepthCapHits > 0)
 	{
-		LOG(kDefault, kWarning, "Mesh \"{}\": beach subdivision hit depth cap ({}) on {} triangle(s); largest input triangles may still exceed {:.2f}m edge target AND the mesh may contain T-junction cracks where capped absorption-needing triangles were skipped (raise kiBeachSubdivisionMaxDepth or split it into separate in-band / absorption caps if observed)", rRouteDirectory.string(), kiBeachSubdivisionMaxDepth, iDepthCapHits, kfBeachSubdivisionMaxEdgeMeters);
+		LOG(kDefault, kWarning, "Mesh \"{}\": beach subdivision hit depth cap ({}) on {} triangle(s); largest input triangles may still exceed {:.2f}m edge target (raise kiBeachSubdivisionMaxDepth if observed)", rRouteDirectory.string(), kiBeachSubdivisionMaxDepth, iDepthCapHits, kfBeachSubdivisionMaxEdgeMeters);
 	}
 	LOG(kDefault, kDebug, "Mesh \"{}\": {} -> {} vertices, {} -> {} triangles after beach subdivision (band Z=[{:.2f}, {:.2f}]m, edge target {:.2f}m)", rRouteDirectory.string(), iInitialVertexCount, iVertexCount, iInitialTriangleCount, iIndexCount / 3, subdivisionConfig.fBandMinimumMeters, subdivisionConfig.fBandMaximumMeters, kfBeachSubdivisionMaxEdgeMeters);
 }

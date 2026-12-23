@@ -31,6 +31,16 @@ top of the file. A session reviewing the log removes each row it handles.
   is written out separately in the capture label colors, `RootMicroseconds` and
   the profile header's sum, and the capture label list lacks the UI root — keep
   one list of root timers and have all three read it
+- 2026-12-23 claude/f4be5d6f-02b6-4ad9-a50f-2124de4d1dbe —
+  DataPacker/Source/ExportJobs/Island/SubdivideBeachBand.cpp:109 — optional:
+  run the depth loop on a scratch copy of the triangle list, only to create
+  midpoints, and let the final pass split the untouched original list; its
+  three-midpoint case already makes the same four children as `SplitInBand`.
+  Costs one temporary index list and likely changes triangle order, so
+  `MeasureIslandMeshes.js` must match, and `kiSplitVersion` and the
+  `ExportIsland` version need another bump if any build has already used 10 and
+  47 — makes unnecessary: SubdivideBeachBand.cpp:138 and the marker write at
+  SubdivideBeachBand.cpp:182
 - 2026-12-23 claude/cb787bdd-bb7a-46d9-a69b-98329db7c2ed —
   `Engine/Data/Shaders/Debug/DebugRenderBillboard.vert:32` — debug circles have
   their own vertex shader and their own camera basis in the main uniforms, while

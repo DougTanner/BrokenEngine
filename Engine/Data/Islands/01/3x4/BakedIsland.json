@@ -13,7 +13,7 @@
         "Color.BC7_UNORM_BLOCK": "e663fe3b33696d723999e39c15c8f5a61e4d8ef2d60ee1eaa233f7cca5c0f053",
         "Elevation.r32": "3f7b9488e5abee71152a32a15d1c9482a523ffefb0bf6fac7531be78d2bffc82",
         "Masks.BC7_UNORM_BLOCK": "aeb24006d5d5f4686fd6a4688090314b1ad792f251a2d98f206704069ff77e6d",
-        "MeshProcessed.bin": "1625512ffc74ddc01df44dda5274c47667d08d2fb83fc64a4a52ee1e72028b06",
+        "MeshProcessed.bin": "9a3f2a3fb456565a81cade087eea48968657974100704744f594c9a80c42bf79",
         "Normals.BC5_UNORM_BLOCK": "4aa0fe6943ca64d4cf04d0ab3c98197f9befa9fbd49490655bc3e221c1935d55"
       },
       "index": 1
@@ -25,7 +25,7 @@
         "Color.BC7_UNORM_BLOCK": "4e986894315f970b1f1c386241951a05ed6b407ebc9cf03d97e6c96332a354fd",
         "Elevation.r32": "082a03f598627ba9d40057b2d8686c6c54f4a990999a8ba493401ba47b49df0a",
         "Masks.BC7_UNORM_BLOCK": "8d704c51f8bf71d961752597fbc5416415ad83bb7be26be60d1b06a775f2edbf",
-        "MeshProcessed.bin": "c771fe6808f8715a676d9d13261ea37c48496d515ea4d8b55d7c98081780b632",
+        "MeshProcessed.bin": "5ebd838b08831d30f198ad0f20988791c374e4aa550613de3b63117bf218a316",
         "Normals.BC5_UNORM_BLOCK": "48ab3f13c3a4bb302ae9779b2f1420e644d09dff92dd8b37cd42bf3cfda7fa73"
       },
       "index": 2
@@ -37,7 +37,7 @@
         "Color.BC7_UNORM_BLOCK": "913e499ce27807ab249a4922cb86f0f4f489225277be8a38ea16e983c5b554b5",
         "Elevation.r32": "5731b23f0045f9a8974acb8df2b9e0ab388b9099ff3c9a84d7cd22b53b1050fe",
         "Masks.BC7_UNORM_BLOCK": "56c99926328fc79b263b3247384bda0433f6955d3375656d937a88ef47563a6e",
-        "MeshProcessed.bin": "25d841a3df04ceb0a30f0f8700abcea902e4000f379750b61af021ffa2244de2",
+        "MeshProcessed.bin": "3eb8d0aefdf48c242e3e4f6774225057f27a752ffb6a0621955e7e9c7f3e247d",
         "Normals.BC5_UNORM_BLOCK": "a73950360fb2539f49136987d61288507791d7046462997b53906e41220666a2"
       },
       "index": 3
@@ -49,7 +49,7 @@
         "Color.BC7_UNORM_BLOCK": "10b25857bd8cf624afba4780302dc9424bf464c885cc8f49cebac46a75e6f68e",
         "Elevation.r32": "46d2a88bba6697fa85135d65d62dab15cba3dde1e742dd5a186e79f8c453676d",
         "Masks.BC7_UNORM_BLOCK": "9a7382a0bb453c397f39304530a1411455f1c719af7596bd3312d99b3decae49",
-        "MeshProcessed.bin": "375f97a46b053c464ab999fb0fee8997c4944330452568059696594203373462",
+        "MeshProcessed.bin": "02987d2541384022a42c7893cc69ce1ec0efa3175ad83732a384dbe4c84af32e",
         "Normals.BC5_UNORM_BLOCK": "fa70267fc16cc55ccb1cb3f461f746fe8373f4d0dd1c3149e5133ec4a2f8794b"
       },
       "index": 4
@@ -61,7 +61,7 @@
         "Color.BC7_UNORM_BLOCK": "55731da9578cb7ecb9bad02b70e3665e02df2a77d2d1be2acdbf78eeb748fd1c",
         "Elevation.r32": "515f24baef2607afb23516bbfac8dda0622fa76139c03a591f2ed6644447f445",
         "Masks.BC7_UNORM_BLOCK": "7459c6b7bf8ead23b180fcd0f100d4fcf58c5f0af4598c67032f2af367275d9f",
-        "MeshProcessed.bin": "3ea013b6b0038f69a1afcbf5466782bcec73d627bccfa51573082f4271ac66c7",
+        "MeshProcessed.bin": "09cfc59c76c8169ff2aa06203c06bb49e308e7bd66ab00337891d187a3b86501",
         "Normals.BC5_UNORM_BLOCK": "795897791b043fb25c0b4e5779b117f5dfa66a165bd8e0e205edcd8128be5e8e"
       },
       "index": 5
@@ -73,7 +73,7 @@
         "Color.BC7_UNORM_BLOCK": "84c2fd19e5107a36b5cb4ffa50288ba9960689db78b25e062d835fee07e5b602",
         "Elevation.r32": "3712d9f7642c381265317233e596d5de012e1cfbb29689758434e9de12cb0a16",
         "Masks.BC7_UNORM_BLOCK": "271abc0901a59a2cacddbb51cd0a23206d694302f2ad173683c678c31b2e06a4",
-        "MeshProcessed.bin": "4736d6fea7937be60f494ec7e620a4df2375e7185a2d37e616c856b39c5fc8cf",
+        "MeshProcessed.bin": "97c2c625ffa477332fd844478d9f57038b1727c335610d7ac8d9e80b78f19ef4",
         "Normals.BC5_UNORM_BLOCK": "c2400fd1fc112be40261509141f37a4f0cee09fd44166a0486b8fa3a2f05a2f1"
       },
       "index": 6
@@ -85,7 +85,7 @@
         "Color.BC7_UNORM_BLOCK": "1c09af8d15f3724d125f15d04cd784da6a8ff3b37e1e4243cdbe281f646982b9",
         "Elevation.r32": "5c1076c37f0f2f1fdf226a22b1168d07389abca183df991b9072b05dc033160c",
         "Masks.BC7_UNORM_BLOCK": "84b4838473631a8750169afbc6f1866958abd78579939c5faa4ce8adb3661f96",
-        "MeshProcessed.bin": "779dee3f4833e9cb519f0d4d600839c4d330301abc5e9271332bb3e727d345b3",
+        "MeshProcessed.bin": "987bb314c4af0c1532a959401f6826fdc65896296dd63e04117389cce673ff98",
         "Normals.BC5_UNORM_BLOCK": "47320d544783632a3966c3d606e828a21f130e9345a8d70b79950529f96d8e7d"
       },
       "index": 7
@@ -97,7 +97,7 @@
         "Color.BC7_UNORM_BLOCK": "d39626f32f4166f6eb3d1bc788c75e102e10f65294bcf11f57a7aeb3ec9725b6",
         "Elevation.r32": "0910f0033fafd34674d8a01450beb5f8737a985ec9f5b42ac8618f9708512bcf",
         "Masks.BC7_UNORM_BLOCK": "e81a93447c53cce8d82a67793b3a64d2383cb8b13929a28befad9bc5d10cfaeb",
-        "MeshProcessed.bin": "f937fe5913ccf713c7e89689a62bc89c36e4105e41221d49b3c55ef9e9f36be2",
+        "MeshProcessed.bin": "72b5d1a5df421c0a07728978d977cdf96946268e4f4ec91539340db4ef81ddff",
         "Normals.BC5_UNORM_BLOCK": "20152b4c97db6da717cf4e9d56b4077f17d6b98c143af5039da781c0f606b57f"
       },
       "index": 8
@@ -109,7 +109,7 @@
         "Color.BC7_UNORM_BLOCK": "2ae39df7db08e54c7da453efa10cdab234312d5f2b2d7e6d78532a140e698d74",
         "Elevation.r32": "00c3061c4b9c459647fc03dd27380c6e68f3d44b1257d43d9bdbafc154f78438",
         "Masks.BC7_UNORM_BLOCK": "390e4162bad814f73ca5905344777f745835e13f78474acf978264fa858f3179",
-        "MeshProcessed.bin": "4efa64c1ea7c37575b09cd8f22f5015a955dd99e7cd46ef3434cf4232540ff06",
+        "MeshProcessed.bin": "3d4ea3d13addd2dbace812971e5201f6972dd9a4b92200d3440be5488b2fb845",
         "Normals.BC5_UNORM_BLOCK": "dcb87323eb4bed32084a3bafb4622bd65da891d6cdee6d6fe7beb6b11141b9c0"
       },
       "index": 9
@@ -121,7 +121,7 @@
         "Color.BC7_UNORM_BLOCK": "9f9fe4e148f420c061b7c74e834d679a588f42b733171faa833268e5ae0ace7d",
         "Elevation.r32": "fe2f61a568eaedd09bb933279e4fb6754d4df6ffc357340c226aaf72f87f0c4f",
         "Masks.BC7_UNORM_BLOCK": "8df08e4f09d2bcc295c7267a58f75d5b9c0dc465f44667b5cd14521b7f071c5d",
-        "MeshProcessed.bin": "75c19b7bbf9ddba147acdeee2dac05e9bf0cc05dadf81e521f8785e8f581089f",
+        "MeshProcessed.bin": "ea5a96cfd9c2f9dac6585cbcdb3f47b61b9b1ff4035110fd81b8efbbfba0891e",
         "Normals.BC5_UNORM_BLOCK": "e0c1cc1c0006ba22921867d6ecca230754f83e05053b307af37c6416680a875d"
       },
       "index": 10
@@ -130,7 +130,7 @@
   "magic": "BrokenEngineIslandBake",
   "route": "3x4",
   "rows": 3,
-  "splitVersion": 9,
+  "splitVersion": 10,
   "textureVersion": 10,
   "version": 6
 }

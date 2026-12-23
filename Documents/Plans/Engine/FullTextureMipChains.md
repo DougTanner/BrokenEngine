@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-22T15:36:34.062Z","dependsOn":["Documents/Plans/Engine/FixIslandMeshCracksAndCropCorners.md"],"tier":3} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-22T15:36:34.062Z","dependsOn":[],"tier":3} -->
 # Generate the full mip chain for every exported texture
 
 ## Context

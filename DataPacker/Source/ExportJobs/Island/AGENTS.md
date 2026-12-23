@@ -54,10 +54,11 @@ Splitting also densifies the mesh: after the raw Gaea Mesher output is loaded,
 `SubdivideBeachBand` recursively splits triangles whose height range overlaps
 the beach band — the narrow depth window straddling engine Z 0, tuned by the
 `kfBeachSubdivision*` constants in `BakeRoute.cpp` — until their longest
-horizontal edge falls under the target. Neighbors outside the band take the
-smallest split that absorbs an inherited midpoint without creating new ones, so
-the cascade stops one ring outside the band. It runs post-bake on the full mesh
-and the chunk crops reuse the result, so a change here bumps the split version,
+horizontal edge falls under the target. The cascade stops one ring beyond the
+split triangles (`SubdivideBeachBand.h` owns midpoint absorption). It runs
+post-bake on the full mesh and the chunk crops reuse the result, then again with
+its own limits on each delivered mesh for chunk export (`## Island Outputs`), so
+a change to its output bumps both the split version and the Island job version,
 not the bake version.
 
 Each accepted leaf's downsampled elevation is edge-tapered before it is written:

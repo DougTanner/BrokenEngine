@@ -13,7 +13,7 @@
         "Color.BC7_UNORM_BLOCK": "2729f3d10a6317364555e232f409b2d0fbd0aede4fa79b0a05239d6fb8a91f50",
         "Elevation.r32": "998a805d62d6a5939fcddc5fca72d646d32b25dfb7ab10f5d685a73306234649",
         "Masks.BC7_UNORM_BLOCK": "4591a62a4f5094aecfd40fad9f677cfbc7fb7b354031df82c9379e0447bbab9f",
-        "MeshProcessed.bin": "ee71e1f0c4b78c4e9eb8cef6a887a636b754153fef1df902fa3945759c11567d",
+        "MeshProcessed.bin": "087b69bf6b14adedd2dab724b5fb7c68885665083f7f9f7c58007c88043c7e9a",
         "Normals.BC5_UNORM_BLOCK": "9d31bb5d854876bf7633c351cb668b1a7f8b27267e228bd46657b84293a4078b"
       },
       "index": 0
@@ -25,7 +25,7 @@
         "Color.BC7_UNORM_BLOCK": "2a52205f30ac53c170faa2d2d28172509c220046d5798893632229e39e036af9",
         "Elevation.r32": "642f075aa46cb6ac654299d6a4994f6462000a7f6154a742853b18a823656298",
         "Masks.BC7_UNORM_BLOCK": "2cfdf9ddf9c547920c4c4f87343d32c6eaac59f409b9a923b2859bfd58c10c61",
-        "MeshProcessed.bin": "525eed95baf61c2888a0db73341da927c18e5b76bfcc3c26e8c55e8dfb49a87a",
+        "MeshProcessed.bin": "9b6d1b6e6d35c3f2b5e98306c68bb47f715e8b31e8915c1cea042c55bc709cf7",
         "Normals.BC5_UNORM_BLOCK": "ddd7dc80747e1308b267cceaf01e37e4dda5e454e51cfd9cf8223eb48beaffe0"
       },
       "index": 1
@@ -34,7 +34,7 @@
   "magic": "BrokenEngineIslandBake",
   "route": "2x1",
   "rows": 2,
-  "splitVersion": 9,
+  "splitVersion": 10,
   "textureVersion": 10,
   "version": 6
 }
