@@ -181,10 +181,10 @@ inline void ValidateShipInterpolatePostRead(const INTERPOLATE& rCurrent, int64_t
 }
 
 // Reject shared ship PostRender state that no simulation write produces as a corrupt stream: an unknown controller, a
-// client GUID or global ID on a non-fleet row, an invalid AI direction, a non-canonical or unbounded velocity
-// (keeping squared-speed, terrain-bounce reflection, and single-tick live transfer math valid), an island destination
-// that is neither the zero sentinel nor an in-cell position, or an out-of-range arrival grace (a huge or +inf value
-// never counts down, so enemies never target the ship).
+// client GUID or global ID on a non-fleet row, a fleet row with no global ID, an invalid AI direction, a non-canonical
+// or unbounded velocity (keeping squared-speed, terrain-bounce reflection, and single-tick live transfer math valid),
+// an island destination that is neither the zero sentinel nor an in-cell position, or an out-of-range arrival grace (a
+// huge or +inf value never counts down, so enemies never target the ship).
 template <typename POST_RENDER>
 inline void ValidateShipPostRenderPostRead(const POST_RENDER& rCurrent, int64_t i)
 {
@@ -196,7 +196,7 @@ inline void ValidateShipPostRenderPostRead(const POST_RENDER& rCurrent, int64_t 
 	{
 		throw std::ios_base::failure("ShipPostRender pClientGuids");
 	}
-	if (rCurrent.pGlobalIds[i] != engine::GlobalId {} && rCurrent.pController[i] != ShipController::kFleet)
+	if ((rCurrent.pGlobalIds[i] != engine::GlobalId {}) != (rCurrent.pController[i] == ShipController::kFleet))
 	{
 		throw std::ios_base::failure("ShipPostRender pGlobalIds");
 	}

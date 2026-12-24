@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Invoke-SubagentStopHook.ps1",
+  "symptom": "send-back names only the first handoff problem, so a second one still reaches main",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/11acb270-2d22-4f1d-a7c6-037236826402",
+  "evidence": "/update-affected-code implementer handoff was 4353 characters and had no Findings line; Get-HandoffProblem named only the missing field, and the 4364-character resend was then allowed. Cost: whole handoff sent again and still over the cap in main. Bounding mechanism: report every form and length problem in the one send-back."
+}

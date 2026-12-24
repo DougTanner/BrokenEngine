@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/subagent-handoff.md",
+  "symptom": "Findings template line reads as review-only while every non-locator worker must write it",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/11acb270-2d22-4f1d-a7c6-037236826402",
+  "evidence": "Three of four implementer workers left out the Findings line and were sent back with \"has no Findings: field line\". Cost: three full handoffs sent again (1923, 4364 and 2643 characters) to add Findings: none. Bounding mechanism: the template line states that other roles write none."
+}

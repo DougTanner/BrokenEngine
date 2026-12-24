@@ -105,12 +105,13 @@ heading turn in `ShipBehaviours` follows the
   (`ShipBehaviours.h`): Interpolate rejects headings failing
   `IsShipHeadingValid` and positions failing `common::IsValidVector<true>`;
   PostRender rejects unknown controllers, nonzero `pClientGuids` or `pGlobalIds`
-  on rows that are not `ShipController::kFleet`, AI directions failing
-  `IsShipHeadingValid`, velocities failing `common::IsValidVector<false>` or the
-  finite squared-speed bound, live rows whose horizontal speed exceeds
-  `kfMaximumLiveShipHorizontalSpeed`, `pVecIslandDestinations` entries that are
-  neither `XMVectorZero()` nor a `common::IsValidVector<true>` position inside
-  the cell (`engine::IsInsideCell`), and `pArrivalGracePeriods` outside
+  on rows that are not `ShipController::kFleet`, zero `pGlobalIds` on rows that
+  are, AI directions failing `IsShipHeadingValid`, velocities failing
+  `common::IsValidVector<false>` or the finite squared-speed bound, live rows
+  whose horizontal speed exceeds `kfMaximumLiveShipHorizontalSpeed`,
+  `pVecIslandDestinations` entries that are neither `XMVectorZero()` nor a
+  `common::IsValidVector<true>` position inside the cell
+  (`engine::IsInsideCell`), and `pArrivalGracePeriods` outside
   [0, `kArrivalGracePeriod`]. Each PostRender `PostRead` also enforces its own
   velocity-Z rule (Fighter `IsVerticalSpeedInRange`, Omni and Battleship zero)
   and `ShipFlags::kLaunching` rule (fleet Fighters only; rejected on non-fleet

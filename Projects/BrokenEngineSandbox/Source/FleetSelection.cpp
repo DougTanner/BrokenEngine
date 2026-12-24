@@ -85,11 +85,6 @@ const Fleet* FleetSelection::FocusedFleet() const
 void FleetSelection::SelectOwnedEntityInFleet(engine::GlobalId memberGlobalId)
 {
 	const Fleet* pFleet = FocusedFleet();
-	if (pFleet == nullptr)
-	{
-		return;
-	}
-
 	ASSERT(memberGlobalId.iValue != 0);
 	auto memberIt = std::ranges::find(pFleet->members, memberGlobalId, &FleetMember::globalId);
 	if (memberIt == pFleet->members.end())
