@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/references/change-workflow.md",
-  "symptom": "Main reads RefactorCandidates.md entries when only the header filing rules are needed",
-  "date": "2026-12-22",
-  "sessionBranch": "claude/24200b19-5ac7-4690-a4da-55a7912582d3",
-  "evidence": "Get-Content -TotalCount 40 returned entries below the 20-line header before the row was filed; bounding: read through the ## Entries heading only"
-}

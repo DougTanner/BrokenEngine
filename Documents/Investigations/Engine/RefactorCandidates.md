@@ -14,8 +14,8 @@ leading `/over-engineering-review` `<ID>`, and a `makes unnecessary:` or
   `.agents/skills/repo-code-review/SKILL.md` `## Handoff`.
 
 Prefix each row with `<YYYY-MM-DD> <session branch> — `. Add new rows directly
-under `## Entries`, so the newest rows are at the top and main reads only the
-top of the file. A session reviewing the log removes each row it handles.
+under `## Entries`, so the newest rows are at the top. A session reviewing the
+log removes each row it handles.
 
 ## Entries
 

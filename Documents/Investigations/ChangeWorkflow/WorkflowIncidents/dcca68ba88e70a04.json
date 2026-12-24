@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/next-plan/SKILL.md",
-  "symptom": "Main reads codex-bridge.md whole instead of only ## Inputs and ## Steps",
-  "date": "2026-12-23",
-  "sessionBranch": "claude/1b005436-ac1b-4ebc-9edd-5163eae32c89",
-  "evidence": "Main read .agents/references/codex-bridge.md whole (8947 characters) before the first bridge launch; bounding: read only ## Inputs and ## Steps, and ## Rules when a run fails."
-}

@@ -516,8 +516,8 @@ Leftovers:
 #### Step 9 — Verify and land
 
 - main adds to `Documents/Investigations/Engine/RefactorCandidates.md` the rows
-  its header lists (excluding Step 6 suggestions filed via
-  `/create-follow-up-plans`), from handoffs and context, reading no further
+  listed above its `## Entries` (excluding Step 6 suggestions filed via
+  `/create-follow-up-plans`), from handoffs and context, reading no entries or
   code — before `/finalize-changes`; a changed log joins the landing set.
   Skipped for `/save-plan` or standalone Plan rejection (`/finalize-changes`
   `### Landing confirmation`).

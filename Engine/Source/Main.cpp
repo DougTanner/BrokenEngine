@@ -39,10 +39,6 @@ static HCURSOR sHcursorCrosshair = nullptr;
 #endif
 
 static HWND sHwnd = nullptr;
-#if defined(BT_CLIENT)
-static HMONITOR sHmonitor = nullptr;
-static MONITORINFO sMonitorInfo {};
-#endif
 
 static bool sbHasFocus = false;
 
@@ -55,7 +51,6 @@ static RECT sWindowRectangle {};
 static LRESULT CALLBACK WindowProcedure(HWND hwnd, UINT uiMessage, WPARAM uiWordParameter, LPARAM iLongParameter);
 
 #if defined(BT_CLIENT)
-static void FindMonitor(bool bUseCurrentRectangle);
 static VkExtent2D SetupWindow(bool bFullscreen, int64_t& riWindowStyle, RECT& rWindowRectangle);
 
 // Effective fullscreen precedence: the agent fullscreen override (runtime, in-memory) wins first; else false when
@@ -553,69 +548,35 @@ static int64_t MainThread(HINSTANCE hinstance)
 }
 
 #if defined(BT_CLIENT)
-static int64_t siMonitorCount = 0;
-static bool sbUseCurrentRectangle = false;
-
-static void FindMonitor(bool bUseCurrentRectangle)
-{
-	sHmonitor = nullptr;
-	sbUseCurrentRectangle = bUseCurrentRectangle;
-
-	if (sbUseCurrentRectangle)
-	{
-		GetWindowRect(sHwnd, &sWindowRectangle);
-		LOG(kDefault, kDebug, "Window left top: {}, {}", sWindowRectangle.left, sWindowRectangle.top);
-	}
-
-	LOG(kDefault, kDebug, "Monitors:");
-	siMonitorCount = 0;
-	EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR hmonitor, [[maybe_unused]] HDC hdc, [[maybe_unused]] LPRECT pRectangle, [[maybe_unused]] LPARAM iLongParameter) -> BOOL
-	{
-		MONITORINFO monitorInfo;
-		monitorInfo.cbSize = sizeof(monitorInfo);
-		GetMonitorInfo(hmonitor, &monitorInfo);
-		bool bPrimary = (monitorInfo.dwFlags & MONITORINFOF_PRIMARY) != 0;
-		bool bRectangleIsInMonitor = sWindowRectangle.left >= monitorInfo.rcMonitor.left && sWindowRectangle.left <= monitorInfo.rcMonitor.right && sWindowRectangle.top >= monitorInfo.rcMonitor.top && sWindowRectangle.top <= monitorInfo.rcMonitor.bottom;
-
-		[[maybe_unused]] int64_t iWidth = monitorInfo.rcMonitor.right - monitorInfo.rcMonitor.left;
-		[[maybe_unused]] int64_t iHeight = monitorInfo.rcMonitor.bottom - monitorInfo.rcMonitor.top;
-		LOG(kDefault, kDebug, "  {}: {} x {}{}{}", siMonitorCount++, iWidth, iHeight, bPrimary ? " (Primary)" : "", bRectangleIsInMonitor ? " (Monitor)" : "");
-
-		if (sHmonitor == nullptr || (sbUseCurrentRectangle && bRectangleIsInMonitor) || (!sbUseCurrentRectangle && bPrimary))
-		{
-			sHmonitor = hmonitor;
-			sMonitorInfo = monitorInfo;
-		}
-
-		return TRUE;
-	}, 0);
-	LOG(kDefault, kDebug, "");
-}
-
 static VkExtent2D SetupWindow(bool bFullscreen, int64_t& riWindowStyle, RECT& rWindowRectangle)
 {
+	HMONITOR hmonitor = nullptr;
 	if (sHwnd == nullptr)
 	{
 		riWindowStyle = 0;
+		hmonitor = MonitorFromPoint(POINT {.x = 0, .y = 0}, MONITOR_DEFAULTTOPRIMARY);
 	}
 	else
 	{
 		riWindowStyle = GetWindowLong(sHwnd, GWL_STYLE) & ~(WS_OVERLAPPEDWINDOW | WS_POPUP);
+		hmonitor = MonitorFromWindow(sHwnd, MONITOR_DEFAULTTONEAREST);
 	}
 
-	FindMonitor(sHwnd != nullptr);
+	MONITORINFO monitorInfo {.cbSize = sizeof(monitorInfo)};
+	GetMonitorInfo(hmonitor, &monitorInfo);
+	const RECT& rMonitor = monitorInfo.rcMonitor;
 
 	if (bFullscreen)
 	{
 		riWindowStyle |= WS_POPUP;
-		rWindowRectangle = sMonitorInfo.rcMonitor;
+		rWindowRectangle = rMonitor;
 	}
 	else
 	{
 		riWindowStyle |= WS_OVERLAPPEDWINDOW;
 
-		int64_t iX = common::RoundUp<int64_t, 8>(static_cast<int64_t>(0.05f * static_cast<float>(sMonitorInfo.rcMonitor.right)));
-		int64_t iY = common::RoundUp<int64_t, 8>(static_cast<int64_t>(0.05f * static_cast<float>(sMonitorInfo.rcMonitor.bottom)));
+		int64_t iX = common::RoundUp<int64_t, 8>(static_cast<int64_t>(0.05f * static_cast<float>(rMonitor.right - rMonitor.left)));
+		int64_t iY = common::RoundUp<int64_t, 8>(static_cast<int64_t>(0.05f * static_cast<float>(rMonitor.bottom - rMonitor.top)));
 
 		if (gLaunchOptions.vkWindowedExtent.width != 0 && gLaunchOptions.vkWindowedExtent.height != 0)
 		{
@@ -623,17 +584,17 @@ static VkExtent2D SetupWindow(bool bFullscreen, int64_t& riWindowStyle, RECT& rW
 			// the default inset path), anchored at the monitor's top-left inset.
 			int64_t iClientWidth = common::RoundUp<int64_t, 8>(static_cast<int64_t>(gLaunchOptions.vkWindowedExtent.width));
 			int64_t iClientHeight = common::RoundUp<int64_t, 8>(static_cast<int64_t>(gLaunchOptions.vkWindowedExtent.height));
-			rWindowRectangle.left = static_cast<LONG>(sMonitorInfo.rcMonitor.left + iX);
-			rWindowRectangle.top = static_cast<LONG>(sMonitorInfo.rcMonitor.top + iY);
+			rWindowRectangle.left = static_cast<LONG>(rMonitor.left + iX);
+			rWindowRectangle.top = static_cast<LONG>(rMonitor.top + iY);
 			rWindowRectangle.right = static_cast<LONG>(rWindowRectangle.left + iClientWidth);
 			rWindowRectangle.bottom = static_cast<LONG>(rWindowRectangle.top + iClientHeight);
 		}
 		else
 		{
-			rWindowRectangle.left = static_cast<LONG>(sMonitorInfo.rcMonitor.left + iX);
-			rWindowRectangle.right = static_cast<LONG>(sMonitorInfo.rcMonitor.right - iX);
-			rWindowRectangle.top = static_cast<LONG>(sMonitorInfo.rcMonitor.top + iY);
-			rWindowRectangle.bottom = static_cast<LONG>(sMonitorInfo.rcMonitor.bottom - iY);
+			rWindowRectangle.left = static_cast<LONG>(rMonitor.left + iX);
+			rWindowRectangle.right = static_cast<LONG>(rMonitor.right - iX);
+			rWindowRectangle.top = static_cast<LONG>(rMonitor.top + iY);
+			rWindowRectangle.bottom = static_cast<LONG>(rMonitor.bottom - iY);
 		}
 	}
 

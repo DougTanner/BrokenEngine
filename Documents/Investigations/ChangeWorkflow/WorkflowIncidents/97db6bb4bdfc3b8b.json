@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Main reads review skills before the round prints which ones run",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/6a016ffa-0030-4941-a0f7-a043048ca0b6",
+  "evidence": "one shell loop over the ## Inputs and ## Handoff sections of four review skills, 10276 characters, before -StartRound printed only /repo-code-review; about 6650 characters unused; bounding: read only the skills the round prints"
+}
