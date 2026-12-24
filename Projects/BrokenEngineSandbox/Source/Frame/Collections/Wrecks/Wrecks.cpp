@@ -124,7 +124,6 @@ void WrecksPostRender::Spawn(Frame& __restrict rFrame, const engine::CellStaticD
 		float fStartZ = XMVectorGetZ(vecPosition);
 		bool bSinks = fHighestElevation <= sampler.fSeaFloor;
 
-		engine::GrowPairedCollections(rInterpolate, rPostRender, rInterpolate.Members(), rPostRender.Members());
 		int64_t iSpawnIndex = engine::AddElement(rInterpolate, rPostRender);
 
 		rInterpolate.pVecPositions[iSpawnIndex] = vecPosition;

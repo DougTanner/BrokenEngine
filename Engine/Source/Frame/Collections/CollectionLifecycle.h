@@ -30,18 +30,7 @@ template <typename FRAME, typename INTERPOLATE, typename POST_RENDER>
 void ReleaseOwnedHandles(FRAME& rFrame, INTERPOLATE& rInterpolate, POST_RENDER& rPostRender, int64_t i);
 
 template <typename INTERPOLATE, typename POST_RENDER>
-inline int64_t AddElement(INTERPOLATE& rInterpolate, POST_RENDER& rPostRender)
-{
-	++rInterpolate.iCount;
-	++rPostRender.iCount;
-	int64_t iSpawnIndex = rInterpolate.iCount - 1;
-	ASSERT(iSpawnIndex < rInterpolate.iCapacity);
-	rPostRender.pLifecycleFlags[iSpawnIndex] = {};
-	return iSpawnIndex;
-}
-
-template <typename INTERPOLATE, typename POST_RENDER, typename INTERPOLATE_TUPLE, typename POST_RENDER_TUPLE>
-void GrowPairedCollections(INTERPOLATE& rInterpolate, POST_RENDER& rPostRender, INTERPOLATE_TUPLE&& rInterpolateTuple, POST_RENDER_TUPLE&& rPostRenderTuple)
+void GrowPairedCollections(INTERPOLATE& rInterpolate, POST_RENDER& rPostRender)
 {
 	if (rInterpolate.iCount + 1 <= rInterpolate.iCapacity)
 	{
@@ -52,11 +41,23 @@ void GrowPairedCollections(INTERPOLATE& rInterpolate, POST_RENDER& rPostRender, 
 	int64_t iNewCapacity = 2 * rInterpolate.iCapacity + 1;
 
 	ASSERT(rInterpolate.iCount == rPostRender.iCount);
-	GrowCapacityWithCopy(rInterpolate, iNewCapacity, rInterpolate.iCount, std::forward<INTERPOLATE_TUPLE>(rInterpolateTuple));
-	GrowCapacityWithCopy(rPostRender, iNewCapacity, rPostRender.iCount, std::forward<POST_RENDER_TUPLE>(rPostRenderTuple));
+	GrowCapacityWithCopy(rInterpolate, iNewCapacity, rInterpolate.iCount, rInterpolate.Members());
+	GrowCapacityWithCopy(rPostRender, iNewCapacity, rPostRender.iCount, rPostRender.Members());
 }
 
-// Internal insertion primitive. Invokes rGenerateId exactly once, then records that ID at the new row.
+template <typename INTERPOLATE, typename POST_RENDER>
+inline int64_t AddElement(INTERPOLATE& rInterpolate, POST_RENDER& rPostRender)
+{
+	GrowPairedCollections(rInterpolate, rPostRender);
+	++rInterpolate.iCount;
+	++rPostRender.iCount;
+	int64_t iSpawnIndex = rInterpolate.iCount - 1;
+	rPostRender.pLifecycleFlags[iSpawnIndex] = {};
+	return iSpawnIndex;
+}
+
+// Internal insertion primitive. Invokes rGenerateId exactly once, then records that ID both in idToIndexMap and in the
+// new row's pIds.
 template <typename INTERPOLATE, typename POST_RENDER, typename GENERATE_ID>
 std::tuple<int64_t, typename INTERPOLATE::id_t> AddGeneratedIndexableElement(INTERPOLATE& rInterpolate, POST_RENDER& rPostRender, GENERATE_ID&& rGenerateId)
 {
@@ -67,6 +68,7 @@ std::tuple<int64_t, typename INTERPOLATE::id_t> AddGeneratedIndexableElement(INT
 
 	typename INTERPOLATE::id_t newId = rGenerateId();
 	rInterpolate.idToIndexMap.insert_or_assign(newId, iSpawnIndex);
+	rPostRender.pIds[iSpawnIndex] = newId;
 
 	return {iSpawnIndex, newId};
 }

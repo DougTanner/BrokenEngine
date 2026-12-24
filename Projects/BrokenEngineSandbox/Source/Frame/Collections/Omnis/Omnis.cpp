@@ -240,8 +240,7 @@ bool OmnisPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rInfo)
 	common::ValidateVector<false>(rInfo.vecDirection);
 	common::ValidateVector<false>(rInfo.vecVelocity);
 
-	engine::GrowPairedCollections(rCurrentInterpolate, rCurrentPostRender, rCurrentInterpolate.Members(), rCurrentPostRender.Members());
-	auto [iIndex, newId] = engine::AddIndexableElement(rCurrentInterpolate, rCurrentPostRender, rFrame.postRender);
+	[[maybe_unused]] auto [iIndex, newId] = engine::AddIndexableElement(rCurrentInterpolate, rCurrentPostRender, rFrame.postRender);
 
 	XMVECTOR vecPosition = rInfo.bTransfer ? rInfo.vecPosition : XMVectorSetZ(rInfo.vecPosition, EffectiveShipFlightHeight(ShipType::kOmni, rInfo.eController));
 	rCurrentInterpolate.pVecPositions[iIndex] = vecPosition;
@@ -265,7 +264,6 @@ bool OmnisPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rInfo)
 	rCurrentInterpolate.pHexShieldIntensities[iIndex] = {};
 #endif // BT_CLIENT
 
-	rCurrentPostRender.pIds[iIndex] = newId;
 	rCurrentPostRender.pController[iIndex] = rInfo.eController;
 	rCurrentPostRender.pOrders[iIndex] = rInfo.orders;
 	rCurrentPostRender.pAlignments[iIndex] = rInfo.alignment;

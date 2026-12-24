@@ -79,7 +79,6 @@ bool BlastersPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rSpawn
 	common::ValidateVector<true >(rSpawnInformation.vecPosition);
 	common::ValidateVector<false>(rSpawnInformation.vecVelocity);
 
-	engine::GrowPairedCollections(rCurrentInterpolate, rCurrentPostRender, rCurrentInterpolate.Members(), rCurrentPostRender.Members());
 	int64_t iIndex = engine::AddElement(rCurrentInterpolate, rCurrentPostRender);
 
 	rCurrentInterpolate.pVecPositions[iIndex] = rSpawnInformation.vecPosition;

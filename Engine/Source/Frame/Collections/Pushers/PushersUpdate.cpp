@@ -181,10 +181,8 @@ void PushersPostRender::Add(game::Frame& __restrict rFrame, pusher_t& rId)
 	PushersInterpolate& rInterpolate = rFrame.interpolate.pushers;
 	PushersPostRender& rPostRender = rFrame.postRender.pushers;
 
-	GrowPairedCollections(rInterpolate, rPostRender, rInterpolate.Members(), rPostRender.Members());
 	auto [iSpawnIndex, newId] = AddIndexableElement(rInterpolate, rPostRender, rFrame.postRender);
 	rId = newId;
-	rPostRender.pIds[iSpawnIndex] = newId;
 
 	ZeroMemberRow(iSpawnIndex, rInterpolate.Members());
 }

@@ -45,12 +45,9 @@ void SmokeTrailsPostRender::Add(game::Frame& __restrict rFrame, smoke_trails_t& 
 	SmokeTrailsInterpolate& rInterpolate = rFrame.interpolate.smokeTrails;
 	SmokeTrailsPostRender& rPostRender = rFrame.postRender.smokeTrails;
 
-	GrowPairedCollections(rInterpolate, rPostRender, rInterpolate.Members(), rPostRender.Members());
-
 	auto [iSpawnIndex, id] = AddVisualIndexableElement(rInterpolate, rPostRender, rFrame.postRender);
 
 	rId = id;
-	rPostRender.pIds[iSpawnIndex] = id;
 	ZeroMemberRow(iSpawnIndex, rInterpolate.Members());
 	rInterpolate.puiTypeIndices[iSpawnIndex] = static_cast<uint8_t>(iTypeIndex);
 	rInterpolate.pStartTimes[iSpawnIndex] = TickToSimulationTime(rFrame.interpolate.iTick);

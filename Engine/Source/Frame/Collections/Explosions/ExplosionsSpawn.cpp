@@ -38,7 +38,6 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 
 	const ExplosionType& rType = ExplosionsInterpolate::sTypes.at(static_cast<size_t>(rSpawnInformation.iTypeIndex));
 
-	GrowPairedCollections(rInterpolate, rPostRender, rInterpolate.Members(), rPostRender.Members());
 	int64_t iSpawnIndex = AddElement(rInterpolate, rPostRender);
 	ZeroMemberRow(iSpawnIndex, rInterpolate.Members());
 

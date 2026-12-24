@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main brief contradicts the called skill or script contract",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/1b005436-ac1b-4ebc-9edd-5163eae32c89",
+  "evidence": "The /code-style-review brief excluded every line outside the session ranges, so the mechanic ran Invoke-IncludeOrderCheck.ps1 without the documented -Fix; result pass, 19 files, 0 violations; bounding: leave the edit scope to the skill."
+}

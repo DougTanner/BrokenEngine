@@ -23,8 +23,9 @@ SOA layout change.
   shapes and element types must match. `PersistentMembers()` must remain a
   subset of `Members()`; an omitted member's owning phase must initialize it
   before use.
-- Interpolate and PostRender rows have identical counts. Grow/copy/remove them
-  through paired helpers so indices remain aligned.
+- Interpolate and PostRender rows have identical counts. Add/copy/remove them
+  through paired helpers so indices remain aligned; adding a row through
+  `AddElement` first grows the pair when needed.
 - A positive capacity always has backing storage, even when `Members()` is
   empty. Allocation failure must not publish a capacity or layout that was not
   installed.
@@ -76,8 +77,9 @@ SOA layout change.
   deterministic order for CRCs. Add/remove/swap operations must keep map entries
   and row indices synchronized.
 - Collection code calls `DestroyElement()` on a mapped row only from the
-  `CompactCollections` fold. Generated insertion callables are invoked exactly
-  once so each helper preserves its assigned ID stream.
+  `CompactCollections` fold. A generated insertion invokes its callable exactly
+  once, so each helper preserves its assigned ID stream, and records the new ID
+  in both the ID map and the paired PostRender `pIds` row.
 - ID maps are not serialized. Once both frame halves are read,
   `engine::ValidateCollectionPair` checks each pair's count/capacity parity and
   then rebuilds the map from the paired PostRender `pIds`, rejecting a zero or

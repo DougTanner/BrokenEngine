@@ -325,7 +325,6 @@ bool MissilesPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rSpawn
 	common::ValidateVector<false>(rSpawnInformation.vecStoredDirection);
 	common::ValidateVector<false>(rSpawnInformation.vecTargetOffset);
 
-	engine::GrowPairedCollections(rCurrentInterpolate, rCurrentPostRender, rCurrentInterpolate.Members(), rCurrentPostRender.Members());
 	int64_t iIndex = engine::AddElement(rCurrentInterpolate, rCurrentPostRender);
 
 	rCurrentInterpolate.pVecPositions[iIndex] = rSpawnInformation.vecPosition;

@@ -33,13 +33,11 @@ void SoundsPostRender::Add(game::Frame& __restrict rFrame, sound_t& rId)
 	SoundsInterpolate& rInterpolate = rFrame.interpolate.sounds;
 	SoundsPostRender& rPostRender = rFrame.postRender.sounds;
 
-	GrowPairedCollections(rInterpolate, rPostRender, rInterpolate.Members(), rPostRender.Members());
 	auto [iSpawnIndex, newId] = AddGeneratedIndexableElement(rInterpolate, rPostRender, [&rFrame]()
 	{
 		return sound_t {Uuid {rFrame.postRender.MakeUuid(rFrame.postRender.uiNextSoundUuid)}};
 	});
 	rId = newId;
-	rPostRender.pIds[iSpawnIndex] = newId;
 	ZeroMemberRow(iSpawnIndex, rInterpolate.Members());
 }
 

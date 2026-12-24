@@ -50,10 +50,9 @@ inline std::remove_extent_t<decltype(CONTROLLER_TYPE::pKeyframes)> InterpolateSc
 }
 
 // Spawns a paired controlled element while leaving collection-specific seeding to the caller.
-template <typename INTERPOLATE, typename POST_RENDER, typename ADD_FUNCTION, typename SEED_FUNCTION>
-void XM_CALLCONV AddControlledElement(INTERPOLATE& rInterpolate, POST_RENDER& rPostRender, SimulationTime currentTime, int64_t iControllerTypeIndex, FXMVECTOR vecPosition, ADD_FUNCTION AddFunction, SEED_FUNCTION SeedFunction)
+template <typename INTERPOLATE, typename ADD_FUNCTION, typename SEED_FUNCTION>
+void XM_CALLCONV AddControlledElement(INTERPOLATE& rInterpolate, SimulationTime currentTime, int64_t iControllerTypeIndex, FXMVECTOR vecPosition, ADD_FUNCTION AddFunction, SEED_FUNCTION SeedFunction)
 {
-	GrowPairedCollections(rInterpolate, rPostRender, rInterpolate.Members(), rPostRender.Members());
 	int64_t iSpawnIndex = AddFunction();
 
 	rInterpolate.pVecPositions[iSpawnIndex] = XMVectorSetW(vecPosition, 1.0f);

@@ -31,10 +31,8 @@ void WindTrailsPostRender::Add(game::Frame& __restrict rFrame, wind_trail_t& rId
 	WindTrailsInterpolate& rInterpolate = rFrame.interpolate.windTrails;
 	WindTrailsPostRender& rPostRender = rFrame.postRender.windTrails;
 
-	GrowPairedCollections(rInterpolate, rPostRender, rInterpolate.Members(), rPostRender.Members());
 	auto [iSpawnIndex, newId] = AddVisualIndexableElement(rInterpolate, rPostRender, rFrame.postRender);
 	rId = newId;
-	rPostRender.pIds[iSpawnIndex] = newId;
 	ZeroMemberRow(iSpawnIndex, rInterpolate.Members());
 	WindTrailsInterpolate::Sync(rFrame.interpolate, newId, rSyncData);
 }

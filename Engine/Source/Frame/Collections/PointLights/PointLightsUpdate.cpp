@@ -95,10 +95,8 @@ void PointLightsPostRender::Add(game::Frame& __restrict rFrame, point_lights_t& 
 	PointLightsInterpolate& rInterpolate = rFrame.interpolate.pointLights;
 	PointLightsPostRender& rPostRender = rFrame.postRender.pointLights;
 
-	GrowPairedCollections(rInterpolate, rPostRender, rInterpolate.Members(), rPostRender.Members());
 	auto [iSpawnIndex, newId] = AddVisualIndexableElement(rInterpolate, rPostRender, rFrame.postRender);
 	rId = newId;
-	rPostRender.pIds[iSpawnIndex] = newId;
 
 	ZeroMemberRow(iSpawnIndex, rInterpolate.Members());
 	rInterpolate.pVecPositions[iSpawnIndex] = XMVectorSetW(XMVectorZero(), 1.0f);
@@ -118,10 +116,9 @@ void XM_CALLCONV PointLightsPostRender::AddControlled(game::Frame& __restrict rF
 
 	const ControllerType& rController = PointLightsInterpolate::sControllerTypes.at(static_cast<size_t>(iControllerTypeIndex));
 
-	AddControlledElement(rInterpolate, rPostRender, currentTime, iControllerTypeIndex, vecPosition, [&rInterpolate, &rPostRender, &rFrame]()
+	AddControlledElement(rInterpolate, currentTime, iControllerTypeIndex, vecPosition, [&rInterpolate, &rPostRender, &rFrame]()
 	{
-		auto [iSpawnIndex, newId] = AddVisualIndexableElement(rInterpolate, rPostRender, rFrame.postRender);
-		rPostRender.pIds[iSpawnIndex] = newId;
+		[[maybe_unused]] auto [iSpawnIndex, newId] = AddVisualIndexableElement(rInterpolate, rPostRender, rFrame.postRender);
 		return iSpawnIndex;
 	},
 	[&rInterpolate, &rController, fRotation](int64_t iSpawnIndex)

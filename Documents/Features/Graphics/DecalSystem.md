@@ -73,8 +73,7 @@ Changes (15 files)
    Following BillboardsUpdate.cpp pattern:
    - Update() -- empty stub
    - Sync() -- copy SyncData fields to SOA arrays through idToIndexMap.at()
-   - Add() -- GrowPairedCollections + AddVisualIndexableElement,
-     set type index
+   - Add() -- AddVisualIndexableElement, set type index
    - No Remove() wrapper: an owner releases its decal with
      ReleaseIndexableElementAndClearHandle and lists its decal_t column
      in OwnedHandles() so its decal leaves with it

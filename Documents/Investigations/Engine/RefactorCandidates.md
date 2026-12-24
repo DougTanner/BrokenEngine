@@ -19,6 +19,11 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-23 claude/1b005436-ac1b-4ebc-9edd-5163eae32c89 —
+  `Engine/Source/Frame/FrameUtils.h:400` — the only call of `DestroyElement`
+  always passes the full `Members()` tuples of both collections as two extra
+  arguments — let `DestroyElement` take the tuples from the collections itself,
+  as `AddElement` does for growth
 - 2026-12-23 claude/ff6ee0c2-a8d8-4ead-bb2f-21346688850f —
   `Engine/Data/Shaders/ShaderFunctions.h:141` — `DirectionalLighting` ends with
   the same 13 lines of light power math that make up the whole body of

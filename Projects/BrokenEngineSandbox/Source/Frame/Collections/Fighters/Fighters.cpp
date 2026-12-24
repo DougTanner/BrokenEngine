@@ -456,8 +456,7 @@ bool FightersPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rInfo)
 	common::ValidateVector<false>(rInfo.vecDirection);
 	common::ValidateVector<false>(rInfo.vecVelocity);
 
-	engine::GrowPairedCollections(rCurrentInterpolate, rCurrentPostRender, rCurrentInterpolate.Members(), rCurrentPostRender.Members());
-	auto [iIndex, newId] = engine::AddIndexableElement(rCurrentInterpolate, rCurrentPostRender, rFrame.postRender);
+	[[maybe_unused]] auto [iIndex, newId] = engine::AddIndexableElement(rCurrentInterpolate, rCurrentPostRender, rFrame.postRender);
 
 	XMVECTOR vecPosition = rInfo.bTransfer ? rInfo.vecPosition : XMVectorSetZ(rInfo.vecPosition, EffectiveShipFlightHeight(ShipType::kFighter, rInfo.eController));
 	rCurrentInterpolate.pVecPositions[iIndex] = vecPosition;
@@ -479,7 +478,6 @@ bool FightersPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rInfo)
 	// order for replay.
 	rCurrentInterpolate.pRegistryIds[iIndex] = engine::registry_id_t::Generate(rFrame.postRender);
 
-	rCurrentPostRender.pIds[iIndex] = newId;
 	rCurrentPostRender.pController[iIndex] = rInfo.eController;
 	rCurrentPostRender.pOrders[iIndex] = rInfo.orders;
 	// Flags describe reactions to the previous frame, so each spawned row starts from defaults. Entering a cell is a
