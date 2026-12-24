@@ -27,7 +27,7 @@ void PackChunkLoader::Start()
 	// Start background loading threads (each services the shared priority queue with its own read/scratch buffers)
 	for (int64_t i = 0; i < kiLoadingThreadCount; ++i)
 	{
-		// kThreadLazyLoad tags log lines and participates in the DxDiag-thread check; shared state does not use it.
+		// kThreadLazyLoad tags log lines; shared state does not use it.
 		mpLoadingThreads[i] = std::thread(common::ThreadLocal::Entry(&PackChunkLoader::LoadingThread, common::kiMinWorkbufferSize, common::kThreadLazyLoad), this, i);
 	}
 }

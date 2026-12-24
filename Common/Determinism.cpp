@@ -152,22 +152,13 @@ void SetupExceptionHandling()
 					char pcHex[20] {};
 					LOG(kDefault, kError, "Vectored exception: {}", ToHex(std::span(pcHex), static_cast<DWORD>(iExceptionCode)));
 
-					bool bDxDiagThread = gpThreadLocal != nullptr && gpThreadLocal->mOptionalThreadId.has_value() && gpThreadLocal->mOptionalThreadId.value() == kThreadDxDiag;
-					if (bDxDiagThread)
-					{
-						LOG(kDefault, kError, "  bDxDiagThread");
-					}
-					else
-					{
-						const char* pcType = iExceptionCode == 0xC0000374 ? "Heap corruption" : (iExceptionCode == 0xC0000005 ? "Access Violation" : (iExceptionCode == 0xE06D7363 ? "Microsoft C++ SEH Exception" : "Unknown type"));
-						LOG(kDefault, kError, "<{}>", pcType);
-						LogStackWalker logStackWalker(StackWalker::NonExcept);
-						logStackWalker.ShowCallstack();
-						LOG(kDefault, kError, "</ {}>", pcType);
+					const char* pcType = iExceptionCode == 0xC0000374 ? "Heap corruption" : (iExceptionCode == 0xC0000005 ? "Access Violation" : (iExceptionCode == 0xE06D7363 ? "Microsoft C++ SEH Exception" : "Unknown type"));
+					LOG(kDefault, kError, "<{}>", pcType);
+					LogStackWalker logStackWalker(StackWalker::NonExcept);
+					logStackWalker.ShowCallstack();
+					LOG(kDefault, kError, "</ {}>", pcType);
 
-						DEBUG_BREAK();
-					}
-
+					DEBUG_BREAK();
 					break;
 				}
 
