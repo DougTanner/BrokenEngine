@@ -16,16 +16,10 @@ std::optional<common::ChunkFlags_t> ExportTexture::Handles(const std::filesystem
 		return (rDirectoryEntry.is_directory() || bHasSupportedExtension) ? std::optional<common::ChunkFlags_t>(common::ChunkFlags_t({common::ChunkFlags::kTexture, common::ChunkFlags::kCubemap})) : std::nullopt;
 	}
 
-	if (bPictureExtension)
+	// ExportScene writes the pictures a scene uses as scene texture intermediates, so a non-cubemap picture under Models is never a standalone texture.
+	if (bPictureExtension && IsBelowFolder(rDirectoryEntry.path(), "Models"))
 	{
-		// ExportScene packs the pictures a scene uses as encoded textures, so a non-cubemap picture under Models is never a standalone texture.
-		for (std::filesystem::path directory = rDirectoryEntry.path().parent_path(); !std::ranges::contains(gpFileManager->mpInputDirectories, directory); directory = directory.parent_path())
-		{
-			if (directory.filename() == "Models")
-			{
-				return std::nullopt;
-			}
-		}
+		return std::nullopt;
 	}
 
 	// An untagged file directly inside a [C] directory is never a standalone texture: ProcessLiveCubemap picks that cubemap's faces.

@@ -52,6 +52,10 @@ public:
 
 protected:
 
+	// Folders above the input directory do not count, so a match never depends on where the checkout is stored.
+	// rFile must lie below one of mpInputDirectories, which end the walk.
+	static bool IsBelowFolder(const std::filesystem::path& rFile, std::string_view folderName);
+
 	virtual void Export() = 0;
 	virtual void CleanupOnFailure() {}
 	virtual std::string GetInputFingerprint() const;

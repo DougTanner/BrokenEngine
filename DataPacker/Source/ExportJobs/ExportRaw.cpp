@@ -7,15 +7,7 @@ std::optional<common::ChunkFlags_t> ExportRaw::Handles(const std::filesystem::di
 		return std::nullopt;
 	}
 
-	for (const std::filesystem::path& rPart : rDirectoryEntry.path())
-	{
-		if (rPart == "Raw")
-		{
-			return common::ChunkFlags::kRaw;
-		}
-	}
-
-	return std::nullopt;
+	return IsBelowFolder(rDirectoryEntry.path(), "Raw") ? std::optional<common::ChunkFlags_t>(common::ChunkFlags::kRaw) : std::nullopt;
 }
 
 void ExportRaw::Export()

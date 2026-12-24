@@ -88,14 +88,13 @@ extension is in `kpPictureExtensions` or `kpEncodedExtensions`, so tracked
 inside a `[C]` directory is never a standalone texture, and
 `ExportTexture::ProcessLiveCubemap` picks that cubemap's faces),
 `[A<cols>x<rows>]` marks 2D texture-array sprite sheets, `[BC4]`/`[BC5]`/`[BC7]`
-select block formats, and a `Raw` component marks raw assets. A non-`[C]`
-`kpPictureExtensions` file in or below a `Models` folder of its input directory
-is never a standalone texture (`ExportTexture::Handles` holds the reason).
-Shader stage flags are added by the shader job. No chunk carries a compression
-flag: the chunk type alone says whether a chunk is compressed
-(`engine::IsCompressed`), so the texture and island jobs LZ4-compress exactly
-those types and no other job compresses. Scene discovery ignores `Intermediates`
-paths so generated Gaea meshes do not become standalone scenes.
+select block formats, and a regular file in or below a `Raw` folder of its input
+directory is a raw asset. A non-`[C]` `kpPictureExtensions` file in or below a
+`Models` folder of its input directory is never a standalone texture
+(`ExportTexture::Handles` holds the reason). Shader stage flags are added by the
+shader job. No chunk carries a compression flag: the chunk type alone says
+whether a chunk is compressed (`engine::IsCompressed`), so the texture and
+island jobs LZ4-compress exactly those types and no other job compresses.
 
 Regular images generate mip levels until either side is 1; a block-compressed
 image stops before the first level whose width or height is not a multiple of 4;
@@ -118,18 +117,17 @@ Island/Gaea ingest is described in `Island/AGENTS.md`.
 ## Scene and Model
 
 Scene discovery accepts `.blend`, `.gltf`, `.glb`, `.fbx`, `.obj`, `.dae`,
-`.ply`, `.stl`, and `.3ds` outside `Intermediates`. A `.blend`, `.fbx` or
-`.obj` file, its extension compared ignoring case, is an authored scene's
-Blender source. A Blender source owns the `.glb` named after its full file name
-(`X.fbx.glb`, `X.obj.glb`, `X.blend.glb`), suppressing that file's discovery
-even when it already exists; an `X.glb` beside an `X.fbx`, `X.obj` or `X.blend`
-is an ordinary export-only scene. The job uses the GLB path for
-chunk identity, CRCs, manifest entries, generated symbols, and model/texture
-names, including when the GLB is initially missing. Ordinary export-only scenes
-need no Blender.
-Commit available production Blender sources together with their export-ready
-converted GLBs; none of these extensions is ignored. Conversion never saves the
-author source, and DataPacker never performs Git operations.
+`.ply`, `.stl`, and `.3ds`. A `.blend`, `.fbx` or `.obj` file, its extension
+compared ignoring case, is an authored scene's Blender source. A Blender source
+owns the `.glb` named after its full file name (`X.fbx.glb`, `X.obj.glb`,
+`X.blend.glb`), suppressing that file's discovery even when it already exists;
+an `X.glb` beside an `X.fbx`, `X.obj` or `X.blend` is an ordinary export-only
+scene. The job uses the GLB path for chunk identity, CRCs, manifest entries,
+generated symbols, and model/texture names, including when the GLB is initially
+missing. Ordinary export-only scenes need no Blender. Commit available
+production Blender sources together with their export-ready converted GLBs; none
+of these extensions is ignored. Conversion never saves the author source, and
+DataPacker never performs Git operations.
 
 Authored scenes convert before the ordinary two-phase scene export. Only
 installed Blender 5.2 LTS is supported, selected from Windows installation

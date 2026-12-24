@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/execution-card.md",
+  "symptom": "bug-fix red-run rule names no satisfying form for a path nothing reaches today",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f557aeb3-484b-4192-8843-d82f6c696923",
+  "evidence": "No current checkout reaches the defect, so the card AC-3 used a baseline C++ read as its red run; plan-audit PA-F-001 rejected that form. Cost: one /external-diagnose-bug dispatch and part of a planner redraft."
+}

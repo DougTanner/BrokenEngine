@@ -124,6 +124,18 @@ std::filesystem::path ExportJob::GetCacheMetadataFile() const
 	return cacheMetadataFile;
 }
 
+bool ExportJob::IsBelowFolder(const std::filesystem::path& rFile, std::string_view folderName)
+{
+	for (std::filesystem::path directory = rFile.parent_path(); !std::ranges::contains(gpFileManager->mpInputDirectories, directory); directory = directory.parent_path())
+	{
+		if (directory.filename() == folderName)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
 std::string ExportJob::CaptureInputFingerprint()
 {
 	std::string inputFingerprint = GetInputFingerprint();
