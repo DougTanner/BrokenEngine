@@ -12,18 +12,21 @@ public:
 
 	// Payload-struct sizes fold in so size-changing layout edits auto-dirty cached chunks; same-size reorders need the raw
 	// version bumped, as does a change to the helpers below
-	static constexpr int64_t kiVersion = Version(7 + sizeof(common::ModelVertex) + sizeof(common::MaterialInfo) + sizeof(common::ModelOutline) + sizeof(common::PackedModelHardpoint));
+	static constexpr int64_t kiVersion = Version(8 + sizeof(common::ModelVertex) + sizeof(common::MaterialInfo) + sizeof(common::ModelOutline) + sizeof(common::PackedModelHardpoint));
 
 	// A .MODEL file's indices and vertices after trust-boundary validation; one index vector is filled, as
-	// common::ModelHeader::UsesU16Indices selects for the vertex count.
+	// common::ModelHeader::UsesU16Indices selects for the vertex count. positions holds each vertex's default-pose
+	// position for an animated scene, and is empty for a static one, whose vertices already hold them.
 	struct ModelFile
 	{
 		std::vector<uint16_t> indices16;
 		std::vector<uint32_t> indices32;
 		std::vector<std::byte> vertices;
+		std::vector<XMFLOAT3> positions;
 	};
 
-	// A .MODEL file's vertex positions after the model alignment: top-down in .MODEL vertex order, and their z range.
+	// A .MODEL file's default-pose positions after the model alignment: top-down in .MODEL vertex order, and their z
+	// range.
 	struct AlignedPositions
 	{
 		std::vector<XMFLOAT2> topDown;
@@ -52,10 +55,10 @@ public:
 	static void SetAlignment(common::ModelHeader& rModelHeader, const common::ModelMetadata& rMetadata);
 	static ModelFile ReadModelFile(const std::filesystem::path& rModelPath);
 	// Throws when an aligned position is not finite.
-	static AlignedPositions AlignPositions(std::span<const std::byte> vertices, const common::ModelHeader& rModelHeader);
+	static AlignedPositions AlignPositions(const ModelFile& rModelFile, const common::ModelHeader& rModelHeader);
 	// The hull and z range of AlignPositions' result, with no navigation obstacle tag. Throws when the hull has fewer
 	// than 3 or more than common::kiModelOutlineVertexMaximum corners or is not strictly convex counter-clockwise.
-	static common::ModelOutline BuildHull(std::span<const std::byte> vertices, const common::ModelHeader& rModelHeader);
+	static common::ModelOutline BuildHull(const ModelFile& rModelFile, const common::ModelHeader& rModelHeader);
 
 	// Each discovered model job's content key, keyed by its .MODEL input path. Written only by CheckDirty during the
 	// serial Model discovery, and read by ExportHitShape after every model job has finished.

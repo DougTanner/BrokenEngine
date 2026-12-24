@@ -48,6 +48,8 @@ struct LoadVerticesContext
 void LoadVertices(const Parent* pParent, int64_t iCurrentNodeIndex, const tinygltf::Node& rNode, const tinygltf::Model& rModel, LoadVerticesContext& rContext);
 
 int64_t ResolveEffectiveMaterial(std::vector<Material>& rMaterials, std::vector<MaterialNodeInfo>& rMaterialNodeInfos, MaterialNodeMap& rMaterialNodeMap, int64_t iOriginalMaterial, int64_t iCurrentNodeIndex, bool bHasSkinning, const XMMATRIX& rMatMeshWorld);
+// rVertex must be mesh-local. rJointMatrices holds each skin joint's inverse bind times its node's world.
+XMVECTOR DefaultPosePosition(const common::ModelVertex& rVertex, const MaterialNodeInfo& rInfo, const std::vector<XMMATRIX>& rJointMatrices);
 void AccumulateDrawnBounds(const std::vector<common::ModelVertex>& rVertices, const std::vector<Material>& rMaterials, const std::vector<MaterialNodeInfo>& rMaterialNodeInfos, const std::vector<XMMATRIX>& rJointMatrices, bool bMeshLocal, XMVECTOR& rVecMin, XMVECTOR& rVecMax);
 float BoundsLongestExtent(FXMVECTOR vecMin, FXMVECTOR vecMax);
 XMVECTOR BoundsCenter(FXMVECTOR vecMin, FXMVECTOR vecMax);

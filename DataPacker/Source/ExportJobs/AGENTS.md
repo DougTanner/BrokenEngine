@@ -333,15 +333,17 @@ at index 0 holding only a translation and a uniform scale. Every default-scene
 root becomes its child and every node reference shifts by one, so an exported
 skeleton's node index is the source index plus one. Static exports bake node 0
 into their vertices; skeleton exports ship it as the hierarchy root and keep
-vertices mesh-local and inverse-bind matrices and keyframes as authored. Bounds
-cover only drawn vertices at their runtime default-pose positions; no drawn
-vertex, non-finite bounds, or a zero extent fails the export. A glTF primitive
-whose material is `BLEND` with base color alpha 0, or an Assimp mesh whose
-material's base color alpha times opacity is 0, is not exported, so it sizes
-neither the bounds nor the outline. On the Assimp path such a mesh's bones also
-do not make the scene a skeleton export; on the glTF path any skin still
-selects one. A skin whose joints lie outside the default scene does not inherit
-node 0, so its geometry exports un-normalized.
+vertices mesh-local and inverse-bind matrices and keyframes as authored, and
+their `.MODEL` also carries, after the vertices, each vertex's default-pose
+position, which the model chunk does not pack. Bounds cover only drawn vertices
+at their runtime default-pose positions; no drawn vertex, non-finite bounds, or
+a zero extent fails the export. A glTF primitive whose material is `BLEND` with
+base color alpha 0, or an Assimp mesh whose material's base color alpha times
+opacity is 0, is not exported, so it sizes neither the bounds nor the outline.
+On the Assimp path such a mesh's bones also do not make the scene a skeleton
+export; on the glTF path any skin still selects one. A skin whose joints lie
+outside the default scene does not inherit node 0, so its geometry exports
+un-normalized.
 
 When multiple mesh nodes reuse one source material, or primitives under one
 material differ in deformation mode (skinned versus not), preserve distinct
@@ -405,9 +407,9 @@ static model scale after source normalization. Dynamic render transforms and
 independent gameplay dimensions remain consumer-owned.
 
 Every model chunk appends a `common::ModelOutline` section: the top-down convex
-hull and z range of the vertices after alignment, and the navigation obstacle
-tag. A hull vertex count, non-finite aligned vertex, or failed convexity check
-that `ExportModel::BuildHull` rejects fails the export.
+hull and z range of the default-pose vertex positions after alignment, and the
+navigation obstacle tag. A hull vertex count, non-finite aligned vertex, or
+failed convexity check that `ExportModel::BuildHull` rejects fails the export.
 
 The `HitShape` type (`ExportHitShape`) bakes one `common::ModelHitShape` chunk
 per sidecar, after the Model type, so a bad `hitbox` value fails only the
@@ -417,11 +419,11 @@ Model discovery (`ExportModel::CheckDirty`) recorded no content key for that
 input bytes, cache hits included. Every sidecar re-reads and aligns its sibling
 `.MODEL` through the same static `ExportModel` helpers and bakes
 `common::kiModelTargetPointMaximum` target points on its aligned top-down
-triangles. `"sphere"` bakes no vertices; a count N also bakes from those
-triangles a hit shape of at most N corners that may extend past the hull;
-`ExportHitShape::Export` owns how it bakes both. A model with no top-down
-triangle of positive area, a count the outward reduction cannot reach, or
-top-down pieces the bake cannot join, fails the HitShape type, as does a hit
+triangles in the default pose. `"sphere"` bakes no vertices; a count N also
+bakes from those triangles a hit shape of at most N corners that may extend past
+the hull; `ExportHitShape::Export` owns how it bakes both. A model with no
+top-down triangle of positive area, a count the outward reduction cannot reach,
+or top-down pieces the bake cannot join, fails the HitShape type, as does a hit
 shape that crosses or touches itself or is not counter-clockwise. The game and
 ModelViewer find a model's hit shape through `common::HitShapeCrc` and derive
 its runtime level from the count. The bakes own these value checks, so runtime

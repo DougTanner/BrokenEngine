@@ -492,7 +492,7 @@ void ExportHitShape::Export()
 	common::ModelHeader modelHeader {};
 	ExportModel::SetAlignment(modelHeader, metadata);
 	ExportModel::ModelFile modelFile = ExportModel::ReadModelFile(modelPath);
-	ExportModel::AlignedPositions alignedPositions = ExportModel::AlignPositions(modelFile.vertices, modelHeader);
+	ExportModel::AlignedPositions alignedPositions = ExportModel::AlignPositions(modelFile, modelHeader);
 
 	common::ModelHitShape hitShape {};
 	common::RandomEngine randomEngine(mCrc);

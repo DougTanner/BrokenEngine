@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/comment-review",
+  "symptom": "Decisive checks restate claim verification of surrounding comment lines",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/efa1885e-24e9-4996-b8e2-30d1e32873e8",
+  "evidence": "Comment review handoff with 1 finding carried the citation list of 10 accepted blocks. Bounding: blocks checked and finding count, plus the saved scan path."
+}

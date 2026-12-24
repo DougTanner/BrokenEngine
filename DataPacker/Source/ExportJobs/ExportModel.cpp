@@ -89,8 +89,11 @@ ExportModel::ModelFile ExportModel::ReadModelFile(const std::filesystem::path& r
 	int64_t iVertexOffset = static_cast<int64_t>(AddSourceBytes(static_cast<uintmax_t>(iFileOffset), uiIndexBytes, kpcContext));
 	uintmax_t uiVertexBytes = MultiplySourceBytes(static_cast<uintmax_t>(uiVertexCount), sizeof(common::ModelVertex), kpcContext);
 	RequireSourceExtent(static_cast<uintmax_t>(iFileSize), static_cast<uintmax_t>(iVertexOffset), uiVertexBytes, kpcContext);
-	int64_t iExpectedFileSize = static_cast<int64_t>(AddSourceBytes(static_cast<uintmax_t>(iVertexOffset), uiVertexBytes, kpcContext));
-	if (iExpectedFileSize != iFileSize)
+	int64_t iPositionOffset = static_cast<int64_t>(AddSourceBytes(static_cast<uintmax_t>(iVertexOffset), uiVertexBytes, kpcContext));
+	uintmax_t uiPositionBytes = MultiplySourceBytes(static_cast<uintmax_t>(uiVertexCount), sizeof(XMFLOAT3), kpcContext);
+	// ExportScene::WriteModelFile appends the position section only for an animated scene
+	bool bHasPositions = iFileSize == static_cast<int64_t>(AddSourceBytes(static_cast<uintmax_t>(iPositionOffset), uiPositionBytes, kpcContext));
+	if (iFileSize != iPositionOffset && !bHasPositions)
 	{
 		throw std::runtime_error("ExportModel::ReadModelFile source file has trailing data");
 	}
@@ -116,21 +119,27 @@ ExportModel::ModelFile ExportModel::ReadModelFile(const std::filesystem::path& r
 	}
 	modelFile.vertices.resize(static_cast<size_t>(uiVertexBytes));
 	ReadSourceBytes(fileStream, std::span<char>(reinterpret_cast<char*>(modelFile.vertices.data()), static_cast<size_t>(uiVertexBytes)), kpcContext);
+	if (bHasPositions)
+	{
+		modelFile.positions.resize(uiVertexCount);
+		ReadSourceBytes(fileStream, std::span<char>(reinterpret_cast<char*>(modelFile.positions.data()), static_cast<size_t>(uiPositionBytes)), kpcContext);
+	}
 	fileStream.close();
 	return modelFile;
 }
 
-// Positions are aligned in the same authored alignment used to render the model.
-ExportModel::AlignedPositions ExportModel::AlignPositions(std::span<const std::byte> vertices, const common::ModelHeader& rModelHeader)
+// Default-pose positions are aligned in the same authored alignment used to render the model.
+ExportModel::AlignedPositions ExportModel::AlignPositions(const ModelFile& rModelFile, const common::ModelHeader& rModelHeader)
 {
 	XMMATRIX matAlignment = common::GetModelAlignment(rModelHeader);
-	int64_t iVertexCount = std::ssize(vertices) / static_cast<int64_t>(sizeof(common::ModelVertex));
-	const common::ModelVertex* pVertices = reinterpret_cast<const common::ModelVertex*>(vertices.data());
+	int64_t iVertexCount = std::ssize(rModelFile.vertices) / static_cast<int64_t>(sizeof(common::ModelVertex));
+	const common::ModelVertex* pVertices = reinterpret_cast<const common::ModelVertex*>(rModelFile.vertices.data());
 	AlignedPositions alignedPositions {.topDown = std::vector<XMFLOAT2>(static_cast<size_t>(iVertexCount)), .fMinimumZ = std::numeric_limits<float>::max(), .fMaximumZ = std::numeric_limits<float>::lowest()};
 	for (int64_t i = 0; i < iVertexCount; ++i)
 	{
+		const XMFLOAT3& rf3DefaultPose = rModelFile.positions.empty() ? pVertices[i].f3Pos : rModelFile.positions.at(static_cast<size_t>(i));
 		XMFLOAT3A f3Position {};
-		XMStoreFloat3A(&f3Position, XMVector3Transform(XMLoadFloat3(&pVertices[i].f3Pos), matAlignment));
+		XMStoreFloat3A(&f3Position, XMVector3Transform(XMLoadFloat3(&rf3DefaultPose), matAlignment));
 		if (!std::isfinite(f3Position.x) || !std::isfinite(f3Position.y) || !std::isfinite(f3Position.z))
 		{
 			throw std::runtime_error("ExportModel::AlignPositions aligned vertex position is not finite");
@@ -142,9 +151,9 @@ ExportModel::AlignedPositions ExportModel::AlignPositions(std::span<const std::b
 	return alignedPositions;
 }
 
-common::ModelOutline ExportModel::BuildHull(std::span<const std::byte> vertices, const common::ModelHeader& rModelHeader)
+common::ModelOutline ExportModel::BuildHull(const ModelFile& rModelFile, const common::ModelHeader& rModelHeader)
 {
-	AlignedPositions alignedPositions = AlignPositions(vertices, rModelHeader);
+	AlignedPositions alignedPositions = AlignPositions(rModelFile, rModelHeader);
 	common::ModelOutline outline {};
 	outline.fMinimumZ = alignedPositions.fMinimumZ;
 	outline.fMaximumZ = alignedPositions.fMaximumZ;
@@ -207,7 +216,7 @@ void ExportModel::Export()
 			throw std::runtime_error("ExportModel::Export aligned hardpoint must be finite with nonzero direction");
 		}
 	}
-	common::ModelOutline outline = BuildHull(modelFile.vertices, modelHeader);
+	common::ModelOutline outline = BuildHull(modelFile, modelHeader);
 	outline.uiNavigationObstacle = uiNavigationObstacle;
 
 	int64_t iIndicesSize = std::ssize(modelFile.indices16) > 0 ? common::ModelHeader::VerticesOffset(iIndexCount, sizeof(uint16_t)) : common::ModelHeader::VerticesOffset(iIndexCount, sizeof(uint32_t));

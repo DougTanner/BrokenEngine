@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "The sync row costs a dispatch each time primary moves before main reruns the step script",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/efa1885e-24e9-4996-b8e2-30d1e32873e8",
+  "evidence": "Repair-SessionForkPoint.ps1 row in the default run: the worker syncs once, then main reruns; primary had moved again, so the rerun 37 s later printed only another sync row. Cost: a second sync dispatch and a hand-written brief looping sync and step script, reused twice."
+}

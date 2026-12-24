@@ -2,6 +2,7 @@
 
 #include "Scene/AssimpSceneDecoder.h"
 #include "Scene/GltfSceneDecoder.h"
+#include "Scene/SceneVerticesLoader.h"
 #include "Texture/Texture.h"
 #include "BlenderExport.h"
 #include "FileManager.h"
@@ -585,7 +586,7 @@ void ExportScene::Export()
 			ProcessTextures(sceneData, InvalidatePreExport);
 			GenerateTangents(sceneData, decoder.GetNormalTextureSets());
 			OptimizeMeshes(sceneData.materials, sceneData.vertices);
-			WriteModelFile(sceneData.materials, sceneData.materialInfos, sceneData.vertices, InvalidatePreExport);
+			WriteModelFile(sceneData, InvalidatePreExport);
 		}
 		else
 		{
@@ -659,7 +660,7 @@ void ExportScene::PreExport(const GltfSceneDecoder& rDecoder, SceneExportData& r
 	GenerateTangents(rData, rDecoder.GetNormalTextureSets());
 	OptimizeMeshes(rData.materials, rData.vertices);
 	rDecoder.DecodeMaterialInfos(bHasSkeleton, rData);
-	WriteModelFile(rData.materials, rData.materialInfos, rData.vertices, rBeforeMutate);
+	WriteModelFile(rData, rBeforeMutate);
 	rDecoder.ValidateSamplers();
 }
 
@@ -872,8 +873,48 @@ void ExportScene::OptimizeMeshes(std::vector<Material>& rMaterials, std::vector<
 	}
 }
 
-void ExportScene::WriteModelFile(const std::vector<Material>& rMaterials, const std::vector<common::MaterialInfo>& rMaterialInfos, std::vector<common::ModelVertex>& rVertices, const std::function<void()>& rBeforeMutate)
+// One default-pose position per vertex of an animated scene, as the runtime draws it. indices holds each material's
+// indices into rData.vertices, starting at its materialIndexPositions entry. A vertex no index uses stays at zero.
+static std::vector<XMFLOAT3> BuildDefaultPosePositions(const SceneExportData& rData, std::span<const uint32_t> indices, std::span<const uint32_t> materialIndexPositions)
 {
+	const SkeletonData& rSkeletonData = rData.skeletonData;
+	// Parents precede their children in SkeletonData::nodes, and the local matrix matches AnimationData::Load.
+	std::vector<XMMATRIX> worldMatrices;
+	worldMatrices.reserve(static_cast<size_t>(std::ssize(rSkeletonData.nodes)));
+	for (const common::ModelNode& rNode : rSkeletonData.nodes)
+	{
+		XMMATRIX matBind = XMLoadFloat4x4(&rNode.f4x4BindMatrix);
+		XMMATRIX matScale = XMMatrixScalingFromVector(XMLoadFloat4(&rNode.f4BindScale));
+		XMMATRIX matRotation = XMMatrixRotationQuaternion(XMLoadFloat4(&rNode.f4BindRotation));
+		XMMATRIX matTranslation = XMMatrixTranslationFromVector(XMLoadFloat4(&rNode.f4BindTranslation));
+		XMMATRIX matLocal = matBind * matScale * matRotation * matTranslation;
+		worldMatrices.push_back(rNode.iParentIndex >= 0 ? matLocal * worldMatrices.at(rNode.iParentIndex) : matLocal);
+	}
+
+	std::vector<XMMATRIX> jointMatrices;
+	jointMatrices.reserve(static_cast<size_t>(std::ssize(rSkeletonData.skinJointToNode)));
+	for (int64_t i = 0; i < std::ssize(rSkeletonData.skinJointToNode); ++i)
+	{
+		jointMatrices.push_back(XMLoadFloat4x4(&rSkeletonData.inverseBindMatrices.at(i)) * worldMatrices.at(rSkeletonData.skinJointToNode.at(i)));
+	}
+
+	std::vector<XMFLOAT3> positions(static_cast<size_t>(std::ssize(rData.vertices)));
+	for (int64_t i = 0; i < std::ssize(rData.materials); ++i)
+	{
+		for (int64_t iVertexIndex : indices.subspan(materialIndexPositions[i], static_cast<size_t>(std::ssize(rData.materials.at(i).indexBuffer))))
+		{
+			XMStoreFloat3(&positions.at(iVertexIndex), DefaultPosePosition(rData.vertices.at(iVertexIndex), rData.materialNodeInfos.at(i), jointMatrices));
+		}
+	}
+	return positions;
+}
+
+void ExportScene::WriteModelFile(SceneExportData& rData, const std::function<void()>& rBeforeMutate)
+{
+	const std::vector<Material>& rMaterials = rData.materials;
+	const std::vector<common::MaterialInfo>& rMaterialInfos = rData.materialInfos;
+	std::vector<common::ModelVertex>& rVertices = rData.vertices;
+
 	std::filesystem::path path(mInputPath);
 	path += ".MODEL";
 
@@ -914,6 +955,13 @@ void ExportScene::WriteModelFile(const std::vector<Material>& rMaterials, const 
 	rVertices = std::move(optimizedVertices);
 	LOG(kDefault, kDebug, "Mesh optimized: {} vertices, {} indices ({} materials)", std::ssize(rVertices), std::ssize(indices32), std::ssize(rMaterials));
 
+	// Without an animation the vertices already are the default-pose positions, so nothing is appended
+	std::vector<XMFLOAT3> defaultPosePositions;
+	if (!rData.animations.empty())
+	{
+		defaultPosePositions = BuildDefaultPosePositions(rData, indices32, materialIndexPositions);
+	}
+
 	std::vector<uint16_t> indices16;
 	if (common::ModelHeader::UsesU16Indices(std::ssize(rVertices)))
 	{
@@ -945,6 +993,7 @@ void ExportScene::WriteModelFile(const std::vector<Material>& rMaterials, const 
 			fileStreamOut.write(reinterpret_cast<const char*>(indices32.data()), common::VectorByteSize(indices32));
 		}
 		fileStreamOut.write(reinterpret_cast<const char*>(rVertices.data()), common::VectorByteSize(rVertices));
+		fileStreamOut.write(reinterpret_cast<const char*>(defaultPosePositions.data()), common::VectorByteSize(defaultPosePositions));
 		fileStreamOut.close();
 		VERIFY_SUCCESS(fileStreamOut.good());
 	}

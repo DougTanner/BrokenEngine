@@ -481,6 +481,29 @@ void LoadVertices(const Parent* pParent, int64_t iCurrentNodeIndex, const tinygl
 	}
 }
 
+XMVECTOR DefaultPosePosition(const common::ModelVertex& rVertex, const MaterialNodeInfo& rInfo, const std::vector<XMMATRIX>& rJointMatrices)
+{
+	XMVECTOR vecLocalPosition = XMLoadFloat3(&rVertex.f3Pos);
+	if (!rInfo.bHasSkinning)
+	{
+		return XMVector3Transform(vecLocalPosition, rInfo.matMeshWorld);
+	}
+
+	XMVECTOR vecPosition = XMVectorZero();
+	float pfWeights[] = {rVertex.f4Weight0.x, rVertex.f4Weight0.y, rVertex.f4Weight0.z, rVertex.f4Weight0.w};
+	float pfJoints[] = {rVertex.f4Joint0.x, rVertex.f4Joint0.y, rVertex.f4Joint0.z, rVertex.f4Joint0.w};
+	for (int64_t i = 0; i < 4; ++i)
+	{
+		// Zero-weight slots contribute nothing and may contain arbitrary joint indices.
+		if (pfWeights[i] == 0.0f)
+		{
+			continue;
+		}
+		vecPosition = XMVectorAdd(vecPosition, XMVectorScale(XMVector3Transform(vecLocalPosition, rJointMatrices.at(static_cast<size_t>(pfJoints[i]))), pfWeights[i]));
+	}
+	return vecPosition;
+}
+
 void AccumulateDrawnBounds(const std::vector<common::ModelVertex>& rVertices, const std::vector<Material>& rMaterials, const std::vector<MaterialNodeInfo>& rMaterialNodeInfos, const std::vector<XMMATRIX>& rJointMatrices, bool bMeshLocal, XMVECTOR& rVecMin, XMVECTOR& rVecMax)
 {
 	for (int64_t i = 0; i < std::ssize(rMaterials); ++i)
@@ -489,30 +512,7 @@ void AccumulateDrawnBounds(const std::vector<common::ModelVertex>& rVertices, co
 		for (int64_t iVertexIndex : rMaterials.at(i).indexBuffer)
 		{
 			const common::ModelVertex& rVertex = rVertices.at(iVertexIndex);
-			XMVECTOR vecLocalPosition = XMLoadFloat3(&rVertex.f3Pos);
-			XMVECTOR vecPosition = XMVectorZero();
-			if (rInfo.bHasSkinning)
-			{
-				float pfWeights[] = {rVertex.f4Weight0.x, rVertex.f4Weight0.y, rVertex.f4Weight0.z, rVertex.f4Weight0.w};
-				float pfJoints[] = {rVertex.f4Joint0.x, rVertex.f4Joint0.y, rVertex.f4Joint0.z, rVertex.f4Joint0.w};
-				for (int64_t k = 0; k < 4; ++k)
-				{
-					// Zero-weight slots contribute nothing and may contain arbitrary joint indices.
-					if (pfWeights[k] == 0.0f)
-					{
-						continue;
-					}
-					vecPosition = XMVectorAdd(vecPosition, XMVectorScale(XMVector3Transform(vecLocalPosition, rJointMatrices.at(static_cast<size_t>(pfJoints[k]))), pfWeights[k]));
-				}
-			}
-			else if (bMeshLocal)
-			{
-				vecPosition = XMVector3Transform(vecLocalPosition, rInfo.matMeshWorld);
-			}
-			else
-			{
-				vecPosition = vecLocalPosition;
-			}
+			XMVECTOR vecPosition = bMeshLocal ? DefaultPosePosition(rVertex, rInfo, rJointMatrices) : XMLoadFloat3(&rVertex.f3Pos);
 			rVecMin = XMVectorMin(rVecMin, vecPosition);
 			rVecMax = XMVectorMax(rVecMax, vecPosition);
 		}

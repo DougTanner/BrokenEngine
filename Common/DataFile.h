@@ -372,9 +372,9 @@ enum class ModelHitboxLevel : uint32_t
 inline constexpr int64_t kiModelOutlineVertexMaximum = 128;
 inline constexpr int64_t kiModelTargetPointMaximum = 32;
 
-// The top-down CCW convex hull of a model's vertices after its alignment (offset, scale, pre-rotation), their z range,
-// and the sidecar's navigation obstacle tag (0 or 1), in aligned model units. DataPacker bakes one for every model. The
-// hull encloses the mesh.
+// The top-down CCW convex hull of a model's default-pose vertex positions after its alignment (offset, scale,
+// pre-rotation), their z range, and the sidecar's navigation obstacle tag (0 or 1), in aligned model units. DataPacker
+// bakes one for every model. The hull encloses the mesh in its default pose.
 struct ModelOutline
 {
 	XMFLOAT2 pf2HullVertices[kiModelOutlineVertexMaximum] {};
@@ -387,9 +387,9 @@ static_assert(sizeof(ModelOutline) == 1'040, "ModelOutline layout changed — bu
 
 // A model's hit shape, the whole payload of its HitShape chunk, baked by DataPacker from the model's sidecar "hitbox"
 // value: no vertices for a sphere, otherwise a CCW polygon of iVertexCount (3 to kiModelOutlineVertexMaximum) corners
-// that does not cross itself, built from the model's top-down silhouette. Every hit shape also carries
-// kiModelTargetPointMaximum target points, area-weighted uniform samples of its aligned top-down triangles, so any
-// prefix of them is itself such a sample.
+// that does not cross itself, built from the model's top-down default-pose silhouette. Every hit shape also carries
+// kiModelTargetPointMaximum target points, area-weighted uniform samples of its aligned top-down default-pose
+// triangles, so any prefix of them is itself such a sample.
 struct ModelHitShape
 {
 	int32_t iVertexCount = 0;

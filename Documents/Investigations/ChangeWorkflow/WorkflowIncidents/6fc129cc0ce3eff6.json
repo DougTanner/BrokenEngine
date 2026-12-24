@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/update-claude-docs",
+  "symptom": "Get-AffectedAgentsDocs.ps1 prints one chain per changed path, so its output cap drops chains and sizes",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/efa1885e-24e9-4996-b8e2-30d1e32873e8",
+  "evidence": "Get-AffectedAgentsDocs.ps1 with 31 changed paths: pass, but the cap dropped 4 chains and every sizes row. Cost: two more runs with fewer paths."
+}

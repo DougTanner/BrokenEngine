@@ -50,6 +50,11 @@ log removes each row it handles.
   `WM_KEYDOWN` case each read ImGui's internal `PlatformImeData.WantTextInput`
   to ask whether text is being typed — share one inline test in
   `ImGuiManager.h`
+- 2026-12-23 claude/efa1885e-24e9-4996-b8e2-30d1e32873e8 —
+  DataPacker/Source/ExportJobs/ExportScene.cpp:894 — the joint matrix loop
+  repeats AssimpSceneDecoder.cpp:760-765 — one function beside
+  `DefaultPosePosition` taking `SkeletonData` and the node worlds could serve
+  both; too small for a reuse-rule finding
 - 2026-12-23 claude/1b005436-ac1b-4ebc-9edd-5163eae32c89 —
   `Engine/Source/Frame/FrameUtils.h:400` — the only call of `DestroyElement`
   always passes the full `Members()` tuples of both collections as two extra
