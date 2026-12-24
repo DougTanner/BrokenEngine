@@ -199,9 +199,11 @@ and the handoff this run returns.
      attempt's record; the takeover steps take the old owner token from
      `currentOwner.owner` and the harness path from `agentHarness`, and step 15
      maps the result's other fields.
-   - `claim.owner-unverifiable` and `claim.own-session-stranded` return
-     `BLOCKED` with one `Residuals` row naming the code and `currentOwner`'s
-     `owner`, `session`, `worktree`, and `heartbeatAt` for the user.
+   - User stops return `BLOCKED` with one `Residuals` row naming the code for
+     the user: `claim.owner-unverifiable` and `claim.own-session-stranded`
+     include `currentOwner`'s `owner`, `session`, `worktree`, and
+     `heartbeatAt`; `claim.game-server-running` includes the PID(s) from
+     `message`.
    - The script never steals and never touches a foreign owner's processes,
      heartbeat, or claim, whether it acquires the lock, blocks once the holder
      is stale, or ends its wait with `claim.wait-timeout`.

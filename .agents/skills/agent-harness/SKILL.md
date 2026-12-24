@@ -36,7 +36,7 @@ viewer.
   before a later step that needs those executables closed (a build, a harness
   run, landing), never assume they are still open or ask the user to close them
   first; run that step and ask the user only when its own check reports one
-  still live (`/compile` contention, a harness launch's
+  still live (`/compile` contention, `claim.game-server-running`,
   `launch.<role>-running`).
 - After the dispatching session stops a harness worker before its handoff
   arrives: its next harness dispatch is a release-only recovery run; while
@@ -197,7 +197,9 @@ naming the data-mode mismatch. A `claim.owner-unverifiable` or
 tells the user which session holds the lock, from the worker's `Residuals`
 row, and asks whether to take it over, never redispatching on its own; a yes
 goes into the next brief as the `currentOwner.owner` token from that row
-unchanged (never read afresh) for worker step 5's `-TakeoverOwner`.
+unchanged (never read afresh) for worker step 5's `-TakeoverOwner`. A
+`BLOCKED` `claim.game-server-running` is also a user stop: ask the user to
+close the PID(s) named in `Residuals` and redispatch only after their reply.
 
 Any `FAIL` or out-of-criterion process finding makes the shared `Status`
 `NEEDS_ACTION`, including a run that also has blocked criteria. Otherwise, any

@@ -330,8 +330,9 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invok
   user's direction to take that `currentOwner.owner` over, re-invoke the claim
   with `-TakeoverOwner '<currentOwner.owner>'` and route the result through
   these bullets (a matching holder returns `claim.foreign-owner`).
-- `claim.wait-timeout`: when `message` gives a server PID, ask the user to
-  close that process and wait for their reply. Then re-invoke the claim.
+- `claim.game-server-running`: ask the user to close the PID(s) in `message`,
+  launch nothing, and re-invoke only after their reply.
+- `claim.wait-timeout`: re-invoke with no limit (worker step 7).
 - Any other non-zero exit: report the claim result to the user and launch
   nothing.
 
