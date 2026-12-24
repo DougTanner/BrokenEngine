@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/implement-plan",
+  "symptom": "static-check handoff row omits the invocation switches the step script skip clause tests",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/6a016ffa-0030-4941-a0f7-a043048ca0b6",
+  "evidence": "Selector: implement-plan SKILL.md ## Handoff Decisive checks row form. Result: the implementer passed Invoke-StaticChecks.ps1 with -IncludeUntracked, but its row named only the baseline, so main could not apply the skip clause. Cost: one redundant full static-checks run with the same pass."
+}
