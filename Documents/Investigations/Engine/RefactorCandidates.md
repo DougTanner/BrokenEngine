@@ -32,6 +32,14 @@ top of the file. A session reviewing the log removes each row it handles.
   `## Simulation and Visual State`; the cost is about 3 KB and one sort at
   startup — move the fields and the code that fills them into the `BT_CLIENT`
   blocks those two files already have
+- 2026-12-23 claude/1efa2570-3c4c-4d2b-a827-2ada4d9f41ac —
+  `Projects/BrokenEngineSandbox/Source/Ui/Localization.h:9` — the header
+  re-exports eight engine localization names into `game`, but game code uses
+  only `InitializeLocalization`, once, at `Game.cpp:21` — include
+  `Ui/LocalizationBase.h` there, call `engine::InitializeLocalization()`, and
+  delete the header with its project and filter entries and the text describing
+  it in both `Source/Ui/AGENTS.md` files and `RmlUiPlayerFacingUi.md`; keep the
+  rule that a game string table waits for its first string
 - 2026-12-23 claude/ff6ee0c2-a8d8-4ead-bb2f-21346688850f —
   `Engine/Data/Shaders/ShaderFunctions.h:141` — `DirectionalLighting` ends with
   the same 13 lines of light power math that make up the whole body of
