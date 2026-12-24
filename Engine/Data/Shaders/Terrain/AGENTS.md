@@ -39,13 +39,13 @@ then renders per-island meshes from bindless island textures.
 - Baked island UVs derive from the unrotated vertex position and do not rotate
   with placement. Rotate mesh placement and decoded normal XY together;
   reconstructed normal Z is rotation-invariant.
-- Material, noise, and patch-lattice UVs come from rotated island-local XY
+- Tiled material, noise, and patch-lattice UVs come from rotated island-local XY
   before the island center is added, so they stay invariant across camera-cell
   crossings. When its patch-blend bit is set and it has an active read, each of
   rock, beach, macro breakup, grass, and soil builds one island-local patch
-  triangle at one of its scales and reuses it for all of its reads, including
-  any at other scales. Rock and beach each sample albedo once for both mask
-  sharpening and modulation.
+  triangle at one of its scales and reuses it for all of its tiled reads,
+  including any at other scales. Rock and beach each sample albedo once for both
+  mask sharpening and modulation.
 - The material mask is R=Rock, G=Sand, B=Snow, A=Flow. Terrain does not read
   the authored Flow data, which is reserved for future use
   (`Documents/Features/Graphics/IslandFlowMaskUsage.md`).

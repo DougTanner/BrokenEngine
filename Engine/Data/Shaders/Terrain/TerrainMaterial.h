@@ -106,11 +106,17 @@ void ApplyTerrainVegetationDetail(float fLandWeight, float fSnowPercent, float f
 	float fVegetationArea = fLandWeight * max(0.0f, 1.0f - fSnowPercent - fRockPercent - fBeachPercent);
 	if (fVegetationArea > 0.001f)
 	{
-		// Mean of [BC4]Noise.png so macro breakup modulates around 1.0 without darkening baked color.
-		const float kfNoiseMean = 0.29446f;
 		if (globalLayout.fTerrainMacroBreakupBlend > 0.0f)
 		{
-			float fMacroModulation = 1.0f + 2.0f * (fVegetationHeight - kfNoiseMean) * globalLayout.fTerrainMacroBreakupBlend * fVegetationArea;
+			// Subtracting the bound texture's own mean keeps macro breakup modulating around 1.0. Four bilinear reads at
+			// these UVs weight every texel equally when each side of the mip is 1, 2, or 4 texels.
+			float fLastMip = float(textureQueryLevels(sampler2D(pTextures[nonuniformEXT(globalLayout.uiTerrainNoiseTextureIndex)], samplerRepeat)) - 1);
+			float fNoiseMean = 0.25f * (
+				textureLod(sampler2D(pTextures[nonuniformEXT(globalLayout.uiTerrainNoiseTextureIndex)], samplerRepeat), vec2(0.25f, 0.25f), fLastMip).x +
+				textureLod(sampler2D(pTextures[nonuniformEXT(globalLayout.uiTerrainNoiseTextureIndex)], samplerRepeat), vec2(0.75f, 0.25f), fLastMip).x +
+				textureLod(sampler2D(pTextures[nonuniformEXT(globalLayout.uiTerrainNoiseTextureIndex)], samplerRepeat), vec2(0.25f, 0.75f), fLastMip).x +
+				textureLod(sampler2D(pTextures[nonuniformEXT(globalLayout.uiTerrainNoiseTextureIndex)], samplerRepeat), vec2(0.75f, 0.75f), fLastMip).x);
+			float fMacroModulation = 1.0f + 2.0f * (fVegetationHeight - fNoiseMean) * globalLayout.fTerrainMacroBreakupBlend * fVegetationArea;
 			f3Color *= fMacroModulation;
 		}
 
