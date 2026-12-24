@@ -8,10 +8,10 @@ in [`../SKILL.md`](../SKILL.md); the goals live in [`goals.md`](goals.md).
 1. Probe the server and the session: run
    `print(bpy.app.version_string, repr(bpy.data.filepath), bpy.data.is_dirty)`
    with `execute_blender_code`. Done when the version's major.minor equals the
-   one `FindBlender` in `DataPacker/Source/BlenderExport.cpp` selects, the file
-   path is empty, and `is_dirty` is `False`, so the session holds no saved file
-   and no unsaved changes; otherwise return `BLOCKED` as
-   [`../SKILL.md`](../SKILL.md) `## Handoff` states.
+   one `DataPacker/Scripts/Invoke-Blender.ps1` runs, the file path is empty, and
+   `is_dirty` is `False`, so the session holds no saved file and no unsaved
+   changes; otherwise return `BLOCKED` as [`../SKILL.md`](../SKILL.md)
+   `## Handoff` states.
 2. Read the pass notes when they exist, the companion's facts and style, the
    reference pictures, and from the second pass on the last pictures and the
    user's feedback. Done when each has been read.

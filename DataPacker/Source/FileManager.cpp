@@ -28,7 +28,7 @@ std::filesystem::path PathFromUtf8(std::string_view utf8Value)
 	return std::filesystem::path(value);
 }
 
-static std::optional<std::filesystem::path> FindExecutableOnPath(const wchar_t* pcExecutable)
+std::optional<std::filesystem::path> FindExecutableOnPath(const wchar_t* pcExecutable)
 {
 	int64_t iCharacters = SearchPathW(nullptr, pcExecutable, nullptr, 0, nullptr, nullptr);
 	if (iCharacters == 0)
@@ -202,7 +202,7 @@ static std::optional<LinkedWorktreeIdentity> DiscoverLinkedWorktreeIdentity(cons
 	std::filesystem::path expected = (rRepositoryRoot / "Projects" / std::string(projectName) / "Platforms/VisualStudio2026/Output/Data").lexically_normal();
 	if (!PathEqual(expected, rOutputDirectory))
 	{
-		// The canonical output root anchors the ThirdParty and attribution paths validated below.
+		// The caller derives the primary checkout's Data and Attribution output paths from this directory.
 		throw std::runtime_error(std::format("Linked worktree must export into its canonical output directory: supplied {}, expected {}", rOutputDirectory, expected));
 	}
 	return LinkedWorktreeIdentity {.primaryRoot = std::move(primaryRoot), .expectedOutput = std::move(expected)};

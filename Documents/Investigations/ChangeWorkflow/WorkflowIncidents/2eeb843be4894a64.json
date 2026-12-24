@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
-  "symptom": "The printed Repair-SessionForkPoint.ps1 row does not bound what the worker reports, so main receives full lists of unrelated primary paths",
-  "date": "2026-12-22",
-  "sessionBranch": "claude/ee096387-0342-4bbd-9613-d95c00c4b7dd",
-  "evidence": "Repair-SessionForkPoint.ps1 -Advance dispatches: three handoffs listed every path the primary advance changed (6, 7 and 24 paths) after main asked for the list; bounding: report the new baseline, patch preservation, overlap with session files, and affected build targets only"
-}

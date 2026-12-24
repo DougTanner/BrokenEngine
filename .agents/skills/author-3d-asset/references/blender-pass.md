@@ -10,43 +10,32 @@ edit nothing.
 
 ## Launch
 
-Run the installed Blender that `FindBlender` in
-`DataPacker/Source/BlenderExport.cpp` selects, the version DataPacker converts
-with. Return `BLOCKED` when it is not installed.
-
-Only one headless Blender runs at a time on the whole machine, whichever session
-or document starts it. Right before each launch, run this command, which returns
-when every headless Blender it finds has ended:
+Start every headless Blender through the launcher
+`DataPacker/Scripts/Invoke-Blender.ps1`, which DataPacker converts with too. It
+finds Blender, sets the fixed flags, waits until no other launcher's Blender
+runs on the computer, and runs below normal priority. Write each pass script as
+a new file under `Temp/` and run:
 
 ```powershell
-Get-CimInstance Win32_Process -Filter "Name = 'blender.exe'" | Where-Object CommandLine -Match '\s(--background|-b)\s' | ForEach-Object { Wait-Process -Id $_.ProcessId -ErrorAction Ignore }
+pwsh -NoProfile -NonInteractive -File DataPacker/Scripts/Invoke-Blender.ps1 --python 'Temp/<pass script>.py' -- '<asset>.blend'
 ```
 
-- Run it and each launch in the foreground with the host's maximum timeout. When
-  a command outlasts that, wait for the host's own notice that it ended; only
-  where the host stopped the wait, run the wait again.
-- Start the next Blender only after the last one ended, never two beside each
-  other in one tool call, in parallel calls, or in the background.
-- A DataPacker run counts as a headless Blender, because it starts one for each
-  changed Blender source. The main session therefore dispatches passes, packs,
-  and every other work that runs Blender one after another, across all assets.
-- The live Blender window of
-  [`/improve-model-shape`](../../improve-model-shape/SKILL.md) stays open, and
-  the command above does not wait for it. The main session dispatches no other
-  work that runs Blender while a shape pass works in it.
+- Keep the `pwsh -File` form, because `&` removes the bare `--`.
+- Run it in the foreground with the host's maximum timeout. When it outlasts
+  that, wait for the host's own notice that it ended. Where the host stopped it,
+  its launcher may still wait for its turn and then save: wait until no other
+  `pwsh` or `blender` process has the pass script's name in its command line,
+  then measure what the asset file now holds before running the script again.
+- A script given to Blender starts neither DataPacker nor the launcher, which
+  would wait for itself.
+- The main session dispatches passes, packs, and every other work that runs
+  Blender one after another, across all assets: a DataPacker run whose launcher
+  waits keeps its Blender source closed to writing, so a pass could not save it.
 
-Write each pass script as a new file under `Temp/` and run it with the flags
-`ExportBlenderScene` in that same `.cpp` file uses. Blender takes over the
-shell's priority class, so this starts it below normal priority:
-
-```powershell
-(Get-Process -Id $PID).PriorityClass = 'BelowNormal'; & '<blender.exe>' --background --factory-startup --disable-autoexec --python-exit-code 1 --python '<worktree>\Temp\<pass script>.py' -- '<asset>.blend'
-```
-
-Open the file with
-`bpy.ops.wm.open_mainfile(filepath=..., load_ui=False, use_scripts=False)`. A
-non-zero exit means the script failed: fix the script before trusting any file
-it saved.
+Return `BLOCKED` with the launcher's own error when it finds no Blender or
+cannot open its lock file. Any other non-zero exit means the script failed: fix
+it before trusting any file it saved. Open the file with
+`bpy.ops.wm.open_mainfile(filepath=..., load_ui=False, use_scripts=False)`.
 
 When the source is not a `.blend`, import it into an empty scene and save a new
 `.blend` in the owning data root. DataPacker writes `<Name>.blend.glb` beside

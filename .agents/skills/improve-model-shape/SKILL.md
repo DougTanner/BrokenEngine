@@ -31,12 +31,12 @@ result as a `.blend` for the project's bake step.
 Before each dispatch, main checks the setup, which lives outside the
 repository:
 
-- The Blender version `FindBlender` in `DataPacker/Source/BlenderExport.cpp`
-  selects is running in a fresh window main opened for this pass alone, its
-  Blender MCP add-on enabled. Main opens it from a shell set to the priority
-  class in
-  [`blender-pass.md`](../author-3d-asset/references/blender-pass.md)
-  `## Launch`, which also says how it shares the machine with headless runs.
+- The Blender version `DataPacker/Scripts/Invoke-Blender.ps1` runs is open in a
+  fresh window main opened for this pass alone, its Blender MCP add-on enabled.
+  Main opens it from a shell that first ran
+  `(Get-Process -Id $PID).PriorityClass = 'BelowNormal'`. The window does not
+  take that script's lock, so main dispatches no other work that runs Blender
+  while a pass works in it.
 - The Blender MCP server is in the user's own Codex configuration, its tools
   callable with no approval prompt, and every tool that reaches an outside
   service disabled.

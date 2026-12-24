@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/codex-bridge.md",
+  "symptom": "Native fallback prompts must repeat the shared brief text instead of citing its file",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/49200d96-8e7a-4d93-90bf-840dd8a7fc71",
+  "evidence": "## Rules requires the launch brief text unchanged in each native fallback, so five prompts carried 4,463 to 4,752 characters each; prompts citing a shared Temp/ file for the same skills ran 1,315 to 1,664. Bounding: cite the existing -SharedPromptFile path plus selectors."
+}

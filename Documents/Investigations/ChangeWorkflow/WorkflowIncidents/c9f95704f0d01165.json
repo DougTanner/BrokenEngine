@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "Requires a branch advance before a review round even when main only gained Documents or history files",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/49200d96-8e7a-4d93-90bf-840dd8a7fc71",
+  "evidence": "Default and -StartRound runs printed only the Repair-SessionForkPoint.ps1 -Advance row whenever main had moved; four -StartRound runs froze nothing for this reason; 5 of 9 advances brought in only Documents/ and code-quality history files. Cost: eight one-command implementer dispatches (328,292 subagent tokens, 321 s) plus step-script reruns; main ran the ninth advance, static checks and round start in one command."
+}

@@ -91,5 +91,6 @@ std::filesystem::path GetStagingDirectory();
 PublishFileResult PublishFileIfChanged(const std::filesystem::path& rSource, const std::filesystem::path& rDestination, const std::filesystem::path& rSiblingTempPath, const std::function<void()>& rBeforeMutate, PublishSourceMode eSourceMode = PublishSourceMode::kRemoveSource);
 std::string PathToUtf8(const std::filesystem::path& rPath);
 std::filesystem::path PathFromUtf8(std::string_view utf8Value);
+std::optional<std::filesystem::path> FindExecutableOnPath(const wchar_t* pcExecutable);
 
 inline FileManager* gpFileManager = nullptr;

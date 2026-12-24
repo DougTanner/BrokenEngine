@@ -130,20 +130,21 @@ of these extensions is ignored. Conversion never saves the author source, and
 DataPacker never performs Git operations.
 
 Authored scenes convert before the ordinary two-phase scene export. Only
-installed Blender 5.2 LTS is supported, selected from Windows installation
-directories or `PATH`; no installer or converter configuration is provided.
-Clean tracked `.BlenderExport` hits skip `FindBlender` completely; only dirty
-conversions invoke `FindBlender` and run within the scene's asynchronous job,
-with simultaneous dirty scenes keeping separate processes and scratch outputs.
-DataPacker's C++ code launches `blender.exe` through `common::RunExecutable`;
-Blender executes the runtime input `DataPacker/Scripts/ExportBlenderScene.py`
-with its bundled Python, outside Visual Studio project membership. DataPacker
+installed Blender 5.2 LTS is supported; no installer or converter configuration
+is provided. `DataPacker/Scripts/Invoke-Blender.ps1` owns how Blender is found,
+its fixed flags, the lock that lets one headless Blender run at a time on the
+computer, and its priority. Clean tracked `.BlenderExport` hits never start that
+launcher; only dirty conversions do, through `common::RunExecutable` and
+`pwsh.exe` within the scene's asynchronous job, and simultaneous dirty scenes
+keep separate scratch outputs and convert one after another. Blender executes
+the runtime input `DataPacker/Scripts/ExportBlenderScene.py` with its bundled
+Python; both scripts stay outside Visual Studio project membership. DataPacker
 does not launch `python.exe`, require a separate Python installation, or embed
-Python. The script opens a `.blend`, and imports an FBX or OBJ into an empty
-scene with Blender's bundled importer. For an FBX source, the script overrides
+Python. `ExportBlenderScene.py` opens a `.blend`, and imports an FBX or OBJ into
+an empty scene with Blender's bundled importer. For an FBX source, it overrides
 material alpha from the FBX file's own transparency properties;
 `DataPacker/Source/AGENTS.md` `## Architecture` owns when such an override is
-allowed. Before export, the script drops animation actions that move nothing.
+allowed. Before export, it drops animation actions that move nothing.
 
 The authored scene's primary fingerprint, and so its key, covers its Blender
 source, script, and candidate fingerprints (`BlenderExportContentKeyInput`,

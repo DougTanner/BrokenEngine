@@ -368,12 +368,12 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
   ([Wrapper bootstrap Shared-data refresh](runtime-data-mode.md#wrapper-bootstrap-shared-data-refresh)),
   and a nonzero DataPacker exit fails session setup. DataPacker's
   per-Windows-session `"BrokenEngineDataPacker"` mutex and the PC-global
-  AgentTools bootstrap mutex are the two cross-worktree build coordination
-  points; add no others (the seed copy reuses the bootstrap mutex for its
-  prebuild). They now nest: bootstrap holds its own mutex while that refresh
-  waits for `"BrokenEngineDataPacker"`, and that wait is deliberately unbounded,
-  so a peer DataPacker run or a rare island bake can block session setup long
-  enough to time other bootstrap runs out.
+  AgentTools bootstrap mutex and `DataPacker/Scripts/Invoke-Blender.ps1` lock
+  file are the three cross-worktree build coordination points; add no others
+  (the seed copy's prebuild reuses the bootstrap mutex). They nest in the order
+  bootstrap, DataPacker, Blender, with deliberately unbounded inner waits, so a
+  peer DataPacker run, a rare island bake, or another session's Blender can
+  block session setup until other bootstrap runs time out.
 - DataPacker's mutex coordinates across worktrees and its shared chunks live
   under `%LOCALAPPDATA%\BrokenEngine\DataPackerCache\<Project>`; do not add
   another cross-worktree DataPacker lock or a checkout-local cache copy (the

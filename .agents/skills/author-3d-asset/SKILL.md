@@ -163,9 +163,9 @@ left, and each fault the work cannot repair, with its place.
 
 - No step asks a person, shows one the work, or waits for one. What the inputs
   leave open follows the guide, and `Residuals` names it.
-- One headless Blender runs at a time on the machine, packs included. The brief
-  of every dispatch that runs one, `builder` and `reviewer` included, cites
-  [`blender-pass.md`](references/blender-pass.md) `## Launch`.
+- Every headless Blender starts as
+  [`blender-pass.md`](references/blender-pass.md) `## Launch` says. The brief of
+  every dispatch that runs one, `builder` and `reviewer` included, cites it.
 - DataPacker is the only checker of the converted file
   ([`ExportJobs/AGENTS.md`](../../../DataPacker/Source/ExportJobs/AGENTS.md)
   `## Scene and Model` states what it rejects). Rules it does not check are
