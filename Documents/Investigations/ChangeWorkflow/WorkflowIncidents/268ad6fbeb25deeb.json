@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/SessionChangeInventory.psm1",
+  "symptom": "A comment-only edit triggers a repeat /code-style-review pass",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/237f78e2-c3b3-473f-b474-de05b6de36d3",
+  "evidence": "Get-ChangeWorkflowSteps.ps1 printed /code-style-review when the only edit since the last clean style pass was one comment line; CodeOnlyTriggers omits codeStyleReview; cost one style pass (171,956 subagent tokens, 310 s) with no findings"
+}

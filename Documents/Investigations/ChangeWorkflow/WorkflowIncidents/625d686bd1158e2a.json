@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/subagent-reporting.md",
+  "symptom": "Main retypes native review handoffs into Temp files so later briefs can cite them",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/237f78e2-c3b3-473f-b474-de05b6de36d3",
+  "evidence": "Three review-output files under Temp were written by main from native reviewer and mechanic handoffs; bounding: the native worker saves its own output to Temp and returns path plus finding ID"
+}

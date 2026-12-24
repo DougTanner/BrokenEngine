@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Main dispatches a locator brief missing required task-brief fields",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/237f78e2-c3b3-473f-b474-de05b6de36d3",
+  "evidence": "locator dispatch comparing the incoming Plan edit lacked Governing paths, Fixed decisions and Acceptance; cost: required brief fields skipped"
+}

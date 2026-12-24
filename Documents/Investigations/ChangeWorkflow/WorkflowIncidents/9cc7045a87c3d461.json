@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "The sync row splits the branch advance and the rerun between two sessions, so primary moves again in the gap and the round does not open",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/237f78e2-c3b3-473f-b474-de05b6de36d3",
+  "evidence": "Get-ChangeWorkflowSteps.ps1 -Tier 1 -Landing, three times with -StartRound: seven runs printed only the Repair-SessionForkPoint.ps1 -Advance row; three of six primary advances touched no Client compile input; cost seven implementer dispatches (204,916 subagent tokens for the six read) and three round openings that froze nothing"
+}

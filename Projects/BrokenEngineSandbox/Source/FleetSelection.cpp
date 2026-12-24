@@ -39,15 +39,12 @@ void FleetSelection::AutoSelectFirstAliveMember()
 	mFocusedMemberGlobalId = {};
 	gpGame->SetClientGridCoordinate({});
 	const Fleet* pFleet = FocusedFleet();
-	if (pFleet != nullptr)
+	for (const FleetMember& rMember : pFleet->members)
 	{
-		for (const FleetMember& rMember : pFleet->members)
+		if (!(rMember.flags & FleetMemberFlags::kIsDead))
 		{
-			if (!(rMember.flags & FleetMemberFlags::kIsDead))
-			{
-				SelectOwnedEntityInFleet(rMember.globalId);
-				return;
-			}
+			SelectOwnedEntityInFleet(rMember.globalId);
+			return;
 		}
 	}
 }
@@ -112,25 +109,20 @@ void FleetSelection::SynchronizeFleets(std::vector<Fleet>&& rFleets)
 {
 	++miAppliedFleetSyncCount;
 
-	// Heap: LOG argument formatting may allocate.
-	ScopedSuppressAllocationTracking suppress;
-
 	LOG(kNetwork, kVerbose, "SyncFleets Fleets: {} Members: {} FocusedFleet: {} FocusedMember: {}", std::ssize(rFleets), !rFleets.empty() ? std::ssize(rFleets.at(0).members) : 0, miFocusedFleetIndex, mFocusedMemberGlobalId.iValue);
 
 	int64_t iPreviousFleetCount = std::ssize(mClientFleets);
 	engine::GlobalId previousFlagshipIdentifier = gpGame->ClientFlagshipIdentifier();
 	int64_t iPreviousFocusedFleetMemberCount = 0;
-	FleetGuid previousFocusedFleetGuid {};
 	if (miFocusedFleetIndex >= 0 && miFocusedFleetIndex < iPreviousFleetCount)
 	{
 		const Fleet& rPreviousFocusedFleet = mClientFleets.at(static_cast<size_t>(miFocusedFleetIndex));
 		iPreviousFocusedFleetMemberCount = std::ssize(rPreviousFocusedFleet.members);
-		previousFocusedFleetGuid = rPreviousFocusedFleet.guid;
 	}
 	mClientFleets = std::move(rFleets);
 
-	// Restore from disk-persisted client state on the first sync after a reconnect-style clear.
-	// The remembered FleetGuid identifies which fleet to focus; a missing or destroyed ship falls back to the fleet's current flagship.
+	// Restore from disk-persisted client state on the first sync after FleetSelection::Clear().
+	// The remembered FleetGuid identifies which fleet to focus; a ship missing from that fleet falls back to the fleet's flagship here, and the liveness check below replaces a dead one.
 	bool bRestoredRemembered = false;
 	if (iPreviousFleetCount == 0)
 	{
@@ -139,48 +131,19 @@ void FleetSelection::SynchronizeFleets(std::vector<Fleet>&& rFleets)
 		{
 			const Fleet& rFleet = *rememberedFleetIt;
 			miFocusedFleetIndex = rememberedFleetIt - mClientFleets.begin();
-			mFocusedMemberGlobalId = {};
-			if ((gpGame->mRememberedFocusedShipIdentifier.iValue != 0))
-			{
-				for (const FleetMember& rMember : rFleet.members)
-				{
-					if (rMember.globalId == gpGame->mRememberedFocusedShipIdentifier && !(rMember.flags & FleetMemberFlags::kIsDead))
-					{
-						mFocusedMemberGlobalId = rMember.globalId;
-						break;
-					}
-				}
-			}
 			// The server's fleet invariant guarantees the flagship names a member.
-			if (!(mFocusedMemberGlobalId.iValue != 0))
-			{
-				mFocusedMemberGlobalId = rFleet.flagshipGlobalId;
-			}
+			mFocusedMemberGlobalId = std::ranges::contains(rFleet.members, gpGame->mRememberedFocusedShipIdentifier, &FleetMember::globalId) ? gpGame->mRememberedFocusedShipIdentifier : rFleet.flagshipGlobalId;
 			// Suppress the auto-newest-fleet / auto-newest-member branches below.
 			iPreviousFocusedFleetMemberCount = std::ssize(rFleet.members);
 			bRestoredRemembered = true;
 		}
 	}
 
-	if (!bRestoredRemembered)
+	if (!bRestoredRemembered && iPreviousFleetCount < std::ssize(mClientFleets))
 	{
-		auto reanchoredFleetIt = std::ranges::find(mClientFleets, previousFocusedFleetGuid, &Fleet::guid);
-		if (reanchoredFleetIt != mClientFleets.end())
-		{
-			miFocusedFleetIndex = reanchoredFleetIt - mClientFleets.begin();
-		}
-
-		if (miFocusedFleetIndex >= std::ssize(mClientFleets))
-		{
-			miFocusedFleetIndex = std::ssize(mClientFleets) - 1;
-		}
-
-		if (iPreviousFleetCount < std::ssize(mClientFleets))
-		{
-			miFocusedFleetIndex = std::ssize(mClientFleets) - 1;
-			mFocusedMemberGlobalId = {};
-			iPreviousFocusedFleetMemberCount = 0;
-		}
+		miFocusedFleetIndex = std::ssize(mClientFleets) - 1;
+		mFocusedMemberGlobalId = {};
+		iPreviousFocusedFleetMemberCount = 0;
 	}
 
 	const Fleet* pFleet = FocusedFleet();
@@ -207,7 +170,7 @@ void FleetSelection::SynchronizeFleets(std::vector<Fleet>&& rFleets)
 				mPendingFocusMemberGlobalId = newMemberGlobalId;
 			}
 		}
-		else if (!(mFocusedMemberGlobalId.iValue != 0) && !pFleet->members.empty() && pFleet->members.back().globalId != mPendingFocusMemberGlobalId)
+		else if (!(mFocusedMemberGlobalId.iValue != 0) && pFleet->members.back().globalId != mPendingFocusMemberGlobalId)
 		{
 			mFocusedMemberGlobalId = pFleet->members.back().globalId;
 		}
@@ -231,13 +194,6 @@ void FleetSelection::SynchronizeFleets(std::vector<Fleet>&& rFleets)
 				}
 			}
 		}
-	}
-	else
-	{
-		mFocusedMemberGlobalId = {};
-		mSpawnIntoFleetToggle.Reset();
-		mDestroyMemberToggle.Reset();
-		mSquadronOrdersToggle.Reset();
 	}
 
 	AnchorClientGridCoordinateToFlagship();
