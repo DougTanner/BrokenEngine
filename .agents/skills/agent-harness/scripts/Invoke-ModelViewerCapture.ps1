@@ -541,10 +541,11 @@ public static extern bool IsWindowVisible(IntPtr window);
 	# No -Force: an existing directory throws here, before any process starts, so the run starts from clean defaults.
 	[void](New-Item -ItemType Directory -Path $appDataRoot)
 
-	# The viewer refuses to run beside a holder of its single-instance mutex, another viewer or a client.
-	$mutexName = Get-AgentModelViewerMutexName
-	if (Test-AgentNamedMutexExists $mutexName) {
-		Complete-ModelViewerCapture 'capture.mutex-held' "The '$mutexName' single-instance mutex exists, so the viewer would not start."
+	# The viewer refuses to run beside a holder of its single-instance mutex, another viewer or a client, so wait a
+	# bounded time for that holder to exit. The capture's own time limit starts only after this wait.
+	$heldName = Wait-AgentNamedMutexAbsent (Get-AgentModelViewerMutexName)
+	if ($null -ne $heldName) {
+		Complete-ModelViewerCapture 'capture.mutex-held' "The '$heldName' single-instance mutex did not become free within the bounded wait, so the viewer was not started."
 	}
 
 	$targetOutputDirectory = if ($null -ne $outputRoot) { $outputRoot } else { Join-Path $appDataRoot 'Screenshots' }

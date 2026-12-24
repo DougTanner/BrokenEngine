@@ -96,23 +96,22 @@ and `processCheckStatePath`. Wait for each receipt with:
 pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Wait-HarnessReceipt.ps1 -ReceiptPath '<absolute fresh Temp receipt path>'
 ```
 
-Its default `$TimeoutSeconds` exceeds `Invoke-HarnessLaunch.ps1`'s
-`$PingTimeoutSeconds`. On exit `0` (or after receipt recovery below), append
-the launch receipt JSON as a fenced `json` block under `## Launch` in the
-envelope file and classify from `receipt.status` and `receipt.code` while the
-daemon remains live; on any non-zero exit or unusable waiter output, follow the
-reconciliation paragraph below. For every
-retained daemon `TaskId`, once its role is verified absent — whether the role
-never started, exited earlier (such as a crash or step-25 quit omitted from
-release), or was stopped by `Invoke-HarnessRelease.ps1` — poll `manage_task`
-`status` until the task exits naturally after `Invoke-HarnessLaunch.ps1`'s
-`$ExitSidecarWaitSeconds` wait, and confirm its exit code matches
-`Invoke-HarnessLaunch.ps1`'s exit-code contract for the launch result. Never
-kill a live launch daemon before reconciling ownership and role identity: stop
-a daemon task with `manage_task` `kill` and report it only when its role is
-verified absent and the task remains live past that window; if release reports
-a surviving role under worker step 41's `release.process-survived` procedure,
-leave its daemon task live while retrying or escalating with the claim held.
+On exit `0` (or after receipt recovery below), append the launch receipt JSON as
+a fenced `json` block under `## Launch` in the envelope file and classify from
+`receipt.status` and `receipt.code` while the daemon remains live; on any
+non-zero exit or unusable waiter output, follow the reconciliation paragraph
+below. For every retained daemon `TaskId`, once its role is verified absent —
+whether the role never started, exited earlier (such as a crash or step-25 quit
+omitted from release), or was stopped by `Invoke-HarnessRelease.ps1` — poll
+`manage_task` `status` until the task exits naturally after
+`Invoke-HarnessLaunch.ps1`'s `$ExitSidecarWaitSeconds` wait, and confirm its
+exit code matches `Invoke-HarnessLaunch.ps1`'s exit-code contract for the launch
+result. Never kill a live launch daemon before reconciling ownership and role
+identity: stop a daemon task with `manage_task` `kill` and report it only when
+its role is verified absent and the task remains live past that window; if
+release reports a surviving role under worker step 41's
+`release.process-survived` procedure, leave its daemon task live while retrying
+or escalating with the claim held.
 
 For desktop launch, keep the live claim and heartbeat, put that launch line
 after the guard below in one `& { ... }` block with the live token and run

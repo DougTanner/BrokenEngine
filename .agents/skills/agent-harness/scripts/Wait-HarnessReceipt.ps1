@@ -4,7 +4,9 @@
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory)][string] $ReceiptPath,
-	[ValidateRange(1, 600)][int] $TimeoutSeconds = 150,
+	# The default exceeds $NamedMutexWaitSeconds in AgentScriptCommon.psm1 and $PingTimeoutSeconds in
+	# Invoke-HarnessLaunch.ps1 together, the two waits a launch can spend before it writes its receipt.
+	[ValidateRange(1, 600)][int] $TimeoutSeconds = 390,
 	[ValidateRange(10, 5000)][int] $PollMilliseconds = 250
 )
 

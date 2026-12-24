@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "Sync row does not wait for a live harness worker whose scripts the repair would swap",
+  "date": "2026-12-24",
+  "sessionBranch": "claude/f4be5d6f-02b6-4ad9-a50f-2124de4d1dbe",
+  "evidence": "Get-ChangeWorkflowSteps.ps1 printed only the Repair-SessionForkPoint.ps1 -Advance row while a harness runner was live; that repair stashes and restores uncommitted edits, which could swap the scripts under test; main held the sync twice (about 7 and 12 minutes), so the check round could not overlap the rerun."
+}

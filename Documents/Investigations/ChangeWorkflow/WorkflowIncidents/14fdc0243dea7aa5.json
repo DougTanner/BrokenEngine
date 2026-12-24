@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness",
+  "symptom": "Harness claim wait outlasts the host foreground limit, so the runner ends its turn while the claim is still live",
+  "date": "2026-12-24",
+  "sessionBranch": "claude/f4be5d6f-02b6-4ad9-a50f-2124de4d1dbe",
+  "evidence": "Invoke-HarnessClaim.ps1 call moved to the background after 180 s despite a 600000 ms timeout; worker.md step 5 says to wait in-turn but names no permitted wait, and the pre-tool hook rejected a bounded Start-Sleep loop; cost one empty output read and one rejected command."
+}

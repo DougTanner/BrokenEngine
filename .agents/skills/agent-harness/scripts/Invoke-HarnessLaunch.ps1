@@ -20,8 +20,8 @@ param(
 	# The role's crash-report game name.
 	[Parameter(Mandatory)][string] $GameName,
 	# The first server launch only, never a relaunch: the client game name. While its mutex or the
-	# ModelViewer's exists, a user's client or viewer is open, so the server refuses with
-	# launch.client-running instead of starting beside it.
+	# ModelViewer's exists, a client or viewer is open, so the server first waits a bounded time for it
+	# to exit, then refuses with launch.client-running instead of starting beside it.
 	[string] $ClientGameName = '',
 	[string] $Configuration = 'Debug',
 	# Client roles only: omit --windowed 1600x900.
@@ -187,6 +187,14 @@ function Invoke-ProcessCheckAction([string] $Action, [string] $FailureCode, [str
 	}
 }
 
+# Throws when this launch no longer holds the harness lock, so it starts nothing.
+function Update-HarnessLockHeartbeat {
+	$heartbeat = Invoke-AgentProcess $AgentHarness @('lock', 'heartbeat', '--key', 'default', '--owner', $Owner) $root
+	if ($heartbeat.ExitCode -ne 0) {
+		throw "The harness lock heartbeat failed with exit $($heartbeat.ExitCode): $($heartbeat.Stdout) $($heartbeat.Stderr)"
+	}
+}
+
 try {
 	$sharedScripts = Join-Path $PSScriptRoot '..\..\..\scripts'
 	if (-not (Test-Path -LiteralPath (Join-Path $sharedScripts 'AgentScriptCommon.psm1'))) {
@@ -223,25 +231,26 @@ try {
 
 	Invoke-ProcessCheckAction 'Baseline' 'launch.baseline-failed' @('-Role', $Role, '-GameName', $GameName, '-ConfiguredAppDataRoot', $appDataRoot)
 
+	# Each game name is single-instance per Windows session through its named mutex, so a role started
+	# while that mutex exists exits at once. The launch therefore waits a bounded time for another holder
+	# to exit before it refuses. A relaunch reaches here only after this run's own PID for the role
+	# exited, which removed its mutex. The wait comes before the data comparison, so data that changes
+	# meanwhile is still caught. The heartbeat on both sides keeps this launch's own harness lock from
+	# going stale, for a refused launch too.
+	$mutexNames = @($GameName)
+	if ($ClientGameName) { $mutexNames += @($ClientGameName, (Get-AgentModelViewerMutexName)) }
+	Update-HarnessLockHeartbeat
+	$heldName = Wait-AgentNamedMutexAbsent $mutexNames
+	Update-HarnessLockHeartbeat
+	if ($null -ne $heldName) {
+		$heldCode = if ($heldName -ceq $GameName) { "launch.$Role-running" } else { 'launch.client-running' }
+		Complete-HarnessLaunch 2 'blocked' $heldCode ("The '$heldName' single-instance mutex did not become free within the " +
+			"bounded wait, so no harness $Role was started.")
+	}
+
 	$recordTarget = if ($Role -ceq 'server') { 'Server' } else { 'Client' }
 	$dataChange = Compare-AgentSharedDataRecord $root $dataDirectory $launch.Project $recordTarget $Configuration
 	if ($null -ne $dataChange) { Complete-HarnessLaunch 2 'blocked' $dataChange.Code $dataChange.Message }
-
-	# Each game name is single-instance per Windows session through its named mutex, so a role started
-	# while that mutex exists exits at once. A relaunch reaches here only after this run's own PID for
-	# the role exited, which removed its mutex.
-	if (Test-AgentNamedMutexExists $GameName) {
-		Complete-HarnessLaunch 2 'blocked' "launch.$Role-running" ("The '$GameName' single-instance mutex exists, so " +
-			"a harness $Role would exit at once; another process of that game name is running.")
-	}
-	if ($ClientGameName) {
-		foreach ($clientMutex in @($ClientGameName, (Get-AgentModelViewerMutexName))) {
-			if (Test-AgentNamedMutexExists $clientMutex) {
-				Complete-HarnessLaunch 2 'blocked' 'launch.client-running' ("The '$clientMutex' single-instance mutex exists, so a " +
-					"client or ModelViewer is open and no harness server starts beside it.")
-			}
-		}
-	}
 
 	$roleAppData = Join-Path $appDataRoot $GameName
 	$roleAppDataExists = Test-Path -LiteralPath $roleAppData

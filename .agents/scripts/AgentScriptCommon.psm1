@@ -1176,7 +1176,34 @@ function Test-AgentNamedMutexExists([string] $Name) {
 	catch [UnauthorizedAccessException] { return $true }
 }
 
+# Bounded from above twice. A flight capture that waits this out must still end inside the agent hosts' 600 s limit
+# for one call. A launch refreshes its harness lock's heartbeat only right before and right after the wait, so this
+# stays below $StaleHeartbeatSeconds in Invoke-HarnessClaim.ps1, past which another claim of the same agent session
+# may take the lock over.
+$NamedMutexWaitSeconds = 240
+
+# Waits until none of the named mutexes exists and returns nothing, or returns the name that blocked once the limit
+# passed. The first name is the one the caller's own program will create. The start gate, a mutex only these scripts
+# use, lets one waiting script at a time go on to start its program. It is never released: the script variable keeps
+# it open until the script's process ends, when Windows frees it, and by then the started program holds the first
+# name or has exited.
+function Wait-AgentNamedMutexAbsent([string[]] $Names) {
+	$clock = [Diagnostics.Stopwatch]::StartNew()
+	$script:NamedMutexStartGate = [Threading.Mutex]::new($false, "$($Names[0]) Start Gate")
+	try { $gateHeld = $script:NamedMutexStartGate.WaitOne($NamedMutexWaitSeconds * 1000) } catch [Threading.AbandonedMutexException] { $gateHeld = $true }
+	if (-not $gateHeld) { return $Names[0] }
+	while ($true) {
+		$heldName = $null
+		foreach ($name in $Names) {
+			if (Test-AgentNamedMutexExists $name) { $heldName = $name; break }
+		}
+		if ($null -eq $heldName) { return }
+		if ($clock.Elapsed.TotalSeconds -ge $NamedMutexWaitSeconds) { return $heldName }
+		Start-Sleep -Seconds 1
+	}
+}
+
 # The single-instance mutex key Projects/ModelViewer/Source/Main.cpp creates, shared with the Sandbox client.
 function Get-AgentModelViewerMutexName { return 'Broken Engine Sandbox' }
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Get-AgentModelViewerMutexName
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentModelViewerMutexName
