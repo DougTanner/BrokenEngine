@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "Review-round rows print private project heads that each reviewer already derives from its region inventory",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/3194c72b-b7ed-46f3-b61e-ea903f7e00b0",
+  "evidence": "Round rows printed a head for each private project clone although baseline and head trees were identical, so main copied them into every review brief. Cost: both /comment-review workers ran extra inventory and git calls to prove those ranges empty, one of them hitting exit 2 inventory.output-required first."
+}

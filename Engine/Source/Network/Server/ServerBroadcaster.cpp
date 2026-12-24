@@ -25,11 +25,7 @@ void ServerBroadcaster::BuildFrameInputs()
 		game::gpGame->mFrameInputs.try_emplace(rCoord);
 	}
 
-	bool bAdvancing = game::gpGame->mfLastDeltaTime > 0.0f;
-	if (bAdvancing)
-	{
-		game::gpServerSession->BuildAdvancingFrameInputs();
-	}
+	game::gpServerSession->BuildAdvancingFrameInputs();
 }
 
 void ServerBroadcaster::PrepareTickStatusChanges()

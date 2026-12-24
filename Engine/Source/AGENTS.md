@@ -32,7 +32,7 @@ order, frame-phase order, or phase participation changes.
   out of `Engine.h`, is included directly by its consumers, and its leaf
   document records the game-type ownership. `GameBase.h`, such a header without
   a leaf document, is recorded here: it stores two game types by value, so
-  each needs a complete definition — the per-coord tick input from
+  each needs a complete definition — server only, the per-coord tick input from
   `Frame/FrameInput.h` and, client only, `game::FrameInterpolate` from
   `Frame/Frame.h`, held through the `RenderInterpolation` member that the
   client-only `RenderInterpolation.h`, also such a header, declares. Each
@@ -125,10 +125,10 @@ order, frame-phase order, or phase participation changes.
   per-coord client counters.
 - The engine owns the awake-cell list for an update — the coords simulated,
   published, and rendered — creates a cell's frame storage and static data on
-  demand, and owns the per-coord tick input storage the deterministic dispatch
-  reads. The client and server session runtimes compute the list; the game fills
-  each frame's and input's contents. List membership does not mean a client is
-  watching the cell; never derive liveness from it.
+  demand, and owns the server-only per-coord tick input storage the server
+  dispatch reads. The client and server session runtimes compute the list; the
+  game fills each frame's and input's contents. List membership does not mean a
+  client is watching the cell; never derive liveness from it.
 - Whether replay playback is running is one engine-owned flag the replay owner
   in File republishes; read it rather than replay reader state.
 - Client simulation advances only through reconcile, capped by how fast the

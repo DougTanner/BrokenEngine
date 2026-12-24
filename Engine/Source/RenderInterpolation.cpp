@@ -99,11 +99,11 @@ float RenderInterpolation::AdvanceRenderClock(double fWindowStartTime, bool bPau
 	return fDeltaTime;
 }
 
-bool RenderInterpolation::UpdateRenderInterpolation(GameBase& rGame, const std::vector<GridCoord>& rActiveCoordinates, GridCoord cameraCoordinate, bool bHaveRenderableCamera)
+bool RenderInterpolation::UpdateRenderInterpolation(const std::vector<GridCoord>& rActiveCoordinates, GridCoord cameraCoordinate, bool bHaveRenderableCamera)
 {
 	// Per-frame render interpolates and camera update before RenderGlobal so that
 	// mf4RenderVisibleArea and lighting area are computed from the current camera position.
-	bool bObserverActive = gpCamera->meObserverState == CameraBase::ObserverState::kObserving && !(rGame.mGameFlags & GameFlags::kMainMenu);
+	bool bObserverActive = gpCamera->meObserverState == CameraBase::ObserverState::kObserving && !(game::gpGame->mGameFlags & GameFlags::kMainMenu);
 	if (rActiveCoordinates.empty())
 	{
 		{
@@ -119,7 +119,7 @@ bool RenderInterpolation::UpdateRenderInterpolation(GameBase& rGame, const std::
 	gpProfileManager->CpuStart(game::kCpuTimerFrameUpdate);
 	gpProfileManager->CpuStart(game::kCpuTimerFrameInterpolate);
 
-	double fSimulationDeltaSeconds = common::NanosecondsToFloatSeconds<double>(rGame.mTimeStep.WallToSimulation(mRenderTimer.GetDeltaNs(true)));
+	double fSimulationDeltaSeconds = common::NanosecondsToFloatSeconds<double>(game::gpGame->mTimeStep.WallToSimulation(mRenderTimer.GetDeltaNs(true)));
 	mfLastRenderFrameSeconds = fSimulationDeltaSeconds;
 	if (bObserverActive)
 	{
@@ -128,8 +128,18 @@ bool RenderInterpolation::UpdateRenderInterpolation(GameBase& rGame, const std::
 		{
 			for (const GridCoord& rCoordinate : rActiveCoordinates)
 			{
-				auto cellIt = rGame.mCells.find(rCoordinate);
-				if (cellIt == rGame.mCells.end() || cellIt->second.iSnapshotCount == 0 || cellIt->second.iConfirmedTick < 0)
+				auto cellIt = game::gpGame->mCells.find(rCoordinate);
+				if (cellIt == game::gpGame->mCells.end())
+				{
+					continue;
+				}
+
+				if (cellIt->second.iSnapshotCount == 0)
+				{
+					continue;
+				}
+
+				if (cellIt->second.iConfirmedTick < 0)
 				{
 					continue;
 				}
@@ -151,7 +161,7 @@ bool RenderInterpolation::UpdateRenderInterpolation(GameBase& rGame, const std::
 				ScopedSuppressAllocationTracking suppress;
 				std::erase_if(mRenderInterpolates, [&](const game::FrameInterpolate& rInterpolate)
 				{
-					return !std::ranges::contains(rActiveCoordinates, rInterpolate.renderBasis.coordinate) || !rGame.IsCoordinateRenderable(rInterpolate.renderBasis.coordinate);
+					return !std::ranges::contains(rActiveCoordinates, rInterpolate.renderBasis.coordinate) || !game::gpGame->IsCoordinateRenderable(rInterpolate.renderBasis.coordinate);
 				});
 			}
 			gpProfileManager->CpuStop(game::kCpuTimerFrameInterpolate);
@@ -166,15 +176,15 @@ bool RenderInterpolation::UpdateRenderInterpolation(GameBase& rGame, const std::
 	float fSunDeltaTime = 0.0f;
 	if (bHaveRenderableCamera)
 	{
-		const Cell& rCameraCell = rGame.mCells.at(cameraCoordinate);
+		const Cell& rCameraCell = game::gpGame->mCells.at(cameraCoordinate);
 		bool bHaveInterpolationWindow = (rCameraCell.iSnapshotCount >= kiRenderBehindTicks + 1);
 		// The source frame's tick instant is the START of the current render window. Promoted to double so
 		// mfRenderTime - fWindowStartTime keeps nanosecond precision even after hours of accumulated game time (float ULP
 		// at ~16384s is 2ms, which would otherwise quantize the alpha and visibly stutter at high zoom).
-		const game::Frame& rSourceFrame = rGame.RenderFrame(cameraCoordinate);
+		const game::Frame& rSourceFrame = game::gpGame->RenderFrame(cameraCoordinate);
 		double fWindowStartTime = common::NanosecondsToFloatSeconds<double>(TickToSimulationTime(rSourceFrame.interpolate.iTick).time_since_epoch());
 
-		bool bPaused = rGame.mGameFlags & GameFlags::kPaused;
+		bool bPaused = game::gpGame->mGameFlags & GameFlags::kPaused;
 
 		double fRenderTimeBefore = mfRenderTime;
 		fDeltaTime = AdvanceRenderClock(fWindowStartTime, bPaused, bHaveInterpolationWindow, fSimulationDeltaSeconds);
@@ -235,8 +245,8 @@ bool RenderInterpolation::UpdateRenderInterpolation(GameBase& rGame, const std::
 			}
 
 			game::FrameInterpolate& rTarget = mRenderInterpolates.at(iWriteIndex++);
-			const game::Frame& rFrame = rGame.RenderFrame(rCoordinate);
-			Cell& rCell = rGame.mCells.at(rCoordinate);
+			const game::Frame& rFrame = game::gpGame->RenderFrame(rCoordinate);
+			Cell& rCell = game::gpGame->mCells.at(rCoordinate);
 			if (rCell.iConfirmedTick >= 0)
 			{
 				if (rFrame.interpolate.iTick < rCell.iLastRenderedTick)
@@ -273,7 +283,7 @@ bool RenderInterpolation::UpdateRenderInterpolation(GameBase& rGame, const std::
 			}
 			// Skip empty-ring coords: RenderFrame(rCoordinate) inside InterpolateFrame asserts iSnapshotCount > 0
 			// (mirrors the island-cell empty-ring skip in GameBase::Render).
-			if (!rGame.IsCoordinateRenderable(rCoordinate))
+			if (!game::gpGame->IsCoordinateRenderable(rCoordinate))
 			{
 				continue;
 			}
@@ -293,14 +303,14 @@ bool RenderInterpolation::UpdateRenderInterpolation(GameBase& rGame, const std::
 	// cameraCoordinate is absent from mRenderInterpolates.
 	if (bHaveRenderableCamera)
 	{
-		UpdateCamera(rGame, mRenderInterpolates.at(iCameraInterpolateIndex), fSunDeltaTime);
+		UpdateCamera(mRenderInterpolates.at(iCameraInterpolateIndex), fSunDeltaTime);
 	}
 	return true;
 }
 
-void RenderInterpolation::UpdateCamera(const GameBase& rGame, const game::FrameInterpolate& rFrameInterpolate, float fSunDeltaTime)
+void RenderInterpolation::UpdateCamera(const game::FrameInterpolate& rFrameInterpolate, float fSunDeltaTime)
 {
-	bool bMainMenuFrame = rGame.mGameFlags & GameFlags::kMainMenu;
+	bool bMainMenuFrame = game::gpGame->mGameFlags & GameFlags::kMainMenu;
 	game::Camera& rCamera = static_cast<game::Camera&>(*gpCamera);
 	CameraTarget pulledTarget = rCamera.PullTarget(rFrameInterpolate, mRenderInterpolates);
 	GridCoord basisCoordinate = (rCamera.meObserverState == CameraBase::ObserverState::kObserving && !bMainMenuFrame) ? rCamera.mBasisCoordinate : rFrameInterpolate.renderBasis.coordinate;

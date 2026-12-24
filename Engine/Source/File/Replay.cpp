@@ -582,7 +582,6 @@ void Replay::SaveLoadReplay()
 				// Replay I/O is outside sim time; do not carry its wall time or pre-load debt into the new loop.
 				game::gpGame->mTimeStep.mTickRemainderNanoseconds = 0ns;
 				game::gpGame->mTimeStep.mRealTime.Reset();
-				game::gpGame->mfLastDeltaTime = 0.0f;
 			}
 			catch (const std::exception& rException)
 			{

@@ -2,9 +2,6 @@
 
 #include "Frame/CellStaticData.h"
 
-// game::FrameInput is the mapped type of mFrameInputs below, so the complete definition is required here.
-#include "Frame/FrameInput.h"
-
 #if defined(BT_CLIENT)
 #include "Frame/Frame.h"
 #include "RenderInterpolation.h"
@@ -12,6 +9,8 @@
 #endif
 #if defined(BT_SERVER)
 #include "File/ServerSaveLoad.h"
+// game::FrameInput is the mapped type of mFrameInputs below, so the complete definition is required here.
+#include "Frame/FrameInput.h"
 #endif
 
 namespace game
@@ -243,13 +242,6 @@ public:
 #endif // BT_CLIENT
 
 	TimeStep mTimeStep;
-	// Sim-clock delta covered by the most recent ServerUpdate / ClientUpdate iteration.
-	// Equals iFullTicks * kfDeltaTime — zero during pause, scales with mTimeStep multiplier.
-	// For per-tick systems (those running inside the for-iFullTicks loop), keep using kfDeltaTime.
-	// For systems outside the per-tick loop that run once per advancing Update and represent
-	// sim-time progression (e.g. game timers advanced once per update), use this to respect
-	// time-scaling without each one re-deriving the delta.
-	float mfLastDeltaTime = 0.0f;
 	std::unordered_map<GridCoord, Cell> mCells;
 	// Awake cells for this update: the coords simulated, published, and rendered. Populated by the session runtimes
 	// (ClientSessionRuntime::ComputeActiveSet on the client, ServerSessionRuntime::ComputeActiveSet on the server); the
@@ -261,13 +253,14 @@ public:
 	GridCoord mClientGridCoordinate {};
 	void SetClientGridCoordinate(GridCoord coordinate);
 
-	std::unordered_map<GridCoord, game::FrameInput> mFrameInputs;
-
-	// Creates the cell's frame storage and static data on demand; the game supplies the frame's contents.
+	// Creates the cell's frame storage and island placements on demand; the game supplies the frame's contents. An in-game
+	// client stages the cell in ClientSessionRuntime instead of adding it to mCells.
 	void CreateCellAtCoordinate(GridCoord coordinate);
 	game::Frame& CreateCellFrame(Cell& rCell, GridCoord coordinate);
 
 #if defined(BT_SERVER)
+	std::unordered_map<GridCoord, game::FrameInput> mFrameInputs;
+
 	// True while replay playback owns the simulation, i.e. a reader is live or staged for a later tick.
 	// engine::Replay owns the replay streams and republishes this whenever its reader sets change.
 	bool mbReplaying = false;

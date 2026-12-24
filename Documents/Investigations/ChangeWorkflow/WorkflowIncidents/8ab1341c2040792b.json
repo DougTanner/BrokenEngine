@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "The sync row splits the branch advance and the rerun between two sessions, so primary moves again in the gap and the round does not open",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/3194c72b-b7ed-46f3-b61e-ea903f7e00b0",
+  "evidence": "Three -StartRound calls printed only the Repair-SessionForkPoint.ps1 sync row; after the fourth sync primary moved again before the rerun. Cost: five sync dispatches in one run and one voided static-checks run; the fifth got through only with one brief combining the advance and the static checks."
+}

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/comment-review/scripts/Find-CommentBlocks.ps1",
+  "symptom": "Session mode returns every comment block of the changed files instead of only those overlapping the session regions",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/3194c72b-b7ed-46f3-b61e-ea903f7e00b0",
+  "evidence": "Session mode with -Baseline and -Head returned 229 blocks (about 49,000 characters, over the host inline limit) when 4 had overlapsRegion true. Cost: in both rounds the output spilled to a file; one worker parsed it by hand, the other reran the scanner with its own filter. Bounding: return only overlapping blocks plus a total count."
+}

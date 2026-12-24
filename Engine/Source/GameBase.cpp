@@ -388,10 +388,6 @@ void GameBase::ClientUpdate()
 		}
 	}
 
-	// Set mfLastDeltaTime after the ceiling clamp so it records executed sim seconds (iFullTicks * kfDeltaTime), in
-	// lockstep with miTickCounter. PrepareActiveSet runs earlier and has no client-side reader of this delta.
-	mfLastDeltaTime = static_cast<float>(iFullTicks) * kfDeltaTime;
-
 	miTickCounter += iFullTicks;
 
 	gpProfileManager->CpuStart(game::kCpuTimerFrameUpdate);
@@ -469,9 +465,15 @@ void GameBase::ServerUpdate()
 		iUnusedTicks = iFullTicks - 1;
 		iFullTicks = 1;
 	}
-	mfLastDeltaTime = static_cast<float>(iFullTicks) * kfDeltaTime;
 
 	PrepareActiveSet();
+	// The build drains fleet requests into the inputs, and the next build would clear them unread after a zero-tick
+	// update. During playback SyncReplayTick creates and overwrites each recorded FrameInput, so BuildFrameInputs must
+	// not run.
+	if (iFullTicks > 0 && !mbReplaying)
+	{
+		game::gpServerSession->mpBroadcaster->BuildFrameInputs();
+	}
 
 	const std::vector<GridCoord>& rActiveCoordinates = mActiveCoordinates;
 
@@ -519,7 +521,6 @@ void GameBase::ServerUpdate()
 					// Restore the exact pre-tick values so buffered-frame indexing remains contiguous.
 					miTickCounter = iPreviousTickCounter;
 					iFullTicks = iFinalizedTicks;
-					mfLastDeltaTime = static_cast<float>(iFinalizedTicks) * kfDeltaTime;
 					// Rebuild only active frames; normal input/manager progression resumes on the next server update.
 					game::gpServerSession->mpRuntime->ComputeActiveSet();
 				}
@@ -543,7 +544,6 @@ void GameBase::ServerUpdate()
 		{
 			mTimeStep.mTickRemainderNanoseconds = 0ns;
 			iFullTicks = iFinalizedTicks;
-			mfLastDeltaTime = static_cast<float>(iFinalizedTicks) * kfDeltaTime;
 			break;
 		}
 	}
@@ -795,7 +795,7 @@ void GameBase::Render()
 	GridCoord cameraCoordinate = mClientGridCoordinate;
 	bool bHaveRenderableCamera = false;
 	SelectRenderCamera(rActiveCoordinates, cameraCoordinate, bHaveRenderableCamera);
-	bool bHasRenderableWorldBasis = mRenderInterpolation.UpdateRenderInterpolation(*this, rActiveCoordinates, cameraCoordinate, bHaveRenderableCamera);
+	bool bHasRenderableWorldBasis = mRenderInterpolation.UpdateRenderInterpolation(rActiveCoordinates, cameraCoordinate, bHaveRenderableCamera);
 
 	if (HandleDeferredSwapchain())
 	{
@@ -1078,12 +1078,10 @@ void GameBase::PrepareActiveSet()
 	if (mbReplaying)
 	{
 		RefreshReplayActiveSet();
-		// SyncReplayTick creates and overwrites each recorded FrameInput. Do not advance normal server managers here.
 		return;
 	}
 
 	game::gpServerSession->mpRuntime->ComputeActiveSet();
-	game::gpServerSession->mpBroadcaster->BuildFrameInputs();
 #else
 	game::gpClientSession->mpRuntime->ComputeActiveSet();
 	game::gpGame->UpdateCameraShake();

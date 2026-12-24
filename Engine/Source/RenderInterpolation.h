@@ -7,8 +7,6 @@
 namespace engine
 {
 
-class GameBase;
-
 inline const game::FrameInterpolate* FindRenderInterpolate(std::span<const game::FrameInterpolate> renderInterpolates, GridCoord coordinate)
 {
 	for (const game::FrameInterpolate& rInterpolate : renderInterpolates)
@@ -26,13 +24,13 @@ class RenderInterpolation
 public:
 
 	void ResetRenderClock();
-	bool UpdateRenderInterpolation(GameBase& rGame, const std::vector<GridCoord>& rActiveCoordinates, GridCoord cameraCoordinate, bool bHaveRenderableCamera);
+	bool UpdateRenderInterpolation(const std::vector<GridCoord>& rActiveCoordinates, GridCoord cameraCoordinate, bool bHaveRenderableCamera);
 
 	// Pulls the game camera's target, runs the display-rate camera update for the coord the camera renders, and sets
 	// controller vibration from the decayed shake; shared by GameBase::Render() and the Main.cpp boot render.
 	// fSunDeltaTime is the render clock's advance this frame limited to [0, this frame's sim delta], or 0 while
 	// gbGraphicsPinned, so the sun stops whenever on-screen game time stops.
-	void UpdateCamera(const GameBase& rGame, const game::FrameInterpolate& rFrameInterpolate, float fSunDeltaTime);
+	void UpdateCamera(const game::FrameInterpolate& rFrameInterpolate, float fSunDeltaTime);
 
 	// Per-coord render interpolation in deduplicated, basis-coordinate-first order. GameBase::Render() and the Main.cpp
 	// boot path own its lifecycle and forward it as a span into Graphics::RenderMainPresentAcquire.

@@ -328,7 +328,7 @@ static int64_t MainThread(HINSTANCE hinstance)
 		game::FrameInterpolate::AllocateAndCopy(rOrigin, pGame->RenderFrame(pGame->mClientGridCoordinate).interpolate);
 		rOrigin.renderBasis = MakeRenderBasis(kOriginCoordinate, kOriginCoordinate);
 	}
-	pGame->mRenderInterpolation.UpdateCamera(*pGame, pGame->mRenderInterpolation.mRenderInterpolates.front(), 0.0f);
+	pGame->mRenderInterpolation.UpdateCamera(pGame->mRenderInterpolation.mRenderInterpolates.front(), 0.0f);
 
 	// Render and present once per framebuffer, then show window. An iteration whose head check recreates or defers the
 	// swapchain is skipped, not retried; the count is captured first because a swapchain-tier Destroy() resets the

@@ -99,34 +99,6 @@ struct std::formatter<engine::AlignmentIdentifier> : std::formatter<uint32_t>
 	}
 };
 
-template<>
-struct std::formatter<engine::Alignments> : std::formatter<std::string_view>
-{
-	template<typename CONTEXT>
-	typename CONTEXT::iterator format(const engine::Alignments& rAlignments, CONTEXT& rContext) const
-	{
-		char pcBuffer[48] {};
-		char* pWrite = pcBuffer;
-		for (char cCharacter : std::string_view("Alignments("))
-		{
-			*(pWrite++) = cCharacter;
-		}
-		pWrite = std::to_chars(pWrite, pcBuffer + sizeof(pcBuffer), std::ssize(rAlignments.alignmentPairs)).ptr;
-		*(pWrite++) = ')';
-		return std::formatter<std::string_view>::format(std::string_view(pcBuffer, pWrite - pcBuffer), rContext);
-	}
-};
-
-template<>
-struct std::formatter<engine::Uuid> : std::formatter<int64_t>
-{
-	template<typename CONTEXT>
-	typename CONTEXT::iterator format(const engine::Uuid identifier, CONTEXT& rContext) const
-	{
-		return std::formatter<int64_t>::format(identifier.iValue, rContext);
-	}
-};
-
 template<typename T>
 struct std::formatter<engine::Id<T>> : std::formatter<int64_t>
 {
