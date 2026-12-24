@@ -133,7 +133,6 @@ PipelineManager::PipelineManager()
 				{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
 				{.flags = DescriptorFlags::kMainLayoutUniformBuffers},
 				{.flags = DescriptorFlags::kCombinedSamplers, .iCount = shaders::kiMaxDebugTextures, .ppTextures = rTextures.mppDebugTextures},
-				{.flags = DescriptorFlags::kCombinedSamplers, .iCount = 3, .ppTextures = rTextures.mppLightingDepositTextures},
 				{.flags = DescriptorFlags::kCombinedSamplers, .iCount = shaders::kiMaxDebugTextures, .ppTextures = rTextures.mppDebugTexturesB},
 				{.flags = DescriptorFlags::kCombinedSamplers, .iCount = shaders::kiMaxDebugTextures, .ppTextures = rTextures.mppDebugTexturesC},
 			},

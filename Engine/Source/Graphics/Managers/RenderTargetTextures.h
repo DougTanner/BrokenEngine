@@ -38,7 +38,6 @@ public:
 	Texture mWindTextureTwo;
 
 	Texture mpLightingTextures[3];
-	Texture* mppLightingDepositTextures[3] {};
 	VkRenderPass mLightingVkRenderPass = VK_NULL_HANDLE;
 	VkFramebuffer mLightingVkFramebuffer = VK_NULL_HANDLE;
 
@@ -63,7 +62,7 @@ public:
 	// temporal result over the whole texture on refresh.
 	Texture mpLightingHistoryTextures[3];
 
-	// Debug texture array (channels A/B/C used by formats needing 3 textures per slot, e.g., spread direction combined)
+	// Debug texture array (channels A/B/C used by formats needing 3 textures per slot, e.g., combined direction)
 	int64_t miDebugTextureCount = 0;
 	Texture* mppDebugTextures[shaders::kiMaxDebugTextures] {};
 	Texture* mppDebugTexturesB[shaders::kiMaxDebugTextures] {};

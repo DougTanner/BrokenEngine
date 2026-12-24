@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Claim script prints a waiting line for every poll of the landing lock",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/ff6ee0c2-a8d8-4ead-bb2f-21346688850f",
+  "evidence": "Invoke-NextPlanClaim.ps1 moved to the background printed 11 near-identical waiting lines over four landings; main needed only the final JSON line; bounding: one waiting line per lock owner plus a wait total"
+}

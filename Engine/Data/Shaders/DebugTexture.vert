@@ -31,7 +31,7 @@ void main()
 		f4Area = globalLayout.f4VisibleArea;
 		fHeight = 0.0f;
 	}
-	else if (iFormat == kiDebugTextureFormatFloat16LinearVisibleArea || iFormat == kiDebugTextureFormatFloat16DepositDirectionCombined || iFormat == kiDebugTextureFormatFloat16SpreadDirectionCombined || iFormat == kiDebugTextureFormatUnormLightingDirectional)
+	else if (iFormat == kiDebugTextureFormatFloat16LinearVisibleArea || iFormat == kiDebugTextureFormatFloat16DirectionCombined || iFormat == kiDebugTextureFormatUnormLightingDirectional)
 	{
 		f4Area = globalLayout.f4LightingArea;
 		fHeight = globalLayout.fBaseHeight;

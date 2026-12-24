@@ -856,7 +856,6 @@ void RenderTargetTextures::CreateLightingTextures()
 	for (int64_t i = 0; i < 3; ++i)
 	{
 		mppLightingFinalTextures[i] = &mpCombineTextures[i];
-		mppLightingDepositTextures[i] = &mpLightingTextures[i];
 	}
 
 	RegisterDebugTextures();
@@ -874,14 +873,14 @@ void RenderTargetTextures::RegisterDebugTextures()
 	mpiDebugTextureFormats[0] = shaders::kiDebugTextureFormatTerrainElevation;
 
 	mppDebugTextures[kiTerrainDebugSlotCount + 0] = &mpLightingTextures[0];
-	mppDebugTexturesB[kiTerrainDebugSlotCount + 0] = &mpLightingTextures[0];
-	mppDebugTexturesC[kiTerrainDebugSlotCount + 0] = &mpLightingTextures[0];
+	mppDebugTexturesB[kiTerrainDebugSlotCount + 0] = &mpLightingTextures[1];
+	mppDebugTexturesC[kiTerrainDebugSlotCount + 0] = &mpLightingTextures[2];
 	mpiDebugTextureFormats[kiTerrainDebugSlotCount + 0] = shaders::kiDebugTextureFormatFloat16LinearVisibleArea;
 
 	mppDebugTextures[kiTerrainDebugSlotCount + 1] = &mpLightingTextures[0];
-	mppDebugTexturesB[kiTerrainDebugSlotCount + 1] = &mpLightingTextures[0];
-	mppDebugTexturesC[kiTerrainDebugSlotCount + 1] = &mpLightingTextures[0];
-	mpiDebugTextureFormats[kiTerrainDebugSlotCount + 1] = shaders::kiDebugTextureFormatFloat16DepositDirectionCombined;
+	mppDebugTexturesB[kiTerrainDebugSlotCount + 1] = &mpLightingTextures[1];
+	mppDebugTexturesC[kiTerrainDebugSlotCount + 1] = &mpLightingTextures[2];
+	mpiDebugTextureFormats[kiTerrainDebugSlotCount + 1] = shaders::kiDebugTextureFormatFloat16DirectionCombined;
 
 	for (int64_t i = 0; i < iPassCount; ++i)
 	{
@@ -889,7 +888,7 @@ void RenderTargetTextures::RegisterDebugTextures()
 		mppDebugTextures[iSlot] = &mSpreadTextures.at(i)[0];
 		mppDebugTexturesB[iSlot] = &mSpreadTextures.at(i)[1];
 		mppDebugTexturesC[iSlot] = &mSpreadTextures.at(i)[2];
-		mpiDebugTextureFormats[iSlot] = shaders::kiDebugTextureFormatFloat16SpreadDirectionCombined;
+		mpiDebugTextureFormats[iSlot] = shaders::kiDebugTextureFormatFloat16DirectionCombined;
 	}
 
 	int64_t iCombineSlot = kiTerrainDebugSlotCount + 2 + iPassCount;
