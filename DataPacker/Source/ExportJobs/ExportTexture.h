@@ -32,4 +32,5 @@ private:
 	void ProcessLiveCubemap(VkFormat vkFormat);
 	void ProcessArrayTexture(VkFormat vkFormat, int64_t iColumns, int64_t iRows);
 	void ProcessRegularTexture(VkFormat vkFormat);
+	void WriteTextureChunk(const common::TextureHeader& rTextureHeader, std::span<const std::byte> payload);
 };

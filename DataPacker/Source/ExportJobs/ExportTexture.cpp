@@ -183,17 +183,7 @@ void ExportTexture::ProcessKtxCubemap()
 	gli::texture_cube textureCube(texture);
 	ASSERT(textureCube.format() == gli::FORMAT_RGBA16_SFLOAT_PACK16);
 
-	int64_t iUncompressedSize = static_cast<int64_t>(textureCube.size());
-	std::vector<std::byte> compressed = Lz4Compress(std::span<const std::byte>(static_cast<const std::byte*>(textureCube.data()), static_cast<size_t>(iUncompressedSize)));
-
-	auto [pHeader, dataSpan] = AllocateHeaderAndData(std::ssize(compressed));
-	pHeader->iUncompressedSize = iUncompressedSize;
-	pHeader->textureHeader.iTextureWidth = textureCube[0].extent().x;
-	pHeader->textureHeader.iTextureHeight = textureCube[0].extent().y;
-	pHeader->textureHeader.iMipLevels = textureCube.levels();
-	pHeader->textureHeader.vkFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
-	pHeader->textureHeader.uiArrayLayers = 6;
-	std::memcpy(dataSpan.data(), compressed.data(), static_cast<size_t>(std::ssize(compressed)));
+	WriteTextureChunk(common::TextureHeader {.iTextureWidth = textureCube[0].extent().x, .iTextureHeight = textureCube[0].extent().y, .iMipLevels = static_cast<int64_t>(textureCube.levels()), .vkFormat = VK_FORMAT_R16G16B16A16_SFLOAT, .uiArrayLayers = 6}, std::span<const std::byte>(static_cast<const std::byte*>(textureCube.data()), textureCube.size()));
 }
 
 void ExportTexture::ProcessRawTexture(VkFormat vkFormat)
@@ -256,17 +246,7 @@ void ExportTexture::ProcessRawTexture(VkFormat vkFormat)
 		rawBytes = inflated;
 	}
 
-	std::vector<std::byte> compressed = Lz4Compress(rawBytes);
-
-	auto [pHeader, dataSpan] = AllocateHeaderAndData(std::ssize(compressed));
-	pHeader->iUncompressedSize = iUncompressedSize;
-	pHeader->textureHeader.iTextureWidth = iWidth;
-	pHeader->textureHeader.iTextureHeight = iHeight;
-	pHeader->textureHeader.iMipLevels = iMipMaps;
-	pHeader->textureHeader.vkFormat = vkFormat;
-	pHeader->textureHeader.uiArrayLayers = bRawHalfFloat ? 6ui32 : 1ui32;
-
-	std::memcpy(dataSpan.data(), compressed.data(), static_cast<size_t>(std::ssize(compressed)));
+	WriteTextureChunk(common::TextureHeader {.iTextureWidth = iWidth, .iTextureHeight = iHeight, .iMipLevels = iMipMaps, .vkFormat = vkFormat, .uiArrayLayers = bRawHalfFloat ? 6ui32 : 1ui32}, rawBytes);
 }
 
 void ExportTexture::ProcessLiveCubemap(VkFormat vkFormat)
@@ -307,18 +287,15 @@ void ExportTexture::ProcessLiveCubemap(VkFormat vkFormat)
 		}
 	}
 
-	int64_t iUncompressedSize = std::ssize(data);
-	std::vector<std::byte> compressed = Lz4Compress(std::span<const std::byte>(data.data(), static_cast<size_t>(iUncompressedSize)));
-
-	auto [pHeader, dataSpan] = AllocateHeaderAndData(std::ssize(compressed));
-	pHeader->iUncompressedSize = iUncompressedSize;
-	pHeader->textureHeader.iTextureWidth = iWidth;
-	pHeader->textureHeader.iTextureHeight = iHeight;
-	pHeader->textureHeader.iMipLevels = 1;
-	// The BC7 blocks hold the face images' sRGB-encoded colors, so the sRGB format makes sampling return linear light.
-	pHeader->textureHeader.vkFormat = VK_FORMAT_BC7_SRGB_BLOCK;
-	pHeader->textureHeader.uiArrayLayers = 6;
-	std::memcpy(dataSpan.data(), compressed.data(), static_cast<size_t>(std::ssize(compressed)));
+	WriteTextureChunk(common::TextureHeader
+	{
+		.iTextureWidth = iWidth,
+		.iTextureHeight = iHeight,
+		.iMipLevels = 1,
+		// The BC7 blocks hold the face images' sRGB-encoded colors, so the sRGB format makes sampling return linear light.
+		.vkFormat = VK_FORMAT_BC7_SRGB_BLOCK,
+		.uiArrayLayers = 6,
+	}, data);
 }
 
 void ExportTexture::ProcessArrayTexture(VkFormat vkFormat, int64_t iColumns, int64_t iRows)
@@ -356,17 +333,7 @@ void ExportTexture::ProcessArrayTexture(VkFormat vkFormat, int64_t iColumns, int
 		}
 	}
 
-	int64_t iUncompressedSize = std::ssize(data);
-	std::vector<std::byte> compressed = Lz4Compress(data);
-
-	auto [pHeader, dataSpan] = AllocateHeaderAndData(std::ssize(compressed));
-	pHeader->iUncompressedSize = iUncompressedSize;
-	pHeader->textureHeader.iTextureWidth = iCellWidth;
-	pHeader->textureHeader.iTextureHeight = iCellHeight;
-	pHeader->textureHeader.iMipLevels = iMipLevels;
-	pHeader->textureHeader.vkFormat = vkFormat;
-	pHeader->textureHeader.uiArrayLayers = static_cast<uint32_t>(iLayerCount);
-	std::memcpy(dataSpan.data(), compressed.data(), static_cast<size_t>(std::ssize(compressed)));
+	WriteTextureChunk(common::TextureHeader {.iTextureWidth = iCellWidth, .iTextureHeight = iCellHeight, .iMipLevels = iMipLevels, .vkFormat = vkFormat, .uiArrayLayers = static_cast<uint32_t>(iLayerCount)}, data);
 }
 
 void ExportTexture::ProcessRegularTexture(VkFormat vkFormat)
@@ -377,15 +344,15 @@ void ExportTexture::ProcessRegularTexture(VkFormat vkFormat)
 
 	std::vector<std::byte> data = texture.Export(vkFormat, {});
 
-	int64_t iUncompressedSize = std::ssize(data);
-	std::vector<std::byte> compressed = Lz4Compress(std::span<const std::byte>(data.data(), static_cast<size_t>(iUncompressedSize)));
+	WriteTextureChunk(common::TextureHeader {.iTextureWidth = texture.miWidth, .iTextureHeight = texture.miHeight, .iMipLevels = std::ssize(texture.mData), .vkFormat = vkFormat, .uiArrayLayers = 1}, data);
+}
+
+void ExportTexture::WriteTextureChunk(const common::TextureHeader& rTextureHeader, std::span<const std::byte> payload)
+{
+	std::vector<std::byte> compressed = Lz4Compress(payload);
 
 	auto [pHeader, dataSpan] = AllocateHeaderAndData(std::ssize(compressed));
-	pHeader->iUncompressedSize = iUncompressedSize;
-	pHeader->textureHeader.iTextureWidth = texture.miWidth;
-	pHeader->textureHeader.iTextureHeight = texture.miHeight;
-	pHeader->textureHeader.iMipLevels = std::ssize(texture.mData);
-	pHeader->textureHeader.vkFormat = vkFormat;
-	pHeader->textureHeader.uiArrayLayers = 1;
+	pHeader->iUncompressedSize = std::ssize(payload);
+	pHeader->textureHeader = rTextureHeader;
 	std::memcpy(dataSpan.data(), compressed.data(), static_cast<size_t>(std::ssize(compressed)));
 }

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/subagent-reporting.md",
+  "symptom": "main dispatches a native subagent with a path to a brief file instead of the brief text in its prompt",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/11acb270-2d22-4f1d-a7c6-037236826402",
+  "evidence": "Agent dispatch of the /over-engineering-review finder; prompt lacked the Role and Governing paths fields; the reviewer opened a separate brief file before starting and native prompt validation was bypassed"
+}
