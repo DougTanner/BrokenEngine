@@ -11,12 +11,12 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-function Complete-ForkPointRepair([int] $ExitCode, [string] $Status, [string] $Code, [string] $Message, $Context = $null, $ForkPoint = $null, $Baseline = $null, [bool] $Rebased = $false) {
+function Complete-ForkPointRepair([int] $ExitCode, [string] $Status, [string] $Code, [string] $Message, $Context = $null, $ForkPoint = $null, $Baseline = $null, [bool] $Rebased = $false, [Nullable[bool]] $BuildInputsChanged = $null) {
 	if ($ExitCode -ne 0) {
 		$Message = "Recovery guidance: .agents/references/session-fork-point-repair.md. $Message"
 	}
 	[ordered]@{
-		schemaVersion = 'broken-engine-fork-point-repair/v1'
+		schemaVersion = 'broken-engine-fork-point-repair/v2'
 		status = $Status
 		code = $Code
 		message = $Message
@@ -26,22 +26,25 @@ function Complete-ForkPointRepair([int] $ExitCode, [string] $Status, [string] $C
 		branch = if ($null -ne $Context) { $Context.Branch } else { $null }
 		baseline = $Baseline
 		rebased = $Rebased
+		buildInputsChanged = $BuildInputsChanged
 	} | ConvertTo-Json -Compress -Depth 8
 	exit $ExitCode
 }
 
 # Records Tip, the commit a finished replay is onto, as the session baseline and completes. Failure is a restore
 # failure after the replay, still recording Tip so the recorded baseline stays the session's fork point.
-function Complete-FinishedReplay([string] $Tip, $ForkPoint, [string] $Failure) {
+function Complete-FinishedReplay([string] $Tip, $ForkPoint, [string] $Failure, [string[]] $SyncedPrivateProjects = @()) {
+	$syncedPrefix = if ($SyncedPrivateProjects.Count -gt 0) { "Fast-forwarded session private project clone(s) ($($SyncedPrivateProjects -join ', ')) onto upstream. " } else { '' }
 	$replayed = "Replayed branch '$($context.Branch)'$(if ($null -ne $ForkPoint) { " from fork point $ForkPoint" }) onto $Tip"
 	try { Set-AgentWorktreeSessionConfig -Worktree $context.Worktree -Baseline $Tip }
 	catch {
 		$quotedWorktree = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($context.Worktree)
 		$reported = if ($Advance) { $Tip } else { $null }
-		Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "$replayed, but recording the new baseline in Git worktree config failed: $($_.Exception.Message) $Failure Record it manually with: ``git -C '$quotedWorktree' config --worktree --replace-all brokenengine.session.baseline $Tip``" $context $ForkPoint $reported $true
+		Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "${syncedPrefix}$replayed, but recording the new baseline in Git worktree config failed: $($_.Exception.Message) $Failure Record it manually with: ``git -C '$quotedWorktree' config --worktree --replace-all brokenengine.session.baseline $Tip``" $context $ForkPoint $reported $true
 	}
-	if (-not [string]::IsNullOrEmpty($Failure)) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "Replay target $Tip was recorded as the new baseline. $Failure" $context $ForkPoint $Tip $true }
-	Complete-ForkPointRepair 0 'pass' 'ok' "$replayed, and recorded that tip as the new baseline." $context $ForkPoint $Tip $true
+	if (-not [string]::IsNullOrEmpty($Failure)) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "${syncedPrefix}Replay target $Tip was recorded as the new baseline. $Failure" $context $ForkPoint $Tip $true }
+	$buildInputsChanged = $SyncedPrivateProjects.Count -gt 0 -or $null -eq $ForkPoint -or (Test-AgentWorktreeBuildInputsChanged $context.Worktree $ForkPoint $Tip)
+	Complete-ForkPointRepair 0 'pass' 'ok' "${syncedPrefix}$replayed, and recorded that tip as the new baseline." $context $ForkPoint $Tip $true $buildInputsChanged
 }
 
 function Complete-UnrecoverableForkPoint([string] $ForkPoint, [string] $Baseline) {
@@ -64,6 +67,7 @@ $context = $null
 try { $context = Get-AgentWorktreeSessionContext }
 catch { Complete-ForkPointRepair 1 'error' 'session.unresolved' "The session worktree could not be resolved: $($_.Exception.Message)" }
 
+$syncedNames = [Collections.Generic.List[string]]::new()
 if ($Advance) {
 	Import-Module (Join-Path $PSScriptRoot 'AgentScriptCommon.psm1') -Force -DisableNameChecking
 	Import-Module (Join-Path $PSScriptRoot 'SessionChangeInventory.psm1') -Force -DisableNameChecking
@@ -173,7 +177,6 @@ if ($Advance) {
 		}
 		catch { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' $_.Exception.Message $context $forkPoint $unchanged $false }
 	}
-	$syncedNames = [Collections.Generic.List[string]]::new()
 	foreach ($entry in $clonesToSync) {
 		try {
 			[void] (Repair-AgentWorktreeForkPoint $entry.Root $entry.UpstreamTip $entry.Branch $entry.Head)
@@ -183,7 +186,7 @@ if ($Advance) {
 	}
 	if (-not $engineBehind) {
 		$summary = if ($syncedNames.Count -gt 0) { "Fast-forwarded session private project clone(s) ($($syncedNames -join ', ')) onto upstream; the session branch already holds primary tip $($context.PrimaryTip)." } else { 'Neither the session branch nor any private project clone is behind; nothing was changed.' }
-		Complete-ForkPointRepair 0 'pass' 'ok' $summary $context -Baseline $unchanged
+		Complete-ForkPointRepair 0 'pass' 'ok' $summary $context -Baseline $unchanged -BuildInputsChanged ($syncedNames.Count -gt 0)
 	}
 }
 else {
@@ -201,4 +204,4 @@ catch {
 	if ($_.Exception.Data['Rebased'] -ne $true) { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' $_.Exception.Message $context $forkPoint $unchanged $false }
 	$failure = $_.Exception.Message
 }
-Complete-FinishedReplay $context.PrimaryTip $forkPoint $failure
+Complete-FinishedReplay $context.PrimaryTip $forkPoint $failure ([string[]] $syncedNames.ToArray())

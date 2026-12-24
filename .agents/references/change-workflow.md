@@ -342,15 +342,16 @@ handoffs, then presents the resolved plan for approval per `/next-plan`
 
 Order: after Step 3's pre-edit join, take `Pre-edit checks` (Step 3) and run
 (or rerun) on the unedited tree any `before the first edit` check that is
-deferred, unstarted (e.g., Tier 1), invalidated, or baseline-stale (the engine
-baseline SHA or any private project `HEAD` changed since it ran, unless the
-next bullet clears it). Reuse the remaining Step 3 results, then run slices in
-parallel.
+deferred, unstarted (e.g., Tier 1), invalidated, or baseline-stale (engine
+baseline or private project `HEAD` moved, unless the next bullet clears it).
+Reuse the remaining Step 3 results, then run slices in parallel.
 
-- when only the engine baseline SHA changed, a check that observes only a game,
-  ModelViewer, or DataPacker build, or a run of what that build produced, is not
-  stale if this exits 0:
-  `git diff --quiet <SHA the check ran on> <baseline SHA> -- ':!Documents' ':!.agents/*.md' ':!*AGENTS.md' ':!.agents/skills/code-quality-metrics/references/history'`
+- across syncs (never inspecting the synced diff), reuse a Step 3 pre-edit or
+  session post-edit result observing only a game, ModelViewer, or DataPacker
+  `/compile` build or `/agent-harness` run of it only when every sync since it
+  ran reported `buildInputsChanged: false` and later edits left its inputs
+  unchanged; any other sync (`true`, `null`, omitted) or check
+  (`Invoke-StaticChecks.ps1` reads excluded Markdown) is stale.
 - remaining or stale `before the first edit` checks use Step 3's executor rule;
   edit-interleaved checks follow `/compile` `## Purpose` (executor runs builds).
 - `implementer` runs `/implement-plan` for each disjoint slice — every tier.

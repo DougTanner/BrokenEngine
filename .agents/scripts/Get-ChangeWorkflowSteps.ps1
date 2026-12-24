@@ -104,8 +104,9 @@
 #
 # Output: plain text on stdout; rows open with the dispatch line Format-Rows emits (the open-round reprint has its own
 # and the prepare rows and done output share $prepareDispatch, always running a printed -StartRound and skipping other
-# rows already running or answered by a passing worker handoff or main-run Invoke-StaticChecks.ps1 result), then a
-# heading line before each run of one step's rows, each row one line:
+# rows already running or answered by a passing worker handoff returned since the session baseline, a Step 4 sync-reusable
+# game/ModelViewer/DataPacker /compile or /agent-harness handoff, or a current-baseline main-run Invoke-StaticChecks.ps1
+# result), then a heading line before each run of one step's rows, each row one line:
 #   - <role> <skill>[ <mode>]: <scope>[; after <active rows it waits for>][; Head <sha>[, <Project> head <sha>...] | the
 #     close row's -Results fill rule]
 # Review rows carry the Head clause, and /adversarial-review waits for the round's other review rows; the round's close
@@ -220,10 +221,12 @@ $startDispatch = 'Start each row once its after clause, if any, is satisfied. He
 $openDispatch = 'Start only a printed row that has no running worker and no handoff at the printed Head, once its after clause, if any, ' +
 	"is satisfied; the close row's fill rule governs a returned handoff. Headings add no wait."
 $prepareDispatch = 'Start a printed row that has no running worker once its after clause, if any, is satisfied, unless a passing ' +
-	'worker handoff or main-run Invoke-StaticChecks.ps1 result returned since the session baseline still applies to the current ' +
-	'edited inputs, covers every target its scope now names, and satisfies the row''s scope conditions; a row whose worker is ' +
-	'still running waits for its handoff, which that test then decides. Always run a printed -StartRound once its after clause, ' +
-	'if any, is satisfied. Headings add no wait.'
+	'worker handoff returned since the session baseline — or an earlier passing game, ModelViewer, or DataPacker /compile or ' +
+	'/agent-harness handoff reusable across syncs under .agents/references/change-workflow.md Step 4 (buildInputsChanged: false on ' +
+	'every sync since it ran, with no synced-diff file-list inspection) — or a passing main-run Invoke-StaticChecks.ps1 result at ' +
+	'the current baseline still applies to the current edited inputs, covers every target its scope now names, and satisfies the ' +
+	'row''s scope conditions; a row whose worker is still running waits for its handoff, which that test then decides. Always run a ' +
+	'printed -StartRound once its after clause, if any, is satisfied. Headings add no wait.'
 
 # Renders the active rows of a table in its order. Each row's dependency key is Name. After holds predecessor
 # keys or selectors: 'review' expands to active Review and resolve correctness rows (falling back to

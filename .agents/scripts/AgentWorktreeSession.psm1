@@ -367,4 +367,28 @@ function Resume-AgentWorktreeForkPoint([string] $Worktree) {
 	return [pscustomobject]@{ Baseline = $onto }
 }
 
-Export-ModuleMember -Function Get-AgentWorktreeSupportedClients, Get-AgentWorktreeSessionId, Format-AgentWorktreeReattachCommand, Get-AgentWorktreePrimaryCheckout, Get-AgentWorktreePrimaryIdentity, Get-AgentWorktreeRecords, Test-AgentWorktreeNoGitOperation, Test-AgentWorktreeAncestor, Set-AgentWorktreeSessionConfig, Get-AgentWorktreeSessionContext, Repair-AgentWorktreeForkPoint, Resume-AgentWorktreeForkPoint
+# Single owner of the path exclusions for deciding whether an engine sync changed any build or data input.
+# Fails closed ($true) on missing/flag-like refs or any non-zero git diff exit (including git errors).
+function Test-AgentWorktreeBuildInputsChanged([string] $RepositoryRoot, [string] $From, [string] $To) {
+	if ([string]::IsNullOrWhiteSpace($RepositoryRoot) -or [string]::IsNullOrWhiteSpace($From) -or [string]::IsNullOrWhiteSpace($To)) {
+		return $true
+	}
+	$fromRef = $From.Trim()
+	$toRef = $To.Trim()
+	if ($fromRef.StartsWith('-', [StringComparison]::Ordinal) -or $toRef.StartsWith('-', [StringComparison]::Ordinal)) {
+		return $true
+	}
+	$arguments = @(
+		'-C', $RepositoryRoot,
+		'diff', '--quiet', '--no-renames', $fromRef, $toRef, '--',
+		'.',
+		':(exclude)Documents',
+		':(exclude).agents/*.md',
+		':(exclude,glob)**/AGENTS.md',
+		':(exclude).agents/skills/code-quality-metrics/references/history'
+	)
+	$run = Invoke-AgentProcess 'git' $arguments $RepositoryRoot
+	return $run.ExitCode -ne 0
+}
+
+Export-ModuleMember -Function Get-AgentWorktreeSupportedClients, Get-AgentWorktreeSessionId, Format-AgentWorktreeReattachCommand, Get-AgentWorktreePrimaryCheckout, Get-AgentWorktreePrimaryIdentity, Get-AgentWorktreeRecords, Test-AgentWorktreeNoGitOperation, Test-AgentWorktreeAncestor, Set-AgentWorktreeSessionConfig, Get-AgentWorktreeSessionContext, Repair-AgentWorktreeForkPoint, Resume-AgentWorktreeForkPoint, Test-AgentWorktreeBuildInputsChanged

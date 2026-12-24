@@ -11,9 +11,11 @@ the workflow that runs those scripts stays in [`/next-plan`](../SKILL.md).
 module, resolves the authoritative primary, owner, and provisioned WorktreeCli
 path, and its baseline is provisional until a claim runs. When a claim result
 carries `sync`, set the session baseline to `sync.to`; otherwise keep the
-current baseline. On held-claim `prepare` results, `sync` also carries
-`planChanged` (boolean: whether the claimed Plan or its support folder changed
-in its owning repository's fast-forward range). The shared
+current baseline. On `prepare` results only, `sync` also carries booleans
+`planChanged` (whether the claimed Plan or its support folder changed in its
+owning repository's fast-forward range) and `buildInputsChanged` (whether the
+sync changed any engine build/data input or moved a private project clone).
+The shared
 [baseline rule](../../../references/subagent-reporting.md#session-baseline)
 owns its later use and storage.
 

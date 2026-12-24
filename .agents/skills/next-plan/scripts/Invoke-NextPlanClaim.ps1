@@ -5,7 +5,7 @@ $landingWaitClock=[Diagnostics.Stopwatch]::StartNew()
 $landingWaitBudgetMs=300000
 $landingPollMs=500
 $phaseMs=[ordered]@{}
-$result=[ordered]@{schemaVersion='broken-engine-next-plan-claim-result/v16';status='error';code='internal.error';message='Claim did not run.';nextAction='stop-report-to-user';claim=$null}
+$result=[ordered]@{schemaVersion='broken-engine-next-plan-claim-result/v17';status='error';code='internal.error';message='Claim did not run.';nextAction='stop-report-to-user';claim=$null}
 $liveClaim=$null
 $liveClaimExpiresAt=$null
 $releasedHolder=$null
@@ -25,7 +25,7 @@ function Complete-PhaseTiming([string]$Phase,[Diagnostics.Stopwatch]$PhaseClock,
 	if($phaseMs.Contains($Phase)){$phaseMs[$Phase]=[long]$phaseMs[$Phase]+$elapsedMs}else{$phaseMs[$Phase]=$elapsedMs}
 	if($elapsedMs -ge $SlowPhaseMs){[Console]::Error.WriteLine("NextPlanClaim: phase=$Phase elapsedMs=$elapsedMs totalMs=$($landingWaitClock.ElapsedMilliseconds)")}
 }
-function Complete-Claim([int]$ExitCode,[string]$Status,[string]$Code,[string]$Message,[string]$NextAction,[Nullable[bool]]$PlanChanged=$null){
+function Complete-Claim([int]$ExitCode,[string]$Status,[string]$Code,[string]$Message,[string]$NextAction,[Nullable[bool]]$PlanChanged=$null,[Nullable[bool]]$BuildInputsChanged=$null){
 	if($Status -cne 'pass'){Sync-LiveClaimLiveness}
 	if($null -ne $script:releasedHolder -and -not $result.Contains('holder')){$result.holder=$script:releasedHolder}
 	$result.status=$Status;$result.code=$Code;$result.message=$Message
@@ -41,6 +41,7 @@ function Complete-Claim([int]$ExitCode,[string]$Status,[string]$Code,[string]$Me
 	if($result.Contains('sync')){
 		$projectedSync=[ordered]@{to=[string]$result.sync.to}
 		if($Status -ceq 'pass' -and $NextAction -ceq 'prepare' -and $null -ne $PlanChanged){$projectedSync.planChanged=[bool]$PlanChanged}
+		if($Status -ceq 'pass' -and $NextAction -ceq 'prepare' -and $null -ne $BuildInputsChanged){$projectedSync.buildInputsChanged=[bool]$BuildInputsChanged}
 		$result.sync=$projectedSync
 	}
 	[Console]::Out.Write(($result|ConvertTo-Json -Depth 100 -Compress))
@@ -116,6 +117,19 @@ function Test-ClaimedPlanChanged($Context,$Sync,$PrivateStates,[string]$ClaimedP
 	if($diff.ExitCode -eq 0){return $false}
 	if($diff.ExitCode -eq 1){return $true}
 	Complete-Claim 1 'error' 'claim.session-sync-failed' "Checking whether claimed Plan '$ClaimedPlan' changed across the fast-forward failed: git diff --quiet exited $($diff.ExitCode). git reported: $($diff.Stderr.Trim())" 'stop-report-to-user'
+}
+function Test-SyncBuildInputsChanged($Context,$Sync){
+	if($Sync.Contains('privateProjects') -and $null -ne $Sync['privateProjects']){
+		foreach($entry in $Sync['privateProjects'].Values){
+			if($null -eq $entry){return $true}
+			$pFrom=[string]$entry['from'];$pTo=[string]$entry['to']
+			if([string]::IsNullOrWhiteSpace($pFrom) -or [string]::IsNullOrWhiteSpace($pTo) -or $pFrom -cne $pTo){return $true}
+		}
+	}
+	$from=[string]$Sync['from'];$to=[string]$Sync['to']
+	if([string]::IsNullOrWhiteSpace($from) -or [string]::IsNullOrWhiteSpace($to)){return $true}
+	if($from -ceq $to){return $false}
+	return Test-AgentWorktreeBuildInputsChanged $Context.Worktree $from $to
 }
 function Get-PlanSectionMetadata([string]$WorktreeRoot,[string]$PlanPath){
 	$fullPath=Join-Path $WorktreeRoot $PlanPath
@@ -719,7 +733,8 @@ try {
  $planMeta=Get-PlanSectionMetadata $context.Worktree $result.claim.plan
  $result.claim.lineCount=$planMeta.lineCount;$result.claim.sections=$planMeta.sections;$result.claim.tier=$planMeta.tier
  $planChanged=if($result.Contains('sync')){Test-ClaimedPlanChanged $context $result.sync $privateStates ([string]$result.claim.plan)}else{$null}
+ $buildInputsChanged=if($result.Contains('sync')){Test-SyncBuildInputsChanged $context $result.sync}else{$null}
  Clear-PartialSync
- if($finalClaimState -ceq 'existing'){Complete-Claim 0 'pass' 'reused' 'Existing Plan claim remains live for this session.' 'prepare' $planChanged}
- Complete-Claim 0 'pass' 'ok' 'Plan claimed for this session.' 'prepare' $planChanged
+ if($finalClaimState -ceq 'existing'){Complete-Claim 0 'pass' 'reused' 'Existing Plan claim remains live for this session.' 'prepare' $planChanged $buildInputsChanged}
+ Complete-Claim 0 'pass' 'ok' 'Plan claimed for this session.' 'prepare' $planChanged $buildInputsChanged
 } catch {if(Get-Command Test-NextPlanStateBlocker -ErrorAction SilentlyContinue){if(Test-NextPlanStateBlocker $_){Complete-Claim 2 'blocked' 'claim.context-conflict' $_.Exception.Message 'stop-report-to-user'}};Complete-Claim 1 'error' 'claim.failed' $_.Exception.Message 'stop-report-to-user'}
