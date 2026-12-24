@@ -152,6 +152,7 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 	// packed hit shape has corners: the one gate for the hit-shape overlay, whose lines are in the rest model's aligned
 	// space.
 	bool bOutlineActive = false;
+	int64_t iNextSelected = rApplication.miSelected;
 	if (!engine::gbShowImGui)
 	{
 		float fScale = engine::UiScale();
@@ -329,7 +330,7 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 				const char* pcName = std::string_view(pcPath).starts_with(kModelsDirectory) ? pcPath + kModelsDirectory.size() : pcPath;
 				if (ImGui::Selectable(pcName, i == rApplication.miSelected))
 				{
-					rApplication.SelectModel(i - rApplication.miSelected);
+					iNextSelected = i;
 				}
 				ImGui::SetItemTooltip("%s", pcPath);
 				if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
@@ -693,6 +694,8 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 	}
 	pCamera->mCameraInput.iScrollDelta = iScrollDelta;
 	engine::gpGraphics->Refresh();
+	// This frame's model draw is already published, so the selection changes only after the overlays above have used it.
+	rApplication.SelectModel(iNextSelected - rApplication.miSelected);
 }
 
 } // namespace game
