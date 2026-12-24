@@ -207,9 +207,10 @@ one thing to do next, drawn from these seven values:
   [the `/next-plan` steps](../SKILL.md#steps) step 9 checkpoint once, then
   report the result and let the user decide what happens next, retaining a held
   claim per the first paragraph after this list.
-- `stop-no-checkpoint` — `none-available`: report the result, on another
-  session's or computer's claim per
-  [claim-exceptions.md](claim-exceptions.md#takeover), and stop; run neither
+- `stop-no-checkpoint` — `none-available`: after an `-Among` claim, first
+  repeat [the `/next-plan` steps](../SKILL.md#steps) steps 2 and 3, picking
+  only rows whose `path` this run has not yet passed to `-Among`. With no such
+  row left, and in every other case, report the result and stop; run neither
   step 9 nor a landing gate.
 - `checkpoint-followup-gate` — claim deferred or absent; run
   [the `/next-plan` steps](../SKILL.md#steps) step 9 once, then use a

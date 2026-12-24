@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Step 2 stops on a listing with no eligible row although primary already holds a newer fitting Plan the session tree lacks",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/20de312d-fa94-4680-b7a9-b589d0d1247c",
+  "evidence": "Get-NextPlanList.ps1 -Top 500 listed 20 Plans, none eligible, while Get-NextPlanContext showed SessionHead 5e53a942b behind PrimaryTip c81f33ddf, whose commit added a fitting free Plan; main used two undocumented git reads of primary and passed the unlisted path to -Among; following step 2 would have ended the run with claimable work left."
+}
