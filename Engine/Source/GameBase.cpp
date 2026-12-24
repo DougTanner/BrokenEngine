@@ -902,6 +902,16 @@ game::Frame& GameBase::CreateCellFrame(Cell& rCell, GridCoord coordinate)
 	rCell.ppSnapshots[0] = std::make_unique<game::Frame>();
 	game::Frame& rFrame = *rCell.ppSnapshots[0];
 #else
+	// Cells from a grid save or a replay can carry identifiers at or above muiNextFrameId, so skip every one a live cell holds.
+	// rCell is already in mCells without a frame, so its pCurrent is null here.
+	while (std::ranges::any_of(mCells, [this](const std::pair<const GridCoord, Cell>& rPair)
+	{
+		return rPair.second.pCurrent != nullptr && rPair.second.pCurrent->postRender.uiFrameIdentifier == muiNextFrameId;
+	}))
+	{
+		++muiNextFrameId;
+	}
+
 	rCell.pCurrent = std::make_unique<game::Frame>();
 	game::Frame& rFrame = *rCell.pCurrent;
 #endif

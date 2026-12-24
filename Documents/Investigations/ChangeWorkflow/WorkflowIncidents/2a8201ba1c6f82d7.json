@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main bundles several skill documents into one shell read instead of one Read per document",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/11acb270-2d22-4f1d-a7c6-037236826402",
+  "evidence": "Three shell reads of SKILL.md files: a foreach over update-affected-code, code-style-review and over-engineering-review (11637 chars); a foreach over repo-code-review and comment-review (8803 chars); Get-Content of update-claude-docs/SKILL.md chained after Invoke-StaticChecks.ps1. Bounding: one Read per SKILL.md; Documents/Plans/ChangeWorkflow/BlockMainShellWorkflowDocReads.md already plans the hook check."
+}
