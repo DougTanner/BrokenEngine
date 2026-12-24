@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "default run hides every other due row while primary is ahead",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f4be5d6f-02b6-4ad9-a50f-2124de4d1dbe",
+  "evidence": "Four runs printed only the Repair-SessionForkPoint.ps1 row; each cost a sync dispatch and a rerun before any other due row was visible."
+}

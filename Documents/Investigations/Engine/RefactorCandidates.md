@@ -19,6 +19,20 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-23 claude/f4be5d6f-02b6-4ad9-a50f-2124de4d1dbe —
+  Projects/ModelViewer/Source/Main.cpp:89 — leave the switch when there is no
+  ImGui context as well as during text editing (`== nullptr ||` instead of
+  `!= nullptr &&`); the application is created before Graphics, which owns the
+  context, and destroyed after it (`Main.cpp:199-206`), so a live context means
+  a live application; the only behavior change is that F3 and Q also do nothing
+  while no context exists — makes unnecessary:
+  Projects/ModelViewer/Source/Main.cpp:93 and :110
+  (`gpModelViewerApplication != nullptr`)
+- 2026-12-23 claude/f4be5d6f-02b6-4ad9-a50f-2124de4d1dbe —
+  `Engine/Source/Input/Input.cpp:343` — the game's input poll and ModelViewer's
+  `WM_KEYDOWN` case each read ImGui's internal `PlatformImeData.WantTextInput`
+  to ask whether text is being typed — share one inline test in
+  `ImGuiManager.h`
 - 2026-12-23 claude/1b005436-ac1b-4ebc-9edd-5163eae32c89 —
   `Engine/Source/Frame/FrameUtils.h:400` — the only call of `DestroyElement`
   always passes the full `Members()` tuples of both collections as two extra

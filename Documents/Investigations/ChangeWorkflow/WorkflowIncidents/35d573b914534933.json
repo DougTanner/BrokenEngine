@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness",
+  "symptom": "capture.mutex-held gives no way to wait for the other game client to exit",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f4be5d6f-02b6-4ad9-a50f-2124de4d1dbe",
+  "evidence": "Invoke-ModelViewerCapture.ps1 -Flight probes the mutex once and exits capture.mutex-held, routed to BLOCKED; two runner dispatches returned 0/2 and a third had to be sent to wait."
+}

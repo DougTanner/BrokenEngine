@@ -67,39 +67,9 @@ static LRESULT CALLBACK WindowProcedure(HWND hwnd, UINT uiMessage, WPARAM uiWord
 	switch (uiMessage)
 	{
 		case WM_KEYDOWN:
-			if (uiWordParameter == VK_SPACE && (iLongParameter & (1i64 << 30)) == 0 && gpModelViewerApplication != nullptr && (ImGui::GetCurrentContext() == nullptr || !ImGui::GetIO().WantCaptureKeyboard))
-			{
-				gpModelViewerApplication->TogglePause();
-				return 0;
-			}
-			if constexpr (kbDebugInput)
-			{
-				if (uiWordParameter == VK_F3 && (iLongParameter & (1i64 << 30)) == 0 && (ImGui::GetCurrentContext() == nullptr || !ImGui::GetIO().WantCaptureKeyboard))
-				{
-					engine::gbShowImGui = !engine::gbShowImGui;
-					return 0;
-				}
-			}
 			if (uiWordParameter == VK_F4 && (GetKeyState(VK_SHIFT) & 0x8000) == 0 && (GetKeyState(VK_CONTROL) & 0x8000) == 0 && (GetKeyState(VK_MENU) & 0x8000) == 0 && (GetKeyState(VK_LWIN) & 0x8000) == 0 && (GetKeyState(VK_RWIN) & 0x8000) == 0)
 			{
 				engine::gbQuit.store(true, std::memory_order_relaxed);
-				return 0;
-			}
-			if (uiWordParameter == 'Q' && (ImGui::GetCurrentContext() == nullptr || !ImGui::GetIO().WantCaptureKeyboard))
-			{
-				sbComparisonHeld = true;
-			}
-			if ((uiWordParameter == 'W' || uiWordParameter == 'E' || uiWordParameter == 'R' || uiWordParameter == VK_BACK) && (iLongParameter & (1i64 << 30)) == 0 && gpModelViewerApplication != nullptr && (ImGui::GetCurrentContext() == nullptr || !ImGui::GetIO().WantCaptureKeyboard))
-			{
-				UpdateDefaultComparison(*gpModelViewerApplication, sbComparisonHeld);
-				if (uiWordParameter == VK_BACK)
-				{
-					ResetLightingPreset(*gpModelViewerApplication);
-				}
-				else
-				{
-					SelectLightingPreset(*gpModelViewerApplication, uiWordParameter == 'W' ? 0 : uiWordParameter == 'E' ? 1 : 2);
-				}
 				return 0;
 			}
 			if (!engine::PhysicalInputSuppressed() && uiWordParameter == VK_F9 && (iLongParameter & (1i64 << 30)) == 0)
@@ -111,6 +81,42 @@ static LRESULT CALLBACK WindowProcedure(HWND hwnd, UINT uiMessage, WPARAM uiWord
 				else
 				{
 					sbScreenshotRequested = true;
+				}
+				return 0;
+			}
+			// The keys below act only outside text editing. A dragged slider also sets io.WantCaptureKeyboard, and
+			// io.WantTextInput is one frame older than PlatformImeData.WantTextInput.
+			if (ImGui::GetCurrentContext() != nullptr && ImGui::GetCurrentContext()->PlatformImeData.WantTextInput)
+			{
+				break;
+			}
+			if (uiWordParameter == VK_SPACE && (iLongParameter & (1i64 << 30)) == 0 && gpModelViewerApplication != nullptr)
+			{
+				gpModelViewerApplication->TogglePause();
+				return 0;
+			}
+			if constexpr (kbDebugInput)
+			{
+				if (uiWordParameter == VK_F3 && (iLongParameter & (1i64 << 30)) == 0)
+				{
+					engine::gbShowImGui = !engine::gbShowImGui;
+					return 0;
+				}
+			}
+			if (uiWordParameter == 'Q')
+			{
+				sbComparisonHeld = true;
+			}
+			if ((uiWordParameter == 'W' || uiWordParameter == 'E' || uiWordParameter == 'R' || uiWordParameter == VK_BACK) && (iLongParameter & (1i64 << 30)) == 0 && gpModelViewerApplication != nullptr)
+			{
+				UpdateDefaultComparison(*gpModelViewerApplication, sbComparisonHeld);
+				if (uiWordParameter == VK_BACK)
+				{
+					ResetLightingPreset(*gpModelViewerApplication);
+				}
+				else
+				{
+					SelectLightingPreset(*gpModelViewerApplication, uiWordParameter == 'W' ? 0 : uiWordParameter == 'E' ? 1 : 2);
 				}
 				return 0;
 			}

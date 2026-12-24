@@ -1,0 +1,7 @@
+{
+  "owner": "AGENTS.md",
+  "symptom": "working-directory rule sits only in the repository-script block",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f4be5d6f-02b6-4ad9-a50f-2124de4d1dbe",
+  "evidence": "The PreToolUse hook refused 20 worker calls using cd or Set-Location for ordinary reads and searches; each was redone."
+}

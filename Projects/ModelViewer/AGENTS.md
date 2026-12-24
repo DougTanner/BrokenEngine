@@ -20,10 +20,9 @@ shows the land the game does.
 TAB, Left/Right, SPACE, F3, Q and W/E/R/Backspace act only outside text
 editing. TAB and Left/Right act once per non-repeat press and are then withheld
 from ImGui, whose tabbing would start a slider's text entry; during text editing
-they reach ImGui as usual. SPACE, F3 (Debug and Profile builds) and the
-W/E/R/Backspace taps act once per non-repeat press after ImGui has seen them;
-taps apply in received order before rendering. Q acts on every press, repeats
-included.
+they reach ImGui as usual. SPACE, F3 (Debug builds) and the W/E/R/Backspace taps
+act once per non-repeat press after ImGui has seen them; taps apply in received
+order before rendering. Q acts on every press, repeats included.
 
 TAB toggles orbit preview and autonomous flight. Flight adds a Flight tab to the
 right window, selected when TAB enters flight with the panels shown and removed

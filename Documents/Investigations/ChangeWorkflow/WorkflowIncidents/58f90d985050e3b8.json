@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Invoke-PreToolUseHook.ps1",
+  "symptom": "Rejects a harness runner's inline bounded polling loop that uses a short sleep",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f4be5d6f-02b6-4ad9-a50f-2124de4d1dbe",
+  "evidence": "A top-level wait loop and a Monitor until-loop on the viewer mutex were refused while the same loop inside a quoted pwsh -Command passed; two runners improvised a wait."
+}
