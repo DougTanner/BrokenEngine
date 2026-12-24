@@ -40,12 +40,7 @@ static bool ProjectGroundPoint(float fX, float fY, ImVec2& rOutPoint)
 // future project may want the game-agnostic part moved into shared engine code, depending on its requirements.
 void MapScreen::Render()
 {
-	// Closing the map by any path, TAB included, cancels a hold pick.
 	FleetSelection& rSelection = gpGame->mFleetSelection;
-	if (!gpGame->MapOpen())
-	{
-		rSelection.mHoldPickFleetGuid = {};
-	}
 	bool bHoldPick = !(rSelection.mHoldPickFleetGuid == FleetGuid {});
 
 	float fOpacity = gpGame->MapOpacity();
@@ -228,7 +223,6 @@ void MapScreen::Render()
 	 && !ImGui::GetIO().WantCaptureMouse && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
 	{
 		FleetGuid pickFleetGuid = rSelection.mHoldPickFleetGuid;
-		rSelection.mHoldPickFleetGuid = {};
 		gpGame->ToggleMap();
 
 		// Only the HUD's focused-flagship gate updates the shared control, so a mark set for any other fleet would

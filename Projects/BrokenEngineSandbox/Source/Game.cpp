@@ -165,6 +165,8 @@ void Game::ToggleMap()
 	else
 	{
 		engine::gpCamera->ReleaseFramingOverride(gMapBlendSeconds.mfCurrent);
+		// Closing the map by any path, TAB included, cancels a hold pick.
+		mFleetSelection.mHoldPickFleetGuid = {};
 	}
 }
 

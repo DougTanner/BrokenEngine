@@ -114,8 +114,5 @@ These look similar but are needed, so keep them:
 
 - Tier 1: local, behavior-preserving, client-only code with no signature change.
   No determinism, wire, save, replay, threading or shader exposure.
-- `Documents/Plans/Game/CancelHoldPickWhenMapCloses.md` cites the hold-pick clear
-  in `FleetSelection::Clear` by line number. This change moves that line but not
-  its behavior, and neither Plan needs the other first.
 - Paths without a leading `Engine/` or `Projects/` are relative to
   `Projects/BrokenEngineSandbox/Source/`. Line numbers are from commit 1057c998d.

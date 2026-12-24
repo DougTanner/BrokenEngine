@@ -152,6 +152,4 @@ starts a fresh game.
 ## Notes
 
 - The finding came from reading the code. Nothing was built or run.
-- `Documents/Plans/Game/CancelHoldPickWhenMapCloses.md` also edits `Game.cpp`, in
-  a different function. Neither Plan needs the other first.
 - Line numbers are from commit 1057c998d.
