@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/next-plan",
-  "symptom": "Main reads the full implementation diff itself",
-  "date": "2026-12-23",
-  "sessionBranch": "claude/6a016ffa-0030-4941-a0f7-a043048ca0b6",
-  "evidence": "git diff --stat followed by git diff after the implementation handoffs returned; the stat and handoffs were enough to dispatch the next steps; bounding: keep the stat, leave the diff to the affected-code worker and reviewers."
-}

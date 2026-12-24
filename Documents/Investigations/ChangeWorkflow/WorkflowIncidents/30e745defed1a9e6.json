@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/next-plan",
-  "symptom": "Main reads the full implementation diff itself",
-  "date": "2026-12-23",
-  "sessionBranch": "claude/cb787bdd-bb7a-46d9-a69b-98329db7c2ed",
-  "evidence": "selector: git diff HEAD in main after Repair-SessionForkPoint.ps1 -Advance; result: the full two-file diff entered main although the advance worker handoff already reported the patch comparison and conflict disposition; bounding: use that handoff and leave the diff to the dispatched reviewer"
-}

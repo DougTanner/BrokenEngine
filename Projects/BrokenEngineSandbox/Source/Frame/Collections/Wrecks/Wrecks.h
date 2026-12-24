@@ -36,8 +36,8 @@ struct WrecksInterpolate : public engine::Collection<WrecksInterpolate>
 struct WrecksPostRender : public engine::Collection<WrecksPostRender>
 {
 	static void Update(Frame& __restrict rFrame, const Frame& __restrict rPreviousFrame, const engine::CellStaticData& rStaticData);
-	// Drops every sunk wreck, and the other wrecks of a cell only when the camera's cell loaded area does not overlap
-	// that cell.
+	// Drops every sunk wreck, and the other wrecks of a cell only when it is neither the client's cell (the origin cell
+	// while there is no live flagship) nor overlapped by the camera's cell loaded area.
 	static void Destroy(Frame& __restrict rFrame, const engine::CellStaticData& rStaticData);
 	// Captures each Battleships row on its first dying tick, then emits one hull explosion per wreck younger than
 	// kWreckExplosionDuration.

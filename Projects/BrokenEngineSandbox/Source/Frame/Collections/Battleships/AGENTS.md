@@ -78,11 +78,12 @@ its death explosions (`## Wreck Invariants`).
   `## Simulation and Visual State` give, is not retried, so that tick emits
   none.
 - Its PostRender Destroy marks every sinking wreck whose hull top is below the
-  water, and marks the other wrecks of a cell only when the cell's hexagon does
-  not overlap the camera's cell loaded area (`mf4CellLoadedArea`), by the client
-  subscription's `RectangleOverlapsHex` test; only the main thread writes that
-  member. The game Destroy fold compacts the marked rows in the same phase, so
-  no stored or render frame holds a marked wreck.
+  water, and marks the other wrecks of a cell only when the cell is neither the
+  client's cell (the origin cell while there is no live flagship) nor one whose
+  hexagon overlaps the camera's cell loaded area (`mf4CellLoadedArea`), by the
+  client subscription's `RectangleOverlapsHex` test; only the main thread writes
+  that member. The game Destroy fold compacts the marked rows in the same phase,
+  so no stored or render frame holds a marked wreck.
 - Every full state the client adopts replaces the cell's whole Frame with one
   whose `ServerRead` filled only the collections both builds share, so the
   cell's wrecks are lost there (resync, reconnect, restarted stream, update
