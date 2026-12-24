@@ -80,16 +80,17 @@
 #     card update records an accepted edit-interleaved review remedy as an execution-card criterion per
 #     /compile ## Purpose).
 #     A default run writes no object or ref. With L open it prints L's rows; with a round owed on a session branch that
-#     lacks the primary tip, or whose private project clone lacks its upstream's advertised tip (read by git ls-remote), it
-#     prints only the sync row: main runs Repair-SessionForkPoint.ps1 -Advance -Baseline <this -Baseline>, handing a
-#     non-zero exit to an implementer, and passes the reported baseline as -Baseline to the next run. Else with a round
-#     owed it prints the prepare rows, each When evaluated on D(B) (/update-affected-code only when L is absent or closed
-#     done, /update-claude-docs only before a words round), then the -StartRound row after every printed row except
-#     /agent-harness, which it also waits for when the round runs /verify-acceptance.
+#     owes a sync for sync-relevant primary or private-project movement (per SessionChangeInventory.psm1
+#     Get-SessionSyncRequirement), it prints only the sync row: main runs
+#     Repair-SessionForkPoint.ps1 -Advance -Baseline <this -Baseline>, handing a non-zero exit to an implementer, and
+#     passes the reported baseline as -Baseline to the next run. Else with a round owed it prints the prepare rows, each
+#     When evaluated on D(B) (/update-affected-code only when L is absent or closed done, /update-claude-docs only before
+#     a words round), then the -StartRound row after every printed row except /agent-harness, which it also waits for when
+#     the round runs /verify-acceptance.
 #     -StartRound freezes the round and prints its review rows and its close row, or, when the frozen diffs owe none,
-#     the done output with no ref moved. On a session branch behind primary or a private project upstream it freezes
+#     the done output with no ref moved. On a session branch that owes a sync (per Get-SessionSyncRequirement) it freezes
 #     nothing and prints the default run's output; on any other session branch it first refuses while -Baseline does
-#     not resolve to the primary tip.
+#     not resolve to the session baseline.
 #   -CloseRound -RepositoryRoot -Head <the open round's snapshot> -Results '<key>=<severity>,...': one value per
 #     printed key, filled as the close row prints. The round's highest decides for every accepted finding of the
 #     round: Next is repeat on Critical or High, check on Medium or Low in an ordinary round, else done. It writes the
@@ -135,7 +136,7 @@
 #
 # Exit codes:
 #   0 - prints the rows
-#   2 - an inventory did not pass, -StartRound found an open round or a -Baseline other than the primary tip, a freeze
+#   2 - an inventory did not pass, -StartRound found an open round or a -Baseline other than the session baseline, a freeze
 #       refused for a Git operation in progress or an unmerged path in the worktree or a private project clone, a
 #       -CloseRound refusal, or a failed compare-and-swap; one stderr line names it
 #   1 - unexpected error; one stderr line
@@ -159,7 +160,6 @@ Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'SessionChangeInventory.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'ReviewRounds.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'AgentScriptCommon.psm1') -Force -DisableNameChecking
-Import-Module (Join-Path $PSScriptRoot 'AgentWorktreeSession.psm1') -Force -DisableNameChecking
 
 $script:Utf8 = [Text.UTF8Encoding]::new($false)
 
@@ -333,34 +333,6 @@ function Get-DoneLines([object] $State) {
 	) $prepareDispatch
 	$lines.Add($(if ($null -ne $State.Last) { "Review rounds: done at round $($State.Last.Number)" } else { 'Review rounds: none owed' }))
 	return , $lines
-}
-
-# Null off a session branch; else the primary tip and why the session is behind (none when current): the session
-# branch lacks the primary tip, a private project clone's configured upstream advertises a tip other than its tracking
-# ref (git ls-remote, so nothing is fetched), or a clone lacks that ref.
-function Get-SessionBehind([string] $Root) {
-	$branch = "$(& git -C $Root branch --show-current 2>$null)".Trim()
-	if ($null -eq (Get-AgentWorktreeSessionId -Branch $branch)) { return $null }
-	$context = Get-AgentWorktreeSessionContext $Root
-	$reasons = [Collections.Generic.List[string]]::new()
-	& git -C $Root merge-base --is-ancestor $context.PrimaryTip HEAD
-	if ($LASTEXITCODE -ne 0) { $reasons.Add("the session branch lacks primary tip $($context.PrimaryTip)") }
-	foreach ($repo in @(Get-AgentPrivateProjectRepositories $Root)) {
-		$clone = $repo.Root
-		& git -C $clone rev-parse --verify --quiet 'HEAD^{commit}' *> $null
-		if ($LASTEXITCODE -ne 0) { throw "The private project repository '$($repo.Name)' at '$clone' has no initial commit (unborn HEAD)." }
-		$cloneBranch = @(Invoke-AgentGit @('-C', $clone, 'branch', '--show-current'))[0].Trim()
-		$remote = @(Invoke-AgentGit @('-C', $clone, 'config', '--get', "branch.$cloneBranch.remote"))[0].Trim()
-		$merge = @(Invoke-AgentGit @('-C', $clone, 'config', '--get', "branch.$cloneBranch.merge"))[0].Trim()
-		$tracking = @(Invoke-AgentGit @('-C', $clone, 'rev-parse', '@{upstream}'))[0].Trim()
-		$advertised = "$(@(Invoke-AgentGit @('-C', $clone, 'ls-remote', $remote, $merge)) | Select-Object -First 1)".Split("`t")[0].Trim()
-		if ($advertised -cne $tracking) { $reasons.Add("the $($repo.Name) clone's upstream is at $advertised, past its tracking ref $tracking") }
-		else {
-			& git -C $clone merge-base --is-ancestor $tracking HEAD
-			if ($LASTEXITCODE -ne 0) { $reasons.Add("the $($repo.Name) clone lacks its upstream tip $tracking") }
-		}
-	}
-	return [pscustomobject] @{ PrimaryTip = $context.PrimaryTip; Reasons = [string[]] $reasons.ToArray() }
 }
 
 # The first diagnosis trigger after a favor wrap-up signal failed to stop the churn; from it main asks the user instead.
@@ -577,11 +549,12 @@ try {
 		# One read of the ref: the round planned from it and the compare-and-swap from its Tip.
 		$chain = Get-ReviewRoundState -RepositoryRoot $root -ChainOnly
 		if ($chain.Open) { Exit-Refused "round $($chain.Last.Number) is open; close it with the -CloseRound row a default run prints." }
-		$behind = Get-SessionBehind $root
+		$behind = Get-SessionSyncRequirement -RepositoryRoot $root
+		if ($null -ne $behind -and $null -ne $behind.Failure) { Exit-Refused $behind.Failure }
 		if ($null -eq $behind -or $behind.Reasons.Count -eq 0) {
 			if ($null -ne $behind) {
 				$resolvedBaseline = "$(& git -C $root rev-parse --verify --quiet "$Baseline^{commit}" 2>$null)".Trim()
-				if ($resolvedBaseline -cne $behind.PrimaryTip) { Exit-Refused "-Baseline '$Baseline' is not the session baseline, primary tip $($behind.PrimaryTip); rerun the default run with -Baseline $($behind.PrimaryTip)." }
+				if ($resolvedBaseline -cne $behind.Baseline) { Exit-Refused "-Baseline '$Baseline' is not the session baseline $($behind.Baseline); rerun the default run with -Baseline $($behind.Baseline)." }
 			}
 			$engineOld = $chain.Tip
 			$parent = $null
@@ -612,7 +585,25 @@ try {
 	if ($null -ne $state.Failure) { Exit-Refused $state.Failure }
 	if ($state.Open) { Exit-Printed ([string[]] (Get-RoundLines $state.Plan $state.Last.Snapshot @($state.Last.PrivateProjects.get_Values()) $openDispatch).ToArray()) }
 	if ($state.Plan.Done) { Exit-Printed ([string[]] (Get-DoneLines $state).ToArray()) }
-	if (-not $StartRound) { $behind = Get-SessionBehind $root }
+	$plan = $state.Plan
+	if (-not $StartRound) {
+		# Invoke-StaticChecks.ps1 and Get-SessionSyncRequirement inspect the full session baseline diff,
+		# so evaluate full-session entries even during a review retest where $plan.DB holds only changes
+		# since the last snapshot.
+		$sessionEntries = if ($null -eq $state.Last) {
+			@($plan.DB.entries)
+		}
+		else {
+			$fullSessionDoc = Get-SessionChangeInventory -RepositoryRoot $root -Baseline $Baseline -IncludeUntracked
+			if ($null -eq $fullSessionDoc -or $fullSessionDoc.status -cne 'pass') {
+				$reason = if ($null -ne $fullSessionDoc) { "$($fullSessionDoc.code): $($fullSessionDoc.message)" } else { 'no result returned' }
+				Exit-Refused "the session change inventory did not pass: $reason"
+			}
+			@($fullSessionDoc.entries)
+		}
+		$behind = Get-SessionSyncRequirement -RepositoryRoot $root -SessionEntries $sessionEntries -SessionEntriesBaseline $plan.DB.baselineSha
+		if ($null -ne $behind -and $null -ne $behind.Failure) { Exit-Refused $behind.Failure }
+	}
 	if ($null -ne $behind -and $behind.Reasons.Count -gt 0) {
 		Exit-Printed ([string[]] (Format-Rows @(
 			@{ Step = $review; When = $true; Role = 'main'; Name = 'Repair-SessionForkPoint.ps1'; Mode = ''; After = @()
@@ -622,25 +613,10 @@ try {
 		)).ToArray())
 	}
 
-	$plan = $state.Plan
 	$t = $plan.DB.triggers
 	$afterDone = $null -eq $state.Last -or $state.Last.Close.Next -ceq 'done'
 	$vcxprojScope = (@($t.vcxprojCandidates) | ForEach-Object { "$($_.path) ($($_.reason))" }) -join ', '
 
-	# Invoke-StaticChecks.ps1 inspects the full session baseline diff, so the WorktreeCli build wait
-	# must evaluate full-session entries even during a review retest where $plan.DB holds only changes
-	# since the last snapshot.
-	$sessionEntries = if ($null -eq $state.Last) {
-		@($plan.DB.entries)
-	}
-	else {
-		$fullSessionDoc = Get-SessionChangeInventory -RepositoryRoot $root -Baseline $Baseline -IncludeUntracked
-		if ($null -eq $fullSessionDoc -or $fullSessionDoc.status -cne 'pass') {
-			$reason = if ($null -ne $fullSessionDoc) { "$($fullSessionDoc.code): $($fullSessionDoc.message)" } else { 'no result returned' }
-			Exit-Refused "the session change inventory did not pass: $reason"
-		}
-		@($fullSessionDoc.entries)
-	}
 	$waitsForWorktreeCliBuild = Test-WorktreeCliStaticCheckWait $sessionEntries
 	$staticChecksScope = if ($waitsForWorktreeCliBuild) { "-IncludeUntracked; wait only for the WorktreeCli candidate /compile (other target builds run in parallel)$staticChecksSkipSuffix" } else { "-IncludeUntracked$staticChecksSkipSuffix" }
 	$staticChecksAfter = if ($waitsForWorktreeCliBuild) { @('/update-affected-code', '/code-style-review', '/update-vcxproj', 'edit-interleaved checks', '/compile') } else { @('/update-affected-code', '/code-style-review', '/update-vcxproj', 'edit-interleaved checks') }

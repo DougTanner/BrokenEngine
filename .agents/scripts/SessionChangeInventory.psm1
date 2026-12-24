@@ -10,7 +10,8 @@
 # -LandedPrivateProjectCommit <Name>=<sha> entries, each matching that clone's head, replace that
 # clone's baseline with the commit's parent.
 # Get-ReviewRoundState and Test-ReviewRoundCoverage read the review-round chain the
-# Get-ChangeWorkflowSteps.ps1 header documents.
+# Get-ChangeWorkflowSteps.ps1 header documents, and Get-SessionSyncRequirement evaluates
+# whether primary or private-project movement requires a session branch sync.
 
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'AgentScriptCommon.psm1')
@@ -82,6 +83,12 @@ $script:CombinedCarriedKeys = @('/external-skill-creator', '/progressive-disclos
 $script:ReviewSeverityRank = @{ none = 0; Low = 1; Medium = 2; High = 3; Critical = 4 }
 # The routing triggers a proven comment-text-only modification never fires on a -Since run.
 $script:CodeOnlyTriggers = @('repoCodeReview', 'overEngineeringReview', 'glslReview', 'updateAffectedCode', 'updateClaudeDocs')
+# The three landing-written code-quality history files excluded from sync relevance unless they overlap the session.
+$script:LandingHistoryPaths = @(
+	'.agents/skills/code-quality-metrics/references/history/CodeQualityMetricsHistory.jsonl',
+	'.agents/skills/code-quality-metrics/references/history/CodeQualityMetricsHistory.svg',
+	'.agents/skills/code-quality-metrics/references/history/CodeQualityMetricsHistoryOverlay.svg'
+)
 
 function Set-InventoryOutcome([pscustomobject] $Result, [string] $Status, [string] $Code, [string] $Message) {
 	$text = if ($null -eq $Message) { '' } else { $Message }
@@ -2075,4 +2082,227 @@ function Get-SessionChangeInventory {
 	finally { Exit-InventoryBatchScope $ownsReaders }
 }
 
-Export-ModuleMember -Function Get-SessionChangeInventory, Get-ReviewRoundState, Test-ReviewRoundCoverage
+function Test-SyncDataInputPath([string] $Path, [string[]] $GameProjects) {
+	if ($null -eq $GameProjects -or $GameProjects.Count -eq 0) { return Test-AgentDataInputPath $Path '' }
+	foreach ($project in $GameProjects) {
+		if (Test-AgentDataInputPath $Path $project) { return $true }
+	}
+	return $false
+}
+
+function Get-SyncSideDomain([string] $Path, [string] $Class, [string] $Mode, [string[]] $GameProjects) {
+	if ($Mode -ceq '160000') { return 'FailClosed' }
+	if ($Class -ceq 'plan' -or $script:LandingHistoryPaths -ccontains $Path) { return 'Excluded' }
+	if ($Class -cin @('cpp', 'dual-language-header', 'glsl', 'vcxproj') -or (Test-SyncDataInputPath $Path $GameProjects)) { return 'Code' }
+	if ($Path.StartsWith('Documents/', [StringComparison]::Ordinal)) {
+		$inPlanningRoot = $false
+		foreach ($planningRoot in $script:SavePlanRoots) {
+			if ($Path.StartsWith($planningRoot, [StringComparison]::Ordinal)) { $inPlanningRoot = $true; break }
+		}
+		if (-not $inPlanningRoot) { return 'FailClosed' }
+	}
+	if ($Class -cin @('skill', 'script', 'doc')) { return 'Workflow' }
+	return 'FailClosed'
+}
+
+function Get-SyncEntryDomain([object] $Entry, [string[]] $GameProjects) {
+	if (Test-ReviewExemptEntry $Entry) {
+		return [pscustomobject]@{ Excluded = $true; HasCode = $false; HasWorkflow = $false; FailClosed = $false; HasEngineCode = $false }
+	}
+	$sides = [Collections.Generic.List[object]]::new()
+	$currentMode = if ($null -ne $Entry.Current) { $Entry.Current.mode } elseif ($null -ne $Entry.Baseline) { $Entry.Baseline.mode } else { '100644' }
+	$sides.Add([pscustomobject]@{ Path = $Entry.Path; Domain = (Get-SyncSideDomain $Entry.Path $Entry.Class $currentMode $GameProjects) })
+	$hasOldPath = -not [string]::IsNullOrEmpty($Entry.OldPath)
+	$baselineIsGitlink = $null -ne $Entry.Baseline -and $Entry.Baseline.mode -ceq '160000'
+	if ($hasOldPath -or $baselineIsGitlink) {
+		$baselinePath = if ($hasOldPath) { $Entry.OldPath } else { $Entry.Path }
+		$baselineMode = if ($null -ne $Entry.Baseline) { $Entry.Baseline.mode } else { '100644' }
+		$oldClass = ''
+		if (-not $baselineIsGitlink) {
+			if ($null -ne $Entry.PSObject.Properties['OldClass']) {
+				$oldClass = if ($null -ne $Entry.OldClass) { [string] $Entry.OldClass } else { '' }
+			}
+			elseif ($Entry.roundReviewPaths -cnotcontains $Entry.OldPath) {
+				$oldClass = 'plan'
+			}
+			else {
+				$oldClass = Get-PathClass $Entry.OldPath $baselineMode $true $false
+			}
+		}
+		$sides.Add([pscustomobject]@{ Path = $baselinePath; Domain = (Get-SyncSideDomain $baselinePath $oldClass $baselineMode $GameProjects) })
+	}
+	$hasCode = $false
+	$hasWorkflow = $false
+	$failClosed = $false
+	$hasEngineCode = $false
+	$nonExcluded = $false
+	foreach ($side in $sides) {
+		if ($side.Domain -ceq 'Excluded') { continue }
+		$nonExcluded = $true
+		if ($side.Domain -ceq 'Code') { $hasCode = $true }
+		elseif ($side.Domain -ceq 'Workflow') { $hasWorkflow = $true }
+		else { $failClosed = $true }
+		if ($side.Domain -cin @('Code', 'FailClosed') -and (
+				$side.Path.StartsWith('Common/', [StringComparison]::Ordinal) -or
+				$side.Path.StartsWith('DataPacker/', [StringComparison]::Ordinal) -or
+				$side.Path.StartsWith('Engine/', [StringComparison]::Ordinal))) {
+			$hasEngineCode = $true
+		}
+	}
+	return [pscustomobject]@{ Excluded = (-not $nonExcluded); HasCode = $hasCode; HasWorkflow = $hasWorkflow; FailClosed = $failClosed; HasEngineCode = $hasEngineCode }
+}
+
+# Read-only evaluator returning null off a session branch (including detached HEAD); otherwise
+# { Baseline, Reasons, Failure } stating whether sync-relevant primary or private-project movement
+# requires syncing the session branch before a review round.
+function Get-SessionSyncRequirement {
+	[CmdletBinding()]
+	param(
+		[Parameter(Mandatory)][string] $RepositoryRoot,
+		[object[]] $SessionEntries,
+		[string] $SessionEntriesBaseline
+	)
+
+	$ErrorActionPreference = 'Stop'
+	$root = Get-AgentCanonicalPath $RepositoryRoot
+	$branchRun = Invoke-ReviewChainGit $root @('branch', '--show-current')
+	$branch = if ($branchRun.ExitCode -eq 0) { $branchRun.Stdout.Trim() } else { '' }
+	if ($null -eq (Get-AgentWorktreeSessionId -Branch $branch)) { return $null }
+	$context = Get-AgentWorktreeSessionContext $root
+	$saved = Save-InventoryState
+	try {
+		$gameProjects = [string[]]@(Get-AgentGameProjects $root)
+		$sessionEntryList = @()
+		if ($PSBoundParameters.ContainsKey('SessionEntries') -and $SessionEntriesBaseline -ceq $context.Baseline) {
+			$sessionEntryList = if ($null -ne $SessionEntries) { @($SessionEntries) } else { @() }
+		}
+		else {
+			$doc = Get-SessionChangeInventory -RepositoryRoot $root -Baseline $context.Baseline -IncludeUntracked
+			if ($null -eq $doc -or $doc.status -cne 'pass') {
+				$reason = if ($null -ne $doc) { "$($doc.code): $($doc.message)" } else { 'no result returned' }
+				return [pscustomobject]@{ Baseline = $context.Baseline; Reasons = [string[]]@(); Failure = "the session change inventory did not pass: $reason" }
+			}
+			$sessionEntryList = @($doc.entries)
+		}
+
+		$script:Root = $root
+		$script:BaselineSha = $context.Baseline
+		$script:HeadSha = $context.PrimaryTip
+		$script:HeadPaths = $null
+		$script:PrivateProjects = [ordered]@{}
+		$script:ActivePrivateProject = $null
+		$script:EngineSide = $null
+
+		$sessionPathSet = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+		$sessionAncestorAgents = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+		$sessionHasCode = $false
+		$sessionHasWorkflow = $false
+		$sessionFailClosed = $false
+		$sessionHasEngineCode = $false
+		foreach ($entry in $sessionEntryList) {
+			foreach ($side in @($entry.Path, $entry.OldPath)) {
+				if ([string]::IsNullOrEmpty($side)) { continue }
+				[void] $sessionPathSet.Add($side)
+				[void] $sessionAncestorAgents.Add('AGENTS.md')
+				$slash = $side.IndexOf('/')
+				while ($slash -gt 0) {
+					[void] $sessionAncestorAgents.Add("$($side.Substring(0, $slash))/AGENTS.md")
+					$slash = $side.IndexOf('/', $slash + 1)
+				}
+			}
+			$domain = Get-SyncEntryDomain $entry $gameProjects
+			if (-not $domain.Excluded) {
+				if ($domain.HasCode) { $sessionHasCode = $true }
+				if ($domain.HasWorkflow) { $sessionHasWorkflow = $true }
+				if ($domain.FailClosed) { $sessionFailClosed = $true }
+			}
+			if ($domain.HasEngineCode) { $sessionHasEngineCode = $true }
+		}
+
+		$reasons = [Collections.Generic.List[string]]::new()
+		if (-not [string]::IsNullOrEmpty($context.OrphanedBaseline)) {
+			$reasons.Add("primary history was rewritten (orphaned baseline $($context.OrphanedBaseline)); the session branch lacks primary tip $($context.PrimaryTip)")
+		}
+		else {
+			$isAncestor = Invoke-ReviewChainGit $root @('merge-base', '--is-ancestor', $context.PrimaryTip, 'HEAD')
+			if ($isAncestor.ExitCode -ne 0) {
+				$baseInPrimary = Invoke-ReviewChainGit $root @('merge-base', '--is-ancestor', $context.Baseline, $context.PrimaryTip)
+				$baseInHead = Invoke-ReviewChainGit $root @('merge-base', '--is-ancestor', $context.Baseline, 'HEAD')
+				if ($baseInPrimary.ExitCode -ne 0 -or $baseInHead.ExitCode -ne 0) {
+					$reasons.Add("session baseline $($context.Baseline) is not an ancestor of both primary tip $($context.PrimaryTip) and HEAD")
+				}
+				else {
+					$foreignEntries = $null
+					try {
+						$foreignEntries = Get-InventorySideEntry $context.Baseline $context.PrimaryTip @() $null $null
+					}
+					catch {
+						return [pscustomobject]@{ Baseline = $context.Baseline; Reasons = [string[]]@(); Failure = "could not inspect primary changes between $($context.Baseline) and $($context.PrimaryTip): $($_.Exception.Message)" }
+					}
+					foreach ($foreignEntry in @($foreignEntries)) {
+						$overlapPath = $null
+						foreach ($side in @($foreignEntry.Path, $foreignEntry.OldPath)) {
+							if ([string]::IsNullOrEmpty($side)) { continue }
+							if ($sessionPathSet.Contains($side) -or $sessionAncestorAgents.Contains($side)) {
+								$overlapPath = $side
+								break
+							}
+						}
+						if ($null -ne $overlapPath) {
+							$reasons.Add("the session branch lacks primary tip $($context.PrimaryTip) (primary changed overlapping path '$overlapPath')")
+							break
+						}
+						$foreign = Get-SyncEntryDomain $foreignEntry $gameProjects
+						if ($foreign.Excluded) { continue }
+						if ($foreign.FailClosed -or $sessionFailClosed -or ($foreign.HasCode -and $sessionHasCode) -or ($foreign.HasWorkflow -and $sessionHasWorkflow)) {
+							$detail = if ($foreign.FailClosed) { "fail-closed primary path '$($foreignEntry.Path)'" }
+								elseif ($sessionFailClosed) { "fail-closed session change with non-excluded primary path '$($foreignEntry.Path)'" }
+								elseif ($foreign.HasCode -and $sessionHasCode) { "shared Code/Shader/Build/Data domain ('$($foreignEntry.Path)')" }
+								else { "shared Workflow/Doc domain ('$($foreignEntry.Path)')" }
+							$reasons.Add("the session branch lacks primary tip $($context.PrimaryTip) ($detail)")
+							break
+						}
+					}
+				}
+			}
+		}
+
+		foreach ($repo in @(Get-AgentPrivateProjectRepositories $root)) {
+			$clone = $repo.Root
+			if ((Invoke-ReviewChainGit $clone @('rev-parse', '--verify', '--quiet', 'HEAD^{commit}')).ExitCode -ne 0) {
+				throw "The private project repository '$($repo.Name)' at '$clone' has no initial commit (unborn HEAD)."
+			}
+			$hasCloneEntry = $false
+			foreach ($entry in $sessionEntryList) {
+				foreach ($side in @($entry.Path, $entry.OldPath)) {
+					if (-not [string]::IsNullOrEmpty($side) -and $side.StartsWith($repo.Prefix, [StringComparison]::Ordinal)) {
+						$hasCloneEntry = $true
+						break
+					}
+				}
+				if ($hasCloneEntry) { break }
+			}
+			$aheadCount = [int](Invoke-ReviewChainGit $clone @('rev-list', '--count', '@{upstream}..HEAD') $false).Stdout.Trim()
+			if (-not $hasCloneEntry -and $aheadCount -eq 0 -and -not $sessionHasEngineCode) { continue }
+			$cloneBranch = (Invoke-ReviewChainGit $clone @('branch', '--show-current') $false).Stdout.Trim()
+			$remote = (Invoke-ReviewChainGit $clone @('config', '--get', "branch.$cloneBranch.remote") $false).Stdout.Trim()
+			$merge = (Invoke-ReviewChainGit $clone @('config', '--get', "branch.$cloneBranch.merge") $false).Stdout.Trim()
+			$tracking = (Invoke-ReviewChainGit $clone @('rev-parse', '@{upstream}') $false).Stdout.Trim()
+			$advertisedLine = @((Invoke-ReviewChainGit $clone @('ls-remote', $remote, $merge) $false).Stdout -split "`n" | Select-Object -First 1)[0]
+			$advertised = "$advertisedLine".Split("`t")[0].Trim()
+			if ($advertised -cne $tracking) {
+				$reasons.Add("the $($repo.Name) clone's upstream is at $advertised, past its tracking ref $tracking")
+			}
+			else {
+				if ((Invoke-ReviewChainGit $clone @('merge-base', '--is-ancestor', $tracking, 'HEAD')).ExitCode -ne 0) {
+					$reasons.Add("the $($repo.Name) clone lacks its upstream tip $tracking")
+				}
+			}
+		}
+
+		return [pscustomobject]@{ Baseline = $context.Baseline; Reasons = [string[]] $reasons.ToArray(); Failure = $null }
+	}
+	finally { Restore-InventoryState $saved }
+}
+
+Export-ModuleMember -Function Get-SessionChangeInventory, Get-ReviewRoundState, Test-ReviewRoundCoverage, Get-SessionSyncRequirement
