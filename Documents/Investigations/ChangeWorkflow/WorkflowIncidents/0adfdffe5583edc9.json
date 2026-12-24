@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "claimed-Plan snapshot keeps verbatim scope the draft itself narrows, so In scope contradicts Mechanism",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/1b005436-ac1b-4ebc-9edd-5163eae32c89",
+  "evidence": "references/claimed-plan.md ## Snapshot copies ## In scope verbatim and lists later edits only for alternatives picks, review refinements, or approved changes; the draft dropped a script its In scope still assigned; cost: one Medium /plan-audit finding and one extra write-in planner run (65304 tokens, 84 s)"
+}

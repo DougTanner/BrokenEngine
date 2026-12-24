@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "no route when every -Among pick for a kind is claimed by other sessions between listing and claim",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/1b005436-ac1b-4ebc-9edd-5163eae32c89",
+  "evidence": "Invoke-NextPlanClaim.ps1 -Among with 3 picks returned none-available and stop-no-checkpoint after other sessions claimed all three, while fitting eligible Plans main had left out remained; cost: one 24 s claim call that held nothing, then a second -Among call outside the documented stop"
+}
