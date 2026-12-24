@@ -31,12 +31,6 @@ enum class AudioStreamingHarnessRigPhase : uint8_t
 	kExistingComplete,
 };
 
-enum class AudioStreamingHarnessRigHoldOwner : uint8_t
-{
-	kNone,
-	kControlled,
-};
-
 enum class AudioStreamingHarnessRigHoldState : uint8_t
 {
 	kIdle,
@@ -104,7 +98,6 @@ struct AudioStreamingHarnessRigSnapshot
 	int64_t iReservationStart = 0;
 	int64_t iReservationBoundary = 0;
 	int64_t iRetryCount = 0;
-	AudioStreamingHarnessRigHoldOwner eHoldOwner = AudioStreamingHarnessRigHoldOwner::kNone;
 	AudioStreamingHarnessRigHoldState eHoldState = AudioStreamingHarnessRigHoldState::kIdle;
 	AudioStreamingHarnessRigSnapshotFlags_t flags;
 	int64_t iHeldIndex = kiAudioStreamingHarnessRigNoPoolIndex;
@@ -162,8 +155,8 @@ public:
 
 	bool BeginHistory();
 	AudioStreamingHarnessRigSnapshot InspectFile() const;
-	bool ArmHold(AudioStreamingHarnessRigHoldOwner eOwner, common::crc_t crc, int64_t iOffset, int64_t iLength);
-	void ReleaseHold(AudioStreamingHarnessRigHoldOwner eOwner);
+	bool ArmHold(common::crc_t crc, int64_t iOffset, int64_t iLength);
+	void ReleaseHold();
 	void StallLoaders();
 	void ReleaseLoaders();
 	void LoadChunk(common::crc_t crc, LoadPriority ePriority);
@@ -210,7 +203,7 @@ private:
 	History<32> mMainHistory;
 	History<24> mLoader0History;
 	History<24> mLoader1History;
-	std::atomic<uint64_t> muiHoldToken = 0;
+	std::atomic<AudioStreamingHarnessRigHoldState> meHoldState = AudioStreamingHarnessRigHoldState::kIdle;
 	common::crc_t mHoldCrc = 0;
 	int64_t miHoldOffset = 0;
 	int64_t miHoldLength = 0;

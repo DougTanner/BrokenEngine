@@ -231,13 +231,12 @@ when that window must be observed or clicked.
 
   Snapshot fields: `scenarioGeneration` counts completed `clear_history` calls;
   `retryCount` counts the times a voice found all six read entries in use since
-  the last one. `holdOwner` is `none|controlled` and `holdState`
-  `idle|armed|consumed`; `heldPoolIndex` (null when no read is held),
-  `heldGeneration`, and `heldState` describe the held entry. `controls` is
-  exactly `holdArmed,loaderStaged,publicationStopped`. `poolEntries` has six
-  index-ordered `index,state,generation,crc,offset,length` rows with `state`
-  `free|queued|loading|ready`; a Free row has zero CRC/offset/length. `current`
-  and `newestFade` contain
+  the last one. `holdState` is `idle|armed|consumed`; `heldPoolIndex` (null when
+  no read is held), `heldGeneration`, and `heldState` describe the held entry.
+  `controls` is exactly `holdArmed,loaderStaged,publicationStopped`.
+  `poolEntries` has six index-ordered `index,state,generation,crc,offset,length`
+  rows with `state` `free|queued|loading|ready`; a Free row has zero
+  CRC/offset/length. `current` and `newestFade` contain
   `present,crc,volume,fadingIn,fadingOut,pendingSlots,buffersQueued,underrunning`,
   where `underrunning` means the voice has not submitted its last buffer, no
   buffer is queued, and the next slot is not ready; `olderFades` contains

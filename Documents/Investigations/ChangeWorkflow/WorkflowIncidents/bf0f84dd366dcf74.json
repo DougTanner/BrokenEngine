@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/compile/scripts/Resolve-CompileContext.ps1",
+  "symptom": "Local data mode resolves because the worktree is behind primary, and the reason code does not say so",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/1a1a423d-5816-4c5b-ba06-e9bac80e35be",
+  "evidence": "inputs-differ twice, for ShadowTemporal.comp and ExportTexture.cpp; both were primary commits the worktree lacked, not session edits. Cost: Debug client and server built Local twice, then synced and rebuilt Shared. Bounding: a separate reason code when the differing input comes only from newer primary commits."
+}

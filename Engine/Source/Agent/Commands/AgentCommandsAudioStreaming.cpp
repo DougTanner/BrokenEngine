@@ -66,18 +66,6 @@ static const char* AudioStreamingHarnessRigQueueStateName(engine::AudioChunkRead
 	return "unknown";
 }
 
-static const char* AudioStreamingHarnessRigHoldOwnerName(engine::AudioStreamingHarnessRigHoldOwner eOwner)
-{
-	switch (eOwner)
-	{
-		case engine::AudioStreamingHarnessRigHoldOwner::kNone:
-			return "none";
-		case engine::AudioStreamingHarnessRigHoldOwner::kControlled:
-			return "controlled";
-	}
-	return "unknown";
-}
-
 static const char* AudioStreamingHarnessRigHoldStateName(engine::AudioStreamingHarnessRigHoldState eState)
 {
 	switch (eState)
@@ -119,7 +107,7 @@ static nlohmann::json BuildAudioStreamingHarnessRigSnapshot()
 		snapshot = engine::gpAgentCommandServer->mpAudioStreamingHarnessRig->InspectFile();
 		bCombinedCoherent = before.uiScenarioGate == snapshot.uiScenarioGate && before.iActiveWriters == snapshot.iActiveWriters
 		                 && before.iReservationBoundary == snapshot.iReservationBoundary && before.iRetryCount == snapshot.iRetryCount
-		                 && before.eHoldOwner == snapshot.eHoldOwner && before.eHoldState == snapshot.eHoldState
+		                 && before.eHoldState == snapshot.eHoldState
 		                 && (before.flags & engine::AudioStreamingHarnessRigSnapshotFlags::kLoaderStaged) == (snapshot.flags & engine::AudioStreamingHarnessRigSnapshotFlags::kLoaderStaged)
 		                 && before.iHeldIndex == snapshot.iHeldIndex && before.iHeldGeneration == snapshot.iHeldGeneration
 		                 && before.iMainHead == snapshot.iMainHead && before.iLoader0Head == snapshot.iLoader0Head
@@ -137,7 +125,6 @@ static nlohmann::json BuildAudioStreamingHarnessRigSnapshot()
 	nlohmann::json result;
 	result["scenarioGeneration"] = snapshot.iScenarioGeneration;
 	result["retryCount"] = snapshot.iRetryCount;
-	result["holdOwner"] = AudioStreamingHarnessRigHoldOwnerName(snapshot.eHoldOwner);
 	result["holdState"] = AudioStreamingHarnessRigHoldStateName(snapshot.eHoldState);
 	result["heldPoolIndex"] = snapshot.iHeldIndex == kiAudioStreamingHarnessRigNoPoolIndex ? nlohmann::json(nullptr) : nlohmann::json(snapshot.iHeldIndex);
 	result["heldGeneration"] = snapshot.iHeldGeneration;
@@ -278,7 +265,7 @@ void CommandAudioStreamingHarnessRig([[maybe_unused]] const nlohmann::json& rPar
 	if (action == "hold_read")
 	{
 		RequireAudioStreamingHarnessRigFields(rParameters, {"crc", "offset", "length"});
-		if (!rHarnessRig.ArmHold(engine::AudioStreamingHarnessRigHoldOwner::kControlled, ReadAudioStreamingHarnessRigCrc(rParameters.at("crc")), ReadAudioStreamingHarnessRigInteger(rParameters.at("offset")), ReadAudioStreamingHarnessRigInteger(rParameters.at("length"))))
+		if (!rHarnessRig.ArmHold(ReadAudioStreamingHarnessRigCrc(rParameters.at("crc")), ReadAudioStreamingHarnessRigInteger(rParameters.at("offset")), ReadAudioStreamingHarnessRigInteger(rParameters.at("length"))))
 		{
 			throw std::runtime_error("audio_streaming_harness_rig hold_read requires an idle hold and no running read of that range");
 		}
@@ -337,14 +324,10 @@ void CommandAudioStreamingHarnessRig([[maybe_unused]] const nlohmann::json& rPar
 	}
 	if (action == "release_read")
 	{
-		rHarnessRig.ReleaseHold(engine::AudioStreamingHarnessRigHoldOwner::kControlled);
+		rHarnessRig.ReleaseHold();
 		engine::gpAgentCommandServer->DeferResponse([]() -> std::optional<nlohmann::json>
 		{
 			engine::AudioStreamingHarnessRigSnapshot snapshot = engine::gpAgentCommandServer->mpAudioStreamingHarnessRig->InspectFile();
-			if (snapshot.eHoldState != engine::AudioStreamingHarnessRigHoldState::kIdle)
-			{
-				return std::nullopt;
-			}
 			if (snapshot.iHeldIndex != kiAudioStreamingHarnessRigNoPoolIndex)
 			{
 				return std::nullopt;

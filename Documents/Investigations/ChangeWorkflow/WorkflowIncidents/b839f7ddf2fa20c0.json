@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/compile/scripts/Resolve-CompileContext.ps1",
+  "symptom": "ModelViewer-only rebuilds keep adding Sandbox client and server targets for earlier shared edits",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/1a1a423d-5816-4c5b-ba06-e9bac80e35be",
+  "evidence": "Same missing credit for an earlier passing build: the ModelViewer Debug row returned after a fork-point sync rewrote AudioStreamingHarnessRig.h with identical content; two builders questioned the exclusion of the already passed target, one with NEEDS_ACTION. Cost: one extra ModelViewer build. Bounding: compare content with the inputs of the last passing build instead of write times."
+}
