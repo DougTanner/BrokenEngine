@@ -64,11 +64,8 @@ check the slice ran or the brief's `Acceptance` lists, that is unfinished,
 contradicted, or failed; and each runtime check whose setup, action,
 observation, or required evidence no cited source holds, naming the missing
 part. `Status: PASS` with `Residuals: none` means every assigned item was
-implemented. A shared `Decisive checks` row is
-`<check> — <verdict> — <decisive count or value, if any>`: one per recorded
-build, static-check, or test command, and one
-`same-context audit: <n> risks checked, <m> open` row; any other focused read,
-search, or trace gets no row there, even one run as a shell command.
+implemented. Add one `same-context audit: <n> risks checked, <m> open` row
+under shared `Decisive checks`.
 
 In each shared `Changed files` row, give as its region only the changed
 functions, types, or sections, or `whole file` for a file the slice adds or

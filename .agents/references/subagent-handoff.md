@@ -19,7 +19,7 @@ handoff's. Return only decision-relevant evidence:
 Status: PASS | NEEDS_ACTION | BLOCKED
 Findings: <review roles and skill-declared verification failures only; one row each: ID Critical|High|Medium|Low path:line — claim — evidence>
 Changed files: <one row each, path and region; or none>
-Decisive checks: <command/read, observed verdict (exit code/counts if helpful)>
+Decisive checks: <one row per recorded command: check — verdict — exit code or decisive count/value, if any; omit reads, searches, traces (even via shell), passed items, and routine setup or scan commands unless the skill's ## Handoff declares rows for that mode or pass; or none>
 Build required: <exact targets, or none>
 Evidence: <one row each, existing or Temp/ path plus selector — one-line description of what it holds; or none>
 Residuals: <actionable blocker or none>
