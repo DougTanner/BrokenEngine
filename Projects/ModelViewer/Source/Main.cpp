@@ -205,9 +205,14 @@ int RunModelViewer(HINSTANCE hinstance, HWND hwnd, bool bSwitched)
 	}
 	auto pGraphics = std::make_unique<engine::Graphics>(hinstance, hwnd);
 	auto pCamera = std::make_unique<Camera>();
-	for (int64_t i = 0, iCount = std::ssize(engine::gpCommandBufferManager->mPerFramebufferCommandBuffers); i < iCount; ++i)
+	// These frames come before the window is first shown. A switch skips the first show, so its first frame waits for
+	// the main loop, which handles queued input and held Q before drawing.
+	if (!bSwitched)
 	{
-		pApplication->Render();
+		for (int64_t i = 0, iCount = std::ssize(engine::gpCommandBufferManager->mPerFramebufferCommandBuffers); i < iCount; ++i)
+		{
+			pApplication->Render();
+		}
 	}
 	// Destroy pAgentCommandServer (joining its listener thread and closing sockets) before WSACleanup and before
 	// viewer globals tear down.

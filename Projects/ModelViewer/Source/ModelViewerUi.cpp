@@ -373,43 +373,8 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 			};
 			if (ImGui::BeginTabBar("Panels", ImGuiTabBarFlags_AutoSelectNewTabs))
 			{
-				if (ImGui::BeginTabItem("Lighting"))
-				{
-					float fNormalFrameHeight = ImGui::GetFrameHeight();
-					ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, (1.5f * fNormalFrameHeight - ImGui::GetFontSize()) / 2.0f));
-					auto LightingSlider = [&rApplication, fLightingTrackWidth](const char* pcLabel, engine::Wrapper& rWrapper)
-					{
-						ImGui::BeginDisabled(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kComparingDefaults);
-						ImGui::PushID(static_cast<int>(rApplication.muiLightingRevision));
-						ImGui::PushID(pcLabel);
-						ImGui::TextUnformatted(pcLabel);
-						ImGui::SetNextItemWidth(fLightingTrackWidth);
-						float fValue = rWrapper.mfCurrent;
-						if (ImGui::SliderFloat(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kComparingDefaults ? "##ComparisonValue" : "##Value", &fValue, rWrapper.mfMin, rWrapper.mfMax, "%.3f", ImGuiSliderFlags_AlwaysClamp) && !(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kComparingDefaults) && std::isfinite(fValue))
-						{
-							rWrapper.Set(fValue);
-							std::array<float, 21> values {};
-							for (const auto& [i, rDescriptor] : std::views::enumerate(kLightingDescriptors))
-							{
-								values.at(i) = rDescriptor.pWrapper->mfCurrent;
-							}
-							SaveLightingPreset(rApplication, values);
-						}
-						ImGui::PopID();
-						ImGui::PopID();
-						ImGui::EndDisabled();
-					};
-					for (const LightingDescriptor& rDescriptor : kLightingDescriptors)
-					{
-						if (rDescriptor.pcHeading != nullptr)
-						{
-							ImGui::SeparatorText(rDescriptor.pcHeading);
-						}
-						LightingSlider(rDescriptor.pcLabel, *rDescriptor.pWrapper);
-					}
-					ImGui::PopStyleVar();
-					ImGui::EndTabItem();
-				}
+				// A new tab bar selects the first new tab submitted, so Flight comes first for a bar first drawn in flight; the
+				// Leading flag keeps Lighting drawn first.
 				if ((rApplication.mFlags & ModelViewerApplication::ViewerFlags::kFlying) && ImGui::BeginTabItem("Flight"))
 				{
 					auto SliderRows = [fScale](const char* pcLabel, std::span<float* const> values, std::span<const char* const> rowLabels, float fMin, float fMax)
@@ -456,6 +421,43 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 						}
 					}
 					SourceMetadataControls();
+					ImGui::EndTabItem();
+				}
+				if (ImGui::BeginTabItem("Lighting", nullptr, ImGuiTabItemFlags_Leading))
+				{
+					float fNormalFrameHeight = ImGui::GetFrameHeight();
+					ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, (1.5f * fNormalFrameHeight - ImGui::GetFontSize()) / 2.0f));
+					auto LightingSlider = [&rApplication, fLightingTrackWidth](const char* pcLabel, engine::Wrapper& rWrapper)
+					{
+						ImGui::BeginDisabled(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kComparingDefaults);
+						ImGui::PushID(static_cast<int>(rApplication.muiLightingRevision));
+						ImGui::PushID(pcLabel);
+						ImGui::TextUnformatted(pcLabel);
+						ImGui::SetNextItemWidth(fLightingTrackWidth);
+						float fValue = rWrapper.mfCurrent;
+						if (ImGui::SliderFloat(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kComparingDefaults ? "##ComparisonValue" : "##Value", &fValue, rWrapper.mfMin, rWrapper.mfMax, "%.3f", ImGuiSliderFlags_AlwaysClamp) && !(rApplication.mFlags & ModelViewerApplication::ViewerFlags::kComparingDefaults) && std::isfinite(fValue))
+						{
+							rWrapper.Set(fValue);
+							std::array<float, 21> values {};
+							for (const auto& [i, rDescriptor] : std::views::enumerate(kLightingDescriptors))
+							{
+								values.at(i) = rDescriptor.pWrapper->mfCurrent;
+							}
+							SaveLightingPreset(rApplication, values);
+						}
+						ImGui::PopID();
+						ImGui::PopID();
+						ImGui::EndDisabled();
+					};
+					for (const LightingDescriptor& rDescriptor : kLightingDescriptors)
+					{
+						if (rDescriptor.pcHeading != nullptr)
+						{
+							ImGui::SeparatorText(rDescriptor.pcHeading);
+						}
+						LightingSlider(rDescriptor.pcLabel, *rDescriptor.pWrapper);
+					}
+					ImGui::PopStyleVar();
 					ImGui::EndTabItem();
 				}
 				if (ImGui::BeginTabItem("Edit Hardpoints"))
