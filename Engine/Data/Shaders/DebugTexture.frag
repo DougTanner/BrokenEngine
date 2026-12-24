@@ -1,7 +1,6 @@
 #version 460
 
 #include "ShaderLayouts.h"
-#include "ShaderFunctions.h"
 
 // Uniforms
 layout (set = 0, binding = kiGlobalBindingGlobalUniform) uniform globalUniform
@@ -28,17 +27,7 @@ void main()
 	int iFormat = int(globalLayout.fDebugTextureFormat);
 	vec4 f4Sample = texture(debugTextures[iIndex], f2InTexcoord);
 
-	if (iFormat == kiDebugTextureFormatFloat16LightingDirectional)
-	{
-		// Float16 EWNS: Same tone mapping as LightCombine.comp (Uchimura); pass scaling is precomputed on the CPU.
-		vec4 f4Scaled = Uchimura(globalLayout, f4Sample * globalLayout.fCombinePassNormalizationScale);
-		float fTotal = f4Scaled.r + f4Scaled.g + f4Scaled.b + f4Scaled.a;
-		float fIntensity = min(fTotal, 1.0f);
-		float fEastWest = fTotal > 0.0f ? (f4Scaled.r - f4Scaled.g) / fTotal * 0.5f + 0.5f : 0.0f;
-		float fNorthSouth = fTotal > 0.0f ? (f4Scaled.a - f4Scaled.b) / fTotal * 0.5f + 0.5f : 0.0f;
-		f4OutColor = vec4(fEastWest * fIntensity, fNorthSouth * fIntensity, 0.0f, 1.0f);
-	}
-	else if (iFormat == kiDebugTextureFormatUnormLightingDirectional)
+	if (iFormat == kiDebugTextureFormatUnormLightingDirectional)
 	{
 		// UNORM EWNS: values already in [0,1], show full range
 		float fTotal = f4Sample.r + f4Sample.g + f4Sample.b + f4Sample.a;
@@ -46,12 +35,6 @@ void main()
 		float fEastWest = fTotal > 0.0f ? (f4Sample.r - f4Sample.g) / fTotal * 0.5f + 0.5f : 0.0f;
 		float fNorthSouth = fTotal > 0.0f ? (f4Sample.a - f4Sample.b) / fTotal * 0.5f + 0.5f : 0.0f;
 		f4OutColor = vec4(fEastWest * fIntensity, fNorthSouth * fIntensity, 0.0f, 1.0f);
-	}
-	else if (iFormat == kiDebugTextureFormatFloat16Linear)
-	{
-		float fTotal = f4Sample.r + f4Sample.g + f4Sample.b + f4Sample.a;
-		float fValue = clamp(fTotal / globalLayout.fDebugTextureLinearRange, 0.0f, 1.0f);
-		f4OutColor = vec4(fValue, fValue, fValue, 1.0f);
 	}
 	else if (iFormat == kiDebugTextureFormatFloat16LinearVisibleArea)
 	{
@@ -79,14 +62,6 @@ void main()
 		float fEW = fTotal > 0.0f ? fEastWest / fTotal * 0.5f + 0.5f : 0.5f;
 		float fNS = fTotal > 0.0f ? fNorthSouth / fTotal * 0.5f + 0.5f : 0.5f;
 		f4OutColor = vec4(fEW * fIntensity, fNS * fIntensity, 0.0f, 1.0f);
-	}
-	else if (iFormat == kiDebugTextureFormatRgb)
-	{
-		f4OutColor = vec4(f4Sample.rgb, 1.0f);
-	}
-	else if (iFormat == kiDebugTextureFormatGrayscaleR)
-	{
-		f4OutColor = vec4(f4Sample.rrr, 1.0f);
 	}
 	else if (iFormat == kiDebugTextureFormatTerrainElevation)
 	{

@@ -19,6 +19,10 @@ log removes each row it handles.
 
 ## Entries
 
+- 2026-12-24 agy/7e560c81-c3b3-4b03-893a-729729b31bac — Size observation:
+  `Engine/Data/Shaders/ShaderGlobalLayout.h` is 5,054 `bt-token-v1` (300 lines,
+  over ~5,000 `bt-token-v1`); splitting via sibling layout headers is follow-up
+  work outside this review.
 - 2026-12-23 claude/1efa2570-3c4c-4d2b-a827-2ada4d9f41ac — size observation:
   `DataPacker/Source/Main.cpp` is 15,984 tokens over 1,535 lines; the publish
   code (`PendingPublish`, `:204-270`, `:706-774`) is one cohesive split

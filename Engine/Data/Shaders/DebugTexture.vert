@@ -31,15 +31,10 @@ void main()
 		f4Area = globalLayout.f4VisibleArea;
 		fHeight = 0.0f;
 	}
-	else if (iFormat == kiDebugTextureFormatFloat16LinearVisibleArea || iFormat == kiDebugTextureFormatFloat16DirectionCombined || iFormat == kiDebugTextureFormatUnormLightingDirectional)
+	else
 	{
 		f4Area = globalLayout.f4LightingArea;
 		fHeight = globalLayout.fBaseHeight;
-	}
-	else
-	{
-		gl_Position = vec4(-1.0f + 2.0f * f2InQuadVertex.x, 1.0f - 2.0f * f2InQuadVertex.y, 0.0f, 1.0f);
-		return;
 	}
 
 	vec2 f2WorldPosition = VisibleAreaToWorld(f2InQuadVertex, f4Area);

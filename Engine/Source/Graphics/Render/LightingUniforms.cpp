@@ -102,7 +102,7 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 	rGlobalLayout.fCombineBlackTightness = fCombineBlackTightness;
 	rGlobalLayout.fCombineHuePreserve = gCombineHuePreserve.mfCurrent;
 
-	// LightCombine.comp and DebugTexture.frag share the CPU-computed Uchimura segment constants S0/S1/CP.
+	// LightCombine.comp consumes the CPU-computed Uchimura segment constants S0/S1/CP.
 	// The bounds documented at gCombineLinearStart keep P - S1 at or above its stated minimum across the slider domain.
 	float fCombineLinearOutputSpan = (fCombineMaxBrightness - fCombineLinearStart) * fCombineLinearLength;
 	float fCombineShoulderStart = fCombineLinearStart + fCombineLinearOutputSpan;
@@ -115,7 +115,6 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 	float fPassNormalization = std::lerp(1.0f, 1.0f / fPassCount, gCombinePassNormalize.mfCurrent);
 	float fPassScale = std::pow(fPassCount, -gCombineExposurePassScale.mfCurrent);
 	float fCombinePassNormalizationScale = fPassNormalization * fPassScale;
-	rGlobalLayout.fCombinePassNormalizationScale = fCombinePassNormalizationScale;
 	rGlobalLayout.fCombinePassTotalScale = fCombinePassNormalizationScale / fPassCount;
 	float fSpreadDirectionalityStart = gSpreadDirectionality.mfCurrent;
 	float fSpreadDirectionalityEnd = gSpreadDirectionalityEnd.mfCurrent;

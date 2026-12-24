@@ -215,14 +215,10 @@ CONSTEXPR int kiMaxIslands = 128;
 CONSTEXPR int kiMaxSpreadPasses = 128;
 CONSTEXPR int kiMaxDebugTextures = kiMaxSpreadPasses + 16;
 
-CONSTEXPR int kiDebugTextureFormatFloat16LightingDirectional = 0;
-CONSTEXPR int kiDebugTextureFormatUnormLightingDirectional = 1;
-CONSTEXPR int kiDebugTextureFormatFloat16Linear = 2;
-CONSTEXPR int kiDebugTextureFormatFloat16LinearVisibleArea = 3;
-CONSTEXPR int kiDebugTextureFormatFloat16DirectionCombined = 4;
-CONSTEXPR int kiDebugTextureFormatRgb = 6;
-CONSTEXPR int kiDebugTextureFormatGrayscaleR = 7;
-CONSTEXPR int kiDebugTextureFormatTerrainElevation = 8;
+CONSTEXPR int kiDebugTextureFormatUnormLightingDirectional = 0;
+CONSTEXPR int kiDebugTextureFormatFloat16LinearVisibleArea = 1;
+CONSTEXPR int kiDebugTextureFormatFloat16DirectionCombined = 2;
+CONSTEXPR int kiDebugTextureFormatTerrainElevation = 3;
 
 CONSTEXPR int kiShadowTextureExecutionSize = 64;
 

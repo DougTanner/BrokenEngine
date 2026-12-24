@@ -168,7 +168,7 @@ struct GlobalLayout
 
 	float fLightingObjectsAdd INIT;
 	float fLightingDepositCompress INIT;
-	// Uchimura tone curve inputs (LightCombine.comp / DebugTexture.frag). fCombineLinearStart and fCombineBlackTightness
+	// Uchimura tone curve inputs (LightCombine.comp). fCombineLinearStart and fCombineBlackTightness
 	// resolve CPU-side from normalized wrapper fractions, fCombineLinearLength folds into fCombineShoulderInputStart and
 	// fCombineShoulderOutputStart, and fCombineShoulderExponentCoefficient is -a / (P - S1) (the gCombineLinearStart wrapper bounds in LightingWrappersBase.h own P - S1's minimum).
 	float fCombineMaxBrightness INIT;
@@ -180,9 +180,7 @@ struct GlobalLayout
 	float fCombineShoulderOutputStart INIT;
 	float fCombineShoulderExponentCoefficient INIT;
 	float fCombineHuePreserve INIT;
-	// Pass normalization/exposure scaling precomputed: fCombinePassNormalizationScale = passNorm * passScale (DebugTexture.frag),
-	// fCombinePassTotalScale = fCombinePassNormalizationScale / passCount (LightCombine.comp averaging).
-	float fCombinePassNormalizationScale INIT;
+	// Pass normalization and exposure scaling divided by pass count, precomputed CPU-side (LightCombine.comp averaging).
 	float fCombinePassTotalScale INIT;
 	float pfCombineCurvePoints[kiMaxSpreadPasses] INIT; // Per-pass combine curve weights: LightingSpread.frag indexes by pass index; entries at or past fSpreadPassCount are unused
 	SpreadPassNormalizationLayout pSpreadPassNormalizations[kiMaxSpreadPasses] INIT; // Per-pass spread loop counts and weight-sum reciprocal: LightingSpread.frag indexes by pass index; entries at or past fSpreadPassCount are unused
