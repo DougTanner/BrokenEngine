@@ -545,11 +545,21 @@ static std::vector<diagnostic::ExportFailure> WriteTemporaryExportFiles(const st
 
 	std::vector<diagnostic::ExportFailure> failures;
 	failures.reserve(static_cast<size_t>(std::ssize(rExportJobs) + 1));
+
+	// Each future's destructor waits for its worker, so every exit from this function, an exception included,
+	// finishes the workers before the caller destroys the jobs they use.
+	std::vector<std::future<std::vector<std::byte>&>> futures;
+	futures.reserve(static_cast<size_t>(std::ssize(rExportJobs)));
 	for (const std::unique_ptr<T>& rpExportJob : rExportJobs)
+	{
+		futures.push_back(std::async(std::launch::async, common::ThreadLocal::Entry(&T::RunExport, 4 * 1'024, rpExportJob->miId, false), rpExportJob.get()));
+	}
+
+	for (const auto& [i, rpExportJob] : std::views::enumerate(std::as_const(rExportJobs)))
 	{
 		try
 		{
-			std::vector<std::byte>& rData = rpExportJob->mFuture.get();
+			std::vector<std::byte>& rData = futures.at(static_cast<size_t>(i)).get();
 
 			common::ChunkLocation chunkLocation =
 			{
@@ -602,11 +612,6 @@ static std::expected<bool, FileManager::EnsureLocalResult> RunDirtyExport(const 
 	ScopedLogIndent scopedLogIndent;
 
 	SortAndCheckDuplicateExportJobs(rExportJobs);
-
-	for (const std::unique_ptr<T>& rpExportJob : rExportJobs)
-	{
-		rpExportJob->mFuture = std::async(std::launch::async, common::ThreadLocal::Entry(&T::RunExport, 4 * 1'024, rpExportJob->miId, false), rpExportJob.get());
-	}
 
 	// Stage beside the finals, never in the cache: the cache lives under LocalAppData and can be on another
 	// volume, where the publish renames degrade to copy-then-delete and a kill mid-copy leaves a

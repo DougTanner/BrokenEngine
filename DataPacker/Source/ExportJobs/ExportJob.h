@@ -44,8 +44,6 @@ public:
 	// Set by CaptureInputFingerprint() in CheckDirty and RunExport; empty until fingerprinting succeeds.
 	std::string mContentKey;
 
-	std::future<std::vector<std::byte>&> mFuture;
-
 	common::crc_t mCrc = 0;
 	// The chunk body CRC CheckDirty read from the .meta; meaningful on a clean job.
 	common::crc_t muiCachedChunkCrc = 0;
