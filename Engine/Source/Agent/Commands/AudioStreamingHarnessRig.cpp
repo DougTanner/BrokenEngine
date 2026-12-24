@@ -53,8 +53,6 @@ void AudioStreamingHarnessRig::Detach(AudioStreamingHarnessRig& rHarnessRig)
 
 void AudioStreamingHarnessRig::Shutdown()
 {
-	ReleaseHold();
-	ReleaseLoaders();
 	gpAudioManager->mpStreamingVoices->Clear(false);
 	gpFileManager->mpPackChunks->mLoader.WaitForLoadersIdle();
 }
