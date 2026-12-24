@@ -31,6 +31,15 @@ top of the file. A session reviewing the log removes each row it handles.
   no caller — move `AmbientLightingPrecomputed` above `DirectionalLighting` and
   call it there, and delete `AmbientLighting`; `WaterLighting` stays separate
   because it sums three powers
+- 2026-12-23 claude/20de312d-fa94-4680-b7a9-b589d0d1247c —
+  DataPacker/Source/BlenderExport.h:6 — `BlenderExportDirty` reads and checks
+  the whole `.BlenderExport` proof but returns only a `bool`, so
+  `ExportScene::Export` (`ExportJobs/ExportScene.cpp:534`) parses the same file
+  again to get the output hash; behavior is correct today — return the checked
+  hash as an optional and compare the pinned GLB against it. In the same pass,
+  remove `Attribution.cpp:16`'s copies of `PathLess` and `IsReparsePoint` by
+  sharing the ones in `FileManager.cpp:84`, and drop the pack path argument
+  `ExportJob::CheckDirty` never uses
 - 2026-12-23 claude/f4be5d6f-02b6-4ad9-a50f-2124de4d1dbe —
   DataPacker/Source/ExportJobs/ExportTexture.cpp:268 — `ProcessLiveCubemap` and
   `ResolveCubemapFaceNames` (`ExportCubemapIbl.cpp:327`) each keep both ordered
