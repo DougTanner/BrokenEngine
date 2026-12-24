@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/subagent-reporting.md",
+  "symptom": "main reads plan snapshot or execution card sections directly instead of asking a locator for the needed facts",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/49200d96-8e7a-4d93-90bf-840dd8a7fc71",
+  "evidence": "Selector: direct Read of the plan snapshot Fixture and Execution card sections to brief one acceptance check; result 7399 chars, of which about 15 lines were needed; bounding: a locator returning the setup facts, or a read of only the already located lines."
+}

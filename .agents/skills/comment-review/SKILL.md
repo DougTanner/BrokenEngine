@@ -73,7 +73,8 @@ F1 Medium Common/WindowsUtils.h:35-43 — class: boilerplate — "Parameters: rC
 ```
 
 `Changed files` and `Build required` are `none` because this findings-only
-review never edits a file.
+review never edits a file. `Decisive checks` is one row holding only the scanner
+`status`.
 
 The manager decides each finding on whether the failure is concrete and
 meaningful under the standard defaults.

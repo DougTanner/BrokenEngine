@@ -1,8 +1,8 @@
 # Comment-block scanner for /comment-review: it lists every run of consecutive full-line `//` comments and
 # every standalone trailing `//` comment after code (suppressing exact rule-65 `} // namespace <name>` closing
 # comments by line spelling, without matching against the opening namespace declaration) in surviving
-# session-changed C++/shader files (Session mode, with per-block `overlapsRegion`; `-Head` takes the files and
-# regions from the baseline-to-snapshot diff while file text stays read from disk) or in the files and
+# session-changed C++/shader files (Session mode, only the blocks a changed region overlaps; `-Head` takes the
+# files and regions from the baseline-to-snapshot diff while file text stays read from disk) or in the files and
 # directories a caller names (WholeFile mode, `-Path`), with the regex kinds each block hits, so a review
 # never has to hand-hunt comment blocks. The scan reports candidates only — it never decides whether a
 # block is a finding, never edits a file, and writes nothing to disk, so it is safe under a read-only
@@ -55,7 +55,7 @@ $script:PathComparer = if ($IsWindows) { [StringComparer]::OrdinalIgnoreCase } e
 $script:Utf8 = [Text.UTF8Encoding]::new($false)
 
 $result = [ordered]@{
-	schemaVersion = 'broken-engine-comment-blocks/v3'
+	schemaVersion = 'broken-engine-comment-blocks/v4'
 	status = 'error'
 	code = 'internal.error'
 	message = 'Comment block scan did not run.'
@@ -148,7 +148,7 @@ function Test-BlockOverlapsRegion([int] $StartLine, [int] $EndLine, [Collections
 	return $false
 }
 
-function Get-CommentBlock([string] $FullPath, [string] $Relative, [Collections.Generic.List[object]] $Regions = $null) {
+function Get-CommentBlock([string] $FullPath, [string] $Relative) {
 	$blocks = [Collections.Generic.List[object]]::new()
 	$text = [IO.File]::ReadAllText($FullPath, $script:Utf8).Replace("`r`n", "`n").Replace("`r", "`n")
 	$lines = @($text -split "`n")
@@ -159,7 +159,7 @@ function Get-CommentBlock([string] $FullPath, [string] $Relative, [Collections.G
 	$first = ''
 	$charCount = 0
 	$flush = {
-		# Every block is emitted: the length threshold belongs to references/comment-classes.md, not here.
+		# The length threshold belongs to references/comment-classes.md, not here.
 		$blocks.Add([ordered]@{
 			path = $Relative
 			startLine = $start
@@ -167,7 +167,6 @@ function Get-CommentBlock([string] $FullPath, [string] $Relative, [Collections.G
 			charCount = $charCount
 			kinds = [string[]] $kinds.ToArray()
 			firstLine = $first
-			overlapsRegion = Test-BlockOverlapsRegion $start $end $Regions
 		})
 		$start = 0
 	}
@@ -246,7 +245,9 @@ try {
 	$found = [Collections.Generic.List[object]]::new()
 	foreach ($file in $scanned) {
 		$fileRegions = if ($null -ne $regionsByPath -and $regionsByPath.ContainsKey($file.RelativePath)) { $regionsByPath[$file.RelativePath] } else { $null }
-		foreach ($block in (Get-CommentBlock $file.FullPath $file.RelativePath $fileRegions)) { $found.Add($block) }
+		foreach ($block in (Get-CommentBlock $file.FullPath $file.RelativePath)) {
+			if ($null -eq $regionsByPath -or (Test-BlockOverlapsRegion $block.startLine $block.endLine $fileRegions)) { $found.Add($block) }
+		}
 	}
 
 	# Counts always describe the complete scan, never the truncated emission.

@@ -23,7 +23,7 @@ contract main reads is [`../SKILL.md`](../SKILL.md).
      `pwsh -NoProfile -NonInteractive -Command "&
      '.agents/skills/comment-review/scripts/Find-CommentBlocks.ps1' -Path
      'a','b'"` for multiple paths.
-   - Require `status` `pass`, `schemaVersion` `broken-engine-comment-blocks/v3`
+   - Require `status` `pass`, `schemaVersion` `broken-engine-comment-blocks/v4`
      (reject older versions), and `truncated` false; any other `status` means
      the block list is unavailable — report `BLOCKED` instead of hand-hunting.
    - Take `Blocks scanned` from `counts.total` for each original scan scope;
@@ -32,10 +32,11 @@ contract main reads is [`../SKILL.md`](../SKILL.md).
      rows until every part reports `truncated` false. If a single file still
      reports `truncated` true, report `BLOCKED` naming that file instead of
      looping or hand-hunting.
-   - Filter the returned blocks to the scope: for caller-supplied scope, keep
-     all returned blocks; for session-changed scope, keep blocks with
-     `overlapsRegion` true.
-   - Done when the filtered `blocks` rows are in hand, or `BLOCKED` is reported.
+   - For session-changed scope, also read the C++ and shader diff from
+     `Baseline` to `Head`, else to the working tree, for comments this change
+     made false, and report no other comment the scanner did not list.
+   - Done when the `blocks` rows are in hand and any session diff is checked,
+     or `BLOCKED` is reported.
 3. Read `Documents/C++StyleGuide.txt` rule 64 and
    [`comment-classes.md`](comment-classes.md), then classify every scanned block
    by reading the surrounding code. The rows' `kinds` and `charCount` are a
@@ -64,7 +65,5 @@ contract main reads is [`../SKILL.md`](../SKILL.md).
   constraint sentence, drop only the process or navigation wording, and report
   the missing enforcement as a separate row whose replacement slot is
   `route: /resolve-findings`.
-- Raise fresh findings only on the blocks step 2 kept. Report a pre-existing
-  comment outside them as a residual and never as a finding.
 - Give each finding the severity the `comment-classes.md` `severity` column
   assigns its class.
