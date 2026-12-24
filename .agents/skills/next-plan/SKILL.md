@@ -57,20 +57,20 @@ The `argument-hint` value selects the Plan:
    `pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Get-NextPlanList.ps1`
    Its only write is fetching session private project clones; widen with
    `-Top <n>` only when a decision needs more. For a kind, main runs it once
-   with `-Top 500` and picks the first `eligible` row whose file name clearly
-   fits or, if none, whose title does in one run of this search, opening no Plan
+   with `-Top 500` and picks every `eligible` row whose file name or title
+   clearly fits, reading titles with one run of this search and opening no Plan
    file:
 `Select-String -Path 'Documents/Plans/*/*.md','Projects/*/Documents/Plans/*/*.md' -Pattern '^# ' -List`
-   Step 3 claims the picked `path` with `-Plan`. With no `eligible` row, skip
-   the search and report the listing's reason; with no fit, say so. Both claim
-   nothing and stop per `stop-no-checkpoint` in
+   With no `eligible` row, skip the search and report the listing's reason; with
+   no fit, say so. Both claim nothing and stop per `stop-no-checkpoint` in
    [claim-results.md](references/claim-results.md) `## nextAction`. Done when
-   the listing is shown or the pick is settled.
+   the listing is shown or the picks are settled.
 3. Claim the selection as its own shell call in the canonical invocation
    form — bare:
 `pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1`
-   or with `-Tier N` for `tierN`, or any other argument quoted after `-Plan`:
-`pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1 -Plan 'Documents/Plans/example.md'`
+   or with `-Tier N` for `tierN`, or any other argument quoted after `-Plan`;
+   for a kind, with every picked `path`, which claims the newest still free:
+`pwsh -NoProfile -NonInteractive -Command "& '.agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1' -Among '<path>','<path>'"`
    Give every claim call the host's maximum timeout (at least 600000 ms when
    unbounded; enforced on Claude Code by `Invoke-PreToolUseHook.ps1`); it
    waits up to `$landingWaitBudgetMs` for a landing.

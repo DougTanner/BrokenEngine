@@ -118,9 +118,9 @@ on a blocked row, `diagnostic` on an excluded one, and `claim` (`session`,
 session worktree's own tree and never moves it, so a Plan landed on primary
 after this session started shows up only after the claim script fast-forwards
 the session. Its eligible and claimed states are likewise an unguarded snapshot
-of this computer's claims only, so a bare claim run can skip Plans listed as
-eligible that another session or computer holds or the remote changed, and its
-result does not name them.
+of this computer's claims only, so a claim run without `-Plan` can skip Plans
+listed as eligible that another session or computer holds or the remote changed,
+and its result gives no reason.
 
 An exact `Documents/Plans/...` or `Projects/<Project>/Documents/Plans/...` path
 that is absent, blocked, excluded, claimed by another session or computer, or
@@ -144,16 +144,16 @@ computer's claim fails the **Takeover** rule in
 WorktreeCli refuses stops with `claim.takeover-failed` and
 `stop-report-to-user`, still carrying `holder`. Because the listing is a later
 snapshot, an eligible or otherwise unclassifiable result instead directs a
-retry. A bare `none-available` result skips this diagnosis unless the run
-targeted its held Plan, which it diagnoses the same way. A partial pattern
-matching several validated executable Plans yields `plan-name-ambiguous`; the
-matching Plan paths are in its `candidates` array.
+retry. A run without `-Plan` skips this diagnosis unless it targeted its held
+Plan, which it diagnoses the same way. A partial pattern matching several
+validated executable Plans yields `plan-name-ambiguous`; the matching Plan paths
+are in its `candidates` array.
 
 If an exact or resolved request differs from the Plan the session already holds,
-the claim result is `claim.plan-mismatch` (exit 2, `status: blocked`,
-`nextAction: stop-report-to-user`). Its `conflict` object projects
-WorktreeCli's normalized `requestedPlan` and `heldPlan`; the existing claim
-remains unchanged.
+or an `-Among` list omits that Plan, the claim result is `claim.plan-mismatch`
+(exit 2, `status: blocked`, `nextAction: stop-report-to-user`). Its `conflict`
+object carries `requestedPlan`, for `-Among` the whole list, and `heldPlan`; the
+existing claim remains unchanged.
 
 ## Claim-exit result fields
 

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Invoke-PreToolUseHook.ps1",
+  "symptom": "Claim-timeout check refuses read-only commands that only name the claim script",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f78a6450-0a31-41e9-8221-45fe2cd7cb99",
+  "evidence": "Test-ClaimInvocation matches Invoke-NextPlanClaim.ps1 anywhere in the -Command text; two parse-only checks and one Get-FileHash were refused for lacking a 600000 ms timeout; three workers each lost a compound read-only call and had to gather that evidence again"
+}

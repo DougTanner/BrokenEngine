@@ -131,6 +131,10 @@ static bool ParseArguments(std::span<wchar_t* const> argumentValues, int64_t iSt
 		{
 			pDestination = &rArguments.plan;
 		}
+		else if (option == L"--among")
+		{
+			pDestination = &rArguments.among.emplace_back();
+		}
 		else
 		{
 			return false;
@@ -626,6 +630,10 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 		{
 			continue;
 		}
+		if (!rArguments.among.empty() && !std::ranges::contains(rArguments.among, rPath))
+		{
+			continue;
+		}
 		if (IsBlockedByDependencies(rPlan, sessionPlans))
 		{
 			continue;
@@ -1000,7 +1008,7 @@ int64_t RunPlanSchedulerCommand(std::span<wchar_t* const> argumentValues)
 	{
 		return Failure("usage");
 	}
-	if (arguments.iTier != 0 && (operation != L"claim-next" || !arguments.plan.empty()))
+	if ((arguments.iTier != 0 || !arguments.among.empty()) && (operation != L"claim-next" || !arguments.plan.empty()))
 	{
 		return Failure("usage");
 	}

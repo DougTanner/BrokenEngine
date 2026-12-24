@@ -32,19 +32,19 @@ metadata.
 
 WorktreeCli is the only component that parses the scheduler and changes claims,
 selecting the newest eligible plan by
-`(createdUtc descending, normalized path)`, restricted to one `tier` when a bare
-claim names one. Existing valid dependencies block a child; a missing dependency
-is a satisfied stale edge notice. A plan is excluded without blocking other
-plans when its metadata is invalid, its dependencies form a cycle, or it is
-absent or invalid at the primary tip. WorktreeCli derives the active CLI from
-the worktree's `<cli>/<uuid>` session branch: a plan whose session or primary
-`agentCli` differs is marked `excluded` by `plan list` on session branches and
-refused for new claims (on non-session branches, `plan list` stays unfiltered
-while `plan claim-next` refuses tagged plans unless explicitly overridden on a
-targeted claim — syntax in `Tools/WorktreeCli/AGENTS.md`). `agentCli` filtering
-of valid metadata never invalidates a plan, never alters dependency blocking,
-cycle detection, or claim healing, and never blocks refreshing an already-held
-claim.
+`(createdUtc descending, normalized path)`, restricted to one `tier`, or to a
+list of Plans, when a bare claim names them. Existing valid dependencies block a
+child; a missing dependency is a satisfied stale edge notice. A plan is excluded
+without blocking other plans when its metadata is invalid, its dependencies form
+a cycle, or it is absent or invalid at the primary tip. WorktreeCli derives the
+active CLI from the worktree's `<cli>/<uuid>` session branch: a plan whose
+session or primary `agentCli` differs is marked `excluded` by `plan list` on
+session branches and refused for new claims (on non-session branches,
+`plan list` stays unfiltered while `plan claim-next` refuses tagged plans unless
+explicitly overridden on a targeted claim — syntax in
+`Tools/WorktreeCli/AGENTS.md`). `agentCli` filtering of valid metadata never
+invalidates a plan, never alters dependency blocking, cycle detection, or claim
+healing, and never blocks refreshing an already-held claim.
 
 For any whole-tree scheduler check, run `pwsh -NoProfile -NonInteractive -File
 .agents/scripts/Invoke-PlanSchedulerStateCheck.ps1` (landing arguments live in

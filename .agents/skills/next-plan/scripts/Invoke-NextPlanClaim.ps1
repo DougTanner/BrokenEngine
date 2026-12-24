@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string] $Plan,[string] $Tier,[switch] $ResumeRetained,[switch] $UserAuthorizedTakeover,[switch] $AllowAgentCliMismatch)
+param([string] $Plan,[string] $Tier,[string[]] $Among,[switch] $ResumeRetained,[switch] $UserAuthorizedTakeover,[switch] $AllowAgentCliMismatch)
 $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
 $landingWaitClock=[Diagnostics.Stopwatch]::StartNew()
 $landingWaitBudgetMs=300000
@@ -11,7 +11,11 @@ $liveClaimExpiresAt=$null
 $releasedHolder=$null
 $remoteReleaseFailures=[Collections.Generic.List[string]]::new()
 function ConvertTo-UtcDateTimeOffset($Value){if($null -eq $Value){return $null};if($Value -is [DateTimeOffset]){return $Value.ToUniversalTime()};if($Value -is [DateTime]){$utc=if($Value.Kind -eq [DateTimeKind]::Unspecified){[DateTime]::SpecifyKind($Value,[DateTimeKind]::Utc)}else{$Value.ToUniversalTime()};return [DateTimeOffset]::new($utc)};$parsed=[DateTimeOffset]::MinValue;if([DateTimeOffset]::TryParse([string]$Value,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeUniversal,[ref]$parsed)){return $parsed.ToUniversalTime()};return $null}
-function Set-LiveClaim([string]$PlanPath,[string]$State,$ExpiresAt=$null){$script:liveClaim=[ordered]@{claimed=$true;plan=$PlanPath;state=$State};$script:liveClaimExpiresAt=ConvertTo-UtcDateTimeOffset $ExpiresAt;$result.claim=$script:liveClaim}
+# Every record of a claim passes through here, so an -Among run stops whichever lookup finds a held Plan its list omits.
+function Set-LiveClaim([string]$PlanPath,[string]$State,$ExpiresAt=$null){
+	if($hasAmong -and $Among -cnotcontains $PlanPath){Clear-LiveClaim;$result.conflict=[ordered]@{requestedPlan=$Among -join ', ';heldPlan=$PlanPath};if($result.Contains('sync')){Clear-PartialSync};Complete-Claim 2 'blocked' 'claim.plan-mismatch' 'This session already holds a different Plan claim.' 'stop-report-to-user'}
+	$script:liveClaim=[ordered]@{claimed=$true;plan=$PlanPath;state=$State};$script:liveClaimExpiresAt=ConvertTo-UtcDateTimeOffset $ExpiresAt;$result.claim=$script:liveClaim
+}
 function Clear-LiveClaim{$script:liveClaim=$null;$script:liveClaimExpiresAt=$null;$result.claim=$null}
 function Sync-LiveClaimLiveness{if($null -ne $script:liveClaim -and $null -ne $script:liveClaimExpiresAt -and [DateTimeOffset]::UtcNow -ge $script:liveClaimExpiresAt){Clear-LiveClaim}}
 function Get-ClaimWaitOutcomePhrase([switch]$Capitalize){Sync-LiveClaimLiveness;$phrase=if($null -eq $script:liveClaim){'no Plan was claimed'}elseif([string]$script:liveClaim.state -ceq 'claimed'){'the newly claimed Plan could not finish syncing'}else{'no new Plan was claimed'};if($Capitalize){return $phrase.Substring(0,1).ToUpperInvariant()+$phrase.Substring(1)};return $phrase}
@@ -374,6 +378,8 @@ try {
  $hasTier=$PSBoundParameters.ContainsKey('Tier')
  if($hasTier -and $targeted){Complete-Claim 2 'blocked' 'claim.usage-error' '-Tier is valid only on a bare claim, because an exact path or pattern already names its Plan; no Plan was claimed and the worktree was not touched.' 'stop-report-to-user'}
  if($hasTier -and $Tier -cnotin '1','2','3'){Complete-Claim 2 'blocked' 'claim.usage-error' "-Tier must be 1, 2, or 3, not '$Tier'; no Plan was claimed and the worktree was not touched." 'stop-report-to-user'}
+ $hasAmong=$PSBoundParameters.ContainsKey('Among')
+ if($hasAmong -and ($targeted -or -not $Among -or @($Among|Where-Object{-not (Test-CanonicalPlanPath $_)}).Count -ne 0)){Complete-Claim 2 'blocked' 'claim.usage-error' '-Among is valid only without -Plan and takes one or more separately quoted canonical Plan paths (Documents/Plans/<Area>/<Name>.md or Projects/<Name>/Documents/Plans/<Area>/<Name>.md); no Plan was claimed and the worktree was not touched.' 'stop-report-to-user'}
  $normalizedPlan=if($targeted){$Plan.Replace('\','/')}else{''}
  if($AllowAgentCliMismatch -and (-not $targeted -or -not (Test-CanonicalPlanPath $normalizedPlan))){Complete-Claim 2 'blocked' 'claim.usage-error' '-AllowAgentCliMismatch is valid only with a canonical -Plan path (Documents/Plans/<Area>/<Name>.md or Projects/<Name>/Documents/Plans/<Area>/<Name>.md), because overriding a CLI lock requires an exact confirmed Plan; no Plan was claimed and the worktree was not touched.' 'stop-report-to-user'}
  $pattern=$null
@@ -623,7 +629,7 @@ try {
   }
   # A bare run holding a claim targets that Plan, so a claim healed away since the lookup ends in none or a fresh claim on
   # that same Plan, never in a claim on another Plan over this Plan's retained work.
-  $claimArguments=@('plan','claim-next','--repo',$context.CommonDirectory,'--primary-worktree',$context.Primary,'--worktree',$context.Worktree,'--branch',$context.SessionBranch,'--owner',$context.Owner,'--session',$context.Session);if($Plan){$claimArguments+=@('--plan',$Plan)}elseif($null -ne $pinnedPlan){$claimArguments+=@('--plan',$pinnedPlan)}elseif($hasTier){$claimArguments+=@('--tier',[string]$Tier)};if($AllowAgentCliMismatch){$claimArguments+='--allow-agent-cli-mismatch'};if($UserAuthorizedTakeover){$claimArguments+='--user-authorized-takeover'}
+  $claimArguments=@('plan','claim-next','--repo',$context.CommonDirectory,'--primary-worktree',$context.Primary,'--worktree',$context.Worktree,'--branch',$context.SessionBranch,'--owner',$context.Owner,'--session',$context.Session);if($Plan){$claimArguments+=@('--plan',$Plan)}elseif($null -ne $pinnedPlan){$claimArguments+=@('--plan',$pinnedPlan)}else{if($hasTier){$claimArguments+=@('--tier',[string]$Tier)};foreach($amongPlan in $Among){$claimArguments+=@('--among',$amongPlan)}};if($AllowAgentCliMismatch){$claimArguments+='--allow-agent-cli-mismatch'};if($UserAuthorizedTakeover){$claimArguments+='--user-authorized-takeover'}
   $claimNextPhaseClock=[Diagnostics.Stopwatch]::StartNew()
   while($true){
    $script:targetedAgentCliMismatch=$null
@@ -658,7 +664,7 @@ try {
    $diagnosticPlan=if($Plan){$Plan}elseif($null -ne $pinnedPlan){$pinnedPlan}else{''}
    if($claim.PSObject.Properties.Name -ccontains 'agentCliLock' -and -not [string]::IsNullOrWhiteSpace([string]$claim.agentCliLock)){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;$result.agentCliLock=[string]$claim.agentCliLock;Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' "The requested Plan '$diagnosticPlan' is locked to agent CLI '$($result.agentCliLock)'." 'stop-no-checkpoint'}
    if($claim.PSObject.Properties.Name -ccontains 'remoteHold'){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' "The requested Plan '$diagnosticPlan' cannot be claimed: $(([string]$claim.remoteHold).Trim().TrimEnd('.'))." 'stop-no-checkpoint'}
-   $message=if($diagnosticPlan){Get-TargetedNoneMessage $context $diagnosticPlan}elseif($hasTier){"No eligible Tier $Tier Plan is available."}else{'No eligible Plan is available.'}
+   $message=if($diagnosticPlan){Get-TargetedNoneMessage $context $diagnosticPlan}elseif($hasAmong){"None of the $($Among.Count) Plans passed with -Among is available: $(Format-DirtyPath $Among)."}elseif($hasTier){"No eligible Tier $Tier Plan is available."}else{'No eligible Plan is available.'}
    if($result.Contains('moved')){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-moved' $message 'stop-report-to-user'}
    # The rerun as a partial pattern passes the gates above again, because the dirty gate let uncommitted Plans-root paths
    # through only for an exact request. A takeover or an agent CLI override applies only to the Plan it names.

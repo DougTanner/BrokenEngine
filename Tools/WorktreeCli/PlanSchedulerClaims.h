@@ -19,6 +19,7 @@ struct Arguments
 	std::wstring owner;
 	std::wstring session;
 	std::wstring plan;
+	std::vector<std::wstring> among;
 	int64_t iTier = 0;
 	uint32_t uiFlags = 0;
 };

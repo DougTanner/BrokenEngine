@@ -65,15 +65,16 @@ never build or modify that output; source changes use the `/compile`
   scheduler rules (otherwise reporting `agentCliLock` on `none` only when the
   CLI lock caused the refusal), and `--user-authorized-takeover` to take a Plan
   over from another computer; either switch without `--plan` or on another
-  operation is a usage error. Bare `claim-next --tier N` (N is 1, 2, or 3)
-  names the `tier` those scheduler rules restrict selection to, returning
-  `none` when none is eligible, and still returns a held claim whatever its
-  tier; `--tier` with `--plan` or on another operation is a usage error.
-  `unclaim` deletes the session's local claim and, unless the Plan is gone from
-  the local primary tip, its remote claim ref. `complete` and `reject` delete
-  only the target Plan file (leaving any child Plan's `dependsOn` list intact as
-  a satisfied stale edge) and report the deleted path in `changedPaths`;
-  `reject` additionally requires `--user-authorized-rejection`.
+  operation is a usage error. Bare `claim-next` takes two filters, `--tier N` (N
+  is 1, 2, or 3) and a repeatable `--among <Plan path>`; a filtered claim
+  returns `none` when no Plan that passes is eligible and still returns a held
+  claim the filters would skip; either one with `--plan` or on another operation
+  is a usage error. `unclaim` deletes the session's local claim and, unless the
+  Plan is gone from the local primary tip, its remote claim ref. `complete` and
+  `reject` delete only the target Plan file (leaving any child Plan's
+  `dependsOn` list intact as a satisfied stale edge) and report the deleted path
+  in `changedPaths`; `reject` additionally requires
+  `--user-authorized-rejection`.
 - `build` prints one `broken-engine-build-result/v1` JSON object to stdout;
   human progress goes to stderr. It retains the combined MSBuild stream in the
   invoking worktree's ignored `Temp\AgentBuildLogs\` path and parses structured
