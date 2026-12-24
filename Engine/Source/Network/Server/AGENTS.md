@@ -247,12 +247,14 @@ gameplay functions the engine calls by name.
 - Serving a queued new subscription takes two steps: the static data, then, in
   the first servicing pass after ENet frees that packet with
   `ENET_PACKET_FLAG_SENT` (the client's ENet received it, which does not mean
-  the client applied it), the full state at the current tick.
+  the client applied it), the full state at the current tick. When that pass
+  finds no Frame with built navigation data for the coordinate, the entry
+  restarts from static data instead.
 - One entry per client is served at a time, so a client's next queued
   subscription sends its static data only after the previous one has left the
   queue or restarted. A re-subscribe that reuses the slot of a still-queued
-  entry restarts that entry from static data, giving up the client's turn if
-  that entry held it.
+  entry also restarts that entry from static data. A restart gives up the
+  client's turn if the entry held it.
 - A resync sends no full state to a slot whose new subscription is still queued
   ([Subscription Receive Invariants](../Client/AGENTS.md#subscription-receive-invariants)).
 - Full-state resync and load notification are transport mechanisms; game state

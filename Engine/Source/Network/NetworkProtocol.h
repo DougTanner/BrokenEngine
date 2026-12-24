@@ -13,7 +13,7 @@ struct NetworkTimeState
 enum class PacketType : uint8_t
 {
 	kServerCoordinateFullState,      // Per-coord full state (reliable, slot channel)
-	kServerCoordinateStaticData,     // Per-coord static data sent once per subscription (reliable, slot channel)
+	kServerCoordinateStaticData,     // Per-coord static data sent before a new subscription's full state (reliable, slot channel)
 	kServerCoordinateUpdate,         // Per-coord delta update (unreliable, slot channel)
 	kServerCoordinateResend,         // Per-coord re-sent frame (unreliable, slot channel)
 	kServerDebugFrame,
@@ -52,10 +52,10 @@ inline constexpr int64_t kiCoordinateSlots = 16; // 7 visible subscriptions + 6 
 inline constexpr int64_t kiMaximumResendFrames = 8;
 inline constexpr int64_t kiFloorStallLogThreshold = 15;
 inline constexpr int64_t kiClockSnapThreshold = 28; // clockError <= -this (ticks, sim behind) hard-snaps miTickCounter forward to the servo target; see Network.md
-// Add 109.375 ms to 3x measured jitter for miCurrentTargetBehind. At 32 Hz this is 3.5 ticks, deliberately
-// off-boundary so zero jitter rounds to four ticks rather than five. mSmoothedJitterMicroseconds measures mean absolute
-// interarrival deviation; the one-way tail half-width is roughly 1.5x that mean, motivating the 3x factor. The safety
-// term is specified in wall-clock microseconds.
+// Add kiJitterSafetyMicroseconds to 3x measured jitter for miCurrentTargetBehind. At 32 Hz it is 3.5 ticks,
+// deliberately off-boundary so zero jitter rounds to four ticks rather than five. mSmoothedJitterMicroseconds measures
+// mean absolute interarrival deviation; the one-way tail half-width is roughly 1.5x that mean, motivating the 3x
+// factor. The safety term is specified in wall-clock microseconds.
 inline constexpr int64_t kiJitterSafetyMicroseconds = 109'375;
 // Slack between the clock-servo target (EstimatedLatestServerTick() - miCurrentTargetBehind) and the hard sim
 // ceiling in GameBase::ClientUpdate. The servo steers toward the bare target so the sim never rests

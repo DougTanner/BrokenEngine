@@ -222,6 +222,8 @@ void ServerSessionRuntime::SendNewSubscriptionFullStates()
 		auto it = game::gpGame->mCells.find(rSubscription.coordinate);
 		if (it == game::gpGame->mCells.end() || !(it->second.staticData.flags & CellStaticDataFlags::kNavigationDataBuilt))
 		{
+			// An unservable entry with delivered static data must not hold its client's turn, so it restarts from static data
+			rSubscription.bStaticDataDelivered = false;
 			++i;
 			continue;
 		}

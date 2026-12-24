@@ -47,7 +47,7 @@ struct ReceivedCoordFullState
 	std::unique_ptr<game::Frame> pFrame;
 };
 
-// Per-coordinate received static data (sent once per subscription)
+// Per-coordinate received static data (sent before a new subscription's full state)
 struct ReceivedStaticData
 {
 	ReceivedCellIdentity identity;
