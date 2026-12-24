@@ -12,7 +12,7 @@ only through `Invoke-ModelViewerCapture.ps1` (window behavior:
 
 No harness claim, launch script, process check, or release applies: it binds
 `$AgentPort` (clear of game harness ports) without a harness lock, and shares
-the Sandbox client's native mutex under
+every game client's native mutex, under
 [Engine single-instance policy](../../../../Engine/Source/AGENTS.md#crash-reporting),
 so run ModelViewer and game client criteria sequentially, never concurrently.
 

@@ -50,10 +50,7 @@ static constexpr std::array<ActionBindings, kiTotalKeyActionCount> BuildDefaultK
 	{
 		defaults[static_cast<size_t>(i)] = kpDefaultEngineKeybinds[i];
 	}
-	for (int64_t i = 0; i < kiGameKeyActionCount; ++i)
-	{
-		defaults[static_cast<size_t>(kiEngineKeyActionCount + i)] = game::kpDefaultGameKeybinds[i];
-	}
+	std::copy_n(std::begin(game::kpDefaultGameKeybinds), kiGameKeyActionCount, defaults.begin() + kiEngineKeyActionCount);
 	return defaults;
 }
 

@@ -29,7 +29,7 @@ A game project provides:
   required `Data/TuningConstants.json` its tuning values
   (`../DataPacker/Source/AGENTS.md` `## Output Structure`)
 - `Projects/<Name>/Source/Pch.h`
-- `Projects/<Name>/Source/Frame/Collections/`
+- `Projects/<Name>/Source/Frame/Collections/`, once the game has a collection
 - `Projects/<Name>/Documents/AgentHarness.md`
 
 The shared checkers `.agents/scripts/Invoke-CollectionLayoutCheck.ps1` and

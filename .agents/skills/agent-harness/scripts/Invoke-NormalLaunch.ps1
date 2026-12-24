@@ -1,4 +1,4 @@
-# Verify harness lock ownership, check single-instance game mutexes, start the
+# Verify harness lock ownership, check the shared single-instance mutexes, start the
 # Normal-launch server and client pair, and release the lock in finally.
 [CmdletBinding()]
 param(
@@ -7,8 +7,6 @@ param(
 	[Parameter(Mandatory)][string] $GameDataDirectory,
 	[Parameter(Mandatory)][string] $ServerExecutable,
 	[Parameter(Mandatory)][string] $ClientExecutable,
-	[Parameter(Mandatory)][string] $ServerGameName,
-	[Parameter(Mandatory)][string] $ClientGameName,
 	[string] $ClientLog = ''
 )
 
@@ -41,9 +39,11 @@ try {
 		$sharedScripts = Join-Path $PSScriptRoot '..\..\..\..\.agents\scripts'
 	}
 	Import-Module (Join-Path $sharedScripts 'AgentScriptCommon.psm1') -Force -ErrorAction Stop
-	foreach ($gameName in @($ServerGameName, $ClientGameName)) {
-		if (Test-AgentNamedMutexExists $gameName) {
-			throw "A '$gameName' process is already running."
+	foreach ($role in @('server', 'client')) {
+		$mutexName = Get-AgentInstanceMutexName $role
+		if (Test-AgentNamedMutexExists $mutexName) {
+			$holder = if ($role -ceq 'server') { 'a game server' } else { 'a game client or ModelViewer' }
+			throw "The '$mutexName' single-instance mutex, shared by every game, exists: $holder is already running."
 		}
 	}
 	$server = Start-Process -FilePath $ServerExecutable -ArgumentList $gameArguments -PassThru -ErrorAction Stop

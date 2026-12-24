@@ -19,10 +19,10 @@ param(
 	[Parameter(Mandatory)][string] $LogFile,
 	# The role's crash-report game name.
 	[Parameter(Mandatory)][string] $GameName,
-	# The first server launch only, never a relaunch: the client game name. While its mutex or the
-	# ModelViewer's exists, a client or viewer is open, so the server first waits a bounded time for it
-	# to exit, then refuses with launch.client-running instead of starting beside it.
-	[string] $ClientGameName = '',
+	# The first server launch only, never a relaunch. While the mutex every game's client and ModelViewer
+	# share exists, a client or viewer is open, so the server first waits a bounded time for it to exit,
+	# then refuses with launch.client-running instead of starting beside it.
+	[switch] $WaitForClientExit,
 	[string] $Configuration = 'Debug',
 	# Client roles only: omit --windowed 1600x900.
 	[switch] $NativeResolution,
@@ -213,7 +213,7 @@ try {
 	if ([string]::IsNullOrWhiteSpace($Configuration)) { throw 'Configuration must not be empty.' }
 	if (-not [IO.Path]::IsPathFullyQualified($GameDataDirectory)) { throw "GameDataDirectory must be absolute: '$GameDataDirectory'." }
 	if ($Role -ceq 'server' -and ($PSBoundParameters.ContainsKey('NativeResolution') -or $PSBoundParameters.ContainsKey('RenderDoc'))) { throw '-NativeResolution and -RenderDoc apply to client roles only.' }
-	if ($Role -cne 'server' -and $PSBoundParameters.ContainsKey('ClientGameName')) { throw '-ClientGameName applies to the server role only.' }
+	if ($Role -cne 'server' -and $PSBoundParameters.ContainsKey('WaitForClientExit')) { throw '-WaitForClientExit applies to the server role only.' }
 
 	$root = Get-AgentCanonicalPath $RepositoryRoot
 	if (-not (Test-Path -LiteralPath $root -PathType Container)) {
@@ -231,21 +231,24 @@ try {
 
 	Invoke-ProcessCheckAction 'Baseline' 'launch.baseline-failed' @('-Role', $Role, '-GameName', $GameName, '-ConfiguredAppDataRoot', $appDataRoot)
 
-	# Each game name is single-instance per Windows session through its named mutex, so a role started
-	# while that mutex exists exits at once. The launch therefore waits a bounded time for another holder
-	# to exit before it refuses. A relaunch reaches here only after this run's own PID for the role
-	# exited, which removed its mutex. The wait comes before the data comparison, so data that changes
-	# meanwhile is still caught. The heartbeat on both sides keeps this launch's own harness lock from
-	# going stale, for a refused launch too.
-	$mutexNames = @($GameName)
-	if ($ClientGameName) { $mutexNames += @($ClientGameName, (Get-AgentModelViewerMutexName)) }
+	# Every game's server shares one single-instance mutex per Windows session, and every game's client
+	# and ModelViewer share another, so a role started while its mutex exists exits at once. The launch
+	# therefore waits a bounded time for a holder from any game to exit before it refuses. A relaunch
+	# reaches here only after this run's own PID for the role exited, which removed its mutex. The wait
+	# comes before the data comparison, so data that changes meanwhile is still caught. The heartbeat on
+	# both sides keeps this launch's own harness lock from going stale, for a refused launch too.
+	$clientMutexName = Get-AgentInstanceMutexName 'client'
+	$roleMutexName = if ($Role -ceq 'server') { Get-AgentInstanceMutexName 'server' } else { $clientMutexName }
+	$mutexNames = @($roleMutexName)
+	if ($WaitForClientExit) { $mutexNames += $clientMutexName }
 	Update-HarnessLockHeartbeat
 	$heldName = Wait-AgentNamedMutexAbsent $mutexNames
 	Update-HarnessLockHeartbeat
 	if ($null -ne $heldName) {
-		$heldCode = if ($heldName -ceq $GameName) { "launch.$Role-running" } else { 'launch.client-running' }
-		Complete-HarnessLaunch 2 'blocked' $heldCode ("The '$heldName' single-instance mutex did not become free within the " +
-			"bounded wait, so no harness $Role was started.")
+		$heldCode = if ($heldName -ceq $roleMutexName) { "launch.$Role-running" } else { 'launch.client-running' }
+		$holder = if ($heldName -ceq $clientMutexName) { 'a game client or ModelViewer' } else { 'a game server' }
+		Complete-HarnessLaunch 2 'blocked' $heldCode ("The '$heldName' single-instance mutex, shared by every game, did not become free " +
+			"within the bounded wait: $holder is already running, so no harness $Role was started.")
 	}
 
 	$recordTarget = if ($Role -ceq 'server') { 'Server' } else { 'Client' }

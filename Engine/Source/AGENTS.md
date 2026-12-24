@@ -24,7 +24,8 @@ order, frame-phase order, or phase participation changes.
   surface the ownership decision.
 - Game references: an engine document names a game document as plain text, never
   a link — the game project's own `<project-relative path>`, plus the
-  `## Heading` when needed — because each game project carries its own copy.
+  `## Heading` when needed — because each game project carries its own copy,
+  once it has code that needs one.
 - Aggregation: `Engine.h`, the engine aggregation header, is included by the
   game PCH; preserve its documented include order and affinity spans. New
   single-build headers and source files carry their own whole-file `BT_CLIENT`
@@ -172,13 +173,13 @@ stores, with `%USERPROFILE%` in every byte it writes; callers pass whole
 strings so a path never splits across writes. `ParseCrashReportHeader`, the
 header's one parser, rejects a missing or non-current crash-report version, so
 bump the version on any header or report layout change.
-The native single-instance mutex permits one client per game name in the Windows
-session, independent of app-data overrides, worktrees, and build configurations.
-The Sandbox client and ModelViewer share the `Broken Engine Sandbox` key, so
-only one runs at a time; ModelViewer acquires it after allocator thread-local
-setup and before first constructing `TextureUploadManager` or `FileManager`, and
-holds it across data-set switches until their final destruction. The server
-uses a distinct game name and runs alongside either.
+The native single-instance mutex permits one client and one server in the
+Windows session, whichever game each belongs to, independent of app-data
+overrides, worktrees, and build configurations; `kpcInstanceMutexName` holds the
+names. ModelViewer counts as a client; it acquires the mutex after allocator
+thread-local setup and before first constructing `TextureUploadManager` or
+`FileManager`, and holds it across data-set switches until their final
+destruction.
 `ProcessMain` renames the previous run's non-empty report to the pending file
 beside it, right after the single-instance check and before any other thread
 starts. From then on `HandleException` writes only the live path, and only the

@@ -924,7 +924,7 @@ static int64_t ProcessMain(HINSTANCE hinstance)
 	engine::ResolveCrashReportPaths();
 
 	common::ScopedHandle pMutex(nullptr);
-	HANDLE handleMutex = CreateMutex(nullptr, TRUE, game::kGameName.data());
+	HANDLE handleMutex = CreateMutex(nullptr, TRUE, engine::kpcInstanceMutexName);
 	pMutex.reset(handleMutex);
 	if (GetLastError() == ERROR_ALREADY_EXISTS)
 	{

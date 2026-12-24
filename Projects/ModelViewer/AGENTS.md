@@ -50,7 +50,7 @@ the coast at contact. Model selection retains the body, destination, pause
 and mode. Reroll rebuilds elevation, then resets the body to its water anchor,
 retaining the mode.
 
-Startup shares the Sandbox client's native instance mutex under
+Startup shares every game client's native instance mutex under
 [Engine single-instance policy](../../Engine/Source/AGENTS.md#crash-reporting);
 refusal exits before the rendering and file managers are constructed, with no
 dialog in an agent launch.

@@ -639,7 +639,7 @@ function Write-AgentModelViewerResolvedData([string] $Root, [string] $DataBuildM
 function Get-AgentHarnessLaunchConfiguration([string] $Root, [string] $DataDirectory, [string] $Configuration) {
 	$launch = [pscustomobject] @{
 		Failure = $null; Message = $null; Project = $null; OutputRelative = $null; OutputDirectory = $null
-		ServerExe = $null; ClientExe = $null; ServerBaseName = $null
+		ServerExe = $null; ClientExe = $null
 	}
 	$segments = (Get-AgentCanonicalPath $DataDirectory).Split('\')
 	if ($segments.Count -lt 6 -or $segments[-6] -cne 'Projects' -or $segments[-4] -cne 'Platforms' -or
@@ -669,8 +669,6 @@ function Get-AgentHarnessLaunchConfiguration([string] $Root, [string] $DataDirec
 	$suffix = if ($Configuration -ieq 'Release') { '' } else { ".$Configuration" }
 	$launch.ServerExe = [regex]::Replace($serverMatch.Groups[1].Value, '\.Debug\.exe$', "$suffix.exe")
 	$launch.ClientExe = [regex]::Replace($clientMatch.Groups[1].Value, '\.Debug\.exe$', "$suffix.exe")
-	# A running-server probe on the base name matches every configuration's server.
-	$launch.ServerBaseName = [regex]::Replace($serverMatch.Groups[1].Value, '\.Debug\.exe$', '')
 	return $launch
 }
 
@@ -1205,7 +1203,11 @@ function Wait-AgentNamedMutexAbsent([string[]] $Names) {
 	}
 }
 
-# The single-instance mutex key Projects/ModelViewer/Source/Main.cpp creates, shared with the Sandbox client.
-function Get-AgentModelViewerMutexName { return 'Broken Engine Sandbox' }
+# The single-instance mutex name every game's server, or every game's client and ModelViewer, creates at startup.
+# engine::kpcInstanceMutexName in Engine/Source/LaunchOptions.h owns both names.
+function Get-AgentInstanceMutexName([Parameter(Mandatory)][ValidateSet('server', 'client')][string] $Role) {
+	if ($Role -ieq 'server') { return 'Broken Engine Sandbox Server' }
+	return 'Broken Engine Sandbox'
+}
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentModelViewerMutexName
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentInstanceMutexName

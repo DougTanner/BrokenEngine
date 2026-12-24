@@ -504,7 +504,7 @@ static int ProcessMain(HINSTANCE hinstance)
 		common::EnableLogFile(engine::gLaunchOptions.logFile);
 	}
 	engine::ResolveCrashReportPaths();
-	HANDLE handleMutex = CreateMutex(nullptr, TRUE, "Broken Engine Sandbox");
+	HANDLE handleMutex = CreateMutex(nullptr, TRUE, engine::kpcInstanceMutexName);
 	DWORD uiMutexError = GetLastError();
 	common::ScopedHandle pMutex(handleMutex);
 	if (handleMutex == nullptr)

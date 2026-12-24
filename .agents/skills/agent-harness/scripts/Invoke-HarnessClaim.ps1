@@ -1,11 +1,12 @@
 # Read the game data directory from the project's build records, require the project executables,
 # provision the checkout, resolve AgentHarness, take the caller's -Owner token or mint one, and claim
-# the harness lock. Provisioning runs once and only the wait repeats. While a project server started
-# without --agent-port is running no claim is made: that server holds the per-Windows-session single-instance
-# mutex, so no harness server can start beside it. A claim that succeeds while such a server has
-# appeared meanwhile is released with this invocation's own owner token and the wait goes on. A lock
-# already held under this invocation's own owner token, taken by an earlier invocation with the same
-# -Owner whose result was lost, counts as a claim that succeeds. The session label the claim records
+# the harness lock. Provisioning runs once and only the wait repeats. While a server of any game project
+# in the checkout, started without --agent-port, is running no claim is made: that server holds the
+# per-Windows-session single-instance mutex every game's server shares, so no harness server can start
+# beside it. A claim that succeeds while such a server has appeared meanwhile is released with this
+# invocation's own owner token and the wait goes on. A lock already held under this
+# invocation's own owner token, taken by an earlier invocation with the same -Owner whose result was
+# lost, counts as a claim that succeeds. The session label the claim records
 # carries the PID and start time of this invocation's agent CLI ancestor when one is found, and is the
 # plain -Session value otherwise. A holder under another owner token is waited out, never stolen from:
 # once its heartbeat is stale the wait ends with claim.foreign-owner after its recorded agent CLI
@@ -51,7 +52,7 @@ $PollMilliseconds = 5000
 # A holder's heartbeat older than this is stale; only a stale holder's recorded owner process is
 # tested for liveness.
 $StaleHeartbeatSeconds = 300
-# The whole claim wait, on a foreign holder or on a project server started without --agent-port,
+# The whole claim wait, on a foreign holder or on a server of any game project started without --agent-port,
 # is timed from after provisioning and stays under Claude Code's default 600000 ms tool cap. It outlasts
 # $StaleHeartbeatSeconds, so a holder whose owner process ended and that stops heartbeating is still
 # reported within one invocation unless waiting on such a server used up the budget.
@@ -175,8 +176,9 @@ function Set-HarnessClaimCurrentOwner($Record) {
 
 # A null CommandLine casts to empty, so a server whose command line cannot be read counts as started
 # without --agent-port.
-function Get-NonAgentGameServers([string] $ServerBaseName) {
-	return @(Get-CimInstance Win32_Process -Filter "Name LIKE '$ServerBaseName%'" |
+function Get-NonAgentGameServers {
+	$filter = @(Get-AgentGameProjects $root | ForEach-Object { "Name LIKE '${_}Server%'" }) -join ' OR '
+	return @(Get-CimInstance Win32_Process -Filter $filter |
 		Where-Object { [string]$_.CommandLine -notmatch '--agent-port' })
 }
 
@@ -230,7 +232,6 @@ try {
 	if ($launch.Failure -ceq 'project-underivable') { Complete-HarnessClaim 2 'blocked' 'claim.project-underivable' $launch.Message }
 	if ($launch.Failure -ceq 'launch-doc-unreadable') { Complete-HarnessClaim 1 'error' 'claim.launch-doc-unreadable' $launch.Message }
 	$project = $launch.Project
-	$serverBaseName = $launch.ServerBaseName
 
 	# Missing executables block here, before provisioning and before the lock, so a build routes
 	# through /compile and re-enters.
@@ -322,7 +323,7 @@ try {
 
 	# Only the wait repeats: provisioning, the harness path, and the owner token above stay valid for
 	# the whole wait, and the same owner token reclaims after each refusal. Each pass first lists the
-	# project servers started without --agent-port and makes no claim while one runs. A claim that
+	# servers of any game project started without --agent-port and makes no claim while one runs. A claim that
 	# succeeds, or is refused by a holder under this invocation's own owner token, is followed by a
 	# second listing, and a server that appeared between the two makes the script release its own claim
 	# and keep waiting. A refused holder under another owner token is polled until its heartbeat is
@@ -344,7 +345,7 @@ try {
 	$ownSessionTakeover = $false
 	$record = $null
 	while ($true) {
-		$gameServers = @(Get-NonAgentGameServers $serverBaseName)
+		$gameServers = @(Get-NonAgentGameServers)
 		if ($gameServers.Count -gt 0) {
 			$record = $null
 			$remainingMilliseconds = $PollMilliseconds
@@ -355,7 +356,7 @@ try {
 				'lock', 'claim', '--key', $Key, '--owner', $owner, '--session', $result.session, '--worktree', $root) -WorkingDirectory $root -CaptureOutput
 			$record = ConvertFrom-LockOutput $claim.Stdout
 			if ($claim.ExitCode -eq 0 -or ($claim.ExitCode -eq 2 -and [string](Get-LockField $record 'owner') -ceq $owner)) {
-				$gameServers = @(Get-NonAgentGameServers $serverBaseName)
+				$gameServers = @(Get-NonAgentGameServers)
 				if ($gameServers.Count -eq 0) {
 					if ($null -eq $record) {
 						Complete-HarnessClaim 1 'error' 'claim.metadata-unreadable' 'AgentHarness claimed the lock but did not print a readable lock record.'
@@ -367,7 +368,7 @@ try {
 				# Exit 2 (kiExitStateConflict) means the lock is already absent or owned by another token,
 				# so this invocation no longer holds it and can resume waiting.
 				if ($release.ExitCode -ne 0 -and $release.ExitCode -ne 2) {
-					Complete-HarnessClaim 1 'error' 'claim.own-release-failed' ("AgentHarness lock release of this claim, after a project server started " +
+					Complete-HarnessClaim 1 'error' 'claim.own-release-failed' ("AgentHarness lock release of this claim, after a server of any game project started " +
 						"without --agent-port appeared, failed with exit $($release.ExitCode): $($release.Stdout) $($release.Stderr)")
 				}
 				$record = $null
@@ -411,10 +412,10 @@ try {
 		Start-Sleep -Milliseconds ([Math]::Min($PollMilliseconds, $remainingMilliseconds))
 	}
 
-	# Only the budget ends a pass that holds no refused record, so the wait was spent on a project
-	# server and there is no holder to report.
+	# Only the budget ends a pass that holds no refused record, so the wait was spent on a server
+	# of any game project and there is no holder to report.
 	if ($null -eq $record) {
-		Complete-HarnessClaim 2 'blocked' 'claim.wait-timeout' ("Harness lock '$Key' was not claimed while a project server started " +
+		Complete-HarnessClaim 2 'blocked' 'claim.wait-timeout' ("Harness lock '$Key' was not claimed while a server of any game project started " +
 			"without --agent-port ran (PID $(($gameServers | ForEach-Object { $_.ProcessId }) -join ', ')) after waiting " +
 			"$([Math]::Round($stopwatch.Elapsed.TotalSeconds, 3)) seconds over $attempts attempt(s).")
 	}

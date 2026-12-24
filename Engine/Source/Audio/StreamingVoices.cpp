@@ -57,6 +57,11 @@ void StreamingVoices::CheckTrackTransition()
 		{
 			TransitionCurrentToPrevious();
 		}
+		// 0 = the game wants no music.
+		if (uiNextTrackCrc == 0)
+		{
+			return;
+		}
 		CreateStream(uiNextTrackCrc);
 		muiRetryTrackCrc = mpCurrentStream == nullptr ? uiNextTrackCrc : 0;
 	}

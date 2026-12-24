@@ -38,11 +38,11 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invok
 ```
 
 Classify its result under worker step 41. Then add one `Residuals` row naming
-the blocking game or mutex name from the result's `message`, never its `role`
-(the `-Role` argument). Keep every criterion result and finding already
-settled, mark every criterion not yet settled `BLOCKED` citing that row, add no
-`HARNESS-F` finding for the refusal, and take `Status` from
-[`../SKILL.md`](../SKILL.md) `## Handoff`.
+the shared mutex and kind of holder the refusal's `message` states, never its
+`role` (the `-Role` argument). Keep every settled criterion result and finding,
+mark every other criterion `BLOCKED` citing that row, add no `HARNESS-F`
+finding for the refusal, and take `Status` from [`../SKILL.md`](../SKILL.md)
+`## Handoff`.
 
 Run one owned client/server pair and require the server to report exactly one
 connected client. A foreign join invalidates an isolated comparison.
@@ -79,7 +79,7 @@ Run this call for `server`, then after its ping succeeds for `client`,
 capturing into `## Launch` (worker step 5) with the claim's `gameDataDirectory`
 (or permitted copy), recorded paths, role log/game name, and worker step 21
 switches. First server launches (including server-only) append
-`-ClientGameName '<client game name>'`; relaunches omit it:
+`-WaitForClientExit`; relaunches omit it:
 
 ```powershell
 pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-HarnessLaunch.ps1 -RepositoryRoot '<absolute adopted worktree>' -Role '<role>' -GameDataDirectory '<normalized Data path>' -AgentHarness '<absolute AgentHarness path>' -Owner '<owner token>' -ProcessCheckStatePath '<absolute process-check state path>' -AppDataDirectory '<absolute app-data root>' -LogFile '<absolute role log path>' -GameName '<role game name>'
@@ -330,7 +330,8 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invok
   user's direction to take that `currentOwner.owner` over, re-invoke the claim
   with `-TakeoverOwner '<currentOwner.owner>'` and route the result through
   these bullets (a matching holder returns `claim.foreign-owner`).
-- `claim.wait-timeout`: re-invoke the claim.
+- `claim.wait-timeout`: when `message` gives a server PID, ask the user to
+  close that process and wait for their reply. Then re-invoke the claim.
 - Any other non-zero exit: report the claim result to the user and launch
   nothing.
 
@@ -341,7 +342,7 @@ executables for the claimed configuration. Pass
 Debug:
 
 ```powershell
-pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-NormalLaunch.ps1 -AgentHarness '<absolute AgentHarness path>' -Owner '<current owner token>' -GameDataDirectory '<claim result gameDataDirectory>' -ServerExecutable '<absolute mapped server executable>' -ClientExecutable '<absolute mapped client executable>' -ServerGameName '<server game name>' -ClientGameName '<client game name>'
+pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-NormalLaunch.ps1 -AgentHarness '<absolute AgentHarness path>' -Owner '<current owner token>' -GameDataDirectory '<claim result gameDataDirectory>' -ServerExecutable '<absolute mapped server executable>' -ClientExecutable '<absolute mapped client executable>'
 ```
 
 Read `releaseExitCode` (`ToolCliCommon.h`: `kiExitOk` released;

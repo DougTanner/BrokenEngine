@@ -31,6 +31,8 @@ crossfades.
 - Keep the current stream and newest fade eligible to request data, cancel older
   fades' pending reads before demotion, and cancel every pending streaming read
   before clearing or destroying its voice or resetting the audio graph.
+- A next music track of 0 from the game means silence: the current track fades
+  out and nothing replaces it.
 - Suspend stops XAudio2 processing before clearing voices. Teardown
   distinguishes voices already destroyed by device loss from voices still owned
   by the engine.

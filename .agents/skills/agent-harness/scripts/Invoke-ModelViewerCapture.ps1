@@ -2,7 +2,7 @@
 # in agent mode on loopback port 27103 with a fresh app-data directory, verify PID ownership and wait for
 # initial streaming via status, optionally enter autonomous flight, capture requested orbit/animation frames
 # over the length-prefixed JSON channel, and close cleanly via quit with exact-PID fallback.
-# The viewer binds loopback port 27103 and takes no harness lock, but shares the Sandbox client's native mutex.
+# The viewer binds loopback port 27103 and takes no harness lock, but shares every game client's native mutex.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory)][string] $RepositoryRoot,
@@ -541,11 +541,11 @@ public static extern bool IsWindowVisible(IntPtr window);
 	# No -Force: an existing directory throws here, before any process starts, so the run starts from clean defaults.
 	[void](New-Item -ItemType Directory -Path $appDataRoot)
 
-	# The viewer refuses to run beside a holder of its single-instance mutex, another viewer or a client, so wait a
+	# The viewer refuses to run beside a holder of its single-instance mutex, another viewer or any game's client, so wait a
 	# bounded time for that holder to exit. The capture's own time limit starts only after this wait.
-	$heldName = Wait-AgentNamedMutexAbsent (Get-AgentModelViewerMutexName)
+	$heldName = Wait-AgentNamedMutexAbsent (Get-AgentInstanceMutexName 'client')
 	if ($null -ne $heldName) {
-		Complete-ModelViewerCapture 'capture.mutex-held' "The '$heldName' single-instance mutex did not become free within the bounded wait, so the viewer was not started."
+		Complete-ModelViewerCapture 'capture.mutex-held' "The '$heldName' single-instance mutex, shared by every game, did not become free within the bounded wait: a game client or ModelViewer is already running, so the viewer was not started."
 	}
 
 	$targetOutputDirectory = if ($null -ne $outputRoot) { $outputRoot } else { Join-Path $appDataRoot 'Screenshots' }

@@ -108,7 +108,9 @@ std::shared_ptr<const ServerMonitorHost::Snapshot> ServerMonitorHost::Capture()
 	pSnapshot->statistics.push_back({.uiColor = RGB(100, 180, 255), .text = std::format("FPS: {}\n{}\n", iFps, potentialStatistics)});
 	pSnapshot->statistics.push_back({.uiColor = RGB(200, 200, 200), .text = std::format("Tick: {}\nTime: {:.2f} s\nActive cells: {}\nClients: {}\n", origin.iTick, origin.durationCurrentTime.count(), std::ssize(game::gpGame->mActiveCoordinates), std::ssize(gpServer->mClients))});
 	std::string entities;
-	for (int64_t i = 0; i < std::ssize(totalEntityCounts); ++i)
+	// The bound is a constant because /analyze does not evaluate std::ssize and flags the subscripts as out of range.
+	static constexpr int64_t kiEntityCountRows = std::ssize(game::kServerEntityCountNames);
+	for (int64_t i = 0; i < kiEntityCountRows; ++i)
 	{
 		entities += std::format("{}: {}\n", game::kServerEntityCountNames[i], totalEntityCounts[i]);
 	}

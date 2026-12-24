@@ -45,10 +45,7 @@ static void GroupIndicesByType(std::span<const game::StatusChange> changes, int6
 		++piCounts[static_cast<int64_t>(rChange.eType)];
 	}
 
-	for (int64_t i = 1; i < kiTypeCount; ++i)
-	{
-		piOffsets[i] = piOffsets[i - 1] + piCounts[i - 1];
-	}
+	std::exclusive_scan(piCounts, piCounts + kiTypeCount, piOffsets, 0i64);
 
 	int64_t piWriteOffsets[kiTypeCount] = {};
 	std::memcpy(piWriteOffsets, piOffsets, sizeof(int64_t) * kiTypeCount);
