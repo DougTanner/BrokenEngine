@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "default run prints no row for post-edit acceptance checks that are neither harness nor edit-interleaved",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/1efa2570-3c4c-4d2b-a827-2ada4d9f41ac",
+  "evidence": "default runs print harness and edit-interleaved rows but none for fixture runs and code reads; the full check set ran three times, two of them superseded by an edit from the over-engineering review that ran beside them (86,546 and 76,377 subagent tokens)"
+}

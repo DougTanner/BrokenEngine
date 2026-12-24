@@ -19,6 +19,23 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-23 claude/1efa2570-3c4c-4d2b-a827-2ada4d9f41ac — size observation:
+  `DataPacker/Source/Main.cpp` is 15,984 tokens over 1,535 lines; the publish
+  code (`PendingPublish`, `:204-270`, `:706-774`) is one cohesive split
+  candidate, and splitting is out of scope here
+- 2026-12-23 claude/1efa2570-3c4c-4d2b-a827-2ada4d9f41ac —
+  DataPacker/Source/Main.cpp:265 — replace the header with the same POSIX
+  replace-if-exists rename the pack uses (`common::BuildReplaceRenameInfo` plus
+  `FileRenameInfoEx`), through one shared helper; it can replace a name that a
+  delete-sharing process still has open — makes unnecessary:
+  DataPacker/Source/Main.cpp:265 (delete-before-rename) and its comment at
+  263-264
+- 2026-12-23 claude/1efa2570-3c4c-4d2b-a827-2ada4d9f41ac —
+  `DataPacker/Source/Main.cpp:240` — each type is published as a `.pack` and a
+  separate `.manifest` that must match, so publish order has to guard against a
+  mismatch — store the chunk table at the start of the `.pack` and drop the
+  `.manifest`; this needs a `DataHeader::kiVersion` bump and a matching change
+  in `Engine/Source/File/PackChunks.cpp`
 - 2026-12-23 claude/f4be5d6f-02b6-4ad9-a50f-2124de4d1dbe —
   Projects/ModelViewer/Source/Main.cpp:89 — leave the switch when there is no
   ImGui context as well as during text editing (`== nullptr ||` instead of

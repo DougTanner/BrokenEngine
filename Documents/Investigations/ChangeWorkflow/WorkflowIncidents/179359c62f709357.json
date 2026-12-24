@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "default run hides every other due row while primary is ahead",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/1efa2570-3c4c-4d2b-a827-2ada4d9f41ac",
+  "evidence": "three default runs printed only the Repair-SessionForkPoint.ps1 -Advance row; each cost a one-command implementer dispatch (two measured at 42,897 and 38,717 subagent tokens) before the other due rows were visible"
+}

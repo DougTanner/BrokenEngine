@@ -206,12 +206,6 @@ static bool IsFileLockedError(int64_t iError)
 	return iError == ERROR_SHARING_VIOLATION || iError == ERROR_LOCK_VIOLATION;
 }
 
-static bool IsFileLockedError(const std::error_code& rError)
-{
-	// std::filesystem reports Win32 codes through std::system_category on Windows
-	return rError.category() == std::system_category() && IsFileLockedError(rError.value());
-}
-
 // Requesting DELETE access fails with a sharing or lock violation against any process holding the pack share-read-only,
 // and while the returned handle stays open every later open that does not share delete fails, so the handle is also a
 // lock that keeps such a holder out. Returns the opened handle, or INVALID_HANDLE_VALUE with rbLocked set when the open
@@ -237,64 +231,42 @@ static bool PromptRetryPublish(std::string_view message)
 	return diagnostic::Report(record) != diagnostic::ButtonResult::kCancelled;
 }
 
-// The pack step is one POSIX replace-if-exists rename, which replaces the pack's name even while the caller's lock from
-// CheckPendingPacksUnlocked or a lazy-pack holder, both sharing delete, has the existing pack open; each such handle
-// keeps reading the replaced file. Any failure of the pack step, which runs after the manifest publishes, prompts to
-// retry or cancel. A non-empty rStaleHeaderFile is deleted right after the manifest publishes. Returns false when the
-// user cancels the export at the retry prompt.
-static bool PublishManifestAndPack(const std::filesystem::path& rTemporaryManifestFile, const std::filesystem::path& rManifestFile, const std::filesystem::path& rTemporaryPackFile, const std::filesystem::path& rPackFile, const std::filesystem::path& rStaleHeaderFile)
+// The published manifest is deleted before any other output of the type changes, and the new one is renamed in last,
+// after the pack and a changed header, so a missing manifest, which RunExportJobs treats as dirty, marks every
+// unfinished publish. The pack step is one POSIX replace-if-exists rename, which replaces the pack's name even while the
+// caller's lock from CheckPendingPacksUnlocked or a lazy-pack holder, both sharing delete, has the existing pack open;
+// each such handle keeps reading the replaced file. Any failure of the pack step prompts to retry or cancel, and a
+// failure of any other step throws. Returns false when the user cancels the export at the retry prompt.
+static bool PublishManifestAndPack(const PendingPublish& rPendingPublish, bool bHeaderChanged)
 {
-	std::string lockedFailure = std::format("\"{}\" is locked by a process that does not share delete.", rPackFile);
+	std::filesystem::remove(rPendingPublish.manifestFile);
 
-	std::vector<uint8_t> renameInfoBytes = common::BuildReplaceRenameInfo(rPackFile);
+	std::vector<uint8_t> renameInfoBytes = common::BuildReplaceRenameInfo(rPendingPublish.packFile);
 
-	bool bManifestPublished = false;
-	// Empty means no prompt is pending; otherwise it is the sentence describing why publishing failed
-	std::string pendingFailure;
 	while (true)
 	{
-		if (!pendingFailure.empty())
-		{
-			if (!PromptRetryPublish(std::format("{}\n\nClose it and press OK to retry, or press Cancel to abort the export.", pendingFailure)))
-			{
-				return false;
-			}
-			pendingFailure.clear();
-		}
-
-		// Manifest, then stale header delete, then pack, preserving the commit-point ordering and kill semantics documented
-		// at the header publish in PublishPendingExports
-		std::error_code renameError;
-		if (!bManifestPublished)
-		{
-			std::filesystem::rename(rTemporaryManifestFile, rManifestFile, renameError);
-			if (renameError)
-			{
-				if (!IsFileLockedError(renameError))
-				{
-					throw std::runtime_error(std::format("Failed to publish manifest: {}: \"{}\", \"{}\"", common::ErrorMessage(renameError), rTemporaryManifestFile, rManifestFile));
-				}
-				pendingFailure = lockedFailure;
-				continue;
-			}
-			bManifestPublished = true;
-			if (!rStaleHeaderFile.empty())
-			{
-				std::filesystem::remove(rStaleHeaderFile);
-			}
-		}
-
-		HANDLE handleOpened = CreateFileW(rTemporaryPackFile.native().c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+		HANDLE handleOpened = CreateFileW(rPendingPublish.temporaryPackFile.native().c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
 		common::ScopedHandle pTemporaryPack(handleOpened != INVALID_HANDLE_VALUE ? handleOpened : nullptr);
-		bool bRenamed = pTemporaryPack != nullptr && SetFileInformationByHandle(pTemporaryPack.get(), FileRenameInfoEx, renameInfoBytes.data(), static_cast<DWORD>(std::ssize(renameInfoBytes))) != FALSE;
-		int64_t iError = GetLastError();
-		if (bRenamed)
+		if (pTemporaryPack != nullptr && SetFileInformationByHandle(pTemporaryPack.get(), FileRenameInfoEx, renameInfoBytes.data(), static_cast<DWORD>(std::ssize(renameInfoBytes))) != FALSE)
 		{
-			return true;
+			break;
 		}
-		// The manifest is already published, so every cause must prompt rather than throw and strand a torn publish
-		pendingFailure = std::format("Failed to publish \"{}\": {}", rPackFile, common::ErrorMessage(std::error_code(static_cast<int>(iError), std::system_category())));
+		int64_t iError = GetLastError();
+		if (!PromptRetryPublish(std::format("Failed to publish \"{}\": {}\n\nClose it and press OK to retry, or press Cancel to abort the export.", rPendingPublish.packFile, common::ErrorMessage(std::error_code(static_cast<int>(iError), std::system_category())))))
+		{
+			return false;
+		}
 	}
+
+	if (bHeaderChanged)
+	{
+		// std::filesystem::rename fails over a header another process has open, even one that shares delete; deleting the
+		// header first frees its name from such a holder
+		std::filesystem::remove(rPendingPublish.headerFile);
+		std::filesystem::rename(rPendingPublish.temporaryHeaderFile, rPendingPublish.headerFile);
+	}
+	std::filesystem::rename(rPendingPublish.temporaryManifestFile, rPendingPublish.manifestFile);
+	return true;
 }
 
 static std::optional<int64_t> GetReadableFileSize(const std::filesystem::path& rPath)
@@ -771,27 +743,23 @@ static bool CheckPendingPacksUnlocked(std::vector<common::ScopedHandle>& rPackLo
 	}
 }
 
-// Publishes each pending type in export order, closing its pack lock from rPackLocks right after its pack step. Returns
-// false when any type's publish is cancelled at its retry prompt, after removing that type's temporary manifest, pack,
-// and header and setting its bCancelled.
+// Publishes each pending type in export order, closing its pack lock from rPackLocks once its publish completes or is
+// cancelled. Returns false when any type's publish is cancelled at its retry prompt, after removing that type's
+// temporary manifest, pack, and header and setting its bCancelled.
 static bool PublishPendingExports(std::vector<common::ScopedHandle>& rPackLocks)
 {
 	bool bSuccess = true;
 	for (int64_t i = 0; i < std::ssize(sPendingPublishes); ++i)
 	{
 		PendingPublish& rPendingPublish = sPendingPublishes.at(i);
-		// Only replace the header if it has changed (causes game re-compilation otherwise). A changed header's old file
-		// is deleted only after the manifest publishes and the new one renamed in only after the pack commits, because
-		// the header check in RunExportJobs only tests existence: a kill or cancel before the manifest publishes changes
-		// no output, an old header left beside the new manifest is re-dirtied by the manifest's pack-age and contentCrc
-		// checks, and a header missing after its delete re-dirties the type next run.
+		// Only replace the header if it has changed (causes game re-compilation otherwise)
 		bool bHeaderChanged = !common::ContentsEqual(rPendingPublish.temporaryHeaderFile, rPendingPublish.headerFile);
 		if (!bHeaderChanged)
 		{
 			std::filesystem::remove(rPendingPublish.temporaryHeaderFile);
 		}
 
-		bool bPublished = PublishManifestAndPack(rPendingPublish.temporaryManifestFile, rPendingPublish.manifestFile, rPendingPublish.temporaryPackFile, rPendingPublish.packFile, bHeaderChanged ? rPendingPublish.headerFile : std::filesystem::path());
+		bool bPublished = PublishManifestAndPack(rPendingPublish, bHeaderChanged);
 		rPackLocks.at(i).reset();
 		if (!bPublished)
 		{
@@ -800,10 +768,6 @@ static bool PublishPendingExports(std::vector<common::ScopedHandle>& rPackLocks)
 			std::filesystem::remove(rPendingPublish.temporaryHeaderFile);
 			rPendingPublish.bCancelled = true;
 			bSuccess = false;
-		}
-		else if (bHeaderChanged)
-		{
-			std::filesystem::rename(rPendingPublish.temporaryHeaderFile, rPendingPublish.headerFile);
 		}
 	}
 	return bSuccess;
