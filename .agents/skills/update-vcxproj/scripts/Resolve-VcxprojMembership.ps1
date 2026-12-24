@@ -212,7 +212,7 @@ function Resolve-PathMapping
 			projects = @()
 			itemType = $null
 			filter = (Get-FilterPath $shaderFilterRoot $RelativePath $shaderTrimSegments)
-			detail = 'C++ consumption decides ClInclude versus a client-only None item; ClInclude project membership is per-file scoped authority.'
+			detail = 'C++ consumption decides ClInclude versus a client-only None item; ClInclude game and ModelViewer membership are per-file scoped authority.'
 		}
 	}
 

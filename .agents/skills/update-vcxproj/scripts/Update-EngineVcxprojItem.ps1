@@ -489,7 +489,7 @@ try
 				itemType = $null
 				filter = $null
 				projectFiles = @($projectFiles)
-				note = if ($entry.Relative -match '^Common/') { "$script:DataPackerNote $script:ModelViewerNote" } elseif ($entry.Relative -match '^Engine/Source/') { $script:ModelViewerNote } else { $null }
+				note = if ($entry.Relative -match '^Common/') { "$script:DataPackerNote $script:ModelViewerNote" } elseif ($entry.Relative -match '^Engine/(Source/|Data/Shaders/.*\.h$)') { $script:ModelViewerNote } else { $null }
 			})
 		}
 	}
