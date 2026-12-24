@@ -1,7 +1,7 @@
 {
 	"version": 8,
 	"rotationDegrees": [90, 0, 180],
-	"scale": [4, 4, 4],
+	"scale": [1.5, 1.5, 1.5],
 	"offset": [0, 0, 0],
 	"hitbox": "sphere",
 	"navigationObstacle": false,
