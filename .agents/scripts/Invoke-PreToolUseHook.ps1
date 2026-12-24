@@ -23,6 +23,9 @@
 #   - PowerShell outer-shell (Claude Code PowerShell and Antigravity CLI
 #     run_command) pwsh/powershell -Command/-c with a double-quoted argument
 #     containing an unescaped $, subexpression, or $true/$false/$null;
+#   - Claude Code main session (no agent_id) only: git diff, unless it has an
+#     option Get-ElementViolation exempts, it is piped, or the command redirects
+#     standard output;
 #   - out-of-worktree file writes: Claude Code subagent (non-empty agent_id)
 #     Write/Edit/NotebookEdit calls and Antigravity CLI write_file/edit_file
 #     calls targeting a path outside cwd (Antigravity CLI also allows writes
@@ -62,6 +65,7 @@ $script:Messages = @{
 	SleepPolling = 'do not use sleep, Start-Sleep, [Threading.Thread]::Sleep, or shell polling loops; use reactive wakeup, background-task notifications, or host wait/scheduling tools instead.'
 	ClaimTimeout = 'Invoke-NextPlanClaim.ps1 requires a timeout parameter of at least 600000 ms.'
 	DoubleQuotedCommand = 'do not pass a double-quoted -Command string with unescaped $ to pwsh or powershell from a PowerShell shell; use single-quoted -Command ''...''.'
+	PatchDiff = 'the main session does not print a patch; use git diff --stat, take the content from the worker''s handoff, or ask a locator for one row per fact.'
 	WriteBoundary = 'do not write or edit files outside the active session worktree.'
 }
 
@@ -294,7 +298,7 @@ function Test-AllowedWritePath([string] $TargetPath, [string] $CwdPath, [bool] $
 	return $false
 }
 
-function Get-ElementViolation($Element, [bool] $IsBash, [string] $CwdPath, [bool] $RequireClaimTimeout) {
+function Get-ElementViolation($Element, [bool] $IsBash, [string] $CwdPath, [bool] $RequireClaimTimeout, [bool] $RefusePatchDiff) {
 	foreach ($word in $Element.Words) {
 		if (Test-AbsoluteScriptPath $word.Value $CwdPath) { return $script:Messages.AbsoluteScriptPath }
 	}
@@ -311,19 +315,26 @@ function Get-ElementViolation($Element, [bool] $IsBash, [string] $CwdPath, [bool
 		if ($index -ge 0 -and $arguments[$index].Value -eq 'stash' -and (Test-UnsafeStash (Get-WordsFrom $arguments ($index + 1)))) {
 			return $script:Messages.Stash
 		}
+		if ($RefusePatchDiff -and $index -ge 0 -and $arguments[$index].Value -eq 'diff' -and $Element.FollowedBy -ne '|' -and
+			@((Get-WordsFrom $arguments ($index + 1)) | Where-Object { $_.Value -cmatch '^--(?:stat|shortstat|numstat|name-only|name-status|quiet|check|output)(?:=|$)' }).Count -eq 0) {
+			return $script:Messages.PatchDiff
+		}
 	}
 	if (($name -eq 'sed' -or $name -eq 'perl') -and (Test-InPlaceEdit $name $arguments $CwdPath)) { return $script:Messages.InPlaceEdit }
 	if (Test-ComputedDeletion $Element $arguments $IsBash) { return $script:Messages.ComputedDeletion }
 	return $null
 }
 
-function Get-ShellRuleViolation([string] $Command, [bool] $IsBash, [string] $Cwd, [bool] $RequireClaimTimeout) {
+function Get-ShellRuleViolation([string] $Command, [bool] $IsBash, [string] $Cwd, [bool] $RequireClaimTimeout, [bool] $IsMainSession) {
 	$tokenLists = (Get-ShellTokenLists $Command $IsBash).TokenLists
 	$cwdPath = ConvertTo-ComparablePath $Cwd $Cwd
 	for ($j = 0; $j -lt $tokenLists.Count; $j++) {
 		$elements = Get-ShellElements $tokenLists[$j] $IsBash
+		# Operator tokens are plain strings, on which strict mode throws for RedirectOperator.
+		$refusePatchDiff = $IsMainSession -and
+			@($tokenLists[$j] | Where-Object { $_ -isnot [string] -and $_.RedirectOperator -match '^[1*&]?>' }).Count -eq 0
 		foreach ($element in $elements) {
-			$message = Get-ElementViolation $element $IsBash $cwdPath $RequireClaimTimeout
+			$message = Get-ElementViolation $element $IsBash $cwdPath $RequireClaimTimeout $refusePatchDiff
 			if ($message) { return $message }
 		}
 	}
@@ -353,7 +364,7 @@ try {
 			$command = Get-OptionalProperty $toolArgs 'CommandLine'
 			if ($command -isnot [string]) { exit 0 }
 			# Antigravity CLI runs run_command in PowerShell 7.
-			$message = Get-ShellRuleViolation $command $false $cwdText $false
+			$message = Get-ShellRuleViolation $command $false $cwdText $false $false
 		}
 		elseif (@('write_file', 'edit_file') -ccontains $toolName) {
 			$targetPath = Get-OptionalProperty $toolArgs 'Path'
@@ -372,16 +383,17 @@ try {
 	}
 	$toolName = Get-OptionalProperty $hook 'tool_name'
 	$toolInput = Get-OptionalProperty $hook 'tool_input'
+	$agentId = Get-OptionalProperty $hook 'agent_id'
+	$isMainSession = $agentId -isnot [string] -or [string]::IsNullOrWhiteSpace($agentId)
 	if (@('Bash', 'PowerShell') -ccontains $toolName) {
 		$command = Get-OptionalProperty $toolInput 'command'
 		if ($command -isnot [string]) { exit 0 }
 		$timeout = Get-OptionalProperty $toolInput 'timeout'
 		$hasValidTimeout = ($timeout -is [int] -or $timeout -is [long] -or $timeout -is [double] -or $timeout -is [decimal]) -and $timeout -ge 600000
-		$message = Get-ShellRuleViolation $command ($toolName -eq 'Bash') $cwdText (-not $hasValidTimeout)
+		$message = Get-ShellRuleViolation $command ($toolName -eq 'Bash') $cwdText (-not $hasValidTimeout) $isMainSession
 	}
 	elseif (@('Write', 'Edit', 'NotebookEdit') -ccontains $toolName) {
-		$agentId = Get-OptionalProperty $hook 'agent_id'
-		if ($agentId -isnot [string] -or [string]::IsNullOrWhiteSpace($agentId)) { exit 0 }
+		if ($isMainSession) { exit 0 }
 		$pathProperty = if ($toolName -ceq 'NotebookEdit') { 'notebook_path' } else { 'file_path' }
 		$targetPath = Get-OptionalProperty $toolInput $pathProperty
 		if ($targetPath -is [string] -and -not [string]::IsNullOrWhiteSpace($targetPath) -and -not (Test-AllowedWritePath $targetPath $cwdText $false)) {
