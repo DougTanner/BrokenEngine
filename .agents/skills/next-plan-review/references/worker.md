@@ -111,10 +111,9 @@ step owns.
    - Done when recorded provenance was handled and provenance is either proven
      or reported with sanitized candidates and a named missing proof.
 8. Perform the review requirements below.
-   - Inspect every core delegation event and verify that brief contains the
-     exact objective, owned scope/exclusions, fixed decisions, governing paths,
-     affected artifacts, meaningful identity, acceptance checks, prohibitions,
-     and return format.
+   - Inspect every core delegation event and verify its brief carries the
+     required core fields and applicable or skill-required optional fields per
+     `.agents/references/subagent-reporting.md` `## Task brief`.
    - Flag a Codex turn forked with the conversation context carried along unless
      it is the smallest positive fork and gives a concrete reason authoritative
      conversation text could not safely be summarized.

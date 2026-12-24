@@ -33,30 +33,39 @@ the working tree, which matches the snapshot while the round is open.
 
 ## Task brief
 
-Every delegation supplies one self-contained brief on this form; a native
-subagent dispatch carries the brief text itself in its prompt:
+Every delegation brief (in the prompt for native dispatches) supplies these
+four required core fields:
 
 ```text
-Role: <role name from the delegation role table>
-Skill: <skill to run, or none>
+Role: <delegation role>
 Objective: <one sentence>
-Required sections: <handoff fields or report sections the caller will read>
-Scope: <files, regions, artifacts; readable sources per below>
-Exclusions: <what this worker must not touch>
-Fixed decisions: <user/manager decisions, or none>
-Governing paths: <explicit non-AGENTS.md binding paths, or none>
-Baseline: <full SHA and worktree/branch from Get-AgentWorktreeSessionContext>
-Acceptance: <checks and expected observations no cited source holds, or none>
-Prohibitions: <task-specific bans, or none>
-Return: <the shared handoff plus the named skill's declared extension fields, or the typed report that skill's `## Handoff` requires>
+Scope: <files, regions, artifacts; cited sources per below>
+Governing paths: <non-AGENTS.md binding paths, or none>
 ```
 
-`Required sections` names skill-specific sections to return; skip the rest.
-Return the full shared handoff when
-[`subagent-handoff.md`](subagent-handoff.md) `## Handoffs` requires it. In
-implementation/fix briefs, `Objective`, `Scope`, and `Fixed decisions` state
-required behavior and leave code (conditions, guards, helper bodies) to the
-worker; a code shape enters `Fixed decisions` only when user-chosen under
+Include any of these eight optional fields only when applicable or required by
+the skill's `## Inputs` (add only skill-required extra fields):
+
+```text
+Skill: <skill>
+Required sections: <skill-specific/opt-in sections>
+Exclusions: <off-limits scope>
+Fixed decisions: <user/manager decisions>
+Baseline: <SHA, worktree/branch from Get-AgentWorktreeSessionContext>
+Acceptance: <uncited checks/observations>
+Prohibitions: <task-specific bans>
+Return: <shared handoff + skill extensions, or skill ## Handoff form>
+```
+
+Omitted optional fields default to `none`, except omitted `Required sections:`
+returns every section the named skill's `## Handoff` declares (explicit values
+narrow returned sections or enable opt-in ones, keeping the full shared handoff
+when [`subagent-handoff.md`](subagent-handoff.md) `## Handoffs` requires it)
+and omitted `Return:` defaults to the role definition and named skill's
+`## Handoff` (or `subagent-handoff.md` `## Handoffs` when no skill overrides
+it). In implementation/fix briefs, `Objective`, `Scope`, and `Fixed decisions`
+state required behavior and leave code (conditions, guards, helper bodies) to
+the worker; a code shape enters `Fixed decisions` only when user-chosen under
 [`authority-order.md`](authority-order.md).
 
 IMPORTANT: on Antigravity CLI, ignore its `<skills>` rule for a delegated skill
@@ -71,20 +80,20 @@ governed by `.agents/skills/next-plan/references/claim-results.md`,
 `## Session baseline and the sync object`. Do not run
 `Get-AgentWorktreeSessionContext` separately.
 
-Use `none` for empty fields; add only skill-required fields. In every brief,
-cite each readable source — review outputs (`Temp/`, Codex `<out>`),
-diagnostic/measurement/harness files, file-backed handoffs, committed `Head`,
-and plan snapshots/cards — once in the skill's named field (else `Scope`) by
-worktree-relative path + selector (line, finding ID, `##` heading) or SHA.
-In every field, keep framing (IDs/locators, dispositions, scope, trigger, short
-notes, required fields) concise; never repeat or paraphrase values cited sources
-hold (hashes, spans, diagnostics, problems, remedies) or paste blocks from them,
-docs, skills, Plans, transcripts, unrelated handoffs, or raw XML/logs (deleted
-Plan: approved text or Git-history path). Pass each saved review finding only as
-one `<review output path> — <finding ID> — <disposition> — <added decision, or none>`
+In every brief, cite each readable source — review outputs (`Temp/`, Codex
+`<out>`), diagnostic/measurement/harness files, file-backed handoffs, committed
+`Head`, and plan snapshots/cards — once in the skill's named field (else
+`Scope`) by worktree-relative path + selector (line, finding ID, `##` heading)
+or SHA. In every field, keep framing (IDs/locators, dispositions, scope,
+trigger, short notes, required fields) concise; never repeat or paraphrase
+values cited sources hold (hashes, spans, diagnostics, problems, remedies) or
+paste blocks from them, docs, skills, Plans, transcripts, unrelated handoffs,
+or raw XML/logs (deleted Plan: approved text or Git-history path). Pass each
+saved review finding only as one
+`<review output path> — <finding ID> — <disposition> — <added decision, or none>`
 row, each path and finding ID pair counting as one citation (added decision: a
-manager/user decision not in that output); non-finding review outputs keep their
-skill-required path + selector. Pass compact inline evidence only when no
+manager/user decision not in that output); non-finding review outputs keep
+their skill-required path + selector. Pass compact inline evidence only when no
 readable file holds it. Exception: pass each `/verify-external-claims` claim
 (even if a cited file holds it) only as one inline
 `<claim ID> — <exact proposition> — <verdict> — <main's disposition>` row (plus

@@ -43,7 +43,10 @@
 # `<line> brief-missing <input field> <field label>` — the prompt field of an `Agent` or `invoke_subagent` call carries
 #   no `Role:` line or no `Governing paths:` line; a prompt that only names a brief file yields both rows. One row per
 #   unmet requirement; such a field yields no `match` rows. No other field is judged, because `Invoke-Codex.ps1` refuses
-#   a Codex launch brief that fails either requirement. Open the record to dismiss a row.
+#   a Codex launch brief that fails either requirement. For Claude `Agent` calls with a non-empty `tool_use_id`,
+#   `brief-missing` rows are deferred until immediately before `checkpoint-span` and suppressed when the paired
+#   `tool_result` is a `PreToolUse:Agent` `Invoke-PreToolUseHook` refusal (`hook-refused`). Open the record to dismiss a
+#   remaining row.
 # `<line> bridge-launch <tool_use_id> skill=<skill>[ mode=<mode>][ noretry][ prompt-write=<writeLine>]` — one row per
 #   unclipped `Invoke-Codex.ps1` launch written in the command (`-Skill`, ignoring `-CheckModels`), so a launch in a loop
 #   prints once, and one the calling shell runs to build another `pwsh` command's text, as in
@@ -61,7 +64,9 @@
 #   `<tool-use-id>`, `agy` `GENERIC`, or `agy` `SYSTEM_MESSAGE`); `findings=yes` only when `status=completed` and
 #   `--- findings ---` appears after that receipt before any subsequent receipt. Pre-v2 outer receipts are ignored.
 # `<line> result <tool_use_id> len <chars>`
-# `<line> result <tool_use_id> len <chars> error` — only when `is_error` / `IsError` is true.
+# `<line> result <tool_use_id> len <chars> error[ hook-refused]` — only when `is_error` / `IsError` is true;
+#   `hook-refused` is appended when a Claude `tool_result` carries a `PreToolUse:Agent` `Invoke-PreToolUseHook` refusal
+#   (which also suppresses any deferred `brief-missing` rows and rolls back a native checkpoint for that `tool_use_id`).
 # `<line> assistant-text len <chars> <text>` — original text length; whitespace collapsed and payload capped at 160 chars.
 # `<line> <record type> text len <chars>[ delivery=<tool_use_id>]` — a string-content record: a Claude
 #   task-notification/queued-attachment record, or an `agy` `USER_INPUT`/`SYSTEM_MESSAGE` record (`delivery=` when
@@ -124,6 +129,7 @@ function Get-AllowedShellReadPath([string] $Command) {
 $script:BriefHeaderPattern = '^[A-Za-z][A-Za-z0-9_-]*(?: [A-Za-z0-9_-]+){0,2}:(?:\s|$)'
 $script:ClaudeBridgeStubPattern = '(?i)\b(?:running in (?:the )?background|background (?:task|command|shell)|async(?:hronous)?\s+(?:task|agent|command)|with task id:)'
 $script:ClaudeNativeAgentStubPattern = '(?i)\A\s*(?:async(?:hronous)?\s+agent\s+launched\s+successfully\.?\s*\z|(?:(?:async(?:hronous)?|background)\s+agent\s+(?:launched|started)|agent\s+(?:launched|started)\s+(?:asynchronously|in\s+(?:the\s+)?background)|(?:launched|started)\s+(?:(?:an?\s+)?(?:async(?:hronous)?|background)\s+agent|asynchronously|in\s+(?:the\s+)?background))[^\r\n]*(?:\r?\n[ \t]*)?(?:\bagentId:|\bwith\s+(?:task\s+)?id:))'
+$script:ClaudeAgentHookRefusalPattern = '^PreToolUse:Agent hook error: \[[^\r\n]*?\]: Invoke-PreToolUseHook:'
 $script:BridgeReceiptOrSeparatorPattern = '(?m)(?:(?:^|content=|<(?:result|output|stdout)>)[ \t]*(?:\d+(?:\u2192|\t))?[ \t]*(?<sep>--- findings ---)|(?<json>\{"schemaVersion":"broken-engine-codex-run/[^\r\n]*?))(?:[ \t]*</(?:result|output|stdout)>)?[ \t]*\r?$'
 $script:ValidReceiptStatuses = @('completed', 'malformed', 'failed', 'running')
 # Cap breach rows so the trailing context-envelope stays bounded even when a session breaches constantly.
@@ -419,6 +425,22 @@ function Push-CheckpointGroup([hashtable] $State, [hashtable] $Group) {
 	$State.PreviousCheckpoint = $State.CurrentCheckpoint
 	$State.CurrentCheckpoint = $Group
 	$State.Checkpoints.Add($Group)
+}
+
+function Remove-NativeCheckpointGroup([hashtable] $State, [string] $ToolUseId) {
+	$removed = $false
+	for ($i = $State.Checkpoints.Count - 1; $i -ge 0; $i--) {
+		$cp = $State.Checkpoints[$i]
+		if ($cp.Kind -ceq 'native' -and $cp.FinalToolUseId -ceq $ToolUseId) {
+			$State.Checkpoints.RemoveAt($i)
+			$removed = $true
+		}
+	}
+	if ($removed) {
+		$count = $State.Checkpoints.Count
+		$State.CurrentCheckpoint = if ($count -ge 1) { $State.Checkpoints[$count - 1] } else { $null }
+		$State.PreviousCheckpoint = if ($count -ge 2) { $State.Checkpoints[$count - 2] } else { $null }
+	}
 }
 
 # Returns one word list per command in the text, starting at the command name, quotes removed.
@@ -1012,7 +1034,12 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 			CompletedHandoffToolUseId = $null
 		}
 	}
-	foreach ($row in $briefMissing) { $row }
+	if ($ToolName -ceq 'Agent' -and $briefMissing.Count -gt 0 -and -not [string]::IsNullOrEmpty($ToolUseId)) {
+		$State.DeferredBriefMissingByToolUseId[$ToolUseId] = $briefMissing
+	}
+	else {
+		foreach ($row in $briefMissing) { $row }
+	}
 	if ($briefKeys.Count -gt 0) {
 		foreach ($read in $Reads) {
 			foreach ($briefKey in $briefKeys) {
@@ -1034,6 +1061,7 @@ $state = @{
 	BridgeWaitByRunId = @{}
 	BridgeLaunches = [Collections.Generic.List[object]]::new()
 	ReadByToolUseId = @{}
+	DeferredBriefMissingByToolUseId = [Collections.Specialized.OrderedDictionary]::new()
 	WorktreeRoot = $null
 	Checkpoints = [Collections.Generic.List[object]]::new()
 	CandidateMatches = [Collections.Generic.List[object]]::new()
@@ -1215,8 +1243,18 @@ try {
 					}
 				}
 				elseif ($element.type -eq 'tool_result') {
+					$isError = $element.is_error -eq $true
+					$plainText = $null
+					$isHookRefused = $false
+					if ($isError) {
+						$plainText = Get-ClaudeResultPlainText $element.content
+						$isHookRefused = $plainText -cmatch $script:ClaudeAgentHookRefusalPattern
+					}
 					$result = '{0} result {1} len {2}' -f $n, $element.tool_use_id, ($element.content | ConvertTo-Json -Compress -Depth 100).Length
-					if ($element.is_error -eq $true) { $result += ' error' }
+					if ($isError) {
+						$result += ' error'
+						if ($isHookRefused) { $result += ' hook-refused' }
+					}
 					$result
 					if ($IncludeContextEnvelope -and $record.type -ceq 'user' -and $content -is [object[]] -and [string](Get-AgentTranscriptField $element 'type') -ceq 'tool_result') {
 						$measured.Add([pscustomobject]@{
@@ -1226,21 +1264,27 @@ try {
 					}
 					$resultToolUseId = [string] $element.tool_use_id
 					if (-not [string]::IsNullOrEmpty($resultToolUseId)) {
+						if ($isHookRefused) {
+							if ($state.DeferredBriefMissingByToolUseId.Contains($resultToolUseId)) {
+								$state.DeferredBriefMissingByToolUseId.Remove($resultToolUseId)
+							}
+							Remove-NativeCheckpointGroup $state $resultToolUseId
+						}
 						if ($state.ReadByToolUseId.ContainsKey($resultToolUseId)) {
-							$state.ReadByToolUseId[$resultToolUseId].ResultChars = if ($element.is_error -eq $true) {
+							$state.ReadByToolUseId[$resultToolUseId].ResultChars = if ($isError) {
 								$null
 							}
 							else {
 								Measure-ReadResultTextChars (Get-AgentTranscriptField $element 'content')
 							}
 						}
-						$plainText = Get-ClaudeResultPlainText $element.content
+						if ($null -eq $plainText) { $plainText = Get-ClaudeResultPlainText $element.content }
 						if ($state.BridgeCallByToolUseId.ContainsKey($resultToolUseId)) {
 							$receiptLookup = Find-BridgeOuterReceipt $plainText
 							foreach ($receipt in $receiptLookup.Receipts) {
 								Write-BridgeDeliveryProjection $n $resultToolUseId $receipt $state
 							}
-							if ($receiptLookup.Kind -ceq 'none' -and $element.is_error -ne $true -and (Test-ClaudeBridgeLaunchStub $record $toolResultCount $plainText)) {
+							if ($receiptLookup.Kind -ceq 'none' -and -not $isError -and (Test-ClaudeBridgeLaunchStub $record $toolResultCount $plainText)) {
 								'{0} bridge-stub {1}' -f $n, $resultToolUseId
 							}
 						}
@@ -1256,7 +1300,7 @@ try {
 									}
 								}
 							}
-							if ($element.is_error -ne $true) {
+							if (-not $isError) {
 								$nativeGroup = Get-NativeCheckpointGroup $resultToolUseId $state
 								if ($null -ne $nativeGroup -and $null -eq $nativeGroup.CompletedHandoffLine -and -not (Test-ClaudeNativeAgentLaunchStub $record $toolResultCount $plainText)) {
 									$nativeGroup.CompletedHandoffLine = $n
@@ -1305,6 +1349,9 @@ try {
 				break
 			}
 		}
+	}
+	foreach ($deferredRows in $state.DeferredBriefMissingByToolUseId.Values) {
+		foreach ($row in $deferredRows) { $row }
 	}
 	if ($spanCheckpoints.Count -ge 2) {
 		$prev = $spanCheckpoints[$spanCheckpoints.Count - 2]

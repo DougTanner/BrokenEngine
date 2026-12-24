@@ -52,6 +52,16 @@
             "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.agents/scripts/Invoke-PreToolUseHook.ps1"]
           }
         ]
+      },
+      {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "pwsh",
+            "args": ["-NoProfile", "-File", "${CLAUDE_PROJECT_DIR}/.agents/scripts/Invoke-PreToolUseHook.ps1"]
+          }
+        ]
       }
     ],
     "SubagentStop": [

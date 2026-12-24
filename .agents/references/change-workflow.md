@@ -11,19 +11,17 @@ delivered at session start.
 - Subagents must not spawn subagents. Only main-session skills request
   delegation; a subagent needing delegated work returns the requirement to its
   caller.
-- Give subagents only the instructions and context their task needs; they return
-  a short handoff that main routes. Handoff format:
-  `.agents/references/subagent-handoff.md`. Before any skill dispatch, read
-  that skill's `SKILL.md` whole once per checkpoint span (reusing it if already
-  in context and honoring any dispatch recipe's no-read rules) per
-  `.agents/references/subagent-reporting.md`
-  `## Pre-dispatch inventory and bounded reading`. Task brief, waiting, and
-  worker interruption/recovery: `.agents/references/subagent-reporting.md`.
+- Give subagents only what their task needs; they return a short handoff
+  (`.agents/references/subagent-handoff.md`). Every brief supplies `Role:`,
+  `Objective:`, `Scope:`, and `Governing paths:`, citing readable sources
+  (review outputs, receipts, evidence files). Read each dispatched skill's
+  `SKILL.md` whole once per checkpoint span (reuse if loaded; honor no-read
+  recipes). Optional brief fields, defaults, citation/reading rules
+  (`## Task brief`, `## Pre-dispatch inventory and bounded reading`), waiting,
+  and interruption: `.agents/references/subagent-reporting.md`.
 - While workers run, continue useful independent work when available; avoid
   unnecessary status checks, duplicating their investigation or implementation,
   and context-heavy work unless it advances a useful independent task.
-- Cite readable sources (review outputs, receipts, evidence files) across every
-  brief field per `subagent-reporting.md` `## Task brief`.
 
 ### Delegation roles
 

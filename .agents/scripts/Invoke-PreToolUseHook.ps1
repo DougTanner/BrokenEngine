@@ -1,8 +1,9 @@
-# PreToolUse hook for the Claude Code Bash, PowerShell, Write, Edit, and
-# NotebookEdit tools, registered in .claude/settings.json, and for the
-# Antigravity CLI run_command, write_file, and edit_file tools, registered in
-# .agents/hooks.json. Reads the hook JSON from stdin and blocks the shell forms
-# and out-of-worktree file writes the root AGENTS.md rules forbid:
+# PreToolUse hook for the Claude Code Bash, PowerShell, Write, Edit,
+# NotebookEdit, and Agent tools, registered in .claude/settings.json, and for
+# the Antigravity CLI run_command, write_file, and edit_file tools, registered
+# in .agents/hooks.json. Reads the hook JSON from stdin and blocks the shell
+# forms, out-of-worktree file writes, and incomplete Agent delegation briefs
+# the repository rules forbid:
 #   - directory change: cd, chdir, pushd, popd, Set-Location, sl,
 #     Push-Location, or Pop-Location as a command word;
 #   - -ExecutionPolicy Bypass, including the -ep and -ex... abbreviations;
@@ -29,7 +30,12 @@
 #   - out-of-worktree file writes: Claude Code subagent (non-empty agent_id)
 #     Write/Edit/NotebookEdit calls and Antigravity CLI write_file/edit_file
 #     calls targeting a path outside cwd (Antigravity CLI also allows writes
-#     under ~/.gemini/antigravity-cli/brain).
+#     under ~/.gemini/antigravity-cli/brain);
+#   - incomplete delegation task briefs: Claude Code Agent calls whose
+#     tool_input.subagent_type is a lowercase role with a file at
+#     .claude/agents/<subagent_type>.md and whose tool_input.prompt lacks a
+#     line starting with any of the four core labels (Role:, Objective:,
+#     Scope:, Governing paths:).
 # Each command is tokenized per shell, so quoted text, here-strings, and heredoc
 # bodies never count as commands; the script-path, deletion, claim-timeout, and
 # double-quoted -Command checks still read quoted arguments. A command inside a
@@ -53,6 +59,8 @@ $script:Utf8 = [Text.UTF8Encoding]::new($false)
 $script:DirectoryCommands = @('cd', 'chdir', 'pushd', 'popd', 'set-location', 'sl', 'push-location', 'pop-location')
 $script:DeletionCommands = @('rm', 'rmdir', 'remove-item', 'ri', 'del', 'erase', 'rd')
 $script:SleepCommands = @('sleep', 'start-sleep')
+$script:ClaudeAgentsDirectory = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) '.claude\agents'
+$script:TaskBriefCoreLabels = @('Role:', 'Objective:', 'Scope:', 'Governing paths:')
 $script:RootedPattern = '^(?:[A-Za-z]:[\\/]|[\\/]|~(?:[\\/]|$))'
 $script:ScriptPathPattern = [regex]::new('(?i)(?:^|(?<=[\s''"&=(,;|]))((?:[a-z]:[\\/]|~[\\/]|[\\/])[^\s''"<>|;&()]*\.psm?1)(?=$|[\s''",;)|&])')
 $script:Messages = @{
@@ -67,6 +75,7 @@ $script:Messages = @{
 	DoubleQuotedCommand = 'do not pass a double-quoted -Command string with unescaped $ to pwsh or powershell from a PowerShell shell; use single-quoted -Command ''...''.'
 	PatchDiff = 'the main session does not print a patch; use git diff --stat, take the content from the worker''s handoff, or ask a locator for one row per fact.'
 	WriteBoundary = 'do not write or edit files outside the active session worktree.'
+	IncompleteTaskBrief = 'every delegation task brief requires {0} (see .agents/references/subagent-reporting.md ## Task brief).'
 }
 
 function Write-Stderr([string] $Message) {
@@ -298,6 +307,20 @@ function Test-AllowedWritePath([string] $TargetPath, [string] $CwdPath, [bool] $
 	return $false
 }
 
+function Get-AgentBriefViolation($ToolInput) {
+	$subagentType = Get-OptionalProperty $ToolInput 'subagent_type'
+	if ($subagentType -isnot [string] -or $subagentType -cnotmatch '^[a-z][a-z0-9-]*\z') { return $null }
+	if (-not (Test-Path -LiteralPath (Join-Path $script:ClaudeAgentsDirectory "$subagentType.md") -PathType Leaf)) { return $null }
+	$prompt = Get-OptionalProperty $ToolInput 'prompt'
+	$lines = if ($prompt -is [string]) { @($prompt -split '\r?\n') } else { @() }
+	$missing = [System.Collections.Generic.List[string]]::new()
+	foreach ($label in $script:TaskBriefCoreLabels) {
+		if (-not ($lines -like "$label*")) { $missing.Add($label) }
+	}
+	if ($missing.Count -eq 0) { return $null }
+	return $script:Messages.IncompleteTaskBrief -f ($missing -join ', ')
+}
+
 function Get-ElementViolation($Element, [bool] $IsBash, [string] $CwdPath, [bool] $RequireClaimTimeout, [bool] $RefusePatchDiff) {
 	foreach ($word in $Element.Words) {
 		if (Test-AbsoluteScriptPath $word.Value $CwdPath) { return $script:Messages.AbsoluteScriptPath }
@@ -399,6 +422,9 @@ try {
 		if ($targetPath -is [string] -and -not [string]::IsNullOrWhiteSpace($targetPath) -and -not (Test-AllowedWritePath $targetPath $cwdText $false)) {
 			$message = $script:Messages.WriteBoundary
 		}
+	}
+	elseif ($toolName -ceq 'Agent') {
+		$message = Get-AgentBriefViolation $toolInput
 	}
 	else { exit 0 }
 	if ($message) {
