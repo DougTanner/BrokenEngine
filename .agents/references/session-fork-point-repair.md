@@ -7,9 +7,9 @@ block message, and the `reset-worktree` script's diverged-session refusal are
 its documented callers; for the `finalize-changes` route, the `Recovery` entry
 in [`worker.md`](../skills/finalize-changes/references/worker.md#recovery) owns
 when to run it. Its `-Advance -Baseline <session baseline>` mode is the sync row
-of `.agents/scripts/Get-ChangeWorkflowSteps.ps1`, run by an `implementer` before
-a review round. It resolves the session from the worktree root it is run in,
-touches no lock, lease, or primary ref, and never rebases primary.
+of `.agents/scripts/Get-ChangeWorkflowSteps.ps1`. It resolves the session from
+the worktree root it is run in, touches no lock, lease, or primary ref, and
+never rebases primary.
 
 ## Behavior and result
 

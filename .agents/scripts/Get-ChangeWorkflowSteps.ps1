@@ -81,11 +81,11 @@
 #     /compile ## Purpose).
 #     A default run writes no object or ref. With L open it prints L's rows; with a round owed on a session branch that
 #     lacks the primary tip, or whose private project clone lacks its upstream's advertised tip (read by git ls-remote), it
-#     prints only the sync row: an implementer runs Repair-SessionForkPoint.ps1 -Advance -Baseline <this -Baseline> and
-#     reports its baseline, which main passes as -Baseline to the next run. Else with a round owed it prints the prepare
-#     rows, each When evaluated on D(B) (/update-affected-code only when L is absent or closed done, /update-claude-docs
-#     only before a words round), then the -StartRound row after every printed row except /agent-harness, which it
-#     also waits for when the round runs /verify-acceptance.
+#     prints only the sync row: main runs Repair-SessionForkPoint.ps1 -Advance -Baseline <this -Baseline>, handing a
+#     non-zero exit to an implementer, and passes the reported baseline as -Baseline to the next run. Else with a round
+#     owed it prints the prepare rows, each When evaluated on D(B) (/update-affected-code only when L is absent or closed
+#     done, /update-claude-docs only before a words round), then the -StartRound row after every printed row except
+#     /agent-harness, which it also waits for when the round runs /verify-acceptance.
 #     -StartRound freezes the round and prints its review rows and its close row, or, when the frozen diffs owe none,
 #     the done output with no ref moved. On a session branch behind primary or a private project upstream it freezes
 #     nothing and prints the default run's output; on any other session branch it first refuses while -Baseline does
@@ -612,10 +612,10 @@ try {
 	if (-not $StartRound) { $behind = Get-SessionBehind $root }
 	if ($null -ne $behind -and $behind.Reasons.Count -gt 0) {
 		Exit-Printed ([string[]] (Format-Rows @(
-			@{ Step = $review; When = $true; Role = 'implementer'; Name = 'Repair-SessionForkPoint.ps1'; Mode = ''; After = @()
+			@{ Step = $review; When = $true; Role = 'main'; Name = 'Repair-SessionForkPoint.ps1'; Mode = ''; After = @()
 				Scope = "pwsh -NoProfile -NonInteractive -File .agents/scripts/Repair-SessionForkPoint.ps1 -Advance -Baseline $Baseline from the session worktree root, because $($behind.Reasons -join '; '); " +
-					'follow any recovery guidance named in script output on non-zero exit, and report baseline; ' +
-					'then main reruns this script with that baseline as -Baseline' }
+					'on a non-zero exit, instead of running it again, dispatch an implementer with the full message it returned, ' +
+					'to follow the recovery guidance named there and report baseline; then rerun this script with the reported baseline as -Baseline' }
 		)).ToArray())
 	}
 
@@ -666,7 +666,7 @@ try {
 	Exit-Printed ([string[]] (Format-Rows $table $prepareDispatch).ToArray())
 }
 catch {
-	if ($_.Exception.Data['Refused'] -eq $true) { Exit-Refused "$($_.Exception.Message) Have the sync implementer finish or abort the Git operation, or resolve each unmerged path and mark it resolved, then rerun -StartRound." }
+	if ($_.Exception.Data['Refused'] -eq $true) { Exit-Refused "$($_.Exception.Message) Have an implementer finish or abort the Git operation, or resolve each unmerged path and mark it resolved, then rerun -StartRound." }
 	Write-Stderr "$($_.Exception.Message)"
 	exit 1
 }
