@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/StaticChecks.psm1",
+  "symptom": "A run with a private project clone as RepositoryRoot is BLOCKED script-missing without saying that a worktree-root run covers the clones",
+  "date": "2026-12-24",
+  "sessionBranch": "claude/87f9dbf4-2ecc-40e9-9ba2-8d7739ca68a4",
+  "evidence": "Invoke-StaticChecks.ps1 -RepositoryRoot <private clone>: BLOCKED static-checks.script-missing, exit 2, in two worker handoffs; cost: two dead runs, substitute manual checks, and a resume note wrongly calling the private files uncheckable. Bounding: name the worktree-root run in the message."
+}

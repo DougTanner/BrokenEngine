@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/improve-model-shape",
+  "symptom": "Main opens the live Blender without a launch command or a ready signal in the skill",
+  "date": "2026-12-24",
+  "sessionBranch": "claude/87f9dbf4-2ecc-40e9-9ba2-8d7739ca68a4",
+  "evidence": "SKILL.md Inputs tells main to open Blender but gives no command or ready check; launch-and-wait was refused for Start-Sleep in two sessions, WaitForInputIdle threw, and one early get_addon_status could not connect; cost: two relaunch commands, one diagnostic call, one repeated status probe."
+}

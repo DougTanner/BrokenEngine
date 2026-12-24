@@ -13,8 +13,9 @@ in [`../SKILL.md`](../SKILL.md); the goals live in [`goals.md`](goals.md).
    changes; otherwise return `BLOCKED` as [`../SKILL.md`](../SKILL.md)
    `## Handoff` states.
 2. Read the pass notes when they exist, the companion's facts and style, the
-   reference pictures, and from the second pass on the last pictures and the
-   user's feedback. Done when each has been read.
+   reference pictures, the textured model, and from the second pass on the last
+   pictures and the user's feedback. Without a textured model, take the
+   texture's lines from the reference pictures. Done when each has been read.
 3. Bring the source into the live session without replacing it, so the server
    keeps its connection. Done when the measures below are in the notes.
    - Remove every object from the scene, then import a `.glb` with
@@ -41,14 +42,18 @@ in [`../SKILL.md`](../SKILL.md); the goals live in [`goals.md`](goals.md).
    - Set the flat-face attribute on every face where the shape now leaves the
      dense surface on purpose, such as a removed flaw, a closed opening, or a
      plainer underside, because a bake from the dense surface would bring it
-     back there. Keep earlier marks.
+     back there. Leave lifted holes unmarked, so the normal map keeps them. Keep
+     earlier marks.
    - Mark a seam across each smooth region between two hard rims, such as a
      ring, that the pictures show stretched.
 7. Check the shape with `look` or `viewport_capture` from above, from the
    sides, and from below, against the reference pictures and the dense shape.
-   Done when every result step 5 records cites the view or measure that shows
-   it, and a measure shows the centre-plane points and the linked copy as step
-   5 leaves them.
+   Beside the dense shape, draw the whole model in plain grey without its normal
+   map, and compare every dark point, wedge, and sliver. Done when each of those
+   is repaired, is on the dense shape too, or is recorded under a goal step 5
+   leaves open, every result step 5 records cites the view or measure that shows
+   it, and a measure shows the centre-plane points and the linked copy as step 5
+   leaves them.
 8. Remove every helper object and every image, keeping only the half and its
    linked copy, or the one whole object. Done when a measure shows nothing
    else.
