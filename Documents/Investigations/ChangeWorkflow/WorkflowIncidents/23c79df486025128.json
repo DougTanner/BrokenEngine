@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "main reads git show and git log output itself instead of dispatching a locator",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/1b005436-ac1b-4ebc-9edd-5163eae32c89",
+  "evidence": "Two main shell reads: git show of one incident entry, its history and WorkflowIncidents.md to settle a deletion decision; git log -3 with full bodies for one commit, which also loaded two unrelated commit messages. Sizes unmeasured; context envelope verdict pass. Bounding: one locator dispatch returning single-line fact rows, or git log -1 for a single commit."
+}

@@ -14,9 +14,10 @@
 #   line; `Governing paths:` and `Scope:` values (including continuation lines up to the next column-0 1-3 word
 #   key-colon header) are the brief paths, compared case- and separator-insensitively against the read path (resolving
 #   relative paths against the transcript's recorded worktree root when available). One exemption suppresses `match`
-#   rows: one or more `Read`/`read_file` calls for the same canonical path in its checkpoint span whose 1-based
-#   inclusive line intervals are pairwise disjoint (`offset`-only `Read` and `StartLine`-only `read_file` tail reads
-#   count as `[start, +Inf]`, and whole-file/`pages`/non-zero `ByteOffset`/invalid-range reads count as `[1, +Inf]`),
+#   rows: one or more reads of the same canonical path in its checkpoint span whose 1-based inclusive line intervals
+#   are pairwise disjoint (`offset`-only `Read` and `StartLine`-only `read_file` tail reads count as `[start, +Inf]`,
+#   and whole-file/`pages`/non-zero `ByteOffset`/invalid-range reads count as `[1, +Inf]`, as does an allowlisted shell
+#   command, recorded as a read of only the first path it names, with its whole result as that read's length),
 #   where every peer in the group has a paired successful non-empty text result and their cumulative length is
 #   `<= 20,000` chars (`$script:WorkflowRefMaxChars`), for a path ending in a main-owned `.agents/references/<doc>` in
 #   `$script:MainOwnedReferenceDocs`, in a public subagent `SKILL.md` (`.agents/skills/<skill>/SKILL.md` or
@@ -34,7 +35,7 @@
 #   files; a `Temp/` or other-checkout location does not decide the workflow-reference exemption, which identifies its
 #   file by path ending wherever the file is) emit `match` rows, as do workflow-reference groups whose cumulative length
 #   exceeds `$script:WorkflowRefMaxChars`, overlapping or repeat line reads of the same canonical workflow-reference peer
-#   (touching endpoints, whole-file + bounded, two whole-file, or two tail reads), allowlisted shell reads,
+#   (touching endpoints, whole-file + bounded, two whole-file, or two tail reads),
 #   failed/unpaired/non-text/missing/empty results in the group, and checkpoint-dispatch reads.
 #   Eligible `match` rows are emitted with their original `<line>` and `<read line>` immediately before
 #   `checkpoint-span`, while all ordinary rows stream unchanged and `checkpoint-span` and `context-envelope` formats
@@ -876,7 +877,7 @@ function Write-ToolCallProjection([int] $LineNumber, [string] $ToolName, [string
 			IsWorkflowRefExempt = $null
 		}
 		$Reads.Add($readRecord)
-		if ($null -eq $shellKind -and -not [string]::IsNullOrEmpty($ToolUseId)) {
+		if (-not [string]::IsNullOrEmpty($ToolUseId)) {
 			$State.ReadByToolUseId[$ToolUseId] = $readRecord
 		}
 	}

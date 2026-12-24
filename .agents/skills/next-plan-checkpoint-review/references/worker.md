@@ -100,9 +100,10 @@ are the isolation lens.
     the role from the Change Workflow delegation role table that could have
     consumed the content instead, or the path plus selector that should have
     replaced it, within the field rules in
-    `../../../references/subagent-handoff.md`. No named emitter and mechanism,
-    no finding. Done when every such finding names both, and the rest are
-    dropped.
+    `../../../references/subagent-handoff.md`. Splitting one shell read of
+    several documents into one read each is no such mechanism, because it loads
+    the same text. No named emitter and mechanism, no finding. Done when every
+    such finding names both, and the rest are dropped.
 11. Select records from step 1's in-span projection rows (script header owns row
     shapes; use step 1's paging rule for remaining pages), never reading the
     transcript whole-file. Consume `checkpoint-span` and `bridge-*` directly,
@@ -124,10 +125,10 @@ are the isolation lens.
 
     For `match` rows, the emitter is main's active skill instruction and the
     step 10 mechanism is that brief's role, or for a public subagent `SKILL.md`
-    or workflow-reference read, reusing the single `Read`/`read_file` already in
-    context (for a repeat read) or using `Read`/`read_file` within the cap (for
-    a shell or over-cap read). Done when each such in-span item is a finding or
-    excluded by step 12.
+    or workflow-reference read, reusing the read already in context (for a
+    repeat read) or reading within the cap (for an over-cap read of one
+    document). Done when each such in-span item is a finding or excluded by
+    step 10 or 12.
 12. Exclude from isolation, beyond `## Rules`: content main's decision required
     verbatim (`necessary-evidence` in step 9 even without a measured row) and a
     Plan body, execution card, or user-facing text main must approve or present.

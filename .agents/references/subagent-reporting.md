@@ -152,9 +152,9 @@ and `Scope` directly per `## Inputs`. Public subagent `SKILL.md` files (paired
 with `references/worker.md`, per
 [`skill-skeleton.md`](skill-skeleton.md#section-placement)) and small
 main-readable `.agents/` references may each be read whole once per checkpoint
-span via `Read`/`read_file`; reuse the file already in context when another step
-or subsection is needed, honor any dispatch recipe's no-read rules, and cite
-`## Handoff` in `Return:` rather than pasting it.
+span; reuse the file already in context when another step or subsection is
+needed, honor any dispatch recipe's no-read rules, and cite `## Handoff` in
+`Return:` rather than pasting it.
 `.agents/skills/next-plan-checkpoint-review/scripts/Get-TranscriptProjection.ps1`
 owns the whole-read allowlist, canonical peer identity, and cap
 (`$script:MainOwnedReferenceDocs`, `Get-MainWorkflowRefKey`,
