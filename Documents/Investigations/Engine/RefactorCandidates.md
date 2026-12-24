@@ -19,6 +19,13 @@ top of the file. A session reviewing the log removes each row it handles.
 
 ## Entries
 
+- 2026-12-23 claude/ff6ee0c2-a8d8-4ead-bb2f-21346688850f —
+  `Engine/Data/Shaders/ShaderFunctions.h:141` — `DirectionalLighting` ends with
+  the same 13 lines of light power math that make up the whole body of
+  `AmbientLightingPrecomputed` (line 190), and `AmbientLighting` (line 205) has
+  no caller — move `AmbientLightingPrecomputed` above `DirectionalLighting` and
+  call it there, and delete `AmbientLighting`; `WaterLighting` stays separate
+  because it sums three powers
 - 2026-12-23 claude/f4be5d6f-02b6-4ad9-a50f-2124de4d1dbe —
   DataPacker/Source/ExportJobs/ExportTexture.cpp:268 — `ProcessLiveCubemap` and
   `ResolveCubemapFaceNames` (`ExportCubemapIbl.cpp:327`) each keep both ordered
