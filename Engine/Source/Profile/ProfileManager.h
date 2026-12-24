@@ -157,14 +157,11 @@ struct FrameTickPhaseTimings
 {
 	enum Phase : size_t
 	{
-		kCellSetup,
 		kInterpolateCopyUpdate,
 		kPostRenderCopyUpdate,
 		kCollisionAreaDamage,
 		kTransferDestroySpawn,
 		kSharedCrc,
-		kElevationGridBuild,
-		kRenderPlacementCacheBuild,
 		kCount,
 	};
 

@@ -146,7 +146,7 @@ void CellStaticData::BuildNavigationDataIfUnbuilt() const
 #endif
 
 #if defined(BT_CLIENT)
-void CellStaticData::BuildRenderPlacementCache(const IslandTerrain& rIslandTerrain) const
+void CellStaticData::BuildRenderPlacementCache(const IslandTerrain& rIslandTerrain)
 {
 	islandRenderQueries.resize(static_cast<size_t>(std::ssize(islands)));
 	for (int64_t i = 0; i < std::ssize(islands); ++i)
@@ -156,7 +156,6 @@ void CellStaticData::BuildRenderPlacementCache(const IslandTerrain& rIslandTerra
 		IslandRenderQuery& rQuery = islandRenderQueries.at(i);
 
 		// Negated rotation matches GlobalElevation's world-to-local convention and BlendPlacementIntoGrid.
-		// The uncached render path uses library trigonometry, so its results can differ slightly from this cache.
 		common::SinCos rotation = common::DeterministicSinCos(-rPlacement.fRotation);
 		rQuery.fCosine = rotation.fCos;
 		rQuery.fSine = rotation.fSin;
@@ -202,7 +201,6 @@ void CellStaticDataPreparer::Start(CellStaticData staticData)
 			gpIslandTerrain->BuildElevationGrid(staticData.islands, staticData.elevationGrid);
 		}
 		staticData.BuildRenderPlacementCache(*gpIslandTerrain);
-		staticData.flags.Set(CellStaticDataFlags::kTerrainPrepared);
 #endif
 		return std::move(staticData);
 	}, common::kiMinWorkbufferSize));

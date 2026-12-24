@@ -269,11 +269,6 @@ void Game::ProcessGameMenuInput(const engine::InputPoll& rInputPoll)
 			miMenuIslandIndex = (miMenuIslandIndex + 1) % std::ssize(engine::gpIslandTerrain->mIslandCrcsByArea);
 			auto it = mCells.find(engine::kOriginCoordinate);
 			BuildMenuIslandPlacement(miMenuIslandIndex, it->second.staticData.islands);
-			// Cycling rewrites the placement list on an existing cell — drop the derived elevation grid
-			// and the render-path query cache so RunFrameTick rebuilds both from the new placements
-			// next tick.
-			it->second.staticData.elevationGrid = {};
-			it->second.staticData.islandRenderQueries = {};
 
 			// Pre-mint the texture slot now (mirrors ClientSessionRuntime::StartTerrainPreparation) so the
 			// chunk loads, and the elevation upload request on a distinct transfer queue, are in-flight

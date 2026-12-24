@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Invoke-SubagentStopHook.ps1",
+  "symptom": "Handoff length is checked only once the form passes and a repeat stop is always allowed, so an over-cap handoff first returned for its form reaches main unshortened",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f78a6450-0a31-41e9-8221-45fe2cd7cb99",
+  "evidence": "Selector: Invoke-SubagentStopHook.ps1. Result: a 5525-character message was returned only for a missing Findings field; the 5540-character resend passed over the 4000-character cap. Cost: an over-cap handoff entered main."
+}

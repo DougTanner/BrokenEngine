@@ -1,14 +1,10 @@
 #include "FrameBase.h"
 
 #include "Frame/CellStaticData.h"
-#include "Frame/IslandTerrain.h"
 #include "Frame/NavBuild.h"
 
 #include "Frame/Frame.h"
 #include "Profile/ProfileRows.h"
-#if defined(BT_CLIENT)
-#include "Game.h"
-#endif
 
 namespace engine
 {
@@ -243,7 +239,7 @@ void RunFrameTick(const ActiveFrameReference& rReference, int64_t iTickCounter)
 #endif
 
 	// Mark this thread as inside a deterministic tick so a stray render-path GlobalElevation
-	// call (which walks mCells with libm trig) fails fast instead of silently desyncing across CPUs.
+	// call (which walks mCells) fails fast instead of silently desyncing.
 	common::FrameTickScope frameTickScope;
 
 	// Verify MXCSR has not been corrupted by external calls (audio, Vulkan, etc.)
@@ -262,34 +258,6 @@ void RunFrameTick(const ActiveFrameReference& rReference, int64_t iTickCounter)
 	// when a coord reaches a tick with them not yet built. Client receives prebuilt navigationData over
 	// the wire, prepares its own elevation grid, and never makes this call (server-only NavContour).
 	rStaticData.BuildNavigationDataIfUnbuilt();
-#endif
-
-#if defined(BT_CLIENT)
-	// Live client cells arrive prepared; menu cells prepare terrain synchronously.
-	bool bSynchronousTerrain = static_cast<bool>(game::gpGame->mGameFlags & GameFlags::kMainMenu);
-	ASSERT(bSynchronousTerrain || (rStaticData.flags & CellStaticDataFlags::kTerrainPrepared));
-	if (bSynchronousTerrain)
-	{
-		if (rStaticData.elevationGrid.empty() && !rStaticData.islands.empty())
-		{
-			// Heap: BuildElevationGrid sizes the cell's elevation grid on its first menu tick, and again after a menu island change clears it
-			ScopedSuppressAllocationTracking suppress;
-			std::chrono::steady_clock::time_point buildStartTime = StartPhase();
-			gpIslandTerrain->BuildElevationGrid(rStaticData.islands, rStaticData.elevationGrid);
-			RecordPhase(Phase::kElevationGridBuild, buildStartTime);
-		}
-
-		if (rStaticData.islandRenderQueries.empty() && !rStaticData.islands.empty())
-		{
-			// Heap: BuildRenderPlacementCache sizes one query per island on a menu tick, and again after a menu island change clears the cache
-			ScopedSuppressAllocationTracking suppress;
-			std::chrono::steady_clock::time_point buildStartTime = StartPhase();
-			rStaticData.BuildRenderPlacementCache(*gpIslandTerrain);
-			RecordPhase(Phase::kRenderPlacementCacheBuild, buildStartTime);
-		}
-		rStaticData.flags.Set(CellStaticDataFlags::kTerrainPrepared);
-	}
-	RecordPhase(Phase::kCellSetup, phaseStartTime);
 #endif
 
 	gpProfileManager->CpuStart(game::kCpuTimerFrameInterpolate);

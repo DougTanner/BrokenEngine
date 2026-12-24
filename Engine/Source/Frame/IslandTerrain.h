@@ -150,8 +150,7 @@ public:
 	// precomputed CellStaticData::elevationGrid, taking the position in that cell's own centered local
 	// meters. A tap past the hexagon grown by kfCellLandMarginMeters samples mfSeaFloorElevation. Honors the Frame Purity Constraint: the
 	// caller hands its own static data in, so this never touches gpGame->mCells and never reads a
-	// neighbor cell. Builds happen at the top of RunFrameTick (see FrameBase.cpp), before any sim phase
-	// that would query.
+	// neighbor cell.
 	[[nodiscard]] XMVECTOR XM_CALLCONV CellNormal(const CellStaticData& rStaticData, FXMVECTOR vecLocalPosition) const;
 
 #if defined(BT_CLIENT)

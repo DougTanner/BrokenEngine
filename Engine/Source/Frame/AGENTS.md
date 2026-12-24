@@ -186,11 +186,9 @@ collision, terrain sampling, navigation, and generic collections.
 
 - Live clients prepare elevation and render queries before publishing a cell
   ([Live Terrain
-  Preparation](../Network/Client/AGENTS.md#live-terrain-preparation)); live
-  client tick entry asserts readiness and never repairs missing preparation,
-  while menu ticks retain synchronous lazy terrain construction. On the server,
-  `RunFrameTick` keeps the synchronous tick fallback alongside subscription
-  preparation
+  Preparation](../Network/Client/AGENTS.md#live-terrain-preparation)); a client
+  tick neither checks nor repairs terrain. On the server, `RunFrameTick` keeps
+  the synchronous tick fallback alongside subscription preparation
   ([Network Server](../Network/Server/AGENTS.md#session-invariants)).
 - `CellStaticDataPreparer` tasks each exclusively own a complete
   `CellStaticData` record and read only immutable resident terrain inputs under
@@ -260,9 +258,10 @@ collision, terrain sampling, navigation, and generic collections.
   that no CPU path mirrors, while the CPU folds raw max-blended samples from
   packed height data. Only downstream shaders and render-target capture read the
   texture, so the disagreement never reaches the simulation or the CRC. Do not
-  port the curve into `CellElevation`: it would change CRC'd sim positions for a
-  purely visual effect. Do not assert stronger guarantees about the texture's
-  sampling format here.
+  port the curve into `BuildElevationGrid` or the `SamplePlacementHeightmap` it
+  shares with `CellElevation`: it would change CRC'd sim positions for a purely
+  visual effect. Do not assert stronger guarantees about the texture's sampling
+  format here.
 - Client terrain residency restores and evicts the GPU copies of island texture
   and mesh data; [Packed Assets](../File/AGENTS.md#packed-assets) owns CPU
   buffer lifetimes. Coordinate texture and mesh restoration or eviction only in

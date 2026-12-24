@@ -61,11 +61,10 @@ merge. The warning prints milliseconds for intervals and microseconds for
 per-coord-tick averages. When a positive dispatcher interval was measured,
 subtract it from the outer interval to get remaining reconciliation wall time.
 `RunFrameTick` and phase totals sum elapsed wall time across workers and can
-exceed dispatcher time. Lazy build timings are included in cell setup. The
-normal comparison uses earlier eligible calls with executions, no recalculation,
-and no desync. `ScopedSlowOperation` adds the current sample after comparison,
-regardless of whether it warns. This history follows the same focus and warmup
-eligibility as the slow-operation diagnostics.
+exceed dispatcher time. The normal comparison uses earlier eligible calls with
+executions, no recalculation, and no desync. `ScopedSlowOperation` adds the
+current sample after comparison, regardless of whether it warns. This history
+follows the same focus and warmup eligibility as the slow-operation diagnostics.
 
 ## GPU Timing
 

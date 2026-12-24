@@ -289,45 +289,17 @@ static bool SamplePlacementHeightmap(float fDeltaX, float fDeltaY, float fCosine
 }
 
 #if defined(BT_CLIENT)
-// CellElevation takes the MAX elevation over a resolved cell for GlobalElevation. Hull-based placement permits
-// overlapping footprint rectangles, so the highest terrain wins, matching the GPU prepass and remaining
-// order-independent and deterministic. BuildRenderPlacementCache stores inverse rotation, footprint, and heightmap
-// data in island-parallel queries, avoiding per-island hashes and trig. Placement edits clear the cache, which
-// can lag RunFrameTick's rebuild by one tick; the server never builds it. Until available, reconstruct
-// each query from placement/template with inline trig and one mIslands.at lookup.
+// Hull-based placement permits overlapping footprint rectangles, so the highest terrain wins, matching the GPU prepass
+// and remaining order-independent and deterministic. BuildRenderPlacementCache stores inverse rotation, footprint, and
+// heightmap data in queries index-parallel to islands, avoiding per-island hashes and trig. The main-menu cell has
+// islands and no queries, so nothing may ask it for a height.
 float IslandTerrain::CellElevation(const CellStaticData& rStaticData, const XMFLOAT4A& rf4Position) const
 {
-	const std::vector<IslandPlacement>& rIslands = rStaticData.islands;
-	const std::vector<IslandRenderQuery>& rQueries = rStaticData.islandRenderQueries;
-	bool bHaveQueryCache = std::ssize(rQueries) == std::ssize(rIslands);
+	ASSERT(std::ssize(rStaticData.islandRenderQueries) == std::ssize(rStaticData.islands));
 
-	// Reused across the fallback path's iterations (every field overwritten before use each time), so the
-	// common cache-hit path constructs nothing per island.
-	IslandRenderQuery fallbackQuery;
 	float fMaximumElevation = mfSeaFloorElevation;
-	for (int64_t i = 0; i < std::ssize(rIslands); ++i)
+	for (const IslandRenderQuery& rQuery : rStaticData.islandRenderQueries)
 	{
-		const IslandRenderQuery* pQuery = nullptr;
-		if (bHaveQueryCache)
-		{
-			pQuery = &rQueries.at(i);
-		}
-		else
-		{
-			const IslandPlacement& rPlacement = rIslands.at(i);
-			const IslandTemplate& rTemplate = mIslands.at(rPlacement.islandCrc);
-			fallbackQuery.fCosine = std::cos(-rPlacement.fRotation);
-			fallbackQuery.fSine = std::sin(-rPlacement.fRotation);
-			fallbackQuery.f2WorldPosition = rPlacement.f2WorldPosition;
-			fallbackQuery.fFootprintX = rTemplate.fQuadFootprintX;
-			fallbackQuery.fFootprintY = rTemplate.fQuadFootprintY;
-			fallbackQuery.puiHeightmapHalf = rTemplate.puiHeightmapHalf;
-			fallbackQuery.iHeightmapWidth = rTemplate.iHeightmapWidth;
-			fallbackQuery.iHeightmapHeight = rTemplate.iHeightmapHeight;
-			pQuery = &fallbackQuery;
-		}
-		const IslandRenderQuery& rQuery = *pQuery;
-
 		float fDeltaX = rf4Position.x - rQuery.f2WorldPosition.x;
 		float fDeltaY = rf4Position.y - rQuery.f2WorldPosition.y;
 		float fSample = 0.0f;

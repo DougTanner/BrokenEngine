@@ -35,7 +35,7 @@ static bool ResolveLocalPosition(GridCoord& rCoord, XMFLOAT4A& rf4Local)
 // cell's highest island elevation.
 static float XM_CALLCONV GlobalElevation(GridCoord coord, FXMVECTOR vecLocalPosition)
 {
-	// Frame Purity Constraint: GlobalElevation walks mCells with libm trig and must never run from frame-tick
+	// Frame Purity Constraint: GlobalElevation walks mCells and must never run from frame-tick
 	// code — the sim hot path uses CellElevationSampler::Sample/CellNormal.
 	ASSERT(common::gpThreadLocal != nullptr && !common::gpThreadLocal->mbInFrameTick);
 

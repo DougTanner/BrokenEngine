@@ -116,8 +116,7 @@ ClientSessionRuntime::PendingCell& ClientSessionRuntime::PendingForIdentity(cons
 	PendingCell& rPending = it->second;
 	if (bInserted)
 	{
-		auto cellIt = game::gpGame->mCells.find(rIdentity.coordinate);
-		if (cellIt != game::gpGame->mCells.end() && (cellIt->second.staticData.flags & CellStaticDataFlags::kTerrainPrepared))
+		if (game::gpGame->mCells.contains(rIdentity.coordinate))
 		{
 			rPending.bTerrainReady = true;
 		}
@@ -242,7 +241,9 @@ void ClientSessionRuntime::PublishPreparedCells()
 			continue;
 		}
 		auto it = game::gpGame->mCells.find(rCoordinate);
-		if (bAuthoritative && !rPending.optionalNavigationData.has_value() && (rPending.optionalStaticData.has_value() || it == game::gpGame->mCells.end() || !(it->second.staticData.flags & CellStaticDataFlags::kNavigationDataBuilt)))
+		// A pending cell without static data reuses its published cell's terrain.
+		ASSERT(rPending.optionalStaticData.has_value() || it != game::gpGame->mCells.end());
+		if (bAuthoritative && !rPending.optionalNavigationData.has_value() && (rPending.optionalStaticData.has_value() || !(it->second.staticData.flags & CellStaticDataFlags::kNavigationDataBuilt)))
 		{
 			continue;
 		}
@@ -894,7 +895,7 @@ void ClientSessionRuntime::ComputeActiveSet()
 		game::gpGame->mActiveCoordinates.clear();
 		for (const auto& [rCoordinate, rCell] : game::gpGame->mCells)
 		{
-			if ((rCell.staticData.flags & CellStaticDataFlags::kTerrainPrepared) && rCell.iSnapshotCount > 0 && (rCell.iConfirmedTick >= 0 || rCoordinate == game::gpGame->mClientGridCoordinate))
+			if (rCell.iSnapshotCount > 0 && (rCell.iConfirmedTick >= 0 || rCoordinate == game::gpGame->mClientGridCoordinate))
 			{
 				game::gpGame->mActiveCoordinates.push_back(rCoordinate);
 			}
@@ -904,13 +905,13 @@ void ClientSessionRuntime::ComputeActiveSet()
 			auto it = game::gpGame->mCells.find(game::gpGame->mClientGridCoordinate);
 			if (it == game::gpGame->mCells.end() || it->second.iSnapshotCount == 0)
 			{
-				game::gpGame->CreateCellAtCoordinate(game::gpGame->mClientGridCoordinate);
+				StageLocalCell(game::gpGame->mClientGridCoordinate);
 			}
 		}
 		if (!std::ranges::contains(game::gpGame->mActiveCoordinates, game::gpGame->mClientGridCoordinate))
 		{
 			auto it = game::gpGame->mCells.find(gpCamera->mBasisCoordinate);
-			if (it != game::gpGame->mCells.end() && (it->second.staticData.flags & CellStaticDataFlags::kTerrainPrepared) && it->second.iSnapshotCount > 0 && !std::ranges::contains(game::gpGame->mActiveCoordinates, it->first))
+			if (it != game::gpGame->mCells.end() && it->second.iSnapshotCount > 0 && !std::ranges::contains(game::gpGame->mActiveCoordinates, it->first))
 			{
 				game::gpGame->mActiveCoordinates.push_back(it->first);
 			}
@@ -931,10 +932,9 @@ void ClientSessionRuntime::ComputeActiveSet()
 				auto it = game::gpGame->mCells.find(neighbor);
 				if (it == game::gpGame->mCells.end() || it->second.iSnapshotCount == 0)
 				{
-					game::gpGame->CreateCellAtCoordinate(neighbor);
+					StageLocalCell(neighbor);
 				}
-				it = game::gpGame->mCells.find(neighbor);
-				if (it != game::gpGame->mCells.end() && it->second.iSnapshotCount > 0 && (it->second.staticData.flags & CellStaticDataFlags::kTerrainPrepared) && !std::ranges::contains(game::gpGame->mActiveCoordinates, neighbor))
+				else if (!std::ranges::contains(game::gpGame->mActiveCoordinates, neighbor))
 				{
 					game::gpGame->mActiveCoordinates.push_back(neighbor);
 				}

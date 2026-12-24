@@ -26,8 +26,6 @@ struct IslandRenderQuery
 enum class CellStaticDataFlags : uint8_t
 {
 	kNavigationDataBuilt = 1ui32 << 0,
-	// Empty island lists are prepared without allocating a grid.
-	kTerrainPrepared = 1ui32 << 1,
 };
 
 struct CellStaticData
@@ -49,15 +47,14 @@ struct CellStaticData
 	mutable common::Flags<CellStaticDataFlags> flags;
 
 	// Derived from placements and resident heightmaps, outside persistence and CRC. Live clients prepare it
-	// before publication; the server builds it with the navigation data in BuildNavigationDataIfUnbuilt, and menu
-	// ticks fill it through ActiveFrameReference's const static data.
+	// before publication; the server builds it with the navigation data in BuildNavigationDataIfUnbuilt.
 	mutable std::vector<float> elevationGrid;
 
 #if defined(BT_CLIENT)
 	// Queries for GlobalElevation (ProjectToBaseHeight), index-parallel to islands.
-	// Prepared alongside elevationGrid, avoiding per-island hash lookups and trigonometry. Menu placement edits
-	// clear the cache for the next synchronous tick. Derived from shared templates and never serialized.
-	mutable std::vector<IslandRenderQuery> islandRenderQueries;
+	// Prepared alongside elevationGrid, avoiding per-island hash lookups and trigonometry. Derived from shared
+	// templates and never serialized.
+	std::vector<IslandRenderQuery> islandRenderQueries;
 #endif
 
 #if defined(BT_SERVER)
@@ -66,7 +63,7 @@ struct CellStaticData
 #endif
 
 #if defined(BT_CLIENT)
-	void BuildRenderPlacementCache(const IslandTerrain& rIslandTerrain) const;
+	void BuildRenderPlacementCache(const IslandTerrain& rIslandTerrain);
 #endif
 };
 

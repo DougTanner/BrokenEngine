@@ -923,16 +923,10 @@ game::Frame& GameBase::CreateCellFrame(Cell& rCell, GridCoord coordinate)
 	return rFrame;
 }
 
+#if defined(BT_SERVER)
 void GameBase::CreateCellAtCoordinate(GridCoord coordinate)
 {
-#if defined(BT_CLIENT)
-	if (!(mGameFlags & GameFlags::kMainMenu))
-	{
-		game::gpClientSession->mpRuntime->StageLocalCell(coordinate);
-		return;
-	}
-#endif
-	// Heap: unordered_map insertion + make_unique<Frame>. Frame persists across game lifetime
+	// Heap: unordered_map insertion + make_unique<Frame>. The Frame is owned by its cell in mCells, beyond any workbuffer scope.
 	ScopedSuppressAllocationTracking suppress;
 
 	Cell& rCell = mCells.try_emplace(coordinate).first->second;
@@ -942,6 +936,7 @@ void GameBase::CreateCellAtCoordinate(GridCoord coordinate)
 	GenerateIslandChain(coordinate, rCell.staticData.islands);
 	// navigationData stays empty; RunFrameTick builds it lazily on the per-coord dispatch thread.
 }
+#endif // BT_SERVER
 
 void GameBase::CreateNewFrame()
 {
@@ -954,7 +949,7 @@ void GameBase::CreateNewFrame()
 	{
 		game::gpClientSession->mpRuntime->ClearSubscriptionState();
 		mCells.clear();
-		CreateCellAtCoordinate(kOriginCoordinate);
+		game::gpClientSession->mpRuntime->StageLocalCell(kOriginCoordinate);
 		return;
 	}
 #endif

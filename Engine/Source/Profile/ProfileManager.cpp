@@ -958,18 +958,16 @@ static void LogReconciliationDiagnostics(const ReconciliationDiagnostics& rDetai
 		const std::array<int64_t, Phase::kCount>& rPhaseNanoseconds = rDetails.phaseTimings.nanoseconds;
 		struct PhaseTiming
 		{
-			Phase ePhase = Phase::kCellSetup;
 			std::string_view name;
 			int64_t iNanoseconds = 0;
 		};
 		PhaseTiming pPhases[]
 		{
-			{.ePhase = Phase::kCellSetup, .name = "Cell setup", .iNanoseconds = rPhaseNanoseconds[Phase::kCellSetup]},
-			{.ePhase = Phase::kInterpolateCopyUpdate, .name = "Interpolate copy/update", .iNanoseconds = rPhaseNanoseconds[Phase::kInterpolateCopyUpdate]},
-			{.ePhase = Phase::kPostRenderCopyUpdate, .name = "PostRender copy/update", .iNanoseconds = rPhaseNanoseconds[Phase::kPostRenderCopyUpdate]},
-			{.ePhase = Phase::kCollisionAreaDamage, .name = "Collision and area damage", .iNanoseconds = rPhaseNanoseconds[Phase::kCollisionAreaDamage]},
-			{.ePhase = Phase::kTransferDestroySpawn, .name = "Transfer/destroy/spawn", .iNanoseconds = rPhaseNanoseconds[Phase::kTransferDestroySpawn]},
-			{.ePhase = Phase::kSharedCrc, .name = "Shared CRC", .iNanoseconds = rPhaseNanoseconds[Phase::kSharedCrc]},
+			{.name = "Interpolate copy/update", .iNanoseconds = rPhaseNanoseconds[Phase::kInterpolateCopyUpdate]},
+			{.name = "PostRender copy/update", .iNanoseconds = rPhaseNanoseconds[Phase::kPostRenderCopyUpdate]},
+			{.name = "Collision and area damage", .iNanoseconds = rPhaseNanoseconds[Phase::kCollisionAreaDamage]},
+			{.name = "Transfer/destroy/spawn", .iNanoseconds = rPhaseNanoseconds[Phase::kTransferDestroySpawn]},
+			{.name = "Shared CRC", .iNanoseconds = rPhaseNanoseconds[Phase::kSharedCrc]},
 		};
 		std::ranges::sort(pPhases, std::ranges::greater {}, &PhaseTiming::iNanoseconds);
 		for (const PhaseTiming& rPhase : pPhases)
@@ -983,19 +981,6 @@ static void LogReconciliationDiagnostics(const ReconciliationDiagnostics& rDetai
 				break;
 			}
 			LOG(kNetwork, kWarning, "      {} summed wall time: {}ms", rPhase.name, common::Wb(Milliseconds(rPhase.iNanoseconds), 3));
-			if (rPhase.ePhase == Phase::kCellSetup)
-			{
-				int64_t iElevationGridNanoseconds = rPhaseNanoseconds[Phase::kElevationGridBuild];
-				if (IsRelevantTiming(iElevationGridNanoseconds, rPhase.iNanoseconds))
-				{
-					LOG(kNetwork, kWarning, "        Elevation grid build summed wall time: {}ms", common::Wb(Milliseconds(iElevationGridNanoseconds), 3));
-				}
-				int64_t iRenderPlacementCacheNanoseconds = rPhaseNanoseconds[Phase::kRenderPlacementCacheBuild];
-				if (IsRelevantTiming(iRenderPlacementCacheNanoseconds, rPhase.iNanoseconds))
-				{
-					LOG(kNetwork, kWarning, "        Render placement cache build summed wall time: {}ms", common::Wb(Milliseconds(iRenderPlacementCacheNanoseconds), 3));
-				}
-			}
 		}
 	}
 

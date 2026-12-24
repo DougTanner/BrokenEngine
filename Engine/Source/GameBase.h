@@ -253,12 +253,12 @@ public:
 	GridCoord mClientGridCoordinate {};
 	void SetClientGridCoordinate(GridCoord coordinate);
 
-	// Creates the cell's frame storage and island placements on demand; the game supplies the frame's contents. An in-game
-	// client stages the cell in ClientSessionRuntime instead of adding it to mCells.
-	void CreateCellAtCoordinate(GridCoord coordinate);
 	game::Frame& CreateCellFrame(Cell& rCell, GridCoord coordinate);
 
 #if defined(BT_SERVER)
+	// Creates the cell's frame storage and island placements on demand; the game supplies the frame's contents.
+	void CreateCellAtCoordinate(GridCoord coordinate);
+
 	std::unordered_map<GridCoord, game::FrameInput> mFrameInputs;
 
 	// True while replay playback owns the simulation, i.e. a reader is live or staged for a later tick.

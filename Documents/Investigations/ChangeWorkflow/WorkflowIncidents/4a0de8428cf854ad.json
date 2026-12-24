@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/over-engineering-review",
-  "symptom": "finder handoff with zero candidates restates every kept check in Decisive checks",
-  "date": "2026-12-23",
-  "sessionBranch": "claude/f557aeb3-484b-4192-8843-d82f6c696923",
-  "evidence": "Two finder dispatches with zero candidates each returned a justification per kept check. Bounding: inventory verdict and counts plus the inventory path."
-}

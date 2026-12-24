@@ -106,11 +106,14 @@ Navigation](../../Frame/AGENTS.md#terrain-and-navigation)). Main publishes only
 current terrain paired with its initial frame, before computing active
 membership so simulation and render selection see the same published cells.
 Authoritative publication also requires received navigation. A pending cell
-created where a prepared cell already exists reuses that cell's terrain; any
-other takes its placements from `GenerateIslandChain` when it is created.
-Received static data contributes only its navigation, a new subscription
-identity at the same coordinate keeps the cell's terrain, and a finished result
-goes to its coordinate's pending cell unless that cell is already ready.
+created where a published cell already exists reuses that cell's terrain; any
+other takes its placements from `GenerateIslandChain` when it is created. A path
+that erases a published cell therefore erases its pending cell too, and
+publication asserts that a pending cell without its own terrain has a published
+cell at its coordinate. Received static data contributes only its navigation, a
+new subscription identity at the same coordinate keeps the cell's terrain, and a
+finished result goes to its coordinate's pending cell unless that cell is
+already ready.
 
 Invalidation clears staging, never an unfinished future; obsolete work stays
 outstanding until ready, including across resets and offline/menu polling.

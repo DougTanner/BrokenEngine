@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness/scripts/Invoke-HarnessClaim.ps1",
+  "symptom": "Claim passes on Shared data that changed during its lock wait, so the launch is refused",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/f78a6450-0a31-41e9-8221-45fe2cd7cb99",
+  "evidence": "Selector: Invoke-HarnessClaim.ps1 Shared data check. Result: claim passed after 40 attempts, then the first server launch was blocked shared-data.changed. Cost: one harness run tested nothing; client and server rebuilt and another runner dispatched."
+}
