@@ -168,12 +168,6 @@ void ClientSession::ApplyOwnedEntityEvent(const engine::ReceivedOwnedEntityEvent
 	}
 	mpRuntime->UpdateDesiredCoordinates(ToString(SubscriptionChangeReason::kAssigned));
 
-	// Not at the fleet sync that clears the member's kIsDead: that sync shares this event's reliable flush, and the client
-	// applies owned-entity events before game packets, so this event arrives first.
-	if (rEvent.eState == engine::OwnedEntityState::kSpawned && rEvent.globalId == gpGame->mFleetSelection.mPendingFocusMemberGlobalId)
-	{
-		gpGame->mFleetSelection.SelectOwnedEntityInFleet(rEvent.globalId);
-	}
 	if (rEvent.globalId == gpGame->ClientFlagshipIdentifier())
 	{
 		gpGame->SetClientGridCoordinate(rEvent.coordinate);

@@ -18,12 +18,12 @@ itself and on-demand cell creation are engine-owned
 ## Ownership
 
 - `Fleet` is the shared data model and uses persistent identifiers assigned by
-  the server. `FleetSelection` is client-only focus and navigation UI state; it
-  also owns the HUD's fleet network-pending controls, so clearing it on game
-  reset or server load resets pending marks the server can no longer resolve.
-  Clearing deliberately keeps its agent fleet panel reveal request,
-  `mbRevealFleetPanel` (`../Documents/AgentHarness/commands-client.md`
-  `reveal_ui`).
+  the server. `FleetSelection` is client-only focus and navigation UI state, and
+  an owned-entity event never changes its focus; it also owns the HUD's fleet
+  network-pending controls, so clearing it on game reset or server load resets
+  pending marks the server can no longer resolve. Clearing deliberately keeps
+  its agent fleet panel reveal request, `mbRevealFleetPanel`
+  (`../Documents/AgentHarness/commands-client.md` `reveal_ui`).
 - `ClientSession` and `ServerSession` inherit the engine session bases, which
   own the reusable session mechanics, compose the engine-owned session runtimes
   through them, and add game policy. See `Network/AGENTS.md`.

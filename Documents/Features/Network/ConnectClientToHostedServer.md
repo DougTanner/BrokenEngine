@@ -18,12 +18,16 @@ the server and proves this Plan's connection end to end.
 
 Today the client cannot reach a server outside its LAN. Main Menu's Remote
 Server entry is always drawn disabled, with the comment "displayed disabled
-because no connection action is available"
-(`Engine/Source/Ui/Screens/MainMenuScreen.cpp:122-129`). The only connection
-actions are the discovered loopback or LAN server
-(`Projects/BrokenEngineSandbox/Source/Game.cpp:499-501`, `:598-603`) and the
-main-menu Return-key fallback to `127.0.0.1` (`:604-607`). No launch option or
-UI field takes an address (`Engine/Source/LaunchOptions.cpp`).
+because no connection action is available" (the
+`StandardMenuFeature::kRemoteServer` block of `MainMenuScreen::Render` in
+`Engine/Source/Ui/Screens/MainMenuScreen.cpp`). The only connection actions are
+the discovered loopback or LAN server (the
+`StandardMenuAction::kConnectToDiscoveredServer` case of
+`GameBase::ApplyStandardMenuAction` in `Engine/Source/GameBase.cpp`, and
+`Game::ProcessGameMenuInput` in `Projects/BrokenEngineSandbox/Source/Game.cpp`)
+and the main-menu Return-key fallback to `127.0.0.1` (also
+`Game::ProcessGameMenuInput`). No launch option or UI field takes an address
+(`Engine/Source/LaunchOptions.cpp`).
 
 User decisions (this session, binding):
 
@@ -34,13 +38,13 @@ User decisions (this session, binding):
 
 Main-session decision the user did not object to (not a user decision): the raw
 IP is used instead of an Azure DNS label. The cost is the same, and a raw IP
-avoids the blocking, unchecked `enet_address_set_host` name lookup
-(`Engine/Source/Network/Client/Client.cpp:43`).
+avoids the blocking, unchecked `enet_address_set_host` name lookup (the
+`Client::Client` constructor in `Engine/Source/Network/Client/Client.cpp`).
 
 For a dotted IPv4 literal, ENet's resolver needs no name lookup. When
 `gethostbyname` does not return the address, `enet_address_set_host` falls back
-to its own dotted-quad parser, `enet_address_set_host_ip`
-(`ThirdParty/enet/win32.c:89-101`).
+to its own dotted-quad parser, `enet_address_set_host_ip` (both in
+`ThirdParty/enet/win32.c`).
 
 ## Server address
 
@@ -53,13 +57,12 @@ Recorded address: none
 
 ## Design
 
-- `Engine/Source/GameBase.h` `StandardMenuAction` (`:189-194`): add
-  `kConnectToRemoteServer` after `kConnectToDiscoveredServer`. The engine names
-  the action. The game owns the address, because which server to reach is this
-  game's policy (`.agents/references/cpp-conventions.md`, code-placement
-  bullet).
+- `Engine/Source/GameBase.h` `StandardMenuAction`: add `kConnectToRemoteServer`
+  after `kConnectToDiscoveredServer`. The engine names the action. The game owns
+  the address, because which server to reach is this game's policy
+  (`.agents/references/cpp-conventions.md`, code-placement bullet).
 - `MainMenuScreen::Render`, in the `StandardMenuFeature::kRemoteServer` block
-  (`MainMenuScreen.cpp:122-129`):
+  (`MainMenuScreen.cpp`):
   - When `!(model.state & StandardMenuState::kClientPresent)`, draw the button
     enabled with its existing label and hover slot. A click calls
     `game::gpGame->ApplyStandardMenuAction(StandardMenuAction::kConnectToRemoteServer)`.
@@ -69,33 +72,37 @@ Recorded address: none
   - Replace the old comment with one stating that rule.
   - Nothing reads the model after this action later in the same pass, so no
     reread is added.
-- `Game.cpp`, in the `BT_CLIENT` region holding `Game::ApplyStandardMenuAction`
-  (`:451-507`):
-  - Add a file-scope
+- `Game.cpp` holds the address, and the engine's
+  `GameBase::ApplyStandardMenuAction` (`Engine/Source/GameBase.cpp`) handles the
+  action. How the engine gets the game's address is still open.
+  - In a `BT_CLIENT` region of `Game.cpp`, add a file-scope
     `static constexpr std::string_view kRemoteServerAddress = "<Recorded address>";`.
-  - Add the case
-    `engine::StandardMenuAction::kConnectToRemoteServer: gpClientSession->ConnectToServer(kRemoteServerAddress); break;`.
-  - `ClientSession::ConnectToServer`
-    (`Projects/BrokenEngineSandbox/Source/Network/Client/ClientSession.cpp:184-188`)
-    already clears the modal message and connects on `engine::kiDefaultPort`.
-    `ClientSessionRuntime::Connect` stops discovery
-    (`Engine/Source/Network/Client/ClientSessionRuntime.cpp:116-139`), and an
-    unreachable address ends in the existing "Connection failed" modal
-    (`:233-237`).
-- `Engine/Source/Ui/Screens/AGENTS.md` `## Standard Menu Contract` (`:10`):
-  replace "missing `kRemoteServer` hides its disabled placeholder". The new
-  wording: `kRemoteServer` shows a Remote Server entry, enabled only while no
-  client is present, that routes `kConnectToRemoteServer`; missing it hides the
-  entry.
+  - In `GameBase::ApplyStandardMenuAction`, add the case
+    `engine::StandardMenuAction::kConnectToRemoteServer: game::gpClientSession->mpRuntime->Connect(<game's address>, engine::kiDefaultPort); break;`.
+    `<game's address>` stands for the value of `kRemoteServerAddress`, written
+    however the open question above is settled; `GameBase.cpp` cannot name the
+    file-scope constant in `Game.cpp`.
+  - `engine::ClientSessionRuntime::Connect`
+    (`Engine/Source/Network/Client/ClientSessionRuntime.cpp`), called on
+    `game::gpClientSession->mpRuntime`, already clears the modal message and
+    stops discovery. The caller passes the port, `engine::kiDefaultPort`. An
+    unreachable address ends in the existing "Connection failed" modal (the
+    `Client::ClientStateFlags::kDisconnectedEvent` branch of
+    `ClientSessionRuntime::PollAndDrain`).
+- `Engine/Source/Ui/Screens/AGENTS.md` `## Standard Menu Contract`: replace
+  "missing `kRemoteServer` hides its disabled placeholder". The new wording:
+  `kRemoteServer` shows a Remote Server entry, enabled only while no client is
+  present, that routes `kConnectToRemoteServer`; missing it hides the entry.
 
 Risk tier: Tier 2. This is client-only menu behavior through the engine-owned
 standard-menu contract, with its single game implementer. The connection uses
-the existing `ConnectToServer` path, so no wire format, protocol, handshake,
-save, determinism, threading, or trust rule changes.
+the existing `ClientSessionRuntime::Connect` path, so no wire format, protocol,
+handshake, save, determinism, threading, or trust rule changes.
 
 ## Critical files
 
 - `Engine/Source/GameBase.h`
+- `Engine/Source/GameBase.cpp`
 - `Engine/Source/Ui/Screens/MainMenuScreen.cpp`
 - `Engine/Source/Ui/Screens/AGENTS.md`
 - `Projects/BrokenEngineSandbox/Source/Game.cpp`
@@ -104,20 +111,20 @@ save, determinism, threading, or trust rule changes.
 
 - `StandardMenuAction::kConnectToRemoteServer`.
 - The Remote Server block of `MainMenuScreen::Render` and its comment.
-- `kRemoteServerAddress` and the new `Game::ApplyStandardMenuAction` case.
+- `kRemoteServerAddress` and the new `GameBase::ApplyStandardMenuAction` case.
 - The `kRemoteServer` sentence in `Engine/Source/Ui/Screens/AGENTS.md`, and any
   further AGENTS.md wording `/update-claude-docs` finds stale.
 
 ## Out of scope
 
 - The Local Server entry, discovery, auto-connect, and the Return-key loopback
-  fallback (`Game.cpp:598-608`).
+  fallback (`Game::ProcessGameMenuInput` in `Game.cpp`).
 - An address input field, a launch option, a settings file, or a DNS name. IPv6.
 - Checking the `enet_address_set_host` result (gap G13), and any `Client`,
   `ClientSessionRuntime`, or ENet change.
-- `StandardMenuFeature` values, the button label and localization
-  (`Engine/Source/Ui/LocalizationBase.cpp:108-110`), and button width
-  measurement.
+- `StandardMenuFeature` values, the button label and localization (the
+  `kStringRemoteServer` entry in `Engine/Source/Ui/LocalizationBase.cpp`), and
+  button width measurement.
 - Server deployment and the end-to-end internet connection test, which
   `DeployAndRunHostedServer.md` owns.
 

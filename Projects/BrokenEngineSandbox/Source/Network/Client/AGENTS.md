@@ -21,10 +21,6 @@ Collection-slot hydration rules are in `../../Frame/Collections/AGENTS.md`.
 - `ClientSession` triggers desired-coordinate updates on game events, applies
   each owned-entity event to the client's owned-entity list, hydrates gameplay
   state, and clears game identity, fleet, and visual-error state on server load.
-  When no fleet member holds focus, focus moves to a newly added fleet member
-  once it exists as an owned entity: at the fleet sync that adds it if its
-  `Spawned` owned-entity event was already applied, otherwise when that event
-  arrives.
 - `ClientReconciler` runs one engine reconcile dispatch per client update,
   returns the desync record the dispatch fills to the session base, and owns
   what stays game-side: the visual-error aggregation it computes from the

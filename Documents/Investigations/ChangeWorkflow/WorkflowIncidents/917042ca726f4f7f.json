@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "the default run lets the agent-harness row start without checking whether primary moved, so a later -StartRound advance voids the run",
+  "date": "2026-12-23",
+  "sessionBranch": "claude/237f78e2-c3b3-473f-b474-de05b6de36d3",
+  "evidence": "selector: Get-ChangeWorkflowSteps.ps1 -Tier 2 -Landing -HarnessChecks; result: the /agent-harness row waited only for /compile, primary had already moved, and -StartRound then printed only the Repair-SessionForkPoint.ps1 -Advance row; cost: 17 minutes waiting to sync, then the Client and Server build (160 s) and the harness run (762 s) repeated"
+}

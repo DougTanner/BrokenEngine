@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/references/change-workflow.md",
-  "symptom": "main runs an upstream diffstat itself to judge whether prior checks still apply after a fork-point advance",
-  "date": "2026-12-23",
-  "sessionBranch": "claude/1efa2570-3c4c-4d2b-a827-2ada4d9f41ac",
-  "evidence": "main ran git log and git diff --stat on the advanced range plus a Grep of change-workflow.md after the advance worker had already returned the changed-file summary; bounding: that worker returns one row naming the changed rules or check inputs"
-}

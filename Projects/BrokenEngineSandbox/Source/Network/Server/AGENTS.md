@@ -129,14 +129,17 @@ game state around the deterministic Frame tick.
   disconnect, reset and load clear them through the fleet request lifecycle.
 - Fleet syncs have one sender, `ServerFleetManager::SendChangedFleetSyncs`,
   called last in `AfterNetworkPoll` and after `DetectFleetMemberDeaths` in
-  `FinalizeTickClients`; no fleet change sends its own. It sends each connected
-  owner its FleetSync only when the packet's CRC differs from the one last sent
-  to that owner, so changes coalesce per poll and per tick. Every write of a
-  value FleetSync carries lands before one of those two calls. Connect and every
-  load reset give the owner a fresh `mGuidToClientId` entry, whose cleared CRC
-  forces the next send, because the client clears its fleets at both. The stored
-  CRCs are server-only transport state, never in `Frame::Crc`, the fleet
-  checksum, a grid save, or a replay record.
+  `FinalizeTickClients`; no fleet change sends its own. Both calls follow the
+  engine's owned-entity rebuild, so a ship's `Spawned` event reaches the client
+  before the sync that shows it alive; the client relies on that order, because
+  it can focus the ship at that sync. Each call sends a connected owner its
+  FleetSync only when the packet's CRC differs from the one last sent to that
+  owner, so changes coalesce per poll and per tick. Every write of a value
+  FleetSync carries lands before one of those two calls. Connect and every load
+  reset give the owner a fresh `mGuidToClientId` entry, whose cleared CRC forces
+  the next send, because the client clears its fleets at both. The stored CRCs
+  are server-only transport state, never in `Frame::Crc`, the fleet checksum, a
+  grid save, or a replay record.
 - The fleet step runs once per tick: fleet timers, then respawn timers and the
   spawns they make, each draining one tick's `kfDeltaTime`. Both timer passes
   walk owners in GUID order, because each fleet's direction draw consumes the
