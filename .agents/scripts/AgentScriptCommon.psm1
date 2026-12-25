@@ -253,6 +253,90 @@ function Get-AgentPrivateProjectRepositories([string] $Root) {
 	return [object[]]@($repos)
 }
 
+# True iff PrimaryProjectRoot is a Git repository root whose committed HEAD:AGENTS.md is a regular-file blob
+# (100644 or 100755) containing the standalone opt-in marker line outside fenced code blocks and inline code spans.
+# Fails closed ($false) on missing directories, unborn HEAD, symlinks (120000), or any Git/I/O error.
+function Test-AgentProjectAutonomousMode([string] $PrimaryProjectRoot) {
+	try {
+		if ([string]::IsNullOrWhiteSpace($PrimaryProjectRoot)) { return $false }
+		$projectRoot = Get-AgentCanonicalPath $PrimaryProjectRoot
+		if (-not [IO.Directory]::Exists($projectRoot)) { return $false }
+		$topRun = Invoke-AgentProcess 'git' @('-C', $projectRoot, 'rev-parse', '--show-toplevel') $projectRoot
+		if ($topRun.ExitCode -ne 0 -or -not (Get-AgentCanonicalPath $topRun.Stdout.Trim()).Equals($projectRoot, [StringComparison]::OrdinalIgnoreCase)) {
+			return $false
+		}
+		$lsTree = Invoke-AgentProcess 'git' @('-C', $projectRoot, 'ls-tree', '-z', 'HEAD', '--', 'AGENTS.md') $projectRoot
+		if ($lsTree.ExitCode -ne 0) { return $false }
+		$entries = @($lsTree.Stdout -split "`0" | Where-Object { $_.Length -gt 0 })
+		if ($entries.Count -ne 1 -or $entries[0] -cnotmatch '^(100644|100755) blob [0-9a-f]{40}\tAGENTS\.md\z') {
+			return $false
+		}
+		$show = Invoke-AgentProcess 'git' @('-C', $projectRoot, 'show', 'HEAD:AGENTS.md') $projectRoot
+		if ($show.ExitCode -ne 0) { return $false }
+		$text = $show.Stdout
+		if ($text.Length -gt 0 -and $text[0] -eq [char]0xFEFF) { $text = $text.Substring(1) }
+		$masked = Get-AgentMarkdownSearchText -Body $text
+		foreach ($line in ($masked -split "`r?`n")) {
+			if ($line.Trim() -ceq '<!-- broken-engine-autonomous-mode/v1 -->') { return $true }
+		}
+		return $false
+	}
+	catch {
+		return $false
+	}
+}
+
+# True iff ChangedPaths is non-empty, every path resolves cleanly (no blank entries or '..' segments) inside a primary
+# private project repository under the primary checkout resolved from RepositoryRoot, and every matched primary private
+# project opts in via Test-AgentProjectAutonomousMode. Fails closed ($false) on any error.
+function Test-AgentSessionAutonomousMode([string] $RepositoryRoot, [string[]] $ChangedPaths) {
+	try {
+		if ([string]::IsNullOrWhiteSpace($RepositoryRoot) -or $null -eq $ChangedPaths -or $ChangedPaths.Count -eq 0) {
+			return $false
+		}
+		$worktree = Get-AgentCanonicalPath $RepositoryRoot
+		if (-not [IO.Directory]::Exists($worktree)) { return $false }
+		$commonDirRun = Invoke-AgentProcess 'git' @('-C', $worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir') $worktree
+		$commonDirText = $commonDirRun.Stdout.Trim()
+		if ($commonDirRun.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($commonDirText)) { return $false }
+		$commonDir = Get-AgentCanonicalPath $commonDirText
+		$primaryDir = [IO.Path]::GetDirectoryName($commonDir)
+		if ([string]::IsNullOrWhiteSpace($primaryDir)) { return $false }
+		$primaryRoot = Get-AgentCanonicalPath $primaryDir
+		$primaryGit = Get-Item -LiteralPath (Join-Path $primaryRoot '.git') -Force -ErrorAction SilentlyContinue
+		if ($null -eq $primaryGit -or -not $primaryGit.PSIsContainer -or [bool]($primaryGit.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+			return $false
+		}
+		$primaryRepos = @(Get-AgentPrivateProjectRepositories $primaryRoot)
+		if ($primaryRepos.Count -eq 0) { return $false }
+		$matchedRepos = [ordered]@{}
+		foreach ($rawPath in $ChangedPaths) {
+			if ([string]::IsNullOrWhiteSpace($rawPath)) { return $false }
+			$normalized = $rawPath.Replace('\', '/')
+			foreach ($segment in $normalized.Split('/')) {
+				if ($segment -ceq '..') { return $false }
+			}
+			$matched = $null
+			foreach ($repo in $primaryRepos) {
+				if ($normalized.StartsWith($repo.Prefix, [StringComparison]::Ordinal) -and $normalized.Length -gt $repo.Prefix.Length) {
+					$matched = $repo
+					break
+				}
+			}
+			if ($null -eq $matched) { return $false }
+			$matchedRepos[$matched.Name] = $matched
+		}
+		if ($matchedRepos.Count -eq 0) { return $false }
+		foreach ($repo in $matchedRepos.Values) {
+			if (-not (Test-AgentProjectAutonomousMode $repo.Root)) { return $false }
+		}
+		return $true
+	}
+	catch {
+		return $false
+	}
+}
+
 # Dirty tracked or untracked entries from git status --porcelain=v1 -z --untracked-files=all,
 # ignoring specified untracked directory prefixes or one exact untracked path.
 function Get-AgentDirtyPaths([string] $RepoRoot, [string] $RepoLabel, [Collections.Generic.HashSet[string]] $IgnoreUntrackedPrefixes = $null, [string] $IgnoreUntrackedPath = '') {
@@ -1210,4 +1294,4 @@ function Get-AgentInstanceMutexName([Parameter(Mandatory)][ValidateSet('server',
 	return 'Broken Engine Sandbox'
 }
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentInstanceMutexName
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentProjectAutonomousMode, Test-AgentSessionAutonomousMode, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentInstanceMutexName

@@ -138,9 +138,10 @@ step and any incident entries are deleted.
   the deciding test in `Documents/AGENTS.md` `## Planning Trees`.
 - Reject each proposal class [`../SKILL.md`](../SKILL.md) `## When to use`
   excludes, stating why.
-- A proposal that arrives with the entries of one key under
-  `Documents/Investigations/ChangeWorkflow/WorkflowIncidents/` is a
-  tooling-friction proposal, a separate category; this worker deletes those
+- A proposal arriving with the entries of one key under
+  `Documents/Investigations/ChangeWorkflow/WorkflowIncidents/` or
+  `Projects/<Project>/Documents/Investigations/ChangeWorkflow/WorkflowIncidents/`
+  is a tooling-friction proposal, a separate category; this worker deletes those
   entry files as
   `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` directs.
 - For a tooling-friction proposal or any proven reproducible problem whose

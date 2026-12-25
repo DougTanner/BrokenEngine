@@ -5,7 +5,7 @@ $landingWaitClock=[Diagnostics.Stopwatch]::StartNew()
 $landingWaitBudgetMs=300000
 $landingPollMs=500
 $phaseMs=[ordered]@{}
-$result=[ordered]@{schemaVersion='broken-engine-next-plan-claim-result/v17';status='error';code='internal.error';message='Claim did not run.';nextAction='stop-report-to-user';claim=$null}
+$result=[ordered]@{schemaVersion='broken-engine-next-plan-claim-result/v18';status='error';code='internal.error';message='Claim did not run.';nextAction='stop-report-to-user';claim=$null}
 $liveClaim=$null
 $liveClaimExpiresAt=$null
 $releasedHolder=$null
@@ -428,7 +428,7 @@ try {
  $privateStates=$initialPrivate.States
  $allPrivateCurrent=$initialPrivate.AllCurrent
  Sync-LiveClaimLiveness
- if($null -ne $liveClaim -and $context.SessionHead -ceq $context.PrimaryTip -and $allPrivateCurrent -and -not $hasCarriedSync){$planMeta=Get-PlanSectionMetadata $context.Worktree $result.claim.plan;$result.claim.lineCount=$planMeta.lineCount;$result.claim.sections=$planMeta.sections;$result.claim.tier=$planMeta.tier;Complete-Claim 0 'pass' 'reused' 'Existing Plan claim remains live for this session.' 'prepare'}
+ if($null -ne $liveClaim -and $context.SessionHead -ceq $context.PrimaryTip -and $allPrivateCurrent -and -not $hasCarriedSync){$planMeta=Get-PlanSectionMetadata $context.Worktree $result.claim.plan;$result.claim.lineCount=$planMeta.lineCount;$result.claim.sections=$planMeta.sections;$result.claim.tier=$planMeta.tier;$result.claim.workflowMode=if(Test-AgentSessionAutonomousMode $context.Worktree @([string]$result.claim.plan)){'autonomous'}else{'interactive'};Complete-Claim 0 'pass' 'reused' 'Existing Plan claim remains live for this session.' 'prepare'}
  $privateSync=[ordered]@{}
  if($hasCarriedSync){
   $carriedFrom=if($carriedSync.PSObject.Properties.Name -ccontains 'from' -and -not [string]::IsNullOrWhiteSpace([string]$carriedSync.from)){[string]$carriedSync.from}else{$context.SessionHead}
@@ -732,6 +732,7 @@ try {
  Set-LiveClaim ([string]$claim.plan) $finalClaimState $finalClaimExpiry
  $planMeta=Get-PlanSectionMetadata $context.Worktree $result.claim.plan
  $result.claim.lineCount=$planMeta.lineCount;$result.claim.sections=$planMeta.sections;$result.claim.tier=$planMeta.tier
+ $result.claim.workflowMode=if(Test-AgentSessionAutonomousMode $context.Worktree @([string]$result.claim.plan)){'autonomous'}else{'interactive'}
  $planChanged=if($result.Contains('sync')){Test-ClaimedPlanChanged $context $result.sync $privateStates ([string]$result.claim.plan)}else{$null}
  $buildInputsChanged=if($result.Contains('sync')){Test-SyncBuildInputsChanged $context $result.sync}else{$null}
  Clear-PartialSync

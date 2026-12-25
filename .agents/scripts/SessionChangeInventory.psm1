@@ -334,7 +334,7 @@ function Test-ReviewExemptEntry([object] $Entry) {
 	if ($Entry.Status -ceq 'M' -and $Entry.Path -ceq 'Documents/Investigations/Engine/RefactorCandidates.md') {
 		return $true
 	}
-	$incidentPattern = '^Documents/Investigations/ChangeWorkflow/WorkflowIncidents/[0-9a-f]{16}\.json$'
+	$incidentPattern = '^(?:Projects/[A-Za-z0-9._-]+/)?Documents/Investigations/ChangeWorkflow/WorkflowIncidents/[0-9a-f]{16}\.json$'
 	if ($Entry.Status -cin @('A', 'M', 'D') -and $Entry.Path -cmatch $incidentPattern) {
 		return $true
 	}

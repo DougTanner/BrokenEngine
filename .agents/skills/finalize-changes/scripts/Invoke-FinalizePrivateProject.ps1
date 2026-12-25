@@ -2,12 +2,14 @@
 # -Project clone and squashes the commits its upstream lacks into one commit on their merge base under
 # -CommitMessageFile, then fetches it into that project's primary checkout for approval review. -Land, under the
 # landing lease the caller already holds, validates the lease and approval receipts across an ordered batch of
-# -ProjectSpec entries ('<Name>|<ApprovedCommit>|<ApprovalReviewResultFile>'), rebases onto moved upstreams only for
-# identical patches, checks combined review-round coverage and that no Plan would keep naming a deleted or moved one, and
-# fast-forwards each primary checkout from its clone; already-landed projects are skipped idempotently on retry via
-# ancestry, and the Plan claim and review-round chains are released only after every project in the batch has landed. It
-# never pushes and changes no primary configuration. Result schema broken-engine-finalize-private-project/v1; exit 0 for
-# pass, none, or landed, 2 for blocked, 1 for error.
+# -ProjectSpec entries ('<Name>|<ApprovedCommit>|<ApprovalReviewResultFile>', or '<Name>|<ApprovedCommit>' for
+# already-landed entries or when no engine commit/receipt is supplied and every pending project opts into autonomous
+# mode at primary HEAD:AGENTS.md; any supplied receipt is always validated), rebases onto moved upstreams only for
+# identical patches, checks combined review-round coverage and that no Plan would keep naming a deleted or moved one,
+# and fast-forwards each primary checkout from its clone; already-landed projects are skipped idempotently on retry
+# via ancestry, and the Plan claim and review-round chains are released only after every project in the batch has
+# landed. It never pushes and changes no primary configuration. Result schema broken-engine-finalize-private-project/v2;
+# exit 0 for pass, none, or landed, 2 for blocked, 1 for error.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory, ParameterSetName = 'Prepare')][switch] $Prepare,
@@ -40,7 +42,7 @@ Import-Module (Join-Path $scripts 'AgentWorktreeSession.psm1') -Force -DisableNa
 Import-Module (Join-Path $scripts 'SessionChangeInventory.psm1') -Force
 
 $result = [ordered]@{
-	schemaVersion = 'broken-engine-finalize-private-project/v1'
+	schemaVersion = 'broken-engine-finalize-private-project/v2'
 	status = 'error'
 	code = 'internal.error'
 	message = 'Private project finalization did not run.'
@@ -170,7 +172,6 @@ try {
 		Invoke-FinalizeGit $clone @('commit', '-F', $messageFile) | Out-Null
 		$preparedCommit = (Invoke-FinalizeGit $clone @('rev-parse', 'HEAD')).Trim()
 		$result.commit = $preparedCommit
-		$result.projects[$Project] = [ordered]@{ status = 'pass'; commit = $preparedCommit }
 		# SmartGit opens only a repository it already knows, so the review runs in the primary checkout. Fetching
 		# the commit by ID adds its objects and FETCH_HEAD there without moving a ref, HEAD, or the working tree.
 		$primaryRoot = (Get-AgentWorktreeRecords $CurrentWorktree)[0].Path
@@ -179,6 +180,8 @@ try {
 		if ($null -eq $primaryRepo) {
 			Complete-FinalizePrivateProject 1 'error' 'primary.private-project-absent' "The main worktree holds no private project repository '$Project'."
 		}
+		$isAutonomous = [bool](Test-AgentProjectAutonomousMode $primaryRepo.Root)
+		$result.projects[$Project] = [ordered]@{ status = 'pass'; commit = $preparedCommit; autonomous = $isAutonomous }
 		Invoke-FinalizeGit $primaryRepo.Root @('fetch', '--no-tags', $clone, $preparedCommit) | Out-Null
 		Complete-FinalizePrivateProject 0 'pass' 'ok' "The '$Project' changes are one commit on the merge base with the clone upstream."
 	}
@@ -241,6 +244,7 @@ try {
 	}
 
 	$hasEngineCommit = -not [string]::IsNullOrWhiteSpace($ApprovedEngineCommit)
+	$hasEngineApprovalInput = -not ([string]::IsNullOrWhiteSpace($ApprovedEngineCommit) -and [string]::IsNullOrWhiteSpace($EngineApprovalReviewResultFile))
 	$needsBatchMarker = ($batch.Count -gt 1) -or $hasEngineCommit -or $ReleasePlanClaim.IsPresent
 	$expectedProjects = (@($batch | ForEach-Object Name)) -join ','
 	$expectedEngine = if ($hasEngineCommit) { '1' } else { '0' }
@@ -342,7 +346,8 @@ try {
 	}
 	Assert-NoForeignBatchMarker
 
-	# Fetch, verify each project's receipt and approved commit/patch identity, and classify already-landed vs pending.
+	# Fetch, verify each project's approved commit/patch identity, and classify already-landed vs pending before checking
+	# approval receipts so already-landed entries never deadlock when a batch loses autonomy on retry or recovery.
 	$pending = [Collections.Generic.List[object]]::new()
 	foreach ($entry in $batch) {
 		if (-not (Test-FinalizeGitSuccess $entry.Root @('rev-parse', '--verify', '--quiet', 'HEAD^{commit}'))) {
@@ -351,55 +356,78 @@ try {
 		Invoke-FinalizeGit $entry.Root @('fetch') | Out-Null
 		$entry.Head = (Invoke-FinalizeGit $entry.Root @('rev-parse', 'HEAD')).Trim()
 		$entry.Approved = Resolve-FinalizeCommit $entry.Root $entry.ApprovedArg
-		$receiptFailure = Test-FinalizeApprovalReviewReceipt $entry.Receipt $entry.Approved $entry.PrimaryRoot
-		if ($null -ne $receiptFailure) {
-			Complete-FinalizePrivateProject 2 'blocked' $receiptFailure.Code $receiptFailure.Message
-		}
 		if (-not (Test-MatchesApprovedPatch $entry.Root $entry.Head $entry.Approved)) {
 			Complete-FinalizePrivateProject 2 'blocked' 'private-project.unapproved-head' "The '$($entry.Name)' clone HEAD $($entry.Head) does not match the approved commit $($entry.ApprovedArg) or its reviewed patch."
 		}
 		if (Test-FinalizeGitSuccess $entry.Root @('merge-base', '--is-ancestor', 'HEAD', '@{upstream}')) {
-			try { Test-AgentWorktreeNoGitOperation $entry.PrimaryRoot }
-			catch { Complete-FinalizePrivateProject 2 'blocked' 'primary.git-operation-active' $_.Exception.Message }
-			$primaryStatus = Invoke-FinalizeGit $entry.PrimaryRoot @('status', '--porcelain', '-z', '--untracked-files=all')
-			if ($primaryStatus.Length -ne 0) {
-				$cloneBranchRun = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.Root, 'symbolic-ref', '--short', 'HEAD') $entry.Root
-				$primaryBranchRun = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.PrimaryRoot, 'symbolic-ref', '--short', 'HEAD') $entry.PrimaryRoot
-				$upstreamBranch = if ($cloneBranchRun.ExitCode -eq 0) {
-					$cfg = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.Root, 'config', '--get', "branch.$($cloneBranchRun.Stdout.Trim()).merge") $entry.Root
-					if ($cfg.ExitCode -eq 0) { $cfg.Stdout.Trim() -replace '^refs/heads/', '' } else { '' }
-				} else { '' }
-				$primaryHeadRun = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.PrimaryRoot, 'rev-parse', 'HEAD') $entry.PrimaryRoot
-				$headParents = @((Invoke-FinalizeGit $entry.Root @('show', '-s', '--format=%P', $entry.Head)).Trim() -split ' ' | Where-Object { $_ })
-				$isInterruptedAdvance = $false
-				$priorCommit = $null
-				if ($cloneBranchRun.ExitCode -eq 0 -and $primaryBranchRun.ExitCode -eq 0 -and $upstreamBranch.Length -gt 0 -and $primaryBranchRun.Stdout.Trim() -ceq $upstreamBranch -and $primaryHeadRun.ExitCode -eq 0 -and $primaryHeadRun.Stdout.Trim() -ceq $entry.Head -and $headParents.Count -eq 1) {
-					$priorCommit = $headParents[0]
-					$indexMatch = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.PrimaryRoot, 'diff', '--quiet', '--cached', $priorCommit) $entry.PrimaryRoot
-					$workingMatch = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.PrimaryRoot, 'diff', '--quiet', $priorCommit) $entry.PrimaryRoot
-					$untrackedMatch = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.PrimaryRoot, 'ls-files', '--others', '--exclude-standard', '-z') $entry.PrimaryRoot
-					$isInterruptedAdvance = ($indexMatch.ExitCode -eq 0 -and $workingMatch.ExitCode -eq 0 -and $untrackedMatch.ExitCode -eq 0 -and $untrackedMatch.Stdout.Length -eq 0)
-				}
-				if (-not $isInterruptedAdvance) {
-					Complete-FinalizePrivateProject 2 'blocked' 'primary.dirty' "The primary '$($entry.Name)' checkout is not clean."
-				}
-				$entry.NeedsCheckoutRepair = $true
-				$entry.PriorCommit = $priorCommit
-			}
 			$entry.AlreadyLanded = $true
 			$entry.Advanced = $true
 			$entry.LandCommit = $entry.Head
-			$result.projects[$entry.Name] = [ordered]@{ status = 'already-landed'; commit = $entry.Head }
 		}
 		else {
 			$pending.Add($entry)
 		}
 	}
 
-	if (-not ([string]::IsNullOrWhiteSpace($ApprovedEngineCommit) -and [string]::IsNullOrWhiteSpace($EngineApprovalReviewResultFile))) {
+	# Validate every supplied receipt (including on already-landed entries) and require receipts for pending entries
+	# unless no engine approval input is present and every pending project opts into autonomous mode.
+	$allPendingAutonomous = (-not $hasEngineApprovalInput) -and ($pending.Count -gt 0)
+	if ($allPendingAutonomous) {
+		foreach ($entry in $pending) {
+			if (-not (Test-AgentProjectAutonomousMode $entry.PrimaryRoot)) {
+				$allPendingAutonomous = $false
+				break
+			}
+		}
+	}
+	foreach ($entry in $batch) {
+		if (-not ([string]::IsNullOrWhiteSpace($entry.Receipt) -and ($entry.AlreadyLanded -or $allPendingAutonomous))) {
+			$receiptFailure = Test-FinalizeApprovalReviewReceipt $entry.Receipt $entry.Approved $entry.PrimaryRoot
+			if ($null -ne $receiptFailure) {
+				Complete-FinalizePrivateProject 2 'blocked' $receiptFailure.Code $receiptFailure.Message
+			}
+		}
+		if ($entry.AlreadyLanded) {
+			$result.projects[$entry.Name] = [ordered]@{ status = 'already-landed'; commit = $entry.Head }
+		}
+	}
+
+	if ($hasEngineApprovalInput) {
 		$engineReceiptFailure = Test-FinalizeApprovalReviewReceipt $EngineApprovalReviewResultFile (Resolve-FinalizeCommit $session.Worktree $ApprovedEngineCommit) $PrimaryWorktree
 		if ($null -ne $engineReceiptFailure) {
 			Complete-FinalizePrivateProject 2 'blocked' $engineReceiptFailure.Code $engineReceiptFailure.Message
+		}
+	}
+
+	# Inspect already-landed primary checkouts for active Git operations or an interrupted advance needing checkout repair.
+	foreach ($entry in $batch) {
+		if (-not $entry.AlreadyLanded) { continue }
+		try { Test-AgentWorktreeNoGitOperation $entry.PrimaryRoot }
+		catch { Complete-FinalizePrivateProject 2 'blocked' 'primary.git-operation-active' $_.Exception.Message }
+		$primaryStatus = Invoke-FinalizeGit $entry.PrimaryRoot @('status', '--porcelain', '-z', '--untracked-files=all')
+		if ($primaryStatus.Length -ne 0) {
+			$cloneBranchRun = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.Root, 'symbolic-ref', '--short', 'HEAD') $entry.Root
+			$primaryBranchRun = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.PrimaryRoot, 'symbolic-ref', '--short', 'HEAD') $entry.PrimaryRoot
+			$upstreamBranch = if ($cloneBranchRun.ExitCode -eq 0) {
+				$cfg = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.Root, 'config', '--get', "branch.$($cloneBranchRun.Stdout.Trim()).merge") $entry.Root
+				if ($cfg.ExitCode -eq 0) { $cfg.Stdout.Trim() -replace '^refs/heads/', '' } else { '' }
+			} else { '' }
+			$primaryHeadRun = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.PrimaryRoot, 'rev-parse', 'HEAD') $entry.PrimaryRoot
+			$headParents = @((Invoke-FinalizeGit $entry.Root @('show', '-s', '--format=%P', $entry.Head)).Trim() -split ' ' | Where-Object { $_ })
+			$isInterruptedAdvance = $false
+			$priorCommit = $null
+			if ($cloneBranchRun.ExitCode -eq 0 -and $primaryBranchRun.ExitCode -eq 0 -and $upstreamBranch.Length -gt 0 -and $primaryBranchRun.Stdout.Trim() -ceq $upstreamBranch -and $primaryHeadRun.ExitCode -eq 0 -and $primaryHeadRun.Stdout.Trim() -ceq $entry.Head -and $headParents.Count -eq 1) {
+				$priorCommit = $headParents[0]
+				$indexMatch = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.PrimaryRoot, 'diff', '--quiet', '--cached', $priorCommit) $entry.PrimaryRoot
+				$workingMatch = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.PrimaryRoot, 'diff', '--quiet', $priorCommit) $entry.PrimaryRoot
+				$untrackedMatch = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.PrimaryRoot, 'ls-files', '--others', '--exclude-standard', '-z') $entry.PrimaryRoot
+				$isInterruptedAdvance = ($indexMatch.ExitCode -eq 0 -and $workingMatch.ExitCode -eq 0 -and $untrackedMatch.ExitCode -eq 0 -and $untrackedMatch.Stdout.Length -eq 0)
+			}
+			if (-not $isInterruptedAdvance) {
+				Complete-FinalizePrivateProject 2 'blocked' 'primary.dirty' "The primary '$($entry.Name)' checkout is not clean."
+			}
+			$entry.NeedsCheckoutRepair = $true
+			$entry.PriorCommit = $priorCommit
 		}
 	}
 

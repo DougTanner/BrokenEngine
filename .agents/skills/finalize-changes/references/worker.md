@@ -7,31 +7,25 @@ Worker-only mechanics for `/finalize-changes`.
 Every script bundled with this skill lives under `../scripts/`; its command
 line, result contract, and lease rules are in [`scripts.md`](scripts.md).
 
-Run them as the root AGENTS.md `## Directives` bundled-scripts bullet requires,
-in its canonical invocation form, and stop on a script that cannot be run as
-documented: an improvised invocation can send wrong arguments into an operation
-that changes primary. `Show-FinalizeApprovalReview.ps1` is the one script this
-worker fills in and returns for main to run verbatim; this worker never invokes
-it.
+Run them in root AGENTS.md's canonical bundled-script form and stop if one
+cannot run as documented (never improvise arguments on primary-changing ops).
+Fill in `Show-FinalizeApprovalReview.ps1` for main to run verbatim; never
+invoke it here.
 
-Under its landing lease, finalization follows the confirmation contract in
-`SKILL.md` `### Landing confirmation` and the exact mechanics in
-[`scripts.md`](scripts.md).
+Under its landing lease, finalization follows `SKILL.md`
+`### Landing confirmation` and [`scripts.md`](scripts.md).
 
-Immediately after confirmation the caller claims the landing lock once through
-`../scripts/Invoke-FinalizeLockClaim.ps1`, with the landing lease duration
-`scripts.md` states, and passes that owner token to
-`../scripts/Invoke-FinalizeLanding.ps1` as `-OwnerToken`, which continues under
-that same lease through the advance. This supplied-token route keeps the raw
-`$SessionLabel`; when `-OwnerToken` is omitted, landing uses
-`$SessionLabel/landing`, adopts a live retained claim only when that exact
-session and the same canonical worktree match, and otherwise mints its own token
-through WorktreeCli `lock token` before claiming under the derived identity.
+After confirmation, claim the landing lock once via
+`../scripts/Invoke-FinalizeLockClaim.ps1` (`scripts.md` landing lease duration)
+and pass `-OwnerToken` to `../scripts/Invoke-FinalizeLanding.ps1` to continue
+under that lease with raw `$SessionLabel`. Without `-OwnerToken`, landing uses
+`$SessionLabel/landing`, adopting a live retained claim only on exact
+derived-session and canonical-worktree match, else minting a token via
+WorktreeCli `lock token` and claiming under that derived identity.
 
-Ownership rule: a lease is a same-actor continuation when its recorded session
-and worktree match the current landing identity; an omitted-token invocation may
-also adopt the live owner recorded for that exact derived landing identity;
-every other lease is foreign.
+Ownership rule: a lease is same-actor when its recorded session and worktree
+match the current landing identity (or, when `-OwnerToken` is omitted, the
+exact derived landing identity); every other lease is foreign.
 
 ## Steps
 
@@ -179,129 +173,107 @@ under `## Recovery`.
    - Done when the result is a usable terminal, a blocker was returned, or
      `## Recovery` returned a blocker or the meaning-change handoff.
 6. Fill in the SmartGit launch line.
-   - After a usable terminal result, fill the engine (when non-empty) and each
-     private project (when `-Prepare` returned `pass`)
-     `Show-FinalizeApprovalReview.ps1` commands from
-     [`scripts.md#invocation`](scripts.md#invocation) (redirects included).
-   - Emit `none` for a row only on standing-confirmation recovery outside
-     standalone Plan rejection — for engine when no code-meaning change occurred
-     (empty `rebuildProjects`), and for a private project when no code-meaning
-     change occurred or its paired commit is unchanged — and only after
-     `Test-FinalizeApprovalReviewReceipt`
-     (`.agents/scripts/FinalizeWorkflowCommon.psm1`) returns `$null` for that
-     invocation's receipt path, commit, and primary repository; any non-`$null`
-     result keeps the filled command for refreshed review.
-   - Do not run them: main handles them per `SKILL.md`
+   - After a usable terminal, fill the engine (when non-empty) and each
+     `-Prepare` `pass` private project `Show-FinalizeApprovalReview.ps1`
+     command from [`scripts.md#invocation`](scripts.md#invocation) (redirects
+     included).
+   - Outside standalone Plan rejection (`Complete-NextPlan.ps1 -Reject`), emit
+     `none` in two cases only: (1) without calling
+     `Test-FinalizeApprovalReviewReceipt`, for every `<Project> SmartGit
+     launch:` row when the engine set is empty and every full-batch project
+     opts in — each prepared project returned `projects.<Project>.autonomous:
+     true` and any step-9 carried already-landed project carries no
+     non-autonomous receipt and passes `Test-AgentProjectAutonomousMode`
+     (`.agents/scripts/AgentScriptCommon.psm1`); or (2) on
+     standing-confirmation recovery, for engine with no code-meaning change
+     (empty `rebuildProjects`) or a private project with no code-meaning change
+     or an unchanged commit, only when `Test-FinalizeApprovalReviewReceipt`
+     (`.agents/scripts/FinalizeWorkflowCommon.psm1`) returns `$null` for its
+     receipt, commit, and primary repo (any non-`$null` keeps the filled
+     command).
+   - Do not run them; main handles them per `SKILL.md`
      `### Landing confirmation`.
    - Done when each line is filled (or `none`) or a blocker was returned.
 7. When `SKILL.md` `### Landing confirmation` or `landing-recovery.md`
    requires a refreshed summary, refill the launch line for the newly reviewed
    commit (or `none` per step 6) and return it with the summary. Done when the
    line names that commit or `none`.
-8. Assemble and return one handoff carrying always inline the
-   `SmartGit launch:` and any `<Project> SmartGit launch:` rows holding the
-   step-6 lines, `Plan files unblocked now:` carrying the field from
+8. Assemble and return one handoff carrying inline `SmartGit launch:`, any
+   `<Project> SmartGit launch:` rows (step 6), one
+   `<Project> autonomous: <true|false>; receipt: <none|v2>` row per full-batch
+   project (prepared `-Prepare` and carried already-landed; `receipt: none`
+   when step 6 took the autonomous `none` branch or an already-landed spec has
+   no receipt, else `v2`), `Plan files unblocked now:` verbatim from
    [`landing-acceptance-table.md`](landing-acceptance-table.md)
-   `## Executable Plan check` verbatim, any pause warning
-   [`agenttools.md`](agenttools.md) requires (including a Plan-marker format
-   bump), and the `Landing summary:` rows.
-   - Cite under `Evidence`, in the overflow form of
-     [`subagent-handoff.md`](../../../references/subagent-handoff.md)
-     `## Handoffs`, one gitignored `Temp/` file whose `## Acceptance table`,
-     `## Context`, and `## Landing` sections hold the complete step-3 table and
-     the landing detail.
-   - Write each `Landing summary:` row as one short line in plain words, with
-     no repository jargon beyond the tokens `SKILL.md`
-     `### Post-confirmation stops` `(d)` needs.
-   - One row per distinct landed change whose
+   `## Executable Plan check`, any [`agenttools.md`](agenttools.md) pause
+   warning (including a Plan-marker format bump), and `Landing summary:` rows.
+   - Cite under `Evidence`
+     ([`subagent-handoff.md`](../../../references/subagent-handoff.md) overflow
+     form) one gitignored `Temp/` file with `## Acceptance table`, `## Context`,
+     and `## Landing` holding the full step-3 table and landing detail.
+   - Write each `Landing summary:` row as one short plain-word line without
+     jargon beyond tokens `SKILL.md` `### Post-confirmation stops` `(d)` needs:
+     one row per distinct landed change whose
      [`landing-acceptance-table.md`](landing-acceptance-table.md) step-2 record
-     carries a finding ID or user decision, stating every behavior it changes
-     and those IDs or decisions, or `none`.
-   - One row for the changed-file count and kind, and one for the session
-     branch and `<primary-branch>` (`SKILL.md` `### Landing confirmation`).
-   - One row per non-PASS acceptance-table row: its criterion and status token,
-     plus `deferred` and its tracked Plan path for a deferral row, or a `/sweep`
-     owed mark; its evidence stays in the cited table.
-   - One row per private project: its name, commit, and changed-file count.
-   - `## Landing` states the checked candidate parent and live primary (and,
-     after harmless primary movement, that any internal rebase can land only a
-     byte-identical patch).
-   - It also states objective decisions, the exact remaining operation, and
-     the branch, file-count, and private-project facts of the rows above (or
-     `none` when no private project lands).
-   - In `## Landing`, retain all existing fields and do not state
-     `Primary has not advanced.` when the live tip is newer.
-   - Main decides launch and summary presentation per `SKILL.md`
-     `### Landing confirmation` and pause `(d)` per
-     `### Post-confirmation stops`. That handoff is a terminal return: the
-     worker ends its turn with it as its final answer.
-   - The preparation dispatch changes nothing on primary, so a brief that says
-     to stop before any primary change still ends with this summary, per
-     `SKILL.md` `## Inputs`.
-   - Done when that single handoff has been returned.
+     has a finding ID or user decision (behavior changed + IDs/decisions, or
+     `none`); one row for changed-file count and kind; one for session branch
+     and `<primary-branch>` (`SKILL.md` `### Landing confirmation`); one per
+     non-PASS table row (criterion, status token, plus `deferred` and tracked
+     Plan path, or `/sweep` owed mark; evidence stays in the cited table); and
+     one per private project (name, commit, changed-file count).
+   - `## Landing` records checked candidate parent and live primary (noting,
+     after harmless primary movement, that internal rebase lands only a
+     byte-identical patch), objective decisions, exact remaining operation, and
+     the branch, file-count, and private-project facts above (or `none`).
+     Retain all existing fields and never write `Primary has not advanced.`
+     when the live tip is newer.
+   - Main decides launch/summary per `SKILL.md` `### Landing confirmation` and
+     `(d)` per `### Post-confirmation stops`. End the turn on this terminal
+     handoff; a brief saying "stop before any primary change" still ends here
+     (`SKILL.md` `## Inputs`). Done when returned.
 9. Claim the landing lock.
-   - Only authorization under `SKILL.md` `### Landing confirmation` (standing
-     confirmation or standalone user-authorized Plan rejection) permits claiming
-     the landing lock and invoking landing with that owner token, in
-     `## Bundled scripts` order.
-   - When private projects land, land them in one batch before engine landing:
-     run `Invoke-FinalizePrivateProject.ps1 -Land`
-     ([`scripts.md#invocation`](scripts.md#invocation)) with that owner token
-     and the ordered project specs (binding `Project`, `ApprovedCommit`, and
-     each `<Project> SmartGit launch:` receipt), plus the engine commit and
-     receipt when non-empty and `-MappedDeferralPlanPaths` when the capsule
-     carries mapped deferral Plans. Continue on `landed` or `none`; on any
-     blocked step-9 or step-10 return, preserve the full ordered batch specs
-     (`Project`, `ApprovedCommit`, and `<Project> SmartGit launch:` receipt
-     path for every project in the batch, plus engine commit and receipt when
-     mixed) alongside each `projects.<Name>` entry with `status` `landed` or
-     `already-landed` as `<Name>=<commit>` (its verified landed SHA) for the
-     next acceptance inventory and retry.
-   - A private-project-only landing passes `-ReleasePlanClaim` to `-Land` for a
-     claimed Plan, skips steps 10-12, releases the lease with
+   - Only `SKILL.md` `### Landing confirmation` authorization (standing
+     confirmation or standalone user-authorized Plan rejection) permits
+     claiming the lock and landing with that owner token (`## Bundled scripts`
+     order).
+   - Land private projects in one batch before engine landing via
+     `Invoke-FinalizePrivateProject.ps1 -Land`
+     ([`scripts.md#invocation`](scripts.md#invocation)) with that owner token,
+     ordered project specs (3-part `Project|ApprovedCommit|<Receipt>`, or
+     2-part `Project|ApprovedCommit` whenever the capsule flags the project
+     `receiptless`, regardless of confirmation trigger), engine commit and
+     receipt when non-empty, and `-MappedDeferralPlanPaths` when carried.
+     Continue on `landed` or `none`; on any blocked step-9 or step-10 return,
+     preserve the full ordered batch specs (3-part or 2-part, plus engine
+     commit/receipt when mixed) alongside each `landed`/`already-landed`
+     `projects.<Name>` entry as `<Name>=<commit>` for the next inventory and
+     retry.
+   - Private-project-only landing passes `-ReleasePlanClaim` to `-Land` for a
+     claimed Plan, skips steps 10-12, releases the lease via
      `Invoke-FinalizeLockClaim.ps1 -Release` only on `landed` or `none`, and
-     routes `blocked` through `## Recovery`.
-   - Done when the claim returns landing's owner token and any `-Land` returns.
-10. Invoke landing with that owner token.
-    - That invocation passes `-ApprovalReviewResultFile` naming the receipt that
-      main's run of the step-6 line wrote; the receipt gate in
-      [`scripts.md`](scripts.md#approval-review-receipt) owns when landing
-      blocks on it, and step 14 disposes of such a block like any other blocked
-      landing.
-    - For a claimed Plan pass `-ReleasePlanClaim` so the machine-local claim is
-      deleted best-effort; pass `-MappedDeferralPlanPaths` when the capsule
-      carries mapped deferral Plans.
-    - Done when landing has returned its result.
-11. Read the advance and cleanup landing performed.
-    - Landing advances primary by compare-and-swap with rollback, resets and
-      verifies both checkouts, and releases the lock.
-    - Done when that result reports the advance or the rollback that replaced
-      it, both checkouts verified, and the lock released.
-12. Read what landing proved it added to the landed commit.
-    - An exit-0 landing already proves the landed commit is the reviewed source
-      commit, or its clean patch-identical rebase, plus exactly the three
-      generated metrics-history files
-      ([`scripts.md`](scripts.md#primary-movement-check) owns the generator and
-      the output names) and nothing else;
-      [`scripts.md`](scripts.md#landing-and-recovery) owns the guard behind that
-      proof.
-    - Return the message of a run blocked with `history.overlay-invalid`;
-      [`scripts.md`](scripts.md#landing-and-recovery) owns what that code
-      proves.
-    - Done when the exit-0 result is recorded as that proof, or the blocked
-      message has been returned.
-13. Record the claim outcome and any review-round chain-deletion residual the
-    landing result reports; on a private-project-only landing, read both from
-    the `-Land` result's `planClaim` and `residuals`. Done when both are
-    recorded.
-14. Dispose of a landing blocked by primary advancing: landing runs its own
-    bounded rebase/retry; never rebase or resolve by hand. Act on the reported
-    `disposition` and `lock` projection per
-    [`scripts.md`](scripts.md#landing-and-recovery), which owns retry,
-    recovery-return, and stop dispositions. Done when acted on.
-15. Retain the session branch and worktree; only `/cleanup-worktrees` or
-    explicit user direction removes them. Done when this worker has removed
-    neither.
+     routes `blocked` to `## Recovery`.
+   - Done when the claim returns the owner token and any `-Land` returns.
+10. Invoke landing with that owner token, passing `-ApprovalReviewResultFile`
+    (main's step-6 receipt; [`scripts.md`](scripts.md#approval-review-receipt)
+    owns receipt blocks, disposed per step 14), `-ReleasePlanClaim` for a
+    claimed Plan (best-effort claim delete), and `-MappedDeferralPlanPaths`
+    when carried. Done when landing returns.
+11. Confirm landing's result reports the compare-and-swap primary advance or
+    its rollback, both checkouts verified, and the lock released. Done when
+    confirmed.
+12. Record an exit-0 landing as proof the landed commit is the reviewed commit
+    (or its patch-identical rebase) plus only the three generated
+    metrics-history files ([`scripts.md`](scripts.md#primary-movement-check),
+    [`scripts.md`](scripts.md#landing-and-recovery)), or return a blocked
+    `history.overlay-invalid` message verbatim. Done when recorded or returned.
+13. Record the claim outcome and any review-round chain-deletion residual from
+    the landing result (or `-Land`'s `planClaim` and `residuals` when
+    private-project-only). Done when recorded.
+14. Never rebase or resolve by hand on a primary-advance block; landing runs
+    its own bounded rebase/retry. Act on `disposition` and `lock` per
+    [`scripts.md`](scripts.md#landing-and-recovery). Done when acted on.
+15. Retain the session branch and worktree (only `/cleanup-worktrees` or
+    explicit user direction removes them). Done when neither is removed.
 
 `/session-audit` runs only on explicit user request.
 
@@ -316,66 +288,59 @@ under `## Recovery`.
 
 ## Recovery
 
-- A `blocked` `Invoke-FinalizePrivateProject.ps1 -Land` stops before engine
-  landing with an engine-landing `disposition`
-  ([`scripts.md`](scripts.md#landing-and-recovery)). Every blocked return
-  preserves the batch specs and `<Name>=<commit>` entries step 9 lists. On
-  `recovery` or `review-round`, release the lease
-  (`Invoke-FinalizeLockClaim.ps1 -Release`) and return to rebase every pending
-  project in the batch whose upstream moved onto `@{upstream}`, re-run
-  `-Prepare`, rerun the step script when `review-round` owed a round, and
-  continue steps 3-6 to regenerate the acceptance table and receipts (or return
-  the meaning-change handoff if code meaning changed); carry each
-  already-landed project's `<Project>|<LandedCommit>|<Receipt>` spec forward
-  alongside the re-prepared pending project's new spec so the resumed `-Land`
-  still passes the complete ordered batch. If `-Prepare` returns
-  `private-project.no-changes` for a pending project after a recovery rebase,
-  stop, release any lease, and report without auto-releasing the Plan claim or
-  auto-completing. Other dispositions (such as `primary.dirty` or
-  `primary.advance-failed`) return a user blocker, retaining the lease only on
-  `rebase.abort-failed`; once the obstruction clears, re-verify or acquire the
-  landing lease and re-invoke `Invoke-FinalizePrivateProject.ps1 -Land` with the
-  full original ordered `-ProjectSpec` list and receipts (never a subset;
-  already-landed projects skip and pending projects finish).
+- Blocked `Invoke-FinalizePrivateProject.ps1 -Land` stops before engine landing
+  with an engine-landing `disposition`
+  ([`scripts.md`](scripts.md#landing-and-recovery)) and preserves step 9's
+  batch specs and `<Name>=<commit>` entries. On `recovery` or `review-round`,
+  release the lease (`Invoke-FinalizeLockClaim.ps1 -Release`), rebase every
+  pending project whose upstream moved onto `@{upstream}`, re-run `-Prepare`,
+  rerun the step script if `review-round` owed a round, and continue steps 3-6
+  to refresh the table and receipts (or return the meaning-change handoff if
+  code meaning changed), carrying each already-landed project's
+  `<Project>|<LandedCommit>|<Receipt>` (or 2-part `<Project>|<LandedCommit>`
+  when receiptless) spec alongside re-prepared specs for a full ordered batch.
+  If `-Prepare` returns `private-project.no-changes` for a pending project
+  after a recovery rebase, stop, release any lease, and report without
+  auto-releasing the Plan claim or auto-completing. Other dispositions
+  (`primary.dirty`, `primary.advance-failed`, etc.) return a user blocker,
+  retaining the lease only on `rebase.abort-failed`; once cleared, re-verify or
+  acquire the lease and re-invoke `-Land` with the full original ordered
+  `-ProjectSpec` list (including receipts when present; never a subset;
+  already-landed projects skip).
 - Postconfirmation engine `Invoke-FinalizeLanding.ps1` `recovery` or
-  `review-round` result: prior landing arguments, baseline, expected tips, and
+  `review-round`: prior landing arguments, baseline, expected tips, and
   acceptance table are invalid; confirmation authority, drift routing, and
   receipt reuse follow `SKILL.md` `### Landing confirmation`,
-  `landing-recovery.md`, and step 6, while prior verification handoffs stay
-  valid where their evidence still applies under the
-  [table rules](landing-acceptance-table.md#reviewed-diff-and-authorization).
-  When `lock.released` is true, return for a fresh preparation worker entering
-  at step 4 (`SKILL.md` `## Inputs`); otherwise retain the blocker and lease and
-  stop. Never change primary before a fresh landing acceptance table and
-  `SKILL.md` `### Landing confirmation` complete, or reuse prior landing
-  arguments.
-- `plans.outdated-dependency` from either script: primary holds Plan content
-  this session lacks. After a private-project refusal, release the lease; after
-  an engine refusal, the bullet above's `lock.released` rule applies. If the
-  message names a Plan in a private project this session has no clone of, stop
-  and return the missing clone as a blocker. Otherwise `git fetch` in every
-  session clone, in the batch or not, and rebase each whose upstream moved onto
-  `@{upstream}`. When an engine commit lands, enter at step 4 as the bullet
-  above states, also after a private-project refusal; without one, continue at
-  step 2's `-Prepare`. Step 3's check then edits the Plans.
-- Reconciliation conflict: resolve under the approved invariants and the
-  hunk-resolution, export-output, binary-conflict, and abort rules in
+  `landing-recovery.md`, and step 6, while valid prior verification handoffs
+  remain usable
+  ([`landing-acceptance-table.md`](landing-acceptance-table.md#reviewed-diff-and-authorization)).
+  If `lock.released` is true, return for fresh preparation at step 4
+  (`SKILL.md` `## Inputs`); else retain blocker and lease and stop. Never
+  change primary before a fresh table and `SKILL.md` `### Landing confirmation`
+  complete, or reuse prior landing arguments.
+- `plans.outdated-dependency` from either script: release the lease after a
+  private-project refusal, or follow the `lock.released` rule above after an
+  engine refusal. If the message names a Plan in an uncloned private project,
+  stop and return the missing clone as a blocker; else `git fetch` in every
+  session clone (batched or not) and rebase each whose upstream moved onto
+  `@{upstream}`. Re-enter at step 4 when an engine commit lands (including after
+  a private-project refusal), else at step 2's `-Prepare`; step 3's check then
+  edits the Plans.
+- Reconciliation conflict: resolve under approved invariants and
   [`session-fork-point-repair.md`](../../../references/session-fork-point-repair.md#conflict-resolution),
-  return the changed paths as step 3 states for a meaningful change, and follow
+  return changed paths per step 3 on a meaningful change, and follow
   `landing-recovery.md`.
 - Process died after primary advanced: for private projects, re-verify or
-  acquire the landing lease and rerun
-  `../scripts/Invoke-FinalizePrivateProject.ps1 -Land` with the full original
-  ordered `-ProjectSpec` list, receipts, and arguments (never a subset;
-  already-landed projects skip while pending advances, claim release, and
-  review-chain cleanup finish, then release the lease if private-project-only).
-  For engine landing, re-invoke `../scripts/Invoke-FinalizeLanding.ps1` with
-  the original approved arguments. [`scripts.md`](scripts.md) owns the rules by
-  which recovery matches the landed commit. If the primary ref advanced before
-  its checkout reset, recovery recognizes the ref/tree mismatch, acquires or
-  adopts the landing lease, resets and verifies the primary checkout, then
-  continues ordinary recovery; initial non-recovery sanity remains strict. Then
-  delete the claim.
+  acquire the lease and rerun `../scripts/Invoke-FinalizePrivateProject.ps1
+  -Land` with the full original ordered `-ProjectSpec` list (2-part when
+  receiptless) and arguments (never a subset; already-landed skip while pending
+  advances, claim release, and review-chain cleanup finish, then release the
+  lease if private-project-only). For engine landing, re-invoke
+  `../scripts/Invoke-FinalizeLanding.ps1` with the original approved arguments
+  ([`scripts.md`](scripts.md) owns commit matching; if primary ref advanced
+  before checkout reset, recovery acquires/adopts the lease, resets and
+  verifies the primary checkout, and continues, while initial sanity stays
+  strict), then delete the claim.
 - Overlap recovery for a triggering step-5 movement-check result: this
   preparation worker recovers it in the same dispatch, without manager or user
   authorization, running the rebase in

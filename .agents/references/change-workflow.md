@@ -174,12 +174,16 @@ model and effort settings. Skills name a role and describe the work.
 
 ## IMPORTANT: Change Workflow (YOU MUST follow this when changing anything tracked in this repository)
 
-This workflow governs every tracked artifact. An artifact type a step does not
-name is a case this workflow does not assign to anyone: resolve it with the
-user.
+This workflow governs every tracked artifact; resolve any unlisted artifact
+type with the user.
 
-A sweep run, defined by `/sweep`, does not follow this workflow; `/sweep` owns
-what it keeps.
+A `/sweep` run follows `/sweep` instead of this workflow.
+
+A pure opted-in private-project change follows `Projects/AGENTS.md`
+`## Autonomous Project Mode`, driven by `Invoke-NextPlanClaim.ps1`,
+`Get-ChangeWorkflowSteps.ps1`, and `Invoke-FinalizePrivateProject.ps1`; any
+planned or changed path outside opted-in private project(s) immediately reverts
+to the interactive workflow below.
 
 A side workflow whose only tracked change is `/create-follow-up-plans` Plans
 and log edits is Tier 1 (the documentation row of

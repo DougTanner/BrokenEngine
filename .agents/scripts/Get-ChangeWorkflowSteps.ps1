@@ -112,26 +112,29 @@
 #     close row's -Results fill rule]
 # Review rows carry the Head clause, and /adversarial-review waits for the round's other review rows; the round's close
 # row waits for every review row. A done loop prints the edit-interleaved checks, static-checks, /compile,
-# /agent-harness, and visual-verification pause rows and "Review rounds: done at round <n>" ("Review rounds: none
+# /agent-harness, and visual-verification pause (or autonomous visual verification when the full session diff lies
+# exclusively inside opted-in private project(s)) rows and "Review rounds: done at round <n>" ("Review rounds: none
 # owed" with no round).
 # -CloseRound prints "round <n> closed: <next>", then rows giving each accepted finding one remedy and filing
 # round-proven follow-up Plans: the /external-diagnose-bug row naming every key not carried in the round whose result
 # there is Critical or High and its third or later in a row (a round with no result for the key neither adds nor breaks
 # the run, and a carried key's copy of a Critical or High /coherence-review result does not add) with the chain's
 # diagnosis trigger count (preserved across clean closes and sweep rounds; trigger #1 signals assess deferrals, #2 favor
-# wrap-up; from $escalationTrigger a main user escalation row prints in its place), main's context wrap-up row when the
-# measured context is at or above $wrapUpContextTokens, whatever Next is (it states the count and carries "(favor wrap-up)";
-# no measurement prints none), /resolve-findings on repeat or check, with the rule to brief each accepted finding a saved
-# review output holds by that path, its finding ID, disposition, and added decision alone (when earlier rounds closed
-# repeat or check in an unbroken run, which a done close or a change of the engine or a shared private project's Baseline
-# ends, adding the git diff range from the run's earliest round snapshot to this one, each shared private clone's snapshot
-# pair, and the instruction to undo or rework an earlier fix holding an item's site as conformance or return PLAN DELTA
-# REQUIRED: yes), /create-follow-up-plans for what the round's review handoffs report under Verify the acceptance table
-# Leftovers (adding diagnosis, user-chosen, or wrap-up deferrals and waiting for the diagnosis, escalation, or wrap-up
-# row that prints, plus accepted Medium findings that need a change when a check round's highest is Medium, as Review
-# and resolve correctness separable deferrals; when a check round's highest is Medium or Low, accepted Low findings are
-# neither fixed nor filed), and main's rerun of the default run. The wrap-up row waits for the diagnosis or escalation
-# row, and /resolve-findings and the rerun wait for it.
+# wrap-up; from $escalationTrigger a main user escalation row — or autonomous escalation in pure opted-in
+# private-project mode — prints in its place), main's context wrap-up row when the measured context is at or above
+# $wrapUpContextTokens, whatever Next is (it states the count and carries "(favor wrap-up)", switching to autonomous
+# clean-core wrap-up/deferral in pure opted-in private-project mode; no measurement prints none), /resolve-findings on
+# repeat or check, with the rule to brief each accepted finding a saved review output holds by that path, its finding
+# ID, disposition, and added decision alone (when earlier rounds closed repeat or check in an unbroken run, which a done
+# close or a change of the engine or a shared private project's Baseline ends, adding the git diff range from the run's
+# earliest round snapshot to this one, each shared private clone's snapshot pair, and the instruction to undo or rework
+# an earlier fix holding an item's site as conformance or return PLAN DELTA REQUIRED: yes), /create-follow-up-plans for
+# what the round's review handoffs report under Verify the acceptance table Leftovers (adding diagnosis, user-chosen or
+# autonomous wrap-up, or context wrap-up deferrals and waiting for the diagnosis, escalation, or wrap-up row that
+# prints, plus accepted Medium findings that need a change when a check round's highest is Medium, as Review and resolve
+# correctness separable deferrals; when a check round's highest is Medium or Low, accepted Low findings are neither
+# fixed nor filed), and main's rerun of the default run. The wrap-up row waits for the diagnosis or escalation row, and
+# /resolve-findings and the rerun wait for it.
 # Headings group rows by workflow stage, and absent predecessors are omitted.
 #
 # Exit codes:
@@ -322,24 +325,54 @@ function Get-RoundLines([object] $Plan, [string] $Snapshot, [object[]] $PrivateP
 
 $staticChecksSkipSuffix = '; skipped when a passing Invoke-StaticChecks.ps1 -IncludeUntracked run at the current -Baseline and each private project baseline already covers the current working tree (no tracked or untracked file changed since, including in any private project clone)'
 
-# The rows of a finished loop: the final edit-interleaved checks, static checks, builds, harness checks, and visual-verification pause, and the done line.
-function Get-DoneLines([object] $State) {
+function Get-InventoryEntryPaths([object[]] $Entries) {
+	$paths = [Collections.Generic.List[string]]::new()
+	foreach ($entry in @($Entries)) {
+		if ($null -eq $entry) { continue }
+		foreach ($path in @($entry.path, $entry.oldPath)) {
+			if (-not [string]::IsNullOrEmpty($path)) { $paths.Add([string]$path) }
+		}
+	}
+	return [string[]] $paths.ToArray()
+}
+
+function Test-InventoryAutonomousMode([string] $Root, [object] $InventoryDoc) {
+	if ($null -eq $InventoryDoc -or $InventoryDoc.status -cne 'pass') { return $false }
+	return Test-AgentSessionAutonomousMode $Root (Get-InventoryEntryPaths $InventoryDoc.entries)
+}
+
+# The rows of a finished loop: the final edit-interleaved checks, static checks, builds, harness checks, and visual-verification row, and the done line.
+function Get-DoneLines([object] $State, [bool] $Autonomous = $false) {
+	$visualRow = if ($Autonomous) {
+		@{ Step = $acceptance; When = $true; Role = 'main'; Name = 'autonomous visual verification'; Mode = ''; Scope = 'verify visual/rendering acceptance criteria per Projects/AGENTS.md ## Autonomous Project Mode via /agent-harness (or ModelViewer for 3D assets), inspecting screenshots and iterating via /resolve-findings instead of pausing for Visual Studio F5; skipped otherwise or once verified on the current edited tree'; After = @('Invoke-StaticChecks.ps1', '/compile', '/agent-harness') }
+	}
+	else {
+		@{ Step = $acceptance; When = $true; Role = 'main'; Name = 'visual-verification pause'; Mode = ''; Scope = 'pause before /finalize-changes preparation and follow .agents/references/visual-verification.md ## Verification loop steps 3-6 when the change has visual/rendering acceptance criteria per ## When to use; skipped otherwise or once signed off on the current edited tree'; After = @('Invoke-StaticChecks.ps1', '/compile', '/agent-harness') }
+	}
 	$lines = Format-Rows @(
 		$editInterleavedRow
 		@{ Step = $preReview; When = $true; Role = 'main'; Name = 'Invoke-StaticChecks.ps1'; Mode = ''; Scope = "-IncludeUntracked$staticChecksSkipSuffix"; After = @('edit-interleaved checks', '/compile') }
 		@{ Step = $preReview; When = $true; Role = 'builder'; Name = '/compile'; Mode = ''; Scope = $compileScope; After = @('edit-interleaved checks') }
 		@{ Step = $acceptance; When = [bool] $HarnessChecks; Role = 'runner'; Name = '/agent-harness'; Mode = ''; Scope = $runnerScope; After = @('edit-interleaved checks', '/compile') }
-		@{ Step = $acceptance; When = $true; Role = 'main'; Name = 'visual-verification pause'; Mode = ''; Scope = 'pause before /finalize-changes preparation and follow .agents/references/visual-verification.md ## Verification loop steps 3-6 when the change has visual/rendering acceptance criteria per ## When to use; skipped otherwise or once signed off on the current edited tree'; After = @('Invoke-StaticChecks.ps1', '/compile', '/agent-harness') }
+		$visualRow
 	) $prepareDispatch
 	$lines.Add($(if ($null -ne $State.Last) { "Review rounds: done at round $($State.Last.Number)" } else { 'Review rounds: none owed' }))
 	return , $lines
 }
 
-# The first diagnosis trigger after a favor wrap-up signal failed to stop the churn; from it main asks the user instead.
+# The first diagnosis trigger after a favor wrap-up signal failed to stop the churn; from it main asks the user instead
+# (or handles clean-core wrap-up autonomously in pure opted-in private-project mode).
 $escalationTrigger = 3
 
-function Get-DiagnosisRow([string[]] $Keys, [int] $TriggerCount) {
+function Get-DiagnosisRow([string[]] $Keys, [int] $TriggerCount, [bool] $Autonomous = $false) {
 	if ($TriggerCount -ge $escalationTrigger) {
+		if ($Autonomous) {
+			return @{ Step = $review; When = $Keys.Count -gt 0; Role = 'main'; Name = 'autonomous escalation'; Mode = ''; After = @()
+				Scope = "each key named here keeps getting an accepted Critical or High result after the fixes of its earlier rounds in the run: $($Keys -join ', '); " +
+					"diagnosis trigger #${TriggerCount}: if the working core is clean, wrap up and defer separable findings or cleanly back out the churning sub-part via " +
+					'/create-follow-up-plans without asking; if the working core cannot land cleanly, stop and report to the user per Projects/AGENTS.md ## Autonomous Project Mode ' +
+					'before any further /resolve-findings' }
+		}
 		return @{ Step = $review; When = $Keys.Count -gt 0; Role = 'main'; Name = 'user escalation'; Mode = ''; After = @()
 			Scope = "each key named here keeps getting an accepted Critical or High result after the fixes of its earlier rounds in the run: $($Keys -join ', '); " +
 				"diagnosis trigger #${TriggerCount}: ask the user, even under standing confirmation, how to proceed per .agents/references/change-workflow.md " +
@@ -492,16 +525,23 @@ try {
 			}
 		}
 		catch { $contextTokens = $null }
+		$closeInventory = Get-SessionChangeInventory -RepositoryRoot $root -Baseline $round.Baseline -Head $round.Snapshot
+		$isAutonomous = Test-InventoryAutonomousMode $root $closeInventory
 		$wrapUp = $null -ne $contextTokens -and $contextTokens -ge $wrapUpContextTokens
 		$fileScope = "whatever round $n's review handoffs report that .agents/references/change-workflow.md Verify the acceptance table Leftovers sends to /create-follow-up-plans"
 		if ($round.Kind -ceq 'check' -and $highest -ceq 'Medium') { $fileScope = "round $n's accepted Medium findings that need a change (filed as Review and resolve correctness separable deferrals), plus $fileScope" }
-		$diagnosisRow = Get-DiagnosisRow $postCloseState.DiagnosisKeys $postCloseState.DiagnosisTriggers
-		if ($diagnosisRow.When) { $fileScope += $(if ($diagnosisRow.Role -ceq 'main') { ', plus the deferrals the user chooses' } else { ', plus diagnosis deferrals' }) }
+		$diagnosisRow = Get-DiagnosisRow $postCloseState.DiagnosisKeys $postCloseState.DiagnosisTriggers $isAutonomous
+		if ($diagnosisRow.When) { $fileScope += $(if ($diagnosisRow.Role -ceq 'main') { if ($isAutonomous) { ', plus autonomous wrap-up deferrals' } else { ', plus the deferrals the user chooses' } } else { ', plus diagnosis deferrals' }) }
 		if ($wrapUp) { $fileScope += ', plus the findings main defers on the context wrap-up' }
 		$fileScope += '; skipped when none'
-		$wrapUpRow = @{ Step = $review; When = $wrapUp; Role = 'main'; Name = 'context wrap-up'; Mode = ''; After = @($diagnosisRow.Name)
-			Scope = "main's context is $contextTokens tokens, at or above the $wrapUpContextTokens-token budget (favor wrap-up): decide per " +
-				'.agents/references/change-workflow.md Review and resolve correctness before any further /resolve-findings' }
+		$wrapUpScope = if ($isAutonomous) {
+			"main's context is $contextTokens tokens, at or above the $wrapUpContextTokens-token budget (favor wrap-up): if the working core is clean, wrap up and defer separable leftovers via /create-follow-up-plans without asking; stop and report to the user only if the core cannot land cleanly per Projects/AGENTS.md ## Autonomous Project Mode"
+		}
+		else {
+			"main's context is $contextTokens tokens, at or above the $wrapUpContextTokens-token budget (favor wrap-up): decide per " +
+				'.agents/references/change-workflow.md Review and resolve correctness before any further /resolve-findings'
+		}
+		$wrapUpRow = @{ Step = $review; When = $wrapUp; Role = 'main'; Name = 'context wrap-up'; Mode = ''; After = @($diagnosisRow.Name); Scope = $wrapUpScope }
 		if ($round.Kind -ceq 'check' -and $highest -cin @('Medium', 'Low')) { $fileScope += '; accepted Low findings are neither fixed nor filed' }
 		$fileScope += '; read only /create-follow-up-plans ## Inputs for the brief; the worker applies ## When to use'
 		$lines = [Collections.Generic.List[string]]::new()
@@ -569,7 +609,10 @@ try {
 			$provisional = New-ReviewRoundCommit $root $tree $parent (Format-ReviewRoundSnapshotMessage $chain.Number $Baseline 'code' 'ordinary' $Tier @() $privateSnapshots)
 			$state = Get-ReviewRoundState -RepositoryRoot $root -Chain $chain -Baseline $Baseline -Head $provisional -Tier $Tier -Landing:$Landing -FrozenPrivateProjects $privateSnapshots
 			if ($null -ne $state.Failure) { Exit-Refused $state.Failure }
-			if ($state.Plan.Done) { Exit-Printed ([string[]] (Get-DoneLines $state).ToArray()) }
+			if ($state.Plan.Done) {
+				$doneInventory = if ($null -eq $state.Last) { $state.Plan.DB } else { Get-SessionChangeInventory -RepositoryRoot $root -Baseline $Baseline -Head $provisional -FrozenPrivateProjects $privateSnapshots }
+				Exit-Printed ([string[]] (Get-DoneLines $state (Test-InventoryAutonomousMode $root $doneInventory)).ToArray())
+			}
 			$plan = $state.Plan
 			# The inventory's resolved baseline, the lowercase form the chain reader accepts.
 			$snapshot = New-ReviewRoundCommit $root $tree $parent (Format-ReviewRoundSnapshotMessage $chain.Number $plan.DB.baselineSha $plan.Phase $plan.Kind $Tier ([string[]] (@($plan.Keys) + @($plan.Carried))) $privateSnapshots)
@@ -584,7 +627,10 @@ try {
 	$state = Get-ReviewRoundState -RepositoryRoot $root -Baseline $Baseline -Tier $Tier -Landing:$Landing
 	if ($null -ne $state.Failure) { Exit-Refused $state.Failure }
 	if ($state.Open) { Exit-Printed ([string[]] (Get-RoundLines $state.Plan $state.Last.Snapshot @($state.Last.PrivateProjects.get_Values()) $openDispatch).ToArray()) }
-	if ($state.Plan.Done) { Exit-Printed ([string[]] (Get-DoneLines $state).ToArray()) }
+	if ($state.Plan.Done) {
+		$doneInventory = if ($null -eq $state.Last) { $state.Plan.DB } else { Get-SessionChangeInventory -RepositoryRoot $root -Baseline $Baseline -IncludeUntracked }
+		Exit-Printed ([string[]] (Get-DoneLines $state (Test-InventoryAutonomousMode $root $doneInventory)).ToArray())
+	}
 	$plan = $state.Plan
 	if (-not $StartRound) {
 		# Invoke-StaticChecks.ps1 and Get-SessionSyncRequirement inspect the full session baseline diff,

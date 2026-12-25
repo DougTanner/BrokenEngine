@@ -190,20 +190,20 @@ Every claim, deferral, and completion result carries a `nextAction` naming the
 one thing to do next, drawn from these seven values:
 
 - `prepare` — this session holds the claim; continue preparation. On
-  `Invoke-NextPlanClaim.ps1` results only (not `Complete-NextPlan.ps1`'s
-  `completion.plan-cited`), `claim` also carries `lineCount`, `sections`
-  (`heading`, `startLine`, `endLine` for unfenced `##` headings), and `tier`
-  (the working-copy Plan's metadata `tier`, `null` when that file is absent or
-  its marker unparsable). On
+  `Invoke-NextPlanClaim.ps1` (`broken-engine-next-plan-claim-result/v18`)
+  results only (not `Complete-NextPlan.ps1`'s `completion.plan-cited`), `claim`
+  also carries `lineCount`, `sections` (`heading`, `startLine`, `endLine` for
+  unfenced `##` headings), `tier` (working-copy metadata `tier`, or `null` when
+  absent/unparsable), and `workflowMode` (`autonomous` | `interactive`). On
   `completion.plan-cited` the claim stays held: run
-  [the `/next-plan` steps](../SKILL.md#steps) step 4's difference preparation
-  per [`prepare-change/SKILL.md`](../../prepare-change/SKILL.md) `## Inputs`
+  [step 4](../SKILL.md#steps)'s difference preparation per
+  [`prepare-change/SKILL.md`](../../prepare-change/SKILL.md) `## Inputs`
   (`mode: claimed-plan`), step 5, and step 8, skipping the checkpoint for every
-  later outcome of the run; step 4's citing-line rule puts each rewrite on the
-  card and into `Slices` as scope that rule already approves, which needs no
-  presentation, and step 7 presents per
+  later outcome; step 4's citing-line rule puts each rewrite on the card and
+  `Slices` as already-approved scope (no presentation needed), and step 7
+  presents per
   [`### Implementation approval`](../SKILL.md#implementation-approval); skip
-  steps 6 and 9; then run step 10 again with the same arguments.
+  steps 6 and 9, then rerun step 10 with the same arguments.
 - `stop-report-to-user` — a result that explicitly reports no claim is held
   ends as `checkpoint-followup-gate` below. Otherwise the run stops here: run
   [the `/next-plan` steps](../SKILL.md#steps) step 9 checkpoint once, then

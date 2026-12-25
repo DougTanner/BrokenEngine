@@ -14,10 +14,12 @@
 # their `netTokens` sum, leaving out an entry with a side that is not valid UTF-8; `model-names` fails
 # on a model family name or slug in an added line, apart from a `model` setting line in an
 # `.agents/agents/`, `.claude/agents/`, or `.codex/agents/` file. `workflow-incidents` triggers when any
-# entry under `Documents/Investigations/ChangeWorkflow/WorkflowIncidents/` changes (additions, modifications,
-# deletions, or renames), validating every head-side file under that directory as a `<hash16>.json` object
-# with exact non-empty single-line fields `{ owner, symptom, date, sessionBranch, evidence }`, matching the
-# normalized `(owner, symptom, sessionBranch)` SHA-256 prefix with no duplicate keys.
+# entry under `Documents/Investigations/ChangeWorkflow/WorkflowIncidents/` or any private project's
+# `Projects/<Project>/Documents/Investigations/ChangeWorkflow/WorkflowIncidents/` changes (additions,
+# modifications, deletions, or renames), validating every head-side file under each triggered directory as a
+# `<hash16>.json` object with exact non-empty single-line fields `{ owner, symptom, date, sessionBranch,
+# evidence }`, matching the normalized `(owner, symptom, sessionBranch)` SHA-256 prefix with no duplicate
+# keys per store.
 # `comment-values` fails on a `//` comment in an added line of a changed `cpp`, `dual-language-header`, or
 # `glsl` entry that copies a `k`-prefixed constant's value (`CommentValuePattern`), splitting each line
 # with AgentScriptCommon's C++ token pattern so a `//` inside a literal is not a comment.

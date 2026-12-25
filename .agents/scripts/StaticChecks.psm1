@@ -731,107 +731,120 @@ function Invoke-CommentValueCheck([object] $Inventory) {
 }
 
 function Invoke-WorkflowIncidentsCheck([object] $Inventory) {
-	$triggered = $false
-	foreach ($entry in $Inventory.entries) {
-		if ((-not [string]::IsNullOrEmpty($entry.path) -and $entry.path.StartsWith($script:WorkflowIncidentsDir, [StringComparison]::Ordinal)) -or
-			(-not [string]::IsNullOrEmpty($entry.oldPath) -and $entry.oldPath.StartsWith($script:WorkflowIncidentsDir, [StringComparison]::Ordinal))) {
-			$triggered = $true
-			break
-		}
+	$candidateStores = [Collections.Generic.List[object]]::new()
+	$candidateStores.Add([pscustomobject]@{ StoreDir = $script:WorkflowIncidentsDir; Project = $null })
+	foreach ($proj in $script:PrivateProjects.get_Values()) {
+		$candidateStores.Add([pscustomobject]@{ StoreDir = "$($proj.Prefix)$($script:WorkflowIncidentsDir)"; Project = $proj })
 	}
-	if (-not $triggered) { return New-CheckRow 'workflow-incidents' $false 'skipped' $null }
 
-	$headFiles = [Collections.Generic.List[string]]::new()
-	if ([string]::IsNullOrEmpty($script:HeadSha)) {
-		$incidentsDir = Join-Path $script:Root ($script:WorkflowIncidentsDir.TrimEnd('/') -replace '/', [IO.Path]::DirectorySeparatorChar)
-		if ([IO.Directory]::Exists($incidentsDir)) {
-			foreach ($file in [IO.Directory]::EnumerateFiles($incidentsDir, '*', [IO.SearchOption]::AllDirectories)) {
-				$headFiles.Add([IO.Path]::GetRelativePath($script:Root, $file).Replace('\', '/'))
+	$triggeredStores = [Collections.Generic.List[object]]::new()
+	foreach ($store in $candidateStores) {
+		foreach ($entry in $Inventory.entries) {
+			if ((-not [string]::IsNullOrEmpty($entry.path) -and $entry.path.StartsWith($store.StoreDir, [StringComparison]::Ordinal)) -or
+				(-not [string]::IsNullOrEmpty($entry.oldPath) -and $entry.oldPath.StartsWith($store.StoreDir, [StringComparison]::Ordinal))) {
+				$triggeredStores.Add($store)
+				break
 			}
 		}
 	}
-	else {
-		[void] (Test-HeadPath $script:WorkflowIncidentsDir)
-		foreach ($path in $script:HeadPaths) {
-			if ($path.StartsWith($script:WorkflowIncidentsDir, [StringComparison]::Ordinal)) {
-				$headFiles.Add($path)
-			}
-		}
-	}
-	[string[]] $sortedFiles = $headFiles.ToArray()
-	[Array]::Sort($sortedFiles, [StringComparer]::Ordinal)
+	if ($triggeredStores.Count -eq 0) { return New-CheckRow 'workflow-incidents' $false 'skipped' $null }
 
 	$requiredFields = @('owner', 'symptom', 'date', 'sessionBranch', 'evidence')
-	$entryPattern = '^Documents/Investigations/ChangeWorkflow/WorkflowIncidents/[0-9a-f]{16}\.json$'
 	$failures = [Collections.Generic.List[object]]::new()
-	$seen = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
 	$entryCount = 0
 
-	foreach ($path in $sortedFiles) {
-		$entryCount++
-		if ($path -cnotmatch $entryPattern) {
-			$failures.Add([ordered]@{ path = $path; problem = 'unexpected incident entry path' })
-			continue
-		}
-		$parsed = $null
-		try {
-			$text = Get-HeadText $path
-			if ([string]::IsNullOrWhiteSpace($text)) { throw 'empty' }
-			$parsed = ConvertFrom-Json -InputObject $text -ErrorAction Stop
-		}
-		catch {
-			$failures.Add([ordered]@{ path = $path; problem = 'invalid json' })
-			continue
-		}
-		if ($null -eq $parsed -or $parsed -isnot [System.Management.Automation.PSCustomObject]) {
-			$failures.Add([ordered]@{ path = $path; problem = 'invalid json' })
-			continue
-		}
-
-		$props = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
-		foreach ($prop in $parsed.PSObject.Properties) { $props[$prop.Name] = $prop.Value }
-		$hasFieldError = $false
-		$unexpected = @($props.Keys | Where-Object { $_ -cnotin $requiredFields })
-		if ($unexpected.Count -gt 0) {
-			$failures.Add([ordered]@{ path = $path; problem = 'unexpected fields'; fields = [string[]] $unexpected })
-			$hasFieldError = $true
-		}
-		$invalid = [Collections.Generic.List[string]]::new()
-		foreach ($field in $requiredFields) {
-			if (-not $props.ContainsKey($field) -or $props[$field] -isnot [string] -or
-				[string]::IsNullOrWhiteSpace($props[$field]) -or
-				$props[$field].IndexOfAny([char[]]@("`r", "`n")) -ge 0) {
-				$invalid.Add($field)
+	foreach ($store in $triggeredStores) {
+		$storeDir = $store.StoreDir
+		$headFiles = [Collections.Generic.List[string]]::new()
+		if ([string]::IsNullOrEmpty($script:HeadSha)) {
+			$incidentsDir = Join-Path $script:Root ($storeDir.TrimEnd('/') -replace '/', [IO.Path]::DirectorySeparatorChar)
+			if ([IO.Directory]::Exists($incidentsDir)) {
+				foreach ($file in [IO.Directory]::EnumerateFiles($incidentsDir, '*', [IO.SearchOption]::AllDirectories)) {
+					$headFiles.Add([IO.Path]::GetRelativePath($script:Root, $file).Replace('\', '/'))
+				}
 			}
 		}
-		if ($invalid.Count -gt 0) {
-			$failures.Add([ordered]@{ path = $path; problem = 'missing or invalid fields'; fields = [string[]] $invalid.ToArray() })
-			$hasFieldError = $true
-		}
-		if ($hasFieldError) { continue }
-
-		$owner = [string] $props['owner']
-		$symptom = [string] $props['symptom']
-		$branch = [string] $props['sessionBranch']
-		$ownerKey = $owner.Trim().Trim('`').Trim().ToLowerInvariant()
-		$symptomKey = ($symptom.Trim() -replace '\s+', ' ').ToLowerInvariant()
-		$branchKey = $branch.Trim().Trim('`').Trim().ToLowerInvariant()
-		if ([string]::IsNullOrEmpty($ownerKey) -or [string]::IsNullOrEmpty($symptomKey) -or [string]::IsNullOrEmpty($branchKey)) {
-			$failures.Add([ordered]@{ path = $path; problem = 'missing or invalid fields' })
-			continue
-		}
-
-		$key = "$ownerKey`0$symptomKey`0$branchKey"
-		$expectedLeaf = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($script:Utf8.GetBytes($key))).ToLowerInvariant().Substring(0, 16) + '.json'
-		$actualLeaf = $path.Substring($script:WorkflowIncidentsDir.Length)
-		if ($actualLeaf -cne $expectedLeaf) {
-			$failures.Add([ordered]@{ path = $path; problem = 'filename does not match normalized key'; expected = $expectedLeaf })
-		}
-		if ($seen.ContainsKey($key)) {
-			$failures.Add([ordered]@{ path = $path; problem = 'duplicate incident key'; firstPath = $seen[$key] })
-		}
 		else {
-			$seen[$key] = $path
+			[void] (Test-HeadPath $storeDir)
+			$headPaths = if ($null -ne $store.Project) { $store.Project.HeadPaths } else { $script:HeadPaths }
+			foreach ($path in $headPaths) {
+				if ($path.StartsWith($storeDir, [StringComparison]::Ordinal)) {
+					$headFiles.Add($path)
+				}
+			}
+		}
+		[string[]] $sortedFiles = $headFiles.ToArray()
+		[Array]::Sort($sortedFiles, [StringComparer]::Ordinal)
+
+		$entryPattern = '^' + [regex]::Escape($storeDir) + '[0-9a-f]{16}\.json$'
+		$seen = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+
+		foreach ($path in $sortedFiles) {
+			$entryCount++
+			if ($path -cnotmatch $entryPattern) {
+				$failures.Add([ordered]@{ path = $path; problem = 'unexpected incident entry path' })
+				continue
+			}
+			$parsed = $null
+			try {
+				$text = Get-HeadText $path
+				if ([string]::IsNullOrWhiteSpace($text)) { throw 'empty' }
+				$parsed = ConvertFrom-Json -InputObject $text -ErrorAction Stop
+			}
+			catch {
+				$failures.Add([ordered]@{ path = $path; problem = 'invalid json' })
+				continue
+			}
+			if ($null -eq $parsed -or $parsed -isnot [System.Management.Automation.PSCustomObject]) {
+				$failures.Add([ordered]@{ path = $path; problem = 'invalid json' })
+				continue
+			}
+
+			$props = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+			foreach ($prop in $parsed.PSObject.Properties) { $props[$prop.Name] = $prop.Value }
+			$hasFieldError = $false
+			$unexpected = @($props.Keys | Where-Object { $_ -cnotin $requiredFields })
+			if ($unexpected.Count -gt 0) {
+				$failures.Add([ordered]@{ path = $path; problem = 'unexpected fields'; fields = [string[]] $unexpected })
+				$hasFieldError = $true
+			}
+			$invalid = [Collections.Generic.List[string]]::new()
+			foreach ($field in $requiredFields) {
+				if (-not $props.ContainsKey($field) -or $props[$field] -isnot [string] -or
+					[string]::IsNullOrWhiteSpace($props[$field]) -or
+					$props[$field].IndexOfAny([char[]]@("`r", "`n")) -ge 0) {
+					$invalid.Add($field)
+				}
+			}
+			if ($invalid.Count -gt 0) {
+				$failures.Add([ordered]@{ path = $path; problem = 'missing or invalid fields'; fields = [string[]] $invalid.ToArray() })
+				$hasFieldError = $true
+			}
+			if ($hasFieldError) { continue }
+
+			$owner = [string] $props['owner']
+			$symptom = [string] $props['symptom']
+			$branch = [string] $props['sessionBranch']
+			$ownerKey = $owner.Trim().Trim('`').Trim().ToLowerInvariant()
+			$symptomKey = ($symptom.Trim() -replace '\s+', ' ').ToLowerInvariant()
+			$branchKey = $branch.Trim().Trim('`').Trim().ToLowerInvariant()
+			if ([string]::IsNullOrEmpty($ownerKey) -or [string]::IsNullOrEmpty($symptomKey) -or [string]::IsNullOrEmpty($branchKey)) {
+				$failures.Add([ordered]@{ path = $path; problem = 'missing or invalid fields' })
+				continue
+			}
+
+			$key = "$ownerKey`0$symptomKey`0$branchKey"
+			$expectedLeaf = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($script:Utf8.GetBytes($key))).ToLowerInvariant().Substring(0, 16) + '.json'
+			$actualLeaf = $path.Substring($storeDir.Length)
+			if ($actualLeaf -cne $expectedLeaf) {
+				$failures.Add([ordered]@{ path = $path; problem = 'filename does not match normalized key'; expected = $expectedLeaf })
+			}
+			if ($seen.ContainsKey($key)) {
+				$failures.Add([ordered]@{ path = $path; problem = 'duplicate incident key'; firstPath = $seen[$key] })
+			}
+			else {
+				$seen[$key] = $path
+			}
 		}
 	}
 

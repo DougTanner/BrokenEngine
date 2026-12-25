@@ -41,6 +41,52 @@ symbolization, and code-quality metrics history derive each game project's paths
 from its name. A new game project that follows this layout needs no change to
 that tooling.
 
+## Autonomous Project Mode
+
+A private project opts in with standalone
+`<!-- broken-engine-autonomous-mode/v1 -->` (outside fences/inline code)
+committed in primary `HEAD:AGENTS.md` (regular blob); unlanded edits never
+self-grant. `Test-AgentProjectAutonomousMode` and
+`Test-AgentSessionAutonomousMode` (`.agents/scripts/AgentScriptCommon.psm1`)
+fail closed and drive `Invoke-NextPlanClaim.ps1`,
+`Get-ChangeWorkflowSteps.ps1`, and `Invoke-FinalizePrivateProject.ps1`.
+
+- **Strict scope:** Applies only while every planned/changed path stays inside
+  opted-in private project(s) (`/next-plan` enforces planned `Slices` paths);
+  any outside path (public `Documents/Plans/` or `WorkflowIncidents/` included)
+  reverts to interactive Change Workflow.
+- **Engine Plan requests:** Sessions may file generic engine Plans under public
+  `Documents/Plans/<Area>/` with zero private names, paths, or details; landing
+  and execution run interactively.
+- **Checkpoint & incidents:** `/next-plan-checkpoint-review` stays active.
+  Under `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md`'s
+  owner-based routing, private-project owners keep autonomy while
+  engine/workflow owners revert to interactive landing.
+- **Refactor log:** Step 9 skips private-project `size observation`,
+  `refactor observation`, and design-suggestion rows in public
+  `Documents/Investigations/Engine/RefactorCandidates.md`.
+- **Overridden pauses (pure autonomous only):** Resolve ambiguity/plan choices
+  from project `AGENTS.md` and `Documents/Design/` (never attributed to user);
+  self-select after `/plan-alternatives` researchers; self-resolve Tier-3
+  `/external-grill-plan` and `/next-plan` `### Implementation approval`; verify
+  visuals via `/agent-harness` or ModelViewer screenshots + `/resolve-findings`
+  instead of Visual Studio F5; file `/over-engineering-review` suggestions,
+  outside-repo reviewer questions, and (on Step 6 escalation/wrap-up with a
+  clean core) separable deferrals or churning sub-part back-outs via
+  `/create-follow-up-plans`; land via `/finalize-changes`
+  `### Landing confirmation`'s fourth trigger (no SmartGit/receipt/summary).
+- **Preserved gates & stops:** Automated reviews (`/plan-audit`,
+  `/plan-simplicity-review`, `/verify-external-claims`,
+  `Get-ChangeWorkflowSteps.ps1` rounds + Tier-3 `/adversarial-review`),
+  `Invoke-StaticChecks.ps1`, `/compile`, `/agent-harness`,
+  `Test-ReviewRoundCoverage`, `Test-FinalizePlanDependencies`, and landing lock
+  stay enforced. Stop for the user on any outside path, `/finalize-changes`
+  `### Post-confirmation stops` `(a)`–`(f)`, a broken core at Step 6
+  escalation/wrap-up, explicit-authority overrides (`-Reject`,
+  `-UserAuthorizedTakeover`, `-AllowAgentCliMismatch`, live-PID/foreign-lock),
+  or spend/billing caps (`/deploy-server`, cloud provisioning, project API
+  credit caps).
+
 ## See Also
 
 - Agent command field rules: `BrokenEngineSandbox/Source/Agent/AGENTS.md`

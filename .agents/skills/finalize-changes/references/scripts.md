@@ -3,29 +3,23 @@
 Use the bundled scripts; never reconstruct their Git, lock, or WorktreeCli
 operations. Parse their single fixed-shape JSON result and show only status,
 code, message, next-stage state, short counts/paths, and retry or authority
-outcome when applicable. Never return a nested tool response or file/XML/log
-body. The public `Invoke-FinalizePrimaryMovementCheck.ps1` invocation below
-redirects its complete stdout losslessly to the ignored repository-relative
-`Temp/finalize-primary-movement-result.json` artifact. The caller parses that
-artifact for every result. For `status` `needs-review` and `code`
-`primary.disjoint-needs-review`, the finalizer handoff returns the artifact path
-and selector `$`; main reads the complete typed
-`broken-engine-finalize-primary-movement/v3` result, including the
-foreign-commit manifest, losslessly from that artifact. Never inline-copy,
-summarize, or reconstruct it: the artifact remains byte-identical through the
-SmartGit/summary handoff or, when step 5 routes `needs-review` into overlap
-recovery ([`worker.md#steps`](worker.md#steps),
-[`worker.md#recovery`](worker.md#recovery)), through an unrecovered blocker
-handoff; a successful recovery's step-4 recheck overwrites it with the terminal
-result for the refreshed handoff (byte-identical if `needs-review`). Other
-results surface only short status, code, message, counts, and paths after
-parsing. Exit/result/schema mismatches block. For
-`Invoke-FinalizeApprovalPreparation.ps1`, preserve the complete command stdout
-losslessly in the ignored repository-relative
-`Temp/finalize-approval-preparation-result.json` artifact during the invocation
-below. The `Show-FinalizeApprovalReview.ps1` invocations likewise redirect their
-single-line stdout to the respective receipt paths below. Pass those receipts
-intact to the corresponding landing invocations.
+outcome; never return nested tool responses or file/XML/log bodies. Redirect
+`Invoke-FinalizePrimaryMovementCheck.ps1` stdout losslessly to the ignored
+`Temp/finalize-primary-movement-result.json` artifact and parse it for every
+result. On `status` `needs-review` (`primary.disjoint-needs-review`), the
+handoff returns that path and selector `$`; main reads the complete
+`broken-engine-finalize-primary-movement/v3` result (including the
+foreign-commit manifest) directly from it. Never inline-copy, summarize, or
+reconstruct it: it stays byte-identical through the SmartGit/summary handoff or
+unrecovered overlap-recovery blocker ([`worker.md#steps`](worker.md#steps),
+[`worker.md#recovery`](worker.md#recovery)); a successful recovery's step-4
+recheck overwrites it with the terminal result (byte-identical if
+`needs-review`). Other results surface only short fields after parsing;
+exit/result/schema mismatches block. Redirect
+`Invoke-FinalizeApprovalPreparation.ps1` stdout losslessly to
+`Temp/finalize-approval-preparation-result.json`, and each
+`Show-FinalizeApprovalReview.ps1` single-line stdout to its receipt path below,
+passing those receipts intact to landing.
 
 ## Invocation
 
@@ -62,25 +56,23 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/In
 pwsh -NoProfile -NonInteractive -File .agents/scripts/Repair-SessionForkPoint.ps1
 ```
 
-Add `-ReleasePlanClaim` to the landing command when a claimed Plan reached claim
-exit, `-ApprovedEngineCommit '<approved-commit>'
--EngineApprovalReviewResultFile 'Temp/finalize-approval-review-result.json'` to
-the private-project `-Land` command when an engine commit lands too,
-`-RequireExportOutputsRewritten` to the candidate-commit command when the rules
-below call for the regeneration check, `-CommitMessageFile '<message-file>'` to
-the approval-preparation command when the rules below call for the message
-override, `-VerifiedCandidateCommit '<reviewed-commit>' -VerifiedCandidateTree
-'<reviewed-tree>'` to that same approval-preparation command to prove the
-reconciled session tree still equals a tree that was already reviewed,
-`-SavePlanPaths '<path>','...'` (for `Save-plan paths`) and
-`-MappedDeferralPlanPaths '<path>','...'` (when any deferred criterion or filed
-finding maps to a tracked Plan) to the landing and private-project `-Land`
-commands using the root AGENTS.md `-Command "& '...'"` array form for multiple
-paths, and `-LeaseSeconds` or `-WaitSeconds` only where the rules below call for
-a non-default value. A landing claim's `-Worktree` is `'<current-worktree>'`,
-because landing accepts the lease only when its recorded worktree matches the
-landing identity. A recovery invocation after a crash repeats that same landing
-command with its original approved arguments.
+Add `-ReleasePlanClaim` to landing when a claimed Plan reached claim exit;
+`-ApprovedEngineCommit '<approved-commit>' -EngineApprovalReviewResultFile
+'Temp/finalize-approval-review-result.json'` to private-project `-Land` when an
+engine commit lands too (`-ProjectSpec` accepts 2-part
+`'<project>|<project-commit>'` only where
+[Approval review receipt](#approval-review-receipt) waives the receipt);
+`-RequireExportOutputsRewritten` to candidate-commit, `-CommitMessageFile
+'<message-file>'` and `-VerifiedCandidateCommit '<reviewed-commit>'
+-VerifiedCandidateTree '<reviewed-tree>'` (proving the reconciled tree equals a
+reviewed tree) to approval-preparation, and `-LeaseSeconds` or `-WaitSeconds`
+only where the rules below call for them; and `-SavePlanPaths '<path>','...'`
+(for `Save-plan paths`) and `-MappedDeferralPlanPaths '<path>','...'` (for
+mapped deferred criteria or filed findings) to landing and private-project
+`-Land` using root AGENTS.md's `-Command "& '...'"` array form for multiple
+paths. Pass `'<current-worktree>'` as the claim's `-Worktree` (landing checks
+it matches the landing identity). Crash recovery repeats the landing command
+with its original approved arguments.
 
 ## Contracts
 
@@ -247,41 +239,36 @@ reviewed commit; `reviewedRepository`, `reviewedPatchId`, and `reviewedChanges`
 bind the receipt to the primary repository and reviewed diff. Landing reads
 those fields and `status` from `-ApprovalReviewResultFile`.
 
-The default call reports `opened` when SmartGit starts. `-HandoffOnly` checks
-for a normal launcher exit within its deadline and a surviving SmartGit process
-that matched the resolved executable and Windows session before launch. A cold
-start, timeout, or unconfirmed handoff reports `failed`. For `unavailable` or
-`failed`, provide the receipt's `message` and exact `manualCommand` for desktop
-PowerShell from the session worktree root. Reuse the review if it is already open
-for the candidate. Treat the desktop command as pending until its result is known.
+The default call reports `opened` when SmartGit starts; `-HandoffOnly` checks
+for a normal launcher exit within its deadline and a surviving matching
+SmartGit process in the Windows session (cold start, timeout, or unconfirmed
+handoff reports `failed`). For `unavailable` or `failed`, surface `message` and
+exact `manualCommand` for desktop PowerShell from the session worktree root,
+reusing an already-open review for the candidate and treating the desktop
+command as pending until known.
 
-When the review returns `internal.error` because the agent host denied access
-to the supplied primary worktree before launch, first request the CLI's
-official per-command host execution under its normal approval policy, falling
-back to the filled-in [invocation](#invocation) for the user to run in
-interactive desktop PowerShell if host execution is unavailable or provides
-no verified launch attempt. Keep `-HandoffOnly` for the host retry unless
-durable interactive launch is verified in that context. Omit it for desktop.
-Run either retry from the session worktree root with the same primary worktree,
-exact approved tip, and receipt redirection. Collect the exit code and receipt.
-Continue after exit 0 and a receipt that satisfies the gate below. A user
-decline of the operation, invalid input, or any other internal error blocks the
-summary.
+On `internal.error` from host access denial to the primary worktree, first
+request the CLI's official per-command host execution under normal approval,
+falling back to the filled-in [invocation](#invocation) in interactive desktop
+PowerShell if unavailable or unverified. Keep `-HandoffOnly` for host retry
+unless durable interactive launch is verified; omit it for desktop. Run from
+the session worktree root with identical arguments and receipt redirection;
+continue after exit 0 and a gate-passing receipt. User decline, invalid input,
+or any other internal error blocks the summary.
 
-The review outcome stays non-blocking — `opened`, `unavailable`, and `failed`
-all satisfy the gate, because only an attempted launch is required, not a
-successful one. An `error` status does not satisfy it.
-`Test-FinalizeApprovalReviewReceipt`
+Review outcome is non-blocking (`opened`, `unavailable`, `failed` all satisfy
+the gate; `error` does not). `Test-FinalizeApprovalReviewReceipt`
 (`.agents/scripts/FinalizeWorkflowCommon.psm1`) owns the `v2` schema and
-repository/commit/patch-identity checks, blocking with `approval-review.missing`
-(absent or invalid `v2` receipt), `approval-review.candidate-mismatch`
-(repository or diff identity mismatch), or `approval-review.not-launched` (no
-attempted launch). All three are exit 2, `blocked`, `terminal`, and happen
-before the landing changes anything on primary. The landing lease claimed after
-confirmation is already live, and the worker releases it with `-Release` exactly
-as for any other blocked landing. `Invoke-FinalizePrivateProject.ps1 -Land`
-applies the same gate to every private project receipt and, when the engine pair
-is passed, to the engine receipt.
+repository/commit/patch-identity checks, blocking pre-advance (exit 2,
+`blocked`, `terminal`) with `approval-review.missing` (absent/invalid `v2`
+receipt), `approval-review.candidate-mismatch` (repo/diff mismatch), or
+`approval-review.not-launched` (no attempted launch); release the live lease
+with `-Release` like any blocked landing.
+`Invoke-FinalizePrivateProject.ps1 -Land` applies the same gate to every
+supplied receipt and engine pair, waiving an empty project receipt only for an
+already-landed entry (proven by patch identity and ancestry) or when no engine
+commit/receipt is passed and every pending project opts in at primary
+`HEAD:AGENTS.md`.
 
 During recovery ([`landing-recovery.md`](landing-recovery.md)), a
 non-meaning-change rebase reuses the `v2` receipt only when
@@ -409,29 +396,26 @@ the review and overwrites the artifact.
   script then deletes the claim best-effort. Without the switch
   it invokes no `plan` command at all.
 - `Invoke-FinalizePrivateProject.ps1` prints one
-  `broken-engine-finalize-private-project/v1` result (`schemaVersion`, `status`,
-  `code`, `message`, `disposition`, per-project commit/status fields,
-  `planClaim`, `residuals`; header owns parameter syntax, status/exit, rebase,
-  `none` idempotency, and `recovery`/`review-round` refusals). `-Prepare` `pass`
-  fetches the commit into primary moving no ref for SmartGit. `-Land` takes
-  ordered project specs under a live `-OwnerToken` lease
-  (`landing-lock.not-held`), validates all receipts and combined coverage before
-  advancing unlanded primaries, and holds the review chain and claim until the
-  batch finishes; a `blocked` `disposition` acts as above. Pass
+  `broken-engine-finalize-private-project/v2` result (`schemaVersion`, `status`,
+  `code`, `message`, `disposition`, per-project `commit`/`status` and `-Prepare`
+  `autonomous`, `planClaim`, `residuals`; header owns parameter syntax,
+  status/exit, rebase, `none` idempotency, and `recovery`/`review-round`
+  refusals). `-Prepare` `pass` fetches the commit into primary moving no ref
+  for SmartGit. `-Land` takes ordered project specs under a live `-OwnerToken`
+  lease (`landing-lock.not-held`), validates required receipts and combined
+  coverage before advancing unlanded primaries, and holds the review chain and
+  claim until the batch finishes; act on `blocked` `disposition` as above. Pass
   `-ReleasePlanClaim` only for private-project-only Plan landings.
 
-Release every caller-owned lease with `Invoke-FinalizeLockClaim.ps1 -Release`
+Release every caller-owned lease via `Invoke-FinalizeLockClaim.ps1 -Release`
 before an open-ended user wait, except on `rebase.abort-failed`
-([`worker.md`](worker.md#recovery)). After every landing (succeeded or failed,
-supplied- or omitted-token), the lock releases once every registered worktree is
-inspectable and provably free of Git operation markers, re-inspecting until
-clear or `$script:CleanupWorktreeWaitSeconds` elapses. If unproven, the claim is
-retained and reported, and an otherwise successful landing reports blocked
-`cleanup.incomplete`: a supplied token's retained claim stays the
-caller's lease, released the same way once the worktrees are provably clear; an
-omitted-token claim is discoverable by a later invocation only when its derived
-session and canonical worktree match, and every foreign or unverifiable claim
-stays untouched until its normal expiry or external repair.
+([`worker.md`](worker.md#recovery)). Every landing releases its lock once all
+registered worktrees are inspectable and free of Git operation markers
+(re-checking up to `$script:CleanupWorktreeWaitSeconds`); if unproven, the
+claim stays retained and an otherwise successful landing reports blocked
+`cleanup.incomplete` (supplied tokens release via `-Release` once clear;
+omitted-token claims remain discoverable only on exact derived-session and
+canonical-worktree match; foreign or unverifiable claims stay untouched).
 
 ### Session fork-point repair
 

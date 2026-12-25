@@ -1,5 +1,7 @@
-# Records one per-entry JSON file under Documents/Investigations/ChangeWorkflow/WorkflowIncidents/<hash16>.json,
-# whose key rules live in Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md. -Owner, -Symptom, -Date,
+# Records one per-entry JSON file under Documents/Investigations/ChangeWorkflow/WorkflowIncidents/<hash16>.json
+# (or Projects/<Name>/Documents/Investigations/ChangeWorkflow/WorkflowIncidents/<hash16>.json when -Owner targets a
+# nested private project repo under Projects/<Name>), whose key rules live in
+# Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md. -Owner, -Symptom, -Date,
 # -SessionBranch, and -Evidence are formatted as single-line strings (-Owner and -SessionBranch are trimmed of
 # whitespace and surrounding backticks, and every field has whitespace runs collapsed to one space and trimmed); any
 # empty or whitespace-only formatted field throws and exits 1. Entries match on the static-checks `workflow-incidents`
@@ -26,6 +28,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot 'AgentScriptCommon.psm1')
 
 $script:IncidentsRelDir = 'Documents/Investigations/ChangeWorkflow/WorkflowIncidents/'
 $script:RequiredFields = @('owner', 'symptom', 'date', 'sessionBranch', 'evidence')
@@ -103,13 +106,22 @@ try {
 	$branchKey = Get-BranchKey $branchValue
 
 	$repoRoot = [IO.Path]::GetFullPath($RepositoryRoot)
-	$incidentsDir = Join-Path $repoRoot ($script:IncidentsRelDir.TrimEnd('/') -replace '/', [IO.Path]::DirectorySeparatorChar)
+	$normalizedOwner = ($ownerValue -replace '\\', '/') -replace '^(?:\./)+', ''
+	$storeRelDir = $script:IncidentsRelDir
+	foreach ($repo in @(Get-AgentPrivateProjectRepositories $repoRoot)) {
+		if ($normalizedOwner.StartsWith($repo.Prefix, [StringComparison]::OrdinalIgnoreCase) -or
+			$normalizedOwner -ieq $repo.Prefix.TrimEnd('/')) {
+			$storeRelDir = "$($repo.Prefix)$($script:IncidentsRelDir)"
+			break
+		}
+	}
+	$incidentsDir = Join-Path $repoRoot ($storeRelDir.TrimEnd('/') -replace '/', [IO.Path]::DirectorySeparatorChar)
 	$entries = [Collections.Generic.List[object]]::new()
 
 	if ([IO.Directory]::Exists($incidentsDir)) {
 		foreach ($filePath in [IO.Directory]::GetFiles($incidentsDir, '*.json', [IO.SearchOption]::TopDirectoryOnly)) {
 			$leaf = [IO.Path]::GetFileName($filePath)
-			$relPath = "$($script:IncidentsRelDir)$leaf"
+			$relPath = "$storeRelDir$leaf"
 			$parsed = $null
 			try {
 				$raw = [IO.File]::ReadAllText($filePath, $script:StrictUtf8)
@@ -179,7 +191,7 @@ try {
 	elseif ($keyEntries.Count -gt 0 -or $NewSymptom) {
 		$writtenSymptom = if ($keyEntries.Count -gt 0) { $keyEntries[0].Symptom } else { $symptomValue }
 		$leaf = Get-IncidentFileName $ownerKey $symptomKey $branchKey
-		$relPath = "$($script:IncidentsRelDir)$leaf"
+		$relPath = "$storeRelDir$leaf"
 		$fullPath = Join-Path $incidentsDir $leaf
 		[void] [IO.Directory]::CreateDirectory($incidentsDir)
 		Write-IncidentEntryFile $fullPath $ownerValue $writtenSymptom $dateValue $branchValue $evidenceValue

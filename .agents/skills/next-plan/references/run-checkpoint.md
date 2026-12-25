@@ -58,22 +58,20 @@ exact summary output for non-`BLOCKED` states.
 
 ## Follow-up routing
 
-Main records each accepted finding under
-`Documents/Investigations/ChangeWorkflow/WorkflowIncidents/` through the script
-`Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` names; a finding
-that file exempts keeps the Leftovers rule of the Verify the acceptance table
-step in [change-workflow.md](../../../references/change-workflow.md). When the
-checkpoint returns `BLOCKED` (no findings and no `checkpoint-span`), main
-records a `transcript-unavailable` friction incident the same way from the
-handoff's `Residuals` before step 9 completes, under the same `entryCount`
-`/create-follow-up-plans` and final-check rules. That file's
-`/create-follow-up-plans` dispatch routes the key as a tooling-friction proposal
-with the provenance block sourced per
+Main records each accepted finding through the script
+`Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` names, following
+its owner-based engine vs. private-project split and public-entry sanitization
+rule; any finding that file exempts follows the Leftovers rule in
+[change-workflow.md](../../../references/change-workflow.md) (Verify the
+acceptance table). On a `BLOCKED` checkpoint (no findings or
+`checkpoint-span`), main records a `transcript-unavailable` incident the same
+way from `Residuals` before step 9 completes, under the same `entryCount`
+`/create-follow-up-plans` and final-check rules. That `/create-follow-up-plans`
+dispatch routes the key as tooling friction with provenance per
 [follow-up-provenance.md](follow-up-provenance.md); checkpoint-authored Plans
-follow the step-script rerun rule of Review and resolve correctness in
-`change-workflow.md` and `## Dispatch` above for the final
-`Invoke-StaticChecks.ps1` order. An `active-change-blocker` finding is never
-recorded: it returns to the current change as a blocker.
+follow `change-workflow.md` Review and resolve correctness's step-script rerun
+rule and `## Dispatch` above for final `Invoke-StaticChecks.ps1`. Never record
+an `active-change-blocker` finding: return it to the active change as a blocker.
 
 [claim-results.md](claim-results.md) `## nextAction` owns the authoritative
 claim disposition and whether a landing is followup-only.

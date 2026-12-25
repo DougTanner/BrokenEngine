@@ -104,7 +104,10 @@ private repo file lives at
 for multiple private projects, in the one owning most named private files (ties
 alphabetical). It follows every rule here, runs in one session with engine
 Plans, and lands with its private commit(s). A private Plan may depend on an
-engine or any private Plan; an engine Plan never names a private Plan.
+engine or any private Plan; an engine Plan never names a private Plan. Generic
+engine Plan requests filed from autonomous project sessions
+(`Projects/AGENTS.md` `## Autonomous Project Mode`) land and execute under the
+normal human-involved Change Workflow.
 
 Every Plan sits exactly at `Documents/Plans/<Area>/<Name>.md`, or the private
 project path above, and may own a support folder named after its file without
