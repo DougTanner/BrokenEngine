@@ -10,6 +10,12 @@ namespace engine
 
 struct CellStaticData;
 
+enum class AreaLightsTypeFlags : uint8_t
+{
+	kDivideLightingByLength = 0x01, // The deposit intensity is divided by the light's horizontal length in meters
+};
+using AreaLightsTypeFlags_t = common::Flags<AreaLightsTypeFlags>;
+
 struct AreaLightsType
 {
 	common::crc_t uiCrc = 0;
@@ -25,6 +31,7 @@ struct AreaLightsType
 	Wrapper* pLightingIntensityWrapper = nullptr;
 
 	bool bExpandLength = true;
+	AreaLightsTypeFlags_t flags {};
 };
 
 struct AreaLightsInterpolate : public Collection<AreaLightsInterpolate, CollectionFlags::kIdToIndex>,
@@ -38,6 +45,7 @@ struct AreaLightsInterpolate : public Collection<AreaLightsInterpolate, Collecti
 		int64_t iTypeIndex = 0;
 		XMVECTOR pVecVisiblePositions[4] {};
 		float fIntensityMultiplier = 1.0f;
+		float fLightingSizeScale = 1.0f;
 	};
 
 	// Sync owned area light with parent-provided data
@@ -48,9 +56,10 @@ struct AreaLightsInterpolate : public Collection<AreaLightsInterpolate, Collecti
 	uint8_t* __restrict puiTypeIndices = nullptr;
 	XMVECTOR* pVecVisiblePositions[4] = {nullptr, nullptr, nullptr, nullptr};
 	float* __restrict pfIntensityMultipliers = nullptr;
+	float* __restrict pfLightingSizeScales = nullptr;
 	auto Members(this auto&& rSelf)
 	{
-		return std::tie(rSelf.puiTypeIndices, rSelf.pVecVisiblePositions, rSelf.pfIntensityMultipliers);
+		return std::tie(rSelf.puiTypeIndices, rSelf.pVecVisiblePositions, rSelf.pfIntensityMultipliers, rSelf.pfLightingSizeScales);
 	}
 
 	static void GraphicsResources();

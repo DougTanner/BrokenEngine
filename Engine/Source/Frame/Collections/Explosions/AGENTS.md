@@ -28,7 +28,10 @@ particles. The collection is client-only visual state (`../../AGENTS.md`
   lighting deposit; explosions spawn no point lights.
 - Only `Spawn` applies the trail duration tuning, so a tuning change reaches
   only later explosions. Trail head speed is only roughly constant across
-  duration tunings, because `fTrailStart` is not scaled.
+  duration tunings, because the duration tuning does not scale `fTrailStart`.
+- `SpawnInfo::fSizeScale` multiplies every length of an explosion except spark
+  width, and trail intensity with them. The row keeps it in `pfSizeScales` for
+  the trail gravity `Update` reads from the type every tick.
 - `Spawn` zeroes the whole Interpolate row before filling it, so an unused trail
   slot, which `OwnedHandles()` includes, never holds the handle of the row that
   used that storage before. An explosion marks its row `kDestroy` once its last

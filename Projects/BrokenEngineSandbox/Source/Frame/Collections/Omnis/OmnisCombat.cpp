@@ -21,14 +21,15 @@ constexpr std::chrono::duration<float> kShieldCooldown(2.0f);
 constexpr std::chrono::duration<float> kShieldDownSoundCooldown(2.0f);
 constexpr float kfArmorHitSoundDamageThreshold = 3.0f;
 
-constexpr float kfBlastersSpawnBarrelOffset = kfOmniRadius * 0.4667f;
+constexpr float kfBlastersSpawnBarrelOffset = 0.51337f;
 constexpr float kfBlastersSpawnPreMove = 0.0f;
 constexpr float kfBlasterAngleJitter = 0.03f;
 
-constexpr float kfExplosionsRadius = kfOmniRadius * 20.0f;
+constexpr float kfExplosionsRadius = 22.0f;
+constexpr float kfExplosionPositionJitter = 1.0f;
 constexpr float kfExplosionParticleCount = 16.0f;
-constexpr float kfExplosionSizeStart = kfOmniRadius * 1.3333f;
-constexpr float kfExplosionSizeEnd = kfOmniRadius * 0.3333f;
+constexpr float kfExplosionSizeStart = 1.46663f;
+constexpr float kfExplosionSizeEnd = 0.36663f;
 constexpr float kfExplosionSmoke = 0.25f;
 constexpr float kfDeathRadialPower = 0.3f;
 constexpr int64_t kiDeathTrailCount = 2;
@@ -138,8 +139,9 @@ void OmnisPostRender::PostCollision([[maybe_unused]] Frame& __restrict rFrame, [
 				ApplyDamage(rFrame, rStaticData.coordinate, rCurrentInterpolate, rCurrentPostRender, i, rResult.fDamageReceived, rResult.vecContactPoint);
 
 #if defined(BT_CLIENT)
-				engine::PuffsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), OmnisInterpolate::siImpactPuffControllerTypeIndex, rResult.vecContactPoint);
-				engine::PointLightsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), OmnisInterpolate::siImpactPointLightControllerTypeIndex, rResult.vecContactPoint, 0.0f);
+				float fEffectScale = ShipEffectScale(ShipType::kOmni, rCurrentPostRender.pController[i]);
+				engine::PuffsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), OmnisInterpolate::siImpactPuffControllerTypeIndex, rResult.vecContactPoint, fEffectScale);
+				engine::PointLightsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), OmnisInterpolate::siImpactPointLightControllerTypeIndex, rResult.vecContactPoint, 0.0f, fEffectScale);
 #endif
 			}
 		}
@@ -201,6 +203,7 @@ void OmnisPostRender::SpawnBlasters(Frame& __restrict rFrame, [[maybe_unused]] e
 
 		XMVECTOR vecBaseDirection = rCurrentInterpolate.pVecDirections[i];
 		XMVECTOR vecLeftNormal = XMVector3Normalize(XMVector3Cross(vecBaseDirection, XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f)));
+		float fScaledBarrelOffset = kfBlastersSpawnBarrelOffset * ShipEffectScale(ShipType::kOmni, rCurrentPostRender.pController[i]);
 
 		ASSERT(IsBlasterFireTimeInRange(rCurrentPostRender.pNextBlasterFireTimes[i].count()));
 		rCurrentPostRender.pNextBlasterFireTimes[i] -= deltaTime;
@@ -215,7 +218,7 @@ void OmnisPostRender::SpawnBlasters(Frame& __restrict rFrame, [[maybe_unused]] e
 			XMVECTOR vecOmniPositionAtSpawn = XMVectorSubtract(rCurrentInterpolate.pVecPositions[i], XMVectorScale(rCurrentPostRender.pVecVelocities[i], interFrameTime.count()));
 
 			rCurrentPostRender.pFlags[i].Toggle(ShipFlags::kBlasterSpawnLeft);
-			float fBarrelOffset = (rCurrentPostRender.pFlags[i] & ShipFlags::kBlasterSpawnLeft) ? kfBlastersSpawnBarrelOffset : -kfBlastersSpawnBarrelOffset;
+			float fBarrelOffset = (rCurrentPostRender.pFlags[i] & ShipFlags::kBlasterSpawnLeft) ? fScaledBarrelOffset : -fScaledBarrelOffset;
 
 			XMVECTOR vecFireDirection = common::RandomAngleJitter(vecBaseDirection, kfBlasterAngleJitter, rFrame.postRender.randomEngine);
 			XMVECTOR vecBlasterVelocity = XMVectorScale(vecFireDirection, kfOmniBlastersSpeed);
@@ -229,7 +232,7 @@ void OmnisPostRender::SpawnBlasters(Frame& __restrict rFrame, [[maybe_unused]] e
 			{
 				.vecPosition = vecFinalPosition,
 				.vecVelocity = vecBlasterVelocity,
-				.iTypeIndex = OmnisInterpolate::siBlasterTypeIndex,
+				.iTypeIndex = OmnisInterpolate::siBlasterTypeIndices[std::to_underlying(rCurrentPostRender.pController[i])],
 				.alignment = rCurrentPostRender.pAlignments[i],
 			});
 
@@ -265,10 +268,11 @@ void OmnisPostRender::SpawnDeathExplosions([[maybe_unused]] Frame& __restrict rF
 		common::RandomEngine randomEngine(static_cast<uint64_t>(engine::Uuid::GenerateVisual(rFrame.postRender).iValue));
 		XMVECTOR vecDirection = common::RotateDirectionAboutZ(XMVectorSet(1.0f, 0.0f, 0.0f, 0.0f), common::Random<XM_2PI>(randomEngine));
 
-		XMVECTOR vecJitteredPosition = common::RandomPositionJitter<1.0f>(rCurrentInterpolate.pVecPositions[i], randomEngine);
+		float fEffectScale = ShipEffectScale(ShipType::kOmni, rCurrentPostRender.pController[i]);
+		XMVECTOR vecJitteredPosition = common::RandomPositionJitter(rCurrentInterpolate.pVecPositions[i], kfExplosionPositionJitter * fEffectScale, randomEngine);
 		XMVECTOR vecJitteredDirection = common::RandomDirectionJitter<0.5f>(vecDirection, randomEngine);
 
-		float fAdjustedPercent = (std::pow((1.0f - fPercent) + 1.0f, kfDeathRadialPower) - 1.0f) * kfExplosionsRadius;
+		float fAdjustedPercent = (std::pow((1.0f - fPercent) + 1.0f, kfDeathRadialPower) - 1.0f) * kfExplosionsRadius * fEffectScale;
 		vecJitteredPosition = XMVectorMultiplyAdd(vecJitteredDirection, XMVectorReplicate(fAdjustedPercent), vecJitteredPosition);
 
 		engine::ExplosionsPostRender::Spawn(rFrame, emitterCoordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick),
@@ -284,6 +288,7 @@ void OmnisPostRender::SpawnDeathExplosions([[maybe_unused]] Frame& __restrict rF
 			.fSizePercent = fPercent * kfExplosionSizeStart + (1.0f - fPercent) * kfExplosionSizeEnd,
 			.fSmokePercent = fPercent * kfExplosionSmoke,
 			.fTimePercent = fPercent,
+			.fSizeScale = fEffectScale,
 		}, randomEngine);
 	}
 #endif // BT_CLIENT

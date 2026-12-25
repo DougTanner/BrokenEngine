@@ -51,7 +51,7 @@ void BlastersInterpolate::ClientInitialize(Frame& rFrame, int64_t iIndex)
 		{
 			.vecPosition = rBlasters.pVecPositions[iIndex],
 			.fIntensity = rType.pWindTrailIntensityWrapper->mfCurrent,
-			.fWidth = rType.pWindTrailWidthWrapper->mfCurrent,
+			.fWidth = rType.pWindTrailWidthWrapper->mfCurrent * rType.fEffectScale,
 			.fLengthMultiplier = rType.pWindTrailLengthMultiplierWrapper->mfCurrent,
 		});
 	}

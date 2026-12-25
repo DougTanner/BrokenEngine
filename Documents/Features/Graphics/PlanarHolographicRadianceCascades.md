@@ -48,17 +48,17 @@ records exactly today's chain. In HRC and Reference the Main recording omits
 the spread passes and, inside the existing `kGpuTimerLightingSpread` bracket on
 a lighting refresh, prepares a transport medium from the existing deposit
 targets and the elevation texture, runs HRC (or the reference ray-march), and
-writes RGB-separated EWNS fluence into the pass-0 spread-only targets
-(`mpSpreadOnlyTextures[0][0..2]`). LightCombine reads them with a published
-pass count of 1 and total scale of 1, so combine, temporal, history, area
-latch, border sampling and every receiver shader are unchanged and all three
-modes reach the screen through identical code.
+writes RGB-separated EWNS fluence into the pass-0 spread images
+(`mSpreadTextures[0][0..2]`). LightCombine reads them with a published pass
+count of 1, pass-0 weight of 1 and total scale of 1, so combine, temporal,
+history, area latch, border sampling and every receiver shader are unchanged
+and all three modes reach the screen through identical code.
 
 ## Design
 
 ### Grid and domain
 
-- Transport grid: the pass-0 spread-only extent W x H, covering
+- Transport grid: the pass-0 spread image extent W x H, covering
   `f4LightingArea` (`LightingUniforms.cpp`). It is neither square nor a power
   of two (`TextureManager.cpp`), so the dispatch domain is the square
   N = bit_ceil(max(W, H)) anchored at texel (0,0); texels at or past W or H are
@@ -97,8 +97,8 @@ modes reach the screen through identical code.
   sum. Point, area and shield deposits (`PointLight.frag`, `AreaLight.frag`,
   `HexShieldLighting.frag`) use EWNS weights that sum to 1, so the sum recovers
   scalar emission; where a shield's center normal is vertical or nearly so, its
-  weights are all zero and it deposits nothing. No deposit compress (the
-  spread's pass-0 compress stays Baseline-only).
+  weights are all zero and it deposits nothing. No color step (the
+  spread's pass-0 color step stays Baseline-only).
 - Output: one N x N RGBA16F medium, rgb = j, a = sigma. Stage 2 adds ship occupancy.
 
 ### HRC transport
@@ -112,10 +112,11 @@ modes reach the screen through identical code.
   with offsets v_n(k) = (2^n, 2k - 2^n), through log2(N). `HrcInitialize.comp` DDA-traces levels 0-2
   directly over the medium; Up builds higher levels one dispatch per level; Down reconstructs one
   dispatch per level. Absent intervals are (0,1); absent radiance and out-of-grid samples are zero.
-- Per quadrant (+X, -X, +Y, -Y, serial, scratch reused), `HrcResolve.comp` takes the shifted base
-  C0(P + e_q), one texel forward, applies the paper's opacity-aware cross filter (hard taps are
-  ships only, Stage 2; terrain never invalidates a tap), normalizes the quadrant by pi/2 exactly
-  once, and writes channel q of the three spread-only images. Never angular-scale interval
+- Per quadrant (+X, -X, +Y, -Y, serial, scratch reused), `HrcResolve.comp` takes
+  the shifted base C0(P + e_q), one texel forward, applies the paper's
+  opacity-aware cross filter (hard taps are ships only, Stage 2; terrain never
+  invalidates a tap), normalizes the quadrant by pi/2 exactly once, and writes
+  channel q of the three pass-0 spread images. Never angular-scale interval
   transmittance or treat summed reconstructed cone alpha as interval T.
 - Storage: interval level element i at (i % N, i / N) of an N-wide RGBA16F image with cumulative
   row-aligned level offsets; interval index ((x*N + y)*(2^n + 1) + k), count (N/2^n)*N*(2^n + 1);
@@ -125,15 +126,17 @@ modes reach the screen through identical code.
 
 ### Reference transport (`HrcReference.comp`)
 
-One dispatch over W x H per quadrant q and direction index a (push constants), with
-`kiHrcReferenceDirections` = 1024 per quadrant in `HrcCommon.h`. Each invocation DDA-marches one ray
-from its texel P through the medium to the [0,W) x [0,H) boundary and adds FP32 RGB into channel q
-of three W x H RGBA32F accumulators; direction 0 stores instead of adding, and the last direction of
-each quadrant normalizes like the HRC output and writes channel q of the spread-only images. A
-compute write-to-read barrier separates consecutive dispatches. Splitting per direction bounds each
-dispatch to one ray per texel (W*H*(W+H) steps), because the grid grows with window size and the
-spread texture multiplier range, so no single fixed-count dispatch has a provable bound. It starts
-at P, so HRC's shifted-base error is charged to HRC.
+One dispatch over W x H per quadrant q and direction index a (push constants),
+with `kiHrcReferenceDirections` = 1024 per quadrant in `HrcCommon.h`. Each
+invocation DDA-marches one ray from its texel P through the medium to the
+[0,W) x [0,H) boundary and adds FP32 RGB into channel q of three W x H RGBA32F
+accumulators; direction 0 stores instead of adding, and the last direction of
+each quadrant normalizes like the HRC output and writes channel q of the pass-0
+spread images. A compute write-to-read barrier separates consecutive
+dispatches. Splitting per direction bounds each dispatch to one ray per texel
+(W*H*(W+H) steps), because the grid grows with window size and the spread
+texture multiplier range, so no single fixed-count dispatch has a provable
+bound. It starts at P, so HRC's shifted-base error is charged to HRC.
 
 ### Gate, publication, recording and lifetime
 
@@ -148,17 +151,21 @@ at P, so HRC's shifted-base error is charged to HRC.
   therefore publishes zero compute work
   (`Engine/Source/Graphics/Render/AGENTS.md` `## Ordering and Publication`). No
   GlobalLayout field is added.
-- `RenderLightingGlobal`: outside Baseline publish `fSpreadPassCount` = 1 and
-  `fCombinePassTotalScale` = 1 (LightCombine sums pass 0 alone at unit gain and applies its existing
-  presentation mapping). Spread instance counts are left alone: only the spread loop reads them, and
+- `RenderLightingGlobal`: outside Baseline publish `fSpreadPassCount` = 1,
+  `pfCombineCurvePoints[0]` = 1 and `fCombinePassTotalScale` = 1 (LightCombine
+  sums pass 0 alone at unit gain and applies its existing presentation mapping),
+  and `fSpreadHeightMultiplier` = `gSpreadHeightMultiplier` without the pass
+  count conversion, so terrain extinction does not depend on `gSpreadPassCount`.
+  Spread instance counts are left alone: only the spread loop reads them, and
   the transport branch does not record it.
-- `RecordLightingSpreadPipeline`: Baseline branch unchanged. Transport branch, inside the spread
-  timer: Prepare; the HRC sequence or Reference; compute write-to-read barriers between every
-  dependent dispatch and between quadrants; spread-only images transitioned shader-read -> general
-  before the first write (which also orders the previous frame's combine reads) and back after the
-  last; the existing final barrier to combine stays.
-- `CreateLightingTextures` adds STORAGE usage to the pass-0 spread-only
-  textures and, outside Baseline only, creates the medium, interval, two
+- `RecordLightingSpreadPipeline`: Baseline branch unchanged. Transport branch,
+  inside the spread timer: Prepare; the HRC sequence or Reference; compute
+  write-to-read barriers between every dependent dispatch and between quadrants;
+  pass-0 spread images transitioned shader-read -> general before the first
+  write (which also orders the previous frame's combine reads) and back after
+  the last; the existing final barrier to combine stays.
+- `CreateLightingTextures` adds STORAGE usage to the pass-0 spread
+  images and, outside Baseline only, creates the medium, interval, two
   reconstruction and three Reference accumulator images;
   `DestroyLightingTextures` destroys them. A transport change joins the
   lighting-texture recreation block in `Graphics.cpp`, so
@@ -262,9 +269,10 @@ Builds and passes its own checks without ship blockers.
   `Engine/Source/Ui/Screens/TweaksScreen/TweaksScreenLighting.cpp` `RenderLightingSection` Write
   subtab: one `Lighting Transport` slider; `Engine/Source/Graphics/Graphics.cpp` lighting-texture
   change block: a transport change sets `kLightingTextures` at pipeline tier.
-- Publication: `Engine/Source/Graphics/Render/LightingUniforms.cpp` `RenderLightingGlobal` (pass
-  count and total scale outside Baseline) and `RenderLightingSpreadIndirect` (transport group
-  counts).
+- Publication: `Engine/Source/Graphics/Render/LightingUniforms.cpp`
+  `RenderLightingGlobal` (pass count, pass-0 weight, total scale and unconverted
+  height multiplier outside Baseline) and `RenderLightingSpreadIndirect`
+  (transport group counts).
 - Resources: `Engine/Source/Graphics/Managers/RenderTargetTextures.h` members;
   `RenderTargetTextures.cpp` `CreateLightingTextures`/`DestroyLightingTextures`.
 - Pipelines: `PipelineManager.h` enum entries; `WorldLightingShadowPipelines.cpp`
@@ -326,7 +334,7 @@ cadence changes; ThirdParty edits; unit tests.
 
 - EWNS slot order east, west, north, south with texel +y south; single layer at
   the base flight height with finite terrain sigma; transport writes only
-  `mpSpreadOnlyTextures[0]`, inside the spread timer.
+  `mSpreadTextures[0]`, inside the spread timer.
 - Baseline recording and results identical to the unedited tree; combine,
   temporal, history, area latch and border sampling unchanged.
 - Every transport dispatch is indirect with zero groups when
@@ -334,10 +342,10 @@ cadence changes; ThirdParty edits; unit tests.
   GlobalLayout write from Main.
 - Stage 2: blocker counts finalized after `EndFrameInterpolateRender` in both `RenderFrameMain`
   branches, zero on the no-camera path.
-- Client-only state outside CRC, network, save and replay; no main-loop heap allocation; record-once
-  command buffers with no re-record outside recreation; cross-frame write-after-read on spread-only
-  and transport images ordered; every resource destroyed through lighting-texture and pipeline
-  recreation.
+- Client-only state outside CRC, network, save and replay; no main-loop heap
+  allocation; record-once command buffers with no re-record outside recreation;
+  cross-frame write-after-read on pass-0 spread and transport images ordered;
+  every resource destroyed through lighting-texture and pipeline recreation.
 
 ## Acceptance criteria
 
@@ -361,9 +369,10 @@ are unavailable there.
   on a paused static fixture, `Combine` raw dumps right after each switch versus
   after at least ten further refreshes: each early dump all zero or within 1/255
   per channel of the settled one.
-- Zero and directions: with no local sources, HRC and Reference `SpreadOnly` index 0 raw dumps are
-  exactly zero and finite; with one source east, west, north, then south of a probe region, the
-  matching EWNS channel dominates there in both modes.
+- Zero and directions: with no local sources, HRC and Reference `Spread` index 0
+  raw dumps are exactly zero and finite; with one source east, west, north, then
+  south of a probe region, the matching EWNS channel dominates there in both
+  modes.
 - Transport accuracy: paused fixtures (single source, island/cliff), `Combine`
   raw dumps in HRC and Reference; normalized RMS at most 10% of the Reference
   peak over visible-area texels whose Reference value is at least 1% of peak,
@@ -373,17 +382,20 @@ are unavailable there.
   with terrain below base height.
 - Removal: paused fixture with one source and no other emitter, Lighting Update
   Cadence 1, in HRC and Reference; remove the source and step until lighting
-  refreshes; raw dumps of `SpreadOnly` index 0 channels 0-2 are exactly zero.
+  refreshes; raw dumps of `Spread` index 0 channels 0-2 are exactly zero.
   (Combine and screenshots keep a decaying temporal residual, and the transport
-  branch records no spread clear, so `SpreadOnly` index 0 holds the last
+  branch records no spread clear, so `Spread` index 0 holds the last
   refresh's output.)
-- Preserved lighting: Lighting-off screenshots in Baseline, HRC and Reference within 1/255 per
-  channel of the P0 Lighting-off screenshot away from animated content. Baseline unchanged by diff
-  read: the Baseline branch of `RecordLightingSpreadPipeline`, Baseline
-  `fSpreadPassCount`/`fCombinePassTotalScale` publication, and `RenderLightingSpreadIndirect`'s
-  spread, combine, temporal and history writes are unchanged, every added line in a non-Baseline
-  branch. (A Lighting-on Baseline screenshot cannot match across processes: the spread jitter seed
-  is time-seeded once per process, `LightingUniforms.cpp`.)
+- Preserved lighting: Lighting-off screenshots in Baseline, HRC and Reference
+  within 1/255 per channel of the P0 Lighting-off screenshot away from animated
+  content. Baseline unchanged by diff read: the Baseline branch of
+  `RecordLightingSpreadPipeline`, Baseline publication of `fSpreadPassCount`,
+  `pfCombineCurvePoints`, `fCombinePassTotalScale` and
+  `fSpreadHeightMultiplier`, and `RenderLightingSpreadIndirect`'s spread,
+  combine, temporal and history writes are unchanged, every added line in a
+  non-Baseline branch. (A Lighting-on Baseline screenshot cannot match across
+  processes: the spread jitter seed is time-seeded once per process,
+  `LightingUniforms.cpp`.)
 - Cost: per scene (empty, single source, island), five alternating cohorts per
   mode (Baseline, HRC) of equal sample count in one process, Lighting Update
   Cadence 1 in both modes (every rendered frame refreshes lighting), a warm-up

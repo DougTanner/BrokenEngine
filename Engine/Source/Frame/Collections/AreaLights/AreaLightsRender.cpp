@@ -91,7 +91,7 @@ void AreaLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolate
 		const AreaLightsType& rType = AreaLightsInterpolate::sTypes.at(rCurrent.puiTypeIndices[i]);
 		float fIntensityMultiplier = rCurrent.pfIntensityMultipliers[i];
 		float fVisibleIntensity = rType.pVisibleIntensityWrapper != nullptr ? rType.pVisibleIntensityWrapper->mfCurrent : rType.fVisibleIntensity;
-		float fLightingSize = rType.pLightingSizeWrapper != nullptr ? rType.pLightingSizeWrapper->mfCurrent : rType.fLightingSize;
+		float fLightingSize = (rType.pLightingSizeWrapper != nullptr ? rType.pLightingSizeWrapper->mfCurrent : rType.fLightingSize) * rCurrent.pfLightingSizeScales[i];
 		float fLightingIntensity = rType.pLightingIntensityWrapper != nullptr ? rType.pLightingIntensityWrapper->mfCurrent : rType.fLightingIntensity;
 
 		XMVECTOR vecWidth = XMVectorSelect(XMVectorZero(), XMVectorSubtract(vecVisiblePosition1, vecVisiblePosition0), vecHorizontalMask);
@@ -115,15 +115,25 @@ void AreaLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolate
 			fTargetWidth = std::max(fWidth, 2.0f * fLightingSize) * fAreaMultiplier;
 		}
 
+		if (rType.flags & AreaLightsTypeFlags::kDivideLightingByLength)
+		{
+			fLightingIntensity = fLength > 0.0f ? fLightingIntensity / fLength : 0.0f;
+		}
+
+		// Squaring grows the deposit's shorter side; the intensity drops by the same ratio, so the total cast light stays.
 		if (fForcedSquare > 0.0f)
 		{
 			if (fTargetWidth < fTargetLength)
 			{
-				fTargetWidth += (fTargetLength - fTargetWidth) * fForcedSquare;
+				float fSquaredWidth = fTargetWidth + (fTargetLength - fTargetWidth) * fForcedSquare;
+				fLightingIntensity *= fTargetWidth / fSquaredWidth;
+				fTargetWidth = fSquaredWidth;
 			}
 			else if (fTargetLength < fTargetWidth && rType.bExpandLength)
 			{
-				fTargetLength += (fTargetWidth - fTargetLength) * fForcedSquare;
+				float fSquaredLength = fTargetLength + (fTargetWidth - fTargetLength) * fForcedSquare;
+				fLightingIntensity *= fTargetLength / fSquaredLength;
+				fTargetLength = fSquaredLength;
 			}
 		}
 

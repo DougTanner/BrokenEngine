@@ -35,10 +35,10 @@ namespace game
 constexpr float kfDeathKnockbackSpeed = 20.0f;
 
 constexpr float kfFighterExplosionParticleCount = 8.0f;
-constexpr float kfFighterExplosionSizeStart = kfFighterRadius * 0.625f;
-constexpr float kfFighterExplosionSizeEnd = kfFighterRadius * 0.25f;
+constexpr float kfFighterExplosionSizeStart = 0.9375f;
+constexpr float kfFighterExplosionSizeEnd = 0.375f;
 constexpr float kfFighterExplosionSmoke = 0.5f;
-constexpr float kfFighterExplosionPositionJitter = kfFighterRadius * 0.375f;
+constexpr float kfFighterExplosionPositionJitter = 0.5625f;
 constexpr float kfFighterExplosionDirectionJitter = 0.5f;
 constexpr int64_t kiFighterExplosionTrailCount = 5;
 
@@ -62,7 +62,7 @@ constexpr float kfFighterExplosionParticleVelocityRandom = 9.0f;
 constexpr float kfFighterExplosionParticleVerticalVelocityMinimum = -5.0f;
 constexpr float kfFighterExplosionParticleVerticalVelocityRandom = 10.0f;
 constexpr float kfFighterExplosionParticleIntensityDecay = 2.4f;
-constexpr float kfFighterExplosionTrailLengthRandom = kfFighterRadius * 1.25f;
+constexpr float kfFighterExplosionTrailLengthRandom = 1.875f;
 constexpr int64_t kiFighterExplosionSecondaryCount = 1;
 
 #if defined(BT_CLIENT)
@@ -115,6 +115,7 @@ void FightersInterpolate::Register()
 		.pLightingSizeWrapper = &gFighterBeamLightingArea,
 		.pLightingIntensityWrapper = &gFighterBeamLightingIntensity,
 		.bExpandLength = false,
+		.flags = engine::AreaLightsTypeFlags::kDivideLightingByLength,
 	});
 #endif
 }
@@ -133,20 +134,21 @@ static void XM_CALLCONV SyncFighter(FrameInterpolate& rFrameInterpolate, engine:
 }
 
 #if defined(BT_CLIENT)
-void XM_CALLCONV SyncFighterBeam(FrameInterpolate& rFrameInterpolate, engine::area_lights_t uiAreaLight, int64_t iTypeIndex, FXMVECTOR vecStart, FXMVECTOR vecEnd, float fHalfWidth, float fIntensityMultiplier)
+void XM_CALLCONV SyncFighterBeam(FrameInterpolate& rFrameInterpolate, engine::area_lights_t uiAreaLight, int64_t iTypeIndex, FXMVECTOR vecStart, FXMVECTOR vecEnd, float fHalfWidth, float fEffectScale, float fIntensityMultiplier)
 {
 	XMVECTOR vecStartToEnd = XMVectorSubtract(vecEnd, vecStart);
 	XMVECTOR vecDirection = XMVector3Normalize(vecStartToEnd);
 	float fDistance = XMVectorGetX(XMVector3Length(vecStartToEnd));
-	float fStartOffset = std::min(kfFighterBeamStartOffset, fDistance);
+	float fStartOffset = std::min(kfFighterBeamStartOffset * fEffectScale, fDistance);
 	XMVECTOR vecOffsetStart = XMVectorMultiplyAdd(XMVectorReplicate(fStartOffset), vecDirection, vecStart);
 	float fLength = fDistance - fStartOffset;
-	auto [vecTopLeft, vecTopRight, vecBottomLeft, vecBottomRight] = common::CalculateArea(vecOffsetStart, vecDirection, fLength, 0.0f, fHalfWidth);
+	auto [vecTopLeft, vecTopRight, vecBottomLeft, vecBottomRight] = common::CalculateArea(vecOffsetStart, vecDirection, fLength, 0.0f, fHalfWidth * fEffectScale);
 	engine::AreaLightsInterpolate::Sync(rFrameInterpolate, uiAreaLight,
 	{
 		.iTypeIndex = iTypeIndex,
 		.pVecVisiblePositions = {vecTopLeft, vecTopRight, vecBottomLeft, vecBottomRight},
 		.fIntensityMultiplier = fIntensityMultiplier,
+		.fLightingSizeScale = fEffectScale,
 	});
 }
 
@@ -207,10 +209,11 @@ static void RegisterFighterHitFlashEffect()
 	});
 }
 
-void SpawnFighterExplosion(Frame& __restrict rFrame, engine::GridCoord emitterCoordinate, XMVECTOR vecPosition, XMVECTOR vecDirection, float fPercent)
+void SpawnFighterExplosion(Frame& __restrict rFrame, engine::GridCoord emitterCoordinate, XMVECTOR vecPosition, XMVECTOR vecDirection, ShipController eController, float fPercent)
 {
+	float fEffectScale = ShipEffectScale(ShipType::kFighter, eController);
 	common::RandomEngine randomEngine(static_cast<uint64_t>(engine::Uuid::GenerateVisual(rFrame.postRender).iValue));
-	XMVECTOR vecJitteredPosition = common::RandomPositionJitter<kfFighterExplosionPositionJitter>(vecPosition, randomEngine);
+	XMVECTOR vecJitteredPosition = common::RandomPositionJitter(vecPosition, kfFighterExplosionPositionJitter * fEffectScale, randomEngine);
 	XMVECTOR vecJitteredDirection = common::RandomDirectionJitter<kfFighterExplosionDirectionJitter>(vecDirection, randomEngine);
 
 	engine::ExplosionsPostRender::Spawn(rFrame, emitterCoordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick),
@@ -226,6 +229,7 @@ void SpawnFighterExplosion(Frame& __restrict rFrame, engine::GridCoord emitterCo
 		.fSizePercent = fPercent * kfFighterExplosionSizeStart + (1.0f - fPercent) * kfFighterExplosionSizeEnd,
 		.fSmokePercent = fPercent * kfFighterExplosionSmoke,
 		.fTimePercent = fPercent,
+		.fSizeScale = fEffectScale,
 	}, randomEngine);
 }
 #endif
@@ -313,7 +317,7 @@ void FightersInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict r
 			{
 				.vecPosition = vecPosition,
 				.fIntensity = game::gWindDepositFightersIntensity.mfCurrent,
-				.fWidth = game::gWindDepositFightersWidth.mfCurrent,
+				.fWidth = game::gWindDepositFightersWidth.mfCurrent * ShipEffectScale(ShipType::kFighter, rPreviousPostRender.pController[i]),
 				.fLengthMultiplier = game::gWindDepositFightersLengthMultiplier.mfCurrent,
 			});
 		}
@@ -322,7 +326,7 @@ void FightersInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict r
 		if ((rCurrent.pBeamAreaLights[i].uuid.iValue != 0))
 		{
 			std::chrono::duration<float> fade = rPreviousPostRender.pNextBeamFireTimes[i] - deltaTime - (kFighterBeamCooldown - kFighterBeamFadeTime);
-			SyncFighterBeam(rCurrentFrameInterpolate, rCurrent.pBeamAreaLights[i], giFighterBeamAreaLightTypeIndex, vecPosition, rCurrent.pVecBeamEnds[i], 0.5f * gFighterBeamWidth.mfCurrent, fade / kFighterBeamFadeTime);
+			SyncFighterBeam(rCurrentFrameInterpolate, rCurrent.pBeamAreaLights[i], giFighterBeamAreaLightTypeIndex, vecPosition, rCurrent.pVecBeamEnds[i], 0.5f * gFighterBeamWidth.mfCurrent, ShipEffectScale(ShipType::kFighter, rPreviousPostRender.pController[i]), fade / kFighterBeamFadeTime);
 		}
 #endif // BT_CLIENT
 	}
@@ -405,7 +409,7 @@ void FightersPostRender::Spawn([[maybe_unused]] Frame& __restrict rFrame, [[mayb
 
 			float fPercent = rCurrentInterpolate.pDestroyedTimes[i] / kFighterDestroyTime;
 			XMVECTOR vecDirection = XMVector3Normalize(rCurrentPostRender.pVecVelocities[i]);
-			SpawnFighterExplosion(rFrame, rStaticData.coordinate, rCurrentInterpolate.pVecPositions[i], vecDirection, fPercent);
+			SpawnFighterExplosion(rFrame, rStaticData.coordinate, rCurrentInterpolate.pVecPositions[i], vecDirection, rCurrentPostRender.pController[i], fPercent);
 		}
 	}
 #endif // BT_CLIENT
@@ -421,7 +425,7 @@ void FightersInterpolate::ClientInitialize(Frame& rFrame, int64_t iIndex)
 	{
 		.vecPosition = rFighters.pVecPositions[iIndex],
 		.fIntensity = game::gWindDepositFightersIntensity.mfCurrent,
-		.fWidth = game::gWindDepositFightersWidth.mfCurrent,
+		.fWidth = game::gWindDepositFightersWidth.mfCurrent * ShipEffectScale(ShipType::kFighter, rFrame.postRender.pFighters->pController[iIndex]),
 		.fLengthMultiplier = game::gWindDepositFightersLengthMultiplier.mfCurrent,
 	});
 
@@ -470,6 +474,8 @@ bool FightersPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rInfo)
 	rCurrentInterpolate.pPushers[iIndex] = {};
 	engine::PushersPostRender::Add(rFrame, rCurrentInterpolate.pPushers[iIndex]);
 
+	// ClientInitialize reads the row's controller to size its wind trail.
+	rCurrentPostRender.pController[iIndex] = rInfo.eController;
 #if defined(BT_CLIENT)
 	FightersInterpolate::ClientInitialize(rFrame, iIndex);
 #endif
@@ -478,7 +484,6 @@ bool FightersPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rInfo)
 	// order for replay.
 	rCurrentInterpolate.pRegistryIds[iIndex] = engine::registry_id_t::Generate(rFrame.postRender);
 
-	rCurrentPostRender.pController[iIndex] = rInfo.eController;
 	rCurrentPostRender.pOrders[iIndex] = rInfo.orders;
 	// Flags describe reactions to the previous frame, so each spawned row starts from defaults. Entering a cell is a
 	// fresh spawn for navigation, cross-cell transfers included: a flagship navigates to an island destination and every

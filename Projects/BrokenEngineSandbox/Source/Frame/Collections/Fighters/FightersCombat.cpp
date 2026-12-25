@@ -31,7 +31,7 @@ extern int64_t giFighterBeamImpactControllerTypeIndex;
 extern int64_t giFighterBeamAreaLightTypeIndex;
 
 // Defined in Fighters.cpp.
-void SpawnFighterExplosion(Frame& __restrict rFrame, engine::GridCoord emitterCoordinate, XMVECTOR vecPosition, XMVECTOR vecDirection, float fPercent);
+void SpawnFighterExplosion(Frame& __restrict rFrame, engine::GridCoord emitterCoordinate, XMVECTOR vecPosition, XMVECTOR vecDirection, ShipController eController, float fPercent);
 #endif
 
 void XM_CALLCONV FightersPostRender::BeginExplosion(Frame& rFrame, [[maybe_unused]] engine::GridCoord emitterCoordinate, int64_t i, FXMVECTOR vecDamageDirection)
@@ -56,7 +56,7 @@ void XM_CALLCONV FightersPostRender::BeginExplosion(Frame& rFrame, [[maybe_unuse
 	engine::gpAudioManager->PlayOneShot3d(rFrame, data::kAudioExplosions80401__steveygos93__explosion2wavCrc, emitterCoordinate, rCurrentInterpolate.pVecPositions[i], gFighterDeathVolume.mfCurrent, gFighterDeathPitchMinimum.mfCurrent, gFighterDeathPitchRandom.mfCurrent);
 
 	XMVECTOR vecDirection = XMVector3Normalize(XMVectorSetZ(rCurrentPostRender.pVecVelocities[i], 0.0f));
-	SpawnFighterExplosion(rFrame, emitterCoordinate, rCurrentInterpolate.pVecPositions[i], vecDirection, 1.0f);
+	SpawnFighterExplosion(rFrame, emitterCoordinate, rCurrentInterpolate.pVecPositions[i], vecDirection, rCurrentPostRender.pController[i], 1.0f);
 #endif
 }
 
@@ -121,11 +121,12 @@ static bool FireBeam(Frame& rFrame, const engine::CellStaticData& rStaticData, i
 	});
 
 #if defined(BT_CLIENT)
+	float fEffectScale = ShipEffectScale(ShipType::kFighter, rCurrentPostRender.pController[i]);
 	engine::AreaLightsPostRender::Add(rFrame, rCurrentInterpolate.pBeamAreaLights[i], giFighterBeamAreaLightTypeIndex);
 	rCurrentInterpolate.pVecBeamEnds[i] = vecTargetAimPoint;
-	SyncFighterBeam(rFrame.interpolate, rCurrentInterpolate.pBeamAreaLights[i], giFighterBeamAreaLightTypeIndex, vecShooterPosition, vecTargetAimPoint, 0.5f * gFighterBeamWidth.mfCurrent, 1.0f);
+	SyncFighterBeam(rFrame.interpolate, rCurrentInterpolate.pBeamAreaLights[i], giFighterBeamAreaLightTypeIndex, vecShooterPosition, vecTargetAimPoint, 0.5f * gFighterBeamWidth.mfCurrent, fEffectScale, 1.0f);
 	engine::gpAudioManager->PlayOneShot3d(rFrame, data::kAudioBlaster514039__newlocknew__blastershot6sytrusrsmplmultiprcsngsinglewavCrc, rStaticData.coordinate, vecShooterPosition, gFighterBlasterVolume.mfCurrent, gFighterBlasterPitchMinimum.mfCurrent, gFighterBlasterPitchRandom.mfCurrent);
-	engine::PointLightsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), giFighterBeamImpactControllerTypeIndex, vecTargetAimPoint, 0.0f);
+	engine::PointLightsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), giFighterBeamImpactControllerTypeIndex, vecTargetAimPoint, 0.0f, fEffectScale);
 #endif
 	return true;
 }
@@ -168,7 +169,7 @@ void FightersPostRender::PostCollision([[maybe_unused]] Frame& __restrict rFrame
 #endif
 
 #if defined(BT_CLIENT)
-				engine::PointLightsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), giFighterHitFlashControllerTypeIndex, rResult.vecContactPoint, 0.0f);
+				engine::PointLightsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), giFighterHitFlashControllerTypeIndex, rResult.vecContactPoint, 0.0f, ShipEffectScale(ShipType::kFighter, rCurrentPostRender.pController[i]));
 #endif
 
 				if (rCurrentPostRender.pfHealths[i] <= 0.0f)

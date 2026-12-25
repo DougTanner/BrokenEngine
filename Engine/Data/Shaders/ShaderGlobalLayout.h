@@ -167,22 +167,19 @@ struct GlobalLayout
 	vec2 f2WindTilesInverse INIT; // (1/uiWindTilesX, 1/uiWindTilesY) (WindOccupancyDilate output-tile-center UV)
 
 	float fLightingObjectsAdd INIT;
-	float fLightingDepositCompress INIT;
 	// Uchimura tone curve inputs (LightCombine.comp). fCombineLinearStart and fCombineBlackTightness
 	// resolve CPU-side from normalized wrapper fractions, fCombineLinearLength folds into fCombineShoulderInputStart and
 	// fCombineShoulderOutputStart, and fCombineShoulderExponentCoefficient is -a / (P - S1) (the gCombineLinearStart wrapper bounds in LightingWrappersBase.h own P - S1's minimum).
 	float fCombineMaxBrightness INIT;
 	float fCombineContrast INIT;
 	float fCombineLinearStart INIT;
-	float fCombineToe INIT;
 	float fCombineBlackTightness INIT;
 	float fCombineShoulderInputStart INIT;
 	float fCombineShoulderOutputStart INIT;
 	float fCombineShoulderExponentCoefficient INIT;
 	float fCombineHuePreserve INIT;
-	// Pass normalization and exposure scaling divided by pass count, precomputed CPU-side (LightCombine.comp averaging).
-	float fCombinePassTotalScale INIT;
-	float pfCombineCurvePoints[kiMaxSpreadPasses] INIT; // Per-pass combine curve weights: LightingSpread.frag indexes by pass index; entries at or past fSpreadPassCount are unused
+	float fCombinePassTotalScale INIT; // gSpreadBrightness / kiSpreadReferencePassCount (LightCombine.comp averaging)
+	float pfCombineCurvePoints[kiMaxSpreadPasses] INIT; // gCombineCurve weights of the reference passes, split among the active passes: LightCombine.comp indexes by pass index; entries at or past fSpreadPassCount are unused
 	SpreadPassNormalizationLayout pSpreadPassNormalizations[kiMaxSpreadPasses] INIT; // Per-pass spread loop counts and weight-sum reciprocal: LightingSpread.frag indexes by pass index; entries at or past fSpreadPassCount are unused
 	float fLightingTerrain INIT; // gLightingTerrain * fLightingTimeOfDayMultiplier (CPU) (Terrain.frag)
 	float fLightingObjects INIT; // gLightingObjects * fLightingTimeOfDayMultiplier (CPU) * gPbrLighting * gPbrDayBrightness; 0 while GraphicsFlags::kDrawModelsOverWorld is set (Model.frag)
@@ -195,21 +192,16 @@ struct GlobalLayout
 	float fLightingTemporalBlend INIT; // EMA weight toward current; 1.0 on the first refresh so seeded history is never shown
 	vec2 f2LightingDepositSizeInverse INIT; // 1 / lighting deposit texture size (LightingDepositEdgeFade)
 
-	// Spread Start (radial directional spread)
+	// Spread Start (radial directional spread). LightingUniforms.cpp converts directionality, distance, and the height multiplier
+	// below from their settings to the active pass count.
 	float fSpreadDistanceStart INIT;
-	float fSpreadDecayStart INIT;
-	float fSpreadAccumulationDecayStart INIT;
 	float fSpreadDistanceFalloffStart INIT;
-	float fSpreadOutputCompressStart INIT;
 	float fSpreadPassCount INIT;
 
 	// Spread End (interpolation targets for last spread pass)
 	float fSpreadDirectionalityEnd INIT;
 	float fSpreadDistanceEnd INIT;
-	float fSpreadDecayEnd INIT;
-	float fSpreadAccumulationDecayEnd INIT;
 	float fSpreadDistanceFalloffEnd INIT;
-	float fSpreadOutputCompressEnd INIT;
 
 	float fSpreadHeightMultiplier INIT;
 	float fSpreadHeightEndHeightInverse INIT; // 1 / max(spreadHeightEndHeight, 0.001) (LightingSpread.frag height fade)

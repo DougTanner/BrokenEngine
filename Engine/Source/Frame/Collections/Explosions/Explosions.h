@@ -109,6 +109,7 @@ struct ExplosionsInterpolate : public Collection<ExplosionsInterpolate>,
 
 	uint8_t* __restrict puiTypeIndices = nullptr;
 	SimulationTime* __restrict pStartTimes = nullptr;
+	float* __restrict pfSizeScales = nullptr;
 
 	// Trail state (separate arrays - pTrails[j] is array of all explosions' j-th trail)
 	int32_t* __restrict piTrailCounts = nullptr;
@@ -120,7 +121,7 @@ struct ExplosionsInterpolate : public Collection<ExplosionsInterpolate>,
 
 	auto Members(this auto&& rSelf)
 	{
-		return std::tie(rSelf.puiTypeIndices, rSelf.pStartTimes, rSelf.piTrailCounts, rSelf.pTrailTimes, rSelf.pTrails, rSelf.pfTrailIntensities, rSelf.pVecTrailStartPositions, rSelf.pVecTrailEndPositions);
+		return std::tie(rSelf.puiTypeIndices, rSelf.pStartTimes, rSelf.pfSizeScales, rSelf.piTrailCounts, rSelf.pTrailTimes, rSelf.pTrails, rSelf.pfTrailIntensities, rSelf.pVecTrailStartPositions, rSelf.pVecTrailEndPositions);
 	}
 	auto OwnedHandles(this auto&& rSelf)
 	{
@@ -153,6 +154,7 @@ struct ExplosionsPostRender : public Collection<ExplosionsPostRender>
 		float fSizePercent = 1.0f;
 		float fSmokePercent = 1.0f;
 		float fTimePercent = 1.0f;
+		float fSizeScale = 1.0f;
 	};
 
 	// coordinate is the cell rSpawnInformation.vecPosition is local to.

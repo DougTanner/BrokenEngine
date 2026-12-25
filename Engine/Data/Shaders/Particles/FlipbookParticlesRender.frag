@@ -19,6 +19,8 @@ layout (set = 1, binding = kiFlipbookRenderBindingTextures) uniform sampler2DArr
 layout (location = 0) in vec3 f3InWorldPosition;
 layout (location = 1) in vec2 f2InTexcoord;
 layout (location = 2) in float fInNormalizedAge;
+// Match FlipbookParticlesRender.vert output so SPIR-V interface validation passes; not read here.
+layout (location = 3) in flat float fInSizePercentUnused;
 
 // Output
 layout (location = 0) out vec4 f4OutColor;

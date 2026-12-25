@@ -37,7 +37,7 @@ void WorldLightingShadowPipelines::CreateLightingPipelines()
 			.pVertexBuffer = &gpBufferManager->mQuadsVertexBuffer,
 			.vkTargetRenderPass = rTextures.mSpreadVkRenderPass,
 			.vkExtent3D = rTextures.mSpreadTextures.at(i)[0].mInfo.vkExtent3D,
-			.iColorAttachmentCount = 6,
+			.iColorAttachmentCount = 3,
 			.descriptorInfos =
 			{
 				{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
@@ -56,9 +56,9 @@ void WorldLightingShadowPipelines::CreateLightingPipelines()
 	Texture* ppSpreadBlue[shaders::kiMaxSpreadPasses] {};
 	for (int64_t i = 0; i < iPassCount; ++i)
 	{
-		ppSpreadRed[i] = &rTextures.mSpreadOnlyTextures.at(i)[0];
-		ppSpreadGreen[i] = &rTextures.mSpreadOnlyTextures.at(i)[1];
-		ppSpreadBlue[i] = &rTextures.mSpreadOnlyTextures.at(i)[2];
+		ppSpreadRed[i] = &rTextures.mSpreadTextures.at(i)[0];
+		ppSpreadGreen[i] = &rTextures.mSpreadTextures.at(i)[1];
+		ppSpreadBlue[i] = &rTextures.mSpreadTextures.at(i)[2];
 	}
 	gpPipelineManager->mCombinePipeline.Create(
 	{

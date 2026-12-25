@@ -37,7 +37,7 @@ void PuffsInterpolate::Update([[maybe_unused]] game::FrameInterpolate& __restric
 
 		rCurrent.pVecPositions[i] = vecPosition;
 		rCurrent.pfIntensities[i] = interpolated.fIntensity;
-		rCurrent.pfAreas[i] = interpolated.fArea;
+		rCurrent.pfAreas[i] = interpolated.fArea * rCurrent.pfAreaScales[i];
 		rCurrent.pfRotations[i] = interpolated.fRotation;
 	}
 }
@@ -46,7 +46,7 @@ void PuffsPostRender::Update([[maybe_unused]] game::Frame& __restrict rFrame, [[
 {
 }
 
-void XM_CALLCONV PuffsPostRender::AddControlled(game::Frame& __restrict rFrame, GridCoord coordinate, SimulationTime currentTime, int64_t iControllerTypeIndex, FXMVECTOR vecPosition)
+void XM_CALLCONV PuffsPostRender::AddControlled(game::Frame& __restrict rFrame, GridCoord coordinate, SimulationTime currentTime, int64_t iControllerTypeIndex, FXMVECTOR vecPosition, float fAreaScale)
 {
 	if (!gpCamera->InSpawnVisibleArea(coordinate, vecPosition))
 	{
@@ -61,9 +61,10 @@ void XM_CALLCONV PuffsPostRender::AddControlled(game::Frame& __restrict rFrame, 
 	AddControlledElement(rInterpolate, currentTime, iControllerTypeIndex, vecPosition, [&rInterpolate, &rPostRender]()
 	{
 		return AddElement(rInterpolate, rPostRender);
-	}, [&rInterpolate, &rController](int64_t iSpawnIndex)
+	}, [&rInterpolate, &rController, fAreaScale](int64_t iSpawnIndex)
 	{
-		rInterpolate.pfAreas[iSpawnIndex] = rController.pKeyframes[0].fArea * (rController.ppAreaScales[0] != nullptr ? rController.ppAreaScales[0]->mfCurrent : 1.0f);
+		rInterpolate.pfAreaScales[iSpawnIndex] = fAreaScale;
+		rInterpolate.pfAreas[iSpawnIndex] = rController.pKeyframes[0].fArea * (rController.ppAreaScales[0] != nullptr ? rController.ppAreaScales[0]->mfCurrent : 1.0f) * fAreaScale;
 		rInterpolate.pfIntensities[iSpawnIndex] = rController.pKeyframes[0].fIntensity * (rController.ppIntensityScales[0] != nullptr ? rController.ppIntensityScales[0]->mfCurrent : 1.0f);
 		rInterpolate.pfRotations[iSpawnIndex] = rController.pKeyframes[0].fRotation;
 	});

@@ -501,7 +501,6 @@ constexpr std::string_view kpCombineNames[3] {"CombineRed", "CombineGreen", "Com
 constexpr std::string_view kAmbientCombineName = "CombineAmbient";
 constexpr std::string_view kpHistoryNames[3] {"LightingHistoryRed", "LightingHistoryGreen", "LightingHistoryBlue"};
 static std::string sppSpreadNames[shaders::kiMaxSpreadPasses][3];
-static std::string sppSpreadOnlyNames[shaders::kiMaxSpreadPasses][3];
 
 void RenderTargetTextures::DestroyLightingTextures()
 {
@@ -523,7 +522,6 @@ void RenderTargetTextures::DestroyLightingTextures()
 	}
 	mSpreadVkFramebuffers.clear();
 	mSpreadTextures.clear();
-	mSpreadOnlyTextures.clear();
 
 	if (mSpreadVkRenderPass != VK_NULL_HANDLE)
 	{
@@ -678,7 +676,6 @@ void RenderTargetTextures::CreateLightingTextures()
 
 	// Size all spread containers up front before creating textures or taking element addresses.
 	mSpreadTextures = std::vector<std::array<Texture, 3>>(iPassCount);
-	mSpreadOnlyTextures = std::vector<std::array<Texture, 3>>(iPassCount);
 	mSpreadVkFramebuffers.assign(iPassCount, VK_NULL_HANDLE);
 	static constexpr std::string_view kpColorNames[3] {"Red", "Green", "Blue"};
 	for (int64_t i = 0; i < iPassCount; ++i)
@@ -704,29 +701,12 @@ void RenderTargetTextures::CreateLightingTextures()
 				.vkImageAspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
 				.eTextureLayout = TextureLayout::kShaderReadOnly,
 			});
-			sppSpreadOnlyNames[i][j] = std::format("SpreadOnly{}_{}", kpColorNames[j], i);
-			mSpreadOnlyTextures.at(i)[j].Create(TextureInfo
-			{
-				.textureFlags = {},
-				.name = sppSpreadOnlyNames[i][j],
-				.vkImageCreateFlags = 0,
-				.vkFormat = shaders::kVkFormatLighting,
-				.vkExtent3D = VkExtent3D {.width = static_cast<uint32_t>(iPassX), .height = static_cast<uint32_t>(iPassY), .depth = 1},
-				.iMipLevels = 1,
-				.iArrayLayers = 1,
-				.vkSampleCountFlagBits = VK_SAMPLE_COUNT_1_BIT,
-				.vkImageUsageFlags = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, // TRANSFER_SRC: agent dump_render_target readback
-				.vkImageViewType = VK_IMAGE_VIEW_TYPE_2D,
-				.vkImageAspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
-				.eTextureLayout = TextureLayout::kShaderReadOnly,
-			});
 		}
 	}
 
-	// Locations 0–2: accumulated (fed to next spread pass). Locations 3–5: spread-only (read by combine).
-	VkAttachmentDescription pVkSpreadAttachmentDescriptions[6] {};
-	VkAttachmentReference pVkSpreadAttachmentReferences[6] {};
-	for (int64_t i = 0; i < 6; ++i)
+	VkAttachmentDescription pVkSpreadAttachmentDescriptions[3] {};
+	VkAttachmentReference pVkSpreadAttachmentReferences[3] {};
+	for (int64_t i = 0; i < 3; ++i)
 	{
 		pVkSpreadAttachmentDescriptions[i] = VkAttachmentDescription
 		{
@@ -748,7 +728,7 @@ void RenderTargetTextures::CreateLightingTextures()
 		.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS,
 		.inputAttachmentCount = 0,
 		.pInputAttachments = nullptr,
-		.colorAttachmentCount = 6,
+		.colorAttachmentCount = 3,
 		.pColorAttachments = pVkSpreadAttachmentReferences,
 		.pResolveAttachments = nullptr,
 		.pDepthStencilAttachment = nullptr,
@@ -795,14 +775,11 @@ void RenderTargetTextures::CreateLightingTextures()
 
 	for (int64_t i = 0; i < iPassCount; ++i)
 	{
-		VkImageView pVkSpreadImageViews[6]
+		VkImageView pVkSpreadImageViews[3]
 		{
 			mSpreadTextures.at(i)[0].mVkImageView,
 			mSpreadTextures.at(i)[1].mVkImageView,
 			mSpreadTextures.at(i)[2].mVkImageView,
-			mSpreadOnlyTextures.at(i)[0].mVkImageView,
-			mSpreadOnlyTextures.at(i)[1].mVkImageView,
-			mSpreadOnlyTextures.at(i)[2].mVkImageView,
 		};
 		VkFramebufferCreateInfo vkSpreadFramebufferCreateInfo
 		{

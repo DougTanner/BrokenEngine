@@ -107,6 +107,7 @@ static void XM_CALLCONV SynchronizeBlaster(FrameInterpolate& rFrameInterpolate, 
 		{
 			.iTypeIndex = rType.iAreaLightTypeIndex,
 			.pVecVisiblePositions = {vecTopLeft, vecTopRight, vecBottomLeft, vecBottomRight},
+			.fLightingSizeScale = rType.fEffectScale,
 		});
 	}
 }
@@ -141,7 +142,7 @@ void BlastersInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict r
 			{
 				.vecPosition = vecPosition,
 				.fIntensity = rType.pWindTrailIntensityWrapper->mfCurrent,
-				.fWidth = rType.pWindTrailWidthWrapper->mfCurrent,
+				.fWidth = rType.pWindTrailWidthWrapper->mfCurrent * rType.fEffectScale,
 				.fLengthMultiplier = rType.pWindTrailLengthMultiplierWrapper->mfCurrent,
 			});
 		}
@@ -212,11 +213,12 @@ void BlastersPostRender::PostCollision([[maybe_unused]] Frame& __restrict rFrame
 			common::RandomEngine randomEngine(static_cast<uint64_t>(engine::Uuid::GenerateVisual(rFrame.postRender).iValue));
 			XMVECTOR vecCollisionPosition = outcome.vecTerrainPosition;
 
-			vecCollisionPosition = common::RandomPositionJitter<kfTerrainImpactJitter>(vecCollisionPosition, randomEngine);
+			float fEffectScale = BlastersInterpolate::sTypes.at(rCurrentInterpolate.puiTypeIndices[i]).fEffectScale;
+			vecCollisionPosition = common::RandomPositionJitter(vecCollisionPosition, kfTerrainImpactJitter * fEffectScale, randomEngine);
 
 			float fRotation = common::Random<XM_2PI>(randomEngine);
-			engine::PointLightsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), siTerrainCraterControllerIndex, vecCollisionPosition, fRotation);
-			engine::PuffsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), siTerrainPuffControllerIndex, vecCollisionPosition);
+			engine::PointLightsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), siTerrainCraterControllerIndex, vecCollisionPosition, fRotation, fEffectScale);
+			engine::PuffsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), siTerrainPuffControllerIndex, vecCollisionPosition, fEffectScale);
 			engine::gpAudioManager->PlayOneShot3d(rFrame, data::kAudioBlaster16793__pushtobreak__earth1wavCrc, rStaticData.coordinate, vecCollisionPosition, gTerrainImpactVolume.mfCurrent);
 #endif
 		}

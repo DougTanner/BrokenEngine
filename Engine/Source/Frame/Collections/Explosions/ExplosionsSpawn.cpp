@@ -43,6 +43,8 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 
 	rInterpolate.puiTypeIndices[iSpawnIndex] = static_cast<uint8_t>(rSpawnInformation.iTypeIndex);
 	rInterpolate.pStartTimes[iSpawnIndex] = currentTime;
+	float fSizeScale = rSpawnInformation.fSizeScale;
+	rInterpolate.pfSizeScales[iSpawnIndex] = fSizeScale;
 
 	rInterpolate.piTrailCounts[iSpawnIndex] = static_cast<int32_t>(rSpawnInformation.iTrailCount);
 
@@ -51,7 +53,7 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 	// Fire-and-forget effects: Primary puff
 	if (rType.iPrimaryPuffControllerTypeIndex != kiInvalidControllerType)
 	{
-		PuffsPostRender::AddControlled(rFrame, coordinate, currentTime, rType.iPrimaryPuffControllerTypeIndex, rSpawnInformation.vecPosition);
+		PuffsPostRender::AddControlled(rFrame, coordinate, currentTime, rType.iPrimaryPuffControllerTypeIndex, rSpawnInformation.vecPosition, fSizeScale);
 	}
 
 	// Fire-and-forget effects: Secondary explosions (staggered)
@@ -61,12 +63,12 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 
 	for (int64_t k = 0; k < iSecondaryExplosions; ++k, durationDelay += durationDelayDelta)
 	{
-		XMVECTOR vecSecondaryOffset = XMVector3RotateSafe(XMVectorSet(rType.fSecondaryPositionMinimum + std::pow(rSpawnInformation.fSizePercent, 1.5f) * common::Random<1.0f>(rRandomEngine) * rType.fSecondaryPositionJitter, 0.0f, 0.0f, 0.0f), XMQuaternionRotationRollPitchYaw(0.0f, 0.0f, common::Random<XM_2PI>(rRandomEngine)));
+		XMVECTOR vecSecondaryOffset = XMVector3RotateSafe(XMVectorSet(fSizeScale * (rType.fSecondaryPositionMinimum + std::pow(rSpawnInformation.fSizePercent, 1.5f) * common::Random<1.0f>(rRandomEngine) * rType.fSecondaryPositionJitter), 0.0f, 0.0f, 0.0f), XMQuaternionRotationRollPitchYaw(0.0f, 0.0f, common::Random<XM_2PI>(rRandomEngine)));
 		XMVECTOR vecSecondaryPosition = XMVectorAdd(vecSecondaryOffset, rSpawnInformation.vecPosition);
 
 		if (rType.iSecondaryPuffControllerTypeIndex != kiInvalidControllerType)
 		{
-			PuffsPostRender::AddControlled(rFrame, coordinate, currentTime + common::FloatSecondsToNanoseconds(durationDelay), rType.iSecondaryPuffControllerTypeIndex, vecSecondaryPosition);
+			PuffsPostRender::AddControlled(rFrame, coordinate, currentTime + common::FloatSecondsToNanoseconds(durationDelay), rType.iSecondaryPuffControllerTypeIndex, vecSecondaryPosition, fSizeScale);
 		}
 	}
 
@@ -74,7 +76,7 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 	if (rType.iWindRadialControllerTypeIndex != kiInvalidControllerType)
 	{
 		float fWindSizePercent = std::sqrt(rSpawnInformation.fSizePercent);
-		WindRadialsPostRender::AddControlled(rFrame, coordinate, currentTime, rType.iWindRadialControllerTypeIndex, rSpawnInformation.vecPosition, game::gWindDepositExplosionsIntensity.mfCurrent * fWindSizePercent, game::gWindDepositExplosionsWidth.mfCurrent * fWindSizePercent);
+		WindRadialsPostRender::AddControlled(rFrame, coordinate, currentTime, rType.iWindRadialControllerTypeIndex, rSpawnInformation.vecPosition, game::gWindDepositExplosionsIntensity.mfCurrent * fWindSizePercent, game::gWindDepositExplosionsWidth.mfCurrent * fWindSizePercent * fSizeScale);
 	}
 
 	XMVECTOR vecDirection2dNormal = XMVector3Normalize(XMVectorMultiply(XMVectorSet(1.0f, 1.0f, 0.0f, 0.0f), rSpawnInformation.vecDirection));
@@ -83,7 +85,9 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 	for (int64_t j = 0; j < iTrailCount; ++j)
 	{
 		std::chrono::duration<float> durationTrailTime = rSpawnInformation.fTimePercent * (rType.trailTimeMinimum + common::Random<1.0f>(rRandomEngine) * rType.trailTimeRandom);
-		float fTrailIntensity = rSpawnInformation.fSmokePercent * (rType.fTrailIntensityMinimum + common::Random<1.0f>(rRandomEngine) * rType.fTrailIntensityRandom);
+		// SmokeTrailsInterpolate::Render divides the deposit by the distance the trail covers, so scaling the intensity
+		// with the trail's length keeps its density.
+		float fTrailIntensity = fSizeScale * rSpawnInformation.fSmokePercent * (rType.fTrailIntensityMinimum + common::Random<1.0f>(rRandomEngine) * rType.fTrailIntensityRandom);
 
 		XMVECTOR vecTrailDirection = vecDirection2dNormal;
 		if (j != 0)
@@ -91,8 +95,8 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 			vecTrailDirection = common::RotateDirectionAboutZ(vecTrailDirection, rSpawnInformation.fTrailAngle * (common::Random(rRandomEngine) - 0.5f));
 		}
 
-		XMVECTOR vecTrailStart = XMVectorMultiplyAdd(vecTrailDirection, XMVectorReplicate(rType.fTrailStart), rSpawnInformation.vecPosition);
-		float fTrailLength = rType.fTrailLengthMinimum + common::Random<1.0f>(rRandomEngine) * rType.fTrailLengthRandom;
+		XMVECTOR vecTrailStart = XMVectorMultiplyAdd(vecTrailDirection, XMVectorReplicate(rType.fTrailStart * fSizeScale), rSpawnInformation.vecPosition);
+		float fTrailLength = fSizeScale * (rType.fTrailLengthMinimum + common::Random<1.0f>(rRandomEngine) * rType.fTrailLengthRandom);
 
 		// j == 0 is the central trail along the explosion direction; j > 0 are angle-jittered side trails
 		bool bPrimary = (j == 0);
@@ -108,7 +112,7 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 
 		// Update fades the trail from its configured starting intensity.
 		smoke_trails_t trailId;
-		SmokeTrailsPostRender::Add(rFrame, trailId, ExplosionsInterpolate::siExplosionTrailTypeIndex);
+		SmokeTrailsPostRender::Add(rFrame, trailId, ExplosionsInterpolate::siExplosionTrailTypeIndex, fSizeScale);
 
 		rInterpolate.pTrails[j][iSpawnIndex] = trailId;
 		rInterpolate.pfTrailIntensities[j][iSpawnIndex] = fTrailIntensity;
@@ -159,7 +163,7 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 	ParticleManager::SpawnFlipbook(
 	{
 		.f4Position = f4FlipbookPosition,
-		.fSizePercent = rSpawnInformation.fSizePercent,
+		.fSizePercent = rSpawnInformation.fSizePercent * fSizeScale,
 		.fTimePercent = std::max(rSpawnInformation.fTimePercent, 0.1f),
 		.fAge = 0.0f,
 		.fRotation = fPrimaryRotation,
@@ -167,12 +171,12 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 
 	for (int64_t i = 0; i < iTotalParticles; ++i)
 	{
-		XMVECTOR vecParticlePosition = common::RandomPositionJitter(rSpawnInformation.vecPosition, rType.fParticlePositionJitter * fPositionJitterScale, rRandomEngine);
+		XMVECTOR vecParticlePosition = common::RandomPositionJitter(rSpawnInformation.vecPosition, rType.fParticlePositionJitter * fPositionJitterScale * fSizeScale, rRandomEngine);
 
-		float fVelocityMagnitude = rType.fParticleVelocityMinimum * fVelocityBaseScale + common::Random<1.0f>(rRandomEngine) * rType.fParticleVelocityRandom * fVelocitySpreadScale;
+		float fVelocityMagnitude = fSizeScale * (rType.fParticleVelocityMinimum * fVelocityBaseScale + common::Random<1.0f>(rRandomEngine) * rType.fParticleVelocityRandom * fVelocitySpreadScale);
 		XMVECTOR vecVelocity = XMVectorMultiply(XMVectorReplicate(fVelocityMagnitude), vecDirection2dNormal);
 		vecVelocity = XMVector3RotateSafe(vecVelocity, XMQuaternionRotationRollPitchYaw(0.0f, 0.0f, -0.5f * rSpawnInformation.fParticleAngle + rSpawnInformation.fParticleAngle * common::Random(rRandomEngine)));
-		vecVelocity = XMVectorSetZ(vecVelocity, rType.fParticleVerticalVelocityMinimum * fVerticalVelocityBaseScale + common::Random<1.0f>(rRandomEngine) * rType.fParticleVerticalVelocityRandom * fVerticalVelocitySpreadScale);
+		vecVelocity = XMVectorSetZ(vecVelocity, fSizeScale * (rType.fParticleVerticalVelocityMinimum * fVerticalVelocityBaseScale + common::Random<1.0f>(rRandomEngine) * rType.fParticleVerticalVelocityRandom * fVerticalVelocitySpreadScale));
 		XMFLOAT4A f4Velocity {};
 		XMStoreFloat4A(&f4Velocity, vecVelocity);
 
@@ -198,10 +202,10 @@ bool ExplosionsPostRender::Spawn(game::Frame& __restrict rFrame, GridCoord coord
 			.iColor = static_cast<int32_t>(uiParticleColor),
 			.iColorEnd = static_cast<int32_t>(rType.uiParticleColorEnd),
 			.fVelocityDecay = rType.fParticleVelocityDecay * fVelocityDecayScale,
-			.fGravity = rType.fParticleGravity * fGravityScale,
+			.fGravity = rType.fParticleGravity * fGravityScale * fSizeScale,
 			.fIntensityDecay = rType.fParticleIntensityDecay * fIntensityDecayScale,
 			.fSize = rType.fParticleWidth * fWidthScale,
-			.fLength = rType.fParticleLength * fLengthScale * (1.0f + fLengthJitter * fLengthSpreadScale),
+			.fLength = rType.fParticleLength * fLengthScale * (1.0f + fLengthJitter * fLengthSpreadScale) * fSizeScale,
 			.fVisibleIntensity = fParticleIntensity,
 			.fIntensityPower = rType.fParticleIntensityPower * fIntensityPowerScale,
 			.f4Position = f4Position,

@@ -21,15 +21,14 @@ struct LightingLevelValues
 	float fDepositTextureMultiplier = 0.0f;
 	float fSpreadTextureMultiplierStart = 0.0f;
 	float fSpreadTextureMultiplierEnd = 0.0f;
-	float fSpreadPassCount = 0.0f;
 	float fBlurSampleCount = 0.0f;
 };
 
 constexpr LightingLevelValues kpLightingLevels[kiLevelCount]
 {
-	{.fDepositTextureMultiplier = 0.5f, .fSpreadTextureMultiplierStart = 0.03f, .fSpreadTextureMultiplierEnd = 0.0075f, .fSpreadPassCount = 26.0f, .fBlurSampleCount = 132.0f},
-	{.fDepositTextureMultiplier = 1.0f, .fSpreadTextureMultiplierStart = 0.05f, .fSpreadTextureMultiplierEnd = 0.01f, .fSpreadPassCount = 40.0f, .fBlurSampleCount = 200.0f},
-	{.fDepositTextureMultiplier = 1.0f, .fSpreadTextureMultiplierStart = 0.075f, .fSpreadTextureMultiplierEnd = 0.015f, .fSpreadPassCount = 40.0f, .fBlurSampleCount = 300.0f},
+	{.fDepositTextureMultiplier = 0.5f, .fSpreadTextureMultiplierStart = 0.09f, .fSpreadTextureMultiplierEnd = 0.0005f, .fBlurSampleCount = 224.0f},
+	{.fDepositTextureMultiplier = 1.0f, .fSpreadTextureMultiplierStart = 0.19f, .fSpreadTextureMultiplierEnd = 0.000667f, .fBlurSampleCount = 341.0f},
+	{.fDepositTextureMultiplier = 1.0f, .fSpreadTextureMultiplierStart = 0.2f, .fSpreadTextureMultiplierEnd = 0.001f, .fBlurSampleCount = 512.0f},
 };
 
 constexpr float kpfSmokeSimulationPixels[kiLevelCount] {0.75f, 1.0f, 1.5f};
@@ -64,7 +63,6 @@ void ApplyLightingLevel()
 	// DT: TEMP engine::gLightingDepositTextureMultiplier.Set(rValues.fDepositTextureMultiplier);
 	engine::gSpreadTextureMultiplierStart.Set(rValues.fSpreadTextureMultiplierStart);
 	engine::gSpreadTextureMultiplierEnd.Set(rValues.fSpreadTextureMultiplierEnd);
-	// DT: TEMP engine::gSpreadPassCount.Set(rValues.fSpreadPassCount);
 	engine::gLightingBlurSampleCount.Set(rValues.fBlurSampleCount);
 }
 

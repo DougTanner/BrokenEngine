@@ -17,10 +17,9 @@ depositor from Particles (`../Particles/AGENTS.md`).
 - Area and point deposits fade against the padded lighting-texture boundary, not
   the visible-area edge. Rotation can move point-light texture coordinates
   outside `[0,1]`, so that path uses clamped sampling.
-- Each spread pass carries an accumulation chain for the next pass and emits a
-  separate pre-accumulation snapshot weighted by the combine curve. Combine sums
-  the snapshots; substituting accumulated outputs changes the intended
-  multi-pass weighting. `kRingConstants` in `LightingSpread.frag` and
+- Each spread pass outputs only a blur of the pass before it, dimmed by the
+  height fade, and never adds light; pass 0 reads the deposit and also deepens
+  each light's color. `kRingConstants` in `LightingSpread.frag` and
   `SpreadPassNormalizationLayout::f2WeightSumInverse` in `LightingUniforms.cpp`
   must stay paired on per-ring normalization of the directional lobes. The
   shader ring loop's derived per-ring tap count at both interpolation endpoints
@@ -29,18 +28,26 @@ depositor from Particles (`../Particles/AGENTS.md`).
   must not exceed `kuiMaxRingDirectionCount` without updating
   `kuiMaxRingDirectionCount` and `kRingConstants` together in
   `LightingSpread.frag`.
-- Combine (`LightCombine.comp`) normalizes the snapshots and tone maps them into
-  the directional combine targets (`RenderTargetTextures::mpCombineTextures`);
-  `f3MaxCap` in `LightCombine.comp` owns the directional gain-cap and headroom
-  contract. `LightingTemporal.comp` owns the directional temporal blend,
-  rejecting history whose reprojected coordinate leaves `[0, 1]`; reset uses
-  current data only. History copy then reads the resolved directional outputs to
-  publish history and derive the precomputed ambient target, so ambient matches
-  those clamped outputs with no separate ambient history. That ambient target
-  holds the average of the stored EWNS values (formula at `combineImageAmbient`
-  in `LightingHistoryCopy.comp`), so a consumer reads ambient in one texture
-  sample instead of sampling the directional targets. Combine, temporal, and
-  history copy dispatch over the whole combine texture.
+- `gSpreadPassCount` mainly sets smoothness; brightness and reach stay about the
+  same only at counts near `kiSpreadReferencePassCount`. `RenderLightingGlobal`
+  (`LightingUniforms.cpp`) converts the spread distance, directionality, height
+  fade, and combine curve weights from `kiSpreadReferencePassCount` passes to
+  the active count, so a new per-pass effect that compounds along the chain
+  needs its own conversion there.
+- Combine (`LightCombine.comp`) alone applies each pass's combine curve weight,
+  then sums the passes, scales the sum by `gSpreadBrightness` over
+  `kiSpreadReferencePassCount`, and tone maps it into the directional combine
+  targets (`RenderTargetTextures::mpCombineTextures`); `f3MaxCap` in
+  `LightCombine.comp` owns the directional gain-cap and headroom contract.
+  `LightingTemporal.comp` owns the directional temporal blend, rejecting history
+  whose reprojected coordinate leaves `[0, 1]`; reset uses current data only.
+  History copy then reads the resolved directional outputs to publish history
+  and derive the precomputed ambient target, so ambient matches those clamped
+  outputs with no separate ambient history. That ambient target holds the
+  average of the stored EWNS values (formula at `combineImageAmbient` in
+  `LightingHistoryCopy.comp`), so a consumer reads ambient in one texture sample
+  instead of sampling the directional targets. Combine, temporal, and history
+  copy dispatch over the whole combine texture.
 - Light-type textures are pre-blurred for deposits. Visible sprites continue
   sampling the original textures.
 

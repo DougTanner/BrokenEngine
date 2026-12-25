@@ -27,17 +27,13 @@ void RenderLightingSection(TweaksScreen& rScreen)
 
 				rScreen.WrapperSeparatorText("2. Deposit");
 				rScreen.WrapperSlider("Lighting Deposit Texture Multiplier", gLightingDepositTextureMultiplier, 1.0f);
-				rScreen.WrapperSlider("Lighting Deposit Compress", gLightingDepositCompress, 1.0f);
 				rScreen.WrapperSlider("Area Light Area Multiplier", gAreaLightAreaMultiplier, 1.0f);
 				rScreen.WrapperSlider("Area Light Forced Square", gAreaLightForcedSquare, 1.0f);
 				rScreen.ChevronIndexSelector("Explosion Light Texture", gExplosionLightTexture, TextureManager::kpExplosionLightNames);
 
 				rScreen.WrapperSeparatorText("3a. Spread");
+				rScreen.WrapperSlider("Spread Brightness", gSpreadBrightness, 1.0f);
 				rScreen.WrapperSlider("Spread Pass Count", gSpreadPassCount, 1.0f);
-				rScreen.WrapperSlider("Spread Decay", gSpreadDecay, 1.0f);
-				rScreen.WrapperSlider("Spread Decay End", gSpreadDecayEnd, 1.0f);
-				rScreen.WrapperSlider("Spread Accumulation Decay", gSpreadAccumulationDecay, 1.0f);
-				rScreen.WrapperSlider("Spread Accumulation Decay End", gSpreadAccumulationDecayEnd, 1.0f);
 				rScreen.WrapperSlider("Spread Texture Multiplier Start", gSpreadTextureMultiplierStart, 1.0f);
 				rScreen.WrapperSlider("Spread Texture Multiplier End", gSpreadTextureMultiplierEnd, 1.0f);
 
@@ -65,10 +61,6 @@ void RenderLightingSection(TweaksScreen& rScreen)
 				rScreen.WrapperSlider("Spread Height End Height", gSpreadHeightEndHeight, 1.0f);
 				rScreen.WrapperSlider("Spread Height Power", gSpreadHeightPower, 1.0f);
 
-				rScreen.WrapperSeparatorText("3d. Spread Output");
-				rScreen.WrapperSlider("Spread Output Compress", gSpreadOutputCompress, 1.0f);
-				rScreen.WrapperSlider("Spread Output Compress End", gSpreadOutputCompressEnd, 1.0f);
-
 				ImGui::EndTable();
 			}
 			ImGui::EndTabItem();
@@ -84,23 +76,14 @@ void RenderLightingSection(TweaksScreen& rScreen)
 				rScreen.WrapperSlider("Combine Contrast", gCombineContrast, 1.0f);
 				rScreen.WrapperSlider("Combine Linear Start", gCombineLinearStart, 1.0f);
 				rScreen.WrapperSlider("Combine Linear Length", gCombineLinearLength, 1.0f);
-				rScreen.WrapperSlider("Combine Toe", gCombineToe, 1.0f);
 				rScreen.WrapperSlider("Combine Black Tightness", gCombineBlackTightness, 1.0f);
-				rScreen.WrapperSlider("Combine Pass Normalize", gCombinePassNormalize, 1.0f);
-				rScreen.WrapperSlider("Combine Exposure Pass Scale", gCombineExposurePassScale, 1.0f);
 				rScreen.WrapperSlider("Combine Hue Preserve", gCombineHuePreserve, 1.0f);
 				WrapperToggle("Combine Directional Enabled", &gCombineDirectionalEnabled);
 				WrapperToggle("Combine Ambient Enabled", &gCombineAmbientEnabled);
 
 				ImGui::TableNextColumn();
 
-				if (ImGui::Button(gbUseCombineCurveNew ? "Using: New Curve" : "Using: Old Curve"))
-				{
-					gbUseCombineCurveNew = !gbUseCombineCurveNew;
-				}
-
-				CurveData& rActiveCurve = gbUseCombineCurveNew ? gCombineCurveNew : gCombineCurveOld;
-				if (CurveWidget("Pass Contribution Curve", rActiveCurve) && ImGui::GetIO().MouseDown[0])
+				if (CurveWidget("Pass Contribution Curve", gCombineCurve) && ImGui::GetIO().MouseDown[0])
 				{
 					rScreen.mActiveSlider = "Combine Curve";
 				}
@@ -109,14 +92,13 @@ void RenderLightingSection(TweaksScreen& rScreen)
 				{
 					// Heap: the clipboard text is a std::string built on one button click.
 					ScopedSuppressAllocationTracking suppress;
-					const char* pcName = gbUseCombineCurveNew ? "gCombineCurveNew" : "gCombineCurveOld";
-					std::string curveText = std::format("CurveData {}({{", pcName);
-					for (int64_t i = 0; i < std::ssize(rActiveCurve.mPoints); ++i)
+					std::string curveText = "CurveData gCombineCurve({";
+					for (int64_t i = 0; i < std::ssize(gCombineCurve.mPoints); ++i)
 					{
-						const ImVec2& rPoint = rActiveCurve.mPoints.at(i);
+						const ImVec2& rPoint = gCombineCurve.mPoints.at(i);
 						curveText += std::format("{}ImVec2({:#}f, {:#}f)", i == 0 ? "" : ", ", rPoint.x, rPoint.y);
 					}
-					curveText += std::format("}}, {:.4f}f, {:.4f}f);", rActiveCurve.mfYMinimum, rActiveCurve.mfYMaximum);
+					curveText += std::format("}}, {:.4f}f, {:.4f}f);", gCombineCurve.mfYMinimum, gCombineCurve.mfYMaximum);
 					ImGui::SetClipboardText(curveText.c_str());
 					LOG(kGraphics, kInfo, "{}", curveText.c_str());
 				}

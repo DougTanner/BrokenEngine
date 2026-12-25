@@ -30,8 +30,8 @@ template struct Collection<game::OmnisPostRender>;
 namespace game
 {
 
-constexpr float kfBlasterSizeX = kfOmniRadius * 0.3333f;
-constexpr float kfBlasterSizeY = kfOmniRadius * 1.0f;
+constexpr float kfBlasterSizeX = 0.36663f;
+constexpr float kfBlasterSizeY = 1.1f;
 
 
 constexpr int64_t kiExplosionBaseParticleCount = 16;
@@ -64,16 +64,21 @@ void OmnisInterpolate::Register()
 	});
 #endif // BT_CLIENT
 
-	BlastersInterpolate::RegisterType(siBlasterTypeIndex,
+	for (int64_t i = 0; i < std::ssize(siBlasterTypeIndices); ++i)
 	{
-		.f2Size = {kfBlasterSizeX, kfBlasterSizeY},
-		.iAreaLightTypeIndex = siAreaLightTypeIndex,
+		float fEffectScale = ShipEffectScale(ShipType::kOmni, static_cast<ShipController>(i));
+		BlastersInterpolate::RegisterType(siBlasterTypeIndices[i],
+		{
+			.f2Size = {kfBlasterSizeX * fEffectScale, kfBlasterSizeY * fEffectScale},
+			.iAreaLightTypeIndex = siAreaLightTypeIndex,
 #if defined(BT_CLIENT)
-		.pWindTrailIntensityWrapper = &gWindDepositOmniBlastersIntensity,
-		.pWindTrailWidthWrapper = &gWindDepositOmniBlastersWidth,
-		.pWindTrailLengthMultiplierWrapper = &gWindDepositOmniBlastersLengthMultiplier,
+			.fEffectScale = fEffectScale,
+			.pWindTrailIntensityWrapper = &gWindDepositOmniBlastersIntensity,
+			.pWindTrailWidthWrapper = &gWindDepositOmniBlastersWidth,
+			.pWindTrailLengthMultiplierWrapper = &gWindDepositOmniBlastersLengthMultiplier,
 #endif
-	});
+		});
+	}
 
 #if defined(BT_CLIENT)
 	engine::ExplosionsInterpolate::RegisterType(siExplosionTypeIndex,
@@ -212,7 +217,7 @@ void OmnisPostRender::Spawn([[maybe_unused]] Frame& __restrict rFrame, [[maybe_u
 			{
 				.vecPosition = rCurrentInterpolate.pVecPositions[i],
 				.fIntensity = game::gWindDepositOmniIntensity.mfCurrent,
-				.fWidth = game::gWindDepositOmniWidth.mfCurrent,
+				.fWidth = game::gWindDepositOmniWidth.mfCurrent * ShipEffectScale(ShipType::kOmni, rCurrentPostRender.pController[i]),
 				.fLengthMultiplier = game::gWindDepositOmniLengthMultiplier.mfCurrent,
 			});
 		}

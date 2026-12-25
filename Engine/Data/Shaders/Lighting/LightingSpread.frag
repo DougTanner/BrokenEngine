@@ -28,20 +28,9 @@ layout (location = 1) in vec2 f2InTexcoord;
 layout (location = 0) out vec4 f4OutRed;
 layout (location = 1) out vec4 f4OutGreen;
 layout (location = 2) out vec4 f4OutBlue;
-layout (location = 3) out vec4 f4OutRedSpread;
-layout (location = 4) out vec4 f4OutGreenSpread;
-layout (location = 5) out vec4 f4OutBlueSpread;
 
-// Reinhard compression preserves hue and EWNS lobe proportions using a rotationally invariant scalar EWNS energy. Zero strength leaves RGB unchanged, and zero RGB stays zero.
-void CompressHuePreserving(inout vec4 f4Red, inout vec4 f4Green, inout vec4 f4Blue, float fCompress)
-{
-	// Equal EWNS lobe weights scale compression strength without per-lobe angular bias.
-	float fAverageLobe = max(dot(f4Red + f4Green + f4Blue, vec4(0.3f)) * (1.0f / 3.0f), 0.0f);
-	float fRatio = 1.0f / (1.0f + fAverageLobe * fCompress);
-	f4Red *= fRatio;
-	f4Green *= fRatio;
-	f4Blue *= fRatio;
-}
+// Pass 0 scales each color by its share of the strongest color raised to this power, so weaker colors fade and the strongest is unchanged.
+const float kfColorDeepenPower = 3.3f;
 
 const uint32_t kuiMinRingDirectionCount = 4u;
 const uint32_t kuiMaxRingDirectionCount = 55u;
@@ -112,9 +101,6 @@ void main()
 	// Interpolate spread parameters between Start and End
 	float fSpreadDistance = mix(globalLayout.fSpreadDistanceStart, globalLayout.fSpreadDistanceEnd, fT);
 	const bool bZeroSpreadDistance = fSpreadDistance == 0.0f;
-	float fDecay = mix(globalLayout.fSpreadDecayStart, globalLayout.fSpreadDecayEnd, fT);
-	float fAccumulationDecay = mix(globalLayout.fSpreadAccumulationDecayStart, globalLayout.fSpreadAccumulationDecayEnd, fT);
-	float fOutputCompress = mix(globalLayout.fSpreadOutputCompressStart, globalLayout.fSpreadOutputCompressEnd, fT);
 
 	// Height fade: attenuate spread above base height.
 	vec2 f2WorldPos = VisibleAreaToWorld(f2InTexcoord, globalLayout.f4LightingArea);
@@ -123,8 +109,8 @@ void main()
 	float fElevation = texture(elevationSampler, f2ElevTexcoord).x;
 	float fHeightT = clamp((fElevation - globalLayout.fBaseHeight) * globalLayout.fSpreadHeightEndHeightInverse, 0.0f, 1.0f);
 	float fHeightFade = pow(fHeightT, globalLayout.fSpreadHeightPower) * globalLayout.fSpreadHeightMultiplier;
-	fSpreadDistance *= 1.0f - fHeightFade;
-	fDecay *= 1.0f - fHeightFade;
+	float fHeightFactor = 1.0f - fHeightFade;
+	fSpreadDistance *= fHeightFactor;
 
 	// Test the uniform pre-fade radius so implicit-LOD reads stay in dynamically uniform control flow.
 	if (bZeroSpreadDistance)
@@ -133,11 +119,6 @@ void main()
 		f4OutRed = texture(redSampler, f2InTexcoord);
 		f4OutGreen = texture(greenSampler, f2InTexcoord);
 		f4OutBlue = texture(blueSampler, f2InTexcoord);
-
-		if (fPassIndex < 0.5f)
-		{
-			CompressHuePreserving(f4OutRed, f4OutGreen, f4OutBlue, globalLayout.fLightingDepositCompress);
-		}
 	}
 	else
 	{
@@ -179,12 +160,6 @@ void main()
 				vec4 f4Green = texture(greenSampler, f2Coord);
 				vec4 f4Blue = texture(blueSampler, f2Coord);
 
-				// Pass 0 compresses deposit samples before directional weighting.
-				if (fPassIndex < 0.5f)
-				{
-					CompressHuePreserving(f4Red, f4Green, f4Blue, globalLayout.fLightingDepositCompress);
-				}
-
 				// Weight each EWNS lobe (+x, -x, -y, +y in texcoord space) along f2Direction so each lobe sums to N / pi per ring.
 				vec4 f4DirectedAlign = max(vec4(f2Direction.x, -f2Direction.x, -f2Direction.y, f2Direction.y), vec4(0.0f)) * f4RingScale;
 				vec4 f4SpreadWeight = mix(vec4(1.0f), f4DirectedAlign, fDirectionality) * fRingFalloff;
@@ -204,24 +179,18 @@ void main()
 		f4OutBlue *= fWeightSumInverse;
 	}
 
-	f4OutRed *= fDecay;
-	f4OutGreen *= fDecay;
-	f4OutBlue *= fDecay;
-
-	// Per-pass output Reinhard compression across scalar EWNS energy; identity when fOutputCompress == 0.
-	CompressHuePreserving(f4OutRed, f4OutGreen, f4OutBlue, fOutputCompress);
-
-	// Spread-only outputs: pre-accumulation snapshot, weighted by the per-pass curve, read by LightCombine
-	float fCurveWeight = globalLayout.pfCombineCurvePoints[uiPassIndex];
-	f4OutRedSpread = f4OutRed * fCurveWeight;
-	f4OutGreenSpread = f4OutGreen * fCurveWeight;
-	f4OutBlueSpread = f4OutBlue * fCurveWeight;
-
-	// Accumulate: add source pixel value to carry forward through passes (skip first pass — deposit already sampled)
-	if (fPassIndex > 0.0f)
+	if (fPassIndex < 0.5f)
 	{
-		f4OutRed += fAccumulationDecay * texture(redSampler, f2InTexcoord);
-		f4OutGreen += fAccumulationDecay * texture(greenSampler, f2InTexcoord);
-		f4OutBlue += fAccumulationDecay * texture(blueSampler, f2InTexcoord);
+		// One scale per color across its four lobes keeps the light's direction.
+		vec3 f3Sum = vec3(dot(f4OutRed, vec4(1.0f)), dot(f4OutGreen, vec4(1.0f)), dot(f4OutBlue, vec4(1.0f)));
+		float fStrongest = max(max(f3Sum.r, max(f3Sum.g, f3Sum.b)), kfEpsilon);
+		vec3 f3Scale = pow(f3Sum / fStrongest, vec3(kfColorDeepenPower));
+		f4OutRed *= f3Scale.r;
+		f4OutGreen *= f3Scale.g;
+		f4OutBlue *= f3Scale.b;
 	}
+
+	f4OutRed *= fHeightFactor;
+	f4OutGreen *= fHeightFactor;
+	f4OutBlue *= fHeightFactor;
 }

@@ -288,7 +288,7 @@ void CommandDescribeScene(const nlohmann::json& rParameters, nlohmann::json& rRe
 				{
 					{"alignment", rBlastersPost.pAlignments[i].uiValue},
 					{"windTrailIntensity", rType.pWindTrailIntensityWrapper->mfCurrent},
-					{"windTrailWidth", rType.pWindTrailWidthWrapper->mfCurrent},
+					{"windTrailWidth", rType.pWindTrailWidthWrapper->mfCurrent * rType.fEffectScale},
 					{"windTrailLengthMultiplier", rType.pWindTrailLengthMultiplierWrapper->mfCurrent},
 				};
 			});

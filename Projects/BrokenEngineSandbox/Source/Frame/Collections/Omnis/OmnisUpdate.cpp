@@ -28,7 +28,9 @@ constexpr float kfOmniCirclingLeadSin = 0.4539905f;
 constexpr float kfShieldShrinkSpeed = 1.5f;
 constexpr float kfShieldRotationSpeed = 4.0f;
 
-constexpr float kfHexShieldSizeScale = kfOmniRadius * 1.334f;
+// Shield fSize as a multiple of the model's hull reach. The hit wave in HexShield.vert can pull the shell inward, so this
+// margin holds the shell farther from the hull.
+constexpr float kfHexShieldSizeScale = 1.1f;
 constexpr float kfHexShieldColorMix = 0.85f;
 constexpr float kfHexShieldFadeThreshold = 0.25f;
 
@@ -114,7 +116,7 @@ void OmnisInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict rFra
 			{
 				.vecPosition = vecPosition,
 				.fIntensity = game::gWindDepositOmniIntensity.mfCurrent,
-				.fWidth = game::gWindDepositOmniWidth.mfCurrent,
+				.fWidth = game::gWindDepositOmniWidth.mfCurrent * ShipEffectScale(ShipType::kOmni, rPreviousPostRender.pController[i]),
 				.fLengthMultiplier = game::gWindDepositOmniLengthMultiplier.mfCurrent,
 			});
 		}
@@ -155,7 +157,7 @@ void OmnisInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict rFra
 				.pfVertexIntensities = {},
 				.pfFragmentIntensities = {},
 				.fLightingIntensity = gHexShieldLightingIntensity.mfCurrent,
-				.fSize = rCurrent.pfShieldShrinks[i] * kfHexShieldSizeScale,
+				.fSize = rCurrent.pfShieldShrinks[i] * kfHexShieldSizeScale * kShipHitboxTypes[std::to_underlying(ShipType::kOmni)].hullReaches[std::to_underlying(rPreviousPostRender.pController[i])],
 				.fColorMix = kfHexShieldColorMix,
 			};
 
@@ -183,7 +185,7 @@ void OmnisInterpolate::Update([[maybe_unused]] FrameInterpolate& __restrict rFra
 			{
 				float fTime = static_cast<float>(rFrameInterpolate.iTick) * engine::kfDeltaTime + rFrameInterpolate.fDeltaTime;
 				float fPulse = 0.5f + 0.5f * std::sin(XM_2PI * kfOmniHealBeamPulseFrequency * fTime);
-				SyncFighterBeam(rFrameInterpolate, rCurrent.pHealBeamAreaLights[i], siHealBeamAreaLightTypeIndex, ShipPosition(rPreviousFrame.interpolate, *optionalFlagship), vecPosition, 0.5f * gOmniHealBeamWidth.mfCurrent, std::lerp(kfOmniHealBeamPulseMinimum, 1.0f, fPulse));
+				SyncFighterBeam(rFrameInterpolate, rCurrent.pHealBeamAreaLights[i], siHealBeamAreaLightTypeIndex, ShipPosition(rPreviousFrame.interpolate, *optionalFlagship), vecPosition, 0.5f * gOmniHealBeamWidth.mfCurrent, ShipEffectScale(ShipType::kOmni, rPreviousPostRender.pController[i]), std::lerp(kfOmniHealBeamPulseMinimum, 1.0f, fPulse));
 			}
 		}
 #endif // BT_CLIENT

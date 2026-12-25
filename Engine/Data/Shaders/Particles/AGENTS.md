@@ -50,8 +50,9 @@ ownership.
   applies `SmokeShadow`, and outputs premultiplied linear HDR RGB paired with
   effective alpha for `PipelineFlags::kPremultipliedAlpha`. Flipbook lighting
   deposit (`FlipbookParticlesLighting.frag`) emits fire-weighted, edge-faded
-  EWNS light (see `../AGENTS.md` `## Lighting and Vector Invariants` for
-  directional encoding). `ParticleManager`
+  EWNS light divided by the picture's `fSizePercent` (see `../AGENTS.md`
+  `## Lighting and Vector Invariants` for directional encoding).
+  `ParticleManager`
   (`../../../Source/Graphics/Managers/AGENTS.md#particlemanager`) owns when
   either pass draws nothing.
 

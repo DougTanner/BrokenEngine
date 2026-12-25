@@ -112,7 +112,7 @@ void BattleshipsPostRender::PostCollision([[maybe_unused]] Frame& __restrict rFr
 #endif
 
 #if defined(BT_CLIENT)
-				engine::PointLightsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), giBattleshipHitFlashControllerTypeIndex, rResult.vecContactPoint, 0.0f);
+				engine::PointLightsPostRender::AddControlled(rFrame, rStaticData.coordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick), giBattleshipHitFlashControllerTypeIndex, rResult.vecContactPoint, 0.0f, ShipEffectScale(ShipType::kBattleship, rCurrentPostRender.pController[i]));
 #endif
 
 				if (ApplyDamage(rFrame, rStaticData.coordinate, i, rResult.fDamageReceived))

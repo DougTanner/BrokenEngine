@@ -15,6 +15,7 @@ layout (set = 1, binding = kiFlipbookRenderBindingTextures) uniform sampler2DArr
 layout (location = 0) in vec3 f3InWorldOffset;
 layout (location = 1) in vec2 f2InTexcoord;
 layout (location = 2) in float fInNormalizedAge;
+layout (location = 3) in flat float fInSizePercent;
 
 layout (location = 0) out vec4 f4OutColorRed;
 layout (location = 1) out vec4 f4OutColorGreen;
@@ -35,7 +36,8 @@ void main()
 	vec4 f4Direction = fDist > 1e-4f ? LightingDepositDirectionEwns(f2Dir / fDist) : vec4(0.25f);
 
 	float fEdgeFade = LightingDepositEdgeFade(gl_FragCoord.xy, globalLayout.f2LightingDepositSizeInverse);
-	vec4 f4Base = f4Direction * (globalLayout.fExplosionFlipbookLightingIntensity * f4Sample.a * fFireWeight * fEdgeFade);
+	// The quad's area grows with the square of the picture size, so dividing by the size evens out the glow of small and large explosions.
+	vec4 f4Base = f4Direction * (globalLayout.fExplosionFlipbookLightingIntensity * f4Sample.a * fFireWeight * fEdgeFade / fInSizePercent);
 	f4OutColorRed = f4Base * f4Sample.r;
 	f4OutColorGreen = f4Base * f4Sample.g;
 	f4OutColorBlue = f4Base * f4Sample.b;

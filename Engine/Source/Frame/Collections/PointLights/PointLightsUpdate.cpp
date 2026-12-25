@@ -29,7 +29,7 @@ void PointLightsInterpolate::Update([[maybe_unused]] game::FrameInterpolate& __r
 		float fLightingArea = rPrevious.pfLightingAreas[i];
 		float fLightingIntensity = rPrevious.pfLightingIntensities[i];
 
-		// AllocateAndCopy preserves controller type, start time, and base rotation.
+		// AllocateAndCopy preserves controller type, start time, base rotation, and area scale.
 		int64_t iControllerTypeIndex = rCurrent.puiControllerTypeIndices[i];
 		float fBaseRotation = rCurrent.pfBaseRotations[i];
 
@@ -58,9 +58,9 @@ void PointLightsInterpolate::Update([[maybe_unused]] game::FrameInterpolate& __r
 				}
 			});
 
-			fVisibleArea = interpolated.fVisibleArea;
+			fVisibleArea = interpolated.fVisibleArea * rCurrent.pfAreaScales[i];
 			fVisibleIntensity = interpolated.fVisibleIntensity;
-			fLightingArea = interpolated.fLightingArea;
+			fLightingArea = interpolated.fLightingArea * rCurrent.pfAreaScales[i];
 			fLightingIntensity = interpolated.fLightingIntensity;
 			fRotation = fBaseRotation + interpolated.fRotation;
 		}
@@ -104,7 +104,7 @@ void PointLightsPostRender::Add(game::Frame& __restrict rFrame, point_lights_t& 
 	rInterpolate.puiControllerTypeIndices[iSpawnIndex] = static_cast<uint8_t>(kiInvalidControllerType);
 }
 
-void XM_CALLCONV PointLightsPostRender::AddControlled(game::Frame& __restrict rFrame, GridCoord coordinate, SimulationTime currentTime, int64_t iControllerTypeIndex, FXMVECTOR vecPosition, float fRotation)
+void XM_CALLCONV PointLightsPostRender::AddControlled(game::Frame& __restrict rFrame, GridCoord coordinate, SimulationTime currentTime, int64_t iControllerTypeIndex, FXMVECTOR vecPosition, float fRotation, float fAreaScale)
 {
 	if (!gpCamera->InSpawnVisibleArea(coordinate, vecPosition))
 	{
@@ -121,15 +121,16 @@ void XM_CALLCONV PointLightsPostRender::AddControlled(game::Frame& __restrict rF
 		[[maybe_unused]] auto [iSpawnIndex, newId] = AddVisualIndexableElement(rInterpolate, rPostRender, rFrame.postRender);
 		return iSpawnIndex;
 	},
-	[&rInterpolate, &rController, fRotation](int64_t iSpawnIndex)
+	[&rInterpolate, &rController, fRotation, fAreaScale](int64_t iSpawnIndex)
 	{
 		rInterpolate.puiTypeIndices[iSpawnIndex] = static_cast<uint8_t>(rController.iBaseTypeIndex);
-		rInterpolate.pfVisibleAreas[iSpawnIndex] = rController.pKeyframes[0].fVisibleArea * (rController.ppVisibleAreaScales[0] != nullptr ? rController.ppVisibleAreaScales[0]->mfCurrent : 1.0f);
+		rInterpolate.pfVisibleAreas[iSpawnIndex] = rController.pKeyframes[0].fVisibleArea * (rController.ppVisibleAreaScales[0] != nullptr ? rController.ppVisibleAreaScales[0]->mfCurrent : 1.0f) * fAreaScale;
 		rInterpolate.pfVisibleIntensities[iSpawnIndex] = rController.pKeyframes[0].fVisibleIntensity * (rController.ppVisibleIntensityScales[0] != nullptr ? rController.ppVisibleIntensityScales[0]->mfCurrent : 1.0f);
-		rInterpolate.pfLightingAreas[iSpawnIndex] = rController.pKeyframes[0].fLightingArea * (rController.ppLightingAreaScales[0] != nullptr ? rController.ppLightingAreaScales[0]->mfCurrent : 1.0f);
+		rInterpolate.pfLightingAreas[iSpawnIndex] = rController.pKeyframes[0].fLightingArea * (rController.ppLightingAreaScales[0] != nullptr ? rController.ppLightingAreaScales[0]->mfCurrent : 1.0f) * fAreaScale;
 		rInterpolate.pfLightingIntensities[iSpawnIndex] = rController.pKeyframes[0].fLightingIntensity * (rController.ppLightingIntensityScales[0] != nullptr ? rController.ppLightingIntensityScales[0]->mfCurrent : 1.0f);
 		rInterpolate.pfRotations[iSpawnIndex] = fRotation + rController.pKeyframes[0].fRotation;
 		rInterpolate.pfBaseRotations[iSpawnIndex] = fRotation;
+		rInterpolate.pfAreaScales[iSpawnIndex] = fAreaScale;
 	});
 }
 

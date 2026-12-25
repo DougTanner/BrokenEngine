@@ -27,6 +27,8 @@ struct BlastersType
 	int64_t iAreaLightTypeIndex = 0;
 	int64_t iPointLightTypeIndex = 0xFF; // 0xFF = use area light
 #if defined(BT_CLIENT)
+	// The firing model's ShipEffectScale. f2Size already includes it.
+	float fEffectScale = 1.0f;
 	engine::Wrapper* pWindTrailIntensityWrapper = nullptr;
 	engine::Wrapper* pWindTrailWidthWrapper = nullptr;
 	engine::Wrapper* pWindTrailLengthMultiplierWrapper = nullptr;

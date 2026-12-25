@@ -38,7 +38,7 @@ void SmokeTrailsPostRender::Update([[maybe_unused]] game::Frame& __restrict rFra
 {
 }
 
-void SmokeTrailsPostRender::Add(game::Frame& __restrict rFrame, smoke_trails_t& rId, int64_t iTypeIndex)
+void SmokeTrailsPostRender::Add(game::Frame& __restrict rFrame, smoke_trails_t& rId, int64_t iTypeIndex, float fWidthScale)
 {
 	ASSERT(!(rId.uuid.iValue != 0));
 
@@ -51,6 +51,7 @@ void SmokeTrailsPostRender::Add(game::Frame& __restrict rFrame, smoke_trails_t& 
 	ZeroMemberRow(iSpawnIndex, rInterpolate.Members());
 	rInterpolate.puiTypeIndices[iSpawnIndex] = static_cast<uint8_t>(iTypeIndex);
 	rInterpolate.pStartTimes[iSpawnIndex] = TickToSimulationTime(rFrame.interpolate.iTick);
+	rInterpolate.pfWidthScales[iSpawnIndex] = fWidthScale;
 }
 
 } // namespace engine

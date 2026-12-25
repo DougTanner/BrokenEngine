@@ -14,7 +14,9 @@ effects. They render no projectile geometry directly.
   the current values of the wind-trail wrappers each registered type names, so
   every type registration names all three and Spawn and Transfer carry no
   tuning. Trail identity is not carried either, so the source trail is removed
-  and the destination client creates a new trail.
+  and the destination client creates a new trail. A registration also sets
+  `fEffectScale`, its firing model's scale, which sizes its trail, light, and
+  terrain effects.
 - Terrain impacts use the resolved elevation-grid position before spawning their
   client effects.
 - Weapon code creates new projectiles. Keep one-shot muzzle audio at the firing

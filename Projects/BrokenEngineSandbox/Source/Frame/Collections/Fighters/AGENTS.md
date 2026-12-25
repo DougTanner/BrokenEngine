@@ -118,8 +118,8 @@ client skeletal rendering. Battleships mirror this collection
 - Render computes nose pitch directly from `FightersPostRender::pVecVelocities`
   Z (`kfFighterClimbRate` and `kfFighterClimbTilt`) with no stored client tilt
   column, while the simulated heading stays yaw-only.
-- Body and effect sizing derive from `kfFighterRadius`; collision dimensions
-  follow the [shared ship policy](../Ships/AGENTS.md#ship-invariants).
+- Effect lengths and collision dimensions follow the
+  [shared ship policy](../Ships/AGENTS.md#ship-invariants).
 - The simulation keeps the Interpolate `pDestroyedTimes` at the -1 spawn
   sentinel or in [0, `kFighterDestroyTime`]. The Interpolate `PostRead` rejects
   any other row on every Frame read.
@@ -176,7 +176,8 @@ client skeletal rendering. Battleships mirror this collection
   toward the stored `pVecBeamEnds`, and Interpolate Update fades it from the
   shared cooldown alone. PostRender Update releases that light and clears its
   handle once the fade ends, before the next shot. A transfer arrival draws no
-  line until its next shot.
+  line until its next shot. The light it casts is divided by its current length,
+  so a longer beam casts no more light; the visible line is not.
 - The client beam end is the `ShipAimPoint` the chosen target's qualification
   read, captured before damage; no contact ray runs. The stored endpoint stays
   fixed during the fade. A separate self-destroying impact point light places

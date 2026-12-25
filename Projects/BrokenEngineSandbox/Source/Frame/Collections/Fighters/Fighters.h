@@ -296,9 +296,9 @@ struct FightersPostRender : public engine::Collection<FightersPostRender>
 };
 
 #if defined(BT_CLIENT)
-// Syncs uiAreaLight to a beam line from near vecStart to vecEnd, fHalfWidth to each side; the Fighter beam and the Omni
-// heal beam share it.
-void XM_CALLCONV SyncFighterBeam(FrameInterpolate& rFrameInterpolate, engine::area_lights_t uiAreaLight, int64_t iTypeIndex, FXMVECTOR vecStart, FXMVECTOR vecEnd, float fHalfWidth, float fIntensityMultiplier);
+// Syncs uiAreaLight to a beam line from near vecStart to vecEnd, fHalfWidth times fEffectScale to each side; the
+// Fighter beam and the Omni heal beam share it.
+void XM_CALLCONV SyncFighterBeam(FrameInterpolate& rFrameInterpolate, engine::area_lights_t uiAreaLight, int64_t iTypeIndex, FXMVECTOR vecStart, FXMVECTOR vecEnd, float fHalfWidth, float fEffectScale, float fIntensityMultiplier);
 #endif
 
 } // namespace game

@@ -60,6 +60,11 @@ heading turn in `ShipBehaviours` follows the
   `ShipTargetPoint`, so a transfer arrival of either row, which regenerates
   that row's registry id, may move its aim point; a Battleship missile draws
   its point at random (`../Battleships/AGENTS.md` `## Weapon Invariants`).
+- Every length of an effect a ship model spawns, its bolts included, is set in
+  meters at that model's `effectHullReaches` entry (`ShipHitboxes.h`) and
+  multiplied by `ShipEffectScale`; a new effect passes that scale when it is
+  spawned or synced. Spark thickness and the Omni shield, which fits its hull,
+  are the exceptions.
 - Shared startup caches each controller model's minimum origin height from its
   aligned upright geometry, keeping the hull at least 1 meter above water. A
   ship's effective flight height (`EffectiveShipFlightHeight`) is the maximum

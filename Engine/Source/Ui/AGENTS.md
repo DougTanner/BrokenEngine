@@ -154,10 +154,7 @@ is engine-owned here; keybind persistence lives in `../Input/AGENTS.md`.
   reach the per-frame GPU buffers.
 - Client-only curves use bounded monotone cubic interpolation and an ImPlot
   editor. Endpoints remain X-locked and interior control points ordered.
-- The Lighting tab deliberately keeps two combine curves, `gCombineCurveOld` and
-  `gCombineCurveNew`, behind the `gbUseCombineCurveNew` toggle so tuning can be
-  compared live against the shipping baseline (collapse to a single curve once
-  tuning settles), alongside two independent enable toggles
+- The Lighting tab has two independent enable toggles
   (`gCombineDirectionalEnabled`, `gCombineAmbientEnabled`) that gate
   presentation intensity without altering lighting passes or stored slider
   values (`RenderLightingMain` in `LightingUniforms.cpp` and

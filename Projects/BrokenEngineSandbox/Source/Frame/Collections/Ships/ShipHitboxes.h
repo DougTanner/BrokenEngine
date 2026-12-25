@@ -18,6 +18,9 @@ struct ShipHitboxType
 {
 	// The model chunk each controller's hitbox is built from; each ship Render asserts its scene names the same model.
 	std::array<common::crc_t, kiShipControllerCount> models {};
+	// Each model's packed hull reach, and the reach at which the meter lengths of the effects it spawns are authored.
+	std::array<float, kiShipControllerCount> hullReaches {};
+	std::array<float, kiShipControllerCount> effectHullReaches {};
 	// The larger packed hull reach and the lower packed hull bottom of the two models: the navigation, terrain contact,
 	// and spawn size, and the keel's depth below the origin.
 	float fHullReach = 0.0f;
@@ -27,17 +30,24 @@ struct ShipHitboxType
 	int64_t iTargetPointCount = 0;
 };
 
-// Indexed by ShipType; models by ShipController, matching each type's Render model table.
+// Indexed by ShipType; each per-model array by ShipController, matching each type's Render model table.
 inline constexpr std::array<ShipHitboxType, kiShipTypeCount> kShipHitboxTypes
 {
-	ShipHitboxType {.models = {data::kModelsRavenStarConflictV2scenegltfMODELCrc, data::kModelsSpaceshipscenegltfMODELCrc}, .fHullReach = std::max(data::kfModelsRavenStarConflictV2scenegltfMODELHullReach, data::kfModelsSpaceshipscenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsRavenStarConflictV2scenegltfMODELHullBottom, data::kfModelsSpaceshipscenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f, .iTargetPointCount = 8},
-	ShipHitboxType {.models = {data::kModelsSpaceGliderGltfscenegltfMODELCrc, data::kModelsSpaceFighterscenegltfMODELCrc}, .fHullReach = std::max(data::kfModelsSpaceGliderGltfscenegltfMODELHullReach, data::kfModelsSpaceFighterscenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsSpaceGliderGltfscenegltfMODELHullBottom, data::kfModelsSpaceFighterscenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f, .iTargetPointCount = 16},
-	ShipHitboxType {.models = {data::kModelsBattleshipJesterz86scenegltfMODELCrc, data::kModelsSpaceBattleshipAquamarinescenegltfMODELCrc}, .fHullReach = std::max(data::kfModelsBattleshipJesterz86scenegltfMODELHullReach, data::kfModelsSpaceBattleshipAquamarinescenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsBattleshipJesterz86scenegltfMODELHullBottom, data::kfModelsSpaceBattleshipAquamarinescenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f, .iTargetPointCount = 32},
+	ShipHitboxType {.models = {data::kModelsRavenStarConflictV2scenegltfMODELCrc, data::kModelsSpaceshipscenegltfMODELCrc}, .hullReaches = {data::kfModelsRavenStarConflictV2scenegltfMODELHullReach, data::kfModelsSpaceshipscenegltfMODELHullReach}, .effectHullReaches = {3.0543177f, 2.2770033f}, .fHullReach = std::max(data::kfModelsRavenStarConflictV2scenegltfMODELHullReach, data::kfModelsSpaceshipscenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsRavenStarConflictV2scenegltfMODELHullBottom, data::kfModelsSpaceshipscenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f, .iTargetPointCount = 8},
+	ShipHitboxType {.models = {data::kModelsSpaceGliderGltfscenegltfMODELCrc, data::kModelsSpaceFighterscenegltfMODELCrc}, .hullReaches = {data::kfModelsSpaceGliderGltfscenegltfMODELHullReach, data::kfModelsSpaceFighterscenegltfMODELHullReach}, .effectHullReaches = {3.005075f, 3.100899f}, .fHullReach = std::max(data::kfModelsSpaceGliderGltfscenegltfMODELHullReach, data::kfModelsSpaceFighterscenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsSpaceGliderGltfscenegltfMODELHullBottom, data::kfModelsSpaceFighterscenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f, .iTargetPointCount = 16},
+	ShipHitboxType {.models = {data::kModelsBattleshipJesterz86scenegltfMODELCrc, data::kModelsSpaceBattleshipAquamarinescenegltfMODELCrc}, .hullReaches = {data::kfModelsBattleshipJesterz86scenegltfMODELHullReach, data::kfModelsSpaceBattleshipAquamarinescenegltfMODELHullReach}, .effectHullReaches = {17.246458f, 16.02687f}, .fHullReach = std::max(data::kfModelsBattleshipJesterz86scenegltfMODELHullReach, data::kfModelsSpaceBattleshipAquamarinescenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsBattleshipJesterz86scenegltfMODELHullBottom, data::kfModelsSpaceBattleshipAquamarinescenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f, .iTargetPointCount = 32},
 };
 static_assert(std::ranges::all_of(kShipHitboxTypes, [](const ShipHitboxType& rType)
 {
 	return rType.iTargetPointCount >= 1 && rType.iTargetPointCount <= common::kiModelTargetPointMaximum;
 }));
+
+// Multiplies every authored length of an effect the (type, controller) model spawns.
+constexpr float ShipEffectScale(ShipType eType, ShipController eController)
+{
+	const ShipHitboxType& rType = kShipHitboxTypes[std::to_underlying(eType)];
+	return rType.hullReaches[std::to_underlying(eController)] / rType.effectHullReaches[std::to_underlying(eController)];
+}
 
 // One controller's shape at gameplay size, facing +X, centered on the ship, with z relative to its height.
 struct ShipHitboxShape

@@ -34,9 +34,10 @@ void main()
 	vec4 f4B = vec4(0.0f);
 	for (uint i = 0u; i < uiPassCount; ++i)
 	{
-		f4R += texture(sourcesR[i], f2Uv);
-		f4G += texture(sourcesG[i], f2Uv);
-		f4B += texture(sourcesB[i], f2Uv);
+		float fCurveWeight = globalLayout.pfCombineCurvePoints[i];
+		f4R += texture(sourcesR[i], f2Uv) * fCurveWeight;
+		f4G += texture(sourcesG[i], f2Uv) * fCurveWeight;
+		f4B += texture(sourcesB[i], f2Uv) * fCurveWeight;
 	}
 	f4R *= globalLayout.fCombinePassTotalScale;
 	f4G *= globalLayout.fCombinePassTotalScale;
@@ -54,7 +55,7 @@ void main()
 	vec2 f2DirB = sqrt(f4B.xz) - sqrt(f4B.yw);
 	// For a single-ray cos^2 deposit, dot(f2Dir, f2Dir) equals total ray energy at all angles so saturation stays rotationally invariant while multi-lobe overlaps retain 4-lobe headroom.
 	vec3 f3MaxCap = max(f3MaxLobe, vec3(dot(f2DirR, f2DirR), dot(f2DirG, f2DirG), dot(f2DirB, f2DirB)));
-	// Positive fCombineLinearStart and fCombineToe keep Uchimura(0) equal to fCombineBlackTightness.
+	// Positive fCombineLinearStart keeps Uchimura(0) equal to fCombineBlackTightness.
 	float fBase = clamp(globalLayout.fCombineBlackTightness, 0.0f, 1.0f);
 	float fBaseHeadroom = 1.0f - fBase;
 

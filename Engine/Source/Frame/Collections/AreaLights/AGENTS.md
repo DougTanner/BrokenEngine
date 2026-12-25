@@ -26,11 +26,15 @@ visible-light quad (unblurred).
   `gAreaLightForcedSquare` while preserving corner Z/W before
   `ProjectToBaseHeight`. `AreaLightsInterpolate::Render`
   (`AreaLightsRender.cpp`) owns the expansion and squaring math. Deposit
-  intensity divides by `gAreaLightAreaMultiplier` and stays unchanged under
-  `gAreaLightForcedSquare`. Deposit corners project individually through
-  `ProjectToBaseHeight`, so differing corner heights or terrain elevations can
-  make the projected footprint nonsquare.
+  intensity divides by `gAreaLightAreaMultiplier` and by the ratio
+  `gAreaLightForcedSquare` grows the deposit's shorter side, so neither changes
+  the total light cast; a type with
+  `AreaLightsTypeFlags::kDivideLightingByLength` also divides it by the light's
+  length. None of these touches the visible intensity. Deposit corners project
+  individually through `ProjectToBaseHeight`, so differing corner heights or
+  terrain elevations can make the projected footprint nonsquare.
 - Per-type render-time overrides: visible intensity, lighting size, and lighting
   intensity each read an optional `Wrapper*` on the type (live UI tuning)
-  falling back to the baked value; the per-light multiplier scales both
+  falling back to the baked value. The per-light size scale from `SyncData`
+  multiplies the lighting size; the per-light intensity multiplier scales both
   intensities but never the size.

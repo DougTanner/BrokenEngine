@@ -62,7 +62,8 @@ void SmokeTrailsInterpolate::Render([[maybe_unused]] const game::FrameInterpolat
 		XMVECTOR vecLocalPosition = rCurrent.pVecPositions[i];
 		const SmokeTrailsType& rType = SmokeTrailsInterpolate::sTypes.at(rCurrent.puiTypeIndices[i]);
 		float fIntensity = rCurrent.pfIntensities[i];
-		float fWidth = rType.fWidth;
+		float fWidthScale = rCurrent.pfWidthScales[i];
+		float fWidth = rType.fWidth * fWidthScale;
 		XMVECTOR vecLocalSmoothedPosition = rCurrent.pVecSmoothedPositions[i];
 
 		XMFLOAT4A f4Position {};
@@ -98,8 +99,8 @@ void SmokeTrailsInterpolate::Render([[maybe_unused]] const game::FrameInterpolat
 		XMVECTOR vecPointOne = XMVectorAdd(vecBasePosition, XMVectorScale(vecLeftNormal, gSmokeTrailsWidthCurrent.mfCurrent * fWidth));
 		XMVECTOR vecPointTwo = XMVectorAdd(vecBasePosition, XMVectorScale(vecLeftNormal, -gSmokeTrailsWidthCurrent.mfCurrent * fWidth));
 
-		XMVECTOR vecPointThree = XMVectorSubtract(XMVectorAdd(vecBaseSmoothedPosition, XMVectorScale(vecLeftNormal, gSmokeTrailsWidthPrevious.mfCurrent * fJitterOne)), XMVectorScale(vecToSmoothedNormal, fLength * fLengthScale));
-		XMVECTOR vecPointFour = XMVectorSubtract(XMVectorAdd(vecBaseSmoothedPosition, XMVectorScale(vecLeftNormal, -gSmokeTrailsWidthPrevious.mfCurrent * fJitterTwo)), XMVectorScale(vecToSmoothedNormal, fLength * fLengthScale));
+		XMVECTOR vecPointThree = XMVectorSubtract(XMVectorAdd(vecBaseSmoothedPosition, XMVectorScale(vecLeftNormal, gSmokeTrailsWidthPrevious.mfCurrent * fWidthScale * fJitterOne)), XMVectorScale(vecToSmoothedNormal, fLength * fLengthScale));
+		XMVECTOR vecPointFour = XMVectorSubtract(XMVectorAdd(vecBaseSmoothedPosition, XMVectorScale(vecLeftNormal, -gSmokeTrailsWidthPrevious.mfCurrent * fWidthScale * fJitterTwo)), XMVectorScale(vecToSmoothedNormal, fLength * fLengthScale));
 
 		shaders::QuadLayout& rTrailLayout = pTrailLayouts[siRendered];
 		XMStoreFloat4A(&f4Position, vecPointOne);

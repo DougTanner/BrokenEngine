@@ -15,6 +15,20 @@
 namespace engine
 {
 
+// The spread and combine settings describe the glow of a chain of this many passes. RenderLightingGlobal converts them to
+// the active pass count, so a glow keeps about the same brightness and reach at gSpreadPassCount values near this one. Reach
+// drifts at counts far from it, and the lowest counts lose nearly all reach and are too bright at the center.
+constexpr int64_t kiSpreadReferencePassCount = 24;
+
+// Scales the share of a spread pass's weight that its directional lobes carry: the weights average 1 / pi for the directional
+// part and 1 for the uniform part.
+static float ScaleDirectionalShare(float fDirectionality, float fScale)
+{
+	float fDirectionalWeight = fDirectionality / XM_PI;
+	float fDirectionalShare = std::min(fScale * fDirectionalWeight / (1.0f - fDirectionality + fDirectionalWeight), 1.0f);
+	return XM_PI * fDirectionalShare / (1.0f + (XM_PI - 1.0f) * fDirectionalShare);
+}
+
 static void PopulateLightingParameters(shaders::GlobalLayout& rGlobalLayout, bool bLightingEnabled)
 {
 	// Lighting mirrors the shadow area's raw-frustum-safe framing reference. RenderTargetTextures sizes deposit/spread/combine through
@@ -88,7 +102,6 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 	bool bLightingEnabled = gLightingEnabled.Get<bool>();
 
 	rGlobalLayout.fLightingObjectsAdd = gLightingObjectsAdd.mfCurrent;
-	rGlobalLayout.fLightingDepositCompress = gLightingDepositCompress.mfCurrent;
 
 	float fCombineMaxBrightness = gCombineMaxBrightness.mfCurrent;
 	float fCombineContrast = gCombineContrast.mfCurrent;
@@ -98,7 +111,6 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 	rGlobalLayout.fCombineMaxBrightness = fCombineMaxBrightness;
 	rGlobalLayout.fCombineContrast = fCombineContrast;
 	rGlobalLayout.fCombineLinearStart = fCombineLinearStart;
-	rGlobalLayout.fCombineToe = gCombineToe.mfCurrent;
 	rGlobalLayout.fCombineBlackTightness = fCombineBlackTightness;
 	rGlobalLayout.fCombineHuePreserve = gCombineHuePreserve.mfCurrent;
 
@@ -112,12 +124,15 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 
 	int64_t iActivePassCount = std::ssize(gpTextureManager->mRenderTargetTextures.mSpreadTextures);
 	float fPassCount = static_cast<float>(iActivePassCount);
-	float fPassNormalization = std::lerp(1.0f, 1.0f / fPassCount, gCombinePassNormalize.mfCurrent);
-	float fPassScale = std::pow(fPassCount, -gCombineExposurePassScale.mfCurrent);
-	float fCombinePassNormalizationScale = fPassNormalization * fPassScale;
-	rGlobalLayout.fCombinePassTotalScale = fCombinePassNormalizationScale / fPassCount;
-	float fSpreadDirectionalityStart = gSpreadDirectionality.mfCurrent;
-	float fSpreadDirectionalityEnd = gSpreadDirectionalityEnd.mfCurrent;
+	static constexpr float kfReferencePassCount = static_cast<float>(kiSpreadReferencePassCount);
+	rGlobalLayout.fCombinePassTotalScale = gSpreadBrightness.mfCurrent / kfReferencePassCount;
+
+	// Blur widths add up as squares, so the per-pass distance scales by the square root of the pass ratio. The directional lobes
+	// also push light outward by distance times share, which adds up linearly, so the share scales by the same square root.
+	float fPassRatio = kfReferencePassCount / fPassCount;
+	float fPassStepScale = std::sqrt(fPassRatio);
+	float fSpreadDirectionalityStart = ScaleDirectionalShare(gSpreadDirectionality.mfCurrent, fPassStepScale);
+	float fSpreadDirectionalityEnd = ScaleDirectionalShare(gSpreadDirectionalityEnd.mfCurrent, fPassStepScale);
 	float fSpreadDirectionCountStart = gSpreadDirectionCount.mfCurrent;
 	float fSpreadDirectionCountEnd = gSpreadDirectionCountEnd.mfCurrent;
 	float fSpreadRingCountStart = gSpreadRingCount.mfCurrent;
@@ -125,12 +140,27 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 	float fSpreadDistanceFalloffStart = gSpreadDistanceFalloff.mfCurrent;
 	float fSpreadDistanceFalloffEnd = gSpreadDistanceFalloffEnd.mfCurrent;
 
+	// Split each reference pass's curve weight between the two active passes nearest its place in the chain, so the sum of the
+	// weights stays the same.
+	float pfCurveWeights[shaders::kiMaxSpreadPasses] {};
+	static constexpr float kfReferenceLastPass = static_cast<float>(kiSpreadReferencePassCount - 1);
+	float fLastPass = static_cast<float>(iActivePassCount - 1);
+	for (int64_t i = 0; i < kiSpreadReferencePassCount; ++i)
+	{
+		float fReferencePass = static_cast<float>(i);
+		float fCurveWeight = gCombineCurve.Evaluate(fReferencePass / kfReferenceLastPass);
+		float fActivePass = fReferencePass * fLastPass / kfReferenceLastPass;
+		int64_t iActivePass = static_cast<int64_t>(fActivePass);
+		float fNextPassShare = fActivePass - static_cast<float>(iActivePass);
+		pfCurveWeights[iActivePass] += fCurveWeight * (1.0f - fNextPassShare);
+		pfCurveWeights[std::min(iActivePass + 1, iActivePassCount - 1)] += fCurveWeight * fNextPassShare;
+	}
+
 	float fPassFractionDenominator = static_cast<float>(std::max(iActivePassCount - 1, 1i64));
-	const CurveData& rCombineCurve = gbUseCombineCurveNew ? gCombineCurveNew : gCombineCurveOld;
 	for (int64_t i = 0; i < iActivePassCount; ++i)
 	{
 		float fPassFraction = static_cast<float>(i) / fPassFractionDenominator;
-		rGlobalLayout.pfCombineCurvePoints[i] = rCombineCurve.Evaluate(fPassFraction);
+		rGlobalLayout.pfCombineCurvePoints[i] = pfCurveWeights[i];
 
 		float fDirectionality = std::lerp(fSpreadDirectionalityStart, fSpreadDirectionalityEnd, fPassFraction);
 		float fDistanceFalloff = std::lerp(fSpreadDistanceFalloffStart, fSpreadDistanceFalloffEnd, fPassFraction);
@@ -160,22 +190,17 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 	rGlobalLayout.fLightingAddTerrain = gLightingAddTerrain.mfCurrent;
 
 	rGlobalLayout.fSpreadDirectionalityStart = fSpreadDirectionalityStart;
-	rGlobalLayout.fSpreadDistanceStart = gSpreadDistance.mfCurrent;
-	rGlobalLayout.fSpreadDecayStart = gSpreadDecay.mfCurrent;
-	rGlobalLayout.fSpreadAccumulationDecayStart = gSpreadAccumulationDecay.mfCurrent;
+	rGlobalLayout.fSpreadDistanceStart = fPassStepScale * gSpreadDistance.mfCurrent;
 	rGlobalLayout.fSpreadDistanceFalloffStart = fSpreadDistanceFalloffStart;
-	rGlobalLayout.fSpreadOutputCompressStart = gSpreadOutputCompress.mfCurrent;
 	rGlobalLayout.fSpreadPassCount = fPassCount;
 
 	// Spread End (interpolation targets for last spread pass)
 	rGlobalLayout.fSpreadDirectionalityEnd = fSpreadDirectionalityEnd;
-	rGlobalLayout.fSpreadDistanceEnd = gSpreadDistanceEnd.mfCurrent;
-	rGlobalLayout.fSpreadDecayEnd = gSpreadDecayEnd.mfCurrent;
-	rGlobalLayout.fSpreadAccumulationDecayEnd = gSpreadAccumulationDecayEnd.mfCurrent;
+	rGlobalLayout.fSpreadDistanceEnd = fPassStepScale * gSpreadDistanceEnd.mfCurrent;
 	rGlobalLayout.fSpreadDistanceFalloffEnd = fSpreadDistanceFalloffEnd;
-	rGlobalLayout.fSpreadOutputCompressEnd = gSpreadOutputCompressEnd.mfCurrent;
 
-	rGlobalLayout.fSpreadHeightMultiplier = gSpreadHeightMultiplier.mfCurrent;
+	// Every pass applies the height fade again, so the fade compounds to the reference chain's total.
+	rGlobalLayout.fSpreadHeightMultiplier = 1.0f - std::pow(1.0f - gSpreadHeightMultiplier.mfCurrent, fPassRatio);
 	rGlobalLayout.fSpreadHeightEndHeightInverse = 1.0f / std::max(gSpreadHeightEndHeight.mfCurrent, 0.001f);
 	rGlobalLayout.fSpreadHeightPower = gSpreadHeightPower.mfCurrent;
 

@@ -47,7 +47,7 @@ constexpr float kfBattleshipExplosionParticleVelocityRandom = 9.0f;
 constexpr float kfBattleshipExplosionParticleVerticalVelocityMinimum = -5.0f;
 constexpr float kfBattleshipExplosionParticleVerticalVelocityRandom = 10.0f;
 constexpr float kfBattleshipExplosionParticleIntensityDecay = 2.4f;
-constexpr float kfBattleshipExplosionTrailLengthRandom = kfBattleshipRadius * 1.25f;
+constexpr float kfBattleshipExplosionTrailLengthRandom = 5.625f;
 constexpr int64_t kiBattleshipExplosionSecondaryCount = 1;
 
 #if defined(BT_CLIENT)
@@ -197,7 +197,7 @@ void BattleshipsInterpolate::Update([[maybe_unused]] FrameInterpolate& __restric
 			{
 				.vecPosition = vecPosition,
 				.fIntensity = game::gWindDepositFightersIntensity.mfCurrent,
-				.fWidth = game::gWindDepositFightersWidth.mfCurrent,
+				.fWidth = game::gWindDepositFightersWidth.mfCurrent * ShipEffectScale(ShipType::kBattleship, rPreviousPostRender.pController[i]),
 				.fLengthMultiplier = game::gWindDepositFightersLengthMultiplier.mfCurrent,
 			});
 		}
@@ -283,7 +283,7 @@ void BattleshipsInterpolate::ClientInitialize(Frame& rFrame, int64_t iIndex)
 	{
 		.vecPosition = rBattleships.pVecPositions[iIndex],
 		.fIntensity = game::gWindDepositFightersIntensity.mfCurrent,
-		.fWidth = game::gWindDepositFightersWidth.mfCurrent,
+		.fWidth = game::gWindDepositFightersWidth.mfCurrent * ShipEffectScale(ShipType::kBattleship, rFrame.postRender.pBattleships->pController[iIndex]),
 		.fLengthMultiplier = game::gWindDepositFightersLengthMultiplier.mfCurrent,
 	});
 }
@@ -328,6 +328,8 @@ bool BattleshipsPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rIn
 	rCurrentInterpolate.pPushers[iIndex] = {};
 	engine::PushersPostRender::Add(rFrame, rCurrentInterpolate.pPushers[iIndex]);
 
+	// ClientInitialize reads the row's controller to size its wind trail.
+	rCurrentPostRender.pController[iIndex] = rInfo.eController;
 #if defined(BT_CLIENT)
 	BattleshipsInterpolate::ClientInitialize(rFrame, iIndex);
 #endif
@@ -336,7 +338,6 @@ bool BattleshipsPostRender::Spawn(Frame& __restrict rFrame, const SpawnInfo& rIn
 	// order for replay.
 	rCurrentInterpolate.pRegistryIds[iIndex] = engine::registry_id_t::Generate(rFrame.postRender);
 
-	rCurrentPostRender.pController[iIndex] = rInfo.eController;
 	rCurrentPostRender.pOrders[iIndex] = rInfo.orders;
 	// Flags describe reactions to the previous frame, so each spawned row starts from defaults. Entering a cell is a
 	// fresh spawn for navigation, cross-cell transfers included: a flagship navigates to an island destination and every

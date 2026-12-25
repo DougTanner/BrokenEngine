@@ -42,10 +42,8 @@ public:
 	VkFramebuffer mLightingVkFramebuffer = VK_NULL_HANDLE;
 
 	// Spread output textures [pass][color R/G/B], sized to active pass count (container size is the single source of truth)
-	// mSpreadTextures: accumulated output fed into next pass
-	// mSpreadOnlyTextures: pre-accumulation snapshot read by LightCombine
+	// Read by the next pass and by LightCombine
 	std::vector<std::array<Texture, 3>> mSpreadTextures;
-	std::vector<std::array<Texture, 3>> mSpreadOnlyTextures;
 	VkRenderPass mSpreadVkRenderPass = VK_NULL_HANDLE;
 	std::vector<VkFramebuffer> mSpreadVkFramebuffers;
 

@@ -97,14 +97,15 @@ struct PointLightsInterpolate : public Collection<PointLightsInterpolate, Collec
 	uint8_t* __restrict puiControllerTypeIndices = nullptr;
 	SimulationTime* __restrict pStartTimes = nullptr;
 	float* __restrict pfBaseRotations = nullptr;
+	float* __restrict pfAreaScales = nullptr;
 
 	auto Members(this auto&& rSelf)
 	{
-		return std::tie(rSelf.puiTypeIndices, rSelf.pVecPositions, rSelf.pfRotations, rSelf.pfVisibleAreas, rSelf.pfVisibleIntensities, rSelf.pfLightingAreas, rSelf.pfLightingIntensities, rSelf.puiControllerTypeIndices, rSelf.pStartTimes, rSelf.pfBaseRotations);
+		return std::tie(rSelf.puiTypeIndices, rSelf.pVecPositions, rSelf.pfRotations, rSelf.pfVisibleAreas, rSelf.pfVisibleIntensities, rSelf.pfLightingAreas, rSelf.pfLightingIntensities, rSelf.puiControllerTypeIndices, rSelf.pStartTimes, rSelf.pfBaseRotations, rSelf.pfAreaScales);
 	}
 	auto PersistentMembers(this auto&& rSelf)
 	{
-		return std::tie(rSelf.puiTypeIndices, rSelf.puiControllerTypeIndices, rSelf.pStartTimes, rSelf.pfBaseRotations);
+		return std::tie(rSelf.puiTypeIndices, rSelf.puiControllerTypeIndices, rSelf.pStartTimes, rSelf.pfBaseRotations, rSelf.pfAreaScales);
 	}
 
 	static void GraphicsResources();
@@ -123,7 +124,7 @@ struct PointLightsPostRender : public Collection<PointLightsPostRender>
 	static void Add(game::Frame& __restrict rFrame, point_lights_t& rId, int64_t iTypeIndex);
 
 	// Fire-and-forget keyframe animation; the row is removed after the final keyframe.
-	static void XM_CALLCONV AddControlled(game::Frame& __restrict rFrame, GridCoord coordinate, SimulationTime currentTime, int64_t iControllerTypeIndex, FXMVECTOR vecPosition, float fRotation);
+	static void XM_CALLCONV AddControlled(game::Frame& __restrict rFrame, GridCoord coordinate, SimulationTime currentTime, int64_t iControllerTypeIndex, FXMVECTOR vecPosition, float fRotation, float fAreaScale);
 
 
 	// Destroy marks expired controlled lights for removal.

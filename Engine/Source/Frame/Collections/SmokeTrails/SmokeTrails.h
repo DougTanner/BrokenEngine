@@ -39,10 +39,11 @@ struct SmokeTrailsInterpolate : public Collection<SmokeTrailsInterpolate, Collec
 	XMVECTOR* __restrict pVecSmoothedPositions = nullptr;
 	float* __restrict pfIntensities = nullptr;
 	SimulationTime* __restrict pStartTimes = nullptr;
+	float* __restrict pfWidthScales = nullptr;
 
 	auto Members(this auto&& rSelf)
 	{
-		return std::tie(rSelf.puiTypeIndices, rSelf.pVecPositions, rSelf.pVecSmoothedPositions, rSelf.pfIntensities, rSelf.pStartTimes);
+		return std::tie(rSelf.puiTypeIndices, rSelf.pVecPositions, rSelf.pVecSmoothedPositions, rSelf.pfIntensities, rSelf.pStartTimes, rSelf.pfWidthScales);
 	}
 
 	static void GraphicsResources();
@@ -57,7 +58,7 @@ struct SmokeTrailsPostRender : public Collection<SmokeTrailsPostRender>
 {
 	static void Update(game::Frame& __restrict rFrame, const game::Frame& __restrict rPreviousFrame, const CellStaticData& rStaticData);
 
-	static void Add(game::Frame& __restrict rFrame, smoke_trails_t& rId, int64_t iTypeIndex);
+	static void Add(game::Frame& __restrict rFrame, smoke_trails_t& rId, int64_t iTypeIndex, float fWidthScale);
 
 
 	smoke_trails_t* __restrict pIds = nullptr;

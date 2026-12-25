@@ -188,7 +188,7 @@ void FightersInterpolate::Render(const FrameInterpolate& __restrict rFrameInterp
 			DebugRenderShipHitbox(rBasis, ShipType::kFighter, rPostRender.pController[i], rCurrent.pVecPositions[i], rCurrent.pVecDirections[i]);
 			if (rPostRender.pController[i] == ShipController::kFleet)
 			{
-				DebugRenderNavigation(rFrameInterpolate, rRenderFrame, rCurrent.pVecPositions[i], rPostRender.pVecDebugNavigationWaypoints[i], rPostRender.pVecIslandDestinations[i], rPostRender.pFlags[i], rPostRender.pFlagshipGlobalIds[i], kfFighterRadius);
+				DebugRenderNavigation(rFrameInterpolate, rRenderFrame, rCurrent.pVecPositions[i], rPostRender.pVecDebugNavigationWaypoints[i], rPostRender.pVecIslandDestinations[i], rPostRender.pFlags[i], rPostRender.pFlagshipGlobalIds[i], kShipHitboxTypes[std::to_underlying(ShipType::kFighter)].fHullReach);
 			}
 		}
 	}

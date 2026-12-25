@@ -61,7 +61,7 @@ static void XM_CALLCONV RenderCombatAim(const FrameInterpolate& rFrameInterpolat
 		XMVECTOR vecLead = common::ComputeLeadPosition(vecPosition, vecClosestPosition, vecClosestVelocity, kfOmniBlastersSpeed);
 		XMFLOAT3A f3Lead {};
 		XMStoreFloat3A(&f3Lead, engine::Rebase(rBasis, vecLead));
-		engine::DebugRender::Circle(f3Lead, kfOmniRadius * 0.5f, {1.0f, 1.0f, 0.0f, 1.0f});
+		engine::DebugRender::Circle(f3Lead, kShipHitboxTypes[std::to_underlying(ShipType::kOmni)].fHullReach * 0.5f, {1.0f, 1.0f, 0.0f, 1.0f});
 
 		// The red line uses PostRender's wanted-aim direction; the yellow reticle recomputes the nearest alive enemy ship's intercept from interpolated positions.
 		float fDistanceToLead = common::Distance(vecPosition, vecLead);
@@ -209,7 +209,7 @@ void OmnisInterpolate::Render(const FrameInterpolate& __restrict rFrameInterpola
 			RenderCombatAim(rFrameInterpolate, rRenderFrame.postRender, vecPosition, rPostRender.pVecWantedDirections[i], rPostRender.pAlignments[i]);
 			if (rPostRender.pController[i] == ShipController::kFleet)
 			{
-				DebugRenderNavigation(rFrameInterpolate, rRenderFrame, vecPosition, rPostRender.pVecDebugNavigationWaypoints[i], rPostRender.pVecIslandDestinations[i], rPostRender.pFlags[i], rPostRender.pFlagshipGlobalIds[i], kfOmniRadius);
+				DebugRenderNavigation(rFrameInterpolate, rRenderFrame, vecPosition, rPostRender.pVecDebugNavigationWaypoints[i], rPostRender.pVecIslandDestinations[i], rPostRender.pFlags[i], rPostRender.pFlagshipGlobalIds[i], kShipHitboxTypes[std::to_underlying(ShipType::kOmni)].fHullReach);
 			}
 		}
 	}

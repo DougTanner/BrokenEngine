@@ -31,7 +31,7 @@ inline constexpr std::chrono::duration<float> kDestroyExplosionInterval = std::c
 inline constexpr std::chrono::duration<float> kBlasterFireInterval = std::chrono::duration<float>(0.2f);
 inline constexpr std::chrono::duration<float> kTransferLockDuration = std::chrono::duration<float>(1.0f);
 
-inline constexpr float kfPushMargin = kfOmniRadius * 0.6667f;
+inline constexpr float kfPushMargin = 0.73337f;
 
 inline constexpr AcceleratedMovementConstants kOmniMovement
 {
@@ -68,7 +68,8 @@ struct OmnisInterpolate : public engine::Collection<OmnisInterpolate, engine::Co
 #endif // BT_CLIENT
 
 	static inline int64_t siAreaLightTypeIndex = 0xFF;
-	static inline int64_t siBlasterTypeIndex = 0xFF;
+	// Indexed by ShipController: a bolt row carries its type, not its shooter, so each Omni model has its own bolt type.
+	static inline std::array<int64_t, std::to_underlying(ShipController::kCount)> siBlasterTypeIndices {0xFF, 0xFF};
 #if defined(BT_CLIENT)
 	static inline int64_t siExplosionTypeIndex = 0xFF;
 	static inline int64_t siImpactPuffControllerTypeIndex = engine::kiInvalidControllerType;

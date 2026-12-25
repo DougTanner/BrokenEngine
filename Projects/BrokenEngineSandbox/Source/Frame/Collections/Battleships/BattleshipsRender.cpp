@@ -220,7 +220,7 @@ void BattleshipsInterpolate::Render(const FrameInterpolate& __restrict rFrameInt
 			DebugRenderShipHitbox(rBasis, ShipType::kBattleship, rPostRender.pController[i], rCurrent.pVecPositions[i], rCurrent.pVecDirections[i]);
 			if (rPostRender.pController[i] == ShipController::kFleet)
 			{
-				DebugRenderNavigation(rFrameInterpolate, rRenderFrame, rCurrent.pVecPositions[i], rPostRender.pVecDebugNavigationWaypoints[i], rPostRender.pVecIslandDestinations[i], rPostRender.pFlags[i], rPostRender.pFlagshipGlobalIds[i], kfBattleshipRadius);
+				DebugRenderNavigation(rFrameInterpolate, rRenderFrame, rCurrent.pVecPositions[i], rPostRender.pVecDebugNavigationWaypoints[i], rPostRender.pVecIslandDestinations[i], rPostRender.pFlags[i], rPostRender.pFlagshipGlobalIds[i], kShipHitboxTypes[std::to_underlying(ShipType::kBattleship)].fHullReach);
 			}
 		}
 	}

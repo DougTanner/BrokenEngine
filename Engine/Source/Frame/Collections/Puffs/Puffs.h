@@ -55,14 +55,15 @@ struct PuffsInterpolate : public Collection<PuffsInterpolate>,
 	// Controller fields (every puff is controlled)
 	uint8_t* __restrict puiControllerTypeIndices = nullptr;
 	SimulationTime* __restrict pStartTimes = nullptr;
+	float* __restrict pfAreaScales = nullptr;
 
 	auto Members(this auto&& rSelf)
 	{
-		return std::tie(rSelf.pVecPositions, rSelf.pfIntensities, rSelf.pfAreas, rSelf.pfRotations, rSelf.puiControllerTypeIndices, rSelf.pStartTimes);
+		return std::tie(rSelf.pVecPositions, rSelf.pfIntensities, rSelf.pfAreas, rSelf.pfRotations, rSelf.puiControllerTypeIndices, rSelf.pStartTimes, rSelf.pfAreaScales);
 	}
 	auto PersistentMembers(this auto&& rSelf)
 	{
-		return std::tie(rSelf.puiControllerTypeIndices, rSelf.pStartTimes);
+		return std::tie(rSelf.puiControllerTypeIndices, rSelf.pStartTimes, rSelf.pfAreaScales);
 	}
 
 	static void GraphicsResources();
@@ -76,7 +77,7 @@ struct PuffsPostRender : public Collection<PuffsPostRender>
 {
 	static void Update(game::Frame& __restrict rFrame, const game::Frame& __restrict rPreviousFrame, const CellStaticData& rStaticData);
 
-	static void XM_CALLCONV AddControlled(game::Frame& __restrict rFrame, GridCoord coordinate, SimulationTime currentTime, int64_t iControllerTypeIndex, FXMVECTOR vecPosition);
+	static void XM_CALLCONV AddControlled(game::Frame& __restrict rFrame, GridCoord coordinate, SimulationTime currentTime, int64_t iControllerTypeIndex, FXMVECTOR vecPosition, float fAreaScale);
 
 	// Destroy marks expired puffs for removal.
 	static void Destroy(game::Frame& __restrict rFrame, const CellStaticData& rStaticData);

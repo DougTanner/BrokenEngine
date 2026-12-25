@@ -31,13 +31,16 @@ layout (location = 0) in vec2 f2InQuadVertex;
 layout (location = 0) out vec3 f3OutWorldPosition;
 layout (location = 1) out vec2 f2OutTexcoord;
 layout (location = 2) out float fOutNormalizedAge;
+layout (location = 3) out flat float fOutSizePercent;
 
 void main()
 {
 	int32_t i = int32_t(gl_InstanceIndex);
 
 	vec4 f4Center = pParticles[i].f4Position;
-	float fBaseSize = globalLayout.fExplosionFlipbookSize * pParticles[i].fSizePercent;
+	float fSizePercent = pParticles[i].fSizePercent;
+	fOutSizePercent = fSizePercent;
+	float fBaseSize = globalLayout.fExplosionFlipbookSize * fSizePercent;
 	float fRotation = pParticles[i].fRotation;
 	float fAge = pParticles[i].fAge;
 	float fDuration = max(globalLayout.fExplosionFlipbookDuration * pParticles[i].fTimePercent, 0.01f);

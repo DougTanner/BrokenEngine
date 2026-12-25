@@ -9,6 +9,7 @@
 
 #include "Frame/HealthDamage.h"
 #if defined(BT_CLIENT)
+#include "Data/Model.h"
 #include "Data/Texture.h"
 #include "Ui/LightingWrappers.h"
 #include "Ui/ParticleWrappers.h"
@@ -32,15 +33,18 @@ using enum MissileFlags;
 
 
 #if defined(BT_CLIENT)
-constexpr float kfMissileExhaustLength = 1.25f;
-constexpr float kfMissileExhaustLengthRandom = 1.0f;
-constexpr float kfExhaustWidth = 0.25f;
-constexpr float kfExhaustOffset = -0.45f;
+// The divisor is the hull reach in meters at which this file's unscaled effect lengths and the missile sliders are set.
+constexpr float kfMissileEffectScale = data::kfModelsaim9_missilescenegltfMODELHullReach / 1.0025902f;
+
+constexpr float kfMissileExhaustLength = 1.25f * kfMissileEffectScale;
+constexpr float kfMissileExhaustLengthRandom = 1.0f * kfMissileEffectScale;
+constexpr float kfExhaustWidth = 0.25f * kfMissileEffectScale;
+constexpr float kfExhaustOffset = -0.45f * kfMissileEffectScale;
 #endif // BT_CLIENT
 
 
 #if defined(BT_CLIENT)
-constexpr float kfTrailOffset = -0.9f;
+constexpr float kfTrailOffset = -0.9f * kfMissileEffectScale;
 constexpr float kfTrailWidth = 0.15f;
 #endif
 
@@ -107,6 +111,7 @@ void XM_CALLCONV SynchronizeMissile(FrameInterpolate& rFrameInterpolate, engine:
 			.iTypeIndex = siExhaustAreaLightTypeIndex,
 			.pVecVisiblePositions = {vecTopLeft, vecTopRight, vecBottomLeft, vecBottomRight},
 			.fIntensityMultiplier = fIntensityMultiplier,
+			.fLightingSizeScale = kfMissileEffectScale,
 		});
 	}
 
@@ -154,7 +159,7 @@ void MissilesInterpolate::ClientInitialize(Frame& rFrame, int64_t iIndex)
 
 	engine::AreaLightsPostRender::Add(rFrame, rMissiles.puiAreaLights[iIndex], siExhaustAreaLightTypeIndex);
 
-	engine::SmokeTrailsPostRender::Add(rFrame, rMissiles.puiSmokeTrails[iIndex], siSmokeTrailTypeIndex);
+	engine::SmokeTrailsPostRender::Add(rFrame, rMissiles.puiSmokeTrails[iIndex], siSmokeTrailTypeIndex, kfMissileEffectScale);
 
 	engine::SoundsPostRender::Add(rFrame, rPostRender.puiSounds[iIndex]);
 
@@ -233,7 +238,7 @@ static void SpawnMissileExplosion(Frame& __restrict rFrame, engine::GridCoord em
 		XMVECTOR vecExplosionPosition = vecPosition;
 		if (j > 0)
 		{
-			vecExplosionPosition = common::RandomPositionJitter<0.2f>(vecPosition, randomEngine);
+			vecExplosionPosition = common::RandomPositionJitter(vecPosition, 0.2f * kfMissileEffectScale, randomEngine);
 		}
 
 		engine::ExplosionsPostRender::Spawn(rFrame, emitterCoordinate, engine::TickToSimulationTime(rFrame.interpolate.iTick),
@@ -249,6 +254,7 @@ static void SpawnMissileExplosion(Frame& __restrict rFrame, engine::GridCoord em
 				.fSizePercent = 0.5f + 2.0f * fSizeMultiplier,
 				.fSmokePercent = bDirectional ? fSizeMultiplier : 0.5f * fSizeMultiplier,
 				.fTimePercent = fSizeMultiplier,
+				.fSizeScale = kfMissileEffectScale,
 			}, randomEngine);
 		++j;
 	}

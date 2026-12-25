@@ -27,8 +27,8 @@ constexpr float kfBattleshipWreckSinkSpeed = 0.5f;
 
 constexpr std::chrono::duration<float> kWreckExplosionDuration = std::chrono::duration<float>(2.0f);
 constexpr float kfBattleshipExplosionParticleCount = 8.0f;
-constexpr float kfBattleshipExplosionSizeStart = kfBattleshipRadius * 0.625f;
-constexpr float kfBattleshipExplosionSizeEnd = kfBattleshipRadius * 0.25f;
+constexpr float kfBattleshipExplosionSizeStart = 2.8125f;
+constexpr float kfBattleshipExplosionSizeEnd = 1.125f;
 constexpr float kfBattleshipExplosionSmoke = 0.5f;
 constexpr float kfBattleshipExplosionDirectionJitter = 0.5f;
 constexpr int64_t kiBattleshipExplosionTrailCount = 5;
@@ -188,6 +188,7 @@ void WrecksPostRender::Spawn(Frame& __restrict rFrame, const engine::CellStaticD
 			.fSizePercent = fPercent * kfBattleshipExplosionSizeStart + (1.0f - fPercent) * kfBattleshipExplosionSizeEnd,
 			.fSmokePercent = fPercent * kfBattleshipExplosionSmoke,
 			.fTimePercent = fPercent,
+			.fSizeScale = ShipEffectScale(ShipType::kBattleship, eController),
 		}, randomEngine);
 	}
 }

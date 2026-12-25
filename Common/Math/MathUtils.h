@@ -84,12 +84,6 @@ inline XMVECTOR XM_CALLCONV RandomXYJitter(float fJitter, RandomEngine& rRandomE
 }
 
 // Add random XY jitter to a position (no normalization)
-template<float JITTER>
-inline XMVECTOR XM_CALLCONV RandomPositionJitter(FXMVECTOR vecPosition, RandomEngine& rRandomEngine)
-{
-	return XMVectorAdd(vecPosition, RandomXYJitter<JITTER>(rRandomEngine));
-}
-
 inline XMVECTOR XM_CALLCONV RandomPositionJitter(FXMVECTOR vecPosition, float fJitter, RandomEngine& rRandomEngine)
 {
 	return XMVectorAdd(vecPosition, RandomXYJitter(fJitter, rRandomEngine));

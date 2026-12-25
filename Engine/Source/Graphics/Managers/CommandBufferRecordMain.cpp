@@ -200,7 +200,7 @@ void CommandBufferRecordMain::RecordLightingSpreadPipeline(VkCommandBuffer vkCom
 		{
 			int64_t iPassWidth = rRenderTargetTextures.mSpreadTextures.at(i)[0].mInfo.vkExtent3D.width;
 			int64_t iPassHeight = rRenderTargetTextures.mSpreadTextures.at(i)[0].mInfo.vkExtent3D.height;
-			VkClearValue pVkSpreadClearValues[6] {};
+			VkClearValue pVkSpreadClearValues[3] {};
 			VkRenderPassBeginInfo vkSpreadRenderPassBeginInfo
 			{
 				.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
@@ -213,7 +213,7 @@ void CommandBufferRecordMain::RecordLightingSpreadPipeline(VkCommandBuffer vkCom
 			};
 			// RenderLightingSpreadIndirect gates this indirect instance count on both gbLightingRefreshFrame and
 			// lighting deposit presence. Begin/end and the clear stay unconditional: on a cadence skip or empty
-			// refresh, LOAD_OP_CLEAR zeroes all 6 attachments, matching a gather over an all-zero deposit.
+			// refresh, LOAD_OP_CLEAR zeroes all 3 attachments, matching a gather over an all-zero deposit.
 			// LightingSpread.frag reads only the pass index (.z).
 			vkCmdBeginRenderPass(vkCommandBuffer, &vkSpreadRenderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
 			gpPipelineManager->mSpreadPipelines.at(i).RecordDrawIndirect(iCommandBuffer, vkCommandBuffer, {0.0f, 0.0f, static_cast<float>(i), 0.0f});

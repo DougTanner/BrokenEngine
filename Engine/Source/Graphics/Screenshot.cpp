@@ -212,7 +212,7 @@ static int64_t CheckDumpIndex(int64_t iIndex, int64_t iCount, std::string_view n
 constexpr const char* kpcValidDumpNames =
 	"Log, TerrainElevation, SmokeGradient, SmokeOne, SmokeTwo, WindOne, WindTwo, "
 	"Lighting[0-2], Combine[0-2], AmbientCombine, LightingHistory[0-2], "
-	"Spread[0-N][0-2], SpreadOnly[0-N][0-2], "
+	"Spread[0-N][0-2], "
 	"ShadowElevation, Shadow, ShadowBlur, ShadowBlurIntermediate, ShadowHistory, "
 	"ObjectShadows, ObjectShadowsBlur, ObjectShadowsBlurIntermediate, WaterDisplacement, WaterDisplacementNormal";
 
@@ -311,10 +311,6 @@ static Texture* ResolveRenderTarget(std::string_view name, int64_t iIndex, int64
 	if (name == "Spread")
 	{
 		return &rRenderTargetTextures.mSpreadTextures.at(CheckDumpIndex(iIndex, std::ssize(rRenderTargetTextures.mSpreadTextures), name))[CheckDumpIndex(iChannel, 3, name)];
-	}
-	if (name == "SpreadOnly")
-	{
-		return &rRenderTargetTextures.mSpreadOnlyTextures.at(CheckDumpIndex(iIndex, std::ssize(rRenderTargetTextures.mSpreadOnlyTextures), name))[CheckDumpIndex(iChannel, 3, name)];
 	}
 
 	throw std::runtime_error("unknown render target '" + std::string(name) + "'; valid names: " + kpcValidDumpNames);
@@ -523,11 +519,6 @@ void ValidateDumpRenderTargetRequest(const DumpRenderTargetRequest& rRequest)
 	// Skip prevalidation for spread targets during deferred swapchain recreate while minimized; DumpRenderTarget validates after restore.
 	const RenderTargetTextures& rRenderTargetTextures = gpTextureManager->mRenderTargetTextures;
 	if (rRequest.name == "Spread" && rRenderTargetTextures.mSpreadTextures.empty())
-	{
-		return;
-	}
-
-	if (rRequest.name == "SpreadOnly" && rRenderTargetTextures.mSpreadOnlyTextures.empty())
 	{
 		return;
 	}

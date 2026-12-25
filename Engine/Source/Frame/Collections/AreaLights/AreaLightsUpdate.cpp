@@ -20,6 +20,7 @@ void AreaLightsInterpolate::Sync(game::FrameInterpolate& rFrameInterpolate, id_t
 	rAreaLights.pVecVisiblePositions[2][iIndex] = rData.pVecVisiblePositions[2];
 	rAreaLights.pVecVisiblePositions[3][iIndex] = rData.pVecVisiblePositions[3];
 	rAreaLights.pfIntensityMultipliers[iIndex] = rData.fIntensityMultiplier;
+	rAreaLights.pfLightingSizeScales[iIndex] = rData.fLightingSizeScale;
 
 }
 
@@ -39,6 +40,7 @@ void AreaLightsPostRender::Add(game::Frame& __restrict rFrame, area_lights_t& rI
 	ZeroMemberRow(iSpawnIndex, rInterpolate.Members());
 	rInterpolate.puiTypeIndices[iSpawnIndex] = static_cast<uint8_t>(iTypeIndex);
 	rInterpolate.pfIntensityMultipliers[iSpawnIndex] = 1.0f;
+	rInterpolate.pfLightingSizeScales[iSpawnIndex] = 1.0f;
 }
 
 } // namespace engine
