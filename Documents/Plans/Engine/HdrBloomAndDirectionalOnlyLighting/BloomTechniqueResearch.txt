@@ -1,0 +1,300 @@
+# Modern Real-Time HDR Bloom Technique Research
+
+Reference research supporting
+`Documents/Plans/Engine/HdrBloomAndDirectionalOnlyLighting.md`.
+Covers bloom algorithm comparison, input-source selection (lit HDR scene vs
+lighting deposit texture), physically-based compute pyramid math, anti-firefly
+filtering, odd-dimension stability, negative-alpha preservation, and energy-
+conserving composition before ACES filmic tone mapping.
+
+## 1. Input Source Analysis: Lit HDR Scene vs Lighting Deposit vs Both
+
+Broken Engine maintains two distinct lighting representations on the GPU:
+- `SwapchainManager::mHdrTexture`: full-resolution `R16G16B16A16_SFLOAT` scene
+  color containing all shaded surfaces (terrain, water, skybox specular glints,
+  PBR models, emissives, hex shields, flipbook explosions, additive particles,
+  visible light billboards, and smoke).
+- `RenderTargetTextures::mpLightingTextures[0..2]` and
+  `mpCombineTextures[0..2]`:
+  offscreen world-space EWNS (east/west/north/south) directional lighting grids
+  at base height.
+
+### Why Lit HDR Scene Alone (`mHdrTexture`) Is the Right Input
+
+1. Physical correctness: bloom models light scattering inside the camera lens
+   and eye (optical point-spread function / veiling glare). Every bright light
+   entering the lens must scatter regardless of whether it came from an
+   explosion flipbook, an emissive model thruster, an additive weapon particle,
+   a visible light sprite, or a grazing sunlit specular glint on ocean waves.
+2. Complete emitter coverage: the deposit grid only records dynamic world
+   depositors (point/area lights, hex shields, flipbooks) projected onto a
+   base-height 2D plane. It does not include PBR emissive surfaces, water sun
+   specular, non-depositing particles, or bright direct-lit highlights, and it
+   cannot account for occlusion (for example, smoke or terrain hiding an
+   emitter behind a hill).
+3. No double-glowing or directional-grid aliasing: blending the deposit texture
+   into bloom would double-count emitters that already render visible sprites or
+   flipbooks into `mHdrTexture`, leak glow through opaque occluders, and expose
+   the lower-resolution snapped world-grid texels and temporal refresh cadence
+   of the lighting grid as screen-space shimmer.
+4. ModelViewer parity: ModelViewer's orbit mode excludes world lighting
+   deposits (`Projects/ModelViewer/AGENTS.md`). Reading `mHdrTexture` gives
+   ModelViewer identical HDR bloom on emissive and specular model highlights
+   with no special-case path.
+
+Decision recorded from user confirmation: bloom reads `mHdrTexture` alone.
+
+## 2. Algorithm Trade-Off Comparison (Quality vs Efficiency)
+
+| Technique | Optical Quality | Temporal Stability | GPU Cost (1080p-4K) | Fit for Broken Engine |
+| --- | --- | --- | --- | --- |
+| Jimenez 13-tap + Karis Mip0 + Per-Mip Separable Gaussian + Heavy-Tailed PSF | High: isotropic circular halo, crisp core + long veiling tail, zero box/cross artifacts | Excellent: Karis 5-block suppression eliminates sub-pixel specular flicker | Low-moderate: ~0.25-0.6 ms at 1440p-4K in compute (half-res pyramid) | Recommended: best quality/cost ratio for top-down RTS over sparkling ocean |
+| Jimenez 13-tap + 3x3 Tent Upsample Only (CoD:AW 2014 baseline) | Good, slightly boxy on sparse point lights at coarse mips | Excellent with Karis Mip0 | Very low: ~0.15-0.3 ms | Slightly softer/blockier PSF than per-mip Gaussian |
+| Dual-Kawase Pyramid | Fair-good: slight 45-degree diamond/star bias on point lights | Moderate: needs extra prefilter pass to suppress specular fireflies | Very low: ~0.1-0.25 ms | Lower quality ceiling on point/specular highlights |
+| 2D FFT Optical Convolution (UE4/5 FFT Bloom) | Highest: arbitrary asymmetric aperture diffraction kernels | Good, sensitive to clamping/wrap padding | High: ~1.5-3.5 ms + large complex F32 buffers | Overkill for top-down RTS; heavy VRAM and ALU budget |
+
+### Why Per-Mip Separable Gaussian Improves on Tent-Only Jimenez
+
+Standard Call of Duty: Advanced Warfare bloom (Jimenez 2014) runs a 13-tap
+downsample followed by a single 3x3 tent upsample per mip. On isolated bright
+emitters against dark ocean or night terrain, a bare 3x3 tent can show subtle
+axis-aligned square/cross structure at coarser mips. Running a 9-tap separable
+Gaussian blur (implemented in 5 hardware bilinear taps per axis) at each mip
+before tent upsampling makes every mip's kernel rotationally isotropic while
+adding minimal bandwidth because all work happens at half resolution and below
+(total pyramid area is ~1/3 of full screen).
+
+## 3. Mathematical Specification
+
+### 3.1 Pyramid Sizing and Odd-Dimension Alignment
+
+Given framebuffer extent `(W, H)`:
+- Mip 0 extent: `(max(1, W / 2), max(1, H / 2))`
+- Mip `i` extent: `(max(1, w_{i-1} / 2), max(1, h_{i-1} / 2))`
+- Stop halving once `min(w_i, h_i) <= 16` or `mipCount == kiMaxBloomMipCount`
+  (`7`), guaranteeing at least `1` mip even on very small windows.
+
+Examples:
+- `1280 x 720`: 6 mips (`640x360` down to `20x11`).
+- `1920 x 1080`: 6 mips (`960x540` down to `30x16`).
+- `2560 x 1440`: 7 mips (`1280x720` down to `20x11`).
+- `3840 x 2160`: 7 mips (`1920x1080` down to `30x16`).
+
+Because the coarsest mip targets ~16 pixels on the short axis, the widest bloom
+halo covers a consistent fraction of screen height across 1080p, 1440p, and 4K.
+
+To avoid center drift across odd dimensions (for example `135 -> 67 -> 33`):
+- Every compute pass computes destination UV from exact output dimensions:
+  `vec2 f2Uv = (vec2(i2DstTexel) + 0.5f) / vec2(i2DstSize);`
+- Every tap offset uses the exact source texel size:
+  `vec2 f2SrcTexelSize = 1.0f / vec2(textureSize(srcSampler, 0));`
+- All samplers use `kSamplerSlotLinearClamp` (`VK_FILTER_LINEAR`,
+  `VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE`, `anisotropyEnable = VK_FALSE`).
+
+### 3.2 Format Selection
+
+Use `VK_FORMAT_R16G16B16A16_SFLOAT` (`rgba16f`) for all bloom pyramid and
+scratch textures:
+- Vulkan 1.0/1.2 mandates `SAMPLED_IMAGE`, `STORAGE_IMAGE`, and
+  `SAMPLED_IMAGE_FILTER_LINEAR` for `R16G16B16A16_SFLOAT` on every device
+  (unlike `B10G11R11_UFLOAT_PACK32`, whose `STORAGE_IMAGE` support is optional
+  and whose 5-bit blue mantissa can shift smooth gradients warm/green).
+- Memory footprint for 2 chains (`mBloomTextures` + `mBloomScratchTextures`):
+  - `1920x1080`: ~1.33 * (960*540) * 8 bytes * 2 ~= 11.0 MiB total.
+  - `3840x2160`: ~1.33 * (1920*1080) * 8 bytes * 2 ~= 44.1 MiB total.
+
+### 3.3 Mip 0 Prefilter: Negative-Alpha Guard, Sanitization, Threshold, Clamp
+
+For each tap sampled from `mHdrTexture` during Mip 0 downsample:
+
+```glsl
+vec3 PrefilterSample(vec4 f4Texel)
+{
+    // Respect Top-Level Shaders contract: negative alpha marks ungraded clear
+    // (ModelViewer solid background). Also reject NaN/negative values so one
+    // bad pixel cannot poison the whole pyramid.
+    if (f4Texel.a < 0.0f || any(isnan(f4Texel.rgb)))
+    {
+        return vec3(0.0f);
+    }
+    vec3 f3Color = clamp(f4Texel.rgb, vec3(0.0f), vec3(65000.0f));
+    f3Color *= mainLayout.fPbrExposure;
+
+    // Max-channel brightness preserves saturated blue/red laser & thruster glow
+    // (Rec.709 luminance alone suppresses pure blue at 0.0722).
+    float fBrightness = max(f3Color.r, max(f3Color.g, f3Color.b));
+
+    // Soft/hard luminance clamp prevents single-pixel water specular spikes
+    // from flooding the pyramid while preserving chromaticity.
+    if (fBrightness > mainLayout.fBloomMaxLuminance)
+    {
+        f3Color *= mainLayout.fBloomMaxLuminance / fBrightness;
+        fBrightness = mainLayout.fBloomMaxLuminance;
+    }
+
+    // C1-continuous quadratic soft knee (reduces to exact identity when
+    // fBloomThreshold == 0.0f and fBloomKnee == 0.0f).
+    float fThreshold = mainLayout.fBloomThreshold;
+    float fKnee = mainLayout.fBloomKnee; // CPU-precomputed: threshold * softKnee
+    float fSoft = clamp(fBrightness - fThreshold + fKnee, 0.0f, 2.0f * fKnee);
+    fSoft = (fSoft * fSoft) / (4.0f * fKnee + kfEpsilon);
+    float fContribution = max(fSoft, fBrightness - fThreshold);
+    return f3Color * (fContribution / max(fBrightness, kfEpsilon));
+}
+```
+
+### 3.4 Jimenez 13-Tap Downsample and Karis 5-Block Average (Mip 0)
+
+Sample pattern around `f2Uv` with source texel step `(dx, dy) = f2SrcTexelSize`:
+- Outer 3x3 corners & edges (offset `+/- 2` source texels):
+  - `a = (-2dx, -2dy)`, `b = (0, -2dy)`, `c = (+2dx, -2dy)`
+  - `f = (-2dx,   0)`, `g = (0,   0)`, `h = (+2dx,   0)`
+  - `k = (-2dx, +2dy)`, `l = (0, +2dy)`, `m = (+2dx, +2dy)`
+- Inner 2x2 diamond (offset `+/- 1` source texel):
+  - `d = (-dx, -dy)`, `e = (+dx, -dy)`
+  - `i = (-dx, +dy)`, `j = (+dx, +dy)`
+
+Five overlapping 2x2 sub-block averages:
+- `g0 = 0.25 * (d + e + i + j)` (center box, base weight `0.5`)
+- `g1 = 0.25 * (a + b + f + g)` (top-left box, base weight `0.125`)
+- `g2 = 0.25 * (b + c + g + h)` (top-right box, base weight `0.125`)
+- `g3 = 0.25 * (f + g + k + l)` (bottom-left box, base weight `0.125`)
+- `g4 = 0.25 * (g + h + l + m)` (bottom-right box, base weight `0.125`)
+
+On **Mip 0 only** (Karis luminance-weighted partial average to kill fireflies):
+- `kw0 = 0.500 / (1.0 + dot(g0, kRec709))`
+- `kw1 = 0.125 / (1.0 + dot(g1, kRec709))`
+- `kw2 = 0.125 / (1.0 + dot(g2, kRec709))`
+- `kw3 = 0.125 / (1.0 + dot(g3, kRec709))`
+- `kw4 = 0.125 / (1.0 + dot(g4, kRec709))`
+- `f3Out = (g0 * kw0 + g1 * kw1 + g2 * kw2 + g3 * kw3 + g4 * kw4) /`
+  `(kw0 + kw1 + kw2 + kw3 + kw4)`
+
+On **Mips 1..N-1** (energy-preserving linear Jimenez 13-tap):
+- `f3Out = 0.500 * g0 + 0.125 * (g1 + g2 + g3 + g4)`
+
+Verification: for any constant color `C`, both Mip 0 (with Karis) and Mips
+1..N-1 evaluate to exact `C`.
+
+### 3.5 Per-Mip 9-Tap Separable Gaussian Blur (5 Bilinear Taps per Axis)
+
+Discrete 9-tap Gaussian (`k = -4..+4`, `sigma = 2.0`):
+- Raw weights: `g_k = exp(-k^2 / 8.0)` giving
+  `1.0, 0.882497, 0.606531, 0.324652, 0.135335`
+- Normalized (`S = 4.898030`):
+  - `W_0 = 0.204164`
+  - `W_1 = 0.180174`, `W_2 = 0.123832`
+  - `W_3 = 0.066282`, `W_4 = 0.027631`
+- Hardware bilinear-paired taps (exact equivalence with linear filtering):
+  - Offset `0.000000`: weight `0.204164`
+  - Offset `+/- 1.407333` texels: weight `0.304005` each
+  - Offset `+/- 3.294215` texels: weight `0.093913` each
+  - Sum check: `0.204164 + 2 * (0.304005 + 0.093913) = 1.000000`.
+
+Pass 1 (`BloomBlurH.comp`): reads `mBloomTextures[i]`, writes horizontally
+blurred result to `mBloomScratchTextures[i]`.
+
+Pass 2 (`BloomBlurVUpsample.comp`): reads `mBloomScratchTextures[i]` vertically
+with the same 5 bilinear taps to form `f3Blurred`, then combines with the
+coarser mip `mBloomTextures[i + 1]` (for `i < N - 1`) and writes back into
+`mBloomTextures[i]`.
+
+### 3.6 3x3 Tent Upsample and Heavy-Tailed Optical PSF Mip Weights
+
+For `i < N - 1`, `BloomBlurVUpsample.comp` samples `coarserSampler`
+(`mBloomTextures[i + 1]`) with a 9-tap 3x3 tent filter scaled by
+`fBloomFilterRadius` (in coarser-mip texels, default `1.0`):
+
+```glsl
+vec2 f2CoarseStep = mainLayout.fBloomFilterRadius / vec2(textureSize(coarserSampler, 0));
+vec3 f3Upsampled =
+    (1.0f / 16.0f) * (textureLod(coarserSampler, f2Uv + vec2(-f2CoarseStep.x, -f2CoarseStep.y), 0.0f).rgb
+                    + textureLod(coarserSampler, f2Uv + vec2( f2CoarseStep.x, -f2CoarseStep.y), 0.0f).rgb
+                    + textureLod(coarserSampler, f2Uv + vec2(-f2CoarseStep.x,  f2CoarseStep.y), 0.0f).rgb
+                    + textureLod(coarserSampler, f2Uv + vec2( f2CoarseStep.x,  f2CoarseStep.y), 0.0f).rgb)
+  + (2.0f / 16.0f) * (textureLod(coarserSampler, f2Uv + vec2( 0.0f,           -f2CoarseStep.y), 0.0f).rgb
+                    + textureLod(coarserSampler, f2Uv + vec2(-f2CoarseStep.x,  0.0f),           0.0f).rgb
+                    + textureLod(coarserSampler, f2Uv + vec2( f2CoarseStep.x,  0.0f),           0.0f).rgb
+                    + textureLod(coarserSampler, f2Uv + vec2( 0.0f,            f2CoarseStep.y), 0.0f).rgb)
+  + (4.0f / 16.0f) *  textureLod(coarserSampler, f2Uv, 0.0f).rgb;
+```
+
+Accumulation equation at mip `i` (from `N - 1` down to `0`):
+- `U_{N-1} = w_{N-1} * f3Blurred`
+- `U_i     = w_i * f3Blurred + f3Upsampled` (for `i < N - 1`)
+
+CPU-computed heavy-tailed optical PSF weights `w_0 .. w_{N-1}`:
+- Real optical diffraction / ocular glare follows a heavy-tailed Cauchy-Lorentz
+  / power-law PSF rather than a single Gaussian. Approximated as a dyadic sum
+  of Gaussians over `i = 0 .. N - 1`, parameterized by `gBloomScatter` in
+  `[0.0, 1.0]` (default `0.65`):
+  - Let `fScatter = std::clamp(gBloomScatter.mfCurrent, 0.0f, 1.0f)` and
+    `r = 0.15f + 1.15f * fScatter` (`r` in `[0.15, 1.30]`).
+  - Set `u_i = pow(r, i)` for `i = 0 .. N - 1`, then normalize so
+    `sum_{i=0}^{N-1} w_i = 1.0f`.
+  - Concrete weight distributions for `N = 6`:
+    - `fScatter = 0.0` (`r = 0.15`):
+      `w = [0.850, 0.128, 0.019, 0.003, 0.000, 0.000]` (tight, crisp core glow).
+    - `fScatter = 0.65` (`r = 0.8975`):
+      `w = [0.214, 0.192, 0.172, 0.155, 0.139, 0.125]` (balanced heavy-tailed
+      optical PSF: strong sharp core plus smooth wide veiling halo, matching
+      Frostbite/Filament/UE5 optical curves).
+    - `fScatter = 1.0` (`r = 1.30`):
+      `w = [0.078, 0.102, 0.133, 0.172, 0.224, 0.291]` (wide atmospheric glare).
+  - Because `sum w_i = 1.0f`, uniform radiance `C` produces `U_0 = C` at every
+    `gBloomScatter` setting (exact energy conservation).
+
+### 3.7 Energy-Conserving Linear Composition Before ACES (`HdrResolve.frag`)
+
+In `HdrResolve.frag`, after the existing negative-alpha early-out and exposure:
+
+```glsl
+vec3 hdr = min(texel.rgb, vec3(65000.0f)) * mainLayout.fPbrExposure;
+if (mainLayout.fBloomStrength > 0.0f)
+{
+    vec3 bloom = texture(bloomSampler, f2InTexcoord).rgb;
+    hdr = mix(hdr, bloom, mainLayout.fBloomStrength);
+}
+vec3 mapped = ACESFilm(hdr);
+```
+
+Why `mix(hdr, bloom, fBloomStrength)` before `ACESFilm` instead of additive
+`hdr + bloom * strength` or post-tonemap bloom:
+1. Energy conservation: `mix(hdr, bloom, s)` transfers a fraction `s` of image
+   energy into the PSF-convolved field rather than creating net energy, so a
+   scene never washes out or drifts brighter overall when bloom is enabled.
+2. Filmic highlight roll-off: mixing in linear HDR before `ACESFilm` lets
+   intense explosions and lasers naturally desaturate toward warm white in their
+   cores while retaining rich saturated color in their mid-intensity halos.
+3. Zero cost when disabled: setting `fBloomStrength = 0.0f` when
+   `!gBloomEnabled` or `gDebugTexture` skips the texture fetch entirely.
+
+## 4. Recommended Starting Defaults (Calibrated to Broken Engine HDR Ranges)
+
+From codebase pre-research (`CodebasePreResearch.txt` Section 6):
+- Sunlit ocean/terrain diffuse sits near `0.2 - 1.2` linear HDR;
+- Water sun specular glints reach `2.0 - 15.0+`;
+- Flipbook explosions (`gExplosionFlipbookBrightness = 6.94`), visible lights
+  (`0.5 - 10.0`), additive particles, and PBR emissives reach `2.0 - 20.0+`.
+
+Recommended defaults (all live-tunable in `Tweaks -> Pbr -> Post Processing`):
+- `gBloomEnabled`: `true` (Graphics menu + persisted in `GraphicsSettings.bin`)
+- `gBloomStrength`: `0.06f` (range `0.0f .. 0.5f`)
+- `gBloomThreshold`: `0.8f` (range `0.0f .. 5.0f`; `0.0` = pure thresholdless)
+- `gBloomSoftKnee`: `0.5f` (range `0.0f .. 1.0f`)
+- `gBloomMaxLuminance`: `16.0f` (range `1.0f .. 64.0f`)
+- `gBloomScatter`: `0.65f` (range `0.0f .. 1.0f`)
+- `gBloomFilterRadius`: `1.0f` (range `0.5f .. 2.0f`)
+
+## 5. Key Industry References
+
+- Jorge Jimenez, "Next Generation Post Processing in Call of Duty: Advanced
+  Warfare", ACM SIGGRAPH 2014 Advances in Real-Time Rendering.
+- Brian Karis, "Graphic Rants: Tone Mapping" (Karis average for temporal
+  firefly suppression), 2013.
+- Sebastien Lagarde & Charles de Rousiers, "Moving Frostbite to Physically
+  Based Rendering 3.0", SIGGRAPH 2014.
+- Google Filament PBR Documentation (Physically-Based Bloom / `mix` energy
+  conservation and heavy-tailed mip weighting).
+- Greg Spencer et al., "Physically-Based Glare Effects for Digital Images",
+  SIGGRAPH 1995 (multi-Gaussian approximation of ocular/lens PSF).
