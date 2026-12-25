@@ -157,12 +157,15 @@ with no conversion shader, pipeline, target or pass:
   `SingleChannelToFloat` normalizes it to a PNG and `raw:true` writes the raw
   floats.
 
-Debug-slot display formats: depth uses the existing
-`kiDebugTextureFormatGrayscaleR`; emission uses the existing
-`kiDebugTextureFormatRgb`; normal/validity uses one new
-`kiDebugTextureFormatSignedRgb` constant (`ShaderLayoutsBase.h`) whose
-`DebugTexture.frag` branch displays `rgb * 0.5 + 0.5`, so negative normal
-components are not clamped as the Rgb branch would clamp them.
+Debug-slot display formats: stage 1b adds all three display-format constants
+(`kiDebugTextureFormatGrayscaleR`, `kiDebugTextureFormatRgb`, and
+`kiDebugTextureFormatSignedRgb`) to `Engine/Data/Shaders/ShaderLayoutsBase.h`,
+adds their three decode branches to `Engine/Data/Shaders/DebugTexture.frag`
+(grayscale red channel for depth, linear RGB for emission, and signed RGB
+remapped to `[0, 1]` via `rgb * 0.5 + 0.5` for normal/validity so negative
+normal components are not clamped), and adds a fullscreen clip-space quad path
+in `Engine/Data/Shaders/DebugTexture.vert` for those three screen-space formats
+while the four world-area formats retain world-space projection.
 
 ### Timing
 
@@ -221,12 +224,12 @@ row around the pass: `CommandBufferRecordMain`, `RenderTargetTextures*`,
 under `Engine/Source/Graphics/Managers/`; `ModelPipeline.{h,cpp}` and
 `Texture.cpp` under `Engine/Source/Graphics/Objects/`;
 `Common/DataFile.h`; `Engine/Source/Graphics/Screenshot.cpp`;
-`ShaderLayoutsBase.h`, `DebugTexture.frag` and the new input fragment shaders
-under `Engine/Data/Shaders/Model/` and `Terrain/`; BrokenEngineSandbox and
-ModelViewer project/filter membership (ModelViewer compiles
-CommandBufferRecordMain, RenderTargetTextures, Screenshot and ProfileManager,
-so any new file its owner needs joins it too); and the owning Graphics and
-Shaders AGENTS.md descriptions this makes incorrect.
+`ShaderLayoutsBase.h`, `DebugTexture.frag`, `DebugTexture.vert` and the new
+input fragment shaders under `Engine/Data/Shaders/Model/` and `Terrain/`;
+BrokenEngineSandbox and ModelViewer project/filter membership (ModelViewer
+compiles CommandBufferRecordMain, RenderTargetTextures, Screenshot and
+ProfileManager, so any new file its owner needs joins it too); and the owning
+Graphics and Shaders AGENTS.md descriptions this makes incorrect.
 
 Acceptance:
 
