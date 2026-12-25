@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Unbounded main read of private-project AGENTS.md in autonomous mode",
+  "date": "2026-12-25",
+  "sessionBranch": "agy/ee8b3386-d591-418a-adf7-c292590cc5ce",
+  "evidence": "read_file on a private project AGENTS.md loaded 14058 chars into main under next-plan/SKILL.md step 3; bounding step 3 to only the autonomous-workflow section keeps design directives out of main"
+}
