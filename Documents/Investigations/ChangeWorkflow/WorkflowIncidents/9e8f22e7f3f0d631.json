@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Main read Documents/Plans/AGENTS.md directly before delegating /create-follow-up-plans instead of leaving it to the implementer",
+  "date": "2026-12-25",
+  "sessionBranch": "agy/66929d9e-60e6-4975-8c7a-6f63f2f74b8d",
+  "evidence": "selector: Documents/Plans/AGENTS.md; result: read_file returned 10574 chars in main; bounding: implementer consumes Documents/Plans/AGENTS.md directly during /create-follow-up-plans"
+}
