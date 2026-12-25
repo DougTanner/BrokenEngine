@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness/scripts/Invoke-ModelViewerCapture.ps1",
+  "symptom": "capture.mutex-held lacks claim ownership and wait/retry routing",
+  "date": "2026-12-25",
+  "sessionBranch": "agy/b9ed4384-42a2-470d-8c17-82d109f83294",
+  "evidence": "selector: .agents/skills/agent-harness/scripts/Invoke-ModelViewerCapture.ps1; result: returned code=capture.mutex-held twice when another session client held the shared client mutex past the 240 s Wait-AgentNamedMutexAbsent bound without reporting harness-claim ownership or documented main-session wait/retry routing in .agents/skills/agent-harness/SKILL.md ## Handoff; cost: forced a false user stop, four polling turns plus two Wait-Process workarounds, a full /implement-plan re-dispatch, and a blocked runner /agent-harness dispatch"
+}
