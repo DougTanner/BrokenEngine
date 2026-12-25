@@ -1,6 +1,6 @@
 {
 	"simulation": {
-		"kfBaseHeightMeters": 10.0,
+		"kfBaseHeightMeters": 5.0,
 		"kfBattleshipAcceleration": 4.0,
 		"kfBattleshipCaptureAngle": 0.017453292,
 		"kfBattleshipCaptureRate": 4.0,
