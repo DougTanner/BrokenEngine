@@ -1,0 +1,7 @@
+{
+  "owner": "DataPacker/Scripts/Invoke-Blender.ps1",
+  "symptom": "Blender script invocation leaves untracked __pycache__ .pyc files without PYTHONDONTWRITEBYTECODE=1",
+  "date": "2026-12-25",
+  "sessionBranch": "agy/8968d43b-3c8f-4e5c-b9ce-bafd8a27ee65",
+  "evidence": "selector: DataPacker/Scripts/Invoke-Blender.ps1; result: headless Blender runs during a non-mutating pre-edit check created untracked __pycache__/*.pyc files in a nested project clone, reported by Invoke-NextPlanClaim.ps1 retained.paths and flagged as unauthorized additions in Round 1 /coherence-review; cost: forced an extra /resolve-findings cleanup pass, an extra review round, and manual PYTHONDONTWRITEBYTECODE=1 workarounds"
+}

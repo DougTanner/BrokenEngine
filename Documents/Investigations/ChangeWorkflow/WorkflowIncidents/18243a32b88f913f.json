@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness/scripts/Invoke-ModelViewerCapture.ps1",
+  "symptom": "capture.mutex-held omits the live holding process identity (PID, name, start time, path)",
+  "date": "2026-12-25",
+  "sessionBranch": "agy/8968d43b-3c8f-4e5c-b9ce-bafd8a27ee65",
+  "evidence": "selector: .agents/skills/agent-harness/scripts/Invoke-ModelViewerCapture.ps1; result: returned code=capture.mutex-held with pid=null and generic message across three bounded waits without naming the holding client process; cost: forced two redundant ~5-minute runner retries and manual Get-Process probes before identifying the live client process in another worktree and pausing for the user"
+}
