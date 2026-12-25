@@ -29,16 +29,21 @@ step owns.
    - Done when the result is classified as proceed or `BLOCKED` and, on
      `needs-selection`, the candidate set to prove is fixed.
 4. Establish the commit facts and the contracts as they existed at that commit.
-   - Take the full commit hash only from the `commit.hash` returned by the
-     finder in Step 2; do not issue a separate Git peel command.
-   - Read its parent, timestamps, refs, and complete diff plus the `AGENTS.md`,
-     `.agents/references/change-workflow.md`,
-     `.agents/references/risk-tiers.md`, and `/finalize-changes` contracts as
-     they existed at that commit.
+   - Take the full commit hash and owning repository only from `commit.hash`
+     and `commit.repository` (`.` for the engine root, `Projects/<Project>` for
+     a nested private project repository) returned by the finder in Step 2; do
+     not issue a separate Git peel or Plan-lookup command.
+   - Read its parent, timestamps, refs, and complete diff in `commit.repository`
+     (`git -C <commit.repository> ...`).
+   - Read the `AGENTS.md`, `.agents/references/change-workflow.md`,
+     `.agents/references/risk-tiers.md`, and `/finalize-changes` contracts at
+     `commit.hash` when `commit.repository` is `.`, or from the engine
+     repository alongside `<commit.repository>`'s `AGENTS.md` at `commit.hash`
+     for a nested private project.
    - Read `/next-plan` and any approval- or gate-contract reference it cited
-     only when the governing objective used them, and read all of these as they
-     existed at that commit; a reference a historical commit cited may not exist
-     at newer commits.
+     only when the governing objective used them, at `commit.hash` when
+     `commit.repository` is `.` or from the engine repository otherwise; a
+     reference a historical commit cited may not exist at newer commits.
    - Record a default `HEAD` as provisional here; Step 6 decides its
      eligibility.
    - Treat legacy commit-keyed artifacts as optional corroboration, never
@@ -70,7 +75,7 @@ step owns.
      neither the worktree nor the commit-window gate, so that ID together with
      the friction Plan's recorded provenance proves only which transcript to
      read; judge the rest from the result's evidence fields and the transcript.
-   - For a friction Plan, accept as the reviewed commit only the review ref
+   - For a friction Plan, accept as the reviewed commit only the review target
      that Plan's provenance block defines
      ([`tooling-friction-plan-template.md`](../../create-follow-up-plans/references/tooling-friction-plan-template.md)),
      and require the production proof above plus attribution of that commit

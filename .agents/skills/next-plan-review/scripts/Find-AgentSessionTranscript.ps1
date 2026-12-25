@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
 	[string] $Commit = 'HEAD',
+	[string] $Plan,
 	[string] $RepositoryRoot = (Get-Location).Path,
 	[string] $SessionId,
 	[ValidateRange(1, 1440)]
@@ -60,15 +61,15 @@ function Invoke-GitRaw([string[]] $Arguments) {
 	return $output
 }
 
-function Test-CommitContainedBy([string] $CommitHash, [string] $HeadHash) {
+function Test-CommitContainedBy([string] $RepoRoot, [string] $CommitHash, [string] $HeadHash) {
 	if ($CommitHash -ceq $HeadHash) { return $true }
-	$output = @(& git -C $RepositoryRoot merge-base --is-ancestor $CommitHash $HeadHash 2>&1)
-	if ($LASTEXITCODE -eq 0) { return $true }
-	if ($LASTEXITCODE -eq 1) { return $false }
+	$run = Invoke-AgentProcess 'git' @('-C', $RepoRoot, 'merge-base', '--is-ancestor', $CommitHash, $HeadHash) $RepoRoot
+	if ($run.ExitCode -eq 0) { return $true }
+	if ($run.ExitCode -eq 1) { return $false }
 	throw 'Git ancestry query failed.'
 }
 
-function Get-EligibleWorktreeRoots([string] $CommitHash, [string] $CommonDirectory) {
+function Get-EligibleWorktreeRoots([string] $CommitHash, [string] $CommonDirectory, [string] $PrivateProjectName) {
 	# `git worktree list` is queried from the selected checkout, so every record is registered in its common directory.
 	if ([string]::IsNullOrWhiteSpace($CommonDirectory)) { throw 'Git common directory is invalid.' }
 	$raw = Invoke-GitRaw @('worktree', 'list', '--porcelain', '-z')
@@ -98,7 +99,21 @@ function Get-EligibleWorktreeRoots([string] $CommitHash, [string] $CommonDirecto
 		if ($record.Bare -or $record.Prunable -or [string]::IsNullOrWhiteSpace($record.Path) -or [string]::IsNullOrWhiteSpace($record.Head)) { continue }
 		$root = ConvertTo-AgentLexicalCanonicalPath $record.Path
 		if ($null -eq $root) { throw 'Git worktree metadata is malformed.' }
-		if (Test-CommitContainedBy $CommitHash $record.Head) { [void] $roots.Add($root) }
+		if ([string]::IsNullOrWhiteSpace($PrivateProjectName)) {
+			if (Test-CommitContainedBy $RepositoryRoot $CommitHash $record.Head) { [void] $roots.Add($root) }
+			continue
+		}
+		$nestedClone = ConvertTo-AgentLexicalCanonicalPath (Join-Path $root "Projects\$PrivateProjectName")
+		if ($null -eq $nestedClone -or -not [IO.Directory]::Exists($nestedClone)) { continue }
+		$topRun = Invoke-AgentProcess 'git' @('-C', $nestedClone, 'rev-parse', '--show-toplevel') $nestedClone
+		$nestedTop = if ($topRun.ExitCode -eq 0) { ConvertTo-AgentLexicalCanonicalPath $topRun.Stdout.Trim() } else { $null }
+		if ($null -eq $nestedTop -or -not $nestedTop.Equals($nestedClone, [StringComparison]::OrdinalIgnoreCase)) { continue }
+		$headRun = Invoke-AgentProcess 'git' @('-C', $nestedClone, 'rev-parse', '--verify', '--quiet', 'HEAD') $nestedClone
+		$nestedHead = $headRun.Stdout.Trim()
+		if ($headRun.ExitCode -ne 0 -or $nestedHead -cnotmatch '^[0-9a-f]{40}$') { continue }
+		$commitRun = Invoke-AgentProcess 'git' @('-C', $nestedClone, 'rev-parse', '--verify', '--quiet', '--end-of-options', "$CommitHash^{commit}") $nestedClone
+		if ($commitRun.ExitCode -ne 0) { continue }
+		if (Test-CommitContainedBy $nestedClone $CommitHash $nestedHead) { [void] $roots.Add($root) }
 	}
 	return (, $roots)
 }
@@ -395,6 +410,13 @@ function Write-Result($Result, [int] $ExitCode) {
 }
 
 try {
+	$hasPlan = $PSBoundParameters.ContainsKey('Plan')
+	if ($hasPlan -and $PSBoundParameters.ContainsKey('Commit')) {
+		throw 'Pass either -Commit or -Plan, not both.'
+	}
+	if ($hasPlan -and [string]::IsNullOrWhiteSpace($Plan)) {
+		throw 'Plan path is invalid.'
+	}
 	$RepositoryRoot = ConvertTo-AgentLexicalCanonicalPath $RepositoryRoot
 	if ($null -eq $RepositoryRoot) { throw 'RepositoryRoot is invalid.' }
 	$actualRoot = ConvertTo-AgentLexicalCanonicalPath (@(Invoke-AgentGit @('-C', $RepositoryRoot, 'rev-parse', '--show-toplevel'))[0].Trim())
@@ -403,15 +425,93 @@ try {
 	}
 	$commonDirectory = ConvertTo-AgentLexicalCanonicalPath (@(Invoke-AgentGit @('-C', $RepositoryRoot, 'rev-parse', '--path-format=absolute', '--git-common-dir'))[0].Trim())
 	if ($null -eq $commonDirectory) { throw 'Git common directory is invalid.' }
-	$commitHash = @(Invoke-AgentGit @('-C', $RepositoryRoot, 'rev-parse', "$Commit^{commit}"))[0].Trim()
-	$commitDates = @(Invoke-AgentGit @('-C', $RepositoryRoot, 'show', '-s', '--format=%aI%n%cI', $commitHash))
+	$commitRepoRoot = $null
+	$commitRepository = $null
+	$privateProjectName = $null
+	$commitHash = $null
+	if ($hasPlan) {
+		$trimmedPlan = $Plan.Trim()
+		$normalizedPlan = $trimmedPlan.Replace('\', '/')
+		if ([IO.Path]::IsPathRooted($Plan) -or [IO.Path]::IsPathRooted($trimmedPlan) -or $normalizedPlan.StartsWith('/')) {
+			throw 'Plan path must be repository-relative.'
+		}
+		foreach ($segment in $normalizedPlan.Split('/')) {
+			if ([string]::IsNullOrEmpty($segment) -or $segment -ceq '.' -or $segment -ceq '..') {
+				throw 'Plan path contains an invalid segment.'
+			}
+		}
+		$matchedRepo = $null
+		foreach ($repo in @(Get-AgentPrivateProjectRepositories $RepositoryRoot)) {
+			if ($normalizedPlan.StartsWith($repo.Prefix, [StringComparison]::Ordinal)) {
+				$matchedRepo = $repo
+				break
+			}
+		}
+		$repoRelativePlan = $null
+		if ($null -ne $matchedRepo) {
+			$repoRelativePlan = $normalizedPlan.Substring($matchedRepo.Prefix.Length)
+			if ($repoRelativePlan -cnotmatch '^Documents/Plans/[^/]+/[^/]+\.md$' -or [IO.Path]::GetFileName($repoRelativePlan) -ceq 'AGENTS.md') {
+				throw 'Plan path is not a valid private project Plan file.'
+			}
+			$commitRepoRoot = $matchedRepo.Root
+			$commitRepository = "Projects/$($matchedRepo.Name)"
+			$privateProjectName = $matchedRepo.Name
+		}
+		else {
+			if ($normalizedPlan -cnotmatch '^Documents/Plans/[^/]+/[^/]+\.md$' -or [IO.Path]::GetFileName($normalizedPlan) -ceq 'AGENTS.md') {
+				throw 'Plan path is not a valid Plan file.'
+			}
+			$commitRepoRoot = $RepositoryRoot
+			$commitRepository = '.'
+			$privateProjectName = $null
+			$repoRelativePlan = $normalizedPlan
+		}
+		$logRun = Invoke-AgentProcess 'git' @('--literal-pathspecs', '-C', $commitRepoRoot, 'log', '--follow', '--diff-filter=A', '-n', '1', '--format=%H', 'HEAD', '--', $repoRelativePlan) $commitRepoRoot
+		$commitHash = $logRun.Stdout.Trim()
+		if ($logRun.ExitCode -ne 0 -or $commitHash -cnotmatch '^[0-9a-f]{40}$') {
+			throw 'Could not resolve Plan-adding commit.'
+		}
+	}
+	else {
+		if ([string]::IsNullOrWhiteSpace($Commit)) { throw 'Commit is invalid.' }
+		$engineRev = Invoke-AgentProcess 'git' @('-C', $RepositoryRoot, 'rev-parse', '--verify', '--quiet', '--end-of-options', "$Commit^{commit}") $RepositoryRoot
+		$engineHash = $engineRev.Stdout.Trim()
+		if ($engineRev.ExitCode -eq 0 -and $engineHash -cmatch '^[0-9a-f]{40}$') {
+			$commitRepoRoot = $RepositoryRoot
+			$commitRepository = '.'
+			$privateProjectName = $null
+			$commitHash = $engineHash
+		}
+		elseif ($Commit -cmatch '^[0-9a-f]{40}$') {
+			$privateMatches = [Collections.Generic.List[object]]::new()
+			foreach ($repo in @(Get-AgentPrivateProjectRepositories $RepositoryRoot)) {
+				$privateRev = Invoke-AgentProcess 'git' @('-C', $repo.Root, 'rev-parse', '--verify', '--quiet', '--end-of-options', "$Commit^{commit}") $repo.Root
+				$privateHash = $privateRev.Stdout.Trim()
+				if ($privateRev.ExitCode -eq 0 -and $privateHash -cmatch '^[0-9a-f]{40}$') {
+					$privateMatches.Add([pscustomobject]@{ Repo = $repo; Hash = $privateHash })
+				}
+			}
+			if ($privateMatches.Count -ne 1) { throw 'Could not uniquely resolve commit.' }
+			$commitRepoRoot = $privateMatches[0].Repo.Root
+			$commitRepository = "Projects/$($privateMatches[0].Repo.Name)"
+			$privateProjectName = $privateMatches[0].Repo.Name
+			$commitHash = $privateMatches[0].Hash
+		}
+		else {
+			throw 'Could not resolve commit.'
+		}
+	}
+	$showRun = Invoke-AgentProcess 'git' @('-C', $commitRepoRoot, 'show', '-s', '--format=%aI%n%cI', $commitHash) $commitRepoRoot
+	if ($showRun.ExitCode -ne 0) { throw 'Could not read commit timestamps.' }
+	$commitDates = @($showRun.Stdout -split '\r?\n' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+	if ($commitDates.Count -ne 2) { throw 'Commit timestamp is invalid.' }
 	$authorTimestamp = ConvertTo-UtcTimestamp $commitDates[0].Trim()
 	$commitTimestamp = ConvertTo-UtcTimestamp $commitDates[1].Trim()
 	if ($null -eq $authorTimestamp -or $null -eq $commitTimestamp) { throw 'Commit timestamp is invalid.' }
 	if (-not [string]::IsNullOrWhiteSpace($SessionId) -and $SessionId -cnotmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') {
 		throw 'SessionId must be an exact lowercase UUID.'
 	}
-	$eligibleWorktreeRoots = Get-EligibleWorktreeRoots $commitHash $commonDirectory
+	$eligibleWorktreeRoots = Get-EligibleWorktreeRoots $commitHash $commonDirectory $privateProjectName
 
 	# The inherited profile first: a Codex sandbox reports its own account's special folder.
 	$userProfile = $env:USERPROFILE
@@ -721,11 +821,11 @@ try {
 	# fixed width, so the lexical sort is chronological; the evidence fields never order candidates.
 	$orderedCandidates = @($candidates | Sort-Object sessionStartUtc, sessionId)
 	$result = [ordered]@{
-		schemaVersion = 'broken-engine-agent-session-transcript/v2'
+		schemaVersion = 'broken-engine-agent-session-transcript/v3'
 		status = 'blocked'
 		code = $null
 		message = $null
-		commit = [ordered]@{ hash = $commitHash; authoredUtc = $authorTimestamp.ToString('O'); committedUtc = $commitTimestamp.ToString('O') }
+		commit = [ordered]@{ repository = $commitRepository; hash = $commitHash; authoredUtc = $authorTimestamp.ToString('O'); committedUtc = $commitTimestamp.ToString('O') }
 		selection = [ordered]@{
 			mode = $selection
 			sessionId = if ($selection -eq 'explicit-session-id') { $SessionId } else { $null }
@@ -770,7 +870,7 @@ try {
 }
 catch {
 	Write-Result ([ordered]@{
-		schemaVersion = 'broken-engine-agent-session-transcript/v2'
+		schemaVersion = 'broken-engine-agent-session-transcript/v3'
 		status = 'blocked'
 		code = 'finder.setup-error'
 		message = 'Transcript finder setup or input validation failed.'

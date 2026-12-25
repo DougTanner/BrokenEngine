@@ -1,8 +1,8 @@
 ---
 name: next-plan-review
-description: Review a landed change from its Git commit and proven parent/child session transcripts. Use when prioritized process improvements are wanted for plan/objective conformance, solution minimality/overengineering, review/testing coverage, main-session token efficiency, workflow friction, or landing speed, including when a tooling-friction Plan directs this session to run `/next-plan-review <review ref>`.
+description: Review a landed change from its Git commit and proven parent/child session transcripts. Use when prioritized process improvements are wanted for plan/objective conformance, solution minimality/overengineering, review/testing coverage, main-session token efficiency, workflow friction, or landing speed, including when a tooling-friction Plan directs this session to run `/next-plan-review <review target>`.
 user-invocable: true
-argument-hint: "[commit-ish]"
+argument-hint: "[commit-ish | plan-path]"
 allowed-tools: [Read, Grep, Glob, Agent, PowerShell]
 shell: powershell
 ---
@@ -30,7 +30,10 @@ included, runs the full audit in [`references/worker.md`](references/worker.md).
 
 ## Inputs
 
-- The commit-ish argument, default `HEAD`.
+- The review target: a commit-ish (default `HEAD`, including a unique 40-hex
+  commit hash from a nested private project repository) or a Plan path
+  (`Documents/Plans/<Area>/<Name>.md` or
+  `Projects/<Project>/Documents/Plans/<Area>/<Name>.md`).
 - The optional source client whose session produced the landing or recorded
   friction; recorded provenance supplies it when available.
 - The optional exact session ID.
@@ -42,7 +45,9 @@ included, runs the full audit in [`references/worker.md`](references/worker.md).
   `## Task brief` and `## Session baseline`,
   including repository identity and session baseline.
 
-Run the finder once, adding `-SessionId <exact-id>` when supplied.
+Run the finder once, replacing `-Commit <requested commit>` with
+`-Plan '<plan-path>'` when given a Plan path and adding `-SessionId <exact-id>`
+when supplied.
 
 ```powershell
 pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan-review/scripts/Find-AgentSessionTranscript.ps1 -RepositoryRoot '<absolute repository root>' -Commit <requested commit>
