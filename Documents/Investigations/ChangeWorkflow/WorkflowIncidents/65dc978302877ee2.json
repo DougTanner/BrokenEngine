@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "eager main read of claimed private project AGENTS.md at step 3",
+  "date": "2026-12-25",
+  "sessionBranch": "agy/66929d9e-60e6-4975-8c7a-6f63f2f74b8d",
+  "evidence": "read_file on claimed private project AGENTS.md (14058 chars) at /next-plan step 3; bounding: let planner/implementer/reviewer consume the claimed project AGENTS.md under Bounded reading instead of main reading it eagerly at /next-plan step 3 (dispatch locator only when an autonomous design, ambiguity, or spend-cap decision arises), and omit AGENTS.md paths from Governing paths"
+}
