@@ -53,11 +53,6 @@ void ClientSessionBase::ApplyReceivedStaticData()
 void ClientSessionBase::ResetCoordinateStatesForResynchronization()
 {
 	mpRuntime->ResetPendingFrames();
-	for ([[maybe_unused]] auto& [rCoordinate, rCell] : game::gpGame->mCells)
-	{
-		rCell.ResetClientState();
-	}
-
 	game::gpClientSession->mpReconciler->Reset();
 	mpRuntime->mUnwantedTimestamps.clear();
 }
@@ -71,10 +66,6 @@ void ClientSessionBase::PollDesynchronizationState()
 void ClientSessionBase::OnRuntimeDisconnected()
 {
 	game::gpClientSession->mpReconciler->Reset();
-	for ([[maybe_unused]] auto& [rCoordinate, rCell] : game::gpGame->mCells)
-	{
-		rCell.ResetClientState();
-	}
 	mpDesynchronizationCore->Reset();
 }
 

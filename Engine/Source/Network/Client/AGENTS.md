@@ -17,12 +17,16 @@ application, owned-entity event application, `Reconcile`, and the resync,
 disconnect, and server-load session resets. Like `GameBase::ResetSession`,
 `ClientSessionBase::ResetSessionForServerLoad` discards the camera tracking
 caches and clears smoke, particles, and water foam so those previous-world
-visuals do not carry into the new world. This directory also owns replay and
-desync machinery and the client crash-report upload. The game client session
-(the game project's own `Source/Network/Client/AGENTS.md`) owns the reconciler,
-each owned-entity event's gameplay effect, gameplay hydration, UI, and gameplay
-policy. Collection hydration rules are in the game collection detail (the game
-project's own `Source/Frame/Collections/AGENTS.md`).
+visuals do not carry into the new world.
+`ClientSessionBase::OnRuntimeDisconnected` resets only the reconciler and
+desync core, leaving `mCells` intact so failed or rejected connections preserve
+the main-menu cell; returning to the menu from a game rebuilds `mCells`
+separately. This directory also owns replay and desync machinery and the client
+crash-report upload. The game client session (the game project's own
+`Source/Network/Client/AGENTS.md`) owns the reconciler, each owned-entity
+event's gameplay effect, gameplay hydration, UI, and gameplay policy. Collection
+hydration rules are in the game collection detail (the game project's own
+`Source/Frame/Collections/AGENTS.md`).
 
 ## Receive Paths
 
@@ -105,13 +109,20 @@ delegating terrain builds to `CellStaticDataPreparer` ([Terrain and
 Navigation](../../Frame/AGENTS.md#terrain-and-navigation)). Main publishes only
 current terrain paired with its initial frame, before computing active
 membership so simulation and render selection see the same published cells.
-Authoritative publication also requires received navigation. A pending cell
-created where a published cell already exists reuses that cell's terrain; any
-other takes its placements from `GenerateIslandChain` when it is created. A path
-that erases a published cell therefore erases its pending cell too, and
-publication asserts that a pending cell without its own terrain has a published
-cell at its coordinate. Received static data contributes only its navigation, a
-new subscription identity at the same coordinate keeps the cell's terrain, and a
+Authoritative publication also requires navigation, either newly staged on the
+pending cell or already built on its static data. A pending cell created where
+a published cell already exists reuses that cell's terrain; any other takes its
+placements from `GenerateIslandChain` when it is created. Any path that removes
+a published cell must either erase its pending cell or move the published
+static data into the pending cell first, because publication asserts that a
+ready pending cell without its own static data has a published cell at its
+coordinate. On resynchronization, `ClientSessionRuntime::ResetPendingFrames`
+moves subscribed cells' static data (preserving built navigation) into pending
+cells, drops local and stale entries, clears pending frames and updates, and
+clears `mCells` and `mActiveCoordinates`, so subscribed cells republish on
+their resync full state without rebuilding terrain or waiting for already-built
+navigation. Received static data contributes only its navigation, a new
+subscription identity at the same coordinate keeps the cell's terrain, and a
 finished result goes to its coordinate's pending cell unless that cell is
 already ready.
 

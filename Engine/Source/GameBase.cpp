@@ -669,40 +669,6 @@ game::Frame& GameBase::RenderFrame(GridCoord coordinate) const
 	return *rCell.ppSnapshots[iPhysical];
 }
 
-bool GameBase::IsCoordinateRenderable(GridCoord coordinate) const
-{
-	// A coordinate is renderable only when it has frame storage and a populated snapshot ring.
-	auto it = mCells.find(coordinate);
-	return it != mCells.end() && it->second.iSnapshotCount > 0;
-}
-
-void GameBase::SelectRenderCamera(const std::vector<GridCoord>& rActiveCoordinates, GridCoord& rCameraCoordinate, bool& rbHaveRenderableCamera) const
-{
-	// Camera coord fallback: use client coord if its ring is populated, else the first active coord with
-	// a populated (iSnapshotCount > 0) ring. bHaveRenderableCamera == false is the failed-reconnect case
-	// where every active coord (including mClientGridCoordinate) has an empty ring — no coord is renderable
-	// this frame, so the camera-anchored render-clock / interpolate / RenderFrame work in
-	// RenderInterpolation::UpdateRenderInterpolation is skipped.
-	{
-		if (IsCoordinateRenderable(rCameraCoordinate))
-		{
-			rbHaveRenderableCamera = true;
-		}
-		else
-		{
-			for (const GridCoord& rCoordinate : rActiveCoordinates)
-			{
-				if (IsCoordinateRenderable(rCoordinate))
-				{
-					rCameraCoordinate = rCoordinate;
-					rbHaveRenderableCamera = true;
-					break;
-				}
-			}
-		}
-	}
-}
-
 bool GameBase::HandleDeferredSwapchain()
 {
 	// Skip rendering/submission/present when recreation is deferred or meDestroyType >= kSwapchain: the retired or
@@ -792,10 +758,8 @@ void GameBase::Render()
 	AdvanceWaterFftTime(elapsedTime);
 	AdvanceWaterBeachTime(elapsedTime);
 
-	GridCoord cameraCoordinate = mClientGridCoordinate;
-	bool bHaveRenderableCamera = false;
-	SelectRenderCamera(rActiveCoordinates, cameraCoordinate, bHaveRenderableCamera);
-	bool bHasRenderableWorldBasis = mRenderInterpolation.UpdateRenderInterpolation(rActiveCoordinates, cameraCoordinate, bHaveRenderableCamera);
+	GridCoord cameraCoordinate = (mCells.contains(mClientGridCoordinate) || rActiveCoordinates.empty()) ? mClientGridCoordinate : rActiveCoordinates.front();
+	bool bHasRenderableWorldBasis = mRenderInterpolation.UpdateRenderInterpolation(rActiveCoordinates, cameraCoordinate);
 
 	if (HandleDeferredSwapchain())
 	{
@@ -807,20 +771,20 @@ void GameBase::Render()
 	}
 
 	// Island cells: confirmed cells and the local render camera (Observer mode restricts to confirmed active
-	// subscriptions, matching panning), skipping empty-ring cells that have nothing rendered. The pointers use
-	// per-frame workbuffer storage that must stay open through the render call that writes them.
+	// subscriptions, matching panning). The pointers use per-frame workbuffer storage that must stay open through the
+	// render call that writes them.
 	bool bObserverActive = gpCamera->meObserverState == CameraBase::ObserverState::kObserving && !(mGameFlags & GameFlags::kMainMenu);
 	common::ScopedWorkbufferArena islandCellsArena = common::gpThreadLocal->mWorkbuffer.Push();
 	for (const GridCoord& rCoordinate : rActiveCoordinates)
 	{
-		auto it = mCells.find(rCoordinate);
-		if (it == mCells.end() || it->second.iSnapshotCount == 0)
-		{
-			continue;
-		}
+		const Cell& rCell = mCells.at(rCoordinate);
 		if (bObserverActive)
 		{
-			if (it->second.iConfirmedTick < 0 || gpClient == nullptr)
+			if (rCell.iConfirmedTick < 0)
+			{
+				continue;
+			}
+			if (gpClient == nullptr)
 			{
 				continue;
 			}
@@ -833,11 +797,11 @@ void GameBase::Render()
 				continue;
 			}
 		}
-		else if (it->second.iConfirmedTick < 0 && !(bHaveRenderableCamera && rCoordinate == cameraCoordinate))
+		else if (rCell.iConfirmedTick < 0 && rCoordinate != cameraCoordinate)
 		{
 			continue;
 		}
-		islandCellsArena.mBuffer.PushBack<const CellStaticData*>(&it->second.staticData);
+		islandCellsArena.mBuffer.PushBack<const CellStaticData*>(&rCell.staticData);
 	}
 	std::span<const CellStaticData* const> activeIslandCells = islandCellsArena.mBuffer.Span<const CellStaticData* const>();
 

@@ -121,9 +121,9 @@ order, frame-phase order, or phase participation changes.
 
 - Client ring indices use `SnapshotIndex`; server ticks swap dual frame buffers.
   ID assignment is server-authoritative.
-- Client rendering interpolates only populated coord rings and never
-  extrapolates past committed state. `ResetClientState()` is the reset point for
-  per-coord client counters.
+- Every client cell in `mCells` keeps a populated snapshot ring, and every
+  `mActiveCoordinates` entry exists in `mCells` whenever `GameBase::Render`
+  runs; client rendering never extrapolates past committed state.
 - The engine owns the awake-cell list for an update — the coords simulated,
   published, and rendered — creates a cell's frame storage and static data on
   demand, and owns the server-only per-coord tick input storage the server

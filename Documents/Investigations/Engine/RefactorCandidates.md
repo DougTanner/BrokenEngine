@@ -23,6 +23,19 @@ log removes each row it handles.
   `Engine/Data/Shaders/ShaderGlobalLayout.h` is 5,054 `bt-token-v1` (300 lines,
   over ~5,000 `bt-token-v1`); splitting via sibling layout headers is follow-up
   work outside this review.
+- 2026-12-24 agy/8fb842dd-debc-498c-8e71-4fdbce510704 —
+  Engine/Source/Network/Client/ClientSessionRuntime.cpp:136 — clear pLocalFrame
+  in PendingForIdentity when promoting a pending cell to an authoritative
+  identity (iSlot >= 0) so an authoritative pending cell never carries a local
+  frame — makes unnecessary:
+  Engine/Source/Network/Client/ClientSessionRuntime.cpp:319,
+  Engine/Source/Network/Client/ClientSessionRuntime.cpp:267
+- 2026-12-24 agy/8fb842dd-debc-498c-8e71-4fdbce510704 — size observation:
+  Engine/Source/Network/Client/ClientSessionRuntime.cpp — 10539/10000
+  bt-token-v1 — pending-cell staging and live terrain preparation
+  (PendingForIdentity, StageLocalCell, StageStaticData, PollTerrainPreparation,
+  StartTerrainPreparation, PublishPreparedCells, ResetPendingFrames) forms a
+  cohesive split from transport, subscription, and clock-sync orchestration
 - 2026-12-23 claude/1efa2570-3c4c-4d2b-a827-2ada4d9f41ac — size observation:
   `DataPacker/Source/Main.cpp` is 15,984 tokens over 1,535 lines; the publish
   code (`PendingPublish`, `:204-270`, `:706-774`) is one cohesive split

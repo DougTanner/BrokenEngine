@@ -243,7 +243,8 @@ void ClientSessionRuntime::PublishPreparedCells()
 		auto it = game::gpGame->mCells.find(rCoordinate);
 		// A pending cell without static data reuses its published cell's terrain.
 		ASSERT(rPending.optionalStaticData.has_value() || it != game::gpGame->mCells.end());
-		if (bAuthoritative && !rPending.optionalNavigationData.has_value() && (rPending.optionalStaticData.has_value() || !(it->second.staticData.flags & CellStaticDataFlags::kNavigationDataBuilt)))
+		const CellStaticData& rStaticData = rPending.optionalStaticData.has_value() ? *rPending.optionalStaticData : it->second.staticData;
+		if (bAuthoritative && !rPending.optionalNavigationData.has_value() && !(rStaticData.flags & CellStaticDataFlags::kNavigationDataBuilt))
 		{
 			continue;
 		}
@@ -284,11 +285,47 @@ void ClientSessionRuntime::PublishPreparedCells()
 
 void ClientSessionRuntime::ResetPendingFrames()
 {
-	for (auto& [rCoordinate, rPending] : mPendingCells)
+	// Heap: parking subscribed cells inserts pending-cell map entries before clearing mCells.
+	ScopedSuppressAllocationTracking suppress;
+
+	const std::vector<ClientCoordSlot>& rSlots = mpClient->mSubscriptions.mCoordinateSlots;
+	for (const auto& [i, rSlot] : std::views::enumerate(rSlots))
 	{
+		if (IsSlotActive(rSlot) && game::gpGame->mCells.contains(rSlot.coordinate))
+		{
+			PendingForIdentity(ReceivedCellIdentity
+			{
+				.coordinate = rSlot.coordinate,
+				.iSlot = i,
+				.iEpoch = rSlot.acknowledgementState.uiEpoch,
+				.iLoadGeneration = mpClient->miCommittedLoadGeneration,
+			});
+		}
+	}
+
+	std::erase_if(mPendingCells, [&](std::pair<const GridCoord, PendingCell>& rPair)
+	{
+		PendingCell& rPending = rPair.second;
+		if (rPending.identity.iSlot < 0)
+		{
+			return true;
+		}
+		if (!IsCurrentIdentity(rPending.identity))
+		{
+			return true;
+		}
 		rPending.optionalFullState.reset();
 		rPending.updates.clear();
-	}
+		rPending.pLocalFrame.reset();
+		if (rPending.bTerrainReady && !rPending.optionalStaticData.has_value())
+		{
+			rPending.optionalStaticData = std::move(game::gpGame->mCells.at(rPair.first).staticData);
+		}
+		return false;
+	});
+
+	game::gpGame->mCells.clear();
+	game::gpGame->mActiveCoordinates.clear();
 }
 
 void ClientSessionRuntime::InitializeLogTickScope(std::optional<common::LogTickScope>& rOptionalTickScope) const
@@ -895,25 +932,21 @@ void ClientSessionRuntime::ComputeActiveSet()
 		game::gpGame->mActiveCoordinates.clear();
 		for (const auto& [rCoordinate, rCell] : game::gpGame->mCells)
 		{
-			if (rCell.iSnapshotCount > 0 && (rCell.iConfirmedTick >= 0 || rCoordinate == game::gpGame->mClientGridCoordinate))
+			if (rCell.iConfirmedTick >= 0 || rCoordinate == game::gpGame->mClientGridCoordinate)
 			{
 				game::gpGame->mActiveCoordinates.push_back(rCoordinate);
 			}
 		}
 
+		if (!game::gpGame->mCells.contains(game::gpGame->mClientGridCoordinate))
 		{
-			auto it = game::gpGame->mCells.find(game::gpGame->mClientGridCoordinate);
-			if (it == game::gpGame->mCells.end() || it->second.iSnapshotCount == 0)
-			{
-				StageLocalCell(game::gpGame->mClientGridCoordinate);
-			}
+			StageLocalCell(game::gpGame->mClientGridCoordinate);
 		}
 		if (!std::ranges::contains(game::gpGame->mActiveCoordinates, game::gpGame->mClientGridCoordinate))
 		{
-			auto it = game::gpGame->mCells.find(gpCamera->mBasisCoordinate);
-			if (it != game::gpGame->mCells.end() && it->second.iSnapshotCount > 0 && !std::ranges::contains(game::gpGame->mActiveCoordinates, it->first))
+			if (game::gpGame->mCells.contains(gpCamera->mBasisCoordinate) && !std::ranges::contains(game::gpGame->mActiveCoordinates, gpCamera->mBasisCoordinate))
 			{
-				game::gpGame->mActiveCoordinates.push_back(it->first);
+				game::gpGame->mActiveCoordinates.push_back(gpCamera->mBasisCoordinate);
 			}
 		}
 
@@ -929,8 +962,7 @@ void ClientSessionRuntime::ComputeActiveSet()
 			// sides of the test are always in the same frame.
 			auto EnsureNeighbor = [&](GridCoord neighbor)
 			{
-				auto it = game::gpGame->mCells.find(neighbor);
-				if (it == game::gpGame->mCells.end() || it->second.iSnapshotCount == 0)
+				if (!game::gpGame->mCells.contains(neighbor))
 				{
 					StageLocalCell(neighbor);
 				}
@@ -978,9 +1010,8 @@ void ClientSessionRuntime::ComputeActiveSet()
 	StartTerrainPreparation();
 
 	// Delete local-only cells outside the active set, preserve network-subscribed cells. A cell whose coordinate holds an
-	// active subscription slot or a live subscribe request counts as subscribed even while unconfirmed, as between a
-	// resynchronization reset and its full state, or when its static data arrives before its subscribe accept, so it and
-	// its static data live as long as that slot or request.
+	// active subscription slot or a live subscribe request counts as subscribed even while unconfirmed (such as a local
+	// cell awaiting its first authoritative full state), so it and its static data live as long as that slot or request.
 	std::erase_if(game::gpGame->mCells, [&](const std::pair<const GridCoord, Cell>& rPair)
 	{
 		return !std::ranges::contains(game::gpGame->mActiveCoordinates, rPair.first) && rPair.first != game::gpGame->mClientGridCoordinate && !ContainsCoordinate(std::span<const GridCoord>(mpVisibleNeighbors, static_cast<size_t>(miVisibleNeighborCount)), rPair.first) && rPair.second.iConfirmedTick < 0 && !HoldsSlotOrRequest(rPair.first);

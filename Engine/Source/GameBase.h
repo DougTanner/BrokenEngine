@@ -138,26 +138,6 @@ struct Cell
 		}
 		return ppSnapshots[SnapshotIndex(iSnapshotHead, iSnapshotCount - 1)].get();
 	}
-
-	void ResetClientState()
-	{
-		iConfirmedTick = -1;
-		iConfirmedOffset = -1;
-		iHighWaterValidatedTick = -1;
-		iLastRenderedTick = -1;
-		iSnapshotHead = 0;
-		iSnapshotCount = 0;
-		serverUpdates.clear();
-		optionalPendingFullState.reset();
-		iLastFullStateTick = -1;
-		iLastLoggedConfirmedTick = -1;
-		iLastLoggedFirstMismatch = -1;
-		iStuckFrameCount = 0;
-		iLastMismatchDetailLogTick = -1;
-		iLastSpawnTransferLogTick = -1;
-		iLastReplayConfirmedTick = -1;
-		iLastReplayServerUpdateCount = -1;
-	}
 #endif // BT_CLIENT
 };
 
@@ -212,7 +192,6 @@ public:
 	void ClientUpdate();
 	void Render();
 	game::Frame& RenderFrame(GridCoord coordinate) const;
-	bool IsCoordinateRenderable(GridCoord coordinate) const;
 #endif // BT_CLIENT
 #if defined(BT_SERVER)
 	void ServerUpdate();
@@ -242,11 +221,13 @@ public:
 #endif // BT_CLIENT
 
 	TimeStep mTimeStep;
+	// On the client, every entry in mCells has iSnapshotCount > 0.
 	std::unordered_map<GridCoord, Cell> mCells;
 	// Awake cells for this update: the coords simulated, published, and rendered. Populated by the session runtimes
 	// (ClientSessionRuntime::ComputeActiveSet on the client, ServerSessionRuntime::ComputeActiveSet on the server); the
-	// append order is observable and reaches dispatch, broadcast, transfer, and render. Membership does not imply a
-	// client is watching a cell, so liveness checks must not be derived from it.
+	// append order is observable and reaches dispatch, broadcast, transfer, and render. On the client, whenever
+	// Render() runs every coordinate listed here has a cell in mCells. Membership does not imply a client is watching
+	// a cell, so liveness checks must not be derived from it.
 	std::vector<GridCoord> mActiveCoordinates;
 	// The client session runtime caches the visible-neighbor ring keyed off this coord, so every write goes through
 	// SetClientGridCoordinate, which invalidates that cache.
@@ -282,10 +263,6 @@ public:
 
 	// Frame-head skip check shared by Render() and the Main.cpp boot render loop; true means skip this frame.
 	bool HandleDeferredSwapchain();
-
-private:
-
-	void SelectRenderCamera(const std::vector<GridCoord>& rActiveCoordinates, GridCoord& rCameraCoordinate, bool& rbHaveRenderableCamera) const;
 #endif // BT_CLIENT
 
 #if defined(BT_SERVER)
