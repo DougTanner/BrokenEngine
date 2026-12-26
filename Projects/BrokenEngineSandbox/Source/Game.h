@@ -7,7 +7,6 @@
 #include "FleetSelection.h"
 
 #if defined(BT_SERVER)
-#include "Network/Server/ServerFleetSerialization.h"
 #include "Network/Server/ServerSession.h"
 #endif
 #if defined(BT_CLIENT)
@@ -26,23 +25,6 @@ inline constexpr std::string_view kGameName = "Broken Engine Sandbox";
 inline constexpr VkClearColorValue kVkHdrClearColor {{0.0f, 0.0f, 0.0f, 0.0f}};
 #else
 inline constexpr std::string_view kGameName = "Broken Engine Sandbox Server";
-#endif
-
-struct ReplayMeta
-{
-	static constexpr int64_t kiVersion = 9;
-	engine::GridCoord clientGridCoordinate {};
-};
-
-#if defined(BT_SERVER)
-// Isolated replay metadata: staged by ReadReplayMetadata, applied only once the whole replay generation validates.
-struct ReplayStagedMeta
-{
-	ReplayMeta metadata {};
-	std::vector<ReplayFleetRecord> fleetRecords;
-	int64_t iFirstFleetChecksumTick = 0;
-	std::vector<common::crc_t> fleetChecksums;
-};
 #endif
 
 class Game : public engine::GameBase, public common::Singleton<Game>
@@ -77,8 +59,6 @@ public:
 #if defined(BT_CLIENT)
 	std::unique_ptr<ClientSession> mpClientSession;
 #endif
-
-	void RestoreReplayMetadata(const ReplayMeta& rMetadata);
 
 #if defined(BT_CLIENT)
 	// Client owned-entity tracking (several per client)

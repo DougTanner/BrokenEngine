@@ -417,7 +417,7 @@ void Replay::SaveLoadReplay()
 	{
 		if (game::gpGame->mGameFlags & engine::GameFlags::kLoadReplay)
 		{
-			// Heap: DifferenceStream reader + Frame deserialization + ReplayMeta file I/O
+			// Heap: DifferenceStream reader + Frame deserialization + replay metadata file I/O
 			ScopedSuppressAllocationTracking suppress;
 			gpProfileManager->LatchRawCpuTimers(false);
 
@@ -597,7 +597,7 @@ void Replay::SaveLoadReplay()
 
 		if ((game::gpGame->mGameFlags & engine::GameFlags::kSaveReplay) && !mReplayWriters.empty())
 		{
-			// Heap: manifest records, DifferenceStream writer saves, ReplayMeta + manifest file I/O
+			// Heap: manifest records, DifferenceStream writer saves, replay metadata + manifest file I/O
 			ScopedSuppressAllocationTracking suppress;
 			game::gpGame->mGameFlags.Set(engine::GameFlags::kSaveReplay, false);
 
@@ -721,7 +721,7 @@ Replay::ReplayTickDecision Replay::SyncReplayTick()
 				return ReplayTickDecision::kDispatch;
 			}
 
-			bool bGridWritten = !ReplayHarnessRigs::ConsumePersistenceFailure(*this, ReplayHarnessRigs::PersistenceFailurePoint::kGrid) && engine::WriteGridSave({engine::FileFlags::kWrite}, ReplayArtifactFilename(ReplayArtifactKind::kGrid, 0, -1), game::gpGame->mClientGridCoordinate);
+			bool bGridWritten = !ReplayHarnessRigs::ConsumePersistenceFailure(*this, ReplayHarnessRigs::PersistenceFailurePoint::kGrid) && engine::WriteGridSave({engine::FileFlags::kWrite}, ReplayArtifactFilename(ReplayArtifactKind::kGrid, 0, -1));
 			if (!bGridWritten)
 			{
 				LOG(kDefault, kError, "Replay grid write failed; recording not started");

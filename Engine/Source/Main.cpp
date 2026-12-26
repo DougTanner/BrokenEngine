@@ -12,6 +12,9 @@
 
 #include "Frame/TerrainUtils.h"
 #include "Graphics/Camera.h"
+#if defined(BT_CLIENT)
+#include "Network/Client/ClientSession.h"
+#endif
 #include "Ui/Screens/TweaksScreen/Tweaks.h"
 #include "Game.h"
 
@@ -325,7 +328,7 @@ static int64_t MainThread(HINSTANCE hinstance)
 		// Heap: emplace_back allocates the boot origin entry.
 		ScopedSuppressAllocationTracking suppress;
 		game::FrameInterpolate& rOrigin = pGame->mRenderInterpolation.mRenderInterpolates.emplace_back();
-		game::FrameInterpolate::AllocateAndCopy(rOrigin, pGame->RenderFrame(pGame->mClientGridCoordinate).interpolate);
+		game::FrameInterpolate::AllocateAndCopy(rOrigin, pGame->RenderFrame(game::gpClientSession->mpRuntime->mClientGridCoordinate).interpolate);
 		rOrigin.renderBasis = MakeRenderBasis(kOriginCoordinate, kOriginCoordinate);
 	}
 	pGame->mRenderInterpolation.UpdateCamera(pGame->mRenderInterpolation.mRenderInterpolates.front(), 0.0f);
@@ -342,7 +345,7 @@ static int64_t MainThread(HINSTANCE hinstance)
 		{
 			continue;
 		}
-		std::chrono::duration<double> elapsedTime(common::NanosecondsToFloatSeconds<double>(TickToSimulationTime(pGame->RenderFrame(pGame->mClientGridCoordinate).interpolate.iTick).time_since_epoch()));
+		std::chrono::duration<double> elapsedTime(common::NanosecondsToFloatSeconds<double>(TickToSimulationTime(pGame->RenderFrame(game::gpClientSession->mpRuntime->mClientGridCoordinate).interpolate.iTick).time_since_epoch()));
 		gpGraphics->RenderGlobal({}, elapsedTime);
 		gpGraphics->RenderMainPresentAcquire(gpSwapchainManager->miFramebufferIndex, pGame->mRenderInterpolation.mRenderInterpolates, bootActiveCoordinates, kOriginCoordinate, elapsedTime);
 	}

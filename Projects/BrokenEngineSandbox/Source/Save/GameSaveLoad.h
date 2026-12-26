@@ -2,10 +2,18 @@
 
 #if defined(BT_SERVER)
 
+#include "Network/Server/ServerFleetSerialization.h"
+
 namespace game
 {
 
-struct ReplayStagedMeta;
+// Isolated replay metadata: staged by ReadReplayMetadata, applied only once the whole replay generation validates.
+struct ReplayStagedMeta
+{
+	std::vector<ReplayFleetRecord> fleetRecords;
+	int64_t iFirstFleetChecksumTick = 0;
+	std::vector<common::crc_t> fleetChecksums;
+};
 
 // The game half of the engine replay lifetime: metadata, the tick-keyed fleet records, and the per-tick fleet
 // checksums.

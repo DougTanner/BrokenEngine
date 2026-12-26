@@ -105,7 +105,7 @@ void HudScreen::Render()
 	// kWarning clears both the compile floor (keLogLevelDefault, kDebug) and the runtime default threshold (kInfo).
 	if (bForceOpen && !mbPreviousForceOpen)
 	{
-		LOG(kDefault, kWarning, "HUD auto-unhide reason: {} coord: ({},{}) cells: {}", pcWantReason, gpGame->mClientGridCoordinate.iQ, gpGame->mClientGridCoordinate.iR, iSubscribedCellCount);
+		LOG(kDefault, kWarning, "HUD auto-unhide reason: {} coord: ({},{}) cells: {}", pcWantReason, gpClientSession->mpRuntime->mClientGridCoordinate.iQ, gpClientSession->mpRuntime->mClientGridCoordinate.iR, iSubscribedCellCount);
 	}
 	mbPreviousForceOpen = bForceOpen;
 

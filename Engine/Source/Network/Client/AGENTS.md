@@ -7,9 +7,9 @@ Client-only (`BT_CLIENT`) ENet peer, `ClientSessionRuntime`, and
 state, and receive buffers. The runtime owns connection and GUID persistence,
 connection outcomes (the modal message for a rejected, failed, or lost
 connection, and the frame transitions into a game on accept and back to the
-main menu on loss), discovery, the client active set and its visible-neighbor
-cache, the desired coordinates derived from them, the harness viewer pin,
-subscription and clock state, generic full-state and delta adoption,
+main menu on loss), discovery, the client's cell, the client active set and its
+visible-neighbor cache, the desired coordinates derived from them, the harness
+viewer pin, subscription and clock state, generic full-state and delta adoption,
 received-update buffering and confirmation, ordered receive draining, ACK/flush,
 resets, and live terrain preparation. `ClientSessionBase`, which the game client
 session inherits, holds the runtime and the desync core and owns static-data
@@ -184,11 +184,10 @@ policy; see
   too, so a caller that needs an accepted connection tests it alone.
 - `Client::mpcPlayerName` holds the server-authoritative display name received
   on accepted `kServerConnectionResponse` and updated by `kServerPlayerName`;
-  `Client::SendPlayerName` (`Engine/Source/Network/AGENTS.md` `## Ownership`)
-  never overwrites `mpcPlayerName` optimistically.
-- `GameBase::SetClientGridCoordinate()` is the single write path for the
-  client's cell: on the client it invalidates the runtime's visible-neighbor
-  cache and ignores every write while the harness viewer pin is set.
+  `Client::SendPlayerName` never overwrites `mpcPlayerName` optimistically.
+- `ClientSessionRuntime::SetClientGridCoordinate()` is the single write path
+  for the client's cell: it invalidates the runtime's visible-neighbor cache
+  and ignores every write while the harness viewer pin is set.
 - Network fast-forward skips the simulated delay and flushes pending packets.
   Load reset purges affected coord channels and preserves the control channel
   ([`ClientSessionRuntime::ResetForServerLoad`](ClientSessionRuntime.cpp)); an

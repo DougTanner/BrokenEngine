@@ -26,18 +26,18 @@ static void AnchorClientGridCoordinateToFlagship()
 	if (flagshipGlobalIdentifier.iValue != 0)
 	{
 		auto ownedIt = std::ranges::find(gpGame->mClientOwnedEntities, flagshipGlobalIdentifier, &engine::OwnedEntity::globalId);
-		gpGame->SetClientGridCoordinate(ownedIt->coord);
+		gpClientSession->mpRuntime->SetClientGridCoordinate(ownedIt->coord);
 	}
 	else
 	{
-		gpGame->SetClientGridCoordinate({});
+		gpClientSession->mpRuntime->SetClientGridCoordinate({});
 	}
 }
 
 void FleetSelection::AutoSelectFirstAliveMember()
 {
 	mFocusedMemberGlobalId = {};
-	gpGame->SetClientGridCoordinate({});
+	gpClientSession->mpRuntime->SetClientGridCoordinate({});
 	const Fleet* pFleet = FocusedFleet();
 	for (const FleetMember& rMember : pFleet->members)
 	{

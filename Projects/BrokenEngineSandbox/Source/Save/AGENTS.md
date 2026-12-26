@@ -4,10 +4,9 @@
 
 This subsystem supplies the game half of the engine-owned server save/load, grid
 save, and replay contracts (`../../../../Engine/Source/File/AGENTS.md`
-`## Grid Saves` and `## Replay Streams`). Files are versioned by
-`game::Frame::kiVersion`, and the replay metadata file also by its own
-`ReplayMeta::kiVersion` header; navigation and elevation are derived and are not
-persisted.
+`## Grid Saves` and `## Replay Streams`). Save/replay versioning lives in
+`../AGENTS.md` `## Architecture`; navigation and elevation are derived and are
+not persisted.
 
 ## Save and Load
 
@@ -25,7 +24,7 @@ grid file uses. This subsystem owns the game half of that contract.
 - Replay metadata is game-owned: written after the writer files complete, and
   read into an isolated staged value the engine carries without inspecting and
   applies only once the whole replay generation validates.
-- Replay metadata also carries the fleet state the frames do not hold, as replay
+- Replay metadata carries the fleet state the frames do not hold, as replay
   fleet records: exactly the fleet payload a grid save writes, which includes
   every member's respawn countdown and each fleet's Fighter launch tick, without
   owner client IDs or queued requests. A load resets those countdowns and launch

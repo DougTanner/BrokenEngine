@@ -29,7 +29,7 @@ static bool GetClientSnapshotPosition(engine::GridCoord& rFocusedCoordinate, XMV
 		return false;
 	}
 
-	rFocusedCoordinate = gpGame->mClientGridCoordinate;
+	rFocusedCoordinate = gpClientSession->mpRuntime->mClientGridCoordinate;
 	auto ownedIt = std::ranges::find(gpGame->mClientOwnedEntities, focusedGlobalIdentifier, &engine::OwnedEntity::globalId);
 	if (ownedIt != gpGame->mClientOwnedEntities.end())
 	{

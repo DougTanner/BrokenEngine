@@ -79,7 +79,7 @@ void WrecksPostRender::Destroy(Frame& __restrict rFrame, const engine::CellStati
 
 	// bInLoadedArea holds for the cell at primaryCoordinate and for any cell overlapping the cell loaded area. Only the
 	// main thread writes that area.
-	engine::GridCoord primaryCoordinate = gpGame->HasFocusedClientEntity() ? gpGame->mClientGridCoordinate : engine::kOriginCoordinate;
+	engine::GridCoord primaryCoordinate = gpGame->HasFocusedClientEntity() ? gpClientSession->mpRuntime->mClientGridCoordinate : engine::kOriginCoordinate;
 	XMVECTOR vecCellCenter = engine::CellCenterOffset(engine::gpCamera->mBasisCoordinate, rStaticData.coordinate);
 	bool bInLoadedArea = rStaticData.coordinate == primaryCoordinate || common::RectangleOverlapsHex(engine::gpCamera->mf4CellLoadedArea, vecCellCenter, engine::kCellDirections);
 

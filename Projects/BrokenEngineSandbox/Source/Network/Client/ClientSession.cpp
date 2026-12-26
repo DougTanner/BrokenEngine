@@ -102,9 +102,9 @@ void ClientSession::ProcessReceivedGamePackets()
 		std::vector<Fleet> receivedFleets;
 		if (ParseFleetSynchronization(mpRuntime->mpClient->mReceivedGamePackets, receivedFleets))
 		{
-			engine::GridCoord previousFleetCoordinate = gpGame->mClientGridCoordinate;
+			engine::GridCoord previousFleetCoordinate = mpRuntime->mClientGridCoordinate;
 			gpGame->mFleetSelection.SynchronizeFleets(std::move(receivedFleets));
-			if (gpGame->mClientGridCoordinate != previousFleetCoordinate)
+			if (mpRuntime->mClientGridCoordinate != previousFleetCoordinate)
 			{
 				mpRuntime->UpdateDesiredCoordinates(ToString(SubscriptionChangeReason::kFleetSynchronization));
 			}
@@ -149,7 +149,7 @@ void ClientSession::ApplyOwnedEntityEvent(const engine::ReceivedOwnedEntityEvent
 		gpGame->RemoveClientOwnedEntity(rEvent.globalId);
 		if (InvalidateFlagshipSubscriptionIfChanged(previousFlagshipIdentifier))
 		{
-			gpGame->SetClientGridCoordinate(engine::kOriginCoordinate);
+			mpRuntime->SetClientGridCoordinate(engine::kOriginCoordinate);
 		}
 		mpRuntime->UpdateDesiredCoordinates(ToString(SubscriptionChangeReason::kDied));
 		return;
@@ -159,7 +159,7 @@ void ClientSession::ApplyOwnedEntityEvent(const engine::ReceivedOwnedEntityEvent
 	auto it = std::ranges::find(gpGame->mClientOwnedEntities, rEvent.globalId, &engine::OwnedEntity::globalId);
 	if (it == gpGame->mClientOwnedEntities.end())
 	{
-		LOG(kNetwork, kVerbose, "OwnedEntityEvent kAssigned NewGlobalId: {} NewCoord: ({},{}) FocusedGlobalId: {} FocusedCoord: ({},{})", rEvent.globalId, rEvent.coordinate.iQ, rEvent.coordinate.iR, gpGame->ClientOwnedEntityIdentifier(), gpGame->mClientGridCoordinate.iQ, gpGame->mClientGridCoordinate.iR);
+		LOG(kNetwork, kVerbose, "OwnedEntityEvent kAssigned NewGlobalId: {} NewCoord: ({},{}) FocusedGlobalId: {} FocusedCoord: ({},{})", rEvent.globalId, rEvent.coordinate.iQ, rEvent.coordinate.iR, gpGame->ClientOwnedEntityIdentifier(), mpRuntime->mClientGridCoordinate.iQ, mpRuntime->mClientGridCoordinate.iR);
 		gpGame->AddClientOwnedEntity(rEvent.globalId, rEvent.coordinate);
 	}
 	else
@@ -170,7 +170,7 @@ void ClientSession::ApplyOwnedEntityEvent(const engine::ReceivedOwnedEntityEvent
 
 	if (rEvent.globalId == gpGame->ClientFlagshipIdentifier())
 	{
-		gpGame->SetClientGridCoordinate(rEvent.coordinate);
+		mpRuntime->SetClientGridCoordinate(rEvent.coordinate);
 	}
 	mpRuntime->UpdateDesiredCoordinates(ToString(rEvent.eState == engine::OwnedEntityState::kSpawned ? SubscriptionChangeReason::kSpawned : SubscriptionChangeReason::kChangedCell));
 }
@@ -181,7 +181,7 @@ void ClientSession::OnServerLoad()
 
 	// Clear owned-entity identity — server will reassign
 	gpGame->mClientOwnedEntities.clear();
-	gpGame->SetClientGridCoordinate({});
+	mpRuntime->SetClientGridCoordinate({});
 	gpGame->mfPreviousClientArmor = 0.0f;
 	engine::gpCamera->mVecVisualErrorOffset = {};
 	static_cast<Camera&>(*engine::gpCamera).ClearSubscriptionAnchor();

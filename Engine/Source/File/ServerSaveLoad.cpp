@@ -20,7 +20,7 @@ bool ServerSaveLoad::ServerSave(const std::filesystem::path& rFilename)
 {
 	// Heap: the sorted coord key list, file paths, and grid save file I/O
 	ScopedSuppressAllocationTracking suppress;
-	return engine::WriteGridSave({engine::FileFlags::kWrite}, rFilename, game::gpGame->mClientGridCoordinate);
+	return engine::WriteGridSave({engine::FileFlags::kWrite}, rFilename);
 }
 
 bool ServerSaveLoad::ServerLoad(const std::filesystem::path& rFilename)
@@ -35,10 +35,8 @@ bool ServerSaveLoad::ServerLoad(const std::filesystem::path& rFilename)
 		return false;
 	}
 
-	engine::GridCoord loadedClientGridCoordinate = stagedGrid.clientGridCoordinate;
 	game::gpGame->ResetSession();
 	engine::AdoptGridSave(std::move(stagedGrid));
-	game::gpGame->SetClientGridCoordinate(loadedClientGridCoordinate);
 	game::gpServerSession->ResetForLoad();
 	game::gpServerSession->mpRuntime->ComputeActiveSet();
 
@@ -65,7 +63,7 @@ bool ServerSaveLoad::Autosave()
 {
 	// Heap: the sorted coord key list, file paths, the backup copy, and grid save file I/O
 	ScopedSuppressAllocationTracking suppress;
-	return engine::WriteGridSave({engine::FileFlags::kWrite, engine::FileFlags::kBackup}, std::filesystem::path(kAutosaveFilename), game::gpGame->mClientGridCoordinate);
+	return engine::WriteGridSave({engine::FileFlags::kWrite, engine::FileFlags::kBackup}, std::filesystem::path(kAutosaveFilename));
 }
 
 void ServerSaveLoad::TickAutosave()

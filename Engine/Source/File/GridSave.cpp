@@ -11,7 +11,7 @@
 namespace engine
 {
 
-bool WriteGridSave(const FileFlags_t& rFlags, const std::filesystem::path& rFilename, GridCoord clientGridCoordinate)
+bool WriteGridSave(const FileFlags_t& rFlags, const std::filesystem::path& rFilename)
 {
 	int64_t iFrameCount = static_cast<int64_t>(game::gpGame->mCells.size());
 	int64_t iVersion = game::Frame::kiVersion;
@@ -21,7 +21,6 @@ bool WriteGridSave(const FileFlags_t& rFlags, const std::filesystem::path& rFile
 		engine::WriteVersionHeader<game::Frame>(fileStream);
 
 		common::Write(fileStream, iFrameCount);
-		clientGridCoordinate.Write(fileStream);
 		common::Write(fileStream, game::gpGame->miNextGlobalId);
 
 		game::WriteSaveState(fileStream);
@@ -69,7 +68,6 @@ bool ReadGridSave(const std::filesystem::path& rFilename, StagedGridSave& rStage
 	{
 		// Bound the frame count against the stream (each coord frame serializes at least its GridCoord).
 		common::ValidateDeserializedCount(iFrameCount, sizeof(engine::GridCoord), fileStream, "ReadGrid frames");
-		rStagedGrid.clientGridCoordinate.Read(fileStream);
 		common::Read(fileStream, rStagedGrid.iNextGlobalId);
 		// Trust boundary (save file): the global-id counter is a monotonic positive int64 (fresh games start at
 		// 1). Validate now but apply only past the stream-good gate below, so a failed or silently-torn load
@@ -115,11 +113,10 @@ bool ReadGridSave(const std::filesystem::path& rFilename, StagedGridSave& rStage
 			}
 		}
 
-		// Save-file clientGridCoordinate is adopted by ServerLoad, Autoload, and Quickload as the followed cell, so it
-		// must match a cell just read; a mismatch is a torn grid.
-		if (!rStagedGrid.cells.contains(rStagedGrid.clientGridCoordinate))
+		// The origin cell is always active, so a save without it is damaged.
+		if (!rStagedGrid.cells.contains(kOriginCoordinate))
 		{
-			throw std::ios_base::failure("client grid coord absent from cells");
+			throw std::ios_base::failure("origin grid coord absent from cells");
 		}
 
 		game::ValidateSaveState(rStagedGrid.saveState, rStagedGrid.cells, rStagedGrid.iNextGlobalId);

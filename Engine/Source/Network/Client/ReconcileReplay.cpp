@@ -7,6 +7,7 @@
 #include "Audio/StaticVoices.h"
 
 #include "Frame/Frame.h"
+#include "Network/Client/ClientSession.h"
 #include "Game.h"
 
 namespace engine
@@ -342,7 +343,7 @@ ReconcileDispatchResult ReconcileDispatcher::Run(const ReconcileInputs& rInputs)
 		using enum ReconcileScratchFlags;
 
 		// Audio voice invalidation skip is gated on the client coord experiencing a full replay.
-		if ((rScratch.flags & kReplayed) && rWork.coord == game::gpGame->mClientGridCoordinate)
+		if ((rScratch.flags & kReplayed) && rWork.coord == game::gpClientSession->mpRuntime->mClientGridCoordinate)
 		{
 			result.bAnyFullReplay = true;
 		}

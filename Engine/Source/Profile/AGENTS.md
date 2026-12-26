@@ -123,13 +123,16 @@ timeline without printing it.
   agent queries include them.
 - Engine formatters own shared CPU text and every overlay screen: CPU, GPU, and
   Network, which compile under `kbProfileScreens`; ModelViewer compiles neither
-  screen file. The memory text on the CPU and GPU screens reads the grid state
-  stored on `GameBase` and the Network screen reads client session state, both
-  through `game::gpGame`, so `ProfileScreens.cpp` and `ProfileNetworkScreen.cpp`
-  are deliberate engine consumers of the game header. The Network screen reuses
-  the FPS-header slot, which is free because the FPS header renders only on the
-  CPU and GPU screens. Server formatting must remain server-safe and
-  allocation-disciplined.
+  screen file. The memory text on the CPU and GPU screens reads grid state
+  stored on `GameBase` (through `game::gpGame`) and the client's viewed cell on
+  `ClientSessionRuntime` (through `game::gpClientSession`), and the Network
+  screen reads client session state and the viewed cell through
+  `game::gpClientSession` and grid cells through `game::gpGame`, so
+  `ProfileScreens.cpp` and `ProfileNetworkScreen.cpp` are deliberate engine
+  consumers of `Game.h` and `Network/Client/ClientSession.h`. The Network
+  screen reuses the FPS-header slot, which is free because the FPS header
+  renders only on the CPU and GPU screens. Server formatting must remain
+  server-safe and allocation-disciplined.
 - CPU and GPU memory panels share client-process samples, refreshed on screen
   selection and every two seconds while visible. Private commit measures private
   committed backing; working set measures resident pages, including shared

@@ -758,7 +758,8 @@ void GameBase::Render()
 	AdvanceWaterFftTime(elapsedTime);
 	AdvanceWaterBeachTime(elapsedTime);
 
-	GridCoord cameraCoordinate = (mCells.contains(mClientGridCoordinate) || rActiveCoordinates.empty()) ? mClientGridCoordinate : rActiveCoordinates.front();
+	GridCoord clientGridCoordinate = game::gpClientSession->mpRuntime->mClientGridCoordinate;
+	GridCoord cameraCoordinate = (mCells.contains(clientGridCoordinate) || rActiveCoordinates.empty()) ? clientGridCoordinate : rActiveCoordinates.front();
 	bool bHasRenderableWorldBasis = mRenderInterpolation.UpdateRenderInterpolation(rActiveCoordinates, cameraCoordinate);
 
 	if (HandleDeferredSwapchain())
@@ -837,7 +838,7 @@ void GameBase::Render()
 
 bool GameBase::ShouldUseCrosshair() const
 {
-	auto it = mCells.find(mClientGridCoordinate);
+	auto it = mCells.find(game::gpClientSession->mpRuntime->mClientGridCoordinate);
 	return it != mCells.end() && it->second.TailFrame() != nullptr && !(mGameFlags & GameFlags::kMainMenu) && meUiState == UiState::kNone;
 }
 #endif // BT_CLIENT
@@ -1047,20 +1048,6 @@ void GameBase::PrepareActiveSet()
 #endif // BT_SERVER
 }
 
-void GameBase::SetClientGridCoordinate(GridCoord coordinate)
-{
-#if defined(BT_CLIENT)
-	if (game::gpClientSession->mpRuntime->mStateFlags & ClientSessionStateFlags::kClientGridCoordinatePinned)
-	{
-		return;
-	}
-#endif // BT_CLIENT
-	mClientGridCoordinate = coordinate;
-#if defined(BT_CLIENT)
-	game::gpClientSession->mpRuntime->miVisibleNeighborCount = 0;
-#endif // BT_CLIENT
-}
-
 void GameBase::ResetSession()
 {
 	LOG(kDefault, kDebug, "GameBase::ResetSession()");
@@ -1086,16 +1073,15 @@ void GameBase::ResetSession()
 	game::gpGame->ResetGameState();
 #if defined(BT_CLIENT)
 	game::gpClientSession->mpRuntime->mStateFlags.Set(ClientSessionStateFlags::kClientGridCoordinatePinned, false);
+	game::gpClientSession->mpRuntime->SetClientGridCoordinate(kOriginCoordinate);
 #endif // BT_CLIENT
-	SetClientGridCoordinate(kOriginCoordinate);
 	mActiveCoordinates.clear();
 #if defined(BT_CLIENT)
-	if (!(mGameFlags & GameFlags::kMainMenu))
+	if (mGameFlags & GameFlags::kMainMenu)
 	{
-		return;
+		mActiveCoordinates.push_back(kOriginCoordinate);
 	}
-#endif
-	mActiveCoordinates.push_back(mClientGridCoordinate);
+#endif // BT_CLIENT
 }
 
 #if defined(BT_SERVER)

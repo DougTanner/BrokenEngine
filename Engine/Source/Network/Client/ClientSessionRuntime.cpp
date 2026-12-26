@@ -189,7 +189,7 @@ void ClientSessionRuntime::StartTerrainPreparation()
 	{
 		return;
 	}
-	auto it = mPendingCells.find(game::gpGame->mClientGridCoordinate);
+	auto it = mPendingCells.find(mClientGridCoordinate);
 	auto NeedsPreparation = [](const PendingCell& rPending)
 	{
 		return rPending.optionalStaticData.has_value() && !rPending.bTerrainReady;
@@ -704,7 +704,7 @@ int64_t ClientSessionRuntime::GetConfirmedTick() const
 
 int64_t ClientSessionRuntime::GetClientConfirmedTick() const
 {
-	auto it = game::gpGame->mCells.find(game::gpGame->mClientGridCoordinate);
+	auto it = game::gpGame->mCells.find(mClientGridCoordinate);
 	if (it == game::gpGame->mCells.end())
 	{
 		return -1;
@@ -793,7 +793,7 @@ void ClientSessionRuntime::UpdateDesiredCoordinates(std::string_view reason)
 	common::ScopedWorkbufferArena desiredArena = common::gpThreadLocal->mWorkbuffer.Push();
 	if (game::gpGame->HasFocusedClientEntity())
 	{
-		desiredArena.mBuffer.PushBack(game::gpGame->mClientGridCoordinate);
+		desiredArena.mBuffer.PushBack(mClientGridCoordinate);
 		for (const GridCoord& rCoordinate : std::span<const GridCoord>(mpVisibleNeighbors, static_cast<size_t>(miVisibleNeighborCount)))
 		{
 			desiredArena.mBuffer.PushBack(rCoordinate);
@@ -932,17 +932,17 @@ void ClientSessionRuntime::ComputeActiveSet()
 		game::gpGame->mActiveCoordinates.clear();
 		for (const auto& [rCoordinate, rCell] : game::gpGame->mCells)
 		{
-			if (rCell.iConfirmedTick >= 0 || rCoordinate == game::gpGame->mClientGridCoordinate)
+			if (rCell.iConfirmedTick >= 0 || rCoordinate == mClientGridCoordinate)
 			{
 				game::gpGame->mActiveCoordinates.push_back(rCoordinate);
 			}
 		}
 
-		if (!game::gpGame->mCells.contains(game::gpGame->mClientGridCoordinate))
+		if (!game::gpGame->mCells.contains(mClientGridCoordinate))
 		{
-			StageLocalCell(game::gpGame->mClientGridCoordinate);
+			StageLocalCell(mClientGridCoordinate);
 		}
-		if (!std::ranges::contains(game::gpGame->mActiveCoordinates, game::gpGame->mClientGridCoordinate))
+		if (!std::ranges::contains(game::gpGame->mActiveCoordinates, mClientGridCoordinate))
 		{
 			if (game::gpGame->mCells.contains(gpCamera->mBasisCoordinate) && !std::ranges::contains(game::gpGame->mActiveCoordinates, gpCamera->mBasisCoordinate))
 			{
@@ -979,7 +979,7 @@ void ClientSessionRuntime::ComputeActiveSet()
 				// A cell at the numeric edge of the grid has no neighbour in that direction; skip it rather than wrap
 				// to the opposite end.
 				GridCoord neighbor {};
-				if (!TryAddGridCoordinate(game::gpGame->mClientGridCoordinate, rDirection.iDeltaQ, rDirection.iDeltaR, neighbor))
+				if (!TryAddGridCoordinate(mClientGridCoordinate, rDirection.iDeltaQ, rDirection.iDeltaR, neighbor))
 				{
 					continue;
 				}
@@ -995,7 +995,7 @@ void ClientSessionRuntime::ComputeActiveSet()
 	else
 	{
 		game::gpGame->mActiveCoordinates.clear();
-		game::gpGame->mActiveCoordinates.push_back(game::gpGame->mClientGridCoordinate);
+		game::gpGame->mActiveCoordinates.push_back(mClientGridCoordinate);
 	}
 
 	std::erase_if(mPendingCells, [&](const std::pair<const GridCoord, PendingCell>& rPair)
@@ -1005,7 +1005,7 @@ void ClientSessionRuntime::ComputeActiveSet()
 		{
 			return !IsCurrentIdentity(rPending.identity);
 		}
-		return rPair.first != game::gpGame->mClientGridCoordinate && !ContainsCoordinate(std::span<const GridCoord>(mpVisibleNeighbors, static_cast<size_t>(miVisibleNeighborCount)), rPair.first) && !HoldsSlotOrRequest(rPair.first);
+		return rPair.first != mClientGridCoordinate && !ContainsCoordinate(std::span<const GridCoord>(mpVisibleNeighbors, static_cast<size_t>(miVisibleNeighborCount)), rPair.first) && !HoldsSlotOrRequest(rPair.first);
 	});
 	StartTerrainPreparation();
 
@@ -1014,7 +1014,7 @@ void ClientSessionRuntime::ComputeActiveSet()
 	// cell awaiting its first authoritative full state), so it and its static data live as long as that slot or request.
 	std::erase_if(game::gpGame->mCells, [&](const std::pair<const GridCoord, Cell>& rPair)
 	{
-		return !std::ranges::contains(game::gpGame->mActiveCoordinates, rPair.first) && rPair.first != game::gpGame->mClientGridCoordinate && !ContainsCoordinate(std::span<const GridCoord>(mpVisibleNeighbors, static_cast<size_t>(miVisibleNeighborCount)), rPair.first) && rPair.second.iConfirmedTick < 0 && !HoldsSlotOrRequest(rPair.first);
+		return !std::ranges::contains(game::gpGame->mActiveCoordinates, rPair.first) && !HoldsSlotOrRequest(rPair.first);
 	});
 
 	ASSERT(std::ranges::count_if(game::gpGame->mCells, [&](const std::pair<const GridCoord, Cell>& rPair)
@@ -1023,10 +1023,20 @@ void ClientSessionRuntime::ComputeActiveSet()
 	}) <= 2 + common::kiHexDirectionCount);
 }
 
+void ClientSessionRuntime::SetClientGridCoordinate(GridCoord coordinate)
+{
+	if (mStateFlags & ClientSessionStateFlags::kClientGridCoordinatePinned)
+	{
+		return;
+	}
+	mClientGridCoordinate = coordinate;
+	miVisibleNeighborCount = 0;
+}
+
 void ClientSessionRuntime::PinClientGridCoordinate(GridCoord coordinate)
 {
 	mStateFlags.Set(ClientSessionStateFlags::kClientGridCoordinatePinned, false);
-	game::gpGame->SetClientGridCoordinate(coordinate);
+	SetClientGridCoordinate(coordinate);
 	mStateFlags.Set(ClientSessionStateFlags::kClientGridCoordinatePinned);
 }
 

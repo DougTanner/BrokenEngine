@@ -1048,7 +1048,7 @@ static void CommandReleaseClientGridCoordinate(const nlohmann::json& rParameters
 
 	game::gpClientSession->mpRuntime->mStateFlags.Set(ClientSessionStateFlags::kClientGridCoordinatePinned, false);
 
-	rResult["clientGridCoord"] = AgentCoordinateJson(game::gpGame->mClientGridCoordinate);
+	rResult["clientGridCoord"] = AgentCoordinateJson(game::gpClientSession->mpRuntime->mClientGridCoordinate);
 }
 
 // pin_graphics: set gbGraphicsPinned for the rest of the launch. Requires paused gameplay, which holds every

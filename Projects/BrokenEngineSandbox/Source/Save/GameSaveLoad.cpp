@@ -13,20 +13,15 @@ namespace game
 
 // The replay fleet record log (ReplayFleetLog) is a list of tick-stamped records plus one checksum per tick, which is
 // game-agnostic apart from the record contents (ReplayFleetRecordBytes, ReadReplayFleetRecord) and their application
-// in PrepareReplayPlaybackTick. It is part of the replay metadata file format. Layout after the ReplayMeta version
-// header and value: the replay fleet record count, each record's tick and bytes, the first fleet checksum tick, the
-// fleet checksum count, and the fleet checksums.
+// in PrepareReplayPlaybackTick. It is part of the replay metadata file format. Layout after the game::Frame version
+// header: the replay fleet record count, each record's tick and bytes, the first fleet checksum tick, the fleet
+// checksum count, and the fleet checksums.
 bool WriteReplayMetadata(const std::filesystem::path& rFilename)
 {
-	ReplayMeta metadata
-	{
-		.clientGridCoordinate = game::gpGame->mClientGridCoordinate,
-	};
 	const ReplayFleetLog& rReplayLog = gpServerSession->mpFleetManager->mReplayLog;
 	return engine::gpFileManager->WriteFileAtomically({engine::FileFlags::kWrite}, rFilename, [&](std::fstream& rFileStream)
 	{
-		engine::WriteVersionHeader<ReplayMeta>(rFileStream);
-		common::Write(rFileStream, metadata);
+		engine::WriteVersionHeader<Frame>(rFileStream);
 
 		int64_t iRecordCount = std::ssize(rReplayLog.recordedRecords);
 		common::Write(rFileStream, iRecordCount);
@@ -49,11 +44,10 @@ bool ReadReplayMetadata(const std::filesystem::path& rFilename, int64_t iNextGlo
 
 	int64_t iVersion = 0;
 	int64_t iSize = 0;
-	if (!engine::ReadAndValidateVersionHeader<ReplayMeta>(fileStream, iVersion, iSize))
+	if (!engine::ReadAndValidateVersionHeader<Frame>(fileStream, iVersion, iSize))
 	{
 		return false;
 	}
-	common::Read(fileStream, rStagedMetadata.metadata);
 
 	int64_t iRecordCount = 0;
 	common::Read(fileStream, iRecordCount);
@@ -74,8 +68,6 @@ bool ReadReplayMetadata(const std::filesystem::path& rFilename, int64_t iNextGlo
 
 void AdoptReplayMetadata(ReplayStagedMeta&& rStagedMetadata)
 {
-	game::gpGame->RestoreReplayMetadata(rStagedMetadata.metadata);
-
 	ReplayFleetLog& rReplayLog = gpServerSession->mpFleetManager->mReplayLog;
 	rReplayLog.playbackRecords = std::move(rStagedMetadata.fleetRecords);
 	rReplayLog.iNextPlaybackRecord = 0;

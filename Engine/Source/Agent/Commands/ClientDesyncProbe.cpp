@@ -88,7 +88,8 @@ void CommandDesynchronizationProbe(const nlohmann::json& rParameters, nlohmann::
 		throw std::runtime_error("desync_probe requires a connected live client/server session");
 	}
 
-	auto it = game::gpGame->mCells.find(game::gpGame->mClientGridCoordinate);
+	engine::GridCoord coordinate = game::gpClientSession->mpRuntime->mClientGridCoordinate;
+	auto it = game::gpGame->mCells.find(coordinate);
 	if (it == game::gpGame->mCells.end())
 	{
 		throw std::runtime_error("desync_probe requires a current client frame");
@@ -100,7 +101,6 @@ void CommandDesynchronizationProbe(const nlohmann::json& rParameters, nlohmann::
 	}
 
 	int64_t iTick = pCurrentFrame->interpolate.iTick;
-	engine::GridCoord coordinate = game::gpGame->mClientGridCoordinate;
 	common::crc_t uiExpectedCrc = pCurrentFrame->postRender.uiSharedCrc;
 	common::crc_t uiActualCrc = uiExpectedCrc ^ static_cast<common::crc_t>(1);
 

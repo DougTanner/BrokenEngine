@@ -124,7 +124,7 @@ void Game::UpdateCameraShake()
 	}
 
 	// Read the newest ring frame in the focused entity's recorded cell, using the client cell when the ownership record is absent.
-	engine::GridCoord shakeCoordinate = mClientGridCoordinate;
+	engine::GridCoord shakeCoordinate = mpClientSession->mpRuntime->mClientGridCoordinate;
 	auto ownedIt = std::ranges::find(mClientOwnedEntities, focusedGlobalIdentifier, &engine::OwnedEntity::globalId);
 	if (ownedIt != mClientOwnedEntities.end())
 	{
@@ -323,11 +323,6 @@ void Game::InitializeFramePostRender(Frame& rFrame)
 	rFrame.postRender.fleetAlignment = mFleetAlignment;
 	rFrame.postRender.randomAlignment = mRandomAlignment;
 	rFrame.postRender.alignments = mAlignments;
-}
-
-void Game::RestoreReplayMetadata(const ReplayMeta& rMetadata)
-{
-	SetClientGridCoordinate(rMetadata.clientGridCoordinate);
 }
 
 } // namespace game

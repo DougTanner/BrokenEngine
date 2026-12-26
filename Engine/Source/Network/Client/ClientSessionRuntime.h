@@ -86,6 +86,7 @@ public:
 	void StageLocalCell(GridCoord coordinate);
 	void StageStaticData(ReceivedStaticData received);
 	void ResetPendingFrames();
+	void SetClientGridCoordinate(GridCoord coordinate);
 	void PinClientGridCoordinate(GridCoord coordinate);
 	StandardMenuState_t GetStandardMenuState() const;
 
@@ -114,6 +115,8 @@ public:
 	std::vector<GridCoord> mDesiredCoordinates;
 	std::vector<GridCoord> mSubscriptionQueue;
 	std::unordered_map<GridCoord, std::chrono::steady_clock::time_point> mUnwantedTimestamps;
+	// SetClientGridCoordinate invalidates miVisibleNeighborCount and ignores writes while kClientGridCoordinatePinned is set.
+	GridCoord mClientGridCoordinate {};
 	GridCoord mpVisibleNeighbors[common::kiHexDirectionCount] {};
 	int64_t miVisibleNeighborCount = 0;
 

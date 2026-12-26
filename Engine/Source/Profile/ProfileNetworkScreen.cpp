@@ -139,10 +139,11 @@ static void FormatNetworkSynchronization(common::Workbuffer& rWorkbuffer)
 static void FormatNetworkPrediction(common::Workbuffer& rWorkbuffer)
 {
 	rWorkbuffer.Append("\n-- Prediction --\n");
-	auto it = game::gpGame->mCells.find(game::gpGame->mClientGridCoordinate);
+	GridCoord clientGridCoordinate = game::gpClientSession->mpRuntime->mClientGridCoordinate;
+	auto it = game::gpGame->mCells.find(clientGridCoordinate);
 	if (it != game::gpGame->mCells.end() && it->second.iSnapshotCount > 0)
 	{
-		gpProfileManager->mSmoothedRollback = game::gpGame->RenderFrame(game::gpGame->mClientGridCoordinate).interpolate.iTick - game::gpClientSession->mpRuntime->GetClientConfirmedTick();
+		gpProfileManager->mSmoothedRollback = game::gpGame->RenderFrame(clientGridCoordinate).interpolate.iTick - game::gpClientSession->mpRuntime->GetClientConfirmedTick();
 	}
 	gpProfileManager->mSmoothedRollback.Update();
 	gpProfileManager->mSmoothedBuffer = game::gpClientSession->mpRuntime->GetServerUpdateBufferSize();

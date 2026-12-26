@@ -4,6 +4,7 @@
 
 #include "Agent/Commands/DescribeScene.h"
 
+#include "Network/Client/ClientSession.h"
 #include "Game.h"
 
 namespace engine
@@ -73,7 +74,7 @@ void CommandDescribeScene([[maybe_unused]] const nlohmann::json& rParameters, nl
 	};
 	AppendUiStateFields(rResult);
 	rResult["tick"] = game::gpGame->miTickCounter;
-	rResult["clientGridCoord"] = AgentCoordinateJson(game::gpGame->mClientGridCoordinate);
+	rResult["clientGridCoord"] = AgentCoordinateJson(game::gpClientSession->mpRuntime->mClientGridCoordinate);
 
 	nlohmann::json subscribedCoordinates = nlohmann::json::array();
 	nlohmann::json cellStates = nlohmann::json::array();

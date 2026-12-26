@@ -229,10 +229,6 @@ public:
 	// Render() runs every coordinate listed here has a cell in mCells. Membership does not imply a client is watching
 	// a cell, so liveness checks must not be derived from it.
 	std::vector<GridCoord> mActiveCoordinates;
-	// The client session runtime caches the visible-neighbor ring keyed off this coord, so every write goes through
-	// SetClientGridCoordinate, which invalidates that cache.
-	GridCoord mClientGridCoordinate {};
-	void SetClientGridCoordinate(GridCoord coordinate);
 
 	game::Frame& CreateCellFrame(Cell& rCell, GridCoord coordinate);
 

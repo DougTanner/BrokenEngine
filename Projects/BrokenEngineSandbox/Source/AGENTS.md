@@ -65,9 +65,8 @@ itself and on-demand cell creation are engine-owned
   `Graphics/AGENTS.md`); the engine client session runtime computes them
   (`../../../Engine/Source/Network/Client/AGENTS.md`). Focusing a non-flagship
   fleet member keeps the flagship subscription anchor fixed, and panning in
-  Observer mode does not change subscriptions. The client's cell is stored on
-  `GameBase`, but game policy chooses it; its engine-owned write path lives in
-  that `## Other` section.
+  Observer mode does not change subscriptions. Game policy chooses the client's
+  cell; its engine-owned write path lives in that `## Other` section.
 - Cross-cell transfers and spawns decided outside the tick are serialized
   `StatusChange`s carrying spawn state; the machinery that moves them between
   cells and applies them is engine-owned
@@ -89,8 +88,7 @@ itself and on-demand cell creation are engine-owned
   `../../../Engine/Source/Ui/Screens/AGENTS.md` `## Screen-Specific Contracts`).
   Tweaks, game, sound, and graphics settings persistence is engine-owned
   (`../../../Engine/Source/Ui/AGENTS.md`).
-- Save/replay compatibility is gated by `Frame::kiVersion`, and the replay
-  metadata file also by its own `ReplayMeta::kiVersion`;
+- Save/replay compatibility is gated by `Frame::kiVersion`;
   `Version.h::kiGameVersion` is informational.
 - `Pch.h` defines the game's own compile-time switches and includes the engine's
   (`../../../Engine/Source/AGENTS.md` `## Hub Conventions`).

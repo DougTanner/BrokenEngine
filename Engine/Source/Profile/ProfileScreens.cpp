@@ -7,6 +7,7 @@
 #include "Ui/GraphicsSettingsWrappersBase.h"
 #include "ProfileManager.h"
 
+#include "Network/Client/ClientSession.h"
 #include "Profile/ProfileRows.h"
 #include "Game.h"
 
@@ -136,18 +137,19 @@ static void FormatGpuTimerRows(common::Workbuffer& rWorkbuffer, bool bReevaluate
 
 static void FormatCellReadout(common::Workbuffer& rWorkbuffer)
 {
+	GridCoord clientGridCoordinate = game::gpClientSession->mpRuntime->mClientGridCoordinate;
 	rWorkbuffer.Append("Cell: [");
-	rWorkbuffer.Append(static_cast<int64_t>(game::gpGame->mClientGridCoordinate.iQ));
+	rWorkbuffer.Append(static_cast<int64_t>(clientGridCoordinate.iQ));
 	rWorkbuffer.Append(",");
-	rWorkbuffer.Append(static_cast<int64_t>(game::gpGame->mClientGridCoordinate.iR));
+	rWorkbuffer.Append(static_cast<int64_t>(clientGridCoordinate.iR));
 	rWorkbuffer.Append("]\nActive: ");
 	rWorkbuffer.Append(std::ssize(game::gpGame->mActiveCoordinates));
 	rWorkbuffer.Append("\n");
 
-	auto it = game::gpGame->mCells.find(game::gpGame->mClientGridCoordinate);
+	auto it = game::gpGame->mCells.find(clientGridCoordinate);
 	if (it != game::gpGame->mCells.end() && it->second.iSnapshotCount > 0)
 	{
-		const game::Frame& rRenderFrame = game::gpGame->RenderFrame(game::gpGame->mClientGridCoordinate);
+		const game::Frame& rRenderFrame = game::gpGame->RenderFrame(clientGridCoordinate);
 		rWorkbuffer.Append("Tick: ");
 		rWorkbuffer.Append(rRenderFrame.interpolate.iTick);
 		rWorkbuffer.Append("\nTime: ");
