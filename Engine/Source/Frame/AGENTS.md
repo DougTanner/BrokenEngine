@@ -175,6 +175,12 @@ collision, terrain sampling, navigation, and generic collections.
 - A frame-wide value missing from its frame struct's `Values()` is never
   persisted. `Crcs()` and `LogDifferences()` list the values other than the
   `kbClientOnlyValue` ones by hand and change together with the list.
+- `FrameBase.h` owns `engine::kuiUuidCounterLimit` and
+  `engine::kuiUuidCounterMask`, shared by `FramePostRenderBase::MakeUuid`,
+  `edit_frame`, and grid-save admission. Saved `uiNextUuid` and server
+  `HasIdToIndex` issued-range row-ID validation runs only at the grid-save trust
+  boundary ([Grid Saves](../File/AGENTS.md#grid-saves)), not in
+  `Frame::ServerRead`, `TransferViaStream`, or `DifferenceStreamReader`.
 - `ReadFrameInput` bounds the `statusChanges` count against the stream before
   resizing and rejects an unknown `StatusChange` type tag before seating the
   variant alternative, because a wrong alternative reads the wrong payload size

@@ -193,7 +193,9 @@ void CommandEditFrame([[maybe_unused]] const nlohmann::json& rParameters, [[mayb
 			throw std::runtime_error("edit_frame with a handshaken client requires a cell with a fleet-owned ship, a pinned cell, or the origin cell");
 		}
 
-		// The save reader does not check the counter: a lower one re-mints a uuid a live row holds.
+		// TransferViaStream/operator>> does not check uiNextUuid (grid-save admission lives in ReadGridSave);
+		// enforce monotonicity from uiPreviousNextUuid up to engine::kuiUuidCounterLimit so an edit cannot rewind
+		// the counter over live rows.
 		uint64_t uiNextUuid = stagedFrame.postRender.uiNextUuid;
 		if (uiNextUuid != uiPreviousNextUuid && (uiNextUuid < uiPreviousNextUuid || uiNextUuid > engine::kuiUuidCounterLimit))
 		{

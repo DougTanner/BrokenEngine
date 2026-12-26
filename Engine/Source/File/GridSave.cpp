@@ -6,10 +6,47 @@
 
 #include "GameBase.h"
 
+#include "Frame/FrameCollections.h"
 #include "Game.h"
 
 namespace engine
 {
+
+// Requires fileStream >> *pFrame to have rebuilt every HasIdToIndex collection's idToIndexMap as a sorted bijection
+// onto pIds. For uiNextUuid in [1, kuiUuidCounterLimit], signed int64_t ordering matches counter order within any
+// uiFrameIdentifier prefix (negative high-bit prefixes included), so the map's endpoints bound every row.
+static void ValidateSavedFrameUuids(const game::Frame& rFrame)
+{
+	uint64_t uiNextUuid = rFrame.postRender.uiNextUuid;
+	if (uiNextUuid == 0 || uiNextUuid > kuiUuidCounterLimit)
+	{
+		throw std::ios_base::failure("Frame uiNextUuid");
+	}
+
+	uint64_t uiFramePrefix = static_cast<uint64_t>(rFrame.postRender.uiFrameIdentifier) << 48;
+	int64_t iMinimumUuid = static_cast<int64_t>(uiFramePrefix | 1ui64);
+	int64_t iEndUuid = static_cast<int64_t>(uiFramePrefix | uiNextUuid);
+
+	auto ValidateCollection = [iMinimumUuid, iEndUuid](const auto& rCollection)
+	{
+		if constexpr (HasIdToIndex<std::remove_cvref_t<decltype(rCollection)>>)
+		{
+			if (rCollection.idToIndexMap.empty())
+			{
+				return;
+			}
+			if (rCollection.idToIndexMap.begin()->first.uuid.iValue < iMinimumUuid || rCollection.idToIndexMap.rbegin()->first.uuid.iValue >= iEndUuid)
+			{
+				throw std::ios_base::failure("Frame row uuid");
+			}
+		}
+	};
+
+	std::apply([&](const auto&... rCollections)
+	{
+		(ValidateCollection(rCollections), ...);
+	}, std::tuple_cat(rFrame.interpolate.ServerCollections(), game::GameServerInterpolateCollections(rFrame.interpolate)));
+}
 
 bool WriteGridSave(const FileFlags_t& rFlags, const std::filesystem::path& rFilename)
 {
@@ -94,6 +131,7 @@ bool ReadGridSave(const std::filesystem::path& rFilename, StagedGridSave& rStage
 			GenerateIslandChain(coordinate, rCell.staticData.islands);
 			auto pFrame = std::make_unique<game::Frame>();
 			fileStream >> *pFrame;
+			ValidateSavedFrameUuids(*pFrame);
 			rCell.pCurrent = std::move(pFrame);
 
 			int64_t iTick = rCell.pCurrent->interpolate.iTick;

@@ -12,10 +12,6 @@
 namespace engine
 {
 
-// MakeUuid keeps only the low 48 bits of the counter, so a written counter at or below this still leaves 2^47 mints
-// before one wraps and aliases an earlier uuid.
-inline constexpr uint64_t kuiUuidCounterLimit = 1ui64 << 47;
-
 template <typename T> inline constexpr bool kbIsIdentity = false;
 template <typename T> inline constexpr bool kbIsIdentity<Id<T>> = true;
 

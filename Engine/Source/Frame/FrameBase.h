@@ -186,6 +186,11 @@ static_assert(static_cast<int64_t>(std::tuple_size_v<decltype(std::declval<Frame
 static_assert(std::is_same_v<decltype(std::declval<FrameInterpolateBase>().Collections()), decltype(std::declval<FrameInterpolateBase>().ServerCollections())>, "Server build: FrameInterpolateBase::Collections() and ServerCollections() must be the same tuple — Write() walks Collections() while ServerRead()/Crcs() walk ServerCollections(); a divergence shears the wire format.");
 #endif
 
+// MakeUuid packs uiFrameIdentifier above the low 48 counter bits (kuiUuidCounterMask); capping saved and edited
+// uiNextUuid at kuiUuidCounterLimit leaves half that counter range before wrap-around can alias an earlier uuid.
+inline constexpr uint64_t kuiUuidCounterMask = 0x0000'FFFF'FFFF'FFFFui64;
+inline constexpr uint64_t kuiUuidCounterLimit = 1ui64 << 47;
+
 struct FramePostRenderBase
 {
 	FramePostRenderBase();
@@ -211,8 +216,8 @@ struct FramePostRenderBase
 
 	int64_t MakeUuid(uint64_t& ruiCounter)
 	{
-		int64_t iCounter = ruiCounter++;
-		return (static_cast<int64_t>(uiFrameIdentifier) << 48) | (iCounter & 0x0000'FFFF'FFFF'FFFF);
+		uint64_t uiCounter = ruiCounter++;
+		return static_cast<int64_t>((static_cast<uint64_t>(uiFrameIdentifier) << 48) | (uiCounter & kuiUuidCounterMask));
 	}
 
 #if defined(BT_CLIENT)

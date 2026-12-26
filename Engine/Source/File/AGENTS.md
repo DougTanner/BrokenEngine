@@ -46,6 +46,13 @@ owns it (game Network Server: the game project's own
   its saved coordinate, as a fresh cell does, so no placement value crosses this
   trust boundary and no list-order check runs on load. The version rule this
   creates is in [Frame](../Frame/AGENTS.md) `## Terrain and Navigation`.
+- After deserializing each cell frame, `ReadGridSave` validates its saved
+  `uiNextUuid` against `engine::kuiUuidCounterLimit` and checks every server
+  `HasIdToIndex` collection in `ServerCollections()` and
+  `game::GameServerInterpolateCollections` in constant time through its rebuilt
+  `idToIndexMap` endpoints, requiring every row ID to lie in the signed
+  half-open range for `uiFrameIdentifier` and `uiNextUuid` before adopting the
+  staged grid.
 - `ServerSaveLoad` (`GameBase::mServerSaveLoad`) owns when a save, load, reset,
   or autosave runs and what happens around it, and returns the actual commit
   result to callers. A load that fails to read — a missing file, a save of

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/code-style-review",
+  "symptom": "mechanic mis-transcribed 40-char baseline SHA and returned BLOCKED instead of re-checking brief",
+  "date": "2026-12-26",
+  "sessionBranch": "agy/73921824-0e43-4281-9f0a-de71acad777a",
+  "evidence": "selector: .agents/scripts/Get-SessionChangeInventory.ps1 -Regions; observed: inventory.baseline-unresolved exit 1 after mechanic transcribed supplied 40-char baseline as 39 chars; cost: verified HEAD and redispatched fresh mechanic to repeat style review"
+}
