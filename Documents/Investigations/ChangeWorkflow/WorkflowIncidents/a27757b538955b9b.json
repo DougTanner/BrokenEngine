@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "card-update planner brief repeated cited Temp JSON statistics inline",
+  "date": "2026-12-26",
+  "sessionBranch": "agy/0c546605-15f2-4d98-b9bd-372747b29da5",
+  "evidence": "selector: card-update planner brief, Prior artifacts and evidence | observed: repeated cited Temp/ JSON statistics inline alongside the cited file paths | bounding: keep only the contradiction and decision inline and direct the planner to the cited Temp/ JSON paths for supporting statistics"
+}

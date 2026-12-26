@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main read whole Projects/AGENTS.md instead of only ## Autonomous Project Mode at step 3",
+  "date": "2026-12-26",
+  "sessionBranch": "agy/0c546605-15f2-4d98-b9bd-372747b29da5",
+  "evidence": "selector: Projects/AGENTS.md | observed: main read whole Projects/AGENTS.md instead of only ## Autonomous Project Mode as step 3 directs | bounding: read only ## Autonomous Project Mode and leave remaining sections to planner and implementers"
+}
