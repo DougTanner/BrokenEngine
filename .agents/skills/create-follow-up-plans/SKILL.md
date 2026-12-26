@@ -50,14 +50,13 @@ Dispatch one `implementer` per `../../references/subagent-reporting.md`
 `## Task brief` with these fields:
 
 - `Objective` — the active intent or plan the proposals arose from.
-- `Scope` — affected symbols and files, session changed files, and any
-  completing `/next-plan` Plan's repo-relative path.
+- `Scope` — per `## Task brief`: affected symbols and files, session changed
+  files, any completing `/next-plan` Plan's repo-relative path, proposal
+  sources, applicable disposition, known/proven root cause, originating
+  step/unmet criterion or residuals, and standing-landing, `/save-plan`, or
+  Review and resolve correctness wrap-up evidence
+  ([`references/worker.md`](references/worker.md) `## Rules`).
 - `Fixed decisions` — prior reviewer or user decisions to preserve.
-- `Evidence` — cite readable review outputs, diagnostic/measurement files, and
-  handoffs per `## Task brief`; keep disposition, proven root cause, originating
-  step/unmet criterion, residuals, and `/verify-external-claims` rows inline, or
-  supply the standing-landing, `/save-plan`, or Review and resolve correctness
-  wrap-up evidence in [`references/worker.md`](references/worker.md) `## Rules`.
 - `Session provenance` — tooling-friction follow-ups only (else `none`);
   `/next-plan` runs source values per
   `.agents/skills/next-plan/references/follow-up-provenance.md`.

@@ -22,7 +22,7 @@ settled rows leave the log, and uncertain rows go to the user.
 1. Read the log. Done when its `## Entries` rows are in context, or `## Entries`
    holds no row and the user has been told so, which ends the run.
 2. Dispatch one `implementer` running `/create-follow-up-plans` over every row,
-   with the log as `Evidence` and under `Exclusions`, and these points under
+   with the log under `Scope` and `Exclusions`, and these points under
    `Fixed decisions`. Done when its handoff carries one `Row verdicts` row for
    every log row.
 
