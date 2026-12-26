@@ -3,5 +3,5 @@
   "symptom": "step 3 autonomous mode requires main to read the full claimed private project AGENTS.md",
   "date": "2026-12-25",
   "sessionBranch": "agy/b6cd7770-9020-4eba-a7cd-2e47832f0467",
-  "evidence": "selector: claimed private project AGENTS.md via read_file; result: 14058 chars loaded into main context during step 3; bounding: bound main step-3 read to the autonomous-workflow section or leave the full project AGENTS.md to planner, implementer, and reviewer"
+  "evidence": "selector: claimed private project AGENTS.md via read_file; result: 14058 chars loaded into main context during step 3; bounding: bound main step-3 read to the autonomous-workflow section or leave the full project AGENTS.md to planner, implementer, and reviewer; read_file | selector: claimed private project AGENTS.md | chars: 14058 | emitter: .agents/skills/next-plan/SKILL.md step 3 | bounding: delegate the project guide to the preparation planner and return autonomous-mode eligibility and exceptions to main"
 }
