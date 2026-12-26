@@ -12,7 +12,7 @@ public:
 
 	void DestroyLightingTextures();
 	void CreateLightingTextures();
-	// Clears lighting deposit, active spread, combine, and history targets to black (ambient alpha 1.0) and arms gbLightingTemporalReset. Callers have drained the graphics queue.
+	// Clears lighting deposit, active spread, combine, and history targets to black and arms gbLightingTemporalReset. Callers have drained the graphics queue.
 	void ClearLightingTextures();
 	void RegisterDebugTextures();
 	void CreateShadowTextures();
@@ -50,10 +50,6 @@ public:
 	// Combine outputs and history persist across skipped lighting refreshes.
 	Texture mpCombineTextures[3];
 	Texture* mppLightingFinalTextures[3] {}; // Sampler-array binding
-
-	// Direction-averaged 0.25*(E+W+N+S) of the finalized directional combine values, written by
-	// LightingHistoryCopy.comp. Terrain/Water read it with one texture sample in the ambient path.
-	Texture mAmbientCombineTexture;
 
 	// Persistent last-refresh directional combined lighting (R/G/B), reprojected by LightingTemporal.comp to
 	// de-flicker the texel-ramp resample (mirror of mShadowHistoryTexture). LightingHistoryCopy.comp publishes the

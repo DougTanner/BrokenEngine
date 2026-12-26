@@ -207,12 +207,12 @@ command-buffer recording belongs to
   smoke projections, and the reflected light and its Fresnel keep the true eye
   line (`ToEyeLine`), with `ProjectWaterReflection` owning the reflected-light
   details.
-- Directional and base-height ambient lighting sample at `BaseHeightPosition`,
-  which derives from the undisplaced world position so those reads and smoke
-  coordinates stay stable under wave animation; `Water.frag` owns the reads,
-  and smoke lighting follows Smoke (`../Smoke/AGENTS.md`).
+- Directional lighting samples at `BaseHeightPosition`, which derives from the
+  undisplaced world position so that read and smoke coordinates stay stable
+  under wave animation; `Water.frag` owns the read, and smoke lighting follows
+  Smoke (`../Smoke/AGENTS.md`).
 - Sun-driven energy and skybox sun/moon specular use full effective shadow. Sky
-  ambient uses the separately controlled ambient-shadow mix; EWNS (defined in
-  the shader hub) and ambient emitter deposits remain unshadowed.
+  ambient uses the separately controlled ambient-shadow mix; EWNS emitter
+  deposits remain unshadowed.
 - Terrain ray-march shadow attenuates the sun component but not moon light.
   Object shadow and smoke attenuation apply to both.

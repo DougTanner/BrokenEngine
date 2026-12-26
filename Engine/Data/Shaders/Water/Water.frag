@@ -24,7 +24,6 @@ layout (set = 1, binding = 7) uniform sampler2D noiseTextureSampler;
 layout (set = 1, binding = kiWaterBindingNormalOne) uniform sampler2D waterNormalOneSampler;
 layout (set = 1, binding = 9) uniform sampler2D depthLutSampler;
 layout (set = 1, binding = 10) uniform sampler2D smokeSampler;
-layout (set = 1, binding = 11) uniform sampler2D ambientLightingSampler;
 layout (set = 1, binding = kiWaterBindingFoam) uniform sampler2D pFoamTextureSamplers[2];
 layout (set = 1, binding = kiWaterBindingFoamColor) uniform sampler2D foamColorSampler;
 layout (set = 1, binding = kiWaterBindingFoamBreakup) uniform sampler2D foamBreakupSampler;
@@ -227,14 +226,11 @@ void main()
 	float fWaterAlpha = clamp(fWaterDepth * globalLayout.water.fWaterTerrainFadeInverse, 0.0f, 1.0f);
 	f4OutColor.w = clamp(max(fWaterAlpha, fFoamShade * smoothstep(0.0f, 0.02f, fWaterDepth)), 0.0f, 1.0f);
 
-	// Directional and ambient lighting both sample the base-height projection of the undisplaced position.
+	// Directional lighting samples the base-height projection of the undisplaced position.
 	vec2 f2PositionAtBaseHeight = BaseHeightPosition(globalLayout, mainLayout, vec3(f2WorldInitialPosition, 0.0f));
 	vec2 f2LightingTexcoordBaseHeight = WorldToVisibleArea(vec3(f2PositionAtBaseHeight, 0.0f), globalLayout.lightingAreaToUv);
 	vec4 pf4LightingBaseHeight[3];
 	ReadLighting(pf4LightingBaseHeight, pLightingSamplers, f2LightingTexcoordBaseHeight);
-
-	// Uses the precomputed direction-averaged ambient texture from a single fetch.
-	vec3 f3AmbientSum = ReadAmbientLighting(ambientLightingSampler, f2LightingTexcoordBaseHeight);
 
 	// Scale a copy of base-height lighting (hue-preserving: pow applied to per-direction luminance/average scalar);
 	// smoke reads the raw sample.
@@ -268,17 +264,13 @@ void main()
 	vec3 f3WaterLightingMults = fHeightDarkenLighting * fReflectionTerrainMultiplier * f3WaterLightingScaled;
 	f4OutColor.xyz += (1.0f - fWaterLightingAdd) * f3PreLightingColor * f3WaterLightingMults + fWaterLightingAdd * f3WaterLightingMults;
 
-	// Water ambient (terrain-style, sampled without reflection offset)
-	vec3 f3WaterAmbient = AmbientLightingPrecomputed(f3AmbientSum, globalLayout.fLightingWaterAmbientIntensity, mainLayout.fLightingWaterAmbientPower, mainLayout.fLightingWaterAmbientPowerMode);
-	f4OutColor.xyz += f3WaterAmbient;
-
 	// Reflected light
 	vec3 f3WaterReflected = ProjectWaterReflection(specularResult.f3SkyboxWaveNormal, f3InPosition);
 	f4OutColor.xyz += f3WaterReflected;
 
 	// Debug view (DT_LIGHTING_ONLY): lighting texture contributions only, with normals and base color.
 #ifdef DT_LIGHTING_ONLY
-	f4OutColor.xyz = (1.0f - fWaterLightingAdd) * f3PreLightingColor * f3WaterLightingMults + fWaterLightingAdd * f3WaterLightingMults + f3WaterAmbient + f3WaterReflected;
+	f4OutColor.xyz = (1.0f - fWaterLightingAdd) * f3PreLightingColor * f3WaterLightingMults + fWaterLightingAdd * f3WaterLightingMults + f3WaterReflected;
 	return;
 #endif
 

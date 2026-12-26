@@ -118,13 +118,8 @@ struct MainLayout
 	float fLightingDirectionalIntensity INIT;
 	float fLightingDirectionalPower INIT;
 	float fLightingDirectionalPowerMode INIT;
-	float fLightingAmbientIntensity INIT;
-	float fLightingAmbientPower INIT;
-	float fLightingAmbientPowerMode INIT;
 	float fLightingWaterEastWestNorthSouthPower INIT;
 	float fLightingWaterEastWestNorthSouthPowerMode INIT;
-	float fLightingWaterAmbientPower INIT;
-	float fLightingWaterAmbientPowerMode INIT;
 	float fLightingTerrainBelowBaseMultiplier INIT;
 	float fLightingTerrainBelowBasePower INIT;
 

@@ -211,7 +211,7 @@ static int64_t CheckDumpIndex(int64_t iIndex, int64_t iCount, std::string_view n
 
 constexpr const char* kpcValidDumpNames =
 	"Log, TerrainElevation, SmokeGradient, SmokeOne, SmokeTwo, WindOne, WindTwo, "
-	"Lighting[0-2], Combine[0-2], AmbientCombine, LightingHistory[0-2], "
+	"Lighting[0-2], Combine[0-2], LightingHistory[0-2], "
 	"Spread[0-N][0-2], "
 	"ShadowElevation, Shadow, ShadowBlur, ShadowBlurIntermediate, ShadowHistory, "
 	"ObjectShadows, ObjectShadowsBlur, ObjectShadowsBlurIntermediate, WaterDisplacement, WaterDisplacementNormal";
@@ -249,10 +249,6 @@ static Texture* ResolveRenderTarget(std::string_view name, int64_t iIndex, int64
 	if (name == "WindTwo")
 	{
 		return &rRenderTargetTextures.mWindTextureTwo;
-	}
-	if (name == "AmbientCombine")
-	{
-		return &rRenderTargetTextures.mAmbientCombineTexture;
 	}
 	if (name == "ShadowElevation")
 	{

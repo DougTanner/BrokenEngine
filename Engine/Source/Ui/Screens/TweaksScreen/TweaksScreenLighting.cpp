@@ -79,7 +79,6 @@ void RenderLightingSection(TweaksScreen& rScreen)
 				rScreen.WrapperSlider("Combine Black Tightness", gCombineBlackTightness, 1.0f);
 				rScreen.WrapperSlider("Combine Hue Preserve", gCombineHuePreserve, 1.0f);
 				WrapperToggle("Combine Directional Enabled", &gCombineDirectionalEnabled);
-				WrapperToggle("Combine Ambient Enabled", &gCombineAmbientEnabled);
 
 				ImGui::TableNextColumn();
 
@@ -118,9 +117,6 @@ void RenderLightingSection(TweaksScreen& rScreen)
 				rScreen.WrapperSlider("Lighting Directional Intensity", gLightingDirectionalIntensity, 1.0f);
 				rScreen.WrapperSlider("Lighting Directional Power", gLightingDirectionalPower, 1.0f);
 				rScreen.WrapperSlider("Lighting Directional Power Mode", gLightingDirectionalPowerMode, 1.0f);
-				rScreen.WrapperSlider("Lighting Ambient Intensity", gLightingAmbientIntensity, 1.0f);
-				rScreen.WrapperSlider("Lighting Ambient Power", gLightingAmbientPower, 1.0f);
-				rScreen.WrapperSlider("Lighting Ambient Power Mode", gLightingAmbientPowerMode, 1.0f);
 				rScreen.WrapperSlider("Lighting Terrain", gLightingTerrain, 1.0f);
 				rScreen.WrapperSlider("Lighting Add Terrain", gLightingAddTerrain, 1.0f);
 				rScreen.WrapperSlider("Lighting Terrain Below Base Multiplier", gLightingTerrainBelowBaseMultiplier, 1.0f);
@@ -135,9 +131,6 @@ void RenderLightingSection(TweaksScreen& rScreen)
 				rScreen.WrapperSeparatorText("Water Lighting");
 				rScreen.WrapperSlider("Lighting Water East West North South Power", gLightingWaterEastWestNorthSouthPower, 1.0f);
 				rScreen.WrapperSlider("Lighting Water East West North South Power Mode", gLightingWaterEastWestNorthSouthPowerMode, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Ambient Intensity", gLightingWaterAmbientIntensity, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Ambient Power", gLightingWaterAmbientPower, 1.0f);
-				rScreen.WrapperSlider("Lighting Water Ambient Power Mode", gLightingWaterAmbientPowerMode, 1.0f);
 				rScreen.WrapperSlider("Lighting Water Normal Soften", gLightingWaterNormalSoften, 1.0f);
 				rScreen.WrapperSlider("Lighting Water Normal Blend Wave", gLightingWaterNormalBlendWave, 1.0f);
 				rScreen.WrapperSlider("Lighting Water Intensity", gLightingWaterIntensity, 1.0f);

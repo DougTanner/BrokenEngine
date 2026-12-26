@@ -28,7 +28,6 @@ layout (set = 1, binding = 6) uniform sampler2D colorTextureSamplers[kiMaxIsland
 layout (set = 1, binding = 7) uniform sampler2D normalTextureSamplers[kiMaxIslands];
 layout (set = 1, binding = 8) uniform sampler2D ambientOcclusionTextureSamplers[kiMaxIslands];
 layout (set = 1, binding = 9) uniform sampler2D smokeSampler;
-layout (set = 1, binding = kiTerrainBindingAmbientLighting) uniform sampler2D ambientLightingSampler;
 layout (set = 1, binding = 17) uniform sampler2D shadowTextureSampler;
 layout (set = 1, binding = 18) uniform sampler2D objectShadowsTextureSampler;
 // Per-island material masks (BC7 RGBA). Bound at binding 20 — the SSBO at
@@ -176,17 +175,11 @@ void main()
 	// f4TerrainSnowSunNormal = gTerrainSnowBlend * f4SunMoonNormal (uniform product folded CPU-side).
 	vec3 f3SunNormal = normalize(f3Normal + fSnowPercent * globalLayout.f4TerrainSnowSunNormal.xyz);
 
-	// Sample world lighting at world x/y (directional) and projected base-height x/y (ambient).
-	vec2 f2PositionAtBaseHeight = BaseHeightPosition(globalLayout, mainLayout, f3InPosition);
-	vec2 f2LightingTexcoordBaseHeight = WorldToVisibleArea(vec3(f2PositionAtBaseHeight, 0.0f), globalLayout.lightingAreaToUv);
+	// Sample directional lighting at fragment world x/y.
 	vec4 pf4Lighting[3];
 	ReadLighting(pf4Lighting, pLightingSamplers, WorldToVisibleArea(f3InPosition, globalLayout.lightingAreaToUv));
-	vec3 f3AmbientSum = ReadAmbientLighting(ambientLightingSampler, f2LightingTexcoordBaseHeight);
 
-	// Apply directional and ambient lighting
-	vec3 f3Directional = DirectionalLighting(pf4Lighting, f3Normal, mainLayout.fLightingDirectionalIntensity, mainLayout.fLightingDirectionalPower, mainLayout.fLightingDirectionalPowerMode);
-	vec3 f3Ambient = AmbientLightingPrecomputed(f3AmbientSum, mainLayout.fLightingAmbientIntensity, mainLayout.fLightingAmbientPower, mainLayout.fLightingAmbientPowerMode);
-	vec3 f3Lighting = globalLayout.fLightingTerrain * (f3Directional + f3Ambient);
+	vec3 f3Lighting = DirectionalLighting(pf4Lighting, f3Normal, globalLayout.fLightingTerrain, mainLayout.fLightingDirectionalPower, mainLayout.fLightingDirectionalPowerMode);
 	float fHeightRatio = clamp(f3InPosition.z * globalLayout.fBaseHeightInverse, 0.0, 1.0);
 	f3Lighting *= mix(mainLayout.fLightingTerrainBelowBaseMultiplier, 1.0, pow(fHeightRatio, mainLayout.fLightingTerrainBelowBasePower));
 
@@ -206,10 +199,12 @@ void main()
 	f4OutColor.xyz += f3Lighting * mix(f3Color, vec3(1.0f), globalLayout.fLightingAddTerrain);
 
 	// Blend smoke at the base-height projection using directional lighting (matching Model.frag).
+	vec2 f2PositionAtBaseHeight = BaseHeightPosition(globalLayout, mainLayout, f3InPosition);
 	float fSmokePow = ReadSmoke(globalLayout, f2PositionAtBaseHeight, smokeSampler);
 	if (fSmokePow > 0.0f)
 	{
 		float fSmokeObjectShadow = textureLod(objectShadowsTextureSampler, WorldToVisibleArea(vec3(f2PositionAtBaseHeight, 0.0f), globalLayout.objectShadowsAreaToUv), 0.0f).x;
+		vec2 f2LightingTexcoordBaseHeight = WorldToVisibleArea(vec3(f2PositionAtBaseHeight, 0.0f), globalLayout.lightingAreaToUv);
 		vec4 pf4SmokeLighting[3];
 		ReadLighting(pf4SmokeLighting, pLightingSamplers, f2LightingTexcoordBaseHeight);
 		f4OutColor.xyz = AddSmoke(globalLayout, f4OutColor.xyz, fSmokePow, 1.0f, pf4SmokeLighting, fSmokeObjectShadow);

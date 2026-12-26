@@ -238,14 +238,14 @@ static void PopulateSunAndLighting(shaders::GlobalLayout& rGlobalLayout, float f
 	rvecSunMoonNormalOut = PopulateSunMoonDirection(rGlobalLayout, fSunAngle, rfNoonPercent);
 	rvecAmbientColorOut = PopulateDayCycleColors(rGlobalLayout, fSunAngle, rfDayPercent);
 
+	bool bCombineDirectionalEnabled = gCombineDirectionalEnabled.Get<bool>();
 	float fLightingTimeOfDayMultiplier = rfDayPercent * gLightingDayFinalMultiplier.mfCurrent + (1.0f - rfDayPercent) * gLightingNightFinalMultiplier.mfCurrent;
 	// Smoke lighting multiplier folded with the time-of-day multiplier just above (AddSmoke).
-	rGlobalLayout.fSmokeLightingCombinedMultiplier = gCombineDirectionalEnabled.Get<bool>() ? fLightingTimeOfDayMultiplier * gSmokeLightingMultiplier.mfCurrent : 0.0f;
-	rGlobalLayout.fLightingTerrain = gLightingTerrain.mfCurrent * fLightingTimeOfDayMultiplier;
+	rGlobalLayout.fSmokeLightingCombinedMultiplier = bCombineDirectionalEnabled ? fLightingTimeOfDayMultiplier * gSmokeLightingMultiplier.mfCurrent : 0.0f;
+	rGlobalLayout.fLightingTerrain = bCombineDirectionalEnabled ? gLightingTerrain.mfCurrent * fLightingTimeOfDayMultiplier * gLightingDirectionalIntensity.mfCurrent : 0.0f;
 	rGlobalLayout.fLightingObjects = gpGraphics->mFlags & GraphicsFlags::kDrawModelsOverWorld ? 0.0f : fLightingTimeOfDayMultiplier * gLightingObjects.mfCurrent * gPbrLighting.mfCurrent * gPbrDayBrightness.mfCurrent;
-	rGlobalLayout.fLightingWaterReflectedAmount = gCombineAmbientEnabled.Get<bool>() ? fLightingTimeOfDayMultiplier * gLightingWaterReflectedAmount.mfCurrent : 0.0f;
-	rGlobalLayout.fLightingWaterIntensity = gCombineDirectionalEnabled.Get<bool>() ? fLightingTimeOfDayMultiplier * gLightingWaterIntensity.mfCurrent : 0.0f;
-	rGlobalLayout.fLightingWaterAmbientIntensity = gCombineAmbientEnabled.Get<bool>() ? fLightingTimeOfDayMultiplier * gLightingWaterAmbientIntensity.mfCurrent : 0.0f;
+	rGlobalLayout.fLightingWaterReflectedAmount = bCombineDirectionalEnabled ? 0.25f * fLightingTimeOfDayMultiplier * gLightingWaterReflectedAmount.mfCurrent : 0.0f;
+	rGlobalLayout.fLightingWaterIntensity = bCombineDirectionalEnabled ? fLightingTimeOfDayMultiplier * gLightingWaterIntensity.mfCurrent : 0.0f;
 	rGlobalLayout.fLightingWaterSkyboxOne = std::lerp(std::lerp(gLightingWaterSkyboxOneSunrise.mfCurrent, gLightingWaterSkyboxOne.mfCurrent, rfNoonPercent), gLightingWaterSkyboxOneNight.mfCurrent, MoonAmount(fSunAngle));
 	// Skybox normal soften blends a sunrise/sunset (low-sun) value toward a noon value by the noon feather (1 at solar noon, 0 toward both horizons / night).
 	rGlobalLayout.fLightingWaterSkyboxOneNormalSoften = std::lerp(gLightingWaterSkyboxOneNormalSoftenSunrise.mfCurrent, gLightingWaterSkyboxOneNormalSoftenNoon.mfCurrent, rfNoonPercent);

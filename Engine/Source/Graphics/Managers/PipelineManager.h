@@ -93,7 +93,7 @@ public:
 	// Temporal-accumulation pass after combine: reprojects + EMA-blends the 3 directional combine outputs in place against history
 	Pipeline mLightingTemporalPipeline;
 
-	// Publishes temporal-blended directional combine outputs into distinct persistent history images and derives the ambient combine target.
+	// Publishes temporal-blended directional combine outputs into distinct persistent history images.
 	Pipeline mLightingHistoryCopyPipeline;
 
 	// Per-cascade GPU compute FFT ocean solver pipelines (Spectrum -> TimeStep -> Inverse H/V -> Merge).

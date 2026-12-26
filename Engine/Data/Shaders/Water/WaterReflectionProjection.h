@@ -11,10 +11,10 @@ float Fresnel(vec3 f3ToEyeNormal, vec3 f3InNormal)
 }
 
 // Additive reflected light: the real eye line (ToEyeLine) at the displaced surface point reflects about the skybox
-// wave normal, and the ambient lighting at the ray's projection onto fBaseHeight, with a grazing-ray clamp, is added; a
-// FalloffPower other than 1 remaps an offset beyond FalloffStart. The ray and its Fresnel use that same eye line, never
-// f4WaterEyePosition, so both rays meet at the surface point. Distortion scales the normal's tilt, 1 being the physical
-// tilt.
+// wave normal, and the direction-averaged EWNS lighting at the ray's projection onto fBaseHeight, with a grazing-ray
+// clamp, is added; a FalloffPower other than 1 remaps an offset beyond FalloffStart. The ray and its Fresnel use that
+// same eye line, never f4WaterEyePosition, so both rays meet at the surface point. Distortion scales the normal's tilt,
+// 1 being the physical tilt.
 vec3 ProjectWaterReflection(vec3 f3SkyboxWaveNormal, vec3 f3SurfacePosition)
 {
 	float fReflectedAmount = globalLayout.fLightingWaterReflectedAmount;
@@ -58,6 +58,8 @@ vec3 ProjectWaterReflection(vec3 f3SkyboxWaveNormal, vec3 f3SurfacePosition)
 	{
 		fReflectedFresnel = mix(1.0f, Fresnel(f3ToEyeNormal, f3ReflectedNormal), fFresnelWeight);
 	}
-	vec3 f3ReflectedLighting = ReadAmbientLighting(ambientLightingSampler, WorldToVisibleArea(vec3(f3SurfacePosition.xy + f2ReflectedOffset, 0.0f), globalLayout.lightingAreaToUv));
+	vec4 pf4ReflectedLighting[3];
+	ReadLighting(pf4ReflectedLighting, pLightingSamplers, WorldToVisibleArea(vec3(f3SurfacePosition.xy + f2ReflectedOffset, 0.0f), globalLayout.lightingAreaToUv));
+	vec3 f3ReflectedLighting = vec3(IntensityLighting(pf4ReflectedLighting[0]), IntensityLighting(pf4ReflectedLighting[1]), IntensityLighting(pf4ReflectedLighting[2]));
 	return fReflectedAmount * fReflectedFresnel * f3ReflectedLighting;
 }

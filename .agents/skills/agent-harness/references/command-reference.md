@@ -257,14 +257,13 @@ when that window must be observed or clicked.
   Unknown names list valid names (`ResolveRenderTarget` in
   `Engine/Source/Graphics/Screenshot.cpp` owns the supported targets and
   accepted index bounds; `kpcValidDumpNames` formats the unknown-name
-  diagnostic). `Combine` and `LightingHistory` take `index` = color, and
-  `AmbientCombine` takes no index; `Lighting` and `Spread` are the one scratch
-  chain, so `Lighting` reads blank on a world frame that skips the lighting
-  refresh. In `Screenshot.cpp`, `IsSingleChannelNormalizable` formats (including
-  single-channel floats) normalize to grayscale PNG without `raw:true`,
-  `IsFourByteColor` formats write direct PNG, and all other formats require
-  `raw:true` (writing `.bin`), as enforced by
-  `ValidateDumpRenderTargetRequest`. The default base path is
+  diagnostic). `Combine` and `LightingHistory` take `index` = color; `Lighting`
+  and `Spread` are the one scratch chain, so `Lighting` reads blank on a world
+  frame that skips the lighting refresh. In `Screenshot.cpp`,
+  `IsSingleChannelNormalizable` formats (including single-channel floats)
+  normalize to grayscale PNG without `raw:true`, `IsFourByteColor` formats write
+  direct PNG, and all other formats require `raw:true` (writing `.bin`), as
+  enforced by `ValidateDumpRenderTargetRequest`. The default base path is
   `%TEMP%\Screenshots\dump_<name>_N`. Requires `kbScreenshots`.
 - `describe_ui`: no params. Returns UI state, `tweaksVisible` (true while the F3
   Tweaks overlay is shown), game flags, framebuffer, windows, and labeled

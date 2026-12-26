@@ -55,16 +55,12 @@ inline Wrapper gCombineLinearLength(0.01f, 0.01f, 0.8f);
 inline Wrapper gCombineBlackTightness(0.0f, 0.0f, 1.0f); // Fraction of resolved linear start m; bounds keep 0 <= b <= m across the entire slider domain.
 inline Wrapper gCombineHuePreserve(0.0f, 0.0f, 1.0f);
 inline Wrapper gCombineDirectionalEnabled(true);
-inline Wrapper gCombineAmbientEnabled(true);
 inline CurveData gCombineCurve({ImVec2(0.0f, 0.0f), ImVec2(0.07157895f, 49.056602f), ImVec2(0.14631578f, 36.226414f), ImVec2(0.26473683f, 58.11321f), ImVec2(0.3863158f, 80.754715f), ImVec2(0.4931579f, 284.5283f), ImVec2(0.6036842f, 442.26416f), ImVec2(0.76473683f, 586.4151f), ImVec2(1.0f, 724.5283f)}, 0.0f, 800.0f);
 
 // Read - Terrain Lighting
 inline Wrapper gLightingDirectionalIntensity(1.0f, 0.0f, 3.0f);
 inline Wrapper gLightingDirectionalPower(0.805426f, 0.25f, 2.0f);
 inline Wrapper gLightingDirectionalPowerMode(1.0f, 0.0f, 1.0f);
-inline Wrapper gLightingAmbientIntensity(28.284716f, 0.0f, 60.0f);
-inline Wrapper gLightingAmbientPower(3.033139f, 0.1f, 5.0f);
-inline Wrapper gLightingAmbientPowerMode(1.0f, 0.0f, 1.0f);
 inline Wrapper gLightingTerrain(1.509919f, 0.0f, 5.0f);
 inline Wrapper gLightingAddTerrain(0.326721f, 0.0f, 0.5f);
 inline Wrapper gLightingTerrainBelowBaseMultiplier(0.595099f, 0.0f, 1.0f);
@@ -77,9 +73,6 @@ inline Wrapper gLightingNightFinalMultiplier(0.605367f, 0.0f, 1.0f);
 // Read - Water Lighting
 inline Wrapper gLightingWaterEastWestNorthSouthPower(0.545869f, 0.1f, 2.0f);
 inline Wrapper gLightingWaterEastWestNorthSouthPowerMode(0.0f, 0.0f, 1.0f);
-inline Wrapper gLightingWaterAmbientIntensity(7.065026f, 0.0f, 25.0f);
-inline Wrapper gLightingWaterAmbientPower(2.295958f, 0.1f, 5.0f);
-inline Wrapper gLightingWaterAmbientPowerMode(0.0f, 0.0f, 1.0f);
 inline Wrapper gLightingWaterNormalSoften(0.5f, 0.0f, 1.0f);
 inline Wrapper gLightingWaterNormalBlendWave(0.189104f, 0.0f, 0.4f);
 inline Wrapper gLightingWaterIntensity(0.003163f, 0.0f, 0.01f);

@@ -181,7 +181,7 @@ struct GlobalLayout
 	float fCombinePassTotalScale INIT; // gSpreadBrightness / kiSpreadReferencePassCount (LightCombine.comp averaging)
 	float pfCombineCurvePoints[kiMaxSpreadPasses] INIT; // gCombineCurve weights of the reference passes, split among the active passes: LightCombine.comp indexes by pass index; entries at or past fSpreadPassCount are unused
 	SpreadPassNormalizationLayout pSpreadPassNormalizations[kiMaxSpreadPasses] INIT; // Per-pass spread loop counts and weight-sum reciprocal: LightingSpread.frag indexes by pass index; entries at or past fSpreadPassCount are unused
-	float fLightingTerrain INIT; // gLightingTerrain * fLightingTimeOfDayMultiplier (CPU) (Terrain.frag)
+	float fLightingTerrain INIT; // gCombineDirectionalEnabled ? gLightingTerrain * fLightingTimeOfDayMultiplier * gLightingDirectionalIntensity (CPU) : 0 (Terrain.frag)
 	float fLightingObjects INIT; // gLightingObjects * fLightingTimeOfDayMultiplier (CPU) * gPbrLighting * gPbrDayBrightness; 0 while GraphicsFlags::kDrawModelsOverWorld is set (Model.frag)
 
 	float fLightingAddTerrain INIT;
@@ -256,9 +256,8 @@ struct GlobalLayout
 
 	float fTerrainSnowAmbientOcclusionExclusion INIT;
 
-	float fLightingWaterReflectedAmount INIT; // gCombineAmbientEnabled ? gLightingWaterReflectedAmount * fLightingTimeOfDayMultiplier (CPU) : 0 (ProjectWaterReflection)
+	float fLightingWaterReflectedAmount INIT; // gCombineDirectionalEnabled ? 0.25 * gLightingWaterReflectedAmount * fLightingTimeOfDayMultiplier (CPU; averages the 4 EWNS channels) : 0 (ProjectWaterReflection)
 	float fLightingWaterIntensity INIT; // gCombineDirectionalEnabled ? gLightingWaterIntensity * fLightingTimeOfDayMultiplier (CPU) : 0 (Water.frag)
-	float fLightingWaterAmbientIntensity INIT; // gCombineAmbientEnabled ? gLightingWaterAmbientIntensity * fLightingTimeOfDayMultiplier (CPU) : 0 (Water.frag)
 	float fLightingWaterSkyboxOne INIT;
 	float fLightingWaterSkyboxOneNormalSoften INIT;
 	float fLightingWaterSkyboxTwoNormalSoften INIT;

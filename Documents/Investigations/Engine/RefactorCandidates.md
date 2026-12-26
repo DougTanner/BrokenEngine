@@ -19,6 +19,25 @@ log removes each row it handles.
 
 ## Entries
 
+- 2026-12-25 agy/3e6e43c2-f9e1-4b92-8516-69c7e4ef7e11 — Size observation —
+  Engine/Data/Shaders/ShaderGlobalLayout.h measures 5,007 bt-token-v1 (291
+  lines), above the ~5,000 bt-token-v1 threshold; splitting it is follow-up
+  work.
+- 2026-12-25 agy/3e6e43c2-f9e1-4b92-8516-69c7e4ef7e11 — refactor observation:
+  Engine/Source/Graphics/Objects/Texture.h:112 — Texture::RecordClearColor keeps
+  a defaulted VkClearColorValue parameter whose sole non-default caller was the
+  removed mAmbientCombineTexture clear (all 8 surviving callers in
+  RenderTargetTextures.cpp clear to zero) — remove the parameter and construct
+  the zero VkClearColorValue locally in
+  Engine/Source/Graphics/Objects/Texture.cpp:452.
+- 2026-12-25 agy/3e6e43c2-f9e1-4b92-8516-69c7e4ef7e11 — refactor observation:
+  Engine/Data/Shaders/Model/Model.frag:309-310 — sole remaining reader of
+  MainLayout::fLightingDirectionalIntensity multiplies DirectionalLighting
+  output by globalLayout.fLightingObjects per fragment — fold
+  gCombineDirectionalEnabled and gLightingDirectionalIntensity into
+  GlobalLayout::fLightingObjects in
+  Engine/Source/Graphics/Render/GlobalUniforms.cpp:246 and remove
+  MainLayout::fLightingDirectionalIntensity.
 - 2026-12-25 agy/ee8b3386-d591-418a-adf7-c292590cc5ce — Size observation:
   Engine/Data/Shaders/ShaderGlobalLayout.h — 5,019 bt-token-v1, just above the
   size observation threshold. Any split is follow-up work.

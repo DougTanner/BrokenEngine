@@ -118,11 +118,6 @@ void ReadLighting(inout vec4 pf4Lighting[3], sampler2D pLightingSamplers[3], vec
 	pf4Lighting[2] = textureLod(pLightingSamplers[2], f2Texcoord, 0.0f);
 }
 
-vec3 ReadAmbientLighting(sampler2D ambientLightingSampler, vec2 f2Texcoord)
-{
-	return textureLod(ambientLightingSampler, f2Texcoord, 0.0f).xyz;
-}
-
 vec3 DirectionalLighting(vec4 pf4Lighting[3], vec3 f3Normal, float fIntensity, float fPower, float fPowerMode)
 {
 	// Guard exact (0,0,1) normals (flat-top geometry): normalize() of a zero-length xy NaNs. Zero weights = no
@@ -182,32 +177,6 @@ vec3 WaterLighting(vec4 pf4Lighting[3], vec3 f3Normal, float fSoften, float fOne
 	vec3 f3AvgResult = fAvgScalar * f3AvgDir;
 
 	return mix(f3LumResult, f3AvgResult, fPowerMode);
-}
-
-// Operates on a precomputed direction-averaged sum (e.g. an mAmbientCombineTexture sample).
-vec3 AmbientLightingPrecomputed(vec3 f3Result, float fIntensity, float fPower, float fPowerMode)
-{
-	// Skip the pow for whichever branch the mode discards at its extremes (fPowerMode is a uniform, so the branch is warp-coherent)
-	bool bNeedLum = fPowerMode < 0.999f;
-	bool bNeedAvg = fPowerMode > 0.001f;
-
-	float fLuminance = dot(f3Result, kRec709);
-	vec3 f3LumDir = f3Result / max(fLuminance, 0.001f);
-	vec3 f3LumResult = bNeedLum ? (fIntensity * pow(fLuminance, fPower) * f3LumDir) : vec3(0.0f);
-
-	float fAverage = (f3Result.x + f3Result.y + f3Result.z) / 3.0f;
-	vec3 f3AvgDir = f3Result / max(fAverage, 0.001f);
-	vec3 f3AvgResult = bNeedAvg ? (fIntensity * pow(fAverage, fPower) * f3AvgDir) : vec3(0.0f);
-
-	return mix(f3LumResult, f3AvgResult, fPowerMode);
-}
-
-vec3 AmbientLighting(vec4 pf4Lighting[3], float fIntensity, float fPower, float fPowerMode)
-{
-	vec3 f3Result = 0.25f * vec3(pf4Lighting[0].x + pf4Lighting[0].y + pf4Lighting[0].z + pf4Lighting[0].w,
-		                         pf4Lighting[1].x + pf4Lighting[1].y + pf4Lighting[1].z + pf4Lighting[1].w,
-		                         pf4Lighting[2].x + pf4Lighting[2].y + pf4Lighting[2].z + pf4Lighting[2].w);
-	return AmbientLightingPrecomputed(f3Result, fIntensity, fPower, fPowerMode);
 }
 
 vec2 SmokeUvToPreviousUv(GlobalLayout globalLayout, vec2 f2Uv)

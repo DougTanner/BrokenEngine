@@ -185,7 +185,6 @@ CONSTEXPR int kiModelBindingSmoke = 11;
 CONSTEXPR int kiModelBindingObjectShadows = 12;
 CONSTEXPR int kiModelBindingMeshData = 15;
 CONSTEXPR int kiModelBindingJointMatrix = 16;
-CONSTEXPR int kiTerrainBindingAmbientLighting = 12;
 CONSTEXPR int kiTerrainBindingOwnHeightmap = 21;
 
 CONSTEXPR uint32_t kuiTerrainPatchBlendRockBit = 1u << 0u;

@@ -39,13 +39,9 @@ depositor from Particles (`../Particles/AGENTS.md`).
   `LightCombine.comp` owns the directional gain-cap and headroom contract.
   `LightingTemporal.comp` owns the directional temporal blend, rejecting history
   whose reprojected coordinate leaves `[0, 1]`; reset uses current data only.
-  History copy then reads the resolved directional outputs to publish history
-  and derive the precomputed ambient target, so ambient matches those clamped
-  outputs with no separate ambient history. That ambient target holds the
-  average of the stored EWNS values (formula at `combineImageAmbient` in
-  `LightingHistoryCopy.comp`), so a consumer reads ambient in one texture sample
-  instead of sampling the directional targets. Combine, temporal, and history
-  copy dispatch over the whole combine texture.
+  History copy (`LightingHistoryCopy.comp`) then reads the resolved directional
+  outputs to publish history. Combine, temporal, and history copy dispatch over
+  the whole combine texture.
 - Light-type textures are pre-blurred for deposits. Visible sprites continue
   sampling the original textures.
 

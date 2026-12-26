@@ -339,7 +339,6 @@ void RenderTargetTextures::ClearLightingTextures()
 	// Re-arm the temporal first-frame guard so the lighting layer blends pure current on its first refresh after creation or re-enable.
 	gbLightingTemporalReset = true;
 
-	static constexpr VkClearColorValue kVkAmbientClearColor {{0.0f, 0.0f, 0.0f, 1.0f}};
 	OneShotCommandBuffer oneShotCommandBuffer;
 	for (Texture& rLightingTexture : mpLightingTextures)
 	{
@@ -357,7 +356,6 @@ void RenderTargetTextures::ClearLightingTextures()
 		mpCombineTextures[i].RecordClearColor(oneShotCommandBuffer.mVkCommandBuffer);
 		mpLightingHistoryTextures[i].RecordClearColor(oneShotCommandBuffer.mVkCommandBuffer);
 	}
-	mAmbientCombineTexture.RecordClearColor(oneShotCommandBuffer.mVkCommandBuffer, kVkAmbientClearColor);
 	oneShotCommandBuffer.Execute();
 }
 
@@ -455,7 +453,6 @@ void RenderTargetTextures::CreateTerrainTextures()
 
 // TextureInfo keeps the name view and Vulkan object naming reads its data(), so per-pass names need static storage.
 constexpr std::string_view kpCombineNames[3] {"CombineRed", "CombineGreen", "CombineBlue"};
-constexpr std::string_view kAmbientCombineName = "CombineAmbient";
 constexpr std::string_view kpHistoryNames[3] {"LightingHistoryRed", "LightingHistoryGreen", "LightingHistoryBlue"};
 static std::string sppSpreadNames[shaders::kiMaxSpreadPasses][3];
 
@@ -468,7 +465,6 @@ void RenderTargetTextures::DestroyLightingTextures()
 		mpCombineTextures[i].Destroy();
 		mpLightingHistoryTextures[i].Destroy();
 	}
-	mAmbientCombineTexture.Destroy();
 
 	for (VkFramebuffer vkFramebuffer : mSpreadVkFramebuffers)
 	{
@@ -755,7 +751,7 @@ void RenderTargetTextures::CreateLightingTextures()
 	}
 
 	// LightingTemporal.comp blends last-refresh history into the tone-mapped UNORM directional outputs in place.
-	// LightingHistoryCopy.comp copies the result to history and derives the ambient target.
+	// LightingHistoryCopy.comp copies the result to history.
 	auto [iCombineX, iCombineY] = TextureManager::ExtraAreaDetailTextureSize(std::max(fSpreadMultiplierStart, fSpreadMultiplierEnd));
 	// TRANSFER_SRC: agent dump_render_target readback; TRANSFER_DST: ClearLightingTextures.
 	TextureInfo combineTextureInfo
@@ -781,8 +777,6 @@ void RenderTargetTextures::CreateLightingTextures()
 		combineTextureInfo.name = kpHistoryNames[i];
 		mpLightingHistoryTextures[i].Create(combineTextureInfo);
 	}
-	combineTextureInfo.name = kAmbientCombineName;
-	mAmbientCombineTexture.Create(combineTextureInfo);
 
 	ClearLightingTextures();
 

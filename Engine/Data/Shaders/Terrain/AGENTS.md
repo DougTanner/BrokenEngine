@@ -62,6 +62,5 @@ then renders per-island meshes from bindless island textures.
   normal. It adds no lighting term; terrain lighting shades the tilted normal.
 - Island normals, ambient occlusion, and masks use the clamp sampler; detail
   textures use the repeat sampler.
-- Lighting samples the single lighting layer at the fragment XY (directional)
-  and at the base-height projection (ambient); smoke lighting follows Smoke
-  (`../Smoke/AGENTS.md`).
+- Directional lighting samples the single lighting layer at the fragment XY;
+  smoke lighting follows Smoke (`../Smoke/AGENTS.md`).

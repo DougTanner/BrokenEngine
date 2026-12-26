@@ -242,7 +242,7 @@ void CommandBufferRecordMain::RecordLightingSpreadPipeline(VkCommandBuffer vkCom
 
 	// Phase 3: Temporal accumulation reprojects + EMA-blends the previous directional history into the 3 directional
 	// combine outputs in place, then the history-copy compute pipeline publishes the blended result into distinct
-	// directional history images and derives the ambient combine target from those finalized values.
+	// directional history images.
 	gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerLightingTemporal);
 	auto TransitionCombineAndHistory = [&](TextureLayout eCombineNewLayout, TextureLayout eHistoryOldLayout, TextureLayout eHistoryNewLayout)
 	{
@@ -259,11 +259,9 @@ void CommandBufferRecordMain::RecordLightingSpreadPipeline(VkCommandBuffer vkCom
 	// Same-layout transitions make temporal writes visible to the history-copy shader, whose independent storage outputs
 	// preserve temporal's no-sampled/output-alias contract.
 	TransitionCombineAndHistory(TextureLayout::kComputeReadWrite, TextureLayout::kComputeReadOnly, TextureLayout::kComputeReadWrite);
-	rRenderTargetTextures.mAmbientCombineTexture.TransitionImageLayout(vkCommandBuffer, TextureLayout::kShaderReadOnly, TextureLayout::kComputeReadWrite);
 	gpPipelineManager->mLightingHistoryCopyPipeline.RecordComputeIndirect(iCommandBuffer, vkCommandBuffer);
 
 	TransitionCombineAndHistory(TextureLayout::kShaderReadOnly, TextureLayout::kComputeReadWrite, TextureLayout::kShaderReadOnly);
-	rRenderTargetTextures.mAmbientCombineTexture.TransitionImageLayout(vkCommandBuffer, TextureLayout::kComputeReadWrite, TextureLayout::kShaderReadOnly);
 	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerLightingTemporal);
 
 	// Final barrier: compute → fragment (combine textures are now readable by fragment shaders)
