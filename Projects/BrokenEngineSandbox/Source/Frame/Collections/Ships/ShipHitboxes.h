@@ -30,7 +30,7 @@ struct ShipHitboxType
 	int64_t iTargetPointCount = 0;
 };
 
-// Indexed by ShipType; each per-model array by ShipController, matching each type's Render model table.
+// Indexed by ShipType; each per-model array by ShipController, matching kuiModels in each type's Render file.
 inline constexpr std::array<ShipHitboxType, kiShipTypeCount> kShipHitboxTypes
 {
 	ShipHitboxType {.models = {data::kModelsRavenStarConflictV2scenegltfMODELCrc, data::kModelsSpaceshipscenegltfMODELCrc}, .hullReaches = {data::kfModelsRavenStarConflictV2scenegltfMODELHullReach, data::kfModelsSpaceshipscenegltfMODELHullReach}, .effectHullReaches = {3.0543177f, 2.2770033f}, .fHullReach = std::max(data::kfModelsRavenStarConflictV2scenegltfMODELHullReach, data::kfModelsSpaceshipscenegltfMODELHullReach), .fHullBottom = std::min(data::kfModelsRavenStarConflictV2scenegltfMODELHullBottom, data::kfModelsSpaceshipscenegltfMODELHullBottom), .fPusherRadiusScale = 1.5f, .iTargetPointCount = 8},
