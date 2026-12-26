@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "step 3 autonomous mode requires main to read the full claimed private project AGENTS.md",
+  "date": "2026-12-26",
+  "sessionBranch": "agy/2b9787ed-e4bd-4ff5-85cd-948885517720",
+  "evidence": "read_file | selector: private-project AGENTS.md | chars: 14115 | emitter: .agents/skills/next-plan/SKILL.md:76-79 | bounding: read only the autonomous workflow section in main and leave project design directives to delegated workers"
+}
