@@ -123,10 +123,10 @@ command-buffer recording belongs to
   and `PopulateGerstnerBand` own the filtered fields and amplitude-scale
   publication). Retained coverage keeps decaying while the emission rate is
   zero.
-- Each active frame dispatches one of the two ping-pong compute pipelines
-  (`kPipelineWaterFoamA`/`kPipelineWaterFoamB`) indirectly over the active
-  target's full extent while the other dispatches zero work
-  ([CommandBufferManager](../../../Source/Graphics/Managers/AGENTS.md#commandbuffermanager)).
+- Ping-pong compute recording belongs to
+  [CommandBufferManager](../../../Source/Graphics/Managers/AGENTS.md#commandbuffermanager),
+  and per-frame dispatch publication belongs to
+  [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
   When not resetting, each wet invocation reprojects its world position through
   `waterFoamPreviousAreaToUv`, gates its `historyTextureSampler` read
   (`kSamplerSmoke`) on an inset UV margin (`WaterFoam.comp` owns the margin),

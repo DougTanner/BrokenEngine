@@ -205,19 +205,20 @@ contracts, while Objects (`Objects/AGENTS.md`) own individual RAII handles.
   on-screen density along the limiting axis. The Tweaks-only, unsaved
   `gExtraArea` scales the shadow, object-shadow, lighting, and water-foam areas
   and their textures together, so texel size does not depend on it. At 1.0 a
-  settled shadow, lighting, or water-foam area spans the raw footprint along
-  the limiting axis; a value above 1.0 adds margin that helps keep the raw
-  frustum inside through zoom or pan transitions, and a value below 1.0 leaves
-  the view's edges outside the area. With the rendered framing above the
-  gameplay ceiling both references track it without contracting, so a return
-  from a host-set far zoom does not leave the texel grids coarse. Lighting
-  temporal history rejects newly exposed texels when their reprojected UV falls
-  outside the previous footprint, so outward zoom follows the configured
-  lighting refresh cadence unless a teleport forces an earlier refresh
-  (`Render/AGENTS.md` `## Ordering and Publication`); recreation still re-seeds
-  history from current data only. Shadow uses the same per-texel rejection and
-  follows the terrain shadow update cadence unless a teleport forces an earlier
-  refresh.
+  settled shadow or lighting area spans the raw footprint along the limiting
+  axis; a value above 1.0 adds margin that helps keep the raw frustum inside
+  through zoom or pan transitions, and a value below 1.0 leaves the view's
+  edges outside the area. For water foam, `gExtraArea` scales the latched
+  ladder framing (`Render/AGENTS.md` `## Area Roles`). With the rendered
+  framing above the gameplay ceiling both references track it without
+  contracting, so a return from a host-set far zoom does not leave the texel
+  grids coarse. Lighting temporal history rejects newly exposed texels when
+  their reprojected UV falls outside the previous footprint, so outward zoom
+  follows the configured lighting refresh cadence unless a teleport forces an
+  earlier refresh (`Render/AGENTS.md` `## Ordering and Publication`);
+  recreation still re-seeds history from current data only. Shadow uses the
+  same per-texel rejection and follows the terrain shadow update cadence unless
+  a teleport forces an earlier refresh.
 - Terrain rendering uses boot-fixed island templates, a stable mesh arena of
   `game::kiIslandMeshArenaBytes`, and a per-framebuffer placement arena derived
   from the active-cell subscription slots plus one local unconfirmed cell and

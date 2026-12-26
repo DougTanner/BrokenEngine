@@ -312,12 +312,13 @@ picker entries load on demand when selected in `Graphics::UpdateFrameResidency`.
 Water foam owns two single-mip 2D R16F ping-pong images
 (`RenderTargetTextures::CreateWaterFoamTextures`), sized via
 `TextureManager::WaterExtraAreaDetailTextureSize` from
-`gWaterFoamTextureMultiplier` and `gExtraArea`, anchored to `WaterFullDetail`
-so texel spacing stays monitor-independent. Pan and zoom leave the allocation
-size fixed; only screen-dependent target recreations (which every swapchain
-rebuild runs even at an unchanged extent, such as a multisampling toggle) and
-the setting changes `### CommandBufferManager` lists replace the pair under
-the drained Graphics lifecycle. Creation re-arms `gbWaterFoamReset` before
+`gWaterFoamTextureMultiplier`
+([World and Camera Contracts](../AGENTS.md#world-and-camera-contracts)). Pan
+and zoom leave the allocation size fixed; only screen-dependent target
+recreations (which every swapchain rebuild runs even at an unchanged extent,
+such as a multisampling toggle) and the `DestroyFlags::kWaterFoamTextures`
+setting changes `### CommandBufferManager` lists replace the pair under the
+drained Graphics lifecycle. Creation re-arms `gbWaterFoamReset` before
 descriptors rebuild, so every recreation clears retained coverage without
 sampling undefined history. The images and pipelines remain resident while
 foam is inactive. The foam recording belongs to

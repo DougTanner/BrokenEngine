@@ -224,10 +224,9 @@ may feed simulation state.
 
 The visible area anchors water and geometry coverage; water foam latches
 covered framing (`RenderFraming() * mfTexelCoverageRatio`) onto a static
-geometric framing ladder with shrink hysteresis (`PopulateWaterFoam` in
-`WaterFoamUniforms.cpp` owns the ladder constants, hysteresis, reset, backfill
-schedule, and ping-pong dispatch publication) so the latched framing stays at
-least the covered framing and grid scale stays constant within a rung, then
+geometric framing ladder with shrink hysteresis
+([Precision and History](#precision-and-history)) so the latched framing stays
+at least the covered framing and grid scale stays constant within a rung, then
 passes it with `gExtraArea` into `ComputeWorldSizedTexelArea` (`Render.h`)
 centered on the tilted footprint and retains its current and previous areas
 through `RetainedAreaBasis` and `TemporalAreaLatch`. Shadow uses a
