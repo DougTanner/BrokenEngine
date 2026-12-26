@@ -25,7 +25,8 @@ enum Pipelines
 
 	kPipelineWater,
 	kPipelineWaterDisplacement,
-	kPipelineWaterFoam,
+	kPipelineWaterFoamA,
+	kPipelineWaterFoamB,
 
 	kPipelineSmokeClearA,
 	kPipelineSmokeClearB,

@@ -367,9 +367,10 @@ when that window must be observed or clicked.
   Read-only client query of the presentation state the most recently published
   render frame sent. Returns
   `{"publishedFrames":int,"basisCoord":[q,r],"water":{"origin":[x,y],"reducedNoiseOrigins":[[x,y],[x,y]],"noiseFrequencies":[float,float],"normalScales":[float,...],"normalPhases":[[x,y],...]}}`
-  plus `shadow`, `smoke`, and `lighting` objects, each shaped
+  plus `shadow`, `smoke`, `lighting`, and `waterFoam` objects, each shaped
   `{"currentArea":[x,y,z,w],"previousArea":[x,y,z,w]}`; `smoke` reports the
-  single smoke field's area pair. A top-level `objectShadowArea` `[x,y,z,w]`
+  single smoke field's area pair, and `waterFoam` reports the visible-area
+  retained foam pair. A top-level `objectShadowArea` `[x,y,z,w]`
   holds the area the object-shadow textures were last drawn for, which
   consumers sample through between refreshes. Take
   every sample with the client restored (`window_state {"minimized":false}`): a

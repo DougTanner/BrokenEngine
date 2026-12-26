@@ -186,10 +186,7 @@ inline Wrapper gWaterBeachSurfFoamFadeEnd(2'400.0f, 0.0f, 2'400.0f);
 
 // Foam
 inline Wrapper gWaterFoamEnabled(true); // checkbox, not slider-mapped
-// Every size x density pair keeps the tile's interior texel count a multiple of twice
-// WaterFoamTileBorder(density), so each layer's first mips halve exactly.
-inline Wrapper gWaterFoamTileSize(32i64, std::vector<int64_t> {16, 32, 64}); // meters
-inline Wrapper gWaterFoamTileTextureDensity(20i64, std::vector<int64_t> {5, 10, 20, 40}); // texels per meter
+inline Wrapper gWaterFoamTextureMultiplier(0.5f, 0.1f, 1.0f);
 inline Wrapper gWaterFoamEmissionRate(200.0f, 0.0f, 800.0f);
 inline Wrapper gWaterFoamJStart(0.75f, 0.7f, 0.9f); // Upper bound below 1 keeps flat water, whose Jacobian determinant is 1, at zero foam source.
 inline Wrapper gWaterFoamJFull(-2.0f, -4.0f, 0.99f);

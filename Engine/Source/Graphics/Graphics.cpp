@@ -710,12 +710,7 @@ void Graphics::Refresh()
 	PollSetting<bool>(gLightingEnabled, "Lighting", DestroyType::kCommandBuffers, DestroyFlags::kLightingClear, gpTextureManager != nullptr);
 
 	PollSetting<float>(gWaterShapeDetail, "Water shape detail", DestroyType::kPipelines, DestroyFlags::kWaterMesh, gpBufferManager != nullptr);
-	PollSetting<int64_t>(gWaterFoamTileSize, "Water foam tile size", DestroyType::kPipelines, DestroyFlags::kWaterFoamTextures, gpTextureManager != nullptr);
-	PollSetting<int64_t>(gWaterFoamTileTextureDensity, "Water foam tile texture density", DestroyType::kPipelines, DestroyFlags::kWaterFoamTextures, gpTextureManager != nullptr);
-	// Foam storage counts follow the gameplay ceiling's ground span, which these settings and the framebuffer extent move.
-	PollSetting<bool>(gOrthographicProjection, "Orthographic projection", DestroyType::kPipelines, DestroyFlags::kWaterFoamTextures, gpTextureManager != nullptr);
-	PollSetting<float>(gCameraTilt, "Camera tilt", DestroyType::kPipelines, DestroyFlags::kWaterFoamTextures, gpTextureManager != nullptr);
-	PollSetting<float>(gFieldOfView, "Field of view", DestroyType::kPipelines, DestroyFlags::kWaterFoamTextures, gpTextureManager != nullptr);
+	PollSetting<float>(gWaterFoamTextureMultiplier, "Water foam texture multiplier", DestroyType::kPipelines, DestroyFlags::kWaterFoamTextures, gpTextureManager != nullptr);
 	PollSetting<int64_t>(gWaterMediumCascadeZeroResolution, "Water medium cascade zero resolution", DestroyType::kPipelines, DestroyFlags::kWaterFftTextures, gpTextureManager != nullptr);
 	PollSetting<int64_t>(gWaterMediumCascadeOneResolution, "Water medium cascade one resolution", DestroyType::kPipelines, DestroyFlags::kWaterFftTextures, gpTextureManager != nullptr);
 	PollSetting<int64_t>(gWaterMediumCascadeTwoResolution, "Water medium cascade two resolution", DestroyType::kPipelines, DestroyFlags::kWaterFftTextures, gpTextureManager != nullptr);
@@ -740,6 +735,7 @@ void Graphics::Refresh()
 		mDestroyFlags.Set(DestroyFlags::kShadowTextures);
 		mDestroyFlags.Set(DestroyFlags::kLightingTextures);
 		mDestroyFlags.Set(DestroyFlags::kObjectShadows);
+		mDestroyFlags.Set(DestroyFlags::kWaterFoamTextures);
 
 		meDestroyType = std::max(DestroyType::kPipelines, meDestroyType);
 	}
@@ -786,7 +782,7 @@ void Graphics::RecreateResources()
 		gpTextureManager->mRenderTargetTextures.CreateWaterDisplacementTextures();
 	}
 
-	if ((mDestroyFlags & DestroyFlags::kWaterMesh) || (mDestroyFlags & DestroyFlags::kWaterFoamTextures))
+	if (mDestroyFlags & DestroyFlags::kWaterFoamTextures)
 	{
 		gpTextureManager->mRenderTargetTextures.CreateWaterFoamTextures();
 	}

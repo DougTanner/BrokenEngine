@@ -163,36 +163,38 @@ may feed simulation state.
   tile size), or the pattern drifts as the camera moves.
 - Every retained world rectangle is expressed in the camera cell's frame and
   carries it through `RetainedAreaBasis` (`Render.h`), whose comment lists
-  them. Water foam is the exception: it retains its previous kept rectangle as
-  int64 lattice bounds, which are independent of the camera cell, so it needs
-  no basis shift (`## Area Roles`).
+  them, including water foam (`## Area Roles`).
 - Lighting snaps its footprint to the light-deposit grid; shadow snaps to its
   own world-sized texel grid. Both publish current and previous areas for
   temporal sampling, and recreation reseeds history from the current area for
   one frame.
-- Water owns foam tile residency, time, controls, and reset publication.
-  Graphics Water Foam activates retained foam only above Low water quality.
-  Inactive retained foam skips CPU tile residency and all foam UV preparation
-  (`PopulateWaterReducedUv` in `WaterUniforms.cpp`); reactivation resets every
-  tile with zero delta instead of advancing across the disabled interval. The
-  Tweaks foam checkbox controls presentation only, so retained coverage
-  continues updating while that checkbox hides it. `PopulateWaterFoam`
-  (`WaterFoamUniforms.cpp`) owns tile residency (`## Area Roles`). Active foam
-  delta uses `steady_clock` between published updates, including render gaps;
-  it is zero on the reset publication (writing empty coverage before subsequent
-  advancing updates accumulate) and, as with wind, while gameplay is paused
-  (keeping reset tiles and newly kept tiles empty until resume). First use,
-  recreation ([TextureManager](../Managers/AGENTS.md#texturemanager)),
-  explicit reset (`gbWaterFoamReset`), simulation-time rewinds more than
+- Water owns foam area reprojection, ping-pong dispatch publication, time,
+  controls, and reset policy. Graphics Water Foam activates retained foam only
+  above Low water quality. Inactive retained foam skips foam UV preparation
+  (`PopulateWaterReducedUv` in `WaterUniforms.cpp`), zeroes both ping-pong
+  indirect dispatches, and still tracks `RetainedAreaBasis` and publishes
+  finite visible-area UVs; reactivation resets the active target with zero
+  delta instead of advancing across the disabled interval. The Tweaks foam
+  checkbox controls presentation only, so retained coverage continues updating
+  while that checkbox hides it. `PopulateWaterFoam` (`WaterFoamUniforms.cpp`)
+  owns the area latch, the camera-cell-shifted prior visible area
+  (`f4WaterFoamPreviousVisibleArea`, zeroed on reset and disable), discrete
+  framing ladder with shrink hysteresis, backfill schedule and CPU-folded
+  low-wave and beach backfill phase steps, ping-pong index flip, and indirect
+  dispatch counts (`## Area Roles`). Active foam delta uses `steady_clock`
+  between published updates, including render gaps; it is zero on the reset
+  publication and, as with wind, while gameplay is paused (preserving
+  reprojected interior coverage while skipping interior emission and decay
+  until resume). First use, recreation
+  ([TextureManager](../Managers/AGENTS.md#texturemanager)), explicit reset
+  (`gbWaterFoamReset`), simulation-time rewinds more than
   `kWaterFoamRewindThreshold` below the highest elapsed time observed since the
-  last reset, and toggling `gWaterDisableBeachWaves` on after an advancing frame
-  could have emitted beach surf foam discard all prior coverage (including
-  retained open-ocean coverage): that publication writes zero to every kept
-  tile with zero delta. Zoom and pan never move or resample stored coverage,
-  changing only which tiles are kept and the presentation weight
-  ([Retained Foam](../../../Data/Shaders/Water/AGENTS.md#retained-foam) owns
-  when a tile starts empty).
-  `PopulateWaterReducedUv` still publishes `fWaterFoamTextureStrength`
+  last reset, and toggling `gWaterDisableBeachWaves` on after an active frame
+  could have emitted or backfilled beach surf foam discard all prior coverage
+  without sampling history and reset the framing ladder to the tightest rung
+  covering the live footprint: that publication runs `WaterFoam.comp`'s
+  analytical backfill (or writes zero when emission rate is zero) with zero
+  delta. `PopulateWaterReducedUv` still publishes `fWaterFoamTextureStrength`
   (`ShaderWaterLayout.h`) while retained foam is inactive, and
   `PopulateWaterFoam` folds the active simulation parameters. Threshold
   resolution preserves a positive J range.
@@ -220,22 +222,18 @@ may feed simulation state.
 
 ## Area Roles
 
-The visible area anchors water and geometry coverage; water foam uses fixed
-world-space tiles on one global square lattice, keyed in int64 from the absolute
-position and independent of framing and `gExtraArea`. It keeps the tiles that
-overlap the visible area plus a surrounding ring of tiles, clamped per axis to
-the allocated storage counts
-([TextureManager](../Managers/AGENTS.md#texturemanager)) around the view
-centre. Above the gameplay framing ceiling, when the view reaches or passes
-that clamped rectangle's edge (a nonpositive margin), it publishes the previous
-rectangle instead, except after a reset, when the rectangle follows the view
-until gameplay framing chooses it again.
-[Retained Foam](../../../Data/Shaders/Water/AGENTS.md#retained-foam) owns
-presentation at the kept rectangle's edge (`PopulateWaterFoam` in
-`WaterFoamUniforms.cpp` owns residency, the ring width, and the clamp to
-allocated storage). Shadow uses a sunward-expanded, texel-snapped footprint;
-lighting uses the light-deposit grid shared by spread, combine, and temporal
-passes. Grid snapping and camera-height policy belong to Graphics.
+The visible area anchors water and geometry coverage; water foam latches
+covered framing (`RenderFraming() * mfTexelCoverageRatio`) onto a static
+geometric framing ladder with shrink hysteresis (`PopulateWaterFoam` in
+`WaterFoamUniforms.cpp` owns the ladder constants, hysteresis, reset, backfill
+schedule, and ping-pong dispatch publication) so the latched framing stays at
+least the covered framing and grid scale stays constant within a rung, then
+passes it with `gExtraArea` into `ComputeWorldSizedTexelArea` (`Render.h`)
+centered on the tilted footprint and retains its current and previous areas
+through `RetainedAreaBasis` and `TemporalAreaLatch`. Shadow uses a
+sunward-expanded, texel-snapped footprint; lighting uses the light-deposit grid
+shared by spread, combine, and temporal passes. Grid snapping and camera-height
+policy belong to Graphics.
 
 ## See Also
 

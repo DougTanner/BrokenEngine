@@ -15,6 +15,11 @@ struct BeachShoalingBounds
 	float fMaxEffectiveWavelength = 0.0f;
 };
 
+// Beach component temporal rates relative to gWaterBeachWaveSpeed, near the square root of each wavenumber ratio
+// (deep-water dispersion), so longer components travel faster.
+inline constexpr double kpfBeachWaveRateRatios[] = {1.0, 0.911, 0.819, 0.735};
+static_assert(std::size(kpfBeachWaveRateRatios) == std::extent_v<decltype(BeachContinuityReport::pfWavePhases)>);
+
 // fScale is the published float the shaders multiply by, so the reduced origin and the shader's scaled
 // camera-relative position stay in step.
 inline float ReduceWaterOrigin(float fScale, double fPosition, double fPeriod)
@@ -24,7 +29,7 @@ inline float ReduceWaterOrigin(float fScale, double fPosition, double fPeriod)
 
 BeachShoalingBounds ComputeBeachShoalingBounds();
 float ComputeGerstnerBandSteepness(float fSlope, float fChoppiness);
-void PopulateWaterFoam(shaders::GlobalLayout& rGlobalLayout, std::chrono::duration<double> elapsedTime);
+void PopulateWaterFoam(int64_t iCommandBuffer, shaders::GlobalLayout& rGlobalLayout, std::chrono::duration<double> elapsedTime);
 
 } // namespace engine
 

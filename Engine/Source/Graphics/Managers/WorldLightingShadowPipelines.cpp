@@ -346,20 +346,37 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 		},
 	});
 
-	// Updates every kept foam tile in place at mip 0; RenderWaterMain writes the indirect dispatch over kept tiles only.
-	gpPipelineManager->mpPipelines[kPipelineWaterFoam].Create(
+	// Ping-pong visible-area foam compute pipelines; PopulateWaterFoam writes indirect Z = 1 to the active target and 0
+	// to the other each frame.
+	struct WaterFoamPipelineDescription
 	{
-		.name = "WaterFoam",
-		.flags = {PipelineFlags::kCompute, PipelineFlags::kIndirectHostVisible},
-		.ppShaders = {&gpPipelineManager->mShaders.at(data::kShadersWaterWaterFoamcompCrc)},
-		.descriptorInfos =
+		Pipelines ePipeline = kPipelineLog;
+		std::string_view name;
+		Texture* pHistoryTexture = nullptr;
+		Texture* pTargetTexture = nullptr;
+	};
+	const WaterFoamPipelineDescription pWaterFoamPipelineDescriptions[]
+	{
+		{.ePipeline = kPipelineWaterFoamA, .name = "WaterFoamA", .pHistoryTexture = &rWaterTextures.mWaterFoamTextureTwo, .pTargetTexture = &rWaterTextures.mWaterFoamTextureOne},
+		{.ePipeline = kPipelineWaterFoamB, .name = "WaterFoamB", .pHistoryTexture = &rWaterTextures.mWaterFoamTextureOne, .pTargetTexture = &rWaterTextures.mWaterFoamTextureTwo},
+	};
+	for (const WaterFoamPipelineDescription& rDescription : pWaterFoamPipelineDescriptions)
+	{
+		gpPipelineManager->mpPipelines[rDescription.ePipeline].Create(
 		{
-			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
-			{.flags = DescriptorFlags::kMainLayoutUniformBuffers},
-			{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &gpTextureManager->mRenderTargetTextures.mTerrainElevationTexture},
-			{.flags = DescriptorFlags::kStorageImages, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterFoamTexture},
-		},
-	});
+			.name = rDescription.name,
+			.flags = {PipelineFlags::kCompute, PipelineFlags::kIndirectHostVisible},
+			.ppShaders = {&gpPipelineManager->mShaders.at(data::kShadersWaterWaterFoamcompCrc)},
+			.descriptorInfos =
+			{
+				{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
+				{.flags = DescriptorFlags::kMainLayoutUniformBuffers},
+				{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &rWaterTextures.mTerrainElevationTexture},
+				{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerSmoke}, .pTexture = rDescription.pHistoryTexture},
+				{.flags = DescriptorFlags::kStorageImages, .pTexture = rDescription.pTargetTexture},
+			},
+		});
+	}
 
 	gpPipelineManager->mpPipelines[kPipelineWater].Create(
 	{
@@ -386,7 +403,7 @@ void WorldLightingShadowPipelines::CreateLightingShadowDependentPipelines()
 			// kiWaterBindingDisplacementNormal; binding 12 is intentionally unused.
 			{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiWaterBindingDisplacement, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterDisplacementTexture},
 			{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiWaterBindingDisplacementNormal, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterDisplacementNormalTexture},
-			{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiWaterBindingFoam, .pTexture = &gpTextureManager->mRenderTargetTextures.mWaterFoamTexture},
+			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerBorder}, .iCount = static_cast<int64_t>(std::size(rWaterTextures.mppWaterFoamTextures)), .iExplicitBinding = shaders::kiWaterBindingFoam, .ppTextures = rWaterTextures.mppWaterFoamTextures},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iExplicitBinding = shaders::kiWaterBindingFoamColor, .textureCrc = TextureManager::kpWaterFoamCrcs[gWaterFoamTextureIndex.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterFoamTexture},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerMirroredRepeat}, .iExplicitBinding = shaders::kiWaterBindingFoamBreakup, .textureCrc = TextureManager::kpNoiseTextureCrcs[gWaterFoamBreakupTextureIndex.GetIndex()], .ePickerSlot = TexturePickerSlot::kWaterFoamBreakupTexture},
 			{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerRepeat}, .iCount = shaders::kiWaterFftCascadeCount, .iExplicitBinding = shaders::kiWaterBindingFftDisplacement, .ppTextures = rWaterTextures.mppWaterFftDisplacementTextures},

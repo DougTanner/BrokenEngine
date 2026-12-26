@@ -100,76 +100,74 @@ command-buffer recording belongs to
 
 ## Retained Foam
 
-- Foam is bounded coverage in fixed world-space tiles
+- Foam is bounded coverage in a visible-area ping-pong pair of single-mip 2D
+  targets
   ([Render Area Roles](../../../Source/Graphics/Render/AGENTS.md#area-roles)).
-  `WaterFoam.comp` evaluates each tile texel's source at its own position
+  `WaterFoam.comp` evaluates each wet texel's source at its own position
   relative to `fWaterOriginX/Y`: it sums the low-wave compression terms from
-  `MainLayout.pf4LowWavesOne`, whose coefficient carries a tile-texel Nyquist
-  weight instead of the mesh-quad filter or the camera-framing fade
-  (`PopulateGerstnerBand` owns it), and thresholds the Jacobian per texel.
-  Inside the visible-area elevation crop dry land gives zero source, and beach
-  surf compression uses the positive beach crest from `EvaluateBeachCrest`
-  (`WaterBeach.h`) at the texel spacing's Nyquist reference, scaled by
-  `MainLayout.fWaterBeachSurfFoamScale` and gated on positive
-  `fWaterBeachWaveAmplitude`; it fades through its own camera-faded emission,
-  independent of the beach displacement fade (`PopulateWaterParameters` owns
-  the emission fade). Outside the crop water is open ocean with no surf, and
-  the `Water.frag` dry-land discard
+  `MainLayout.pf4LowWavesOne`, whose coefficient omits the mesh-quad Nyquist
+  filter and the camera-framing fade (`PopulateGerstnerBand` owns it;
+  `MainLayout.pf4LowWavesTwo.z` carries each wave's unscaled angular frequency
+  for backfill phase rewind), and thresholds the Jacobian per texel. Inside the
+  visible-area elevation crop dry-land texels write zero coverage immediately
+  without sampling history or evaluating waves, and beach surf compression uses
+  the positive beach crest from `EvaluateBeachCrest` (`WaterBeach.h`) without
+  Nyquist filtering, scaled by `MainLayout.fWaterBeachSurfFoamScale` and gated
+  on positive `fWaterBeachWaveAmplitude`; it fades through its own camera-faded
+  emission, independent of the beach displacement fade
+  (`PopulateWaterParameters` owns the emission fade). Outside the crop water is
+  open ocean with no surf, and the `Water.frag` dry-land discard
   ([Geometry and Shore Contracts](#geometry-and-shore-contracts)) keeps foam
   off dry land. Visual displacement and normals additionally apply the
   mesh-quad filter and the camera-framing fade (`MainLayout`, `PopulateWaves`,
   and `PopulateGerstnerBand` own the filtered fields and amplitude-scale
   publication). Retained coverage keeps decaying while the emission rate is
   zero.
-- One workgroup layer per kept tile, dispatched indirectly over kept tiles
-  only, updates that tile's layer at mip 0 in place; each invocation reads and
-  writes only its own texel, and a tile outside the previous kept rectangle, or
-  any tile on reset, starts empty, including one kept again after leaving.
-  Adjacent tiles simulate their shared edge separately, so a tile that enters
-  beside a retained one starts with a seam along that edge, which lies on the
-  previous kept rectangle's boundary. The seam can be visible wherever the view
-  reaches past that boundary: when storage clamps the rectangle, or when the
-  pan or zoom between two published updates, such as across a render gap,
-  moves the view past it. It fades with the foam half-life, and the edges
-  converge to within the coverage format's rounding once both tiles have been
-  kept long enough for that decay, so a faint difference can persist under
-  steady foam.
-  Each layer simulates a border of `uiWaterFoamTileBorder` texels at their own
-  world positions, so filtered reads near a tile edge reach simulated texels
-  within that layer. Each layer's mips are regenerated after the update
+- Each active frame dispatches one of the two ping-pong compute pipelines
+  (`kPipelineWaterFoamA`/`kPipelineWaterFoamB`) indirectly over the active
+  target's full extent while the other dispatches zero work
   ([CommandBufferManager](../../../Source/Graphics/Managers/AGENTS.md#commandbuffermanager)).
-  Integrate emission toward saturation and half-life decay with the exact
-  exponential update when foam time advances. A
-  dispatch publishing zero active quads (`ClearWaterMain` on hidden water)
-  instead writes zero coverage to every kept tile, whether or not foam time
+  When not resetting, each wet invocation reprojects its world position through
+  `waterFoamPreviousAreaToUv`, gates its `historyTextureSampler` read
+  (`kSamplerSmoke`) on an inset UV margin (`WaterFoam.comp` owns the margin),
+  clamps accepted UVs inside the outermost texel centers so border-zero
+  filtering cannot dim edge texels while 1:1 integer-snapped pans stay exact,
+  and also clears history when a wet texel inside `f4VisibleArea` has shore-SDF
+  support (`f4ElevationSdf.w > 0`) and lay outside
+  `f4WaterFoamPreviousVisibleArea`; valid interior invocations run the
+  single-step exponential update when foam time advances and hold prior
+  coverage when delta time is nonpositive. Newly exposed, newly cropped shore,
+  and reset wet invocations skip `historyTextureSampler` and analytically
+  backfill past low-wave and beach surf coverage
+  (`EvaluateBeachSurfCrestAtPastTime` in `WaterBeach.h`) over the CPU-published
+  backfill schedule and phase steps ending at current time even when delta time
+  is zero (writing zero when the backfill step count is zero). A dispatch
+  publishing zero active quads (`ClearWaterMain` on hidden water) instead
+  writes zero coverage across the active target, whether or not foam time
   advances. Inactive retained foam skips the coverage pass and its fragment
   read. Beach foam exists only as retained foam; `WaterFoamPresentation.h` owns
   fragment foam presentation while `Water.frag` retains pre-discard derivative
   capture and downstream lighting. Activation and reset policy belongs to
   [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
-- Presentation derives the kept tile, its layer, and the layer UV from the
-  undisplaced camera-relative position, caps the sampling footprint
-  (`EvaluateWaterFoamPresentation` in `WaterFoamPresentation.h` owns the cap
-  and its reason), shows no foam outside the kept rectangle, fades coverage
-  across the rectangle's outer tile ring so a storage-clamped edge shows no
-  hard boundary, and scales coverage by
-  `fWaterFoamPresentationWeight`, which fades the whole view above the gameplay
-  framing ceiling. It evaluates one material set, returning straight
-  (non-premultiplied) linear `f3Color` with its `fShade` before lighting.
-  Independently selected BC7 UNORM primary color and BC4 UNORM secondary noise
-  each have their own tile size independent of color noise: the primary read
-  supplies RGB albedo and a linear alpha erosion heightfield (with `.a == 1` for
-  opaque textures), and the secondary read supplies linear red breakup. Decode
-  primary RGB with `pow(rgb, 2.2)`, matching Model materials; primary alpha and
-  secondary red remain undecoded. Primary RGB does not affect opacity. Erosion
-  and opacity (`WaterFoamPresentation.h`) must consume UV gradients captured
-  before terrain discard in `Water.frag` for RTS-altitude mip safety (no
-  post-discard derivatives). Blend separately lit water and foam after
-  attenuating only the water base by reflection; foam opacity also suppresses
-  skybox specular. Keep mixed water/foam albedo for downstream EWNS lighting.
-  Breakup amount selects the noise blend. Sample both in undisplaced material
-  coordinates with no time scroll, so Gerstner geometry stretches and squeezes
-  the pattern. Material controls do not change coverage.
+- Presentation maps the undisplaced world position through `waterFoamAreaToUv`
+  and reads `pFoamTextureSamplers[globalLayout.water.iWaterFoamTextureIndex]`
+  with `textureGrad` using pre-discard gradients and `kSamplerBorder`, which
+  returns zero outside the foam area. It evaluates one material set, returning
+  straight (non-premultiplied) linear `f3Color` with its `fShade` before
+  lighting. Independently selected BC7 UNORM primary color and BC4 UNORM
+  secondary noise each have their own tile size independent of color noise: the
+  primary read supplies RGB albedo and a linear alpha erosion heightfield (with
+  `.a == 1` for opaque textures), and the secondary read supplies linear red
+  breakup. Decode primary RGB with `pow(rgb, 2.2)`, matching Model materials;
+  primary alpha and secondary red remain undecoded. Primary RGB does not affect
+  opacity. Erosion and opacity (`WaterFoamPresentation.h`) must consume UV
+  gradients captured before terrain discard in `Water.frag` for RTS-altitude
+  mip safety (no post-discard derivatives). Blend separately lit water and foam
+  after attenuating only the water base by reflection; foam opacity also
+  suppresses skybox specular. Keep mixed water/foam albedo for downstream EWNS
+  lighting. Breakup amount selects the noise blend. Sample both in undisplaced
+  material coordinates with no time scroll, so Gerstner geometry stretches and
+  squeezes the pattern. Material controls do not change coverage.
 
 ## Precision Contracts
 

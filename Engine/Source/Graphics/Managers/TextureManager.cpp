@@ -35,17 +35,31 @@ std::tuple<int64_t, int64_t> TextureManager::DetailTextureSize(float fMultiplier
 	return std::make_tuple(iX, iY);
 }
 
-std::tuple<int64_t, int64_t> TextureManager::ExtraAreaDetailTextureSize(float fMultiplier)
+static std::tuple<int64_t, int64_t> ExtraAreaTextureSize(int64_t iBaseDetailX, float fMultiplier)
 {
-	// Scale width by gExtraArea so lighting and object-shadow targets keep constant texel density as the extra-area
-	// margin changes. Derive height from the final clamped width so targets keep the swapchain aspect ratio even when
-	// gExtraArea pushes width to maxImageDimension2D.
-	[[maybe_unused]] auto [iBaseX, iBaseY] = DetailTextureSize(fMultiplier);
+	// Scale width by gExtraArea so extra-area targets keep constant texel density as the extra-area margin changes.
+	// Derive height from the final clamped width so targets keep the swapchain aspect ratio even when gExtraArea
+	// pushes width to maxImageDimension2D.
 	int64_t iLimit = static_cast<int64_t>(gpInstanceManager->mVkPhysicalDeviceProperties.limits.maxImageDimension2D);
+	int64_t iBaseX = std::clamp(static_cast<int64_t>(fMultiplier * static_cast<float>(iBaseDetailX)), 128i64, iLimit);
 	int64_t iX = std::min(static_cast<int64_t>(std::lround(static_cast<float>(iBaseX) * gExtraArea.mfCurrent)), iLimit);
 	iX &= ~1i64;
 	int64_t iY = std::clamp(static_cast<int64_t>(std::lround(static_cast<float>(iX) / gpSwapchainManager->mfAspectRatio)), 1i64, iLimit);
 	return std::make_tuple(iX, iY);
+}
+
+std::tuple<int64_t, int64_t> TextureManager::ExtraAreaDetailTextureSize(float fMultiplier)
+{
+	[[maybe_unused]] auto [iBaseDetailX, iBaseDetailY] = FullDetail();
+	return ExtraAreaTextureSize(iBaseDetailX, fMultiplier);
+}
+
+std::tuple<int64_t, int64_t> TextureManager::WaterExtraAreaDetailTextureSize(float fMultiplier)
+{
+	// Anchor width to WaterFullDetail() so foam texel spacing stays monitor-independent across display resolutions,
+	// matching the water vertex grid.
+	[[maybe_unused]] auto [iBaseDetailX, iBaseDetailY] = WaterFullDetail();
+	return ExtraAreaTextureSize(iBaseDetailX, fMultiplier);
 }
 
 std::tuple<int64_t, int64_t> TextureManager::WaterDetailTextureSize(float fMultiplier)

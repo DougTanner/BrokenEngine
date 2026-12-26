@@ -66,6 +66,7 @@ public:
 
 	static std::tuple<int64_t, int64_t> DetailTextureSize(float fMultiplier);
 	static std::tuple<int64_t, int64_t> ExtraAreaDetailTextureSize(float fMultiplier);
+	static std::tuple<int64_t, int64_t> WaterExtraAreaDetailTextureSize(float fMultiplier);
 	static std::tuple<int64_t, int64_t> WaterDetailTextureSize(float fMultiplier);
 
 	TextureManager();

@@ -203,20 +203,21 @@ contracts, while Objects (`Objects/AGENTS.md`) own individual RAII handles.
   `mfTexelCoverageRatio`, the maximum raw-footprint width or height divided by
   the corresponding reference-angle framing dimension. This preserves settled
   on-screen density along the limiting axis. The Tweaks-only, unsaved
-  `gExtraArea` scales the shadow, object-shadow, and lighting areas and their
-  textures together, so texel size does not depend on it. At 1.0 a settled
-  shadow or lighting area spans the raw footprint along the limiting axis; a
-  value above 1.0 adds margin that helps keep the raw frustum inside through
-  zoom transitions, and a value below 1.0 leaves the view's edges outside the
-  area. With the rendered framing above the gameplay ceiling both references
-  track it without contracting, so a return from a host-set far zoom does not
-  leave the texel grids coarse. Lighting temporal history rejects newly exposed
-  texels when their reprojected UV falls outside the previous footprint, so
-  outward zoom follows the configured lighting refresh cadence unless a
-  teleport forces an earlier refresh (`Render/AGENTS.md`
-  `## Ordering and Publication`); recreation still re-seeds history from current
-  data only. Shadow uses the same per-texel rejection and follows the terrain
-  shadow update cadence unless a teleport forces an earlier refresh.
+  `gExtraArea` scales the shadow, object-shadow, lighting, and water-foam areas
+  and their textures together, so texel size does not depend on it. At 1.0 a
+  settled shadow, lighting, or water-foam area spans the raw footprint along
+  the limiting axis; a value above 1.0 adds margin that helps keep the raw
+  frustum inside through zoom or pan transitions, and a value below 1.0 leaves
+  the view's edges outside the area. With the rendered framing above the
+  gameplay ceiling both references track it without contracting, so a return
+  from a host-set far zoom does not leave the texel grids coarse. Lighting
+  temporal history rejects newly exposed texels when their reprojected UV falls
+  outside the previous footprint, so outward zoom follows the configured
+  lighting refresh cadence unless a teleport forces an earlier refresh
+  (`Render/AGENTS.md` `## Ordering and Publication`); recreation still re-seeds
+  history from current data only. Shadow uses the same per-texel rejection and
+  follows the terrain shadow update cadence unless a teleport forces an earlier
+  refresh.
 - Terrain rendering uses boot-fixed island templates, a stable mesh arena of
   `game::kiIslandMeshArenaBytes`, and a per-framebuffer placement arena derived
   from the active-cell subscription slots plus one local unconfirmed cell and
@@ -243,18 +244,21 @@ contracts, while Objects (`Objects/AGENTS.md`) own individual RAII handles.
   so a deferred-swapchain skip ages nothing and cannot evict an island early.
 - The general detail size (`FullDetail`) follows the live framebuffer extent;
   the fixed reference width `kiReferenceWidth` governs only the smoke
-  simulation scale and the water grid. Smoke simulation resolution scales the
-  live width against that reference, and the water vertex grid anchors to the
-  fixed reference size `WaterFullDetail` owns: Gerstner wave frequencies are
-  fixed, so letting the water grid follow the live extent (the obvious cleanup,
-  since the general detail size does) would change wave appearance per monitor.
+  simulation scale and the water grid and foam targets. Smoke simulation
+  resolution scales the live width against that reference, and the water vertex
+  grid and foam targets anchor to the fixed reference size `WaterFullDetail`
+  owns: Gerstner wave frequencies are fixed, so letting the water grid follow
+  the live extent (the obvious cleanup, since the general detail size does)
+  would change wave Nyquist cutoffs per monitor, and anchoring foam targets to
+  the same reference keeps foam texel spacing monitor-independent.
   `DetailTextureSize` and `ExtraAreaDetailTextureSize` derive height from the
-  swapchain aspect ratio based on `FullDetail`'s base width, subject to
-  rounding and device limits (those three functions own the snapping, scaling,
-  and height calculation). Terrain-shadow targets and any wider derived
-  variants must remain within the device's `maxImageDimension2D`
-  (`RenderTargetTextures::CreateShadowTextures` owns the sizing details and
-  rationale).
+  swapchain aspect ratio based on `FullDetail`'s base width, and
+  `WaterExtraAreaDetailTextureSize` shares the extra-area/aspect sizing math
+  anchored to `WaterFullDetail`'s base width, subject to rounding and device
+  limits (those functions own the snapping, scaling, and height calculation).
+  Terrain-shadow targets and any wider derived variants must remain within the
+  device's `maxImageDimension2D` (`RenderTargetTextures::CreateShadowTextures`
+  owns the sizing details and rationale).
 - Terrain collision belongs to shared Frame island terrain
   (`../Frame/AGENTS.md`), not this client renderer.
 

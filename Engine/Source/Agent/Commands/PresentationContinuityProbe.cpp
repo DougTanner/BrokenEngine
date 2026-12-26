@@ -68,6 +68,7 @@ void CommandPresentationContinuityProbe(const nlohmann::json& rParameters, nlohm
 	rResult["objectShadowArea"] = AreaJson(rSnapshot.f4ObjectShadowArea);
 	rResult["lighting"] = RetainedAreaJson(rSnapshot.lighting);
 	rResult["smoke"] = RetainedAreaJson(rSnapshot.smoke);
+	rResult["waterFoam"] = RetainedAreaJson(rSnapshot.waterFoam);
 	rResult["lattices"] =
 	{
 		{"waterNormalOneOctaveOne", LatticeJson(rSnapshot.pWaterNormalLattices[0])},

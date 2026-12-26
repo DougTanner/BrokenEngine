@@ -115,23 +115,6 @@ static int64_t VisibleAreaLevelOfDetail(float fFraming)
 constexpr float kfLevelOfDetailHysteresisFraction = 0.05f;
 constexpr float kfZoomBucketHysteresis = 0.1f;
 
-XMFLOAT2 CameraBase::GameplayCeilingVisibleSpan()
-{
-	bool bOrthographic = gOrthographicProjection.Get<bool>();
-	float fTilt = bOrthographic ? 0.0f : XMConvertToRadians(gCameraTilt.mfCurrent);
-	float fEyeFieldOfView = bOrthographic ? gFieldOfView.mfDefault : gFieldOfView.mfCurrent;
-	float fTangentHalfFieldOfView = std::tan(0.5f * XMConvertToRadians(gFieldOfView.mfCurrent));
-	float fAspectRatio = static_cast<float>(gpGraphics->mFramebufferVkExtent2D.width) / static_cast<float>(gpGraphics->mFramebufferVkExtent2D.height);
-	// The highest zoom bucket and level of detail the hysteresis admits at the ceiling, sized as CalculateMatricesAndVisibleArea sizes them.
-	float fBucket = std::floor(game::kfFramingMaximum + kfZoomBucketHysteresis);
-	XMFLOAT4 f4Area = FootprintAtFraming(fBucket + 1.0f + kfZoomBucketHysteresis, 0.0f, fTilt, bOrthographic, fEyeFieldOfView, fTangentHalfFieldOfView, fAspectRatio);
-	PadVisibleArea(f4Area);
-	const BufferManager::VisibleAreaMeshLod& rLevelOfDetailMesh = gpBufferManager->mpWaterMeshLods[VisibleAreaLevelOfDetail(game::kfFramingMaximum / (1.0f - kfLevelOfDetailHysteresisFraction))];
-	float fQuadsX = static_cast<float>(rLevelOfDetailMesh.iQuadCountX);
-	float fQuadsY = static_cast<float>(rLevelOfDetailMesh.iQuadCountY);
-	return XMFLOAT2 {(f4Area.z - f4Area.x) * fQuadsX / (fQuadsX - 1.0f), (f4Area.y - f4Area.w) * fQuadsY / (fQuadsY - 1.0f)};
-}
-
 CameraTarget::CameraTarget(Kind eKind, XMVECTOR vecPosition, XMVECTOR vecVisualOffset, bool bTargetChanged)
 : meKind(eKind)
 , mVecPosition(vecPosition)

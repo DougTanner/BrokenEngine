@@ -79,9 +79,6 @@ class Texture
 public:
 
 	static void RecordBeginRenderPass(VkCommandBuffer vkCommandBuffer, VkRenderPass vkRenderPass, VkFramebuffer vkFramebuffer, VkExtent2D vkExtent2D, VkClearColorValue vkClearColorValue, RenderPassFlags_t renderPassFlags);
-	// Device memory size an image created from rInfo requires, padding included; empty when the device rejects a multi-layer
-	// image as too large (VK_ERROR_OUT_OF_DEVICE_MEMORY, as for an image above maxResourceSize).
-	static std::optional<VkDeviceSize> MemorySize(const TextureInfo& rInfo);
 
 	Texture() = default;
 	Texture(const Texture&) = delete;

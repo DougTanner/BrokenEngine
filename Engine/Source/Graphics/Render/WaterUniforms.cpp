@@ -29,10 +29,6 @@ static bool sbBeachClockAdvancedThisFrame = false;
 static std::chrono::duration<double> sBeachHighWaterElapsedTime(0.0);
 static bool sbNormalScrollClockInitialized = false;
 static std::chrono::duration<double> sNormalScrollHighWaterElapsedTime(0.0);
-// Beach component temporal rates relative to gWaterBeachWaveSpeed, near the square root of each wavenumber ratio
-// (deep-water dispersion), so longer components travel faster.
-constexpr double kpfBeachWaveRateRatios[] = {1.0, 0.911, 0.819, 0.735};
-static_assert(std::size(kpfBeachWaveRateRatios) == std::extent_v<decltype(BeachContinuityReport::pfWavePhases)>);
 static double spfBeachWavePhases[std::size(kpfBeachWaveRateRatios)] {};
 static double sfBeachSetPhase = 0.0;
 static double sfBeachLastDeltaSeconds = 0.0;
@@ -370,7 +366,7 @@ float ComputeGerstnerBandSteepness(float fSlope, float fChoppiness)
 	return fSlope > 0.0f ? fChoppiness * kfSteepnessPerChoppiness / fSlope : 0.0f;
 }
 
-void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAngle, float fDayPercent, std::chrono::duration<double> elapsedTime)
+void PopulateWaterParameters(int64_t iCommandBuffer, shaders::GlobalLayout& rGlobalLayout, float fSunAngle, float fDayPercent, std::chrono::duration<double> elapsedTime)
 {
 	rGlobalLayout.water.fWaterTerrainHeightInverse = 1.0f / gWaterTerrainHeight.mfCurrent;
 	rGlobalLayout.water.fWaterTerrainFadeInverse = 1.0f / gWaterTerrainFade.mfCurrent;
@@ -448,7 +444,7 @@ void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAng
 	float fSurfFoamFade = std::clamp((fSurfFoamFadeEnd - engine::gpCamera->RenderFraming()) / std::max(fSurfFoamFadeEnd - fSurfFoamFadeStart, 1.0e-3f), 0.0f, 1.0f);
 	rGlobalLayout.water.fWaterBeachSurfFoamEmission = gWaterBeachSurfFoamEmission.mfCurrent * fSurfFoamFade;
 
-	PopulateWaterFoam(rGlobalLayout, elapsedTime);
+	PopulateWaterFoam(iCommandBuffer, rGlobalLayout, elapsedTime);
 	PopulateWaterReducedUv(rGlobalLayout, elapsedTime);
 }
 

@@ -14,27 +14,24 @@ struct WaterLayout
 	vec2 f2WaterFoamBreakupReducedTextureOrigin INIT;
 	float fWaterFoamBreakupInverseTileSize INIT; // 1 / breakup tile size; material position and derivatives remain per-fragment
 	float fWaterFoamBreakupAmount INIT;
-	// Foam tiles (PopulateWaterFoam): the kept rectangle's minimum-corner tile is the reference; tiles are addressed by
-	// their offset from it, and a tile's storage layer is slot.x + pool.x * slot.y.
-	vec2 f2WaterFoamReferenceOrigin INIT; // Reference tile's minimum corner relative to fWaterOriginX/Y, reduced from its int64 lattice key in double
-	uint32_t puiWaterFoamReferenceSlot[2] INIT; // Reference tile's slot per axis: its lattice key modulo puiWaterFoamPool, reduced on the CPU in int64
-	uint32_t puiWaterFoamPool[2] INIT; // Allocated storage tile counts per axis
-	uint32_t puiWaterFoamKeptTiles[2] INIT; // Current kept rectangle tile counts; WaterFoam.comp runs one workgroup layer per tile, row-major
-	int32_t piWaterFoamPreviousTiles[4] INIT; // Previous kept rectangle clipped to the current one, inclusive tile offsets (min x, min y, max x, max y) from the current reference; empty on reset
-	float fWaterFoamTileSize INIT; // Tile world size in meters
-	float fWaterFoamTileInverseSize INIT;
-	float fWaterFoamTexelSpacing INIT; // 1 / tile texel density, in meters
-	float fWaterFoamTexelWavenumber INIT; // 2*pi / fWaterFoamTexelSpacing, CPU-folded Nyquist reference for the WaterFoam.comp surf crest
-	uint32_t uiWaterFoamTileBorder INIT; // Simulated border texels on each layer side (std::bit_floor of the density), so per-layer mips stay inside the layer
-	float fWaterFoamLayerBorderUv INIT; // Border texels / layer side, CPU-folded presentation layer UV
-	float fWaterFoamLayerInteriorUv INIT; // Interior texels / layer side, CPU-folded presentation layer UV
-	float fWaterFoamLayerUvPerMeter INIT; // 1 / (layer side * texel spacing), CPU-folded presentation gradients
-	float fWaterFoamPresentationWeight INIT; // 1 at gameplay framing; above its ceiling, clamp(smallest visible-area margin inside the kept rectangle / tile size, 0, 1)
+	// Visible-area retained foam (PopulateWaterFoam): ping-pong A/B targets sized by WaterExtraAreaDetailTextureSize
+	// with world-sized-texel snapping and previous-area reprojection.
+	vec4 f4WaterFoamArea INIT;
+	AreaToUvLayout waterFoamAreaToUv INIT;
+	AreaToUvLayout waterFoamPreviousAreaToUv INIT;
+	vec4 f4WaterFoamPreviousVisibleArea INIT; // Prior frame's camera-cell-shifted f4VisibleArea (zeroed on reset/disable) so WaterFoam.comp backfills newly cropped shores
+	vec2 f2WaterFoamTextureSizeInverse INIT;
+	int iWaterFoamTextureIndex INIT; // Active target index in {0, 1} for Water.frag pFoamTextureSamplers[]
 	float fWaterFoamEmissionRate INIT;
 	float fWaterFoamJStart INIT;
 	float fWaterFoamJInverseRange INIT; // 1 / (Jstart - min(Jfull, Jstart-0.001)), CPU-folded source threshold
 	float fWaterFoamDecayRate INIT; // ln(2) / half-life, CPU-folded exact integration
 	float fWaterFoamDeltaTime INIT;
+	float fWaterFoamBackfillDeltaTime INIT; // Backfill step dt for newly exposed/reset WaterFoam.comp texels (0 when step count is 0)
+	float fWaterFoamBackfillLowPhaseStep INIT; // gWaterLowTimeScale * fWaterFoamBackfillDeltaTime, CPU-folded for WaterFoam.comp backfill; MainLayout.pf4LowWavesTwo[i].z holds unscaled sqrt(9.81 * k)
+	vec4 f4WaterFoamBackfillBeachWavePhaseStep INIT; // Per-component beach temporal rate * fWaterFoamBackfillDeltaTime, CPU-folded for WaterFoam.comp backfill
+	float fWaterFoamBackfillBeachSetPhaseStep INIT; // gWaterBeachSetSpeed * fWaterFoamBackfillDeltaTime, CPU-folded for WaterFoam.comp backfill
+	int32_t iWaterFoamBackfillStepCount INIT; // CPU-adaptive backfill step count, or 0 when emission rate <= 0
 	int iWaterFoamReset INIT;
 	int iWaterFoamEnabled INIT;
 	// Normal map octaves, ordered band One's octaves One to Three, then band Two's, then band Three's.

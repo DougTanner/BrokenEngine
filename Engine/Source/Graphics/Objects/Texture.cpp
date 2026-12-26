@@ -205,24 +205,6 @@ static VkImageCreateInfo ImageCreateInfo(const TextureInfo& rInfo)
 	};
 }
 
-std::optional<VkDeviceSize> Texture::MemorySize(const TextureInfo& rInfo)
-{
-	VkImageCreateInfo vkImageCreateInfo = ImageCreateInfo(rInfo);
-	VkImage vkImage = VK_NULL_HANDLE;
-	// Vulkan 1.2 reports an image above maxResourceSize only through this result, so the caller can shrink the layer
-	// count; a single layer cannot shrink, so its rejection stays fatal.
-	VkResult vkResult = vkCreateImage(gpDeviceManager->mVkDevice, &vkImageCreateInfo, nullptr, &vkImage);
-	if (vkResult == VK_ERROR_OUT_OF_DEVICE_MEMORY && rInfo.iArrayLayers > 1)
-	{
-		return std::nullopt;
-	}
-	CHECK_VK(vkResult);
-	VkMemoryRequirements vkMemoryRequirements {};
-	vkGetImageMemoryRequirements(gpDeviceManager->mVkDevice, vkImage, &vkMemoryRequirements);
-	vkDestroyImage(gpDeviceManager->mVkDevice, vkImage, nullptr);
-	return vkMemoryRequirements.size;
-}
-
 void Texture::CreateImage(const TextureInfo& rInfo)
 {
 	Destroy();

@@ -36,8 +36,8 @@ struct MainLayout
 	// attenuation) so Water.vert gates its displacement fetch on all three scales and Water.frag gates its per-pixel FFT
 	// normal reconstruction on the medium scale. pf4LowWavesTwo.y carries mesh-quad Nyquist-filtered visual amplitudes;
 	// pf4LowWavesOne.z caches raw base amplitudes on the CPU; pf4LowWavesOne.w carries the CPU-precomputed foam
-	// compression coefficient (steepness * wavenumber * raw amplitude * foam tile-texel Nyquist weight) that
-	// WaterFoam.comp sums, independent of the mesh quad and the framing fade.
+	// compression coefficient (steepness * wavenumber * raw amplitude) that WaterFoam.comp sums, independent of the
+	// mesh quad and the framing fade.
 	float fWaterLowAmplitudeScale INIT;
 	float fWaterMediumAmplitudeScale INIT;
 	float fWaterBeachAmplitudeScale INIT; // Framing/quality/Nyquist amplitude scale for beach waves (WaterDisplacement.comp, Water.vert)

@@ -72,8 +72,8 @@ creation and covers the selected required core/Vulkan 1.2 features plus
 format-specific optimal-tiling support; `DeviceManager` must enable every
 feature required here.
 
-Water foam requires optimal-tiling R16_SFLOAT storage, sampled linear filtering,
-and blit source/destination support; unsupported devices fail startup.
+Water foam requires optimal-tiling R16_SFLOAT storage and sampled linear
+filtering support; unsupported devices fail startup.
 
 Presentation selects the first advertised `R8G8B8A8_UNORM` or
 `B8G8R8A8_UNORM` paired with `SRGB_NONLINEAR`; startup fails if no such
@@ -153,14 +153,13 @@ re-record mechanism.
 - Foam activation follows
   [Render's history policy](../Render/AGENTS.md#precision-and-history). Changes
   to Graphics Water Foam or water quality request command-buffer recreation;
-  `gWaterFoamTileSize`, `gWaterFoamTileTextureDensity`, `gCameraTilt`,
-  `gFieldOfView`, and `gOrthographicProjection` changes request pipeline-tier
+  `gWaterFoamTextureMultiplier` and `gExtraArea` changes request pipeline-tier
   recreation with `DestroyFlags::kWaterFoamTextures` (`Graphics::Refresh`).
-  Inactive recordings omit every foam transition,
-  dispatch, and mip blit. Compute includes mip 0's transition and the indirect
-  dispatch over kept tiles; History includes the per-layer mip chain and final
-  transitions. Local per-mip barriers return every level to shader-read; do
-  not substitute whole-image transitions during the mip chain.
+  Inactive recordings omit every foam transition and dispatch. Active
+  recordings transition `mWaterFoamTextureOne` and `mWaterFoamTextureTwo`
+  around `kPipelineWaterFoamA` and `kPipelineWaterFoamB` indirect dispatches
+  under `kGpuTimerWaterFoam`, returning both targets to shader-read with no
+  history copy pass and no mip blits.
 - Medium water FFT recording (`RecordWaterFft` in `CommandBufferRecordMain.cpp`)
   is gated by `WaterFftActiveCascadeCount()` (`WaterFftUniforms.cpp`), recording
   passes and per-mip blits only for active cascades (omitting all FFT work when
@@ -310,23 +309,18 @@ picker entries load on demand when selected in `Graphics::UpdateFrameResidency`.
   that request, not read from the file. Any newly generated texture reuses this
   cache rather than regenerating every boot or adding a second caching path.
 
-Water foam owns one mipmapped R16F 2D-array image of foam tile layers
-(`RenderTargetTextures::CreateWaterFoamTextures`). Creation sizes its tile
-counts once for the most tiles any lattice alignment can keep at the gameplay
-framing ceiling (`CameraBase::GameplayCeilingVisibleSpan`), fitted to
-`maxImageArrayLayers`, `maxMemoryAllocationSize`, and `maxResourceSize`; it
-measures the driver-reported memory requirement of the whole mip chain with an
-unbound probe image (`Texture::MemorySize`). When the device rejects a
-multi-layer probe with `VK_ERROR_OUT_OF_DEVICE_MEMORY`, as for an image above
-`maxResourceSize`, creation halves the layer limit and refits the tile grid to
-it; a rejected one-layer probe is fatal. Pan and zoom leave the allocation size
-fixed; only the recreations listed below replace it. The image is recreated
-with water targets and with screen-dependent targets, which every swapchain
-rebuild recreates even at an unchanged extent (a multisampling toggle, for
-example), and on the setting changes `### CommandBufferManager` lists, under
-the drained Graphics lifecycle; replacement re-arms the foam reset before
-descriptors rebuild, so every recreation clears retained coverage. The image and
-pipelines remain resident while foam is inactive. The foam recording belongs to
+Water foam owns two single-mip 2D R16F ping-pong images
+(`RenderTargetTextures::CreateWaterFoamTextures`), sized via
+`TextureManager::WaterExtraAreaDetailTextureSize` from
+`gWaterFoamTextureMultiplier` and `gExtraArea`, anchored to `WaterFullDetail`
+so texel spacing stays monitor-independent. Pan and zoom leave the allocation
+size fixed; only screen-dependent target recreations (which every swapchain
+rebuild runs even at an unchanged extent, such as a multisampling toggle) and
+the setting changes `### CommandBufferManager` lists replace the pair under
+the drained Graphics lifecycle. Creation re-arms `gbWaterFoamReset` before
+descriptors rebuild, so every recreation clears retained coverage without
+sampling undefined history. The images and pipelines remain resident while
+foam is inactive. The foam recording belongs to
 [CommandBufferManager](#commandbuffermanager).
 
 Water FFT (`RenderTargetTextures::CreateWaterFftTextures`) owns per-cascade

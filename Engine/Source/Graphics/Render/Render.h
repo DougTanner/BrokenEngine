@@ -98,8 +98,8 @@ inline WorldSizedTexelArea XM_CALLCONV ComputeWorldSizedTexelArea(float fExtraAr
 	};
 }
 
-// Retained world rectangles (shadow and lighting history, the held object-shadow area, and the smoke field's held
-// area) are expressed in the camera cell's frame, so they follow the camera when it changes cell. The
+// Retained world rectangles (shadow, lighting, and water foam history, the held object-shadow area, and the smoke
+// field's held area) are expressed in the camera cell's frame, so they follow the camera when it changes cell. The
 // whole-cell shift applies at any step distance, so GPU history stays usable wherever the camera's view still overlaps
 // it.
 struct RetainedAreaBasis
@@ -185,9 +185,10 @@ struct TemporalAreaLatch
 // What the last published frame actually sent, for the read-only presentation_continuity_probe agent command; nothing
 // in rendering reads it back. Every field is written on the client main loop thread inside RenderFrameGlobal, each by
 // its own owner: ShadowUniforms.cpp writes shadow and f4ObjectShadowArea, LightingUniforms.cpp writes lighting,
-// SmokeUniforms.cpp writes smoke, and WaterUniforms.cpp writes the camera basis, the water origins, pfNoiseFrequencies,
-// pfNormalScales, pf2NormalPhases, beach, the water lattices, and — because it is populated last — iPublishedFrames, so
-// the counter advances only for a frame whose whole snapshot is complete.
+// SmokeUniforms.cpp writes smoke, WaterFoamUniforms.cpp writes waterFoam, and WaterUniforms.cpp writes the camera
+// basis, the water origins, pfNoiseFrequencies, pfNormalScales, pf2NormalPhases, beach, the water lattices, and —
+// because it is populated last — iPublishedFrames, so the counter advances only for a frame whose whole snapshot is
+// complete.
 struct RetainedAreaReport
 {
 	XMFLOAT4 f4CurrentArea {};
@@ -232,6 +233,7 @@ struct PresentationContinuitySnapshot
 	XMFLOAT4 f4ObjectShadowArea {};
 	RetainedAreaReport lighting {};
 	RetainedAreaReport smoke {};
+	RetainedAreaReport waterFoam {};
 	LatticeReport pWaterNormalLattices[std::extent_v<decltype(shaders::WaterLayout::pWaterNormalPatchLattices)>] {}; // In WaterLayout order
 	LatticeReport pWaterColorNoiseLattices[std::extent_v<decltype(shaders::WaterLayout::pWaterColorNoisePatchLattices)>] {};
 	LatticeReport waterFoamTextureLattice {}; // The two foam lattices refresh only while retained foam is active; hold otherwise
@@ -274,10 +276,6 @@ void ClearWaterMain(int64_t iCommandBuffer);
 void RenderLightingSpreadIndirect(int64_t iCommandBuffer);
 
 inline bool gbWaterFoamReset = true; // Re-armed when the retained foam textures are created.
-// Kept foam tile counts per axis, written by PopulateWaterFoam in Global; RenderWaterMain and ClearWaterMain size the
-// foam indirect dispatch from them.
-inline int64_t giWaterFoamKeptTilesX = 0;
-inline int64_t giWaterFoamKeptTilesY = 0;
 inline bool gbWaterFftSpectrumDirty = true; // Re-armed when the FFT textures are created so H0 regenerates before first active use.
 // Set only by the pin_graphics agent command; holds for the rest of the launch. PopulateWaterReducedUv (water scroll
 // and foam strength), RenderInterpolation::UpdateRenderInterpolation (interpolation fraction and sun), and
@@ -343,7 +341,7 @@ inline int64_t giWindTextureIndex = 0; // 0 = write TextureOne, 1 = write Textur
 void RenderWindGlobal(int64_t iCommandBuffer);
 
 void XM_CALLCONV PopulateShadowParameters(int64_t iCommandBuffer, shaders::GlobalLayout& rGlobalLayout, float fSunAngle, float fDayPercent, float fNoonPercent, FXMVECTOR vecSunMoonNormal, FXMVECTOR vecAmbientColor);
-void PopulateWaterParameters(shaders::GlobalLayout& rGlobalLayout, float fSunAngle, float fDayPercent, std::chrono::duration<double> elapsedTime);
+void PopulateWaterParameters(int64_t iCommandBuffer, shaders::GlobalLayout& rGlobalLayout, float fSunAngle, float fDayPercent, std::chrono::duration<double> elapsedTime);
 
 } // namespace engine
 

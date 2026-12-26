@@ -34,13 +34,6 @@ float BeachWrappedNoise(GlobalLayout globalLayout, vec2 f2WorldPosition, uint ui
 	return mix(fX0, fX1, f2Blend.y);
 }
 
-// Slow wave-set modulation in [0.30, 1.0].
-float BeachWaveSetEnvelope(GlobalLayout globalLayout, vec2 f2WorldPosition)
-{
-	float fNoise = BeachWrappedNoise(globalLayout, f2WorldPosition, 0x13579bdfu);
-	return 0.65f + 0.35f * sin(globalLayout.water.fWaterBeachSetPhase + 2.0f * kfPi * fNoise);
-}
-
 // Per-component wavenumber ratios (ShaderLayoutsBase.h) and amplitude weights. The weights are nonnegative and sum to 1,
 // which bounds the summed slide slope sum(k_eff,i * H_i) by fWaterBeachSteepness (EvaluateBeachDisplacement).
 const vec4 kf4BeachWavenumberRatios = vec4(kfWaterBeachWavenumberRatioOne, kfWaterBeachWavenumberRatioTwo, kfWaterBeachWavenumberRatioThree, kfWaterBeachWavenumberRatioFour);
@@ -50,7 +43,8 @@ struct BeachShoalingState
 {
 	float fWavenumber; // Base wavenumber; component i uses kf4BeachWavenumberRatios[i] times it
 	vec4 f4Phase;
-	float fSetEnvelope;
+	float fSetPhase;
+	float fSetEnvelope; // Slow wave-set modulation in [0.30, 1.0]
 };
 
 // Analytic shoaling profile over offshore fShoreSdf in [0, fWaterBeachShoreSdfMax]: wavenumber rises or stays constant
@@ -64,7 +58,9 @@ BeachShoalingState EvaluateBeachShoaling(GlobalLayout globalLayout, float fShore
 	float fPhaseIntegral = globalLayout.water.fWaterBeachWavenumberOffshore * fShoreSdf + globalLayout.water.fWaterBeachPhaseIntegralDecayScale * (1.0f - fExpTerm);
 	float fAlongshoreJitter = globalLayout.water.fWaterBeachJitterAmplitude * (BeachWrappedNoise(globalLayout, f2WorldPosition, 0x2468ace1u) - 0.5f);
 	state.f4Phase = kf4BeachWavenumberRatios * fPhaseIntegral + globalLayout.water.f4WaterBeachWavePhases + vec4(fAlongshoreJitter);
-	state.fSetEnvelope = BeachWaveSetEnvelope(globalLayout, f2WorldPosition);
+	float fSetNoise = BeachWrappedNoise(globalLayout, f2WorldPosition, 0x13579bdfu);
+	state.fSetPhase = globalLayout.water.fWaterBeachSetPhase + 2.0f * kfPi * fSetNoise;
+	state.fSetEnvelope = 0.65f + 0.35f * sin(state.fSetPhase);
 	return state;
 }
 
@@ -121,25 +117,29 @@ const float kfBeachReefDepthMeters = 3.0f;
 
 struct BeachCrest
 {
-	BeachShoalingState shoal; // Unset when the beach envelope is zero; f4ComponentWeight is then all zero
+	BeachShoalingState shoal; // Unset when the beach envelope is zero; f4BaseComponentWeight and f4ComponentWeight are then all zero
 	vec2 f2OffshoreDir;
 	float fCurvature;
 	vec4 f4EffectiveWavenumber;
+	vec4 f4BaseComponentWeight; // Component weights without the time-varying set envelope (for WaterFoam.comp backfill)
 	vec4 f4ComponentWeight; // All zero when the point has no beach wave contribution
+	vec4 f4Sharpness; // Second-harmonic crest sharpness, Nyquist-filtered when fNyquistWavenumber > 0 (for WaterFoam.comp backfill)
 	vec4 f4Profile;
 	float fSurfCrest; // Positive crest, zero when the beach wave amplitude is zero
 };
 
 // Beach component weights, crest profile, and unflattened surf crest at one elevation-crop point that has tap support
-// (HasBeachTapSupport). fNyquistWavenumber is 2*pi over the caller's sample spacing, and fAmplitudeScale multiplies
-// every component weight.
+// (HasBeachTapSupport). fNyquistWavenumber is 2*pi over the caller's sample spacing (<= 0 bypasses Nyquist filtering),
+// and fAmplitudeScale multiplies every component weight.
 BeachCrest EvaluateBeachCrest(GlobalLayout globalLayout, sampler2D elevationSampler, vec2 f2Texcoord, vec2 f2WorldPosition, vec4 f4ElevationSdf, float fNyquistWavenumber, float fAmplitudeScale)
 {
 	BeachCrest crest;
 	crest.f2OffshoreDir = vec2(0.0f);
 	crest.fCurvature = 0.0f;
 	crest.f4EffectiveWavenumber = vec4(1.0f);
+	crest.f4BaseComponentWeight = vec4(0.0f);
 	crest.f4ComponentWeight = vec4(0.0f);
+	crest.f4Sharpness = vec4(0.0f);
 	crest.f4Profile = vec4(0.0f);
 	crest.fSurfCrest = 0.0f;
 
@@ -188,21 +188,39 @@ BeachCrest EvaluateBeachCrest(GlobalLayout globalLayout, sampler2D elevationSamp
 	                 + (2.0f * fCropShoreSdf - fSdfPosY - fSdfNegY) * globalLayout.water.f2TerrainElevationInverseTexelMetersSquared.y;
 
 	// Component i: k_eff,i = r_i * k(s) * max(|grad s|, 1) plus the unscaled jitter bound, with its own Nyquist weight
-	// and a second-harmonic Nyquist weight at half its wavelength.
+	// and a second-harmonic Nyquist weight at half its wavelength when fNyquistWavenumber > 0.
 	float fEffectiveGradScale = max(fGradLen, 1.0f);
 	crest.f4EffectiveWavenumber = kf4BeachWavenumberRatios * (crest.shoal.fWavenumber * fEffectiveGradScale) + globalLayout.water.fWaterBeachJitterMaxWavenumber;
-	vec4 f4EffectiveSamples = fNyquistWavenumber / crest.f4EffectiveWavenumber;
-	vec4 f4NyquistWeight = smoothstep(vec4(2.0f), vec4(4.0f), f4EffectiveSamples);
-	vec4 f4HarmonicNyquistWeight = smoothstep(vec4(2.0f), vec4(4.0f), 0.5f * f4EffectiveSamples);
-	// w_i * g_i: amplitude weight times the set-envelope, envelope, Nyquist, gradient, crop, and amplitude-scale weights.
-	crest.f4ComponentWeight = kf4BeachAmplitudeWeights * f4NyquistWeight * (crest.shoal.fSetEnvelope * fEnvelope * fGradWeight * fCropWeight * fAmplitudeScale);
+	vec4 f4NyquistWeight = vec4(1.0f);
+	vec4 f4HarmonicNyquistWeight = vec4(1.0f);
+	if (fNyquistWavenumber > 0.0f)
+	{
+		vec4 f4EffectiveSamples = fNyquistWavenumber / crest.f4EffectiveWavenumber;
+		f4NyquistWeight = smoothstep(vec4(2.0f), vec4(4.0f), f4EffectiveSamples);
+		f4HarmonicNyquistWeight = smoothstep(vec4(2.0f), vec4(4.0f), 0.5f * f4EffectiveSamples);
+	}
+	// w_i * g_i: amplitude weight times the envelope, Nyquist, gradient, crop, and amplitude-scale weights;
+	// f4ComponentWeight additionally folds in the time-varying set envelope.
+	crest.f4BaseComponentWeight = kf4BeachAmplitudeWeights * f4NyquistWeight * (fEnvelope * fGradWeight * fCropWeight * fAmplitudeScale);
+	crest.f4ComponentWeight = crest.f4BaseComponentWeight * crest.shoal.fSetEnvelope;
 
 	// sin(phi) - 0.25 * c * cos(2 * phi), written through sin(phi) alone; c <= 1 keeps one crest and one trough per period.
 	vec4 f4Sin = sin(crest.shoal.f4Phase);
-	vec4 f4Sharpness = globalLayout.water.fWaterBeachCrestSharpness * f4HarmonicNyquistWeight;
-	crest.f4Profile = f4Sin + 0.25f * f4Sharpness * (2.0f * f4Sin * f4Sin - 1.0f);
+	crest.f4Sharpness = globalLayout.water.fWaterBeachCrestSharpness * f4HarmonicNyquistWeight;
+	crest.f4Profile = f4Sin + 0.25f * crest.f4Sharpness * (2.0f * f4Sin * f4Sin - 1.0f);
 	crest.fSurfCrest = globalLayout.water.fWaterBeachWaveAmplitude > 0.0f ? max(dot(crest.f4ComponentWeight, crest.f4Profile), 0.0f) : 0.0f;
 	return crest;
+}
+
+// Re-evaluates the unflattened beach surf crest at a past time offset using the spatial state already resolved by
+// EvaluateBeachCrest (zero extra texture or noise reads). Beach phases advance positively with time, so rewinding to
+// t - tau subtracts the positive phase offsets.
+float EvaluateBeachSurfCrestAtPastTime(BeachCrest crest, vec4 f4WavePhaseOffset, float fSetPhaseOffset)
+{
+	float fSetEnvelope = 0.65f + 0.35f * sin(crest.shoal.fSetPhase - fSetPhaseOffset);
+	vec4 f4Sin = sin(crest.shoal.f4Phase - f4WavePhaseOffset);
+	vec4 f4Profile = f4Sin + 0.25f * crest.f4Sharpness * (2.0f * f4Sin * f4Sin - 1.0f);
+	return fSetEnvelope * max(dot(crest.f4BaseComponentWeight, f4Profile), 0.0f);
 }
 
 #endif // WATER_BEACH_H

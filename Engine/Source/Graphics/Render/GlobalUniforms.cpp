@@ -452,7 +452,7 @@ void RenderFrameGlobal(int64_t iCommandBuffer, std::chrono::duration<double> cur
 	PopulateSunAndLighting(rGlobalLayout, fSunAngle, fDayPercent, fNoonPercent, vecSunMoonNormal, vecAmbientColor);
 	PopulateShadowParameters(iCommandBuffer, rGlobalLayout, fSunAngle, fDayPercent, fNoonPercent, vecSunMoonNormal, vecAmbientColor);
 	PopulateTerrainParameters(rGlobalLayout, fDayPercent, fNoonPercent);
-	PopulateWaterParameters(rGlobalLayout, fSunAngle, fDayPercent, currentTime);
+	PopulateWaterParameters(iCommandBuffer, rGlobalLayout, fSunAngle, fDayPercent, currentTime);
 
 	rGlobalLayout.fDebugTextureIndex = gDebugTextureIndex.mfCurrent;
 	rGlobalLayout.fDebugTextureFormat = static_cast<float>(gpTextureManager->mRenderTargetTextures.mpiDebugTextureFormats[static_cast<int64_t>(gDebugTextureIndex.mfCurrent)]);

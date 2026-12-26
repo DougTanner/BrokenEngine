@@ -10,12 +10,12 @@ namespace engine
 {
 
 // Staging avoids slow reads from write-combined uniform memory. Band tunable changes rebuild direction,
-// wavenumber, CPU-only angular frequency, raw amplitude in pf4WavesOne[i].z, and phase offset. Each populated
-// band updates reduced phase, mesh-quad Nyquist-filtered amplitude in pf4WavesTwo[i].y, and the foam compression
-// coefficient (steepness * wavenumber * raw amplitude * foam tile-texel Nyquist weight) in pf4WavesOne[i].w per frame.
-// WaterFoam.comp reads the copied mainLayout.pf4LowWavesOne[i].w for foam compression. Both arrays match shader
-// capacity, and each copies to MainLayout in one memcpy that relies on matching XMFLOAT4 and shaders::vec4 element
-// layouts.
+// wavenumber, unscaled angular frequency in pf4WavesTwo[i].z (read by WaterFoam.comp backfill), raw amplitude in
+// pf4WavesOne[i].z, and phase offset. Each populated band updates reduced phase, mesh-quad Nyquist-filtered amplitude
+// in pf4WavesTwo[i].y, and the unattenuated foam compression coefficient (steepness * wavenumber * raw amplitude) in
+// pf4WavesOne[i].w per frame. WaterFoam.comp reads the copied mainLayout.pf4LowWavesOne[i].w for foam compression. Both
+// arrays match shader capacity, and each copies to MainLayout in one memcpy that relies on matching XMFLOAT4 and
+// shaders::vec4 element layouts.
 struct GerstnerWaveBandStaging
 {
 	XMFLOAT4 pf4WavesOne[256] {};
@@ -44,9 +44,10 @@ static WaveBandTunables sLowWaveTunables {};
 
 // Cached wave terms require fixed per-wave float expression order and RandomEngine consumption: two draws per wave, both
 // always taken.
-static void PopulateGerstnerBand(const WaveBandTunables& rTunables, shaders::MainLayout& rMainLayout, double fWaveTime, double fWaveCameraX, double fWaveCameraY, float fAmplitudeScale, float fSteepness, bool bKeepUnfadedForFoam, float fQuadSize, float fFoamTexelSpacing)
+static void PopulateGerstnerBand(const WaveBandTunables& rTunables, shaders::MainLayout& rMainLayout, double fWaveTime, double fWaveCameraX, double fWaveCameraY, float fAmplitudeScale, float fSteepness, bool bKeepUnfadedForFoam, float fQuadSize)
 {
-	if (fAmplitudeScale <= 0.0f && !bKeepUnfadedForFoam)
+	bool bKeepForFoam = bKeepUnfadedForFoam && fSteepness > 0.0f;
+	if (fAmplitudeScale <= 0.0f && !bKeepForFoam)
 	{
 		rMainLayout.iWaterLowCount = 0;
 		rMainLayout.fWaterLowAmplitudeScale = 0.0f;
@@ -88,7 +89,6 @@ static void PopulateGerstnerBand(const WaveBandTunables& rTunables, shaders::Mai
 	// The shader phase is k*dot(D, x) + w, so subtracting the time term makes waves travel along +D.
 	double fTimeScale = static_cast<double>(gWaterLowTimeScale.mfCurrent);
 	float fAliasWeightSum = 0.0f;
-	float fFoamWeightSum = 0.0f;
 	for (int64_t i = 0; i < iCount; ++i)
 	{
 		// A wave shorter than two grid quads aliases on the vertex grid and flickers as the quad size changes.
@@ -97,12 +97,7 @@ static void PopulateGerstnerBand(const WaveBandTunables& rTunables, shaders::Mai
 		float fAliasWeight = fAlias * fAlias * (3.0f - 2.0f * fAlias);
 		fAliasWeightSum += fAliasWeight;
 		sLowWaveStaging.pf4WavesTwo[i].y = sLowWaveStaging.pf4WavesOne[i].z * fAliasWeight;
-		// The foam source is sampled per foam tile texel, so its filter depends only on the fixed texel spacing.
-		float fSamples = XM_2PI / (sLowWaveStaging.pf4WavesTwo[i].x * fFoamTexelSpacing);
-		float fFoamAlias = std::clamp((fSamples - 2.0f) * 0.5f, 0.0f, 1.0f);
-		float fFoamWeight = fFoamAlias * fFoamAlias * (3.0f - 2.0f * fFoamAlias);
-		fFoamWeightSum += fFoamWeight;
-		sLowWaveStaging.pf4WavesOne[i].w = fSteepness * sLowWaveStaging.pf4WavesTwo[i].x * sLowWaveStaging.pf4WavesOne[i].z * fFoamWeight;
+		sLowWaveStaging.pf4WavesOne[i].w = fSteepness * sLowWaveStaging.pf4WavesTwo[i].x * sLowWaveStaging.pf4WavesOne[i].z;
 		double fDirectionX = static_cast<double>(sLowWaveStaging.pf4WavesOne[i].x);
 		double fDirectionY = static_cast<double>(sLowWaveStaging.pf4WavesOne[i].y);
 		double fWavenumber = static_cast<double>(sLowWaveStaging.pf4WavesTwo[i].x);
@@ -111,7 +106,7 @@ static void PopulateGerstnerBand(const WaveBandTunables& rTunables, shaders::Mai
 		sLowWaveStaging.pf4WavesTwo[i].w = static_cast<float>(std::fmod((fDirectionX * fWaveCameraX + fDirectionY * fWaveCameraY) * fWavenumber + fPhaseOffset - fRate * fTimeScale * fWaveTime, kfWaveTwoPi));
 	}
 
-	if (fAliasWeightSum <= 0.0f && (!bKeepUnfadedForFoam || fFoamWeightSum <= 0.0f))
+	if (fAliasWeightSum <= 0.0f && !bKeepForFoam)
 	{
 		rMainLayout.iWaterLowCount = 0;
 		rMainLayout.fWaterLowAmplitudeScale = 0.0f;
@@ -140,10 +135,9 @@ static void WriteZeroWaves(int64_t iCommandBuffer, shaders::MainLayout& rMainLay
 	WriteZeroWaterFftDispatches(iCommandBuffer);
 }
 
-// Wave phase reduction uses the same elapsed time as RenderFrameGlobal. PopulateGerstnerBand publishes a zero
-// count when no wave survives the mesh-quad filter and, while foam generation is active, none survives the foam
-// tile-texel filter either, or when framing fully fades the low band while foam generation is inactive, so
-// WaterDisplacement.comp and WaterFoam.comp skip that band's Gerstner loop.
+// Wave phase reduction uses the same elapsed time as RenderFrameGlobal. PopulateGerstnerBand publishes a zero count
+// when no wave survives the mesh-quad filter (or framing fully fades the low band) and foam does not keep the band
+// active, so WaterDisplacement.comp and WaterFoam.comp skip that band's Gerstner loop.
 static void PopulateWaves(int64_t iCommandBuffer, shaders::MainLayout& rMainLayout, double fCurrentTime, int64_t iActiveQuadX, int64_t iActiveQuadY)
 {
 	double fWaveTime = fCurrentTime;
@@ -177,7 +171,7 @@ static void PopulateWaves(int64_t iCommandBuffer, shaders::MainLayout& rMainLayo
 	float fBeachNyquistQuads = beachBounds.fMaxEffectiveWavelength * fQuadSizeInverse;
 	bool bBeachEnabled = !gWaterDisableBeachWaves.Get<bool>() && gWaterBeachWaveAmplitude.mfCurrent > 0.0f;
 	rMainLayout.fWaterBeachAmplitudeScale = bBeachEnabled && fBeachNyquistQuads > 2.0f ? fLowAmplitudeScale : 0.0f;
-	// Surf foam is sampled per foam tile texel, so the mesh Nyquist gate does not apply to it, and its camera-height
+	// Surf foam is sampled per foam texel, so the mesh Nyquist gate does not apply to it, and its camera-height
 	// fade is folded into fWaterBeachSurfFoamEmission.
 	rMainLayout.fWaterBeachSurfFoamScale = bBeachEnabled ? 1.0f : 0.0f;
 	float fMediumAmplitudeScale = WaterMediumAmplitudeFade(fCameraFraming);
@@ -193,17 +187,10 @@ static void PopulateWaves(int64_t iCommandBuffer, shaders::MainLayout& rMainLayo
 	{
 		WaveBandTunables lowTunables {.iCount = gWaterLowCount.Get<int64_t>(), .fDirectionDegrees = gWaterLowDirectionDegrees.mfCurrent, .fSpreadDegrees = gWaterLowSpreadDegrees.mfCurrent, .fWavelengthShortest = gWaterLowWavelengthShortest.mfCurrent, .fWavelengthLongest = gWaterLowWavelengthLongest.mfCurrent, .fSlope = gWaterLowSlope.mfCurrent};
 		float fLowSteepness = ComputeGerstnerBandSteepness(lowTunables.fSlope, gWaterLowChoppiness.mfCurrent);
-		PopulateGerstnerBand(lowTunables, rMainLayout, fWaveTime, fWaveCameraX, fWaveCameraY, fLowAmplitudeScale, fLowSteepness, bKeepUnfadedForFoam, fQuadSize, 1.0f / static_cast<float>(gWaterFoamTileTextureDensity.Get<int64_t>()));
+		PopulateGerstnerBand(lowTunables, rMainLayout, fWaveTime, fWaveCameraX, fWaveCameraY, fLowAmplitudeScale, fLowSteepness, bKeepUnfadedForFoam, fQuadSize);
 	}
 
 	PopulateWaterFft(iCommandBuffer, rMainLayout, fWaveCameraX, fWaveCameraY, fMediumAmplitudeScale, fQuadSize);
-}
-
-// Every texel of every kept foam tile, one workgroup layer per tile; PopulateWaterFoam set the kept counts in Global.
-static void WriteWaterFoamDispatch(int64_t iCommandBuffer)
-{
-	int64_t iLayerSide = static_cast<int64_t>(gpTextureManager->mRenderTargetTextures.mWaterFoamTexture.mInfo.vkExtent3D.width);
-	gpPipelineManager->mpPipelines[kPipelineWaterFoam].WriteIndirectComputeBuffer(iCommandBuffer, TileCount(iLayerSide), TileCount(iLayerSide), giWaterFoamKeptTilesX * giWaterFoamKeptTilesY);
 }
 
 void ClearWaterMain(int64_t iCommandBuffer)
@@ -211,7 +198,6 @@ void ClearWaterMain(int64_t iCommandBuffer)
 	shaders::MainLayout& rMainLayout = *reinterpret_cast<shaders::MainLayout*>(&gpBufferManager->mMainLayoutUniformBuffers.at(iCommandBuffer).mpMappedMemory[0]);
 	gpPipelineManager->mpPipelines[kPipelineWater].WriteIndirectBuffer(iCommandBuffer, 0);
 	WriteZeroWaves(iCommandBuffer, rMainLayout);
-	WriteWaterFoamDispatch(iCommandBuffer);
 	rMainLayout.iWaterActiveQuadX = 0;
 	rMainLayout.iWaterActiveQuadY = 0;
 }
@@ -250,7 +236,6 @@ void RenderWaterMain(int64_t iCommandBuffer, std::chrono::duration<double> curre
 		gpPipelineManager->mpPipelines[kPipelineWaterDisplacement].WriteIndirectComputeBuffer(iCommandBuffer, TileCount(rWaterLevelOfDetail.iQuadCountX + 1), TileCount(rWaterLevelOfDetail.iQuadCountY + 1), 1);
 		PopulateWaves(iCommandBuffer, rMainLayout, currentTime.count(), rWaterLevelOfDetail.iQuadCountX, rWaterLevelOfDetail.iQuadCountY);
 	}
-	WriteWaterFoamDispatch(iCommandBuffer);
 }
 
 } // namespace engine

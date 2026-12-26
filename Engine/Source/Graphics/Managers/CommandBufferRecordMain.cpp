@@ -11,17 +11,17 @@
 namespace engine
 {
 
-static VkImageBlit MakeAdjacentMipBlit(int64_t iDestinationMip, int64_t iSourceWidth, int64_t iSourceHeight, int64_t iDestinationWidth, int64_t iDestinationHeight, int64_t iLayerCount)
+static VkImageBlit MakeAdjacentMipBlit(int64_t iDestinationMip, int64_t iSourceWidth, int64_t iSourceHeight, int64_t iDestinationWidth, int64_t iDestinationHeight)
 {
 	return
 	{
-		.srcSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = static_cast<uint32_t>(iDestinationMip - 1), .baseArrayLayer = 0, .layerCount = static_cast<uint32_t>(iLayerCount)},
+		.srcSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = static_cast<uint32_t>(iDestinationMip - 1), .baseArrayLayer = 0, .layerCount = 1},
 		.srcOffsets =
 		{
 			{.x = 0, .y = 0, .z = 0},
 			{.x = static_cast<int32_t>(iSourceWidth), .y = static_cast<int32_t>(iSourceHeight), .z = 1},
 		},
-		.dstSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = static_cast<uint32_t>(iDestinationMip), .baseArrayLayer = 0, .layerCount = static_cast<uint32_t>(iLayerCount)},
+		.dstSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .mipLevel = static_cast<uint32_t>(iDestinationMip), .baseArrayLayer = 0, .layerCount = 1},
 		.dstOffsets =
 		{
 			{.x = 0, .y = 0, .z = 0},
@@ -150,7 +150,7 @@ void CommandBufferRecordMain::RecordLightingDeposit(VkCommandBuffer vkCommandBuf
 			}
 			int64_t iNextWidth = iWidth / 2;
 			int64_t iNextHeight = iHeight / 2;
-			VkImageBlit vkBlit = MakeAdjacentMipBlit(i, iWidth, iHeight, iNextWidth, iNextHeight, 1);
+			VkImageBlit vkBlit = MakeAdjacentMipBlit(i, iWidth, iHeight, iNextWidth, iNextHeight);
 			for (const Texture& rTexture : rRenderTargetTextures.mpLightingTextures)
 			{
 				vkCmdBlitImage(vkCommandBuffer, rTexture.mVkImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, rTexture.mVkImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &vkBlit, VK_FILTER_LINEAR);
@@ -486,7 +486,7 @@ void CommandBufferRecordMain::RecordWaterFft(VkCommandBuffer vkCommandBuffer, in
 			}
 			int64_t iSourceWidth = piBaseWidths[i] >> (iMip - 1);
 			int64_t iDestinationWidth = piBaseWidths[i] >> iMip;
-			VkImageBlit vkBlit = MakeAdjacentMipBlit(iMip, iSourceWidth, iSourceWidth, iDestinationWidth, iDestinationWidth, 1);
+			VkImageBlit vkBlit = MakeAdjacentMipBlit(iMip, iSourceWidth, iSourceWidth, iDestinationWidth, iDestinationWidth);
 			VkImage pVkPair[2] = {rTextures.mpWaterFftDisplacementTextures[i].mVkImage, rTextures.mpWaterFftDerivativesTextures[i].mVkImage};
 			for (VkImage vkImage : pVkPair)
 			{
@@ -525,56 +525,17 @@ void CommandBufferRecordMain::RecordWaterFoam(VkCommandBuffer vkCommandBuffer, i
 	}
 
 	gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerWaterFoam);
-	Texture& rFoam = gpTextureManager->mRenderTargetTextures.mWaterFoamTexture;
-	int64_t iWidth = static_cast<int64_t>(rFoam.mInfo.vkExtent3D.width);
-	int64_t iHeight = static_cast<int64_t>(rFoam.mInfo.vkExtent3D.height);
-	int64_t iMipLevels = rFoam.mInfo.iMipLevels;
-	int64_t iLayerCount = rFoam.mInfo.iArrayLayers;
-	auto TransitionFoam = [&](int64_t iMip, int64_t iCount, VkImageLayout vkOldLayout, VkImageLayout vkNewLayout, VkAccessFlags vkSourceAccess, VkAccessFlags vkDestinationAccess, VkPipelineStageFlags vkSourceStage, VkPipelineStageFlags vkDestinationStage)
-	{
-		VkImageMemoryBarrier vkBarrier
-		{
-			.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-			.pNext = nullptr,
-			.srcAccessMask = vkSourceAccess,
-			.dstAccessMask = vkDestinationAccess,
-			.oldLayout = vkOldLayout,
-			.newLayout = vkNewLayout,
-			.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-			.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-			.image = rFoam.mVkImage,
-			.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = static_cast<uint32_t>(iMip), .levelCount = static_cast<uint32_t>(iCount), .baseArrayLayer = 0, .layerCount = static_cast<uint32_t>(iLayerCount)},
-		};
-		vkCmdPipelineBarrier(vkCommandBuffer, vkSourceStage, vkDestinationStage, 0, 0, nullptr, 0, nullptr, 1, &vkBarrier);
-	};
-	static constexpr VkPipelineStageFlags kVkFoamReadStages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+	RenderTargetTextures& rRenderTargetTextures = gpTextureManager->mRenderTargetTextures;
 
-	// Kept tiles update mip 0 in place, each invocation reading and writing only its own texel.
-	gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerWaterFoamCompute);
-	TransitionFoam(0, 1, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, kVkFoamReadStages, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
-	gpPipelineManager->mpPipelines[kPipelineWaterFoam].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer);
-	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerWaterFoamCompute);
+	// Ping-pong compute updates: PopulateWaterFoam writes indirect Z = 1 to the active target and 0 to the other.
+	rRenderTargetTextures.mWaterFoamTextureOne.TransitionImageLayout(vkCommandBuffer, TextureLayout::kShaderReadOnly, TextureLayout::kComputeReadWrite);
+	gpPipelineManager->mpPipelines[kPipelineWaterFoamA].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer);
+	rRenderTargetTextures.mWaterFoamTextureOne.TransitionImageLayout(vkCommandBuffer, TextureLayout::kComputeReadWrite, TextureLayout::kShaderReadOnly);
 
-	// Per-layer mips over every layer, with per-mip barriers returning each level to shader-read.
-	gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerWaterFoamHistory);
-	TransitionFoam(0, 1, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-	TransitionFoam(1, iMipLevels - 1, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT, kVkFoamReadStages, VK_PIPELINE_STAGE_TRANSFER_BIT);
-	for (int64_t i = 1; i < iMipLevels; ++i)
-	{
-		if (i > 1)
-		{
-			TransitionFoam(i - 1, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
-		}
-		int64_t iNextWidth = std::max(1i64, iWidth / 2);
-		int64_t iNextHeight = std::max(1i64, iHeight / 2);
-		VkImageBlit vkBlit = MakeAdjacentMipBlit(i, iWidth, iHeight, iNextWidth, iNextHeight, iLayerCount);
-		vkCmdBlitImage(vkCommandBuffer, rFoam.mVkImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, rFoam.mVkImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &vkBlit, VK_FILTER_LINEAR);
-		TransitionFoam(i - 1, 1, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, kVkFoamReadStages);
-		iWidth = iNextWidth;
-		iHeight = iNextHeight;
-	}
-	TransitionFoam(iMipLevels - 1, 1, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, kVkFoamReadStages);
-	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerWaterFoamHistory);
+	rRenderTargetTextures.mWaterFoamTextureTwo.TransitionImageLayout(vkCommandBuffer, TextureLayout::kShaderReadOnly, TextureLayout::kComputeReadWrite);
+	gpPipelineManager->mpPipelines[kPipelineWaterFoamB].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer);
+	rRenderTargetTextures.mWaterFoamTextureTwo.TransitionImageLayout(vkCommandBuffer, TextureLayout::kComputeReadWrite, TextureLayout::kShaderReadOnly);
+
 	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerWaterFoam);
 }
 
