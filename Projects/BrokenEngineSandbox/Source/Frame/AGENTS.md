@@ -114,7 +114,7 @@ order or participation changes.
   `FrameInput` payloads. The version is the only guard: replays validate it, and
   the difference stream checks no payload size. A `BT_CLIENT`-only member
   persists no byte and takes no bump; a wire-visible change also takes the
-  separate `engine::kiProtocolVersion` bump owned by `../Network/AGENTS.md`.
+  separate `game::kiGameProtocolVersion` bump owned by `../Network/AGENTS.md`.
   `Crc()` serves the replay `DifferenceStream` (skipping identical consecutive
   differences) and diagnostics; reconciliation desync detection compares `Frame`
   CRCs, not `FrameInput::Crc()`.

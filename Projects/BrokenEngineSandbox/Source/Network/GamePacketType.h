@@ -3,6 +3,8 @@
 namespace game
 {
 
+inline constexpr int64_t kiGameProtocolVersion = 1;
+
 enum class GamePacketType : uint8_t
 {
 	kClientCreateFleetRequest = static_cast<uint8_t>(engine::PacketType::kGamePacketStart),

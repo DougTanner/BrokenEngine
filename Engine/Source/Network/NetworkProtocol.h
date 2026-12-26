@@ -45,7 +45,7 @@ enum class PacketType : uint8_t
 	kGamePacketStart,           // All values >= this are game-layer packets forwarded as raw bytes
 };
 
-inline constexpr int64_t kiProtocolVersion = 60;
+inline constexpr int64_t kiProtocolVersion = 61;
 inline constexpr int64_t kiSubscribeRejectSlot = 0xFF; // Sentinel slot in kServerSubscribeAccept: server rejected the subscribe (not adjacent / no free slot)
 inline constexpr int64_t kiDefaultPort = 27'015;
 inline constexpr int64_t kiCoordinateSlots = 16; // 7 visible subscriptions + 6 sticky + 3 spare
@@ -164,7 +164,7 @@ inline constexpr ClientPacketContract GetClientPacketContract(PacketType eType)
 		case PacketType::kClientAcknowledgmentStream:         return {.iMinimumSize = NetworkMessages::ClientAckStreamMessage::kiFixedSize, .iMaximumSize = kiMaximumAcknowledgmentStreamPacketSize, .iMaximumPerTick = 128, .bRequiresHandshake = true, .bOverCapCountsViolation = false}; // over-cap is a silent multi-tick-poll burst safety drop
 		case PacketType::kClientDesynchronizationReport:      return {.iMinimumSize = NetworkMessages::ClientDesyncReportMessage::kiFixedSize, .iMaximumSize = NetworkMessages::ClientDesyncReportMessage::kiFixedSize, .iMaximumPerTick = 8};
 		case PacketType::kClientDebugFrameRequest: return {.iMinimumSize = NetworkMessages::ClientDebugFrameRequestMessage::kiFixedSize, .iMaximumSize = NetworkMessages::ClientDebugFrameRequestMessage::kiFixedSize, .iMaximumPerTick = 8};
-		case PacketType::kClientHello:             return {.iMinimumSize = NetworkMessages::ClientHelloMessage::kiMinSize, .iMaximumSize = NetworkMessages::ClientHelloMessage::kiMaxSize, .iMaximumPerTick = 4, .bRequiresHandshake = false};
+		case PacketType::kClientHello:             return {.iMinimumSize = NetworkMessages::ClientHelloMessage::kiFixedSize, .iMaximumSize = NetworkMessages::ClientHelloMessage::kiFixedSize, .iMaximumPerTick = 4, .bRequiresHandshake = false};
 		case PacketType::kClientSubscribe:         return {.iMinimumSize = NetworkMessages::ClientSubscribeMessage::kiFixedSize, .iMaximumSize = NetworkMessages::ClientSubscribeMessage::kiFixedSize, .iMaximumPerTick = 64};
 		case PacketType::kClientUnsubscribe:       return {.iMinimumSize = NetworkMessages::ClientUnsubscribeMessage::kiFixedSize, .iMaximumSize = NetworkMessages::ClientUnsubscribeMessage::kiFixedSize, .iMaximumPerTick = 64};
 		case PacketType::kClientResynchronizationRequest:     return {.iMinimumSize = NetworkMessages::ClientResyncRequestMessage::kiFixedSize, .iMaximumSize = NetworkMessages::ClientResyncRequestMessage::kiFixedSize, .iMaximumPerTick = 4};

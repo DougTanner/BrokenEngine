@@ -8,6 +8,7 @@
 #include "Frame/CellStaticData.h"
 #include "Network/NetworkCursor.h"
 
+#include "Network/GamePacketType.h"
 #include "Game.h"
 
 namespace engine
@@ -1118,6 +1119,7 @@ void Client::SendHello()
 	NetworkMessages::ClientHelloMessage message
 	{
 		.uiProtocolVersion = static_cast<uint32_t>(kiProtocolVersion),
+		.uiGameProtocolVersion = static_cast<uint32_t>(game::kiGameProtocolVersion),
 		.iFrameVersion = game::Frame::kiVersion,
 		.uiPackIntegrityToken = gpFileManager->mpPackChunks->mPackIntegrityToken,
 		.guid = mClientGuid,

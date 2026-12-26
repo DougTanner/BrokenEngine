@@ -29,8 +29,8 @@ gameplay functions the engine calls by name.
 
 ## Session Invariants
 
-- Accept a client only after protocol, Frame version, and ordered
-  island-manifest identity pass. Repeated Hello preserves the stored GUID; mint
+- Accept a client only after engine protocol, game protocol, Frame version, and
+  ordered manifest identity pass. Repeated Hello preserves the stored GUID; mint
   a GUID only for a first accepted client that supplied the all-zero GUID. A
   nonzero GUID belongs to at most one live handshaken client; a Hello carrying
   one already held by another handshaken client is rejected and disconnected. A

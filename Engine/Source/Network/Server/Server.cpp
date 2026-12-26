@@ -11,6 +11,7 @@
 
 #include "Network/Server/ServerClientManager.h"
 #include "Network/Server/ServerSession.h"
+#include "Network/GamePacketType.h"
 #include "Game.h"
 
 namespace engine
@@ -336,6 +337,11 @@ void Server::Receive(std::span<const uint8_t> packetData, ENetPeer* pPeer)
 		if (static_cast<int64_t>(packetData.size()) < contract.iMinimumSize || static_cast<int64_t>(packetData.size()) > contract.iMaximumSize)
 		{
 			RecordContractViolation(*pClient, ContractViolationKind::kCorrupt, "size out of range", packetData[0], static_cast<int64_t>(packetData.size()));
+			// Disconnect an unhandshaken wrong-size Hello immediately; otherwise a mismatched client waits indefinitely after one strike.
+			if (eType == PacketType::kClientHello && !pClient->bHandshakeComplete)
+			{
+				enet_peer_disconnect(pClient->pPeer, 0);
+			}
 			return;
 		}
 
@@ -758,25 +764,31 @@ void Server::ClientHello(std::span<const uint8_t> packetData, ClientConnection& 
 	NetworkMessages::ClientHelloMessage message {};
 	NetworkMessages::Read(packetData, message);
 
-	int64_t iClientProtocolVersion = message.uiProtocolVersion;
-	if (iClientProtocolVersion != kiProtocolVersion)
+	auto RejectVersionMismatch = [this, &rClient](const char* pcLabel, int64_t iServerVersion, int64_t iClientVersion) -> bool
 	{
+		if (iClientVersion == iServerVersion)
+		{
+			return false;
+		}
+
 		char pcMessage[256] {};
-		std::snprintf(pcMessage, sizeof(pcMessage), "Protocol version mismatch: server is %u, client is %u", static_cast<unsigned int>(kiProtocolVersion), static_cast<uint32_t>(iClientProtocolVersion));
+		std::snprintf(pcMessage, sizeof(pcMessage), "%s version mismatch: server is %lld, client is %lld", pcLabel, iServerVersion, iClientVersion);
 		LOG(kNetwork, kWarning, "Server::ClientHello Rejecting Client: {} Reason: {}", rClient.iClientId, pcMessage);
 
 		RejectHello(rClient, pcMessage);
+		return true;
+	};
+
+	if (RejectVersionMismatch("Protocol", kiProtocolVersion, message.uiProtocolVersion))
+	{
 		return;
 	}
-
-	int64_t iClientFrameVersion = message.iFrameVersion;
-	if (iClientFrameVersion != game::Frame::kiVersion)
+	if (RejectVersionMismatch("Game protocol", game::kiGameProtocolVersion, message.uiGameProtocolVersion))
 	{
-		char pcMessage[256] {};
-		std::snprintf(pcMessage, sizeof(pcMessage), "Frame version mismatch: server is %lld, client is %lld", game::Frame::kiVersion, iClientFrameVersion);
-		LOG(kNetwork, kWarning, "Server::ClientHello Rejecting Client: {} Reason: {}", rClient.iClientId, pcMessage);
-
-		RejectHello(rClient, pcMessage);
+		return;
+	}
+	if (RejectVersionMismatch("Frame", game::Frame::kiVersion, message.iFrameVersion))
+	{
 		return;
 	}
 

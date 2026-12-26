@@ -25,18 +25,19 @@ are linked under `## See Also`.
   [Network architecture](../../../Documents/Architecture/Network.md#debug-load-generation).
 - Engine packet types remain below `kGamePacketStart`; game packets are
   forwarded opaquely.
-- Every incompatible wire change increments `engine::kiProtocolVersion`: a game
-  `StatusChange` payload (any `StatusChangeData` arm's `Fields()`) layout change
-  is bumped by its game codec owner; an engine packet layout change, an added
-  engine packet type, or a change to what an engine packet's contract row
-  requires of its payload content (such as a payload header the server parses
-  and rejects when it does not match) is bumped here, because inserting a type
-  before `kGamePacketStart` shifts every game packet identifier, and a client of
-  another build would send payloads the server rejects as corrupt. Engine
-  Network owns the shared version and the Hello rejection gate the handshake
-  applies (`Server/AGENTS.md`). `Frame::kiVersion` is a separate
-  deterministic-Frame/save/replay compatibility gate, not a substitute for the
-  protocol-version bump.
+- Wire compatibility is split into two versions, both checked at the
+  `Server::ClientHello` handshake gate (`Server/AGENTS.md`).
+  `engine::kiProtocolVersion` is bumped here for any engine wire layout change,
+  packet type change below `kGamePacketStart` (inserting there shifts game
+  packet identifiers), `NetworkSerialization` envelope or framing change, or
+  change to what an engine contract row requires of its payload content (such as
+  a payload header the server parses and rejects on mismatch).
+  `game::kiGameProtocolVersion`, defined in each game project's
+  `Source/Network/GamePacketType.h`, is bumped by that game for incompatible
+  changes to its `GamePacketType`, `GameMessages`, or `StatusChange` wire
+  payloads (any `StatusChangeData` arm's `Fields()`). `Frame::kiVersion` is a
+  separate deterministic-Frame/save/replay compatibility gate, not a substitute
+  for either protocol-version bump.
 - Cursor primitives are unchecked. A reader of client data validates exact fixed
   layouts or gates every variable-length read with `BoundedCursor` before
   passing its cursor to a primitive.
@@ -54,7 +55,10 @@ are linked under `## See Also`.
   the ends disagreeing about how much burst traffic they absorb. A build pair
   where only one side sets the checksum exchanges no datagram, so the connection
   times out in ENet before Hello can report anything; builds that both set it
-  but differ in `kiProtocolVersion` still reach the Hello rejection.
+  and send the expected Hello size but differ in `kiProtocolVersion` or
+  `game::kiGameProtocolVersion` reach the `Server::ClientHello` rejection path,
+  while on a wrong-size initial `kClientHello`, Gate 3 records a corrupt size
+  violation and disconnects the unhandshaken peer immediately without a reply.
 - Client and server builds must agree on the `kbDesynchronizationDebugFrames`
   value.
 - ENet service, discovery polling, sends, and simulation queues are
@@ -151,9 +155,10 @@ are linked under `## See Also`.
   (save, load, reset, replay record, replay playback, pause, timespeed), which
   `GameBase::ProcessInput` sends. Engine Network code names `game::Frame`,
   `game::StatusChange`, the frame version `game::Frame::kiVersion`, the frame
-  codec (`game::Frame::ServerRead`, `game::operator<<`), `game::GamePacketType`,
-  and `game::GetGamePacketContract` directly; the sessions use no virtual
-  function, runtime type erasure, or additional global manager.
+  codec (`game::Frame::ServerRead`, `game::operator<<`),
+  `game::kiGameProtocolVersion`, `game::GamePacketType`, and
+  `game::GetGamePacketContract` directly; the sessions use no virtual function,
+  runtime type erasure, or additional global manager.
 - `NetworkSerialization` owns the status-change batch codec: the per-type group
   envelope, the per-item size bound, and the LZ4 framing. Game Network owns the
   status-change type set and each type's payload read/write

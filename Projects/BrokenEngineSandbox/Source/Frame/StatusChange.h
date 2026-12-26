@@ -14,7 +14,7 @@ namespace game
 {
 
 // Underlying values are serialized wire and replay bytes: enumerator order is wire order, and any change to the
-// set or order is an incompatible wire change that takes the engine::kiProtocolVersion and FrameInput::kiVersion bumps.
+// set or order is an incompatible wire change that takes the game::kiGameProtocolVersion and FrameInput::kiVersion bumps.
 enum class StatusChangeType : uint8_t
 {
 	// Creations decided outside the tick and cross-cell arrivals: the post-tick batch, applied to the destination right

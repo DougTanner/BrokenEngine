@@ -407,11 +407,10 @@ struct ClientDebugFrameRequestMessage
 struct ClientHelloMessage
 {
 	static constexpr PacketType keType = PacketType::kClientHello;
-	static constexpr int64_t kiFixedSize = kiPacketTypeSize + sizeof(uint32_t) + sizeof(int64_t) + sizeof(common::crc_t);
-	static constexpr int64_t kiMinSize = kiFixedSize + kiGuidSize;
-	static constexpr int64_t kiMaxSize = 101; // Admits an older version's larger Hello so it reaches the version rejection instead of a size violation.
+	static constexpr int64_t kiFixedSize = kiPacketTypeSize + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(int64_t) + sizeof(common::crc_t) + kiGuidSize;
 
 	uint32_t uiProtocolVersion = 0;
+	uint32_t uiGameProtocolVersion = 0;
 	int64_t iFrameVersion = 0;
 	common::crc_t uiPackIntegrityToken = 0;
 	ClientGuid guid {};
@@ -421,6 +420,7 @@ struct ClientHelloMessage
 	{
 		rVisitor.Type(keType);
 		rVisitor.Field(rMessage.uiProtocolVersion);
+		rVisitor.Field(rMessage.uiGameProtocolVersion);
 		rVisitor.Field(rMessage.iFrameVersion);
 		rVisitor.Field(rMessage.uiPackIntegrityToken);
 		rVisitor.Field(rMessage.guid.uiHigh);

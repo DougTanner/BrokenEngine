@@ -326,9 +326,13 @@ sizes are the full packet including the type byte.
   (`TimeStep::kiMaximumTimeDivide`), because below it an honest client's queued
   acks can cross the budget outside a window; (3) engine-type contract lookup —
   sentinel row (`iMaximumSize == 0`, not client-sendable) or size outside
-  `[min, max]` → violation; (4) handshake gate → **silent drop, no count**
-  (pre-Hello ack race, below); (5) per-type per-tick cap → drop, violation only
-  if `bOverCapCountsViolation`. Game-range types skip gates 3–5 at `Receive`
+  `[min, max]` → corrupt violation (an unhandshaken peer sending a wrong-size
+  `kClientHello` also disconnects immediately without a reply, while other
+  Gate 3 size violations — including a wrong-size `kClientHello` from an
+  already-handshaken peer — follow normal `kiCorruptViolationDisconnectCount`
+  escalation); (4) handshake gate → **silent drop, no count** (pre-Hello ack
+  race, below); (5) per-type per-tick cap → drop, violation only if
+  `bOverCapCountsViolation`. Game-range types skip gates 3–5 at `Receive`
   (kept opaque): there they take only a handshake gate of their own (silent
   drop, no count); at the deferred drain
   `ServerSessionBase::DispatchDeferredClientPackets` looks up the contract row
@@ -412,7 +416,7 @@ sizes are the full packet including the type byte.
 
 | Packet | Min | Max | /tick | Handshake | Over-cap | Residual semantic validation |
 |--------|----|----|------|-----------|----------|------------------------------|
-| `kClientHello` | 37 | 101 | 4 | no | violation | `kiProtocolVersion` (every incompatible `StatusChange` payload (`SpawnInfo` `Fields()`) layout change requires its author to increment the then-current literal; no automatic signature) → `game::Frame::kiVersion` → ordered `Islands.manifest`, `Model.manifest`, then `HitShape.manifest` chunk-table integrity-token gates (any mismatch rejects+disconnects); idempotent re-Hello; duplicate live nonzero GUID rejects+disconnects |
+| `kClientHello` | `NetworkMessages::ClientHelloMessage::kiFixedSize` | `NetworkMessages::ClientHelloMessage::kiFixedSize` | 4 | no | violation | wrong-size initial `kClientHello` disconnects immediately at Gate 3 as corrupt with no reply; `kiProtocolVersion` → `game::kiGameProtocolVersion` (game packets, `GameMessages`, and `StatusChange` wire payloads; no automatic signature) → `game::Frame::kiVersion` → ordered `Islands.manifest`, `Model.manifest`, then `HitShape.manifest` chunk-table integrity-token gates (any mismatch rejects+disconnects); idempotent re-Hello; duplicate live nonzero GUID rejects+disconnects |
 | `kClientAcknowledgmentStream` | 10 | 1738 | 128 | yes | **silent** | exact size `2 + count*27 + 8` (`BoundedCursor`); per-slot epoch match; floor clamped ≤ the later of the latest buffered tick and the slot's current floor; an equal floor merges its received bitfield into the stored one; floor must not go backward, except the one backward floor a client's coord-full-state adoption produces, admitted no lower than that full state's own tick; timestamp echoed as received |
 | `kClientSubscribe` | 10 | 10 | 64 | yes | violation | load generation must match the server's current generation before mutation; a coord already holding an active slot is answered with that slot's accept and not queued again (every in-generation subscribe gets exactly one reliable answer); grid distance at most 1 (`GridDistance`) from an authorized coord, that coord or one of its six edge neighbours (`kOriginCoordinate` always allowed); slot clamped to `kiCoordinateSlots` |
 | `kClientUnsubscribe` | 4 | 4 | 64 | yes | violation | slot index + epoch; after existing-client lookup, ACK every syntactically valid request; free only an in-range active slot with matching epoch |
@@ -435,6 +439,11 @@ sizes are the full packet including the type byte.
 Server→client types (including `kServerPlayerName`) and unknown type bytes
 resolve to the sentinel (not client-sendable). The current wire-protocol
 version is `kiProtocolVersion`.
+Version 61 added `ClientHelloMessage::uiGameProtocolVersion` to split engine
+wire compatibility (`engine::kiProtocolVersion`) from per-game wire
+compatibility (`game::kiGameProtocolVersion`) and tightened `kClientHello`
+admission to exact `ClientHelloMessage::kiFixedSize` (removing the legacy
+oversized-Hello ceiling).
 Version 58 removed `uiFlightPlane` from the Fighters, Omnis, and Battleships
 `SpawnInfo` `Fields()` lists, removed `uiTargetFlightPlane` from the
 `UpdateShipData` `Fields()` list, and made `kServerCoordinateStaticData`
@@ -524,14 +533,15 @@ cell-shape rule in `Engine/Source/Frame/AGENTS.md`. Every older save, replay,
 navigation blob, and connection is rejected by those gates; no compatibility
 path reads the previous generation. The separate `FrameInput::kiVersion` gates
 replay-input compatibility; `Frame::kiVersion` is the Hello gate for
-deterministic-Frame/save/replay compatibility. Neither replaces the protocol
-gate for wire-only `StatusChange` payload (`SpawnInfo` `Fields()`) layouts. The
-two fleet request packets that name a fleet address it by its stable `FleetGuid`
-rather than a vector index; `kClientUnsubscribe` carries a slot index plus
-epoch, and Hello carries an 8-byte integrity token derived from the manifest
-`ChunkLocation` tables its `kClientHello` row lists. The gate runs
-pre-sim and server-authoritative — no deterministic simulation/shared-CRC
-exposure; the client ack throttle is send-timing only (acks are not CRC'd).
+deterministic-Frame/save/replay compatibility. Neither replaces the
+`game::kiGameProtocolVersion` gate for wire-only `StatusChange` payload
+(`SpawnInfo` `Fields()`) layouts. The two fleet request packets that name a
+fleet address it by its stable `FleetGuid` rather than a vector index;
+`kClientUnsubscribe` carries a slot index plus epoch, and Hello carries an
+8-byte integrity token derived from the manifest `ChunkLocation` tables its
+`kClientHello` row lists. The gate runs pre-sim and server-authoritative — no
+deterministic simulation/shared-CRC exposure; the client ack throttle is
+send-timing only (acks are not CRC'd).
 
 The desync diagnostic cooldown is handler-local and uses `steady_clock`, so
 pause and timescale do not affect it. The existing eight-per-update contract
@@ -546,8 +556,8 @@ version, deterministic/CRC state, and the delta resend ring are unchanged.
 session bases `engine::ClientSessionBase` and `engine::ServerSessionBase`, which
 hold the engine runtimes and call game functions by name through
 `game::gpClientSession`/`game::gpServerSession`. The engine names the game
-Frame/status/game packet types, the frame version, and the frame codec directly;
-no virtual function or runtime type erasure is involved.
+Frame/status/game packet types, the game protocol and frame versions, and the
+frame codec directly; no virtual function or runtime type erasure is involved.
 
 - `ClientSessionRuntime` owns connection/GUID/discovery, subscription and clock
   state, transport polling, load reset, generic received full-state/delta

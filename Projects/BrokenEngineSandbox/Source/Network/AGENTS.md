@@ -11,6 +11,8 @@ status-change batch envelope, ordering, and framing are owned by
 - `GamePacketType` starts at `engine::PacketType::kGamePacketStart`; enumerator
   order is wire order and new values append. Every client-to-server type needs a
   game contract row and follows the engine validation and rate-limit checklist.
+  Incompatible changes to `GamePacketType`, `GameMessages`, or `StatusChange`
+  wire payloads increment `game::kiGameProtocolVersion` in `GamePacketType.h`.
 - Drained game packets arrive with their type byte removed. A server-to-client
   fixed payload has no contract row, and the client trusts its size under the
   corrupt-input policy; client-to-server sizing follows
@@ -39,11 +41,13 @@ status-change batch envelope, ordering, and framing are owned by
 - Any incompatible `StatusChange` payload (any `StatusChangeData` arm's
   `Fields()`) layout change — enumerator set or order, type tag, field order,
   field width, variant arm membership, or per-item wire size — requires the game
-  codec author to increment `engine::kiProtocolVersion`; Engine Network owns the
-  shared Hello rejection gate.
-- The protocol gate is distinct from `FrameInput::kiVersion` (replay-input
-  compatibility) and `Frame::kiVersion` (deterministic-Frame/save/replay
-  compatibility); neither Frame version substitutes for the protocol bump.
+  codec author to increment `game::kiGameProtocolVersion` in `GamePacketType.h`;
+  Engine Network owns the Hello rejection gate.
+- The `game::kiGameProtocolVersion` gate is distinct from
+  `engine::kiProtocolVersion` (engine wire compatibility),
+  `FrameInput::kiVersion` (replay-input compatibility), and `Frame::kiVersion`
+  (deterministic-Frame/save/replay compatibility); neither Frame version
+  substitutes for the game protocol bump.
 - Client-only values still occupy identical server-side wire space.
 - A `StatusChange` payload member the codec deliberately never writes or reads
   occupies no wire bytes, so it takes no protocol bump; the server supplies such
