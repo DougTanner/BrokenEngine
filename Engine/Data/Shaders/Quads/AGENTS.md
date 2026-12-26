@@ -17,13 +17,15 @@ quad vertices for many fragment pipelines.
   data and are independent of `gl_InstanceIndex`.
 - Fragment inputs shared by the general and axis-aligned visible-area variants
   require compatible outputs from both vertex shaders, and the failure is
-  one-directional: a fragment input with no matching vertex output fails
-  pipeline creation (`VUID-RuntimeSpirv-OpEntryPoint-08743`), while a vertex
-  output nobody reads is only an informational message
-  (`WARNING-Shader-OutputNotConsumed`). So every location a shared fragment
-  shader declares must exist on both `*VisibleArea.vert` files — the texture
-  slot at location 7 is mirrored that way, with `QuadsVisibleArea.vert` writing
-  a dummy `0`. Deleting the seemingly unused fragment input is the wrong fix.
+  one-directional: only a fragment input with no matching vertex output fails
+  pipeline creation (`VUID-RuntimeSpirv-OpEntryPoint-08743`), while an unread
+  vertex output is valid but raises the validation-layer warning
+  `WARNING-Shader-OutputNotConsumed`, which `DebugUtilsCallback`
+  (`InstanceManager.cpp`) logs as an error and breaks on. So every location a
+  shared fragment shader declares must exist on both `*VisibleArea.vert` files
+  — the texture slot at location 7 is mirrored that way, with
+  `QuadsVisibleArea.vert` writing a dummy `0`. Deleting the seemingly unused
+  fragment input is the wrong fix.
 - Locations 3 and 6 are skipped in both visible-area vertex interfaces. Reusing
   one means adding it to both, under the same mirroring rule.
 - Opaque pass-through parameters belong to the paired fragment shader, not this

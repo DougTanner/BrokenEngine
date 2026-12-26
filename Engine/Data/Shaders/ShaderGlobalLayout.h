@@ -192,8 +192,8 @@ struct GlobalLayout
 	float fLightingTemporalBlend INIT; // EMA weight toward current; 1.0 on the first refresh so seeded history is never shown
 	vec2 f2LightingDepositSizeInverse INIT; // 1 / lighting deposit texture size (LightingDepositEdgeFade)
 
-	// Spread Start (radial directional spread). LightingUniforms.cpp converts directionality, distance, and the height multiplier
-	// below from their settings to the active pass count.
+	// Spread Start (radial directional spread). LightingUniforms.cpp converts the directionality pair, distance, and the height
+	// multiplier from their settings to the active pass count.
 	float fSpreadDistanceStart INIT;
 	float fSpreadDistanceFalloffStart INIT;
 	float fSpreadPassCount INIT;

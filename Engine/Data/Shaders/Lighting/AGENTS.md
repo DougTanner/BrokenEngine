@@ -28,16 +28,14 @@ depositor from Particles (`../Particles/AGENTS.md`).
   must not exceed `kuiMaxRingDirectionCount` without updating
   `kuiMaxRingDirectionCount` and `kRingConstants` together in
   `LightingSpread.frag`.
-- `gSpreadPassCount` mainly sets smoothness; brightness and reach stay about the
-  same only at counts near `kiSpreadReferencePassCount`. `RenderLightingGlobal`
-  (`LightingUniforms.cpp`) converts the spread distance, directionality, height
-  fade, and combine curve weights from `kiSpreadReferencePassCount` passes to
-  the active count, so a new per-pass effect that compounds along the chain
-  needs its own conversion there.
+- `RenderLightingGlobal` (`LightingUniforms.cpp`) converts the spread distance,
+  directionality, height fade, and combine curve weights from
+  `kiSpreadReferencePassCount` passes to the active count, so a new per-pass
+  effect that compounds along the chain needs its own conversion there.
 - Combine (`LightCombine.comp`) alone applies each pass's combine curve weight,
-  then sums the passes, scales the sum by `gSpreadBrightness` over
-  `kiSpreadReferencePassCount`, and tone maps it into the directional combine
-  targets (`RenderTargetTextures::mpCombineTextures`); `f3MaxCap` in
+  then sums the passes, scales the sum by `fCombinePassTotalScale`, and tone
+  maps it into the directional combine targets
+  (`RenderTargetTextures::mpCombineTextures`); `f3MaxCap` in
   `LightCombine.comp` owns the directional gain-cap and headroom contract.
   `LightingTemporal.comp` owns the directional temporal blend, rejecting history
   whose reprojected coordinate leaves `[0, 1]`; reset uses current data only.

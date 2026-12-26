@@ -19,6 +19,9 @@ log removes each row it handles.
 
 ## Entries
 
+- 2026-12-25 agy/ee8b3386-d591-418a-adf7-c292590cc5ce — Size observation:
+  Engine/Data/Shaders/ShaderGlobalLayout.h — 5,019 bt-token-v1, just above the
+  size observation threshold. Any split is follow-up work.
 - 2026-12-24 agy/7e560c81-c3b3-4b03-893a-729729b31bac — Size observation:
   `Engine/Data/Shaders/ShaderGlobalLayout.h` is 5,054 `bt-token-v1` (300 lines,
   over ~5,000 `bt-token-v1`); splitting via sibling layout headers is follow-up

@@ -36,7 +36,7 @@ void main()
 	vec4 f4Direction = fDist > 1e-4f ? LightingDepositDirectionEwns(f2Dir / fDist) : vec4(0.25f);
 
 	float fEdgeFade = LightingDepositEdgeFade(gl_FragCoord.xy, globalLayout.f2LightingDepositSizeInverse);
-	// The quad's area grows with the square of the picture size, so dividing by the size evens out the glow of small and large explosions.
+	// The quad's area grows with the square of the picture size, so dividing by the size makes the total light grow with the size instead of its square.
 	vec4 f4Base = f4Direction * (globalLayout.fExplosionFlipbookLightingIntensity * f4Sample.a * fFireWeight * fEdgeFade / fInSizePercent);
 	f4OutColorRed = f4Base * f4Sample.r;
 	f4OutColorGreen = f4Base * f4Sample.g;
