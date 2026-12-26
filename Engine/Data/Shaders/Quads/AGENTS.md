@@ -23,9 +23,9 @@ quad vertices for many fragment pipelines.
   `WARNING-Shader-OutputNotConsumed`, which `DebugUtilsCallback`
   (`InstanceManager.cpp`) logs as an error and breaks on. So every location a
   shared fragment shader declares must exist on both `*VisibleArea.vert` files
-  — the texture slot at location 7 is mirrored that way, with
-  `QuadsVisibleArea.vert` writing a dummy `0`. Deleting the seemingly unused
-  fragment input is the wrong fix.
+  — `uiOutTextureSlot` is mirrored that way, with `QuadsVisibleArea.vert`
+  writing a dummy value. Deleting the seemingly unused fragment input is the
+  wrong fix.
 - Locations 3 and 6 are skipped in both visible-area vertex interfaces. Reusing
   one means adding it to both, under the same mirroring rule.
 - Opaque pass-through parameters belong to the paired fragment shader, not this
