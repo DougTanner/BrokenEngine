@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "main read whole Projects/AGENTS.md instead of only ## Autonomous Project Mode at step 3",
+  "date": "2026-12-26",
+  "sessionBranch": "agy/41a0a1fc-3a1f-4856-8ffd-71fab4902181",
+  "evidence": "selector: Projects/AGENTS.md; result: read whole file (5497 chars) in main during step 3; bounding: read only ## Autonomous Project Mode via bounded line range and leave other sections to workers"
+}

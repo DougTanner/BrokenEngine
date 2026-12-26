@@ -23,8 +23,8 @@ result as a `.blend` for the project's bake step.
 
 - A project's model workflow asks for an agent shape pass on a model its shape
   script reduced, or on the last pass's `.blend`.
-- Each version the user judges is one pass; the next pass is a fresh dispatch
-  carrying the user's feedback.
+- Each pass is judged by its caller against `references/goals.md`; the next
+  pass is a fresh dispatch carrying open points.
 
 ## Inputs
 
@@ -60,8 +60,8 @@ The brief carries the task-brief fields of
 - Companion path: the project's document giving the model's facts (mirrored
   side, flaws, glowing surfaces, moving parts) and style. It never overrides an
   engine contract.
-- From the second pass on, the last pictures shown to the user and the user's
-  picks and feedback.
+- From the second pass on, the previous pass's captures and open judgement
+  points.
 
 ## Handoff
 
@@ -74,9 +74,9 @@ with no extension field.
   `Residuals`.
 - `BLOCKED`: the setup probe failed, and nothing was edited or saved.
   `Residuals` names the failure: no Blender tool, a tool error, another Blender
-  version, or a session holding a saved file or unsaved changes. Main repairs
-  its setup and dispatches again. Ask the user only for a step that needs
-  administrator rights or a command only the user can run in the host.
+  version, or a session holding a saved file or unsaved changes. The caller
+  repairs its setup and dispatches again, or returns `BLOCKED` when repair
+  requires host configuration or administrator rights.
 - `Decisive checks` gives the live Blender version and the saved model's
   triangle count against the budget; `Evidence` cites the notes and the
   `.blend`.

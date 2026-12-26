@@ -13,9 +13,9 @@ in [`../SKILL.md`](../SKILL.md); the goals live in [`goals.md`](goals.md).
    changes; otherwise return `BLOCKED` as [`../SKILL.md`](../SKILL.md)
    `## Handoff` states.
 2. Read the pass notes when they exist, the companion's facts and style, the
-   reference pictures, the textured model, and from the second pass on the last
-   pictures and the user's feedback. Without a textured model, take the
-   texture's lines from the reference pictures. Done when each has been read.
+   reference pictures, the textured model, and from the second pass on previous
+   captures and open points. Without a textured model, take the texture's lines
+   from the reference pictures. Done when each has been read.
 3. Bring the source into the live session without replacing it, so the server
    keeps its connection. Done when the measures below are in the notes.
    - Remove every object from the scene, then import a `.glb` with
@@ -28,9 +28,9 @@ in [`../SKILL.md`](../SKILL.md); the goals live in [`goals.md`](goals.md).
    the pictures, and the companion, each with where it sits. Done when the list
    is in the notes.
 5. Work each goal whose `Done by` names the agent pass, in table order, on what
-   the user's feedback and the last pictures show still falls short. Done when
-   the notes record each such goal as met, with the view or measure that shows
-   it, or as open, with why.
+   open points and previous captures show still falls short. Done when the
+   notes record each such goal as met, with the view or measure that shows it,
+   or as open, with why.
    - Fix one understood fault at a time and measure again after each edit.
    - When the model is mirrored, edit only the half's mesh, the object without
      a negative scale. Leave the linked copy's transform alone, and keep every

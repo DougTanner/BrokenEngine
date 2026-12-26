@@ -9,7 +9,7 @@ bakes a pass's `.blend`.
 
 | Goal | From | What the finished model shows | Done by |
 | --- | --- | --- | --- |
-| Fewer triangles overall | user | fewer than the script's output, at the count the user accepts | script rerun, then agent pass |
+| Fewer triangles overall | user | fewer than the script's output, at or below the brief's triangle budget | script rerun, then agent pass |
 | Few triangles in flat areas | user | flat and gently curved surfaces are made of few, large triangles | agent pass |
 | More triangles where the shape is complex | user | round parts, rings, and holes that the reduction made angular are round again, rebuilt after the dense shape; these parts may have more triangles than now | agent pass |
 | Better for texturing | user | goals 6, 7, and 8 below | script |
