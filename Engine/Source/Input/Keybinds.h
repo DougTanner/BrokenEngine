@@ -54,6 +54,7 @@ static_assert(BT_OFFSETOF(ActionBindings, eGamepadButton) == 2, "ActionBindings:
 // Engine-owned player-facing remappable actions only.
 // Fixed inputs (Esc menu-back/cancel, Alt+F4 quit, arrow keys for Observer pan) and
 // debug/profiling/debug-render shortcuts stay outside this enum.
+// Keybinds.bin stores bindings by position in this enum; reordering or replacing values requires a KeybindsFile::kiVersion bump.
 enum class KeyAction : uint8_t
 {
 	kToggleFullscreen,

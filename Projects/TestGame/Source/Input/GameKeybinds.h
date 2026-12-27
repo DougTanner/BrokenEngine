@@ -7,6 +7,7 @@
 namespace game
 {
 
+// Keybinds.bin stores bindings by position in this enum; reordering or replacing values requires an engine::KeybindsFile::kiVersion bump.
 enum class GameKeyAction : uint8_t
 {
 	kToggleMap,
