@@ -147,9 +147,10 @@ of the uniform-color regression.
 
 ### OffCenter `(0.25, 0.75)` `Combine[0..2]` (Diagnostic)
 
-`Combine` is `VK_FORMAT_R8G8B8A8_UNORM` (8-bit quantized after tone mapping),
-so outer-radius `r = 50` m values on the weak Red channel quantize to a few
-LSBs (`1/255`). Values are reported for diagnostic reference only:
+`Combine` is now `VK_FORMAT_R16G16B16A16_SFLOAT`, but these captures used
+`VK_FORMAT_R8G8B8A8_UNORM` (8-bit quantized after tone mapping), so their
+outer-radius `r = 50` m values on the weak Red channel quantized to a few LSBs
+(`1/255`). Values are reported for diagnostic reference only:
 
 | Profile | Combine Extent | RGB `|S/N-1|` | RGB `|NS/EW-1|` | Red `|S/N-1|` | Green `|S/N-1|` | Blue `|S/N-1|` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -215,7 +216,8 @@ verified against runtime dumped Pass-0, Deposit, and Combine extents:
   (`VK_FORMAT_R16G16B16A16_SFLOAT`, 8 B/texel).
 - `mpCombineTextures[0..2]` (3), `mpLightingHistoryTextures[0..2]` (3), and
   `mAmbientCombineTexture` (1): `shaders::kVkFormatCombine`
-  (`VK_FORMAT_R8G8B8A8_UNORM`, 4 B/texel).
+  (now `VK_FORMAT_R16G16B16A16_SFLOAT`, 8 B/texel; the tables below record the
+  `VK_FORMAT_R8G8B8A8_UNORM`, 4 B/texel, it had when measured).
 
 ### Windowed `1600x904` Extents and VRAM
 

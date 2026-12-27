@@ -15,9 +15,9 @@ layout (set = 0, binding = kiGlobalBindingGlobalUniform) uniform globalUniform
 layout (set = 1, binding = 1) uniform sampler2D historyR;
 layout (set = 1, binding = 2) uniform sampler2D historyG;
 layout (set = 1, binding = 3) uniform sampler2D historyB;
-layout (set = 1, binding = 4, rgba8) uniform image2D combineImageR; // kVkFormatCombine
-layout (set = 1, binding = 5, rgba8) uniform image2D combineImageG; // kVkFormatCombine
-layout (set = 1, binding = 6, rgba8) uniform image2D combineImageB; // kVkFormatCombine
+layout (set = 1, binding = 4, rgba16f) uniform image2D combineImageR; // kVkFormatCombine
+layout (set = 1, binding = 5, rgba16f) uniform image2D combineImageG; // kVkFormatCombine
+layout (set = 1, binding = 6, rgba16f) uniform image2D combineImageB; // kVkFormatCombine
 
 // Reprojected EMA over the three directional combine outputs (mirrors ShadowTemporal.comp) to average per-refresh
 // resample jitter during texel-ramp rescaling. After initialization, in-bounds texels blend history toward current

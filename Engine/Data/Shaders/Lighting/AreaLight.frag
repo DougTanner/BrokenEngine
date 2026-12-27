@@ -48,8 +48,8 @@ void main()
 	if (f4Color.a < 0.001f)
 		discard;
 
-	vec4 f4Texture = texture(sampler2D(pTextures[nonuniformEXT(int32_t(f4InParams.x + 0.4f))], texturesSampler), f2InTexcoord);
-	float fAlpha = f4Color.a * f4Texture.a;
+	vec4 f4Picture = SampleLightPicture(pTextures[nonuniformEXT(int32_t(f4InParams.x + 0.4f))], texturesSampler, f2InTexcoord, dFdx(f2InTexcoord), dFdy(f2InTexcoord));
+	float fAlpha = f4Color.a * f4Picture.a;
 
 	// Calculate EWNS directional weights from world-space direction
 	vec2 f2WorldDir = f2InWorldPosition - f2InWorldCenter;
@@ -69,8 +69,8 @@ void main()
 		discard;
 
 	float fEdgeFade = LightingDepositEdgeFade(gl_FragCoord.xy, globalLayout.f2LightingDepositSizeInverse);
-	vec4 f4Base = f4Direction * (f4InParams.y * fAlpha * fEdgeFade);
-	f4OutColorRed = f4Base * (f4Color.r * f4Texture.r);
-	f4OutColorGreen = f4Base * (f4Color.g * f4Texture.g);
-	f4OutColorBlue = f4Base * (f4Color.b * f4Texture.b);
+	vec4 f4Base = f4Direction * (f4InParams.y * f4Color.a * fEdgeFade);
+	f4OutColorRed = f4Base * (f4Color.r * f4Picture.r);
+	f4OutColorGreen = f4Base * (f4Color.g * f4Picture.g);
+	f4OutColorBlue = f4Base * (f4Color.b * f4Picture.b);
 }

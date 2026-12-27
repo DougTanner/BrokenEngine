@@ -559,11 +559,13 @@ void RenderTargetTextures::CreateLightingTextures()
 	int64_t iMaxMipExponent = static_cast<int64_t>(std::bit_width(static_cast<uint64_t>(iMaxScale))) - 1;
 	float fDesiredRatio = static_cast<float>(iDesiredDepositX) / static_cast<float>(iSpreadPassZeroX);
 	int64_t iDesiredMipExponent = fDesiredRatio > 1.0f ? static_cast<int64_t>(std::lround(std::log2(fDesiredRatio))) : 0i64;
-	int64_t iMipExponent = std::clamp(iDesiredMipExponent, 0i64, iMaxMipExponent);
-	// Size deposit to an exact 2^k multiple of spread pass 0 with k+1 mips so every mip blit is an exact 2:1 box average landing 1:1 on pass 0.
+	ASSERT(iMaxMipExponent >= 1);
+	int64_t iMipExponent = std::clamp(iDesiredMipExponent, 1i64, iMaxMipExponent);
+	// Size deposit to an exact 2^k multiple of spread pass 0, k at least 1, with k mips: every mip blit is an exact 2:1 box average
+	// and the last mip is exactly twice pass 0's size, which the four reads of LightingSpread.frag's SampleTent need.
 	int64_t iLightingTextureX = iSpreadPassZeroX << iMipExponent;
 	int64_t iLightingTextureY = iSpreadPassZeroY << iMipExponent;
-	int64_t iLightingMipLevels = iMipExponent + 1;
+	int64_t iLightingMipLevels = iMipExponent;
 	bool bGenerateDepositMips = iLightingMipLevels > 1;
 	// Create 3 lighting textures without individual render passes
 	TextureInfo lightingTextureInfo
@@ -803,7 +805,7 @@ void RenderTargetTextures::CreateLightingTextures()
 		VkName(VK_OBJECT_TYPE_FRAMEBUFFER, mSpreadVkFramebuffers.at(i), std::format("SpreadMRT_{}", i).c_str());
 	}
 
-	// LightingTemporal.comp blends last-refresh history into the tone-mapped UNORM directional outputs in place.
+	// LightingTemporal.comp blends last-refresh history into the tone-mapped directional outputs in place.
 	// LightingHistoryCopy.comp copies the result to history.
 	auto [iCombineX, iCombineY] = TextureManager::ExtraAreaDetailTextureSize(std::max(fSpreadMultiplierStart, fSpreadMultiplierEnd));
 	// TRANSFER_SRC: agent dump_render_target readback; TRANSFER_DST: ClearLightingTextures.
@@ -833,7 +835,7 @@ void RenderTargetTextures::CreateLightingTextures()
 
 	ClearLightingTextures();
 
-	// Final output points to combine textures (tone-mapped UNORM)
+	// Final output points to combine textures (tone-mapped)
 	for (int64_t i = 0; i < 3; ++i)
 	{
 		mppLightingFinalTextures[i] = &mpCombineTextures[i];
@@ -876,7 +878,7 @@ void RenderTargetTextures::RegisterDebugTextures()
 	mppDebugTextures[iCombineSlot] = &mpCombineTextures[0];
 	mppDebugTexturesB[iCombineSlot] = &mpCombineTextures[0];
 	mppDebugTexturesC[iCombineSlot] = &mpCombineTextures[0];
-	mpiDebugTextureFormats[iCombineSlot] = shaders::kiDebugTextureFormatUnormLightingDirectional;
+	mpiDebugTextureFormats[iCombineSlot] = shaders::kiDebugTextureFormatLightingDirectional;
 
 	miDebugTextureCount = kiTerrainDebugSlotCount + 3 + iPassCount;
 

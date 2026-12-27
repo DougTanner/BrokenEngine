@@ -27,9 +27,9 @@ void main()
 	int iFormat = int(globalLayout.fDebugTextureFormat);
 	vec4 f4Sample = texture(debugTextures[iIndex], f2InTexcoord);
 
-	if (iFormat == kiDebugTextureFormatUnormLightingDirectional)
+	if (iFormat == kiDebugTextureFormatLightingDirectional)
 	{
-		// UNORM EWNS: values already in [0,1], show full range
+		// EWNS: values already in [0,1], show full range
 		float fTotal = f4Sample.r + f4Sample.g + f4Sample.b + f4Sample.a;
 		float fIntensity = min(fTotal, 1.0f);
 		float fEastWest = fTotal > 0.0f ? (f4Sample.r - f4Sample.g) / fTotal * 0.5f + 0.5f : 0.0f;

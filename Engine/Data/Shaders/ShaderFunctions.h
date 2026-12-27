@@ -242,6 +242,24 @@ float LightingDepositEdgeFade(vec2 f2FragCoord, vec2 f2SizeInverse)
 	return smoothstep(0.0f, 0.05f, fEdgeDist);
 }
 
+#extension GL_EXT_nonuniform_qualifier : require
+
+// Offsets from the texel center, in deposit texels.
+const vec2 kpf2LightPictureOffsets[4] = vec2[4](vec2(0.125f, 0.375f), vec2(0.375f, -0.125f), vec2(-0.125f, -0.375f), vec2(-0.375f, 0.125f));
+
+// Mean of four reads of a light picture across one deposit texel, color times alpha in rgb. The picture's detail can be smaller than a deposit texel, and one read would make a light's total depend on where it falls between texels.
+vec4 SampleLightPicture(texture2D lightPicture, sampler pictureSampler, vec2 f2Uv, vec2 f2Dx, vec2 f2Dy)
+{
+	vec4 f4Sum = vec4(0.0f);
+	for (int i = 0; i < 4; ++i)
+	{
+		// The picture varies between instances of one draw, and a function parameter does not carry the caller's nonuniformEXT().
+		vec4 f4Picture = textureLod(nonuniformEXT(sampler2D(lightPicture, pictureSampler)), f2Uv + kpf2LightPictureOffsets[i].x * f2Dx + kpf2LightPictureOffsets[i].y * f2Dy, 0.0f);
+		f4Sum += vec4(f4Picture.rgb * f4Picture.a, f4Picture.a);
+	}
+	return 0.25f * f4Sum;
+}
+
 // Cosine-squared EWNS arrival weights (-x, +x, -y, +y) for a light-center-to-fragment offset or projected blended normal, unit or zero.
 vec4 LightingDepositDirectionEwns(vec2 f2NormDir)
 {

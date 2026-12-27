@@ -38,7 +38,8 @@ inline constexpr VkFormat kVkFormatSmoke = VK_FORMAT_R16_SFLOAT;
 inline constexpr VkFormat kVkFormatWind = VK_FORMAT_R16G16_SFLOAT;
 inline constexpr VkFormat kVkFormatShadow = VK_FORMAT_R16_UNORM;
 inline constexpr VkFormat kVkFormatObjectShadows = VK_FORMAT_R16G16_SFLOAT; // R = all models, G = above-base models
-inline constexpr VkFormat kVkFormatCombine = VK_FORMAT_R8G8B8A8_UNORM;
+inline constexpr VkFormat kVkFormatCombine = VK_FORMAT_R16G16B16A16_SFLOAT;
+inline constexpr VkFormat kVkFormatLightingBlur = VK_FORMAT_R8G8B8A8_UNORM;
 inline constexpr VkFormat kVkFormatWaterDisplacement = VK_FORMAT_R16G16B16A16_SFLOAT;
 inline constexpr VkFormat kVkFormatWaterFftComplex = VK_FORMAT_R32G32B32A32_SFLOAT;
 inline constexpr VkFormat kVkFormatWaterFftOutput = VK_FORMAT_R16G16B16A16_SFLOAT;
@@ -219,7 +220,7 @@ CONSTEXPR int kiMaxIslands = 128;
 CONSTEXPR int kiMaxSpreadPasses = 128;
 CONSTEXPR int kiMaxDebugTextures = kiMaxSpreadPasses + 16;
 
-CONSTEXPR int kiDebugTextureFormatUnormLightingDirectional = 0;
+CONSTEXPR int kiDebugTextureFormatLightingDirectional = 0;
 CONSTEXPR int kiDebugTextureFormatFloat16LinearVisibleArea = 1;
 CONSTEXPR int kiDebugTextureFormatFloat16DirectionCombined = 2;
 CONSTEXPR int kiDebugTextureFormatTerrainElevation = 3;

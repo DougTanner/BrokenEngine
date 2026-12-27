@@ -269,6 +269,9 @@ inline bool gbLightingTemporalReset = false;
 // Enables indirect draws and dispatches for lighting refresh. PopulateLightingParameters writes it once per frame in
 // Global; lighting deposit collections and RenderLightingSpreadIndirect read it in Main.
 inline bool gbLightingRefreshFrame = false;
+// Smallest side of an area or point light's deposit. PopulateLightingParameters writes it once per frame in Global; those
+// light collections read it in Main.
+inline float gfMinimumLightingDepositMeters = 0.0f;
 void RenderLightingGlobal(int64_t iCommandBuffer);
 void RenderLightingMain(int64_t iCommandBuffer);
 void RenderWaterMain(int64_t iCommandBuffer, std::chrono::duration<double> currentTime);

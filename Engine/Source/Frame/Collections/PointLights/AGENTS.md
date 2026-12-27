@@ -18,7 +18,9 @@ lifecycles.
 - The visible sprite may be world-axis-aligned or camera-facing by type. The
   deposit is always world-axis-aligned and samples the blurred texture; the
   sprite samples the unblurred texture.
-- Deposit area uses the selected lighting area directly in world-space units.
+- Deposit area is the selected lighting area in world-space units, raised to a
+  side of at least `gfMinimumLightingDepositMeters` (`Render.h`);
+  `PointLightsInterpolate::Render` owns the matching intensity compensation.
 - Controller wrappers apply when controlled lights are seeded and animated. A
   light with no controller takes its visible intensity, lighting area, and
   lighting intensity from its type at render, through the type's tuning wrapper

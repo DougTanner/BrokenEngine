@@ -26,9 +26,9 @@ struct LightingLevelValues
 
 constexpr LightingLevelValues kpLightingLevels[kiLevelCount]
 {
-	{.fDepositTextureMultiplier = 0.5f, .fSpreadTextureMultiplierStart = 0.09f, .fSpreadTextureMultiplierEnd = 0.0005f, .fBlurSampleCount = 224.0f},
-	{.fDepositTextureMultiplier = 1.0f, .fSpreadTextureMultiplierStart = 0.19f, .fSpreadTextureMultiplierEnd = 0.000667f, .fBlurSampleCount = 341.0f},
-	{.fDepositTextureMultiplier = 1.0f, .fSpreadTextureMultiplierStart = 0.2f, .fSpreadTextureMultiplierEnd = 0.001f, .fBlurSampleCount = 512.0f},
+	{.fDepositTextureMultiplier = 0.5f, .fSpreadTextureMultiplierStart = 0.09f, .fSpreadTextureMultiplierEnd = 0.05f, .fBlurSampleCount = 224.0f},
+	{.fDepositTextureMultiplier = 1.0f, .fSpreadTextureMultiplierStart = 0.2f, .fSpreadTextureMultiplierEnd = 0.0f, .fBlurSampleCount = 262.0f},
+	{.fDepositTextureMultiplier = 1.0f, .fSpreadTextureMultiplierStart = 0.2f, .fSpreadTextureMultiplierEnd = 0.08f, .fBlurSampleCount = 512.0f},
 };
 
 constexpr float kpfSmokeSimulationPixels[kiLevelCount] {0.75f, 1.0f, 1.5f};

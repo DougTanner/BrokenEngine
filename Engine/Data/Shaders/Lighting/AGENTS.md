@@ -18,20 +18,18 @@ depositor from Particles (`../Particles/AGENTS.md`).
   the visible-area edge. Rotation can move point-light texture coordinates
   outside `[0,1]`, so that path uses clamped sampling.
 - Each spread pass outputs only a blur of the pass before it, dimmed by the
-  height fade, and never adds light; pass 0 reads the deposit and also deepens
-  each light's color. `kRingConstants` in `LightingSpread.frag` and
-  `SpreadPassNormalizationLayout::f2WeightSumInverse` in `LightingUniforms.cpp`
-  must stay paired on per-ring normalization of the directional lobes. The
-  shader ring loop's derived per-ring tap count at both interpolation endpoints
+  height fade, and never adds light. `LightingSpread.frag` owns the mechanics:
+  the ring loop's directional taps, or `SampleTent` when the pass's spread
+  distance is zero. Pass 0 always also deepens each light's color. The ring
+  loop's derived per-ring tap count at both interpolation endpoints
   (`gSpreadDirectionCount`/`gSpreadRingCount` and
   `gSpreadDirectionCountEnd`/`gSpreadRingCountEnd` in `LightingWrappersBase.h`)
   must not exceed `kuiMaxRingDirectionCount` without updating
-  `kuiMaxRingDirectionCount` and `kRingConstants` together in
-  `LightingSpread.frag`.
+  `kuiMaxRingDirectionCount` and `kRingConstants` together in that shader.
 - `RenderLightingGlobal` (`LightingUniforms.cpp`) converts the spread distance,
-  directionality, height fade, and combine curve weights from
-  `kiSpreadReferencePassCount` passes to the active count, so a new per-pass
-  effect that compounds along the chain needs its own conversion there.
+  height fade, and combine curve weights from `kiSpreadReferencePassCount`
+  passes to the active count, so a new per-pass effect that compounds along the
+  chain needs its own conversion there.
 - Combine (`LightCombine.comp`) alone applies each pass's combine curve weight,
   then sums the passes, scales the sum by `fCombinePassTotalScale`, and tone
   maps it into the directional combine targets

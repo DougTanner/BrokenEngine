@@ -358,13 +358,13 @@ log removes each row it handles.
   branches when this steering next changes, keeping the fleet-only roaming and
   cone-gated acceleration and the random-only return to an island
 - 2026-12-22 claude/6a016ffa-0030-4941-a0f7-a043048ca0b6 —
-  `Engine/Data/Shaders/Lighting/LightingSpread.frag:144` — interpolates
+  `Engine/Data/Shaders/Lighting/LightingSpread.frag:123` — interpolates
   directionality and distance falloff per fragment, although
-  `LightingUniforms.cpp` already interpolates both from the same pass fraction
-  to compute the normalization, so the weights and their normalization have two
-  owners; no mismatch or GPU cost was found — publish both finished values per
-  pass and delete the four endpoint fields when `GlobalLayout` next changes for
-  lighting spread
+  `LightingUniforms.cpp` already interpolates distance falloff from the same
+  pass fraction to compute the normalization, so the falloff weights and their
+  normalization have two owners; no mismatch or GPU cost was found — publish
+  both finished values per pass and delete the four endpoint fields when
+  `GlobalLayout` next changes for lighting spread
 - 2026-12-22 claude/ff6ee0c2-a8d8-4ead-bb2f-21346688850f —
   `Engine/Source/Audio/AudioManager.cpp:125` — `ConfigureLiveGraph` and
   `AttemptSilentEngineRecovery` each hold their own copy of the live-graph

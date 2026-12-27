@@ -212,6 +212,8 @@ void CommandBufferRecordMain::RecordLightingSpreadPipeline(VkCommandBuffer vkCom
 			.dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
 		};
 
+		// Turn between the tap patterns of successive passes, so that the patterns never line up.
+		static constexpr float kfGoldenAngle = 2.39996323f;
 		for (int64_t i = 0; i < iSpreadPassCount; ++i)
 		{
 			int64_t iPassWidth = rRenderTargetTextures.mSpreadTextures.at(i)[0].mInfo.vkExtent3D.width;
@@ -230,9 +232,11 @@ void CommandBufferRecordMain::RecordLightingSpreadPipeline(VkCommandBuffer vkCom
 			// RenderLightingSpreadIndirect gates this indirect instance count on both gbLightingRefreshFrame and
 			// lighting deposit presence. Begin/end and the clear stay unconditional: on a cadence skip or empty
 			// refresh, LOAD_OP_CLEAR zeroes all 3 attachments, matching a gather over an all-zero deposit.
-			// LightingSpread.frag reads only the pass index (.z).
+			// LightingSpread.frag reads the pass's first tap direction (.xy) and the pass index (.z).
+			float fPass = static_cast<float>(i);
+			float fAngle = fPass * kfGoldenAngle;
 			vkCmdBeginRenderPass(vkCommandBuffer, &vkSpreadRenderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
-			gpPipelineManager->mSpreadPipelines.at(i).RecordDrawIndirect(iCommandBuffer, vkCommandBuffer, {0.0f, 0.0f, static_cast<float>(i), 0.0f});
+			gpPipelineManager->mSpreadPipelines.at(i).RecordDrawIndirect(iCommandBuffer, vkCommandBuffer, {std::cos(fAngle), std::sin(fAngle), fPass, 0.0f});
 			vkCmdEndRenderPass(vkCommandBuffer);
 
 			// Barrier between spread passes (color attachment write → fragment shader read for next pass)
@@ -247,7 +251,7 @@ void CommandBufferRecordMain::RecordLightingSpreadPipeline(VkCommandBuffer vkCom
 	}
 	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerLightingSpread);
 
-	// Phase 2: Combine (tone map accumulate float16 → UNORM). The refresh predicate zeroes the indirect dispatch on skipped frames.
+	// Phase 2: Combine (tone map accumulate). The refresh predicate zeroes the indirect dispatch on skipped frames.
 	gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerLightingCombine);
 	for (Texture& rCombineTexture : rRenderTargetTextures.mpCombineTextures)
 	{

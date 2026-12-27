@@ -69,8 +69,9 @@ terminology.
   the light-center-to-fragment offset through `LightingDepositDirectionEwns` as
   `(-x, +x, -y, +y)`; the surface-normal depositor
   (`Objects/HexShieldLighting.frag`) packs its projected blended normal the same
-  way. `Lighting/LightCombine.comp` relies on this `cos^2` encoding for
-  arrival-direction reconstruction.
+  way. `Lighting/LightingSpread.frag` reads and writes this `cos^2` encoding,
+  and `Lighting/LightCombine.comp` reads it, for arrival-direction
+  reconstruction.
 - Directional lighting uses four EWNS channels. Light-source deposits derive
   directional weights from world-space source offsets; surface-normal deposits
   use the projected blended normal. Keep the documented epsilon fallbacks at

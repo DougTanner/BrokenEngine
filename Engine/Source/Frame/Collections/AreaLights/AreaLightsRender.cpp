@@ -122,33 +122,36 @@ void AreaLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolate
 			fLightingIntensity = fLength > 0.0f ? fLightingIntensity / fLength : 0.0f;
 		}
 
-		// Squaring grows the deposit's shorter side; the intensity drops by the same ratio, so the total cast light stays.
-		if (fForcedSquare > 0.0f)
+		// Squaring (the shorter side) and the minimum both widen the deposit and dim it by the same ratio, so the total cast light
+		// stays. A deposit narrower than the minimum changes brightness with its place between texels.
+		float fSquaredWidth = fTargetWidth + std::max(fTargetLength - fTargetWidth, 0.0f) * fForcedSquare;
+		float fSquaredLength = fTargetLength;
+		float fDepositWidth = std::max(fSquaredWidth, gfMinimumLightingDepositMeters);
+		float fDepositLength = fTargetLength;
+		fLightingIntensity *= fTargetWidth / fDepositWidth;
+		if (rType.bExpandLength)
 		{
-			if (fTargetWidth < fTargetLength)
-			{
-				float fSquaredWidth = fTargetWidth + (fTargetLength - fTargetWidth) * fForcedSquare;
-				fLightingIntensity *= fTargetWidth / fSquaredWidth;
-				fTargetWidth = fSquaredWidth;
-			}
-			else if (fTargetLength < fTargetWidth && rType.bExpandLength)
-			{
-				float fSquaredLength = fTargetLength + (fTargetWidth - fTargetLength) * fForcedSquare;
-				fLightingIntensity *= fTargetLength / fSquaredLength;
-				fTargetLength = fSquaredLength;
-			}
+			fSquaredLength += std::max(fTargetWidth - fTargetLength, 0.0f) * fForcedSquare;
+			fDepositLength = std::max(fSquaredLength, gfMinimumLightingDepositMeters);
+			fLightingIntensity *= fTargetLength / fDepositLength;
 		}
 
-		XMVECTOR vecWidthOffset = XMVectorScale(vecWidthDirection, 0.5f * (fTargetWidth - fWidth));
-		XMVECTOR vecLengthOffset = rType.bExpandLength ? XMVectorScale(vecLengthDirection, 0.5f * (fTargetLength - fLength)) : XMVectorZero();
-
-		XMVECTOR vecLightingPosition0 = XMVectorSubtract(XMVectorAdd(vecVisiblePosition0, vecLengthOffset), vecWidthOffset);
-		XMVECTOR vecLightingPosition1 = XMVectorAdd(XMVectorAdd(vecVisiblePosition1, vecLengthOffset), vecWidthOffset);
-		XMVECTOR vecLightingPosition2 = XMVectorSubtract(XMVectorSubtract(vecVisiblePosition2, vecLengthOffset), vecWidthOffset);
-		XMVECTOR vecLightingPosition3 = XMVectorAdd(XMVectorSubtract(vecVisiblePosition3, vecLengthOffset), vecWidthOffset);
+		auto MakeLightingCorners = [&](float fCornersWidth, float fCornersLength) -> std::array<XMVECTOR, 4>
+		{
+			XMVECTOR vecWidthOffset = XMVectorScale(vecWidthDirection, 0.5f * (fCornersWidth - fWidth));
+			XMVECTOR vecLengthOffset = XMVectorScale(vecLengthDirection, 0.5f * (fCornersLength - fLength));
+			return
+			{
+				XMVectorSubtract(XMVectorAdd(vecVisiblePosition0, vecLengthOffset), vecWidthOffset),
+				XMVectorAdd(XMVectorAdd(vecVisiblePosition1, vecLengthOffset), vecWidthOffset),
+				XMVectorSubtract(XMVectorSubtract(vecVisiblePosition2, vecLengthOffset), vecWidthOffset),
+				XMVectorAdd(XMVectorSubtract(vecVisiblePosition3, vecLengthOffset), vecWidthOffset),
+			};
+		};
 
 		if (fVisibleIntensity > 0.0f && fWidth > 0.0f && fLength > 0.0f && (gpIsolatedVisibleEffect == nullptr || rType.pLightingIntensityWrapper == gpIsolatedVisibleEffect))
 		{
+			auto [vecLightingPosition0, vecLightingPosition1, vecLightingPosition2, vecLightingPosition3] = MakeLightingCorners(fSquaredWidth, fSquaredLength);
 			// Rebasing translates the bounding box, so converting its two corners preserves the rectangle.
 			auto [vecMinimum, vecMaximum] = common::ComputeAxisAlignedBoundingBox(vecVisiblePosition0, vecVisiblePosition1, vecVisiblePosition2, vecVisiblePosition3, vecLightingPosition0, vecLightingPosition1, vecLightingPosition2, vecLightingPosition3);
 			if (common::AxisAlignedBoundingBoxIntersectsArea(engine::gpCamera->mf4RenderVisibleArea, Rebase(rBasis, vecMinimum), Rebase(rBasis, vecMaximum)))
@@ -185,10 +188,11 @@ void AreaLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolate
 			float fBlurredTextureIndex = gpTextureManager->mTextureDescriptors.CrcToBlurredIndex(rType.uiCrc);
 			shaders::QuadLayout& rAreaLayout = pAreaLightsLayouts[siDepositsRendered];
 
-			XMVECTOR vecBaseLighting0 = ProjectToBaseHeight(vecLightingPosition0, rBasis);
-			XMVECTOR vecBaseLighting1 = ProjectToBaseHeight(vecLightingPosition1, rBasis);
-			XMVECTOR vecBaseLighting2 = ProjectToBaseHeight(vecLightingPosition2, rBasis);
-			XMVECTOR vecBaseLighting3 = ProjectToBaseHeight(vecLightingPosition3, rBasis);
+			auto [vecDepositPosition0, vecDepositPosition1, vecDepositPosition2, vecDepositPosition3] = MakeLightingCorners(fDepositWidth, fDepositLength);
+			XMVECTOR vecBaseLighting0 = ProjectToBaseHeight(vecDepositPosition0, rBasis);
+			XMVECTOR vecBaseLighting1 = ProjectToBaseHeight(vecDepositPosition1, rBasis);
+			XMVECTOR vecBaseLighting2 = ProjectToBaseHeight(vecDepositPosition2, rBasis);
+			XMVECTOR vecBaseLighting3 = ProjectToBaseHeight(vecDepositPosition3, rBasis);
 
 			XMFLOAT4A f4Base {};
 			XMStoreFloat4A(&f4Base, vecBaseLighting0);

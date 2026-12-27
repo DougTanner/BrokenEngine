@@ -49,7 +49,7 @@ void WorldLightingShadowPipelines::CreateLightingPipelines()
 		});
 	}
 
-	// Combine pipeline (tone map spread float16 → UNORM, all 3 colors).
+	// Combine pipeline (tone map accumulate, all 3 colors).
 	// kUpdateAfterBind enables VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT on sourcesR/G/B so only active pass slots [0, iPassCount) are written.
 	Texture* ppSpreadRed[shaders::kiMaxSpreadPasses] {};
 	Texture* ppSpreadGreen[shaders::kiMaxSpreadPasses] {};

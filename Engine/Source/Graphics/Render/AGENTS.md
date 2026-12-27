@@ -164,10 +164,9 @@ may feed simulation state.
 - Every retained world rectangle is expressed in the camera cell's frame and
   carries it through `RetainedAreaBasis` (`Render.h`), whose comment lists
   them, including water foam (`## Area Roles`).
-- Lighting snaps its footprint to the light-deposit grid; shadow snaps to its
-  own world-sized texel grid. Both publish current and previous areas for
-  temporal sampling, and recreation reseeds history from the current area for
-  one frame.
+- Lighting and shadow each snap their footprint to their own world-sized texel
+  grid (`## Area Roles`). Both publish current and previous areas for temporal
+  sampling, and recreation reseeds history from the current area for one frame.
 - Water owns foam area reprojection, ping-pong dispatch publication, time,
   controls, and reset policy. Graphics Water Foam activates retained foam only
   above Low water quality. Inactive retained foam skips foam UV preparation
@@ -230,9 +229,12 @@ at least the covered framing and grid scale stays constant within a rung, then
 passes it with `gExtraArea` into `ComputeWorldSizedTexelArea` (`Render.h`)
 centered on the tilted footprint and retains its current and previous areas
 through `RetainedAreaBasis` and `TemporalAreaLatch`. Shadow uses a
-sunward-expanded, texel-snapped footprint; lighting uses the light-deposit grid
-shared by spread, combine, and temporal passes. Grid snapping and camera-height
-policy belong to Graphics.
+sunward-expanded, texel-snapped footprint; lighting snaps to spread pass 0's
+grid, which every quality level's combine and history share.
+`PopulateLightingParameters` (`LightingUniforms.cpp`) owns the grid's origin,
+when the combine leaves that grid, and what a pan or camera cell change does to
+resting lights and history. Grid snapping and camera-height policy belong to
+Graphics.
 
 ## See Also
 

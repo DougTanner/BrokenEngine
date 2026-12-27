@@ -44,10 +44,10 @@ struct AreaToUvLayout
 	vec4 f4ScaleOffset INIT; // (1 / width, -1 / height, -left / width, top / height)
 };
 
-// LightingUniforms.cpp precomputes per-pass loop counts and the per-lobe directional ring weight-sum reciprocal for LightingSpread.frag.
+// LightingUniforms.cpp precomputes per-pass loop counts and the tap weight-sum reciprocal for LightingSpread.frag.
 struct SpreadPassNormalizationLayout
 {
-	vec2 f2WeightSumInverse INIT; // (1 / weightSum, 1 / weightSum); common per-lobe directional ring sum reciprocal duplicated across both lanes to preserve the 16-byte layout
+	float fWeightSumInverse INIT; // 1 / sum of the tap weights over every ring
 	uint32_t uiRingCount INIT;
 	uint32_t uiDirectionCountBase INIT;
 };
@@ -192,8 +192,8 @@ struct GlobalLayout
 	float fLightingTemporalBlend INIT; // EMA weight toward current; 1.0 on the first refresh so seeded history is never shown
 	vec2 f2LightingDepositSizeInverse INIT; // 1 / lighting deposit texture size (LightingDepositEdgeFade)
 
-	// Spread Start (radial directional spread). LightingUniforms.cpp converts the directionality pair, distance, and the height
-	// multiplier from their settings to the active pass count.
+	// Spread Start (radial directional spread). LightingUniforms.cpp converts the distance pair and the height multiplier from
+	// their settings to the active pass count.
 	float fSpreadDistanceStart INIT;
 	float fSpreadDistanceFalloffStart INIT;
 	float fSpreadPassCount INIT;

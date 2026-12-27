@@ -17,32 +17,32 @@ namespace engine
 
 // The spread and combine settings describe the glow of a chain of this many passes. RenderLightingGlobal converts them to
 // the active pass count, so a glow keeps about the same brightness and reach at gSpreadPassCount values near this one. Reach
-// drifts at counts far from it, and the lowest counts lose nearly all reach and are too bright at the center.
+// drifts at counts far from it, and the lowest counts lose nearly all reach and are too bright at the center. Far light reads
+// less directional as the pass count rises.
 constexpr int64_t kiSpreadReferencePassCount = 24;
 
-// Scales the share of a spread pass's weight that its directional lobes carry: the weights average 1 / pi for the directional
-// part and 1 for the uniform part.
-static float ScaleDirectionalShare(float fDirectionality, float fScale)
-{
-	float fDirectionalWeight = fDirectionality / XM_PI;
-	float fDirectionalShare = std::min(fScale * fDirectionalWeight / (1.0f - fDirectionality + fDirectionalWeight), 1.0f);
-	return XM_PI * fDirectionalShare / (1.0f + (XM_PI - 1.0f) * fDirectionalShare);
-}
+constexpr float kfMinimumLightingDepositTexels = 8.0f;
 
 static void PopulateLightingParameters(shaders::GlobalLayout& rGlobalLayout, bool bLightingEnabled)
 {
 	// Lighting mirrors the shadow area's raw-frustum-safe framing reference. RenderTargetTextures sizes deposit/spread/combine through
-	// ExtraAreaDetailTextureSize with gExtraArea; textureWidth / gExtraArea pixels span the framing's reference-angle frustum at
-	// mfLightingTexelFraming. The reference expands immediately outward, contracts at the existing rate inward, and never falls below
-	// live framing times the coverage ratio. Actual clamped extents preserve device-independent coverage. For a settled footprint the grid
-	// stays fixed; snap f4LightingArea, centered on the tilted footprint, to integer deposit texels because deposit rasterizes lights.
-	// Spread/combine/temporal resample that world rectangle at their own resolutions.
+	// ExtraAreaDetailTextureSize with gExtraArea; vkSpreadPassZeroExtent.width / gExtraArea texels span the framing's reference-angle
+	// frustum at mfLightingTexelFraming. The reference expands immediately outward, contracts at the existing rate inward, and never falls
+	// below live framing times the coverage ratio. Actual clamped extents preserve device-independent coverage. For a settled footprint the grid
+	// stays fixed within one camera cell; f4LightingArea, centered on the tilted footprint, snaps to whole spread pass 0 texels from the
+	// cell's origin, so a pan inside the cell moves resting lights by whole texels. The combine takes the larger of the Start and End
+	// sizes; while that is pass 0's, such a pan rereads its history without blur. With gSpreadTextureMultiplierEnd above
+	// gSpreadTextureMultiplierStart the combine can have a finer grid of its own, and a pan can then reread history between texels. A
+	// camera cell change moves the grid's origin, so that one refresh can move resting lights by part of a texel and reread history
+	// between texels.
+	VkExtent3D vkSpreadPassZeroExtent = gpTextureManager->mRenderTargetTextures.mSpreadTextures.at(0)[0].mInfo.vkExtent3D;
 	float fLightingTextureWidth = static_cast<float>(gpTextureManager->mRenderTargetTextures.mpLightingTextures[0].mInfo.vkExtent3D.width);
 	float fLightingTextureHeight = static_cast<float>(gpTextureManager->mRenderTargetTextures.mpLightingTextures[0].mInfo.vkExtent3D.height);
 	const XMFLOAT4& rf4VisibleArea = engine::gpCamera->mf4RenderVisibleArea;
 
 	XMVECTOR vecFootprintCenter = XMVectorAdd(engine::gpCamera->mVecPosition, XMVectorSet(0.0f, engine::gpCamera->mfTexelCenterOffsetNorth, 0.0f, 0.0f));
-	WorldSizedTexelArea area = ComputeWorldSizedTexelArea(gExtraArea.mfCurrent, engine::gpCamera->mfLightingTexelFraming, fLightingTextureWidth, fLightingTextureHeight, gpSwapchainManager->mfAspectRatio, vecFootprintCenter);
+	WorldSizedTexelArea area = ComputeWorldSizedTexelArea(gExtraArea.mfCurrent, engine::gpCamera->mfLightingTexelFraming, static_cast<float>(vkSpreadPassZeroExtent.width), static_cast<float>(vkSpreadPassZeroExtent.height), gpSwapchainManager->mfAspectRatio, vecFootprintCenter);
+	gfMinimumLightingDepositMeters = kfMinimumLightingDepositTexels * area.fFullWidth / fLightingTextureWidth;
 
 	// Temporal accumulation publishes the current and previous world areas from the lighting refresh epoch, so its
 	// temporal pass reprojects only from its previous refresh; a skip retains both.
@@ -127,12 +127,10 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 	static constexpr float kfReferencePassCount = static_cast<float>(kiSpreadReferencePassCount);
 	rGlobalLayout.fCombinePassTotalScale = gSpreadBrightness.mfCurrent / kfReferencePassCount;
 
-	// Blur widths add up as squares, so the per-pass distance scales by the square root of the pass ratio. The directional lobes
-	// also push light outward by distance times share, which adds up linearly, so the share scales by the same square root.
+	// Blur widths add up as squares, so the per-pass distance scales by the square root of the pass ratio. Each pass encodes
+	// direction anew from its own taps, so directionality widens the glow by the same factor at any pass count and is not scaled.
 	float fPassRatio = kfReferencePassCount / fPassCount;
 	float fPassStepScale = std::sqrt(fPassRatio);
-	float fSpreadDirectionalityStart = ScaleDirectionalShare(gSpreadDirectionality.mfCurrent, fPassStepScale);
-	float fSpreadDirectionalityEnd = ScaleDirectionalShare(gSpreadDirectionalityEnd.mfCurrent, fPassStepScale);
 	float fSpreadDirectionCountStart = gSpreadDirectionCount.mfCurrent;
 	float fSpreadDirectionCountEnd = gSpreadDirectionCountEnd.mfCurrent;
 	float fSpreadRingCountStart = gSpreadRingCount.mfCurrent;
@@ -141,7 +139,8 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 	float fSpreadDistanceFalloffEnd = gSpreadDistanceFalloffEnd.mfCurrent;
 
 	// Split each reference pass's curve weight between the two active passes nearest its place in the chain, so the sum of the
-	// weights stays the same.
+	// weights stays the same. The first reference pass is the least spread one, so every later one is kept off active pass 0
+	// whenever there is another pass.
 	float pfCurveWeights[shaders::kiMaxSpreadPasses] {};
 	static constexpr float kfReferenceLastPass = static_cast<float>(kiSpreadReferencePassCount - 1);
 	float fLastPass = static_cast<float>(iActivePassCount - 1);
@@ -149,7 +148,7 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 	{
 		float fReferencePass = static_cast<float>(i);
 		float fCurveWeight = gCombineCurve.Evaluate(fReferencePass / kfReferenceLastPass);
-		float fActivePass = fReferencePass * fLastPass / kfReferenceLastPass;
+		float fActivePass = std::max(fReferencePass * fLastPass / kfReferenceLastPass, std::min({fReferencePass, 1.0f, fLastPass}));
 		int64_t iActivePass = static_cast<int64_t>(fActivePass);
 		float fNextPassShare = fActivePass - static_cast<float>(iActivePass);
 		pfCurveWeights[iActivePass] += fCurveWeight * (1.0f - fNextPassShare);
@@ -162,7 +161,6 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 		float fPassFraction = static_cast<float>(i) / fPassFractionDenominator;
 		rGlobalLayout.pfCombineCurvePoints[i] = pfCurveWeights[i];
 
-		float fDirectionality = std::lerp(fSpreadDirectionalityStart, fSpreadDirectionalityEnd, fPassFraction);
 		float fDistanceFalloff = std::lerp(fSpreadDistanceFalloffStart, fSpreadDistanceFalloffEnd, fPassFraction);
 		uint32_t uiRingCount = static_cast<uint32_t>(std::lerp(fSpreadRingCountStart, fSpreadRingCountEnd, fPassFraction));
 		uint32_t uiDirectionCountBase = static_cast<uint32_t>(std::lerp(fSpreadDirectionCountStart, fSpreadDirectionCountEnd, fPassFraction));
@@ -171,31 +169,27 @@ void RenderLightingGlobal(int64_t iCommandBuffer)
 		float fWeightSum = 0.0f;
 		for (uint32_t j = 0; j < uiRingCount; ++j)
 		{
-			uint32_t uiDirectionCount = uiDirectionCountBase + j;
-			float fDirectionCount = static_cast<float>(uiDirectionCount);
+			float fDirectionCount = static_cast<float>(uiDirectionCountBase + j);
 			float fRingFalloff = 1.0f - fDistanceFalloff * (static_cast<float>(j + 1) / fRingCount);
 
-			// Expected per-ring sum of per-lobe directional weights: kRingConstants.zw normalizes each cardinal lobe to N / pi for kuiMinRingDirectionCount through kuiMaxRingDirectionCount.
-			float fDirectionSum = fDirectionCount / XM_PI;
-			fWeightSum += std::lerp(fDirectionCount, fDirectionSum, fDirectionality) * fRingFalloff;
+			// The directional part of LightingSpread.frag's PushedLight cancels over a ring of evenly spaced taps that read the same light.
+			fWeightSum += fDirectionCount * fRingFalloff;
 		}
 
 		shaders::SpreadPassNormalizationLayout& rPassNormalization = rGlobalLayout.pSpreadPassNormalizations[i];
-		float fWeightSumInverse = 1.0f / fWeightSum;
-		rPassNormalization.f2WeightSumInverse.x = fWeightSumInverse;
-		rPassNormalization.f2WeightSumInverse.y = fWeightSumInverse;
+		rPassNormalization.fWeightSumInverse = 1.0f / fWeightSum;
 		rPassNormalization.uiRingCount = uiRingCount;
 		rPassNormalization.uiDirectionCountBase = uiDirectionCountBase;
 	}
 	rGlobalLayout.fLightingAddTerrain = gLightingAddTerrain.mfCurrent;
 
-	rGlobalLayout.fSpreadDirectionalityStart = fSpreadDirectionalityStart;
+	rGlobalLayout.fSpreadDirectionalityStart = gSpreadDirectionality.mfCurrent;
 	rGlobalLayout.fSpreadDistanceStart = fPassStepScale * gSpreadDistance.mfCurrent;
 	rGlobalLayout.fSpreadDistanceFalloffStart = fSpreadDistanceFalloffStart;
 	rGlobalLayout.fSpreadPassCount = fPassCount;
 
 	// Spread End (interpolation targets for last spread pass)
-	rGlobalLayout.fSpreadDirectionalityEnd = fSpreadDirectionalityEnd;
+	rGlobalLayout.fSpreadDirectionalityEnd = gSpreadDirectionalityEnd.mfCurrent;
 	rGlobalLayout.fSpreadDistanceEnd = fPassStepScale * gSpreadDistanceEnd.mfCurrent;
 	rGlobalLayout.fSpreadDistanceFalloffEnd = fSpreadDistanceFalloffEnd;
 

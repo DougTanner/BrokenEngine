@@ -160,6 +160,17 @@ void PointLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolat
 		// Deposits bypass visible-sprite culling. Vulkan clips the quads after the vertex shader maps f4LightingArea to clip space.
 		if (gbLightingRefreshFrame && fLightingArea > 0.0f && (gpIsolatedLightingDeposit == nullptr || pEffectKey == gpIsolatedLightingDeposit))
 		{
+			// The minimum widens both sides of the deposit, and the intensity drops by the square of the old-to-new side ratio, so
+			// the total cast light stays. A deposit narrower than the minimum changes brightness with its place between texels.
+			// fLightingArea is a half size.
+			float fMinimumLightingArea = 0.5f * gfMinimumLightingDepositMeters;
+			if (fLightingArea < fMinimumLightingArea)
+			{
+				float fRatio = fLightingArea / fMinimumLightingArea;
+				fLightingIntensity *= fRatio * fRatio;
+				fLightingArea = fMinimumLightingArea;
+			}
+
 			XMFLOAT4A f4ProjectedPosition {};
 			XMStoreFloat4A(&f4ProjectedPosition, ProjectToBaseHeight(vecLocalPosition, rBasis));
 

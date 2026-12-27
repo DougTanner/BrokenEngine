@@ -33,63 +33,62 @@ layout (location = 2) out vec4 f4OutBlue;
 const float kfColorDeepenPower = 3.3f;
 
 const uint32_t kuiMinRingDirectionCount = 4u;
-const uint32_t kuiMaxRingDirectionCount = 55u;
+const uint32_t kuiMaxRingDirectionCount = 31u;
 
-// Precomputed per-ring (cosStep, sinStep, scaleEW, scaleNS) for kuiMinRingDirectionCount through kuiMaxRingDirectionCount.
-const vec4 kRingConstants[52] = vec4[52](
-	vec4(0.0f, 1.0f, 1.27323949f, 1.27323949f),
-	vec4(0.309017003f, 0.95105654f, 0.98363167f, 1.03425157f),
-	vec4(0.5f, 0.866025388f, 0.95492965f, 1.10265779f),
-	vec4(0.623489797f, 0.781831503f, 0.991628587f, 1.01713014f),
-	vec4(0.707106769f, 0.707106769f, 1.05478621f, 1.05478621f),
-	vec4(0.766044438f, 0.642787635f, 0.994930744f, 1.01027918f),
-	vec4(0.809017003f, 0.587785244f, 0.98363167f, 1.03425157f),
-	vec4(0.841253519f, 0.540640831f, 0.99660486f, 1.0068531f),
-	vec4(0.866025388f, 0.5f, 1.02349055f, 1.02349055f),
-	vec4(0.885456026f, 0.46472317f, 0.997568429f, 1.00489521f),
-	vec4(0.90096885f, 0.433883727f, 0.991628587f, 1.01713014f),
-	vec4(0.91354543f, 0.406736642f, 0.998173296f, 1.00367153f),
-	vec4(0.923879504f, 0.382683426f, 1.01305234f, 1.01305234f),
-	vec4(0.932472229f, 0.361241668f, 0.998577654f, 1.00285566f),
-	vec4(0.939692616f, 0.342020154f, 0.994930744f, 1.01027918f),
-	vec4(0.945817232f, 0.324699461f, 0.998861253f, 1.00228453f),
-	vec4(0.95105654f, 0.309017003f, 1.00830662f, 1.00830662f),
-	vec4(0.955572784f, 0.294755161f, 0.999067783f, 1.0018692f),
-	vec4(0.959492981f, 0.281732559f, 0.99660486f, 1.0068531f),
-	vec4(0.962917268f, 0.269796759f, 0.999222815f, 1.00155771f),
-	vec4(0.965925813f, 0.258819044f, 1.00575101f, 1.00575101f),
-	vec4(0.968583167f, 0.24868989f, 0.999342144f, 1.00131798f),
-	vec4(0.970941842f, 0.239315659f, 0.997568429f, 1.00489521f),
-	vec4(0.973044872f, 0.230615869f, 0.999435961f, 1.00112975f),
-	vec4(0.974927902f, 0.222520933f, 1.00421751f, 1.00421751f),
-	vec4(0.976620555f, 0.21497044f, 0.999511063f, 1.00097907f),
-	vec4(0.978147626f, 0.207911685f, 0.998173296f, 1.00367153f),
-	vec4(0.979529917f, 0.20129852f, 0.999572158f, 1.00085676f),
-	vec4(0.980785251f, 0.195090324f, 1.00322521f, 1.00322521f),
-	vec4(0.981928706f, 0.189251244f, 0.999622405f, 1.00075591f),
-	vec4(0.982973099f, 0.183749512f, 0.998577654f, 1.00285566f),
-	vec4(0.983929574f, 0.178556889f, 0.999664307f, 1.00067198f),
-	vec4(0.98480773f, 0.173648179f, 1.00254619f, 1.00254619f),
-	vec4(0.985615909f, 0.169000819f, 0.999699652f, 1.00060117f),
-	vec4(0.986361325f, 0.164594591f, 0.998861253f, 1.00228453f),
-	vec4(0.987050235f, 0.160411283f, 0.999729633f, 1.00054109f),
-	vec4(0.987688363f, 0.156434461f, 1.00206125f, 1.00206125f),
-	vec4(0.988280416f, 0.152649283f, 0.999755383f, 1.00048959f),
-	vec4(0.988830805f, 0.149042264f, 0.999067783f, 1.0018692f),
-	vec4(0.989343345f, 0.145601168f, 0.999777615f, 1.00044501f),
-	vec4(0.989821434f, 0.142314836f, 1.00170279f, 1.00170279f),
-	vec4(0.990268052f, 0.139173105f, 0.999796927f, 1.00040638f),
-	vec4(0.99068594f, 0.136166647f, 0.999222815f, 1.00155771f),
-	vec4(0.991077483f, 0.133286953f, 0.999813855f, 1.00037253f),
-	vec4(0.991444886f, 0.130526185f, 1.00143039f, 1.00143039f),
-	vec4(0.991789997f, 0.127877161f, 0.999828756f, 1.00034273f),
-	vec4(0.992114723f, 0.125333235f, 0.999342144f, 1.00131798f),
-	vec4(0.992420495f, 0.122888289f, 0.999841928f, 1.00031638f),
-	vec4(0.992708862f, 0.120536678f, 1.00121844f, 1.00121844f),
-	vec4(0.992981076f, 0.118273169f, 0.999853611f, 1.0002929f),
-	vec4(0.99323833f, 0.116092913f, 0.999435961f, 1.00112975f),
-	vec4(0.993481755f, 0.11399141f, 0.999864042f, 1.00027204f)
+// Precomputed per-ring (cosStep, sinStep) for kuiMinRingDirectionCount through kuiMaxRingDirectionCount.
+const vec2 kRingConstants[28] = vec2[28](
+	vec2(0.0f, 1.0f),
+	vec2(0.309017003f, 0.95105654f),
+	vec2(0.5f, 0.866025388f),
+	vec2(0.623489797f, 0.781831503f),
+	vec2(0.707106769f, 0.707106769f),
+	vec2(0.766044438f, 0.642787635f),
+	vec2(0.809017003f, 0.587785244f),
+	vec2(0.841253519f, 0.540640831f),
+	vec2(0.866025388f, 0.5f),
+	vec2(0.885456026f, 0.46472317f),
+	vec2(0.90096885f, 0.433883727f),
+	vec2(0.91354543f, 0.406736642f),
+	vec2(0.923879504f, 0.382683426f),
+	vec2(0.932472229f, 0.361241668f),
+	vec2(0.939692616f, 0.342020154f),
+	vec2(0.945817232f, 0.324699461f),
+	vec2(0.95105654f, 0.309017003f),
+	vec2(0.955572784f, 0.294755161f),
+	vec2(0.959492981f, 0.281732559f),
+	vec2(0.962917268f, 0.269796759f),
+	vec2(0.965925813f, 0.258819044f),
+	vec2(0.968583167f, 0.24868989f),
+	vec2(0.970941842f, 0.239315659f),
+	vec2(0.973044872f, 0.230615869f),
+	vec2(0.974927902f, 0.222520933f),
+	vec2(0.976620555f, 0.21497044f),
+	vec2(0.978147626f, 0.207911685f),
+	vec2(0.979529917f, 0.20129852f)
 );
+
+// Mean of four reads 0.375 of an output texel from its center along both axes. On the deposit's last mip, twice pass 0's
+// resolution, they form a tent one output texel wide each way; a box one texel wide lets a moving light jump from texel to
+// texel. No tap directions enter, so the deposit's own direction reaches the next pass unchanged.
+vec4 SampleTent(sampler2D lightSampler, vec2 f2Uv)
+{
+	vec2 f2Offset = 0.375f * fwidth(f2Uv);
+	vec4 f4Sum = texture(lightSampler, f2Uv + f2Offset);
+	f4Sum += texture(lightSampler, f2Uv - f2Offset);
+	f4Sum += texture(lightSampler, f2Uv + vec2(f2Offset.x, -f2Offset.y));
+	f4Sum += texture(lightSampler, f2Uv + vec2(-f2Offset.x, f2Offset.y));
+	return 0.25f * f4Sum;
+}
+
+// One tap's light of one color, weighted up when it arrived from the tap's direction so that light keeps moving away from its source.
+float PushedLight(vec4 f4Ewns, vec2 f2WorldDirection, float fDirectionality)
+{
+	float fTotal = dot(f4Ewns, vec4(1.0f));
+	// The cos^2 encoding makes this the arrival direction times sqrt(fTotal).
+	vec2 f2Arrival = sqrt(f4Ewns.xz) - sqrt(f4Ewns.yw);
+	// Rounding can take light that arrives straight against the tap just below zero, which the next square root and pass 0's color power cannot take.
+	return max(fTotal + fDirectionality * sqrt(fTotal) * dot(f2Arrival, f2WorldDirection), 0.0f);
+}
 
 void main()
 {
@@ -115,10 +114,9 @@ void main()
 	// Test the uniform pre-fade radius so implicit-LOD reads stay in dynamically uniform control flow.
 	if (bZeroSpreadDistance)
 	{
-		// Identical zero-radius taps normalize to identity for lit colors and zero for empty colors.
-		f4OutRed = texture(redSampler, f2InTexcoord);
-		f4OutGreen = texture(greenSampler, f2InTexcoord);
-		f4OutBlue = texture(blueSampler, f2InTexcoord);
+		f4OutRed = SampleTent(redSampler, f2InTexcoord);
+		f4OutGreen = SampleTent(greenSampler, f2InTexcoord);
+		f4OutBlue = SampleTent(blueSampler, f2InTexcoord);
 	}
 	else
 	{
@@ -134,7 +132,7 @@ void main()
 		f4OutGreen = vec4(0.0f);
 		f4OutBlue = vec4(0.0f);
 
-		// LightingUniforms.cpp precomputes the per-pass loop counts and directional weight-sum reciprocal across all rings.
+		// LightingUniforms.cpp precomputes the per-pass loop counts and tap weight-sum reciprocal across all rings.
 		const SpreadPassNormalizationLayout passNormalization = globalLayout.pSpreadPassNormalizations[uiPassIndex];
 		const uint32_t uiRingCount = passNormalization.uiRingCount;
 		const uint32_t uiDirectionCountBase = passNormalization.uiDirectionCountBase;
@@ -144,28 +142,23 @@ void main()
 			float fRingFalloff = 1.0f - fDistanceFalloff * (float(j + 1) / float(uiRingCount));
 
 			const uint32_t uiDirectionCount = uiDirectionCountBase + j;
-			const vec4 f4RingConstants = kRingConstants[clamp(uiDirectionCount, kuiMinRingDirectionCount, kuiMaxRingDirectionCount) - kuiMinRingDirectionCount];
-			const float fCosStep = f4RingConstants.x;
-			const float fSinStep = f4RingConstants.y;
-			const vec4 f4RingScale = f4RingConstants.zzww;
+			const vec2 f2RingConstants = kRingConstants[clamp(uiDirectionCount, kuiMinRingDirectionCount, kuiMaxRingDirectionCount) - kuiMinRingDirectionCount];
+			const float fCosStep = f2RingConstants.x;
+			const float fSinStep = f2RingConstants.y;
 
-			// Reset each ring to the positive-X unit vector to bound drift from incremental rotation.
-			vec2 f2Direction = vec2(1.0f, 0.0f);
+			// Reset each ring to the pass's first tap direction to bound drift from incremental rotation.
+			vec2 f2Direction = pushConstantsLayout.f4Pipeline.xy;
 			for (uint32_t i = 0; i < uiDirectionCount; ++i)
 			{
 				// Ring distance: total reach = fSpreadDistance, more rings = denser sampling (not wider spread)
 				vec2 f2Coord = f2InTexcoord + vec2(fAspectRatioX, fAspectRatioY) * (fSpreadDistance * (float(j + 1) / float(uiRingCount)) * f2Direction);
 
-				vec4 f4Red = texture(redSampler, f2Coord);
-				vec4 f4Green = texture(greenSampler, f2Coord);
-				vec4 f4Blue = texture(blueSampler, f2Coord);
-
-				// Weight each EWNS lobe (+x, -x, -y, +y in texcoord space) along f2Direction so each lobe sums to N / pi per ring.
-				vec4 f4DirectedAlign = max(vec4(f2Direction.x, -f2Direction.x, -f2Direction.y, f2Direction.y), vec4(0.0f)) * f4RingScale;
-				vec4 f4SpreadWeight = mix(vec4(1.0f), f4DirectedAlign, fDirectionality) * fRingFalloff;
-				f4OutRed += f4Red * f4SpreadWeight;
-				f4OutGreen += f4Green * f4SpreadWeight;
-				f4OutBlue += f4Blue * f4SpreadWeight;
+				vec2 f2WorldDirection = vec2(f2Direction.x, -f2Direction.y);
+				// Each color's total re-enters the EWNS lobes by the tap's own direction, so a light spreads alike toward every angle.
+				vec4 f4Lobes = fRingFalloff * LightingDepositDirectionEwns(-f2WorldDirection);
+				f4OutRed += f4Lobes * PushedLight(texture(redSampler, f2Coord), f2WorldDirection, fDirectionality);
+				f4OutGreen += f4Lobes * PushedLight(texture(greenSampler, f2Coord), f2WorldDirection, fDirectionality);
+				f4OutBlue += f4Lobes * PushedLight(texture(blueSampler, f2Coord), f2WorldDirection, fDirectionality);
 
 				// Advance to the next evenly-spaced direction by rotating f2Direction by one ring step.
 				f2Direction = vec2(f2Direction.x * fCosStep - f2Direction.y * fSinStep,
@@ -173,7 +166,7 @@ void main()
 			}
 		}
 
-		float fWeightSumInverse = passNormalization.f2WeightSumInverse.x;
+		float fWeightSumInverse = passNormalization.fWeightSumInverse;
 		f4OutRed *= fWeightSumInverse;
 		f4OutGreen *= fWeightSumInverse;
 		f4OutBlue *= fWeightSumInverse;

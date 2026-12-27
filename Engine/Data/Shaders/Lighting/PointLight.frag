@@ -49,8 +49,9 @@ void main()
 		discard;
 
 	const vec2 f2Center = vec2(0.5f, 0.5f);
-	vec4 f4Texture = texture(sampler2D(pTextures[nonuniformEXT(int32_t(f4InParams.x + 0.4f))], texturesSampler), f2Center + Rotate(f2InTexcoord - f2Center, f4InParams.z));
-	float fAlpha = f4Color.a * f4Texture.a;
+	vec2 f2Texcoord = f2Center + Rotate(f2InTexcoord - f2Center, f4InParams.z);
+	vec4 f4Picture = SampleLightPicture(pTextures[nonuniformEXT(int32_t(f4InParams.x + 0.4f))], texturesSampler, f2Texcoord, dFdx(f2Texcoord), dFdy(f2Texcoord));
+	float fAlpha = f4Color.a * f4Picture.a;
 
 	vec2 f2Dir = f2InWorldPosition - f2InWorldCenter;
 	float fDist = length(f2Dir);
@@ -69,8 +70,8 @@ void main()
 		discard;
 
 	float fEdgeFade = LightingDepositEdgeFade(gl_FragCoord.xy, globalLayout.f2LightingDepositSizeInverse);
-	vec4 f4Base = f4Direction * (f4InParams.y * fAlpha * fEdgeFade);
-	f4OutColorRed = f4Base * (f4Color.r * f4Texture.r);
-	f4OutColorGreen = f4Base * (f4Color.g * f4Texture.g);
-	f4OutColorBlue = f4Base * (f4Color.b * f4Texture.b);
+	vec4 f4Base = f4Direction * (f4InParams.y * f4Color.a * fEdgeFade);
+	f4OutColorRed = f4Base * (f4Color.r * f4Picture.r);
+	f4OutColorGreen = f4Base * (f4Color.g * f4Picture.g);
+	f4OutColorBlue = f4Base * (f4Color.b * f4Picture.b);
 }

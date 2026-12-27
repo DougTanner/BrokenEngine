@@ -807,7 +807,7 @@ void TextureManager::BlurLightingTexture(common::crc_t crc, int64_t iDescriptorS
 			.textureFlags = {},
 			.name = "LightingBlurIntermediate",
 			.vkImageCreateFlags = 0,
-			.vkFormat = shaders::kVkFormatCombine,
+			.vkFormat = shaders::kVkFormatLightingBlur,
 			.vkExtent3D = VkExtent3D {.width = static_cast<uint32_t>(iBlurWidth), .height = static_cast<uint32_t>(iBlurHeight), .depth = 1},
 			.iMipLevels = 1,
 			.iArrayLayers = 1,

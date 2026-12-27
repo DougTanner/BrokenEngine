@@ -88,7 +88,7 @@ public:
 	// mirrors mShadowPipelineNames in DynamicPipelines)
 	std::vector<std::string> mSpreadPipelineNames;
 
-	// Combine pipeline (tone map accumulate → UNORM, all 3 colors in one dispatch)
+	// Combine pipeline (tone map accumulate, all 3 colors in one dispatch)
 	Pipeline mCombinePipeline;
 
 	// Temporal-accumulation pass after combine: reprojects + EMA-blends the 3 directional combine outputs in place against history

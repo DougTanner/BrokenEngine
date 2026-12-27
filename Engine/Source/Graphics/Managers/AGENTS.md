@@ -346,10 +346,10 @@ extent and mip count to recording and uniform publication. Creation re-arms
 cascades' images and pipelines remain resident while FFT or cascade 2 is
 inactive.
 
-Lighting deposits size the deposit mip chain so its final mip matches spread
-pass 0's extent, and every deposit mip must be shader-readable before spread
-runs (`RenderTargetTextures::CreateLightingTextures` owns the attachment
-setup and `CommandBufferRecordMain::RecordLightingDeposit` owns the mip-blit
+The lighting deposit mip chain is sized for the reads of `LightingSpread.frag`'s
+`SampleTent`, and every deposit mip must be shader-readable before spread runs
+(`RenderTargetTextures::CreateLightingTextures` owns the sizing and attachment
+setup, and `CommandBufferRecordMain::RecordLightingDeposit` owns the mip-blit
 mechanics).
 
 HDR bloom owns a single-mip per-level `mBloomTextures` pyramid
