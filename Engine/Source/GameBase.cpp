@@ -838,8 +838,7 @@ void GameBase::Render()
 
 bool GameBase::ShouldUseCrosshair() const
 {
-	auto it = mCells.find(game::gpClientSession->mpRuntime->mClientGridCoordinate);
-	return it != mCells.end() && it->second.TailFrame() != nullptr && !(mGameFlags & GameFlags::kMainMenu) && meUiState == UiState::kNone;
+	return mCells.contains(game::gpClientSession->mpRuntime->mClientGridCoordinate) && !(mGameFlags & GameFlags::kMainMenu) && meUiState == UiState::kNone;
 }
 #endif // BT_CLIENT
 

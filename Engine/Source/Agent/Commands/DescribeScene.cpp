@@ -51,12 +51,7 @@ static nlohmann::json BuildCellState(GridCoord coordinate, const Cell& rCell)
 		result["lastServerUpdateTick"] = lastUpdateIt->first;
 	}
 
-	result["tailTick"] = -1;
-	const game::Frame* pTailFrame = rCell.TailFrame();
-	if (pTailFrame != nullptr)
-	{
-		result["tailTick"] = pTailFrame->interpolate.iTick;
-	}
+	result["tailTick"] = rCell.TailFrame().interpolate.iTick;
 	return result;
 }
 

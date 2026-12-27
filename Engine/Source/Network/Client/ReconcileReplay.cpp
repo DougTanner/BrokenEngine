@@ -205,10 +205,7 @@ static void ReconcileCoord(CoordWork& rWork, const ReconcileInputs& rInputs)
 
 	// Capture pre-reconcile ring tail tick so ReconcileReplayCoord can distinguish actual
 	// re-simulation (replay of a tick that already existed) from first-time forward sim.
-	if (const game::Frame* pTail = rCell.TailFrame(); pTail != nullptr)
-	{
-		rScratch.iPreReconcileTailTick = pTail->interpolate.iTick;
-	}
+	rScratch.iPreReconcileTailTick = rCell.TailFrame().interpolate.iTick;
 
 	CrcFastPathCoordResult fastPathResult {};
 	if (ApplyCrcFastPath(rWork, rInputs, fastPathResult))

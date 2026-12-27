@@ -94,14 +94,10 @@ void CommandDesynchronizationProbe(const nlohmann::json& rParameters, nlohmann::
 	{
 		throw std::runtime_error("desync_probe requires a current client frame");
 	}
-	const game::Frame* pCurrentFrame = it->second.TailFrame();
-	if (pCurrentFrame == nullptr)
-	{
-		throw std::runtime_error("desync_probe requires a current client frame");
-	}
+	const game::Frame& rCurrentFrame = it->second.TailFrame();
 
-	int64_t iTick = pCurrentFrame->interpolate.iTick;
-	common::crc_t uiExpectedCrc = pCurrentFrame->postRender.uiSharedCrc;
+	int64_t iTick = rCurrentFrame.interpolate.iTick;
+	common::crc_t uiExpectedCrc = rCurrentFrame.postRender.uiSharedCrc;
 	common::crc_t uiActualCrc = uiExpectedCrc ^ static_cast<common::crc_t>(1);
 
 	for (int64_t i = 0; i < iDesynchronizationReportCount; ++i)
@@ -121,7 +117,7 @@ void CommandDesynchronizationProbe(const nlohmann::json& rParameters, nlohmann::
 		}
 
 		std::unique_ptr<game::Frame> pSnapshot = std::make_unique<game::Frame>();
-		engine::TransferViaStream(*pCurrentFrame, *pSnapshot);
+		engine::TransferViaStream(rCurrentFrame, *pSnapshot);
 
 		engine::ReconcileDesyncInfo desynchronizationInformation
 		{

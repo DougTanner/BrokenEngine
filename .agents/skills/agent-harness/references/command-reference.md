@@ -330,10 +330,10 @@ when that window must be observed or clicked.
   them only after adding the center offset of the axial delta
   `[dq,dr] = coord - basisCoord`, which is `[dq * 779.42, dq * 450 + dr * 900]`
   meters. An island's `local` is its placement center in its cell's meters.
-  `cellStates` has one row per `subscribedCoords` entry, whether or not the cell
-  has a snapshot, and reports that cell's reconciliation state: `confirmedTick`
-  is -1 until the cell adopts a full state, and again after a resync reset, and
-  `tailTick` is the newest snapshot tick, or -1 with no snapshot.
+  `cellStates` has one row per `subscribedCoords` entry and reports that cell's
+  reconciliation state: `confirmedTick` is -1 until the cell adopts a full
+  state, and again after a resync reset, and `tailTick` is the newest snapshot
+  tick.
 - `query_profile`: no params (only an empty object is accepted). Client-only
   profile query; returns `gpuTimers[{index,name,currentUs,averageUs,maxUs}]` for
   every timer row, including zeros, frame-coherent

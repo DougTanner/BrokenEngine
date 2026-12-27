@@ -130,13 +130,12 @@ struct Cell
 	int64_t iLastReplayConfirmedTick = -1;
 	int64_t iLastReplayServerUpdateCount = -1;
 
-	const game::Frame* TailFrame() const
+	const game::Frame& TailFrame() const
 	{
-		if (iSnapshotCount == 0)
-		{
-			return nullptr;
-		}
-		return ppSnapshots[SnapshotIndex(iSnapshotHead, iSnapshotCount - 1)].get();
+		ASSERT(iSnapshotCount > 0);
+		int64_t iPhysical = SnapshotIndex(iSnapshotHead, iSnapshotCount - 1);
+		ASSERT(ppSnapshots[iPhysical] != nullptr);
+		return *ppSnapshots[iPhysical];
 	}
 #endif // BT_CLIENT
 };

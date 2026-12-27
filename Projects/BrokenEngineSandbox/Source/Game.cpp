@@ -132,10 +132,9 @@ void Game::UpdateCameraShake()
 	}
 
 	auto it = mCells.find(shakeCoordinate);
-	const Frame* pTailFrame = it != mCells.end() ? it->second.TailFrame() : nullptr;
-	if (pTailFrame != nullptr)
+	if (it != mCells.end())
 	{
-		const Frame& rCurrentFrame = *pTailFrame;
+		const Frame& rCurrentFrame = it->second.TailFrame();
 
 		std::optional<ShipLocator> optionalOwnedEntity = FindShipByGlobalId(rCurrentFrame, focusedGlobalIdentifier);
 		if (optionalOwnedEntity)
