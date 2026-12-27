@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-27T17:03:38.510Z","dependsOn":[],"tier":3} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-27T17:03:38.510Z","dependsOn":["Documents/Plans/Tools/NameMainForSharedClaims.md"],"tier":3} -->
 # Keep the Claim Refs of Finished Plans When Another Branch Is Checked Out
 
 ## Context

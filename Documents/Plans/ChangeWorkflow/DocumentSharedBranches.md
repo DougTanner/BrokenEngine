@@ -15,12 +15,14 @@ use. The approved design is
 Add one reference, `.agents/references/shared-branch.md`, with the decisions no
 script can make. Every other document gets a pointer or a corrected statement.
 
-The reference covers: when to use a shared branch; starting one; that its Plans
-are written on it; when to bring main in, with the builds and the review the
-merge needs; evaluating; shipping, whole or in parts; ending; and that a changed
-AgentTools source takes effect only after shipping. It leaves out what scripts
-print or enforce: the order of landing steps, the result codes, the list of
-reviews, the prefix rule, and the table of shared outputs.
+The reference covers: when to use a shared branch; starting one, where the agent
+first checks that local main is pushed and otherwise stops and asks the user to
+push it; that its Plans are written on it; when to bring main in, with the
+builds and the review the merge needs; evaluating; shipping, whole or in parts;
+ending; and that a changed AgentTools source takes effect only after shipping.
+It leaves out what scripts print or enforce: the order of landing steps, the
+result codes, the list of reviews, the prefix rule, and the table of shared
+outputs.
 
 In `.agents/references/change-workflow.md`, keep the `Primary` definition and
 add one sentence: a session whose target is a `shared/<name>` branch lands there
@@ -81,6 +83,9 @@ The fixture is `Design.txt` `## Check fixture`.
   its limit for each.
 - `Invoke-StaticChecks.ps1` reports no failure and `instruction-size` stays
   within the limit above.
+- The message after landing tells the user, in plain words, to push main to
+  GitHub before the first shared branch is started: the branch is cut from the
+  main GitHub holds, and no agent pushes main.
 
 ## Notes
 
