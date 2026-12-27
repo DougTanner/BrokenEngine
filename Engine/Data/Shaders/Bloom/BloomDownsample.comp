@@ -97,7 +97,7 @@ void main()
 		f3Out = 0.500f * f3G0 + 0.125f * (f3G1 + f3G2 + f3G3 + f3G4);
 	}
 
-	// No later downsample reads the coarsest mip, so applying its PSF weight here skips a coarsest-mip upsample pass.
+	// No later downsample reads the coarsest mip and BloomUpsample.comp never writes it, so pfBloomMipWeights[iMip] is applied here.
 	if (iMip == iLastMip)
 	{
 		f3Out *= mainLayout.pfBloomMipWeights[iMip];
