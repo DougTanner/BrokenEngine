@@ -40,7 +40,7 @@ inline Wrapper gBloomThreshold(0.915423f, 0.0f, 2.0f);
 inline Wrapper gBloomSoftKnee(0.5f, 0.0f, 1.0f);
 inline Wrapper gBloomMaxLuminance(32.813435f, 1.0f, 64.0f);
 inline Wrapper gBloomScatter(1.166666f, 0.0f, 2.0f);
-inline Wrapper gBloomFilterRadius(0.0f, 0.0f, 1.0f);
+inline Wrapper gBloomFilterRadius(0.0f, 0.0f, 1.0f); // Default tuned by eye: the upsample deliberately adds no tent blur of its own.
 inline Wrapper gVisibleLightIntensity(64.0f, 0.0f, 128.0f);
 
 } // namespace engine
