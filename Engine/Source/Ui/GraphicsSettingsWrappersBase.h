@@ -40,6 +40,7 @@ inline Wrapper gUiTheme(UiTheme::kNavalSteel, std::vector<UiTheme> {UiTheme::kNa
 inline Wrapper gSmokeEnabled(true);
 inline Wrapper gWindEnabled(true);
 inline Wrapper gLightingEnabled(true);
+inline Wrapper gBloomEnabled(true);
 inline Wrapper gSunAngleOverride(1.15f, 0.0f, XM_2PI);
 
 inline UiTheme GetUiTheme()

@@ -21,11 +21,12 @@ enum class GraphicsSettingsFlags : uint8_t
 	kSmoke             = 1 << 4,
 	kWind              = 1 << 5,
 	kLighting          = 1 << 6,
+	kBloom             = 1 << 7,
 };
 
 struct GraphicsSettings
 {
-	static constexpr int64_t kiVersion = 30;
+	static constexpr int64_t kiVersion = 31;
 
 	common::Flags<GraphicsSettingsFlags> flags {};
 	uint8_t puiPadding[3] {};
@@ -123,6 +124,7 @@ void SaveGraphicsSettings()
 	graphicsSettings.flags.Set(GraphicsSettingsFlags::kSmoke, gSmokeEnabled.Get<bool>());
 	graphicsSettings.flags.Set(GraphicsSettingsFlags::kWind, gWindEnabled.Get<bool>());
 	graphicsSettings.flags.Set(GraphicsSettingsFlags::kLighting, gLightingEnabled.Get<bool>());
+	graphicsSettings.flags.Set(GraphicsSettingsFlags::kBloom, gBloomEnabled.Get<bool>());
 
 	WriteVersionedFile(kpcGraphicsSettingsPath, graphicsSettings);
 }
@@ -130,11 +132,8 @@ void SaveGraphicsSettings()
 // Returns the first invalid field's name, or nullptr when every checked field is valid.
 static const char* FindInvalidGraphicsSetting(const GraphicsSettings& rGraphicsSettings)
 {
-	static constexpr uint8_t kuiValidFlags = std::to_underlying(GraphicsSettingsFlags::kFullscreen) | std::to_underlying(GraphicsSettingsFlags::kMultisampling) | std::to_underlying(GraphicsSettingsFlags::kAnisotropy) | std::to_underlying(GraphicsSettingsFlags::kSampleShading) | std::to_underlying(GraphicsSettingsFlags::kSmoke) | std::to_underlying(GraphicsSettingsFlags::kWind) | std::to_underlying(GraphicsSettingsFlags::kLighting);
-	if ((std::to_underlying(rGraphicsSettings.flags.meFlags) & ~kuiValidFlags) != 0)
-	{
-		return "flags";
-	}
+	static constexpr uint8_t kuiValidFlags = std::to_underlying(GraphicsSettingsFlags::kFullscreen) | std::to_underlying(GraphicsSettingsFlags::kMultisampling) | std::to_underlying(GraphicsSettingsFlags::kAnisotropy) | std::to_underlying(GraphicsSettingsFlags::kSampleShading) | std::to_underlying(GraphicsSettingsFlags::kSmoke) | std::to_underlying(GraphicsSettingsFlags::kWind) | std::to_underlying(GraphicsSettingsFlags::kLighting) | std::to_underlying(GraphicsSettingsFlags::kBloom);
+	static_assert(kuiValidFlags == std::numeric_limits<uint8_t>::max(), "Every GraphicsSettingsFlags bit is defined; restore a runtime mask check if a bit is freed or widened");
 
 	if (!gPresentMode.IsAllowed(static_cast<float>(rGraphicsSettings.vkPresentMode)))
 	{
@@ -293,6 +292,7 @@ void LoadGraphicsSettings()
 		gSmokeUpdateCadence.Set(graphicsSettings.fSmokeUpdateCadence);
 		gWindEnabled.Set(graphicsSettings.flags & GraphicsSettingsFlags::kWind);
 		gLightingEnabled.Set(graphicsSettings.flags & GraphicsSettingsFlags::kLighting);
+		gBloomEnabled.Set(graphicsSettings.flags & GraphicsSettingsFlags::kBloom);
 		LoadGraphicsQualityLevel(gWaterLevel, graphicsSettings.uiWaterLevel);
 		gWaterFoamSystemEnabled.Set(graphicsSettings.uiWaterFoamEnabled != 0);
 		gBreakRepetition.Set(graphicsSettings.uiBreakRepetition != 0);
@@ -333,6 +333,7 @@ void ResetGraphicsSettings()
 	gSmokeUpdateCadence.mfCurrent = gSmokeUpdateCadence.mfDefault;
 	gWindEnabled.mfCurrent = gWindEnabled.mfDefault;
 	gLightingEnabled.mfCurrent = gLightingEnabled.mfDefault;
+	gBloomEnabled.mfCurrent = gBloomEnabled.mfDefault;
 
 	gWaterLevel.mfCurrent = gWaterLevel.mfDefault;
 	gTerrainShadowsLevel.mfCurrent = gTerrainShadowsLevel.mfDefault;

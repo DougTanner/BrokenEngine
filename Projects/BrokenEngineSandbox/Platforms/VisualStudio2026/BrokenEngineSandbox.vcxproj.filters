@@ -214,6 +214,9 @@
     <Filter Include="Game\Input">
       <UniqueIdentifier>{a736ede6-f271-4ec7-9e8d-e9752d47acf3}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Engine\Data\Shaders\Bloom">
+      <UniqueIdentifier>{1cd1aa0c-1b0c-444c-b1d7-6b7d4ce9d070}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\..\..\Engine\Source\Graphics\Debug\DebugRender.h">
@@ -1876,6 +1879,12 @@
     </None>
     <None Include="..\..\..\..\Engine\Data\Shaders\Wind\WindSpread.comp">
       <Filter>Engine\Data\Shaders\Wind</Filter>
+    </None>
+    <None Include="..\..\..\..\Engine\Data\Shaders\Bloom\BloomDownsample.comp">
+      <Filter>Engine\Data\Shaders\Bloom</Filter>
+    </None>
+    <None Include="..\..\..\..\Engine\Data\Shaders\Bloom\BloomUpsample.comp">
+      <Filter>Engine\Data\Shaders\Bloom</Filter>
     </None>
   </ItemGroup>
 </Project>

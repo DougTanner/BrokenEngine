@@ -1,0 +1,45 @@
+#version 460
+
+#include "ShaderLayouts.h"
+
+layout (local_size_x = kiComputeTileSize, local_size_y = kiComputeTileSize) in;
+
+layout (push_constant) uniform pushConstants
+{
+	PushConstantsLayout pushConstantsLayout;
+};
+
+layout (set = 0, binding = kiGlobalBindingMainUniform) uniform mainUniform
+{
+	MainLayout mainLayout;
+};
+
+layout (set = 1, binding = kiBloomBindingSource) uniform sampler2D coarserSampler;
+layout (set = 1, binding = kiBloomBindingDestination, rgba16f) uniform image2D dstImage; // kVkFormatBloom
+
+void main()
+{
+	ivec2 i2Texel = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(i2Texel, imageSize(dstImage))))
+	{
+		return;
+	}
+
+	int iMip = int(pushConstantsLayout.f4Pipeline.x + 0.5f);
+	vec2 f2Uv = (vec2(i2Texel) + 0.5f) * mainLayout.pf2BloomSizeInverse[iMip + 1];
+	vec2 f2CoarseStep = mainLayout.pf2BloomUpsampleCoarseStep[iMip];
+
+	vec3 f3Upsampled = textureLod(coarserSampler, f2Uv + vec2(-f2CoarseStep.x, -f2CoarseStep.y), 0.0f).rgb
+	                 + textureLod(coarserSampler, f2Uv + vec2(f2CoarseStep.x, -f2CoarseStep.y), 0.0f).rgb
+	                 + textureLod(coarserSampler, f2Uv + vec2(-f2CoarseStep.x, f2CoarseStep.y), 0.0f).rgb
+	                 + textureLod(coarserSampler, f2Uv + vec2(f2CoarseStep.x, f2CoarseStep.y), 0.0f).rgb
+	                 + 2.0f * (textureLod(coarserSampler, f2Uv + vec2(0.0f, -f2CoarseStep.y), 0.0f).rgb
+	                         + textureLod(coarserSampler, f2Uv + vec2(-f2CoarseStep.x, 0.0f), 0.0f).rgb
+	                         + textureLod(coarserSampler, f2Uv + vec2(f2CoarseStep.x, 0.0f), 0.0f).rgb
+	                         + textureLod(coarserSampler, f2Uv + vec2(0.0f, f2CoarseStep.y), 0.0f).rgb)
+	                 + 4.0f * textureLod(coarserSampler, f2Uv, 0.0f).rgb;
+	f3Upsampled *= (1.0f / 16.0f);
+
+	vec3 f3Current = imageLoad(dstImage, i2Texel).rgb * mainLayout.pfBloomMipWeights[iMip];
+	imageStore(dstImage, i2Texel, vec4(f3Current + f3Upsampled, 1.0f));
+}

@@ -5,6 +5,7 @@
 #include "Data/Shader.h"
 #include "Graphics/Objects/PipelineDescriptorWriter.h"
 #include "Ui/LightingWrappersBase.h"
+#include "Ui/PbrWrappersBase.h"
 #include "Ui/WrapperBase.h"
 
 #include "Profile/ProfileRows.h"
@@ -77,6 +78,7 @@ void AreaLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolate
 	float fAreaMultiplier = gAreaLightAreaMultiplier.mfCurrent;
 	float fLinearMultiplier = std::sqrt(fAreaMultiplier);
 	float fForcedSquare = gAreaLightForcedSquare.mfCurrent;
+	float fVisibleLightIntensity = gVisibleLightIntensity.mfCurrent;
 	XMVECTOR vecHorizontalMask = XMVectorSelectControl(1, 1, 0, 0);
 
 	for (int64_t i = 0; i < rCurrent.iCount; ++i)
@@ -90,7 +92,7 @@ void AreaLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolate
 
 		const AreaLightsType& rType = AreaLightsInterpolate::sTypes.at(rCurrent.puiTypeIndices[i]);
 		float fIntensityMultiplier = rCurrent.pfIntensityMultipliers[i];
-		float fVisibleIntensity = rType.pVisibleIntensityWrapper != nullptr ? rType.pVisibleIntensityWrapper->mfCurrent : rType.fVisibleIntensity;
+		float fVisibleIntensity = (rType.pVisibleIntensityWrapper != nullptr ? rType.pVisibleIntensityWrapper->mfCurrent : rType.fVisibleIntensity) * fVisibleLightIntensity;
 		float fLightingSize = (rType.pLightingSizeWrapper != nullptr ? rType.pLightingSizeWrapper->mfCurrent : rType.fLightingSize) * rCurrent.pfLightingSizeScales[i];
 		float fLightingIntensity = rType.pLightingIntensityWrapper != nullptr ? rType.pLightingIntensityWrapper->mfCurrent : rType.fLightingIntensity;
 

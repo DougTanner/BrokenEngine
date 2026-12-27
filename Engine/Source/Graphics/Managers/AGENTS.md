@@ -130,8 +130,10 @@ The HDR attachments (color, depth, MSAA) are single images reused every frame in
 flight, so the incoming `EXTERNAL -> 0` subpass dependency must keep depth stage
 and access (`EARLY|LATE_FRAGMENT_TESTS` + `DEPTH_STENCIL_ATTACHMENT_WRITE`) in
 its src scopes against the previous frame's depth write. Its `FRAGMENT_SHADER`
-src stage covers, by submission order, the previous frame's HDR resolve, which
-samples the color attachment.
+and `COMPUTE_SHADER` src stages cover, by submission order, the previous frame's
+HDR resolve and Mip 0 bloom downsample sampling of the color attachment; the
+outgoing `0 -> EXTERNAL` dependency makes the color write available to both
+`FRAGMENT_SHADER` and `COMPUTE_SHADER` reads.
 
 ### CommandBufferManager
 
@@ -178,6 +180,17 @@ re-record mechanism.
   depth clear, an untimed UI depth prepass and opaque models. Transparent models
   follow in both cases. Only the first UI depth prepass writes its timer
   queries.
+- `RecordCommandBuffers` latches `CommandBufferManagerFlags::kBloomRecorded` in
+  `mFlags` once from `!CommandBufferRecordMain::IsDebugTextureActive()` and
+  `gBloomEnabled.Get<bool>()` before recording framebuffers (sharing
+  `IsDebugTextureActive()` with `RecordImageRenderPass`), gating both
+  `RecordBloom` (inside `kGpuTimerImage` under `kGpuTimerBloom`, immediately
+  after `RecordImageRenderPass`) and `RenderLightingMain`'s published
+  `fBloomStrength`. `gBloomEnabled` and `gDebugTexture` changes request
+  `DestroyType::kCommandBuffers` (`Graphics::Refresh`). `RecordBloom` runs
+  `BloomDownsample` across `mBloomTextures` and bottom-up in-place
+  `BloomUpsample`, leaving every mip parked in `kShaderReadOnly`
+  (`../../../Data/Shaders/Bloom/AGENTS.md`).
 - Global submission runs on a `PersistentWorker`; the main thread waits for it
   before submitting Main and then ImGui. Data the worker reads must be written
   before its wake.
@@ -338,6 +351,14 @@ pass 0's extent, and every deposit mip must be shader-readable before spread
 runs (`RenderTargetTextures::CreateLightingTextures` owns the attachment
 setup and `CommandBufferRecordMain::RecordLightingDeposit` owns the mip-blit
 mechanics).
+
+HDR bloom owns a single-mip per-level `mBloomTextures` pyramid
+(`RenderTargetTextures::CreateBloomTextures`), sized from
+`gpGraphics->mFramebufferVkExtent2D`, cleared to black at creation, and parked
+in `TextureLayout::kShaderReadOnly`.
+`TextureManager::DestroyScreenDependentResources` clears `mBloomTextures` during
+screen-dependent recreation, and full teardown destroys them via
+`Texture::~Texture()` before device destruction.
 
 ### TextureUploadManager
 

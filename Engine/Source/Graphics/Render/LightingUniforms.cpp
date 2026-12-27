@@ -308,6 +308,59 @@ void RenderLightingMain(int64_t iCommandBuffer)
 	rMainLayout.fColorGradingContrast = gColorGradingContrast.mfCurrent;
 	rMainLayout.fColorGradingTemperature = gColorGradingTemperature.mfCurrent;
 
+	rMainLayout.fBloomStrength = (gpCommandBufferManager->mFlags & CommandBufferManagerFlags::kBloomRecorded) ? gBloomStrength.mfCurrent : 0.0f;
+	float fBloomThreshold = gBloomThreshold.mfCurrent;
+	float fBloomKnee = fBloomThreshold * gBloomSoftKnee.mfCurrent;
+	rMainLayout.fBloomThreshold = fBloomThreshold;
+	rMainLayout.fBloomThresholdMinusKnee = fBloomThreshold - fBloomKnee;
+	rMainLayout.fBloomKneeDouble = 2.0f * fBloomKnee;
+	rMainLayout.fBloomKneeScaleInverse = 1.0f / (4.0f * fBloomKnee + shaders::kfEpsilon);
+	rMainLayout.fBloomMaxLuminance = gBloomMaxLuminance.mfCurrent;
+
+	const std::vector<Texture>& rBloomTextures = gpTextureManager->mRenderTargetTextures.mBloomTextures;
+	int64_t iBloomMipCount = std::ssize(rBloomTextures);
+	ASSERT(iBloomMipCount >= 1 && iBloomMipCount <= shaders::kiMaxBloomMipCount);
+
+	// Stage bloom arrays on the stack before copying once into write-combined rMainLayout.
+	float pfBloomMipWeights[shaders::kiMaxBloomMipCount] {};
+	float fBloomRatio = 0.15f + 1.15f * gBloomScatter.mfCurrent;
+	float fBloomWeight = 1.0f;
+	float fBloomWeightSum = 0.0f;
+	for (int64_t i = 0; i < iBloomMipCount; ++i)
+	{
+		pfBloomMipWeights[i] = fBloomWeight;
+		fBloomWeightSum += fBloomWeight;
+		fBloomWeight *= fBloomRatio;
+	}
+	float fBloomWeightSumInverse = 1.0f / fBloomWeightSum;
+	for (int64_t i = 0; i < iBloomMipCount; ++i)
+	{
+		pfBloomMipWeights[i] *= fBloomWeightSumInverse;
+	}
+
+	shaders::vec2 pf2BloomSizeInverse[shaders::kiMaxBloomMipCount + 1] {};
+	VkExtent3D vkHdrExtent = gpSwapchainManager->mHdrTexture.mInfo.vkExtent3D;
+	pf2BloomSizeInverse[0].x = 1.0f / static_cast<float>(vkHdrExtent.width);
+	pf2BloomSizeInverse[0].y = 1.0f / static_cast<float>(vkHdrExtent.height);
+	for (int64_t i = 0; i < iBloomMipCount; ++i)
+	{
+		VkExtent3D vkMipExtent = rBloomTextures.at(i).mInfo.vkExtent3D;
+		pf2BloomSizeInverse[i + 1].x = 1.0f / static_cast<float>(vkMipExtent.width);
+		pf2BloomSizeInverse[i + 1].y = 1.0f / static_cast<float>(vkMipExtent.height);
+	}
+
+	shaders::vec2 pf2BloomUpsampleCoarseStep[shaders::kiMaxBloomMipCount] {};
+	float fBloomFilterRadius = gBloomFilterRadius.mfCurrent;
+	for (int64_t i = 0; i < iBloomMipCount - 1; ++i)
+	{
+		pf2BloomUpsampleCoarseStep[i].x = fBloomFilterRadius * pf2BloomSizeInverse[i + 2].x;
+		pf2BloomUpsampleCoarseStep[i].y = fBloomFilterRadius * pf2BloomSizeInverse[i + 2].y;
+	}
+
+	std::copy(std::begin(pfBloomMipWeights), std::end(pfBloomMipWeights), std::begin(rMainLayout.pfBloomMipWeights));
+	std::copy(std::begin(pf2BloomSizeInverse), std::end(pf2BloomSizeInverse), std::begin(rMainLayout.pf2BloomSizeInverse));
+	std::copy(std::begin(pf2BloomUpsampleCoarseStep), std::end(pf2BloomUpsampleCoarseStep), std::begin(rMainLayout.pf2BloomUpsampleCoarseStep));
+
 	rMainLayout.fPbrMipmapCount = static_cast<float>(gpTextureManager->mTextureMap.at(TextureManager::kPrefilteredCubemapCrcs[gPbrIblPrefilteredTexture.GetIndex()]).mInfo.iMipLevels);
 	rMainLayout.fPbrSmoke = gPbrSmoke.mfCurrent;
 

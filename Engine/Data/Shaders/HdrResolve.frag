@@ -15,6 +15,7 @@ layout (set = 0, binding = kiGlobalBindingMainUniform) uniform mainUniform
 
 // HDR scene color (R16G16B16A16_SFLOAT), sampled fullscreen
 layout (set = 1, binding = 2) uniform sampler2D hdrSampler;
+layout (set = 1, binding = kiHdrResolveBindingBloom) uniform sampler2D bloomSampler;
 
 // Input
 layout (location = 0) in flat int iInInstanceIndex;
@@ -44,10 +45,15 @@ void main()
 		return;
 	}
 
-	// Exposure -> ACES tone map the accumulated HDR scene
+	// Exposure -> bloom -> ACES tone map the accumulated HDR scene
 	vec3 hdr = texel.rgb;
 	hdr = min(hdr, vec3(65000.0f)); // Kill F16 Inf
 	hdr *= mainLayout.fPbrExposure;
+	if (mainLayout.fBloomStrength > 0.0f)
+	{
+		// Explicit LOD avoids implicit derivative dependence after the dynamically nonuniform early return above.
+		hdr += textureLod(bloomSampler, f2InTexcoord, 0.0f).rgb * mainLayout.fBloomStrength;
+	}
 	vec3 mapped = ACESFilm(hdr);
 
 	// Saturation: mix toward Rec.709 luminance

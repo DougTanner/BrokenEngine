@@ -143,6 +143,8 @@ PipelineManager::PipelineManager()
 
 	CreateParticlePipelines();
 
+	CreateBloomPipelines();
+
 	// HDR resolve: fullscreen quad sampling the F16 scene intermediate, tone-mapping + color-grading into the
 	// swapchain (mVkRenderPass). kRenderTarget forces samples=1 to match the single-sample present pass.
 	mpPipelines[kPipelineHdrResolve].Create(
@@ -158,6 +160,7 @@ PipelineManager::PipelineManager()
 			{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
 			{.flags = DescriptorFlags::kMainLayoutUniformBuffers},
 			{.flags = DescriptorFlags::kCombinedSamplers, .pTexture = &gpSwapchainManager->mHdrTexture},
+			{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiHdrResolveBindingBloom, .pTexture = &gpTextureManager->mRenderTargetTextures.mBloomTextures.at(0)},
 		},
 	});
 
@@ -396,6 +399,70 @@ void PipelineManager::CreateParticlePipelines()
 	}
 
 	mDynamicPipelines.CreateFlipbookParticlePipelines(ParticleManager::kuiFlipbookCrc, ParticleManager::kpcFlipbookName, ParticleManager::kiMaxFlipbookParticles, mppExplosionFlipbookTextures);
+}
+
+void PipelineManager::CreateBloomPipelines()
+{
+	static constexpr std::string_view kpBloomDownsampleNames[] =
+	{
+		"BloomDownsample0",
+		"BloomDownsample1",
+		"BloomDownsample2",
+		"BloomDownsample3",
+		"BloomDownsample4",
+		"BloomDownsample5",
+		"BloomDownsample6",
+	};
+	static constexpr std::string_view kpBloomUpsampleNames[] =
+	{
+		"BloomUpsample0",
+		"BloomUpsample1",
+		"BloomUpsample2",
+		"BloomUpsample3",
+		"BloomUpsample4",
+		"BloomUpsample5",
+		"BloomUpsample6",
+	};
+	static_assert(std::size(kpBloomDownsampleNames) == static_cast<size_t>(shaders::kiMaxBloomMipCount));
+	static_assert(std::size(kpBloomUpsampleNames) == static_cast<size_t>(shaders::kiMaxBloomMipCount));
+
+	RenderTargetTextures& rTextures = gpTextureManager->mRenderTargetTextures;
+	int64_t iMipCount = std::ssize(rTextures.mBloomTextures);
+
+	// Size vectors up front because Pipeline is non-movable and descriptor registrations retain element addresses.
+	mBloomDownsamplePipelines = std::vector<Pipeline>(static_cast<size_t>(iMipCount));
+	mBloomUpsamplePipelines = std::vector<Pipeline>(static_cast<size_t>(iMipCount - 1));
+
+	// Set 0 descriptors are omitted so mbPerCommandBuffer stays false (one Set 1 per mip; BindDescriptorSets binds Set 0).
+	for (int64_t i = 0; i < iMipCount; ++i)
+	{
+		mBloomDownsamplePipelines.at(i).Create(
+		{
+			.name = kpBloomDownsampleNames[i],
+			.flags = {PipelineFlags::kCompute, PipelineFlags::kPushConstants},
+			.ppShaders = {&mShaders.at(data::kShadersBloomBloomDownsamplecompCrc)},
+			.descriptorInfos =
+			{
+				{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiBloomBindingSource, .pTexture = i == 0 ? &gpSwapchainManager->mHdrTexture : &rTextures.mBloomTextures.at(i - 1)},
+				{.flags = DescriptorFlags::kStorageImages, .iExplicitBinding = shaders::kiBloomBindingDestination, .pTexture = &rTextures.mBloomTextures.at(i)},
+			},
+		});
+	}
+
+	for (int64_t i = 0; i < iMipCount - 1; ++i)
+	{
+		mBloomUpsamplePipelines.at(i).Create(
+		{
+			.name = kpBloomUpsampleNames[i],
+			.flags = {PipelineFlags::kCompute, PipelineFlags::kPushConstants},
+			.ppShaders = {&mShaders.at(data::kShadersBloomBloomUpsamplecompCrc)},
+			.descriptorInfos =
+			{
+				{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiBloomBindingSource, .pTexture = &rTextures.mBloomTextures.at(i + 1)},
+				{.flags = DescriptorFlags::kStorageImages, .iExplicitBinding = shaders::kiBloomBindingDestination, .pTexture = &rTextures.mBloomTextures.at(i)},
+			},
+		});
+	}
 }
 
 void PipelineManager::CreateDebugRenderPipelines()

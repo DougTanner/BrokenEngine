@@ -43,6 +43,7 @@ inline constexpr VkFormat kVkFormatWaterDisplacement = VK_FORMAT_R16G16B16A16_SF
 inline constexpr VkFormat kVkFormatWaterFftComplex = VK_FORMAT_R32G32B32A32_SFLOAT;
 inline constexpr VkFormat kVkFormatWaterFftOutput = VK_FORMAT_R16G16B16A16_SFLOAT;
 inline constexpr VkFormat kVkFormatWaterFoam = VK_FORMAT_R16_SFLOAT;
+inline constexpr VkFormat kVkFormatBloom = VK_FORMAT_R16G16B16A16_SFLOAT;
 #endif
 
 struct vec2 : public XMFLOAT2
@@ -186,6 +187,10 @@ CONSTEXPR int kiModelBindingObjectShadows = 12;
 CONSTEXPR int kiModelBindingMeshData = 15;
 CONSTEXPR int kiModelBindingJointMatrix = 16;
 CONSTEXPR int kiTerrainBindingOwnHeightmap = 21;
+CONSTEXPR int kiMaxBloomMipCount = 7;
+CONSTEXPR int kiBloomBindingSource = 2;
+CONSTEXPR int kiBloomBindingDestination = 3;
+CONSTEXPR int kiHdrResolveBindingBloom = 3;
 
 CONSTEXPR uint32_t kuiTerrainPatchBlendRockBit = 1u << 0u;
 CONSTEXPR uint32_t kuiTerrainPatchBlendBeachBit = 1u << 1u;

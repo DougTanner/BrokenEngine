@@ -77,9 +77,25 @@ void CommandBufferRecordMain::Record(int64_t iFramebuffer)
 
 	gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerImage);
 	RecordImageRenderPass(vkCommandBuffer, iCommandBuffer);
+	if (gpCommandBufferManager->mFlags & CommandBufferManagerFlags::kBloomRecorded)
+	{
+		RecordBloom(vkCommandBuffer, iCommandBuffer);
+	}
 	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerImage);
 
 	CHECK_VK(vkEndCommandBuffer(vkCommandBuffer));
+}
+
+bool CommandBufferRecordMain::IsDebugTextureActive()
+{
+	if constexpr (kbDebugInput)
+	{
+		return gDebugTexture.Get<bool>();
+	}
+	else
+	{
+		return false;
+	}
 }
 
 void CommandBufferRecordMain::RecordLightingDeposit(VkCommandBuffer vkCommandBuffer, int64_t iCommandBuffer)
@@ -573,14 +589,10 @@ void CommandBufferRecordMain::RecordImageRenderPass(VkCommandBuffer vkCommandBuf
 		gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerObjects);
 	};
 
-	bool bDebugTextureMode = false;
-	if constexpr (kbDebugInput)
+	bool bDebugTextureMode = IsDebugTextureActive();
+	if (bDebugTextureMode)
 	{
-		if (gDebugTexture.Get<bool>())
-		{
-			pPipelines[kPipelineDebugTexture].RecordDraw(iCommandBuffer, vkCommandBuffer, 1, 0);
-			bDebugTextureMode = true;
-		}
+		pPipelines[kPipelineDebugTexture].RecordDraw(iCommandBuffer, vkCommandBuffer, 1, 0);
 	}
 
 	if (!bDebugTextureMode)
@@ -687,6 +699,36 @@ void CommandBufferRecordMain::RecordImageRenderPass(VkCommandBuffer vkCommandBuf
 	gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerSceneResolve);
 	vkCmdEndRenderPass(vkCommandBuffer);
 	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerSceneResolve);
+}
+
+void CommandBufferRecordMain::RecordBloom(VkCommandBuffer vkCommandBuffer, int64_t iCommandBuffer)
+{
+	gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerBloom);
+
+	std::vector<Texture>& rBloomTextures = gpTextureManager->mRenderTargetTextures.mBloomTextures;
+	int64_t iMipCount = std::ssize(rBloomTextures);
+
+	for (int64_t i = 0; i < iMipCount; ++i)
+	{
+		Texture& rDestination = rBloomTextures.at(i);
+		rDestination.TransitionImageLayout(vkCommandBuffer, TextureLayout::kShaderReadOnly, TextureLayout::kComputeReadWrite);
+		VkExtent3D vkExtent = rDestination.mInfo.vkExtent3D;
+		gpPipelineManager->mBloomDownsamplePipelines.at(i).RecordCompute(iCommandBuffer, vkCommandBuffer, TileCount(vkExtent.width), TileCount(vkExtent.height), 1, {static_cast<float>(i), static_cast<float>(iMipCount - 1), 0.0f, 0.0f});
+		// Coarsest mip parks in kShaderReadOnly (readable by BloomUpsample[N-2] or HdrResolve.frag when iMipCount == 1);
+		// intermediate mips stay in kComputeReadOnly until their upsample pass transitions them back to kComputeReadWrite.
+		rDestination.TransitionImageLayout(vkCommandBuffer, TextureLayout::kComputeReadWrite, i == iMipCount - 1 ? TextureLayout::kShaderReadOnly : TextureLayout::kComputeReadOnly);
+	}
+
+	for (int64_t i = iMipCount - 2; i >= 0; --i)
+	{
+		Texture& rDestination = rBloomTextures.at(i);
+		rDestination.TransitionImageLayout(vkCommandBuffer, TextureLayout::kComputeReadOnly, TextureLayout::kComputeReadWrite);
+		VkExtent3D vkExtent = rDestination.mInfo.vkExtent3D;
+		gpPipelineManager->mBloomUpsamplePipelines.at(i).RecordCompute(iCommandBuffer, vkCommandBuffer, TileCount(vkExtent.width), TileCount(vkExtent.height), 1, {static_cast<float>(i), 0.0f, 0.0f, 0.0f});
+		rDestination.TransitionImageLayout(vkCommandBuffer, TextureLayout::kComputeReadWrite, TextureLayout::kShaderReadOnly);
+	}
+
+	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerBloom);
 }
 
 } // namespace engine

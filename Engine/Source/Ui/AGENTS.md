@@ -101,12 +101,16 @@ is engine-owned here; keybind persistence lives in `../Input/AGENTS.md`.
   `gWaterShapeDetail` default and is not persisted.
 - `GraphicsSettings.bin`, versioned by `GraphicsSettings::kiVersion`, persists
   the fields of `struct GraphicsSettings` in `GraphicsSettings.cpp`, which owns
-  what is persisted. Lighting, Water Foam and Break Repetition default on, and
-  Defaults restores them. Older versions fail the current-format gate and use
-  defaults. Water Foam, Break Repetition and Orthographic Projection are
-  validated Boolean bytes; any value other than zero or one rejects the whole
-  file before application. Undefined bits in `GraphicsSettingsFlags` also reject
-  the file, so flag-bit changes must update `FindInvalidGraphicsSetting`.
+  what is persisted. Lighting, Water Foam, and Break Repetition default on, and
+  Defaults restores them; `gBloomEnabled` (`GraphicsSettingsWrappersBase.h`,
+  persisted as `GraphicsSettingsFlags::kBloom`) owns Bloom's default, which
+  `ResetGraphicsSettings` restores. Older versions fail the current-format gate
+  and use defaults. Water Foam, Break Repetition, and Orthographic Projection
+  are validated Boolean bytes; any value other than zero or one rejects the
+  whole file before application. `FindInvalidGraphicsSetting` enforces via
+  `static_assert` that `GraphicsSettingsFlags` covers every bit of its
+  underlying type; restore a runtime undefined-bit check there if a flag bit is
+  freed or the underlying type is widened.
 - The game, sound, and graphics loaders check every persisted language index,
   float, quality level, present mode, sample count, and UI theme before applying
   any. A non-finite or out-of-range value, or a discrete value (present mode,

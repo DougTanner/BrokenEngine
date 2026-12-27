@@ -212,6 +212,10 @@ void GraphicsMenuScreen::Render()
 
 		WrapperToggle("Wind", &gWindEnabled);
 
+		ImGui::Separator();
+
+		WrapperToggle("Bloom", &gBloomEnabled);
+
 		ImGui::EndTable();
 	}
 	ImGui::PopStyleVar();

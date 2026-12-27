@@ -97,15 +97,17 @@ terminology.
 ## Top-Level Shaders
 
 - HDR resolve tone maps and color grades every texel with non-negative alpha,
-  for every program; material shaders output linear HDR. After policy gamma, it
-  applies standard piecewise sRGB encoding once to scene RGB, with alpha 1.
-  Pixels no draw covers hold the program's HDR clear color, graded with the
-  scene unless its alpha is negative: the resolve writes a negative-alpha
-  texel's RGB with alpha 1 and no exposure, tone mapping, grading or sRGB
-  encoding, so the clear value is the displayed value. Only a clear may write
-  negative alpha; HDR-pass draws must not, and a clear texel covered only by
-  additive blends that leave the destination alpha negative still shows
-  ungraded. Presentation formats belong to
+  for every program; material shaders output linear HDR. After exposure and
+  before ACES tone mapping, `HdrResolve.frag` adds the `Bloom` pyramid output
+  (`Bloom/AGENTS.md`) via explicit-LOD `textureLod` when `fBloomStrength` is
+  positive. After policy gamma, it applies standard piecewise sRGB encoding
+  once to scene RGB, with alpha 1. Pixels no draw covers hold the program's HDR
+  clear color, graded with the scene unless its alpha is negative: the resolve
+  writes a negative-alpha texel's RGB with alpha 1 and no exposure, tone
+  mapping, grading or sRGB encoding, so the clear value is the displayed value.
+  Only a clear may write negative alpha; HDR-pass draws must not, and a clear
+  texel covered only by additive blends that leave the destination alpha
+  negative still shows ungraded. Presentation formats belong to
   [InstanceManager](../../Source/Graphics/Managers/AGENTS.md#instancemanager).
 - Debug texture display decodes renderer targets, including EWNS views.
   F2 uses the world camera to project world-area textures over their source
@@ -116,11 +118,12 @@ terminology.
 
 ## Family Documentation
 
-- Debug (`Debug/AGENTS.md`), Lighting (`Lighting/AGENTS.md`), Model
-  (`Model/AGENTS.md`), Objects (`Objects/AGENTS.md`), Particles
-  (`Particles/AGENTS.md`), Quads (`Quads/AGENTS.md`), Shadow
-  (`Shadow/AGENTS.md`), Smoke (`Smoke/AGENTS.md`), Terrain
-  (`Terrain/AGENTS.md`), Water (`Water/AGENTS.md`), Wind (`Wind/AGENTS.md`)
+- Bloom (`Bloom/AGENTS.md`), Debug (`Debug/AGENTS.md`), Lighting
+  (`Lighting/AGENTS.md`), Model (`Model/AGENTS.md`), Objects
+  (`Objects/AGENTS.md`), Particles (`Particles/AGENTS.md`), Quads
+  (`Quads/AGENTS.md`), Shadow (`Shadow/AGENTS.md`), Smoke (`Smoke/AGENTS.md`),
+  Terrain (`Terrain/AGENTS.md`), Water (`Water/AGENTS.md`), Wind
+  (`Wind/AGENTS.md`)
 
 Family documents own algorithms and local correctness constraints; they do not
 repeat layouts, bindings, EWNS, or the `inverse()` rule.

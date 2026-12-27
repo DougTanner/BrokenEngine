@@ -214,7 +214,8 @@ constexpr const char* kpcValidDumpNames =
 	"Lighting[0-2], Combine[0-2], LightingHistory[0-2], "
 	"Spread[0-N][0-2], "
 	"ShadowElevation, Shadow, ShadowBlur, ShadowBlurIntermediate, ShadowHistory, "
-	"ObjectShadows, ObjectShadowsBlur, ObjectShadowsBlurIntermediate, WaterDisplacement, WaterDisplacementNormal";
+	"ObjectShadows, ObjectShadowsBlur, ObjectShadowsBlurIntermediate, WaterDisplacement, WaterDisplacementNormal, "
+	"Bloom[0-N]";
 
 // Resolve a dump name (+ indices) to a live RenderTargetTextures member. Throws std::runtime_error listing valid
 // names on an unknown name, or on an out-of-range index (both surfaced to the agent).
@@ -307,6 +308,10 @@ static Texture* ResolveRenderTarget(std::string_view name, int64_t iIndex, int64
 	if (name == "Spread")
 	{
 		return &rRenderTargetTextures.mSpreadTextures.at(CheckDumpIndex(iIndex, std::ssize(rRenderTargetTextures.mSpreadTextures), name))[CheckDumpIndex(iChannel, 3, name)];
+	}
+	if (name == "Bloom")
+	{
+		return &rRenderTargetTextures.mBloomTextures.at(CheckDumpIndex(iIndex, std::ssize(rRenderTargetTextures.mBloomTextures), name));
 	}
 
 	throw std::runtime_error("unknown render target '" + std::string(name) + "'; valid names: " + kpcValidDumpNames);
@@ -512,9 +517,13 @@ static Texture* ResolveAndValidateDumpTarget(const DumpRenderTargetRequest& rReq
 
 void ValidateDumpRenderTargetRequest(const DumpRenderTargetRequest& rRequest)
 {
-	// Skip prevalidation for spread targets during deferred swapchain recreate while minimized; DumpRenderTarget validates after restore.
+	// Skip prevalidation for spread and bloom targets during deferred swapchain recreate while minimized; DumpRenderTarget validates after restore.
 	const RenderTargetTextures& rRenderTargetTextures = gpTextureManager->mRenderTargetTextures;
 	if (rRequest.name == "Spread" && rRenderTargetTextures.mSpreadTextures.empty())
+	{
+		return;
+	}
+	if (rRequest.name == "Bloom" && rRenderTargetTextures.mBloomTextures.empty())
 	{
 		return;
 	}

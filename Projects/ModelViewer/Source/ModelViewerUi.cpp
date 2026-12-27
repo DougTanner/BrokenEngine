@@ -305,6 +305,7 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 			ImGui::BeginDisabled(!engine::gAnisotropy.Get<bool>());
 			QualitySlider("Maximum Anisotropy", engine::gMaximumAnisotropy);
 			ImGui::EndDisabled();
+			engine::WrapperToggle("Bloom", &engine::gBloomEnabled);
 			ImGui::PopStyleVar();
 			ImGui::Separator();
 			ImGui::SeparatorText("Islands");

@@ -33,8 +33,10 @@ visible-light quad (unblurred).
   length. None of these touches the visible intensity. Deposit corners project
   individually through `ProjectToBaseHeight`, so differing corner heights or
   terrain elevations can make the projected footprint nonsquare.
-- Per-type render-time overrides: visible intensity, lighting size, and lighting
-  intensity each read an optional `Wrapper*` on the type (live UI tuning)
-  falling back to the baked value. The per-light size scale from `SyncData`
-  multiplies the lighting size; the per-light intensity multiplier scales both
-  intensities but never the size.
+- Per-type render-time overrides: visible intensity, lighting size, and
+  lighting intensity each read an optional `Wrapper*` on the type (live UI
+  tuning) falling back to the baked value. The per-light size scale from
+  `SyncData` multiplies the lighting size; the per-light intensity multiplier
+  scales both intensities but never the size. `gVisibleLightIntensity`
+  (`../../../Ui/PbrWrappersBase.h`) scales only visible intensity before
+  visible-quad emission, leaving lighting deposits unchanged.

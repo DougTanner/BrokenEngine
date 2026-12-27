@@ -75,6 +75,7 @@ public:
 	void CreateTerrainDataPipelines();
 	void CreateSmokeWindPipelines();
 	void CreateParticlePipelines();
+	void CreateBloomPipelines();
 	void CreateDebugRenderPipelines();
 
 	Pipeline mpPipelines[kPipelineCount];
@@ -101,6 +102,10 @@ public:
 	Pipeline mpWaterFftTimeStepPipelines[shaders::kiWaterFftCascadeCount];
 	Pipeline mpWaterFftInversePipelines[shaders::kiWaterFftCascadeCount];
 	Pipeline mpWaterFftMergePipelines[shaders::kiWaterFftCascadeCount];
+
+	// Multi-mip HDR bloom compute pipelines: downsample [0..N-1] and bottom-up in-place tent upsample [0..N-2].
+	std::vector<Pipeline> mBloomDownsamplePipelines;
+	std::vector<Pipeline> mBloomUpsamplePipelines;
 
 	DynamicPipelines mDynamicPipelines = DynamicPipelines(mShaders);
 };

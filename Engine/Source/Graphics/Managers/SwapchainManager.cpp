@@ -105,21 +105,19 @@ void SwapchainManager::CreateRenderPass()
 		.pPreserveAttachments = nullptr,
 	};
 
-	// Incoming: WAR against the previous frame's resolve pass sampling this HDR color (FRAGMENT_SHADER read;
-	// submission order puts the previous ImGui submission in the source scope), the acquire-time color/depth
-	// transition, and a depth WAW: the single mDepthTexture is reused every frame with UNDEFINED initial layout +
-	// CLEAR loadOp, so the previous frame's DEPTH_STENCIL_ATTACHMENT_WRITEs (EARLY/LATE_FRAGMENT_TESTS) must be
-	// available before this frame's automatic UNDEFINED -> DEPTH_STENCIL_ATTACHMENT_OPTIMAL transition/clear, or sync
-	// validation flags the WAW. Outgoing: make the color write available to the resolve pass's sampling
-	// (COLOR_ATTACHMENT_WRITE -> FRAGMENT_SHADER SHADER_READ); the ImGui submission's FRAGMENT_SHADER wait on Main's
-	// finished semaphore orders that sampling after Main.
+	// Incoming: WAR against the prior frame's resolve pass (FRAGMENT_SHADER; submission order puts prior ImGui in
+	// source scope) and Mip 0 bloom downsample (COMPUTE_SHADER) reading HDR color, acquire-time color/depth transitions,
+	// and a depth WAW: reusing mDepthTexture with UNDEFINED + CLEAR requires prior depth writes
+	// (EARLY/LATE_FRAGMENT_TESTS) available before the automatic layout transition/clear for sync validation. Outgoing:
+	// make color writes available to Mip 0 bloom downsample (COMPUTE_SHADER) and the resolve pass (FRAGMENT_SHADER,
+	// ordered after Main by ImGui's semaphore wait).
 	VkSubpassDependency pVkHdrSubpassDependencies[]
 	{
 		VkSubpassDependency
 		{
 			.srcSubpass = VK_SUBPASS_EXTERNAL,
 			.dstSubpass = 0,
-			.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+			.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
 			.dstStageMask = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
 			.srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
 			.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
@@ -130,7 +128,7 @@ void SwapchainManager::CreateRenderPass()
 			.srcSubpass = 0,
 			.dstSubpass = VK_SUBPASS_EXTERNAL,
 			.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-			.dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+			.dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
 			.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
 			.dstAccessMask = VK_ACCESS_SHADER_READ_BIT,
 			.dependencyFlags = 0,

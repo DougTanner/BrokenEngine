@@ -25,6 +25,7 @@ public:
 	void CreateWaterDisplacementTextures();
 	void CreateWaterFftTextures();
 	void CreateWaterFoamTextures();
+	void CreateBloomTextures();
 
 	Texture mLogTexture;
 
@@ -93,6 +94,9 @@ public:
 	Texture mWaterFoamTextureOne;
 	Texture mWaterFoamTextureTwo;
 	Texture* mppWaterFoamTextures[2] {};
+
+	// Multi-mip HDR bloom pyramid (single-mip shaders::kVkFormatBloom per level), parked in kShaderReadOnly.
+	std::vector<Texture> mBloomTextures;
 
 	std::vector<Texture*> mElevationTextures;
 	std::vector<Texture*> mColorTextures;

@@ -23,7 +23,9 @@ lifecycles.
   light with no controller takes its visible intensity, lighting area, and
   lighting intensity from its type at render, through the type's tuning wrapper
   when one is set; owner `Sync` writes only position, visible area, and
-  rotation.
+  rotation. `PointLightsInterpolate::Render` then scales every light's visible
+  intensity by `gVisibleLightIntensity` (`../../../Ui/PbrWrappersBase.h`)
+  before sprite emission without altering lighting deposits.
 - `PersistentMembers()` carries type/controller/start-time metadata, base
   rotation, and the area scale through `AllocateAndCopyMembers()`; identity is
   owned and copied by the paired PostRender ID storage. Position and animated

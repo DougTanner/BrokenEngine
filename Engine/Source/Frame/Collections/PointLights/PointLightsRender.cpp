@@ -5,6 +5,7 @@
 #include "Data/Shader.h"
 #include "Graphics/Objects/PipelineDescriptorWriter.h"
 #include "Ui/LightingWrappersBase.h"
+#include "Ui/PbrWrappersBase.h"
 #include "Ui/WrapperBase.h"
 
 #include "Profile/ProfileRows.h"
@@ -75,6 +76,7 @@ void PointLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolat
 
 	XMVECTOR vecCameraRightNormal = XMVector3Normalize(XMMatrixTranspose(engine::gpCamera->mMatView).r[0]);
 	XMVECTOR vecCameraUpNormal = XMVector3Normalize(XMMatrixTranspose(engine::gpCamera->mMatView).r[1]);
+	float fVisibleLightIntensity = gVisibleLightIntensity.mfCurrent;
 
 	for (int64_t i = 0; i < rCurrent.iCount; ++i)
 	{
@@ -92,6 +94,7 @@ void PointLightsInterpolate::Render([[maybe_unused]] const game::FrameInterpolat
 			fLightingArea = rType.pLightingAreaWrapper != nullptr ? rType.pLightingAreaWrapper->mfCurrent : rType.fLightingArea;
 			fLightingIntensity = rType.pLightingIntensityWrapper != nullptr ? rType.pLightingIntensityWrapper->mfCurrent : rType.fLightingIntensity;
 		}
+		fVisibleIntensity *= fVisibleLightIntensity;
 
 		common::crc_t uiCrc = rType.uiCrc;
 		if (rType.pTextureIndexWrapper != nullptr)

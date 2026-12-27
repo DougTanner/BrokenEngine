@@ -1,0 +1,107 @@
+#version 460
+
+#include "ShaderLayouts.h"
+#include "ShaderFunctions.h"
+
+layout (local_size_x = kiComputeTileSize, local_size_y = kiComputeTileSize) in;
+
+layout (push_constant) uniform pushConstants
+{
+	PushConstantsLayout pushConstantsLayout;
+};
+
+layout (set = 0, binding = kiGlobalBindingMainUniform) uniform mainUniform
+{
+	MainLayout mainLayout;
+};
+
+layout (set = 1, binding = kiBloomBindingSource) uniform sampler2D srcSampler;
+layout (set = 1, binding = kiBloomBindingDestination, rgba16f) uniform writeonly image2D dstImage; // kVkFormatBloom
+
+vec3 PrefilterTexel(vec4 f4Texel)
+{
+	// Negative alpha marks ungraded clear texels; reject them and any NaN lane before filtering.
+	if (f4Texel.a < 0.0f || any(isnan(f4Texel)))
+	{
+		return vec3(0.0f);
+	}
+
+	vec3 f3Color = clamp(f4Texel.rgb, vec3(0.0f), vec3(65000.0f)) * mainLayout.fPbrExposure;
+	float fBrightness = max(f3Color.r, max(f3Color.g, f3Color.b));
+	if (fBrightness > mainLayout.fBloomMaxLuminance)
+	{
+		f3Color *= mainLayout.fBloomMaxLuminance / fBrightness;
+		fBrightness = mainLayout.fBloomMaxLuminance;
+	}
+
+	float fSoft = clamp(fBrightness - mainLayout.fBloomThresholdMinusKnee, 0.0f, mainLayout.fBloomKneeDouble);
+	fSoft = (fSoft * fSoft) * mainLayout.fBloomKneeScaleInverse;
+	float fContribution = max(fSoft, fBrightness - mainLayout.fBloomThreshold);
+	return f3Color * (fContribution / max(fBrightness, kfEpsilon));
+}
+
+vec3 SampleTap(vec2 f2Uv, bool bPrefilter)
+{
+	vec4 f4Texel = textureLod(srcSampler, f2Uv, 0.0f);
+	return bPrefilter ? PrefilterTexel(f4Texel) : f4Texel.rgb;
+}
+
+void main()
+{
+	ivec2 i2Texel = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(i2Texel, imageSize(dstImage))))
+	{
+		return;
+	}
+
+	int iMip = int(pushConstantsLayout.f4Pipeline.x + 0.5f);
+	int iLastMip = int(pushConstantsLayout.f4Pipeline.y + 0.5f);
+	bool bPrefilter = iMip == 0;
+
+	vec2 f2SrcStep = mainLayout.pf2BloomSizeInverse[iMip];
+	vec2 f2Uv = (vec2(i2Texel) + 0.5f) * mainLayout.pf2BloomSizeInverse[iMip + 1];
+
+	vec3 f3A = SampleTap(f2Uv + vec2(-2.0f * f2SrcStep.x, -2.0f * f2SrcStep.y), bPrefilter);
+	vec3 f3B = SampleTap(f2Uv + vec2(0.0f, -2.0f * f2SrcStep.y), bPrefilter);
+	vec3 f3C = SampleTap(f2Uv + vec2(2.0f * f2SrcStep.x, -2.0f * f2SrcStep.y), bPrefilter);
+	vec3 f3D = SampleTap(f2Uv + vec2(-f2SrcStep.x, -f2SrcStep.y), bPrefilter);
+	vec3 f3E = SampleTap(f2Uv + vec2(f2SrcStep.x, -f2SrcStep.y), bPrefilter);
+	vec3 f3F = SampleTap(f2Uv + vec2(-2.0f * f2SrcStep.x, 0.0f), bPrefilter);
+	vec3 f3G = SampleTap(f2Uv, bPrefilter);
+	vec3 f3H = SampleTap(f2Uv + vec2(2.0f * f2SrcStep.x, 0.0f), bPrefilter);
+	vec3 f3I = SampleTap(f2Uv + vec2(-f2SrcStep.x, f2SrcStep.y), bPrefilter);
+	vec3 f3J = SampleTap(f2Uv + vec2(f2SrcStep.x, f2SrcStep.y), bPrefilter);
+	vec3 f3K = SampleTap(f2Uv + vec2(-2.0f * f2SrcStep.x, 2.0f * f2SrcStep.y), bPrefilter);
+	vec3 f3L = SampleTap(f2Uv + vec2(0.0f, 2.0f * f2SrcStep.y), bPrefilter);
+	vec3 f3M = SampleTap(f2Uv + vec2(2.0f * f2SrcStep.x, 2.0f * f2SrcStep.y), bPrefilter);
+
+	vec3 f3G0 = 0.25f * (f3D + f3E + f3I + f3J);
+	vec3 f3G1 = 0.25f * (f3A + f3B + f3F + f3G);
+	vec3 f3G2 = 0.25f * (f3B + f3C + f3G + f3H);
+	vec3 f3G3 = 0.25f * (f3F + f3G + f3K + f3L);
+	vec3 f3G4 = 0.25f * (f3G + f3H + f3L + f3M);
+
+	vec3 f3Out;
+	if (bPrefilter)
+	{
+		// Karis 5-block average damps isolated HDR spikes at Mip 0 before they alias down the pyramid.
+		float fKw0 = 0.500f / (1.0f + dot(f3G0, kRec709));
+		float fKw1 = 0.125f / (1.0f + dot(f3G1, kRec709));
+		float fKw2 = 0.125f / (1.0f + dot(f3G2, kRec709));
+		float fKw3 = 0.125f / (1.0f + dot(f3G3, kRec709));
+		float fKw4 = 0.125f / (1.0f + dot(f3G4, kRec709));
+		f3Out = (f3G0 * fKw0 + f3G1 * fKw1 + f3G2 * fKw2 + f3G3 * fKw3 + f3G4 * fKw4) / (fKw0 + fKw1 + fKw2 + fKw3 + fKw4);
+	}
+	else
+	{
+		f3Out = 0.500f * f3G0 + 0.125f * (f3G1 + f3G2 + f3G3 + f3G4);
+	}
+
+	// No later downsample reads the coarsest mip, so applying its PSF weight here skips a coarsest-mip upsample pass.
+	if (iMip == iLastMip)
+	{
+		f3Out *= mainLayout.pfBloomMipWeights[iMip];
+	}
+
+	imageStore(dstImage, i2Texel, vec4(f3Out, 1.0f));
+}

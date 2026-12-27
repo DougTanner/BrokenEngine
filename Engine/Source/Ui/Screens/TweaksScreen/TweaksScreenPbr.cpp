@@ -71,6 +71,15 @@ void RenderPhysicallyBasedRenderingSection(TweaksScreen& rScreen)
 			rScreen.WrapperSlider("Color Grading Contrast", gColorGradingContrast);
 			rScreen.WrapperSlider("Color Grading Temperature", gColorGradingTemperature);
 
+			rScreen.WrapperSeparatorText("Bloom");
+			rScreen.WrapperSlider("Bloom Strength", gBloomStrength);
+			rScreen.WrapperSlider("Bloom Threshold", gBloomThreshold);
+			rScreen.WrapperSlider("Bloom Soft Knee", gBloomSoftKnee);
+			rScreen.WrapperSlider("Bloom Max Luminance", gBloomMaxLuminance);
+			rScreen.WrapperSlider("Bloom Scatter", gBloomScatter);
+			rScreen.WrapperSlider("Bloom Filter Radius", gBloomFilterRadius);
+			rScreen.WrapperSlider("Visible Light Intensity", gVisibleLightIntensity);
+
 			ImGui::EndTabItem();
 		}
 		ImGui::EndTabBar();

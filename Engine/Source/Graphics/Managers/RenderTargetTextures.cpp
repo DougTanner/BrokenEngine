@@ -23,6 +23,7 @@ void RenderTargetTextures::Create()
 	CreateWaterDisplacementTextures();
 	CreateWaterFftTextures();
 	CreateWaterFoamTextures();
+	CreateBloomTextures();
 }
 
 void RenderTargetTextures::CreateWaterDisplacementTextures()
@@ -150,6 +151,58 @@ void RenderTargetTextures::CreateWaterFoamTextures()
 	mWaterFoamTextureTwo.Create(foamTextureInfo);
 	mppWaterFoamTextures[0] = &mWaterFoamTextureOne;
 	mppWaterFoamTextures[1] = &mWaterFoamTextureTwo;
+}
+
+void RenderTargetTextures::CreateBloomTextures()
+{
+	static constexpr std::string_view kpBloomNames[] = {"Bloom0", "Bloom1", "Bloom2", "Bloom3", "Bloom4", "Bloom5", "Bloom6"};
+	static_assert(std::size(kpBloomNames) == static_cast<size_t>(shaders::kiMaxBloomMipCount));
+
+	VkExtent3D pVkMipExtents[shaders::kiMaxBloomMipCount] {};
+	int64_t iMipCount = 0;
+	int64_t iMipWidth = std::max(1i64, static_cast<int64_t>(gpGraphics->mFramebufferVkExtent2D.width) / 2);
+	int64_t iMipHeight = std::max(1i64, static_cast<int64_t>(gpGraphics->mFramebufferVkExtent2D.height) / 2);
+	while (iMipCount < shaders::kiMaxBloomMipCount)
+	{
+		pVkMipExtents[iMipCount++] = VkExtent3D {.width = static_cast<uint32_t>(iMipWidth), .height = static_cast<uint32_t>(iMipHeight), .depth = 1};
+		if (std::min(iMipWidth, iMipHeight) <= 16)
+		{
+			break;
+		}
+		iMipWidth /= 2;
+		iMipHeight /= 2;
+	}
+
+	// Size up front before calling Create so element addresses stay stable for descriptor bindings.
+	mBloomTextures = std::vector<Texture>(static_cast<size_t>(iMipCount));
+	TextureInfo bloomTextureInfo
+	{
+		.textureFlags = {},
+		.vkImageCreateFlags = 0,
+		.vkFormat = shaders::kVkFormatBloom,
+		.vkExtent3D = {},
+		.iMipLevels = 1,
+		.iArrayLayers = 1,
+		.vkSampleCountFlagBits = VK_SAMPLE_COUNT_1_BIT,
+		.vkImageUsageFlags = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+		.vkImageViewType = VK_IMAGE_VIEW_TYPE_2D,
+		.vkImageAspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
+		.eTextureLayout = TextureLayout::kShaderReadOnly,
+	};
+	for (int64_t i = 0; i < iMipCount; ++i)
+	{
+		bloomTextureInfo.name = kpBloomNames[i];
+		bloomTextureInfo.vkExtent3D = pVkMipExtents[i];
+		mBloomTextures.at(i).Create(bloomTextureInfo);
+	}
+
+	// Clear to black on creation so mip 0 starts clean even when bloom is disabled or skipped.
+	OneShotCommandBuffer oneShotCommandBuffer;
+	for (Texture& rBloomTexture : mBloomTextures)
+	{
+		rBloomTexture.RecordClearColor(oneShotCommandBuffer.mVkCommandBuffer);
+	}
+	oneShotCommandBuffer.Execute();
 }
 
 void RenderTargetTextures::CreateShadowTextures()

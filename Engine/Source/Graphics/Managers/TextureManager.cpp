@@ -314,6 +314,7 @@ void TextureManager::DestroyScreenDependentResources()
 	mAcquireVkCommandBuffers.clear();
 
 	mRenderTargetTextures.DestroyLightingTextures();
+	mRenderTargetTextures.mBloomTextures.clear();
 }
 
 void TextureManager::CreateScreenDependentResources()

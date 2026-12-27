@@ -220,6 +220,7 @@ enum GpuTimers : int64_t
 		kGpuTimerVisibleLights,
 		kGpuTimerBillboards,
 		kGpuTimerSceneResolve,
+		kGpuTimerBloom,
 	kGpuTimerUiRender,
 		kGpuTimerHdrResolve,
 
@@ -266,6 +267,7 @@ inline constexpr std::string_view kpGpuTimerNames[]
 	"    VisibleLights",
 	"    Billboards",
 	"    Scene Resolve",
+	"    Bloom",
 	"Ui Render",
 	"    HDR Resolve",
 };

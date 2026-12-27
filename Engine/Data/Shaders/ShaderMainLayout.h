@@ -129,6 +129,20 @@ struct MainLayout
 	float fColorGradingContrast INIT;
 	float fColorGradingTemperature INIT;
 
+	// HDR bloom (BloomDownsample.comp, BloomUpsample.comp, HdrResolve.frag).
+	// CPU folds soft-knee terms, normalized PSF mip weights, unified per-level reciprocal extents (index 0 = HDR,
+	// index i + 1 = bloom mip i), and filter-radius-scaled upsample coarse steps; fBloomThreshold stays raw because
+	// BloomDownsample.comp evaluates fBrightness - fBloomThreshold per texel.
+	float fBloomStrength INIT; // 0 when bloom is not recorded for the active command buffer
+	float fBloomThreshold INIT;
+	float fBloomThresholdMinusKnee INIT;
+	float fBloomKneeDouble INIT;
+	float fBloomKneeScaleInverse INIT;
+	float fBloomMaxLuminance INIT;
+	float pfBloomMipWeights[kiMaxBloomMipCount] INIT;
+	vec2 pf2BloomSizeInverse[kiMaxBloomMipCount + 1] INIT;
+	vec2 pf2BloomUpsampleCoarseStep[kiMaxBloomMipCount] INIT;
+
 	float fPbrMipmapCount INIT;
 	float fPbrSmoke INIT;
 

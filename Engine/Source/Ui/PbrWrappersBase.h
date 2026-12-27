@@ -35,6 +35,13 @@ inline Wrapper gPbrGamma(0.558f, shaders::kfEpsilon, 2.0f); // Nonzero min load-
 inline Wrapper gColorGradingSaturation(1.207f, 0.0f, 2.0f);
 inline Wrapper gColorGradingContrast(1.205f, 0.5f, 2.0f);
 inline Wrapper gColorGradingTemperature(-0.205f, -1.0f, 1.0f);
+inline Wrapper gBloomStrength(1.253732f, 0.0f, 2.0f);
+inline Wrapper gBloomThreshold(0.915423f, 0.0f, 2.0f);
+inline Wrapper gBloomSoftKnee(0.5f, 0.0f, 1.0f);
+inline Wrapper gBloomMaxLuminance(32.813435f, 1.0f, 64.0f);
+inline Wrapper gBloomScatter(1.166666f, 0.0f, 2.0f);
+inline Wrapper gBloomFilterRadius(0.0f, 0.0f, 1.0f);
+inline Wrapper gVisibleLightIntensity(64.0f, 0.0f, 128.0f);
 
 } // namespace engine
 

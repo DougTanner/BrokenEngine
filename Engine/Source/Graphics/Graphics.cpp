@@ -703,6 +703,7 @@ void Graphics::Refresh()
 	PollSetting<float>(gMinimumSampleShading, "Min sample shading", DestroyType::kPipelines);
 	PollSetting<bool>(gWireframe, "Wireframe", DestroyType::kPipelines);
 	PollSetting<bool>(gDebugTexture, nullptr, DestroyType::kCommandBuffers);
+	PollSetting<bool>(gBloomEnabled, "Bloom", DestroyType::kCommandBuffers);
 	PollSetting<bool>(gWaterFoamSystemEnabled, "Water foam", DestroyType::kCommandBuffers);
 	PollSetting<int64_t>(gWaterLevel, "Water quality", DestroyType::kCommandBuffers);
 	PollSetting<bool>(gWaterDisableMediumWaves, "Water disable medium waves", DestroyType::kCommandBuffers);

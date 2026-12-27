@@ -2,6 +2,7 @@
 
 #include "CommandBufferManager.h"
 
+#include "Ui/GraphicsSettingsWrappersBase.h"
 #include "CommandBufferRecordGlobal.h"
 #include "CommandBufferRecordMain.h"
 
@@ -37,6 +38,8 @@ CommandBufferManager::~CommandBufferManager()
 void CommandBufferManager::RecordCommandBuffers()
 {
 	ScopedBootTimer scopedBootTimer(kBootTimerRecordCommandBuffers);
+
+	mFlags.Set(CommandBufferManagerFlags::kBloomRecorded, !CommandBufferRecordMain::IsDebugTextureActive() && gBloomEnabled.Get<bool>());
 
 	for (int64_t i = 0; i < std::ssize(mPerFramebufferCommandBuffers); ++i)
 	{
@@ -82,7 +85,7 @@ void CommandBufferManager::SubmitGlobalToQueue(int64_t iFramebufferIndex)
 	int64_t iWaitSemaphoreCount = 0;
 	VkSemaphore pVkWaitSemaphores[1] {};
 	VkPipelineStageFlags pVkWaitDestinationStageMask[1] {};
-	if (mbParticleSemaphoreSignaled)
+	if (mFlags & CommandBufferManagerFlags::kParticleSemaphoreSignaled)
 	{
 		pVkWaitSemaphores[iWaitSemaphoreCount] = mParticleSyncVkSemaphore;
 		pVkWaitDestinationStageMask[iWaitSemaphoreCount] = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
@@ -157,10 +160,10 @@ void CommandBufferManager::SubmitMainToQueue(int64_t iFramebufferIndex)
 	}
 
 	// mParticleSyncVkSemaphore (signaled above via pVkSignalSemaphores) is waited by the NEXT frame's
-	// SubmitGlobalToQueue, gated on mbParticleSemaphoreSignaled — a cross-frame, cross-method pairing that
+	// SubmitGlobalToQueue, gated on kParticleSemaphoreSignaled — a cross-frame, cross-method pairing that
 	// holds only because a Main submit always precedes the next Global submit. Same "plain member published across
 	// a PersistentWorker Wake/Wait edge" family as SwapchainManager::PresentToQueue (meDestroyType).
-	mbParticleSemaphoreSignaled = true;
+	mFlags.Set(CommandBufferManagerFlags::kParticleSemaphoreSignaled);
 }
 
 void CommandBufferManager::SubmitMainCommandBuffer(int64_t iFramebufferIndex)
