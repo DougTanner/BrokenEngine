@@ -331,8 +331,8 @@ when that window must be observed or clicked.
   `[dq,dr] = coord - basisCoord`, which is `[dq * 779.42, dq * 450 + dr * 900]`
   meters. An island's `local` is its placement center in its cell's meters.
   `cellStates` has one row per `subscribedCoords` entry and reports that cell's
-  reconciliation state: `confirmedTick` is -1 until the cell adopts a full
-  state, and again after a resync reset, and `tailTick` is the newest snapshot
+  reconciliation state: `confirmedTick` is the `Cell::iConfirmedTick` default
+  until the cell adopts a full state, and `tailTick` is the newest snapshot
   tick.
 - `query_profile`: no params (only an empty object is accepted). Client-only
   profile query; returns `gpuTimers[{index,name,currentUs,averageUs,maxUs}]` for
@@ -449,11 +449,12 @@ suppression, physical mouse messages never reach DirectXTK Mouse).
 
 - `status`: no params. Returns
   `{"tick","paused","pauseAtTick","recording","replaying","clientCount","activeCoords":[[q,r],...],"nextGlobalId","harvestedTransferTotal":int}`.
-  `pauseAtTick` is the target `pause_at_tick` armed, -1 when none.
-  `harvestedTransferTotal` counts every cell-crossing transfer applied by a
-  harvest since the current game state began, cumulatively, and no spawn; it is
-  zeroed on load, reset, every load-time client resynchronization, and entering
-  replay playback, and does not move while paused or during playback.
+  `pauseAtTick` is the target `pause_at_tick` armed, or the
+  `GameBase::miPauseAtTick` default when none. `harvestedTransferTotal` counts
+  every cell-crossing transfer applied by a harvest since the current game state
+  began, cumulatively, and no spawn; it is zeroed on load, reset, every
+  load-time client resynchronization, and entering replay playback, and does not
+  move while paused or during playback.
 - `pause`: `{"paused":bool}`. Returns the applied `paused` value. Connected
   clients follow the server pause; confirm with client `describe_scene`
   `gameFlags` (`kPaused`). To advance a paused server by exactly one tick, send
@@ -464,15 +465,15 @@ suppression, physical mouse messages never reach DirectXTK Mouse).
   unpauses the server, and returns `{"tick"}` at once; the server then runs
   until it finishes that tick and pauses there exactly, at any timescale, and
   clears the target. Poll `status` until `paused` is true; `tick` then equals
-  the target and `pauseAtTick` is -1. Load and reset keep an armed target, and
-  it fires only when the clock later reaches it, as after a later reset or a
-  load to an earlier tick; until then `status.pauseAtTick` still reports it. A
-  runner whose target is now behind the clock re-arms with `pause_at_tick`,
-  which replaces it; `pause` stops the server but leaves the target armed. The
-  target is a server tick: a connected client pauses at its own trailing tick
-  (`describe_scene`) with launch-to-launch lag variance from network and frame
-  timing, so checks cannot assume a fixed client tick from `pause_at_tick`
-  alone.
+  the target and `pauseAtTick` is the `GameBase::miPauseAtTick` default. Load
+  and reset keep an armed target, and it fires only when the clock later reaches
+  it, as after a later reset or a load to an earlier tick; until then
+  `status.pauseAtTick` still reports it. A runner whose target is now behind the
+  clock re-arms with `pause_at_tick`, which replaces it; `pause` stops the
+  server but leaves the target armed. The target is a server tick: a connected
+  client pauses at its own trailing tick (`describe_scene`) with
+  launch-to-launch lag variance from network and frame timing, so checks cannot
+  assume a fixed client tick from `pause_at_tick` alone.
 - `timescale`: `{"faster":bool}`. Steps the shared timescale and returns
   `{"numerator","denominator"}`. The slowest step is 1/32; `{"faster":false}`
   there changes nothing and still succeeds.
@@ -521,26 +522,27 @@ suppression, physical mouse messages never reach DirectXTK Mouse).
 - `replay_transfer_capture`: no params. Returns
   `{"firstWriterInputTick","writerInputCount","events":[{"recordingEventTick","playbackEventTick"}]}`;
   a project may take it over to add per-event fields.
-  `firstWriterInputTick` is `-1` until observed. `events` holds one entry per
-  recording event tick in capture order; it holds every captured event of the
-  recording and clears at recording start and whenever the harness rig snapshot
-  is cleared (reset, and any recording or playback failure, cancellation, or
-  abort). It is kept after a successful stop and is carried into playback. An
-  entry's `playbackEventTick` is `-1` until playback applies that entry's record
-  and then equals its `recordingEventTick`. An event is a post-dispatch record:
-  the post-tick batch of cell-crossing transfers and spawns applied after
-  dispatch at `E` is recorded at `E` in the post-dispatch channel and
-  published/replayed at `E`. During playback, an entry's `playbackEventTick` is
-  latched from the exact tick whose post-dispatch record the reader loaded and
-  applied. If the `set_log_level` response reports effective Network `Verbose`,
-  use `ServerBroadcaster::BuildTickPublication` as runtime publication evidence;
-  if the requested level is clamped to `Debug`, that kVerbose line is
-  unavailable and the static source/phase trace owns publication-at-`E`. In both
-  cases, runtime acceptance uses the event ticks, final state/count,
-  checksum/no-desync signals, and completed replay loop; status/query results
-  are not historical timing evidence. `writerInputCount` is the total
-  normal-writer update ticks since a successful recording start; terminal
-  flushes do not increment it. Requires `kbDebugInput`.
+  `firstWriterInputTick` is the `TransferCaptureSnapshot::iFirstWriterInputTick`
+  default until observed. `events` holds one entry per recording event tick in
+  capture order; it holds every captured event of the recording and clears at
+  recording start and whenever the harness rig snapshot is cleared (reset, and
+  any recording or playback failure, cancellation, or abort). It is kept after a
+  successful stop and is carried into playback. An entry's `playbackEventTick`
+  is the `TransferCaptureEvent::iPlaybackEventTick` default until playback
+  applies that entry's record and then equals its `recordingEventTick`. An event
+  is a post-dispatch record: the post-tick batch of cell-crossing transfers and
+  spawns applied after dispatch at `E` is recorded at `E` in the post-dispatch
+  channel and published/replayed at `E`. During playback, an entry's
+  `playbackEventTick` is latched from the exact tick whose post-dispatch record
+  the reader loaded and applied. If the `set_log_level` response reports
+  effective Network `Verbose`, use `ServerBroadcaster::BuildTickPublication` as
+  runtime publication evidence; if the requested level is clamped to `Debug`,
+  that kVerbose line is unavailable and the static source/phase trace owns
+  publication-at-`E`. In both cases, runtime acceptance uses the event ticks,
+  final state/count, checksum/no-desync signals, and completed replay loop;
+  status/query results are not historical timing evidence. `writerInputCount` is
+  the total normal-writer update ticks since a successful recording start;
+  terminal flushes do not increment it. Requires `kbDebugInput`.
 - `replay_drop_retained_end_frame`: `{"coord":[q,r]}`. During recording, removes
   the retained terminal frame from that coordinate's most recently terminalized
   generation: the last generation when it is terminal, otherwise the generation
