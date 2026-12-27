@@ -106,10 +106,11 @@ bool ReadGridSave(const std::filesystem::path& rFilename, StagedGridSave& rStage
 		// Bound the frame count against the stream (each coord frame serializes at least its GridCoord).
 		common::ValidateDeserializedCount(iFrameCount, sizeof(engine::GridCoord), fileStream, "ReadGrid frames");
 		common::Read(fileStream, rStagedGrid.iNextGlobalId);
-		// Trust boundary (save file): the global-id counter is a monotonic positive int64 (fresh games start at
-		// 1). Validate now but apply only past the stream-good gate below, so a failed or silently-torn load
-		// leaves the running game's counter unchanged.
-		if (rStagedGrid.iNextGlobalId <= 0)
+		// Trust boundary (save file): miNextGlobalId starts at 1 in a fresh game, and kiMaximumSavedGlobalId leaves
+		// half the positive int64_t range free so post-load miNextGlobalId++ spawn allocations cannot overflow signed
+		// int64_t.
+		static constexpr int64_t kiMaximumSavedGlobalId = std::numeric_limits<int64_t>::max() / 2;
+		if (rStagedGrid.iNextGlobalId <= 0 || rStagedGrid.iNextGlobalId > kiMaximumSavedGlobalId)
 		{
 			throw std::ios_base::failure("iNextGlobalId");
 		}
