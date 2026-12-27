@@ -1048,7 +1048,8 @@ StandardMenuState_t ClientSessionRuntime::GetStandardMenuState() const
 	state.Set(StandardMenuState::kServerDiscovered, mStateFlags & ClientSessionStateFlags::kServerDiscovered);
 	// Set only while a client exists, so the menu can test this bit on its own.
 	state.Set(StandardMenuState::kConnectionAccepted, mpClient != nullptr && (mpClient->mStateFlags & Client::ClientStateFlags::kConnectionAccepted));
-	state.Set(StandardMenuState::kAutoConnect, kbAutoConnect);
+	// Set in every agent launch, so whether a harness client auto-connects never depends on the build's kbAutoConnect.
+	state.Set(StandardMenuState::kAutoConnect, kbAutoConnect || gLaunchOptions.iAgentPort != 0);
 	return state;
 }
 

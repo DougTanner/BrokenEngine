@@ -233,7 +233,7 @@ client state is the default via `AppData-$RunStamp` (enforced by
 After both generic deadline-limited `Wait-HarnessPing.ps1` readiness checks
 succeed (server port `27100`, then client port `27101`), restore the minimized
 agent-mode client and require a successful response confirming
-`result.minimized:false` before relying on Debug/Profile UI auto-connect:
+`result.minimized:false` before relying on its auto-connect:
 
 ```powershell
 $WindowStateResponse = '{"cmd":"window_state","params":{"minimized":false}}' |
@@ -246,14 +246,12 @@ if ($WindowStateResponse.ok -ne $true -or $WindowStateResponse.result.minimized 
 }
 ```
 
-Keep the client visible for the scenario. The Debug and Profile clients
-auto-connect: once server discovery finds the local server the client enters
-gameplay by itself, so the main menu and its `LOCAL SERVER` button are gone
-without any click, and clicking that label there fails with
-`no widget matches label` against in-gameplay HUD candidates. Only a Release
-client stays on the main menu and needs `click "LOCAL SERVER"`, and only after
-discovery replaces the disabled `SCANNING...` button with it. The server loads
-its exit autosave, so use `reset` when the scenario needs fresh state.
+Keep the client visible for the scenario. Once server discovery finds the local
+server, the client enters gameplay by itself, so clicking `LOCAL SERVER` then
+fails with `no widget matches label`. It needs `click "LOCAL SERVER"` only after
+a return to the main menu from the Pause Menu, and only once discovery replaces
+the disabled `SCANNING...` button with it. The server loads its exit autosave,
+so use `reset` when the scenario needs fresh state.
 
 For an approved island-footprint or island-render criterion only, run the
 readiness helper after both processes launch as its own independent call. Retain
@@ -351,5 +349,7 @@ Read `releaseExitCode` (`ToolCliCommon.h`: `kiExitOk` released;
 release output; discard the token once settled. Report launch failures, such
 as a running game's `launchError`, with no re-claim, and started processes,
 reconciling PIDs, start times, claim, and release first.
-Leave Normal windows for the user to close; the client connects as `## Launch`
-describes.
+Leave Normal windows for the user to close. The client auto-connects only when
+the project's `kbAutoConnect` (`Projects/<Project>/Source/Pch.h`) is true for
+the launched configuration; otherwise the user clicks `LOCAL SERVER` on the
+main menu.
