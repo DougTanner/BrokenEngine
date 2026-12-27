@@ -4,6 +4,7 @@
 #include "ToolCliCommon.h"
 
 #include <unordered_map>
+#include <unordered_set>
 
 namespace toolcli
 {
@@ -50,10 +51,23 @@ struct PrivateProjectHeadFailure
 	std::string message;
 };
 
-struct PrimaryTipState
+// The Git remote branch the primary checkout's branch tracks.
+struct PrimaryUpstream
 {
-	std::string engineCommit;
-	std::vector<PrivateProjectHead> privateProjects;
+	std::wstring remote;
+	std::wstring remoteBranch;
+	std::wstring trackingReference;
+};
+
+// The branch a session lands on, with the commits its refs held when it was resolved.
+struct SessionTarget
+{
+	// Empty for the primary branch.
+	std::wstring sharedBranch;
+	std::wstring reference;
+	std::string commit;
+	// The primary branch's remote-tracking commit; set only for a shared target.
+	std::string pushedMainCommit;
 };
 
 bool IsLowerHex(std::string_view text, int64_t iLength);
@@ -69,7 +83,7 @@ bool ValidateClaim(const nlohmann::json& rClaim, std::wstring_view repository, s
 bool ReadClaim(const std::filesystem::path& rPath, Claim& rClaim);
 bool ClaimIsLive(const Claim& rClaim);
 bool IsLandingOrBatchActive(std::wstring_view repository, bool& rbActive);
-bool HealClaims(const std::filesystem::path& rRoot, std::wstring_view repository, const std::unordered_map<std::wstring, Plan>& rPrimaryPlans, bool bLandingInProgress, nlohmann::json& rHealed);
+bool HealClaims(const std::filesystem::path& rRoot, std::wstring_view repository, std::wstring_view sharedBranch, const std::unordered_map<std::wstring, Plan>& rPrimaryPlans, bool bLandingInProgress, nlohmann::json& rHealed);
 bool FindSessionClaim(const std::filesystem::path& rRoot, std::wstring_view repository, const Arguments& rArguments, std::wstring& rPlanPath, Claim& rClaim, bool& rbFound);
 
 std::optional<std::wstring> ResolveGitCommonDirectory(const std::filesystem::path& rWorktree);
@@ -78,6 +92,11 @@ std::optional<std::string> ResolvePrimaryBranch(std::wstring_view repository);
 std::optional<std::string> ResolvePrimaryReference(std::wstring_view repository);
 std::optional<std::string> ResolveCommit(const std::filesystem::path& rWorktree, std::wstring_view revision);
 std::optional<std::string> ResolveRepositoryCommit(std::wstring_view repository, std::wstring_view revision);
+std::vector<std::string_view> SplitTerminatedFields(std::string_view text);
+std::optional<PrimaryUpstream> ResolvePrimaryUpstream(std::wstring_view directory);
+std::optional<std::wstring> ReadSharedTarget(std::wstring_view repository, const std::filesystem::path& rWorktree);
+std::optional<SessionTarget> ResolveSessionTarget(std::wstring_view repository, const std::optional<std::wstring>& rOptionalSharedBranch);
+std::optional<std::unordered_set<std::wstring>> ListInheritedPlans(std::wstring_view repository, const SessionTarget& rTarget);
 bool FindPrivateProjectRepositories(const std::filesystem::path& rWorktree, std::vector<PrivateProjectRepository>& rRepositories, PrivateProjectHeadFailure& rFailure);
 bool ResolvePrivateProjectHeads(const std::filesystem::path& rWorktree, std::vector<PrivateProjectHead>& rHeads, PrivateProjectHeadFailure& rFailure);
 bool ResolvePrimaryPrivateProjectHeads(std::wstring_view repository, std::vector<PrivateProjectHead>& rHeads, PrivateProjectHeadFailure& rFailure);
@@ -87,9 +106,9 @@ const PrivateProjectHead* FindPrivateProjectHead(const std::vector<PrivateProjec
 bool AddPrivateProjectPlans(const std::vector<PrivateProjectHead>& rHeads, std::unordered_map<std::wstring, Plan>& rPlans, nlohmann::json& rDiagnostics);
 bool IsPrivateProjectAncestor(const PrivateProjectHead& rSession, std::string_view ancestor, std::string_view descendant);
 std::vector<std::wstring> CollectProjectNames(const std::vector<PrivateProjectHead>& rHeads);
-bool IsPrimaryTipUnchanged(std::wstring_view repository, std::string_view expectedEngineCommit, const std::vector<PrivateProjectHead>& rExpectedProjects);
+bool IsPrimaryTipUnchanged(std::wstring_view repository, const SessionTarget& rExpectedTarget, const std::vector<PrivateProjectHead>& rExpectedProjects);
 bool BuildWorktreePlans(const std::filesystem::path& rWorktree, std::unordered_map<std::wstring, Plan>& rPlans, nlohmann::json& rDiagnostics, std::vector<std::wstring>& rProjectNames, PrivateProjectHeadFailure& rFailure);
-bool BuildPrimaryTipPlans(std::wstring_view repository, const std::filesystem::path& rWorktree, std::unordered_map<std::wstring, Plan>& rPlans, PrivateProjectHeadFailure& rHeadFailure, PrimaryTipState& rState);
+bool BuildPrimaryTipPlans(std::wstring_view repository, const std::filesystem::path& rWorktree, const SessionTarget& rTarget, std::unordered_map<std::wstring, Plan>& rPlans, PrivateProjectHeadFailure& rHeadFailure, std::vector<PrivateProjectHead>& rPrimaryProjects);
 bool ResolveContext(const Arguments& rArguments, std::wstring& rRepository, std::filesystem::path& rWorktree);
 bool ResolveWorktreeContext(const Arguments& rArguments, std::wstring& rRepository, std::filesystem::path& rWorktree);
 

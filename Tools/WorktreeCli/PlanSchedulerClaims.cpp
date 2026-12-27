@@ -191,7 +191,7 @@ bool IsLandingOrBatchActive(std::wstring_view repository, bool& rbActive)
 	return true;
 }
 
-bool HealClaims(const std::filesystem::path& rRoot, std::wstring_view repository, const std::unordered_map<std::wstring, Plan>& rPrimaryPlans, bool bLandingInProgress, nlohmann::json& rHealed)
+bool HealClaims(const std::filesystem::path& rRoot, std::wstring_view repository, std::wstring_view sharedBranch, const std::unordered_map<std::wstring, Plan>& rPrimaryPlans, bool bLandingInProgress, nlohmann::json& rHealed)
 {
 	std::filesystem::path claims = rRoot / L"claims";
 	std::error_code error;
@@ -217,21 +217,23 @@ bool HealClaims(const std::filesystem::path& rRoot, std::wstring_view repository
 		{
 			bRemove = true;
 		}
-		// Absent or demoted at the primary tip means a peer landing already completed or rejected the plan.  This
-		// rule is what lets the landing script delete its own claim best-effort: a missed delete heals here.
+		if (!bRemove && !coordination::CanonicalizeDirectoryPath(Utf8ToWide(claim.json["worktree"].get<std::string>())))
+		{
+			bRemove = true;
+		}
+		// Absent at the target tip means a peer landing already completed or rejected the plan; a claim on a plan
+		// invalid there is healed whatever the cause.  Healing an absent plan's claim is what lets the landing
+		// script delete its own claim best-effort: a missed delete heals here.
 		// While a landing lease or incomplete-batch marker is active, or primary moved during the snapshot, a
-		// multi-repository batch may have advanced only some repositories, so defer primary-tip absence healing.
+		// multi-repository batch may have advanced only some repositories, so defer target-tip absence healing.
+		// This tip says nothing about a claim whose worktree lands on another branch or on one that cannot be read.
 		if (!bRemove && !bLandingInProgress)
 		{
 			auto primaryIt = rPrimaryPlans.find(path);
 			if (primaryIt == rPrimaryPlans.end() || !primaryIt->second.bValid)
 			{
-				bRemove = true;
+				bRemove = ReadSharedTarget(repository, Utf8ToWide(claim.json["worktree"].get<std::string>())) == sharedBranch;
 			}
-		}
-		if (!bRemove && !coordination::CanonicalizeDirectoryPath(Utf8ToWide(claim.json["worktree"].get<std::string>())))
-		{
-			bRemove = true;
 		}
 		std::error_code removeError;
 		if (bRemove && std::filesystem::remove(ExtendedLengthPath(it->path()), removeError))
@@ -318,6 +320,130 @@ std::optional<std::string> ResolveRepositoryCommit(std::wstring_view repository,
 	}
 	*optionalCommit = TrimLineEndings(std::move(*optionalCommit));
 	return IsLowerHex(*optionalCommit, 40) ? optionalCommit : std::nullopt;
+}
+
+std::vector<std::string_view> SplitTerminatedFields(std::string_view text)
+{
+	std::vector<std::string_view> fields;
+	for (int64_t iEnd = static_cast<int64_t>(text.find('\0')); iEnd != -1; iEnd = static_cast<int64_t>(text.find('\0')))
+	{
+		fields.push_back(text.substr(0, static_cast<size_t>(iEnd)));
+		text.remove_prefix(static_cast<size_t>(iEnd + 1));
+	}
+	return fields;
+}
+
+std::optional<PrimaryUpstream> ResolvePrimaryUpstream(std::wstring_view directory)
+{
+	std::optional<std::string> optionalReference = RunGit({L"-C", std::wstring(directory), L"symbolic-ref", L"--quiet", L"HEAD"});
+	std::optional<std::string> optionalUpstream = optionalReference ? RunGit({L"-C", std::wstring(directory), L"for-each-ref", L"--format=%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream)%00", Utf8ToWide(TrimLineEndings(*optionalReference))}) : std::nullopt;
+	std::vector<std::string_view> fields = optionalUpstream ? SplitTerminatedFields(*optionalUpstream) : std::vector<std::string_view>();
+	if (std::ssize(fields) != 3)
+	{
+		return std::nullopt;
+	}
+	// Git names a local branch used as an upstream with the remote ".".
+	if (fields.at(0) == ".")
+	{
+		return std::nullopt;
+	}
+	if (std::ranges::contains(fields, std::string_view()))
+	{
+		return std::nullopt;
+	}
+	return PrimaryUpstream {.remote = Utf8ToWide(fields.at(0)), .remoteBranch = Utf8ToWide(fields.at(1)), .trackingReference = Utf8ToWide(fields.at(2))};
+}
+
+// Returns the shared branch a worktree's session lands on; empty means the primary branch, which is also the target of a
+// worktree that records none.  Fails when the directory is not a worktree of the repository or Git cannot read its config.
+std::optional<std::wstring> ReadSharedTarget(std::wstring_view repository, const std::filesystem::path& rWorktree)
+{
+	if (ResolveGitCommonDirectory(rWorktree) != repository)
+	{
+		return std::nullopt;
+	}
+	RunProcessOptions options;
+	options.uiFlags = kuiRunProcessNoWindow;
+	// Git refuses --worktree in a linked worktree of a repository that has not enabled worktree config.
+	std::optional<ProcessResult> optionalResult = RunGitWithOptions({L"-C", rWorktree.wstring(), L"config", L"--get", L"brokenengine.session.targetBranch"}, options);
+	if (!optionalResult)
+	{
+		return std::nullopt;
+	}
+	// Git's exit code for a key that is not set.
+	if (optionalResult->uiExitCode == 1)
+	{
+		return std::wstring();
+	}
+	if (optionalResult->uiExitCode != 0)
+	{
+		return std::nullopt;
+	}
+	if (!optionalResult->output.starts_with("shared/"))
+	{
+		return std::wstring();
+	}
+	return Utf8ToWide(TrimLineEndings(std::move(optionalResult->output)));
+}
+
+// A shared branch has no local branch, so its tip is the remote-tracking ref of the last fetch.  Fails for a branch
+// ReadSharedTarget could not read.
+std::optional<SessionTarget> ResolveSessionTarget(std::wstring_view repository, const std::optional<std::wstring>& rOptionalSharedBranch)
+{
+	if (!rOptionalSharedBranch)
+	{
+		return std::nullopt;
+	}
+	SessionTarget target {.sharedBranch = *rOptionalSharedBranch};
+	if (target.sharedBranch.empty())
+	{
+		std::optional<std::string> optionalReference = ResolvePrimaryReference(repository);
+		if (!optionalReference)
+		{
+			return std::nullopt;
+		}
+		target.reference = Utf8ToWide(*optionalReference);
+	}
+	else
+	{
+		std::optional<PrimaryUpstream> optionalUpstream = ResolvePrimaryUpstream(repository);
+		std::optional<std::string> optionalPushedMainCommit = optionalUpstream ? ResolveRepositoryCommit(repository, optionalUpstream->trackingReference) : std::nullopt;
+		if (!optionalPushedMainCommit)
+		{
+			return std::nullopt;
+		}
+		target.reference = L"refs/remotes/" + optionalUpstream->remote + L"/" + target.sharedBranch;
+		target.pushedMainCommit = std::move(*optionalPushedMainCommit);
+	}
+	std::optional<std::string> optionalCommit = ResolveRepositoryCommit(repository, target.reference);
+	if (!optionalCommit)
+	{
+		return std::nullopt;
+	}
+	target.commit = std::move(*optionalCommit);
+	return target;
+}
+
+// The Plans a shared branch holds only because main held them when the branch was cut or main was last merged in; always
+// empty for the primary branch.
+std::optional<std::unordered_set<std::wstring>> ListInheritedPlans(std::wstring_view repository, const SessionTarget& rTarget)
+{
+	std::unordered_set<std::wstring> plans;
+	if (rTarget.sharedBranch.empty())
+	{
+		return plans;
+	}
+	std::optional<std::string> optionalMergeBase = RunGit({L"--git-dir", std::wstring(repository), L"merge-base", Utf8ToWide(rTarget.pushedMainCommit), Utf8ToWide(rTarget.commit)});
+	std::optional<std::string> optionalListing = optionalMergeBase ? RunGit({L"--git-dir", std::wstring(repository), L"ls-tree", L"-rz", L"--full-tree", L"--name-only", Utf8ToWide(TrimLineEndings(*optionalMergeBase)), L"--", L"Documents/Plans"}) : std::nullopt;
+	if (!optionalListing)
+	{
+		return std::nullopt;
+	}
+	for (std::string_view path : SplitTerminatedFields(*optionalListing))
+	{
+		plans.insert(Utf8ToWide(path));
+	}
+	return plans;
 }
 
 // Nested private project repositories live directly under Projects/<Name> and are their own Git toplevels;
@@ -567,11 +693,10 @@ static bool PrimaryProjectHeadsMatch(const std::vector<PrivateProjectHead>& rLef
 	});
 }
 
-bool IsPrimaryTipUnchanged(std::wstring_view repository, std::string_view expectedEngineCommit, const std::vector<PrivateProjectHead>& rExpectedProjects)
+bool IsPrimaryTipUnchanged(std::wstring_view repository, const SessionTarget& rExpectedTarget, const std::vector<PrivateProjectHead>& rExpectedProjects)
 {
-	std::optional<std::string> optionalReference = ResolvePrimaryReference(repository);
-	std::optional<std::string> optionalTip = optionalReference ? ResolveRepositoryCommit(repository, Utf8ToWide(*optionalReference)) : std::nullopt;
-	if (!optionalTip)
+	std::optional<SessionTarget> optionalTarget = ResolveSessionTarget(repository, rExpectedTarget.sharedBranch);
+	if (!optionalTarget)
 	{
 		return false;
 	}
@@ -581,7 +706,7 @@ bool IsPrimaryTipUnchanged(std::wstring_view repository, std::string_view expect
 	{
 		return false;
 	}
-	return *optionalTip == expectedEngineCommit && PrimaryProjectHeadsMatch(rExpectedProjects, currentProjects);
+	return optionalTarget->commit == rExpectedTarget.commit && optionalTarget->pushedMainCommit == rExpectedTarget.pushedMainCommit && PrimaryProjectHeadsMatch(rExpectedProjects, currentProjects);
 }
 
 // The working-tree Plans of a checkout: its own tree plus every nested private project clone's.
@@ -609,35 +734,22 @@ bool BuildWorktreePlans(const std::filesystem::path& rWorktree, std::unordered_m
 	return true;
 }
 
-// Healing classifies against the primary tip rather than the caller's tree, so a session that has already
+// Healing classifies against the target tip rather than the caller's tree, so a session that has already
 // deleted its own terminal target never heals its own live claim.  Primary private project Plans join whatever the
 // caller's clone state, so a session without a clone never heals a live peer claim.
-bool BuildPrimaryTipPlans(std::wstring_view repository, const std::filesystem::path& rWorktree, std::unordered_map<std::wstring, Plan>& rPlans, PrivateProjectHeadFailure& rHeadFailure, PrimaryTipState& rState)
+bool BuildPrimaryTipPlans(std::wstring_view repository, const std::filesystem::path& rWorktree, const SessionTarget& rTarget, std::unordered_map<std::wstring, Plan>& rPlans, PrivateProjectHeadFailure& rHeadFailure, std::vector<PrivateProjectHead>& rPrimaryProjects)
 {
 	rHeadFailure = {};
-	std::optional<std::string> optionalReference = ResolvePrimaryReference(repository);
-	std::optional<std::string> optionalTip = optionalReference ? ResolveRepositoryCommit(repository, Utf8ToWide(*optionalReference)) : std::nullopt;
-	if (!optionalTip)
-	{
-		return false;
-	}
 	nlohmann::json ignored = nlohmann::json::array();
-	std::vector<PrivateProjectHead> primaryProjects;
-	if (!BuildPlansAtCommit(rWorktree, Utf8ToWide(*optionalTip), L"", rPlans, ignored))
+	if (!BuildPlansAtCommit(rWorktree, Utf8ToWide(rTarget.commit), L"", rPlans, ignored))
 	{
 		return false;
 	}
-	if (!ResolvePrimaryPrivateProjectHeads(repository, primaryProjects, rHeadFailure))
+	if (!ResolvePrimaryPrivateProjectHeads(repository, rPrimaryProjects, rHeadFailure))
 	{
 		return false;
 	}
-	if (!AddPrivateProjectPlans(primaryProjects, rPlans, ignored))
-	{
-		return false;
-	}
-	rState.engineCommit = std::move(*optionalTip);
-	rState.privateProjects = std::move(primaryProjects);
-	return true;
+	return AddPrivateProjectPlans(rPrimaryProjects, rPlans, ignored);
 }
 
 bool ResolveContext(const Arguments& rArguments, std::wstring& rRepository, std::filesystem::path& rWorktree)

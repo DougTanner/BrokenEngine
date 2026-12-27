@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <span>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace toolcli
 {
@@ -21,6 +22,8 @@ constexpr uint32_t kuiArgumentUserAuthorizedRejection = 1ui32 << 0;
 constexpr uint32_t kuiArgumentLintOnly = 1ui32 << 1;
 constexpr uint32_t kuiArgumentAllowAgentCliMismatch = 1ui32 << 2;
 constexpr uint32_t kuiArgumentUserAuthorizedTakeover = 1ui32 << 3;
+
+constexpr std::string_view kSharedTargetMoved = "the shared branch or main moved on the remote during this claim; retry the claim";
 
 static std::string_view ParseSessionAgentCli(std::string_view branch)
 {
@@ -59,6 +62,24 @@ static std::string_view FindAgentCliMismatch(const Plan& rSessionPlan, const Pla
 	if (pPrimaryPlan != nullptr && !pPrimaryPlan->agentCli.empty() && pPrimaryPlan->agentCli != sessionAgentCli)
 	{
 		return pPrimaryPlan->agentCli;
+	}
+	return std::string_view();
+}
+
+// Why a session on a shared branch never takes this Plan; empty when it can, and always empty for the primary branch.
+static std::string_view FindTargetExclusion(const SessionTarget& rTarget, const std::unordered_set<std::wstring>& rInheritedPlans, std::wstring_view path)
+{
+	if (rTarget.sharedBranch.empty())
+	{
+		return std::string_view();
+	}
+	if (path.starts_with(kProjectsPrefix))
+	{
+		return "private project Plans are not worked on from a shared branch";
+	}
+	if (rInheritedPlans.contains(std::wstring(path)))
+	{
+		return "belongs to main, not to this shared branch";
 	}
 	return std::string_view();
 }
@@ -233,24 +254,25 @@ static int64_t RunValidate(const Arguments& rArguments)
 		}
 		std::unordered_map<std::wstring, Plan> primaryPlans;
 		PrivateProjectHeadFailure headFailure {};
-		PrimaryTipState primaryState {};
-		if (BuildPrimaryTipPlans(repository, worktree, primaryPlans, headFailure, primaryState))
+		std::vector<PrivateProjectHead> primaryProjects;
+		std::optional<SessionTarget> optionalTarget = ResolveSessionTarget(repository, ReadSharedTarget(repository, worktree));
+		if (optionalTarget && BuildPrimaryTipPlans(repository, worktree, *optionalTarget, primaryPlans, headFailure, primaryProjects))
 		{
 			bool bLandingAfter = false;
 			if (!IsLandingOrBatchActive(repository, bLandingAfter))
 			{
 				return Failure("local-app-data-unavailable");
 			}
-			bool bPrimaryUnchanged = IsPrimaryTipUnchanged(repository, primaryState.engineCommit, primaryState.privateProjects);
+			bool bPrimaryUnchanged = IsPrimaryTipUnchanged(repository, *optionalTarget, primaryProjects);
 			bool bLandingInProgress = bLandingBefore || bLandingAfter || !bPrimaryUnchanged;
-			// Healing must classify the primary tip exactly as claim-next does, so a cycle or non-canonical
+			// Healing must classify the target tip exactly as claim-next does, so a cycle or non-canonical
 			// project dependency there invalidates the same plans.  Its diagnostics go to a separate sink because
 			// the reported ones describe only the working tree.
 			nlohmann::json primaryDiagnostics = nlohmann::json::array();
-			std::vector<std::wstring> primaryProjectNames = CollectProjectNames(primaryState.privateProjects);
+			std::vector<std::wstring> primaryProjectNames = CollectProjectNames(primaryProjects);
 			RejectNonCanonicalProjectDependencies(primaryPlans, primaryProjectNames, primaryDiagnostics);
 			MarkCycles(primaryPlans, primaryDiagnostics);
-			if (!HealClaims(*optionalSchedulerRoot, repository, primaryPlans, bLandingInProgress, healed))
+			if (!HealClaims(*optionalSchedulerRoot, repository, optionalTarget->sharedBranch, primaryPlans, bLandingInProgress, healed))
 			{
 				return Failure("local-app-data-unavailable");
 			}
@@ -311,16 +333,19 @@ static int64_t RunList(const Arguments& rArguments)
 	{
 		return Failure("invalid-context");
 	}
-	std::optional<std::string> optionalPrimaryReference = ResolvePrimaryReference(repository);
-	std::optional<std::string> optionalPrimaryCommit = optionalPrimaryReference ? ResolveRepositoryCommit(repository, Utf8ToWide(*optionalPrimaryReference)) : std::nullopt;
-	if (!optionalPrimaryCommit)
+	std::optional<SessionTarget> optionalTarget = ResolveSessionTarget(repository, ReadSharedTarget(repository, worktree));
+	if (!optionalTarget)
 	{
 		return Failure("primary-revision-failed");
 	}
-	// Listing reads only committed trees, so any session on the primary line is a legitimate view: behind the
-	// primary tip, or ahead of it after landing preparation rebased the session onto the current tip.
+	// Listing reads only committed trees, so any session on the target line is a legitimate view: behind the
+	// target tip, or ahead of it after landing preparation rebased the session onto the current tip.
 	std::optional<std::string> optionalSessionCommit = ResolveCommit(worktree, L"HEAD");
-	if (!optionalSessionCommit || (!RunGit({L"--git-dir", repository, L"merge-base", L"--is-ancestor", Utf8ToWide(*optionalSessionCommit), Utf8ToWide(*optionalPrimaryCommit)}) && !RunGit({L"--git-dir", repository, L"merge-base", L"--is-ancestor", Utf8ToWide(*optionalPrimaryCommit), Utf8ToWide(*optionalSessionCommit)})))
+	if (!optionalSessionCommit)
+	{
+		return Failure("git-identity-mismatch");
+	}
+	if (!RunGit({L"--git-dir", repository, L"merge-base", L"--is-ancestor", Utf8ToWide(*optionalSessionCommit), Utf8ToWide(optionalTarget->commit)}) && !RunGit({L"--git-dir", repository, L"merge-base", L"--is-ancestor", Utf8ToWide(optionalTarget->commit), Utf8ToWide(*optionalSessionCommit)}))
 	{
 		return Failure("git-identity-mismatch");
 	}
@@ -347,11 +372,16 @@ static int64_t RunList(const Arguments& rArguments)
 			return Failure("git-identity-mismatch");
 		}
 	}
-	// Same two Plan maps claim-next evaluates: the primary tip decides eligibility, the session tree supplies the
+	// Same two Plan maps claim-next evaluates: the target tip decides eligibility, the session tree supplies the
 	// rows and their marker bytes.  Metadata that never parsed cannot fill a row, so it stays in the diagnostics.
 	std::unordered_map<std::wstring, Plan> primaryPlans; nlohmann::json primaryDiagnostics = nlohmann::json::array();
 	std::unordered_map<std::wstring, Plan> sessionPlans; nlohmann::json diagnostics = nlohmann::json::array();
-	if (!BuildPlansAtCommit(worktree, Utf8ToWide(*optionalPrimaryCommit), L"", primaryPlans, primaryDiagnostics))
+	if (!BuildPlansAtCommit(worktree, Utf8ToWide(optionalTarget->commit), L"", primaryPlans, primaryDiagnostics))
+	{
+		return Failure("scan-failed");
+	}
+	std::optional<std::unordered_set<std::wstring>> optionalInheritedPlans = ListInheritedPlans(repository, *optionalTarget);
+	if (!optionalInheritedPlans)
 	{
 		return Failure("scan-failed");
 	}
@@ -418,12 +448,19 @@ static int64_t RunList(const Arguments& rArguments)
 		{
 			row["agentCliMismatch"] = cliMismatch;
 		}
-		if (primary == primaryPlans.end() || !primary->second.bValid)
+		std::string_view targetExclusion = FindTargetExclusion(*optionalTarget, *optionalInheritedPlans, pPlan->path);
+		if (!targetExclusion.empty())
+		{
+			row["state"] = "excluded";
+			row["diagnostic"] = targetExclusion;
+		}
+		else if (primary == primaryPlans.end() || !primary->second.bValid)
 		{
 			// Excluded from selection for a reason that is not a dependency edge: a peer landing already removed
-			// the plan, or the primary tip invalidates it.
+			// the plan, or the target tip invalidates it.
+			std::string_view absentDiagnostic = optionalTarget->sharedBranch.empty() ? "absent at the primary tip" : "absent at the shared branch's tip";
 			row["state"] = "excluded";
-			row["diagnostic"] = primary == primaryPlans.end() ? "absent at the primary tip" : primary->second.diagnostic;
+			row["diagnostic"] = primary == primaryPlans.end() ? absentDiagnostic : std::string_view(primary->second.diagnostic);
 		}
 		else
 		{
@@ -524,13 +561,24 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 	{
 		return Failure("local-app-data-unavailable");
 	}
-	std::optional<std::string> optionalPrimaryCommit = ResolveCommit(*optionalPrimaryWorktree, L"HEAD");
+	std::optional<SessionTarget> optionalTarget = ResolveSessionTarget(repository, ReadSharedTarget(repository, worktree));
+	if (!optionalTarget)
+	{
+		return Failure("primary-revision-failed");
+	}
+	bool bSharedTarget = !optionalTarget->sharedBranch.empty();
+	// Remote claims compare local primary with its upstream, whatever the session's target is.
+	std::optional<std::string> optionalPrimaryCommit = bSharedTarget ? ResolveCommit(*optionalPrimaryWorktree, L"HEAD") : optionalTarget->commit;
 	if (!optionalPrimaryCommit)
 	{
 		return Failure("primary-revision-failed");
 	}
 	std::optional<std::string> optionalSessionCommit = ResolveCommit(worktree, L"HEAD");
-	if (!optionalSessionCommit || !RunGit({L"--git-dir", repository, L"merge-base", L"--is-ancestor", Utf8ToWide(*optionalSessionCommit), Utf8ToWide(*optionalPrimaryCommit)}))
+	if (!optionalSessionCommit)
+	{
+		return Failure("git-identity-mismatch");
+	}
+	if (!RunGit({L"--git-dir", repository, L"merge-base", L"--is-ancestor", Utf8ToWide(*optionalSessionCommit), Utf8ToWide(optionalTarget->commit)}))
 	{
 		return Failure("git-identity-mismatch");
 	}
@@ -562,11 +610,11 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 			return Failure("git-identity-mismatch");
 		}
 	}
-	// Two Plan maps: the primary tip drives healing and eligibility - including dependency blocking, so a behind
-	// session neither heals a peer's claim on a plan present only at primary nor claims past a dependency edge
+	// Two Plan maps: the target tip drives healing and eligibility - including dependency blocking, so a behind
+	// session neither heals a peer's claim on a plan present only at that tip nor claims past a dependency edge
 	// landed after its baseline; the session tree drives selection bytes and its own dependency evaluation.
 	std::unordered_map<std::wstring, Plan> plans; nlohmann::json diagnostics = nlohmann::json::array();
-	if (!BuildPlansAtCommit(*optionalPrimaryWorktree, Utf8ToWide(*optionalPrimaryCommit), L"", plans, diagnostics))
+	if (!BuildPlansAtCommit(*optionalPrimaryWorktree, Utf8ToWide(optionalTarget->commit), L"", plans, diagnostics))
 	{
 		return Failure("scan-failed");
 	}
@@ -581,10 +629,10 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 	{
 		return Failure("local-app-data-unavailable");
 	}
-	bool bPrimaryUnchanged = IsPrimaryTipUnchanged(repository, *optionalPrimaryCommit, primaryProjects);
+	bool bPrimaryUnchanged = IsPrimaryTipUnchanged(repository, *optionalTarget, primaryProjects);
 	bool bLandingInProgress = bLandingBefore || bLandingAfter || !bPrimaryUnchanged;
 	nlohmann::json healed = nlohmann::json::array();
-	if (!HealClaims(root, repository, plans, bLandingInProgress, healed))
+	if (!HealClaims(root, repository, optionalTarget->sharedBranch, plans, bLandingInProgress, healed))
 	{
 		return Failure("local-app-data-unavailable");
 	}
@@ -617,6 +665,11 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 	{
 		return Failure("landing-in-progress", "a landing or incomplete landing batch is active for this repository; retry after landing completes", kiExitStateConflict);
 	}
+	std::optional<std::unordered_set<std::wstring>> optionalInheritedPlans = ListInheritedPlans(repository, *optionalTarget);
+	if (!optionalInheritedPlans)
+	{
+		return Failure("scan-failed");
+	}
 	std::string_view sessionAgentCli = ParseSessionAgentCli(*optionalWorktreeBranch);
 	std::string_view targetedAgentCliLock;
 	std::vector<Plan*> candidates;
@@ -642,14 +695,18 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 		{
 			continue;
 		}
+		if (!FindTargetExclusion(*optionalTarget, *optionalInheritedPlans, rPath).empty())
+		{
+			continue;
+		}
 		auto primary = plans.find(rPath);
 		if (primary == plans.end() || !primary->second.bValid)
 		{
-			continue; // absent or demoted at the primary tip: a peer landing already completed or rejected it
+			continue; // absent at the target tip: a peer landing already completed or rejected it; invalid there: skipped whatever the cause
 		}
 		if (IsBlockedByDependencies(primary->second, plans))
 		{
-			continue; // a prerequisite landed at the primary tip after this session's baseline
+			continue; // a prerequisite landed at the target tip after this session's baseline
 		}
 		if ((rArguments.uiFlags & kuiArgumentAllowAgentCliMismatch) == 0)
 		{
@@ -692,6 +749,11 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 		}
 		// Network use must end before the landing guard below, which landings in other sessions wait for.
 		RemoteClaimRepository owningRepository {.directory = repository, .primaryCommit = Utf8ToWide(*optionalPrimaryCommit)};
+		if (bSharedTarget)
+		{
+			owningRepository.sharedBranch = optionalTarget->sharedBranch;
+			owningRepository.sharedTrackingReference = optionalTarget->reference;
+		}
 		for (const PrivateProjectHead& rPrimaryProject : primaryProjects)
 		{
 			if (pPlan->path.starts_with(rPrimaryProject.project.prefix))
@@ -704,6 +766,12 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 		{
 			return Failure("remote-claims-unavailable", remoteRun.failure);
 		}
+		// The fetch above can move the shared tip or the remote's primary, and either move can change which Plans are
+		// inherited, so the tips are compared again before any ref is pushed.
+		if (bSharedTarget && !IsPrimaryTipUnchanged(repository, *optionalTarget, primaryProjects))
+		{
+			return Failure("landing-in-progress", kSharedTargetMoved, kiExitStateConflict);
+		}
 		int64_t iClaimedAt = 0;
 		RemoteClaimOutcome eRemoteOutcome = ClaimRemotePlan(remoteRun, remoteIt->second, pPlan->path, optionalClaimPath->stem().wstring(), (rArguments.uiFlags & kuiArgumentUserAuthorizedTakeover) != 0, iClaimedAt, remoteHold);
 		if (eRemoteOutcome == RemoteClaimOutcome::kFailed)
@@ -713,6 +781,20 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 		if (eRemoteOutcome == RemoteClaimOutcome::kHeld)
 		{
 			continue;
+		}
+		// The lease of the push above covers only the claim ref, so the branch can have moved or gone before the ref existed.
+		if (bSharedTarget)
+		{
+			bool bFetched = FetchClaimRefs(remoteRun, remoteIt->second);
+			if (!bFetched || !IsPrimaryTipUnchanged(repository, *optionalTarget, primaryProjects))
+			{
+				std::string failure = bFetched ? std::string(kSharedTargetMoved) : remoteRun.failure;
+				if (!WithdrawRemoteClaim(remoteRun, remoteIt->second, optionalClaimPath->stem().wstring()))
+				{
+					failure += "; the remote claim ref was not deleted: " + remoteRun.failure;
+				}
+				return bFetched ? Failure("landing-in-progress", failure, kiExitStateConflict) : Failure("remote-claims-unavailable", failure);
+			}
 		}
 		std::optional<coordination::Locator> optionalLandingLocator = coordination::MakeLocator(L"landing", repository);
 		if (!optionalLandingLocator)
@@ -736,7 +818,7 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 		{
 			return Failure("local-app-data-unavailable");
 		}
-		bool bPrimaryStillUnchanged = IsPrimaryTipUnchanged(repository, *optionalPrimaryCommit, primaryProjects);
+		bool bPrimaryStillUnchanged = IsPrimaryTipUnchanged(repository, *optionalTarget, primaryProjects);
 		if (bLandingBeforeWrite || !bPrimaryStillUnchanged)
 		{
 			return Failure("landing-in-progress", "a landing or incomplete landing batch is active for this repository; retry after landing completes", kiExitStateConflict);
@@ -879,7 +961,10 @@ static int64_t RunUnclaim(const Arguments& rArguments)
 		return Failure("delete-failed");
 	}
 	nlohmann::json result = {{"status", "ok"}, {"code", "released"}};
-	std::string remoteFailure = ReleaseRemoteClaim(root, repository, plan, claim.path.stem().wstring());
+	std::string claimWorktree = claim.json["worktree"].get<std::string>();
+	std::optional<std::wstring> optionalSharedBranch = ReadSharedTarget(repository, Utf8ToWide(claimWorktree));
+	// Without the target it is unknown whether the ref must outlive this release, as it does for a Plan finished on main.
+	std::string remoteFailure = optionalSharedBranch ? ReleaseRemoteClaim(root, repository, plan, claim.path.stem().wstring(), !optionalSharedBranch->empty()) : "could not read the target branch of '" + claimWorktree + "', so the remote claim ref was not deleted";
 	if (!remoteFailure.empty())
 	{
 		result["remoteFailure"] = std::move(remoteFailure);

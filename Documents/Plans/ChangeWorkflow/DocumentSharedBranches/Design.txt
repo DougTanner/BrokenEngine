@@ -1,0 +1,380 @@
+# Shared branches: approved design
+
+The design the shared-branch Plans carry out. The user approved it before its
+first part, the plan scheduler's shared targets in WorktreeCli, was written.
+Each Plan's own scope sections say which part it does. "Main" is the
+repository's main branch, "pushed main" is main as the remote holds it, and a
+"shared session" is a session whose recorded target is a shared branch.
+
+## Goal
+
+Several work sessions can share one branch named `shared/<name>` instead of
+each landing on main. The branch exists only on the Git remote: it has no local
+branch and no checkout. Sessions start from it, claim its Plans, and publish
+reviewed work there. Main can be merged into it. One session builds everything
+on it, so the user judges all of it at once. On the user's word, the judged
+version ships to main as one commit with the full reviews.
+
+## Decisions
+
+This section is the authoring agent's record of what was decided.
+
+Chosen by the user:
+
+- It is a policy for the whole repository. Several Plan files share one pushed
+  branch, agents work in worktrees, and there is no second copy of the
+  repository. All approaches are judged in one build.
+- The push is the landing. Landing on a shared branch does not ask each time;
+  starting a session there is the approval. Landing on main asks as today.
+- The recorded target resolves to the remote-tracking ref after a fetch. A
+  separate script lands the squashed session commit with a plain push. A refused
+  push is fetched, rebased, rechecked, and pushed again. The scripts that land
+  on main stay unchanged. Main comes in as a real, pushed merge commit. The work
+  ships through a main session that squash-merges the shared branch.
+- A shared session deletes only the claim marker (the claim ref on the remote)
+  of the Plan it is releasing.
+- The scheduler's shared targets landed first. The first work after them is the
+  correction of how pushed main is found (`## Target branch`).
+
+Defaults shown to the user and approved with the design:
+
+1. Each shared landing gets the correctness reviews; the way to main gets the
+   full set.
+2. The work ships as one commit on main, after which the shared branch is
+   finished.
+3. The user alone decides to ship, ship parts, drop, or delete.
+4. Private project changes do not land on a shared branch.
+5. A new ThirdParty library reaches main first.
+6. A shared branch is cut from the remote's main.
+7. Plans for shared work live only on the shared branch.
+
+Decided by the manager, not yet confirmed by the user when this was written:
+
+- A shared `plan claim-next` may replace this computer's own leftover marker on
+  the Plan it is claiming. Without it, a killed shared session blocks later
+  shared claims of that Plan on the same computer until a main session claims.
+
+## Target branch
+
+- The session context keeps `PrimaryBranch` and `PrimaryTip` and gains
+  `PrimaryReference`: `refs/heads/<branch>` as today, or
+  `refs/remotes/<remote>/shared/<name>` for a shared target.
+- The remote and pushed main never come from the branch open in the primary
+  checkout. The Plan `Documents/Plans/Tools/NameMainForSharedClaims.md` decides
+  how main is named and writes the rule here. Until it has, this line is open.
+- The context gains a `-Fetch` switch. For a shared target it runs one
+  `git fetch --prune` naming both pushed main and `refs/heads/shared/*`, so both
+  tips come from one reply and a deleted shared branch disappears locally. For
+  main it does nothing. Reset, claiming, listing, the sync row's `-Advance` run,
+  and the landing script pass it. Everything else reads the last fetched tip, so
+  no tip moves in the middle of a step. A failed fetch is tried once more,
+  because two sessions fetching at the same moment can collide on the ref.
+- The `shared/` prefix decides, in one PowerShell function and one C++ function
+  (`ReadSharedTarget`).
+
+## Starting a session
+
+`Start-AgentWorktreeSession.ps1 <client> -TargetBranch shared/<name>` fetches
+and starts the session at the branch's tip. Adding `-CreateTargetBranch` first
+creates the branch on the remote from freshly fetched pushed main.
+
+- After the fetch, `-CreateTargetBranch` is refused when the name has a tracking
+  ref, and a start without it is refused when the name has none, so a typo
+  publishes nothing.
+- The creating push carries an empty lease, which refuses a name another
+  computer created meanwhile at another commit. Created at the same commit, Git
+  reports success and sends nothing; both sessions then start on the same
+  branch, which is harmless.
+- Local main commits are never part of the branch.
+- Without `-TargetBranch` nothing changes.
+
+The first shared branch can be cut only after the user has pushed the main that
+holds this work, because sessions run the scripts of their own branch.
+
+## Plans and claims
+
+WorktreeCli already does this part, apart from how it finds pushed main:
+
+- A shared session reads the shared tip wherever a main session reads the main
+  tip. Every Plan present at the merge base of pushed main and the shared tip
+  belongs to main and is `excluded`; so is every Plan under `Projects/`. Merging
+  main in moves the merge base, so newly arrived main Plans are excluded too.
+- A shared Plan may depend on a main Plan. It stays blocked until main without
+  that Plan is merged in. A main Plan never names a shared Plan.
+- Healing removes a claim whose Plan is gone only when the claim's own worktree
+  records the running session's target.
+- A shared claim compares both tips before and after it pushes its marker, and
+  returns `landing-in-progress` when either moved.
+- A marker a shared session may not touch stays until a main session's
+  `claim-next` or `unclaim` on this computer reaches the remote and deletes it.
+  Both keep the marker of a Plan that has a local claim, or that was finished
+  here and is not pushed yet. While a marker stays, other computers read that
+  Plan as held. `already-absent` uses no network.
+
+## Landing
+
+`/finalize-changes` stays the entry. For a shared target, main dispatches one
+`implementer`, which confirms that every changed path belongs to the approved
+change and runs `Invoke-SharedBranchLanding.ps1` with the landing message file
+(`## Reviews and visual checks`) and, after a finished Plan,
+`-ReleasePlanClaim`. When the change owed no acceptance round, as with a
+Plans-only change, the `implementer` writes that file first. The script takes no
+landing lock: the remote accepts or refuses one push as a whole, so there is no
+half-landed state to guard. In order:
+
+1. Require a shared target and no Git operation in progress; fetch. A failed
+   fetch stops with `target.fetch-failed`; nothing was committed.
+2. Tree clean, `HEAD` contained in the tip, and commits after the recorded
+   baseline: an earlier push arrived, so go to step 7. With no such commits,
+   stop: there is nothing to land.
+3. Tip not contained in `HEAD`: stop with `target.moved`.
+4. Refuse an unpushed merge commit, and any private project clone that is dirty
+   or ahead of its upstream.
+5. Commit everything as one commit on the tip, with exactly the message file. A
+   clean tree already holding exactly one commit on the tip is kept when its
+   message equals the file, so a rerun pushes the same commit.
+6. Check that commit, then push it without force to `refs/heads/shared/<name>`:
+   - it changes no path `Test-AgentThirdPartyInputPath` accepts. Every session
+     links main's library, so those changes go to main first;
+   - `Get-SessionChangeInventory.ps1 -Landing` from the tip to the commit
+     passes. It already refuses a commit the closed review rounds do not cover,
+     so the script makes no coverage call of its own;
+   - when its `acceptanceSkeleton` lists `Executable Plan check`,
+     `Invoke-PlanSchedulerStateCheck.ps1 -LandingInventoryPath` on that file
+     returns `valid`. That check writes corrected Plan names into the worktree
+     and stops with `plans.outdated-dependency`; running the landing script
+     again folds them into the commit through step 5.
+7. Release the claim, delete the review-round refs, and record the commit as the
+   session baseline, in that order, so the baseline marks a finished landing.
+   `already-absent` counts as released. A `remoteFailure` in the answer of
+   `plan unclaim` does not stop the landing; it is reported as a residual.
+
+There is no metrics-history row, no SmartGit window, no summary, and no
+question. The closing message names the branch, the commit, and how many
+criteria the acceptance review deferred.
+
+### After a refused push
+
+The script fetches and reads the ref, not Git's message:
+
+| Remote tip | Result | What follows |
+| --- | --- | --- |
+| holds the commit | `landed` | the reply was lost; finish as normal |
+| moved | `target.moved` | sync, recheck, land again |
+| unchanged | `target.push-refused` | stop; show Git's message to the user |
+| cannot be read | `target.push-unconfirmed` | rerun when the remote answers |
+
+- Recheck: main runs the sync command (`Repair-SessionForkPoint.ps1 -Advance`),
+  then the step script with the new baseline, and does what it prints. That
+  script already reviews again every session file the other landing also changed.
+- The script pushes once per run and never loops.
+- Recovery: every stop up to the push leaves the work on the session branch and
+  the claim held; a stop after it leaves only step 7 open. The same command is
+  the way back from both.
+
+## Reviews and visual checks
+
+For a shared target the step script and the landing check, which use one
+function (`Get-ReviewRoundPlan`), change as follows:
+
+- `/comment-review`, `/progressive-disclosure-review`, and
+  `/over-engineering-review` are not owed. The code, shader, coherence, skill,
+  and Tier-3 adversarial reviews are.
+- `/update-claude-docs` stays, because the next session on the branch reads
+  those documents; it runs before a code round instead of before a words round.
+- `/verify-acceptance` is owed whenever the change owes any review, even with
+  `-Landing`, because there is no landing table. A Plans-only change owes none.
+- The visual pause is not printed. Before the round that runs
+  `/verify-acceptance`, the step script prints one `implementer` row: write the
+  landing message to `Temp/shared-landing-message.txt`, with one
+  `Evaluate: <what to look at>` line for each visual criterion only the user's
+  eye can settle. That file is the reviewer's evidence for those deferrals.
+
+## Bringing main in
+
+`Invoke-SharedBranchLanding.ps1 -MergeMain` in a clean shared session: fetch
+both branches, bring the session to the shared tip, record that tip as the
+baseline, and make a real merge commit of pushed main. Conflicts stop with the
+paths listed; an `implementer` resolves them under
+`.agents/references/session-fork-point-repair.md` `## Conflict resolution` and
+commits.
+
+Both `-MergeMain` and `-PushMerge` run `Get-FinalizePlanDependencyState` with
+the shared tip as base and `HEAD` as head, because a shared Plan that still
+names a main Plan main has moved would look unblocked. They call it directly:
+the scheduler check needs a passing landing inventory, which a merge cannot
+have. `-MergeMain` lists each such name with its new path; an `implementer`
+corrects line 1 and amends the merge. `-PushMerge` refuses while a name with a
+new path is left. Names of Plans main finished or rejected may stay.
+
+Before publishing: `Provision-WorktreeThirdParty.ps1` when the merge changed a
+submodule pin; client and server builds; static checks; and one review of
+`git show --remerge-diff <commit>` for each merge where it is not empty. Main
+passes that commit ID as `-ReviewedMerge`. Main's own commits are not reviewed
+again.
+
+`-PushMerge` pushes `HEAD` as it is. It refuses when a commit held by neither
+the shared tip nor pushed main is not a merge, or is a merge whose
+`git show --remerge-diff` is not empty and whose full commit ID was not passed
+as `-ReviewedMerge`. When refused because the tip moved, `-MergeMain` runs again
+and merges the new tip into the existing merge, so resolved conflicts are kept.
+
+When main's submodule pins changed, setup of a new shared session stops and
+keeps its worktree. Its message then names this step, which needs no setup.
+
+## Evaluating
+
+The user starts a normal session on the shared branch. When asked, the agent
+builds the client and server and records `HEAD` as the evaluated commit, lists
+the `Evaluate:` lines of the commits between pushed main and that commit, gives
+the absolute `.sln` paths of that worktree in the form
+`.agents/references/visual-verification.md` step 4 gives, and ends with the line
+`Ship shared/<name> at <commit>` for the user to paste. Fixes land from the same
+session. `/reset-worktree` moves it to a newer tip.
+
+## Shipping or ending
+
+Only on the user's word, always in an ordinary main session:
+
+- Whole: bring main in, let the user evaluate, then
+  `git merge --squash <evaluated commit>` in a main session. When the fetched
+  tip is newer, main names the later landings, which stay out. A ship request
+  without a commit makes main ask which commit was evaluated. The result is an
+  ordinary uncommitted change, so it is classified at its highest tier, gets the
+  full review set, and lands as one commit with today's question. Shared Plans
+  still open arrive as main Plans. Later work uses a new branch.
+- Parts: the same with `git cherry-pick --no-commit` of the chosen landing
+  commits, picked only from those the evaluated commit contains.
+- Dropped: list the open Plans; the user picks which are written again on main.
+- The remote branch is deleted only when the user says so, with a lease on the
+  last commit the user was told about, so a later landing is not lost.
+
+## Shared outputs
+
+| Output | A shared session |
+| --- | --- |
+| WorktreeCli, AgentHarness, ThirdParty library, DataPacker prebuild in the primary checkout | reads them; they are built from main only |
+| Primary's Shared data packs | reads them only while its data inputs equal the stamped commit, else builds its own |
+| Claim store and claim refs | reads and writes, separated by the target recorded in each claim's worktree |
+| Local main, the primary checkout, metrics history, private projects, promoted tools | never writes |
+
+A changed AgentTools source landed on a shared branch takes effect only after
+shipping, so a script that needs a changed tool goes to main first.
+
+## Invariants
+
+- INV-1: a session without `-TargetBranch` starts, claims, reviews, and lands as
+  before, and no script that lands on main changes.
+- INV-2: a shared landing changes no local branch but the session's own, not the
+  primary checkout, and no remote branch but its own.
+- INV-3: no script pushes a branch whose name does not start with `shared/`,
+  replaces an existing remote branch, or publishes a main commit pushed main
+  lacks.
+- INV-4: no session deletes the live claim of a session with another target
+  because the Plan is absent from its own branch.
+- INV-5: a shared session never claims a Plan that came from main or from a
+  private project, also when this computer's copy of pushed main is old, and
+  whatever branch the primary checkout has open.
+- INV-6: ordinary commits reach a shared branch only as one commit covered by
+  closed review rounds. A merge reaches it only when it equals Git's own merge
+  or its exact commit was reviewed.
+- INV-7: after any stop, either the work is on the session branch and the claim
+  is held, or the commit is on the shared branch and the same command finishes
+  the landing. A claim ref the remote refused to delete is reported and does not
+  stop the landing.
+- INV-8: the Plan metadata, both claim records, and the landing lock keep their
+  formats.
+- INV-9: a shared session deletes no claim ref except that of the Plan it is
+  releasing, and replaces none of this computer's refs except that of the Plan
+  it is claiming. A main session's cleanup is not changed by this work.
+
+## Lesson from the reviews
+
+Every rule that judged main's state from the branch open in the primary checkout
+failed review. Two were found: cleanup decided from that branch which main Plans
+were finished, and the exclusion of main's Plans took pushed main from that
+branch's upstream. Both failed after one ordinary `git switch`. A new rule
+about main names main itself, in WorktreeCli and in PowerShell.
+
+## Risks and accepted limits
+
+- Rewriting main's history breaks the merge record a shared branch relies on.
+  End every shared branch first.
+- Conflicts left open during `-MergeMain` keep Git's merge marker in that
+  worktree, which delays the lock release of a main landing, as a stopped sync
+  does today.
+- When main changes the ThirdParty library inputs, a shared session links main's
+  newer library until main is brought in, as a main session that is behind does
+  today.
+- A shared claim that ends without its own `unclaim` leaves its marker. Other
+  computers stay blocked until a main session's cleanup here deletes it
+  (`## Plans and claims`), or a shared session here claims the Plan again and
+  releases it. Another computer can take it over with
+  `--user-authorized-takeover` once the ref is `kiClaimLifetimeTicks` old.
+- An `unclaim` whose target cannot be read deletes no marker and returns
+  `remoteFailure`.
+- Work continuing on a shared branch after it shipped: its open Plans are then
+  on both branches, and a shared claim there can replace and delete the marker
+  of a Plan finished on main and not pushed. The defaults end a branch when it
+  ships; no script enforces that.
+
+## Settled review findings
+
+Rejected with the reason; raise one again only with the named new evidence:
+
+- CXX002: a shared worktree nested inside a main checkout of the same repository
+  whose `.git` disappears is read as a main worktree, so its claim is healed.
+  Rejected: only the launcher creates such a worktree, under the user's home
+  folder, never inside a checkout of this repository.
+- CXX003: a claim file that reads once and then fails to read within the same
+  command makes a claimed Plan look free. Rejected: the scheduler guard excludes
+  every other writer, and no actor or trigger was named. New evidence: a named
+  trigger.
+- CXX004: the same Plan path added separately on main and on a shared branch is
+  not seen as main's. Rejected: Plans for shared work live only on the shared
+  branch. New evidence: a supported step that creates the same path on both.
+
+Filed separately, not part of this work: a main session deletes the marker of a
+Plan finished and not pushed while another branch is open in the primary
+checkout (`Documents/Plans/Tools/KeepFinishedPlanClaimRefs.md`).
+
+## External claims
+
+Checked against Git's documentation and behavior during design:
+
+- A push without force of a commit that does not contain the remote branch's tip
+  is refused, sends nothing, and exits nonzero.
+- After an accepted push, Git moves the matching remote-tracking ref when the
+  configured fetch refspec covers the branch.
+- `--force-with-lease=<ref>:` with an empty value refuses an existing ref only
+  when that ref is at another commit. For a ref already at the pushed commit Git
+  reports it up to date, exits 0, and sends nothing. An existing branch is
+  therefore detected by its fetched tracking ref.
+- `git merge-base` returns the merged main commit after a real merge.
+- `git merge-base --fork-point` accepts a remote-tracking ref and uses its
+  reflog.
+- `git show --remerge-diff` shows the difference between Git's automatic merge
+  and the recorded one, including an unrelated edit.
+
+## Check fixture
+
+Every check runs on local repositories under one new ignored `Temp/` folder,
+never on the real remote. `SharedClaimCases.ps1` beside this file builds such a
+fixture for the claim cases. Script checks need more:
+
+- `remote.git` (bare), and `primaryA` and `primaryB`, clones of it on `main`
+  tracking `origin/main` with `extensions.worktreeConfig true`. They stand for
+  two computers. Each holds `AGENTS.md`, a `.gitignore` for `Temp/` and
+  `Output/`, a copy of `.agents/`, `Documents/Plans/AGENTS.md`, and
+  WorktreeCli.exe in its Output folder.
+- Main Plans `Tools/MainOld.md` (created 2026-01-01) and `Tools/MainNew.md`
+  (2026-03-01). Remote branch `shared/check`, cut from `origin/main`, adds
+  `Tools/SharedOne.md` (2026-02-01) and `Tools/SharedTwo.md` (2026-02-02,
+  depends on MainOld).
+- Sessions are linked worktrees on new `claude/<guid>` branches with target and
+  baseline recorded and their WorktreeCli Output linked to the primary's.
+- `LOCALAPPDATA` points into the fixture, so no real claim is read. Every
+  launcher run also has `USERPROFILE` set to `home/` in it, because the launcher
+  builds worktree paths from `$HOME`; both clones therefore set `user.name`,
+  `user.email`, and `core.longpaths true` locally. `GIT_CEILING_DIRECTORIES`
+  names the folder above the fixture.

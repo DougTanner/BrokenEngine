@@ -19,6 +19,31 @@ log removes each row it handles.
 
 ## Entries
 
+- 2026-12-27 claude/b7a3209d-4903-4839-964e-0ae33357ea0b —
+  Tools/WorktreeCli/PlanRemoteClaims.cpp:513 — Read the local primary commit and
+  list the Plan there only when the target is primary. Since the rework, a
+  shared release uses neither result, but failing to read either one still stops
+  it from deleting its own ref. — makes unnecessary:
+  Tools/WorktreeCli/PlanRemoteClaims.cpp:520 for shared targets, and the
+  `!bSharedTarget` half of Tools/WorktreeCli/PlanRemoteClaims.cpp:524
+- 2026-12-27 claude/b7a3209d-4903-4839-964e-0ae33357ea0b —
+  Tools/WorktreeCli/PlanRemoteClaims.cpp:320 — Limit `FetchDeletableRefs` to
+  resolving the upstream, loading the computer id and fetching.
+  `PrepareRemoteClaims` would then list leftovers only for a primary target, and
+  `ReleaseRemoteClaim` would choose between leftovers and the released ref. A
+  shared `claim-next` can never have a ref to delete at this point, yet it
+  passes an empty hash that no ref can match. — makes unnecessary: the
+  `bSharedTarget` and `releasedHash` parameters, and the empty-hash lookup at
+  Tools/WorktreeCli/PlanRemoteClaims.cpp:344 reached from
+  Tools/WorktreeCli/PlanRemoteClaims.cpp:354
+- 2026-12-27 claude/b7a3209d-4903-4839-964e-0ae33357ea0b —
+  Tools/WorktreeCli/PlanRemoteClaims.cpp:496 — have `DeleteLeftoverRefs` always
+  report a failed delete of any leftover ref still held, and drop its `hash`
+  parameter and the empty-hash special meaning; trade-off: an `unclaim` that
+  released its own ref would then also report `remoteFailure` when an older
+  leftover ref could not be deleted, including for sessions that land on main —
+  makes unnecessary: the `hash.empty()` mode check at
+  Tools/WorktreeCli/PlanRemoteClaims.cpp:496
 - 2026-12-27 claude/436bf501-1250-4ace-83df-44479a6dc783 — refactor observation:
   Projects/ModelViewer/Platforms/VisualStudio2026/ModelViewer.vcxproj:30 — the
   project that supplies ModelViewer's data is named separately in the vcxproj,

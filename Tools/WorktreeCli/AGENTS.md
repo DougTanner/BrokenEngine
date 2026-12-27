@@ -46,17 +46,24 @@ never build or modify that output; source changes use the `/compile`
   diagnostic, or `claimed` with the live claim's session, worktree, and expiry;
   documents whose metadata never parsed stay in the diagnostics instead of
   becoming rows, and a claim record it cannot use is ignored rather than
-  deleted. `list` requires session `HEAD` to be on the primary line — an
-  ancestor of, equal to, or a descendant of the primary tip, the last being the
-  shape a prepared landing candidate has — and reports `git-identity-mismatch`
-  for a session related in neither direction.
+  deleted. The target tip is the local primary tip, or, for a worktree whose
+  recorded `brokenengine.session.targetBranch` starts with `shared/`, that
+  branch's remote-tracking ref (`ReadSharedTarget`, `ResolveSessionTarget`).
+  `list` requires session `HEAD` to be on the target line — an ancestor of,
+  equal to, or a descendant of the target tip, the last being the shape a
+  prepared landing candidate has — and reports `git-identity-mismatch` for a
+  session related in neither direction.
   `claim-next` requires session `HEAD` to be an ancestor of (or equal to) the
-  primary tip, and evaluates eligibility, dependency blocking, and healing
-  against the primary tip so a behind session never heals a peer's claim or
+  target tip, and evaluates eligibility, dependency blocking, and healing
+  against the target tip so a behind session never heals a peer's claim or
   claims past a prerequisite landed after its baseline, while reading the exact
-  bytes the selector uses from the session tree. Each session private project
-  clone's `HEAD` must stand in the same relation to its primary `HEAD`, whose
-  Plans join the primary tip whether or not the session holds a clone.
+  bytes the selector uses from the session tree. On a shared target, `list`
+  marks inherited main Plans and private project Plans `excluded`, and
+  `claim-next` never picks one, even when `--plan` names it; for main Plans this
+  fails while the primary checkout has a branch open whose upstream is older
+  than pushed main. Each session private project clone's `HEAD` must stand in
+  the same relation to its primary `HEAD`, whose Plans join the target tip
+  whether or not the session holds a clone.
   WorktreeCli alone compares a targeted request with an existing session claim:
   `claim-status --plan` and `claim-next --plan` return `claim-plan-mismatch`
   with the differing normalized `requestedPlan` and `heldPlan`, leaving the
@@ -69,12 +76,12 @@ never build or modify that output; source changes use the `/compile`
   is 1, 2, or 3) and a repeatable `--among <Plan path>`; a filtered claim
   returns `none` when no Plan that passes is eligible and still returns a held
   claim the filters would skip; either one with `--plan` or on another operation
-  is a usage error. `unclaim` deletes the session's local claim and, unless the
-  Plan is gone from the local primary tip, its remote claim ref. `complete` and
-  `reject` delete only the target Plan file (leaving any child Plan's
-  `dependsOn` list intact as a satisfied stale edge) and report the deleted path
-  in `changedPaths`; `reject` additionally requires
-  `--user-authorized-rejection`.
+  is a usage error. `unclaim` deletes the session's local claim and its remote
+  claim ref; with a primary target it keeps the ref when the Plan is gone from
+  the local primary tip. `complete` and `reject` delete only the target Plan
+  file (leaving any child Plan's `dependsOn` list intact as a satisfied stale
+  edge) and report the deleted path in `changedPaths`; `reject` additionally
+  requires `--user-authorized-rejection`.
 - `build` prints one `broken-engine-build-result/v1` JSON object to stdout;
   human progress goes to stderr. It retains the combined MSBuild stream in the
   invoking worktree's ignored `Temp\AgentBuildLogs\` path and parses structured
@@ -114,9 +121,11 @@ and its claim and expiry timestamps. It stores no baseline commit, digest, or
 lifecycle state, so a session that rebases or advances keeps the claim it holds.
 Healing deletes a record only when it is unreadable, schema-invalid, stored
 under the wrong claim filename, expired, bound to a worktree path that no longer
-resolves, or bound to a Plan that is absent or invalid at the primary tip, the
-rule that lets landing delete its own claim best-effort and heal a missed delete
-later.
+resolves, or bound to a Plan that is absent or invalid at the running session's
+target tip, the rule that lets landing delete its own claim best-effort and heal
+a missed delete later. That last reason applies only when the claim's own
+worktree can be read and records the same target, so no session heals a live
+claim of a session that lands on another branch.
 
 Scheduler and claim paths require successful repository and Plan hash
 derivation; if either is unavailable, the command returns the existing
@@ -153,12 +162,18 @@ states the value it expects at the ref, so of two racing computers one wins.
   person, computer, or Plan. A record this version cannot read counts as held by
   another computer and is freed only by deleting its ref by hand.
 - **Fetch only.** A claim fetches the primary branch's upstream into its
-  tracking ref and the claim refs into local copies. It never moves local
-  primary or changes its index, working tree, or any other branch, tag, or
-  stash. Returning a claim the session already holds uses no network.
+  tracking ref, the claim refs into local copies, and, for a shared target, that
+  branch into its tracking ref in the same call. It never moves local primary or
+  changes its index, working tree, or any other branch, tag, or stash. Returning
+  a claim the session already holds uses no network.
 - **Refusal.** A Plan whose ref another computer holds, or that the remote's
   primary changed or deleted since its merge base with local primary, is
   skipped; a targeted claim then returns `none` with the cause in `remoteHold`.
+  A shared claim whose fetch moved the shared tip or the remote's primary
+  returns `landing-in-progress` before it pushes a ref, because either move can
+  change which Plans are inherited. It fetches again after the remote accepted
+  the ref; when a tip moved meanwhile or that fetch fails, it tries to delete
+  the ref and claims nothing.
 - **Takeover.** `--user-authorized-takeover` replaces another computer's ref
   once its `claimedAt` is at least `kiClaimLifetimeTicks` old, when that
   computer's local claim has ended too. It overrides neither an unreadable
@@ -167,10 +182,16 @@ states the value it expects at the ref, so of two racing computers one wins.
   a rerun can claim the Plan.
 - **Lifetime.** A computer's ref stays while its Plan has a local claim file, or
   is present at the fetched remote primary tip and absent at the local one:
-  finished or rejected here and not pushed yet. `claim-next` and `unclaim` try
-  to delete this computer's other refs in the Plan's repository, and never
-  another computer's, whatever its age. The `unclaim` of a landed Plan uses no
-  network, so later claims try to delete that ref once primary is pushed.
+  finished or rejected here and not pushed yet. With a primary target,
+  `claim-next` and `unclaim` try to delete this computer's other refs in the
+  Plan's repository. The `unclaim` of a Plan landed on primary uses no network,
+  so later claims try to delete that ref once primary is pushed. With a shared
+  target, whose landing is itself a push, `unclaim` tries to delete only the ref
+  of the claim it releases, and `claim-next` only replaces this computer's ref
+  of the Plan it is claiming when no local claim holds that Plan; any other
+  leftover ref waits for one of these commands with a primary target. When the
+  released claim's target cannot be read, `unclaim` deletes no ref and reports
+  `remoteFailure`. No cleanup deletes another computer's ref, whatever its age.
 - **Failure.** `claim-next` returns `remote-claims-unavailable`, exit
   `kiExitFailure`, and claims nothing when the remote cannot be reached or
   refuses the write, when the primary branch has no upstream on a remote or no

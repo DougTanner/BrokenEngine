@@ -71,17 +71,6 @@ static bool RunRemoteGit(RemoteClaimRun& rRun, const RemoteClaimRepository& rRep
 	return false;
 }
 
-static std::vector<std::string_view> SplitTerminatedFields(std::string_view text)
-{
-	std::vector<std::string_view> fields;
-	for (int64_t iEnd = static_cast<int64_t>(text.find('\0')); iEnd != -1; iEnd = static_cast<int64_t>(text.find('\0')))
-	{
-		fields.push_back(text.substr(0, static_cast<size_t>(iEnd)));
-		text.remove_prefix(static_cast<size_t>(iEnd + 1));
-	}
-	return fields;
-}
-
 static bool ResolveUpstream(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository)
 {
 	std::string directory = WideToUtf8(rRepository.directory);
@@ -95,18 +84,15 @@ static bool ResolveUpstream(RemoteClaimRun& rRun, RemoteClaimRepository& rReposi
 	{
 		return true;
 	}
-	std::optional<std::string> optionalReference = RunRepositoryGit(rRepository, {L"symbolic-ref", L"--quiet", L"HEAD"});
-	std::optional<std::string> optionalUpstream = optionalReference ? RunRepositoryGit(rRepository, {L"for-each-ref", L"--format=%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream)%00", Utf8ToWide(TrimLineEndings(*optionalReference))}) : std::nullopt;
-	std::vector<std::string_view> fields = optionalUpstream ? SplitTerminatedFields(*optionalUpstream) : std::vector<std::string_view>();
-	// Git names a local branch used as an upstream with the remote ".".
-	if (std::ssize(fields) != 3 || fields.at(0) == "." || std::ranges::contains(fields, std::string_view()))
+	std::optional<PrimaryUpstream> optionalUpstream = ResolvePrimaryUpstream(rRepository.directory);
+	if (!optionalUpstream)
 	{
 		rRun.failure = "the primary branch of '" + directory + "' has no upstream on a Git remote; set one there with `git branch --set-upstream-to=<remote>/<branch>`, then claim again";
 		return false;
 	}
-	rRepository.remote = Utf8ToWide(fields.at(0));
-	rRepository.remoteBranch = Utf8ToWide(fields.at(1));
-	rRepository.trackingReference = Utf8ToWide(fields.at(2));
+	rRepository.remote = std::move(optionalUpstream->remote);
+	rRepository.remoteBranch = std::move(optionalUpstream->remoteBranch);
+	rRepository.trackingReference = std::move(optionalUpstream->trackingReference);
 	return true;
 }
 
@@ -198,10 +184,15 @@ static bool ReadClaimRefs(RemoteClaimRun& rRun, RemoteClaimRepository& rReposito
 	return true;
 }
 
-static bool FetchClaimRefs(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository)
+bool FetchClaimRefs(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository)
 {
 	std::wstring branchRefspec = L"+" + rRepository.remoteBranch + L":" + rRepository.trackingReference;
-	return RunRemoteGit(rRun, rRepository, {L"fetch", L"--quiet", L"--prune", L"--no-tags", L"--no-auto-maintenance", L"--no-write-fetch-head", L"--no-recurse-submodules", rRepository.remote, std::move(branchRefspec), L"+refs/plan-claims/*:refs/plan-claims/*"}) && ReadClaimRefs(rRun, rRepository);
+	std::vector<std::wstring> arguments {L"fetch", L"--quiet", L"--prune", L"--no-tags", L"--no-auto-maintenance", L"--no-write-fetch-head", L"--no-recurse-submodules", rRepository.remote, std::move(branchRefspec), L"+refs/plan-claims/*:refs/plan-claims/*"};
+	if (!rRepository.sharedBranch.empty())
+	{
+		arguments.push_back(L"+refs/heads/" + rRepository.sharedBranch + L":" + rRepository.sharedTrackingReference);
+	}
+	return RunRemoteGit(rRun, rRepository, arguments) && ReadClaimRefs(rRun, rRepository);
 }
 
 // Without --no-renames Git leaves out the old path of a deleted Plan it pairs with a similar new one.
@@ -324,8 +315,9 @@ static bool ReadRemoteChangedPlans(RemoteClaimRun& rRun, RemoteClaimRepository& 
 	return true;
 }
 
-// Empty for a repository without a remote, whose remote field stays empty.
-static std::optional<std::vector<std::wstring>> FetchLeftoverRefs(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository)
+// Lists the refs this command may delete.  For a shared target that is only this computer's ref of the released claim, and
+// a new claim passes an empty hash.  Also empty for a repository without a remote, whose remote field stays empty.
+static std::optional<std::vector<std::wstring>> FetchDeletableRefs(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository, bool bSharedTarget, std::wstring_view releasedHash)
 {
 	if (!ResolveUpstream(rRun, rRepository))
 	{
@@ -344,12 +336,22 @@ static std::optional<std::vector<std::wstring>> FetchLeftoverRefs(RemoteClaimRun
 	{
 		return std::nullopt;
 	}
-	return ListLeftoverRefs(rRun, rRepository);
+	if (!bSharedTarget)
+	{
+		return ListLeftoverRefs(rRun, rRepository);
+	}
+	std::vector<std::wstring> releasedRefs;
+	auto it = rRepository.refs.find(std::wstring(releasedHash));
+	if (it != rRepository.refs.end() && IsOwnRef(rRun, it->second))
+	{
+		releasedRefs.push_back(it->first);
+	}
+	return releasedRefs;
 }
 
 bool PrepareRemoteClaims(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository)
 {
-	std::optional<std::vector<std::wstring>> optionalLeftovers = FetchLeftoverRefs(rRun, rRepository);
+	std::optional<std::vector<std::wstring>> optionalLeftovers = FetchDeletableRefs(rRun, rRepository, !rRepository.sharedBranch.empty(), L"");
 	if (!optionalLeftovers)
 	{
 		return false;
@@ -419,10 +421,15 @@ RemoteClaimOutcome ClaimRemotePlan(RemoteClaimRun& rRun, RemoteClaimRepository& 
 		const RemoteClaimRef& rRef = it->second;
 		if (IsOwnRef(rRun, rRef))
 		{
-			rRun.failure = "the remote still holds this computer's earlier claim of '" + WideToUtf8(plan) + "': " + rRepository.deleteFailure;
-			return RemoteClaimOutcome::kFailed;
+			// No local claim holds this Plan, or it would not be a candidate.  No leftover cleanup ran for a shared target, so
+			// the push below replaces the ref.
+			if (rRepository.sharedBranch.empty())
+			{
+				rRun.failure = "the remote still holds this computer's earlier claim of '" + WideToUtf8(plan) + "': " + rRepository.deleteFailure;
+				return RemoteClaimOutcome::kFailed;
+			}
 		}
-		if (!bTakeover || !rRef.optionalRecord || riClaimedAt - rRef.optionalRecord->iClaimedAt < kiClaimLifetimeTicks)
+		else if (!bTakeover || !rRef.optionalRecord || riClaimedAt - rRef.optionalRecord->iClaimedAt < kiClaimLifetimeTicks)
 		{
 			rRemoteHold = DescribeHold(hash, rRef);
 			return RemoteClaimOutcome::kHeld;
@@ -462,7 +469,13 @@ RemoteClaimOutcome ClaimRemotePlan(RemoteClaimRun& rRun, RemoteClaimRepository& 
 			return RemoteClaimOutcome::kHeld;
 		}
 	}
+	rRepository.claimedObject = std::move(*optionalObject);
 	return RemoteClaimOutcome::kClaimed;
+}
+
+bool WithdrawRemoteClaim(RemoteClaimRun& rRun, const RemoteClaimRepository& rRepository, std::wstring_view hash)
+{
+	return PushClaimRefs(rRun, rRepository, {BuildLease(hash, rRepository.claimedObject)}, {L":" + std::wstring(kClaimRefPrefix) + std::wstring(hash)});
 }
 
 bool CheckRemoteClaimDeadline(RemoteClaimRun& rRun, const RemoteClaimRepository& rRepository)
@@ -475,7 +488,7 @@ bool CheckRemoteClaimDeadline(RemoteClaimRun& rRun, const RemoteClaimRepository&
 	return false;
 }
 
-std::string ReleaseRemoteClaim(const std::filesystem::path& rSchedulerRoot, std::wstring_view repository, std::wstring_view plan, std::wstring_view hash)
+std::string ReleaseRemoteClaim(const std::filesystem::path& rSchedulerRoot, std::wstring_view repository, std::wstring_view plan, std::wstring_view hash, bool bSharedTarget)
 {
 	RemoteClaimRepository remoteRepository {.directory = std::wstring(repository)};
 	if (plan.starts_with(kProjectsPrefix))
@@ -508,13 +521,14 @@ std::string ReleaseRemoteClaim(const std::filesystem::path& rSchedulerRoot, std:
 	{
 		return "could not read the primary tip of '" + WideToUtf8(remoteRepository.directory) + "'";
 	}
-	if (optionalListing->empty())
+	if (optionalListing->empty() && !bSharedTarget)
 	{
-		// Finished or rejected here: the ref must outlive the landing until primary is pushed.
+		// Finished or rejected here: the ref must outlive the landing until primary is pushed.  A landing on a shared
+		// branch is itself a push, so its ref has nothing to outlive.
 		return std::string();
 	}
 	RemoteClaimRun run {.schedulerRoot = rSchedulerRoot};
-	std::optional<std::vector<std::wstring>> optionalLeftovers = FetchLeftoverRefs(run, remoteRepository);
+	std::optional<std::vector<std::wstring>> optionalLeftovers = FetchDeletableRefs(run, remoteRepository, bSharedTarget, hash);
 	if (!optionalLeftovers)
 	{
 		return run.failure;

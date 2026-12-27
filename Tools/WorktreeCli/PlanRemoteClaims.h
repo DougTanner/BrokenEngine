@@ -32,11 +32,16 @@ struct RemoteClaimRepository
 	std::wstring remote;
 	std::wstring remoteBranch;
 	std::wstring trackingReference;
+	// Set only for a claim whose target is a shared branch, which is then fetched together with remoteBranch.
+	std::wstring sharedBranch;
+	std::wstring sharedTrackingReference;
 	// Keyed by the hash that names both the ref and the local claim file.
 	std::unordered_map<std::wstring, RemoteClaimRef> refs;
 	std::unordered_set<std::wstring> remoteChangedPlans;
 	// Holds the failure text of the last refused delete of a leftover ref.
 	std::string deleteFailure;
+	// The object of the ref the last successful ClaimRemotePlan wrote.
+	std::string claimedObject;
 };
 
 // One scheduler command's remote use; every remote Git call it makes shares the deadline its first fetch starts.
@@ -57,13 +62,17 @@ enum class RemoteClaimOutcome
 
 // False leaves the reason in rRun.failure.
 bool PrepareRemoteClaims(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository);
+// Fetches the claim refs and the tracked branches; false leaves the reason in rRun.failure.
+bool FetchClaimRefs(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository);
 // kClaimed sets riClaimedAt, the claim time the local claim must share with the ref; kHeld sets rRemoteHold and kFailed
 // sets rRun.failure.
 RemoteClaimOutcome ClaimRemotePlan(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository, std::wstring_view plan, std::wstring_view hash, bool bTakeover, int64_t& riClaimedAt, std::string& rRemoteHold);
+// Deletes the ref the last successful ClaimRemotePlan wrote; false leaves the reason in rRun.failure.
+bool WithdrawRemoteClaim(RemoteClaimRun& rRun, const RemoteClaimRepository& rRepository, std::wstring_view hash);
 // False once the run's deadline has passed, with the reason in rRun.failure; always true for a repository without a
 // Git remote.
 bool CheckRemoteClaimDeadline(RemoteClaimRun& rRun, const RemoteClaimRepository& rRepository);
 // Runs after the local claim is deleted; returns the failure text, or an empty string.
-std::string ReleaseRemoteClaim(const std::filesystem::path& rSchedulerRoot, std::wstring_view repository, std::wstring_view plan, std::wstring_view hash);
+std::string ReleaseRemoteClaim(const std::filesystem::path& rSchedulerRoot, std::wstring_view repository, std::wstring_view plan, std::wstring_view hash, bool bSharedTarget);
 
 } // namespace toolcli

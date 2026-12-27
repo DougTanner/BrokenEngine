@@ -36,15 +36,23 @@ selecting the newest eligible plan by
 list of Plans, when a bare claim names them. Existing valid dependencies block a
 child; a missing dependency is a satisfied stale edge notice. A plan is excluded
 without blocking other plans when its metadata is invalid, its dependencies form
-a cycle, or it is absent or invalid at the primary tip. WorktreeCli derives the
-active CLI from the worktree's `<cli>/<uuid>` session branch: a plan whose
-session or primary `agentCli` differs is marked `excluded` by `plan list` on
-session branches and refused for new claims (on non-session branches,
-`plan list` stays unfiltered while `plan claim-next` refuses tagged plans unless
-explicitly overridden on a targeted claim — syntax in
-`Tools/WorktreeCli/AGENTS.md`). `agentCli` filtering of valid metadata never
-invalidates a plan, never alters dependency blocking, cycle detection, or claim
-healing, and never blocks refreshing an already-held claim.
+a cycle, or it is absent or invalid at the target tip, which
+`Tools/WorktreeCli/AGENTS.md` `## Executable and Commands` defines. A session
+whose target is a shared branch also excludes every private project Plan and
+every inherited main Plan, one present at the merge base of the target tip and
+the primary branch's remote-tracking ref; a shared Plan that depends on a main
+Plan stays blocked until main without that Plan is merged into the shared
+branch.
+
+WorktreeCli derives the active CLI from the worktree's `<cli>/<uuid>` session
+branch: a plan whose `agentCli` in the session tree or at the target tip differs
+is marked `excluded` by `plan list` on session branches and refused for new
+claims (on non-session branches, `plan list` stays unfiltered while
+`plan claim-next` refuses tagged plans unless explicitly overridden on a
+targeted claim — syntax in `Tools/WorktreeCli/AGENTS.md`). `agentCli` filtering
+of valid metadata never invalidates a plan, never alters dependency blocking,
+cycle detection, or claim healing, and never blocks refreshing an already-held
+claim.
 
 For any whole-tree scheduler check, run `pwsh -NoProfile -NonInteractive -File
 .agents/scripts/Invoke-PlanSchedulerStateCheck.ps1` (landing arguments live in
@@ -75,8 +83,10 @@ Plan's `dependsOn`, or puts in the new path when Git shows the Plan moved with
 its `createdUtc` unchanged
 (`.agents/skills/finalize-changes/references/landing-acceptance-table.md`
 `## Executable Plan check`). After landing succeeds, the local claim record is
-deleted; the remote ref stays until primary is pushed, so no other computer
-starts the finished Plan again unasked.
+deleted; after a landing on primary, the remote ref stays until primary is
+pushed, so no other computer starts the finished Plan again unasked. The
+**Lifetime** item of `Tools/WorktreeCli/AGENTS.md` `### Remote claim refs`
+states the remote ref cleanup for each target branch.
 
 ## Plan files
 
