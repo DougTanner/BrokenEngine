@@ -42,13 +42,15 @@ is engine-owned in
 `GameBase::ProcessInput` has a fixed internal order.
 [`Input::BeginPoll`](../../Engine/Source/Input/Input.cpp) publishes the
 display-frame raw snapshot and produces menu and camera input; engine menu
-policy runs next (quit, then the modal gate, chat gate, cursor, pause/back-out,
-engine toggles and debug-control requests such as save, load, replay, reset,
-time-speed, and pause), all before `Game::ProcessGameMenuInput`. The modal and
-chat gates return early, skipping `Game::ProcessGameMenuInput` and the Observer
-poll; [Poll Lifetime](../../Engine/Source/Input/AGENTS.md#poll-lifetime) owns
-how [`Input::EndPoll`](../../Engine/Source/Input/Input.cpp) advances the
-previous snapshot.
+policy runs next (quit, then the modal gate, chat gate, cursor, engine toggles
+and debug-control requests such as save, load, replay, reset, time-speed, and
+pause), all before `Game::ProcessGameMenuInput`. Pause/back-out runs between
+that call and the Observer poll, so the game can use the pause input first by
+clearing `MenuInputFlags::kPauseMenu`. The modal and chat gates return early,
+skipping `Game::ProcessGameMenuInput`, pause/back-out, and the Observer poll;
+[Poll Lifetime](../../Engine/Source/Input/AGENTS.md#poll-lifetime) owns how
+[`Input::EndPoll`](../../Engine/Source/Input/Input.cpp) advances the previous
+snapshot.
 
 ```mermaid
 %%{init: {'theme': 'default'}}%%
@@ -59,7 +61,7 @@ flowchart LR
 ```mermaid
 %%{init: {'theme': 'default'}}%%
 flowchart LR
-    beginPoll["Input::BeginPoll"] --> policy["Engine menu policy"] --> gameInput["Game::ProcessGameMenuInput"] --> observerToggle["Observer toggle"] --> completePoll["Input::EndPoll"] --> clientUpdate["GameBase::ClientUpdate"]
+    beginPoll["Input::BeginPoll"] --> policy["Engine menu policy"] --> gameInput["Game::ProcessGameMenuInput"] --> pauseBackOut["Pause/back-out"] --> observerToggle["Observer toggle"] --> completePoll["Input::EndPoll"] --> clientUpdate["GameBase::ClientUpdate"]
 ```
 
 ## Server Main Loop

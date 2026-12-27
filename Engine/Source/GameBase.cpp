@@ -53,10 +53,11 @@ GameBase::~GameBase()
 }
 
 #if defined(BT_CLIENT)
-// Fixed policy order: InputPoll (BeginPoll) -> quit -> modal gate -> chat gate -> cursor -> pause/back-out -> engine toggles ->
-// game::gpGame->ProcessGameMenuInput -> Observer toggle -> ~InputPoll (EndPoll). The modal and chat gates skip everything after
-// them except ~InputPoll, so every return path still resolves quit and still advances the previous snapshot that the next
-// frame's edge detection needs.
+// Fixed policy order: InputPoll (BeginPoll) -> quit -> modal gate -> chat gate -> cursor -> engine toggles ->
+// game::gpGame->ProcessGameMenuInput -> pause/back-out -> Observer toggle -> ~InputPoll (EndPoll). Pause/back-out follows the
+// game because the game clears kPauseMenu when it uses that input for its own open surface. The modal and chat gates skip
+// everything after them except ~InputPoll, so every return path still resolves quit and still advances the previous snapshot
+// that the next frame's edge detection needs.
 void GameBase::ProcessInput(bool bLostFocus)
 {
 	MenuInput menuInput {};
@@ -108,22 +109,6 @@ void GameBase::ProcessInput(bool bLostFocus)
 	{
 		ShowCursor(TRUE);
 		mMenuFlags.Set(MenuFlags::kMouseVisible);
-	}
-
-	if (menuInput.flags & MenuInputFlags::kPauseMenu) [[unlikely]]
-	{
-		if (meUiState == UiState::kGameSettings || meUiState == UiState::kGraphicsSettings || meUiState == UiState::kKeybinds || meUiState == UiState::kSound)
-		{
-			LeaveSettingsScreen();
-		}
-		else if (meUiState == UiState::kNone)
-		{
-			meUiState = UiState::kPause;
-		}
-		else if (!(mGameFlags & GameFlags::kMainMenu))
-		{
-			meUiState = UiState::kNone;
-		}
 	}
 
 	if (inputPoll.Pressed(KeyAction::kToggleFullscreen))
@@ -240,7 +225,23 @@ void GameBase::ProcessInput(bool bLostFocus)
 		}
 	}
 
-	game::gpGame->ProcessGameMenuInput(inputPoll);
+	game::gpGame->ProcessGameMenuInput(inputPoll, menuInput);
+
+	if (menuInput.flags & MenuInputFlags::kPauseMenu) [[unlikely]]
+	{
+		if (meUiState == UiState::kGameSettings || meUiState == UiState::kGraphicsSettings || meUiState == UiState::kKeybinds || meUiState == UiState::kSound)
+		{
+			LeaveSettingsScreen();
+		}
+		else if (meUiState == UiState::kNone)
+		{
+			meUiState = UiState::kPause;
+		}
+		else if (!(mGameFlags & GameFlags::kMainMenu))
+		{
+			meUiState = UiState::kNone;
+		}
+	}
 
 	// Require the same keyboard slot to satisfy both PressedKey and HeldKey so VK_TAB stays blocked while UI owns
 	// the keyboard even if the gamepad slot is held simultaneously.

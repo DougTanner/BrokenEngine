@@ -221,7 +221,7 @@ engine::StandardMenuModel Game::GetStandardMenuModel() const
 #endif // BT_CLIENT
 
 #if defined(BT_CLIENT)
-void Game::ProcessGameMenuInput(const engine::InputPoll& rInputPoll)
+void Game::ProcessGameMenuInput(const engine::InputPoll& rInputPoll, engine::MenuInput& rMenuInput)
 {
 	if (rInputPoll.Pressed(GameKeyAction::kToggleMap))
 	{
@@ -234,6 +234,13 @@ void Game::ProcessGameMenuInput(const engine::InputPoll& rInputPoll)
 		{
 			ToggleMap();
 		}
+	}
+
+	// Must follow the map key: a map opened after this check would sit under the Pause Menu the same poll's pause input opens.
+	if (rMenuInput.flags & engine::MenuInputFlags::kPauseMenu && meUiState == engine::UiState::kNone && MapOpen())
+	{
+		ToggleMap();
+		rMenuInput.flags.Set(engine::MenuInputFlags::kPauseMenu, false);
 	}
 
 	if constexpr (kbFreeCamera)

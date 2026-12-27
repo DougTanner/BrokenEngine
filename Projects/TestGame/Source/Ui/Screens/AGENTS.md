@@ -76,10 +76,12 @@ runtime contracts of the screens that remain here.
   gameplay with no menu open and on the Debug main menu in `UiState::kPause`. It
   eases the override out to the map framing, or releases it back to the world
   framing, which the map never changes, so cells and islands load for the
-  gameplay view. Opacity is zero while the framing override is inactive; while
-  active, including release, it is a log-scale function of the rendered framing,
-  so the fade matches the camera through a reversal mid-ease; at full opacity
-  the frame is a world-hidden frame
+  gameplay view. In gameplay with no menu open, the pause input
+  (`MenuInputFlags::kPauseMenu`) closes an open map the same way instead of
+  opening the Pause Menu. Opacity is zero while the framing override is
+  inactive; while active, including release, it is a log-scale function of the
+  rendered framing, so the fade matches the camera through a reversal mid-ease;
+  at full opacity the frame is a world-hidden frame
   (`../../../../../Engine/Source/Graphics/AGENTS.md`
   `## Frame and Resource Lifecycle`). A session reset closes an open map with no
   ease. The map framing, the fully-opaque framing, and the ease length are the
