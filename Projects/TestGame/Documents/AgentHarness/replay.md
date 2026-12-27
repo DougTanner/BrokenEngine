@@ -1,4 +1,4 @@
-# BrokenEngineSandbox Replay Verification
+# TestGame Replay Verification
 
 [Back to AgentHarness hub](../AgentHarness.md)
 
@@ -6,7 +6,7 @@ The engine
 [replay determinism acceptance](../../../../.agents/skills/agent-harness/references/replay.md#replay-determinism-acceptance)
 and
 [replay manifest v6 integrity and generation matrix](../../../../.agents/skills/agent-harness/references/replay.md#replay-manifest-v6-integrity-and-generation-matrix)
-are in the shared replay reference; the recipes below are BrokenEngineSandbox's.
+are in the shared replay reference; the recipes below are TestGame's.
 
 ### Replay transfer-capture harness rig
 

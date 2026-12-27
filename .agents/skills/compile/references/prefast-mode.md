@@ -8,7 +8,7 @@ build keeps the Microsoft rule-set path off.
 
 ## Invocation and coverage
 
-`Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md` owns the
+`Projects/TestGame/Platforms/VisualStudio2026/AGENTS.md` owns the
 Microsoft code analysis explanation in its "Microsoft code analysis" bullet: the
 two Release paths selected by the toolchain's `RunMsvcAnalysis`, the
 `EnablePREfast` gate, the rule set, `CodeAnalysisTreatWarningsAsErrors`, and the
@@ -34,7 +34,7 @@ projects' warnings-as-errors settings, the rule set, or
 `CodeAnalysisNeverReportRuleErrors` — it disables error promotion silently:
 
 ```powershell
-# BrokenEngineSandbox client Release PREfast, then server Release PREfast.
+# TestGame client Release PREfast, then server Release PREfast.
 pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Client -Configuration Release -Prefast
 pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Server -Configuration Release -Prefast
 ```

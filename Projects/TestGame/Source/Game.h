@@ -21,10 +21,10 @@ namespace game
 #include "Version.h"
 
 #if defined(BT_CLIENT)
-inline constexpr std::string_view kGameName = "Broken Engine Sandbox";
+inline constexpr std::string_view kGameName = "Broken Engine Test Game";
 inline constexpr VkClearColorValue kVkHdrClearColor {{0.0f, 0.0f, 0.0f, 0.0f}};
 #else
-inline constexpr std::string_view kGameName = "Broken Engine Sandbox Server";
+inline constexpr std::string_view kGameName = "Broken Engine Test Game Server";
 #endif
 
 class Game : public engine::GameBase, public common::Singleton<Game>

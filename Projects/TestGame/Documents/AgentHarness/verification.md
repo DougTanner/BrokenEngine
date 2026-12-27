@@ -1,4 +1,4 @@
-# BrokenEngineSandbox Harness Verification
+# TestGame Harness Verification
 
 [Back to AgentHarness hub](../AgentHarness.md)
 

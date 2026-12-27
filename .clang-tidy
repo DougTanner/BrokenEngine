@@ -4,7 +4,7 @@
 #   Project Properties -> Code Analysis -> General
 #     Enable Microsoft Code Analysis: Yes
 #     Enable Clang-Tidy:              Yes
-# Enable per project (BrokenEngineSandbox client/server, DataPacker) as desired.
+# Enable per project (TestGame client/server, DataPacker) as desired.
 # WarningsAsErrors is empty by design.
 #
 # CLI:

@@ -40,7 +40,7 @@ script scopes `_NT_SYMBOL_PATH` and `_NT_SYMCACHE_PATH` to xperf.
 ## 3. Establish build evidence
 
 Module names definitively identify the captured target configuration:
-`BrokenEngineSandbox.Debug.exe`, `.Profile`, or unsuffixed Release. Record that
+`TestGame.Debug.exe`, `.Profile`, or unsuffixed Release. Record that
 before interpreting samples.
 
 The following symbols are definitive evidence only when present in sampled
@@ -54,7 +54,7 @@ code; absence from a flat sample does not prove a flag or feature is disabled:
 | `_RTC_CheckStackVars` | deliberate Debug `/RTC` instrumentation |
 | `VkLayer_khronos_validation.dll` | deliberate Debug Vulkan validation activity |
 
-Both `BrokenEngineSandbox` Debug projects pin `_ITERATOR_DEBUG_LEVEL=0` and
+Both `TestGame` Debug projects pin `_ITERATOR_DEBUG_LEVEL=0` and
 `SupportJustMyCode=false`, so `_Iterator_base12` and
 `__CheckForDebuggerJustMyCode` frames signal a configuration regression, not
 expected Debug overhead; a `std::_Lockit` frame corroborates only when it
@@ -85,7 +85,7 @@ prints `MISSING ...` or `STALE ...` — report that instead of guessing an
 interpreter.
 
 ```powershell
-& "<python-exe-path>" .agents/skills/analyze-diagsession/scripts/profile_shares.py '<profile.txt>' --process BrokenEngineSandbox [--top N]
+& "<python-exe-path>" .agents/skills/analyze-diagsession/scripts/profile_shares.py '<profile.txt>' --process TestGame [--top N]
 ```
 
 Weights approximate sampled microseconds. Use each process's own total, not the

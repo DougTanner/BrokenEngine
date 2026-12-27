@@ -29,7 +29,7 @@ output of 2026-10-06; this worktree has no built packs):
 - The eight music chunks total 190,067,488 bytes, 98% of the 193,085,456-byte
   `Audio.pack` and about 12% of all packed output. `Texture.pack` alone is 1.16
   GB.
-- The source WAVs in `Projects/BrokenEngineSandbox/Data/Audio/Music` total
+- The source WAVs in `Projects/TestGame/Data/Audio/Music` total
   194,194,371 bytes (about 185 MiB). They are 44.1 kHz stereo: seven are 16-bit
   PCM and one is 32-bit float.
 - 48 kHz 16-bit stereo PCM runs at 1536 kbps, so the music is about 990 s long.

@@ -29,9 +29,9 @@ model programmatically today:
   Live WebSocket/WebRTC API and Google AI Studio screen-sharing, not as
   Antigravity CLI (`agy`) subagent models, which expose only turn-based
   reasoning models.
-- **Engine and game baseline.** `BrokenEngineSandbox` is an engine tech demo
+- **Engine and game baseline.** `TestGame` is an engine tech demo
   with AI-driven fleets, no human player, and no win condition
-  (`Projects/BrokenEngineSandbox/Source/AGENTS.md`). Agent launches
+  (`Projects/TestGame/Source/AGENTS.md`). Agent launches
   (`--agent-port`) start minimized (`Engine/Source/Main.cpp`) — though the
   harness already exposes `window_state` (`{"minimized":false}`) to restore the
   window mid-session without activation
@@ -44,7 +44,7 @@ model programmatically today:
   input path.
 
 Because the prerequisite CLI/subagent capability does not exist yet and
-`BrokenEngineSandbox` has no human-controlled gameplay loop, this investigation
+`TestGame` has no human-controlled gameplay loop, this investigation
 is deferred until the trigger above fires.
 
 ## Design
@@ -77,7 +77,7 @@ any production integration:
    (`Engine/Source/AGENTS.md`, `Engine/Source/Input/AGENTS.md`,
    `Engine/Source/Agent/AGENTS.md`).
 4. **Target game and evaluation.** Separate what live playtesting should
-   evaluate on `BrokenEngineSandbox` (HUD, camera, map, and fleet-focus
+   evaluate on `TestGame` (HUD, camera, map, and fleet-focus
    exploration) from a player-controlled Broken Engine game project (real
    gameplay loops, reaction latency, and non-deterministic client visual
    observation compared against deterministic server state).
@@ -100,7 +100,7 @@ any production integration:
 - `Engine/Source/Agent/AGENTS.md` — `AgentCommandServer` single-in-flight
   transport, `AgentInput` frame-stepped synthetic input, and harness
   non-unit-test rules
-- `Projects/BrokenEngineSandbox/Source/AGENTS.md` — `BrokenEngineSandbox`
+- `Projects/TestGame/Source/AGENTS.md` — `TestGame`
   scope as an AI-driven tech demo with no human player or win condition
 
 ## In scope
@@ -110,7 +110,7 @@ any production integration:
 - Comparing video feed transport (visible window capture vs direct frame
   stream) and input transport (window-scoped OS input vs `AgentCommandServer`
   and `AgentInput`)
-- Running a bounded, opt-in prototype observation against `BrokenEngineSandbox`
+- Running a bounded, opt-in prototype observation against `TestGame`
   or a player-controlled Broken Engine game project
 - Producing a written adopt-or-defer recommendation, or a decision-complete
   executable Plan under `Documents/Plans/` if adoption is chosen
@@ -157,7 +157,7 @@ Invariants any follow-up implementation must preserve:
   interface, latency, and quota cost.
 - Selected video-feed and input-transport architecture with explicit window
   isolation, wall-clock timeout, and quota-cap controls.
-- Recorded opt-in prototype observation against `BrokenEngineSandbox` or a
+- Recorded opt-in prototype observation against `TestGame` or a
   player-controlled Broken Engine game project demonstrating live visual
   observation and interactive input without disturbing the user's desktop.
 - Written adopt-or-defer decision, or a decision-complete executable Plan under

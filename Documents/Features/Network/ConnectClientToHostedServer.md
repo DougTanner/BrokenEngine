@@ -24,7 +24,7 @@ because no connection action is available" (the
 the discovered loopback or LAN server (the
 `StandardMenuAction::kConnectToDiscoveredServer` case of
 `GameBase::ApplyStandardMenuAction` in `Engine/Source/GameBase.cpp`, and
-`Game::ProcessGameMenuInput` in `Projects/BrokenEngineSandbox/Source/Game.cpp`)
+`Game::ProcessGameMenuInput` in `Projects/TestGame/Source/Game.cpp`)
 and the main-menu Return-key fallback to `127.0.0.1` (also
 `Game::ProcessGameMenuInput`). No launch option or UI field takes an address
 (`Engine/Source/LaunchOptions.cpp`).
@@ -105,7 +105,7 @@ handshake, save, determinism, threading, or trust rule changes.
 - `Engine/Source/GameBase.cpp`
 - `Engine/Source/Ui/Screens/MainMenuScreen.cpp`
 - `Engine/Source/Ui/Screens/AGENTS.md`
-- `Projects/BrokenEngineSandbox/Source/Game.cpp`
+- `Projects/TestGame/Source/Game.cpp`
 
 ## In scope
 
@@ -132,7 +132,7 @@ handshake, save, determinism, threading, or trust rule changes.
 
 - The `kRemoteServerAddress` literal in the diff equals the `Recorded address:`
   line above.
-- `/compile` builds the `BrokenEngineSandbox` client in Debug and Release x64
+- `/compile` builds the `TestGame` client in Debug and Release x64
   and the server in Debug, with Shared data and no new warnings. Static checks
   pass.
 - With `/agent-harness`, a Debug client and a local Debug server run on the main

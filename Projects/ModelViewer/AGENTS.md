@@ -231,7 +231,7 @@ The executable's containing checkout owns source reads and Save, in main
 checkouts and linked worktrees alike, independently of working directory and
 packed Data root. Resolve the selected scene's model identity to exactly one
 actual source under this checkout's Engine Data root or the active data set's
-project Data root (Sandbox's for a directory not listed); a sidecar alone does
+project Data root (TestGame's for a directory not listed); a sidecar alone does
 not establish ownership. Never follow a worktree's `.git` pointer to another
 checkout. Missing or ambiguous source ownership and unavailable checkout
 resolution show errors and disable Save.
@@ -322,17 +322,17 @@ active display interval.
 
 ## Build and data ownership
 
-BrokenEngineSandbox owns the viewer's compiled default data and packed
+TestGame owns the viewer's compiled default data and packed
 identity; other projects' sets are listed at runtime
-([Application contracts](#application-contracts)). Sandbox data headers are
-permitted; sandbox Source headers are not viewer host contracts. The viewer
-compiles all shared game tuning from Sandbox's generated
+([Application contracts](#application-contracts)). TestGame data headers are
+permitted; TestGame Source headers are not viewer host contracts. The viewer
+compiles all shared game tuning from TestGame's generated
 `Data/TuningConstants.h`, which `Source/Pch.h` includes. Viewer Source has
 include precedence over engine headers.
 
 In linked worktrees, the project imports ignored resolved data properties
 written by `/compile`. Ordinary primary-checkout builds automatically pack
-Sandbox data. The project generates its default-root header from the effective
+TestGame data. The project generates its default-root header from the effective
 build properties. The host assigns the chosen root to LaunchOptions before each
 FileManager construction. Direct launch and configured Visual Studio builds use
 the same default root. Output, intermediate and generated-root files remain
@@ -346,7 +346,7 @@ the default-root header, use the DataFiles filter.
 
 The project directly compiles `Engine/Source/Memory/Mimalloc.cpp` under the
 ThirdParty warning policy of
-`Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md`
+`Projects/TestGame/Platforms/VisualStudio2026/AGENTS.md`
 `## Build Configuration`. Its per-source `MI_DEFAULT_RESERVE_OS_MEMORY`
 definition, in KiB, selects 10 GiB in every configuration.
 

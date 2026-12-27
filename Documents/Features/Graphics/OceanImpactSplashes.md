@@ -10,7 +10,7 @@ Nothing reacts to the sea surface today:
 
 - A falling missile that reaches the sea is removed with no effect. In the
   terrain-hit branch of `MissilesPostRender::PostCollision`
-  (`Projects/BrokenEngineSandbox/Source/Frame/Collections/Missiles/MissilesUpdate.cpp`),
+  (`Projects/TestGame/Source/Frame/Collections/Missiles/MissilesUpdate.cpp`),
   a `kFalling` missile whose hit is at or below z = 0 gets `kDestroy` instead of
   `Explode`. `TracePointAgainstTerrain` traces against the elevation grid, so in
   open water that hit is the sea floor (`kfSeaBottomMeters`), not the water

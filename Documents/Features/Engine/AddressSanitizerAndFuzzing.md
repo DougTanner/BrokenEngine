@@ -75,7 +75,7 @@ No sanitizer configuration exists today: nothing in the tree outside
   Profile, and Release, and `.agents/scripts/Bootstrap-AgentTools.ps1` rebuilds
   the three primary ThirdParty configurations. Both, plus the harness launch,
   must accept the ASan configuration. `Engine/Source/EngineSwitches.h` and, for
-  `kbAutoConnect`, `Projects/BrokenEngineSandbox/Source/Pch.h` select their
+  `kbAutoConnect`, `Projects/TestGame/Source/Pch.h` select their
   compile-time switches through `#if BT_DEBUG` / `#elif BT_PROFILE` /
   `#elif BT_RELEASE` chains with no `#else`, so the ASan configuration must
   define one of those macros; that choice sets `kbDebugInput` and so which game
@@ -95,12 +95,12 @@ No sanitizer configuration exists today: nothing in the tree outside
 
 ## Phases
 
-1. **Server ASan.** An ASan configuration of `BrokenEngineSandboxServer` plus
+1. **Server ASan.** An ASan configuration of `TestGameServer` plus
    ThirdParty, run through the existing `/agent-harness` scenarios. The server
    is headless, so this is the simplest first step and covers the
    untrusted-input code under real traffic. Add the collection and Workbuffer
    poisoning here.
-2. **Client ASan.** The same configuration for `BrokenEngineSandbox`. GPU
+2. **Client ASan.** The same configuration for `TestGame`. GPU
    memory, VMA's sub-allocated mapped memory, and the uninstrumented Vulkan
    loader and driver DLLs are invisible to ASan; triage reports raised inside
    driver code before treating them as engine bugs.
@@ -136,7 +136,7 @@ hostile bytes arrive.
   simply rate-dropped.
 - **Game packets.** Game-range types queue into `Server::mDeferredClientPackets`
   and are decoded by `ServerSession::HandleGamePacket`
-  (`Projects/BrokenEngineSandbox/Source/Network/Server/ServerSession.cpp`),
+  (`Projects/TestGame/Source/Network/Server/ServerSession.cpp`),
   which `ServerSessionBase::DispatchDeferredClientPackets`
   (`Engine/Source/Network/Server/ServerSessionBase.cpp`) calls after
   `Server::AdmitGamePacket` checks `GetGamePacketContract`. The handlers read
@@ -162,7 +162,7 @@ hostile bytes arrive.
 `ReadAndValidateVersionHeader<game::Frame>`, `game::ReadSaveState`, per-cell
 static data and island placement checks, then
 `operator>>(std::istream&, Frame&)`
-(`Projects/BrokenEngineSandbox/Source/Frame/Frame.cpp`), which reaches each
+(`Projects/TestGame/Source/Frame/Frame.cpp`), which reaches each
 collection's read, `AllocateAndAssign`, `ValidateAfterRead`
 (`Engine/Source/Frame/Collections/Collection.h`), and
 `ValidateCollectionPairs`/`ValidateCollectionPair`
@@ -208,7 +208,7 @@ not as a unit test.
   Debug, Profile, and Release builds are unchanged.
 - `/compile`, primary ThirdParty provisioning, and `/agent-harness` accept the
   configuration, and
-  `Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md` and
+  `Projects/TestGame/Platforms/VisualStudio2026/AGENTS.md` and
   `ThirdParty/Prebuilts/Platforms/VisualStudio2026/AGENTS.md` document it.
 - Collection inter-member padding and popped Workbuffer ranges are poisoned in
   ASan builds only; a one-off manual out-of-bounds probe into each is reported.

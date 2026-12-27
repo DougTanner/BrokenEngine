@@ -18,7 +18,7 @@ exists.
 
 Writing a new position straight into the omni's position array is not enough:
 
-- `Projects/BrokenEngineSandbox/Source/Frame/Collections/Omnis/Omnis.cpp:700-715`
+- `Projects/TestGame/Source/Frame/Collections/Omnis/Omnis.cpp:700-715`
   builds the omni collision layer with `pVecStartPositions` = the **previous**
   frame's positions and `pVecEndPositions` = the current ones.
 - `Engine/Source/Frame/Collision.cpp:156-161` builds swept AABBs from that
@@ -66,21 +66,21 @@ Deliberately left open for the implementing session to decide with the user:
 
 ### Contract sites any new status-change type must touch
 
-- `Projects/BrokenEngineSandbox/Source/Frame/StatusChange.h` — append the
+- `Projects/TestGame/Source/Frame/StatusChange.h` — append the
   enumerator (never reorder or insert; the underlying values are wire/save
   bytes), add the payload struct, extend `StatusChangeTypeName`, and add the
   explicit `DefaultDataForType` case. `DefaultDataForType` has a `default:` arm
   returning `TransferData{}`, so a forgotten case fails silently rather than
   failing to compile — this must be checked by hand.
-- `Projects/BrokenEngineSandbox/Source/Network/StatusChangeCodec.cpp` — both
+- `Projects/TestGame/Source/Network/StatusChangeCodec.cpp` — both
   codec switches, and `kiMaxStatusChangeBytesPerItem`
   (`Engine/Source/Network/NetworkSerialization.h`) if the payload grows past it.
 - `FrameInput::kiVersion` bump — required for any `StatusChange` payload change
-  (`Projects/BrokenEngineSandbox/Source/Frame/AGENTS.md`, `FrameInput`
+  (`Projects/TestGame/Source/Frame/AGENTS.md`, `FrameInput`
   serialization rule).
 - `game::kiGameProtocolVersion` bump — required for any incompatible
   `StatusChange` layout change
-  (`Projects/BrokenEngineSandbox/Source/Network/AGENTS.md`).
+  (`Projects/TestGame/Source/Network/AGENTS.md`).
 
 ### Out-of-cell targets
 
@@ -93,14 +93,14 @@ on the existing transfer path.
 
 ## Critical files
 
-- `Projects/BrokenEngineSandbox/Source/Frame/StatusChange.h`
-- `Projects/BrokenEngineSandbox/Source/Frame/FrameInput.h` / `FrameInput.cpp`
-- `Projects/BrokenEngineSandbox/Source/Frame/Collections/Omnis/Omnis.cpp`
+- `Projects/TestGame/Source/Frame/StatusChange.h`
+- `Projects/TestGame/Source/Frame/FrameInput.h` / `FrameInput.cpp`
+- `Projects/TestGame/Source/Frame/Collections/Omnis/Omnis.cpp`
   (`ProcessSpawnStatusChanges` and its Phase 5 caller)
 - `Engine/Source/Network/NetworkSerialization.cpp`
-- `Projects/BrokenEngineSandbox/Source/Network/GamePacketType.h`
+- `Projects/TestGame/Source/Network/GamePacketType.h`
   (`kiGameProtocolVersion`)
-- `Projects/BrokenEngineSandbox/Source/Agent/AgentCommandsServer.cpp` (harness
+- `Projects/TestGame/Source/Agent/AgentCommandsServer.cpp` (harness
   command, if the harness entry point is included)
 
 ## In scope

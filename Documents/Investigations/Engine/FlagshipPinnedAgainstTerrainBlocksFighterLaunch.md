@@ -14,9 +14,9 @@ not from a point 3 m off the bow. It skips a bay that terrain or the cell bounds
 block and tries the next one, so these checks stop a launch only when no bay is
 left. The launch interval is not one of its early returns; its caller,
 `TickRespawnTimers`, checks it. `kfBattleshipMaxTurnRate`
-(`Projects/BrokenEngineSandbox/Data/TuningConstants.json`) is below the 1.0
+(`Projects/TestGame/Data/TuningConstants.json`) is below the 1.0
 clamp recorded under Symptom. `AvoidTerrainRows`
-(`Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/ShipBehaviours.cpp`)
+(`Projects/TestGame/Source/Frame/Collections/Ships/ShipBehaviours.cpp`)
 skips a fleet ship whose AI direction is outside its heading cone.
 
 ## Symptom
@@ -31,7 +31,7 @@ skips a fleet ship whose AI direction is outside its heading cone.
 ## Consequence: Fighters never launch
 
 - `SpawnFleetMember` returns at the terrain-avoidance gate
-  (`Projects/BrokenEngineSandbox/Source/Network/Server/ServerFleetManager.cpp`).
+  (`Projects/TestGame/Source/Network/Server/ServerFleetManager.cpp`).
   The gate waits on purpose while terrain is ahead of the launch pose
   (`vecLaunchPosition`), which is 3 m off the bow. The members stay dead, and
   their respawn timers keep getting more negative.
@@ -45,9 +45,9 @@ skips a fleet ship whose AI direction is outside its heading cone.
 
 - Steering: `SteerHeading` sets `fDeltaRotation` toward `vecAiDirection`
   (`BattleshipsPostRender::Update` in
-  `Projects/BrokenEngineSandbox/Source/Frame/Collections/Battleships/Battleships.cpp`).
+  `Projects/TestGame/Source/Frame/Collections/Battleships/Battleships.cpp`).
 - Bounce: on contact, `ApplyTerrainBounce`
-  (`Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/ShipBehaviours.cpp`)
+  (`Projects/TestGame/Source/Frame/Collections/Ships/ShipBehaviours.cpp`)
   overwrites `fDeltaRotation` with ±`kfTerrainBounceRotation` (8.0). The sign
   comes from the heading crossed with the contact normal, not from the wanted
   direction. The bounce also reflects the velocity about the normal
@@ -58,9 +58,9 @@ skips a fleet ship whose AI direction is outside its heading cone.
   times the tick time, and clamps it to `fMaxTurnRate`.
 - Navigation avoidance blends only 0.5% of its wanted turn into the current turn
   each tick (`AvoidTerrain` in
-  `Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/ShipBehaviours.cpp`,
+  `Projects/TestGame/Source/Frame/Collections/Ships/ShipBehaviours.cpp`,
   `ComputeTerrainAvoidance` in
-  `Projects/BrokenEngineSandbox/Source/Frame/TerrainUtils.cpp`, factor
+  `Projects/TestGame/Source/Frame/TerrainUtils.cpp`, factor
   `kfDeltaAngleChangeAvoidTerrain`, 0.995).
 - Hypothesis: steering and the bounce push the turn in opposite directions on
   alternate ticks, and the reflected velocity keeps the hull at the shore.
@@ -88,7 +88,7 @@ skips a fleet ship whose AI direction is outside its heading cone.
 - Any fix is Tier 3, because it changes PostRender ship movement and therefore
   the determinism and CRC results.
 - The Battleship and Fighter collections stay parallel
-  (`Projects/BrokenEngineSandbox/Source/Frame/Collections/Battleships/AGENTS.md`),
+  (`Projects/TestGame/Source/Frame/Collections/Battleships/AGENTS.md`),
   so a movement fix applies to both.
 - Session worktrees do not check out the island heightfields. Run
   `git sparse-checkout disable` or a Local generation build before you measure

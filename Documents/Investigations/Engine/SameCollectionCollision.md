@@ -26,9 +26,9 @@ different collision layers, so same-type ships are kept apart only by Pushers.
 - Alignment gate: `TestAndCollectPair` drops non-enemy pairs (`:616`) because
   `CanCollide` requires `kuiEnemies` (`Engine/Source/Frame/Alignments.cpp:46`);
   the game has two alignments
-  (`Projects/BrokenEngineSandbox/Source/Game.cpp:24-27`). All ship layers share
+  (`Projects/TestGame/Source/Game.cpp:24-27`). All ship layers share
   one category that collides only with projectiles
-  (`Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/ShipHitboxes.h:92-93`),
+  (`Projects/TestGame/Source/Frame/Collections/Ships/ShipHitboxes.h:92-93`),
   so the missing case is enemy ships of the same or different types; friendly
   ships never collide under options (a)-(b) unless the alignment rules change.
 
@@ -41,7 +41,7 @@ different collision layers, so same-type ships are kept apart only by Pushers.
   and filter only by flags.
 - The response is a velocity impulse capped by `ApplyClampedPush`
   (`Pushers.h:31-38`) at half the maximum speed
-  (`Projects/BrokenEngineSandbox/Source/Frame/Collections/Fighters/Fighters.h:46`,
+  (`Projects/TestGame/Source/Frame/Collections/Fighters/Fighters.h:46`,
   `Fighters.cpp:656`, `Ships/ShipBehaviours.cpp:581-596`). Its only position
   correction is a 0.001 m X offset from a peer within 0.0001 m in XY
   (`PushersUpdate.cpp:156-160`), and it produces no events or damage. The
@@ -51,7 +51,7 @@ different collision layers, so same-type ships are kept apart only by Pushers.
   such row radii and same-type ships can rest overlapping.
 - Collision produces events (`Collision.h:90-100`) that the game turns into
   damage
-  (`Projects/BrokenEngineSandbox/Source/Frame/Collections/Omnis/OmnisCombat.cpp:134-138`,
+  (`Projects/TestGame/Source/Frame/Collections/Omnis/OmnisCombat.cpp:134-138`,
   `Fighters/FightersCombat.cpp:160-164`), never separation. It runs after Update
   (`Engine/Source/Frame/FrameBase.cpp:306-317`).
 
@@ -87,7 +87,7 @@ with `i < j`. Both rows receive the result through the existing routing.
 - Determinism and CRC: the sort stays total because each pair is unique. The
   collision scratch is `thread_local` outside the Frame (`Collision.h:157-183`);
   damage outcomes enter the CRC
-  (`Projects/BrokenEngineSandbox/Source/Frame/Frame.cpp:847-852`). Bump
+  (`Projects/TestGame/Source/Frame/Frame.cpp:847-852`). Bump
   `Frame::kiVersion` (`Frame.cpp:238`) so replays recorded under the old rules
   are rejected.
 - Cost: n²/2 tests per zone for dense fleets. The candidate preallocation of 512

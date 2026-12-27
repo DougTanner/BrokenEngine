@@ -1,4 +1,4 @@
-# BrokenEngineSandbox Server Commands
+# TestGame Server Commands
 
 [Back to AgentHarness hub](../AgentHarness.md)
 
@@ -6,7 +6,7 @@
 
 The engine-owned server commands are in the
 [command reference](../../../../.agents/skills/agent-harness/references/command-reference.md#server-commands).
-BrokenEngineSandbox takes over `status` and `replay_transfer_capture`,
+TestGame takes over `status` and `replay_transfer_capture`,
 adding the fields below; the other entries are its own commands. For the engine
 `load`, the game frame version a save must match is this project's
 `Frame::kiVersion`.
@@ -298,7 +298,7 @@ adding the fields below; the other entries are its own commands. For the engine
   `[-engine::kfDeltaTime,kTransferLockDuration]` (`'<field>' is out of range`),
   on an `UpdateFleet` whose `fleetWantedCoordinate` is the origin
   (`'fleetWantedCoordinate' must not be the origin (0,0)`; reason in
-  `Projects/BrokenEngineSandbox/Source/Network/Server/AGENTS.md`
+  `Projects/TestGame/Source/Network/Server/AGENTS.md`
   `## Deterministic Tick Contracts`), and on a `DestroyShip` whose `iUuid` names
   a fleet-controlled Battleship in its `coord`'s current frame. The command
   makes no terrain check; a blaster destroys itself on terrain contact, so a

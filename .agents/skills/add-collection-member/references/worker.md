@@ -15,12 +15,12 @@ and the triggers live in [`../SKILL.md`](../SKILL.md).
 
    | Variant | Live exemplar | Inspect for |
    |---|---|---|
-   | Shared-only game collection struct | `/Projects/BrokenEngineSandbox/Source/Frame/Collections/Blasters/Blasters.h`: `BlastersPostRender`, `BlastersPostRender::Spawn`; `/Projects/BrokenEngineSandbox/Source/Frame/Collections/Fighters/Fighters.h`: `FightersPostRender::PersistentMembers` (the `PersistentMembers()` carry-forward example only; `FightersPostRender` is not shared-only) | `SharedMembers()` with `Members()` forwarding to it; per-struct versions, `PersistentMembers()` carry-forward, spawn initialization |
-   | Shared/client-split game pair | `/Projects/BrokenEngineSandbox/Source/Frame/Collections/Missiles/Missiles.h`, `/Projects/BrokenEngineSandbox/Source/Frame/Collections/Missiles/Missiles.cpp`, `MissilesInterpolate::Update` | `SharedMembers()` plus guarded `ClientMembers()`, `Members()` composition, spawn, copy, `ClientInitialize`, transfer send |
+   | Shared-only game collection struct | `/Projects/TestGame/Source/Frame/Collections/Blasters/Blasters.h`: `BlastersPostRender`, `BlastersPostRender::Spawn`; `/Projects/TestGame/Source/Frame/Collections/Fighters/Fighters.h`: `FightersPostRender::PersistentMembers` (the `PersistentMembers()` carry-forward example only; `FightersPostRender` is not shared-only) | `SharedMembers()` with `Members()` forwarding to it; per-struct versions, `PersistentMembers()` carry-forward, spawn initialization |
+   | Shared/client-split game pair | `/Projects/TestGame/Source/Frame/Collections/Missiles/Missiles.h`, `/Projects/TestGame/Source/Frame/Collections/Missiles/Missiles.cpp`, `MissilesInterpolate::Update` | `SharedMembers()` plus guarded `ClientMembers()`, `Members()` composition, spawn, copy, `ClientInitialize`, transfer send |
    | Server-visible engine pair | `/Engine/Source/Frame/Collections/Pushers/Pushers.h`, `PushersInterpolate::Sync`, `PushersPostRender::Add` | Existing `Members()`-only shape, per-struct versions, owner sync, zero-init, difference logging, ID map |
    | Owner-synchronized client-only pair | `/Engine/Source/Frame/Collections/Sounds/Sounds.h`, `SoundsInterpolate::Sync`, `SoundsPostRender::Add` | Whole-file `BT_CLIENT`, `Members()` only, full carry-forward copy, `SyncData`/`Sync`, Add defaults, no shared version or differences |
    | Controller-driven, fire-and-forget client-only pair | `/Engine/Source/Frame/Collections/Puffs/Puffs.h`, `PuffsInterpolate::Update`, `PuffsPostRender::AddControlled` | Whole-file `BT_CLIENT`, `Members()` only, selective controller copy, unconditional animated stores, complete Add initialization |
-   | Game-owned whole-file client-only pair | `/Projects/BrokenEngineSandbox/Source/Frame/Collections/Wrecks/Wrecks.h`, `/Projects/BrokenEngineSandbox/Source/Frame/Collections/Wrecks/Wrecks.cpp`, `WrecksInterpolate::Update`, `WrecksPostRender::Spawn` | Whole-file `BT_CLIENT`, `Members()` only, carry-forward copy, unconditional animated stores, complete Spawn initialization, no shared version or differences |
+   | Game-owned whole-file client-only pair | `/Projects/TestGame/Source/Frame/Collections/Wrecks/Wrecks.h`, `/Projects/TestGame/Source/Frame/Collections/Wrecks/Wrecks.cpp`, `WrecksInterpolate::Update`, `WrecksPostRender::Spawn` | Whole-file `BT_CLIENT`, `Members()` only, carry-forward copy, unconditional animated stores, complete Spawn initialization, no shared version or differences |
 
 3. Stop and report a stale exemplar if it no longer demonstrates the claimed
    variant. Done when the chosen exemplar is confirmed or the stale exemplar is
@@ -117,7 +117,7 @@ and the triggers live in [`../SKILL.md`](../SKILL.md).
       `/Projects/<Project>/Documents/AgentHarness/commands-server.md`,
       so a member left out never crosses the network; a layout change follows
       the protocol-version rule in
-      `/Projects/BrokenEngineSandbox/Source/Network/AGENTS.md`
+      `/Projects/TestGame/Source/Network/AGENTS.md`
       `## Status-Change Wire Format`;
     - the source Transfer-phase `MakeTransfer(SpawnInfo {...})` literal in its
       `TransferRequest`;
@@ -132,7 +132,7 @@ and the triggers live in [`../SKILL.md`](../SKILL.md).
     - A client-owned handle or resource: create it in per-row
       `ClientInitialize`, make it survive `ClientInitializeAll` full-state
       hydration through
-      `/Projects/BrokenEngineSandbox/Source/Network/Client/ClientSession.cpp`
+      `/Projects/TestGame/Source/Network/Client/ClientSession.cpp`
       and local spawn, and copy it only where ownership persists.
     - A column of handles to rows the struct owns, shared or client-only: list
       it in the owner's `OwnedHandles()`, so those rows leave with the owner,
@@ -155,13 +155,13 @@ and the triggers live in [`../SKILL.md`](../SKILL.md).
     engine fields.
 
     - Current exposure lives in
-      `/Projects/BrokenEngineSandbox/Source/Agent/AgentCommandsServerQueries.cpp`
+      `/Projects/TestGame/Source/Agent/AgentCommandsServerQueries.cpp`
       through `ExtractShips` (shared by the Fighters, Omnis, and Battleships
       pairs), `ExtractMissiles`, and `ExtractBlasters`.
     - Record an intentional exclusion when no scenario needs it.
     - A server-visible column joins its collection's `edit_frame` column list
       per the `edit_frame` rule in
-      [`Projects/BrokenEngineSandbox/Source/Agent/AGENTS.md`](../../../../Projects/BrokenEngineSandbox/Source/Agent/AGENTS.md)
+      [`Projects/TestGame/Source/Agent/AGENTS.md`](../../../../Projects/TestGame/Source/Agent/AGENTS.md)
       `## Contracts`; the server build's `static_assert` enforces it.
 
     Done when the field is exposed there or the exclusion is recorded, and any
@@ -225,4 +225,4 @@ Consult as needed, each owning one topic:
   allocation, growth, swap, destroy
 - Engine Collections instructions: `/Engine/Source/Frame/Collections/AGENTS.md`
 - Game Collections instructions:
-  `/Projects/BrokenEngineSandbox/Source/Frame/Collections/AGENTS.md`
+  `/Projects/TestGame/Source/Frame/Collections/AGENTS.md`

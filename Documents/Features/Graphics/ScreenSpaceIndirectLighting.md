@@ -368,7 +368,7 @@ executable fully off. Do not treat smoothed latest profile rows as cohorts.
 | Q7 Exclusions | Existing water/shield/transparent/particle/sprite shading remains; demonstrate absent transport and transparent-cover limit, visible model-over-world disable, and both orthographic/perspective operation. |
 | Q8 Lifecycle | MSAA off/highest supported configured value; UHD->smaller->UHD; minimize/restore; off/on; world-hidden/resume; pipeline-only recreation; all actual slots. No validation errors, stale accesses, nonfinite/misaligned values or pending-set mutation. Capture proves barriers, slot selection, Global/Main/particle/ImGui ordering and HDR/MSAA/submission preservation. SPIR-V/reflection proves singleton storage descriptors and no StorageImageArrayDynamicIndexing capability. Each per-framebuffer set references its own output view after every recreation. |
 | Q9 Cost/memory | At UHD on target Vulkan GPU, ordinary and dense-effects fixtures satisfy C<=2L in every five-pair cohort below. Report full-frame GPU/CPU/FPS, all-live VMA delta and resize peak; no invented absolute-ms/memory ceiling. |
-| Q10 Evidence | Shader generation, BES client Debug validation/Profile timing and affected server-safe checks, static/project/shared-layout checks and required reviews pass. Save exact setup/raw cohorts/captures, every gate verdict and final go/no-go. Pinned notice source/generated output match exact upstream text; hashes/paths, fresh generation, unchanged repeat and delivered shader-pack-plus-notice inventory prove delivery. Inventory maps every copied routine/helper; unresolved provenance blocks copying. |
+| Q10 Evidence | Shader generation, TG client Debug validation/Profile timing and affected server-safe checks, static/project/shared-layout checks and required reviews pass. Save exact setup/raw cohorts/captures, every gate verdict and final go/no-go. Pinned notice source/generated output match exact upstream text; hashes/paths, fresh generation, unchanged repeat and delivered shader-pack-plus-notice inventory prove delivery. Inventory maps every copied routine/helper; unresolved provenance blocks copying. |
 
 For Q3 use linear Rec.709 luminance Y and, at each fixed valid receiver s,
 e_s=(Y(candidate_s)-Y(reference_s))/max(Y(reference_s),0.01*peakReferenceY).
@@ -420,7 +420,7 @@ Finite visibility, sparse samples, geometric normals, slab bias, half-size
 filtering and bandwidth can fail promotion; report them without hiding failure
 using temporal reuse, ambient floors or relaxed gates.
 
-Use `/compile` for shader generation/DataPacker Release|x64, BES client
+Use `/compile` for shader generation/DataPacker Release|x64, TG client
 Debug|x64 validation and Profile|x64 timing, and affected server-safe builds.
 Use `/update-vcxproj`, affected-code/docs propagation, C++/GLSL/comment/style/
 overengineering/coherence/progressive/adversarial reviews as triggered, then

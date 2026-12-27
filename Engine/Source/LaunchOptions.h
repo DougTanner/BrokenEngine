@@ -53,9 +53,9 @@ void ShowStartupError(const char* pcText);
 // Every game's client and ModelViewer create one name at startup and every game's server the other, so one Windows
 // session runs at most one of each. Get-AgentInstanceMutexName in .agents/scripts/AgentScriptCommon.psm1 repeats both.
 #if defined(BT_CLIENT)
-inline constexpr const char* kpcInstanceMutexName = "Broken Engine Sandbox";
+inline constexpr const char* kpcInstanceMutexName = "Broken Engine Client";
 #else
-inline constexpr const char* kpcInstanceMutexName = "Broken Engine Sandbox Server";
+inline constexpr const char* kpcInstanceMutexName = "Broken Engine Server";
 #endif
 
 } // namespace engine

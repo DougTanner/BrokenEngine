@@ -1,8 +1,8 @@
-# BrokenEngineSandbox Source - Game Layer
+# TestGame Source - Game Layer
 
 ## Overview
 
-BrokenEngineSandbox is a tech demo that shows off and stress-tests engine
+TestGame is a tech demo that shows off and stress-tests engine
 features — not a game: there is no human player and no win condition. AI-driven
 fleets of Fighters, Omnis, and Battleships (a flagship plus its wingmen) fight
 continuously spawning enemies over the island ocean, so a client's owned

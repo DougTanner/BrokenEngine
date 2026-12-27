@@ -147,7 +147,7 @@ with `BT_DATAPACKER_ALLOW_GAEA_EXPORT=1` — rebuilding DataPacker from Visual
 Studio in Release after C++ edits, while `BeachColorTuning.json` edits need no
 C++ edit or DataPacker rebuild (game builds run the Release DataPacker;
 `PreBuildEvent` and `CustomBuildStep` in
-`../../../../Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md`
+`../../../../Projects/TestGame/Platforms/VisualStudio2026/AGENTS.md`
 own the mechanics).
 
 Export multiplies the footprint, mesh XY, and elevation samples above 0 by the
@@ -192,7 +192,7 @@ invalidates `BakedIsland.json`, republishes delivered geometry and BC textures
 with `BakedIsland.json` inside `BakeRoute`, and then re-packs chunks only when
 dirty checks mark them dirty (reusing clean chunks when republished inputs are
 unchanged). Landing a `BeachPass` geometry edit still bumps `Frame::kiVersion`
-(`../../../../Projects/BrokenEngineSandbox/Source/Frame/AGENTS.md`
+(`../../../../Projects/TestGame/Source/Frame/AGENTS.md`
 `## Invariants`), while a local try does not. The project's
 `kfIslandScale` joins the Island job and Islands manifest versions
 through `common::IslandBakeContractHash`, so changing it takes no manual bump

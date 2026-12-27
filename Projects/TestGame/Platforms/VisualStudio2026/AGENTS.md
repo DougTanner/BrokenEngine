@@ -1,4 +1,4 @@
-# BrokenEngineSandbox Visual Studio 2026 Projects
+# TestGame Visual Studio 2026 Projects
 
 ## Overview
 
@@ -10,9 +10,9 @@ artifacts.
 
 ## Client and Server Projects
 
-- BrokenEngineSandbox (client): defines `BT_ENGINE;BT_CLIENT` plus the config
+- TestGame (client): defines `BT_ENGINE;BT_CLIENT` plus the config
   define (`BT_DEBUG`/`BT_PROFILE`/`BT_RELEASE`)
-- BrokenEngineSandboxServer: same but `BT_SERVER`
+- TestGameServer: same but `BT_SERVER`
 
 Both use `$(ProjectName)` in `IntDir`, so client and server builds can run
 simultaneously without trampling each other's intermediates. The server vcxproj
@@ -158,7 +158,7 @@ exception despite having no `BT_CLIENT` guard.
 Filter paths mirror the on-disk directory structure under three roots:
 - `Engine/Source/<path>` → filter `Engine\<path>`; shader `<None>` items →
   `Engine\Data\Shaders\<sub>`
-- `Projects/BrokenEngineSandbox/Source/<path>` → filter `Game\<path>`
+- `Projects/TestGame/Source/<path>` → filter `Game\<path>`
 - `Common[/<subdir>]` → filter `Common[\<subdir>]`
 
 Exception: generated `$(GameDataDirectory)\*.h` headers live in a flat

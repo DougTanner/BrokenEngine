@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-27T13:34:43.038Z","dependsOn":["Documents/Plans/Game/RenameBrokenEngineSandboxToTestGame.md"],"tier":3} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-27T13:34:43.038Z","dependsOn":[],"tier":3} -->
 # Share one data set between projects
 
 ## Context

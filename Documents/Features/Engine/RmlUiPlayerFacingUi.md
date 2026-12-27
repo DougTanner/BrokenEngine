@@ -74,10 +74,10 @@ cannot replace.
   `Engine/Source/Graphics/Managers/` or `Engine/Source/Ui/`)
 - `Engine/Source/Main.cpp` — WindowProcedure input routing
 - `Engine/Source/Ui/Screens/*.{h,cpp}` (the six standard menus) and
-  `Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.{h,cpp}` —
+  `Projects/TestGame/Source/Ui/Screens/HudScreen.{h,cpp}` —
   per-screen replacement (~125 ImGui call sites), `MenuUtils.{h,cpp}`
   chrome/binding helpers retired for these screens
-- `Projects/BrokenEngineSandbox/Source/Ui/Localization.h` — string bridge
+- `Projects/TestGame/Source/Ui/Localization.h` — string bridge
 - New `.rml`/`.rcss` assets under `Engine/Data/Raw/` or a game data directory
   (DataPacker Raw pipeline)
 

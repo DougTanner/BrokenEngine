@@ -17,8 +17,8 @@ improvement.
 All game claims, launches, driving, state queries, screenshots, logs, and
 releases go through `/agent-harness`. Read that skill's current workflow; this
 document does not replace its ownership or persisted-state preservation
-contract. Obtain matching `/compile` receipts for `BrokenEngineSandbox` and
-`BrokenEngineSandboxServer`, `Profile|x64`, for the sources being measured. Save
+contract. Obtain matching `/compile` receipts for `TestGame` and
+`TestGameServer`, `Profile|x64`, for the sources being measured. Save
 both EXE/PDB pairs before another build overwrites them. A build with diagnostic
 probes and a build with a production fix are distinct experiments.
 
@@ -386,7 +386,7 @@ RVA; ASLR means an old base is invalid. The working LLVM invocation was:
 ```powershell
 # Fill from the current image/rundown and selected application stack addresses.
 # $ImageBase = [UInt64]...; $Addresses = @([UInt64]..., [UInt64]...)
-$Image = Join-Path $RunRoot 'Binaries/BrokenEngineSandbox.Profile.exe'
+$Image = Join-Path $RunRoot 'Binaries/TestGame.Profile.exe'
 $Offsets = @($Addresses | ForEach-Object { '0x' + ($_ - $ImageBase).ToString('x') })
 $Symbols = & $Llvm "--obj=$Image" --relative-address --output-style=JSON @Offsets
 $SymbolExit = $LASTEXITCODE

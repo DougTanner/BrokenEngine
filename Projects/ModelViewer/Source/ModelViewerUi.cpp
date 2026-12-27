@@ -687,7 +687,7 @@ void RenderModelViewerUi(ModelViewerApplication& rApplication)
 	{
 		if (rApplication.mFlags & ModelViewerApplication::ViewerFlags::kFlying)
 		{
-			// ImGui reports wheel notches; the engine framing zoom consumes raw Win32 wheel units, as Sandbox's Input does.
+			// ImGui reports wheel notches; the engine framing zoom consumes raw Win32 wheel units, as TestGame's Input does.
 			iScrollDelta = std::lround(rInputOutput.MouseWheel * WHEEL_DELTA);
 		}
 		else

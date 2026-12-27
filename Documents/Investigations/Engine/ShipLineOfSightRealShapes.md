@@ -7,14 +7,14 @@ option is chosen.
 ## Baseline
 
 - `HasLineOfSight`
-  (`Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/ShipBehaviours.cpp`)
+  (`Projects/TestGame/Source/Frame/Collections/Ships/ShipBehaviours.cpp`)
   snaps both ends with `NavQuerySnapToNavigable` and tests the 2D segment with
   `NavQuerySegmentBlocked` (`Engine/Source/Frame/NavQuery.h`) against the
   requested clearance tier's navigation graph. Firing and target picking pass
   `kiFiringClearanceTier` (`ShipTypes.h`), tier 0, whose polygons are the
   contour at the base height plus the tier's lowest signed hull bottom, which is
   at or below zero, inflated by the tier's hull reach plus `kfPushMargin`
-  (`Projects/BrokenEngineSandbox/Source/Frame/TerrainUtils.h`).
+  (`Projects/TestGame/Source/Frame/TerrainUtils.h`).
 - Firing and target-pick call sites: `AcquireTarget` (`ShipQueries.cpp`, Omni
   firing and facing), `FindAttackTarget` (`ShipQueries.cpp`, every type), the
   Fighter beam (`FightersCombat.cpp`), and the Battleship missile launch
@@ -23,7 +23,7 @@ option is chosen.
 - Because the polygons are inflated, a shot that passes within the clearance of
   the threshold contour is blocked although it clears the terrain, the early
   block near terrain that
-  `Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/AGENTS.md`
+  `Projects/TestGame/Source/Frame/Collections/Ships/AGENTS.md`
   `## Ship Invariants` records. The test also reads no height along the shot.
 
 ## Alternatives to test
@@ -53,7 +53,7 @@ option is chosen.
   current test and each alternative, on the same replay. `query_profile`'s
   `NavQuery` row times only the path queries its timer
   (`kCpuTimerPostRenderUpdateNavigationQuery`,
-  `Projects/BrokenEngineSandbox/Source/Profile/AGENTS.md`) names, never sight
+  `Projects/TestGame/Source/Profile/AGENTS.md`) names, never sight
   queries, so a line-of-sight timer is a prerequisite.
 - Determinism: sight decides CRC'd targeting and firing, so each alternative
   must pass replay determinism

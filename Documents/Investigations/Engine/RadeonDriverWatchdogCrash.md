@@ -74,7 +74,7 @@ named by the first eight characters of their folder name.
 - `eb09a76a`: a diagnosis worker launched ModelViewer four times, each run
   taking one screenshot and exiting, between 15:18:31 and 15:18:48
   (`Temp/ModelViewerCapture-20261119T2018*`).
-- `21ac1d45`: a builder ran a Debug client build of BrokenEngineSandbox from
+- `21ac1d45`: a builder ran a Debug client build of TestGame from
   15:19:35 to 15:20:13.
 - `285f5cc6`, session `adf1d3fc-1e95-4b1a-86b9-999666d0017e`: a runner started
   a Release server at 15:19:57. No client was connected at 15:20:06. At

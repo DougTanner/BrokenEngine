@@ -335,8 +335,8 @@ limits in every configuration:
 
 | Project | Compiler processes |
 | --- | ---: |
-| BrokenEngineSandbox (client) | 8 |
-| BrokenEngineSandboxServer | 4 |
+| TestGame (client) | 8 |
+| TestGameServer | 4 |
 | DataPacker | 8 |
 | ThirdParty | 8 |
 | ModelViewer | 8 |

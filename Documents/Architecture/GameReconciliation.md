@@ -1,6 +1,6 @@
 # Architecture: Game Reconciliation
 
-> Maintained architecture reference for `Projects/BrokenEngineSandbox/Source/`
+> Maintained architecture reference for `Projects/TestGame/Source/`
 > and the reconciliation replay chain in `Engine/Source/Network/Client/`; update
 > when depicted reconciliation flow, client-loop integration, desync handling,
 > or owned-entity event parsing changes.

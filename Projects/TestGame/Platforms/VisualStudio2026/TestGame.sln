@@ -3,7 +3,7 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 16
 VisualStudioVersion = 16.0.29215.179
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{AAB9ABC8-8C4A-11C0-8A11-00B0D91BD94A}") = "BrokenEngineSandbox", "BrokenEngineSandbox.vcxproj", "{A286A0BA-A9FA-4D40-875A-999A34B3CD6A}"
+Project("{AAB9ABC8-8C4A-11C0-8A11-00B0D91BD94A}") = "TestGame", "TestGame.vcxproj", "{A286A0BA-A9FA-4D40-875A-999A34B3CD6A}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

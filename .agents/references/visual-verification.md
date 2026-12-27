@@ -27,8 +27,8 @@ decides acceptance.
      `<absolute session worktree>/Projects/<Project>/Platforms/VisualStudio2026/<Project>.sln`
      and
      `<absolute session worktree>/Projects/<Project>/Platforms/VisualStudio2026/<Project>Server.sln`
-     (for example, `BrokenEngineSandbox.sln` and
-     `BrokenEngineSandboxServer.sln`).
+     (for example, `TestGame.sln` and
+     `TestGameServer.sln`).
    - ModelViewer:
      `<absolute session worktree>/Projects/ModelViewer/Platforms/VisualStudio2026/ModelViewer.sln`.
 5. Concisely explain which system changed and how to examine it: what to look

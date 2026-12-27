@@ -144,7 +144,7 @@ Changes (10 files)
    layout binding, skip this file and accept that shadows remain
    solid (low visual impact).
 
-5. Projects/BrokenEngineSandbox/Source/Frame/Collections/
+5. Projects/TestGame/Source/Frame/Collections/
    Fighters/FightersRender.cpp and Battleships/BattleshipsRender.cpp
    In each file's RenderPipeline function, in the ProcessRange lambda, after
    FillModelLayout sets f4ColorAdd (a Battleship calls it through
@@ -167,7 +167,7 @@ Changes (10 files)
    BattleshipsInterpolate as a client-only member (in ClientMembers), compute it
    in Update, and read it in RenderPipeline's ProcessRange lambda.
 
-6. Projects/BrokenEngineSandbox/Source/Frame/Collections/
+6. Projects/TestGame/Source/Frame/Collections/
    Fighters/Fighters.h and Battleships/Battleships.h
    Add to FightersInterpolate and BattleshipsInterpolate, inside the
    #if defined(BT_CLIENT) block alongside pAnimationTimes:
@@ -176,7 +176,7 @@ Changes (10 files)
 
    Add it to ClientMembers() tie.
 
-7. Projects/BrokenEngineSandbox/Source/Frame/Collections/
+7. Projects/TestGame/Source/Frame/Collections/
    Omnis/OmnisRender.cpp
    In the render loop, after setting f4ColorAdd, compute
    fDamageFraction from armor:
@@ -190,7 +190,7 @@ Changes (10 files)
    OmnisInterpolate::Update from previous PostRender armor,
    read in Render.
 
-8. Projects/BrokenEngineSandbox/Source/Frame/Collections/
+8. Projects/TestGame/Source/Frame/Collections/
    Omnis/Omnis.h
    Add to OmnisInterpolate, inside the #if defined(BT_CLIENT)
    block:

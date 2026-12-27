@@ -74,7 +74,7 @@ implementing.
   projection matrix or depth, so reverse-Z does not change it.
 - `CameraBase::WorldToScreen` returns projected depth in Z from
   `XMVector3Project`, and that value reverses meaning. Its only callers, in
-  `Projects/BrokenEngineSandbox/Source/Agent/AgentScene.cpp`, read only X and Y.
+  `Projects/TestGame/Source/Agent/AgentScene.cpp`, read only X and Y.
 - `PipelineCreator.cpp` sets `depthCompareOp` and calls
   `ConfigureViewportScissor`.
 - `Texture::RecordBeginRenderPass` sets the depth clear value.

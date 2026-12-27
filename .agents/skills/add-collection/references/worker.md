@@ -22,9 +22,9 @@ runner applies. The purpose and the triggers live in
 
    | Requested variant | Live exemplar files and symbols | Pattern to preserve |
    |---|---|---|
-   | Shared-only game collection struct | `Projects/BrokenEngineSandbox/Source/Frame/Collections/Blasters/Blasters.h`: `BlastersPostRender`; sibling `.cpp` files | `SharedMembers()` plus `Members()` returning it, so a later client-only field cannot silently join the CRC; no special frame dispatch |
-   | Shared game state plus client-owned state | `Projects/BrokenEngineSandbox/Source/Frame/Collections/Missiles/Missiles.h`: both structs; `Missiles.cpp`: `ClientInitialize`, `ClientInitializeAll`, `Transfer`; `MissilesUpdate.cpp` | guarded `ClientMembers()`, client `tuple_cat`, hydration, `OwnedHandles()` on both structs, transfer payload |
-   | Game-owned whole-file client-only collection | `Projects/BrokenEngineSandbox/Source/Frame/Collections/Wrecks/Wrecks.h`: both structs; `Wrecks.cpp`; game `Frame.h`, `Frame.cpp`, `FrameCollections.h` | outer `BT_CLIENT` guard, `Members()` only, guarded `Frame.h` members and constructors, build-local tuple entries only (absent from `GameServerInterpolateCollections()`/`GameServerPostRenderCollections()`), no `kiVersion` |
+   | Shared-only game collection struct | `Projects/TestGame/Source/Frame/Collections/Blasters/Blasters.h`: `BlastersPostRender`; sibling `.cpp` files | `SharedMembers()` plus `Members()` returning it, so a later client-only field cannot silently join the CRC; no special frame dispatch |
+   | Shared game state plus client-owned state | `Projects/TestGame/Source/Frame/Collections/Missiles/Missiles.h`: both structs; `Missiles.cpp`: `ClientInitialize`, `ClientInitializeAll`, `Transfer`; `MissilesUpdate.cpp` | guarded `ClientMembers()`, client `tuple_cat`, hydration, `OwnedHandles()` on both structs, transfer payload |
+   | Game-owned whole-file client-only collection | `Projects/TestGame/Source/Frame/Collections/Wrecks/Wrecks.h`: both structs; `Wrecks.cpp`; game `Frame.h`, `Frame.cpp`, `FrameCollections.h` | outer `BT_CLIENT` guard, `Members()` only, guarded `Frame.h` members and constructors, build-local tuple entries only (absent from `GameServerInterpolateCollections()`/`GameServerPostRenderCollections()`), no `kiVersion` |
    | Server-visible engine collection | `Engine/Source/Frame/Collections/Pushers/Pushers.h`: both structs; sibling `.cpp` files; `Engine/Source/Frame/FrameBase.h` | direct FrameBase storage, server tuple registration, index helpers, per-struct `kiVersion` declarations folded through server tuple registration |
    | Owner-synchronized whole-file client-only collection | `Engine/Source/Frame/Collections/Sounds/Sounds.h`: both structs; sibling `.cpp` files; `FrameBase.h` | outer `BT_CLIENT` guard, `Members()` only, owner `Sync`/Add, owner releases the row through its `OwnedHandles()` or `ReleaseIndexableElementAndClearHandle`, custom client-only identity only when required |
    | Controller-driven fire-and-forget client-only collection | `Engine/Source/Frame/Collections/Puffs/Puffs.h`: both structs; `Puffs.cpp`, `PuffsUpdate.cpp`, `PuffsRender.cpp`; `FrameBase.h` | `Members()` only, controller metadata copy, paired Add/Destroy, no owner handle or persisted version |
@@ -128,14 +128,14 @@ runner applies. The purpose and the triggers live in
       (`ClientInitialize`/`ClientInitializeAll` pattern), adding the
       `ClientInitializeAll` call to
       `ClientSession::HydrateReceivedFullState` in
-      `/Projects/BrokenEngineSandbox/Source/Network/Client/ClientSession.cpp`.
+      `/Projects/TestGame/Source/Network/Client/ClientSession.cpp`.
 
     Done when that box holds.
 15. Settle the harness exposure decision, the second decision that auditor
     cannot reach:
 
     - [ ] Inspect
-      `Projects/BrokenEngineSandbox/Source/Agent/AgentCommandsServerQueries.cpp`
+      `Projects/TestGame/Source/Agent/AgentCommandsServerQueries.cpp`
       for server-visible state.
       - If scenarios need it, add the include, `Extract*`, `query_frame` count,
         `query_collection` arm, and allowed-name error text.
@@ -144,7 +144,7 @@ runner applies. The purpose and the triggers live in
     - [ ] For a server-visible collection, add the `FrameCollection`
       specialization and column list the server build demands, per the
       `edit_frame` rule in
-      [`Projects/BrokenEngineSandbox/Source/Agent/AGENTS.md`](../../../../Projects/BrokenEngineSandbox/Source/Agent/AGENTS.md)
+      [`Projects/TestGame/Source/Agent/AGENTS.md`](../../../../Projects/TestGame/Source/Agent/AGENTS.md)
       `## Contracts`.
 
     Done when both boxes hold.
@@ -179,7 +179,7 @@ runner applies. The purpose and the triggers live in
   `SharedMembers()`.
 - Register server-visible state in both tuple sets (steps 11 and 12); what
   each set drives is owned by
-  [`Projects/BrokenEngineSandbox/Source/Frame/AGENTS.md`](../../../../Projects/BrokenEngineSandbox/Source/Frame/AGENTS.md)
+  [`Projects/TestGame/Source/Frame/AGENTS.md`](../../../../Projects/TestGame/Source/Frame/AGENTS.md)
   `## Invariants` for game tuples and
   [`Engine/Source/Frame/AGENTS.md`](../../../../Engine/Source/Frame/AGENTS.md)
   `## Collection and Serialization Invariants` for `ServerCollections()`.
@@ -206,6 +206,6 @@ Consult as needed, each owning one topic:
 - `Engine/Source/Frame/Collections/Collection.h` — shared-member fallbacks,
   serialization/CRC, and indexable helpers
 - `Engine/Source/Frame/Collections/AGENTS.md` — generic SOA invariants
-- `Projects/BrokenEngineSandbox/Source/Frame/Collections/AGENTS.md` — game
+- `Projects/TestGame/Source/Frame/Collections/AGENTS.md` — game
   lifecycle invariants
 - `Engine/Source/Frame/AGENTS.md` — tuple ordering and frame serialization

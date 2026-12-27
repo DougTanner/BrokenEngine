@@ -59,7 +59,7 @@ Use `Debug|x64` for game client/server and ModelViewer `ClCompile` changes
 AgentTools promotion route for tool source membership. Verify-only, `None`-only,
 and game/ModelViewer/`ThirdParty` changes adding or removing only `ClInclude` or
 `None` require no build
-([VisualStudio2026 `AGENTS.md`](../../../Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md)
+([VisualStudio2026 `AGENTS.md`](../../../Projects/TestGame/Platforms/VisualStudio2026/AGENTS.md)
 `## vcxproj File Inclusion Rules`). Never claim a build ran.
 
 ## References

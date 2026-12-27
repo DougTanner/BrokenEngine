@@ -114,7 +114,7 @@ contract main reads is [`../SKILL.md`](../SKILL.md).
      reached through `->`; one alias alone is not a violation;
    - rule 39: an unused variable or parameter without `[[maybe_unused]]` that
      the warnings-as-errors build
-     (`Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md`
+     (`Projects/TestGame/Platforms/VisualStudio2026/AGENTS.md`
      `## Build Configuration`) does not reject, such as a class-type local, a
      structured binding, or a parameter whose name is removed or commented
      out;

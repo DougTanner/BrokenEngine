@@ -294,8 +294,8 @@ try {
 	if ($Target -ceq 'ModelViewer' -and $script:ResolvedConfiguration -ceq 'Profile') {
 		Stop-CompileInvoke 'parameter.configuration-invalid' 'ModelViewer supports Debug or Release only.'
 	}
-	if ($Target -ceq 'ModelViewer' -and -not [string]::IsNullOrWhiteSpace($Project) -and $Project -cne 'BrokenEngineSandbox') {
-		Stop-CompileInvoke 'parameter.project-invalid' 'ModelViewer uses BrokenEngineSandbox data; -Project cannot select another data owner.'
+	if ($Target -ceq 'ModelViewer' -and -not [string]::IsNullOrWhiteSpace($Project) -and $Project -cne 'TestGame') {
+		Stop-CompileInvoke 'parameter.project-invalid' 'ModelViewer uses TestGame data; -Project cannot select another data owner.'
 	}
 	if ($Prefast -and ($Target -cnotin @('Client', 'Server') -or $script:ResolvedConfiguration -cne 'Release')) {
 		Stop-CompileInvoke 'parameter.prefast-invalid' 'PREfast verification applies to Client or Server Release builds only.'

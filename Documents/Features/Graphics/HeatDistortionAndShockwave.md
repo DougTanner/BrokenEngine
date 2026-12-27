@@ -366,8 +366,8 @@ Additional: vcxproj files
 -------------------------
 Add Engine/Data/Shaders/Distortion/Distortion.frag to the <None>
 item group in:
-- Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/BrokenEngineSandbox.vcxproj
-- Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/BrokenEngineSandboxServer.vcxproj
+- Projects/TestGame/Platforms/VisualStudio2026/TestGame.vcxproj
+- Projects/TestGame/Platforms/VisualStudio2026/TestGameServer.vcxproj
 And their .filters files under an Engine\Data\Shaders\Distortion
 filter.
 

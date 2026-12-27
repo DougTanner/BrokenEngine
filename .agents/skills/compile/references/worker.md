@@ -73,7 +73,7 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Resolve-Com
      `-Target ModelViewer`. A `DataPacker` row is `-Target DataPacker` and a
      `ServerMonitor` row is `-Target ServerMonitor`, both without
      `-Configuration`. Build ModelViewer once, with its fixed
-     BrokenEngineSandbox data owner, separately from any multi-game loop. A
+     TestGame data owner, separately from any multi-game loop. A
      `ThirdParty` row follows the ThirdParty bullet below.
    - Game selection: when the caller named a game, pass `-Project <Name>` to
      step 1 and to each Client/Server invocation. With one game and none
@@ -167,7 +167,7 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
 pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Client -Configuration Debug
 pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Server -Configuration Debug
 
-# ModelViewer: Debug or Release, always using BrokenEngineSandbox data.
+# ModelViewer: Debug or Release, always using TestGame data.
 pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target ModelViewer -Configuration Debug
 
 # AgentTools: Release candidates under the session-local ignored Temp tree.
@@ -189,7 +189,7 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
      [runtime-data-mode.md](runtime-data-mode.md) `## Local generation` owns
      when each applies.
    - `-Project` — the game project per step 3; ModelViewer permits only
-     BrokenEngineSandbox and selects it automatically when omitted.
+     TestGame and selects it automatically when omitted.
    - `-Prefast` — Client/Server Release only; see
      [prefast-mode.md](prefast-mode.md).
    - `-ClangTidy` — Client/Server Debug or Release and DataPacker only, never
@@ -203,7 +203,7 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
    documented `-File` invocation form carries the whole list.
 
 ```powershell
-pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Client -Configuration Debug -Files 'Engine/Source/Example.cpp,Projects/BrokenEngineSandbox/Source/Example.cpp'
+pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Client -Configuration Debug -Files 'Engine/Source/Example.cpp,Projects/TestGame/Source/Example.cpp'
 ```
 
    - Each path is repo-relative or absolute.
@@ -415,7 +415,7 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
   diagnostic fails the build under warnings-as-errors; only the rule-set path
   that reports the C26xxx codes needs `-Prefast`. The clang-tidy reason and
   both analysis paths (the "Microsoft code analysis" bullet) are in
-  `Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md`
+  `Projects/TestGame/Platforms/VisualStudio2026/AGENTS.md`
   `## Build Configuration`.
 - A `builder` executing this skill runs the build itself and never dispatches
   another agent.

@@ -174,7 +174,7 @@ Changes (13 files)
     Add #include for GrassManager.h in the BT_CLIENT block.
     Declare extern GrassManager* gpGrassManager.
 
-13. BrokenEngineSandbox.vcxproj + BrokenEngineSandboxServer.vcxproj
+13. TestGame.vcxproj + TestGameServer.vcxproj
     Add new .h/.cpp files to appropriate filters.  Server vcxproj
     does not need GrassManager files (BT_CLIENT gated).
 

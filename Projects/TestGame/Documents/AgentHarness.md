@@ -1,7 +1,7 @@
-# BrokenEngineSandbox Agent Harness
+# TestGame Agent Harness
 
 Project-specific launch configuration, verification routes, durable caveats, and
-command schemas for driving BrokenEngineSandbox through the
+command schemas for driving TestGame through the
 [`/agent-harness` skill](../../../.agents/skills/agent-harness/SKILL.md). The
 skill owns provisioning, claiming, ownership, request/response transport,
 lifecycle, release, the shared launch and replay recipes, and the engine-owned
@@ -48,9 +48,9 @@ text, with the project values from `## Launch values` below.
 
 ```powershell
 $ROOT = '<absolute adopted worktree>'
-$Output = Join-Path $ROOT 'Projects\BrokenEngineSandbox\Platforms\VisualStudio2026\Output'
-$ServerExe = Join-Path $Output 'BrokenEngineSandboxServer.Debug.exe'
-$ClientExe = Join-Path $Output 'BrokenEngineSandbox.Debug.exe'
+$Output = Join-Path $ROOT 'Projects\TestGame\Platforms\VisualStudio2026\Output'
+$ServerExe = Join-Path $Output 'TestGameServer.Debug.exe'
+$ClientExe = Join-Path $Output 'TestGame.Debug.exe'
 ```
 
 The claim and launch scripts, through `Get-AgentHarnessLaunchConfiguration`, and
@@ -65,12 +65,12 @@ The project values the shared
 substitutes; its output directory and executable names come from the
 machine-readable launch configuration above.
 
-| Launch value | BrokenEngineSandbox |
+| Launch value | TestGame |
 | --- | --- |
-| `<Project>` (the claim's `-Project`) | `BrokenEngineSandbox` |
-| `<server process-name prefix>` | `BrokenEngineSandboxServer` |
-| `<server game name>` (server `-GameName` and app-data child) | `Broken Engine Sandbox Server` |
-| `<client game name>` (client `-GameName` and app-data child) | `Broken Engine Sandbox` |
+| `<Project>` (the claim's `-Project`) | `TestGame` |
+| `<server process-name prefix>` | `TestGameServer` |
+| `<server game name>` (server `-GameName` and app-data child) | `Broken Engine Test Game Server` |
+| `<client game name>` (client `-GameName` and app-data child) | `Broken Engine Test Game` |
 
 ## Focused references
 

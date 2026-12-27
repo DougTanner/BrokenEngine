@@ -1,4 +1,4 @@
-# BrokenEngineSandbox Data - Game Asset Inputs
+# TestGame Data - Game Asset Inputs
 
 Game-specific source and intermediate assets consumed by DataPacker. Reusable
 engine assets belong under `Engine/Data`.

@@ -1,4 +1,4 @@
-# BrokenEngineSandbox Client Commands
+# TestGame Client Commands
 
 [Back to AgentHarness hub](../AgentHarness.md)
 
@@ -6,7 +6,7 @@
 
 The engine-owned client commands are in the
 [command reference](../../../../.agents/skills/agent-harness/references/command-reference.md#client-commands).
-BrokenEngineSandbox takes over one of them, adding the parameters and fields
+TestGame takes over one of them, adding the parameters and fields
 below, and adds `reveal_ui`.
 
 - `describe_scene`: takes over the engine

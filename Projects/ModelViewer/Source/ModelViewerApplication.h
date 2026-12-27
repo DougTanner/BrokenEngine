@@ -123,7 +123,7 @@ private:
 inline ModelViewerApplication* gpModelViewerApplication = nullptr;
 
 // The project whose Data root holds the compiled default set's sources, and an unlisted --data-directory's.
-inline constexpr std::string_view kDefaultDataProject = "BrokenEngineSandbox";
+inline constexpr std::string_view kDefaultDataProject = "TestGame";
 
 struct DataSet
 {

@@ -228,7 +228,7 @@ function Get-AgentGameProjects([string] $Root) {
 }
 
 # The private nested Git repositories under Root's Projects/ directory: each Projects/<Name> whose git toplevel is that
-# directory itself (tracked projects such as BrokenEngineSandbox have Root as their toplevel and are excluded), as
+# directory itself (tracked projects such as TestGame have Root as their toplevel and are excluded), as
 # { Name, Prefix, Root } records in ordinal order by Name. Prefix carries a trailing '/'.
 function Get-AgentPrivateProjectRepositories([string] $Root) {
 	$projectsDir = Join-Path $Root 'Projects'
@@ -1290,8 +1290,8 @@ function Wait-AgentNamedMutexAbsent([string[]] $Names) {
 # The single-instance mutex name every game's server, or every game's client and ModelViewer, creates at startup.
 # engine::kpcInstanceMutexName in Engine/Source/LaunchOptions.h owns both names.
 function Get-AgentInstanceMutexName([Parameter(Mandatory)][ValidateSet('server', 'client')][string] $Role) {
-	if ($Role -ieq 'server') { return 'Broken Engine Sandbox Server' }
-	return 'Broken Engine Sandbox'
+	if ($Role -ieq 'server') { return 'Broken Engine Server' }
+	return 'Broken Engine Client'
 }
 
 Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentProjectAutonomousMode, Test-AgentSessionAutonomousMode, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentInstanceMutexName

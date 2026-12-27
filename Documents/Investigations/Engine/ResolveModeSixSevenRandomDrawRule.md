@@ -6,9 +6,9 @@ This is an Investigation, not a Plan: it becomes a Plan under
 
 ## Context
 
-`Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/AGENTS.md`
+`Projects/TestGame/Source/Frame/Collections/Ships/AGENTS.md`
 `## Fleet Navigation Invariants` states a rule the code does not follow. Paths
-below are relative to `Projects/BrokenEngineSandbox/Source/Frame/Collections`
+below are relative to `Projects/TestGame/Source/Frame/Collections`
 unless they start at the repository root; line numbers in `Ships/AGENTS.md` and
 `Ships/ShipNavigationUtils.cpp` are as of the change that moved
 `ComputeNavigation` into that file, and the others as of commit `fe1fb69b`.
@@ -65,7 +65,7 @@ is the documented rule and the "load-bearing" claim.
 
 Originating gap: an accepted architecture-review finding (simulation lens) from
 a deep analysis of
-`Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships`. It is
+`Projects/TestGame/Source/Frame/Collections/Ships`. It is
 pre-existing and is not an unmet acceptance criterion of any change.
 
 Not traced by the analysis: whether the ship Update loops that draw from the
@@ -120,8 +120,8 @@ simulation results and is Tier 3, where option 1 is documentation-only.
 - Removing three draws shifts every later draw in the cell on a tick a row is
   in mode 7, so computed frame CRCs change without a collection version bump.
   Bump the `Frame::kiVersion` base at
-  `Projects/BrokenEngineSandbox/Source/Frame/Frame.cpp:114`, as
-  `Projects/BrokenEngineSandbox/Source/Frame/AGENTS.md` requires ("Bump its
+  `Projects/TestGame/Source/Frame/Frame.cpp:114`, as
+  `Projects/TestGame/Source/Frame/AGENTS.md` requires ("Bump its
   base when CRC semantics change without a contributing version bump"). Older
   saves and replays are then rejected.
 
@@ -138,9 +138,9 @@ through `Frame::kiVersion`. No layout, wire, or serialization format change.
 
 ## What a Plan from this would touch
 
-- `Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/AGENTS.md`
-- `Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/ShipNavigationUtils.cpp`
-- `Projects/BrokenEngineSandbox/Source/Frame/Frame.cpp` (option 2 only)
+- `Projects/TestGame/Source/Frame/Collections/Ships/AGENTS.md`
+- `Projects/TestGame/Source/Frame/Collections/Ships/ShipNavigationUtils.cpp`
+- `Projects/TestGame/Source/Frame/Frame.cpp` (option 2 only)
 
 ## Proposed scope
 
@@ -174,7 +174,7 @@ Under option 2:
    `ComputeNavigation`, and neither the bullet nor the comment states the
    equal-count rule or the mirror.
 3. The `Frame::kiVersion` base is higher than at the session baseline.
-4. `/compile` builds the BrokenEngineSandbox client and server.
+4. `/compile` builds the TestGame client and server.
 5. A live `/agent-harness` session with fleet ships following a flagship runs
    with no client/server CRC mismatch, and the replay determinism check passes.
    The originating evidence records no harness setup for this state.

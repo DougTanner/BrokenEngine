@@ -36,7 +36,7 @@ raising `gSpreadTextureMultiplierStart` with a continuous per-pass taper.
 
 ## Methodology and Profiles
 
-All measurements were taken on `BrokenEngineSandbox` `Debug|x64`
+All measurements were taken on `TestGame` `Debug|x64`
 (`kbDebugInput = true`, `kbProfiling = true`, `Engine/Source/EngineSwitches.h`)
 at baseline commit `d53bac223f38cacd98ce6699feb47d03b6ee1ede`. Temporary
 `// TEMP START` / `// TEMP END` edits were applied locally to

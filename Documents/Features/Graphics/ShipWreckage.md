@@ -12,7 +12,7 @@ a Battleship, whose model stays as a client-only wreck:
 - A lethal blaster hit (collision) or missile splash (area damage) calls the
   ship type's `BeginExplosion` (`Fighters/FightersCombat.cpp`,
   `Battleships/BattleshipsCombat.cpp`, and `Omnis/OmnisCombat.cpp` under
-  `Projects/BrokenEngineSandbox/Source/Frame/Collections/`). It sets `kDying`
+  `Projects/TestGame/Source/Frame/Collections/`). It sets `kDying`
   and starts `pDestroyedTimes` at `kFighterDestroyTime` (`Fighters.h`),
   `kBattleshipDestroyTime` (`Battleships.h`), or an Omni's `kDestroyTime`
   (`Omnis.h`). A Fighter or Battleship also plays the death sound, and a Fighter
@@ -47,7 +47,7 @@ collections, and spawning one draws only from the random engine its caller
 passes (`Engine/Source/Frame/Collections/Explosions/AGENTS.md`).
 
 This feature is a more advanced version of the Battleship wrecks, the Wrecks
-collection in `Projects/BrokenEngineSandbox/Source/Frame/Collections/Wrecks/`.
+collection in `Projects/TestGame/Source/Frame/Collections/Wrecks/`.
 
 ## Design
 

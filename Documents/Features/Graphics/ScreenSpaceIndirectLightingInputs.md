@@ -211,8 +211,8 @@ Acceptance:
   no validation error, and the setting is not persisted.
 - With the toggle off and on, rendering and the existing `query_profile` GPU
   rows match the pre-edit baseline.
-- `/compile` BrokenEngineSandbox client Debug|x64 and Profile|x64,
-  BrokenEngineSandboxServer and ModelViewer succeed; triggered reviews pass.
+- `/compile` TestGame client Debug|x64 and Profile|x64,
+  TestGameServer and ModelViewer succeed; triggered reviews pass.
 
 ## Stage 1b: Inputs and graphics
 
@@ -226,7 +226,7 @@ under `Engine/Source/Graphics/Managers/`; `ModelPipeline.{h,cpp}` and
 `Common/DataFile.h`; `Engine/Source/Graphics/Screenshot.cpp`;
 `ShaderLayoutsBase.h`, `DebugTexture.frag`, `DebugTexture.vert` and the new
 input fragment shaders under `Engine/Data/Shaders/Model/` and `Terrain/`;
-BrokenEngineSandbox and ModelViewer project/filter membership (ModelViewer
+TestGame and ModelViewer project/filter membership (ModelViewer
 compiles CommandBufferRecordMain, RenderTargetTextures, Screenshot and
 ProfileManager, so any new file its owner needs joins it too); and the owning
 Graphics and Shaders AGENTS.md descriptions this makes incorrect.
@@ -282,8 +282,8 @@ Acceptance:
   byte size from its `TextureInfo` (via `common::SizeInBytes`), checked against
   the resource list of one `renderdoc_capture`; no VMA delta or resize-peak
   figure.
-- A8 integration: `/compile` DataPacker Release|x64, BrokenEngineSandbox client
-  Debug|x64 and Profile|x64, BrokenEngineSandboxServer and ModelViewer;
+- A8 integration: `/compile` DataPacker Release|x64, TestGame client
+  Debug|x64 and Profile|x64, TestGameServer and ModelViewer;
   project/layout/static checks and triggered reviews pass.
 
 ## Out of scope

@@ -31,7 +31,7 @@ void ModelViewerApplication::ToggleFlight()
 	mFlags.Set(ViewerFlags::kFlying, !(mFlags & ViewerFlags::kFlying));
 	if (mFlags & ViewerFlags::kFlying)
 	{
-		// Each flight starts at the engine's initial zoom, as a new Sandbox client does.
+		// Each flight starts at the engine's initial zoom, as a new TestGame client does.
 		engine::gpCamera->RestoreFraming(engine::CameraBase::kfCameraFramingInitial);
 		engine::gpCamera->mbZooming = false;
 	}

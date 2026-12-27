@@ -33,7 +33,7 @@ Why
 Changes (3 files)
 -----------------
 
-1. Projects/BrokenEngineSandbox/Source/AdaptiveMusic.h  [NEW] New header
+1. Projects/TestGame/Source/AdaptiveMusic.h  [NEW] New header
    defining the adaptive music system (client-only, #ifdef BT_CLIENT):
 
      enum class MusicIntensity : uint8_t
@@ -79,7 +79,7 @@ Changes (3 files)
    - kCombat     -> kAudioMusicS31HighAlertwavCrc
    - kHighCombat -> kAudioMusicS31UnexpectedTroublewavCrc
 
-2. Projects/BrokenEngineSandbox/Source/AdaptiveMusic.cpp  [NEW]
+2. Projects/TestGame/Source/AdaptiveMusic.cpp  [NEW]
    Implementation of AdaptiveMusic::Update() and GetTrack():
 
    Update():
@@ -102,7 +102,7 @@ Changes (3 files)
    - Switch on meCurrentIntensity, return the corresponding track CRC
    - Uses the existing 4 game music track CRCs (no new audio assets needed)
 
-3. Projects/BrokenEngineSandbox/Source/Game.h + Game.cpp  [MODIFIED]
+3. Projects/TestGame/Source/Game.h + Game.cpp  [MODIFIED]
    Replace the sequential game playlist with adaptive music:
 
    Game.h:

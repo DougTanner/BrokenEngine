@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "The /update-vcxproj row lists every candidate path inline, so a directory rename prints an oversized row",
+  "date": "2026-12-27",
+  "sessionBranch": "claude/436bf501-1250-4ace-83df-44479a6dc783",
+  "evidence": "Default run at Tier 3 with -Landing -HarnessChecks after a 521-file project rename: 21,353 characters, 17,630 of them the /update-vcxproj row. Bounding: print counts by reason plus an inventory file selector for triggers.vcxprojCandidates."
+}

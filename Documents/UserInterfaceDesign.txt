@@ -27,7 +27,7 @@ geometry.
 
 Files:
   Engine/Source/Ui/Screens/                                (standard player menus)
-  Projects/BrokenEngineSandbox/Source/Ui/Screens/          (HUD)
+  Projects/TestGame/Source/Ui/Screens/          (HUD)
   Engine/Source/Graphics/Managers/ImGuiManager.cpp         (ThemePalettes — colors)
   Engine/Source/Ui/MenuUtils.cpp                         (kpMenuChromes — colors)
 
@@ -78,7 +78,7 @@ are the sanctioned player-menu scale exceptions.
 
 Files:
   Engine/Source/Graphics/Managers/ImGuiManager.cpp         Noto Sans SC Light default font load
-  Projects/BrokenEngineSandbox/Data/TuningConstants.json  client section, kfUiReferenceHeight
+  Projects/TestGame/Data/TuningConstants.json  client section, kfUiReferenceHeight
   Engine/Source/Graphics/Managers/ImGuiManager.h    inline float UiScale()
   Engine/Source/Graphics/Managers/ImGuiManager.cpp   kfMinimumStyleGeometryFactor
   Engine/Source/Graphics/Managers/ImGuiManager.cpp  ImGuiManager::SetupThemeGeometry (style geometry and scale floor)
@@ -113,7 +113,7 @@ They can diagnose a layout, but only the rendered result can validate it.
 Files:
   Engine/Source/Ui/Screens/AGENTS.md  "Shared Authoring Rules"  (consumer; links here, where the standard is owned)
   Engine/Source/Ui/MenuUtils.cpp  float MenuButtonsWidth(...)  (text-driven width precedent)
-  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp  float HudScreen::PanelWidth()
+  Projects/TestGame/Source/Ui/Screens/HudScreen.cpp  float HudScreen::PanelWidth()
 
 
 4. Shared Layout Constants
@@ -136,7 +136,7 @@ Files:
     kfPrimaryButtonMinimumWidthPixels, kfModalButtonMinimumWidthPixels
     kfMainMenuHeadingScale, kfLanguageMenuFontScale
     kfLanguageMenuGeometryScale
-  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp
+  Projects/TestGame/Source/Ui/Screens/HudScreen.cpp
     kfHudEdgeMarginFraction, kfHudPanelTopFraction, kfHudPanelHeightFraction
   Engine/Source/Ui/Screens/GraphicsMenuScreen.cpp
     responsive width/font curve, heading scale, and semantic column gutter
@@ -199,9 +199,9 @@ panel and scrolls when long.
 
 Files:
   Engine/Source/Ui/Screens/PauseMenuScreen.cpp  ImGuiWindowFlags_AlwaysAutoResize in PauseMenuScreen::Render
-  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp  HudScreen::RenderFleetPanel  (left panel fixed size)
-  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp  HudScreen::RenderFocusedOwnedEntityPanel  (right panel fixed size)
-  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp  kfHudPanelHeightFraction (fixed height)
+  Projects/TestGame/Source/Ui/Screens/HudScreen.cpp  HudScreen::RenderFleetPanel  (left panel fixed size)
+  Projects/TestGame/Source/Ui/Screens/HudScreen.cpp  HudScreen::RenderFocusedOwnedEntityPanel  (right panel fixed size)
+  Projects/TestGame/Source/Ui/Screens/HudScreen.cpp  kfHudPanelHeightFraction (fixed height)
 
 
 7. Layout Primitives
@@ -363,9 +363,9 @@ Screen-specific commitments this contract makes, each verified visually:
 
 Files:
   Engine/Source/Ui/MenuUtils.cpp  ComputeMouseOpennessTarget (full-height edge strip hover zone)
-  Projects/BrokenEngineSandbox/Source/Ui/Screens/HudScreen.cpp  ComputeMouseOpennessTarget calls in HudScreen::Render  (left/right hover targets)
+  Projects/TestGame/Source/Ui/Screens/HudScreen.cpp  ComputeMouseOpennessTarget calls in HudScreen::Render  (left/right hover targets)
   Engine/Source/Ui/Screens/AGENTS.md  (consumer; links to this document for layout)
-  Projects/BrokenEngineSandbox/Source/Ui/Screens/AGENTS.md  (HUD layout notes)
+  Projects/TestGame/Source/Ui/Screens/AGENTS.md  (HUD layout notes)
 
 
 12. Aesthetic Composition

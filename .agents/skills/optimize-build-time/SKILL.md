@@ -1,7 +1,7 @@
 ---
 name: optimize-build-time
 description: >-
-  Measure a full rebuild of the BrokenEngineSandbox client and server plus
+  Measure a full rebuild of the TestGame client and server plus
   DataPacker Release with vcperf (C++ Build Insights), rank the slowest
   translation units, headers, template instantiations, and functions, apply
   source-structure fixes (Pch.h contents, unused includes, forward declarations,
@@ -77,8 +77,8 @@ percent.
       relinks:
 
       ```powershell
-      if (Test-Path -LiteralPath 'Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/Build/BrokenEngineSandbox/<Configuration>') { Remove-Item -LiteralPath 'Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/Build/BrokenEngineSandbox/<Configuration>' -Recurse }
-      if (Test-Path -LiteralPath 'Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/Build/BrokenEngineSandboxServer/<Configuration>') { Remove-Item -LiteralPath 'Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/Build/BrokenEngineSandboxServer/<Configuration>' -Recurse }
+      if (Test-Path -LiteralPath 'Projects/TestGame/Platforms/VisualStudio2026/Build/TestGame/<Configuration>') { Remove-Item -LiteralPath 'Projects/TestGame/Platforms/VisualStudio2026/Build/TestGame/<Configuration>' -Recurse }
+      if (Test-Path -LiteralPath 'Projects/TestGame/Platforms/VisualStudio2026/Build/TestGameServer/<Configuration>') { Remove-Item -LiteralPath 'Projects/TestGame/Platforms/VisualStudio2026/Build/TestGameServer/<Configuration>' -Recurse }
       if (Test-Path -LiteralPath 'DataPacker/Platforms/VisualStudio2026/Build/Release') { Remove-Item -LiteralPath 'DataPacker/Platforms/VisualStudio2026/Build/Release' -Recurse }
       ```
 

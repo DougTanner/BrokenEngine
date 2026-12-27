@@ -26,7 +26,7 @@ into the C++23 compiler, grouped by ROI and scope.
     filters client-only fields via `kbClientOnlyValue<COLUMN::kpMember>`.
   - `Engine/Source/Frame/FrameBase.cpp` (`FrameInterpolateBase::Crcs`,
     `LogDifferences`, `FramePostRenderBase::Crcs`, `LogDifferences`) and
-    `Projects/BrokenEngineSandbox/Source/Frame/Frame.cpp` (`FrameInterpolate`,
+    `Projects/TestGame/Source/Frame/Frame.cpp` (`FrameInterpolate`,
     `FramePostRender`) duplicate the same member lists manually.
 - **Compiler mechanism**: Add `FrameValuesCrc` and `FrameValuesLogDifferences`
   helpers beside `FrameValuesWrite`/`FrameValuesRead` in `FrameBase.h`,
@@ -42,7 +42,7 @@ into the C++23 compiler, grouped by ROI and scope.
 - **Current prose rule**: `Engine/Source/Frame/AGENTS.md` and
   `Engine/Source/Frame/FrameBase.h` state that `Explosions` must precede
   `SmokeTrails` in `Collections()` and explicitly note that existing
-  `static_assert`s do not verify order. `Projects/BrokenEngineSandbox/Source/`
+  `static_assert`s do not verify order. `Projects/TestGame/Source/`
   `Frame/FrameCollections.h` states that ship collections follow `ShipType`
   order and `Battleships` precedes client-only `Wrecks`.
 - **Compiler mechanism**: Reuse the existing `consteval CollectionTupleIndex<T>`
@@ -85,7 +85,7 @@ domains or raw `uint16_t` bitmasks:
   and `CoordSlotEpoch` (or `uint8_t`/`uint32_t` tagged structs) prevents
   silent transposition across client and server subscription code.
 - **Collision layers and categories** (`Engine/Source/Frame/Collision.h`,
-  `Engine/Source/Frame/AreaDamage.h`, `Projects/BrokenEngineSandbox/Source/`
+  `Engine/Source/Frame/AreaDamage.h`, `Projects/TestGame/Source/`
   `Frame/HealthDamage.h`):
   - `Collision::GetCollisions(int64_t iLayerIndex, int64_t iIndex)` and
     `Collision::GetOutcome(int64_t iLayerIndex, int64_t iIndex)` take adjacent

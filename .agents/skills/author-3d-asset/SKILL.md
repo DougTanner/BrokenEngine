@@ -73,7 +73,7 @@ the matching guide is met or the pass limit is reached.
    result is returned or the loop goes on to step 4.
 4. Dispatch one `builder` to pack the asset by its pack route. Done when the
    pack succeeds or its defect is recorded.
-   - Asset under `Engine/Data` or `Projects/BrokenEngineSandbox/Data`:
+   - Asset under `Engine/Data` or `Projects/TestGame/Data`:
      [`/compile`](../compile/SKILL.md) ModelViewer Debug, whose generation build
      exports the data.
    - Asset of any other project: the sequence in `### Packing another project`.
@@ -88,7 +88,7 @@ the matching guide is met or the pass limit is reached.
    - The brief gives the latest ModelViewer Debug build result, the packed scene
      path as `-ModelPath`, and the views, clip, and fractions from the guide's
      `## Captures`.
-   - For a project other than BrokenEngineSandbox it also gives that project's
+   - For a project other than TestGame it also gives that project's
      `Output/Data` as `-DataDirectory`.
    - The runner records each capture's path, `view`, `animation`, and
      `animationTime`.

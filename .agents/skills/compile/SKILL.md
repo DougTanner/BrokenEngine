@@ -4,7 +4,7 @@ description: >-
   Builds Broken Engine projects through WorktreeCli's serialized MSBuild driver.
   Use whenever you need to build, rebuild, compile, or check for compile/link
   errors in ThirdParty, DataPacker, AgentHarness, WorktreeCli, ModelViewer,
-  ServerMonitor, or a game project such as BrokenEngineSandbox (client or
+  ServerMonitor, or a game project such as TestGame (client or
   server).
 allowed-tools: [PowerShell]
 ---
@@ -61,7 +61,7 @@ skill-specific inputs:
   targets. With one game project none is needed; with several and none named,
   a game build request builds every game project in turn;
 - ModelViewer builds require Debug or Release x64 and always use
-  BrokenEngineSandbox as their data owner; they do not add another game project.
+  TestGame as their data owner; they do not add another game project.
   The worker's target routing and the runtime-data reference govern invocation;
 - the repository root, primary checkout, and baseline the caller explicitly
   supplied, or none;
@@ -110,7 +110,7 @@ the execution and result discipline in
   game for a client or server build, `status`, `exitCode`, `failureKind`, and,
   with a `severity: error` diagnostic, the first one's `code` and `file`.
 - `Decisive checks` — for a game build, ModelViewer included, one row naming
-  the game (BrokenEngineSandbox for a ModelViewer build) and the envelope's
+  the game (TestGame for a ModelViewer build) and the envelope's
   `/p:DataBuildMode`, `/p:RunDataPacker`, and `/p:GameDataDirectory` switch
   values.
 - `Decisive checks` — for a `-ClangTidy` build, one row naming whether analysis

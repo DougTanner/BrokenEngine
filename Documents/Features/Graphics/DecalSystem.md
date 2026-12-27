@@ -178,18 +178,18 @@ Changes (15 files)
     - Add kGpuTimerDecals to the GPU timer enum (after
       kGpuTimerTerrain, before kGpuTimerWater, matching render order)
 
-13. Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/BrokenEngineSandbox.vcxproj
+13. Projects/TestGame/Platforms/VisualStudio2026/TestGame.vcxproj
     Add the four new Decals source files (Decals.h, Decals.cpp,
     DecalsUpdate.cpp, DecalsRender.cpp) and two shader files
     (Decals.vert, Decals.frag) to the project.
 
-14. Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/BrokenEngineSandbox.vcxproj.filters
+14. Projects/TestGame/Platforms/VisualStudio2026/TestGame.vcxproj.filters
     Create filter "Engine\Frame\Collections\Decals" with a new GUID.
     Add the four source files under that filter.  Add the two shader
     files under "Engine\Data\Shaders\Decals" filter.
 
-15. Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/BrokenEngineSandboxServer.vcxproj
-    and BrokenEngineSandboxServer.vcxproj.filters
+15. Projects/TestGame/Platforms/VisualStudio2026/TestGameServer.vcxproj
+    and TestGameServer.vcxproj.filters
     Add the same source files.  The #ifdef BT_CLIENT guards in Decals.h
     will compile them to empty translation units on the server build.
 

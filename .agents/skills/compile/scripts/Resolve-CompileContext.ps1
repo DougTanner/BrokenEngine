@@ -172,7 +172,7 @@ function Get-ContextHeaderAffinity([string] $Root, [string] $Path) {
 function Get-ContextRecommendedTargets([string[]] $Paths, [string] $Project, [bool] $IsLinkedWorktree, [string] $Root) {
 	# One row per target whose project membership, header affinity, or fallback roots cover a changed path; the
 	# worker builds every row, and a `.md` path or a path under no target's roots adds none. ModelViewer compiles only
-	# BrokenEngineSandbox's shader layouts.
+	# TestGame's shader layouts.
 	$matchesAnyPrefix = {
 		param([string] $Path, [string[]] $Prefixes)
 		foreach ($prefix in $Prefixes) {
@@ -198,7 +198,7 @@ function Get-ContextRecommendedTargets([string[]] $Paths, [string] $Project, [bo
 	if ([string]::IsNullOrEmpty($Project)) { return $targets.ToArray() }
 
 	$clientServerPrefixes = @('Common/', 'Engine/', "Projects/$Project/Source/", "Projects/$Project/Data/Shaders/", "Projects/$Project/Platforms/")
-	$viewerPrefixes = @('Projects/ModelViewer/', 'Common/', 'Engine/', 'Projects/BrokenEngineSandbox/Data/Shaders/')
+	$viewerPrefixes = @('Projects/ModelViewer/', 'Common/', 'Engine/', 'Projects/TestGame/Data/Shaders/')
 	$clientProj = Read-ContextVcxprojItems $Root "Projects/$Project/Platforms/VisualStudio2026/$Project.vcxproj"
 	$serverProj = Read-ContextVcxprojItems $Root "Projects/$Project/Platforms/VisualStudio2026/${Project}Server.vcxproj"
 	$viewerProj = Read-ContextVcxprojItems $Root 'Projects/ModelViewer/Platforms/VisualStudio2026/ModelViewer.vcxproj'
@@ -297,10 +297,10 @@ try {
 	$projects = @(Get-AgentGameProjects $root)
 	$script:Result.projects = $projects
 	if ($Target -eq 'ModelViewer') {
-		if (-not [string]::IsNullOrWhiteSpace($Project) -and $Project.Trim() -cne 'BrokenEngineSandbox') {
-			Stop-CompileContext 'project.invalid-data-owner' 'ModelViewer uses BrokenEngineSandbox data.'
+		if (-not [string]::IsNullOrWhiteSpace($Project) -and $Project.Trim() -cne 'TestGame') {
+			Stop-CompileContext 'project.invalid-data-owner' 'ModelViewer uses TestGame data.'
 		}
-		$Project = 'BrokenEngineSandbox'
+		$Project = 'TestGame'
 	}
 	if (-not [string]::IsNullOrWhiteSpace($Project)) {
 		$projectInput = $Project.Trim()

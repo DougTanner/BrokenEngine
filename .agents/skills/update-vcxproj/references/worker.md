@@ -28,8 +28,8 @@ unique lowercase-hex `{8-4-4-4-12}` GUID.
 
    | Conditional path | Authority |
    | --- | --- |
-   | generated `$(GameDataDirectory)\*.h` | `Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md` |
-   | `.h` under shader trees | `Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md` |
+   | generated `$(GameDataDirectory)\*.h` | `Projects/TestGame/Platforms/VisualStudio2026/AGENTS.md` |
+   | `.h` under shader trees | `Projects/TestGame/Platforms/VisualStudio2026/AGENTS.md` |
    | nested `ThirdParty/Prebuilts/Source/{Engine,DataPacker}/**` | `ThirdParty/Prebuilts/Platforms/VisualStudio2026/AGENTS.md`, or supplied ownership snapshot |
    | `Common/**` | DataPacker: supplied ownership snapshot or consuming project |
    | any conditional path, when its question covers ModelViewer membership | `Projects/ModelViewer/AGENTS.md` `## Build and data ownership` |

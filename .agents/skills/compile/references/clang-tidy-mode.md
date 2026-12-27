@@ -18,7 +18,7 @@ The mode passes `EnableClangTidyCodeAnalysis=true`,
 `EnableMicrosoftCodeAnalysis=false`, `RunCodeAnalysis=true`, and
 `/verbosity:normal`. Its Release builds take the `RunMsvcAnalysis`-off path that
 the "Microsoft code analysis" bullet of
-`Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md`
+`Projects/TestGame/Platforms/VisualStudio2026/AGENTS.md`
 `## Build Configuration` owns. The repository-root `.clang-tidy` sets an empty
 `WarningsAsErrors`, so a clang-tidy warning never fails the build. A parse error
 (`clang-diagnostic-error`) makes clang-tidy exit 1, which fails the build
@@ -36,7 +36,7 @@ coverage requires a run with no parse errors.
   run carries no coverage guarantee. Only a full run establishes coverage.
 
 ```powershell
-# BrokenEngineSandbox client and server Debug and Release, then DataPacker.
+# TestGame client and server Debug and Release, then DataPacker.
 pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Client -Configuration Debug -ClangTidy
 pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Client -Configuration Release -ClangTidy
 pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-CompileBuild.ps1 -Target Server -Configuration Debug -ClangTidy

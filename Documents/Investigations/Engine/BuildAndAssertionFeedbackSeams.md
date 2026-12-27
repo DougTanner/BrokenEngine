@@ -29,7 +29,7 @@ loops for faster, more localized, and more informative agent iteration.
 
 ### 1. Value-Printing Assertions and `[[noreturn]]` Failure Path
 
-Across `Common/`, `Engine/Source/`, `Projects/BrokenEngineSandbox/Source/`,
+Across `Common/`, `Engine/Source/`, `Projects/TestGame/Source/`,
 `DataPacker/Source/`, and `Projects/ModelViewer/Source/`, there are 538
 `ASSERT(...)` calls; 334 (62%) are binary comparisons (`==`, `!=`, `<`, `<=`,
 `>`, `>=`).
@@ -67,8 +67,8 @@ Open questions:
 
 ### 2. PCH Rebuild Blast Radius on High-Churn Headers
 
-`Engine.props` force-includes `Pch.h` into all 224 Sandbox Client `.cpp` files
-(and all Server `.cpp` files). `Projects/BrokenEngineSandbox/Source/Pch.h`
+`Engine.props` force-includes `Pch.h` into all 224 TestGame Client `.cpp` files
+(and all Server `.cpp` files). `Projects/TestGame/Source/Pch.h`
 aggregates `ExternalHeaders.h`, `Common.h` (34 headers), `ShaderLayouts.h`,
 `Frame.h` (all collections), `Engine.h` (47+ headers), `GameBase.h`, and
 `GameMessages.h`.

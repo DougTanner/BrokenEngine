@@ -177,7 +177,7 @@ Same source, two executables: client (graphics, audio, input) defines
 `BT_CLIENT`; server (headless physics) defines `BT_SERVER`. Guard
 client/server-only code at the narrowest practical scope; which executable a
 whole file belongs to must match its project membership. `/update-vcxproj` and
-`Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/AGENTS.md` own exact
+`Projects/TestGame/Platforms/VisualStudio2026/AGENTS.md` own exact
 membership, filter, and exception rules. Build commands: `/compile`.
 
 ## Key Patterns
@@ -200,7 +200,7 @@ membership, filter, and exception rules. Build commands: `/compile`.
 
 DP - DataPacker/
 MV - Projects/ModelViewer/
-BES - Projects/BrokenEngineSandbox/
+TG - Projects/TestGame/
 CT - Projects/Coretide/
 CTS - Projects/CoretideSurvivors/
 

@@ -10,7 +10,7 @@ version bumps took the place of that option's `Frame::kiVersion` base bump.
 
 The three ship collections read `pGlobalIds` to make simulation decisions and
 leave the column out of the per-tick CRC. Paths below are relative to
-`Projects/BrokenEngineSandbox/Source/Frame/Collections` unless they start at
+`Projects/TestGame/Source/Frame/Collections` unless they start at
 the repository root; line numbers are as of commit `fe1fb69b`, and the comment
 text quoted below is as of commit `7dae9a27`.
 
@@ -65,7 +65,7 @@ Whether the two builds can hold different values: no path was found.
   `Battleships/Battleships.cpp:382`).
 - The only writers are those three `Spawn` overloads and the server
   `edit_frame` agent command, whose column lists name `pGlobalIds`
-  (`Projects/BrokenEngineSandbox/Source/Agent/Commands/ServerFrameEdit.cpp:21-23`).
+  (`Projects/TestGame/Source/Agent/Commands/ServerFrameEdit.cpp:21-23`).
 
 So no live desync was found. A mismatch, if a future change introduced one,
 would not fail the CRC on its own tick; it would surface later as a position or
@@ -75,12 +75,12 @@ column (`Fighters/Fighters.cpp:787`, `Omnis/Omnis.cpp:843`,
 
 Originating gap: an accepted architecture-review finding (simulation and
 client/server lenses, one root cause) from a deep analysis of
-`Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships`. It is
+`Projects/TestGame/Source/Frame/Collections/Ships`. It is
 pre-existing and is not an unmet acceptance criterion of any change.
 
 Not traced by the analysis: whether a server `edit_frame` write of `pGlobalIds`
 reaches clients.
-`Projects/BrokenEngineSandbox/Documents/AgentHarness/commands-server.md:97`
+`Projects/TestGame/Documents/AgentHarness/commands-server.md:97`
 documents that write as unchecked apart from the fleet-controlled ship rule.
 
 ## Design
@@ -139,8 +139,8 @@ whether that reason should also be recorded in `Ships/AGENTS.md`.
   "server-assigned global identity" among what the shared CRC excludes.
 - Layout and wire bytes do not change; computed CRCs do, with no collection
   version bump. Bump the `Frame::kiVersion` base at
-  `Projects/BrokenEngineSandbox/Source/Frame/Frame.cpp:114`, as
-  `Projects/BrokenEngineSandbox/Source/Frame/AGENTS.md` requires ("Bump its
+  `Projects/TestGame/Source/Frame/Frame.cpp:114`, as
+  `Projects/TestGame/Source/Frame/AGENTS.md` requires ("Bump its
   base when CRC semantics change without a contributing version bump"). Older
   saves and replays are then rejected.
 
@@ -157,17 +157,17 @@ command. No layout, wire, or serialization format change.
 
 ## What a Plan from this would touch
 
-- `Projects/BrokenEngineSandbox/Source/Frame/Collections/Fighters/Fighters.h`
+- `Projects/TestGame/Source/Frame/Collections/Fighters/Fighters.h`
   (option 2 only)
-- `Projects/BrokenEngineSandbox/Source/Frame/Collections/Battleships/Battleships.h`
+- `Projects/TestGame/Source/Frame/Collections/Battleships/Battleships.h`
   (option 2 only)
-- `Projects/BrokenEngineSandbox/Source/Frame/Collections/Omnis/Omnis.h`
+- `Projects/TestGame/Source/Frame/Collections/Omnis/Omnis.h`
   (option 2 only)
-- `Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/AGENTS.md`
+- `Projects/TestGame/Source/Frame/Collections/Ships/AGENTS.md`
   (option 1 only)
-- `Projects/BrokenEngineSandbox/Source/Frame/Collections/Omnis/AGENTS.md`
+- `Projects/TestGame/Source/Frame/Collections/Omnis/AGENTS.md`
   (option 2 only)
-- `Projects/BrokenEngineSandbox/Source/Frame/Frame.cpp` (option 2 only)
+- `Projects/TestGame/Source/Frame/Frame.cpp` (option 2 only)
 
 ## Proposed scope
 
@@ -202,7 +202,7 @@ Under option 2:
 2. `pGlobalIds` is in all three `SharedCrcMembers()` tuples, and no comment or
    `AGENTS.md` sentence says the shared CRC excludes it.
 3. The `Frame::kiVersion` base is higher than at the session baseline.
-4. `/compile` builds the BrokenEngineSandbox client and server.
+4. `/compile` builds the TestGame client and server.
 5. A live `/agent-harness` client/server session that spawns and transfers
    ships of all three types runs with no CRC mismatch, and the replay
    determinism check passes. The originating evidence records no harness setup

@@ -15,7 +15,7 @@ provisioning `brokenengine-server` in `brokenengine-server-rg`, including NSG
 rules for UDP 27015 (any source) and TCP 3389, 22, and 27017 (the user's IP
 only). `ConnectClientToHostedServer.md` owns the Main Menu Remote Server
 button's static IP (`kRemoteServerAddress`,
-`Projects/BrokenEngineSandbox/Source/Game.cpp`). The dependency chain requires
+`Projects/TestGame/Source/Game.cpp`). The dependency chain requires
 both before this Plan executes. `references/azure-facts.md` holds the prices and
 billing facts.
 
@@ -48,7 +48,7 @@ Required startup behavior:
 
 Deployment choices:
 
-- Deploy only the Release server, `BrokenEngineSandboxServer.exe`, never Debug.
+- Deploy only the Release server, `TestGameServer.exe`, never Debug.
   Debug exposes save, load, reset, pause, and time-speed controls to every
   client (gap G11; `Documents/Architecture/Network.md` `kbDebugInput` gate).
 - Visual Studio remote debugging is out of scope for this chain.
@@ -120,9 +120,9 @@ not exist on the VM.
 
 | Path on the VM | Holds | Writable by `beserver` |
 | --- | --- | --- |
-| `C:\BrokenEngine\Server\BrokenEngineSandboxServer.exe` | Release server | no |
+| `C:\BrokenEngine\Server\TestGameServer.exe` | Release server | no |
 | `C:\BrokenEngine\Server\Data\Islands.manifest`, `Islands.pack`, `Model.manifest`, `Model.pack`, `HitShape.manifest`, `HitShape.pack` | the only data the server opens (`Engine/Source/File/PackChunks.cpp:89-98,312-330`) | no |
-| `C:\BrokenEngine\State\` | `--app-data-directory`. The server appends `Broken Engine Sandbox Server\`, giving `ServerAutosave.save`, its timestamped backups, crash reports, and `GitHubCrashReportToken.txt` | yes (Modify), except the token file, which `beserver` can only read |
+| `C:\BrokenEngine\State\` | `--app-data-directory`. The server appends `Broken Engine Test Game Server\`, giving `ServerAutosave.save`, its timestamped backups, crash reports, and `GitHubCrashReportToken.txt` | yes (Modify), except the token file, which `beserver` can only read |
 | `C:\BrokenEngine\Logs\` | one log per launch, `server-<yyyyMMdd-HHmmss UTC>.log` | yes (Modify) |
 | `C:\BrokenEngine\Scripts\` | the VM-side scripts | no |
 
@@ -140,7 +140,7 @@ existing file (gap G7, `Common/Log/Log.cpp:72-81`). It then starts the server
 with `Start-Process`, working directory `C:\BrokenEngine\Server`, and this
 command line:
 
-`BrokenEngineSandboxServer.exe --data-directory C:\BrokenEngine\Server\Data --app-data-directory C:\BrokenEngine\State --log-file C:\BrokenEngine\Logs\server-<stamp>.log --agent-port 27100`
+`TestGameServer.exe --data-directory C:\BrokenEngine\Server\Data --app-data-directory C:\BrokenEngine\State --log-file C:\BrokenEngine\Logs\server-<stamp>.log --agent-port 27100`
 
 `Start-Server.ps1` exits without waiting on the server process. Not waiting is
 the simplest consistent choice: the scheduled task then ends at once, so no task
@@ -201,7 +201,7 @@ own single-instance check, which exits without a dialog under `--agent-port`
     any running server.
 - Windows Firewall: create `BrokenEngine-Game-UDP`, an inbound Allow rule for
   UDP local port 27015,
-  `-Program C:\BrokenEngine\Server\BrokenEngineSandboxServer.exe`,
+  `-Program C:\BrokenEngine\Server\TestGameServer.exe`,
   `-Profile Any`. Remove any existing rule of that name first. The rule must
   exist before the first launch, because when no allow rule exists the user is
   prompted, and "If the user isn't a local admin and they are prompted, block
@@ -266,16 +266,16 @@ Each prints one JSON result object in the repository's script result envelope
      `beserver` session.
 - `Publish-Server.ps1`:
   1. Require the VM to be running.
-  2. Resolve `BrokenEngineSandboxServer.exe` from the session worktree's
-     `Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/Output/`. Resolve
+  2. Resolve `TestGameServer.exe` from the session worktree's
+     `Projects/TestGame/Platforms/VisualStudio2026/Output/`. Resolve
      `Islands.manifest`, `Islands.pack`, `Model.manifest`, `Model.pack`,
      `HitShape.manifest`, and `HitShape.pack` from the primary checkout's
-     `Projects/BrokenEngineSandbox/Platforms/VisualStudio2026/Output/Data/`,
+     `Projects/TestGame/Platforms/VisualStudio2026/Output/Data/`,
      which is the Shared data both Release builds consume
      (`.agents/skills/compile/references/runtime-data-mode.md`
      `## Mode selection`). The primary root is the parent of
      `git rev-parse --path-format=absolute --git-common-dir`.
-  3. If `BrokenEngineSandboxServer` is running on the VM, run `Stop-Server.ps1`
+  3. If `TestGameServer` is running on the VM, run `Stop-Server.ps1`
      over SSH and fail if it fails.
   4. `scp` the VM-side scripts to `C:\BrokenEngine\Scripts\`, the exe to
      `C:\BrokenEngine\Server\`, and the six data files to
@@ -287,8 +287,8 @@ Each prints one JSON result object in the repository's script result envelope
      - When the file is absent, skip this step. Report that no token was copied
        and that any token already on the VM is unchanged.
      - Otherwise, over SSH, create
-       `C:\BrokenEngine\State\Broken Engine Sandbox Server\` when it is absent,
-       then `scp` the file into it.
+       `C:\BrokenEngine\State\Broken Engine Test Game Server\` when it is
+       absent, then `scp` the file into it.
      - Then set the copy's ACL over SSH. Author's recommendation:
        `icacls <file> /inheritance:r /grant "beserver:R" /grant "*S-1-5-32-544:F" /grant "SYSTEM:F"`.
        With that ACL, `beserver` is the only non-administrator account that can
@@ -300,7 +300,7 @@ Each prints one JSON result object in the repository's script result envelope
        once, at startup.
   6. Copy the monitor secret from
      `%APPDATA%\ServerMonitor\ServerMonitorSecret.txt` on the user's PC to
-     `C:\BrokenEngine\State\Broken Engine Sandbox Server\ServerMonitorSecret.txt`
+     `C:\BrokenEngine\State\Broken Engine Test Game Server\ServerMonitorSecret.txt`
      over SSH/scp, creating the destination folder when absent. Apply the same
      token-file ACL: `beserver` read, Administrators and SYSTEM full control,
      with inherited access removed. Never print the secret, and keep the local
@@ -346,7 +346,7 @@ The logon task is the one exception, explained above.
   - registers the scheduled task with `-Force`.
 - `vm/Start-Server.ps1`: the launch above.
 - `vm/Stop-Server.ps1`:
-  1. If no `BrokenEngineSandboxServer` process exists, exit `0`.
+  1. If no `TestGameServer` process exists, exit `0`.
   2. Otherwise connect to `127.0.0.1:27100`, send
      `{"cmd":"quit","params":{},"id":1}` in the framing above, and read the
      response for up to 10 s. The response is informative only.
@@ -400,7 +400,7 @@ remain unchanged.
   autosaves off the VM.
 - Deploying Local-mode (changed) island data. Changed islands invalidate the
   autosave, and the server then starts a fresh world
-  (`Projects/BrokenEngineSandbox/Source/Game.cpp:28-31`).
+  (`Projects/TestGame/Source/Game.cpp:28-31`).
 - Installing PowerShell 7 on the VM, changing the Azure guest patch mode, IPv6,
   DNS names, Dev/Test pricing, Azure Bastion, and load testing.
 
@@ -408,7 +408,7 @@ remain unchanged.
 
 1. `/external-skill-creator` validation of `.agents/skills/deploy-server/`
    passes.
-2. `/compile` builds `BrokenEngineSandbox` client and server `Release|x64` with
+2. `/compile` builds `TestGame` client and server `Release|x64` with
    Shared data.
 3. The executor confirms sign-in (`az account show`, otherwise asks the user for
    `! az login`). The executor tells the user that the next steps start the VM
@@ -417,7 +417,7 @@ remain unchanged.
    `beserver` session after the restart.
 5. `Publish-Server.ps1` succeeds, and over SSH:
    - `Get-NetUDPEndpoint -LocalPort 27015` is owned by
-     `BrokenEngineSandboxServer`;
+     `TestGameServer`;
    - `C:\BrokenEngine\Server` holds exactly the exe and `Data\Islands.manifest`,
      `Data\Islands.pack`, `Data\Model.manifest`, `Data\Model.pack`,
      `Data\HitShape.manifest`, and `Data\HitShape.pack`;
@@ -428,7 +428,7 @@ remain unchanged.
    - no enabled inbound Block rule names the server exe;
    - a `server-*.log` exists;
    - when the user supplied the token file,
-     `C:\BrokenEngine\State\Broken Engine Sandbox Server\GitHubCrashReportToken.txt`
+     `C:\BrokenEngine\State\Broken Engine Test Game Server\GitHubCrashReportToken.txt`
      exists, `icacls` lists only `beserver` (read), Administrators, and SYSTEM,
      the local file is gone, and the newest `server-*.log` has the
      `CrashReportPoster` posting-enabled line.
@@ -441,7 +441,7 @@ remain unchanged.
      secret remains unchanged.
 6. The executor gives the user the exact command to start the Release client:
    the session worktree's
-   `Projects\BrokenEngineSandbox\Platforms\VisualStudio2026\Output\BrokenEngineSandbox.exe`
+   `Projects\TestGame\Platforms\VisualStudio2026\Output\TestGame.exe`
    with `--data-directory` set to the primary checkout's `...\Output\Data`. The
    user starts it on their PC, clicks `REMOTE SERVER`, connects, plays for at
    least a few minutes (spawn, move a fleet), and confirms in their own message.

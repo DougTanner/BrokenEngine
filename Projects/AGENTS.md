@@ -4,7 +4,7 @@
 
 Each directory under `Projects/` is an engine application. Game projects use
 `game::`; `ModelViewer` is a standalone application whose build explicitly uses
-BrokenEngineSandbox data. Its application contracts belong to
+TestGame data. Its application contracts belong to
 [ModelViewer/AGENTS.md](ModelViewer/AGENTS.md).
 
 ## Standard Project Layout
@@ -89,7 +89,7 @@ fail closed and drive `Invoke-NextPlanClaim.ps1`,
 
 ## See Also
 
-- Agent command field rules: `BrokenEngineSandbox/Source/Agent/AGENTS.md`
+- Agent command field rules: `TestGame/Source/Agent/AGENTS.md`
 - Agent game contract: a game project provides the names
   `../Engine/Source/Agent/AGENTS.md` `## Game contract` lists, and may take over
   an engine agent command (`## Architecture` there)

@@ -1,4 +1,4 @@
-# Summarizes one vcperf `/timetrace` JSON of a full BrokenEngineSandbox Client and Server plus DataPacker
+# Summarizes one vcperf `/timetrace` JSON of a full TestGame Client and Server plus DataPacker
 # Release rebuild for /optimize-build-time, and with -Baseline compares it against an earlier summary.
 #
 # Inputs: -Trace is the vcperf `build.json`; -BuildEnvelope is the /compile builder's envelope file,
@@ -128,8 +128,8 @@ function Get-TranslationUnitRanking([Collections.Generic.Dictionary[string, Aggr
 
 function Get-InvocationTarget([string] $OutputPath) {
 	$normalized = $OutputPath.Replace('/', '\')
-	if ($normalized.IndexOf('\Build\BrokenEngineSandboxServer\', [StringComparison]::OrdinalIgnoreCase) -ge 0) { return 'Server' }
-	if ($normalized.IndexOf('\Build\BrokenEngineSandbox\', [StringComparison]::OrdinalIgnoreCase) -ge 0) { return 'Client' }
+	if ($normalized.IndexOf('\Build\TestGameServer\', [StringComparison]::OrdinalIgnoreCase) -ge 0) { return 'Server' }
+	if ($normalized.IndexOf('\Build\TestGame\', [StringComparison]::OrdinalIgnoreCase) -ge 0) { return 'Client' }
 	if ($normalized.IndexOf('\DataPacker\Platforms\', [StringComparison]::OrdinalIgnoreCase) -ge 0) { return 'DataPacker' }
 	return $null
 }
@@ -309,7 +309,7 @@ try {
 			Stop-TraceSummary 'trace.pass-names' "$($invocation.Name) has $frontEndCount FrontEndPass and $backEndCount BackEndPass entries; the SDK pass names did not hold."
 		}
 		if ($null -eq $invocation.Target) {
-			Stop-TraceSummary 'trace.no-target' "$($invocation.Name) has no File Output under Build\BrokenEngineSandbox\, Build\BrokenEngineSandboxServer\, or DataPacker\Platforms\."
+			Stop-TraceSummary 'trace.no-target' "$($invocation.Name) has no File Output under Build\TestGame\, Build\TestGameServer\, or DataPacker\Platforms\."
 		}
 		for ($index = 0; $index -lt $frontEndCount; $index++) {
 			$frontEnd = $invocation.FrontEndPasses[$index]

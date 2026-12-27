@@ -1,4 +1,4 @@
-# Projects/BrokenEngineSandbox/Data/Shaders - Game Shader Layout Wrapper
+# Projects/TestGame/Data/Shaders - Game Shader Layout Wrapper
 
 Project-level extension point for the engine's shader layout system. The sole
 file, `ShaderLayouts.h`, is the per-project wrapper nearly every shader

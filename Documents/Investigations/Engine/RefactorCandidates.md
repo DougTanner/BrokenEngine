@@ -19,6 +19,13 @@ log removes each row it handles.
 
 ## Entries
 
+- 2026-12-27 claude/436bf501-1250-4ace-83df-44479a6dc783 — refactor observation:
+  Projects/ModelViewer/Platforms/VisualStudio2026/ModelViewer.vcxproj:30 — the
+  project that supplies ModelViewer's data is named separately in the vcxproj,
+  `kDefaultDataProject`, `Resolve-CompileContext.ps1`,
+  `Invoke-CompileBuild.ps1`, and `Invoke-IncludeOrderCheck.ps1` — declare it
+  once as a vcxproj property that the generated header and the scripts read;
+  worth it only if the data project is expected to change again.
 - 2026-12-25 agy/3e6e43c2-f9e1-4b92-8516-69c7e4ef7e11 — Size observation —
   Engine/Data/Shaders/ShaderGlobalLayout.h measures 5,007 bt-token-v1 (291
   lines), above the ~5,000 bt-token-v1 threshold; splitting it is follow-up
@@ -108,7 +115,7 @@ log removes each row it handles.
   startup — move the fields and the code that fills them into the `BT_CLIENT`
   blocks those two files already have
 - 2026-12-23 claude/1efa2570-3c4c-4d2b-a827-2ada4d9f41ac —
-  `Projects/BrokenEngineSandbox/Source/Ui/Localization.h:9` — the header
+  `Projects/TestGame/Source/Ui/Localization.h:9` — the header
   re-exports eight engine localization names into `game`, but game code uses
   only `InitializeLocalization`, once, at `Game.cpp:21` — include
   `Ui/LocalizationBase.h` there, call `engine::InitializeLocalization()`, and
@@ -156,7 +163,7 @@ log removes each row it handles.
   that repeats `Plan::bValid`, and both callers ignore it; behavior is correct
   today — return nothing and let `bValid` be the one result
 - 2026-12-23 claude/1a1a423d-5816-4c5b-ba06-e9bac80e35be —
-  `Projects/BrokenEngineSandbox/Source/Frame/StatusChange.cpp:156` — each ship
+  `Projects/TestGame/Source/Frame/StatusChange.cpp:156` — each ship
   and missile `Spawn(SpawnInfo)` asserts its own position, while a Blaster that
   arrives outside its cell is still dropped silently — optional: assert once in
   `ApplySpawnStatusChange` and delete the per-type assertions. Costs the check
@@ -177,7 +184,7 @@ log removes each row it handles.
   behavior is correct today — make that storage private and hand readers one
   view of the completed items and one of the completed windows
 - 2026-12-23 claude/f78a6450-0a31-41e9-8221-45fe2cd7cb99 —
-  `Projects/BrokenEngineSandbox/Source/Network/Client/ClientSession.cpp:184` —
+  `Projects/TestGame/Source/Network/Client/ClientSession.cpp:184` —
   `ClientSession::OnServerLoad` and `Game::ResetGameState` each keep their own
   list of client state to clear, and the map fleet markers were once missing
   from the first; behavior is correct today — have the server load call
@@ -240,7 +247,7 @@ log removes each row it handles.
   drops the independent intensities that the `HexShields` `AGENTS.md` and
   `Engine/Data/Shaders/Objects/AGENTS.md` document
 - 2026-12-22 claude/24200b19-5ac7-4690-a4da-55a7912582d3 —
-  `Projects/BrokenEngineSandbox/Source/Network/Server/ServerClientManager.h:8` —
+  `Projects/TestGame/Source/Network/Server/ServerClientManager.h:8` —
   with fleet spawning moved out, `ServerClientManager` holds only the set of
   processed clients and calls that forward to `ServerFleetManager`; behavior is
   correct today — move that set and the connect, disconnect, and load-reset
@@ -269,7 +276,7 @@ log removes each row it handles.
   shows the copy matters, move the columns to `ExplosionsPostRender`, as
   missiles do, and let `Update` read the previous frame's PostRender rows
 - 2026-12-22 claude/ee096387-0342-4bbd-9613-d95c00c4b7dd —
-  `Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/FleetCoordination.cpp:266`
+  `Projects/TestGame/Source/Frame/Collections/Ships/FleetCoordination.cpp:266`
   — `ChooseFleetTactic` calls `EscortSlotPoint` twice per escorting Fighter per
   tick, and each call scans the previous frame's Fighters for the same count and
   slot; the results are correct today and the scans are short — count once and
@@ -318,7 +325,7 @@ log removes each row it handles.
   `SyncData::iTypeIndex`, its three initializers, and the `SyncFighterBeam` type
   parameter, as `PointLights` and `HexShields` already do without
 - 2026-12-22 claude/ee096387-0342-4bbd-9613-d95c00c4b7dd —
-  `Projects/BrokenEngineSandbox/Source/Frame/Collections/Fighters/Fighters.cpp:623`
+  `Projects/TestGame/Source/Frame/Collections/Fighters/Fighters.cpp:623`
   — the Seek and Destroy and random-spawn branches of
   `FightersPostRender::Update` repeat the same `ChooseAttackTactic` call and the
   same aim and steering steps, although their documents say both attack alike;
@@ -388,22 +395,22 @@ log removes each row it handles.
   already does (`AssimpSceneDecoder.cpp:530`) and rejecting `0.0f` in
   `AnimationData::Load`; the cost is that a single-pose glTF clip could no
   longer be packed, which commit fc1b02879 deliberately kept valid and the Plan
-  puts out of scope; the only two animated Sandbox `scene.gltf` files last
+  puts out of scope; the only two animated TestGame `scene.gltf` files last
   2.04 s and 6.67 s — makes unnecessary:
   `Engine/Source/Graphics/AnimationData.cpp:229-233` and the zero test at
   `Projects/ModelViewer/Source/ModelViewerApplication.cpp:435`
 - 2026-12-19 claude/a855f087-b0ce-4d18-9972-41739560c1d2 —
-  `Projects/BrokenEngineSandbox/Source/Frame/Collections/Ships/ShipModels.h:11`
+  `Projects/TestGame/Source/Frame/Collections/Ships/ShipModels.h:11`
   — remove the ship animation clocks (`pAnimationTimes` in Omnis, Fighters,
   Battleships, and Wrecks) until a ship model has an animation, because no
   current ship model does and the clocks never advance; this changes Collection
   layout, so it needs its own change with any version bump that layout requires
   — makes unnecessary: `Engine/Source/Graphics/AnimationData.cpp:229-233`,
   `Engine/Source/Graphics/AnimationData.cpp:502-506`,
-  `Projects/BrokenEngineSandbox/Source/Frame/Collections/Omnis/OmnisUpdate.cpp:46-49,103-109`,
+  `Projects/TestGame/Source/Frame/Collections/Omnis/OmnisUpdate.cpp:46-49,103-109`,
   and the matching Battleships and Fighters lookups
 - 2026-12-19 claude/a855f087-b0ce-4d18-9972-41739560c1d2 —
-  `Projects/BrokenEngineSandbox/Source/Frame/Collections/Battleships/BattleshipsRender.cpp:66`
+  `Projects/TestGame/Source/Frame/Collections/Battleships/BattleshipsRender.cpp:66`
   — this file, `FightersRender.cpp:55`, and `OmnisRender.cpp:104` each repeat
   the find-or-null animation lookup that `engine::FindAnimationData` provides —
   call `engine::FindAnimationData` in all three

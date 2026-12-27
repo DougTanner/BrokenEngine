@@ -27,7 +27,7 @@
   <PropertyGroup>
     <DataRepositoryRoot>$([System.IO.Path]::GetFullPath('$(ProjectDir)..\..\..\..'))</DataRepositoryRoot>
     <DataBuildMode Condition="'$(DataBuildMode)'==''">Local</DataBuildMode>
-    <GameDataDirectory Condition="'$(GameDataDirectory)'=='' and '$(DataBuildMode)'=='Local'">$(DataRepositoryRoot)\Projects\BrokenEngineSandbox\Platforms\VisualStudio2026\Output\Data</GameDataDirectory>
+    <GameDataDirectory Condition="'$(GameDataDirectory)'=='' and '$(DataBuildMode)'=='Local'">$(DataRepositoryRoot)\Projects\TestGame\Platforms\VisualStudio2026\Output\Data</GameDataDirectory>
   </PropertyGroup>
   <Import Project="..\..\..\..\Engine\Platforms\VisualStudio2026\Engine.props" />
   <PropertyGroup>
@@ -36,7 +36,7 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>$(ProjectDir)..\..\Source;$(ProjectDir)Build;$(GeneratedDataIncludeRoot);$(VK_SDK_PATH)\Include;$(ProjectDir)..\..\..\..\ThirdParty;$(ProjectDir)..\..\..\..\ThirdParty\glm;$(ProjectDir)..\..\..\..\ThirdParty\enet\include;$(ProjectDir)..\..\..\..\ThirdParty\Clipper2\CPP\Clipper2Lib\include;$(ProjectDir)..\..\..\..\ThirdParty\mimalloc\include;$(ProjectDir)..\..\..\..\ThirdParty\imgui;$(ProjectDir)..\..\..\..\ThirdParty\implot;$(ProjectDir)..\..\..\..\ThirdParty\DirectXTK\Inc;$(ProjectDir)..\..\..\..\ThirdParty\RenderDoc;$(ProjectDir)..\..\..\..\Common;$(ProjectDir)..\..\..\..\Common\ClangTidyShims;$(ProjectDir)..\..\..\..\Engine\Source;$(ProjectDir)..\..\..\..\Engine\Data;$(ProjectDir)..\..\..\..\Projects\BrokenEngineSandbox\Data;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(ProjectDir)..\..\Source;$(ProjectDir)Build;$(GeneratedDataIncludeRoot);$(VK_SDK_PATH)\Include;$(ProjectDir)..\..\..\..\ThirdParty;$(ProjectDir)..\..\..\..\ThirdParty\glm;$(ProjectDir)..\..\..\..\ThirdParty\enet\include;$(ProjectDir)..\..\..\..\ThirdParty\Clipper2\CPP\Clipper2Lib\include;$(ProjectDir)..\..\..\..\ThirdParty\mimalloc\include;$(ProjectDir)..\..\..\..\ThirdParty\imgui;$(ProjectDir)..\..\..\..\ThirdParty\implot;$(ProjectDir)..\..\..\..\ThirdParty\DirectXTK\Inc;$(ProjectDir)..\..\..\..\ThirdParty\RenderDoc;$(ProjectDir)..\..\..\..\Common;$(ProjectDir)..\..\..\..\Common\ClangTidyShims;$(ProjectDir)..\..\..\..\Engine\Source;$(ProjectDir)..\..\..\..\Engine\Data;$(ProjectDir)..\..\..\..\Projects\TestGame\Data;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>BT_ENGINE;BT_CLIENT;_ITERATOR_DEBUG_LEVEL=0;_MSVC_STL_HARDENING_VECTOR=0;_MSVC_STL_HARDENING_SPAN=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ProcessorNumber>8</ProcessorNumber>
     </ClCompile>
@@ -44,7 +44,7 @@
       <SubSystem>Windows</SubSystem>
     </Link>
     <CustomBuildStep>
-      <Command Condition="'$(DataBuildMode)'=='Local' and '$(RunDataPacker)'=='true'">"$(DataRepositoryRoot)\DataPacker\Platforms\VisualStudio2026\Output\DataPacker.exe" "$(DataRepositoryRoot)\Engine\Data" "$(DataRepositoryRoot)\Projects\BrokenEngineSandbox\Data" "$(GameDataDirectory)"</Command>
+      <Command Condition="'$(DataBuildMode)'=='Local' and '$(RunDataPacker)'=='true'">"$(DataRepositoryRoot)\DataPacker\Platforms\VisualStudio2026\Output\DataPacker.exe" "$(DataRepositoryRoot)\Engine\Data" "$(DataRepositoryRoot)\Projects\TestGame\Data" "$(GameDataDirectory)"</Command>
     </CustomBuildStep>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug'">
@@ -64,7 +64,7 @@
     <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderGlobalLayout.h" />
     <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderMainLayout.h" />
     <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderWaterLayout.h" />
-    <ClInclude Include="..\..\..\..\Projects\BrokenEngineSandbox\Data\Shaders\ShaderLayouts.h" />
+    <ClInclude Include="..\..\..\..\Projects\TestGame\Data\Shaders\ShaderLayouts.h" />
     <ClInclude Include="$(ProjectDir)Build\ModelViewerDataRoot.h" />
     <ClInclude Include="$(GameDataDirectory)\DataTypes.h" />
     <ClInclude Include="$(GameDataDirectory)\Model.h" />

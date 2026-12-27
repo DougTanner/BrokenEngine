@@ -32,9 +32,9 @@ precedes [`GameBase::ClientUpdate()`](../../Engine/Source/GameBase.cpp), then
 owns engine network-cycle boundaries;
 [`ClientSessionBase.cpp`](../../Engine/Source/Network/Client/ClientSessionBase.cpp)
 owns reconcile sequencing, and the reconciler that
-[`ClientSession.cpp`](../../Projects/BrokenEngineSandbox/Source/Network/Client/ClientSession.cpp)
+[`ClientSession.cpp`](../../Projects/TestGame/Source/Network/Client/ClientSession.cpp)
 holds,
-[`ClientReconciler.cpp`](../../Projects/BrokenEngineSandbox/Source/Network/Client/ClientReconciler.cpp),
+[`ClientReconciler.cpp`](../../Projects/TestGame/Source/Network/Client/ClientReconciler.cpp),
 owns game reconciliation policy, while the replay/catch-up machinery it drives
 is engine-owned in
 [`ReconcileReplayTick.cpp`](../../Engine/Source/Network/Client/ReconcileReplayTick.cpp).
@@ -73,7 +73,7 @@ and network completion.
 owns the engine network cycle;
 [`ServerSessionBase.cpp`](../../Engine/Source/Network/Server/ServerSessionBase.cpp)
 owns tick preparation, and
-[`ServerSession.cpp`](../../Projects/BrokenEngineSandbox/Source/Network/Server/ServerSession.cpp)
+[`ServerSession.cpp`](../../Projects/TestGame/Source/Network/Server/ServerSession.cpp)
 builds the game's request inputs on advancing updates and runs the game's
 per-tick fleet step from tick preparation. After the fixed-tick wait,
 `ServerSessionRuntime::PollTickBoundary` polls a second time so commands that
@@ -155,7 +155,7 @@ the buffers swap. Client state uses a `snapshots[]` ring; reconciliation
 replay/catch-up populates snapshots and rendering interpolates from the ring.
 Frame ownership is declared by
 [`FrameBase.h`](../../Engine/Source/Frame/FrameBase.h) and the game
-[`Frame.h`](../../Projects/BrokenEngineSandbox/Source/Frame/Frame.h).
+[`Frame.h`](../../Projects/TestGame/Source/Frame/Frame.h).
 
 ```mermaid
 %%{init: {'theme': 'default'}}%%
@@ -172,9 +172,9 @@ flowchart LR
 
 [`FrameBase.h`](../../Engine/Source/Frame/FrameBase.h) provides engine
 registration; game
-[`Frame.h`](../../Projects/BrokenEngineSandbox/Source/Frame/Frame.h) declares
+[`Frame.h`](../../Projects/TestGame/Source/Frame/Frame.h) declares
 game frame ownership;
-[`FrameCollections.h`](../../Projects/BrokenEngineSandbox/Source/Frame/FrameCollections.h)
+[`FrameCollections.h`](../../Projects/TestGame/Source/Frame/FrameCollections.h)
 provides game collection registration to the compile-time folds in
 [`FrameUtils.h`](../../Engine/Source/Frame/FrameUtils.h). `Update` is mandatory
 for every registered collection and compile-checked by its fold. Other phase

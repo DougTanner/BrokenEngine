@@ -429,9 +429,9 @@ sizes are the full packet including the type byte.
 | `kClientFleetNavigation` | `GameMessages::FleetNavigationRequestMessage::kiSize` + 1 | `GameMessages::FleetNavigationRequestMessage::kiSize` + 1 | 8 | yes | violation | nav delay non-finite or outside `[0,60]` → corrupt, never clamped; behaviour byte at or above `FleetBehaviour::kCount` → corrupt; hold coordinate (0,0) → corrupt; fleet-guid lookup |
 | `kClientCreateFleetRequest` | `GameMessages::CreateFleetRequestMessage::kiSize` + 1 | `GameMessages::CreateFleetRequestMessage::kiSize` + 1 | 4 | yes | violation | per-client fleet cap 4 (over-cap `kWarning`) |
 | `kClientSpawnIntoFleetRequest` | `GameMessages::SpawnIntoFleetRequestMessage::kiSize` + 1 | `GameMessages::SpawnIntoFleetRequestMessage::kiSize` + 1 | 8 | yes | violation | ship-type byte at or above `ShipType::kCount` or equal to `ShipType::kBattleship` → corrupt; fleet-guid lookup; no open squadron of that type (`FindOpenFleetSquadron`) → refused with a warning |
-| `kClientDestroyFleetMemberRequest` | `GameMessages::DestroyFleetMemberRequestMessage::kiSize` + 1 | `GameMessages::DestroyFleetMemberRequestMessage::kiSize` + 1 | 8 | yes | violation | global ID ≤ 0 → corrupt; consumption: `Projects/BrokenEngineSandbox/Source/Network/Server/AGENTS.md` |
-| `kClientMapFleetMarkersRequest` | `GameMessages::MapFleetMarkersRequestMessage::kiSize` + 1 | `GameMessages::MapFleetMarkersRequestMessage::kiSize` + 1 | 2 | yes | violation | none; consumption: `Projects/BrokenEngineSandbox/Source/Network/Server/AGENTS.md` |
-| `kClientSquadronOrdersRequest` | `GameMessages::SquadronOrdersRequestMessage::kiSize` + 1 | `GameMessages::SquadronOrdersRequestMessage::kiSize` + 1 | 8 | yes | violation | global ID ≤ 0 or an orders bit outside `kSquadronOrderBits` → corrupt; consumption: `Projects/BrokenEngineSandbox/Source/Network/Server/AGENTS.md` |
+| `kClientDestroyFleetMemberRequest` | `GameMessages::DestroyFleetMemberRequestMessage::kiSize` + 1 | `GameMessages::DestroyFleetMemberRequestMessage::kiSize` + 1 | 8 | yes | violation | global ID ≤ 0 → corrupt; consumption: `Projects/TestGame/Source/Network/Server/AGENTS.md` |
+| `kClientMapFleetMarkersRequest` | `GameMessages::MapFleetMarkersRequestMessage::kiSize` + 1 | `GameMessages::MapFleetMarkersRequestMessage::kiSize` + 1 | 2 | yes | violation | none; consumption: `Projects/TestGame/Source/Network/Server/AGENTS.md` |
+| `kClientSquadronOrdersRequest` | `GameMessages::SquadronOrdersRequestMessage::kiSize` + 1 | `GameMessages::SquadronOrdersRequestMessage::kiSize` + 1 | 8 | yes | violation | global ID ≤ 0 or an orders bit outside `kSquadronOrderBits` → corrupt; consumption: `Projects/TestGame/Source/Network/Server/AGENTS.md` |
 | `kClientSaveRequest` / `LoadRequest` / `ResetRequest` / `ReplayRecordRequest` / `ReplayPlaybackRequest` | 1 | 1 | 2 | yes | violation | **`kbDebugInput`-gated** — sentinel (violation) on a non-debug server |
 | `kClientPauseRequest` | 2 | 2 | 4 | yes | violation | **`kbDebugInput`-gated**; pause byte other than 0 or 1 → corrupt (`"corrupt payload"`, at `Server::Receive` before queuing) |
 | `kClientTimespeedRequest` | 2 | 2 | 8 | yes | violation | **`kbDebugInput`-gated**; direction byte other than 0 or 1 → corrupt (`"corrupt payload"`, at `Server::Receive` before queuing) |
@@ -527,7 +527,7 @@ transfer payloads carry the arrival grace their source sets. Protocol 16 is one
 deliberate generation break taken with cell-local geometry: `kiProtocolVersion`
 bumps together with the navigation-data version
 (`Engine/Source/Frame/NavBuild.h`), the `Frame::kiVersion` base term, and
-`FrameInput::kiVersion` (`Projects/BrokenEngineSandbox/Source/Frame/AGENTS.md`),
+`FrameInput::kiVersion` (`Projects/TestGame/Source/Frame/AGENTS.md`),
 transfer payloads are destination-local, and the static stream follows the
 cell-shape rule in `Engine/Source/Frame/AGENTS.md`. Every older save, replay,
 navigation blob, and connection is rejected by those gates; no compatibility

@@ -49,6 +49,7 @@ $script:ExcludedFiles = @(
 	'Engine/Source/Engine.h'
 )
 $script:ProjectFiles = @(
+	@{ Prefix = '^(?:Engine|Common)/'; Project = 'Projects/TestGame/Platforms/VisualStudio2026/TestGame.vcxproj' }
 	@{ Prefix = '^Tools/ServerMonitor/'; Project = 'Tools/ServerMonitor/Platforms/VisualStudio2026/ServerMonitor.vcxproj' }
 	@{ Prefix = '^DataPacker/'; Project = 'DataPacker/Platforms/VisualStudio2026/DataPacker.vcxproj' }
 	@{ Prefix = '^Projects/ModelViewer/Source/'; Project = 'Projects/ModelViewer/Platforms/VisualStudio2026/ModelViewer.vcxproj' }
@@ -293,16 +294,11 @@ try {
 		Complete-IncludeOrder 2 'error' "-RepositoryRoot must be an existing directory: '$RepositoryRoot'."
 	}
 	# Each game project's files resolve through its client project, Platforms/VisualStudio2026/<Name>.vcxproj.
-	# Engine/ and Common/ resolve through the first one's include list, which differs from its server
-	# project's only by the RenderDoc and glm directories.
-	$gameProjects = [Collections.Generic.List[hashtable]]::new()
+	# Engine/ and Common/ resolve through TestGame's client project.
 	foreach ($name in @(Get-AgentGameProjects $script:Root)) {
-		$project = "Projects/$name/Platforms/VisualStudio2026/$name.vcxproj"
 		$script:ExcludedFiles += "Projects/$name/Source/Pch.h"
-		$gameProjects.Add(@{ Prefix = "^Projects/$([regex]::Escape($name))/"; Project = $project })
+		$script:ProjectFiles += @{ Prefix = "^Projects/$([regex]::Escape($name))/"; Project = "Projects/$name/Platforms/VisualStudio2026/$name.vcxproj" }
 	}
-	if ($gameProjects.Count -gt 0) { $gameProjects.Insert(0, @{ Prefix = '^(?:Engine|Common)/'; Project = $gameProjects[0].Project }) }
-	$script:ProjectFiles = @($gameProjects) + $script:ProjectFiles
 	if ($PSBoundParameters.ContainsKey('Path') -eq [bool] $All) {
 		Complete-IncludeOrder 2 'error' 'Pass exactly one of -Path or -All.'
 	}

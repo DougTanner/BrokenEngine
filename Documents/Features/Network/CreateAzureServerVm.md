@@ -11,8 +11,8 @@ Order: `CreateAzureServerVm.md`, then `ConnectClientToHostedServer.md`, then
 
 The `/deploy-server` skill (`.agents/skills/deploy-server/`) holds a create-only
 subscription-scope Bicep template (`assets/main.bicep`, `assets/server.bicep`),
-deployed with the BrokenEngineSandbox parameters file
-`Projects/BrokenEngineSandbox/DeployServer/main.bicepparam` (instance
+deployed with the TestGame parameters file
+`Projects/TestGame/DeployServer/main.bicepparam` (instance
 `brokenengine`), and the provisioning procedure, `SKILL.md` `## Steps` 1-10, for
 the dedicated server's Azure VM, its daily schedule workflow, and its $200
 budget stop. No VM is provisioned. Nothing may be created in Azure, and the

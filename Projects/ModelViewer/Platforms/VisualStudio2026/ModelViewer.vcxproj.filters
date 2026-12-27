@@ -16,7 +16,7 @@
     <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderGlobalLayout.h"><Filter>Engine\Data\Shaders</Filter></ClInclude>
     <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderMainLayout.h"><Filter>Engine\Data\Shaders</Filter></ClInclude>
     <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderWaterLayout.h"><Filter>Engine\Data\Shaders</Filter></ClInclude>
-    <ClInclude Include="..\..\..\..\Projects\BrokenEngineSandbox\Data\Shaders\ShaderLayouts.h"><Filter>Game\Data\Shaders</Filter></ClInclude>
+    <ClInclude Include="..\..\..\..\Projects\TestGame\Data\Shaders\ShaderLayouts.h"><Filter>Game\Data\Shaders</Filter></ClInclude>
     <ClInclude Include="$(ProjectDir)Build\ModelViewerDataRoot.h"><Filter>DataFiles</Filter></ClInclude>
     <ClInclude Include="$(GameDataDirectory)\DataTypes.h"><Filter>DataFiles</Filter></ClInclude>
     <ClInclude Include="$(GameDataDirectory)\Model.h"><Filter>DataFiles</Filter></ClInclude>

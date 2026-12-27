@@ -136,7 +136,7 @@ matter; they are independent propositions with different official sources.
 
 The repository's dual-language path is:
 
-1. `Projects/BrokenEngineSandbox/Data/Shaders/ShaderLayouts.h` includes
+1. `Projects/TestGame/Data/Shaders/ShaderLayouts.h` includes
    `Engine/Data/Shaders/ShaderLayoutsBase.h`.
 2. The project PCH includes the wrapper for C++ consumers; `BT_ENGINE` selects
    C++ representations.

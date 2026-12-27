@@ -302,7 +302,7 @@ Builds and passes its own checks without ship blockers.
   definitions (capacity growth with descriptor repoint, empty range in Baseline) and the occupancy
   instance count in `RenderLightingSpreadIndirect`; `MainUniforms.cpp` `BeginFrameInterpolateRender`
   cursor reset.
-- `Projects/BrokenEngineSandbox/Source/Frame/Collections/{Fighters/FightersRender.cpp,Omnis/OmnisRender.cpp,Battleships/BattleshipsRender.cpp}`:
+- `Projects/TestGame/Source/Frame/Collections/{Fighters/FightersRender.cpp,Omnis/OmnisRender.cpp,Battleships/BattleshipsRender.cpp}`:
   `BeginRender` adds capacity; the ModelLayout site writes the blocker record under the gating in
   `### Ship occupancy (Stage 2)`.
 - The occupancy target, render pass and framebuffer (`CreateLightingTextures`), the blocker buffer
@@ -360,7 +360,7 @@ are unavailable there.
   an island/cliff placement from `cell_coordinate_probe`; screenshots with
   Lighting off and on, and `query_profile` snapshots; record GPU, driver,
   resolution and build configuration.
-- Builds: DataPacker Release|x64, BrokenEngineSandbox client and server Debug|x64 and Release|x64,
+- Builds: DataPacker Release|x64, TestGame client and server Debug|x64 and Release|x64,
   ModelViewer Release|x64; zero errors and zero new warnings.
 - Mode switching: each Lighting Transport value, then resize, minimize/restore
   and Lighting off/on, with `presentation_continuity_probe {}`; no validation
