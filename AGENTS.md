@@ -1,7 +1,7 @@
 # Broken Engine
 
 A client/server game engine using data-oriented design, with data pre-packer
-(offline; runtime reads only `.pack` chunks). Photorealistic rendering with a
+(offline; runtime reads only `.pack` chunks). Photographic (realistic) rendering with a
 top-down RTS-scale camera: kilometers above an ocean with islands, small units
 on screen. West is -x, East is +x, North is +y, South is -y, Up is +z, Down is
 -z. Client/server simulation is deterministic; rare user input favors CPU/GPU
