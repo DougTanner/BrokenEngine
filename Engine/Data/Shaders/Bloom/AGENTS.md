@@ -12,20 +12,21 @@ blending in `HdrResolve.frag`.
   (`RenderTargetTextures::CreateBloomTextures`) owns pyramid allocation,
   creation-time clear, initial layout, and mip sizing.
 - `BloomDownsample.comp` receives `(iMip, iLastMip)` in
-  `pushConstantsLayout.f4Pipeline.xy` and reads adjacent entries of
-  `MainLayout.pf2BloomSizeInverse` (`iMip` for source texel step, `iMip + 1`
-  for destination UV). Mip 0 applies `PrefilterTexel` (via `SampleTap`) and
-  Karis weighting; coarser mips downsample linearly without prefiltering. When
-  `iMip == iLastMip`, it multiplies the stored output by
+  `pushConstantsLayout.f4Pipeline.xy` and reads
+  `MainLayout.pf2BloomSizeInverse` (indexed per `ShaderMainLayout.h`) for source
+  texel step and destination UV. Mip 0 applies `PrefilterTexel` (via
+  `SampleTap`) and Karis weighting; coarser mips downsample linearly without
+  prefiltering. When `iMip == iLastMip`, it multiplies the stored output by
   `pfBloomMipWeights[iMip]` so the coarsest level is pre-weighted before
   upsampling.
-- `BloomUpsample.comp` runs bottom-up from `iMipCount - 2` down to `0`, reading
-  each level in place with `imageLoad`, multiplying by
-  `pfBloomMipWeights[iMip]`, adding the tent upsample of `coarserSampler` at
-  `pf2BloomUpsampleCoarseStep[iMip]`, and storing back with `imageStore`.
-  Because the tent weights and the CPU-normalized `pfBloomMipWeights` each sum
-  to one and every mip is weighted once across the two passes, the pyramid
-  preserves a constant prefiltered input within floating-point rounding.
+- `BloomUpsample.comp` runs bottom-up over the
+  `CommandBufferRecordMain::RecordBloom` mip range, reading each level in place
+  with `imageLoad`, multiplying by `pfBloomMipWeights[iMip]`, adding the tent
+  upsample of `coarserSampler` at `pf2BloomUpsampleCoarseStep[iMip]`, and
+  storing back with `imageStore`. Because the tent weights and the
+  CPU-normalized `pfBloomMipWeights` each sum to one and every mip is weighted
+  once across the two passes, the pyramid preserves a constant prefiltered input
+  within floating-point rounding.
 - `HdrResolve.frag` resolve ordering, negative-alpha clear handling, and
   explicit-LOD bloom sampling belong to
   [Top-Level Shaders](../AGENTS.md#top-level-shaders) and `HdrResolve.frag`;
