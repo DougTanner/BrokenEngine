@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Invoke-PreToolUseHook.ps1",
+  "symptom": "main-session patch guard rejects git diff --dirstat, which prints a per-directory summary and no patch",
+  "date": "2026-12-27",
+  "sessionBranch": "claude/6a0fb092-0562-4235-9728-603e65d2ff01",
+  "evidence": "selector: git diff --dirstat=files,3,cumulative HEAD <sync target>; result: denied as patch output; cost: the comparison was repeated with one git diff --shortstat call per tree"
+}

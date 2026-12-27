@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "the /over-engineering-review validator may edit source while an /agent-harness run is live, making its build stale",
+  "date": "2026-12-27",
+  "sessionBranch": "claude/6a0fb092-0562-4235-9728-603e65d2ff01",
+  "evidence": "selector: step script rows runner /agent-harness (after /compile) and /over-engineering-review validator (after the finder), started together; result: the validator edited one source file during runner setup and the runner returned BLOCKED for all nine criteria before launch; cost: one rebuild of both targets and one repeated runner dispatch"
+}
