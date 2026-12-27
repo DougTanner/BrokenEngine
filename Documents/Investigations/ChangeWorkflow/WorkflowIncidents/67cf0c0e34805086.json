@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Main read non-allowlisted cpp-conventions.md and unbounded Engine/Source/File/AGENTS.md directly instead of delegating to locator",
+  "date": "2026-12-27",
+  "sessionBranch": "agy/0c546605-15f2-4d98-b9bd-372747b29da5",
+  "evidence": "read_file .agents/references/cpp-conventions.md (8642 chars) and Engine/Source/File/AGENTS.md lines 1-90 (unmeasured); bounding: request bad-value/trust and Grid Saves clauses through locator"
+}
