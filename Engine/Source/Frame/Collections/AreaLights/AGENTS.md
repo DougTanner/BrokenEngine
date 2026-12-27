@@ -38,5 +38,7 @@ visible-light quad (unblurred).
   tuning) falling back to the baked value. The per-light size scale from
   `SyncData` multiplies the lighting size; the per-light intensity multiplier
   scales both intensities but never the size. `gVisibleLightIntensity`
-  (`../../../Ui/PbrWrappersBase.h`) scales only visible intensity before
-  visible-quad emission, leaving lighting deposits unchanged.
+  (`../../../Ui/PbrWrappersBase.h`) scales only visible intensity, and zero
+  visible intensity before the per-light multiplier (including zero
+  `gVisibleLightIntensity`) suppresses visible-quad emission; lighting
+  deposits are unchanged by either.
