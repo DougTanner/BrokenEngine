@@ -107,10 +107,8 @@ is engine-owned here; keybind persistence lives in `../Input/AGENTS.md`.
   `ResetGraphicsSettings` restores. Older versions fail the current-format gate
   and use defaults. Water Foam, Break Repetition, and Orthographic Projection
   are validated Boolean bytes; any value other than zero or one rejects the
-  whole file before application. `FindInvalidGraphicsSetting` enforces via
-  `static_assert` that `GraphicsSettingsFlags` covers every bit of its
-  underlying type; restore a runtime undefined-bit check there if a flag bit is
-  freed or the underlying type is widened.
+  whole file before application. The `static_assert` in
+  `FindInvalidGraphicsSetting` enforces `GraphicsSettingsFlags` bit coverage.
 - The game, sound, and graphics loaders check every persisted language index,
   float, quality level, present mode, sample count, and UI theme before applying
   any. A non-finite or out-of-range value, or a discrete value (present mode,
