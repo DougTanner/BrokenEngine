@@ -50,9 +50,9 @@ Scale is applied in three stacked, non-overlapping layers:
     WindowMinSize valid; mfUiScale, FontScaleDpi, and engine::UiScale() follow
     the framebuffer height. At zero height, constructor and resize guards
     retain the default or previous scale rather than collapsing it to zero.
-  - Menu text is scaled by pushing a dynamic font sized off FontSizeBase, via
-    ScopedMenuFont / kfMenuUiScale. Raw pixel constants multiply UiScale() at
-    their use site.
+  - Menu text is scaled by pushing a dynamic font sized off the default font's
+    LegacySize, via ScopedMenuFont / kfMenuUiScale, so nested pushes do not
+    compound. Raw pixel constants multiply UiScale() at their use site.
   - The user's Font Size preference (gUiFontScale) stacks on top exactly once.
 
 Noto Sans SC Light is the single default ImGui font. Its Latin and CJK glyphs

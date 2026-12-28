@@ -276,7 +276,8 @@ float UpdateSlideAndGetEdgeX(SlidePanelState& rState, ImVec2 vAnchor, float fSid
 
 ScopedMenuFont::ScopedMenuFont(float fScale)
 {
-	ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * fScale);
+	// ImGui writes each pushed size back into ImGuiStyle::FontSizeBase, so scaling that would compound under nesting.
+	ImGui::PushFont(nullptr, ImGui::GetFont()->LegacySize * fScale);
 }
 
 ScopedMenuFont::~ScopedMenuFont()
