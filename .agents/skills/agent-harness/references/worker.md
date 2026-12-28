@@ -782,6 +782,17 @@ apply. Any other holder is foreign and left untouched.
       reorder, or substitute a scenario step. Step 37's hub recipe, step 38's
       evidence principles, and the capture and result-reading entries under
       `## Rules` govern only what a step leaves open.
+    - Perform a `wait` step in a step-36 driver script, where the PreToolUse
+      hook allows `Start-Sleep`, together with the commands next to it, except a
+      launch, a quit, or a command past a branch. The driver prints the elapsed
+      milliseconds, or the first and last value it polled:
+      - wall-clock time: `Start-Sleep -Milliseconds <n>`;
+      - rendered frames or a server tick: poll `publishedFrames` from
+        `presentation_continuity_probe` or `tick` from `status` until it has
+        advanced enough, or end the criterion `BLOCKED` at a time limit within
+        the remaining run budget and the shell call's timeout. Send
+        `pause_at_tick` first only when the step needs the server stopped at an
+        exact tick ([`command-reference.md`](command-reference.md) entries).
     - Append raw setup payloads, fixture parameters, and per-step
       command/driver telemetry to `## Setup and Driver` in the envelope file
       (cited in `Evidence`); record only the brief-named settling verdict/value
@@ -870,31 +881,29 @@ apply. Any other holder is foreign and left untouched.
   then send `pin_graphics` once
   ([`command-reference.md`](command-reference.md) `pin_graphics` entry). A
   later tick advance needs no resend: the pin holds for the launch. Take the
-  capture with `screenshot` `requirePinned` true. Have the driver sleep one
-  fixed wall-clock duration in milliseconds between the reply to the recipe's
-  last pinning command (the per-launch load's confirming `status`, any last
-  tick advance's confirming `status`, or `pin_graphics`, whichever comes last)
-  and the `screenshot`, recorded with the recipe and identical in every run, so
-  the terrain and object shadow refreshes
+  capture with `screenshot` `requirePinned` true. Have the driver run one fixed
+  `Start-Sleep -Milliseconds <n>` between the reply to the recipe's last
+  pinning command (the per-launch load's confirming `status`, any last tick
+  advance's confirming `status`, or `pin_graphics`, whichever comes last) and
+  the `screenshot`, recorded with the recipe and identical in every run, so the
+  terrain and object shadow refreshes
   (`Engine/Source/Graphics/Render/AGENTS.md` `## Ordering and Publication`),
   the downstream EWNS lighting that foam albedo feeds
   (`Engine/Data/Shaders/Water/AGENTS.md` `## Retained Foam`), and temporal
-  history catch up. No harness command waits for rendered frames,
-  and this sleep is not a readiness wait, which stays with the ping poll. Any
-  other client render state accumulated since launch or by wall-clock time has
-  no pinning route and depends on launch history, so the recipe takes two
-  baseline captures; every capture, the after-change one included, replays the
-  full recipe on its own fresh client launch; and a capture whose launch
-  strayed from the recipe is redone. Before the first baseline capture, fix
-  each asserted region's (hulls, wrecks, and the like) excluded-pixel allowance
-  and record it with the recipe, like the sleep duration and the check's pixel
-  threshold. Judge the after-change capture against the baselines at that
-  threshold: a region whose count of pixels where the two baseline captures
-  disagree is within its allowance is judged on its agreeing pixels, and the
-  run reports the excluded count; a region over its allowance leaves its
-  criterion unsettled, never `PASS`. An input whose pinning needs a new command
-  or C++ is surfaced for re-planning, never worked around by sweeping values
-  until the pixels match.
+  history catch up. Any other client render state accumulated since launch or
+  by wall-clock time has no pinning route and depends on launch history, so the
+  recipe takes two baseline captures; every capture, the after-change one
+  included, replays the full recipe on its own fresh client launch; and a
+  capture whose launch strayed from the recipe is redone. Before the first
+  baseline capture, fix each asserted region's (hulls, wrecks, and the like)
+  excluded-pixel allowance and record it with the recipe, like the sleep
+  duration and the check's pixel threshold. Judge the after-change capture
+  against the baselines at that threshold: a region whose count of pixels where
+  the two baseline captures disagree is within its allowance is judged on its
+  agreeing pixels, and the run reports the excluded count; a region over its
+  allowance leaves its criterion unsettled, never `PASS`. An input whose
+  pinning needs a new command or C++ is surfaced for re-planning, never worked
+  around by sweeping values until the pixels match.
 
 ### Performance investigations
 
