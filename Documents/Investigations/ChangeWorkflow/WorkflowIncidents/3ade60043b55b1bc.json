@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/code-style-review",
+  "symptom": "A rule 20 brace-to-parenthesis edit turns an object definition into a function declaration",
+  "date": "2026-12-27",
+  "sessionBranch": "claude/ffe98bae-c3ce-47e0-baac-8f2f85d62b63",
+  "evidence": "selector: .agents/skills/code-style-review/references/worker.md rule 20 row; result: the parenthesized form parsed as a function declaration and failed with C2228 in both Debug targets; cost: one correction dispatch and two rebuilds; bounding: keep braces where parentheses would declare a function"
+}

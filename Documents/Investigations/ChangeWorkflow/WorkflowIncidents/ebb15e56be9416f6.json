@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/session-fork-point-repair.md",
+  "symptom": "The repair receipt is kept in no file, so its message is pasted into the implementer brief",
+  "date": "2026-12-27",
+  "sessionBranch": "claude/ffe98bae-c3ce-47e0-baac-8f2f85d62b63",
+  "evidence": "selector: Repair-SessionForkPoint.ps1 JSON receipt, message field; result: main pasted the message text into the implementer brief; cost: unmeasured main-session characters; bounding: keep the receipt in a file and pass its path and message selector"
+}
