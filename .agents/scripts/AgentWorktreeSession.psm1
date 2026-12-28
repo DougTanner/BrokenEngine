@@ -238,8 +238,11 @@ function Format-AgentWorktreeStoppedReplay([string] $Worktree, [string] $Onto, [
 	$stopped = "$(& git -C $Worktree rev-parse --verify --quiet REBASE_HEAD 2>$null)".Trim()
 	$unmerged = @(Invoke-AgentGit @('-C', $Worktree, 'diff', '--name-only', '--diff-filter=U'))
 	$quotedWorktree = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Worktree)
-	$abandon = "``git -C '$quotedWorktree' rebase --abort``"
-	if (-not [string]::IsNullOrEmpty($Snapshot)) { $abandon += " then ``git -C '$quotedWorktree' stash apply --index $Snapshot``" }
+	$abandon = ": ``git -C '$quotedWorktree' rebase --abort``"
+	if (-not [string]::IsNullOrEmpty($Snapshot)) {
+		# The abort returns HEAD to the stash's base commit, so the staged tree is the stash's own and needs no merge.
+		$abandon = " (the last command restores the staged state; run it even when the command before it reports a path that already exists)$abandon then ``git -C '$quotedWorktree' stash apply --quiet $Snapshot`` then ``git -C '$quotedWorktree' read-tree -m -i '$Snapshot^2'``"
+	}
 	# Git also refuses to continue with no unmerged path left, when a staged resolution was edited again.
 	$pending = ''
 	$resolve = 'Stage your changes'
@@ -247,7 +250,7 @@ function Format-AgentWorktreeStoppedReplay([string] $Worktree, [string] $Onto, [
 		$pending = " with unmerged paths: $($unmerged -join ', ')"
 		$resolve = 'Resolve and stage those paths'
 	}
-	return "The replay of '$Worktree' onto $Onto is stopped at commit $stopped$pending; the rebase is left in progress and saved local work was not restored. $resolve, then rerun this command to finish the replay. $GitOutput $Recovery To abandon the replay instead, run in order: $abandon"
+	return "The replay of '$Worktree' onto $Onto is stopped at commit $stopped$pending; the rebase is left in progress and saved local work was not restored. $resolve, then rerun this command to finish the replay. $GitOutput $Recovery To abandon the replay instead, run in order$abandon"
 }
 
 # Restores Snapshot with its index. Returns $null, or the diagnostic of a failed restore led by Lead and ending
