@@ -54,6 +54,17 @@ texture multiplier of 0.05:
 So Option 2 is about ten times rougher at 5 to 10 m and smoother past 30 m, and
 more taps do not cure the near part.
 
+The Low lighting level is a second risk. Low has its own coarser textures (the
+Low row of `kpLightingLevels` in `GraphicsQualityWrappersBase.cpp`), but it
+shares the spread distances, directionality, tap counts, pass count and
+`gCombineCurve` with Medium and High, so Option 2 changes Low too. A coarse pass
+that pushes light along its tap directions can give equal lights unequal light,
+and a moving light then pulses. The Low row was chosen to stop that with the
+landed values, where pass 0 is the first pass that pushes light. With it, 16
+equal blasters measured in the game at 1600x904 were 0.98 percent apart in
+pass 0. In Option 2 pass 0 only filters and pass 1 is the first to push, so that
+result says nothing about Option 2.
+
 ## Design
 
 Build Option 2 on the landed shader and let the user compare two builds.
@@ -160,6 +171,37 @@ CPU and GPU sides.
   - steadiness: a slow camera pan over a resting fight, and a slowly moving
     light.
 - The user's choice between A and B is recorded, with the tuned settings if B.
+- Under B, before landing, lights at Low are measured again with the tuned
+  settings, on the Debug server and client through `/agent-harness` with fresh
+  app data. The sum spread is at most 3 percent in pass 0 and in pass 1, or the
+  user accepts the measured values. It is the largest minus the smallest summed
+  light of 16 equal blasters, in percent of the mean:
+  1. Client: `resize` to 1600x904 and keep the starting zoom. `key` `ESC`,
+     `click` `GRAPHICS` in window `PauseMenu`, then `Low##Lighting` in window
+     `GraphicsMenu`. `describe_ui` must show it `checked`. `click` `Back`, then
+     `RESUME` in window `PauseMenu`.
+  2. Server: `reset`, then at once `pause {"paused":true}`. Repeat until
+     `status` shows `paused` true and `tick` below 5.
+  3. Server, still paused: `inject_payload` with 16 `SpawnBlaster` entries,
+     `coord` `[0,0]`, `vecPosition` on a 4 by 4 grid from (-90, -130), stepping
+     7.137 m east and 7.291 m north, `vecVelocity` `[0.001,0]`, `alignment`
+     `"fleet"`.
+  4. Server: `pause_at_tick` at the current tick plus 1, then at tick 6, waiting
+     each time until `status` shows `paused` at that tick. Then `save` to a
+     `.save` file and `load` it with `"pauseAfterLoad":true`. The client runs
+     behind the server and shows no blasters without the load.
+  5. Client: poll `describe_scene {"unitTypes":["battleship","blaster"]}` until
+     `gameFlags` has `kPaused`, `counts.blasters` is 16, cell `[0,0]` has
+     `lastRenderedTick` 6, and the camera is the same in two replies and rests
+     over the battleship.
+  6. Client: `pin_graphics`, two `presentation_continuity_probe` calls,
+     `dump_render_target` `Spread` with `raw:true` and `channel` 2 at `index` 0
+     and at `index` 1 (the pass), and a third probe. The probes may differ only
+     in `publishedFrames`.
+  7. For each dump and blaster, add the four half-float values of every texel
+     whose center lies within 3 m of the blaster in x and in y. Row 0 is the
+     north edge, and the dump covers the probe's `lighting.currentArea` (left,
+     top, right, bottom).
 
 ## Coordination
 
