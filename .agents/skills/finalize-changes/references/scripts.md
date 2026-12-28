@@ -290,13 +290,12 @@ genuine meaning change reruns it and overwrites the artifact.
   landed commit or tree it did not verify. A run that waited reports one
   `git.index-lock-wait` diagnostic naming the seconds spent, on a landed result
   as well as a failed one. Allow a landing invocation on the default budget a
-  command timeout of up to 28 minutes, plus `$script:PostLandingTimeoutSeconds`
+  command timeout of up to 20 minutes, plus `$script:PostLandingTimeoutSeconds`
   (`.agents/scripts/FinalizeWorkflowCommon.psm1`) for each project with a
   post-landing script, which `Invoke-FinalizePrivateProject.ps1 -Land` needs
-  too; without those scripts its worst case is about 23 minutes — the
+  too; without those scripts its worst case is about 15 minutes — the
   omitted-token route's 300-second lock-claim wait, this index-lock budget at
-  its `-IndexLockWaitSeconds` default, the cleanup worktree wait bounded by
-  `$script:CleanupWorktreeWaitSeconds`, and the landing's own Git work, plus
+  its `-IndexLockWaitSeconds` default, and the landing's own Git work, plus
   about 2 minutes (unvalidated) for its at most one history commit Snapshot
   (when one is taken is in
   [`HistoryContract.md`](../../code-quality-metrics/references/HistoryContract.md)
@@ -408,15 +407,15 @@ genuine meaning change reruns it and overwrites the artifact.
   `-ReleasePlanClaim` only for private-project-only Plan landings.
 
 Release every caller-owned lease via `Invoke-FinalizeLockClaim.ps1 -Release`
-before an open-ended user wait, except on `rebase.abort-failed`
-([`worker.md`](worker.md#recovery)). Every landing releases its lock once all
-registered worktrees are inspectable and free of Git operation markers
-(re-checking up to `$script:CleanupWorktreeWaitSeconds`); if unproven, the
-claim stays retained and an otherwise successful landing reports blocked
-`cleanup.incomplete` (supplied tokens release via `-Release` once clear;
-omitted-token claims remain discoverable only on exact derived-session and
-canonical-worktree match; foreign or unverifiable claims stay untouched). That
-landing stands: once its lease is released, follow
+before an open-ended user wait, except on `rebase.abort-failed` or a
+`Landing lock retained` residual ([`worker.md`](worker.md#recovery)). An engine
+landing, landed or not, ends by releasing a lease it claimed or adopted, except
+with that residual. If the release is unconfirmed, an otherwise successful
+landing reports blocked `cleanup.incomplete` (supplied tokens release via
+`-Release`, which passes for a lease already gone; omitted-token claims remain
+discoverable only on exact derived-session and canonical-worktree match; foreign
+or unverifiable claims stay untouched). That landing stands: once its lease and
+batch marker are gone (a residual reports a marker left behind), follow
 [`worker.md`](worker.md#steps) step 13, taking the landed engine commit from the
 session worktree's `HEAD` because the blocked result omits it.
 

@@ -161,35 +161,6 @@ function Test-FinalizeWorktreeRegistration([string] $RepositoryWorktree, [string
 	return [pscustomobject]@{ Registered = $true; Message = 'Worktree registration matches canonical identity.' }
 }
 
-function Test-FinalizeAllWorktreesClear([string] $RepositoryWorktree, [int] $WaitSeconds = 0) {
-	$budgetMilliseconds = $WaitSeconds * 1000
-	$clock = [Diagnostics.Stopwatch]::StartNew()
-	while ($true) {
-		$problems = [Collections.Generic.List[string]]::new()
-		$inspected = [Collections.Generic.List[string]]::new()
-		foreach ($record in @(Get-FinalizeWorktreeRecords $RepositoryWorktree)) {
-			if ($record.Prunable -or $record.Bare) { continue }
-			try {
-				$worktree = Get-FinalizeExistingWindowsIdentity $record.Path 'Registered worktree'
-				$inspected.Add($worktree)
-				foreach ($marker in @('MERGE_HEAD', 'rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG', 'sequencer')) {
-					$markerPath = (Invoke-FinalizeGit $worktree @('rev-parse', '--path-format=absolute', '--git-path', $marker)).Trim()
-					if (Test-Path -LiteralPath $markerPath) { $problems.Add("${worktree}: active Git marker $marker") }
-				}
-			}
-			catch {
-				$problems.Add("$($record.Path): unreadable ($($_.Exception.Message))")
-			}
-		}
-		$remaining = $budgetMilliseconds - $clock.Elapsed.TotalMilliseconds
-		if ($problems.Count -eq 0 -or $remaining -le 0) { break }
-		# A coarse poll: each inspection spawns several git rev-parse processes per worktree. The last
-		# sleep is clamped to what the budget still allows, so the inspection it pays for still runs.
-		Start-Sleep -Milliseconds ([int][Math]::Min(5000, [Math]::Ceiling($remaining)))
-	}
-	return [pscustomobject]@{ Clear = $problems.Count -eq 0; Inspected = $inspected.ToArray(); Problems = $problems.ToArray() }
-}
-
 function New-FinalizeLandingSanityResult([bool] $Ok, [string] $Code, [string] $Message, $Session, $Primary, [string] $WorktreeCliExecutable) {
 	return [pscustomobject]@{
 		Ok = $Ok
@@ -1060,4 +1031,4 @@ function Invoke-FinalizePostLanding([string] $SessionWorktree, [string] $EngineC
 	return $outcomes
 }
 
-Export-ModuleMember -Function Get-FinalizeRootPreservingFullPath, Get-FinalizeExistingWindowsIdentity, Test-FinalizeExistingIdentityEqual, Invoke-FinalizeNativeText, Invoke-FinalizeGit, Test-FinalizeGitSuccess, Get-FinalizeGitIdentity, Assert-FinalizeGitPath, Get-FinalizeWorktreeRecords, Test-FinalizeWorktreeRegistration, Test-FinalizeAllWorktreesClear, Test-FinalizeLandingSanity, Test-FinalizeLandingLockClaimIdentity, Get-FinalizeLandingLockState, Invoke-FinalizeLandingLockClaim, Test-FinalizeApprovalReviewReceipt, Get-FinalizeAttributePaths, Get-FinalizePatchId, Get-FinalizeReviewIdentity, Split-FinalizePlanBytes, Get-FinalizeChangeGuard, Restore-FinalizeBranch, Invoke-FinalizeVerifiedRebase, Get-FinalizePlanDependencyState, Test-FinalizePlanDependencies, Invoke-FinalizePostLanding
+Export-ModuleMember -Function Get-FinalizeRootPreservingFullPath, Get-FinalizeExistingWindowsIdentity, Test-FinalizeExistingIdentityEqual, Invoke-FinalizeNativeText, Invoke-FinalizeGit, Test-FinalizeGitSuccess, Get-FinalizeGitIdentity, Assert-FinalizeGitPath, Get-FinalizeWorktreeRecords, Test-FinalizeWorktreeRegistration, Test-FinalizeLandingSanity, Test-FinalizeLandingLockClaimIdentity, Get-FinalizeLandingLockState, Invoke-FinalizeLandingLockClaim, Test-FinalizeApprovalReviewReceipt, Get-FinalizeAttributePaths, Get-FinalizePatchId, Get-FinalizeReviewIdentity, Split-FinalizePlanBytes, Get-FinalizeChangeGuard, Restore-FinalizeBranch, Invoke-FinalizeVerifiedRebase, Get-FinalizePlanDependencyState, Test-FinalizePlanDependencies, Invoke-FinalizePostLanding
