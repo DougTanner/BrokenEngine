@@ -106,7 +106,7 @@ void DrawPanelAccents(ImDrawList* pDrawList, const ImVec2& rvMinimum, const ImVe
 // Component-wise linear interpolation between two ImGui RGBA colors.
 ImVec4 InterpolateColor(const ImVec4& rf4FirstColor, const ImVec4& rf4SecondColor, float fInterpolationFactor);
 
-// Advances caller-owned hover animation state toward 1 while the last item is hovered or focused, else 0.
+// Advances caller-owned hover animation state toward 1 while the last item is hovered by mouse or gamepad navigation, else 0.
 void UpdateItemHoverAnimation(float& rfHoverAnimation);
 
 // Custom-drawn menu button: InvisibleButton semantics (ID/click/keyboard/gamepad nav) with animated rounded

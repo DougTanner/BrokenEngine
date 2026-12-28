@@ -226,7 +226,7 @@ ImVec4 InterpolateColor(const ImVec4& rf4FirstColor, const ImVec4& rf4SecondColo
 
 void UpdateItemHoverAnimation(float& rfHoverAnimation)
 {
-	bool bHovered = ImGui::IsItemHovered() || ImGui::IsItemFocused(); // Focus term keeps keyboard/gamepad nav visible
+	bool bHovered = ImGui::IsItemHovered();
 	// io.DeltaTime is uncapped wall-clock time; a long UI hitch pushes the interpolant past 1 and overshoots.
 	rfHoverAnimation += ((bHovered ? 1.0f : 0.0f) - rfHoverAnimation) * std::min(common::ExponentialInterpolant(kfHoverAnimationRate, ImGui::GetIO().DeltaTime), 1.0f);
 }
