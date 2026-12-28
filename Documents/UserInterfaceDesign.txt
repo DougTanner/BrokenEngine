@@ -10,10 +10,10 @@ here; they are owned by the theme tables in ImGuiManager (engine
 ThemePalettes) and engine MenuUtils (kpMenuChromes). This contract covers only
 layout: scale, sizing, placement, rhythm, and primitives.
 
-Scope: the player-facing screens — MainMenu, Pause, Graphics, Audio, Game
-Settings, Modal, Chat, and the HUD. TweaksScreen is a developer tool and a
-sanctioned exception, called out where it diverges. Audio is the player-facing
-name of the screen the code still calls Sound.
+Scope: the player-facing screens — the standard menus that
+Engine/Source/Ui/Screens/AGENTS.md lists, plus Chat and the HUD. TweaksScreen is
+a developer tool and a sanctioned exception, called out where it diverges. Audio
+is the player-facing name of the screen the code still calls Sound.
 
 
 1. Purpose & Scope
@@ -165,9 +165,9 @@ Its title and every action also share one visible content keyline. HUD panels
 edge-anchor horizontally via the named margin fraction and center vertically
 via the named top and height fractions.
 
-Pause, Audio, and Game Settings center via the pivot convention. Modal uses
-the same horizontal pivot and seats its vertical pivot slightly above screen
-center at kfModalAnchorFractionY rather than 0.5.
+Every standard menu other than MainMenu and Modal centers via the pivot
+convention. Modal uses the same horizontal pivot and seats its vertical pivot
+slightly above screen center at kfModalAnchorFractionY rather than 0.5.
 
 Files:
   Engine/Source/Ui/Screens/PauseMenuScreen.cpp  ImGui::SetNextWindowPos in PauseMenuScreen::Render  (pivot centering — the model)
@@ -175,6 +175,7 @@ Files:
   Engine/Source/Ui/Screens/ModalScreen.cpp   ImGui::SetNextWindowPos in ModalScreen::Render   (pivot centering at kfModalAnchorFractionY)
   Engine/Source/Ui/Screens/SoundMenuScreen.cpp ImGui::SetNextWindowPos in SoundMenuScreen::Render (pivot centering)
   Engine/Source/Ui/Screens/GameSettingsScreen.cpp ImGui::SetNextWindowPos in GameSettingsScreen::Render (pivot centering)
+  Engine/Source/Ui/Screens/KeybindsScreen.cpp ImGui::SetNextWindowPos in KeybindsScreen::Render (pivot centering)
 
 
 6. Size to Content
