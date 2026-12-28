@@ -251,22 +251,28 @@ function Format-AgentWorktreeStoppedReplay([string] $Worktree, [string] $Onto, [
 }
 
 # Restores Snapshot with its index. Returns $null, or the diagnostic of a failed restore led by Lead and ending
-# with the command that finishes it, if any: a refused index, or an untracked-only stash whose path primary now
-# tracks, changes nothing, and otherwise the restore is partial.
+# with the command that finishes it, if any: a staged change that conflicts with HEAD, or only untracked paths
+# primary now tracks, changes nothing, and otherwise the restore is partial.
+# The index is restored as a merged tree because stash apply --index writes every staged file into a binary patch.
+# read-tree takes -m -i because without them it drops the skip-worktree marks of a sparse session worktree, and
+# stash apply takes --quiet because its status listing would predate the index step.
 function Restore-AgentWorktreeLocalWork([string] $Worktree, [string] $Snapshot, [string] $Lead, [string] $Recovery) {
-	$restoreOutput = @(& git -C $Worktree stash apply --index $Snapshot 2>&1)
-	if ($LASTEXITCODE -eq 0) {
+	$quotedWorktree = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Worktree)
+	$mergeOutput = @(& git -C $Worktree merge-tree --write-tree --name-only "--merge-base=$Snapshot^1" HEAD "$Snapshot^2" 2>&1)
+	if ($LASTEXITCODE -ne 0) {
+		return "$Lead Git refused to restore the saved index, so nothing was restored; the staged-only changes are in $Snapshot^2. $($mergeOutput -join '; ') $Recovery Restore the work without its index with: ``git -C '$quotedWorktree' stash apply $Snapshot``"
+	}
+	$stagedTree = @($mergeOutput | Where-Object { $_ -is [string] })[0]
+	$restoreOutput = @(& git -C $Worktree stash apply --quiet $Snapshot 2>&1)
+	$applied = $LASTEXITCODE -eq 0
+	# Also after a failed apply, to keep the staged state; Git refuses while the index has unmerged entries.
+	$restoreOutput += @(& git -C $Worktree read-tree -m -i $stagedTree 2>&1)
+	if ($applied -and $LASTEXITCODE -eq 0) {
 		[Console]::Error.WriteLine("Restored local work in '$Worktree'. $Recovery")
 		return $null
 	}
-	$quotedWorktree = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Worktree)
 	if (@(Invoke-AgentGit @('-C', $Worktree, 'status', '--porcelain', '--untracked-files=all')).Count -eq 0) {
-		# Only a staged change can make Git refuse the index; a stash without one failed at its untracked files.
-		& git -C $Worktree diff --quiet "$Snapshot^1" "$Snapshot^2"
-		if ($LASTEXITCODE -eq 0) {
-			return "$Lead Git restored nothing because primary now tracks a path the session left untracked; primary's bytes stay, and the session's untracked copies are in $Snapshot^3. $($restoreOutput -join '; ') $Recovery"
-		}
-		return "$Lead Git refused to restore the saved index, so nothing was restored; the staged-only changes are in $Snapshot^2. $($restoreOutput -join '; ') $Recovery Restore the work without its index with: ``git -C '$quotedWorktree' stash apply $Snapshot``"
+		return "$Lead Git restored nothing because primary now tracks a path the session left untracked; primary's bytes stay, and the session's untracked copies are in $Snapshot^3. $($restoreOutput -join '; ') $Recovery"
 	}
 	& git -C $Worktree rev-parse --verify --quiet "$Snapshot^3" *> $null
 	$untracked = if ($LASTEXITCODE -eq 0) { " The session's untracked copies are in $Snapshot^3." } else { '' }
