@@ -63,18 +63,18 @@ Documented exception: TweaksScreen is a denser debug tool and deliberately
 uses its own kfUiScale, pushing the font directly rather than through
 ScopedMenuFont. It is not a player screen and is not bound by this contract.
 
-MenuHeading always applies kfMainMenuHeadingScale to the titles it draws (Main
-Menu, Pause, Game Settings, and Sound), so they lead without overwhelming their
-actions. Documented exceptions: the Game Settings language row uses
-kfLanguageMenuFontScale and kfLanguageMenuGeometryScale to keep both text and
-padding subordinate to the primary action tier. Graphics is the densest
-player-facing menu: it draws its own title in its header row at
-kfGraphicsHeadingScale rather than through MenuHeading, its local base-font
-curve decreases from kfGraphicsFontScaleAtMinimum to
-kfGraphicsFontScaleAtMaximum across the supported Font Size preference while
-preserving a monotonic increase in rendered text size, and it retains the
-theme's base geometry rather than applying ScopedMenuScale a second time. These
-are the sanctioned player-menu scale exceptions.
+MenuHeading always applies kfMainMenuHeadingScale to the titles it draws, so
+they lead without overwhelming their actions. Documented exceptions: the Game
+Settings language row uses kfLanguageMenuFontScale and
+kfLanguageMenuGeometryScale to keep both text and padding subordinate to the
+primary action tier. Graphics is the densest player-facing menu: it draws its
+own title in its header row at kfGraphicsHeadingScale rather than through
+MenuHeading, its local base-font curve decreases from
+kfGraphicsFontScaleAtMinimum to kfGraphicsFontScaleAtMaximum across the
+supported Font Size preference while preserving a monotonic increase in
+rendered text size, and it retains the theme's base geometry rather than
+applying ScopedMenuScale a second time. These are the sanctioned player-menu
+scale exceptions.
 
 Files:
   Engine/Source/Graphics/Managers/ImGuiManager.cpp         Noto Sans SC Light default font load
