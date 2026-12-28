@@ -1,6 +1,7 @@
 # Exclusive owner of post-confirmation landing: structural sanity, the landing lock lease,
 # at most one internal rebase of the session branch onto a newly advanced primary, the guarded
-# primary advance, and best-effort Plan claim deletion. Exit 0 means the caller reports LANDED;
+# primary advance, best-effort Plan claim deletion, and, once the lock is released, the post-landing
+# scripts of the private projects this landing's batch marker names (postLanding). Exit 0 means the caller reports LANDED;
 # exit 2 may report a post-advance blocker but still carries the authoritative lock-cleanup state.
 #
 # The scheduler is touched only when -ReleasePlanClaim says this session holds a claim:
@@ -55,7 +56,7 @@ Import-Module (Join-Path (Split-Path -Parent $inventoryModule) 'AgentWorktreeSes
 Import-Module $inventoryModule -Force
 
 $result = [ordered]@{
-	schemaVersion = 'broken-engine-finalize-landing/v8'
+	schemaVersion = 'broken-engine-finalize-landing/v9'
 	status = 'error'
 	code = 'internal.error'
 	message = 'Landing transaction did not complete.'
@@ -75,6 +76,7 @@ $result = [ordered]@{
 	requiresUserAuthority = $false
 	retryAfterMilliseconds = 0
 	blocker = $null
+	postLanding = [ordered]@{}
 	residuals = [Collections.Generic.List[string]]::new()
 }
 $script:WorktreeCliPath = $null
@@ -113,6 +115,9 @@ $script:FailureExitCode = 0
 $script:FailureCode = $null
 $script:FailureMessage = $null
 $script:LandingTransientOwner = $null
+# The projects this session's own batch marker names, and whether that marker was removed.
+$script:LandingBatchProjects = @()
+$script:LandingBatchMarkerRemoved = $false
 # Waiting is accumulated across the whole invocation, not per operation: the guarded checkout runs up
 # to four times in one landing (advance and rollback restore, before and after the internal rebase),
 # so a per-call budget would let one run wait four times the bound its caller sized a timeout for.
@@ -165,8 +170,13 @@ function New-LandingProjection {
 		[ordered]@{ path = $pathText.Text; pathLength = $pathText.Length; pathTruncated = $pathText.Truncated; message = $messageText.Text; messageLength = $messageText.Length; messageTruncated = $messageText.Truncated }
 	} 'Invoke-FinalizeLanding'
 	$residuals = New-LandingCollection @($result.residuals) { param($residual); $text = Get-BoundedLandingText ([string]$residual) 512; [ordered]@{ message = $text.Text; messageLength = $text.Length; messageTruncated = $text.Truncated } } 'Invoke-FinalizeLanding'
+	$postLanding = [ordered]@{}
+	foreach ($entry in $result.postLanding.GetEnumerator()) {
+		$text = Get-BoundedLandingText $entry.Value.message 512
+		$postLanding[$entry.Key] = [ordered]@{ status = $entry.Value.status; message = $text.Text; messageLength = $text.Length; messageTruncated = $text.Truncated }
+	}
 	return [ordered]@{
-		schemaVersion = 'broken-engine-finalize-landing/v8'; status = $result.status; code = $code.Text; message = $message.Text; messageLength = $message.Length; messageTruncated = $message.Truncated
+		schemaVersion = 'broken-engine-finalize-landing/v9'; status = $result.status; code = $code.Text; message = $message.Text; messageLength = $message.Length; messageTruncated = $message.Truncated
 		primaryAdvanced = [bool]$result.primaryAdvanced; candidate = [ordered]@{ commit = Get-LandingGitObjectId $result.candidate.commit; tree = Get-LandingGitObjectId $result.candidate.tree; treeVerified = [bool]$result.candidate.treeVerified }
 		landed = [ordered]@{ commit = $(if ($result.status -ceq 'landed') { Get-LandingGitObjectId $result.landed.commit } else { $null }); tree = $(if ($result.status -ceq 'landed') { Get-LandingGitObjectId $result.landed.tree } else { $null }); rebaseAttempts = [int]$result.landed.rebaseAttempts }
 		approvedSource = [ordered]@{ commit = Get-LandingGitObjectId $result.approvedSource.commit; tree = Get-LandingGitObjectId $result.approvedSource.tree; parent = Get-LandingGitObjectId $result.approvedSource.parent; patch = $result.approvedSource.patch; metadata = $result.approvedSource.metadata }
@@ -176,7 +186,7 @@ function New-LandingProjection {
 		planClaim = [ordered]@{ requested = [bool]$result.planClaim.requested; released = [bool]$result.planClaim.released }
 		lock = [ordered]@{ claimed = [bool]$result.locks.landingClaimed; released = [bool]$result.locks.landingReleased; claimCode = $(if ($null -ne $result.locks.claim) { [string]$result.locks.claim.code } else { $null }); disposition = $result.disposition; requiresUserAuthority = [bool]$result.requiresUserAuthority; retryAfterMilliseconds = [int]$result.retryAfterMilliseconds; attempts = $(if ($null -ne $result.locks.claim) { [int]$result.locks.claim.attempts } else { 0 }) }
 		cleanup = [ordered]@{ worktreesClear = $result.cleanup.worktreesClear; problems = $problems }
-		disposition = $result.disposition; requiresUserAuthority = [bool]$result.requiresUserAuthority; retryAfterMilliseconds = [int]$result.retryAfterMilliseconds; diagnostics = $diagnostics; residuals = $residuals
+		disposition = $result.disposition; requiresUserAuthority = [bool]$result.requiresUserAuthority; retryAfterMilliseconds = [int]$result.retryAfterMilliseconds; diagnostics = $diagnostics; postLanding = $postLanding; residuals = $residuals
 	}
 }
 
@@ -299,6 +309,7 @@ function Release-LandingLockIfSafe {
 					$canonicalWorktree = Get-AgentCanonicalPath $script:CurrentIdentity.Worktree
 					$recordedSession = $null
 					$recordedWorktree = $null
+					$recordedProjects = ''
 					foreach ($line in [IO.File]::ReadAllLines($batchMarkerPath)) {
 						$eq = $line.IndexOf('=')
 						if ($eq -le 0) { continue }
@@ -306,9 +317,12 @@ function Release-LandingLockIfSafe {
 						$val = $line.Substring($eq + 1)
 						if ($key -ceq 'session') { $recordedSession = $val }
 						elseif ($key -ceq 'worktree') { $recordedWorktree = $val }
+						elseif ($key -ceq 'projects') { $recordedProjects = $val }
 					}
 					if ($recordedSession -ceq $markerSessionId -and $null -ne $recordedWorktree -and $recordedWorktree.Equals($canonicalWorktree, [StringComparison]::OrdinalIgnoreCase)) {
+						$script:LandingBatchProjects = @($recordedProjects -split ',' | Where-Object { $_ })
 						Remove-Item -LiteralPath $batchMarkerPath -Force
+						$script:LandingBatchMarkerRemoved = $true
 					}
 				}
 				catch { $result.residuals.Add("Incomplete-batch marker '$batchMarkerPath' could not be removed after landing: $($_.Exception.Message)") }
@@ -1061,6 +1075,10 @@ if ($result.status -ceq 'landed') {
 			Invoke-FinalizeGit $chainRepository @('update-ref', '-d', '--no-deref', 'refs/worktree/review-rounds') | Out-Null
 		}
 		catch { $result.residuals.Add("Review-round chain not deleted in '$chainRepository'; run /reset-worktree before that worktree's next task: $($_.Exception.Message)") }
+	}
+	if ($script:LandingBatchProjects.Count -gt 0) {
+		$notRunReason = if (-not $script:LandingBatchMarkerRemoved) { 'the incomplete-batch marker could not be removed.' } elseif ($recovered) { 'this run recovered a landing already on primary, so the command is needed only if no earlier run reported a result.' } else { '' }
+		$result.postLanding = Invoke-FinalizePostLanding $script:CurrentIdentity.Worktree $result.landed.commit $script:LandingBatchProjects $result.residuals $notRunReason
 	}
 }
 Write-Output ((New-LandingProjection) | ConvertTo-Json -Depth 10 -Compress)

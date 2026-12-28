@@ -241,8 +241,8 @@ under `## Recovery`.
      the next inventory and retry.
    - Private-project-only landing passes `-ReleasePlanClaim` to `-Land` for a
      claimed Plan, skips steps 10-12, releases the lease via
-     `Invoke-FinalizeLockClaim.ps1 -Release` only on `landed` or `none`, and
-     routes `blocked` to `## Recovery`.
+     `Invoke-FinalizeLockClaim.ps1 -Release` only when a `landed` or `none`
+     result has `lock.released` false, and routes `blocked` to `## Recovery`.
    - Done when the claim returns the owner token and any `-Land` returns.
 10. Invoke landing with that owner token, passing `-ApprovalReviewResultFile`
     only when the capsule names an engine receipt
@@ -258,9 +258,12 @@ under `## Recovery`.
     metrics-history files ([`scripts.md`](scripts.md#primary-movement-check),
     [`scripts.md`](scripts.md#landing-and-recovery)), or return a blocked
     `history.overlay-invalid` message verbatim. Done when recorded or returned.
-13. Record the claim outcome and any review-round chain-deletion residual from
-    the landing result (or `-Land`'s `planClaim` and `residuals` when
-    private-project-only). Done when recorded.
+13. Record the claim outcome and every residual from the landing result (or
+    `-Land`'s `planClaim` and `residuals` when private-project-only), returning
+    each post-landing script residual unshortened. When no result has a
+    `postLanding` entry for a landed project that tracks such a script, return
+    the command in `Projects/AGENTS.md` `## Post-Landing Script` as a residual.
+    Done when recorded.
 14. Never rebase or resolve by hand on a primary-advance block; landing runs
     its own bounded rebase/retry. Act on `disposition` and `lock` per
     [`scripts.md`](scripts.md#landing-and-recovery). Done when acted on.
@@ -326,13 +329,13 @@ under `## Recovery`.
   acquire the lease and rerun `../scripts/Invoke-FinalizePrivateProject.ps1
   -Land` with the full original ordered `-ProjectSpec` list (2-part when
   receiptless) and arguments (never a subset; already-landed skip while pending
-  advances, claim release, and review-chain cleanup finish, then release the
-  lease if private-project-only). For engine landing, re-invoke
+  advances, claim release, and review-chain cleanup finish; step 9 owns the
+  lease release). For engine landing, re-invoke
   `../scripts/Invoke-FinalizeLanding.ps1` with the original approved arguments
   ([`scripts.md`](scripts.md) owns commit matching; if primary ref advanced
   before checkout reset, recovery acquires/adopts the lease, resets and
   verifies the primary checkout, and continues, while initial sanity stays
-  strict), then delete the claim.
+  strict), then delete the claim. Either rerun then follows step 13.
 - Overlap recovery for a triggering step-5 movement-check result: this
   preparation worker recovers it in the same dispatch, without manager or user
   authorization, running the rebase in

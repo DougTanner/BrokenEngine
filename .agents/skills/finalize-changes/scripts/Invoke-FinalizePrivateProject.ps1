@@ -7,8 +7,10 @@
 # identical patches, checks combined review-round coverage and that no Plan would keep naming a deleted or moved one,
 # and fast-forwards each primary checkout from its clone; already-landed projects are skipped idempotently on retry
 # via ancestry, and the Plan claim and review-round chains are released only after every project in the batch has
-# landed. It never pushes and changes no primary configuration. Result schema broken-engine-finalize-private-project/v2;
-# exit 0 for pass, none, or landed, 2 for blocked, 1 for error.
+# landed. Without an engine commit it then releases the caller's lease (lock.released) and runs the post-landing script
+# of each project this run landed (postLanding); a failure in either step is a residual and changes neither status nor
+# exit code. It never pushes and changes no primary configuration. Result schema
+# broken-engine-finalize-private-project/v3; exit 0 for pass, none, or landed, 2 for blocked, 1 for error.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory, ParameterSetName = 'Prepare')][switch] $Prepare,
@@ -41,7 +43,7 @@ Import-Module (Join-Path $scripts 'AgentWorktreeSession.psm1') -Force -DisableNa
 Import-Module (Join-Path $scripts 'SessionChangeInventory.psm1') -Force
 
 $result = [ordered]@{
-	schemaVersion = 'broken-engine-finalize-private-project/v2'
+	schemaVersion = 'broken-engine-finalize-private-project/v3'
 	status = 'error'
 	code = 'internal.error'
 	message = 'Private project finalization did not run.'
@@ -50,6 +52,8 @@ $result = [ordered]@{
 	commit = $null
 	projects = [ordered]@{}
 	planClaim = [ordered]@{ requested = [bool]$ReleasePlanClaim; released = $false }
+	lock = [ordered]@{ released = $false }
+	postLanding = [ordered]@{}
 	residuals = [Collections.Generic.List[string]]::new()
 }
 
@@ -89,6 +93,32 @@ function Complete-ReviewRoundChainRelease {
 		try { Invoke-FinalizeGit $repository @('update-ref', '-d', '--no-deref', 'refs/worktree/review-rounds') | Out-Null }
 		catch { $result.residuals.Add("Review-round chain not deleted in '$repository'; run /reset-worktree before that worktree's next task: $($_.Exception.Message)") }
 	}
+}
+
+# Ends a landing without an engine commit; with one, Invoke-FinalizeLanding.ps1 releases the lease and runs the scripts.
+# The marker is checked while the lease still excludes other landings, and the lease is released whatever it shows.
+function Complete-PrivateLanding {
+	if ($hasEngineCommit) { return }
+	try {
+		try { $notRunReason = if (Test-Path -LiteralPath $batchMarkerPath) { "the incomplete-batch marker '$batchMarkerPath' remains." } else { '' } }
+		catch {
+			$result.residuals.Add("Checking the incomplete-batch marker '$batchMarkerPath' failed: $($_.Exception.Message)")
+			$notRunReason = 'the incomplete-batch marker could not be checked.'
+		}
+		try {
+			$release = Invoke-FinalizeNativeText $worktreeCli @('lock', 'release', '--repo', $session.CommonDirectory, '--owner', $OwnerToken) $session.Worktree
+			if ($release.ExitCode -ne 0) { throw "$($release.Stdout.Trim())$($release.Stderr.Trim())" }
+			$result.lock.released = $true
+		}
+		catch {
+			$result.residuals.Add("Landing lock release failed: $($_.Exception.Message)")
+			$notRunReason = 'the landing lock release failed.'
+		}
+		$landed = Invoke-FinalizePostLanding $session.Worktree $primaryTip @($batch | Where-Object { -not $_.AlreadyLanded } | ForEach-Object Name) $result.residuals $notRunReason
+		$alreadyLanded = Invoke-FinalizePostLanding $session.Worktree $primaryTip @($batch | Where-Object AlreadyLanded | ForEach-Object Name) $result.residuals 'this run landed nothing new for the project, so the command is needed only if no earlier run reported a result.'
+		foreach ($entry in @($landed.GetEnumerator()) + @($alreadyLanded.GetEnumerator())) { $result.postLanding[$entry.Key] = $entry.Value }
+	}
+	catch { $result.residuals.Add("Completing the landing failed after primary advanced: $($_.Exception.Message)") }
 }
 
 function Resolve-FinalizeCommit([string] $Repository, [string] $Revision) {
@@ -187,7 +217,9 @@ try {
 
 	# -Land: validate lease, foreign batch marker, specs, receipts, and combined review-round coverage before advancing any primary checkout.
 	$session = Get-FinalizeGitIdentity $CurrentWorktree 'Session worktree'
-	$sessionId = (Get-AgentWorktreeSessionContext -Worktree $session.Worktree).SessionId
+	$sessionContext = Get-AgentWorktreeSessionContext -Worktree $session.Worktree
+	$sessionId = $sessionContext.SessionId
+	$primaryTip = $sessionContext.PrimaryTip
 	$worktreeCli = Join-Path $PrimaryWorktree 'Tools\WorktreeCli\Platforms\VisualStudio2026\Output\WorktreeCli.exe'
 	$leaseError = Test-LiveLandingLease
 	if ($null -ne $leaseError) {
@@ -428,6 +460,7 @@ try {
 		if (-not $hasEngineCommit) { Remove-LandingBatchMarker }
 		Complete-PlanClaimRelease
 		Complete-ReviewRoundChainRelease
+		Complete-PrivateLanding
 		if ($batch.Count -eq 1) {
 			$result.project = $batch[0].Name
 			$result.commit = $batch[0].Head
@@ -667,6 +700,7 @@ try {
 	}
 	Complete-PlanClaimRelease
 	Complete-ReviewRoundChainRelease
+	Complete-PrivateLanding
 	Complete-FinalizePrivateProject 0 'landed' 'ok' "Advanced primary checkout(s) for $($pending.Count) private project(s): $((@($pending | ForEach-Object Name)) -join ', ')."
 }
 catch {

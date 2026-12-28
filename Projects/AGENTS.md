@@ -86,6 +86,25 @@ fail closed and drive `Invoke-NextPlanClaim.ps1`,
   or spend/billing caps (`/deploy-server`, cloud provisioning, project API
   credit caps).
 
+## Post-Landing Script
+
+A private project may track `Scripts/Invoke-PostLanding.ps1`. The landing that
+puts the project's commit on primary runs it from the session worktree root once
+the landing lock is released:
+
+```powershell
+pwsh -NoProfile -NonInteractive -File Projects/<Name>/Scripts/Invoke-PostLanding.ps1 -EngineCommit <commit>
+```
+
+- `<commit>` is the engine commit landed with the project, on a rerun too, or,
+  when none was, the engine primary tip when the landing script or its rerun
+  ran. The project clone's `HEAD` is the landed commit; the session's engine may
+  still be older, so a script that needs that engine fast-forwards to it.
+- The last stdout line is the summary. A non-zero exit is a failure whose last
+  stderr line is the reason; the landing stands.
+- That command is also the retry, run from the same worktree before its next
+  task. A rerun of an already-landed landing reports it and never runs it.
+
 ## See Also
 
 - Agent command field rules: `TestGame/Source/Agent/AGENTS.md`

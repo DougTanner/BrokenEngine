@@ -98,8 +98,8 @@ the full table and landing detail under `Evidence` (`subagent-handoff.md`
 overflow form, never inline; main reads neither). Emit a final
 `SESSION COMPLETE` line only when landing succeeded, the worktree is clean,
 every stage is complete or deferred to a named unclaimed Plan, and no claim is
-intentionally retained (a best-effort `Invoke-FinalizeLanding.ps1` claim-delete
-failure is a residual and does not withhold it); never emit it for uncommitted,
+intentionally retained (a failed claim delete or post-landing script is a
+residual and does not withhold it); never emit it for uncommitted,
 blocked, dirty, retained-claim, or active work, and withhold until post-landing
 promotion completes when
 [`agenttools.md`](references/agenttools.md#post-landing-agenttools-promotion)

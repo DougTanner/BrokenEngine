@@ -1,6 +1,7 @@
 Set-StrictMode -Version Latest
 
 $script:FinalizeUtf8 = [Text.UTF8Encoding]::new($false, $true)
+$script:PostLandingTimeoutSeconds = 1200
 
 function Get-FinalizeRootPreservingFullPath([string] $Path) {
 	$full = [IO.Path]::GetFullPath($Path)
@@ -60,7 +61,8 @@ function Test-FinalizeExistingIdentityEqual([string] $Candidate, [string] $Expec
 	}
 }
 
-function Invoke-FinalizeNativeText([string] $Executable, [string[]] $Arguments, [string] $WorkingDirectory) {
+# A positive TimeoutSeconds bounds the process and its output streams; past it the process tree is killed and this throws.
+function Invoke-FinalizeNativeText([string] $Executable, [string[]] $Arguments, [string] $WorkingDirectory, [int] $TimeoutSeconds = 0) {
 	$start = [Diagnostics.ProcessStartInfo]::new()
 	$start.FileName = $Executable
 	$start.WorkingDirectory = $WorkingDirectory
@@ -75,6 +77,10 @@ function Invoke-FinalizeNativeText([string] $Executable, [string[]] $Arguments, 
 	if (-not $process.Start()) { throw "Could not start '$Executable'." }
 	$stdoutTask = $process.StandardOutput.ReadToEndAsync()
 	$stderrTask = $process.StandardError.ReadToEndAsync()
+	if ($TimeoutSeconds -gt 0 -and -not [Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($process.WaitForExitAsync(), $stdoutTask, $stderrTask), $TimeoutSeconds * 1000)) {
+		$process.Kill($true)
+		throw "'$Executable' exceeded its limit of $TimeoutSeconds seconds and was stopped."
+	}
 	$process.WaitForExit()
 	$result = [pscustomobject]@{
 		ExitCode = $process.ExitCode
@@ -1019,4 +1025,39 @@ function Test-FinalizePlanDependencies([string] $SessionWorktree, [string] $Prim
 	return [pscustomobject]@{ Code = 'plans.outdated-dependency'; Message = "$($outdated.Count) dependsOn name(s) of deleted or moved Plans would remain after this landing, first: $named." }
 }
 
-Export-ModuleMember -Function Get-FinalizeRootPreservingFullPath, Get-FinalizeExistingWindowsIdentity, Test-FinalizeExistingIdentityEqual, Invoke-FinalizeNativeText, Invoke-FinalizeGit, Test-FinalizeGitSuccess, Get-FinalizeGitIdentity, Assert-FinalizeGitPath, Get-FinalizeWorktreeRecords, Test-FinalizeWorktreeRegistration, Test-FinalizeAllWorktreesClear, Test-FinalizeLandingSanity, Test-FinalizeLandingLockClaimIdentity, Get-FinalizeLandingLockState, Invoke-FinalizeLandingLockClaim, Test-FinalizeApprovalReviewReceipt, Get-FinalizeAttributePaths, Get-FinalizePatchId, Get-FinalizeReviewIdentity, Split-FinalizePlanBytes, Get-FinalizeChangeGuard, Restore-FinalizeBranch, Invoke-FinalizeVerifiedRebase, Get-FinalizePlanDependencyState, Test-FinalizePlanDependencies
+# Runs the optional Scripts/Invoke-PostLanding.ps1 of each named private project from the session worktree, only when the
+# project clone's HEAD tracks it. Call it after the batch marker is removed and the landing lock is released. With a
+# NotRunReason nothing runs. Returns an ordered map of project name to status (pass, failed, or not-run) and message;
+# every failure becomes a residual, so nothing here can fail a landing.
+function Invoke-FinalizePostLanding([string] $SessionWorktree, [string] $EngineCommit, [string[]] $ProjectNames, [Collections.Generic.List[string]] $Residuals, [string] $NotRunReason) {
+	$outcomes = [ordered]@{}
+	foreach ($name in $ProjectNames) {
+		$arguments = @('-NoProfile', '-NonInteractive', '-File', "Projects/$name/Scripts/Invoke-PostLanding.ps1", '-EngineCommit', $EngineCommit)
+		$status = 'failed'
+		try {
+			# ls-tree succeeds with no output when HEAD lacks the path, so a Git failure throws instead of reading as absent.
+			if ((Invoke-FinalizeGit (Join-Path $SessionWorktree "Projects\$name") @('ls-tree', 'HEAD', '--', 'Scripts/Invoke-PostLanding.ps1')).Length -eq 0) { continue }
+			if (-not [string]::IsNullOrEmpty($NotRunReason)) {
+				$status = 'not-run'
+				$message = $NotRunReason
+			}
+			else {
+				$run = Invoke-FinalizeNativeText "$PSHOME\pwsh.exe" $arguments $SessionWorktree $script:PostLandingTimeoutSeconds
+				if ($run.ExitCode -eq 0) { $status = 'pass' }
+				$output = if ($run.ExitCode -eq 0) { $run.Stdout } else { $run.Stderr }
+				$message = [string](@($output -split '\r?\n' | Where-Object { $_.Trim() }) | Select-Object -Last 1)
+				if ($run.ExitCode -ne 0 -and $message.Length -eq 0) { $message = "The script exited with code $($run.ExitCode)." }
+			}
+		}
+		catch { $message = $_.Exception.Message }
+		$outcomes[$name] = [ordered]@{ status = $status; message = $message }
+		if ($status -cne 'pass') {
+			$outcome = if ($status -ceq 'failed') { 'failed' } else { 'was not run' }
+			# The command precedes the reason because the engine landing result truncates each residual.
+			$Residuals.Add("The post-landing script of private project '$name' $outcome. The landing stands. Run from this worktree before its next task: ``pwsh $($arguments -join ' ')`` Reason: $message")
+		}
+	}
+	return $outcomes
+}
+
+Export-ModuleMember -Function Get-FinalizeRootPreservingFullPath, Get-FinalizeExistingWindowsIdentity, Test-FinalizeExistingIdentityEqual, Invoke-FinalizeNativeText, Invoke-FinalizeGit, Test-FinalizeGitSuccess, Get-FinalizeGitIdentity, Assert-FinalizeGitPath, Get-FinalizeWorktreeRecords, Test-FinalizeWorktreeRegistration, Test-FinalizeAllWorktreesClear, Test-FinalizeLandingSanity, Test-FinalizeLandingLockClaimIdentity, Get-FinalizeLandingLockState, Invoke-FinalizeLandingLockClaim, Test-FinalizeApprovalReviewReceipt, Get-FinalizeAttributePaths, Get-FinalizePatchId, Get-FinalizeReviewIdentity, Split-FinalizePlanBytes, Get-FinalizeChangeGuard, Restore-FinalizeBranch, Invoke-FinalizeVerifiedRebase, Get-FinalizePlanDependencyState, Test-FinalizePlanDependencies, Invoke-FinalizePostLanding
