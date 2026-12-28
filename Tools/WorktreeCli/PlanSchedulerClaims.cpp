@@ -333,9 +333,10 @@ std::vector<std::string_view> SplitTerminatedFields(std::string_view text)
 	return fields;
 }
 
-std::optional<PrimaryUpstream> ResolvePrimaryUpstream(std::wstring_view directory)
+std::optional<PrimaryUpstream> ResolvePrimaryUpstream(std::wstring_view directory, bool bSharedTarget)
 {
-	std::optional<std::string> optionalReference = RunGit({L"-C", std::wstring(directory), L"symbolic-ref", L"--quiet", L"HEAD"});
+	// A shared branch is cut from main, and the primary checkout can have another branch open.
+	std::optional<std::string> optionalReference = bSharedTarget ? std::optional<std::string>("refs/heads/main") : RunGit({L"-C", std::wstring(directory), L"symbolic-ref", L"--quiet", L"HEAD"});
 	std::optional<std::string> optionalUpstream = optionalReference ? RunGit({L"-C", std::wstring(directory), L"for-each-ref", L"--format=%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream)%00", Utf8ToWide(TrimLineEndings(*optionalReference))}) : std::nullopt;
 	std::vector<std::string_view> fields = optionalUpstream ? SplitTerminatedFields(*optionalUpstream) : std::vector<std::string_view>();
 	if (std::ssize(fields) != 3)
@@ -352,6 +353,11 @@ std::optional<PrimaryUpstream> ResolvePrimaryUpstream(std::wstring_view director
 		return std::nullopt;
 	}
 	return PrimaryUpstream {.remote = Utf8ToWide(fields.at(0)), .remoteBranch = Utf8ToWide(fields.at(1)), .trackingReference = Utf8ToWide(fields.at(2))};
+}
+
+std::string DescribeUnknownPushedMain(std::wstring_view directory)
+{
+	return "pushed main is unknown for '" + WideToUtf8(directory) + "': a shared branch needs local `main` to have a fetched upstream on a Git remote; in that repository run `git fetch <remote>`, then `git branch --set-upstream-to=<remote>/main main`, or `git branch --track main <remote>/main` when there is no local `main`";
 }
 
 // Returns the shared branch a worktree's session lands on; empty means the primary branch, which is also the target of a
@@ -387,8 +393,8 @@ std::optional<std::wstring> ReadSharedTarget(std::wstring_view repository, const
 }
 
 // A shared branch has no local branch, so its tip is the remote-tracking ref of the last fetch.  Fails for a branch
-// ReadSharedTarget could not read.
-std::optional<SessionTarget> ResolveSessionTarget(std::wstring_view repository, const std::optional<std::wstring>& rOptionalSharedBranch)
+// ReadSharedTarget could not read.  Sets rFailure only when a shared target cannot read pushed main.
+std::optional<SessionTarget> ResolveSessionTarget(std::wstring_view repository, const std::optional<std::wstring>& rOptionalSharedBranch, std::string& rFailure)
 {
 	if (!rOptionalSharedBranch)
 	{
@@ -406,10 +412,11 @@ std::optional<SessionTarget> ResolveSessionTarget(std::wstring_view repository, 
 	}
 	else
 	{
-		std::optional<PrimaryUpstream> optionalUpstream = ResolvePrimaryUpstream(repository);
+		std::optional<PrimaryUpstream> optionalUpstream = ResolvePrimaryUpstream(repository, true);
 		std::optional<std::string> optionalPushedMainCommit = optionalUpstream ? ResolveRepositoryCommit(repository, optionalUpstream->trackingReference) : std::nullopt;
 		if (!optionalPushedMainCommit)
 		{
+			rFailure = DescribeUnknownPushedMain(repository);
 			return std::nullopt;
 		}
 		target.reference = L"refs/remotes/" + optionalUpstream->remote + L"/" + target.sharedBranch;
@@ -695,7 +702,8 @@ static bool PrimaryProjectHeadsMatch(const std::vector<PrivateProjectHead>& rLef
 
 bool IsPrimaryTipUnchanged(std::wstring_view repository, const SessionTarget& rExpectedTarget, const std::vector<PrivateProjectHead>& rExpectedProjects)
 {
-	std::optional<SessionTarget> optionalTarget = ResolveSessionTarget(repository, rExpectedTarget.sharedBranch);
+	std::string ignoredTargetFailure;
+	std::optional<SessionTarget> optionalTarget = ResolveSessionTarget(repository, rExpectedTarget.sharedBranch, ignoredTargetFailure);
 	if (!optionalTarget)
 	{
 		return false;

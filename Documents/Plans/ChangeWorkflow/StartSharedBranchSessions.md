@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-27T18:09:21.683Z","dependsOn":["Documents/Plans/Tools/NameMainForSharedClaims.md"],"tier":3} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-27T18:09:21.683Z","dependsOn":[],"tier":3} -->
 # Start Sessions on Shared Branches
 
 ## Context
@@ -37,6 +37,13 @@ Three messages of the claim script are wrong or incomplete for a shared session:
 - The same `message` can end with "the remote claim ref was not deleted" and the
   reason. The script retries and loses it, although that marker keeps the Plan
   held for other computers.
+
+The list script drops such text too. When `plan list` fails,
+`.agents/skills/next-plan/scripts/Get-NextPlanList.ps1` (line 24) reports only
+"WorktreeCli plan list failed:" and the code. WorktreeCli's `RunList`
+(`Tools/WorktreeCli/PlanScheduler.cpp`) also returns a `message`: for a shared
+target whose pushed main is unknown it holds the remedy, and for a private
+project with no initial commit it names the project and the cause.
 
 `.agents/skills/next-plan/scripts/Defer-NextPlan.ps1` needs no change: it
 already reports `remoteFailure`, and its early exit without a claim skips
@@ -77,6 +84,30 @@ Options:
 Record the user's answer, and after a yes the results, in `Design.txt`
 `## Decisions`, where the last Plan reads them.
 
+**May a shared claim replace this computer's own leftover marker?** `Design.txt`
+`## Decisions` lists this rule as decided by the manager and not confirmed by
+the user. WorktreeCli already follows it: in `ClaimRemotePlan`
+(`Tools/WorktreeCli/PlanRemoteClaims.cpp`), a `plan claim-next` with a shared
+target pushes over this computer's marker of the Plan it is claiming when no
+local claim holds that Plan. This Plan is the next to rely on it, because the
+claim script's new text about a leftover marker states it. The answer is needed
+before this Plan's first edit.
+
+Options:
+
+1. **Yes, keep it (recommended).** A shared session that was killed, or a claim
+   whose marker could not be deleted, does not block the next shared claim of
+   that Plan on this computer. The marker is this computer's own, and no local
+   claim uses it.
+2. **No, only a main session removes it.** A shared session then never touches a
+   marker other than that of a claim it holds. Until a main session on this
+   computer claims or releases a Plan, shared sessions here cannot claim that
+   Plan again. This needs a change in `Tools/WorktreeCli/`, which is out of
+   scope here, so make no edit and return this Plan for a new draft.
+
+After a yes, move the rule in `Design.txt` `## Decisions` to the list of what
+the user chose.
+
 ## Design
 
 First check, before the trial push and any edit: with the provisioned
@@ -101,6 +132,8 @@ is not promoted yet; stop and report it. Then settle `## Unresolved decisions`.
   three wait-budget messages carry WorktreeCli's last `message` when it named a
   moved branch, and a marker that was not deleted reaches the final result
   through `$remoteReleaseFailures` even when a retry succeeds.
+- The list script adds WorktreeCli's `message`, when there is one, to its own
+  message about a failed `plan list`, for every target.
 - `Provision-WorktreeThirdParty.ps1` names bringing main in as the way out of a
   pin mismatch on a shared target.
 - `Test-AgentThirdPartyInputPath` in `.agents/scripts/AgentScriptCommon.psm1`
@@ -131,10 +164,11 @@ independently owned subsystems.
 
 ## In scope
 
-No edit before the user answers. After the answer:
+No edit before the user answers both questions, and none after a no to the
+second. Otherwise:
 
-- The trial push, only after the user's explicit yes, and the record of the
-  answer in `Design.txt` `## Decisions`.
+- The trial push, only after the user's explicit yes, and the record of both
+  answers in `Design.txt` `## Decisions`.
 - `AgentWorktreeSession.psm1`: the functions named above;
   `Get-AgentWorktreeSessionContext`: `-Fetch`, `PrimaryReference`, the read of
   `$primaryTip`, and the `--fork-point` lookup.
@@ -143,7 +177,7 @@ No edit before the user answers. After the answer:
 - `Repair-SessionForkPoint.ps1`: the context call and the `--fork-point` lookup.
 - `Reset-AgentWorktree.ps1`: the context call.
 - `Get-NextPlanContext`: `-Fetch` and `TargetReference`; `Get-NextPlanList.ps1`:
-  its context call.
+  its context call and its message for a failed `plan list`.
 - `Invoke-NextPlanClaim.ps1`: `Test-TipsAdvancedSinceSync`, the two context
   calls, and the messages named above.
 - `Provision-WorktreeThirdParty.ps1`: the pin-mismatch message.
@@ -173,9 +207,10 @@ The fixture is `Design.txt` `## Check fixture`. Only the trial push touches the
 real remote, and no check uses `/agent-harness`.
 
 - The first check in `## Design` passes.
-- The user's observed answer about the trial push was on record before the first
-  other edit. After a yes, the five results are the expected ones and the trial
-  branch is gone.
+- The user's observed answers to both questions were on record before the first
+  other edit. After a yes to the trial push, the five results are the expected
+  ones and the trial branch is gone. After a yes to the marker rule,
+  `Design.txt` no longer lists it as unconfirmed.
 - Start, reset, reattach. `primaryA` holds one unpushed main commit, a stand-in
   for `Initialize-AgentWorktreeSession.ps1` only records the config, and the
   client arguments are `--version`:
@@ -198,11 +233,13 @@ real remote, and no check uses `/agent-harness`.
   When the branch keeps moving until the wait budget ends, the message names the
   moved branch.
 - In a main session, the start, reset, list, claim, and sync scripts give the
-  same results as before the change, apart from the corrected marker text, and
-  make no extra fetch.
+  same results as before the change, apart from the corrected marker text and
+  the list script's fuller failure message, and make no extra fetch.
+- By code read, the list script's failure message holds WorktreeCli's `message`
+  when there is one and is unchanged when there is none.
 - By code read, `Test-AgentThirdPartyInputPath` has the same three roots, case
   rule, and Markdown exclusion as the code it replaces, and every other behavior
-  change sits behind the shared-target test.
+  change sits behind the shared-target test, apart from those two message texts.
 - `Invoke-StaticChecks.ps1` reports no failure.
 
 ## Notes

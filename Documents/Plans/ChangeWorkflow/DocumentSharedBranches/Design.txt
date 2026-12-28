@@ -59,9 +59,9 @@ Decided by the manager, not yet confirmed by the user when this was written:
 - The session context keeps `PrimaryBranch` and `PrimaryTip` and gains
   `PrimaryReference`: `refs/heads/<branch>` as today, or
   `refs/remotes/<remote>/shared/<name>` for a shared target.
-- The remote and pushed main never come from the branch open in the primary
-  checkout. The Plan `Documents/Plans/Tools/NameMainForSharedClaims.md` decides
-  how main is named and writes the rule here. Until it has, this line is open.
+- The remote and pushed main are the upstream of local `main`, read by the name
+  `refs/heads/main`, never from the branch open in the primary checkout. Without
+  a fetched upstream, an operation that needs pushed main's commit is refused.
 - The context gains a `-Fetch` switch. For a shared target it runs one
   `git fetch --prune` naming both pushed main and `refs/heads/shared/*`, so both
   tips come from one reply and a deleted shared branch disappears locally. For
@@ -93,7 +93,7 @@ holds this work, because sessions run the scripts of their own branch.
 
 ## Plans and claims
 
-WorktreeCli already does this part, apart from how it finds pushed main:
+WorktreeCli already does this part:
 
 - A shared session reads the shared tip wherever a main session reads the main
   tip. Every Plan present at the merge base of pushed main and the shared tip

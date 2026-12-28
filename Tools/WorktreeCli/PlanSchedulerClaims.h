@@ -51,7 +51,7 @@ struct PrivateProjectHeadFailure
 	std::string message;
 };
 
-// The Git remote branch the primary checkout's branch tracks.
+// The Git remote branch that the primary checkout's branch tracks, or that local main tracks for a shared target.
 struct PrimaryUpstream
 {
 	std::wstring remote;
@@ -66,7 +66,7 @@ struct SessionTarget
 	std::wstring sharedBranch;
 	std::wstring reference;
 	std::string commit;
-	// The primary branch's remote-tracking commit; set only for a shared target.
+	// The commit of the remote-tracking ref local main tracks; set only for a shared target.
 	std::string pushedMainCommit;
 };
 
@@ -93,9 +93,10 @@ std::optional<std::string> ResolvePrimaryReference(std::wstring_view repository)
 std::optional<std::string> ResolveCommit(const std::filesystem::path& rWorktree, std::wstring_view revision);
 std::optional<std::string> ResolveRepositoryCommit(std::wstring_view repository, std::wstring_view revision);
 std::vector<std::string_view> SplitTerminatedFields(std::string_view text);
-std::optional<PrimaryUpstream> ResolvePrimaryUpstream(std::wstring_view directory);
+std::optional<PrimaryUpstream> ResolvePrimaryUpstream(std::wstring_view directory, bool bSharedTarget);
+std::string DescribeUnknownPushedMain(std::wstring_view directory);
 std::optional<std::wstring> ReadSharedTarget(std::wstring_view repository, const std::filesystem::path& rWorktree);
-std::optional<SessionTarget> ResolveSessionTarget(std::wstring_view repository, const std::optional<std::wstring>& rOptionalSharedBranch);
+std::optional<SessionTarget> ResolveSessionTarget(std::wstring_view repository, const std::optional<std::wstring>& rOptionalSharedBranch, std::string& rFailure);
 std::optional<std::unordered_set<std::wstring>> ListInheritedPlans(std::wstring_view repository, const SessionTarget& rTarget);
 bool FindPrivateProjectRepositories(const std::filesystem::path& rWorktree, std::vector<PrivateProjectRepository>& rRepositories, PrivateProjectHeadFailure& rFailure);
 bool ResolvePrivateProjectHeads(const std::filesystem::path& rWorktree, std::vector<PrivateProjectHead>& rHeads, PrivateProjectHeadFailure& rFailure);

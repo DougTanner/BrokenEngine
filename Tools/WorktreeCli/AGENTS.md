@@ -59,11 +59,10 @@ never build or modify that output; source changes use the `/compile`
   claims past a prerequisite landed after its baseline, while reading the exact
   bytes the selector uses from the session tree. On a shared target, `list`
   marks inherited main Plans and private project Plans `excluded`, and
-  `claim-next` never picks one, even when `--plan` names it; for main Plans this
-  fails while the primary checkout has a branch open whose upstream is older
-  than pushed main. Each session private project clone's `HEAD` must stand in
-  the same relation to its primary `HEAD`, whose Plans join the target tip
-  whether or not the session holds a clone.
+  `claim-next` never picks one, even when `--plan` names it. Each session
+  private project clone's `HEAD` must stand in the same relation to its primary
+  `HEAD`, whose Plans join the target tip whether or not the session holds a
+  clone.
   WorktreeCli alone compares a targeted request with an existing session claim:
   `claim-status --plan` and `claim-next --plan` return `claim-plan-mismatch`
   with the differing normalized `requestedPlan` and `heldPlan`, leaving the
@@ -161,11 +160,13 @@ states the value it expects at the ref, so of two racing computers one wins.
   who can read the repository can list them, so add nothing that identifies a
   person, computer, or Plan. A record this version cannot read counts as held by
   another computer and is freed only by deleting its ref by hand.
-- **Fetch only.** A claim fetches the primary branch's upstream into its
-  tracking ref, the claim refs into local copies, and, for a shared target, that
-  branch into its tracking ref in the same call. It never moves local primary or
-  changes its index, working tree, or any other branch, tag, or stash. Returning
-  a claim the session already holds uses no network.
+- **Fetch only.** The remote's primary is the upstream of the branch the primary
+  checkout has open, or, for a shared target, of local `main`, whatever branch
+  is open. A claim fetches it into its tracking ref, the claim refs into local
+  copies, and, for a shared target, the shared branch into its tracking ref in
+  the same call. It never moves local primary or changes its index, working
+  tree, or any other branch, tag, or stash. Returning a claim the session
+  already holds uses no network.
 - **Refusal.** A Plan whose ref another computer holds, or that the remote's
   primary changed or deleted since its merge base with local primary, is
   skipped; a targeted claim then returns `none` with the cause in `remoteHold`.
@@ -194,11 +195,16 @@ states the value it expects at the ref, so of two racing computers one wins.
   `remoteFailure`. No cleanup deletes another computer's ref, whatever its age.
 - **Failure.** `claim-next` returns `remote-claims-unavailable`, exit
   `kiExitFailure`, and claims nothing when the remote cannot be reached or
-  refuses the write, when the primary branch has no upstream on a remote or no
-  common history with it, or when the deadline its remote Git calls share
+  refuses the write, when a primary target's primary branch has no upstream on
+  a remote, when the primary branch has no common history with the remote's
+  primary, or when the deadline its remote Git calls share
   (`kiRemoteDeadlineSeconds`) passes during one of them or before the local
-  claim write starts. `unclaim` still returns `released` and adds the failure
-  text as `remoteFailure`.
+  claim write starts. For a shared target whose local `main` has no fetched
+  upstream on a remote, `validate` (without `--lint-only`), `list`, and
+  `claim-next` return `primary-revision-failed` with the remedy in `message`.
+  `unclaim` still returns `released` and adds the failure text as
+  `remoteFailure`. For a shared target, a `main` without an upstream is such a
+  failure; an upstream not fetched yet is not, because `unclaim` fetches it.
 - **Waiting.** Remote Git calls run under the scheduler guard, never under the
   landing guard, so a landing's `unclaim` can wait for another session's remote
   calls while it holds the landing lock.

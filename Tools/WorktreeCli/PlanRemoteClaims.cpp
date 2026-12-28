@@ -71,7 +71,7 @@ static bool RunRemoteGit(RemoteClaimRun& rRun, const RemoteClaimRepository& rRep
 	return false;
 }
 
-static bool ResolveUpstream(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository)
+static bool ResolveUpstream(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository, bool bSharedTarget)
 {
 	std::string directory = WideToUtf8(rRepository.directory);
 	std::optional<std::string> optionalRemotes = RunRepositoryGit(rRepository, {L"remote"});
@@ -84,10 +84,10 @@ static bool ResolveUpstream(RemoteClaimRun& rRun, RemoteClaimRepository& rReposi
 	{
 		return true;
 	}
-	std::optional<PrimaryUpstream> optionalUpstream = ResolvePrimaryUpstream(rRepository.directory);
+	std::optional<PrimaryUpstream> optionalUpstream = ResolvePrimaryUpstream(rRepository.directory, bSharedTarget);
 	if (!optionalUpstream)
 	{
-		rRun.failure = "the primary branch of '" + directory + "' has no upstream on a Git remote; set one there with `git branch --set-upstream-to=<remote>/<branch>`, then claim again";
+		rRun.failure = bSharedTarget ? DescribeUnknownPushedMain(rRepository.directory) : "the primary branch of '" + directory + "' has no upstream on a Git remote; set one there with `git branch --set-upstream-to=<remote>/<branch>`, then claim again";
 		return false;
 	}
 	rRepository.remote = std::move(optionalUpstream->remote);
@@ -319,7 +319,7 @@ static bool ReadRemoteChangedPlans(RemoteClaimRun& rRun, RemoteClaimRepository& 
 // a new claim passes an empty hash.  Also empty for a repository without a remote, whose remote field stays empty.
 static std::optional<std::vector<std::wstring>> FetchDeletableRefs(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository, bool bSharedTarget, std::wstring_view releasedHash)
 {
-	if (!ResolveUpstream(rRun, rRepository))
+	if (!ResolveUpstream(rRun, rRepository, bSharedTarget))
 	{
 		return std::nullopt;
 	}

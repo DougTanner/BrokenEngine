@@ -255,7 +255,12 @@ static int64_t RunValidate(const Arguments& rArguments)
 		std::unordered_map<std::wstring, Plan> primaryPlans;
 		PrivateProjectHeadFailure headFailure {};
 		std::vector<PrivateProjectHead> primaryProjects;
-		std::optional<SessionTarget> optionalTarget = ResolveSessionTarget(repository, ReadSharedTarget(repository, worktree));
+		std::string targetFailure;
+		std::optional<SessionTarget> optionalTarget = ResolveSessionTarget(repository, ReadSharedTarget(repository, worktree), targetFailure);
+		if (!targetFailure.empty())
+		{
+			return Failure("primary-revision-failed", targetFailure);
+		}
 		if (optionalTarget && BuildPrimaryTipPlans(repository, worktree, *optionalTarget, primaryPlans, headFailure, primaryProjects))
 		{
 			bool bLandingAfter = false;
@@ -333,10 +338,11 @@ static int64_t RunList(const Arguments& rArguments)
 	{
 		return Failure("invalid-context");
 	}
-	std::optional<SessionTarget> optionalTarget = ResolveSessionTarget(repository, ReadSharedTarget(repository, worktree));
+	std::string targetFailure;
+	std::optional<SessionTarget> optionalTarget = ResolveSessionTarget(repository, ReadSharedTarget(repository, worktree), targetFailure);
 	if (!optionalTarget)
 	{
-		return Failure("primary-revision-failed");
+		return !targetFailure.empty() ? Failure("primary-revision-failed", targetFailure) : Failure("primary-revision-failed");
 	}
 	// Listing reads only committed trees, so any session on the target line is a legitimate view: behind the
 	// target tip, or ahead of it after landing preparation rebased the session onto the current tip.
@@ -561,13 +567,14 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 	{
 		return Failure("local-app-data-unavailable");
 	}
-	std::optional<SessionTarget> optionalTarget = ResolveSessionTarget(repository, ReadSharedTarget(repository, worktree));
+	std::string targetFailure;
+	std::optional<SessionTarget> optionalTarget = ResolveSessionTarget(repository, ReadSharedTarget(repository, worktree), targetFailure);
 	if (!optionalTarget)
 	{
-		return Failure("primary-revision-failed");
+		return !targetFailure.empty() ? Failure("primary-revision-failed", targetFailure) : Failure("primary-revision-failed");
 	}
 	bool bSharedTarget = !optionalTarget->sharedBranch.empty();
-	// Remote claims compare local primary with its upstream, whatever the session's target is.
+	// Remote claims compare local primary with its upstream, or with pushed main for a shared target.
 	std::optional<std::string> optionalPrimaryCommit = bSharedTarget ? ResolveCommit(*optionalPrimaryWorktree, L"HEAD") : optionalTarget->commit;
 	if (!optionalPrimaryCommit)
 	{

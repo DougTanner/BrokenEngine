@@ -101,8 +101,7 @@ The fixture is `Design.txt` `## Check fixture`.
 
 ## Coordination
 
-The support folder `DocumentSharedBranches/` also serves
-`Documents/Plans/Tools/NameMainForSharedClaims.md` and, beside this file,
+The support folder `DocumentSharedBranches/` also serves, beside this file,
 `StartSharedBranchSessions.md`, `RouteSharedBranchReviews.md`, and
 `LandOnSharedBranches.md`. Do not complete, reject, or move this Plan before
 them.

@@ -40,7 +40,7 @@ a cycle, or it is absent or invalid at the target tip, which
 `Tools/WorktreeCli/AGENTS.md` `## Executable and Commands` defines. A session
 whose target is a shared branch also excludes every private project Plan and
 every inherited main Plan, one present at the merge base of the target tip and
-the primary branch's remote-tracking ref; a shared Plan that depends on a main
+the remote-tracking ref of local `main`; a shared Plan that depends on a main
 Plan stays blocked until main without that Plan is merged into the shared
 branch.
 

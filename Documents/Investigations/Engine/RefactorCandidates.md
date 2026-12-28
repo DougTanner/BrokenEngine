@@ -19,6 +19,14 @@ log removes each row it handles.
 
 ## Entries
 
+- 2026-12-28 claude/ec564841-9566-469b-b8b4-2885244f829c —
+  Tools/WorktreeCli/PlanSchedulerClaims.cpp:397 — have `ResolveSessionTarget`
+  set `rFailure` on every path that returns no target, not only when pushed main
+  is unknown, so callers always have a message to report; in `RunValidate`, a
+  main target that cannot be resolved currently skips healing silently, so its
+  check needs a deliberate choice between failing and skipping — makes
+  unnecessary: Tools/WorktreeCli/PlanScheduler.cpp:345,
+  Tools/WorktreeCli/PlanScheduler.cpp:574
 - 2026-12-27 claude/b7a3209d-4903-4839-964e-0ae33357ea0b —
   Tools/WorktreeCli/PlanRemoteClaims.cpp:513 — Read the local primary commit and
   list the Plan there only when the target is primary. Since the rework, a
@@ -30,11 +38,12 @@ log removes each row it handles.
   Tools/WorktreeCli/PlanRemoteClaims.cpp:320 — Limit `FetchDeletableRefs` to
   resolving the upstream, loading the computer id and fetching.
   `PrepareRemoteClaims` would then list leftovers only for a primary target, and
-  `ReleaseRemoteClaim` would choose between leftovers and the released ref. A
-  shared `claim-next` can never have a ref to delete at this point, yet it
-  passes an empty hash that no ref can match. — makes unnecessary: the
-  `bSharedTarget` and `releasedHash` parameters, and the empty-hash lookup at
-  Tools/WorktreeCli/PlanRemoteClaims.cpp:344 reached from
+  `ReleaseRemoteClaim` would choose between leftovers and the released ref. For
+  a shared target `PrepareRemoteClaims` never has a ref to delete, because the
+  later claim replaces this computer's own ref for the same Plan, yet it passes
+  an empty hash that no ref can match. `ResolveUpstream` still needs
+  `bSharedTarget`. — makes unnecessary: the `releasedHash` parameter, and the
+  empty-hash lookup at Tools/WorktreeCli/PlanRemoteClaims.cpp:344 reached from
   Tools/WorktreeCli/PlanRemoteClaims.cpp:354
 - 2026-12-27 claude/b7a3209d-4903-4839-964e-0ae33357ea0b —
   Tools/WorktreeCli/PlanRemoteClaims.cpp:496 — have `DeleteLeftoverRefs` always
