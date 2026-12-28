@@ -665,7 +665,7 @@ void Replay::SaveLoadReplay()
 
 			mReplayWriters.clear();
 
-			// Write replay metadata for F8 load
+			// Write replay metadata for Ctrl+F8 load
 			bool bMetadataWritten = !ReplayHarnessRigs::ConsumePersistenceFailure(*this, ReplayHarnessRigs::PersistenceFailurePoint::kMetadata) && game::WriteReplayMetadata(ReplayArtifactFilename(ReplayArtifactKind::kMeta, 0, -1));
 			bReplayWritten = bMetadataWritten && bReplayWritten;
 

@@ -30,9 +30,25 @@ enum class GamepadButtons : uint8_t
 	kGamepadMenu          = 1ui8 << 7,
 };
 
+enum class KeyModifiers : uint8_t
+{
+	kControl = 1ui8 << 0,
+	kAlt     = 1ui8 << 1,
+};
+
+inline common::Flags<KeyModifiers> HeldKeyModifiers(const bool (&rpbKeys)[kiKeyboardKeyCount])
+{
+	common::Flags<KeyModifiers> modifiers {};
+	modifiers.Set(KeyModifiers::kControl, rpbKeys[VK_CONTROL]);
+	modifiers.Set(KeyModifiers::kAlt, rpbKeys[VK_MENU]);
+	return modifiers;
+}
+
 struct RawInput
 {
 	bool pbKeyboardKeys[kiKeyboardKeyCount] {};
+	// Modifiers held when each key went down; meaningful only while that key is down.
+	common::Flags<KeyModifiers> pModifiersAtPress[kiKeyboardKeyCount] {};
 
 	common::Flags<MouseButtons> mouseButtons {};
 	XMFLOAT2 f2MousePosition {};
@@ -75,6 +91,7 @@ private:
 	HWND mHwnd = nullptr;
 
 	bool mpbKeyboardKeysDown[kiKeyboardKeyCount] {};
+	common::Flags<KeyModifiers> mpModifiersAtPress[kiKeyboardKeyCount] {};
 	Mouse mMouse;
 
 	std::unique_ptr<GamePad> mpGamePad;

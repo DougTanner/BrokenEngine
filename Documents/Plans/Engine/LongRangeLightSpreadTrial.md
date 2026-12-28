@@ -161,9 +161,10 @@ CPU and GPU sides.
   for pass 11, and each is 1.45 times the one before from pass 2 on.
 - The user is the judge, under `.agents/references/visual-verification.md`.
   Run the landed look from the primary checkout and Option 2 from this worktree,
-  one after the other, on the same quicksave of a fight at night (F5 saves and
-  F6 loads in the game; both builds use the same save folder). Look over open
-  sea and beside an island, at default zoom and fully zoomed out, at:
+  one after the other, on the same quicksave of a fight at night (Ctrl+F5
+  saves and Ctrl+F6 loads in the game; both builds use the same save folder).
+  Look over open sea and beside an island, at default zoom and fully zoomed out,
+  at:
   - pixelation: facets or rings within 10 m of a blaster, a beam impact and an
     explosion;
   - diagonal spread: the outline of a lone explosion;

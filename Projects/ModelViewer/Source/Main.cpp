@@ -21,6 +21,11 @@ static int64_t siScreenshotSequence = 0;
 constexpr int kiDataSetSwitch = -1;
 constexpr std::string_view kDataSetPickFile = "ModelViewerDataDirectory.txt";
 
+static bool IsControlFirstPress(LPARAM iLongParameter)
+{
+	return (GetKeyState(VK_CONTROL) & 0x8000) != 0 && (GetKeyState(VK_MENU) & 0x8000) == 0 && (iLongParameter & (1i64 << 30)) == 0;
+}
+
 static LRESULT CALLBACK WindowProcedure(HWND hwnd, UINT uiMessage, WPARAM uiWordParameter, LPARAM iLongParameter)
 {
 	if (uiMessage == WM_APP + 1)
@@ -67,12 +72,12 @@ static LRESULT CALLBACK WindowProcedure(HWND hwnd, UINT uiMessage, WPARAM uiWord
 	switch (uiMessage)
 	{
 		case WM_KEYDOWN:
-			if (uiWordParameter == VK_F4 && (GetKeyState(VK_SHIFT) & 0x8000) == 0 && (GetKeyState(VK_CONTROL) & 0x8000) == 0 && (GetKeyState(VK_MENU) & 0x8000) == 0 && (GetKeyState(VK_LWIN) & 0x8000) == 0 && (GetKeyState(VK_RWIN) & 0x8000) == 0)
+			if (uiWordParameter == VK_F4 && IsControlFirstPress(iLongParameter) && (GetKeyState(VK_SHIFT) & 0x8000) == 0 && (GetKeyState(VK_LWIN) & 0x8000) == 0 && (GetKeyState(VK_RWIN) & 0x8000) == 0)
 			{
 				engine::gbQuit.store(true, std::memory_order_relaxed);
 				return 0;
 			}
-			if (!engine::PhysicalInputSuppressed() && uiWordParameter == VK_F9 && (iLongParameter & (1i64 << 30)) == 0)
+			if (!engine::PhysicalInputSuppressed() && uiWordParameter == VK_F9 && IsControlFirstPress(iLongParameter))
 			{
 				if (sbScreenshotRequested || siScreenshotToken != 0)
 				{
@@ -97,7 +102,7 @@ static LRESULT CALLBACK WindowProcedure(HWND hwnd, UINT uiMessage, WPARAM uiWord
 			}
 			if constexpr (kbDebugInput)
 			{
-				if (uiWordParameter == VK_F3 && (iLongParameter & (1i64 << 30)) == 0)
+				if (uiWordParameter == VK_F3 && IsControlFirstPress(iLongParameter))
 				{
 					engine::gbShowImGui = !engine::gbShowImGui;
 					return 0;

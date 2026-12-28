@@ -8,7 +8,7 @@ namespace engine
 enum class CommandBufferManagerFlags : uint8_t
 {
 	kParticleSemaphoreSignaled = 1 << 0,
-	// Latched in RecordCommandBuffers() so RecordBloom and RenderLightingMain's fBloomStrength stay coherent across F2 and Bloom toggles.
+	// Latched in RecordCommandBuffers() so RecordBloom and RenderLightingMain's fBloomStrength stay coherent across Ctrl+F2 and Bloom toggles.
 	kBloomRecorded = 1 << 1,
 };
 

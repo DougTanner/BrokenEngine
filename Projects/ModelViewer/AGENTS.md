@@ -17,12 +17,12 @@ origin, and Reroll from a random seed, until the cell's `CentredIslands` hold
 that template. The elevation grid keeps the full list, so the viewer's cell
 shows the land the game does.
 
-TAB, Left/Right, SPACE, F3, Q and W/E/R/Backspace act only outside text
+TAB, Left/Right, SPACE, Ctrl+F3, Q and W/E/R/Backspace act only outside text
 editing. TAB and Left/Right act once per non-repeat press and are then withheld
 from ImGui, whose tabbing would start a slider's text entry; during text editing
-they reach ImGui as usual. SPACE, F3 (Debug builds) and the W/E/R/Backspace taps
-act once per non-repeat press after ImGui has seen them; taps apply in received
-order before rendering. Q acts on every press, repeats included.
+they reach ImGui as usual. SPACE, Ctrl+F3 (Debug builds) and the W/E/R/Backspace
+taps act once per non-repeat press after ImGui has seen them; taps apply in
+received order before rendering. Q acts on every press, repeats included.
 
 TAB toggles orbit preview and autonomous flight. Flight adds a Flight tab to the
 right window, selected when TAB enters flight with the panels shown and removed
@@ -89,18 +89,18 @@ and the shader elapsed time; resuming continues without a catch-up interval.
 The camera, sun controls, mode toggle and panels stay usable, and the engine
 debug text area shows PAUSED.
 
-F3 toggles the engine Tweaks screen; while it is open the viewer hides only its
-panel windows, and orbit, sun drag and wheel zoom keep working. Tweaks edits of
-the shared Pbr, SunMoon and color-grading wrappers apply live, are saved to the
-preset only by the next viewer-panel slider edit (which saves every current
+Ctrl+F3 toggles the engine Tweaks screen; while it is open the viewer hides only
+its panel windows, and orbit, sun drag and wheel zoom keep working. Tweaks edits
+of the shared Pbr, SunMoon and color-grading wrappers apply live, are saved to
+the preset only by the next viewer-panel slider edit (which saves every current
 value), are replaced by the next W/E/R load or Backspace reset, and are
 discarded on Q release when made while Q is held.
 
-Bare F4 uses the ordinary window-close path, restoring comparison and releasing
-owners. Modified F4 adds no viewer close binding; Alt-F4 keeps native window
-handling.
+Ctrl+F4, on a first press only, uses the ordinary window-close path, restoring
+comparison and releasing owners. F4 alone or with any other modifier adds no
+viewer close binding; Alt-F4 keeps native window handling.
 
-Outside agent launches, F9 permits one outstanding PNG capture, logged as
+Outside agent launches, Ctrl+F9 permits one outstanding PNG capture, logged as
 successful only from the matching engine capture result after the PNG write;
 queued requests survive Graphics replacement. Once per loaded data set, after a
 completed render, the viewer logs `ModelViewer initial streaming done` when no
@@ -122,7 +122,7 @@ file or any other content gives it with one warning. Picking another set in the
 its project (`DataSet::projectName`), switches after the next completed render
 with no swapchain recreation deferred, so a pending pick waits as long as
 swapchain recreation stays deferred, such as while the window is minimized. The
-window, its size, F3 Tweaks visibility, held Q and the screenshot sequence
+window, its size, Ctrl+F3 Tweaks visibility, held Q and the screenshot sequence
 survive a switch; a window minimized after the switch begins is restored before
 the switched set's Graphics is built; `FileManager` is replaced under
 [File contracts](../../Engine/Source/File/AGENTS.md#file-contracts), with
@@ -163,7 +163,7 @@ owns the gesture until release or cancellation; another button, or dragging
 after UI cancellation, needs a fresh click.
 
 With `--agent-port`, the viewer stays hidden, suppresses startup error dialogs
-and `VK_F9` captures (`engine::PhysicalInputSuppressed()`), initializes Winsock
+and Ctrl+F9 captures (`engine::PhysicalInputSuppressed()`), initializes Winsock
 locally around `engine::AgentCommandServer` so the listener thread joins before
 `WSACleanup`, and serves loopback JSON commands (`status`, `flight`, `capture`,
 `quit`) drained before rendering. `capture` accepts a required output `path`, an

@@ -105,27 +105,9 @@ static char32_t sppTranslatedStrings[][kiLanguageCount][256]
 		U"", // French
 		U"", // German
 	},
-	// kStringFullscreen
-	{
-		U"TOGGLE FULLSCREEN", // English
-		U"", // Chinese
-		U"", // Spanish
-		U"", // Portuguese
-		U"", // French
-		U"", // German
-	},
 	// kStringOpenChat
 	{
 		U"OPEN CHAT", // English
-		U"", // Chinese
-		U"", // Spanish
-		U"", // Portuguese
-		U"", // French
-		U"", // German
-	},
-	// kStringScreenshot
-	{
-		U"SCREENSHOT", // English
 		U"", // Chinese
 		U"", // Spanish
 		U"", // Portuguese

@@ -20,7 +20,7 @@ constexpr int64_t kiTotalKeyActionCount = kiEngineKeyActionCount + kiGameKeyActi
 
 struct KeybindsFile
 {
-	static constexpr int64_t kiVersion = 1;
+	static constexpr int64_t kiVersion = 2;
 
 	ActionBindings pBindings[kiTotalKeyActionCount] {};
 };
@@ -33,9 +33,7 @@ constexpr char kpcKeybindsPath[] = "Keybinds.bin";
 
 constexpr ActionBindings kpDefaultEngineKeybinds[kiEngineKeyActionCount]
 {
-	{.pKeys = {VirtualKey::FromWin32(VK_F1),     VirtualKey::Unbound()}, .eGamepadButton = {}}, // kToggleFullscreen
 	{.pKeys = {VirtualKey::FromWin32(VK_RETURN), VirtualKey::Unbound()}, .eGamepadButton = {}}, // kOpenChat
-	{.pKeys = {VirtualKey::FromWin32(VK_F9),     VirtualKey::Unbound()}, .eGamepadButton = {}}, // kToggleScreenshots
 	{.pKeys = {VirtualKey::FromWin32(VK_OEM_3),  VirtualKey::Unbound()}, .eGamepadButton = {}}, // kToggleObserver
 	{.pKeys = {VirtualKey::FromWin32('W'),       VirtualKey::Unbound()}, .eGamepadButton = {}}, // kCameraMoveForward
 	{.pKeys = {VirtualKey::FromWin32('S'),       VirtualKey::Unbound()}, .eGamepadButton = {}}, // kCameraMoveBack
@@ -96,9 +94,20 @@ XMFLOAT2 InputPoll::MoveAxis() const
 	return f2Move;
 }
 
+bool InputPoll::IsModifiedFunctionKey(VirtualKey key) const
+{
+	common::Flags<KeyModifiers> modifiers = mrCurrent.pModifiersAtPress[key.uiCode];
+	return key.uiCode >= VK_F1 && key.uiCode <= VK_F24 && ((modifiers & KeyModifiers::kControl) || (modifiers & KeyModifiers::kAlt));
+}
+
 bool InputPoll::PressedKey(VirtualKey key) const
 {
 	if (!key.IsBound())
+	{
+		return false;
+	}
+
+	if (IsModifiedFunctionKey(key))
 	{
 		return false;
 	}
@@ -109,6 +118,11 @@ bool InputPoll::PressedKey(VirtualKey key) const
 bool InputPoll::HeldKey(VirtualKey key) const
 {
 	if (!key.IsBound())
+	{
+		return false;
+	}
+
+	if (IsModifiedFunctionKey(key))
 	{
 		return false;
 	}
@@ -157,6 +171,12 @@ bool InputPoll::KeyboardPressed(int64_t iKey) const
 
 	bool bUserInterfaceOwnsKeyboard = (muiPollFlags & kuiFlagUserInterfaceOwnsKeyboard) != 0;
 	return (iKey == VK_TAB || !bUserInterfaceOwnsKeyboard) && mrCurrent.pbKeyboardKeys[iKey] && !mrPrevious.pbKeyboardKeys[iKey];
+}
+
+bool InputPoll::ControlKeyPressed(int64_t iKey) const
+{
+	common::Flags<KeyModifiers> modifiers = mrCurrent.pModifiersAtPress[iKey];
+	return (modifiers & KeyModifiers::kControl) && !(modifiers & KeyModifiers::kAlt) && KeyboardPressed(iKey);
 }
 
 bool InputPoll::MousePressed(MouseButtons eButton) const
@@ -340,7 +360,7 @@ void Input::BeginPoll(bool bLostFocus, bool bMenuVisible, MenuInput& rMenuInput,
 	bool bUserInterfaceOwnsKeyboard = pImGuiContext->PlatformImeData.WantTextInput;
 	rInputPoll.muiPollFlags = (bUserInterfaceOwnsKeyboard ? InputPoll::kuiFlagUserInterfaceOwnsKeyboard : 0) | (bMenuVisible ? InputPoll::kuiFlagMenuVisible : 0);
 
-	bool bAltF4Quit = rRawInput.pbKeyboardKeys[VK_MENU] && rRawInput.pbKeyboardKeys[VK_F4] && !mPreviousRawInput.pbKeyboardKeys[VK_F4];
+	bool bAltF4Quit = (rRawInput.pModifiersAtPress[VK_F4] & KeyModifiers::kAlt) && rRawInput.pbKeyboardKeys[VK_F4] && !mPreviousRawInput.pbKeyboardKeys[VK_F4];
 	if (mStateFlags & InputStateFlags::kCapturingKeybind)
 	{
 		// Suppress normal bindings and menu-back for the entire frame capture is active (including completion/cancel)
@@ -451,7 +471,7 @@ void Input::BeginPoll(bool bLostFocus, bool bMenuVisible, MenuInput& rMenuInput,
 	bool bQuit = bAltF4Quit;
 	if constexpr (kbDebugInput)
 	{
-		bQuit |= rInputPoll.KeyboardPressed(VK_F4);
+		bQuit |= rInputPoll.ControlKeyPressed(VK_F4);
 	}
 	rMenuInput.flags.Set(kQuit, bQuit);
 	rMenuInput.flags.Set(kMouseIsDown, rRawInput.mouseButtons & MouseButtons::kMouseButtonLeft);
@@ -468,10 +488,10 @@ void Input::BeginPoll(bool bLostFocus, bool bMenuVisible, MenuInput& rMenuInput,
 	if constexpr (kbDebugInput)
 	{
 		rMenuInput.flags.Set(kTogglePauseFrame, rInputPoll.KeyboardPressed(VK_SPACE));
-		rMenuInput.flags.Set(kQuicksave, rInputPoll.KeyboardPressed(VK_F5));
-		rMenuInput.flags.Set(kQuickload, rInputPoll.KeyboardPressed(VK_F6));
-		rMenuInput.flags.Set(kSaveReplay, rInputPoll.KeyboardPressed(VK_F7));
-		rMenuInput.flags.Set(kLoadReplay, rInputPoll.KeyboardPressed(VK_F8));
+		rMenuInput.flags.Set(kQuicksave, rInputPoll.ControlKeyPressed(VK_F5));
+		rMenuInput.flags.Set(kQuickload, rInputPoll.ControlKeyPressed(VK_F6));
+		rMenuInput.flags.Set(kSaveReplay, rInputPoll.ControlKeyPressed(VK_F7));
+		rMenuInput.flags.Set(kLoadReplay, rInputPoll.ControlKeyPressed(VK_F8));
 		rMenuInput.flags.Set(kSlowTime, rInputPoll.KeyboardPressed(VK_OEM_MINUS));
 		rMenuInput.flags.Set(kSpeedUpTime, rInputPoll.KeyboardPressed(VK_OEM_PLUS));
 		rMenuInput.flags.Set(kSingleStep, rInputPoll.KeyboardPressed(VK_TAB));
@@ -483,10 +503,10 @@ void Input::BeginPoll(bool bLostFocus, bool bMenuVisible, MenuInput& rMenuInput,
 	rMenuInput.flags.Set(kPauseMenu, !bCaptureSuppressed && (rInputPoll.KeyboardPressed(VK_ESCAPE) || rInputPoll.MousePressed(MouseButtons::kMouseButtonMiddle) || rInputPoll.GamepadPressed(GamepadButtons::kGamepadMenu) || rInputPoll.GamepadPressed(GamepadButtons::kGamepadButtonB)));
 	if constexpr (kbDebugInput)
 	{
-		rMenuInput.flags.Set(kMenuDebugTexture, rInputPoll.KeyboardPressed(VK_F2));
+		rMenuInput.flags.Set(kMenuDebugTexture, rInputPoll.ControlKeyPressed(VK_F2));
 		rMenuInput.flags.Set(kDebugTextureNext, gpCamera->meObserverState != CameraBase::ObserverState::kObserving && rInputPoll.KeyboardPressed(VK_RIGHT));
 		rMenuInput.flags.Set(kDebugTexturePrevious, gpCamera->meObserverState != CameraBase::ObserverState::kObserving && rInputPoll.KeyboardPressed(VK_LEFT));
-		rMenuInput.flags.Set(kMenuTweaks, rInputPoll.KeyboardPressed(VK_F3));
+		rMenuInput.flags.Set(kMenuTweaks, rInputPoll.ControlKeyPressed(VK_F3));
 	}
 
 	const ImGuiWindow* pHoveredWindow = pImGuiContext->HoveredWindow;

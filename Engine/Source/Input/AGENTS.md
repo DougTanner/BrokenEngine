@@ -70,7 +70,13 @@ Global: `gpInput` — constructed in `Main.cpp`, polled only from
 - Debug/profile/screenshot/debug-render keys compile in via `if constexpr` on
   `kbDebugInput` / `kbProfiling` / `kbScreenshots` / `kbDebugRender`, and
   free-camera movement on `kbFreeCamera`. New debug-only keys belong inside
-  those blocks.
+  those blocks. Plain function keys belong to games: poll a new engine
+  function-key shortcut through `InputPoll::ControlKeyPressed`, which fires when
+  the key goes down while Ctrl is held and Alt is not. `Pressed` and `Held`
+  report nothing for a bound function key that went down while Ctrl or Alt was
+  held; every other bound key ignores both. The modifiers at the press
+  (`RawInput::pModifiersAtPress`) decide until the key is released, whatever
+  Ctrl and Alt do after it.
 - Gameplay Observer mode (`CameraBase::ObserverState::kObserving`) is toggled
   by `KeyAction::kToggleObserver` in `GameBase::ProcessInput` (order in
   `../../../Documents/Architecture/FrameUpdatePipeline.md`

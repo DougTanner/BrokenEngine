@@ -28,14 +28,20 @@ enum class AgentScriptStatus : uint8_t
 	kNotInputable, // set_slider target resolved but lacks ImGuiItemStatusFlags_Inputable (e.g. a Button)
 };
 
+enum class AgentScriptFlags : uint8_t
+{
+	kHasWindow = 1 << 0, // click / set_slider: pcWindow filters the target
+	kControl   = 1 << 1, // key: hold Ctrl in the same frames as the key
+};
+
 // Immutable configuration a command hands to BeginScript(). Fixed-size (no heap); string params are bounded buffers.
 struct AgentScript
 {
 	AgentScriptKind eKind = AgentScriptKind::kClick;
+	common::Flags<AgentScriptFlags> flags {};
 
 	char pcLabel[64] {};   // click / set_slider target
 	char pcWindow[32] {};  // optional window filter
-	bool bHasWindow = false;
 
 	char pcValueText[32] {}; // set_slider value text (ASCII, typed via ImGui temp-input)
 

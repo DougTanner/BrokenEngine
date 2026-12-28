@@ -265,15 +265,14 @@ when that window must be observed or clicked.
   direct PNG, and all other formats require `raw:true` (writing `.bin`), as
   enforced by `ValidateDumpRenderTargetRequest`. The default base path is
   `%TEMP%\Screenshots\dump_<name>_N`. Requires `kbScreenshots`.
-- `describe_ui`: no params. Returns UI state, `tweaksVisible` (true while the F3
-  Tweaks overlay is shown), game flags, framebuffer, windows, and labeled
-  items with rect/disabled/checked/inputable/visible fields. Items include
-  offscreen and clipped ones with `visible:false` (`### Client command
-  behavior`). An item is named by its `window` plus its full `label`; a label
-  whose visible text repeats within one window carries a hidden `##<section>`
-  suffix, such as `Low##Terrain Shadows`. Menu
-  controls created with `MenuUtils::WrapperSlider` and
-  `MenuUtils::WrapperPlusMinus`, and Tweaks sliders created with
+- `describe_ui`: no params. Returns UI state, `tweaksVisible` (Tweaks overlay
+  shown), game flags, framebuffer, windows, and labeled items with
+  rect/disabled/checked/inputable/visible fields. Items include offscreen and
+  clipped ones with `visible:false` (`### Client command behavior`). An item is
+  named by its `window` plus its full `label`; a label whose visible text
+  repeats within one window carries a hidden `##<section>` suffix, such as
+  `Low##Terrain Shadows`. Menu controls created with `MenuUtils::WrapperSlider`
+  and `MenuUtils::WrapperPlusMinus`, and Tweaks sliders created with
   `TweaksScreen::WrapperSlider`, also include optional `value` text for the
   current numeric value, using the control's display format. Other items omit
   the field; checkbox state and radio controls created with
@@ -295,17 +294,17 @@ when that window must be observed or clicked.
   target is not activated and nothing is typed; the reply reports
   `enabled:false`. An inputable text field is typed into the same way, and
   Enter submits it. Returns found/enabled. Tweaks overlay sliders are reachable
-  only in Debug clients, where `kbDebugInput` lets F3 open the overlay; in
-  Profile and Release clients they fail with `no widget matches label`.
-- `key`: `{"key":name,"holdFrames"?:1}`. `holdFrames` is an integer in `0..1798`
-  (default `1`); a value outside that range is a parameter error. The limit
-  counts client drains/frames rather than wall-clock time, so duration varies
-  with the client drain rate. Supports case-insensitive single letters/digits
-  and `F1`–`F24`; exact uppercase `ESC`/`ESCAPE`, `SPACE`, `TAB`,
-  `ENTER`/`RETURN`, `BACKSPACE`, `DELETE`, `UP`/`DOWN`/`LEFT`/`RIGHT`. Returns
-  `{"ok":true}`. While the client is not rendering (minimized or swapchain
-  recreate deferred), only the RawInput overlay takes effect; `key` sends no
-  ImGui event.
+  only in Debug clients, where `kbDebugInput` lets Ctrl+F3 open the overlay;
+  in Profile and Release clients they fail with `no widget matches label`.
+- `key`: `{"key":name,"holdFrames"?:1,"ctrl"?:bool}`. `ctrl:true` holds Ctrl
+  for the same frames (default: `CommandKey`). `holdFrames` is an integer in
+  `0..1798` (default `1`); any other value is a parameter error. The limit
+  counts client drains/frames, not wall-clock time, so duration varies with the
+  drain rate. Supports case-insensitive single letters/digits and `F1`–`F24`;
+  exact uppercase `ESC`/`ESCAPE`, `SPACE`, `TAB`, `ENTER`/`RETURN`, `BACKSPACE`,
+  `DELETE`, `UP`/`DOWN`/`LEFT`/`RIGHT`. Returns `{"ok":true}`. While the client
+  is not rendering (minimized or swapchain recreate deferred), only the RawInput
+  overlay takes effect; `key` sends no ImGui event.
 - `type_text`: `{"text":string}`. Types the UTF-8 text into the active ImGui
   text field through ImGui character input, then presses and releases Enter on
   its own frames. An empty string only presses Enter. A missing, non-string, or
@@ -320,9 +319,8 @@ when that window must be observed or clicked.
   `{"ok":true}`.
 - `describe_scene`: no params; the engine command reads none, and a project may
   take it over to add parameters and fields. Returns
-  `camera{basisCoord,eye,visibleArea,lod}`, `uiState`, `tweaksVisible` (true
-  while the F3 Tweaks overlay is shown), `gameFlags`, `tick`, `clientGridCoord`,
-  `subscribedCoords`,
+  `camera{basisCoord,eye,visibleArea,lod}`, `uiState`, `tweaksVisible`,
+  `gameFlags`, `tick`, `clientGridCoord`, `subscribedCoords`,
   `cellStates[{coord,confirmedTick,confirmedOffset,highWaterValidatedTick,lastFullStateTick,snapshotHead,snapshotCount,lastRenderedTick,serverUpdateCount,lastReplayConfirmedTick,lastReplayServerUpdateCount,stuckFrameCount,pendingFullStateTick:int|null,firstServerUpdateTick:int|null,lastServerUpdateTick:int|null,tailTick}]`,
   and `islands[{coord,local,rotation,footprint?}]`. `camera.basisCoord` is the
   cell the camera's own values are local to: `eye` and `visibleArea` are in that

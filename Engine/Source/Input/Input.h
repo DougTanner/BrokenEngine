@@ -8,8 +8,8 @@
 namespace engine
 {
 
-// MenuInputFlags carries fixed and debug inputs. Query remappable fullscreen, chat, and screenshot actions
-// through InputPoll::Pressed(KeyAction).
+// MenuInputFlags carries fixed and debug inputs. Query remappable actions such as chat through
+// InputPoll::Pressed(KeyAction).
 enum class MenuInputFlags : uint64_t
 {
 	kPauseMenu            = 0x00000001,
@@ -99,12 +99,18 @@ public:
 	bool PressedGamepad(GamepadButtons eButton) const;
 	bool HeldGamepad(GamepadButtons eButton) const;
 	bool KeyboardPressed(int64_t iKey) const;
+	// Engine function-key shortcuts: the key went down with Ctrl held and Alt up.
+	bool ControlKeyPressed(int64_t iKey) const;
 	bool MousePressed(MouseButtons eButton) const;
 	bool GamepadPressed(GamepadButtons eButton) const;
 
 private:
 
 	friend class Input;
+
+	// True for a function key that went down while Ctrl or Alt was held. PressedKey and HeldKey then report nothing until it
+	// is released, so Ctrl+function-key shortcuts and Alt+F4 never also trigger a bound function key.
+	bool IsModifiedFunctionKey(VirtualKey key) const;
 
 	static constexpr uint8_t kuiFlagUserInterfaceOwnsKeyboard = 1ui32 << 0;
 	static constexpr uint8_t kuiFlagCaptureSuppressed         = 1ui32 << 1;

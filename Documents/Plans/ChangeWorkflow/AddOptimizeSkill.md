@@ -25,7 +25,7 @@ ranges. The technique selector is such a toggle.
 
 One statement stands in the way. The `set_slider` entry of
 `command-reference.md` says the Tweaks overlay opens only in Debug clients. The
-code disagrees: `kbDebugInput`, which gates the F3 key and
+code disagrees: `kbDebugInput`, which gates the Ctrl+F3 shortcut and
 `TweaksScreen::Render`, is also true under `BT_PROFILE` in
 `Engine/Source/EngineSwitches.h`. A `runner` that follows the document would
 refuse to switch techniques in the build CPU timings need. This was read from
@@ -33,8 +33,8 @@ the code, not run.
 
 ## Design
 
-First check, before any edit: in a `Profile` client, press `F3`, open the Water
-section, and `click` `Water Disable Beach Waves`. When it answers and the
+First check, before any edit: in a `Profile` client, press `Ctrl+F3`, open the
+Water section, and `click` `Water Disable Beach Waves`. When it answers and the
 picture changes, correct the `set_slider` entry. When it does not, leave the
 entry alone and let the skill compare CPU timings between two builds instead.
 

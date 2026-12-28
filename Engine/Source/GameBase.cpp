@@ -111,7 +111,7 @@ void GameBase::ProcessInput(bool bLostFocus)
 		mMenuFlags.Set(MenuFlags::kMouseVisible);
 	}
 
-	if (inputPoll.Pressed(KeyAction::kToggleFullscreen))
+	if (inputPoll.ControlKeyPressed(VK_F1))
 	{
 		gFullscreen.Toggle();
 	}
@@ -213,7 +213,7 @@ void GameBase::ProcessInput(bool bLostFocus)
 	{
 		// Continuous dev capture queues one-shot requests each frame. An empty path uses the default %TEMP% location.
 		static bool sbContinuousScreenshots = false;
-		if (inputPoll.Pressed(KeyAction::kToggleScreenshots))
+		if (inputPoll.ControlKeyPressed(VK_F9))
 		{
 			sbContinuousScreenshots = !sbContinuousScreenshots;
 		}

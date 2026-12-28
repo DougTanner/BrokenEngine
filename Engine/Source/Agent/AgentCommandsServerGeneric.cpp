@@ -319,7 +319,7 @@ static void CommandReplayPlay([[maybe_unused]] const nlohmann::json& rParameters
 	}
 	else
 	{
-		// Same semantics as F8 / kClientReplayPlaybackRequest: starts playback, or cancels if already replaying.
+		// Same semantics as Ctrl+F8 / kClientReplayPlaybackRequest: starts playback, or cancels if already replaying.
 		if ((!engine::gpReplay->mReplayWriters.empty() || (game::gpGame->mGameFlags & engine::GameFlags::kSaveReplay)))
 		{
 			throw std::runtime_error("replay_play rejected: active or pending recording");

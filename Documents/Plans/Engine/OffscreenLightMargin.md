@@ -55,8 +55,9 @@ its own coverage multiplier, so shadows and water foam keep their size and cost:
 ## Unresolved decisions
 
 How much margin is worth its cost? The user can preview it without a code
-change: F3 Tweaks, `Misc`, `Extra Area`, up to 1.5. That slider also enlarges
-the shadow and foam areas, so it shows the look but overstates the cost.
+change: Ctrl+F3 Tweaks, `Misc`, `Extra Area`, up to 1.5. That slider also
+enlarges the shadow and foam areas, so it shows the look but overstates the
+cost.
 
 - A. Lighting only, 1.5 (recommended). Covers the simulated half-light radius in
   both directions and the simulated 90 percent radius left and right, for about

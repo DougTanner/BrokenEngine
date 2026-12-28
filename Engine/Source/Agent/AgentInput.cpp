@@ -55,7 +55,7 @@ void AgentInput::Finish(AgentScriptStatus eStatus)
 
 bool AgentInput::ActivateTarget()
 {
-	int64_t iIndex = gpAgentUiRegistry->ResolveLabel(mScript.pcLabel, mScript.bHasWindow ? mScript.pcWindow : nullptr);
+	int64_t iIndex = gpAgentUiRegistry->ResolveLabel(mScript.pcLabel, (mScript.flags & AgentScriptFlags::kHasWindow) ? mScript.pcWindow : nullptr);
 	if (iIndex == AgentUiRegistry::kiNotFound)
 	{
 		Finish(AgentScriptStatus::kNotFound);
@@ -185,10 +185,15 @@ void AgentInput::AdvanceFrame()
 
 		case AgentScriptKind::kKey:
 		{
-			// Overlay sink only: hold the synthetic VK down for iHoldFrames, then release, driving KeyboardPressed edges.
+			// Overlay sink only: hold the synthetic VK (and Ctrl with kControl) down for iHoldFrames, then release, driving
+			// KeyboardPressed edges.
 			if (miPhase == 0)
 			{
 				mpbSyntheticKeys[mScript.iVirtualKey] = true;
+				if (mScript.flags & AgentScriptFlags::kControl)
+				{
+					mpbSyntheticKeys[VK_CONTROL] = true;
+				}
 				miPhase = 1;
 				miPhaseFrame = 0;
 				return;
@@ -198,6 +203,10 @@ void AgentInput::AdvanceFrame()
 				if (++miPhaseFrame >= mScript.iHoldFrames)
 				{
 					mpbSyntheticKeys[mScript.iVirtualKey] = false;
+					if (mScript.flags & AgentScriptFlags::kControl)
+					{
+						mpbSyntheticKeys[VK_CONTROL] = false;
+					}
 					miPhase = 2;
 				}
 				return;
@@ -265,6 +274,8 @@ void AgentInput::Overlay(RawInput& rRawInput)
 		if (mpbSyntheticKeys[i])
 		{
 			rRawInput.pbKeyboardKeys[i] = true;
+			// A script presses and releases its key and Ctrl together, so the synthetic modifiers held now are those at the press.
+			rRawInput.pModifiersAtPress[i] = HeldKeyModifiers(mpbSyntheticKeys);
 		}
 	}
 

@@ -721,7 +721,7 @@ static void FillLabelTarget(const nlohmann::json& rParameters, engine::AgentScri
 	if (rParameters.contains("window"))
 	{
 		CopyStringParameter(rScript.pcWindow, rParameters.at("window").get<std::string>());
-		rScript.bHasWindow = true;
+		rScript.flags.Set(engine::AgentScriptFlags::kHasWindow);
 	}
 }
 
@@ -796,7 +796,7 @@ static void CommandClick(const nlohmann::json& rParameters, [[maybe_unused]] nlo
 	FillLabelTarget(rParameters, script);
 	bool bDescribeUiAfter = !rParameters.contains("describeUiAfter") || rParameters.at("describeUiAfter").get<bool>();
 	ThrowIfClientNotRendering();
-	BeginScriptAndDefer(script, bDescribeUiAfter, true, script.bHasWindow, script.pcWindow);
+	BeginScriptAndDefer(script, bDescribeUiAfter, true, script.flags & engine::AgentScriptFlags::kHasWindow, script.pcWindow);
 }
 
 // set_slider {label, window?, value}: activate the slider into ImGui temp-input unless it is disabled, type the value,
@@ -813,10 +813,11 @@ static void CommandSetSlider(const nlohmann::json& rParameters, [[maybe_unused]]
 	double fValue = rParameters.at("value").get<double>();
 	std::snprintf(script.pcValueText, sizeof(script.pcValueText), "%g", fValue);
 	ThrowIfClientNotRendering();
-	BeginScriptAndDefer(script, false, true, script.bHasWindow, script.pcWindow);
+	BeginScriptAndDefer(script, false, true, script.flags & engine::AgentScriptFlags::kHasWindow, script.pcWindow);
 }
 
-// key {key, holdFrames?=1}: hold then release a named VK through the RawInput overlay, driving KeyboardPressed edges.
+// key {key, holdFrames?=1, ctrl?=false}: hold then release a named VK, with Ctrl in the same frames when ctrl is true,
+// through the RawInput overlay, driving KeyboardPressed edges.
 static void CommandKey(const nlohmann::json& rParameters, [[maybe_unused]] nlohmann::json& rResult)
 {
 	if (!rParameters.contains("key") || !rParameters.at("key").is_string())
@@ -826,6 +827,7 @@ static void CommandKey(const nlohmann::json& rParameters, [[maybe_unused]] nlohm
 	engine::AgentScript script;
 	script.eKind = engine::AgentScriptKind::kKey;
 	script.iVirtualKey = ParseVirtualKey(rParameters.at("key").get<std::string>());
+	script.flags.Set(engine::AgentScriptFlags::kControl, rParameters.contains("ctrl") && rParameters.at("ctrl").get<bool>());
 	// The key script adds a press advance before the hold and a finish advance after it.
 	static constexpr int64_t kiMaxHoldFrames = engine::AgentCommandServer::kiDeferredTimeoutDrains - 2;
 	script.iHoldFrames = 1;

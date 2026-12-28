@@ -15,9 +15,7 @@ struct EngineKeyActionDescriptor
 
 constexpr EngineKeyActionDescriptor kpEngineKeyActionDescriptors[static_cast<size_t>(KeyAction::kCount)]
 {
-	{.pcId = "KeybindFullscreen",     .eLabel = StandardString::kStringFullscreen},
 	{.pcId = "KeybindOpenChat",       .eLabel = StandardString::kStringOpenChat},
-	{.pcId = "KeybindScreenshot",     .eLabel = StandardString::kStringScreenshot},
 	{.pcId = "KeybindToggleObserver", .eLabel = StandardString::kStringToggleObserver},
 	{.pcId = "KeybindCameraForward",  .eLabel = StandardString::kStringCameraForward},
 	{.pcId = "KeybindCameraBack",     .eLabel = StandardString::kStringCameraBack},
@@ -238,9 +236,7 @@ std::span<const KeyAction> VisibleEngineKeyActions()
 {
 	static constexpr KeyAction kpActions[]
 	{
-		KeyAction::kToggleFullscreen,
 		KeyAction::kOpenChat,
-		KeyAction::kToggleScreenshots,
 		KeyAction::kToggleObserver,
 		KeyAction::kCameraMoveForward,
 		KeyAction::kCameraMoveBack,

@@ -131,6 +131,7 @@ void RawInputManager::Update(bool bLostFocus)
 	if (bHasFocus)
 	{
 		std::copy(std::begin(mpbKeyboardKeysDown), std::end(mpbKeyboardKeysDown), std::begin(mRawInput.pbKeyboardKeys));
+		std::copy(std::begin(mpModifiersAtPress), std::end(mpModifiersAtPress), std::begin(mRawInput.pModifiersAtPress));
 	}
 	else
 	{
@@ -235,7 +236,13 @@ void RawInputManager::HandleRawInput(LPARAM iMessageParameter)
 		int64_t iKey = rawInput.data.keyboard.VKey;
 		if (iKey < kiKeyboardKeyCount)
 		{
-			mpbKeyboardKeysDown[iKey] = (rawInput.data.keyboard.Flags & RI_KEY_BREAK) == 0;
+			bool bDown = (rawInput.data.keyboard.Flags & RI_KEY_BREAK) == 0;
+			// A held key repeats its down packet; only the first one is the press.
+			if (bDown && !mpbKeyboardKeysDown[iKey])
+			{
+				mpModifiersAtPress[iKey] = HeldKeyModifiers(mpbKeyboardKeysDown);
+			}
+			mpbKeyboardKeysDown[iKey] = bDown;
 		}
 	}
 }

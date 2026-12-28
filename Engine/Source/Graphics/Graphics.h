@@ -76,8 +76,8 @@ struct ScreenshotRequest
 	bool bPng = false;
 	int64_t iQuality = 80;
 	// Capture token minted and made active by ResetCaptureResult(); the async save publishes only while it remains
-	// active, so an overlapping abandoned encoder cannot replace a newer request's result. 0 for F9 dev saves, whose
-	// result no caller consumes.
+	// active, so an overlapping abandoned encoder cannot replace a newer request's result. 0 for Ctrl+F9 continuous
+	// dev capture, whose result no caller consumes.
 	int64_t iCaptureToken = 0;
 };
 
@@ -149,7 +149,7 @@ public:
 
 	common::InTheLastSecond mRendersInTheLastSecond;
 
-	// One-shot capture mailboxes filled off the render path (agent Drain / kToggleScreenshots), consumed once at the
+	// One-shot capture mailboxes filled off the render path (agent Drain / Ctrl+F9), consumed once at the
 	// PresentAcquire capture site (between the UI submit and Present — see the deadlock note there).
 	std::optional<ScreenshotRequest> mOptionalScreenshotRequest;
 	std::optional<DumpRenderTargetRequest> mOptionalDumpRenderTargetRequest;
