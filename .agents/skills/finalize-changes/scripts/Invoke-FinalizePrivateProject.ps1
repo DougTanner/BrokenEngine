@@ -1,10 +1,9 @@
 # Lands session private project clones' changes with Git porcelain only. -Prepare commits every change in one
 # -Project clone and squashes the commits its upstream lacks into one commit on their merge base under
 # -CommitMessageFile, then fetches it into that project's primary checkout for approval review. -Land, under the
-# landing lease the caller already holds, validates the lease and approval receipts across an ordered batch of
-# -ProjectSpec entries ('<Name>|<ApprovedCommit>|<ApprovalReviewResultFile>', or '<Name>|<ApprovedCommit>' for
-# already-landed entries or when no engine commit/receipt is supplied and every pending project opts into autonomous
-# mode at primary HEAD:AGENTS.md; any supplied receipt is always validated), rebases onto moved upstreams only for
+# landing lease the caller already holds, validates the lease and every supplied approval receipt across an ordered
+# batch of -ProjectSpec entries ('<Name>|<ApprovedCommit>', plus '|<ApprovalReviewResultFile>' for a SmartGit review
+# the user asked for), rebases onto moved upstreams only for
 # identical patches, checks combined review-round coverage and that no Plan would keep naming a deleted or moved one,
 # and fast-forwards each primary checkout from its clone; already-landed projects are skipped idempotently on retry
 # via ancestry, and the Plan claim and review-round chains are released only after every project in the batch has
@@ -207,7 +206,7 @@ try {
 		if ([string]::IsNullOrWhiteSpace($rawSpec)) { continue }
 		$parts = $rawSpec.Split('|', 3)
 		if ($parts.Count -lt 2 -or [string]::IsNullOrWhiteSpace($parts[0]) -or [string]::IsNullOrWhiteSpace($parts[1])) {
-			Complete-FinalizePrivateProject 2 'blocked' 'input.project-spec-invalid' "Invalid -ProjectSpec '$rawSpec'; expected '<Project>|<ApprovedCommit>|<ApprovalReviewResultFile>'."
+			Complete-FinalizePrivateProject 2 'blocked' 'input.project-spec-invalid' "Invalid -ProjectSpec '$rawSpec'; expected '<Project>|<ApprovedCommit>' or '<Project>|<ApprovedCommit>|<ApprovalReviewResultFile>'."
 		}
 		$projName = $parts[0].Trim()
 		$approvedArg = $parts[1].Trim()
@@ -244,7 +243,6 @@ try {
 	}
 
 	$hasEngineCommit = -not [string]::IsNullOrWhiteSpace($ApprovedEngineCommit)
-	$hasEngineApprovalInput = -not ([string]::IsNullOrWhiteSpace($ApprovedEngineCommit) -and [string]::IsNullOrWhiteSpace($EngineApprovalReviewResultFile))
 	$needsBatchMarker = ($batch.Count -gt 1) -or $hasEngineCommit -or $ReleasePlanClaim.IsPresent
 	$expectedProjects = (@($batch | ForEach-Object Name)) -join ','
 	$expectedEngine = if ($hasEngineCommit) { '1' } else { '0' }
@@ -346,8 +344,7 @@ try {
 	}
 	Assert-NoForeignBatchMarker
 
-	# Fetch, verify each project's approved commit/patch identity, and classify already-landed vs pending before checking
-	# approval receipts so already-landed entries never deadlock when a batch loses autonomy on retry or recovery.
+	# Fetch, verify each project's approved commit/patch identity, and classify already-landed vs pending.
 	$pending = [Collections.Generic.List[object]]::new()
 	foreach ($entry in $batch) {
 		if (-not (Test-FinalizeGitSuccess $entry.Root @('rev-parse', '--verify', '--quiet', 'HEAD^{commit}'))) {
@@ -369,19 +366,9 @@ try {
 		}
 	}
 
-	# Validate every supplied receipt (including on already-landed entries) and require receipts for pending entries
-	# unless no engine approval input is present and every pending project opts into autonomous mode.
-	$allPendingAutonomous = (-not $hasEngineApprovalInput) -and ($pending.Count -gt 0)
-	if ($allPendingAutonomous) {
-		foreach ($entry in $pending) {
-			if (-not (Test-AgentProjectAutonomousMode $entry.PrimaryRoot)) {
-				$allPendingAutonomous = $false
-				break
-			}
-		}
-	}
+	# Validate every supplied receipt, including on already-landed entries.
 	foreach ($entry in $batch) {
-		if (-not ([string]::IsNullOrWhiteSpace($entry.Receipt) -and ($entry.AlreadyLanded -or $allPendingAutonomous))) {
+		if (-not [string]::IsNullOrWhiteSpace($entry.Receipt)) {
 			$receiptFailure = Test-FinalizeApprovalReviewReceipt $entry.Receipt $entry.Approved $entry.PrimaryRoot
 			if ($null -ne $receiptFailure) {
 				Complete-FinalizePrivateProject 2 'blocked' $receiptFailure.Code $receiptFailure.Message
@@ -392,7 +379,7 @@ try {
 		}
 	}
 
-	if ($hasEngineApprovalInput) {
+	if (-not [string]::IsNullOrWhiteSpace($EngineApprovalReviewResultFile)) {
 		$engineReceiptFailure = Test-FinalizeApprovalReviewReceipt $EngineApprovalReviewResultFile (Resolve-FinalizeCommit $session.Worktree $ApprovedEngineCommit) $PrimaryWorktree
 		if ($null -ne $engineReceiptFailure) {
 			Complete-FinalizePrivateProject 2 'blocked' $engineReceiptFailure.Code $engineReceiptFailure.Message

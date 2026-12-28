@@ -178,20 +178,14 @@ under `## Recovery`.
      command from [`scripts.md#invocation`](scripts.md#invocation) (redirects
      included).
    - Outside standalone Plan rejection (`Complete-NextPlan.ps1 -Reject`), emit
-     `none` in two cases only: (1) without calling
-     `Test-FinalizeApprovalReviewReceipt`, for every `<Project> SmartGit
-     launch:` row when the engine set is empty and every full-batch project
-     opts in — each prepared project returned `projects.<Project>.autonomous:
-     true` and any step-9 carried already-landed project carries no
-     non-autonomous receipt and passes `Test-AgentProjectAutonomousMode`
-     (`.agents/scripts/AgentScriptCommon.psm1`); or (2) on
-     standing-confirmation recovery, for engine with no code-meaning change
-     (empty `rebuildProjects`) or a private project with no code-meaning change
-     or an unchanged commit, only when `Test-FinalizeApprovalReviewReceipt`
+     `none` only on standing-confirmation recovery, for engine with no
+     code-meaning change (empty `rebuildProjects`) or a private project with no
+     code-meaning change or an unchanged commit, and only when
+     `Test-FinalizeApprovalReviewReceipt`
      (`.agents/scripts/FinalizeWorkflowCommon.psm1`) returns `$null` for its
      receipt, commit, and primary repo (any non-`$null` keeps the filled
      command).
-   - Do not run them; main handles them per `SKILL.md`
+   - Do not run them; main runs them on the user's request per `SKILL.md`
      `### Landing confirmation`.
    - Done when each line is filled (or `none`) or a blocker was returned.
 7. When `SKILL.md` `### Landing confirmation` or `landing-recovery.md`
@@ -200,10 +194,9 @@ under `## Recovery`.
    line names that commit or `none`.
 8. Assemble and return one handoff carrying inline `SmartGit launch:`, any
    `<Project> SmartGit launch:` rows (step 6), one
-   `<Project> autonomous: <true|false>; receipt: <none|v2>` row per full-batch
-   project (prepared `-Prepare` and carried already-landed; `receipt: none`
-   when step 6 took the autonomous `none` branch or an already-landed spec has
-   no receipt, else `v2`), `Plan files unblocked now:` verbatim from
+   `<Project> autonomous: <true|false>` row per prepared project (the
+   `-Prepare` result's `projects.<Project>.autonomous`),
+   `Plan files unblocked now:` verbatim from
    [`landing-acceptance-table.md`](landing-acceptance-table.md)
    `## Executable Plan check`, any [`agenttools.md`](agenttools.md) pause
    warning (including a Plan-marker format bump), and `Landing summary:` rows.
@@ -239,25 +232,24 @@ under `## Recovery`.
    - Land private projects in one batch before engine landing via
      `Invoke-FinalizePrivateProject.ps1 -Land`
      ([`scripts.md#invocation`](scripts.md#invocation)) with that owner token,
-     ordered project specs (3-part `Project|ApprovedCommit|<Receipt>`, or
-     2-part `Project|ApprovedCommit` whenever the capsule flags the project
-     `receiptless`, regardless of confirmation trigger), engine commit and
-     receipt when non-empty, and `-MappedDeferralPlanPaths` when carried.
-     Continue on `landed` or `none`; on any blocked step-9 or step-10 return,
-     preserve the full ordered batch specs (3-part or 2-part, plus engine
-     commit/receipt when mixed) alongside each `landed`/`already-landed`
-     `projects.<Name>` entry as `<Name>=<commit>` for the next inventory and
-     retry.
+     ordered project specs, `-ApprovedEngineCommit` whenever an engine commit
+     lands too, each project or engine receipt only when the capsule names it,
+     and `-MappedDeferralPlanPaths` when carried. Continue on `landed` or
+     `none`; on any blocked step-9 or step-10 return, preserve the full ordered
+     batch specs (plus engine commit/receipt when mixed) alongside each
+     `landed`/`already-landed` `projects.<Name>` entry as `<Name>=<commit>` for
+     the next inventory and retry.
    - Private-project-only landing passes `-ReleasePlanClaim` to `-Land` for a
      claimed Plan, skips steps 10-12, releases the lease via
      `Invoke-FinalizeLockClaim.ps1 -Release` only on `landed` or `none`, and
      routes `blocked` to `## Recovery`.
    - Done when the claim returns the owner token and any `-Land` returns.
 10. Invoke landing with that owner token, passing `-ApprovalReviewResultFile`
-    (main's step-6 receipt; [`scripts.md`](scripts.md#approval-review-receipt)
-    owns receipt blocks, disposed per step 14), `-ReleasePlanClaim` for a
-    claimed Plan (best-effort claim delete), and `-MappedDeferralPlanPaths`
-    when carried. Done when landing returns.
+    only when the capsule names an engine receipt
+    ([`scripts.md`](scripts.md#approval-review-receipt) owns receipt blocks,
+    disposed per step 14), `-ReleasePlanClaim` for a claimed Plan (best-effort
+    claim delete), and `-MappedDeferralPlanPaths` when carried. Done when
+    landing returns.
 11. Confirm landing's result reports the compare-and-swap primary advance or
     its rollback, both checkouts verified, and the lock released. Done when
     confirmed.
@@ -389,11 +381,11 @@ under `## Recovery`.
     Plan metadata (`Documents/Plans/AGENTS.md`) `dependsOn` merge,
     `rebuildProjects` is empty, and this is not standalone Plan rejection,
     re-invoke approval preparation with the re-resolved inputs above and
-    continue through step 3 (`plan validate`) and steps 4-6, where
-    `Test-FinalizeApprovalReviewReceipt` verifies the resolved commit's
-    dependency deltas and preserved bytes and decides `none` vs refreshed
-    review. Any other conflict returns resolved regions as the meaning-change
-    handoff (with `Build required`) before candidate preparation.
+    continue through step 3 (`plan validate`) and steps 4-6, where, for a review
+    the user asked for, `Test-FinalizeApprovalReviewReceipt` verifies the
+    resolved commit's dependency deltas and preserved bytes and decides `none`
+    vs refreshed review. Any other conflict returns resolved regions as the
+    meaning-change handoff (with `Build required`) before candidate preparation.
   - Abort instead when approved decisions, including any user answer the
     continuation capsule carries, do not determine a valid resolution (such as
     contradicting intents): run `git rebase --abort`. After that abort, or any

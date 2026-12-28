@@ -73,8 +73,7 @@ fail closed and drive `Invoke-NextPlanClaim.ps1`,
   instead of Visual Studio F5; file `/over-engineering-review` suggestions,
   outside-repo reviewer questions, and (on Step 6 escalation/wrap-up with a
   clean core) separable deferrals or churning sub-part back-outs via
-  `/create-follow-up-plans`; land via `/finalize-changes`
-  `### Landing confirmation`'s fourth trigger (no SmartGit/receipt/summary).
+  `/create-follow-up-plans`.
 - **Preserved gates & stops:** Automated reviews (`/plan-audit`,
   `/plan-simplicity-review`, `/verify-external-claims`,
   `Get-ChangeWorkflowSteps.ps1` rounds + Tier-3 `/adversarial-review`),

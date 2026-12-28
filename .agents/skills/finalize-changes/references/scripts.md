@@ -46,10 +46,10 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/In
 pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLockClaim.ps1 -WorktreeCliExecutable '<worktreecli-exe>' -GitCommonDirectory '<git-common-dir>' -SessionLabel '<session-label>' -Worktree '<current-worktree>'
 pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLockClaim.ps1 -WorktreeCliExecutable '<worktreecli-exe>' -GitCommonDirectory '<git-common-dir>' -SessionLabel '<session-label>' -Worktree '<current-worktree>' -LandingOwner '<owner-token>' -Release
 pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLockClaim.ps1 -WorktreeCliExecutable '<worktreecli-exe>' -GitCommonDirectory '<git-common-dir>' -SessionLabel '<session-label>' -Worktree '<current-worktree>' -LandingOwner '<owner-token>' -LeaseSeconds '3600'
-pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLanding.ps1 -CurrentWorktree '<current-worktree>' -PrimaryWorktree '<primary-worktree>' -CurrentBranch '<session-branch>' -PrimaryBranch '<primary-branch>' -ExpectedCurrentTip '<current-tip>' -ExpectedPrimaryTip '<primary-tip>' -SessionLabel '<session-label>' -ApprovedSessionCommit '<approved-commit>' -ApprovedCandidateTree '<approved-tree>' -ApprovalReviewResultFile 'Temp/finalize-approval-review-result.json' -OwnerToken '<owner-token>'
+pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-FinalizeLanding.ps1 -CurrentWorktree '<current-worktree>' -PrimaryWorktree '<primary-worktree>' -CurrentBranch '<session-branch>' -PrimaryBranch '<primary-branch>' -ExpectedCurrentTip '<current-tip>' -ExpectedPrimaryTip '<primary-tip>' -SessionLabel '<session-label>' -ApprovedSessionCommit '<approved-commit>' -ApprovedCandidateTree '<approved-tree>' -OwnerToken '<owner-token>'
 pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Show-FinalizeApprovalReview.ps1 -PrimaryWorktree '<primary-worktree>' -ApprovedTip '<landing-commit>' <review-mode> > 'Temp/finalize-approval-review-result.json'
 pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-FinalizePrivateProject.ps1 -Prepare -Project '<project>' -CurrentWorktree '<current-worktree>' -CommitMessageFile 'Temp/finalize-<project>-commit-message.txt'
-pwsh -NoProfile -NonInteractive -Command "& '.agents/skills/finalize-changes/scripts/Invoke-FinalizePrivateProject.ps1' -Land -CurrentWorktree '<current-worktree>' -PrimaryWorktree '<primary-worktree>' -OwnerToken '<owner-token>' -ProjectSpec '<project>|<project-commit>|Temp/finalize-<project>-approval-review-result.json','...'"
+pwsh -NoProfile -NonInteractive -Command "& '.agents/skills/finalize-changes/scripts/Invoke-FinalizePrivateProject.ps1' -Land -CurrentWorktree '<current-worktree>' -PrimaryWorktree '<primary-worktree>' -OwnerToken '<owner-token>' -ProjectSpec '<project>|<project-commit>','...'"
 pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Show-FinalizeApprovalReview.ps1 -PrimaryWorktree '<primary-worktree>/Projects/<project>' -ApprovedTip '<project-commit>' <review-mode> > 'Temp/finalize-<project>-approval-review-result.json'
 pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Wait-AgentToolsQuiescence.ps1 -RepositoryRoot '<current-worktree>'
 pwsh -NoProfile -NonInteractive -File .agents/skills/finalize-changes/scripts/Invoke-AgentToolsPromotion.ps1 -PrimaryRoot '<primary-worktree>' -WorktreeCliCandidate '<worktreecli-candidate>' -AgentHarnessCandidate '<agentharness-candidate>' -LandedCommit '<landed-commit>'
@@ -57,11 +57,11 @@ pwsh -NoProfile -NonInteractive -File .agents/scripts/Repair-SessionForkPoint.ps
 ```
 
 Add `-ReleasePlanClaim` to landing when a claimed Plan reached claim exit;
-`-ApprovedEngineCommit '<approved-commit>' -EngineApprovalReviewResultFile
-'Temp/finalize-approval-review-result.json'` to private-project `-Land` when an
-engine commit lands too (`-ProjectSpec` accepts 2-part
-`'<project>|<project-commit>'` only where
-[Approval review receipt](#approval-review-receipt) waives the receipt);
+`-ApprovedEngineCommit '<approved-commit>'` to private-project `-Land` whenever
+an engine commit lands too; only for a SmartGit review run for this landing, its
+receipt path above, as `-ApprovalReviewResultFile` to landing and
+`-EngineApprovalReviewResultFile` to private-project `-Land` for the engine, or
+as a third `|<receipt>` part of that project's `-ProjectSpec` entry;
 `-RequireExportOutputsRewritten` to candidate-commit, `-CommitMessageFile
 '<message-file>'` and `-VerifiedCandidateCommit '<reviewed-commit>'
 -VerifiedCandidateTree '<reviewed-tree>'` (proving the reconciled tree equals a
@@ -256,24 +256,21 @@ the session worktree root with identical arguments and receipt redirection;
 continue after exit 0 and a gate-passing receipt. User decline, invalid input,
 or any other internal error blocks the summary.
 
-Review outcome is non-blocking (`opened`, `unavailable`, `failed` all satisfy
-the gate; `error` does not). `Test-FinalizeApprovalReviewReceipt`
+Landing and `Invoke-FinalizePrivateProject.ps1 -Land` check every receipt passed
+to them and require none. Review outcome is non-blocking (`opened`,
+`unavailable`, `failed` all satisfy the gate; `error` does not).
+`Test-FinalizeApprovalReviewReceipt`
 (`.agents/scripts/FinalizeWorkflowCommon.psm1`) owns the `v2` schema and
 repository/commit/patch-identity checks, blocking pre-advance (exit 2,
 `blocked`, `terminal`) with `approval-review.missing` (absent/invalid `v2`
 receipt), `approval-review.candidate-mismatch` (repo/diff mismatch), or
 `approval-review.not-launched` (no attempted launch); release the live lease
 with `-Release` like any blocked landing.
-`Invoke-FinalizePrivateProject.ps1 -Land` applies the same gate to every
-supplied receipt and engine pair, waiving an empty project receipt only for an
-already-landed entry (proven by patch identity and ancestry) or when no engine
-commit/receipt is passed and every pending project opts in at primary
-`HEAD:AGENTS.md`.
 
-During recovery ([`landing-recovery.md`](landing-recovery.md)), a
-non-meaning-change rebase reuses the `v2` receipt only when
-`Test-FinalizeApprovalReviewReceipt` passes; a genuine meaning change reruns
-the review and overwrites the artifact.
+During recovery ([`landing-recovery.md`](landing-recovery.md)), only a review
+the user asked for on this landing is refreshed: a non-meaning-change rebase
+reuses its `v2` receipt only when `Test-FinalizeApprovalReviewReceipt` passes; a
+genuine meaning change reruns it and overwrites the artifact.
 
 ### Landing and recovery
 
@@ -281,7 +278,7 @@ the review and overwrites the artifact.
   under the landing lock, rolls back on postcondition failure, and releases the
   lock. Before it registers the session, scans recovery, or claims or refreshes
   any lock itself, it enforces the
-  [approval review receipt](#approval-review-receipt) contract on the receipt
+  [approval review receipt](#approval-review-receipt) contract on any receipt
   named by `-ApprovalReviewResultFile`. Its guarded primary checkout — the
   advance to the candidate and the rollback restore alike — waits out a foreign
   `.git/index.lock` on the primary repository, re-running the same checkout
@@ -402,7 +399,7 @@ the review and overwrites the artifact.
   status/exit, rebase, `none` idempotency, and `recovery`/`review-round`
   refusals). `-Prepare` `pass` fetches the commit into primary moving no ref
   for SmartGit. `-Land` takes ordered project specs under a live `-OwnerToken`
-  lease (`landing-lock.not-held`), validates required receipts and combined
+  lease (`landing-lock.not-held`), validates supplied receipts and combined
   coverage before advancing unlanded primaries, and holds the review chain and
   claim until the batch finishes; act on `blocked` `disposition` as above. Pass
   `-ReleasePlanClaim` only for private-project-only Plan landings.

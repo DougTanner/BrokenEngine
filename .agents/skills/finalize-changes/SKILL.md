@@ -18,9 +18,9 @@ Produces the landing acceptance table and the landing summary main presents.
 ## When to use
 
 - Landing a session's verified work onto primary, in two dispatches: one
-  `implementer` prepares and ends with the summary handoff; after main obtains
-  the authoritative confirmation in `### Landing confirmation`, a fresh
-  `implementer` lands from the continuation capsule that section lists.
+  `implementer` prepares and ends with the summary handoff; once
+  `### Landing confirmation` authorizes it, a fresh `implementer` lands from the
+  continuation capsule that section lists.
 
 ## Inputs
 
@@ -84,13 +84,11 @@ Use [`subagent-handoff.md`](../../references/subagent-handoff.md) `## Handoffs`
 (`Build required` present, `Residuals` last), extended with one row each for
 finalization state, objective state, checkout/branches/commit,
 lock/reconcile/sign-off/landing status, reconciliation-changed files,
-`SmartGit launch:` (the `Show-FinalizeApprovalReview.ps1` command from
-`references/scripts.md` `## Invocation` for the prepared commit, or `none` —
-likewise `<Project> SmartGit launch: none` — when standing-confirmation
-recovery kept the `v2` receipt valid or on a pure autonomous private-project
-landing),
-`<Project> autonomous: <true|false>; receipt: <none|v2>` for every batch
-project (prepared and carried already-landed), `Plan files unblocked now:`
+`SmartGit launch:` and `<Project> SmartGit launch:` (the
+`Show-FinalizeApprovalReview.ps1` command from `references/scripts.md`
+`## Invocation` for the prepared commit, or `none` only when recovery kept the
+receipt of a review already run valid), `<Project> autonomous: <true|false>` for
+each project the dispatch prepared, `Plan files unblocked now:`
 ([`landing-acceptance-table.md`](references/landing-acceptance-table.md#executable-plan-check)),
 and `Landing summary:` (one row per line main presents as is). A
 `Landing summary:` handoff keeps those launch, `<Project> autonomous:`,
@@ -123,37 +121,30 @@ route(s):
 
 ### Landing confirmation
 
-Handle each launch row (`SmartGit launch:`, omitted when private-project-only;
-`<Project> SmartGit launch:` when present) before presenting or landing:
+Run a launch row (`SmartGit launch:`, omitted when private-project-only;
+`<Project> SmartGit launch:` when present) only when the user has asked to see
+this landing in SmartGit, before or after the summary: run each verbatim (root
+AGENTS.md bundled-script rule); `none` reuses the receipt already written. Read
+`status`, `message`, and `manualCommand` from each receipt, and block on any
+unresolved failure under the
+[receipt contract](references/scripts.md#approval-review-receipt). Then route:
 
-- On `none`, skip `Show-FinalizeApprovalReview.ps1` (reuse the `v2` receipt on
-  `receipt: v2` or engine recovery; `receipt: none` has no receipt); else run
-  it verbatim (root AGENTS.md bundled-script rule).
-- When every launch row is `none` under standing confirmation, `(d)` does not
-  pause on `Landing summary:` rows, and no unacknowledged
-  [`agenttools.md`](references/agenttools.md) pause warning exists, skip the
-  summary and land same-turn (existing receipts, or receiptless on
-  `receipt: none`).
-- Otherwise — whenever presenting a summary, including `(d)` pause,
-  unacknowledged `agenttools.md` pause warning, or mixed landing — read
-  `status`, `message`, and `manualCommand` from each fresh or reused `v2`
-  receipt (skipping `receipt: none` projects).
 - Relay any unacknowledged [`agenttools.md`](references/agenttools.md) pause
   warning and wait for peer-pause acknowledgment before the first advance
   (`(e)`); it persists across recovery while the same pause holds.
-- Between handoff and question, make only these calls and any the handoff or
-  [receipt contract](references/scripts.md#approval-review-receipt) requires;
-  block on any unresolved receipt failure before presenting the summary.
+- When standing confirmation holds, or a standalone Plan rejection has no drift,
+  and neither `(d)` nor `(e)` pauses, skip the summary and question and land
+  same-turn.
+- Otherwise present the summary and ask; between the handoff and the question,
+  make only these calls and any the handoff or receipt contract requires.
 
 Present the self-contained summary immediately before the question: one
 plain-word, jargon-free sentence of the change naming any superseded session
-decision, the `Landing summary:` rows as is, and
-`**SmartGit review:** <status>` (`opened`),
+decision, the `Landing summary:` rows as is, and for each receipt read above
+`**SmartGit review:** <status>` (`opened`) or
 `**SmartGit review:** <status> — <manualCommand> — <message>`
-(`unavailable`/`failed`), or
-`**SmartGit review:** skipped (autonomous project mode)` (`receipt: none`) — so
-a non-skipped summary cannot precede its receipt. Private project landings
-carry each project's matching review line. Then ask verbatim:
+(`unavailable`/`failed`), named by project for a private project. Then ask
+verbatim:
 
 - `Confirm landing this change from <session-branch> onto primary branch <primary-branch>?`
 
@@ -177,58 +168,54 @@ ordinary brief fields plus this continuation capsule
   `Temp/finalize-primary-movement-result.json` by path plus selector (candidate
   commit/tree/parent and expected tips, never retyped);
 - whether a claimed Plan reached claim exit (for `-ReleasePlanClaim`);
-- each approved private project commit, plus `receiptless` whenever
-  `receipt: none` across Triggers 1–4 (even with a recorded user confirmation,
-  e.g., after a `(d)` pause);
+- each approved private project commit;
+- the receipt path of each review run for this landing, or `none`;
 - mapped deferral Plan paths (deferred criteria and filed findings) or `none`
   (for `-MappedDeferralPlanPaths`);
-- one confirmation row: the authorizing user message (and question, if any), or
-  the autonomous-mode standing trigger when none was asked.
+- one confirmation row: the user message that authorized the landing (a summary
+  reply, a direct landing instruction, or a standalone Plan rejection) and its
+  question, if any; or trigger 3, only when no user message authorized it.
 
-The landing worker re-resolves branches, session label, and receipt path and
-claims the lock itself (never pass the owner token); path set and
-`Attribution trailer` stay ordinary brief fields. Decline or non-answer leaves
-primary unchanged. A reply requesting changes leaves primary unchanged and
-redirects to preparation/implementation for the delta (`/next-plan`:
+The landing worker re-resolves branches and session label and claims the lock
+itself (never pass the owner token); path set and `Attribution trailer` stay
+ordinary brief fields. Decline or non-answer leaves primary unchanged. A reply
+requesting changes leaves primary unchanged and redirects to
+preparation/implementation for the delta (`/next-plan`:
 [claim-exceptions.md](../next-plan/references/claim-exceptions.md)
 `## Changes requested at landing`) on the session-owned candidate commit
 (`references/worker.md` step 2 rewrites it without asking), then fresh
 preparation with the full updated landing set.
 
 <important if="you are checking standing confirmation or standalone Plan rejection">
-**Standing confirmation** unifies four triggers:
+**Standing confirmation** unifies three triggers:
 
 1. An affirmative summary reply.
 2. A direct landing instruction (`Confirm Landing`, `Land on main`, or
    `Do <follow-up Plan> now`) before or after the summary, confirming only the
    landing pending when given.
-3. `/save-plan` pre-approval, covering the saved file plus any companion
-   follow-up Plan from `/save-plan` or recovery.
-4. Pure private-project-only landings outside standalone Plan rejection
-   (`Complete-NextPlan.ps1 -Reject`) where every full-batch project (`-Prepare`
-   and carried step-9 already-landed, none carrying a non-autonomous receipt)
-   reports `autonomous: true` (`Projects/AGENTS.md`
-   `## Autonomous Project Mode`).
+3. Nothing for the user to review, judged on each preparation or recovery
+   handoff and never earlier. The user has authorized in advance every landing
+   outside standalone Plan rejection where the change called for no
+   visual-verification pause
+   ([`visual-verification.md`](../../references/visual-verification.md)), signed
+   off or not, and the user has not asked to review it (SmartGit, the summary,
+   or a stop before any primary change). When autonomous mode replaced that
+   pause (`Projects/AGENTS.md` `## Autonomous Project Mode`), this holds only
+   while the handoff reports `<Project> autonomous: true` for every project it
+   prepared; otherwise go back to `visual-verification.md`
+   `## Verification loop`.
 
 Confirmation scope and continuation rules:
 
 - Standalone user-authorized Plan rejection stays scoped to
   `Complete-NextPlan.ps1 -Reject` paths, the Plans in `updatedPlans`, and a
   passing table, with no companion files. Any byte or path drift — even within a
-  `-Reject` path — requires refreshed preparation, SmartGit launch, summary, and
-  separate confirmation instead of automatic filing or landing.
-- Pre-summary authorization skips only the question (never initial SmartGit
-  launch or summary), except Trigger 4, which emits `none` launch rows and
-  skips both — all dispatch landing same-turn unless `(d)` or an unacknowledged
-  `(e)` pause warning pauses.
+  `-Reject` path — requires refreshed preparation, summary, and separate
+  confirmation instead of automatic filing or landing.
 - Standing confirmation survives recovery without re-asking or halting on
   non-blocking checks or judgment prompts (per the routing above), unless a
   summary carries an unaccepted `/sweep` `UNVERIFIED` owed row under `(d)` or
   an unacknowledged `(e)` pause warning, where main asks and waits.
-  Trigger-4-only standing confirmation ends on recovery whenever the refreshed
-  handoff no longer satisfies Trigger 4 (includes an engine commit, any
-  `autonomous: false` project, or a non-autonomous receipt), requiring SmartGit
-  launch, summary, and explicit user confirmation.
 </important>
 
 ### Post-confirmation stops

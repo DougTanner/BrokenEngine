@@ -159,8 +159,8 @@ path(s).
 ## Rules
 
 - A sweep skips the Change Workflow; explicit `/sweep <spec path>` approves
-  running it, landing still uses `/finalize-changes`'s confirmation, and a new
-  sweep requires a clean tracked tree. No `/prepare-change`,
+  running it, landing follows `/finalize-changes` `### Landing confirmation`,
+  and a new sweep requires a clean tracked tree. No `/prepare-change`,
   `/plan-alternatives`, `/plan-audit`, `/plan-simplicity-review`, execution
   card, `/repo-code-review`, `/comment-review` dispatch, `/coherence-review`,
   `/update-claude-docs`, or `/verify-acceptance`. Keep per-batch/stage builds,

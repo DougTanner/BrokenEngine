@@ -414,7 +414,7 @@ function Invoke-FinalizeLandingLockClaim {
 function Test-FinalizeApprovalReviewReceipt([string] $Path, [string] $ApprovedCommit, [string] $PrimaryRepository) {
 	$rerun = 'Rerun Show-FinalizeApprovalReview.ps1 for the approved commit with the documented stdout redirect so the receipt is overwritten.'
 	if ([string]::IsNullOrWhiteSpace($Path)) {
-		return [pscustomobject]@{ Code = 'approval-review.missing'; Message = 'A broken-engine-finalize-approval-review/v2 receipt is required for postconfirmation landing.' }
+		return [pscustomobject]@{ Code = 'approval-review.missing'; Message = 'No broken-engine-finalize-approval-review/v2 receipt path was given.' }
 	}
 	$reviewItem = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
 	if ($null -eq $reviewItem -or $reviewItem.PSIsContainer) { return [pscustomobject]@{ Code = 'approval-review.missing'; Message = "Approval review receipt '$Path' is not a readable file." } }

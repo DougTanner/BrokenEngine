@@ -1,11 +1,11 @@
 # Sole SmartGit review-tool boundary for a session landing.
 #
-# Main runs this script from the finalizer's handoff, after the finalizer's
-# workflow step 6 filled its command line in — the earlier approval-preparation
-# step having returned the approved tip, the acceptance table, and the
-# primary-movement check — with the documented redirect. Main opens the window
-# and asks the landing confirmation in the same exchange, so the user can
-# confirm as soon as their review is done. Callers never reconstruct its SmartGit command inline.
+# Main runs this script only when the user asks to review the landing in
+# SmartGit, from the finalizer's handoff, after the finalizer's workflow step 6
+# filled its command line in — the earlier approval-preparation step having
+# returned the approved tip, the acceptance table, and the primary-movement
+# check — with the documented redirect. Callers never reconstruct its SmartGit
+# command inline.
 #
 # The script attempts the launch whenever SmartGit is available. Handoff-only
 # checks pair a normal launcher exit with a surviving pre-existing instance.
@@ -14,21 +14,21 @@
 #
 # Contract: schema broken-engine-finalize-approval-review/v2. Unlike the mutating
 # scripts, every launch outcome exits 0 and none report status pass — the
-# review outcome is non-blocking, but the attempt is not: main redirects this single-line
-# stdout to Temp/finalize-approval-review-result.json, and the landing finalizer passes
-# that receipt path to the landing scripts, which verify reviewedRepository, approvedTip
-# (or rebase-equivalent reviewedPatchId/reviewedChanges), and status from it and refuse
-# to change primary when it does not record an attempted launch for the reviewed diff.
-# opened is the launch success path; unavailable/failed are non-blocking,
-# and the caller copies message and the exact manualCommand into the approval response while keeping the landing gate in
-# force. Only invalid input exits 1, with status error and a code naming the cause
+# review outcome is non-blocking: main redirects this single-line stdout to
+# Temp/finalize-approval-review-result.json, and the landing finalizer passes
+# that receipt path to the landing scripts. When one is passed, they verify
+# reviewedRepository, approvedTip (or rebase-equivalent
+# reviewedPatchId/reviewedChanges), and status from it and refuse to change
+# primary when it does not record an attempted launch for the reviewed diff.
+# opened is the launch success path; unavailable/failed are non-blocking, and
+# the caller copies message and the exact manualCommand into its message to the
+# user. Only invalid input exits 1, with status error and a code naming the cause
 # (input.invalid for a malformed tip or a tip that resolves to no commit;
 # internal.error for a primary worktree that will not resolve).
-# A clean identical post-confirmation rebase that
-# preserves the existing confirmation must not reopen the review tool the user
-# already saw: that path gets no fresh review run. A material change
-# requiring a refreshed confirmation gets one, against the newly
-# reviewed candidate, from a refreshed launch line main runs before that refreshed confirmation.
+# A clean identical post-confirmation rebase must not reopen the review tool the
+# user already saw: that path gets no fresh review run. When the user asked for
+# this landing's review, a change to the code's meaning during recovery gets
+# one, against the newly reviewed candidate, from a refreshed launch line.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory)][string] $PrimaryWorktree,

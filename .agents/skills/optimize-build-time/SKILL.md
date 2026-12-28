@@ -141,9 +141,9 @@ percent.
      lines or more than 5 files) and whose gain is small (its targeted item
      improved by less than 5 percent) or unmeasured.
 7. Continue the Change Workflow with its Verify the acceptance table and Verify
-   and land steps, where `/finalize-changes` still requires the user's landing
-   confirmation. Done when `/finalize-changes` has returned or the user has
-   declined landing.
+   and land steps, landing under `/finalize-changes`
+   `### Landing confirmation`. Done when `/finalize-changes` has returned or the
+   user has declined landing.
 
 ### vcperf calls
 
@@ -198,8 +198,8 @@ directory's `build.json`.
   the simplest candidate itself), the Tier-3 `/external-grill-plan`
   interview (its rounds still run, but main answers each decision itself with
   the simplest option), and plan approval. Every automatic review, build, and
-  static check still runs, and so does the `/finalize-changes` landing
-  confirmation.
+  static check still runs, and `/finalize-changes` `### Landing confirmation`
+  still governs landing.
 - Apply only the categories step 3 marks applicable, and report every other
   proposal as a recommendation; a data input change stays a
   recommendation because both measures must build in Shared mode.

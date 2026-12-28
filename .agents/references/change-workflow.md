@@ -118,14 +118,15 @@ model and effort settings. Skills name a role and describe the work.
   handoff's field of that name is not `none`. Under
   `Follow-up Plans created:`, list one line per follow-up Plan created since
   the session's last landing that still exists in the worktree, or `none`.
-  Each line carries its repo-relative path and `unlanded in worktree`. When
-  standing confirmation skips the landing summary, main instead emits those
-  sections in the post-landing message before the closing `SESSION COMPLETE` /
-  `/reset-worktree?` lines, using `landed on primary` under
-  `Follow-up Plans created:`. In both messages, each `Follow-up Plans created:`
-  line carries `Tier <n>` from the latest `/create-follow-up-plans` handoff
-  naming that Plan, and `Plan files unblocked now:` is copied verbatim from the
-  `/finalize-changes` preparation handoff field as its sole source
+  Each line carries its repo-relative path and `unlanded in worktree`. When the
+  landing summary is skipped, the post-landing message instead carries the
+  summary's sentence, its rows, any `SmartGit review:` line, and those sections
+  before the closing `SESSION COMPLETE` / `/reset-worktree?` lines, using
+  `landed on primary` under `Follow-up Plans created:`. In both messages, each
+  `Follow-up Plans created:` line carries `Tier <n>` from the latest
+  `/create-follow-up-plans` handoff naming that Plan, and
+  `Plan files unblocked now:` is copied verbatim from the `/finalize-changes`
+  preparation handoff field as its sole source
   (`.agents/skills/finalize-changes/references/landing-acceptance-table.md`
   `## Executable Plan check` and `Documents/Plans/AGENTS.md`
   `## Git-backed scheduler` own its snapshot and lock semantics).
@@ -475,15 +476,17 @@ Main decides each finding once:
   pair as one review row from the validator handoff, or the finder's when the
   validator is skipped; the later reviews check the applied removals like any
   other changed bytes.
-- Main puts each design suggestion from either pass to the user once before
-  Step 9 under `### User Interaction` (accepted follows Step 8 Leftovers;
-  unaccepted logs at Step 9), except under standing confirmation, which files
-  it via `/create-follow-up-plans` instead of presenting or logging it.
+- Main puts each design suggestion from either pass to the user once under
+  `### User Interaction`, without a stop of its own: in a message already
+  waiting for the user before Step 9, else in the post-landing message, which,
+  when the landing summary is skipped, lists every one still unaccepted, shown
+  earlier or not. Accepted: Step 8 Leftovers; not accepted by Step 9: log
+  there.
 
 Under standing confirmation (`/finalize-changes` `### Landing confirmation`),
-outside-repository reviewer questions (`### Delegation roles`) likewise route
-to `/create-follow-up-plans` while that section's continuation and
-`/finalize-changes` `### Post-confirmation stops` govern.
+outside-repository reviewer questions (`### Delegation roles`) route to
+`/create-follow-up-plans` while that section's continuation and its
+`### Post-confirmation stops` govern.
 
 #### Step 7 — Apply the triggered cleanup
 

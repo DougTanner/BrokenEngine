@@ -83,10 +83,10 @@ full bootstrap (Developer Mode → clone → primary ThirdParty builds → data 
 
 - When agent worktrees run in parallel, enable **Edit -> Preferences ->
   Commands -> Log and Working Tree Window -> Log -> Allow multiple Log Windows
-  for the same repository or file**. Each worktree's finalization opens a Log
-  anchored at its landing candidate; without this setting, SmartGit reuses and
-  retargets an existing Log for the shared repository, replacing another
-  session's review view. See SmartGit's
+  for the same repository or file**. A SmartGit review you ask a session for
+  opens a Log anchored at its landing candidate; without this setting, SmartGit
+  reuses and retargets an existing Log for the shared repository, replacing
+  another session's review view. See SmartGit's
   [Commands preferences](https://docs.syntevo.com/SmartGit/Latest/Manual/GUI/Preferences/Commands).
 
 ## Windows Shell Tools

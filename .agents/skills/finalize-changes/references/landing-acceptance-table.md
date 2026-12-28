@@ -1,7 +1,7 @@
 # Landing acceptance table
 
 Contract for the acceptance table the finalizer fills on the prepared landing
-diff, before main asks the confirmation.
+diff.
 
 ## Reviewed diff and authorization
 

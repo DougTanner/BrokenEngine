@@ -63,8 +63,8 @@ settled rows leave the log, and uncertain rows go to the user.
 7. Carry the change as the side-workflow paragraph of
    [`change-workflow.md`](../../references/change-workflow.md)
    `## IMPORTANT: Change Workflow` states. Done when `/finalize-changes` has
-   landed it with the user's confirmation, the user declined landing, or that
-   paragraph ended the run without landing.
+   landed it, the user declined landing, or that paragraph ended the run
+   without landing.
 
 ## Handoff
 

@@ -128,21 +128,13 @@ Resolve the explicitly supplied complete proposal as follows:
     [`../../references/change-workflow.md`](../../references/change-workflow.md)
     the Run targeted pre-review checks step). Done when it passes.
 12. Dispatch `/finalize-changes` with `Save-plan paths` set to the saved file
-    and any companion Plan (`### Landing pre-approval` below). Done when landing
-    completes or blocks.
+    and any companion Plan. Done when landing completes or blocks.
 
 ## Handoff
 
 Report source, selected path, duplicate outcome, tier trigger, dependency
 decision, validation command/result where applicable, and changed files. A saved
 Plan is tracked Git content, not a queue change and not a claim.
-
-### Landing pre-approval
-
-Invoked after a proposal has been drafted and presented, `/save-plan` activates
-standing landing confirmation for every saved destination, over the paths
-[`../finalize-changes/SKILL.md`](../finalize-changes/SKILL.md)
-`### Landing confirmation` defines for it.
 
 ## Rules
 
