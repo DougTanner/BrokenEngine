@@ -19,16 +19,19 @@ Omni's keel.
   `## Fleet Coordination Invariants`): in escort the tactic gives it no
   destination and it patrols (`../Ships/AGENTS.md`
   `## Fleet Navigation Invariants`): it picks a random point within
-  `kfOmniPatrolRadius` of the flagship's previous-frame position in x/y, snapped
-  clear of terrain, keeps it only when it lies `kfOmniPatrolCellInset` inside
-  the cell, else draws again next tick, flies to it, and picks another on
-  arrival. A stored point stays until arrival even when the flagship moves, or
-  when it lies inside the flagship's navigation rectangle, which that query then
-  leaves out (`../Ships/AGENTS.md` `## Ship Invariants`). A route around a
-  rectangle can still pass the inset and transfer the Omni out. That is the
-  Escort behaviour; a squadron the player sets to Patrol Cell (the squadron
-  settings in `../Ships/AGENTS.md` `## Ship Invariants`) patrols across the
-  cell instead, its picks and its Patrol Together leader in
+  `kfOmniPatrolRadius` of the flagship's previous-frame position in x/y, moves
+  it to the point `engine::NavQuerySnapToNavigable` returns for it, keeps it
+  only when it then lies `kfOmniPatrolCellInset` inside the cell, else draws
+  again next tick, flies to it, and picks another on arrival. A stored point
+  stays until arrival even when the flagship moves, or when it lies inside the
+  flagship's navigation rectangle, which a path query to that point then leaves
+  out (`../Ships/AGENTS.md` `## Ship Invariants`), unless a navigation polygon
+  covers it: it is then snapped again, and dropped when that snap passes the
+  cell edge (`../Ships/AGENTS.md` `## Fleet Navigation Invariants`). A route
+  around a rectangle can still pass the inset and transfer the Omni out. That
+  is the Escort behaviour; a squadron the player sets to Patrol Cell (the
+  squadron settings in `../Ships/AGENTS.md` `## Ship Invariants`) patrols
+  across the cell instead, its picks and its Patrol Together leader in
   `../Ships/AGENTS.md` `## Fleet Navigation Invariants`, under the same inset
   and arrival rules. Weapons free it attacks its kept attack target
   (`../Ships/AGENTS.md` `## Ship Invariants`), routes to it while it is hidden,

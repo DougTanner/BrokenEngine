@@ -269,8 +269,8 @@ void XM_CALLCONV ComputeNavigation(Frame& rFrame, const Frame& rPreviousFrame, c
 	// so normalize fallbacks don't leak W into the AI direction and on into velocity.
 	XMVECTOR vecCellCenter = XMVectorSet(0.0f, 0.0f, kfBaseHeightMeters, 1.0f);
 
-	// Throttle bookkeeping: capture mode before the fleet/flagship/timer blocks can change it; a mode change forces an
-	// immediate pathfind below (see bRecompute).
+	// Throttle bookkeeping: capture mode before the fleet/flagship/timer blocks can change it; a mode change requests
+	// an immediate pathfind below (see bRecompute), which mode 6 cancels on a tick with no destination to path to.
 	int64_t iEntryNavigationDirection = riNavigationDirection;
 
 	// A Battleship escorted by Fighters routes, snaps, and keeps its cadence on the escort graph, falling back to its own

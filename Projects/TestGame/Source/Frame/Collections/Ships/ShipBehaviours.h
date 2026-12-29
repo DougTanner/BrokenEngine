@@ -134,8 +134,8 @@ void XM_CALLCONV ApplyTerrainBounce(const engine::CellStaticData& rStaticData, S
 // Pass the row's own pusher and current Interpolate height; adds to the caller-initialized rfPositionCorrectionX, applied after terrain resolution.
 void XM_CALLCONV ApplyPusherPush(const Frame& rFrame, engine::pusher_t pusher, float fHeight, float fMaximumPushVelocity, XMVECTOR& rVecVelocity, float& rfPositionCorrectionX, engine::PusherFlags_t excludeFlags = engine::PusherFlags::kTypeNone, float fAboveBaseHeightScale = engine::kfPusherAboveBaseHeightScale, float fAboveBaseHeightRampMeters = engine::kfPusherAboveBaseHeightRampMeters);
 
-// No terrain on clearance tier iClearanceTier's graph crosses the segment between the two positions, each first snapped
-// clear of terrain as a route destination is.
+// No navigation polygon edge on clearance tier iClearanceTier's graph crosses the segment between the two positions,
+// each first replaced by the point engine::NavQuerySnapToNavigable returns for it.
 [[nodiscard]] bool XM_CALLCONV HasLineOfSight(const engine::CellStaticData& rStaticData, int64_t iClearanceTier, FXMVECTOR vecShooterPosition, FXMVECTOR vecTargetPosition);
 // HasLineOfSight, and no model box of a live rFrame Battleship crosses the unsnapped segment. A box holding either
 // position does not block, which spares the shooter's and the target's own.
