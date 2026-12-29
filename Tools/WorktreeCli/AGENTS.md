@@ -77,11 +77,12 @@ never build or modify that output; source changes use the `/compile`
   returns `none` when no Plan that passes is eligible and still returns a held
   claim the filters would skip; either one with `--plan` or on another operation
   is a usage error. `unclaim` deletes the session's local claim and its remote
-  claim ref; with a primary target it keeps the ref when the Plan is gone from
-  the local primary tip. `complete` and `reject` delete only the target Plan
-  file (leaving any child Plan's `dependsOn` list intact as a satisfied stale
-  edge) and report the deleted path in `changedPaths`; `reject` additionally
-  requires `--user-authorized-rejection`.
+  claim ref; with a primary target it keeps the ref of a Plan finished here
+  (**Lifetime** in [Remote claim refs](#remote-claim-refs)). `complete` and
+  `reject` delete only the target Plan file (leaving any child Plan's
+  `dependsOn` list intact as a satisfied stale edge) and report the deleted path
+  in `changedPaths`; `reject` additionally requires
+  `--user-authorized-rejection`.
 - `build` prints one `broken-engine-build-result/v1` JSON object to stdout;
   human progress goes to stderr. It retains the combined MSBuild stream in the
   invoking worktree's ignored `Temp\AgentBuildLogs\` path and parses structured
@@ -168,9 +169,10 @@ states the value it expects at the ref, so of two racing computers one wins.
   the same call. It never moves local primary or changes its index, working
   tree, or any other branch, tag, or stash. Returning a claim the session
   already holds uses no network.
-- **Refusal.** A Plan whose ref another computer holds, or that the remote's
-  primary changed or deleted since its merge base with local primary, is
-  skipped; a targeted claim then returns `none` with the cause in `remoteHold`.
+- **Refusal.** A Plan whose ref another computer holds, that the remote's
+  primary changed or deleted since its merge base with local primary, or that is
+  finished here (**Lifetime**) is skipped; a targeted claim that nothing else
+  keeps from taking the Plan then returns `none` with the cause in `remoteHold`.
   A shared claim whose fetch moved the shared tip or the remote's primary
   returns `landing-in-progress` before it pushes a ref, because either move can
   change which Plans are inherited. It fetches again after the remote accepted
@@ -179,21 +181,27 @@ states the value it expects at the ref, so of two racing computers one wins.
 - **Takeover.** `--user-authorized-takeover` replaces another computer's ref
   once its `claimedAt` is at least `kiClaimLifetimeTicks` old, when that
   computer's local claim has ended too. It overrides neither an unreadable
-  record nor a Plan the remote changed or deleted. When the other computer's ref
-  disappears during the takeover, the result is `none` without `remoteHold`, and
-  a rerun can claim the Plan.
-- **Lifetime.** A computer's ref stays while its Plan has a local claim file, or
-  is present at the fetched remote primary tip and absent at the local one:
-  finished or rejected here and not pushed yet. With a primary target,
-  `claim-next` and `unclaim` try to delete this computer's other refs in the
-  Plan's repository. The `unclaim` of a Plan landed on primary uses no network,
-  so later claims try to delete that ref once primary is pushed. With a shared
-  target, whose landing is itself a push, `unclaim` tries to delete only the ref
-  of the claim it releases, and `claim-next` only replaces this computer's ref
-  of the Plan it is claiming when no local claim holds that Plan; any other
-  leftover ref waits for one of these commands with a primary target. When the
-  released claim's target cannot be read, `unclaim` deletes no ref and reports
-  `remoteFailure`. No cleanup deletes another computer's ref, whatever its age.
+  record, nor a Plan the remote changed or deleted, nor a Plan finished here
+  (**Lifetime**). When the other computer's ref disappears during the takeover,
+  the result is `none` without `remoteHold`, and a rerun can claim the Plan.
+- **Lifetime.** A computer's ref stays while its Plan has a local claim file or
+  is finished here: finished, rejected, or moved in a commit of a local branch
+  with an upstream, and still absent at that branch's tip. That hold ends when
+  this computer's tracking ref of the branch's upstream, or of `main` on that
+  upstream's remote, has the commit, when the Plan is back on the branch, or
+  when the branch is deleted; which branch the primary checkout has open does
+  not matter. A push of `main` from another computer therefore counts only from
+  this computer's next fetch of `main`. With a primary target, `claim-next` and
+  `unclaim` try to delete this computer's other refs in the Plan's repository.
+  The `unclaim` of a landed Plan that is not pushed yet uses no network; after a
+  push it tries to delete the ref itself, and a failure there never stops the
+  release. With a shared target, whose landing is itself a push, `unclaim` tries
+  to delete only the ref of the claim it releases, and `claim-next` cleans up
+  none; any other leftover ref waits for one of these commands with a primary
+  target. With either target, `claim-next` replaces this computer's own ref of
+  the Plan it claims. When the released claim's target cannot be read, `unclaim`
+  deletes no ref and reports `remoteFailure`. No cleanup deletes another
+  computer's ref, whatever its age.
 - **Failure.** `claim-next` returns `remote-claims-unavailable`, exit
   `kiExitFailure`, and claims nothing when the remote cannot be reached or
   refuses the write, when a primary target's primary branch has no upstream on

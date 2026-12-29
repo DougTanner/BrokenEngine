@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Get-ChangeWorkflowSteps.ps1",
+  "symptom": "StartRound demands a sync whenever primary moved in a shared domain, which restarts every pre-review check",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/249fce82-aedd-41b2-8e17-5f9af09fc46c",
+  "evidence": "Get-ChangeWorkflowSteps.ps1 -StartRound; 7 syncs in one run, 6 of them demanded by StartRound, most over ranges that touched none of the changed files; cost: each repeated the style pass (5 to 8 minutes), a build, the static checks, and a review or documentation pass, none of which changed anything"
+}

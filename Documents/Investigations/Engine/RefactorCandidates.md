@@ -32,23 +32,19 @@ log removes each row it handles.
   unnecessary: Tools/WorktreeCli/PlanScheduler.cpp:345,
   Tools/WorktreeCli/PlanScheduler.cpp:574
 - 2026-12-27 claude/b7a3209d-4903-4839-964e-0ae33357ea0b —
-  Tools/WorktreeCli/PlanRemoteClaims.cpp:513 — Read the local primary commit and
-  list the Plan there only when the target is primary. Since the rework, a
-  shared release uses neither result, but failing to read either one still stops
-  it from deleting its own ref. — makes unnecessary:
-  Tools/WorktreeCli/PlanRemoteClaims.cpp:520 for shared targets, and the
-  `!bSharedTarget` half of Tools/WorktreeCli/PlanRemoteClaims.cpp:524
-- 2026-12-27 claude/b7a3209d-4903-4839-964e-0ae33357ea0b —
-  Tools/WorktreeCli/PlanRemoteClaims.cpp:320 — Limit `FetchDeletableRefs` to
+  Tools/WorktreeCli/PlanRemoteClaims.cpp:364 — Limit `FetchDeletableRefs` to
   resolving the upstream, loading the computer id and fetching.
-  `PrepareRemoteClaims` would then list leftovers only for a primary target, and
+  `PrepareRemoteClaims` and the primary-target path of `ReleaseRemoteClaim`
+  would then call `ReadFinishedPlans` themselves after the fetch.
+  `PrepareRemoteClaims` would list leftovers only for a primary target, and
   `ReleaseRemoteClaim` would choose between leftovers and the released ref. For
   a shared target `PrepareRemoteClaims` never has a ref to delete, because the
   later claim replaces this computer's own ref for the same Plan, yet it passes
   an empty hash that no ref can match. `ResolveUpstream` still needs
-  `bSharedTarget`. — makes unnecessary: the `releasedHash` parameter, and the
-  empty-hash lookup at Tools/WorktreeCli/PlanRemoteClaims.cpp:344 reached from
-  Tools/WorktreeCli/PlanRemoteClaims.cpp:354
+  `bSharedTarget`. — makes unnecessary: the `releasedHash` parameter, the
+  `bSharedRelease` check at Tools/WorktreeCli/PlanRemoteClaims.cpp:383-384, and
+  the empty-hash lookup at Tools/WorktreeCli/PlanRemoteClaims.cpp:393 reached
+  from Tools/WorktreeCli/PlanRemoteClaims.cpp:403
 - 2026-12-27 claude/b7a3209d-4903-4839-964e-0ae33357ea0b —
   Tools/WorktreeCli/PlanRemoteClaims.cpp:496 — have `DeleteLeftoverRefs` always
   report a failed delete of any leftover ref still held, and drop its `hash`

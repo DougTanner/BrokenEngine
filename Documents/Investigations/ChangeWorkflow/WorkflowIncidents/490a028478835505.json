@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "A check worker runs a Git maintenance command that writes into the shared primary .git folder",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/249fce82-aedd-41b2-8e17-5f9af09fc46c",
+  "evidence": "git fsck --lost-found in a check-only dispatch limited to Temp/; it added 9691 files to and rewrote 87 files in the primary lost-found folder; cost: disclosure to the user, a cleanup left for the user to decide, and an exclusion line in every later brief"
+}

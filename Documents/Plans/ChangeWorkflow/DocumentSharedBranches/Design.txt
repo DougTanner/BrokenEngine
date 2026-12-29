@@ -354,9 +354,10 @@ about main names main itself, in WorktreeCli and in PowerShell.
 - An `unclaim` whose target cannot be read deletes no marker and returns
   `remoteFailure`.
 - Work continuing on a shared branch after it shipped: its open Plans are then
-  on both branches, and a shared claim there can replace and delete the marker
-  of a Plan finished on main and not pushed. The defaults end a branch when it
-  ships; no script enforces that.
+  on both branches. A shared claim neither replaces nor deletes the marker of a
+  Plan finished on main and not pushed, but once main is pushed, the same Plan
+  can still be claimed again on the shipped shared branch. The defaults end a
+  branch when it ships; no script enforces that.
 
 ## Settled review findings
 
@@ -373,10 +374,6 @@ Rejected with the reason; raise one again only with the named new evidence:
 - CXX004: the same Plan path added separately on main and on a shared branch is
   not seen as main's. Rejected: Plans for shared work live only on the shared
   branch. New evidence: a supported step that creates the same path on both.
-
-Filed separately, not part of this work: a main session deletes the marker of a
-Plan finished and not pushed while another branch is open in the primary
-checkout (`Documents/Plans/Tools/KeepFinishedPlanClaimRefs.md`).
 
 ## External claims
 

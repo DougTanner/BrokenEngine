@@ -195,11 +195,11 @@ bool FetchClaimRefs(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository)
 	return RunRemoteGit(rRun, rRepository, arguments) && ReadClaimRefs(rRun, rRepository);
 }
 
-// Without --no-renames Git leaves out the old path of a deleted Plan it pairs with a similar new one.
-static std::optional<std::vector<std::wstring>> ListDifferingPlans(const RemoteClaimRepository& rRepository, const std::vector<std::wstring>& rSelection)
+// The command must print only paths, each ended by a NUL.  A diff or log without --no-renames leaves out the old path of a
+// deleted Plan it pairs with a similar new one.
+static std::optional<std::vector<std::wstring>> ListPlanPaths(const RemoteClaimRepository& rRepository, const std::vector<std::wstring>& rCommand)
 {
-	std::vector<std::wstring> arguments {L"diff", L"--no-renames", L"--name-only", L"-z"};
-	arguments.append_range(rSelection);
+	std::vector<std::wstring> arguments = rCommand;
 	arguments.insert(arguments.end(), {L"--", std::wstring(kPlansRoot)});
 	std::optional<std::string> optionalListing = RunRepositoryGit(rRepository, arguments);
 	if (!optionalListing)
@@ -216,22 +216,66 @@ static std::optional<std::vector<std::wstring>> ListDifferingPlans(const RemoteC
 	return plans;
 }
 
+// Uses local Git only.  Session branches have no upstream, so a finish that never landed does not count.
+static bool ReadFinishedPlans(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository)
+{
+	rRepository.finishedPlans.clear();
+	rRun.failure = "could not read the commits of '" + WideToUtf8(rRepository.directory) + "' that are not pushed yet";
+	std::optional<std::string> optionalBranches = RunRepositoryGit(rRepository, {L"for-each-ref", L"--format=%(upstream:trackshort)%00%(upstream)%00%(upstream:remotename)%00%(refname)%00", L"refs/heads"});
+	if (!optionalBranches)
+	{
+		return false;
+	}
+	std::vector<std::string_view> fields = SplitTerminatedFields(*optionalBranches);
+	for (int64_t i = 0; i < std::ssize(fields); i += 4)
+	{
+		// Git ends the field with '>' for a branch that is ahead of its upstream or diverged from it.
+		if (!fields.at(static_cast<size_t>(i)).ends_with('>'))
+		{
+			continue;
+		}
+		std::wstring upstream = Utf8ToWide(fields.at(static_cast<size_t>(i + 1)));
+		// Another branch can hold a finish the remote's main already has while it tracks an older upstream.
+		std::wstring remoteMain = L"refs/remotes/" + Utf8ToWide(fields.at(static_cast<size_t>(i + 2))) + L"/main";
+		std::wstring branch = Utf8ToWide(fields.at(static_cast<size_t>(i + 3)));
+		// By default Git skips a merged side whose Plans the merge did not keep, and a deletion the merge commit makes against
+		// all its parents.  --ignore-missing is for a remote without a main.
+		std::optional<std::vector<std::wstring>> optionalDeletedPlans = ListPlanPaths(rRepository, {L"log", L"--format=", L"--no-renames", L"--name-only", L"-z", L"--full-history", L"--diff-merges=combined", L"--diff-filter=D", L"--ignore-missing", branch, L"--not", upstream, remoteMain});
+		if (!optionalDeletedPlans)
+		{
+			return false;
+		}
+		if (optionalDeletedPlans->empty())
+		{
+			continue;
+		}
+		// A later commit of the branch can bring a deleted Plan back.
+		std::optional<std::vector<std::wstring>> optionalPresentPlans = ListPlanPaths(rRepository, {L"ls-tree", L"-rz", L"--full-tree", L"--name-only", branch});
+		if (!optionalPresentPlans)
+		{
+			return false;
+		}
+		for (std::wstring& rPlan : *optionalDeletedPlans)
+		{
+			if (!std::ranges::contains(*optionalPresentPlans, rPlan))
+			{
+				rRepository.finishedPlans.insert(std::move(rPlan));
+			}
+		}
+	}
+	return true;
+}
+
 static bool IsOwnRef(const RemoteClaimRun& rRun, const RemoteClaimRef& rRef)
 {
 	return rRef.optionalRecord && rRef.optionalRecord->computer == rRun.computer;
 }
 
-// This computer's refs whose Plan neither has a local claim file nor is finished here and not pushed yet.
+// This computer's refs whose Plan neither has a local claim file nor is in finishedPlans.
 static std::optional<std::vector<std::wstring>> ListLeftoverRefs(RemoteClaimRun& rRun, const RemoteClaimRepository& rRepository)
 {
-	std::optional<std::vector<std::wstring>> optionalFinishedPlans = ListDifferingPlans(rRepository, {L"--diff-filter=D", rRepository.trackingReference, rRepository.primaryCommit});
-	if (!optionalFinishedPlans)
-	{
-		rRun.failure = "could not compare the primary branch of '" + WideToUtf8(rRepository.directory) + "' with its upstream";
-		return std::nullopt;
-	}
 	std::unordered_set<std::wstring> finishedHashes;
-	for (const std::wstring& rPlan : *optionalFinishedPlans)
+	for (const std::wstring& rPlan : rRepository.finishedPlans)
 	{
 		std::optional<std::filesystem::path> optionalClaimPath = ClaimPath(rRun.schedulerRoot, rPlan);
 		if (!optionalClaimPath)
@@ -277,7 +321,7 @@ static bool PushClaimRefs(RemoteClaimRun& rRun, const RemoteClaimRepository& rRe
 	return RunRemoteGit(rRun, rRepository, arguments);
 }
 
-static bool DeleteRefs(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository, std::span<const std::wstring> hashes)
+static bool DeleteRefs(RemoteClaimRun& rRun, const RemoteClaimRepository& rRepository, std::span<const std::wstring> hashes)
 {
 	bool bSucceeded = true;
 	while (!hashes.empty())
@@ -295,7 +339,6 @@ static bool DeleteRefs(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository,
 		}
 		if (!PushClaimRefs(rRun, rRepository, leases, refspecs))
 		{
-			rRepository.deleteFailure = rRun.failure;
 			bSucceeded = false;
 		}
 	}
@@ -304,7 +347,7 @@ static bool DeleteRefs(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository,
 
 static bool ReadRemoteChangedPlans(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository)
 {
-	std::optional<std::vector<std::wstring>> optionalChangedPlans = ListDifferingPlans(rRepository, {rRepository.primaryCommit + L"..." + rRepository.trackingReference});
+	std::optional<std::vector<std::wstring>> optionalChangedPlans = ListPlanPaths(rRepository, {L"diff", L"--no-renames", L"--name-only", L"-z", rRepository.primaryCommit + L"..." + rRepository.trackingReference});
 	if (!optionalChangedPlans)
 	{
 		rRun.failure = "could not compare the primary branch of '" + WideToUtf8(rRepository.directory) + "' with '" + WideToUtf8(rRepository.trackingReference) + "'; the two may have no common history";
@@ -317,6 +360,7 @@ static bool ReadRemoteChangedPlans(RemoteClaimRun& rRun, RemoteClaimRepository& 
 
 // Lists the refs this command may delete.  For a shared target that is only this computer's ref of the released claim, and
 // a new claim passes an empty hash.  Also empty for a repository without a remote, whose remote field stays empty.
+// Fills finishedPlans after the fetch, except for that release, which deletes its ref even when its Plan is finished.
 static std::optional<std::vector<std::wstring>> FetchDeletableRefs(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository, bool bSharedTarget, std::wstring_view releasedHash)
 {
 	if (!ResolveUpstream(rRun, rRepository, bSharedTarget))
@@ -333,6 +377,11 @@ static std::optional<std::vector<std::wstring>> FetchDeletableRefs(RemoteClaimRu
 	}
 
 	if (!FetchClaimRefs(rRun, rRepository))
+	{
+		return std::nullopt;
+	}
+	bool bSharedRelease = bSharedTarget && !releasedHash.empty();
+	if (!bSharedRelease && !ReadFinishedPlans(rRun, rRepository))
 	{
 		return std::nullopt;
 	}
@@ -362,7 +411,7 @@ bool PrepareRemoteClaims(RemoteClaimRun& rRun, RemoteClaimRepository& rRepositor
 	}
 	if (!optionalLeftovers->empty())
 	{
-		// A refused delete fails the run only when a candidate meets the ref that stayed.
+		// A refused delete does not fail the run, because a claim replaces this computer's ref that stayed.
 		DeleteRefs(rRun, rRepository, *optionalLeftovers);
 		if (!FetchClaimRefs(rRun, rRepository))
 		{
@@ -409,6 +458,12 @@ RemoteClaimOutcome ClaimRemotePlan(RemoteClaimRun& rRun, RemoteClaimRepository& 
 	{
 		return RemoteClaimOutcome::kClaimed;
 	}
+	// Tested before remoteChangedPlans, whose advice to update local primary does not free a Plan finished here.
+	if (rRepository.finishedPlans.contains(std::wstring(plan)))
+	{
+		rRemoteHold = "finished, rejected, or moved on this computer in a commit that is not pushed yet; undoing that commit or deleting its branch frees the Plan";
+		return RemoteClaimOutcome::kHeld;
+	}
 	if (rRepository.remoteChangedPlans.contains(std::wstring(plan)))
 	{
 		rRemoteHold = "changed or deleted on the remote; update local primary, then claim again";
@@ -419,17 +474,9 @@ RemoteClaimOutcome ClaimRemotePlan(RemoteClaimRun& rRun, RemoteClaimRepository& 
 	if (auto it = rRepository.refs.find(ownedHash); it != rRepository.refs.end())
 	{
 		const RemoteClaimRef& rRef = it->second;
-		if (IsOwnRef(rRun, rRef))
-		{
-			// No local claim holds this Plan, or it would not be a candidate.  No leftover cleanup ran for a shared target, so
-			// the push below replaces the ref.
-			if (rRepository.sharedBranch.empty())
-			{
-				rRun.failure = "the remote still holds this computer's earlier claim of '" + WideToUtf8(plan) + "': " + rRepository.deleteFailure;
-				return RemoteClaimOutcome::kFailed;
-			}
-		}
-		else if (!bTakeover || !rRef.optionalRecord || riClaimedAt - rRef.optionalRecord->iClaimedAt < kiClaimLifetimeTicks)
+		// No local claim holds this Plan, or it would not be a candidate, so the push below replaces this computer's own ref.
+		// One is still here when the target is shared, which runs no cleanup, or when the remote refused the delete.
+		if (!IsOwnRef(rRun, rRef) && (!bTakeover || !rRef.optionalRecord || riClaimedAt - rRef.optionalRecord->iClaimedAt < kiClaimLifetimeTicks))
 		{
 			rRemoteHold = DescribeHold(hash, rRef);
 			return RemoteClaimOutcome::kHeld;
@@ -510,24 +557,20 @@ std::string ReleaseRemoteClaim(const std::filesystem::path& rSchedulerRoot, std:
 		remoteRepository.directory = it->project.repository.wstring();
 		remoteRepository.prefix = it->project.prefix;
 	}
-	std::optional<std::string> optionalCommit = ResolveCommit(remoteRepository.directory, L"HEAD");
-	std::optional<std::string> optionalListing;
-	if (optionalCommit)
-	{
-		remoteRepository.primaryCommit = Utf8ToWide(*optionalCommit);
-		optionalListing = RunRepositoryGit(remoteRepository, {L"ls-tree", L"-z", L"--full-tree", L"--name-only", remoteRepository.primaryCommit, L"--", std::wstring(plan.substr(remoteRepository.prefix.size()))});
-	}
-	if (!optionalListing)
-	{
-		return "could not read the primary tip of '" + WideToUtf8(remoteRepository.directory) + "'";
-	}
-	if (optionalListing->empty() && !bSharedTarget)
-	{
-		// Finished or rejected here: the ref must outlive the landing until primary is pushed.  A landing on a shared
-		// branch is itself a push, so its ref has nothing to outlive.
-		return std::string();
-	}
 	RemoteClaimRun run {.schedulerRoot = rSchedulerRoot};
+	// The ref of a finished Plan must outlive the landing until the finish is pushed.  A landing on a shared branch is
+	// itself a push, so its ref has nothing to outlive.
+	if (!bSharedTarget)
+	{
+		if (!ReadFinishedPlans(run, remoteRepository))
+		{
+			return run.failure;
+		}
+		if (remoteRepository.finishedPlans.contains(std::wstring(plan)))
+		{
+			return std::string();
+		}
+	}
 	std::optional<std::vector<std::wstring>> optionalLeftovers = FetchDeletableRefs(run, remoteRepository, bSharedTarget, hash);
 	if (!optionalLeftovers)
 	{
@@ -537,12 +580,13 @@ std::string ReleaseRemoteClaim(const std::filesystem::path& rSchedulerRoot, std:
 	{
 		return std::string();
 	}
+	std::string deleteFailure = run.failure;
 	if (!FetchClaimRefs(run, remoteRepository))
 	{
 		return run.failure;
 	}
 	auto it = remoteRepository.refs.find(std::wstring(hash));
-	return it != remoteRepository.refs.end() && IsOwnRef(run, it->second) ? remoteRepository.deleteFailure : std::string();
+	return it != remoteRepository.refs.end() && IsOwnRef(run, it->second) ? deleteFailure : std::string();
 }
 
 } // namespace toolcli
