@@ -65,16 +65,15 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Resolve-Com
    target this request will build is named.
 
    - Build the request's targets plus every `recommendedTargets` row, except
-     under the interleaved-edit exemption in [`../SKILL.md`](../SKILL.md)
-     `## Inputs`. A row is already covered when the request builds that target
-     in any configuration; otherwise build it in the row's configuration. With
-     `<project>` the step 2 `project`, a `<project>` row is `-Target Client`, a
-     `<project>Server` row is `-Target Server`, and a `ModelViewer` row is
-     `-Target ModelViewer`. A `DataPacker` row is `-Target DataPacker` and a
-     `ServerMonitor` row is `-Target ServerMonitor`, both without
-     `-Configuration`. Build ModelViewer once, with its fixed
-     TestGame data owner, separately from any multi-game loop. A
-     `ThirdParty` row follows the ThirdParty bullet below.
+     under the exemption in [`../SKILL.md`](../SKILL.md) `## Inputs`. A row is
+     already covered when the request builds that target in any configuration;
+     otherwise build it in the row's configuration. With `<project>` the step 2
+     `project`, a `<project>` row is `-Target Client`, a `<project>Server` row
+     is `-Target Server`, and a `ModelViewer` row is `-Target ModelViewer`. A
+     `DataPacker` row is `-Target DataPacker` and a `ServerMonitor` row is
+     `-Target ServerMonitor`, both without `-Configuration`. Build ModelViewer
+     once, with its fixed TestGame data owner, separately from any multi-game
+     loop. A `ThirdParty` row follows the ThirdParty bullet below.
    - Game selection: when the caller named a game, pass `-Project <Name>` to
      step 1 and to each Client/Server invocation. With one game and none
      named, the invocations stay as shown, with no `-Project`. When none is

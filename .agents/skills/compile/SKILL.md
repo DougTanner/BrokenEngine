@@ -45,15 +45,16 @@ skill-specific inputs:
 - the targets and configurations to build, and any selective `.cpp` file list.
   The requested targets are a minimum: the worker adds the targets the changed
   paths require ([`references/worker.md`](references/worker.md) step 3),
-  except in a `## Purpose` dispatch that interleaves file edits with builds,
-  which builds only its requested targets, though a `ThirdParty` row still
-  requires its candidate build first, per that step 3. Agents build DataPacker,
-  WorktreeCli, AgentHarness, and ServerMonitor in Release only, and the build
-  script refuses any other configuration for them. Agent tooling runs only the
-  Release executables, since each Debug build is named `<Project>.Debug.exe`.
-  Those Debug configurations are for humans debugging the tools, and
-  DataPacker's Debug export is very slow. ThirdParty builds in place only in
-  the primary checkout, per
+  except in a dispatch whose brief declares its target list exact and in a
+  `## Purpose` dispatch that interleaves file edits with builds, which build
+  only their requested targets, though a `ThirdParty` row still requires its
+  candidate build first, per that step 3. Agents build DataPacker, WorktreeCli,
+  AgentHarness, and ServerMonitor in Release only, and the build script refuses
+  any other configuration for them. Agent tooling runs only the Release
+  executables, since each Debug build is named `<Project>.Debug.exe`. Those
+  Debug configurations are for humans debugging the tools, and DataPacker's
+  Debug export is very slow. ThirdParty builds in place only in the primary
+  checkout, per
   [`ThirdParty/Prebuilts/Platforms/VisualStudio2026/AGENTS.md`](../../../ThirdParty/Prebuilts/Platforms/VisualStudio2026/AGENTS.md)
   `## Consumer Provisioning`; from a linked worktree `-Target ThirdParty`
   builds a session candidate;

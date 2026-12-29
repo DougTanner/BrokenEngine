@@ -60,17 +60,17 @@ percent.
    `baseline/summary.json` exists from a `Measure-BuildTrace.ps1` exit 0, or
    the skill has stopped with a report.
    1. Warm up. First run
-      `pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Resolve-CompileContext.ps1`;
+      `pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Resolve-CompileContext.ps1 -Project TestGame`;
       it must report `dataBuildMode` `Shared`. When it reports `Local` in the
       baseline measure, rebase onto primary main and run it again; the after
       measure skips this rebase, which its uncommitted fixes would refuse or
       change. When it then reports `Local`, report its `dataBuildModeReason`
-      and `dataInputChanges` and end, because
-      a Local game build re-exports data and both measures must build in
-      Shared mode. Then dispatch a `builder` with sub-step 4's brief, untraced
-      and with no intermediate deletion, so one-time work outside C++ compile
-      time settles before the trace. On its failure, report the builder's
-      failing row and end; no trace is running, so no Stop follows.
+      and `dataInputChanges` and end, because a Local game build re-exports data
+      and both measures must build in Shared mode. Then dispatch a `builder`
+      with sub-step 4's brief, untraced and with no intermediate deletion, so
+      one-time work outside C++ compile time settles before the trace. On its
+      failure, report the builder's failing row and end; no trace is running, so
+      no Stop follows.
    2. Start the trace: `### vcperf calls` Start, with its fallbacks.
    3. Delete every target's intermediate directory from the worktree root, so
       MSBuild recompiles every translation unit, `Pch.cpp` included, and
@@ -82,10 +82,10 @@ percent.
       if (Test-Path -LiteralPath 'DataPacker/Platforms/VisualStudio2026/Build/Release') { Remove-Item -LiteralPath 'DataPacker/Platforms/VisualStudio2026/Build/Release' -Recurse }
       ```
 
-   4. Dispatch one `builder` running `/compile` for Client then Server at the
-      configuration, then DataPacker in Release, stating no agent-harness
-      scenario. Its
-      `Evidence` row for the one envelope file is the summary's
+   4. Dispatch one `builder` running `/compile` for game project TestGame's
+      Client then Server at the configuration, then DataPacker in Release,
+      declaring that target list exact and stating no agent-harness scenario.
+      Its `Evidence` row for the one envelope file is the summary's
       `-BuildEnvelope` input.
    5. Stop the trace into the phase directory: `### vcperf calls` Stop, with
       its elevated retry. Stop also after a failed build, then report the
