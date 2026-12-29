@@ -153,6 +153,5 @@ run is needed.
 
 ## Notes
 
-`RestoreIgnoredFilesPrimaryDeleted.md` and `StartSharedBranchSessions.md` in
-this folder touch the same script family, but not these regions. The order does
-not matter.
+`StartSharedBranchSessions.md` in this folder touches the same script family,
+but not these regions. The order does not matter.

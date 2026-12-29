@@ -274,6 +274,9 @@ function Restore-AgentWorktreeLocalWork([string] $Worktree, [string] $Snapshot, 
 	# it alone, the apply refuses the Snapshot^3 copy and the restore is reported as partial though the file is intact.
 	# That false report is deliberately unhandled: the case is considered rare, and handling it adds machinery. The
 	# restore really is partial when primary deleted such a file and the session edited it.
+	# An ignored file is never in Snapshot^3. When the session removed one from the index without committing the
+	# removal or editing the file, and primary deleted it, the apply takes primary's deletion: the file is gone from
+	# disk and success is reported. That loss is accepted because the commit Snapshot^1 holds the same content.
 	if ($applied -and $LASTEXITCODE -eq 0) {
 		[Console]::Error.WriteLine("Restored local work in '$Worktree'. $Recovery")
 		return $null
