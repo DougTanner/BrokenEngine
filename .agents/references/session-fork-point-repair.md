@@ -18,14 +18,15 @@ verifies `-Baseline` matches the `HEAD`/primary-tip merge base (unless an
 orphaned recorded baseline is on `HEAD`) or a reflog `--fork-point` off primary
 at or after any such baseline on `HEAD` (skipped on private-project-only sync or
 session resume). It replays each session private project clone's own commits
-onto its upstream, then the session's onto primary tip; only behind sides run.
-Either mode's rerun resumes a stopped session replay (`primaryTip`, `branch`,
-and `baseline` null if still stopped); an `-Advance` rerun also resumes a
-stopped clone replay. `rebased` true means the session replay finished and
-`baseline` is the target tip, which the script's `Complete-FinishedReplay`
-records even on restore failure; a failed write blocks, leaving the recorded
-baseline unchanged and, without `-Advance`, `baseline` null. `pass` with
-`rebased` false, or a clone replay still stopped, returns the pre-sync baseline.
+onto its upstream, then the session's onto primary tip; only behind sides run,
+and an orphaned baseline counts as behind. Either mode's rerun resumes a stopped
+session replay (`primaryTip`, `branch`, and `baseline` null if still stopped);
+an `-Advance` rerun also resumes a stopped clone replay. `rebased` true means
+the session replay finished and `baseline` is the target tip, which the script's
+`Complete-FinishedReplay` records even on restore failure; a failed write
+blocks, leaving the recorded baseline unchanged and, without `-Advance`,
+`baseline` null. `pass` with `rebased` false, or a clone replay still stopped,
+returns the pre-sync baseline.
 
 It emits one compressed JSON line (`broken-engine-fork-point-repair/v2`) with
 exactly `schemaVersion`, `status`, `code`, `message` (prefixed with this file's

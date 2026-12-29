@@ -81,7 +81,9 @@ if ($Advance) {
 	# --fork-point when primary was rewritten under it.
 	$forkPoint = $null
 	& git -C $worktree merge-base --is-ancestor $context.PrimaryTip HEAD
-	$engineBehind = $LASTEXITCODE -ne 0
+	# A primary moved back to an older commit is still an ancestor of HEAD, so only the orphaned baseline shows the
+	# replay is owed.
+	$engineBehind = $LASTEXITCODE -ne 0 -or $null -ne $context.OrphanedBaseline
 	if ($engineBehind) {
 		$resolved = "$(& git -C $worktree rev-parse --verify --quiet "$Baseline^{commit}" 2>$null)".Trim()
 		$mergeBase = "$(& git -C $worktree merge-base HEAD $context.PrimaryTip 2>$null)".Trim()

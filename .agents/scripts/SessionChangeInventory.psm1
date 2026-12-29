@@ -2221,7 +2221,7 @@ function Get-SessionSyncRequirement {
 
 		$reasons = [Collections.Generic.List[string]]::new()
 		if (-not [string]::IsNullOrEmpty($context.OrphanedBaseline)) {
-			$reasons.Add("primary history was rewritten (orphaned baseline $($context.OrphanedBaseline)); the session branch lacks primary tip $($context.PrimaryTip)")
+			$reasons.Add("primary history was rewritten (orphaned baseline $($context.OrphanedBaseline)); the session branch still holds that commit, which is no longer on the history of primary tip $($context.PrimaryTip)")
 		}
 		else {
 			$isAncestor = Invoke-ReviewChainGit $root @('merge-base', '--is-ancestor', $context.PrimaryTip, 'HEAD')
