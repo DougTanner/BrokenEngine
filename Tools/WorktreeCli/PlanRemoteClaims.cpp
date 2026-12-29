@@ -216,7 +216,7 @@ static std::optional<std::vector<std::wstring>> ListPlanPaths(const RemoteClaimR
 	return plans;
 }
 
-// Uses local Git only.  Session branches have no upstream, so a finish that never landed does not count.
+// Uses local Git only.  Session branches have no upstream, so a Plan finished in a commit that never landed does not count.
 static bool ReadFinishedPlans(RemoteClaimRun& rRun, RemoteClaimRepository& rRepository)
 {
 	rRepository.finishedPlans.clear();
@@ -235,7 +235,7 @@ static bool ReadFinishedPlans(RemoteClaimRun& rRun, RemoteClaimRepository& rRepo
 			continue;
 		}
 		std::wstring upstream = Utf8ToWide(fields.at(static_cast<size_t>(i + 1)));
-		// Another branch can hold a finish the remote's main already has while it tracks an older upstream.
+		// Another branch with an older upstream can hold a commit that finished a Plan and that the remote's main already has.
 		std::wstring remoteMain = L"refs/remotes/" + Utf8ToWide(fields.at(static_cast<size_t>(i + 2))) + L"/main";
 		std::wstring branch = Utf8ToWide(fields.at(static_cast<size_t>(i + 3)));
 		// By default Git skips a merged side whose Plans the merge did not keep, and a deletion the merge commit makes against
@@ -411,7 +411,8 @@ bool PrepareRemoteClaims(RemoteClaimRun& rRun, RemoteClaimRepository& rRepositor
 	}
 	if (!optionalLeftovers->empty())
 	{
-		// A refused delete does not fail the run, because a claim replaces this computer's ref that stayed.
+		// A refused delete does not fail the run: the leftover ref stays until a later claim-next or unclaim with a primary
+		// target deletes it, or a claim of its Plan replaces it.
 		DeleteRefs(rRun, rRepository, *optionalLeftovers);
 		if (!FetchClaimRefs(rRun, rRepository))
 		{
@@ -558,8 +559,8 @@ std::string ReleaseRemoteClaim(const std::filesystem::path& rSchedulerRoot, std:
 		remoteRepository.prefix = it->project.prefix;
 	}
 	RemoteClaimRun run {.schedulerRoot = rSchedulerRoot};
-	// The ref of a finished Plan must outlive the landing until the finish is pushed.  A landing on a shared branch is
-	// itself a push, so its ref has nothing to outlive.
+	// The ref of a finished Plan must outlive the landing until the commit that finished it is pushed.  A landing on a
+	// shared branch is itself a push, so its ref has nothing to outlive.
 	if (!bSharedTarget)
 	{
 		if (!ReadFinishedPlans(run, remoteRepository))

@@ -38,8 +38,9 @@ struct RemoteClaimRepository
 	// Keyed by the hash that names both the ref and the local claim file.
 	std::unordered_map<std::wstring, RemoteClaimRef> refs;
 	std::unordered_set<std::wstring> remoteChangedPlans;
-	// Finished, rejected, or moved on this computer in a commit that neither its branch's upstream nor the main of that
-	// upstream's remote holds, whichever branch the primary checkout has open.
+	// Finished, rejected, or moved on this computer: absent at the tip of a local branch with an upstream, and deleted
+	// there in a commit that neither that upstream nor the main of its remote holds, whichever branch the primary
+	// checkout has open.
 	std::unordered_set<std::wstring> finishedPlans;
 	// The object of the ref the last successful ClaimRemotePlan wrote.
 	std::string claimedObject;

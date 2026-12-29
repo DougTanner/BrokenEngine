@@ -194,14 +194,13 @@ states the value it expects at the ref, so of two racing computers one wins.
   this computer's next fetch of `main`. With a primary target, `claim-next` and
   `unclaim` try to delete this computer's other refs in the Plan's repository.
   The `unclaim` of a landed Plan that is not pushed yet uses no network; after a
-  push it tries to delete the ref itself, and a failure there never stops the
-  release. With a shared target, whose landing is itself a push, `unclaim` tries
-  to delete only the ref of the claim it releases, and `claim-next` cleans up
-  none; any other leftover ref waits for one of these commands with a primary
-  target. With either target, `claim-next` replaces this computer's own ref of
-  the Plan it claims. When the released claim's target cannot be read, `unclaim`
-  deletes no ref and reports `remoteFailure`. No cleanup deletes another
-  computer's ref, whatever its age.
+  push it tries to delete the ref itself. With a shared target, whose landing is
+  itself a push, `unclaim` tries to delete only the ref of the claim it
+  releases, and `claim-next` cleans up none; any other leftover ref waits for
+  one of these commands with a primary target. With either target, `claim-next`
+  replaces this computer's own ref of the Plan it claims. When the released
+  claim's target cannot be read, `unclaim` deletes no ref and reports
+  `remoteFailure`. No cleanup deletes another computer's ref, whatever its age.
 - **Failure.** `claim-next` returns `remote-claims-unavailable`, exit
   `kiExitFailure`, and claims nothing when the remote cannot be reached or
   refuses the write, when a primary target's primary branch has no upstream on
