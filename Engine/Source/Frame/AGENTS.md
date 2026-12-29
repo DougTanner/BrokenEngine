@@ -293,11 +293,10 @@ collision, terrain sampling, navigation, and generic collections.
   server, a cell installs built navigation data once, keeping already-built live
   data if an in-flight preparation finishes after synchronous fallback ran. The
   graph has no cell boundary, so a path may leave through any edge.
-  `NavQueryPath` (`NavQuery.cpp`) states what causes an A* miss. In
-  `NavQueryEdgeReachable` and `NavQueryRoute` a miss is an expected answer and
-  logs nothing: the first asks whether a position reaches an open stretch of a
-  shared cell edge, and the second returns a miss so its caller can fall back
-  to another graph.
+  `NavQueryPath` (`NavQuery.cpp`) states what causes an A* miss. The
+  declarations of `NavQueryEdgeReachable` and `NavQueryRoute` (`NavQuery.h`)
+  state how each answers a miss; in `NavQueryRoute` a miss is expected, because
+  its caller can fall back to another graph.
 - The build path and the runtime query share one segment-blocked and one
   point-in-polygon predicate through `NavBuildInternal.h`, the latter over
   `common::PointInPolygon`. Keep them shared: a divergent epsilon or boundary

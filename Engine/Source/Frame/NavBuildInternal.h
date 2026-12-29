@@ -28,8 +28,8 @@ bool SegmentsIntersect(XMFLOAT2 f2A1, XMFLOAT2 f2A2, XMFLOAT2 f2B1, XMFLOAT2 f2B
 bool SegmentBlockedByObstacle(XMFLOAT2 f2A, XMFLOAT2 f2B, const XMFLOAT2* pVertices, const NavData& rNavData);
 
 // Is the point inside any obstacle polygon other than iIgnoredPolygon, an index into polygonOffsets, or -1 to ignore
-// none? Per-polygon AABB broad phase over common::PointInPolygon. Defined in NavQuery.cpp; shared with the visibility
-// build.
+// none? Per-polygon AABB broad phase over common::PointInPolygon. Defined in NavQuery.cpp; shared with
+// BuildCellVisibilityGraph.
 bool PointInAnyPolygon(XMFLOAT2 f2Point, const XMFLOAT2* pVertices, const NavData& rNavData, int64_t iIgnoredPolygon = -1);
 
 } // namespace engine

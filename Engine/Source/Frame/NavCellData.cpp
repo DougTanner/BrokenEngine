@@ -9,7 +9,7 @@ namespace engine
 #if defined(BT_SERVER)
 
 // Proper intersections between non-adjacent edges indicate self-intersecting contours.
-// Cross-placement overlap is allowed: visibility building and runtime queries test every polygon
+// Cross-placement overlap is allowed: BuildCellVisibilityGraph and runtime queries test every polygon
 // in the shared cell-local frame. This O(edges^2) diagnostic is enabled by kbDebugNavigationCrossingCheck.
 static void DebugCheckCrossingEdges([[maybe_unused]] const NavData& rNavigationData)
 {
@@ -374,7 +374,7 @@ std::vector<NavData> BuildCellNavigationData(const std::vector<IslandPlacement>&
 
 		DebugCheckCrossingEdges(rGraphNavigationData);
 
-		// The edge grid comes first because the visibility pass and BuildNavigationAdjacency query
+		// The edge grid comes first because BuildCellVisibilityGraph and BuildNavigationAdjacency query
 		// SegmentBlockedByObstacle, which reads it; the adjacency comes last because it links the visibility edges. An
 		// empty cell keeps its empty derived state, matching ReadNavigationData on the client.
 		if (!rGraphNavigationData.vertices.empty())
