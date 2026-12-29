@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/implement-plan",
+  "symptom": "Implementer brief omits the required pre-existing ownership snapshot",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/bb109467-6794-460a-aec1-423a7e7af659",
+  "evidence": "Main dispatched a one-slice brief without the ownership snapshot; the implementer reported the gap and rebuilt it from worktree and clone status; cost: one extra ownership check, no rework."
+}
