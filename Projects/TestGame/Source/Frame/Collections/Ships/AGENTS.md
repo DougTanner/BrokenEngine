@@ -277,18 +277,21 @@ heading turn in `ShipBehaviours` follows the
   non-dying, non-healing Omni in the previous frame with the same flagship,
   `kSquadron1`, and both setting bits; the leader picks, and every other such
   row takes the leader's previous-frame destination whenever it is set and
-  differs from its own, recomputing its path on that change, and skips the
-  blocked-destination snap and the arrival reset.
+  differs from its own, and skips the blocked-destination snap and the arrival
+  reset.
 - Flagship following has no frame-local exit when the flagship row is not in
   the follower's cell, and the server never reassigns the flagship: a fleet's
   flagship is its Battleship, which never dies (`../Battleships/AGENTS.md`), so
   a follower stalls until that row is in its cell again or a fleet wanted cell
   other than its own sends it cross-cell.
 - Path queries run on a deterministic cadence staggered by tick and stable
-  global ID, with immediate recomputation for mode or destination changes. A
-  tick a fleet Omni's patrol pick (`../Omnis/AGENTS.md`) or an island
-  destination is dropped, or a Patrol Together follower and its leader both
-  have no destination, keeps the cached steering with no recompute.
+  global ID, with immediate recomputation for a change to a mode other than
+  roaming, or for a mode 6 destination newly picked or, by a Patrol Together
+  follower, copied from its leader; neither following the flagship's movement
+  nor snapping a stored destination requests one. A tick a fleet Omni's patrol
+  pick (`../Omnis/AGENTS.md`) or an island destination is dropped, or a Patrol
+  Together follower and its leader both have no destination, keeps the cached
+  steering with no recompute.
 - The cadence also breaks off-schedule when a navigation polygon contains either
   the lookahead point along the carried steering bearing or the current
   position. Both tests are needed: containment ahead does not imply containment

@@ -426,8 +426,10 @@ void XM_CALLCONV ComputeNavigation(Frame& rFrame, const Frame& rPreviousFrame, c
 		{
 			// A stored destination inside this tier's navigation polygons would stop the path at the polygon edge, so the
 			// arrival test would pass only when that edge lies within its radius of the destination.
-			// NavQueryDirection already snaps its destination to this same point, so the snap needs no immediate recompute.
-			// A polygon can pass the cell edge; a snap past it is dropped as a fresh pick's is, and the next tick draws again.
+			// The snap requests no immediate recompute: the cached steering can aim at another point, but only until
+			// ShouldRecomputeNavigation next asks for a path, within kiNavigationRecomputeInterval ticks.
+			// A polygon can pass the cell edge; a snap past it is dropped as a newly picked destination's is, and the next
+			// tick draws again.
 			rVecIslandDestination = engine::NavQuerySnapToNavigable(rVecIslandDestination, rNavData);
 			if (!engine::IsInsideCell(rVecIslandDestination))
 			{

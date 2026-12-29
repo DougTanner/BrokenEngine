@@ -281,7 +281,8 @@ collision, terrain sampling, navigation, and generic collections.
   startup gets one template contour and one cell graph, index-parallel with the
   entries (`IslandTemplate::navContours`, `CellStaticData::navigationData`). A
   caller picks a graph by passing it, and queries take waypoint Z from the query
-  position.
+  position, except where `NavQueryPath` (`NavQuery.cpp`) leaves the waypoint at
+  its seed: the destination, with its own Z.
 - The obstacle visibility graph is cell-wide, built in that cell's local meters
   over the obstacle polygons of every island the cell lists; island templates
   contribute contour geometry only, because per-template building would yield
