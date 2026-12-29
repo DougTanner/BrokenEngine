@@ -270,6 +270,10 @@ function Restore-AgentWorktreeLocalWork([string] $Worktree, [string] $Snapshot, 
 	$applied = $LASTEXITCODE -eq 0
 	# Also after a failed apply, to keep the staged state; Git refuses while the index has unmerged entries.
 	$restoreOutput += @(& git -C $Worktree read-tree -m -i $stagedTree 2>&1)
+	# When a file removed from the index but kept on disk is in both Snapshot's tree and Snapshot^3, and primary left
+	# it alone, the apply refuses the Snapshot^3 copy and the restore is reported as partial though the file is intact.
+	# That false report is deliberately unhandled: the case is considered rare, and handling it adds machinery. The
+	# restore really is partial when primary deleted such a file and the session edited it.
 	if ($applied -and $LASTEXITCODE -eq 0) {
 		[Console]::Error.WriteLine("Restored local work in '$Worktree'. $Recovery")
 		return $null
