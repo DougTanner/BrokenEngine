@@ -37,15 +37,21 @@ otherwise):
 | Exit | Status | Codes | Caller action |
 | ---: | --- | --- | --- |
 | 0 | `pass` | `ok` | Continue. |
-| 2 | `blocked` | `fork-point.not-recoverable`, `fork-point.repair-refused` | `fork-point.not-recoverable` (`rebased` false) changed nothing. Under `-Advance`, recover a stopped replay or a restore conflict in the session worktree or a private project clone, or a failed baseline write as its `message` directs, under `## Conflict resolution` below, and return every other blocked result as a blocker with its `message` as the reason. |
-| 1 | `error` | `session.unresolved` | Return the result as a blocker with its `message` as the reason. |
+| 2 | `blocked` | `fork-point.not-recoverable`, `fork-point.repair-refused` | `fork-point.not-recoverable` (`rebased` false) changed nothing. Under `-Advance`, recover a stopped replay or a restore conflict in the session worktree or a private project clone, or a failed baseline write as its `message` directs, under `## Conflict resolution` below, and treat every other blocked result as exit 1. |
+| 1 | `error` | `session.unresolved` | Return it as a blocker with its `message` as the reason. |
 
-When repair is needed, the shared helper preserves staged, unstaged, and
-untracked work in a uniquely named stash, replays session commits, and restores
-local work with its index. The stash is retained on success and failure, and is
-never dropped; the helper's diagnostic identifies it by SHA and, where Git
-commands finish what a rerun cannot, ends with them. A failed restoration leaves
-the resulting state for manual resolution. The stash does not hold Git-ignored
+`-Advance` passes a private project clone that is not behind its upstream but
+still holds commits the upstream has since dropped. They count as session
+changes, so a landing would bring them back. This is accepted: after moving a
+private project's branch back, check that each open session whose clone holds
+the dropped commits has no unlanded work there, then run `git fetch` and
+`git reset --hard '@{upstream}'` in that clone; `/reset-worktree` refuses it
+until then.
+
+A replay stashes staged, unstaged, and untracked work under a unique name, then
+restores it with its index, leaving a failed restoration for manual resolution.
+The stash is never dropped; the diagnostic identifies it by SHA and, where Git
+commands finish what a rerun cannot, ends with them. The stash omits Git-ignored
 files, and Git replaces or deletes one without notice where the incoming version
 tracks a file at its path, under its path, or in place of a folder that contains
 it. This loss is accepted, here and in the other scripts that move a session
