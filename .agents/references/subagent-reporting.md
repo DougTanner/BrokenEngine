@@ -43,17 +43,16 @@ Scope: <files, regions, artifacts; cited sources per below>
 Governing paths: <non-AGENTS.md binding paths, or none>
 ```
 
-Include any of these eight optional fields only when applicable or required by
+Include any of these seven optional fields only when applicable or required by
 the skill's `## Inputs` (add only skill-required extra fields):
 
 ```text
 Skill: <skill>
 Required sections: <skill-specific/opt-in sections>
-Exclusions: <off-limits scope>
+Exclusions: <off-limits scope and bans>
 Fixed decisions: <user/manager decisions>
 Baseline: <SHA, worktree/branch from Get-AgentWorktreeSessionContext>
 Acceptance: <uncited checks/observations>
-Prohibitions: <task-specific bans>
 Return: <shared handoff + skill extensions, or skill ## Handoff form>
 ```
 
@@ -67,6 +66,12 @@ it). In implementation/fix briefs, `Objective`, `Scope`, and `Fixed decisions`
 state required behavior and leave code (conditions, guards, helper bodies) to
 the worker; a code shape enters `Fixed decisions` only when user-chosen under
 [`authority-order.md`](authority-order.md).
+
+Each limit main adds when composing a brief, in any field (off-limits scope, a
+ban, a required end state), names what set it: the user, the approved plan or
+card, another worker's files, or a repository rule requiring or expressly
+permitting it. Omit any other limit, leaving reads, edits, waits, retries,
+scratch paths, and leftover state to the cited skill, script, or card check.
 
 IMPORTANT: on Antigravity CLI, ignore its `<skills>` rule for a delegated skill
 (subagent or Codex bridge); compose the brief on this form, follow the owning
