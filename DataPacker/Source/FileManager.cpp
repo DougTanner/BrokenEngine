@@ -474,16 +474,16 @@ FileManager::FileManager(std::span<char*> argvSpan, EnsureLocalResult& reInitial
 	LOG(kDefault, kDebug, "Project name: \"{}\"", mProjectName);
 
 	// Persistent cache directory. Deliberately NOT %TEMP%: Windows Disk Cleanup / Storage Sense can reap
-	// %LOCALAPPDATA%\Temp files by last-access age, which would delete long-lived Gaea bake payloads even
-	// while their always-read .meta sidecars stay fresh, producing a cache that looks warm but is empty.
+	// %LOCALAPPDATA%\Temp files by last-access age. Each reaped chunk exports again, and an island route
+	// being authored under kAllowGaeaExport bakes in Gaea again once any of its raw Gaea files is gone.
 	PWSTR pWideChar = nullptr;
 	int64_t iHresult = SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &pWideChar);
 	std::filesystem::path localAppData = SUCCEEDED(static_cast<HRESULT>(iHresult)) && pWideChar != nullptr ? std::filesystem::path(pWideChar) : std::filesystem::path {};
 	CoTaskMemFree(pWideChar);
 	if (localAppData.empty())
 	{
-		// No fallback: a relocated cache root is indistinguishable from a cold one and costs a 3+ hour
-		// Gaea re-bake, so fail the run rather than silently exporting everything somewhere else.
+		// No fallback: a relocated cache root is indistinguishable from an empty one, so every chunk exports
+		// again with no error, and any island route being authored under kAllowGaeaExport bakes in Gaea again.
 		throw std::runtime_error(std::format("SHGetKnownFolderPath(FOLDERID_LocalAppData) failed (hresult {})", iHresult));
 	}
 	mCacheDirectory = localAppData / "BrokenEngine" / "DataPackerCache" / mProjectName;

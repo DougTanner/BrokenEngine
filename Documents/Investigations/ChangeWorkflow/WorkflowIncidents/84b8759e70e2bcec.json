@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/code-style-review",
+  "symptom": "handoff-scope-echoes-brief-inputs",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/0720cf8a-5b8f-45da-9bd1-c9541bac6c29",
+  "evidence": "Session-changed style review of one C++ file; Scope field restated the baseline SHA, repository root, and untracked-path state from the brief; size unmeasured; bounding: return only the scope kind and unavailable checks, citing the inventory regions for coverage"
+}
