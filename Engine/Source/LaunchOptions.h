@@ -58,4 +58,8 @@ inline constexpr const char* kpcInstanceMutexName = "Broken Engine Client";
 inline constexpr const char* kpcInstanceMutexName = "Broken Engine Server";
 #endif
 
+// An empty result means the start was refused and already reported, so the caller exits with a nonzero code. A caller
+// that continues keeps the handle until it exits.
+common::ScopedHandle AcquireInstanceMutex();
+
 } // namespace engine

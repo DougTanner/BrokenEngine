@@ -509,18 +509,9 @@ static int ProcessMain(HINSTANCE hinstance)
 		common::EnableLogFile(engine::gLaunchOptions.logFile);
 	}
 	engine::ResolveCrashReportPaths();
-	HANDLE handleMutex = CreateMutex(nullptr, TRUE, engine::kpcInstanceMutexName);
-	DWORD uiMutexError = GetLastError();
-	common::ScopedHandle pMutex(handleMutex);
-	if (handleMutex == nullptr)
+	common::ScopedHandle pMutex = engine::AcquireInstanceMutex();
+	if (pMutex == nullptr)
 	{
-		LOG(kDefault, kError, "ModelViewer CreateMutex failed: {}", uiMutexError);
-		return 1;
-	}
-	if (uiMutexError == ERROR_ALREADY_EXISTS)
-	{
-		LOG(kDefault, kError, "Another instance is already running");
-		engine::ShowStartupError("Another instance is already running");
 		return 1;
 	}
 	common::ScopedAsyncLogSink asyncLogSink;

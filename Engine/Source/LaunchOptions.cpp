@@ -199,4 +199,23 @@ void ShowStartupError(const char* pcText)
 }
 #endif
 
+common::ScopedHandle AcquireInstanceMutex()
+{
+	HANDLE handleMutex = CreateMutex(nullptr, TRUE, kpcInstanceMutexName);
+	int64_t iError = GetLastError();
+	common::ScopedHandle pMutex(handleMutex);
+	if (pMutex != nullptr && iError != ERROR_ALREADY_EXISTS)
+	{
+		return pMutex;
+	}
+
+	std::string message = pMutex == nullptr ? std::format("CreateMutex failed: {}", iError) : "Another instance is already running";
+	LOG(kDefault, kError, "{}", message);
+	// The server shows no dialog and fails fast, so a supervisor or AgentHarness sees the exit.
+#if defined(BT_CLIENT)
+	ShowStartupError(message.c_str());
+#endif
+	return nullptr;
+}
+
 } // namespace engine

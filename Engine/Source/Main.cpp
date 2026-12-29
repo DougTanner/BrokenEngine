@@ -926,17 +926,10 @@ static int64_t ProcessMain(HINSTANCE hinstance)
 	// early as the launch options allow.
 	engine::ResolveCrashReportPaths();
 
-	common::ScopedHandle pMutex(nullptr);
-	HANDLE handleMutex = CreateMutex(nullptr, TRUE, engine::kpcInstanceMutexName);
-	pMutex.reset(handleMutex);
-	if (GetLastError() == ERROR_ALREADY_EXISTS)
+	common::ScopedHandle pMutex = engine::AcquireInstanceMutex();
+	if (pMutex == nullptr)
 	{
-		LOG(kDefault, kError, "Another instance is already running");
-		// The server shows no dialog and fails fast, so a supervisor or AgentHarness sees the exit.
-#if defined(BT_CLIENT)
-		engine::ShowStartupError("Another instance is already running");
-#endif
-		return 0;
+		return 1;
 	}
 
 	// After the single-instance check, so a refused second client or server never moves the running instance's report,

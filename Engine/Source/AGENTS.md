@@ -84,7 +84,9 @@ order, frame-phase order, or phase participation changes.
   crash-report setup, the single-instance check, and subsystem startup,
   returning nonzero with a stderr diagnostic on parse failure or manifest
   mismatch. `LaunchOptions` also owns `ShowStartupError`, the client and
-  ModelViewer startup-error dialog, never shown in an agent launch.
+  ModelViewer startup-error dialog, never shown in an agent launch, and
+  `AcquireInstanceMutex`, the single-instance check that the game and
+  ModelViewer `ProcessMain` functions call.
 - Agent launches stay minimized and suppress physical client input, except IME
   result characters on a focused agent window (`Input/AGENTS.md`
   `## Focus and Agent Input`), while preserving the close/Alt+F4 escape path.
@@ -114,8 +116,8 @@ order, frame-phase order, or phase participation changes.
   The client render `LogTickScope` spans both rendering and that recovery,
   including replacement renderer construction, so recovery diagnostics retain
   the current tick context.
-- Client COM uses `RO_INIT_MULTITHREADED`. Process and worker priorities, worker
-  counts, and the single-instance policy are set in `Main.cpp`.
+- Client COM uses `RO_INIT_MULTITHREADED`. Process and worker priorities and
+  worker counts are set in `Main.cpp`.
 
 ## Frame Ownership
 

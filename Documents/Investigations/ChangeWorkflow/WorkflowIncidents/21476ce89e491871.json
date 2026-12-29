@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness",
+  "symptom": "Launch recipe reuses fixed log names, so a repeat run that needs fresh logs must choose its own",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/cc363948-0ee8-4adc-af69-188abe26a832",
+  "evidence": "references/launch.md Launch path block fixes server-agent.log and client-agent.log, left behind by the first run of the session. Cost: one run-stamped log-path instruction in the redispatch. Bounding: say in the recipe which paths must be fresh, or stamp the log names."
+}

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/plan-alternatives",
+  "symptom": "a blind researcher read the claimed Plan its worker rules exclude",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/cc363948-0ee8-4adc-af69-188abe26a832",
+  "evidence": "Remove the need axis researcher disclosed in Residuals that it read the excluded Plan by mistake; the brief named no plan path and nothing stopped the read. Cost: one candidate was not independent and main had to disclose that to the user. Bounding: exclude Documents/Plans/ from the worker search step."
+}
