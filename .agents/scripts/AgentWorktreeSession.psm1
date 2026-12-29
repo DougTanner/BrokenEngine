@@ -287,8 +287,8 @@ function Restore-AgentWorktreeLocalWork([string] $Worktree, [string] $Snapshot, 
 	if (@(Invoke-AgentGit @('-C', $Worktree, 'status', '--porcelain', '--untracked-files=all')).Count -eq 0) {
 		return "$Lead Git restored nothing because primary now tracks a path the session left untracked; primary's bytes stay, and the session's untracked copies are in $Snapshot^3. $($restoreOutput -join '; ') $Recovery"
 	}
-	& git -C $Worktree rev-parse --verify --quiet "$Snapshot^3" *> $null
-	$untracked = if ($LASTEXITCODE -eq 0) { " The session's untracked copies are in $Snapshot^3." } else { '' }
+	# The stash has a third parent even when it saved no untracked file.
+	$untracked = if (@(& git -C $Worktree ls-tree --name-only "$Snapshot^3" 2>$null).Count -ne 0) { " The session's untracked copies are in $Snapshot^3." } else { '' }
 	$failure = "$Lead The restore is partial.$untracked $($restoreOutput -join '; ') $Recovery"
 	if (@(Invoke-AgentGit @('-C', $Worktree, 'diff', '--name-only', '--diff-filter=U')).Count -ne 0) {
 		# --reset is -m that also discards unmerged entries, so the command needs no path.
