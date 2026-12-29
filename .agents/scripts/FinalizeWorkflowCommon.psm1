@@ -1031,4 +1031,46 @@ function Invoke-FinalizePostLanding([string] $SessionWorktree, [string] $EngineC
 	return $outcomes
 }
 
-Export-ModuleMember -Function Get-FinalizeRootPreservingFullPath, Get-FinalizeExistingWindowsIdentity, Test-FinalizeExistingIdentityEqual, Invoke-FinalizeNativeText, Invoke-FinalizeGit, Test-FinalizeGitSuccess, Get-FinalizeGitIdentity, Assert-FinalizeGitPath, Get-FinalizeWorktreeRecords, Test-FinalizeWorktreeRegistration, Test-FinalizeLandingSanity, Test-FinalizeLandingLockClaimIdentity, Get-FinalizeLandingLockState, Invoke-FinalizeLandingLockClaim, Test-FinalizeApprovalReviewReceipt, Get-FinalizeAttributePaths, Get-FinalizePatchId, Get-FinalizeReviewIdentity, Split-FinalizePlanBytes, Get-FinalizeChangeGuard, Restore-FinalizeBranch, Invoke-FinalizeVerifiedRebase, Get-FinalizePlanDependencyState, Test-FinalizePlanDependencies, Invoke-FinalizePostLanding
+# Deletes the incomplete-batch marker only when it names this session, worktree, and, when given, RequiredOwner. A
+# per-repository mutex spans the read and the delete, so a run paused between them cannot delete a marker another session
+# created meanwhile. Returns Removed and the Projects this session's marker names, which stay known when it could not be
+# deleted. Every failure becomes a residual, so nothing here can fail a landing.
+# Requires AgentScriptCommon.psm1 imported by the caller (Get-AgentWorktreeCliRepositoryIdentity).
+function Remove-FinalizeBatchMarker([string] $MarkerPath, [string] $Session, [string] $Worktree, [string] $RequiredOwner, [Collections.Generic.List[string]] $Residuals) {
+	$waitSeconds = 15
+	$outcome = [pscustomobject]@{ Removed = $false; Projects = @() }
+	$mutex = $null
+	$held = $false
+	try {
+		# A lock failure matters only for this session's own marker, so it is reported after the comparison.
+		$lockFailure = "Timed out after $waitSeconds seconds waiting for the batch marker mutex, which another landing run holds."
+		try {
+			$mutex = [Threading.Mutex]::new($false, "$((Get-AgentWorktreeCliRepositoryIdentity (Split-Path -Parent $MarkerPath)).MutexName)_LandingBatchMarker")
+			try {
+				$held = $mutex.WaitOne($waitSeconds * 1000)
+			}
+			catch [Threading.AbandonedMutexException] { $held = $true }
+		}
+		catch { $lockFailure = $_.Exception.Message }
+		if (-not (Test-Path -LiteralPath $MarkerPath -PathType Leaf -ErrorAction Stop)) { return $outcome }
+		$recorded = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
+		foreach ($line in [IO.File]::ReadAllLines($MarkerPath)) {
+			$key, $value = $line.Split('=', 2)
+			if ($null -ne $value) { $recorded[$key] = $value }
+		}
+		if ($recorded['session'] -cne $Session -or -not $Worktree.Equals($recorded['worktree'], [StringComparison]::OrdinalIgnoreCase)) { return $outcome }
+		if (-not [string]::IsNullOrEmpty($RequiredOwner) -and $recorded['owner'] -cne $RequiredOwner) { return $outcome }
+		$outcome.Projects = @("$($recorded['projects'])" -split ',' | Where-Object { $_ })
+		if (-not $held) { throw $lockFailure }
+		Remove-Item -LiteralPath $MarkerPath -Force -ErrorAction Stop
+		$outcome.Removed = $true
+	}
+	catch { $Residuals.Add("Incomplete-batch marker '$MarkerPath' could not be removed after landing: $($_.Exception.Message)") }
+	finally {
+		if ($held) { $mutex.ReleaseMutex() }
+		if ($null -ne $mutex) { $mutex.Dispose() }
+	}
+	return $outcome
+}
+
+Export-ModuleMember -Function Get-FinalizeRootPreservingFullPath, Get-FinalizeExistingWindowsIdentity, Test-FinalizeExistingIdentityEqual, Invoke-FinalizeNativeText, Invoke-FinalizeGit, Test-FinalizeGitSuccess, Get-FinalizeGitIdentity, Assert-FinalizeGitPath, Get-FinalizeWorktreeRecords, Test-FinalizeWorktreeRegistration, Test-FinalizeLandingSanity, Test-FinalizeLandingLockClaimIdentity, Get-FinalizeLandingLockState, Invoke-FinalizeLandingLockClaim, Test-FinalizeApprovalReviewReceipt, Get-FinalizeAttributePaths, Get-FinalizePatchId, Get-FinalizeReviewIdentity, Split-FinalizePlanBytes, Get-FinalizeChangeGuard, Restore-FinalizeBranch, Invoke-FinalizeVerifiedRebase, Get-FinalizePlanDependencyState, Test-FinalizePlanDependencies, Invoke-FinalizePostLanding, Remove-FinalizeBatchMarker

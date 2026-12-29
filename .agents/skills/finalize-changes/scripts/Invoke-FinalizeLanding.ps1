@@ -747,28 +747,11 @@ function Complete-LandedState {
 	# The batch is complete here, and a later failure must not leave its marker behind.
 	$batchMarkerPath = Join-Path $result.identities.gitCommonDirectory 'worktree-landing-batch.lock'
 	try {
-		if (Test-Path -LiteralPath $batchMarkerPath -PathType Leaf) {
-			$markerSessionId = Get-AgentWorktreeSessionId -Branch $CurrentBranch
-			if ([string]::IsNullOrWhiteSpace($markerSessionId)) { $markerSessionId = $SessionLabel }
-			$canonicalWorktree = Get-AgentCanonicalPath $script:CurrentIdentity.Worktree
-			$recordedSession = $null
-			$recordedWorktree = $null
-			$recordedProjects = ''
-			foreach ($line in [IO.File]::ReadAllLines($batchMarkerPath)) {
-				$eq = $line.IndexOf('=')
-				if ($eq -le 0) { continue }
-				$key = $line.Substring(0, $eq)
-				$val = $line.Substring($eq + 1)
-				if ($key -ceq 'session') { $recordedSession = $val }
-				elseif ($key -ceq 'worktree') { $recordedWorktree = $val }
-				elseif ($key -ceq 'projects') { $recordedProjects = $val }
-			}
-			if ($recordedSession -ceq $markerSessionId -and $null -ne $recordedWorktree -and $recordedWorktree.Equals($canonicalWorktree, [StringComparison]::OrdinalIgnoreCase)) {
-				$script:LandingBatchProjects = @($recordedProjects -split ',' | Where-Object { $_ })
-				Remove-Item -LiteralPath $batchMarkerPath -Force
-				$script:LandingBatchMarkerRemoved = $true
-			}
-		}
+		$markerSessionId = Get-AgentWorktreeSessionId -Branch $CurrentBranch
+		if ([string]::IsNullOrWhiteSpace($markerSessionId)) { $markerSessionId = $SessionLabel }
+		$batchMarker = Remove-FinalizeBatchMarker $batchMarkerPath $markerSessionId (Get-AgentCanonicalPath $script:CurrentIdentity.Worktree) '' $result.residuals
+		$script:LandingBatchProjects = $batchMarker.Projects
+		$script:LandingBatchMarkerRemoved = $batchMarker.Removed
 	}
 	catch { $result.residuals.Add("Incomplete-batch marker '$batchMarkerPath' could not be removed after landing: $($_.Exception.Message)") }
 	$landedCommit = if ($null -ne $script:FinalCommit) { $script:FinalCommit } else { $script:LandingCommit }

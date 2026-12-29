@@ -331,29 +331,7 @@ try {
 		}
 	}
 	function Remove-LandingBatchMarker([switch] $RequireOwner) {
-		if (-not (Test-Path -LiteralPath $batchMarkerPath -PathType Leaf)) { return }
-		try {
-			$recordedOwner = $null
-			$recordedSession = $null
-			$recordedWorktree = $null
-			foreach ($line in [IO.File]::ReadAllLines($batchMarkerPath)) {
-				$eq = $line.IndexOf('=')
-				if ($eq -le 0) { continue }
-				$key = $line.Substring(0, $eq)
-				$val = $line.Substring($eq + 1)
-				if ($key -ceq 'owner') { $recordedOwner = $val }
-				elseif ($key -ceq 'session') { $recordedSession = $val }
-				elseif ($key -ceq 'worktree') { $recordedWorktree = $val }
-			}
-			if ($recordedSession -cne $sessionId -or $null -eq $recordedWorktree -or -not $recordedWorktree.Equals($canonicalSessionWorktree, [StringComparison]::OrdinalIgnoreCase)) {
-				return
-			}
-			if ($RequireOwner -and $recordedOwner -cne $OwnerToken) {
-				return
-			}
-			Remove-Item -LiteralPath $batchMarkerPath -Force
-		}
-		catch { $result.residuals.Add("Incomplete-batch marker '$batchMarkerPath' could not be removed after landing: $($_.Exception.Message)") }
+		Remove-FinalizeBatchMarker $batchMarkerPath $sessionId $canonicalSessionWorktree $(if ($RequireOwner) { $OwnerToken }) $result.residuals | Out-Null
 	}
 	function Invoke-DeferredCheckoutRepairs([Collections.Generic.List[object]] $RebasedEntries = $null) {
 		foreach ($entry in $batch) {
