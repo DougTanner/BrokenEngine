@@ -357,43 +357,43 @@ genuine meaning change reruns it and overwrites the artifact.
   `retryAfterMilliseconds`. When it acquired no lock (`lock.claimed` false),
   simply re-invoke — on the caller-token route claim the landing lock anew
   through `Invoke-FinalizeLockClaim.ps1` first and pass the new owner token.
-  When it acquired but did not release the lock (`lock.claimed` true,
-  `lock.released` false), the claim is retained: handle it per the release
-  paragraph below before claiming anew. A `recovery` or `review-round` result
-  follows [`worker.md`](worker.md#recovery) `## Recovery`; a `terminal` result
-  ends this landing attempt and stops without recovery (including `rebase.abort-failed`, which leaves restoration unproven
-  and retains the lease). `landing.retry-exhausted` is `retryable-wait` and
-  leaves the confirmed session commit restored. Blocked
-  `history.overlay-invalid` means the temporary overlay tree changed something
-  other than exactly the three reserved history paths; its message names the
-  unexpected paths, and any reserved path the overlay failed to add. That guard
-  runs before the compare-and-swap advance, so the run changed nothing on
-  primary and the message is the whole evidence. A rolled-back
-  `candidate.postcondition-failed` landing likewise leaves the session branch
-  and worktree at the approved tip — not at the commit its own internal rebase
-  produced — so re-invoking it with the original approved arguments passes
-  strict sanity and needs no fresh approval preparation. Re-invoking a crashed
-  landing that left primary advanced, with the original approved arguments, is
-  idempotent, including against a tip its own internal rebase produced. Recovery
-  walks first-parent from the primary ref back to `-ExpectedPrimaryTip` and
-  accepts a commit only when it has exactly one parent, carries the frozen
-  approved commit metadata, contains all three generated history paths, and its
-  patch identity excluding those three paths equals the approved patch identity.
-  No match is ordinary foreign primary movement, not a blocker, when the primary
-  head itself does not carry the frozen metadata; a head that does carry it with
-  no matching commit blocks, as do multiple matches and a primary head that does
-  not descend from `-ExpectedPrimaryTip`. It never assigns indices or reruns
-  historical Snapshot, never rewrites a newer primary ref, and reconciles a
-  proven-stale primary checkout plus the original session branch/worktree only
-  after guarded checks prove each expected state; it never overwrites a
-  mismatched checkout state. After the recovery lock, guarded checkout
-  reconciliation re-reads the ref and proves the expected primary and session
-  checkouts before resetting them. Before resetting the session checkout, its
-  branch ref must be exactly the approved source/recovered commit or a proven
-  single-parent patch-equivalent; an arbitrary ancestor is never a valid reset
-  target. Pass `-ReleasePlanClaim` when a claimed Plan reached claim exit; the
-  script then deletes the claim best-effort. Without the switch
-  it invokes no `plan` command at all.
+  When it acquired the lock but its release is unconfirmed (`lock.claimed` true,
+  `lock.released` false), follow the release paragraph below before claiming
+  anew. A `recovery` or `review-round` result follows
+  [`worker.md`](worker.md#recovery) `## Recovery`; a `terminal` result ends this
+  landing attempt and stops without recovery (including `rebase.abort-failed`,
+  which leaves restoration unproven and retains the lease).
+  `landing.retry-exhausted` is `retryable-wait` and leaves the confirmed session
+  commit restored. Blocked `history.overlay-invalid` means the temporary overlay
+  tree changed something other than exactly the three reserved history paths;
+  its message names the unexpected paths, and any reserved path the overlay
+  failed to add. That guard runs before the compare-and-swap advance, so the run
+  changed nothing on primary and the message is the whole evidence. A
+  rolled-back `candidate.postcondition-failed` landing likewise leaves the
+  session branch and worktree at the approved tip — not at the commit its own
+  internal rebase produced — so re-invoking it with the original approved
+  arguments passes strict sanity and needs no fresh approval preparation.
+  Re-invoking a crashed landing that left primary advanced, with the original
+  approved arguments, is idempotent, including against a tip its own internal
+  rebase produced. Recovery walks first-parent from the primary ref back to
+  `-ExpectedPrimaryTip` and accepts a commit only when it has exactly one
+  parent, carries the frozen approved commit metadata, contains all three
+  generated history paths, and its patch identity excluding those three paths
+  equals the approved patch identity. No match is ordinary foreign primary
+  movement, not a blocker, when the primary head itself does not carry the
+  frozen metadata; a head that does carry it with no matching commit blocks, as
+  do multiple matches and a primary head that does not descend from
+  `-ExpectedPrimaryTip`. It never assigns indices or reruns historical Snapshot,
+  never rewrites a newer primary ref, and reconciles a proven-stale primary
+  checkout plus the original session branch/worktree only after guarded checks
+  prove each expected state; it never overwrites a mismatched checkout state.
+  After the recovery lock, guarded checkout reconciliation re-reads the ref and
+  proves the expected primary and session checkouts before resetting them.
+  Before resetting the session checkout, its branch ref must be exactly the
+  approved source/recovered commit or a proven single-parent patch-equivalent;
+  an arbitrary ancestor is never a valid reset target. Pass `-ReleasePlanClaim`
+  when a claimed Plan reached claim exit; the script then deletes the claim
+  best-effort. Without the switch it invokes no `plan` command at all.
 - `Invoke-FinalizePrivateProject.ps1` prints one
   `broken-engine-finalize-private-project/v3` result (its `$result` owns the
   fields; header owns parameter syntax, status/exit, rebase, `none` idempotency,
@@ -412,12 +412,11 @@ before an open-ended user wait, except on `rebase.abort-failed` or a
 landing, landed or not, ends by releasing a lease it claimed or adopted, except
 with that residual. If the release is unconfirmed, an otherwise successful
 landing reports blocked `cleanup.incomplete` (supplied tokens release via
-`-Release`, which passes for a lease already gone; omitted-token claims remain
-discoverable only on exact derived-session and canonical-worktree match; foreign
-or unverifiable claims stay untouched). That landing stands: once its lease and
-batch marker are gone (a residual reports a marker left behind), follow
-[`worker.md`](worker.md#steps) step 13, taking the landed engine commit from the
-session worktree's `HEAD` because the blocked result omits it.
+`-Release`, which passes for a lease already gone; omitted-token claims follow
+the rule above for landings without `-OwnerToken`). That landing stands: once
+its lease and batch marker are gone (a residual reports a marker left behind),
+follow [`worker.md`](worker.md#steps) step 13, taking the landed engine commit
+from the session worktree's `HEAD` because the blocked result omits it.
 
 ### Session fork-point repair
 
