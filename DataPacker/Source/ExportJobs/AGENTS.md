@@ -132,7 +132,7 @@ DataPacker never performs Git operations.
 Authored scenes convert before the ordinary two-phase scene export. Only
 installed Blender 5.2 LTS is supported; no installer or converter configuration
 is provided. `DataPacker/Scripts/Invoke-Blender.ps1` owns how Blender is found,
-its fixed flags, the lock that lets one headless Blender run at a time on the
+its fixed flags, the lock that lets one Blender run at a time on the
 computer, and its priority. Clean tracked `.BlenderExport` hits never start that
 launcher; only dirty conversions do, through `common::RunExecutable` and
 `pwsh.exe` within the scene's asynchronous job, and simultaneous dirty scenes

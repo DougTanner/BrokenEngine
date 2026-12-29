@@ -31,14 +31,26 @@ result as a `.blend` for the project's bake step.
 Before each dispatch, main checks the setup, which lives outside the
 repository:
 
-- The Blender version `DataPacker/Scripts/Invoke-Blender.ps1` runs is open in a
-  fresh, empty window main opened for this pass alone, its Blender MCP add-on
-  enabled. Main opens it from a shell that first ran
-  `(Get-Process -Id $PID).PriorityClass = 'BelowNormal'`, with the argument
-  `--python-expr "import bpy; bpy.data.batch_remove(bpy.data.objects)"`, and
-  closes it only after the pass returned `PASS` or `NEEDS_ACTION`. The window
-  does not take that script's lock, so main dispatches no other work that runs
-  Blender while a pass works in it.
+- A fresh, empty Blender window, its Blender MCP add-on enabled, is open for
+  this pass alone. Main opens it with the host's background-execution parameter,
+  such as `run_in_background`:
+
+  ```powershell
+  pwsh -NoProfile -NonInteractive -File DataPacker/Scripts/Invoke-Blender.ps1 --window
+  ```
+
+  - Dispatch only after its output says `Blender window ready`; before that it
+    may wait for another Blender on the computer. When the command ends first,
+    the setup failed as its output says.
+  - Run the command below with the launch identity its output starts with, as
+    soon as the pass has ended in any way or the window is no longer wanted,
+    open or still waiting. Until then every other agent Blender and DataPacker
+    conversion on the computer waits, so dispatch no other work that runs
+    Blender. The command does nothing when that launch has already ended.
+
+    ```powershell
+    pwsh -NoProfile -NonInteractive -File DataPacker/Scripts/Invoke-Blender.ps1 --end-window '<launch identity>'
+    ```
 - The Blender MCP server is in the host's own MCP configuration, its tools
   callable with no approval prompt, and every tool that reaches an outside
   service disabled.
@@ -49,6 +61,7 @@ The brief carries the task-brief fields of
 [`subagent-reporting.md`](../../references/subagent-reporting.md)
 `## Task brief`, plus:
 
+- Launch identity: the one the window's command printed.
 - Source file: the shape script's output model, or the last pass's `.blend`.
 - Mirroring: whether the model is mirrored by a linked copy, a second object
   sharing the half's mesh with its scale negated across the centre plane.
@@ -77,11 +90,12 @@ with no extension field.
 - `BLOCKED`: the setup probe or the import failed, and nothing was edited or
   saved. `Residuals` names the failure: no Blender tool, a tool error, another
   Blender version, a session holding a saved file or unsaved changes, or a
-  window in use, which is any window that holds an object or whose reply timed
-  out. A window in use ends the invocation: the caller dispatches no other pass
-  and reports to the user that the window is in use. After any other failure it
-  repairs its setup and dispatches again, or returns `BLOCKED` when repair
-  requires closing a window, host configuration, or administrator rights.
+  window in use, which is any window that another launch opened, that holds an
+  object, or whose reply timed out. A window in use ends the invocation: the
+  caller dispatches no other pass and reports to the user that the window is in
+  use. After any other failure it repairs its setup and dispatches again, or
+  returns `BLOCKED` when repair requires closing a window, host configuration,
+  or administrator rights.
 - `Decisive checks` gives the live Blender version and the saved model's
   triangle count against the budget; `Evidence` cites the notes and the
   `.blend`.

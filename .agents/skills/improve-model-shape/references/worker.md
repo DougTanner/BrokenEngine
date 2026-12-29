@@ -6,9 +6,12 @@ in [`../SKILL.md`](../SKILL.md); the goals live in [`goals.md`](goals.md).
 ## Steps
 
 1. Probe the server and the session: run
-   `print(bpy.app.version_string, repr(bpy.data.filepath), bpy.data.is_dirty, len(bpy.data.objects))`
-   with `execute_blender_code`. Done when the version's major.minor equals the
-   one `DataPacker/Scripts/Invoke-Blender.ps1` runs, the file path is empty,
+   `import os; print(os.getenv('BLENDER_LAUNCH'), bpy.app.version_string, repr(bpy.data.filepath), bpy.data.is_dirty, len(bpy.data.objects))`
+   with `execute_blender_code`. When the call fails because the connection was
+   lost or closed, the server may have held a closed window's connection: run
+   the same probe once more and judge that reply. Done when the first value is
+   the brief's launch identity, the version's major.minor equals the one
+   `DataPacker/Scripts/Invoke-Blender.ps1` runs, the file path is empty,
    `is_dirty` is `False`, and the object count is 0; otherwise return `BLOCKED`
    as [`../SKILL.md`](../SKILL.md) `## Handoff` states.
 2. Read the pass notes when they exist, the companion's facts and style, the
@@ -17,10 +20,12 @@ in [`../SKILL.md`](../SKILL.md); the goals live in [`goals.md`](goals.md).
    from the reference pictures. Done when each has been read.
 3. Bring the source into the live session without replacing it, so the server
    keeps its connection. Done when the measures below are in the notes.
-   - In one `execute_blender_code` call, run `assert not bpy.data.objects`, then
-     import a `.glb` with `bpy.ops.import_scene.gltf`, or append a `.blend`'s
-     objects through `bpy.data.libraries.load`. When the assertion fails, the
-     window is in use: leave it as it is and return `BLOCKED` as step 1 does.
+   - In one `execute_blender_code` call, run
+     `import os; assert os.getenv('BLENDER_LAUNCH') == '<launch identity>' and not bpy.data.objects`,
+     then import a `.glb` with `bpy.ops.import_scene.gltf`, or append a
+     `.blend`'s objects through `bpy.data.libraries.load`. When the assertion
+     fails, the window is in use: leave it as it is and return `BLOCKED` as step
+     1 does.
    - Measure objects, scales, which objects share a mesh, triangles, open
      edges, and the faces and seams already marked.
 4. List the model's own parts by kind — round parts and rings, openings,
@@ -70,7 +75,8 @@ in [`../SKILL.md`](../SKILL.md); the goals live in [`goals.md`](goals.md).
 - Call only the server tools that work inside the local Blender:
   `execute_blender_code`, `get_scene_info`, `look`, `viewport_capture`,
   `viewport_latest`, `viewport_pick`, and `get_addon_status`. Call no other
-  tool the server offers.
+  tool the server offers, and start neither DataPacker nor its Blender launcher,
+  which would wait for this window without end.
 - Keep the model, its pictures, and its files on the machine: beyond the pass's
   own conversation, send none of them to a service off it, by a tool, the
   shell, or code run in Blender.
