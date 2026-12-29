@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness",
+  "symptom": "Runner handoff inlines heartbeat timestamps and release or UI telemetry",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/b1452060-3cce-4aff-b980-978f62f7a422",
+  "evidence": "Selector: runner dispatch for pre-edit replay checks; result: launch telemetry and scenario setup values returned in Decisive checks although the harness envelope already held them; bounding: return only required statuses, observing-step verdicts, and decisive values, leaving the rest in the envelope sections"
+}
