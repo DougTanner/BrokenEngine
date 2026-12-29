@@ -6,21 +6,21 @@ in [`../SKILL.md`](../SKILL.md); the goals live in [`goals.md`](goals.md).
 ## Steps
 
 1. Probe the server and the session: run
-   `print(bpy.app.version_string, repr(bpy.data.filepath), bpy.data.is_dirty)`
+   `print(bpy.app.version_string, repr(bpy.data.filepath), bpy.data.is_dirty, len(bpy.data.objects))`
    with `execute_blender_code`. Done when the version's major.minor equals the
-   one `DataPacker/Scripts/Invoke-Blender.ps1` runs, the file path is empty, and
-   `is_dirty` is `False`, so the session holds no saved file and no unsaved
-   changes; otherwise return `BLOCKED` as [`../SKILL.md`](../SKILL.md)
-   `## Handoff` states.
+   one `DataPacker/Scripts/Invoke-Blender.ps1` runs, the file path is empty,
+   `is_dirty` is `False`, and the object count is 0; otherwise return `BLOCKED`
+   as [`../SKILL.md`](../SKILL.md) `## Handoff` states.
 2. Read the pass notes when they exist, the companion's facts and style, the
    reference pictures, the textured model, and from the second pass on previous
    captures and open points. Without a textured model, take the texture's lines
    from the reference pictures. Done when each has been read.
 3. Bring the source into the live session without replacing it, so the server
    keeps its connection. Done when the measures below are in the notes.
-   - Remove every object from the scene, then import a `.glb` with
-     `bpy.ops.import_scene.gltf`, or append a `.blend`'s objects through
-     `bpy.data.libraries.load`.
+   - In one `execute_blender_code` call, run `assert not bpy.data.objects`, then
+     import a `.glb` with `bpy.ops.import_scene.gltf`, or append a `.blend`'s
+     objects through `bpy.data.libraries.load`. When the assertion fails, the
+     window is in use: leave it as it is and return `BLOCKED` as step 1 does.
    - Measure objects, scales, which objects share a mesh, triangles, open
      edges, and the faces and seams already marked.
 4. List the model's own parts by kind — round parts and rings, openings,

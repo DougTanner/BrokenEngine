@@ -32,11 +32,13 @@ Before each dispatch, main checks the setup, which lives outside the
 repository:
 
 - The Blender version `DataPacker/Scripts/Invoke-Blender.ps1` runs is open in a
-  fresh window main opened for this pass alone, its Blender MCP add-on enabled.
-  Main opens it from a shell that first ran
-  `(Get-Process -Id $PID).PriorityClass = 'BelowNormal'`. The window does not
-  take that script's lock, so main dispatches no other work that runs Blender
-  while a pass works in it.
+  fresh, empty window main opened for this pass alone, its Blender MCP add-on
+  enabled. Main opens it from a shell that first ran
+  `(Get-Process -Id $PID).PriorityClass = 'BelowNormal'`, with the argument
+  `--python-expr "import bpy; bpy.data.batch_remove(bpy.data.objects)"`, and
+  closes it only after the pass returned `PASS` or `NEEDS_ACTION`. The window
+  does not take that script's lock, so main dispatches no other work that runs
+  Blender while a pass works in it.
 - The Blender MCP server is in the host's own MCP configuration, its tools
   callable with no approval prompt, and every tool that reaches an outside
   service disabled.
@@ -72,11 +74,14 @@ with no extension field.
 - `PASS`: the `.blend` is saved and the notes record every goal the pass owns
   as met. `NEEDS_ACTION`: it is saved with an owned goal open, named in
   `Residuals`.
-- `BLOCKED`: the setup probe failed, and nothing was edited or saved.
-  `Residuals` names the failure: no Blender tool, a tool error, another Blender
-  version, or a session holding a saved file or unsaved changes. The caller
+- `BLOCKED`: the setup probe or the import failed, and nothing was edited or
+  saved. `Residuals` names the failure: no Blender tool, a tool error, another
+  Blender version, a session holding a saved file or unsaved changes, or a
+  window in use, which is any window that holds an object or whose reply timed
+  out. A window in use ends the invocation: the caller dispatches no other pass
+  and reports to the user that the window is in use. After any other failure it
   repairs its setup and dispatches again, or returns `BLOCKED` when repair
-  requires host configuration or administrator rights.
+  requires closing a window, host configuration, or administrator rights.
 - `Decisive checks` gives the live Blender version and the saved model's
   triangle count against the budget; `Evidence` cites the notes and the
   `.blend`.
