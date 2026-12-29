@@ -214,23 +214,23 @@ static bool ShouldRecomputeNavigation(const Frame& rFrame, engine::GlobalId glob
 	return bRecompute;
 }
 
-// Paths on the routing graph rNavData. When that is not the type's own graph rOwnNavData (the escort graph), a query
-// finding no route there takes the own graph's path instead, in the same call and storing nothing.
+// Paths on the routing graph rNavData. When that is not the type's own graph rOwnNavData (the escort graph), the own
+// graph's path is taken instead, in the same call and storing nothing, if the query finds no route there or own-graph
+// land lies on the way to the route's next waypoint. The latter can happen for a start inside a navigation
+// polygon of the escort graph, which NavQueryRoute sends straight to a point outside without testing that line.
 static void XM_CALLCONV RecomputeNavigationPath([[maybe_unused]] Frame& rFrame, [[maybe_unused]] ShipLocator self, FXMVECTOR vecPosition, FXMVECTOR vecDestination, const engine::NavData& rNavData, const engine::NavData& rOwnNavData, NavRectangleBoard& rNavRectangleBoard, XMVECTOR& rVecAiDirection)
 {
-	XMVECTOR vecDebugWaypoint = XMVectorZero();
+	XMVECTOR vecNextWaypoint = XMVectorZero();
 	// A raised ship can sit above the destination's height; at the ship's own Z the query delta, and so the direction,
 	// stays horizontal.
 	XMVECTOR vecQueryDestination = XMVectorSetZ(vecDestination, XMVectorGetZ(vecPosition));
 	std::span<const engine::NavRectangle> rectangles = rNavRectangleBoard.Select(vecPosition, vecDestination);
 	XMVECTOR vecNavigationDirection = XMVectorZero();
-	if (&rNavData == &rOwnNavData)
+	if (&rNavData == &rOwnNavData
+	 || !engine::NavQueryRoute(vecPosition, vecQueryDestination, rNavData, rectangles, vecNavigationDirection, vecNextWaypoint)
+	 || engine::NavQuerySegmentBlocked(vecPosition, vecNextWaypoint, rOwnNavData))
 	{
-		vecNavigationDirection = engine::NavQueryDirection(vecPosition, vecQueryDestination, rNavData, rectangles, vecDebugWaypoint);
-	}
-	else if (!engine::NavQueryRoute(vecPosition, vecQueryDestination, rNavData, rectangles, vecNavigationDirection, vecDebugWaypoint))
-	{
-		vecNavigationDirection = engine::NavQueryDirection(vecPosition, vecQueryDestination, rOwnNavData, rectangles, vecDebugWaypoint);
+		vecNavigationDirection = engine::NavQueryDirection(vecPosition, vecQueryDestination, rOwnNavData, rectangles, vecNextWaypoint);
 	}
 	if (XMVectorGetX(XMVector3LengthSq(vecNavigationDirection)) > 0.001f)
 	{
@@ -245,7 +245,7 @@ static void XM_CALLCONV RecomputeNavigationPath([[maybe_unused]] Frame& rFrame, 
 	{
 		VisitShip(rFrame, self, [&]([[maybe_unused]] const auto& rInterpolate, auto& rPostRender, int64_t iRow)
 		{
-			rPostRender.pVecDebugNavigationWaypoints[iRow] = vecDebugWaypoint;
+			rPostRender.pVecDebugNavigationWaypoints[iRow] = vecNextWaypoint;
 		});
 	}
 #endif // BT_CLIENT

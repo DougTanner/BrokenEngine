@@ -88,7 +88,5 @@ and the new words agree with `ComputeNavigation` and `NavQuerySnapToNavigable`.
 
 ## Notes
 
-- `Documents/Plans/Game/FreePinnedEscortedBattleships.md` edits another function
-  of `ShipNavigationUtils.cpp`, and `Documents/Plans/Game/ReplaceOmniShip.md`
-  edits the Omnis document for new ship parts. Neither needs this Plan first,
-  nor this Plan them.
+- `Documents/Plans/Game/ReplaceOmniShip.md` edits the Omnis document for new
+  ship parts. Neither Plan needs the other first.

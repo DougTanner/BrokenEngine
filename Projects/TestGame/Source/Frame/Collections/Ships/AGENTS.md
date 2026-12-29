@@ -132,8 +132,8 @@ heading turn in `ShipBehaviours` follows the
   tier graph (`ShipTypeClearanceTier`, looked up via `NavigationTierData`),
   except that `ComputeNavigation` gives a fleet Battleship with escorting
   Fighters (`HasEscortingFighters`) the escort tier (`ShipNavigationTier`) for
-  its routing, snaps, and cadence; an escort-tier query that finds no route
-  takes the own tier's path in the same call, storing nothing. Meanwhile
+  its routing, snaps, and cadence, with a fallback to the own tier's path that
+  `RecomputeNavigationPath` (`ShipNavigationUtils.cpp`) defines. Meanwhile
   `ComputeAiSteering` compares raw cell-elevation samples and
   `ComputeTerrainAvoidance` compares weighted averages of raw cell elevations
   against their steering thresholds.
