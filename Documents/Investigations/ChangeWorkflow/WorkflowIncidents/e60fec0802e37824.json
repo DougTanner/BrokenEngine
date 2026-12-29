@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Workflow citations of the claim-results nextAction section omit the backticks its heading carries, so a literal heading lookup returns empty",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/16153cfd-bd75-4caf-b503-853f48a48c5f",
+  "evidence": "Selector: references/claim-results.md nextAction heading; result: lookup by the cited heading text returned empty; cost: one repeated lookup with optional backticks"
+}
