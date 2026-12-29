@@ -352,14 +352,15 @@ genuine meaning change reruns it and overwrites the artifact.
   (`terminal` `disposition`) on invalid path syntax.
   Report the commit from the result's `landed` block rather than `candidate`. A
   blocked result reports its `disposition` and a `lock` projection; act on
-  those, never a memorized code list. A `retryable-wait`
-  result may be re-invoked with the approval-bound arguments after its reported
-  `retryAfterMilliseconds`. When it acquired no lock (`lock.claimed` false),
-  simply re-invoke — on the caller-token route claim the landing lock anew
-  through `Invoke-FinalizeLockClaim.ps1` first and pass the new owner token.
-  When it acquired the lock but its release is unconfirmed (`lock.claimed` true,
-  `lock.released` false), follow the release paragraph below before claiming
-  anew. A `recovery` or `review-round` result follows
+  those, never a memorized code list. Before acting on a `retryable-wait`,
+  `recovery`, or `review-round` result whose `lock.released` is not true, a
+  landing worker that passed `-OwnerToken` releases that lease via
+  `Invoke-FinalizeLockClaim.ps1 -Release` and stops if that fails, unless the
+  refusal's `lock` shows another owner's `live` or `expired` lease (its own is
+  already gone). A `retryable-wait` result may then be re-invoked with the
+  approval-bound arguments after its reported `retryAfterMilliseconds`, on the
+  caller-token route under a lease claimed anew through
+  `Invoke-FinalizeLockClaim.ps1`. A `recovery` or `review-round` result follows
   [`worker.md`](worker.md#recovery) `## Recovery`; a `terminal` result ends this
   landing attempt and stops without recovery (including `rebase.abort-failed`,
   which leaves restoration unproven and retains the lease).

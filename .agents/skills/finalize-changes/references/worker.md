@@ -18,14 +18,10 @@ Under its landing lease, finalization follows `SKILL.md`
 After confirmation, claim the landing lock once via
 `../scripts/Invoke-FinalizeLockClaim.ps1` (`scripts.md` landing lease duration)
 and pass `-OwnerToken` to `../scripts/Invoke-FinalizeLanding.ps1` to continue
-under that lease with raw `$SessionLabel`. Without `-OwnerToken`, landing uses
-`$SessionLabel/landing`, adopting a live retained claim only on exact
-derived-session and canonical-worktree match, else minting a token via
-WorktreeCli `lock token` and claiming under that derived identity.
+under that lease with raw `$SessionLabel`.
 
 Ownership rule: a lease is same-actor when its recorded session and worktree
-match the current landing identity (or, when `-OwnerToken` is omitted, the
-exact derived landing identity); every other lease is foreign.
+match the current landing identity; every other lease is foreign.
 
 ## Steps
 
@@ -285,22 +281,21 @@ under `## Recovery`.
 
 - Blocked `Invoke-FinalizePrivateProject.ps1 -Land` stops before engine landing
   with an engine-landing `disposition`
-  ([`scripts.md`](scripts.md#landing-and-recovery)) and preserves step 9's
-  batch specs and `<Name>=<commit>` entries. On `recovery` or `review-round`,
-  release the lease (`Invoke-FinalizeLockClaim.ps1 -Release`), rebase every
-  pending project whose upstream moved onto `@{upstream}`, re-run `-Prepare`,
-  rerun the step script if `review-round` owed a round, and continue steps 3-6
-  to refresh the table and receipts (or return the meaning-change handoff if
-  code meaning changed), carrying each already-landed project's
-  `<Project>|<LandedCommit>|<Receipt>` (or 2-part `<Project>|<LandedCommit>`
-  when receiptless) spec alongside re-prepared specs for a full ordered batch.
-  If `-Prepare` returns `private-project.no-changes` for a pending project
-  after a recovery rebase, stop, release any lease, and report without
-  auto-releasing the Plan claim or auto-completing. Other dispositions
-  (`primary.dirty`, `primary.advance-failed`, etc.) return a user blocker,
-  retaining the lease only on `rebase.abort-failed`; once cleared, re-verify or
-  acquire the lease and re-invoke `-Land` with the full original ordered
-  `-ProjectSpec` list (including receipts when present; never a subset;
+  ([`scripts.md`](scripts.md#landing-and-recovery) owns it and the lease
+  release) and preserves step 9's batch specs and `<Name>=<commit>` entries. On
+  `recovery` or `review-round`, rebase every pending project whose upstream
+  moved onto `@{upstream}`, re-run `-Prepare`, rerun the step script if
+  `review-round` owed a round, and continue steps 3-6 to refresh the table and
+  receipts (or return the meaning-change handoff if code meaning changed),
+  carrying each already-landed project's `<Project>|<LandedCommit>|<Receipt>`
+  (or 2-part `<Project>|<LandedCommit>` when receiptless) spec alongside
+  re-prepared specs for a full ordered batch. If `-Prepare` returns
+  `private-project.no-changes` for a pending project after a recovery rebase,
+  stop and report without auto-releasing the Plan claim or auto-completing.
+  Other dispositions (`primary.dirty`, `primary.advance-failed`, etc.) return a
+  user blocker, retaining the lease only on `rebase.abort-failed`; once cleared,
+  re-verify or acquire the lease and re-invoke `-Land` with the full original
+  ordered `-ProjectSpec` list (including receipts when present; never a subset;
   already-landed projects skip).
 - Postconfirmation engine `Invoke-FinalizeLanding.ps1` `recovery` or
   `review-round`: prior landing arguments, baseline, expected tips, and
@@ -309,18 +304,15 @@ under `## Recovery`.
   `landing-recovery.md`, and step 6, while valid prior verification handoffs
   remain usable
   ([`landing-acceptance-table.md`](landing-acceptance-table.md#reviewed-diff-and-authorization)).
-  If `lock.released` is true, return for fresh preparation at step 4
-  (`SKILL.md` `## Inputs`); else retain blocker and lease and stop. Never
-  change primary before a fresh table and `SKILL.md` `### Landing confirmation`
+  Return for fresh preparation at step 4 (`SKILL.md` `## Inputs`). Never change
+  primary before a fresh table and `SKILL.md` `### Landing confirmation`
   complete, or reuse prior landing arguments.
-- `plans.outdated-dependency` from either script: release the lease after a
-  private-project refusal, or follow the `lock.released` rule above after an
-  engine refusal. If the message names a Plan in an uncloned private project,
-  stop and return the missing clone as a blocker; else `git fetch` in every
-  session clone (batched or not) and rebase each whose upstream moved onto
-  `@{upstream}`. Re-enter at step 4 when an engine commit lands (including after
-  a private-project refusal), else at step 2's `-Prepare`; step 3's check then
-  edits the Plans.
+- `plans.outdated-dependency` from either script: if the message names a Plan in
+  an uncloned private project, stop and return the missing clone as a blocker;
+  else `git fetch` in every session clone (batched or not) and rebase each whose
+  upstream moved onto `@{upstream}`. Re-enter at step 4 when an engine commit
+  lands (including after a private-project refusal), else at step 2's
+  `-Prepare`; step 3's check then edits the Plans.
 - Reconciliation conflict: resolve under approved invariants and
   [`session-fork-point-repair.md`](../../../references/session-fork-point-repair.md#conflict-resolution),
   return changed paths per step 3 on a meaningful change, and follow
