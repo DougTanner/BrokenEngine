@@ -34,7 +34,7 @@ function Complete-ForkPointRepair([int] $ExitCode, [string] $Status, [string] $C
 # Records Tip, the commit a finished replay is onto, as the session baseline and completes. Failure is a restore
 # failure after the replay, still recording Tip so the recorded baseline stays the session's fork point.
 function Complete-FinishedReplay([string] $Tip, $ForkPoint, [string] $Failure, [string[]] $SyncedPrivateProjects = @()) {
-	$syncedPrefix = if ($SyncedPrivateProjects.Count -gt 0) { "Fast-forwarded session private project clone(s) ($($SyncedPrivateProjects -join ', ')) onto upstream. " } else { '' }
+	$syncedPrefix = if ($SyncedPrivateProjects.Count -gt 0) { "Replayed or fast-forwarded session private project clone(s) ($($SyncedPrivateProjects -join ', ')) onto upstream. " } else { '' }
 	$replayed = "Replayed branch '$($context.Branch)'$(if ($null -ne $ForkPoint) { " from fork point $ForkPoint" }) onto $Tip"
 	try { Set-AgentWorktreeSessionConfig -Worktree $context.Worktree -Baseline $Tip }
 	catch {
@@ -138,11 +138,15 @@ if ($Advance) {
 			}
 		}
 	}
-	# Private project clones first, in ordinal order; preflight every clone that needs to advance before mutating any.
+	# Private project clones first, in ordinal order: finish every stopped clone replay, whose detached HEAD has no
+	# upstream to check, then preflight every clone that needs to advance before starting any new replay.
 	$privateRepos = @(Get-AgentPrivateProjectRepositories $worktree)
 	$clonesToSync = [Collections.Generic.List[object]]::new()
-	foreach ($repo in $privateRepos) {
-		try {
+	try {
+		foreach ($repo in $privateRepos) {
+			if ($null -ne (Resume-AgentWorktreeForkPoint $repo.Root)) { $syncedNames.Add($repo.Name) }
+		}
+		foreach ($repo in $privateRepos) {
 			$fetchOutput = @(& git -C $repo.Root fetch 2>&1)
 			if ($LASTEXITCODE -ne 0) { throw "git fetch failed: $($fetchOutput -join '; ')" }
 			& git -C $repo.Root rev-parse --verify --quiet 'HEAD^{commit}' *> $null
@@ -150,23 +154,24 @@ if ($Advance) {
 			& git -C $repo.Root merge-base --is-ancestor '@{upstream}' HEAD
 			if ($LASTEXITCODE -gt 1) { throw "git merge-base --is-ancestor @{upstream} HEAD failed." }
 			if ($LASTEXITCODE -ne 0) {
-				$held = @(Invoke-AgentGit @('-C', $repo.Root, 'rev-list', '@{upstream}..HEAD'))
-				if ($held.Count -ne 0) {
-					Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "The session private project clone '$($repo.Name)' ('$($repo.Root)') holds $($held.Count) commit(s) its upstream does not ($($held -join ', ')), so it cannot be fast-forwarded; neither any clone nor the session branch was moved. Report this to the user, who decides how to resolve it; these are ordinary unlanded private-project commits to land." $context -Baseline $unchanged
+				$upstreamTip = @(Invoke-AgentGit @('-C', $repo.Root, 'rev-parse', '@{upstream}'))[0].Trim()
+				$cloneForkPoint = "$(& git -C $repo.Root merge-base HEAD $upstreamTip 2>$null)".Trim()
+				if ([string]::IsNullOrEmpty($cloneForkPoint)) { throw "HEAD and upstream tip $upstreamTip share no merge base, so the clone has no fork point to replay from." }
+				$reflogForkPoint = "$(& git -C $repo.Root merge-base --fork-point '@{upstream}' HEAD 2>$null)".Trim()
+				if (-not [string]::IsNullOrEmpty($reflogForkPoint) -and $reflogForkPoint -cne $cloneForkPoint) {
+					throw "The upstream was rewritten under the clone: its merge base with HEAD is $cloneForkPoint, but its reflog fork point is $reflogForkPoint, so a replay would bring dropped upstream commits back."
 				}
 				Test-AgentWorktreeNoGitOperation $repo.Root
 				$unmerged = @(Invoke-AgentGit @('-C', $repo.Root, 'ls-files', '--unmerged'))
 				if ($unmerged.Count -ne 0) {
 					throw "The private project clone '$($repo.Name)' at '$($repo.Root)' has unmerged index entries; resolve and mark them resolved before syncing."
 				}
-				$upstreamTip = @(Invoke-AgentGit @('-C', $repo.Root, 'rev-parse', '@{upstream}'))[0].Trim()
-				$cloneHead = @(Invoke-AgentGit @('-C', $repo.Root, 'rev-parse', 'HEAD'))[0].Trim()
 				$cloneBranch = @(Invoke-AgentGit @('-C', $repo.Root, 'branch', '--show-current'))[0].Trim()
-				$clonesToSync.Add([pscustomobject]@{ Name = $repo.Name; Root = $repo.Root; Branch = $cloneBranch; UpstreamTip = $upstreamTip; Head = $cloneHead })
+				$clonesToSync.Add([pscustomobject]@{ Name = $repo.Name; Root = $repo.Root; Branch = $cloneBranch; UpstreamTip = $upstreamTip; ForkPoint = $cloneForkPoint })
 			}
 		}
-		catch { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "Syncing the session private project clone '$($repo.Name)' ('$($repo.Root)') failed, so neither any clone nor the session branch was synced; after resolving the clone, rerun this command. $($_.Exception.Message)" $context -Baseline $unchanged }
 	}
+	catch { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "Syncing the session private project clone '$($repo.Name)' ('$($repo.Root)') failed, so no new clone replay was started and the session branch was not synced; after resolving the clone, rerun this command. $($_.Exception.Message)" $context -Baseline $unchanged }
 	if ($engineBehind) {
 		try {
 			Test-AgentWorktreeNoGitOperation $worktree
@@ -179,13 +184,13 @@ if ($Advance) {
 	}
 	foreach ($entry in $clonesToSync) {
 		try {
-			[void] (Repair-AgentWorktreeForkPoint $entry.Root $entry.UpstreamTip $entry.Branch $entry.Head)
-			$syncedNames.Add($entry.Name)
+			[void] (Repair-AgentWorktreeForkPoint $entry.Root $entry.UpstreamTip $entry.Branch $entry.ForkPoint)
+			if (-not $syncedNames.Contains($entry.Name)) { $syncedNames.Add($entry.Name) }
 		}
 		catch { Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' "Syncing the session private project clone '$($entry.Name)' ('$($entry.Root)') failed, so the session branch was not synced; after resolving the clone, rerun this command. $($_.Exception.Message)" $context -Baseline $unchanged }
 	}
 	if (-not $engineBehind) {
-		$summary = if ($syncedNames.Count -gt 0) { "Fast-forwarded session private project clone(s) ($($syncedNames -join ', ')) onto upstream; the session branch already holds primary tip $($context.PrimaryTip)." } else { 'Neither the session branch nor any private project clone is behind; nothing was changed.' }
+		$summary = if ($syncedNames.Count -gt 0) { "Replayed or fast-forwarded session private project clone(s) ($($syncedNames -join ', ')) onto upstream; the session branch already holds primary tip $($context.PrimaryTip)." } else { 'Neither the session branch nor any private project clone is behind; nothing was changed.' }
 		Complete-ForkPointRepair 0 'pass' 'ok' $summary $context -Baseline $unchanged -BuildInputsChanged ($syncedNames.Count -gt 0)
 	}
 }

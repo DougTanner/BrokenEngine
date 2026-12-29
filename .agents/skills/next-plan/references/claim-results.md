@@ -81,10 +81,12 @@ primary afterwards is picked up by the next invocation. A
 `claim.session-diverged` result carries no `divergence` object: its `message`
 lists every commit the session or clone holds and its target lacks, and it may
 also carry the `retained` projection under `-ResumeRetained` or for either
-exempt run above. The session message names the repair-script recovery route for
-a session whose primary branch was rewritten under it; that script replays only
-the session branch, so the clone message calls its commits ordinary unlanded
-private project commits to land.
+exempt run above. For a primary branch rewritten under the session, the session
+message names the repair script without `-Advance`, which replays only the
+session branch
+([modes](../../../references/session-fork-point-repair.md#behavior-and-result)),
+so the clone message names no recovery route: a clone's commits are to be
+landed.
 
 A claim run that passes validation also carries an `integrity` object:
 `totalCount` violations of the

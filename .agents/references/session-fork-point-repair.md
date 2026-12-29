@@ -17,14 +17,15 @@ Under `-Advance`, before moving any repo, a behind session's fresh replay
 verifies `-Baseline` matches the `HEAD`/primary-tip merge base (unless an
 orphaned recorded baseline is on `HEAD`) or a reflog `--fork-point` off primary
 at or after any such baseline on `HEAD` (skipped on private-project-only sync or
-resume). It fast-forwards each session private project clone onto its upstream,
-then replays onto primary tip; only behind sides run. Either mode's rerun
-resumes a stopped replay (`primaryTip`, `branch`, and `baseline` null if still
-stopped). `rebased` true means replay finished and `baseline` is the target
-tip, which the script's `Complete-FinishedReplay` records even on restore
-failure; a failed write blocks, leaving the recorded baseline unchanged and,
-without `-Advance`, `baseline` null. `pass` with `rebased` false returns the
-pre-sync baseline.
+session resume). It replays each session private project clone's own commits
+onto its upstream, then the session's onto primary tip; only behind sides run.
+Either mode's rerun resumes a stopped session replay (`primaryTip`, `branch`,
+and `baseline` null if still stopped); an `-Advance` rerun also resumes a
+stopped clone replay. `rebased` true means the session replay finished and
+`baseline` is the target tip, which the script's `Complete-FinishedReplay`
+records even on restore failure; a failed write blocks, leaving the recorded
+baseline unchanged and, without `-Advance`, `baseline` null. `pass` with
+`rebased` false, or a clone replay still stopped, returns the pre-sync baseline.
 
 It emits one compressed JSON line (`broken-engine-fork-point-repair/v2`) with
 exactly `schemaVersion`, `status`, `code`, `message` (prefixed with this file's
@@ -36,7 +37,7 @@ otherwise):
 | Exit | Status | Codes | Caller action |
 | ---: | --- | --- | --- |
 | 0 | `pass` | `ok` | Continue. |
-| 2 | `blocked` | `fork-point.not-recoverable`, `fork-point.repair-refused` | `fork-point.not-recoverable` (`rebased` false) changed nothing. Under `-Advance`, recover a stopped replay, a restore conflict in the session worktree or a private project clone, or a failed baseline write as its `message` directs, under `## Conflict resolution` below, and return every other blocked result as a blocker with its `message` as the reason. |
+| 2 | `blocked` | `fork-point.not-recoverable`, `fork-point.repair-refused` | `fork-point.not-recoverable` (`rebased` false) changed nothing. Under `-Advance`, recover a stopped replay or a restore conflict in the session worktree or a private project clone, or a failed baseline write as its `message` directs, under `## Conflict resolution` below, and return every other blocked result as a blocker with its `message` as the reason. |
 | 1 | `error` | `session.unresolved` | Return the result as a blocker with its `message` as the reason. |
 
 When repair is needed, the shared helper preserves staged, unstaged, and
@@ -63,7 +64,7 @@ blocker. Abort the rebase only to return a blocker when the approved decisions
 do not determine a valid resolution; otherwise resolve rather than abort.
 
 Under `-Advance`, where those rules abort a stopped replay, use the abandon
-commands `message` ends with. After a restore conflict, an untracked path
-primary also added keeps primary's bytes. Report as `baseline` the `Baseline`
-of `Get-AgentWorktreeSessionContext`
+commands `message` ends with. After a restore conflict, an untracked path the
+replay target also added keeps the target's bytes. Report as `baseline` the
+`Baseline` of `Get-AgentWorktreeSessionContext`
 (`.agents/scripts/AgentWorktreeSession.psm1`) after the last repair run.
