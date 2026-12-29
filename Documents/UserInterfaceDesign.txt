@@ -11,23 +11,24 @@ ThemePalettes) and engine MenuUtils (kpMenuChromes). This contract covers only
 layout: scale, sizing, placement, rhythm, and primitives.
 
 Scope: the player-facing screens — the standard menus that
-Engine/Source/Ui/Screens/AGENTS.md lists, plus Chat and the HUD. TweaksScreen is
-a developer tool and a sanctioned exception, called out where it diverges. Audio
-is the player-facing name of the screen the code still calls Sound.
+Engine/Source/Ui/Screens/AGENTS.md lists, plus Chat, the HUD, and the map
+screen. TweaksScreen is a developer tool and a sanctioned exception, called out
+where it diverges. Audio is the player-facing name of the screen the code still
+calls Sound.
 
 
 1. Purpose & Scope
 -------------------
 Every pixel the player sees is drawn by ImGui through the engine standard menu
-screens, the engine ChatScreen, and the game HUD under Ui/Screens/, rendered by
-the engine ImGuiManager. This document governs their layout. Text color, panel
-fills, borders, and button chrome are not layout — they live in the per-theme
-tables and are deliberately excluded so a theme edit never touches a screen's
-geometry.
+screens, the engine ChatScreen, and the game HUD and map screen under
+Ui/Screens/, rendered by the engine ImGuiManager. This document governs their
+layout. Text color, panel fills, borders, and button chrome are not layout —
+they live in the per-theme tables and are deliberately excluded so a theme edit
+never touches a screen's geometry.
 
 Files:
   Engine/Source/Ui/Screens/                                (standard player menus)
-  Projects/TestGame/Source/Ui/Screens/          (HUD)
+  Projects/TestGame/Source/Ui/Screens/          (HUD, map screen)
   Engine/Source/Graphics/Managers/ImGuiManager.cpp         (ThemePalettes — colors)
   Engine/Source/Ui/MenuUtils.cpp                         (kpMenuChromes — colors)
 
@@ -73,8 +74,9 @@ MenuHeading, its local base-font curve decreases from
 kfGraphicsFontScaleAtMinimum to kfGraphicsFontScaleAtMaximum across the
 supported Font Size preference while preserving a monotonic increase in
 rendered text size, and it retains the theme's base geometry rather than
-applying ScopedMenuScale a second time. These are the sanctioned player-menu
-scale exceptions.
+applying ScopedMenuScale a second time. The Modal message is drawn at
+kfModalMessageFontScale on top of kfMenuUiScale, which makes it larger than its
+action. These are the sanctioned player-menu scale exceptions.
 
 Files:
   Engine/Source/Graphics/Managers/ImGuiManager.cpp         Noto Sans SC Light default font load
@@ -138,12 +140,8 @@ Files:
     kfLanguageMenuGeometryScale
   Projects/TestGame/Source/Ui/Screens/HudScreen.cpp
     kfHudEdgeMarginFraction, kfHudPanelTopFraction, kfHudPanelHeightFraction
-  Engine/Source/Ui/Screens/GraphicsMenuScreen.cpp
-    responsive width/font curve, heading scale, and semantic column gutter
-  Engine/Source/Ui/Screens/SoundMenuScreen.cpp
-    slider width
-  Engine/Source/Ui/Screens/ModalScreen.cpp
-    wrap width, message scale, and message/action gap
+  Engine/Source/Ui/Screens/ and Projects/TestGame/Source/Ui/Screens/
+    a screen's own composition constants, if it has any, at the top of its .cpp
 
 
 5. Window Placement
@@ -186,8 +184,8 @@ an auto-sized window needs a ceiling, cap it with SetNextWindowSizeConstraints
 rather than a fixed fraction. Display-relative fractions are permitted only
 where content churn would otherwise jitter the layout frame-to-frame — the HUD
 panels, whose templated width and height fraction are intentionally fixed — as
-a text-wrap width (Modal), or as a bounded responsive constraint required to
-keep supported content usable (Graphics).
+a text-wrap width, or as a bounded responsive constraint required to keep
+supported content usable.
 Graphics keeps a stable width for each Font Size setting but grows responsively
 from kfGraphicsMinimumWidthFraction to kfGraphicsMaximumWidthFraction of the
 display width across the supported preference range so its two-column panel
