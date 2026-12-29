@@ -24,11 +24,13 @@ separate subsystems, or meaningfully different risks.
 Run the check in
 [`duplicate-plan-check.md`](../../../references/duplicate-plan-check.md) with
 the paths the proposal's evidence names, and judge each candidate by its
-`## Duplicate judgment`. Map the proposal to a judged duplicate unless the
-proven unmet acceptance criterion or applicable wrap-up evidence (`## Rules`) is
-missing from that plan and requires extending it. When that judgment sends the
-extension or mapping of a `primary` duplicate through a session sync, report it
-for main-agent routing instead, recording no mapping and deleting no incident
+`## Duplicate judgment`. Map the proposal to a judged duplicate unless that plan
+must be extended: the proven unmet acceptance criterion or applicable wrap-up
+evidence (`## Rules`) is missing from it, or, for unfinished work, the
+`priority` or a waiting Plan's `dependsOn` name that `Documents/Plans/AGENTS.md`
+`## Git-backed scheduler` asks for is not written yet. When that judgment sends
+the extension or mapping of a `primary` duplicate through a session sync, report
+it for main-agent routing instead, recording no mapping and deleting no incident
 entries for it. A proposal mapped without extension, or one `## Rules` rejects
 or reports for main-agent routing, ends at this step.
 
@@ -70,7 +72,8 @@ risk trigger in [`risk-tiers.md`](../../../references/risk-tiers.md) and record
 that trigger in the Plan; a new Plan passes that tier via `-Tier`, and an
 existing Plan's metadata `tier` is rewritten as
 [`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md)
-`## Git-backed scheduler` directs. Choose dependencies per
+`## Git-backed scheduler` directs. Either takes a `priority` only in a case that
+section allows. Choose dependencies per
 [`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md)
 `## Plan files`: a new Plan passes them via `-DependsOn`
 ([`new-plan-file.md`](../../../references/new-plan-file.md#invocation)), an
@@ -92,7 +95,7 @@ this step's opening requires one.
 | Case | Tracked Plan bytes | Completion route |
 |---|---|---|
 | New Plan | Run `New-PlanFile.ps1` as [`new-plan-file.md`](../../../references/new-plan-file.md) `## Invocation` and `## Result` document it to write the final Plan; it mints the marker and never overwrites an existing path. | Take the tree validation from the script's folded result; route through `/finalize-changes` only when a landing gate applies. |
-| Existing Plan | Edit the live tracked Plan directly, including reciprocal Coordination prose; preserve every marker byte outside the `dependsOn` array and `tier`. | Validate and finalize the tracked edit. |
+| Existing Plan | Edit the live tracked Plan directly, including reciprocal Coordination prose; preserve every marker byte outside the `dependsOn` array, `priority`, and `tier`. | Validate and finalize the tracked edit. |
 
 After editing an existing tracked Plan, run the scheduler-state check as
 [`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md) documents

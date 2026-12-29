@@ -26,9 +26,9 @@ try {
 	$stateCounts=[ordered]@{}
 	foreach($row in $rows){$state=[string]$row.state;if(-not $stateCounts.Contains($state)){$stateCounts[$state]=0};$stateCounts[$state]++}
 	$visibleRows=@($rows|Where-Object{-not ($_.PSObject.Properties.Name -ccontains 'agentCliMismatch' -and -not [string]::IsNullOrWhiteSpace([string]$_.agentCliMismatch))})
-	$plans=@(foreach($row in @($visibleRows|Select-Object -First $Top)){$plan=[ordered]@{path=[string]$row.path;state=[string]$row.state};if($row.PSObject.Properties.Name -ccontains 'agentCli' -and -not [string]::IsNullOrWhiteSpace([string]$row.agentCli)){$plan.agentCli=[string]$row.agentCli};if($row.PSObject.Properties.Name -ccontains 'blockedBy'){$plan.blockedBy=@($row.blockedBy)};if($row.PSObject.Properties.Name -ccontains 'diagnostic'){$plan.diagnostic=[string]$row.diagnostic};if($row.PSObject.Properties.Name -ccontains 'claim'){$plan.claim=$row.claim};$plan})
+	$plans=@(foreach($row in @($visibleRows|Select-Object -First $Top)){$plan=[ordered]@{path=[string]$row.path;state=[string]$row.state};if($row.PSObject.Properties.Name -ccontains 'priority'){$plan.priority=[long]$row.priority};if($row.PSObject.Properties.Name -ccontains 'priorityFrom'){$plan.priorityFrom=[string]$row.priorityFrom};if($row.PSObject.Properties.Name -ccontains 'agentCli' -and -not [string]::IsNullOrWhiteSpace([string]$row.agentCli)){$plan.agentCli=[string]$row.agentCli};if($row.PSObject.Properties.Name -ccontains 'blockedBy'){$plan.blockedBy=@($row.blockedBy)};if($row.PSObject.Properties.Name -ccontains 'diagnostic'){$plan.diagnostic=[string]$row.diagnostic};if($row.PSObject.Properties.Name -ccontains 'claim'){$plan.claim=$row.claim};$plan})
 	$projection=[ordered]@{
-		schemaVersion='broken-engine-next-plan-list/v2'
+		schemaVersion='broken-engine-next-plan-list/v3'
 		status='pass'
 		code=$(if($listing.PSObject.Properties.Name -ccontains 'code'){[string]$listing.code}else{'ok'})
 		message="First $($plans.Count) of $($visibleRows.Count) Plans in selection order."

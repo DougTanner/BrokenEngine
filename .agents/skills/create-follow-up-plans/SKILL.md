@@ -70,7 +70,7 @@ Return the shared handoff (`.agents/references/subagent-handoff.md`
 `## Handoffs`), including every proposal once. `Findings` and `Build required`
 are `none`. `Changed files` carries only path and disposition: created Plan
 path, updated Plan path with each changed region (`prose`, `dependsOn`,
-`tier`), support-folder file with its Plan path, or each deleted
+`priority`, `tier`), support-folder file with its Plan path, or each deleted
 `WorkflowIncidents/<id>.json` entry path with its key. `Decisive checks`
 carries only the machine-checked `plan validate` verdict, or `not run` when no
 Plan was created or extended, and the verification/finalization route.

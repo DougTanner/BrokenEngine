@@ -8,6 +8,7 @@ param(
 	[Parameter(Mandatory)][string] $Body,
 	[Parameter(Mandatory)][string] $Tier,
 	[string[]] $DependsOn = @(),
+	[string] $UserAuthorizedPriority,
 	[string] $AgentCli,
 	[string] $WorktreeCliExecutable
 )
@@ -144,6 +145,10 @@ try {
 	}
 	if ($Tier -cnotin '1', '2', '3') {
 		Complete-PlanFile 1 'error' 'input.tier-invalid' "Plan -Tier must be 1, 2, or 3: '$Tier'."
+	}
+	[long] $priority = 0
+	if ($PSBoundParameters.ContainsKey('UserAuthorizedPriority') -and -not [long]::TryParse($UserAuthorizedPriority, [Globalization.NumberStyles]::None, [Globalization.CultureInfo]::InvariantCulture, [ref] $priority)) {
+		Complete-PlanFile 1 'error' 'input.priority-invalid' "Plan -UserAuthorizedPriority must be a whole number from 0 to $([long]::MaxValue): '$UserAuthorizedPriority'."
 	}
 
 	# Each session private project clone carries a Plans root, Projects/<Name>/Documents/Plans (Documents/Plans/AGENTS.md).
@@ -310,8 +315,9 @@ try {
 	$result.createdUtc = $createdUtc
 	$result.tier = [int] $Tier
 	$dependsOnJson = (@($normalized) | ForEach-Object { ConvertTo-Json $_ -Compress }) -join ','
+	$priorityJson = if ($PSBoundParameters.ContainsKey('UserAuthorizedPriority')) { ',"priority":' + $priority } else { '' }
 	$agentCliJson = if ($PSBoundParameters.ContainsKey('AgentCli')) { ',"agentCli":"' + $AgentCli + '"' } else { '' }
-	$marker = '<!-- broken-engine-plan/v3 {"createdUtc":"' + $createdUtc + '","dependsOn":[' + $dependsOnJson + '],"tier":' + $Tier + $agentCliJson + '} -->'
+	$marker = '<!-- broken-engine-plan/v3 {"createdUtc":"' + $createdUtc + '","dependsOn":[' + $dependsOnJson + '],"tier":' + $Tier + $priorityJson + $agentCliJson + '} -->'
 	[void] [IO.Directory]::CreateDirectory($areaFull)
 	# The marker must occupy byte zero, so the file is written with an explicit BOM-less UTF-8 encoding.
 	[IO.File]::WriteAllText($targetFull, $marker + "`n" + $bodyText, [Text.UTF8Encoding]::new($false))

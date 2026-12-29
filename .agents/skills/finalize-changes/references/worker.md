@@ -313,6 +313,9 @@ under `## Recovery`.
   upstream moved onto `@{upstream}`. Re-enter at step 4 when an engine commit
   lands (including after a private-project refusal), else at step 2's
   `-Prepare`; step 3's check then edits the Plans.
+- `plans.claimed-by-peer` from either script: return its message as a blocker,
+  which main routes per `landing-recovery.md`. Never edit the claimed Plan here
+  or wait for its claim to end.
 - Reconciliation conflict: resolve under approved invariants and
   [`session-fork-point-repair.md`](../../../references/session-fork-point-repair.md#conflict-resolution),
   return changed paths per step 3 on a meaningful change, and follow

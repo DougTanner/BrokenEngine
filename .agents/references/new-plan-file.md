@@ -44,6 +44,9 @@ pwsh -NoProfile -NonInteractive -Command "& '.agents/scripts/New-PlanFile.ps1' -
 - `-AgentCli` — optional CLI lock written to metadata (values in
   `Documents/Plans/AGENTS.md`); invalid or blank fails with
   `input.agent-cli-invalid`.
+- `-UserAuthorizedPriority` — the metadata `priority`, passed only where
+  `Documents/Plans/AGENTS.md` `## Git-backed scheduler` allows it; an invalid
+  value fails with `input.priority-invalid` before any write.
 - `-WorktreeCliExecutable` — optional WorktreeCli binary for the folded
   validation, a repo-relative or absolute path resolved against the repository
   root; default the provisioned binary. A supplied binary validates with

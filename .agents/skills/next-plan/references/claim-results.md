@@ -116,13 +116,17 @@ non-Plan drift and later primary advances.
 
 `Get-NextPlanList.ps1` reports a bounded projection: per-state counts across all
 rows, then — hiding other-CLI Plans — the first Plans in selection order
-(`-Top` default) as `path`/`state` rows, with optional `agentCli`, `blockedBy`
-on a blocked row, `diagnostic` on an excluded one, and `claim` (`session`,
-`worktree`, `expiresAt`) on any row with a live claim. It deliberately reads the
-session worktree's own tree and never moves it, so a Plan landed on primary
-after this session started shows up only after the claim script fast-forwards
-the session. Its eligible and claimed states are likewise an unguarded snapshot
-of this computer's claims only, so a claim run without `-Plan` can skip Plans
+([`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md)
+`## Git-backed scheduler`; `-Top` default) as `path`/`state` rows, with optional
+`agentCli`, `priority` (when `RunList` in `Tools/WorktreeCli/PlanScheduler.cpp`
+emits it), `priorityFrom` (the Plan whose number a prerequisite carries),
+`blockedBy` on a blocked row, `diagnostic` on an excluded one, and `claim`
+(`session`, `worktree`, `expiresAt`) on any row with a live claim. It
+deliberately takes its rows from the session worktree's own tree and never moves
+it, so a Plan landed on primary after this session started gets a row only after
+the claim script fast-forwards the session, though a `priorityFrom` can already
+name it. Its eligible and claimed states are likewise an unguarded snapshot of
+this computer's claims only, so a claim run without `-Plan` can skip Plans
 listed as eligible that another session or computer holds or the remote changed,
 and its result gives no reason.
 

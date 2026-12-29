@@ -41,24 +41,25 @@ never build or modify that output; source changes use the `/compile`
   rejects the switch as a usage error. `list` previews the scheduler row states
   from the session tree without changing anything — no guard, no healing, no
   storage — and reports every executable Plan of that tree in selection order
-  (with optional `agentCli` and `agentCliMismatch` under those scheduler rules)
-  as `eligible`, `blocked` naming its unmet prerequisites, `excluded` with its
-  diagnostic, or `claimed` with the live claim's session, worktree, and expiry;
-  documents whose metadata never parsed stay in the diagnostics instead of
-  becoming rows, and a claim record it cannot use is ignored rather than
-  deleted. The target tip is the local primary tip, or, for a worktree whose
-  recorded `brokenengine.session.targetBranch` starts with `shared/`, that
-  branch's remote-tracking ref (`ReadSharedTarget`, `ResolveSessionTarget`).
+  (with optional `priority`, `priorityFrom`, `agentCli`, and `agentCliMismatch`
+  under those scheduler rules) as `eligible`, `blocked` naming its unmet
+  prerequisites, `excluded` with its diagnostic, or `claimed` with the live
+  claim's session, worktree, and expiry; documents whose metadata never parsed
+  stay in the diagnostics instead of becoming rows, and a claim record it cannot
+  use is ignored rather than deleted. The target tip is the local primary tip,
+  or, for a worktree whose recorded `brokenengine.session.targetBranch` starts
+  with `shared/`, that branch's remote-tracking ref (`ReadSharedTarget`,
+  `ResolveSessionTarget`).
   `list` requires session `HEAD` to be on the target line — an ancestor of,
   equal to, or a descendant of the target tip, the last being the shape a
   prepared landing candidate has — and reports `git-identity-mismatch` for a
   session related in neither direction.
   `claim-next` requires session `HEAD` to be an ancestor of (or equal to) the
-  target tip, and evaluates eligibility, dependency blocking, and healing
-  against the target tip so a behind session never heals a peer's claim or
-  claims past a prerequisite landed after its baseline, while reading the exact
-  bytes the selector uses from the session tree. On a shared target, `list`
-  marks inherited main Plans and private project Plans `excluded`, and
+  target tip, and evaluates eligibility, dependency blocking, priority, and
+  healing against the target tip so a behind session never heals a peer's claim
+  or claims past a prerequisite landed after its baseline, while reading the
+  other bytes the selector uses from the session tree. On a shared target,
+  `list` marks inherited main Plans and private project Plans `excluded`, and
   `claim-next` never picks one, even when `--plan` names it. Each session
   private project clone's `HEAD` must stand in the same relation to its primary
   `HEAD`, whose Plans join the target tip whether or not the session holds a

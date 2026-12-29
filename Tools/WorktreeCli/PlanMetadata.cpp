@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <functional>
 #include <iterator>
+#include <ranges>
 #include <unordered_map>
 
 namespace toolcli
@@ -140,9 +141,11 @@ static bool ParsePlanBytes(Plan& rPlan, std::string_view bytes)
 				rPlan.agentCli = std::move(agentCli);
 			}
 		}
-		if (!metadata.is_object() || std::cmp_not_equal(metadata.size(), bHasAgentCli ? 4 : 3) || !metadata.contains("createdUtc") || !metadata["createdUtc"].is_string() || !metadata.contains("dependsOn") || !metadata["dependsOn"].is_array() || !metadata.contains("tier"))
+		bool bHasPriority = metadata.is_object() && metadata.contains("priority");
+		int64_t iKeyCount = 3 + (bHasAgentCli ? 1 : 0) + (bHasPriority ? 1 : 0);
+		if (!metadata.is_object() || std::cmp_not_equal(metadata.size(), iKeyCount) || !metadata.contains("createdUtc") || !metadata["createdUtc"].is_string() || !metadata.contains("dependsOn") || !metadata["dependsOn"].is_array() || !metadata.contains("tier"))
 		{
-			rPlan.diagnostic = "metadata requires createdUtc, dependsOn, tier, and optional agentCli";
+			rPlan.diagnostic = "metadata requires createdUtc, dependsOn, tier, and optional priority and agentCli";
 			return false;
 		}
 		std::optional<int64_t> optionalTier = coordination::JsonInt64(metadata["tier"]);
@@ -152,6 +155,16 @@ static bool ParsePlanBytes(Plan& rPlan, std::string_view bytes)
 			return false;
 		}
 		rPlan.iTier = *optionalTier;
+		if (bHasPriority)
+		{
+			std::optional<int64_t> optionalPriority = coordination::JsonInt64(metadata["priority"]);
+			if (!optionalPriority || *optionalPriority < 0)
+			{
+				rPlan.diagnostic = "priority must be an integer of 0 or more";
+				return false;
+			}
+			rPlan.iPriority = *optionalPriority;
+		}
 		int64_t iTicks = 0;
 		if (!ParseCanonicalUtcTimestamp(metadata["createdUtc"].get<std::string>(), iTicks))
 		{
@@ -416,10 +429,13 @@ std::vector<std::wstring> GetSortedPlanPaths(const std::unordered_map<std::wstri
 	return paths;
 }
 
+// Marks every Plan in a dependency cycle, and every Plan that depends on an invalid one, invalid.  Then raises each
+// Plan that a valid Plan waits on, directly or through others, to the waiting Plan's priority when that is higher.
 void MarkCycles(std::unordered_map<std::wstring, Plan>& rPlans, nlohmann::json& rDiagnostics)
 {
 	std::unordered_map<std::wstring, int64_t> colors;
 	std::vector<std::wstring> stack;
+	std::vector<std::wstring> finishedPaths;
 	std::function<void(std::wstring_view)> Visit = [&](std::wstring_view path)
 	{
 		std::wstring ownedPath(path);
@@ -453,7 +469,7 @@ void MarkCycles(std::unordered_map<std::wstring, Plan>& rPlans, nlohmann::json& 
 				}
 			}
 		}
-		stack.pop_back(); colors.insert_or_assign(ownedPath, 2);
+		stack.pop_back(); colors.insert_or_assign(ownedPath, 2); finishedPaths.push_back(ownedPath);
 	};
 	std::vector<std::wstring> paths = GetSortedPlanPaths(rPlans);
 	for (const std::wstring& rPath : paths)
@@ -486,6 +502,24 @@ void MarkCycles(std::unordered_map<std::wstring, Plan>& rPlans, nlohmann::json& 
 					bChanged = true;
 					break;
 				}
+			}
+		}
+	}
+	// A valid Plan finishes after every Plan it waits on, so in reverse each priority is final before it is passed on.
+	for (const std::wstring& rPath : std::views::reverse(finishedPaths))
+	{
+		const Plan& rPlan = rPlans.at(rPath);
+		if (!rPlan.bValid)
+		{
+			continue;
+		}
+		for (const std::wstring& rDependency : rPlan.dependencies)
+		{
+			auto it = rPlans.find(rDependency);
+			if (it != rPlans.end() && it->second.iPriority < rPlan.iPriority)
+			{
+				it->second.iPriority = rPlan.iPriority;
+				it->second.priorityFrom = rPlan.priorityFrom.empty() ? rPlan.path : rPlan.priorityFrom;
 			}
 		}
 	}

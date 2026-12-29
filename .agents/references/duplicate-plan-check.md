@@ -35,3 +35,7 @@ tooling-friction proposal, the same symptom (for tooling-friction, the incident
 key), rejecting re-observed duplicates; for a verified back-out without a known
 root cause, the same affected paths and deferred capability. A shared path alone
 never makes a duplicate.
+
+Never edit a candidate the brief names as claimed by another session. File what
+it lacks as a new Plan that holds only that and names the candidate in
+`dependsOn`. A Plan filed this way is not a duplicate of that candidate.

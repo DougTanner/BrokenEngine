@@ -171,6 +171,10 @@ static bool ParseArguments(std::span<wchar_t* const> argumentValues, int64_t iSt
 
 static bool PlanSelectionLess(const Plan* pLeft, const Plan* pRight)
 {
+	if (pLeft->iPriority != pRight->iPriority)
+	{
+		return pLeft->iPriority > pRight->iPriority;
+	}
 	return pLeft->createdUtc != pRight->createdUtc ? pLeft->createdUtc > pRight->createdUtc : Utf8PathLess(pLeft->path, pRight->path);
 }
 
@@ -378,8 +382,9 @@ static int64_t RunList(const Arguments& rArguments)
 			return Failure("git-identity-mismatch");
 		}
 	}
-	// Same two Plan maps claim-next evaluates: the target tip decides eligibility, the session tree supplies the
-	// rows and their marker bytes.  Metadata that never parsed cannot fill a row, so it stays in the diagnostics.
+	// Same two Plan maps claim-next evaluates: the target tip decides priority and eligibility, including dependency
+	// blocking, and the session tree checks its own dependency edges and supplies the rows and their other marker values.
+	// Metadata that never parsed cannot fill a row, so it stays in the diagnostics.
 	std::unordered_map<std::wstring, Plan> primaryPlans; nlohmann::json primaryDiagnostics = nlohmann::json::array();
 	std::unordered_map<std::wstring, Plan> sessionPlans; nlohmann::json diagnostics = nlohmann::json::array();
 	if (!BuildPlansAtCommit(worktree, Utf8ToWide(optionalTarget->commit), L"", primaryPlans, primaryDiagnostics))
@@ -408,12 +413,19 @@ static int64_t RunList(const Arguments& rArguments)
 	RejectNonCanonicalProjectDependencies(sessionPlans, primaryProjectNames, diagnostics);
 	MarkCycles(primaryPlans, diagnostics);
 	std::vector<const Plan*> rows;
-	for (const auto& [rPath, rPlan] : sessionPlans)
+	for (auto& [rPath, rPlan] : sessionPlans)
 	{
-		if (rPlan.bValid)
+		if (!rPlan.bValid)
 		{
-			rows.push_back(&rPlan);
+			continue;
 		}
+		auto it = primaryPlans.find(rPath);
+		if (it != primaryPlans.end())
+		{
+			rPlan.iPriority = it->second.iPriority;
+			rPlan.priorityFrom = it->second.priorityFrom;
+		}
+		rows.push_back(&rPlan);
 	}
 	std::sort(rows.begin(), rows.end(), PlanSelectionLess);
 	std::optional<std::filesystem::path> optionalSchedulerRoot = SchedulerRoot(repository);
@@ -436,6 +448,14 @@ static int64_t RunList(const Arguments& rArguments)
 		if (!pPlan->agentCli.empty())
 		{
 			row["agentCli"] = pPlan->agentCli;
+		}
+		if (pPlan->iPriority > 0)
+		{
+			row["priority"] = pPlan->iPriority;
+		}
+		if (!pPlan->priorityFrom.empty())
+		{
+			row["priorityFrom"] = WideToUtf8(pPlan->priorityFrom);
 		}
 		Claim claim;
 		std::optional<std::filesystem::path> optionalClaimPath = ClaimPath(root, pPlan->path);
@@ -515,7 +535,7 @@ static int64_t RunList(const Arguments& rArguments)
 		}
 		output["plans"].push_back(std::move(row));
 	}
-	PrintResult(std::move(output), 1);
+	PrintResult(std::move(output), 2);
 	return kiExitOk;
 }
 
@@ -617,9 +637,10 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 			return Failure("git-identity-mismatch");
 		}
 	}
-	// Two Plan maps: the target tip drives healing and eligibility - including dependency blocking, so a behind
-	// session neither heals a peer's claim on a plan present only at that tip nor claims past a dependency edge
-	// landed after its baseline; the session tree drives selection bytes and its own dependency evaluation.
+	// Two Plan maps: the target tip drives healing, priority, and eligibility - including dependency blocking, so a
+	// behind session neither heals a peer's claim on a plan present only at that tip nor claims past a dependency edge
+	// landed after its baseline; the session tree supplies the other bytes the selector uses and is checked for its own
+	// dependency edges.
 	std::unordered_map<std::wstring, Plan> plans; nlohmann::json diagnostics = nlohmann::json::array();
 	if (!BuildPlansAtCommit(*optionalPrimaryWorktree, Utf8ToWide(optionalTarget->commit), L"", plans, diagnostics))
 	{
@@ -736,6 +757,7 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 				continue;
 			}
 		}
+		rPlan.iPriority = primary->second.iPriority;
 		candidates.push_back(&rPlan);
 	}
 	std::sort(candidates.begin(), candidates.end(), PlanSelectionLess);

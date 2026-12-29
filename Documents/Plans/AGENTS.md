@@ -22,21 +22,37 @@ An executable plan starts at byte zero with exactly one metadata line:
 `Documents/Plans/**/*.md` or `Projects/<Project>/Documents/Plans/**/*.md`
 paths), and `tier` (JSON integer `1`, `2`, or `3`: the Change Workflow risk
 tier of the Plan's change, `.agents/references/risk-tiers.md`) are mandatory;
-optional `agentCli` (`claude`, `codex`, or `agy`) locks new claims to that CLI.
-Whenever you edit an existing Plan's prose, by any route, re-derive its tier
-against `.agents/references/risk-tiers.md` and, when the result differs, rewrite
-the metadata `tier` in the same edit; the tier rewrite changes no other marker
-byte. Every plan in this tree carries the marker (a BOM breaks byte zero and
-fails validation); `AGENTS.md` is exempt at every level and never carries
-metadata.
+optional `priority` (JSON integer of `0` or more, `0` when absent, higher first)
+marks work the user asked for, and optional `agentCli` (`claude`, `codex`, or
+`agy`) locks new claims to that CLI. Whenever you edit an existing Plan's prose,
+by any route, re-derive its tier against `.agents/references/risk-tiers.md` and,
+when the result differs, rewrite the metadata `tier` in the same edit; the tier
+rewrite changes no other marker byte. Every plan in this tree carries the marker
+(a BOM breaks byte zero and fails validation); `AGENTS.md` is exempt at every
+level and never carries metadata.
+
+Write or change a `priority` only in these cases, through `New-PlanFile.ps1`'s
+`-UserAuthorizedPriority` on a new Plan and an edit of line 1 on an existing
+one:
+
+- The user set the number: a `/steer` run writes it on a project Plan that
+  carries the user's request, or the user asks directly for a number on a Plan.
+- The Plan takes over unfinished work of a Plan with a written number: copy
+  that number, never a higher one, and keep the Plan's own when it is higher.
+
+A prerequisite needs no number, because the scheduler passes the priority of a
+waiting Plan on to it. Name a Plan that takes over unfinished work in the
+`dependsOn` of every Plan still waiting for that work.
 
 WorktreeCli is the only component that parses the scheduler and changes claims,
-selecting the newest eligible plan by
-`(createdUtc descending, normalized path)`, restricted to one `tier`, or to a
-list of Plans, when a bare claim names them. Existing valid dependencies block a
-child; a missing dependency is a satisfied stale edge notice. A plan is excluded
-without blocking other plans when its metadata is invalid, its dependencies form
-a cycle, or it is absent or invalid at the target tip, which
+selecting the eligible plan with the highest priority, and among equals the
+newest by `(createdUtc descending, normalized path)`, restricted to one `tier`,
+or to a list of Plans, when a bare claim names them. A plan's priority is its
+written number or, when higher, that of a valid plan at the target tip that
+waits on it, directly or through other plans. Existing valid dependencies block
+a child; a missing dependency is a satisfied stale edge notice. A plan is
+excluded without blocking other plans when its metadata is invalid, its
+dependencies form a cycle, or it is absent or invalid at the target tip, which
 `Tools/WorktreeCli/AGENTS.md` `## Executable and Commands` defines. A session
 whose target is a shared branch also excludes every private project Plan and
 every inherited main Plan, one present at the merge base of the target tip and

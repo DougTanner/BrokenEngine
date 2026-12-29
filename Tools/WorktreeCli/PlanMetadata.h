@@ -20,6 +20,10 @@ struct Plan
 	std::string agentCli;
 	std::vector<std::wstring> dependencies;
 	int64_t iTier = 0;
+	int64_t iPriority = 0;
+	// The Plan whose written number MarkCycles raised iPriority to.  claim-next copies a raised iPriority without it, so
+	// an empty value does not prove that iPriority is this Plan's own written number.
+	std::wstring priorityFrom;
 	bool bValid = false;
 	std::string diagnostic;
 };

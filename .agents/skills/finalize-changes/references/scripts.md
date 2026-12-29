@@ -340,14 +340,14 @@ genuine meaning change reruns it and overwrites the artifact.
   (`.agents/scripts/SessionChangeInventory.psm1`) reports uncovered or
   `Test-FinalizePlanDependencies`
   (`.agents/scripts/FinalizeWorkflowCommon.psm1`) reports as leaving an outdated
-  Plan dependency, with that function's code;
-  `Invoke-FinalizePrivateProject.ps1 -Land` applies both checks across every
-  private project commit in the batch (and the engine commit when present),
-  rolling back rebased clones on refusal. With `-MappedDeferralPlanPaths`,
-  `Test-ReviewRoundCoverage` also verifies each path as a regular file
-  (`100644`/`100755`) in its owning repository's candidate/rebased commit
-  (in-set) or primary `HEAD` (out-of-set), refusing with
-  `inventory.mapped-deferral-plan-missing` (`recovery` `disposition`) when
+  Plan dependency or rewriting a Plan another session has claimed, with that
+  function's code; `Invoke-FinalizePrivateProject.ps1 -Land` applies both checks
+  across every private project commit in the batch (and the engine commit when
+  present), rolling back rebased clones on refusal. With
+  `-MappedDeferralPlanPaths`, `Test-ReviewRoundCoverage` also verifies each path
+  as a regular file (`100644`/`100755`) in its owning repository's
+  candidate/rebased commit (in-set) or primary `HEAD` (out-of-set), refusing
+  with `inventory.mapped-deferral-plan-missing` (`recovery` `disposition`) when
   missing or non-regular, or `inventory.mapped-deferral-plan-paths-invalid`
   (`terminal` `disposition`) on invalid path syntax.
   Report the commit from the result's `landed` block rather than `candidate`. A
@@ -394,7 +394,7 @@ genuine meaning change reruns it and overwrites the artifact.
   approved source/recovered commit or a proven single-parent patch-equivalent;
   an arbitrary ancestor is never a valid reset target. Pass `-ReleasePlanClaim`
   when a claimed Plan reached claim exit; the script then deletes the claim
-  best-effort. Without the switch it invokes no `plan` command at all.
+  best-effort.
 - `Invoke-FinalizePrivateProject.ps1` prints one
   `broken-engine-finalize-private-project/v3` result (its `$result` owns the
   fields; header owns parameter syntax, status/exit, rebase, `none` idempotency,

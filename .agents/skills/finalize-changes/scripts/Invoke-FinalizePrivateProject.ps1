@@ -4,13 +4,13 @@
 # landing lease the caller already holds, validates the lease and every supplied approval receipt across an ordered
 # batch of -ProjectSpec entries ('<Name>|<ApprovedCommit>', plus '|<ApprovalReviewResultFile>' for a SmartGit review
 # the user asked for), rebases onto moved upstreams only for
-# identical patches, checks combined review-round coverage and that no Plan would keep naming a deleted or moved one,
-# and fast-forwards each primary checkout from its clone; already-landed projects are skipped idempotently on retry
-# via ancestry, and the Plan claim and review-round chains are released only after every project in the batch has
-# landed. Without an engine commit it then releases the caller's lease (lock.released) and runs the post-landing script
-# of each project this run landed (postLanding); a failure in either step is a residual and changes neither status nor
-# exit code. It never pushes and changes no primary configuration. Result schema
-# broken-engine-finalize-private-project/v3; exit 0 for pass, none, or landed, 2 for blocked, 1 for error.
+# identical patches, checks combined review-round coverage, that no Plan would keep naming a deleted or moved one, and
+# that no Plan another session has claimed would be rewritten, and fast-forwards each primary checkout from its clone;
+# already-landed projects are skipped idempotently on retry via ancestry, and the Plan claim and review-round chains are
+# released only after every project in the batch has landed. Without an engine commit it then releases the caller's lease
+# (lock.released) and runs the post-landing script of each project this run landed (postLanding); a failure in either
+# step is a residual and changes neither status nor exit code. It never pushes and changes no primary configuration.
+# Result schema broken-engine-finalize-private-project/v3; exit 0 for pass, none, or landed, 2 for blocked, 1 for error.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory, ParameterSetName = 'Prepare')][switch] $Prepare,
@@ -498,8 +498,8 @@ try {
 		}
 	}
 
-	# Combined review-round coverage and Plan dependency checks across all projects in the batch (and engine commit if
-	# present), so a refusal comes before the first project lands.
+	# Combined review-round coverage, Plan dependency, and Plan claim checks across all projects in the batch (and engine
+	# commit if present), so a refusal comes before the first project lands.
 	$privateCandidates = @($batch | ForEach-Object { "$($_.Name)=$($_.LandCommit)" })
 	$landedBases = [Collections.Generic.List[string]]::new()
 	foreach ($entry in $batch) {
@@ -526,7 +526,7 @@ try {
 		if ($restoreErrors.Count -gt 0) {
 			Complete-FinalizePrivateProject 2 'blocked' 'rebase.abort-failed' "$($refusal.Message) Restore failures: $($restoreErrors -join '; ')"
 		}
-		$disposition = if ($refusal.Code.StartsWith('inventory.review-round-')) { 'review-round' } elseif ($refusal.Code -cin @('inventory.mapped-deferral-plan-missing', 'plans.outdated-dependency', 'rebase.conflicted')) { 'recovery' } else { 'terminal' }
+		$disposition = if ($refusal.Code.StartsWith('inventory.review-round-')) { 'review-round' } elseif ($refusal.Code -cin @('inventory.mapped-deferral-plan-missing', 'plans.outdated-dependency', 'plans.claimed-by-peer', 'rebase.conflicted')) { 'recovery' } else { 'terminal' }
 		Complete-FinalizePrivateProject 2 'blocked' $refusal.Code $refusal.Message $disposition
 	}
 
@@ -583,14 +583,8 @@ try {
 
 	# Advance each pending primary checkout in batch order via atomic fetch, ancestor check, compare-and-swap update-ref,
 	# and guarded read-tree with compare-and-swap rollback so a failed advance never discards intervening edits or leaves primary inconsistent.
+	# The lease is renewed last before each update-ref: an expired one is refused, so the claims checked above still stand.
 	foreach ($entry in $pending) {
-		$leaseError = Test-LiveLandingLease -Refresh
-		if ($null -ne $leaseError) {
-			Clear-BatchMarkerIfUnadvanced
-			$restoreErrors = @(Restore-RebasedProjects $rebasedEntries)
-			$suffix = if ($restoreErrors.Count -gt 0) { " Restore failures: $($restoreErrors -join '; ')" } else { '' }
-			Complete-FinalizePrivateProject 2 'blocked' 'landing-lock.not-held' "$leaseError$suffix"
-		}
 		$primaryRef = "refs/heads/$($entry.PrimaryBranch)"
 		$primaryHeadBefore = (Invoke-FinalizeGit $entry.PrimaryRoot @('rev-parse', $primaryRef)).Trim()
 		$fetch = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.PrimaryRoot, 'fetch', '--no-tags', $entry.Root, $entry.LandCommit) $entry.PrimaryRoot
@@ -609,6 +603,13 @@ try {
 				Complete-FinalizePrivateProject 2 'blocked' 'rebase.abort-failed' "Fast-forwarding the primary '$($entry.Name)' checkout failed: '$primaryHeadBefore' is not an ancestor of '$($entry.LandCommit)'. Restore failures: $($restoreErrors -join '; ')"
 			}
 			Complete-FinalizePrivateProject 2 'blocked' 'primary.advance-failed' "Fast-forwarding the primary '$($entry.Name)' checkout failed: '$primaryHeadBefore' is not an ancestor of '$($entry.LandCommit)'."
+		}
+		$leaseError = Test-LiveLandingLease -Refresh
+		if ($null -ne $leaseError) {
+			Clear-BatchMarkerIfUnadvanced
+			$restoreErrors = @(Restore-RebasedProjects $rebasedEntries)
+			$suffix = if ($restoreErrors.Count -gt 0) { " Restore failures: $($restoreErrors -join '; ')" } else { '' }
+			Complete-FinalizePrivateProject 2 'blocked' 'landing-lock.not-held' "$leaseError$suffix"
 		}
 		$updateRef = Invoke-FinalizeNativeText 'git.exe' @('-C', $entry.PrimaryRoot, 'update-ref', $primaryRef, $entry.LandCommit, $primaryHeadBefore) $entry.PrimaryRoot
 		if ($updateRef.ExitCode -ne 0) {
