@@ -140,9 +140,10 @@ The export runs at any worktree creation or `/reset-worktree` that does not skip
 it (step 5), never on reattach. It can move primary data under sessions already
 running, failing their next data check and forcing a recompile there, and a rare
 island bake or another session's DataPacker run can hold session start or a
-reset long enough to time other starts out. An export error stops session start
-or the reset, so a broken committed asset blocks every new session and reset
-until it is fixed in the primary checkout outside an agent session.
+reset long enough to time other starts out. An export error for a game project
+this repository tracks stops session start or the reset, so a broken committed
+asset it packs blocks every new session and reset until it is fixed in the
+primary checkout outside an agent session; for a private project it only warns.
 
 No plan-queue bootstrap is required. Executable `Documents/Plans` metadata is
 tracked in Git; WorktreeCli creates short-lived PC-local claim records only when

@@ -51,7 +51,7 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Resolve-Com
    - `dataBuildMode` and `dataBuildModeReason` — the data mode every game build
      uses and why, decided by the rule in
      [runtime-data-mode.md](runtime-data-mode.md) `## Mode selection`;
-     `sharedDataStamp` — the data stamp's commit, or `null`;
+     `sharedDataStamp` — the data stamp's engine commit, or `null`;
      `dataInputChanges` (the first 20) and `dataInputChangeCount` — the
      differing data inputs. Plus `gameDataDirectory` and
      `generatedDataIncludeRoot`.
@@ -365,15 +365,15 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Invoke-Comp
   `.agents/scripts/Build-WorktreeTarget.ps1`. A session that changes DataPacker
   sources performs a full local rebuild on its first DataPacker build. Bootstrap
   also refreshes primary Shared data per game
-  ([Wrapper bootstrap Shared-data refresh](runtime-data-mode.md#wrapper-bootstrap-shared-data-refresh)),
-  and a nonzero DataPacker exit fails session setup. DataPacker's
-  per-Windows-session `"BrokenEngineDataPacker"` mutex and the PC-global
-  AgentTools bootstrap mutex and `DataPacker/Scripts/Invoke-Blender.ps1` lock
-  file are the three cross-worktree build coordination points; add no others
-  (the seed copy's prebuild reuses the bootstrap mutex). They nest in the order
-  bootstrap, DataPacker, Blender, with deliberately unbounded inner waits, so a
-  peer DataPacker run, a rare island bake, or another session's Blender can
-  block session setup until other bootstrap runs time out.
+  ([Wrapper bootstrap Shared-data refresh](runtime-data-mode.md#wrapper-bootstrap-shared-data-refresh)).
+  DataPacker's per-Windows-session `"BrokenEngineDataPacker"` mutex and the
+  PC-global AgentTools bootstrap mutex and
+  `DataPacker/Scripts/Invoke-Blender.ps1` lock file are the three cross-worktree
+  build coordination points; add no others (the seed copy's prebuild reuses the
+  bootstrap mutex). They nest in the order bootstrap, DataPacker, Blender, with
+  deliberately unbounded inner waits, so a peer DataPacker run, a rare island
+  bake, or another session's Blender can block session setup until other
+  bootstrap runs time out.
 - DataPacker's mutex coordinates across worktrees and its shared chunks live
   under `%LOCALAPPDATA%\BrokenEngine\DataPackerCache\<Project>`; do not add
   another cross-worktree DataPacker lock or a checkout-local cache copy (the

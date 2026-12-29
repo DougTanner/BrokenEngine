@@ -227,9 +227,25 @@ function Get-AgentGameProjects([string] $Root) {
 	return $names
 }
 
-# The private nested Git repositories under Root's Projects/ directory: each Projects/<Name> whose git toplevel is that
-# directory itself (tracked projects such as TestGame have Root as their toplevel and are excluded), as
-# { Name, Prefix, Root } records in ordinal order by Name. Prefix carries a trailing '/'.
+# The repository holding Root's Projects/<Project>, as a { Name, Prefix, Root } record: the private nested one when that
+# directory is its own git toplevel, with the Prefix 'Projects/<Project>/', else Root with an empty Prefix. A failed
+# query throws an InvalidOperationException, which callers catch by type so that Git failing to start still propagates.
+function Get-AgentProjectRepository([string] $Root, [string] $Project) {
+	$candidate = Get-AgentCanonicalPath (Join-Path $Root "Projects\$Project")
+	$run = Invoke-AgentProcess 'git' @('-C', $candidate, 'rev-parse', '--show-toplevel') $candidate
+	if ($run.ExitCode -ne 0) {
+		throw [InvalidOperationException]::new("git rev-parse --show-toplevel failed in '$candidate' with exit $($run.ExitCode): $($run.Stderr.Trim())")
+	}
+	$isPrivate = (Get-AgentCanonicalPath $run.Stdout.Trim()).Equals($candidate, [StringComparison]::OrdinalIgnoreCase)
+	return [pscustomobject]@{
+		Name = $Project
+		Prefix = if ($isPrivate) { "Projects/$Project/" } else { '' }
+		Root = if ($isPrivate) { $candidate } else { $Root }
+	}
+}
+
+# The Get-AgentProjectRepository records of the private nested Git repositories under Root's Projects/ directory, in
+# ordinal order by Name; a directory whose query fails is left out.
 function Get-AgentPrivateProjectRepositories([string] $Root) {
 	$projectsDir = Join-Path $Root 'Projects'
 	if (-not [IO.Directory]::Exists($projectsDir)) { return [object[]]@() }
@@ -237,18 +253,13 @@ function Get-AgentPrivateProjectRepositories([string] $Root) {
 	[Array]::Sort($names, [StringComparer]::Ordinal)
 	$repos = [Collections.Generic.List[object]]::new()
 	foreach ($name in $names) {
-		$candidate = Get-AgentCanonicalPath (Join-Path $projectsDir $name)
-		$run = Invoke-AgentProcess 'git' @('-C', $candidate, 'rev-parse', '--show-toplevel') $candidate
-		if ($run.ExitCode -eq 0 -and (Get-AgentCanonicalPath $run.Stdout.Trim()).Equals($candidate, [StringComparison]::OrdinalIgnoreCase)) {
-			if ($name -cnotmatch '^[A-Za-z0-9._-]+$') {
-				throw "Private project repository directory '$name' under '$projectsDir' has an invalid name; private project names must match '^[A-Za-z0-9._-]+$'."
-			}
-			$repos.Add([pscustomobject]@{
-				Name = $name
-				Prefix = "Projects/$name/"
-				Root = $candidate
-			})
+		try { $repo = Get-AgentProjectRepository $Root $name }
+		catch [InvalidOperationException] { continue }
+		if ($repo.Prefix.Length -eq 0) { continue }
+		if ($name -cnotmatch '^[A-Za-z0-9._-]+$') {
+			throw "Private project repository directory '$name' under '$projectsDir' has an invalid name; private project names must match '^[A-Za-z0-9._-]+$'."
 		}
+		$repos.Add($repo)
 	}
 	return [object[]]@($repos)
 }
@@ -376,26 +387,32 @@ function Test-AgentDataInputPath([string] $Path, [string] $Project) {
 		@($segments | Select-Object -SkipLast 1 | Where-Object { $_.Equals('Raw', [StringComparison]::OrdinalIgnoreCase) }).Count -eq 0)
 }
 
-# The paths under Root that differ from commit Base, committed, staged, unstaged, or untracked, and that
-# Test-AgentDataInputPath accepts for Project, '/'-separated, unique, in ordinal order.
-function Get-AgentDataInputChanges([string] $Root, [string] $Base, [string] $Project) {
+# The paths that differ, committed, staged, unstaged, or untracked, from commit Base in Root and, for a private project's
+# Repository (a Get-AgentProjectRepository record), from ProjectCommit in it, and that Test-AgentDataInputPath accepts
+# for that project: relative to Root, '/'-separated, unique, in ordinal order.
+function Get-AgentDataInputChanges([string] $Root, [string] $Base, [object] $Repository, [string] $ProjectCommit) {
 	$paths = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
-	foreach ($arguments in @(
-		[string[]]@('-c', 'core.quotepath=false', '-C', $Root, 'diff', '--name-only', '--no-renames', $Base, '--'),
-		[string[]]@('-c', 'core.quotepath=false', '-C', $Root, 'ls-files', '--others', '--exclude-standard'))) {
-		# Stdout only: a git warning on stderr, such as a line-ending notice, must never read as a path.
-		$run = Invoke-AgentProcess 'git' $arguments $Root
-		if ($run.ExitCode -ne 0) { throw "git $($arguments -join ' ') failed with exit $($run.ExitCode): $($run.Stderr.Trim())" }
-		foreach ($line in ($run.Stdout -split "`n")) {
-			$path = $line.Trim().Replace('\', '/')
-			if ($path.Length -eq 0 -or -not (Test-AgentDataInputPath $path $Project)) { continue }
-			[void] $paths.Add($path)
+	$scans = @([pscustomobject]@{ Root = $Root; Commit = $Base; Prefix = '' })
+	if ($Repository.Prefix.Length -gt 0) { $scans += [pscustomobject]@{ Root = $Repository.Root; Commit = $ProjectCommit; Prefix = $Repository.Prefix } }
+	foreach ($scan in $scans) {
+		foreach ($arguments in @(
+			[string[]]@('-c', 'core.quotepath=false', '-C', $scan.Root, 'diff', '--name-only', '--no-renames', $scan.Commit, '--'),
+			[string[]]@('-c', 'core.quotepath=false', '-C', $scan.Root, 'ls-files', '--others', '--exclude-standard'))) {
+			# Stdout only: a git warning on stderr, such as a line-ending notice, must never read as a path.
+			$run = Invoke-AgentProcess 'git' $arguments $scan.Root
+			if ($run.ExitCode -ne 0) { throw "git $($arguments -join ' ') failed with exit $($run.ExitCode): $($run.Stderr.Trim())" }
+			foreach ($line in ($run.Stdout -split "`n")) {
+				$path = $line.Trim().Replace('\', '/')
+				if ($path.Length -eq 0) { continue }
+				$path = "$($scan.Prefix)$path"
+				if (Test-AgentDataInputPath $path $Repository.Name) { [void] $paths.Add($path) }
+			}
 		}
 	}
 	return [string[]]@($paths)
 }
 
-# The commit the bootstrap Shared-data refresh last exported the Project's data from, beside its Output\Data under Root.
+# The stamp of the bootstrap Shared-data refresh that last exported the Project's data, beside its Output\Data under Root.
 function Get-AgentSharedDataStampPath([string] $Root, [string] $Project) {
 	return Join-Path $Root "Projects\$Project\Platforms\VisualStudio2026\Output\SharedDataStamp.txt"
 }
@@ -405,22 +422,24 @@ function Get-AgentSharedDataPublishPath([string] $Root, [string] $Project) {
 	return Join-Path $Root "Projects\$Project\Platforms\VisualStudio2026\Output\SharedDataPublish.txt"
 }
 
-# The Project's data stamp and current publish identity under Root, read independently. Commit and PublishIdentity are
-# null when the stamp is absent or is not exactly a 40-hex commit line and a nonempty identity line; whether Commit
-# resolves is the caller's check. CurrentPublishIdentity is null when the identity file is absent or unreadable.
-# DataPacker publishes the identity by rename outside the bootstrap mutex, so the read shares writes and deletes and
-# sees a complete token.
+# The Project's data stamp and current publish identity under Root, read independently. The stamp is exactly a 40-hex
+# engine repository Commit line, a 40-hex ProjectCommit line for the repository holding the project (the same commit for
+# a tracked project), and a nonempty PublishIdentity line; all three are null when it is absent or has any other form,
+# and whether the commits resolve is the caller's check. CurrentPublishIdentity is null when the identity file is absent
+# or unreadable. DataPacker publishes the identity by rename outside the bootstrap mutex, so the read shares writes and
+# deletes and sees a complete token.
 function Get-AgentSharedDataStamp([string] $Root, [string] $Project) {
-	$stamp = [pscustomobject] @{ StampPresent = $false; Commit = $null; PublishIdentity = $null; CurrentPublishIdentity = $null }
+	$stamp = [pscustomobject] @{ StampPresent = $false; Commit = $null; ProjectCommit = $null; PublishIdentity = $null; CurrentPublishIdentity = $null }
 	$stampText = $null
 	try { $stampText = [IO.File]::ReadAllText((Get-AgentSharedDataStampPath $Root $Project)) }
 	catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { }
 	if ($null -ne $stampText) {
 		$stamp.StampPresent = $true
 		[string[]] $lines = @($stampText.Trim() -split '\r?\n' | ForEach-Object { $_.Trim() })
-		if ($lines.Count -eq 2 -and $lines[0] -cmatch '^[0-9a-f]{40}$' -and $lines[1].Length -gt 0) {
+		if ($lines.Count -eq 3 -and $lines[0] -cmatch '^[0-9a-f]{40}$' -and $lines[1] -cmatch '^[0-9a-f]{40}$' -and $lines[2].Length -gt 0) {
 			$stamp.Commit = $lines[0]
-			$stamp.PublishIdentity = $lines[1]
+			$stamp.ProjectCommit = $lines[1]
+			$stamp.PublishIdentity = $lines[2]
 		}
 	}
 	try {
@@ -435,7 +454,7 @@ function Get-AgentSharedDataStamp([string] $Root, [string] $Project) {
 }
 
 # Evaluates whether PrimaryCheckout's Shared data stamp for Project matches WorktreeRoot's data inputs, with a
-# post-scan locked recheck so a publish during the input scan cannot slip past. Returns { Reason, Commit,
+# post-scan locked recheck so a publish during the input scan cannot slip past. Returns { Reason, Commit, ProjectCommit,
 # PublishIdentity, CurrentPublishIdentity, DataInputChanges } with Reason in
 # stamp-match|stamp-missing|stamp-unresolvable|stamp-stale|inputs-differ.
 function Resolve-AgentSharedDataStatus([string] $WorktreeRoot, [string] $PrimaryCheckout, [string] $Project) {
@@ -449,6 +468,7 @@ function Resolve-AgentSharedDataStatus([string] $WorktreeRoot, [string] $Primary
 		return [pscustomobject] @{
 			Reason = $Reason
 			Commit = $Stamp.Commit
+			ProjectCommit = $Stamp.ProjectCommit
 			PublishIdentity = $Stamp.PublishIdentity
 			CurrentPublishIdentity = if ($PSBoundParameters.ContainsKey('CurrentPublishIdentity')) { $CurrentPublishIdentity } else { $Stamp.CurrentPublishIdentity }
 			DataInputChanges = $DataInputChanges
@@ -462,16 +482,27 @@ function Resolve-AgentSharedDataStatus([string] $WorktreeRoot, [string] $Primary
 	try {
 		if (-not $stamp.StampPresent) { return New-SharedDataStatus 'stamp-missing' $stamp }
 		if ($null -eq $stamp.Commit) { return New-SharedDataStatus 'stamp-unresolvable' $stamp }
-		$stampResponse = Invoke-AgentProcess 'git' @('-C', $WorktreeRoot, 'rev-parse', '--verify', '--quiet', '--end-of-options', "$($stamp.Commit)^{commit}") $WorktreeRoot
-		$stampCommit = $stampResponse.Stdout.Trim()
-		if ($stampResponse.ExitCode -ne 0 -or $stampCommit -cnotmatch '^[0-9a-f]{40}$') {
-			return New-SharedDataStatus 'stamp-unresolvable' $stamp
-		}
-		if ($null -eq $stamp.CurrentPublishIdentity -or $stamp.PublishIdentity -cne $stamp.CurrentPublishIdentity) {
-			return New-SharedDataStatus 'stamp-stale' $stamp
-		}
+		$repository = Get-AgentProjectRepository $WorktreeRoot $Project
+		$previousAlternates = $env:GIT_ALTERNATE_OBJECT_DIRECTORIES
+		try {
+			# The session's clone of a private project may lack a commit landed in primary since, so Git reads it from
+			# primary's objects without writing anything to the clone.
+			if ($repository.Prefix.Length -gt 0) { $env:GIT_ALTERNATE_OBJECT_DIRECTORIES = Join-Path $PrimaryCheckout "Projects\$Project\.git\objects" }
+			foreach ($source in @(@($WorktreeRoot, $stamp.Commit), @($repository.Root, $stamp.ProjectCommit))) {
+				$stampResponse = Invoke-AgentProcess 'git' @('-C', $source[0], 'rev-parse', '--verify', '--quiet', '--end-of-options', "$($source[1])^{commit}") $source[0]
+				if ($stampResponse.ExitCode -eq 0) { continue }
+				# --quiet reports a commit that is absent as exit 1 with no message; an unreadable object can also exit 1, but
+				# with an error on stderr.
+				if ($stampResponse.ExitCode -eq 1 -and [string]::IsNullOrWhiteSpace($stampResponse.Stderr)) { return New-SharedDataStatus 'stamp-unresolvable' $stamp }
+				throw "git rev-parse --verify of stamped commit $($source[1]) failed in '$($source[0])' with exit $($stampResponse.ExitCode): $($stampResponse.Stderr.Trim())"
+			}
+			if ($null -eq $stamp.CurrentPublishIdentity -or $stamp.PublishIdentity -cne $stamp.CurrentPublishIdentity) {
+				return New-SharedDataStatus 'stamp-stale' $stamp
+			}
 
-		[string[]] $dataInputChanges = @(Get-AgentDataInputChanges $WorktreeRoot $stampCommit $Project)
+			[string[]] $dataInputChanges = @(Get-AgentDataInputChanges $WorktreeRoot $stamp.Commit $repository $stamp.ProjectCommit)
+		}
+		finally { $env:GIT_ALTERNATE_OBJECT_DIRECTORIES = $previousAlternates }
 		if ($dataInputChanges.Count -gt 0) {
 			return New-SharedDataStatus 'inputs-differ' $stamp $dataInputChanges
 		}
@@ -573,11 +604,11 @@ function Invoke-AgentLinkedWorktreeSharedDataCheck([string] $WorktreeRoot, [stri
 			}
 			'inputs-differ' {
 				$reportedPaths = @($status.DataInputChanges | Select-Object -First 5) -join ', '
-				throw "Linked-worktree Shared data check failed (inputs-differ): $($status.DataInputChanges.Count) data input(s) differ from primary Shared data stamp commit $($status.Commit) ($reportedPaths). Run /compile to build with Local data."
+				throw "Linked-worktree Shared data check failed (inputs-differ): $($status.DataInputChanges.Count) data input(s) differ from primary Shared data stamp engine commit $($status.Commit) and project repository commit $($status.ProjectCommit) ($reportedPaths). Run /compile to build with Local data."
 			}
 			default {
 				$stampPath = Get-AgentSharedDataStampPath $primary $project
-				$commitDetail = if ([string]::IsNullOrEmpty($status.Commit)) { '' } else { " (commit '$($status.Commit)')" }
+				$commitDetail = if ([string]::IsNullOrEmpty($status.Commit)) { '' } else { " (engine commit '$($status.Commit)', project repository commit '$($status.ProjectCommit)')" }
 				throw "Linked-worktree Shared data check failed ($($status.Reason)): primary Shared data stamp '$stampPath'$commitDetail is not usable in '$worktree'. Run /compile to refresh Shared data or build Local data."
 			}
 		}
@@ -1294,4 +1325,4 @@ function Get-AgentInstanceMutexName([Parameter(Mandatory)][ValidateSet('server',
 	return 'Broken Engine Client'
 }
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentPrivateProjectRepositories, Test-AgentProjectAutonomousMode, Test-AgentSessionAutonomousMode, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentInstanceMutexName
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentProjectRepository, Get-AgentPrivateProjectRepositories, Test-AgentProjectAutonomousMode, Test-AgentSessionAutonomousMode, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentInstanceMutexName

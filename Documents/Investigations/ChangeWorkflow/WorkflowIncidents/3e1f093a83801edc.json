@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/create-follow-up-plans",
+  "symptom": "Evidence passed inline for a public follow-up Plan carries private project measurements into it",
+  "date": "2026-12-28",
+  "sessionBranch": "claude/434d6d83-b458-48be-aeb6-a97c45a5cb76",
+  "evidence": "Follow-up Plan dispatch: the brief banned the private project name but supplied its file sizes as evidence, and the worker copied them into the public Plan. Cost: one lookup that found them and one correction dispatch before landing. Bounding: supply only public measurements and the equality verdict."
+}

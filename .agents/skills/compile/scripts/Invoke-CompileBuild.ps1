@@ -224,8 +224,8 @@ function Complete-CompileBuild([int] $BuildExitCode) {
 
 # Under the bootstrap mutex, which excludes an in-flight refresh, takes the Shared data listing when TakeListing is set
 # and only then compares the stamp's publish identity and the current publish identity with the context's, so a
-# DataPacker publish since data mode selection, including one during the enumeration, differs. The stamp's commit is not
-# compared, because a refresh that changes no output keeps the identity and rewrites only the commit. Returns the
+# DataPacker publish since data mode selection, including one during the enumeration, differs. The stamp's commits are
+# not compared, because a refresh that changes no output keeps the identity and rewrites only the commits. Returns the
 # listing and whether nothing differed.
 function Test-SharedDataUnchanged([bool] $TakeListing) {
 	try {
@@ -418,7 +418,7 @@ try {
 	$generatedDataIncludeRoot = [string]$context.generatedDataIncludeRoot
 	$modeReason = [string]$context.dataBuildModeReason
 	if ($modeReason -ceq 'inputs-differ') {
-		$modeReason += ": $($context.dataInputChangeCount) data input(s) differ from Shared data stamp $($context.sharedDataStamp), reported: $(@($context.dataInputChanges | ForEach-Object { [string]$_ }) -join ', ')"
+		$modeReason += ": $($context.dataInputChangeCount) data input(s) differ from the Shared data stamp (its engine commit $($context.sharedDataStamp)), reported: $(@($context.dataInputChanges | ForEach-Object { [string]$_ }) -join ', ')"
 	}
 	$script:Summary.Add("DataBuildMode=$dataBuildMode ($modeReason) GameDataDirectory=$gameDataDirectory GeneratedDataIncludeRoot=$generatedDataIncludeRoot")
 

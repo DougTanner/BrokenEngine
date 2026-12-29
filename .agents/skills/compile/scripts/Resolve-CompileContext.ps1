@@ -6,7 +6,7 @@
 #
 # dataBuildMode is decided here from the primary's Shared data stamp and the thirdparty-candidate
 # row, and no agent judgment remains: Shared when the stamp's publish identity is the current one,
-# this worktree's data inputs equal those of the stamp's commit, and no thirdparty-candidate row
+# this worktree's data inputs equal those of the stamp's commits, and no thirdparty-candidate row
 # fires, otherwise Local, including a missing, unresolvable, or stale stamp.
 [CmdletBinding()]
 param(
@@ -364,9 +364,9 @@ try {
 
 	$needsDataMode = [string]::IsNullOrWhiteSpace($Target) -or $Target -in @('Client', 'Server', 'ModelViewer')
 	if ($needsDataMode -and $null -ne $script:Result.project) {
-		# The stamp vouches for the Shared data only as exported from its own commit and only while its
+		# The stamp vouches for the Shared data only as exported from its own commits and only while its
 		# publish identity is the current one, so Shared needs both and this worktree's data inputs to equal
-		# that commit's, and a thirdparty-candidate row resolves Local so DataPacker exports with the session
+		# those commits', and a thirdparty-candidate row resolves Local so DataPacker exports with the session
 		# ThirdParty candidate; every other case resolves Local.
 		$status = $null
 		try {

@@ -222,19 +222,24 @@ try {
 		return [string[]]@($kept)
 	}
 
-	function Get-BootstrapDataInputChanges([string] $Root, [string] $Base, [string] $Project) {
+	function Get-BootstrapDataInputChanges([string] $Root, [string] $Base, [object] $Repository, [string] $ProjectCommit) {
+		$Project = $Repository.Name
 		$paths = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
-		foreach ($path in @(Get-AgentDataInputChanges $Root $Base $Project)) {
+		foreach ($path in @(Get-AgentDataInputChanges $Root $Base $Repository $ProjectCommit)) {
 			if (-not [string]::IsNullOrEmpty($path)) { [void] $paths.Add($path) }
 		}
-		$ignoredRun = Invoke-AgentProcess 'git' @('-c', 'core.quotepath=false', '-C', $Root, 'ls-files', '--others', '--ignored', '--exclude-standard', '--', 'Engine/Data', "Projects/$Project/Data") $Root
-		if ($ignoredRun.ExitCode -ne 0) {
-			throw "git ls-files --others --ignored failed with exit $($ignoredRun.ExitCode): $($ignoredRun.Stderr.Trim())"
-		}
+		$ignoredScans = @([pscustomobject]@{ Root = $Root; Prefix = ''; Pathspecs = @('Engine/Data', "Projects/$Project/Data") })
+		if ($Repository.Prefix.Length -gt 0) { $ignoredScans += [pscustomobject]@{ Root = $Repository.Root; Prefix = $Repository.Prefix; Pathspecs = @('Data') } }
 		$ignoredCandidates = [Collections.Generic.List[string]]::new()
-		foreach ($line in ($ignoredRun.Stdout -split "`n")) {
-			$candidate = $line.Trim().Replace('\', '/')
-			if ($candidate.Length -gt 0) { $ignoredCandidates.Add($candidate) }
+		foreach ($scan in $ignoredScans) {
+			$ignoredRun = Invoke-AgentProcess 'git' (@('-c', 'core.quotepath=false', '-C', $scan.Root, 'ls-files', '--others', '--ignored', '--exclude-standard', '--') + $scan.Pathspecs) $scan.Root
+			if ($ignoredRun.ExitCode -ne 0) {
+				throw "git ls-files --others --ignored failed in '$($scan.Root)' with exit $($ignoredRun.ExitCode): $($ignoredRun.Stderr.Trim())"
+			}
+			foreach ($line in ($ignoredRun.Stdout -split "`n")) {
+				$candidate = $line.Trim().Replace('\', '/')
+				if ($candidate.Length -gt 0) { $ignoredCandidates.Add("$($scan.Prefix)$candidate") }
+			}
 		}
 		if ($ignoredCandidates.Count -gt 0) {
 			foreach ($path in @(Select-BootstrapWatchedDataInputChanges $Root $Project ([string[]] $ignoredCandidates.ToArray()))) {
@@ -244,7 +249,8 @@ try {
 		return [string[]]@($paths)
 	}
 
-	function Test-BootstrapPreExportGate([string] $Root, [string] $GameProject, [object] $DataPackerPreSnapshot, [string[]] $DataPackerTrees, [object] $Watcher) {
+	function Test-BootstrapPreExportGate([string] $Root, [object] $Repository, [object] $DataPackerPreSnapshot, [string[]] $DataPackerTrees, [object] $Watcher) {
+		$GameProject = $Repository.Name
 		try {
 			$stampCommit = ([string](Invoke-AgentGit @('-C', $Root, 'rev-parse', 'HEAD'))).Trim()
 			if ([string]::IsNullOrWhiteSpace($stampCommit)) {
@@ -254,6 +260,8 @@ try {
 					Reason = "Could not read primary HEAD before refreshing $GameProject, so its Shared data refresh was skipped and any existing valid stamp was kept."
 				}
 			}
+			$projectCommit = $stampCommit
+			if ($Repository.Prefix.Length -gt 0) { $projectCommit = ([string](Invoke-AgentGit @('-C', $Repository.Root, 'rev-parse', 'HEAD'))).Trim() }
 			if ($null -eq $DataPackerPreSnapshot -or $null -eq $DataPackerPreSnapshot.Trees) {
 				return [pscustomobject] @{
 					Passed = $false
@@ -269,12 +277,12 @@ try {
 					Reason = "Primary HEAD commit $stampCommit no longer matches the DataPacker prebuild trees for $GameProject, so its Shared data refresh was skipped and any existing valid stamp was kept."
 				}
 			}
-			[string[]] $dirtyInputs = @(Get-BootstrapDataInputChanges $Root $stampCommit $GameProject)
+			[string[]] $dirtyInputs = @(Get-BootstrapDataInputChanges $Root $stampCommit $Repository $projectCommit)
 			if ($dirtyInputs.Count -ne 0) {
 				return [pscustomobject] @{
 					Passed = $false
 					StampCommit = $stampCommit
-					Reason = "Primary has uncommitted data inputs for $GameProject relative to commit $stampCommit, so its Shared data refresh was skipped and any existing valid stamp was kept: $($dirtyInputs -join '; ')."
+					Reason = "Primary has uncommitted data inputs for $GameProject relative to engine commit $stampCommit and project repository commit $projectCommit, so its Shared data refresh was skipped and any existing valid stamp was kept: $($dirtyInputs -join '; ')."
 				}
 			}
 			$prePeek = $Watcher.PeekSnapshot()
@@ -295,7 +303,7 @@ try {
 					}
 				}
 			}
-			return [pscustomobject] @{ Passed = $true; StampCommit = $stampCommit; Reason = $null }
+			return [pscustomobject] @{ Passed = $true; StampCommit = $stampCommit; ProjectCommit = $projectCommit; Reason = $null }
 		}
 		catch {
 			return [pscustomobject] @{
@@ -397,8 +405,9 @@ try {
 
 	function Invoke-BootstrapPostExportGate(
 		[string] $Root,
-		[string] $GameProject,
+		[object] $Repository,
 		[string] $StampCommit,
+		[string] $ProjectCommit,
 		[string] $ExportPublishIdentity,
 		[string] $PriorPublishIdentity,
 		[string] $DataStampPath,
@@ -406,9 +415,10 @@ try {
 		[int] $WaitSeconds = 500,
 		[string] $CacheDirectory = $null
 	) {
+		$GameProject = $Repository.Name
 		try {
 			$publishedIdentity = (Get-AgentSharedDataStamp $Root $GameProject).CurrentPublishIdentity
-			[string[]] $dataInputChanges = @(Get-BootstrapDataInputChanges $Root $StampCommit $GameProject)
+			[string[]] $dataInputChanges = @(Get-BootstrapDataInputChanges $Root $StampCommit $Repository $ProjectCommit)
 			$watcherSnapshot = $Watcher.GetSnapshot()
 			[string[]] $watchedInputChanges = @()
 			if ($null -eq $watcherSnapshot.Error -and $watcherSnapshot.Paths.Count -gt 0) {
@@ -428,7 +438,7 @@ try {
 			}
 			if ($dataInputChanges.Count -ne 0) {
 				Clear-BootstrapDataPackerCache -GameProject $GameProject -WaitSeconds $WaitSeconds -CacheDirectory $CacheDirectory
-				Write-Warning ("Primary data inputs differ from commit $StampCommit after the data refresh, so the Shared data stamp was not written and worktree game builds resolve Local until a clean refresh: $($dataInputChanges -join '; '). " +
+				Write-Warning ("Primary data inputs for $GameProject differ from engine commit $StampCommit and project repository commit $ProjectCommit after the data refresh, so the Shared data stamp was not written and worktree game builds resolve Local until a clean refresh: $($dataInputChanges -join '; '). " +
 					'When the export itself rewrote tracked data inputs (island BC textures or tracked proof markers), commit them in the primary before retrying the refresh.')
 				return
 			}
@@ -437,7 +447,7 @@ try {
 				Write-Warning "Primary data inputs were modified during the $GameProject data refresh (even if reverted to identical bytes), so the Shared data stamp was not written and worktree game builds resolve Local until a clean refresh: $($watchedInputChanges -join '; ')."
 				return
 			}
-			[IO.File]::WriteAllText($DataStampPath, "$StampCommit`n$publishedIdentity`n")
+			[IO.File]::WriteAllText($DataStampPath, "$StampCommit`n$ProjectCommit`n$publishedIdentity`n")
 		}
 		catch {
 			Write-Warning "Could not check the primary publish identity and data inputs after the data refresh, so the Shared data stamp was not written and worktree game builds resolve Local until a clean refresh: $($_.Exception.Message)"
@@ -489,23 +499,39 @@ try {
 		$dataPackerPrebuiltClean = Invoke-StampedPrebuild 'DataPacker' $dataPackerPreSnapshot $dataPackerSolution $dataPackerExe $dataPackerStampPath $dataPackerTrees
 		# Refresh the primary's generated data that Shared-mode worktrees consume. Gated on the prebuild's
 		# clean-snapshot stamp so the data is only ever produced by an exe just built and hash-verified from
-		# committed sources. Deliberately outside the best-effort prebuild routine: a run failure must
-		# abort the bootstrap run rather than be swallowed by its warn-only catch. This can block for a long
+		# committed sources. Deliberately outside the best-effort prebuild routine: a run failure for a tracked
+		# project must abort the bootstrap run rather than be swallowed by its warn-only catch, while one for a
+		# private project warns and leaves that project unstamped. This can block for a long
 		# time - on DataPacker's own per-Windows-session "BrokenEngineDataPacker" mutex, on the computer-wide Blender
 		# lock file while another Blender run holds it, or on a rare full island bake -
 		# while this bootstrap mutex is held, timing out peer bootstrap runs; that cost is accepted. A peer
 		# whose own $WaitSeconds bootstrap-mutex deadline expires during that refresh fails with the existing
 		# mutex-timeout error, which is the expected outcome there rather than a defect.
 		$refreshedDataDirectories = [Collections.Generic.List[string]]::new()
-		$gameProjects = @()
+		$gameRepositories = [Collections.Generic.List[object]]::new()
 		if ($dataPackerPrebuiltClean) {
-			# Only game projects whose client project is committed at HEAD are refreshed, so a project still
-			# uncommitted in the primary can never fail the bootstrap run.
-			$discoveredProjects = @(Get-AgentGameProjects $root)
-			$committedProjectFiles = @(Invoke-AgentGit (@('-C', $root, 'ls-tree', '--name-only', 'HEAD', '--') + @($discoveredProjects | ForEach-Object { "Projects/$_/Platforms/VisualStudio2026/$_.vcxproj" })))
-			$gameProjects = @($discoveredProjects | Where-Object { "Projects/$_/Platforms/VisualStudio2026/$_.vcxproj" -cin $committedProjectFiles })
+			# Only game projects whose client project is committed at their own repository's HEAD are refreshed, so a
+			# project still uncommitted in the primary can never fail the bootstrap run. A failed
+			# Git query stops the run for a project the engine repository tracks, and skips a private one with a warning.
+			foreach ($discoveredProject in @(Get-AgentGameProjects $root)) {
+				$clientProjectFile = "Projects/$discoveredProject/Platforms/VisualStudio2026/$discoveredProject.vcxproj"
+				try { $repository = Get-AgentProjectRepository $root $discoveredProject }
+				catch [InvalidOperationException] {
+					if ($clientProjectFile -cin @(Invoke-AgentGit @('-C', $root, 'ls-tree', '--name-only', 'HEAD', '--', $clientProjectFile))) { throw }
+					Write-Warning "Could not find the repository of $discoveredProject, so its Shared data refresh was skipped and any existing valid stamp was kept: $($_.Exception.Message)"
+					continue
+				}
+				$clientProjectFile = $clientProjectFile.Substring($repository.Prefix.Length)
+				try { $committedProjectFiles = @(Invoke-AgentGit @('-C', $repository.Root, 'ls-tree', '--name-only', 'HEAD', '--', $clientProjectFile)) }
+				catch {
+					if ($repository.Prefix.Length -eq 0) { throw }
+					Write-Warning "Could not read the committed client project of $discoveredProject, so its Shared data refresh was skipped and any existing valid stamp was kept: $($_.Exception.Message)"
+					continue
+				}
+				if ($clientProjectFile -cin $committedProjectFiles) { $gameRepositories.Add($repository) }
+			}
 		}
-		if ($gameProjects.Count -gt 0 -and -not ('BrokenEngine.DataInputWatcher' -as [type])) {
+		if ($gameRepositories.Count -gt 0 -and -not ('BrokenEngine.DataInputWatcher' -as [type])) {
 			Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
@@ -1135,7 +1161,8 @@ namespace BrokenEngine {
 }
 '@
 		}
-		foreach ($gameProject in $gameProjects) {
+		foreach ($gameRepository in $gameRepositories) {
+			$gameProject = $gameRepository.Name
 			$gameDataDirectory = Join-Path $root "Projects\$gameProject\Platforms\VisualStudio2026\Output\Data"
 			$dataStampPath = Get-AgentSharedDataStampPath $root $gameProject
 			$watcher = $null
@@ -1148,15 +1175,15 @@ namespace BrokenEngine {
 				# The watcher is already armed before reading HEAD and checking inputs; pre-export checks
 				# inspect already-reported accumulated events via PeekSnapshot before stamp deletion, and
 				# the post-export drain catches any queued or later events before stamping.
-				$preGate = Test-BootstrapPreExportGate -Root $root -GameProject $gameProject -DataPackerPreSnapshot $dataPackerPreSnapshot -DataPackerTrees $dataPackerTrees -Watcher $watcher
+				$preGate = Test-BootstrapPreExportGate -Root $root -Repository $gameRepository -DataPackerPreSnapshot $dataPackerPreSnapshot -DataPackerTrees $dataPackerTrees -Watcher $watcher
 				if (-not $preGate.Passed) {
 					Write-Warning $preGate.Reason
 					continue
 				}
-				$stampCommit = $preGate.StampCommit
-				# The data stamp holds a primary commit whose data inputs match this export and the publish identity
-				# the export left; a worktree game build uses this Shared data only when that identity is still the
-				# current one and its data inputs equal that commit's. The old stamp is deleted before the
+				# The data stamp holds the primary engine commit and project repository commit whose data inputs match
+				# this export and the publish identity the export left; a worktree game build uses this Shared data
+				# only when that identity is still the current one and its data inputs equal those commits'. The old
+				# stamp is deleted before the
 				# export, and a failed delete aborts here, so data exported from inputs the stamp does not describe is
 				# never vouched for. It sits beside Data, not inside it, to keep the Data inventory.
 				if (Test-Path -LiteralPath $dataStampPath -PathType Leaf) {
@@ -1187,9 +1214,13 @@ namespace BrokenEngine {
 					if ($hadPublishIdentity) { $env:BT_DATAPACKER_PUBLISH_IDENTITY = $previousPublishIdentity }
 					else { Remove-Item Env:BT_DATAPACKER_PUBLISH_IDENTITY -ErrorAction SilentlyContinue }
 				}
+				if ($dataPackerExitCode -ne 0 -and $gameRepository.Prefix.Length -gt 0) {
+					Write-Warning "The primary DataPacker run for $gameProject failed with exit code $dataPackerExitCode, so '$gameDataDirectory' may be incomplete, the Shared data stamp was not written, and worktree builds of $gameProject resolve Local until a clean refresh."
+					continue
+				}
 				if ($dataPackerExitCode -ne 0) { throw "The primary DataPacker run failed with exit code $dataPackerExitCode, so '$gameDataDirectory' may be incomplete. Fix the offending asset in the primary checkout outside an agent session (or run DataPacker there directly), then retry." }
 				$refreshedDataDirectories.Add($gameDataDirectory)
-				Invoke-BootstrapPostExportGate -Root $root -GameProject $gameProject -StampCommit $stampCommit -ExportPublishIdentity $exportPublishIdentity -PriorPublishIdentity $priorPublishIdentity -DataStampPath $dataStampPath -Watcher $watcher -WaitSeconds $WaitSeconds
+				Invoke-BootstrapPostExportGate -Root $root -Repository $gameRepository -StampCommit $preGate.StampCommit -ProjectCommit $preGate.ProjectCommit -ExportPublishIdentity $exportPublishIdentity -PriorPublishIdentity $priorPublishIdentity -DataStampPath $dataStampPath -Watcher $watcher -WaitSeconds $WaitSeconds
 			}
 			finally {
 				$watcher.Dispose()

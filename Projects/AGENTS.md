@@ -100,6 +100,10 @@ pwsh -NoProfile -NonInteractive -File Projects/<Name>/Scripts/Invoke-PostLanding
   when none was, the engine primary tip when the landing script or its rerun
   ran. The project clone's `HEAD` is the landed commit; the session's engine may
   still be older, so a script that needs that engine fast-forwards to it.
+- A script that reads packed data takes the directory from its builds' Shared
+  data records (`Get-AgentSharedDataRecord`), because `Output\Data` may not be
+  the data the build used, and copies it under `Invoke-AgentBootstrapLock` on
+  the primary checkout, so the copy cannot overlap a refresh.
 - The last stdout line is the summary. A non-zero exit is a failure whose last
   stderr line is the reason; the landing stands.
 - That command is also the retry, run from the same worktree before its next

@@ -23,27 +23,26 @@ The build resolves the mode by one rule, from the data inputs and the context's
   `AGENTS.md` (ordinal case-insensitive) is not a data input unless one of its
   directory segments is `Raw` (ordinal case-insensitive), because DataPacker
   packs any file under a `Raw` directory whatever its extension.
-- The data stamp, `SharedDataStamp.txt` beside primary `Output\Data`, holds two
-  lines: the primary commit of the last clean refresh
-  (`## Wrapper bootstrap Shared-data refresh`) and the publish identity left in
-  `SharedDataPublish.txt` (`DataPacker/Source/AGENTS.md`
-  `## Output Structure`). A stamp from the updated watcher-gated refresh vouches
-  for clean inputs with no watched mid-export mutation; any preserved earlier
-  stamp keeps its prior diff-only provenance until replaced by a clean refresh.
+- The data stamp, `SharedDataStamp.txt` beside primary `Output\Data`, read by
+  `Get-AgentSharedDataStamp`, holds the last clean refresh's primary engine and
+  project repository commits (`## Wrapper bootstrap Shared-data refresh`) and
+  the publish identity left in `SharedDataPublish.txt`
+  (`DataPacker/Source/AGENTS.md` `## Output Structure`). The project repository
+  is a private project's own; for a tracked project it is the engine's.
 - `Resolve-AgentSharedDataStatus` in `.agents/scripts/AgentScriptCommon.psm1`
   ([Resolve-CompileContext.ps1](../scripts/Resolve-CompileContext.ps1),
   `Engine.props`) locks the stamp read and post-scan recheck separately under
   the bootstrap mutex around an unlocked worktree
-  committed/staged/unstaged/untracked data-input scan against the stamped
-  commit. `dataBuildModeReason` reports:
+  committed/staged/unstaged/untracked data-input scan of both repositories, each
+  against its stamped commit; a project commit the clone lacks is read from
+  primary's. `dataBuildModeReason` reports:
   - `stamp-match` — inputs and post-scan recheck match, no
     `thirdparty-candidate`: Shared.
   - `inputs-differ` — a data input differs: Local (lists differing paths).
   - `stamp-missing` — absent under the bootstrap mutex
     (`## Wrapper bootstrap Shared-data refresh` owns
     `shared-data.refresh-timeout`): Local.
-  - `stamp-unresolvable` — not two well-formed lines or unresolved commit:
-    Local.
+  - `stamp-unresolvable` — malformed stamp or unresolved commit: Local.
   - `stamp-stale` — `SharedDataPublish.txt` absent, unreadable, or mismatched:
     Local.
   - `thirdparty-candidate` — `Get-ContextRecommendedTargets` reports
@@ -177,12 +176,13 @@ contents still use ordinary engine runtime validation.
 ## Wrapper bootstrap Shared-data refresh
 
 At worktree creation or `/reset-worktree`, bootstrap refreshes Shared data
-best-effort: per game with a client `.vcxproj` at primary `HEAD`, it runs
-primary DataPacker into primary `Output\Data` when the prebuild is stamped and
-the pre-export gate below passes. Missing primary `Output\Data` auto-generates
-via a full `Engine/Data` export into an empty cache, possibly holding the
-bootstrap mutex for hours and risking peer timeouts. A mid-session peer creation
-or `/reset-worktree` can move primary Data here and force header recompiles.
+best-effort: per game with a client `.vcxproj` at its primary project
+repository's `HEAD`, it runs primary DataPacker into primary `Output\Data` when
+the prebuild is stamped and the pre-export gate below passes. Missing primary
+`Output\Data` auto-generates via a full `Engine/Data` export into an empty
+cache, possibly holding the bootstrap mutex for hours and risking peer timeouts.
+A mid-session peer creation or `/reset-worktree` can move primary Data here and
+force header recompiles.
 
 The same refresh also runs on demand, from the session worktree root, as
 `pwsh -NoProfile -NonInteractive -File .agents/scripts/Bootstrap-AgentTools.ps1 -RepositoryRoot '<primary checkout>' -SharedDataOnly`.
@@ -193,38 +193,41 @@ worktree creation, `/reset-worktree`, or explicit primary maintenance (a full
 run without `-SharedDataOnly`), when primary ThirdParty, its force-included
 `Common/DebugDefines.h`, or the `Common/ErrorUtils.h` its wrapper sources
 include changed since the last prebuild or the DataPacker prebuild stamp is
-missing or unreadable. Every skip exits 0, so its `Refreshed primary data at`
-line is the only sign the refresh ran. It runs this worktree's copies of the
-bootstrap scripts against the primary checkout, so a session runs it without
-asking the user unless this worktree's own committed or uncommitted changes,
-measured from its merge base with primary main, touch `.agents/scripts/`; then
-it asks the user first. One run can outlast a tool-call timeout, up to
-`-WaitSeconds` for the bootstrap mutex, then the DataPacker prebuild and the
-export, so it runs where a tool-call timeout cannot kill it, for example with
-the host's background-execution parameter such as `run_in_background`; a killed
-shell stops the export midway and leaves the primary data unstamped.
+missing or unreadable. A skip or failed private export does not fail the run. A
+game's `Refreshed primary data at` line, printed only if the run completes,
+means its export succeeded; a warning says when its stamp was not written. It
+runs this worktree's copies of the bootstrap scripts against the primary
+checkout, so a session runs it without asking the user unless this worktree's
+own committed or uncommitted changes, measured from its merge base with primary
+main, touch `.agents/scripts/`; then it asks the user first. One run can outlast
+a tool-call timeout, up to `-WaitSeconds` for the bootstrap mutex, then the
+DataPacker prebuild and the export, so it runs where a tool-call timeout cannot
+kill it, for example with the host's background-execution parameter such as
+`run_in_background`; a killed shell stops the export midway and leaves the
+primary data unstamped.
 
 The bootstrap mutex serializes each game's refresh with context resolution and
 Shared stamp checks (`shared-data.refresh-timeout` on timeout). Before export,
-`Bootstrap-AgentTools.ps1` arms a watcher, records `HEAD`, and checks DataPacker
-prebuild trees against `HEAD`, data inputs (`## Mode selection` plus gitignored
-untracked Data files except non-`Raw` `AGENTS.md` and `*.terrain.lock`), and
-pre-deletion watcher hits or errors; any dirty input, mismatch, or failure warns
-and skips, keeping any valid stamp. When clean, it deletes any old stamp
-(aborting on failure) and runs DataPacker with a fresh publish-identity token
-(later edits still delete it and fail closed). After `DataPacker.exe` succeeds
-(non-zero exit aborts earlier), it writes the stamp (`## Mode selection`) only
-if the identity matches the token or prior one, inputs match recorded `HEAD`
-(doc-only landings still stamp), and the drained watcher has no error or hit. On
-any post-export failure or error, it warns, leaves the stamp unwritten (builds
-use Local until a clean refresh), and best-effort clears
-`InputFingerprints.cache` and all non-`Gaea` `.chunk`/`.meta` entries under
-`BrokenEngineDataPacker` (timeout or delete errors warn); clean tracked proofs
-let the next refresh converge with zero watched `Data/` writes and no manual
-warm-up. The watcher catches completed mutations (handle-close writes, creates,
-deletes, renames), not deferred `WriteFile`/`DeleteFileW` notifies on handles
-held open across refresh; un-reverted open-handle edits stay caught by
-post-export Git diff.
+`Bootstrap-AgentTools.ps1` arms a watcher, records both repositories' `HEAD`,
+and checks DataPacker prebuild trees against the engine `HEAD`, both
+repositories' data inputs (`## Mode selection` plus gitignored untracked Data
+files except non-`Raw` `AGENTS.md` and `*.terrain.lock`), and pre-deletion
+watcher hits or errors; any dirty input, mismatch, or failure warns and skips,
+keeping any valid stamp. When clean, it deletes any old stamp (aborting on
+failure) and runs DataPacker with a fresh publish-identity token (later edits
+still delete it and fail closed). A non-zero `DataPacker.exe` exit aborts
+bootstrap for a tracked project; for a private one it warns and leaves it
+unstamped. After success, it writes the stamp only if the identity matches the
+token or prior one, inputs match the recorded commits (doc-only landings still
+stamp), and the drained watcher has no error or hit. On any post-export failure
+or error, it warns, leaves the stamp unwritten (builds use Local until a clean
+refresh), and best-effort clears `InputFingerprints.cache` and all non-`Gaea`
+`.chunk`/`.meta` entries under `BrokenEngineDataPacker` (timeout or delete
+errors warn); clean tracked proofs let the next refresh converge with zero
+watched `Data/` writes and no manual warm-up. The watcher catches completed
+mutations (handle-close writes, creates, deletes, renames), not deferred
+`WriteFile`/`DeleteFileW` notifies on handles held open across refresh;
+un-reverted open-handle edits stay caught by post-export Git diff.
 
 Ordinary Shared work otherwise remains unchanged: primary Data, no
 `RunDataPacker`, and no materialization or export.

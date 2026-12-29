@@ -219,4 +219,6 @@ incremental-rebuilds the WorktreeCli, AgentHarness, and ThirdParty primary
 outputs at each worktree creation or `/reset-worktree`, and best-effort
 prebuilds DataPacker Release so new worktrees seed it by verified copy. When
 that prebuild is stamped, bootstrap then runs it to re-export the primary game
-data; that run is not best-effort, and a nonzero exit fails session setup.
+data; `.agents/skills/compile/references/runtime-data-mode.md`
+`## Wrapper bootstrap Shared-data refresh` states when a nonzero exit of that
+run stops session setup.
