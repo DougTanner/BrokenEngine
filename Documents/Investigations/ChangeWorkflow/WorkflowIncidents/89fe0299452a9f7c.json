@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "main reads git show and git log output itself instead of dispatching a locator",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/16153cfd-bd75-4caf-b503-853f48a48c5f",
+  "evidence": "Selector: git log with full commit bodies for three synced commits, beside a locator already dispatched on the same question. Result: the bodies entered main. Bounding: have that locator name the commit and the changed rule."
+}

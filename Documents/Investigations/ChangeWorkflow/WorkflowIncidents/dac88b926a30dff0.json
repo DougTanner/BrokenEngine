@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Main read non-allowlisted cpp-conventions.md and unbounded Engine/Source/File/AGENTS.md directly instead of delegating to locator",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/16153cfd-bd75-4caf-b503-853f48a48c5f",
+  "evidence": "Selector: wide-context searches of cpp-conventions.md and Engine/Source/File/AGENTS.md Grid Saves to decide four save-check findings. Result: unrelated sections entered main. Bounding: ask the locator dispatched next for the governing rule per finding."
+}
