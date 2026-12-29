@@ -33,11 +33,15 @@ gameplay functions the engine calls by name.
   ordered manifest identity pass. Repeated Hello preserves the stored GUID; mint
   a GUID only for a first accepted client that supplied the all-zero GUID. A
   nonzero GUID belongs to at most one live handshaken client; a Hello carrying
-  one already held by another handshaken client is rejected and disconnected. A
-  client record is removed only through `RemoveClient`, which synchronously
-  notifies the game client manager (`ServerClientManager::OnClientDisconnected`)
-  with the record's id and stored GUID before erasing it, because the later ENet
-  DISCONNECT event finds no record.
+  one already held by another handshaken client is rejected and disconnected.
+  `Server::RemoveDisconnectedClients` also disconnects a client not accepted
+  within `kHandshakeTimeout` of its connect event, and checks this only after
+  that poll's packets, so a Hello handled in that poll counts even after a
+  server stall. A client record is removed only through `RemoveClient`, which
+  synchronously notifies the game client manager
+  (`ServerClientManager::OnClientDisconnected`) with the record's id and stored
+  GUID before erasing it, because the later ENet DISCONNECT event finds no
+  record.
 - `Server` owns the current debugging-load generation and stamps connection
   bootstrap and all load-scoped subscription traffic. It rejects a subscription
   request whose generation differs from the current world after finding the

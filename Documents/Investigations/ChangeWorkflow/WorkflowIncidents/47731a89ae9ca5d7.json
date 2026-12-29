@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "Passing acceptance runs go stale when primary lands build inputs before the review round opens",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/bb109467-6794-460a-aec1-423a7e7af659",
+  "evidence": "Repair-SessionForkPoint.ps1 -Advance returned buildInputsChanged true after a 70-minute acceptance run; third consecutive passing run made stale by a sync. Cost: two repeated acceptance rounds and a user-approved exception to avoid a fourth."
+}

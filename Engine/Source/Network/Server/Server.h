@@ -65,6 +65,7 @@ struct ClientConnection
 	ENetPeer* pPeer = nullptr;
 	int64_t iClientId = 0;
 	bool bHandshakeComplete = false;
+	std::chrono::steady_clock::time_point connectTime;
 	std::vector<OwnedEntity> ownedEntities;
 	ClientGuid clientGuid {};
 	char pcPlayerName[NetworkMessages::ClientSetPlayerNameMessage::kiMaxNameBytes + 1] {};

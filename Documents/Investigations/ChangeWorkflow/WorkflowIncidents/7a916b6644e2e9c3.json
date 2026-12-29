@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/compile",
+  "symptom": "Data mode changes between Shared and Local during one acceptance check and forces a rebuild and a repeated baseline run",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/bb109467-6794-460a-aec1-423a7e7af659",
+  "evidence": "Invoke-HarnessClaim.ps1 returned claim.data-directory-mismatch after the build data mode changed from Local to Shared between builds; the next baseline changed from Shared to Local. Cost: client rebuilt and the pre-edit observation repeated on both baselines."
+}

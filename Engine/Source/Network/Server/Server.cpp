@@ -29,6 +29,7 @@ static_assert(kiCoordinateSlots <= NetworkManager::kiMaximumEnetCoordinateSlots,
 constexpr std::chrono::seconds kBudgetStallGrace = 1s;
 
 constexpr std::chrono::seconds kDesynchronizationDiagnosticCooldown = 2s;
+constexpr std::chrono::seconds kHandshakeTimeout = 10s;
 constexpr std::chrono::seconds kPlayerNameSaveCooldown = 1s;
 
 // Per-client chat token bucket: a burst of five messages, then one per second of steady_clock time.
@@ -235,6 +236,7 @@ void Server::Connect(const ENetEvent& rEvent)
 	ClientConnection connection {};
 	connection.pPeer = rEvent.peer;
 	connection.iClientId = miNextClientId++;
+	connection.connectTime = std::chrono::steady_clock::now();
 	connection.slots.resize(kiCoordinateSlots);
 
 	rEvent.peer->data = reinterpret_cast<void*>(connection.iClientId);
@@ -337,7 +339,7 @@ void Server::Receive(std::span<const uint8_t> packetData, ENetPeer* pPeer)
 		if (static_cast<int64_t>(packetData.size()) < contract.iMinimumSize || static_cast<int64_t>(packetData.size()) > contract.iMaximumSize)
 		{
 			RecordContractViolation(*pClient, ContractViolationKind::kCorrupt, "size out of range", packetData[0], static_cast<int64_t>(packetData.size()));
-			// Disconnect an unhandshaken wrong-size Hello immediately; otherwise a mismatched client waits indefinitely after one strike.
+			// Disconnect an unhandshaken wrong-size Hello immediately; otherwise a mismatched client waits for kHandshakeTimeout after one strike.
 			if (eType == PacketType::kClientHello && !pClient->bHandshakeComplete)
 			{
 				enet_peer_disconnect(pClient->pPeer, 0);
@@ -535,10 +537,24 @@ void Server::RemoveDisconnectedClients()
 	// Back to front: RemoveClient moves the last record into the removed slot, and that record was already visited.
 	for (int64_t i = std::ssize(mClients) - 1; i >= 0; --i)
 	{
-		if (mClients.at(i).pPeer->state != ENET_PEER_STATE_CONNECTED)
+		const ClientConnection& rClient = mClients.at(i);
+		if (rClient.pPeer->state == ENET_PEER_STATE_CONNECTED)
 		{
-			RemoveClient(mClients.at(i).iClientId);
+			// Runs only after this poll's packets, so a Hello handled in this poll counts even after a server stall.
+			std::chrono::milliseconds age = std::chrono::duration_cast<std::chrono::milliseconds>(mPreviousPollEnd - rClient.connectTime);
+			if (rClient.bHandshakeComplete)
+			{
+				continue;
+			}
+
+			if (age <= kHandshakeTimeout)
+			{
+				continue;
+			}
+			LOG(kNetwork, kWarning, "Server::RemoveDisconnectedClients Disconnecting Client: {} Reason: no accepted Hello Age: {} ms", rClient.iClientId, age.count());
+			enet_peer_disconnect(rClient.pPeer, 0);
 		}
+		RemoveClient(rClient.iClientId);
 	}
 }
 
