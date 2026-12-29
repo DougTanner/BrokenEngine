@@ -224,12 +224,16 @@ Menu buttons go through MenuButton (custom chrome: animated fill, border, left
 accent bar). Stock ImGui::Button is reserved for dense HUD micro-buttons,
 TweaksScreen, and the WrapperPlusMinus -/+ step buttons on settings rows
 (Engine/Source/Ui/MenuUtils.cpp — inline value-adjust controls, not menu
-actions). All buttons on one screen share one text-driven width — the max
-CalcTextSize over that screen's labels, measured under the live font so the
-width is localization-proof — floored, where a floor constant exists, to a
-per-screen minimum. That max-plus-padding measurement is the MenuButtonsWidth
-helper; the minimum floors are the k*ButtonMinWidthPixels constants
-(kfPrimaryButtonMinimumWidthPixels, kfModalButtonMinimumWidthPixels).
+actions). The menu buttons of one group share one text-driven width, and groups
+on one screen may differ. Outside a table, a group is one row or column of menu
+buttons. A table is grouped by column, never by row: all its columns holding the
+same kind of button are one group. A Keybinds table row, for example, is not a
+group: the two keyboard columns are one group, the gamepad column is another,
+and the Defaults and Back row below the table is a third. A group's width is the
+max CalcTextSize over its labels, measured under the live font so the width is
+localization-proof, and floored where the group has a floor constant. That
+max-plus-padding measurement is the MenuButtonsWidth helper; a floor is a named
+k*ButtonMinimumWidthPixels constant, placed as section 4 says.
 
 A button whose label or availability can change — by a click, a missing
 feature, or live state such as the Main Menu's "SCANNING..." placeholder —
@@ -297,8 +301,9 @@ agent-harness screenshots per screen — borderless fullscreen at native
 resolution, identical launch config on both sides, so fixed-pixel fonts show
 true proportions — and inspect the images directly. A change passes when no
 window is visibly larger than its content, settings columns are balanced, every
-menu button is themed and uniform-width, and the describe_ui label set is
-unchanged apart from a deliberate hidden-label prefix (section 10).
+menu button is themed and shares one width with its group (section 8), and the
+describe_ui label set is unchanged apart from a deliberate hidden-label prefix
+(section 10).
 
 Hard rule: what the player sees is the source of truth for every UI decision.
 Judge visible pixels and perceived composition in screenshots at the target
