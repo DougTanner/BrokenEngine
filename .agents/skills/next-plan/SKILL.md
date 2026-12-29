@@ -74,9 +74,8 @@ quoted mention.
    other non-`prepare` results to
    [claim-results.md](references/claim-results.md) `## nextAction`. When
    `claim.workflowMode` is `autonomous`, read `Projects/AGENTS.md`
-   `## Autonomous Project Mode` and the claimed project's `AGENTS.md`. Done when
-   `nextAction` is `prepare` and, when `claim.workflowMode` is `autonomous`,
-   both `AGENTS.md` reads are done.
+   `## Autonomous Project Mode`. Done when `nextAction` is `prepare` and, when
+   `claim.workflowMode` is `autonomous`, that section is read.
 4. Dispatch one preparation `planner` (`Skill: /prepare-change`,
    `mode: claimed-plan`, `Return:` by citation) to verify the Plan against
    current code, passing

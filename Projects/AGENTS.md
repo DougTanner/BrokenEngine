@@ -66,13 +66,15 @@ fail closed and drive `Invoke-NextPlanClaim.ps1`,
   `refactor observation`, and design-suggestion rows in public
   `Documents/Investigations/Engine/RefactorCandidates.md`.
 - **Overridden pauses (pure autonomous only):** Resolve ambiguity/plan choices
-  from project `AGENTS.md` and `Documents/Design/` (never attributed to user);
-  self-select after `/plan-alternatives` researchers; self-resolve Tier-3
-  `/external-grill-plan` and `/next-plan` `### Implementation approval`; verify
-  visuals via `/agent-harness` or ModelViewer screenshots + `/resolve-findings`
-  instead of Visual Studio F5; file `/over-engineering-review` suggestions,
-  outside-repo reviewer questions, and (on Step 6 escalation/wrap-up with a
-  clean core) separable deferrals or churning sub-part back-outs via
+  from project `AGENTS.md` and `Documents/Design/` (never attributed to user),
+  read by a worker (the preparation `planner`, or a `researcher` for a later
+  question) that returns the answer and its reason to main; self-select after
+  `/plan-alternatives` researchers; self-resolve Tier-3 `/external-grill-plan`
+  and `/next-plan` `### Implementation approval`; verify visuals via
+  `/agent-harness` or ModelViewer screenshots + `/resolve-findings` instead of
+  Visual Studio F5; file `/over-engineering-review` suggestions, outside-repo
+  reviewer questions, and (on Step 6 escalation/wrap-up with a clean core)
+  separable deferrals or churning sub-part back-outs via
   `/create-follow-up-plans`.
 - **Preserved gates & stops:** Automated reviews (`/plan-audit`,
   `/plan-simplicity-review`, `/verify-external-claims`,

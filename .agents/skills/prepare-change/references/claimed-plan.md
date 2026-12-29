@@ -39,6 +39,16 @@ When the card's `Acceptance checks` field turns an `/agent-harness` criterion
 taken from the claimed Plan into a code reading, also return that criterion as a
 weakened-criterion row.
 
+## Project completion duties
+
+For a Plan under `Projects/<Project>/`, read that project's `AGENTS.md` and
+track each duty it puts on completing this Plan once, as a snapshot
+`## In scope` item, a card acceptance check, and part of a `Slices` row. Keep
+the duty's condition in the item and the check even when it is false now; the
+slice tests it when it runs. Settle a choice that file answers, citing it, and
+return the answer and its reason as a `Verification` row; write one it leaves
+open under `## Unresolved decisions` with a recommendation.
+
 ## Citation rule
 
 ```powershell

@@ -145,11 +145,11 @@ inlining plan or card text in the handoff.
 ### Claimed-Plan preparation (`mode: claimed-plan`)
 
 - `Claim` — Plan path (or none) with resolved state when claimed.
-- `Verification` — one row per unresolved decision, contradiction needing a
-  user decision or override, problem found gone or empty realized change,
-  scope widened beyond the Plan's `## In scope`, and dropped or weakened Plan
-  acceptance criterion or invariant, as
-  `<kind> — <Plan citation> — <result and the change it requires>`; then
+- `Verification` — one row per unresolved decision, choice settled from the
+  project's `AGENTS.md`, contradiction needing a user decision or override,
+  problem found gone or empty realized change, scope widened beyond the Plan's
+  `## In scope`, and dropped or weakened Plan acceptance criterion or invariant,
+  as `<kind> — <Plan citation> — <result and the change it requires>`; then
   `Snapshot corrections: <count>` for all other verified statements requiring
   card or implementation changes (written in the snapshot's corrections
   section, cited under `Evidence`); then `Unaffected statements: <count>`.
