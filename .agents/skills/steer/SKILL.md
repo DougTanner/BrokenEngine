@@ -6,7 +6,7 @@ description: >-
   request states a lasting rule, a rule in the project's `AGENTS.md`, then land
   them for `/next-plan`. Use only when the user explicitly invokes `/steer`.
 disable-model-invocation: true
-argument-hint: "[project] <one or more requests>"
+argument-hint: "<project> <one or more requests>"
 allowed-tools: [Read, Write, Edit, PowerShell, Agent, AskUserQuestion]
 ---
 
@@ -27,27 +27,27 @@ ahead of agent-filed Plans.
 ## Inputs
 
 - Requests: the user's own words, one or more in the same message.
-- Project: for each request, the directory under `Projects/` the user names
-  (root `AGENTS.md` `## Acronyms` included), otherwise the only one the request
-  can mean. Ask when several fit.
+- Project: the directory under `Projects/` (root `AGENTS.md` `## Acronyms`
+  included) that the user names as the destination of a request or of the whole
+  message; one only mentioned in a request, or guessed from it, does not count.
 - Priority: `1`, unless the user names another queue priority. A quantity in the
   request, such as 20 ships, is never one.
 
 ## Steps
 
-1. Sync the session with the `-Advance` run of
+1. Split the message into requests by `## Rules`. When any has no project, stop
+   and ask the user for it before any other tool call. Done when every request
+   has one.
+2. Sync the session with the `-Advance` run of
    [`session-fork-point-repair.md`](../../references/session-fork-point-repair.md),
-   so this run reads the current queue and project rules. Done when it returns
-   `pass`.
-2. Split the message into requests by `## Rules`, settle each one's project, and
-   read `Projects/AGENTS.md` and that project's `AGENTS.md`. Done when every
-   request has one project and each of those files that exists is read.
+   then read `Projects/AGENTS.md` and each project's `AGENTS.md`. Done when the
+   sync returns `pass` and each of those files that exists is read.
 3. Decide for each part of each request whether it is a rule or a one-off, by
    `## Rules`. Done when every part has a decision and a one-sentence reason.
 4. Take the requests one at a time: write the request's rules into the project's
    `AGENTS.md`, then dispatch one `planner` to file its Plans by
    `### Filing the Plans`. Done when every request's rules are written and its
-   handoff names each Plan it filed, edited, or left alone.
+   handoff names each Plan it filed, edited, or left alone, and why.
 5. Run `.agents/scripts/Get-ChangeWorkflowSteps.ps1` with `-Tier 1 -Landing` as
    [`change-workflow.md`](../../references/change-workflow.md) Implement and
    propagate states, and dispatch what it prints. Done when it reports the review
@@ -65,8 +65,7 @@ Tell the user in plain words, in one report, request by request:
 - each part of the request, whether it became a rule or a one-off, and why;
 - each rule as written, the file it is in, and any rule it replaced;
 - each Plan filed or edited: path, tier, what it will do, and what it waits on;
-- each Plan the request changes that another session on this computer has
-  claimed, and the new Plan that follows it;
+- each overlapping Plan left alone, why, and any new Plan filed instead;
 - each queued Plan the request cancels, which stays queued until the user sends
   `/next-plan <Plan path>` together with the words that they reject it;
 - for an engine Plan, that its run stops for the user's decisions even when the
@@ -101,10 +100,23 @@ Main gives the `planner` the request in the user's own words, the project, the
 step 3 decisions, the rules written, and the priority. The `planner` reads
 [`Documents/Plans/AGENTS.md`](../../../Documents/Plans/AGENTS.md) whole, then:
 
-- files only work the request asks for, placed and split into stages by
-  `## Plan files` there;
-- checks what the project already has against each new rule, and files a Plan to
-  fix what breaks it;
+- lists the work: only what the request asks for, plus the fix for whatever the
+  project already has that breaks a new rule;
+- before deciding on any Plan, runs
+  [`duplicate-plan-check.md`](../../references/duplicate-plan-check.md) once for
+  all of that work, plus any rerun that file requires. A queued Plan of the
+  project, or of the engine for engine work, overlaps each part of the work that
+  it does, contradicts, or shares a feature with;
+- puts each part into the best-fitting overlapping Plan that can take it,
+  keeping that Plan's path and changing only what the part needs: rewrites what
+  the request replaces, adds what is missing, and raises a project Plan's lower
+  priority; leaves alone and reports a Plan the request only cancels;
+- files a new Plan, placed and split into stages by `Documents/Plans/AGENTS.md`
+  `## Plan files`, only for a part no overlapping Plan can take, because each is
+  claimed or waits on Plans that neither the part nor queued work it builds on
+  needs. A waiting Plan that holds only the request's work takes the part and
+  drops those `dependsOn` entries instead; from any other, the part moves to the
+  new Plan;
 - gives engine work its own engine Plan, which every project Plan that needs it
   names in `dependsOn`; when the engine does all the work, one project Plan still
   puts it to use and checks it in the project;
@@ -113,12 +125,6 @@ step 3 decisions, the rules written, and the priority. The `planner` reads
 - for a private project, states a general engine need in each engine Plan it
   writes or edits, with none of the project's names, paths, or design, and
   searches the finished Plan for the project's name and acronym;
-- runs [`duplicate-plan-check.md`](../../references/duplicate-plan-check.md) for
-  each Plan; a judged duplicate becomes the request's Plan, changed only by
-  raising a project Plan's lower priority and adding work it lacks;
-- edits a queued Plan that the request replaces, in part or whole, to state what
-  the user now wants, keeping its path; leaves alone and reports a Plan the
-  request only cancels;
 - edits no Plan another session on this computer has claimed, because that
   session is working on it; what the request still needs becomes a new Plan that
   depends on it. Right before an edit, it runs `git fetch` in each private
