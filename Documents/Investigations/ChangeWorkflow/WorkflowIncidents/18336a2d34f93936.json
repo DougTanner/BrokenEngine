@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/AgentWorktreeSession.psm1",
+  "symptom": "A session sync reports buildInputsChanged true when only workflow scripts changed",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/fb669add-867a-4226-96aa-d27230d1b8eb",
+  "evidence": "Repair-SessionForkPoint.ps1 -Advance from 55dc8f905 to a48676e71 reported buildInputsChanged true; only Repair-SessionForkPoint.ps1 and SessionChangeInventory.psm1 passed the build-input filter, and no engine, common, data-packer or project file differed. Cost: five builds and nine live checks counted as stale, a manual diff, and a user question to avoid repeating them."
+}

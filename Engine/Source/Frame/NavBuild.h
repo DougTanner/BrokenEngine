@@ -12,7 +12,7 @@ struct NavContour
 	std::vector<int64_t> polygonOffsets;
 };
 
-inline constexpr int64_t kiNavDataVersion = 17;
+inline constexpr int64_t kiNavDataVersion = 18;
 
 // Broad-phase edge grid dimensions (tunable). Mirrors the fixed-zone grid in Collision.h; finer here
 // because obstacle edges are denser than collision objects. Only affects derived (non-serialized) data.
@@ -42,8 +42,8 @@ struct NavData
 	std::vector<int32_t> visibilityEdgeA;
 	std::vector<int32_t> visibilityEdgeB;
 
-	// Derived acceleration is rebuilt by BuildNavigationAcceleration after server cell construction and
-	// client/load deserialization. It is not serialized and does not change kiNavDataVersion.
+	// Derived acceleration, built with the cell on the server and by BuildNavigationAcceleration after deserialization.
+	// Its layout is not serialized and does not change kiNavDataVersion; a change to the routes it gives does.
 	std::vector<XMFLOAT2> polygonMinimum;     // per polygon: AABB min (xy)
 	std::vector<XMFLOAT2> polygonMaximum;     // per polygon: AABB max (xy)
 	std::vector<int64_t> edgeA;           // obstacle perimeter edges: endpoint vertex indices

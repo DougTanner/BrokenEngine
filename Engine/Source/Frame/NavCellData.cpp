@@ -56,16 +56,57 @@ static void DebugCheckCrossingEdges([[maybe_unused]] const NavData& rNavigationD
 
 #endif // BT_SERVER
 
-// Edge grid (CSR): bucket each obstacle edge into every cell its AABB overlaps (conservative). Reads
-// the global vertex AABB off rNavigationData.f2GridMinimum/f2GridMaximum (set by the caller). The gridEdges fill is
+// Bounds, perimeter edges, and edge grid (CSR), which buckets each obstacle edge into every cell its AABB
+// overlaps (conservative). Requires nonempty vertices and empty derived state. The gridEdges fill is
 // cursor-driven, so its insertion order must be preserved verbatim — the rebuild is deterministic on
 // both client and server, and the broad phase feeds A* steering CRC'd positions.
 static void BuildNavigationEdgeGrid(NavData& rNavigationData)
 {
-	float fMinX = rNavigationData.f2GridMinimum.x;
-	float fMinY = rNavigationData.f2GridMinimum.y;
-	float fMaxX = rNavigationData.f2GridMaximum.x;
-	float fMaxY = rNavigationData.f2GridMaximum.y;
+	int64_t iVertexCount = std::ssize(rNavigationData.vertices);
+	int64_t iPolygonCount = std::ssize(rNavigationData.polygonOffsets);
+
+	// The vertex bounds define the edge-grid domain.
+	float fMinX = std::numeric_limits<float>::max();
+	float fMinY = std::numeric_limits<float>::max();
+	float fMaxX = std::numeric_limits<float>::lowest();
+	float fMaxY = std::numeric_limits<float>::lowest();
+	for (const XMFLOAT2& rVertex : rNavigationData.vertices)
+	{
+		fMinX = std::min(fMinX, rVertex.x);
+		fMinY = std::min(fMinY, rVertex.y);
+		fMaxX = std::max(fMaxX, rVertex.x);
+		fMaxY = std::max(fMaxY, rVertex.y);
+	}
+	rNavigationData.f2GridMinimum = {fMinX, fMinY};
+	rNavigationData.f2GridMaximum = {fMaxX, fMaxY};
+
+	rNavigationData.polygonMinimum.resize(static_cast<size_t>(iPolygonCount));
+	rNavigationData.polygonMaximum.resize(static_cast<size_t>(iPolygonCount));
+	rNavigationData.edgeA.reserve(static_cast<size_t>(iVertexCount));
+	rNavigationData.edgeB.reserve(static_cast<size_t>(iVertexCount));
+	for (int64_t i = 0; i < iPolygonCount; ++i)
+	{
+		auto [iStart, iEnd] = std::pair<int64_t, int64_t> {PolygonRange(rNavigationData.polygonOffsets, i, iVertexCount)};
+		int64_t iCount = iEnd - iStart;
+
+		float fPolygonMinX = std::numeric_limits<float>::max();
+		float fPolygonMinY = std::numeric_limits<float>::max();
+		float fPolygonMaxX = std::numeric_limits<float>::lowest();
+		float fPolygonMaxY = std::numeric_limits<float>::lowest();
+		for (int64_t j = 0; j < iCount; ++j)
+		{
+			const XMFLOAT2& rVertex = rNavigationData.vertices.at(static_cast<size_t>(iStart + j));
+			fPolygonMinX = std::min(fPolygonMinX, rVertex.x);
+			fPolygonMinY = std::min(fPolygonMinY, rVertex.y);
+			fPolygonMaxX = std::max(fPolygonMaxX, rVertex.x);
+			fPolygonMaxY = std::max(fPolygonMaxY, rVertex.y);
+
+			rNavigationData.edgeA.push_back(iStart + j);
+			rNavigationData.edgeB.push_back(iStart + ((j + 1) % iCount));
+		}
+		rNavigationData.polygonMinimum.at(static_cast<size_t>(i)) = {fPolygonMinX, fPolygonMinY};
+		rNavigationData.polygonMaximum.at(static_cast<size_t>(i)) = {fPolygonMaxX, fPolygonMaxY};
+	}
 
 	int64_t iEdgeCount = std::ssize(rNavigationData.edgeA);
 	int64_t iCellCount = kiNavZonesX * kiNavZonesY;
@@ -123,12 +164,13 @@ static void BuildNavigationEdgeGrid(NavData& rNavigationData)
 	}
 }
 
-// Per-vertex adjacency CSR (visibility-graph neighbors + polygon prev/next). Each vertex's neighbor
-// span is sorted by index so A* neighbor iteration is order-stable -> deterministic across builds.
+// Per-vertex adjacency CSR: visibility edges, and each perimeter edge that no polygon edge crosses, because
+// a crossed one leads through another polygon. Each vertex's neighbor span is sorted by index so A* neighbor
+// iteration is order-stable -> deterministic across builds. Requires nonempty vertices and the grid bounds
+// and edge CSR built by BuildNavigationEdgeGrid.
 static void BuildNavigationAdjacency(NavData& rNavigationData)
 {
 	int64_t iVertexCount = std::ssize(rNavigationData.vertices);
-	int64_t iPolygonCount = std::ssize(rNavigationData.polygonOffsets);
 
 	int64_t iVisibilityEdgeCount = std::ssize(rNavigationData.visibilityEdgeA);
 	std::vector<int64_t> adjacencyCounts(static_cast<size_t>(iVertexCount), 0);
@@ -137,13 +179,19 @@ static void BuildNavigationAdjacency(NavData& rNavigationData)
 		++adjacencyCounts.at(static_cast<size_t>(rNavigationData.visibilityEdgeA.at(i)));
 		++adjacencyCounts.at(static_cast<size_t>(rNavigationData.visibilityEdgeB.at(i)));
 	}
-	for (int64_t i = 0; i < iPolygonCount; ++i)
+	std::vector<int64_t> uncrossedEdges;
+	uncrossedEdges.reserve(static_cast<size_t>(std::ssize(rNavigationData.edgeA)));
+	for (int64_t i = 0; i < std::ssize(rNavigationData.edgeA); ++i)
 	{
-		auto [iStart, iEnd] = std::pair<int64_t, int64_t> {PolygonRange(rNavigationData.polygonOffsets, i, iVertexCount)};
-		for (int64_t j = iStart; j < iEnd; ++j)
+		int64_t iA = rNavigationData.edgeA.at(static_cast<size_t>(i));
+		int64_t iB = rNavigationData.edgeB.at(static_cast<size_t>(i));
+		if (SegmentBlockedByObstacle(rNavigationData.vertices.at(static_cast<size_t>(iA)), rNavigationData.vertices.at(static_cast<size_t>(iB)), rNavigationData.vertices.data(), rNavigationData))
 		{
-			adjacencyCounts.at(static_cast<size_t>(j)) += 2; // prev + next
+			continue;
 		}
+		uncrossedEdges.push_back(i);
+		++adjacencyCounts.at(static_cast<size_t>(iA));
+		++adjacencyCounts.at(static_cast<size_t>(iB));
 	}
 
 	rNavigationData.adjacencyOffsets.resize(static_cast<size_t>(iVertexCount) + 1);
@@ -166,15 +214,12 @@ static void BuildNavigationAdjacency(NavData& rNavigationData)
 		AddNeighbor(iA, iB);
 		AddNeighbor(iB, iA);
 	}
-	for (int64_t i = 0; i < iPolygonCount; ++i)
+	for (int64_t iEdge : uncrossedEdges)
 	{
-		auto [iStart, iEnd] = std::pair<int64_t, int64_t> {PolygonRange(rNavigationData.polygonOffsets, i, iVertexCount)};
-		int64_t iCount = iEnd - iStart;
-		for (int64_t j = 0; j < iCount; ++j)
-		{
-			AddNeighbor(iStart + j, iStart + ((j + 1) % iCount));
-			AddNeighbor(iStart + j, iStart + ((j + iCount - 1) % iCount));
-		}
+		int64_t iA = rNavigationData.edgeA.at(static_cast<size_t>(iEdge));
+		int64_t iB = rNavigationData.edgeB.at(static_cast<size_t>(iEdge));
+		AddNeighbor(iA, iB);
+		AddNeighbor(iB, iA);
 	}
 
 	for (int64_t i = 0; i < iVertexCount; ++i)
@@ -190,7 +235,7 @@ static void BuildNavigationAdjacency(NavData& rNavigationData)
 // Emit non-adjacent convex-vertex pairs only when SegmentBlockedByObstacle finds no crossing
 // and the midpoint lies outside every polygon. Fixed pair order makes emission deterministic;
 // the crossing predicate's boolean OR is order-independent. Requires nonempty vertices and
-// the grid bounds and edge CSR built by BuildNavigationAcceleration.
+// the grid bounds and edge CSR built by BuildNavigationEdgeGrid.
 static void BuildCellVisibilityGraph(NavData& rNavigationData)
 {
 	int64_t iVertexCount = std::ssize(rNavigationData.vertices);
@@ -231,7 +276,7 @@ static void BuildCellVisibilityGraph(NavData& rNavigationData)
 	for (int64_t i = 0; i < iVertexCount; ++i)
 	{
 		// Shortest obstacle-avoiding paths bend at convex obstacle vertices.
-		// BuildNavigationAdjacency supplies the full polygon perimeter independently of visibility pruning.
+		// BuildNavigationAdjacency supplies the uncrossed perimeter edges independently of visibility pruning.
 		if (!vertexConvex.at(static_cast<size_t>(i)))
 		{
 			continue;
@@ -244,7 +289,7 @@ static void BuildCellVisibilityGraph(NavData& rNavigationData)
 				continue;
 			}
 
-			// Adjacent pairs on one polygon are perimeter edges; BuildNavigationAdjacency already supplies them.
+			// Adjacent pairs on one polygon are perimeter edges; BuildNavigationAdjacency supplies the uncrossed ones.
 			if (vertexPolygon.at(static_cast<size_t>(i)) == vertexPolygon.at(static_cast<size_t>(j)))
 			{
 				int64_t iLocalI = vertexLocal.at(static_cast<size_t>(i));
@@ -329,16 +374,12 @@ std::vector<NavData> BuildCellNavigationData(const std::vector<IslandPlacement>&
 
 		DebugCheckCrossingEdges(rGraphNavigationData);
 
-		// Acceleration first: the visibility pass queries SegmentBlockedByObstacle, which reads the
-		// f2GridMinimum/f2GridMaximum and edge CSR built here. Its edges then need a second adjacency build — only
-		// BuildNavigationAdjacency, not another full BuildNavigationAcceleration, because it rewrites adjacencyOffsets and every
-		// adjacencyNeighbors slot outright.
-		BuildNavigationAcceleration(rGraphNavigationData);
-
-		// Empty cells must retain the cleared derived state produced by BuildNavigationAcceleration,
-		// matching ReadNavigationData on the client.
+		// The edge grid comes first because the visibility pass and BuildNavigationAdjacency query
+		// SegmentBlockedByObstacle, which reads it; the adjacency comes last because it links the visibility edges. An
+		// empty cell keeps its empty derived state, matching ReadNavigationData on the client.
 		if (!rGraphNavigationData.vertices.empty())
 		{
+			BuildNavigationEdgeGrid(rGraphNavigationData);
 			BuildCellVisibilityGraph(rGraphNavigationData);
 			BuildNavigationAdjacency(rGraphNavigationData);
 		}
@@ -364,55 +405,9 @@ void BuildNavigationAcceleration(NavData& rNavigationData)
 	rNavigationData.f2GridMinimum = {};
 	rNavigationData.f2GridMaximum = {};
 
-	int64_t iVertexCount = std::ssize(rNavigationData.vertices);
-	if (iVertexCount == 0)
+	if (rNavigationData.vertices.empty())
 	{
 		return;
-	}
-
-	int64_t iPolygonCount = std::ssize(rNavigationData.polygonOffsets);
-
-	// The vertex bounds define the edge-grid domain.
-	float fMinX = std::numeric_limits<float>::max();
-	float fMinY = std::numeric_limits<float>::max();
-	float fMaxX = std::numeric_limits<float>::lowest();
-	float fMaxY = std::numeric_limits<float>::lowest();
-	for (const XMFLOAT2& rVertex : rNavigationData.vertices)
-	{
-		fMinX = std::min(fMinX, rVertex.x);
-		fMinY = std::min(fMinY, rVertex.y);
-		fMaxX = std::max(fMaxX, rVertex.x);
-		fMaxY = std::max(fMaxY, rVertex.y);
-	}
-	rNavigationData.f2GridMinimum = {fMinX, fMinY};
-	rNavigationData.f2GridMaximum = {fMaxX, fMaxY};
-
-	rNavigationData.polygonMinimum.resize(iPolygonCount);
-	rNavigationData.polygonMaximum.resize(iPolygonCount);
-	rNavigationData.edgeA.reserve(static_cast<size_t>(iVertexCount));
-	rNavigationData.edgeB.reserve(static_cast<size_t>(iVertexCount));
-	for (int64_t i = 0; i < iPolygonCount; ++i)
-	{
-		auto [iStart, iEnd] = std::pair<int64_t, int64_t> {PolygonRange(rNavigationData.polygonOffsets, i, iVertexCount)};
-		int64_t iCount = iEnd - iStart;
-
-		float fPolygonMinX = std::numeric_limits<float>::max();
-		float fPolygonMinY = std::numeric_limits<float>::max();
-		float fPolygonMaxX = std::numeric_limits<float>::lowest();
-		float fPolygonMaxY = std::numeric_limits<float>::lowest();
-		for (int64_t j = 0; j < iCount; ++j)
-		{
-			const XMFLOAT2& rVertex = rNavigationData.vertices.at(static_cast<size_t>(iStart + j));
-			fPolygonMinX = std::min(fPolygonMinX, rVertex.x);
-			fPolygonMinY = std::min(fPolygonMinY, rVertex.y);
-			fPolygonMaxX = std::max(fPolygonMaxX, rVertex.x);
-			fPolygonMaxY = std::max(fPolygonMaxY, rVertex.y);
-
-			rNavigationData.edgeA.push_back(iStart + j);
-			rNavigationData.edgeB.push_back(iStart + ((j + 1) % iCount));
-		}
-		rNavigationData.polygonMinimum.at(i) = {fPolygonMinX, fPolygonMinY};
-		rNavigationData.polygonMaximum.at(i) = {fPolygonMaxX, fPolygonMaxY};
 	}
 
 	BuildNavigationEdgeGrid(rNavigationData);

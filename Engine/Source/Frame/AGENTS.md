@@ -255,10 +255,9 @@ collision, terrain sampling, navigation, and generic collections.
   navigation polygons do not match the elevation grid: they come from inflated,
   simplified template contours the server traces once at startup at a different
   height and builds into each cell's polygons when
-  `CellStaticData::BuildNavigationDataIfUnbuilt` first runs for the cell, and
-  polygons of different placements may overlap. A snapped start can therefore
-  still overlap, and a start outside every polygon is not moved; the query
-  searches no further.
+  `CellStaticData::BuildNavigationDataIfUnbuilt` first runs for the cell. A
+  snapped start can therefore still overlap, and a start outside every polygon
+  is not moved; the query searches no further.
 - CPU and GPU terrain elevation deliberately disagree below sea level:
   `TerrainElevation.frag` applies a depth-compression curve to undersea samples
   that no CPU path mirrors, while the CPU folds raw max-blended samples from
@@ -288,16 +287,17 @@ collision, terrain sampling, navigation, and generic collections.
   contribute contour geometry only, because per-template building would yield
   disjoint per-island graphs with inter-island routes unreachable. A clearance
   above `kfCellLandMarginMeters` can therefore miss, near a cell edge, a
-  neighbour's island lying more than the margin past that edge. On the
-  server, a cell installs built navigation data once, keeping already-built
-  live data if an in-flight preparation finishes after synchronous fallback
-  ran. The graph has no cell boundary, so a path may leave through any edge.
-  Because the graph spans the cell, an A* miss is unexpected: disconnection is
-  the usual cause, and a found path whose first waypoint coincides with the
-  start also reports as a miss. `NavQueryEdgeReachable` and `NavQueryRoute`
-  except this: the first asks whether a position reaches an open stretch of a
+  neighbour's island lying more than the margin past that edge. Polygons of
+  different placements may overlap; `BuildNavigationAdjacency`
+  (`NavCellData.cpp`) owns which perimeter edges the graph then links. On the
+  server, a cell installs built navigation data once, keeping already-built live
+  data if an in-flight preparation finishes after synchronous fallback ran. The
+  graph has no cell boundary, so a path may leave through any edge.
+  `NavQueryPath` (`NavQuery.cpp`) states what causes an A* miss. In
+  `NavQueryEdgeReachable` and `NavQueryRoute` a miss is an expected answer and
+  logs nothing: the first asks whether a position reaches an open stretch of a
   shared cell edge, and the second returns a miss so its caller can fall back
-  to another graph, so a miss there is an expected answer and logs nothing.
+  to another graph.
 - The build path and the runtime query share one segment-blocked and one
   point-in-polygon predicate through `NavBuildInternal.h`, the latter over
   `common::PointInPolygon`. Keep them shared: a divergent epsilon or boundary

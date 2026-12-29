@@ -19,6 +19,10 @@ log removes each row it handles.
 
 ## Entries
 
+- 2026-12-29 claude/fb669add-867a-4226-96aa-d27230d1b8eb —
+  Engine/Source/Frame/CellStaticData.cpp:83 — have `ReadNavigationData` return a
+  fresh navigation vector instead of filling the caller's, so code that clears
+  old derived state before a rebuild can go
 - 2026-12-28 claude/ec564841-9566-469b-b8b4-2885244f829c —
   Tools/WorktreeCli/PlanSchedulerClaims.cpp:397 — have `ResolveSessionTarget`
   set `rFailure` on every path that returns no target, not only when pushed main

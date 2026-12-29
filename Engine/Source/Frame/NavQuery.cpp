@@ -12,9 +12,9 @@ constexpr int64_t kiRectangleCornerCount = 4;
 
 // Conservative edge-CSR AABB buckets and DDA traversal of every clipped-segment cell test all real
 // crossings; the boolean OR is order-independent. Callers require f2GridMinimum/f2GridMaximum and edge CSR from
-// BuildNavigationAcceleration on nonempty vertices. NavQueryDirection checks empty vertices; NavCellData runs
-// visibility only for a nonempty cell after building acceleration. Both share this definition through
-// NavBuildInternal.h to agree on blocked paths.
+// BuildNavigationEdgeGrid on nonempty vertices. NavQueryDirection checks empty vertices; NavCellData queries only a
+// nonempty cell, after building the grid, for the visibility edges and the perimeter edges. Both share this definition
+// through NavBuildInternal.h to agree on blocked paths.
 bool SegmentBlockedByObstacle(XMFLOAT2 f2A, XMFLOAT2 f2B, const XMFLOAT2* pVertices, const NavData& rNavData)
 {
 	float fMinX = rNavData.f2GridMinimum.x;
@@ -154,10 +154,15 @@ bool SegmentBlockedByObstacle(XMFLOAT2 f2A, XMFLOAT2 f2B, const XMFLOAT2* pVerti
 	return false;
 }
 
-bool PointInAnyPolygon(XMFLOAT2 f2Point, const XMFLOAT2* pVertices, const NavData& rNavData)
+bool PointInAnyPolygon(XMFLOAT2 f2Point, const XMFLOAT2* pVertices, const NavData& rNavData, int64_t iIgnoredPolygon)
 {
 	for (int64_t i = 0; i < std::ssize(rNavData.polygonOffsets); ++i)
 	{
+		if (i == iIgnoredPolygon)
+		{
+			continue;
+		}
+
 		// Broad phase: a point outside the polygon's AABB cannot be inside the polygon.
 		const XMFLOAT2& rMin = rNavData.polygonMinimum.at(i);
 		const XMFLOAT2& rMax = rNavData.polygonMaximum.at(i);
@@ -205,6 +210,8 @@ static float RectangleCrossingPenalty(XMFLOAT2 f2A, XMFLOAT2 f2B, std::span<cons
 	return fPenalty;
 }
 
+// Passes over an edge whose nearest point another polygon covers, because a move just past that point can end inside the
+// other polygon. Returns f2Position itself when every such point is covered.
 static XMFLOAT2 NearestPolygonEdgePoint(XMFLOAT2 f2Position, const XMFLOAT2* pVertices, const NavData& rNavData)
 {
 	float fBestDistanceSquared = std::numeric_limits<float>::max();
@@ -247,7 +254,7 @@ static XMFLOAT2 NearestPolygonEdgePoint(XMFLOAT2 f2Position, const XMFLOAT2* pVe
 			float fDeltaY = f2Closest.y - f2Position.y;
 			float fDistanceSquared = fDeltaX * fDeltaX + fDeltaY * fDeltaY;
 
-			if (fDistanceSquared < fBestDistanceSquared)
+			if (fDistanceSquared < fBestDistanceSquared && !PointInAnyPolygon(f2Closest, pVertices, rNavData, j))
 			{
 				fBestDistanceSquared = fDistanceSquared;
 				f2BestPoint = f2Closest;
@@ -719,7 +726,7 @@ static bool XM_CALLCONV NavQueryPath(FXMVECTOR vecPosition, FXMVECTOR vecDestina
 	XMVECTOR vecEscapeWaypoint = XMVectorZero();
 	XMVECTOR vecEscapeDirection = XMVectorZero();
 
-	// If start is inside an obstacle, direct toward nearest polygon edge to escape first
+	// If start is inside an obstacle, direct toward its snapped point to escape first
 	if (PointInAnyPolygon(f2Position, pVertices, rNavData))
 	{
 		XMFLOAT2 f2SnapPoint = SnapOutsidePolygon(f2Position, pVertices, rNavData);
@@ -766,8 +773,9 @@ static bool XM_CALLCONV NavQueryPath(FXMVECTOR vecPosition, FXMVECTOR vecDestina
 			{
 				return false;
 			}
-			// Fallback: if A* found no path, slide along the nearest obstacle boundary. The visibility graph
-			// spans the whole cell, so a miss means it is disconnected — an invariant violation worth a warning.
+			// Fallback: if A* gives no direction, slide along the nearest obstacle boundary. The visibility graph spans
+			// the whole cell, so a miss means overlapping polygons close off the water between the two points, or the
+			// first waypoint coincides with the start.
 			LOG(kNavData, kWarning, "NavQuery A* found no path: position={} destination={} vertices={}", common::WbV2(XMLoadFloat2(&f2Position), 2), common::WbV2(XMLoadFloat2(&f2Destination), 2), iVertexCount);
 			vecResult = NavMissFallbackDirection(f2Position, f2Destination, pVertices, rNavData);
 		}
