@@ -236,7 +236,10 @@ function Get-AgentWorktreeRebaseState([string] $Worktree) {
 # The diagnostic of a replay stopped in progress: what to resolve before rerunning, then the commands that abandon it.
 function Format-AgentWorktreeStoppedReplay([string] $Worktree, [string] $Onto, [string] $GitOutput, [string] $Snapshot, [string] $Recovery) {
 	$stopped = "$(& git -C $Worktree rev-parse --verify --quiet REBASE_HEAD 2>$null)".Trim()
-	$unmerged = @(Invoke-AgentGit @('-C', $Worktree, 'diff', '--name-only', '--diff-filter=U'))
+	# Git quotes a non-ASCII name without -z, and Invoke-AgentGit decodes names with the console's encoding.
+	$listing = Invoke-AgentProcess 'git' @('-C', $Worktree, 'diff', '--name-only', '--diff-filter=U', '-z') $Worktree
+	if ($listing.ExitCode -ne 0) { throw "git diff --name-only --diff-filter=U failed in '$Worktree': $($listing.Stderr.Trim())" }
+	$unmerged = $listing.Stdout.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)
 	$quotedWorktree = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($Worktree)
 	$abandon = ": ``git -C '$quotedWorktree' rebase --abort``"
 	if (-not [string]::IsNullOrEmpty($Snapshot)) {
@@ -287,11 +290,9 @@ function Restore-AgentWorktreeLocalWork([string] $Worktree, [string] $Snapshot, 
 	& git -C $Worktree rev-parse --verify --quiet "$Snapshot^3" *> $null
 	$untracked = if ($LASTEXITCODE -eq 0) { " The session's untracked copies are in $Snapshot^3." } else { '' }
 	$failure = "$Lead The restore is partial.$untracked $($restoreOutput -join '; ') $Recovery"
-	# reset with no path would reset the whole index and unstage the restored work.
-	$unmerged = @(Invoke-AgentGit @('-C', $Worktree, 'diff', '--name-only', '--diff-filter=U'))
-	if ($unmerged.Count -ne 0) {
-		$paths = ($unmerged | ForEach-Object { "'$([Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($_))'" }) -join ' '
-		$failure += " After resolving the conflicted paths, mark them resolved with: ``git -C '$quotedWorktree' --literal-pathspecs reset -q -- $paths``"
+	if (@(Invoke-AgentGit @('-C', $Worktree, 'diff', '--name-only', '--diff-filter=U')).Count -ne 0) {
+		# --reset is -m that also discards unmerged entries, so the command needs no path.
+		$failure += " After resolving the conflicted paths ``git -C '$quotedWorktree' status`` lists, and before committing, mark them resolved and restore the staged state with: ``git -C '$quotedWorktree' read-tree --reset -i $stagedTree``"
 	}
 	return $failure
 }
