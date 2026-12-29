@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1",
+  "symptom": "Claim fails when another process holds WorktreeCli.exe open at launch",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/bb109467-6794-460a-aec1-423a7e7af659",
+  "evidence": "Bare claim run synced and validated, then exited 1 with claim.failed and claim null because starting WorktreeCli.exe hit a file-in-use error; cost: run stopped before preparation with claim state unknown."
+}
