@@ -15,9 +15,10 @@ function New-NextPlanStateBlocker([string] $Message) {
 function Test-NextPlanStateBlocker($ErrorRecord) {
 	return $null -ne $ErrorRecord -and $null -ne $ErrorRecord.Exception -and $ErrorRecord.Exception.Data.Contains('NextPlanExitCode') -and [int]$ErrorRecord.Exception.Data['NextPlanExitCode'] -eq 2
 }
-function Get-NextPlanContext {
+# -Fetch and -AllowMissingTarget mean what they mean for Get-AgentWorktreeSessionContext.
+function Get-NextPlanContext([switch] $Fetch,[switch] $AllowMissingTarget) {
 	try {
-		$session = Get-AgentWorktreeSessionContext -Worktree (Get-Location).Path
+		$session = Get-AgentWorktreeSessionContext -Worktree (Get-Location).Path -Fetch:$Fetch -AllowMissingTarget:$AllowMissingTarget
 		if ([string]::IsNullOrWhiteSpace($session.SessionId)) {
 			$expectedBranches = @(Get-AgentWorktreeSupportedClients | ForEach-Object { "$_/<uuid>" }) -join ', '
 			throw (New-NextPlanStateBlocker "The current checkout is not an agent session worktree (no $expectedBranches branch).")
@@ -50,7 +51,7 @@ function Get-NextPlanContext {
 		}
 		if ($worktreeCliItem.PSIsContainer -or ($worktreeCliItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or $worktreeCliItem.Length -eq 0) { throw (New-NextPlanStateBlocker 'Provisioned WorktreeCli must be a nonempty ordinary file.') }
 
-		return [pscustomobject]@{ Worktree=$worktree.Worktree; Primary=$primary.Worktree; CommonDirectory=$worktree.CommonDirectory; SessionBranch=$session.Branch; TargetBranch=$session.PrimaryBranch; SessionHead=$worktree.Head; PrimaryTip=$session.PrimaryTip; Baseline=$session.Baseline; Owner=$session.SessionId; Session=$session.SessionId; WorktreeCli=$worktreeCliItem.FullName }
+		return [pscustomobject]@{ Worktree=$worktree.Worktree; Primary=$primary.Worktree; CommonDirectory=$worktree.CommonDirectory; SessionBranch=$session.Branch; TargetBranch=$session.PrimaryBranch; TargetReference=$session.PrimaryReference; SessionHead=$worktree.Head; PrimaryTip=$session.PrimaryTip; Baseline=$session.Baseline; Owner=$session.SessionId; Session=$session.SessionId; WorktreeCli=$worktreeCliItem.FullName }
 	} catch { if (Test-NextPlanStateBlocker $_) { throw $_.Exception }; throw (New-NextPlanStateBlocker $_.Exception.Message) }
 }
 function Invoke-NextPlanProcess([string] $Executable,[string[]] $Arguments,[string] $WorkingDirectory) { return Invoke-FinalizeNativeText -Executable $Executable -Arguments $Arguments -WorkingDirectory $WorkingDirectory }

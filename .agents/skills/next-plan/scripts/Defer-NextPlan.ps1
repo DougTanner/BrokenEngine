@@ -11,7 +11,8 @@ try {
 	$sharedScripts=Join-Path $PSScriptRoot '..\..\..\scripts';if(-not (Test-Path -LiteralPath (Join-Path $sharedScripts 'AgentScriptCommon.psm1'))){$sharedScripts=Join-Path $PSScriptRoot '..\..\..\..\.agents\scripts'}
 	Import-Module (Join-Path $sharedScripts 'AgentScriptCommon.psm1') -Force -DisableNameChecking
 	Import-Module (Join-Path $PSScriptRoot 'NextPlanWorkflowCommon.psm1') -Force -DisableNameChecking
-	$context=Get-NextPlanContext
+	# Releasing a claim needs no target tip, so a shared branch deleted on the remote does not stop a deferral.
+	$context=Get-NextPlanContext -AllowMissingTarget
 	$status=Get-NextPlanClaimStatus $context
 	$claimArguments=$status.Arguments;$claimStatus=$status.Status
 	if($status.ExitCode -ne 0){Complete-Deferral $(if($status.ExitCode -eq 2){2}else{1}) $(if($status.ExitCode -eq 2){'blocked'}else{'error'}) 'defer.claim-status-failed' 'WorktreeCli could not report the Plan claim.' 'stop-report-to-user'}

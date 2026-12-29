@@ -10,6 +10,8 @@ $liveClaim=$null
 $liveClaimExpiresAt=$null
 $releasedHolder=$null
 $remoteReleaseFailures=[Collections.Generic.List[string]]::new()
+# What the last landing-in-progress answer of plan claim-next said about a moved shared target; blank for any other cause.
+$sharedTargetMove=''
 function ConvertTo-UtcDateTimeOffset($Value){if($null -eq $Value){return $null};if($Value -is [DateTimeOffset]){return $Value.ToUniversalTime()};if($Value -is [DateTime]){$utc=if($Value.Kind -eq [DateTimeKind]::Unspecified){[DateTime]::SpecifyKind($Value,[DateTimeKind]::Utc)}else{$Value.ToUniversalTime()};return [DateTimeOffset]::new($utc)};$parsed=[DateTimeOffset]::MinValue;if([DateTimeOffset]::TryParse([string]$Value,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeUniversal,[ref]$parsed)){return $parsed.ToUniversalTime()};return $null}
 # Every record of a claim passes through here, so an -Among run stops whichever lookup finds a held Plan its list omits.
 function Set-LiveClaim([string]$PlanPath,[string]$State,$ExpiresAt=$null){
@@ -47,11 +49,16 @@ function Complete-Claim([int]$ExitCode,[string]$Status,[string]$Code,[string]$Me
 	[Console]::Out.Write(($result|ConvertTo-Json -Depth 100 -Compress))
 	exit $ExitCode
 }
+# Keeps a failure to delete a remote claim marker for Complete-Claim to report, once however often the retry loop meets it.
+function Add-RemoteReleaseFailure([string]$Lead,[string]$Failure){
+	$entry="${Lead}: $($Failure.Trim().TrimEnd('.')). The next claim of a main session on this computer in that repository tries to remove a leftover marker; a shared session's claim of the same Plan replaces it."
+	if(-not $remoteReleaseFailures.Contains($entry)){$remoteReleaseFailures.Add($entry)}
+}
 # Returns the plan unclaim result code, or '' for unusable output, and keeps a remoteFailure for Complete-Claim to report.
 function Read-UnclaimCode($Response,[string]$PlanPath){
 	try{
 		$release=ConvertFrom-NextPlanProcessJson $Response 'plan unclaim'
-		if($release.PSObject.Properties.Name -ccontains 'remoteFailure'){$remoteReleaseFailures.Add("Removing the remote claim marker of '$PlanPath' failed earlier in this run: $(([string]$release.remoteFailure).Trim().TrimEnd('.')). This computer's next claim in that repository tries to remove a leftover marker.")}
+		if($release.PSObject.Properties.Name -ccontains 'remoteFailure'){Add-RemoteReleaseFailure "Removing the remote claim marker of '$PlanPath' failed earlier in this run" ([string]$release.remoteFailure)}
 		return [string]$release.code
 	}catch{return ''}
 }
@@ -366,10 +373,23 @@ function Wait-ForLandingLockClear($Context,[Diagnostics.Stopwatch]$Clock,[int]$B
 		$waited=$true
 	}
 }
+function Complete-WaitBudgetExceeded($Context){
+	$noClaimPhrase=Get-ClaimWaitOutcomePhrase
+	$timeoutLock=Get-LandingLockStateOrContention $Context -NonFatal
+	$detail=Format-LandingLockDetail $Context $timeoutLock
+	$move=if($sharedTargetMove.Length -ne 0){" The last claim attempt for '$($Context.TargetBranch)' reported: $sharedTargetMove."}else{''}
+	Complete-Claim 2 'blocked' 'claim.landing-in-progress' "Landing or primary-tip synchronization did not settle within the wait budget ($detail); $noClaimPhrase.$move Tell the user and retry later." 'retry-later'
+}
+# Reads a shared target's tip without fetching it, because the context lookup and plan claim-next fetch it. A shared
+# target that no longer exists counts as advanced, so the caller releases a provisional claim before its retry refuses.
 function Test-TipsAdvancedSinceSync($Context,$PrivateStates){
-	$primaryTipCheck=Invoke-NextPlanProcess 'git.exe' @('-C',$Context.Primary,'rev-parse',"refs/heads/$($Context.TargetBranch)") $Context.Primary
-	if($primaryTipCheck.ExitCode -ne 0){throw "git rev-parse refs/heads/$($Context.TargetBranch) failed in the primary checkout. $($primaryTipCheck.Stderr.Trim())"}
-	if($primaryTipCheck.Stdout.Trim() -cne $Context.PrimaryTip){return $true}
+	if(Test-AgentSharedTargetBranch $Context.TargetBranch){$primaryTip=Get-AgentSharedTargetTip $Context.Primary $Context.TargetReference}
+	else{
+		$primaryTipCheck=Invoke-NextPlanProcess 'git.exe' @('-C',$Context.Primary,'rev-parse',$Context.TargetReference) $Context.Primary
+		if($primaryTipCheck.ExitCode -ne 0){throw "git rev-parse $($Context.TargetReference) failed in the primary checkout. $($primaryTipCheck.Stderr.Trim())"}
+		$primaryTip=$primaryTipCheck.Stdout.Trim()
+	}
+	if($primaryTip -cne $Context.PrimaryTip){return $true}
 	foreach($ps in @($PrivateStates)){
 		$fetch=Invoke-NextPlanProcess 'git.exe' @('-C',$ps.Root,'fetch') $ps.Root
 		if($fetch.ExitCode -ne 0){throw "git fetch failed in the session private project clone '$($ps.Name)'. $($fetch.Stderr.Trim())"}
@@ -409,7 +429,7 @@ try {
   }
  }
  $phaseClock=[Diagnostics.Stopwatch]::StartNew()
- $context=Get-NextPlanContext
+ $context=Get-NextPlanContext -Fetch
  Complete-PhaseTiming 'context' $phaseClock
  # A bare or exact request reports an authoritative different-Plan mismatch before the gates below. A held claim is
  # reused without git/tree gates or scheduler mutation only when the session is at the primary tip (still reading
@@ -469,12 +489,12 @@ try {
  $code=''
  $claimedInThisRun=$false
  :retryLoop for($isRetry=$false; ; $isRetry=$true){
-  if($isRetry -and $landingWaitClock.Elapsed.TotalMilliseconds -ge $landingWaitBudgetMs){$noClaimPhrase=Get-ClaimWaitOutcomePhrase;$timeoutLock=Get-LandingLockStateOrContention $context -NonFatal;$detail=Format-LandingLockDetail $context $timeoutLock;Complete-Claim 2 'blocked' 'claim.landing-in-progress' "Landing or primary-tip synchronization did not settle within the wait budget ($detail); $noClaimPhrase. Tell the user and retry later." 'retry-later'}
+  if($isRetry -and $landingWaitClock.Elapsed.TotalMilliseconds -ge $landingWaitBudgetMs){Complete-WaitBudgetExceeded $context}
   $waited=Wait-ForLandingLockClear $context $landingWaitClock $landingWaitBudgetMs $landingPollMs
   if($waited -or $isRetry){
-   if($landingWaitClock.Elapsed.TotalMilliseconds -ge $landingWaitBudgetMs){$noClaimPhrase=Get-ClaimWaitOutcomePhrase;$timeoutLock=Get-LandingLockStateOrContention $context -NonFatal;$detail=Format-LandingLockDetail $context $timeoutLock;Complete-Claim 2 'blocked' 'claim.landing-in-progress' "Landing or primary-tip synchronization did not settle within the wait budget ($detail); $noClaimPhrase. Tell the user and retry later." 'retry-later'}
+   if($landingWaitClock.Elapsed.TotalMilliseconds -ge $landingWaitBudgetMs){Complete-WaitBudgetExceeded $context}
    $phaseClock=[Diagnostics.Stopwatch]::StartNew()
-   $context=Get-NextPlanContext
+   $context=Get-NextPlanContext -Fetch
    Complete-PhaseTiming 'context' $phaseClock
    $privateRefresh=Get-PrivateProjectStates $context $privateSync
    $privateStates=$privateRefresh.States
@@ -653,12 +673,15 @@ try {
    if($response.ExitCode -eq 2 -and $claimErrorCode -ceq 'claim-plan-mismatch'){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;Clear-LiveClaim;$result.conflict=[ordered]@{requestedPlan=[string]$claim.requestedPlan;heldPlan=[string]$claim.heldPlan};Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-mismatch' 'This session already holds a different Plan claim.' 'stop-report-to-user'}
    if($response.ExitCode -eq 2 -and $claimErrorCode -ceq 'landing-in-progress'){
     Clear-LiveClaim
+    if(Test-AgentSharedTargetBranch $context.TargetBranch){
+     $cause,$markerFailure=[string]$claim.message -split [regex]::Escape('; the remote claim ref was not deleted: '),2
+     $sharedTargetMove=if($cause.StartsWith('the shared branch or main moved',[StringComparison]::Ordinal)){$cause}else{''}
+     if($null -ne $markerFailure){Add-RemoteReleaseFailure 'A remote claim marker was not deleted earlier in this run' $markerFailure}
+    }
     $remainingMs=$landingWaitBudgetMs - $landingWaitClock.Elapsed.TotalMilliseconds
     if($remainingMs -le 0){
      Complete-PhaseTiming 'claim-next' $claimNextPhaseClock
-     $timeoutLock=Get-LandingLockStateOrContention $context -NonFatal
-     $detail=Format-LandingLockDetail $context $timeoutLock
-     Complete-Claim 2 'blocked' 'claim.landing-in-progress' "Landing or primary-tip synchronization did not settle within the wait budget ($detail); no Plan was claimed. Tell the user and retry later." 'retry-later'
+     Complete-WaitBudgetExceeded $context
     }
     $sleepMs=[Math]::Max(1,[int][Math]::Ceiling([Math]::Min([double]$landingPollMs,$remainingMs)))
     Start-Sleep -Milliseconds $sleepMs

@@ -35,6 +35,31 @@ Chosen by the user:
   of the Plan it is releasing.
 - The scheduler's shared targets landed first. The first work after them is the
   correction of how pushed main is found (`## Target branch`).
+- A trial push to GitHub was allowed before the session scripts were written.
+  The user replied "Recommended" to: "May I do a trial push to GitHub? It would
+  create a temporary branch, `shared/push-trial`, holding only commits that are
+  already public. It checks that GitHub accepts a normal update and refuses a
+  backwards one, then deletes the branch. If anything unexpected happens, the
+  branch stays there. Yes (recommended): any surprise shows up before scripts
+  are written." The results are at the end of this section.
+- A shared `plan claim-next` may replace this computer's own leftover marker on
+  the Plan it is claiming. Without it, a killed shared session blocks later
+  shared claims of that Plan on the same computer until a main session claims.
+  The same reply, "Recommended", answered: "May a shared session replace this
+  computer's own leftover claim marker? [...] It would be replaced only when no
+  claim on this computer still holds that Plan. Yes (recommended): the leftover
+  marker doesn't block the next shared session here."
+- A shared branch has exactly one name after `shared/`. The launcher refuses any
+  other name before a fetch, a push, or a worktree, also without `-TargetBranch`
+  when such a branch is open in the primary checkout. The user replied
+  "Recommended" to a message that recommended this option and presented both of
+  these texts: "Allow only one name after `shared/`. `shared/team-two` works,
+  and `shared/team/two` is refused before anything is published. [...] Needs the
+  least code: one rule where the name is already checked. [...] You can't group
+  shared branches into folders. A branch under a capitalised `Shared/` could
+  still cause a mix-up. None exists today." and "With any option, I'll also
+  remove the delete command from the error message, since pasting it could
+  delete someone else's work. The message will still name the branch."
 
 Defaults shown to the user and approved with the design:
 
@@ -48,11 +73,22 @@ Defaults shown to the user and approved with the design:
 6. A shared branch is cut from the remote's main.
 7. Plans for shared work live only on the shared branch.
 
-Decided by the manager, not yet confirmed by the user when this was written:
+Results of the trial push, run once on 2026-12-29, where the older commit is the
+first parent of the newer one:
 
-- A shared `plan claim-next` may replace this computer's own leftover marker on
-  the Plan it is claiming. Without it, a killed shared session blocks later
-  shared claims of that Plan on the same computer until a main session claims.
+1. Creating `shared/push-trial` at the older commit with an empty lease:
+   accepted.
+2. An ordinary push of the newer commit: accepted, and the remote-tracking ref
+   moved to it.
+3. An ordinary push of the older commit: refused,
+   `[rejected] (non-fast-forward)`.
+4. Step 1 again: refused, `[rejected] (stale info)`.
+5. Deleting the branch with a lease on the newer commit: accepted, and the
+   branch no longer exists on the remote.
+
+In steps 3 and 4 Git on this computer refused the push, from the branch tip
+GitHub reported, so the update never reached GitHub for a decision. Whether
+GitHub itself would refuse a forced backwards update was not tested.
 
 ## Target branch
 
@@ -86,7 +122,9 @@ creates the branch on the remote from freshly fetched pushed main.
   reports success and sends nothing; both sessions then start on the same
   branch, which is harmless.
 - Local main commits are never part of the branch.
-- Without `-TargetBranch` nothing changes.
+- Without `-TargetBranch` nothing changes, except that a start is refused while
+  the primary checkout has a shared branch open whose name breaks the name rule
+  (`## Decisions`).
 
 The first shared branch can be cut only after the user has pushed the main that
 holds this work, because sessions run the scripts of their own branch.
@@ -264,7 +302,9 @@ shipping, so a script that needs a changed tool goes to main first.
 ## Invariants
 
 - INV-1: a session without `-TargetBranch` starts, claims, reviews, and lands as
-  before, and no script that lands on main changes.
+  before, except that the start is refused while the primary checkout has a
+  shared branch open whose name breaks the name rule (`## Decisions`). No script
+  that lands on main changes.
 - INV-2: a shared landing changes no local branch but the session's own, not the
   primary checkout, and no remote branch but its own.
 - INV-3: no script pushes a branch whose name does not start with `shared/`,

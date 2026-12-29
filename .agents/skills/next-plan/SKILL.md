@@ -53,9 +53,9 @@ quoted mention.
    WorktreeCli.
 2. Only for a queue listing or Plan kind, run:
    `pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Get-NextPlanList.ps1`
-   Its only write fetches session private project clones; pass `-Top <n>` only
-   when needed. For a kind, run once with `-Top 500`, read titles without
-   opening Plan files via:
+   It only fetches: session private project clones and a shared target's tips;
+   pass `-Top <n>` only when needed. For a kind, run once with `-Top 500`, read
+   titles without opening Plan files via:
 `Select-String -Path 'Documents/Plans/*/*.md','Projects/*/Documents/Plans/*/*.md' -Pattern '^# ' -List`
    and pick every `eligible` row whose file name or title clearly fits. With no
    `eligible` row, skip the search and report the reason; with no fit, say so.

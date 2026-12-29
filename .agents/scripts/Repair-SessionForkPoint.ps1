@@ -63,8 +63,11 @@ catch {
 	$resume = [pscustomobject]@{ Baseline = $_.Exception.Data['Baseline'] }
 }
 
+# A finished replay is recorded and its failure reported without the target tip, so neither a failed fetch nor a
+# deleted shared branch may hide $resumeFailure. -Advance also accepts a deleted shared branch, to finish stopped private
+# project clone replays before it stops.
 $context = $null
-try { $context = Get-AgentWorktreeSessionContext }
+try { $context = Get-AgentWorktreeSessionContext -Fetch:($Advance -and $null -eq $resume) -AllowMissingTarget:($Advance -or $null -ne $resume) }
 catch { Complete-ForkPointRepair 1 'error' 'session.unresolved' "The session worktree could not be resolved: $($_.Exception.Message)" }
 
 $syncedNames = [Collections.Generic.List[string]]::new()
@@ -80,10 +83,14 @@ if ($Advance) {
 	# is the merge base of HEAD and primary tip (unless an orphaned recorded baseline is on HEAD), or primary's reflog
 	# --fork-point when primary was rewritten under it.
 	$forkPoint = $null
-	& git -C $worktree merge-base --is-ancestor $context.PrimaryTip HEAD
-	# A primary moved back to an older commit is still an ancestor of HEAD, so only the orphaned baseline shows the
-	# replay is owed.
-	$engineBehind = $LASTEXITCODE -ne 0 -or $null -ne $context.OrphanedBaseline
+	$engineBehind = $false
+	$targetMissing = $null -eq $context.PrimaryTip
+	if (-not $targetMissing) {
+		& git -C $worktree merge-base --is-ancestor $context.PrimaryTip HEAD
+		# A primary moved back to an older commit is still an ancestor of HEAD, so only the orphaned baseline shows the
+		# replay is owed.
+		$engineBehind = $LASTEXITCODE -ne 0 -or $null -ne $context.OrphanedBaseline
+	}
 	if ($engineBehind) {
 		$resolved = "$(& git -C $worktree rev-parse --verify --quiet "$Baseline^{commit}" 2>$null)".Trim()
 		$mergeBase = "$(& git -C $worktree merge-base HEAD $context.PrimaryTip 2>$null)".Trim()
@@ -106,7 +113,7 @@ if ($Advance) {
 					Complete-ForkPointRepair 2 'blocked' 'fork-point.repair-refused' $refusal $context -Baseline $unchanged
 				}
 			}
-			$lookup = @(& git -C $worktree merge-base --fork-point "refs/heads/$($context.PrimaryBranch)" HEAD 2>$null)
+			$lookup = @(& git -C $worktree merge-base --fork-point $context.PrimaryReference HEAD 2>$null)
 			$recovered = if ($LASTEXITCODE -eq 0 -and $lookup.Count -eq 1 -and -not [string]::IsNullOrWhiteSpace($lookup[0])) { $lookup[0].Trim() } else { $mergeBase }
 			$recoveredOffPrimary = $false
 			if (-not [string]::IsNullOrEmpty($recovered)) {
@@ -147,6 +154,10 @@ if ($Advance) {
 	try {
 		foreach ($repo in $privateRepos) {
 			if ($null -ne (Resume-AgentWorktreeForkPoint $repo.Root)) { $syncedNames.Add($repo.Name) }
+		}
+		if ($targetMissing) {
+			$finished = if ($syncedNames.Count -gt 0) { "Finished the stopped replay of session private project clone(s) ($($syncedNames -join ', ')). " } else { '' }
+			Complete-ForkPointRepair 1 'error' 'session.unresolved' "${finished}Shared branch '$($context.PrimaryBranch)', this session's recorded target, no longer exists on the remote, so no new replay was started and the session branch was not synced." $context -Baseline $unchanged
 		}
 		foreach ($repo in $privateRepos) {
 			$fetchOutput = @(& git -C $repo.Root fetch 2>&1)

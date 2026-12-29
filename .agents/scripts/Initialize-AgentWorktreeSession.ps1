@@ -56,8 +56,8 @@ $root = $RepositoryRoot
 $worktreeCli = Join-Path $root 'Tools\WorktreeCli\Platforms\VisualStudio2026\Output\WorktreeCli.exe'
 
 # Record the landing target and baseline hint in Git's per-worktree config (config.worktree),
-# outside disposable Temp/. Creation passes the primary branch observed at startup; a reset passes
-# the branch already recorded in config.worktree.
+# outside disposable Temp/. Creation passes the shared branch the launcher was given, else the
+# primary branch observed at startup; a reset passes the branch already recorded in config.worktree.
 Set-AgentWorktreeSessionConfig -Worktree $Worktree -TargetBranch $TargetBranch -Baseline $Baseline
 $tempDirectory = Join-Path $Worktree 'Temp'
 New-Item -ItemType Directory -Path $tempDirectory -Force | Out-Null

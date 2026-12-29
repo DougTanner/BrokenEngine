@@ -8,6 +8,8 @@ param(
 	}),
 	[ValidatePattern('\S')][string] $ReattachWorktree,
 	[ValidatePattern('\S')][string] $Resume,
+	[ValidatePattern('\S')][string] $TargetBranch,
+	[switch] $CreateTargetBranch,
 	[int] $WaitSeconds = 500
 )
 
@@ -25,6 +27,11 @@ if ($Client -cnotin $supportedClients) {
 if (-not [string]::IsNullOrWhiteSpace($Resume) -and [string]::IsNullOrWhiteSpace($ReattachWorktree)) {
 	throw '-Resume requires -ReattachWorktree.'
 }
+$hasTargetBranch = -not [string]::IsNullOrWhiteSpace($TargetBranch)
+if (($hasTargetBranch -or $CreateTargetBranch) -and -not [string]::IsNullOrWhiteSpace($ReattachWorktree)) {
+	throw '-TargetBranch and -CreateTargetBranch cannot be used with -ReattachWorktree: a session keeps the target it was created with.'
+}
+if ($CreateTargetBranch -and -not $hasTargetBranch) { throw '-CreateTargetBranch requires -TargetBranch.' }
 
 $repositoryRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $worktreeCreated = $false
@@ -68,6 +75,12 @@ try {
 		if (Test-Path -LiteralPath $worktree) { throw "Generated worktree path already exists: '$worktree'." }
 		if (@(Invoke-AgentGit @('-C', $root, 'branch', '--list', $branch)).Count -ne 0) { throw "Generated branch already exists: '$branch'." }
 		$identity = [pscustomobject]@{ Primary = $primary; Worktree = $worktree; Branch = $branch; TargetBranch = $primary.Branch; Baseline = $primary.Head }
+		if ($hasTargetBranch) {
+			$identity.TargetBranch = $TargetBranch
+			$identity.Baseline = Resolve-AgentSharedTargetBranch $root $TargetBranch -Create:$CreateTargetBranch
+		}
+		# The open branch becomes the recorded target, so a shared one must have an allowed name too.
+		elseif (Test-AgentSharedTargetBranch $primary.Branch) { Assert-AgentSharedTargetBranchName $primary.Branch }
 		New-Item -ItemType Directory -Path $worktreeRoot -Force | Out-Null
 		# Both per-worktree session config (config.worktree) and the per-worktree sparse configuration
 		# below require extensions.worktreeConfig = true. Setting it here only when not already true
@@ -76,7 +89,7 @@ try {
 			& git -C $root config extensions.worktreeConfig true
 			if ($LASTEXITCODE -ne 0) { throw "Failed to enable extensions.worktreeConfig in '$root'." }
 		}
-		& git -C $root worktree add --no-checkout -b $branch $worktree $primary.Head
+		& git -C $root worktree add --no-checkout -b $branch $worktree $identity.Baseline
 		if ($LASTEXITCODE -ne 0) { throw "Failed to create worktree '$worktree'." }
 		$worktreeCreated = $true
 		# Check out everything except the tracked Engine/Data subtrees over ~100 MB that no ordinary build
@@ -123,6 +136,7 @@ try {
 	Write-Host ''
 	$banner = if ($worktreeCreated) { "Created worktree $($identity.Worktree) on branch $($identity.Branch) at baseline $($identity.Baseline)." }
 		else { "Reattached worktree $($identity.Worktree) on branch $($identity.Branch)." }
+	if ($hasTargetBranch) { $banner += "`nTarget: $TargetBranch" }
 	if ($rebaseInProgress) { $banner += "`nThis worktree has a rebase in progress." }
 	$reattachParams = @{ Client = $Client; Worktree = $identity.Worktree }
 	if (-not [string]::IsNullOrWhiteSpace($Resume)) { $reattachParams['Resume'] = $Resume }

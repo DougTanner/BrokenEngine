@@ -1,4 +1,4 @@
-<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-27T18:09:28.424Z","dependsOn":["Documents/Plans/ChangeWorkflow/RouteSharedBranchReviews.md","Documents/Plans/ChangeWorkflow/StartSharedBranchSessions.md"],"tier":3} -->
+<!-- broken-engine-plan/v3 {"createdUtc":"2026-12-27T18:09:28.424Z","dependsOn":["Documents/Plans/ChangeWorkflow/RouteSharedBranchReviews.md"],"tier":3} -->
 # Land Sessions on Shared Branches
 
 ## Context
@@ -27,11 +27,17 @@ marker to be gone, so the new script reports `remoteFailure` as a residual.
 Write the script to `Design.txt` `## Landing`, `### After a refused push`, and
 `## Bringing main in`. It has three modes: landing (with the message file and
 optional `-ReleasePlanClaim`), `-MergeMain`, and `-PushMerge` with
-`-ReviewedMerge`. Reuse the session module's fetch and shared-target test,
-`Test-AgentThirdPartyInputPath`, `Get-SessionChangeInventory.ps1 -Landing`,
-`Invoke-PlanSchedulerStateCheck.ps1`, and `Get-FinalizePlanDependencyState`;
-write no second version of any of them. Each result code's `message` names the
-next action, so the documents need not list the codes.
+`-ReviewedMerge`. Move the three roots (`ThirdParty/`, `Common/DebugDefines.h`,
+`Common/ErrorUtils.h`), the case rule, and the Markdown exclusion that
+`Get-ContextRecommendedTargets` in
+`.agents/skills/compile/scripts/Resolve-CompileContext.ps1` holds now into
+`Test-AgentThirdPartyInputPath` in `.agents/scripts/AgentScriptCommon.psm1`;
+that function and the new script call it. Reuse the session module's fetch and
+shared-target test, `Test-AgentThirdPartyInputPath`,
+`Get-SessionChangeInventory.ps1 -Landing`, `Invoke-PlanSchedulerStateCheck.ps1`,
+and `Get-FinalizePlanDependencyState`; write no second version of any of them.
+Each result code's `message` names the next action, so the documents need not
+list the codes.
 
 The change is Tier 3 (`.agents/references/risk-tiers.md`): it publishes to the
 remote, releases Plan claims other sessions wait for, and spans independently
@@ -42,14 +48,19 @@ owned subsystems.
 - `.agents/skills/finalize-changes/scripts/Invoke-SharedBranchLanding.ps1` (new)
 - `.agents/scripts/AgentWorktreeSession.psm1`
 - `.agents/scripts/SessionChangeInventory.psm1`
+- `.agents/scripts/AgentScriptCommon.psm1`
+- `.agents/skills/compile/scripts/Resolve-CompileContext.ps1`
 - `.agents/scripts/FinalizeWorkflowCommon.psm1` (read only)
 
 ## In scope
 
 - The new script, all three modes.
-- In the two modules that are not read only, an exported function or parameter
-  the script needs and cannot reach otherwise, without a change for a main
-  target.
+- In `AgentWorktreeSession.psm1` and `SessionChangeInventory.psm1`, an exported
+  function or parameter the script needs and cannot reach otherwise, without a
+  change for a main target.
+- `Test-AgentThirdPartyInputPath` and its caller in
+  `Get-ContextRecommendedTargets`, without a change to what the compile context
+  decides.
 
 ## Out of scope
 
@@ -149,6 +160,8 @@ corrected line in the worktree; the second run lands one commit that holds it.
 - The difference shows only the new file under
   `.agents/skills/finalize-changes/scripts/` and no change to
   `FinalizeWorkflowCommon.psm1`.
+- By code read, `Test-AgentThirdPartyInputPath` has the same three roots, case
+  rule, and Markdown exclusion as the code it replaces.
 - `Invoke-StaticChecks.ps1` reports no failure.
 
 ## Notes

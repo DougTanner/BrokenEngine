@@ -8,7 +8,7 @@ its documented callers; for the `finalize-changes` route, the `Recovery` entry
 in [`worker.md`](../skills/finalize-changes/references/worker.md#recovery) owns
 when to run it. Its `-Advance -Baseline <session baseline>` mode is the sync row
 of `.agents/scripts/Get-ChangeWorkflowSteps.ps1`. It resolves the session from
-the worktree root it is run in, touches no lock, lease, or primary ref, and
+the worktree root it is run in, touches no lock, lease, or primary branch, and
 never rebases primary.
 
 ## Behavior and result
@@ -18,15 +18,16 @@ verifies `-Baseline` matches the `HEAD`/primary-tip merge base (unless an
 orphaned recorded baseline is on `HEAD`) or a reflog `--fork-point` off primary
 at or after any such baseline on `HEAD` (skipped on private-project-only sync or
 session resume). It replays each session private project clone's own commits
-onto its upstream, then the session's onto primary tip; only behind sides run,
-and an orphaned baseline counts as behind. Either mode's rerun resumes a stopped
-session replay (`primaryTip`, `branch`, and `baseline` null if still stopped);
-an `-Advance` rerun also resumes a stopped clone replay. `rebased` true means
-the session replay finished and `baseline` is the target tip, which the script's
+onto its upstream, then the session's onto primary tip (for a shared target, its
+remote branch as this run fetched it); only behind sides run, and an orphaned
+baseline counts as behind. Either mode's rerun resumes a stopped session replay
+(`primaryTip`, `branch`, and `baseline` null if still stopped); an `-Advance`
+rerun also resumes a stopped clone replay. `rebased` true means the session
+replay finished and `baseline` is the target tip, which the script's
 `Complete-FinishedReplay` records even on restore failure; a failed write
 blocks, leaving the recorded baseline unchanged and, without `-Advance`,
 `baseline` null. `pass` with `rebased` false, or a clone replay still stopped,
-returns the pre-sync baseline.
+returns the pre-sync baseline (null if the target was deleted).
 
 It emits one compressed JSON line (`broken-engine-fork-point-repair/v2`) with
 exactly `schemaVersion`, `status`, `code`, `message` (prefixed with this file's

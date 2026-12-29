@@ -7,7 +7,7 @@ try {
 	$sharedScripts=Join-Path $PSScriptRoot '..\..\..\scripts';if(-not (Test-Path -LiteralPath (Join-Path $sharedScripts 'AgentScriptCommon.psm1'))){$sharedScripts=Join-Path $PSScriptRoot '..\..\..\..\.agents\scripts'}
 	Import-Module (Join-Path $sharedScripts 'AgentScriptCommon.psm1') -Force -DisableNameChecking
 	Import-Module (Join-Path $PSScriptRoot 'NextPlanWorkflowCommon.psm1') -Force -DisableNameChecking
-	$context=Get-NextPlanContext
+	$context=Get-NextPlanContext -Fetch
 	# plan list compares each session private project clone's HEAD with its primary HEAD inside the clone, so each clone
 	# is fetched first; a primary commit it has not fetched would otherwise read as unrelated rather than behind.
 	foreach($repo in @(Get-AgentPrivateProjectRepositories $context.Worktree)){
@@ -21,7 +21,7 @@ try {
 	# into a bounded projection — state counts plus the first -Top rows in selection order, each row
 	# carrying only what a selection decision reads — so a large Plan tree never floods the caller.
 	$listing=ConvertFrom-NextPlanProcessJson $response 'plan list'
-	if($response.ExitCode -ne 0){$downstreamCode=if($listing.PSObject.Properties.Name -ccontains 'code'){[string]$listing.code}else{'unknown'};Complete-Listing $(if($response.ExitCode -eq 2){2}else{1}) $(if($response.ExitCode -eq 2){'blocked'}else{'error'}) $downstreamCode "WorktreeCli plan list failed: $downstreamCode."}
+	if($response.ExitCode -ne 0){$downstreamCode=if($listing.PSObject.Properties.Name -ccontains 'code'){[string]$listing.code}else{'unknown'};$detail=if($listing.PSObject.Properties.Name -ccontains 'message' -and -not [string]::IsNullOrWhiteSpace([string]$listing.message)){" $(([string]$listing.message).Trim().TrimEnd('.'))."}else{''};Complete-Listing $(if($response.ExitCode -eq 2){2}else{1}) $(if($response.ExitCode -eq 2){'blocked'}else{'error'}) $downstreamCode "WorktreeCli plan list failed: $downstreamCode.$detail"}
 	$rows=@(if($listing.PSObject.Properties.Name -ccontains 'plans' -and $null -ne $listing.plans){$listing.plans}else{@()})
 	$stateCounts=[ordered]@{}
 	foreach($row in $rows){$state=[string]$row.state;if(-not $stateCounts.Contains($state)){$stateCounts[$state]=0};$stateCounts[$state]++}

@@ -137,14 +137,92 @@ function Get-AgentWorktreePrimaryIdentity([string] $RepositoryRoot) {
 	return [pscustomobject]@{ Root = $root; CommonDirectory = $primary.CommonDirectory; Branch = $branch; Head = $head }
 }
 
+# A shared target exists only on the Git remote; ReadSharedTarget in Tools/WorktreeCli decides by the same prefix.
+function Test-AgentSharedTargetBranch([string] $Branch) {
+	return $Branch.StartsWith('shared/', [StringComparison]::Ordinal)
+}
+
+function Get-AgentUnknownPushedMainMessage([string] $RepositoryRoot) {
+	return "pushed main is unknown for '$RepositoryRoot': a shared branch needs local ``main`` to have a fetched upstream on a Git remote; in that repository run ``git fetch <remote>``, then ``git branch --set-upstream-to=<remote>/main main``, or ``git branch --track main <remote>/main`` when there is no local ``main``"
+}
+
+# Pushed main is the upstream of local main, never of the branch the primary checkout has open. Its tracking ref may
+# not exist before the first fetch.
+function Get-AgentPushedMain([string] $RepositoryRoot) {
+	$upstream = "$(Invoke-AgentGit @('-C', $RepositoryRoot, 'for-each-ref', '--format=%(upstream:remotename) %(upstream:remoteref) %(upstream)', 'refs/heads/main'))"
+	$fields = @($upstream.Split(' ', [StringSplitOptions]::RemoveEmptyEntries))
+	# Git names a local branch used as an upstream with the remote ".".
+	if ($fields.Count -ne 3 -or $fields[0] -ceq '.') { throw (Get-AgentUnknownPushedMainMessage $RepositoryRoot) }
+	return [pscustomobject]@{ Remote = $fields[0]; RemoteBranch = $fields[1]; TrackingReference = $fields[2] }
+}
+
+# One fetch reads pushed main and every shared branch from the same reply and drops deleted shared branches.
+function Invoke-AgentSharedTargetFetch([string] $RepositoryRoot, $PushedMain) {
+	$arguments = @('-C', $RepositoryRoot, 'fetch', '--quiet', '--prune', '--no-tags', '--no-auto-maintenance', '--no-write-fetch-head', '--no-recurse-submodules', $PushedMain.Remote,
+		"+$($PushedMain.RemoteBranch):$($PushedMain.TrackingReference)", "+refs/heads/shared/*:refs/remotes/$($PushedMain.Remote)/shared/*")
+	# Two sessions fetching at the same moment can collide on a ref.
+	try { Invoke-AgentGit $arguments | Out-Null }
+	catch { Invoke-AgentGit $arguments | Out-Null }
+}
+
+# The commit of a shared branch's tracking ref Reference as last fetched, or $null when no ref has exactly that name.
+# On Windows Git resolves a ref name typed in another case, so the name is compared with the names Git lists.
+function Get-AgentSharedTargetTip([string] $RepositoryRoot, [string] $Reference) {
+	foreach ($line in @(Invoke-AgentGit @('-C', $RepositoryRoot, 'for-each-ref', '--ignore-case', '--format=%(objectname) %(refname)', $Reference))) {
+		$commit, $name = $line.Split(' ', 2)
+		if ($name.Equals($Reference, [StringComparison]::Ordinal)) { return $commit }
+	}
+	return $null
+}
+
+# A second `/` would make a ref folder, and on Windows Git stores refs of folders that differ only in case under one spelling.
+function Assert-AgentSharedTargetBranchName([string] $Branch) {
+	$valid = (Test-AgentSharedTargetBranch $Branch) -and $Branch.Split('/').Count -eq 2
+	if ($valid) {
+		& git check-ref-format "refs/heads/$Branch"
+		$valid = $LASTEXITCODE -eq 0
+	}
+	if (-not $valid) { throw "Target branch '$Branch' is not a valid shared branch name: it must be 'shared/' followed by exactly one name, without another '/', that Git accepts." }
+}
+
+# Fetches, then returns the commit of the shared branch Branch. Create first publishes that branch at pushed main's commit.
+function Resolve-AgentSharedTargetBranch([string] $RepositoryRoot, [string] $Branch, [switch] $Create) {
+	Assert-AgentSharedTargetBranchName $Branch
+	$pushedMain = Get-AgentPushedMain $RepositoryRoot
+	Invoke-AgentSharedTargetFetch $RepositoryRoot $pushedMain
+	$remotePrefix = "refs/remotes/$($pushedMain.Remote)/"
+	$reference = "$remotePrefix$Branch"
+	if ($Create) {
+		$existing = @(Invoke-AgentGit @('-C', $RepositoryRoot, 'for-each-ref', '--format=%(refname)', "${remotePrefix}shared/"))
+		$taken = @($existing | Where-Object { $_.Equals($reference, [StringComparison]::OrdinalIgnoreCase) })
+		if ($taken.Count -ne 0) { throw "Shared branch '$Branch' cannot be created: '$($taken[0].Substring($remotePrefix.Length))' already exists on '$($pushedMain.Remote)'." }
+		$commit = @(& git -C $RepositoryRoot rev-parse --quiet --verify "$($pushedMain.TrackingReference)^{commit}" 2>$null)
+		if ($LASTEXITCODE -ne 0 -or $commit.Count -ne 1) { throw (Get-AgentUnknownPushedMainMessage $RepositoryRoot) }
+		# The empty lease refuses a branch another computer created at another commit since the fetch.
+		Invoke-AgentGit @('-C', $RepositoryRoot, 'push', '--no-recurse-submodules', '--no-follow-tags', "--force-with-lease=refs/heads/${Branch}:", $pushedMain.Remote, "$($commit[0].Trim()):refs/heads/$Branch") | Out-Null
+	}
+	$tip = Get-AgentSharedTargetTip $RepositoryRoot $reference
+	if ($null -eq $tip) {
+		if (-not $Create) { throw "Shared branch '$Branch' does not exist on '$($pushedMain.Remote)'; -CreateTargetBranch creates it." }
+		# On Windows a new tracking ref takes the spelling of an existing ref folder that differs only in case, such as
+		# the folder `Shared` that an ordinary `git fetch` makes for a branch Shared/<name>.
+		throw "Shared branch '$Branch' was published on '$($pushedMain.Remote)', but '$RepositoryRoot' has no tracking ref with exactly that name, so no session was started."
+	}
+	return $tip
+}
+
 # Session identity is entirely Git-derived: the branch names the session, the Git common directory
 # names the primary checkout, and the baseline is the attribution point the session diverged from.
 # A checkout not on a claude/, codex/, or agy/ session branch skips the worktree-config check and
 # reads, resolving with SessionId $null instead of failing.
 # A session worktree's primary branch is the one recorded in its per-worktree Git config
 # (config.worktree), not the branch the primary checkout currently has checked out.
+# PrimaryReference is the ref PrimaryTip was read from: the local primary branch, or, for a session whose
+# recorded target is shared, that branch's remote-tracking ref as last fetched. The two switches change
+# only such a session: -Fetch fetches before the tip is read, and -AllowMissingTarget returns $null for
+# PrimaryTip, Baseline, and OrphanedBaseline instead of failing when the tracking ref does not exist.
 function Get-AgentWorktreeSessionContext {
-	[CmdletBinding()] param([string] $Worktree)
+	[CmdletBinding()] param([string] $Worktree, [switch] $Fetch, [switch] $AllowMissingTarget)
 	if ([string]::IsNullOrWhiteSpace($Worktree)) { $Worktree = (Get-Location).Path }
 	try { $top = Get-AgentCanonicalPath (Get-AgentWorktreeGitValue $Worktree @('rev-parse', '--show-toplevel') 'repository top-level') }
 	catch { throw "'$Worktree' is not inside a Git worktree: $($_.Exception.Message)" }
@@ -164,7 +242,22 @@ function Get-AgentWorktreeSessionContext {
 		}
 	}
 	else { Get-AgentWorktreeGitValue $primaryRoot @('branch', '--show-current') 'primary branch' }
-	$primaryTip = Get-AgentWorktreeGitValue $primaryRoot @('rev-parse', "refs/heads/$primaryBranch") 'primary tip commit'
+	$context = [pscustomobject]@{
+		Worktree = $top; Branch = $branch; SessionId = $sessionId
+		PrimaryRoot = $primaryRoot; PrimaryBranch = $primaryBranch; PrimaryReference = "refs/heads/$primaryBranch"; PrimaryTip = $null; Baseline = $null
+		OrphanedBaseline = $null
+	}
+	if ($null -ne $sessionId -and (Test-AgentSharedTargetBranch $primaryBranch)) {
+		$pushedMain = Get-AgentPushedMain $primaryRoot
+		$context.PrimaryReference = "refs/remotes/$($pushedMain.Remote)/$primaryBranch"
+		if ($Fetch) { Invoke-AgentSharedTargetFetch $primaryRoot $pushedMain }
+		$primaryTip = Get-AgentSharedTargetTip $primaryRoot $context.PrimaryReference
+		if ($null -eq $primaryTip) {
+			if ($AllowMissingTarget) { return $context }
+			throw "Shared branch '$primaryBranch', the recorded target of '$top', no longer exists on '$($pushedMain.Remote)': there is no '$($context.PrimaryReference)' in '$primaryRoot'."
+		}
+	}
+	else { $primaryTip = Get-AgentWorktreeGitValue $primaryRoot @('rev-parse', $context.PrimaryReference) 'primary tip commit' }
 	# Rewriting the primary branch (a daily history squash) leaves the recorded baseline resolvable but
 	# orphaned, and plain merge-base then resolves to before the rewritten commits, so the session diff
 	# would silently include work already on primary. Accept the recorded baseline only while it is still
@@ -213,15 +306,14 @@ function Get-AgentWorktreeSessionContext {
 		}
 	}
 	if ([string]::IsNullOrWhiteSpace($baseline)) {
-		$forkPoint = @(& git -C $top merge-base --fork-point "refs/heads/$primaryBranch" HEAD 2>$null)
+		$forkPoint = @(& git -C $top merge-base --fork-point $context.PrimaryReference HEAD 2>$null)
 		if ($LASTEXITCODE -eq 0 -and $forkPoint.Count -eq 1) { $baseline = $forkPoint[0].Trim() }
 	}
 	if ([string]::IsNullOrWhiteSpace($baseline)) { $baseline = Get-AgentWorktreeGitValue $top @('merge-base', 'HEAD', $primaryTip) 'merge base with the primary tip' }
-	return [pscustomobject]@{
-		Worktree = $top; Branch = $branch; SessionId = $sessionId
-		PrimaryRoot = $primaryRoot; PrimaryBranch = $primaryBranch; PrimaryTip = $primaryTip; Baseline = $baseline
-		OrphanedBaseline = $orphaned
-	}
+	$context.PrimaryTip = $primaryTip
+	$context.Baseline = $baseline
+	$context.OrphanedBaseline = $orphaned
+	return $context
 }
 
 # The rebase-merge or rebase-apply state directory of a replay in progress in Worktree, or $null.
@@ -408,4 +500,4 @@ function Test-AgentWorktreeBuildInputsChanged([string] $RepositoryRoot, [string]
 	return $run.ExitCode -ne 0
 }
 
-Export-ModuleMember -Function Get-AgentWorktreeSupportedClients, Get-AgentWorktreeSessionId, Format-AgentWorktreeReattachCommand, Get-AgentWorktreePrimaryCheckout, Get-AgentWorktreePrimaryIdentity, Get-AgentWorktreeRecords, Test-AgentWorktreeNoGitOperation, Test-AgentWorktreeAncestor, Set-AgentWorktreeSessionConfig, Get-AgentWorktreeSessionContext, Repair-AgentWorktreeForkPoint, Resume-AgentWorktreeForkPoint, Test-AgentWorktreeBuildInputsChanged
+Export-ModuleMember -Function Get-AgentWorktreeSupportedClients, Get-AgentWorktreeSessionId, Format-AgentWorktreeReattachCommand, Get-AgentWorktreePrimaryCheckout, Get-AgentWorktreePrimaryIdentity, Get-AgentWorktreeRecords, Test-AgentWorktreeNoGitOperation, Test-AgentWorktreeAncestor, Set-AgentWorktreeSessionConfig, Test-AgentSharedTargetBranch, Get-AgentSharedTargetTip, Assert-AgentSharedTargetBranchName, Resolve-AgentSharedTargetBranch, Get-AgentWorktreeSessionContext, Repair-AgentWorktreeForkPoint, Resume-AgentWorktreeForkPoint, Test-AgentWorktreeBuildInputsChanged

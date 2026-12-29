@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "A worker brief cites a snapshot section whose content an earlier card update already moved or resolved",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/b1452060-3cce-4aff-b980-978f62f7a422",
+  "evidence": "selector: AC-2 trial-push brief citing snapshot ## Unresolved decisions 1; result: that section held none after the card update; cost: the implementer recovered the steps from ## Execution card AC-2"
+}

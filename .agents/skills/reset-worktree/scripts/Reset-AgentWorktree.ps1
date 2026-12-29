@@ -12,7 +12,7 @@ Import-Module (Join-Path $scripts 'AgentScriptCommon.psm1') -Force
 Import-Module (Join-Path $scripts 'AgentWorktreeSession.psm1') -Force -DisableNameChecking
 
 try {
-	$context = Get-AgentWorktreeSessionContext
+	$context = Get-AgentWorktreeSessionContext -Fetch
 	if ($null -eq $context.SessionId) { throw "'$($context.Worktree)' is on branch '$($context.Branch)', not a wrapper session branch, so nothing was changed." }
 	$worktree = $context.Worktree
 	$tip = $context.PrimaryTip
