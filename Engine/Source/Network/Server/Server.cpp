@@ -339,7 +339,7 @@ void Server::Receive(std::span<const uint8_t> packetData, ENetPeer* pPeer)
 		if (static_cast<int64_t>(packetData.size()) < contract.iMinimumSize || static_cast<int64_t>(packetData.size()) > contract.iMaximumSize)
 		{
 			RecordContractViolation(*pClient, ContractViolationKind::kCorrupt, "size out of range", packetData[0], static_cast<int64_t>(packetData.size()));
-			// Disconnect an unhandshaken wrong-size Hello immediately; otherwise a mismatched client waits for kHandshakeTimeout after one strike.
+			// Disconnect an unhandshaken wrong-size Hello immediately; otherwise a mismatched client waits until kHandshakeTimeout has passed since its connect event.
 			if (eType == PacketType::kClientHello && !pClient->bHandshakeComplete)
 			{
 				enet_peer_disconnect(pClient->pPeer, 0);
