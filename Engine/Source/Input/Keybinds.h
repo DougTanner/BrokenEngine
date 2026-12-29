@@ -112,7 +112,8 @@ constexpr bool IsGamepadBindableAction(int64_t iActionIndex)
 }
 
 // Formats a key's or gamepad button's player-facing uppercase name ("UNBOUND", "TAB", "F1", "W", "A", "LB", ...)
-// into caller-supplied buffer with zero heap allocation.
+// into caller-supplied buffer with zero heap allocation. FormatVirtualKeyName checks the current ImGui font, so it
+// needs an open ImGui frame.
 std::string_view FormatVirtualKeyName(VirtualKey key, std::span<char> buffer);
 std::string_view FormatGamepadButtonName(GamepadButtons eButton, std::span<char> buffer);
 

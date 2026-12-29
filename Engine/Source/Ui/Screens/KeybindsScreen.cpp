@@ -107,6 +107,7 @@ void KeybindsScreen::Render()
 	fActionColumnWidth += kfKeybindColumnGutterPixels * UiScale();
 
 	// Fixed bind-button widths independent of current binding text so clicking or rebinding never reflows columns.
+	// No key or gamepad button name is wider than the prompt measured here, so each width covers its full label set.
 	float fKeyboardButtonWidth = std::max(MenuButtonsWidth({TranslatedString(StandardString::kStringPressKey), TranslatedString(StandardString::kStringUnbound), TranslatedString(StandardString::kStringPrimary), TranslatedString(StandardString::kStringSecondary)}), kfKeybindKeyboardButtonMinimumWidthPixels * UiScale());
 	float fGamepadButtonWidth = std::max(MenuButtonsWidth({TranslatedString(StandardString::kStringPressButton), TranslatedString(StandardString::kStringUnbound), TranslatedString(StandardString::kStringGamepad)}), kfKeybindGamepadButtonMinimumWidthPixels * UiScale());
 

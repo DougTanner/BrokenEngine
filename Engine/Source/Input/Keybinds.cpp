@@ -150,33 +150,17 @@ std::string_view FormatVirtualKeyName(VirtualKey key, std::span<char> buffer)
 		default:          break;
 	}
 
-	uint32_t uiScanCode = MapVirtualKeyW(uiCode, MAPVK_VK_TO_VSC);
-	if (uiScanCode != 0)
+	// The cast keeps the low 16 bits, dropping the top bit MapVirtualKeyW sets to mark a dead key.
+	char32_t cCharacter = std::towupper(static_cast<wint_t>(MapVirtualKeyW(uiCode, MAPVK_VK_TO_CHAR)));
+	if (cCharacter == U'#')
 	{
-		wchar_t pcWideName[64] {};
-		int64_t iWideLength = GetKeyNameTextW(static_cast<LONG>(uiScanCode << 16), pcWideName, static_cast<int>(std::size(pcWideName)));
-		if (iWideLength > 0)
-		{
-			for (int64_t i = 0; i < iWideLength; ++i)
-			{
-				pcWideName[i] = static_cast<wchar_t>(std::towupper(static_cast<wint_t>(pcWideName[i])));
-			}
+		return CopyKeyNameToBuffer("HASH", buffer);
+	}
 
-			int64_t iUtf8Length = WideCharToMultiByte(CP_UTF8, 0, pcWideName, static_cast<int>(iWideLength), buffer.data(), static_cast<int>(buffer.size()) - 1, nullptr, nullptr);
-			if (iUtf8Length > 0)
-			{
-				buffer[static_cast<size_t>(iUtf8Length)] = '\0';
-				std::string_view keyName(buffer.data(), static_cast<size_t>(iUtf8Length));
-				if (keyName == "#")
-				{
-					return CopyKeyNameToBuffer("HASH", buffer);
-				}
-				if (keyName.back() != '#' && !keyName.contains("##"))
-				{
-					return keyName;
-				}
-			}
-		}
+	// The font check also rejects 0, the result for a key with no character.
+	if (ImGui::GetFont()->IsGlyphInFont(static_cast<ImWchar>(cCharacter)))
+	{
+		return EncodeKeyNameToBuffer(std::u32string_view(&cCharacter, 1), buffer);
 	}
 
 	int64_t iLength = std::snprintf(buffer.data(), buffer.size(), "KEY 0x%02X", static_cast<unsigned int>(uiCode));
