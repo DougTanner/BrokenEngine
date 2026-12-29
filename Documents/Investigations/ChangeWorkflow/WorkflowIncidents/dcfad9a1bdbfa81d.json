@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "a preparation probe script ran Git commands in the session worktree after a path error",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/565b664e-9f09-4223-a60f-3ce033c530a3",
+  "evidence": "selector: git checkout --detach; result: the probe moved the session worktree HEAD off its branch; cost: the planner restored the branch and main rechecked HEAD, skip-worktree marks, reflog, and stashes"
+}

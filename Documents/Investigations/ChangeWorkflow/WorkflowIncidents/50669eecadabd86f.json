@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/plan-alternatives",
+  "symptom": "a blind researcher read the claimed Plan its worker rules exclude",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/565b664e-9f09-4223-a60f-3ce033c530a3",
+  "evidence": "selector: Reuse axis researcher; result: it read the excluded Plan in the same call that loaded the worker rules; cost: the Reuse comparison was not fully blind"
+}

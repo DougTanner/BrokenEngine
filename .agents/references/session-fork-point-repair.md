@@ -45,7 +45,12 @@ untracked work in a uniquely named stash, replays session commits, and restores
 local work with its index. The stash is retained on success and failure, and is
 never dropped; the helper's diagnostic identifies it by SHA and, where Git
 commands finish what a rerun cannot, ends with them. A failed restoration leaves
-the resulting state for manual resolution.
+the resulting state for manual resolution. The stash does not hold Git-ignored
+files, and Git replaces or deletes one without notice where the incoming version
+tracks a file at its path, under its path, or in place of a folder that contains
+it. This loss is accepted, here and in the other scripts that move a session
+worktree, private project clone, or primary checkout to a new commit (session
+setup, claim, reset, and landing).
 
 ## Conflict resolution
 

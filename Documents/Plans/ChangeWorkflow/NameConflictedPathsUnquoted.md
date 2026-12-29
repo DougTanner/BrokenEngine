@@ -84,8 +84,3 @@ Check each in a disposable repository by calling
    message names `café.txt` in its list of unmerged paths.
 4. For `plain.txt`, the path list and the `reset` command have the same form as
    before the change.
-
-## Notes
-
-`RefuseReplayOverIgnoredFiles.md` in this folder changes another function of the
-same script. The order does not matter.
