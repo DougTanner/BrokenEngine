@@ -19,7 +19,8 @@
 # order.
 # Violation kinds: order, blank-missing and blank-extra are fixable; unresolved and common are not. A
 # common violation is a quoted include, at any conditional depth, resolving under Common/ in a file
-# outside Common/ and Tools/ (rule 47d: those files reach common:: headers through Pch.h). Without
+# outside Common/ and Tools/ (rule 47d: those files reach common:: headers through Pch.h);
+# Common/DebugDefines.h is not counted, because it holds only preprocessor macros. Without
 # -Fix the script only reports. With -Fix it rewrites each file whose violations are all fixable,
 # replacing only the rewritten segments' lines and keeping the BOM, line endings and final newline, and
 # leaves every other file byte-identical. Stdout carries one broken-engine-include-order/v1 JSON
@@ -195,7 +196,7 @@ function Test-IncludeFile([string] $File) {
 		for ($line = 0; $line -lt $lines.Count; $line++) {
 			$match = [regex]::Match($lines[$line], $script:IncludePattern)
 			if (-not $match.Success -or $match.Groups[1].Value -ne '"') { continue }
-			if ((Resolve-Include $File $match.Groups[2].Value) -notmatch '^Common/') { continue }
+			if ((Resolve-Include $File $match.Groups[2].Value) -notmatch '^Common/(?!DebugDefines\.h$)') { continue }
 			$violations.Add([ordered]@{ path = $File; line = $line + 1; kind = 'common' })
 			$fixable = $false
 		}
