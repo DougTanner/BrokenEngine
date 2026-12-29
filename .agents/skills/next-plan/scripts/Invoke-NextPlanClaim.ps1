@@ -452,33 +452,37 @@ try {
  $privateSync=[ordered]@{}
  if($hasCarriedSync){
   $carriedFrom=if($carriedSync.PSObject.Properties.Name -ccontains 'from' -and -not [string]::IsNullOrWhiteSpace([string]$carriedSync.from)){[string]$carriedSync.from}else{$context.SessionHead}
-  $carriedTo=if($carriedSync.PSObject.Properties.Name -ccontains 'to' -and -not [string]::IsNullOrWhiteSpace([string]$carriedSync.to)){[string]$carriedSync.to}else{$context.PrimaryTip}
-  $result.sync=[ordered]@{fastForwarded=$true;from=$carriedFrom;to=$carriedTo}
+  # The baseline, unlike HEAD, leaves out the session's own unlanded commits.
+  $result.sync=[ordered]@{from=$carriedFrom;to=$context.Baseline}
   if($carriedSync.PSObject.Properties.Name -ccontains 'privateProjects' -and $null -ne $carriedSync.privateProjects){
    foreach($prop in $carriedSync.privateProjects.PSObject.Properties){
-    $range=[ordered]@{from=[string]$prop.Value.from;to=[string]$prop.Value.to}
+    # A clone that is gone keeps the unresolved name, so its range still counts as changed.
+    $range=[ordered]@{from=[string]$prop.Value.from;to='HEAD'}
     $privateSync[$prop.Name]=$range
-    foreach($ps in $privateStates){if($ps.Name -ceq $prop.Name){$ps.Sync=$range;break}}
+    foreach($ps in $privateStates){if($ps.Name -ceq $prop.Name){$range.to=$ps.Head;$ps.Sync=$range;break}}
    }
    if($privateSync.Count -gt 0){$result.sync.privateProjects=$privateSync}
   }
  }
+ # Stores only where each range starts; a retry takes the ends from where the session and its clones are then.
  function Save-PartialSync {
   if(-not $result.Contains('sync')){return}
+  $starts=[ordered]@{from=$result.sync.from;privateProjects=[ordered]@{}}
+  foreach($entry in $privateSync.GetEnumerator()){$starts.privateProjects[$entry.Key]=[ordered]@{from=$entry.Value.from}}
   [void][IO.Directory]::CreateDirectory((Split-Path -Parent $partialSyncPath))
-  [IO.File]::WriteAllText($partialSyncPath,($result.sync|ConvertTo-Json -Depth 16 -Compress),[Text.UTF8Encoding]::new($false))
+  [IO.File]::WriteAllText($partialSyncPath,($starts|ConvertTo-Json -Depth 16 -Compress),[Text.UTF8Encoding]::new($false))
  }
  function Clear-PartialSync {
   if(Test-Path -LiteralPath $partialSyncPath -PathType Leaf){Remove-Item -LiteralPath $partialSyncPath -Force}
  }
  function Record-EngineSync {
-  if($result.Contains('sync')){$result.sync.to=$context.PrimaryTip}else{$result.sync=[ordered]@{fastForwarded=$true;from=$context.SessionHead;to=$context.PrimaryTip}}
+  if($result.Contains('sync')){$result.sync.to=$context.PrimaryTip}else{$result.sync=[ordered]@{from=$context.SessionHead;to=$context.PrimaryTip}}
  }
  function Record-PrivateSync($State,[string]$From,[string]$To){
   $rangeFrom=if($privateSync.Contains($State.Name)){[string]$privateSync[$State.Name].from}else{$From}
   $State.Sync=[ordered]@{from=$rangeFrom;to=$To}
   $privateSync[$State.Name]=$State.Sync
-  if(-not $result.Contains('sync')){$result.sync=[ordered]@{fastForwarded=$true;from=$context.SessionHead;to=$context.PrimaryTip}}
+  if(-not $result.Contains('sync')){$result.sync=[ordered]@{from=$context.SessionHead;to=$context.PrimaryTip}}
   $result.sync.privateProjects=$privateSync
  }
  $requestedPlan=$Plan
