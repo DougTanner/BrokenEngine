@@ -85,8 +85,8 @@
 #     Repair-SessionForkPoint.ps1 -Advance -Baseline <this -Baseline>, handing a non-zero exit to an implementer, and
 #     passes the reported baseline as -Baseline to the next run. Else with a round owed it prints the prepare rows, each
 #     When evaluated on D(B) (/update-affected-code only when L is absent or closed done, /update-claude-docs only before
-#     a words round), then the -StartRound row after every printed row except /agent-harness, which it also waits for when
-#     the round runs /verify-acceptance.
+#     a words round, /agent-harness and the edit-interleaved checks only before a round that runs /verify-acceptance),
+#     then the -StartRound row after every printed row.
 #     -StartRound freezes the round and prints its review rows and its close row, or, when the frozen diffs owe none,
 #     the done output with no ref moved. On a session branch that owes a sync (per Get-SessionSyncRequirement) it freezes
 #     nothing and prints the default run's output; on any other session branch it first refuses while -Baseline does
@@ -225,10 +225,9 @@ $openDispatch = 'Start only a printed row that has no running worker and no hand
 	"is satisfied; the close row's fill rule governs a returned handoff. Headings add no wait."
 $prepareDispatch = 'Start a printed row that has no running worker once its after clause, if any, is satisfied, unless a passing ' +
 	'worker handoff returned since the session baseline — or an earlier passing game, ModelViewer, or DataPacker /compile or ' +
-	'/agent-harness handoff reusable across syncs under .agents/references/change-workflow.md Step 4 (buildInputsChanged: false on ' +
-	'every sync since it ran, with no synced-diff file-list inspection) — or a passing main-run Invoke-StaticChecks.ps1 result at ' +
-	'the current baseline still applies to the current edited inputs, covers every target its scope now names, and satisfies the ' +
-	'row''s scope conditions; a row whose worker is still running waits for its handoff, which that test then decides. Always run a ' +
+	'/agent-harness handoff reusable across syncs under .agents/references/change-workflow.md Step 4 — or a passing main-run ' +
+	'Invoke-StaticChecks.ps1 result at the current baseline still applies to the current edited inputs, covers every target its ' +
+	'scope now names, and satisfies the row''s scope conditions; a row whose worker is still running waits for its handoff, which that test then decides. Always run a ' +
 	'printed -StartRound once its after clause, if any, is satisfied. Headings add no wait.'
 
 # Renders the active rows of a table in its order. Each row's dependency key is Name. After holds predecessor
@@ -555,8 +554,8 @@ try {
 				Scope = "rerun this script's default run with the current -Baseline, -Tier, and switches, adding -HarnessChecks when an accepted finding's " +
 					"remedy is a non-edit-interleaved harness check, and, when an accepted finding's remedy is an edit-interleaved check, first recording " +
 					'it as an execution-card criterion via a /prepare-change card update (per /compile ## Purpose) and passing -EditInterleavedChecks; ' +
-					"a finding whose remedy is a build, the static checks, an edit-interleaved check, or a harness check goes to that run's /compile, " +
-					'Invoke-StaticChecks.ps1, edit-interleaved checks, or /agent-harness row' }
+					"a finding whose remedy is a build or the static checks goes to that run's /compile or Invoke-StaticChecks.ps1 row, and one " +
+					'whose remedy is an edit-interleaved check or a harness check to the next row of its kind a run prints' }
 		)))
 		Exit-Printed ([string[]] $lines.ToArray())
 	}
@@ -581,8 +580,13 @@ try {
 		'no card check: a check marked before the first edit runs only its edited-tree part, taking its unedited-tree result from ' +
 		'the brief, where main supplies the pre-edit observed value or a readable evidence path and selector, keyed by its ' +
 		'Pre-edit checks criterion ID, and one observing only the unedited tree (a pre-change red run or baseline run) does not run ' +
-		'again; plus each non-edit-interleaved harness check an accepted review finding names as its remedy that the card lacks, on ' +
-		'the edited tree, briefed as the numbered step sequence /agent-harness ## Inputs defines, written from that finding'
+		'again; plus each non-edit-interleaved harness check an accepted review finding names as its remedy that the card lacks and ' +
+		'the harness rules of .agents/references/execution-card.md ## Template allow, on the edited tree, briefed as the numbered ' +
+		'step sequence /agent-harness ## Inputs defines, written from that finding; once a run of these checks has returned, only ' +
+		'these run again, with no dispatch when none is left: the checks it left failed or blocked, a process check that failed ' +
+		'outside any criterion, and the checks whose observed result a later edit can change (for a sync, as the ' +
+		'.agents/references/change-workflow.md Step 4 reuse bullet decides), the brief naming card checks by criterion ID and giving ' +
+		"the process check as a step sequence like a finding's check"
 	if ($Landing) { $runnerScope += '; before /finalize-changes' }
 
 	if ($StartRound) {
@@ -667,6 +671,9 @@ try {
 	$staticChecksScope = if ($waitsForWorktreeCliBuild) { "-IncludeUntracked; wait only for the WorktreeCli candidate /compile (other target builds run in parallel)$staticChecksSkipSuffix" } else { "-IncludeUntracked$staticChecksSkipSuffix" }
 	$staticChecksAfter = if ($waitsForWorktreeCliBuild) { @('/update-affected-code', '/code-style-review', '/update-vcxproj', 'edit-interleaved checks', '/compile') } else { @('/update-affected-code', '/code-style-review', '/update-vcxproj', 'edit-interleaved checks') }
 
+	$runsAcceptance = $plan.Phase -ceq 'acceptance' -or $plan.Carried -ccontains '/verify-acceptance'
+	$editInterleavedRow.When = $EditInterleavedChecks -and $runsAcceptance
+
 	# The prepare rows in strict topological order (every declared edge points from an earlier row to a later row).
 	$table = @(
 		@{ Step = $implement; When = $t.updateAffectedCode -and $afterDone; Role = 'implementer'; Name = '/update-affected-code'; Mode = ''; Scope = "the slices' changed C++ and GLSL"; After = @() }
@@ -679,15 +686,13 @@ try {
 		@{ Step = $review; When = $t.overEngineeringReview; Role = 'fresh implementer'; Name = '/over-engineering-review validator'; Mode = ''
 			Scope = "the finder's removal candidates; skipped when it returns none"; After = @('Invoke-StaticChecks.ps1', '/over-engineering-review finder') }
 		@{ Step = $cleanup; When = $plan.Phase -ceq 'words' -and $plan.DW.triggers.updateClaudeDocs; Role = 'implementer'; Name = '/update-claude-docs'; Mode = ''; Scope = 'changed C++ and GLSL'; After = @('review') }
-		@{ Step = $acceptance; When = [bool] $HarnessChecks; Role = 'runner'; Name = '/agent-harness'; Mode = ''; Scope = $runnerScope; After = @('edit-interleaved checks', '/compile') }
+		@{ Step = $acceptance; When = $HarnessChecks -and $runsAcceptance; Role = 'runner'; Name = '/agent-harness'; Mode = ''; Scope = $runnerScope; After = @('edit-interleaved checks', '/compile') }
 	)
-	$runsAcceptance = $plan.Phase -ceq 'acceptance' -or $plan.Carried -ccontains '/verify-acceptance'
-	$waitKeys = @($table | Where-Object { $_.When -and ($_.Name -cne '/agent-harness' -or $runsAcceptance) } | ForEach-Object { $_.Name })
 	$command = "pwsh -NoProfile -NonInteractive -File .agents/scripts/Get-ChangeWorkflowSteps.ps1 -RepositoryRoot . -Baseline $Baseline -Tier $Tier"
 	if ($Landing) { $command += ' -Landing' }
 	if ($HarnessChecks) { $command += ' -HarnessChecks' }
 	if ($EditInterleavedChecks) { $command += ' -EditInterleavedChecks' }
-	$table += @{ Step = $review; When = $true; Role = 'main'; Name = '-StartRound'; Mode = ''; Scope = "$command -StartRound"; After = [string[]] $waitKeys; Final = $true }
+	$table += @{ Step = $review; When = $true; Role = 'main'; Name = '-StartRound'; Mode = ''; Scope = "$command -StartRound"; After = [string[]] @($table | ForEach-Object { $_.Name }); Final = $true }
 	Exit-Printed ([string[]] (Format-Rows $table $prepareDispatch).ToArray())
 }
 catch {

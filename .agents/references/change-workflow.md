@@ -352,9 +352,11 @@ Reuse the remaining Step 3 results, then run slices in parallel.
 - across syncs (never inspecting the synced diff), reuse a Step 3 pre-edit or
   session post-edit result observing only a game, ModelViewer, or DataPacker
   `/compile` build or `/agent-harness` run of it only when every sync since it
-  ran reported `buildInputsChanged: false` and later edits left its inputs
-  unchanged; any other sync (`true`, `null`, omitted) or check
-  (`Invoke-StaticChecks.ps1` reads excluded Markdown) is stale.
+  ran reported `buildInputsChanged: false` and no later edit can change its
+  result; any other sync (`true`, `null`, omitted) or check
+  (`Invoke-StaticChecks.ps1` reads excluded Markdown) is stale, except that a
+  passed post-edit `/agent-harness` result survives any sync that replayed
+  without a conflict, which is no later edit.
 - remaining or stale `before the first edit` checks use Step 3's executor rule;
   edit-interleaved checks follow `/compile` `## Purpose` (executor runs builds).
 - `implementer` runs `/implement-plan` for each disjoint slice — every tier.
@@ -393,15 +395,17 @@ Full landing-gate builds and acceptance sign-off remain acceptance-table work
 checks; visual and rendering features use
 `.agents/references/visual-verification.md` instead).
 
-A path nothing reaches today (a rejection, ASSERT, or recovery path no existing
-harness command or ordinary save file triggers) is verified by code reading,
-plus the build when code changed; the execution card, when one exists, says so.
-Never propose a new harness command or a hand-edited file only to observe it.
-Temporary verification edits (`kTemp` logs, log-level changes, other temporary
-code) are always allowed, with no permission asked and no backup; wrap each in
-a block that opens with a `// TEMP START` line and closes with a `// TEMP END`
-line. Removing a block also restores any pre-existing line its edit changed to
-its baseline text, which Git holds.
+An `/agent-harness` criterion that code reading plus a build settles (root
+`AGENTS.md` Live verification), or a path nothing reaches today (a rejection,
+ASSERT, or recovery path no existing harness command or ordinary save file
+triggers), is verified by code reading, plus the build when code changed; the
+execution card, when one exists, says so. Never propose a new harness command
+or a hand-edited file only to observe such a path. Temporary verification edits
+(`kTemp` logs, log-level changes, other temporary code) are always allowed, with
+no permission asked and no backup; wrap each in a block that opens with a
+`// TEMP START` line and closes with a `// TEMP END` line. Removing a block also
+restores any pre-existing line its edit changed to its baseline text, which Git
+holds.
 
 <!-- session-context-part: Change Workflow, Steps 6-9, Convergence, and Risk tiers (continued from the previous part) -->
 #### Step 6 — Review and resolve correctness
@@ -442,17 +446,15 @@ The step script drives review rounds:
   to land the verified core and file the rest as follow-up Plans, back out the
   churning sub-part, or keep fixing.
 
-<important if="a post-edit runner /agent-harness dispatch is live or Step 6/7 edits C++, GLSL, or data inputs">
+<important if="a post-edit runner /agent-harness dispatch is live or has returned">
 While a post-edit `runner /agent-harness` is live, hold any `/compile`
 targeting the same executables or writing its Shared/Local data packs
 (including Local ModelViewer or sibling builds sharing the data owner per
 `.agents/skills/compile/references/runtime-data-mode.md`
 `## Build invocation and derived properties`) and any writer to
 `Common/DataFile.h` until `runner` releases its claim (`/agent-harness`
-`## When to use`). After held edits or Step 6/7 C++, GLSL, or data-input
-rebuilds, rebuild as needed, rerun `/agent-harness` (or affected checks per
-`/agent-harness` `## Handoff`), and route `NEEDS_ACTION` to
-`/resolve-findings`.
+`## When to use`). Route its `NEEDS_ACTION` to `/resolve-findings`; the step
+script's next `/agent-harness` row states what runs again.
 </important>
 
 Main reruns the step script at a round close's rerun row and after every other

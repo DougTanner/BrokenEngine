@@ -35,16 +35,15 @@ Acceptance checks rules:
 - A criterion for new or fixed behavior names a check the unedited tree could
   not pass. A bug-fix criterion (one stating a defect no longer occurs) also
   names its pre-change red run: an `/external-diagnose-bug` `Reproducing signal`
-  row in `Decisive checks`, a run on a build of the unedited tree (a run
-  needing a Local build takes the route in
-  `.agents/skills/compile/references/runtime-data-mode.md` `## Mode selection`),
-  or, for a defect in the instruction prose `/progressive-disclosure-review`
-  reviews, a baseline read that shows the defect unambiguously, citing the
-  defective rule by path and line and the case it mishandles.
+  row in `Decisive checks`; a baseline read, for any kind of file, that shows
+  the defect unambiguously, citing the defective code or rule by path and line
+  and the case it mishandles; or, only when neither shows it, a run on a build
+  of the unedited tree (a run needing a Local build takes the route in
+  `.agents/skills/compile/references/runtime-data-mode.md` `## Mode selection`).
 - A criterion compared against the unedited tree (such as an unchanged result)
-  names that pre-change baseline run (a baseline read for that instruction
-  prose) and records its exact reproducing inputs (or fixture path) alongside
-  the baseline observation.
+  names its pre-change baseline: a baseline read when that shows the old result
+  unambiguously, and otherwise a baseline run that records its exact reproducing
+  inputs (or fixture path) alongside the baseline observation.
 - Mark each red run on a build of the unedited tree and each pre-change
   baseline run other than a baseline read with `before the first edit` — the
   literal text the Change Workflow Plan review and Implement and propagate
@@ -65,16 +64,23 @@ Acceptance checks rules:
   fail. Settle it by a code read of the general fix when the agent settling it
   is confident the change is correct because it is small and self-contained,
   and otherwise by a run.
-- A performance-gain criterion covers one independent optimization, states it
-  is reverted on failure, and cites
+- A timing measurement, a before/after pixel baseline, or the replay manifest
+  matrix goes on the card only when the user's request or the claimed Plan asks
+  for that result, and then runs its recipe in full. A performance-gain
+  criterion covers one independent optimization, states it is reverted on
+  failure, and cites
   `.agents/skills/agent-harness/references/command-reference.md`
   `## Durable caveats` for timing rules and `/agent-harness` `## Inputs` for
   build configurations.
-- An `/agent-harness` check selects its build configuration per
+- Every `/agent-harness` check selects its build configuration per
   `.agents/skills/agent-harness/SKILL.md` `## Inputs` and names a reaching
   command from that command reference or the project's
-  `Projects/<Project>/Documents/AgentHarness.md`. When none reaches the path,
-  use the code reading `.agents/references/change-workflow.md` (Run targeted
-  pre-review checks) prescribes.
+  `Projects/<Project>/Documents/AgentHarness.md`. First apply the code-reading
+  rule for `/agent-harness` criteria in `.agents/references/change-workflow.md`
+  (Run targeted pre-review checks). A card holds at most one `/agent-harness`
+  scenario that launches the game on the edited tree, apart from each requested
+  check of the bullet above. That scenario names the runtime fact root
+  `AGENTS.md` Live verification allows a launch for, and every check it settles
+  shares its launch and setup.
 - Visual/rendering criteria use `.agents/references/visual-verification.md`
   without an `/agent-harness` command or pre-edit red harness run.

@@ -46,9 +46,10 @@ fields, leaving edit prescriptions and caller audits to downstream steps:
 
 - `Root cause` — one sentence with `file:line` (keyed per key on multi-key
   diagnosis rows).
-- `Proposed acceptance check` (omit on diagnosis rows) — harness scenario or
-  replay determinism check where applicable, else any check settling the signal
-  (e.g. `/compile`, profiling baseline, or inspection).
+- `Proposed acceptance check` (omit on diagnosis rows) — the check that settles
+  the signal (e.g. inspection, `/compile`, or a profiling baseline); a harness
+  scenario or replay determinism check only where root `AGENTS.md` Live
+  verification allows a launch.
 - `Instrumentation removed` — `yes` with the marker searched, or `none added`.
 - `Wrap-up options` (diagnosis row, including `BLOCKED`) — per key or sub-part,
   [`change-workflow.md`](../../references/change-workflow.md) Review and resolve

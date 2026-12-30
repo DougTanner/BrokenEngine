@@ -76,14 +76,19 @@ keys before step 20 and handoff.
 
 ### Reproduce and minimize
 
-7. Rerun a runnable signal; recheck static or captured evidence against the
-   same symptom. Either way, confirm it produces the user's failure mode and
+7. Take a harness signal's step 6 result without rerunning it; rerun any other
+   runnable signal; recheck static or captured evidence against the same
+   symptom. In each case, confirm it produces the user's failure mode and
    capture the exact symptom text, wrong value, or timing. Done when that
    confirmation and capture are in hand.
 8. Shrink the scenario one element at a time — inputs, units, cells, config,
    steps — re-running after each cut, or narrow the inspected code path or
-   captured evidence without losing what proves the failure. Done when removing
-   any remaining element makes the failure disappear.
+   captured evidence without losing what proves the failure. Cut a harness
+   scenario by reading instead, and confirm it in one run only when a cut
+   changed it; keep the step 6 scenario and its red result when nothing was cut
+   or that run stays green. Done when removing any remaining element makes the
+   failure disappear, or, for a harness scenario, when that run goes red or the
+   step 6 scenario is kept.
 
 ### Rank hypotheses
 
@@ -142,8 +147,9 @@ keys before step 20 and handoff.
       after removing all `// TEMP` blocks and before rerunning the reproducer
       below;
     - whenever a reproducing signal exists (for either a standalone diagnosis or
-      a keyed diagnosis row), it still goes red — rerun it when it is runnable,
-      recheck the inspection or capture when it is not. If that rerun no longer
+      a keyed diagnosis row), it still goes red — rerun a harness signal only
+      when a build changed since its last red run, rerun any other runnable
+      signal, and recheck an inspection or capture. If that rerun no longer
       reproduces the failure, do not mark the cause or key proven; report the
       failed rerun, return `BLOCKED` on a standalone diagnosis, or mark the key
       `BLOCKED` on a diagnosis row and continue any remaining keys.

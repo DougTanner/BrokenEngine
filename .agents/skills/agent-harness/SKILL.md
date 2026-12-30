@@ -1,12 +1,11 @@
 ---
 name: agent-harness
 description: >-
-  Drive the Broken Engine client/server for automated verification. Use for
-  non-visual runtime-observable acceptance criteria, replay determinism,
-  non-visual harness checks in a plan's Verification section, user requests to
-  launch, drive, query, or screenshot the game or ModelViewer, or GPU frame or
-  RenderDoc capture analysis (visual/rendering verification uses
-  visual-verification.md).
+  Drive the Broken Engine client/server for automated verification. Use for the
+  harness checks an execution card holds or an accepted review finding names,
+  replay determinism included, user requests to launch, drive, query, or
+  screenshot the game or ModelViewer, or GPU frame or RenderDoc capture analysis
+  (visual/rendering verification uses visual-verification.md).
 allowed-tools: [PowerShell]
 ---
 
@@ -20,11 +19,12 @@ viewer.
 
 ## When to use
 
-- A non-visual runtime-observable acceptance criterion or a replay determinism
-  check (visual/rendering verification uses
+- An `/agent-harness` check, replay determinism included, that the execution
+  card holds or an accepted review finding names as its remedy, each only as the
+  harness rules of [`execution-card.md`](../../references/execution-card.md)
+  `## Template` allow (visual/rendering verification uses
   [`visual-verification.md`](../../references/visual-verification.md)).
-- The user asks to launch, drive, query, or screenshot the game or ModelViewer,
-  or a plan's Verification section requests a non-visual harness check.
+- The user asks to launch, drive, query, or screenshot the game or ModelViewer.
 - A request for GPU frame capture or RenderDoc capture analysis.
 - Any user request to launch the game for their own play or testing: always,
   with no further prompting, run the
@@ -84,8 +84,9 @@ or that the run ends. A brief may supply its step sequence by citing the
 execution card's file path plus `## Execution card`; `runner` reads only the
 card's `/agent-harness` checks that do not interleave file edits with builds
 (excluding edit-interleaved checks routed to `implementer` per
-[`/compile`](../compile/SKILL.md) `## Purpose`) and runs them in card order
-using each check's non-numeric criterion ID and 4-part shape from
+[`/compile`](../compile/SKILL.md) `## Purpose`) and runs them — only those whose
+criterion IDs the brief adds, when it adds any — in card order using each
+check's non-numeric criterion ID and 4-part shape from
 [`../../references/execution-card.md`](../../references/execution-card.md).
 The launch for the user and a release-only recovery (`## When to use`) take no
 step sequence.

@@ -71,6 +71,10 @@ and the handoff this run returns.
    pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-HarnessClaim.ps1 -RepositoryRoot '<absolute adopted worktree>' -Session '<short task label>' -Project '<Project>' -Owner '<owner token>' | Tee-Object -Variable out; $exitCode = $LASTEXITCODE; Add-Content -LiteralPath '<envelope path>' -Value (@('', '## Claim') + @(@($out) | ForEach-Object { '', '```json', "$_", '```' })); exit $exitCode
    ```
 
+   - Claim only once everything that needs no running game is done: the paths
+     and values of steps 16, 17, and 20, step 37's setup recipe, any derived
+     data copy, and step 36's driver scripts, which take the claim result's
+     values as parameters.
    - It takes the game project from `-Project`, the project step 3 named, and
      the data directory from that project's build records, which `/compile`
      writes
@@ -128,15 +132,18 @@ and the handoff this run returns.
    - The launch-script calls below pass the claim result's `gameDataDirectory`
      as their `-GameDataDirectory`. Only when the approved acceptance needs
      derived data, such as a deliberately corrupted pack, make a real byte copy
-     of that `gameDataDirectory` after the claim that keeps every `.manifest`
-     unchanged, never links to it, under `<absolute adopted worktree>\Temp`
-     with the layout suffix kept, because the launch script derives the project
-     from it, such as
-     `<absolute adopted worktree>\Temp\<label>\Projects\<Name>\Platforms\VisualStudio2026\Output\Data`,
-     and pass the copy only as the launch calls' `-GameDataDirectory`; the
-     scenario derives the copy. Delete the copy's `Temp\<label>` directory when
-     the run ends with nothing launched or once its last release (step 39)
-     returns exit `0`; otherwise name its path under `Evidence`.
+     before the claim of the `/p:GameDataDirectory` directory the `/compile`
+     result reports, one that keeps every `.manifest` unchanged, never links to
+     it, under `<absolute adopted worktree>\Temp` with the layout suffix kept,
+     because the launch script derives the project from it, such as
+     `<absolute adopted worktree>\Temp\<label>\Projects\<Name>\Platforms\VisualStudio2026\Output\Data`;
+     the scenario derives the copy. Pass the copy only as the launch calls'
+     `-GameDataDirectory`, and only when the claim result's `gameDataDirectory`
+     is the directory it was made from; otherwise release (step 39) and return
+     `BLOCKED` with one `Residuals` row naming both directories. Delete the
+     copy's `Temp\<label>` directory when the run ends with nothing launched or
+     once its last release (step 39) returns exit `0`; otherwise name its path
+     under `Evidence`.
    - Add `-Configuration <name>` only for a build other than `Debug`.
 
 6. Use only the provisioned primary AgentHarness output that claim resolved.
@@ -236,10 +243,12 @@ and the handoff this run returns.
      `worktree` field are standard JSON escaping of the Windows path, not nested
      or stringified JSON.
 
-10. During a non-harness phase that may exceed five minutes, run
-    `lock heartbeat --key default --owner '<owner token>'`; otherwise quit and
-    release before the phase, then reclaim afterward. Done when every such phase
-    is covered by that heartbeat or by that quit-and-reclaim.
+10. Release (step 39) before any phase that needs no running game, such as a
+    build or a diagnosis, and reclaim (step 5) afterward only when a live step
+    remains. Only for a wait inside the run that may exceed
+    `$StaleHeartbeatSeconds` in `Invoke-HarnessClaim.ps1`, run
+    `lock heartbeat --key default --owner '<owner token>'`. Done when no such
+    phase holds the lock and that heartbeat covers every such wait.
 
 ### Ownership and takeover
 
@@ -517,10 +526,12 @@ and the handoff this run returns.
     - `launch.md` owns the concrete argument values and the evidence check
       around this call.
 
-25. To quit a role before a relink, a relaunch, or a release, send `quit`,
-    wait for the exact numeric `pid` from the role's latest launch result, and
-    run the process check's `Check`. Done when that PID is gone and that
-    `Check` result is classified and reported through step 33.
+25. To quit a role before a relaunch, or for a scenario step that must observe
+    the quit, send `quit`, wait for the exact numeric `pid` from the role's
+    latest launch result, and run the process check's `Check`; any other
+    release needs no separate quit, because the release script quits both roles
+    itself. Done when that PID is gone and that `Check` result is classified
+    and reported through step 33.
 
     - Use this independent shell call with the role's port and retained PID:
 
@@ -668,12 +679,16 @@ and the handoff this run returns.
 
 ### Lifecycle and release
 
-39. After every successful, failed, crashed, or abandoned launch attempt,
-    use the release block in [`launch.md`](launch.md#launch), except after a
-    `launch.<role>-running` refusal, which follows its own route there. Done
-    when that block returns a release result or its failure is reported.
-    Reconcile a missing or ambiguous result as `launch.md` directs before
-    retrying.
+39. As soon as the last command that needs the running game returns, and after
+    every failed, crashed, or abandoned launch attempt, use the release block in
+    [`launch.md`](launch.md#launch), with two exceptions: a
+    `launch.<role>-running` refusal follows its own route there, and any release
+    while no role has started under the current claim uses that route's
+    `-OwnedRolesOnly` call with no PID, because the block could quit another
+    session's game. Read logs, captures, and driver output after that release,
+    except what a later command of the run depends on. Done when that call
+    returns a release result or its failure is reported. Reconcile a missing or
+    ambiguous result as `launch.md` directs before retrying.
 
 40. For log review, keep each role's latest launch receipt with a non-null
     `pid`. Done when step 42 has a receipt for each role that started.
@@ -775,8 +790,9 @@ apply. Any other holder is foreign and left untouched.
 47. Run the scenario steps the brief supplies under
     [`../SKILL.md`](../SKILL.md) `## Inputs`, in their numbered order, inside
     the claim, readiness, retry, and release mechanics of the steps above. Done
-    when every runtime-observable criterion is settled or `BLOCKED` and the
-    handoff in [`../SKILL.md`](../SKILL.md) is returned.
+    when every criterion the brief selects, or the last bullet below derives, is
+    settled or `BLOCKED` and the handoff in [`../SKILL.md`](../SKILL.md) is
+    returned.
 
     - The brief's steps fix the setup, action, and observation: never add,
       reorder, or substitute a scenario step. Step 37's hub recipe, step 38's
@@ -811,8 +827,9 @@ apply. Any other holder is foreign and left untouched.
       recovery.
     - A worker running this skill inside its own task has no such brief: it
       runs plan-provided runtime steps when present, otherwise derives the
-      smallest live checks for runtime-observable criteria only, and steps
-      37-38 and those `## Rules` entries govern its whole check design.
+      smallest live checks only for what root `AGENTS.md` Live verification
+      allows a launch for, and steps 37-38 and those `## Rules` entries govern
+      its whole check design.
 
 ## Rules
 

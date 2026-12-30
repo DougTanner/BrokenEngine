@@ -182,9 +182,13 @@ membership, filter, and exception rules. Build commands: `/compile`.
 
 ## Key Patterns
 
-- Live verification: invoke `/agent-harness` for all harness operations —
-  launching and driving the client/server, sim setup, UI input, state queries,
-  screenshots, logs, replay determinism checks.
+- Live verification: many sessions share this machine's one harness lock, so,
+  except where the user asks for a launch, launch the game only for a runtime
+  fact that code reading plus a build cannot settle, and settle it in one run,
+  as short as that fact allows, with no repeat of a settled check, tuning run,
+  optional check, or unrequested long measurement. Invoke `/agent-harness` for
+  all harness operations — launching and driving the client/server, sim setup,
+  UI input, state queries, screenshots, logs, replay determinism checks.
 - C++ conventions: `.agents/references/cpp-conventions.md`.
 - Trust policy is set by data direction: the server fully validates every
   client-to-server record and every grid save, answering a bad value under the

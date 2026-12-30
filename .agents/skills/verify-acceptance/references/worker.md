@@ -61,8 +61,10 @@ as the `query_profile` caveat in
   observation instead.
 - A retained criterion whose check has not been run yet fails with the missing
   check named; it is never a pass with a caveat.
-- Evidence must come from the stage's current bytes. Re-read or re-run a check
-  whose inputs changed after it first ran.
+- Evidence must hold for the stage's current bytes. Re-read or re-run a check
+  when a later edit changed bytes its result depends on; for a sync after an
+  `/agent-harness` run, the reuse bullet of the Implement and propagate step in
+  [`change-workflow.md`](../../../references/change-workflow.md) decides.
 - Never produce, reuse, or update a landing acceptance table, per
   [`../SKILL.md`](../SKILL.md) `## When to use`.
 - Report a proven leftover that no approved criterion covers under `Residuals`.

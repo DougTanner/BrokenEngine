@@ -15,7 +15,7 @@ merely no old errors:
 2. For literal per-tick CRC diffs, also send
    `set_log_level {"category":"Replay","level":"Verbose"}` on a freshly `reset`
    single-coord server (`status.activeCoords` length 1, no `inject_payload`
-   spawn, no cell crossing). After step 6, read appended server `--log-file`
+   spawn, no cell crossing). After the release, read appended server `--log-file`
    lines through the first `End replay [0-9]+, looping` (excluding later loops)
    and diff initial (`Checksum DifferenceStreamWriter <tick>:`) and update
    (`Checksum DifferenceStreamWriter Update <tick>:`) writer records against
@@ -30,14 +30,17 @@ merely no old errors:
 6. Send `replay_play`; require `replaying:true` and `paused:false`. Call server
    `flush_logs` while checking appended server `--log-file` lines for
    `End replay [0-9]+, looping` (proves every reader finished the first loop).
-7. Send `flush_logs` to both roles and check appended `--log-file` lines past
-   both verified baselines (`[Rr]eplay|CRC|[Cc]hecksum|[Dd]esync`; `BLOCKED` if
-   either log is unavailable). Require no new replay-persistence/read failure,
-   `LogDifferences CRC Client`, checksum-mismatch, `CONFIRMED DESYNC`, or
-   unresolved-CRC error; never treat silence as pass, count pre-baseline lines,
-   or fail on speculative reconciliation alone.
+7. Send `flush_logs` to both roles and record each `--log-file` end offset
+   (`BLOCKED` if either log is unavailable).
 8. Send `replay_play` again to cancel. Require a later status with
    `replaying:false`, `recording:false`, and `paused:false`.
+9. After the release ([`worker.md`](worker.md) step 39), check both logs' lines
+   between each verified baseline and its step 7 end offset
+   (`[Rr]eplay|CRC|[Cc]hecksum|[Dd]esync`). Require no new
+   replay-persistence/read failure, `LogDifferences CRC Client`,
+   checksum-mismatch, `CONFIRMED DESYNC`, or unresolved-CRC error; never treat
+   silence as pass, count pre-baseline lines, or fail on speculative
+   reconciliation alone.
 
 #### Replay manifest v6 integrity and generation matrix
 

@@ -35,9 +35,9 @@ confirm the root cause, stop before writing the snapshot and return the form
 
 ## Harness criteria
 
-When the card's `Acceptance checks` field turns an `/agent-harness` criterion
-taken from the claimed Plan into a code reading, also return that criterion as a
-weakened-criterion row.
+A claimed Plan's `/agent-harness` criterion that the card's `Acceptance checks`
+rules turn into a code reading is not weakened: return no weakened-criterion row
+for it.
 
 ## Project completion duties
 

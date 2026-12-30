@@ -99,15 +99,16 @@ inputs, and the handoff form live in [`../SKILL.md`](../SKILL.md).
     out-of-scope boundary enforceable, and each acceptance criterion carrying
     an initially decisive check and expected result, with a named independent
     signal for any duplicate check. Done when each of those is verified.
-22. Check each `/agent-harness` criterion against the command references the
-    `Acceptance checks` field in `.agents/references/execution-card.md`
-    `## Template` names. If that check or other evidence proves a criterion
+22. Check the card's `/agent-harness` criteria against every harness rule of
+    the `Acceptance checks` field in `.agents/references/execution-card.md`
+    `## Template`, including the command references it names. If a criterion
+    breaks one of those rules, or that check or other evidence proves it
     unverifiable in the available environment, report a must-fix finding with
     an achievable replacement (for a path nothing reaches today, the code
     reading that field prescribes) or a meaningful user decision; do not
     defer it to an end-of-session waiver. Done when every `/agent-harness`
-    criterion is checked and every criterion proved unverifiable carries that
-    finding.
+    criterion is checked and every criterion that breaks a rule or is proved
+    unverifiable carries that finding.
 
 ## Rules
 

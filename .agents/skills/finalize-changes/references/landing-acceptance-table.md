@@ -37,7 +37,9 @@ diff.
 3. Confirm every handoff still applies to this diff. The review-round check of
    the `-Landing` run decides whether review handoffs still apply; a later
    change invalidates any other handoff only where it changed bytes that
-   handoff's result depends on.
+   handoff's result depends on; for a sync after an `/agent-harness` run, the
+   reuse bullet of the Implement and propagate step in
+   [`change-workflow.md`](../../../references/change-workflow.md) decides.
 4. Inventory ignored/non-worktree state from the same run's `landing.porcelain`
    and `landing.submodules` rows, recording exact path, owner/persistence
    contract, evidence, and `unchanged`, `intentionally persisted`, `restored`,
