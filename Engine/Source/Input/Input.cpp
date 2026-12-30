@@ -20,7 +20,7 @@ constexpr int64_t kiTotalKeyActionCount = kiEngineKeyActionCount + kiGameKeyActi
 
 struct KeybindsFile
 {
-	static constexpr int64_t kiVersion = 3;
+	static constexpr int64_t kiVersion = 4;
 
 	ActionBindings pBindings[kiTotalKeyActionCount] {};
 };
