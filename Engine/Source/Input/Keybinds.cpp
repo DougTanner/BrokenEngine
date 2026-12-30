@@ -17,6 +17,7 @@ constexpr EngineKeyActionDescriptor kpEngineKeyActionDescriptors[static_cast<siz
 {
 	{.pcId = "KeybindOpenChat",       .eLabel = StandardString::kStringOpenChat},
 	{.pcId = "KeybindToggleObserver", .eLabel = StandardString::kStringToggleObserver},
+	{.pcId = "KeybindMap",            .eLabel = StandardString::kStringToggleMap},
 	{.pcId = "KeybindCameraForward",  .eLabel = StandardString::kStringCameraForward},
 	{.pcId = "KeybindCameraBack",     .eLabel = StandardString::kStringCameraBack},
 	{.pcId = "KeybindCameraLeft",     .eLabel = StandardString::kStringCameraLeft},
@@ -222,6 +223,7 @@ std::span<const KeyAction> VisibleEngineKeyActions()
 	{
 		KeyAction::kOpenChat,
 		KeyAction::kToggleObserver,
+		KeyAction::kToggleMap,
 		KeyAction::kCameraMoveForward,
 		KeyAction::kCameraMoveBack,
 		KeyAction::kCameraMoveLeft,

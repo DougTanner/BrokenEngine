@@ -430,7 +430,7 @@ void HudScreen::RenderFocusedOwnedEntityPanel(float fTarget)
 			float fHoldButtonWidth = ImGui::CalcTextSize("Hold (-2147483648,-2147483648)").x + 2.0f * ImGui::GetStyle().FramePadding.x;
 			if (ImGui::Button(pcHoldLabel, ImVec2(fHoldButtonWidth, 0.0f)))
 			{
-				// The map takes the pick (MapScreen::Render).
+				// The map takes the pick (Game::RenderMap).
 				gpGame->mFleetSelection.mHoldPickFleetGuid = pFleet->guid;
 				gpGame->ToggleMap();
 			}

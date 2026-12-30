@@ -92,6 +92,9 @@ Global: `gpInput` — constructed in `Main.cpp`, polled only from
   setting), retains proportional strength, and is separately blocked by focus
   loss, physical-input suppression, gamepad mode, or a hovered ImGui window.
   The combined vector scales down only when its length exceeds 1.
+- The map screen is toggled by `KeyAction::kToggleMap`, also in
+  `GameBase::ProcessInput`; `../Ui/Screens/AGENTS.md` `## Map Screen` owns when
+  that key and the pause input act on the map.
 - Gamepad mode engages when either thumbstick's `|x| + |y|` exceeds the
   threshold; mouse movement or a KBM whitelist key (configured camera-move
   bindings, arrows, numpad 1/2/3/5, LMB/RMB) flips back. New movement keys must
@@ -111,7 +114,7 @@ Global: `gpInput` — constructed in `Main.cpp`, polled only from
   (`ImGuiContext::PlatformImeData.WantTextInput` from the last rendered frame),
   the keyboard belongs to the UI: `KeyboardPressed` reports no press except for
   Tab, and free-camera keys add no movement. The Tab exception retains raw
-  rising-edge detection and existing game eligibility, modal, and chat gates.
+  rising-edge detection and each action's eligibility, modal, and chat gates.
   Mouse, gamepad, the KBM-mode whitelist, and scroll ownership are unaffected,
   and the previous snapshot still advances. A key pressed before the field's
   first rendered active frame can still reach a binding.

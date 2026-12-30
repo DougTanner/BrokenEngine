@@ -660,6 +660,8 @@ void CameraBase::ResetForSession()
 	mfShadowTexelFraming = 0.0f;
 	mfLightingTexelFraming = 0.0f;
 	mVecVisualErrorOffset = {};
+	// Close the map with no ease, so no world-hidden frame runs over the menu.
+	mbFramingOverride = false;
 }
 
 void CameraBase::RestoreFraming(float fFraming)

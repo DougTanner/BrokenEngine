@@ -20,15 +20,15 @@ calls Sound.
 1. Purpose & Scope
 -------------------
 Every pixel the player sees is drawn by ImGui through the engine standard menu
-screens, the engine ChatScreen, and the game HUD and map screen under
+screens, the engine ChatScreen and MapScreen, and the game HUD under
 Ui/Screens/, rendered by the engine ImGuiManager. This document governs their
 layout. Text color, panel fills, borders, and button chrome are not layout —
 they live in the per-theme tables and are deliberately excluded so a theme edit
 never touches a screen's geometry.
 
 Files:
-  Engine/Source/Ui/Screens/                                (standard player menus)
-  Projects/TestGame/Source/Ui/Screens/          (HUD, map screen)
+  Engine/Source/Ui/Screens/                                (standard menus, map screen)
+  Projects/TestGame/Source/Ui/Screens/          (HUD)
   Engine/Source/Graphics/Managers/ImGuiManager.cpp         (ThemePalettes — colors)
   Engine/Source/Ui/MenuUtils.cpp                         (kpMenuChromes — colors)
 

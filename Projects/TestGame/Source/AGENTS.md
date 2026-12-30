@@ -39,11 +39,8 @@ itself and on-demand cell creation are engine-owned
   polls its own keys through `engine::InputPoll`; its call order within
   `GameBase::ProcessInput` is in
   `../../../Documents/Architecture/FrameUpdatePipeline.md`
-  `## Client Main Loop`. Everything it does is `kbDebugInput`-only except
-  `GameKeyAction::kToggleMap` (defaults in `kpDefaultGameKeybinds` and metadata
-  in `DescribeKeybind` in `Input/GameKeybinds.h`) and the pause input closing an
-  open map, which both follow the map input contract in `Ui/Screens/AGENTS.md`,
-  and the `kbFreeCamera`-only main-menu Backspace (`Graphics/AGENTS.md`).
+  `## Client Main Loop`. Everything it does is `kbDebugInput`-only except the
+  `kbFreeCamera`-only main-menu Backspace (`Graphics/AGENTS.md`).
 - Agent commands are game-dispatched, but transport, synthetic input, UI
   snapshots, the build-agnostic shared handlers, and the client-generic and
   server-generic handlers are engine-owned; the dispatcher tries the engine

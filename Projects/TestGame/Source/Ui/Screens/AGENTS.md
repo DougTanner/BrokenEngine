@@ -1,14 +1,14 @@
 # Game UI Screens
 
-The HUD, the map screen, and the game extension of engine TweaksScreen. The
-standard player-facing menus are engine-owned
-(`../../../../../Engine/Source/Ui/Screens/AGENTS.md`), which also owns the
-shared authoring rules every screen follows — `game::kfUiReferenceHeight`
-scaling, workbuffer-backed localized text, opaque-rect registration,
-label-as-automation-API, font balance, panel fill, hover animation, and buttons
-a click never moves. Visual placement and hierarchy follow
-`../../../../../Documents/UserInterfaceDesign.txt`; this document owns the
-runtime contracts of the screens that remain here.
+The HUD, what the game adds to the engine map screen, and the game extension of
+engine TweaksScreen. The standard player-facing menus and the map screen are
+engine-owned (`../../../../../Engine/Source/Ui/Screens/AGENTS.md`), which also
+owns the shared authoring rules every screen follows —
+`game::kfUiReferenceHeight` scaling, workbuffer-backed localized text,
+opaque-rect registration, label-as-automation-API, font balance, panel fill,
+hover animation, and buttons a click never moves. Visual placement and hierarchy
+follow `../../../../../Documents/UserInterfaceDesign.txt`; this document owns
+the runtime contracts of the screens that remain here.
 
 ## Shared Contracts
 
@@ -63,36 +63,16 @@ runtime contracts of the screens that remain here.
   focused owned entity, on mouse proximity.
 - The three HUD-specific layout fractions and the HUD's own composition stay
   game-local, named.
-- The map screen is a full-screen overlay: an opaque background, each shown
-  cell's islands as their templates' baked top-down pictures, and the world's
-  cell hexagons, projected at ground level through the live camera, all at the
-  map opacity. The placements come from the client's own island-chain generation
-  per shown cell, never from the client's cells. Each cell draws only its
-  `CentredIslands`, so an island listed in several cells draws once with no
-  double blend, and because that picture can overhang its cell, the cell cull
-  and ring bound reach past the hexagon by the largest template's half footprint
-  diagonal. The map is open exactly while the camera's framing override is set
-  and not releasing, so no separate open flag exists; TAB is admitted in
-  gameplay with no menu open and on the Debug main menu in `UiState::kPause`. It
-  eases the override out to the map framing, or releases it back to the world
-  framing, which the map never changes, so cells and islands load for the
-  gameplay view. In gameplay with no menu open, the pause input
-  (`MenuInputFlags::kPauseMenu`) closes an open map the same way instead of
-  opening the Pause Menu. Opacity is zero while the framing override is
-  inactive; while active, including release, it is a log-scale function of the
-  rendered framing, so the fade matches the camera through a reversal mid-ease;
-  at full opacity the frame is a world-hidden frame
-  (`../../../../../Engine/Source/Graphics/AGENTS.md`
-  `## Frame and Resource Lifecycle`). A session reset closes an open map with no
-  ease. The map framing, the fully-opaque framing, and the ease length are the
-  game Tweaks Map sliders, unpersisted and at their defaults outside
-  `kbDebugInput` builds; their ranges keep the opaque framing above the ceiling
-  and at or below every map framing, so the map always reaches full opacity. A
-  map framing or ease-length change applies at the next toggle.
-- The map also draws a dot at each live fleet flagship from the server's latest
-  marker list, the player's own fleets and other players' in different colors
-  (`kMapOwnFleetMarkerColor`, `kMapOtherFleetMarkerColor`). The client session
-  requests that list while the map is open (`../../Network/Client/AGENTS.md`).
+- The game adds to the engine map
+  (`../../../../../Engine/Source/Ui/Screens/AGENTS.md` `## Map Screen`) through
+  `Game::RenderMap` and `Game::ToggleMap`. The game Tweaks Map sliders set the
+  engine's map values, which stay at their defaults outside `kbDebugInput`
+  builds.
+- `Game::RenderMap` draws a dot at each live fleet flagship from the server's
+  latest marker list, the player's own fleets and other players' in different
+  colors (`kMapOwnFleetMarkerColor`, `kMapOtherFleetMarkerColor`). The client
+  session requests that list while the map is open
+  (`../../Network/Client/AGENTS.md`).
 - The hold button opens the map in hold pick mode for its fleet. A left click on
   a hovered cell, while no menu, Tweaks, or chat editor
   (`ChatLog::IsAnyEditorOpen`) is open and ImGui is not capturing the mouse

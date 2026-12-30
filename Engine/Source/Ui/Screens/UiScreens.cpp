@@ -6,12 +6,12 @@
 #include "Ui/Screens/GraphicsMenuScreen.h"
 #include "Ui/Screens/KeybindsScreen.h"
 #include "Ui/Screens/MainMenuScreen.h"
+#include "Ui/Screens/MapScreen.h"
 #include "Ui/Screens/ModalScreen.h"
 #include "Ui/Screens/PauseMenuScreen.h"
 #include "Ui/Screens/SoundMenuScreen.h"
 
 #include "Ui/Screens/HudScreen.h"
-#include "Ui/Screens/MapScreen.h"
 #include "Game.h"
 
 namespace engine
@@ -25,7 +25,7 @@ static std::unique_ptr<SoundMenuScreen> spSoundMenuScreen;
 static std::unique_ptr<GameSettingsScreen> spGameSettingsScreen;
 static std::unique_ptr<KeybindsScreen> spKeybindsScreen;
 static std::unique_ptr<game::HudScreen> spHudScreen;
-static std::unique_ptr<game::MapScreen> spMapScreen;
+static std::unique_ptr<MapScreen> spMapScreen;
 static std::unique_ptr<ChatScreen> spChatScreen;
 
 void CreateUiScreens()
@@ -38,7 +38,7 @@ void CreateUiScreens()
 	spGameSettingsScreen = std::make_unique<GameSettingsScreen>();
 	spKeybindsScreen = std::make_unique<KeybindsScreen>();
 	spHudScreen = std::make_unique<game::HudScreen>();
-	spMapScreen = std::make_unique<game::MapScreen>();
+	spMapScreen = std::make_unique<MapScreen>();
 	spChatScreen = std::make_unique<ChatScreen>();
 }
 

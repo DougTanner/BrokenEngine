@@ -44,10 +44,12 @@ is engine-owned in
 display-frame raw snapshot and produces menu and camera input; engine menu
 policy runs next (quit, then the modal gate, chat gate, cursor, engine toggles
 and debug-control requests such as save, load, replay, reset, time-speed, and
-pause), all before `Game::ProcessGameMenuInput`. Pause/back-out runs between
-that call and the Observer poll, so the game can use the pause input first by
-clearing `MenuInputFlags::kPauseMenu`. The modal and chat gates return early,
-skipping `Game::ProcessGameMenuInput`, pause/back-out, and the Observer poll;
+pause), then the map step, which reads the map key first and the pause input
+second, then `Game::ProcessGameMenuInput`. Pause/back-out runs between that call
+and the Observer poll, so the map step and the game can use the pause input
+first by clearing `MenuInputFlags::kPauseMenu`. The modal and chat gates return
+early, skipping the map step, `Game::ProcessGameMenuInput`, pause/back-out, and
+the Observer poll;
 [Poll Lifetime](../../Engine/Source/Input/AGENTS.md#poll-lifetime) owns how
 [`Input::EndPoll`](../../Engine/Source/Input/Input.cpp) advances the previous
 snapshot.
@@ -61,7 +63,7 @@ flowchart LR
 ```mermaid
 %%{init: {'theme': 'default'}}%%
 flowchart LR
-    beginPoll["Input::BeginPoll"] --> policy["Engine menu policy"] --> gameInput["Game::ProcessGameMenuInput"] --> pauseBackOut["Pause/back-out"] --> observerToggle["Observer toggle"] --> completePoll["Input::EndPoll"] --> clientUpdate["GameBase::ClientUpdate"]
+    beginPoll["Input::BeginPoll"] --> policy["Engine menu policy"] --> mapInput["Map key and pause input"] --> gameInput["Game::ProcessGameMenuInput"] --> pauseBackOut["Pause/back-out"] --> observerToggle["Observer toggle"] --> completePoll["Input::EndPoll"] --> clientUpdate["GameBase::ClientUpdate"]
 ```
 
 ## Server Main Loop

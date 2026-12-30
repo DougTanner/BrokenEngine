@@ -1,19 +1,23 @@
 #include "Game.h"
 
 #include "Input/Input.h"
+#include "Ui/Screens/MapScreen.h"
 
 #include "Frame/Collections/Ships/ShipHitboxes.h"
 #include "Frame/Collections/Ships/ShipQueries.h"
 #include "Graphics/Camera.h"
-#include "Input/GameKeybinds.h"
 #include "Ui/Localization.h"
-#include "Ui/MapWrappers.h"
 
 namespace game
 {
 
 static constexpr float kfCameraShakeAdd = 0.25f;
 static constexpr float kfCameraShakeMax = 1.0f;
+
+#if defined(BT_CLIENT)
+constexpr ImVec4 kMapOwnFleetMarkerColor(0.2f, 0.5f, 1.0f, 1.0f);
+constexpr ImVec4 kMapOtherFleetMarkerColor(0.2f, 0.9f, 0.3f, 1.0f);
+#endif // BT_CLIENT
 
 Game::Game()
 : common::Singleton<Game>(gpGame, this)
@@ -149,34 +153,57 @@ void Game::UpdateCameraShake()
 	}
 }
 
-bool Game::MapOpen() const
-{
-	return engine::gpCamera->mbFramingOverride && !engine::gpCamera->mbFramingOverrideReleasing;
-}
-
 void Game::ToggleMap()
 {
-	// gMapFraming and gMapBlendSeconds are read only here, so a slider change to either takes effect at the next toggle.
+	GameBase::ToggleMap();
 	if (!MapOpen())
 	{
-		engine::gpCamera->SetFramingOverride(gMapFraming.mfCurrent, gMapBlendSeconds.mfCurrent);
-	}
-	else
-	{
-		engine::gpCamera->ReleaseFramingOverride(gMapBlendSeconds.mfCurrent);
-		// Closing the map by any path, TAB included, cancels a hold pick.
+		// Closing the map by any path, the map key included, cancels a hold pick.
 		mFleetSelection.mHoldPickFleetGuid = {};
 	}
 }
 
-float Game::MapOpacity() const
+void Game::RenderMap(engine::MapScreen& rMapScreen)
 {
-	if (!engine::gpCamera->mbFramingOverride)
+	bool bHoldPick = !(mFleetSelection.mHoldPickFleetGuid == FleetGuid {});
+
+	// Fleet navigation never moves a flagship into the origin, so a hold pick cannot hover it.
+	std::optional<engine::HoveredCell> optionalHoveredCell = rMapScreen.RenderCells(bHoldPick ? std::optional<engine::GridCoord>(engine::kOriginCoordinate) : std::nullopt);
+
+	for (const GameMessages::MapFleetMarker& rMarker : mMapFleetMarkers)
 	{
-		return 0.0f;
+		bool bOwn = (rMarker.uiFlags & GameMessages::MapFleetMarkersMessage::kuiOwnFlag) != 0;
+		rMapScreen.RenderDot(rMarker.coordinate, rMarker.f2Position, bOwn ? kMapOwnFleetMarkerColor : kMapOtherFleetMarkerColor);
 	}
 
-	return std::clamp(std::log(engine::gpCamera->RenderFraming() / kfFramingMaximum) / std::log(gMapOpaqueFraming.mfCurrent / kfFramingMaximum), 0.0f, 1.0f);
+	if (!optionalHoveredCell.has_value())
+	{
+		return;
+	}
+
+	// The map draws under every other screen in every UI state, so a click while a menu, Tweaks, or a chat editor is
+	// open, or while ImGui captures the mouse, picks nothing.
+	if (bHoldPick && meUiState == engine::UiState::kNone && !engine::gbShowImGui && !mChatLog.IsAnyEditorOpen()
+	 && !ImGui::GetIO().WantCaptureMouse && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+	{
+		FleetGuid pickFleetGuid = mFleetSelection.mHoldPickFleetGuid;
+		ToggleMap();
+
+		// Only HudScreen updates mFleetSelection.mFleetNavigationControl, and only for the focused flagship, so a
+		// pending mark set for any other fleet would compare against the wrong key.
+		const Fleet* pFleet = mFleetSelection.FocusedFleet();
+		engine::NetworkUiControl<FleetNavigationKey>& rNavigationControl = mFleetSelection.mFleetNavigationControl;
+		bool bServerReplaying = engine::gpClient != nullptr && (engine::gpClient->mStateFlags & engine::Client::ClientStateFlags::kServerReplaying);
+		if (pFleet != nullptr && pFleet->guid == pickFleetGuid && ClientOwnedEntityIdentifier() == pFleet->flagshipGlobalId
+		 && pFleet->eBehaviour == FleetBehaviour::kStayInCell && !(optionalHoveredCell->coordinate == pFleet->holdCoordinate)
+		 && !(rNavigationControl.mFlags & engine::NetworkUiControlFlags::kPending) && !bServerReplaying)
+		{
+			rNavigationControl.mFlags.Set(engine::NetworkUiControlFlags::kPending);
+			gpClientSession->SendFleetNavigationRequest(pFleet->guid, pFleet->navigationDelaySeconds.count(), FleetBehaviour::kStayInCell, optionalHoveredCell->coordinate);
+		}
+	}
+
+	rMapScreen.RenderHoverLabel(*optionalHoveredCell);
 }
 #endif // BT_CLIENT
 
@@ -201,8 +228,6 @@ void Game::ResetGameState()
 	mClientOwnedEntities.clear();
 	mFleetSelection.Clear();
 	mMapFleetMarkers.clear();
-	// Close the map with no ease, so no world-hidden frame runs over the menu.
-	engine::gpCamera->mbFramingOverride = false;
 	static_cast<Camera&>(*engine::gpCamera).ClearSubscriptionAnchor();
 	mfPreviousClientArmor = 0.0f;
 #endif
@@ -221,28 +246,8 @@ engine::StandardMenuModel Game::GetStandardMenuModel() const
 #endif // BT_CLIENT
 
 #if defined(BT_CLIENT)
-void Game::ProcessGameMenuInput(const engine::InputPoll& rInputPoll, engine::MenuInput& rMenuInput)
+void Game::ProcessGameMenuInput(const engine::InputPoll& rInputPoll, [[maybe_unused]] engine::MenuInput& rMenuInput)
 {
-	if (rInputPoll.Pressed(GameKeyAction::kToggleMap))
-	{
-		bool bToggleMap = !(mGameFlags & engine::GameFlags::kMainMenu) && meUiState == engine::UiState::kNone;
-		if constexpr (kbDebugInput)
-		{
-			bToggleMap |= (mGameFlags & engine::GameFlags::kMainMenu) && meUiState == engine::UiState::kPause;
-		}
-		if (bToggleMap)
-		{
-			ToggleMap();
-		}
-	}
-
-	// Must follow the map key: a map opened after this check would sit under the Pause Menu the same poll's pause input opens.
-	if (rMenuInput.flags & engine::MenuInputFlags::kPauseMenu && meUiState == engine::UiState::kNone && MapOpen())
-	{
-		ToggleMap();
-		rMenuInput.flags.Set(engine::MenuInputFlags::kPauseMenu, false);
-	}
-
 	if constexpr (kbFreeCamera)
 	{
 		if (rInputPoll.KeyboardPressed(VK_BACK) && (mGameFlags & engine::GameFlags::kMainMenu))

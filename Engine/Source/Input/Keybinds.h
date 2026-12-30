@@ -59,6 +59,7 @@ enum class KeyAction : uint8_t
 {
 	kOpenChat,
 	kToggleObserver,
+	kToggleMap,
 	kCameraMoveForward,
 	kCameraMoveBack,
 	kCameraMoveLeft,

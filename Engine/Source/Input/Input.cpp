@@ -20,7 +20,7 @@ constexpr int64_t kiTotalKeyActionCount = kiEngineKeyActionCount + kiGameKeyActi
 
 struct KeybindsFile
 {
-	static constexpr int64_t kiVersion = 2;
+	static constexpr int64_t kiVersion = 3;
 
 	ActionBindings pBindings[kiTotalKeyActionCount] {};
 };
@@ -35,6 +35,7 @@ constexpr ActionBindings kpDefaultEngineKeybinds[kiEngineKeyActionCount]
 {
 	{.pKeys = {VirtualKey::FromWin32(VK_RETURN), VirtualKey::Unbound()}, .eGamepadButton = {}}, // kOpenChat
 	{.pKeys = {VirtualKey::FromWin32(VK_OEM_3),  VirtualKey::Unbound()}, .eGamepadButton = {}}, // kToggleObserver
+	{.pKeys = {VirtualKey::FromWin32(VK_TAB),    VirtualKey::Unbound()}, .eGamepadButton = {}}, // kToggleMap
 	{.pKeys = {VirtualKey::FromWin32('W'),       VirtualKey::Unbound()}, .eGamepadButton = {}}, // kCameraMoveForward
 	{.pKeys = {VirtualKey::FromWin32('S'),       VirtualKey::Unbound()}, .eGamepadButton = {}}, // kCameraMoveBack
 	{.pKeys = {VirtualKey::FromWin32('A'),       VirtualKey::Unbound()}, .eGamepadButton = {}}, // kCameraMoveLeft

@@ -19,6 +19,13 @@ log removes each row it handles.
 
 ## Entries
 
+- 2026-12-29 claude/f99358ac-8e04-4455-a646-6c34ba24d371 —
+  Projects/TestGame/Source/Input/GameKeybinds.h:25 — let each game give the
+  engine's Keybinds screen one list of finished rows (action index, ID, label)
+  instead of a list of actions plus a function describing each one; a game with
+  no keys of its own then supplies only an empty list — makes unnecessary:
+  Projects/TestGame/Source/Input/GameKeybinds.h:25 (the `DescribeKeybind` stub
+  that is never called)
 - 2026-12-29 claude/7309871e-26a6-41fa-af03-9684e4a1fa5d —
   Engine/Source/Network/Client/ClientSessionRuntime.cpp:17-122 — 11,041 tokens
   in the file. Player-key persistence and signing form a cohesive unit for a
@@ -241,8 +248,7 @@ log removes each row it handles.
   `ClientSession::OnServerLoad` and `Game::ResetGameState` each keep their own
   list of client state to clear, and the map fleet markers were once missing
   from the first; behavior is correct today — have the server load call
-  `Game::ResetGameState` in place of its duplicate clears, moving the line that
-  closes the map to `CameraBase::ResetForSession` so an open map stays open
+  `Game::ResetGameState` in place of its duplicate clears
 - 2026-12-23 claude/cb787bdd-bb7a-46d9-a69b-98329db7c2ed —
   `Engine/Source/Profile/ProfileManager.cpp:330` — the list of root GPU timers
   is written out separately in the capture label colors, `RootMicroseconds` and

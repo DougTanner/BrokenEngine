@@ -30,6 +30,9 @@ namespace engine
 class Replay;
 struct ActiveFrameReference;
 #endif // BT_SERVER
+#if defined(BT_CLIENT)
+class MapScreen;
+#endif // BT_CLIENT
 
 enum class MenuFlags : uint64_t
 {
@@ -204,6 +207,15 @@ public:
 	void ChangeFrameToGame();
 	void ApplyStandardMenuAction(StandardMenuAction eAction);
 	void LeaveSettingsScreen();
+
+	// The map is open while the camera's framing override is set and not releasing.
+	bool MapOpen() const;
+	// The map overlay's opacity, from the rendered framing on a log scale: 0 at the gameplay ceiling, 1 at the opaque framing.
+	float MapOpacity() const;
+	// A game may declare its own ToggleMap and RenderMap, which hide these two, so engine code calls both only through
+	// game::gpGame.
+	void ToggleMap();
+	void RenderMap(MapScreen& rMapScreen);
 
 	static void BuildMenuIslandPlacement(int64_t iIndex, std::vector<IslandPlacement>& rOutput);
 	// Developer main-menu island browser index into gpIslandTerrain->mIslandCrcsByArea (largest footprint first);

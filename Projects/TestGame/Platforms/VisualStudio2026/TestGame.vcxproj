@@ -277,7 +277,6 @@
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\Screens\GameSettingsScreen.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\Screens\GraphicsMenuScreen.h" />
     <ClInclude Include="..\..\Source\Ui\Screens\HudScreen.h" />
-    <ClInclude Include="..\..\Source\Ui\Screens\MapScreen.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\Screens\MainMenuScreen.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\LocalizationBase.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\MenuUtils.h" />
@@ -285,7 +284,6 @@
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\Screens\PauseMenuScreen.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\Screens\SoundMenuScreen.h" />
     <ClInclude Include="..\..\Source\Ui\LightingWrappers.h" />
-    <ClInclude Include="..\..\Source\Ui\MapWrappers.h" />
     <ClInclude Include="..\..\Source\Ui\ParticleWrappers.h" />
     <ClInclude Include="..\..\Source\Ui\SmokeWrappers.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\HexShieldWrappersBase.h" />
@@ -315,6 +313,8 @@
     <ClInclude Include="..\..\..\..\Engine\Data\Shaders\ShaderWaterLayout.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Graphics\Render\WaterUniformsInternal.h" />
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\ExplosionWrappersBase.h" />
+    <ClInclude Include="..\..\..\..\Engine\Source\Ui\MapWrappersBase.h" />
+    <ClInclude Include="..\..\..\..\Engine\Source\Ui\Screens\MapScreen.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\..\..\Common\ErrorUtils.cpp" />
@@ -527,7 +527,6 @@
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\GameSettingsScreen.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\GraphicsMenuScreen.cpp" />
     <ClCompile Include="..\..\Source\Ui\Screens\HudScreen.cpp" />
-    <ClCompile Include="..\..\Source\Ui\Screens\MapScreen.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\MainMenuScreen.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\ModalScreen.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\PauseMenuScreen.cpp" />
@@ -550,6 +549,7 @@
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterMainUniforms.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\WaterFoamUniforms.cpp" />
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\ShadowUniforms.cpp" />
+    <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\MapScreen.cpp" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\..\..\Engine\Data\Shaders\Lighting\AreaLight.frag" />

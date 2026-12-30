@@ -615,9 +615,6 @@
     <ClInclude Include="..\..\Source\Ui\SmokeWrappers.h">
       <Filter>Game\Ui</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\Source\Ui\MapWrappers.h">
-      <Filter>Game\Ui</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\HexShieldWrappersBase.h">
       <Filter>Engine\Ui</Filter>
     </ClInclude>
@@ -876,9 +873,6 @@
     <ClInclude Include="..\..\Source\Ui\Screens\HudScreen.h">
       <Filter>Game\Ui\Screens</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\Source\Ui\Screens\MapScreen.h">
-      <Filter>Game\Ui\Screens</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\Screens\MainMenuScreen.h">
       <Filter>Engine\Ui\Screens</Filter>
     </ClInclude>
@@ -956,6 +950,12 @@
     </ClInclude>
     <ClInclude Include="..\..\..\..\Engine\Source\Ui\ExplosionWrappersBase.h">
       <Filter>Engine\Ui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\Engine\Source\Ui\MapWrappersBase.h">
+      <Filter>Engine\Ui</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\Engine\Source\Ui\Screens\MapScreen.h">
+      <Filter>Engine\Ui\Screens</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
@@ -1554,9 +1554,6 @@
     <ClCompile Include="..\..\Source\Ui\Screens\HudScreen.cpp">
       <Filter>Game\Ui\Screens</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\Source\Ui\Screens\MapScreen.cpp">
-      <Filter>Game\Ui\Screens</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\MainMenuScreen.cpp">
       <Filter>Engine\Ui\Screens</Filter>
     </ClCompile>
@@ -1634,6 +1631,9 @@
     </ClCompile>
     <ClCompile Include="..\..\..\..\Engine\Source\Graphics\Render\ShadowUniforms.cpp">
       <Filter>Engine\Graphics\Render</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\Engine\Source\Ui\Screens\MapScreen.cpp">
+      <Filter>Engine\Ui\Screens</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>

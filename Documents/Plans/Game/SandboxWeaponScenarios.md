@@ -36,7 +36,7 @@ Facts from a code read at commit 97948b875, with paths after the rename:
 - **Pointing:** a client function turns the mouse position into a point on
   terrain or water in the origin cell, for tilted and orthographic cameras. A
   world click counts only when no menu, Tweaks window, or chat is open and the
-  user interface is not using the mouse, as `MapScreen` already checks.
+  user interface is not using the mouse, as `Game::RenderMap` already checks.
 - **Firing:** `ScenarioManager::Fire(type, source, target)` checks the request and
   uses `QueueSpawn`. The packet and the server command `fire_weapon` both call
   it. Shots leave at the base height, at the type's normal speed, toward the

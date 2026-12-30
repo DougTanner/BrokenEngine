@@ -1,10 +1,10 @@
 # `/Engine/Source/Ui/Screens/` - Engine ImGui Screens
 
 Engine-owned ImGui screens: the seven standard player-facing menus — Main Menu,
-Pause, Graphics, Sound, Game Settings, Keybinds, and Modal — plus the in-game
-`ChatScreen` and the `TweaksScreen/` debug family. `UiScreens.cpp` owns the
-gameplay client's construction and per-frame invocation of every screen except
-Tweaks through the UI functions `ImGuiManager` calls, and draws only the game's
+Pause, Graphics, Sound, Game Settings, Keybinds, and Modal — plus `MapScreen`,
+the in-game `ChatScreen`, and the `TweaksScreen/` debug family. `UiScreens.cpp`
+owns the gameplay client's construction and per-frame invocation of every screen
+except Tweaks through the UI functions `ImGuiManager` calls, and draws only the
 map screen and Modal while Tweaks is open, and only the map screen while a
 Tweaks slider is dragged; Main Menu is still called then and keeps its
 discovery and auto-connect running without drawing. It draws the map screen
@@ -12,8 +12,9 @@ first and in every UI state, because a world-hidden frame
 (`../../Graphics/AGENTS.md` `## Frame and Resource Lifecycle`) shows nothing
 else of the world; `ImGuiManager` owns the Tweaks screen, its settings load and
 save, and submission (`../../Graphics/Managers/AGENTS.md` `### ImGuiManager`).
-The HUD and the game's Tweaks content stay in the game project. This document
-owns the runtime contracts that code changes must preserve.
+The HUD, what a game adds to the map, and the game's Tweaks content stay in the
+game project. This document owns the runtime contracts that code changes must
+preserve.
 
 ## Standard Menu Contract
 
@@ -43,6 +44,42 @@ owns the runtime contracts that code changes must preserve.
 - Auto-connect keeps render-local state so a succeeded connection is not retried
   and a lost connection rearms it, while a deliberate return to the main menu
   does not; the model reports only what the session can observe.
+
+## Map Screen
+
+Every game project has this map without map code of its own.
+
+- `MapScreen` (`MapScreen.h`) owns the overlay's composition. It also labels the
+  hovered cell with its coordinate, and projects everything at ground level. The
+  island placements come from its own island-chain generation per shown cell,
+  never from the client's cells. Each cell draws only its `CentredIslands`, so
+  an island listed in several cells draws once with no double blend;
+  `MapScreen::RenderCells` owns the culling this needs.
+- `GameBase::MapOpen` owns the open state; no separate open flag exists.
+  `GameBase::ToggleMap` eases the camera's framing override out to the map
+  framing, or releases it back to the world framing, which the map never
+  changes, so cells and islands load for the gameplay view.
+  `CameraBase::ResetForSession` closes an open map with no ease.
+- `KeyAction::kToggleMap` toggles the map in gameplay with no menu open and, in
+  `kbDebugInput` builds, on the main menu in `UiState::kPause`. In
+  `UiState::kNone` the pause input (`MenuInputFlags::kPauseMenu`) closes an open
+  map the same way instead of opening the Pause Menu.
+- `GameBase::MapOpacity` also applies while the override releases, so the fade
+  matches the camera through a reversal mid-ease. At full opacity the frame is a
+  world-hidden frame.
+- The `../MapWrappersBase.h` wrappers are unpersisted;
+  `kfMapOpaqueFramingMinimum` and `gMapOpaqueFraming` own the opaque framing's
+  bounds. A `gMapFraming` or `gMapBlendSeconds` change applies at the next
+  toggle.
+- A game changes the map by declaring either of two optional `Game` functions;
+  `GameBase.h` owns how they replace the `GameBase` ones and how engine code
+  calls them.
+  - `RenderMap(engine::MapScreen&)` draws a game's own things on the map, and
+    calls the drawing steps itself, in the order `MapScreen.h` declares.
+    `MapScreen::Render` calls it only while the map opacity is above zero and
+    inside its allocation-tracking suppression.
+  - `ToggleMap()` does more when the map opens or closes, and calls
+    `GameBase::ToggleMap`.
 
 ## Screen-Specific Contracts
 
@@ -132,7 +169,7 @@ These apply to every ImGui screen, engine or game.
 ## See Also
 
 - `TweaksScreen/AGENTS.md` - Tweaks runtime parameter UI
-- The game project's own `Source/Ui/Screens/AGENTS.md` - Game HUD and game
-  Tweaks content
+- The game project's own `Source/Ui/Screens/AGENTS.md` - Game HUD, what the game
+  adds to the map, and game Tweaks content
 - `../../Graphics/Managers/AGENTS.md#imguimanager` - UI function call points,
   submission, and opaque regions

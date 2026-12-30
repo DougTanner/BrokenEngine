@@ -123,6 +123,15 @@ static char32_t sppTranslatedStrings[][kiLanguageCount][256]
 		U"", // French
 		U"", // German
 	},
+	// kStringToggleMap
+	{
+		U"TOGGLE MAP", // English
+		U"", // Chinese
+		U"", // Spanish
+		U"", // Portuguese
+		U"", // French
+		U"", // German
+	},
 	// kStringCameraForward
 	{
 		U"CAMERA FORWARD", // English

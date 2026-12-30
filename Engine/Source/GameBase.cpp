@@ -15,9 +15,11 @@
 #include "Frame/FrameBase.h"
 #include "Input/Input.h"
 #if defined(BT_CLIENT)
+#include "Ui/Screens/MapScreen.h"
 #include "Ui/GameSettings.h"
 #include "Ui/GraphicsSettings.h"
 #include "Ui/GraphicsSettingsWrappersBase.h"
+#include "Ui/MapWrappersBase.h"
 #include "Ui/SoundSettings.h"
 #endif
 
@@ -53,11 +55,11 @@ GameBase::~GameBase()
 }
 
 #if defined(BT_CLIENT)
-// Fixed policy order: InputPoll (BeginPoll) -> quit -> modal gate -> chat gate -> cursor -> engine toggles ->
+// Fixed policy order: InputPoll (BeginPoll) -> quit -> modal gate -> chat gate -> cursor -> engine toggles -> map ->
 // game::gpGame->ProcessGameMenuInput -> pause/back-out -> Observer toggle -> ~InputPoll (EndPoll). Pause/back-out follows the
-// game because the game clears kPauseMenu when it uses that input for its own open surface. The modal and chat gates skip
-// everything after them except ~InputPoll, so every return path still resolves quit and still advances the previous snapshot
-// that the next frame's edge detection needs.
+// map and the game because each clears kPauseMenu when it uses that input for its own open surface. The modal and chat gates
+// skip everything after them except ~InputPoll, so every return path still resolves quit and still advances the previous
+// snapshot that the next frame's edge detection needs.
 void GameBase::ProcessInput(bool bLostFocus)
 {
 	MenuInput menuInput {};
@@ -223,6 +225,26 @@ void GameBase::ProcessInput(bool bLostFocus)
 			// parameters (path / maxWidth / iCaptureToken) before the capture site consumes it.
 			gpGraphics->mOptionalScreenshotRequest = ScreenshotRequest {};
 		}
+	}
+
+	if (inputPoll.Pressed(KeyAction::kToggleMap))
+	{
+		bool bToggleMap = !(mGameFlags & GameFlags::kMainMenu) && meUiState == UiState::kNone;
+		if constexpr (kbDebugInput)
+		{
+			bToggleMap |= (mGameFlags & GameFlags::kMainMenu) && meUiState == UiState::kPause;
+		}
+		if (bToggleMap)
+		{
+			game::gpGame->ToggleMap();
+		}
+	}
+
+	// Must follow the map key: a map opened after this check would sit under the Pause Menu the same poll's pause input opens.
+	if (menuInput.flags & MenuInputFlags::kPauseMenu && meUiState == UiState::kNone && game::gpGame->MapOpen())
+	{
+		game::gpGame->ToggleMap();
+		menuInput.flags.Set(MenuInputFlags::kPauseMenu, false);
 	}
 
 	game::gpGame->ProcessGameMenuInput(inputPoll, menuInput);
@@ -1029,6 +1051,43 @@ void GameBase::LeaveSettingsScreen()
 	}
 
 	meUiState = UiState::kPause;
+}
+
+bool GameBase::MapOpen() const
+{
+	return gpCamera->mbFramingOverride && !gpCamera->mbFramingOverrideReleasing;
+}
+
+float GameBase::MapOpacity() const
+{
+	if (!gpCamera->mbFramingOverride)
+	{
+		return 0.0f;
+	}
+
+	return std::clamp(std::log(gpCamera->RenderFraming() / game::kfFramingMaximum) / std::log(gMapOpaqueFraming.mfCurrent / game::kfFramingMaximum), 0.0f, 1.0f);
+}
+
+void GameBase::ToggleMap()
+{
+	// gMapFraming and gMapBlendSeconds reach the camera only here, so a slider change to either takes effect at the next toggle.
+	if (!game::gpGame->MapOpen())
+	{
+		gpCamera->SetFramingOverride(gMapFraming.mfCurrent, gMapBlendSeconds.mfCurrent);
+	}
+	else
+	{
+		gpCamera->ReleaseFramingOverride(gMapBlendSeconds.mfCurrent);
+	}
+}
+
+void GameBase::RenderMap(MapScreen& rMapScreen)
+{
+	std::optional<HoveredCell> optionalHoveredCell = rMapScreen.RenderCells();
+	if (optionalHoveredCell.has_value())
+	{
+		rMapScreen.RenderHoverLabel(*optionalHoveredCell);
+	}
 }
 #endif // BT_CLIENT
 

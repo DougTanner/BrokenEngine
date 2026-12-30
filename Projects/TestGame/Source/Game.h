@@ -46,11 +46,9 @@ public:
 	bool HasFocusedClientEntity() const;
 	void UpdateCameraShake();
 
-	// The map is open while the camera's framing override is set and not releasing.
-	bool MapOpen() const;
+	// Hide the GameBase functions of the same names: the map also draws the fleet markers and takes the hold pick.
 	void ToggleMap();
-	// The map overlay's opacity, from the rendered framing on a log scale: 0 at the gameplay ceiling, 1 at the opaque framing.
-	float MapOpacity() const;
+	void RenderMap(engine::MapScreen& rMapScreen);
 #endif
 
 #if defined(BT_SERVER)

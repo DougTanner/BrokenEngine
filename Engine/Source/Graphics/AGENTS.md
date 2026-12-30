@@ -9,7 +9,7 @@ contracts, while Objects (`Objects/AGENTS.md`) own individual RAII handles.
 
 - Frames submit Global, Main, and ImGui work before present. The frame boundary
   is between Main submission and the next acquire.
-- A world-hidden frame — one the game's map overlay fully covers, or an
+- A world-hidden frame — one the map overlay fully covers, or an
   Observer-mode frame awaiting a renderable subscribed basis
   (`GameBase::Render`) — waits only its own fence and skips the world draw
   (Global and Main population and submission); an Observer frame lacking an
