@@ -28,8 +28,10 @@ constexpr engine::ClientPacketContract GetGamePacketContract(GamePacketType eTyp
 		case GamePacketType::kClientCreateFleetRequest: return {.iMinimumSize = GameMessages::CreateFleetRequestMessage::kiSize + 1, .iMaximumSize = GameMessages::CreateFleetRequestMessage::kiSize + 1, .iMaximumPerTick = 4};
 		case GamePacketType::kClientSpawnIntoFleetRequest: return {.iMinimumSize = GameMessages::SpawnIntoFleetRequestMessage::kiSize + 1, .iMaximumSize = GameMessages::SpawnIntoFleetRequestMessage::kiSize + 1, .iMaximumPerTick = 8};
 		case GamePacketType::kClientDestroyFleetMemberRequest: return {.iMinimumSize = GameMessages::DestroyFleetMemberRequestMessage::kiSize + 1, .iMaximumSize = GameMessages::DestroyFleetMemberRequestMessage::kiSize + 1, .iMaximumPerTick = 8};
-		// Closing and reopening the map within one tick sends two.
-		case GamePacketType::kClientMapFleetMarkersRequest: return {.iMinimumSize = GameMessages::MapFleetMarkersRequestMessage::kiSize + 1, .iMaximumSize = GameMessages::MapFleetMarkersRequestMessage::kiSize + 1, .iMaximumPerTick = 2};
+		// Reopening the map sends a request at once, which can share an update window with one sent shortly before. The
+		// open map also asks on a wall-clock timer, so a server stall bunches more requests into one window; the extra
+		// ones are therefore dropped with no violation.
+		case GamePacketType::kClientMapFleetMarkersRequest: return {.iMinimumSize = GameMessages::MapFleetMarkersRequestMessage::kiSize + 1, .iMaximumSize = GameMessages::MapFleetMarkersRequestMessage::kiSize + 1, .iMaximumPerTick = 2, .bOverCapCountsViolation = false};
 		case GamePacketType::kClientSquadronOrdersRequest: return {.iMinimumSize = GameMessages::SquadronOrdersRequestMessage::kiSize + 1, .iMaximumSize = GameMessages::SquadronOrdersRequestMessage::kiSize + 1, .iMaximumPerTick = 8};
 
 		default: return {};
