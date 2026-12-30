@@ -271,6 +271,9 @@ approval, deferral, unknown claim state, or unlanded work) prints neither line.
   [claim-exceptions.md](references/claim-exceptions.md) for these and targeted
   `none-available` naming another session's or computer's claim or an
   `agentCliLock`.
+- When a run stops for the user over a visible problem, main first makes one
+  picture that shows the marked problem in context and opens it in ImageGlass
+  through [`/show-images`](../show-images/SKILL.md).
 
 ## References
 

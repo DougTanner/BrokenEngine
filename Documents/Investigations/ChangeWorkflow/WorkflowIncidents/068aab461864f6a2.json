@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness",
+  "symptom": "Documented pwsh -Command capture form turns the script exit code 2 into shell exit 1",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/5eed6e88-0d2c-4081-8cd8-f2f321216bc3",
+  "evidence": "references/model-viewer.md ## Capture gives a pwsh -Command form for -Views; four such Invoke-ModelViewerCapture.ps1 runs that returned capture.mutex-held, which $CodeExits maps to 2, ended with shell exit 1, the value $CodeExits gives capture.failed and internal.error. Cost: the runner classified by the JSON code instead of the shell exit"
+}

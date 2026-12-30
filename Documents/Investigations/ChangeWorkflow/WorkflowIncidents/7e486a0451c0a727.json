@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness/scripts/Invoke-ModelViewerCapture.ps1",
+  "symptom": "capture.mutex-held lacks claim ownership and wait/retry routing",
+  "date": "2026-12-29",
+  "sessionBranch": "claude/5eed6e88-0d2c-4081-8cd8-f2f321216bc3",
+  "evidence": "Six -Views captures in one run returned capture.mutex-held: game clients of other sessions held the shared client mutex for 20 minutes and longer, past the bounded wait of Wait-AgentNamedMutexAbsent ($NamedMutexWaitSeconds). Main built its own capture queue; waiting for the holding process to exit before starting the script worked at the first try"
+}
