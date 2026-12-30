@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "Step 8 implementer brief omits the ownership snapshot that /implement-plan Inputs requires",
+  "date": "2026-12-30",
+  "sessionBranch": "claude/7258ef1c-4324-4952-8a5d-f37105819671",
+  "evidence": "selector: /implement-plan dispatch at /next-plan step 8; result: the brief carried no pre-existing ownership snapshot; cost: the implementer returned a residual asking for it and main confirmed the clean starting state separately"
+}

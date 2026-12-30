@@ -64,9 +64,9 @@ Every game project has this map without map code of its own.
   `kbDebugInput` builds, on the main menu in `UiState::kPause`. In
   `UiState::kNone` the pause input (`MenuInputFlags::kPauseMenu`) closes an open
   map the same way instead of opening the Pause Menu.
-- `GameBase::MapOpacity` also applies while the override releases, so the fade
-  matches the camera through a reversal mid-ease. At full opacity the frame is a
-  world-hidden frame.
+- `GameBase::MapOpacity` is zero while the framing override is inactive, and
+  applies through the override's release, so the fade matches the camera through
+  a reversal mid-ease. At full opacity the frame is a world-hidden frame.
 - The `../MapWrappersBase.h` wrappers are unpersisted;
   `kfMapOpaqueFramingMinimum` and `gMapOpaqueFraming` own the opaque framing's
   bounds. A `gMapFraming` or `gMapBlendSeconds` change applies at the next
