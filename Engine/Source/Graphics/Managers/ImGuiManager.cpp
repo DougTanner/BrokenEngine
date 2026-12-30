@@ -82,7 +82,6 @@ TweaksScreen& GetTweaksScreen()
 ImGuiManager::ImGuiManager(HWND hwnd)
 : common::Singleton<ImGuiManager>(gpImGuiManager, this)
 {
-	CreateRenderPass();
 	CreateScreenDependentResources();
 
 	IMGUI_CHECKVERSION();
@@ -136,7 +135,7 @@ ImGuiManager::ImGuiManager(HWND hwnd)
 		.ImageCount = static_cast<uint32_t>(kiMaxFramebuffers),
 		.PipelineInfoMain
 		{
-			.RenderPass = mImGuiVkRenderPass,
+			.RenderPass = gpSwapchainManager->mVkRenderPass,
 			.Subpass = 0,
 			.MSAASamples = VK_SAMPLE_COUNT_1_BIT,
 		},
@@ -283,111 +282,17 @@ ImGuiManager::~ImGuiManager()
 	ImGui_ImplWin32_Shutdown();
 	ImPlot::DestroyContext();
 	ImGui::DestroyContext();
-
-	vkDestroyRenderPass(gpDeviceManager->mVkDevice, mImGuiVkRenderPass, nullptr);
 }
 
 void ImGuiManager::DestroyScreenDependentResources()
 {
 	// Callers drain the device first, so every retired texture and staging buffer is free
 	mTextureRetirements.clear();
-
-	for (VkFramebuffer vkFramebuffer : mImGuiFramebuffers)
-	{
-		vkDestroyFramebuffer(gpDeviceManager->mVkDevice, vkFramebuffer, nullptr);
-	}
-	mImGuiFramebuffers.clear();
 }
 
 void ImGuiManager::CreateScreenDependentResources()
 {
-	CreateFramebuffers();
-	mTextureRetirements.resize(static_cast<size_t>(std::ssize(mImGuiFramebuffers)));
-}
-
-void ImGuiManager::CreateRenderPass()
-{
-	VkAttachmentDescription vkAttachmentDescription
-	{
-		.flags = 0,
-		.format = gpInstanceManager->mFramebufferVkFormat,
-		.samples = VK_SAMPLE_COUNT_1_BIT,
-		.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD,
-		.storeOp = VK_ATTACHMENT_STORE_OP_STORE,
-		.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
-		.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
-		.initialLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-		.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-	};
-
-	VkAttachmentReference vkAttachmentReference
-	{
-		.attachment = 0,
-		.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-	};
-
-	VkSubpassDescription vkSubpassDescription
-	{
-		.flags = 0,
-		.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS,
-		.inputAttachmentCount = 0,
-		.pInputAttachments = nullptr,
-		.colorAttachmentCount = 1,
-		.pColorAttachments = &vkAttachmentReference,
-		.pResolveAttachments = nullptr,
-		.pDepthStencilAttachment = nullptr,
-		.preserveAttachmentCount = 0,
-		.pPreserveAttachments = nullptr,
-	};
-
-	VkSubpassDependency vkSubpassDependency
-	{
-		.srcSubpass = VK_SUBPASS_EXTERNAL,
-		.dstSubpass = 0,
-		.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-		.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-		.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-		.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
-		.dependencyFlags = 0,
-	};
-
-	VkRenderPassCreateInfo vkRenderPassCreateInfo
-	{
-		.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO,
-		.pNext = nullptr,
-		.flags = 0,
-		.attachmentCount = 1,
-		.pAttachments = &vkAttachmentDescription,
-		.subpassCount = 1,
-		.pSubpasses = &vkSubpassDescription,
-		.dependencyCount = 1,
-		.pDependencies = &vkSubpassDependency,
-	};
-	CHECK_VK(vkCreateRenderPass(gpDeviceManager->mVkDevice, &vkRenderPassCreateInfo, nullptr, &mImGuiVkRenderPass));
-	VkName(VK_OBJECT_TYPE_RENDER_PASS, mImGuiVkRenderPass, "ImGui");
-}
-
-void ImGuiManager::CreateFramebuffers()
-{
-	mImGuiFramebuffers.resize(static_cast<size_t>(std::ssize(gpSwapchainManager->mFramebuffers)));
-	for (int64_t i = 0; i < std::ssize(mImGuiFramebuffers); ++i)
-	{
-		VkImageView vkImageView = gpSwapchainManager->mFramebuffers.at(i).vkPresentImageView;
-		VkFramebufferCreateInfo vkFramebufferCreateInfo
-		{
-			.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
-			.pNext = nullptr,
-			.flags = 0,
-			.renderPass = mImGuiVkRenderPass,
-			.attachmentCount = 1,
-			.pAttachments = &vkImageView,
-			.width = gpGraphics->mFramebufferVkExtent2D.width,
-			.height = gpGraphics->mFramebufferVkExtent2D.height,
-			.layers = 1,
-		};
-		CHECK_VK(vkCreateFramebuffer(gpDeviceManager->mVkDevice, &vkFramebufferCreateInfo, nullptr, &mImGuiFramebuffers.at(i)));
-		VkName(VK_OBJECT_TYPE_FRAMEBUFFER, mImGuiFramebuffers.at(i), std::format("ImGui_{}", i).c_str());
-	}
+	mTextureRetirements.resize(static_cast<size_t>(std::ssize(gpSwapchainManager->mFramebuffers)));
 }
 
 void ImGuiManager::Prepare(int64_t iFramebuffer)
@@ -654,69 +559,15 @@ void ImGuiManager::Submit(int64_t iFramebuffer, bool bAfterMain)
 	ImVector<ImTextureData*>* pTextures = mpDrawData->Textures;
 	ProcessTextures(rCommandBuffers.mImGuiVkCommandBuffer, iFramebuffer, pTextures);
 
-	VkRenderPassBeginInfo vkRenderPassBeginInfo
-	{
-		.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO,
-		.pNext = nullptr,
-		.renderPass = mImGuiVkRenderPass,
-		.framebuffer = mImGuiFramebuffers.at(iFramebuffer),
-		.renderArea = VkRect2D
-		{
-			.offset = {.x = 0, .y = 0},
-			.extent = gpGraphics->mFramebufferVkExtent2D,
-		},
-		.clearValueCount = 0,
-		.pClearValues = nullptr,
-	};
+	// Opaque black, because a world-hidden frame records no resolve and an Observer frame with zero map opacity has no overlay to cover the image.
+	Texture::RecordBeginRenderPass(rCommandBuffers.mImGuiVkCommandBuffer, gpSwapchainManager->mVkRenderPass, gpSwapchainManager->mFramebuffers.at(iFramebuffer).vkPresentFramebuffer, gpGraphics->mFramebufferVkExtent2D, VkClearColorValue {.float32 = {0.0f, 0.0f, 0.0f, 1.0f}}, RenderPassFlags::kClear);
 
 	if (bAfterMain)
 	{
-		// HDR resolve: tone-map + color-grade Main's F16 scene intermediate into the swapchain. Single DONT_CARE
-		// color attachment (fully overwritten by the fullscreen quad) — empty flags, no clear.
+		// HDR resolve: tone-map + color-grade Main's F16 scene intermediate over the whole present image.
 		gpProfileManager->GpuStart(iFramebuffer, rCommandBuffers.mImGuiVkCommandBuffer, kGpuTimerHdrResolve);
-		Texture::RecordBeginRenderPass(rCommandBuffers.mImGuiVkCommandBuffer, gpSwapchainManager->mVkRenderPass, gpSwapchainManager->mFramebuffers.at(iFramebuffer).vkPresentFramebuffer, gpGraphics->mFramebufferVkExtent2D, VkClearColorValue {}, RenderPassFlags_t {});
 		gpPipelineManager->mpPipelines[kPipelineHdrResolve].RecordDraw(iFramebuffer, rCommandBuffers.mImGuiVkCommandBuffer, 1, 0);
-		vkCmdEndRenderPass(rCommandBuffers.mImGuiVkCommandBuffer);
 		gpProfileManager->GpuStop(iFramebuffer, rCommandBuffers.mImGuiVkCommandBuffer, kGpuTimerHdrResolve);
-	}
-	else
-	{
-		// No HDR resolve wrote the present image this frame, and a recreated swapchain image may never have been
-		// written, so discard its contents into the layout the pass loads from. PRESENT_SRC_KHR takes no access mask;
-		// the pass's external dependency, chained through the shared stage, makes the image visible to its attachment accesses.
-		VkImageMemoryBarrier vkImageMemoryBarrier
-		{
-			.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
-			.pNext = nullptr,
-			.srcAccessMask = 0,
-			.dstAccessMask = 0,
-			.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
-			.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
-			.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-			.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-			.image = gpSwapchainManager->mFramebuffers.at(iFramebuffer).vkPresentImage,
-			.subresourceRange = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .baseMipLevel = 0, .levelCount = 1, .baseArrayLayer = 0, .layerCount = 1},
-		};
-		vkCmdPipelineBarrier(rCommandBuffers.mImGuiVkCommandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0, nullptr, 0, nullptr, 1, &vkImageMemoryBarrier);
-	}
-
-	vkCmdBeginRenderPass(rCommandBuffers.mImGuiVkCommandBuffer, &vkRenderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);
-
-	if (!bAfterMain)
-	{
-		VkClearAttachment vkClearAttachment
-		{
-			.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-			.colorAttachment = 0,
-			.clearValue = {.color = {.float32 = {0.0f, 0.0f, 0.0f, 1.0f}}},
-		};
-		VkClearRect vkClearRectangle
-		{
-			.rect = {.offset = {.x = 0, .y = 0}, .extent = gpGraphics->mFramebufferVkExtent2D},
-			.baseArrayLayer = 0,
-			.layerCount = 1,
-		};
-		vkCmdClearAttachments(rCommandBuffers.mImGuiVkCommandBuffer, 1, &vkClearAttachment, 1, &vkClearRectangle);
 	}
 
 	mpDrawData->Textures = nullptr;

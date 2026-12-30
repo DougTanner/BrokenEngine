@@ -120,10 +120,11 @@ The prior-acquisition fence wait also reports its start and end to
 
 Owns two render passes. The scene pass (all default pipelines, plus the F16
 multisample attachment) renders into an F16 (`R16G16B16A16_SFLOAT`) HDR target;
-a fullscreen resolve pipeline tone-maps it into the single-sample present pass,
-whose only client is that resolve. That preserves HDR highlights
-direct-to-`UNORM` rendering would clamp, and is the one hook for whole-frame
-tone mapping and grading.
+a fullscreen resolve pipeline tone-maps it into the single-sample present pass.
+That preserves HDR highlights direct-to-`UNORM` rendering would clamp, and is
+the one hook for whole-frame tone mapping and grading. The present pass clears
+to black and is begun once per frame, for the resolve on a world frame and then
+ImGui.
 
 The HDR attachments (color, depth, MSAA) are single images reused every frame in
 flight, so the incoming `EXTERNAL -> 0` subpass dependency must keep depth stage
@@ -208,10 +209,7 @@ re-record mechanism.
   must also submit ImGui.
 - A world-hidden frame submits neither Global nor Main: it resets the fence
   itself, submits the acquire command buffer alone when that frame recorded into
-  it, then submits ImGui, waiting on swapchain image availability after
-  discarding the present image into the ImGui pass's load layout, because no
-  HDR resolve wrote it and a recreated swapchain image may never have been
-  written.
+  it, then submits ImGui, waiting only on swapchain image availability.
 
 ### BufferManager
 
@@ -465,13 +463,11 @@ for the lighting-deposit pipeline also whenever `bDepositLighting` in
 
 ### ImGuiManager
 
-Integrates Dear ImGui with a dedicated load-preserving overlay pass. It records
-the UI command buffer each frame (`ImGuiManager::Submit`): on a world frame
-that buffer records the HDR resolve, which writes the scene into the swapchain
-image, into the present pass, and on a world-hidden frame it clears the color
-attachment to black before drawing ImGui. Its submission waits as
-`### CommandBufferManager` states, then signals presentation and the
-per-framebuffer fence as the frame's final graphics submission.
+Integrates Dear ImGui. It records the UI command buffer each frame
+(`ImGuiManager::Submit`), which holds the present pass
+(`### SwapchainManager`). Its submission waits as `### CommandBufferManager`
+states, then signals presentation and the per-framebuffer fence as the frame's
+final graphics submission.
 
 - The manager owns ImGui setup, submission, and the Tweaks screen. It calls
   three UI functions `ImGuiManager.h` declares and each client program defines
@@ -485,11 +481,12 @@ per-framebuffer fence as the frame's final graphics submission.
   `RenderUiScreens` while `gbShowImGui` is set, so a replacement saves then
   reloads them.
 - A swapchain-tier recreation, deferred or not, keeps the manager: only its
-  swapchain-image framebuffers and texture retirements are destroyed and
-  rebuilt, while the ImGui context, backends, font atlas, UI screens, and text
-  areas persist. Only the surface tier replaces it, so `gpImGuiManager` is never
-  null on the main loop; window messages can still arrive while no ImGui
-  context exists.
+  texture retirements are destroyed and rebuilt, while the ImGui context,
+  backends, font atlas, UI screens, and text areas persist. The ImGui pipeline
+  persists too and draws in the recreated present pass, so that pass must stay
+  compatible with the one the pipeline was created with. Only the surface tier
+  replaces the manager, so `gpImGuiManager` is never null on the main loop;
+  window messages can still arrive while no ImGui context exists.
 - Theme geometry resets to ImGui defaults before scaling so it can be reapplied
   safely. Font scale composes `UiScale()` and user scaling. `UiScale()` is
   framebuffer height divided by the program's `game::kfUiReferenceHeight`;

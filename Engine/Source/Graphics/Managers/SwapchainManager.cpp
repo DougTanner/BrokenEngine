@@ -152,14 +152,15 @@ void SwapchainManager::CreateRenderPass()
 	mHdrVkRenderPass = vkHdrRenderPass;
 	VkName(VK_OBJECT_TYPE_RENDER_PASS, mHdrVkRenderPass, "SwapchainManagerHdr");
 
-	// Present render pass: one single-sample color attachment for the resolve quad; scene pipelines target the HDR pass, so no depth/MSAA. Full
-	// overwrite permits DONT_CARE load; final layout is PRESENT_SRC_KHR, with a color-only acquire-semaphore dependency.
+	// Present render pass: one single-sample color attachment that holds the HDR resolve on world frames and then ImGui. It
+	// clears because a world-hidden frame has no resolve to cover the image. ImGui's pipeline is created with this pass and
+	// outlives swapchain recreation, so nothing here may depend on a setting that recreation can change.
 	VkAttachmentDescription vkPresentAttachmentDescription
 	{
 		.flags = 0,
 		.format = gpInstanceManager->mFramebufferVkFormat,
 		.samples = VK_SAMPLE_COUNT_1_BIT,
-		.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+		.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR,
 		.storeOp = VK_ATTACHMENT_STORE_OP_STORE,
 		.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE,
 		.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE,
@@ -192,7 +193,7 @@ void SwapchainManager::CreateRenderPass()
 		.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
 		.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
 		.srcAccessMask = 0,
-		.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
+		.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
 		.dependencyFlags = 0,
 	};
 	VkRenderPassCreateInfo vkRenderPassCreateInfo

@@ -27,10 +27,9 @@ cannot replace.
 - **`Rml::RenderInterface` implementation** (new engine class, e.g.
   `engine::RmlRenderInterface`, client-only): compiled-geometry buffers via VMA,
   texture load through `TextureManager`/DataPacker chunks, scissor + transform
-  support. Render inside the existing ImGui render pass owner (`ImGuiManager`,
-  or a sibling manager sharing its `VkRenderPass` that draws over the finished
-  frame before the ImGui submit) so the Global → Main → UI → present submission
-  chain is unchanged.
+  support. Draw inside the present pass that `ImGuiManager::Submit` begins,
+  after the HDR resolve and before the ImGui draws, so the Global → Main → UI →
+  present submission chain is unchanged.
 - **`Rml::SystemInterface`**: engine clock, clipboard via Win32, logging to
   `LOG`.
 - **Resolution independence**: feed RmlUi's context dp-ratio (its

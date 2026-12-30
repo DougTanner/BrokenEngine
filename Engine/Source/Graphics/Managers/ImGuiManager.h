@@ -43,7 +43,7 @@ public:
 
 	void Prepare(int64_t iFramebuffer);
 	// Always waits swapchain image availability. When bAfterMain, also waits Main's completion and records the HDR
-	// resolve into the present image; otherwise discards the present image into the pass's load layout.
+	// resolve under ImGui; otherwise ImGui draws over the present pass's black clear.
 	void Submit(int64_t iFramebuffer, bool bAfterMain);
 	void RegisterOpaqueRectangle(const ImVec2& rPosition, const ImVec2& rSize);
 	void UpdateTextArea(TextAreas eTextArea, std::string_view characters);
@@ -70,8 +70,6 @@ private:
 		std::vector<std::unique_ptr<StagingBuffer>> stagingBuffers;
 	};
 
-	void CreateRenderPass();
-	void CreateFramebuffers();
 	void UpdateUiRectangleBuffers(int64_t iFramebuffer);
 	void SetupThemeGeometry(float fUiScale);
 	void ApplyThemeColors(UiTheme eTheme);
@@ -80,8 +78,6 @@ private:
 	std::unordered_map<ImTextureData*, std::unique_ptr<TextureResource>> mTextureResources;
 	std::vector<TextureRetirement> mTextureRetirements;
 
-	VkRenderPass mImGuiVkRenderPass = VK_NULL_HANDLE;
-	std::vector<VkFramebuffer> mImGuiFramebuffers;
 	ImDrawData* mpDrawData = nullptr;
 
 	int64_t miOpaqueRectangleCount = 0;
