@@ -32,8 +32,12 @@ ownership.
 - Render's color fade copies update's free threshold (`fIntensityEpsilon`) and
   reads the `fSpawnIntensity` that `ParticleManager::Spawn` records; change the
   threshold in both shaders together.
-- Long and Square fragment output is premultiplied into RGB with zero alpha and
-  requires the `kAdd` pipeline.
+- Long and Square share `ParticlesRender.frag`, whose premultiplied output
+  requires `PipelineFlags::kPremultipliedAlpha`. `ParticleLayout::fCover`
+  (`../ShaderLayoutsBase.h`) selects whether a particle glows or covers the
+  scene; the shader owns the blend, lighting, and smoke scaling of each.
+- Square particles must draw before Long particles
+  (`CommandBufferRecordMain.cpp`). Particles inside a pool are unsorted.
 - Flipbook particles store per-instance state in `FlipbookParticleLayout`
   (`../ShaderLayoutsBase.h`) and read shared style and rendering controls live
   from `GlobalLayout` (`../ShaderGlobalLayout.h`) so Tweaks changes update
@@ -58,4 +62,4 @@ ownership.
 
 The Billboards shaders in this directory are a separate screen-space,
 alpha-blended system without spawn, update, or allocation storage. Do not
-interchange them with the additive particle path.
+interchange them with the Long and Square particle path.

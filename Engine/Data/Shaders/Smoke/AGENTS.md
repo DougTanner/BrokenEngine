@@ -10,7 +10,10 @@ their directional lighting sample, and Model (`../Model/AGENTS.md`) owns height
 fade). Smoke has its sun/moon and ambient base lighting multiplied by
 object-shadow R (`../Shadow/AGENTS.md` `## Overview`). Point-light and
 explosion lighting on smoke stays unshadowed. Terrain and water read that
-shadow at the base-height projection, and models at the fragment.
+shadow at the base-height projection, and models at the fragment. Particles
+that cover the scene (`../Particles/AGENTS.md`) also take their light from
+`AddSmoke`, reading lighting and shadow at the base-height projection, so a
+change to smoke's light changes them too.
 
 ## Controls
 

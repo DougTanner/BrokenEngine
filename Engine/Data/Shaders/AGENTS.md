@@ -107,8 +107,8 @@ terminology.
   writes a negative-alpha texel's RGB with alpha 1 and no exposure, tone
   mapping, grading or sRGB encoding, so the clear value is the displayed value.
   Only a clear may write negative alpha; HDR-pass draws must not, and a clear
-  texel covered only by additive blends that leave the destination alpha
-  negative still shows ungraded. Presentation formats belong to
+  texel covered only by blends that leave the destination alpha negative still
+  shows ungraded. Presentation formats belong to
   [InstanceManager](../../Source/Graphics/Managers/AGENTS.md#instancemanager).
 - Debug texture display decodes renderer targets, including EWNS views.
   Ctrl+F2 uses the world camera to project world-area textures over their source

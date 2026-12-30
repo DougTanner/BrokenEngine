@@ -138,6 +138,8 @@ CONSTEXPR int kiFlipbookRenderBindingSmoke = 3;
 CONSTEXPR int kiFlipbookRenderBindingElevation = 4;
 CONSTEXPR int kiFlipbookRenderBindingTextures = 5;
 CONSTEXPR int kiExplosionFlipbookCount = 5;
+CONSTEXPR int kiParticlesRenderBindingLighting = 5;
+CONSTEXPR int kiParticlesRenderBindingObjectShadows = 6;
 CONSTEXPR int kiVisibleLightBindingElevation = 5;
 CONSTEXPR int kiWaterBindingNormalOne = 8;
 CONSTEXPR int kiWaterBindingDisplacement = 13;
@@ -391,6 +393,9 @@ struct ParticleLayout
 	float fRotationDelta INIT;
 	float fRotation INIT;
 	float fRotationDeltaDecay INIT;
+
+	// 0 glows. Above 0 the particle covers what is behind it, scaled by that share, and is lit. The caller keeps it in 0 to 1; nothing clamps it.
+	float fCover INIT;
 
 	vec4 f4Position INIT;
 	vec4 f4Velocity INIT;

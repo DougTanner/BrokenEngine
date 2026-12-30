@@ -364,7 +364,7 @@ void PipelineManager::CreateParticlePipelines()
 		mpPipelines[rDescription.eRenderPipeline].Create(
 		{
 			.name = rDescription.renderName,
-			.flags = {PipelineFlags::kIndirectDeviceLocal, PipelineFlags::kDepthTest, PipelineFlags::kAdd, PipelineFlags::kUpdateAfterBind},
+			.flags = {PipelineFlags::kIndirectDeviceLocal, PipelineFlags::kDepthTest, PipelineFlags::kPremultipliedAlpha, PipelineFlags::kUpdateAfterBind},
 			.ppShaders = {&mShaders.at(rDescription.renderVertexShaderCrc), &mShaders.at(data::kShadersParticlesParticlesRenderfragCrc)},
 			.pVertexBuffer = &gpBufferManager->mQuadsVertexBuffer,
 			.descriptorInfos =
@@ -373,6 +373,9 @@ void PipelineManager::CreateParticlePipelines()
 				{.flags = DescriptorFlags::kMainLayoutUniformBuffers},
 				{.flags = DescriptorFlags::kStorageBuffer, .pBuffers = rDescription.pStorageBuffer},
 				{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerSmoke}, .pTexture = &gpTextureManager->mRenderTargetTextures.mSmokeTextureOne},
+				// Explicit bindings keep Set 1 disjoint from Set 0's kiGlobalBindingBindlessTextures.
+				{.flags = {DescriptorFlags::kCombinedSamplers, DescriptorFlags::kSamplerBorder}, .iCount = static_cast<int64_t>(std::size(gpTextureManager->mRenderTargetTextures.mppLightingFinalTextures)), .iExplicitBinding = shaders::kiParticlesRenderBindingLighting, .ppTextures = gpTextureManager->mRenderTargetTextures.mppLightingFinalTextures},
+				{.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiParticlesRenderBindingObjectShadows, .pTexture = &gpTextureManager->mRenderTargetTextures.mObjectShadowsBlurTexture},
 			},
 		});
 
