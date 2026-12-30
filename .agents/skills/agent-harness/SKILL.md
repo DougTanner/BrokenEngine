@@ -35,9 +35,10 @@ viewer.
   `Decisive checks` rows. Those PIDs show only what was running at launch:
   before a later step that needs those executables closed (a build, a harness
   run, landing), never assume they are still open or ask the user to close them
-  first; run that step and ask the user only when its own check reports one
-  still live (`/compile` contention, `claim.game-server-running`,
-  `launch.<role>-running`).
+  first; run that step, and ask only when `/compile` reports one still live. A
+  harness claim waits until no game client, server, or ModelViewer is open, and
+  a ModelViewer capture until no client or ModelViewer is; when dispatching
+  either, tell the user once that it starts when those close.
 - After the dispatching session stops a harness worker before its handoff
   arrives: its next harness dispatch is a release-only recovery run; while
   another harness worker of this session is still running, send it only after
@@ -176,10 +177,12 @@ inline:
 A `shared-data.changed` or `shared-data.record-missing` residual from the claim
 or a launch routes `/compile` for the named target, a
 `claim.data-directory-mismatch` residual routes `/compile` of both the Server
-and the Client target in one data mode, and a ModelViewer
-`capture.executable-missing` residual routes `/compile` ModelViewer Debug, each
-with no user stop. The `/compile` for a `shared-data.*` residual resolves the
-data mode again
+and the Client target in one data mode, a ModelViewer
+`capture.executable-missing` residual routes `/compile` ModelViewer Debug, and,
+once its release returned exit `0`, a launch refusal naming an open game or
+ModelViewer routes a new harness dispatch for the unsettled criteria, each with
+no user stop. The `/compile` for a `shared-data.*` residual resolves the data
+mode again
 ([`../compile/references/runtime-data-mode.md`](../compile/references/runtime-data-mode.md)
 `## Mode selection`) and may resolve Local, whose data the Shared data
 comparison does not check. A new harness dispatch, its claim and launch, is the
@@ -198,9 +201,7 @@ naming the data-mode mismatch. A `claim.owner-unverifiable` or
 tells the user which session holds the lock, from the worker's `Residuals`
 row, and asks whether to take it over, never redispatching on its own; a yes
 goes into the next brief as the `currentOwner.owner` token from that row
-unchanged (never read afresh) for worker step 5's `-TakeoverOwner`. A
-`BLOCKED` `claim.game-server-running` is also a user stop: ask the user to
-close the PID(s) named in `Residuals` and redispatch only after their reply.
+unchanged (never read afresh) for worker step 5's `-TakeoverOwner`.
 
 Any `FAIL` or out-of-criterion process finding makes the shared `Status`
 `NEEDS_ACTION`, including a run that also has blocked criteria. Otherwise, any

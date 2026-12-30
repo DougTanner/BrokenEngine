@@ -69,12 +69,12 @@ reports in the fresh app-data directory).
   viewer closed via `quit`.
 - Classify other codes under [`../SKILL.md`](../SKILL.md) `## Handoff`:
   `capture.executable-missing` and `internal.error` are setup limitations
-  (`BLOCKED`); `capture.mutex-held` leaves each ModelViewer criterion `BLOCKED`
-  with one `Residuals` row citing `message` and no `HARNESS-F` finding;
-  `capture.failed`, `capture.timeout`, `process.unexpected-exit`, and
-  `close.forced` are observed failures, except an explicitly expected
-  `capture.failed` rejection passes when `windowVisible` is `false`,
-  `crashReports` is empty, and (when `pid` is non-null) `exitCode` is `0`.
+  (`BLOCKED`); `capture.mutex-held` runs the same capture again with a new
+  app-data path and no limit; `capture.failed`, `capture.timeout`,
+  `process.unexpected-exit`, and `close.forced` are observed failures, except an
+  explicitly expected `capture.failed` rejection passes when `windowVisible` is
+  `false`, `crashReports` is empty, and (when `pid` is non-null) `exitCode` is
+  `0`.
 - Non-null `pid` with nonzero `exitCode` or any `crashReports` entry is an
   observed failure regardless of `code`, including `ok` and `internal.error`.
 - Report each observed failure as a `HARNESS-F` finding citing `exitCode` and

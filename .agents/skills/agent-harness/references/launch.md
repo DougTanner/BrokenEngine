@@ -328,8 +328,6 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invok
   user's direction to take that `currentOwner.owner` over, re-invoke the claim
   with `-TakeoverOwner '<currentOwner.owner>'` and route the result through
   these bullets (a matching holder returns `claim.foreign-owner`).
-- `claim.game-server-running`: ask the user to close the PID(s) in `message`,
-  launch nothing, and re-invoke only after their reply.
 - `claim.wait-timeout`: re-invoke with no limit (worker step 7).
 - Any other non-zero exit: report the claim result to the user and launch
   nothing.
@@ -346,9 +344,10 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invok
 
 Read `releaseExitCode` (`ToolCliCommon.h`: `kiExitOk` released;
 `kiExitStateConflict` absent or foreign). Report other exits or exceptions with
-release output; discard the token once settled. Report launch failures, such
-as a running game's `launchError`, with no re-claim, and started processes,
-reconciling PIDs, start times, claim, and release first.
+release output; discard the token once settled. When `launchError` reports a
+running game or ModelViewer, claim again once the lock is released. Report other
+launch failures with no re-claim, and started processes, reconciling PIDs, start
+times, claim, and release first.
 Leave Normal windows for the user to close. The client auto-connects only when
 the project's `kbAutoConnect` (`Projects/<Project>/Source/Pch.h`) is true for
 the launched configuration; otherwise the user clicks `LOCAL SERVER` on the

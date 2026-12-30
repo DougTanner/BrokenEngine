@@ -209,8 +209,7 @@ and the handoff this run returns.
    - User stops return `BLOCKED` with one `Residuals` row naming the code for
      the user: `claim.owner-unverifiable` and `claim.own-session-stranded`
      include `currentOwner`'s `owner`, `session`, `worktree`, and
-     `heartbeatAt`; `claim.game-server-running` includes the PID(s) from
-     `message`.
+     `heartbeatAt`.
    - The script never steals and never touches a foreign owner's processes,
      heartbeat, or claim, whether it acquires the lock, blocks once the holder
      is stale, or ends its wait with `claim.wait-timeout`.
