@@ -12,11 +12,12 @@ Collection-slot hydration rules are in `../../Frame/Collections/AGENTS.md`.
 
 ## Ownership
 
-- Engine-owned: connection/GUID/discovery, subscription and clock state, generic
-  full-state/delta adoption, the received-update ring/buffer/confirmation
-  mechanics and drain order, clock correction, the per-coordinate reconcile work
-  list and its parallel dispatch, filling the desync record, reported-desync
-  selection, the remaining desync core, and the session-base duties in the
+- Engine-owned: connection/key file/discovery, subscription and clock state,
+  generic full-state/delta adoption, the received-update
+  ring/buffer/confirmation mechanics and drain order, clock correction, the
+  per-coordinate reconcile work list and its parallel dispatch, filling the
+  desync record, reported-desync selection, the remaining desync core, and the
+  session-base duties in the
   [engine client overview](../../../../../Engine/Source/Network/Client/AGENTS.md#overview).
 - `ClientSession` triggers desired-coordinate updates on game events, applies
   each owned-entity event to the client's owned-entity list, hydrates gameplay
@@ -28,9 +29,9 @@ Collection-slot hydration rules are in `../../Frame/Collections/AGENTS.md`.
 
 ## Session Policy
 
-- Persist the client GUID in versioned app-data `ClientGuid.bin`: load it before
-  connecting, then let the transport accept callback write it atomically so an
-  interrupted write cannot orphan persistent server state.
+- The game persists no player ID; the
+  [engine client overview](../../../../../Engine/Source/Network/Client/AGENTS.md#overview)
+  owns the client's identity.
 - Disconnect clears transport and discovery, coordinate and subscription state,
   pacing and correction state, reconciliation, and desync recovery.
 - Preserve subscription orchestration order: remove stale coordinates, recover

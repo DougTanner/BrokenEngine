@@ -291,6 +291,39 @@ generating/consuming StatusChange events.
   per-collection sub-tick smoothing (positions, orientations, animation state)
   rather than a single global velocity extrapolation
 
+## Login
+
+A client proves which player it is with a secret key file, `PlayerKey.bin`,
+which it makes at its first start. This login is temporary, for early testing; a
+store or platform login replaces it.
+
+1. When a client connects, the server sends it a fresh random number, used for
+   this one login, in `kServerChallenge`.
+2. The client answers with its one `kClientHello`, which carries its versions,
+   its public key, and a signature over a fixed purpose text, the protocol
+   version, the random number, and the public key. A client that cannot sign
+   sends no Hello, shows a message, and disconnects.
+3. `Server::ClientHello` checks the versions and the pack token, then the
+   signature against the random number it stored for that connection. Any
+   failure goes through `Server::RejectHello`, which sends the reason and
+   disconnects.
+4. Only then does the server compute the player ID (`ClientGuid`) from the
+   SHA-256 of the public key, replace older connections with that ID, load the
+   saved name, and accept.
+
+- **Second login**: the new login wins. `Server::ClientHello` passes every other
+  logged-in connection with the same player ID to `Server::RejectHello`, and
+  that client shows "This player logged in on another computer".
+  `Server::RemoveDisconnectedClients` removes a refused or replaced record later
+  in the same poll, before the game handles the new client.
+- **Fixed part of the protocol**: the layout of `kServerChallenge` must stay the
+  same in every later protocol version, like its type value, for the reason the
+  `static_assert` on `PacketType::kServerChallenge` states.
+- **Open gaps**: neither one reveals the key. A hostile server the player
+  connects to can pass the real server's random number on to the client and use
+  the signature for one session. Someone who can read the traffic and send
+  packets with a false sender address can take over a running session.
+
 ## Client → Server Contract
 
 The server treats every inbound client packet as hostile/corruptible. A
@@ -416,7 +449,7 @@ sizes are the full packet including the type byte.
 
 | Packet | Min | Max | /tick | Handshake | Over-cap | Residual semantic validation |
 |--------|----|----|------|-----------|----------|------------------------------|
-| `kClientHello` | `NetworkMessages::ClientHelloMessage::kiFixedSize` | `NetworkMessages::ClientHelloMessage::kiFixedSize` | 4 | no | violation | wrong-size initial `kClientHello` disconnects immediately at Gate 3 as corrupt with no reply; `kiProtocolVersion` → `game::kiGameProtocolVersion` (game packets, `GameMessages`, and `StatusChange` wire payloads; no automatic signature) → `game::Frame::kiVersion` → ordered `Islands.manifest`, `Model.manifest`, then `HitShape.manifest` chunk-table integrity-token gates (any mismatch rejects+disconnects); idempotent re-Hello; duplicate live nonzero GUID rejects+disconnects |
+| `kClientHello` | `NetworkMessages::ClientHelloMessage::kiFixedSize` | `NetworkMessages::ClientHelloMessage::kiFixedSize` | 4 | no | violation | wrong-size initial `kClientHello` disconnects immediately at Gate 3 as corrupt with no reply; `kiProtocolVersion` → `game::kiGameProtocolVersion` (game packets, `GameMessages`, and `StatusChange` wire payloads; no automatic signature) → `game::Frame::kiVersion` → ordered `Islands.manifest`, `Model.manifest`, then `HitShape.manifest` chunk-table integrity-token gates (any mismatch rejects+disconnects); idempotent re-Hello; any other Hello must then pass the signature check in [Login](#login) |
 | `kClientAcknowledgmentStream` | 10 | 1738 | 128 | yes | **silent** | exact size `2 + count*27 + 8` (`BoundedCursor`); per-slot epoch match; floor clamped ≤ the later of the latest buffered tick and the slot's current floor; an equal floor merges its received bitfield into the stored one; floor must not go backward, except the one backward floor a client's coord-full-state adoption produces, admitted no lower than that full state's own tick; timestamp echoed as received |
 | `kClientSubscribe` | 10 | 10 | 64 | yes | violation | load generation must match the server's current generation before mutation; a coord already holding an active slot is answered with that slot's accept and not queued again (every in-generation subscribe gets exactly one reliable answer); grid distance at most 1 (`GridDistance`) from an authorized coord, that coord or one of its six edge neighbours (`kOriginCoordinate` always allowed); slot clamped to `kiCoordinateSlots` |
 | `kClientUnsubscribe` | 4 | 4 | 64 | yes | violation | slot index + epoch; after existing-client lookup, ACK every syntactically valid request; free only an in-range active slot with matching epoch |
@@ -439,6 +472,11 @@ sizes are the full packet including the type byte.
 Server→client types (including `kServerPlayerName`) and unknown type bytes
 resolve to the sentinel (not client-sendable). The current wire-protocol
 version is `kiProtocolVersion`.
+Version 62 added `kServerChallenge` directly after `kServerConnectionResponse`,
+so every later packet type moved up one value, and replaced the `kClientHello`
+GUID with a public key and a signature ([Login](#login)). An older server never
+sends the challenge, so a client of this version gets no version message from
+it.
 Version 61 added `ClientHelloMessage::uiGameProtocolVersion` to split engine
 wire compatibility (`engine::kiProtocolVersion`) from per-game wire
 compatibility (`game::kiGameProtocolVersion`) and tightened `kClientHello`
@@ -559,9 +597,9 @@ hold the engine runtimes and call game functions by name through
 Frame/status/game packet types, the game protocol and frame versions, and the
 frame codec directly; no virtual function or runtime type erasure is involved.
 
-- `ClientSessionRuntime` owns connection/GUID/discovery, subscription and clock
-  state, transport polling, load reset, generic received full-state/delta
-  adoption, received-update ring/buffer/confirmation mechanics,
+- `ClientSessionRuntime` owns the connection, the player key file, discovery,
+  subscription and clock state, transport polling, load reset, generic received
+  full-state/delta adoption, received-update ring/buffer/confirmation mechanics,
   static→full-state→delta drain order, ACK, conditional flush, and applying
   clock correction. `ClientSessionBase` owns the desync core, static-data
   application, owned-entity event application, `Reconcile`, and the resync,

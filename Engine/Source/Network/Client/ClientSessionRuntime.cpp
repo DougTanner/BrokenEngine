@@ -14,40 +14,111 @@
 namespace engine
 {
 
-// The file wrapper owns the on-disk version; the version-and-size header precedes the bare GUID body.
-struct ClientGuidFile
+// The body is the P-256 key as CNG exports it with BCRYPT_ECCPRIVATE_BLOB: a BCRYPT_ECCKEY_BLOB, the public key, the private key.
+struct PlayerKeyFile
 {
-	static constexpr int64_t kiVersion = 2;
+	static constexpr int64_t kiVersion = 1;
 
-	ClientGuid guid {};
+	uint8_t puiPrivateKeyBlob[104] {};
 };
+static_assert(sizeof(PlayerKeyFile) == sizeof(BCRYPT_ECCKEY_BLOB) + NetworkMessages::kiLoginPublicKeySize + 32, "PlayerKeyFile must hold exactly one P-256 private-key blob");
 
-static_assert(sizeof(ClientGuidFile) == sizeof(ClientGuid), "ClientGuidFile must stay a pure 16-byte body — existing ClientGuid.bin files carry no extra field");
-static_assert(alignof(ClientGuidFile) == alignof(ClientGuid), "ClientGuidFile alignment diverged from ClientGuid");
-static_assert(BT_OFFSETOF(ClientGuidFile, guid) == 0, "ClientGuidFile::guid must start at offset 0 — the file body is the bare GUID");
+constexpr char kpcPlayerKeyPath[] = "PlayerKey.bin";
 
-static ClientGuid LoadClientGuidFromDisk()
+using ScopedKeyHandle = std::unique_ptr<void, decltype([](BCRYPT_KEY_HANDLE pKey) noexcept
 {
-	// Heap: filesystem path and file stream operations for GUID persistence
-	ScopedSuppressAllocationTracking suppress;
-	ClientGuidFile loadedFile {};
-	if (ReadVersionedFile(std::filesystem::path("ClientGuid.bin"), loadedFile) && (loadedFile.guid.uiHigh != 0 || loadedFile.guid.uiLow != 0))
+	BCryptDestroyKey(pKey);
+})>;
+
+static ScopedKeyHandle spPlayerKey;
+static uint8_t spuiPlayerPublicKey[NetworkMessages::kiLoginPublicKeySize] {};
+
+static bool ReadPlayerKey(PlayerKeyFile& rKeyFile)
+{
+	std::fstream fileStream = gpFileManager->OpenFile({FileFlags::kRead}, kpcPlayerKeyPath);
+	int64_t iVersion = 0;
+	int64_t iSize = 0;
+	if (!ReadAndValidateVersionHeader<PlayerKeyFile>(fileStream, iVersion, iSize))
 	{
-		LOG(kNetwork, kInfo, "ClientSessionRuntime loaded GUID from disk: {} {}", loadedFile.guid.uiHigh, loadedFile.guid.uiLow);
-		return loadedFile.guid;
+		return false;
 	}
-	return {};
+	if (!ReadExactVersionedBody(fileStream, rKeyFile))
+	{
+		return false;
+	}
+
+	BCRYPT_KEY_HANDLE pKey = nullptr;
+	if (!BCRYPT_SUCCESS(BCryptImportKeyPair(BCRYPT_ECDSA_P256_ALG_HANDLE, nullptr, BCRYPT_ECCPRIVATE_BLOB, &pKey, rKeyFile.puiPrivateKeyBlob, sizeof(rKeyFile.puiPrivateKeyBlob), 0)))
+	{
+		return false;
+	}
+	spPlayerKey.reset(pKey);
+	return true;
 }
 
-static void PersistClientGuidToDisk(const ClientGuid& rGuid)
+static bool MakePlayerKey(PlayerKeyFile& rKeyFile)
 {
-	// Heap: filesystem path and file stream operations for GUID persistence
-	ScopedSuppressAllocationTracking suppress;
-	ClientGuidFile guidFile {.guid = rGuid};
-	if (!WriteVersionedFile(std::filesystem::path("ClientGuid.bin"), guidFile))
+	BCRYPT_KEY_HANDLE pKey = nullptr;
+	if (!BCRYPT_SUCCESS(BCryptGenerateKeyPair(BCRYPT_ECDSA_P256_ALG_HANDLE, &pKey, 256, 0)))
 	{
-		LOG(kNetwork, kError, "Failed to persist ClientGuid.bin (next session will re-handshake as a new client)");
+		return false;
 	}
+	spPlayerKey.reset(pKey);
+	if (!BCRYPT_SUCCESS(BCryptFinalizeKeyPair(pKey, 0)))
+	{
+		return false;
+	}
+
+	ULONG uiSize = 0;
+	if (!BCRYPT_SUCCESS(BCryptExportKey(pKey, nullptr, BCRYPT_ECCPRIVATE_BLOB, rKeyFile.puiPrivateKeyBlob, sizeof(rKeyFile.puiPrivateKeyBlob), &uiSize, 0)))
+	{
+		return false;
+	}
+	return WriteVersionedFile(kpcPlayerKeyPath, rKeyFile);
+}
+
+bool LoadPlayerKey(std::string& rErrorMessage)
+{
+	std::filesystem::path file = gpFileManager->GetFilePath(kpcPlayerKeyPath);
+	std::error_code existsError;
+	bool bExists = std::filesystem::exists(file, existsError);
+	if (existsError)
+	{
+		rErrorMessage = std::format("Failed to look for the player key file:\n\n{}\n\nError {}: {}", file, existsError.value(), common::ErrorMessage(existsError));
+		return false;
+	}
+
+	PlayerKeyFile keyFile {};
+	if (bExists)
+	{
+		if (!ReadPlayerKey(keyFile))
+		{
+			rErrorMessage = std::format("The player key file cannot be read or is damaged:\n\n{}\n\nThe file was not changed.", file);
+			return false;
+		}
+	}
+	else if (!MakePlayerKey(keyFile))
+	{
+		rErrorMessage = std::format("Failed to make the player key file:\n\n{}", file);
+		return false;
+	}
+
+	std::memcpy(spuiPlayerPublicKey, keyFile.puiPrivateKeyBlob + sizeof(BCRYPT_ECCKEY_BLOB), sizeof(spuiPlayerPublicKey));
+	return true;
+}
+
+bool SignLogin(const NetworkMessages::PacketPayload& rNonce, uint8_t (&rpuiPublicKey)[NetworkMessages::kiLoginPublicKeySize], uint8_t (&rpuiSignature)[NetworkMessages::kiLoginSignatureSize])
+{
+	std::copy(std::begin(spuiPlayerPublicKey), std::end(spuiPlayerPublicKey), std::begin(rpuiPublicKey));
+
+	std::array<uint8_t, 32> digest {};
+	if (!NetworkMessages::ComputeLoginDigest(rNonce, {.puiData = rpuiPublicKey, .iSize = NetworkMessages::kiLoginPublicKeySize}, digest))
+	{
+		return false;
+	}
+
+	ULONG uiSize = 0;
+	return BCRYPT_SUCCESS(BCryptSignHash(spPlayerKey.get(), nullptr, digest.data(), static_cast<ULONG>(digest.size()), rpuiSignature, sizeof(rpuiSignature), &uiSize, 0));
 }
 
 static void ShowConnectionMessage(const char* pcMessage)
@@ -362,13 +433,12 @@ void ClientSessionRuntime::ResetConnectionState()
 
 void ClientSessionRuntime::Connect(std::string_view serverAddress, int64_t iPort)
 {
-	// Heap: address copy, GUID file I/O, and Client/ENet construction
+	// Heap: address copy and Client/ENet construction
 	ScopedSuppressAllocationTracking suppress;
 	game::gpGame->mpcModalMessage[0] = '\0';
 	ResetConnectionState();
 	std::string serverAddressString(serverAddress);
-	ClientGuid clientGuid = LoadClientGuidFromDisk();
-	mpClient = std::make_unique<Client>(serverAddressString.c_str(), iPort, clientGuid, &PersistClientGuidToDisk);
+	mpClient = std::make_unique<Client>(serverAddressString.c_str(), iPort);
 	if (mpClient->mpHost == nullptr)
 	{
 		ShowConnectionMessage("Connection failed");
@@ -498,6 +568,11 @@ void ClientSessionRuntime::PollAndDrain(const NetworkTimeState& rTimeState)
 	}
 	if (mpClient->mStateFlags & Client::ClientStateFlags::kDisconnectedEvent)
 	{
+		// Before ChangeFrameToMainMenu, which destroys mpClient.
+		if (mpClient->mpcRejectionReason[0] != '\0')
+		{
+			std::snprintf(game::gpGame->mpcModalMessage, sizeof(game::gpGame->mpcModalMessage), "%s", mpClient->mpcRejectionReason);
+		}
 		game::gpGame->ChangeFrameToMainMenu();
 		if (game::gpGame->mpcModalMessage[0] == '\0')
 		{

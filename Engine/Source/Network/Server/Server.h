@@ -64,10 +64,11 @@ struct ClientConnection
 
 	ENetPeer* pPeer = nullptr;
 	int64_t iClientId = 0;
+	uint8_t puiLoginNonce[NetworkMessages::kiLoginNonceSize] {}; // the random number this connection's Hello must sign
 	bool bHandshakeComplete = false;
 	std::chrono::steady_clock::time_point connectTime;
 	std::vector<OwnedEntity> ownedEntities;
-	ClientGuid clientGuid {};
+	ClientGuid clientGuid {}; // all zero until Server::ClientHello has checked the login signature
 	char pcPlayerName[NetworkMessages::ClientSetPlayerNameMessage::kiMaxNameBytes + 1] {};
 	char pcPendingPlayerName[NetworkMessages::ClientSetPlayerNameMessage::kiMaxNameBytes + 1] {};
 	std::chrono::steady_clock::time_point playerNameSaveDeadline {};
@@ -201,6 +202,8 @@ private:
 	void ClientChat(std::span<const uint8_t> packetData, ClientConnection& rClient);
 	void ClientSetPlayerName(std::span<const uint8_t> packetData, ClientConnection& rClient);
 	void ClientHello(std::span<const uint8_t> packetData, ClientConnection& rClient);
+	// Sends the reason and disconnects the peer. It never removes the record, which RemoveDisconnectedClients does later
+	// in the same poll, so callers may keep using their ClientConnection.
 	void RejectHello(const ClientConnection& rClient, const char* pcMessage);
 	void ClientSubscribe(std::span<const uint8_t> packetData, ClientConnection& rClient);
 	void ClientUnsubscribe(std::span<const uint8_t> packetData, ClientConnection& rClient);

@@ -72,8 +72,7 @@ static void LoadPlayerName(const ClientGuid& rGuid, char (&rpcOutName)[NetworkMe
 	}
 
 	PlayerNameFile loaded {};
-	common::Read(fileStream, loaded);
-	if (fileStream.gcount() != static_cast<std::streamsize>(sizeof(PlayerNameFile)) || fileStream.fail() || fileStream.peek() != std::char_traits<char>::eof())
+	if (!ReadExactVersionedBody(fileStream, loaded))
 	{
 		LOG(kNetwork, kWarning, "LoadPlayerName Invalid player name file (payload size): {}", pcFilename);
 		return;
@@ -103,6 +102,51 @@ static void LoadPlayerName(const ClientGuid& rGuid, char (&rpcOutName)[NetworkMe
 
 	std::memcpy(rpcOutName, name.data(), name.size());
 	rpcOutName[name.size()] = '\0';
+}
+
+using ScopedKeyHandle = std::unique_ptr<void, decltype([](BCRYPT_KEY_HANDLE pKey) noexcept
+{
+	BCryptDestroyKey(pKey);
+})>;
+
+// On success rGuid is the player ID the proven public key stands for. A failed Windows call reports false like a wrong
+// signature, so the client is rejected.
+static bool VerifyLogin(const NetworkMessages::ClientHelloMessage& rMessage, const NetworkMessages::PacketPayload& rNonce, ClientGuid& rGuid)
+{
+	std::array<uint8_t, 32> loginDigest {};
+	if (!NetworkMessages::ComputeLoginDigest(rNonce, rMessage.publicKey, loginDigest))
+	{
+		return false;
+	}
+
+	struct PublicKeyBlob
+	{
+		BCRYPT_ECCKEY_BLOB header {.dwMagic = BCRYPT_ECDSA_PUBLIC_P256_MAGIC, .cbKey = NetworkMessages::kiLoginPublicKeySize / 2};
+		uint8_t puiPublicKey[NetworkMessages::kiLoginPublicKeySize] {};
+	};
+	PublicKeyBlob blob {};
+	std::memcpy(blob.puiPublicKey, rMessage.publicKey.puiData, sizeof(blob.puiPublicKey));
+
+	BCRYPT_KEY_HANDLE pImportedKey = nullptr;
+	if (!BCRYPT_SUCCESS(BCryptImportKeyPair(BCRYPT_ECDSA_P256_ALG_HANDLE, nullptr, BCRYPT_ECCPUBLIC_BLOB, &pImportedKey, reinterpret_cast<PUCHAR>(&blob), sizeof(blob), 0)))
+	{
+		return false;
+	}
+	ScopedKeyHandle pKey(pImportedKey);
+
+	if (!BCRYPT_SUCCESS(BCryptVerifySignature(pKey.get(), nullptr, loginDigest.data(), static_cast<ULONG>(loginDigest.size()), const_cast<PUCHAR>(rMessage.signature.puiData), static_cast<ULONG>(rMessage.signature.iSize), 0)))
+	{
+		return false;
+	}
+
+	std::array<uint8_t, 32> publicKeyDigest {};
+	if (!gpFileManager->ComputeSha256(std::as_writable_bytes(std::span(blob.puiPublicKey)), publicKeyDigest))
+	{
+		return false;
+	}
+	std::memcpy(&rGuid.uiHigh, publicKeyDigest.data(), sizeof(rGuid.uiHigh));
+	std::memcpy(&rGuid.uiLow, publicKeyDigest.data() + sizeof(rGuid.uiHigh), sizeof(rGuid.uiLow));
+	return true;
 }
 
 Server::Server(int64_t iPort)
@@ -238,6 +282,8 @@ void Server::Connect(const ENetEvent& rEvent)
 	connection.iClientId = miNextClientId++;
 	connection.connectTime = std::chrono::steady_clock::now();
 	connection.slots.resize(kiCoordinateSlots);
+	int64_t iStatus = BCryptGenRandom(nullptr, connection.puiLoginNonce, sizeof(connection.puiLoginNonce), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+	ASSERT(BCRYPT_SUCCESS(iStatus));
 
 	rEvent.peer->data = reinterpret_cast<void*>(connection.iClientId);
 
@@ -246,6 +292,12 @@ void Server::Connect(const ENetEvent& rEvent)
 
 	// Disable ENet peer throttle to prevent unreliable packet drops during client reconciliation stalls
 	enet_peer_throttle_configure(rEvent.peer, UINT32_MAX, 0, 0);
+
+	common::Workbuffer& rWorkbuffer = common::gpThreadLocal->mWorkbuffer;
+	common::ScopedWorkbufferArena scopedWorkbufferArena = rWorkbuffer.Push();
+	NetworkMessages::ServerChallengeMessage challenge {.nonce = {.puiData = mClients.back().puiLoginNonce, .iSize = NetworkMessages::kiLoginNonceSize}};
+	NetworkMessages::Write(rWorkbuffer, challenge);
+	NetworkManager::SendPacket(rEvent.peer, NetworkManager::kiChannelReliable, rWorkbuffer, ENET_PACKET_FLAG_RELIABLE);
 
 	LOG(kNetwork, kInfo, "Server::Connect Client: {}", mClients.back().iClientId);
 }
@@ -820,10 +872,8 @@ void Server::ClientHello(std::span<const uint8_t> packetData, ClientConnection& 
 		return;
 	}
 
-	ClientGuid clientGuid = message.guid;
-
 	// Idempotent replay: an already-handshaken client re-sends the accept using its STORED GUID.
-	// Do not overwrite established identity (game entity ownership is GUID-keyed) or mint a fresh GUID.
+	// Do not overwrite established identity.
 	if (rClient.bHandshakeComplete)
 	{
 		LOG(kNetwork, kInfo, "Server::ClientHello Replay Client: {} GUID: {} {}", rClient.iClientId, rClient.clientGuid.uiHigh, rClient.clientGuid.uiLow);
@@ -832,39 +882,31 @@ void Server::ClientHello(std::span<const uint8_t> packetData, ClientConnection& 
 		return;
 	}
 
-	// One live handshaken peer per GUID: game entity ownership is GUID-keyed, so a second peer must not take over the first's identity.
-	// This peer's own record is not yet handshaken (the replay branch returned otherwise), so it cannot match itself.
-	if ((clientGuid.uiHigh != 0 || clientGuid.uiLow != 0))
+	ClientGuid clientGuid {};
+	if (!VerifyLogin(message, {.puiData = rClient.puiLoginNonce, .iSize = NetworkMessages::kiLoginNonceSize}, clientGuid))
 	{
-		auto it = std::ranges::find_if(mClients, [&clientGuid](const ClientConnection& rOther)
-		{
-			return rOther.bHandshakeComplete && rOther.clientGuid == clientGuid;
-		});
-		if (it != mClients.end())
-		{
-			const char* pcMessage = "Duplicate client GUID: another connected client already uses this identity";
-			LOG(kNetwork, kWarning, "Server::ClientHello Rejecting Client: {} Reason: {} Existing Client: {}", rClient.iClientId, pcMessage, it->iClientId);
+		const char* pcMessage = "Login failed: the signature of this computer's player key could not be verified";
+		LOG(kNetwork, kWarning, "Server::ClientHello Rejecting Client: {} Reason: {}", rClient.iClientId, pcMessage);
 
-			RejectHello(rClient, pcMessage);
-			return;
-		}
+		RejectHello(rClient, pcMessage);
+		return;
 	}
 
-	bool bMintedGuid = (clientGuid.uiHigh == 0 && clientGuid.uiLow == 0);
-	if (bMintedGuid)
+	// One live handshaken peer per GUID: game entity ownership is GUID-keyed. A replaced record stays in mClients until
+	// RemoveDisconnectedClients, so only a match that is still connected is live. This peer's own record is not yet
+	// handshaken (the replay branch returned otherwise), so it cannot match itself.
+	for (const ClientConnection& rOther : mClients)
 	{
-		::UUID uuid;
-		[[maybe_unused]] int64_t iRpcStatus = UuidCreate(&uuid); // RPC_S_UUID_LOCAL_ONLY still yields a usable UUID
-		std::memcpy(&clientGuid.uiHigh, &uuid, 8);
-		std::memcpy(&clientGuid.uiLow, reinterpret_cast<const uint8_t*>(&uuid) + 8, 8);
+		if (rOther.bHandshakeComplete && rOther.clientGuid == clientGuid && rOther.pPeer->state == ENET_PEER_STATE_CONNECTED)
+		{
+			LOG(kNetwork, kInfo, "Server::ClientHello Replacing Client: {} New Client: {}", rOther.iClientId, rClient.iClientId);
+			RejectHello(rOther, "This player logged in on another computer");
+		}
 	}
 
 	rClient.bHandshakeComplete = true;
 	rClient.clientGuid = clientGuid;
-	if (!bMintedGuid)
-	{
-		LoadPlayerName(clientGuid, rClient.pcPlayerName);
-	}
+	LoadPlayerName(clientGuid, rClient.pcPlayerName);
 
 	LOG(kNetwork, kInfo, "Server::ClientHello Accepted Client: {} GUID: {} {}", rClient.iClientId, clientGuid.uiHigh, clientGuid.uiLow);
 	SendConnectionResponse(rClient.pPeer, true, nullptr, &clientGuid, rClient.pcPlayerName);
@@ -877,7 +919,6 @@ void Server::RejectHello(const ClientConnection& rClient, const char* pcMessage)
 	SendConnectionResponse(rClient.pPeer, false, pcMessage, nullptr);
 
 	enet_peer_disconnect_later(rClient.pPeer, 0);
-	RemoveClient(rClient.iClientId);
 }
 
 void Server::ClientSubscribe(std::span<const uint8_t> packetData, ClientConnection& rClient)

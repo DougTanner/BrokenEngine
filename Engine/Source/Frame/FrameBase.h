@@ -310,7 +310,7 @@ using PostRenderBaseTypes = TupleToTypeList_t<decltype(std::declval<FramePostRen
 
 // The engine's share of game::Frame::kiVersion: engine grid-save format base, navigation, the game's simulation
 // tuning values (island scale included), and every shared engine collection.
-inline constexpr int64_t kiFrameBaseVersion = 1i64 + kiNavDataVersion + game::kiSimulationTuningFingerprint + SumVersions(TupleToTypeList_t<decltype(std::declval<FrameInterpolateBase&>().ServerCollections())> {}) + SumVersions(TupleToTypeList_t<decltype(std::declval<FramePostRenderBase&>().ServerCollections())> {});
+inline constexpr int64_t kiFrameBaseVersion = 2i64 + kiNavDataVersion + game::kiSimulationTuningFingerprint + SumVersions(TupleToTypeList_t<decltype(std::declval<FrameInterpolateBase&>().ServerCollections())> {}) + SumVersions(TupleToTypeList_t<decltype(std::declval<FramePostRenderBase&>().ServerCollections())> {});
 
 // Base collection pair checks for the build-local read (Collections()) and the shared read (ServerCollections()).
 void ValidateBaseCollectionPairs(FrameInterpolateBase& rInterpolate, const FramePostRenderBase& rPostRender);

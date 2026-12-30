@@ -99,6 +99,11 @@ standard-menu contract, with its single game implementer. The connection uses
 the existing `ClientSessionRuntime::Connect` path, so no wire format, protocol,
 handshake, save, determinism, threading, or trust rule changes.
 
+Public server condition: the Remote Server button stays off until game traffic
+is encrypted, because until then the open gaps in
+`Documents/Architecture/Network.md` `## Login` would be reachable from the
+internet.
+
 ## Critical files
 
 - `Engine/Source/GameBase.h`

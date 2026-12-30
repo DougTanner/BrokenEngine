@@ -242,6 +242,15 @@ bool ReadAndValidateVersionHeader(std::fstream& rFileStream, int64_t& riVersion,
 	return riVersion == STRUCT_TYPE::kiVersion && bSizeValid;
 }
 
+// Reads the body that follows the version header. False when the stream holds fewer or more bytes than one STRUCT_TYPE.
+template <typename STRUCT_TYPE>
+[[nodiscard]] bool ReadExactVersionedBody(std::fstream& rFileStream, STRUCT_TYPE& rStructure)
+{
+	static_assert(std::is_trivially_copyable_v<STRUCT_TYPE>);
+	common::Read(rFileStream, rStructure);
+	return std::cmp_equal(rFileStream.gcount(), sizeof(STRUCT_TYPE)) && !rFileStream.fail() && rFileStream.peek() == std::char_traits<char>::eof();
+}
+
 template <typename STRUCT_TYPE>
 bool WriteVersionedFile(const std::filesystem::path& rFilename, const STRUCT_TYPE& rStructure)
 {

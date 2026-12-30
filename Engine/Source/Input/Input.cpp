@@ -215,8 +215,7 @@ void Input::LoadAllKeybinds()
 	}
 
 	KeybindsFile fileData {};
-	common::Read(fileStream, fileData);
-	if (fileStream.gcount() != static_cast<std::streamsize>(sizeof(KeybindsFile)) || fileStream.fail() || fileStream.peek() != std::char_traits<char>::eof())
+	if (!ReadExactVersionedBody(fileStream, fileData))
 	{
 		LOG(kLoading, kWarning, "{} rejected: invalid payload size", kpcKeybindsPath);
 		return;

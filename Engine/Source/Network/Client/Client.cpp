@@ -6,6 +6,7 @@
 
 #include "File/PackChunks.h"
 #include "Frame/CellStaticData.h"
+#include "Network/Client/ClientSessionRuntime.h"
 #include "Network/NetworkCursor.h"
 
 #include "Network/GamePacketType.h"
@@ -14,12 +15,9 @@
 namespace engine
 {
 
-Client::Client(const char* pcServerAddress, int64_t iPort, const ClientGuid& rGuid, GuidAssignedCallback pGuidAssignedCallback)
+Client::Client(const char* pcServerAddress, int64_t iPort)
 : common::Singleton<Client>(gpClient, this)
 {
-	mClientGuid = rGuid;
-	mpGuidAssignedCallback = pGuidAssignedCallback;
-
 	ScopedSuppressAllocationTracking suppress;
 
 	mReceivedCoordinateUpdates.resize(kiCoordinateSlots);
@@ -113,24 +111,21 @@ void Client::Poll(const NetworkTimeState& rTimeState)
 				mStateFlags.Set(ClientStateFlags::kConnected);
 				// Disable ENet peer throttle to prevent unreliable packet drops during reconciliation stalls
 				enet_peer_throttle_configure(mpServerPeer, UINT32_MAX, 0, 0);
-				SendHello();
 				break;
 			}
 			case ENET_EVENT_TYPE_DISCONNECT:
 				if constexpr (keNetworkSimulation != engine::NetworkSimulationLevel::kDisabled)
 				{
-					if (!(mStateFlags & ClientStateFlags::kConnectionAccepted))
+					// ENet can acknowledge a reliable rejection before the simulated receive delay releases it.
+					// Deliver that rejection before the disconnect tears down the session and its delay queue. Take the
+					// last response: a login replaced right away has its rejection queued behind its acceptance.
+					auto it = std::find_if(mDelayedPackets.rbegin(), mDelayedPackets.rend(), [](const DelayedPacket& rPacket)
 					{
-						// ENet can acknowledge a reliable rejection before the simulated receive delay releases it.
-						// Deliver that rejection before the disconnect tears down the session and its delay queue.
-						auto it = std::ranges::find_if(mDelayedPackets, [](const DelayedPacket& rPacket)
-						{
-							return !rPacket.data.empty() && static_cast<PacketType>(rPacket.data.at(0)) == PacketType::kServerConnectionResponse;
-						});
-						if (it != mDelayedPackets.end())
-						{
-							Receive(it->data);
-						}
+						return static_cast<PacketType>(rPacket.data.at(0)) == PacketType::kServerConnectionResponse;
+					});
+					if (it != mDelayedPackets.rend())
+					{
+						Receive(it->data);
 					}
 					mDelayedPackets.clear();
 				}
@@ -218,6 +213,13 @@ void Client::Receive(std::span<const uint8_t> packetData)
 			case PacketType::kServerConnectionResponse:
 				ServerConnectionResponse(packetData);
 				break;
+			case PacketType::kServerChallenge:
+			{
+				NetworkMessages::ServerChallengeMessage message {};
+				NetworkMessages::Read(packetData, message);
+				SendHello(message.nonce);
+				break;
+			}
 			case PacketType::kServerSubscribeAccept:
 				ServerSubscribeAccept(packetData);
 				break;
@@ -687,23 +689,16 @@ void Client::ServerConnectionResponse(std::span<const uint8_t> packetData)
 		}
 		mStateFlags.Set(ClientStateFlags::kServerReplaying, message.uiReplaying != 0);
 
-		mClientGuid = message.guid;
 		ASSERT(std::ssize(message.playerName) < std::ssize(mpcPlayerName));
 		if (!message.playerName.empty())
 		{
 			std::memcpy(mpcPlayerName, message.playerName.data(), message.playerName.size());
 		}
 		mpcPlayerName[message.playerName.size()] = '\0';
-		LOG(kNetwork, kInfo, "Client GUID assigned: {} {}", mClientGuid.uiHigh, mClientGuid.uiLow);
-
-		// Persist via the session-provided callback (keeps GUID disk I/O out of the transport layer)
-		if (mpGuidAssignedCallback != nullptr)
-		{
-			mpGuidAssignedCallback(mClientGuid);
-		}
+		LOG(kNetwork, kInfo, "Client GUID assigned: {} {}", message.guid.uiHigh, message.guid.uiLow);
 
 		// Seed smoothed pipeline RTT from game-layer handshake measurement so the value flows through the network sim
-		// The server accepts only in reply to the Hello sent on connect.
+		// The server accepts only in reply to the Hello that answers kServerChallenge.
 		ASSERT(miHelloSendTimeNanoseconds > 0);
 		int64_t iNowNs = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 		int64_t iRttUs = (iNowNs - miHelloSendTimeNanoseconds) / 1'000;
@@ -1111,8 +1106,18 @@ void Client::SendPlayerName(std::string_view name)
 	Flush();
 }
 
-void Client::SendHello()
+void Client::SendHello(const NetworkMessages::PacketPayload& rNonce)
 {
+	uint8_t puiPublicKey[NetworkMessages::kiLoginPublicKeySize] {};
+	uint8_t puiSignature[NetworkMessages::kiLoginSignatureSize] {};
+	if (!SignLogin(rNonce, puiPublicKey, puiSignature))
+	{
+		// Not an ASSERT: Client::Receive catches exceptions, so mpcRejectionReason is what ends the login.
+		std::snprintf(mpcRejectionReason, sizeof(mpcRejectionReason), "Login failed: this computer could not sign with its player key");
+		LOG(kNetwork, kError, "Client::SendHello {}", mpcRejectionReason);
+		return;
+	}
+
 	common::Workbuffer& rWorkbuffer = common::gpThreadLocal->mWorkbuffer;
 	common::ScopedWorkbufferArena scopedWorkbufferArena = rWorkbuffer.Push();
 
@@ -1122,7 +1127,8 @@ void Client::SendHello()
 		.uiGameProtocolVersion = static_cast<uint32_t>(game::kiGameProtocolVersion),
 		.iFrameVersion = game::Frame::kiVersion,
 		.uiPackIntegrityToken = gpFileManager->mpPackChunks->mPackIntegrityToken,
-		.guid = mClientGuid,
+		.publicKey = {.puiData = puiPublicKey, .iSize = NetworkMessages::kiLoginPublicKeySize},
+		.signature = {.puiData = puiSignature, .iSize = NetworkMessages::kiLoginSignatureSize},
 	};
 	NetworkMessages::Write(rWorkbuffer, message);
 

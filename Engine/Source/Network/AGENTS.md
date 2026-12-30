@@ -68,8 +68,8 @@ are linked under `## See Also`.
 
 - A structurally valid packet rejected for protocol state or timing — stale or
   reordered traffic, epoch or slot reuse, subscription state, pre-handshake
-  arrival, a rate limit, a protocol/version mismatch, or an ordinary resync — is
-  not corruption and keeps its own outcome.
+  arrival, a rate limit, a protocol/version mismatch, a failed login, or an
+  ordinary resync — is not corruption and keeps its own outcome.
 - The server validates every client-to-server record before adopting it: a
   record whose layout, size, count, or value is invalid — a non-finite value,
   one outside its expected range, or a broken index or topology relationship —

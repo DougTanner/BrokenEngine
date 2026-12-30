@@ -51,7 +51,9 @@ namespace engine::NetworkMessages
 
 inline constexpr int64_t kiPacketTypeSize = sizeof(uint8_t);
 inline constexpr int64_t kiGridCoordSize = sizeof(int32_t) * 2;
-inline constexpr int64_t kiGuidSize = sizeof(uint64_t) * 2;
+inline constexpr int64_t kiLoginNonceSize = 32;
+inline constexpr int64_t kiLoginPublicKeySize = 64; // P-256 X then Y
+inline constexpr int64_t kiLoginSignatureSize = 64; // P-256 r then s
 
 struct PacketPayload
 {
@@ -407,13 +409,14 @@ struct ClientDebugFrameRequestMessage
 struct ClientHelloMessage
 {
 	static constexpr PacketType keType = PacketType::kClientHello;
-	static constexpr int64_t kiFixedSize = kiPacketTypeSize + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(int64_t) + sizeof(common::crc_t) + kiGuidSize;
+	static constexpr int64_t kiFixedSize = kiPacketTypeSize + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(int64_t) + sizeof(common::crc_t) + kiLoginPublicKeySize + kiLoginSignatureSize;
 
 	uint32_t uiProtocolVersion = 0;
 	uint32_t uiGameProtocolVersion = 0;
 	int64_t iFrameVersion = 0;
 	common::crc_t uiPackIntegrityToken = 0;
-	ClientGuid guid {};
+	PacketPayload publicKey {.iSize = kiLoginPublicKeySize};
+	PacketPayload signature {.iSize = kiLoginSignatureSize};
 
 	template <typename TVISITOR>
 	static void Visit(TVISITOR& rVisitor, ClientHelloMessage& rMessage)
@@ -423,10 +426,27 @@ struct ClientHelloMessage
 		rVisitor.Field(rMessage.uiGameProtocolVersion);
 		rVisitor.Field(rMessage.iFrameVersion);
 		rVisitor.Field(rMessage.uiPackIntegrityToken);
-		rVisitor.Field(rMessage.guid.uiHigh);
-		rVisitor.Field(rMessage.guid.uiLow);
+		rVisitor.Payload(rMessage.publicKey);
+		rVisitor.Payload(rMessage.signature);
 	}
 };
+
+// Temporary player-key login for early testing.
+// ClientHelloMessage::signature covers this digest; the client signs it and the server checks it.
+[[nodiscard]] inline bool ComputeLoginDigest(const PacketPayload& rNonce, const PacketPayload& rPublicKey, std::array<uint8_t, 32>& rDigest)
+{
+	common::Workbuffer& rWorkbuffer = common::gpThreadLocal->mWorkbuffer;
+	common::ScopedWorkbufferArena scopedWorkbufferArena = rWorkbuffer.Push();
+	MessageWriter writer(rWorkbuffer);
+	writer.TrailingString("Broken Engine player login");
+	writer.Field(kiProtocolVersion);
+	writer.Payload(rNonce);
+	writer.Payload(rPublicKey);
+
+	common::Sha256Hasher hasher;
+	hasher.Update(rWorkbuffer.Span<std::byte>());
+	return hasher.Finish(rDigest);
+}
 
 struct ServerConnectionResponseMessage
 {
@@ -449,6 +469,22 @@ struct ServerConnectionResponseMessage
 		rVisitor.Field(rMessage.uiLoadGeneration);
 		rVisitor.Field(rMessage.uiAccepted);
 		rVisitor.ConnectionResponseTail(rMessage.uiAccepted, rMessage.uiDebugInput, rMessage.uiReplaying, rMessage.guid, rMessage.playerName, rMessage.rejectionMessage);
+	}
+};
+
+// This layout must stay the same in later protocol versions: a client sends the versions it speaks only after it has
+// read this packet.
+struct ServerChallengeMessage
+{
+	static constexpr PacketType keType = PacketType::kServerChallenge;
+
+	PacketPayload nonce {.iSize = kiLoginNonceSize};
+
+	template <typename TVISITOR>
+	static void Visit(TVISITOR& rVisitor, ServerChallengeMessage& rMessage)
+	{
+		rVisitor.Type(keType);
+		rVisitor.Payload(rMessage.nonce);
 	}
 };
 

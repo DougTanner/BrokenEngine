@@ -65,9 +65,7 @@ class Client : public common::Singleton<Client>
 {
 public:
 
-	using GuidAssignedCallback = void (*)(const ClientGuid&);
-
-	Client(const char* pcServerAddress, int64_t iPort, const ClientGuid& rGuid, GuidAssignedCallback pGuidAssignedCallback);
+	Client(const char* pcServerAddress, int64_t iPort);
 	~Client();
 
 	template <typename TTYPE, typename... TARGS>
@@ -132,7 +130,6 @@ public:
 	common::InTheLastSecond mBytesOutPerSecond;
 	common::InTheLastSecond mFramesReceived;
 	common::Smoothed<int64_t> mSmoothedJitterMicroseconds;
-	ClientGuid mClientGuid {};
 	char mpcPlayerName[NetworkMessages::ClientSetPlayerNameMessage::kiMaxNameBytes + 1] = {};
 	NetworkTimeState mTimeState {};
 
@@ -161,7 +158,7 @@ private:
 	void ServerChat(std::span<const uint8_t> packetData);
 	void ServerPlayerName(std::span<const uint8_t> packetData);
 	void ServerOwnedEntityState(std::span<const uint8_t> packetData);
-	void SendHello();
+	void SendHello(const NetworkMessages::PacketPayload& rNonce);
 	bool IsDuplicateReceivedTick(int64_t iSlot, int64_t iTick) const;
 	void TrackReceivedTick(int64_t iSlot, int64_t iTick);
 
@@ -190,8 +187,6 @@ private:
 	// Tick-rate-locked ack cadence: last wall-clock ack send time; SendAcknowledgement throttles to one sim-tick
 	// interval so packet rate is decoupled from render framerate (interval derived from kiTickRate).
 	std::chrono::steady_clock::time_point mLastAcknowledgementSendTime {};
-
-	GuidAssignedCallback mpGuidAssignedCallback = nullptr;
 
 	std::deque<DelayedPacket> mDelayedPackets;
 	NetworkSimulationState mNetworkSimulationState;

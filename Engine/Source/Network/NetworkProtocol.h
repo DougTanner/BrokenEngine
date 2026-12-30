@@ -22,6 +22,7 @@ enum class PacketType : uint8_t
 	kClientDebugFrameRequest,
 	kClientHello,
 	kServerConnectionResponse,
+	kServerChallenge,           // Server sends each new connection the random number its kClientHello signs
 	kClientSubscribe,           // Client requests subscription to a GridCoord
 	kClientUnsubscribe,         // Client releases a coord slot at the observed epoch
 	kClientResynchronizationRequest,       // Client requests full state re-download after desync recovery
@@ -45,7 +46,9 @@ enum class PacketType : uint8_t
 	kGamePacketStart,           // All values >= this are game-layer packets forwarded as raw bytes
 };
 
-inline constexpr int64_t kiProtocolVersion = 61;
+static_assert(static_cast<uint8_t>(PacketType::kServerChallenge) == 10, "kServerChallenge must keep its value in every protocol version — a client sends its versions only after this packet, so a moved value leaves a mismatched client waiting without a version message");
+
+inline constexpr int64_t kiProtocolVersion = 62;
 inline constexpr int64_t kiSubscribeRejectSlot = 0xFF; // Sentinel slot in kServerSubscribeAccept: server rejected the subscribe (not adjacent / no free slot)
 inline constexpr int64_t kiDefaultPort = 27'015;
 inline constexpr int64_t kiCoordinateSlots = 16; // 7 visible subscriptions + 6 sticky + 3 spare
@@ -89,10 +92,10 @@ struct Guid128
 struct ClientGuidTag;
 using ClientGuid = Guid128<ClientGuidTag>;
 
-static_assert(sizeof(ClientGuid) == 16, "ClientGuid size changed — ClientGuid.bin and the game save owner records are 16 raw bytes");
+static_assert(sizeof(ClientGuid) == 16, "ClientGuid size changed — the game save owner records are 16 raw bytes");
 static_assert(alignof(ClientGuid) == alignof(uint64_t), "ClientGuid alignment changed — the game owned-entity client-GUID column stride shifts");
-static_assert(BT_OFFSETOF(ClientGuid, uiHigh) == 0, "ClientGuid::uiHigh offset changed — existing ClientGuid.bin and saves read uiHigh first");
-static_assert(BT_OFFSETOF(ClientGuid, uiLow) == 8, "ClientGuid::uiLow offset changed — existing ClientGuid.bin and saves read uiLow second");
+static_assert(BT_OFFSETOF(ClientGuid, uiHigh) == 0, "ClientGuid::uiHigh offset changed — existing saves read uiHigh first");
+static_assert(BT_OFFSETOF(ClientGuid, uiLow) == 8, "ClientGuid::uiLow offset changed — existing saves read uiLow second");
 static_assert(std::is_trivially_copyable_v<ClientGuid>, "ClientGuid must stay trivially copyable — WriteVersionedFile stamps sizeof only for trivially copyable types");
 static_assert(std::is_standard_layout_v<ClientGuid>, "ClientGuid must stay standard-layout — BT_OFFSETOF above is only well-defined for standard-layout types");
 

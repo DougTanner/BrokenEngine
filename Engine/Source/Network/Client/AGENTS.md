@@ -4,9 +4,10 @@
 
 Client-only (`BT_CLIENT`) ENet peer, `ClientSessionRuntime`, and
 `ClientSessionBase`. The peer owns wire dispatch, slots, ACK/timing/bandwidth
-state, and receive buffers. The runtime owns connection and GUID persistence,
-connection outcomes (the modal message for a rejected, failed, or lost
-connection, and the frame transitions into a game on accept and back to the
+state, and receive buffers. The runtime owns the connection, the player key file
+`PlayerKey.bin` (loaded once at client startup, made only when absent, and never
+overwritten), connection outcomes (the modal message for a rejected, failed, or
+lost connection, and the frame transitions into a game on accept and back to the
 main menu on loss), discovery, the client's cell, the client active set and its
 visible-neighbor cache, the desired coordinates derived from them, the harness
 viewer pin, subscription and clock state, generic full-state and delta adoption,

@@ -91,12 +91,12 @@ order, frame-phase order, or phase participation changes.
   result characters on a focused agent window (`Input/AGENTS.md`
   `## Focus and Agent Input`), while preserving the close/Alt+F4 escape path.
   Synthetic input and command transport live in Agent.
-- `FileManager` directory-setup failures during construction and required-asset
-  failures at eager-load completion log their full diagnostic at `kError`; a
-  normal client launch then shows that detail once, an agent launch shows no
-  modal, and both return nonzero through ordinary cleanup without a crash
-  report. Other exceptions are rethrown to an attached debugger, otherwise
-  crash-reported.
+- `FileManager` directory-setup failures during construction, required-asset
+  failures at eager-load completion, and a client's failure to load or make its
+  player key file log their full diagnostic at `kError`; a normal client launch
+  then shows that detail once, an agent launch shows no modal, and both return
+  nonzero through ordinary cleanup without a crash report. Other exceptions are
+  rethrown to an attached debugger, otherwise crash-reported.
 - Client sound settings load before `Game` construction. A checked
   `Mute in background` suspends audio on focus loss; focus gain always resumes
   it. Agent launches suspend audio before `Game` construction regardless.

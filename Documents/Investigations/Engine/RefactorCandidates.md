@@ -19,6 +19,25 @@ log removes each row it handles.
 
 ## Entries
 
+- 2026-12-29 claude/7309871e-26a6-41fa-af03-9684e4a1fa5d —
+  Engine/Source/Network/Client/ClientSessionRuntime.cpp:17-122 — 11,041 tokens
+  in the file. Player-key persistence and signing form a cohesive unit for a
+  separate follow-up.
+- 2026-12-29 claude/7309871e-26a6-41fa-af03-9684e4a1fa5d —
+  Engine/Source/Network/Client/ClientSessionRuntime.cpp:22 — size
+  `puiPrivateKeyBlob` with the expression `sizeof(BCRYPT_ECCKEY_BLOB) +
+  NetworkMessages::kiLoginPublicKeySize + 32` instead of the literal 104; the
+  file layout stays the same, so no version bump — makes unnecessary:
+  Engine/Source/Network/Client/ClientSessionRuntime.cpp:24
+- 2026-12-29 claude/7309871e-26a6-41fa-af03-9684e4a1fa5d —
+  Engine/Source/Network/Client/Client.cpp:122 — on disconnect, deliver
+  everything the network simulation still holds, in order, with the existing
+  `NetworkSimulation::ProcessOrFlush` and its flush argument true, instead of
+  searching for one response. A rejection behind an acceptance then arrives
+  last. By reading only: late state packets are parsed, then dropped by the
+  disconnect branch, and a late challenge's Hello is refused by ENet — makes
+  unnecessary: Client.cpp:119-130 (search from the back, single handover,
+  separate clear)
 - 2026-12-29 claude/fb669add-867a-4226-96aa-d27230d1b8eb —
   Engine/Source/Frame/CellStaticData.cpp:83 — have `ReadNavigationData` return a
   fresh navigation vector instead of filling the caller's, so code that clears

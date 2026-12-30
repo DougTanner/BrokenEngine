@@ -297,6 +297,14 @@ static int64_t MainThread(HINSTANCE hinstance)
 		return 1;
 	}
 
+	std::string playerKeyError;
+	if (!LoadPlayerKey(playerKeyError))
+	{
+		LOG(kLoading, kError, "{}", playerKeyError);
+		ShowStartupError(playerKeyError.c_str());
+		return 1;
+	}
+
 	// Create terrain collision data (before Graphics, which creates Islands that reads beach elevation)
 	auto pIslandTerrain = std::make_unique<IslandTerrain>();
 	auto pIslandTerrainResidency = std::make_unique<IslandTerrainResidency>();

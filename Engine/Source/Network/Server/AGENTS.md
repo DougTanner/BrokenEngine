@@ -29,15 +29,16 @@ gameplay functions the engine calls by name.
 
 ## Session Invariants
 
-- Accept a client only after engine protocol, game protocol, Frame version, and
-  ordered manifest identity pass. Repeated Hello preserves the stored GUID; mint
-  a GUID only for a first accepted client that supplied the all-zero GUID. A
-  nonzero GUID belongs to at most one live handshaken client; a Hello carrying
-  one already held by another handshaken client is rejected and disconnected.
-  `Server::RemoveDisconnectedClients` also disconnects a client not accepted
-  within `kHandshakeTimeout` of its connect event, and checks this only after
-  that poll's packets. A client record is removed only through `RemoveClient`,
-  which synchronously notifies the game client manager
+- Accept a client only after engine protocol, game protocol, Frame version,
+  ordered manifest identity, and the login signature pass
+  ([Login](../../../../Documents/Architecture/Network.md#login)). Set
+  `ClientConnection::clientGuid` only after the signature check, because closing
+  a connection reports that GUID's player as gone. A login with a proven GUID
+  disconnects every other connection that holds it; repeated Hello preserves the
+  stored GUID. `Server::RemoveDisconnectedClients` also disconnects a client not
+  accepted within `kHandshakeTimeout` of its connect event, and checks this only
+  after that poll's packets. A client record is removed only through
+  `RemoveClient`, which synchronously notifies the game client manager
   (`ServerClientManager::OnClientDisconnected`) with the record's id and stored
   GUID before erasing it, because the later ENet DISCONNECT event finds no
   record.
@@ -73,9 +74,9 @@ gameplay functions the engine calls by name.
   `kClientCrashReport` row of
   [Client to Server Contract](../../../../Documents/Architecture/Network.md#client--server-contract).
 - Each client's display name is stored per `ClientGuid` in a versioned file
-  under the server's app-data directory (`FormatPlayerNameFilename`), loaded on
-  first accepted Hello for a returning GUID (missing or invalid files fall back
-  to empty). `Server::ClientSetPlayerName` queues the latest validated name
+  under the server's app-data directory (`FormatPlayerNameFilename`), loaded at
+  login once the signature has proven the GUID (missing or invalid files fall
+  back to empty). `Server::ClientSetPlayerName` queues the latest validated name
   without disk I/O inside `Server::Poll`; `Server::ServicePendingPlayerNames`
   runs at the top of every `ServerSessionRuntime::CompleteUpdate`, applies
   `kPlayerNameSaveCooldown` per client to write attempts, commits atomically

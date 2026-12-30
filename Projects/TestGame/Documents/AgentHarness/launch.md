@@ -13,10 +13,12 @@ The client's own persisted state, which a server `reset` never clears, lives
 under `<absolute app-data root>\Broken Engine Test Game`; a save reproduction
 needs two of its files. The client writes `ClientState.bin` once during normal
 orderly shutdown; focus/zoom changes made during play remain in memory and may
-be lost on exception, crash, or hard kill. `ClientGuid.bin` holds the client's
-identity and is written whenever the server accepts its connection. A run
-reproducing a baseline save's view in a fresh app-data root copies both files
-beside the save: the save keys every fleet and owner record on that GUID, so a
+be lost on exception, crash, or hard kill. `PlayerKey.bin` holds the secret key
+that proves the client's identity; the client makes it at startup when it is
+absent and never overwrites it. A run reproducing a baseline save's view in a
+fresh app-data root copies both files into that root's client app-data child and
+the save into its server app-data child (the hub's `## Launch values`): the save
+keys every fleet and owner record on the player ID computed from that key, so a
 client without it connects as a new client that owns none of them.
 
 ## Durable caveats

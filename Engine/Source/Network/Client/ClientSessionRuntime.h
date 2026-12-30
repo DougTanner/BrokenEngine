@@ -31,6 +31,12 @@ enum class StandardMenuState : uint8_t
 };
 using StandardMenuState_t = common::Flags<StandardMenuState>;
 
+// Loads this computer's player key from its file, or makes the file when it does not exist; an existing file is never
+// written. Called once at startup, before any login. On failure rErrorMessage names the file.
+[[nodiscard]] bool LoadPlayerKey(std::string& rErrorMessage);
+// Requires a successful LoadPlayerKey. Gives the public key and the login signature over rNonce, never the private key.
+[[nodiscard]] bool SignLogin(const NetworkMessages::PacketPayload& rNonce, uint8_t (&rpuiPublicKey)[NetworkMessages::kiLoginPublicKeySize], uint8_t (&rpuiSignature)[NetworkMessages::kiLoginSignatureSize]);
+
 class ClientSessionRuntime
 {
 public:
