@@ -185,6 +185,7 @@ CONSTEXPR int kiModelBindingLighting = 9;
 CONSTEXPR int kiModelBindingShadow = 10;
 CONSTEXPR int kiModelBindingSmoke = 11;
 CONSTEXPR int kiModelBindingObjectShadows = 12;
+CONSTEXPR int kiModelBindingElevation = 13;
 CONSTEXPR int kiModelBindingMeshData = 15;
 CONSTEXPR int kiModelBindingJointMatrix = 16;
 CONSTEXPR int kiTerrainBindingOwnHeightmap = 21;
@@ -207,7 +208,7 @@ CONSTEXPR int kiAreaSelectorShadow = 1;
 CONSTEXPR int kiAreaSelectorSmoke = 2;
 CONSTEXPR int kiAreaSelectorLighting = 3;
 CONSTEXPR int kiModelRenderingModeCamera = 0;
-CONSTEXPR int kiModelRenderingModeVisibleArea = 1;
+CONSTEXPR int kiModelRenderingModeWaterFoam = 1;
 CONSTEXPR int kiModelRenderingModeShadow = 2;
 CONSTEXPR int kiWaterFftInversePassHorizontal = 0;
 CONSTEXPR int kiWaterFftInversePassVertical = 1;
@@ -334,7 +335,7 @@ struct ModelLayout
 	vec4 f4Position INIT;             // xyz model centre; w unused
 	vec4 f3x4Transform[3] INIT;
 	vec4 f3x4TransformNormal[3] INIT;
-	vec4 f4ColorAdd INIT;
+	vec4 f4ColorAdd INIT;             // rgb added to the lit color; w foam strength from 0 to 1
 	uint32_t uiMeshDataBase INIT;     // Base index into meshData[] for this object
 	uint32_t uiMaterialCount INIT;    // Number of materials (slots in meshData)
 	vec2 f2ShadowWorldXRange INIT; // Transformed aligned model-box world-X minimum/maximum relative to the model centre, independent of light.

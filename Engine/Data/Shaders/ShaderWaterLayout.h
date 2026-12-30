@@ -26,6 +26,7 @@ struct WaterLayout
 	float fWaterFoamJStart INIT;
 	float fWaterFoamJInverseRange INIT; // 1 / (Jstart - min(Jfull, Jstart-0.001)), CPU-folded source threshold
 	float fWaterFoamDecayRate INIT; // ln(2) / half-life, CPU-folded exact integration
+	float fWaterFoamModelDepthInverse INIT; // 1 / gWaterFoamModelDepth, CPU-folded for the ModelFoam.frag underwater fade
 	float fWaterFoamDeltaTime INIT;
 	float fWaterFoamBackfillDeltaTime INIT; // Backfill step dt for newly exposed/reset WaterFoam.comp texels (0 when step count is 0)
 	float fWaterFoamBackfillLowPhaseStep INIT; // gWaterLowTimeScale * fWaterFoamBackfillDeltaTime, CPU-folded for WaterFoam.comp backfill; MainLayout.pf4LowWavesTwo[i].z holds unscaled sqrt(9.81 * k)

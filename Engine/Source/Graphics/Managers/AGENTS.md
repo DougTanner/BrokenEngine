@@ -47,12 +47,11 @@ graphics recreation.
 - Boot fails loud when the device does not advertise
   `VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT` (the device's promise that it
   can blend into a given pixel format) for every special-format render target
-  the MAX/ADD-blended prepasses write: elevation, lighting, smoke, wind, and
-  object shadows.
-  Blending without it is silent undefined behavior at pipeline creation, so this
-  device dependency is hard, unlike the sampler linear-filter probe that
-  downgrades gracefully. Adding a blended prepass on a new format must extend
-  that guard.
+  the MAX/ADD-blended prepasses write (`pVkBlendedRenderTargetFormats` in
+  `InstanceManager.cpp` owns the list). Blending without it is silent undefined
+  behavior at pipeline creation, so this device dependency is hard, unlike the
+  sampler linear-filter probe that downgrades gracefully. Adding a blended
+  prepass on a new format must extend that guard.
 - Pack-backed shaders, models, fonts, and textures are trust boundaries.
   Validate declared ranges, counts, dimensions, and derived byte sizes against
   the resident chunk before allocation or copy. Boot consumers throw
@@ -157,11 +156,15 @@ re-record mechanism.
   to Graphics Water Foam or water quality request command-buffer recreation;
   `gWaterFoamTextureMultiplier` and `gExtraArea` changes request pipeline-tier
   recreation with `DestroyFlags::kWaterFoamTextures` (`Graphics::Refresh`).
-  Inactive recordings omit every foam transition and dispatch. Active
-  recordings transition `mWaterFoamTextureOne` and `mWaterFoamTextureTwo`
-  around `kPipelineWaterFoamA` and `kPipelineWaterFoamB` indirect dispatches
-  under `kGpuTimerWaterFoam`, returning both targets to shader-read with no
-  history copy pass and no mip blits.
+  Inactive recordings omit every foam transition, dispatch, and draw. Active
+  recordings, under `kGpuTimerWaterFoam`, give `mWaterFoamTextureOne` and then
+  `mWaterFoamTextureTwo` its indirect dispatch (`kPipelineWaterFoamA`,
+  `kPipelineWaterFoamB`) followed by a render pass that loads that result, draws
+  the opaque materials of the model foam pipelines over it, and returns the
+  target to shader-read, with no history copy pass and no mip blits.
+  `RenderModelPipelines` publishes a positive model foam count only to the copy
+  `giWaterFoamTextureIndex` selects, and only when the fill's
+  `ModelFillResult::bFoam` is set.
 - Medium water FFT recording (`RecordWaterFft` in `CommandBufferRecordMain.cpp`)
   is gated by `WaterFftActiveCascadeCount()` (`WaterFftUniforms.cpp`), recording
   passes and per-mip blits only for active cascades (omitting all FFT work when
@@ -225,7 +228,7 @@ buffers are indexed by CRC.
   the buffer's starting element count. The `DebugRender` buffers take theirs
   from `PipelineManager.cpp` `CreateDebugRenderPipelines`; a grow warning names
   `DebugRender`, whose own file holds no count. `CreateModelPipelines` and
-  `CreateFlipbookParticlePipelines` create their pipeline pairs' buffers
+  `CreateFlipbookParticlePipelines` create their pipelines' shared buffers
   (`CreateFlipbookParticlePipelines` sizes its shared buffer to
   `ParticleManager::kiMaxFlipbookParticles` to match the CPU pool); every other
   `DynamicPipelines` helper creates no buffer, so its creator creates it before
@@ -333,9 +336,11 @@ such as a multisampling toggle) and the `DestroyFlags::kWaterFoamTextures`
 setting changes `### CommandBufferManager` lists replace the pair under the
 drained Graphics lifecycle. Creation re-arms `gbWaterFoamReset` before
 descriptors rebuild, so every recreation clears retained coverage without
-sampling undefined history. The images and pipelines remain resident while
-foam is inactive. The foam recording belongs to
-[CommandBufferManager](#commandbuffermanager).
+sampling undefined history. Both images are compute storage and also render
+targets for the model foam draw; their render-pass destination stages must name
+the compute shader beside the fragment shader (`CreateWaterFoamTextures` owns
+the reason). The images and pipelines remain resident while foam is inactive.
+The foam recording belongs to [CommandBufferManager](#commandbuffermanager).
 
 Water FFT (`RenderTargetTextures::CreateWaterFftTextures`) owns per-cascade
 (`shaders::kiWaterFftCascadeCount`) complex H0/scratch images and mipmapped

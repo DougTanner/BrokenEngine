@@ -244,6 +244,7 @@ void RenderWaterSection(TweaksScreen& rScreen)
 			rScreen.WrapperSlider("Water Foam J Start", gWaterFoamJStart);
 			rScreen.WrapperSlider("Water Foam J Full", gWaterFoamJFull);
 			rScreen.WrapperSlider("Water Foam Half Life", gWaterFoamHalfLife);
+			rScreen.WrapperSlider("Water Foam Model Depth", gWaterFoamModelDepth);
 			rScreen.ChevronIndexSelector("Water Foam Texture Index", gWaterFoamTextureIndex, TextureManager::kpWaterFoamNames);
 			rScreen.WrapperSlider("Water Foam Texture Tile Size", gWaterFoamTextureTileSize);
 			rScreen.WrapperSlider("Water Foam Texture Strength", gWaterFoamTextureStrength);

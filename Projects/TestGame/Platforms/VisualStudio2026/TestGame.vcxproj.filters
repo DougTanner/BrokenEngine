@@ -1886,5 +1886,8 @@
     <None Include="..\..\..\..\Engine\Data\Shaders\Bloom\BloomUpsample.comp">
       <Filter>Engine\Data\Shaders\Bloom</Filter>
     </None>
+    <None Include="..\..\..\..\Engine\Data\Shaders\Model\ModelFoam.frag">
+      <Filter>Engine\Data\Shaders\Model</Filter>
+    </None>
   </ItemGroup>
 </Project>

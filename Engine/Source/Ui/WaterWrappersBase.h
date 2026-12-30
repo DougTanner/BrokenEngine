@@ -191,6 +191,7 @@ inline Wrapper gWaterFoamEmissionRate(200.0f, 0.0f, 800.0f);
 inline Wrapper gWaterFoamJStart(0.75f, 0.7f, 0.9f); // Upper bound below 1 keeps flat water, whose Jacobian determinant is 1, at zero foam source.
 inline Wrapper gWaterFoamJFull(-2.0f, -4.0f, 0.99f);
 inline Wrapper gWaterFoamHalfLife(2.0f, 0.1f, 4.0f);
+inline Wrapper gWaterFoamModelDepth(1.0f, 0.05f, 10.0f); // Positive minimum keeps fWaterFoamModelDepthInverse finite.
 inline Wrapper gWaterFoamTextureIndex(0i64, TextureIndices(TextureManager::kiWaterFoamTextureCount));
 inline Wrapper gWaterFoamTextureTileSize(16.0f, 1.0f, 32.0f);
 inline Wrapper gWaterFoamTextureStrength(1.8f, 0.0f, 2.0f);

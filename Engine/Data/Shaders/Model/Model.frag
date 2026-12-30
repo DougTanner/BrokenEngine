@@ -364,5 +364,5 @@ void main()
 	f4OutColor = vec4(color, baseColor.a);
 
 	// Per-instance color add (for effects like damage flash)
-	f4OutColor += f4InColorAdd;
+	f4OutColor.rgb += f4InColorAdd.rgb;
 }

@@ -149,6 +149,13 @@ command-buffer recording belongs to
   fragment foam presentation while `Water.frag` retains pre-discard derivative
   capture and downstream lighting. Activation and reset policy belongs to
   [Render Precision and History](../../../Source/Graphics/Render/AGENTS.md#precision-and-history).
+- Models with a foam strength are drawn into the active copy after its update of
+  the same frame, with MAX blending and the same foam area, so the larger
+  coverage stays and the next update reads the result as history
+  (`../Model/AGENTS.md` owns the draw's coverage). Inside the visible-area
+  elevation crop `ModelFoam.frag` writes zero over dry land; keep its land test
+  the same as the one in `WaterFoam.comp` (`ModelFoam.frag` owns the reason and
+  the position it tests).
 - Presentation maps the undisplaced world position through `waterFoamAreaToUv`
   and reads `pFoamTextureSamplers[globalLayout.water.iWaterFoamTextureIndex]`
   with `textureGrad` using pre-discard gradients and `kSamplerBorder`, which

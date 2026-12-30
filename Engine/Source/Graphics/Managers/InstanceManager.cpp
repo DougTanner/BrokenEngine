@@ -340,9 +340,9 @@ InstanceManager::InstanceManager(HINSTANCE hinstance, HWND hwnd)
 	SelectSurfaceFormat();
 	SelectDepthFormat();
 
-	// Elevation, lighting, smoke, wind, and object shadow prepasses enable MAX/ADD blending with kMax/kAdd.
+	// Elevation, lighting, smoke, wind, object shadow, and water foam prepasses enable MAX/ADD blending with kMax/kAdd.
 	// Their attachment formats require VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT; absence makes pipeline creation undefined behavior.
-	const VkFormat pVkBlendedRenderTargetFormats[] {shaders::kVkFormatElevation, shaders::kVkFormatLighting, shaders::kVkFormatSmoke, shaders::kVkFormatWind, shaders::kVkFormatObjectShadows};
+	const VkFormat pVkBlendedRenderTargetFormats[] {shaders::kVkFormatElevation, shaders::kVkFormatLighting, shaders::kVkFormatSmoke, shaders::kVkFormatWind, shaders::kVkFormatObjectShadows, shaders::kVkFormatWaterFoam};
 	for (const VkFormat& rVkFormat : pVkBlendedRenderTargetFormats)
 	{
 		if (!SupportsColorAttachmentBlend(rVkFormat))

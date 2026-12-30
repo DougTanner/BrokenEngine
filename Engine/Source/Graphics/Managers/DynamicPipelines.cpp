@@ -16,7 +16,7 @@ DynamicPipelines::DynamicPipelines(std::unordered_map<common::crc_t, Shader>& rS
 {
 }
 
-// Resolves a model scene CRC to its model buffer + animation-aware vertex shader CRC (shared by the model + model-shadow pipeline creators).
+// Resolves a model scene CRC to its model buffer + animation-aware vertex shader CRC (shared by the main and top-down model pipeline creators).
 static void ResolveModelChunkShaders(common::crc_t sceneCrc, Buffer*& rpModelBuffer, common::crc_t& rVertexShaderCrc)
 {
 	const std::unordered_map<common::crc_t, EagerChunk>& rChunkMap = gpFileManager->mpPackChunks->GetEagerChunkMap();
@@ -61,23 +61,40 @@ ModelPipeline* DynamicPipelines::CreateModelPipeline(const ModelPipelineSpec& rM
 	return pResult;
 }
 
-void DynamicPipelines::CreateModelPipelines(common::crc_t crc, std::string_view name, common::crc_t sceneCrc, int64_t iInitialCapacity)
+void DynamicPipelines::CreateModelPipelines(common::crc_t crc, std::string_view name, common::crc_t sceneCrc, int64_t iInitialCapacity, bool bFoam)
 {
 	Buffer* pStorageBuffers = gpBufferManager->CreateDynamicBuffer(crc, kBufferMain, name, sizeof(shaders::ModelLayout), iInitialCapacity);
 	CreateMainModelPipeline(crc, name, sceneCrc, pStorageBuffers);
-	CreateShadowModelPipeline(crc, name, sceneCrc, pStorageBuffers);
+	const RenderTargetTextures& rRenderTargetTextures = gpTextureManager->mRenderTargetTextures;
+	CreateTopDownModelPipeline(kDynamicModelPipelineModelShadow, crc, name, "Shadow", sceneCrc, pStorageBuffers, data::kShadersModelModelShadowfragCrc, rRenderTargetTextures.mObjectShadowsTexture);
+	if (bFoam)
+	{
+		CreateTopDownModelPipeline(kDynamicModelPipelineModelFoamA, crc, name, "FoamA", sceneCrc, pStorageBuffers, data::kShadersModelModelFoamfragCrc, rRenderTargetTextures.mWaterFoamTextureOne);
+		CreateTopDownModelPipeline(kDynamicModelPipelineModelFoamB, crc, name, "FoamB", sceneCrc, pStorageBuffers, data::kShadersModelModelFoamfragCrc, rRenderTargetTextures.mWaterFoamTextureTwo);
+	}
 }
 
 void DynamicPipelines::UpdateModelPipelineDescriptors(common::crc_t crc, int64_t iCommandBuffer, int64_t iBinding, Buffer* pBuffer)
 {
 	mpModelPipelineMaps[kDynamicModelPipelineModel].at(crc)->UpdateStorageBufferDescriptors(iCommandBuffer, iBinding, pBuffer);
 	mpModelPipelineMaps[kDynamicModelPipelineModelShadow].at(crc)->UpdateStorageBufferDescriptors(iCommandBuffer, iBinding, pBuffer);
+	if (mpModelPipelineMaps[kDynamicModelPipelineModelFoamA].contains(crc))
+	{
+		mpModelPipelineMaps[kDynamicModelPipelineModelFoamA].at(crc)->UpdateStorageBufferDescriptors(iCommandBuffer, iBinding, pBuffer);
+		mpModelPipelineMaps[kDynamicModelPipelineModelFoamB].at(crc)->UpdateStorageBufferDescriptors(iCommandBuffer, iBinding, pBuffer);
+	}
 }
 
-void DynamicPipelines::WriteModelPipelineIndirectBuffers(common::crc_t crc, int64_t iCommandBuffer, int64_t iCount)
+void DynamicPipelines::WriteModelPipelineIndirectBuffers(common::crc_t crc, int64_t iCommandBuffer, int64_t iCount, bool bFoam)
 {
 	mpModelPipelineMaps[kDynamicModelPipelineModel].at(crc)->WriteIndirectBuffer(iCommandBuffer, iCount);
 	mpModelPipelineMaps[kDynamicModelPipelineModelShadow].at(crc)->WriteIndirectBuffer(iCommandBuffer, gbObjectShadowsRefreshFrame ? iCount : 0);
+	if (mpModelPipelineMaps[kDynamicModelPipelineModelFoamA].contains(crc))
+	{
+		int64_t iFoamCount = bFoam ? iCount : 0;
+		mpModelPipelineMaps[kDynamicModelPipelineModelFoamA].at(crc)->WriteIndirectBuffer(iCommandBuffer, giWaterFoamTextureIndex == 0 ? iFoamCount : 0);
+		mpModelPipelineMaps[kDynamicModelPipelineModelFoamB].at(crc)->WriteIndirectBuffer(iCommandBuffer, giWaterFoamTextureIndex == 1 ? iFoamCount : 0);
+	}
 }
 
 void DynamicPipelines::RequestModelPipelineTextures(common::crc_t crc)
@@ -144,9 +161,9 @@ void DynamicPipelines::CreateMainModelPipeline(common::crc_t crc, std::string_vi
 	}
 }
 
-void DynamicPipelines::CreateShadowModelPipeline(common::crc_t crc, std::string_view name, common::crc_t sceneCrc, Buffer* pStorageBuffers)
+void DynamicPipelines::CreateTopDownModelPipeline(DynamicModelPipelineType eType, common::crc_t crc, std::string_view name, std::string_view nameSuffix, common::crc_t sceneCrc, Buffer* pStorageBuffers, common::crc_t fragmentShaderCrc, const Texture& rTargetTexture)
 {
-	if (mpModelPipelineMaps[kDynamicModelPipelineModelShadow].contains(crc))
+	if (mpModelPipelineMaps[eType].contains(crc))
 	{
 		return;
 	}
@@ -155,28 +172,25 @@ void DynamicPipelines::CreateShadowModelPipeline(common::crc_t crc, std::string_
 	// PipelineInfo consumes them; ModelPipeline::Create validates scene-header counts and material ranges. This
 	// boot-required model pipeline logs kError and propagates to ProcessMain's try/catch (HandleException — crash
 	// report + exit), matching the boot hard-fail tier.
-	std::string_view pipelineName = name;
+	// PipelineInfo::name is a view, so the variant's name lives in the map to outlive this function.
+	std::string_view pipelineName = mpTopDownPipelineNames[eType].insert_or_assign(crc, std::string(name).append(nameSuffix)).first->second;
 	try
 	{
 		Buffer* pModelBuffer = nullptr;
 		common::crc_t vertexShaderCrc = 0;
 		ResolveModelChunkShaders(sceneCrc, pModelBuffer, vertexShaderCrc);
 
-		// Create shadow variant of pipeline name (stored in map to outlive this function)
-		std::string& rShadowName = mShadowPipelineNames.insert_or_assign(crc, std::string(name) + "Shadow").first->second;
-		pipelineName = rShadowName;
-
-		ModelPipeline* pPipelineShadow = CreateModelPipeline(
+		ModelPipelineSpec modelPipelineSpec
 		{
 			.sceneCrc = sceneCrc,
 			.pipelineInfo =
 			{
-				.name = rShadowName,
+				.name = pipelineName,
 				.flags = {PipelineFlags::kRenderTarget, PipelineFlags::kIndirectHostVisible, PipelineFlags::kPushConstants, PipelineFlags::kUpdateAfterBind, PipelineFlags::kMax},
-				.ppShaders = {&mrShaders.at(vertexShaderCrc), &mrShaders.at(data::kShadersModelModelShadowfragCrc)},
+				.ppShaders = {&mrShaders.at(vertexShaderCrc), &mrShaders.at(fragmentShaderCrc)},
 				.pVertexBuffer = pModelBuffer,
-				.vkTargetRenderPass = gpTextureManager->mRenderTargetTextures.mObjectShadowsTexture.mVkRenderPass,
-				.vkExtent3D = gpTextureManager->mRenderTargetTextures.mObjectShadowsTexture.mInfo.vkExtent3D,
+				.vkTargetRenderPass = rTargetTexture.mVkRenderPass,
+				.vkExtent3D = rTargetTexture.mInfo.vkExtent3D,
 				.descriptorInfos =
 				{
 					{.flags = DescriptorFlags::kGlobalLayoutUniformBuffers},
@@ -185,14 +199,18 @@ void DynamicPipelines::CreateShadowModelPipeline(common::crc_t crc, std::string_
 				},
 			},
 			.bIsPipelineShadow = true,
-		});
+		};
+		if (eType != kDynamicModelPipelineModelShadow)
+		{
+			modelPipelineSpec.pipelineInfo.descriptorInfos.push_back({.flags = DescriptorFlags::kCombinedSamplers, .iExplicitBinding = shaders::kiModelBindingElevation, .pTexture = &gpTextureManager->mRenderTargetTextures.mTerrainElevationTexture});
+		}
 
-		mpModelPipelineMaps[kDynamicModelPipelineModelShadow].insert_or_assign(crc, pPipelineShadow);
+		mpModelPipelineMaps[eType].insert_or_assign(crc, CreateModelPipeline(modelPipelineSpec));
 	}
 	catch (const std::ios_base::failure& rException)
 	{
 		char pcHex[20] {};
-		LOG(kLoading, kError, "Corrupt scene chunk for {}model pipeline \"{}\" (scene CRC {}): {}", "shadow ", pipelineName, common::ToHex(std::span(pcHex), sceneCrc), rException.what());
+		LOG(kLoading, kError, "Corrupt scene chunk for {}model pipeline \"{}\" (scene CRC {}): {}", "top-down ", pipelineName, common::ToHex(std::span(pcHex), sceneCrc), rException.what());
 		throw;
 	}
 }
@@ -384,13 +402,12 @@ void DynamicPipelines::CreateFlipbookParticlePipelines(common::crc_t crc, std::s
 
 void DynamicPipelines::UpdateAllModelPipelineDescriptors(int64_t iCommandBuffer, int64_t iBinding, Buffer* pBuffer)
 {
-	for (const auto& [rCrc, rpPipeline] : mpModelPipelineMaps[kDynamicModelPipelineModel])
+	for (const std::unordered_map<common::crc_t, ModelPipeline*>& rModelPipelineMap : mpModelPipelineMaps)
 	{
-		rpPipeline->UpdateStorageBufferDescriptors(iCommandBuffer, iBinding, pBuffer);
-	}
-	for (const auto& [rCrc, rpPipeline] : mpModelPipelineMaps[kDynamicModelPipelineModelShadow])
-	{
-		rpPipeline->UpdateStorageBufferDescriptors(iCommandBuffer, iBinding, pBuffer);
+		for ([[maybe_unused]] const auto& [rCrc, rpPipeline] : rModelPipelineMap)
+		{
+			rpPipeline->UpdateStorageBufferDescriptors(iCommandBuffer, iBinding, pBuffer);
+		}
 	}
 }
 

@@ -133,7 +133,7 @@ void RenderTargetTextures::CreateWaterFoamTextures()
 	auto [iFoamX, iFoamY] = TextureManager::WaterExtraAreaDetailTextureSize(gWaterFoamTextureMultiplier.mfCurrent);
 	TextureInfo foamTextureInfo
 	{
-		.textureFlags = {},
+		.textureFlags = {TextureFlags::kRenderPass},
 		.name = "WaterFoamOne",
 		.vkImageCreateFlags = 0,
 		.vkFormat = shaders::kVkFormatWaterFoam,
@@ -141,10 +141,15 @@ void RenderTargetTextures::CreateWaterFoamTextures()
 		.iMipLevels = 1,
 		.iArrayLayers = 1,
 		.vkSampleCountFlagBits = VK_SAMPLE_COUNT_1_BIT,
-		.vkImageUsageFlags = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+		.vkImageUsageFlags = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
 		.vkImageViewType = VK_IMAGE_VIEW_TYPE_2D,
 		.vkImageAspectFlags = VK_IMAGE_ASPECT_COLOR_BIT,
+		.vkRenderPassAttachmentLoadOp = VK_ATTACHMENT_LOAD_OP_LOAD,
+		.vkRenderPassInitialImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+		.vkRenderPassFinalImageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
 		.eTextureLayout = TextureLayout::kShaderReadOnly,
+		// The WaterFoamB dispatch samples mWaterFoamTextureOne after its render pass in the same command buffer.
+		.vkRenderPassDestinationStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
 	};
 	mWaterFoamTextureOne.Create(foamTextureInfo);
 	foamTextureInfo.name = "WaterFoamTwo";

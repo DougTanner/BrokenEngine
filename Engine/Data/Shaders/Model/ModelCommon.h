@@ -105,10 +105,11 @@ void ModelVertexOutput(vec3 f3LocalPosition, vec3 f3LocalNormal, vec3 f3LocalTan
 	{
 		gl_Position = Transform(vec4(f3WorldPosition, 1.0f), mainLayout.f4x4ModelViewProjection);
 	}
-	else if (iRenderingMode == kiModelRenderingModeVisibleArea)
+	else if (iRenderingMode == kiModelRenderingModeWaterFoam)
 	{
-		vec2 f2VisibleAreaUV = WorldToVisibleArea(f3WorldPosition, globalLayout.visibleAreaToUv);
-		gl_Position = vec4(2.0f * f2VisibleAreaUV.x - 1.0f, 1.0f - 2.0f * f2VisibleAreaUV.y, 0.0f, 1.0f);
+		vec2 f2WaterFoamUV = WorldToVisibleArea(f3WorldPosition, globalLayout.water.waterFoamAreaToUv);
+		// An instance without foam puts every vertex at one point, so it covers no pixel.
+		gl_Position = model.f4ColorAdd.w > 0.0f ? vec4(2.0f * f2WaterFoamUV.x - 1.0f, 1.0f - 2.0f * f2WaterFoamUV.y, 0.0f, 1.0f) : vec4(0.0f, 0.0f, 0.0f, 1.0f);
 	}
 	else
 	{

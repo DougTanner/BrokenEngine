@@ -52,14 +52,14 @@ inline XMFLOAT2 XM_CALLCONV ComputeModelShadowRange(const ModelShadowBounds& rBo
 }
 
 // vecPosition is in the camera cell's frame. A null pAnimationData leaves the instance unskinned.
-inline void XM_CALLCONV FillModelLayout(const ModelShadowBounds& rShadowBounds, FXMMATRIX matAlignment, CXMMATRIX matInstanceTransform, FXMVECTOR vecPosition, const AnimationData* pAnimationData, const SkinningReservation& rReservation, int64_t iInstance, std::chrono::duration<float> animationTime, shaders::ModelLayout& rModelLayout)
+inline void XM_CALLCONV FillModelLayout(const ModelShadowBounds& rShadowBounds, FXMMATRIX matAlignment, CXMMATRIX matInstanceTransform, FXMVECTOR vecPosition, const AnimationData* pAnimationData, const SkinningReservation& rReservation, int64_t iInstance, std::chrono::duration<float> animationTime, shaders::ModelLayout& rModelLayout, float fFoam = 0.0f)
 {
 	XMMATRIX matTransform = matAlignment * matInstanceTransform;
 	XMStoreFloat4(&rModelLayout.f4Position, vecPosition);
 	rModelLayout.f2ShadowWorldXRange = {ComputeModelShadowRange(rShadowBounds, matInstanceTransform, vecPosition)};
 	XMStoreFloat3x4(reinterpret_cast<XMFLOAT3X4*>(&rModelLayout.f3x4Transform[0]), matTransform);
 	XMStoreFloat3x4(reinterpret_cast<XMFLOAT3X4*>(&rModelLayout.f3x4TransformNormal[0]), XMMatrixTranspose(XMMatrixInverse(nullptr, matTransform)));
-	rModelLayout.f4ColorAdd = {0.0f, 0.0f, 0.0f, 0.0f};
+	rModelLayout.f4ColorAdd = {0.0f, 0.0f, 0.0f, fFoam};
 	rModelLayout.uiMeshDataBase = 0;
 
 	if (pAnimationData != nullptr)
@@ -340,6 +340,7 @@ inline bool gbSmokeClear = true;
 void RenderSmokeGlobal(int64_t iCommandBuffer);
 
 inline int64_t giWindTextureIndex = 0; // 0 = write TextureOne, 1 = write TextureTwo
+inline int64_t giWaterFoamTextureIndex = 0; // 0 = write TextureOne, 1 = write TextureTwo
 
 void RenderWindGlobal(int64_t iCommandBuffer);
 

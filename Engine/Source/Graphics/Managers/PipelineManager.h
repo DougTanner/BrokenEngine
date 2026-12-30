@@ -85,7 +85,7 @@ public:
 	// Spread pipelines [pass]: radial directional spread, fragment shader with MRT
 	std::vector<Pipeline> mSpreadPipelines;
 	// Owns the spread pipeline name strings (PipelineInfo::name is a string_view that must outlive the Create call;
-	// mirrors mShadowPipelineNames in DynamicPipelines)
+	// mirrors mpTopDownPipelineNames in DynamicPipelines)
 	std::vector<std::string> mSpreadPipelineNames;
 
 	// Combine pipeline (tone map accumulate, all 3 colors in one dispatch)

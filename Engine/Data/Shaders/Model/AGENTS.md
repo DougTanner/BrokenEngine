@@ -45,6 +45,14 @@ texture with this shader family.
   depth below Z=0 (`../Shadow/AGENTS.md` `## Overview` owns the object-shadow
   chain and channel contract); model-centre height and displaced water waves do
   not determine this fade.
+- Model foam is a second top-down draw, for models created with foam pipelines:
+  it projects straight down through `waterFoamAreaToUv`, without the shadow's
+  stretch, into the retained foam (`../Water/AGENTS.md` `## Retained Foam` owns
+  its order, blending, and dry-land rule). Coverage is the instance's foam
+  strength (`ModelLayout::f4ColorAdd` owns the channel split), full where the
+  surface is at or above sea level and fading linearly to zero at
+  `gWaterFoamModelDepth` below Z=0. An instance with strength 0 covers no pixel
+  (`ModelCommon.h` owns how).
 - A model's height above base height fades the terrain shadow it receives and
   moves its single lighting-layer sample along the eye line by the model
   centre's height above base height (shared smoke reuse: `../Smoke/AGENTS.md`).

@@ -545,14 +545,23 @@ void CommandBufferRecordMain::RecordWaterFoam(VkCommandBuffer vkCommandBuffer, i
 	gpProfileManager->GpuStart(iCommandBuffer, vkCommandBuffer, kGpuTimerWaterFoam);
 	RenderTargetTextures& rRenderTargetTextures = gpTextureManager->mRenderTargetTextures;
 
-	// Ping-pong compute updates: PopulateWaterFoam writes indirect Z = 1 to the active target and 0 to the other.
-	rRenderTargetTextures.mWaterFoamTextureOne.TransitionImageLayout(vkCommandBuffer, TextureLayout::kShaderReadOnly, TextureLayout::kComputeReadWrite);
-	gpPipelineManager->mpPipelines[kPipelineWaterFoamA].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer);
-	rRenderTargetTextures.mWaterFoamTextureOne.TransitionImageLayout(vkCommandBuffer, TextureLayout::kComputeReadWrite, TextureLayout::kShaderReadOnly);
-
-	rRenderTargetTextures.mWaterFoamTextureTwo.TransitionImageLayout(vkCommandBuffer, TextureLayout::kShaderReadOnly, TextureLayout::kComputeReadWrite);
-	gpPipelineManager->mpPipelines[kPipelineWaterFoamB].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer);
-	rRenderTargetTextures.mWaterFoamTextureTwo.TransitionImageLayout(vkCommandBuffer, TextureLayout::kComputeReadWrite, TextureLayout::kShaderReadOnly);
+	// Ping-pong compute updates, each followed by the model foam draw into the same target. PopulateWaterFoam writes
+	// indirect Z = 1 to the active target and 0 to the other; WriteModelPipelineIndirectBuffers zeroes the inactive
+	// target's draws.
+	auto RecordTarget = [&](Texture& rTexture, Pipelines ePipeline, DynamicModelPipelineType eModelPipelineType)
+	{
+		rTexture.TransitionImageLayout(vkCommandBuffer, TextureLayout::kShaderReadOnly, TextureLayout::kComputeReadWrite);
+		gpPipelineManager->mpPipelines[ePipeline].RecordComputeIndirect(iCommandBuffer, vkCommandBuffer);
+		rTexture.TransitionImageLayout(vkCommandBuffer, TextureLayout::kComputeReadWrite, TextureLayout::kColorAttachment);
+		rTexture.RecordBeginRenderPass(vkCommandBuffer);
+		for ([[maybe_unused]] const auto& [rCrc, rpPipeline] : gpPipelineManager->mDynamicPipelines.mpModelPipelineMaps[eModelPipelineType])
+		{
+			rpPipeline->RecordDrawIndirect(iCommandBuffer, vkCommandBuffer, {0.0f, static_cast<float>(shaders::kiModelRenderingModeWaterFoam), 0.0f, 0.0f}, ModelDrawPass::kOpaque);
+		}
+		vkCmdEndRenderPass(vkCommandBuffer);
+	};
+	RecordTarget(rRenderTargetTextures.mWaterFoamTextureOne, kPipelineWaterFoamA, kDynamicModelPipelineModelFoamA);
+	RecordTarget(rRenderTargetTextures.mWaterFoamTextureTwo, kPipelineWaterFoamB, kDynamicModelPipelineModelFoamB);
 
 	gpProfileManager->GpuStop(iCommandBuffer, vkCommandBuffer, kGpuTimerWaterFoam);
 }

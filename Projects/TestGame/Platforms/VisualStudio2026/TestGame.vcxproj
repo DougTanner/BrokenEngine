@@ -635,6 +635,7 @@
     <None Include="..\..\..\..\Engine\Data\Shaders\Wind\WindSpread.comp" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Bloom\BloomDownsample.comp" />
     <None Include="..\..\..\..\Engine\Data\Shaders\Bloom\BloomUpsample.comp" />
+    <None Include="..\..\..\..\Engine\Data\Shaders\Model\ModelFoam.frag" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

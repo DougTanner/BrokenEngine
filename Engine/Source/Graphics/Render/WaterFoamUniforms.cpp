@@ -45,7 +45,6 @@ void PopulateWaterFoam(int64_t iCommandBuffer, shaders::GlobalLayout& rGlobalLay
 	static TemporalAreaLatch sTemporalAreaLatch {};
 	static RetainedAreaBasis sRetainedAreaBasis {};
 	static XMFLOAT4A sf4PreviousVisibleArea {};
-	static int64_t siWaterFoamTextureIndex = 0;
 	static int64_t siWaterFoamLadderRung = 0;
 	static bool sbHistoryMayContainBeachFoam = false;
 	static std::chrono::duration<double> sPreviousElapsedTime(0.0);
@@ -120,11 +119,11 @@ void PopulateWaterFoam(int64_t iCommandBuffer, shaders::GlobalLayout& rGlobalLay
 	sTemporalAreaLatch.Update(area.f4Area, bLatchReset, 1.0f);
 	gbWaterFoamReset = false;
 
-	siWaterFoamTextureIndex = 1 - siWaterFoamTextureIndex;
+	giWaterFoamTextureIndex = 1 - giWaterFoamTextureIndex;
 	int64_t iGroupsX = TileCount(iFoamWidth);
 	int64_t iGroupsY = TileCount(iFoamHeight);
-	gpPipelineManager->mpPipelines[kPipelineWaterFoamA].WriteIndirectComputeBuffer(iCommandBuffer, iGroupsX, iGroupsY, siWaterFoamTextureIndex == 0 ? 1 : 0);
-	gpPipelineManager->mpPipelines[kPipelineWaterFoamB].WriteIndirectComputeBuffer(iCommandBuffer, iGroupsX, iGroupsY, siWaterFoamTextureIndex == 1 ? 1 : 0);
+	gpPipelineManager->mpPipelines[kPipelineWaterFoamA].WriteIndirectComputeBuffer(iCommandBuffer, iGroupsX, iGroupsY, giWaterFoamTextureIndex == 0 ? 1 : 0);
+	gpPipelineManager->mpPipelines[kPipelineWaterFoamB].WriteIndirectComputeBuffer(iCommandBuffer, iGroupsX, iGroupsY, giWaterFoamTextureIndex == 1 ? 1 : 0);
 
 	rGlobalLayout.water.f4WaterFoamArea = sTemporalAreaLatch.f4CurrentArea;
 	PopulateAreaToUv(rGlobalLayout.water.waterFoamAreaToUv, sTemporalAreaLatch.f4CurrentArea);
@@ -132,7 +131,7 @@ void PopulateWaterFoam(int64_t iCommandBuffer, shaders::GlobalLayout& rGlobalLay
 	rGlobalLayout.water.f4WaterFoamPreviousVisibleArea = bReset ? shaders::vec4 {} : shaders::vec4(sf4PreviousVisibleArea);
 	const XMFLOAT4& rf4VisibleArea = engine::gpCamera->mf4RenderVisibleArea;
 	sf4PreviousVisibleArea = {rf4VisibleArea.x, rf4VisibleArea.y, rf4VisibleArea.z, rf4VisibleArea.w};
-	rGlobalLayout.water.iWaterFoamTextureIndex = static_cast<int>(siWaterFoamTextureIndex);
+	rGlobalLayout.water.iWaterFoamTextureIndex = static_cast<int>(giWaterFoamTextureIndex);
 	gPresentationContinuity.waterFoam = {.f4CurrentArea = sTemporalAreaLatch.f4CurrentArea, .f4PreviousArea = sTemporalAreaLatch.f4PreviousArea};
 
 	float fJStart = gWaterFoamJStart.mfCurrent;
@@ -153,6 +152,7 @@ void PopulateWaterFoam(int64_t iCommandBuffer, shaders::GlobalLayout& rGlobalLay
 	rGlobalLayout.water.fWaterFoamJStart = fJStart;
 	rGlobalLayout.water.fWaterFoamJInverseRange = 1.0f / (fJStart - fJFull);
 	rGlobalLayout.water.fWaterFoamDecayRate = std::log(2.0f) / fHalfLife;
+	rGlobalLayout.water.fWaterFoamModelDepthInverse = 1.0f / gWaterFoamModelDepth.mfCurrent;
 	rGlobalLayout.water.fWaterFoamDeltaTime = fDeltaTime;
 	rGlobalLayout.water.fWaterFoamBackfillDeltaTime = fBackfillDeltaTime;
 	rGlobalLayout.water.fWaterFoamBackfillLowPhaseStep = fLowTimeScale * fBackfillDeltaTime;
