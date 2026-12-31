@@ -375,7 +375,7 @@ and the handoff this run returns.
       ```
 
     - Let the wait helpers run the checker with the `-ProcessCheckStatePath`
-      you pass them. Follow step 39 for release-time identity checks.
+      you pass them.
 
 20. Generate one absolute state path per run under
     `<absolute adopted worktree>\Temp` that no earlier run used. Done when that
@@ -403,14 +403,13 @@ and the handoff this run returns.
       `gameDataDirectory`, `pid`, `startTimeUtc`, `tick`, and the
       `processCheck` and `ping` payloads. Retain each role's latest result
       outside shell state; its `pid`, `null` when no process started, is the
-      only PID lifecycle checks, quits, and release use for that role.
+      only PID lifecycle checks and quits use for that role.
     - Exit `0` (code `ok`) means the role started, holds its registered
       identity, and its port answered ping.
     - `shared-data.changed` (exit `2`) means the Shared data directory's listing
       differs from this worktree's record for the role's target, and nothing
-      started; end the attempt through release (step 39) with the `pid` of each
-      role still running and route `/compile` for the named target, with no user
-      stop.
+      started; end the attempt through release (step 39) and route `/compile` for
+      the named target, with no user stop.
     - `shared-data.record-missing` (exit `2`) means no current-format record
       exists for the role's target and configuration, and nothing started; end
       the attempt the same way and route `/compile` for the named target, with
@@ -679,15 +678,12 @@ and the handoff this run returns.
 ### Lifecycle and release
 
 39. As soon as the last command that needs the running game returns, and after
-    every failed, crashed, or abandoned launch attempt, use the release block in
-    [`launch.md`](launch.md#launch), with two exceptions: a
-    `launch.<role>-running` refusal follows its own route there, and any release
-    while no role has started under the current claim uses that route's
-    `-OwnedRolesOnly` call with no PID, because the block could quit another
-    session's game. Read logs, captures, and driver output after that release,
-    except what a later command of the run depends on. Done when that call
-    returns a release result or its failure is reported. Reconcile a missing or
-    ambiguous result as `launch.md` directs before retrying.
+    every failed, crashed, or abandoned launch attempt, use the release call in
+    [`launch.md`](launch.md#launch); a `launch.<role>-running` refusal otherwise
+    follows its own route there. Read logs, captures, and driver output after
+    that release, except what a later command of the run depends on. Done when
+    that call returns a release result or its failure is reported. Reconcile a
+    missing or ambiguous result as `launch.md` directs before retrying.
 
 40. For log review, keep each role's latest launch receipt with a non-null
     `pid`. Done when step 42 has a receipt for each role that started.
@@ -695,7 +691,7 @@ and the handoff this run returns.
 41. Classify and report the release result, including its `crashFindings` and
     any `processCheckNote`. Done when the handoff records the outcome.
 
-    - Exit `0` (`status` `pass`) means every PID in `processes` is absent and
+    - Exit `0` (`status` `pass`) means every role in `processes` is gone and
       the lock was released; `../scripts/Invoke-HarnessRelease.ps1` owns which
       roles `processes` lists. Report the concise release status
       ([`../SKILL.md`](../SKILL.md) `## Handoff`) in `Decisive checks`, and
@@ -706,12 +702,13 @@ and the handoff this run returns.
       supplied PID is still alive and the claim stays held. Decide whether to
       retry through step 39 or escalate to the user.
     - Exit `1` is a failure naming its step, including
-      `release.lock-owner-mismatch` and `release.lock-absent`.
+      `release.lock-owner-mismatch`, `release.lock-absent`, and
+      `release.role-unverified`.
 
 42. Use the receipts from step 40 to cover every role that started, including
-    those that already exited or were omitted from release. Search for
-    `DEBUG_BREAK at` in each role's current `--log-file` from step 16 if this
-    run opened it. Done when each started role's log has been checked.
+    those that already exited. Search for `DEBUG_BREAK at` in each role's
+    current `--log-file` from step 16 if this run opened it. Done when each
+    started role's log has been checked.
 
     - Report each log with a match as one `Evidence` row: log path with
       `DEBUG_BREAK at` selector, match count, first matched line, and preceding
@@ -771,9 +768,9 @@ foreign and left untouched.
     - Run steps 12-14 with the lock record's `owner` and `worktree`, whatever
       its heartbeat age.
 
-46. Run `../scripts/Invoke-HarnessRelease.ps1` with only `-OwnedRolesOnly` and
-    step 44's `-AgentHarness` and `-Owner`. Classify the result per step 41.
-    Done when the release result is reported as a `Decisive checks` row.
+46. Run `../scripts/Invoke-HarnessRelease.ps1` with only step 44's
+    `-AgentHarness` and `-Owner`. Classify the result per step 41. Done when the
+    release result is reported as a `Decisive checks` row.
 
     - Any program listening now is unvalidated, so leave it open.
     - The stopped run's process-check state path lives only in its scratch

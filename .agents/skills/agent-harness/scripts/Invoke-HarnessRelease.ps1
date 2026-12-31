@@ -1,6 +1,9 @@
-# Run the whole harness lifecycle release: quit both ports, wait for the supplied exact PIDs,
-# stop only a supplied exact PID that survived, and release the lock only when every supplied PID
-# is confirmed absent. A surviving PID leaves the claim held. Safe to call after a crashed run.
+# Run the whole harness lifecycle release: refresh the lock's heartbeat, match each supplied PID and
+# start time to a live process, quit a matched role while it is the sole listener on its port, wait for
+# every matched role, kill one that survived, and release the lock only when each of them is gone.
+# No other process is ever quit or stopped. The script does not release the lock when a role survives or
+# when a live PID cannot be verified, which ends the script before anything is quit. Safe to call after
+# a crashed run, and without a PID when no role started.
 # With -ProcessCheckStatePath, one advisory crash check runs before the first quit and only reports.
 [CmdletBinding()]
 param(
@@ -8,9 +11,7 @@ param(
 	[Parameter(Mandatory)][string] $Owner,
 	[ValidateRange(0, 2147483647)][int] $ServerPid = 0,
 	[ValidateRange(0, 2147483647)][int] $ClientPid = 0,
-	# After a launch refusal another process may hold a port, so a role is quit only while its supplied
-	# PID, confirmed by its start time, is the sole listener on its port, and only quit roles are waited on.
-	[switch] $OwnedRolesOnly,
+	# The launch receipt's startTimeUtc text, required with the PID of a role that may still be alive.
 	[string] $ServerStartTimeUtc = '',
 	[string] $ClientStartTimeUtc = '',
 	[ValidateRange(1, 65535)][int] $ServerPort = 27100,
@@ -71,15 +72,15 @@ function Invoke-NativeCapture([string] $FilePath, [string[]] $Arguments) {
 	}
 }
 
-function Test-ProcessAlive([int] $ProcessId) {
-	return $null -ne (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)
-}
-
-# A role whose handle -OwnedRolesOnly retained is watched through that handle, which keeps its PID from
-# being reused by another process.
-function Test-TrackedAlive($Tracked) {
-	if ($null -ne $Tracked.Owned) { return -not $Tracked.Owned.HasExited }
-	return Test-ProcessAlive $Tracked.ProcessId
+# Ends the script after AgentHarness did not accept 'lock heartbeat' or 'lock release'.
+function Complete-LockFailure([string] $Verb, $Call) {
+	if ($Call.ExitCode -eq 2) {
+		if ($Call.Stdout -cmatch '"held"\s*:\s*false') {
+			Complete-HarnessRelease 1 'error' 'release.lock-absent' "lock $Verb found no harness lock '$Key'; coordination state was removed outside this script."
+		}
+		Complete-HarnessRelease 1 'error' 'release.lock-owner-mismatch' "lock $Verb rejected owner $Owner for harness lock '$Key'; the lock is held by another owner."
+	}
+	Complete-HarnessRelease 1 'error' 'release.lock-failed' "lock $Verb failed with exit $($Call.ExitCode): $($Call.Stderr)"
 }
 
 try {
@@ -91,8 +92,37 @@ try {
 	$harness = (Resolve-Path -LiteralPath $AgentHarness).Path
 	$result.agentHarness = $harness
 
-	# Quitting or force-stopping a role destroys the live evidence a crash check reads, so the one
-	# check runs here, before the first quit. It is advisory: findings never change cleanup, its
+	$heartbeat = Invoke-NativeCapture $harness @('lock', 'heartbeat', '--key', $Key, '--owner', $Owner)
+	if ($heartbeat.ExitCode -ne 0) { Complete-LockFailure 'heartbeat' $heartbeat }
+
+	$roles = @(
+		[pscustomobject]@{ Role = 'server'; Port = $ServerPort; ProcessId = $ServerPid; StartTimeUtc = $ServerStartTimeUtc
+			Process = $null; State = 'already-absent'; StopAttempted = $false }
+		[pscustomobject]@{ Role = 'client'; Port = $ClientPort; ProcessId = $ClientPid; StartTimeUtc = $ClientStartTimeUtc
+			Process = $null; State = 'already-absent'; StopAttempted = $false })
+	foreach ($role in $roles) {
+		if ($role.ProcessId -eq 0) { continue }
+		$process = Get-Process -Id $role.ProcessId -ErrorAction SilentlyContinue
+		if ($null -eq $process) { continue }
+		# The handle is opened before the start time is read, so the PID cannot be reused in between.
+		# PowerShell returns $null for a property Windows does not let this shell read.
+		$handle = $process.Handle
+		$started = $process.StartTime
+		if ($process.HasExited) { continue }
+		$parsed = [datetime]::MinValue
+		$comparable = $null -ne $started -and [datetime]::TryParseExact($role.StartTimeUtc, "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'",
+			[cultureinfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$parsed)
+		if ($comparable -and $started.ToUniversalTime().ToString('o') -cne $role.StartTimeUtc) { continue }
+		if (-not $comparable -or $null -eq $handle) {
+			Complete-HarnessRelease 1 'error' 'release.role-unverified' "Live $($role.Role) PID $($role.ProcessId) could not be verified by its start time and handle; nothing was quit and the claim stays held."
+		}
+		$role.Process = $process
+		$role.State = 'alive'
+	}
+
+	# Quitting or killing a role destroys the live evidence a crash check reads, so the one check runs
+	# before the first quit. It reports an exit only once, so it runs after the heartbeat and the role
+	# verification, either of which can end the script. It is advisory: findings never change cleanup, its
 	# ordering, or the exit code, and nothing here touches a crash report or its evidence directory.
 	if (-not [string]::IsNullOrWhiteSpace($ProcessCheckStatePath)) {
 		# Every checker failure is a note: this local catch keeps it out of the outer catch, which would
@@ -125,40 +155,21 @@ try {
 		}
 	}
 
-	# A dead port would otherwise consume the full default connect budget, so each quit is short.
 	$quits = @()
-	$quitRoles = @()
-	$ownedRoles = @{}
-	foreach ($target in @(
-		[pscustomobject]@{ Role = 'server'; Port = $ServerPort; ProcessId = $ServerPid; StartTimeUtc = $ServerStartTimeUtc },
-		[pscustomobject]@{ Role = 'client'; Port = $ClientPort; ProcessId = $ClientPid; StartTimeUtc = $ClientStartTimeUtc })) {
-		if ($OwnedRolesOnly) {
-			# The handle is opened before the start time is compared, so the process it names is the
-			# compared one until this script exits.
-			$owned = $null
-			if ($target.ProcessId -gt 0) { $owned = Get-Process -Id $target.ProcessId -ErrorAction SilentlyContinue }
-			if ($null -ne $owned) {
-				try {
-					[void]$owned.Handle
-					if ($owned.HasExited -or $owned.StartTime.ToUniversalTime().ToString('o') -cne $target.StartTimeUtc) { $owned = $null }
-				}
-				catch { $owned = $null }
-			}
-			$listeners = @(Get-NetTCPConnection -State Listen -LocalPort $target.Port -ErrorAction SilentlyContinue |
-				ForEach-Object { [int]$_.OwningProcess } | Sort-Object -Unique)
-			if ($null -eq $owned -or $listeners.Count -ne 1 -or $listeners[0] -ne $target.ProcessId) {
-				$quits += [ordered]@{ role = $target.Role; port = $target.Port; exitCode = $null; accepted = $false
-					detail = "not quit: listeners $($listeners -join ', ') are not this run's live role PID $($target.ProcessId)." }
-				continue
-			}
-			$ownedRoles[$target.Role] = $owned
+	foreach ($role in $roles) {
+		$listeners = @(Get-NetTCPConnection -State Listen -LocalPort $role.Port -ErrorAction SilentlyContinue |
+			ForEach-Object { [int]$_.OwningProcess } | Sort-Object -Unique)
+		if ($null -eq $role.Process -or $listeners.Count -ne 1 -or $listeners[0] -ne $role.ProcessId) {
+			$quits += [ordered]@{ role = $role.Role; port = $role.Port; exitCode = $null; accepted = $false
+				detail = "not quit: $($null -eq $role.Process ? 'no live process was matched to this role' : "PID $($role.ProcessId) is not the sole listener; listeners: $($listeners.Count -gt 0 ? $listeners -join ', ' : 'none')")." }
+			continue
 		}
-		$quitRoles += $target.Role
+		# A role that stops answering would otherwise consume the full default budget, so each quit is short.
 		$quit = Invoke-NativeCapture $harness @(
-			'--owner', $Owner, '--port', "$($target.Port)", '--timeout-ms', "$QuitTimeoutMilliseconds", '{"cmd":"quit"}')
+			'--owner', $Owner, '--port', "$($role.Port)", '--timeout-ms', "$QuitTimeoutMilliseconds", '{"cmd":"quit"}')
 		$quits += [ordered]@{
-			role = $target.Role
-			port = $target.Port
+			role = $role.Role
+			port = $role.Port
 			exitCode = $quit.ExitCode
 			accepted = ($quit.ExitCode -eq 0)
 			detail = Limit-Text (($quit.Stdout, $quit.Stderr) -join ' ') $MaximumMessageLength
@@ -166,74 +177,49 @@ try {
 	}
 	$result.quits = $quits
 
-	$tracked = @()
-	foreach ($target in @(
-		[pscustomobject]@{ Role = 'server'; ProcessId = $ServerPid },
-		[pscustomobject]@{ Role = 'client'; ProcessId = $ClientPid })) {
-		if ($target.ProcessId -le 0 -or $quitRoles -notcontains $target.Role) { continue }
-		$entry = [pscustomobject]@{
-			Role = $target.Role
-			ProcessId = $target.ProcessId
-			Owned = $ownedRoles[$target.Role]
-			State = 'alive'
-			StopAttempted = $false
-		}
-		if (-not (Test-TrackedAlive $entry)) { $entry.State = 'already-absent' }
-		$tracked += $entry
-	}
-
 	$stopwatch = [Diagnostics.Stopwatch]::StartNew()
 	$deadlineMilliseconds = $TimeoutSeconds * 1000
-	while (@($tracked | Where-Object { $_.State -ceq 'alive' }).Count -gt 0 -and
+	while (@($roles | Where-Object { $_.State -ceq 'alive' }).Count -gt 0 -and
 		$stopwatch.ElapsedMilliseconds -lt $deadlineMilliseconds) {
 		# Sleeping a full interval past the deadline would exceed the bounded wait the caller asked for.
 		$remainingMilliseconds = $deadlineMilliseconds - [int]$stopwatch.ElapsedMilliseconds
 		Start-Sleep -Milliseconds ([Math]::Min($PollMilliseconds, $remainingMilliseconds))
-		foreach ($process in @($tracked | Where-Object { $_.State -ceq 'alive' })) {
-			if (-not (Test-TrackedAlive $process)) { $process.State = 'exited-after-quit' }
+		foreach ($role in @($roles | Where-Object { $_.State -ceq 'alive' })) {
+			if ($role.Process.HasExited) { $role.State = 'exited' }
 		}
 	}
 
-	foreach ($process in @($tracked | Where-Object { $_.State -ceq 'alive' })) {
-		# Clean quit could not connect or complete for this exact retained PID; never a name search.
-		$process.StopAttempted = $true
-		if ($null -ne $process.Owned) { try { $process.Owned.Kill() } catch { } }
-		else { Stop-Process -Id $process.ProcessId -Force -ErrorAction SilentlyContinue }
+	foreach ($role in @($roles | Where-Object { $_.State -ceq 'alive' })) {
+		# The role was still running after the bounded wait, whether or not it was sent a quit.
+		$role.StopAttempted = $true
+		try { $role.Process.Kill() } catch { }
 		$stopWatchdog = [Diagnostics.Stopwatch]::StartNew()
 		while ($stopWatchdog.ElapsedMilliseconds -lt $StopConfirmMilliseconds) {
-			if (-not (Test-TrackedAlive $process)) {
-				$process.State = 'stopped'
+			if ($role.Process.HasExited) {
+				$role.State = 'stopped'
 				break
 			}
 			Start-Sleep -Milliseconds $PollMilliseconds
 		}
 	}
 
-	$result.processes = @($tracked | ForEach-Object {
+	$result.processes = @($roles | Where-Object { $_.ProcessId -gt 0 } | ForEach-Object {
 		[ordered]@{ role = $_.Role; pid = $_.ProcessId; state = $_.State; stopAttempted = $_.StopAttempted }
 	})
-	$surviving = @($tracked | Where-Object { $_.State -ceq 'alive' } | ForEach-Object { $_.ProcessId })
+	$surviving = @($roles | Where-Object { $_.State -ceq 'alive' } | ForEach-Object { $_.ProcessId })
 	$result.survivingPids = $surviving
 	if ($surviving.Count -gt 0) {
 		# Releasing ownership while a harness process is still running is never the automatic outcome:
-		# this returns before the lock release call below, leaving the claim held.
-		Complete-HarnessRelease 2 'blocked' 'release.process-survived' "Harness process(es) $($surviving -join ', ') survived quit and stop; the claim stays held."
+		# this returns before the lock release call below.
+		Complete-HarnessRelease 2 'blocked' 'release.process-survived' "Harness process(es) $($surviving -join ', ') still ran after the stop; this script did not release the lock."
 	}
 
 	$release = Invoke-NativeCapture $harness @('lock', 'release', '--key', $Key, '--owner', $Owner)
 	$result.lockRelease.attempted = $true
 	$result.lockRelease.exitCode = $release.ExitCode
 	$result.lockRelease.detail = Limit-Text (($release.Stdout, $release.Stderr) -join ' ') $MaximumMessageLength
-	if ($release.ExitCode -eq 0) {
-		Complete-HarnessRelease 0 'pass' 'ok' "Harness lock '$Key' released by owner $Owner."
-	}
-	if ($release.ExitCode -eq 2) {
-		if ($release.Stdout -cmatch '"held"\s*:\s*false') {
-			Complete-HarnessRelease 1 'error' 'release.lock-absent' "lock release found no harness lock '$Key' to release; coordination state was removed outside this script."
-		}
-		Complete-HarnessRelease 1 'error' 'release.lock-owner-mismatch' "lock release rejected owner $Owner for harness lock '$Key'; the lock is held by another owner."
-	}
-	Complete-HarnessRelease 1 'error' 'release.lock-failed' "lock release failed with exit $($release.ExitCode): $($release.Stderr)"
+	if ($release.ExitCode -ne 0) { Complete-LockFailure 'release' $release }
+	Complete-HarnessRelease 0 'pass' 'ok' "Harness lock '$Key' released by owner $Owner."
 }
 catch {
 	Complete-HarnessRelease 1 'error' 'internal.error' $_.Exception.Message

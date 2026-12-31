@@ -2,10 +2,9 @@
 
 The launch recipe every game project shares. Its project values come from the
 selected project's hub, `Projects/<Project>/Documents/AgentHarness.md`:
-`<Project>`, `<server process-name prefix>`, `<server game name>`, and
-`<client game name>` from its `## Launch values` table, and the `<hub ...>`
-output directory and executable names from its
-`## Machine-readable launch configuration`. The project's own
+`<Project>`, `<server game name>`, and `<client game name>` from its
+`## Launch values` table, and the `<hub ...>` output directory and executable
+names from its `## Machine-readable launch configuration`. The project's own
 `Projects/<Project>/Documents/AgentHarness/launch.md` holds its game-specific
 launch notes and launch caveats.
 
@@ -27,16 +26,7 @@ A launch call, a relaunch under worker steps 25-26 included, can refuse with
 `launch.<role>-running` or `launch.client-running`, starting nothing;
 `Invoke-HarnessLaunch.ps1` owns what each refusal checks.
 
-On a refusal launch nothing more and release with the call below, never the
-release block further down, which quits both ports, capturing into `## Release`
-with worker step 5's capture pattern. For each role that started, add
-`-<Role>Pid` and `-<Role>StartTimeUtc` (`Server`, `Client`) from its latest
-launch result:
-
-```powershell
-pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-HarnessRelease.ps1 -AgentHarness '<absolute AgentHarness path>' -Owner '<owner token>' -OwnedRolesOnly
-```
-
+On a refusal launch nothing more and release with the release call below.
 Classify its result under worker step 41. Then add one `Residuals` row naming
 the shared mutex and kind of holder the refusal's `message` states, never its
 `role` (the `-Role` argument). Keep every settled criterion result and finding,
@@ -101,17 +91,16 @@ a fenced `json` block under `## Launch` in the envelope file and classify from
 `receipt.status` and `receipt.code` while the daemon remains live; on any
 non-zero exit or unusable waiter output, follow the reconciliation paragraph
 below. For every retained daemon `TaskId`, once its role is verified absent —
-whether the role never started, exited earlier (such as a crash or step-25 quit
-omitted from release), or was stopped by `Invoke-HarnessRelease.ps1` — poll
-`manage_task` `status` until the task exits naturally after
-`Invoke-HarnessLaunch.ps1`'s `$ExitSidecarWaitSeconds` wait, and confirm its
-exit code matches `Invoke-HarnessLaunch.ps1`'s exit-code contract for the launch
-result. Never kill a live launch daemon before reconciling ownership and role
-identity: stop a daemon task with `manage_task` `kill` and report it only when
-its role is verified absent and the task remains live past that window; if
-release reports a surviving role under worker step 41's
-`release.process-survived` procedure, leave its daemon task live while retrying
-or escalating with the claim held.
+whether the role never started, exited earlier (such as a crash or step-25
+quit), or was stopped by `Invoke-HarnessRelease.ps1` — poll `manage_task`
+`status` until the task exits naturally after `Invoke-HarnessLaunch.ps1`'s
+`$ExitSidecarWaitSeconds` wait, and confirm its exit code matches
+`Invoke-HarnessLaunch.ps1`'s exit-code contract for the launch result. Never
+kill a live launch daemon before reconciling ownership and role identity: stop a
+daemon task with `manage_task` `kill` and report it only when its role is
+verified absent and the task remains live past that window; if release reports a
+surviving role under worker step 41's `release.process-survived` procedure,
+leave its daemon task live while retrying or escalating with the claim held.
 
 For desktop launch, keep the live claim and heartbeat, put that launch line
 after the guard below in one `& { ... }` block with the live token and run
@@ -128,60 +117,29 @@ if ($LASTEXITCODE -ne 0) { throw "Harness ownership check failed (exit $LASTEXIT
 Any separate Register call uses the same durable context, original role and
 state, PID, and start time.
 
-Keep every launch result, including a failed Register or readiness wait. Use
-the following release block for cleanup across calls under worker steps 39–42,
-including desktop-launch abandonment or completion. Use both latest receipts,
-including an earlier successful role, and the project hub's executable names
-for their launch configurations without `.exe`. Use `0` and an empty timestamp
-where a role never started. For `<absolute process-check state path or empty>`,
-supply the original run path when the launch, Register, or Check receipts show
-any role registered or leave registration uncertain, as with a failed Register
-or unreadable state. Use an empty string only when the receipts establish that
-no role registered, such as when no role started or only Baseline ran.
+Keep every launch result, including a failed Register or readiness wait. This is
+the one release call, for worker step 39, a refused launch, a run in which no
+role started, desktop-launch abandonment or completion, and an old lock freed
+after a takeover check:
 
 ```powershell
-& {
-	$PSNativeCommandUseErrorActionPreference = $false
-	$harness = '<absolute AgentHarness path>'
-	$owner = '<owner token>'
-	$state = '<absolute process-check state path or empty>'
-	$roles = @(
-		@{ argument = '-ServerPid'; name = '<server process name>'
-			pid = <retained server PID or 0>; started = '<server startTimeUtc or empty>' }
-		@{ argument = '-ClientPid'; name = '<client process name>'
-			pid = <retained client PID or 0>; started = '<client startTimeUtc or empty>' }
-	)
-	$release = @('-AgentHarness', $harness, '-Owner', $owner)
-	$held = @()
-	try {
-		foreach ($role in $roles) {
-			if ($role.pid -eq 0) { continue }
-			$process = Get-Process -Id $role.pid -ErrorAction SilentlyContinue
-			if ($null -eq $process) { continue }
-			$held += $process
-			$name = $process.ProcessName
-			if ($name -and $name -ne $role.name) { continue }
-			try { $handle = $process.Handle; $started = $process.StartTime }
-			catch { if ($process.HasExited) { continue }; throw }
-			if ($process.HasExited) { continue }
-			if ($null -ne $started -and $started.ToUniversalTime().ToString('o') -cne $role.started) { continue }
-			if ($null -eq $handle -or $null -eq $started) { throw "Could not verify $($role.name) PID $($role.pid)." }
-			$release += @($role.argument, $role.pid)
-		}
-		if ($state) { $release += @('-ProcessCheckStatePath', $state) }
-		& $harness lock heartbeat --key default --owner $owner
-		if ($LASTEXITCODE -ne 0) { throw "Harness ownership check failed (exit $LASTEXITCODE)." }
-		pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-HarnessRelease.ps1 @release | Tee-Object -Variable out
-		$exitCode = $LASTEXITCODE
-		Add-Content -LiteralPath '<envelope path>' -Value (@('', '## Release') + @(@($out) | ForEach-Object { '', '```json', "$_", '```' }))
-		"Release exit: $exitCode"
-	} finally { $held | ForEach-Object { $_.Dispose() } }
-}
+pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-HarnessRelease.ps1 -AgentHarness '<absolute AgentHarness path>' -Owner '<owner token>'
 ```
 
-For a desktop release redirect the script's stdout to its own fresh receipt.
-Keep the release call even when both role arguments are omitted. If an
-operation's result is missing, non-zero, or unusable, reconcile its receipt,
+- For each role that started, add `-<Role>Pid` and `-<Role>StartTimeUtc`
+  (`Server`, `Client`), copied exactly from its latest launch receipt with a
+  `pid`, also when the role has exited since or a later relaunch was refused.
+- Add `-ProcessCheckStatePath` with the original run path when the launch,
+  Register, or Check receipts show any role registered or leave registration
+  uncertain, as with a failed Register or unreadable state. Omit it only when
+  the receipts establish that no role registered, such as when no role started
+  or only Baseline ran.
+- In a run with an envelope file, capture the call into `## Release` with worker
+  step 5's capture pattern. Without one, run it as shown and keep its printed
+  JSON and exit code.
+
+For a desktop release redirect the script's stdout to its own fresh receipt. If
+an operation's result is missing, non-zero, or unusable, reconcile its receipt,
 ownership, and role identities before any retry, fallback, or release. For a
 daemon launch with a non-zero or unusable waiter result, check `manage_task`
 `status` (and task stdout or the receipt path) for the launch JSON; if
@@ -324,10 +282,10 @@ A claim that did not pass started nothing; route the receipt's `claim.code`:
 - `claim.wait-timeout`: run the same command again, with no limit.
 - `claim.foreign-owner`: run worker steps 12-14 with the `claim` result, using
   step 1's fixed ports and step 13's executable set beneath the reported owner
-  worktree. Then free the old lock with the `-OwnedRolesOnly` call in
-  `## Launch`, without a PID, passing the result's `agentHarness` and
-  `currentOwner.owner`, and run the launch command again. Report a `BLOCKED`
-  takeover or a failed release to the user and launch nothing.
+  worktree. Then free the old lock with the release call in `## Launch`, with no
+  role argument, passing the result's `agentHarness` and `currentOwner.owner`,
+  and run the launch command again. Report a `BLOCKED` takeover or a failed
+  release to the user and launch nothing.
 - `claim.owner-unverifiable` or `claim.own-session-stranded`: report the holder
   fields worker step 7 names to the user. On the user's direction to take that
   lock over, run the command again with `-TakeoverOwner '<currentOwner.owner>'`.

@@ -68,7 +68,6 @@ machine-readable launch configuration above.
 | Launch value | TestGame |
 | --- | --- |
 | `<Project>` (the claim's `-Project`) | `TestGame` |
-| `<server process-name prefix>` | `TestGameServer` |
 | `<server game name>` (server `-GameName` and app-data child) | `Broken Engine Test Game Server` |
 | `<client game name>` (client `-GameName` and app-data child) | `Broken Engine Test Game` |
 
