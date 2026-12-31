@@ -1,6 +1,6 @@
 # Include-order check and fix for Documents/C++StyleGuide.txt rule 47, run by /code-style-review.
-# Parameters: -RepositoryRoot <absolute toplevel>, exactly one of -Path <repo-relative files> or -All, and
-# -Fix. -All takes tracked *.h/*.cpp files under Common/, DataPacker/, Engine/,
+# Parameters: exactly one of -Path <repo-relative files> or -All, and -Fix. The repository is the one
+# this script is in. -All takes tracked *.h/*.cpp files under Common/, DataPacker/, Engine/,
 # Projects/ and Tools/.
 # A -Path entry that does not exist or is not *.h/*.cpp is skipped, as is an excluded file; an existing
 # *.h/*.cpp entry outside those roots, or with no owning project, is an input error, as is a -Path
@@ -27,8 +27,8 @@
 # object: status (pass, fail, error), message, files (scanned count), violations (path, line, kind; the
 # rows still present after any rewrite), rewritten (paths), truncated (violation rows capped at 400).
 # Exit 0 when no violation remains, 1 when any remains, 2 on an input error.
+[CmdletBinding()]
 param(
-	[Parameter(Mandatory)][string] $RepositoryRoot,
 	[string[]] $Path,
 	[switch] $All,
 	[switch] $Fix
@@ -290,10 +290,7 @@ function Test-IncludeFile([string] $File) {
 }
 
 try {
-	$script:Root = Get-AgentCanonicalPath $RepositoryRoot
-	if (-not (Test-Path -LiteralPath $script:Root -PathType Container)) {
-		Complete-IncludeOrder 2 'error' "-RepositoryRoot must be an existing directory: '$RepositoryRoot'."
-	}
+	$script:Root = Get-AgentCanonicalPath (Join-Path $PSScriptRoot '..\..')
 	# Each game project's files resolve through its client project, Platforms/VisualStudio2026/<Name>.vcxproj.
 	# Engine/ and Common/ resolve through TestGame's client project.
 	foreach ($name in @(Get-AgentGameProjects $script:Root)) {

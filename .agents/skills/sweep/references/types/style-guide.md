@@ -21,10 +21,9 @@ Procedure:
    Adjudicate every row it returns, `style-rule-17` rows included, against
    `Documents/C++StyleGuide.txt`: a scanner row is a candidate, not a verdict.
    If the scanner cannot run, say so in the output and continue by hand.
-2. Run the include-order check without `-Fix` on exactly the unit files,
-   from the repository root, with the repository root and the scanner path
-   arguments the prompt states:
-   `pwsh -NoProfile -NonInteractive -Command "& '.agents/scripts/Invoke-IncludeOrderCheck.ps1' -RepositoryRoot '<repository root>' -Path <scanner path arguments>"`.
+2. Run the include-order check without `-Fix` on exactly the unit files, from
+   the repository root, with the scanner path arguments the prompt states:
+   `pwsh -NoProfile -NonInteractive -Command "& '.agents/scripts/Invoke-IncludeOrderCheck.ps1' -Path <scanner path arguments>"`.
    Adjudicate every row it returns against rule 47 in
    `Documents/C++StyleGuide.txt` as step 1 does: a row is a candidate, not a
    verdict, and a rejected row goes under `## Rejected scanner rows`.

@@ -126,15 +126,17 @@ contract main reads is [`../SKILL.md`](../SKILL.md).
    - rule 41: the "always write `std::`" half;
    - rule 47: include grouping and order, and rule 47d's `common::` half (the
      `common` kind), not hand read: run
-     `pwsh -NoProfile -NonInteractive -Command "& '.agents/scripts/Invoke-IncludeOrderCheck.ps1' -RepositoryRoot '<absolute repository toplevel>' -Path '<file>','<file>' -Fix"`
+     `pwsh -NoProfile -NonInteractive -Command "& '.agents/scripts/Invoke-IncludeOrderCheck.ps1' -Path '<file>','<file>' -Fix"`
      once over the distinct paths of the selected `cpp`-class ranges (or the
-     caller-supplied scope's files). Only `status` `pass` or `fail` is usable;
-     `error` means the include check is unavailable — report that instead of
-     using the run. Each rewritten file is one `Fixes Applied` row (Rule 47,
-     include block reordered) and adds its owning build targets to
+     caller-supplied scope's files), each relative to the session worktree
+     root, so a private project clone's file is
+     `Projects/<Project>/<path in the clone>`. Only `status` `pass` or `fail`
+     is usable; `error` means the include check is unavailable — report that
+     instead of using the run. Each rewritten file is one `Fixes Applied` row
+     (Rule 47, include block reordered) and adds its owning build targets to
      `Build required`; that build is the rewrite's meaning-preservation proof
-     step 10 requires. Each violation the run still reports is
-     reported as a residual;
+     step 10 requires. Each violation the run still reports is reported as a
+     residual;
    - rule 50: a handle or pointer that the `style-rule-50` kind's `p`-prefix
      name test misses, such as a `HANDLE`-family or Vulkan handle or a pointer
      named without a `p` prefix, used directly as an `if` or `while`
