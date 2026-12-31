@@ -124,8 +124,7 @@
 # private-project mode — prints in its place), main's context wrap-up row when the measured context is at or above
 # $wrapUpContextTokens, whatever Next is (it states the count and carries "(favor wrap-up)", switching to autonomous
 # clean-core wrap-up/deferral in pure opted-in private-project mode; no measurement prints none), /resolve-findings on
-# repeat or check, with the rule to brief each accepted finding a saved review output holds by that path, its finding
-# ID, disposition, and added decision alone (when earlier rounds closed repeat or check in an unbroken run, which a done
+# repeat or check (when earlier rounds closed repeat or check in an unbroken run, which a done
 # close or a change of the engine or a shared private project's Baseline ends, adding the git diff range from the run's
 # earliest round snapshot to this one, each shared private clone's snapshot pair, and the instruction to undo or rework
 # an earlier fix holding an item's site as conformance or return PLAN DELTA REQUIRED: yes), /create-follow-up-plans for
@@ -134,7 +133,9 @@
 # prints, plus accepted Medium findings that need a change when a check round's highest is Medium, as Review and resolve
 # correctness separable deferrals; when a check round's highest is Medium or Low, accepted Low findings are neither
 # fixed nor filed), and main's rerun of the default run. The wrap-up row waits for the diagnosis or escalation row, and
-# /resolve-findings and the rerun wait for it.
+# /resolve-findings and the rerun wait for it. The /resolve-findings and /create-follow-up-plans rows both carry the
+# rule to brief each finding or residual a saved review output holds by that path, its finding ID or a residual's
+# selector, disposition, and added decision alone.
 # Headings group rows by workflow stage, and absent predecessors are omitted.
 #
 # Exit codes:
@@ -447,6 +448,8 @@ try {
 		if (-not (Update-ReviewRoundRef $root $close $round.Snapshot)) { Exit-Refused 'refs/worktree/review-rounds moved during the close; rerun the step script.' }
 		$n = $round.Number
 		$except = 'except those the /create-follow-up-plans row files; no dispatch when none is left'
+		$citationRule = '; brief each finding or residual a saved review output holds only as <review output path> — <finding ID, or selector of a residual> — ' +
+			'<disposition> — <added decision, or none>, with none of its claim, evidence, or remedy text'
 		$fixScope = switch ($next) {
 			'repeat' { "one dispatch per disjoint file set covering every accepted finding of round $n, all four levels, that needs a change, $except" }
 			'check' { "one dispatch per disjoint file set covering every accepted finding of round $n that needs a change, once, for the check pass, $except" }
@@ -469,8 +472,7 @@ try {
 					'other than earlier fixes, so only when an item''s site is in an earlier fix in these ranges, undo or rework that fix as conformance, ' +
 					'or return PLAN DELTA REQUIRED: yes (defer)'
 			}
-			$fixScope += '; brief each accepted finding a saved review output holds only as <review output path> — <finding ID> — ' +
-				'<disposition> — <added decision, or none>, with none of its claim, evidence, or remedy text'
+			$fixScope += $citationRule
 		}
 		$postCloseState = Get-ReviewRoundState -RepositoryRoot $root -ChainOnly
 		# Main's context at which a close favors wrap-up: sessions past it kept fixing until the user stopped them.
@@ -542,7 +544,7 @@ try {
 		}
 		$wrapUpRow = @{ Step = $review; When = $wrapUp; Role = 'main'; Name = 'context wrap-up'; Mode = ''; After = @($diagnosisRow.Name); Scope = $wrapUpScope }
 		if ($round.Kind -ceq 'check' -and $highest -cin @('Medium', 'Low')) { $fileScope += '; accepted Low findings are neither fixed nor filed' }
-		$fileScope += '; read only /create-follow-up-plans ## Inputs for the brief; the worker applies ## When to use'
+		$fileScope += '; read only /create-follow-up-plans ## Inputs for the brief; the worker applies ## When to use' + $citationRule
 		$lines = [Collections.Generic.List[string]]::new()
 		$lines.Add("round $n closed: $next")
 		$lines.AddRange((Format-Rows @(
