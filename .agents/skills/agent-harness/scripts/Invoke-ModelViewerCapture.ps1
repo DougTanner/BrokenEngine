@@ -36,7 +36,7 @@ $CheckViewSize = '3840x2160'
 $CheckViews = @('check-east', 'check-north', 'check-west', 'check-south')
 $CloseTimeoutSeconds = 60
 $PollMilliseconds = 250
-# Dedicated loopback port for ModelViewer agent mode, clear of game harness ports 27100..27102.
+# Dedicated loopback port for ModelViewer agent mode, clear of Invoke-HarnessLaunch.ps1's server and client $RolePorts.
 $AgentPort = 27103
 $WindowClass = 'Broken Engine Model Viewer'
 $Utf8NoBom = [Text.UTF8Encoding]::new($false)

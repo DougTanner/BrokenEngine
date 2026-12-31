@@ -8,7 +8,7 @@
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory)][string] $RepositoryRoot,
-	[Parameter(Mandatory)][ValidateSet('server', 'client', 'client-b')][string] $Role,
+	[Parameter(Mandatory)][ValidateSet('server', 'client')][string] $Role,
 	# The claim result's gameDataDirectory, or the derived Temp copy of it that agent-harness worker.md
 	# step 5 permits.
 	[Parameter(Mandatory)][string] $GameDataDirectory,
@@ -49,7 +49,7 @@ $PingTimeoutSeconds = 120
 $ExitSidecarWaitSeconds = 2
 $ExitSidecarPollMilliseconds = 100
 $ExitSchemaVersion = 'broken-engine-harness-process-exit/v1'
-$RolePorts = @{ 'server' = 27100; 'client' = 27101; 'client-b' = 27102 }
+$RolePorts = @{ 'server' = 27100; 'client' = 27101 }
 $process = $null
 $script:ReceiptFilePath = $null
 $script:RegisterSucceeded = $false

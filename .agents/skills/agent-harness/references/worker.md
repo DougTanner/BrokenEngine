@@ -255,7 +255,7 @@ and the handoff this run returns.
     result; never classify a holder by hand. Done when the claim result admits
     steps 12-15 or they do not run.
 
-12. Record the old owner and resolve listeners on all three fixed ports with
+12. Record the old owner and resolve listeners on step 1's fixed ports with
     `Get-NetTCPConnection -State Listen`; a port with no listener simply has
     nothing to validate or quit. Done when the old owner and every live listener
     are recorded.
