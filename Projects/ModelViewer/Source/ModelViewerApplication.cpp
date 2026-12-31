@@ -47,6 +47,20 @@ void ModelViewerApplication::SetFlight(bool bEnabled)
 	}
 }
 
+void ModelViewerApplication::PoseCheckView(FXMVECTOR vecNoseDirection)
+{
+	SetFlight(true);
+	ResetFlight();
+	mFlightBody.vecDirection = vecNoseDirection;
+	engine::gpCamera->RestoreFraming(kfFramingMinimum);
+	// Shadows refresh only every few frames and the texel grids contract gradually, so the next frame would otherwise
+	// show those of the previous pose and zoom.
+	engine::gpCamera->mfShadowTexelFraming = 0.0f;
+	engine::gpCamera->mfLightingTexelFraming = 0.0f;
+	engine::gbObjectShadowsReset = true;
+	engine::gbShadowTemporalReset = true;
+}
+
 void ModelViewerApplication::TogglePause()
 {
 	mFlags.Toggle(ViewerFlags::kPaused);
@@ -405,7 +419,8 @@ bool ModelViewerApplication::Render()
 	}
 	if (mFlags & ViewerFlags::kFlying)
 	{
-		if (!(mFlags & ViewerFlags::kPaused))
+		// A captured frame shows the body where it was placed.
+		if (!(mFlags & ViewerFlags::kPaused) && !engine::gpGraphics->mOptionalScreenshotRequest.has_value())
 		{
 			UpdateFlight(fDeltaTime);
 		}

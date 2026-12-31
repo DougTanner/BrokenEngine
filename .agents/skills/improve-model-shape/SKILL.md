@@ -23,8 +23,11 @@ result as a `.blend` for the project's bake step.
 
 - A project's model workflow asks for an agent shape pass on a model its shape
   script reduced, or on the last pass's `.blend`.
-- Each pass is judged by its caller against `references/goals.md`; the next
-  pass is a fresh dispatch carrying open points.
+- The caller makes the fault list
+  ([`blender-pass.md`](../author-3d-asset/references/blender-pass.md)
+  `## Which Faults Earn Work`) by `references/goals.md` before the first pass
+  and judges it after each one. Each pass is a fresh dispatch, made only when a
+  fault earns work.
 
 ## Inputs
 
@@ -73,10 +76,10 @@ The brief carries the task-brief fields of
 - The dense shape, the reference pictures, and the textured model when the model
   already has one.
 - Companion path: the project's document giving the model's facts (mirrored
-  side, flaws, glowing surfaces, moving parts) and style. It never overrides an
-  engine contract.
-- From the second pass on, the previous pass's captures and open judgement
-  points.
+  side, glowing surfaces, moving parts) and style. It never overrides an engine
+  contract.
+- Fault list: its file, each measured limit missed, what stopped the last bake,
+  export, pack, or capture, and of the first and last pictures those there are.
 
 ## Handoff
 
@@ -84,9 +87,9 @@ Return the shared form in
 [`subagent-handoff.md`](../../references/subagent-handoff.md) `## Handoffs`
 with no extension field.
 
-- `PASS`: the `.blend` is saved and the notes record every goal the pass owns
-  as met. `NEEDS_ACTION`: it is saved with an owned goal open, named in
-  `Residuals`.
+- `PASS`: the `.blend` is saved and the notes record every fault and goal the
+  pass works as done. `NEEDS_ACTION`: it is saved with one of them open, named
+  in `Residuals`.
 - `BLOCKED`: the setup probe or the import failed, and nothing was edited or
   saved. `Residuals` names the failure: no Blender tool, a tool error, another
   Blender version, a session holding a saved file or unsaved changes, or a
@@ -105,5 +108,5 @@ with no extension field.
 - [`references/worker.md`](references/worker.md) — private: read it only if you
   are the session executing this skill. The pass steps and the tool and privacy
   rules.
-- [`references/goals.md`](references/goals.md) — the goal list each pass works
-  and the companion cites.
+- [`references/goals.md`](references/goals.md) — the goals for listing and
+  repairing faults.

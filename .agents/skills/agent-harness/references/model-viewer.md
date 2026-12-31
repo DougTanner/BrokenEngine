@@ -45,6 +45,9 @@ pwsh -NoProfile -NonInteractive -Command "& '.agents/skills/agent-harness/script
   skinned clips paused (exact name resolves before index).
 - `-Flight`: send `flight` (`enabled: true`), wait `$FlightSeconds` (extending
   timeout), and capture with `view: null`.
+- `-CheckView`: capture `$CheckViews`: flight at the closest zoom, the model at
+  its source sidecar's `scale` and at base height, `$CheckViewSize` pixels, the
+  nose pointing where the name says; rejected with `-Views` or `-Flight`.
 - Pass no log or configuration argument: always runs the Debug executable and
   writes `ModelViewer.log` in `-AppDataDirectory`.
 - Run synchronously in the foreground in-turn with the host's maximum timeout

@@ -14,10 +14,10 @@ in [`../SKILL.md`](../SKILL.md); the goals live in [`goals.md`](goals.md).
    `DataPacker/Scripts/Invoke-Blender.ps1` runs, the file path is empty,
    `is_dirty` is `False`, and the object count is 0; otherwise return `BLOCKED`
    as [`../SKILL.md`](../SKILL.md) `## Handoff` states.
-2. Read the pass notes when they exist, the companion's facts and style, the
-   reference pictures, the textured model, and from the second pass on previous
-   captures and open points. Without a textured model, take the texture's lines
-   from the reference pictures. Done when each has been read.
+2. Read the pass notes when they exist, the fault list and all the brief gives
+   with it, the companion's facts and style, the reference pictures, and the
+   textured model. Without a textured model, take the texture's lines from the
+   reference pictures. Done when each has been read.
 3. Bring the source into the live session without replacing it, so the server
    keeps its connection. Done when the measures below are in the notes.
    - In one `execute_blender_code` call, run
@@ -29,13 +29,13 @@ in [`../SKILL.md`](../SKILL.md); the goals live in [`goals.md`](goals.md).
    - Measure objects, scales, which objects share a mesh, triangles, open
      edges, and the faces and seams already marked.
 4. List the model's own parts by kind — round parts and rings, openings,
-   glowing surfaces, moving parts, and flaws — from the model, the dense shape,
-   the pictures, and the companion, each with where it sits. Done when the list
-   is in the notes.
-5. Work each goal whose `Done by` names the agent pass, in table order, on what
-   open points and previous captures show still falls short. Done when the
-   notes record each such goal as met, with the view or measure that shows it,
-   or as open, with why.
+   glowing surfaces, and moving parts — from the model, the dense shape, the
+   pictures, and the companion, each with where it sits. Done when the list is
+   in the notes.
+5. Repair each fault that earns work, as its goal says, and in the first pass
+   also work the goals [`goals.md`](goals.md) gives it. Done when the notes
+   record each as done, with the view or measure that shows it, or as open, with
+   why.
    - Fix one understood fault at a time and measure again after each edit.
    - When the model is mirrored, edit only the half's mesh, the object without
      a negative scale. Leave the linked copy's transform alone, and keep every
@@ -51,14 +51,11 @@ in [`../SKILL.md`](../SKILL.md); the goals live in [`goals.md`](goals.md).
      earlier marks.
    - Mark a seam across each smooth region between two hard rims, such as a
      ring, that the pictures show stretched.
-7. Check the shape with `look` or `viewport_capture` from above, from the
-   sides, and from below, against the reference pictures and the dense shape.
-   Beside the dense shape, draw the whole model in plain grey without its normal
-   map, and compare every dark point, wedge, and sliver. Done when each of those
-   is repaired, is on the dense shape too, or is recorded under a goal step 5
-   leaves open, every result step 5 records cites the view or measure that shows
-   it, and a measure shows the centre-plane points and the linked copy as step 5
-   leaves them.
+7. Check each edited place with `look` or `viewport_capture` from above, from
+   the sides, and from below, against the reference pictures and the dense
+   shape, and repair what this pass's own edits made worse. Done when every
+   result step 5 records cites the view or measure that shows it, and a measure
+   shows the centre-plane points and the linked copy as step 5 leaves them.
 8. Remove every helper object and every image, keeping only the half and its
    linked copy, or the one whole object. Done when a measure shows nothing
    else.
@@ -66,7 +63,7 @@ in [`../SKILL.md`](../SKILL.md); the goals live in [`goals.md`](goals.md).
    output path, leaving Blender's preferences unchanged. Done when the file
    exists.
 10. Update the notes with what this pass changed and where, the values measured
-    after the last edit replacing older ones, and each goal's result, then
+    after the last edit replacing older ones, and step 5's results, then
     return the handoff [`../SKILL.md`](../SKILL.md) `## Handoff` states. Done
     when the handoff is returned.
 

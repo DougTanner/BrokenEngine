@@ -49,6 +49,8 @@ public:
 	ModelViewerApplication();
 	void ToggleFlight();
 	void SetFlight(bool bEnabled);
+	// Enters flight with the body at rest on the water anchor at the closest zoom, for a capture of the next frame.
+	void PoseCheckView(FXMVECTOR vecNoseDirection);
 	void TogglePause();
 	void SelectModel(int64_t iStep);
 	bool WorldVisible() const;

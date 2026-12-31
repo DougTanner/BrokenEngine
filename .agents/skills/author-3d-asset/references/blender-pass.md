@@ -5,8 +5,9 @@ belongs to [`../SKILL.md`](../SKILL.md); what the asset must satisfy belongs to
 the guide the brief names.
 
 Order of work: read the pass notes, inspect the captures or the defect the brief
-carries, edit what falls short, then update the notes. When nothing falls short,
-edit nothing.
+carries, edit what falls short, then update the notes. Once there are captures,
+only what earns work (`## Which Faults Earn Work`) falls short. When nothing
+does, edit nothing.
 
 ## Launch
 
@@ -60,17 +61,49 @@ under its old name until the caller removes it.
    backup lands in the data root, and save with
    `bpy.ops.wm.save_as_mainfile(filepath=...)`.
 
+## Which Faults Earn Work
+
+A fault earns a repair or another pass only when it
+
+- is open on the fault list;
+- stops a bake, an export, a pack, or a capture, as a missing or wrong clip
+  does; or
+- misses a measured limit, such as open edges, bone weights, or the flatness of
+  a mounting place.
+
+The last two count whenever they are found. Write every other fault into the
+notes in one line and leave it as it is: it keeps no guide item and no goal
+open. When nothing earns work, no pass runs.
+
+**The check view** is the closest view players get of the asset, looked at
+without enlarging it. The companion or the request defines it; without one, the
+captures the guide lists take its place.
+
+**The fault list** belongs to one kind of work on the asset. It names every
+fault that this work's first pictures in the check view show, with its place and
+its picture, and where those pictures lie. Whoever judges them writes it, as
+`Regions`, review findings, or pass notes, and then it is closed:
+
+- An entry stays open until later pictures in the check view show it gone.
+- Only damage is added: a fault that shows in the check view now and is missing
+  from the first pictures. One that they show too is a note.
+- Passes made before the first pictures count.
+- A run that repeats the same work after a later check continues this list and
+  its pass counts.
+
 ## Inspecting captures
 
-Load each PNG the capture result names into context, on purpose: this work
-judges appearance, which no pixel script can settle.
+Load each PNG the capture result names into context, cut out around the asset at
+its own pixel size: this work judges appearance, which no pixel script can
+settle.
 
 - Go through the guide's `## Checklist` item by item against the captures, the
   reference images, and the companion's style rules.
 - Record each defect with the view, or the clip fraction, that shows it and the
   region of the model it sits on, so the next edit can name that region.
-- Mark an item met only when these captures show it, or when the notes hold its
-  Blender measurement taken after the last edit.
+- Mark an item met only when these captures show no fault in it that earns work
+  and the notes show each measured limit in it kept, measured after the last
+  edit.
 
 ## Pass notes
 
@@ -79,7 +112,9 @@ continue from it. Create it on the first pass and update it on every pass:
 
 - what each pass changed, by object, region, or Action name;
 - the values measured in Blender after the last edit, replacing older ones;
-- the open defects, each with its guide item and the evidence that shows it.
+- the fault list, unless it is `Regions`, each stop, and each missed limit:
+  every one with its guide item, the evidence that shows it, and whether it is
+  gone.
 
 Return the shared handoff. `Status` is `PASS` when every guide item is met,
 otherwise `NEEDS_ACTION`; `Changed files` lists the asset files this pass edited

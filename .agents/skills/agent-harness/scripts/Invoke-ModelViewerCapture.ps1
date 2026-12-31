@@ -1,7 +1,7 @@
 # Capture one or more ModelViewer PNGs without showing or activating the viewer: start the Debug viewer hidden
 # in agent mode on loopback port 27103 with a fresh app-data directory, verify PID ownership and wait for
-# initial streaming via status, optionally enter autonomous flight, capture requested orbit/animation frames
-# over the length-prefixed JSON channel, and close cleanly via quit with exact-PID fallback.
+# initial streaming via status, optionally enter autonomous flight, capture requested orbit/check-view/animation
+# frames over the length-prefixed JSON channel, and close cleanly via quit with exact-PID fallback.
 # The viewer binds loopback port 27103 and takes no harness lock, but shares every game client's native mutex.
 [CmdletBinding()]
 param(
@@ -10,6 +10,7 @@ param(
 	[Parameter(Mandatory)][string] $AppDataDirectory,
 	[ValidateNotNullOrEmpty()][string] $ModelPath,
 	[switch] $Flight,
+	[switch] $CheckView,
 	[ValidateNotNullOrEmpty()][string] $DataDirectory,
 	[ValidateSet('top-down', 'three-quarter', 'side', 'front')][string[]] $Views,
 	[ValidateNotNullOrEmpty()][string] $OutputDirectory,
@@ -30,6 +31,9 @@ $CaptureTimeoutSeconds = 180
 # Covers the longest leg across one cell at the body's cruise speed.
 $FlightSeconds = 60
 if ($Flight) { $CaptureTimeoutSeconds += $FlightSeconds }
+$CheckViewSize = '3840x2160'
+# Names the viewer's capture command parses; each says where the nose points, north being up in the picture.
+$CheckViews = @('check-east', 'check-north', 'check-west', 'check-south')
 $CloseTimeoutSeconds = 60
 $PollMilliseconds = 250
 # Dedicated loopback port for ModelViewer agent mode, clear of game harness ports 27100..27102.
@@ -465,6 +469,9 @@ try {
 	if ($Flight -and $hasViews) {
 		Complete-ModelViewerCapture 'capture.failed' '-Flight and -Views cannot be combined.'
 	}
+	if ($CheckView -and ($hasViews -or $Flight)) {
+		Complete-ModelViewerCapture 'capture.failed' '-CheckView cannot be combined with -Views or -Flight.'
+	}
 	$normalizedViews = @()
 	if ($hasViews) {
 		if ($Views.Count -eq 0) {
@@ -555,13 +562,16 @@ public static extern bool IsWindowVisible(IntPtr window);
 	if ($hasViews) {
 		$captureViews = [object[]]@($normalizedViews)
 	}
+	elseif ($CheckView) {
+		$captureViews = [object[]]$CheckViews
+	}
 	elseif ($Flight) {
 		$captureViews = [object[]]@($null)
 	}
 	else {
 		$captureViews = [object[]]@('top-down')
 	}
-	$useDefaultFilename = (-not $hasOutputDirectory) -and (-not $hasViews) -and (-not $hasAnimation)
+	$useDefaultFilename = (-not $hasOutputDirectory) -and (-not $hasViews) -and (-not $CheckView) -and (-not $hasAnimation)
 	$captureEntries = @(Get-CaptureEntries $targetOutputDirectory $useDefaultFilename $captureViews @($animationSamples) $hasAnimation $(if ($hasAnimation) { $Animation } else { '' }))
 
 	$script:Window = [IntPtr]::Zero
@@ -580,6 +590,9 @@ public static extern bool IsWindowVisible(IntPtr window);
 		}
 		if ($PSBoundParameters.ContainsKey('ModelPath')) {
 			'--scene-path', (Format-QuotedArgument $ModelPath)
+		}
+		if ($CheckView) {
+			'--windowed', $CheckViewSize
 		})
 	$process = Start-Process -FilePath $executable -ArgumentList $viewerArguments -WorkingDirectory $appDataRoot -WindowStyle Hidden -PassThru
 	try {

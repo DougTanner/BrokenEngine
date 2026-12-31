@@ -587,11 +587,14 @@ static int ProcessMain(HINSTANCE hinstance)
 			.right = static_cast<LONG>(vkExtent.width),
 			.bottom = static_cast<LONG>(vkExtent.height),
 		};
-		if (AdjustWindowRect(&rectangle, WS_OVERLAPPEDWINDOW, FALSE) == 0)
+		// Windows limits a framed window to the screen, which would cut a screen-sized capture; a borderless one keeps its
+		// size.
+		DWORD uiWindowStyle = engine::gLaunchOptions.iAgentPort != 0 ? WS_POPUP : WS_OVERLAPPEDWINDOW;
+		if (AdjustWindowRect(&rectangle, uiWindowStyle, FALSE) == 0)
 		{
 			throw std::runtime_error("ModelViewer AdjustWindowRect failed");
 		}
-		HWND hwnd = CreateWindow(kGameName.data(), kGameName.data(), WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, rectangle.right - rectangle.left, rectangle.bottom - rectangle.top, nullptr, nullptr, hinstance, nullptr);
+		HWND hwnd = CreateWindow(kGameName.data(), kGameName.data(), uiWindowStyle, CW_USEDEFAULT, CW_USEDEFAULT, rectangle.right - rectangle.left, rectangle.bottom - rectangle.top, nullptr, nullptr, hinstance, nullptr);
 		if (hwnd == nullptr)
 		{
 			throw std::runtime_error("ModelViewer CreateWindow failed");

@@ -46,13 +46,11 @@ script as in [`blender-pass.md`](blender-pass.md) `## Launch`.
    that no relief is added twice. The result replaces the asset; the copy itself
    stays unchanged. Done when a comparison of every map with the copy finds no
    change outside the area and its texture borders.
-7. Draw the region again, also lit at a slant, and repair what looks wrong: an
-   edge that paint and relief show in two places, or a part whose metal or
-   roughness stands out from like material around the area. Then save its close
-   copy, a model to pack with only the faces around the region, turned over when
-   no capture view shows the region, in a folder of its own beside the asset.
-   Done when the notes name both copies, the projected pictures, those from
-   before and after, and the comparison's result.
+7. Draw the region again, also lit at a slant, and repair what this region's
+   passes made wrong: an edge that paint and relief show in two places, or a
+   part whose metal or roughness stands out from like material around the area.
+   Done when the notes name the copy, the projected pictures, those from before
+   and after, and the comparison's result.
 
 ## Prompt
 
@@ -88,12 +86,13 @@ Photographic beats clean: uneven wear and half-lost lines are no fault.
 
 ## Verdict
 
-Compare the pictures from before and after, every capture, the whole model's view
-by view with those from before, and the references. Answer `accept` when all of
-this holds:
+Compare the captures view by view with those from before, and with the
+references. A fault that earns no work ([`blender-pass.md`](blender-pass.md)
+`## Which Faults Earn Work`) fails no point. Answer `accept` when all of this
+holds:
 
-- Each fault of the entry is gone, proved as in the list, apart from those that
-  paint does not repair or the companion accepts.
+- Each fault of the entry is gone in the captures, apart from those that paint
+  does not repair or the companion accepts.
 - Each part shows, in the same place, in the maps in which the material intent
   wants it.
 - The material looks as real as in the references, at least as sharp as the

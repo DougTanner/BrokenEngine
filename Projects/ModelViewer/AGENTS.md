@@ -166,20 +166,24 @@ With `--agent-port`, the viewer stays hidden, suppresses startup error dialogs
 and Ctrl+F9 captures (`engine::PhysicalInputSuppressed()`), initializes Winsock
 locally around `engine::AgentCommandServer` so the listener thread joins before
 `WSACleanup`, and serves loopback JSON commands (`status`, `flight`, `capture`,
-`quit`) drained before rendering. `capture` accepts a required output `path`, an
-optional orbit view preset (`ParseOrbitView` in
-`Projects/ModelViewer/Source/Agent/AgentCommands.cpp`, refused in flight) that
-resets arcball orientation and zoom deterministically, and an optional animation
-clip (exact name before 0-based index, or Rest pose) plus `animationTime` or
-`animationFraction` evaluated paused without setting `ViewerFlags::kPaused`,
-latching rendered camera basis and evaluated pose metadata on the captured
-frame. Optional `--scene-path` selects an exact packed catalog path of the
-startup data set before the first render; an empty, missing or unknown identity
-fails startup, and omission keeps the first sorted entry. A data-set switch
-selects the first sorted entry when the new catalog has one. Programmatic
-pointer positions and left/right-button transitions enter ImGui's public input
-queue through viewer-private messages without physical mouse-leave tracking or
-native mouse capture; ordinary native input forwarding stays.
+`quit`) drained before rendering. Its window has no frame, so a `--windowed`
+size as large as the screen is kept. `capture` accepts a required output `path`,
+an optional `view`, and an optional animation clip (exact name before 0-based
+index, or Rest pose) plus `animationTime` or `animationFraction` evaluated
+paused without setting `ViewerFlags::kPaused`, latching rendered camera basis
+and evaluated pose metadata on the captured frame. `view` is an orbit preset
+(`ParseOrbitView` in `Projects/ModelViewer/Source/Agent/AgentCommands.cpp`,
+refused in flight) that resets arcball orientation and zoom deterministically,
+or a check view (`ParseCheckViewDirection` there), which enters flight and stays
+in it, with the body at rest on the water anchor, its nose in the named
+direction, the closest zoom and fresh shadows (`PoseCheckView`). No captured
+frame moves the flight body. Optional `--scene-path` selects an exact packed
+catalog path of the startup data set before the first render; an empty, missing
+or unknown identity fails startup, and omission keeps the first sorted entry. A
+data-set switch selects the first sorted entry when the new catalog has one.
+Programmatic pointer positions and left/right-button transitions enter ImGui's
+public input queue through viewer-private messages without physical mouse-leave
+tracking or native mouse capture; ordinary native input forwarding stays.
 
 Agent testing shares the PC with an active human: automated verification must
 not activate or raise the viewer, steal focus or mouse capture, move the

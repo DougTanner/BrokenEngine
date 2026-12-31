@@ -40,6 +40,8 @@ the matching guide is met or the pass limit is reached.
 - Reference images.
 - Companion path, optional: the project's own style and budget document or
   skill. It sets style and budgets and never overrides an engine contract.
+- Check view, optional: from the companion or the request
+  ([`blender-pass.md`](references/blender-pass.md) `## Which Faults Earn Work`).
 - Pass route: `native`, or `bridge` on a host other than Codex. A Codex session
   always uses `native`
   ([`change-workflow.md`](../../references/change-workflow.md)
@@ -48,13 +50,14 @@ the matching guide is met or the pass limit is reached.
 
 ## Steps
 
-1. Resolve the inputs and pick the guide. Return `BLOCKED` naming each one that
-   neither the request nor the companion settles, except `Regions`. Done when
-   every input has a value.
+1. Resolve the inputs and pick the guide. Return `BLOCKED` naming each required
+   one that neither the request nor the companion settles, except `Regions`.
+   Done when every required input has a value.
    - When the guide lists `Regions`, the model has its maps, and the request
      brings no list in the form of
      [`finding-regions.md`](references/finding-regions.md), one fresh `reviewer`
-     makes it from that file, the request, and the other inputs.
+     makes it from that file, the request, the other inputs, and the captures of
+     the unedited asset, which `### Regions` takes first.
 2. Dispatch one fresh `implementer` for one Blender pass, on the pass route.
    Done when its handoff is back. A `BLOCKED` pass ends the loop: return
    `BLOCKED` with its blocker.
@@ -66,8 +69,10 @@ the matching guide is met or the pass limit is reached.
      [`blender-pass.md`](references/blender-pass.md), the companion path, and
      one pass-notes path under `Temp/` that every pass on this asset shares.
    - From the second pass on, it also carries what the last pack and capture
-     gave: the captures, or the defect that stopped them, never older captures.
-     The pass inspects that first, then edits what still falls short.
+     gave: the captures, or the defect that stopped them and the last captures
+     before it. The pass inspects that first, then edits what still earns work.
+   - Of older captures it carries only the fault list's first pictures, to tell
+     damage.
 3. Return `PASS`, with no further pack or capture, when the pass edited nothing
    and reports every guide item met on the captures it was given. Done when the
    result is returned or the loop goes on to step 4.
@@ -87,7 +92,7 @@ the matching guide is met or the pass limit is reached.
    defect that stopped them, are recorded.
    - The brief gives the latest ModelViewer Debug build result, the packed scene
      path as `-ModelPath`, and the views, clip, and fractions from the guide's
-     `## Captures`.
+     `## Captures`. A check view replaces the guide's views.
    - For a project other than TestGame it also gives that project's
      `Output/Data` as `-DataDirectory`.
    - The runner records each capture's path, `view`, `animation`, and
@@ -98,23 +103,24 @@ the matching guide is met or the pass limit is reached.
    - Any other failed or `BLOCKED` capture is not a defect: handle it under
      `/agent-harness` `## Handoff`, then capture the same pack again. It uses no
      pass, but a second one in a row returns `BLOCKED`.
-6. Go back to step 2, for at most five passes. Done when a step has returned a
-   result.
-   - After the fifth pass's pack and capture, dispatch one fresh `reviewer` to
+6. Go back to step 2, for at most five passes, or two for each region. Done when
+   a step has returned a result.
+   - After the last pass's pack and capture, dispatch one fresh `reviewer` to
      inspect those captures against the guide, editing nothing. Its brief gives
      the resolved inputs, the guide's extra inputs included, the guide,
-     `blender-pass.md` `## Inspecting captures`, and the pass notes.
+     `blender-pass.md` `## Which Faults Earn Work` and `## Inspecting captures`,
+     and the pass notes.
    - Return `PASS` when the reviewer finds every item met, otherwise
      `NEEDS_ACTION` with the open defects.
-   - When a defect stopped the fifth pass's captures, return `NEEDS_ACTION` with
+   - When a defect stopped the last pass's captures, return `NEEDS_ACTION` with
      that defect and dispatch no reviewer.
 
 ### Regions
 
 With `Regions`, first pack and capture the unedited asset as steps 4 and 5 say.
 An export defect or `BLOCKED` here ends the run before any region, the defect
-with `NEEDS_ACTION`. Then run steps 2 to 6 for each region in the list's order,
-with these differences:
+with `NEEDS_ACTION`. A list without a region then returns `PASS`. Otherwise run
+steps 2 to 6 for each region in the list's order, with these differences:
 
 - Each pass and the reviewer also get the region's entry,
   [`repairing-regions.md`](references/repairing-regions.md), and the captures
@@ -123,14 +129,13 @@ with these differences:
 - When a pass returns a batch of pictures for other agents to draw, run it and
   repeat step 2 with the pictures, for a pass that starts at step 4 of
   `repairing-regions.md`. This uses no pass.
-- Step 5 also captures the region's close copy, in a run of its own.
-- `accept`, `leave`, or the end of the fifth pass ends the region, not the loop.
+- `accept`, `leave`, or the end of the second pass ends the region, not the loop.
   Without `accept`, `BLOCKED` included, put back every file copied before the
   region's first edit and delete each asset file the region added.
-- When the loop ends, delete the close copy's folder and, unless a pack's
-  `BLOCKED` ended it, pack once more. Return `BLOCKED` when the loop or this
-  pack ended so, `PASS` when every region was accepted and this pack succeeded,
-  otherwise `NEEDS_ACTION`, with this pack's defect if it has one.
+- When the loop ends, unless a pack's `BLOCKED` ended it, pack once more. Return
+  `BLOCKED` when the loop or this pack ended so, `PASS` when every region was
+  accepted and this pack succeeded, otherwise `NEEDS_ACTION`, with this pack's
+  defect if it has one.
 
 ### Packing another project
 
@@ -174,7 +179,8 @@ left, and each fault the work cannot repair, with its place.
 ## References
 
 - [`references/blender-pass.md`](references/blender-pass.md) — how a pass worker
-  launches Blender, edits, inspects captures, and keeps the pass notes.
+  launches Blender, edits, inspects captures, and keeps the pass notes, and
+  which faults earn work.
 - [`references/mesh-cleanup.md`](references/mesh-cleanup.md) — the mesh guide,
   including orientation, pivots, and moving rigid parts.
 - [`references/pbr-texture.md`](references/pbr-texture.md) — the texture guide.

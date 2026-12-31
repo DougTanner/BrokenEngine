@@ -17,6 +17,28 @@ static void ValidateParameterKeys(std::string_view command, const nlohmann::json
 	}
 }
 
+// The direction the nose points in a check view, or empty for any other name.
+static std::optional<XMVECTOR> ParseCheckViewDirection(std::string_view name)
+{
+	if (name == "check-east")
+	{
+		return XMVectorSet(1.0f, 0.0f, 0.0f, 0.0f);
+	}
+	if (name == "check-north")
+	{
+		return XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f);
+	}
+	if (name == "check-west")
+	{
+		return XMVectorSet(-1.0f, 0.0f, 0.0f, 0.0f);
+	}
+	if (name == "check-south")
+	{
+		return XMVectorSet(0.0f, -1.0f, 0.0f, 0.0f);
+	}
+	return std::nullopt;
+}
+
 static OrbitView ParseOrbitView(std::string_view name)
 {
 	if (name == "top-down")
@@ -35,7 +57,7 @@ static OrbitView ParseOrbitView(std::string_view name)
 	{
 		return OrbitView::kFront;
 	}
-	throw std::runtime_error(std::format("capture unknown view '{}'; valid views: top-down, three-quarter, side, front", name));
+	throw std::runtime_error(std::format("capture unknown view '{}'; valid views: top-down, three-quarter, side, front, check-east, check-north, check-west, check-south", name));
 }
 
 static std::string FormatAvailableAnimations(const engine::AnimationData& rAnimation)
@@ -173,19 +195,24 @@ static void CommandCapture(const nlohmann::json& rParameters, [[maybe_unused]] n
 	std::filesystem::path targetPath(reinterpret_cast<const char8_t*>(pathUtf8.c_str()));
 
 	std::optional<OrbitView> optionalView;
+	std::optional<XMVECTOR> optionalCheckViewDirection;
 	std::optional<std::string> optionalViewName;
 	if (rParameters.contains("view") && !rParameters.at("view").is_null())
 	{
 		if (!rParameters.at("view").is_string())
 		{
-			throw std::runtime_error("capture 'view' must be one of 'top-down', 'three-quarter', 'side', 'front'");
-		}
-		if (gpModelViewerApplication->mFlags & ModelViewerApplication::ViewerFlags::kFlying)
-		{
-			throw std::runtime_error("capture 'view' cannot be used in flight mode");
+			throw std::runtime_error("capture 'view' must be a string");
 		}
 		std::string viewName = rParameters.at("view").get<std::string>();
-		optionalView = ParseOrbitView(viewName);
+		optionalCheckViewDirection = ParseCheckViewDirection(viewName);
+		if (!optionalCheckViewDirection.has_value())
+		{
+			if (gpModelViewerApplication->mFlags & ModelViewerApplication::ViewerFlags::kFlying)
+			{
+				throw std::runtime_error("capture orbit 'view' cannot be used in flight mode");
+			}
+			optionalView = ParseOrbitView(viewName);
+		}
 		optionalViewName = std::move(viewName);
 	}
 
@@ -244,6 +271,10 @@ static void CommandCapture(const nlohmann::json& rParameters, [[maybe_unused]] n
 	if (optionalView.has_value())
 	{
 		static_cast<Camera*>(engine::gpCamera)->SetOrbitView(*optionalView);
+	}
+	else if (optionalCheckViewDirection.has_value())
+	{
+		gpModelViewerApplication->PoseCheckView(*optionalCheckViewDirection);
 	}
 	gpModelViewerApplication->miSelectedAnimation = resolvedAnimation.iIndex;
 	gpModelViewerApplication->mAnimationTime = std::chrono::duration<float>(fAnimationTime);
