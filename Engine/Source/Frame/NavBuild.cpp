@@ -225,28 +225,17 @@ static void ChainEdgesIntoPolygons(std::vector<std::vector<XMFLOAT2>>& rPolygons
 #endif // BT_SERVER
 
 // Shared segment intersection test for NavCellData's crossing diagnostic and NavQuery's edge test; it
-// accepts proper interior crossings only, not endpoint touching.
+// accepts proper interior crossings only, not endpoint touching, up to the rounding of Side.
 bool SegmentsIntersect(XMFLOAT2 f2A1, XMFLOAT2 f2A2, XMFLOAT2 f2B1, XMFLOAT2 f2B2)
 {
-	float fDeltaAX = f2A2.x - f2A1.x;
-	float fDeltaAY = f2A2.y - f2A1.y;
-	float fDeltaBX = f2B2.x - f2B1.x;
-	float fDeltaBY = f2B2.y - f2B1.y;
-
-	float fDenominator = fDeltaAX * fDeltaBY - fDeltaAY * fDeltaBX;
-	if (std::abs(fDenominator) < 1.0e-10f)
+	// The sign says on which side of the line a point lies; zero is on it. There is no tolerance. The coordinates widen
+	// before the first subtraction, so for cell coordinates rounding can give a wrong sign only to a point far less
+	// than a nanometer from the line.
+	auto Side = [](XMFLOAT2 f2Start, XMFLOAT2 f2End, XMFLOAT2 f2Point) -> double
 	{
-		return false;
-	}
-
-	float fDifferenceX = f2B1.x - f2A1.x;
-	float fDifferenceY = f2B1.y - f2A1.y;
-
-	float fT = (fDifferenceX * fDeltaBY - fDifferenceY * fDeltaBX) / fDenominator;
-	float fU = (fDifferenceX * fDeltaAY - fDifferenceY * fDeltaAX) / fDenominator;
-
-	static constexpr float kfSegmentEpsilon = 1.0e-6f;
-	return fT > kfSegmentEpsilon && fT < (1.0f - kfSegmentEpsilon) && fU > kfSegmentEpsilon && fU < (1.0f - kfSegmentEpsilon);
+		return (static_cast<double>(f2End.x) - static_cast<double>(f2Start.x)) * (static_cast<double>(f2Point.y) - static_cast<double>(f2Start.y)) - (static_cast<double>(f2End.y) - static_cast<double>(f2Start.y)) * (static_cast<double>(f2Point.x) - static_cast<double>(f2Start.x));
+	};
+	return Side(f2A1, f2A2, f2B1) * Side(f2A1, f2A2, f2B2) < 0.0 && Side(f2B1, f2B2, f2A1) * Side(f2B1, f2B2, f2A2) < 0.0;
 }
 
 #if defined(BT_SERVER)

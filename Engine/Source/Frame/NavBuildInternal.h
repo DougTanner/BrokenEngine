@@ -2,8 +2,8 @@
 
 // Private geometry predicates shared by NavBuild (contour building), NavCellData (cell merge,
 // acceleration, serialization), and NavQuery (runtime LOS/A*). Definitions stay in their owning
-// translation units; NavBuild.h is the public API. Shared epsilon and boundary rules prevent
-// build/query disagreement that routes paths through walls.
+// translation units; NavBuild.h is the public API. One shared crossing test and one shared boundary
+// rule prevent build/query disagreement that routes paths through walls.
 
 namespace engine
 {
@@ -19,7 +19,7 @@ inline std::pair<int64_t, int64_t> PolygonRange(const std::vector<T>& rPolygonOf
 }
 
 // Returns true if segments (A1,A2) and (B1,B2) properly intersect (interior crossing only, not
-// endpoint touching). Defined in NavBuild.cpp.
+// endpoint touching), up to double-precision rounding. Defined in NavBuild.cpp.
 bool SegmentsIntersect(XMFLOAT2 f2A1, XMFLOAT2 f2A2, XMFLOAT2 f2B1, XMFLOAT2 f2B2);
 
 // Grid-DDA broad phase over the NavData edge CSR, defined in NavQuery.cpp.

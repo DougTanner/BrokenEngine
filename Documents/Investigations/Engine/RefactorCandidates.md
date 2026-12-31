@@ -19,6 +19,12 @@ log removes each row it handles.
 
 ## Entries
 
+- 2026-12-31 claude/3cbd4117-460d-401d-bf04-987496a0d6e9 —
+  Engine/Source/Frame/NavCellData.cpp:445 — remove the whole reset list (lines
+  445-455) from `BuildNavigationAcceleration` and state in its declaration
+  comment that it takes newly read `NavData`, because its only caller always
+  passes a new one; ten of the eleven resets are older than this session, so
+  this needs scope beyond the session-changed regions
 - 2026-12-31 claude/2e58e033-41f1-45e8-a86d-21427d892fa0 —
   Engine/Source/Agent/AgentCommandServer.cpp:49 — sockets are closed by hand on
   every failure and exit path here and in

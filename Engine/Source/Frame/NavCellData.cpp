@@ -164,10 +164,56 @@ static void BuildNavigationEdgeGrid(NavData& rNavigationData)
 	}
 }
 
-// Per-vertex adjacency CSR: visibility edges, and each perimeter edge that no polygon edge crosses, because
-// a crossed one leads through another polygon. Each vertex's neighbor span is sorted by index so A* neighbor
-// iteration is order-stable -> deterministic across builds. Requires nonempty vertices and the grid bounds
-// and edge CSR built by BuildNavigationEdgeGrid.
+// Moves each vertex off its polygon, along the outward bisector of its two edges. The margin halves until twice
+// it is clear, so a node stands at most half-way across a gap and closes no passage. Halving ends at the latest
+// when the step is lost in rounding, because a segment without length is never blocked. Requires nonempty
+// vertices and the grid bounds and edge CSR built by BuildNavigationEdgeGrid.
+static void BuildNavigationNodes(NavData& rNavigationData)
+{
+	static constexpr float kfNodeMarginMeters = 0.25f;
+
+	int64_t iVertexCount = std::ssize(rNavigationData.vertices);
+	const XMFLOAT2* pVertices = rNavigationData.vertices.data();
+
+	rNavigationData.nodes.resize(static_cast<size_t>(iVertexCount));
+	for (int64_t i = 0; i < std::ssize(rNavigationData.polygonOffsets); ++i)
+	{
+		auto [iStart, iEnd] = std::pair<int64_t, int64_t>(PolygonRange(rNavigationData.polygonOffsets, i, iVertexCount));
+		int64_t iCount = iEnd - iStart;
+
+		for (int64_t j = 0; j < iCount; ++j)
+		{
+			int64_t iVertex = iStart + j;
+			auto vecPrevious = XMLoadFloat2(&pVertices[iStart + (j + iCount - 1) % iCount]);
+			auto vecVertex = XMLoadFloat2(&pVertices[iVertex]);
+			auto vecNext = XMLoadFloat2(&pVertices[iStart + (j + 1) % iCount]);
+
+			// Cell polygons wind clockwise, so the left of both edges, where XMVector2Orthogonal turns, is outside.
+			auto vecArrivingDirection = XMVector2Normalize(XMVectorSubtract(vecVertex, vecPrevious));
+			auto vecLeavingDirection = XMVector2Normalize(XMVectorSubtract(vecNext, vecVertex));
+			auto vecOutwardDirection = XMVector2Normalize(XMVector2Orthogonal(XMVectorAdd(vecArrivingDirection, vecLeavingDirection)));
+
+			auto PointOutward = [&](float fDistance) -> XMFLOAT2
+			{
+				XMFLOAT2A f2Point {};
+				XMStoreFloat2A(&f2Point, XMVectorMultiplyAdd(XMVectorReplicate(fDistance), vecOutwardDirection, vecVertex));
+				return f2Point;
+			};
+
+			float fMargin = kfNodeMarginMeters;
+			while (SegmentBlockedByObstacle(pVertices[iVertex], PointOutward(2.0f * fMargin), pVertices, rNavigationData))
+			{
+				fMargin *= 0.5f;
+			}
+			rNavigationData.nodes.at(static_cast<size_t>(iVertex)) = PointOutward(fMargin);
+		}
+	}
+}
+
+// Per-vertex adjacency CSR: visibility edges, and each perimeter edge whose leg between the two nodes no polygon
+// edge crosses, because a crossed one leads through a polygon. Each vertex's neighbor span is sorted by index so A*
+// neighbor iteration is order-stable -> deterministic across builds. Requires nonempty vertices, the grid bounds
+// and edge CSR built by BuildNavigationEdgeGrid, and the nodes built by BuildNavigationNodes.
 static void BuildNavigationAdjacency(NavData& rNavigationData)
 {
 	int64_t iVertexCount = std::ssize(rNavigationData.vertices);
@@ -185,7 +231,7 @@ static void BuildNavigationAdjacency(NavData& rNavigationData)
 	{
 		int64_t iA = rNavigationData.edgeA.at(static_cast<size_t>(i));
 		int64_t iB = rNavigationData.edgeB.at(static_cast<size_t>(i));
-		if (SegmentBlockedByObstacle(rNavigationData.vertices.at(static_cast<size_t>(iA)), rNavigationData.vertices.at(static_cast<size_t>(iB)), rNavigationData.vertices.data(), rNavigationData))
+		if (SegmentBlockedByObstacle(rNavigationData.nodes.at(static_cast<size_t>(iA)), rNavigationData.nodes.at(static_cast<size_t>(iB)), rNavigationData.vertices.data(), rNavigationData))
 		{
 			continue;
 		}
@@ -233,9 +279,10 @@ static void BuildNavigationAdjacency(NavData& rNavigationData)
 #if defined(BT_SERVER)
 
 // Emit non-adjacent convex-vertex pairs only when SegmentBlockedByObstacle finds no crossing
-// and the midpoint lies outside every polygon. Fixed pair order makes emission deterministic;
-// the crossing predicate's boolean OR is order-independent. Requires nonempty vertices and
-// the grid bounds and edge CSR built by BuildNavigationEdgeGrid.
+// between their nodes and the midpoint of the nodes lies outside every polygon. Fixed pair order
+// makes emission deterministic; the crossing predicate's boolean OR is order-independent. Requires
+// nonempty vertices, the grid bounds and edge CSR built by BuildNavigationEdgeGrid, and the nodes
+// built by BuildNavigationNodes.
 static void BuildCellVisibilityGraph(NavData& rNavigationData)
 {
 	int64_t iVertexCount = std::ssize(rNavigationData.vertices);
@@ -301,8 +348,8 @@ static void BuildCellVisibilityGraph(NavData& rNavigationData)
 				}
 			}
 
-			XMFLOAT2 f2A = pVertices[i];
-			XMFLOAT2 f2B = pVertices[j];
+			XMFLOAT2 f2A = rNavigationData.nodes.at(static_cast<size_t>(i));
+			XMFLOAT2 f2B = rNavigationData.nodes.at(static_cast<size_t>(j));
 
 			// Blocked test first: it early-exits on its first crossing edge, which is the common case.
 			if (SegmentBlockedByObstacle(f2A, f2B, pVertices, rNavigationData))
@@ -374,12 +421,13 @@ std::vector<NavData> BuildCellNavigationData(const std::vector<IslandPlacement>&
 
 		DebugCheckCrossingEdges(rGraphNavigationData);
 
-		// The edge grid comes first because BuildCellVisibilityGraph and BuildNavigationAdjacency query
-		// SegmentBlockedByObstacle, which reads it; the adjacency comes last because it links the visibility edges. An
-		// empty cell keeps its empty derived state, matching ReadNavigationData on the client.
+		// The edge grid comes first because the three functions after it query SegmentBlockedByObstacle, which reads it;
+		// the nodes come next because the other two test the legs between them; the adjacency comes last because it links
+		// the visibility edges. An empty cell keeps its empty derived state, matching ReadNavigationData on the client.
 		if (!rGraphNavigationData.vertices.empty())
 		{
 			BuildNavigationEdgeGrid(rGraphNavigationData);
+			BuildNavigationNodes(rGraphNavigationData);
 			BuildCellVisibilityGraph(rGraphNavigationData);
 			BuildNavigationAdjacency(rGraphNavigationData);
 		}
@@ -400,6 +448,7 @@ void BuildNavigationAcceleration(NavData& rNavigationData)
 	rNavigationData.edgeB.clear();
 	rNavigationData.gridEdgeOffsets.clear();
 	rNavigationData.gridEdges.clear();
+	rNavigationData.nodes.clear();
 	rNavigationData.adjacencyOffsets.clear();
 	rNavigationData.adjacencyNeighbors.clear();
 	rNavigationData.f2GridMinimum = {};
@@ -411,6 +460,7 @@ void BuildNavigationAcceleration(NavData& rNavigationData)
 	}
 
 	BuildNavigationEdgeGrid(rNavigationData);
+	BuildNavigationNodes(rNavigationData);
 	BuildNavigationAdjacency(rNavigationData);
 }
 

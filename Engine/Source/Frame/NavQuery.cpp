@@ -13,8 +13,8 @@ constexpr int64_t kiRectangleCornerCount = 4;
 // Conservative edge-CSR AABB buckets and DDA traversal of every clipped-segment cell test all real
 // crossings; the boolean OR is order-independent. Callers require f2GridMinimum/f2GridMaximum and edge CSR from
 // BuildNavigationEdgeGrid on nonempty vertices. NavQueryDirection checks empty vertices; NavCellData queries only a
-// nonempty cell, after building the grid, for the visibility edges and the perimeter edges. Both share this definition
-// through NavBuildInternal.h to agree on blocked paths.
+// nonempty cell, after building the grid, for the margins of the nodes, the visibility edges, and the perimeter edges.
+// Both share this definition through NavBuildInternal.h to agree on blocked paths.
 bool SegmentBlockedByObstacle(XMFLOAT2 f2A, XMFLOAT2 f2B, const XMFLOAT2* pVertices, const NavData& rNavData)
 {
 	float fMinX = rNavData.f2GridMinimum.x;
@@ -427,6 +427,8 @@ struct AStarHeap
 
 // A* pathfinding on the visibility graph with temporary rectangle corner, start, and end nodes, indexed static vertices,
 // then corners in span order, then start, then end, so the heap's tie-break follows the span order.
+// Every leg to or from a static vertex ends at its NavData::nodes entry, while pVertices holds the polygons it is tested
+// against.
 // An edge costs its length plus its rectangle penalties. A penalty only raises a cost, so the Euclidean heuristic stays
 // consistent, which the closed set and the first pop of the end node both need.
 // Returns the direction toward the first waypoint, or zero vector if no path found
@@ -446,12 +448,12 @@ static XMVECTOR AStarPath(XMFLOAT2 f2Start, XMFLOAT2 f2End, const XMFLOAT2* pVer
 		rMemory.pHeapPosition[i] = -1;
 	}
 
-	// Eagerly compute start visibility to all obstacle vertices (fully consumed when the start node pops).
+	// Eagerly compute start visibility to every vertex's node (fully consumed when the start node pops).
 	// End visibility is computed lazily per expanded vertex at the consumption site below: A* usually
 	// terminates after a small frontier, and the closed-set guarantees each vertex expands at most once.
 	for (int64_t i = 0; i < iVertexCount; ++i)
 	{
-		rMemory.pStartVisible[i] = !SegmentBlockedByObstacle(f2Start, pVertices[i], pVertices, rNavData);
+		rMemory.pStartVisible[i] = !SegmentBlockedByObstacle(f2Start, rNavData.nodes.at(static_cast<size_t>(i)), pVertices, rNavData);
 	}
 
 	auto GetPosition = [&](int64_t iNode) -> XMFLOAT2
@@ -469,7 +471,7 @@ static XMVECTOR AStarPath(XMFLOAT2 f2Start, XMFLOAT2 f2End, const XMFLOAT2* pVer
 			int64_t iCorner = iNode - iVertexCount;
 			return rectangles[iCorner / kiRectangleCornerCount].pf2Corners[iCorner % kiRectangleCornerCount];
 		}
-		return pVertices[iNode];
+		return rNavData.nodes.at(static_cast<size_t>(iNode));
 	};
 
 	// A corner inside a polygon is no waypoint; every static node stays open.
@@ -587,7 +589,7 @@ static XMVECTOR AStarPath(XMFLOAT2 f2Start, XMFLOAT2 f2End, const XMFLOAT2* pVer
 			}
 
 			// Lazy end-visibility: computed only for the vertices A* actually expands (each expands at most once).
-			if (!SegmentBlockedByObstacle(f2End, pVertices[iCurrent], pVertices, rNavData))
+			if (!SegmentBlockedByObstacle(f2End, rNavData.nodes.at(static_cast<size_t>(iCurrent)), pVertices, rNavData))
 			{
 				TryNeighbor(iEndNode, false);
 			}
@@ -774,8 +776,8 @@ static bool XM_CALLCONV NavQueryPath(FXMVECTOR vecPosition, FXMVECTOR vecDestina
 				return false;
 			}
 			// Fallback: if A* gives no direction, slide along the nearest obstacle boundary. The visibility graph spans
-			// the whole cell, so a miss means overlapping polygons close off the water between the two points, or the
-			// first waypoint coincides with the start.
+			// the whole cell, so a miss means overlapping polygons close off the water between the two points, a point in
+			// a sliver of water sees corners but none of their nodes, or the first waypoint coincides with the start.
 			LOG(kNavData, kWarning, "NavQuery A* found no path: position={} destination={} vertices={}", common::WbV2(XMLoadFloat2(&f2Position), 2), common::WbV2(XMLoadFloat2(&f2Destination), 2), iVertexCount);
 			vecResult = NavMissFallbackDirection(f2Position, f2Destination, pVertices, rNavData);
 		}

@@ -3,31 +3,36 @@
 
 ## Context
 
-A cell's visibility graph holds a few links that run through an island. The
-route search follows such a link without testing it again, so a route can lead a
-ship over land.
+Before `kiNavDataVersion` 19, a cell's visibility graph held a few links that
+ran through an island. The route search follows a link without testing it again,
+so a route could lead a ship over land. Whether any such link is left is not
+counted yet.
 
 The cause, read from the code and reproduced on recorded cells:
 
 - `BuildCellVisibilityGraph` (`Engine/Source/Frame/NavCellData.cpp`) keeps a
   vertex pair when `SegmentBlockedByObstacle` finds no crossed polygon edge and
   the middle of the link lies outside every polygon.
-- `SegmentsIntersect` (`Engine/Source/Frame/NavBuild.cpp:248-249`) counts a
-  crossing only when it lies more than `kfSegmentEpsilon` from both ends of both
-  segments. The rule is deliberate: links start and end on polygon vertices, and
-  touching one must not block them.
-- A link that enters or leaves land exactly at another vertex meets both edges
-  there within that tolerance, so no crossing counts. The middle test then sees
+- Since `kiNavDataVersion` 19, `SegmentsIntersect`
+  (`Engine/Source/Frame/NavBuild.cpp`) compares the signs of double-precision
+  determinants without a tolerance, and route legs end at nodes off the corners
+  (`NavData::nodes`). So a link that enters land at a corner crosses an edge and
+  is dropped. Only touching still counts as no crossing. Both hold up to
+  rounding, which is far below any distance that matters here.
+- Before that version, the test left out a small part at both ends of each
+  segment. A link that entered or left land at another vertex met both edges
+  there within that tolerance, so no crossing counted. The middle test then saw
   only one point, which can lie in water while another part lies on land.
 
-Overlapping islands are not the cause: the land belongs to one polygon.
+Overlapping islands were not the cause: the land belonged to one polygon.
 
-Evidence: the polygons of all three navigation graphs of 111 TestGame cells were
-recorded with `cell_coordinate_probe`, and both predicates were recalculated on
-them in 32-bit floats. The calculation gives the same number of visibility
-links as the server logs on all 333 graphs. Ten of about 775,000 links cross
-land. Vertex numbers index the probe's `vertices`; "count" is the graph's
-`visEdges` before the fix:
+Evidence, a record of the code before version 19: the polygons of all three
+navigation graphs of 111 TestGame cells were recorded with
+`cell_coordinate_probe`, and both predicates were recalculated on them in 32-bit
+floats. The calculation gave the same number of visibility links as the server
+logged on all 333 graphs. Ten of about 775,000 links crossed land. Vertex
+numbers index the probe's `vertices`; "count" is the graph's `visEdges` in that
+code:
 
 | Cell | Graph | Link | Length | On land | Corners touched | Count |
 |---|---|---|---|---|---|---|
@@ -42,16 +47,19 @@ land. Vertex numbers index the probe's `vertices`; "count" is the graph's
 | 0,-3 | 1 | 593-596 | 19 m | 9 m | 594 | 7001 |
 | -5,6 | 1 | 172-175 | 19 m | 9 m | 173 | 3105 |
 
-The land lies at one end of nine links and in the middle of the 62 m one, so
-testing only the direction in which a link leaves its own vertices would miss
-that one.
+The land lay at one end of nine links and in the middle of the 62 m one, so
+testing only the direction in which a link leaves its own vertices would have
+missed that one.
 
-No live ship has been observed on one of these links.
+No live ship was observed on one of these links.
 
 ## Design
 
-Recommended: replace the single middle test in `BuildCellVisibilityGraph` with
-one test per section of the link.
+First count the links that cross land again, on new answers of
+`cell_coordinate_probe`. When none is left, the Plan ends without a change.
+
+Otherwise, recommended: replace the single middle test in
+`BuildCellVisibilityGraph` with one test per section of the link.
 
 - After the blocked test passes, collect the graph's vertices that lie on the
   link between its two ends, within a small distance, and order them along the
@@ -63,12 +71,8 @@ one test per section of the link.
   edge, and its middle lies on the shore, where the point test can answer either
   way.
 
-The same calculation with a distance of 1 mm drops exactly the ten links above
-and no other.
-
-Leave `SegmentsIntersect` as it is. The perimeter links and the runtime queries
-share it, and a rule that counts touching would block links that validly end on
-or pass a corner.
+On the code before version 19, the same calculation with a distance of 1 mm
+dropped exactly the ten links above and no other.
 
 The extra work is one pass over the graph's vertices for each link that passes
 the blocked test, on the server only, when the cell is built.
@@ -85,20 +89,19 @@ the blocked test, on the server only, when the cell is built.
 
 ## Out of scope
 
-- `SegmentsIntersect`, `SegmentBlockedByObstacle`, `kfSegmentEpsilon`, and the
-  perimeter links of `BuildNavigationAdjacency`.
+- `SegmentsIntersect`, `SegmentBlockedByObstacle`, and the perimeter links of
+  `BuildNavigationAdjacency`.
 - The runtime tests from a route's start and end to the graph and to each other.
-  They share the tolerance, but no crossing of land there has been recorded.
+  No crossing of land there has been recorded.
 - Merging, moving or simplifying polygons, and the layout of `NavData`.
 
 ## Acceptance criteria
 
-1. On a TestGame server, each graph in the table logs one visibility link fewer
-   than the same probe logs on a build of the unedited tree. If the island data
-   or the clearance tiers changed since the table was recorded, first find the
-   affected links again from new probe answers.
-2. The other graphs of those nine cells log the same count as on the unedited
-   tree.
+1. On a TestGame server, each graph in which the new count of `## Design` finds
+   links that cross land logs exactly that many visibility links fewer than the
+   same probe logs on a build of the unedited tree.
+2. The other graphs of the cells with such links log the same count as on the
+   unedited tree.
 3. The replay determinism check of `/agent-harness` passes, with no checksum
    mismatch between client and server.
 

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/agent-harness",
+  "symptom": "A client left open across a server reset keeps cell state from before the reset, so later setup queries see no ships",
+  "date": "2026-12-31",
+  "sessionBranch": "claude/3cbd4117-460d-401d-bf04-987496a0d6e9",
+  "evidence": "Harness check with setup grants after a server reset: the first query after eight grants saw no client ships; the attempt was discarded and the setup repeated after quitting the client, resetting and pausing the server at tick 1, and relaunching the client"
+}
