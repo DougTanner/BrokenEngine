@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/scripts/Repair-SessionForkPoint.ps1",
+  "symptom": "Restoring uncommitted files after a sync changes the line endings of untracked text files",
+  "date": "2026-12-31",
+  "sessionBranch": "claude/904beaf6-0cb4-482e-a7d6-cf4fdc9da42e",
+  "evidence": "selector: Repair-SessionForkPoint.ps1 -Advance; result: two syncs that passed changed LF to CRLF in untracked JSON records, three files and then six; cost: main compared an archive with the tree and put the original bytes back twice"
+}
