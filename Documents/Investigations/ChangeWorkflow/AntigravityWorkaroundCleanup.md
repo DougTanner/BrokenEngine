@@ -105,9 +105,7 @@ or executing it as a scoped change.
 - **Current workaround:**
   No permanent code workaround; caught retroactively by `file-hygiene` (`added
   BOM`) in `.agents/scripts/Invoke-StaticChecks.ps1` and repaired via manual BOM
-  stripping and check reruns (tracked in
-  `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` `edit_file` BOM
-  rows).
+  stripping and check reruns (seen from 2026-11-22 to 2026-11-26).
 
 - **How to verify the upstream fix:**
   Create a BOM-less UTF-8 `.ps1` file in a scratch path, edit it in place using
@@ -167,8 +165,7 @@ or executing it as a scoped change.
     frontmatter `model:` tier alias away from the rate-limited tier.
   - Operational fallback to `TypeName="self"` whenever a role-pinned subagent
     hits HTTP 429 `RESOURCE_EXHAUSTED` and `Model="inherit"` fails to override
-    the frontmatter pin (recorded in
-    `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md`).
+    the frontmatter pin (seen on 2026-11-24 with the `builder` role).
 
 - **How to verify the upstream fix:**
   Configure a custom subagent in `.agents/agents/` with a pinned `model:` that

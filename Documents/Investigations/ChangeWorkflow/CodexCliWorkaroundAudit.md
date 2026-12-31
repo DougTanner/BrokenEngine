@@ -232,10 +232,10 @@ upvote/comment or file new issues, and record each URL in this section.
 - `read-only` sandbox restrictions:
   - `.agents/scripts/Invoke-Codex.ps1` (`$promptEnding`) states that
     `read-only` runs cannot write `<worktree>/Temp/` or `$env:TEMP`.
-  - `Documents/Investigations/ChangeWorkflow/WorkflowIncidents.md` (lines 33,
-    51, and 57) records `read-only` sandbox failures where Git rejects
-    primary-checkout ownership checks and where
-    `external-skill-creator:validate` cannot create disposable test fixtures.
+  - Failures seen in `read-only` runs: Git's ownership check refused access to
+    the primary checkout (2026-11-22 and 2026-11-23), and
+    `external-skill-creator:validate` could not create its disposable test
+    fixtures (2026-11-23).
   - `.agents/scripts/AgentScriptCommon.psm1`,
     `.agents/scripts/Invoke-StaticChecks.ps1`,
     `.agents/scripts/SessionChangeInventory.psm1`,
