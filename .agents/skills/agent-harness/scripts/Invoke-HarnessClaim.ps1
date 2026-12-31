@@ -305,7 +305,7 @@ try {
 	if ($null -eq $sessionHolder.pid -and $null -ne $ownAgentCli) { $result.session = "$Session|$ownAgentCli" }
 
 	if ($LostClaim) {
-		$running = @(Get-AgentHarnessClaimProcesses $root | Where-Object { $_.Label -ceq $sessionHolder.label })
+		$running = @(Get-AgentHarnessScriptProcesses $root 'Invoke-HarnessClaim.ps1' | Where-Object { $_.Label -ceq $sessionHolder.label })
 		if ($running.Count -gt 0) {
 			Complete-HarnessClaim 2 'blocked' 'claim.lost-uncertain' ("A claim of session '$($sessionHolder.label)' for this worktree is still running " +
 				"(PID $(($running | ForEach-Object { $_.ProcessId }) -join ', ')).")

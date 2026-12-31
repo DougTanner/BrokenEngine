@@ -728,15 +728,15 @@ left in the adopted worktree by a stopped worker or a cut-off launch, at any
 heartbeat age, so step 11's takeover rule does not apply. Any other holder is
 foreign and left untouched.
 
-43. Stop orphaned claim scripts before reading the lock record. Done when each
-    stopped PID is reported as one `Decisive checks` row, or none existed:
+43. Stop orphaned claim and launch scripts before reading the lock record. Done
+    when each stopped PID has a `Decisive checks` row:
 
     ```powershell
     Import-Module ./.agents/scripts/AgentScriptCommon.psm1
     Import-Module ./.agents/scripts/AgentWorktreeSession.psm1
     $clients = @(Get-AgentWorktreeSupportedClients)
     $ownAgentCli = Get-AgentCliAncestor $PID $clients
-    Stop-AgentHarnessOrphanClaimProcesses -RepositoryRoot '<adopted worktree>' -OwnAgentCli $ownAgentCli -ClientNames $clients
+    Stop-AgentHarnessOrphanScriptProcesses -RepositoryRoot '<adopted worktree>' -OwnAgentCli $ownAgentCli -ClientNames $clients
     ```
 
 44. Read the lock record and resolve ownership. Done when `Owner` is retained

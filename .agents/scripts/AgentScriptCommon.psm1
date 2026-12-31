@@ -1111,16 +1111,17 @@ function Split-AgentCommandLineTokens([string] $CommandLine) {
 	return $tokens
 }
 
-# Claim scripts (pwsh/powershell -File ...Invoke-HarnessClaim.ps1) running for a worktree, read from
-# their command lines. The caller and its ancestors are left out.
-function Get-AgentHarnessClaimProcesses([string] $RepositoryRoot) {
+# Scripts with one of the given file names (pwsh/powershell -File ...<name>) running for a worktree, read
+# from their command lines. Label is empty without -Session. The caller and its ancestors are left out.
+function Get-AgentHarnessScriptProcesses([string] $RepositoryRoot, [string[]] $ScriptNames) {
 	$root = Get-AgentCanonicalPath $RepositoryRoot
 	$callers = @()
 	for ($process = Get-Process -Id $PID; $null -ne $process; $process = $process.Parent) { $callers += $process.Id }
 	$value = '\s+(?:"(?<dq>[^"]*)"|''(?<sq>(?:[^'']|'''')*)''|(?<bare>\S+))'
-	$claims = @()
-	foreach ($candidate in @(Get-CimInstance Win32_Process -Filter ("(Name = 'pwsh.exe' OR Name = 'powershell.exe') AND " +
-		"CommandLine LIKE '%Invoke-HarnessClaim.ps1%'"))) {
+	$nameFilter = ($ScriptNames | ForEach-Object { "CommandLine LIKE '%$_%'" }) -join ' OR '
+	$namePattern = "(?i)(?:^|[\\/])(?:$(($ScriptNames | ForEach-Object { [regex]::Escape($_) }) -join '|'))$"
+	$scripts = @()
+	foreach ($candidate in @(Get-CimInstance Win32_Process -Filter "(Name = 'pwsh.exe' OR Name = 'powershell.exe') AND ($nameFilter)")) {
 		if ($callers -contains [int]$candidate.ProcessId) { continue }
 		$cmdLine = [string]$candidate.CommandLine
 		$tokens = Split-AgentCommandLineTokens $cmdLine
@@ -1142,7 +1143,7 @@ function Get-AgentHarnessClaimProcesses([string] $RepositoryRoot) {
 					$scriptEnd = $tokens[$t + 1].EndIndex
 				}
 				else { break }
-				if ([regex]::IsMatch($scriptPath, '(?i)(?:^|[\\/])Invoke-HarnessClaim\.ps1$')) {
+				if ([regex]::IsMatch($scriptPath, $namePattern)) {
 					$tail = $cmdLine.Substring($scriptEnd)
 				}
 				break
@@ -1163,35 +1164,37 @@ function Get-AgentHarnessClaimProcesses([string] $RepositoryRoot) {
 		if ($null -eq $tail) { continue }
 		$rootMatch = [regex]::Match($tail, "(?i)(?:^|\s)-RepositoryRoot$value")
 		$sessionMatch = [regex]::Match($tail, "(?i)(?:^|\s)-Session$value")
-		if (-not $rootMatch.Success -or -not $sessionMatch.Success) { continue }
-		$claimRoot = if ($rootMatch.Groups['sq'].Success) { $rootMatch.Groups['sq'].Value -replace "''", "'" }
+		if (-not $rootMatch.Success) { continue }
+		$scriptRoot = if ($rootMatch.Groups['sq'].Success) { $rootMatch.Groups['sq'].Value -replace "''", "'" }
 			elseif ($rootMatch.Groups['dq'].Success) { $rootMatch.Groups['dq'].Value }
 			else { $rootMatch.Groups['bare'].Value }
-		$claimSession = if ($sessionMatch.Groups['sq'].Success) { $sessionMatch.Groups['sq'].Value -replace "''", "'" }
+		$scriptSession = if ($sessionMatch.Groups['sq'].Success) { $sessionMatch.Groups['sq'].Value -replace "''", "'" }
 			elseif ($sessionMatch.Groups['dq'].Success) { $sessionMatch.Groups['dq'].Value }
 			else { $sessionMatch.Groups['bare'].Value }
-		if (-not [IO.Path]::IsPathFullyQualified($claimRoot) -or
-			-not [string]::Equals((Get-AgentCanonicalPath $claimRoot), $root, [StringComparison]::OrdinalIgnoreCase)) { continue }
+		if (-not [IO.Path]::IsPathFullyQualified($scriptRoot) -or
+			-not [string]::Equals((Get-AgentCanonicalPath $scriptRoot), $root, [StringComparison]::OrdinalIgnoreCase)) { continue }
 		$startTimeUtc = if ($candidate.CreationDate -is [datetime]) { $candidate.CreationDate.ToUniversalTime() } else { $null }
-		$claims += [pscustomobject]@{
+		$scripts += [pscustomobject]@{
 			ProcessId = [int]$candidate.ProcessId
-			Label = (Split-AgentHarnessSession $claimSession).label
+			Label = (Split-AgentHarnessSession $scriptSession).label
 			StartTimeUtc = $startTimeUtc
 		}
 	}
-	return $claims
+	return $scripts
 }
 
-# Stops orphaned Invoke-HarnessClaim.ps1 processes for RepositoryRoot (excluding normal-launch and
-# claims under another live agent CLI), verifying each handle-held process StartTime before Kill().
-function Stop-AgentHarnessOrphanClaimProcesses {
+# Stops orphaned Invoke-HarnessClaim.ps1 and Invoke-HarnessLaunch.ps1 processes for RepositoryRoot
+# (excluding normal-launch and scripts under another live agent CLI), verifying each handle-held process
+# StartTime before Kill(). Codex can leave a script running when its worker is interrupted, and a launch
+# script that still runs could start a game after recovery has looked for one.
+function Stop-AgentHarnessOrphanScriptProcesses {
 	param(
 		[Parameter(Mandatory)][string] $RepositoryRoot,
 		[AllowEmptyString()][AllowNull()][string] $OwnAgentCli = $null,
 		[Parameter(Mandatory)][ValidateNotNullOrEmpty()][string[]] $ClientNames
 	)
 	$stopped = @()
-	foreach ($candidate in @(Get-AgentHarnessClaimProcesses $RepositoryRoot)) {
+	foreach ($candidate in @(Get-AgentHarnessScriptProcesses $RepositoryRoot 'Invoke-HarnessClaim.ps1', 'Invoke-HarnessLaunch.ps1')) {
 		if ($candidate.Label -ieq 'normal-launch') { continue }
 		if ($null -eq $candidate.StartTimeUtc) { continue }
 		$candidateCli = $null
@@ -1322,4 +1325,4 @@ function Get-AgentInstanceMutexName([Parameter(Mandatory)][ValidateSet('server',
 	return 'Broken Engine Client'
 }
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentProjectRepository, Get-AgentPrivateProjectRepositories, Test-AgentProjectAutonomousMode, Test-AgentSessionAutonomousMode, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessClaimProcesses, Stop-AgentHarnessOrphanClaimProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentInstanceMutexName
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentProjectRepository, Get-AgentPrivateProjectRepositories, Test-AgentProjectAutonomousMode, Test-AgentSessionAutonomousMode, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessScriptProcesses, Stop-AgentHarnessOrphanScriptProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentInstanceMutexName

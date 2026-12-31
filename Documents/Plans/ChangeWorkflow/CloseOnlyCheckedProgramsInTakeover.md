@@ -48,7 +48,7 @@ no `quit`. In one shell call, for each process: open the process and its handle,
 compare the start time with the one step 13 recorded, confirm the lock owner,
 stop the process through that handle, and wait a bounded time for it to exit.
 Step 13 then has to record each process's start time.
-`Stop-AgentHarnessOrphanClaimProcesses` in
+`Stop-AgentHarnessOrphanScriptProcesses` in
 `.agents/scripts/AgentScriptCommon.psm1` (`:1203-1209`) already uses this order
 of handle, start time, and `Kill()`. The step gets shorter, because listening
 and non-listening processes are then handled the same way.
