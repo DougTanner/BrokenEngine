@@ -5,32 +5,32 @@
 # kind shares a per-Windows-session single-instance mutex): the script releases the lock it just claimed
 # and waits for the program to close, ending with claim.own-release-failed on a release error. A lock
 # already held under this invocation's own owner token, taken by an earlier invocation with the same
-# -Owner whose result was lost, counts as a claim that succeeds. The session label the claim records
-# carries the PID and start time of this invocation's agent CLI ancestor when one is found, and is the
-# plain -Session value otherwise. A holder under another owner token is waited out, never stolen from:
-# once its heartbeat is stale the wait ends with claim.foreign-owner after its recorded agent CLI
-# process ended or when that process is this invocation's own agent CLI for this worktree and not
-# labeled normal-launch, with claim.own-session-stranded for any other stale holder under this
-# invocation's own agent CLI, and with claim.owner-unverifiable when its label records no such
-# process — except when -TakeoverOwner equals the stale holder's owner token, in which case those two
-# outcomes end with claim.foreign-owner instead. Nothing touches the holder's processes, heartbeat, or
-# claim.
+# -Owner whose result was lost, counts as a claim that succeeds. The session the claim records is the
+# -Session value unchanged when it already names a process; otherwise the PID and start time of this
+# invocation's agent CLI ancestor are added when one is found. A holder under another owner token is
+# waited out, never stolen from: once its heartbeat is stale the wait ends with claim.foreign-owner
+# after its recorded process ended or when that process is this invocation's own agent CLI for this
+# worktree, with claim.own-session-stranded for any other stale holder under this invocation's own
+# agent CLI, and with claim.owner-unverifiable when its session records no process — except when
+# -TakeoverOwner equals the stale holder's owner token, in which case those two outcomes end with
+# claim.foreign-owner instead. Nothing touches the holder's processes, heartbeat, or claim.
 # Both waits share the $WaitBudgetSeconds bound, which ends with claim.wait-timeout for the caller to
 # re-invoke. A wait ended by a foreign holder reports the holder record the last claim attempt itself
 # printed; one ended by an open program reports no holder.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory)][string] $RepositoryRoot,
+	# A label, or label|<pid>|<start> naming the process that holds the lock.
 	[Parameter(Mandatory)][string] $Session,
-	# Re-invoking after an invocation of this -Session lost its result: end with claim.lost-uncertain
-	# while a claim of this -Session for this worktree still runs.
+	# Re-invoking after an invocation of this -Session label lost its result: end with
+	# claim.lost-uncertain while a claim of this label for this worktree still runs.
 	[switch] $LostClaim,
 	# The owner token to claim under, a canonical lowercase GUID the caller created; minted here when
 	# omitted. A caller passing the same -Owner on every re-invocation of a claim recovers a lost result.
 	[string] $Owner = '',
 	# A stale holder's owner token that the user authorized taking over; when it matches a stale
-	# claim.owner-unverifiable or claim.own-session-stranded holder (another worktree, unqualified
-	# worktree, or normal-launch), the script ends with claim.foreign-owner instead.
+	# claim.owner-unverifiable or claim.own-session-stranded holder (another worktree or unqualified
+	# worktree), the script ends with claim.foreign-owner instead.
 	[string] $TakeoverOwner = '',
 	# The game project. Its build records hold the GameDataDirectory each build passed to MSBuild,
 	# which the claim reads instead of taking a data directory from the caller.
@@ -296,17 +296,18 @@ try {
 	}
 	$result.owner = $owner
 
-	# The agent CLI process lives exactly as long as its session; the shell above it outlives the
-	# session.
+	# Without a process named by the caller, the holder is the agent CLI process, which lives exactly as
+	# long as its session; the shell above it outlives the session.
 	Import-Module (Join-Path $sharedScripts 'AgentWorktreeSession.psm1') -Force
 	Import-Module (Join-Path $sharedScripts 'WorktreeCliSessionExclusion.psm1') -Force
 	$ownAgentCli = Get-AgentCliAncestor $PID @(Get-AgentWorktreeSupportedClients)
-	if ($null -ne $ownAgentCli) { $result.session = "$Session|$ownAgentCli" }
+	$sessionHolder = Split-AgentHarnessSession $Session
+	if ($null -eq $sessionHolder.pid -and $null -ne $ownAgentCli) { $result.session = "$Session|$ownAgentCli" }
 
 	if ($LostClaim) {
-		$running = @(Get-AgentHarnessClaimProcesses $root | Where-Object { $_.Label -ceq $Session })
+		$running = @(Get-AgentHarnessClaimProcesses $root | Where-Object { $_.Label -ceq $sessionHolder.label })
 		if ($running.Count -gt 0) {
-			Complete-HarnessClaim 2 'blocked' 'claim.lost-uncertain' ("A claim of session '$Session' for this worktree is still running " +
+			Complete-HarnessClaim 2 'blocked' 'claim.lost-uncertain' ("A claim of session '$($sessionHolder.label)' for this worktree is still running " +
 				"(PID $(($running | ForEach-Object { $_.ProcessId }) -join ', ')).")
 		}
 	}
@@ -317,16 +318,16 @@ try {
 	# before it sleeps, so other sessions can use it meanwhile. The test follows the claim because a dead
 	# session's leftover harness game would otherwise hide that session's stale lock from the takeover
 	# outcomes below. A refused holder under another owner token is polled until its heartbeat is
-	# $StaleHeartbeatSeconds old; only then is the agent CLI process its session label records tested.
+	# $StaleHeartbeatSeconds old; only then is the process its session records tested.
 	# While that process lives the wait goes on; once it ended the wait breaks for claim.foreign-owner.
 	# A stale holder under this invocation's own agent CLI (a live run of this session keeps its
 	# heartbeat fresh, so the claim was stranded instead of waiting forever) breaks for
-	# claim.foreign-owner when its canonicalized worktree matches this worktree and its label is not
-	# normal-launch, and otherwise breaks for claim.own-session-stranded; a label recording no
-	# process breaks for claim.owner-unverifiable — or claim.foreign-owner for either stop when
-	# -TakeoverOwner matches the holder's owner token. The budget, checked after those tests so a holder
-	# judged inside it still ends with its code, ends any other wait with claim.wait-timeout, which the
-	# caller answers by re-invoking instead of giving up on the holder or the open program.
+	# claim.foreign-owner when its canonicalized worktree matches this worktree, and otherwise breaks
+	# for claim.own-session-stranded; a session recording no process breaks for
+	# claim.owner-unverifiable — or claim.foreign-owner for either stop when -TakeoverOwner matches the
+	# holder's owner token. The budget, checked after those tests so a holder judged inside it still ends
+	# with its code, ends any other wait with claim.wait-timeout, which the caller answers by re-invoking
+	# instead of giving up on the holder or the open program.
 	$stopwatch = [Diagnostics.Stopwatch]::StartNew()
 	$attempts = 0
 	$budgetEnded = $false
@@ -381,7 +382,7 @@ try {
 					$recordWorktree = [string](Get-LockField $record 'worktree')
 					$sameWorktree = [IO.Path]::IsPathFullyQualified($recordWorktree) -and
 						[string]::Equals((Get-AgentCanonicalPath $recordWorktree), $root, [StringComparison]::OrdinalIgnoreCase)
-					if ($sameWorktree -and $holder.label -ine 'normal-launch') {
+					if ($sameWorktree) {
 						$ownSessionTakeover = $true
 					}
 					else {

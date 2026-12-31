@@ -1070,8 +1070,8 @@ function Test-AgentClaimProcessLive($Claim) {
 	return $actual -eq $Claim.processStartUtc
 }
 
-# A harness lock record's session is the claimant's -Session label, followed by |<pid>|<start> of the agent
-# CLI process found above its claim script when there was one.
+# A harness lock record's session is the claimant's -Session label, followed by |<pid>|<start> of its holder: the
+# launch program for a normal launch, otherwise the agent CLI process found above the claim script when there was one.
 function Split-AgentHarnessSession([string] $Session) {
 	if ($Session -cmatch '^(.*)\|(\d+)\|([^|]+)$') {
 		return [pscustomobject]@{ label = $Matches[1]; pid = $Matches[2]; processStartUtc = $Matches[3] }
@@ -1260,19 +1260,16 @@ function Resolve-AgentHarnessRecoveryHolder {
 	$sessionProp = $record.PSObject.Properties['session']
 	$recordSession = if ($null -ne $sessionProp -and $null -ne $sessionProp.Value) { [string]$sessionProp.Value } else { '' }
 	$holder = Split-AgentHarnessSession $recordSession
-	if ($holder.label -ieq 'normal-launch') {
-		return [pscustomobject]@{ Status = 'early-exit'; Owner = $null; Reason = "Lock holder is a normal-launch session ('$recordSession')." }
-	}
 	if ($null -ne $holder.pid) {
 		$holderCli = "$($holder.pid)|$($holder.processStartUtc)"
 		if ($holderCli -cne $OwnAgentCli) {
 			try {
 				if (Test-AgentClaimProcessLive $holder) {
-					return [pscustomobject]@{ Status = 'early-exit'; Owner = $null; Reason = "Lock holder belongs to another live agent CLI ($holderCli)." }
+					return [pscustomobject]@{ Status = 'early-exit'; Owner = $null; Reason = "Lock holder is another live process ($holderCli)." }
 				}
 			}
 			catch {
-				return [pscustomobject]@{ Status = 'error'; Owner = $null; Reason = "Could not verify lock holder CLI liveness ($holderCli): $($_.Exception.Message)" }
+				return [pscustomobject]@{ Status = 'error'; Owner = $null; Reason = "Could not verify lock holder process liveness ($holderCli): $($_.Exception.Message)" }
 			}
 		}
 	}

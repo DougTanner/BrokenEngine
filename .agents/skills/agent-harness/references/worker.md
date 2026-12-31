@@ -726,11 +726,10 @@ and the handoff this run returns.
 
 Only release-only recovery ([`../SKILL.md`](../SKILL.md) `## When to use`)
 runs steps 43-46, after steps 1-2 in place of steps 3-42; every other run
-skips them. Recovery frees only a lock whose canonicalized `worktree` matches
-the adopted worktree, whose `session` label is not `normal-launch`, and whose
-recorded agent CLI is absent, this run's own CLI, or ended — this session's
-stopped worker at any heartbeat age, so step 11's takeover rule does not
-apply. Any other holder is foreign and left untouched.
+skips them. Recovery frees only a lock step 44 resolves to `'recover'` — one
+left in the adopted worktree by a stopped worker or a cut-off launch, at any
+heartbeat age, so step 11's takeover rule does not apply. Any other holder is
+foreign and left untouched.
 
 43. Stop orphaned claim scripts before reading the lock record. Done when each
     stopped PID is reported as one `Decisive checks` row, or none existed:

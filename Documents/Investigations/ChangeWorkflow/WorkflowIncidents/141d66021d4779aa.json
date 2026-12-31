@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/next-plan",
-  "symptom": "main-session briefs restated saved finding diagnostics instead of citing path and finding ID",
-  "date": "2026-12-26",
-  "sessionBranch": "agy/8244908b-57f4-461d-9c82-6aedaf8a78ab",
-  "evidence": "invoke_subagent /create-follow-up-plans Round 2 proposal source repeated saved residual prose inline; bounding: cite Temp/round2-pdr-out.md Residuals and keep only disposition inline."
-}

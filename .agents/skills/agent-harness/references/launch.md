@@ -291,64 +291,55 @@ early crash) read `--log-file` directly without `flush_logs` or this gate.
 
 ## Normal launch
 
-For a user request to launch the game for their own play or testing, claim
-under session `normal-launch`, then start the server and client with ordinary
-visible windows, loopback and per-user settings. The client's fullscreen state
-follows
+For a user request to launch the game for their own play or testing, one command
+takes the harness lock, starts the server and client with ordinary visible
+windows, loopback and per-user settings, and releases the lock. The client's
+fullscreen state follows
 [`Engine/Source/AGENTS.md`](../../../../Engine/Source/AGENTS.md)
 `## Startup and Main Loop`. Run directly on a working host, or via granted
 desktop execution if needed for window lifetime. On Antigravity CLI
 ([why](../../../../Documents/Investigations/ChangeWorkflow/AntigravityWorkaroundCleanup.md)),
-or when neither is available, give the user the blocks below to run from the
-adopted worktree and collect fresh `Temp` receipts and exit codes before any
+or when neither is available, give the user the block below to run from the
+adopted worktree and collect a fresh `Temp` receipt and the exit code before any
 next command.
 
-Run the claim in the foreground as worker step 5 directs. Debug is the
-default. For `/analyze-gpu-stall`, add `-Configuration Profile` for the
-slow-operation warnings (`kbProfilingFrameSpike`) and use the Profile executables and absolute client
-log in the pair start below:
-
 ```powershell
-pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-HarnessClaim.ps1 -RepositoryRoot '<absolute adopted worktree>' -Session 'normal-launch' -Project '<Project>'
+pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-NormalLaunch.ps1 -RepositoryRoot '<absolute adopted worktree>' -Project '<Project>'
 ```
 
-- Host timeout or missing claim receipt: follow worker step 5's lost-claim
-  recovery with label `normal-launch`, routing a re-invoked claim's result
-  below.
-- Exit `0`: keep the result's `owner`, `agentHarness` and `gameDataDirectory`
-  for the pair start below.
-- `claim.foreign-owner`: run worker steps 12-15 with this result, using step
-  1's fixed ports (`27100` and `27101`) and step 13's expected-executable set
-  beneath the reported owner worktree. A completed steal continues to the
-  launch below with the result's `gameDataDirectory`, keeping the steal's owner
-  token and that result's `agentHarness` until the release below; a `BLOCKED`
-  takeover is reported to the user with nothing launched.
-- `claim.owner-unverifiable` or `claim.own-session-stranded`: report the
-  holder fields worker step 7 names to the user and launch nothing. On the
-  user's direction to take that `currentOwner.owner` over, re-invoke the claim
-  with `-TakeoverOwner '<currentOwner.owner>'` and route the result through
-  these bullets (a matching holder returns `claim.foreign-owner`).
-- `claim.wait-timeout`: re-invoke with no limit (worker step 7).
-- Any other non-zero exit: report the claim result to the user and launch
-  nothing.
+For `/analyze-gpu-stall`, add `-Configuration Profile` for the slow-operation
+warnings (`kbProfilingFrameSpike`) and
+`-ClientLog '<absolute Profile client log path>'`.
 
-On proven acquisition, run the same pair start and lock-only release together
-on both paths. Use the project hub's mapping to resolve the two absolute
-executables for the claimed configuration. Pass
-`-ClientLog '<absolute Profile client log path>'` for Profile; omit it for
-Debug:
+Run it in the foreground under worker step 5's timeout and background-wait
+rules. With no receipt, check in this order, because a launch that still waits
+can start the game later: first that no process still runs
+`Invoke-NormalLaunch.ps1` for this worktree, then that neither this worktree's
+server nor its client runs. Run the command again only when all three are
+absent; otherwise report that the first launch may still be waiting or may have
+started the game.
 
-```powershell
-pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-NormalLaunch.ps1 -AgentHarness '<absolute AgentHarness path>' -Owner '<current owner token>' -GameDataDirectory '<claim result gameDataDirectory>' -ServerExecutable '<absolute mapped server executable>' -ClientExecutable '<absolute mapped client executable>'
-```
+A claim that did not pass started nothing; route the receipt's `claim.code`:
 
-Read `releaseExitCode` (`ToolCliCommon.h`: `kiExitOk` released;
-`kiExitStateConflict` absent or foreign). Report other exits or exceptions with
-release output; discard the token once settled. When `launchError` reports a
-running game or ModelViewer, claim again once the lock is released. Report other
-launch failures with no re-claim, and started processes, reconciling PIDs, start
-times, claim, and release first.
-Leave Normal windows for the user to close. The client auto-connects only when
+- `claim.wait-timeout`: run the same command again, with no limit.
+- `claim.foreign-owner`: run worker steps 12-14 with the `claim` result, using
+  step 1's fixed ports and step 13's executable set beneath the reported owner
+  worktree. Then free the old lock with the `-OwnedRolesOnly` call in
+  `## Launch`, without a PID, passing the result's `agentHarness` and
+  `currentOwner.owner`, and run the launch command again. Report a `BLOCKED`
+  takeover or a failed release to the user and launch nothing.
+- `claim.owner-unverifiable` or `claim.own-session-stranded`: report the holder
+  fields worker step 7 names to the user. On the user's direction to take that
+  lock over, run the command again with `-TakeoverOwner '<currentOwner.owner>'`.
+- `claim.lost-uncertain`, any other code, or a null `claim`: report it with
+  `launchError` to the user.
+
+After a claim that passed, run the command again when the receipt's
+`openProgramRetry` is true; the claim then waits for the open game or
+ModelViewer to close. Report any other non-zero exit with `launchError`, the
+release fields, and any started PID, and do not run the command again.
+
+Leave the windows for the user to close. The client auto-connects only when
 the project's `kbAutoConnect` (`Projects/<Project>/Source/Pch.h`) is true for
 the launched configuration; otherwise the user clicks `LOCAL SERVER` on the
 main menu.
