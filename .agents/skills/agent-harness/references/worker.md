@@ -771,12 +771,11 @@ foreign and left untouched.
     - Run steps 12-14 with the lock record's `owner` and `worktree`, whatever
       its heartbeat age.
 
-46. Run `../scripts/Invoke-HarnessRelease.ps1` with only `-AgentHarness` and
-    `-Owner`, using the executable from step 44 and the record's `owner`.
-    Classify the result per step 41. Done when the release result is reported
-    as a `Decisive checks` row.
+46. Run `../scripts/Invoke-HarnessRelease.ps1` with only `-OwnedRolesOnly` and
+    step 44's `-AgentHarness` and `-Owner`. Classify the result per step 41.
+    Done when the release result is reported as a `Decisive checks` row.
 
-    - Step 45 already confirmed every validated PID gone, listening or not.
+    - Any program listening now is unvalidated, so leave it open.
     - The stopped run's process-check state path lives only in its scratch
       files, and a recovery verifies no criterion.
     - This run started no process, so it has no log to search.
