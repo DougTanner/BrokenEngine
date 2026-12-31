@@ -23,7 +23,7 @@ An executable plan starts at byte zero with exactly one metadata line:
 paths), and `tier` (JSON integer `1`, `2`, or `3`: the Change Workflow risk
 tier of the Plan's change, `.agents/references/risk-tiers.md`) are mandatory;
 optional `priority` (JSON integer of `0` or more, `0` when absent, higher first)
-marks work the user asked for, and optional `agentCli` (`claude`, `codex`, or
+marks work a person asked for, and optional `agentCli` (`claude`, `codex`, or
 `agy`) locks new claims to that CLI. Whenever you edit an existing Plan's prose,
 by any route, re-derive its tier against `.agents/references/risk-tiers.md` and,
 when the result differs, rewrite the metadata `tier` in the same edit; the tier
@@ -36,7 +36,7 @@ Write or change a `priority` only in these cases, through `New-PlanFile.ps1`'s
 one:
 
 - The user set the number: a `/steer` run writes it on a project Plan that
-  carries the user's request, or the user asks directly for a number on a Plan.
+  carries one of its requests, or the user asks directly for a number on a Plan.
 - The Plan takes over unfinished work of a Plan with a written number: copy
   that number, never a higher one, and keep the Plan's own when it is higher.
 

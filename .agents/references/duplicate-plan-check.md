@@ -38,4 +38,7 @@ never makes a duplicate.
 
 Never edit a candidate the brief names as claimed by another session. File what
 it lacks as a new Plan that holds only that and names the candidate in
-`dependsOn`. A Plan filed this way is not a duplicate of that candidate.
+`dependsOn`. A Plan filed this way is not a duplicate of that candidate. Nor is
+a Plan filed under `.agents/skills/steer/SKILL.md` `### A child's feedback` a
+duplicate of a candidate, claimed or not, that it names in `dependsOn` when it
+holds only what that candidate lacks.
