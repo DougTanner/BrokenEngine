@@ -19,6 +19,13 @@ log removes each row it handles.
 
 ## Entries
 
+- 2026-12-31 claude/2e58e033-41f1-45e8-a86d-21427d892fa0 —
+  Engine/Source/Agent/AgentCommandServer.cpp:49 — sockets are closed by hand on
+  every failure and exit path here and in
+  Engine/Source/Network/NetworkDiscoveryResponder.cpp:36,
+  Engine/Source/Network/NetworkDiscoveryScanner.cpp:49, and
+  Engine/Source/Server/ServerMonitorHost.cpp:195 — give all four one shared
+  owner type in Common that closes its socket when destroyed
 - 2026-12-29 claude/f99358ac-8e04-4455-a646-6c34ba24d371 —
   Projects/TestGame/Source/Input/GameKeybinds.h:25 — let each game give the
   engine's Keybinds screen one list of finished rows (action index, ID, label)

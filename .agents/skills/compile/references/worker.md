@@ -124,9 +124,10 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Resolve-Com
 4. Clear any live target executable before building. Done when no target
    executable is held by a process, or the run stops with contention reported.
 
-   - When this session holds the harness lock, send `quit` with its own owner
-     token and wait for its own retained exact PIDs before building — a live
-     executable locks its image.
+   - When this session holds the harness lock, release it first
+     (`/agent-harness`, Provision and claim), which closes the roles it started,
+     and build only when the release returns exit `0` — a live executable locks
+     its image.
    - When a target executable is live under a process this session cannot prove
      it owns, stop and report contention; never quit or stop it
      (`/agent-harness`, Ownership and takeover). Do not discover this as a link

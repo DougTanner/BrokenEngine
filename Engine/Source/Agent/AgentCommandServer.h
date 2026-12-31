@@ -20,8 +20,7 @@ class AgentCommandServer : public common::Singleton<AgentCommandServer>
 public:
 
 	// Startup socket failures log the WSA error and throw std::runtime_error; Main fails startup.
-	// SO_REUSEADDR permits rapid relaunches; address-in-use retries block the startup thread for at most ~2.5 s.
-	// Duplicate listeners can share the port, so the harness must quit and wait for the exact PID before relaunching.
+	// The port belongs to this listener alone; the bounded address-in-use retries block only the startup thread.
 	explicit AgentCommandServer(int64_t iPort);
 	~AgentCommandServer();
 

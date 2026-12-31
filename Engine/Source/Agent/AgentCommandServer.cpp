@@ -28,10 +28,9 @@ AgentCommandServer::AgentCommandServer(int64_t iPort)
 	address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 	address.sin_port = htons(static_cast<uint16_t>(iPort));
 
-	// SO_REUSEADDR permits rebinding a port in TIME_WAIT after rapid relaunches (Windows default ~120 s).
-	// The loopback channel trusts local processes; duplicate listeners can bind the same port and route connections nondeterministically.
-	// The harness must quit and wait for the exact PID before relaunching.
-	// WSAEADDRINUSE retries are bounded and block only the startup thread, outside the main loop.
+	// SO_EXCLUSIVEADDRUSE gives the port to this listener alone, so Windows refuses a second one.
+	// Windows can refuse an exclusive bind until the last connection of a closed listener ends, so WSAEADDRINUSE is retried.
+	// The retries are bounded and block only the startup thread, outside the main loop.
 	static constexpr int64_t kiMaximumBindAttempts = 10;
 	static constexpr std::chrono::milliseconds kBindRetryInterval = 250ms; // ~2.5 s worst case across the attempts
 	for (int64_t i = 0; ; ++i)
@@ -43,8 +42,13 @@ AgentCommandServer::AgentCommandServer(int64_t iPort)
 			throw std::runtime_error("agent socket creation failed");
 		}
 
-		BOOL bReuseAddress = TRUE;
-		setsockopt(muiListenSocket, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&bReuseAddress), sizeof(bReuseAddress));
+		BOOL bExclusiveAddressUse = TRUE;
+		if (setsockopt(muiListenSocket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&bExclusiveAddressUse), sizeof(bExclusiveAddressUse)) == SOCKET_ERROR)
+		{
+			LOG(kNetwork, kError, "AgentCommandServer exclusive address configuration failed: {}", WSAGetLastError());
+			closesocket(muiListenSocket);
+			throw std::runtime_error("agent exclusive address configuration failed");
+		}
 
 		if (bind(muiListenSocket, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != SOCKET_ERROR)
 		{
@@ -52,7 +56,7 @@ AgentCommandServer::AgentCommandServer(int64_t iPort)
 		}
 
 		int64_t iBindError = WSAGetLastError();
-		closesocket(muiListenSocket); // a failed bind leaves the socket unusable; recreate (and re-arm SO_REUSEADDR) next attempt
+		closesocket(muiListenSocket); // a failed bind leaves the socket unusable; recreate (and re-arm SO_EXCLUSIVEADDRUSE) next attempt
 		muiListenSocket = INVALID_SOCKET;
 
 		// Only WSAEADDRINUSE is retryable; other bind errors fail startup immediately.
@@ -157,17 +161,17 @@ void AgentCommandServer::ListenerLoop(std::stop_token stopToken)
 			if (uiClientSocket == INVALID_SOCKET)
 			{
 				int64_t iAcceptError = WSAGetLastError();
-				if (iAcceptError == WSAEWOULDBLOCK)
+				if (iAcceptError != WSAEWOULDBLOCK)
 				{
-					mResponseReady.wait_for(lock, kListenerRetryInterval, [&stopToken]()
-					{
-						return stopToken.stop_requested();
-					});
-					continue;
+					// Only a stop request ends the loop: its end closes muiListenSocket, which frees the port for another program while this process still runs.
+					LOG(kNetwork, kWarning, "AgentCommandServer accept failed, retrying: {}", iAcceptError);
 				}
 
-				LOG(kNetwork, kError, "AgentCommandServer accept failed: {}", iAcceptError);
-				break;
+				mResponseReady.wait_for(lock, kListenerRetryInterval, [&stopToken]()
+				{
+					return stopToken.stop_requested();
+				});
+				continue;
 			}
 		}
 

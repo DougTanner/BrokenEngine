@@ -84,30 +84,28 @@ whose purpose is to execute a scripted pass/fail scenario itself.
 - Hosts initialize Winsock before constructing `AgentCommandServer`
   (`NetworkManager` in game executables; `WSAStartup` in `ModelViewer`) and keep
   it live until after destruction. Construction binds on the startup thread with
-  `SO_REUSEADDR`, retries a `WSAEADDRINUSE` bind (port still in TIME_WAIT after
-  a rapid relaunch) across up to `kiMaximumBindAttempts` attempts,
-  `kBindRetryInterval` apart, before throwing `std::runtime_error`, and closes
-  the listen socket on unwind if post-bind setup fails before `mListenerThread`
-  takes ownership. Only the constructor call has the fatal agent-startup
-  handler, and it rethrows `std::system_error`; after a handled listener
-  failure, game startup drains the eager asset future while its managers are
-  still alive and returns nonzero. The same socket setting also lets a duplicate
-  launch on the same port bind silently instead of failing fast; the harness's
-  quit-and-wait-for-exact-PID relaunch rule is the guard against that misuse,
-  not a bind-time check.
-- Keep listener accept nonblocking: the listener thread retries accept between
-  `kListenerRetryInterval` condition-variable waits, so it observes a stop
-  request without another thread closing its socket. The listener thread owns
-  both sockets: it closes
-  the accepted socket after I/O exits and the listen socket when its loop ends;
-  teardown never touches either socket; it requests stop under the transport
-  lock and wakes the condition variable. Keep active-connection readiness,
-  receive, and send outside the transport lock. The accepted socket remains
-  nonblocking, and receive waits check stop before and after each
+  `SO_EXCLUSIVEADDRUSE`, so Windows refuses a second listener on the port. The
+  constructor retries a `WSAEADDRINUSE` bind (Windows can refuse an exclusive
+  bind until the last connection of a closed listener ends) across up to
+  `kiMaximumBindAttempts` attempts, `kBindRetryInterval` apart, before throwing
+  `std::runtime_error`, and closes the listen socket on unwind if post-bind
+  setup fails before `mListenerThread` takes ownership. Only the constructor
+  call has the fatal agent-startup handler, and it rethrows `std::system_error`;
+  after a handled listener failure, game startup drains the eager asset future
+  while its managers are still alive and returns nonzero.
+- Keep listener accept nonblocking: the listener thread retries accept, a failed
+  one included, between `kListenerRetryInterval` condition-variable waits, so it
+  observes a stop request without another thread closing its socket and keeps
+  the port claimed until that request. The listener thread owns both sockets: it
+  closes the accepted socket after I/O exits and the listen socket when its loop
+  ends; teardown never touches either socket; it requests stop under the
+  transport lock and wakes the condition variable. Keep active-connection
+  readiness, receive, and send outside the transport lock. The accepted socket
+  remains nonblocking, and receive waits check stop before and after each
   `kListenerRetryInterval` readiness wait. The response wait also peeks the
   socket every `kListenerRetryInterval`, so a peer that closes mid-wait releases
-  the connection. The listener flushes a published response despite stop under
-  a single `kResponseFlushTimeout` deadline.
+  the connection. The listener flushes a published response despite stop under a
+  single `kResponseFlushTimeout` deadline.
 - Only one request is in flight. Deferred handlers return a poll function; later
   drains publish its first result under the original request ID. Each request
   carries its connection generation (the reuse counter); a reply, synchronous or

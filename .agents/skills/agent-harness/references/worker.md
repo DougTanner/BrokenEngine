@@ -367,8 +367,8 @@ and the handoff this run returns.
       for every launch. Run an action directly only for step 33's
       transport-failure `Check`, including the one [`launch.md`](launch.md)
       `## Launch` directs, as its own shell call in the form shown below, and
-      for step 25's post-quit `Check`, in the form step 25 shows, each using
-      the state path retained in step 20:
+      for step 25's `Check` runs, in the form step 25 shows, each using the
+      state path retained in step 20:
 
       ```powershell
       pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-AgentHarnessProcessCheck.ps1 -Action Check -StatePath '<absolute process-check state path>'
@@ -524,16 +524,19 @@ and the handoff this run returns.
     - `launch.md` owns the concrete argument values and the evidence check
       around this call.
 
-25. To quit a role before a relaunch, or for a scenario step that must observe
-    the quit, send `quit`, wait for the exact numeric `pid` from the role's
-    latest launch result, and run the process check's `Check`; any other
-    release needs no separate quit, because the release script quits both roles
-    itself. Done when that PID is gone and that `Check` result is classified
-    and reported through step 33.
+25. To quit a role whose exit no `Check` has reported (step 22), before a
+    relaunch or for a scenario step that must observe the quit, send `quit` only
+    after a passing `Check`, wait for the exact numeric `pid` from the role's
+    latest launch result, and run `Check` again; any other release needs no
+    separate quit, because the release script closes both roles itself. Done
+    when that PID is gone and each `Check` result is classified and reported
+    through step 33.
 
     - Use this independent shell call with the role's port and retained PID:
 
       ```powershell
+      pwsh -NoProfile -NonInteractive -File .agents/skills/agent-harness/scripts/Invoke-AgentHarnessProcessCheck.ps1 -Action Check -StatePath '<absolute process-check state path>'
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       '{"cmd":"quit"}' | & '<absolute AgentHarness path>' --owner '<owner token>' --port <role port> --timeout-ms 3000 -
       Wait-Process -Id <retained role PID> -Timeout 60
       if (Get-Process -Id <retained role PID> -ErrorAction SilentlyContinue) { throw 'Role did not exit.' }
@@ -541,19 +544,16 @@ and the handoff this run returns.
       ```
 
       `Wait-Process` reports a non-terminating error on timeout; the subsequent
-      exact-PID check proves exit. If the PID survives, treat the run as failed
-      and investigate or release it through step 39 before continuing.
+      exact-PID check proves exit. If the PID survives or the first `Check` does
+      not complete, treat the run as failed and investigate or release it
+      through step 39 before continuing. A call that ends at its first `Check`
+      sent nothing, so an exit it reports is no step 25 quit.
     - A quit before a release continues at the release (step 39) and skips the
       step 26 relaunch.
     - A live executable locks its image.
-    - Do not launch a duplicate to displace it — with `SO_REUSEADDR`, a
-      duplicate on the same port binds alongside the live listener instead of
-      failing fast, and connection routing between the two becomes
-      nondeterministic.
-    - The engine listener sets `SO_REUSEADDR` and briefly retries
-      address-in-use binds, so relaunch immediately once the exact PID has
-      exited and rely on the ping poll for readiness — never invent a sleep
-      window.
+    - The engine listener briefly retries address-in-use binds, so relaunch
+      immediately once the exact PID has exited and rely on the ping poll for
+      readiness — never invent a sleep window.
 
 26. Relaunch the role with its launch call (step 21) plus `-ReuseAppData` to
     baseline it, register the new process, and reuse `appDataRoot`. Done when
