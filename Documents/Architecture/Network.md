@@ -342,20 +342,25 @@ sizes are the full packet including the type byte.
   `kiMaximumClientInboundBytesPerTick = 64 KiB` (all types incl.
   game-range, except a handshaken client's
   `kClientSubscribe`/`kClientUnsubscribe`, which skip it and neither count
-  toward nor drop at it because they are reliable with no client retry, and a
+  toward nor drop at it because they are reliable with no client retry, a
   handshaken client's `kClientCrashReport`, which skips it the same way because
-  one report exceeds the byte budget; gates 3–5 still bound them by size and a
-  violation-counted per-type cap; pre-handshake ones stay budgeted because gate
-  4 drops them uncounted) → one violation recorded at the first crossing per
+  one report can exceed the byte budget, and a handshaken client's
+  `kClientAcknowledgmentStream` handled before the deadline of the stall window
+  below, which skips it the same way because the acks a stall queues can use up
+  the budget and drop the requests behind them; gates 3–5 still bound them by
+  size and a per-type cap, violation-counted for all but acks; ones handled
+  before the server has accepted the client's login stay budgeted because gate 4
+  drops them uncounted) → one violation recorded at the first crossing per
   update window (packet and byte budgets counted independently), with all
-  further over-budget packets that update dropped silently; after a server stall
-  (more than `kBudgetStallGrace` plus the scheduled update interval between the
-  end of one `Server::Poll` and the start of the next) a budget crossing records
-  no violation for `kBudgetStallGrace` plus that interval while over-budget
-  packets still drop, so
-  a stall-recovery burst costs a legitimate client nothing while a sustained
-  flood still escalates to disconnect. Slow motion lengthens only the scheduled
-  interval, so it never opens that window; slow motion stops at 1/32
+  further over-budget packets that update dropped silently; a server stall (more
+  than `kBudgetStallGrace` plus the scheduled update interval between two
+  consecutive `enet_host_service` calls of `Server::Poll`, in one poll or across
+  two) opens a stall window whose deadline is `kBudgetStallGrace` plus that
+  interval later. The first such call after the server starts opens the same
+  window. Until the deadline, all non-exempt over-budget packets still drop, but
+  a crossing records no violation; a flood that keeps crossing the budget after
+  the window ends still escalates to disconnect. Slow motion lengthens only the
+  scheduled interval, so it never opens that window; slow motion stops at 1/32
   (`TimeStep::kiMaximumTimeDivide`), because below it an honest client's queued
   acks can cross the budget outside a window; (3) engine-type contract lookup —
   sentinel row (`iMaximumSize == 0`, not client-sendable) or size outside
@@ -403,14 +408,21 @@ sizes are the full packet including the type byte.
   arrives before that sweep removes the record through the same `RemoveClient`;
   a later one is a safe no-op. Legitimate clients produce zero corrupt-data
   strikes, and their automatic traffic zero too-fast strikes at every allowed
-  timescale. The honest sources of too-fast strikes: a person sending more chat
-  messages than the `kClientChat` per-type cap, submitting more player-name
-  edits than the `kClientSetPlayerName` per-type cap, or on a Debug server
-  pressing one debug key more times than its per-type cap, with the sends
-  reaching the server within one update window
-  (`TimeStep::SimulationToWall(kTickNanoseconds)`, longest in slow motion, or
-  bunched by a server stall). Each dispatch `try/catch` records a corrupt-data
-  violation (engine `Server::Receive` as `"corrupt payload"`, the deferred drain
+  timescale while each update keeps its scheduled length and handles that
+  traffic at the rate the client sends it. Accepted limit: acknowledgments that
+  pile up and are handled outside the stall window still count toward gate 2, so
+  enough of them in one update can record a too-fast strike whatever delayed
+  them, for example when the network alone held them back, when they were still
+  waiting as the window ended, or when a long drain of other packets had no
+  single gap long enough to open the window. A person can also cause too-fast
+  strikes honestly, for example by sending more chat messages than the
+  `kClientChat` per-type cap, submitting more player-name edits than the
+  `kClientSetPlayerName` per-type cap, or on a Debug server pressing one debug
+  key more times than its per-type cap, with the sends reaching the server
+  within one update window (`TimeStep::SimulationToWall(kTickNanoseconds)`,
+  longest in slow motion, or bunched by a server stall). Each dispatch
+  `try/catch` records a corrupt-data violation (engine `Server::Receive` as
+  `"corrupt payload"`, the deferred drain
   `ServerSessionBase::DispatchDeferredClientPackets` as
   `"deferred packet handler threw"`).
 - **Pre-handshake silent drop**: `Client::SendAcknowledgement` streams
@@ -418,10 +430,10 @@ sizes are the full packet including the type byte.
   pre-handshake is dropped **without** counting a violation.
 - **Tick-rate-locked client ack cadence**: `Client::SendAcknowledgement` sends
   at most one ack per sim-tick interval (derived from `game::kiTickRate`, not
-  a hardcoded Hz), so ack packet rate is independent of render framerate; the
-  256-packet budget then only ever trips on hostile floods (a multi-second
-  server-poll stall can still deliver many wall-seconds of tick-rate acks in one
-  poll, which the budget tolerates).
+  a hardcoded Hz), so ack packet rate is independent of render framerate. A
+  multi-second server stall can still deliver many wall-seconds of tick-rate
+  acks in one poll; those handled before the stall window's deadline skip the
+  budget under gate 2's exemption above.
 - **`kbDebugInput` gate**: the seven debug-control engine packets (save, load,
   reset, replay record, replay playback, pause, timespeed) contract-resolve to
   the sentinel at gate 3 on a server built with `kbDebugInput == false` → a

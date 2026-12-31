@@ -23,9 +23,9 @@ static_assert(NetworkMessages::ClientAckStreamMessage::kiMaxSlotCount == Network
 static_assert(kiMaximumAcknowledgmentStreamPacketSize == NetworkMessages::ClientAckStreamMessage::GetSize(NetworkManager::kiMaximumEnetCoordinateSlots), "kiMaximumAcknowledgmentStreamPacketSize must match the ack-stream wire layout sized by NetworkManager::kiMaximumEnetCoordinateSlots");
 static_assert(kiCoordinateSlots <= NetworkManager::kiMaximumEnetCoordinateSlots, "kiCoordinateSlots must fit the transport slot ceiling");
 
-// Both the unscheduled poll gap that opens the budget stall grace and the grace length, each on top of the
-// scheduled update interval. Every stall long enough to queue a budget-crossing ack backlog (~4.6 s at 1:1)
-// exceeds it, and ordinary running never reaches it.
+// Server::Poll derives from this both the gap between two enet_host_service calls that opens the budget stall
+// grace and the grace length. Every stall long enough to queue a budget-crossing ack backlog exceeds that gap,
+// and ordinary running never reaches it.
 constexpr std::chrono::seconds kBudgetStallGrace = 1s;
 
 constexpr std::chrono::seconds kDesynchronizationDiagnosticCooldown = 2s;
@@ -212,22 +212,32 @@ void Server::Poll(const NetworkTimeState& rTimeState, ServerPollMode ePollMode)
 		}
 	}
 
-	// Budget stall grace: the acks a legitimate client queued while the server did not poll all drain into
-	// one budget window, so after an unscheduled stall gate 2 drops over-budget packets without recording a
-	// violation until the deadline. The scheduled interval is added to the threshold because the gap before
-	// the tick-boundary poll contains WaitForTick's scheduled sleep, which slow motion lengthens, and to the
-	// length because a burst drained here can first cross the budget at the tick-boundary poll one interval later.
-	// The gap runs from the previous poll's end, so draining a flood cannot open a window.
-	std::chrono::steady_clock::time_point pollStart = std::chrono::steady_clock::now();
+	// Budget stall grace: the acks a client queued during an unscheduled stall can all drain into one budget window,
+	// so until the deadline gate 2 does not count a handshaken client's acks, and when other packets cross the
+	// budget it drops them without recording a violation. The gap runs from one enet_host_service call to the
+	// next, so a stall inside a poll opens the grace and draining a flood does not. The first call after the
+	// server starts opens the grace too, because mPreviousServiceTime starts at the clock's epoch. The scheduled
+	// interval is added to the threshold because the gap before the tick-boundary poll contains WaitForTick's
+	// scheduled sleep, which slow motion lengthens, and to the length because the rest of a burst can arrive at
+	// the tick-boundary poll one interval later.
 	std::chrono::microseconds scheduledInterval(rTimeState.iExpectedUpdateIntervalMicroseconds);
-	if (pollStart - mPreviousPollEnd > kBudgetStallGrace + scheduledInterval)
-	{
-		mBudgetGraceDeadline = pollStart + kBudgetStallGrace + scheduledInterval;
-	}
-
 	ENetEvent event {};
-	while (enet_host_service(mpHost, &event, 0) > 0)
+	while (true)
 	{
+		int64_t iServiceResult = enet_host_service(mpHost, &event, 0);
+
+		std::chrono::steady_clock::time_point serviceTime = std::chrono::steady_clock::now();
+		if (serviceTime - mPreviousServiceTime > kBudgetStallGrace + scheduledInterval)
+		{
+			mBudgetGraceDeadline = serviceTime + kBudgetStallGrace + scheduledInterval;
+		}
+		mPreviousServiceTime = serviceTime;
+
+		if (iServiceResult <= 0)
+		{
+			break;
+		}
+
 		switch (event.type)
 		{
 			case ENET_EVENT_TYPE_CONNECT:
@@ -252,8 +262,6 @@ void Server::Poll(const NetworkTimeState& rTimeState, ServerPollMode ePollMode)
 			Receive(rPacket.data, rPacket.pPeer);
 		});
 	}
-
-	mPreviousPollEnd = std::chrono::steady_clock::now();
 }
 
 void Server::DispatchIncoming(ENetEvent& rEvent, bool bFastForward)
@@ -342,14 +350,15 @@ void Server::Receive(std::span<const uint8_t> packetData, ENetPeer* pPeer)
 		return;
 	}
 
-	// Both polls share one packet/byte budget for all types. Only the first crossing of each budget records
-	// a rate violation; subsequent crossings drop silently. Sustained floods can add two violations per
-	// update and disconnect in about eight updates (0.25 s at 32 Hz). Poll's unscheduled-stall grace drops
-	// crossings without charging ACK backlogs. Handshaken subscribe/unsubscribe requests bypass this budget
-	// because they are reliable with no retry, and a handshaken crash report because one report exceeds the
-	// byte budget; gates 3–5 still enforce size and per-type caps. Pre-handshake requests remain budgeted
-	// because gate 4 drops them before gate 5.
-	bool bBudgetExempt = pClient->bHandshakeComplete && (eType == PacketType::kClientSubscribe || eType == PacketType::kClientUnsubscribe || eType == PacketType::kClientCrashReport);
+	// Both polls and all non-exempt types share one packet/byte budget. Only the first crossing of each budget
+	// records a rate violation, and none does during Poll's stall grace; every over-budget packet drops. A
+	// sustained flood can add two budget violations per update toward kiRateViolationDisconnectCount. Handshaken
+	// subscribe/unsubscribe requests bypass this budget because they are reliable with no retry, a handshaken
+	// crash report because one report can exceed the byte budget, and handshaken acks during Poll's stall grace
+	// because the acks a stall queues can use up the budget and drop the requests behind them; gates 3–5 still
+	// enforce size and per-type caps. Pre-handshake packets of these types stay budgeted because gate 4 drops
+	// them with no violation.
+	bool bBudgetExempt = pClient->bHandshakeComplete && (eType == PacketType::kClientSubscribe || eType == PacketType::kClientUnsubscribe || eType == PacketType::kClientCrashReport || (eType == PacketType::kClientAcknowledgmentStream && std::chrono::steady_clock::now() < mBudgetGraceDeadline));
 	if (!bBudgetExempt)
 	{
 		bool bPacketWasUnderBudget = pClient->iTickPacketCount <= kiMaximumClientPacketsPerTick;
@@ -408,7 +417,7 @@ void Server::Receive(std::span<const uint8_t> packetData, ENetPeer* pPeer)
 		}
 
 		// Gate 5: per-type per-tick cap -- drop; violation only if the contract counts over-cap.
-		if (++pClient->puiTickTypeCounts[packetData[0]] > contract.iMaximumPerTick)
+		if (pClient->puiTickTypeCounts[packetData[0]] >= contract.iMaximumPerTick)
 		{
 			if (contract.bOverCapCountsViolation)
 			{
@@ -416,6 +425,7 @@ void Server::Receive(std::span<const uint8_t> packetData, ENetPeer* pPeer)
 			}
 			return;
 		}
+		++pClient->puiTickTypeCounts[packetData[0]];
 	}
 
 	try
@@ -593,7 +603,7 @@ void Server::RemoveDisconnectedClients()
 		if (rClient.pPeer->state == ENET_PEER_STATE_CONNECTED)
 		{
 			// Runs only after this poll's packets, so a Hello handled in this poll counts even after a server stall.
-			std::chrono::milliseconds age = std::chrono::duration_cast<std::chrono::milliseconds>(mPreviousPollEnd - rClient.connectTime);
+			std::chrono::milliseconds age = std::chrono::duration_cast<std::chrono::milliseconds>(mPreviousServiceTime - rClient.connectTime);
 			if (rClient.bHandshakeComplete)
 			{
 				continue;
@@ -627,7 +637,7 @@ bool Server::AdmitGamePacket(ClientConnection& rClient, const DeferredClientPack
 	// Per-type per-tick cap. puiTickTypeCounts is reset once per update by the engine (both of the update's polls
 	// share the window); engine and game types occupy disjoint type-byte ranges, so sharing one array across
 	// both dispatch points is coherent within that window.
-	if (++rClient.puiTickTypeCounts[rPacket.iPacketType] > rContract.iMaximumPerTick)
+	if (rClient.puiTickTypeCounts[rPacket.iPacketType] >= rContract.iMaximumPerTick)
 	{
 		if (rContract.bOverCapCountsViolation)
 		{
@@ -635,6 +645,7 @@ bool Server::AdmitGamePacket(ClientConnection& rClient, const DeferredClientPack
 		}
 		return false; // drop
 	}
+	++rClient.puiTickTypeCounts[rPacket.iPacketType];
 
 	return true;
 }

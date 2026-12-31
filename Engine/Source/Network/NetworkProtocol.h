@@ -128,13 +128,14 @@ namespace engine
 // ceiling lives in Server.cpp because NetworkProtocol.h cannot include NetworkManager.h.
 inline constexpr int64_t kiMaximumAcknowledgmentStreamPacketSize = NetworkMessages::ClientAckStreamMessage::GetSize(NetworkMessages::ClientAckStreamMessage::kiMaxSlotCount);
 
-// The per-client packet budget spans both polls of an update. At 32 Hz, four seconds of queued
-// acknowledgments contribute about 128 packets; the 256-packet allowance also accommodates requests.
-// Budget crossings outside Server::Poll's stall grace count as violations.
+// The per-client packet budget spans both polls of an update. Every packet that reaches gate 2 counts toward it
+// except those gate 2 exempts, among them a handshaken client's acknowledgments while Server::Poll's stall
+// grace is open. The first crossing in an update counts as a violation unless that grace is open.
 inline constexpr int64_t kiMaximumClientPacketsPerTick = 256;
 
-// Global per-client inbound byte budget per update window. >10x legitimate steady state; caps hostile
-// parse work at ~2 MiB/s/client.
+// Global per-client inbound byte budget per update window. >10x legitimate steady state at 1:1; caps hostile
+// parse work, not including the packets gate 2 exempts, among them a handshaken client's acknowledgments
+// while Server::Poll's stall grace is open.
 inline constexpr int64_t kiMaximumClientInboundBytesPerTick = 64 * 1'024;
 
 // Corrupt-data violations accumulate for the connection lifetime; reaching this count disconnects.

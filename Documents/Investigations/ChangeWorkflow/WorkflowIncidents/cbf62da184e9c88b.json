@@ -1,7 +1,0 @@
-{
-  "owner": ".agents/skills/resolve-findings",
-  "symptom": "resolve-findings briefs restate a proven root cause inline instead of citing the diagnosis file",
-  "date": "2026-12-29",
-  "sessionBranch": "claude/b1452060-3cce-4aff-b980-978f62f7a422",
-  "evidence": "selector: round-1 fix brief, Acceptance field; result: one described case per cited finding ADV001 to ADV003; bounding: cite the finding IDs and add only the fixture and rerun requirements"
-}

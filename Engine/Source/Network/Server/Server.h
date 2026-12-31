@@ -219,8 +219,9 @@ private:
 	ENetHost* mpHost = nullptr;
 	int64_t miNextClientId = 1;
 
-	// Budget stall grace (see Server::Poll): gate 2 records no violation before mBudgetGraceDeadline.
-	std::chrono::steady_clock::time_point mPreviousPollEnd {};
+	// Budget stall grace (see Server::Poll): before mBudgetGraceDeadline gate 2 records no violation and does not
+	// count a handshaken client's acknowledgments.
+	std::chrono::steady_clock::time_point mPreviousServiceTime = std::chrono::steady_clock::time_point();
 	std::chrono::steady_clock::time_point mBudgetGraceDeadline {};
 	int64_t miLoadGeneration = 0;
 	bool mbLastBroadcastPaused = false;
