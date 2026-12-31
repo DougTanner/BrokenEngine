@@ -2,9 +2,7 @@
 name: resolve-findings
 description: >-
   Resolve an explicitly accepted review finding, compile failure, or runtime
-  failure within the Broken Engine Change Workflow. Use for delegated fix work
-  after the manager supplies fixed evidence, intent classification, scope, and
-  session baseline.
+  failure within the Broken Engine Change Workflow. Use for delegated fix work.
 allowed-tools: [Read, Grep, Glob, Edit, "Bash(git diff *)", "Bash(git status *)", PowerShell]
 ---
 
@@ -19,24 +17,29 @@ inside one delegated `implementer` that does not delegate.
 ## When to use
 
 - The manager has accepted a review finding, compile failure, or runtime failure
-  and assigns the fix, supplying its evidence, classification, scope, and
-  session baseline.
+  and assigns the fix.
 
 ## Inputs
 
 Supply `../../references/subagent-reporting.md` `## Task brief` fields plus:
 
-- accepted review findings (per `## Task brief` above; saved ones a
-  `-CloseRound` row assigns, in the form it prints) or failure evidence, and
-  the focused prescribed check (`Invoke-StaticChecks.ps1` is main-owned);
+- which accepted items to fix, each cited per `## Task brief` above, plus:
+  - for a finding returned only in a native handoff, its ID, its locator
+    (`path:line`, or report path and selector), and only what no readable file
+    holds, such as the reason and any replacement text;
+  - for a comment such a finding quotes, the first two and last two words of
+    each quoted sentence or fragment, in place of the quote;
 - classification: intent `conformance` or `plan_delta`, and scope
   `non_structural` or `structural`;
 - assigned files/functions, session baseline, and pre-existing ownership
   snapshot;
 - known build target/configuration when relevant.
 
-Reconstruct a missing detail only when the assignment and worktree make it
-unambiguous. Otherwise do not edit; report the missing input as a residual.
+The worker reads the cited files and current source, confirms the cause, and
+picks the focused check (`Invoke-StaticChecks.ps1` is main-owned). A detail
+those sources hold is not missing. Reconstruct a missing one only when the
+assignment and worktree make it unambiguous. Otherwise do not edit; report the
+missing input as a residual.
 
 Accept only `conformance + non_structural`. Report
 `PLAN DELTA REQUIRED: yes` without editing when the correction would change
@@ -87,8 +90,8 @@ evidence, and the next owner/action. A requested build is `builder` work
 dispatched by the manager, not a passed check. The manager dispatches
 independent verification as a separate role after the fix and required checks
 complete. Use `PASS` when every assigned item is fixed with no fix-work
-residual, `NEEDS_ACTION` when manager action remains, and `BLOCKED` when
-missing required evidence prevents work.
+residual, `NEEDS_ACTION` when manager action remains, and `BLOCKED` when a
+missing required input prevents work.
 
 ## References
 
