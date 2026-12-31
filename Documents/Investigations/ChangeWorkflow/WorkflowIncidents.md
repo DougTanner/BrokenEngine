@@ -33,7 +33,7 @@ On `unmatched`, main reruns with one returned symptom verbatim, or with
 `-NewSymptom` when none shares a fix with its own.
 
 When the script reports `entryCount` 3 or more, never sooner, main has one
-`implementer` run `/create-follow-up-plans` on that key (filing private-project
-keys under `Projects/<Project>/Documents/Plans/`), passing the script's
-returned `entries` (including each entry's `path`), which the worker deletes by
+`implementer` run `/create-follow-up-plans` on that key's entry files, which
+`entries` lists (filing private-project keys under
+`Projects/<Project>/Documents/Plans/`); the worker deletes those files by
 exact literal path once the Plan is created, mapped, or rejected.

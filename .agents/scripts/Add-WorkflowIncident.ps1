@@ -13,8 +13,8 @@
 # (`added`); otherwise nothing is written (`unmatched`). Files are written UTF-8 without BOM with LF endings and a
 # single trailing newline. Stdout is one compact JSON object: `action`, `path` (omitted on `unmatched`), `entryCount`
 # (the key's entries after the run, 0 for `unmatched`), `symptoms` (`unmatched` only: distinct owner symptoms sorted
-# ordinally), and `entries` (only when `entryCount` is 3 or more: `{ path, owner, symptom, date, sessionBranch,
-# evidence }` sorted ordinally by `(date, sessionBranch, path)`). Exit 0 on every outcome, 1 on an error.
+# ordinally), and `entries` (only when `entryCount` is 3 or more: the key's entry files as repository-relative paths,
+# sorted ordinally by `(date, sessionBranch, path)`). Exit 0 on every outcome, 1 on an error.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory)][string] $Owner,
@@ -228,18 +228,7 @@ try {
 	}
 
 	if ($result.action -cne 'unmatched' -and $keyEntries.Count -ge 3) {
-		$entryObjects = [Collections.Generic.List[object]]::new()
-		foreach ($entry in $keyEntries) {
-			$entryObjects.Add([ordered]@{
-				path = $entry.Path
-				owner = $entry.Owner
-				symptom = $entry.Symptom
-				date = $entry.Date
-				sessionBranch = $entry.SessionBranch
-				evidence = $entry.Evidence
-			})
-		}
-		$result.entries = [object[]] $entryObjects.ToArray()
+		$result.entries = @($keyEntries.Path)
 	}
 
 	[Console]::Out.Write(($result | ConvertTo-Json -Depth 4 -Compress))
