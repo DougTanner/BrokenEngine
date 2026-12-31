@@ -313,9 +313,12 @@ under `## Recovery`.
   upstream moved onto `@{upstream}`. Re-enter at step 4 when an engine commit
   lands (including after a private-project refusal), else at step 2's
   `-Prepare`; step 3's check then edits the Plans.
-- `plans.claimed-by-peer` from either script: return its message as a blocker,
-  which main routes per `landing-recovery.md`. Never edit the claimed Plan here
-  or wait for its claim to end.
+- `plans.support-orphan` from either script: rebase and re-enter as the bullet
+  above says, but right after the rebase run
+  `.agents/scripts/Remove-PlanSupportFolder.ps1 -Plan '<folder>.md'` for each
+  folder the message names whose Plan is still absent, add the deleted paths to
+  the landing set, and repeat steps 2 and 3. Return their work as a residual
+  for main to handle per `Documents/Plans/AGENTS.md` `## Plan files`.
 - Reconciliation conflict: resolve under approved invariants and
   [`session-fork-point-repair.md`](../../../references/session-fork-point-repair.md#conflict-resolution),
   return changed paths per step 3 on a meaningful change, and follow

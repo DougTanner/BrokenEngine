@@ -41,5 +41,12 @@ try {
  $removal=Invoke-NextPlanProcess $shell @('-NoProfile','-File',(Join-Path $sharedScripts 'Remove-PlanSupportFolder.ps1'),'-Plan',$heldPlan,'-RepositoryRoot',$context.Worktree) $context.Worktree;$removed=ConvertFrom-NextPlanProcessJson $removal 'Remove-PlanSupportFolder'
  if($removal.ExitCode -ne 0){Add-Diagnostic 'Remove-PlanSupportFolder' ([string]$removed.code) ([string]$removed.folder) ([string]$removed.message);Complete-Workflow 1 'error' 'completion.support-folder-delete-failed' "The Plan terminal state was prepared but its support folder '$supportFolder' was not deleted; restore the session's changed Plan files and that folder with Git, then rerun." 'stop-report-to-user'}
  Set-ChangedPaths (@($prepared.changedPaths)+@($removed.paths)) $context.Worktree
- Complete-Workflow 0 'pass' 'ok' 'Plan terminal state prepared; finalization is the mandatory next action.' 'finalize-changes'
+ # A sync after the claim can bring in a peer's Plan change without a conflict. The deletion is uncommitted, so HEAD still holds that text. ConvertFrom-Json made claimedAt a DateTime, whose plain string conversion drops the time zone.
+ $message='Plan terminal state prepared; finalization is the mandatory next action.'
+ $claimPoint="HEAD@{$($claimStatus.claimedAt.ToString('yyyy-MM-ddTHH:mm:ssZ',[cultureinfo]::InvariantCulture))}"
+ $planRepository='.';$planPath=$heldPlan;if($heldPlan -cmatch '^(Projects/[^/]+)/(.+)$'){$planRepository=$Matches[1];$planPath=$Matches[2]}
+ $planPaths=@($planPath,$planPath.Substring(0,$planPath.Length-'.md'.Length))
+ $comparison=Invoke-NextPlanProcess 'git' (@('-C',$planRepository,'diff','--quiet',$claimPoint,'HEAD','--')+$planPaths) $context.Worktree
+ if($comparison.ExitCode -ne 0){$finding=if($comparison.ExitCode -eq 1){'The Plan or its support folder changed after it was claimed'}else{'Git could not tell whether the Plan or its support folder changed after it was claimed'};$message="$finding; read ``git -C $planRepository diff '$claimPoint' HEAD -- $($planPaths -join ' ')`` first. $message"}
+ Complete-Workflow 0 'pass' 'ok' $message 'finalize-changes'
 } catch {if(Get-Command Test-NextPlanStateBlocker -ErrorAction SilentlyContinue){if(Test-NextPlanStateBlocker $_){Complete-Workflow 2 'blocked' 'completion.context-conflict' $_.Exception.Message 'stop-report-to-user'}};Complete-Workflow 1 'error' 'completion.failed' $_.Exception.Message 'stop-report-to-user'}

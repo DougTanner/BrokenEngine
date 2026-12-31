@@ -4,8 +4,7 @@
 # scripts of the private projects this landing's batch marker names (postLanding). Exit 0 means the caller reports LANDED;
 # exit 2 may report a post-advance blocker but still carries the authoritative lock-cleanup state.
 #
-# Only with -ReleasePlanClaim does the landing delete this session's Plan claim. Without it the candidate gate can still
-# read claims, when the landing rewrites a queued Plan (Test-FinalizePlanDependencies).
+# Only with -ReleasePlanClaim does the landing delete this session's Plan claim.
 [CmdletBinding()]
 param(
 	[Parameter(Mandatory)][string] $CurrentWorktree,
@@ -461,7 +460,7 @@ function New-FrozenReplacementCommit([string] $Tree, [string] $Parent) {
 
 # The landing commit: the approved source tree plus exactly the three generated history files, under
 # the frozen approved commit metadata. It ends by renewing the lease, which fails once the lease has expired,
-# so the claims the candidate gate read still stand at the advance. A failure here restores the branch the
+# so the candidate gate's results still hold at the advance. A failure here restores the branch the
 # internal rebase moved, so the documented re-invocation with the approved arguments still passes strict sanity.
 function New-LandingHistoryCommit {
 	try {
@@ -707,9 +706,9 @@ function Find-LandedCommit([string] $PrimaryHead) {
 }
 
 # Refuses, before any primary change, the commit this attempt advances when the session's review rounds do not
-# cover it (Test-ReviewRoundCoverage) or it would leave a Plan naming a deleted or moved one or rewrite a Plan
-# another session has claimed (Test-FinalizePlanDependencies); a refused rebased commit first puts the branch back
-# on the confirmed one.
+# cover it (Test-ReviewRoundCoverage) or it would leave a Plan naming a deleted or moved one or a support folder
+# without its Plan (Test-FinalizePlanDependencies); a refused rebased commit first puts the branch back on the
+# confirmed one.
 function Assert-LandingCandidateGates {
 	$coverageParameters = @{
 		RepositoryRoot = $script:CurrentIdentity.Worktree
@@ -730,7 +729,7 @@ function Assert-LandingCandidateGates {
 		$restore = Restore-FinalizeBranch $script:CurrentIdentity.Worktree $CurrentBranch $ApprovedSessionCommit
 		if (-not $restore.Restored) { Throw-LandingRestorationUnproven "$($refusal.Message) $($restore.Message)" }
 	}
-	$disposition = if ($refusal.Code.StartsWith('inventory.review-round-')) { 'review-round' } elseif ($refusal.Code -cin @('inventory.mapped-deferral-plan-missing', 'plans.outdated-dependency', 'plans.claimed-by-peer', 'rebase.conflicted')) { 'recovery' } else { 'terminal' }
+	$disposition = if ($refusal.Code.StartsWith('inventory.review-round-')) { 'review-round' } elseif ($refusal.Code -cin @('inventory.mapped-deferral-plan-missing', 'plans.outdated-dependency', 'plans.support-orphan', 'rebase.conflicted')) { 'recovery' } else { 'terminal' }
 	Throw-Landing 2 $refusal.Code $refusal.Message $disposition
 }
 

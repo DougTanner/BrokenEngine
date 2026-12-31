@@ -154,6 +154,10 @@ When primary deletes a Plan file the session has edited, restore the file to
 its session baseline content so the landing takes primary's deletion; never
 carry the edit forward or recreate the Plan.
 
+When primary changes a Plan this session completes or rejects, keep the
+deletion, support folder included, and file any work the change added that this
+session did not do as a new Plan.
+
 An executable plan provides metadata, `# Title`, context, design, critical
 files, a required `## In scope` section naming the specific functions, members,
 or regions to change, required `## Out of scope` boundaries, risk

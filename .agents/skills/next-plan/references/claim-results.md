@@ -232,7 +232,10 @@ one thing to do next, drawn from these seven values:
   the rerun with `-ResumeRetained` is gated by
   [claim-exceptions.md](claim-exceptions.md) `## Retained resume`.
 - `retry-later` — tell the user, and the same command can be run again later.
-- `finalize-changes` — the Plan terminal state is prepared; land the change
+- `finalize-changes` — the Plan terminal state is prepared. When `message` says
+  the Plan changed or Git could not tell, first apply
+  `Documents/Plans/AGENTS.md` `## Plan files`, comparing the Plan and support
+  folder at `HEAD` with the approved plan if its command fails; then land
   through `/finalize-changes`.
 
 Whatever the latest `nextAction` is, the run stops on `claim.plan-mismatch`,

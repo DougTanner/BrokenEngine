@@ -953,68 +953,13 @@ function Get-FinalizePlanDependencyState([object[]] $Records) {
 	return [pscustomobject]@{ Outdated = $outdated.ToArray(); Updated = $updated.ToArray(); Unblocked = $unblocked.ToArray() }
 }
 
-# Refuses a landing that changes what a Plan asks for while a session in another worktree on this computer holds that
-# Plan's claim. Each record is one repository as in Get-FinalizePlanDependencyState. A Plan on both sides counts when its
-# text after line 1 or a file of its support folder differs, or when line 1 does not parse. The claims are read only when
-# a Plan counts, and through the primary checkout: `plan list` refuses a worktree that has diverged from the primary tip.
-# A counted Plan without a row has invalid metadata at that tip, so no session can claim it. Returns as
-# Test-FinalizePlanDependencies does.
-function Test-FinalizePlanClaims([object[]] $Records, [string] $SessionWorktree, [string] $PrimaryWorktree) {
-	$counted = [Collections.Generic.List[string]]::new()
-	foreach ($record in $Records) {
-		if ($record.Base -ceq $record.Head) { continue }
-		$planStatus = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
-		$supportPlans = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-		$plans = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
-		$tokens = (Invoke-FinalizeGit $record.Repository @('diff-tree', '-r', '--no-renames', '--name-status', '-z', $record.Base, $record.Head, '--', 'Documents/Plans')).Split([char] 0, [StringSplitOptions]::RemoveEmptyEntries)
-		for ($index = 0; $index -lt $tokens.Count; $index += 2) {
-			$path = $tokens[$index + 1]
-			if (Test-FinalizePlanPath $path) { $planStatus[$path] = $tokens[$index] }
-			elseif ($path -cmatch '^Documents/Plans/[^/]+/[^/]+(?=/)') { [void] $supportPlans.Add("$($Matches[0]).md") }
-		}
-		$plans.UnionWith($planStatus.get_Keys())
-		$plans.UnionWith($supportPlans)
-		foreach ($path in $plans) {
-			if ($planStatus.ContainsKey($path)) {
-				if ($planStatus[$path] -cin @('A', 'D')) { continue }
-				if (-not $supportPlans.Contains($path)) {
-					$basePlan = Split-FinalizePlanBytes (Get-FinalizeGitBlobBytes $record.Repository "$($record.Base):$path")
-					$headPlan = Split-FinalizePlanBytes (Get-FinalizeGitBlobBytes $record.Repository "$($record.Head):$path")
-					if ($null -ne $basePlan -and $null -ne $headPlan -and [Linq.Enumerable]::SequenceEqual([byte[]]$basePlan.SuffixBytes, [byte[]]$headPlan.SuffixBytes)) { continue }
-				}
-			}
-			elseif (-not (Test-FinalizeGitSuccess $record.Repository @('cat-file', '-e', "$($record.Head):$path"))) { continue }
-			$counted.Add($record.Prefix + $path)
-		}
-	}
-	if ($counted.Count -eq 0) { return $null }
-	try {
-		$common = (Invoke-FinalizeGit $PrimaryWorktree @('rev-parse', '--path-format=absolute', '--git-common-dir')).Trim()
-		$run = Invoke-FinalizeNativeText (Join-Path $PrimaryWorktree 'Tools\WorktreeCli\Platforms\VisualStudio2026\Output\WorktreeCli.exe') @('plan', 'list', '--repo', $common, '--worktree', $PrimaryWorktree) $PrimaryWorktree
-		$listing = ConvertFrom-FinalizeLandingLockJson $run 'plan list'
-		$properties = @($listing.PSObject.Properties.Name)
-		if ($run.ExitCode -ne 0 -or $properties -cnotcontains 'status' -or $listing.status -cne 'ok' -or $properties -cnotcontains 'plans') {
-			throw "plan list failed with exit code $($run.ExitCode): $($run.Stdout.Trim())$($run.Stderr.Trim())"
-		}
-		$claims = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
-		foreach ($row in $listing.plans) { if ($row.PSObject.Properties.Name -ccontains 'claim') { $claims[$row.path] = $row.claim } }
-		$sessionIdentity = Get-FinalizeExistingWindowsIdentity $SessionWorktree 'Session worktree'
-		$held = @($counted | Where-Object { $claims.ContainsKey($_) -and -not (Test-FinalizeExistingIdentityEqual $claims[$_].worktree $sessionIdentity) })
-	}
-	catch {
-		return [pscustomobject]@{ Code = 'plans.claim-check-failed'; Message = "This landing changes what $($counted.Count) queued Plan(s) ask for, and their claims could not be read: $($_.Exception.Message)" }
-	}
-	if ($held.Count -eq 0) { return $null }
-	$message = "'$($held[0])' is claimed by session '$($claims[$held[0]].session)' in '$($claims[$held[0]].worktree)', and this landing changes what it asks for."
-	if ($held.Count -gt 1) { $message += " $($held.Count - 1) more such Plan(s) show a ``claim`` in ``WorktreeCli.exe plan list``." }
-	return [pscustomobject]@{ Code = 'plans.claimed-by-peer'; Message = $message }
-}
-
 # Get-FinalizePlanDependencyState for use under the landing lock, against the live primary tips, and, once it finds no
-# outdated dependency, Test-FinalizePlanClaims on the same records. -EngineCandidate is the single-parent engine commit
-# about to land; -PrivateProjectCandidate holds the '<Name>=<commit>' entries of the batch, each already on, or one commit
-# ahead of, its primary checkout. Every other private project in the primary checkout is read as it stands; one without a
-# commit yet holds no Plan. Returns $null when the landing may proceed, otherwise Code and Message.
+# outdated dependency, the `support-orphan` rule of Get-AgentPlansLayoutViolation on the tree each repository this landing
+# changes would have, because Git merges a Plan's deletion cleanly with a support file added on the other side.
+# -EngineCandidate is the single-parent engine commit about to land; -PrivateProjectCandidate holds the '<Name>=<commit>'
+# entries of the batch, each already on, or one commit ahead of, its primary checkout. Every other private project in the
+# primary checkout is read as it stands; one without a commit yet holds no Plan. Returns $null when the landing may
+# proceed, otherwise Code and Message.
 # Requires AgentScriptCommon.psm1 imported by the caller (Get-AgentPrivateProjectRepositories).
 function Test-FinalizePlanDependencies([string] $SessionWorktree, [string] $PrimaryWorktree, [string] $EngineCandidate, [string[]] $PrivateProjectCandidate) {
 	$engineTip = (Invoke-FinalizeGit $PrimaryWorktree @('rev-parse', 'HEAD')).Trim()
@@ -1056,9 +1001,21 @@ function Test-FinalizePlanDependencies([string] $SessionWorktree, [string] $Prim
 		}
 	}
 	$outdated = @((Get-FinalizePlanDependencyState $records.ToArray()).Outdated)
-	if ($outdated.Count -eq 0) { return Test-FinalizePlanClaims $records.ToArray() $SessionWorktree $PrimaryWorktree }
-	$named = @($outdated | Select-Object -First 3 | ForEach-Object { "'$($_.plan)' names '$($_.dependency)'" }) -join '; '
-	return [pscustomobject]@{ Code = 'plans.outdated-dependency'; Message = "$($outdated.Count) dependsOn name(s) of deleted or moved Plans would remain after this landing, first: $named." }
+	if ($outdated.Count -gt 0) {
+		$named = @($outdated | Select-Object -First 3 | ForEach-Object { "'$($_.plan)' names '$($_.dependency)'" }) -join '; '
+		return [pscustomobject]@{ Code = 'plans.outdated-dependency'; Message = "$($outdated.Count) dependsOn name(s) of deleted or moved Plans would remain after this landing, first: $named." }
+	}
+	$orphanedFolders = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+	foreach ($record in $records) {
+		if ($record.Base -ceq $record.Head) { continue }
+		$paths = (Invoke-FinalizeGit $record.Repository @('ls-tree', '-r', '-z', '--name-only', $record.Head, '--', 'Documents/Plans')).Split([char] 0, [StringSplitOptions]::RemoveEmptyEntries)
+		$listed = [Collections.Generic.HashSet[string]]::new([string[]]$paths, [StringComparer]::Ordinal)
+		foreach ($path in $paths) {
+			if ($path -cmatch '^Documents/Plans/[^/]+/[^/]+(?=/)' -and -not $listed.Contains("$($Matches[0]).md")) { [void] $orphanedFolders.Add($record.Prefix + $Matches[0]) }
+		}
+	}
+	if ($orphanedFolders.Count -eq 0) { return $null }
+	return [pscustomobject]@{ Code = 'plans.support-orphan'; Message = "This landing would leave $($orphanedFolders.Count) support folder(s) without their Plan: '$($orphanedFolders -join "', '")'." }
 }
 
 # Runs the optional Scripts/Invoke-PostLanding.ps1 of each named private project from the session worktree, only when the

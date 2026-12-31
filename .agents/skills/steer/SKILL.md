@@ -107,10 +107,7 @@ Close with the landing result as [`/finalize-changes`](../finalize-changes/SKILL
   and the rule asked for is only reported: it is not written, and no Plan is
   filed for it.
 - This run never deletes a Plan. Repeat step 4 for a request when the landing
-  drops its edit of a Plan because another session finished that Plan first, or
-  stops with `plans.claimed-by-peer`, which
-  [`landing-recovery.md`](../finalize-changes/references/landing-recovery.md)
-  routes.
+  drops its edit of a Plan because another session finished that Plan first.
 
 ### Filing the Plans
 
