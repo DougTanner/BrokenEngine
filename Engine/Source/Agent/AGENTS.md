@@ -85,8 +85,7 @@ whose purpose is to execute a scripted pass/fail scenario itself.
   (`NetworkManager` in game executables; `WSAStartup` in `ModelViewer`) and keep
   it live until after destruction. Construction binds on the startup thread with
   `SO_EXCLUSIVEADDRUSE`, so Windows refuses a second listener on the port. The
-  constructor retries a `WSAEADDRINUSE` bind (Windows can refuse an exclusive
-  bind until the last connection of a closed listener ends) across up to
+  constructor retries a `WSAEADDRINUSE` bind across up to
   `kiMaximumBindAttempts` attempts, `kBindRetryInterval` apart, before throwing
   `std::runtime_error`, and closes the listen socket on unwind if post-bind
   setup fails before `mListenerThread` takes ownership. Only the constructor
