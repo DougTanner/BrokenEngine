@@ -299,11 +299,54 @@ bool BuildPlans(const std::filesystem::path& rRepository, std::wstring_view pref
 	return true;
 }
 
+// Maps the repository path of each file under Documents/Plans to its first line, which holds all the metadata
+// ParsePlanBytes reads.  An empty file and one whose blob is missing get no entry.  Fails when Git fails or its output is
+// malformed.
+static std::optional<std::unordered_map<std::string, std::string>> ReadFirstLinesAtCommit(const std::filesystem::path& rRepository, std::wstring_view commit)
+{
+	RunProcessOptions options;
+	options.uiFlags = kuiRunProcessNoWindow;
+	// The empty pattern matches every line, so -m1 prints the first one.
+	std::optional<ProcessResult> optionalResult = RunGitWithOptions({L"-C", rRepository.wstring(), L"grep", L"-a", L"-z", L"-m1", L"--no-line-number", L"--no-column", L"--no-color", L"-e", L"", std::wstring(commit), L"--", L"Documents/Plans"}, options);
+	// Git exits 1 when no file has a line.
+	if (!optionalResult || optionalResult->uiExitCode > 1)
+	{
+		return std::nullopt;
+	}
+	const std::string& rOutput = optionalResult->output;
+	std::unordered_map<std::string, std::string> firstLines;
+	int64_t iOffset = 0;
+	while (iOffset < std::ssize(rOutput))
+	{
+		// Each record is <commit>:<path>, a NUL, the line, and a line feed.  The line itself can hold a NUL.
+		int64_t iPath = iOffset + std::ssize(commit) + 1;
+		int64_t iPathEnd = static_cast<int64_t>(rOutput.find('\0', static_cast<size_t>(iPath)));
+		if (iPathEnd == -1)
+		{
+			return std::nullopt;
+		}
+		int64_t iLine = iPathEnd + 1;
+		int64_t iLineEnd = static_cast<int64_t>(rOutput.find('\n', static_cast<size_t>(iLine)));
+		if (iLineEnd == -1)
+		{
+			return std::nullopt;
+		}
+		firstLines.emplace(rOutput.substr(static_cast<size_t>(iPath), static_cast<size_t>(iPathEnd - iPath)), rOutput.substr(static_cast<size_t>(iLine), static_cast<size_t>(iLineEnd - iLine)));
+		iOffset = iLineEnd + 1;
+	}
+	return firstLines;
+}
+
 bool BuildPlansAtCommit(const std::filesystem::path& rRepository, std::wstring_view commit, std::wstring_view prefix, std::unordered_map<std::wstring, Plan>& rPlans, nlohmann::json& rDiagnostics)
 {
 	// -z keeps paths unambiguous.  Every path still passes the scheduler's stricter canonical check.
-	std::optional<std::string> optionalListing = RunGit({L"-C", rRepository.wstring(), L"ls-tree", L"-rz", L"--full-tree", std::wstring(commit), L"--", L"Documents/Plans"});
+	std::optional<std::string> optionalListing = RunGit({L"-C", rRepository.wstring(), L"ls-tree", L"-rz", L"-l", L"--full-tree", std::wstring(commit), L"--", L"Documents/Plans"});
 	if (!optionalListing)
+	{
+		return false;
+	}
+	std::optional<std::unordered_map<std::string, std::string>> optionalFirstLines = ReadFirstLinesAtCommit(rRepository, commit);
+	if (!optionalFirstLines)
 	{
 		return false;
 	}
@@ -342,12 +385,15 @@ bool BuildPlansAtCommit(const std::filesystem::path& rRepository, std::wstring_v
 		}
 		else
 		{
-			std::optional<std::string> optionalBytes = RunGit({L"-C", rRepository.wstring(), L"show", std::wstring(commit) + L":" + repositoryPath});
-			if (!optionalBytes)
+			auto it = optionalFirstLines->find(std::string(entry.substr(static_cast<size_t>(iTab + 1))));
+			bool bHasFirstLine = it != optionalFirstLines->end();
+			// Without a first line, only a Plan of size 0 is empty.  Any other could not be read, and reporting it as
+			// invalid would let healing delete its live claim.
+			if (!bHasFirstLine && !entry.substr(0, static_cast<size_t>(iTab)).ends_with(" 0"))
 			{
 				return false;
 			}
-			ParsePlanBytes(plan, *optionalBytes);
+			ParsePlanBytes(plan, bHasFirstLine ? std::string_view(it->second) : std::string_view());
 			if (!plan.bValid)
 			{
 				ReportInvalidMetadata(plan, rDiagnostics);

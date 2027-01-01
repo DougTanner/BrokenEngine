@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/compile",
+  "symptom": "builder handoff does not name the built WorktreeCli candidate path, so main briefed a later check with the unedited executable",
+  "date": "2027-01-01",
+  "sessionBranch": "claude/7b8431aa-4fe7-40dc-92dc-2778e8c99a5c",
+  "evidence": "Selector: acceptance-check brief after a WorktreeCli Release build. Result: main named Tools/WorktreeCli/Platforms/VisualStudio2026/Output/WorktreeCli.exe, whose hash matched the old program; the candidate was Temp/AgentToolsCandidate/WorktreeCli.exe. Cost: the worker resolved the path from the build envelope and the next brief had to be corrected."
+}
