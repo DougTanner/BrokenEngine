@@ -388,12 +388,13 @@ function Test-AgentDataInputPath([string] $Path, [string] $Project) {
 }
 
 # The paths that differ, committed, staged, unstaged, or untracked, from commit Base in Root and, for a private project's
-# Repository (a Get-AgentProjectRepository record), from ProjectCommit in it, and that Test-AgentDataInputPath accepts
-# for that project: relative to Root, '/'-separated, unique, in ordinal order.
-function Get-AgentDataInputChanges([string] $Root, [string] $Base, [object] $Repository, [string] $ProjectCommit) {
+# Repository (a Get-AgentProjectRepository record, or null for Root alone), from ProjectCommit in it: relative to Root,
+# '/'-separated, unique, in ordinal order. A moved file gives both its paths, because only the old one may still be named
+# by a project file.
+function Get-AgentChangedPaths([string] $Root, [string] $Base, [object] $Repository, [string] $ProjectCommit) {
 	$paths = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
 	$scans = @([pscustomobject]@{ Root = $Root; Commit = $Base; Prefix = '' })
-	if ($Repository.Prefix.Length -gt 0) { $scans += [pscustomobject]@{ Root = $Repository.Root; Commit = $ProjectCommit; Prefix = $Repository.Prefix } }
+	if ($null -ne $Repository -and $Repository.Prefix.Length -gt 0) { $scans += [pscustomobject]@{ Root = $Repository.Root; Commit = $ProjectCommit; Prefix = $Repository.Prefix } }
 	foreach ($scan in $scans) {
 		foreach ($arguments in @(
 			[string[]]@('-c', 'core.quotepath=false', '-C', $scan.Root, 'diff', '--name-only', '--no-renames', $scan.Commit, '--'),
@@ -404,12 +405,16 @@ function Get-AgentDataInputChanges([string] $Root, [string] $Base, [object] $Rep
 			foreach ($line in ($run.Stdout -split "`n")) {
 				$path = $line.Trim().Replace('\', '/')
 				if ($path.Length -eq 0) { continue }
-				$path = "$($scan.Prefix)$path"
-				if (Test-AgentDataInputPath $path $Repository.Name) { [void] $paths.Add($path) }
+				[void] $paths.Add("$($scan.Prefix)$path")
 			}
 		}
 	}
 	return [string[]]@($paths)
+}
+
+# The Get-AgentChangedPaths paths that Test-AgentDataInputPath accepts for Repository's project.
+function Get-AgentDataInputChanges([string] $Root, [string] $Base, [object] $Repository, [string] $ProjectCommit) {
+	return [string[]]@(Get-AgentChangedPaths $Root $Base $Repository $ProjectCommit | Where-Object { Test-AgentDataInputPath $_ $Repository.Name })
 }
 
 # The stamp of the bootstrap Shared-data refresh that last exported the Project's data, beside its Output\Data under Root.
@@ -1372,4 +1377,4 @@ function Get-AgentInstanceMutexName([Parameter(Mandatory)][ValidateSet('server',
 	return 'Broken Engine Client'
 }
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentProjectRepository, Get-AgentPrivateProjectRepositories, Test-AgentProjectAutonomousMode, Test-AgentSessionAutonomousMode, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, ConvertTo-AgentCandidatePath, Get-AgentPlanSectionPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessScriptProcesses, Stop-AgentHarnessOrphanScriptProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentInstanceMutexName
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentProjectRepository, Get-AgentPrivateProjectRepositories, Test-AgentProjectAutonomousMode, Test-AgentSessionAutonomousMode, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentChangedPaths, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, ConvertTo-AgentCandidatePath, Get-AgentPlanSectionPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessScriptProcesses, Stop-AgentHarnessOrphanScriptProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentInstanceMutexName

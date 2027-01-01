@@ -105,16 +105,6 @@ function Get-ContextCanonicalDirectory([string] $Path, [string] $Code, [string] 
 	return $canonical
 }
 
-function Get-ContextNormalizedPaths([string] $Text) {
-	$paths = [Collections.Generic.List[string]]::new()
-	foreach ($line in ($Text -split "`n")) {
-		$value = $line.TrimEnd("`r").Trim()
-		if ($value.Length -eq 0) { continue }
-		$paths.Add($value.Replace('\', '/'))
-	}
-	return $paths
-}
-
 function Read-ContextVcxprojItems([string] $Root, [string] $VcxprojRelativePath) {
 	$fullVcxprojPath = Join-Path $Root $VcxprojRelativePath
 	if (-not (Test-Path -LiteralPath $fullVcxprojPath -PathType Leaf)) { return $null }
@@ -350,29 +340,20 @@ try {
 	}
 	$script:Result.baseline = $resolvedBaseline
 
-	# In each repository one baseline diff covers committed, staged, and unstaged tracked changes; ls-files adds
-	# untracked files. The engine ignores a private project's nested repository, which is listed on its own from its
-	# own baseline, because the engine baseline names no commit there: a linked worktree's merge base with the
-	# upstream, and HEAD in the primary, whose landed commits can be ahead of the upstream. The private diff lists both
-	# paths of a moved file, because only the old one may still be named by a project file.
-	$scans = @(@{ Root = $root; Commit = $resolvedBaseline; Prefix = ''; DiffOptions = @() })
+	# A private project's nested repository is listed from its own baseline, because the engine baseline names no commit
+	# there: a linked worktree's merge base with the upstream, and HEAD in the primary, whose landed commits can be ahead
+	# of the upstream.
+	$projectRepository = $null
+	$projectBaseline = 'HEAD'
 	if ($null -ne $script:Result.project) {
 		$projectRepository = Get-AgentProjectRepository $root $script:Result.project
-		if ($projectRepository.Prefix.Length -gt 0) {
-			$projectBaseline = 'HEAD'
-			if ($script:Result.isLinkedWorktree) {
-				$mergeBaseResponse = Invoke-ContextGit @('-C', $projectRepository.Root, 'merge-base', 'HEAD', '@{upstream}')
-				if ($mergeBaseResponse.ExitCode -eq 0) { $projectBaseline = $mergeBaseResponse.Stdout.Trim() }
-			}
-			$scans += @{ Root = $projectRepository.Root; Commit = $projectBaseline; Prefix = $projectRepository.Prefix; DiffOptions = @('--no-renames') }
+		if ($projectRepository.Prefix.Length -gt 0 -and $script:Result.isLinkedWorktree) {
+			$mergeBaseResponse = Invoke-ContextGit @('-C', $projectRepository.Root, 'merge-base', 'HEAD', '@{upstream}')
+			if ($mergeBaseResponse.ExitCode -eq 0) { $projectBaseline = $mergeBaseResponse.Stdout.Trim() }
 		}
 	}
-	$changed = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
-	foreach ($scan in $scans) {
-		$diffText = Get-ContextGitText (@('-c', 'core.quotepath=false', '-C', $scan.Root, 'diff', '--name-only') + $scan.DiffOptions + @($scan.Commit, '--')) 'changed-paths.unavailable' 'Could not list changed paths:'
-		$untrackedText = Get-ContextGitText @('-c', 'core.quotepath=false', '-C', $scan.Root, 'ls-files', '--others', '--exclude-standard') 'changed-paths.unavailable' 'Could not list untracked files:'
-		foreach ($path in (Get-ContextNormalizedPaths "$diffText`n$untrackedText")) { [void] $changed.Add("$($scan.Prefix)$path") }
-	}
+	try { [string[]] $changed = @(Get-AgentChangedPaths $root $resolvedBaseline $projectRepository $projectBaseline) }
+	catch { Stop-CompileContext 'changed-paths.unavailable' "Could not list changed paths: $($_.Exception.Message)" }
 
 	$script:Result.changedPathCount = $changed.Count
 	$script:Result.changedPathsTruncated = $changed.Count -gt $script:MaximumReportedPaths
