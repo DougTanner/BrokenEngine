@@ -4,8 +4,8 @@
 # landing lease the caller already holds, validates the lease and every supplied approval receipt across an ordered
 # batch of -ProjectSpec entries ('<Name>|<ApprovedCommit>', plus '|<ApprovalReviewResultFile>' for a SmartGit review
 # the user asked for), rebases onto moved upstreams only for
-# identical patches, checks combined review-round coverage, that no Plan would keep naming a deleted or moved one, and
-# that no support folder would stay without its Plan, and fast-forwards each primary checkout from its clone;
+# identical patches, checks combined review-round coverage and that no Plan would keep naming a moved one,
+# and fast-forwards each primary checkout from its clone;
 # already-landed projects are skipped idempotently on retry via ancestry, and the Plan claim and review-round chains are
 # released only after every project in the batch has landed. Without an engine commit it then releases the caller's lease
 # (lock.released) and runs the post-landing script of each project this run landed (postLanding); a failure in either
@@ -498,8 +498,8 @@ try {
 		}
 	}
 
-	# Combined review-round coverage, Plan dependency, and support folder checks across all projects in the batch (and engine
-	# commit if present), so a refusal comes before the first project lands.
+	# Combined review-round coverage and moved Plan name checks across all projects in the batch (and engine commit if
+	# present), so a refusal comes before the first project lands.
 	$privateCandidates = @($batch | ForEach-Object { "$($_.Name)=$($_.LandCommit)" })
 	$landedBases = [Collections.Generic.List[string]]::new()
 	foreach ($entry in $batch) {
@@ -526,7 +526,7 @@ try {
 		if ($restoreErrors.Count -gt 0) {
 			Complete-FinalizePrivateProject 2 'blocked' 'rebase.abort-failed' "$($refusal.Message) Restore failures: $($restoreErrors -join '; ')"
 		}
-		$disposition = if ($refusal.Code.StartsWith('inventory.review-round-')) { 'review-round' } elseif ($refusal.Code -cin @('inventory.mapped-deferral-plan-missing', 'plans.outdated-dependency', 'plans.support-orphan', 'rebase.conflicted')) { 'recovery' } else { 'terminal' }
+		$disposition = if ($refusal.Code.StartsWith('inventory.review-round-')) { 'review-round' } elseif ($refusal.Code -cin @('inventory.mapped-deferral-plan-missing', 'plans.outdated-dependency', 'rebase.conflicted')) { 'recovery' } else { 'terminal' }
 		Complete-FinalizePrivateProject 2 'blocked' $refusal.Code $refusal.Message $disposition
 	}
 

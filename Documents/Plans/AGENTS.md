@@ -50,9 +50,12 @@ newest by `(createdUtc descending, normalized path)`, restricted to one `tier`,
 or to a list of Plans, when a bare claim names them. A plan's priority is its
 written number or, when higher, that of a valid plan at the target tip that
 waits on it, directly or through other plans. Existing valid dependencies block
-a child; a missing dependency is a satisfied stale edge notice. A plan is
-excluded without blocking other plans when its metadata is invalid, its
-dependencies form a cycle, or it is absent or invalid at the target tip, which
+a child. A missing dependency, such as the name of a finished Plan, is a
+satisfied stale edge notice: it blocks nothing while no Plan stands at that
+path, though the child's other existing dependencies still block, and a new Plan
+created at that path blocks the child until it is finished. A plan is excluded
+without blocking other plans when its metadata is invalid, its dependencies form
+a cycle, or it is absent or invalid at the target tip, which
 `Tools/WorktreeCli/AGENTS.md` `## Executable and Commands` defines. A session
 whose target is a shared branch also excludes every private project Plan and
 every inherited main Plan, one present at the merge base of the target tip and
@@ -99,11 +102,13 @@ in the Git worktree, and the landing gate then removes its name from every other
 Plan's `dependsOn`, or puts in the new path when Git shows the Plan moved with
 its `createdUtc` unchanged
 (`.agents/skills/finalize-changes/references/landing-acceptance-table.md`
-`## Executable Plan check`). After landing succeeds, the local claim record is
-deleted; after a landing on primary, the remote ref stays until primary is
-pushed, so no other computer starts the finished Plan again unasked. The
-**Lifetime** item of `Tools/WorktreeCli/AGENTS.md` `### Remote claim refs`
-states the remote ref cleanup for each target branch.
+`## Executable Plan check`). When another session's landing leaves a Plan naming
+a finished one after that check, the name stays until a later landing changes
+the Plan holding it. After landing succeeds, the local claim record is deleted;
+after a landing on primary, the remote ref stays until primary is pushed, so no
+other computer starts the finished Plan again unasked. The **Lifetime** item of
+`Tools/WorktreeCli/AGENTS.md` `### Remote claim refs` states the remote ref
+cleanup for each target branch.
 
 ## Plan files
 
@@ -149,7 +154,10 @@ with
 `pwsh -NoProfile -NonInteractive -File .agents/scripts/Remove-PlanSupportFolder.ps1 -Plan '<Plan path>'`,
 never with a deletion command of your own; `/next-plan`'s claim exit runs it for
 every Plan it completes or rejects, and a Plan removed by hand takes its folder
-through it too.
+through it too. Before that script deletes a support folder whose Plan is
+already gone, which a claim reports
+(`.agents/skills/next-plan/references/claim-results.md`), read its files and
+file any work in them that is not done as a new Plan.
 
 When primary deletes a Plan file the session has edited, restore the file to
 its session baseline content so the landing takes primary's deletion; never

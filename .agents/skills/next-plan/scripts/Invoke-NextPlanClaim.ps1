@@ -37,6 +37,8 @@ function Complete-Claim([int]$ExitCode,[string]$Status,[string]$Code,[string]$Me
 	$result.status=$Status;$result.code=$Code;$result.message=$Message
 	if($null -ne $result.claim -and $Status -cne 'pass'){$result.message+=" This session's claim on '$($result.claim.plan)' remains held."}
 	foreach($failure in $remoteReleaseFailures){$result.message+=" $failure"}
+	# A run that passes after reading the layout found no violation other than support-orphan.
+	if($Status -ceq 'pass' -and $result.Contains('integrity') -and $result.integrity.totalCount -ne 0){$result.message+=" $($result.integrity.totalCount) support folder(s) stand without their Plan (first: '$($result.integrity.items[0].path)'); report each listed integrity item to the user."}
 	$result.nextAction=$NextAction
 	$totalMs=$landingWaitClock.ElapsedMilliseconds
 	if($Status -cne 'pass' -or $totalMs -ge 15000){
@@ -670,10 +672,12 @@ try {
   if($validate.ExitCode -eq 1 -and $validateCode -ceq 'guard-unavailable'){Complete-Claim 1 'error' 'scheduler.guard-unavailable' "The plan scheduler lock storage is unusable; $(Get-ClaimWaitOutcomePhrase). Tell the user - this is not a Plan metadata problem." 'stop-report-to-user'}
   if($validate.ExitCode -ne 0){$exit=if($validate.ExitCode -eq 2){2}else{1};Complete-Claim $exit $(if($exit -eq 2){'blocked'}else{'error'}) 'plan.validation-failed' 'Plan validation failed.' 'stop-report-to-user'}
   # WorktreeCli reads every .md under Documents/Plans/ as a plan document, and one without valid metadata can fail every
-  # plan complete|reject, so a layout violation or an invalid-metadata diagnostic stops the run before any claim.
+  # plan complete|reject, so a layout violation or an invalid-metadata diagnostic stops the run before any claim. A support
+  # folder without its Plan is only reported: nothing reads its files, and a .md in one is its own violation.
   $violations=@(Get-AgentPlansLayoutViolation -RepositoryRoot $context.Worktree);$result.integrity=[ordered]@{totalCount=$violations.Count;items=@($violations|Select-Object -First 16);truncated=($violations.Count -gt 16)}
   $invalidMetadata=@(@($projection['diagnostics'])|Where-Object{$null -ne $_ -and $_.PSObject.Properties.Name -ccontains 'code' -and [string]$_.code -ceq 'invalid-metadata'})
-  if($violations.Count -ne 0 -or $invalidMetadata.Count -ne 0){$firstViolation=if($violations.Count -ne 0){" (first: $($violations[0].rule) '$($violations[0].path)')"}else{''};$firstInvalid=if($invalidMetadata.Count -ne 0 -and $invalidMetadata[0].PSObject.Properties.Name -ccontains 'plan'){" (first: '$([string]$invalidMetadata[0].plan)')"}else{''};Complete-Claim 2 'blocked' 'claim.plans-integrity' "Documents/Plans/ holds $($violations.Count) layout violation(s)$firstViolation and $($invalidMetadata.Count) invalid-metadata diagnostic(s)$firstInvalid; $(Get-ClaimWaitOutcomePhrase). Report each listed integrity item and diagnostic to the user." 'stop-report-to-user'}
+  $stopping=@($violations|Where-Object{$_.rule -cne 'support-orphan'})
+  if($stopping.Count -ne 0 -or $invalidMetadata.Count -ne 0){$firstViolation=if($stopping.Count -ne 0){" (first: $($stopping[0].rule) '$($stopping[0].path)')"}else{''};$firstInvalid=if($invalidMetadata.Count -ne 0 -and $invalidMetadata[0].PSObject.Properties.Name -ccontains 'plan'){" (first: '$([string]$invalidMetadata[0].plan)')"}else{''};Complete-Claim 2 'blocked' 'claim.plans-integrity' "Blocking problems in Documents/Plans/: $($stopping.Count) layout violation(s)$firstViolation and $($invalidMetadata.Count) invalid-metadata diagnostic(s)$firstInvalid; $(Get-ClaimWaitOutcomePhrase). Report each listed integrity item and diagnostic to the user." 'stop-report-to-user'}
   if($null -ne $pattern){
    $listed=Get-PlanListing $context
    if($listed.ExitCode -ne 0){Complete-PlanListFailure $listed}

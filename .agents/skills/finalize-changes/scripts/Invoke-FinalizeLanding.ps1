@@ -706,9 +706,8 @@ function Find-LandedCommit([string] $PrimaryHead) {
 }
 
 # Refuses, before any primary change, the commit this attempt advances when the session's review rounds do not
-# cover it (Test-ReviewRoundCoverage) or it would leave a Plan naming a deleted or moved one or a support folder
-# without its Plan (Test-FinalizePlanDependencies); a refused rebased commit first puts the branch back on the
-# confirmed one.
+# cover it (Test-ReviewRoundCoverage) or it would leave a Plan naming a moved one (Test-FinalizePlanDependencies); a
+# refused rebased commit first puts the branch back on the confirmed one.
 function Assert-LandingCandidateGates {
 	$coverageParameters = @{
 		RepositoryRoot = $script:CurrentIdentity.Worktree
@@ -729,7 +728,7 @@ function Assert-LandingCandidateGates {
 		$restore = Restore-FinalizeBranch $script:CurrentIdentity.Worktree $CurrentBranch $ApprovedSessionCommit
 		if (-not $restore.Restored) { Throw-LandingRestorationUnproven "$($refusal.Message) $($restore.Message)" }
 	}
-	$disposition = if ($refusal.Code.StartsWith('inventory.review-round-')) { 'review-round' } elseif ($refusal.Code -cin @('inventory.mapped-deferral-plan-missing', 'plans.outdated-dependency', 'plans.support-orphan', 'rebase.conflicted')) { 'recovery' } else { 'terminal' }
+	$disposition = if ($refusal.Code.StartsWith('inventory.review-round-')) { 'review-round' } elseif ($refusal.Code -cin @('inventory.mapped-deferral-plan-missing', 'plans.outdated-dependency', 'rebase.conflicted')) { 'recovery' } else { 'terminal' }
 	Throw-Landing 2 $refusal.Code $refusal.Message $disposition
 }
 

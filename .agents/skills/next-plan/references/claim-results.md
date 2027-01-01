@@ -92,8 +92,9 @@ A claim run that passes validation also carries an `integrity` object:
 `totalCount` violations of the
 [`Documents/Plans/AGENTS.md`](../../../../Documents/Plans/AGENTS.md)
 `## Plan files` layout rules in the session tree and its private project clones,
-the first few as `rule`/`path` items, and `truncated`. Any violation, or any
-`validation` diagnostic with code `invalid-metadata`, stops the run as
+the first few as `rule`/`path` items, and `truncated`. Any `validation`
+diagnostic with code `invalid-metadata`, or any violation except
+`support-orphan`, whose folder that section says how to handle, stops the run as
 `claim.plans-integrity`, exit 2, with `status: blocked` and
 `nextAction: stop-report-to-user`, before any Plan is claimed. Main reports
 each listed item and diagnostic to the user in its next message.

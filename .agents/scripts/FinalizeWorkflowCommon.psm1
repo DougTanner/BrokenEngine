@@ -953,9 +953,9 @@ function Get-FinalizePlanDependencyState([object[]] $Records) {
 	return [pscustomobject]@{ Outdated = $outdated.ToArray(); Updated = $updated.ToArray(); Unblocked = $unblocked.ToArray() }
 }
 
-# Get-FinalizePlanDependencyState for use under the landing lock, against the live primary tips, and, once it finds no
-# outdated dependency, the `support-orphan` rule of Get-AgentPlansLayoutViolation on the tree each repository this landing
-# changes would have, because Git merges a Plan's deletion cleanly with a support file added on the other side.
+# Get-FinalizePlanDependencyState for use under the landing lock, against the live primary tips. Only the name of a moved
+# Plan is refused: the scheduler ignores a name that is not live, so a Plan waiting for the moved one would look ready. A
+# finished Plan's name may remain: that prerequisite is done, so it is right that the name no longer blocks.
 # -EngineCandidate is the single-parent engine commit about to land; -PrivateProjectCandidate holds the '<Name>=<commit>'
 # entries of the batch, each already on, or one commit ahead of, its primary checkout. Every other private project in the
 # primary checkout is read as it stands; one without a commit yet holds no Plan. Returns $null when the landing may
@@ -1000,22 +1000,10 @@ function Test-FinalizePlanDependencies([string] $SessionWorktree, [string] $Prim
 			$records.Add([pscustomobject]@{ Prefix = $project.Prefix; Repository = $project.Root; Base = $tip; Head = $tip })
 		}
 	}
-	$outdated = @((Get-FinalizePlanDependencyState $records.ToArray()).Outdated)
-	if ($outdated.Count -gt 0) {
-		$named = @($outdated | Select-Object -First 3 | ForEach-Object { "'$($_.plan)' names '$($_.dependency)'" }) -join '; '
-		return [pscustomobject]@{ Code = 'plans.outdated-dependency'; Message = "$($outdated.Count) dependsOn name(s) of deleted or moved Plans would remain after this landing, first: $named." }
-	}
-	$orphanedFolders = [Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
-	foreach ($record in $records) {
-		if ($record.Base -ceq $record.Head) { continue }
-		$paths = (Invoke-FinalizeGit $record.Repository @('ls-tree', '-r', '-z', '--name-only', $record.Head, '--', 'Documents/Plans')).Split([char] 0, [StringSplitOptions]::RemoveEmptyEntries)
-		$listed = [Collections.Generic.HashSet[string]]::new([string[]]$paths, [StringComparer]::Ordinal)
-		foreach ($path in $paths) {
-			if ($path -cmatch '^Documents/Plans/[^/]+/[^/]+(?=/)' -and -not $listed.Contains("$($Matches[0]).md")) { [void] $orphanedFolders.Add($record.Prefix + $Matches[0]) }
-		}
-	}
-	if ($orphanedFolders.Count -eq 0) { return $null }
-	return [pscustomobject]@{ Code = 'plans.support-orphan'; Message = "This landing would leave $($orphanedFolders.Count) support folder(s) without their Plan: '$($orphanedFolders -join "', '")'." }
+	$moved = @((Get-FinalizePlanDependencyState $records.ToArray()).Outdated | Where-Object { $null -ne $_.movedTo })
+	if ($moved.Count -eq 0) { return $null }
+	$named = @($moved | Select-Object -First 3 | ForEach-Object { "'$($_.plan)' names '$($_.dependency)'" }) -join '; '
+	return [pscustomobject]@{ Code = 'plans.outdated-dependency'; Message = "$($moved.Count) dependsOn name(s) of moved Plans would remain after this landing, first: $named." }
 }
 
 # Runs the optional Scripts/Invoke-PostLanding.ps1 of each named private project from the session worktree, only when the

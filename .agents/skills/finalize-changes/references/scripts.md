@@ -339,11 +339,11 @@ genuine meaning change reruns it and overwrites the artifact.
   session branch on the confirmed commit, a commit `Test-ReviewRoundCoverage`
   (`.agents/scripts/SessionChangeInventory.psm1`) reports uncovered or
   `Test-FinalizePlanDependencies`
-  (`.agents/scripts/FinalizeWorkflowCommon.psm1`) reports as leaving an outdated
-  Plan dependency or a support folder without its Plan, with that function's
-  code; `Invoke-FinalizePrivateProject.ps1 -Land` applies both checks
-  across every private project commit in the batch (and the engine commit when
-  present), rolling back rebased clones on refusal. With
+  (`.agents/scripts/FinalizeWorkflowCommon.psm1`) reports as leaving a Plan that
+  names a moved Plan, with that function's code;
+  `Invoke-FinalizePrivateProject.ps1 -Land` applies both checks across every
+  private project commit in the batch (and the engine commit when present),
+  rolling back rebased clones on refusal. With
   `-MappedDeferralPlanPaths`, `Test-ReviewRoundCoverage` also verifies each path
   as a regular file (`100644`/`100755`) in its owning repository's
   candidate/rebased commit (in-set) or primary `HEAD` (out-of-set), refusing
