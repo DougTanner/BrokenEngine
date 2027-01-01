@@ -104,7 +104,7 @@ below that `## Inputs` selects:
 Classification: Tier 1 | Tier 2 | Tier 3 — trigger, with repository-path:line evidence
 Candidate zero: <`Mechanism` through `Pays off when` rows per `.agents/skills/plan-alternatives/SKILL.md` `## Handoff`; `Mechanism` obeys the `/plan-alternatives` brief exclusions in the Prepare and explore alternatives step of `.agents/references/change-workflow.md` and names neither the plan file nor its `Temp/` snapshot; `none` at Tier 1 or when no plan was prepared>
 Pre-edit checks: <criterion-id> — <executor> — <build and Local form, or none> — <plan-review | defer-implement (<reason>)> [— changed] | none
-Harness checks: no | yes — <required /compile targets, configurations, and game project when relevant>
+Harness checks: no | yes — <comma-separated criterion IDs> — <required /compile targets, configurations, and game project when relevant>
 Edit-interleaved checks: <comma-separated criterion IDs> | none
 Approval summary: <`unchanged` from a card update that changed neither section; otherwise two single-line rows (`What does this plan do: <text>` and `Why this is good for the codebase: <text>`); `none` when no plan was prepared>
 ```
@@ -117,11 +117,11 @@ append `— changed` to any row added, replaced, or whose steps, expected
 observation, or `Local` form changed. If those rows would overflow
 `subagent-handoff.md`'s cap, move only them to `## Pre-edit checks` under
 `Evidence` (never pointing main to `## Execution card`). `Harness checks` is
-`yes` with the `/compile` targets, configurations, and game project needed by
-the card's active-stage [/agent-harness](../agent-harness/SKILL.md) checks
-(`## Inputs`, excluding unedited-tree-only checks) when at least one remains in
-card `Acceptance checks`, else `no`. `Edit-interleaved checks` applies that
-same whole-criterion classification (`/agent-harness` `## Inputs` and
+`yes` with the criterion IDs of the card's active-stage
+[/agent-harness](../agent-harness/SKILL.md) checks (`## Inputs`, excluding
+unedited-tree-only and edit-interleaved checks) and the build values they need,
+or `no` when the card has none. `Edit-interleaved checks` applies that same
+whole-criterion classification (`/agent-harness` `## Inputs` and
 [`/compile`](../compile/SKILL.md) `## Purpose`): comma-separated criterion IDs
 of active-stage card `Acceptance checks` (excluding deferred-stage and
 unedited-tree-only checks) that interleave file edits with builds anywhere —

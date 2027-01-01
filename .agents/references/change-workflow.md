@@ -168,10 +168,11 @@ model and effort settings. Skills name a role and describe the work.
   finding, residual, ambiguity, or check result not answered inline,
   extracting moved `Evidence` sections, and any search, diff (`git show`
   too), or file comparison — to a `locator` (or bundled script). Ask
-  `locator` for one single-line row per finding ID or fact under its role's
-  evidence rules (for moved `Evidence`, pass its `##` selector and ask for
-  each needed item as a fact), plus a verdict only when its quote needs
-  interpretation.
+  `locator` for only the facts the next step uses, one single-line row per
+  finding ID or fact under its role's evidence rules, plus a verdict only
+  when its quote needs interpretation: for moved `Evidence`, pass its `##`
+  selector; for execution-card checks, name the criterion IDs, or the kind
+  (such as visual) when no field gives IDs, and the values needed.
 
 ## IMPORTANT: Change Workflow (YOU MUST follow this when changing anything tracked in this repository)
 
