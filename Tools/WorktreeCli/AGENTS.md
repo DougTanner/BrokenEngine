@@ -31,7 +31,7 @@ never build or modify that output; source changes use the `/compile`
   [scheduler rules that document owns](../../Documents/Plans/AGENTS.md#git-backed-scheduler),
   also reading, as `Projects/<Project>/Documents/Plans` paths, the Plans of
   every nested private project repo in the primary checkout and session
-  worktree, and stores only short-lived machine-local claim records and the
+  worktree, and stores only machine-local claim records and the
   [remote claim refs](#remote-claim-refs), which only `claim-next` and `unclaim`
   read or change. `validate` lints metadata and reports each valid Plan with its
   `tier`, plus excluded plans, stale dependency edges, and healed claims; it
@@ -44,11 +44,11 @@ never build or modify that output; source changes use the `/compile`
   (with optional `priority`, `priorityFrom`, `agentCli`, and `agentCliMismatch`
   under those scheduler rules) as `eligible`, `blocked` naming its unmet
   prerequisites, `excluded` with its diagnostic, or `claimed` with the live
-  claim's session, worktree, and expiry; documents whose metadata never parsed
-  stay in the diagnostics instead of becoming rows, and a claim record it cannot
-  use is ignored rather than deleted. The target tip is the local primary tip,
-  or, for a worktree whose recorded `brokenengine.session.targetBranch` starts
-  with `shared/`, that branch's remote-tracking ref (`ReadSharedTarget`,
+  claim's `session`, `worktree`, and `claimedAt`; documents whose metadata never
+  parsed stay in the diagnostics instead of becoming rows, and a claim record it
+  cannot use is ignored rather than deleted. The target tip is the local primary
+  tip, or, for a worktree whose recorded `brokenengine.session.targetBranch`
+  starts with `shared/`, that branch's remote-tracking ref (`ReadSharedTarget`,
   `ResolveSessionTarget`).
   `list` requires session `HEAD` to be on the target line — an ancestor of,
   equal to, or a descendant of the target tip, the last being the shape a
@@ -118,13 +118,15 @@ document whose marker is absent or unparsable reports `invalid-metadata` naming
 the path.
 
 A local claim records the Plan path, its owner, session, worktree, and branch,
-and its claim and expiry timestamps. It stores no baseline commit, digest, or
+and its claim timestamp. It stores no expiry, baseline commit, digest, or
 lifecycle state, so a session that rebases or advances keeps the claim it holds.
 Healing deletes a record only when it is unreadable, schema-invalid, stored
-under the wrong claim filename, expired, bound to a worktree path that no longer
-resolves, or bound to a Plan that is absent or invalid at the running session's
-target tip, the rule that lets landing delete its own claim best-effort and heal
-a missed delete later. That last reason applies only when the claim's own
+under the wrong claim filename, bound to a worktree that Git no longer has
+registered or whose folder is missing, or bound to a Plan that is absent or
+invalid at the running session's target tip, the rule that lets landing delete
+its own claim best-effort and heal a missed delete later. A claim stays when Git
+cannot list the worktrees or a listed one exists but cannot be resolved
+(`ClaimIsLive`). The target-tip reason applies only when the claim's own
 worktree can be read and records the same target, so no session heals a live
 claim of a session that lands on another branch.
 
@@ -134,9 +136,9 @@ derivation; if either is unavailable, the command returns the existing
 remains per-record, so a later Plan-path hash failure can leave legitimate
 deletions already made for earlier records.
 
-Enumeration skips unreadable, schema-invalid, and expired claim records instead
-of failing on them; for claim-record read/validation, only a directory-scan
-error aborts the operation. Recovery removes only the diagnosed `.lock` file.
+Enumeration skips unreadable and schema-invalid claim records instead of failing
+on them; for claim-record read/validation, only a directory-scan error aborts
+the operation. Recovery removes only the diagnosed `.lock` file.
 Every scheduler change runs under the scheduler guard — a lock only one
 scheduler change holds at a time — and waits up to `kiSchedulerGuardWaitSeconds`
 for it: contention alone reports `busy` as a state conflict, while an unusable
@@ -179,11 +181,12 @@ states the value it expects at the ref, so of two racing computers one wins.
   the ref; when a tip moved meanwhile or that fetch fails, it tries to delete
   the ref and claims nothing.
 - **Takeover.** `--user-authorized-takeover` replaces another computer's ref
-  once its `claimedAt` is at least `kiClaimLifetimeTicks` old, when that
-  computer's local claim has ended too. It overrides neither an unreadable
-  record, nor a Plan the remote changed or deleted, nor a Plan finished here
-  (**Lifetime**). When the other computer's ref disappears during the takeover,
-  the result is `none` without `remoteHold`, and a rerun can claim the Plan.
+  once its `claimedAt` is at least `kiRemoteClaimTakeoverTicks` old; that
+  computer's local claim may still be held then. It overrides neither an
+  unreadable record, nor a Plan the remote changed or deleted, nor a Plan
+  finished here (**Lifetime**). When the other computer's ref disappears during
+  the takeover, the result is `none` without `remoteHold`, and a rerun can claim
+  the Plan.
 - **Lifetime.** A computer's ref stays while its Plan has a local claim file or
   is finished here: finished, rejected, or moved in a commit of a local branch
   with an upstream, and still absent at that branch's tip. That hold ends when

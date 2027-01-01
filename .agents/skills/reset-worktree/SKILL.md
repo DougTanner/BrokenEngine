@@ -52,5 +52,3 @@ the primary tip and rerunning the setup session creation runs.
   the previous run's logs and handoff files; session metadata lives outside
   `Temp` and is preserved (`Initialize-AgentWorktreeSession.ps1` and
   `Get-AgentWorktreeSessionContext` own its storage and derivation).
-- The reset does not change the worktree folder's creation time, which
-  `/cleanup-worktrees` checks for removal.

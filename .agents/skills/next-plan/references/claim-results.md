@@ -21,18 +21,19 @@ owns its later use and storage.
 
 ### Reuse, dirty-worktree, fast-forward, and integrity
 
-A bare or exact request for the Plan this session already holds, when the engine
-and every private project clone are current at their primary tips, returns
-`reused` (`nextAction: prepare`) skipping dirty-worktree and fast-forward gates,
-so held-claim reuse is unaffected by a dirty worktree while `claim.lineCount`
-and `claim.sections` read the working-copy Plan (`Get-PlanSectionMetadata`
-fallback if absent). If either is off its primary tip, it runs the ordinary flow
-below (stopping at its dirty-worktree or divergence gate, or returning `reused`
-with `sync`). An exact request for another Plan follows the mismatch result
-below; a partial pattern needs tree-backed validation and unique-match
-resolution first. Early `reused` carries no `sync` or `retained` and leaves the
-baseline unchanged. If the early lookup is busy or unreadable, the run falls
-through to the ordinary flow, so a later `reused` can carry `sync`.
+A bare or exact request for the Plan this session already holds and the target
+still has, when the engine and every private project clone are current at their
+primary tips, returns `reused` (`nextAction: prepare`) skipping dirty-worktree
+and fast-forward gates, so held-claim reuse is unaffected by a dirty worktree
+while `claim.lineCount` and `claim.sections` read the working-copy Plan
+(`Get-PlanSectionMetadata` fallback if absent). If either is off its primary
+tip, it runs the ordinary flow below (stopping at its dirty-worktree or
+divergence gate, or returning `reused` with `sync`). An exact request for
+another Plan follows the mismatch result below; a partial pattern needs
+tree-backed validation and unique-match resolution first. Early `reused` carries
+no `sync` or `retained` and leaves the baseline unchanged. If the early lookup
+is busy or unreadable, or the target tip no longer has the held Plan, the run
+falls through to the ordinary flow, so a later `reused` can carry `sync`.
 
 Any other claim run, bare or targeted, is refused with `stop-report-to-user`,
 never `resume-with-flag`, when the session worktree or any private project
@@ -43,17 +44,17 @@ the user's options.
 
 Two exceptions proceed and report those uncommitted paths as `retained`:
 
-- That off-tip run when the early lookup reports the held claim, whatever its
-  uncommitted paths. It targets the held Plan, so a claim no longer live at the
-  primary tip ends in `none-available`, in `claim.plan-moved` when the
-  fast-forward renamed the held Plan, in `plan-name-ambiguous` when it removed
-  that Plan and several others contain the typed path, in `plan-name-not-found`
-  when the last Plan containing that path disappears during the run, or in a
-  fresh claim on that same Plan while it is still eligible and, for a bare
-  request, overlaps no Plan another session holds — never on a different Plan. A
-  refusal before Plan validation carries the held claim the early lookup found
-  (with `state: existing` and `message` ending by saying that claim remains
-  held) only while that claim is still live.
+- A bare request or one for the held Plan, in the ordinary flow, when the early
+  lookup reports the held claim, whatever its uncommitted paths. It targets the
+  held Plan, so a claim no longer live at the primary tip ends in
+  `none-available`, in `claim.plan-moved` when the fast-forward renamed the held
+  Plan, in `plan-name-ambiguous` when it removed that Plan and several others
+  contain the typed path, in `plan-name-not-found` when the last Plan containing
+  that path disappears during the run, or in a fresh claim on that same Plan
+  while it is still eligible and, for a bare request, overlaps no Plan another
+  session holds — never on a different Plan. A refusal before Plan validation
+  carries the held claim (with `state: existing` and `message` ending by saying
+  that claim remains held) only when the target tip still has its Plan.
 - An exact `-Plan` request whose every uncommitted path is under a Plans root
   and none is the requested Plan.
 
@@ -121,16 +122,17 @@ rows, then — hiding other-CLI Plans — the first Plans in selection order
 `## Git-backed scheduler`; `-Top` default) as `path`/`state` rows, with optional
 `agentCli`, `priority` (when `RunList` in `Tools/WorktreeCli/PlanScheduler.cpp`
 emits it), `priorityFrom` (the Plan whose number a prerequisite carries),
-`blockedBy` on a blocked row, `diagnostic` on an excluded one, and `claim`
-(`session`, `worktree`, `expiresAt`) on any row with a live claim. It
-deliberately takes its rows from the session worktree's own tree and never moves
-it, so a Plan landed on primary after this session started gets a row only after
-the claim script fast-forwards the session, though a `priorityFrom` can already
-name it. Its eligible and claimed states are likewise an unguarded snapshot of
-this computer's claims only, so a claim run without `-Plan` can skip Plans
-listed as eligible. It gives no reason for one that another session or computer
-holds or the remote changed, but its `message` names one that overlaps a Plan
-another session holds: their `## Critical files` and `## In scope` name at least
+`blockedBy` on a blocked row, `diagnostic` on an excluded one, and, on any row
+with a live claim, the `claim` that `Tools/WorktreeCli/AGENTS.md`
+`## Executable and Commands` defines for `plan list`. It deliberately takes its
+rows from the session worktree's own tree and never moves it, so a Plan landed
+on primary after this session started gets a row only after the claim script
+fast-forwards the session, though a `priorityFrom` can already name it. Its
+eligible and claimed states are likewise an unguarded snapshot of this
+computer's claims only, so a claim run without `-Plan` can skip Plans listed as
+eligible. It gives no reason for one that another session or computer holds or
+the remote changed, but its `message` names one that overlaps a Plan another
+session holds: their `## Critical files` and `## In scope` name at least
 `$overlapFileCutoff` of the same existing files. It compares only claims
 WorktreeCli `plan list` shows, so none on a Plan the session's tree lacks, like
 one only on a shared branch.
@@ -144,11 +146,11 @@ or `-AllowAgentCliMismatch` is passed. The message names the cause: blocked
 results list at most 10 sorted prerequisite paths and an omitted count, excluded
 results carry the matching row or Plan diagnostic (plus `agentCliLock` when
 CLI-locked), and results claimed on this computer carry the `holder` object
-(`session`, `worktree`, `expiresAt`). An exact or held Plan that the run's own
-fast-forward renamed instead yields `claim.plan-moved`, exit 2, with
-`status: blocked` and `nextAction: stop-report-to-user`, carrying the `moved`
-object (`from`, `to`) and a `message` naming the new path, and proves no claim
-is held. A `-UserAuthorizedTakeover` rerun of a claimed result
+(`session`, `worktree`). An exact or held Plan that the run's own fast-forward
+renamed instead yields `claim.plan-moved`, exit 2, with `status: blocked` and
+`nextAction: stop-report-to-user`, carrying the `moved` object (`from`, `to`)
+and a `message` naming the new path, and proves no claim is held. A
+`-UserAuthorizedTakeover` rerun of a claimed result
 ([claim-exceptions.md](claim-exceptions.md) `## Takeover`) claims the Plan
 unless it is also CLI-locked (`## Agent CLI override` there) or another
 computer's claim fails the **Takeover** rule in
@@ -158,9 +160,12 @@ WorktreeCli refuses stops with `claim.takeover-failed` and
 `stop-report-to-user`, still carrying `holder`. Because the listing is a later
 snapshot, an eligible or otherwise unclassifiable result instead directs a
 retry. A run without `-Plan` skips this diagnosis unless it targeted its held
-Plan, which it diagnoses the same way. A partial pattern matching several
-validated executable Plans yields `plan-name-ambiguous`; the matching Plan paths
-are in its `candidates` array.
+Plan and that claim ended. It then ends with that Plan's result when the Plan
+was renamed, when uncommitted work remains, or when an agent CLI lock, the
+remote, or an overlap keeps the Plan from being claimed again; otherwise it
+selects another Plan. A partial pattern matching several validated executable
+Plans yields `plan-name-ambiguous`; the matching Plan paths are in its
+`candidates` array.
 
 If an exact or resolved request differs from the Plan the session already holds,
 or an `-Among` list omits that Plan, the claim result is `claim.plan-mismatch`
@@ -201,13 +206,12 @@ Every claim, deferral, and completion result carries a `nextAction` naming the
 one thing to do next, drawn from these seven values:
 
 - `prepare` — this session holds the claim; continue preparation. On
-  `Invoke-NextPlanClaim.ps1` (`broken-engine-next-plan-claim-result/v18`)
-  results only (not `Complete-NextPlan.ps1`'s `completion.plan-cited`), `claim`
-  also carries `lineCount`, `sections` (`heading`, `startLine`, `endLine` for
-  unfenced `##` headings), `tier` (working-copy metadata `tier`, or `null` when
-  absent/unparsable), and `workflowMode` (`autonomous` | `interactive`). On
-  `completion.plan-cited` the claim stays held: run
-  [step 4](../SKILL.md#steps)'s difference preparation per
+  `Invoke-NextPlanClaim.ps1` results only (not `Complete-NextPlan.ps1`'s
+  `completion.plan-cited`), `claim` also carries `lineCount`, `sections`
+  (`heading`, `startLine`, `endLine` for unfenced `##` headings), `tier`
+  (working-copy metadata `tier`, or `null` when absent/unparsable), and
+  `workflowMode` (`autonomous` | `interactive`). On `completion.plan-cited` the
+  claim stays held: run [step 4](../SKILL.md#steps)'s difference preparation per
   [`prepare-change/SKILL.md`](../../prepare-change/SKILL.md) `## Inputs`
   (`mode: claimed-plan`), step 5, and step 8, skipping the checkpoint for every
   later outcome; step 4's citing-line rule puts each rewrite on the card and

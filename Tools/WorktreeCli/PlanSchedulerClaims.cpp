@@ -85,7 +85,7 @@ bool ValidateClaim(const nlohmann::json& rClaim, std::wstring_view repository, s
 	{
 		return false;
 	}
-	if (rClaim.size() != 9)
+	if (rClaim.size() != 8)
 	{
 		return false;
 	}
@@ -93,12 +93,12 @@ bool ValidateClaim(const nlohmann::json& rClaim, std::wstring_view repository, s
 	{
 		return false;
 	}
-	if (!coordination::JsonIntegerEquals(rClaim["schemaVersion"], 2))
+	if (!coordination::JsonIntegerEquals(rClaim["schemaVersion"], 3))
 	{
 		return false;
 	}
 	std::unordered_map<std::string, std::string> fields;
-	for (const char* pcField : {"repository", "plan", "owner", "session", "worktree", "branch", "claimedAt", "expiresAt"})
+	for (const char* pcField : {"repository", "plan", "owner", "session", "worktree", "branch", "claimedAt"})
 	{
 		if (!ReadRequiredString(rClaim, pcField, fields.try_emplace(pcField).first->second))
 		{
@@ -114,8 +114,7 @@ bool ValidateClaim(const nlohmann::json& rClaim, std::wstring_view repository, s
 		return false;
 	}
 	int64_t iClaimedAt = 0;
-	int64_t iExpiresAt = 0;
-	return ParseCanonicalUtcTimestamp(fields.at("claimedAt"), iClaimedAt) && ParseCanonicalUtcTimestamp(fields.at("expiresAt"), iExpiresAt) && iExpiresAt > iClaimedAt && iExpiresAt - iClaimedAt == kiClaimLifetimeTicks;
+	return ParseCanonicalUtcTimestamp(fields.at("claimedAt"), iClaimedAt);
 }
 
 bool ReadClaim(const std::filesystem::path& rPath, Claim& rClaim)
@@ -137,10 +136,26 @@ bool ReadClaim(const std::filesystem::path& rPath, Claim& rClaim)
 	}
 }
 
-bool ClaimIsLive(const Claim& rClaim)
+// A claim lasts while Git lists its worktree and that folder resolves.  The folder alone proves nothing: git worktree
+// remove drops a worktree from the list even when a file in use keeps its folder.  Without a listing, or when any
+// listed folder cannot be resolved but may exist, the answer is unknown, and every claim counts as live.
+bool ClaimIsLive(const Claim& rClaim, const std::optional<std::vector<std::filesystem::path>>& rOptionalWorktrees)
 {
-	int64_t iExpiry = 0;
-	return coordination::ParseUtcTimestamp(rClaim.json["expiresAt"].get<std::string>(), iExpiry) && iExpiry > static_cast<int64_t>(coordination::CurrentUtcTicks());
+	if (!rOptionalWorktrees)
+	{
+		return true;
+	}
+	std::wstring claimWorktree = Utf8ToWide(rClaim.json["worktree"].get<std::string>());
+	return std::ranges::any_of(*rOptionalWorktrees, [&claimWorktree](const std::filesystem::path& rWorktree)
+	{
+		std::optional<std::wstring> optionalWorktree = coordination::CanonicalizeDirectoryPath(rWorktree.native());
+		if (optionalWorktree)
+		{
+			return *optionalWorktree == claimWorktree;
+		}
+		std::error_code error;
+		return std::filesystem::exists(ExtendedLengthPath(rWorktree), error) || error;
+	});
 }
 
 // Checks both the incomplete-batch marker (persisted across lease release if a multi-repo landing stops mid-batch)
@@ -194,6 +209,7 @@ bool IsLandingOrBatchActive(std::wstring_view repository, bool& rbActive)
 bool HealClaims(const std::filesystem::path& rRoot, std::wstring_view repository, std::wstring_view sharedBranch, const std::unordered_map<std::wstring, Plan>& rPrimaryPlans, bool bLandingInProgress, nlohmann::json& rHealed)
 {
 	std::filesystem::path claims = rRoot / L"claims";
+	std::optional<std::vector<std::filesystem::path>> optionalWorktrees = ListWorktreePaths(repository);
 	std::error_code error;
 	for (std::filesystem::directory_iterator it(ExtendedLengthPath(claims), error), end; !error && it != end; it.increment(error))
 	{
@@ -213,11 +229,7 @@ bool HealClaims(const std::filesystem::path& rRoot, std::wstring_view repository
 			}
 			bRemove = it->path().filename() != optionalClaimPath->filename();
 		}
-		if (!bRemove && !ClaimIsLive(claim))
-		{
-			bRemove = true;
-		}
-		if (!bRemove && !coordination::CanonicalizeDirectoryPath(Utf8ToWide(claim.json["worktree"].get<std::string>())))
+		if (!bRemove && !ClaimIsLive(claim, optionalWorktrees))
 		{
 			bRemove = true;
 		}
@@ -589,46 +601,53 @@ bool ResolvePrivateProjectHeads(const std::filesystem::path& rWorktree, std::vec
 	return true;
 }
 
-// Primary private project repositories sit in the main engine worktree, the first worktree list entry.  A session
-// clone's origin is that same path, so this one rule holds in every session, with or without a clone.
-static std::optional<std::filesystem::path> ResolvePrimaryWorktreePath(std::wstring_view repository)
+// The first entry is the primary worktree, where primary private project repositories sit.  A session clone's origin
+// is that same path, so this one rule holds in every session, with or without a clone.
+std::optional<std::vector<std::filesystem::path>> ListWorktreePaths(std::wstring_view repository)
 {
 	std::optional<std::string> optionalListing = RunGit({L"--git-dir", std::wstring(repository), L"worktree", L"list", L"--porcelain", L"-z"});
-	if (!optionalListing || !optionalListing->starts_with("worktree "))
+	if (!optionalListing)
 	{
 		return std::nullopt;
 	}
-	int64_t iEnd = static_cast<int64_t>(optionalListing->find('\0'));
-	if (iEnd == -1)
+	static constexpr std::string_view kWorktreeField = "worktree ";
+	std::vector<std::filesystem::path> worktrees;
+	for (std::string_view field : SplitTerminatedFields(*optionalListing))
+	{
+		if (field.starts_with(kWorktreeField))
+		{
+			worktrees.emplace_back(Utf8ToWide(field.substr(kWorktreeField.size())));
+		}
+	}
+	if (worktrees.empty())
 	{
 		return std::nullopt;
 	}
-	int64_t iBegin = std::ssize(std::string_view("worktree "));
-	return std::filesystem::path(Utf8ToWide(std::string_view(optionalListing->data() + iBegin, static_cast<size_t>(iEnd - iBegin))));
+	return worktrees;
 }
 
 bool ResolvePrimaryPrivateProjectHeads(std::wstring_view repository, std::vector<PrivateProjectHead>& rHeads, PrivateProjectHeadFailure& rFailure)
 {
 	rFailure = {};
-	std::optional<std::filesystem::path> optionalPrimaryWorktree = ResolvePrimaryWorktreePath(repository);
-	if (!optionalPrimaryWorktree)
+	std::optional<std::vector<std::filesystem::path>> optionalWorktrees = ListWorktreePaths(repository);
+	if (!optionalWorktrees)
 	{
 		return false;
 	}
-	return ResolvePrivateProjectHeads(*optionalPrimaryWorktree, rHeads, rFailure);
+	return ResolvePrivateProjectHeads(optionalWorktrees->at(0), rHeads, rFailure);
 }
 
 bool CollectPrimaryProjectNames(std::wstring_view repository, std::vector<std::wstring>& rProjectNames, PrivateProjectHeadFailure& rFailure)
 {
 	rProjectNames.clear();
 	rFailure = {};
-	std::optional<std::filesystem::path> optionalPrimaryWorktree = ResolvePrimaryWorktreePath(repository);
-	if (!optionalPrimaryWorktree)
+	std::optional<std::vector<std::filesystem::path>> optionalWorktrees = ListWorktreePaths(repository);
+	if (!optionalWorktrees)
 	{
 		return false;
 	}
 	std::vector<PrivateProjectRepository> repositories;
-	if (!FindPrivateProjectRepositories(*optionalPrimaryWorktree, repositories, rFailure))
+	if (!FindPrivateProjectRepositories(optionalWorktrees->at(0), repositories, rFailure))
 	{
 		return false;
 	}
@@ -821,10 +840,6 @@ bool FindSessionClaim(const std::filesystem::path& rRoot, std::wstring_view repo
 		{
 			continue;
 		}
-		if (!ClaimIsLive(claim))
-		{
-			continue;
-		}
 		if (claim.json["owner"].get<std::string>() != WideToUtf8(rArguments.owner) || claim.json["session"].get<std::string>() != WideToUtf8(rArguments.session))
 		{
 			continue;
@@ -839,7 +854,7 @@ bool FindSessionClaim(const std::filesystem::path& rRoot, std::wstring_view repo
 
 void PrintClaim(std::string_view code, std::wstring_view planPath, const nlohmann::json& rClaim)
 {
-	PrintResult({{"status", "ok"}, {"code", code}, {"plan", WideToUtf8(planPath)}, {"owner", rClaim["owner"]}, {"session", rClaim["session"]}, {"worktree", rClaim["worktree"]}, {"branch", rClaim["branch"]}, {"claimedAt", rClaim["claimedAt"]}, {"expiresAt", rClaim["expiresAt"]}}, 2);
+	PrintResult({{"status", "ok"}, {"code", code}, {"plan", WideToUtf8(planPath)}, {"owner", rClaim["owner"]}, {"session", rClaim["session"]}, {"worktree", rClaim["worktree"]}, {"branch", rClaim["branch"]}, {"claimedAt", rClaim["claimedAt"]}}, 3);
 }
 
 } // namespace toolcli

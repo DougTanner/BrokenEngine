@@ -2,14 +2,13 @@
 name: cleanup-worktrees
 description: >-
   Attempt to remove each eligible linked worktree (never the primary checkout)
-  registered to the current Broken Engine repository, wherever it lives, once
-  its folder creation time passes the script's age cutoff, regardless of dirty
-  or unlanded state, reporting any it retains; delete repository-root `Temp/`
-  files and Codex CLI session logs under `~/.codex/sessions` whose last-write
-  time passes the script's age cutoffs, and aged Antigravity CLI conversations.
-  Use this skill manually each morning before creating new sessions, once per
-  primary checkout; it leaves younger worktrees untouched and reports saved
-  Codex refs without deleting them.
+  registered to the current Broken Engine repository, wherever it lives, that
+  had no recent activity, regardless of dirty or unlanded state, reporting any
+  it retains; delete repository-root `Temp/` files and Codex CLI session logs
+  under `~/.codex/sessions` whose last-write time passes the script's age
+  cutoffs, and aged Antigravity CLI conversations. Use this skill manually each
+  morning before creating new sessions, once per primary checkout; it reports
+  saved Codex refs without deleting them.
 argument-hint: [preview]
 allowed-tools: [Read, Bash, PowerShell]
 disable-model-invocation: true
@@ -25,11 +24,11 @@ CLI history using `scripts/cleanup-worktrees.ps1`.
 
 ## When to use
 
-Run this skill manually each morning before creating new sessions. Close or
-land long-lived sessions first, whether a wrapper session is still running in
-the worktree or you created it by hand. Each primary checkout (for example
-`BrokenEngine` and `BrokenEnginePublic`) only sees its own worktrees, so run it
-once from each.
+Run this skill manually each morning before creating new sessions. Land, or run
+`/eod` in, a session you want to keep first: even an open one loses its worktree
+when that was neither created lately nor had a file written directly into its
+`Temp/` lately. Each primary checkout (for example `BrokenEngine` and
+`BrokenEnginePublic`) only sees its own worktrees, so run it once from each.
 
 ## Steps
 
@@ -68,9 +67,10 @@ Return the complete report emitted by `Write-Report` in
   `BLOCKED` report, return the complete report and stop instead of working
   around the block so the user can act on any recovery command it contains.
 - Do not recreate failed commands with broader Git or filesystem operations.
-- The script owns the eligibility cutoffs (`$cutoff`, `Remove-AgedFiles`, the
-  `--older-than` argument of its `agy conversations clean` call) and target
-  path boundaries (`$tempRoot`, `$codexRoot`).
+- `Get-AgentWorktreeKeepEnd` decides until when a worktree is kept. The script
+  owns the other cutoffs (`$cutoff`, `Remove-AgedFiles`, the `--older-than`
+  argument of its `agy conversations clean` call) and target path boundaries
+  (`$tempRoot`, `$codexRoot`).
 - The script deliberately refuses saved-ref deletion and global pruning, and
   never removes a worktree folder Git has not registered. It deliberately
   force-removes eligible worktrees and force-deletes their eligible session

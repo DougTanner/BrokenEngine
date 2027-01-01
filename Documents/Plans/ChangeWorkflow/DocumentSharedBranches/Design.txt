@@ -350,7 +350,7 @@ about main names main itself, in WorktreeCli and in PowerShell.
   computers stay blocked until a main session's cleanup here deletes it
   (`## Plans and claims`), or a shared session here claims the Plan again and
   releases it. Another computer can take it over with
-  `--user-authorized-takeover` once the ref is `kiClaimLifetimeTicks` old.
+  `--user-authorized-takeover` once the ref is `kiRemoteClaimTakeoverTicks` old.
 - An `unclaim` whose target cannot be read deletes no marker and returns
   `remoteFailure`.
 - Work continuing on a shared branch after it shipped: its open Plans are then

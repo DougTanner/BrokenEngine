@@ -46,8 +46,11 @@ resumes the work.
    that `Baseline` differs from the one recorded here, record the new one and
    rerun every build and check recorded at the old one. Then redispatch each
    stopped worker as a fresh worker of the same role carrying its capsule, then
-   take the next action." Done when the file holds every item listed next, or
-   `none` for it.
+   take the next action." Then import
+   `./.agents/scripts/AgentWorktreeSession.psm1` and run
+   `Confirm-AgentWorktreeSave '<Worktree>' '<PrimaryRoot>'`. Done when the file
+   holds every item listed next, or `none` for it, and that call returned the
+   local time until which `/cleanup-worktrees` keeps the worktree, or its error.
    - Objective and current Change Workflow step.
    - Each stopped worker's role and continuation capsule.
    - The finished `/finalize-changes` worker's landing outcome.
@@ -66,16 +69,15 @@ resumes the work.
 
 7. End the turn. Done when its final message names what stopped, step 5's
    landing outcome, uncommitted files, open builds or checks, pending questions,
-   the resume file, the command, where to run it, its Conversation note, and
-   the prompt `Read Temp/eod-resume.md and resume the session from it.`
+   the resume file, until when the worktree and a held Plan claim are kept, or
+   step 5's error, the command, where to run it, its Conversation note, and the
+   prompt `Read Temp/eod-resume.md and resume the session from it.`
 
 ## Rules
 
 - Leave every change uncommitted in the retained worktree; landing,
   committing, and worktree removal wait for the resumed session, apart from
   what a `/finalize-changes` worker left running in step 2 completes.
-- Keep the resume state in `Temp/eod-resume.md`: `Temp/` is gitignored and
-  survives reattach so the next session can read it.
 - Write the final message under
   [`change-workflow.md`](../../references/change-workflow.md)
   `### User Interaction`.

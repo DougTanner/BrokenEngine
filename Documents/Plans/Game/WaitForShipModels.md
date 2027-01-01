@@ -106,8 +106,7 @@ committed?
 
 - **Yes (recommended).** The claim is free at once. Nothing else changes.
 - **No.** This session keeps the claim, so other sessions' bare `/next-plan`
-  runs skip the Plan until the claim expires or the session's worktree is
-  removed.
+  runs skip the Plan until the session's worktree is removed.
 
 ## Risk triggers and invariants
 

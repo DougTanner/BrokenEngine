@@ -146,6 +146,5 @@ asset it packs blocks every new session and reset until it is fixed in the
 primary checkout outside an agent session; for a private project it only warns.
 
 No plan-queue bootstrap is required. Executable `Documents/Plans` metadata is
-tracked in Git; WorktreeCli creates short-lived PC-local claim records only when
-a session claims a plan or runs a transient operation. `Documents/Features` is
-manual.
+tracked in Git; WorktreeCli creates PC-local claim records only when a session
+claims a plan or runs a transient operation. `Documents/Features` is manual.

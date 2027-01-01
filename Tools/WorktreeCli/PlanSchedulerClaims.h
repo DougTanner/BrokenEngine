@@ -9,8 +9,6 @@
 namespace toolcli
 {
 
-inline constexpr int64_t kiClaimLifetimeTicks = 48i64 * 60i64 * 60i64 * 10'000'000i64;
-
 struct Arguments
 {
 	std::wstring repository;
@@ -81,7 +79,7 @@ std::optional<std::filesystem::path> SchedulerRoot(std::wstring_view repository)
 std::optional<std::filesystem::path> ClaimPath(const std::filesystem::path& rRoot, std::wstring_view plan);
 bool ValidateClaim(const nlohmann::json& rClaim, std::wstring_view repository, std::wstring_view plan);
 bool ReadClaim(const std::filesystem::path& rPath, Claim& rClaim);
-bool ClaimIsLive(const Claim& rClaim);
+bool ClaimIsLive(const Claim& rClaim, const std::optional<std::vector<std::filesystem::path>>& rOptionalWorktrees);
 bool IsLandingOrBatchActive(std::wstring_view repository, bool& rbActive);
 bool HealClaims(const std::filesystem::path& rRoot, std::wstring_view repository, std::wstring_view sharedBranch, const std::unordered_map<std::wstring, Plan>& rPrimaryPlans, bool bLandingInProgress, nlohmann::json& rHealed);
 bool FindSessionClaim(const std::filesystem::path& rRoot, std::wstring_view repository, const Arguments& rArguments, std::wstring& rPlanPath, Claim& rClaim, bool& rbFound);
@@ -93,6 +91,7 @@ std::optional<std::string> ResolvePrimaryReference(std::wstring_view repository)
 std::optional<std::string> ResolveCommit(const std::filesystem::path& rWorktree, std::wstring_view revision);
 std::optional<std::string> ResolveRepositoryCommit(std::wstring_view repository, std::wstring_view revision);
 std::vector<std::string_view> SplitTerminatedFields(std::string_view text);
+std::optional<std::vector<std::filesystem::path>> ListWorktreePaths(std::wstring_view repository);
 std::optional<PrimaryUpstream> ResolvePrimaryUpstream(std::wstring_view directory, bool bSharedTarget);
 std::string DescribeUnknownPushedMain(std::wstring_view directory);
 std::optional<std::wstring> ReadSharedTarget(std::wstring_view repository, const std::filesystem::path& rWorktree);

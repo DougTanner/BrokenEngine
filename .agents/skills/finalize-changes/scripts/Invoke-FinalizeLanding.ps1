@@ -741,8 +741,8 @@ function Invoke-LandingAdvanceAttempt {
 	return (Advance-PrimaryExactCandidate)
 }
 
-# The claim is machine-local bookkeeping, not landed state: a failed delete leaves a stale
-# lease that expires on its own, so it is reported as a residual and never blocks a landing.
+# The claim is machine-local bookkeeping, not landed state: later plan commands retry a failed delete,
+# because the claim's Plan is gone, so it is reported as a residual and never blocks a landing.
 function Complete-LandedState {
 	# The batch is complete here, and a later failure must not leave its marker behind.
 	$batchMarkerPath = Join-Path $result.identities.gitCommonDirectory 'worktree-landing-batch.lock'
@@ -778,7 +778,7 @@ function Complete-LandedState {
 			$result.planClaim.released = $true
 		}
 		catch {
-			$result.residuals.Add("Plan claim delete failed after landing; the machine-local claim expires on its own: $($_.Exception.Message)")
+			$result.residuals.Add("Plan claim delete failed after landing; later plan commands retry the delete, because its Plan is gone: $($_.Exception.Message)")
 		}
 	}
 	$registration = Test-FinalizeWorktreeRegistration $script:PrimaryIdentity.Worktree $script:CurrentIdentity.Worktree $CurrentBranch $landedCommit

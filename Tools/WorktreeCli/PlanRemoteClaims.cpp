@@ -12,6 +12,8 @@ namespace toolcli
 constexpr int64_t kiRemoteDeadlineSeconds = 60;
 constexpr int64_t kiMaximumDeletesPerPush = 100;
 constexpr int64_t kiRemoteClaimSchemaVersion = 1;
+// Age from which a user-authorized takeover may replace another computer's claim.
+constexpr int64_t kiRemoteClaimTakeoverTicks = 48i64 * 60i64 * 60i64 * 10'000'000i64;
 constexpr std::wstring_view kClaimRefPrefix = L"refs/plan-claims/";
 constexpr std::wstring_view kPlansRoot = L"Documents/Plans";
 
@@ -429,7 +431,7 @@ static std::string DescribeHold(std::wstring_view hash, const RemoteClaimRef& rR
 		return "the remote claim record " + WideToUtf8(kClaimRefPrefix) + WideToUtf8(hash) + " cannot be read";
 	}
 	int64_t iClaimedAt = rRef.optionalRecord->iClaimedAt;
-	return "claimed on another computer since " + coordination::FormatUtcTimestamp(static_cast<uint64_t>(iClaimedAt)) + ", or finished there and not pushed yet; a takeover is accepted from " + coordination::FormatUtcTimestamp(static_cast<uint64_t>(iClaimedAt + kiClaimLifetimeTicks));
+	return "claimed on another computer since " + coordination::FormatUtcTimestamp(static_cast<uint64_t>(iClaimedAt)) + ", or finished there and not pushed yet; a takeover is accepted from " + coordination::FormatUtcTimestamp(static_cast<uint64_t>(iClaimedAt + kiRemoteClaimTakeoverTicks));
 }
 
 static std::optional<std::string> WriteRecord(RemoteClaimRun& rRun, const RemoteClaimRepository& rRepository, int64_t iClaimedAt)
@@ -477,7 +479,7 @@ RemoteClaimOutcome ClaimRemotePlan(RemoteClaimRun& rRun, RemoteClaimRepository& 
 		const RemoteClaimRef& rRef = it->second;
 		// No local claim holds this Plan, or it would not be a candidate, so the push below replaces this computer's own ref.
 		// One is still here when the target is shared, which runs no cleanup, or when the remote refused the delete.
-		if (!IsOwnRef(rRun, rRef) && (!bTakeover || !rRef.optionalRecord || riClaimedAt - rRef.optionalRecord->iClaimedAt < kiClaimLifetimeTicks))
+		if (!IsOwnRef(rRun, rRef) && (!bTakeover || !rRef.optionalRecord || riClaimedAt - rRef.optionalRecord->iClaimedAt < kiRemoteClaimTakeoverTicks))
 		{
 			rRemoteHold = DescribeHold(hash, rRef);
 			return RemoteClaimOutcome::kHeld;

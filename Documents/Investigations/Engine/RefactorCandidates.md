@@ -19,6 +19,13 @@ log removes each row it handles.
 
 ## Entries
 
+- 2027-01-01 claude/d2bcd8ea-8e52-47cc-813a-f866476850bc —
+  Tools/WorktreeCli/PlanSchedulerClaims.cpp:212 — list the worktrees once in
+  each caller of `HealClaims`, under the scheduler guard; use that list to find
+  the primary private projects, and pass it on to `HealClaims`, so `ClaimIsLive`
+  takes a plain list. Both callers already stop or skip healing when that
+  earlier listing fails, so a failed listing still frees no claim. — makes
+  unnecessary: Tools/WorktreeCli/PlanSchedulerClaims.cpp:144
 - 2026-12-31 claude/3cbd4117-460d-401d-bf04-987496a0d6e9 —
   Engine/Source/Frame/NavCellData.cpp:445 — remove the whole reset list (lines
   445-455) from `BuildNavigationAcceleration` and state in its declaration

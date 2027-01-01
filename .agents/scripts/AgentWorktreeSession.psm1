@@ -7,6 +7,8 @@ $script:SessionBranchPattern = "^($($script:SupportedSessionClients -join '|'))/
 $script:TargetBranchConfigKey = 'brokenengine.session.targetBranch'
 $script:BaselineConfigKey = 'brokenengine.session.baseline'
 $script:ForkPointStashFile = 'broken-engine-fork-point-stash'
+# How long /cleanup-worktrees keeps a worktree after the last sign of activity in it.
+$script:WorktreeKeepHours = 48
 
 function Get-AgentWorktreeSupportedClients {
 	return $script:SupportedSessionClients
@@ -89,6 +91,29 @@ function Get-AgentWorktreeRecords([string] $RepositoryRoot) {
 	}
 	if ($null -ne $current) { $records.Add([pscustomobject] $current) }
 	return $records.ToArray()
+}
+
+# The UTC time from which /cleanup-worktrees may remove a worktree. The last sign of activity is the newest file directly in its
+# Temp folder, where every /eod writes one, or the folder's creation when that is later.
+function Get-AgentWorktreeKeepEnd([string] $Worktree) {
+	$times = @((Get-Item -LiteralPath $Worktree -Force).CreationTimeUtc)
+	$temp = Join-Path $Worktree 'Temp'
+	if (Test-Path -LiteralPath $temp -PathType Container) { $times += @(Get-ChildItem -LiteralPath $temp -File -Force | ForEach-Object LastWriteTimeUtc) }
+	return ($times | Measure-Object -Maximum).Maximum.AddHours($script:WorktreeKeepHours)
+}
+
+# One lock covers the last look at a worktree with its removal, and the end of an /eod save, so a removal never follows a save it did not see.
+function Invoke-AgentWorktreeRemovalLock([string] $PrimaryRoot, [scriptblock] $Action) {
+	return Invoke-AgentRepositoryLock $PrimaryRoot 'WorktreeRemoval' $Action
+}
+
+# Ends an /eod save and returns the local time until which /cleanup-worktrees keeps the worktree. Fails when a removal came first.
+function Confirm-AgentWorktreeSave([string] $Worktree, [string] $PrimaryRoot) {
+	return Invoke-AgentWorktreeRemovalLock $PrimaryRoot {
+		$path = Get-AgentCanonicalPath $Worktree
+		if (@(Get-AgentWorktreeRecords $PrimaryRoot | Where-Object { $_.Path.Equals($path, [StringComparison]::OrdinalIgnoreCase) }).Count -ne 1) { throw "Git no longer lists '$path' as a worktree, so its save is lost or unprotected." }
+		return (Get-AgentWorktreeKeepEnd $path).ToLocalTime()
+	}
 }
 
 function Test-AgentWorktreeNoGitOperation([string] $Worktree) {
@@ -500,4 +525,4 @@ function Test-AgentWorktreeBuildInputsChanged([string] $RepositoryRoot, [string]
 	return $run.ExitCode -ne 0
 }
 
-Export-ModuleMember -Function Get-AgentWorktreeSupportedClients, Get-AgentWorktreeSessionId, Format-AgentWorktreeReattachCommand, Get-AgentWorktreePrimaryCheckout, Get-AgentWorktreePrimaryIdentity, Get-AgentWorktreeRecords, Test-AgentWorktreeNoGitOperation, Test-AgentWorktreeAncestor, Set-AgentWorktreeSessionConfig, Test-AgentSharedTargetBranch, Get-AgentSharedTargetTip, Assert-AgentSharedTargetBranchName, Resolve-AgentSharedTargetBranch, Get-AgentWorktreeSessionContext, Repair-AgentWorktreeForkPoint, Resume-AgentWorktreeForkPoint, Test-AgentWorktreeBuildInputsChanged
+Export-ModuleMember -Function Get-AgentWorktreeSupportedClients, Get-AgentWorktreeSessionId, Format-AgentWorktreeReattachCommand, Get-AgentWorktreePrimaryCheckout, Get-AgentWorktreePrimaryIdentity, Get-AgentWorktreeRecords, Get-AgentWorktreeKeepEnd, Invoke-AgentWorktreeRemovalLock, Confirm-AgentWorktreeSave, Test-AgentWorktreeNoGitOperation, Test-AgentWorktreeAncestor, Set-AgentWorktreeSessionConfig, Test-AgentSharedTargetBranch, Get-AgentSharedTargetTip, Assert-AgentSharedTargetBranchName, Resolve-AgentSharedTargetBranch, Get-AgentWorktreeSessionContext, Repair-AgentWorktreeForkPoint, Resume-AgentWorktreeForkPoint, Test-AgentWorktreeBuildInputsChanged

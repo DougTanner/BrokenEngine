@@ -228,8 +228,7 @@ try {
 
 		if ($record.IsPrunable) { Add-Retained -List $retained -Path $path -Reason "prunable: $($record.PrunableReason)"; continue }
 		if (-not (Test-Path -LiteralPath $path)) { Add-Retained -List $retained -Path $path -Reason 'path is missing'; continue }
-		$created = (Get-Item -LiteralPath $path -Force).CreationTime
-		if ($created -gt $cutoff) { Add-Retained -List $retained -Path $path -Reason 'younger than 48 hours' -Expected $true; continue }
+		if ((Get-AgentWorktreeKeepEnd $path) -gt [DateTime]::UtcNow) { Add-Retained -List $retained -Path $path -Reason 'recently active' -Expected $true; continue }
 		if ($Preview) { Add-Retained -List $retained -Path $path -Reason 'eligible (preview)' -Expected $true }
 		else { $eligible += $path }
 	}
@@ -241,9 +240,12 @@ try {
 		if ($currentRecords.Count -ne 1) { Add-Retained -List $retained -Path $candidate -Reason 'registration changed before removal'; continue }
 		$current = $currentRecords[0]
 		if (-not (Test-Path -LiteralPath $candidate)) { Add-Retained -List $retained -Path $candidate -Reason 'path is missing before removal'; continue }
-		if ((Get-Item -LiteralPath $candidate -Force).CreationTime -gt $cutoff) { Add-Retained -List $retained -Path $candidate -Reason 'younger than 48 hours before removal'; continue }
 
-		$removeResult = Invoke-Git -Arguments @('-c', 'core.longpaths=true', '-C', $repositoryRoot, 'worktree', 'remove', '--force', $candidate)
+		$removeResult = Invoke-AgentWorktreeRemovalLock $repositoryRoot {
+			if ((Get-AgentWorktreeKeepEnd $candidate) -gt [DateTime]::UtcNow) { return $null }
+			return Invoke-Git -Arguments @('-c', 'core.longpaths=true', '-C', $repositoryRoot, 'worktree', 'remove', '--force', $candidate)
+		}
+		if ($null -eq $removeResult) { Add-Retained -List $retained -Path $candidate -Reason 'recently active' -Expected $true; continue }
 		if ($removeResult.ExitCode -ne 0) {
 			Add-Retained -List $retained -Path $candidate -Reason "git worktree remove failed: $($removeResult.Output -join '; ')"
 			continue

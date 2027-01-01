@@ -359,9 +359,14 @@ static int64_t RunList(const Arguments& rArguments)
 	{
 		return Failure("git-identity-mismatch");
 	}
+	std::optional<std::vector<std::filesystem::path>> optionalWorktrees = ListWorktreePaths(repository);
 	std::vector<PrivateProjectHead> primaryProjects;
 	PrivateProjectHeadFailure headFailure {};
-	if (!ResolvePrimaryPrivateProjectHeads(repository, primaryProjects, headFailure))
+	if (!optionalWorktrees)
+	{
+		return Failure("primary-revision-failed");
+	}
+	if (!ResolvePrivateProjectHeads(optionalWorktrees->at(0), primaryProjects, headFailure))
 	{
 		return !headFailure.code.empty() ? Failure(headFailure) : Failure("primary-revision-failed");
 	}
@@ -463,10 +468,10 @@ static int64_t RunList(const Arguments& rArguments)
 		{
 			return Failure("local-app-data-unavailable");
 		}
-		bool bClaimed = ReadClaim(*optionalClaimPath, claim) && ValidateClaim(claim.json, repository, pPlan->path) && ClaimIsLive(claim) && coordination::CanonicalizeDirectoryPath(Utf8ToWide(claim.json["worktree"].get<std::string>())).has_value();
+		bool bClaimed = ReadClaim(*optionalClaimPath, claim) && ValidateClaim(claim.json, repository, pPlan->path) && ClaimIsLive(claim, optionalWorktrees);
 		if (bClaimed)
 		{
-			row["claim"] = {{"session", claim.json["session"]}, {"worktree", claim.json["worktree"]}, {"expiresAt", claim.json["expiresAt"]}};
+			row["claim"] = {{"session", claim.json["session"]}, {"worktree", claim.json["worktree"]}, {"claimedAt", claim.json["claimedAt"]}};
 		}
 		auto primary = primaryPlans.find(pPlan->path);
 		std::string_view cliMismatch = sessionAgentCli.empty() ? std::string_view() : FindAgentCliMismatch(*pPlan, primary != primaryPlans.end() ? &primary->second : nullptr, sessionAgentCli);
@@ -535,7 +540,7 @@ static int64_t RunList(const Arguments& rArguments)
 		}
 		output["plans"].push_back(std::move(row));
 	}
-	PrintResult(std::move(output), 2);
+	PrintResult(std::move(output), 3);
 	return kiExitOk;
 }
 
@@ -852,7 +857,7 @@ static int64_t RunClaimNext(const Arguments& rArguments)
 		{
 			return Failure("landing-in-progress", "a landing or incomplete landing batch is active for this repository; retry after landing completes", kiExitStateConflict);
 		}
-		nlohmann::json claim = {{"schemaVersion", 2}, {"repository", WideToUtf8(repository)}, {"plan", WideToUtf8(pPlan->path)}, {"owner", WideToUtf8(rArguments.owner)}, {"session", WideToUtf8(rArguments.session)}, {"worktree", WideToUtf8(worktree.wstring())}, {"branch", WideToUtf8(rArguments.branch)}, {"claimedAt", coordination::FormatUtcTimestamp(static_cast<uint64_t>(iClaimedAt))}, {"expiresAt", coordination::FormatUtcTimestamp(static_cast<uint64_t>(iClaimedAt + kiClaimLifetimeTicks))}};
+		nlohmann::json claim = {{"schemaVersion", 3}, {"repository", WideToUtf8(repository)}, {"plan", WideToUtf8(pPlan->path)}, {"owner", WideToUtf8(rArguments.owner)}, {"session", WideToUtf8(rArguments.session)}, {"worktree", WideToUtf8(worktree.wstring())}, {"branch", WideToUtf8(rArguments.branch)}, {"claimedAt", coordination::FormatUtcTimestamp(static_cast<uint64_t>(iClaimedAt))}};
 		if (!coordination::EnsureParentDirectory(*optionalClaimPath))
 		{
 			return Failure("claim-write-failed");

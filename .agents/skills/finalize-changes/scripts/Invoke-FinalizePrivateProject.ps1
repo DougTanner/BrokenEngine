@@ -79,7 +79,7 @@ function Complete-PlanClaimRelease {
 		$result.planClaim.released = $true
 	}
 	catch {
-		$result.residuals.Add("Plan claim delete failed after landing; the machine-local claim expires on its own: $($_.Exception.Message)")
+		$result.residuals.Add("Plan claim delete failed after landing; later plan commands retry the delete, because its Plan is gone: $($_.Exception.Message)")
 	}
 }
 

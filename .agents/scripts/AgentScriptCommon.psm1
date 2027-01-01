@@ -645,10 +645,9 @@ function Get-AgentWorktreeCliRepositoryIdentity([string] $GitCommonDir) {
 	}
 }
 
-# Serializes primary AgentTools/Shared-data refreshes and primary SharedDataStamp.txt reads/writes on the
-# PC-global repository AgentToolsBootstrap mutex (Global\ + SID + repo hash + _AgentToolsBootstrap).
-function Invoke-AgentBootstrapLock([string] $PrimaryCheckout, [scriptblock] $Action, [int] $WaitSeconds = 500) {
-	$lockMutexName = "$((Get-AgentWorktreeCliRepositoryIdentity (Join-Path $PrimaryCheckout '.git')).MutexName)_AgentToolsBootstrap"
+# Runs Action while holding the repository's PC-global mutex Name (Global\ + SID + repo hash + _Name).
+function Invoke-AgentRepositoryLock([string] $PrimaryCheckout, [string] $Name, [scriptblock] $Action, [int] $WaitSeconds = 500) {
+	$lockMutexName = "$((Get-AgentWorktreeCliRepositoryIdentity (Join-Path $PrimaryCheckout '.git')).MutexName)_$Name"
 	$lockMutex = [Threading.Mutex]::new($false, $lockMutexName)
 	$lockHeld = $false
 	try {
@@ -656,7 +655,7 @@ function Invoke-AgentBootstrapLock([string] $PrimaryCheckout, [scriptblock] $Act
 		$lockMilliseconds = [Math]::Max(0, [Math]::Min([int]::MaxValue, [Math]::Ceiling(($lockDeadline - [DateTime]::UtcNow).TotalMilliseconds)))
 		try { $lockHeld = $lockMutex.WaitOne([int]$lockMilliseconds) } catch [Threading.AbandonedMutexException] { $lockHeld = $true }
 		if (-not $lockHeld) {
-			throw [TimeoutException]::new("Timed out after $WaitSeconds seconds waiting for the AgentTools bootstrap mutex. If another live worktree session is holding these executables, wrap up active worktree sessions and retry.")
+			throw [TimeoutException]::new("Timed out after $WaitSeconds seconds waiting for the $Name mutex. If another live worktree session is holding it, wrap up active worktree sessions and retry.")
 		}
 		return & $Action
 	}
@@ -664,6 +663,11 @@ function Invoke-AgentBootstrapLock([string] $PrimaryCheckout, [scriptblock] $Act
 		if ($lockHeld) { $lockMutex.ReleaseMutex() }
 		$lockMutex.Dispose()
 	}
+}
+
+# Serializes primary AgentTools/Shared-data refreshes and primary SharedDataStamp.txt reads/writes.
+function Invoke-AgentBootstrapLock([string] $PrimaryCheckout, [scriptblock] $Action, [int] $WaitSeconds = 500) {
+	return Invoke-AgentRepositoryLock $PrimaryCheckout 'AgentToolsBootstrap' $Action $WaitSeconds
 }
 
 # The Shared data record sits under the gitignored per-worktree game Output.
@@ -1377,4 +1381,4 @@ function Get-AgentInstanceMutexName([Parameter(Mandatory)][ValidateSet('server',
 	return 'Broken Engine Client'
 }
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentProjectRepository, Get-AgentPrivateProjectRepositories, Test-AgentProjectAutonomousMode, Test-AgentSessionAutonomousMode, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentChangedPaths, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, ConvertTo-AgentCandidatePath, Get-AgentPlanSectionPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessScriptProcesses, Stop-AgentHarnessOrphanScriptProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentInstanceMutexName
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentProjectRepository, Get-AgentPrivateProjectRepositories, Test-AgentProjectAutonomousMode, Test-AgentSessionAutonomousMode, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentChangedPaths, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentRepositoryLock, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, ConvertTo-AgentCandidatePath, Get-AgentPlanSectionPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessScriptProcesses, Stop-AgentHarnessOrphanScriptProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentInstanceMutexName

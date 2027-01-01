@@ -70,8 +70,8 @@ claims (on non-session branches, `plan list` stays unfiltered while
 `plan claim-next` refuses tagged plans unless explicitly overridden on a
 targeted claim — syntax in `Tools/WorktreeCli/AGENTS.md`). `agentCli` filtering
 of valid metadata never invalidates a plan, never alters dependency blocking,
-cycle detection, or claim healing, and never blocks refreshing an already-held
-claim.
+cycle detection, or claim healing, and never blocks returning a claim the
+session already holds.
 
 For any whole-tree scheduler check, run `pwsh -NoProfile -NonInteractive -File
 .agents/scripts/Invoke-PlanSchedulerStateCheck.ps1` (landing arguments live in
@@ -89,12 +89,11 @@ whole tree.
 `.agents/skills/next-plan/SKILL.md` `## Inputs` states. A claim is a local
 record, one per session, plus, in a repository with a Git remote, a hidden ref
 on that remote that shows the claim to other computers
-(`Tools/WorktreeCli/AGENTS.md` `### Remote claim refs`). The local record lasts
-a fixed lifetime (`kiClaimLifetimeTicks`, in 100 ns ticks); one whose owning
-session or worktree no longer exists is orphaned, and self-healing releases an
-expired or orphaned record automatically. Deferral is `plan unclaim`, which
-makes the plan immediately eligible again, on other computers once its ref is
-deleted.
+(`Tools/WorktreeCli/AGENTS.md` `### Remote claim refs`). The local record never
+expires and nothing renews it: it lasts until `plan unclaim`, or until healing
+deletes it under `Tools/WorktreeCli/AGENTS.md` `## Coordination State`. Deferral
+is `plan unclaim`, which makes the plan immediately eligible again, on other
+computers once its ref is deleted.
 
 Completion uses `plan complete`; explicit rejection uses
 `plan reject --user-authorized-rejection`. Preparation deletes only the target

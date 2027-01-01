@@ -7,24 +7,21 @@ $landingPollMs=500
 # How many existing files two Plans must both name in `## Critical files` or `## In scope` to overlap.
 $overlapFileCutoff=5
 $phaseMs=[ordered]@{}
-$result=[ordered]@{schemaVersion='broken-engine-next-plan-claim-result/v18';status='error';code='internal.error';message='Claim did not run.';nextAction='stop-report-to-user';claim=$null}
+$result=[ordered]@{schemaVersion='broken-engine-next-plan-claim-result/v19';status='error';code='internal.error';message='Claim did not run.';nextAction='stop-report-to-user';claim=$null}
 $liveClaim=$null
-$liveClaimExpiresAt=$null
 $releasedHolder=$null
 $remoteReleaseFailures=[Collections.Generic.List[string]]::new()
 # What the last landing-in-progress answer of plan claim-next said about a moved shared target; blank for any other cause.
 $sharedTargetMove=''
 # The eligible Plans the last selection left out because they overlap a Plan another session holds (Find-PlanOverlap rows).
 $passedOver=@()
-function ConvertTo-UtcDateTimeOffset($Value){if($null -eq $Value){return $null};if($Value -is [DateTimeOffset]){return $Value.ToUniversalTime()};if($Value -is [DateTime]){$utc=if($Value.Kind -eq [DateTimeKind]::Unspecified){[DateTime]::SpecifyKind($Value,[DateTimeKind]::Utc)}else{$Value.ToUniversalTime()};return [DateTimeOffset]::new($utc)};$parsed=[DateTimeOffset]::MinValue;if([DateTimeOffset]::TryParse([string]$Value,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::AssumeUniversal,[ref]$parsed)){return $parsed.ToUniversalTime()};return $null}
 # Every record of a claim passes through here, so an -Among run stops whichever lookup finds a held Plan its list omits.
-function Set-LiveClaim([string]$PlanPath,[string]$State,$ExpiresAt=$null){
+function Set-LiveClaim([string]$PlanPath,[string]$State){
 	if($hasAmong -and $Among -cnotcontains $PlanPath){Clear-LiveClaim;$result.conflict=[ordered]@{requestedPlan=$Among -join ', ';heldPlan=$PlanPath};if($result.Contains('sync')){Clear-PartialSync};Complete-Claim 2 'blocked' 'claim.plan-mismatch' 'This session already holds a different Plan claim.' 'stop-report-to-user'}
-	$script:liveClaim=[ordered]@{claimed=$true;plan=$PlanPath;state=$State};$script:liveClaimExpiresAt=ConvertTo-UtcDateTimeOffset $ExpiresAt;$result.claim=$script:liveClaim
+	$script:liveClaim=[ordered]@{claimed=$true;plan=$PlanPath;state=$State};$result.claim=$script:liveClaim
 }
-function Clear-LiveClaim{$script:liveClaim=$null;$script:liveClaimExpiresAt=$null;$result.claim=$null}
-function Sync-LiveClaimLiveness{if($null -ne $script:liveClaim -and $null -ne $script:liveClaimExpiresAt -and [DateTimeOffset]::UtcNow -ge $script:liveClaimExpiresAt){Clear-LiveClaim}}
-function Get-ClaimWaitOutcomePhrase([switch]$Capitalize){Sync-LiveClaimLiveness;$phrase=if($null -eq $script:liveClaim){'no Plan was claimed'}elseif([string]$script:liveClaim.state -ceq 'claimed'){'the newly claimed Plan could not finish syncing'}else{'no new Plan was claimed'};if($Capitalize){return $phrase.Substring(0,1).ToUpperInvariant()+$phrase.Substring(1)};return $phrase}
+function Clear-LiveClaim{$script:liveClaim=$null;$result.claim=$null}
+function Get-ClaimWaitOutcomePhrase([switch]$Capitalize){$phrase=if($null -eq $script:liveClaim){'no Plan was claimed'}elseif([string]$script:liveClaim.state -ceq 'claimed'){'the newly claimed Plan could not finish syncing'}else{'no new Plan was claimed'};if($Capitalize){return $phrase.Substring(0,1).ToUpperInvariant()+$phrase.Substring(1)};return $phrase}
 function Get-RetryUntouchedPhrase([string]$Untouched,[string]$RetryUntouched){if($result.Contains('sync')){return "$RetryUntouched (the earlier fast-forward in sync remains applied)"};return $Untouched}
 function Complete-PhaseTiming([string]$Phase,[Diagnostics.Stopwatch]$PhaseClock,[int]$SlowPhaseMs=5000){
 	$elapsedMs=$PhaseClock.ElapsedMilliseconds
@@ -32,7 +29,6 @@ function Complete-PhaseTiming([string]$Phase,[Diagnostics.Stopwatch]$PhaseClock,
 	if($elapsedMs -ge $SlowPhaseMs){[Console]::Error.WriteLine("NextPlanClaim: phase=$Phase elapsedMs=$elapsedMs totalMs=$($landingWaitClock.ElapsedMilliseconds)")}
 }
 function Complete-Claim([int]$ExitCode,[string]$Status,[string]$Code,[string]$Message,[string]$NextAction,[Nullable[bool]]$PlanChanged=$null,[Nullable[bool]]$BuildInputsChanged=$null){
-	if($Status -cne 'pass'){Sync-LiveClaimLiveness}
 	if($null -ne $script:releasedHolder -and -not $result.Contains('holder')){$result.holder=$script:releasedHolder}
 	$result.status=$Status;$result.code=$Code;$result.message=$Message
 	if($null -ne $result.claim -and $Status -cne 'pass'){$result.message+=" This session's claim on '$($result.claim.plan)' remains held."}
@@ -91,6 +87,16 @@ function Test-CarryableOverlap([string]$Repository,[string]$Name,[string]$Head,[
 	return $merge.ExitCode -eq 0
 }
 function Test-CanonicalPlanPath([string]$Path){if([string]::IsNullOrEmpty($Path) -or $Path.IndexOf("`0",[StringComparison]::Ordinal) -ge 0 -or $Path.IndexOf("`r",[StringComparison]::Ordinal) -ge 0 -or $Path.IndexOf("`n",[StringComparison]::Ordinal) -ge 0){return $false};$relative=$null;if($Path.StartsWith('Documents/Plans/',[StringComparison]::Ordinal)){$relative=$Path.Substring('Documents/Plans/'.Length)}elseif($Path -cmatch '^Projects/[^/]+/Documents/Plans/(.+)$'){$relative=$Matches[1]};if($null -eq $relative){return $false};$segments=@($relative.Split('/'));if($segments.Count -ne 2){return $false};$area=$segments[0];$name=$segments[1];if([string]::IsNullOrWhiteSpace($area) -or $area -ceq '.' -or $area -ceq '..'){return $false};if(-not $name.EndsWith('.md',[StringComparison]::Ordinal) -or $name.Length -le 3 -or $name -ceq 'AGENTS.md' -or [string]::IsNullOrWhiteSpace($name.Substring(0,$name.Length-3))){return $false};return $true}
+# Whether the target tip has the Plan. A private project's target tip is the HEAD of its clone in the primary checkout.
+function Test-PlanAtTarget($Context,[string]$PlanPath){
+	$repository=$Context.Worktree;$object="$($Context.PrimaryTip):$PlanPath"
+	if($PlanPath.StartsWith('Projects/',[StringComparison]::Ordinal)){
+		$project=Get-AgentPrivateProjectRepositories $Context.Primary|Where-Object{$PlanPath.StartsWith($_.Prefix,[StringComparison]::Ordinal)}
+		if($null -eq $project){return $false}
+		$repository=$project.Root;$object="HEAD:$($PlanPath.Substring($project.Prefix.Length))"
+	}
+	return (Invoke-NextPlanProcess 'git.exe' @('-C',$repository,'cat-file','-e',$object) $repository).ExitCode -eq 0
+}
 function Resolve-PlanSyncTarget($Context,$Sync,$PrivateStates,[string]$PlanPath){
 	if($null -eq $Sync){return $null}
 	$repository=$null;$prefix='';$relativePath=$PlanPath;$targetSync=$null;$matchedPrivate=$false
@@ -203,11 +209,11 @@ function Get-PlanNamedFiles($Context,[string]$PlanPath){
 	$spans=Get-AgentPlanSectionPaths ([IO.File]::ReadAllText($fullPath))
 	return @($spans|Where-Object{[IO.File]::Exists([IO.Path]::Join($Context.Worktree,$_))})
 }
-# The Plans of a plan list result that other sessions hold, with their named files and claim expiry.
+# The Plans of a plan list result that other sessions hold, with their named files and claim time.
 function Get-OtherHeldPlans($Context,$Listing){
 	foreach($row in @($Listing.plans)){
 		if($row.PSObject.Properties.Name -cnotcontains 'claim' -or [string]$row.claim.session -ceq $Context.Session){continue}
-		[pscustomobject]@{Plan=[string]$row.path;Files=@(Get-PlanNamedFiles $Context ([string]$row.path));ExpiresAt=ConvertTo-UtcDateTimeOffset $row.claim.expiresAt}
+		[pscustomobject]@{Plan=[string]$row.path;Files=@(Get-PlanNamedFiles $Context ([string]$row.path));ClaimedAt=$row.claim.claimedAt}
 	}
 }
 # The first of HeldPlans that PlanPath overlaps, or nothing.
@@ -246,18 +252,16 @@ function Get-TargetedNoneMessage($Context,[string]$RequestedPlan){
 					if($blockers.Count -gt 0){$blockers.Sort([StringComparer]::Ordinal);return "The requested Plan '$RequestedPlan' is blocked by prerequisite Plans: $(Format-DirtyPath $blockers.ToArray())."}
 				}
 				if($row.PSObject.Properties.Name -ccontains 'claim' -and $null -ne $row.claim){
-					$result.holder=[ordered]@{session=[string]$row.claim.session;worktree=[string]$row.claim.worktree;expiresAt=$row.claim.expiresAt}
+					$result.holder=[ordered]@{session=[string]$row.claim.session;worktree=[string]$row.claim.worktree}
 					$script:targetedAgentCliMismatch=[string]$row.agentCliMismatch
-					return "The requested Plan '$RequestedPlan' is claimed by session $($result.holder.session) in worktree '$($result.holder.worktree)' until $((ConvertTo-Json -InputObject $result.holder.expiresAt -Compress).Trim('"'))."
+					return "The requested Plan '$RequestedPlan' is claimed by session $($result.holder.session) in worktree '$($result.holder.worktree)'."
 				}
 				return $fallback
 			}
 			if($state -ceq 'excluded' -and $row.PSObject.Properties.Name -ccontains 'diagnostic' -and -not [string]::IsNullOrWhiteSpace([string]$row.diagnostic)){return "The requested Plan '$RequestedPlan' is excluded from selection: $([string]$row.diagnostic)."}
 			if($state -ceq 'claimed'){
-				# ConvertFrom-Json turned the timestamp into a UTC DateTime; ConvertTo-Json renders the same instant as ISO 8601
-				# text, though not necessarily WorktreeCli's exact digits.
-				$result.holder=[ordered]@{session=[string]$row.claim.session;worktree=[string]$row.claim.worktree;expiresAt=$row.claim.expiresAt}
-				return "The requested Plan '$RequestedPlan' is claimed by session $($result.holder.session) in worktree '$($result.holder.worktree)' until $((ConvertTo-Json -InputObject $result.holder.expiresAt -Compress).Trim('"'))."
+				$result.holder=[ordered]@{session=[string]$row.claim.session;worktree=[string]$row.claim.worktree}
+				return "The requested Plan '$RequestedPlan' is claimed by session $($result.holder.session) in worktree '$($result.holder.worktree)'."
 			}
 			if($state -ceq 'eligible'){return "A later scheduler listing currently reports the requested Plan '$RequestedPlan' as eligible; retry the targeted claim."}
 			return $fallback
@@ -473,15 +477,25 @@ try {
  $phaseClock=[Diagnostics.Stopwatch]::StartNew()
  $context=Get-NextPlanContext -Fetch
  Complete-PhaseTiming 'context' $phaseClock
- # A bare or exact request reports an authoritative different-Plan mismatch before the gates below. A held claim is
- # reused without git/tree gates or scheduler mutation only when the session is at the primary tip (still reading
+ # A bare or exact request reports an authoritative different-Plan mismatch before the gates below. The held claim answers
+ # here only while the target tip still has its Plan, because a landing whose unclaim failed leaves a claim on a Plan that is
+ # gone. A held claim is reused without git/tree gates or scheduler mutation only when the session is at the primary tip (still reading
  # claim.lineCount, claim.sections, and claim.tier from the working-copy Plan file, or 0/[]/null when locally absent); off it, the request
  # falls through so the fast-forward below reports the sync object the /next-plan final claim refresh reads. A partial
- # pattern needs tree-backed resolution below. Remaining claim-status outcomes, unreadable output included, fall through
- # to the ordinary flow, which can synchronize before plan claim-next re-reports the held claim or returns the scheduler's stop.
+ # pattern needs tree-backed resolution below. Every other outcome, unreadable output included, falls through
+ # to the ordinary flow, which can synchronize before plan claim-next heals or re-reports the held claim or returns the
+ # scheduler's stop. pinnedPlan keeps the path of a Plan that is gone, so a rename is still found.
  $pinnedPlan=$null
  $knownUnclaimed=$false
- if($null -eq $pattern){try{$phaseClock=[Diagnostics.Stopwatch]::StartNew();try{$claimStatus=Get-NextPlanClaimStatus $context $Plan}finally{Complete-PhaseTiming 'claim-status' $phaseClock};$knownUnclaimed=$claimStatus.ExitCode -eq 0 -and [string]$claimStatus.Status.code -ceq 'none';if($claimStatus.ExitCode -eq 2 -and [string]$claimStatus.Status.code -ceq 'claim-plan-mismatch'){$result.conflict=[ordered]@{requestedPlan=[string]$claimStatus.Status.requestedPlan;heldPlan=[string]$claimStatus.Status.heldPlan};Complete-Claim 2 'blocked' 'claim.plan-mismatch' 'This session already holds a different Plan claim.' 'stop-report-to-user'};if($claimStatus.ExitCode -eq 0 -and [string]$claimStatus.Status.code -ceq 'claimed'){$pinnedPlan=[string]$claimStatus.Status.plan;$claimExpiry=if($claimStatus.Status.PSObject.Properties.Name -ccontains 'expiresAt'){$claimStatus.Status.expiresAt}else{$null};Set-LiveClaim $pinnedPlan 'existing' $claimExpiry}}catch{$pinnedPlan=$null;Clear-LiveClaim}}
+ if($null -eq $pattern){
+  try{
+   $phaseClock=[Diagnostics.Stopwatch]::StartNew()
+   try{$claimStatus=Get-NextPlanClaimStatus $context $Plan}finally{Complete-PhaseTiming 'claim-status' $phaseClock}
+   $knownUnclaimed=$claimStatus.ExitCode -eq 0 -and [string]$claimStatus.Status.code -ceq 'none'
+   if($claimStatus.ExitCode -eq 2 -and [string]$claimStatus.Status.code -ceq 'claim-plan-mismatch' -and (Test-PlanAtTarget $context ([string]$claimStatus.Status.heldPlan))){$result.conflict=[ordered]@{requestedPlan=[string]$claimStatus.Status.requestedPlan;heldPlan=[string]$claimStatus.Status.heldPlan};Complete-Claim 2 'blocked' 'claim.plan-mismatch' 'This session already holds a different Plan claim.' 'stop-report-to-user'}
+   if($claimStatus.ExitCode -eq 0 -and [string]$claimStatus.Status.code -ceq 'claimed'){$pinnedPlan=[string]$claimStatus.Status.plan;if(Test-PlanAtTarget $context $pinnedPlan){Set-LiveClaim $pinnedPlan 'existing'}}
+  }catch{$pinnedPlan=$null;Clear-LiveClaim}
+ }
  # Each session private project clone is fetched and checked for HEAD/upstream currency before the early reused fast-path
  # so a held private Plan updated or renamed on its primary branch always synchronizes and reports its sync range.
  $partialSyncPath=Join-Path $context.Worktree 'Temp\next-plan-partial-sync.json'
@@ -490,7 +504,6 @@ try {
  $initialPrivate=Get-PrivateProjectStates $context $null
  $privateStates=$initialPrivate.States
  $allPrivateCurrent=$initialPrivate.AllCurrent
- Sync-LiveClaimLiveness
  if($null -ne $liveClaim -and $context.SessionHead -ceq $context.PrimaryTip -and $allPrivateCurrent -and -not $hasCarriedSync){$planMeta=Get-PlanSectionMetadata $context.Worktree $result.claim.plan;$result.claim.lineCount=$planMeta.lineCount;$result.claim.sections=$planMeta.sections;$result.claim.tier=$planMeta.tier;$result.claim.workflowMode=if(Test-AgentSessionAutonomousMode $context.Worktree @([string]$result.claim.plan)){'autonomous'}else{'interactive'};Complete-Claim 0 'pass' 'reused' 'Existing Plan claim remains live for this session.' 'prepare'}
  $privateSync=[ordered]@{}
  if($hasCarriedSync){
@@ -663,8 +676,7 @@ try {
     $phaseClock=[Diagnostics.Stopwatch]::StartNew()
     try{$recheckStatus=Get-NextPlanClaimStatus $context $null}finally{Complete-PhaseTiming 'claim-status' $phaseClock}
     if($recheckStatus.ExitCode -eq 0 -and [string]$recheckStatus.Status.code -ceq 'claimed'){
-     $recheckExpiry=if($recheckStatus.Status.PSObject.Properties.Name -ccontains 'expiresAt'){$recheckStatus.Status.expiresAt}else{$null}
-     Set-LiveClaim ([string]$recheckStatus.Status.plan) ([string]$liveClaim.state) $recheckExpiry
+     Set-LiveClaim ([string]$recheckStatus.Status.plan) ([string]$liveClaim.state)
     }else{Clear-LiveClaim}
    }catch{Clear-LiveClaim}
   }
@@ -731,7 +743,8 @@ try {
    }
   }
   # A bare run holding a claim targets that Plan, so a claim healed away since the lookup ends in none or a fresh claim on
-  # that same Plan, never in a claim on another Plan over this Plan's retained work.
+  # that same Plan, never in a claim on another Plan over this Plan's retained work; without retained work, none repeats the
+  # run without the target.
   $claimArguments=@('plan','claim-next','--repo',$context.CommonDirectory,'--primary-worktree',$context.Primary,'--worktree',$context.Worktree,'--branch',$context.SessionBranch,'--owner',$context.Owner,'--session',$context.Session);if($Plan){$claimArguments+=@('--plan',$Plan)}elseif($null -ne $pinnedPlan){$claimArguments+=@('--plan',$pinnedPlan)}else{if($hasTier){$claimArguments+=@('--tier',[string]$Tier)};foreach($amongPlan in $selectAmong){$claimArguments+=@('--among',$amongPlan)}};if($AllowAgentCliMismatch){$claimArguments+='--allow-agent-cli-mismatch'};if($UserAuthorizedTakeover){$claimArguments+='--user-authorized-takeover'}
   $claimNextPhaseClock=[Diagnostics.Stopwatch]::StartNew()
   while($true){
@@ -772,6 +785,8 @@ try {
    if($claim.PSObject.Properties.Name -ccontains 'remoteHold'){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;Clear-PartialSync;Complete-Claim 0 'pass' 'none-available' "The requested Plan '$diagnosticPlan' cannot be claimed: $(([string]$claim.remoteHold).Trim().TrimEnd('.'))." 'stop-no-checkpoint'}
    $message=if($diagnosticPlan){Get-TargetedNoneMessage $context $diagnosticPlan}else{Get-UnnamedNoneMessage}
    if($result.Contains('moved')){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;Clear-PartialSync;Complete-Claim 2 'blocked' 'claim.plan-moved' $message 'stop-report-to-user'}
+   # The claim a bare run found at its start is gone. Without uncommitted work in the session it selects as a run that found none.
+   if(-not $targeted -and $null -ne $pinnedPlan -and -not $result.Contains('retained')){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;$pinnedPlan=$null;$knownUnclaimed=$true;continue retryLoop}
    # The rerun as a partial pattern passes the gates above again, because the dirty gate let uncommitted Plans-root paths
    # through only for an exact request. A takeover or an agent CLI override applies only to the Plan it names.
    if($targeted -and $null -eq $pattern -and -not $UserAuthorizedTakeover -and -not $AllowAgentCliMismatch -and $script:absentPlanHasPartialMatch){Complete-PhaseTiming 'claim-next' $claimNextPhaseClock;$pattern=$Plan;continue retryLoop}
@@ -786,27 +801,24 @@ try {
    $script:releasedHolder=$result.holder
   }
   if($code -cne 'claimed' -and $code -cne 'existing'){throw "plan claim-next returned an unknown result code '$code'."}
-  $claimExpiry=if($claim.PSObject.Properties.Name -ccontains 'expiresAt'){$claim.expiresAt}else{$null}
   if($code -ceq 'existing'){
    $pinnedPlan=[string]$claim.plan
-   Set-LiveClaim ([string]$claim.plan) $(if($claimedInThisRun){'claimed'}else{'existing'}) $claimExpiry
+   Set-LiveClaim ([string]$claim.plan) $(if($claimedInThisRun){'claimed'}else{'existing'})
    $existingWaited=Wait-ForLandingLockClear $context $landingWaitClock $landingWaitBudgetMs $landingPollMs
    if($existingWaited -or (Test-TipsAdvancedSinceSync $context $privateStates)){
     continue retryLoop
    }
-   Sync-LiveClaimLiveness
-   if($null -eq $liveClaim){continue retryLoop}
   }else{
    $freshProvisionalClaim=(-not $targeted -or $null -ne $pattern) -and $null -eq $pinnedPlan
-   Set-LiveClaim ([string]$claim.plan) 'claimed' $claimExpiry
-   # Another session can claim an overlapping Plan after the listing above. Every claim lives equally long, so of two such
-   # claims only the later one meets a holder that expires no later than itself, and only that one is given back.
+   Set-LiveClaim ([string]$claim.plan) 'claimed'
+   # Another session can claim an overlapping Plan after the listing above. This claim is given back when the other one is no
+   # later: that leaves the earlier of two such claims, but both can be given back when their times are equal.
    $overlap=$null;$listed=$null;$checkError=$null
    if(-not $targeted){
     try{
      if(@(Get-PlanNamedFiles $context ([string]$claim.plan)).Count -ge $overlapFileCutoff){
       $listed=Get-PlanListing $context
-      if($listed.ExitCode -eq 0){$overlap=Find-PlanOverlap $context ([string]$claim.plan) @(Get-OtherHeldPlans $context $listed.Listing|Where-Object{$_.ExpiresAt -le $liveClaimExpiresAt})}
+      if($listed.ExitCode -eq 0){$overlap=Find-PlanOverlap $context ([string]$claim.plan) @(Get-OtherHeldPlans $context $listed.Listing|Where-Object{$_.ClaimedAt -le $claim.claimedAt})}
      }
     }catch{$checkError=$_}
    }
@@ -835,8 +847,7 @@ try {
   break retryLoop
  }
  $finalClaimState=if($claimedInThisRun){'claimed'}else{$code}
- $finalClaimExpiry=if($claim.PSObject.Properties.Name -ccontains 'expiresAt'){$claim.expiresAt}else{$null}
- Set-LiveClaim ([string]$claim.plan) $finalClaimState $finalClaimExpiry
+ Set-LiveClaim ([string]$claim.plan) $finalClaimState
  $planMeta=Get-PlanSectionMetadata $context.Worktree $result.claim.plan
  $result.claim.lineCount=$planMeta.lineCount;$result.claim.sections=$planMeta.sections;$result.claim.tier=$planMeta.tier
  $result.claim.workflowMode=if(Test-AgentSessionAutonomousMode $context.Worktree @([string]$result.claim.plan)){'autonomous'}else{'interactive'}
