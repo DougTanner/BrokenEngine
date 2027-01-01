@@ -130,9 +130,9 @@ this computer's claims only, so a claim run without `-Plan` can skip Plans
 listed as eligible. It gives no reason for one that another session or computer
 holds or the remote changed, but its `message` names one that overlaps a Plan
 another session holds: their `## Critical files` and `## In scope` name at least
-`$overlapFileCutoff` of the same existing files. It compares only claims this
-listing shows, so none on a Plan the session's tree lacks, such as one only on a
-shared branch.
+`$overlapFileCutoff` of the same existing files. It compares only claims
+WorktreeCli `plan list` shows, so none on a Plan the session's tree lacks, like
+one only on a shared branch.
 
 An exact `Documents/Plans/...` or `Projects/<Project>/Documents/Plans/...` path
 that is absent, blocked, excluded, claimed by another session or computer, or
