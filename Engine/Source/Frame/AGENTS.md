@@ -291,21 +291,21 @@ collision, terrain sampling, navigation, and generic collections.
   neighbour's island lying more than the margin past that edge. Polygons of
   different placements may overlap; `BuildNavigationAdjacency`
   (`NavCellData.cpp`) owns which perimeter edges the graph then links. Route
-  legs end at `NavData::nodes`, which stand a margin off the polygon corners,
-  halved in a narrow gap (`BuildNavigationNodes`, `NavCellData.cpp`). On the
-  server, a cell installs built navigation data once, keeping already-built live
-  data if an in-flight preparation finishes after synchronous fallback ran. The
-  graph has no cell boundary, so a path may leave through any edge.
-  `NavQueryPath` (`NavQuery.cpp`) states what causes an A* miss. The
-  declarations of `NavQueryEdgeReachable` and `NavQueryRoute` (`NavQuery.h`)
-  state how each answers a miss; in `NavQueryRoute` a miss is expected, because
-  its caller can fall back to another graph.
+  legs end at `NavData::nodes` (`NavBuild.h`), which `BuildNavigationNodes`
+  (`NavCellData.cpp`) places. On the server, a cell installs built navigation
+  data once, keeping already-built live data if an in-flight preparation
+  finishes after synchronous fallback ran. The graph has no cell boundary, so a
+  path may leave through any edge. `NavQueryPath` (`NavQuery.cpp`) states what
+  causes an A* miss. The declarations of `NavQueryEdgeReachable` and
+  `NavQueryRoute` (`NavQuery.h`) state how each answers a miss; in
+  `NavQueryRoute` a miss is expected, because its caller can fall back to
+  another graph.
 - The build path and the runtime query share one segment-blocked and one
   point-in-polygon predicate through `NavBuildInternal.h`, the latter over
-  `common::PointInPolygon`. Both test against the polygons, never the nodes, and
-  touching an edge is no crossing. Keep them shared: a divergent crossing or
-  boundary rule lets the graph claim a segment the query rejects, threading
-  paths through obstacles.
+  `common::PointInPolygon`. The comments of `NavData::nodes` (`NavBuild.h`) and
+  `SegmentsIntersect` state what both predicates test against and what counts as
+  a crossing. Keep them shared: a divergent crossing or boundary rule lets the
+  graph claim a segment the query rejects, threading paths through obstacles.
 - A path query also takes a span of per-query rectangles (`NavRectangle`,
   `NavQuery.h`), for obstacles that move: `NavData` stays immutable because its
   visibility edges are baked against every polygon and its polygons double as

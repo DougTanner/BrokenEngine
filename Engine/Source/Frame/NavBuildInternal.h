@@ -1,9 +1,10 @@
 #pragma once
 
-// Private geometry predicates shared by NavBuild (contour building), NavCellData (cell merge,
-// acceleration, serialization), and NavQuery (runtime LOS/A*). Definitions stay in their owning
-// translation units; NavBuild.h is the public API. One shared crossing test and one shared boundary
-// rule prevent build/query disagreement that routes paths through walls.
+// Private geometry predicates shared by NavBuild (contour building), NavCellData
+// (BuildCellNavigationData, BuildNavigationAcceleration), and NavQuery (runtime visibility and A*
+// queries). Definitions stay in their owning translation units; NavBuild.h is the public API. One
+// shared crossing test and one shared boundary rule prevent build/query disagreement that routes
+// paths through walls.
 
 namespace engine
 {

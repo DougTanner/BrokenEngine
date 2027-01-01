@@ -50,7 +50,7 @@ struct NavData
 	std::vector<int64_t> edgeB;
 	std::vector<int32_t> gridEdgeOffsets; // CSR offsets, size kiNavZonesX*kiNavZonesY + 1
 	std::vector<int64_t> gridEdges;       // CSR payload: edge indices bucketed per grid cell
-	std::vector<XMFLOAT2> nodes;                // per vertex: where route legs end, off the corner; tests against land use vertices
+	std::vector<XMFLOAT2> nodes;                // per vertex: where route legs end, off the corner; obstacle tests use the vertices
 	std::vector<int32_t> adjacencyOffsets;      // CSR offsets per vertex, size vertices.size() + 1
 	std::vector<int64_t> adjacencyNeighbors;    // CSR payload: neighbor vertex indices (visibility + polygon)
 	XMFLOAT2 f2GridMinimum {};                  // global vertex AABB min (grid origin)
