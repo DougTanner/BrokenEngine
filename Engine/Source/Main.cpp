@@ -632,7 +632,7 @@ static bool ProcessMessages()
 #if defined(BT_CLIENT)
 		bool bIsKeyDown = std::cmp_equal(message.message, WM_KEYDOWN) || std::cmp_equal(message.message, WM_SYSKEYDOWN);
 		// While a text field is edited, Input::BeginPoll's same WantTextInput test keeps every key but Tab from opening chat,
-		// so withholding the key here would lose it.
+		// so this condition does not withhold the key from the field.
 		if (bIsKeyDown && !game::gpGame->mChatLog.IsAnyEditorOpen() && !(game::gpGame->mGameFlags & GameFlags::kMainMenu)
 		 && game::gpGame->meUiState == UiState::kNone && !gbShowImGui && !gpInput->IsCapturingKeybind()
 		 && !ImGui::GetCurrentContext()->PlatformImeData.WantTextInput)
