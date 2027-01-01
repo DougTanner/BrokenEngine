@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/prepare-change",
+  "symptom": "Execution card picture list omits combinations its own expected observation requires",
+  "date": "2026-12-31",
+  "sessionBranch": "claude/ce8290b3-2bb0-48b1-bc58-a8e5fa06e74c",
+  "evidence": "Visual acceptance check expected two window sizes, two zooms, and day and night, but its step list named seven pictures and left out the larger window at closest zoom by day and at both zooms at night; cost: a second harness run with a corrected capture sequence."
+}
