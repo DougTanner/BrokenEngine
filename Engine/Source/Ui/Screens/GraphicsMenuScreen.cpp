@@ -18,9 +18,9 @@ namespace engine
 {
 
 constexpr float kfGraphicsMinimumWidthFraction = 0.5f;
-constexpr float kfGraphicsMaximumWidthFraction = 0.9f;
+constexpr float kfGraphicsMaximumWidthFraction = 0.66f;
 constexpr float kfGraphicsFontScaleAtMinimum = 2.0f;
-constexpr float kfGraphicsFontScaleAtMaximum = 1.2f;
+constexpr float kfGraphicsFontScaleAtMaximum = 1.68f;
 constexpr float kfGraphicsHeadingScale = 1.15f;
 constexpr float kfGraphicsColumnGutterPixels = 80.0f;
 

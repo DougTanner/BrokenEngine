@@ -35,7 +35,7 @@ inline Wrapper gSmokeSimulationPixels(1.0f, 0.5f, 1.5f);
 inline Wrapper gSmokeSimulationArea(1.2f, 1.0f, 1.5f);
 inline Wrapper gOpaqueUi(false);
 inline Wrapper gUiOpacity(0.5f, 0.0f, 1.0f);
-inline Wrapper gUiFontScale(1.0f, 0.5f, 3.0f);
+inline Wrapper gUiFontScale(1.0f, 0.5f, 1.5f);
 inline Wrapper gUiTheme(UiTheme::kNavalSteel, std::vector<UiTheme> {UiTheme::kNavalSteel, UiTheme::kDarkAmber, UiTheme::kMidnightMauve});
 inline Wrapper gSmokeEnabled(true);
 inline Wrapper gWindEnabled(true);
