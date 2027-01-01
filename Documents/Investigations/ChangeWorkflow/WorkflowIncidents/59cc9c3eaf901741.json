@@ -1,0 +1,7 @@
+{
+  "owner": "DataPacker/Scripts/Invoke-Blender.ps1",
+  "symptom": "An intended --end-window shutdown ends the background --window launch with a failure exit code",
+  "date": "2027-01-01",
+  "sessionBranch": "claude/c82d8a43-9365-4976-9ede-2e347b3ca1ff",
+  "evidence": "selector: Invoke-Blender.ps1 --window, closed by --end-window with its launch identity; result: the window command exited 255 and the host reported the launch as failed although the pass had saved its work; cost: the main session had to tell a normal shutdown from a launch failure"
+}
