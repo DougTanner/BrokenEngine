@@ -43,11 +43,12 @@ pwsh -NoProfile -NonInteractive -File .agents/skills/compile/scripts/Resolve-Com
      the `ThirdParty` row.
      `projects` — every discovered game project, in ordinal order. A `-Project`
      name that is not among them blocks under `project.not-found`.
-   - `changedPaths`/`changedPathCount` — the complete changed-path set: the
-     single baseline diff (committed, staged, and unstaged tracked changes) plus
-     untracked files, separator-normalized. `changedPathsTruncated` and code
-     `output.capacity-exceeded` are blocking conditions, never a partial answer
-     to work from.
+   - `changedPaths`/`changedPathCount` — the complete changed-path set,
+     separator-normalized: committed, staged, unstaged, and untracked changes
+     since the baseline, plus a private `project`'s own, measured in its
+     repository and listed under `Projects/<Name>/`. `changedPathsTruncated` and
+     code `output.capacity-exceeded` are blocking conditions, never a partial
+     answer to work from.
    - `dataBuildMode` and `dataBuildModeReason` — the data mode every game build
      uses and why, decided by the rule in
      [runtime-data-mode.md](runtime-data-mode.md) `## Mode selection`;

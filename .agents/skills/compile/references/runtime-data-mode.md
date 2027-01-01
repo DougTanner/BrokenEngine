@@ -117,8 +117,7 @@ checkout has a `.git` directory and preserves ordinary Local Visual Studio
 behavior by defaulting true. An explicit Local `RunDataPacker=true` permits
 deliberate worktree generation; Shared rejects true.
 
-The resolved context's `changedPaths` is the changed-path set measured from the
-session baseline. Its `dataBuildMode` and `dataBuildModeReason` are the mode
+The resolved context's `dataBuildMode` and `dataBuildModeReason` are the mode
 decision `## Mode selection` states, and the build uses that mode.
 
 ## Build invocation and derived properties
