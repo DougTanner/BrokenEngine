@@ -884,6 +884,25 @@ function Get-AgentLivePlanPaths([string] $RepositoryRoot) {
 	})
 }
 
+function ConvertTo-AgentCandidatePath([string] $Value) {
+	return [regex]::Replace($Value.Trim().Replace('\', '/'), ':\d+(?:-\d+)?(?:,\s*\d+(?:-\d+)?)*$', '')
+}
+
+# The normalized backticked spans without whitespace inside the text's `## Critical files` and `## In scope` sections.
+function Get-AgentPlanSectionPaths([string] $Text) {
+	$paths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+	$sections = [regex]::Matches($Text.Replace("`r`n", "`n"), '(?ms)^## (?:Critical files|In scope)[ \t]*\n(?<body>.*?)(?=^## |\z)')
+	foreach ($section in $sections) {
+		foreach ($span in [regex]::Matches($section.Groups['body'].Value, '`([^`]+)`')) {
+			$value = $span.Groups[1].Value
+			if ($value -match '\s') { continue }
+			$normalized = ConvertTo-AgentCandidatePath $value
+			if ($normalized.Length -ne 0) { [void] $paths.Add($normalized) }
+		}
+	}
+	return , $paths
+}
+
 # Get-AgentLivePlanPaths Plans other than Plan itself that name Plan's file name after line 1, in that listing's order
 # and ascending 1-based line order. Does not require Plan to exist on disk.
 function Find-AgentLivePlanCitations([string] $RepositoryRoot, [string] $Plan) {
@@ -1353,4 +1372,4 @@ function Get-AgentInstanceMutexName([Parameter(Mandatory)][ValidateSet('server',
 	return 'Broken Engine Client'
 }
 
-Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentProjectRepository, Get-AgentPrivateProjectRepositories, Test-AgentProjectAutonomousMode, Test-AgentSessionAutonomousMode, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessScriptProcesses, Stop-AgentHarnessOrphanScriptProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentInstanceMutexName
+Export-ModuleMember -Function Get-AgentCanonicalPath, Invoke-AgentGit, Invoke-AgentProcess, Get-AgentCodexExecArguments, Get-AgentNormalizedText, Measure-AgentTokenCount, Get-AgentMarkdownSearchText, Get-AgentModelFamily, Compare-AgentModelVersion, Get-AgentGameProjects, Get-AgentProjectRepository, Get-AgentPrivateProjectRepositories, Test-AgentProjectAutonomousMode, Test-AgentSessionAutonomousMode, Get-AgentDirtyPaths, Test-AgentDataInputPath, Get-AgentDataInputChanges, Get-AgentSharedDataStampPath, Get-AgentSharedDataPublishPath, Get-AgentSharedDataStamp, Resolve-AgentSharedDataStatus, Invoke-AgentLinkedWorktreeSharedDataCheck, Get-AgentWorktreeCliRepositoryIdentity, Invoke-AgentBootstrapLock, Get-AgentSharedDataRecordPath, Write-AgentSharedDataRecord, Get-AgentSharedDataRecord, Get-AgentDataListing, Compare-AgentSharedDataRecord, Write-AgentModelViewerResolvedData, Get-AgentHarnessLaunchConfiguration, Get-AgentPlansLayoutViolation, Get-AgentLivePlanPaths, ConvertTo-AgentCandidatePath, Get-AgentPlanSectionPaths, Find-AgentLivePlanCitations, Get-AgentCppTokenPattern, ConvertFrom-AgentTomlBasicStrings, Test-AgentWorktreeCliSelfTestTriggerPath, Get-AgentProcessStartUtc, Get-AgentCliAncestor, Test-AgentClaimProcessLive, Split-AgentHarnessSession, Get-AgentHarnessScriptProcesses, Stop-AgentHarnessOrphanScriptProcesses, Resolve-AgentHarnessRecoveryHolder, Test-AgentNamedMutexExists, Wait-AgentNamedMutexAbsent, Get-AgentInstanceMutexName

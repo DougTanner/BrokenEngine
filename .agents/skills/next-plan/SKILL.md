@@ -32,7 +32,9 @@ quoted mention.
 `argument-hint` selects the Plan:
 
 - Bare: the first eligible Plan in the scheduler's selection order
-  (`Documents/Plans/AGENTS.md` `## Git-backed scheduler`).
+  (`Documents/Plans/AGENTS.md` `## Git-backed scheduler`) that
+  [overlaps](references/claim-results.md#reading-the-queue-listing) no Plan
+  another session holds.
 - Exact `tier1`, `tier2`, or `tier3` (case-sensitive): bare selection restricted
   to that tier with no fallback; step 3 reports its claim and
   [`### Implementation approval`](#implementation-approval) lists a tier
@@ -65,7 +67,7 @@ quoted mention.
 3. Claim the selection in its own shell call — bare:
 `pwsh -NoProfile -NonInteractive -File .agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1`
    with `-Tier N` for `tierN`, quoted `-Plan '<arg>'` for other arguments, or
-   for a kind (claims the first still free in selection order):
+   for a kind (bare selection among those Plans):
 `pwsh -NoProfile -NonInteractive -Command "& '.agents/skills/next-plan/scripts/Invoke-NextPlanClaim.ps1' -Among '<path>','<path>'"`
    Use max host timeout (`>= 600000` ms when unbounded; enforced on Claude Code
    by `Invoke-PreToolUseHook.ps1`); it waits up to `$landingWaitBudgetMs`. Route

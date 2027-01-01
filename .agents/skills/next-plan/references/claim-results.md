@@ -49,10 +49,11 @@ Two exceptions proceed and report those uncommitted paths as `retained`:
   fast-forward renamed the held Plan, in `plan-name-ambiguous` when it removed
   that Plan and several others contain the typed path, in `plan-name-not-found`
   when the last Plan containing that path disappears during the run, or in a
-  fresh claim on that same Plan while it is still eligible — never in a claim on
-  a different Plan. A refusal before Plan validation carries the held claim the
-  early lookup found (with `state: existing` and `message` ending by saying that
-  claim remains held) only while that claim is still live.
+  fresh claim on that same Plan while it is still eligible and, for a bare
+  request, overlaps no Plan another session holds — never on a different Plan. A
+  refusal before Plan validation carries the held claim the early lookup found
+  (with `state: existing` and `message` ending by saying that claim remains
+  held) only while that claim is still live.
 - An exact `-Plan` request whose every uncommitted path is under a Plans root
   and none is the requested Plan.
 
@@ -75,15 +76,14 @@ session or clone holding any commit its target lacks cannot be fast-forwarded,
 so the run stops with `claim.session-diverged` (follow its emitted `message` for
 what moved); a fast-forward or carry that fails stops with
 `claim.session-sync-failed`. Because selection therefore reads a tree at the
-primary tip as of that invocation, `none-available` means the Plan is genuinely
-ineligible rather than merely absent from a stale worktree; a Plan that lands on
-primary afterwards is picked up by the next invocation. A
-`claim.session-diverged` result carries no `divergence` object: its `message`
-lists every commit the session or clone holds and its target lacks, and it may
-also carry the `retained` projection under `-ResumeRetained` or for either
-exempt run above. For a primary branch rewritten under the session, the session
-message names the repair script without `-Advance`, which replays only the
-session branch
+primary tip as of that invocation, `none-available` never comes from a stale
+worktree; a Plan that lands on primary afterwards is picked up by the next
+invocation. A `claim.session-diverged` result carries no `divergence` object:
+its `message` lists every commit the session or clone holds and its target
+lacks, and it may also carry the `retained` projection under `-ResumeRetained`
+or for either exempt run above. For a primary branch rewritten under the
+session, the session message names the repair script without `-Advance`, which
+replays only the session branch
 ([modes](../../../references/session-fork-point-repair.md#behavior-and-result)),
 so the clone message names no recovery route: a clone's commits are to be
 landed.
@@ -127,8 +127,12 @@ it, so a Plan landed on primary after this session started gets a row only after
 the claim script fast-forwards the session, though a `priorityFrom` can already
 name it. Its eligible and claimed states are likewise an unguarded snapshot of
 this computer's claims only, so a claim run without `-Plan` can skip Plans
-listed as eligible that another session or computer holds or the remote changed,
-and its result gives no reason.
+listed as eligible. It gives no reason for one that another session or computer
+holds or the remote changed, but its `message` names one that overlaps a Plan
+another session holds: their `## Critical files` and `## In scope` name at least
+`$overlapFileCutoff` of the same existing files. It compares only claims this
+listing shows, so none on a Plan the session's tree lacks, such as one only on a
+shared branch.
 
 An exact `Documents/Plans/...` or `Projects/<Project>/Documents/Plans/...` path
 that is absent, blocked, excluded, claimed by another session or computer, or

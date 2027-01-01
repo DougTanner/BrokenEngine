@@ -82,9 +82,10 @@ still exits 0 with an empty `plans` array, an absent or untracked one exits 2
 with `plan-not-found`, and `status`, `code`, and `diagnostics` describe the
 whole tree.
 
-`/next-plan` validates then uses `plan claim-next`. A claim is a local record,
-one per session, plus, in a repository with a Git remote, a hidden ref on that
-remote that shows the claim to other computers
+`/next-plan` validates then uses `plan claim-next`, narrowing the selection as
+`.agents/skills/next-plan/SKILL.md` `## Inputs` states. A claim is a local
+record, one per session, plus, in a repository with a Git remote, a hidden ref
+on that remote that shows the claim to other computers
 (`Tools/WorktreeCli/AGENTS.md` `### Remote claim refs`). The local record lasts
 a fixed lifetime (`kiClaimLifetimeTicks`, in 100 ns ticks); one whose owning
 session or worktree no longer exists is orphaned, and self-healing releases an
@@ -164,10 +165,9 @@ or regions to change, required `## Out of scope` boundaries, risk
 triggers/invariants, and observable acceptance criteria when a diff is not
 decisive (routing visual and rendering features to
 `.agents/references/visual-verification.md` rather than automated harness
-visual checks). Put directional prerequisites and large same-system
-dependencies in `dependsOn` metadata (`.agents/references/new-plan-file.md`
-`## Invocation`), not prose; minor file overlap between independent Plans is
-accepted.
+visual checks). Put directional prerequisites in `dependsOn` metadata
+(`.agents/references/new-plan-file.md` `## Invocation`), not prose; shared files
+alone are no prerequisite, however many.
 
 A Plan permits at most two bounded open parts:
 

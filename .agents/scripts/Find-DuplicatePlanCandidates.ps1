@@ -50,25 +50,6 @@ function Complete-Candidates([int] $ExitCode, [string] $Status, [string] $Messag
 	exit $ExitCode
 }
 
-function ConvertTo-CandidatePath([string] $Value) {
-	return [regex]::Replace($Value.Trim().Replace('\', '/'), ':\d+(?:-\d+)?(?:,\s*\d+(?:-\d+)?)*$', '')
-}
-
-# The normalized backticked spans without whitespace inside the text's `## Critical files` and `## In scope` sections.
-function Get-PlanSectionPaths([string] $Text) {
-	$paths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-	$sections = [regex]::Matches($Text.Replace("`r`n", "`n"), '(?ms)^## (?:Critical files|In scope)[ \t]*\n(?<body>.*?)(?=^## |\z)')
-	foreach ($section in $sections) {
-		foreach ($span in [regex]::Matches($section.Groups['body'].Value, '`([^`]+)`')) {
-			$value = $span.Groups[1].Value
-			if ($value -match '\s') { continue }
-			$normalized = ConvertTo-CandidatePath $value
-			if ($normalized.Length -ne 0) { [void] $paths.Add($normalized) }
-		}
-	}
-	return , $paths
-}
-
 function Invoke-CandidateGit([string] $Root, [string[]] $Arguments) {
 	$run = Invoke-AgentProcess 'git' (@('-C', $Root) + $Arguments) $Root
 	if ($run.ExitCode -ne 0) { throw "git $($Arguments -join ' ') failed with exit $($run.ExitCode): $($run.Stderr.Trim())" }
@@ -94,7 +75,7 @@ try {
 	$inputPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 	foreach ($value in $Path) {
 		if ($null -eq $value) { continue }
-		$normalized = ConvertTo-CandidatePath $value
+		$normalized = ConvertTo-AgentCandidatePath $value
 		if ($normalized.Length -ne 0) { [void] $inputPaths.Add($normalized) }
 	}
 
@@ -122,7 +103,7 @@ try {
 	foreach ($plan in @(Get-AgentLivePlanPaths $root)) {
 		$plans[$plan] = [pscustomobject] @{
 			source = 'worktree'
-			paths = Get-PlanSectionPaths ([IO.File]::ReadAllText((Join-Path $root $plan)))
+			paths = Get-AgentPlanSectionPaths ([IO.File]::ReadAllText((Join-Path $root $plan)))
 		}
 	}
 
@@ -135,14 +116,14 @@ try {
 			[void] $plans.Remove($plan)
 		}
 		elseif ($state -ceq 'A' -or $state -ceq 'M') {
-			$paths = Get-PlanSectionPaths (Invoke-CandidateGit $root @('show', "$($result.primaryCommit):$plan"))
+			$paths = Get-AgentPlanSectionPaths (Invoke-CandidateGit $root @('show', "$($result.primaryCommit):$plan"))
 			if ($plans.ContainsKey($plan)) { $paths.UnionWith($plans[$plan].paths) }
 			$plans[$plan] = [pscustomobject] @{ source = 'primary'; paths = $paths }
 		}
 	}
 
 	if (-not $landing) {
-		[void] $plans.Remove((ConvertTo-CandidatePath $CompletingPlan))
+		[void] $plans.Remove((ConvertTo-AgentCandidatePath $CompletingPlan))
 		$result.items = Get-CandidateItems $plans $inputPaths ''
 		$sharing = @($result.items | Where-Object { $_.sharedPaths.Count -ne 0 }).Count
 		Complete-Candidates 0 'pass' "$($result.items.Count) live Plan(s), $sharing with non-empty sharedPaths."
@@ -151,7 +132,7 @@ try {
 	[Array]::Sort($added, [StringComparer]::Ordinal)
 	$addedPlans = [Collections.Generic.List[object]]::new()
 	foreach ($plan in $added) {
-		$planPaths = Get-PlanSectionPaths (Invoke-CandidateGit $root @('show', "${candidate}:$plan"))
+		$planPaths = Get-AgentPlanSectionPaths (Invoke-CandidateGit $root @('show', "${candidate}:$plan"))
 		$addedPlans.Add([ordered] @{ plan = $plan; items = Get-CandidateItems $plans $planPaths $plan })
 	}
 	$result.addedPlans = [object[]]@($addedPlans)
