@@ -1052,12 +1052,40 @@ function Get-AgentProcessStartUtc([int] $ProcessId) {
 	throw "Unable to verify process $ProcessId liveness: $failure"
 }
 
+# The parent of a Git Bash process whose Windows parent has exited, or $null. When Git Bash starts one of its own
+# programs, a copy of the shell starts it and exits, so Windows records a parent that is gone; Git Bash's process
+# table (ps) still names the shell. The table lists a process that waits for a Windows program under that program's
+# PID, so Child, the process below, is looked up too. A parent that started later than the process is a reused PID.
+# A failed ps throws, because no answer must not read as no parent.
+function Get-AgentGitBashParent($Process, $Child) {
+	$folder = Split-Path (Invoke-AgentGit 'var', 'GIT_SHELL_PATH')
+	if ([IO.Path]::GetDirectoryName($Process.Path) -ine $folder) { return $null }
+	$run = Invoke-AgentProcess (Join-Path $folder 'ps.exe') @('-a') $folder
+	if ($run.ExitCode -ne 0) { throw "Git Bash ps failed with exit $($run.ExitCode): $($run.Stderr.Trim())" }
+	$parentIds = @{}
+	$windowsIds = @{}
+	foreach ($line in $run.Stdout -split "`n") {
+		if ($line -cnotmatch '^.\s*(\d+)\s+(\d+)\s+\d+\s+(\d+)\s') { continue }
+		$parentIds[$Matches[3]] = $Matches[2]
+		$windowsIds[$Matches[1]] = $Matches[3]
+	}
+	$parentId = $parentIds["$($Process.Id)"] ?? $parentIds["$($Child.Id)"]
+	if ($null -eq $parentId -or -not $windowsIds.ContainsKey($parentId)) { return $null }
+	$parent = Get-Process -Id $windowsIds[$parentId] -ErrorAction SilentlyContinue
+	if ($null -eq $parent -or $parent.StartTime -gt $Process.StartTime) { return $null }
+	return $parent
+}
+
 # "<pid>|<start>" of the nearest agent CLI process above a process, or $null when none is found. PowerShell
-# returns no Parent for an exited parent or a reused PID, so the walk ends there.
+# returns no Parent for an exited parent or a reused PID, so there the walk goes on only through Git Bash's table.
 function Get-AgentCliAncestor([int] $ProcessId, [string[]] $ClientNames) {
-	$process = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
-	$ancestor = if ($null -ne $process) { $process.Parent } else { $null }
-	while ($null -ne $ancestor -and $ClientNames -notcontains $ancestor.ProcessName) { $ancestor = $ancestor.Parent }
+	$child = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+	$ancestor = if ($null -ne $child) { $child.Parent } else { $null }
+	while ($null -ne $ancestor -and $ClientNames -notcontains $ancestor.ProcessName) {
+		$parent = $ancestor.Parent ?? (Get-AgentGitBashParent $ancestor $child)
+		$child = $ancestor
+		$ancestor = $parent
+	}
 	if ($null -eq $ancestor) { return $null }
 	$startUtc = Get-AgentProcessStartUtc $ancestor.Id
 	if ($null -eq $startUtc) { return $null }

@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/skills/next-plan",
+  "symptom": "card-update planner brief repeated cited Temp JSON statistics inline",
+  "date": "2027-01-01",
+  "sessionBranch": "claude/48b13da1-10a9-4224-a3e9-437e571ec433",
+  "evidence": "selector: Plan review write-in planner brief, PA-F-003 row; result: the row repeated the fixture remedy the cited review output already holds; cost: duplicated text in main; bounding: cite the output path and finding ID, keeping only the disposition and the added decision"
+}
