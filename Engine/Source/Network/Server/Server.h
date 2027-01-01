@@ -105,6 +105,10 @@ struct ClientConnection
 	int64_t iTickByteCount = 0;                 // reset per update window (Server::Poll, kUpdateStart only)
 	uint16_t puiTickTypeCounts[256] {}; // per-type count this update window, indexed by raw type byte; reset in Poll (kUpdateStart only)
 
+	// Game packets that reached Server::Receive on this connection, never reset. It includes packets that are dropped
+	// later, so a game that replies with this count leaves no request without an answer.
+	int64_t iReceivedGamePacketCount = 0;
+
 	int64_t FindSlotForCoordinate(GridCoord coordinate) const
 	{
 		for (int64_t i = 0; i < std::ssize(slots); ++i)

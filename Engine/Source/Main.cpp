@@ -631,9 +631,11 @@ static bool ProcessMessages()
 	{
 #if defined(BT_CLIENT)
 		bool bIsKeyDown = std::cmp_equal(message.message, WM_KEYDOWN) || std::cmp_equal(message.message, WM_SYSKEYDOWN);
-		if (bIsKeyDown && !game::gpGame->mChatLog.IsAnyEditorOpen()
-		 && !(game::gpGame->mGameFlags & GameFlags::kMainMenu) && game::gpGame->meUiState == UiState::kNone && !gbShowImGui
-		 && !gpInput->IsCapturingKeybind())
+		// While a text field is edited, Input::BeginPoll's same WantTextInput test keeps every key but Tab from opening chat,
+		// so withholding the key here would lose it.
+		if (bIsKeyDown && !game::gpGame->mChatLog.IsAnyEditorOpen() && !(game::gpGame->mGameFlags & GameFlags::kMainMenu)
+		 && game::gpGame->meUiState == UiState::kNone && !gbShowImGui && !gpInput->IsCapturingKeybind()
+		 && !ImGui::GetCurrentContext()->PlatformImeData.WantTextInput)
 		{
 			ActionBindings chatOpenBindings = KeybindsFor(KeyAction::kOpenChat);
 			for (int64_t i = 0; i < kiKeyboardSlotsPerAction; ++i)

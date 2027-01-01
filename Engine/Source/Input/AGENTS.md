@@ -35,10 +35,10 @@ Global: `gpInput` — constructed in `Main.cpp`, polled only from
   and character messages are withheld from ImGui (reserving Tab for the map),
   and `ProcessMessages` and `WindowProcedure` (`../Main.cpp`) withhold the
   chat-opening keystroke via `mpSuppressedChatOpenKeys` so opening chat never
-  types into it while menus and settings screens still receive the key. ImGui
-  keyboard navigation stays off, so arrows, Space, Enter, and Esc never move,
-  activate, or cancel menu focus. Gamepad navigation and agent-injected ImGui
-  events use separate explicit paths.
+  types into it while menus, settings screens, and a text field being edited
+  still receive the key. ImGui keyboard navigation stays off, so arrows, Space,
+  Enter, and Esc never move, activate, or cancel menu focus. Gamepad navigation
+  and agent-injected ImGui events use separate explicit paths.
 - Mouse state comes from DirectXTK's Win32 message path and gamepad state from
   XInput. The DirectXTK mouse object must exist before window creation, because
   synchronous window messages call its static processing path.

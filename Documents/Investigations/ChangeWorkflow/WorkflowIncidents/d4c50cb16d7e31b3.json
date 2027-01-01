@@ -1,0 +1,7 @@
+{
+  "owner": ".agents/references/change-workflow.md",
+  "symptom": "a declined design suggestion about private project code has no recording destination",
+  "date": "2027-01-01",
+  "sessionBranch": "claude/7b8431aa-4fe7-40dc-92dc-2778e8c99a5c",
+  "evidence": "Step 9 names only the public refactor log, and root AGENTS.md forbids copying private content into this repository; result: main checked for a private log, found none, and left the declined suggestion unrecorded; bounding: name a private-project refactor log, or state that such a suggestion is not logged"
+}

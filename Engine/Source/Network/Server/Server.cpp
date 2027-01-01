@@ -350,6 +350,12 @@ void Server::Receive(std::span<const uint8_t> packetData, ENetPeer* pPeer)
 		return;
 	}
 
+	// Counted before the budget below can drop the packet, so the count covers dropped game packets too.
+	if (static_cast<uint8_t>(eType) >= static_cast<uint8_t>(PacketType::kGamePacketStart))
+	{
+		++pClient->iReceivedGamePacketCount;
+	}
+
 	// Both polls and all non-exempt types share one packet/byte budget. Only the first crossing of each budget
 	// records a rate violation, and none does during Poll's stall grace; every over-budget packet drops. A
 	// sustained flood can add two budget violations per update toward kiRateViolationDisconnectCount. Handshaken
