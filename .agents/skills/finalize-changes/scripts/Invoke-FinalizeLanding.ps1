@@ -508,10 +508,13 @@ function Advance-PrimaryExactCandidate {
 		$actualTree = (Invoke-FinalizeGit $script:PrimaryIdentity.Worktree @('rev-parse', "$actual^{tree}")).Trim()
 		if ($actual -cne $finalCommit -or $actualTree -cne $finalTree) { throw 'Primary ref does not equal the exact verified final commit and tree.' }
 		$sessionRef = "refs/heads/$CurrentBranch"
+		# The checkout is updated before the branch moves: a crash between the two then leaves the checkout on exactly the
+		# landed commit, which recovery can prove. Recovery refuses the state the other order would leave.
+		$sessionTransition = Invoke-SessionCheckoutTransition $script:LandingCommit $finalCommit
+		if ($sessionTransition.ExitCode -ne 0) { throw "Session checkout could not be updated to the final commit: $($sessionTransition.Stderr.Trim())" }
 		$sessionCas = Invoke-FinalizeNativeText 'git.exe' @('-C', $script:CurrentIdentity.Worktree, 'update-ref', $sessionRef, $finalCommit, $script:LandingCommit) $script:CurrentIdentity.Worktree
-		if ($sessionCas.ExitCode -ne 0) { throw "Session branch could not advance to the final commit: $($sessionCas.Stderr.Trim())" }
-		$sessionReset = Invoke-FinalizeNativeText 'git.exe' @('-C', $script:CurrentIdentity.Worktree, 'reset', '--hard', $finalCommit) $script:CurrentIdentity.Worktree
-		if ($sessionReset.ExitCode -ne 0 -or (Invoke-FinalizeGit $script:CurrentIdentity.Worktree @('rev-parse', 'HEAD')).Trim() -cne $finalCommit -or (Invoke-FinalizeGit $script:CurrentIdentity.Worktree @('status', '--porcelain=v1', '-z', '--untracked-files=all')).Length -ne 0) { throw 'Session checkout did not update to the exact final commit.' }
+		# HEAD decides, not the move's exit code: a rerun recovering this landing may have moved the branch first.
+		if ((Invoke-FinalizeGit $script:CurrentIdentity.Worktree @('rev-parse', 'HEAD')).Trim() -cne $finalCommit -or (Invoke-FinalizeGit $script:CurrentIdentity.Worktree @('status', '--porcelain=v1', '-z', '--untracked-files=all')).Length -ne 0) { throw "Session branch and checkout are not on the exact final commit. $($sessionCas.Stderr.Trim())".Trim() }
 	}
 	catch {
 		$reason = $_.Exception.Message
@@ -548,24 +551,27 @@ function Throw-LandingRestorationUnproven([string] $Message) {
 	Throw-Landing 2 'rebase.abort-failed' $Message
 }
 
-function Assert-RecoveryCheckoutMatches([string] $Worktree, [string] $ExpectedRevision) {
-	$index = Invoke-FinalizeNativeText 'git.exe' @('-C', $Worktree, 'diff', '--quiet', '--cached', $ExpectedRevision) $Worktree
-	$working = Invoke-FinalizeNativeText 'git.exe' @('-C', $Worktree, 'diff', '--quiet', $ExpectedRevision) $Worktree
+function Test-RecoveryCheckoutMatches([string] $Worktree, [string] $Revision) {
+	$index = Invoke-FinalizeNativeText 'git.exe' @('-C', $Worktree, 'diff', '--quiet', '--cached', $Revision) $Worktree
+	$working = Invoke-FinalizeNativeText 'git.exe' @('-C', $Worktree, 'diff', '--quiet', $Revision) $Worktree
 	$untracked = Invoke-FinalizeNativeText 'git.exe' @('-C', $Worktree, 'ls-files', '--others', '--exclude-standard', '-z') $Worktree
-	if ($index.ExitCode -ne 0 -or $working.ExitCode -ne 0 -or $untracked.ExitCode -ne 0 -or $untracked.Stdout.Length -ne 0) {
-		Throw-Landing 2 'history.recovery-checkout-changed' 'Recovery checkout does not match the expected post-update-ref state; no checkout or ref was modified.'
-	}
+	return $index.ExitCode -eq 0 -and $working.ExitCode -eq 0 -and $untracked.ExitCode -eq 0 -and $untracked.Stdout.Length -eq 0
+}
+
+# Returns the expected revision the checkout holds.
+function Assert-RecoveryCheckoutMatches([string] $Worktree, [string[]] $ExpectedRevisions) {
+	foreach ($revision in $ExpectedRevisions) { if (Test-RecoveryCheckoutMatches $Worktree $revision) { return $revision } }
+	Throw-Landing 2 'history.recovery-checkout-changed' 'Recovery checkout does not match any expected state; no checkout or ref was modified.'
 }
 
 # A two-tree read-tree merge checks the current index against its old tree under Git's index lock,
 # updates only the index/worktree, and never moves a branch ref. Its refusal is atomic for the late
-# staged-edit case; the same primitive can therefore reverse a completed transition without losing
-# an edit that arrived after the checkout precheck.
+# staged-edit case.
 function Invoke-RecoveredCheckoutTransition([string] $Worktree, [string] $OldRevision, [string] $NewRevision) {
 	return Invoke-FinalizeNativeText 'git.exe' @('-C', $Worktree, 'read-tree', '-m', '-u', $OldRevision, $NewRevision) $Worktree
 }
 
-function Invoke-RecoveredSessionCheckoutTransition([string] $OldRevision, [string] $NewRevision) {
+function Invoke-SessionCheckoutTransition([string] $OldRevision, [string] $NewRevision) {
 	return Invoke-RecoveredCheckoutTransition $script:CurrentIdentity.Worktree $OldRevision $NewRevision
 }
 
@@ -577,33 +583,6 @@ function Test-RecoveredSessionHead([string] $SessionHead, $Match) {
 	$sessionIdentity = Get-LandingNonHistoryPatchIdentity $parents[0] $SessionHead
 	if ($sessionIdentity.PatchId -cne $approvedIdentity.PatchId -or $sessionIdentity.Changes -cne $approvedIdentity.Changes) { return $false }
 	return (Test-HistoryPathsUnchanged $parents[0] $SessionHead)
-}
-
-function Restore-RecoveredSessionCheckout([string] $SessionRef, [string] $PriorHead, [string] $LandedHead, [string] $FailureReason, [bool] $TransitionCompleted) {
-	$currentRef = (Invoke-FinalizeGit $script:CurrentIdentity.Worktree @('rev-parse', $SessionRef)).Trim()
-	if ($currentRef -ceq $LandedHead) {
-		$rollback = Invoke-FinalizeNativeText 'git.exe' @('-C', $script:CurrentIdentity.Worktree, 'update-ref', $SessionRef, $PriorHead, $LandedHead) $script:CurrentIdentity.Worktree
-		if ($rollback.ExitCode -ne 0) {
-			$script:LandingRestorationUnproven = $true
-			Throw-Landing 1 'history.recovery-session-rollback-failed' "$FailureReason The session ref rollback failed: $($rollback.Stderr.Trim())"
-		}
-		$currentRef = (Invoke-FinalizeGit $script:CurrentIdentity.Worktree @('rev-parse', $SessionRef)).Trim()
-	}
-	if ($currentRef -cne $PriorHead) {
-		$script:LandingRestorationUnproven = $true
-		Throw-Landing 1 'history.recovery-session-rollback-failed' "$FailureReason The session ref moved away before its guarded rollback could complete."
-	}
-	# A refused read-tree leaves the old index/worktree in place. Only a completed forward transition
-	# needs a reverse merge; reset --keep is unsafe here because it can turn a staged-only late edit
-	# into an unstaged edit when the old and new revisions are equal.
-	$restore = if ($TransitionCompleted) { Invoke-RecoveredSessionCheckoutTransition $LandedHead $PriorHead } else { [pscustomobject]@{ ExitCode = 0; Stdout = ''; Stderr = '' } }
-	$restoredRef = (Invoke-FinalizeGit $script:CurrentIdentity.Worktree @('rev-parse', $SessionRef)).Trim()
-	$restoredHead = (Invoke-FinalizeGit $script:CurrentIdentity.Worktree @('rev-parse', 'HEAD')).Trim()
-	if ($restore.ExitCode -ne 0 -or $restoredRef -cne $PriorHead -or $restoredHead -cne $PriorHead) {
-		$script:LandingRestorationUnproven = $true
-		Throw-Landing 1 'history.recovery-session-rollback-failed' "$FailureReason The session checkout could not be safely restored to its prior head: $($restore.Stderr.Trim())"
-	}
-	Throw-Landing 2 'history.recovery-session-reset-failed' $FailureReason
 }
 
 # Reconciliation for a landing that crashed after its advance. The matcher runs before the lock;
@@ -622,10 +601,11 @@ function Complete-RecoveredLanding($InitialMatch, [string] $InitialPrimaryRef) {
 	$script:PrimaryIdentity = $claimedPrimaryIdentity
 	$primaryStatus = Invoke-FinalizeGit $script:PrimaryIdentity.Worktree @('status', '--porcelain=v1', '-z', '--untracked-files=all')
 	$primaryNeedsReset = $script:PrimaryIdentity.Head -cne $claimedPrimaryRef -or $primaryStatus.Length -ne 0
-	if ($primaryNeedsReset) { Assert-RecoveryCheckoutMatches $script:PrimaryIdentity.Worktree $match.Parent }
+	if ($primaryNeedsReset) { [void](Assert-RecoveryCheckoutMatches $script:PrimaryIdentity.Worktree $match.Parent) }
 	$sessionHead = (Invoke-FinalizeGit $script:CurrentIdentity.Worktree @('rev-parse', "refs/heads/$CurrentBranch")).Trim()
 	if (-not (Test-RecoveredSessionHead $sessionHead $match)) { Throw-Landing 2 'history.recovery-session-changed' 'The original session branch no longer points at the confirmed source or a proven equivalent rebase.' }
-	Assert-RecoveryCheckoutMatches $script:CurrentIdentity.Worktree $sessionHead
+	# The checkout is updated before the branch moves, so a crash between the two leaves it on the landed commit.
+	$sessionCheckout = Assert-RecoveryCheckoutMatches $script:CurrentIdentity.Worktree @($sessionHead, $match.Commit)
 	if ($script:PrimaryIdentity.Head -cne $claimedPrimaryRef -or $primaryStatus.Length -ne 0) {
 		# The landed commit's parent is the exact stale checkout proven above. Guard the symbolic branch
 		# ref, then update only its index/worktree so a foreign ref movement cannot be rewritten by
@@ -638,16 +618,12 @@ function Complete-RecoveredLanding($InitialMatch, [string] $InitialPrimaryRef) {
 		$script:PrimaryIdentity = Get-FinalizeGitIdentity $PrimaryWorktree 'Primary worktree'
 	}
 	$sessionRef = "refs/heads/$CurrentBranch"
+	$transition = Invoke-SessionCheckoutTransition $sessionCheckout $match.Commit
+	# No failure from here on puts the checkout back: a rerun accepts it on the landed commit, and another run of this landing,
+	# which can share the lease, may be moving the branch there.
+	if ($transition.ExitCode -ne 0 -or -not (Test-RecoveryCheckoutMatches $script:CurrentIdentity.Worktree $match.Commit)) { Throw-Landing 2 'history.recovery-session-reset-failed' "Could not update the recovered session checkout to the landed commit or verify that it matches it; the checkout was left as it is.$($transition.Stderr.Trim())".Trim() }
 	$update = Invoke-FinalizeNativeText 'git.exe' @('-C', $script:CurrentIdentity.Worktree, 'update-ref', $sessionRef, $match.Commit, $sessionHead) $script:CurrentIdentity.Worktree
-	if ($update.ExitCode -ne 0) { Throw-Landing 2 'history.recovery-session-ref-failed' 'Could not reset the original session branch to the recovered landed commit.' }
-	$reset = Invoke-RecoveredSessionCheckoutTransition $sessionHead $match.Commit
-	$resetHead = (Invoke-FinalizeGit $script:CurrentIdentity.Worktree @('rev-parse', 'HEAD')).Trim()
-	$resetStatus = Invoke-FinalizeGit $script:CurrentIdentity.Worktree @('status', '--porcelain=v1', '-z', '--untracked-files=all')
-	if ($reset.ExitCode -ne 0 -or $resetHead -cne $match.Commit -or $resetStatus.Length -ne 0) {
-		$failureReason = "Recovered session worktree could not be safely reset to the landed commit. $($reset.Stderr.Trim())".Trim()
-		$transitionCompleted = $reset.ExitCode -eq 0 -and $resetHead -ceq $match.Commit
-		Restore-RecoveredSessionCheckout $sessionRef $sessionHead $match.Commit $failureReason $transitionCompleted
-	}
+	if ($update.ExitCode -ne 0) { Throw-Landing 2 'history.recovery-session-ref-failed' "Could not move the original session branch to the recovered landed commit. $($update.Stderr.Trim())" }
 	Assert-ApprovedCandidateTree
 	$script:FinalCommit = $match.Commit; $script:FinalTree = $match.Tree; $script:LandingPrimaryTip = $match.Parent; $script:LandingCommit = $match.Commit; $script:LandingTree = $match.Tree
 	$result.candidate.treeVerified = $true
