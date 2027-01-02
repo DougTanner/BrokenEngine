@@ -82,11 +82,15 @@ function Get-AgentWorktreeRecords([string] $RepositoryRoot) {
 	foreach ($field in $output.Split([char]0, [StringSplitOptions]::RemoveEmptyEntries)) {
 		if ($field.StartsWith('worktree ', [StringComparison]::Ordinal)) {
 			if ($null -ne $current) { $records.Add([pscustomobject] $current) }
-			$current = [ordered]@{ Path = Get-AgentCanonicalPath $field.Substring(9); Head = $null; Branch = $null; Prunable = $false; Bare = $false }
+			$current = [ordered]@{ Path = Get-AgentCanonicalPath $field.Substring(9); Head = $null; Branch = $null; Prunable = $false; PrunableReason = $null; Locked = $null; Bare = $false }
 		}
 		elseif ($null -ne $current -and $field.StartsWith('HEAD ', [StringComparison]::Ordinal)) { $current.Head = $field.Substring(5) }
 		elseif ($null -ne $current -and $field.StartsWith('branch refs/heads/', [StringComparison]::Ordinal)) { $current.Branch = $field.Substring(18) }
-		elseif ($null -ne $current -and $field.StartsWith('prunable', [StringComparison]::Ordinal)) { $current.Prunable = $true }
+		elseif ($null -ne $current -and $field.StartsWith('prunable', [StringComparison]::Ordinal)) {
+			$current.Prunable = $true
+			$current.PrunableReason = $field.Substring(8).Trim()
+		}
+		elseif ($null -ne $current -and $field.StartsWith('locked', [StringComparison]::Ordinal)) { $current.Locked = $field }
 		elseif ($null -ne $current -and $field -ceq 'bare') { $current.Bare = $true }
 	}
 	if ($null -ne $current) { $records.Add([pscustomobject] $current) }

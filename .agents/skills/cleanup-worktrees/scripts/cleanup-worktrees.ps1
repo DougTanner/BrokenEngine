@@ -22,36 +22,6 @@ function Invoke-Git {
 	}
 }
 
-function Get-WorktreeRecords {
-	param([Parameter(Mandatory = $true)][string] $RepositoryRoot)
-
-	$result = Invoke-Git -Arguments @('-C', $RepositoryRoot, 'worktree', 'list', '--porcelain')
-	if ($result.ExitCode -ne 0) {
-		throw "git worktree list failed: $($result.Output -join '; ')"
-	}
-
-	$records = @()
-	$record = $null
-	foreach ($line in $result.Output) {
-		if ($line -like 'worktree *') {
-			if ($null -ne $record) { $records += [pscustomobject] $record }
-			$record = @{
-				Path = $line.Substring(9)
-				Branch = ''
-				IsPrunable = $false
-				PrunableReason = ''
-			}
-		}
-		elseif ($line -like 'branch *') { $record.Branch = $line.Substring(7) -replace '^refs/heads/', '' }
-		elseif ($line -like 'prunable*') {
-			$record.IsPrunable = $true
-			$record.PrunableReason = $line.Substring(8).Trim()
-		}
-	}
-	if ($null -ne $record) { $records += [pscustomobject] $record }
-	return $records
-}
-
 function Get-PrimaryState {
 	param([Parameter(Mandatory = $true)][string] $RepositoryRoot)
 
@@ -222,11 +192,11 @@ try {
 
 	$cutoff = [DateTime]::Now.AddHours(-48)
 	$eligible = @()
-	foreach ($record in @(Get-WorktreeRecords -RepositoryRoot $repositoryRoot)) {
-		$path = Get-CanonicalPath -Path $record.Path
+	foreach ($record in @(Get-AgentWorktreeRecords $repositoryRoot)) {
+		$path = $record.Path
 		if ($path.Equals($repositoryRoot, [StringComparison]::OrdinalIgnoreCase)) { continue }
 
-		if ($record.IsPrunable) { Add-Retained -List $retained -Path $path -Reason "prunable: $($record.PrunableReason)"; continue }
+		if ($record.Prunable) { Add-Retained -List $retained -Path $path -Reason "prunable: $($record.PrunableReason)"; continue }
 		if (-not (Test-Path -LiteralPath $path)) { Add-Retained -List $retained -Path $path -Reason 'path is missing'; continue }
 		if ((Get-AgentWorktreeKeepEnd $path) -gt [DateTime]::UtcNow) { Add-Retained -List $retained -Path $path -Reason 'recently active' -Expected $true; continue }
 		if ($Preview) { Add-Retained -List $retained -Path $path -Reason 'eligible (preview)' -Expected $true }
@@ -234,22 +204,35 @@ try {
 	}
 
 	foreach ($candidate in $eligible) {
-		$currentRecords = @(Get-WorktreeRecords -RepositoryRoot $repositoryRoot | Where-Object {
-			(Get-CanonicalPath -Path $_.Path).Equals($candidate, [StringComparison]::OrdinalIgnoreCase)
-		})
+		$currentRecords = @(Get-AgentWorktreeRecords $repositoryRoot | Where-Object { $_.Path.Equals($candidate, [StringComparison]::OrdinalIgnoreCase) })
 		if ($currentRecords.Count -ne 1) { Add-Retained -List $retained -Path $candidate -Reason 'registration changed before removal'; continue }
 		$current = $currentRecords[0]
 		if (-not (Test-Path -LiteralPath $candidate)) { Add-Retained -List $retained -Path $candidate -Reason 'path is missing before removal'; continue }
 
-		$removeResult = Invoke-AgentWorktreeRemovalLock $repositoryRoot {
-			if ((Get-AgentWorktreeKeepEnd $candidate) -gt [DateTime]::UtcNow) { return $null }
-			return Invoke-Git -Arguments @('-c', 'core.longpaths=true', '-C', $repositoryRoot, 'worktree', 'remove', '--force', $candidate)
+		$movedPath = "$candidate.removed-$([guid]::NewGuid())"
+		$retainReason = Invoke-AgentWorktreeRemovalLock $repositoryRoot {
+			if ((Get-AgentWorktreeKeepEnd $candidate) -gt [DateTime]::UtcNow) { return 'recently active' }
+			if ($null -ne $current.Locked) { return $current.Locked }
+			# Git drops a worktree's registration even when it fails to delete a folder in use. Windows refuses to move
+			# such a folder, so the move comes first and Git never deletes a worktree's files.
+			try { [IO.Directory]::Move($candidate, $movedPath) }
+			catch { return "in use: $($_.Exception.GetBaseException().Message)" }
+			try {
+				$removeResult = Invoke-Git -Arguments @('-c', 'core.longpaths=true', '-C', $repositoryRoot, 'worktree', 'remove', '--force', $candidate)
+				# Git can fail after it has dropped the registration, so its list decides, not the exit code.
+				$remaining = @(Get-AgentWorktreeRecords $repositoryRoot | Where-Object { $_.Path.Equals($candidate, [StringComparison]::OrdinalIgnoreCase) })
+				if ($remaining.Count -eq 0) { return $null }
+				[IO.Directory]::Move($movedPath, $candidate)
+				return "git worktree remove failed: $($removeResult.Output -join '; ')"
+			}
+			catch { throw "removal of $candidate stopped with its folder at ${movedPath}: $($_.Exception.GetBaseException().Message)" }
 		}
-		if ($null -eq $removeResult) { Add-Retained -List $retained -Path $candidate -Reason 'recently active' -Expected $true; continue }
-		if ($removeResult.ExitCode -ne 0) {
-			Add-Retained -List $retained -Path $candidate -Reason "git worktree remove failed: $($removeResult.Output -join '; ')"
+		if ($null -ne $retainReason) {
+			Add-Retained -List $retained -Path $candidate -Reason $retainReason -Expected ($retainReason -ceq 'recently active')
 			continue
 		}
+		try { Remove-Item -LiteralPath $movedPath -Recurse -Force -Confirm:$false -ErrorAction Stop }
+		catch { $residuals.Add("worktree folder deletion failed for ${movedPath}: $($_.Exception.Message)") }
 		if ([string]::IsNullOrWhiteSpace($current.Branch)) {
 			$removed.Add([pscustomobject] @{ Path = $candidate; Branch = '<none>'; BranchStatus = 'no branch to delete' })
 			continue

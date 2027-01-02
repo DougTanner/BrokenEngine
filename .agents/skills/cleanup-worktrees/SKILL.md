@@ -25,9 +25,9 @@ CLI history using `scripts/cleanup-worktrees.ps1`.
 ## When to use
 
 Run this skill manually each morning before creating new sessions. Land, or run
-`/eod` in, a session you want to keep first: even an open one loses its worktree
-when that was neither created lately nor had a file written directly into its
-`Temp/` lately. Each primary checkout (for example `BrokenEngine` and
+`/eod` in, a session you want to keep first: an inactive worktree is kept only
+when cleanup finds it locked in Git or an open program stops Windows from moving
+its folder. Each primary checkout (for example `BrokenEngine` and
 `BrokenEnginePublic`) only sees its own worktrees, so run it once from each.
 
 ## Steps
@@ -71,8 +71,7 @@ Return the complete report emitted by `Write-Report` in
   owns the other cutoffs (`$cutoff`, `Remove-AgedFiles`, the `--older-than`
   argument of its `agy conversations clean` call) and target path boundaries
   (`$tempRoot`, `$codexRoot`).
-- The script deliberately refuses saved-ref deletion and global pruning, and
-  never removes a worktree folder Git has not registered. It deliberately
-  force-removes eligible worktrees and force-deletes their eligible session
-  branches with `git branch -D`; a worktree on any other branch is removed but
-  its branch is left.
+- The script deliberately refuses saved-ref deletion and global pruning. The
+  only unregistered worktree folder it deletes is one it moved aside in the same
+  run; later runs do not look for a moved folder the report names. It deletes
+  session branches with `git branch -D` and leaves any other branch.
