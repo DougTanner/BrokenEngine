@@ -326,11 +326,16 @@ void ImGuiManager::Prepare(int64_t iFramebuffer)
 	if (mfUiScale != fPreviousUiScale)
 	{
 		SetupThemeGeometry(mfUiScale);
+		// The style reset drops the held FontScaleMain, so the user's Font Size must apply this frame
+		mbHoldFontScale = false;
 	}
-	// Both font scale factors set unconditionally after the geometry block: SetupThemeGeometry's whole-style reset
-	// (rStyle = defaultStyle) clears FontScaleMain to 1.0f, so re-applying here restores the user's Font Size on a
-	// scale-change frame rather than dropping it for that frame.
-	ImGui::GetStyle().FontScaleMain = gUiFontScale.mfCurrent;
+	// Both font scale factors are set after the geometry block, because SetupThemeGeometry resets them to 1.0f.
+	// FontScaleMain keeps its value while a screen holds it.
+	if (!mbHoldFontScale)
+	{
+		ImGui::GetStyle().FontScaleMain = gUiFontScale.mfCurrent;
+	}
+	mbHoldFontScale = false;
 	ImGui::GetStyle().FontScaleDpi = mfUiScale;
 
 	ImGui_ImplVulkan_NewFrame();

@@ -19,6 +19,13 @@ log removes each row it handles.
 
 ## Entries
 
+- 2027-01-01 claude/005df426-1014-45d3-b712-a4c468e8154f —
+  Engine/Source/Graphics/Managers/ImGuiManager.cpp:177 — have
+  `SetupThemeGeometry` carry `FontScaleMain` across its whole-style reset, as it
+  already does `Colors`, and update the two comments (lines 175 and 332) that
+  describe the reset; a held font size then survives a resolution change instead
+  of being dropped — makes unnecessary:
+  Engine/Source/Graphics/Managers/ImGuiManager.cpp:329-330
 - 2027-01-01 claude/d2bcd8ea-8e52-47cc-813a-f866476850bc —
   Tools/WorktreeCli/PlanSchedulerClaims.cpp:212 — list the worktrees once in
   each caller of `HealClaims`, under the scheduler guard; use that list to find

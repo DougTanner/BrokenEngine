@@ -152,7 +152,11 @@ bool WrapperPlusMinus(std::string_view label, engine::Wrapper* pWrapper)
 	}
 	ImGui::SameLine();
 	ImGui::Text("%.0f%%", pWrapper->mfCurrent * 100.0f);
-	ImGui::SameLine();
+	// Reserve the width of the longest value so "+" stays in place when the digit count changes
+	char pcLongestValue[16] {};
+	std::snprintf(pcLongestValue, sizeof(pcLongestValue), "%.0f%%", pWrapper->mfMax * 100.0f);
+	float fSpareWidth = ImGui::CalcTextSize(pcLongestValue).x - ImGui::GetItemRectSize().x;
+	ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x + fSpareWidth);
 	if (ImGui::Button("+"))
 	{
 		pWrapper->Set(pWrapper->mfCurrent + kfStep);

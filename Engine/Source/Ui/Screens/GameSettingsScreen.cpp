@@ -78,7 +78,11 @@ void GameSettingsScreen::Render()
 		ImGui::PopStyleVar(2);
 	}
 
+	// Resizing the menu under the mouse would move the buttons away from it, so a new size waits for the mouse to leave the row
+	ImGui::BeginGroup();
 	WrapperPlusMinus("Font Size", &gUiFontScale);
+	ImGui::EndGroup();
+	gpImGuiManager->mbHoldFontScale = ImGui::IsItemHovered();
 
 	ImGui::Separator();
 

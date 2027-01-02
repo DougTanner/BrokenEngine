@@ -54,6 +54,9 @@ public:
 
 	float mfUiScale = 1.0f;
 
+	// A screen sets this while drawing to keep the current font scale through the next Prepare, which clears it.
+	bool mbHoldFontScale = false;
+
 private:
 
 	struct TextureResource

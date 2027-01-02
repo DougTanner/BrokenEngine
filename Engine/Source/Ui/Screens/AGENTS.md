@@ -159,10 +159,11 @@ These apply to every ImGui screen, engine or game.
 - Hover animation is caller-owned state and composes ImGui alpha, including
   disabled controls, without heap allocation.
 - Clicking a button never moves or resizes it; the layout contract section
-  `8. Every Menu Button Is Themed` owns how. The one exception is a click whose
-  purpose is to rescale or relocalize the whole UI: Font Size `+`/`-`, the Game
-  Settings language buttons, and Game Settings Defaults, which resets font scale
-  and language.
+  `8. Every Menu Button Is Themed` owns how. The one exception is a press whose
+  purpose is to rescale or relocalize the whole UI: Font Size `+`/`-` by gamepad
+  or harness, the Game Settings language buttons, and Game Settings Defaults,
+  which resets font scale and language. A Font Size change by mouse takes effect
+  once the mouse leaves that row.
 - Settings controls bind through the shared menu helpers. Tweaks sliders instead
   follow the engine TweaksScreen contract (`TweaksScreen/AGENTS.md`).
 
